@@ -81,7 +81,7 @@ command.show(toVm(campaign));
 
 - `npm run check` (lint + 단위 테스트 + 빌드) 통과
 - 단위 테스트 `tests/command-model.test.ts`(시계, 감시 진행 결정성 — 50시간 단위와 0.37시간 단위가 같은 사건 순서, 목업 → 7.7 뷰 모델, 위성 발사, 방치 → 이탈·월간 보고, 지도 격자, 픽셀 아이콘), `tests/title-model.test.ts`
-- E2E `node scripts/e2e-command.mjs <E2E 빌드 URL> [스크린샷 폴더]` — 62개 항목 모두 통과(2차: 기밀 띠·도장·꺾쇠, 커서, 설정 → 사운드 엔진 음량) (`npm run build:e2e` 후 `node scripts/serve.mjs dist-e2e <포트>`)
+- E2E `node scripts/e2e-command.mjs <E2E 빌드 URL> [스크린샷 폴더]` — 63개 항목 모두 통과(2차: 기밀 띠·도장·꺾쇠, 커서, 설정 → 사운드 엔진 음량) (`npm run build:e2e` 후 `node scripts/serve.mjs dist-e2e <포트>`)
   - 타이틀: 메뉴 순서·초점·화살표 순환, 덮어쓰기 확인, 설정 반영, 제작진, 저장 없음 메뉴, 키 새지 않음
   - 지휘소: 지역·권역·바로가기 수, 시계, 지도 그려짐, 지역 선택(표지·캔버스·권역 카드), Space 감시 → 사건 시각 정지(3일 14:00), 카드 지역 자동 선택, Enter 기본 행동, 요격 → 추락지 핀, 연구·납치·제작·복귀·비행체·월간 보고 순서, 남은 시간 갱신, 이탈 1/7, 위성 발사(재고 0·2일 뒤 가동·막힘 이유), 좁은 화면 넘침 없음, 외부 리소스 없음, 콘솔 오류 없음
 
@@ -105,7 +105,7 @@ command.show(toVm(campaign));
 - [ ] app.ts 통합: 타이틀 → 새 캠페인/이어하기 → 지휘소, 바로가기 → 기지 화면, 요격 → 공중전 런 — chapter-system 세션
 - [ ] 요격 지시 화면(7.5), 납치 선택 별도 화면, 새 캠페인 시작 권역·난이도 선택 화면 (아직 없음)
 - [ ] 화면 흔들림·움직임 줄이기 설정 저장·적용 (음량은 사운드 엔진에 연결됨)
-- [ ] 사운드 모듈의 오른쪽 아래 소리 버튼과 타이틀 설정의 음량이 같은 값을 두 곳에서 보여 준다. 하나로 합칠지는 사운드 세션과 정할 일
+- 음량 창구: 사운드 세션 결정(main e7c44bd)대로 오른쪽 아래 소리 버튼은 그대로 두고, 타이틀 설정은 같은 값을 보여 주는 두 번째 창구다. 저장은 `audio.engine.settings` 한 곳. 타이틀 소유자는 `audio.engine.onChange`를 구독해 `settingsFromAudio`로 표시를 맞추고 닫을 때 해제한다(목업 `openTitleMock` 참고)
 - [ ] 실제 앱 타이틀 교체: app.ts에서 시작 시 `TitleScreen.show(vm)`(chapter-system), `ui.ts`의 기존 타이틀 숨김(alien-theme-dev) — 각 한두 줄
 - [ ] 아주 좁은 화면에서 지역 이름표 겹침 (820px까지는 확인)
 - [ ] `package.json`에 `test:e2e:command` 스크립트 추가 (공유 파일이라 이번에 손대지 않음)

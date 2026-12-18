@@ -58,16 +58,27 @@ export function openTitleMock(host: HTMLElement, hasSave = true): TitleMockHandl
     vm,
     log: [],
     settings: [],
-    close: () => handle.screen.hide(),
+    close: () => {
+      off();
+      handle.screen.hide();
+    },
   };
   handle.screen = new TitleScreen(host, {
     newCampaign: () => handle.log.push('new'),
     continueCampaign: () => handle.log.push('continue'),
     changeSettings: (s) => {
       handle.settings.push(s);
-      applyAudioSettings(s);
       handle.vm = { ...handle.vm, settings: s };
+      applyAudioSettings(s);
     },
+  });
+  // 구석 소리 버튼·M 키로 음량이 바뀌어도 타이틀 설정 표시를 맞춘다 (저장은 엔진 한 곳). 통합 때도 같은 방식으로 구독·해제한다
+  const off = audio.engine.onChange(() => {
+    const next = settingsFromAudio(handle.vm.settings);
+    const cur = handle.vm.settings;
+    if (next.masterVolume === cur.masterVolume && next.musicVolume === cur.musicVolume && next.sfxVolume === cur.sfxVolume) return;
+    handle.vm = { ...handle.vm, settings: next };
+    handle.screen.update(handle.vm);
   });
   handle.screen.show(vm);
   return handle;
