@@ -3,7 +3,8 @@
 // 렌더러가 위치·회전을 적용해 직접 그리거나(폴백), 스프라이트 캐시가 미리 구워 쓴다.
 // 충돌 반지름(r)은 시뮬레이션 값 그대로이며, 그림은 그 주변을 약간 넘을 수 있다(판정과 무관).
 import { COLORS } from '../content/content';
-import type { AlienKind } from '../content/visuals';
+import { TIER_FX, TIER_PALETTES, type AlienKind, type WeaponKind } from '../content/visuals';
+import type { WeaponTier } from '../squad/contract';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -632,6 +633,87 @@ export function drawPulseRound(ctx: Ctx, r: number): void {
   ctx.fillStyle = '#ffffff';
   ellipse(ctx, r * 0.3, 0, r * 0.7, r * 0.35);
   ctx.fill();
+}
+
+/**
+ * 손에 든 병과 무기 (+x 방향, 원점 = 대원 중심). 오른손 쪽(+y)으로 조금 비켜 든다.
+ * 단계 색: [동체, 어두운 부분, 개머리·발광부, 밝은 점] (TIER_PALETTES)
+ */
+export function drawWeapon(ctx: Ctx, kind: WeaponKind, tier: WeaponTier, r: number): void {
+  const [body, dark, accent, hi] = TIER_PALETTES[tier];
+  const y = r * 0.3;
+  const rect = (x0: number, y0: number, w: number, h: number, c: string): void => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x0, y0, w, h);
+  };
+  switch (kind) {
+    case 'rifle':
+      rect(r * 0.1, y - r * 0.12, r * 0.5, r * 0.26, tier === 'conventional' ? accent : dark); // 개머리
+      rect(r * 0.5, y - r * 0.14, r * 0.75, r * 0.28, body); // 기관부
+      rect(r * 1.2, y - r * 0.08, r * 0.55, r * 0.16, dark); // 총열
+      rect(r * 0.75, y + r * 0.12, r * 0.16, r * 0.26, dark); // 탄창
+      if (tier !== 'conventional') rect(r * 0.85, y - r * 0.1, r * 0.3, r * 0.12, accent);
+      break;
+    case 'shotgun':
+      rect(r * 0.1, y - r * 0.13, r * 0.45, r * 0.28, tier === 'conventional' ? accent : dark);
+      rect(r * 0.5, y - r * 0.16, r * 0.55, r * 0.32, body);
+      rect(r * 1.0, y - r * 0.14, r * 0.55, r * 0.14, dark); // 위 총열
+      rect(r * 1.0, y + r * 0.0, r * 0.5, r * 0.14, body); // 아래 펌프
+      if (tier !== 'conventional') rect(r * 1.42, y - r * 0.16, r * 0.14, r * 0.32, accent);
+      break;
+    case 'mg':
+      rect(r * 0.0, y - r * 0.16, r * 0.4, r * 0.32, dark);
+      rect(r * 0.35, y - r * 0.22, r * 0.85, r * 0.44, body); // 두꺼운 기관부
+      rect(r * 0.55, y + r * 0.2, r * 0.4, r * 0.32, tier === 'conventional' ? '#6e5a2e' : dark); // 탄통
+      rect(r * 1.15, y - r * 0.1, r * 0.75, r * 0.2, dark); // 굵은 총열
+      rect(r * 1.75, y - r * 0.14, r * 0.12, r * 0.28, body); // 소염기
+      if (tier !== 'conventional') {
+        rect(r * 0.6, y - r * 0.1, r * 0.45, r * 0.16, accent);
+        rect(r * 1.3, y - r * 0.04, r * 0.4, r * 0.08, accent);
+      }
+      break;
+    case 'sniper':
+      rect(r * 0.05, y - r * 0.1, r * 0.55, r * 0.22, tier === 'conventional' ? accent : dark);
+      rect(r * 0.55, y - r * 0.12, r * 0.65, r * 0.24, body);
+      rect(r * 0.7, y - r * 0.3, r * 0.45, r * 0.14, dark); // 조준경
+      rect(r * 1.15, y - r * 0.06, r * 1.0, r * 0.12, dark); // 긴 총열
+      if (tier !== 'conventional') rect(r * 1.6, y - r * 0.06, r * 0.5, r * 0.12, accent);
+      break;
+  }
+  // 총구 쪽 밝은 점 (단계 구분 보조)
+  if (tier !== 'conventional') {
+    ctx.fillStyle = hi;
+    ctx.fillRect(r * 0.9, y - r * 0.06, r * 0.1, r * 0.08);
+  }
+}
+
+/** 무기 총구 위치 (국소 좌표, drawWeapon 기준) */
+export function weaponMuzzle(kind: WeaponKind, r: number): { x: number; y: number } {
+  const len = kind === 'sniper' ? 2.15 : kind === 'mg' ? 1.9 : kind === 'shotgun' ? 1.55 : 1.75;
+  return { x: r * len, y: r * 0.3 };
+}
+
+/** 단계별 탄: 재래식 = 짧은 노란 예광탄, 레이저 = 가늘고 긴 붉은 광선, 펄스 = 청록 빛줄기 */
+export function drawTierRound(ctx: Ctx, r: number, tier: WeaponTier): void {
+  const fx = TIER_FX[tier];
+  if (tier === 'conventional') {
+    ctx.fillStyle = fx.glow;
+    ellipse(ctx, -r * 1.0, 0, r * 1.8, r * 0.55);
+    ctx.fill();
+    ctx.fillStyle = fx.round;
+    ctx.fillRect(-r * 1.6, -r * 0.3, r * 2.4, r * 0.6);
+    ctx.fillStyle = fx.core;
+    ctx.fillRect(r * 0.2, -r * 0.3, r * 0.6, r * 0.6);
+  } else if (tier === 'laser') {
+    ctx.fillStyle = fx.glow;
+    ctx.fillRect(-r * 2.6, -r * 0.55, r * 3.6, r * 1.1);
+    ctx.fillStyle = fx.round;
+    ctx.fillRect(-r * 2.4, -r * 0.3, r * 3.4, r * 0.6);
+    ctx.fillStyle = fx.core;
+    ctx.fillRect(-r * 1.8, -r * 0.12, r * 2.6, r * 0.24);
+  } else {
+    drawPulseRound(ctx, r);
+  }
 }
 
 /** 정수 시드 → 결정적 해시 (배경 장식 배치용) */

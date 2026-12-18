@@ -408,6 +408,7 @@ button.primary:focus-visible {
 
 .bar {
   position: relative;
+  isolation: isolate; /* 라벨 z-index 가 다른 화면 위로 새지 않도록 */
   height: 16px;
   background: rgba(0, 0, 0, 0.6);
   border: 1px solid #263840;
@@ -611,7 +612,7 @@ button.primary:focus-visible {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.05em;
   color: var(--accent);
 }
 
@@ -652,6 +653,7 @@ button.primary:focus-visible {
 
 .chip {
   display: inline-block;
+  white-space: nowrap;
   padding: 1px 7px;
   border: 1px solid currentColor;
   font-family: var(--mono);

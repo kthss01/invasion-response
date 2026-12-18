@@ -6,9 +6,12 @@
 // 어느 단계든 실패하면 상태를 남기고, 렌더러는 같은 실루엣을 직접 그리는 벡터 경로로 폴백한다.
 // 매 프레임 새 이미지 생성·픽셀 readback·DOM 생성은 하지 않는다(readback 은 굽는 시점에만).
 import { COLORS } from '../content/content';
+import type { ClassId, WeaponTier } from '../squad/contract';
 import {
   AGENT_SHEET,
   ALIEN_PALETTES,
+  CLASS_COLORS,
+  CLASS_WEAPON_KIND,
   ALIEN_SPRITES,
   DECOR_CELLS,
   DRONE_PALETTE,
@@ -23,10 +26,14 @@ import {
   ROUND_SPRITE,
   SAMPLE_PALETTE,
   SAMPLE_SPRITE,
+  TIER_PALETTES,
+  TIER_ROUND_PALETTES,
+  WEAPON_SPRITE,
   type AlienKind,
   type DecorId,
   type ExtraSpriteId,
   type ImageAssetId,
+  type WeaponKind,
 } from '../content/visuals';
 import {
   drawAcidGlob,
@@ -39,6 +46,8 @@ import {
   drawPulseRound,
   drawSalvage,
   drawSample,
+  drawTierRound,
+  drawWeapon,
   hash2,
 } from './shapes';
 
@@ -77,6 +86,10 @@ export interface SpriteSet {
   round: Grid;
   /** 작전 목표 표시물 (열 = 프레임, 1행) */
   extras: Record<ExtraSpriteId, Grid>;
+  /** 손에 든 병과 무기: 종류 × 단계, 행 = 조준 방향 */
+  weapons: Record<WeaponKind, Record<WeaponTier, Grid>>;
+  /** 단계별 탄, 행 = 방향 */
+  rounds: Record<WeaponTier, Grid>;
   /** 외부 이미지 없이도 쓰는 벡터 바닥 (이미지 준비 전·실패 시) */
   ground: Strip;
 }
@@ -249,6 +262,25 @@ function buildSet(): SpriteSet {
       else drawCaptureLock(ctx, r, ph);
     }, false).grid;
   }
+  const tiers: WeaponTier[] = ['conventional', 'laser', 'pulse'];
+  const weapons = {} as Record<WeaponKind, Record<WeaponTier, Grid>>;
+  for (const kind of ['rifle', 'shotgun', 'mg', 'sniper'] as const) {
+    weapons[kind] = {} as Record<WeaponTier, Grid>;
+    for (const tier of tiers) {
+      weapons[kind][tier] = pixelGrid(1, dirs, WEAPON_SPRITE.cell, WEAPON_SPRITE.baseRadius, TIER_PALETTES[tier], (ctx, _c, d) => {
+        ctx.rotate((d / dirs) * Math.PI * 2);
+        drawWeapon(ctx, kind, tier, WEAPON_SPRITE.baseRadius);
+      }, false).grid;
+    }
+  }
+  const rounds = {} as Record<WeaponTier, Grid>;
+  for (const tier of tiers) {
+    rounds[tier] = pixelGrid(1, dirs, ROUND_SPRITE.cellW, ROUND_SPRITE.baseRadius, TIER_ROUND_PALETTES[tier], (ctx, _c, d) => {
+      ctx.rotate((d / dirs) * Math.PI * 2);
+      ctx.translate(ROUND_SPRITE.baseRadius * 1.2, 0);
+      drawTierRound(ctx, ROUND_SPRITE.baseRadius, tier);
+    }, false).grid;
+  }
   // 벡터 바닥 (이미지 준비 전·실패 시)
   const g = GROUND;
   const gr = createCanvas(g.tile * g.variants, g.tile);
@@ -258,15 +290,15 @@ function buildSet(): SpriteSet {
     drawGroundTile(gr.ctx, g.tile, v);
     gr.ctx.restore();
   }
-  return { aliens, aliensFlash, samples, drone, round, extras, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
+  return { aliens, aliensFlash, samples, drone, round, extras, weapons, rounds, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
 }
 
-/** 요원 시트 색 치환 (흰 방호복 → 파란 계열 전투복). 불러온 뒤 1회. */
-function recolorAgent(img: HTMLImageElement): Grid {
+/** 요원 시트 색 치환 (흰 방호복 → 지정 색). 불러온 뒤 1회. flash 면 외곽선 외 모두 흰색(피격 변형) */
+function recolorAgent(img: HTMLImageElement, recolor: [string, string][] = AGENT_SHEET.recolor, flash = false): Grid {
   const { canvas, ctx } = createCanvas(img.naturalWidth, img.naturalHeight);
   ctx.drawImage(img, 0, 0);
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const map = AGENT_SHEET.recolor.map(([a, b]) => [hexRgb(a), hexRgb(b)] as const);
+  const map = recolor.map(([a, b]) => [hexRgb(a), hexRgb(b)] as const);
   const d = data.data;
   for (let o = 0; o < d.length; o += 4) {
     if (d[o + 3] === 0) continue;
@@ -279,6 +311,7 @@ function recolorAgent(img: HTMLImageElement): Grid {
       }
     }
   }
+  if (flash) whiten(data, hexRgb(PIXEL.outline));
   ctx.putImageData(data, 0, 0);
   const cell = AGENT_SHEET.cell;
   return {
@@ -405,6 +438,9 @@ export class SpriteBank {
   imageErrors: string[] = [];
   /** 외부 이미지에서 만든 시트 (준비 전·실패 시 null) */
   agent: Grid | null = null;
+  /** 병과별 대원 시트(색 치환)와 피격 흰색 변형 */
+  soldiers: Record<ClassId, Grid> | null = null;
+  soldiersFlash: Record<ClassId, Grid> | null = null;
   pixelGround: Grid | null = null;
   /** 자체 제작 스프라이트 굽기 시간(ms) */
   buildMs = 0;
@@ -457,11 +493,28 @@ export class SpriteBank {
     );
     if (this.disposed) return;
     try {
-      if (loaded.agent) this.agent = recolorAgent(loaded.agent);
+      if (loaded.agent) {
+        this.agent = recolorAgent(loaded.agent);
+        const soldiers = {} as Record<ClassId, Grid>;
+        const flash = {} as Record<ClassId, Grid>;
+        for (const id of Object.keys(CLASS_COLORS) as ClassId[]) {
+          const c = CLASS_COLORS[id];
+          const map: [string, string][] = [
+            ['#ffffff', c.main],
+            ['#afafaf', c.shade],
+          ];
+          soldiers[id] = recolorAgent(loaded.agent, map);
+          flash[id] = recolorAgent(loaded.agent, map, true);
+        }
+        this.soldiers = soldiers;
+        this.soldiersFlash = flash;
+      }
       if (loaded.tiles && loaded.doodads) this.pixelGround = bakePixelGround(loaded.tiles, loaded.doodads);
     } catch (e) {
       this.imageErrors.push(e instanceof Error ? e.message : String(e));
       this.agent = null;
+      this.soldiers = null;
+      this.soldiersFlash = null;
       this.pixelGround = null;
     }
     if (this.imageErrors.length > 0) {
@@ -474,12 +527,14 @@ export class SpriteBank {
     const canvases: HTMLCanvasElement[] = [];
     if (this.set) {
       const s = this.set;
-      for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), ...Object.values(s.extras), s.samples, s.drone, s.round]) {
+      const weaponGrids = Object.values(s.weapons).flatMap((t) => Object.values(t));
+      for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), ...Object.values(s.extras), ...weaponGrids, ...Object.values(s.rounds), s.samples, s.drone, s.round]) {
         canvases.push(g.canvas);
       }
       canvases.push(s.ground.canvas);
     }
     if (this.agent) canvases.push(this.agent.canvas);
+    for (const g of [...Object.values(this.soldiers ?? {}), ...Object.values(this.soldiersFlash ?? {})]) canvases.push(g.canvas);
     if (this.pixelGround) canvases.push(this.pixelGround.canvas);
     return canvases.reduce((n, c) => n + c.width * c.height * 4, 0);
   }
@@ -539,4 +594,41 @@ export function drawExtraSprite(
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = smoothing;
   return true;
+}
+
+/** 현재 저장소 (squadView 등 다른 표시 모듈이 읽는다). 스프라이트를 끄면 null */
+export function activeSpriteBank(): SpriteBank | null {
+  return activeBank;
+}
+
+/**
+ * 기지 화면용 대원 초상: 병과 색 전투복(아래 보기 첫 프레임)을 3배로 키우고 무기를 오른쪽으로 든 모습.
+ * 이미지가 아직 준비되지 않았으면 병과 색 실루엣으로 대신한다. DOM 캔버스를 새로 만들어 돌려준다.
+ */
+export function soldierPortrait(classId: ClassId, tier: WeaponTier): HTMLCanvasElement {
+  const size = 48;
+  const { canvas, ctx } = createCanvas(size, size);
+  canvas.className = 'portrait';
+  canvas.setAttribute('aria-hidden', 'true');
+  ctx.imageSmoothingEnabled = false;
+  const bank = activeBank;
+  const sheet = bank?.soldiers?.[classId];
+  const cell = AGENT_SHEET.cell;
+  if (sheet) {
+    ctx.drawImage(sheet.canvas, 0, AGENT_SHEET.rows.down * cell, cell, cell, 0, 0, size, size);
+  } else {
+    const c = CLASS_COLORS[classId];
+    ctx.fillStyle = c.shade;
+    ctx.fillRect(15, 21, 18, 18);
+    ctx.fillStyle = c.main;
+    ctx.fillRect(18, 9, 12, 12);
+    ctx.fillRect(15, 24, 18, 9);
+  }
+  const w = bank?.set?.weapons[CLASS_WEAPON_KIND[classId]][tier];
+  if (w) {
+    // 오른쪽(방향 0)을 향한 무기를 아래쪽에 겹친다
+    const s = Math.max(1, Math.floor(size / w.cell));
+    ctx.drawImage(w.canvas, 0, 0, w.cell, w.cell, size / 2 - (w.cell * s) / 2 + 2, size / 2 - (w.cell * s) / 2 + 8, w.cell * s, w.cell * s);
+  }
+  return canvas;
 }

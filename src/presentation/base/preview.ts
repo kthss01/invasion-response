@@ -1,6 +1,7 @@
 // 개발·E2E 전용: 목업 캠페인으로 기지 화면을 띄운다 (검증 훅 __sl.baseMock 에서만 불러온다).
 // 출격하면 RunLaunch 를 기록만 하고 런은 시작하지 않는다(런 연결은 작업 A가 app.ts 에서 한다).
 import type { RunLaunch } from '../../squad/contract';
+import { soldierPortrait } from '../sprites';
 import { BaseScreen } from './baseScreen';
 import { createMockBase, mockActions } from './mock';
 import type { BaseViewModel } from './model';
@@ -14,7 +15,7 @@ export interface BaseMockHandle {
   close(): void;
 }
 
-export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = {}): BaseMockHandle {
+export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { portrait: soldierPortrait }): BaseMockHandle {
   const vm = createMockBase();
   const handle: BaseMockHandle = {
     screen: null as unknown as BaseScreen,

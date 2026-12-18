@@ -7,9 +7,11 @@ import { COLORS } from '../content/content';
 import { AGENT_SHEET, AGENT_SPRITE, ALIEN_SPRITES, GROUND, PIXEL, type AlienKind } from '../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
-import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGroundTile, drawPulseRound, drawSample, hash2 } from './shapes';
+import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGroundTile, drawSample, drawTierRound, hash2 } from './shapes';
+import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
+import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
 
 const TILE = GROUND.tile;
 
@@ -102,6 +104,8 @@ export class Renderer {
   private viewH = 720;
   private sprites: SpriteBank;
   private spritesEnabled = true;
+  /** 분대 표시 (분대 시뮬레이션 연결 전에는 검증 훅의 미리보기로만 채워진다) */
+  private squad: SoldierDrawState[] | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -118,6 +122,14 @@ export class Renderer {
   /** 외부 이미지 로딩이 끝날 때까지 (검증용) */
   imagesSettled(): Promise<void> {
     return this.sprites.imagesSettled;
+  }
+
+  /**
+   * 분대 표시 상태를 넘긴다 (null 이면 분대를 그리지 않는다).
+   * 분대 시뮬레이션(작업 A)이 붙으면 매 프레임 런 상태를 SoldierDrawState 로 바꿔 넘긴다.
+   */
+  setSquad(members: SoldierDrawState[] | null): void {
+    this.squad = members;
   }
 
   /** 검증·성능 비교용: false 면 준비 여부와 무관하게 도형 경로로 그린다 */
@@ -137,6 +149,7 @@ export class Renderer {
       images: { ...b.images },
       imageErrors: b.imageErrors.slice(),
       agentSheet: this.spritesEnabled && b.agent !== null,
+      soldierSheets: this.spritesEnabled && b.soldiers !== null,
       pixelGround: this.spritesEnabled && b.pixelGround !== null,
     };
   }
@@ -310,6 +323,7 @@ export class Renderer {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
       const at = state.time;
       this.drawStains();
+      if (this.squad) drawSquadGround(ctx, this.squad);
       drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);
@@ -319,9 +333,11 @@ export class Renderer {
       drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트·목표 화살표 (objectiveView.ts)
       this.drawOrbit(state, at);
       this.drawPlayer(state, at);
+      if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       this.drawBursts();
       this.drawSparks();
+      if (this.squad) drawSquadOverlay(ctx, this.squad, at);
       this.drawTexts();
     }
     ctx.restore();
@@ -491,8 +507,11 @@ export class Renderer {
 
   private drawProjectiles(state: RunState): void {
     const ctx = this.ctx;
-    const round = this.set?.round;
+    // 시작 무기(재래식 소총)는 재래식 예광탄. 분대 탄에 단계(tier)가 붙으면 그 단계 탄을 그린다.
+    const rounds = this.set?.rounds;
     for (const pr of state.projectiles) {
+      const tier = (pr as { tier?: WeaponTier }).tier ?? 'conventional';
+      const round = rounds?.[tier];
       const angle = Math.atan2(pr.vy, pr.vx);
       if (round) {
         this.cellAt(round, 0, dirIndex(angle, round.rows), pr.x, pr.y, pr.radius / round.baseRadius);
@@ -501,7 +520,7 @@ export class Renderer {
       ctx.save();
       ctx.translate(pr.x, pr.y);
       ctx.rotate(angle);
-      drawPulseRound(ctx, pr.radius);
+      drawTierRound(ctx, pr.radius, tier);
       ctx.restore();
     }
   }

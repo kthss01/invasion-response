@@ -3,6 +3,7 @@
  * 원작 기지 UI(단면도·초상 배치)는 모사하지 않는다. XCOM 느낌 디자인은 후속 단계.
  */
 .screen.base-screen {
+  z-index: 5;
   align-items: stretch;
   justify-content: stretch;
   background: #06090b;

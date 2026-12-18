@@ -107,6 +107,12 @@ export function installDebugHooks(app: App): void {
       };
     },
     /** 스프라이트 준비 상태 (ready/failed, 사용 여부, 굽기 시간, 메모리 추정) */
+    /** 분대 그래픽 미리보기를 현재 런의 플레이어 주위에 그린다 (on=false 면 끔). 작업 C 검증용 */
+    async squadPreview(on = true): Promise<void> {
+      const m = await import('../presentation/squadPreview');
+      const p = app.state?.player;
+      app.renderer.setSquad(on && p ? m.buildSquadPreview(p.x, p.y) : null);
+    },
     /** 기지 화면을 목업 캠페인으로 띄운다 (작업 C 검증용, window.__slBase 에 핸들) */
     async baseMock(): Promise<void> {
       const m = await import('../presentation/base/preview');

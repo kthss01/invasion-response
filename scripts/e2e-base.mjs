@@ -25,6 +25,50 @@ const tab = (name) => page.locator('.nav-item', { hasText: name }).click();
 
 await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
+await page.evaluate(() => window.__sl.imagesSettled());
+
+// ---------- 분대 그래픽 미리보기 (런 화면) ----------
+const canvasHash = () =>
+  page.evaluate(() => {
+    const c = document.getElementById('game');
+    const d = c.getContext('2d').getImageData(c.width / 2 - 200, c.height / 2 - 150, 400, 300).data;
+    let h = 0;
+    for (let i = 0; i < d.length; i += 16) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0;
+    return h;
+  });
+await page.keyboard.press('Enter');
+await page.waitForTimeout(200);
+await page.evaluate(() => {
+  const s = window.__sl.app.state;
+  s.player.hp = s.player.maxHp = 1e9;
+  for (const e of s.enemies) e.alive = false;
+  s.balance = structuredClone(s.balance);
+  for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+  window.__sl.app.pause();
+});
+check('병과 대원 시트 준비', (await page.evaluate(() => window.__sl.sprites())).soldierSheets === true);
+// 일시정지 중에도 그리기는 계속되고 애니메이션은 시뮬레이션 시간 기준이라 화면이 고정된다.
+// 첫 몇백 ms 안에 글꼴 로딩 등으로 한 번 바뀔 수 있어, 두 번 연속 같은 값이 나올 때까지 기다린다.
+// 미리보기 글꼴을 한 번 써서 불러 둔다 (처음 쓸 때 늦게 로딩되며 화면이 바뀜)
+await page.evaluate(() => window.__sl.squadPreview(true));
+await page.waitForTimeout(150);
+await page.evaluate(() => window.__sl.squadPreview(false));
+await page.evaluate(() => document.fonts.ready);
+let h0 = await canvasHash();
+for (let i = 0; i < 20; i++) {
+  await page.waitForTimeout(150);
+  const h = await canvasHash();
+  if (h === h0) break;
+  h0 = h;
+}
+await page.evaluate(() => window.__sl.squadPreview(true));
+await page.waitForTimeout(150);
+const h1 = await canvasHash();
+await page.evaluate(() => window.__sl.squadPreview(false));
+await page.waitForTimeout(150);
+const h2 = await canvasHash();
+check('분대 미리보기(병과 5종·쓰러짐·업기·HP 막대) 그려짐, 끄면 사라짐', h0 !== h1 && h2 === h0, `${h0} ${h1} ${h2}`);
+await shot('0-squad');
 await page.evaluate(() => window.__sl.baseMock());
 await page.waitForSelector('.base-screen:not(.hidden)');
 
@@ -82,6 +126,15 @@ await shot('6-training');
 await tab('출격 준비');
 check('출격 준비: 슬롯 5칸 + 잠김 1칸', (await page.locator('.slot-card:not(.locked)').count()) === 5 && (await page.locator('.slot-card.locked').count()) === 1);
 check('분대장 표시 (소위)', (await page.locator('.slot-card.leader').count()) === 1);
+const portraits = await page.evaluate(() =>
+  [...document.querySelectorAll('.slot-card canvas.portrait')].map((c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+    return n;
+  }),
+);
+check('출격 칸 대원 초상(픽셀 스프라이트)', portraits.length === 5 && portraits.every((n) => n > 100), JSON.stringify(portraits));
 let ui = await base(() => window.__slBase.screen.uiState);
 check('빈 칸 자동 채움 (5명)', ui.slots.filter(Boolean).length === 5, JSON.stringify(ui.slots));
 await page.locator('.slot-card[data-slot="0"] .slot-select').selectOption('');

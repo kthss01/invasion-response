@@ -4,6 +4,7 @@
 //   팔레트 양자화 + 1px 외곽선을 입힌 픽셀 스프라이트로 굽는다(16방향을 미리 구워 회전 없이 그림).
 // - 요원·바닥 장식: 사용자 승인된 CC0 에셋(MurphysDad Sci-Fi Facility Asset Pack, public/assets/ATTRIBUTION.md).
 // 이 파일은 순수 데이터이며 DOM·Canvas 를 사용하지 않는다. 판정 반지름과는 독립이다.
+import type { ClassId, WeaponTier } from '../squad/contract';
 
 /**
  * 외계체 표시 ID. chaser·runner·brute·boss 는 시뮬레이션 종류와 같고,
@@ -110,6 +111,60 @@ export const EXTRA_PALETTES: Record<ExtraSpriteId, string[]> = {
 export const SAMPLE_PALETTE = ['#3ff0d2', '#d8fff7', '#1f8f80'];
 export const DRONE_PALETTE = ['#9fe3ff', '#3d5f78', '#ffffff', '#2b6f9a'];
 export const ROUND_PALETTE = ['#bff4ff', '#ffffff', '#7fd0ff'];
+
+// ---------- 분대 (병과 5종 · 무기 단계 3개) [잠정] ----------
+
+/** 병과별 전투복 색: 요원 시트의 흰색(main)·회색(shade)을 이 색으로 치환. accent 는 HP 막대 눈금·DOM 병과 표식(.cls-*)과 같다 */
+export const CLASS_COLORS: Record<ClassId, { main: string; shade: string; accent: string }> = {
+  rookie: { main: '#b4bca6', shade: '#6c765e', accent: '#b8c0c8' },
+  assault: { main: '#e9967a', shade: '#a5523a', accent: '#ff8a5c' },
+  heavy: { main: '#dcc77a', shade: '#8f7a32', accent: '#d9c36a' },
+  sniper: { main: '#93d69c', shade: '#3f7d4a', accent: '#7fe08a' },
+  support: { main: '#9fd0ff', shade: '#4f86c6', accent: '#7fd4ff' },
+};
+
+/** 병과 주무기 종류 (표시명은 content.ts CLASS_WEAPON_NAMES) */
+export type WeaponKind = 'rifle' | 'shotgun' | 'mg' | 'sniper';
+export const CLASS_WEAPON_KIND: Record<ClassId, WeaponKind> = {
+  rookie: 'rifle',
+  assault: 'shotgun',
+  heavy: 'mg',
+  sniper: 'sniper',
+  support: 'rifle',
+};
+
+/** 손에 든 무기 스프라이트: 대원 중심에 놓고 조준 방향으로 16방향을 미리 굽는다 */
+export const WEAPON_SPRITE = { cell: 44, baseRadius: 14 };
+
+/** 무기 단계별 색: 재래식(쇠·나무), 레이저(흰 동체·붉은 발광부), 펄스(짙은 동체·청록 발광부) */
+export const TIER_PALETTES: Record<WeaponTier, string[]> = {
+  conventional: ['#5b636e', '#3a4048', '#8a5a32', '#c9ced6'],
+  laser: ['#d8dde4', '#9aa3ae', '#ff5a4a', '#ffd0c8'],
+  pulse: ['#2b3442', '#1a202a', '#5fd3ff', '#d8f6ff'],
+};
+
+/** 무기 단계별 탄·총구 섬광 색 */
+export const TIER_FX: Record<WeaponTier, { round: string; core: string; glow: string; muzzle: string }> = {
+  conventional: { round: '#ffd27a', core: '#fff6d8', glow: 'rgba(255, 210, 122, 0.35)', muzzle: '#fff3b0' },
+  laser: { round: '#ff5a4a', core: '#ffe0da', glow: 'rgba(255, 90, 74, 0.35)', muzzle: '#ffb0a4' },
+  pulse: { round: '#7fd0ff', core: '#ffffff', glow: 'rgba(127, 208, 255, 0.35)', muzzle: '#c8f0ff' },
+};
+export const TIER_ROUND_PALETTES: Record<WeaponTier, string[]> = {
+  conventional: ['#ffd27a', '#fff6d8', '#c99a3a'],
+  laser: ['#ff5a4a', '#ffe0da', '#b8322a'],
+  pulse: ['#bff4ff', '#ffffff', '#7fd0ff'],
+};
+
+/** 대원 표시물 크기 (월드 단위) */
+export const SOLDIER_FX = {
+  hpBarW: 26,
+  hpBarH: 4,
+  /** 출혈 시간 고리 반지름과 칸 수 */
+  bleedRing: 20,
+  bleedSegments: 16,
+  /** 이 비율 아래로 남으면 빨갛게 깜박인다 */
+  bleedCritical: 0.25,
+};
 
 /** 외부 이미지 에셋 (Vite BASE_URL 기준 상대 경로. 루트 절대 경로 금지) */
 export const IMAGE_ASSETS = {
