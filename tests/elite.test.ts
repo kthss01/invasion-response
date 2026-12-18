@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, validateChapter, type CaptureObjectiveDef, type ChapterDef } from '../src/content/chapters';
 import { damageEnemy } from '../src/simulation/combat';
+import { createEnemy } from '../src/simulation/enemies';
 import type { CaptureObjectiveState } from '../src/simulation/objectives';
 import { step } from '../src/simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../src/simulation/state';
+import { capturePriorityTarget } from '../src/simulation/weapons';
 import { quietBalance } from './helpers';
 
 const HZ = 60;
@@ -138,5 +140,62 @@ describe('챕터 3 데이터', () => {
     const errors = validateChapter(bad, BALANCE);
     expect(errors.some((e) => e.includes('summon.interval'))).toBe(true);
     expect(errors.some((e) => e.includes('summon.count'))).toBe(true);
+  });
+});
+
+describe('지휘 개체 우선 조준 (사용자 결정 2026-12-18)', () => {
+  const RANGE = BALANCE.weapons.projectile.range;
+  // 소환·보호막 없이 위치가 고정된 지휘 개체로 조준 대상만 본다.
+  const AIM_DEF: CaptureObjectiveDef = { ...DEF, shield: undefined, summon: undefined };
+
+  /** 지휘 개체를 플레이어 왼쪽 dist 에, 호위 1기를 오른쪽 60 에 둔다. 호위가 항상 더 가깝다. */
+  function aimSetup(dist: number): { s: RunState; t: Enemy; escort: Enemy; obj: CaptureObjectiveState } {
+    const { s, obj, t } = setup(AIM_DEF);
+    for (const e of s.enemies) if (e !== t) e.alive = false;
+    s.player.x = t.x + dist;
+    s.player.y = t.y;
+    const escort = createEnemy(s, 'brute', s.player.x + 60, s.player.y);
+    escort.speed = 0;
+    s.weaponLevels.projectile = 1;
+    s.weaponTimers.projectile = 0;
+    s.projectiles.length = 0;
+    return { s, t, escort, obj };
+  }
+
+  /** 다음 발사 한 번의 진행 방향 x 부호 (-1: 지휘 개체 쪽, +1: 호위 쪽) */
+  function nextShotDirX(s: RunState): number {
+    for (let i = 0; i < HZ * 2; i++) {
+      const before = s.projectiles.length;
+      step(s);
+      if (s.projectiles.length > before) return Math.sign(s.projectiles[s.projectiles.length - 1].vx);
+    }
+    throw new Error('발사하지 않음');
+  }
+
+  it('사거리 안이면 더 가까운 호위 대신 지휘 개체를 노린다', () => {
+    const { s, t } = aimSetup(RANGE - 50);
+    expect(capturePriorityTarget(s)).toBe(t);
+    expect(nextShotDirX(s)).toBe(-1);
+  });
+
+  it('사거리 밖이면 원래대로 가장 가까운 적을 노린다', () => {
+    const { s } = aimSetup(RANGE + 50);
+    expect(capturePriorityTarget(s)).toBeNull();
+    expect(nextShotDirX(s)).toBe(1);
+  });
+
+  it('제압된 뒤에는 가장 가까운 적으로 돌아간다', () => {
+    const { s, t } = aimSetup(RANGE - 50);
+    expect(nextShotDirX(s)).toBe(-1);
+    damageEnemy(s, t, t.hp - t.captureHp);
+    expect(t.suppressed).toBe(true);
+    expect(capturePriorityTarget(s)).toBeNull();
+    expect(nextShotDirX(s)).toBe(1);
+  });
+
+  it('펄스 소총이 없으면 우선 대상도 없다 (다른 무기는 대상 선택을 바꾸지 않는다)', () => {
+    const { s } = aimSetup(RANGE - 50);
+    s.weaponLevels.projectile = 0;
+    expect(capturePriorityTarget(s)).toBeNull();
   });
 });

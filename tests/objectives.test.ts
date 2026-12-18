@@ -16,7 +16,7 @@ import type { CaptureObjectiveState, RecoverObjectiveState } from '../src/simula
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../src/simulation/state';
-import { findNearestEnemy } from '../src/simulation/weapons';
+import { capturePriorityTarget, findNearestEnemy } from '../src/simulation/weapons';
 import { quietBalance } from './helpers';
 
 const HZ = 60;
@@ -187,6 +187,44 @@ describe('챕터 1 동치성 (현행 v0.1)', () => {
     const a = createRunState(7);
     const b = createRunState(7, BALANCE, CHAPTERS[1]);
     expect(b.rng.next()).toBe(a.rng.next());
+  });
+});
+
+describe('지휘 개체 우선 조준 — 챕터 1·2 불변', () => {
+  // 챕터 2 기준값은 우선 조준을 넣기 전 코드(d69fa29)에서 같은 시나리오로 계산했다.
+  // 챕터 1은 위 동치성 기준값(552e344)이 그대로 통과하는 것으로 확인한다.
+  const GOLDEN_CH2: [number, number, string, number][] = [
+    [7, 120, '97446814:556', 7200],
+    [11, 200, '2e4d6057:735', 12000],
+  ];
+
+  it.each(GOLDEN_CH2)('챕터 2 시드 %i, %i초: 변경 전과 같은 상태 해시', (seed, sec, hash, tick) => {
+    const s = play(createRunState(seed, BALANCE, CHAPTERS[1]), sec, { tank: true });
+    expect(s.tick).toBe(tick);
+    expect(digest(s)).toBe(hash);
+  }, 30000);
+
+  it('포획 목표가 없는 챕터에서는 매 틱 우선 대상이 없다', () => {
+    for (const ch of [CHAPTERS[0], CHAPTERS[1]]) {
+      const s = createRunState(3, BALANCE, ch);
+      s.player.hp = s.player.maxHp = 1e9;
+      for (let i = 0; i < 60 * HZ; i++) {
+        if (s.phase === 'levelup') chooseUpgrade(s, 0);
+        step(s);
+        expect(capturePriorityTarget(s)).toBeNull();
+      }
+    }
+  });
+
+  it('챕터 3도 지휘 개체 등장 전에는 우선 대상이 없다', () => {
+    const s = createRunState(3, BALANCE, CHAPTERS[2]);
+    s.player.hp = s.player.maxHp = 1e9;
+    const obj = s.objective as CaptureObjectiveState;
+    while (!obj.target) {
+      expect(capturePriorityTarget(s)).toBeNull();
+      if (s.phase === 'levelup') chooseUpgrade(s, 0);
+      step(s);
+    }
   });
 });
 

@@ -8,6 +8,7 @@
 import { ELITE_NAME } from '../content/campaignText';
 import { OBJECTIVE_COLORS } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
+import { capturePriorityTarget } from '../simulation/weapons';
 import { drawExtraSprite } from './sprites';
 
 const ACID = OBJECTIVE_COLORS.acid;
@@ -150,6 +151,38 @@ function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, rat
   ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, ratio)), 4);
 }
 
+/**
+ * 지휘 개체 조준 표식. 펄스 소총이 우선 조준 중(사거리 안)이면 밝게 회전하며 좁혀 드는 4각 조준선,
+ * 사거리 밖이면 흐린 고정 조준선만 그려 둘을 구분한다.
+ */
+function drawLockMark(ctx: CanvasRenderingContext2D, t: Enemy, locked: boolean, time: number): void {
+  const r = t.radius + (locked ? 16 + 3 * Math.sin(time * 8) : 20);
+  const arm = Math.max(6, r * 0.35);
+  ctx.save();
+  ctx.translate(t.x, t.y);
+  if (locked) ctx.rotate(time * 1.5);
+  ctx.strokeStyle = locked ? `rgba(255, 92, 92, ${0.75 + 0.25 * Math.sin(time * 12)})` : 'rgba(255, 209, 102, 0.35)';
+  ctx.lineWidth = locked ? 3 : 2;
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(r - arm, r);
+    ctx.lineTo(r, r);
+    ctx.lineTo(r, r - arm);
+    ctx.stroke();
+  }
+  if (locked) {
+    // 중심 십자
+    ctx.beginPath();
+    ctx.moveTo(-5, 0);
+    ctx.lineTo(5, 0);
+    ctx.moveTo(0, -5);
+    ctx.lineTo(0, 5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawElite(ctx: CanvasRenderingContext2D, state: RunState, t: Enemy, time: number): void {
   const o = state.objective;
   if (o.kind !== 'capture') return;
@@ -165,7 +198,9 @@ function drawElite(ctx: CanvasRenderingContext2D, state: RunState, t: Enemy, tim
       ctx.lineWidth = 2 + Math.sin(time * 6) * 0.8;
       ctx.stroke();
     }
-    label(ctx, `◆ ${ELITE_NAME}`, t.x, top - 34, GOAL);
+    const locked = capturePriorityTarget(state) === t;
+    drawLockMark(ctx, t, locked, time);
+    label(ctx, locked ? `◆ ${ELITE_NAME} · 우선 조준` : `◆ ${ELITE_NAME}`, t.x, top - 34, locked ? '#ff8a8a' : GOAL);
     if (el && el.shieldMax > 0) bar(ctx, t.x, top - 24, 60, el.shield / el.shieldMax, SHIELD);
     // HP 막대: 제압 임계값 위치에 눈금
     const w = 60;

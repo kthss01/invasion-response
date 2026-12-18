@@ -23,13 +23,31 @@ export function findNearestEnemy(state: RunState, range: number): Enemy | null {
   return best;
 }
 
+/**
+ * 지휘 개체 우선 조준 (사용자 결정 2026-12-18, 챕터 3 조준 규칙 1안).
+ * 포획 목표의 지휘 개체가 살아 있고, 제압 전이며, 펄스 소총 사거리 안에 있으면 그 개체를 돌려준다.
+ * 사거리 판정은 findNearestEnemy 와 같게 중심 거리 < 사거리로 한다. 포획 목표가 없는 챕터(1·2)는 항상 null.
+ * 표시층(조준 표식)도 같은 판정을 쓰도록 공개한다.
+ */
+export function capturePriorityTarget(state: RunState): Enemy | null {
+  const o = state.objective;
+  if (o.kind !== 'capture') return null;
+  const t = o.target;
+  if (!t || !t.alive || t.suppressed) return null;
+  if (state.weaponLevels.projectile <= 0) return null;
+  const range = state.balance.weapons.projectile.range;
+  const p = state.player;
+  return distSq(p.x, p.y, t.x, t.y) < range * range ? t : null;
+}
+
 function updateProjectileWeapon(state: RunState, dt: number): void {
   const level = state.weaponLevels.projectile;
   if (level <= 0) return;
   const cfg = state.balance.weapons.projectile;
   state.weaponTimers.projectile -= dt;
   if (state.weaponTimers.projectile > 0) return;
-  const target = findNearestEnemy(state, cfg.range);
+  // 펄스 소총만 지휘 개체를 우선한다. 드론·충격파는 대상 선택이 없거나 범위 판정이라 바꾸지 않는다.
+  const target = capturePriorityTarget(state) ?? findNearestEnemy(state, cfg.range);
   if (!target) {
     // 적이 없으면 공격하지 않고 대기한다. 적이 들어오면 즉시 발사.
     state.weaponTimers.projectile = 0;
