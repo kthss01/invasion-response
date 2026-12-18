@@ -87,7 +87,7 @@ export function resolveLaunch(input: RunLaunch | ChapterDef | undefined, seed: n
 export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Balance {
   const m = balance.missionScale;
   const n = launch.squad.length;
-  const rateMul = (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * Math.max(0, launch.threat));
+  const rateMul = m.baseRate * (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * Math.max(0, launch.threat));
   const hpMul = m.difficultyHp[Math.min(3, Math.max(1, launch.mission.difficulty)) - 1];
   if (rateMul === 1 && hpMul === 1) return balance;
   const b = structuredClone(balance);

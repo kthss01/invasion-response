@@ -6,6 +6,7 @@ import { chooseUpgrade } from '../simulation/progression';
 import type { EnemyKind } from '../content/balance';
 import { CHAPTERS, findChapter } from '../content/chapters';
 import { step } from '../simulation/simulation';
+import { buildMissionReport } from '../simulation/report';
 import { damageSoldier, syncAnchor } from '../simulation/squad';
 import type { RunState } from '../simulation/state';
 
@@ -161,8 +162,7 @@ export function installDebugHooks(app: App): void {
       const m = await import('../presentation/squadPreview');
       const p = app.state?.player;
       const view = on && p ? m.buildLootPreview(p.x, p.y) : null;
-      app.renderer.setLoot(view ? view.drops : null);
-      (app as unknown as { ui: { updateLoot(v: unknown): void } }).ui.updateLoot(view ? view.hud : null);
+      app.lootPreview = view; // 매 프레임 app 이 실제 전리품 대신 이 값을 넘긴다 (끄면 실제 표시)
     },
     /** 기지 화면을 목업 캠페인으로 띄운다 (작업 C 검증용, window.__slBase 에 핸들) */
     async baseMock(): Promise<void> {
@@ -212,10 +212,22 @@ export function installDebugHooks(app: App): void {
         phase: s.phase,
         mode: app.mode,
         enemies: s.enemies.filter((e) => e.kind !== 'boss').map((e) => [e.x - p.x, e.y - p.y, e.radius]),
-        gems: s.gems.map((g) => [g.x - p.x, g.y - p.y]),
+        // 결정 26·27: 경험치 보석 대신 처치 전리품 위치 (봇이 주우러 간다, 필드 이름은 기존 스크립트 호환)
+        gems: s.loot.drops.filter((d) => d.alive).map((d) => [d.x - p.x, d.y - p.y]),
         boss: s.boss && s.boss.alive ? { x: s.boss.x - p.x, y: s.boss.y - p.y, mode: s.boss.brain?.mode } : null,
         heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
       };
+    },
+    /** 끝난 작전의 결과 보고 (MissionReport). 끝나지 않았으면 null */
+    report() {
+      const s = app.state;
+      return s && s.outcome ? buildMissionReport(s) : null;
+    },
+    /** 분대 중심 옆에 전리품을 놓는다 (줍기 검증용) */
+    dropLootNearSquad(key = 'sample', amount = 3) {
+      const s = app.state;
+      if (!s) return;
+      s.loot.drops.push({ id: s.loot.nextId++, x: s.player.x + 6, y: s.player.y, key, amount, alive: true, tick: s.tick });
     },
     snapshot() {
       const s = app.state;
@@ -236,6 +248,7 @@ export function installDebugHooks(app: App): void {
         objective: objectiveSummary(s),
         radio: s.radio.log.map((m) => m.text),
         extraction: s.extraction,
+        loot: { secured: { ...s.loot.secured }, field: s.loot.drops.filter((d) => d.alive).length },
         squad: s.squad.map((m) => ({ id: m.id, classId: m.classId, state: m.state, hp: m.hp, maxHp: m.maxHp, kills: m.kills, carrying: m.carrying })),
       };
     },

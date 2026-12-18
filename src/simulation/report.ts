@@ -1,6 +1,8 @@
 // 런 → 기지 결과 보고 (MissionReport, 공통 계약 src/squad/contract.ts). 작전이 끝난 상태에서 만든다.
 // 설계: docs/design/02-squad-system.md 6절(생존·부상·전사), 4.2(전리품), 8절(성공·철수·실패).
 import type { MissionReport, RunLoot, SoldierRunOutcome, SoldierRunResult } from '../squad/contract';
+import { findEnemyResearch } from '../content/research';
+import { recoveredLoot } from './loot';
 import type { RunState } from './state';
 
 /**
@@ -24,7 +26,7 @@ function soldierOutcome(state: RunState, i: number): SoldierRunOutcome {
 /**
  * MissionReport 생성. 작전이 끝난(state.outcome 이 있는) 상태에서만 부른다.
  * 경험치·진급·부상 기간·보상 자원 계산은 메타(작업 B applyMissionReport)가 한다. 이 보고는 런에서 일어난 사실만 담는다.
- * 전리품 드롭·줍기(설계 4.2)는 아직 없어 materialsGained·loot.items 는 비어 있다. 처치 기록과 포로만 채운다.
+ * 전리품: 기본 3종은 materialsGained, 연구 재료(fragment, rare, specimen:*, weapon:*)는 loot.items, 포로는 loot.captives.
  */
 export function buildMissionReport(state: RunState): MissionReport {
   const outcome = reportOutcome(state);
@@ -37,20 +39,24 @@ export function buildMissionReport(state: RunState): MissionReport {
     shotsFired: s.shotsFired,
     shotsHit: s.shotsHit,
   }));
-  // 포로: 포획 작전에 성공하면 확보한 지휘 개체를 데려온다 (철수·전멸이면 없음)
+  // 회수 규칙: 성공 = 확보분 + 현장 전부, 철수 = 확보분만, 전멸 = 없음 (분대 설계 4.2)
+  const { materials, items } = recoveredLoot(state, outcome);
+  // 포로: 포획 작전에 성공하면 확보한 지휘 개체를 데려온다 (철수·전멸이면 없음).
+  // 무장한 적을 생포하면 노획 무기 weapon:<id> 도 함께 온다(03 3.3, 메타는 자동으로 더하지 않음).
   const captives: string[] = [];
   if (outcome === 'success' && state.objective.kind === 'capture' && state.objective.captured) captives.push('warden');
+  for (const id of captives) if (findEnemyResearch(id)?.armed) items[`weapon:${id}`] = (items[`weapon:${id}`] ?? 0) + 1;
   const loot: RunLoot = {
     killsByEnemy: { ...state.killLog.killsByEnemy },
     explosiveKillsByEnemy: { ...state.killLog.explosiveKillsByEnemy },
     captives,
-    items: {},
+    items,
   };
   return {
     missionId: state.launch.mission.id,
     outcome,
     soldiers,
-    materialsGained: {},
+    materialsGained: materials,
     timeSec: Math.round(state.time * 100) / 100,
     loot,
   };

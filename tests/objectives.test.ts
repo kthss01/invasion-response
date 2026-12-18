@@ -32,7 +32,7 @@ function digest(s: RunState): string {
   ];
   for (const m of s.squad) parts.push(m.state, m.x, m.y, m.hp, m.kills, m.bleed);
   for (const e of s.enemies) parts.push(e.id, e.kind, e.x, e.y, e.hp);
-  for (const g of s.gems) parts.push(g.x, g.y, g.value);
+  for (const d of s.loot.drops) parts.push(d.x, d.y, d.key, d.amount);
   for (const p of s.projectiles) parts.push(p.x, p.y);
   parts.push(s.rng.next());
   let h = 2166136261;
@@ -160,18 +160,19 @@ describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', (
   // 아래 값은 분대 시뮬레이션의 결정성 회귀 검사용 새 기준값이다(근거: docs/worklogs 분대 작업 일지).
   // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
   const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
-    ['ch1', 1, 90, {}, '2eb60dfa:292', 4670],
-    ['ch1', 5, 400, { tank: true, strong: true }, 'e3fb38bd:1098', 21600],
-    ['ch2', 7, 120, { tank: true }, '49020778:268', 7200],
-    ['ch3', 11, 200, { tank: true }, '9deb2ba7:434', 11999],
+    ['ch1', 1, 90, {}, '7f6ca918:130', 5400],
+    ['ch1', 5, 400, { tank: true, strong: true }, '243d06c0:134', 24000],
+    ['ch2', 7, 120, { tank: true }, '6b2ae64a:133', 7200],
+    ['ch3', 11, 200, { tank: true }, 'a1e3b6c1:218', 12000],
   ];
   const BY_ID: Record<string, ChapterDef> = { ch1: CHAPTERS[0], ch2: CHAPTERS[1], ch3: CHAPTERS[2] };
 
   it('챕터를 생략하면 덮어쓰기 없이 원본 밸런스 객체를 그대로 쓴다', () => {
     expect(resolveChapterBalance(BALANCE, CHAPTERS[0])).toBe(BALANCE);
-    // 1인 분대·위협도 0·난이도 1이면 미션 규모 보정도 없다
+    // 1인 분대·위협도 0·난이도 1이면 지상 기본 생성률(missionScale.baseRate)만 곱해진다
     const s = squadRun(BALANCE, [soldier()], 1, CHAPTERS[0]);
-    expect(s.balance).toBe(BALANCE);
+    expect(s.balance.spawn.schedule[0].rate).toBeCloseTo(BALANCE.spawn.schedule[0].rate * BALANCE.missionScale.baseRate, 9);
+    expect(s.balance.enemies).toEqual(BALANCE.enemies);
     expect(s.chapter).toBe(CHAPTERS[0]);
     expect(s.objective).toEqual({ kind: 'survive' });
   });

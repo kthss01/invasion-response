@@ -382,12 +382,14 @@ describe('미션 규모 보정과 철수 문구 (작업 A-4)', () => {
     const launch = storyLaunch(CHAPTERS[0], 1, [soldier({ id: 'a' }), soldier({ id: 'b' }), soldier({ id: 'c' })], 5);
     launch.mission.difficulty = 3;
     const b = resolveMissionBalance(BALANCE, launch);
-    const mul = (1 + m.perExtraSoldier * 2) * (1 + m.perThreat * 5);
+    const mul = m.baseRate * (1 + m.perExtraSoldier * 2) * (1 + m.perThreat * 5);
     BALANCE.spawn.schedule.forEach((seg, i) => expect(b.spawn.schedule[i].rate).toBeCloseTo(seg.rate * mul, 9));
     expect(b.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * m.difficultyHp[2]));
     expect(b.boss.hp).toBe(Math.round(BALANCE.boss.hp * m.difficultyHp[2]));
     expect(BALANCE.spawn.schedule[0].rate).toBe(1); // 원본은 그대로
-    expect(resolveMissionBalance(BALANCE, storyLaunch(CHAPTERS[0], 1, [soldier()]))).toBe(BALANCE);
+    const unit = structuredClone(BALANCE);
+    unit.missionScale.baseRate = 1;
+    expect(resolveMissionBalance(unit, storyLaunch(CHAPTERS[0], 1, [soldier()]))).toBe(unit); // 보정이 없으면 원본 그대로
   });
 
   it('철수 중에는 목표 줄이 철수 안내로 바뀌고, 철수 사유 문구가 있다', () => {

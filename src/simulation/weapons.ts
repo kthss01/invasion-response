@@ -143,9 +143,20 @@ function fireAt(state: RunState, s: Soldier, target: Enemy): void {
   state.events.push({ type: 'soldierFired', index: s.index, x: s.x, y: s.y, dirX: s.faceX, dirY: s.faceY, kind: s.weapon });
 }
 
+/**
+ * 표적: 저격병은 우선 표적(포획 대상·보스·원거리), 다른 대원은 squad.bossPriority 면 사거리 안 보스, 그 밖은 가장 가까운 적.
+ * 보스 우선은 런 안 카드가 없어진 뒤(결정 26) 보스전이 군중에 막혀 끝나지 않던 문제를 푼 [잠정] 규칙이다(작업 일지).
+ */
 function pickTarget(state: RunState, s: Soldier): Enemy | null {
   const range = state.balance.squadWeapons[s.weapon].range * s.mods.rangeMul;
-  return (s.classId === 'sniper' ? sniperPriorityTarget(state, s) : null) ?? findNearestEnemyFrom(state, s.x, s.y, range);
+  if (s.classId === 'sniper') {
+    const t = sniperPriorityTarget(state, s);
+    if (t) return t;
+  } else if (state.balance.squad.bossPriority) {
+    const boss = state.boss;
+    if (boss && boss.alive && within(s, boss, range)) return boss;
+  }
+  return findNearestEnemyFrom(state, s.x, s.y, range);
 }
 
 function startReload(state: RunState, s: Soldier): void {

@@ -29,7 +29,8 @@ describe('적 생성 (QA-03, QA-05)', () => {
   it('첫 구간은 초당 1마리 추격형만 화면 밖에서 생성한다', () => {
     const b = structuredClone(BALANCE);
     noFire(b); // 처치로 수가 줄지 않게
-    const s = squadRun(b, [soldier()], 7); // 1인 분대 = 미션 규모 보정 없음
+    b.missionScale.baseRate = 1; // 지상 기본 생성률 배율을 빼고 표 그대로 본다
+    const s = squadRun(b, [soldier()], 7); // 1인 분대 = 인원 보정 없음
     run(s, 10);
     expect(s.enemies.length).toBeGreaterThanOrEqual(9);
     expect(s.enemies.length).toBeLessThanOrEqual(10);
@@ -38,7 +39,7 @@ describe('적 생성 (QA-03, QA-05)', () => {
 
   it('생성 위치는 논리 화면 밖이다', () => {
     const s = createRunState(3);
-    run(s, 1.0);
+    run(s, 2.5);
     const e = s.enemies[0];
     const view = BALANCE.world;
     expect(Math.abs(e.x) > view.viewWidth / 2 || Math.abs(e.y) > view.viewHeight / 2).toBe(true);
@@ -88,7 +89,8 @@ describe('자동 공격과 피해 (QA-03)', () => {
     run(s, 1.0);
     expect(e.alive).toBe(false);
     expect(s.kills).toBe(1);
-    expect(s.gems.length).toBe(1);
+    expect(s.loot.specimens.chaser).toBe(true); // 전리품(유해)은 한 번만
+    expect(s.loot.drops.filter((d) => d.key === 'specimen:chaser').length).toBe(1);
     // 이미 죽은 적에게 피해를 주어도 다시 사망 처리되지 않는다
     expect(damageEnemy(s, e, 100)).toBe(false);
     expect(s.kills).toBe(1);

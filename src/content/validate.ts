@@ -113,6 +113,22 @@ export function validateBalance(b: Balance): string[] {
   for (const [k, v] of Object.entries(b.grenade)) num(`grenade.${k}`, v, { gt: 0 });
   for (const [k, v] of Object.entries(b.extraction)) num(`extraction.${k}`, v, { gt: 0 });
   if (b.extraction.distMax < b.extraction.distMin) errors.push('extraction.distMax < distMin');
+  // 처치 전리품 (결정 27)
+  num('loot.pickupRadius', b.loot.pickupRadius, { gt: 0 });
+  num('loot.magnetRadius', b.loot.magnetRadius, { min: 0 });
+  num('loot.magnetSpeed', b.loot.magnetSpeed, { min: 0 });
+  num('loot.maxField', b.loot.maxField, { gt: 0, int: true });
+  const lootKeys = new Set(['sample', 'alloy', 'core', 'fragment', 'rare']);
+  for (const [enemyId, row] of Object.entries(b.loot.table)) {
+    for (const [key, entry] of Object.entries(row)) {
+      if (!lootKeys.has(key)) errors.push(`loot.table.${enemyId}: 알 수 없는 재료 ${key}`);
+      const [chance, amount] = entry ?? [0, 0];
+      num(`loot.table.${enemyId}.${key}[0]`, chance, { gt: 0 });
+      if (chance > 1) errors.push(`loot.table.${enemyId}.${key}: 확률이 1보다 크다`);
+      num(`loot.table.${enemyId}.${key}[1]`, amount, { gt: 0, int: true });
+    }
+  }
+  num('missionScale.baseRate', b.missionScale.baseRate, { gt: 0 });
   num('missionScale.perExtraSoldier', b.missionScale.perExtraSoldier, { min: 0 });
   num('missionScale.perThreat', b.missionScale.perThreat, { min: 0 });
   if (b.missionScale.difficultyHp.length !== 3) errors.push('missionScale.difficultyHp: 난이도 1~3 세 값이 아님');

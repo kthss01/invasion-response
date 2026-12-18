@@ -101,31 +101,25 @@ check('HUD 일시정지 버튼', (await snap()).mode === 'paused');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(150);
 
-// 레벨업: 플레이어 위치에 XP 를 놓아 2레벨 상승을 유도
+// QA-04 (결정 26·27로 대체): 지상 작전에는 레벨업 창이 없고, 처치 전리품을 대원이 주워 확보한다
 await page.evaluate(() => {
-  const s = window.__sl.app.state;
-  s.gems.push({ x: s.player.x, y: s.player.y, value: 15, alive: true });
+  window.__sl.tank();
+  window.__sl.fastForward(20);
 });
-await page.waitForTimeout(400);
+await page.waitForTimeout(200);
 let s = await snap();
-check('QA-04 레벨업 창 표시', s.phase === 'levelup' && (await page.locator('.card').count()) === 3, `level=${s.level}`);
-{
-  const l1 = await canvasHash();
-  await page.waitForTimeout(500);
-  check('레벨업 선택 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === l1);
-}
-await shot('levelup');
-const tBefore = s.time;
-await page.waitForTimeout(500);
-check('QA-04 선택 중 시간 정지', (await snap()).time === tBefore);
-await page.keyboard.press('Digit1');
-await page.waitForTimeout(250);
+check('QA-04 처치해도 레벨업 창이 뜨지 않음', s.kills > 0 && s.phase === 'playing' && s.level === 1 && (await page.locator('.card').count()) === 0, `kills=${s.kills} level=${s.level}`);
+const securedBefore = s.loot.secured.sample ?? 0;
+await page.evaluate(() => window.__sl.dropLootNearSquad('sample', 3));
+await page.waitForTimeout(400);
 s = await snap();
-check('QA-04 연속 레벨업 두 번째 창', s.phase === 'levelup');
-await page.locator('.card').nth(1).click();
-await page.waitForTimeout(250);
-s = await snap();
-check('QA-04 선택 후 재개', s.phase === 'playing' && (await page.locator('.screen:not(.hidden)').count()) === 0);
+check('QA-04 전리품 줍기 → 확보', (s.loot.secured.sample ?? 0) >= securedBefore + 3, JSON.stringify(s.loot));
+const lootHud = await page.evaluate(() => ({
+  strip: !document.querySelector('.loot-strip').classList.contains('hidden'),
+  xpHidden: document.querySelector('.bar.xp').classList.contains('hidden'),
+}));
+check('QA-04 HUD 확보 전리품 표시 (경험치 막대 숨김)', lootHud.strip && lootHud.xpHidden, JSON.stringify(lootHud));
+await shot('loot');
 
 // 일시정지 / 레벨업 중 일시정지 요청 무시
 await page.keyboard.press('KeyP');
@@ -214,6 +208,11 @@ await page.evaluate(() => window.__sl.toExtraction());
 await page.waitForFunction(() => window.__sl.app.mode === 'result', null, { timeout: 10000 });
 s = await snap();
 check('QA-07 보스 처치 시 승리 결과', s.outcome?.result === 'victory' && (await visible('임무 성공')));
+{
+  // 결정 27 회수: 성공이면 확보분 + 현장 전부가 보고에 담긴다
+  const r = await page.evaluate(() => window.__sl.report());
+  check('QA-04 성공 보고에 확보 전리품 회수', r?.outcome === 'success' && (r.materialsGained.sample ?? 0) >= securedBefore + 3, JSON.stringify(r?.materialsGained));
+}
 await shot('victory');
 
 // 재도전 → 상태 초기화 (Enter 1회 = 재시작 1회)

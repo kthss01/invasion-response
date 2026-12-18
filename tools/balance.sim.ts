@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
-import { chooseUpgrade } from '../src/simulation/progression';
+import { fieldLoot } from '../src/simulation/loot';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { defaultSquad, storyLaunch } from '../src/simulation/launch';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -18,11 +18,17 @@ const SQUAD = Number(process.env.SQUAD ?? 4);
 const THREAT = Number(process.env.THREAT ?? 0);
 const RESCUE = process.env.RESCUE !== '0';
 const AVOID = Number(process.env.AVOID ?? 100);
-const BOSS_RING = Number(process.env.BOSS_RING ?? 95);
+const BOSS_RING = Number(process.env.BOSS_RING ?? 260); // 근접 장치(회전 칼날)가 없어져(결정 26) 총 사거리 안에서 거리를 둔다
 
 function makeBalance() {
   const b = structuredClone(BALANCE);
-  if (process.env.PICKUP) b.player.pickupRadius = Number(process.env.PICKUP);
+  if (process.env.PICKUP) b.loot.pickupRadius = Number(process.env.PICKUP);
+  // 조정 실험용: 생성률 기본 배율, 인원당 가산, 보스 HP
+  if (process.env.BASE_RATE) b.missionScale.baseRate = Number(process.env.BASE_RATE);
+  if (process.env.PER_SOLDIER) b.missionScale.perExtraSoldier = Number(process.env.PER_SOLDIER);
+  if (process.env.BOSS_HP) b.boss.hp = Number(process.env.BOSS_HP);
+  if (process.env.BOSS_CONTACT) b.boss.contactDamage = Number(process.env.BOSS_CONTACT);
+  if (process.env.LATE_RATE) for (const seg of b.spawn.schedule) if (seg.from >= 300) seg.rate = Number(process.env.LATE_RATE);
   return b;
 }
 
@@ -44,9 +50,11 @@ function bot(s: RunState): void {
   if (ax === 0 && ay === 0) {
     let best: { x: number; y: number } | null = null;
     let bd = Infinity;
-    for (const g of s.gems) {
+    // 경험치 보석 대신 가까운 전리품을 주우러 간다 (결정 26·27)
+    for (const g of s.loot.drops) {
+      if (!g.alive) continue;
       const d = (g.x - s.player.x) ** 2 + (g.y - s.player.y) ** 2;
-      if (d < bd) {
+      if (d < bd && d < LOOT_REACH * LOOT_REACH) {
         bd = d;
         best = g;
       }
@@ -153,31 +161,35 @@ const AVOID_WEIGHT = Number(process.env.AVOID_WEIGHT ?? 60);
 const ELITE_RING = Number(process.env.ELITE_RING ?? 80);
 /** 제압 후 확보 중 회피 가중치 배율 */
 const HOLD_AVOID = Number(process.env.HOLD_AVOID ?? 0.1);
+/** 봇이 주우러 가는 전리품 거리 */
+const LOOT_REACH = Number(process.env.LOOT_REACH ?? 400);
+
+function lootText(bag: Record<string, number>): string {
+  const keys = Object.keys(bag).sort();
+  return keys.length ? keys.map((k) => `${k.replace('specimen:', '유해:')} ${bag[k]}`).join(', ') : '-';
+}
 
 function runChapter(chapter: ChapterDef): string {
   const objective = chapter.objective.kind !== 'survive';
   const rows: string[] = [
-    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, squad=${SQUAD}, threat=${THREAT}, pickup=${makeBalance().player.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
+    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, squad=${SQUAD}, threat=${THREAT}, pickup=${makeBalance().loot.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
     '',
-    '| 시드 | 결과 | 시간 | 레벨 | 처치 | 받은 피해 | 귀환/전사 | 쓰러짐 | 목표 진행 | 무기 | 패시브 |',
+    '| 시드 | 결과 | 시간 | 처치 | 받은 피해 | 보스 등장 시 분대 HP | 귀환/전사 | 쓰러짐 | 목표 진행 | 확보 전리품 | 현장 잔여 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   let wins = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const s = createRunState(seed, makeBalance(), storyLaunch(chapter, seed, defaultSquad(SQUAD), THREAT));
+    // 보스 등장 시점의 분대 HP 합 (보스전 전에 얼마나 남았는지)
+    let hpAtBoss = -1;
     while (s.phase !== 'ended') {
-      if (s.phase === 'levelup') {
-        chooseUpgrade(s, 0);
-        continue;
-      }
+      if (hpAtBoss < 0 && s.bossSpawned) hpAtBoss = s.squad.reduce((a, m) => a + (m.state === 'active' ? m.hp : 0), 0);
       if (objective || s.extraction || s.squad.some((m) => m.state === 'downed')) objectiveBot(s);
       else bot(s);
       step(s);
       s.events.length = 0;
     }
     if (s.outcome?.result === 'victory') wins++;
-    const w = s.weaponLevels;
-    const p = s.passiveLevels;
     const o = s.objective;
     const progress =
       o.kind === 'recover'
@@ -190,7 +202,7 @@ function runChapter(chapter: ChapterDef): string {
             ? `보스 HP ${Math.round(s.boss.hp)}`
             : '-';
     rows.push(
-      `| ${seed} | ${s.outcome?.result}/${s.outcome?.reason} | ${s.time.toFixed(1)} | ${s.level} | ${s.kills} | ${s.stats.damageTaken} | ${s.squad.filter((m) => m.state === 'extracted').length}/${s.squad.filter((m) => m.state === 'dead').length} | ${s.squad.reduce((a, m) => a + m.downedCount, 0)} | ${progress} | ${w.projectile}/${w.orbit}/${w.pulse} | ${p.speed}/${p.maxHp}/${p.might} |`,
+      `| ${seed} | ${s.outcome?.result}/${s.outcome?.reason} | ${s.time.toFixed(1)} | ${s.kills} | ${s.stats.damageTaken} | ${hpAtBoss < 0 ? '-' : Math.round(hpAtBoss)} | ${s.squad.filter((m) => m.state === 'extracted').length}/${s.squad.filter((m) => m.state === 'dead').length} | ${s.squad.reduce((a, m) => a + m.downedCount, 0)} | ${progress} | ${lootText(s.loot.secured)} | ${lootText(fieldLoot(s))} |`,
     );
   }
   rows.push('', `승리 ${wins}/${SEEDS}`);
@@ -208,5 +220,5 @@ it('밸런스 시뮬레이션', () => {
     console.log(out);
   }
   // 챕터 1만 돌린 경우 기존 파일 이름을 유지한다.
-  writeFileSync(which === '1' ? 'balance-sim-result.md' : `balance-sim-result-ch${which}.md`, outs.join('\n\n'));
+  writeFileSync(process.env.OUT ?? (which === '1' ? 'balance-sim-result.md' : `balance-sim-result-ch${which}.md`), outs.join('\n\n'));
 }, 1800000);

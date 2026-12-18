@@ -92,3 +92,21 @@ describe('장전 능력·장비', () => {
     expect(hpLoss(200, ['assault_breach_fire'])).toBe(hpLoss(200, []));
   });
 });
+
+describe('보스 우선 조준 (squad.bossPriority) [잠정]', () => {
+  it('사거리 안에 보스가 있으면 더 가까운 군중보다 보스를 쏜다', () => {
+    const s = squadRun(quietBalance((b) => { b.enemies.chaser.speed = 0; b.boss.speed = 0; b.boss.dashInterval = 1e9; }), [soldier()]);
+    s.tick = Math.round(s.balance.run.bossTime * 60) - 1;
+    step(s);
+    const boss = s.boss!;
+    const m = s.squad[0];
+    boss.x = m.x + 300;
+    boss.y = m.y;
+    boss.hp = boss.maxHp = 1e6;
+    const near = addEnemy(s, 'chaser', m.x, m.y + 120);
+    near.hp = near.maxHp = 1e6;
+    run(s, 1);
+    expect(boss.hp).toBeLessThan(1e6);
+    expect(near.hp).toBe(1e6);
+  });
+});

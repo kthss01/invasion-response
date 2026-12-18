@@ -84,7 +84,9 @@ const lootHud = await page.evaluate(() => ({
 check('HUD 확보 전리품 (5종 표시, 경험치 막대 숨김, 현장 수)', lootHud.strip && lootHud.xpHidden && lootHud.items === 5 && lootHud.field === '현장 2', JSON.stringify(lootHud));
 await shot('0-squad');
 await page.evaluate(() => window.__sl.lootPreview(false));
-check('전리품 표시를 끄면 경험치 막대 복귀', await page.evaluate(() => !document.querySelector('.bar.xp').classList.contains('hidden') && document.querySelector('.loot-strip').classList.contains('hidden')));
+// 미리보기를 끄면 실제 런의 확보 전리품 표시로 돌아간다 (지상 작전은 경험치 막대 없음, 결정 26)
+await page.waitForTimeout(100);
+check('전리품 미리보기를 끄면 실제 확보 전리품 표시', await page.evaluate(() => document.querySelector('.bar.xp').classList.contains('hidden') && !document.querySelector('.loot-strip').classList.contains('hidden')));
 
 // 일시정지 메뉴 "철수" (X 키와 같음): 후송 지점을 열고 재개, HUD 는 제한 시간 대신 후송 안내
 const abortBefore = await page.evaluate(() => {

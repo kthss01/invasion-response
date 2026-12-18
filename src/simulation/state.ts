@@ -17,6 +17,7 @@ import type { ClassId, Loadout, RankIndex, RunLaunch, WeaponTier } from '../squa
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createSoldier, findCommandLeader, syncAnchor } from './squad';
+import { createLootRng } from './loot';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
 export type RunPhase = 'playing' | 'levelup' | 'ended';
@@ -194,6 +195,28 @@ export interface EnemyShot {
   alive: boolean;
 }
 
+/** 현장 전리품 (결정 27). key: 재료 키(sample, alloy, core, fragment, rare) 또는 specimen:<적 ID> */
+export interface LootDrop {
+  id: number;
+  x: number;
+  y: number;
+  key: string;
+  amount: number;
+  alive: boolean;
+  /** 떨어진 틱 (표시 연출용) */
+  tick: number;
+}
+
+export interface LootState {
+  drops: LootDrop[];
+  /** 대원이 주워 확보한 양 (재료 키별) */
+  secured: Record<string, number>;
+  /** 유해를 이미 떨어뜨린 적 종류 */
+  specimens: Record<string, true>;
+  nextId: number;
+}
+
+/** 지상 작전에서는 쓰지 않는다(결정 26: 경험치 보석 폐지). 공용 진행 코드와 시험용으로 남긴다. */
 export interface XpGem {
   x: number;
   y: number;
@@ -231,6 +254,7 @@ export type GameEvent =
   | { type: 'soldierDropped'; index: number; x: number; y: number }
   | { type: 'soldierStabilized'; index: number }
   | { type: 'soldierKilled'; index: number; x: number; y: number }
+  | { type: 'lootPicked'; item: string; amount: number; x: number; y: number; index: number }
   | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind; duration: number }
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind }
   | { type: 'explosion'; x: number; y: number; radius: number }
@@ -266,6 +290,10 @@ export interface RunState {
   objectiveRng: Rng;
   /** 조준 흩어짐 전용 RNG (분대 구성이 바뀌어도 적 생성 난수열이 흔들리지 않도록 분리) */
   aimRng: Rng;
+  /** 전리품 드롭 판정 전용 난수 */
+  lootRng: Rng;
+  /** 처치 전리품 (결정 27) */
+  loot: LootState;
   /** 출격 정보 (미션, 분대, 위협도) */
   launch: RunLaunch;
   /** 분대원. 순서는 출격 순서 */
@@ -351,6 +379,8 @@ export function createRunState(
     objective: createObjectiveState(chapter, balance, objectiveRng),
     objectiveRng,
     aimRng: new Rng((seed ^ AIM_SEED_SALT) >>> 0),
+    lootRng: createLootRng(seed),
+    loot: { drops: [], secured: {}, specimens: {}, nextId: 1 },
     launch: run,
     squad: [],
     radio: { next: 0, log: [] },

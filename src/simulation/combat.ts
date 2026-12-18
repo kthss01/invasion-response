@@ -1,4 +1,5 @@
 // 피해 계산, 적 사망 처리, 보상 생성. 사망과 보상은 이 파일 한 곳에서만 처리한다.
+import { dropLoot } from './loot';
 import type { Enemy, RunState } from './state';
 
 /** 공격력 패시브를 반영한 피해량(정수 반올림) */
@@ -68,10 +69,8 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
     }
   }
   state.events.push({ type: 'enemyKilled', kind: enemy.kind, x: enemy.x, y: enemy.y });
-  if (enemy.kind === 'boss') {
-    state.bossDefeated = true;
-  } else if (enemy.xp > 0) {
-    state.gems.push({ x: enemy.x, y: enemy.y, value: enemy.xp, alive: true });
-  }
+  if (enemy.kind === 'boss') state.bossDefeated = true;
+  // 경험치 보석 대신 처치 전리품 (결정 26·27). 경험치는 미션 후 메타가 대원별 처치 수로 계산한다.
+  dropLoot(state, enemy, explosive);
   return true;
 }

@@ -51,6 +51,9 @@ export type SquadWeaponKind = 'rifle' | 'shotgun' | 'mg' | 'sniperRifle';
  * 병과 주무기 수치 (재래식 기준. 무기 단계 배율과 런 내 화력 단계가 곱해진다).
  * 사격 시스템 결정(설계 3.4, R17): 모든 총기는 연사하고, 한 발 피해는 낮게, 탄은 퍼진다(조준으로 줄어든다).
  */
+/** 처치 전리품 재료 키 (기본 3종 + 연구 재료). 유해 specimen:<id> 는 따로 */
+export type LootMaterial = 'sample' | 'alloy' | 'core' | 'fragment' | 'rare';
+
 export interface SquadWeaponStats {
   cooldown: number; // 발사(점사 묶음) 간격(초)
   burst: number; // 한 번 당길 때 이어 쏘는 발 수 (점사)
@@ -185,6 +188,8 @@ export const BALANCE = {
     firepower: [1, 1.25, 1.55],
     /** 장전 규칙 (설계 3.5): 주변에 적이 없으면 탄이 이 비율 아래일 때 미리 장전(전술 장전) */
     tacticalReloadBelow: 0.5,
+    /** 모든 대원이 사거리 안 보스를 우선 겨눈다 [잠정] (저격병은 원래 우선 표적 규칙) */
+    bossPriority: true,
     /** 돌파 사격(closeDamageMul)이 적용되는 사수-적 거리 */
     closeFireRadius: 150,
     /** 탄약 분배가 닿는 반경 */
@@ -229,12 +234,38 @@ export const BALANCE = {
    * 탈출 (설계 6·8절): 목표를 달성하거나 철수를 요청하면 후송 지점이 열리고, 분대 중심이 반경 안에 들어가면 탈출한다.
    * 회수 목표는 자기 후송 지점(chapters.ts)을 쓰고, 나머지는 열리는 순간 분대 중심에서 이 거리 범위에 놓는다.
    */
+  /**
+   * 처치 전리품 (결정 27, 분대 설계 4.2, 적 설계 03 3.3) [잠정 수치].
+   * table: 적 안정 ID → 재료 키 → [드롭 확률, 수량]. 03 표의 소·중·대를 확률·수량으로 옮겼다.
+   * 유해(specimen:<id>)는 표와 별개로 해부가 있는 적 종류마다 첫 처치에 1구 떨어진다.
+   */
+  loot: {
+    /** 대원이 줍는 거리 (대원 중심 ~ 전리품) */
+    pickupRadius: 30,
+    /** 이 거리 안의 전리품은 가장 가까운 활동 대원 쪽으로 끌려온다 (지나가며 줍기) */
+    magnetRadius: 70,
+    magnetSpeed: 260,
+    /** 현장 전리품 상한. 넘치면 같은 재료의 가장 오래된 전리품에 수량을 더한다(성능) */
+    maxField: 300,
+    table: {
+      chaser: { sample: [0.04, 1] },
+      runner: { sample: [0.04, 1] },
+      brute: { sample: [0.15, 1], alloy: [0.1, 1] },
+      invasion_leader: { sample: [1, 10], alloy: [1, 5], core: [1, 1] },
+      spitter: { sample: [0.06, 1], fragment: [0.15, 1] },
+      warden: { sample: [1, 3], fragment: [1, 3], core: [1, 1] },
+    } as Record<string, Partial<Record<LootMaterial, readonly [number, number]>>>,
+  },
   extraction: { distMin: 420, distMax: 600, radius: 80 },
   /**
    * 미션 규모 보정 [잠정]: 적 생성 속도 = 일정 × (1 + perExtraSoldier × (인원 − 1)) × (1 + perThreat × 위협도),
    * 적 HP = 기본 × difficultyHp[난이도 − 1]. 일반 적 상한(spawn.maxActive)은 그대로다.
    */
-  missionScale: { perExtraSoldier: 0.35, perThreat: 0.08, difficultyHp: [1, 1.15, 1.3] },
+  /**
+   * 미션 규모 보정 [잠정]. baseRate: 지상 작전 적 생성률 기본 배율 — 런 안 카드(화력 단계·장치·패시브)가 없어진 만큼
+   * 낮췄다(결정 26, 봇 측정은 작업 일지). 출격 인원·위협도·난이도는 그 위에 곱한다.
+   */
+  missionScale: { baseRate: 0.5, perExtraSoldier: 0.25, perThreat: 0.08, difficultyHp: [1, 1.15, 1.3] },
   grenade: { damage: 45, radius: 90, range: 320, minDistance: 70, speed: 380, minCluster: 5, checkInterval: 0.5, cooldown: 3 },
   /**
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).
@@ -271,7 +302,7 @@ export const BALANCE = {
     support_strong_back: { carrySlowMul: 0.5 },
   } as Record<string, Partial<SoldierMods>>,
   boss: {
-    hp: 1200,
+    hp: 900, // 런 안 카드 폐지(결정 26) 후 신병 4명 기준으로 1200 → 900 [잠정]
     speed: 65,
     contactDamage: 20,
     radius: 40, // [보충]
@@ -298,7 +329,7 @@ export const BALANCE = {
       { from: 120, to: 180, rate: 3, weights: { chaser: 3, runner: 2, brute: 1 } },
       { from: 180, to: 240, rate: 4, weights: { chaser: 3, runner: 2, brute: 1.5 } },
       { from: 240, to: 300, rate: 5, weights: { chaser: 3, runner: 2, brute: 2 } },
-      { from: 300, to: 360, rate: 3, weights: { chaser: 3, runner: 2, brute: 2 } },
+      { from: 300, to: 360, rate: 2, weights: { chaser: 3, runner: 2, brute: 2 } }, // 보스전 군중 3 → 2 [잠정]
     ] as SpawnSegment[],
   },
   weapons: {

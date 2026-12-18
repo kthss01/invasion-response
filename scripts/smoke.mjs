@@ -71,7 +71,9 @@ if (playIdx > 0) {
   const kills = await page.locator('.side div').first().textContent();
   const xp = await page.locator('.bar.xp .label').textContent();
   check('키보드 플레이: 적 처치', /처치 [1-9]/.test(kills), kills);
-  check('키보드 플레이: 레벨업 선택', levelUps > 0, `선택 ${levelUps}회, ${xp}`);
+  // 결정 26: 지상 작전에는 레벨업 창이 없다 (전리품 줍기로 대체)
+  const secured = await page.evaluate(() => window.__sl.app.state?.loot.secured ?? {});
+  check('키보드 플레이: 레벨업 창 없음, 전리품 확보', levelUps === 0 && Object.keys(secured).length > 0, `${JSON.stringify(secured)}, ${xp}`);
   await shot('played');
 }
 

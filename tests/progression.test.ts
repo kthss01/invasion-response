@@ -7,10 +7,12 @@ import {
   chooseUpgrade,
   openLevelUpIfPending,
 } from '../src/simulation/progression';
-import { playerSpeed, step } from '../src/simulation/simulation';
-import { addEnemy, quietRun, run } from './helpers';
+import { playerSpeed } from '../src/simulation/simulation';
+import { quietRun, run } from './helpers';
 
-describe('XP와 레벨업 (QA-04)', () => {
+// 지상 작전에서는 경험치 보석·레벨업·카드를 쓰지 않는다(결정 26). 아래는 공용 진행 코드(progression.ts)를 직접 부르는 시험이다.
+// 처치 → 전리품 → 줍기는 tests/loot.test.ts.
+describe('XP와 레벨업 (공용 진행 코드)', () => {
   it('임계치 도달 시 레벨업, 초과분 이월', () => {
     const s = quietRun();
     addXp(s, 8); // Lv1 → 6 필요
@@ -35,34 +37,9 @@ describe('XP와 레벨업 (QA-04)', () => {
     expect(s.pendingLevelUps).toBe(0);
   });
 
-  it('XP 아이템은 수거 범위(28wu) 안에서 한 번만 획득된다', () => {
-    const s = quietRun((b) => (b.player.magnetRadius = 0));
-    s.gems.push({ x: 27, y: 0, value: 3, alive: true }, { x: 40, y: 0, value: 3, alive: true });
-    step(s);
-    expect(s.xp).toBe(3);
-    step(s);
-    expect(s.xp).toBe(3);
-    expect(s.gems.length).toBe(1);
-  });
-
-  it('처치로 떨어진 XP 는 같은 틱이 아니라 다음 틱부터 수거된다', () => {
-    const s = quietRun((b) => {
-      b.enemies.chaser.speed = 0;
-      b.enemies.chaser.hp = 1;
-      b.weapons.projectile.damage = [0, 0, 0];
-    });
-    s.weaponLevels.pulse = 1; // 시작 즉시 발동
-    addEnemy(s, 'chaser', 20, 0);
-    step(s);
-    expect(s.kills).toBe(1);
-    expect(s.xp).toBe(0);
-    expect(s.gems.length).toBe(1);
-    step(s);
-    expect(s.xp).toBe(1);
-  });
 });
 
-describe('레벨업 선택 (QA-04)', () => {
+describe('레벨업 선택 (공용 진행 코드)', () => {
   it('선택 중에는 시간·적·무기·충돌이 멈춘다', () => {
     const s = quietRun((b) => (b.spawn.schedule[0].rate = 5));
     run(s, 2);
@@ -146,20 +123,3 @@ describe('패시브 효과', () => {
   });
 });
 
-describe('XP 자석 (잠정 조정)', () => {
-  it('자석 반경 안의 XP 는 끌려와 획득되고, 밖의 XP 는 그대로다', () => {
-    const s = quietRun();
-    s.gems.push({ x: 100, y: 0, value: 2, alive: true }, { x: 300, y: 0, value: 2, alive: true });
-    run(s, 0.5);
-    expect(s.xp).toBe(2);
-    expect(s.gems.length).toBe(1);
-    expect(s.gems[0].x).toBe(300);
-  });
-
-  it('자석 반경 0 이면 기획 초안대로 28wu 안에서만 획득', () => {
-    const s = quietRun((b) => (b.player.magnetRadius = 0));
-    s.gems.push({ x: 60, y: 0, value: 2, alive: true });
-    run(s, 1);
-    expect(s.xp).toBe(0);
-  });
-});

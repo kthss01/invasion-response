@@ -1,5 +1,7 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
 import { squadDrawStates } from './squadDraw';
+import { lootDrawStates, lootHud } from './lootDraw';
+import type { LootDropView, LootHudView } from '../presentation/lootView';
 import { requestAbort } from '../simulation/objectives';
 import type { SoldierDrawState } from '../presentation/squadView';
 import { audio } from '../audio';
@@ -41,6 +43,8 @@ export class App {
   metrics: FrameMetrics | null = null;
   /** 검증용 분대 미리보기 표시 (있으면 실제 분대 대신 그린다, 검증 훅 squadPreview) */
   squadPreview: SoldierDrawState[] | null = null;
+  /** 검증용 전리품 미리보기 (있으면 실제 전리품 대신 그린다, 검증 훅 lootPreview) */
+  lootPreview: { drops: LootDropView[]; hud: LootHudView } | null = null;
   state: RunState | null = null;
   /** 현재(또는 마지막으로 고른) 작전 */
   chapter: ChapterDef = DEFAULT_CHAPTER;
@@ -356,6 +360,10 @@ export class App {
     const r0 = m ? performance.now() : 0;
     // 분대 표시 상태를 매 프레임 넘긴다 (런이 없으면 그리지 않음)
     this.renderer.setSquad(this.state ? (this.squadPreview ?? squadDrawStates(this.state)) : null);
+    // 처치 전리품 (결정 27). 런이 끝나면 넘기지 않는다
+    this.renderer.setLoot(this.lootPreview?.drops ?? (this.state && this.state.phase !== 'ended' ? lootDrawStates(this.state) : null));
+    // 지상 작전은 경험치 막대 대신 "확보 전리품" 줄 (결정 26·27). 같은 값이면 ui 가 다시 그리지 않는다
+    this.ui.updateLoot(this.lootPreview?.hud ?? (this.state ? lootHud(this.state) : null));
     this.renderer.render(this.state, this.clock);
     if (m) m.render.push(performance.now() - r0);
     requestAnimationFrame((t) => this.frame(t));

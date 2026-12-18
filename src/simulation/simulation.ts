@@ -8,7 +8,7 @@ import {
   separateEnemies,
   updateSpawning,
 } from './enemies';
-import { attractGems, collectGems, openLevelUpIfPending } from './progression';
+import { updateLoot } from './loot';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateExtraction, updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
@@ -32,7 +32,7 @@ function compact(state: RunState): void {
   state.enemies = state.enemies.filter((e) => e.alive);
   state.projectiles = state.projectiles.filter((p) => p.alive);
   state.enemyShots = state.enemyShots.filter((s) => s.alive);
-  state.gems = state.gems.filter((g) => g.alive);
+  state.loot.drops = state.loot.drops.filter((d) => d.alive);
 }
 
 /**
@@ -41,14 +41,14 @@ function compact(state: RunState): void {
  *
  * 처리 순서: 시간 → 무전 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → 적·보스 이동
  * → 원거리 조준·발사 → 공간 해시 → 겹침 해소 → 대원 무기·발사체·장치 → 접촉 피해 → 적 탄
- * → 쓰러짐·업기·출혈 → XP 수거 → 목표 진행 → 정리 → 분대 HP 합계 → 승패 판정 → 레벨업 선택
+ * → 쓰러짐·업기·출혈 → 전리품 줍기 → 목표 진행 → 후송 → 정리 → 승패 판정
  */
 export function step(state: RunState): void {
   if (state.phase !== 'playing') return;
   const dt = state.balance.run.fixedDt;
   state.tick += 1;
   state.time = state.tick / ticksPerSecond(state.balance);
-  const gemsAtStart = state.gems.length; // 이번 틱에 새로 떨어진 XP 는 다음 틱부터 수거
+  const lootAtStart = state.loot.drops.length; // 이번 틱에 새로 떨어진 전리품은 다음 틱부터 줍는다
 
   updateRadio(state);
   updateSquadMovement(state, dt);
@@ -65,8 +65,7 @@ export function step(state: RunState): void {
   applyContactDamage(state);
   updateEnemyShots(state, dt);
   updateSquadStatus(state, dt);
-  attractGems(state, dt);
-  collectGems(state, gemsAtStart);
+  updateLoot(state, dt, lootAtStart);
   updateObjective(state);
   updateExtraction(state);
   compact(state);
@@ -75,7 +74,6 @@ export function step(state: RunState): void {
   const alive = countNormalAlive(state);
   if (alive > state.stats.peakEnemies) state.stats.peakEnemies = alive;
 
-  // 종료 판정이 레벨업보다 우선한다. 종료된 런은 선택 창을 열지 않는다.
+  // 지상 작전에는 런 안 레벨업·카드가 없다(결정 26). 진급은 미션 후 메타가 한다.
   checkOutcome(state);
-  openLevelUpIfPending(state);
 }
