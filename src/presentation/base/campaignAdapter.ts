@@ -9,7 +9,9 @@ import { THREAT } from '../../content/missions';
 import { RESEARCH_QUEUE_MAX, SQUAD_SIZE_UPGRADES, findResearch } from '../../content/research';
 import type { FacilityId } from '../../content/facilities';
 import type { WeaponKind } from '../../content/visuals';
-import { FOUNDRY_PROJECTS } from '../../content/foundry';
+import { findFoundryProject } from '../../content/foundry';
+import { facilityDef } from '../../content/facilities';
+import type { BaseEvent } from '../../meta/facilities';
 import {
   META_ERROR_TEXT,
   buildContext,
@@ -228,16 +230,22 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
   return vm;
 }
 
-/** 디브리핑·시간 경과 뒤 지휘실 알림 문구 (연구 완료, 개량 완료) */
-export function completionNotices(r: { researchCompleted?: readonly string[]; completed?: readonly string[]; foundryCompleted?: readonly string[] }): string[] {
+/** 디브리핑·시간 경과 뒤 지휘실 알림 문구 (연구 완료, 개량 완료, 시설 완공) */
+export function completionNotices(r: {
+  researchCompleted?: readonly string[];
+  completed?: readonly string[];
+  foundryCompleted?: readonly string[];
+  baseEvents?: readonly BaseEvent[];
+}): string[] {
   const out: string[] = [];
+  for (const e of r.baseEvents ?? []) if (e.kind === 'built') out.push(`완공: ${facilityDef(e.facility).name}`);
   for (const id of [...(r.researchCompleted ?? []), ...(r.completed ?? [])]) out.push(`연구 완료: ${findResearch(id)?.name ?? id}`);
   for (const id of r.foundryCompleted ?? []) out.push(`개량 완료: ${listFoundryName(id)}`);
   return out;
 }
 
 function listFoundryName(id: string): string {
-  return FOUNDRY_PROJECTS.find((p) => p.id === id)?.name ?? id;
+  return findFoundryProject(id)?.name ?? id;
 }
 
 // ─── 화면 행동 → 메타 규칙 ────────────────────────────────

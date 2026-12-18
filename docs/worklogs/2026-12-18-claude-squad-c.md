@@ -254,7 +254,7 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - launch: chooseMission을 쓴다. 보정이 포함된 RunLaunch는 메타가 만든다.
   - 기지 건설: excavate·build·cancelBaseJob·dismantle. 실패하면 기지 건설 shortageText 문구를 돌려준다.
 - **`bindBaseActions({ getCampaign, commit, onError?, onLaunch, onExit, devAdvance? })`**: BaseScreen용 BaseActions를 만든다. 저장·화면 갱신·런 시작은 소유자(app.ts) 콜백이 맡는다.
-- **`completionNotices(...)`**: 디브리핑이나 passDays의 researchCompleted·foundryCompleted를 "연구 완료: …", "개량 완료: …" 문구로 바꾼다.
+- **`completionNotices(...)`**: 디브리핑이나 passDays의 baseEvents(built)·researchCompleted·foundryCompleted를 "완공: …", "연구 완료: …", "개량 완료: …" 문구로 바꾼다.
 - **화면 보강**:
   - 연구 대기열 지원(`researchQueueMax`, 진행 중이면 "대기열에 추가").
   - 기본 3종 밖 재료 비용 칩을 보인다. 진급 조준 상승분은 0이면 숨긴다.
