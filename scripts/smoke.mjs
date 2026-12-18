@@ -62,7 +62,7 @@ if (playIdx > 0) {
       levelUps++;
       continue;
     }
-    if (await page.getByRole('heading', { name: /승리|패배/ }).isVisible()) break;
+    if (await page.getByRole('heading', { name: /임무 성공|임무 실패/ }).isVisible()) break;
     const keys = dirs[i++ % dirs.length];
     for (const k of keys) await page.keyboard.down(k);
     await page.waitForTimeout(700);

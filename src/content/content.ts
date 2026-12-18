@@ -1,23 +1,30 @@
-// 표시용 문자열 데이터. 세계관 미확정 상태의 임시 이름이며, 주제 확정 시 이 파일만 교체한다.
+// 표시용 문자열·색상 데이터.
+// 주제(외계인 침공 / 2D 탑다운 뱀서류)는 사용자 확정(docs/decisions/2026-12-18-alien-invasion-2d.md),
+// 아래 명칭·부제·색상은 docs/design/01-alien-invasion-2d.md 1·2절의 **임시 표시명**이다(미승인).
+// 내부 ID(EnemyKind/WeaponId/UpgradeId)는 바꾸지 않는다.
 import { BALANCE, type EnemyKind, type UpgradeId, type WeaponId } from './balance';
 
 export const GAME_TITLE = 'Survivors Lab';
-export const GAME_SUBTITLE = '프로토타입 v0.1 · 주제 미정';
+export const GAME_SUBTITLE = '침공 첫날';
+/** 타이틀 화면 한 줄 상황 설명 (시나리오 가안) */
+export const GAME_BRIEFING = '통신이 끊긴 도시 외곽. 몰려오는 외계 군집을 막고 에너지 시료로 장비를 강화해 구조 신호를 지켜라.';
+/** 플레이어 표시명 */
+export const PLAYER_NAME = '초동 대응 요원';
 
 export const ENEMY_NAMES: Record<EnemyKind | 'boss', string> = {
-  chaser: '추격형',
-  runner: '고속형',
-  brute: '중장형',
-  boss: '거대 개체',
+  chaser: '군집체',
+  runner: '도약체',
+  brute: '갑각체',
+  boss: '침공 지휘체',
 };
 
 export const UPGRADE_NAMES: Record<UpgradeId, string> = {
-  projectile: '에너지 탄',
-  orbit: '회전 칼날',
-  pulse: '충격 파동',
-  speed: '기동 강화',
-  maxHp: '내구 강화',
-  might: '출력 강화',
+  projectile: '펄스 소총',
+  orbit: '방어 드론',
+  pulse: '충격파 장치',
+  speed: '기동 보조 장비',
+  maxHp: '강화 전투복',
+  might: '화력 증폭 모듈',
 };
 
 export function isWeapon(id: UpgradeId): id is WeaponId {
@@ -31,11 +38,11 @@ export function describeUpgrade(id: UpgradeId, level: number): string {
   const p = BALANCE.passives;
   switch (id) {
     case 'projectile':
-      return `${w.projectile.cooldown}초마다 가장 가까운 적에게 발사 · 피해 ${w.projectile.damage[i]} · 사거리 ${w.projectile.range}`;
+      return `${w.projectile.cooldown}초마다 가장 가까운 외계체에 펄스 탄 발사 · 피해 ${w.projectile.damage[i]} · 사거리 ${w.projectile.range}`;
     case 'orbit':
-      return `주위를 도는 칼날 ${w.orbit.blades[i]}개 · 피해 ${w.orbit.damage[i]} · 적마다 ${w.orbit.rehitInterval}초 간격`;
+      return `요원 주위를 도는 드론 ${w.orbit.blades[i]}기 · 피해 ${w.orbit.damage[i]} · 적마다 ${w.orbit.rehitInterval}초 간격`;
     case 'pulse':
-      return `${w.pulse.cooldown}초마다 주변 파동 · 반경 ${w.pulse.radius[i]} · 피해 ${w.pulse.damage[i]}`;
+      return `${w.pulse.cooldown}초마다 주변 충격파 · 반경 ${w.pulse.radius[i]} · 피해 ${w.pulse.damage[i]}`;
     case 'speed':
       return `이동 속도 +${Math.round(p.speed.perLevel * 100)}% (합계 +${Math.round(p.speed.perLevel * 100 * level)}%)`;
     case 'maxHp':
@@ -45,18 +52,30 @@ export function describeUpgrade(id: UpgradeId, level: number): string {
   }
 }
 
-/** 고정된 시각 식별용 색상 (임시 도형 그래픽) */
+/**
+ * 시각 식별용 색상 (자체 제작 실루엣 그래픽).
+ * 적은 색뿐 아니라 실루엣으로도 구별한다. 에너지 시료(XP)는 적·탄과 겹치지 않는 청록색.
+ */
 export const COLORS = {
-  background: '#11141b',
-  grid: '#1c212c',
-  player: '#5fd3ff',
+  background: '#161b20', // 도시 외곽 아스팔트
+  grid: '#1e252c', // 포장 이음매
+  debris: '#2a323b', // 파편·균열
+  stain: '#241d29', // 외계 오염 흔적 (적 색과 혼동되지 않도록 저채도)
+  laneMark: '#3a3a2c', // 바랜 차선
+  player: '#5aa8ff', // 파란 계열 전투복
+  playerDark: '#1c355c',
+  playerVisor: '#a9f1ff',
+  playerGear: '#2a3038', // 소총·배낭
   playerHurt: '#ffffff',
-  chaser: '#e8635a',
-  runner: '#f2b84b',
-  brute: '#a46be0',
-  boss: '#ff3d6e',
-  xp: '#6cf08a',
+  chaser: '#a95fe0', // 보라 군집체
+  runner: '#f0b545', // 황색 도약체
+  brute: '#d8703c', // 적갈 갑각체
+  boss: '#ff3d6e', // 진홍 지휘체
+  bossDark: '#3a0a1c',
+  alienEye: '#e4ff6a',
+  xp: '#3ff0d2', // 청록색 에너지 시료
   projectile: '#bff4ff',
+  muzzle: '#fff3b0',
   orbit: '#9fe3ff',
   pulse: '#7fd0ff',
   telegraph: '#ff3d6e',

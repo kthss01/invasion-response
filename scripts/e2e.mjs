@@ -106,7 +106,7 @@ await page.evaluate(() => {
 });
 await page.waitForFunction(() => window.__sl.app.mode === 'result', null, { timeout: 10000 });
 s = await snap();
-check('QA-07 보스 처치 시 승리 결과', s.outcome?.result === 'victory' && (await visible('승리')));
+check('QA-07 보스 처치 시 승리 결과', s.outcome?.result === 'victory' && (await visible('임무 성공')));
 await shot('victory');
 
 // 재도전 → 상태 초기화 (Enter 1회 = 재시작 1회)
@@ -122,7 +122,7 @@ check('QA-08 HUD 초기화', /^0:0[01]$/.test(await page.locator('.timer span').
 await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
 await page.waitForFunction(() => window.__sl.app.mode === 'result', null, { timeout: 5000 });
 s = await snap();
-check('QA-07 HP 0 패배 결과', s.outcome?.reason === 'death' && (await visible('패배')));
+check('QA-07 HP 0 패배 결과', s.outcome?.reason === 'death' && (await visible('임무 실패')));
 await shot('defeat');
 
 // 시간 초과 패배

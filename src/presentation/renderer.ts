@@ -1,8 +1,28 @@
 // Canvas 2D 렌더러. 시뮬레이션 상태를 읽어 그리기만 하며 상태를 변경하지 않는다.
 // 연출(파동 고리, 피해 숫자, 화면 플래시)은 렌더러 내부 효과로만 관리한다.
+// 런 중 애니메이션은 시뮬레이션 시간(state.time)으로 진행해 일시정지·레벨업 중에는 함께 멈춘다.
 import { COLORS } from '../content/content';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
+import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawPulseRound, drawSample } from './shapes';
+
+/** 배경 장식 타일 크기 (월드 단위). 장식은 판정과 무관하다. */
+const TILE = 128;
+/** 요원 그림 배율 (충돌 반지름 대비) */
+const AGENT_SCALE = 1.2;
+
+/** 타일 좌표 → 결정적 해시 (배경 장식이 프레임마다 바뀌지 않도록) */
+function tileHash(tx: number, ty: number): number {
+  let h = Math.imul(tx, 374761393) + Math.imul(ty, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** 걷기·기어가기 애니메이션 위상 (0~1). 개체마다 어긋나게 id 로 오프셋. */
+function gait(time: number, speed: number, offset: number): number {
+  const v = time * speed + offset * 0.137;
+  return v - Math.floor(v);
+}
 
 interface Ring {
   x: number;
@@ -25,6 +45,7 @@ interface Burst {
   color: string;
   life: number;
   size: number;
+  seed: number; // 체액 방울 방향 오프셋
 }
 
 const MAX_TEXTS = 60;
@@ -92,6 +113,7 @@ export class Renderer {
               color: COLORS[ev.kind],
               life: 0.3,
               size: ev.kind === 'boss' ? 90 : 18,
+              seed: (ev.x * 0.37 + ev.y * 0.11) % (Math.PI * 2),
             });
           }
           break;
@@ -160,13 +182,15 @@ export class Renderer {
 
     this.drawGround(camX, camY);
     if (state) {
-      this.drawGems(state, time);
-      this.drawTelegraph(state, time);
-      this.drawEnemies(state);
+      // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
+      const at = state.time;
+      this.drawGems(state, at);
+      this.drawTelegraph(state, at);
+      this.drawEnemies(state, at);
       this.drawRings();
       this.drawProjectiles(state);
-      this.drawOrbit(state);
-      this.drawPlayer(state, time);
+      this.drawOrbit(state, at);
+      this.drawPlayer(state, at);
       this.drawPlayerFx(state);
       this.drawBursts();
       this.drawTexts();
@@ -182,27 +206,85 @@ export class Renderer {
     }
   }
 
+  /** 도시 외곽 개방 공간: 아스팔트, 포장 이음매, 균열·파편·바랜 차선·외계 오염 흔적 (장식 전용) */
   private drawGround(camX: number, camY: number): void {
     const ctx = this.ctx;
     const halfW = this.viewW / 2 + 64;
     const halfH = this.viewH / 2 + 64;
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(camX - halfW, camY - halfH, halfW * 2, halfH * 2);
-    const g = 64;
-    ctx.strokeStyle = COLORS.grid;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const x0 = Math.floor((camX - halfW) / g) * g;
-    const y0 = Math.floor((camY - halfH) / g) * g;
-    for (let x = x0; x < camX + halfW; x += g) {
-      ctx.moveTo(x, camY - halfH);
-      ctx.lineTo(x, camY + halfH);
+    const tx0 = Math.floor((camX - halfW) / TILE);
+    const ty0 = Math.floor((camY - halfH) / TILE);
+    const tx1 = Math.floor((camX + halfW) / TILE);
+    const ty1 = Math.floor((camY + halfH) / TILE);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        this.drawTileDecor(tx, ty);
+      }
     }
-    for (let y = y0; y < camY + halfH; y += g) {
-      ctx.moveTo(camX - halfW, y);
-      ctx.lineTo(camX + halfW, y);
+    // 포장 이음매
+    ctx.strokeStyle = COLORS.grid;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let tx = tx0; tx <= tx1 + 1; tx++) {
+      ctx.moveTo(tx * TILE, camY - halfH);
+      ctx.lineTo(tx * TILE, camY + halfH);
+    }
+    for (let ty = ty0; ty <= ty1 + 1; ty++) {
+      ctx.moveTo(camX - halfW, ty * TILE);
+      ctx.lineTo(camX + halfW, ty * TILE);
     }
     ctx.stroke();
+  }
+
+  private drawTileDecor(tx: number, ty: number): void {
+    const ctx = this.ctx;
+    const h = tileHash(tx, ty);
+    const x = tx * TILE;
+    const y = ty * TILE;
+    // 바랜 차선 (6타일마다 가로 도로)
+    if (((ty % 6) + 6) % 6 === 0) {
+      ctx.fillStyle = COLORS.laneMark;
+      ctx.fillRect(x + 16, y + TILE / 2 - 3, TILE - 52, 6);
+    }
+    // 외계 오염 흔적
+    if (h % 9 === 0) {
+      const cx = x + 24 + (h >>> 4) % 80;
+      const cy = y + 24 + (h >>> 11) % 80;
+      ctx.fillStyle = COLORS.stain;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 26 + (h % 14), 16 + ((h >>> 7) % 10), ((h >>> 3) % 6) * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx + 22, cy + 12, 7, 0, Math.PI * 2);
+      ctx.arc(cx - 20, cy - 9, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 균열
+    if (h % 5 === 1) {
+      const cx = x + 20 + (h >>> 5) % 88;
+      const cy = y + 20 + (h >>> 12) % 88;
+      ctx.strokeStyle = COLORS.debris;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 22, cy - 6);
+      ctx.lineTo(cx - 6, cy + 4);
+      ctx.lineTo(cx + 8, cy - 3);
+      ctx.lineTo(cx + 24, cy + 9);
+      ctx.moveTo(cx + 8, cy - 3);
+      ctx.lineTo(cx + 12, cy - 16);
+      ctx.stroke();
+    }
+    // 파편
+    if (h % 4 === 2) {
+      ctx.fillStyle = COLORS.debris;
+      for (let k = 0; k < 3; k++) {
+        const px = x + 10 + ((h >>> (k * 5)) % 104);
+        const py = y + 10 + ((h >>> (k * 5 + 9)) % 104);
+        const sz = 3 + ((h >>> (k * 3)) % 5);
+        ctx.fillRect(px, py, sz, sz * 0.7);
+      }
+    }
   }
 
   private inView(state: RunState, x: number, y: number, margin: number): boolean {
@@ -214,28 +296,23 @@ export class Renderer {
 
   private drawGems(state: RunState, time: number): void {
     const ctx = this.ctx;
-    ctx.fillStyle = COLORS.xp;
     for (const g of state.gems) {
       if (!this.inView(state, g.x, g.y, 20)) continue;
-      const s = g.value > 1 ? 7 : 5;
+      const sz = g.value > 1 ? 7 : 5;
       const bob = Math.sin(time * 6 + g.x) * 1.5;
-      ctx.beginPath();
-      ctx.moveTo(g.x, g.y - s + bob);
-      ctx.lineTo(g.x + s, g.y + bob);
-      ctx.lineTo(g.x, g.y + s + bob);
-      ctx.lineTo(g.x - s, g.y + bob);
-      ctx.closePath();
-      ctx.fill();
+      ctx.save();
+      ctx.translate(g.x, g.y + bob);
+      drawSample(ctx, sz);
+      ctx.restore();
     }
   }
 
-  private drawEnemies(state: RunState): void {
+  private drawEnemies(state: RunState, time: number): void {
     const ctx = this.ctx;
     const p = state.player;
     for (const e of state.enemies) {
-      if (!this.inView(state, e.x, e.y, e.radius + 10)) continue;
-      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : COLORS[e.kind];
-      this.drawEnemyShape(e, p.x, p.y);
+      if (!this.inView(state, e.x, e.y, e.radius * 1.8 + 10)) continue;
+      this.drawEnemyShape(e, p.x, p.y, time);
     }
     // 보스 HP 링
     const boss = state.boss;
@@ -243,54 +320,23 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(255,255,255,0.8)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(boss.x, boss.y, boss.radius + 8, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * boss.hp) / boss.maxHp);
+      ctx.arc(boss.x, boss.y, boss.radius + 14, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * boss.hp) / boss.maxHp);
       ctx.stroke();
     }
   }
 
-  private drawEnemyShape(e: Enemy, px: number, py: number): void {
+  /** 적 실루엣. 진행 방향은 추적 대상(플레이어) 또는 보스 돌진 방향에서 계산한다. */
+  private drawEnemyShape(e: Enemy, px: number, py: number, time: number): void {
     const ctx = this.ctx;
-    const r = e.radius;
-    ctx.beginPath();
-    switch (e.kind) {
-      case 'chaser':
-        ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
-        break;
-      case 'runner': {
-        // 진행 방향을 가리키는 삼각형
-        const a = Math.atan2(py - e.y, px - e.x);
-        for (let i = 0; i < 3; i++) {
-          const ang = a + (i * Math.PI * 2) / 3;
-          const rr = i === 0 ? r * 1.3 : r;
-          const x = e.x + Math.cos(ang) * rr;
-          const y = e.y + Math.sin(ang) * rr;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-        break;
-      }
-      case 'brute':
-        ctx.rect(e.x - r, e.y - r, r * 2, r * 2);
-        break;
-      case 'boss':
-        for (let i = 0; i < 6; i++) {
-          const ang = (i * Math.PI) / 3 + Math.PI / 6;
-          const x = e.x + Math.cos(ang) * r;
-          const y = e.y + Math.sin(ang) * r;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-        break;
-    }
-    ctx.fill();
-    if (e.kind === 'boss') {
-      ctx.fillStyle = '#2a0710';
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, r * 0.35, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    let angle = Math.atan2(py - e.y, px - e.x);
+    if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
+    const body = e.hitFlash > 0 ? '#ffffff' : COLORS[e.kind];
+    const speed = e.kind === 'runner' ? 2.6 : e.kind === 'brute' ? 0.9 : e.kind === 'boss' ? 0.5 : 1.8;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(angle);
+    drawAlien(ctx, e.kind, e.radius, gait(time, speed, e.id), body);
+    ctx.restore();
   }
 
   /** 보스 돌진 예고: 색상뿐 아니라 경로 띠, 화살표, "!" 표시로 구분한다. */
@@ -333,36 +379,33 @@ export class Renderer {
 
   private drawProjectiles(state: RunState): void {
     const ctx = this.ctx;
-    ctx.fillStyle = COLORS.projectile;
     for (const pr of state.projectiles) {
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(Math.atan2(pr.vy, pr.vx));
+      drawPulseRound(ctx, pr.radius);
+      ctx.restore();
     }
   }
 
-  private drawOrbit(state: RunState): void {
+  private drawOrbit(state: RunState, time: number): void {
     const blades = orbitBladePositions(state);
     if (blades.length === 0) return;
     const ctx = this.ctx;
     const r = state.balance.weapons.orbit.bladeRadius;
     ctx.strokeStyle = 'rgba(159, 227, 255, 0.15)';
     ctx.lineWidth = 1;
+    ctx.setLineDash([6, 10]);
     ctx.beginPath();
     ctx.arc(state.player.x, state.player.y, state.balance.weapons.orbit.orbitRadius, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = COLORS.orbit;
+    ctx.setLineDash([]);
+    const light = Math.sin(time * 8) > 0;
     for (const b of blades) {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(state.orbitAngle * 2);
-      ctx.beginPath();
-      ctx.moveTo(r, 0);
-      ctx.lineTo(0, r * 0.45);
-      ctx.lineTo(-r, 0);
-      ctx.lineTo(0, -r * 0.45);
-      ctx.closePath();
-      ctx.fill();
+      drawDrone(ctx, r, light);
       ctx.restore();
     }
   }
@@ -378,28 +421,60 @@ export class Renderer {
       ctx.stroke();
       ctx.fillStyle = `rgba(127, 208, 255, ${0.12 * (1 - t)})`;
       ctx.fill();
+      // 뒤따르는 두 번째 파면
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(200, 240, 255, ${0.5 * (1 - t)})`;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius * (0.25 + 0.55 * t), 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 
   private drawPlayer(state: RunState, time: number): void {
     const ctx = this.ctx;
     const p = state.player;
-    // 무적 중 깜빡임
-    if (p.invuln > 0 && Math.sin(time * 40) < 0) ctx.globalAlpha = 0.45;
-    ctx.fillStyle = COLORS.player;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#06202b';
-    ctx.beginPath();
-    ctx.arc(p.x + p.faceX * 6, p.y + p.faceY * 6, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
     // 수거 범위 표시
-    ctx.strokeStyle = 'rgba(108, 240, 138, 0.12)';
+    ctx.strokeStyle = 'rgba(63, 240, 210, 0.12)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(p.x, p.y, state.balance.player.magnetRadius || state.balance.player.pickupRadius, 0, Math.PI * 2);
     ctx.stroke();
+    // 발밑 식별 표시 (적 무리 속에서도 요원 위치가 보이도록)
+    ctx.fillStyle = 'rgba(79, 157, 255, 0.08)';
+    ctx.strokeStyle = 'rgba(79, 157, 255, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 무적 중 깜빡임
+    if (p.invuln > 0 && Math.sin(time * 40) < 0) ctx.globalAlpha = 0.45;
+    const moving = state.moveX !== 0 || state.moveY !== 0;
+    const stride = moving ? Math.sin(time * 14) : 0;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.atan2(p.faceY, p.faceX));
+    // 요원 그림은 판정 반지름보다 약간 크게 (식별성, 판정과 무관)
+    const vr = p.radius * AGENT_SCALE;
+    drawAgent(ctx, vr, stride, false);
+    // 총구 섬광: 막 발사된 탄이 있을 때 (발사 이벤트 대신 탄 상태로 판단, 판정과 무관)
+    const range = state.balance.weapons.projectile.range;
+    for (const pr of state.projectiles) {
+      if (pr.travelLeft > range - 6) {
+        const m = agentMuzzle(vr);
+        ctx.fillStyle = COLORS.muzzle;
+        ctx.beginPath();
+        ctx.moveTo(m.x + 12, m.y);
+        ctx.lineTo(m.x + 2, m.y - 5);
+        ctx.lineTo(m.x - 2, m.y);
+        ctx.lineTo(m.x + 2, m.y + 5);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   private drawBursts(): void {
@@ -412,6 +487,19 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.size * (0.5 + t), 0, Math.PI * 2);
       ctx.stroke();
+      // 흩어지는 체액 방울
+      ctx.fillStyle = b.color;
+      const dist = b.size * (0.4 + t * 1.1);
+      const drop = Math.max(1.5, b.size * 0.12 * (1 - t));
+      ctx.beginPath();
+      for (let k = 0; k < 5; k++) {
+        const a = b.seed + k * 1.2566;
+        const dx = b.x + Math.cos(a) * dist;
+        const dy = b.y + Math.sin(a) * dist;
+        ctx.moveTo(dx + drop, dy);
+        ctx.arc(dx, dy, drop, 0, Math.PI * 2);
+      }
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
@@ -420,7 +508,7 @@ export class Renderer {
     const ctx = this.ctx;
     const p = state.player;
     if (this.pickupGlow > 0) {
-      ctx.strokeStyle = `rgba(108, 240, 138, ${this.pickupGlow * 3})`;
+      ctx.strokeStyle = `rgba(63, 240, 210, ${this.pickupGlow * 3})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius + 6 + (0.2 - this.pickupGlow) * 40, 0, Math.PI * 2);

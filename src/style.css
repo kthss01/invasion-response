@@ -1,13 +1,13 @@
 :root {
   --bg: #0b0d12;
-  --panel: rgba(17, 20, 27, 0.92);
-  --panel-border: #2b3242;
+  --panel: rgba(14, 19, 26, 0.93);
+  --panel-border: #2a3a4c;
   --text: #e8ecf3;
   --muted: #98a2b5;
-  --accent: #5fd3ff;
+  --accent: #4fb4ff;
   --danger: #ff5d6c;
   --good: #6cf08a;
-  --xp: #6cf08a;
+  --xp: #3ff0d2; /* 청록색 에너지 시료 */
   --hp: #ff5d6c;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   color: var(--text);
@@ -89,6 +89,26 @@ body {
 .subtitle {
   margin: 0 0 22px;
   color: var(--muted);
+}
+
+.subtitle.tagline {
+  margin-bottom: 10px;
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+
+.briefing {
+  max-width: 520px;
+  margin: 0 auto 20px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.xp-word {
+  color: var(--xp);
 }
 
 .controls {

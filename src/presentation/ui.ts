@@ -1,7 +1,16 @@
 // DOM 기반 화면(타이틀·레벨업·일시정지·결과)과 HUD.
 // HUD 는 값이 바뀔 때만 DOM 을 갱신해 매 프레임 비용을 줄인다.
 import { BALANCE, xpToNext, type UpgradeId } from '../content/balance';
-import { ENEMY_NAMES, GAME_SUBTITLE, GAME_TITLE, UPGRADE_NAMES, describeUpgrade, isWeapon } from '../content/content';
+import {
+  ENEMY_NAMES,
+  GAME_BRIEFING,
+  GAME_SUBTITLE,
+  GAME_TITLE,
+  PLAYER_NAME,
+  UPGRADE_NAMES,
+  describeUpgrade,
+  isWeapon,
+} from '../content/content';
 import type { RunState } from '../simulation/state';
 
 export interface UiCallbacks {
@@ -99,15 +108,22 @@ export class Ui {
     const controls = el('ul', 'controls');
     controls.innerHTML = `
       <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키: 이동</li>
-      <li>공격은 자동으로 발동됩니다</li>
-      <li>레벨업 시 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 또는 클릭으로 강화 선택</li>
+      <li>무기는 가장 가까운 외계체를 향해 자동으로 발사됩니다</li>
+      <li>외계체가 떨어뜨린 <span class="xp-word">에너지 시료</span>를 모아 레벨업</li>
+      <li>레벨업 시 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 또는 클릭으로 장비 강화 선택</li>
       <li><kbd>Esc</kbd> / <kbd>P</kbd>: 일시정지</li>
-      <li>${formatTime(BALANCE.run.bossTime)}에 나타나는 ${ENEMY_NAMES.boss}를 ${formatTime(BALANCE.run.timeLimit)} 전에 쓰러뜨리면 승리</li>`;
+      <li>${formatTime(BALANCE.run.bossTime)}에 나타나는 ${ENEMY_NAMES.boss}를 ${formatTime(BALANCE.run.timeLimit)} 전에 제거하면 임무 성공</li>`;
     const startBtn = el('button', 'primary', '시작하기 (Enter)');
     startBtn.addEventListener('click', () => this.cb.onStart());
     const tb = el('div', 'buttons');
     tb.append(startBtn);
-    tp.append(el('h1', undefined, GAME_TITLE), el('p', 'subtitle', GAME_SUBTITLE), controls, tb);
+    tp.append(
+      el('h1', undefined, GAME_TITLE),
+      el('p', 'subtitle tagline', GAME_SUBTITLE),
+      el('p', 'briefing', GAME_BRIEFING),
+      controls,
+      tb,
+    );
     title.append(tp);
 
     // ---------- 레벨업 ----------
@@ -115,7 +131,7 @@ export class Ui {
     const lp = el('div', 'panel');
     this.levelTitle = el('h2', undefined, '레벨 업!');
     this.cards = el('div', 'cards');
-    lp.append(this.levelTitle, el('p', 'subtitle', '강화를 하나 선택하세요'), this.cards);
+    lp.append(this.levelTitle, el('p', 'subtitle', '강화할 장비를 하나 선택하세요'), this.cards);
     levelup.append(lp);
 
     // ---------- 일시정지 ----------
@@ -127,7 +143,7 @@ export class Ui {
     pTitleBtn.addEventListener('click', () => this.cb.onTitle());
     const pb = el('div', 'buttons');
     pb.append(resumeBtn, pTitleBtn);
-    pp.append(el('h2', undefined, '일시정지'), el('p', 'subtitle', '타이틀로 나가면 이번 진행은 사라집니다.'), pb);
+    pp.append(el('h2', undefined, '일시정지'), el('p', 'subtitle', '타이틀로 나가면 이번 임무 기록은 사라집니다.'), pb);
     pause.append(pp);
 
     // ---------- 결과 ----------
@@ -253,15 +269,15 @@ export class Ui {
     const o = state.outcome;
     const victory = o?.result === 'victory';
     this.resultTitle.className = `result-title ${victory ? 'victory' : 'defeat'}`;
-    setText(this.resultTitle, victory ? '승리' : '패배');
+    setText(this.resultTitle, victory ? '임무 성공' : '임무 실패');
     let reason = '';
-    if (o?.result === 'victory') reason = `${ENEMY_NAMES.boss}를 쓰러뜨렸습니다!`;
-    else if (o?.reason === 'death') reason = 'HP가 모두 소진되었습니다.';
-    else if (o?.reason === 'timeout') reason = `제한 시간 ${formatTime(state.balance.run.timeLimit)} 안에 ${ENEMY_NAMES.boss}를 쓰러뜨리지 못했습니다.`;
+    if (o?.result === 'victory') reason = `${ENEMY_NAMES.boss}를 제거했습니다. 구조 신호 송신 성공!`;
+    else if (o?.reason === 'death') reason = `${PLAYER_NAME}의 HP가 모두 소진되었습니다.`;
+    else if (o?.reason === 'timeout') reason = `제한 시간 ${formatTime(state.balance.run.timeLimit)} 안에 ${ENEMY_NAMES.boss}를 제거하지 못해 구조 신호가 끊겼습니다.`;
     setText(this.resultReason, reason);
     const rows: [string, string][] = [
       ['생존 시간', formatTime(state.time)],
-      ['처치 수', String(state.kills)],
+      ['제거한 외계체', String(state.kills)],
       ['최종 레벨', String(state.level)],
       ['받은 피해', String(state.stats.damageTaken)],
     ];
