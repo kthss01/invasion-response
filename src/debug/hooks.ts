@@ -81,6 +81,20 @@ export function installDebugHooks(app: App): void {
         gems: s?.gems.length ?? 0,
       };
     },
+    /** 실시간 봇 입력 계산용: 플레이어 기준 상대 좌표의 주변 정보 */
+    sense() {
+      const s = app.state;
+      if (!s) return null;
+      const p = s.player;
+      return {
+        phase: s.phase,
+        mode: app.mode,
+        enemies: s.enemies.filter((e) => e.kind !== 'boss').map((e) => [e.x - p.x, e.y - p.y, e.radius]),
+        gems: s.gems.map((g) => [g.x - p.x, g.y - p.y]),
+        boss: s.boss && s.boss.alive ? { x: s.boss.x - p.x, y: s.boss.y - p.y, mode: s.boss.brain?.mode } : null,
+        heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
+      };
+    },
     snapshot() {
       const s = app.state;
       if (!s) return { mode: app.mode };

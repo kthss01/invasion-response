@@ -16,7 +16,8 @@
     "perf": "node scripts/perf.mjs",
     "lint": "eslint .",
     "sim:balance": "node scripts/run-sim.mjs",
-    "check": "npm run lint && npm test && npm run build"
+    "check": "npm run lint && npm test && npm run build",
+    "fullrun": "node scripts/fullrun.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

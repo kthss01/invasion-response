@@ -23,7 +23,7 @@
 - 목표: GitHub Pages
 - 예정 주소: https://kthss01.github.io/survivors-lab/
 - Pages 배포 소스: GitHub Actions (2026-12-18 사용자 설정 완료 통보).
-- 현재 상태: v0.1.0 기본 게임 구현 및 Actions 배포 구성 완료(Claude Code, 2026-12-18). 검증 상세는 [개발 작업 기록](docs/worklogs/2026-12-18-claude-dev.md) 참고.
+- 현재 상태: v0.1.0 기본 게임(시작→전투→성장→보스→승패→재도전) 구현, Actions 배포 및 실제 주소 자동 검증 완료(Claude Code, 2026-12-18). 수치는 기획 승인 전 임시값이며 사람의 수동 플레이 QA는 미실시. 상세는 [개발 작업 기록](docs/worklogs/2026-12-18-claude-dev.md) 참고.
 
 ## 플레이 방법 (v0.1.0, 주제 미정 프로토타입)
 

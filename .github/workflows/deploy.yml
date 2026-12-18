@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
+# PR 은 새 커밋이 오면 이전 검증을 취소하고, main 은 진행 중인 배포를 취소하지 않고 순서대로 처리한다.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
