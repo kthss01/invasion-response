@@ -41,6 +41,15 @@ function dirIndex(angle: number, dirs: number): number {
   return ((Math.round(t * dirs) % dirs) + dirs) % dirs;
 }
 
+/** 정예 변형 테두리 (03 2.8): 금색, 상하좌우 1 아트 픽셀 */
+const ELITE_GOLD = '#ffd166';
+const ELITE_RIM: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
 /** 군중 ID × 계통 → 스킨 키 (프레임마다 문자열을 만들지 않도록 미리 만든다) */
 const SKIN_KEYS: Record<CrowdKind, Record<Exclude<AlienSkin, 'vanguard'>, AlienSkinKey>> = {
   chaser: { infested: 'chaser@infested', machine: 'chaser@machine' },
@@ -146,6 +155,8 @@ export class Renderer {
   private crowdOverride: CrowdFamily | null = null;
   /** 첫 조우 드러내기 (03 4.2) */
   private sights = new FirstSightTracker();
+  /** 정예 금색 테두리용 실루엣 시트 (외형 시트 → 금색 복사본) */
+  private goldSheets = new Map<Grid, HTMLCanvasElement>();
   private levelPop = 0; // "LEVEL UP" 문구 남은 시간
   private pickupGlow = 0; // XP 획득 시 플레이어 주변 빛
   private scale = 1;
@@ -232,9 +243,29 @@ export class Renderer {
    * 픽셀 시트의 (col, row) 셀을 (x, y) 중심에 그린다. scale 은 구운 크기 대비 배율.
    * 방향은 미리 구운 행으로 고르므로 회전 변환이 필요 없다.
    */
-  private cellAt(g: Grid, col: number, row: number, x: number, y: number, scale: number): void {
+  private cellAt(g: Grid, col: number, row: number, x: number, y: number, scale: number, canvas: HTMLCanvasElement = g.canvas): void {
     const size = g.cell * g.wu * scale;
-    this.ctx.drawImage(g.canvas, col * g.cell, row * g.cell, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
+    this.ctx.drawImage(canvas, col * g.cell, row * g.cell, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
+  }
+
+  /**
+   * 정예 변형 테두리용 금색 실루엣 시트. 처음 필요할 때 시트를 한 번 복사해 불투명 픽셀을 금색으로 칠한다
+   * (픽셀 readback 없이 합성만 쓴다). 정예가 나온 외형만 만든다.
+   */
+  private goldSheet(g: Grid): HTMLCanvasElement | null {
+    const hit = this.goldSheets.get(g);
+    if (hit) return hit;
+    const c = document.createElement('canvas');
+    c.width = g.canvas.width;
+    c.height = g.canvas.height;
+    const x = c.getContext('2d');
+    if (!x) return null;
+    x.drawImage(g.canvas, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = ELITE_GOLD;
+    x.fillRect(0, 0, c.width, c.height);
+    this.goldSheets.set(g, c);
+    return c;
   }
 
   resize(viewW: number, viewH: number): void {
@@ -612,17 +643,49 @@ export class Renderer {
       ctx.fill();
       dy = -e.radius * (spec.hover.lift - 0.2) + (frame % 2 === 0 ? -1 : 1) * PIXEL.wuPerPx;
     }
+    const elite = e.variant === 'elite';
     if (set) {
       const g = skinned ? (flash ? skinned.flash : skinned.grid) : flash ? set.aliensFlash[look] : set.aliens[look];
-      this.cellAt(g, frame % g.cols, dirIndex(angle, g.rows), e.x, e.y + dy, e.radius / g.baseRadius);
-      return;
+      const col = frame % g.cols;
+      const row = dirIndex(angle, g.rows);
+      const scale = e.radius / g.baseRadius;
+      // 정예 변형 (03 2.8·3.5 공통 덧그림): 검은 외곽선 바깥에 1px 금색 테두리
+      if (elite) {
+        const gold = this.goldSheet(skinned ? skinned.grid : set.aliens[look]);
+        if (gold) {
+          const o = g.wu * scale;
+          for (const [ox, oy] of ELITE_RIM) this.cellAt(g, col, row, e.x + ox * o, e.y + dy + oy * o, scale, gold);
+        }
+      }
+      this.cellAt(g, col, row, e.x, e.y + dy, scale);
+    } else {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.translate(e.x, e.y + dy);
+      if (elite) {
+        ctx.strokeStyle = ELITE_GOLD;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius * 1.25, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.rotate(angle);
+      drawAlien(ctx, look, e.radius, phase, flash ? '#ffffff' : COLORS[look], alert);
+      ctx.restore();
     }
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.translate(e.x, e.y + dy);
-    ctx.rotate(angle);
-    drawAlien(ctx, look, e.radius, phase, flash ? '#ffffff' : COLORS[look], alert);
-    ctx.restore();
+    // 추락지 지휘 개체(포획 대상 아님): 보호막이 남아 있으면 하늘색 고리. 포획 대상의 고리·막대는 objectiveView 가 그린다
+    const el = e.elite;
+    if (e.commander && el && el.shieldMax > 0 && el.shield > 0) {
+      const ctx = this.ctx;
+      const k = el.shield / el.shieldMax;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.radius + 9, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(127, 212, 255, ${0.08 + 0.12 * k})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(127, 212, 255, ${0.4 + 0.5 * k})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   }
 
   /** 보스 돌진 예고: 색상뿐 아니라 경로 띠, 화살표, "!" 표시로 구분한다. */
