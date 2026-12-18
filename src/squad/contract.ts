@@ -107,6 +107,11 @@ export interface MissionOffer {
 export interface CampaignMods {
   /** 쓰러짐 출혈 시간 가산(초). 장교 훈련 과제 "출혈 시간 연장" 등 (분대 설계 3.2) */
   bleedOutBonusSec?: number;
+  /**
+   * 개량 공방 "정밀 회수 기법"(foundry:salvage)을 마쳤는가. 시뮬레이션은 explosiveDropMultiplier(key, { salvage }) 에 넘긴다
+   * (폭발 처치 파편 손실 100% → 50%, 05 5.2·7.1). 없으면 false. 메타는 개량 공방(06)이 들어오면 채운다.
+   */
+  salvage?: boolean;
 }
 
 /** 기지 → 런 시작 입력 */
