@@ -176,4 +176,11 @@
 1. 5단계: 작업 명세는 '런 안 카드'지만 결정 26(런 안 레벨업·카드·경험치 보석 폐지)과 충돌한다. 총괄에 확인 요청함(제안: 전리품 드롭으로 대체).
 2. 07 능력 발동 구현: 쿨다운·작전당 횟수 능력 11개와 조건 판정, `abilityStates`(AbilityHudState), `abilityTriggered` 이벤트. 로켓·구급 키트는 `heavy_rocket_launcher`·`support_medic_kit` 능력에 연결한다.
 3. 봇으로 [잠정] 수치 재조정, 미구현 능력 24개(새 동작).
-4. 7단계(app.ts 기지 흐름 통합)는 B·C 가 main 에 올라온 뒤.
+4. 7단계(app.ts 기지 흐름 통합): 타이틀 → 기지 → 출격 → 런 → 결과(buildMissionReport → applyMissionReport → 디브리핑) → 기지. 포함할 것:
+   - 기지 건설 연결 (기지 건설 세션 안내, docs/worklogs/2026-12-19-base-build.md "남은 일")
+     - 기지 화면을 띄울 때 `BaseViewModel.base = { layout: c.base, ctx: buildContext(c) }`를 채운다.
+     - `BaseActions.baseBuild`를 연결한다: excavate·build·cancel·dismantle → `excavateCell`·`buildFacility`·`cancelBaseJob`·`dismantleFacility`(src/meta).
+     - 성공하면 캠페인을 바꾸고 저장한 뒤 `baseScreen.update(vm)`을 부른다. 실패하면 무시한다(화면이 사유를 보여 준다). `advance`는 넘기지 않는다(개발용).
+   - 디브리핑 `buildDebrief(report, mission, before, after, { secured, recovered })`: 확보분과 회수반 몫을 나눠 넘긴다.
+   - `BaseViewModel.weaponStats`를 balance에서 채운다.
+   - smoke·e2e를 새 흐름에 맞춘다(검증을 약화하지 않는다).
