@@ -57,8 +57,14 @@ await page.evaluate(() => {
 await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 check('QA-01 시작', (await snap()).mode === 'run');
+await page.evaluate(() => window.__sl.imagesSettled());
 const sp = await page.evaluate(() => window.__sl.sprites());
-check('스프라이트 준비 완료·사용 중', sp.status === 'ready' && sp.active, JSON.stringify(sp));
+check('스프라이트 준비 완료·사용 중', sp.status === 'ready' && sp.active, JSON.stringify({ ...sp, imageErrors: undefined }));
+check(
+  '승인 에셋 이미지 로딩 (요원·타일·장식)',
+  Object.values(sp.images).every((v) => v === 'ready') && sp.agentSheet && sp.pixelGround,
+  JSON.stringify(sp.images),
+);
 check('Enter 1회 = 시작 1회', (await page.evaluate(() => window.__starts)) === 1, `starts=${await page.evaluate(() => window.__starts)}`);
 
 // HUD 일시정지 버튼(마우스)
@@ -125,6 +131,16 @@ await shot('boss');
   await page.waitForTimeout(600);
   check('일시정지 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === p1);
   check('스프라이트 모드: 요원 표시', (await agentVisible()) > 20);
+  // 외부 이미지 로딩 실패 시: 상태 기록, 요원은 벡터 실루엣·바닥은 자체 바닥으로 계속 표시
+  await page.evaluate(() => window.__sl.rebuildSprites(false, true));
+  await page.waitForTimeout(150);
+  const bi = await page.evaluate(() => window.__sl.sprites());
+  check(
+    '이미지 로딩 실패 상태 기록',
+    Object.values(bi.images).every((v) => v === 'failed') && !bi.agentSheet && !bi.pixelGround && bi.imageErrors.length === 3 && bi.active,
+    JSON.stringify(bi.images),
+  );
+  check('이미지 실패 시 요원 폴백 표시', (await agentVisible()) > 20);
   // 스프라이트 준비 실패를 강제해도 도형으로 계속 그려지는지
   await page.evaluate(() => window.__sl.rebuildSprites(true));
   await page.waitForTimeout(200);
@@ -137,7 +153,8 @@ await shot('boss');
   await shot('fallback');
   await page.evaluate(() => window.__sl.rebuildSprites(false));
   await page.waitForTimeout(100);
-  check('스프라이트 재준비', (await page.evaluate(() => window.__sl.sprites())).active);
+  const re = await page.evaluate(() => window.__sl.sprites());
+  check('스프라이트·이미지 재준비', re.active && re.agentSheet && re.pixelGround);
 }
 
 // 보스 예고 화면 확인

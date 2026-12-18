@@ -1,127 +1,350 @@
-// 스프라이트 저장소: 자체 제작 벡터 실루엣(shapes.ts)을 시작 시 한 번 오프스크린 캔버스에 구워 둔다.
-// 렌더러는 매 프레임 drawImage 로 셀을 복사만 한다(매 프레임 새 이미지 생성·픽셀 readback·DOM 생성 없음).
-// 굽기에 실패하면 status='failed' 로 남기고, 렌더러는 같은 실루엣을 직접 그리는 도형 경로로 폴백한다.
-// 게임 진행은 이 결과와 무관하게 계속된다.
+// 스프라이트 저장소.
+// 1) 자체 제작 픽셀 스프라이트: shapes.ts 의 벡터 실루엣을 저해상도(PIXEL.wuPerPx)로 래스터화한 뒤
+//    팔레트 양자화 + 1px 검은 외곽선을 입혀 시설 팩과 같은 픽셀 스타일로 만든다. 방향별(16)로 미리 구워
+//    회전 없이 그리므로 픽셀이 깨지지 않는다. 시작 시 동기적으로 한 번 굽는다.
+// 2) 승인된 외부 이미지(요원·바닥 장식, CC0)는 비동기로 불러와 준비되는 대로 쓴다.
+// 어느 단계든 실패하면 상태를 남기고, 렌더러는 같은 실루엣을 직접 그리는 벡터 경로로 폴백한다.
+// 매 프레임 새 이미지 생성·픽셀 readback·DOM 생성은 하지 않는다(readback 은 굽는 시점에만).
 import { COLORS } from '../content/content';
 import {
-  AGENT_SPRITE,
+  AGENT_SHEET,
+  ALIEN_PALETTES,
   ALIEN_SPRITES,
+  DECOR_CELLS,
+  DRONE_PALETTE,
   DRONE_SPRITE,
   GROUND,
+  IMAGE_ASSETS,
+  PIXEL,
+  PIXEL_GROUND,
+  ROUND_PALETTE,
   ROUND_SPRITE,
+  SAMPLE_PALETTE,
   SAMPLE_SPRITE,
-  SPRITE_RES,
   type AlienKind,
+  type DecorId,
+  type ImageAssetId,
 } from '../content/visuals';
-import { drawAgent, drawAlien, drawDrone, drawGroundTile, drawPulseRound, drawSample } from './shapes';
+import { drawAlien, drawDrone, drawGroundTile, drawPulseRound, drawSample, hash2 } from './shapes';
 
 export type SpriteStatus = 'ready' | 'failed';
+export type ImageStatus = 'loading' | 'ready' | 'failed';
 
-/** 프레임이 가로로 늘어선 한 장의 캔버스. 국소 원점은 각 셀의 (originX, originY) 월드 단위 위치. */
-export interface Strip {
+/** 같은 크기 셀이 cols × rows 로 늘어선 픽셀 시트. 셀 중심이 개체 위치. */
+export interface Grid {
   canvas: HTMLCanvasElement;
-  frames: number;
-  /** 셀 크기 (월드 단위) */
-  w: number;
-  h: number;
-  /** 셀 안에서 국소 원점 위치 (월드 단위) */
-  originX: number;
-  originY: number;
+  cols: number;
+  rows: number;
+  /** 셀 한 변 (아트 픽셀) */
+  cell: number;
+  /** 아트 1픽셀당 월드 단위 */
+  wu: number;
   /** 구울 때 기준 반지름 (실제 반지름과의 비율로 확대·축소) */
   baseRadius: number;
 }
 
+/** 벡터 바닥 폴백용 가로 스트립 */
+export interface Strip {
+  canvas: HTMLCanvasElement;
+  frames: number;
+  tile: number;
+}
+
 export interface SpriteSet {
-  aliens: Record<AlienKind, Strip>;
-  aliensFlash: Record<AlienKind, Strip>;
-  agent: Strip;
-  samples: [Strip, Strip];
-  drone: Strip;
-  round: Strip;
-  /** 바닥 타일 변형들 (가로로 나열) */
+  /** 행 = 방향(PIXEL.dirs), 열 = 애니메이션 프레임 */
+  aliens: Record<AlienKind, Grid>;
+  aliensFlash: Record<AlienKind, Grid>;
+  /** 열 0 = 작은 시료, 열 1 = 큰 시료 */
+  samples: Grid;
+  /** 열 0 = 표시등 꺼짐, 열 1 = 켜짐 */
+  drone: Grid;
+  /** 행 = 방향 */
+  round: Grid;
+  /** 외부 이미지 없이도 쓰는 벡터 바닥 (이미지 준비 전·실패 시) */
   ground: Strip;
 }
 
 export interface SpriteBuildOptions {
-  /** 검증용: 굽기 실패를 강제로 일으킨다 */
+  /** 검증용: 자체 제작 스프라이트 굽기 실패를 강제한다 */
   fail?: boolean;
+  /** 검증용: 외부 이미지를 깨진 데이터로 불러와 로딩 실패 경로를 확인한다 */
+  brokenImages?: boolean;
+  /** 외부 이미지를 불러오지 않는다 (단위 검증·폴백 확인용) */
+  skipImages?: boolean;
 }
 
 type Ctx2D = CanvasRenderingContext2D;
+type Rgb = [number, number, number];
 
-function makeStrip(
-  frames: number,
-  w: number,
-  h: number,
-  originX: number,
-  originY: number,
-  baseRadius: number,
-  draw: (ctx: Ctx2D, frame: number) => void,
-): Strip {
+function createCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx2D } {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w * frames * SPRITE_RES);
-  canvas.height = Math.ceil(h * SPRITE_RES);
-  const ctx = canvas.getContext('2d');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('스프라이트용 2D 컨텍스트를 만들 수 없습니다');
-  for (let f = 0; f < frames; f++) {
-    ctx.save();
-    ctx.setTransform(SPRITE_RES, 0, 0, SPRITE_RES, (f * w + originX) * SPRITE_RES, originY * SPRITE_RES);
-    // 셀 경계 밖으로 그림이 번지지 않도록 자른다
-    ctx.beginPath();
-    ctx.rect(-originX, -originY, w, h);
-    ctx.clip();
-    draw(ctx, f);
-    ctx.restore();
-  }
-  return { canvas, frames, w, h, originX, originY, baseRadius };
+  return { canvas, ctx };
 }
 
-function alienStrip(kind: AlienKind, flash: boolean): Strip {
-  const spec = ALIEN_SPRITES[kind];
-  const half = spec.cell / 2;
-  const body = flash ? '#ffffff' : COLORS[kind];
-  return makeStrip(spec.frames, spec.cell, spec.cell, half, half, spec.baseRadius, (ctx, f) =>
-    drawAlien(ctx, kind, spec.baseRadius, f / spec.frames, body),
-  );
+function hexRgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** 래스터화된 픽셀을 팔레트 최근접색으로 맞추고, 알파 컷 → 1px 외곽선을 입힌다. */
+function quantizeOutline(img: ImageData, palette: Rgb[], outline: Rgb): void {
+  const { data, width: w, height: h } = img;
+  const solid = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    if (data[o + 3] < PIXEL.alphaCut) {
+      data[o + 3] = 0;
+      continue;
+    }
+    solid[i] = 1;
+    let best = 0;
+    let bestD = Infinity;
+    for (let p = 0; p < palette.length; p++) {
+      const c = palette[p];
+      const d = (data[o] - c[0]) ** 2 + (data[o + 1] - c[1]) ** 2 + (data[o + 2] - c[2]) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    data[o] = palette[best][0];
+    data[o + 1] = palette[best][1];
+    data[o + 2] = palette[best][2];
+    data[o + 3] = 255;
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (solid[i]) continue;
+      const near =
+        (x > 0 && solid[i - 1]) || (x < w - 1 && solid[i + 1]) || (y > 0 && solid[i - w]) || (y < h - 1 && solid[i + w]);
+      if (near) {
+        const o = i * 4;
+        data[o] = outline[0];
+        data[o + 1] = outline[1];
+        data[o + 2] = outline[2];
+        data[o + 3] = 255;
+      }
+    }
+  }
+}
+
+/** 외곽선이 아닌 불투명 픽셀을 흰색으로 (피격 번쩍임 변형) */
+function whiten(img: ImageData, outline: Rgb): void {
+  const d = img.data;
+  for (let o = 0; o < d.length; o += 4) {
+    if (d[o + 3] === 0) continue;
+    if (d[o] === outline[0] && d[o + 1] === outline[1] && d[o + 2] === outline[2]) continue;
+    d[o] = d[o + 1] = d[o + 2] = 255;
+  }
+}
+
+/**
+ * 벡터 그림 → 픽셀 시트. draw(ctx, col, row) 는 원점 중심·월드 단위 좌표로 그린다.
+ * flash 가 있으면 같은 크기의 흰색 변형 시트도 함께 만든다.
+ */
+function pixelGrid(
+  cols: number,
+  rows: number,
+  diameterWu: number,
+  baseRadius: number,
+  paletteHex: string[],
+  draw: (ctx: Ctx2D, col: number, row: number) => void,
+  withFlash: boolean,
+): { grid: Grid; flash: Grid | null } {
+  const wu = PIXEL.wuPerPx;
+  const cell = Math.ceil(diameterWu / wu) + 2; // 외곽선 여백
+  const palette = paletteHex.map(hexRgb);
+  const outline = hexRgb(PIXEL.outline);
+  const sheet = createCanvas(cols * cell, rows * cell);
+  const flashSheet = withFlash ? createCanvas(cols * cell, rows * cell) : null;
+  const scratch = createCanvas(cell, cell);
+  const sc = scratch.ctx;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      sc.setTransform(1, 0, 0, 1, 0, 0);
+      sc.clearRect(0, 0, cell, cell);
+      sc.setTransform(1 / wu, 0, 0, 1 / wu, cell / 2, cell / 2);
+      sc.save();
+      draw(sc, c, r);
+      sc.restore();
+      const img = sc.getImageData(0, 0, cell, cell);
+      quantizeOutline(img, palette, outline);
+      sheet.ctx.putImageData(img, c * cell, r * cell);
+      if (flashSheet) {
+        whiten(img, outline);
+        flashSheet.ctx.putImageData(img, c * cell, r * cell);
+      }
+    }
+  }
+  const mk = (canvas: HTMLCanvasElement): Grid => ({ canvas, cols, rows, cell, wu, baseRadius });
+  return { grid: mk(sheet.canvas), flash: flashSheet ? mk(flashSheet.canvas) : null };
 }
 
 function buildSet(): SpriteSet {
+  const dirs = PIXEL.dirs;
   const kinds: AlienKind[] = ['chaser', 'runner', 'brute', 'boss'];
-  const aliens = {} as Record<AlienKind, Strip>;
-  const aliensFlash = {} as Record<AlienKind, Strip>;
+  const aliens = {} as Record<AlienKind, Grid>;
+  const aliensFlash = {} as Record<AlienKind, Grid>;
   for (const k of kinds) {
-    aliens[k] = alienStrip(k, false);
-    aliensFlash[k] = alienStrip(k, true);
+    const spec = ALIEN_SPRITES[k];
+    const { grid, flash } = pixelGrid(
+      spec.frames,
+      dirs,
+      spec.cell,
+      spec.baseRadius,
+      ALIEN_PALETTES[k],
+      (ctx, f, d) => {
+        ctx.rotate((d / dirs) * Math.PI * 2);
+        drawAlien(ctx, k, spec.baseRadius, f / spec.frames, COLORS[k]);
+      },
+      true,
+    );
+    aliens[k] = grid;
+    aliensFlash[k] = flash!;
   }
-  const a = AGENT_SPRITE;
-  const agentR = a.baseRadius * a.scale;
-  const agent = makeStrip(a.frames, a.cell, a.cell, a.cell / 2, a.cell / 2, a.baseRadius, (ctx, f) =>
-    drawAgent(ctx, agentR, Math.sin((f / a.frames) * Math.PI * 2), false),
-  );
-  const sc = SAMPLE_SPRITE.cell;
-  const samples = SAMPLE_SPRITE.sizes.map((size) =>
-    makeStrip(1, sc, sc, sc / 2, sc / 2, size, (ctx) => drawSample(ctx, size)),
-  ) as [Strip, Strip];
-  const d = DRONE_SPRITE;
-  const drone = makeStrip(2, d.cell, d.cell, d.cell / 2, d.cell / 2, d.baseRadius, (ctx, f) =>
-    drawDrone(ctx, d.baseRadius, f === 1),
-  );
-  const r = ROUND_SPRITE;
-  // 펄스 탄은 꼬리(빛줄기)가 뒤로 길다: 원점을 셀 앞쪽에 둔다
-  const round = makeStrip(1, r.cellW, r.cellH, r.cellW * 0.72, r.cellH / 2, r.baseRadius, (ctx) =>
-    drawPulseRound(ctx, r.baseRadius),
-  );
+  const samples = pixelGrid(2, 1, SAMPLE_SPRITE.cell, SAMPLE_SPRITE.sizes[0], SAMPLE_PALETTE, (ctx, c) =>
+    drawSample(ctx, SAMPLE_SPRITE.sizes[c]),
+  false).grid;
+  const drone = pixelGrid(2, 1, DRONE_SPRITE.cell, DRONE_SPRITE.baseRadius, DRONE_PALETTE, (ctx, c) =>
+    drawDrone(ctx, DRONE_SPRITE.baseRadius, c === 1),
+  false).grid;
+  const round = pixelGrid(1, dirs, ROUND_SPRITE.cellW, ROUND_SPRITE.baseRadius, ROUND_PALETTE, (ctx, _c, d) => {
+    ctx.rotate((d / dirs) * Math.PI * 2);
+    // 탄 머리가 셀 중심보다 조금 앞에 오도록 꼬리 쪽으로 밀어 둔다
+    ctx.translate(ROUND_SPRITE.baseRadius * 1.2, 0);
+    drawPulseRound(ctx, ROUND_SPRITE.baseRadius);
+  }, false).grid;
+  // 벡터 바닥 (이미지 준비 전·실패 시)
   const g = GROUND;
-  const ground = makeStrip(g.variants, g.tile, g.tile, 0, 0, 1, (ctx, f) => drawGroundTile(ctx, g.tile, f));
-  return { aliens, aliensFlash, agent, samples, drone, round, ground };
+  const gr = createCanvas(g.tile * g.variants, g.tile);
+  for (let v = 0; v < g.variants; v++) {
+    gr.ctx.save();
+    gr.ctx.translate(v * g.tile, 0);
+    drawGroundTile(gr.ctx, g.tile, v);
+    gr.ctx.restore();
+  }
+  return { aliens, aliensFlash, samples, drone, round, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
 }
+
+/** 요원 시트 색 치환 (흰 방호복 → 파란 계열 전투복). 불러온 뒤 1회. */
+function recolorAgent(img: HTMLImageElement): Grid {
+  const { canvas, ctx } = createCanvas(img.naturalWidth, img.naturalHeight);
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const map = AGENT_SHEET.recolor.map(([a, b]) => [hexRgb(a), hexRgb(b)] as const);
+  const d = data.data;
+  for (let o = 0; o < d.length; o += 4) {
+    if (d[o + 3] === 0) continue;
+    for (const [from, to] of map) {
+      if (d[o] === from[0] && d[o + 1] === from[1] && d[o + 2] === from[2]) {
+        d[o] = to[0];
+        d[o + 1] = to[1];
+        d[o + 2] = to[2];
+        break;
+      }
+    }
+  }
+  ctx.putImageData(data, 0, 0);
+  const cell = AGENT_SHEET.cell;
+  return {
+    canvas,
+    cols: Math.floor(canvas.width / cell),
+    rows: Math.floor(canvas.height / cell),
+    cell,
+    wu: PIXEL.wuPerPx,
+    baseRadius: 14,
+  };
+}
+
+/** 바닥 변형별로 놓을 장식 (변형 번호 → 장식 목록). 장식 전용, 판정 없음. */
+const GROUND_DECOR: DecorId[][] = [
+  [],
+  ['goo'],
+  ['plate'],
+  ['debrisA'],
+  [],
+  ['vent'],
+  ['gooBig'],
+  ['debrisB', 'chip'],
+  [],
+  ['hazard'],
+  ['goo', 'debrisA'],
+  ['debrisA', 'chip'],
+  [],
+  ['warning'],
+  ['radiation'],
+  ['chip'],
+];
+
+/** 시설 팩 장식을 얹은 픽셀 아스팔트 바닥 (64px = 128wu, 변형 16종) */
+function bakePixelGround(tiles: HTMLImageElement, doodads: HTMLImageElement): Grid {
+  const wu = PIXEL.wuPerPx;
+  const cell = GROUND.tile / wu;
+  const n = GROUND.variants;
+  const { canvas, ctx } = createCanvas(cell * n, cell);
+  ctx.imageSmoothingEnabled = false;
+  const sheets = { tiles, doodads };
+  for (let v = 0; v < n; v++) {
+    const x0 = v * cell;
+    ctx.fillStyle = PIXEL_GROUND.base;
+    ctx.fillRect(x0, 0, cell, cell);
+    // 아스팔트 잡티
+    for (let i = 0; i < 70; i++) {
+      const h = hash2(v * 131 + i, 4099);
+      ctx.fillStyle = h & 1 ? PIXEL_GROUND.light : PIXEL_GROUND.dark;
+      ctx.fillRect(x0 + (h >>> 3) % cell, (h >>> 11) % cell, 1 + ((h >>> 20) & 1), 1);
+    }
+    // 포장 이음매 (위·왼쪽 1px)
+    ctx.fillStyle = PIXEL_GROUND.seam;
+    ctx.fillRect(x0, 0, cell, 1);
+    ctx.fillRect(x0, 0, 1, cell);
+    GROUND_DECOR[v % GROUND_DECOR.length].forEach((id, k) => {
+      const dc = DECOR_CELLS[id];
+      const w = 16 * dc.w;
+      const h = hash2(v, 7919 + k);
+      const px = 4 + (h % Math.max(1, cell - w - 8));
+      const py = 4 + ((h >>> 9) % (cell - 24));
+      // 표지·판은 바닥에 칠한 것처럼 조금 어둡게 (적·시료와 경쟁하지 않도록)
+      ctx.globalAlpha = id === 'warning' || id === 'radiation' || id === 'hazard' ? 0.45 : id === 'plate' ? 0.35 : 0.7;
+      ctx.drawImage(sheets[dc.sheet], dc.col * 16, dc.row * 16, w, 16, x0 + px, py, w, 16);
+      ctx.globalAlpha = 1;
+    });
+  }
+  return { canvas, cols: n, rows: 1, cell, wu, baseRadius: 1 };
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`이미지 로딩 실패: ${url}`));
+    img.src = url;
+  });
+}
+
+/** 깨진 PNG 데이터 (로딩 실패 경로 검증용. 네트워크 요청·404 없이 onerror 를 낸다) */
+const BROKEN_IMAGE = 'data:image/png;base64,AAAA';
 
 export class SpriteBank {
   status: SpriteStatus;
   error: string | null = null;
   set: SpriteSet | null = null;
-  /** 굽기에 걸린 시간(ms) — 검증·기록용 */
+  /** 외부 이미지별 상태 */
+  images: Record<ImageAssetId, ImageStatus> = { agent: 'loading', tiles: 'loading', doodads: 'loading' };
+  imageErrors: string[] = [];
+  /** 외부 이미지에서 만든 시트 (준비 전·실패 시 null) */
+  agent: Grid | null = null;
+  pixelGround: Grid | null = null;
+  /** 자체 제작 스프라이트 굽기 시간(ms) */
   buildMs = 0;
+  /** 모든 외부 이미지 처리가 끝나면 resolve (성공·실패 무관) */
+  readonly imagesSettled: Promise<void>;
+  private disposed = false;
 
   constructor(options: SpriteBuildOptions = {}) {
     const t0 = performance.now();
@@ -137,21 +360,61 @@ export class SpriteBank {
       console.warn(`[sprites] 스프라이트 준비 실패, 도형 그래픽으로 표시합니다: ${this.error}`);
     }
     this.buildMs = performance.now() - t0;
+    if (options.skipImages || options.fail) {
+      this.images = { agent: 'failed', tiles: 'failed', doodads: 'failed' };
+      this.imagesSettled = Promise.resolve();
+    } else {
+      this.imagesSettled = this.loadImages(!!options.brokenImages);
+    }
+  }
+
+  /** 렌더러가 새 저장소로 교체할 때 이전 비동기 로딩 결과를 버린다 */
+  dispose(): void {
+    this.disposed = true;
+  }
+
+  private async loadImages(broken: boolean): Promise<void> {
+    const base = import.meta.env.BASE_URL;
+    const ids = Object.keys(IMAGE_ASSETS) as ImageAssetId[];
+    const loaded: Partial<Record<ImageAssetId, HTMLImageElement>> = {};
+    await Promise.all(
+      ids.map(async (id) => {
+        try {
+          loaded[id] = await loadImage(broken ? BROKEN_IMAGE : `${base}${IMAGE_ASSETS[id]}`);
+          if (!this.disposed) this.images[id] = 'ready';
+        } catch (e) {
+          if (this.disposed) return;
+          this.images[id] = 'failed';
+          this.imageErrors.push(e instanceof Error ? e.message : String(e));
+        }
+      }),
+    );
+    if (this.disposed) return;
+    try {
+      if (loaded.agent) this.agent = recolorAgent(loaded.agent);
+      if (loaded.tiles && loaded.doodads) this.pixelGround = bakePixelGround(loaded.tiles, loaded.doodads);
+    } catch (e) {
+      this.imageErrors.push(e instanceof Error ? e.message : String(e));
+      this.agent = null;
+      this.pixelGround = null;
+    }
+    if (this.imageErrors.length > 0) {
+      console.warn(`[sprites] 일부 이미지를 쓰지 못해 자체 그래픽으로 표시합니다: ${this.imageErrors.join(' | ')}`);
+    }
   }
 
   /** 스프라이트 메모리(픽셀 바이트) 추정치 */
   bytes(): number {
-    if (!this.set) return 0;
-    const s = this.set;
-    const strips: Strip[] = [
-      ...Object.values(s.aliens),
-      ...Object.values(s.aliensFlash),
-      s.agent,
-      ...s.samples,
-      s.drone,
-      s.round,
-      s.ground,
-    ];
-    return strips.reduce((n, st) => n + st.canvas.width * st.canvas.height * 4, 0);
+    const canvases: HTMLCanvasElement[] = [];
+    if (this.set) {
+      const s = this.set;
+      for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), s.samples, s.drone, s.round]) {
+        canvases.push(g.canvas);
+      }
+      canvases.push(s.ground.canvas);
+    }
+    if (this.agent) canvases.push(this.agent.canvas);
+    if (this.pixelGround) canvases.push(this.pixelGround.canvas);
+    return canvases.reduce((n, c) => n + c.width * c.height * 4, 0);
   }
 }

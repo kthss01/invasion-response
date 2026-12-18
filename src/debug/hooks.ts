@@ -114,9 +114,16 @@ export function installDebugHooks(app: App): void {
     setSprites(on: boolean): void {
       app.renderer.setSpritesEnabled(on);
     },
-    /** 스프라이트 다시 준비. fail 이면 실패를 강제해 폴백을 검증한다. */
-    rebuildSprites(fail = false): void {
-      app.renderer.rebuildSprites({ fail });
+    /**
+     * 스프라이트 다시 준비. fail 이면 자체 제작 스프라이트 굽기 실패를, brokenImages 면 외부 이미지 로딩 실패를
+     * 강제해 폴백을 검증한다. 외부 이미지 처리가 끝나면 resolve.
+     */
+    rebuildSprites(fail = false, brokenImages = false): Promise<void> {
+      return app.renderer.rebuildSprites({ fail, brokenImages });
+    },
+    /** 외부 이미지 로딩이 끝날 때까지 기다린다 */
+    imagesSettled(): Promise<void> {
+      return app.renderer.imagesSettled();
     },
     /** 런별 연출 상태 개수 (재도전 시 초기화 확인) */
     effects() {

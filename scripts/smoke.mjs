@@ -80,8 +80,14 @@ await page.reload({ waitUntil: 'load' });
 check('새로고침 후 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
 
 // public/ 정적 파일이 하위 경로에서 제공되는지 (에셋 출처 기록)
-const attr = await page.evaluate(async () => (await fetch('assets/ATTRIBUTION.md')).status);
-check('정적 에셋 경로(assets/ATTRIBUTION.md)', attr === 200, `status=${attr}`);
+const assetPaths = [
+  'assets/ATTRIBUTION.md',
+  'assets/sprites/guard_white_spritesheet.png',
+  'assets/tiles/tileset.png',
+  'assets/tiles/doodads_spritesheet.png',
+];
+const assetStatus = await page.evaluate(async (paths) => Promise.all(paths.map(async (p) => (await fetch(p)).status)), assetPaths);
+check('정적 에셋 경로(출처 기록·스프라이트·타일)', assetStatus.every((v) => v === 200), assetStatus.join(','));
 check('리소스 4xx/5xx 없음', bad.length === 0, bad.join(' | '));
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();
