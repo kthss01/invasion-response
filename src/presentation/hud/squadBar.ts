@@ -6,6 +6,7 @@
 import './squadBar.css';
 import type { RunState } from '../../simulation/state';
 import { activeSpriteBank, soldierPortrait } from '../sprites';
+import { abilityIconCanvas } from './abilityIcons';
 import { squadBarModel, type AbilityIcon, type SquadBarMember } from './squadBarModel';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -56,6 +57,7 @@ interface CardRefs {
   abilityKey: string;
   abilityNodes: HTMLSpanElement[];
   abilityReady: number[];
+  abilityExtra: string[];
   items: HTMLSpanElement;
   kills: HTMLSpanElement;
   band: HTMLDivElement;
@@ -160,6 +162,7 @@ export class SquadBar {
       abilityKey: '',
       abilityNodes: [],
       abilityReady: [],
+      abilityExtra: [],
       items,
       kills,
       band,
@@ -266,24 +269,43 @@ export class SquadBar {
     if (key !== c.abilityKey) {
       c.abilityKey = key;
       c.abilityNodes = list.map((a) => {
-        const n = el('span', `sb-ab${a.ready === null ? ' passive' : ''}`, a.glyph);
+        const n = el('span', `sb-ab ${a.kind}`);
+        const icon = abilityIconCanvas(a.icon);
+        if (icon) n.append(icon);
+        else n.append(el('b', undefined, a.glyph));
+        n.append(el('small'));
         n.title = `${a.name}: ${a.description}`;
         return n;
       });
       c.abilityReady = list.map(() => -1);
+      c.abilityExtra = list.map(() => '');
       c.abilities.replaceChildren(...c.abilityNodes);
       this.writes++;
     }
     for (let i = 0; i < list.length; i++) {
-      const ready = list[i].ready;
-      if (ready === null) continue;
-      const q = Math.round(ready * 40) / 40;
-      if (q === c.abilityReady[i]) continue;
-      c.abilityReady[i] = q;
+      const a = list[i];
       const n = c.abilityNodes[i];
-      n.style.setProperty('--cd', `${q * 360}deg`);
-      toggle(n, 'ready', q >= 1);
-      this.writes++;
+      if (a.ready !== null) {
+        const q = Math.round(a.ready * 40) / 40;
+        if (q !== c.abilityReady[i]) {
+          // 준비되는 순간 밝게 번쩍
+          if (q >= 1 && c.abilityReady[i] >= 0 && c.abilityReady[i] < 1) n.animate([{ filter: 'brightness(2.2)' }, { filter: 'brightness(1)' }], { duration: 300 });
+          c.abilityReady[i] = q;
+          n.style.setProperty('--cd', `${q * 360}deg`);
+          toggle(n, 'ready', q >= 1);
+          this.writes++;
+        }
+      }
+      // 작전당 횟수·쌓임 숫자, 지속 효과 빛남
+      const num = a.uses !== null ? `${a.uses}` : a.stacks > 0 ? `${a.stacks}` : '';
+      const extra = `${num}|${a.activeLeft > 0 ? 1 : 0}|${a.uses === 0 ? 1 : 0}`;
+      if (extra !== c.abilityExtra[i]) {
+        c.abilityExtra[i] = extra;
+        setText(n.lastElementChild as HTMLElement, num);
+        toggle(n, 'active', a.activeLeft > 0);
+        toggle(n, 'spent', a.uses === 0);
+        this.writes++;
+      }
     }
   }
 }

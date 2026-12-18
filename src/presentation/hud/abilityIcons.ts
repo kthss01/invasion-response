@@ -1,0 +1,188 @@
+// 능력 아이콘 (07 문서 9.1): 12×12 자체 픽셀 글리프. 원작 아이콘을 따라 하지 않는다.
+// 10×10 기본 도안 20여 개에 보조 표식(+, 2, 빠름)을 겹치고 1px 검은 외곽선을 둘러 카툰 느낌을 낸다.
+// 아이콘 ID 는 classes.ts AbilityDef.icon. 모르는 ID 는 null (호출 쪽이 글자로 대신한다).
+
+/** 색 글자: # 밝은 회백, a 호박, r 빨강, g 초록, b 하늘, y 노랑, d 짙은 회색, . 빈칸 */
+const PALETTE: Record<string, string> = {
+  '#': '#e4ebe6',
+  a: '#ffb547',
+  r: '#ff5d6c',
+  g: '#6cf08a',
+  b: '#7fd4ff',
+  y: '#ffd166',
+  d: '#7d8892',
+};
+
+const BASES: Record<string, string[]> = {
+  rocket: ['..........', '..........', '.d........', '.dd####...', 'rdd######.', 'rdd#######', 'rdd######.', '.dd####...', '.d........', '..........'],
+  blast: ['....a.....', '.a..aa..a.', '..aaaaaa..', '.aayyyyaa.', 'aayyyyyyaa', '.ayyyyyya.', '..ayyyyaa.', '.aa.aa..a.', '.a...a....', '..........'],
+  burst: ['..........', '.aa.aa.aa.', '.##.##.##.', '.##.##.##.', '.##.##.##.', '.##.##.##.', '.dd.dd.dd.', '.dd.dd.dd.', '..........', '..........'],
+  twin: ['..........', '..aa..aa..', '..##..##..', '..##..##..', '..##..##..', '..##..##..', '..dd..dd..', '..dd..dd..', '..........', '..........'],
+  ammo: ['....aa....', '...a##a...', '...dddd...', '...d##d...', '...d##d...', '...d##d...', '...d##d...', '...d##d...', '...dddd...', '..........'],
+  reload: ['...####...', '.##....#..', '.#.....###', '#.......#.', '#.........', '#........#', '#........#', '.#......#.', '..##..##..', '....##....'],
+  crosshair: ['....##....', '..######..', '.#..##..#.', '.#......#.', '####..####', '####..####', '.#......#.', '.#..##..#.', '..######..', '....##....'],
+  scope: ['..bbbbbb..', '.b......b.', 'b...##...b', 'b...##...b', 'b.######.b', 'b.######.b', 'b...##...b', 'b...##...b', '.b......b.', '..bbbbbb..'],
+  pierce: ['...d...d..', '...d...d..', '...d...d#.', '##########', '##########', '...d...d#.', '...d...d..', '...d...d..', '..........', '..........'],
+  heart: ['.rr....rr.', 'rrrr..rrrr', 'rr#rrrrrrr', 'rrrrrrrrrr', 'rrrrrrrrrr', '.rrrrrrrr.', '..rrrrrr..', '...rrrr...', '....rr....', '..........'],
+  medic: ['..........', '...####...', '...#rr#...', '.###rr###.', '.#rrrrrr#.', '.#rrrrrr#.', '.###rr###.', '...#rr#...', '...####...', '..........'],
+  smoke: ['..........', '...###....', '..#####...', '.#######..', '..##d####.', '.####dd###', '#########.', '.######...', '..........', '..........'],
+  shield: ['.########.', '.#bbbbbb#.', '.#bbbbbb#.', '.#bbbbbb#.', '.#bbbbbb#.', '..#bbbb#..', '..#bbbb#..', '...#bb#...', '....##....', '..........'],
+  sprint: ['..........', '##..##....', '.##..##...', '..##..##..', '...##..##.', '...##..##.', '..##..##..', '.##..##...', '##..##....', '..........'],
+  star: ['....yy....', '....yy....', '...yyyy...', 'yyyyyyyyyy', '.yyyyyyyy.', '..yyyyyy..', '..yyyyyy..', '.yyy..yyy.', '.yy....yy.', '..........'],
+  flag: ['.#........', '.#yyyyyy..', '.#yyyyy...', '.#yyyyyy..', '.#........', '.#........', '.#........', '.#........', '###.......', '..........'],
+  skull: ['..######..', '.########.', '##..##..##', '##..##..##', '##########', '.###..###.', '..######..', '..#.##.#..', '..........', '..........'],
+  bolt: ['.....yyy..', '....yyy...', '...yyy....', '..yyyyyy..', '.....yy...', '....yy....', '...yy.....', '..yy......', '.y........', '..........'],
+  flame: ['....r.....', '...rr..r..', '..rrr.rr..', '..rraarr..', '.rraaaarr.', '.raayyaar.', '.raayyaar.', '..raaaar..', '...rrrr...', '..........'],
+  drop: ['....g.....', '....g.....', '...ggg....', '...ggg....', '..ggggg...', '.ggg#ggg..', '.gg#gggg..', '.ggggggg..', '..ggggg...', '..........'],
+  pellets: ['......a...', '.........a', '....a.....', '###...a...', '####....a.', '###...a...', '....a.....', '.........a', '......a...', '..........'],
+  cone: ['........a.', '......aaa.', '....aaaaa.', '###aaaaaa.', '####aaaaa.', '###aaaaaa.', '....aaaaa.', '......aaa.', '........a.', '..........'],
+  pin: ['...rrrr...', '..rrrrrr..', '...rrrr...', '....##....', '....##....', '....##....', '....#.....', '....#.....', '..........', '..........'],
+  person: ['...##.....', '...##.....', '..####....', '.######...', '.#.##.#...', '...##.....', '..#..#....', '..#..#....', '.##..##...', '..........'],
+  arrow: ['..........', '.....#....', '.....##...', '#########.', '##########', '#########.', '.....##...', '.....#....', '..........', '..........'],
+};
+
+/** 보조 표식 (오른쪽 아래에 겹친다) */
+const BADGES: Record<string, string[]> = {
+  plus: ['.g.', 'ggg', '.g.'],
+  two: ['yyy', '..y', 'yyy', 'y..', 'yyy'],
+  fast: ['y.y.', '.y.y', 'y.y.'],
+};
+
+interface IconSpec {
+  base: string;
+  badge?: keyof typeof BADGES;
+  /** 색 바꾸기 [원래 글자, 새 글자] */
+  tint?: [string, string];
+}
+
+/** 아이콘 ID → 도안 (07 문서 4절 표의 아이콘 열) */
+const ICONS: Record<string, IconSpec> = {
+  acid: { base: 'drop' },
+  adrenaline: { base: 'bolt', tint: ['y', 'r'] },
+  ammo: { base: 'ammo' },
+  barrage: { base: 'rocket', badge: 'two' },
+  belt: { base: 'burst', tint: ['a', 'y'] },
+  blast: { base: 'blast' },
+  brace: { base: 'shield', tint: ['b', 'd'] },
+  breach: { base: 'arrow', tint: ['#', 'a'] },
+  bulwark: { base: 'shield' },
+  burst: { base: 'burst' },
+  carry: { base: 'person', badge: 'plus' },
+  chain: { base: 'bolt', badge: 'two' },
+  'close-fire': { base: 'pellets', tint: ['a', 'r'] },
+  cone: { base: 'cone' },
+  crosshair: { base: 'crosshair' },
+  dodge: { base: 'sprint', tint: ['#', 'b'] },
+  finisher: { base: 'skull' },
+  firestorm: { base: 'flame', badge: 'two' },
+  fury: { base: 'flame' },
+  guard: { base: 'shield', tint: ['b', 'g'] },
+  'heal-plus': { base: 'medic', badge: 'plus' },
+  heart: { base: 'heart' },
+  'last-stand': { base: 'shield', tint: ['b', 'r'] },
+  lifeline: { base: 'heart', badge: 'plus' },
+  mark: { base: 'crosshair', tint: ['#', 'r'] },
+  medic: { base: 'medic' },
+  pellets: { base: 'pellets' },
+  pierce: { base: 'pierce' },
+  pin: { base: 'pin' },
+  plate: { base: 'shield', tint: ['b', '#'] },
+  priority: { base: 'star' },
+  'quick-heal': { base: 'medic', badge: 'fast' },
+  rally: { base: 'flag' },
+  reach: { base: 'arrow', tint: ['#', 'g'] },
+  reload: { base: 'reload' },
+  rocket: { base: 'rocket' },
+  'rocket-2': { base: 'rocket', badge: 'two' },
+  scope: { base: 'scope' },
+  shelter: { base: 'smoke', tint: ['d', 'b'] },
+  shock: { base: 'bolt', tint: ['y', 'b'] },
+  smoke: { base: 'smoke' },
+  'smoke-plus': { base: 'smoke', badge: 'plus' },
+  spearhead: { base: 'arrow', tint: ['#', 'y'] },
+  sprint: { base: 'sprint' },
+  steady: { base: 'scope', tint: ['b', 'g'] },
+  swift: { base: 'reload', badge: 'fast' },
+  twin: { base: 'twin' },
+};
+
+export const ICON_SIZE = 12;
+
+/** 아이콘 ID → 12×12 색 격자 (null = 빈칸). 모르는 ID 면 null. 순수 함수라 테스트할 수 있다 */
+export function iconPixels(id: string): (string | null)[][] | null {
+  const spec = ICONS[id];
+  const base = spec ? BASES[spec.base] : undefined;
+  if (!spec || !base) return null;
+  const grid: (string | null)[][] = Array.from({ length: ICON_SIZE }, () => Array<string | null>(ICON_SIZE).fill(null));
+  const put = (rows: string[], ox: number, oy: number) => {
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        let ch = row[x];
+        if (ch === '.') continue;
+        if (spec.tint && ch === spec.tint[0]) ch = spec.tint[1];
+        const gy = oy + y;
+        const gx = ox + x;
+        if (gy >= 0 && gy < ICON_SIZE && gx >= 0 && gx < ICON_SIZE) grid[gy][gx] = PALETTE[ch] ?? null;
+      }
+    });
+  };
+  put(base, 1, 1);
+  if (spec.badge) {
+    const b = BADGES[spec.badge];
+    const w = b[0].length;
+    // 표식 자리를 먼저 비워(외곽선이 생기도록) 아이콘과 구분한다
+    for (let y = ICON_SIZE - 1 - b.length - 1; y < ICON_SIZE; y++) for (let x = ICON_SIZE - 1 - w - 1; x < ICON_SIZE; x++) grid[y][x] = null;
+    put(b, ICON_SIZE - 1 - w, ICON_SIZE - 1 - b.length);
+  }
+  // 1px 검은 외곽선 (카툰)
+  const out = grid.map((r) => r.slice());
+  for (let y = 0; y < ICON_SIZE; y++) {
+    for (let x = 0; x < ICON_SIZE; x++) {
+      if (grid[y][x]) continue;
+      const n = [grid[y - 1]?.[x], grid[y + 1]?.[x], grid[y][x - 1], grid[y][x + 1]];
+      if (n.some((c) => c)) out[y][x] = '#000000';
+    }
+  }
+  return out;
+}
+
+export function knownIcon(id: string): boolean {
+  return id in ICONS;
+}
+
+const cache = new Map<string, HTMLCanvasElement | null>();
+
+/** 아이콘을 그린 원본 캔버스 (한 번 굽고 재사용). 모르는 ID 면 null */
+function iconSource(id: string): HTMLCanvasElement | null {
+  if (cache.has(id)) return cache.get(id) ?? null;
+  const px = iconPixels(id);
+  let canvas: HTMLCanvasElement | null = null;
+  if (px) {
+    canvas = document.createElement('canvas');
+    canvas.width = canvas.height = ICON_SIZE;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      px.forEach((row, y) =>
+        row.forEach((c, x) => {
+          if (!c) return;
+          ctx.fillStyle = c;
+          ctx.fillRect(x, y, 1, 1);
+        }),
+      );
+    }
+  }
+  cache.set(id, canvas);
+  return canvas;
+}
+
+/** DOM 에 넣을 아이콘 캔버스 (새 요소). 모르는 ID 면 null */
+export function abilityIconCanvas(id: string): HTMLCanvasElement | null {
+  const src = iconSource(id);
+  if (!src) return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = ICON_SIZE;
+  c.className = 'sb-ab-icon';
+  c.setAttribute('aria-hidden', 'true');
+  c.getContext('2d')?.drawImage(src, 0, 0);
+  return c;
+}

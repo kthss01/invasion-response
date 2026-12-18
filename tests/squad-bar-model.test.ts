@@ -22,16 +22,34 @@ describe('분대 HUD 뷰 모델', () => {
     expect(m[0].kills).toBe(0);
   });
 
-  it('쿨다운 행동이 첫 능력 아이콘이고 준비 비율 0~1, 능력은 최대 4개', () => {
+  it('1계급 행동이 없으면 병과 보조 행동(로켓)이 첫 아이콘, kitTimer 로 쿨다운, 능력은 최대 4개', () => {
     const st = run();
-    const heavy = st.squad[0];
-    heavy.kitTimer = st.balance.classKits.rocket.interval / 2;
+    st.squad[0].kitTimer = st.balance.classKits.rocket.interval / 2;
     const m = squadBarModel(st);
     expect(m[0].abilities[0].id).toBe('kit_rocket');
     expect(m[0].abilities[0].ready).toBeCloseTo(0.5);
     expect(m[0].abilities[1].ready).toBeNull();
     expect(m[2].abilities).toHaveLength(4);
     expect(m[1].abilities[0].id).toBe('kit_heal');
+  });
+
+  it('능력 순서는 hudAbilities(쿨다운·횟수 먼저), 시뮬레이션 AbilityHudState 가 있으면 그 값을 쓴다', () => {
+    const st = squadRun(quietBalance(), [soldier({ id: 'x', classId: 'assault', rank: 6, abilities: ['assault_breach_fire', 'assault_close_quarters', 'assault_hold_on'] })]);
+    let m = squadBarModel(st)[0].abilities;
+    // 발동 능력이 먼저(계급 높은 순: 버티기 6 → 돌입 1), 그다음 패시브
+    expect(m.map((a) => a.kind)).toEqual(['perMission', 'cooldown', 'passive']);
+    expect(m[1].icon).toBe('breach');
+    expect(m[0].uses).toBe(1);
+    Object.assign(st.squad[0], {
+      abilityStates: [
+        { id: 'assault_close_quarters', cooldownLeft: 9, cooldownMax: 12, activeLeft: 0 },
+        { id: 'assault_hold_on', cooldownLeft: 0, cooldownMax: 0, usesLeft: 0, activeLeft: 1.5 },
+      ],
+    });
+    m = squadBarModel(st)[0].abilities;
+    expect(m[1].ready).toBeCloseTo(0.25);
+    expect(m[0].uses).toBe(0);
+    expect(m[0].activeLeft).toBeCloseTo(1.5);
   });
 
   it('소형 장비 남은 횟수', () => {

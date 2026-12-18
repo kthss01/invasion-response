@@ -1,10 +1,10 @@
 // 작전 중 분대 초상화 HUD(결정 29, 02-squad-system.md 11.1)의 뷰 모델: 런 상태 → 카드 표시 값.
 // 읽기 전용. DOM 을 모르므로 단위 테스트할 수 있다. 작전 중 레벨업은 없으므로(결정 26) "레벨" = 계급.
 import { CLASS_NAMES, CLASS_SHORT, CLASS_WEAPON_NAMES, RANK_NAMES } from '../../content/content';
-import { findAbility } from '../../content/classes';
+import { hudAbilities, type AbilityDef } from '../../content/classes';
 import { findItem } from '../../content/items';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
-import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
+import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { readAmmo, type AmmoView } from '../squadPoseInput';
 
 /** 카드 하나에 보이는 능력 최대 개수 */
@@ -12,12 +12,21 @@ export const MAX_ABILITY_ICONS = 4;
 
 export interface AbilityIcon {
   id: string;
-  /** 아이콘 글자 (아이콘 그림이 생기기 전 임시: 이름 첫 글자) */
+  /** 자체 픽셀 아이콘 ID (07 문서 9.1, classes.ts AbilityDef.icon) */
+  icon: string;
+  /** 아이콘 그림이 없을 때 대신 쓰는 글자 (이름 첫 글자) */
   glyph: string;
   name: string;
   description: string;
-  /** 쿨다운이 있는 능력이면 준비된 비율 0~1 (1 = 준비), 수동(지속) 능력이면 null */
+  kind: 'passive' | 'cooldown' | 'perMission';
+  /** 쿨다운 능력이면 준비된 비율 0~1 (1 = 준비), 아니면 null */
   ready: number | null;
+  /** 작전당 횟수 능력의 남은 횟수, 아니면 null */
+  uses: number | null;
+  /** 지속 효과가 켜져 있는 동안 남은 초 (0 = 꺼짐) */
+  activeLeft: number;
+  /** 쌓이는 능력의 중첩 수 (없으면 0) */
+  stacks: number;
 }
 
 export interface ItemCount {
@@ -70,37 +79,87 @@ function nicknameOf(s: Soldier): string | null {
   return typeof n === 'string' && n.length > 0 ? n : null;
 }
 
-/** 병과 보조 행동(쿨다운): 중화기병 로켓, 지원병 회복 */
-function kitIcon(state: RunState, s: Soldier): AbilityIcon | null {
-  const k = state.balance.classKits;
-  if (s.classId === 'heavy') {
-    const total = k.rocket.interval;
-    return { id: 'kit_rocket', glyph: '로', name: '로켓', description: `밀집한 적에게 로켓을 쏜다 (재사용 ${total}초)`, ready: readyOf(s.kitTimer, total) };
-  }
-  if (s.classId === 'support') {
-    const total = k.heal.interval * s.mods.healIntervalMul;
-    return { id: 'kit_heal', glyph: '치', name: '분대 회복', description: `주변 대원의 HP를 회복한다 (재사용 ${Math.round(total * 10) / 10}초)`, ready: readyOf(s.kitTimer, total) };
-  }
-  return null;
-}
-
 function readyOf(left: number, total: number): number {
   if (total <= 0) return 1;
   return Math.max(0, Math.min(1, 1 - left / total));
 }
 
-/** 능력 아이콘: 쿨다운 행동이 먼저, 나머지는 높은 계급 능력부터 최대 4개 */
+/** 시뮬레이션의 능력 실시간 상태 (결정 31, 계약 AbilityHudState). 아직 없으면 빈 배열 */
+function abilityStatesOf(s: Soldier): readonly AbilityHudState[] {
+  const v = (s as Soldier & { abilityStates?: AbilityHudState[] }).abilityStates;
+  return Array.isArray(v) ? v : [];
+}
+
+/**
+ * 시뮬레이션에 능력 상태가 아직 없을 때의 대체: 병과 보조 행동(중화기 로켓·지원 회복)은 kitTimer 로 쿨다운을 보인다.
+ * 병과 1계급 능력(로켓 발사기·의무 장비)과 같은 행동이다.
+ */
+function kitReady(state: RunState, s: Soldier): number | null {
+  const k = state.balance.classKits;
+  if (s.classId === 'heavy') return readyOf(s.kitTimer, k.rocket.interval);
+  if (s.classId === 'support') return readyOf(s.kitTimer, k.heal.interval * s.mods.healIntervalMul);
+  return null;
+}
+
+/** 병과 보조 행동 아이콘 (그 행동의 1계급 능력을 아직 갖지 않은 대원용) */
+function kitIcon(state: RunState, s: Soldier): AbilityIcon | null {
+  const k = state.balance.classKits;
+  const ready = kitReady(state, s);
+  if (ready === null) return null;
+  const heavy = s.classId === 'heavy';
+  return {
+    id: heavy ? 'kit_rocket' : 'kit_heal',
+    icon: heavy ? 'rocket' : 'medic',
+    glyph: heavy ? '로' : '치',
+    name: heavy ? '로켓' : '분대 회복',
+    description: heavy ? `밀집한 적에게 로켓을 쏜다 (${k.rocket.interval}초마다)` : `주변 대원의 HP를 회복한다 (${k.heal.interval}초마다)`,
+    kind: 'cooldown',
+    ready,
+    uses: null,
+    activeLeft: 0,
+    stacks: 0,
+  };
+}
+
+const KIT_ABILITY: Partial<Record<ClassId, string>> = { heavy: 'heavy_rocket_launcher', support: 'support_medic_kit' };
+
+function iconOf(state: RunState, s: Soldier, a: AbilityDef, live: AbilityHudState | undefined): AbilityIcon {
+  const t = a.trigger;
+  let ready: number | null = null;
+  let uses: number | null = null;
+  if (t.kind === 'cooldown') {
+    if (live && live.cooldownMax > 0) ready = readyOf(live.cooldownLeft, live.cooldownMax);
+    else if (KIT_ABILITY[s.classId] === a.id) ready = kitReady(state, s) ?? 1;
+    else ready = 1;
+  } else if (t.kind === 'perMission') {
+    uses = live?.usesLeft ?? t.uses;
+  }
+  return {
+    id: a.id,
+    icon: a.icon,
+    glyph: a.name.charAt(0),
+    name: a.name,
+    description: a.description,
+    kind: t.kind,
+    ready,
+    uses,
+    activeLeft: live?.activeLeft ?? 0,
+    stacks: live?.stacks ?? 0,
+  };
+}
+
+/** 능력 아이콘: 메타의 hudAbilities 순서(쿨다운·횟수 먼저, 계급 높은 순 → 패시브)로 최대 4개 */
 export function abilityIcons(state: RunState, s: Soldier): AbilityIcon[] {
+  const live = abilityStatesOf(s);
   const out: AbilityIcon[] = [];
-  const kit = kitIcon(state, s);
-  if (kit) out.push(kit);
-  const defs = s.abilities
-    .map((id) => findAbility(id))
-    .filter((a): a is NonNullable<typeof a> => !!a)
-    .sort((a, b) => b.rank - a.rank);
-  for (const a of defs) {
+  const kitId = KIT_ABILITY[s.classId];
+  if (kitId && !s.abilities.includes(kitId)) {
+    const kit = kitIcon(state, s);
+    if (kit) out.push(kit);
+  }
+  for (const a of hudAbilities(s.abilities)) {
     if (out.length >= MAX_ABILITY_ICONS) break;
-    out.push({ id: a.id, glyph: a.name.charAt(0), name: a.name, description: a.description, ready: null });
+    out.push(iconOf(state, s, a, live.find((x) => x.id === a.id)));
   }
   return out;
 }
