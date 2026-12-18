@@ -44,12 +44,18 @@ const suitPixels = () =>
     return n;
   });
 const agentVisible = async () => {
-  // 측정 조건을 고정한다: 분대 주위 적이 대원을 가리거나(적 생성이 인원만큼 늘었다), 일시정지 순간에
-  // 보스 접촉으로 피격 번쩍임(흰색) 중이면 전투복 색이 보이지 않는다. 측정 영역의 적과 번쩍임만 치운다.
+  // 측정 조건을 고정한다: 분대 주위 적·보스가 대원을 가리거나(적 생성이 인원만큼 늘었다), 일시정지 순간에
+  // 대원 피격 번쩍임(흰색)이나 화면 붉은 번쩍임이 남아 있으면 전투복 색이 보이지 않는다. 측정 영역의 적·보스와 번쩍임만 치운다.
   await page.evaluate(() => {
     const s = window.__sl.app.state;
     for (const e of s.enemies) if (e.kind !== 'boss' && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 120) e.alive = false;
     for (const m of s.squad) m.invuln = 0;
+    // 보스가 분대 위에 겹쳐 있으면(추격 중) 측정 영역 밖으로 옮긴다
+    if (s.boss && s.boss.alive && Math.hypot(s.boss.x - s.player.x, s.boss.y - s.player.y) < 160) s.boss.x = s.player.x + 400;
+    // 일시정지 중에는 연출이 멈춰 있어, 직전 피격의 붉은 화면 번쩍임·흔들림이 남아 색을 바꾼다. 측정 동안만 끈다
+    const r = window.__sl.app.renderer;
+    r.hurtFlash = 0;
+    r.shake = 0;
   });
   await page.waitForTimeout(120);
   const withSquad = await suitPixels();
