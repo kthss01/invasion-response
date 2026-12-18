@@ -76,10 +76,20 @@ await waitMode('command');
 check('G → 지구 상황판', (await page.locator('.scan-btn').count()) === 1);
 check('진행 중 과제가 예정 목록에', /외계 합금 분석/.test(await page.locator('body').textContent()));
 await page.locator('.speed-btn[data-speed="2"]').click();
-await page.keyboard.press('Space');
-await page.waitForSelector('.event-card', { timeout: 20000 });
+// 캠페인 시드는 무작위라 비행체 탐지 카드가 먼저 올 수 있다: 연구 완료가 나올 때까지 다른 카드는 넘긴다
+let card = '';
+for (let i = 0; i < 8 && card !== '연구 완료'; i++) {
+  if ((await page.locator('.command-screen .event-card').count()) === 0) {
+    await page.keyboard.press('Space');
+    await page.waitForSelector('.command-screen .event-card', { timeout: 20000 });
+  }
+  card = await page.locator('.event-card h2').first().textContent();
+  if (card !== '연구 완료') {
+    await page.locator('.event-card .ev-opt[data-action="dismiss"]').click();
+    await page.waitForTimeout(100);
+  }
+}
 f = await flow();
-const card = await page.locator('.event-card h2').first().textContent();
 check('하루 경과 → 연구 완료 사건 카드, 시간 정지', card === '연구 완료' && f.completed === 1 && f.day > 0 && !(await page.evaluate(() => window.__sl.app.flow.clock.running)), `${card} ${JSON.stringify(f)}`);
 await shot('2-alert');
 await page.locator('.event-card .ev-opt', { hasText: '연구실로' }).click();
