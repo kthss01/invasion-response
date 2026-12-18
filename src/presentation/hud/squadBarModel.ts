@@ -1,14 +1,14 @@
 // 작전 중 분대 초상화 HUD(결정 29, 02-squad-system.md 11.1)의 뷰 모델: 런 상태 → 카드 표시 값.
 // 읽기 전용. DOM 을 모르므로 단위 테스트할 수 있다. 작전 중 레벨업은 없으므로(결정 26) "레벨" = 계급.
 import { CLASS_NAMES, CLASS_SHORT, CLASS_WEAPON_NAMES, RANK_NAMES } from '../../content/content';
-import { hudAbilities, type AbilityDef } from '../../content/classes';
+import { HUD_ABILITY_SLOTS, commandBonus, hudAbilities, type AbilityDef } from '../../content/classes';
 import { findItem } from '../../content/items';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { readAmmo, type AmmoView } from '../squadPoseInput';
 
-/** 카드 하나에 보이는 능력 최대 개수 */
-export const MAX_ABILITY_ICONS = 4;
+/** 카드 하나에 보이는 능력 최대 개수 (메타 classes.ts) */
+export const MAX_ABILITY_ICONS = HUD_ABILITY_SLOTS;
 
 export interface AbilityIcon {
   id: string;
@@ -51,6 +51,8 @@ export interface SquadBarMember {
   hp: number;
   maxHp: number;
   leader: boolean;
+  /** 분대장이면 지휘 보너스 설명 (툴팁), 아니면 null */
+  command: string | null;
   /** 업힌 대원이면 업은 대원 이름 */
   carrierName: string | null;
   /** 업고 있는 대원 이름 */
@@ -64,14 +66,11 @@ export interface SquadBarMember {
   kills: number;
 }
 
-/** 분대장: 계급이 가장 높은 활동 가능 대원(동률이면 출격 순서가 앞선 대원) — app/squadDraw.ts 와 같은 규칙 */
-export function leaderIndex(squad: readonly Soldier[]): number {
-  let best = -1;
-  for (const m of squad) {
-    if (m.state === 'dead' || m.state === 'extracted') continue;
-    if (best < 0 || m.rank > squad[best].rank) best = m.index;
-  }
-  return best;
+/** 지휘 보너스 설명 (classes.ts commandBonus, 장교만) */
+function commandText(rank: RankIndex): string | null {
+  const b = commandBonus(rank);
+  if (!b) return null;
+  return `분대장 지휘: 분대 조준 +${b.aim}, 의지 +${b.will}, 출혈 시간 +${b.bleedOutSec}초 (분대장이 활동 중일 때)`;
 }
 
 function nicknameOf(s: Soldier): string | null {
@@ -171,7 +170,8 @@ function itemCounts(s: Soldier): ItemCount[] {
 }
 
 export function squadBarModel(state: RunState): SquadBarMember[] {
-  const leader = leaderIndex(state.squad);
+  // 분대장: 시뮬레이션이 정한 지휘관(출격 분대의 최고 계급 장교, 없으면 -1). 쓰러져도 표식은 남는다
+  const leader = state.commandLeader;
   return state.squad.map((s) => {
     const carrier = s.carriedBy >= 0 ? state.squad[s.carriedBy] : null;
     const carried = s.carrying >= 0 ? state.squad[s.carrying] : null;
@@ -191,6 +191,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       hp: s.hp,
       maxHp: s.maxHp,
       leader: s.index === leader,
+      command: s.index === leader ? commandText(s.rank) : null,
       carrierName: carrier ? carrier.name : null,
       carryingName: carried ? carried.name : null,
       bleedLeft: s.state === 'downed' || s.state === 'carried' ? s.bleed : 0,

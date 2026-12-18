@@ -19,6 +19,8 @@ describe('분대 HUD 뷰 모델', () => {
     expect(m[0].rankName).toBe('상병');
     expect(m[1].officer).toBe(true);
     expect(m.map((x) => x.leader)).toEqual([false, true, false]);
+    expect(m[1].command).toMatch(/분대장 지휘/);
+    expect(m[0].command).toBeNull();
     expect(m[0].kills).toBe(0);
   });
 
@@ -73,6 +75,11 @@ describe('분대 HUD 뷰 모델', () => {
     expect(m[2].life).toBe('dead');
     // 업힌 분대장(중위)은 여전히 분대장 계산에 들어간다(squadDraw 와 같은 규칙)
     expect(m[1].leader).toBe(true);
+  });
+
+  it('장교가 없으면 분대장도 없다 (시뮬레이션 commandLeader)', () => {
+    const st = squadRun(quietBalance(), [soldier({ id: 'p', rank: 3 }), soldier({ id: 'q', rank: 2 })]);
+    expect(squadBarModel(st).some((m) => m.leader)).toBe(false);
   });
 
   it('탄창·장전: 통째 장전은 진행률, 한 발씩 장전(산탄총)은 탄창이 차오르는 비율', () => {

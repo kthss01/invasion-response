@@ -176,6 +176,7 @@ export class SquadBar {
     tip.replaceChildren();
     tip.append(el('b', undefined, `${m.rankName} ${m.name}${m.nickname ? ` “${m.nickname}”` : ''}`));
     tip.append(el('div', 'sb-tip-sub', `${m.className} · ${m.weaponName}${m.leader ? ' · 분대장' : ''}`));
+    if (m.command) tip.append(el('div', 'sb-tip-cmd', m.command));
     for (const a of m.abilities) {
       const row = el('div', 'sb-tip-ab');
       row.append(el('em', undefined, a.name), document.createTextNode(` ${a.description}`));

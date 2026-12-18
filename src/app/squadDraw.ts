@@ -9,20 +9,10 @@ const FIRE_FLASH_TICKS = 4;
 /** 피격 번쩍임: 무적 시작 후 이 시간(초) 동안 */
 const HIT_FLASH = 0.1;
 
-/** 분대장: 계급이 가장 높은 활동 가능 대원(동률이면 출격 순서가 앞선 대원) */
-function leaderIndex(state: RunState): number {
-  let best = -1;
-  for (const m of state.squad) {
-    if (m.state === 'dead' || m.state === 'extracted') continue;
-    if (best < 0 || m.rank > state.squad[best].rank) best = m.index;
-  }
-  return best;
-}
-
 export function squadDrawStates(state: RunState): SoldierDrawState[] {
   const moving = state.moveX !== 0 || state.moveY !== 0;
   const invulnTime = state.balance.squad.invulnTime;
-  const leader = leaderIndex(state);
+  const leader = state.commandLeader; // 분대장: 시뮬레이션이 정한 지휘관(최고 계급 장교, 없으면 -1)
   const out: SoldierDrawState[] = [];
   for (const m of state.squad) {
     if (m.state === 'extracted') continue; // 탈출한 대원은 그리지 않는다. 전사자는 시신·인식표로 그린다(작업 C)

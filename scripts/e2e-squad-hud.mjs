@@ -57,6 +57,7 @@ await page.evaluate(() => {
     s.hp = s.maxHp = 100;
     return s;
   });
+  st.commandLeader = 0; // 분대를 바꿨으므로 지휘관(최고 계급 장교 = 중위 한서윤)을 다시 지정
   // 적을 모두 치워 조용한 상태에서 시작 (접촉은 뒤에서 따로 만든다)
   for (const e of st.enemies) e.alive = false;
   st.enemies.length = 0;

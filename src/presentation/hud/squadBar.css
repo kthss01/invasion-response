@@ -552,3 +552,8 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   font-weight: 800;
   color: var(--accent);
 }
+
+.sb-tip-cmd {
+  margin-bottom: 3px;
+  color: var(--goal);
+}
