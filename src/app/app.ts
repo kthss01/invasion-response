@@ -231,7 +231,8 @@ export class App {
     }
     this.renderer.handleEvents(state.events);
     state.events.length = 0;
-    this.renderer.updateEffects(real);
+    // 레벨업 선택 중에는 세계와 함께 연출도 멈춘다 (선택 후 이어서 재생)
+    if (state.phase === 'playing') this.renderer.updateEffects(real);
     this.ui.updateBanner(real);
     this.ui.updateHud(state);
     this.syncPhase(state);

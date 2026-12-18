@@ -150,7 +150,8 @@ ROADMAP의 마일스톤과 CLAUDE.md의 구현 우선순위를 따른다. 각 �
 | 9e38dba, 364efbe | ESLint + CI 린트 단계, 밸런스 시뮬레이션 도구(`npm run sim:balance`). 9e38dba 는 `vite.config.ts`의 `process` 타입 누락으로 CI 빌드 실패 → 364efbe 에서 수정(이후 커밋 전 `npm run check` 실행으로 재발 방지) |
 | 5dcf06c | XP 자석 반경(잠정 밸런스 조정 1) |
 | d725f86 | Enter 한 번에 시작·재도전이 두 번 실행되던 문제(키 처리 + 포커스된 버튼 기본 클릭 중복) 수정, 길게 누른 Enter 반복 차단, HUD 일시정지 버튼, 최대 레벨 MAX 표시, Canvas 실패 안내 |
-| 이후 | 실시간 전체 런 검증 스크립트(`scripts/fullrun.mjs`), main 배포가 후속 푸시로 중간 취소되지 않도록 워크플로 concurrency 수정 |
+| d819068 | 실시간 전체 런 검증 스크립트(`scripts/fullrun.mjs`), main 배포가 후속 푸시로 중간 취소되지 않도록 워크플로 concurrency 수정 |
+| 이후 | 연출 전용 피드백: 피격·보스 돌진 시 화면 흔들림, LEVEL UP 문구, XP 획득 빛. 레벨업 선택 중에는 연출도 정지. 게임 판정 변화 없음 |
 
 ## 6. 인수인계
 

@@ -36,6 +36,9 @@ export class Renderer {
   private texts: FloatText[] = [];
   private bursts: Burst[] = [];
   private hurtFlash = 0;
+  private shake = 0; // 화면 흔들림 남은 시간 (연출 전용, 판정과 무관)
+  private levelPop = 0; // "LEVEL UP" 문구 남은 시간
+  private pickupGlow = 0; // XP 획득 시 플레이어 주변 빛
   private scale = 1;
   private viewW = 1280;
   private viewH = 720;
@@ -60,6 +63,9 @@ export class Renderer {
     this.texts.length = 0;
     this.bursts.length = 0;
     this.hurtFlash = 0;
+    this.shake = 0;
+    this.levelPop = 0;
+    this.pickupGlow = 0;
   }
 
   handleEvents(events: readonly GameEvent[]): void {
@@ -91,6 +97,16 @@ export class Renderer {
           break;
         case 'playerHurt':
           this.hurtFlash = 0.25;
+          this.shake = 0.18;
+          break;
+        case 'levelUp':
+          this.levelPop = 1.0;
+          break;
+        case 'xpPicked':
+          this.pickupGlow = 0.2;
+          break;
+        case 'bossDash':
+          this.shake = Math.max(this.shake, 0.12);
           break;
         default:
           break;
@@ -110,6 +126,9 @@ export class Renderer {
     this.texts = this.texts.filter((t) => t.life > 0);
     this.bursts = this.bursts.filter((b) => b.life > 0);
     if (this.hurtFlash > 0) this.hurtFlash -= dt;
+    if (this.shake > 0) this.shake -= dt;
+    if (this.levelPop > 0) this.levelPop -= dt;
+    if (this.pickupGlow > 0) this.pickupGlow -= dt;
   }
 
   /** state 가 null 이면 배경만 그린다 (타이틀 화면). */
@@ -135,7 +154,9 @@ export class Renderer {
     ctx.clip();
     ctx.translate(ox + vw / 2, oy + vh / 2);
     ctx.scale(this.scale, this.scale);
-    ctx.translate(-camX, -camY);
+    // 화면 흔들림은 카메라에만 적용한다 (게임 판정 좌표는 그대로)
+    const sh = this.shake > 0 ? this.shake * 30 : 0;
+    ctx.translate(-camX + (sh ? Math.sin(time * 90) * sh : 0), -camY + (sh ? Math.cos(time * 77) * sh : 0));
 
     this.drawGround(camX, camY);
     if (state) {
@@ -146,6 +167,7 @@ export class Renderer {
       this.drawProjectiles(state);
       this.drawOrbit(state);
       this.drawPlayer(state, time);
+      this.drawPlayerFx(state);
       this.drawBursts();
       this.drawTexts();
     }
@@ -392,6 +414,29 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+  }
+
+  private drawPlayerFx(state: RunState): void {
+    const ctx = this.ctx;
+    const p = state.player;
+    if (this.pickupGlow > 0) {
+      ctx.strokeStyle = `rgba(108, 240, 138, ${this.pickupGlow * 3})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius + 6 + (0.2 - this.pickupGlow) * 40, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (this.levelPop > 0) {
+      const t = 1 - this.levelPop;
+      ctx.globalAlpha = Math.min(1, this.levelPop * 2);
+      ctx.font = 'bold 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000';
+      ctx.fillText('LEVEL UP', p.x + 1, p.y - 30 - t * 24 + 1);
+      ctx.fillStyle = '#6cf08a';
+      ctx.fillText('LEVEL UP', p.x, p.y - 30 - t * 24);
+      ctx.globalAlpha = 1;
+    }
   }
 
   private drawTexts(): void {
