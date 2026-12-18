@@ -13,6 +13,7 @@ import {
 } from '../content/content';
 import type { RunState } from '../simulation/state';
 import { objectiveAchieved } from '../simulation/objectives';
+import { SquadBar } from './hud/squadBar';
 import { LOOT_KINDS, type LootKind } from '../content/visuals';
 import { LOOT_NAMES } from '../content/content';
 import { lootIcon, type LootHudView } from './lootView';
@@ -53,6 +54,8 @@ function setText(node: HTMLElement, text: string): void {
 export class Ui {
   private screens: Record<Exclude<ScreenId, null>, HTMLDivElement>;
   private hud: HTMLDivElement;
+  /** 상단 분대 초상화 HUD (결정 29, hud/squadBar.ts). HUD 와 함께 보이고 숨는다 */
+  private squadBar: SquadBar;
   private hpFill: HTMLDivElement;
   private hpLabel: HTMLDivElement;
   private xpFill: HTMLDivElement;
@@ -133,6 +136,7 @@ export class Ui {
     pauseBtn.tabIndex = -1; // 키보드 포커스로 Enter 가 눌리지 않도록
     hint.append(pauseBtn);
     this.hud.append(top, this.banner, this.bossBar, hint);
+    this.squadBar = new SquadBar(this.hud);
 
     // ---------- 타이틀 ----------
     const title = this.makeScreen();
@@ -290,6 +294,7 @@ export class Ui {
   }
 
   updateHud(state: RunState): void {
+    this.squadBar.update(state);
     const p = state.player;
     this.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
     setText(this.hpLabel, `HP ${Math.ceil(p.hp)} / ${p.maxHp}`);

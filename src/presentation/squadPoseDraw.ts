@@ -71,6 +71,8 @@ export interface StandingAdjust {
 
 /** 총을 낮춰 들 때 총구를 땅 쪽으로 기울이는 각도 */
 const LOW_TILT = 0.35;
+/** 정지 경계에서 위쪽을 볼 때 총의 최대 올림 각 */
+const READY_RISE = 0.75;
 
 export function standingAdjust(s: SoldierDrawState, pose: SoldierPose | undefined): StandingAdjust | null {
   if (!pose) return null;
@@ -87,6 +89,9 @@ export function standingAdjust(s: SoldierDrawState, pose: SoldierPose | undefine
       weaponAngle = a + Math.sign(toDown) * Math.min(Math.abs(toDown), LOW_TILT);
     }
     dy = PX;
+  } else if (pose.hold === 'ready' && Math.sin(a) < -0.6) {
+    // 정지 경계 중 위쪽: 총을 수직으로 세우지 않고 대각선 위로 겨눈다
+    weaponAngle = Math.cos(a) >= 0 ? -READY_RISE : Math.PI + READY_RISE;
   } else if (pose.hold === 'aim') {
     // 견착: 총을 앞으로 내민다 (쏠 때는 반동으로 살짝 당긴다)
     const push = s.firing ? 0 : PX;

@@ -15,6 +15,7 @@ import {
 } from '../content/visuals';
 import type { ClassId, WeaponTier } from '../squad/contract';
 import { weaponMuzzle } from './shapes';
+import { drawGuardFans, drawKneelingCell, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
 import type { Grid, SpriteBank } from './sprites';
 
 /**
@@ -127,6 +128,7 @@ function drawFallbackSoldier(ctx: CanvasRenderingContext2D, s: SoldierDrawState,
 
 /** 바닥 층: 쓰러진 대원의 핏자국(출혈 진행에 따라 커짐), 활동 중 대원의 발밑 고리 */
 export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly SoldierDrawState[]): void {
+  drawGuardFans(ctx, members); // 사주경계 부채꼴 (설정에서 끔)
   for (const s of members) {
     if (s.life === 'downed' || s.life === 'dead') {
       const k = s.life === 'dead' || s.bleedMax <= 0 ? 1 : 1 - s.bleedLeft / s.bleedMax;
@@ -203,24 +205,34 @@ function hashId(id: string): number {
 
 function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState, time: number): void {
   const sheet = (s.hitFlash ? bank?.soldiersFlash : bank?.soldiers)?.[s.classId];
-  const aimX = s.aimX ?? s.faceX;
-  const aimY = s.aimY ?? s.faceY;
-  const angle = Math.atan2(aimY, aimX);
+  // 사주경계 자세 (결정 30, squadPoseDraw.ts): 몸·총은 경계 구역을 보고, 조준 중에는 시뮬레이션 방향 그대로
+  const adj = standingAdjust(s, poseOf(s));
+  const faceX = adj ? adj.faceX : s.faceX;
+  const faceY = adj ? adj.faceY : s.faceY;
+  const angle = adj ? adj.weaponAngle : Math.atan2(s.aimY ?? s.faceY, s.aimX ?? s.faceX);
+  const aimY = Math.sin(angle);
   const scale = s.radius / SHEET_RADIUS;
   const weapon = !s.carrying ? bank?.set?.weapons[CLASS_WEAPON_KIND[s.classId]][s.tier] : undefined;
   // 위를 겨누면 무기가 몸 뒤로 간다
   const weaponBehind = aimY < -0.35;
   // 무기 스프라이트는 이미 CARTOON.weaponScale 로 크게 구워져 있다
   const wScale = s.radius / WEAPON_SPRITE.baseRadius;
-  if (weapon && weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), s.x, s.y + 2, wScale);
+  const wx = s.x + (adj?.weaponDX ?? 0);
+  const wy = s.y + 2 + (adj?.weaponDY ?? 0);
+  if (weapon && weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), wx, wy, wScale);
   if (sheet) {
-    const frame = s.moving ? Math.floor(time * AGENT_SHEET.framesPerSecond + hashId(s.id) * 0.13) % AGENT_SHEET.frames : 0;
-    drawCell(ctx, sheet, frame, faceRow(s.faceX, s.faceY), s.x, s.y, scale);
+    const row = faceRow(faceX, faceY);
+    if (adj?.kneel) {
+      drawKneelingCell(ctx, sheet, 0, row, s.x, s.y, scale, CLASS_COLORS[s.classId].shade, faceX);
+    } else {
+      const frame = adj ? walkFrame(time, adj.walkRate, hashId(s.id)) : s.moving ? Math.floor(time * AGENT_SHEET.framesPerSecond + hashId(s.id) * 0.13) % AGENT_SHEET.frames : 0;
+      drawCell(ctx, sheet, frame, row, s.x, s.y, scale);
+    }
   } else {
-    drawFallbackSoldier(ctx, s, false);
+    drawFallbackSoldier(ctx, adj ? { ...s, faceX, faceY } : s, false);
   }
-  if (weapon && !weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), s.x, s.y + 2, wScale);
-  if (s.firing && !s.carrying) drawMuzzle(ctx, s, angle);
+  if (weapon && !weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), wx, wy, wScale);
+  if (s.firing && !s.carrying) drawMuzzle(ctx, { ...s, x: wx, y: wy - 2 }, angle);
 }
 
 /** 단계 색 총구 섬광 (픽셀 십자) */
@@ -272,6 +284,7 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
       }
     }
   }
+  drawPoseOverlay(ctx, members); // "접촉!" 말풍선·분대장 수신호 (결정 30)
 }
 
 /** 인식표: 사슬에 달린 작은 은색 판 (전사 표식) */

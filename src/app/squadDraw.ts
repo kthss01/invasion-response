@@ -1,6 +1,8 @@
 // 분대 시뮬레이션 상태(작업 A) → 분대 그리기 상태(작업 C, squadView.ts) 변환. 표시 전용이며 상태를 바꾸지 않는다.
 import type { RunState } from '../simulation/state';
 import type { SoldierDrawState } from '../presentation/squadView';
+import { readAmmo } from '../presentation/squadPoseInput';
+import { WEAPON_MAGAZINES } from '../content/classes';
 
 /** 발사 후 총구 섬광을 보이는 틱 수 */
 const FIRE_FLASH_TICKS = 4;
@@ -25,6 +27,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
   for (const m of state.squad) {
     if (m.state === 'extracted') continue; // 탈출한 대원은 그리지 않는다. 전사자는 시신·인식표로 그린다(작업 C)
     const carrier = m.carriedBy >= 0 ? state.squad[m.carriedBy] : null;
+    const ammo = readAmmo(m); // 발밑 탄창·장전 표시 (분대 설계 3.5)
     out.push({
       id: m.id,
       name: m.name,
@@ -50,6 +53,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       bleedMax: m.bleedMax,
       stabilized: m.stabilized,
       leader: m.index === leader,
+      ...(ammo ? { ammo: ammo.ammo, magazine: ammo.magazine, reload: ammo.reload, perShell: WEAPON_MAGAZINES[m.weapon].reloadPerRound } : {}),
     });
   }
   return out;

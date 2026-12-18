@@ -12,6 +12,7 @@ import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
+import { updateSquadPoses } from './squadPoseDraw';
 import { drawLootDrops, type LootDropView } from './lootView';
 
 const TILE = GROUND.tile;
@@ -400,6 +401,7 @@ export class Renderer {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
       const at = state.time;
       this.drawStains();
+      if (this.squad) updateSquadPoses(this.squad, state, at); // 사주경계 자세 (결정 30, 표현층 전용)
       if (this.squad) drawSquadGround(ctx, this.squad);
       if (this.lootDrops && this.lootDrops.length > 0) drawLootDrops(ctx, this.spritesEnabled ? this.sprites : null, this.lootDrops, at);
       drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
