@@ -557,3 +557,27 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   margin-bottom: 3px;
   color: var(--goal);
 }
+
+/* 능력 발동·재기 문구: 카드 아래에 잠깐 (평소에는 투명) */
+.sb-callout {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 50%;
+  transform: translate(-50%, 0);
+  opacity: 0;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  color: #000;
+  text-shadow: none;
+  background: #ffd166;
+  border: 2px solid #000;
+  box-shadow: 0 2px 0 #000;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.sb-callout.revive {
+  background: #6cf08a;
+}

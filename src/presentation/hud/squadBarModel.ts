@@ -202,3 +202,31 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
     };
   });
 }
+
+/** 능력 표시값의 직전 프레임 기록 (발동 감지용) */
+export interface AbilitySnapshot {
+  ready: number | null;
+  uses: number | null;
+  activeLeft: number;
+  stacks: number;
+}
+
+export function snapshotOf(a: AbilityIcon): AbilitySnapshot {
+  return { ready: a.ready, uses: a.uses, activeLeft: a.activeLeft, stacks: a.stacks };
+}
+
+/** 선봉 등 쌓이는 능력이 최대 중첩에 이르면 발동으로 본다 */
+const STACK_MAX = 10;
+
+/**
+ * 능력 발동 감지: 시뮬레이션 abilityStates 의 변화로 판단한다(이벤트는 HUD 갱신 전에 비워지므로).
+ * 쿨다운이 준비 → 다시 돌기 시작, 횟수 감소, 지속 효과 시작, 최대 중첩 도달.
+ */
+export function detectTrigger(prev: AbilitySnapshot | undefined, cur: AbilityIcon): boolean {
+  if (!prev) return false;
+  if (prev.ready !== null && cur.ready !== null && prev.ready >= 0.95 && cur.ready < 0.5) return true;
+  if (prev.uses !== null && cur.uses !== null && cur.uses < prev.uses) return true;
+  if (prev.activeLeft <= 0 && cur.activeLeft > 0) return true;
+  if (prev.stacks < STACK_MAX && cur.stacks >= STACK_MAX) return true;
+  return false;
+}

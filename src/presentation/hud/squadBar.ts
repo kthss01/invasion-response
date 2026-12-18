@@ -7,7 +7,7 @@ import './squadBar.css';
 import type { RunState } from '../../simulation/state';
 import { activeSpriteBank, soldierPortrait } from '../sprites';
 import { abilityIconCanvas } from './abilityIcons';
-import { squadBarModel, type AbilityIcon, type SquadBarMember } from './squadBarModel';
+import { detectTrigger, snapshotOf, squadBarModel, type AbilityIcon, type AbilitySnapshot, type SquadBarMember } from './squadBarModel';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -58,6 +58,8 @@ interface CardRefs {
   abilityNodes: HTMLSpanElement[];
   abilityReady: number[];
   abilityExtra: string[];
+  abilityPrev: (AbilitySnapshot | undefined)[];
+  callout: HTMLDivElement;
   items: HTMLSpanElement;
   kills: HTMLSpanElement;
   band: HTMLDivElement;
@@ -73,6 +75,8 @@ export class SquadBar {
   private squadKey = '';
   /** 검증용: 마지막 update 에 걸린 시간(ms)과 DOM 쓰기 횟수 */
   lastUpdateMs = 0;
+  /** 검증용: 감지한 능력 발동 수 */
+  triggers = 0;
   writes = 0;
 
   constructor(host: HTMLElement) {
@@ -142,9 +146,10 @@ export class SquadBar {
     foot.append(abilities, items, kills);
 
     const band = el('div', 'sb-band');
+    const callout = el('div', 'sb-callout');
     const tip = el('div', 'sb-tip');
     tip.setAttribute('role', 'tooltip');
-    root.append(portraitBox, main, foot, band, tip);
+    root.append(portraitBox, main, foot, band, callout, tip);
     this.fillTip(tip, m);
 
     const card: CardRefs = {
@@ -163,6 +168,8 @@ export class SquadBar {
       abilityNodes: [],
       abilityReady: [],
       abilityExtra: [],
+      abilityPrev: [],
+      callout,
       items,
       kills,
       band,
@@ -194,6 +201,11 @@ export class SquadBar {
     }
     const r = c.root;
     if (m.life !== c.last.life) {
+      // 재기·생명선: 쓰러졌던 대원이 일어나면 초록으로 번쩍
+      if (m.life === 'active' && (c.last.life === 'downed' || c.last.life === 'carried')) {
+        r.animate([{ backgroundColor: 'rgba(108, 240, 138, 0.7)' }, { backgroundColor: 'rgba(108, 240, 138, 0)' }], { duration: 600, easing: 'ease-out' });
+        this.showCallout(c, '재기!', 'revive');
+      }
       for (const s of STATE_CLASSES) toggle(r, s, m.life === s);
       c.last.life = m.life;
       this.writes++;
@@ -280,12 +292,22 @@ export class SquadBar {
       });
       c.abilityReady = list.map(() => -1);
       c.abilityExtra = list.map(() => '');
+      c.abilityPrev = list.map(() => undefined);
       c.abilities.replaceChildren(...c.abilityNodes);
       this.writes++;
     }
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const n = c.abilityNodes[i];
+      // 발동 연출 (07 문서 9.2): 아이콘·카드 번쩍, 작전당 횟수 능력이면 이름 문구
+      if (detectTrigger(c.abilityPrev[i], a)) {
+        n.animate([{ transform: 'scale(1.6)', filter: 'brightness(2.4)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 380, easing: 'ease-out' });
+        c.root.animate([{ boxShadow: '0 0 0 2px #ffd166, 0 2px 0 #000' }, { boxShadow: '0 0 0 0 rgba(255, 209, 102, 0), 0 2px 0 #000' }], { duration: 500 });
+        if (a.kind === 'perMission') this.showCallout(c, `${a.name}!`, 'ability');
+        this.triggers++;
+        this.writes++;
+      }
+      c.abilityPrev[i] = snapshotOf(a);
       if (a.ready !== null) {
         const q = Math.round(a.ready * 40) / 40;
         if (q !== c.abilityReady[i]) {
@@ -308,5 +330,21 @@ export class SquadBar {
         this.writes++;
       }
     }
+  }
+
+  /** 카드 아래 짧은 문구 (작전당 1회 능력 발동, 재기) */
+  private showCallout(c: CardRefs, text: string, kind: 'ability' | 'revive'): void {
+    c.callout.textContent = text;
+    c.callout.className = `sb-callout ${kind}`;
+    c.callout.animate(
+      [
+        { opacity: 0, transform: 'translate(-50%, -4px) scale(0.7)' },
+        { opacity: 1, transform: 'translate(-50%, 0) scale(1.1)', offset: 0.1 },
+        { opacity: 1, transform: 'translate(-50%, 0) scale(1)', offset: 0.75 },
+        { opacity: 0, transform: 'translate(-50%, 4px) scale(1)' },
+      ],
+      { duration: 1800, easing: 'ease-out' },
+    );
+    this.writes++;
   }
 }

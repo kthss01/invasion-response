@@ -1,6 +1,6 @@
 // 분대 초상화 HUD 뷰 모델(squadBarModel) 단위 테스트: 계급 = 레벨, 분대장, 쓰러짐·업힘·전사, 능력 쿨다운, 장비 횟수, 장전 선택적 읽기.
 import { describe, expect, it } from 'vitest';
-import { squadBarModel } from '../src/presentation/hud/squadBarModel';
+import { detectTrigger, squadBarModel, type AbilityIcon } from '../src/presentation/hud/squadBarModel';
 import { readAmmo } from '../src/presentation/squadPoseInput';
 import { quietBalance, soldier, squadRun } from './helpers';
 
@@ -90,5 +90,27 @@ describe('분대 HUD 뷰 모델', () => {
     expect(readAmmo(mg)?.reload).toBeCloseTo(0.75);
     Object.assign(sg, { ammo: 3, magazine: 6, reloading: true, reloadLeft: 0.2, reloadTime: 0.4 });
     expect(readAmmo(sg)?.reload).toBeCloseTo(3.5 / 6);
+  });
+
+  it('발동 감지: 쿨다운 재시작·횟수 감소·지속 시작·최대 중첩, 첫 프레임과 변화 없음은 아님', () => {
+    const base: AbilityIcon = { id: 'x', icon: 'rocket', glyph: '로', name: '로켓', description: '', kind: 'cooldown', ready: 1, uses: null, activeLeft: 0, stacks: 0 };
+    const snap = (o: Partial<AbilityIcon>) => ({ ready: base.ready, uses: base.uses, activeLeft: 0, stacks: 0, ...o });
+    expect(detectTrigger(undefined, base)).toBe(false);
+    expect(detectTrigger(snap({}), base)).toBe(false);
+    expect(detectTrigger(snap({ ready: 1 }), { ...base, ready: 0.02 })).toBe(true);
+    expect(detectTrigger(snap({ ready: 0.4 }), { ...base, ready: 0.45 })).toBe(false);
+    expect(detectTrigger(snap({ ready: null, uses: 1 }), { ...base, kind: 'perMission', ready: null, uses: 0 })).toBe(true);
+    expect(detectTrigger(snap({ activeLeft: 0 }), { ...base, activeLeft: 4 })).toBe(true);
+    expect(detectTrigger(snap({ stacks: 9 }), { ...base, stacks: 10 })).toBe(true);
+    expect(detectTrigger(snap({ stacks: 10 }), { ...base, stacks: 10 })).toBe(false);
+  });
+
+  it('시뮬레이션이 채운 abilityStates 를 그대로 읽는다 (07 능력 발동, 310c45b)', () => {
+    const st = squadRun(quietBalance(), [soldier({ id: 'h', classId: 'heavy', rank: 1, abilities: ['heavy_rocket_launcher'] })]);
+    const live = st.squad[0].abilityStates.find((a) => a.id === 'heavy_rocket_launcher');
+    expect(live).toBeDefined();
+    const icon = squadBarModel(st)[0].abilities[0];
+    expect(icon.id).toBe('heavy_rocket_launcher');
+    expect(icon.kind).toBe('cooldown');
   });
 });

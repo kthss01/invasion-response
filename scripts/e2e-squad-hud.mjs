@@ -42,7 +42,7 @@ await page.evaluate(() => {
   const base = st.squad[0];
   const specs = [
     { name: '한서윤', nickname: '망치', classId: 'heavy', rank: 5, weapon: 'mg', abilities: ['heavy_wide_blast', 'heavy_extra_rocket', 'heavy_bulwark'], items: { grenade: 2 } },
-    { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_breach_fire', 'assault_dash'], items: {} },
+    { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_breach_fire', 'assault_dash', 'assault_hold_on'], items: {} },
     { name: '이지안', nickname: '매눈', classId: 'sniper', rank: 4, weapon: 'sniperRifle', abilities: ['sniper_pierce', 'sniper_far_sight', 'sniper_priority'], items: {} },
     { name: '최하린', classId: 'support', rank: 2, weapon: 'rifle', abilities: ['support_field_care'], items: { medkit: 1 } },
     { name: '정우진', classId: 'rookie', rank: 0, weapon: 'rifle', abilities: [], items: {} },
@@ -64,15 +64,17 @@ await page.evaluate(() => {
   for (const seg of (st.balance = structuredClone(st.balance)).spawn.schedule) seg.rate = 0;
   sl.tank();
 });
-await page.waitForTimeout(400);
+// 새 런 첫 프레임은 스프라이트 굽기 등으로 늦을 수 있다: 카드가 다시 만들어질 때까지 기다린다
+await page.waitForFunction(() => document.querySelectorAll('.squad-bar .sb-card').length === 6, null, { timeout: 5000 }).catch(() => {});
+await page.waitForTimeout(200);
 
 // ---------- 초상화 HUD ----------
 const cards = page.locator('.squad-bar .sb-card');
 check('상단 분대 HUD 표시', await page.locator('.squad-bar:not(.hidden)').isVisible());
-check('대원 카드 6장', (await cards.count()) === 6);
+check('대원 카드 6장', (await cards.count()) === 6, JSON.stringify(await page.evaluate(() => ({ mode: window.__sl.app.mode, phase: window.__sl.app.state?.phase, n: window.__sl.app.state?.squad.length, cards: document.querySelectorAll('.sb-card').length, hud: document.querySelector('.hud')?.className }))));
 check('카드 이름·별명', (await cards.nth(0).textContent()).includes('한서윤') && (await cards.nth(0).locator('.sb-sub').textContent()).includes('망치'));
 check('분대장 표식은 최고 계급 1명', (await page.locator('.sb-card.leader').count()) === 1 && (await cards.nth(0).evaluate((n) => n.classList.contains('leader'))));
-check('계급장: 장교 금색 사각 2개(중위), 병장 갈매기 3줄', (await cards.nth(0).locator('.sb-rank.officer i').count()) === 2 && (await cards.nth(1).locator('.sb-rank:not(.officer) i').count()) === 3);
+check('계급장: 장교 금색 사각 2개(중위), 사병 갈매기 2줄(상병)', (await cards.nth(0).locator('.sb-rank.officer i').count()) === 2 && (await cards.nth(3).locator('.sb-rank:not(.officer) i').count()) === 2);
 check('초상 캔버스', (await page.locator('.sb-card .sb-por canvas').count()) === 6);
 check('병과 표식', (await cards.nth(2).locator('.sb-cls').textContent()) === '저격');
 check('능력 아이콘: 중화기 로켓 쿨다운 + 능력 (최대 4)', (await cards.nth(0).locator('.sb-ab').count()) === 4 && (await cards.nth(0).locator('.sb-ab:not(.passive)').count()) === 1);
@@ -116,6 +118,29 @@ await page.waitForTimeout(100);
 check('툴팁: 능력 설명', (await cards.nth(2).locator('.sb-tip').isVisible()) && (await cards.nth(2).locator('.sb-tip').textContent()).includes('관통'));
 await shot('hud-tooltip', { x: 0, y: 0, width: 1280, height: 280 });
 await page.mouse.move(640, 600);
+
+// 능력 발동 연출: 일시정지 중(시뮬레이션이 abilityStates 를 덮어쓰지 않을 때) 작전당 1회 능력 횟수를 줄여 HUD 를 직접 갱신
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+const trig = await page.evaluate(() => {
+  const st = window.__sl.app.state;
+  const bar = window.__slSquadBar;
+  const s = st.squad[1];
+  // 복제해 만든 대원이라 시뮬레이션 능력 상태가 비어 있다: 버티기 상태를 직접 둔다
+  s.abilityStates = [{ id: 'assault_hold_on', cooldownLeft: 0, cooldownMax: 0, usesLeft: 1, activeLeft: 0 }];
+  bar.update(st);
+  const before = bar.triggers;
+  s.abilityStates = [{ id: 'assault_hold_on', cooldownLeft: 0, cooldownMax: 0, usesLeft: 0, activeLeft: 2 }];
+  bar.update(st);
+  const card = document.querySelectorAll('.squad-bar .sb-card')[1];
+  const callout = card.querySelector('.sb-callout');
+  return { fired: bar.triggers - before, text: callout.textContent, anim: callout.getAnimations().length, spent: !!card.querySelector('.sb-ab.spent') };
+});
+check('작전당 1회 능력 발동: 감지·"버티기!" 문구·횟수 0 흐림', trig.fired >= 1 && trig.text === '버티기!' && trig.anim > 0 && trig.spent, JSON.stringify(trig));
+await page.waitForTimeout(150);
+await shot('hud-ability-trigger', { x: 0, y: 0, width: 1280, height: 170 });
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
 
 // ---------- 사주경계: 이동 ----------
 await page.keyboard.down('KeyW');
