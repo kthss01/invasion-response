@@ -770,7 +770,7 @@ export function drawRocket(ctx: Ctx, r: number, flicker: boolean): void {
 /**
  * 처치 전리품 6종 (원점 중심, r = 반지름). 모양만으로 구분되도록 실루엣을 서로 다르게:
  * 시료 = 육각 결정, 합금 = 사다리꼴 주괴, 파편 = 들쭉날쭉한 쇳조각 + 주황 전선, 핵심 부품 = 사각 칩 + 녹색 등,
- * 희귀 원료 = 보라 결정 세 갈래, 유해 = 유리 표본통 속 보라 조직. glint 면 반짝임 점.
+ * 공명 결정 = 보라 결정 세 갈래, 유해 = 유리 표본통 속 보라 조직. glint 면 반짝임 점.
  */
 export function drawLoot(ctx: Ctx, kind: LootKind, r: number, glint: boolean): void {
   const poly = (pts: [number, number][], color: string): void => {

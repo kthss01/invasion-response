@@ -143,7 +143,7 @@ export const LOOT_NAMES: Record<LootKind, string> = {
   alloy: '외계 합금',
   fragment: '무기 파편',
   core: '핵심 부품',
-  rare: '희귀 원료',
+  rare: '공명 결정',
   specimen: '외계체 유해',
 };
 
