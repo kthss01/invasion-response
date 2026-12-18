@@ -752,10 +752,15 @@ export class Renderer {
       ctx.globalAlpha = Math.min(1, this.levelPop * 2);
       ctx.font = `bold 20px ${FX_FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#000';
-      ctx.fillText('LEVEL UP', p.x + 1, p.y - 30 - t * 24 + 1);
+      // 카툰: 굵은 검정 외곽선 + 아래 그림자
+      const ly = p.y - 30 - t * 24;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#000';
+      ctx.strokeText('LEVEL UP', p.x + 1, ly + 2);
+      ctx.strokeText('LEVEL UP', p.x, ly);
       ctx.fillStyle = '#6cf08a';
-      ctx.fillText('LEVEL UP', p.x, p.y - 30 - t * 24);
+      ctx.fillText('LEVEL UP', p.x, ly);
       ctx.globalAlpha = 1;
     }
   }
@@ -764,10 +769,13 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.font = `bold 13px ${FX_FONT}`;
     ctx.textAlign = 'center';
+    // 카툰: 피해 숫자에 굵은 검정 외곽선
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#000';
     for (const t of this.texts) {
       ctx.globalAlpha = Math.min(1, t.life * 3);
-      ctx.fillStyle = '#000';
-      ctx.fillText(t.text, t.x + 1, t.y + 1);
+      ctx.strokeText(t.text, t.x, t.y);
       ctx.fillStyle = '#fff';
       ctx.fillText(t.text, t.x, t.y);
     }

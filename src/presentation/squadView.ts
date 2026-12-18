@@ -5,6 +5,7 @@
 import { CLASS_NAMES } from '../content/content';
 import {
   AGENT_SHEET,
+  CARTOON,
   CLASS_COLORS,
   CLASS_WEAPON_KIND,
   PIXEL,
@@ -82,7 +83,7 @@ function faceRow(fx: number, fy: number): number {
 
 /** 누운 몸: 아래 보기 첫 프레임을 90° 돌려 그린다 (90° 회전은 픽셀이 깨지지 않는다) */
 function drawLying(ctx: CanvasRenderingContext2D, sheet: Grid, x: number, y: number, scale: number, flip: boolean): void {
-  const cell = AGENT_SHEET.cell;
+  const cell = sheet.cell;
   const size = cell * sheet.wu * scale;
   ctx.save();
   ctx.translate(snap(x), snap(y));
@@ -188,6 +189,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s:
   const weapon = !s.carrying ? bank?.set?.weapons[CLASS_WEAPON_KIND[s.classId]][s.tier] : undefined;
   // 위를 겨누면 무기가 몸 뒤로 간다
   const weaponBehind = aimY < -0.35;
+  // 무기 스프라이트는 이미 CARTOON.weaponScale 로 크게 구워져 있다
   const wScale = s.radius / WEAPON_SPRITE.baseRadius;
   if (weapon && weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), s.x, s.y + 2, wScale);
   if (sheet) {
@@ -202,7 +204,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s:
 
 /** 단계 색 총구 섬광 (픽셀 십자) */
 function drawMuzzle(ctx: CanvasRenderingContext2D, s: SoldierDrawState, angle: number): void {
-  const m = weaponMuzzle(CLASS_WEAPON_KIND[s.classId], (s.radius / SHEET_RADIUS) * WEAPON_SPRITE.baseRadius);
+  const m = weaponMuzzle(CLASS_WEAPON_KIND[s.classId], (s.radius / SHEET_RADIUS) * WEAPON_SPRITE.baseRadius * CARTOON.weaponScale);
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
   const x = snap(s.x + ca * m.x - sa * m.y);

@@ -975,8 +975,8 @@
 
 /* 대원 초상(픽셀 스프라이트 캔버스) */
 .portrait {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   image-rendering: pixelated;
   background: #0b1114;
   border: 1px solid var(--line);

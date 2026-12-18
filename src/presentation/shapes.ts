@@ -3,8 +3,12 @@
 // 렌더러가 위치·회전을 적용해 직접 그리거나(폴백), 스프라이트 캐시가 미리 구워 쓴다.
 // 충돌 반지름(r)은 시뮬레이션 값 그대로이며, 그림은 그 주변을 약간 넘을 수 있다(판정과 무관).
 import { COLORS } from '../content/content';
-import { TIER_FX, TIER_PALETTES, type AlienKind, type WeaponKind } from '../content/visuals';
+import { CARTOON, TIER_FX, TIER_PALETTES, type AlienKind, type WeaponKind } from '../content/visuals';
 import type { WeaponTier } from '../squad/contract';
+
+/** 카툰 느낌(결정 24): 외계체 눈·머리를 살짝 과장 [잠정] */
+const EYE = CARTOON.eyeScale;
+const HEAD = CARTOON.headScale;
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -112,12 +116,12 @@ export function drawSwarmer(ctx: Ctx, r: number, phase: number, body: string): v
   ctx.stroke();
   // 머리와 눈
   ctx.fillStyle = '#5a2f78';
-  ellipse(ctx, r * 0.68, 0, r * 0.36, r * 0.42);
+  ellipse(ctx, r * 0.68, 0, r * 0.36 * HEAD, r * 0.42 * HEAD);
   ctx.fill();
   ctx.fillStyle = COLORS.alienEye;
-  circle(ctx, r * 0.86, r * 0.17, r * 0.12);
+  circle(ctx, r * 0.86, r * 0.18, r * 0.12 * EYE);
   ctx.fill();
-  circle(ctx, r * 0.86, -r * 0.17, r * 0.12);
+  circle(ctx, r * 0.86, -r * 0.18, r * 0.12 * EYE);
   ctx.fill();
 }
 
@@ -201,12 +205,12 @@ export function drawCarapace(ctx: Ctx, r: number, phase: number, body: string): 
   ctx.stroke();
   // 머리판과 눈
   ctx.fillStyle = '#7a3816';
-  ellipse(ctx, r * 0.72, 0, r * 0.3, r * 0.46);
+  ellipse(ctx, r * 0.72, 0, r * 0.3 * HEAD, r * 0.46 * HEAD);
   ctx.fill();
   ctx.fillStyle = COLORS.alienEye;
-  circle(ctx, r * 0.86, r * 0.2, r * 0.08);
+  circle(ctx, r * 0.86, r * 0.2, r * 0.08 * EYE);
   ctx.fill();
-  circle(ctx, r * 0.86, -r * 0.2, r * 0.08);
+  circle(ctx, r * 0.86, -r * 0.2, r * 0.08 * EYE);
   ctx.fill();
 }
 
@@ -289,9 +293,9 @@ export function drawOverseer(ctx: Ctx, r: number, phase: number, body: string): 
     [0.74, 0.16],
     [0.62, 0.42],
   ]) {
-    circle(ctx, r * ex, r * ey, r * 0.07);
+    circle(ctx, r * ex, r * ey, r * 0.07 * EYE);
     ctx.fill();
-    circle(ctx, r * ex, -r * ey, r * 0.07);
+    circle(ctx, r * ex, -r * ey, r * 0.07 * EYE);
     ctx.fill();
   }
 }
@@ -322,9 +326,9 @@ export function drawSpitter(ctx: Ctx, r: number, phase: number, body: string): v
   ctx.fillRect(r * 1.25, -r * 0.1, r * 0.2, r * 0.2);
   // 눈
   ctx.fillStyle = COLORS.alienEye;
-  circle(ctx, r * 0.5, r * 0.3, r * 0.1);
+  circle(ctx, r * 0.5, r * 0.3, r * 0.1 * EYE);
   ctx.fill();
-  circle(ctx, r * 0.5, -r * 0.3, r * 0.1);
+  circle(ctx, r * 0.5, -r * 0.3, r * 0.1 * EYE);
   ctx.fill();
   // 산성 주머니 (뒤, 맥동)
   const pulse = 1 + Math.sin(phase * TAU * 2) * 0.08;

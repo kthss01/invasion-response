@@ -10,6 +10,7 @@ import type { ClassId, WeaponTier } from '../squad/contract';
 import {
   AGENT_SHEET,
   ALIEN_PALETTES,
+  CARTOON,
   CLASS_COLORS,
   CLASS_WEAPON_KIND,
   ALIEN_SPRITES,
@@ -120,17 +121,73 @@ function hexRgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** 래스터화된 픽셀을 팔레트 최근접색으로 맞추고, 알파 컷 → 1px 외곽선을 입힌다. */
-function quantizeOutline(img: ImageData, palette: Rgb[], outline: Rgb): void {
+/** 카툰 톤: 채도·명도를 조금 올린다 (CARTOON). 회색·검정은 거의 그대로 */
+export function toonRgb([r, g, b]: Rgb): Rgb {
+  const rf = r / 255;
+  const gf = g / 255;
+  const bf = b / 255;
+  const max = Math.max(rf, gf, bf);
+  const min = Math.min(rf, gf, bf);
+  let l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) {
+    const v = Math.round(Math.min(CARTOON.maxLightness, l * CARTOON.lightness) * 255);
+    return l > CARTOON.maxLightness ? [r, g, b] : [v, v, v];
+  }
+  let s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = max === rf ? (gf - bf) / d + (gf < bf ? 6 : 0) : max === gf ? (bf - rf) / d + 2 : (rf - gf) / d + 4;
+  h /= 6;
+  s = Math.min(1, s * CARTOON.saturation);
+  if (l < CARTOON.maxLightness) l = Math.min(CARTOON.maxLightness, l * CARTOON.lightness);
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue = (t: number): number => {
+    const u = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+    if (u < 1 / 6) return p + (q - p) * 6 * u;
+    if (u < 1 / 2) return q;
+    if (u < 2 / 3) return p + (q - p) * (2 / 3 - u) * 6;
+    return p;
+  };
+  return [Math.round(hue(h + 1 / 3) * 255), Math.round(hue(h) * 255), Math.round(hue(h - 1 / 3) * 255)];
+}
+
+/** 불투명 픽셀 둘레에 외곽선 고리를 thickness 겹 입힌다 (4방향 이웃) */
+function addOutline(img: ImageData, outline: Rgb, thickness: number): void {
   const { data, width: w, height: h } = img;
-  const solid = new Uint8Array(w * h);
+  let solid = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) solid[i] = data[i * 4 + 3] > 0 ? 1 : 0;
+  for (let t = 0; t < thickness; t++) {
+    const next = solid.slice();
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (solid[i]) continue;
+        const near =
+          (x > 0 && solid[i - 1]) || (x < w - 1 && solid[i + 1]) || (y > 0 && solid[i - w]) || (y < h - 1 && solid[i + w]);
+        if (!near) continue;
+        const o = i * 4;
+        data[o] = outline[0];
+        data[o + 1] = outline[1];
+        data[o + 2] = outline[2];
+        data[o + 3] = 255;
+        next[i] = 1;
+      }
+    }
+    solid = next;
+  }
+}
+
+/**
+ * 래스터화된 픽셀을 팔레트 최근접색으로 맞추고(출력은 카툰 톤 색), 알파 컷 → 외곽선(CARTOON.outlinePx 겹)을 입힌다.
+ */
+function quantizeOutline(img: ImageData, palette: Rgb[], outline: Rgb, out: Rgb[] = palette): void {
+  const { data, width: w, height: h } = img;
   for (let i = 0; i < w * h; i++) {
     const o = i * 4;
     if (data[o + 3] < PIXEL.alphaCut) {
       data[o + 3] = 0;
       continue;
     }
-    solid[i] = 1;
     let best = 0;
     let bestD = Infinity;
     for (let p = 0; p < palette.length; p++) {
@@ -141,26 +198,12 @@ function quantizeOutline(img: ImageData, palette: Rgb[], outline: Rgb): void {
         best = p;
       }
     }
-    data[o] = palette[best][0];
-    data[o + 1] = palette[best][1];
-    data[o + 2] = palette[best][2];
+    data[o] = out[best][0];
+    data[o + 1] = out[best][1];
+    data[o + 2] = out[best][2];
     data[o + 3] = 255;
   }
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (solid[i]) continue;
-      const near =
-        (x > 0 && solid[i - 1]) || (x < w - 1 && solid[i + 1]) || (y > 0 && solid[i - w]) || (y < h - 1 && solid[i + w]);
-      if (near) {
-        const o = i * 4;
-        data[o] = outline[0];
-        data[o + 1] = outline[1];
-        data[o + 2] = outline[2];
-        data[o + 3] = 255;
-      }
-    }
-  }
+  addOutline(img, outline, CARTOON.outlinePx);
 }
 
 /** 외곽선이 아닌 불투명 픽셀을 흰색으로 (피격 번쩍임 변형) */
@@ -187,8 +230,9 @@ function pixelGrid(
   withFlash: boolean,
 ): { grid: Grid; flash: Grid | null } {
   const wu = PIXEL.wuPerPx;
-  const cell = Math.ceil(diameterWu / wu) + 2; // 외곽선 여백
+  const cell = Math.ceil(diameterWu / wu) + 2 * CARTOON.outlinePx; // 외곽선 여백
   const palette = paletteHex.map(hexRgb);
+  const toon = palette.map(toonRgb);
   const outline = hexRgb(PIXEL.outline);
   const sheet = createCanvas(cols * cell, rows * cell);
   const flashSheet = withFlash ? createCanvas(cols * cell, rows * cell) : null;
@@ -203,7 +247,7 @@ function pixelGrid(
       draw(sc, c, r);
       sc.restore();
       const img = sc.getImageData(0, 0, cell, cell);
-      quantizeOutline(img, palette, outline);
+      quantizeOutline(img, palette, outline, toon);
       sheet.ctx.putImageData(img, c * cell, r * cell);
       if (flashSheet) {
         whiten(img, outline);
@@ -267,9 +311,11 @@ function buildSet(): SpriteSet {
   for (const kind of ['rifle', 'shotgun', 'mg', 'sniper'] as const) {
     weapons[kind] = {} as Record<WeaponTier, Grid>;
     for (const tier of tiers) {
-      weapons[kind][tier] = pixelGrid(1, dirs, WEAPON_SPRITE.cell, WEAPON_SPRITE.baseRadius, TIER_PALETTES[tier], (ctx, _c, d) => {
+      // 카툰: 무기는 CARTOON.weaponScale 만큼 크게 굽는다 (그릴 때 비정수 배율로 픽셀이 깨지지 않도록)
+      const wr = WEAPON_SPRITE.baseRadius * CARTOON.weaponScale;
+      weapons[kind][tier] = pixelGrid(1, dirs, WEAPON_SPRITE.cell * CARTOON.weaponScale, WEAPON_SPRITE.baseRadius, TIER_PALETTES[tier], (ctx, _c, d) => {
         ctx.rotate((d / dirs) * Math.PI * 2);
-        drawWeapon(ctx, kind, tier, WEAPON_SPRITE.baseRadius);
+        drawWeapon(ctx, kind, tier, wr);
       }, false).grid;
     }
   }
@@ -293,35 +339,80 @@ function buildSet(): SpriteSet {
   return { aliens, aliensFlash, samples, drone, round, extras, weapons, rounds, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
 }
 
-/** 요원 시트 색 치환 (흰 방호복 → 지정 색). 불러온 뒤 1회. flash 면 외곽선 외 모두 흰색(피격 변형) */
+/** 대원 시트 셀 여백 (머리 확대 절반 + 추가 외곽선) */
+export const SOLDIER_PAD = CARTOON.headWiden / 2 + Math.max(0, CARTOON.outlinePx - 1);
+/** 머리로 보는 행 수 (실루엣 맨 위부터, 시트 원본 기준) */
+const HEAD_ROWS = 6;
+
+/**
+ * 요원 시트 → 카툰 대원 시트 (불러온 뒤 1회):
+ * 색 치환(흰 방호복 → 지정 색) + 카툰 톤, 머리 폭 확대(가운데 두 열 복제 = 얼굴 창이 넓어짐),
+ * 외곽선 한 겹 추가, 셀 여백 확장. flash 면 외곽선 외 모두 흰색(피격 변형).
+ */
 function recolorAgent(img: HTMLImageElement, recolor: [string, string][] = AGENT_SHEET.recolor, flash = false): Grid {
-  const { canvas, ctx } = createCanvas(img.naturalWidth, img.naturalHeight);
-  ctx.drawImage(img, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const map = recolor.map(([a, b]) => [hexRgb(a), hexRgb(b)] as const);
-  const d = data.data;
-  for (let o = 0; o < d.length; o += 4) {
-    if (d[o + 3] === 0) continue;
-    for (const [from, to] of map) {
-      if (d[o] === from[0] && d[o + 1] === from[1] && d[o + 2] === from[2]) {
-        d[o] = to[0];
-        d[o + 1] = to[1];
-        d[o + 2] = to[2];
-        break;
+  const src = AGENT_SHEET.cell;
+  const pad = SOLDIER_PAD;
+  const cell = src + pad * 2;
+  const cols = Math.floor(img.naturalWidth / src);
+  const rows = Math.floor(img.naturalHeight / src);
+  const input = createCanvas(img.naturalWidth, img.naturalHeight);
+  input.ctx.drawImage(img, 0, 0);
+  const sd = input.ctx.getImageData(0, 0, input.canvas.width, input.canvas.height);
+  const sw = sd.width;
+  const map = recolor.map(([a, b]) => [hexRgb(a), toonRgb(hexRgb(b))] as const);
+  const outline = hexRgb(PIXEL.outline);
+  const isOutline = (o: number): boolean => sd.data[o] === outline[0] && sd.data[o + 1] === outline[1] && sd.data[o + 2] === outline[2];
+  // 색 치환 + 카툰 톤 (외곽선 검정 제외)
+  for (let o = 0; o < sd.data.length; o += 4) {
+    if (sd.data[o + 3] === 0 || isOutline(o)) continue;
+    const hit = map.find(([from]) => sd.data[o] === from[0] && sd.data[o + 1] === from[1] && sd.data[o + 2] === from[2]);
+    const rgb = hit ? hit[1] : toonRgb([sd.data[o], sd.data[o + 1], sd.data[o + 2]]);
+    sd.data[o] = rgb[0];
+    sd.data[o + 1] = rgb[1];
+    sd.data[o + 2] = rgb[2];
+  }
+  const out = createCanvas(cols * cell, rows * cell);
+  const frame = new ImageData(cell, cell);
+  const half = CARTOON.headWiden / 2;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      frame.data.fill(0);
+      // 실루엣 범위
+      let top = -1;
+      let minX = src;
+      let maxX = -1;
+      for (let y = 0; y < src; y++) {
+        for (let x = 0; x < src; x++) {
+          if (sd.data[((r * src + y) * sw + c * src + x) * 4 + 3] === 0) continue;
+          if (top < 0) top = y;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+        }
       }
+      const mid = Math.floor((minX + maxX) / 2);
+      for (let y = 0; y < src; y++) {
+        const head = top >= 0 && y >= top && y < top + HEAD_ROWS && half > 0;
+        for (let x = 0; x < src; x++) {
+          const so = ((r * src + y) * sw + c * src + x) * 4;
+          if (sd.data[so + 3] === 0) continue;
+          // 머리 행: 가운데 기준 왼쪽은 half 만큼 왼쪽으로, 오른쪽은 오른쪽으로 밀고 가운데 두 열을 복제
+          const targets = !head ? [x] : x < mid ? [x - half] : x === mid ? [x - half, x] : x === mid + 1 ? [x, x + half] : [x + half];
+          for (const tx of targets) {
+            const d = ((y + pad) * cell + tx + pad) * 4;
+            frame.data[d] = sd.data[so];
+            frame.data[d + 1] = sd.data[so + 1];
+            frame.data[d + 2] = sd.data[so + 2];
+            frame.data[d + 3] = 255;
+          }
+        }
+      }
+      // 외곽선 한 겹 추가: 넓어진 머리가 몸 위로 튀어나온 칸 아래도 함께 메워진다
+      addOutline(frame, outline, Math.max(0, CARTOON.outlinePx - 1));
+      if (flash) whiten(frame, outline);
+      out.ctx.putImageData(frame, c * cell, r * cell);
     }
   }
-  if (flash) whiten(data, hexRgb(PIXEL.outline));
-  ctx.putImageData(data, 0, 0);
-  const cell = AGENT_SHEET.cell;
-  return {
-    canvas,
-    cols: Math.floor(canvas.width / cell),
-    rows: Math.floor(canvas.height / cell),
-    cell,
-    wu: PIXEL.wuPerPx,
-    baseRadius: 14,
-  };
+  return { canvas: out.canvas, cols, rows, cell, wu: PIXEL.wuPerPx, baseRadius: 14 };
 }
 
 /** 바닥 변형별로 놓을 장식 (변형 번호 → 장식 목록). 장식 전용, 판정 없음. */
@@ -606,16 +697,19 @@ export function activeSpriteBank(): SpriteBank | null {
  * 이미지가 아직 준비되지 않았으면 병과 색 실루엣으로 대신한다. DOM 캔버스를 새로 만들어 돌려준다.
  */
 export function soldierPortrait(classId: ClassId, tier: WeaponTier): HTMLCanvasElement {
-  const size = 48;
+  // 초상 = 흉상: 대원 셀 위쪽 14px(머리·상체)를 4배로 (56px, 정수 배율). 카툰 머리가 잘 보이도록
+  const crop = 14;
+  const zoom = 4;
+  const size = crop * zoom;
   const { canvas, ctx } = createCanvas(size, size);
   canvas.className = 'portrait';
   canvas.setAttribute('aria-hidden', 'true');
   ctx.imageSmoothingEnabled = false;
   const bank = activeBank;
   const sheet = bank?.soldiers?.[classId];
-  const cell = AGENT_SHEET.cell;
   if (sheet) {
-    ctx.drawImage(sheet.canvas, 0, AGENT_SHEET.rows.down * cell, cell, cell, 0, 0, size, size);
+    const off = (sheet.cell - crop) / 2;
+    ctx.drawImage(sheet.canvas, off, AGENT_SHEET.rows.down * sheet.cell + 1, crop, crop, 0, 0, size, size);
   } else {
     const c = CLASS_COLORS[classId];
     ctx.fillStyle = c.shade;
@@ -627,8 +721,10 @@ export function soldierPortrait(classId: ClassId, tier: WeaponTier): HTMLCanvasE
   const w = bank?.set?.weapons[CLASS_WEAPON_KIND[classId]][tier];
   if (w) {
     // 오른쪽(방향 0)을 향한 무기를 아래쪽에 겹친다
-    const s = Math.max(1, Math.floor(size / w.cell));
-    ctx.drawImage(w.canvas, 0, 0, w.cell, w.cell, size / 2 - (w.cell * s) / 2 + 2, size / 2 - (w.cell * s) / 2 + 8, w.cell * s, w.cell * s);
+    // 오른쪽(방향 0)을 향한 무기를 가슴 아래에 2배로 겹친다 (단계 색이 보이도록)
+    const s = 2;
+    const d = w.cell * s;
+    ctx.drawImage(w.canvas, 0, 0, w.cell, w.cell, size / 2 - d / 2 - 8, size - d / 2 - 18, d, d);
   }
   return canvas;
 }
