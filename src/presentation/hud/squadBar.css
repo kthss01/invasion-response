@@ -1,0 +1,518 @@
+/* 작전 중 분대 초상화 HUD (결정 29). 군 지휘 단말기 분위기 + 굵은 외곽선의 살짝 카툰 느낌.
+   화면 상단 한 줄: 왼쪽 HP·XP 막대와 오른쪽 타이머 사이에 둔다. 작전 목표(top 78px) 위. */
+.squad-bar {
+  position: absolute;
+  top: 8px;
+  left: 372px;
+  right: 172px;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 2;
+  font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  text-shadow: 0 1px 0 #000;
+}
+
+.squad-bar.hidden {
+  display: none;
+}
+
+/* 좁은 화면: 상단 막대 아래 줄로 내린다 */
+@media (max-width: 1000px) {
+  .squad-bar {
+    top: 74px;
+    left: 8px;
+    right: 8px;
+  }
+}
+
+.sb-card {
+  --cls: #b8c0c8;
+  position: relative;
+  flex: 0 1 118px;
+  min-width: 86px;
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 4px;
+  row-gap: 2px;
+  padding: 3px 4px 3px 3px;
+  background: rgba(6, 11, 13, 0.82);
+  border: 2px solid #000;
+  outline: 1px solid #2a3f47;
+  border-top: 3px solid var(--cls);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 #000;
+  pointer-events: auto;
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+.sb-card.cls-rookie { --cls: #b8c0c8; }
+.sb-card.cls-assault { --cls: #ff8a5c; }
+.sb-card.cls-heavy { --cls: #d9c36a; }
+.sb-card.cls-sniper { --cls: #7fe08a; }
+.sb-card.cls-support { --cls: #7fd4ff; }
+
+/* 분대장: 금색 윗선 + 초상 모서리 갈매기 */
+.sb-card.leader {
+  outline-color: rgba(255, 209, 102, 0.55);
+}
+
+/* ---------- 초상 ---------- */
+.sb-por {
+  position: relative;
+  grid-row: 1 / span 2;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--cls);
+  outline: 1px solid #000;
+  background: radial-gradient(circle at 50% 35%, #26363c, #0b1215 75%);
+  overflow: hidden;
+}
+
+.sb-por canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.sb-cls {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0 2px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 11px;
+  color: #000;
+  background: var(--cls);
+  text-shadow: none;
+}
+
+.sb-lead {
+  display: none;
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 9px;
+  height: 7px;
+  background: #ffd166;
+  clip-path: polygon(0 0, 50% 45%, 100% 0, 100% 45%, 50% 100%, 0 45%);
+  filter: drop-shadow(0 0 1px #000);
+}
+
+.sb-card.leader .sb-lead {
+  display: block;
+}
+
+.sb-bleed {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffb547;
+  text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000;
+}
+
+.sb-bleed:not(:empty) {
+  display: flex;
+}
+
+.sb-bleed.critical {
+  color: #ff5d6c;
+  animation: sb-blink 0.5s steps(2) infinite;
+}
+
+@keyframes sb-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ---------- 이름·막대 ---------- */
+.sb-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-name {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sb-name b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.sb-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* 계급장: 사병 갈매기 줄, 장교 금색 사각 */
+.sb-rank {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 9px;
+}
+
+.sb-rank i {
+  height: 2px;
+  background: var(--accent);
+  box-shadow: 0 1px 0 #000;
+}
+
+.sb-rank i.none {
+  background: #33434a;
+}
+
+.sb-rank.officer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  width: 10px;
+  gap: 1px;
+}
+
+.sb-rank.officer i {
+  width: 4px;
+  height: 4px;
+  background: var(--goal);
+}
+
+.sb-bar {
+  position: relative;
+  height: 7px;
+  background: #1a0e11;
+  border: 1px solid #000;
+  overflow: hidden;
+}
+
+.sb-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: #6cf08a;
+}
+
+.sb-bar i.mid {
+  background: #ffb547;
+}
+
+.sb-bar i.low {
+  background: #ff5d6c;
+}
+
+.sb-bar span {
+  position: absolute;
+  right: 2px;
+  top: -3px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  text-shadow: 0 0 2px #000, 0 1px 0 #000;
+}
+
+.sb-ammo {
+  height: 5px;
+  background: #0f1416;
+}
+
+.sb-ammo.hidden {
+  display: none;
+}
+
+/* 탄창: 탄 눈금 */
+.sb-ammo i {
+  background: repeating-linear-gradient(90deg, #e8d8a8 0 3px, #8f7a32 3px 4px);
+}
+
+.sb-ammo i.empty {
+  background: repeating-linear-gradient(90deg, #ff8a5c 0 3px, #8f3a2a 3px 4px);
+}
+
+.sb-ammo span {
+  top: -4px;
+}
+
+/* 장전 중: 호박색 사선 진행 */
+.sb-card.reloading .sb-ammo i {
+  background: repeating-linear-gradient(135deg, #ffb547 0 3px, #8f5a17 3px 6px);
+}
+
+.sb-card.reloading .sb-ammo span {
+  color: #ffb547;
+}
+
+/* ---------- 능력·장비·처치 ---------- */
+.sb-foot {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sb-abs {
+  display: flex;
+  gap: 2px;
+}
+
+.sb-ab {
+  --cd: 360deg;
+  position: relative;
+  width: 13px;
+  height: 13px;
+  display: grid;
+  place-items: center;
+  font-size: 8px;
+  font-weight: 800;
+  color: #000;
+  text-shadow: none;
+  border: 1px solid #000;
+  border-radius: 2px;
+  /* 쿨다운: 준비된 만큼 병과 색이 시계 방향으로 찬다 */
+  background: conic-gradient(var(--cls) var(--cd), #3a474c var(--cd));
+}
+
+.sb-ab.passive {
+  background: #2a3a40;
+  color: var(--cls);
+}
+
+.sb-ab.ready {
+  box-shadow: 0 0 0 1px var(--cls);
+}
+
+.sb-items {
+  display: flex;
+  gap: 2px;
+}
+
+.sb-item {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  padding-left: 9px;
+  position: relative;
+}
+
+/* 소형 장비 아이콘: 수류탄 = 녹색 원, 구급 키트 = 흰 십자, 그 밖 = 회색 사각 */
+.sb-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 7px;
+  height: 7px;
+  background: #8a9a9c;
+  border: 1px solid #000;
+  box-sizing: border-box;
+}
+
+.sb-item.it-grenade::before {
+  background: #6f8f3a;
+  border-radius: 50%;
+}
+
+.sb-item.it-medkit::before {
+  background: linear-gradient(#ff5d6c, #ff5d6c) center / 5px 1px no-repeat, linear-gradient(#ff5d6c, #ff5d6c) center / 1px 5px no-repeat, #e4ebe6;
+}
+
+.sb-item.used {
+  opacity: 0.4;
+}
+
+.sb-kills {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: #ffd166;
+  padding-left: 8px;
+  position: relative;
+}
+
+/* 처치 표식: 작은 과녁 */
+.sb-kills::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #ffd166;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #000;
+}
+
+/* ---------- 상태 ---------- */
+.sb-band {
+  display: none;
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -9px;
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #000;
+  text-shadow: none;
+  background: #ffb547;
+  border: 1px solid #000;
+}
+
+.sb-band.on {
+  display: block;
+}
+
+.sb-band.carry {
+  background: #ffd166;
+}
+
+.sb-card.downed .sb-band {
+  background: #ff5d6c;
+}
+
+.sb-card.downed .sb-por canvas,
+.sb-card.carried .sb-por canvas {
+  filter: grayscale(1) brightness(0.75);
+}
+
+.sb-card.downed,
+.sb-card.carried {
+  border-top-color: #ff5d6c;
+}
+
+/* 전사: 흑백 + 검은 사선 띠 + 인식표 */
+.sb-card.dead {
+  border-top-color: #000;
+  background: rgba(10, 10, 10, 0.88);
+  color: #9aa3ae;
+}
+
+.sb-card.dead .sb-por canvas {
+  filter: grayscale(1) brightness(0.45);
+}
+
+.sb-card.dead .sb-por::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  top: 14px;
+  height: 7px;
+  background: #000;
+  transform: rotate(-35deg);
+}
+
+.sb-card.dead .sb-band {
+  background: #000;
+  color: #c9ced6;
+  padding-left: 14px;
+}
+
+.sb-card.dead .sb-band::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 6px;
+  height: 7px;
+  background: #c9ced6;
+  border-radius: 1px;
+  box-shadow: inset 0 -2px 0 #5b636e;
+}
+
+.sb-card.dead .sb-bar i,
+.sb-card.dead .sb-ab,
+.sb-card.extracted .sb-ab {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.sb-card.extracted {
+  opacity: 0.6;
+}
+
+.sb-card.extracted .sb-band {
+  background: #6cf08a;
+}
+
+/* 장전 띠 (탄창 막대 위) */
+.sb-card.reloading::after {
+  content: '장전';
+  position: absolute;
+  right: -2px;
+  top: -9px;
+  padding: 0 3px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 11px;
+  color: #000;
+  text-shadow: none;
+  background: #ffb547;
+  border: 1px solid #000;
+}
+
+/* ---------- 툴팁 ---------- */
+.sb-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 220px;
+  padding: 6px 8px;
+  background: rgba(8, 13, 16, 0.97);
+  border: 2px solid #000;
+  outline: 1px solid var(--cls);
+  font-size: 11px;
+  line-height: 1.4;
+  z-index: 5;
+}
+
+.sb-card:hover .sb-tip {
+  display: block;
+}
+
+.sb-tip b {
+  display: block;
+  color: var(--cls);
+}
+
+.sb-tip-sub {
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.sb-tip-ab em {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--accent);
+}

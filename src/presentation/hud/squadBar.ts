@@ -1,0 +1,287 @@
+// 작전 중 분대 초상화 HUD (결정 29, docs/design/02-squad-system.md 11.1) — 화면 상단 한 줄 대원 카드.
+// 카드: 픽셀 초상(병과 색 테두리, 기지 화면과 같은 soldierPortrait), 이름·별명, 계급장, 병과 표식, HP·탄창 막대,
+// 능력 아이콘(쿨다운 원형 진행), 소형 장비 남은 횟수, 이번 작전 처치 수.
+// 상태: 피격 번쩍, 쓰러짐 흑백 + 출혈 초, 업힘(업은 대원), 전사 검은 띠·인식표, 장전 띠, 분대장 표식, 툴팁.
+// DOM 은 처음 한 번 만들고, 이후에는 값이 바뀐 부분만 고친다(매 프레임 재생성 금지).
+import './squadBar.css';
+import type { RunState } from '../../simulation/state';
+import { activeSpriteBank, soldierPortrait } from '../sprites';
+import { squadBarModel, type AbilityIcon, type SquadBarMember } from './squadBarModel';
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function setText(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+/** 0.5% 단위로 반올림해, 바뀐 경우에만 너비를 고친다 */
+function setWidth(node: HTMLElement, ratio: number, last: { v: number }): void {
+  const v = Math.round(Math.max(0, Math.min(1, ratio)) * 200) / 2;
+  if (v === last.v) return;
+  last.v = v;
+  node.style.width = `${v}%`;
+}
+
+function toggle(node: HTMLElement, cls: string, on: boolean): void {
+  if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on);
+}
+
+/** 계급장 (자체 표식): 사병 = 호박색 갈매기 1~3줄(이등병은 빈 줄), 장교 = 금색 사각 1~4개 */
+function rankInsignia(rank: number, officer: boolean, title: string): HTMLElement {
+  const b = el('span', `sb-rank${officer ? ' officer' : ''}`);
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  const n = officer ? rank - 3 : Math.max(1, rank);
+  for (let i = 0; i < n; i++) b.append(el('i', rank === 0 ? 'none' : undefined));
+  return b;
+}
+
+interface CardRefs {
+  id: string;
+  root: HTMLDivElement;
+  portraitBox: HTMLDivElement;
+  portraitReady: boolean;
+  bleed: HTMLSpanElement;
+  hpFill: HTMLElement;
+  hpText: HTMLElement;
+  ammoBar: HTMLDivElement;
+  ammoFill: HTMLElement;
+  ammoText: HTMLElement;
+  abilities: HTMLDivElement;
+  abilityKey: string;
+  abilityNodes: HTMLSpanElement[];
+  abilityReady: number[];
+  items: HTMLSpanElement;
+  kills: HTMLSpanElement;
+  band: HTMLDivElement;
+  // 마지막 값 (변경분만 갱신)
+  last: { hp: number; hpW: { v: number }; ammoW: { v: number }; life: string; band: string; ammoKey: string; itemsKey: string };
+}
+
+const STATE_CLASSES = ['downed', 'carried', 'dead', 'extracted'] as const;
+
+export class SquadBar {
+  readonly root: HTMLDivElement;
+  private cards: CardRefs[] = [];
+  private squadKey = '';
+  /** 검증용: 마지막 update 에 걸린 시간(ms)과 DOM 쓰기 횟수 */
+  lastUpdateMs = 0;
+  writes = 0;
+
+  constructor(host: HTMLElement) {
+    this.root = el('div', 'squad-bar hidden');
+    this.root.setAttribute('role', 'region');
+    this.root.setAttribute('aria-label', '분대 상태');
+    host.append(this.root);
+  }
+
+  /** 런 중이면 상태를, 아니면 null 을 넘긴다 */
+  update(state: RunState | null): void {
+    const t0 = performance.now();
+    if (!state) {
+      toggle(this.root, 'hidden', true);
+      return;
+    }
+    toggle(this.root, 'hidden', false);
+    const model = squadBarModel(state);
+    const key = model.map((m) => m.id).join('|');
+    if (key !== this.squadKey) this.rebuild(model, key);
+    for (let i = 0; i < model.length; i++) this.updateCard(this.cards[i], model[i]);
+    this.lastUpdateMs = performance.now() - t0;
+  }
+
+  private rebuild(model: readonly SquadBarMember[], key: string): void {
+    this.squadKey = key;
+    this.root.replaceChildren();
+    this.cards = model.map((m) => this.buildCard(m));
+    for (const c of this.cards) this.root.append(c.root);
+  }
+
+  private buildCard(m: SquadBarMember): CardRefs {
+    const root = el('div', `sb-card cls-${m.classId}`);
+    root.dataset.id = m.id;
+    root.toggleAttribute('data-leader', m.leader);
+
+    const portraitBox = el('div', 'sb-por');
+    portraitBox.append(soldierPortrait(m.classId, m.tier));
+    const lead = el('span', 'sb-lead');
+    lead.title = '분대장';
+    const cls = el('span', 'sb-cls', m.classShort);
+    cls.title = m.className;
+    const bleed = el('span', 'sb-bleed');
+    portraitBox.append(lead, cls, bleed);
+
+    const main = el('div', 'sb-main');
+    const nameRow = el('div', 'sb-name');
+    nameRow.append(rankInsignia(m.rank, m.officer, m.rankName), el('b', undefined, m.name));
+    const sub = el('div', 'sb-sub', m.nickname ? `“${m.nickname}”` : m.rankName);
+    const hp = el('div', 'sb-bar sb-hp');
+    const hpFill = el('i');
+    const hpText = el('span');
+    hp.append(hpFill, hpText);
+    const ammoBar = el('div', 'sb-bar sb-ammo');
+    const ammoFill = el('i');
+    const ammoText = el('span');
+    ammoBar.append(ammoFill, ammoText);
+    main.append(nameRow, sub, hp, ammoBar);
+
+    const foot = el('div', 'sb-foot');
+    const abilities = el('div', 'sb-abs');
+    const items = el('span', 'sb-items');
+    const kills = el('span', 'sb-kills');
+    kills.title = '이번 작전 처치';
+    foot.append(abilities, items, kills);
+
+    const band = el('div', 'sb-band');
+    const tip = el('div', 'sb-tip');
+    tip.setAttribute('role', 'tooltip');
+    root.append(portraitBox, main, foot, band, tip);
+    this.fillTip(tip, m);
+
+    const card: CardRefs = {
+      id: m.id,
+      root,
+      portraitBox,
+      portraitReady: !!activeSpriteBank()?.soldiers,
+      bleed,
+      hpFill,
+      hpText,
+      ammoBar,
+      ammoFill,
+      ammoText,
+      abilities,
+      abilityKey: '',
+      abilityNodes: [],
+      abilityReady: [],
+      items,
+      kills,
+      band,
+      last: { hp: m.hp, hpW: { v: -1 }, ammoW: { v: -1 }, life: '', band: '', ammoKey: '', itemsKey: '' },
+    };
+    return card;
+  }
+
+  /** 툴팁: 계급·병과·무기, 능력 설명 (정적 정보라 카드 만들 때 한 번) */
+  private fillTip(tip: HTMLElement, m: SquadBarMember): void {
+    tip.replaceChildren();
+    tip.append(el('b', undefined, `${m.rankName} ${m.name}${m.nickname ? ` “${m.nickname}”` : ''}`));
+    tip.append(el('div', 'sb-tip-sub', `${m.className} · ${m.weaponName}${m.leader ? ' · 분대장' : ''}`));
+    for (const a of m.abilities) {
+      const row = el('div', 'sb-tip-ab');
+      row.append(el('em', undefined, a.name), document.createTextNode(` ${a.description}`));
+      tip.append(row);
+    }
+    if (m.abilities.length === 0) tip.append(el('div', 'sb-tip-sub', '보유 능력 없음'));
+  }
+
+  private updateCard(c: CardRefs, m: SquadBarMember): void {
+    // 스프라이트가 늦게 준비되면 초상을 한 번 다시 만든다
+    if (!c.portraitReady && activeSpriteBank()?.soldiers) {
+      c.portraitReady = true;
+      c.portraitBox.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier));
+      this.writes++;
+    }
+    const r = c.root;
+    if (m.life !== c.last.life) {
+      for (const s of STATE_CLASSES) toggle(r, s, m.life === s);
+      c.last.life = m.life;
+      this.writes++;
+    }
+    toggle(r, 'leader', m.leader);
+
+    // 피격 번쩍임: HP 가 줄면 짧게 붉게
+    if (m.hp < c.last.hp - 0.01 && m.life === 'active') {
+      r.animate([{ backgroundColor: 'rgba(255, 70, 90, 0.75)' }, { backgroundColor: 'rgba(255, 70, 90, 0)' }], { duration: 260, easing: 'ease-out' });
+      this.writes++;
+    }
+    c.last.hp = m.hp;
+
+    setWidth(c.hpFill, m.hp / Math.max(1, m.maxHp), c.last.hpW);
+    const hpRatio = m.hp / Math.max(1, m.maxHp);
+    toggle(c.hpFill, 'mid', hpRatio <= 0.5 && hpRatio > 0.25);
+    toggle(c.hpFill, 'low', hpRatio <= 0.25);
+    setText(c.hpText, `${Math.ceil(m.hp)}`);
+
+    // 탄창: 시뮬레이션에 장전 필드가 없으면 막대를 숨긴다
+    const a = m.ammo;
+    const ammoKey = a ? `${a.ammo}/${a.magazine}/${a.reload === null ? '' : Math.round(a.reload * 50)}` : 'none';
+    if (ammoKey !== c.last.ammoKey) {
+      c.last.ammoKey = ammoKey;
+      this.writes++;
+      toggle(c.ammoBar, 'hidden', !a);
+      if (a) {
+        const reloading = a.reload !== null;
+        toggle(r, 'reloading', reloading);
+        setWidth(c.ammoFill, reloading ? (a.reload as number) : a.ammo / a.magazine, c.last.ammoW);
+        toggle(c.ammoFill, 'empty', !reloading && a.ammo / a.magazine <= 0.3);
+        setText(c.ammoText, reloading ? '장전' : `${a.ammo}`);
+      } else {
+        toggle(r, 'reloading', false);
+      }
+    }
+
+    this.updateAbilities(c, m.abilities);
+
+    const itemsKey = m.items.map((i) => `${i.id}:${i.uses}`).join(',');
+    if (itemsKey !== c.last.itemsKey) {
+      c.last.itemsKey = itemsKey;
+      c.items.replaceChildren(
+        ...m.items.map((i) => {
+          const n = el('span', `sb-item it-${i.id}${i.uses <= 0 ? ' used' : ''}`, `${i.uses}`);
+          n.title = `${i.name} 남은 ${i.uses}회`;
+          return n;
+        }),
+      );
+      this.writes++;
+    }
+    setText(c.kills, `${m.kills}`);
+
+    // 상태 띠·출혈 초
+    let band = '';
+    if (m.life === 'downed') band = m.stabilized ? '쓰러짐 · 안정' : '쓰러짐';
+    else if (m.life === 'carried') band = `업힘 · ${m.carrierName ?? ''}`;
+    else if (m.life === 'dead') band = '전사';
+    else if (m.life === 'extracted') band = '탈출';
+    else if (m.carryingName) band = `업는 중 · ${m.carryingName}`;
+    if (band !== c.last.band) {
+      c.last.band = band;
+      setText(c.band, band);
+      toggle(c.band, 'on', band !== '');
+      toggle(c.band, 'carry', m.life === 'active' && !!m.carryingName);
+    }
+    const bleeding = (m.life === 'downed' || m.life === 'carried') && !m.stabilized;
+    setText(c.bleed, bleeding ? `${Math.ceil(m.bleedLeft)}` : '');
+    toggle(c.bleed, 'critical', bleeding && m.bleedLeft < 10);
+  }
+
+  private updateAbilities(c: CardRefs, list: readonly AbilityIcon[]): void {
+    const key = list.map((a) => a.id).join(',');
+    if (key !== c.abilityKey) {
+      c.abilityKey = key;
+      c.abilityNodes = list.map((a) => {
+        const n = el('span', `sb-ab${a.ready === null ? ' passive' : ''}`, a.glyph);
+        n.title = `${a.name}: ${a.description}`;
+        return n;
+      });
+      c.abilityReady = list.map(() => -1);
+      c.abilities.replaceChildren(...c.abilityNodes);
+      this.writes++;
+    }
+    for (let i = 0; i < list.length; i++) {
+      const ready = list[i].ready;
+      if (ready === null) continue;
+      const q = Math.round(ready * 40) / 40;
+      if (q === c.abilityReady[i]) continue;
+      c.abilityReady[i] = q;
+      const n = c.abilityNodes[i];
+      n.style.setProperty('--cd', `${q * 360}deg`);
+      toggle(n, 'ready', q >= 1);
+      this.writes++;
+    }
+  }
+}
