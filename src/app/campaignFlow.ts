@@ -1,0 +1,287 @@
+// 캠페인 화면 흐름 (작업 명세 03 7단계): 타이틀 → 기지 ↔ 지구 상황판(시간 진행·사건 카드) → 출격 → 런 → 디브리핑 → 기지.
+// 화면(타이틀·기지·지휘소·디브리핑)은 각 세션이 만든 컨트롤러를 그대로 쓰고, 이 파일은 캠페인 상태·저장·전환만 맡는다.
+// 런 자체(고정 스텝 루프·HUD)는 app.ts 가 돌리고, 끝나면 finishRun(state) 으로 넘겨받는다.
+import { audio } from '../audio';
+import { GAME_TITLE } from '../content/content';
+import {
+  abandonActiveMission,
+  applyMissionReport,
+  campaignComplete,
+  load,
+  newCampaign,
+  save,
+  type CampaignState,
+} from '../meta';
+import { BaseScreen } from '../presentation/base/baseScreen';
+import { bindBaseActions, campaignToBaseVm, completionNotices } from '../presentation/base/campaignAdapter';
+import { buildDebrief, DebriefScreen } from '../presentation/base/debrief';
+import type { BaseTab } from '../presentation/base/model';
+import { CommandScreen } from '../presentation/command/commandScreen';
+import { TitleScreen } from '../presentation/title/titleScreen';
+import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from '../presentation/title/model';
+import { applyAudioSettings, MOCK_CREDITS, settingsFromAudio } from '../presentation/title/preview';
+import { soldierPortrait } from '../presentation/sprites';
+import { fieldLoot } from '../simulation/loot';
+import { buildMissionReport } from '../simulation/report';
+import type { RunState } from '../simulation/state';
+import type { MissionOffer, RunLaunch } from '../squad/contract';
+import { ACTION_TABS, SHORTCUT_TABS, advanceCommand, campaignToCommandVm, createCommandClock, type CommandClock } from './commandAdapter';
+
+/** 캠페인 흐름의 화면 */
+export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief';
+
+/** app.ts 가 제공하는 것 */
+export interface CampaignFlowHost {
+  /** 런 시작 (메타가 만든 RunLaunch) */
+  startCampaignRun(launch: RunLaunch): void;
+  /** 화면 전환 알림 (app.mode·음악) */
+  onScreen(screen: CampaignScreen): void;
+}
+
+function randomSeed(): number {
+  return (Math.random() * 2 ** 32) >>> 0;
+}
+
+/** 저장 요약 (타이틀 이어하기 카드) */
+function saveSummary(c: CampaignState): TitleViewModel['save'] {
+  const month = Math.floor(c.day / 30) + 1;
+  const day = (c.day % 30) + 1;
+  const alive = c.roster.length;
+  return {
+    when: `침공 ${month}개월 차 · ${day}일`,
+    detail: `대원 ${alive}명 · 스토리 ${c.storyProgress} / 7`,
+    ...(c.memorial.length > 0 ? { status: `전사 ${c.memorial.length}명` } : {}),
+  };
+}
+
+export class CampaignFlow {
+  /** 지금 캠페인 (타이틀에서 고르기 전에는 null) */
+  campaign: CampaignState | null = null;
+  screen: CampaignScreen | null = null;
+  /** 지휘소 시계 (저장하지 않음) */
+  clock: CommandClock = createCommandClock();
+  /** 마지막 저장 실패 사유 (검증용) */
+  saveError: string | null = null;
+  private title: TitleScreen | null = null;
+  private base: BaseScreen | null = null;
+  private command: CommandScreen | null = null;
+  private debrief: DebriefScreen | null = null;
+  private settings: TitleSettings = settingsFromAudio(DEFAULT_SETTINGS);
+  private offAudio: (() => void) | null = null;
+  /** 진행 중인 런의 출격 정보 (디브리핑용: 작전·출격 전 명단) */
+  private running: { offer: MissionOffer; before: CampaignState['roster'] } | null = null;
+
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly app: CampaignFlowHost,
+  ) {}
+
+  // ─── 저장 ──────────────────────────────────────────
+
+  private persist(): void {
+    if (!this.campaign) return;
+    const r = save(this.campaign);
+    this.saveError = r.ok ? null : r.message;
+  }
+
+  /** 저장된 캠페인 (없거나 읽을 수 없으면 null) */
+  private loadSaved(): CampaignState | null {
+    const r = load();
+    return r.status === 'success' ? r.campaign : null;
+  }
+
+  // ─── 화면 ──────────────────────────────────────────
+
+  /** 캠페인 화면을 모두 숨긴다 (런으로 갈 때) */
+  hideAll(): void {
+    this.title?.hide();
+    this.base?.hide();
+    this.command?.hide();
+    this.debrief?.hide();
+    this.offAudio?.();
+    this.offAudio = null;
+  }
+
+  private enter(screen: CampaignScreen): void {
+    this.hideAll();
+    this.screen = screen;
+    this.app.onScreen(screen);
+  }
+
+  showTitle(): void {
+    this.enter('title');
+    const saved = this.loadSaved();
+    this.title ??= new TitleScreen(this.host, {
+      newCampaign: () => this.startNew(),
+      continueCampaign: () => this.continueSaved(),
+      changeSettings: (s) => {
+        this.settings = s;
+        applyAudioSettings(s);
+      },
+    });
+    const vm = (): TitleViewModel => ({
+      gameTitle: GAME_TITLE,
+      tagline: '외계 침공 대응 지휘 단말기',
+      orgName: '방위 협약 직속 대응 본부 [가칭]',
+      version: 'v0.5 개발판',
+      save: saved ? saveSummary(saved) : null,
+      settings: this.settings,
+      credits: MOCK_CREDITS,
+    });
+    this.title.show(vm());
+    // 구석 소리 버튼·M 키로 음량이 바뀌면 설정 표시를 맞춘다 (저장은 사운드 엔진 한 곳)
+    this.offAudio = audio.engine.onChange(() => {
+      const next = settingsFromAudio(this.settings);
+      if (next.masterVolume === this.settings.masterVolume && next.musicVolume === this.settings.musicVolume && next.sfxVolume === this.settings.sfxVolume) return;
+      this.settings = next;
+      this.title?.update(vm());
+    });
+  }
+
+  /** 새 캠페인 (저장이 있으면 타이틀이 덮어쓰기 확인을 받은 뒤 부른다) */
+  startNew(seed = randomSeed()): void {
+    this.campaign = newCampaign(seed);
+    this.clock = createCommandClock();
+    this.persist();
+    this.toBase('hub', ['새 캠페인을 시작했습니다. 지구 상황판에서 시간을 흘리거나 작전실에서 출격하세요.']);
+  }
+
+  continueSaved(): void {
+    const c = this.loadSaved();
+    if (!c) {
+      this.showTitle();
+      return;
+    }
+    this.campaign = c;
+    this.clock = createCommandClock();
+    const notices: string[] = [];
+    // 런 도중 새로고침·이탈로 남은 작전은 철수로 처리한다 (메타 규칙: 대원은 살아 돌아오고 보상은 없다)
+    if (c.activeMission) {
+      const r = abandonActiveMission(c);
+      if (r.ok) {
+        this.campaign = r.campaign;
+        notices.push(`중단된 작전 「${r.debrief.title}」은 철수로 처리했습니다.`);
+        this.persist();
+      }
+    }
+    this.toBase('hub', notices);
+  }
+
+  toBase(tab: BaseTab = 'hub', notices: string[] = []): void {
+    const c = this.campaign;
+    if (!c) return this.showTitle();
+    this.enter('base');
+    this.base ??= new BaseScreen(
+      this.host,
+      {
+        ...bindBaseActions({
+          getCampaign: () => this.campaign!,
+          commit: (r) => {
+            this.campaign = r.campaign;
+            if (r.save) this.persist();
+            this.base?.update(campaignToBaseVm(r.campaign, { notices: r.notices }));
+          },
+          onLaunch: (camp, launch) => this.launch(camp, launch),
+          onExit: () => this.showTitle(),
+        }),
+        openCommand: () => this.toCommand(),
+      },
+      { portrait: soldierPortrait },
+    );
+    if (campaignComplete(c)) notices = [...notices, '모든 스토리 작전을 마쳤습니다. 캠페인 승리! (이어서 일반 작전을 할 수 있습니다)'];
+    this.base.show(campaignToBaseVm(c, { notices }), tab);
+  }
+
+  toCommand(): void {
+    if (!this.campaign) return this.showTitle();
+    this.enter('command');
+    this.command ??= new CommandScreen(this.host, {
+      toggleScan: () => {
+        this.clock.running = !this.clock.running && this.clock.alerts.length === 0;
+        this.refreshCommand();
+      },
+      advance: (hours) => {
+        if (!this.campaign) return;
+        const r = advanceCommand(this.campaign, this.clock, hours);
+        if (r.daysPassed > 0) {
+          this.campaign = r.campaign;
+          this.persist();
+        }
+        this.refreshCommand();
+      },
+      launchSatellite: () => {
+        // 위성은 전략층 규칙이 들어오면 연결한다 (지금은 재고 0 이라 버튼이 막혀 있다)
+      },
+      act: (alertId, actionId) => {
+        this.clock.alerts = this.clock.alerts.filter((a) => a.id !== alertId);
+        const tab = ACTION_TABS[actionId];
+        if (tab) this.toBase(tab);
+        else this.refreshCommand();
+      },
+      openFacility: (id) => this.toBase(SHORTCUT_TABS[id]),
+      exit: () => this.showTitle(),
+    });
+    this.command.show(campaignToCommandVm(this.campaign, this.clock));
+  }
+
+  private refreshCommand(): void {
+    if (this.campaign && this.screen === 'command') this.command?.update(campaignToCommandVm(this.campaign, this.clock));
+  }
+
+  // ─── 출격 → 런 → 디브리핑 ─────────────────────────
+
+  private launch(c: CampaignState, launch: RunLaunch): void {
+    const before = this.campaign ? this.campaign.roster : c.roster;
+    this.campaign = c; // activeMission 이 들어간 캠페인
+    this.persist();
+    this.running = { offer: launch.mission, before: structuredClone(before) };
+    this.hideAll();
+    this.screen = null;
+    this.app.startCampaignRun(launch);
+  }
+
+  /** 지금 캠페인 런이 진행 중인가 */
+  get inRun(): boolean {
+    return this.running !== null;
+  }
+
+  /** 런이 끝났다: 보고 → 메타 반영 → 저장 → 디브리핑 */
+  finishRun(state: RunState): void {
+    const run = this.running;
+    const c = this.campaign;
+    this.running = null;
+    if (!run || !c) return this.showTitle();
+    const report = buildMissionReport(state);
+    const r = applyMissionReport(c, report);
+    const notices: string[] = [];
+    if (r.ok) {
+      this.campaign = r.campaign;
+      this.persist();
+      notices.push(...completionNotices(r.debrief));
+    } else {
+      notices.push('작전 결과를 반영하지 못했습니다.');
+    }
+    const secured: Record<string, number> = { ...state.loot.secured };
+    const view = buildDebrief(report, run.offer, run.before, this.campaign?.roster, {
+      secured,
+      recovered: report.outcome === 'success' ? fieldLoot(state) : {},
+    });
+    this.enter('debrief');
+    this.debrief ??= new DebriefScreen(this.host, { portrait: soldierPortrait });
+    this.debrief.show(view, () => this.toBase('hub', notices));
+  }
+
+  /** 런 도중 포기 (일시정지 메뉴의 타이틀로): 철수로 처리하고 저장한 뒤 타이틀 */
+  abandonRun(): void {
+    const c = this.campaign;
+    this.running = null;
+    if (c?.activeMission) {
+      const r = abandonActiveMission(c);
+      if (r.ok) {
+        this.campaign = r.campaign;
+        this.persist();
+      }
+    }
+    this.showTitle();
+  }
+}

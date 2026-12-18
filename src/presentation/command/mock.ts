@@ -36,7 +36,7 @@ export const MOCK_START_HOUR = H(3, 8);
 
 // ---------- 내부 상태 (절대 시각) ----------
 
-interface MockArea {
+export interface MockArea {
   id: string;
   name: string;
   bonusName: string;
@@ -125,7 +125,8 @@ export interface CommandMockState {
   exits: number;
 }
 
-const AREAS: MockArea[] = [
+/** 권역 가안 (04 3절) [잠정]. 앱 통합의 과도기 지휘소(src/app/commandAdapter.ts)도 이 표를 쓴다 */
+export const AREAS: MockArea[] = [
   { id: 'area_na', name: '북미', bonusName: '공동 연구망', bonusDesc: '연구동·공작동 건설비 50%', startArea: false },
   { id: 'area_sa', name: '남미', bonusName: '생체 해석 공조', bonusDesc: '해부·심문 즉시 완료', startArea: false },
   { id: 'area_eu', name: '유럽', bonusName: '장교 교류 협정', bonusDesc: '장교 훈련 시설·개량 공방 건설비 50%', startArea: false },
@@ -133,10 +134,10 @@ const AREAS: MockArea[] = [
   { id: 'area_apac', name: '아시아·태평양', bonusName: '재정 분담 협정', bonusDesc: '월 지원금 +30%', startArea: true },
 ];
 
-type RegionSeed = [id: string, area: string, name: string, panic: number, funding: number, lon: number, lat: number];
+export type RegionSeed = [id: string, area: string, name: string, panic: number, funding: number, lon: number, lat: number];
 
 /** 지역 위치는 경위도로 적고 lonLatToMap 으로 정규화한다 */
-const REGION_SEEDS: RegionSeed[] = [
+export const REGION_SEEDS: RegionSeed[] = [
   ['na-west', 'area_na', '북미 서부', 1, 40, -114, 46],
   ['na-east', 'area_na', '북미 동부', 2, 60, -82, 42],
   ['central-am', 'area_na', '중미', 1, 20, -98, 21],

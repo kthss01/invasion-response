@@ -1,0 +1,153 @@
+// 캠페인 흐름 E2E (작업 A 7단계): E2E 빌드의 ?campaign 으로 배포 빌드와 같은 화면 흐름을 처음부터 끝까지 돈다.
+// 타이틀 → 새 캠페인 → 기지(연구 시작) → 지구 상황판(감시 진행 → 연구 완료 사건 카드 → 연구실로)
+// → 작전실 → 출격 → 런(보스 처치·후송) → 디브리핑 → 기지(스토리 진행·저장) → 두 번째 출격 → 일시정지 타이틀로(철수 처리) → 이어하기.
+// 사용법: node scripts/e2e-campaign.mjs <E2E 빌드 URL> [스크린샷 폴더]
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const shotDir = process.argv[3];
+if (shotDir) mkdirSync(shotDir, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+}
+const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/campaign-${n}.png` });
+const flow = () =>
+  page.evaluate(() => {
+    const f = window.__sl.app.flow;
+    const c = f.campaign;
+    return {
+      mode: window.__sl.app.mode,
+      screen: f.screen,
+      day: c?.day,
+      story: c?.storyProgress,
+      active: !!c?.activeMission,
+      research: c?.research.active ?? null,
+      completed: c?.research.done.length ?? 0,
+      saveError: f.saveError,
+    };
+  });
+const waitMode = (mode, timeout = 10000) => page.waitForFunction((m) => window.__sl.app.mode === m, mode, { timeout });
+const baseHeading = (name) => page.locator('.base-head h2', { hasText: name }).isVisible();
+
+const sep = url.includes('?') ? '&' : '?';
+await page.goto(`${url}${sep}campaign`, { waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+await page.evaluate(() => localStorage.clear());
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+
+// ---------- 타이틀 ----------
+check('새 타이틀 화면 (캠페인 흐름)', (await page.locator('.title-screen:not(.hidden)').count()) === 1 && (await flow()).mode === 'title');
+check('예전 타이틀(작전 선택 버튼) 숨김', (await page.getByRole('button', { name: /작전 선택/ }).count()) === 0);
+await page.getByRole('button', { name: /새 캠페인/ }).click();
+await waitMode('base');
+let f = await flow();
+check('새 캠페인 → 기지, 저장됨', f.screen === 'base' && f.day === 0 && f.saveError === null && (await page.evaluate(() => localStorage.length > 0)), JSON.stringify(f));
+await shot('1-base');
+
+// ---------- 기지: 연구 시작 (재료는 시험용으로 넣는다) ----------
+await page.evaluate(() => {
+  const fl = window.__sl.app.flow;
+  fl.campaign.materials.alloy = (fl.campaign.materials.alloy ?? 0) + 20;
+  fl.toBase('lab');
+});
+await page.waitForTimeout(150);
+check('연구실 탭', await baseHeading('연구실'));
+await page.locator('.research-row', { hasText: '외계 합금 분석' }).getByRole('button', { name: '연구 시작' }).click();
+await page.waitForTimeout(150);
+f = await flow();
+check('연구 시작 → 메타 반영', f.research !== null, JSON.stringify(f.research));
+
+// ---------- 지구 상황판: 감시 진행 → 연구 완료 카드 ----------
+await page.keyboard.press('Digit1');
+await page.waitForTimeout(100);
+await page.keyboard.press('KeyG');
+await waitMode('command');
+check('G → 지구 상황판', (await page.locator('.scan-btn').count()) === 1);
+check('진행 중 과제가 예정 목록에', /외계 합금 분석/.test(await page.locator('body').textContent()));
+await page.locator('.speed-btn[data-speed="2"]').click();
+await page.keyboard.press('Space');
+await page.waitForSelector('.event-card', { timeout: 20000 });
+f = await flow();
+const card = await page.locator('.event-card h2').first().textContent();
+check('하루 경과 → 연구 완료 사건 카드, 시간 정지', card === '연구 완료' && f.completed === 1 && f.day > 0 && !(await page.evaluate(() => window.__sl.app.flow.clock.running)), `${card} ${JSON.stringify(f)}`);
+await shot('2-alert');
+await page.locator('.event-card .ev-opt', { hasText: '연구실로' }).click();
+await waitMode('base');
+check('사건 카드 → 연구실', await baseHeading('연구실'));
+
+// ---------- 작전실 → 출격 ----------
+await page.keyboard.press('Digit2');
+await page.waitForTimeout(100);
+await page.locator('.mission-card.story').first().click();
+await page.getByRole('button', { name: '출격 준비로' }).last().click();
+await page.waitForTimeout(100);
+await page.locator('.launch-go').click();
+await waitMode('run');
+f = await flow();
+const run = await page.evaluate(() => ({ chapter: window.__sl.app.state.chapter.id, squad: window.__sl.app.state.squad.length, flowRun: window.__sl.app.flowRun }));
+check('출격 → 런 (캠페인 분대·작전)', run.flowRun && run.squad >= 4 && run.chapter === 'ch1-first-signal' && f.active, JSON.stringify(run));
+check('캠페인 화면이 런 위에 남지 않음', (await page.locator('.base-screen:not(.hidden), .title-screen:not(.hidden), .cmd-screen:not(.hidden)').count()) === 0);
+await shot('3-run');
+
+// ---------- 보스 처치 → 후송 → 디브리핑 ----------
+await page.evaluate(() => {
+  const sl = window.__sl;
+  const s = sl.app.state;
+  // 보스가 나올 때까지 빨리 감기 (분대는 무적)
+  for (let i = 0; i < 120 && !s.boss; i++) {
+    sl.tank();
+    sl.fastForwardAuto(5);
+  }
+  sl.tank();
+  if (s.boss) s.boss.hp = 1;
+});
+await page.waitForFunction(() => window.__sl.app.state?.extraction != null, null, { timeout: 15000 });
+await page.evaluate(() => window.__sl.toExtraction());
+await waitMode('debrief', 15000);
+f = await flow();
+check('후송 → 디브리핑, 메타 반영·저장', f.story === 1 && !f.active && f.saveError === null, JSON.stringify(f));
+check('디브리핑 도장: 작전 성공', /작전 성공/.test(await page.locator('body').textContent()));
+await shot('4-debrief');
+await page.getByRole('button', { name: '기지로 복귀' }).click();
+await waitMode('base');
+check('디브리핑 → 기지', await baseHeading('지휘실'));
+
+// ---------- 두 번째 출격 → 일시정지 타이틀로 (철수 처리) ----------
+await page.keyboard.press('Digit2');
+await page.waitForTimeout(100);
+await page.locator('.mission-card').first().click();
+await page.getByRole('button', { name: '출격 준비로' }).last().click();
+await page.waitForTimeout(100);
+await page.locator('.launch-go').click();
+await waitMode('run');
+const dayBefore = (await flow()).day;
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+await page.getByRole('button', { name: '타이틀로' }).first().click();
+await waitMode('title');
+f = await flow();
+check('런 도중 타이틀로 → 철수 처리·저장', !f.active && f.day >= dayBefore && f.saveError === null, JSON.stringify(f));
+
+// ---------- 새로고침 → 이어하기 ----------
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+await page.getByRole('button', { name: /이어하기/ }).click();
+await waitMode('base');
+f = await flow();
+check('이어하기 → 같은 캠페인', f.story === 1 && f.completed === 1, JSON.stringify(f));
+await shot('5-continue');
+
+check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
+await browser.close();
+console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
+process.exit(failed ? 1 : 0);

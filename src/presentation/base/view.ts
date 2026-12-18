@@ -59,6 +59,8 @@ export interface BaseCallbacks {
   onBaseCell?(floor: number, col: number, status: CellStatus): void;
   /** "기지 건설" 단면도 화면 열기. 없으면 버튼을 숨긴다 */
   onOpenBuild?(): void;
+  /** 지구 상황판(지휘소) 열기 (앱 통합, 작업 A). 없으면 버튼을 숨긴다 */
+  onOpenCommand?(): void;
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;
@@ -334,6 +336,14 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
       button('기지 건설 (B)', () => cb.onOpenBuild?.(), 'hub-build-open'),
     );
     sec.append(tools);
+  }
+  if (cb.onOpenCommand) {
+    const cmd = el('div', 'buttons hub-command');
+    cmd.append(
+      el('span', 'subtitle', '시간은 지구 상황판에서 흐릅니다. 연구·건설·개량이 끝나면 사건 카드로 알립니다.'),
+      button('지구 상황판 (G)', () => cb.onOpenCommand?.(), 'primary hub-command-open'),
+    );
+    sec.append(cmd);
   }
 
   const next = el('div', 'hub-next term-box');

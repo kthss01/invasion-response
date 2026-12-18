@@ -25,6 +25,8 @@ export interface BaseActions {
    * 없으면 지휘실 칸을 눌러도 기지 건설 화면을 열지 않는다. close 는 기지 화면이 직접 처리한다
    */
   baseBuild?: Omit<BaseBuildActions, 'close'>;
+  /** 지구 상황판(지휘소)으로 (앱 통합). 없으면 버튼을 숨긴다 */
+  openCommand?(): void;
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
@@ -158,6 +160,7 @@ export class BaseScreen {
         else this.openBuild({ floor, col });
       },
       onOpenBuild: a.baseBuild ? () => this.openBuild() : undefined,
+      onOpenCommand: a.openCommand ? () => a.openCommand?.() : undefined,
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
     };
@@ -183,6 +186,9 @@ export class BaseScreen {
     } else if ((e.key === 'b' || e.key === 'B') && this.ui?.tab === 'hub' && this.vm?.base && this.actions.baseBuild) {
       e.preventDefault();
       this.openBuild();
+    } else if ((e.key === 'g' || e.key === 'G') && this.ui?.tab === 'hub' && this.actions.openCommand) {
+      e.preventDefault();
+      this.actions.openCommand();
     } else if (e.key === 'Escape' && this.ui?.tab !== 'hub') {
       e.preventDefault();
       this.setUi({ tab: 'hub', showMemorial: false });

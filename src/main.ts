@@ -8,7 +8,11 @@ if (!canvas.getContext('2d')) {
   uiRoot.innerHTML = '<div class="fatal">이 브라우저에서 Canvas 2D를 사용할 수 없어 게임을 실행할 수 없습니다.<br />최신 Chrome, Edge, Firefox 에서 다시 시도해 주세요.</div>';
   throw new Error('Canvas 2D 컨텍스트를 만들 수 없습니다');
 }
-const app = new App(canvas, uiRoot);
+// 화면 흐름: 배포 빌드는 늘 캠페인 흐름(타이틀 → 기지 ↔ 지구 상황판 → 출격 → 디브리핑).
+// 예전 타이틀·작전 선택 흐름은 런 규칙 검증 스크립트용으로 E2E 빌드의 기본(?campaign 이면 캠페인 흐름), 개발 서버의 ?legacy 에서만 쓴다.
+const flowParams = new URLSearchParams(location.search);
+const legacy = (import.meta.env.MODE === 'e2e' && !flowParams.has('campaign')) || (import.meta.env.DEV && flowParams.has('legacy'));
+const app = new App(canvas, uiRoot, { legacy });
 audio.install(document.body); // 첫 입력 잠금 해제·UI 클릭음·M 음소거·소리 설정 버튼
 
 // 개발 서버와 E2E 전용 빌드(--mode e2e)에서만 검증 훅을 노출한다. 배포 빌드에는 포함되지 않는다.

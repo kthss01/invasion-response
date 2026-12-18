@@ -4,7 +4,8 @@
 import { chromium } from 'playwright-core';
 
 const url = process.argv[2] ?? 'http://localhost:4173/survivors-lab/';
-const shotDir = process.argv[3];
+// 두 번째 인자가 --play 같은 옵션이면 스크린샷 폴더가 아니다
+const shotDir = process.argv[3]?.startsWith('--') ? undefined : process.argv[3];
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
@@ -23,15 +24,41 @@ const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/smoke-$
 const timerText = () => page.locator('.timer span').first().textContent();
 
 await page.goto(url, { waitUntil: 'load' });
+// 이전 실행의 저장이 남아 있으면 지운다 (새 캠페인부터 확인)
+await page.evaluate(() => localStorage.clear());
+await page.reload({ waitUntil: 'load' });
 check('타이틀 표시', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
 check('디버그 훅 미노출', await page.evaluate(() => !('__sl' in window)));
+check('저장 없음 → 이어하기 숨김', (await page.getByRole('button', { name: /이어하기/ }).count()) === 0);
 await shot('title');
 
-await page.keyboard.press('Enter');
+// ---------- 캠페인 흐름: 새 캠페인 → 기지 → 지구 상황판 → 작전실 → 출격 ----------
+await page.getByRole('button', { name: /새 캠페인/ }).click();
+await page.waitForTimeout(300);
+check('새 캠페인 → 기지 지휘실', await page.getByRole('heading', { name: /지휘실/ }).isVisible());
+check('디버그 승리 조작 미노출', (await page.locator('button', { hasText: /디버그|강제 승리|즉시 승리/ }).count()) === 0);
+await page.keyboard.press('KeyG');
+await page.waitForTimeout(300);
+const clockText = () => page.locator('.cmd-clock').first().textContent();
+const c0 = await clockText();
+check('지구 상황판 열림', (await page.locator('.scan-btn').count()) === 1, c0);
+await page.keyboard.press('Space');
+await page.waitForTimeout(1500);
+await page.keyboard.press('Space');
+const c1 = await clockText();
+check('감시 진행 → 시계 진행', c1 !== c0, `${c0} → ${c1}`);
+await shot('command');
+await page.locator('.sc-btn[data-shortcut="ops"]').click();
+await page.waitForTimeout(200);
+check('바로가기 → 작전실', await page.getByRole('heading', { name: '작전실' }).isVisible());
+await page.locator('.mission-card.story').first().click();
+await page.getByRole('button', { name: '출격 준비로' }).last().click();
+await page.waitForTimeout(200);
+await page.locator('.launch-go').click();
 await page.waitForTimeout(2300);
 const t1 = await timerText();
-check('시작 후 HUD 타이머 진행', t1 === '0:02' || t1 === '0:03', `timer=${t1}`);
-check('HUD HP 표시', /HP 400 \/ 400/.test(await page.locator('.bar.hp .label').textContent()));
+check('출격 후 HUD 타이머 진행', t1 === '0:02' || t1 === '0:03', `timer=${t1}`);
+check('HUD 분대 HP 표시', /HP \d+ \/ \d+/.test(await page.locator('.bar.hp .label').textContent()));
 await page.keyboard.down('KeyD');
 await page.waitForTimeout(600);
 await page.keyboard.up('KeyD');
@@ -89,9 +116,15 @@ if (playIdx > 0) {
   await shot('played');
 }
 
-// 새로고침 후에도 정상 로딩
+// 새로고침 후에도 정상 로딩: 저장이 있으니 이어하기, 런 도중 끊긴 작전은 철수로 처리된다
 await page.reload({ waitUntil: 'load' });
 check('새로고침 후 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
+const cont = page.getByRole('button', { name: /이어하기/ });
+check('저장 → 이어하기 표시', await cont.isVisible());
+await cont.click();
+await page.waitForTimeout(300);
+check('이어하기 → 기지, 중단 작전 철수 처리', (await page.getByRole('heading', { name: /지휘실/ }).isVisible()) && /철수로 처리/.test(await page.locator('body').textContent()));
+await shot('continue');
 
 // public/ 정적 파일이 하위 경로에서 제공되는지 (에셋 출처 기록)
 const assetPaths = [

@@ -275,12 +275,49 @@
 - 제압 충격기 강화(`foundry:stun-plus`)는 적용하지 않았다. 충격기 장비 자체가 아직 런에 없기 때문이다.
 - 테스트: `tests/campaign-mods.test.ts` 7개.
 
+## 6.8 7단계 앱 통합 1차: 캠페인 화면 흐름 (2026-12-19)
+
+배포 빌드에서 한 캠페인이 처음부터 끝까지 흐른다:
+타이틀(새 시작 화면) → 새 캠페인/이어하기 → 기지 ↔ 지구 상황판(시간 진행·사건 카드) → 작전실 → 출격 → 런 → 디브리핑 → 기지.
+
+- **`src/app/campaignFlow.ts`**: 캠페인 상태·저장·화면 전환을 맡는다. 화면은 각 세션의 컨트롤러를 그대로 쓴다.
+  - 타이틀: `TitleScreen`. 저장이 있으면 이어하기 카드를 보여 준다. 설정은 사운드 엔진에 적용한다(preview 의 settingsFromAudio·applyAudioSettings).
+  - 새 캠페인: `newCampaign(seed)` → 저장 → 기지.
+  - 이어하기: `load()`. 런 도중 끊겨 `activeMission` 이 남아 있으면 `abandonActiveMission` 으로 철수 처리하고 기지 알림에 남긴다.
+  - 기지: `BaseScreen` + `bindBaseActions`. 기지 건설(vm.base, baseBuild)과 개량 공방은 C 어댑터가 이미 연결해 두었다.
+  - 지휘소: `CommandScreen` + 과도기 어댑터(아래).
+  - 출격: `onLaunch(campaign, launch)` → 저장(activeMission 포함) → `app.startCampaignRun(launch)` → `createRunState(seed, BALANCE, launch)`.
+  - 런이 끝나면: `buildMissionReport` → `applyMissionReport` → 저장 → `buildDebrief(report, offer, before, after, { secured, recovered })` → `DebriefScreen` → 기지(완료 알림 `completionNotices`).
+  - 일시정지 "타이틀로": 캠페인 런이면 철수로 처리·저장한 뒤 타이틀로 간다.
+- **`src/app/commandAdapter.ts` [과도기]**: 04 전략층(지역 공포·위성·지원금·월간 보고·비행체 접촉)은 아직 메타에 없다. 그래서 다음처럼 메운다.
+  - 시계: `c.day` + 앱이 들고 있는 그날의 시각. 시각은 저장하지 않고, 이어하기는 08:00 부터 시작한다.
+  - 자정을 넘을 때마다 `passDays(c, 1)` 을 부른다. 연구·개량·완공·굴착이 끝나면 그 자정에서 멈추고 사건 카드를 띄운다. 카드 행동은 기지 탭으로 이동한다.
+  - 예정 목록: 진행 중인 연구·개량·공사.
+  - 작전 핀: `c.missions`. 메타 지역은 한 나라 안의 구역이라 세계 지도와 짝이 없다. 그래서 권역별로 본부 근처 지역에 놓는다.
+  - 공포·위성은 0 으로 둔다.
+  - 지역·권역 표는 command mock 의 `AREAS`·`REGION_SEEDS` 를 export 해서 쓴다.
+- 기지 지휘실에 "지구 상황판 (G)" 버튼과 G 키를 더했다(`BaseActions.openCommand?`, 화면 파일 연결 몇 줄). 지휘소의 "타이틀로"는 타이틀로 간다.
+- **흐름 선택(`src/main.ts`)**:
+  - 배포 빌드는 늘 캠페인 흐름이다.
+  - 예전 타이틀·작전 선택 흐름은 런 규칙 검증 스크립트용으로만 남긴다. E2E 빌드에서는 기본이고(`?campaign` 이면 캠페인 흐름), 개발 서버에서는 `?legacy` 일 때만 쓴다.
+  - 그래서 다른 세션의 기존 E2E 스크립트는 고치지 않았다. 디버그 훅(`__sl`)은 공개 빌드에 없고, 승리 조작도 화면에 없다.
+- **검증**:
+  - `scripts/smoke.mjs`(공개 빌드)를 새 흐름으로 바꿨다. 새 캠페인 → 기지 → G → 감시 진행으로 시계 진행 → 작전실 → 출격 → 플레이 → 새로고침 → 이어하기(중단 작전 철수 처리). 예전 런 검사(타이머·일시정지·처치·전리품 줄·에셋·오류)는 그대로 둔다.
+  - 새 `scripts/e2e-campaign.mjs`(E2E 빌드 `?campaign`)는 다음을 확인한다.
+    - 연구 시작 → 감시 진행 → "연구 완료" 사건 카드(시간 정지) → 연구실로
+    - 출격 → 보스 처치·후송 → 디브리핑(작전 성공, 스토리 1, 저장) → 기지
+    - 두 번째 출격 → 일시정지 타이틀로(철수·저장) → 새로고침 → 이어하기(같은 캠페인)
+- **남은 것**:
+  - 공중전 진입: `startAirRun`·`onAirEnd` 를 연결해야 한다. 메타에 요격기 기본 지급·`applyAirReport`·비행체 접촉 생성이 없어 squad-meta 에 문의 중이다.
+  - 04 전략층 규칙 전체.
+  - 일시정지 문구 "이번 임무 기록은 사라집니다"는 캠페인에서는 "철수로 처리"가 맞다(표현층 문구).
+
 ## 7. 다음 작업
 
 1. 5단계: 작업 명세는 '런 안 카드'지만 결정 26(런 안 레벨업·카드·경험치 보석 폐지)과 충돌한다. 총괄에 확인 요청함(제안: 전리품 드롭으로 대체).
 2. ~~07 능력 발동~~ 완료(6.6). 남은 것: 생명선 해석 확인, 연막·불길 표시(표현층), 병과 분대 난이도 여유 조정.
 3. 봇으로 [잠정] 수치 재조정.
-4. 7단계(app.ts 기지 흐름 통합): 타이틀 → 기지 → 출격 → 런 → 결과(buildMissionReport → applyMissionReport → 디브리핑) → 기지. 포함할 것:
+4. ~~7단계 1차~~ 완료(6.8). 남은 것: 공중전 진입, 04 전략층(메타). 아래는 1차에서 처리한 원래 목록:
    - 기지 건설 연결 (기지 건설 세션 안내, docs/worklogs/2026-12-19-base-build.md "남은 일")
      - 기지 화면을 띄울 때 `BaseViewModel.base = { layout: c.base, ctx: buildContext(c) }`를 채운다.
      - `BaseActions.baseBuild`를 연결한다: excavate·build·cancel·dismantle → `excavateCell`·`buildFacility`·`cancelBaseJob`·`dismantleFacility`(src/meta).

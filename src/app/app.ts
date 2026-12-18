@@ -14,6 +14,8 @@ import { Ui } from '../presentation/ui';
 import { chooseUpgrade } from '../simulation/progression';
 import { setMoveInput, step } from '../simulation/simulation';
 import { createRunState, type RunState } from '../simulation/state';
+import type { RunLaunch } from '../squad/contract';
+import { CampaignFlow } from './campaignFlow';
 import { Input } from './input';
 
 /** 성능 계측 기록 (검증 훅에서만 활성화). 단위 ms. */
@@ -25,8 +27,17 @@ export interface FrameMetrics {
   droppedFrames: number; // 최대 스텝 제한에 걸린 프레임 수
 }
 
-/** 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다. select·briefing 은 작전(챕터) 흐름. */
-export type AppMode = 'title' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
+/**
+ * 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다.
+ * - 캠페인 흐름(기본): title(새 타이틀) → base(기지) ↔ command(지구 상황판) → run → debrief → base
+ * - 예전 흐름(개발·E2E 빌드의 ?legacy): title(예전 타이틀) → select·briefing(작전 선택) 또는 바로 run → result
+ */
+export type AppMode = 'title' | 'base' | 'command' | 'debrief' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
+
+export interface AppOptions {
+  /** 예전 타이틀·작전 선택 흐름 (개발·E2E 빌드의 ?legacy 에서만 켠다. 런 규칙 검증 스크립트용) */
+  legacy?: boolean;
+}
 
 const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
 const NUMPAD = ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7'];
@@ -50,6 +61,12 @@ export class App {
   chapter: ChapterDef = DEFAULT_CHAPTER;
   /** 작전 선택 흐름으로 시작한 런이면 true (결과를 디브리핑으로 보여준다). 타이틀의 "시작"은 false. */
   campaignRun = false;
+  /** 캠페인 흐름(기지에서 출격)으로 시작한 런이면 true. 끝나면 메타 반영 → 디브리핑 */
+  flowRun = false;
+  /** 예전 타이틀 흐름 */
+  readonly legacy: boolean;
+  /** 캠페인 흐름 (타이틀·기지·지휘소·디브리핑, 저장) */
+  readonly flow: CampaignFlow;
   private campaign: CampaignUi;
   /** 검증 훅에서 스프라이트 상태를 확인할 수 있도록 읽기 전용 공개 */
   readonly renderer: Renderer;
@@ -61,14 +78,15 @@ export class App {
   private lastTime = 0;
   private clock = 0;
 
-  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, options: AppOptions = {}) {
+    this.legacy = options.legacy ?? false;
     this.renderer = new Renderer(canvas);
     this.input = new Input(window);
     this.ui = new Ui(uiRoot, {
       onStart: () => this.startRun(),
       onResume: () => this.resume(),
       onRetry: () => this.startRun(),
-      onTitle: () => this.toTitle(),
+      onTitle: () => (this.flowRun ? this.abandonFlowRun() : this.toTitle()),
       onPause: () => this.pause(),
       onChoose: (i) => this.choose(i),
       onCampaign: () => this.toChapters(),
@@ -82,6 +100,19 @@ export class App {
       onNext: () => this.toNextChapter(),
       onChapters: () => this.toChapters(),
       onTitle: () => this.toTitle(),
+    });
+    this.flow = new CampaignFlow(uiRoot, {
+      startCampaignRun: (launch) => this.startCampaignRun(launch),
+      onScreen: (screen) => {
+        this.state = null;
+        this.mode = screen;
+        this.input.clear();
+        this.ui.setHudVisible(false);
+        this.campaign.setHudVisible(false);
+        this.ui.hideBanner();
+        this.ui.show(null);
+        this.campaign.show(null);
+      },
     });
     this.input.onAction((code) => this.handleKey(code));
 
@@ -106,7 +137,22 @@ export class App {
   startRun(seed = randomSeed(), chapter: ChapterDef = DEFAULT_CHAPTER, campaign = false): void {
     this.chapter = chapter;
     this.campaignRun = campaign;
-    this.state = createRunState(seed, BALANCE, chapter);
+    this.flowRun = false;
+    this.beginRun(createRunState(seed, BALANCE, chapter));
+  }
+
+  /** 캠페인 흐름 출격: 메타가 만든 RunLaunch(작전·분대·위협도·캠페인 보정)로 런을 시작한다 */
+  startCampaignRun(launch: RunLaunch, seed = launch.mission.seed): void {
+    this.campaignRun = false;
+    this.flowRun = true;
+    const state = createRunState(seed, BALANCE, launch);
+    this.chapter = state.chapter;
+    this.beginRun(state);
+  }
+
+  private beginRun(state: RunState): void {
+    this.flow.hideAll(); // 검증 훅이 캠페인 화면 위에서 바로 런을 시작해도 화면이 남지 않게
+    this.state = state;
     this.renderer.reset();
     this.input.clear();
     this.accumulator = 0;
@@ -122,6 +168,12 @@ export class App {
   }
 
   toTitle(): void {
+    if (!this.legacy) {
+      this.flowRun = false;
+      this.flow.showTitle();
+      return;
+    }
+    this.flow.hideAll();
     this.state = null;
     this.mode = 'title';
     this.ui.setHudVisible(false);
@@ -131,8 +183,15 @@ export class App {
     this.ui.show('title');
   }
 
+  /** 캠페인 런 도중 일시정지 메뉴의 "타이틀로": 작전을 철수로 처리하고 저장한 뒤 타이틀 */
+  private abandonFlowRun(): void {
+    this.flowRun = false;
+    this.flow.abandonRun();
+  }
+
   /** 작전 선택 화면 (진행 저장 없이 챕터 1~3 모두 열림) */
   toChapters(): void {
+    this.flow.hideAll();
     this.state = null;
     this.mode = 'select';
     this.input.clear();
@@ -199,6 +258,13 @@ export class App {
   /** 시뮬레이션 단계 변화에 맞춰 화면을 전환한다. */
   private syncPhase(state: RunState): void {
     if (state.phase === 'ended') {
+      if (this.flowRun) {
+        // 캠페인 흐름: 결과 보고 → 메타 반영·저장 → 디브리핑 (flow 가 화면을 바꾼다)
+        this.flowRun = false;
+        this.campaign.hideRadio();
+        this.flow.finishRun(state);
+        return;
+      }
       if (this.mode !== 'result') {
         this.mode = 'result';
         this.input.clear();
@@ -246,7 +312,12 @@ export class App {
   private handleKey(code: string): boolean {
     const isPauseKey = code === 'Escape' || code === 'KeyP';
     switch (this.mode) {
+      case 'base':
+      case 'command':
+      case 'debrief':
+        return false; // 각 화면 컨트롤러가 키를 받는다
       case 'title':
+        if (!this.legacy) return false; // 새 타이틀 화면이 키를 받는다
         if (code === 'Enter' || code === 'Space') {
           this.startRun();
           return true;
