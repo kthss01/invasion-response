@@ -12,6 +12,8 @@ export type {
   MetaError,
   MetaResult,
   BaseActionResult,
+  FoundryJob,
+  FoundryState,
   MissionDebrief,
   MissionLogEntry,
   PromotionNotice,
@@ -91,7 +93,6 @@ export {
 export {
   buildContext,
   campaignFunds,
-  staffEngineers,
   quoteExcavateCell,
   quoteBuildFacility,
   excavateCell,
@@ -101,6 +102,23 @@ export {
   advanceCampaignDays,
   passDays,
 } from './base';
+
+// 개량 공방 (06 6절, 과제 목록 src/content/foundry.ts)
+export {
+  staffEngineers,
+  totalEngineers,
+  foundryCredits,
+  foundryDays,
+  foundryBag,
+  foundryView,
+  listFoundry,
+  startFoundry,
+  cancelFoundry,
+  foundryEffectOn,
+  foundryMods,
+  activeFoundryJobs,
+} from './foundry';
+export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
 export type { ResearchStatus, ResearchView } from './research';
 
 // 미션

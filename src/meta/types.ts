@@ -91,6 +91,8 @@ export interface CampaignState {
    * staffing.labs·labAdjacency 는 기지에서 다시 계산해 맞춘다(syncStaffing).
    */
   base: BaseLayout;
+  /** 개량 공방 과제 (06 6절, 과제 목록 src/content/foundry.ts) */
+  foundry: FoundryState;
   /** 출격 가능한 분대 인원 (4 → 5 → 6) */
   squadSize: number;
   /** 이수한 장교 훈련 과제 ID (research.ts 의 TRAINING_PROJECTS) */
@@ -114,6 +116,23 @@ export interface CampaignState {
    * 콘텐츠가 바뀌어 사라진 장비·연구를 나중에 매핑할 수 있도록 남긴다.
    */
   quarantine: Record<string, number>;
+}
+
+/** 진행 중인 개량 공방 과제 */
+export interface FoundryJob {
+  /** 과제 ID (예: 'foundry:salvage') */
+  id: string;
+  /** 시작할 때 고정한 전체 일수 */
+  days: number;
+  daysLeft: number;
+  /** 낸 비용 (자금 = 시료, 재료는 자금 외). 취소 환불·공작동 환급 계산용 */
+  paid: { funds: number; items: Record<string, number> };
+}
+
+export interface FoundryState {
+  active: FoundryJob[];
+  /** 완료한 과제 (완료 순서) */
+  done: string[];
 }
 
 /** 규칙 위반 코드. 화면은 META_ERROR_TEXT 로 한국어 문구를 보여준다. */
@@ -144,7 +163,9 @@ export type MetaError =
   | 'invalid_squad'
   | 'soldier_unavailable'
   | 'no_facility'
-  | 'base_blocked';
+  | 'base_blocked'
+  | 'foundry_done'
+  | 'not_enough_engineers';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -179,6 +200,8 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   soldier_unavailable: '출격할 수 없는 대원이 있습니다.',
   no_facility: '필요한 시설이 없습니다.',
   base_blocked: '기지 건설 조건을 갖추지 못했습니다.',
+  foundry_done: '이미 마친 개량 과제입니다.',
+  not_enough_engineers: '기술자가 부족합니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -226,6 +249,8 @@ export interface MissionDebrief {
   researchCompleted: ResearchId[];
   /** 같은 기간 기지 굴착·건설 사건 (완공 등) */
   baseEvents: BaseEvent[];
+  /** 같은 기간 끝난 개량 공방 과제 */
+  foundryCompleted: string[];
   threatDelta: number;
   storyAdvanced: boolean;
   campaignComplete: boolean;

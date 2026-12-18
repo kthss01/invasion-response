@@ -1,7 +1,7 @@
 // 기지 건설을 캠페인에 잇는 규칙 (전략층 04 1절, 규칙 본체는 src/meta/facilities). 결정적이며 무작위를 쓰지 않는다.
 // - 캠페인에 아직 자금이 없으므로 06 문서의 임시 규칙대로 자금 = 에너지 시료 1:1 로 낸다 [잠정].
-// - 기술자는 06 임시 규칙(5 + 4 × 스토리 진행) + 공작동 보너스, 과학자는 c.staffing.scientists 를 쓴다.
-// - 시간: 하루가 지나면 연구와 기지 공사가 함께 진행한다(advanceCampaignDays). 전략층 시계 전에는 작전 1회 = 3일.
+// - 기술자는 06 임시 규칙(5 + 4 × 스토리 진행) + 공작동 보너스(src/meta/foundry.ts), 과학자는 c.staffing.scientists 를 쓴다.
+// - 시간: 하루가 지나면 연구 → 개량 공방 → 기지 공사 순서로 진행한다(advanceCampaignDays). 전략층 시계 전에는 작전 1회 = 3일.
 import type { FacilityId } from '../content/facilities';
 import type { ResearchId, ResourceBag } from '../squad/contract';
 import { MATERIAL_IDS, addKey, isMaterialId } from './campaign';
@@ -19,16 +19,12 @@ import {
   researchStaffing,
 } from './facilities';
 import type { BaseEvent, BaseLayout, BaseQuote, BaseResult, BuildContext } from './facilities';
+import { advanceFoundryDay, totalEngineers } from './foundry';
 import { advanceDays as advanceResearchDays, unlockedSet } from './research';
 import type { BaseActionResult, CampaignState, MetaResult } from './types';
 
 /** 병장 계급 (장교 훈련 시설 건설 조건, 04 1.3) */
 const SERGEANT_RANK = 3;
-
-/** 06 임시 규칙: 전략층 인력이 들어오기 전 기술자 수 = 5 + 4 × 스토리 진행 [잠정] */
-export function staffEngineers(c: CampaignState): number {
-  return 5 + 4 * c.storyProgress;
-}
 
 /** 06 임시 규칙: 자금 = 에너지 시료 1:1 [잠정] */
 export function campaignFunds(c: CampaignState): number {
@@ -45,7 +41,7 @@ export function buildContext(c: CampaignState): BuildContext {
     funds: campaignFunds(c),
     items,
     scientists: c.staffing.scientists,
-    engineers: staffEngineers(c) + facilityEffects(c.base).engineersBonus,
+    engineers: totalEngineers(c),
     unlocks: [...unlockedSet(c)],
     hasSergeant: c.roster.some((s) => s.rank >= SERGEANT_RANK),
   };
@@ -168,27 +164,32 @@ export function legacyBaseLayout(seed: number, facilities: readonly FacilityId[]
  * days 일 동안 연구와 기지 공사를 진행한다(복사본에만 호출). 날마다 연구 → 공사 순서로 처리해,
  * 그날 완공된 연구동은 다음 날 연구량부터 반영된다. 공작동 인접 환급은 자금(시료)으로 돌려받는다.
  */
-export function advanceCampaignDays(c: CampaignState, days: number): { researchCompleted: ResearchId[]; baseEvents: BaseEvent[] } {
+export function advanceCampaignDays(
+  c: CampaignState,
+  days: number,
+): { researchCompleted: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[] } {
   const researchCompleted: ResearchId[] = [];
   const baseEvents: BaseEvent[] = [];
+  const foundryCompleted: string[] = [];
   const n = Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 0;
   for (let d = 0; d < n; d++) {
     researchCompleted.push(...advanceResearchDays(c, 1));
+    foundryCompleted.push(...advanceFoundryDay(c));
     const r = advanceBaseDays(c.base, 1);
     c.base = r.layout;
     baseEvents.push(...r.events);
     adjustKey(c, 'sample', r.refund);
     syncStaffing(c);
   }
-  return { researchCompleted, baseEvents };
+  return { researchCompleted, baseEvents, foundryCompleted };
 }
 
 /** 시간을 흘린다 (전략층 시계·기지 화면의 "시간 진행"용 공개 함수) */
 export function passDays(
   campaign: CampaignState,
   days: number,
-): MetaResult<{ completed: ResearchId[]; baseEvents: BaseEvent[] }> {
+): MetaResult<{ completed: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[] }> {
   const c = structuredClone(campaign);
   const r = advanceCampaignDays(c, days);
-  return { ok: true, campaign: c, completed: r.researchCompleted, baseEvents: r.baseEvents };
+  return { ok: true, campaign: c, completed: r.researchCompleted, baseEvents: r.baseEvents, foundryCompleted: r.foundryCompleted };
 }

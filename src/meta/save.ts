@@ -10,12 +10,13 @@ import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, 
 import type { ClassId, CreditCategory, InterceptorRecord, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import type { FacilityId } from '../content/facilities';
+import { findFoundryProject } from '../content/foundry';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
 import { parseBaseLayout } from './facilities';
 import type { CampaignState, MemorialEntry, MissionLogEntry } from './types';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -23,7 +24,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -53,6 +54,8 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   2: (v2) => ({ ...v2, schemaVersion: 3, campaign: migrateResearchV3(v2.campaign as Json) }),
   // 3 → 4: 기지 건설 (전략층 04 1절) — 과도기 규칙으로 이미 있던 시설을 놓은 기지
   3: (v3) => ({ ...v3, schemaVersion: 4, campaign: migrateBaseV4(v3.campaign as Json) }),
+  // 4 → 5: 개량 공방 과제 (06 6절) — 빈 상태로 시작
+  4: (v4) => ({ ...v4, schemaVersion: 5, campaign: { ...(v4.campaign as Json), foundry: { active: [], done: [] } } }),
 };
 
 /** 과도기 규칙에서 "있는" 것으로 보던 시설 가운데 규칙에 쓰이는 것 (놓는 순서) */
@@ -319,6 +322,37 @@ function validateInterceptor(v: unknown, path: string): InterceptorRecord {
   };
 }
 
+/** 개량 공방: 모르는 과제는 격리(foundry:<id> 는 과제 ID 그대로 키로 쓴다), 중복은 버린다 */
+function validateFoundry(c: CampaignState, v: unknown, repaired: string[]): void {
+  const f = obj(v, 'foundry');
+  const seen = new Set<string>();
+  const known = (id: string): boolean => {
+    if (findFoundryProject(id) && !seen.has(id)) {
+      seen.add(id);
+      return true;
+    }
+    if (!findFoundryProject(id)) {
+      quarantine(c, `foundry-project:${id}`);
+      repaired.push(`알 수 없는 개량 과제 ${id} 격리`);
+    }
+    return false;
+  };
+  for (const id of strArr(f.done, 'foundry.done')) if (known(id)) c.foundry.done.push(id);
+  arr(f.active, 'foundry.active').forEach((x, i) => {
+    const path = `foundry.active[${i}]`;
+    const j = obj(x, path);
+    const id = str(j.id, `${path}.id`);
+    if (!known(id)) return;
+    const paid = obj(j.paid, `${path}.paid`);
+    const items: Record<string, number> = {};
+    for (const [k, n] of Object.entries(obj(paid.items, `${path}.paid.items`))) items[k] = count(n, `${path}.paid.items.${k}`);
+    const days = count(j.days, `${path}.days`);
+    const daysLeft = count(j.daysLeft, `${path}.daysLeft`);
+    if (days < 1 || daysLeft < 1 || daysLeft > days) fail(`${path}.daysLeft`);
+    c.foundry.active.push({ id, days, daysLeft, paid: { funds: count(paid.funds, `${path}.paid.funds`), items } });
+  });
+}
+
 /** 저장된 캠페인을 검증하고, 알 수 없는 콘텐츠 ID 는 격리해 고친 복사본을 돌려준다. 고친 내용은 repaired 에 적는다. */
 export function validateCampaign(v: unknown, repaired: string[] = []): CampaignState {
   const o = obj(v, 'campaign');
@@ -340,6 +374,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     day: count(o.day, 'day'),
     staffing: validateStaffing(o.staffing),
     base: validBase,
+    foundry: { active: [], done: [] },
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
@@ -483,6 +518,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     };
   });
 
+  validateFoundry(c, o.foundry, repaired);
   // 연구동·인접 수는 기지에서 다시 계산한다 (저장값과 어긋나도 기지가 기준)
   syncStaffing(c);
   return c;

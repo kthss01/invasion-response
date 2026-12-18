@@ -17,6 +17,7 @@ import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag,
 import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
 import { advanceCampaignDays } from './base';
+import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, promoteIfReady } from './promotion';
 import { nextRng, pick, randInt } from './random';
@@ -216,9 +217,11 @@ export function chooseMission(
     squad: squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)),
     threat: c.threat,
   };
-  // 훈련 과제 보정은 값이 있을 때만 넣는다 (선택 필드)
-  const bleed = trainingEffects(c).bleedOutBonusSec;
-  if (bleed > 0) launch.campaignMods = { bleedOutBonusSec: bleed };
+  // 훈련 과제·개량 공방 보정은 값이 있을 때만 넣는다 (선택 필드)
+  const mods = foundryMods(c);
+  const bleed = trainingEffects(c).bleedOutBonusSec + (mods.bleedOutBonusSec ?? 0);
+  if (bleed > 0) mods.bleedOutBonusSec = bleed;
+  if (Object.keys(mods).length > 0) launch.campaignMods = mods;
   return { ok: true, campaign: c, launch, threatDelta };
 }
 
@@ -293,6 +296,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     captivesConverted: [],
     researchCompleted: [],
     baseEvents: [],
+    foundryCompleted: [],
     threatDelta: 0,
     storyAdvanced: false,
     campaignComplete: false,
@@ -395,6 +399,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   const days = advanceCampaignDays(c, DAYS_PER_MISSION);
   debrief.researchCompleted = days.researchCompleted;
   debrief.baseEvents = days.baseEvents;
+  debrief.foundryCompleted = days.foundryCompleted;
   c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });
   if (c.log.length > LOG_LIMIT) c.log.splice(0, c.log.length - LOG_LIMIT);
   c.activeMission = null;

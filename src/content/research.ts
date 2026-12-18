@@ -227,7 +227,7 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
   },
   {
     id: 'equipment:stun-device', name: '제압 충격기', kind: 'equipment', description: '외계체를 산 채로 제압하는 소형 장비',
-    prereqs: ['autopsy:chaser'], cost: { alloy: 5 }, baseRp: 25, creditTags: [], unlocks: ['craft:stun_device'],
+    prereqs: ['autopsy:chaser'], cost: { alloy: 5 }, baseRp: 25, creditTags: [], unlocks: ['craft:stun_device', 'foundry:stun-plus'],
     report: ['신경 말단에 맞춘 전기 충격으로 외계체를 몇 초간 굳힐 수 있다.', '굳은 개체를 업어 오면 심문할 수 있다.'],
   },
   {
@@ -252,7 +252,7 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
   {
     id: 'tier:laser', name: '레이저 무기', kind: 'analysis', description: '네 병과 무기의 2단계와 요격기 레이저 포',
     prereqs: ['analysis:fragments', 'analysis:alloy'], cost: { fragment: 10, alloy: 5 }, baseRp: 60, creditTags: ['laser'],
-    unlocks: ['tier:laser', 'craft:weapon_laser', 'part:air-laser'],
+    unlocks: ['tier:laser', 'craft:weapon_laser', 'part:air-laser', 'foundry:extended-mag'],
     report: ['파편 속 집광 소자를 우리 총열에 맞췄다. 탄약 대신 전지를 쓰고, 탄이 빛에 가까운 속도로 날아간다.'],
   },
   {

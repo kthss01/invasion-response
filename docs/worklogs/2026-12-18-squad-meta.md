@@ -93,7 +93,7 @@
 
 ## 검증
 
-- `npm run check` 통과: lint, vitest 전체 441개, 빌드.
+- `npm run check` 통과: lint, vitest 전체 468개, 빌드.
 - `src/meta/probe.ts`에 `Math.random`·`localStorage`를 넣으면 lint 오류, `src/meta/storage.ts`는 예외임을 stdin lint로 확인.
 - 화면 연결은 작업 C·A 범위라 브라우저 확인은 하지 않았다.
 
@@ -129,6 +129,14 @@
     - 저장 형식 4: 3 → 4 마이그레이션이 `newBaseLayout(seed)`에 **과도기 규칙으로 이미 쓰던 시설**(훈련·분대 확장을 했으면 장교 훈련 시설, 해금된 수용실·해독실·관문실)을 1층 4~6열 → 2층(승강 통로 포함) 순서로 완공 상태로 놓는다. 그 뒤 여유 전력이 음수면 남은 칸에 발전실(지열 칸이면 지열 발전소)을 더 놓아 0 이상으로 맞춘다(기지 건설 세션 지적 반영). 불러올 때 `parseBaseLayout`으로 검증하고, 모양이 틀리면 손상, 모르는 시설은 `facility:<id>`로 격리한다.
     - 오류 코드 `base_blocked`는 `BaseActionResult.shortages`(사유 목록)와 함께 돌려준다. 화면은 사유별 문구를 만든다.
 23. **계약 추가 `CampaignMods.salvage?: boolean` (챕터 시스템 요청)**: 개량 공방 "정밀 회수 기법"을 마쳤는지 런에 알리는 선택 필드. 시뮬레이션은 `explosiveDropMultiplier(key, { salvage })`에 넘긴다. 개량 공방 프로젝트(06, `foundry:*` 완료 상태)가 아직 메타에 없어 지금은 채우지 않는다(= false). 같은 이유로 `RELOAD_MODS`의 급탄 장치·대용량 탄창도 런에 넘길 값이 아직 없다.
+24. **개량 공방 과제 (총괄 지시, 05 5.2 과제 목록 + 06 6.2 실행 규칙)**: `src/content/foundry.ts`(과제 16개), `src/meta/foundry.ts`(규칙), `CampaignState.foundry {active, done}`, 저장 형식 5.
+    - 조건: 연구 해금 키 `foundry:<id>`, 개량 공방 완공, 최소 기술자(소모 안 함, 과제끼리 공유), 자금·재료. 동시 진행 제한 없음.
+    - 자금 = 기본 일수 × 10 (06 6.1 제안), 캠페인 자금이 없어 시료 1:1 `[잠정]`. 시작할 때 모두 내고, 완료하면 공작동 인접 환급, 취소하면 50%(내림) 환불.
+    - 기간 = ceil(기본 × max(0.25, 0.5^크레딧) × max(0.5, 1 − 0.02 × (기술자 − 최소))), 시작 순간 고정. 하루 진행 순서는 연구 → 개량 공방 → 기지 공사. 작전 1회 = 3일.
+    - 공방이 없으면(철거) 진행이 멈추고 완료 효과도 꺼진다. 다시 지으면 돌아온다.
+    - 효과 전달: 계약 `CampaignMods`에 `reloadMul`·`magazineMul`·`commandBonusMul`·`foundry`(켜진 과제 ID 목록)를 추가했다. `salvage`, `bleedOutBonusSec`(훈련 과제와 합산)도 채운다. 숫자로 오지 않는 효과(구급 키트·조준경·냉각 총열·충격기·로켓·산성 코팅)는 시뮬레이션이 `foundry` 목록으로 적용한다. 건설 공법(기지), 요격기 3종(공중전·제작 해금)은 해당 영역이 `foundryEffectOn`으로 읽는다.
+    - 데이터 정리: 05 안에서 `foundry:stun-plus`의 선행이 둘로 적혀 있다(4절 보수 드론 해부 "선택지", 5.2 표 `equipment:stun-device`). 둘 다 해금 키를 열게 했다. `tier:laser`에 빠져 있던 `foundry:extended-mag` 해금을 넣었다.
+    - 화면 데이터: `listFoundry(c)` → `FoundryView {status, effectOn, funds, items, days, daysLeft?, paused?, shortages}`. 연결은 기지 화면 세션에 요청.
 
 ## 미완료 / 후속
 

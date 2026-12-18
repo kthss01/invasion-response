@@ -37,6 +37,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     day: 0,
     staffing: { ...STARTING_STAFFING },
     base: newBaseLayout(seed >>> 0),
+    foundry: { active: [], done: [] },
     squadSize: SQUAD_SIZE.initial,
     training: [],
     interceptors: [],
