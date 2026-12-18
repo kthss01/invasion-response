@@ -148,24 +148,26 @@ function startReload(state: RunState, s: Soldier): void {
   const w = state.balance.squadWeapons[s.weapon];
   s.reloading = true;
   s.burstLeft = 0;
-  s.reloadTimer = w.reloadTime * s.mods.reloadMul;
+  s.reloadLeft = w.reloadTime * s.mods.reloadMul;
+  s.reloadTime = s.reloadLeft;
   state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon });
 }
 
 /** 장전 진행. 끝나면 탄창을 채운다(한 발씩이면 한 발). 기관총은 장전하면 가열도 식는다. */
 function updateReload(state: RunState, s: Soldier, dt: number): void {
   const w = state.balance.squadWeapons[s.weapon];
-  s.reloadTimer -= dt;
-  if (s.reloadTimer > 0) return;
+  s.reloadLeft -= dt;
+  if (s.reloadLeft > 0) return;
   if (w.reloadPerRound) {
     s.ammo = Math.min(s.magazine, s.ammo + 1);
     if (s.ammo < s.magazine) {
-      s.reloadTimer += w.reloadTime * s.mods.reloadMul;
+      s.reloadLeft += w.reloadTime * s.mods.reloadMul;
+      s.reloadTime = w.reloadTime * s.mods.reloadMul;
       return;
     }
   } else s.ammo = s.magazine;
   s.reloading = false;
-  s.reloadTimer = 0;
+  s.reloadLeft = 0;
   if (w.heatTime > 0) s.heat = 0;
 }
 
@@ -206,7 +208,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       // 한 발씩 장전: 표적이 있고 들어간 탄이 있으면 장전을 멈추고 쏜다
       if (w.reloadPerRound && t && s.ammo > 0 && s.fireTimer <= 0) {
         s.reloading = false;
-        s.reloadTimer = 0;
+        s.reloadLeft = 0;
       } else {
         updateReload(state, s, dt);
         if (s.fireTimer < 0) s.fireTimer = 0;

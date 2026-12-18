@@ -433,7 +433,7 @@ describe('장전 (설계 3.5, 결정 28)', () => {
     const [a, b] = s.squad;
     b.reloading = true;
     b.ammo = 0;
-    b.reloadTimer = 1e9; // 계속 장전 중
+    b.reloadLeft = 1e9; // 계속 장전 중
     for (let i = 0; i < 20 * HZ && !a.reloading; i++) step(s);
     expect(a.shotsFired).toBe(w.magazine);
     expect(a.ammo).toBe(0);
@@ -461,7 +461,7 @@ describe('장전 (설계 3.5, 결정 28)', () => {
       if (otherReloading) {
         b.ammo = 0;
         b.reloading = true;
-        b.reloadTimer = 10;
+        b.reloadLeft = 10;
       }
       step(s);
       return a;
@@ -508,9 +508,9 @@ describe('장전 (설계 3.5, 결정 28)', () => {
     m.ammo = 0;
     step(s);
     expect(m.reloading).toBe(true);
-    const left = m.reloadTimer;
+    const left = m.reloadLeft;
     m.carrying = 1; // 업은 상태(장전 진행만 확인)
     run(s, 1);
-    expect(m.reloadTimer).toBe(left);
+    expect(m.reloadLeft).toBe(left);
   });
 });

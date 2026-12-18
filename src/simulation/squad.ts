@@ -130,7 +130,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     ammo: 0, // 아래에서 탄창 가득으로 채운다
     magazine: 0,
     reloading: false,
-    reloadTimer: 0,
+    reloadLeft: 0,
+    reloadTime: 0,
     burstLeft: 0,
     burstTimer: 0,
     heat: 0,

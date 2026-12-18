@@ -81,7 +81,8 @@ export interface Soldier {
   ammo: number; // 탄창에 남은 발 수
   magazine: number; // 탄창 크기
   reloading: boolean; // 장전 중
-  reloadTimer: number; // 장전 완료(한 발씩이면 다음 한 발)까지 남은 시간
+  reloadLeft: number; // 장전 완료(한 발씩이면 다음 한 발)까지 남은 시간
+  reloadTime: number; // 이번 장전(한 발씩이면 한 발)의 전체 시간. 표시용 진행률 = 1 − reloadLeft / reloadTime
   burstLeft: number; // 점사에서 남은 발 수
   burstTimer: number; // 점사 다음 발까지 남은 시간
   heat: number; // 연사 과열 0~1 (기관총 퍼짐 증가)

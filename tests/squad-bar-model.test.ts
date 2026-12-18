@@ -59,7 +59,7 @@ describe('분대 HUD 뷰 모델', () => {
 
   it('장전 필드가 없으면 탄창 표시는 null, 있으면 비율·장전 진행', () => {
     const st = run();
-    expect(readAmmo(st.squad[0])).toBeNull();
+    expect(readAmmo({ ...st.squad[0], ammo: undefined } as unknown as (typeof st.squad)[0])).toBeNull(); // 시뮬레이션에 장전 필드가 생겨(작업 A) 없는 경우를 직접 만든다
     Object.assign(st.squad[0], { ammo: 12, magazine: 100, reloadLeft: 0, reloadTime: 0 });
     expect(readAmmo(st.squad[0])).toEqual({ ammo: 12, magazine: 100, reload: null });
     Object.assign(st.squad[0], { ammo: 0, reloadLeft: 1, reloadTime: 4 });
