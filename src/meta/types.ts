@@ -1,6 +1,7 @@
 // 캠페인(기지) 상태 타입. 저장 대상이므로 JSON 으로 직렬화할 수 있는 값만 둔다.
 // 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
 import type { BaseEvent, BaseLayout, BaseShortage } from './facilities';
+import type { StrategyEvent, StrategyState } from './strategy/types';
 import type {
   ClassId,
   CreditCategory,
@@ -109,6 +110,14 @@ export interface CampaignState {
    * 요격 공중전·격납고 규칙은 전략층 설계(docs/design/04-strategy-layer.md) 이후에 채운다. 지금은 항상 빈 배열이다.
    */
   interceptors: InterceptorRecord[];
+  /**
+   * 전략층 지구 상황판 (04 3절, 저장 형식 7): 지역 공포·위성·이탈·월간 보고. 규칙은 src/meta/strategy.
+   */
+  strategy: StrategyState;
+  /**
+   * 단일 위협도 [호환]: 전략층 공포 체계로 대체됐다. 기존 화면·저장이 읽도록 legacyThreat(strategy) 로 다시 계산해 둔다
+   * (이탈 지역 수 + Σ(공포 − 1) / 3). 규칙은 이 값을 올리거나 내리지 않는다.
+   */
   threat: number;
   /** 성공한 스토리 챕터 수 (0~7) */
   storyProgress: number;
@@ -136,6 +145,13 @@ export interface UfoContactState {
   endsDay: number;
   /** 한 번이라도 교전했는가 */
   engaged: boolean;
+  // ─ 전략층 (04 3.4·4.2). 저장 형식 6 접촉에는 없을 수 있다 ─
+  /** 비행체가 있는 협약 지역 */
+  regionId?: string;
+  /** 탐지했는가 (위성 지역·본부 권역). false 면 화면에 보이지 않고, 사라질 때 월말 공포 +1 */
+  detected?: boolean;
+  /** 비행 목적. 'huntSatellite' 면 놓쳤을 때 그 지역 위성이 파괴된다 */
+  purpose?: 'scout' | 'huntSatellite';
 }
 
 /** 잃은 요격기 */
@@ -200,7 +216,12 @@ export type MetaError =
   | 'not_enough_engineers'
   | 'unknown_contact'
   | 'unknown_interceptor'
-  | 'interceptor_unavailable';
+  | 'interceptor_unavailable'
+  | 'invalid_quantity'
+  | 'unknown_region'
+  | 'region_unavailable'
+  | 'no_satellite'
+  | 'satellite_capacity';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -240,6 +261,11 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   unknown_contact: '요격할 수 있는 비행체가 아닙니다.',
   unknown_interceptor: '요격기를 찾을 수 없습니다.',
   interceptor_unavailable: '정비 중인 요격기입니다.',
+  invalid_quantity: '수량이 올바르지 않습니다.',
+  unknown_region: '알 수 없는 협약 지역입니다.',
+  region_unavailable: '위성을 올릴 수 없는 지역입니다 (이탈 또는 이미 위성 있음).',
+  no_satellite: '위성 재고가 없습니다.',
+  satellite_capacity: '위성 관제 용량이 부족합니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -291,6 +317,9 @@ export interface MissionDebrief {
   foundryCompleted: string[];
   /** 같은 기간 새로 탐지된 비행체 */
   newContacts: UfoContactState[];
+  /** 같은 기간·작전 결과로 생긴 전략층 사건 (공포 이탈·월간 보고·새 납치 등) */
+  strategyEvents: StrategyEvent[];
+  /** 단일 위협도 호환 값의 변화 (공포 체계에서 다시 계산한 값의 차) */
   threatDelta: number;
   storyAdvanced: boolean;
   campaignComplete: boolean;

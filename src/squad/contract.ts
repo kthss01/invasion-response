@@ -97,13 +97,17 @@ export interface MissionOffer {
   story: boolean;
   chapterId?: string;
   rewards: Partial<Record<MaterialId, number>>;
-  /** 이 일반 미션을 고르지 않았을 때 오르는 위협도 */
+  /** 이 미션을 고르지 않았을 때 그 지역 공포 상승량 (전략층 이전에는 단일 위협도 상승량이었다, 04 3.6) */
   threatOnIgnore: number;
   /** 런 시드 */
   seed: number;
   // ─ 아래는 전략층 선택 필드 (04 8.3, 추가만 한다. 없으면 기존 일반·스토리 미션) ─
-  /** 미션 출처. 'crash' = 공중전 격추로 생긴 추락지 회수 */
-  origin?: 'crash';
+  /** 미션 출처. 'crash' = 공중전 격추로 생긴 추락지 회수, 'abduction' = 납치(3곳 묶음), 'terror' = 테러 (04 3.6) */
+  origin?: 'crash' | 'abduction' | 'terror';
+  /** 공포 계산에 쓰는 협약 지역 ID (src/content/strategy.ts STRATEGY_REGIONS). region 은 현장 표시명이다 */
+  regionId?: string;
+  /** 납치 3곳 묶음 ID. 같은 묶음에서 하나를 고르면 나머지는 미대응으로 처리된다 */
+  groupId?: string;
   /** 추락지·착륙지의 비행체 등급 (적 구성과 보상) */
   ufoClass?: UfoClass;
   /** 대응 시한(캠페인 시각, 시간 단위 = 일 × 24). 이 시각이 지나면 목록에서 사라진다 */

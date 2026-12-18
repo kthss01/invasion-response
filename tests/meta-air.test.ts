@@ -20,10 +20,12 @@ import {
 import type { CampaignState } from '../src/meta';
 import type { AirReport } from '../src/squad/contract';
 import { err, ok } from './meta-helpers';
+import { legacyThreat, regionState } from '../src/meta/strategy';
+import { PANIC } from './strategy-helpers';
 
 function withContact(c: CampaignState, ufoClass: 'scoutSmall' | 'abductor' = 'scoutSmall'): CampaignState {
   const out = structuredClone(c);
-  out.contacts.push({ id: 'ufo_t', ufoClass, bossHpFrac: 1, detectedDay: out.day, endsDay: out.day + 1, engaged: false });
+  out.contacts.push({ id: 'ufo_t', ufoClass, bossHpFrac: 1, detectedDay: out.day, endsDay: out.day + 1, engaged: false, regionId: 'eu-west', detected: true, purpose: 'scout' });
   return out;
 }
 
@@ -75,15 +77,18 @@ describe('요격기와 접촉 생성', () => {
     expect(ufoClassesAt(4)).toEqual(['scoutSmall', 'scoutLarge', 'abductor', 'transport', 'warship']);
   });
 
-  it('날이 지나면 일정대로 접촉이 나타나고, 놓치면 사라지며 위협도가 오른다', () => {
+  it('날이 지나면 일정대로 접촉이 나타나고(지역·탐지는 전략층), 놓치면 사라지며 공포가 오른다', () => {
     const c = newCampaign(8);
     const schedule = contactSchedule(8, 0);
     const r = ok(passDays(c, DAYS_PER_MONTH - 1));
-    // 마지막 접촉은 아직 창이 남아 있을 수 있다
     const appeared = schedule.filter((s) => s.day <= DAYS_PER_MONTH - 1);
-    expect(r.newContacts.map((k) => k.detectedDay)).toEqual(appeared.map((s) => s.day));
-    const stillOpen = r.campaign.contacts.length;
-    expect(r.campaign.threat - c.threat).toBe(appeared.length - stillOpen);
+    // 탐지한 접촉만 새 접촉으로 알린다. 탐지하지 못한 접촉은 사라질 때 월말 공포 +1 로 쌓인다
+    expect(r.newContacts.every((k) => k.detected === true && typeof k.regionId === 'string')).toBe(true);
+    const hiddenOpen = r.campaign.contacts.filter((k) => k.detected === false).length;
+    const hiddenGone = Object.values(r.campaign.strategy.undetected).reduce((a, b) => a + b, 0);
+    expect(r.newContacts.length + hiddenOpen + hiddenGone).toBe(appeared.length);
+    expect(activeContacts(r.campaign).every((k) => k.detected !== false)).toBe(true);
+    expect(r.campaign.threat).toBe(legacyThreat(r.campaign.strategy));
     expect(alienStage(r.campaign)).toBe(0);
     expect(alienStage({ ...r.campaign, day: 65 })).toBe(2);
   });
@@ -104,20 +109,23 @@ describe('공중전 출격과 결과 (applyAirReport)', () => {
     expect(err(airLaunchFor(busy, 'ufo_t', busy.interceptors[0].id))).toBe('interceptor_unavailable');
   });
 
-  it('격추: 격추 수·요격정 처치 누계, 접촉 제거, 위협도 −1, 추락지 회수 미션(48시간)이 생기고 다른 미션을 고르면 남는다', () => {
+  it('격추: 격추 수·요격정 처치 누계, 접촉 제거, 그 지역 공포 −1·방치 해제, 추락지 회수 미션(48시간)이 생기고 다른 미션을 고르면 남는다', () => {
     const c = withContact(newCampaign(4));
-    c.threat = 3;
+    const reg = regionState(c.strategy, 'eu-west')!;
+    reg.panic = 3;
+    reg.neglected = true;
     const r = ok(applyAirReport(c, report(c)));
     const icpt = r.campaign.interceptors[0];
     expect(icpt).toMatchObject({ kills: 1, sorties: 1, escortKills: 12, status: 'rearming', repairDays: 1 });
     expect(r.campaign.contacts).toEqual([]);
     expect(r.campaign.ufosShotDown).toBe(1);
-    expect(r.campaign.threat).toBe(2);
+    expect(regionState(r.campaign.strategy, 'eu-west')).toMatchObject({ panic: 3 + PANIC.ufoShotDown, neglected: false });
+    expect(r.campaign.threat).toBe(legacyThreat(r.campaign.strategy));
     const crash = r.debrief.crashMission!;
     expect(crash).toMatchObject({ kind: 'recover', origin: 'crash', ufoClass: 'scoutSmall', story: false, expiresAtHour: c.day * 24 + 48, salvageFrac: 0.5, rewards: { alloy: CRASH_SITES.scoutSmall.alloy } });
     expect(r.campaign.missions.some((m) => m.id === crash.id)).toBe(true);
-    // 일반 미션을 골라도 추락지는 남는다 (위협도 계산에도 들어가지 않는다)
-    const g = r.campaign.missions.find((m) => !m.story && m.origin === undefined)!;
+    // 납치를 골라도 추락지는 남는다 (미대응 공포에도 들어가지 않는다)
+    const g = r.campaign.missions.find((m) => m.origin === 'abduction')!;
     const l = ok(chooseMission(r.campaign, g.id, [r.campaign.roster[0].id])).campaign;
     expect(l.missions.some((m) => m.id === crash.id)).toBe(true);
   });

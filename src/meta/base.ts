@@ -1,7 +1,8 @@
 // 기지 건설을 캠페인에 잇는 규칙 (전략층 04 1절, 규칙 본체는 src/meta/facilities). 결정적이며 무작위를 쓰지 않는다.
 // - 캠페인에 아직 자금이 없으므로 06 문서의 임시 규칙대로 자금 = 에너지 시료 1:1 로 낸다 [잠정].
 // - 기술자는 06 임시 규칙(5 + 4 × 스토리 진행) + 공작동 보너스(src/meta/foundry.ts), 과학자는 c.staffing.scientists 를 쓴다.
-// - 시간: 하루가 지나면 연구 → 개량 공방 → 요격기·접촉 → 기지 공사 순서로 진행한다(advanceCampaignDays). 전략층 시계 전에는 작전 1회 = 3일.
+// - 시간: 하루가 지나면 연구 → 개량 공방 → 요격기·접촉 → 전략층(납치·테러·위성·월간 보고) → 기지 공사 순서로 진행한다(advanceCampaignDays).
+//   작전 1회 = 3일.
 import type { FacilityId } from '../content/facilities';
 import type { ResearchId, ResourceBag } from '../squad/contract';
 import { MATERIAL_IDS, addKey, isMaterialId } from './campaign';
@@ -20,6 +21,8 @@ import {
 } from './facilities';
 import type { BaseEvent, BaseLayout, BaseQuote, BaseResult, BuildContext } from './facilities';
 import { advanceAirDay } from './air';
+import { advanceStrategyDay } from './strategy';
+import type { StrategyEvent } from './strategy';
 import { advanceFoundryDay, totalEngineers } from './foundry';
 import { advanceDays as advanceResearchDays, unlockedSet } from './research';
 import type { BaseActionResult, CampaignState, MetaResult, UfoContactState } from './types';
@@ -168,8 +171,9 @@ export function legacyBaseLayout(seed: number, facilities: readonly FacilityId[]
 export function advanceCampaignDays(
   c: CampaignState,
   days: number,
-): { researchCompleted: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; newContacts: UfoContactState[] } {
+): { researchCompleted: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; newContacts: UfoContactState[]; strategyEvents: StrategyEvent[] } {
   const researchCompleted: ResearchId[] = [];
+  const strategyEvents: StrategyEvent[] = [];
   const baseEvents: BaseEvent[] = [];
   const foundryCompleted: string[] = [];
   const newContacts: UfoContactState[] = [];
@@ -177,22 +181,23 @@ export function advanceCampaignDays(
   for (let d = 0; d < n; d++) {
     researchCompleted.push(...advanceResearchDays(c, 1));
     foundryCompleted.push(...advanceFoundryDay(c));
-    newContacts.push(...advanceAirDay(c));
+    newContacts.push(...advanceAirDay(c, strategyEvents));
+    strategyEvents.push(...advanceStrategyDay(c));
     const r = advanceBaseDays(c.base, 1);
     c.base = r.layout;
     baseEvents.push(...r.events);
     adjustKey(c, 'sample', r.refund);
     syncStaffing(c);
   }
-  return { researchCompleted, baseEvents, foundryCompleted, newContacts };
+  return { researchCompleted, baseEvents, foundryCompleted, newContacts, strategyEvents };
 }
 
 /** 시간을 흘린다 (전략층 시계·기지 화면의 "시간 진행"용 공개 함수) */
 export function passDays(
   campaign: CampaignState,
   days: number,
-): MetaResult<{ completed: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; newContacts: UfoContactState[] }> {
+): MetaResult<{ completed: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; newContacts: UfoContactState[]; strategyEvents: StrategyEvent[] }> {
   const c = structuredClone(campaign);
   const r = advanceCampaignDays(c, days);
-  return { ok: true, campaign: c, completed: r.researchCompleted, baseEvents: r.baseEvents, foundryCompleted: r.foundryCompleted, newContacts: r.newContacts };
+  return { ok: true, campaign: c, completed: r.researchCompleted, baseEvents: r.baseEvents, foundryCompleted: r.foundryCompleted, newContacts: r.newContacts, strategyEvents: r.strategyEvents };
 }

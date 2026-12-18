@@ -15,9 +15,11 @@ import { startingInterceptors } from './air';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
 import { parseBaseLayout } from './facilities';
+import { findStrategyRegion } from '../content/strategy';
+import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -25,7 +27,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -63,6 +65,9 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
     const interceptors = Array.isArray(c.interceptors) && c.interceptors.length > 0 ? c.interceptors : startingInterceptors(typeof c.seed === 'number' ? c.seed : 0);
     return { ...v5, schemaVersion: 6, campaign: { ...c, interceptors, contacts: [], interceptorMemorial: [], ufosShotDown: 0 } };
   },
+  // 6 → 7: 전략층 (04 3절) — 모든 지역 공포 1, 본부 지역 위성으로 시작. 단일 위협도는 공포에서 다시 계산한다(검증 단계).
+  // 이전 일반 미션(origin 없음)은 그대로 남아 고르면 나머지가 사라지는 전략층 이전 규칙을 따른다.
+  6: (v6) => ({ ...v6, schemaVersion: 7, campaign: { ...(v6.campaign as Json), strategy: newStrategyState() } }),
 };
 
 /** 과도기 규칙에서 "있는" 것으로 보던 시설 가운데 규칙에 쓰이는 것 (놓는 순서) */
@@ -247,7 +252,12 @@ function validateOffer(v: unknown, path: string): MissionOffer {
     seed: count(o.seed, `${path}.seed`),
   };
   if (o.chapterId !== undefined) offer.chapterId = str(o.chapterId, `${path}.chapterId`);
-  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash'] as const, `${path}.origin`);
+  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror'] as const, `${path}.origin`);
+  if (o.regionId !== undefined) {
+    offer.regionId = str(o.regionId, `${path}.regionId`);
+    if (!findStrategyRegion(offer.regionId)) fail(`${path}.regionId`);
+  }
+  if (o.groupId !== undefined) offer.groupId = str(o.groupId, `${path}.groupId`);
   if (o.ufoClass !== undefined) offer.ufoClass = oneOf(o.ufoClass, UFO_CLASSES, `${path}.ufoClass`);
   if (o.expiresAtHour !== undefined) offer.expiresAtHour = count(o.expiresAtHour, `${path}.expiresAtHour`);
   if (o.salvageFrac !== undefined) {
@@ -345,7 +355,7 @@ function validateContact(v: unknown, path: string): UfoContactState {
   const o = obj(v, path);
   const bossHpFrac = num(o.bossHpFrac, `${path}.bossHpFrac`);
   if (bossHpFrac < 0 || bossHpFrac > 1) fail(`${path}.bossHpFrac`);
-  return {
+  const contact: UfoContactState = {
     id: str(o.id, `${path}.id`),
     ufoClass: oneOf(o.ufoClass, UFO_CLASSES, `${path}.ufoClass`),
     bossHpFrac,
@@ -353,6 +363,11 @@ function validateContact(v: unknown, path: string): UfoContactState {
     endsDay: count(o.endsDay, `${path}.endsDay`),
     engaged: bool(o.engaged, `${path}.engaged`),
   };
+  // 전략층 필드 (형식 6 접촉에는 없다)
+  if (o.regionId !== undefined && typeof o.regionId === 'string' && findStrategyRegion(o.regionId)) contact.regionId = o.regionId;
+  if (o.detected !== undefined) contact.detected = bool(o.detected, `${path}.detected`);
+  if (o.purpose !== undefined) contact.purpose = oneOf(o.purpose, ['scout', 'huntSatellite'] as const, `${path}.purpose`);
+  return contact;
 }
 
 function validateLoss(v: unknown, path: string): InterceptorLoss {
@@ -427,6 +442,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
+    strategy: parseStrategy(o.strategy, repaired) ?? fail('strategy'),
     threat: count(o.threat, 'threat'),
     storyProgress: count(o.storyProgress, 'storyProgress'),
     missions: [],
@@ -570,5 +586,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
   validateFoundry(c, o.foundry, repaired);
   // 연구동·인접 수는 기지에서 다시 계산한다 (저장값과 어긋나도 기지가 기준)
   syncStaffing(c);
+  // 위협도는 전략층 공포에서 다시 계산한 호환 값이다
+  syncThreat(c);
   return c;
 }

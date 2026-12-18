@@ -12,6 +12,7 @@ import type { DeployedSoldier, MaterialId, RankIndex, ResourceBag, SoldierRecord
 import { OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
 import { promoteIfReady } from './promotion';
+import { newStrategyState, syncThreat } from './strategy';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult } from './types';
 
@@ -20,6 +21,8 @@ export const MATERIAL_IDS: readonly MaterialId[] = ['sample', 'alloy', 'core'];
 export interface NewCampaignOptions {
   /** 시작 신병 수. 생략하면 RECRUIT.initialRoster 범위에서 시드로 정한다. */
   rosterSize?: number;
+  /** 본부 지역 (전략층 04 3.2, src/content/strategy.ts). 생략하면 DEFAULT_HQ_REGION */
+  hqRegion?: string;
 }
 
 /** 새 캠페인. 같은 시드는 같은 명단·미션을 만든다. */
@@ -45,6 +48,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     squadSize: SQUAD_SIZE.initial,
     training: [],
     interceptors: startingInterceptors(seed >>> 0),
+    strategy: newStrategyState(options.hqRegion),
     threat: 0,
     storyProgress: 0,
     missions: [],
@@ -57,6 +61,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
   const count = options.rosterSize ?? randInt(nextRng(c), min, max);
   for (let i = 0; i < count; i++) c.roster.push(createRecruit(c));
   refreshMissions(c, true);
+  syncThreat(c);
   return c;
 }
 

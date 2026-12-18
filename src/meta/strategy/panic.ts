@@ -1,0 +1,127 @@
+// 공포 사건 (04 3.3 표). 사건마다 지역·같은 권역 나머지의 공포 변화와 방치 표시를 정한다. 결정적이다.
+import { DEFECTION, PANIC } from '../../content/strategy';
+import type { CampaignState } from '../types';
+import { areaOf, regionState, regionsInArea, regionsLeft, syncThreat } from './state';
+import type { StrategyEvent, StrategyState } from './types';
+
+export type PanicEvent =
+  /** answeredArea: 같은 권역의 다른 납치에 대응했다 */
+  | { kind: 'abductionIgnored'; regionId: string; answeredArea?: boolean }
+  | { kind: 'abductionSuccess'; regionId: string }
+  | { kind: 'abductionFailed'; regionId: string }
+  /** 테러 미대응·실패: 지역은 즉시 이탈, 같은 권역 +2 */
+  | { kind: 'terrorLost'; regionId: string }
+  | { kind: 'terrorSuccess'; regionId: string }
+  | { kind: 'ufoMissed'; regionId: string }
+  | { kind: 'ufoEscaped'; regionId: string }
+  | { kind: 'ufoShotDown'; regionId: string }
+  | { kind: 'satelliteLost'; regionId: string }
+  | { kind: 'satelliteLaunched'; regionId: string }
+  | { kind: 'alienBaseCleared' };
+
+interface PanicEffect {
+  deltas: Record<string, number>;
+  neglect?: 'set' | 'clear';
+  leave?: boolean;
+  /** 평가 등급의 부정 사건인가 */
+  negative?: boolean;
+}
+
+function regional(s: StrategyState, regionId: string, own: number, rest: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (own !== 0) out[regionId] = own;
+  const area = areaOf(regionId);
+  if (area && rest !== 0) {
+    for (const r of regionsInArea(s, area)) if (r.id !== regionId && !r.left) out[r.id] = rest;
+  }
+  return out;
+}
+
+function effectOf(s: StrategyState, e: PanicEvent): PanicEffect {
+  switch (e.kind) {
+    case 'abductionIgnored':
+      return {
+        deltas: regional(s, e.regionId, e.answeredArea ? PANIC.abductionIgnoredAnswered : PANIC.abductionIgnored, PANIC.abductionIgnoredArea),
+        neglect: 'set',
+        negative: true,
+      };
+    case 'abductionSuccess':
+      return { deltas: regional(s, e.regionId, PANIC.abductionSuccess, 0) };
+    case 'abductionFailed':
+      return { deltas: regional(s, e.regionId, PANIC.abductionFailed, 0), neglect: 'set' };
+    case 'terrorLost':
+      return { deltas: regional(s, e.regionId, 0, PANIC.terrorArea), leave: true, negative: true };
+    case 'terrorSuccess':
+      return { deltas: regional(s, e.regionId, PANIC.terrorSuccess, PANIC.terrorSuccessArea), neglect: 'clear' };
+    case 'ufoMissed':
+      return { deltas: regional(s, e.regionId, PANIC.ufoMissed, 0), neglect: 'set', negative: true };
+    case 'ufoEscaped':
+      return { deltas: regional(s, e.regionId, PANIC.ufoEscaped, 0) };
+    case 'ufoShotDown':
+      return { deltas: regional(s, e.regionId, PANIC.ufoShotDown, 0), neglect: 'clear' };
+    case 'satelliteLost':
+      return { deltas: regional(s, e.regionId, PANIC.satelliteLost, PANIC.satelliteLostArea), neglect: 'set', negative: true };
+    case 'satelliteLaunched':
+      return { deltas: regional(s, e.regionId, PANIC.satelliteLaunched, 0), neglect: 'clear' };
+    case 'alienBaseCleared': {
+      const deltas: Record<string, number> = {};
+      for (const r of s.regions) if (!r.left) deltas[r.id] = PANIC.alienBaseCleared;
+      return { deltas };
+    }
+  }
+}
+
+/** 사건의 공포 변화 미리보기 (지휘소 작전 핀 panicIfIgnored). 상태를 바꾸지 않는다 */
+export function previewPanic(s: StrategyState, e: PanicEvent): Record<string, number> {
+  return { ...effectOf(s, e).deltas };
+}
+
+export function clampPanic(n: number): number {
+  return Math.max(0, Math.min(PANIC.max, Math.round(n)));
+}
+
+/** 지역 이탈 (위성은 회수되고 관제 용량을 돌려받는다). 패배 판정 사건을 events 에 더한다 */
+export function leaveRegion(c: CampaignState, regionId: string, cause: 'terror' | 'panic', events: StrategyEvent[]): boolean {
+  const s = c.strategy;
+  const r = regionState(s, regionId);
+  if (!r || r.left) return false;
+  r.left = true;
+  r.satellite = 'none';
+  delete r.onlineDay;
+  r.neglected = false;
+  s.negatives += 1;
+  events.push({ kind: 'regionLeft', regionId, cause });
+  if (!s.lost && regionsLeft(s) >= DEFECTION.loseAt) {
+    s.lost = true;
+    events.push({ kind: 'campaignLost' });
+  }
+  return true;
+}
+
+/**
+ * 공포 사건을 반영한다 (복사본에만). 이탈 지역은 공포가 바뀌지 않는다. 바뀐 값(지역 → 실제 변화)을 돌려준다.
+ * 생긴 이탈·패배 사건은 events 에 더하고, 끝에 c.threat(호환 값)를 다시 계산한다.
+ */
+export function applyPanic(c: CampaignState, e: PanicEvent, events: StrategyEvent[] = []): Record<string, number> {
+  const s = c.strategy;
+  const eff = effectOf(s, e);
+  const changed: Record<string, number> = {};
+  for (const [id, d] of Object.entries(eff.deltas)) {
+    const r = regionState(s, id);
+    if (!r || r.left) continue;
+    const before = r.panic;
+    r.panic = clampPanic(r.panic + d);
+    if (r.panic !== before) changed[id] = r.panic - before;
+  }
+  if ('regionId' in e) {
+    const r = regionState(s, e.regionId);
+    if (r && !r.left) {
+      if (eff.neglect === 'set') r.neglected = true;
+      else if (eff.neglect === 'clear') r.neglected = false;
+    }
+    if (eff.negative) s.negatives += 1;
+    if (eff.leave) leaveRegion(c, e.regionId, 'terror', events);
+  }
+  syncThreat(c);
+  return changed;
+}

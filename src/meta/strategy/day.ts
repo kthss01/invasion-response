@@ -1,0 +1,147 @@
+// 전략층 시간 진행과 다른 메타 규칙(공중전·작전)에 잇는 고리 (04 3.3~3.6). 결정적이다.
+// - 하루 진행(advanceStrategyDay): 시한 지난 납치·테러 = 미대응 → 위성 제작·궤도 진입 → (달이 바뀌면) 월간 보고 → 오늘 일정의 납치·테러.
+// - 비행체 접촉: 지역·탐지·위성 사냥선 지정(placeContact), 사라짐(contactExpired), 공중전 결과(contactResult).
+// - 작전: 납치 묶음 중 하나를 고르면 나머지는 미대응(ignoreAbductionGroup), 결과에 따른 공포(missionResultPanic).
+import { SATELLITE, STRATEGY_REGIONS } from '../../content/strategy';
+import { DAYS_PER_MONTH } from '../../content/ufos';
+import { Rng } from '../../core/rng';
+import type { MissionOffer, MissionReport } from '../../squad/contract';
+import { mixSeed } from '../random';
+import type { CampaignState, UfoContactState } from '../types';
+import { applyPanic } from './panic';
+import { createAbductionGroup, createTerrorMission, strategySchedule } from './offers';
+import { runMonthlyReport } from './report';
+import { advanceSatellites, destroySatellite } from './satellites';
+import { areaOf, currentMonth, isCovered, isDetected, syncThreat } from './state';
+import type { StrategyEvent } from './types';
+
+const CONTACT_REGION_SALT = 0x2e610;
+
+function isStrategyOffer(m: MissionOffer): m is MissionOffer & { origin: 'abduction' | 'terror'; regionId: string } {
+  return (m.origin === 'abduction' || m.origin === 'terror') && typeof m.regionId === 'string';
+}
+
+/** 미대응 처리 (시한 초과): 납치 = 지역 +2·권역 +1·방치, 테러 = 지역 이탈·권역 +2 */
+function ignoreOffer(c: CampaignState, m: MissionOffer & { origin: 'abduction' | 'terror'; regionId: string }, events: StrategyEvent[], answeredArea = false): void {
+  events.push({ kind: 'missionIgnored', missionId: m.id, origin: m.origin, regionId: m.regionId });
+  if (m.origin === 'abduction') applyPanic(c, { kind: 'abductionIgnored', regionId: m.regionId, answeredArea }, events);
+  else applyPanic(c, { kind: 'terrorLost', regionId: m.regionId }, events);
+}
+
+/**
+ * 하루 진행 (복사본에만, c.day 는 이미 오늘). 공중전 하루 진행(advanceAirDay) 다음에 부른다.
+ * 패배한 캠페인은 새 사건을 만들지 않는다.
+ */
+export function advanceStrategyDay(c: CampaignState): StrategyEvent[] {
+  const events: StrategyEvent[] = [];
+  const now = c.day * 24;
+  // 1) 시한 지난 납치·테러
+  const expired = c.missions.filter((m) => isStrategyOffer(m) && m.expiresAtHour !== undefined && m.expiresAtHour <= now);
+  if (expired.length > 0) {
+    c.missions = c.missions.filter((m) => !expired.includes(m));
+    for (const m of expired) if (isStrategyOffer(m)) ignoreOffer(c, m, events);
+  }
+  // 2) 위성
+  advanceSatellites(c, events);
+  // 3) 월간 보고 (30일 24시 = 다음 달 0시)
+  if (c.day > 0 && c.day % DAYS_PER_MONTH === 0) runMonthlyReport(c, c.day / DAYS_PER_MONTH, events);
+  // 4) 오늘의 납치·테러
+  if (!c.strategy.lost) {
+    const month = currentMonth(c);
+    const plan = strategySchedule(c.seed, month, c.storyProgress >= 6);
+    if (plan.abductionDays.includes(c.day)) {
+      const group = createAbductionGroup(c);
+      if (group.length > 0) {
+        c.missions.push(...group);
+        events.push({ kind: 'abduction', groupId: group[0].groupId!, missionIds: group.map((m) => m.id) });
+      }
+    }
+    if (plan.terrorDay === c.day) {
+      const terror = createTerrorMission(c);
+      if (terror) {
+        c.missions.push(terror);
+        events.push({ kind: 'terror', missionId: terror.id, regionId: terror.regionId! });
+      }
+    }
+  }
+  syncThreat(c);
+  return events;
+}
+
+// ─── 비행체 접촉 ───────────────────────────────────────────
+
+function hashText(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/**
+ * 새 접촉의 지역·탐지·목적을 정한다 (복사본에만). 무작위는 시드와 접촉 ID 로만 만든다(rngCounter 를 쓰지 않는다).
+ * - 지역: 절반은 탐지 지역(위성·본부 권역)에서, 절반은 전 지역에서 고른다 [잠정: 위성이 적은 초반에도 공중전이 나오도록].
+ * - 위성 사냥선: 탐지 접촉을 2회 연속 놓쳤고 가동 위성이 3기 이상이면 이번 접촉이 위성 지역을 노리는 사냥선이 된다 (04 3.4).
+ */
+export function placeContact(c: CampaignState, contact: UfoContactState): void {
+  const s = c.strategy;
+  const rng = new Rng(mixSeed(mixSeed(c.seed, CONTACT_REGION_SALT), hashText(contact.id)));
+  const covered = s.regions.filter(isCovered);
+  if (s.missedStreak >= SATELLITE.hunterAfterMissed && covered.length >= SATELLITE.hunterMinSatellites) {
+    contact.ufoClass = 'hunter';
+    contact.purpose = 'huntSatellite';
+    contact.regionId = covered[Math.floor(rng.next() * covered.length)].id;
+    contact.detected = true;
+    s.missedStreak = 0;
+    return;
+  }
+  const detectable = STRATEGY_REGIONS.filter((r) => isDetected(s, r.id));
+  const pool = detectable.length > 0 && rng.next() < 0.5 ? detectable : STRATEGY_REGIONS;
+  contact.regionId = pool[Math.floor(rng.next() * pool.length)].id;
+  contact.detected = isDetected(s, contact.regionId);
+  contact.purpose = 'scout';
+}
+
+/** 요격 창이 지나 사라진 접촉 (복사본에만): 미탐지 = 월말 +1, 미교전 = 지역 +2·방치, 사냥선 = 위성 파괴 */
+export function contactExpired(c: CampaignState, contact: UfoContactState, events: StrategyEvent[]): void {
+  const s = c.strategy;
+  const regionId = contact.regionId;
+  if (!regionId) return;
+  if (contact.detected === false) {
+    s.undetected[regionId] = (s.undetected[regionId] ?? 0) + 1;
+    return;
+  }
+  if (contact.purpose === 'huntSatellite') destroySatellite(c, regionId, events);
+  if (!contact.engaged) {
+    applyPanic(c, { kind: 'ufoMissed', regionId }, events);
+    s.missedStreak += 1;
+  }
+}
+
+/** 공중전 결과 (복사본에만): 격추 −1·방치 해제, 이탈·철수·손실 = 비행체 이탈 +1 */
+export function contactResult(c: CampaignState, contact: UfoContactState, shotDown: boolean): Record<string, number> {
+  c.strategy.missedStreak = 0;
+  if (!contact.regionId) return {};
+  return applyPanic(c, { kind: shotDown ? 'ufoShotDown' : 'ufoEscaped', regionId: contact.regionId });
+}
+
+// ─── 지상 작전 ────────────────────────────────────────────
+
+/** 납치 묶음 중 하나를 골랐다 (복사본에만): 같은 묶음의 나머지는 목록에서 빠지고 미대응 처리된다 */
+export function ignoreAbductionGroup(c: CampaignState, chosen: MissionOffer, events: StrategyEvent[]): void {
+  if (chosen.origin !== 'abduction' || !chosen.groupId) return;
+  const others = c.missions.filter((m) => m.id !== chosen.id && m.groupId === chosen.groupId);
+  c.missions = c.missions.filter((m) => !others.includes(m));
+  const answered = chosen.regionId ? areaOf(chosen.regionId) : undefined;
+  for (const m of others) if (isStrategyOffer(m)) ignoreOffer(c, m, events, answered !== undefined && areaOf(m.regionId) === answered);
+}
+
+/** 작전 결과에 따른 공포 (복사본에만). 스토리 챕터 6(외계 거점 습격) 성공은 전 지역 −2 */
+export function missionResultPanic(c: CampaignState, offer: MissionOffer, outcome: MissionReport['outcome'], storyChapter: number | null, events: StrategyEvent[]): void {
+  const success = outcome === 'success';
+  if (offer.origin === 'abduction' && offer.regionId) {
+    applyPanic(c, { kind: success ? 'abductionSuccess' : 'abductionFailed', regionId: offer.regionId }, events);
+  } else if (offer.origin === 'terror' && offer.regionId) {
+    applyPanic(c, { kind: success ? 'terrorSuccess' : 'terrorLost', regionId: offer.regionId }, events);
+  } else if (offer.story && success && storyChapter === 6) {
+    applyPanic(c, { kind: 'alienBaseCleared' }, events);
+  }
+}

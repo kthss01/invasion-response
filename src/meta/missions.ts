@@ -1,29 +1,21 @@
 // 작전실: 미션 목록 생성, 출격(chooseMission → RunLaunch), 작전 결과 반영(applyMissionReport).
 import { isOfficerRank } from '../content/classes';
-import {
-  AREAS,
-  GENERAL_EXTRA_REWARDS,
-  GENERAL_MISSIONS,
-  REGIONS,
-  OPERATION_NAME_PARTS,
-  STORY_CHAPTER_COUNT,
-  STORY_MISSIONS,
-  THREAT,
-  storyMissionPlayable,
-} from '../content/missions';
+import { GENERAL_EXTRA_REWARDS, STORY_CHAPTER_COUNT, STORY_MISSIONS, storyMissionPlayable } from '../content/missions';
 import type { StoryMissionDef } from '../content/missions';
 import { DAYS_PER_MISSION, findEnemyResearch, isStoreKey } from '../content/research';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
-import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
-import { crashSalvage } from './air';
+import { alienStage, crashSalvage } from './air';
 import { advanceCampaignDays } from './base';
 import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, promoteIfReady } from './promotion';
-import { nextRng, pick, randInt } from './random';
+import { nextRng } from './random';
 import type { Rng } from '../core/rng';
+import { createAbductionGroup, ignoreAbductionGroup, missionResultPanic, missionRewards, syncThreat } from './strategy';
+import type { StrategyEvent } from './strategy';
 import type { CampaignState, MemorialEntry, MetaResult, MissionDebrief } from './types';
+
 
 /** 부상 기간(작전 수) [잠정] = 1 + 쓰러진 횟수 + 받은 피해 / damagePerMission, 범위 [min, max] */
 export const WOUND = { damagePerMission: 100, min: 1, max: 5 } as const;
@@ -78,25 +70,26 @@ export function campaignComplete(c: CampaignState): boolean {
   return c.storyProgress >= STORY_CHAPTER_COUNT;
 }
 
+/** 전략층 이전의 일반 미션 (저장 형식 6 이하에서 넘어온 것). 하나를 고르면 나머지가 사라진다 */
+function isLegacyGeneral(m: MissionOffer): boolean {
+  return !m.story && m.origin === undefined;
+}
+
 /**
  * 미션 목록을 갱신한다(복사본에만 호출).
  * - 스토리: 다음 챕터가 실행 가능하고 관문이 열렸고 목록에 없으면 넣는다. 챕터 데이터가 아직 없거나 관문이 닫혀 있으면
  *   넣지 않는다(nextStoryMission 으로 "준비 중"·"다음 단계" 표시). 한 번 나온 스토리 미션은 관문 조건이 나중에 깨져도 남는다.
- * - 일반: 남은 일반 미션이 없거나 forceGenerals 이면 2~3개를 새로 만든다.
+ * - 납치: forceGenerals 이면(새 캠페인) 첫 납치 3곳 묶음을 만든다. 그 밖의 납치·테러는 전략층 일정(월 2회·짝수 달)으로만 생긴다
+ *   (04 3.6, src/meta/strategy). 전략층 이전처럼 "남은 일반 미션이 없으면 새로 만든다"는 규칙은 없앴다.
  */
-/** 일반 미션 (스토리도, 추락지 같은 전략층 사건도 아닌 것). 하나를 고르면 나머지가 사라진다 */
-function isGeneral(m: MissionOffer): boolean {
-  return !m.story && m.origin === undefined;
-}
-
 export function refreshMissions(c: CampaignState, forceGenerals: boolean): void {
   const story = nextStoryMission(c);
   c.missions = c.missions.filter((m) => !m.story || (story !== null && m.chapterId === story.def.chapterId));
   if (story && story.playable && story.gate.met && !c.missions.some((m) => m.story)) {
     c.missions.unshift(createStoryOffer(nextRng(c), story.def));
   }
-  if (forceGenerals || !c.missions.some(isGeneral)) {
-    c.missions = c.missions.filter((m) => !isGeneral(m)).concat(generateGeneralMissions(c));
+  if (forceGenerals) {
+    c.missions = c.missions.filter((m) => !isLegacyGeneral(m) && m.origin !== 'abduction').concat(generateGeneralMissions(c));
   }
 }
 
@@ -119,59 +112,19 @@ function randSeed(rng: Rng): number {
   return Math.floor(rng.next() * 4294967296) >>> 0;
 }
 
-/** 일반 미션(기본 3개). 종류는 SUPPORTED_MISSION_KINDS 안에서 되도록 겹치지 않게, 지역은 서로 다른 권역에서 고른다. */
+/** 납치 3곳 묶음 (전략층 04 3.6). 위성 없는 지역 중 서로 다른 권역의 3곳, 종류는 SUPPORTED_MISSION_KINDS 안에서 겹치지 않게 */
 export function generateGeneralMissions(c: CampaignState): MissionOffer[] {
-  const rng = nextRng(c);
-  const [min, max] = GENERAL_MISSIONS.count;
-  const count = randInt(rng, min, max);
-  const kinds = rng.shuffle(SUPPORTED_MISSION_KINDS);
-  const areas = rng.shuffle(AREAS);
-  const out: MissionOffer[] = [];
-  for (let i = 0; i < count; i++) {
-    const kind = kinds[i % kinds.length];
-    const difficulty = generalDifficulty(c, rng);
-    out.push({
-      id: `op_${c.nextMissionSerial}`,
-      kind,
-      title: `${pick(rng, OPERATION_NAME_PARTS.first)} ${pick(rng, OPERATION_NAME_PARTS.second)} 작전`,
-      region: pickRegion(rng, areas[i % areas.length].id, out),
-      difficulty,
-      story: false,
-      rewards: generalRewards(kind, difficulty),
-      threatOnIgnore: GENERAL_MISSIONS.threatOnIgnore[difficulty - 1],
-      seed: randSeed(rng),
-    });
-    c.nextMissionSerial += 1;
-  }
-  return out;
+  return createAbductionGroup(c);
 }
 
-/** 권역 안에서 아직 쓰지 않은 지역 하나 (권역이 다 찼으면 전체에서 고른다) */
-function pickRegion(rng: Rng, area: string, used: readonly MissionOffer[]): string {
-  const free = REGIONS.filter((r) => !used.some((m) => m.region === r.name));
-  const inArea = free.filter((r) => r.area === area);
-  return pick(rng, inArea.length > 0 ? inArea : free).name;
-}
-
-/** 일반 미션 난이도 [잠정]: 스토리 진행 3챕터마다 +1, 30% 확률 +1, 위협도 6 이상이면 +1 (1~3) */
-function generalDifficulty(c: CampaignState, rng: Rng): 1 | 2 | 3 {
-  let d = 1 + Math.floor(c.storyProgress / 3);
-  if (rng.next() < 0.3) d += 1;
-  if (c.threat >= 6) d += 1;
-  return Math.min(3, Math.max(1, d)) as 1 | 2 | 3;
-}
-
+/** 지상 미션 보상 (종류별 기본값 × 난이도). 규칙 본체는 전략층 missionRewards */
 export function generalRewards(kind: MissionKind, difficulty: 1 | 2 | 3): Partial<Record<MaterialId, number>> {
-  const base = GENERAL_MISSIONS.rewardsPerDifficulty[kind];
-  const out: Partial<Record<MaterialId, number>> = {};
-  for (const m of MATERIAL_IDS) {
-    const v = base[m];
-    if (v) out[m] = v * difficulty;
-  }
-  if (difficulty >= GENERAL_MISSIONS.coreAtDifficulty && (kind === 'capture' || kind === 'eliminate')) {
-    out.core = (out.core ?? 0) + 1;
-  }
-  return out;
+  return missionRewards(kind, difficulty);
+}
+
+/** RunLaunch.threat (스폰 강도) = 외계 진척 단계 + 미션 난이도 (04 5.3) */
+export function launchThreat(c: CampaignState, offer: MissionOffer): number {
+  return alienStage(c) + offer.difficulty;
 }
 
 /** 미션 성공 시 더 받는 확장 재료 (일반 미션: 종류별 기본값 × 난이도). 스토리 미션의 보장 노획물은 StoryMissionDef.storyLoot */
@@ -188,7 +141,8 @@ export function missionExtraRewards(offer: MissionOffer): ResourceBag {
 // ─── 출격 ───────────────────────────────────────────────
 
 /**
- * 미션을 고르고 분대를 출격시킨다. 일반 미션이면 나머지 일반 미션은 사라지고 그 threatOnIgnore 합만큼 위협도가 오른다.
+ * 미션을 고르고 분대를 출격시킨다. 납치 묶음의 하나를 고르면 같은 묶음의 나머지는 사라지고 미대응 공포(지역 +2·권역 +1·방치)가
+ * 반영된다(04 3.3). 전략층 이전의 일반 미션이면 나머지 일반 미션은 그냥 사라진다. threatDelta 는 위협도 호환 값의 변화다.
  * 고른 미션은 목록에서 빠지고 activeMission 에 저장된다. 결과는 applyMissionReport 로 반영한다.
  * 분대: 1명 이상 squadSize 이하, 중복 없음, 모두 명단에 있고 출격 가능(ready).
  */
@@ -196,7 +150,7 @@ export function chooseMission(
   campaign: CampaignState,
   missionId: string,
   squadIds: readonly string[],
-): MetaResult<{ launch: RunLaunch; threatDelta: number }> {
+): MetaResult<{ launch: RunLaunch; threatDelta: number; strategyEvents: StrategyEvent[] }> {
   if (campaign.activeMission) return { ok: false, error: 'mission_in_progress' };
   const offer = campaign.missions.find((m) => m.id === missionId);
   if (!offer) return { ok: false, error: 'unknown_mission' };
@@ -209,27 +163,28 @@ export function chooseMission(
     if (s.status !== 'ready') return { ok: false, error: 'soldier_unavailable' };
   }
   const c = structuredClone(campaign);
-  let threatDelta = 0;
-  if (isGeneral(offer)) {
-    const ignored = c.missions.filter((m) => isGeneral(m) && m.id !== missionId);
-    threatDelta = ignored.reduce((sum, m) => sum + m.threatOnIgnore, 0);
-    c.threat += threatDelta;
-    c.missions = c.missions.filter((m) => !isGeneral(m));
+  const threatBefore = c.threat;
+  const strategyEvents: StrategyEvent[] = [];
+  if (isLegacyGeneral(offer)) {
+    c.missions = c.missions.filter((m) => !isLegacyGeneral(m));
   } else {
     c.missions = c.missions.filter((m) => m.id !== missionId);
+    ignoreAbductionGroup(c, offer, strategyEvents);
   }
+  syncThreat(c);
+  const threatDelta = c.threat - threatBefore;
   c.activeMission = { offer: structuredClone(offer), squadIds: squadIds.slice() };
   const launch: RunLaunch = {
     mission: structuredClone(offer),
     squad: squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)),
-    threat: c.threat,
+    threat: launchThreat(c, offer),
   };
   // 훈련 과제·개량 공방 보정은 값이 있을 때만 넣는다 (선택 필드)
   const mods = foundryMods(c);
   const bleed = trainingEffects(c).bleedOutBonusSec + (mods.bleedOutBonusSec ?? 0);
   if (bleed > 0) mods.bleedOutBonusSec = bleed;
   if (Object.keys(mods).length > 0) launch.campaignMods = mods;
-  return { ok: true, campaign: c, launch, threatDelta };
+  return { ok: true, campaign: c, launch, threatDelta, strategyEvents };
 }
 
 /**
@@ -266,7 +221,8 @@ export function woundDuration(r: SoldierRunResult, reduction = 0): number {
  * - 생존: 출격 수·처치 수·사격·명중 수, 경험치(처치 상한 + 결과 보너스), 부상 기간, 진급(작전당 1계급).
  * - 자원: 성공이면 미션 보상 + 수거 자원, 철수면 수거 자원만, 전멸이면 없음.
  * - 연구 재료(applyLoot): 전멸이 아니면 런 노획 보고(유해·포로·노획 무기·맵 재료), 성공이면 확장 재료 보상과 스토리 보장 노획물.
- * - 위협도: 철수·전멸 시 상승, 일반 미션 성공 시 감소. 스토리 미션 성공이면 스토리 진행.
+ * - 공포(전략층): 납치·테러 결과와 외계 거점 습격 성공을 지역 공포에 반영한다. 위협도는 공포에서 다시 계산한 호환 값이다.
+ * - 스토리 미션 성공이면 스토리 진행.
  * - 연구: DAYS_PER_MISSION 일 진행. 미션 목록 갱신(관문 판정).
  */
 export function applyMissionReport(campaign: CampaignState, report: MissionReport): MetaResult<{ debrief: MissionDebrief }> {
@@ -305,6 +261,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     baseEvents: [],
     foundryCompleted: [],
     newContacts: [],
+    strategyEvents: [],
     threatDelta: 0,
     storyAdvanced: false,
     campaignComplete: false,
@@ -384,24 +341,18 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   debrief.materials = income;
   applyLoot(c, report, offer, debrief);
 
-  // 5) 위협도 (0 미만으로 내려가지 않는다)
-  const rawDelta =
-    report.outcome === 'aborted' ? THREAT.onAborted
-    : report.outcome === 'failed' ? THREAT.onFailed
-    : offer.story ? 0
-    : THREAT.onGeneralSuccess;
-  const before = c.threat;
-  c.threat = Math.max(0, c.threat + rawDelta);
-  debrief.threatDelta = c.threat - before;
-
-  // 6) 스토리
+  // 5) 스토리
+  const threatBefore = c.threat;
+  const storyDef = offer.story ? STORY_MISSIONS.find((d) => d.chapterId === offer.chapterId) : undefined;
   if (offer.story && report.outcome === 'success') {
-    const def = STORY_MISSIONS.find((d) => d.chapterId === offer.chapterId);
-    if (def && def.number > c.storyProgress) {
-      c.storyProgress = def.number;
+    if (storyDef && storyDef.number > c.storyProgress) {
+      c.storyProgress = storyDef.number;
       debrief.storyAdvanced = true;
     }
   }
+
+  // 6) 공포 (04 3.3): 납치 성공 −2 / 실패 +1, 테러 성공 −2·권역 −1 / 실패 지역 이탈, 외계 거점 습격(챕터 6) 성공 전 지역 −2
+  missionResultPanic(c, offer, report.outcome, storyDef?.number ?? null, debrief.strategyEvents);
 
   // 7) 연구(작전 1회 = DAYS_PER_MISSION 일), 기록, 목록
   const days = advanceCampaignDays(c, DAYS_PER_MISSION);
@@ -409,10 +360,13 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   debrief.baseEvents = days.baseEvents;
   debrief.foundryCompleted = days.foundryCompleted;
   debrief.newContacts = days.newContacts;
+  debrief.strategyEvents.push(...days.strategyEvents);
   c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });
   if (c.log.length > LOG_LIMIT) c.log.splice(0, c.log.length - LOG_LIMIT);
   c.activeMission = null;
   refreshMissions(c, false);
+  syncThreat(c);
+  debrief.threatDelta = c.threat - threatBefore;
   debrief.campaignComplete = campaignComplete(c);
   return { ok: true, campaign: c, debrief };
 }

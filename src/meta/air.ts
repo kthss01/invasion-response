@@ -1,7 +1,8 @@
 // 요격기·비행체 접촉·공중전 결과 (전략층 설계 04 4.2~4.11, 5.3). 결정적이며 무작위는 시드에서만 만든다.
 // - 시작 요격기 2기, 접촉은 달마다 시드로 2~4기를 미리 정해 두고 그날이 되면 나타난다(rngCounter 를 쓰지 않는다).
 // - 출격: airLaunchFor(접촉, 요격기) → AirLaunch. 결과: applyAirReport(AirReport) → 수리·손실·복무 기록·추락지 미션.
-// - 시간: 하루마다 요격기 수리, 접촉 만료(놓치면 위협도 +1), 새 접촉, 추락지 미션 만료 (advanceAirDay, src/meta/base.ts 가 부른다).
+// - 시간: 하루마다 요격기 수리, 접촉 만료(놓치면 그 지역 공포 +2), 새 접촉(지역·탐지는 전략층 placeContact), 추락지 미션 만료
+//   (advanceAirDay, src/meta/base.ts 가 부른다). 공포는 전략층(src/meta/strategy)이 정하고 위협도는 그 호환 값이다.
 import { HULLS, airRepairAfter } from '../content/aircraft';
 import {
   AIR_REPAIR_FOUNDRY_MUL,
@@ -18,6 +19,8 @@ import { Rng } from '../core/rng';
 import type { AirLaunch, AirReport, InterceptorRecord, MissionOffer, ResourceBag, UfoClass } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
 import { mixSeed, nextRng, randInt } from './random';
+import { contactExpired, contactResult, placeContact, strategyAlienStage, syncThreat } from './strategy';
+import type { StrategyEvent } from './strategy';
 import type { CampaignState, InterceptorLoss, MetaResult, UfoContactState } from './types';
 
 const INTERCEPTOR_SALT = 0x51a7e;
@@ -65,11 +68,9 @@ export function readyInterceptors(c: CampaignState): InterceptorRecord[] {
 
 // ─── 외계 진척과 접촉 ─────────────────────────────────────
 
-/** 외계 진척 단계 = 경과 개월 + 외계 거점 습격 후 +1 (04 5.3), 0~8 */
+/** 외계 진척 단계 = 경과 개월 + 외계 거점 습격 후 +1 (04 5.3), 0~8. 규칙 본체는 전략층 */
 export function alienStage(c: CampaignState): number {
-  const months = Math.floor(c.day / DAYS_PER_MONTH);
-  const nestBonus = c.storyProgress >= 6 ? 1 : 0;
-  return Math.min(ALIEN_STAGE_MAX, months + nestBonus);
+  return strategyAlienStage(c);
 }
 
 /** 이 단계에 일반 접촉으로 나올 수 있는 비행체 등급 */
@@ -89,9 +90,9 @@ export function contactSchedule(seed: number, month: number, storyBonus = 0): { 
   return days.map((day) => ({ day, ufoClass: classes[Math.floor(rng.next() * classes.length)] }));
 }
 
-/** 지금 요격할 수 있는 접촉 */
+/** 지금 요격할 수 있는 접촉 (탐지한 것만. 위성 없는 지역의 비행체는 보이지 않는다, 04 3.4 ②) */
 export function activeContacts(c: CampaignState): UfoContactState[] {
-  return c.contacts.filter((k) => k.endsDay >= c.day);
+  return c.contacts.filter((k) => k.endsDay >= c.day && k.detected !== false);
 }
 
 // ─── 출격과 결과 ───────────────────────────────────────────
@@ -131,8 +132,9 @@ export interface AirDebrief {
  * 공중전 결과를 반영한다.
  * - 귀환: 내구 = hullAfter, 정비는 airRepairAfter(격납고 정비 교범이 켜져 있으면 ×0.7, 올림, 최소 1일).
  * - 손실: 명단에서 빼고 격납고 추모 기록에 남긴다. 접촉은 이탈처럼 남는다.
- * - 격추: 격추 수 +1, 접촉 제거, 위협도 −1, 추락지 회수 미션 추가(대응 시한·부품 보존 비율).
- * - 이탈·철수: 접촉의 보스 남은 HP 비율을 저장한다(접촉 창이 남아 있으면 다른 요격기로 재교전).
+ * - 격추: 격추 수 +1, 접촉 제거, 그 지역 공포 −1·방치 해제, 추락지 회수 미션 추가(대응 시한·부품 보존 비율).
+ * - 이탈·철수·손실: 그 지역 공포 +1. 접촉의 보스 남은 HP 비율을 저장한다(접촉 창이 남아 있으면 다른 요격기로 재교전).
+ * - threatDelta 는 위협도 호환 값(공포에서 다시 계산)의 변화다.
  */
 export function applyAirReport(campaign: CampaignState, report: AirReport): MetaResult<{ debrief: AirDebrief }> {
   const ci = campaign.interceptors.findIndex((i) => i.id === report.interceptorId);
@@ -168,12 +170,14 @@ export function applyAirReport(campaign: CampaignState, report: AirReport): Meta
     debrief.repairDays = icpt.repairDays;
   }
 
+  const threatBefore = c.threat;
+  contactResult(c, contact, report.outcome === 'shotDown');
+  syncThreat(c);
+  debrief.threatDelta = c.threat - threatBefore;
   if (report.outcome === 'shotDown') {
     icpt.kills += 1;
     c.contacts.splice(ki, 1);
     c.ufosShotDown += 1;
-    debrief.threatDelta = Math.max(-c.threat, UFO_CONTACTS.threatOnShotDown);
-    c.threat += debrief.threatDelta;
     if (report.crashSite) {
       const offer = crashOffer(c, contact.ufoClass, report.crashSite.missionKind, report.crashSite.expiresInHours, report.crashSite.salvageFrac);
       c.missions.push(offer);
@@ -226,10 +230,11 @@ export function crashSalvage(offer: MissionOffer): ResourceBag {
 // ─── 하루 진행 ─────────────────────────────────────────────
 
 /**
- * 하루 진행 (복사본에만, c.day 는 이미 오늘로 올라 있다): 요격기 정비, 놓친 접촉 만료(위협도 +1), 오늘 접촉 생성, 추락지 미션 만료.
- * 새로 나타난 접촉을 돌려준다.
+ * 하루 진행 (복사본에만, c.day 는 이미 오늘로 올라 있다): 요격기 정비, 접촉 만료(전략층 contactExpired: 공포·위성 사냥),
+ * 오늘 접촉 생성(전략층 placeContact: 지역·탐지·사냥선), 추락지 미션 만료. 새로 나타난 접촉 중 탐지한 것을 돌려준다.
+ * 납치·테러 미션의 시한은 전략층 하루 진행이 처리한다(미대응 공포).
  */
-export function advanceAirDay(c: CampaignState): UfoContactState[] {
+export function advanceAirDay(c: CampaignState, events: StrategyEvent[] = []): UfoContactState[] {
   for (const i of c.interceptors) {
     if (i.status === 'ready') continue;
     i.repairDays = Math.max(0, i.repairDays - 1);
@@ -240,17 +245,20 @@ export function advanceAirDay(c: CampaignState): UfoContactState[] {
   }
   const expired = c.contacts.filter((k) => k.endsDay < c.day);
   if (expired.length > 0) {
-    c.threat += expired.length * UFO_CONTACTS.threatOnEscape;
     c.contacts = c.contacts.filter((k) => k.endsDay >= c.day);
+    for (const k of expired) contactExpired(c, k, events);
   }
   const month = Math.floor(c.day / DAYS_PER_MONTH);
   const appeared: UfoContactState[] = [];
   contactSchedule(c.seed, month, c.storyProgress >= 6 ? 1 : 0).forEach((s, i) => {
     if (s.day !== c.day) return;
     const contact: UfoContactState = { id: `ufo_${month}_${i}`, ufoClass: s.ufoClass, bossHpFrac: 1, detectedDay: c.day, endsDay: c.day + UFO_CONTACTS.windowDays, engaged: false };
+    placeContact(c, contact);
     c.contacts.push(contact);
-    appeared.push(contact);
+    if (contact.detected !== false) appeared.push(contact);
   });
-  c.missions = c.missions.filter((m) => m.expiresAtHour === undefined || m.expiresAtHour > c.day * 24);
+  const strategyOwned = (m: MissionOffer): boolean => m.origin === 'abduction' || m.origin === 'terror';
+  c.missions = c.missions.filter((m) => strategyOwned(m) || m.expiresAtHour === undefined || m.expiresAtHour > c.day * 24);
+  syncThreat(c);
   return appeared;
 }

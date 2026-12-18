@@ -19,7 +19,8 @@ import type { CampaignState, FoundryJob, MetaResult } from './types';
 
 /** 06 임시 규칙: 전략층 인력이 들어오기 전 기술자 수 = 5 + 4 × 스토리 진행 [잠정] */
 export function staffEngineers(c: CampaignState): number {
-  return 5 + 4 * c.storyProgress;
+  // 06 임시 규칙 + 전략층 월간 보고로 받은 기술자(권역 위성 보상, 04 3.4 ⑥)
+  return 5 + 4 * c.storyProgress + (c.strategy?.engineersGained ?? 0);
 }
 
 /** 보유 기술자 총수 (공작동 보너스 포함) */

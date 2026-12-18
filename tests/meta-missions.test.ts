@@ -1,7 +1,8 @@
-// 미션 목록, 출격(RunLaunch), 작전 결과 반영(경험치·부상·전사·자원·위협도·스토리·연구).
+// 미션 목록, 출격(RunLaunch), 작전 결과 반영(경험치·부상·전사·자원·공포·스토리·연구).
 import { describe, expect, it } from 'vitest';
 import { RANK_XP } from '../src/content/classes';
-import { STORY_MISSIONS, THREAT, findRegionByName } from '../src/content/missions';
+import { STORY_MISSIONS } from '../src/content/missions';
+import { PANIC, areaOfRegion } from './strategy-helpers';
 import type { MissionReport, SoldierRunResult } from '../src/squad/contract';
 import {
   MISSION_XP,
@@ -16,7 +17,8 @@ import {
   woundDuration,
   type CampaignState,
 } from '../src/meta';
-import { refreshMissions } from '../src/meta/missions';
+import { generateGeneralMissions, refreshMissions } from '../src/meta/missions';
+import { legacyThreat, regionState } from '../src/meta/strategy';
 import { err, ok, rich, withFacilities } from './meta-helpers';
 
 function squadOf(c: CampaignState, n = 4): string[] {
@@ -34,34 +36,57 @@ function report(c: CampaignState, outcome: MissionReport['outcome'], per: Partia
   };
 }
 
+/** 고를 미션이 없으면 납치 묶음을 하나 만들어 넣는다 (납치는 월 2회 일정으로만 생기므로 테스트용) */
+function withOffer(c: CampaignState): CampaignState {
+  if (c.missions.length > 0) return c;
+  const out = structuredClone(c);
+  out.missions.push(...generateGeneralMissions(out));
+  return out;
+}
+
 function launchStory(c: CampaignState, n = 4) {
   const story = c.missions.find((m) => m.story)!;
   return ok(chooseMission(c, story.id, squadOf(c, n)));
 }
 
 describe('작전실: 미션 선택', () => {
-  it('일반 미션을 고르면 나머지 일반 미션이 사라지고 위협도가 오른다', () => {
+  it('납치 묶음 하나를 고르면 나머지는 사라지고 그 지역 공포 +2·같은 권역 +1·방치 (04 3.3)', () => {
     const c = newCampaign(21);
-    const generals = c.missions.filter((m) => !m.story);
-    const chosen = generals[0];
-    const ignoredThreat = generals.slice(1).reduce((s, m) => s + m.threatOnIgnore, 0);
+    const group = c.missions.filter((m) => m.origin === 'abduction');
+    const [chosen, ...ignored] = group;
     const r = ok(chooseMission(c, chosen.id, squadOf(c)));
-    expect(r.threatDelta).toBe(ignoredThreat);
-    expect(r.campaign.threat).toBe(ignoredThreat);
     expect(listMissions(r.campaign).every((m) => m.story)).toBe(true);
+    for (const m of ignored) {
+      const reg = regionState(r.campaign.strategy, m.regionId)!;
+      expect(reg.panic).toBe(PANIC.start + PANIC.abductionIgnored);
+      expect(reg.neglected).toBe(true);
+      const area = areaOfRegion(m.regionId!);
+      for (const other of r.campaign.strategy.regions.filter((x) => x.id !== m.regionId && areaOfRegion(x.id) === area)) {
+        expect(other.panic).toBe(PANIC.start + PANIC.abductionIgnoredArea);
+      }
+    }
+    expect(regionState(r.campaign.strategy, chosen.regionId)!.panic).toBe(PANIC.start);
+    expect(r.strategyEvents.filter((e) => e.kind === 'missionIgnored')).toHaveLength(ignored.length);
+    expect(r.campaign.threat).toBe(legacyThreat(r.campaign.strategy));
+    expect(r.threatDelta).toBe(r.campaign.threat - c.threat);
     expect(r.campaign.activeMission?.offer.id).toBe(chosen.id);
     expect(r.launch.mission).toEqual(chosen);
-    expect(r.launch.threat).toBe(ignoredThreat);
+    // RunLaunch.threat = 외계 진척 단계(0) + 미션 난이도 (04 5.3)
+    expect(r.launch.threat).toBe(chosen.difficulty);
     expect(r.launch.squad.map((s) => s.id)).toEqual(squadOf(c));
   });
 
-  it('일반 미션은 3개, 서로 다른 권역의 지역에서 뜬다', () => {
+  it('납치는 3곳, 서로 다른 권역, 위성 없는 지역, 같은 묶음, 시한 4일', () => {
     for (let seed = 1; seed <= 30; seed++) {
-      const generals = newCampaign(seed).missions.filter((m) => !m.story);
-      expect(generals).toHaveLength(3);
-      const areas = generals.map((m) => findRegionByName(m.region)?.area);
+      const c = newCampaign(seed);
+      const group = c.missions.filter((m) => !m.story);
+      expect(group).toHaveLength(3);
+      expect(group.every((m) => m.origin === 'abduction' && m.groupId === group[0].groupId && m.expiresAtHour === 4 * 24)).toBe(true);
+      const areas = group.map((m) => areaOfRegion(m.regionId!));
       expect(areas.every((x) => x !== undefined)).toBe(true);
       expect(new Set(areas).size).toBe(3);
+      expect(group.every((m) => regionState(c.strategy, m.regionId)!.satellite === 'none')).toBe(true);
+      expect(group.every((m) => m.threatOnIgnore === PANIC.abductionIgnored)).toBe(true);
     }
   });
 
@@ -179,6 +204,7 @@ describe('작전 결과 반영', () => {
       c = r.campaign;
       const squad = c.roster.filter((x) => x.status === 'ready').slice(0, 4).map((x) => x.id);
       expect(squad).not.toContain(hurt);
+      c = withOffer(c);
       c = ok(chooseMission(c, c.missions[0].id, squad)).campaign;
       r = ok(applyMissionReport(c, report(c, 'success')));
       s = r.campaign.roster.find((x) => x.id === hurt)!;
@@ -187,11 +213,11 @@ describe('작전 결과 반영', () => {
     expect(r.debrief.recovered).toContain(hurt);
   });
 
-  it('철수: 수거 자원만, 위협도 상승, 스토리 그대로 / 전멸: 자원 없음, 위협도 더 상승', () => {
+  it('철수: 수거 자원만, 스토리 그대로 / 전멸: 자원 없음 (스토리 작전은 공포를 바꾸지 않는다)', () => {
     let c = launchStory(newCampaign(61)).campaign;
     const a = ok(applyMissionReport(c, report(c, 'aborted', {}, { alloy: 4 })));
     expect(a.debrief.materials).toEqual({ alloy: 4 });
-    expect(a.campaign.threat).toBe(THREAT.onAborted);
+    expect(a.campaign.strategy.regions.map((r) => r.panic)).toEqual(c.strategy.regions.map((r) => r.panic));
     expect(a.campaign.storyProgress).toBe(0);
     expect(a.debrief.xpGained[c.activeMission!.squadIds[0]]).toBe(10 + MISSION_XP.bonus.aborted);
     expect(a.campaign.missions.find((m) => m.story)?.chapterId).toBe('ch1-first-signal'); // 재도전 가능
@@ -200,21 +226,20 @@ describe('작전 결과 반영', () => {
     const all = Object.fromEntries(c.activeMission!.squadIds.map((id) => [id, { outcome: 'kia' as const }]));
     const f = ok(applyMissionReport(c, report(c, 'failed', all, { sample: 50 })));
     expect(f.debrief.materials).toEqual({});
-    expect(f.campaign.threat).toBe(THREAT.onAborted + THREAT.onFailed);
     expect(f.campaign.memorial).toHaveLength(4);
     expect(f.campaign.roster).toHaveLength(a.campaign.roster.length - 4);
   });
 
-  it('일반 미션 성공은 위협도를 1 낮추고, 종류별 확장 재료(포획: 파편)를 준다', () => {
+  it('납치 성공은 그 지역 공포를 2 낮추고(0 아래로는 안 감), 종류별 확장 재료(포획: 파편)를 준다 / 실패는 +1·방치', () => {
     let c = newCampaign(73);
     c.missions = c.missions.map((m) => (m.story ? m : { ...m, kind: 'capture' as const }));
     const g = c.missions.find((m) => !m.story)!;
+    regionState(c.strategy, g.regionId)!.panic = 3;
     c = ok(chooseMission(c, g.id, squadOf(c))).campaign;
-    const threat = c.threat;
-    expect(threat).toBeGreaterThan(0);
     const r = ok(applyMissionReport(c, report(c, 'success')));
-    expect(r.campaign.threat).toBe(threat + THREAT.onGeneralSuccess);
-    expect(r.debrief.threatDelta).toBe(THREAT.onGeneralSuccess);
+    expect(regionState(r.campaign.strategy, g.regionId)!.panic).toBe(3 + PANIC.abductionSuccess);
+    expect(r.campaign.threat).toBe(legacyThreat(r.campaign.strategy));
+    expect(r.debrief.threatDelta).toBe(r.campaign.threat - c.threat);
     expect(r.debrief.loot).toEqual({ fragment: 2 * g.difficulty });
     expect(r.campaign.stores.fragment).toBe(2 * g.difficulty);
   });
@@ -243,17 +268,19 @@ describe('작전 결과 반영', () => {
     expect(launchStory(c).launch.campaignMods).toEqual({ bleedOutBonusSec: 10 });
   });
 
-  it('일반 미션을 다 쓰면 새 일반 미션이 생긴다', () => {
+  it('납치 실패(철수)는 그 지역 공포 +1·방치, 납치를 다 써도 바로 새로 생기지 않는다(월 2회 일정)', () => {
     let c = newCampaign(71);
     const g = c.missions.find((m) => !m.story)!;
     c = ok(chooseMission(c, g.id, squadOf(c))).campaign;
     expect(c.missions.some((m) => !m.story)).toBe(false);
-    const r = ok(applyMissionReport(c, report(c, 'success')));
-    const generals = r.campaign.missions.filter((m) => !m.story);
-    expect(generals.length).toBeGreaterThanOrEqual(2);
-    expect(generals.every((m) => m.id !== g.id)).toBe(true);
+    const r = ok(applyMissionReport(c, report(c, 'aborted')));
+    const reg = regionState(r.campaign.strategy, g.regionId)!;
+    expect(reg.panic).toBe(PANIC.start + PANIC.abductionFailed);
+    expect(reg.neglected).toBe(true);
+    // 작전 기간(3일) 안에 일정 납치가 없었다면 새 납치는 없다
+    const scheduled = r.debrief.strategyEvents.some((e) => e.kind === 'abduction');
+    expect(r.campaign.missions.some((m) => m.origin === 'abduction')).toBe(scheduled);
     expect(r.debrief.storyAdvanced).toBe(false);
-    expect(Object.keys(r.debrief.materials).length).toBeGreaterThan(0);
   });
 
   it('작전 1회 = 3일만큼 연구가 진행되어 디브리핑에 완료가 뜬다', () => {
@@ -322,6 +349,7 @@ describe('작전 결과 반영', () => {
     const play = (): string => {
       let c = newCampaign(123);
       for (let i = 0; i < 6; i++) {
+        c = withOffer(c);
         const m = c.missions[c.missions.length - 1];
         c = ok(chooseMission(c, m.id, squadOf(c))).campaign;
         c = ok(applyMissionReport(c, report(c, 'success', {}, { sample: 3 }))).campaign;
