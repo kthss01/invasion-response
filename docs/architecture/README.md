@@ -1,6 +1,8 @@
 # Survivors Lab 기술 설계
 상태: 기술 기준 제안 (기획 초안·QA 연계 확인) · 작성: 2026-12-18 · 대상: 웹 브라우저 / GitHub Pages
 
+> 최신 사용자 결정(2026-12-18): [외계인 침공 / 2D 뱀서류](../decisions/2026-12-18-alien-invasion-2d.md). 아래의 주제 미정 기록은 설계 당시 상태다. 기존 TS/Canvas 2D/Vite를 유지하는 [다음 테마 작업 명세](../tasks/02-alien-invasion-2d-theme.md)를 참고한다. 3D 엔진·모델 런타임 도입이 필요한 작업이 아니다.
+
 ## 목적과 확인한 범위
 - 사용자 요청: 탑다운 생존 액션(뱀서류 장르), TypeScript·Phaser·Canvas 비교, GitHub Pages 배포, ChatGPT가 설계하고 Claude Code가 구현.
 - 최신 문서 스냅샷 5d628cb에서 [로드맵](../planning/ROADMAP.md), [게임 기획 초안](../design/00-design-brief.md), [레퍼런스 분석](../research/reference-analysis.md), 공통 AGENTS.md/CLAUDE.md/WORKFLOW.md를 확인했다. 기획은 PC 브라우저, 5~6분, 300초 보스, 360초 제한, 1 캐릭터/3 일반 적/1 보스/3 무기/3 패시브/1 스테이지를 제안(미승인). 기술 기반은 이 제안의 범위를 모두 지원하되 실제 수치·콘텐츠·테마는 승인 전 임시 값이다.
