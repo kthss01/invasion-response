@@ -73,6 +73,10 @@ export interface ChapterDef {
   number: number;
   title: string; // [잠정] 임시 제목
   briefing: readonly string[]; // 작전 전 브리핑 문장들
+  /** 작전 선택·브리핑에 보일 목표 한 줄 요약 */
+  summary?: string;
+  /** 작전 후 디브리핑 문장들 (성공/실패) */
+  debrief?: { victory: readonly string[]; defeat: readonly string[] };
   objective: ObjectiveDef;
   /** 제한 시간(초). 생략하면 balance.run.timeLimit */
   timeLimit?: number;
@@ -98,6 +102,12 @@ export const CHAPTERS: readonly ChapterDef[] = [
       '초동 대응 요원으로서 현장을 지키고 접근하는 대형 개체를 격파하라.',
       '지원은 없다. 버텨라.',
     ],
+    summary: '5:00에 나타나는 침공 지휘체를 6:00 전에 제거', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['지휘체의 잔해에서 미지의 에너지 시료를 확보했다.', '본부는 시료 분석에 착수한다. 다음 작전 지역이 지정되었다.'],
+      defeat: ['현장을 지키지 못했다. 군집은 도시 안쪽으로 퍼지고 있다.', '전열을 정비해 다시 투입한다.'],
+    },
     objective: { kind: 'survive' },
     boss: { enabled: true }, // 시각은 balance.run.bossTime (현행 300초)
     radio: [
@@ -117,6 +127,12 @@ export const CHAPTERS: readonly ChapterDef[] = [
       '잔해를 모두 수거한 뒤 후송 지점으로 이동하라.',
       '잔해에서 나오는 신호가 놈들을 끌어들이고 있다.',
     ],
+    summary: '흩어진 잔해 5개를 모두 회수하고 후송 지점에 도착 (5:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['회수한 잔해에서 처음 보는 합금이 확인되었다.', '장비 연구가 가능해졌다. 그리고 잔해 속에서 낯선 지휘 신호가 잡혔다.'],
+      defeat: ['잔해 회수에 실패했다. 놈들이 현장을 정리해 버렸다.', '다른 추락 지점을 찾아 다시 투입한다.'],
+    },
     objective: {
       kind: 'recover',
       debrisCount: 5, // [잠정]
@@ -156,6 +172,12 @@ export const CHAPTERS: readonly ChapterDef[] = [
       '처치하지 말고 무력화한 뒤, 확보될 때까지 곁을 지켜라.',
       '놈이 사라지면 근거지의 단서도 사라진다.',
     ],
+    summary: '지휘 개체의 보호막을 벗기고 무력화한 뒤 곁에서 5초 확보 (5:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['확보한 개체를 기지로 이송해 심문했다.', '놈들의 지상 거점 좌표 일부를 알아냈다. 다음 작전은 역추적이다.'],
+      defeat: ['지휘 개체를 놓쳤다. 신호는 다시 잠잠해졌다.', '다음 신호를 기다려 재투입한다.'],
+    },
     objective: {
       kind: 'capture',
       spawnTime: 60, // [잠정]

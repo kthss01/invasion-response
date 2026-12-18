@@ -1,0 +1,122 @@
+/* 작전(챕터) 화면과 런 중 목표 HUD·무전. 공용 변수·.screen/.panel/.buttons 는 style.css 것을 쓴다. */
+
+/* ---------- 작전 선택 ---------- */
+.op-list {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.op-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 240px;
+  min-height: 180px;
+  padding: 16px;
+  text-align: left;
+  background: #141b26;
+}
+
+.op-key {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.op-no {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.op-name {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.op-desc {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ---------- 브리핑·디브리핑 본문 ---------- */
+.op-text {
+  max-width: 560px;
+  margin: 0 auto 14px;
+  text-align: left;
+  line-height: 1.7;
+}
+
+.op-text p {
+  margin: 0 0 6px;
+}
+
+.op-goal {
+  max-width: 560px;
+  margin: 0 auto 22px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  background: rgba(79, 180, 255, 0.08);
+  text-align: left;
+  font-weight: 700;
+}
+
+/* ---------- 런 중 목표 한 줄 ---------- */
+.op-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000;
+}
+
+.op-objective {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 70vw);
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.op-objective-bar {
+  height: 5px;
+  margin: 5px auto 3px;
+  width: 70%;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.op-objective-fill {
+  height: 100%;
+  width: 0;
+  background: #ffd166;
+}
+
+/* ---------- 무전 ---------- */
+.op-radio {
+  position: absolute;
+  left: 12px;
+  bottom: 64px;
+  max-width: min(420px, 60vw);
+  padding: 8px 12px;
+  background: rgba(10, 22, 16, 0.82);
+  border: 1px solid #2f6b4a;
+  border-left: 3px solid var(--good);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.op-radio-head {
+  color: var(--good);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}

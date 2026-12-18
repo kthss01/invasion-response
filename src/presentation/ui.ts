@@ -20,6 +20,7 @@ export interface UiCallbacks {
   onTitle(): void;
   onChoose(index: number): void;
   onPause(): void;
+  onCampaign?(): void; // 작전 선택 화면 (campaignUi.ts)
 }
 
 export type ScreenId = 'title' | 'levelup' | 'pause' | 'result' | null;
@@ -117,6 +118,7 @@ export class Ui {
     startBtn.addEventListener('click', () => this.cb.onStart());
     const tb = el('div', 'buttons');
     tb.append(startBtn);
+    if (cb.onCampaign) tb.append(Object.assign(el('button', undefined, '작전 선택 (C)'), { onclick: () => cb.onCampaign?.() }));
     tp.append(
       el('h1', undefined, GAME_TITLE),
       el('p', 'subtitle tagline', GAME_SUBTITLE),
@@ -215,7 +217,7 @@ export class Ui {
 
     const run = state.balance.run;
     setText(this.timerMain, formatTime(state.time));
-    if (state.time < run.bossTime) {
+    if (state.chapter.boss.enabled && state.time < run.bossTime) {
       setText(this.timerSub, `${ENEMY_NAMES.boss} 출현까지 ${formatTime(run.bossTime - state.time)}`);
     } else {
       setText(this.timerSub, `제한 시간 ${formatTime(run.timeLimit - state.time)}`);

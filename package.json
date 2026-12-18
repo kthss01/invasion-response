@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke.mjs",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
     "test:e2e": "node scripts/e2e.mjs",
+    "test:e2e:chapters": "node scripts/e2e-chapters.mjs",
     "validate:content": "vitest run tests/balance.test.ts",
     "perf": "node scripts/perf.mjs",
     "lint": "eslint .",

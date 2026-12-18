@@ -3,10 +3,10 @@
 import type { App } from '../app/app';
 import { createEnemy } from '../simulation/enemies';
 import { chooseUpgrade } from '../simulation/progression';
-import { BALANCE, type EnemyKind } from '../content/balance';
+import type { EnemyKind } from '../content/balance';
 import { CHAPTERS, findChapter } from '../content/chapters';
 import { step } from '../simulation/simulation';
-import { createRunState, type RunState } from '../simulation/state';
+import type { RunState } from '../simulation/state';
 
 /** 목표 상태 요약 (엔티티 참조를 직렬화 가능한 값으로 바꾼다) */
 function objectiveSummary(s: RunState) {
@@ -25,14 +25,13 @@ export function installDebugHooks(app: App): void {
   const hooks = {
     app,
     /**
-     * [잠정] 지정 챕터로 런을 시작한다(챕터 UI 연결 전 검증용). 화면 흐름은 일반 시작과 같고 상태만 교체한다.
+     * 지정 챕터로 작전 런을 바로 시작한다(브리핑 생략, 결과는 디브리핑).
      * id 는 챕터 id(예: 'ch2-crash-site') 또는 번호(2). 알 수 없으면 false.
      */
     startChapter(id: string | number, seed = 1): boolean {
       const chapter = typeof id === 'number' ? CHAPTERS.find((c) => c.number === id) : findChapter(id);
       if (!chapter) return false;
-      app.startRun(seed);
-      app.state = createRunState(seed, BALANCE, chapter);
+      app.startRun(seed, chapter, true);
       return true;
     },
     /** 시뮬레이션을 seconds 만큼 즉시 진행. 레벨업 선택이나 종료가 발생하면 멈춘다. */

@@ -40,6 +40,7 @@ jobs:
           sleep 1
           node scripts/smoke.mjs http://localhost:4173/survivors-lab/
           node scripts/e2e.mjs http://localhost:4174/survivors-lab/
+          node scripts/e2e-chapters.mjs http://localhost:4174/survivors-lab/
       - name: Pages 아티팩트 업로드
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5

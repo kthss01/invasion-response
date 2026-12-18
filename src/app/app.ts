@@ -1,6 +1,8 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
 import { BALANCE } from '../content/balance';
+import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters';
 import { ENEMY_NAMES } from '../content/content';
+import { CampaignUi } from '../presentation/campaignUi';
 import { Renderer } from '../presentation/renderer';
 import { Ui } from '../presentation/ui';
 import { chooseUpgrade } from '../simulation/progression';
@@ -17,8 +19,15 @@ export interface FrameMetrics {
   droppedFrames: number; // 최대 스텝 제한에 걸린 프레임 수
 }
 
-/** 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다. */
-export type AppMode = 'title' | 'run' | 'paused' | 'result';
+/** 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다. select·briefing 은 작전(챕터) 흐름. */
+export type AppMode = 'title' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
+
+const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
+const NUMPAD = ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7'];
+
+function randomSeed(): number {
+  return (Math.random() * 2 ** 32) >>> 0;
+}
 
 const MAX_FRAME = 0.1; // 한 프레임에서 처리할 최대 실제 시간 (탭 복귀 시 폭발적 catch-up 방지)
 const MAX_STEPS = 5; // 한 프레임 최대 고정 스텝 수 (docs/architecture/02-game-simulation.md)
@@ -27,6 +36,11 @@ export class App {
   mode: AppMode = 'title';
   metrics: FrameMetrics | null = null;
   state: RunState | null = null;
+  /** 현재(또는 마지막으로 고른) 작전 */
+  chapter: ChapterDef = DEFAULT_CHAPTER;
+  /** 작전 선택 흐름으로 시작한 런이면 true (결과를 디브리핑으로 보여준다). 타이틀의 "시작"은 false. */
+  campaignRun = false;
+  private campaign: CampaignUi;
   /** 검증 훅에서 스프라이트 상태를 확인할 수 있도록 읽기 전용 공개 */
   readonly renderer: Renderer;
   private ui: Ui;
@@ -47,6 +61,16 @@ export class App {
       onTitle: () => this.toTitle(),
       onPause: () => this.pause(),
       onChoose: (i) => this.choose(i),
+      onCampaign: () => this.toChapters(),
+    });
+    this.campaign = new CampaignUi(uiRoot, {
+      onPick: (c) => this.toBriefing(c),
+      onLaunch: () => this.launchChapter(),
+      onBack: () => (this.mode === 'briefing' ? this.toChapters() : this.toTitle()),
+      onRetry: () => this.startRun(randomSeed(), this.chapter, true),
+      onNext: () => this.toNextChapter(),
+      onChapters: () => this.toChapters(),
+      onTitle: () => this.toTitle(),
     });
     this.input.onAction((code) => this.handleKey(code));
 
@@ -64,24 +88,75 @@ export class App {
     requestAnimationFrame((t) => this.frame(t));
   }
 
-  startRun(seed = (Math.random() * 2 ** 32) >>> 0): void {
-    this.state = createRunState(seed);
+  /**
+   * 런 시작. 인수 없이 부르면 챕터 1(현행 규칙)로 바로 시작하는 기본 흐름이다.
+   * campaign 이 true 면 결과를 작전 디브리핑으로 보여준다.
+   */
+  startRun(seed = randomSeed(), chapter: ChapterDef = DEFAULT_CHAPTER, campaign = false): void {
+    this.chapter = chapter;
+    this.campaignRun = campaign;
+    this.state = createRunState(seed, BALANCE, chapter);
     this.renderer.reset();
     this.input.clear();
     this.accumulator = 0;
     this.mode = 'run';
     this.ui.show(null);
+    this.campaign.show(null);
     this.ui.hideBanner();
+    this.campaign.hideRadio();
     this.ui.setHudVisible(true);
+    this.campaign.setHudVisible(true);
     this.ui.updateHud(this.state);
+    this.campaign.updateHud(this.state);
   }
 
   toTitle(): void {
     this.state = null;
     this.mode = 'title';
     this.ui.setHudVisible(false);
+    this.campaign.setHudVisible(false);
     this.ui.hideBanner();
+    this.campaign.show(null);
     this.ui.show('title');
+  }
+
+  /** 작전 선택 화면 (진행 저장 없이 챕터 1~3 모두 열림) */
+  toChapters(): void {
+    this.state = null;
+    this.mode = 'select';
+    this.input.clear();
+    this.ui.setHudVisible(false);
+    this.campaign.setHudVisible(false);
+    this.ui.hideBanner();
+    this.ui.show(null);
+    this.campaign.show('select');
+  }
+
+  toBriefing(chapter: ChapterDef): void {
+    this.chapter = chapter;
+    this.state = null;
+    this.mode = 'briefing';
+    this.input.clear();
+    this.ui.setHudVisible(false);
+    this.campaign.setHudVisible(false);
+    this.ui.show(null);
+    this.campaign.renderBriefing(chapter);
+    this.campaign.show('briefing');
+  }
+
+  launchChapter(): void {
+    if (this.mode !== 'briefing') return;
+    this.startRun(randomSeed(), this.chapter, true);
+  }
+
+  private nextChapter(): ChapterDef | null {
+    const i = CHAPTERS.indexOf(this.chapter);
+    return i >= 0 && i + 1 < CHAPTERS.length ? CHAPTERS[i + 1] : null;
+  }
+
+  private toNextChapter(): void {
+    const next = this.nextChapter();
+    if (next) this.toBriefing(next);
   }
 
   pause(): void {
@@ -117,8 +192,15 @@ export class App {
         this.mode = 'result';
         this.input.clear();
         this.ui.hideBanner();
-        this.ui.renderResult(state);
-        this.ui.show('result');
+        this.campaign.hideRadio();
+        if (this.campaignRun) {
+          this.ui.show(null); // 레벨업 등 기본 화면이 남지 않도록
+          this.campaign.renderDebrief(state, this.nextChapter() !== null);
+          this.campaign.show('debrief');
+        } else {
+          this.ui.renderResult(state);
+          this.ui.show('result');
+        }
       }
       return;
     }
@@ -151,6 +233,32 @@ export class App {
           this.startRun();
           return true;
         }
+        if (code === 'KeyC') {
+          this.toChapters();
+          return true;
+        }
+        return false;
+      case 'select': {
+        const i = Math.max(DIGITS.indexOf(code), NUMPAD.indexOf(code));
+        if (i >= 0 && i < CHAPTERS.length) {
+          this.toBriefing(CHAPTERS[i]);
+          return true;
+        }
+        if (code === 'Escape') {
+          this.toTitle();
+          return true;
+        }
+        return false;
+      }
+      case 'briefing':
+        if (code === 'Enter' || code === 'Space') {
+          this.launchChapter();
+          return true;
+        }
+        if (code === 'Escape') {
+          this.toChapters();
+          return true;
+        }
         return false;
       case 'paused':
         if (isPauseKey) {
@@ -180,7 +288,12 @@ export class App {
       }
       case 'result':
         if (code === 'Enter' || code === 'KeyR') {
-          this.startRun();
+          if (this.campaignRun) this.startRun(randomSeed(), this.chapter, true);
+          else this.startRun();
+          return true;
+        }
+        if (code === 'KeyN' && this.campaignRun && this.state?.outcome?.result === 'victory' && this.nextChapter()) {
+          this.toNextChapter();
           return true;
         }
         return false;
@@ -231,11 +344,16 @@ export class App {
       if (ev.type === 'bossSpawned') this.ui.showBanner(`⚠ ${ENEMY_NAMES.boss} 출현!`, 3);
     }
     this.renderer.handleEvents(state.events);
+    this.campaign.handleEvents(state.events);
     state.events.length = 0;
     // 레벨업 선택 중에는 세계와 함께 연출도 멈춘다 (선택 후 이어서 재생)
-    if (state.phase === 'playing') this.renderer.updateEffects(real);
+    if (state.phase === 'playing') {
+      this.renderer.updateEffects(real);
+      this.campaign.updateRadio(real);
+    }
     this.ui.updateBanner(real);
     this.ui.updateHud(state);
+    this.campaign.updateHud(state);
     this.syncPhase(state);
   }
 }

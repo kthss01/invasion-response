@@ -1,0 +1,162 @@
+// 작전(챕터) 흐름 E2E: 타이틀 → 작전 선택 → 브리핑 → 런(목표 HUD·무전) → 디브리핑 → 다음 작전 → 재도전.
+// E2E 전용 빌드(vite build --mode e2e)에서 검증 훅으로 시간을 앞당긴다. 기본 흐름(e2e.mjs)과 분리해 둔다.
+// 사용법: node scripts/e2e-chapters.mjs <URL> [스크린샷 폴더]
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const shotDir = process.argv[3];
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+}
+const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/chapters-${n}.png` });
+const snap = () => page.evaluate(() => window.__sl.snapshot());
+const heading = (name) => page.getByRole('heading', { name }).isVisible();
+const goalText = () => page.locator('.op-objective-text').textContent();
+const waitMode = (mode, timeout = 10000) => page.waitForFunction((m) => window.__sl.app.mode === m, mode, { timeout });
+
+await page.goto(url, { waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+
+// ---------- 타이틀 → 작전 선택 ----------
+check('타이틀에 작전 선택 버튼', await page.getByRole('button', { name: /작전 선택/ }).isVisible());
+await page.keyboard.press('KeyC');
+await page.waitForTimeout(150);
+check('작전 선택 화면', (await snap()).mode === 'select' && (await heading('작전 선택')) && (await page.locator('.op-card').count()) === 3);
+await shot('1-select');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+check('작전 선택 → Esc → 타이틀', (await snap()).mode === 'title');
+await page.getByRole('button', { name: /작전 선택/ }).click();
+await page.waitForTimeout(100);
+
+// ---------- 작전 2 브리핑 → 런 ----------
+await page.locator('.op-card').nth(1).click();
+await page.waitForTimeout(150);
+check('작전 2 브리핑', (await snap()).mode === 'briefing' && (await heading('추락 지점')));
+await shot('2-briefing');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(400);
+let s = await snap();
+check('작전 2 개시', s.mode === 'run' && s.chapter === 'ch2-crash-site' && (await page.evaluate(() => window.__sl.app.campaignRun)), JSON.stringify(s.objective));
+check('목표 HUD 한 줄', /잔해 회수 0 \/ 5/.test(await goalText()));
+check('무전 배너 표시', await page.locator('.op-radio:not(.hidden)').isVisible());
+check('기본 배너·화면과 겹치지 않음', (await page.locator('.banner:not(.hidden)').count()) === 0 && (await page.locator('.screen:not(.hidden)').count()) === 0);
+check('보스 없는 작전의 타이머 문구', /제한 시간/.test(await page.locator('.timer .sub').textContent()));
+
+// 원거리 개체 등장 구간까지 진행 후 적 탄·조준 확인
+const ranged = await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  st.player.hp = st.player.maxHp = 1e9;
+  sl.fastForwardAuto(130);
+  return { ranged: st.enemies.filter((e) => e.ranged).length, shots: st.enemyShots.length + st.stats.enemyShotsSkipped };
+});
+await page.waitForTimeout(300);
+check('원거리 사격 개체·적 탄', ranged.ranged > 0 && ranged.shots > 0, JSON.stringify(ranged));
+await shot('3-recover');
+
+// 잔해 회수 → 후송
+await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  for (const d of st.objective.debris) {
+    st.player.x = d.x;
+    st.player.y = d.y;
+    sl.fastForwardAuto(1 / 60);
+  }
+});
+await page.waitForTimeout(300);
+check('잔해 회수 후 후송 목표', /후송 지점으로 이동/.test(await goalText()), await goalText());
+await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  st.player.x = st.objective.extraction.x;
+  st.player.y = st.objective.extraction.y;
+  sl.fastForwardAuto(1 / 60);
+});
+await waitMode('result');
+await page.waitForTimeout(200);
+s = await snap();
+check('작전 2 성공 디브리핑', s.outcome?.reason === 'extracted' && (await heading('작전 성공')) && (await page.getByRole('button', { name: /다음 작전/ }).isVisible()));
+check('기본 결과 화면은 숨김', !(await heading('임무 성공')));
+await shot('4-debrief');
+
+// ---------- 다음 작전(3) ----------
+await page.keyboard.press('KeyN');
+await page.waitForTimeout(150);
+check('다음 작전 → 작전 3 브리핑', (await snap()).mode === 'briefing' && (await heading('사냥')));
+await page.getByRole('button', { name: /작전 개시/ }).click();
+await page.waitForTimeout(300);
+const cap = await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  st.player.hp = st.player.maxHp = 1e9;
+  sl.fastForwardAuto(61);
+  const t = st.objective.target;
+  return { spawned: !!t, shield: t?.elite?.shield ?? 0 };
+});
+await page.waitForTimeout(300);
+check('엘리트 등장·보호막', cap.spawned && cap.shield > 0, JSON.stringify(cap));
+check('목표 HUD: 무력화', /무력화/.test(await goalText()), await goalText());
+await shot('5-capture');
+const sup = await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  const t = st.objective.target;
+  // 실제 무기로 제압되도록: 다른 적 제거, 보호막 0·재생 끔, HP 는 임계값 바로 위, 사거리 안에 배치
+  for (const e of st.enemies) if (e !== t) e.alive = false;
+  t.elite.shield = 0;
+  t.elite.regenDelay = 1e9;
+  t.hp = t.captureHp + 1;
+  t.x = st.player.x + 120;
+  t.y = st.player.y;
+  for (let i = 0; i < 600 && !t.suppressed; i++) sl.fastForwardAuto(1 / 60);
+  return { suppressed: t.suppressed, alive: t.alive };
+});
+check('제압(처치 아님)', sup.suppressed && sup.alive, JSON.stringify(sup));
+await page.evaluate(() => window.__sl.fastForwardAuto(6));
+await waitMode('result');
+await page.waitForTimeout(200);
+s = await snap();
+check('작전 3 성공 (포획)', s.outcome?.reason === 'captured' && (await heading('작전 성공')));
+check('마지막 작전은 다음 작전 버튼 없음', !(await page.getByRole('button', { name: /다음 작전/ }).isVisible()));
+
+// 재도전: 같은 작전으로 초기화
+await page.keyboard.press('Enter');
+await page.waitForTimeout(300);
+s = await snap();
+check('재도전 = 같은 작전 처음부터', s.mode === 'run' && s.chapter === 'ch3-hunt' && s.time < 1 && s.kills === 0, JSON.stringify({ chapter: s.chapter, time: s.time }));
+
+// ---------- 실패 디브리핑 ----------
+await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+await waitMode('result');
+await page.waitForTimeout(150);
+check('실패 디브리핑', (await heading('작전 실패')) && !(await page.getByRole('button', { name: /다음 작전/ }).isVisible()));
+await page.getByRole('button', { name: '작전 선택' }).click();
+await page.waitForTimeout(150);
+check('디브리핑 → 작전 선택', (await snap()).mode === 'select');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+
+// ---------- 기본 시작은 여전히 챕터 1, 기본 결과 화면 ----------
+await page.keyboard.press('Enter');
+await page.waitForTimeout(300);
+s = await snap();
+check('타이틀 시작 = 챕터 1 기본 흐름', s.mode === 'run' && s.chapter === 'ch1-first-signal' && !(await page.evaluate(() => window.__sl.app.campaignRun)));
+await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+await waitMode('result');
+await page.waitForTimeout(150);
+check('기본 흐름 결과 = 임무 실패 화면', (await heading('임무 실패')) && !(await heading('작전 실패')));
+
+check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
+await browser.close();
+console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
+process.exit(failed ? 1 : 0);

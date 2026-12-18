@@ -1,0 +1,245 @@
+// 작전 목표·원거리 개체 표시 (Canvas 2D). renderer.ts 가 카메라 변환이 걸린 상태에서 두 번 호출한다.
+//  - drawObjectiveUnder: 바닥 표시물(후송 지점, 잔해, 확보 반경). 적보다 먼저 그린다.
+//  - drawObjectiveOver: 적 탄, 원거리 조준 예고, 엘리트 보호막·게이지, 화면 밖 목표 화살표. 적·탄 다음에 그린다.
+// 상태를 읽기만 하며, 애니메이션은 시뮬레이션 시간(time)을 쓴다. 색과 모양은 [잠정]이며 테마 확정 시 교체한다.
+import { ELITE_NAME } from '../content/campaignText';
+import type { Enemy, RunState } from '../simulation/state';
+
+const ACID = '#a6ff4d'; // 산성 사격체 표시색 [잠정]
+const GOAL = '#ffd166'; // 목표 표시색 [잠정]
+const EXTRACT = '#6cf08a';
+const SHIELD = '#7fd4ff';
+
+function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  // 음수 반지름은 예외를 던져 프레임 루프 전체를 멈추게 하므로 0 으로 막는다.
+  ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);
+}
+
+function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, size = 13): void {
+  ctx.font = `bold ${size}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
+  const o = state.objective;
+  ctx.save();
+  if (o.kind === 'recover') {
+    const ex = o.extraction;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3);
+    circle(ctx, ex.x, ex.y, ex.radius);
+    ctx.fillStyle = o.extractionOpen ? `rgba(108, 240, 138, ${0.1 + 0.08 * pulse})` : 'rgba(150, 160, 175, 0.06)';
+    ctx.fill();
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -time * 20;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = o.extractionOpen ? EXTRACT : 'rgba(150, 160, 175, 0.5)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+    label(ctx, o.extractionOpen ? '후송 지점' : '후송 지점 (잔해 회수 후 개방)', ex.x, ex.y - ex.radius - 14, o.extractionOpen ? EXTRACT : '#98a2b5');
+    for (const d of o.debris) {
+      if (d.collected) continue;
+      // 신호 고리 + 회전하는 잔해 조각
+      // 위상은 0~1 (음수 좌표에서도 음수가 되지 않도록 floor 사용 — % 는 부호를 유지한다)
+      const v = time * 0.8 + (d.x + d.y) * 0.001;
+      const ring = v - Math.floor(v);
+      circle(ctx, d.x, d.y, 14 + ring * 34);
+      ctx.strokeStyle = `rgba(255, 209, 102, ${0.6 * (1 - ring)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(time * 1.2);
+      ctx.fillStyle = '#c9b27a';
+      ctx.strokeStyle = GOAL;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(9, -2);
+      ctx.lineTo(4, 11);
+      ctx.lineTo(-8, 6);
+      ctx.lineTo(-10, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (o.kind === 'capture' && o.target && o.suppressed && !o.captured) {
+    const t = o.target;
+    const r = o.def.holdRadius;
+    circle(ctx, t.x, t.y, r);
+    ctx.fillStyle = 'rgba(255, 209, 102, 0.08)';
+    ctx.fill();
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -time * 16;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = GOAL;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function drawRangedMarks(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
+  for (const e of state.enemies) {
+    const r = e.ranged;
+    if (!e.alive || !r) continue;
+    // 원거리 개체 구분 표시: 산성색 고리 + 머리 위 점
+    circle(ctx, e.x, e.y, e.radius + 3);
+    ctx.strokeStyle = 'rgba(166, 255, 77, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    circle(ctx, e.x, e.y - e.radius - 6, 3);
+    ctx.fillStyle = ACID;
+    ctx.fill();
+    if (r.mode !== 'aim') continue;
+    const cfg = state.balance.ranged[r.kind];
+    const k = Math.min(1, r.timer / cfg.telegraphTime);
+    const len = Math.min(cfg.shotRange, 360);
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = `rgba(166, 255, 77, ${0.35 + 0.5 * k})`;
+    ctx.lineWidth = 2 + 2 * k;
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(e.x + r.dirX * len, e.y + r.dirY * len);
+    ctx.stroke();
+    ctx.restore();
+    const blink = Math.sin(time * 30) > 0 ? 1 : 0.6;
+    label(ctx, '!', e.x, e.y - e.radius - 18, `rgba(166, 255, 77, ${blink})`, 20);
+  }
+}
+
+function drawEnemyShots(ctx: CanvasRenderingContext2D, state: RunState): void {
+  for (const s of state.enemyShots) {
+    const sp = Math.hypot(s.vx, s.vy) || 1;
+    // 짧은 꼬리
+    ctx.strokeStyle = 'rgba(166, 255, 77, 0.35)';
+    ctx.lineWidth = s.radius * 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.x - (s.vx / sp) * s.radius * 3, s.y - (s.vy / sp) * s.radius * 3);
+    ctx.stroke();
+    circle(ctx, s.x, s.y, s.radius);
+    ctx.fillStyle = ACID;
+    ctx.fill();
+    circle(ctx, s.x, s.y, s.radius * 0.45);
+    ctx.fillStyle = '#f4ffe0';
+    ctx.fill();
+  }
+  ctx.lineCap = 'butt';
+}
+
+function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, ratio: number, color: string): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, 6);
+  ctx.fillStyle = color;
+  ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, ratio)), 4);
+}
+
+function drawElite(ctx: CanvasRenderingContext2D, state: RunState, t: Enemy, time: number): void {
+  const o = state.objective;
+  if (o.kind !== 'capture') return;
+  const el = t.elite;
+  const top = t.y - t.radius;
+  if (!t.suppressed) {
+    if (el && el.shieldMax > 0 && el.shield > 0) {
+      const k = el.shield / el.shieldMax;
+      circle(ctx, t.x, t.y, t.radius + 9);
+      ctx.fillStyle = `rgba(127, 212, 255, ${0.08 + 0.12 * k})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(127, 212, 255, ${0.4 + 0.5 * k})`;
+      ctx.lineWidth = 2 + Math.sin(time * 6) * 0.8;
+      ctx.stroke();
+    }
+    label(ctx, `◆ ${ELITE_NAME}`, t.x, top - 34, GOAL);
+    if (el && el.shieldMax > 0) bar(ctx, t.x, top - 24, 60, el.shield / el.shieldMax, SHIELD);
+    // HP 막대: 제압 임계값 위치에 눈금
+    const w = 60;
+    bar(ctx, t.x, top - 16, w, t.hp / t.maxHp, '#ff8a5c');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(t.x - w / 2 + (w * t.captureHp) / t.maxHp - 1, top - 18, 2, 8);
+    return;
+  }
+  // 제압: 정지 고리 + 확보 게이지(원호)
+  const k = o.holdTicks / o.holdTicksRequired;
+  ctx.save();
+  ctx.lineWidth = 5;
+  circle(ctx, t.x, t.y, t.radius + 12);
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(t.x, t.y, t.radius + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, k));
+  ctx.strokeStyle = GOAL;
+  ctx.stroke();
+  ctx.restore();
+  label(ctx, o.captured ? '확보 완료' : `무력화 — 확보 ${Math.floor(k * 100)}%`, t.x, top - 26, GOAL);
+}
+
+/** 화면 밖 목표를 가리키는 가장자리 화살표 (카메라가 플레이어 중심이라는 전제) */
+function drawPointer(ctx: CanvasRenderingContext2D, state: RunState, tx: number, ty: number, color: string, text: string): void {
+  const p = state.player;
+  const halfW = state.balance.world.viewWidth / 2 - 36;
+  const halfH = state.balance.world.viewHeight / 2 - 36;
+  const dx = tx - p.x;
+  const dy = ty - p.y;
+  if (Math.abs(dx) <= halfW && Math.abs(dy) <= halfH) return;
+  const s = Math.min(halfW / Math.max(1e-6, Math.abs(dx)), halfH / Math.max(1e-6, Math.abs(dy)));
+  const x = p.x + dx * s;
+  const y = p.y + dy * s;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.fillStyle = color;
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(16, 0);
+  ctx.lineTo(-8, -11);
+  ctx.lineTo(-3, 0);
+  ctx.lineTo(-8, 11);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
+  const back = 26;
+  const d = Math.hypot(dx, dy) || 1;
+  label(ctx, text, x - (dx / d) * back, y - (dy / d) * back, color, 12);
+}
+
+export function drawObjectiveOver(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
+  ctx.save();
+  drawRangedMarks(ctx, state, time);
+  drawEnemyShots(ctx, state);
+  const o = state.objective;
+  const p = state.player;
+  if (o.kind === 'capture' && o.target?.alive) {
+    drawElite(ctx, state, o.target, time);
+    drawPointer(ctx, state, o.target.x, o.target.y, GOAL, ELITE_NAME);
+  } else if (o.kind === 'recover') {
+    if (o.extractionOpen) {
+      drawPointer(ctx, state, o.extraction.x, o.extraction.y, EXTRACT, '후송');
+    } else {
+      // 가장 가까운 미회수 잔해 하나만 가리킨다.
+      let best: { x: number; y: number } | null = null;
+      let bd = Infinity;
+      for (const d of o.debris) {
+        if (d.collected) continue;
+        const dd = (d.x - p.x) ** 2 + (d.y - p.y) ** 2;
+        if (dd < bd) {
+          bd = dd;
+          best = d;
+        }
+      }
+      if (best) drawPointer(ctx, state, best.x, best.y, GOAL, '잔해');
+    }
+  }
+  ctx.restore();
+}

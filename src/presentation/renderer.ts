@@ -8,6 +8,7 @@ import { AGENT_SPRITE, ALIEN_SPRITES, GROUND } from '../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
 import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGroundTile, drawPulseRound, drawSample, hash2 } from './shapes';
+import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { SpriteBank, type SpriteBuildOptions, type Strip } from './sprites';
 
 const TILE = GROUND.tile;
@@ -248,11 +249,13 @@ export class Renderer {
     if (state) {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
       const at = state.time;
+      drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);
       this.drawEnemies(state, at);
       this.drawRings();
       this.drawProjectiles(state);
+      drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트·목표 화살표 (objectiveView.ts)
       this.drawOrbit(state, at);
       this.drawPlayer(state, at);
       this.drawPlayerFx(state);
