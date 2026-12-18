@@ -53,9 +53,18 @@ export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'air';
 /** app.ts 가 제공하는 것 */
 export interface CampaignFlowHost {
   /** 런 시작 (메타가 만든 RunLaunch) */
-  startCampaignRun(launch: RunLaunch): void;
+  startCampaignRun(launch: RunLaunch, known?: Iterable<string>): void;
+  /** 이번 런에서 새로 조우한 적 키 (03 4.2 "조우함" 기록) */
+  runSights(): string[];
   /** 화면 전환 알림 (app.mode·음악) */
   onScreen(screen: CampaignScreen): void;
+}
+
+/** 캠페인 "조우함" 기록에 이번 런의 첫 조우를 더한다 (03 4.2). 새것이 없으면 그대로 */
+function withEncountered(c: CampaignState, keys: readonly string[]): CampaignState {
+  const known = new Set(c.encountered ?? []);
+  const fresh = keys.filter((k) => !known.has(k));
+  return fresh.length === 0 ? c : { ...c, encountered: [...known, ...fresh] };
 }
 
 function randomSeed(): number {
@@ -346,7 +355,7 @@ export class CampaignFlow {
     this.running = { offer: launch.mission, before: structuredClone(before) };
     this.hideAll();
     this.screen = null;
-    this.app.startCampaignRun(launch);
+    this.app.startCampaignRun(launch, c.encountered ?? []);
   }
 
   /** 지금 캠페인 런이 진행 중인가 */
@@ -364,7 +373,7 @@ export class CampaignFlow {
     const r = applyMissionReport(c, report);
     const notices: string[] = [];
     if (r.ok) {
-      this.campaign = r.campaign;
+      this.campaign = withEncountered(r.campaign, this.app.runSights());
       this.persist();
       notices.push(...completionNotices(r.debrief));
     } else {

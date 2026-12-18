@@ -114,6 +114,8 @@ export interface CampaignState {
    * 전략층 지구 상황판 (04 3절, 저장 형식 7): 지역 공포·위성·이탈·월간 보고. 규칙은 src/meta/strategy.
    */
   strategy: StrategyState;
+  /** 첫 조우 연출을 이미 본 적 키 (03 4.2, 표시 계층 FirstSight.key). 선택 — 없으면 아직 아무것도 조우하지 않음 */
+  encountered?: string[];
   /**
    * 단일 위협도 [호환]: 전략층 공포 체계로 대체됐다. 기존 화면·저장이 읽도록 legacyThreat(strategy) 로 다시 계산해 둔다
    * (이탈 지역 수 + Σ(공포 − 1) / 3). 규칙은 이 값을 올리거나 내리지 않는다.

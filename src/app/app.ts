@@ -46,6 +46,9 @@ function randomSeed(): number {
   return (Math.random() * 2 ** 32) >>> 0;
 }
 
+/** 첫 조우 드러내기 감속 (03 4.2 개정 2): 새 적이 처음 화면에 들어오면 0.5초 동안 시간 배율을 낮춘다 [잠정] */
+const FIRST_SIGHT_SLOW_SEC = 0.5;
+const FIRST_SIGHT_SLOW_MUL = 0.35;
 const MAX_FRAME = 0.1; // 한 프레임에서 처리할 최대 실제 시간 (탭 복귀 시 폭발적 catch-up 방지)
 const MAX_STEPS = 5; // 한 프레임 최대 고정 스텝 수 (docs/architecture/02-game-simulation.md)
 
@@ -73,6 +76,10 @@ export class App {
   private ui: Ui;
   private input: Input;
   private accumulator = 0;
+  /** 첫 조우 감속이 남은 실제 시간(초) */
+  private slowLeft = 0;
+  /** 이번 런에서 새로 조우한 키 (캠페인 "조우함" 기록, 03 4.2) */
+  private runSights = new Set<string>();
   private levelUpOpenedAt = 0;
   private shownChoicesFor: readonly string[] | null = null;
   private lastTime = 0;
@@ -102,7 +109,8 @@ export class App {
       onTitle: () => this.toTitle(),
     });
     this.flow = new CampaignFlow(uiRoot, {
-      startCampaignRun: (launch) => this.startCampaignRun(launch),
+      startCampaignRun: (launch, known) => this.startCampaignRun(launch, launch.mission.seed, known),
+      runSights: () => [...this.runSights],
       onScreen: (screen) => {
         this.state = null;
         this.mode = screen;
@@ -142,18 +150,22 @@ export class App {
   }
 
   /** 캠페인 흐름 출격: 메타가 만든 RunLaunch(작전·분대·위협도·캠페인 보정)로 런을 시작한다 */
-  startCampaignRun(launch: RunLaunch, seed = launch.mission.seed): void {
+  startCampaignRun(launch: RunLaunch, seed = launch.mission.seed, known: Iterable<string> = []): void {
     this.campaignRun = false;
     this.flowRun = true;
     const state = createRunState(seed, BALANCE, launch);
     this.chapter = state.chapter;
-    this.beginRun(state);
+    this.beginRun(state, known);
   }
 
-  private beginRun(state: RunState): void {
+  /** @param known 캠페인에서 이미 조우한 적 키 (첫 조우 연출을 다시 띄우지 않는다). 캠페인 밖 런은 빈 것 */
+  private beginRun(state: RunState, known: Iterable<string> = []): void {
     this.flow.hideAll(); // 검증 훅이 캠페인 화면 위에서 바로 런을 시작해도 화면이 남지 않게
     this.state = state;
     this.renderer.reset();
+    this.renderer.setKnownAliens(known);
+    this.runSights.clear();
+    this.slowLeft = 0;
     this.input.clear();
     this.accumulator = 0;
     this.mode = 'run';
@@ -409,7 +421,9 @@ export class App {
       const mv = this.input.moveVector();
       setMoveInput(state, mv.x, mv.y);
       const dt = state.balance.run.fixedDt;
-      this.accumulator += real;
+      // 첫 조우 감속: 남은 동안 시뮬레이션에 넘기는 시간을 줄인다 (시뮬레이션 규칙은 그대로)
+      this.accumulator += this.slowLeft > 0 ? real * FIRST_SIGHT_SLOW_MUL : real;
+      if (state.phase === 'playing') this.slowLeft = Math.max(0, this.slowLeft - real);
       let steps = 0;
       const simStart = m ? performance.now() : 0;
       while (this.accumulator >= dt && steps < MAX_STEPS && state.phase === 'playing') {
@@ -448,7 +462,13 @@ export class App {
     }
     this.renderer.handleEvents(state.events);
     this.campaign.handleEvents(state.events);
-    this.campaign.handleEvents(this.renderer.takeFirstSights().map((s) => ({ type: 'radio' as const, text: s.radio }))); // 첫 조우 무전 (03 4.2, 작업 C)
+    // 첫 조우 (03 4.2, 작업 C): 무전 한 줄 + 0.5초 감속 + 캠페인 "조우함" 기록
+    const sights = this.renderer.takeFirstSights();
+    if (sights.length > 0) {
+      this.slowLeft = FIRST_SIGHT_SLOW_SEC;
+      for (const s of sights) this.runSights.add(s.key);
+    }
+    this.campaign.handleEvents(sights.map((s) => ({ type: 'radio' as const, text: s.radio })));
     audio.onRun(state); // 이벤트 → 효과음·출혈 박동·전투 음악 (src/audio)
     state.events.length = 0;
     // 레벨업 선택 중에는 세계와 함께 연출도 멈춘다 (선택 후 이어서 재생)

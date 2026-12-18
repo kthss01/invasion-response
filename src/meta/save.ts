@@ -443,6 +443,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
     strategy: parseStrategy(o.strategy, repaired) ?? fail('strategy'),
+    // 첫 조우 기록 (선택, 03 4.2): 문자열이 아닌 항목은 버린다
+    ...(Array.isArray(o.encountered) ? { encountered: o.encountered.filter((k): k is string => typeof k === 'string') } : {}),
     threat: count(o.threat, 'threat'),
     storyProgress: count(o.storyProgress, 'storyProgress'),
     missions: [],
