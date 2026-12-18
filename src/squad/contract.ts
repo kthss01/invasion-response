@@ -217,3 +217,69 @@ export interface InterceptorRecord {
   /** 수리·재무장 완료까지 남은 일수 */
   repairDays: number;
 }
+
+// ─── 공중전 런 입출력 (공중전 세션 추가, 2026-12-18) ───
+// 설계: docs/design/04-strategy-layer.md 4절·8.3. 8.3의 전략층 계약(src/strategy/contract.ts)이 생기기 전이라
+// 공중전에 필요한 최소 형태만 여기에 둔다. 전략층의 UfoContact 는 AirContact 의 상위 집합이면 그대로 넘길 수 있다.
+// 기존 타입은 바꾸지 않았다. 모든 명칭과 수치는 [잠정]이다.
+
+/** 외계 비행체(공중전 보스) 등급. 04 문서 4.5 표 순서 */
+export type UfoClass = 'scoutSmall' | 'scoutLarge' | 'abductor' | 'transport' | 'warship' | 'command' | 'hunter';
+
+/** 공중전이 쓰는 접촉 정보 (04 문서 8.3 UfoContact 의 부분 집합) */
+export interface AirContact {
+  id: string;
+  ufoClass: UfoClass;
+  /** 남은 보스 HP 비율 0~1 (재교전 시 이어받음, 첫 교전은 1) */
+  bossHpFrac: number;
+}
+
+/** 메타 → 공중전 런 시작 입력 */
+export interface AirLaunch {
+  contact: AirContact;
+  /** 출격 기체 1대 (편대는 후속 범위, 결정 16. 늘릴 때 배열로 넓힌다) */
+  interceptor: InterceptorRecord;
+  /** 외계 진척 단계 (0부터, 04 문서 5.3). HP·탄속·웨이브를 올린다 */
+  alienStage: number;
+  seed: number;
+}
+
+/**
+ * 공중전 결과
+ * - shotDown: 메인 우주선 격추 (추락지 회수 미션 생성)
+ * - escaped: 접촉 시간 초과로 비행체 이탈
+ * - aborted: 플레이어 철수 (기체 보존, 이탈과 같은 처리)
+ * - lost: 요격기 격추 (기체·장착 부품 영구 손실)
+ */
+export type AirOutcome = 'shotDown' | 'escaped' | 'aborted' | 'lost';
+
+/** 격추로 생기는 추락지 회수 미션 정보 (04 문서 4.11). 메타가 MissionOffer 로 바꾼다 */
+export interface CrashSiteInfo {
+  ufoClass: UfoClass;
+  /** 지상 미션 종류 (추락지는 회수) */
+  missionKind: MissionKind;
+  /** 대응 시한(게임 시간, 시간 단위) */
+  expiresInHours: number;
+  /** 비행체 부품 보존 비율 (보통 0.5, 전자 교란포 격추 1) */
+  salvageFrac: number;
+}
+
+/** 공중전 런 → 메타 결과 보고 */
+export interface AirReport {
+  contactId: string;
+  interceptorId: string;
+  outcome: AirOutcome;
+  /** 귀환 시 기체 내구도 (lost 면 0). 수리 일수는 hullMax 와 함께 계산한다 */
+  hullAfter: number;
+  /** 남은 보스 HP 비율 (격추 0, 보스 미등장 시 출격 전 값) */
+  bossHpFracAfter: number;
+  /** 요격정 처치 수 (복무 기록 escortKills 누계용) */
+  escortKills: number;
+  /** 이번 출격에서 받은 피해 합계 */
+  damageTaken: number;
+  /** 마지막 일격의 무장이 전자 교란포였는가 (추락지 자원 보존) */
+  disruptorKill: boolean;
+  /** 격추 시 생성할 추락지 회수 미션, 그 외 null */
+  crashSite: CrashSiteInfo | null;
+  timeSec: number;
+}

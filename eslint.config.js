@@ -16,7 +16,7 @@ export default tseslint.config(
   },
   {
     // 시뮬레이션·코어는 DOM/브라우저 API 와 비결정적 시간·난수를 직접 쓰지 않는다 (docs/architecture/01).
-    files: ['src/simulation/**/*.ts', 'src/core/**/*.ts', 'src/content/**/*.ts', 'src/meta/**/*.ts'],
+    files: ['src/simulation/**/*.ts', 'src/core/**/*.ts', 'src/content/**/*.ts', 'src/meta/**/*.ts', 'src/air/**/*.ts'],
     ignores: ['src/meta/storage.ts'], // 메타 저장 어댑터만 브라우저 저장소·시각에 접근한다
     languageOptions: { globals: {} },
     rules: {

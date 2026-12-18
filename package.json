@@ -18,6 +18,7 @@
     "perf": "node scripts/perf.mjs",
     "lint": "eslint .",
     "sim:balance": "node scripts/run-sim.mjs",
+    "sim:air": "node scripts/air-sim.mjs",
     "check": "npm run lint && npm test && npm run build",
     "fullrun": "node scripts/fullrun.mjs"
   },

@@ -1,0 +1,395 @@
+// 공중전 런 상태 정의. 지상 RunState 와 섞지 않는 별도 시뮬레이션이다 (04 문서 4.12).
+// 이 폴더는 DOM·Canvas·실시간 시계·Math.random 을 쓰지 않는다. 같은 시드 + 같은 입력 → 같은 상태.
+import { AIR_MODULES, AIR_WEAPONS, HULLS, type AirCardId, type AirWeaponDef } from '../content/aircraft';
+import { AIR_RUN, UFOS, type BossPatternId, type EscortKind, type UfoDef } from '../content/airWaves';
+import { Rng } from '../core/rng';
+import { SpatialHash } from '../core/spatialHash';
+import type { AirLaunch, AirOutcome, AirReport } from '../squad/contract';
+
+/** 런 단계: 추격 거리 0~50% 접근, 50~100% 돌파, 100% 이후 요격(보스) */
+export type AirStage = 'approach' | 'breach' | 'intercept';
+
+/** 시뮬레이션 진행 단계. 일시정지는 앱 계층이 스텝을 멈추는 방식으로 처리한다 */
+export type AirPhase = 'playing' | 'levelup' | 'ended';
+
+/** 요격기 (편대 확장을 위해 배열로 다룬다. 지금은 길이 1) */
+export interface Craft {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** 기수 방향(rad). 속도 방향으로 선회한다 */
+  heading: number;
+  radius: number;
+  hull: number;
+  hullMax: number;
+  /** 기록상 기본 능력치 (카드·모듈 반영 전) */
+  baseSpeed: number;
+  baseAgility: number;
+  invuln: number;
+  /** 회피 돌진 남은 시간과 방향 */
+  dashLeft: number;
+  dashX: number;
+  dashY: number;
+  /** 무장 재발사까지 남은 시간 */
+  weaponCooldown: number;
+  alive: boolean;
+}
+
+export interface Escort {
+  id: number;
+  kind: EscortKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  heading: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  turnRate: number;
+  contactDamage: number;
+  xp: number;
+  alive: boolean;
+  hitFlash: number;
+  /** 사격정: 발사 타이머, 조준 중이면 aimLeft > 0 과 고정 방향 */
+  fireTimer: number;
+  aimLeft: number;
+  aimAngle: number;
+  /** 기뢰: 점화 남은 시간 (-1 = 미점화) */
+  fuse: number;
+  /** 방패정: 보스 호위 중이면 궤도 각도 */
+  orbitAngle: number;
+  guarding: boolean;
+  /** 궤도 드론에 다시 맞을 수 있을 때까지 */
+  droneReady: number;
+}
+
+/** 진행 중인 보스 탄막 */
+export interface BossAttack {
+  pattern: BossPatternId;
+  /** 예고 시작부터 경과 시간 */
+  t: number;
+  /** 고정 조준 각 */
+  angle: number;
+  /** 이미 쏜 발사 횟수 */
+  fired: number;
+}
+
+export interface Boss {
+  x: number;
+  y: number;
+  /** 지난 틱 이동 속도 (조준 예측용) */
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  /** 0부터. 페이즈 수는 UfoDef.phases.length */
+  phase: number;
+  attack: BossAttack | null;
+  /** 다음 패턴까지 남은 시간 */
+  gap: number;
+  /** 페이즈 안 패턴 순번 */
+  patternIndex: number;
+  /** 좌우 흔들림 위상 */
+  sway: number;
+  hitFlash: number;
+  /** 방패정이 살아 있어 피해가 막히는가 */
+  shielded: boolean;
+  /** 이탈 중 남은 시간 (-1 = 아님) */
+  escapeLeft: number;
+  /** 격추 연출 남은 시간 (-1 = 아님) */
+  dyingLeft: number;
+  alive: boolean;
+}
+
+export type AirShotKind = 'missile' | 'cannon' | 'shell' | 'disruptor' | 'lance' | 'rear';
+
+export interface AirShot {
+  kind: AirShotKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  speed: number;
+  radius: number;
+  damage: number;
+  travelLeft: number;
+  /** 이 탄을 쏜 무장 ID (교란포 격추 판정) */
+  weapon: string;
+  /** 유도 대상 (없으면 직진). targetBoss 면 보스를 쫓는다 */
+  target: Escort | null;
+  targetBoss: boolean;
+  turnRate: number;
+  blastRadius: number;
+  bossMul: number;
+  pierce: boolean;
+  /** 관통탄이 이미 맞힌 대상 id (보스 = -1) */
+  hitIds: number[] | null;
+  /** 폭발탄이 이미 터졌는가 (중복 폭발 방지) */
+  exploded: boolean;
+  alive: boolean;
+}
+
+/** 레이저 광선 (요격기에 붙어 회전하지 않고 발사 순간 방향으로 고정) */
+export interface Beam {
+  angle: number;
+  length: number;
+  width: number;
+  damage: number;
+  ticksLeft: number;
+  /** 다음 피해 틱까지 */
+  tickTimer: number;
+  tickInterval: number;
+  life: number;
+}
+
+export interface EnemyShot {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  travelLeft: number;
+  alive: boolean;
+  /** 보스 탄이면 true (표시 구분) */
+  boss: boolean;
+}
+
+export interface EnergyShard {
+  x: number;
+  y: number;
+  value: number;
+  life: number;
+  alive: boolean;
+}
+
+export interface ModuleState {
+  id: string;
+  /** 남은 사용 횟수 (쿨다운 방식이면 Infinity) */
+  charges: number;
+  cooldown: number;
+  /** 효과 남은 시간 */
+  activeLeft: number;
+  /** 사용 키 순번 (능동 모듈만: 0 = Space, 1 = Q, 수동은 -1) */
+  key: number;
+}
+
+export type AirEvent =
+  | { type: 'weaponFired'; weapon: string; x: number; y: number; angle: number }
+  | { type: 'escortHit'; x: number; y: number; amount: number }
+  | { type: 'escortKilled'; kind: EscortKind; x: number; y: number }
+  | { type: 'craftHit'; x: number; y: number; amount: number }
+  | { type: 'hullWarning' }
+  | { type: 'shardPicked' }
+  | { type: 'levelUp'; level: number }
+  | { type: 'stageChanged'; stage: AirStage }
+  | { type: 'swarmIncoming' }
+  | { type: 'bossSpawned'; x: number; y: number }
+  | { type: 'bossTelegraph'; pattern: BossPatternId; x: number; y: number; angle: number }
+  | { type: 'bossFire'; pattern: BossPatternId; x: number; y: number }
+  | { type: 'bossHit'; x: number; y: number; amount: number }
+  | { type: 'bossShieldBlocked'; x: number; y: number }
+  | { type: 'bossShieldDown' }
+  | { type: 'bossPhase'; phase: number }
+  | { type: 'bossEscaping' }
+  | { type: 'bossDestroyed'; x: number; y: number }
+  | { type: 'explosion'; x: number; y: number; radius: number; source: 'shell' | 'mine' | 'boss' | 'craft' }
+  | { type: 'mineArmed'; x: number; y: number }
+  | { type: 'moduleUsed'; module: string }
+  | { type: 'chaff'; x: number; y: number; radius: number }
+  | { type: 'repair'; amount: number }
+  | { type: 'craftLost'; x: number; y: number }
+  | { type: 'runEnded'; outcome: AirOutcome };
+
+export interface AirStats {
+  escortKills: number;
+  damageTaken: number;
+  shotsFired: number;
+  peakEscorts: number;
+  peakEnemyShots: number;
+  peakPlayerShots: number;
+  /** 보스에게 마지막으로 피해를 준 무장 ID */
+  lastBossHitBy: string | null;
+}
+
+/** 런 안 카드 레벨 */
+export type CardLevels = Partial<Record<AirCardId, number>>;
+
+export interface AirState {
+  launch: AirLaunch;
+  ufo: UfoDef;
+  weapon: AirWeaponDef;
+  /** 외계 진척 배율 */
+  stageMul: { hp: number; shotSpeed: number; spawnRate: number };
+  tick: number;
+  time: number;
+  phase: AirPhase;
+  stage: AirStage;
+  rng: Rng;
+  craft: Craft[];
+  escorts: Escort[];
+  boss: Boss | null;
+  /** 보스 등장 시 HP 비율 (재교전 이어받기) */
+  bossHpFracStart: number;
+  shots: AirShot[];
+  beams: Beam[];
+  enemyShots: EnemyShot[];
+  shards: EnergyShard[];
+  modules: ModuleState[];
+  cards: CardLevels;
+  /** 레벨업 대기 중 선택지 */
+  levelUpChoices: AirCardId[];
+  pendingLevelUps: number;
+  level: number;
+  xp: number;
+  xpToNext: number;
+  /** 추격 거리 0~1 */
+  pursuit: number;
+  /** 접근·돌파 단계 전체 길이(초) */
+  approachSec: number;
+  /** 보스 단계 남은 접촉 시간 (보스 등장 전에는 contactSec) */
+  contactLeft: number;
+  /** 웨이브 생성 누산기 */
+  spawnAcc: number;
+  /** 아직 발동하지 않은 이벤트 웨이브 (추격 거리 비율) */
+  pendingSwarms: number[];
+  pendingFormations: number[];
+  pendingMines: number[];
+  /** 보조 화기 상태 */
+  rearTimer: number;
+  droneAngle: number;
+  chaffTimer: number;
+  /** 긴급 수리 사용 횟수 */
+  repairsUsed: number;
+  /** 내구 경고를 이미 보냈는가 */
+  warned: boolean;
+  /** 입력 */
+  moveX: number;
+  moveY: number;
+  /** 결과 (종료 시) */
+  outcome: AirOutcome | null;
+  /** 종료 연출 남은 시간 (-1 = 없음). 0 이 되면 phase = ended */
+  endingLeft: number;
+  nextId: number;
+  stats: AirStats;
+  events: AirEvent[];
+  /** 충돌 검사용 */
+  hash: SpatialHash<Escort>;
+  /** 캐시된 보고 (종료 후) */
+  report: AirReport | null;
+}
+
+export function ticksPerSecond(): number {
+  return Math.round(1 / AIR_RUN.fixedDt);
+}
+
+/** 레벨 n → n+1 필요 에너지 */
+export function xpForLevel(level: number): number {
+  return AIR_RUN.xpBase + AIR_RUN.xpPerLevel * level;
+}
+
+/** 출격 입력으로 런 상태를 만든다. 알 수 없는 부품 ID 는 기본값(미사일, 모듈 없음)으로 대체한다 */
+export function createAirRun(launch: AirLaunch): AirState {
+  const rec = launch.interceptor;
+  const ufo = UFOS[launch.contact.ufoClass] ?? UFOS.scoutSmall;
+  const hullDef = HULLS[rec.hullType] ?? HULLS.interceptor;
+  let weapon = AIR_WEAPONS[rec.weaponPart] ?? AIR_WEAPONS['air-missile'];
+  if (weapon.advOnly && hullDef.id !== 'interceptor-adv') weapon = AIR_WEAPONS['air-missile'];
+  const stage = Math.max(0, launch.alienStage);
+  const sc = AIR_RUN.stageScale;
+  const modules: ModuleState[] = [];
+  let key = 0;
+  for (const id of rec.moduleParts.slice(0, hullDef.moduleSlots)) {
+    const def = AIR_MODULES[id];
+    if (!def || modules.some((m) => m.id === id)) continue; // 같은 모듈 중복 장착 불가
+    modules.push({
+      id,
+      charges: def.kind === 'active' ? (def.charges ?? Infinity) : 0,
+      cooldown: 0,
+      activeLeft: 0,
+      key: def.kind === 'active' ? key++ : -1,
+    });
+  }
+  const approachSec = Math.max(10, ufo.runSec - ufo.contactSec);
+  const craft: Craft = {
+    id: rec.id,
+    name: rec.name,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: -rec.speed * AIR_RUN.driftFrac,
+    heading: -Math.PI / 2,
+    radius: hullDef.radius,
+    hull: Math.max(1, Math.min(rec.hull, rec.hullMax)),
+    hullMax: rec.hullMax,
+    baseSpeed: rec.speed,
+    baseAgility: rec.agility,
+    invuln: 0,
+    dashLeft: 0,
+    dashX: 0,
+    dashY: 0,
+    weaponCooldown: 0.6,
+    alive: true,
+  };
+  return {
+    launch,
+    ufo,
+    weapon,
+    stageMul: { hp: 1 + sc.hp * stage, shotSpeed: 1 + sc.shotSpeed * stage, spawnRate: 1 + sc.spawnRate * stage },
+    tick: 0,
+    time: 0,
+    phase: 'playing',
+    stage: 'approach',
+    rng: new Rng(launch.seed),
+    craft: [craft],
+    escorts: [],
+    boss: null,
+    bossHpFracStart: Math.max(0.05, Math.min(1, launch.contact.bossHpFrac)),
+    shots: [],
+    beams: [],
+    enemyShots: [],
+    shards: [],
+    modules,
+    cards: {},
+    levelUpChoices: [],
+    pendingLevelUps: 0,
+    level: 1,
+    xp: 0,
+    xpToNext: xpForLevel(1),
+    pursuit: 0,
+    approachSec,
+    contactLeft: ufo.contactSec,
+    spawnAcc: 0,
+    pendingSwarms: ufo.swarms.slice(),
+    pendingFormations: ufo.formations.slice(),
+    pendingMines: ufo.mineFields.slice(),
+    rearTimer: 0,
+    droneAngle: 0,
+    chaffTimer: 0,
+    repairsUsed: 0,
+    warned: false,
+    moveX: 0,
+    moveY: 0,
+    outcome: null,
+    endingLeft: -1,
+    nextId: 1,
+    stats: {
+      escortKills: 0,
+      damageTaken: 0,
+      shotsFired: 0,
+      peakEscorts: 0,
+      peakEnemyShots: 0,
+      peakPlayerShots: 0,
+      lastBossHitBy: null,
+    },
+    events: [],
+    hash: new SpatialHash<Escort>(64),
+    report: null,
+  };
+}
