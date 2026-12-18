@@ -21,6 +21,17 @@ export interface AudioEventLike {
   readonly weapon?: string;
   /** 장전 시간(초). 있으면 장전음 재생 배율을 맞춘다 */
   readonly duration?: number;
+  /** 장전 이벤트의 대원 ID (index 가 없을 때 squad 에서 찾는다) */
+  readonly soldierId?: string;
+  /** 장전 시작 사유: 탄창이 비었으면 빈 격발음을 먼저 낸다. tactical 이면 내지 않는다 */
+  readonly empty?: boolean;
+  readonly tactical?: boolean;
+  readonly reason?: string;
+  /** 장전 끝: 쓰러짐·업기 등으로 끊겼으면 true */
+  readonly interrupted?: boolean;
+  readonly cancelled?: boolean;
+  /** 산탄총: 넣을 탄 수 (duration 과 함께 오면 한 발 간격을 계산한다) */
+  readonly shells?: number;
 }
 
 export interface SoldierView {
@@ -30,6 +41,8 @@ export interface SoldierView {
   readonly bleed: number;
   readonly stabilized?: boolean;
   readonly tier?: string;
+  readonly id?: string;
+  readonly weapon?: string;
 }
 
 /** RunState 를 그대로 넘길 수 있는 읽기 전용 모양 */
@@ -51,6 +64,8 @@ export interface SoundRequest {
   variant?: number;
   /** 재생 배율 (연속 줍기 음높이, 장전 시간 맞춤) */
   rate?: number;
+  /** 지정 시 이 key 로 도중에 끊을 수 있다 (DirectorOutput.stops) */
+  key?: string;
   /** 지정 시 반복음 유지 키 (기관총) */
   sustain?: string;
 }
@@ -59,7 +74,11 @@ export interface DirectorOutput {
   sounds: SoundRequest[];
   music: TrackId | null;
   intensity: number;
+  /** 끊을 소리의 key (장전 중단) */
+  stops?: string[];
 }
+
+type Placer = (x?: number, y?: number) => { pan?: number; gain?: number };
 
 /** 화면 가로 절반(월드 단위). 이 거리에서 좌우로 최대한 치우친다 [잠정] */
 const PAN_RANGE = 640;
@@ -110,9 +129,31 @@ const SIMPLE: Record<string, SoundId> = {
 
 /** 전리품 줍기 이벤트 이름 (결정 27, 시뮬레이션 쪽 이름 확정 전이라 후보를 모두 받는다) */
 const LOOT_EVENTS = new Set(['lootPicked', 'materialPicked', 'itemPicked']);
-/** 장전 시작 / 산탄 한 발 (결정 28, 제안 단계 — 이름 확정 전 후보) */
-const RELOAD_EVENTS = new Set(['soldierReload', 'reloadStarted']);
+/** 장전 시작 / 끝 / 산탄 한 발 (결정 28). reloadStart·reloadEnd 가 기본 이름, 나머지는 예전 후보 */
+const RELOAD_EVENTS = new Set(['reloadStart', 'soldierReload', 'reloadStarted']);
+const RELOAD_END_EVENTS = new Set(['reloadEnd', 'reloadEnded', 'reloadDone']);
 const SHELL_EVENTS = new Set(['soldierShellLoaded', 'shellLoaded']);
+
+/** 산탄총 한 발 간격(초) — 분대 설계 3.5 [잠정]. 장전 시작 후 첫 발까지 조금 띄운다 */
+export const SHELL_INTERVAL = 0.4;
+const SHELL_FIRST_DELAY = 0.2;
+/** 끝 이벤트가 오지 않아도 이 시간이 지나면 장전 추적을 버린다 */
+const RELOAD_TIMEOUT = 8;
+/** 산탄 자동 박자 최대 수 (탄창 6발 + 확장 탄창 여유) */
+const SHELL_MAX = 9;
+
+interface ReloadTrack {
+  /** squad 인덱스, 모르면 -1 */
+  index: number;
+  shotgun: boolean;
+  energy: boolean;
+  started: number;
+  next: number;
+  interval: number;
+  left: number;
+  /** 시뮬레이션이 산탄 한 발 이벤트를 직접 보내면 자동 박자를 끈다 */
+  explicit: boolean;
+}
 
 /** 이 매핑이 아는 이벤트 종류 (테스트에서 GameEvent 와 대조) */
 export const HANDLED_EVENTS: readonly string[] = [
@@ -123,8 +164,14 @@ export const HANDLED_EVENTS: readonly string[] = [
   'runEnded',
   ...LOOT_EVENTS,
   ...RELOAD_EVENTS,
+  ...RELOAD_END_EVENTS,
   ...SHELL_EVENTS,
 ];
+
+/** 빈 격발음: 에너지 무기는 전지 꺼짐, 재래식은 딸깍 */
+export function dryFireSound(tier: string | undefined): SoundId {
+  return tier === 'laser' || tier === 'pulse' ? 'dry_fire_cell' : 'dry_fire';
+}
 
 /** 재료 키 → 줍기 소리. 'specimen:<적 ID>' 처럼 접두어가 붙은 키는 접두어로 고른다 */
 export function lootSound(item: string | undefined): SoundId {
@@ -218,12 +265,14 @@ export class RunAudioDirector {
   private lastPhase = '';
   /** 대원 index → 다음 박동을 낼 남은 출혈 시간 */
   private bleedMark = new Map<number, number>();
+  private readonly reloads = new Map<string, ReloadTrack>();
   private readonly xp = new PickupCombo(XP_COMBO_GAP, 4);
   private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
 
   reset(): void {
     this.lastPhase = '';
     this.bleedMark.clear();
+    this.reloads.clear();
     this.xp.reset();
     this.loot.reset();
   }
@@ -249,6 +298,7 @@ export class RunAudioDirector {
 
   update(run: RunView): DirectorOutput {
     const out: SoundRequest[] = [];
+    const stops: string[] = [];
     const ear = this.listener(run);
     const place = (x: number | undefined, y: number | undefined): { pan?: number; gain?: number } => {
       if (x === undefined || y === undefined) return {};
@@ -296,13 +346,17 @@ export class RunAudioDirector {
           if (LOOT_EVENTS.has(ev.type)) {
             // 재료 종류별 소리 + 연속 줍기 음높이 상승 (종류가 섞여도 하나의 음계로 이어진다)
             out.push({ id: lootSound(ev.item ?? ev.material ?? ev.kind), rate: comboRate(this.loot.next(time)), ...place(ev.x, ev.y) });
-          } else if (RELOAD_EVENTS.has(ev.type) || SHELL_EVENTS.has(ev.type)) {
-            const s = soldierAt(ev.index);
-            const id = reloadSound(ev.kind ?? ev.weapon, s?.tier, SHELL_EVENTS.has(ev.type));
-            if (!id) break;
-            const req: SoundRequest = { id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
-            if (ev.duration && ev.duration > 0) req.rate = Math.min(1.6, Math.max(0.6, SOUNDS[id].dur / ev.duration));
-            out.push(req);
+          } else if (RELOAD_EVENTS.has(ev.type)) {
+            this.reloadStart(run, ev, out, place, time);
+          } else if (RELOAD_END_EVENTS.has(ev.type)) {
+            this.reloadEnd(run, ev, out, stops, place);
+          } else if (SHELL_EVENTS.has(ev.type)) {
+            const { index, key } = this.reloadKey(run, ev);
+            const s = run.squad?.[index];
+            const r = this.reloads.get(key);
+            if (r) r.explicit = true;
+            const id = reloadSound(ev.kind ?? ev.weapon ?? s?.weapon, s?.tier, true);
+            if (id) out.push({ id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) });
           }
           break; // 모르는 이벤트는 조용히 넘긴다
       }
@@ -312,9 +366,83 @@ export class RunAudioDirector {
     if (this.lastPhase === 'levelup' && run.phase === 'playing') out.push({ id: 'card_select' });
     this.lastPhase = run.phase;
 
-    if (run.phase === 'playing') this.bleedTicks(run, out, place);
+    if (run.phase === 'playing') {
+      this.bleedTicks(run, out, place);
+      this.reloadTicks(run, out, stops, place, time);
+    }
 
-    return { sounds: out, ...this.musicFor(run) };
+    return { sounds: out, stops, ...this.musicFor(run) };
+  }
+
+  /** 장전 이벤트의 대원 위치와 추적 key. index 가 없으면 soldierId 로 squad 에서 찾는다 */
+  private reloadKey(run: RunView, ev: AudioEventLike): { index: number; key: string } {
+    let index = ev.index ?? -1;
+    if (index < 0 && ev.soldierId !== undefined && run.squad) index = run.squad.findIndex((s) => s.id === ev.soldierId);
+    return { index, key: `reload:${index >= 0 ? index : (ev.soldierId ?? '?')}` };
+  }
+
+  private reloadStart(run: RunView, ev: AudioEventLike, out: SoundRequest[], place: Placer, time: number): void {
+    const { index, key } = this.reloadKey(run, ev);
+    const s = index >= 0 ? run.squad?.[index] : undefined;
+    const weapon = ev.weapon ?? ev.kind ?? s?.weapon;
+    const tier = s?.tier;
+    const at = place(ev.x ?? s?.x, ev.y ?? s?.y);
+    const tactical = ev.tactical === true || ev.reason === 'tactical' || ev.empty === false;
+    // 탄창이 비어서 하는 장전이면 빈 격발음이 먼저 난다
+    if (!tactical) out.push({ id: dryFireSound(tier), ...at });
+    const shotgun = weapon === 'shotgun';
+    const shells = ev.shells && ev.shells > 0 ? Math.min(SHELL_MAX, ev.shells) : SHELL_MAX;
+    const interval = ev.shells && ev.duration ? Math.max(0.15, ev.duration / ev.shells) : SHELL_INTERVAL;
+    this.reloads.set(key, {
+      index,
+      shotgun,
+      energy: tier === 'laser' || tier === 'pulse',
+      started: time,
+      next: time + SHELL_FIRST_DELAY,
+      interval,
+      left: shells,
+      explicit: false,
+    });
+    if (shotgun) return; // 산탄총은 한 발씩 reloadTicks 가 낸다
+    const id = reloadSound(weapon, tier, false);
+    if (!id) return;
+    const req: SoundRequest = { id, key, ...at };
+    if (ev.duration && ev.duration > 0) req.rate = Math.min(1.6, Math.max(0.6, SOUNDS[id].dur / ev.duration));
+    out.push(req);
+  }
+
+  private reloadEnd(run: RunView, ev: AudioEventLike, out: SoundRequest[], stops: string[], place: Placer): void {
+    const { index, key } = this.reloadKey(run, ev);
+    const r = this.reloads.get(key);
+    this.reloads.delete(key);
+    if (ev.interrupted || ev.cancelled) {
+      stops.push(key);
+      return;
+    }
+    const s = index >= 0 ? run.squad?.[index] : undefined;
+    // 산탄총은 마지막에 펌프를 당긴다 (에너지 단계는 한 발 충전음으로 끝)
+    if ((r?.shotgun ?? (ev.weapon ?? ev.kind) === 'shotgun') && !r?.energy) out.push({ id: 'reload_pump', ...place(ev.x ?? s?.x, ev.y ?? s?.y) });
+  }
+
+  /** 산탄총 한 발씩 장전 박자, 쓰러짐·전사로 끊긴 장전 정리 */
+  private reloadTicks(run: RunView, out: SoundRequest[], stops: string[], place: Placer, time: number): void {
+    for (const [key, r] of this.reloads) {
+      const s = r.index >= 0 ? run.squad?.[r.index] : undefined;
+      if ((s && s.state !== 'active') || time - r.started > RELOAD_TIMEOUT) {
+        if (s && s.state !== 'active') stops.push(key);
+        this.reloads.delete(key);
+        continue;
+      }
+      if (!r.shotgun || r.explicit || r.left <= 0 || time < r.next) continue;
+      out.push({ id: r.energy ? 'reload_cell_shell' : 'reload_shell', ...place(s?.x, s?.y) });
+      r.next += r.interval;
+      r.left--;
+    }
+  }
+
+  /** 지금 추적 중인 장전 수 (검증용) */
+  get reloadingCount(): number {
+    return this.reloads.size;
   }
 
   /** 쓰러진(업히지 않고 안정화되지 않은) 대원마다 출혈 박동. 한 프레임에 가장 위급한 하나만 낸다. */

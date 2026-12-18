@@ -14,6 +14,14 @@ export interface PlayOptions {
   variant?: number;
   /** 재생 배율 (음높이) */
   rate?: number;
+  /** 지정 시 stop(key) 로 도중에 끊을 수 있다 (장전 중단). 같은 key 가 다시 오면 앞의 소리를 끊는다 */
+  key?: string;
+}
+
+interface KeyedVoice {
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+  id: SoundId;
 }
 
 /** 소리 하나를 버퍼로 굽는 함수. 테스트에서는 가짜로 바꿔 끼운다. */
@@ -58,6 +66,7 @@ export class AudioEngine {
   private buffers = new Map<SoundId, AudioBuffer[]>();
   private loading: Promise<void> | null = null;
   private loops = new Map<string, LoopVoice>();
+  private keyed = new Map<string, KeyedVoice>();
   private music: MusicPlayer | null = null;
   private wantTrack: TrackId | null = null;
   private wantIntensity = 0;
@@ -219,9 +228,35 @@ export class AudioEngine {
     g.gain.value = def.gain * (opts.gain ?? 1);
     src.connect(g);
     this.route(c, g, def.bus, opts.pan);
+    if (opts.key) {
+      const key = opts.key;
+      this.stop(key);
+      this.keyed.set(key, { src, gain: g, id });
+      src.onended = () => {
+        if (this.keyed.get(key)?.src === src) this.keyed.delete(key);
+      };
+    }
     src.start();
     this.counters.started++;
     return true;
+  }
+
+  /** key 로 시작한 소리를 짧게 줄이며 끊는다. 발음 제한 기록도 지금 끝난 것으로 고친다 */
+  stop(key: string): boolean {
+    const kv = this.keyed.get(key);
+    const c = this.ctx;
+    if (!kv || !c) return false;
+    this.keyed.delete(key);
+    const now = c.currentTime;
+    kv.gain.gain.setTargetAtTime(0, now, 0.015);
+    kv.src.stop(now + 0.06);
+    const def: SoundDef = SOUNDS[kv.id];
+    this.limiter.release(kv.id, now, def.policy.group);
+    return true;
+  }
+
+  get keyedCount(): number {
+    return this.keyed.size;
   }
 
   private route(c: AudioContext, node: AudioNode, bus: 'sfx' | 'ui' | 'music', pan: number | undefined): void {

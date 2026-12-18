@@ -11,6 +11,12 @@ export interface VoicePolicy {
    * 3 = 필수(쓰러짐·전사 등, 전체 발음 상한도 무시). 같은 소리 동시 수 제한은 항상 지킨다.
    */
   priority: 0 | 1 | 2 | 3;
+  /**
+   * 묶음 제한: 서로 다른 소리를 한 묶음으로 세어 동시에 groupMax 개까지만 울린다
+   * (예: 장전음 여러 종류가 분대 전체에서 한꺼번에 겹치지 않게).
+   */
+  group?: string;
+  groupMax?: number;
 }
 
 export interface LimiterOptions {
@@ -22,7 +28,7 @@ export interface LimiterOptions {
 
 export const DEFAULT_LIMITER: LimiterOptions = { frameBudget: 10, totalVoices: 40 };
 
-export type RejectReason = 'interval' | 'voices' | 'frame' | 'total';
+export type RejectReason = 'interval' | 'voices' | 'group' | 'frame' | 'total';
 
 export class VoiceLimiter {
   /** 소리별로 울리고 있는 발음의 종료 시각 */
@@ -31,7 +37,9 @@ export class VoiceLimiter {
   private startedThisFrame = 0;
   private total = 0;
   /** 거부 사유별 누계 (검증·계측용) */
-  readonly rejected: Record<RejectReason, number> = { interval: 0, voices: 0, frame: 0, total: 0 };
+  readonly rejected: Record<RejectReason, number> = { interval: 0, voices: 0, group: 0, frame: 0, total: 0 };
+  /** 묶음별 울리고 있는 발음의 종료 시각 */
+  private groups = new Map<string, number[]>();
 
   constructor(readonly options: LimiterOptions = DEFAULT_LIMITER) {}
 
@@ -66,6 +74,18 @@ export class VoiceLimiter {
       ends.length = w;
       if (w >= policy.maxVoices) return this.reject('voices');
     }
+    let group: number[] | undefined;
+    if (policy.group && policy.groupMax !== undefined) {
+      group = this.groups.get(policy.group);
+      if (!group) {
+        group = [];
+        this.groups.set(policy.group, group);
+      }
+      let w = 0;
+      for (const e of group) if (e > now) group[w++] = e;
+      group.length = w;
+      if (w >= policy.groupMax) return this.reject('group');
+    }
     if (policy.priority < 2 && this.startedThisFrame >= this.options.frameBudget) return this.reject('frame');
     if (policy.priority < 3 && this.total >= this.options.totalVoices) return this.reject('total');
     if (!ends) {
@@ -73,6 +93,7 @@ export class VoiceLimiter {
       this.active.set(id, ends);
     }
     ends.push(now + duration);
+    group?.push(now + duration);
     this.lastStart.set(id, now);
     this.startedThisFrame++;
     this.total++;
@@ -93,7 +114,23 @@ export class VoiceLimiter {
     return this.active.get(id)?.length ?? 0;
   }
 
+  /** 묶음의 현재 발음 수 */
+  voicesInGroup(group: string, now: number): number {
+    return this.groups.get(group)?.filter((e) => e > now).length ?? 0;
+  }
+
+  /** 발음이 일찍 끊겼을 때(장전 중단) 그 소리의 가장 늦게 끝나는 기록 하나를 지금 끝난 것으로 고친다 */
+  release(id: string, now: number, group?: string): void {
+    for (const list of [this.active.get(id), group ? this.groups.get(group) : undefined]) {
+      if (!list || list.length === 0) continue;
+      let k = 0;
+      for (let i = 1; i < list.length; i++) if (list[i] > list[k]) k = i;
+      list[k] = now;
+    }
+  }
+
   reset(): void {
+    this.groups.clear();
     this.active.clear();
     this.lastStart.clear();
     this.startedThisFrame = 0;

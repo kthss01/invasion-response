@@ -169,6 +169,7 @@ export class GameAudio {
     e.beginFrame();
     const out = direct();
     if (e.unlocked) {
+      if (out.stops) for (const key of out.stops) e.stop(key);
       for (const s of out.sounds) {
         if (s.sustain) e.sustain(s.sustain, s.id, s);
         else e.play(s.id, s);

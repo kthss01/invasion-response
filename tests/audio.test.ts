@@ -19,7 +19,7 @@ import { GameAudio } from '../src/audio/index';
 import { VoiceLimiter, type VoicePolicy } from '../src/audio/limiter';
 import { TRACKS, hit } from '../src/audio/music';
 import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
-import { SOUNDS, isSoundId } from '../src/audio/sounds';
+import { RELOAD_GROUP_MAX, SOUNDS, isSoundId } from '../src/audio/sounds';
 import type { AirEvent, AirState } from '../src/air/state';
 import type { GameEvent, RunState } from '../src/simulation/state';
 
@@ -429,21 +429,55 @@ describe('장전 (결정 28, 제안 단계)', () => {
     expect(reloadSound('shotgun', 'laser', true)).toBe('reload_cell_shell');
   });
 
-  it('장전 시간이 오면 재생 배율을 맞추고, 대원 장비 단계를 읽는다', () => {
+  it('reloadStart: 탄창이 비었으면 빈 격발 → 장전음, 전술 장전은 장전음만. 시간에 맞춰 재생 배율', () => {
     const d = new RunAudioDirector();
     const out = d.update(
       view({
-        squad: squadOf({ tier: 'conventional' }, { tier: 'laser' }),
+        squad: squadOf({ tier: 'conventional', id: 'a' }, { tier: 'laser', id: 'b' }),
         events: [
-          { type: 'soldierReload', index: 0, kind: 'rifle', duration: 1.2 },
-          { type: 'soldierReload', index: 1, kind: 'rifle' },
-          { type: 'soldierShellLoaded', index: 0, kind: 'shotgun' },
+          { type: 'reloadStart', soldierId: 'a', weapon: 'rifle', duration: 1.2 },
+          { type: 'reloadStart', soldierId: 'b', weapon: 'mg', tactical: true },
         ],
       }),
     );
-    expect(out.sounds.map((s) => s.id)).toEqual(['reload_mag', 'reload_cell', 'reload_shell']);
-    expect(out.sounds[0].rate).toBeCloseTo(1.6 / 1.2);
-    expect(out.sounds[1].rate).toBeUndefined();
+    expect(out.sounds.map((s) => s.id)).toEqual(['dry_fire', 'reload_mag', 'reload_cell']);
+    expect(out.sounds[1].rate).toBeCloseTo(1.6 / 1.2);
+    expect(out.sounds[1].key).toBe('reload:0');
+    expect(out.sounds[2].rate).toBeUndefined();
+  });
+
+  it('무기별 장전음: 저격총 노리쇠, 기관총 탄띠, 에너지 빈 격발', () => {
+    const d = new RunAudioDirector();
+    const ids = (weapon: string, tier: string) =>
+      d.update(view({ squad: squadOf({ tier }), events: [{ type: 'reloadStart', index: 0, weapon }] })).sounds.map((s) => s.id);
+    expect(ids('sniperRifle', 'conventional')).toEqual(['dry_fire', 'reload_sniper']);
+    expect(ids('mg', 'conventional')).toEqual(['dry_fire', 'reload_belt']);
+    expect(ids('rifle', 'pulse')).toEqual(['dry_fire_cell', 'reload_cell']);
+  });
+
+  it('산탄총은 끝날 때까지 한 발씩 짧은 소리, 끝에 펌프', () => {
+    const d = new RunAudioDirector();
+    const squad = squadOf({ tier: 'conventional' });
+    const ids: string[] = [];
+    for (let f = 0; f <= 150; f++) {
+      const time = f / 60;
+      const events: AudioEventLike[] = [];
+      if (f === 0) events.push({ type: 'reloadStart', index: 0, weapon: 'shotgun', tactical: true });
+      if (f === 150) events.push({ type: 'reloadEnd', index: 0, weapon: 'shotgun' });
+      ids.push(...d.update(view({ time, squad, events })).sounds.map((s) => s.id));
+    }
+    // 0.2초 뒤 첫 발, 0.4초 간격 → 2.5초 동안 6발, 그리고 펌프
+    expect(ids.filter((id) => id === 'reload_shell')).toHaveLength(6);
+    expect(ids[ids.length - 1]).toBe('reload_pump');
+    expect(d.reloadingCount).toBe(0);
+  });
+
+  it('장전 중 쓰러지거나 중단되면 장전음을 끊는다', () => {
+    const d = new RunAudioDirector();
+    d.update(view({ squad: squadOf({}), events: [{ type: 'reloadStart', index: 0, weapon: 'mg' }] }));
+    expect(d.update(view({ time: 0.5, squad: squadOf({ state: 'downed' }) })).stops).toEqual(['reload:0']);
+    d.update(view({ squad: squadOf({}), events: [{ type: 'reloadStart', index: 0, weapon: 'rifle' }] }));
+    expect(d.update(view({ squad: squadOf({}), events: [{ type: 'reloadEnd', index: 0, interrupted: true }] })).stops).toEqual(['reload:0']);
   });
 });
 
@@ -653,6 +687,23 @@ describe('디브리핑 소리', () => {
     a.debrief({ kia: 0, promoted: 0 });
     a.debrief({ kia: 1, promoted: 0 });
     expect(played).toEqual(['promotion', 'alarm_report', 'memorial']);
+  });
+});
+
+describe('장전음 동시 제한', () => {
+  it('분대 6명이 한꺼번에 장전해도 장전음은 묶음 상한까지만 겹치고, 끊으면 자리가 난다', async () => {
+    const { engine, ctx } = await makeEngine();
+    ctx.currentTime = 1;
+    engine.beginFrame();
+    const ids = ['reload_mag', 'reload_belt', 'reload_sniper', 'reload_cell', 'reload_mag', 'reload_belt'] as const;
+    const started = ids.map((id, i) => engine.play(id, { key: `reload:${i}` }));
+    expect(started.filter(Boolean)).toHaveLength(RELOAD_GROUP_MAX);
+    expect(engine.limiter.voicesInGroup('reload', 1)).toBe(RELOAD_GROUP_MAX);
+    expect(engine.stop('reload:0')).toBe(true);
+    expect(engine.limiter.voicesInGroup('reload', 1)).toBe(RELOAD_GROUP_MAX - 1);
+    ctx.currentTime = 1.2;
+    engine.beginFrame();
+    expect(engine.play('reload_sniper', { key: 'reload:3' })).toBe(true);
   });
 });
 

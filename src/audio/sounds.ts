@@ -29,10 +29,14 @@ const NORMAL: VoicePolicy = { maxVoices: 3, minInterval: 0.04, priority: 1 };
 const IMPORTANT: VoicePolicy = { maxVoices: 2, minInterval: 0.1, priority: 2 };
 const CRITICAL: VoicePolicy = { maxVoices: 3, minInterval: 0.05, priority: 3 };
 const UI: VoicePolicy = { maxVoices: 4, minInterval: 0.02, priority: 2 };
+/** 분대 전체에서 동시에 울리는 장전음 수 [잠정]. 6명이 함께 장전해도 이 이상 겹치지 않는다 */
+export const RELOAD_GROUP_MAX = 3;
 /** 전리품 줍기: 연속 줍기는 간격이 짧으므로 최소 간격을 작게 둔다 */
 const LOOT: VoicePolicy = { maxVoices: 3, minInterval: 0.03, priority: 1 };
 /** 장전: 대원마다 겹칠 수 있으나 분대 전체(최대 6명)를 넘지 않는다 */
-const RELOAD: VoicePolicy = { maxVoices: 3, minInterval: 0.1, priority: 1 };
+const RELOAD: VoicePolicy = { maxVoices: 2, minInterval: 0.1, priority: 1, group: 'reload', groupMax: RELOAD_GROUP_MAX };
+/** 산탄 한 발: 짧지만 분대 여럿이 동시에 넣으면 따닥거리므로 같은 묶음 안에서 센다 */
+const SHELL: VoicePolicy = { maxVoices: 2, minInterval: 0.08, priority: 1, group: 'reload', groupMax: RELOAD_GROUP_MAX + 1 };
 
 /** 변형 번호 → 음높이 배율 (±5% 안쪽) */
 const vp = (v: number): number => 1 + (v - 1) * 0.045;
@@ -720,11 +724,47 @@ export const SOUNDS = {
     bus: 'sfx',
     dur: 0.2,
     gain: 0.4,
-    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    policy: SHELL,
     variants: 2,
     render: (c, out, v) => {
       noise(c, out, { dur: 0.05, gain: 0.3, filter: 'bandpass', f: 1500 * vp(v), q: 2 });
       noise(c, out, { t: 0.05, dur: 0.03, gain: 0.35, filter: 'bandpass', f: 2600 * vp(v), q: 3 });
+    },
+  },
+  /** 산탄총 장전 끝: 펌프 당김·밀어 넣기 */
+  reload_pump: {
+    bus: 'sfx',
+    dur: 0.35,
+    gain: 0.45,
+    policy: RELOAD,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.06, gain: 0.4, filter: 'bandpass', f: 1800, f2: 1200, q: 3 });
+      noise(c, out, { t: 0.14, dur: 0.06, gain: 0.5, filter: 'bandpass', f: 2400, q: 3 });
+      tone(c, out, { f: 180, t: 0.14, dur: 0.06, gain: 0.2 });
+    },
+  },
+  /** 빈 격발 (재래식): 탄창이 비었을 때 공이가 헛치는 딸깍 */
+  dry_fire: {
+    bus: 'sfx',
+    dur: 0.08,
+    gain: 0.45,
+    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    variants: 2,
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.012, gain: 0.5, filter: 'highpass', f: 3800 * vp(v) });
+      tone(c, out, { type: 'triangle', f: 2900 * vp(v), dur: 0.02, gain: 0.15 });
+      noise(c, out, { t: 0.02, dur: 0.02, gain: 0.15, filter: 'bandpass', f: 1800, q: 3 });
+    },
+  },
+  /** 빈 격발 (레이저·펄스): 전지가 비어 짧게 꺼지는 소리 */
+  dry_fire_cell: {
+    bus: 'sfx',
+    dur: 0.15,
+    gain: 0.4,
+    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 420, f2: 160, dur: 0.1, gain: 0.12, lp: 1600 });
+      noise(c, out, { dur: 0.012, gain: 0.3, filter: 'highpass', f: 3500 });
     },
   },
   /** 기관총 탄띠: 덮개 열기 → 탄띠 걸기(찰랑) → 덮개 닫기 → 장전 손잡이. 3.5초 */
@@ -761,7 +801,7 @@ export const SOUNDS = {
     bus: 'sfx',
     dur: 0.2,
     gain: 0.35,
-    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    policy: SHELL,
     render: (c, out) => {
       noise(c, out, { dur: 0.03, gain: 0.25, filter: 'bandpass', f: 2200, q: 3 });
       tone(c, out, { f: 600, f2: 1400, t: 0.02, dur: 0.12, gain: 0.1 });
