@@ -21,7 +21,7 @@ import {
   type CampaignState,
 } from '../src/meta';
 import { refreshMissions } from '../src/meta/missions';
-import { err, ok, rich } from './meta-helpers';
+import { err, ok, rich, withFacilities } from './meta-helpers';
 
 function def(id: string) {
   const d = findResearch(id);
@@ -161,14 +161,15 @@ describe('대기열과 시간 진행', () => {
     expect(r.campaign.research.queue).toEqual(['analysis:fragments']);
   });
 
-  it('완료 효과: 해금 키, 시설(과도기: 해금 즉시), 제작 가능 장비', () => {
+  it('완료 효과: 해금 키, 시설 건설 허가(완공은 기지 공사), 제작 가능 장비', () => {
     let c = base();
     c.stores['specimen:chaser'] = 1;
     expect(err(craft(c, 'stun_device'))).toBe('locked');
     c = ok(startResearch(c, 'autopsy:chaser')).campaign;
     c = ok(passDays(c, 4)).campaign;
     expect(isUnlocked(c, 'codex:chaser')).toBe(true);
-    expect(builtFacilities(c)).toEqual(['containment']);
+    expect(isUnlocked(c, 'facility:containment')).toBe(true);
+    expect(builtFacilities(c)).toEqual(['power', 'uplink', 'lift']); // 해금만으로는 지어지지 않는다
     c = ok(startResearch(c, 'equipment:stun-device')).campaign;
     c = ok(passDays(c, 5)).campaign;
     expect(c.research.done).toEqual(['autopsy:chaser', 'equipment:stun-device']);
@@ -180,6 +181,8 @@ describe('대기열과 시간 진행', () => {
     c.stores['captive:warden'] = 1;
     expect(researchStatus(c, def('interrogate:warden'))).toBe('locked');
     c.research.done.push('autopsy:chaser');
+    expect(researchStatus(c, def('interrogate:warden'))).toBe('locked'); // 해금만으로는 부족, 수용실 완공 필요
+    c = withFacilities(c, 'containment');
     c = ok(startResearch(c, 'interrogate:warden')).campaign;
     expect(c.stores['captive:warden']).toBeUndefined(); // 포로는 소모된다
     const r = ok(passDays(c, 8));
@@ -214,8 +217,7 @@ describe('작전 노획 반영 (05 7절)', () => {
   };
 
   it('회수 재료는 보고 그대로(유해·노획 무기 포함, 처치 수로 계산하지 않음), 포로는 수용 한도까지·넘치면 유해, 강습체는 투척탄', () => {
-    const c = newCampaign(11);
-    c.research.done.push('autopsy:chaser'); // 격리 수용실 (자리 2)
+    const c = withFacilities(newCampaign(11), 'containment'); // 격리 수용실 (자리 2)
     const { offer, r } = run(c, 'aborted', LOOT, 'recover');
     expect(offer.story).toBe(false);
     expect(r.debrief.loot).toEqual({
@@ -254,6 +256,7 @@ describe('작전 노획 반영 (05 7절)', () => {
     const r0 = newCampaign(14);
     r0.storyProgress = 2;
     r0.research.done.push('story:wreck-analysis', 'autopsy:chaser', 'equipment:stun-device');
+    r0.base = withFacilities(r0, 'containment').base;
     refreshMissions(r0, false);
     const ch3 = r0.missions.find((m) => m.story)!;
     expect(ch3.chapterId).toBe('ch3-hunt');

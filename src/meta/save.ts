@@ -9,10 +9,13 @@ import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
 import type { ClassId, CreditCategory, InterceptorRecord, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
+import type { FacilityId } from '../content/facilities';
+import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
+import { parseBaseLayout } from './facilities';
 import type { CampaignState, MemorialEntry, MissionLogEntry } from './types';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -20,7 +23,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -48,7 +51,25 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   1: (v1) => ({ ...v1, schemaVersion: 2, campaign: { ...(v1.campaign as Json), training: [], interceptors: [] } }),
   // 2 → 3: 연구 확장 (docs/design/05-research.md)
   2: (v2) => ({ ...v2, schemaVersion: 3, campaign: migrateResearchV3(v2.campaign as Json) }),
+  // 3 → 4: 기지 건설 (전략층 04 1절) — 과도기 규칙으로 이미 있던 시설을 놓은 기지
+  3: (v3) => ({ ...v3, schemaVersion: 4, campaign: migrateBaseV4(v3.campaign as Json) }),
 };
+
+/** 과도기 규칙에서 "있는" 것으로 보던 시설 가운데 규칙에 쓰이는 것 (놓는 순서) */
+const LEGACY_FACILITIES: readonly FacilityId[] = ['officer-school', 'containment', 'signal-decoder', 'gate-chamber'];
+
+function migrateBaseV4(c: Json): Json {
+  const research = isObj(c.research) ? c.research : {};
+  const done = Array.isArray(research.done) ? research.done.filter((x): x is string => typeof x === 'string') : [];
+  const unlocked = new Set(done.flatMap((id) => findResearch(id)?.unlocks ?? []));
+  const training = Array.isArray(c.training) ? c.training : [];
+  const squadSize = typeof c.squadSize === 'number' ? c.squadSize : SQUAD_SIZE.initial;
+  // 장교 훈련 시설: 이전에는 시설 없이 훈련·분대 확장을 했으므로, 그것을 쓴 캠페인에만 놓는다
+  const usedSchool = training.length > 0 || squadSize > SQUAD_SIZE.initial;
+  const facilities = LEGACY_FACILITIES.filter((id) => (id === 'officer-school' ? usedSchool : unlocked.has(`facility:${id}`)));
+  const seed = typeof c.seed === 'number' ? c.seed : 0;
+  return { ...c, base: legacyBaseLayout(seed, facilities) };
+}
 
 /** 저장 형식 2의 단순형 연구 ID → 05 연구 ID. 대응이 없는 연구(research_optics: 조준경은 이제 처음부터 제작 가능)는 검증에서 격리된다 */
 const V2_RESEARCH_IDS: Readonly<Record<string, string>> = {
@@ -302,6 +323,9 @@ function validateInterceptor(v: unknown, path: string): InterceptorRecord {
 export function validateCampaign(v: unknown, repaired: string[] = []): CampaignState {
   const o = obj(v, 'campaign');
   const q = obj(o.quarantine, 'campaign.quarantine');
+  // 기지: 모양이 틀리면 실패, 알 수 없는 시설은 칸·작업에서 빼고 facility:<id> 로 격리
+  const baseQuarantine: string[] = [];
+  const validBase = parseBaseLayout(o.base, baseQuarantine) ?? fail('base');
   const c: CampaignState = {
     seed: count(o.seed, 'seed'),
     rngCounter: count(o.rngCounter, 'rngCounter'),
@@ -315,6 +339,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     research: { active: null, queue: [], started: {}, done: [], credits: [] },
     day: count(o.day, 'day'),
     staffing: validateStaffing(o.staffing),
+    base: validBase,
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
@@ -327,6 +352,10 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     quarantine: {},
   };
   for (const [k, n] of Object.entries(q)) c.quarantine[k] = count(n, `quarantine.${k}`);
+  for (const k of baseQuarantine) {
+    quarantine(c, k);
+    repaired.push(`알 수 없는 기지 시설 ${k.slice('facility:'.length)} 격리`);
+  }
   if (c.squadSize < SQUAD_SIZE.initial || c.squadSize > SQUAD_SIZE.max) fail('squadSize');
   if (c.storyProgress > STORY_CHAPTER_COUNT) fail('storyProgress');
 
@@ -454,5 +483,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     };
   });
 
+  // 연구동·인접 수는 기지에서 다시 계산한다 (저장값과 어긋나도 기지가 기준)
+  syncStaffing(c);
   return c;
 }

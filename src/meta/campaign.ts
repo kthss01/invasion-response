@@ -1,5 +1,6 @@
 // 캠페인 생성, 자원, 명단(신병 모집·해고), 출격 대원 변환.
 // 규칙 함수는 입력 캠페인을 바꾸지 않고 복사본을 돌려준다(MetaResult).
+import { newBaseLayout } from './facilities';
 import { RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem, weaponStockItem } from '../content/items';
 import type { Cost } from '../content/items';
@@ -35,6 +36,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     research: { active: null, queue: [], started: {}, done: [], credits: [] },
     day: 0,
     staffing: { ...STARTING_STAFFING },
+    base: newBaseLayout(seed >>> 0),
     squadSize: SQUAD_SIZE.initial,
     training: [],
     interceptors: [],

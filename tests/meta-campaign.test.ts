@@ -21,7 +21,7 @@ import {
   type CampaignState,
 } from '../src/meta';
 import { promoteIfReady } from '../src/meta/promotion';
-import { err, ok, rich } from './meta-helpers';
+import { err, ok, rich, withFacilities } from './meta-helpers';
 
 function withResearch(c: CampaignState, ...ids: string[]): CampaignState {
   const out = structuredClone(c);
@@ -315,6 +315,9 @@ describe('정비소·연구실·훈련 시설', () => {
 
   it('분대 확장 4 → 5 → 6: 자원 + 장교 조건 (소위, 대위)', () => {
     let c = rich(newCampaign(2));
+    c.roster[0].rank = 4;
+    expect(err(upgradeSquadSize(c))).toBe('no_facility'); // 장교 훈련 시설이 먼저
+    c = withFacilities(c, 'officer-school');
     c.roster[0].rank = 3;
     expect(err(upgradeSquadSize(c))).toBe('rank_requirement');
     c.roster[0].rank = 4;
@@ -346,6 +349,11 @@ describe('장교: 분대장·훈련 과제', () => {
 
   it('훈련 과제: 장교 계급 조건, 자원, 한 번만', () => {
     let c = rich(newCampaign(2));
+    c.roster[0].rank = 4;
+    expect(listTraining(c).every((t) => t.state === 'locked')).toBe(true); // 시설 없음
+    expect(err(purchaseTraining(c, 'training_field_rehab'))).toBe('no_facility');
+    c = withFacilities(c, 'officer-school');
+    c.roster[0].rank = 3;
     expect(listTraining(c).every((t) => t.state === 'locked')).toBe(true);
     expect(err(purchaseTraining(c, 'training_field_rehab'))).toBe('rank_requirement');
     c.roster[0].rank = 4;
@@ -359,7 +367,7 @@ describe('장교: 분대장·훈련 과제', () => {
   });
 
   it('선발 입대 과정: 새 신병이 일병(병과·기본 능력)으로 입대', () => {
-    let c = rich(newCampaign(2));
+    let c = withFacilities(rich(newCampaign(2)), 'officer-school');
     c.roster[0].rank = 4;
     c = ok(purchaseTraining(c, 'training_veteran_intake')).campaign;
     const s = ok(recruit(c)).soldier;

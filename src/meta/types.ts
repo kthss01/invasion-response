@@ -1,5 +1,6 @@
 // 캠페인(기지) 상태 타입. 저장 대상이므로 JSON 으로 직렬화할 수 있는 값만 둔다.
 // 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
+import type { BaseEvent, BaseLayout, BaseShortage } from './facilities';
 import type {
   ClassId,
   CreditCategory,
@@ -85,6 +86,11 @@ export interface CampaignState {
   day: number;
   /** 연구 인력. 전략층(04)이 들어오기 전까지 STARTING_STAFFING 으로 고정 */
   staffing: ResearchStaffing;
+  /**
+   * 기지 건설 상태 (전략층 04 1절, 규칙은 src/meta/facilities). 시설 판정·연구동 수는 여기서 읽는다.
+   * staffing.labs·labAdjacency 는 기지에서 다시 계산해 맞춘다(syncStaffing).
+   */
+  base: BaseLayout;
   /** 출격 가능한 분대 인원 (4 → 5 → 6) */
   squadSize: number;
   /** 이수한 장교 훈련 과제 ID (research.ts 의 TRAINING_PROJECTS) */
@@ -136,9 +142,14 @@ export type MetaError =
   | 'mission_mismatch'
   | 'report_mismatch'
   | 'invalid_squad'
-  | 'soldier_unavailable';
+  | 'soldier_unavailable'
+  | 'no_facility'
+  | 'base_blocked';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
+
+/** 기지 건설 행동 결과. 막히면 화면이 사유별 문구를 만들 수 있도록 shortages 를 함께 준다 */
+export type BaseActionResult = { ok: true; campaign: CampaignState } | { ok: false; error: MetaError; shortages: BaseShortage[] };
 
 export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   unknown_soldier: '대원을 찾을 수 없습니다.',
@@ -166,6 +177,8 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   report_mismatch: '결과 보고의 대원이 출격 분대와 다릅니다.',
   invalid_squad: '분대 구성이 올바르지 않습니다.',
   soldier_unavailable: '출격할 수 없는 대원이 있습니다.',
+  no_facility: '필요한 시설이 없습니다.',
+  base_blocked: '기지 건설 조건을 갖추지 못했습니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -211,6 +224,8 @@ export interface MissionDebrief {
   captivesConverted: string[];
   /** 이번 작전 기간(DAYS_PER_MISSION 일)에 끝난 연구 */
   researchCompleted: ResearchId[];
+  /** 같은 기간 기지 굴착·건설 사건 (완공 등) */
+  baseEvents: BaseEvent[];
   threatDelta: number;
   storyAdvanced: boolean;
   campaignComplete: boolean;

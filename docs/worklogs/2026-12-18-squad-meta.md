@@ -93,7 +93,7 @@
 
 ## 검증
 
-- `npm run check` 통과: lint, vitest 전체 370개(메타 102개 포함), 빌드.
+- `npm run check` 통과: lint, vitest 전체 413개, 빌드.
 - `src/meta/probe.ts`에 `Math.random`·`localStorage`를 넣으면 lint 오류, `src/meta/storage.ts`는 예외임을 stdin lint로 확인.
 - 화면 연결은 작업 C·A 범위라 브라우저 확인은 하지 않았다.
 
@@ -120,6 +120,14 @@
 19. **경험치 재조정 (결정 26)**: 경험치가 미션 뒤 대원별로만 생기므로 `MISSION_XP`를 처치 1당 1(상한 25) + 생환 완료 보너스(성공 15, 철수 5, 전멸 0)로 줄이고 `RANK_XP = [0, 100, 240, 420, 640, 900, 1200, 1540]`로 다시 잡았다. 최대 40/작전이면 일병은 3번째, 보통 30 안팎이면 4번째 작전에 오른다. 훈련 과제 "전투 사후 분석"의 처치 상한 보너스도 +20 → +10으로 줄였다.
 20. **사격·장전 데이터 (결정 21·28)**: 병과 주무기 종류와 무기 단계 배율은 시뮬레이션 수치(`balance.ts`)를 읽어 `weaponInfo(classId, tier, mods)`로 노출한다(중복 정의 없음). 탄창·장전 시간 표(`WEAPON_MAGAZINES`)와 장전 보정 값(`RELOAD_MODS`)은 표시용이고 런 적용은 시뮬레이션이 한다. 소형 장비 "확장 탄창"(`extended_mag`, 탄창 +50%, 처음부터 제작)을 넣었다. 능력은 계급마다 2택 1 구조를 지키려고, 시뮬레이션이 아직 구현하지 않은 능력 셋을 바꿨다: 돌격병 5계급 `assault_momentum` → `assault_quick_hands`(빠른 손, 장전 −25%), 저격병 5계급 `sniper_low_profile` → `sniper_quick_hands`, 지원병 5계급 `support_aid_drone` → `support_ammo_share`(탄약 분배, 주변 장전 −30%). 예전 ID를 가진 저장은 격리되고 그 계급을 다시 고른다. 병과 무기 표시명은 `content.ts`(작업 C)의 `CLASS_WEAPON_NAMES`가 원본인데 신병·지원병이 아직 "소총"이다. 결정 21의 "돌격소총"으로 바꾸는 것은 작업 C 확인 사항이다.
 21. **대원 육성 설계 07 (결정 31)**: `docs/design/07-soldier-progression.md`를 새로 썼다. 원작 진급·병과·능력 구조를 2차 출처(UFOpaedia 경험치·능력치 표, 공략 사이트)로 정리하고, 병과 4종 × 계급 1~7(일병 고정, 상병~대위 2택 1, 소령 최종) 능력 48개를 **기존 ID 그대로** 효과·발동 방식(패시브 / 쿨다운 조건 자동 / 작전당 횟수)으로 다시 정의했다. 데이터: `AbilityDef.trigger`·`icon`, `COMMAND_BONUS`·`commandBonus`, `hudAbilities`, `HUD_ABILITY_SLOTS`. 공통 계약에 HUD 실시간 상태 `AbilityHudState`를 추가만 했다(시뮬레이션 → 초상화 HUD, 07 9.2). 진급 경험치를 `[0, 100, 220, 360, 520, 700, 900, 1120]`로 줄이고 스토리 성공 +15·전사자 없음 +5를 더했다(캠페인 40~50작전에 주력이 소령). 훈련 과제 "의지 단련 과정"(진급 때 의지 +2)을 추가했다. 능력 ID를 바꾸지 않았으므로 저장 마이그레이션은 필요 없다(콘텐츠 버전만 올림). 시뮬레이션 발동 구현은 07 10절 명세로 챕터 시스템 세션에 넘겼다.
+22. **기지 건설 연결 (기지 건설 세션 요청, main e778b75 규칙)**: `CampaignState.base: BaseLayout`을 추가하고 `src/meta/base.ts`에서 캠페인과 잇는다. 규칙 본체(`src/meta/facilities/`)는 고치지 않았다.
+    - 자금: 캠페인에 아직 자금이 없어 06 임시 규칙 **자금 = 에너지 시료 1:1**로 낸다 `[잠정]`. 시설 재료(합금·희귀 결정·artifact 등)는 materials/stores 에서 낸다. 취소 환불·공작동 인접 환급도 시료로 돌려준다.
+    - 기술자: 06 임시 규칙 5 + 4 × 스토리 진행 + 공작동 보너스. 과학자: `staffing.scientists`. `staffing.labs·labAdjacency`는 기지에서 다시 계산한다(`syncStaffing`, 불러올 때도).
+    - 시간: `advanceCampaignDays`가 날마다 연구 → 공사 순서로 진행한다(그날 완공된 연구동은 다음 날부터 반영). 작전 1회 = 3일 동안 공사도 진행되고, 디브리핑에 `baseEvents`가 붙는다. `passDays`는 `research.ts`에서 `base.ts`로 옮겼다(같은 이름, 반환에 `baseEvents` 추가).
+    - **과도기 규칙 폐지**: 연구의 `facility:<id>` 해금은 이제 건설 허가일 뿐이고, `hasFacility`·`builtFacilities`·`containmentCapacity`(수용실 수 × 2)는 기지에 완공된 시설만 본다. 스토리 관문의 시설 조건도 같다.
+    - 장교 훈련 시설: 분대 확장과 훈련 과제는 시설 완공이 먼저다(오류 `no_facility`). 시설 건설 조건은 병장 이상 대원(04 1.3).
+    - 저장 형식 4: 3 → 4 마이그레이션이 `newBaseLayout(seed)`에 **과도기 규칙으로 이미 쓰던 시설**(훈련·분대 확장을 했으면 장교 훈련 시설, 해금된 수용실·해독실·관문실)을 1층 4~6열 → 2층(승강 통로 포함) 순서로 완공 상태로 놓는다. 전력은 따지지 않는다. 불러올 때 `parseBaseLayout`으로 검증하고, 모양이 틀리면 손상, 모르는 시설은 `facility:<id>`로 격리한다.
+    - 오류 코드 `base_blocked`는 `BaseActionResult.shortages`(사유 목록)와 함께 돌려준다. 화면은 사유별 문구를 만든다.
 
 ## 미완료 / 후속
 

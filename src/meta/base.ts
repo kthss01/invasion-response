@@ -1,0 +1,180 @@
+// 기지 건설을 캠페인에 잇는 규칙 (전략층 04 1절, 규칙 본체는 src/meta/facilities). 결정적이며 무작위를 쓰지 않는다.
+// - 캠페인에 아직 자금이 없으므로 06 문서의 임시 규칙대로 자금 = 에너지 시료 1:1 로 낸다 [잠정].
+// - 기술자는 06 임시 규칙(5 + 4 × 스토리 진행) + 공작동 보너스, 과학자는 c.staffing.scientists 를 쓴다.
+// - 시간: 하루가 지나면 연구와 기지 공사가 함께 진행한다(advanceCampaignDays). 전략층 시계 전에는 작전 1회 = 3일.
+import type { FacilityId } from '../content/facilities';
+import type { ResearchId, ResourceBag } from '../squad/contract';
+import { MATERIAL_IDS, addKey, isMaterialId } from './campaign';
+import {
+  advanceDays as advanceBaseDays,
+  build,
+  cancelJob,
+  dismantle,
+  excavate,
+  cellAt,
+  facilityEffects,
+  newBaseLayout,
+  quoteBuild,
+  quoteExcavate,
+  researchStaffing,
+} from './facilities';
+import type { BaseEvent, BaseLayout, BaseQuote, BaseResult, BuildContext } from './facilities';
+import { advanceDays as advanceResearchDays, unlockedSet } from './research';
+import type { BaseActionResult, CampaignState, MetaResult } from './types';
+
+/** 병장 계급 (장교 훈련 시설 건설 조건, 04 1.3) */
+const SERGEANT_RANK = 3;
+
+/** 06 임시 규칙: 전략층 인력이 들어오기 전 기술자 수 = 5 + 4 × 스토리 진행 [잠정] */
+export function staffEngineers(c: CampaignState): number {
+  return 5 + 4 * c.storyProgress;
+}
+
+/** 06 임시 규칙: 자금 = 에너지 시료 1:1 [잠정] */
+export function campaignFunds(c: CampaignState): number {
+  return c.materials.sample;
+}
+
+/** 기지 규칙 함수에 넘길 기지 밖 상태 */
+export function buildContext(c: CampaignState): BuildContext {
+  const items: ResourceBag = { ...c.stores };
+  for (const m of MATERIAL_IDS) items[m] = c.materials[m];
+  // 자금을 시료로 내므로, 재료로서의 시료는 자금과 겹치지 않게 뺀다 (시설 재료에 시료는 없다)
+  delete items.sample;
+  return {
+    funds: campaignFunds(c),
+    items,
+    scientists: c.staffing.scientists,
+    engineers: staffEngineers(c) + facilityEffects(c.base).engineersBonus,
+    unlocks: [...unlockedSet(c)],
+    hasSergeant: c.roster.some((s) => s.rank >= SERGEANT_RANK),
+  };
+}
+
+/** 연구 인력의 연구동·인접 수를 기지에 맞춘다 */
+export function syncStaffing(c: CampaignState): void {
+  c.staffing = researchStaffing(c.base, c.staffing.scientists);
+}
+
+/** 재료 키 하나를 delta 만큼 바꾼다 (양수 = 받음, 음수 = 냄) */
+function adjustKey(c: CampaignState, key: string, delta: number): void {
+  if (delta === 0) return;
+  if (isMaterialId(key)) {
+    c.materials[key] = Math.max(0, c.materials[key] + delta);
+    return;
+  }
+  if (delta > 0) addKey(c, key, delta);
+  else {
+    const left = (c.stores[key] ?? 0) + delta;
+    if (left > 0) c.stores[key] = left;
+    else delete c.stores[key];
+  }
+}
+
+/** 규칙 결과를 캠페인 복사본에 반영한다: 기지 교체, 자금(시료)·재료 지불(양수) 또는 환불(음수) */
+function applyBaseResult(campaign: CampaignState, r: BaseResult): BaseActionResult {
+  if (!r.ok) return { ok: false, error: 'base_blocked', shortages: r.shortages };
+  const c = structuredClone(campaign);
+  c.base = r.layout;
+  adjustKey(c, 'sample', -r.funds);
+  for (const [key, n] of Object.entries(r.items)) adjustKey(c, key, -(n ?? 0));
+  syncStaffing(c);
+  return { ok: true, campaign: c };
+}
+
+// ─── 행동 ───────────────────────────────────────────────
+
+export function quoteExcavateCell(c: CampaignState, floor: number, col: number): BaseQuote {
+  return quoteExcavate(c.base, buildContext(c), floor, col);
+}
+
+export function quoteBuildFacility(c: CampaignState, floor: number, col: number, facility: FacilityId): BaseQuote {
+  return quoteBuild(c.base, buildContext(c), floor, col, facility);
+}
+
+/** 칸 굴착 (자금 = 시료로 낸다) */
+export function excavateCell(c: CampaignState, floor: number, col: number): BaseActionResult {
+  return applyBaseResult(c, excavate(c.base, buildContext(c), floor, col));
+}
+
+/** 시설 착공 (자금·재료를 내고 공사 대기열에 넣는다) */
+export function buildFacility(c: CampaignState, floor: number, col: number, facility: FacilityId): BaseActionResult {
+  return applyBaseResult(c, build(c.base, buildContext(c), floor, col, facility));
+}
+
+/** 공사 취소 (낸 비용 전액 환불, 연쇄 취소 포함) */
+export function cancelBaseJob(c: CampaignState, jobId: number): BaseActionResult {
+  return applyBaseResult(c, cancelJob(c.base, jobId));
+}
+
+/** 시설 철거 (비용은 돌려받지 않는다) */
+export function dismantleFacility(c: CampaignState, floor: number, col: number): BaseActionResult {
+  return applyBaseResult(c, dismantle(c.base, floor, col));
+}
+
+// ─── 저장 형식 4 마이그레이션 ─────────────────────────────
+
+/** 기존 칸 시설 배치 순서: 1층 빈 칸(4~6열) → 2층(승강 통로를 함께 놓는다) */
+const LEGACY_SLOTS: readonly { floor: number; col: number }[] = [
+  { floor: 1, col: 4 },
+  { floor: 1, col: 5 },
+  { floor: 1, col: 6 },
+  { floor: 2, col: 2 },
+  { floor: 2, col: 4 },
+  { floor: 2, col: 1 },
+  { floor: 2, col: 5 },
+];
+
+/**
+ * 기지 건설 이전 저장용 기지: 새 기지에 이미 쓰던 시설을 완공 상태로 놓는다.
+ * 과도기 규칙(연구가 시설을 열면 바로 있음)으로 진행한 캠페인이 관문·훈련에서 막히지 않게 하려는 것이다.
+ * 전력은 따지지 않는다(부족하면 다음 건설 전에 발전실을 지으면 된다). 자리가 모자라면 나머지는 놓지 않는다.
+ */
+export function legacyBaseLayout(seed: number, facilities: readonly FacilityId[]): BaseLayout {
+  const layout = newBaseLayout(seed);
+  const slots = LEGACY_SLOTS.filter((s) => !cellAt(layout, s.floor, s.col)?.thermal);
+  facilities.forEach((id, i) => {
+    const slot = slots[i];
+    if (!slot) return;
+    if (slot.floor === 2) {
+      const lift = cellAt(layout, 2, 3)!;
+      lift.excavated = true;
+      lift.facility = 'lift';
+    }
+    const cell = cellAt(layout, slot.floor, slot.col)!;
+    cell.excavated = true;
+    cell.facility = id;
+  });
+  return layout;
+}
+
+// ─── 시간 ───────────────────────────────────────────────
+
+/**
+ * days 일 동안 연구와 기지 공사를 진행한다(복사본에만 호출). 날마다 연구 → 공사 순서로 처리해,
+ * 그날 완공된 연구동은 다음 날 연구량부터 반영된다. 공작동 인접 환급은 자금(시료)으로 돌려받는다.
+ */
+export function advanceCampaignDays(c: CampaignState, days: number): { researchCompleted: ResearchId[]; baseEvents: BaseEvent[] } {
+  const researchCompleted: ResearchId[] = [];
+  const baseEvents: BaseEvent[] = [];
+  const n = Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 0;
+  for (let d = 0; d < n; d++) {
+    researchCompleted.push(...advanceResearchDays(c, 1));
+    const r = advanceBaseDays(c.base, 1);
+    c.base = r.layout;
+    baseEvents.push(...r.events);
+    adjustKey(c, 'sample', r.refund);
+    syncStaffing(c);
+  }
+  return { researchCompleted, baseEvents };
+}
+
+/** 시간을 흘린다 (전략층 시계·기지 화면의 "시간 진행"용 공개 함수) */
+export function passDays(
+  campaign: CampaignState,
+  days: number,
+): MetaResult<{ completed: ResearchId[]; baseEvents: BaseEvent[] }> {
+  const c = structuredClone(campaign);
+  const r = advanceCampaignDays(c, days);
+  return { ok: true, campaign: c, completed: r.researchCompleted, baseEvents: r.baseEvents };
+}

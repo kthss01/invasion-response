@@ -113,11 +113,12 @@ describe('저장 형식', () => {
     delete camp.stores;
     delete camp.day;
     delete camp.staffing;
+    delete camp.base;
     camp.research = { completed: [], active: null };
     return { ...f, schemaVersion: 2, campaign: camp };
   }
 
-  it('마이그레이션 1 → 2 → 3: 훈련 과제·요격기 명단, 연구 확장 필드를 차례로 추가한다', () => {
+  it('마이그레이션 1 → 2 → 3 → 4: 훈련 과제·요격기 명단, 연구 확장 필드, 기지를 차례로 추가한다', () => {
     const c = newCampaign(5);
     const v2 = asV2(c);
     const v1: Record<string, unknown> = { ...v2, schemaVersion: 1, campaign: { ...(v2.campaign as object) } };
@@ -130,7 +131,7 @@ describe('저장 형식', () => {
       expect(r.migratedFrom).toBe(1);
       expect(r.campaign).toEqual(c);
     }
-    expect(SCHEMA_VERSION).toBe(3);
+    expect(SCHEMA_VERSION).toBe(4);
   });
 
   it('마이그레이션 2 → 3: 단순형 연구 ID 대응, 노획 무기, 진행한 스토리의 관문, 날짜', () => {
@@ -155,32 +156,67 @@ describe('저장 형식', () => {
     expect(m.stores).toEqual({ 'weapon:warden': 2 });
     expect(m.day).toBe(12);
     expect(m.staffing).toEqual({ scientists: 5, labs: 0, labAdjacency: 0 });
+    // 3 → 4: 과도기 규칙으로 있던 격리 수용실(해부 완료)을 1층 빈 칸에 놓는다
+    expect(m.base.cells.filter((x) => x.facility).map((x) => `${x.floor}:${x.col}:${x.facility}`)).toEqual(['1:0:power', '1:1:power', '1:2:uplink', '1:3:lift', '1:4:containment']);
+  });
+
+  it('마이그레이션 3 → 4: 기지가 없으면 새 기지 + 이미 쓰던 시설(장교 훈련 시설·수용실·해독실·관문실)', () => {
+    const c = newCampaign(6);
+    const f = fileOf(c);
+    const camp = f.campaign as Record<string, unknown>;
+    delete camp.base;
+    camp.training = ['training_field_rehab'];
+    camp.research = { ...(camp.research as object), done: ['autopsy:chaser', 'story:signal-decode'] };
+    const r = parseSave(JSON.stringify({ ...f, schemaVersion: 3 }));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect(r.migratedFrom).toBe(3);
+    const placed = r.campaign.base.cells.filter((x) => x.facility && x.col >= 4).map((x) => x.facility);
+    expect(placed).toEqual(['officer-school', 'containment', 'signal-decoder']);
+    expect(r.campaign.base.cells.filter((x) => x.thermal)).toEqual(c.base.cells.filter((x) => x.thermal)); // 지열 칸은 시드 그대로
+  });
+
+  it('기지: 알 수 없는 시설은 격리하고, 모양이 틀리면 손상', () => {
+    const c = newCampaign(8);
+    const f = fileOf(c);
+    const base = (f.campaign as { base: { cells: { facility?: string }[] } }).base;
+    base.cells[4].facility = 'old-hangar';
+    base.cells[4] = { ...base.cells[4], excavated: true } as never;
+    const r = parseSave(JSON.stringify(f));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect(r.campaign.base.cells[4].facility).toBeUndefined();
+    expect(r.campaign.quarantine['facility:old-hangar']).toBe(1);
+    expect(r.repaired.some((x) => x.includes('old-hangar'))).toBe(true);
+    const broken = fileOf(c);
+    (broken.campaign as { base: { cells: unknown[] } }).base.cells.pop();
+    expect(parseSave(JSON.stringify(broken)).status).toBe('invalid');
   });
 
   it('마이그레이션은 순서대로 이어지고, 경로가 없으면 손상', () => {
     const c = newCampaign(5);
-    // 가상의 다음 형식 4: 위협도 필드 이름이 danger 였던 형식 3을 고친다고 가정한다
+    // 가상의 다음 형식 5: 위협도 필드 이름이 danger 였던 형식 4를 고친다고 가정한다
     const old = fileOf(c);
     const camp = old.campaign as Record<string, unknown>;
     camp.danger = camp.threat;
     delete camp.threat;
     const migrations = {
       ...MIGRATIONS,
-      3: (d: Record<string, unknown>) => {
+      4: (d: Record<string, unknown>) => {
         const { danger, ...rest } = d.campaign as Record<string, unknown>;
-        return { ...d, schemaVersion: 4, campaign: { ...rest, threat: danger } };
+        return { ...d, schemaVersion: 5, campaign: { ...rest, threat: danger } };
       },
     };
-    const r = parseSave(JSON.stringify(old), migrations, 4);
+    const r = parseSave(JSON.stringify(old), migrations, 5);
     expect(r.status === 'success' && r.campaign).toEqual(c);
-    // 형식 2에서 4까지 두 단계를 차례로 거친다
+    // 형식 2에서 5까지 세 단계를 차례로 거친다
     const v2 = asV2(c);
     const c2 = v2.campaign as Record<string, unknown>;
     c2.danger = c2.threat;
     delete c2.threat;
-    const r2 = parseSave(JSON.stringify(v2), migrations, 4);
+    const r2 = parseSave(JSON.stringify(v2), migrations, 5);
     expect(r2.status === 'success' && r2.migratedFrom).toBe(2);
-    expect(parseSave(JSON.stringify(old), MIGRATIONS, 4).status).toBe('invalid'); // 3 → 4 경로 없음
+    expect(parseSave(JSON.stringify(old), MIGRATIONS, 5).status).toBe('invalid'); // 4 → 5 경로 없음
     expect(parseSave(JSON.stringify(old)).status).toBe('invalid'); // 마이그레이션 없이 현재 검증에 걸림
     expect(parseSave(JSON.stringify({ ...old, schemaVersion: 0 })).status).toBe('invalid');
   });

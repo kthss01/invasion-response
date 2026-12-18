@@ -17,7 +17,7 @@ import {
   type CampaignState,
 } from '../src/meta';
 import { refreshMissions } from '../src/meta/missions';
-import { err, ok, rich } from './meta-helpers';
+import { err, ok, rich, withFacilities } from './meta-helpers';
 
 function squadOf(c: CampaignState, n = 4): string[] {
   return c.roster.filter((s) => s.status === 'ready').slice(0, n).map((s) => s.id);
@@ -282,7 +282,9 @@ describe('작전 결과 반영', () => {
       missingFacilities: ['containment'],
     });
     expect(c.missions.some((m) => m.story)).toBe(false);
-    c.research.done.push('story:wreck-analysis', 'autopsy:chaser', 'equipment:stun-device'); // 수용실은 과도기 규칙으로 해부 완료 즉시
+    c.research.done.push('story:wreck-analysis', 'autopsy:chaser', 'equipment:stun-device');
+    expect(nextStoryMission(c)!.gate).toMatchObject({ met: false, missingResearch: [], missingFacilities: ['containment'] }); // 해금만으로는 부족
+    c.base = withFacilities(c, 'containment').base;
     expect(nextStoryMission(c)!.gate.met).toBe(true);
     refreshMissions(c, false);
     expect(c.missions.find((m) => m.story)?.chapterId).toBe('ch3-hunt');

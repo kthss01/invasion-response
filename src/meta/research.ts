@@ -2,11 +2,12 @@
 // - 진행 중 연구는 0~1개. 바꿔도 쌓인 연구량은 started 에 남고, 재료는 처음 착수할 때 한 번만 낸다.
 // - 예약 대기열 3칸. 진행 중 연구가 없으면 앞에서부터 자동으로 시작하고, 재료가 모자란 항목은 건너뛴다(대기열에 남는다).
 // - 하루에 일일 연구량만큼 진행하고, 하루에 하나만 끝난다. 남은 연구량은 다음 연구로 넘긴다.
-// - 완료 효과(unlocks)는 끝낸 연구 목록에서 계산한다(저장하지 않는다). 시설은 전략층이 들어오기 전까지 해금 즉시 지어진 것으로 본다.
+// - 완료 효과(unlocks)는 끝낸 연구 목록에서 계산한다(저장하지 않는다). 시설은 기지(c.base)에 실제로 지은 것만 있다(연구는 건설을 허가할 뿐이다).
 import { CONTAINMENT_CAPACITY, RESEARCH, RESEARCH_CREDIT, RESEARCH_QUEUE_MAX, RESEARCH_RATE, findResearch } from '../content/research';
 import type { ResearchDef } from '../content/research';
 import type { ResearchId, ResearchStaffing, UnlockId } from '../squad/contract';
 import { bagCount, payBag, resolveBag } from './campaign';
+import { researchStaffing } from './facilities';
 import type { CampaignState, MetaResult } from './types';
 
 // ─── 속도와 필요 연구량 ─────────────────────────────────
@@ -17,9 +18,14 @@ export function researchPointsPerDay(staff: ResearchStaffing): number {
   return roundRp(Math.max(0, staff.scientists) * bonus);
 }
 
+/** 캠페인의 연구 인력: 과학자 수 + 기지의 연구동·인접 쌍 */
+export function currentStaffing(c: CampaignState): ResearchStaffing {
+  return researchStaffing(c.base, c.staffing.scientists);
+}
+
 /** 캠페인의 일일 연구량 */
 export function researchRate(c: CampaignState): number {
-  return researchPointsPerDay(c.staffing);
+  return researchPointsPerDay(currentStaffing(c));
 }
 
 /** 이 연구에 적용되는 크레딧 수 (같은 분야 또는 'all') */
@@ -54,20 +60,20 @@ export function isUnlocked(c: CampaignState, unlock: UnlockId): boolean {
   return c.research.done.some((id) => findResearch(id)?.unlocks.includes(unlock) ?? false);
 }
 
-/**
- * 지어진 시설 (FacilityId). 과도기 규칙: 전략층(04)의 기지 건설이 들어오기 전까지는 연구가 `facility:<id>` 를 열면 바로 있는 것으로 본다.
- */
+/** 기지에 완공된 시설 (FacilityId, 칸 순서, 중복 없음). 연구의 facility:<id> 해금은 건설 허가일 뿐이다 */
 export function builtFacilities(c: CampaignState): string[] {
-  return [...unlockedSet(c)].filter((u) => u.startsWith('facility:')).map((u) => u.slice('facility:'.length));
+  const out: string[] = [];
+  for (const cell of c.base.cells) if (cell.facility && !out.includes(cell.facility)) out.push(cell.facility);
+  return out;
 }
 
 export function hasFacility(c: CampaignState, facility: string): boolean {
-  return isUnlocked(c, `facility:${facility}`);
+  return c.base.cells.some((cell) => cell.facility === facility);
 }
 
-/** 포로를 둘 수 있는 자리 (격리 수용실 × CONTAINMENT_CAPACITY) */
+/** 포로를 둘 수 있는 자리 (완공된 격리 수용실 수 × CONTAINMENT_CAPACITY) */
 export function containmentCapacity(c: CampaignState): number {
-  return hasFacility(c, 'containment') ? CONTAINMENT_CAPACITY : 0;
+  return c.base.cells.filter((cell) => cell.facility === 'containment').length * CONTAINMENT_CAPACITY;
 }
 
 /** 지금 데리고 있는 포로 수 */
@@ -252,9 +258,3 @@ export function advanceDays(c: CampaignState, days: number): ResearchId[] {
   return finished;
 }
 
-/** 시간을 흘린다 (전략층 시계용 공개 함수) */
-export function passDays(campaign: CampaignState, days: number): MetaResult<{ completed: ResearchId[] }> {
-  const c = structuredClone(campaign);
-  const completed = advanceDays(c, days);
-  return { ok: true, campaign: c, completed };
-}

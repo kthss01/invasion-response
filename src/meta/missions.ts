@@ -16,7 +16,8 @@ import { DAYS_PER_MISSION, findEnemyResearch, isStoreKey } from '../content/rese
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
-import { advanceDays, captiveCount, containmentCapacity, hasFacility } from './research';
+import { advanceCampaignDays } from './base';
+import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, promoteIfReady } from './promotion';
 import { nextRng, pick, randInt } from './random';
 import type { Rng } from '../core/rng';
@@ -291,6 +292,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     items: {},
     captivesConverted: [],
     researchCompleted: [],
+    baseEvents: [],
     threatDelta: 0,
     storyAdvanced: false,
     campaignComplete: false,
@@ -390,7 +392,9 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   }
 
   // 7) 연구(작전 1회 = DAYS_PER_MISSION 일), 기록, 목록
-  debrief.researchCompleted = advanceDays(c, DAYS_PER_MISSION);
+  const days = advanceCampaignDays(c, DAYS_PER_MISSION);
+  debrief.researchCompleted = days.researchCompleted;
+  debrief.baseEvents = days.baseEvents;
   c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });
   if (c.log.length > LOG_LIMIT) c.log.splice(0, c.log.length - LOG_LIMIT);
   c.activeMission = null;

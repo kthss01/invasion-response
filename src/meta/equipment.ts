@@ -8,7 +8,7 @@ import type { RankIndex } from '../squad/contract';
 import type { WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS, addStock, canAfford, pay } from './campaign';
-import { isUnlocked } from './research';
+import { hasFacility, isUnlocked } from './research';
 import type { CampaignState, MetaError, MetaResult } from './types';
 
 // ─── 장착 ───────────────────────────────────────────────
@@ -157,10 +157,16 @@ export function squadUpgradeRankMet(c: CampaignState, u: SquadSizeUpgradeDef): b
   return hasRank(c, u.minRank);
 }
 
+/** 장교 훈련 시설(04 1.3)이 완공되어 있는가. 분대 확장·훈련 과제의 조건 */
+export function hasOfficerSchool(c: CampaignState): boolean {
+  return hasFacility(c, 'officer-school');
+}
+
 export function upgradeSquadSize(campaign: CampaignState): MetaResult<{ size: number }> {
   if (campaign.squadSize >= SQUAD_SIZE.max) return { ok: false, error: 'squad_size_max' };
   const u = nextSquadUpgrade(campaign);
   if (!u) return { ok: false, error: 'squad_size_max' };
+  if (!hasOfficerSchool(campaign)) return { ok: false, error: 'no_facility' };
   if (!squadUpgradeRankMet(campaign, u)) return { ok: false, error: 'rank_requirement' };
   if (!canAfford(campaign, u.cost)) return { ok: false, error: 'not_enough_materials' };
   const c = structuredClone(campaign);
@@ -178,11 +184,12 @@ export function hasRank(c: CampaignState, minRank: RankIndex): boolean {
 
 export type TrainingState = 'done' | 'available' | 'locked';
 
-/** 훈련 시설 과제 목록 (locked = 장교 계급 조건 미충족) */
+/** 훈련 시설 과제 목록 (locked = 장교 훈련 시설이 없거나 장교 계급 조건 미충족) */
 export function listTraining(c: CampaignState): { def: TrainingProjectDef; state: TrainingState }[] {
+  const school = hasOfficerSchool(c);
   return TRAINING_PROJECTS.map((def) => ({
     def,
-    state: c.training.includes(def.id) ? 'done' : hasRank(c, def.minRank) ? 'available' : 'locked',
+    state: c.training.includes(def.id) ? 'done' : school && hasRank(c, def.minRank) ? 'available' : 'locked',
   }));
 }
 
@@ -191,6 +198,7 @@ export function purchaseTraining(campaign: CampaignState, trainingId: string): M
   const def = findTraining(trainingId);
   if (!def) return { ok: false, error: 'unknown_item' };
   if (campaign.training.includes(def.id)) return { ok: false, error: 'training_done' };
+  if (!hasOfficerSchool(campaign)) return { ok: false, error: 'no_facility' };
   if (!hasRank(campaign, def.minRank)) return { ok: false, error: 'rank_requirement' };
   if (!canAfford(campaign, def.cost)) return { ok: false, error: 'not_enough_materials' };
   const c = structuredClone(campaign);

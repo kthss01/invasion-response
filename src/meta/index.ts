@@ -11,6 +11,7 @@ export type {
   MemorialEntry,
   MetaError,
   MetaResult,
+  BaseActionResult,
   MissionDebrief,
   MissionLogEntry,
   PromotionNotice,
@@ -57,6 +58,7 @@ export {
   nextSquadUpgrade,
   squadUpgradeRankMet,
   squadUpgradeRankName,
+  hasOfficerSchool,
   listTraining,
   purchaseTraining,
   hasRank,
@@ -82,8 +84,23 @@ export {
   startResearch,
   enqueueResearch,
   dequeueResearch,
-  passDays,
+  currentStaffing,
 } from './research';
+
+// 기지 건설 (전략층 04 1절, 규칙 본체는 ./facilities)
+export {
+  buildContext,
+  campaignFunds,
+  staffEngineers,
+  quoteExcavateCell,
+  quoteBuildFacility,
+  excavateCell,
+  buildFacility,
+  cancelBaseJob,
+  dismantleFacility,
+  advanceCampaignDays,
+  passDays,
+} from './base';
 export type { ResearchStatus, ResearchView } from './research';
 
 // 미션
