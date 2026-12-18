@@ -1,0 +1,94 @@
+// 분대장 지휘 보너스(분대 설계 3.2, 07 3.4)와 장전 관련 능력·장비 (07 개정, 결정 28).
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/content/balance';
+import { RELOAD_MODS, commandBonus } from '../src/content/classes';
+import { activeCommand, damageSoldier } from '../src/simulation/squad';
+import { step } from '../src/simulation/simulation';
+import { aimSpread } from '../src/simulation/weapons';
+import { addEnemy, noFire, quietBalance, run, soldier, squadRun } from './helpers';
+
+describe('분대장 지휘 보너스', () => {
+  it('출격 분대의 최고 계급 장교가 분대장이다 (동률이면 앞선 대원, 장교가 없으면 없음)', () => {
+    const b = quietBalance(noFire);
+    expect(squadRun(b, [soldier({ id: 'a', rank: 3 }), soldier({ id: 'b', rank: 2 })]).commandLeader).toBe(-1);
+    expect(squadRun(b, [soldier({ id: 'a', rank: 4 }), soldier({ id: 'b', rank: 6 }), soldier({ id: 'c', rank: 6 })]).commandLeader).toBe(1);
+  });
+
+  it('분대장이 활동 중이면 분대 전원 조준이 오르고, 쓰러지면 보너스가 사라진다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier({ id: 'l', rank: 7, aim: 60 }), soldier({ id: 'b', aim: 60 })]);
+    const bonus = commandBonus(7)!;
+    const w = BALANCE.squadWeapons.rifle;
+    expect(aimSpread(s, s.squad[1])).toBeCloseTo(w.spread * (1 - (60 + bonus.aim) / 100), 9);
+    s.squad[0].invuln = 0;
+    damageSoldier(s, s.squad[0], 1e9);
+    expect(activeCommand(s)).toBeNull();
+    expect(aimSpread(s, s.squad[1])).toBeCloseTo(w.spread * 0.4, 9);
+  });
+
+  it('분대장이 활동 중일 때 쓰러진 대원은 출혈 시간이 길다 (출혈 연장 + 의지)', () => {
+    const make = (leaderRank: 0 | 7) => {
+      const s = squadRun(quietBalance(noFire), [soldier({ id: 'l', rank: leaderRank }), soldier({ id: 'b' })]);
+      s.squad[1].invuln = 0;
+      damageSoldier(s, s.squad[1], 1e9);
+      return s.squad[1];
+    };
+    const bonus = commandBonus(7)!;
+    const plain = make(0);
+    const led = make(7);
+    expect(led.bleed - plain.bleed).toBeCloseTo(bonus.bleedOutSec + BALANCE.squad.bleedTime * BALANCE.squad.bleedPerWill * bonus.will, 6);
+  });
+});
+
+describe('장전 능력·장비', () => {
+  it('능력 수치는 classes.ts RELOAD_MODS 와 같다 (한 곳에서만 정의한 값과 비교)', () => {
+    expect(BALANCE.abilities.assault_quick_hands.reloadMul).toBe(RELOAD_MODS.quickHandsReloadMul);
+    expect(BALANCE.abilities.sniper_quick_hands.reloadMul).toBe(RELOAD_MODS.quickHandsReloadMul);
+  });
+
+  it('빠른 손은 장전 시간 −25%, 탄약 분배는 반경 안 다른 대원 장전 −30%', () => {
+    const reloadOf = (abilities: string[], partner: 'none' | 'near' | 'far') => {
+      const squad = [soldier({ id: 'a', classId: 'sniper', abilities })];
+      if (partner !== 'none') squad.push(soldier({ id: 'b', classId: 'support', abilities: ['support_ammo_share'] }));
+      const s = squadRun(quietBalance(noFire), squad);
+      if (partner === 'far') s.squad[1].x += 1000;
+      s.squad[0].ammo = 0;
+      s.squad[0].fireTimer = 0;
+      s.squad[0].burstLeft = 0;
+      // noFire 는 피해만 0으로 두므로 빈 탄창이면 그대로 장전한다
+      step(s);
+      return s.squad[0].reloadTime;
+    };
+    const base = reloadOf([], 'none');
+    expect(base).toBeCloseTo(BALANCE.squadWeapons.sniperRifle.reloadTime, 6);
+    expect(reloadOf(['sniper_quick_hands'], 'none')).toBeCloseTo(base * 0.75, 6);
+    expect(reloadOf([], 'near')).toBeCloseTo(base * 0.7, 6);
+    expect(reloadOf([], 'far')).toBeCloseTo(base, 6);
+  });
+
+  it('확장 탄창 +50%, 탄띠 급탄은 기관총 탄창 +20%', () => {
+    const s = squadRun(quietBalance(noFire), [
+      soldier({ id: 'a', items: ['extended_mag'] }),
+      soldier({ id: 'b', classId: 'heavy', abilities: ['heavy_ammo_belt'] }),
+    ]);
+    expect(s.squad[0].magazine).toBe(45);
+    expect(s.squad[1].magazine).toBe(120);
+    expect(s.squad[1].ammo).toBe(120);
+  });
+
+  it('전력 질주는 개인 기동력 +8% (분대 속도는 가장 느린 대원 기준)', () => {
+    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', classId: 'assault', abilities: ['assault_dash'], mobility: 200 })]);
+    expect(s.squad[0].mobility).toBeCloseTo(216, 6);
+  });
+
+  it('돌파 사격은 반경 150 안 적에게만 피해 +20%', () => {
+    const hpLoss = (dist: number, abilities: string[]) => {
+      const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ classId: 'assault', abilities })]);
+      const e = addEnemy(s, 'brute', s.squad[0].x + dist, s.squad[0].y);
+      e.hp = e.maxHp = 1e6;
+      run(s, 0.3);
+      return 1e6 - e.hp;
+    };
+    expect(hpLoss(100, ['assault_breach_fire'])).toBeGreaterThan(hpLoss(100, []) * 1.1);
+    expect(hpLoss(200, ['assault_breach_fire'])).toBe(hpLoss(200, []));
+  });
+});

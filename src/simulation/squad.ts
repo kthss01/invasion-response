@@ -1,9 +1,10 @@
 // 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 지원병 안정화.
 // 설계: docs/design/02-squad-system.md 2·3·6절. 수치는 balance.squad·classes·abilities [잠정].
+import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
-import type { DeployedSoldier } from '../squad/contract';
+import { OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
 import type { RunState, Soldier } from './state';
 
 const BASE_MODS: SoldierMods = {
@@ -26,6 +27,8 @@ const BASE_MODS: SoldierMods = {
   stabilizeReachMul: 1,
   carrySlowMul: 1,
   speedBonus: 0,
+  closeDamageMul: 1,
+  ammoShare: 0,
   eliteDamageMul: 1,
   killReload: 0,
   reloadMul: 1,
@@ -48,6 +51,7 @@ const MUL_KEYS = new Set<keyof SoldierMods>([
   'stabilizeReachMul',
   'carrySlowMul',
   'eliteDamageMul',
+  'closeDamageMul',
 ]);
 
 /** 능력 효과를 합친다. 모르는 능력 ID 는 무시한다(후속 구현). */
@@ -68,7 +72,7 @@ export function computeMods(state: RunState, abilities: readonly string[]): Sold
 
 /** 방어구·소형 장비 효과 합 (items.ts). 모르는 장비 ID 는 무시한다. */
 function gearEffects(d: DeployedSoldier) {
-  const out = { maxHp: 0, damageReduction: 0, aim: 0, rangeMul: 1, mobility: 0, uses: {} as Record<string, number> };
+  const out = { maxHp: 0, damageReduction: 0, aim: 0, rangeMul: 1, mobility: 0, magazineMul: 1, uses: {} as Record<string, number> };
   for (const id of [d.loadout.armor, ...d.loadout.items]) {
     const e = findItem(id)?.effect;
     if (!e) continue;
@@ -77,9 +81,29 @@ function gearEffects(d: DeployedSoldier) {
     out.aim += e.aim ?? 0;
     out.rangeMul *= e.rangeMul ?? 1;
     out.mobility += e.mobility ?? 0;
+    out.magazineMul *= e.magazineMul ?? 1;
     if (e.uses) out.uses[id] = (out.uses[id] ?? 0) + e.uses;
   }
   return out;
+}
+
+/**
+ * 분대장 (분대 설계 3.2, 07 3.4): 출격 분대에서 계급이 가장 높은 장교(OFFICER_MIN_RANK 이상).
+ * 동률이면 출격 순서가 앞선 대원(메타 squadLeader 와 같은 규칙). 장교가 없으면 -1. 런 동안 바뀌지 않는다.
+ */
+export function findCommandLeader(squad: readonly { rank: RankIndex }[]): number {
+  let best = -1;
+  squad.forEach((s, i) => {
+    if (s.rank >= OFFICER_MIN_RANK && (best < 0 || s.rank > squad[best].rank)) best = i;
+  });
+  return best;
+}
+
+/** 지금 적용 중인 지휘 보너스: 분대장이 활동 중일 때만 (classes.ts commandBonus) */
+export function activeCommand(state: RunState): { aim: number; bleedOutSec: number; will: number } | null {
+  const leader = state.squad[state.commandLeader];
+  if (!leader || leader.state !== 'active') return null;
+  return commandBonus(leader.rank);
 }
 
 /** 출격 대원 → 런 대원 */
@@ -91,6 +115,7 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
   // 방어(%)와 방어구 피해 감소는 능력 피해 감소와 합산한다.
   mods.damageReduction = clamp(mods.damageReduction + d.defense / 100 + gear.damageReduction, 0, 0.8);
   mods.rangeMul *= gear.rangeMul;
+  mods.magazineMul *= gear.magazineMul;
   const maxHp = Math.max(1, d.maxHp + mods.maxHp + gear.maxHp);
   // 출혈 시간: 기본 × 의지 배율 + 캠페인 보정(훈련 과제 "출혈 시간 연장" 등, RunLaunch.campaignMods)
   const bleedBonus = state.launch.campaignMods?.bleedOutBonusSec ?? 0;
@@ -101,6 +126,7 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     index,
     id: d.id,
     name: d.name,
+    ...(d.nickname ? { nickname: d.nickname } : {}),
     classId: d.classId,
     rank: d.rank,
     aim: clamp(d.aim + mods.aim + gear.aim, 0, 100),
@@ -111,7 +137,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     radius: b.squad.soldierRadius,
     hp: maxHp,
     maxHp,
-    mobility: Math.max(1, d.mobility + gear.mobility),
+    // 개인 기동력: 기본 + 장비(무거운 방어구는 음수), 능력 가산(전력 질주)은 비율로
+    mobility: Math.max(1, (d.mobility + gear.mobility) * (1 + mods.speedBonus)),
     will: d.will,
     invuln: 0,
     faceX: 1,
@@ -183,21 +210,19 @@ export function nearestActiveSoldier(state: RunState, x: number, y: number): Sol
   return best;
 }
 
-/** 분대 이동 속도: 가장 느린 활동 대원의 기동력 × 이동 강화 × 능력 가산 × (1 − 업은 대원 감속) */
+/** 분대 이동 속도: 가장 느린 활동 대원의 기동력(능력 가산 포함) × 이동 강화 × (1 − 업은 대원 감속) */
 export function squadSpeed(state: RunState): number {
   const b = state.balance;
   let slowest = Infinity;
-  let bonus = 0;
   let slow = 0;
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
     slowest = Math.min(slowest, s.mobility);
-    bonus += s.mods.speedBonus;
     if (s.carrying >= 0) slow += b.squad.carrySlow * s.mods.carrySlowMul;
   }
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
-  const mul = Math.max(b.squad.minSpeedMul, (1 + bonus) * (1 - slow));
+  const mul = Math.max(b.squad.minSpeedMul, 1 - slow);
   return base * passive * mul;
 }
 
@@ -255,10 +280,12 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number): void
 
 /** HP 0 → 쓰러짐. 업고 있던 대원은 그 자리에 떨어지고 남은 출혈 시간부터 다시 흐른다. */
 function downSoldier(state: RunState, s: Soldier): void {
+  // 지휘 보너스는 쓰러지는 순간 분대장이 활동 중일 때 붙는다(분대장 자신이 쓰러지면 없음)
+  const cmd = activeCommand(state);
   s.state = 'downed';
   s.hp = 0;
   s.downedCount += 1;
-  s.bleed = s.bleedMax;
+  s.bleed = s.bleedMax + (cmd ? cmd.bleedOutSec + state.balance.squad.bleedTime * state.balance.squad.bleedPerWill * cmd.will : 0);
   s.stabilized = false;
   state.events.push({ type: 'soldierDowned', index: s.index, x: s.x, y: s.y });
   if (s.carrying >= 0) {

@@ -16,7 +16,7 @@ import { SpatialHash } from '../core/spatialHash';
 import type { ClassId, Loadout, RankIndex, RunLaunch, WeaponTier } from '../squad/contract';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
-import { createSoldier, syncAnchor } from './squad';
+import { createSoldier, findCommandLeader, syncAnchor } from './squad';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
 export type RunPhase = 'playing' | 'levelup' | 'ended';
@@ -46,6 +46,8 @@ export interface Soldier {
   index: number;
   id: string;
   name: string;
+  /** 별명 (DeployedSoldier.nickname, HUD 표시용) */
+  nickname?: string;
   classId: ClassId;
   rank: RankIndex;
   /** 장비·능력을 반영한 조준 (0~100) */
@@ -229,7 +231,7 @@ export type GameEvent =
   | { type: 'soldierDropped'; index: number; x: number; y: number }
   | { type: 'soldierStabilized'; index: number }
   | { type: 'soldierKilled'; index: number; x: number; y: number }
-  | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind }
+  | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind; duration: number }
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind }
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }
@@ -298,6 +300,8 @@ export interface RunState {
   extraction: ExtractionState | null;
   /** 철수 요청 여부 (명령: requestAbort) */
   abortRequested: boolean;
+  /** 분대장 index (출격 분대의 최고 계급 장교, 없으면 -1). 보너스는 squad.ts activeCommand */
+  commandLeader: number;
   /** 처치 기록 (적 안정 ID별, MissionReport.loot 용) */
   killLog: { killsByEnemy: Record<string, number>; explosiveKillsByEnemy: Record<string, number> };
   events: GameEvent[];
@@ -386,6 +390,7 @@ export function createRunState(
     extraction: null,
     abortRequested: false,
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
+    commandLeader: findCommandLeader(run.squad),
     events: [],
     nextId: 1,
     hash: new SpatialHash<Enemy>(64),

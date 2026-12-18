@@ -104,7 +104,9 @@ export interface SoldierMods {
   healIntervalMul: number;
   stabilizeReachMul: number;
   carrySlowMul: number; // 이 대원이 업을 때의 감속 배율
-  speedBonus: number; // 분대 이동 속도 가산 비율 (출격·활동 중일 때)
+  speedBonus: number; // 개인 기동력 가산 비율 (분대 속도는 가장 느린 활동 대원 기준)
+  closeDamageMul: number; // squad.closeFireRadius 안의 적에게 주는 피해 배율 (돌파 사격)
+  ammoShare: number; // 1이면 squad.ammoShareRadius 안 다른 대원의 장전 시간 × RELOAD_MODS.ammoShareReloadMul (탄약 분배)
   eliteDamageMul: number; // 지휘 개체·엘리트·보스에게 주는 피해 배율
   killReload: number; // 처치 시 다음 발사·장전까지 남은 시간을 이 비율만큼 줄인다 (0~1)
   reloadMul: number; // 장전 시간 배율
@@ -183,6 +185,10 @@ export const BALANCE = {
     firepower: [1, 1.25, 1.55],
     /** 장전 규칙 (설계 3.5): 주변에 적이 없으면 탄이 이 비율 아래일 때 미리 장전(전술 장전) */
     tacticalReloadBelow: 0.5,
+    /** 돌파 사격(closeDamageMul)이 적용되는 사수-적 거리 */
+    closeFireRadius: 150,
+    /** 탄약 분배가 닿는 반경 */
+    ammoShareRadius: 200,
     /** 교전 중 이 비율 아래면 일찍 장전하되, 다른 대원이 장전 중이면 미루고 끝까지 쏜다(엄호 규칙) */
     coverReloadBelow: 0.3, // 런 내 '분대 화기' 단계(weaponLevels.projectile)별 피해 배율
   },
@@ -235,9 +241,9 @@ export const BALANCE = {
    * 후속: 연막·재기·표적 지정·제압 사격 등 새 행동이 필요한 능력.
    */
   abilities: {
-    assault_breach_fire: { damageMul: 1.2 },
+    assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },
-    assault_dash: { speedBonus: 0.05 },
+    assault_dash: { speedBonus: 0.08 }, // 개인 기동력 +8%
     assault_tough: { maxHp: 25 },
     assault_buckshot: { pellets: 2 },
     assault_wide_spread: { coneMul: 1.4 },
@@ -246,7 +252,11 @@ export const BALANCE = {
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
     heavy_long_burst: { cooldownMul: 0.85 },
     heavy_extra_rocket: { rockets: 1 },
-    heavy_ammo_belt: { cooldownMul: 0.85 },
+    heavy_ammo_belt: { magazineMul: 1.2, reloadMul: 0.65 }, // 기관총 탄창 +20%, 장전 −35% (07 개정)
+    // 장전 능력 (07, 결정 28). 수치는 classes.ts RELOAD_MODS 와 같게 둔다(검증 테스트가 비교).
+    assault_quick_hands: { reloadMul: 0.75 },
+    sniper_quick_hands: { reloadMul: 0.75 },
+    support_ammo_share: { ammoShare: 1 },
     heavy_bulwark: { maxHp: 20, damageReduction: 0.1 },
     heavy_braced: { spreadMul: 0.6 },
     sniper_pierce: { pierce: 1 },

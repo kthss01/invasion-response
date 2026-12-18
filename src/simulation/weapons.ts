@@ -2,7 +2,9 @@
 // 분대 장치(방어 드론 orbit, 충격파 pulse — 분대 중심 기준), 아군 탄 이동·충돌(관통·폭발).
 // 조준 흩어짐은 조준 능력치로 정해지고 aimRng 로 굴린다(설계 3.1절).
 import { distSq } from '../core/math';
+import { RELOAD_MODS } from '../content/classes';
 import { damageEnemy, scaledDamage } from './combat';
+import { activeCommand } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
 
 const scratch: Enemy[] = [];
@@ -88,7 +90,9 @@ function gaussian(state: RunState): number {
 export function aimSpread(state: RunState, s: Soldier): number {
   const w = state.balance.squadWeapons[s.weapon];
   const heatMul = 1 + (w.heatSpreadMul - 1) * s.heat;
-  return w.spread * (1 - s.aim / 100) * s.mods.spreadMul * heatMul;
+  // 조준: 대원 조준 + 지휘 보너스(분대장이 활동 중일 때, 분대 설계 3.2)
+  const aim = Math.min(100, s.aim + (activeCommand(state)?.aim ?? 0));
+  return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul;
 }
 
 /** 한 발(산탄이면 한 번에 나가는 알 전부)을 쏜다. 점사·연사 간격은 호출하는 쪽이 정한다. */
@@ -148,9 +152,24 @@ function startReload(state: RunState, s: Soldier): void {
   const w = state.balance.squadWeapons[s.weapon];
   s.reloading = true;
   s.burstLeft = 0;
-  s.reloadLeft = w.reloadTime * s.mods.reloadMul;
+  s.reloadLeft = w.reloadTime * reloadMul(state, s);
   s.reloadTime = s.reloadLeft;
-  state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon });
+  const total = w.reloadPerRound ? s.reloadLeft * (s.magazine - s.ammo) : s.reloadLeft;
+  state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon, duration: total });
+}
+
+/** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 지원병이 있으면) */
+function reloadMul(state: RunState, s: Soldier): number {
+  let mul = s.mods.reloadMul;
+  const r = state.balance.squad.ammoShareRadius;
+  for (const o of state.squad) {
+    if (o === s || o.state !== 'active' || o.mods.ammoShare <= 0) continue;
+    if (distSq(o.x, o.y, s.x, s.y) <= r * r) {
+      mul *= RELOAD_MODS.ammoShareReloadMul;
+      break;
+    }
+  }
+  return mul;
 }
 
 /** 장전 진행. 끝나면 탄창을 채운다(한 발씩이면 한 발). 기관총은 장전하면 가열도 식는다. */
@@ -161,8 +180,8 @@ function updateReload(state: RunState, s: Soldier, dt: number): void {
   if (w.reloadPerRound) {
     s.ammo = Math.min(s.magazine, s.ammo + 1);
     if (s.ammo < s.magazine) {
-      s.reloadLeft += w.reloadTime * s.mods.reloadMul;
-      s.reloadTime = w.reloadTime * s.mods.reloadMul;
+      s.reloadTime = w.reloadTime * reloadMul(state, s);
+      s.reloadLeft += s.reloadTime;
       return;
     }
   } else s.ammo = s.magazine;
@@ -371,6 +390,14 @@ function isEliteLike(e: Enemy): boolean {
   return e.kind === 'boss' || e.elite !== null;
 }
 
+/** 돌파 사격: 사수와 적이 squad.closeFireRadius 안이면 closeDamageMul */
+function closeMul(state: RunState, owner: number, e: Enemy): number {
+  const s = state.squad[owner];
+  if (!s || s.mods.closeDamageMul === 1) return 1;
+  const r = state.balance.squad.closeFireRadius;
+  return distSq(s.x, s.y, e.x, e.y) <= r * r ? s.mods.closeDamageMul : 1;
+}
+
 function explode(state: RunState, x: number, y: number, radius: number, damage: number, owner: number): void {
   state.events.push({ type: 'explosion', x, y, radius });
   const targets = state.hash.query(x, y, radius, [], state.balance.boss.radius);
@@ -420,7 +447,7 @@ function updateProjectiles(state: RunState, dt: number): void {
         pr.alive = false;
         break;
       }
-      damageEnemy(state, hit, Math.round(pr.damage * (isEliteLike(hit) ? pr.eliteMul : 1)), pr.owner);
+      damageEnemy(state, hit, Math.round(pr.damage * (isEliteLike(hit) ? pr.eliteMul : 1) * closeMul(state, pr.owner, hit)), pr.owner);
       if (pr.pierceLeft > 0) {
         pr.pierceLeft -= 1;
         pr.hitIds.push(hit.id);

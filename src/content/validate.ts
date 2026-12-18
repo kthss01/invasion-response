@@ -84,6 +84,8 @@ export function validateBalance(b: Balance): string[] {
   for (const k of ['invulnTime', 'carryReach', 'stabilizeReach', 'bleedPerWill', 'defaultWill'] as const) num(`squad.${k}`, q[k], { min: 0 });
   num('squad.carrySlow', q.carrySlow, { min: 0 });
   num('squad.tacticalReloadBelow', q.tacticalReloadBelow, { min: 0 });
+  num('squad.closeFireRadius', q.closeFireRadius, { gt: 0 });
+  num('squad.ammoShareRadius', q.ammoShareRadius, { gt: 0 });
   num('squad.coverReloadBelow', q.coverReloadBelow, { min: 0 });
   if (q.carrySlow >= 1) errors.push('squad.carrySlow: 1 이상이면 업은 분대가 멈춘다');
   num('squad.minSpeedMul', q.minSpeedMul, { gt: 0 });
