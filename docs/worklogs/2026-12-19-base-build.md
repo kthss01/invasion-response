@@ -64,7 +64,7 @@
 ## 통합 (다른 세션 요청)
 
 - **squad-meta: 완료 (main 2a3f3e1)**. `CampaignState.base`, `src/meta/base.ts`의 `excavateCell`·`buildFacility`·`cancelBaseJob`·`dismantleFacility`·`buildContext`·`advanceCampaignDays`, 저장 형식 4(과도기 시설을 완공 상태로 옮김). 자금은 06 임시 규칙(시료 1:1). 월 유지비와 위성 용량은 아직 쓰는 규칙이 없다. 요청했던 내용: `CampaignState.base: BaseLayout` 추가, 새 캠페인에서 `newBaseLayout(c.seed)`, 저장 마이그레이션에서 없으면 `newBaseLayout(seed)`, 있으면 `parseBaseLayout(raw, quarantineKeys)`. 자금(또는 임시 규칙의 시료)·재료 차감과 `BuildContext` 조립, 하루 경과 때 `advanceDays(c.base, n)` + `refund` 더하기, `researchStaffing`·`engineeringStaffing` 사용, 장교 훈련 과제 조건에 `facilityEffects().officerSchool`, 월간 유지비에 `facilityEffects().upkeep`.
-- **alien-theme-dev**(기지 화면 소유): `renderHub`의 `.xs-grid` 자리에 `createHubGrid(c.base, { onCell })`를 넣는다. 완공 시설은 해당 탭으로 가고, 나머지는 `BaseBuildScreen`을 열어 `screen.select({ floor, col })`로 그 칸을 선택한다. `close`에서 지휘실로 돌아온다. 위젯을 쓰기 전까지는 `toBaseLayoutView(c.base)`로 기존 DOM 격자에 넣어도 된다.
+- **alien-theme-dev: 완료 (main b1c3bc5)**. `BaseViewModel.base?: BaseBuildViewModel`이 있으면 지휘실 지하 격자를 `createHubGrid`로 그린다. 칸 클릭은 완공 시설이면 해당 탭, 아니면 건설 화면 + 그 칸 선택. "기지 건설 (B)" 버튼과 B 키, 행동은 `BaseActions.baseBuild`. 요청했던 내용: `renderHub`의 `.xs-grid` 자리에 `createHubGrid(c.base, { onCell })`를 넣는다. 완공 시설은 해당 탭으로 가고, 나머지는 `BaseBuildScreen`을 열어 `screen.select({ floor, col })`로 그 칸을 선택한다. `close`에서 지휘실로 돌아온다. 위젯을 쓰기 전까지는 `toBaseLayoutView(c.base)`로 기존 DOM 격자에 넣어도 된다.
 
 ## 검증
 
@@ -83,10 +83,11 @@
 - ![공작동 인접](img/2026-12-19-base-build/basebuild-4-adjacency.png)
 - ![좁은 화면](img/2026-12-19-base-build/basebuild-5-narrow.png)
 - ![지휘실 격자 위젯 (개발용 미리보기 상자)](img/2026-12-19-base-build/basebuild-6-hubgrid.png)
+- ![지휘실에 연결된 단면도 (b1c3bc5, e2e-base)](img/2026-12-19-base-build/basebuild-7-hub-connected.png)
 
 ## 남은 일·문제
 
-- 캠페인 상태·저장은 squad-meta가 연결했다(2a3f3e1). 기지 화면 메뉴 연결(alien-theme-dev)은 남았다. 그 전에는 목업(`__sl.baseBuildMock()`)으로만 볼 수 있다.
+- 캠페인 상태·저장(squad-meta, 2a3f3e1)과 지휘실 연결(alien-theme-dev, b1c3bc5)은 끝났다. 남은 것은 실제 앱(`src/app/app.ts`)이 기지 화면을 띄우면서 `vm.base = { layout: c.base, ctx: buildContext(c) }`를 채우고, `BaseActions.baseBuild`를 `excavateCell`·`buildFacility`·`cancelBaseJob`·`dismantleFacility`에 잇는 일이다. 0480c65 기준으로 app.ts는 아직 `BaseScreen`을 쓰지 않는다(통합 담당 세션 몫). 그 전에는 목업(`__sl.baseMock()` 뒤 `__slBase.enableBaseBuild()`, 또는 `__sl.baseBuildMock()`)으로만 볼 수 있다.
 - 저장 형식 3 → 4 마이그레이션은 과도기 시설을 전력 조건 없이 놓는다. 그래서 시설이 3~4개인 저장은 여유 전력이 −3 ~ −8로 시작할 수 있다. 이때는 소비 시설 건설이 막히고 발전실만 지을 수 있다(squad-meta에 알림).
 - 개량 공방 `foundry:construction`(건설 기간 −20%, 급속 건설 ×2 비용·×0.5 기간)은 아직 없다. 05·06이 구현되면 `quoteBuild`에 배수 입력을 더한다.
 - 시설 유지비는 합계만 낸다. 월간 협약 보고에서 빼는 일은 전략층 시계가 생긴 뒤에 한다.
