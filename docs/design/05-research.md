@@ -21,6 +21,7 @@
 | Q8 | 적을 처치하면 연구·제작 재료가 떨어지고, **성공하면 현장 전리품을 모두 회수**, 철수하면 주운 것만 가져온다 (결정 27, 02 문서 4.2). 런 안 레벨업은 없다 (결정 26) | 7.1, 7.2 |
 | Q9 | 탄창과 장전: 무한 예비 탄, 무기별 탄창·장전 시간, 장전 개선 성장 요소 (결정 28, 02 문서 3.5) | 5.2, 7.4 |
 | Q10 | 엑스컴 시스템은 사실상 다 적용하고, 전투만 뱀서 느낌 | 전체 |
+| Q11 | 병과마다 총기 계열이 정해지고 계열 안에서 성격이 다른 총을 고른다. 모든 총은 무기 단계를 가진다 (결정 35, 02 문서 12.3) | 4.3, 4.5, 6.2 |
 
 ## 1. 원작 분석 (XCOM: Enemy Unknown, 2012)
 
@@ -158,7 +159,16 @@
 
 ### 4.3 기술 분석 (재료 → 무기·방어구·요격기·시설)
 
-- 무기 단계 연구 하나가 **네 병과 무기(돌격소총·산탄총·저격총·기관총)의 같은 단계**를 한꺼번에 연다[제안]. 원작은 권총·소총·중화기·저격총을 따로 연구하지만, 우리는 병과가 무기 종류를 정하므로 한 번에 연다(목업 `laser`/`pulse`와 같은 단위). 같은 연구가 요격기 무장 부품(`air-laser`, `air-pulse`)도 연다(04 문서 4.7).
+- 무기 단계 연구 하나가 **그때까지 열린 모든 총기의 같은 단계**를 한꺼번에 연다[제안]. 원작은 권총·소총·중화기·저격총을 따로 연구하지만, 우리는 병과가 총기 계열을 정하므로 한 번에 연다(목업 `laser`/`pulse`와 같은 단위). `tier:laser`·`tier:pulse` 연구가 제작법 `craft:weapon_laser`·`craft:weapon_pulse`를 열고, 재고는 "총기 × 단계"(장비 ID `gun_<총기>_<단계>`, 예: `gun_hmg_laser`)로 쌓인다. 제작 비용은 단계마다 같다(레이저 시료 10·합금 10, 펄스 합금 20·핵심 부품 1 [잠정], 구현 26285da 기준. 실행 규칙은 06 문서). 같은 연구가 요격기 무장 부품(`air-laser`, `air-pulse`)도 연다(04 문서 4.7).
+- **총기 종류 해금**(결정 35, 02 문서 12.3)[잠정]: 계열 기본 총(돌격소총·펌프 산탄총·저격총·경기관총)의 재래식은 무한 지급이다. 전투소총·카빈은 처음부터 제작할 수 있다(재래식 시료 8). 나머지 세 총은 기술 분석이 해금 키 `gun:<gunId>`로 연다.
+
+| 총기 | 해금 키 | 여는 연구 | 근거 |
+|---|---|---|---|
+| 자동 산탄총 | `gun:auto-shotgun` | `analysis:fragments` 무기 파편 분석 | 외계 총기 기구(연사 장치)를 본떠 재래식을 개조 |
+| 지정사수 소총 | `gun:dmr` | `analysis:fragments` 무기 파편 분석 | 외계 조준 소자로 반자동 정밀 사격 |
+| 중기관총 | `gun:hmg` | `analysis:alloy` 외계 합금 분석 | 가벼운 합금으로 무거운 총열·거치대를 들고 다닌다 |
+
+  `gun:*`는 그 총의 **재래식 제작**을 연다. 레이저·펄스 단계는 위의 단계 연구가 열린 모든 총에 함께 적용된다. 두 분석 모두 기본 RP 25로 초반(챕터 2 무렵)에 끝나므로, 총 선택지가 첫 추락지 회수 뒤 바로 넓어진다.
 - 02 문서 5.2의 조건을 따른다: 레이저는 파편 + 합금, **펄스는 노획 무기 필수** + 핵심 부품 + 공명 결정.
 - 비행체 부품(원작의 동력원·비행 컴퓨터)은 04 문서 2.4가 제안한 키 `craft:ufo-power`(동력 장치), `craft:ufo-nav`(항법 장치)를 쓴다. 공중전 격추 → 추락지 회수로 얻는다.
 
@@ -178,7 +188,7 @@
 
 ### 4.5 시설·장비 해금
 
-- 연구 완료 효과는 `unlocks` 목록으로 표현한다: 무기 단계(`tier:laser`), 정비 본부 제작법(`craft:<id>`, 재료 키 `ItemKey`의 `craft:<partId>` 비행체 부품과는 다른 키 공간), 개량 공방 과제(`foundry:<id>`), 전략층 시설(`facility:<FacilityId>`), 요격기 기체·부품(`part:<id>`, 04 문서 ID), 외계체 기록(`codex:<enemyId>`), 스토리(`chapter:<chapterId>`, 관문 G1~G6이 다음 챕터의 스토리 미션을 연다). 키 형식은 공통 계약 `UnlockId` 주석(main 09c4533)과 같다.
+- 연구 완료 효과는 `unlocks` 목록으로 표현한다: 무기 단계(`tier:laser`), 총기 종류(`gun:<gunId>`, 결정 35, 4.3), 정비 본부 제작법(`craft:<id>`, 재료 키 `ItemKey`의 `craft:<partId>` 비행체 부품과는 다른 키 공간), 개량 공방 과제(`foundry:<id>`), 전략층 시설(`facility:<FacilityId>`), 요격기 기체·부품(`part:<id>`, 04 문서 ID), 외계체 기록(`codex:<enemyId>`), 스토리(`chapter:<chapterId>`, 관문 G1~G6이 다음 챕터의 스토리 미션을 연다). 키 형식은 공통 계약 `UnlockId` 주석(main 09c4533)과 같다.
 - 연구가 여는 04 시설(`FacilityId`): `containment`(격리 수용실) ← `autopsy:chaser`, `signal-decoder`(통신 해독실) ← `story:signal-decode`, `gate-chamber`(진입 관문실) ← `story:source-coordinates`, `uplink-large`(대형 관제소) ← `analysis:craft`, `power-crystal`(결정 발전실) ← `analysis:ufo-power` + `analysis:rare`. `foundry`(개량 공방)는 04 문서대로 연구 조건이 없다. `psi-lab`(감응 시험실)은 후속 범위(결정 필요 6).
 - 연구가 여는 04 요격기 기체·부품: `interceptor-adv` ← `analysis:craft`("비행체 기술 분석"), `air-cannon` ← 개량 과제 `foundry:autocannon`(선행 `analysis:fragments`, 06 문서와 같음), `air-laser` ← `tier:laser`, `air-pulse` ← `tier:pulse`, `air-disruptor` ← `analysis:disruptor`, `air-lance` ← `analysis:lance`, `mod-aim` ← `autopsy:linker`, `mod-dodge` ← `autopsy:spitter`, `mod-track` ← `autopsy:invasion_leader`, `mod-plating` ← `analysis:alloy`, `mod-thruster` ← `autopsy:glider`, `mod-fcs` ← 개량 `foundry:fire-control`.
 
@@ -268,8 +278,8 @@
 | `story:signal-analysis` | 침공 신호 분석 | story | — | `artifact:energy-sample` | 20 | — | **G1** (스토리 비행체 출현) |
 | `autopsy:chaser` | 외계 생체 기초 (잿빛 척후체 해부) | autopsy | — | 유해 1 | 20 | bio | `containment`, `equipment:stun-device` 열림, 기록 |
 | `equipment:stun-device` | 제압 충격기 | equipment | `autopsy:chaser` | 합금 5 | 25 | — | 제작: 제압 충격기(소형 장비) |
-| `analysis:fragments` | 무기 파편 분석 | analysis | — | 파편 10 | 25 | laser | 조준경 개량, 정밀 회수 기법, 연속 기관포 과제(`foundry:autocannon`) |
-| `analysis:alloy` | 외계 합금 분석 | analysis | — | 합금 5 | 25 | armor | 강화 방호복 제작, 요격기 `mod-plating`, 격납고 정비 교범 |
+| `analysis:fragments` | 무기 파편 분석 | analysis | — | 파편 10 | 25 | laser | 조준경 개량, 정밀 회수 기법, 연속 기관포 과제(`foundry:autocannon`), 총기 자동 산탄총·지정사수 소총(`gun:auto-shotgun`, `gun:dmr`) |
+| `analysis:alloy` | 외계 합금 분석 | analysis | — | 합금 5 | 25 | armor | 강화 방호복 제작, 요격기 `mod-plating`, 격납고 정비 교범, 총기 중기관총(`gun:hmg`) |
 | `story:wreck-analysis` | 추락선 잔해 분석 | story | 합금 분석 | `artifact:crash-core` | 40 | — | **G2** |
 | `tier:laser` | 레이저 무기 | analysis | 파편 분석, 합금 분석 | 파편 10, 합금 5 | 60 | laser | 네 병과 레이저 무기 제작, 요격기 `air-laser` |
 | `armor:alloy` | 외계 합금 장갑 | analysis | 합금 분석, `autopsy:brute` | 합금 20 | 50 | armor | 외계 합금 장갑 제작 |
@@ -525,7 +535,7 @@ export type ItemKey =
 
 export type ResourceBag = Partial<Record<ItemKey, number>>;
 
-/** 연구 완료 효과 키: tier:<WeaponTier> | craft:<id> | foundry:<id> | facility:<FacilityId> | part:<id> | codex:<enemyId> | chapter:<chapterId> */
+/** 연구 완료 효과 키: tier:<WeaponTier> | gun:<gunId> | craft:<id> | foundry:<id> | facility:<FacilityId> | part:<id> | codex:<enemyId> | chapter:<chapterId> */
 export type UnlockId = string;
 
 /** 연구 속도 입력 (전략층이 제공) */
@@ -562,7 +572,7 @@ export interface RunLoot {
 |---|---|---|
 | 적 설계 [03](03-enemies.md) | 안정 ID 24종, `capturable`, `armed`, 처치 전리품, 해부·심문 제안(3.3), 챕터별 보스(4.1). 4.1·4.2 표는 03 3.3을 받아 정리했다. 초판의 가안 ID `boss`/`elite`/`warden`(거점 수호체)는 `invasion_leader`/`warden`/`nest_controller`로 바꿨다. 분대 결정 32(03 결정 13·14·16)에 따라 표시명을 새 외형(잿빛 척후체·추진 척후체·갑주 돌격체·선봉 돌파체·잿빛 사수)으로, 해금 문구를 "플라스마 분산 코팅"·"갑주 보강판"으로 바꿨다(ID·수치 그대로). 계통 스킨 기록은 4.1 | **반영** |
 | 전략층 설계 [04](04-strategy-layer.md) | 시설 `FacilityId`(kebab-case), 요격기 기체·부품 ID(4.6·4.7), 비행체 부품 키, 관문 사이 전략층 사건(5.2), 캠페인 시계, `ResearchStaffing` 입력, 남미 권역 보너스 | **반영** |
-| 분대 설계 [02](02-squad-system.md) | 무기 단계(5.2), 사격 체계(3.4), 장전(3.5, 결정 28), 경험치·전리품 회수(4.1·4.2, 결정 26·27), 업기(6절), 폭발 처치(5.2, 결정 20) | **반영** |
+| 분대 설계 [02](02-squad-system.md) | 무기 단계(5.2), 사격 체계(3.4), 장전(3.5, 결정 28), 경험치·전리품 회수(4.1·4.2, 결정 26·27), 업기(6절), 폭발 처치(5.2, 결정 20), 총기 종류(12.3, 결정 35) | **반영** |
 | 제작 설계 [06](06-engineering.md) | 제작·개량 공방의 실행 규칙(기술자, 비용, 기간, 할인, 판매, 급속 선택지). 이 문서는 해금 ID(`craft:*`·`tier:*`·`part:*`·`foundry:*`), 과제 목록(5.2), 재료 키(6.1)를 준다 | **반영** |
 | 챕터 데이터 `src/content/chapters.ts` | 스토리 미션 `chapterId`와 관문 G1~G6, 스토리 노획물 지급 | 관문 표(4.6) |
 
@@ -581,7 +591,7 @@ export interface RunLoot {
 4. **연구 시작 재료 지불**: 시작 시 지불(현재 목업과 같음, 이 문서 제안) / 원작처럼 대부분 무료이고 재료는 "보유 조건"만.
 5. **생포 방식**: 제압 충격기 + 제압 창 + 포로 업기(이 문서 제안) / 챕터 3식 "근처에 머물기"를 일반 미션에도 쓰기.
 6. **최종 작전의 자원 대원과 감응(사이오닉)**: 자원 대원만 두고 감응 시험실·감응 능력은 후속(04 결정 7 권고와 같음) / 감응까지 이번 범위에 넣고 자원 대원 조건을 "감응 대원"으로 바꿈.
-7. **무기 단계 연구 단위**: 한 연구로 네 병과 무기와 요격기 무장을 모두 연다(제안) / 원작처럼 무기별로 나눈다.
+7. **무기 단계 연구 단위**: 한 연구로 열린 모든 총기와 요격기 무장의 같은 단계를 연다(제안, 결정 35 구현 26285da도 이 방식) / 원작처럼 무기별로 나눈다.
 8. 새 재료·장비 표시명: 유해, 노획 무기, 공명 결정, 스토리 노획물(에너지 시료, 추락선 핵심 잔해, 외계 통신 장치, 거점 핵, 둥지 통제 장치), 각 소형 장비 이름.
 
 ### 개정 기록
@@ -596,3 +606,4 @@ export interface RunLoot {
   - 제작 실행 규칙은 06 문서(결정 18)로 넘김. 06 문서(8d7437f)와 계약 코드(09c4533)에 맞춰 해금 키를 `craft:<id>`·`chapter:<chapterId>`로, 희귀 원료 표시명을 공명 결정으로, 진입 열쇠를 `craft:nest-key`로 정리하고 5.2에 최소 기술자·기본 일수 열과 `foundry:autocannon`을 되살림.
 - 2026-12-19 개정 3: 결정 26·27·28 반영. 처치 전리품 회수를 결정 27(성공 = 현장 전부, 철수 = 확보분만, 전멸 = 없음)로 다시 쓰고 "철수해도 유해 지급" 규칙을 없앰. 유해는 적 종류별 첫 처치 때만 드롭. 제압된 적도 성공 시 회수. `RunLoot` 의미 정리(유해는 `items`로). 장전 시스템(결정 28)에 맞춰 급탄 개량을 "급탄 장치"(장전 시간 −20%)로 바꾸고 "대용량 탄창"(탄창 +25%) 과제 추가.
 - 2026-12-19 개정 4: 분대 결정 32(03 결정 13·14·16) 반영. 표시 문구만 바꿈 — 적 대상명(군집체 → 잿빛 척후체, 도약체 → 추진 척후체, 갑각체 → 갑주 돌격체, 침공 지휘체 → 선봉 돌파체, 산성 사격체 → 잿빛 사수), 개량 "산성 중화 코팅" → "플라스마 분산 코팅", 소형 장비 "갑각 보강판" → "갑주 보강판", 화면 예시와 보고서 문장. 안정 ID·효과·비용은 그대로다. `foundry:acid-coating`은 저장 데이터(완료 과제 목록)에 남는 키라 이름이 어긋나도 **ID를 유지**한다. 4.1에 계통 스킨과 외계체 기록 규칙을 더함.
+- 2026-12-19 개정 5: 총기 종류 확장(결정 35, 02 문서 12.3, 구현 main 26285da) 반영. 해금 키 접두 `gun:` 추가 — 무기 파편 분석이 자동 산탄총·지정사수 소총을, 외계 합금 분석이 중기관총을 연다[잠정]. 무기 단계 연구는 열린 모든 총기의 같은 단계를 연다(재고 "총기 × 단계").
