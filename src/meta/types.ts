@@ -13,8 +13,11 @@ import type {
 export interface MemorialEntry {
   id: string;
   name: string;
+  nickname?: string;
   classId: ClassId;
   rank: RankIndex;
+  /** 장교(소위 이상)였는가. 추모 명단에 특별히 표시한다 (설계 3.2) */
+  officer: boolean;
   kills: number;
   /** 전사한 작전을 포함한 출격 수 */
   missions: number;
@@ -58,7 +61,7 @@ export interface CampaignState {
   materials: Record<MaterialId, number>;
   roster: SoldierRecord[];
   memorial: MemorialEntry[];
-  /** 장착하지 않은 장비 재고 (장비 ID → 수량). 기본 지급 장비는 세지 않는다. */
+  /** 장착하지 않은 장비·노획물 재고 (장비 ID → 수량). 기본 지급 장비는 세지 않는다. */
   inventory: Record<string, number>;
   research: { completed: string[]; active: ResearchProgress | null };
   /** 출격 가능한 분대 인원 (4 → 5 → 6) */
@@ -101,8 +104,7 @@ export type MetaError =
   | 'mission_mismatch'
   | 'report_mismatch'
   | 'invalid_squad'
-  | 'soldier_unavailable'
-  | 'mission_unplayable';
+  | 'soldier_unavailable';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -128,7 +130,6 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   report_mismatch: '결과 보고의 대원이 출격 분대와 다릅니다.',
   invalid_squad: '분대 구성이 올바르지 않습니다.',
   soldier_unavailable: '출격할 수 없는 대원이 있습니다.',
-  mission_unplayable: '아직 준비 중인 작전입니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -136,9 +137,16 @@ export interface PromotionNotice {
   soldierId: string;
   fromRank: RankIndex;
   toRank: RankIndex;
+  /** statGains.aim 과 같다 (진급 알림의 조준 상승분) */
   aimGain: number;
+  /** 진급으로 오른 능력치 합계 (첫 진급이면 병과 특성 포함) */
+  statGains: { aim: number; maxHp: number; will: number; mobility: number };
   /** 첫 진급에서 배정된 병과 */
   assignedClass?: ClassId;
+  /** 자동으로 얻은 고정 능력 (일병 기본 능력, 소령 최종 능력) */
+  grantedAbilities: string[];
+  /** 병장 진급으로 붙은 별명 */
+  nickname?: string;
 }
 
 /** applyMissionReport 가 함께 돌려주는 디브리핑 요약 */
@@ -159,6 +167,8 @@ export interface MissionDebrief {
   materials: Partial<Record<MaterialId, number>>;
   /** 잃은 장비 (전사자 장착분). 기본 지급 장비는 포함하지 않는다. */
   lostItems: string[];
+  /** 확보한 노획물 (장비 ID → 수량) */
+  artifacts: Record<string, number>;
   researchCompleted: string | null;
   threatDelta: number;
   storyAdvanced: boolean;

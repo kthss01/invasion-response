@@ -1,6 +1,6 @@
 // 캠페인 생성, 신병 모집, 진급·능력, 장비, 제작, 연구, 분대 확장 규칙.
 import { describe, expect, it } from 'vitest';
-import { AIM, COMBAT_CLASSES, RANKS, RECRUIT, findClass } from '../src/content/classes';
+import { COMBAT_CLASSES, NICKNAMES, RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP, abilityOptions, classRule } from '../src/content/classes';
 import { SUPPORTED_MISSION_KINDS, SQUAD_SIZE } from '../src/squad/contract';
 import {
   chooseAbility,
@@ -42,10 +42,13 @@ describe('새 캠페인', () => {
       expect(c.roster.length).toBeLessThanOrEqual(RECRUIT.initialRoster[1]);
       expect(new Set(c.roster.map((s) => s.id)).size).toBe(c.roster.length);
       for (const s of c.roster) {
-        expect(s).toMatchObject({ classId: 'rookie', rank: 0, xp: 0, status: 'ready', abilities: [] });
+        expect(s).toMatchObject({ classId: 'rookie', rank: 0, xp: 0, status: 'ready', abilities: [], shotsFired: 0, shotsHit: 0, defense: 0 });
+        expect(s.nickname).toBeUndefined();
         expect(s.loadout).toEqual({ weaponTier: 'conventional', armor: 'armor_basic', items: [] });
-        expect(s.aim).toBeGreaterThanOrEqual(AIM.recruitMin);
-        expect(s.aim).toBeLessThanOrEqual(AIM.recruitMax);
+        for (const k of ['aim', 'maxHp', 'mobility', 'will'] as const) {
+          expect(s[k]).toBeGreaterThanOrEqual(RECRUIT_STATS[k][0]);
+          expect(s[k]).toBeLessThanOrEqual(RECRUIT_STATS[k][1]);
+        }
       }
     }
     expect(sizes.size).toBeGreaterThan(1);
@@ -105,33 +108,62 @@ describe('병영: 신병 모집·해고', () => {
 });
 
 describe('진급', () => {
-  it('경험치가 기준을 넘으면 진급, 첫 진급에 전투 병과 배정, 조준 상승', () => {
+  it('경험치가 기준을 넘으면 진급: 병과 배정 + 특성, 능력치 상승, 병과 기본 능력 자동 획득', () => {
     const c = newCampaign(11);
     const s = c.roster[0];
-    s.xp = RANKS[1].xp - 1;
+    s.xp = RANK_XP[1] - 1;
     expect(promoteIfReady(c, s)).toBeNull();
-    s.xp = RANKS[1].xp;
-    const aim0 = s.aim;
+    s.xp = RANK_XP[1];
+    const before = { ...s };
     const n = promoteIfReady(c, s)!;
     expect(s.rank).toBe(1);
     expect(COMBAT_CLASSES).toContain(s.classId);
     expect(n.assignedClass).toBe(s.classId);
-    const [lo, hi] = findClass(s.classId).aimGainPerRank;
-    expect(s.aim - aim0).toBeGreaterThanOrEqual(lo);
-    expect(s.aim - aim0).toBeLessThanOrEqual(hi);
-    expect(n).toMatchObject({ fromRank: 0, toRank: 1, aimGain: s.aim - aim0 });
+    const rule = classRule(s.classId);
+    const g = rule.growth;
+    expect(s.aim - before.aim).toBeGreaterThanOrEqual(g.aim[0]);
+    expect(s.aim - before.aim).toBeLessThanOrEqual(g.aim[1]);
+    const hpGain = s.maxHp - before.maxHp - rule.trait.maxHp;
+    expect(hpGain).toBeGreaterThanOrEqual(g.maxHp[0]);
+    expect(hpGain).toBeLessThanOrEqual(g.maxHp[1]);
+    expect(s.defense).toBe(before.defense + rule.trait.defense);
+    expect(n).toMatchObject({ fromRank: 0, toRank: 1, aimGain: s.aim - before.aim });
+    expect(n.statGains).toEqual({ aim: s.aim - before.aim, maxHp: s.maxHp - before.maxHp, will: s.will - before.will, mobility: s.mobility - before.mobility });
+    const base = abilityOptions(s.classId, 1)[0].id;
+    expect(s.abilities).toEqual([base]);
+    expect(n.grantedAbilities).toEqual([base]);
+    expect(pendingAbilityChoices(s)).toEqual([]);
   });
 
-  it('작전당 1계급만 오르고, 조준은 상한 100', () => {
+  it('병장이 되면 병과 별명, 소령이 되면 최종 능력', () => {
+    const c = newCampaign(12);
+    const s = c.roster[0];
+    s.xp = RANK_XP[3];
+    promoteIfReady(c, s, 3);
+    expect(s.rank).toBe(3);
+    expect(NICKNAMES[s.classId as 'assault']).toContain(s.nickname);
+    s.xp = RANK_XP[7];
+    const n = promoteIfReady(c, s, 4)!;
+    expect(s.rank).toBe(7);
+    const final = abilityOptions(s.classId, 7)[0].id;
+    expect(n.grantedAbilities).toEqual([final]);
+    expect(s.abilities).toContain(final);
+    // 상병~대위의 2택은 아직 고르지 않았다
+    expect(pendingAbilityChoices(s).every((a) => a.rank === 2)).toBe(true);
+  });
+
+  it('작전당 1계급만 오르고, 조준·의지는 상한 100', () => {
     const c = newCampaign(11);
     const s = c.roster[0];
     s.xp = 100000;
     s.aim = 99;
+    s.will = 99;
     promoteIfReady(c, s);
     expect(s.rank).toBe(1);
-    expect(s.aim).toBe(AIM.cap);
+    expect(s.aim).toBe(STAT_CAP.aim);
+    expect(s.will).toBe(STAT_CAP.will);
     promoteIfReady(c, s, 10);
-    expect(s.rank).toBe(5);
+    expect(s.rank).toBe(7);
     expect(promoteIfReady(c, s, 10)).toBeNull();
   });
 
@@ -149,7 +181,7 @@ describe('진급', () => {
       const k = structuredClone(c);
       k.seed = seed;
       const s = k.roster[7];
-      s.xp = RANKS[1].xp;
+      s.xp = RANK_XP[1];
       promoteIfReady(k, s);
       counts[s.classId] = (counts[s.classId] ?? 0) + 1;
     }
@@ -157,23 +189,24 @@ describe('진급', () => {
     expect(counts.assault ?? 0).toBeLessThan(counts.support ?? 0);
   });
 
-  it('계급마다 능력 2택 1', () => {
+  it('상병~대위는 계급마다 능력 2택 1', () => {
     let c = newCampaign(11);
     const s = c.roster[0];
-    s.xp = RANKS[2].xp;
-    promoteIfReady(c, s, 2);
-    expect(s.rank).toBe(2);
+    s.xp = RANK_XP[3];
+    promoteIfReady(c, s, 3);
+    expect(s.rank).toBe(3);
+    const base = s.abilities[0];
     const opts = pendingAbilityChoices(s);
     expect(opts).toHaveLength(2);
-    expect(opts.every((a) => a.rank === 1 && a.classId === s.classId)).toBe(true);
+    expect(opts.every((a) => a.rank === 2 && a.classId === s.classId)).toBe(true);
     expect(err(chooseAbility(c, s.id, 'not_an_ability'))).toBe('invalid_ability');
     c = ok(chooseAbility(c, s.id, opts[1].id)).campaign;
     const next = pendingAbilityChoices(c.roster[0]);
-    expect(next.every((a) => a.rank === 2)).toBe(true);
+    expect(next.every((a) => a.rank === 3)).toBe(true);
     // 다른 계급의 능력은 고를 수 없다
     expect(err(chooseAbility(c, s.id, opts[0].id))).toBe('invalid_ability');
     c = ok(chooseAbility(c, s.id, next[0].id)).campaign;
-    expect(c.roster[0].abilities).toEqual([opts[1].id, next[0].id]);
+    expect(c.roster[0].abilities).toEqual([base, opts[1].id, next[0].id]);
     expect(err(chooseAbility(c, s.id, next[1].id))).toBe('no_pending_ability');
     expect(err(chooseAbility(c, 'nobody', next[1].id))).toBe('unknown_soldier');
   });
@@ -206,6 +239,8 @@ describe('장비', () => {
     expect(err(equip(c, id, 'item', 'armor_reinforced'))).toBe('wrong_slot');
     expect(err(equip(c, id, 'armor', 'medkit'))).toBe('wrong_slot');
     expect(err(equip(c, id, 'item', 'nothing'))).toBe('unknown_item');
+    expect(err(equip(c, id, 'item', 'alien_weapon'))).toBe('wrong_slot'); // 노획물은 장착하지 않는다
+    expect(err(craft(c, 'alien_weapon'))).toBe('unknown_item');
     expect(err(equip(c, id, 'item', 'medkit', 1))).toBe('invalid_slot_index');
     expect(err(equip(c, id, 'weapon', 'plasma'))).toBe('wrong_slot');
     expect(err(equip(c, id, 'weapon', 'laser'))).toBe('locked');
@@ -269,23 +304,27 @@ describe('정비소·연구실·훈련 시설', () => {
     p.storyProgress = 3;
     expect(err(startResearch(p, 'research_pulse'))).toBe('locked'); // 레이저 선행
     p = withResearch(p, 'research_laser');
+    expect(err(startResearch(p, 'research_pulse'))).toBe('out_of_stock'); // 노획한 외계 무기 2개 필요
+    p.inventory.alien_weapon = 3;
     p = ok(startResearch(p, 'research_pulse')).campaign;
+    expect(p.inventory.alien_weapon).toBe(1);
     expect(advanceResearch(p)).toBeNull();
     expect(advanceResearch(p)).toBeNull();
     expect(advanceResearch(p)).toBe('research_pulse');
   });
 
-  it('분대 확장 4 → 5 → 6: 자원 + 계급 조건', () => {
+  it('분대 확장 4 → 5 → 6: 자원 + 장교 조건 (소위, 대위)', () => {
     let c = rich(newCampaign(2));
+    c.roster[0].rank = 3;
     expect(err(upgradeSquadSize(c))).toBe('rank_requirement');
-    c.roster[0].rank = 2;
+    c.roster[0].rank = 4;
     const poor = structuredClone(c);
     poor.materials = { sample: 0, alloy: 0, core: 0 };
     expect(err(upgradeSquadSize(poor))).toBe('not_enough_materials');
     c = ok(upgradeSquadSize(c)).campaign;
     expect(c.squadSize).toBe(5);
-    expect(err(upgradeSquadSize(c))).toBe('rank_requirement'); // II 는 4계급
-    c.roster[0].rank = 4;
+    expect(err(upgradeSquadSize(c))).toBe('rank_requirement'); // II 는 대위
+    c.roster[0].rank = 6;
     const r = ok(upgradeSquadSize(c));
     expect(r.size).toBe(6);
     expect(err(upgradeSquadSize(r.campaign))).toBe('squad_size_max');

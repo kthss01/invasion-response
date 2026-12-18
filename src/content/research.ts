@@ -1,7 +1,7 @@
 // 연구·훈련 시설 데이터 (분대 메타). 설계: docs/design/02-squad-system.md 5.2·7절.
 // 연구는 자원을 내고 시작하며, 작전을 치를 때마다 1씩 진행된다(시간 단위 = 작전). 한 번에 하나만 진행한다.
 // 연구가 끝나면 해당 장비를 정비소에서 제작할 수 있다. 명칭과 수치는 모두 [잠정]이다.
-import type { MaterialId } from '../squad/contract';
+import type { MaterialId, RankIndex } from '../squad/contract';
 import type { Cost } from './items';
 
 export interface ResearchDef {
@@ -9,6 +9,8 @@ export interface ResearchDef {
   name: string; // [잠정]
   description: string;
   cost: Cost;
+  /** 연구에 소모하는 노획물·장비 (장비 ID → 수량) */
+  costItems?: Readonly<Record<string, number>>;
   /** 완료까지 필요한 작전 수 */
   missions: number;
   /** 선행 연구 ID */
@@ -39,9 +41,9 @@ export const RESEARCH: readonly ResearchDef[] = [
     unlocksItems: ['armor_alloy'],
   },
   {
-    // 설계 5.2: 핵심 부품, 챕터 3~5 보상 이후
+    // 설계 5.2: 핵심 부품 + 노획한 외계 무기 (원작의 "노획 무기 + 파편 + 희귀 원료" 구조)
     id: 'research_pulse', name: '펄스 에너지 응용', description: '무기 3단계(펄스) 제작',
-    cost: { alloy: 40, core: 3 }, missions: 3, requires: ['research_laser'], storyProgress: 3, unlocksItems: ['weapon_pulse'],
+    cost: { alloy: 40, core: 3 }, costItems: { alien_weapon: 2 }, missions: 3, requires: ['research_laser'], storyProgress: 3, unlocksItems: ['weapon_pulse'],
   },
 ];
 
@@ -51,19 +53,17 @@ export interface SquadSizeUpgradeDef {
   name: string; // [잠정]
   cost: Cost;
   /** 명단에 이 계급 이상의 대원이 한 명 이상 있어야 한다 */
-  minRank: 2 | 3 | 4 | 5;
+  minRank: RankIndex;
 }
 
-/** 훈련 시설: 분대 확장 I(5명), II(6명). 비용 = 자원 + 조건(일정 계급 이상 대원 보유) [잠정] */
+/** 장교 훈련 시설: 분대 확장 I(5명, 소위 이상 보유), II(6명, 대위 이상 보유). 비용 = 자원 + 장교 조건 [잠정] (설계 3.2) */
 export const SQUAD_SIZE_UPGRADES: readonly SquadSizeUpgradeDef[] = [
-  { size: 5, name: '분대 확장 I', cost: { sample: 60, alloy: 15 }, minRank: 2 },
-  { size: 6, name: '분대 확장 II', cost: { sample: 100, alloy: 40, core: 2 }, minRank: 4 },
+  { size: 5, name: '분대 확장 I', cost: { sample: 60, alloy: 15 }, minRank: 4 },
+  { size: 6, name: '분대 확장 II', cost: { sample: 100, alloy: 40, core: 2 }, minRank: 6 },
 ];
 
 /** 새 캠페인 시작 자원 [잠정] */
 export const STARTING_MATERIALS: Readonly<Record<MaterialId, number>> = { sample: 60, alloy: 0, core: 0 };
-
-export const MATERIAL_NAMES: Readonly<Record<MaterialId, string>> = { sample: '시료', alloy: '합금', core: '핵심 부품' };
 
 export function findResearch(id: string): ResearchDef | undefined {
   return RESEARCH.find((r) => r.id === id);

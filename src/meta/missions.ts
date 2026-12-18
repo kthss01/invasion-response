@@ -1,5 +1,7 @@
 // 작전실: 미션 목록 생성, 출격(chooseMission → RunLaunch), 작전 결과 반영(applyMissionReport).
+import { isOfficerRank } from '../content/classes';
 import {
+  ARTIFACT_REWARDS,
   GENERAL_MISSIONS,
   MISSION_REGIONS,
   OPERATION_NAME_PARTS,
@@ -11,7 +13,7 @@ import {
 import type { StoryMissionDef } from '../content/missions';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
-import { MATERIAL_IDS, countedLoadoutItems, gain, toDeployed } from './campaign';
+import { MATERIAL_IDS, addStock, countedLoadoutItems, gain, toDeployed } from './campaign';
 import { advanceResearch } from './equipment';
 import { MISSION_XP, promoteIfReady } from './promotion';
 import { nextRng, pick, randInt } from './random';
@@ -175,7 +177,7 @@ export function abandonActiveMission(campaign: CampaignState): MetaResult<{ debr
   return applyMissionReport(campaign, {
     missionId: active.offer.id,
     outcome: 'aborted',
-    soldiers: active.squadIds.map((id) => ({ id, outcome: 'ok', kills: 0, damageTaken: 0, downedCount: 0 })),
+    soldiers: active.squadIds.map((id) => ({ id, outcome: 'ok', kills: 0, damageTaken: 0, downedCount: 0, shotsFired: 0, shotsHit: 0 })),
     materialsGained: {},
     timeSec: 0,
   });
@@ -195,10 +197,10 @@ export function woundDuration(r: SoldierRunResult): number {
 /**
  * 작전 결과를 캠페인에 반영한다. 같은 보고는 한 번만 반영된다(activeMission 이 비워진다).
  * - 출격하지 않은 부상 대원은 회복이 1 진행된다.
- * - 전사(kia): 명단에서 삭제(경험치·계급·능력 소실), 추모 명단 등록, 장착 장비 분실.
- * - 생존: 출격 수·처치 수, 경험치(처치 상한 + 결과 보너스), 부상 기간, 진급(작전당 1계급).
- * - 자원: 성공이면 미션 보상 + 수거 자원, 철수면 수거 자원만, 전멸이면 없음.
- * - 위협도: 철수·전멸 시 상승. 스토리 미션 성공이면 스토리 진행. 연구 1 진행. 미션 목록 갱신.
+ * - 전사(kia): 명단에서 삭제(경험치·계급·능력 소실), 추모 명단 등록(장교 표시), 장착 장비 분실.
+ * - 생존: 출격 수·처치 수·사격·명중 수, 경험치(처치 상한 + 결과 보너스), 부상 기간, 진급(작전당 1계급).
+ * - 자원: 성공이면 미션 보상 + 수거 자원 + 노획물(포획·회수), 철수면 수거 자원만, 전멸이면 없음.
+ * - 위협도: 철수·전멸 시 상승, 일반 미션 성공 시 감소. 스토리 미션 성공이면 스토리 진행. 연구 1 진행. 미션 목록 갱신.
  */
 export function applyMissionReport(campaign: CampaignState, report: MissionReport): MetaResult<{ debrief: MissionDebrief }> {
   const active = campaign.activeMission;
@@ -228,6 +230,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     recovered: [],
     materials: {},
     lostItems: [],
+    artifacts: {},
     researchCompleted: null,
     threatDelta: 0,
     storyAdvanced: false,
@@ -254,12 +257,14 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
       name: s.name,
       classId: s.classId,
       rank: s.rank,
+      officer: isOfficerRank(s.rank),
       kills: s.kills + cleanCount(r.kills),
       missions: s.missions + 1,
       missionId: offer.id,
       missionTitle: offer.title,
       missionNumber,
     };
+    if (s.nickname !== undefined) entry.nickname = s.nickname;
     c.memorial.push(entry);
     debrief.kia.push(entry);
     debrief.lostItems.push(...countedLoadoutItems(s));
@@ -273,6 +278,9 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     const kills = cleanCount(r.kills);
     s.missions += 1;
     s.kills += kills;
+    const fired = cleanCount(r.shotsFired);
+    s.shotsFired += fired;
+    s.shotsHit += Math.min(cleanCount(r.shotsHit), fired);
     const xp = Math.min(kills, MISSION_XP.killCap) * MISSION_XP.perKill + MISSION_XP.bonus[report.outcome];
     s.xp += xp;
     debrief.xpGained[s.id] = xp;
@@ -297,11 +305,22 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   if (report.outcome === 'success') addIncome(offer.rewards);
   gain(c, income);
   debrief.materials = income;
+  if (report.outcome === 'success') {
+    for (const [id, n] of Object.entries(ARTIFACT_REWARDS[offer.kind] ?? {})) {
+      addStock(c, id, n);
+      debrief.artifacts[id] = n;
+    }
+  }
 
-  // 5) 위협도
-  const threatDelta = report.outcome === 'aborted' ? THREAT.onAborted : report.outcome === 'failed' ? THREAT.onFailed : 0;
-  c.threat += threatDelta;
-  debrief.threatDelta = threatDelta;
+  // 5) 위협도 (0 미만으로 내려가지 않는다)
+  const rawDelta =
+    report.outcome === 'aborted' ? THREAT.onAborted
+    : report.outcome === 'failed' ? THREAT.onFailed
+    : offer.story ? 0
+    : THREAT.onGeneralSuccess;
+  const before = c.threat;
+  c.threat = Math.max(0, c.threat + rawDelta);
+  debrief.threatDelta = c.threat - before;
 
   // 6) 스토리
   if (offer.story && report.outcome === 'success') {

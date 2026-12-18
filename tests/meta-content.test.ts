@@ -1,31 +1,47 @@
 // 분대 메타 콘텐츠(병과·장비·연구·미션·이름) 참조 무결성 검증.
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, CLASSES, COMBAT_CLASSES, RANKS, abilityOptions } from '../src/content/classes';
+import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, abilityOptions } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
-import { MISSION_REGIONS, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
+import { ARTIFACT_REWARDS, MISSION_REGIONS, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../src/content/names';
 import { RESEARCH, SQUAD_SIZE_UPGRADES, findResearch } from '../src/content/research';
 import { CHAPTERS } from '../src/content/chapters';
-import { SQUAD_SIZE } from '../src/squad/contract';
+import { OFFICER_MIN_RANK, SQUAD_SIZE, type RankIndex } from '../src/squad/contract';
 
 const SNAKE = /^[a-z][a-z0-9_]*$/;
 
 describe('병과·계급·능력', () => {
-  it('계급 6개, 경험치 기준이 증가한다', () => {
-    expect(RANKS).toHaveLength(6);
-    RANKS.forEach((r, i) => expect(r.rank).toBe(i));
-    for (let i = 1; i < RANKS.length; i++) expect(RANKS[i].xp).toBeGreaterThan(RANKS[i - 1].xp);
+  it('계급 8개(사병 4 + 장교 4), 경험치 기준이 증가한다', () => {
+    expect(RANK_XP).toHaveLength(8);
+    expect(RANK_XP[0]).toBe(0);
+    for (let i = 1; i < RANK_XP.length; i++) expect(RANK_XP[i]).toBeGreaterThan(RANK_XP[i - 1]);
+    expect(OFFICER_MIN_RANK).toBe(4);
   });
 
-  it('신병 포함 5병과가 정의되어 있다', () => {
-    expect(CLASSES.map((c) => c.id).sort()).toEqual(['assault', 'heavy', 'rookie', 'sniper', 'support']);
-  });
-
-  it('전투 병과마다 계급 1~5에 능력이 정확히 2개씩 있다', () => {
-    for (const cls of COMBAT_CLASSES) {
-      for (let r = 1; r <= 5; r++) expect(abilityOptions(cls, r as 1)).toHaveLength(2);
+  it('신병 포함 5병과 규칙이 있고, 성장 범위가 올바르다', () => {
+    expect(CLASS_RULES.map((c) => c.id).sort()).toEqual(['assault', 'heavy', 'rookie', 'sniper', 'support']);
+    for (const c of CLASS_RULES) {
+      for (const [lo, hi] of Object.values(c.growth)) expect(lo).toBeLessThanOrEqual(hi);
     }
-    expect(ABILITIES).toHaveLength(COMBAT_CLASSES.length * 5 * 2);
+  });
+
+  it('전투 병과마다 일병·소령은 고정 능력 1개, 상병~대위는 2택', () => {
+    expect(FIXED_ABILITY_RANKS).toEqual([1, 7]);
+    for (const cls of COMBAT_CLASSES) {
+      for (let r = 1; r <= 7; r++) {
+        expect(abilityOptions(cls, r as RankIndex)).toHaveLength(FIXED_ABILITY_RANKS.includes(r as RankIndex) ? 1 : 2);
+      }
+      expect(abilityOptions(cls, 0)).toHaveLength(0);
+    }
+    expect(abilityOptions('rookie', 1)).toHaveLength(0);
+    expect(ABILITIES).toHaveLength(COMBAT_CLASSES.length * 12);
+  });
+
+  it('병과별 별명 후보가 있고 중복이 없다', () => {
+    for (const cls of COMBAT_CLASSES) {
+      expect(NICKNAMES[cls].length).toBeGreaterThanOrEqual(4);
+      expect(new Set(NICKNAMES[cls]).size).toBe(NICKNAMES[cls].length);
+    }
   });
 
   it('능력 ID 는 고유한 snake_case 이고 병과 접두어를 가진다', () => {
@@ -45,9 +61,9 @@ describe('장비', () => {
     ids.forEach((id) => expect(id).toMatch(SNAKE));
   });
 
-  it('기본 지급이 아닌 장비는 제작 비용이 있고, 연구 참조가 존재한다', () => {
+  it('기본 지급·노획물이 아닌 장비는 제작 비용이 있고, 연구 참조가 존재한다', () => {
     for (const item of ITEMS) {
-      if (item.standard) {
+      if (item.standard || item.slot === 'artifact') {
         expect(item.craftCost).toBeUndefined();
         continue;
       }
@@ -80,13 +96,15 @@ describe('연구·훈련 시설', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of RESEARCH) {
       expect(r.missions).toBeGreaterThan(0);
+      for (const id of Object.keys(r.costItems ?? {})) expect(findItem(id)?.slot).toBe('artifact');
       r.requires.forEach((p) => expect(ids.indexOf(p)).toBeLessThan(ids.indexOf(r.id))); // 앞에 정의된 것만 → 순환 없음
       r.unlocksItems.forEach((i) => expect(findItem(i)?.research).toBe(r.id));
     }
   });
 
-  it('분대 확장은 4 → 5 → 6', () => {
+  it('분대 확장은 4 → 5 → 6, 장교 계급 조건', () => {
     expect(SQUAD_SIZE_UPGRADES.map((u) => u.size)).toEqual([5, 6]);
+    SQUAD_SIZE_UPGRADES.forEach((u) => expect(u.minRank).toBeGreaterThanOrEqual(OFFICER_MIN_RANK));
     expect(SQUAD_SIZE_UPGRADES.at(-1)?.size).toBe(SQUAD_SIZE.max);
   });
 });
@@ -95,6 +113,12 @@ describe('미션·이름', () => {
   it('스토리 미션 7개, 번호 순서', () => {
     expect(STORY_CHAPTER_COUNT).toBe(7);
     STORY_MISSIONS.forEach((m, i) => expect(m.number).toBe(i + 1));
+  });
+
+  it('노획물 보상은 노획물 장비를 가리킨다', () => {
+    for (const reward of Object.values(ARTIFACT_REWARDS)) {
+      for (const id of Object.keys(reward ?? {})) expect(findItem(id)?.slot).toBe('artifact');
+    }
   });
 
   it('챕터 데이터가 있는 스토리 미션만 실행 가능하다', () => {

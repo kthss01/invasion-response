@@ -140,7 +140,7 @@ function materials(v: unknown, path: string): Partial<Record<(typeof MATERIAL_ID
 }
 
 const CLASS_IDS: readonly ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
-const RANK_IDS: readonly RankIndex[] = [0, 1, 2, 3, 4, 5];
+const RANK_IDS: readonly RankIndex[] = [0, 1, 2, 3, 4, 5, 6, 7];
 const TIERS: readonly WeaponTier[] = ['conventional', 'laser', 'pulse'];
 const KINDS: readonly MissionKind[] = ['recover', 'rescue', 'destroy', 'capture', 'eliminate', 'defend'];
 const OUTCOMES = ['success', 'aborted', 'failed'] as const;
@@ -241,14 +241,22 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       classId: oneOf(s.classId, CLASS_IDS, `${p}.classId`),
       rank: oneOf(s.rank, RANK_IDS, `${p}.rank`),
       aim: num(s.aim, `${p}.aim`),
+      maxHp: num(s.maxHp, `${p}.maxHp`),
+      mobility: num(s.mobility, `${p}.mobility`),
+      will: num(s.will, `${p}.will`),
+      defense: num(s.defense, `${p}.defense`),
       xp: count(s.xp, `${p}.xp`),
       abilities: [],
       kills: count(s.kills, `${p}.kills`),
       missions: count(s.missions, `${p}.missions`),
+      shotsFired: count(s.shotsFired, `${p}.shotsFired`),
+      shotsHit: count(s.shotsHit, `${p}.shotsHit`),
       status: oneOf(s.status, ['ready', 'wounded'] as const, `${p}.status`),
       woundMissions: count(s.woundMissions, `${p}.woundMissions`),
       loadout: { weaponTier: oneOf(lo.weaponTier, TIERS, `${p}.loadout.weaponTier`), armor: DEFAULT_ARMOR, items: [] },
     };
+    if (s.nickname !== undefined) soldier.nickname = str(s.nickname, `${p}.nickname`);
+    if (soldier.maxHp <= 0) fail(`${p}.maxHp`);
     if (seen.has(soldier.id)) fail(`${p}.id 중복`);
     seen.add(soldier.id);
     if (soldier.rank > MAX_RANK) fail(`${p}.rank`);
@@ -284,12 +292,14 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       name: str(m.name, `${p}.name`),
       classId: oneOf(m.classId, CLASS_IDS, `${p}.classId`),
       rank: oneOf(m.rank, RANK_IDS, `${p}.rank`),
+      officer: bool(m.officer, `${p}.officer`),
       kills: count(m.kills, `${p}.kills`),
       missions: count(m.missions, `${p}.missions`),
       missionId: str(m.missionId, `${p}.missionId`),
       missionTitle: str(m.missionTitle, `${p}.missionTitle`),
       missionNumber: count(m.missionNumber, `${p}.missionNumber`),
     };
+    if (m.nickname !== undefined) entry.nickname = str(m.nickname, `${p}.nickname`);
     c.memorial.push(entry);
   });
 

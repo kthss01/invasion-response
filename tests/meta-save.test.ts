@@ -46,7 +46,7 @@ function playedCampaign(): CampaignState {
   c = ok(applyMissionReport(c, {
     missionId: story.id,
     outcome: 'success',
-    soldiers: ids.map((id, i) => ({ id, outcome: i === 3 ? 'kia' : i === 2 ? 'wounded' : 'ok', kills: 30, damageTaken: 80, downedCount: i === 2 ? 1 : 0 })),
+    soldiers: ids.map((id, i) => ({ id, outcome: i === 3 ? 'kia' : i === 2 ? 'wounded' : 'ok', kills: 30, damageTaken: 80, downedCount: i === 2 ? 1 : 0, shotsFired: 90, shotsHit: 50 })),
     materialsGained: { alloy: 3 },
     timeSec: 280,
   })).campaign;
@@ -79,7 +79,7 @@ describe('저장 형식', () => {
   it('저장 크기가 64KiB 이하 (명단 20명·기록 100개 가정)', () => {
     const c = newCampaign(9, { rosterSize: 20 });
     for (let i = 0; i < 100; i++) c.log.push({ missionNumber: i, missionId: `op_${i}`, title: '고요한 서리 작전', story: false, outcome: 'success', kia: 0 });
-    for (let i = 0; i < 40; i++) c.memorial.push({ id: `s${100 + i}`, name: '김민준', classId: 'heavy', rank: 3, kills: 500, missions: 9, missionId: 'op_1', missionTitle: '고요한 서리 작전', missionNumber: 9 });
+    for (let i = 0; i < 40; i++) c.memorial.push({ id: `s${100 + i}`, name: '김민준', nickname: '천둥', classId: 'heavy', rank: 5, officer: true, kills: 500, missions: 9, missionId: 'op_1', missionTitle: '고요한 서리 작전', missionNumber: 9 });
     expect(serializeSave(c, NOW).length).toBeLessThan(64 * 1024);
   });
 

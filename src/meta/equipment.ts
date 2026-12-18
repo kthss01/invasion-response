@@ -1,5 +1,5 @@
 // 장비 장착·해제, 제작, 연구, 분대 확장(훈련 시설).
-import { RANKS } from '../content/classes';
+import { rankName } from '../content/classes';
 import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem, weaponStockItem } from '../content/items';
 import type { Cost, ItemDef } from '../content/items';
 import { RESEARCH, SQUAD_SIZE_UPGRADES, findResearch } from '../content/research';
@@ -157,7 +157,7 @@ export function listResearch(c: CampaignState): { def: ResearchDef; state: Resea
   return RESEARCH.map((def) => ({ def, state: researchState(c, def) }));
 }
 
-/** 연구 시작: 비용을 바로 내고, 작전을 치를 때마다 1씩 진행된다. 한 번에 하나 */
+/** 연구 시작: 비용(자원 + 노획물)을 바로 내고, 작전을 치를 때마다 1씩 진행된다. 한 번에 하나 */
 export function startResearch(campaign: CampaignState, researchId: string): MetaResult {
   const def = findResearch(researchId);
   if (!def) return { ok: false, error: 'unknown_item' };
@@ -166,8 +166,14 @@ export function startResearch(campaign: CampaignState, researchId: string): Meta
   if (campaign.research.active) return { ok: false, error: 'research_busy' };
   if (state !== 'available') return { ok: false, error: 'locked' };
   if (!canAfford(campaign, def.cost)) return { ok: false, error: 'not_enough_materials' };
+  const items = Object.entries(def.costItems ?? {});
+  if (items.some(([id, n]) => (campaign.inventory[id] ?? 0) < n)) return { ok: false, error: 'out_of_stock' };
   const c = structuredClone(campaign);
   pay(c, def.cost);
+  for (const [id, n] of items) {
+    c.inventory[id] -= n;
+    if (c.inventory[id] === 0) delete c.inventory[id];
+  }
   c.research.active = { id: def.id, progress: 0 };
   return { ok: true, campaign: c };
 }
@@ -210,5 +216,5 @@ export function upgradeSquadSize(campaign: CampaignState): MetaResult<{ size: nu
 
 /** 표시용: 분대 확장 조건 계급 이름 */
 export function squadUpgradeRankName(u: SquadSizeUpgradeDef): string {
-  return RANKS[u.minRank].name;
+  return rankName(u.minRank);
 }

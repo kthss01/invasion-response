@@ -1,6 +1,6 @@
 // 미션 목록, 출격(RunLaunch), 작전 결과 반영(경험치·부상·전사·자원·위협도·스토리·연구).
 import { describe, expect, it } from 'vitest';
-import { RANKS } from '../src/content/classes';
+import { RANK_XP } from '../src/content/classes';
 import { STORY_MISSIONS, THREAT } from '../src/content/missions';
 import type { MissionReport, SoldierRunResult } from '../src/squad/contract';
 import {
@@ -28,7 +28,7 @@ function report(c: CampaignState, outcome: MissionReport['outcome'], per: Partia
   return {
     missionId: active.offer.id,
     outcome,
-    soldiers: active.squadIds.map((id) => ({ id, outcome: 'ok', kills: 10, damageTaken: 0, downedCount: 0, ...per[id] })),
+    soldiers: active.squadIds.map((id) => ({ id, outcome: 'ok', kills: 10, damageTaken: 0, downedCount: 0, shotsFired: 40, shotsHit: 25, ...per[id] })),
     materialsGained,
     timeSec: 300,
   };
@@ -94,10 +94,11 @@ describe('작전 결과 반영', () => {
     const s = r.campaign.roster.find((x) => x.id === a)!;
     const xp = MISSION_XP.killCap + MISSION_XP.bonus.success;
     expect(r.debrief.xpGained[a]).toBe(xp);
-    expect(s).toMatchObject({ kills: 100, missions: 1 });
+    expect(s).toMatchObject({ kills: 100, missions: 1, shotsFired: 40, shotsHit: 25 });
     expect(s.xp).toBe(xp);
-    expect(s.rank).toBe(xp >= RANKS[1].xp ? 1 : 0);
-    expect(r.debrief.promotions.some((p) => p.soldierId === a)).toBe(xp >= RANKS[1].xp);
+    expect(s.rank).toBe(xp >= RANK_XP[1] ? 1 : 0);
+    expect(r.debrief.promotions.some((p) => p.soldierId === a)).toBe(xp >= RANK_XP[1]);
+    expect(r.debrief.artifacts).toEqual({}); // 챕터 1(섬멸)은 노획물이 없다
     const reward = STORY_MISSIONS[0].rewards.sample ?? 0;
     expect(r.campaign.materials.sample).toBe(c.materials.sample + reward + 7);
     expect(r.debrief.materials.sample).toBe(reward + 7);
@@ -123,8 +124,9 @@ describe('작전 결과 반영', () => {
   it('전사: 명단 삭제(경험치·계급 소실), 추모 등록, 장비 분실', () => {
     let c = rich(newCampaign(41));
     const victim = c.roster[0];
-    victim.xp = 300;
-    victim.rank = 3;
+    victim.xp = 700;
+    victim.rank = 5;
+    victim.nickname = '매눈';
     victim.kills = 50;
     victim.missions = 4;
     victim.classId = 'sniper';
@@ -134,7 +136,7 @@ describe('작전 결과 반영', () => {
     const r = ok(applyMissionReport(c, report(c, 'success', { [victim.id]: { outcome: 'kia', kills: 5 } })));
     expect(r.campaign.roster.some((s) => s.id === victim.id)).toBe(false);
     expect(r.campaign.memorial).toEqual([
-      { id: victim.id, name: victim.name, classId: 'sniper', rank: 3, kills: 55, missions: 5, missionId: 'story_1', missionTitle: '첫 신호', missionNumber: 1 },
+      { id: victim.id, name: victim.name, nickname: '매눈', classId: 'sniper', rank: 5, officer: true, kills: 55, missions: 5, missionId: 'story_1', missionTitle: '첫 신호', missionNumber: 1 },
     ]);
     expect(r.debrief.kia).toHaveLength(1);
     expect(r.debrief.lostItems).toEqual(['grenade']);
@@ -144,10 +146,11 @@ describe('작전 결과 반영', () => {
   });
 
   it('부상: 기간은 쓰러진 횟수·받은 피해에 비례, 출격하지 않은 작전마다 회복', () => {
-    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: 0, damageTaken: 0, downedCount: 1 })).toBe(2);
-    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: 0, damageTaken: 250, downedCount: 2 })).toBe(5);
-    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: 0, damageTaken: 9999, downedCount: 9 })).toBe(5);
-    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: NaN, damageTaken: -5, downedCount: 0 })).toBe(1);
+    const w = (damageTaken: number, downedCount: number) => woundDuration({ id: 'x', outcome: 'wounded', kills: 0, damageTaken, downedCount, shotsFired: 0, shotsHit: 0 });
+    expect(w(0, 1)).toBe(2);
+    expect(w(250, 2)).toBe(5);
+    expect(w(9999, 9)).toBe(5);
+    expect(w(-5, NaN)).toBe(1);
 
     let c = newCampaign(51, { rosterSize: 8 });
     c = launchStory(c).campaign;
@@ -185,6 +188,27 @@ describe('작전 결과 반영', () => {
     expect(f.campaign.threat).toBe(THREAT.onAborted + THREAT.onFailed);
     expect(f.campaign.memorial).toHaveLength(4);
     expect(f.campaign.roster).toHaveLength(a.campaign.roster.length - 4);
+  });
+
+  it('일반 미션 성공은 위협도를 1 낮추고, 포획·회수 성공은 외계 무기를 노획한다', () => {
+    let c = newCampaign(73);
+    c.missions = c.missions.map((m) => (m.story ? m : { ...m, kind: 'capture' as const }));
+    const g = c.missions.find((m) => !m.story)!;
+    c = ok(chooseMission(c, g.id, squadOf(c))).campaign;
+    const threat = c.threat;
+    expect(threat).toBeGreaterThan(0);
+    const r = ok(applyMissionReport(c, report(c, 'success')));
+    expect(r.campaign.threat).toBe(threat + THREAT.onGeneralSuccess);
+    expect(r.debrief.threatDelta).toBe(THREAT.onGeneralSuccess);
+    expect(r.debrief.artifacts).toEqual({ alien_weapon: 1 });
+    expect(r.campaign.inventory.alien_weapon).toBe(1);
+  });
+
+  it('사격·명중 수는 누적되고, 명중은 사격을 넘지 않는다', () => {
+    let c = launchStory(newCampaign(74)).campaign;
+    const [a] = c.activeMission!.squadIds;
+    c = ok(applyMissionReport(c, report(c, 'success', { [a]: { shotsFired: 10, shotsHit: 99 } }))).campaign;
+    expect(c.roster.find((s) => s.id === a)).toMatchObject({ shotsFired: 10, shotsHit: 10 });
   });
 
   it('일반 미션을 다 쓰면 새 일반 미션이 생긴다', () => {

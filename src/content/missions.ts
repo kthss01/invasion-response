@@ -36,15 +36,6 @@ export function storyMissionPlayable(def: StoryMissionDef): boolean {
   return findChapter(def.chapterId) !== undefined;
 }
 
-export const MISSION_KIND_NAMES: Readonly<Record<MissionKind, string>> = {
-  recover: '회수',
-  rescue: '구조',
-  destroy: '파괴',
-  capture: '포획',
-  eliminate: '섬멸',
-  defend: '방어',
-};
-
 /** 일반 미션 생성 규칙 [잠정] */
 export const GENERAL_MISSIONS = {
   /** 한 번에 뜨는 일반 미션 수 [최소, 최대] */
@@ -64,8 +55,19 @@ export const GENERAL_MISSIONS = {
   threatOnIgnore: [1, 1, 2] as const,
 } as const;
 
-/** 위협도 변화 [잠정]. 위협도가 최대일 때의 결과(캠페인 패배 여부)는 미결정(설계 10절 4) */
+/** 작전 성공 시 확보하는 노획물 (미션 종류 → 장비 ID·수량) [잠정]. 설계 5.2: 포획·회수 미션에서 외계 무기 노획 */
+export const ARTIFACT_REWARDS: Readonly<Partial<Record<MissionKind, Readonly<Record<string, number>>>>> = {
+  recover: { alien_weapon: 1 },
+  capture: { alien_weapon: 1 },
+};
+
+/**
+ * 위협도 변화 [잠정]. 설계 8절: 원작은 지역별 공포(고르지 않은 곳 +2, 고른 곳 감소)지만,
+ * 전략층(지역·위성) 설계 전까지는 단일 위협도로 단순화한다. 위협도 최대일 때의 결과는 미결정(설계 10절 4).
+ */
 export const THREAT = {
+  /** 일반 미션 성공 시 감소 (원작: 대응한 지역 공포 감소) */
+  onGeneralSuccess: -1,
   /** 목표 전 철수 */
   onAborted: 1,
   /** 전멸 */

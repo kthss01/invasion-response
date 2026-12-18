@@ -1,6 +1,6 @@
 // 캠페인 생성, 자원, 명단(신병 모집·해고), 출격 대원 변환.
 // 규칙 함수는 입력 캠페인을 바꾸지 않고 복사본을 돌려준다(MetaResult).
-import { AIM, RECRUIT } from '../content/classes';
+import { RECRUIT, RECRUIT_STATS } from '../content/classes';
 import { DEFAULT_ARMOR, STARTING_INVENTORY, weaponStockItem } from '../content/items';
 import type { Cost } from '../content/items';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
@@ -63,11 +63,17 @@ export function createRecruit(c: CampaignState): SoldierRecord {
     name,
     classId: 'rookie',
     rank: 0,
-    aim: randInt(rng, AIM.recruitMin, AIM.recruitMax),
+    aim: randInt(rng, RECRUIT_STATS.aim[0], RECRUIT_STATS.aim[1]),
+    maxHp: randInt(rng, RECRUIT_STATS.maxHp[0], RECRUIT_STATS.maxHp[1]),
+    mobility: randInt(rng, RECRUIT_STATS.mobility[0], RECRUIT_STATS.mobility[1]),
+    will: randInt(rng, RECRUIT_STATS.will[0], RECRUIT_STATS.will[1]),
+    defense: RECRUIT_STATS.defense,
     xp: 0,
     abilities: [],
     kills: 0,
     missions: 0,
+    shotsFired: 0,
+    shotsHit: 0,
     status: 'ready',
     woundMissions: 0,
     loadout: { weaponTier: 'conventional', armor: DEFAULT_ARMOR, items: [] },
@@ -100,17 +106,23 @@ export function findSoldier(c: CampaignState, soldierId: string): SoldierRecord 
   return c.roster.find((s) => s.id === soldierId);
 }
 
-/** 기지 기록 → 런에 넘길 출격 대원 */
+/** 기지 기록 → 런에 넘길 출격 대원. 능력치는 기록 그대로이고, 장비 효과(조준경·방어구)는 시뮬레이션이 loadout 으로 더한다. */
 export function toDeployed(s: SoldierRecord): DeployedSoldier {
-  return {
+  const d: DeployedSoldier = {
     id: s.id,
     name: s.name,
     classId: s.classId,
     rank: s.rank,
     aim: s.aim,
+    maxHp: s.maxHp,
+    mobility: s.mobility,
+    will: s.will,
+    defense: s.defense,
     abilities: s.abilities.slice(),
     loadout: { weaponTier: s.loadout.weaponTier, armor: s.loadout.armor, items: s.loadout.items.slice() },
   };
+  if (s.nickname !== undefined) d.nickname = s.nickname;
+  return d;
 }
 
 export function canAfford(c: CampaignState, cost: Cost): boolean {

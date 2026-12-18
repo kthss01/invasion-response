@@ -2,9 +2,10 @@
 // 장비 칸: 주무기(병과 무기 종류 × 무기 단계), 방어구, 소형 장비 1칸. 상위 장비는 연구 후 제작한다.
 // 명칭과 수치는 모두 [잠정]이며 원작 장비명을 쓰지 않는다.
 import type { ClassId, MaterialId, WeaponTier } from '../squad/contract';
-import { findClass } from './classes';
+import { weaponName } from './content';
 
-export type ItemSlot = 'weapon' | 'armor' | 'item';
+/** artifact: 장착하지 않는 노획물(연구 재료) */
+export type ItemSlot = 'weapon' | 'armor' | 'item' | 'artifact';
 export type Cost = Partial<Record<MaterialId, number>>;
 
 /** 시뮬레이션이 읽을 장비 효과 [잠정] */
@@ -42,11 +43,11 @@ export const ITEM_SLOTS = 1;
 
 export const DEFAULT_ARMOR = 'armor_basic';
 
-/** 무기 단계 표시 정보 [잠정]. 시작 무기 표시명은 "재래식 소총", 3단계는 "펄스 소총" (tasks/03 작업 C-3) */
-export const WEAPON_TIERS: readonly { tier: WeaponTier; name: string; stockItem?: string }[] = [
-  { tier: 'conventional', name: '재래식' },
-  { tier: 'laser', name: '레이저', stockItem: 'weapon_laser' },
-  { tier: 'pulse', name: '펄스', stockItem: 'weapon_pulse' },
+/** 무기 단계 → 재고 장비. 재래식은 무한 지급이라 재고가 없다. 단계 표시명은 content.ts 의 WEAPON_TIER_NAMES */
+export const WEAPON_TIERS: readonly { tier: WeaponTier; stockItem?: string }[] = [
+  { tier: 'conventional' },
+  { tier: 'laser', stockItem: 'weapon_laser' },
+  { tier: 'pulse', stockItem: 'weapon_pulse' },
 ];
 
 export const ITEMS: readonly ItemDef[] = [
@@ -93,6 +94,11 @@ export const ITEMS: readonly ItemDef[] = [
     id: 'vest', slot: 'item', name: '방탄 조끼', description: '최대 HP 증가',
     craftCost: { sample: 15, alloy: 5 }, effect: { maxHp: 15 },
   },
+  // 노획물 (장착하지 않음). 설계 5.2: 펄스 연구에는 노획한 외계 무기가 필요하다(원작의 "노획 무기" 구조)
+  {
+    id: 'alien_weapon', slot: 'artifact', name: '노획한 외계 무기', description: '포획·회수 작전 성공 시 확보. 펄스 연구 재료',
+    effect: {},
+  },
 ];
 
 /** 새 캠페인 시작 재고 [잠정] */
@@ -107,8 +113,7 @@ export function weaponStockItem(tier: WeaponTier): string | undefined {
   return WEAPON_TIERS.find((t) => t.tier === tier)?.stockItem;
 }
 
-/** 표시용 무기 이름. 예: weaponDisplayName('pulse', 'rookie') → "펄스 소총" */
+/** 표시용 무기 이름. 예: weaponDisplayName('pulse', 'rookie') → "펄스 소총" (content.ts 의 weaponName 과 같다) */
 export function weaponDisplayName(tier: WeaponTier, classId: ClassId): string {
-  const tierName = WEAPON_TIERS.find((t) => t.tier === tier)?.name ?? tier;
-  return `${tierName} ${findClass(classId).weaponName}`;
+  return weaponName(classId, tier);
 }
