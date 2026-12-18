@@ -161,6 +161,10 @@ export function installDebugHooks(app: App): void {
       const m = await import('../presentation/base/preview');
       (window as unknown as { __slBase: unknown }).__slBase = m.openBaseMock(document.getElementById('ui')!);
     },
+    /** 지휘소·타이틀 화면을 목업으로 띄운다 (window.__slCommand / __slTitle 에 핸들). 통합은 app.ts 담당 세션 */
+    async commandMock(): Promise<void> {
+      (window as unknown as { __slCommand: unknown }).__slCommand = (await import('../presentation/command/preview')).openCommandMock(document.getElementById('ui')!);
+    },
     sprites() {
       return app.renderer.spriteInfo();
     },

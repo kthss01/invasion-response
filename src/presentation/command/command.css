@@ -1,0 +1,1584 @@
+/*
+ * 지휘소(지구 상황판) 화면. 색·글꼴은 style.css(현장 작전 단말기) 변수를 그대로 쓴다.
+ * 카툰 느낌을 살짝: 굵은 진한 외곽선(3px), 아래로 떨어지는 단색 그림자(통통한 버튼), 밝지만 읽기 쉬운 색.
+ * 원작 지휘 화면의 푸른 홀로그램 배색·모서리 장식·배치 비율은 쓰지 않는다(04 문서 7.1).
+ */
+.screen.command-screen,
+.screen.title-screen {
+  --ink: #05080a; /* 카툰 외곽선 */
+  --chunk: 0 3px 0 var(--ink);
+  --chunk-lg: 0 5px 0 var(--ink);
+  --paper: #efe6cf;
+  --p0: #2f8a63;
+  --p1: #46a06a;
+  --p2: #9aa83f;
+  --p3: #d19a35;
+  --p4: #e0702f;
+  --p5: #e5414f;
+}
+
+.screen.command-screen {
+  z-index: 6;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #060a0d;
+}
+
+.command {
+  position: relative;
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr) 268px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.014) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 40%, #0c1a22 0%, #05080b 75%);
+  font-size: 14px;
+}
+
+.command .px-icon {
+  image-rendering: pixelated;
+  flex: none;
+}
+
+/* 공통 상자: 굵은 외곽선 + 단색 그림자 */
+.cmd-box {
+  position: relative;
+  padding: 10px 12px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: #0d171c;
+  box-shadow:
+    inset 0 0 0 1px #24363e,
+    var(--chunk);
+}
+
+.cmd-box h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.term-label {
+  font-family: var(--mono);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 13px;
+  list-style: none;
+}
+
+/* ---------- 상단 띠 ---------- */
+.cmd-top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 8px 16px;
+  border-bottom: 3px solid var(--ink);
+  background: linear-gradient(#12202a, #0b141a);
+  box-shadow: 0 2px 0 #1f3440;
+}
+
+.cmd-org {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cmd-emblem {
+  image-rendering: pixelated;
+  filter: drop-shadow(0 3px 0 var(--ink));
+}
+
+.cmd-org-names {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cmd-org-names strong {
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.cmd-org-names .term-label {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cmd-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 250px;
+  padding: 4px 12px 6px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: #050b0e;
+  box-shadow:
+    inset 0 0 0 1px #24363e,
+    var(--chunk);
+}
+
+.clock-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clock-date {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.clock-time {
+  font-family: var(--mono);
+  font-size: 24px;
+  color: var(--good);
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 0 10px rgba(108, 240, 138, 0.35),
+    0 2px 0 var(--ink);
+}
+
+.month-bar {
+  position: relative;
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: #13232b;
+  overflow: hidden;
+}
+
+.month-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #4f9a4f, var(--good));
+}
+
+.month-bar .tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(5, 8, 10, 0.7);
+  z-index: 1;
+}
+
+.month-left {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cmd-res {
+  display: flex;
+  gap: 8px;
+}
+
+.res {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 58px;
+  padding: 3px 8px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #0f1c22;
+  box-shadow: var(--chunk);
+}
+
+.res small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.res b {
+  font-family: var(--mono);
+  font-size: 17px;
+}
+
+.res-funds b {
+  color: var(--goal);
+}
+
+.res-sci b {
+  color: var(--xp);
+}
+
+.res-eng b {
+  color: var(--accent);
+}
+
+.res-sat b {
+  color: var(--shield);
+}
+
+.cmd-threat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.threat-row {
+  display: grid;
+  grid-template-columns: 56px auto 40px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.threat-row small {
+  color: var(--muted);
+}
+
+.threat-row b {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.threat-row b.bad {
+  color: var(--danger);
+}
+
+.leave-pips,
+.stage-pips,
+.cov-pips {
+  display: flex;
+  gap: 3px;
+}
+
+.leave-pips i,
+.stage-pips i {
+  width: 11px;
+  height: 9px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: #1a272d;
+}
+
+.leave-pips i.on {
+  background: var(--danger);
+}
+
+.stage-pips i.on {
+  background: #c86bff;
+}
+
+.cmd-exit {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* 이 화면 버튼은 통통한 카툰 버튼 */
+.command button,
+.title-screen button {
+  border: 3px solid var(--ink);
+  border-radius: 7px;
+  box-shadow: var(--chunk);
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
+}
+
+.command button:not(:disabled):hover,
+.title-screen button:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.command button:not(:disabled):active,
+.title-screen button:not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+/* ---------- 양옆 패널 ---------- */
+.cmd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.queue,
+.alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-item,
+.alert-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #13212a;
+}
+
+.alert-btn {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: #1a1d24;
+  border-width: 2px !important;
+  box-shadow: 0 2px 0 var(--ink) !important;
+}
+
+.alert-ufo .alert-btn {
+  background: #2a1418;
+}
+
+.q-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.q-text small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.q-text span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+  line-height: 1.3;
+  overflow: hidden;
+}
+
+.until {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.until.urgent {
+  color: var(--danger);
+  animation: cmd-blink 0.9s steps(2) infinite;
+}
+
+@keyframes cmd-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.pin-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--accent);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.pin-abduction {
+  --pin: #ffb547;
+}
+
+.pin-terror {
+  --pin: #ff5d6c;
+}
+
+.pin-council {
+  --pin: #c86bff;
+}
+
+.pin-crash {
+  --pin: #3ff0d2;
+}
+
+.pin-landed {
+  --pin: #ff8a3d;
+}
+
+.pin-story {
+  --pin: #ffd166;
+}
+
+.pin-alienBase {
+  --pin: #ff4fa3;
+}
+
+.pin-glyph[class*='pin-'] {
+  background: var(--pin);
+}
+
+/* ---------- 지도 ---------- */
+.cmd-center {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 4px 10px;
+}
+
+.geo-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 8px 8px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #071017;
+  box-shadow:
+    inset 0 0 0 1px #24363e,
+    var(--chunk-lg);
+  container-type: size;
+}
+
+.geo-frame::after {
+  content: attr(data-term);
+  position: absolute;
+  top: 4px;
+  left: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  opacity: 0.8;
+  letter-spacing: 0.06em;
+}
+
+.geo-map {
+  position: relative;
+  width: min(100cqw, calc(100cqh * 720 / 276));
+  aspect-ratio: 720 / 276;
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.geo-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.geo-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.geo-overlay > * {
+  pointer-events: auto;
+}
+
+.geo-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0 !important;
+  transform: translate(-50%, -50%);
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.geo-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f4f1e6;
+  white-space: nowrap;
+  /* 카툰식 글자 외곽선 */
+  text-shadow:
+    -1px -1px 0 var(--ink),
+    1px -1px 0 var(--ink),
+    -1px 1px 0 var(--ink),
+    1px 1px 0 var(--ink),
+    0 2px 0 var(--ink);
+}
+
+.geo-label.selected .geo-name {
+  color: var(--goal);
+}
+
+.geo-label.left .geo-name {
+  color: #9aa3a8;
+}
+
+.left-stamp {
+  padding: 0 4px;
+  border: 2px solid var(--danger);
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--danger);
+  background: rgba(5, 8, 10, 0.8);
+  transform: rotate(-8deg);
+}
+
+.mini-panic,
+.panic-bar {
+  display: inline-flex;
+  gap: 1px;
+  padding: 1px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--ink);
+}
+
+.mini-panic i {
+  width: 5px;
+  height: 5px;
+  background: #24343b;
+}
+
+.panic-bar i {
+  width: 16px;
+  height: 10px;
+  background: #24343b;
+}
+
+.panic-bar.big i {
+  width: 22px;
+  height: 14px;
+}
+
+.mini-panic.p1 i.on,
+.panic-bar.p1 i.on {
+  background: var(--p1);
+}
+
+.mini-panic.p2 i.on,
+.panic-bar.p2 i.on {
+  background: var(--p2);
+}
+
+.mini-panic.p3 i.on,
+.panic-bar.p3 i.on {
+  background: var(--p3);
+}
+
+.mini-panic.p4 i.on,
+.panic-bar.p4 i.on {
+  background: var(--p4);
+}
+
+.mini-panic.p5 i.on,
+.panic-bar.p5 i.on {
+  background: var(--p5);
+  animation: cmd-blink 0.8s steps(2) infinite;
+}
+
+.mini-panic i.calm,
+.panic-bar i.calm {
+  background: var(--p0);
+}
+
+.geo-hq {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent);
+  text-shadow: 0 1px 0 var(--ink);
+}
+
+.hq-emblem {
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 var(--ink));
+}
+
+.geo-pin {
+  position: absolute;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  padding: 0 !important;
+  /* 머리(26px) 가운데를 기준점에 두고, 남은 시간은 머리 오른쪽에 붙인다 */
+  transform: translate(-16px, -50%);
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.pin-head {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--ink);
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--pin);
+  box-shadow: 2px 2px 0 var(--ink);
+  /* 버튼 자체는 고정하고 머리만 통통 튄다 (클릭 대상이 흔들리지 않게) */
+  animation: pin-bob 1.6s ease-in-out infinite;
+}
+
+.pin-head b {
+  /* 물방울 모양은 돌려 두고 글자는 바로 세운다 */
+  transform: rotate(45deg);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink);
+}
+
+@keyframes pin-bob {
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+.geo-until {
+  padding: 0 4px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  font-size: 10px;
+  background: rgba(5, 8, 10, 0.85);
+}
+
+.geo-ufo {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 0 !important;
+  transform: translate(-50%, -50%);
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.ufo-icon {
+  animation: ufo-wobble 0.6s steps(2) infinite;
+  filter: drop-shadow(0 0 6px rgba(255, 93, 108, 0.8));
+}
+
+@keyframes ufo-wobble {
+  50% {
+    translate: 0 -2px;
+    filter: drop-shadow(0 0 2px rgba(255, 93, 108, 0.4));
+  }
+}
+
+.geo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.lg-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lg-swatch {
+  width: 12px;
+  height: 10px;
+  border: 2px solid var(--ink);
+}
+
+.lg-swatch.p0 {
+  background: var(--p0);
+}
+
+.lg-swatch.p1 {
+  background: var(--p1);
+}
+
+.lg-swatch.p2 {
+  background: var(--p2);
+}
+
+.lg-swatch.p3 {
+  background: var(--p3);
+}
+
+.lg-swatch.p4 {
+  background: var(--p4);
+}
+
+.lg-swatch.p5 {
+  background: var(--p5);
+}
+
+.lg-item .pin-glyph {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+
+.zone-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.zone-card {
+  padding: 6px 8px 8px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: #0d171c;
+  box-shadow:
+    inset 0 0 0 1px #24363e,
+    var(--chunk);
+}
+
+.zone-card.full {
+  box-shadow:
+    inset 0 0 0 1px var(--xp),
+    var(--chunk);
+}
+
+.zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.zone-head b {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cov-pips i {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #24343b;
+}
+
+.cov-pips i.on {
+  background: var(--xp);
+}
+
+.zone-regions {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.zone-region {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 5px !important;
+  font-size: 12px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  border-width: 2px !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  background: #14222a;
+}
+
+.zone-region > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zone-region .mini-panic {
+  flex: none;
+}
+
+.zone-region.selected {
+  background: #2d2a14;
+  color: var(--goal);
+}
+
+.zone-region .bad {
+  color: var(--danger);
+}
+
+/* ---------- 지역 상세 ---------- */
+.region-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.region-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.zone-name {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tag {
+  padding: 0 6px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tag-hq {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.region-panic {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.region-panic small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.panic-text {
+  font-size: 14px;
+}
+
+.panic-text.p4 {
+  color: var(--p4);
+}
+
+.panic-text.p5 {
+  color: var(--p5);
+}
+
+.region-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.region-facts dt {
+  color: var(--muted);
+}
+
+.region-facts dd {
+  margin: 0;
+}
+
+.good {
+  color: var(--good);
+}
+
+.warn {
+  color: var(--accent);
+}
+
+.bad {
+  color: var(--danger);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.left-banner {
+  margin-bottom: 10px;
+  padding: 6px 8px;
+  border: 2px dashed var(--danger);
+  color: var(--danger);
+  font-weight: 800;
+}
+
+/* 위성 발사 (선택 지역에 위성이 없을 때) */
+.sat-launch {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.sat-launch small {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.sat-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 7px;
+  background: #1f6f8b;
+  color: #fff;
+  font-weight: 900;
+  font-size: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+  cursor: pointer;
+}
+
+.sat-btn small {
+  margin-left: auto;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.sat-btn:hover:not(:disabled) {
+  background: #2a8aab;
+}
+
+.sat-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.sat-btn:disabled {
+  background: #26343a;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.zone-bonus {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: #101e25;
+  font-size: 12px;
+}
+
+.zone-bonus small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+
+.zone-bonus.full {
+  border-color: var(--xp);
+}
+
+.region-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ---------- 아래 띠 ---------- */
+.cmd-bottom {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px 14px;
+  border-top: 3px solid var(--ink);
+  background: linear-gradient(#0b141a, #0f1b22);
+  box-shadow: 0 -2px 0 #1f3440;
+}
+
+.shortcuts {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sc-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 86px;
+  padding: 7px 10px 6px;
+  background: #182a33;
+  color: var(--text);
+}
+
+.sc-btn:hover:not(:disabled) {
+  background: #213a46;
+}
+
+.sc-icon {
+  filter: drop-shadow(0 2px 0 rgba(5, 8, 10, 0.6));
+}
+
+.sc-label {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.sc-note {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  padding: 0 5px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink);
+  background: #c3ccd2;
+  white-space: nowrap;
+}
+
+.sc-btn.alert .sc-note {
+  background: var(--accent);
+  animation: note-pop 1.4s ease-in-out infinite;
+}
+
+@keyframes note-pop {
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+.scan-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scan-speeds {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.speed-btn {
+  padding: 1px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  border-width: 2px !important;
+  box-shadow: 0 2px 0 var(--ink) !important;
+}
+
+.speed-btn.active {
+  color: var(--ink);
+  background: var(--good);
+}
+
+.scan-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 190px;
+  padding: 12px 18px;
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--good);
+  box-shadow: var(--chunk-lg) !important;
+}
+
+.scan-btn small {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.scan-btn:hover:not(:disabled) {
+  background: #8af7a3;
+}
+
+.scan-box.scanning .scan-btn {
+  color: var(--text);
+  background: #c2453f;
+}
+
+.scan-btn:disabled {
+  opacity: 0.5;
+}
+
+.scan-radar {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #0d2b1a;
+  overflow: hidden;
+}
+
+.scan-radar i {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(rgba(108, 240, 138, 0.9) 0 50deg, transparent 50deg);
+}
+
+.scan-box.scanning .scan-radar i {
+  animation: radar-spin 1.2s linear infinite;
+}
+
+@keyframes radar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.command.is-scanning .geo-frame {
+  box-shadow:
+    inset 0 0 0 1px var(--good),
+    var(--chunk-lg);
+}
+
+/* ---------- 사건 알림 카드 ---------- */
+.cmd-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 4, 6, 0.62);
+  animation: modal-in 160ms ease-out;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.event-card {
+  width: min(640px, 92vw);
+  max-height: none;
+  overflow: visible;
+  padding: 34px 26px 22px;
+  text-align: left;
+  border: 4px solid var(--ink) !important;
+  border-radius: 10px !important;
+  box-shadow:
+    inset 0 0 0 2px #2a3f47,
+    0 8px 0 var(--ink),
+    0 24px 60px rgba(0, 0, 0, 0.6) !important;
+  animation: card-pop 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.event-card.danger {
+  box-shadow:
+    inset 0 0 0 2px var(--danger),
+    0 8px 0 var(--ink),
+    0 24px 60px rgba(0, 0, 0, 0.6) !important;
+}
+
+.event-card.ev-abduction,
+.event-card.ev-monthlyReport {
+  width: min(840px, 94vw);
+}
+
+.report-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.report-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-sub {
+  font-size: 13px;
+  border-bottom: 2px solid #2a2418;
+}
+
+@keyframes card-pop {
+  from {
+    transform: scale(0.9) translateY(10px);
+    opacity: 0;
+  }
+}
+
+.ev-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.ev-head h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  text-shadow: 0 3px 0 var(--ink);
+}
+
+.danger .ev-head h2 {
+  color: var(--danger);
+}
+
+.ev-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ev-icon {
+  filter: drop-shadow(0 3px 0 var(--ink));
+}
+
+.ev-body {
+  margin-bottom: 16px;
+}
+
+.ev-facts {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 6px 12px;
+  margin: 0 0 10px;
+}
+
+.ev-facts dt {
+  color: var(--muted);
+}
+
+.ev-facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ev-lead,
+.ev-note {
+  margin: 0 0 10px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ev-big {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--goal);
+}
+
+.ev-list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+
+.ev-missions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ev-mission {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #121e25;
+  box-shadow:
+    inset 0 3px 0 var(--pin),
+    var(--chunk);
+}
+
+.ev-mission p {
+  margin: 2px 0;
+  font-weight: 700;
+}
+
+.ev-mission-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ev-mission .chip.reward {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--goal);
+}
+
+.ev-panic {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.deadline {
+  color: var(--accent);
+}
+
+.penalty {
+  color: var(--danger);
+}
+
+.ev-options {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  align-items: flex-start;
+}
+
+.ev-opt-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.ev-opt {
+  padding: 9px 18px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.ev-opt.primary {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.ev-opt-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* 월간 보고: 종이 서류 느낌 */
+.report-paper {
+  position: relative;
+  padding: 14px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  color: #2a2418;
+  background:
+    repeating-linear-gradient(0deg, rgba(60, 40, 10, 0.05) 0 1px, transparent 1px 22px),
+    var(--paper);
+  box-shadow: var(--chunk);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.report-title {
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  border-bottom: 3px double #2a2418;
+}
+
+.grade-stamp {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 5px solid currentColor;
+  border-radius: 50%;
+  font-size: 32px;
+  font-weight: 900;
+  transform: rotate(-12deg);
+  opacity: 0.85;
+}
+
+.grade-A,
+.grade-B {
+  color: #2f7d3b;
+}
+
+.grade-C {
+  color: #a26a12;
+}
+
+.grade-D,
+.grade-F {
+  color: #b3242f;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.report-table th {
+  text-align: left;
+  border-bottom: 2px solid #2a2418;
+}
+
+.report-table td {
+  padding: 0 4px;
+  line-height: 1.25;
+}
+
+.report-table .zone-line td {
+  padding-top: 3px;
+  font-weight: 900;
+}
+
+.report-table tr.left td {
+  text-decoration: line-through;
+  text-decoration-color: #b3242f;
+  text-decoration-thickness: 2px;
+}
+
+.report-table .good {
+  color: #2f7d3b;
+}
+
+.report-table .bad {
+  color: #b3242f;
+}
+
+.report-sum {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  margin: 4px 0 10px;
+  font-size: 13px;
+}
+
+.report-sum dd {
+  margin: 0;
+  text-align: right;
+  font-family: var(--mono);
+}
+
+.report-sum .total {
+  font-weight: 900;
+  border-top: 2px solid #2a2418;
+}
+
+.report-sum .bad {
+  color: #b3242f;
+}
+
+.report-warn {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: #b3242f;
+  font-weight: 700;
+}
+
+.report-ok {
+  margin: 6px 0 0;
+  color: #2f7d3b;
+  font-weight: 700;
+}
+
+/* ---------- 좁은 화면: 지도 → 양옆 패널 → 아래 띠 순서로 쌓는다 ---------- */
+@media (max-width: 1100px) {
+  .command {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    align-content: start;
+    overflow-y: auto;
+  }
+
+  /* 줄 높이가 내용보다 작아져 겹치지 않도록 최소 높이 0 을 푼다 */
+  .cmd-center,
+  .cmd-side {
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .cmd-top {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+
+  .cmd-threat {
+    margin-left: 0;
+  }
+
+  .cmd-center {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .geo-frame {
+    flex: none;
+    height: calc(46vw + 30px);
+  }
+
+  .zone-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cmd-left {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .cmd-right {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .cmd-bottom {
+    grid-row: 4;
+    position: sticky;
+    bottom: 0;
+    flex-wrap: wrap;
+  }
+
+  .shortcuts {
+    flex-wrap: wrap;
+  }
+}

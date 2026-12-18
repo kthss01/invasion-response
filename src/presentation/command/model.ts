@@ -1,0 +1,408 @@
+// 지휘소(지구 상황판) 화면이 읽는 표시용 상태(뷰 모델)와 순수 함수. DOM 을 쓰지 않아 단위 테스트할 수 있다.
+// 기준: docs/design/04-strategy-layer.md 7.7절 "지휘소 화면 데이터(뷰 모델)" [제안]. 타입 이름과 필드는 7.7을 그대로 따른다.
+// 7.7에 없는 것은 "확장"으로 표시하고 모두 선택 필드로 둔다(메타 변환 함수가 채우지 않아도 화면이 동작한다).
+// 전략층 공통 계약(src/strategy/contract.ts, 8.3)이 아직 없어 ID·종류 타입을 여기서 정의한다. 계약이 생기면 그쪽에서 가져온다.
+// 수치·명칭은 모두 [잠정]이다.
+import type { MissionKind } from '../../squad/contract';
+
+/** 1일 = 24시간, 1개월 = 30일 (04 문서 0.5) */
+export const HOURS_PER_DAY = 24;
+export const DAYS_PER_MONTH = 30;
+export const HOURS_PER_MONTH = HOURS_PER_DAY * DAYS_PER_MONTH;
+
+/** 감시 진행 속도: 실시간 1초에 흐르는 게임 시간. 기본(가운데)은 7.7의 6시간 [잠정] */
+export const SCAN_SPEEDS = [2, 6, 24] as const;
+export type ScanSpeedIndex = 0 | 1 | 2;
+
+// ---------- 8.3 계약 제안의 타입 (계약 파일이 생기면 교체) ----------
+export type AreaId = string;
+export type RegionId = string;
+/** 캠페인 시각: 1개월 차 1일 0시부터 센 누적 시간 */
+export type CampaignHour = number;
+export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'landed' | 'council' | 'alienBase';
+export type UfoClass = 'scoutSmall' | 'scoutLarge' | 'abductor' | 'transport' | 'warship' | 'command' | 'hunter';
+export type PanicLevel = 0 | 1 | 2 | 3 | 4 | 5;
+export const PANIC_MAX = 5;
+
+// ---------- 7.7 뷰 모델 ----------
+
+/** 지휘소(지구 상황판) 화면이 읽는 표시용 상태 */
+export interface CommandViewModel {
+  clock: {
+    hour: CampaignHour;
+    month: number;
+    dayOfMonth: number;
+    /** 예: "3개월 차 12일 14:00" */
+    label: string;
+    /** 월간 협약 보고까지 남은 시간 */
+    hoursToReport: number;
+  };
+  /** 감시 진행 중인가 (사건 카드가 뜨면 false 로 멈춘다) */
+  running: boolean;
+  funds: number;
+  scientists: number;
+  engineers: number;
+  satellites: { active: number; launching: number; capacity: number; inStock: number };
+  /** 이탈 지역 수 / 패배 기준 (3.3: 7) */
+  regionsLeft: number;
+  regionsLeftLimit: number;
+  alienStage: number;
+  areas: AreaView[];
+  regions: RegionView[];
+  contacts: ContactView[];
+  missions: MissionPinView[];
+  /** 지금 띄울 사건 카드 (맨 앞이 현재 카드). 비어 있으면 감시 진행 가능 */
+  alerts: AlertView[];
+  /** 왼쪽 대기열: 예정된 완료·도착 (남은 시간 순) */
+  scheduled: ScheduledView[];
+
+  // ---- 확장 (7.7 밖, 선택) ----
+  /** 조직명 [잠정, 04 문서 9절 결정 5] */
+  orgName?: string;
+  baseName?: string;
+  /** 본부 지역 (지도 표장, 처음 선택 지역) */
+  hqRegionId?: RegionId;
+  /** 외계 진척 단계 최댓값 (눈금 수) */
+  alienStageMax?: number;
+  /** 기지 시설 바로가기와 상태 꼬리표. 없으면 기본 목록 */
+  shortcuts?: ShortcutView[];
+  /** 월간 보고 상세 (monthlyReport 카드에 서류로 보여 준다) */
+  report?: MonthlyReportView | null;
+}
+
+export interface AreaView {
+  id: AreaId;
+  name: string;
+  bonusName: string;
+  bonusDesc: string;
+  covered: number;
+  total: number;
+  bonusActive: boolean;
+  startArea: boolean;
+}
+
+export type SatelliteState = 'none' | 'launching' | 'active';
+
+export interface RegionView {
+  id: RegionId;
+  name: string;
+  area: AreaId;
+  panic: PanicLevel;
+  satellite: SatelliteState;
+  left: boolean;
+  /** 방치 표시 (월말 이탈 100%) */
+  neglected: boolean;
+  /** 위성이 있을 때 받는 월 지원금 */
+  funding: number;
+  /** 지도 위치: 0~1 정규화 좌표 (평면 도법). 변환은 geo.ts lonLatToMap 참고 */
+  mapX: number;
+  mapY: number;
+}
+
+export type UfoPurpose = 'scout' | 'land' | 'huntSatellite' | 'story';
+
+export interface ContactView {
+  id: string;
+  ufoClass: UfoClass;
+  /** 예: "대형 정찰선" */
+  ufoName: string;
+  regionId: RegionId;
+  purpose: UfoPurpose;
+  /** 접촉 종료까지 */
+  hoursLeft: number;
+  /** 재교전 시 남은 HP 비율 */
+  bossHpFrac: number;
+  /** 그 권역 격납고에 출격 가능한 요격기가 있는가 */
+  interceptable: boolean;
+  /** 진행 방향(라디안), 꼬리 그리기용 */
+  heading: number;
+}
+
+export interface MissionPinView {
+  id: string;
+  origin: MissionOrigin;
+  kind: MissionKind;
+  title: string;
+  regionId: RegionId;
+  /** null = 시한 없음 (스토리) */
+  hoursLeft: number | null;
+  /** 예: ["과학자 +3", "합금 20"] */
+  rewardsText: string[];
+  /** 납치 3곳 묶음 ID. 같은 묶음 중 하나만 고를 수 있다 */
+  groupId?: string;
+  /** 대응하지 않을 때의 공포 변화 미리보기 (3.3) */
+  panicIfIgnored: Partial<Record<RegionId, number>>;
+}
+
+export type CommandAlertType =
+  | 'ufoDetected'
+  | 'ufoLanded'
+  | 'crashSite'
+  | 'abduction'
+  | 'terror'
+  | 'councilMission'
+  | 'storyMission'
+  | 'councilRequest'
+  | 'researchDone'
+  | 'manufactureDone'
+  | 'facilityDone'
+  | 'excavationDone'
+  | 'satelliteOnline'
+  | 'satelliteLost'
+  | 'interceptorReady'
+  | 'interceptorArrived'
+  | 'recruitsArrived'
+  | 'woundHealed'
+  | 'monthlyReport'
+  | 'regionLeft'
+  | 'campaignLost';
+
+export type CommandActionId =
+  | 'openIntercept'
+  | 'openAbduction'
+  | 'openMission'
+  | 'openResearch'
+  | 'openEngineering'
+  | 'openHangar'
+  | 'openBarracks'
+  | 'openBase'
+  | 'openReport'
+  | 'dismiss';
+
+export interface AlertView {
+  id: string;
+  type: CommandAlertType;
+  title: string;
+  /** 2~3줄 */
+  body: string[];
+  /** 있으면 지도에서 그 지역을 강조 */
+  regionId?: RegionId;
+  /** 맨 앞 행동이 기본(Enter) 행동이다 */
+  actions: { id: CommandActionId; label: string }[];
+  // ---- 확장 ----
+  /** 행동 대상: openIntercept 면 contactId, openAbduction 이면 groupId, openMission 이면 missionId */
+  targetId?: string;
+}
+
+export type ScheduledKind = 'research' | 'manufacture' | 'facility' | 'excavation' | 'satellite' | 'transfer' | 'repair' | 'recruit' | 'report';
+
+export interface ScheduledView {
+  id: string;
+  kind: ScheduledKind;
+  label: string;
+  hoursLeft: number;
+}
+
+// ---------- 확장 타입 ----------
+
+export type ShortcutId = 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar';
+
+export interface ShortcutView {
+  id: ShortcutId;
+  label: string;
+  /** 짧은 상태 꼬리표 (예: "진급 2") */
+  note?: string;
+  /** 확인할 일이 있으면 강조 */
+  alert?: boolean;
+  disabled?: boolean;
+}
+
+export const DEFAULT_SHORTCUTS: readonly ShortcutView[] = [
+  { id: 'ops', label: '작전실' },
+  { id: 'barracks', label: '병영' },
+  { id: 'engineering', label: '정비소' },
+  { id: 'lab', label: '연구실' },
+  { id: 'training', label: '장교 훈련소' },
+  { id: 'hangar', label: '격납고' },
+];
+
+export interface MonthlyReportRow {
+  regionId: RegionId;
+  panicBefore: PanicLevel;
+  panicAfter: PanicLevel;
+  /** 이번 달 들어온 지원금 (위성 없으면 0) */
+  funding: number;
+  satellite: boolean;
+  /** 이번 보고에서 이탈 */
+  left: boolean;
+}
+
+export type ReportGrade = 'A' | 'B' | 'C' | 'D' | 'F';
+
+/** 월간 협약 보고 상세 (3.5, 7.6). 8.3 MonthlyReport 를 표로 보여 주기 위한 화면용 모양 */
+export interface MonthlyReportView {
+  month: number;
+  grade: ReportGrade;
+  baseFunding: number;
+  upkeep: number;
+  scientistsGained: number;
+  engineersGained: number;
+  rows: MonthlyReportRow[];
+  /** 다음 달 경고 (공포 4 이상 지역 등) */
+  warnings: string[];
+}
+
+/** 화면 선택 상태 (캠페인 상태가 아니다) */
+export interface CommandUiState {
+  speed: ScanSpeedIndex;
+  selectedRegionId: RegionId | null;
+}
+
+export function initialCommandUi(vm: CommandViewModel): CommandUiState {
+  return { speed: 1, selectedRegionId: vm.hqRegionId ?? vm.regions[0]?.id ?? null };
+}
+
+// ---------- 시계 ----------
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** 누적 시각 → 7.7 clock 값 (메타 변환 함수와 목업이 같이 쓴다) */
+export function makeClock(hour: CampaignHour): CommandViewModel['clock'] {
+  const totalMin = Math.max(0, Math.floor(hour * 60 + 1e-6));
+  const h = Math.floor(totalMin / 60);
+  const month = Math.floor(h / HOURS_PER_MONTH) + 1;
+  const dayOfMonth = Math.floor((h % HOURS_PER_MONTH) / HOURS_PER_DAY) + 1;
+  const hh = h % HOURS_PER_DAY;
+  const mm = totalMin % 60;
+  return {
+    hour,
+    month,
+    dayOfMonth,
+    label: `${month}개월 차 ${dayOfMonth}일 ${pad2(hh)}:${pad2(mm)}`,
+    hoursToReport: HOURS_PER_MONTH - (Math.max(0, hour) % HOURS_PER_MONTH),
+  };
+}
+
+/** 예: "14:00" */
+export function timeOfDay(hour: CampaignHour): string {
+  const totalMin = Math.max(0, Math.floor(hour * 60 + 1e-6));
+  return `${pad2(Math.floor(totalMin / 60) % HOURS_PER_DAY)}:${pad2(totalMin % 60)}`;
+}
+
+/** 예: "침공 3개월 차 · 12일" */
+export function dateText(clock: CommandViewModel['clock']): string {
+  return `침공 ${clock.month}개월 차 · ${clock.dayOfMonth}일`;
+}
+
+/** 이번 달 진행률 0~1 */
+export function monthProgress(clock: CommandViewModel['clock']): number {
+  return Math.min(1, Math.max(0, 1 - clock.hoursToReport / HOURS_PER_MONTH));
+}
+
+/** 남은 시간 표시. 예: "2일 5시간", "7시간", "1시간 안" */
+export function formatRemaining(hours: number): string {
+  if (hours <= 0) return '시한 초과';
+  if (hours < 1) return '1시간 안';
+  const h = Math.ceil(hours - 1e-6);
+  const d = Math.floor(h / HOURS_PER_DAY);
+  const r = h % HOURS_PER_DAY;
+  if (d === 0) return `${r}시간`;
+  return r === 0 ? `${d}일` : `${d}일 ${r}시간`;
+}
+
+/** 이 시간 이하면 남은 시간을 경고색으로 */
+export const URGENT_HOURS = 6;
+
+/**
+ * 화면 구조 열쇠: 시각과 남은 시간만 다른 뷰 모델은 같은 열쇠를 낸다.
+ * 같으면 전체를 다시 그리지 않고 글자만 고친다(매 프레임 update 가 와도 가볍게).
+ */
+export function structureKey(vm: CommandViewModel): string {
+  return JSON.stringify({
+    ...vm,
+    clock: null,
+    contacts: vm.contacts.map((c) => ({ ...c, hoursLeft: 0 })),
+    missions: vm.missions.map((m) => ({ ...m, hoursLeft: m.hoursLeft === null ? null : 0 })),
+    scheduled: vm.scheduled.map((s) => ({ ...s, hoursLeft: 0 })),
+  });
+}
+
+// ---------- 지역·권역 ----------
+
+export function regionById(vm: CommandViewModel, id: RegionId | null | undefined): RegionView | null {
+  return (id && vm.regions.find((r) => r.id === id)) || null;
+}
+
+export function areaById(vm: CommandViewModel, id: AreaId): AreaView | null {
+  return vm.areas.find((a) => a.id === id) ?? null;
+}
+
+export function regionsOfArea(vm: CommandViewModel, areaId: AreaId): RegionView[] {
+  return vm.regions.filter((r) => r.area === areaId);
+}
+
+/** 전 지구 평균 공포 (이탈 지역 제외) */
+export function averagePanic(vm: CommandViewModel): number {
+  const rs = vm.regions.filter((r) => !r.left);
+  return rs.length === 0 ? 0 : rs.reduce((s, r) => s + r.panic, 0) / rs.length;
+}
+
+/** 공포 단계 이름 [잠정] */
+export function panicLabel(p: PanicLevel): string {
+  return ['평온', '안정', '불안', '동요', '공황', '붕괴 직전'][p];
+}
+
+export function clampPanic(n: number): PanicLevel {
+  return Math.max(0, Math.min(PANIC_MAX, Math.round(n))) as PanicLevel;
+}
+
+/** 이 지역에 위성을 올릴 수 있는가 (재고·용량·상태) */
+export function canLaunchSatellite(vm: CommandViewModel, r: RegionView | null): boolean {
+  if (!r || r.left || r.satellite !== 'none') return false;
+  const s = vm.satellites;
+  return s.inStock > 0 && s.active + s.launching < s.capacity;
+}
+
+/** 위성 발사가 막힌 이유 (가능하면 null) */
+export function satelliteBlockReason(vm: CommandViewModel, r: RegionView | null): string | null {
+  if (!r) return '지역을 고르세요';
+  if (r.left) return '협약 이탈 지역';
+  if (r.satellite !== 'none') return r.satellite === 'active' ? '이미 위성 가동 중' : '궤도 진입 중';
+  if (vm.satellites.inStock <= 0) return '위성 재고 없음 — 정비소에서 제작';
+  if (vm.satellites.active + vm.satellites.launching >= vm.satellites.capacity) return '관제 용량 부족 — 위성 관제소 건설';
+  return null;
+}
+
+/** 공포 변화 미리보기 문구. 예: {a: 2, b: 1} → "남미 동부 +2, 남미 북부 +1" */
+export function panicPreviewText(vm: CommandViewModel, p: Partial<Record<RegionId, number>>): string {
+  return Object.entries(p)
+    .filter(([, d]) => d !== undefined && d !== 0)
+    .map(([id, d]) => `${regionById(vm, id)?.name ?? id} ${d! > 0 ? '+' : ''}${d}`)
+    .join(', ');
+}
+
+// ---------- 표시 이름 ----------
+
+export const ORIGIN_NAMES: Record<MissionOrigin, string> = {
+  story: '스토리 작전',
+  abduction: '납치',
+  terror: '테러',
+  crash: '추락지 회수',
+  landed: '착륙지 강습',
+  council: '협약 특수 임무',
+  alienBase: '외계 거점',
+};
+
+export const PURPOSE_NAMES: Record<UfoPurpose, string> = {
+  scout: '정찰',
+  land: '착륙 시도',
+  huntSatellite: '위성 사냥',
+  story: '특수 비행',
+};
+
+export const SCHEDULED_KIND_NAMES: Record<ScheduledKind, string> = {
+  research: '연구',
+  manufacture: '제작',
+  facility: '시설',
+  excavation: '굴착',
+  satellite: '위성',
+  transfer: '이전',
+  repair: '수리',
+  recruit: '인력',
+  report: '보고',
+};
+
+/** 보고 총 지원금 */
+export function reportFunding(r: MonthlyReportView): number {
+  return r.baseFunding + r.rows.reduce((s, row) => s + row.funding, 0);
+}
