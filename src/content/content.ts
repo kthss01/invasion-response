@@ -71,6 +71,8 @@ export const COLORS = {
   runner: '#f0b545', // 황색 도약체
   brute: '#d8703c', // 적갈 갑각체
   boss: '#ff3d6e', // 진홍 지휘체
+  spitter: '#5f7f34', // 이끼색 사격체 (산성 주머니는 연두)
+  warden: '#4b3b74', // 남보라 지휘 개체 (금색 표식)
   bossDark: '#3a0a1c',
   alienEye: '#e4ff6a',
   xp: '#3ff0d2', // 청록색 에너지 시료

@@ -13,6 +13,8 @@ import {
   DECOR_CELLS,
   DRONE_PALETTE,
   DRONE_SPRITE,
+  EXTRA_PALETTES,
+  EXTRA_SPRITES,
   GROUND,
   IMAGE_ASSETS,
   PIXEL,
@@ -23,9 +25,22 @@ import {
   SAMPLE_SPRITE,
   type AlienKind,
   type DecorId,
+  type ExtraSpriteId,
   type ImageAssetId,
 } from '../content/visuals';
-import { drawAlien, drawDrone, drawGroundTile, drawPulseRound, drawSample, hash2 } from './shapes';
+import {
+  drawAcidGlob,
+  drawAlien,
+  drawCaptureLock,
+  drawDrone,
+  drawEvacBeacon,
+  drawEvacPad,
+  drawGroundTile,
+  drawPulseRound,
+  drawSalvage,
+  drawSample,
+  hash2,
+} from './shapes';
 
 export type SpriteStatus = 'ready' | 'failed';
 export type ImageStatus = 'loading' | 'ready' | 'failed';
@@ -60,6 +75,8 @@ export interface SpriteSet {
   drone: Grid;
   /** 행 = 방향 */
   round: Grid;
+  /** 작전 목표 표시물 (열 = 프레임, 1행) */
+  extras: Record<ExtraSpriteId, Grid>;
   /** 외부 이미지 없이도 쓰는 벡터 바닥 (이미지 준비 전·실패 시) */
   ground: Strip;
 }
@@ -187,7 +204,7 @@ function pixelGrid(
 
 function buildSet(): SpriteSet {
   const dirs = PIXEL.dirs;
-  const kinds: AlienKind[] = ['chaser', 'runner', 'brute', 'boss'];
+  const kinds = Object.keys(ALIEN_SPRITES) as AlienKind[];
   const aliens = {} as Record<AlienKind, Grid>;
   const aliensFlash = {} as Record<AlienKind, Grid>;
   for (const k of kinds) {
@@ -219,6 +236,19 @@ function buildSet(): SpriteSet {
     ctx.translate(ROUND_SPRITE.baseRadius * 1.2, 0);
     drawPulseRound(ctx, ROUND_SPRITE.baseRadius);
   }, false).grid;
+  const extras = {} as Record<ExtraSpriteId, Grid>;
+  for (const id of Object.keys(EXTRA_SPRITES) as ExtraSpriteId[]) {
+    const spec = EXTRA_SPRITES[id];
+    const r = spec.baseRadius;
+    extras[id] = pixelGrid(spec.frames, 1, spec.cell, r, EXTRA_PALETTES[id], (ctx, f) => {
+      const ph = f / spec.frames;
+      if (id === 'acidShot') drawAcidGlob(ctx, r, ph);
+      else if (id === 'salvage') drawSalvage(ctx, r, f === 1);
+      else if (id === 'evacBeacon') drawEvacBeacon(ctx, r, f === 1);
+      else if (id === 'evacPad') drawEvacPad(ctx, spec.cell / 2 - 3);
+      else drawCaptureLock(ctx, r, ph);
+    }, false).grid;
+  }
   // 벡터 바닥 (이미지 준비 전·실패 시)
   const g = GROUND;
   const gr = createCanvas(g.tile * g.variants, g.tile);
@@ -228,7 +258,7 @@ function buildSet(): SpriteSet {
     drawGroundTile(gr.ctx, g.tile, v);
     gr.ctx.restore();
   }
-  return { aliens, aliensFlash, samples, drone, round, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
+  return { aliens, aliensFlash, samples, drone, round, extras, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
 }
 
 /** 요원 시트 색 치환 (흰 방호복 → 파란 계열 전투복). 불러온 뒤 1회. */
@@ -408,7 +438,7 @@ export class SpriteBank {
     const canvases: HTMLCanvasElement[] = [];
     if (this.set) {
       const s = this.set;
-      for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), s.samples, s.drone, s.round]) {
+      for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), ...Object.values(s.extras), s.samples, s.drone, s.round]) {
         canvases.push(g.canvas);
       }
       canvases.push(s.ground.canvas);
@@ -417,4 +447,60 @@ export class SpriteBank {
     if (this.pixelGround) canvases.push(this.pixelGround.canvas);
     return canvases.reduce((n, c) => n + c.width * c.height * 4, 0);
   }
+}
+
+// ---------- 다른 표시 모듈(objectiveView 등)용 추가 스프라이트 ----------
+// 렌더러가 현재 쓰는 저장소를 알려 두면, 카메라 변환이 걸린 ctx 에 월드 좌표로 그릴 수 있다.
+
+let activeBank: SpriteBank | null = null;
+
+/** 렌더러 전용: 현재 프레임에 쓸 저장소 (스프라이트를 끄면 null) */
+export function setActiveSpriteBank(bank: SpriteBank | null): void {
+  activeBank = bank;
+}
+
+export interface ExtraSpriteOptions {
+  /** 시뮬레이션 시간(초). 프레임 선택에 쓴다 (일시정지 중 멈춤). frame 이 있으면 무시 */
+  time?: number;
+  /** 프레임 번호를 직접 고른다 (열 수로 나눈 나머지) */
+  frame?: number;
+  /** 이 반지름(월드 단위)에 맞춰 확대·축소. 없으면 구운 크기 그대로 */
+  radius?: number;
+  /** 겹쳐 그릴 때의 투명도 (0~1) */
+  alpha?: number;
+  /** 위상 엇갈림용 시드 (예: 개체 id) */
+  seed?: number;
+}
+
+/**
+ * 추가 스프라이트를 월드 좌표 (x, y) 중심에 그린다. 준비되지 않았거나 스프라이트를 끈 상태면 false 를 돌려주므로
+ * 호출하는 쪽은 false 일 때 기존 벡터 그림을 그리면 된다.
+ * 예) if (!drawExtraSprite(ctx, 'acidShot', s.x, s.y, { time, radius: s.radius, seed: i })) { ...벡터 }
+ */
+export function drawExtraSprite(
+  ctx: CanvasRenderingContext2D,
+  id: ExtraSpriteId,
+  x: number,
+  y: number,
+  options: ExtraSpriteOptions = {},
+): boolean {
+  const g = activeBank?.set?.extras[id];
+  if (!g) return false;
+  const spec = EXTRA_SPRITES[id];
+  let frame = options.frame ?? 0;
+  if (options.frame === undefined && options.time !== undefined && g.cols > 1) {
+    const v = options.time * spec.cyclesPerSecond + ((options.seed ?? 0) * 0.37) % 1;
+    frame = Math.floor((v - Math.floor(v)) * g.cols);
+  }
+  frame = ((frame % g.cols) + g.cols) % g.cols;
+  const scale = options.radius !== undefined ? options.radius / g.baseRadius : 1;
+  const size = g.cell * g.wu * scale;
+  const smoothing = ctx.imageSmoothingEnabled;
+  const alpha = ctx.globalAlpha;
+  ctx.imageSmoothingEnabled = false;
+  if (options.alpha !== undefined) ctx.globalAlpha = alpha * options.alpha;
+  ctx.drawImage(g.canvas, frame * g.cell, 0, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = smoothing;
+  return true;
 }

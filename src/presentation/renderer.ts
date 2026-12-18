@@ -4,12 +4,12 @@
 // 그림은 미리 구운 픽셀 스프라이트·승인된 이미지(sprites.ts)를 drawImage 로 그리고, 준비에 실패했거나
 // 꺼져 있으면 같은 실루엣을 직접 그리는 도형 경로(shapes.ts)로 폴백한다. 표시 위치는 판정 좌표를 그대로 쓴다.
 import { COLORS } from '../content/content';
-import { AGENT_SHEET, AGENT_SPRITE, ALIEN_SPRITES, GROUND, PIXEL } from '../content/visuals';
+import { AGENT_SHEET, AGENT_SPRITE, ALIEN_SPRITES, GROUND, PIXEL, type AlienKind } from '../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
 import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGroundTile, drawPulseRound, drawSample, hash2 } from './shapes';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
-import { SpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
+import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 
 const TILE = GROUND.tile;
 
@@ -246,6 +246,8 @@ export class Renderer {
     const st = state ? state.time : time;
     ctx.translate(-camX + (sh ? Math.sin(st * 90) * sh : 0), -camY + (sh ? Math.cos(st * 77) * sh : 0));
 
+    // objectiveView 등 다른 표시 모듈이 drawExtraSprite 로 같은 저장소를 쓰도록 알린다
+    setActiveSpriteBank(this.spritesEnabled ? this.sprites : null);
     this.drawGround(camX, camY);
     if (state) {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
@@ -369,12 +371,14 @@ export class Renderer {
   private drawEnemyShape(e: Enemy, px: number, py: number, time: number): void {
     let angle = Math.atan2(py - e.y, px - e.x);
     if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
-    const spec = ALIEN_SPRITES[e.kind];
+    // 표시 ID: 원거리 개체는 사격체, 포획 대상은 지휘 개체 외형 (시뮬레이션 종류는 그대로)
+    const look: AlienKind = e.ranged ? 'spitter' : e.elite ? 'warden' : e.kind;
+    const spec = ALIEN_SPRITES[look];
     const phase = gait(time, spec.cyclesPerSecond, e.id);
     const flash = e.hitFlash > 0;
     const set = this.set;
     if (set) {
-      const g = flash ? set.aliensFlash[e.kind] : set.aliens[e.kind];
+      const g = flash ? set.aliensFlash[look] : set.aliens[look];
       const frame = Math.floor(phase * g.cols) % g.cols;
       this.cellAt(g, frame, dirIndex(angle, g.rows), e.x, e.y, e.radius / g.baseRadius);
       return;
@@ -383,7 +387,7 @@ export class Renderer {
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.rotate(angle);
-    drawAlien(ctx, e.kind, e.radius, phase, flash ? '#ffffff' : COLORS[e.kind]);
+    drawAlien(ctx, look, e.radius, phase, flash ? '#ffffff' : COLORS[look]);
     ctx.restore();
   }
 

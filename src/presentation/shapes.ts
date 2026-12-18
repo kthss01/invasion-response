@@ -3,6 +3,7 @@
 // 렌더러가 위치·회전을 적용해 직접 그리거나(폴백), 스프라이트 캐시가 미리 구워 쓴다.
 // 충돌 반지름(r)은 시뮬레이션 값 그대로이며, 그림은 그 주변을 약간 넘을 수 있다(판정과 무관).
 import { COLORS } from '../content/content';
+import type { AlienKind } from '../content/visuals';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -294,8 +295,124 @@ export function drawOverseer(ctx: Ctx, r: number, phase: number, body: string): 
   }
 }
 
-/** 적 종류별 실루엣 */
-export function drawAlien(ctx: Ctx, kind: 'chaser' | 'runner' | 'brute' | 'boss', r: number, phase: number, body: string): void {
+/**
+ * 사격체(원거리): 웅크린 네 다리, 등 뒤의 커다란 산성 주머니, 앞으로 길게 뻗은 분사관.
+ * 군집체와 몸 크기는 같지만 실루엣(뒤가 불룩, 앞이 길쭉)과 연두색 주머니로 한눈에 구분된다.
+ */
+export function drawSpitter(ctx: Ctx, r: number, phase: number, body: string): void {
+  const sw = Math.sin(phase * TAU) * r * 0.22;
+  // 다리 넷
+  ctx.strokeStyle = '#3c5320';
+  ctx.lineWidth = Math.max(1.5, r * 0.17);
+  ctx.beginPath();
+  for (let side = -1; side <= 1; side += 2) {
+    leg(ctx, r * 0.25, side * r * 0.35, r * 0.6 + sw * side, side * r * 0.95, r * 0.95 + sw * side, side * r * 1.1);
+    leg(ctx, -r * 0.35, side * r * 0.35, -r * 0.45 - sw * side, side * r * 0.95, -r * 0.2 - sw * side, side * r * 1.15);
+  }
+  ctx.stroke();
+  // 몸통
+  ctx.fillStyle = body;
+  ellipse(ctx, 0, 0, r * 0.72, r * 0.55);
+  ctx.fill();
+  // 분사관 (앞)
+  ctx.fillStyle = '#3c5320';
+  ctx.fillRect(r * 0.45, -r * 0.16, r * 0.95, r * 0.32);
+  ctx.fillStyle = '#a6ff4d';
+  ctx.fillRect(r * 1.25, -r * 0.1, r * 0.2, r * 0.2);
+  // 눈
+  ctx.fillStyle = COLORS.alienEye;
+  circle(ctx, r * 0.5, r * 0.3, r * 0.1);
+  ctx.fill();
+  circle(ctx, r * 0.5, -r * 0.3, r * 0.1);
+  ctx.fill();
+  // 산성 주머니 (뒤, 맥동)
+  const pulse = 1 + Math.sin(phase * TAU * 2) * 0.08;
+  ctx.fillStyle = '#27361a';
+  ellipse(ctx, -r * 0.7, 0, r * 0.66 * pulse, r * 0.62 * pulse);
+  ctx.fill();
+  ctx.fillStyle = '#a6ff4d';
+  ellipse(ctx, -r * 0.74, 0, r * 0.52 * pulse, r * 0.48 * pulse);
+  ctx.fill();
+  ctx.fillStyle = '#e6ffb8';
+  circle(ctx, -r * 0.6, -r * 0.18, r * 0.14);
+  ctx.fill();
+}
+
+/**
+ * 지휘 개체(포획 대상 엘리트): 육각 장갑판을 두른 큰 몸, 금색 표식, 머리의 세 갈래 볏,
+ * 양 어깨의 보호막 발생 마디(하늘색). 일반 갑각체보다 각지고 표식이 밝아 멀리서도 구분된다.
+ */
+export function drawWarden(ctx: Ctx, r: number, phase: number, body: string): void {
+  // 다리 여섯
+  ctx.strokeStyle = '#2a2044';
+  ctx.lineWidth = Math.max(2, r * 0.13);
+  ctx.beginPath();
+  for (let side = -1; side <= 1; side += 2) {
+    for (let k = 0; k < 3; k++) {
+      const sw = Math.sin(phase * TAU + k * 2.1 + (side > 0 ? Math.PI : 0)) * r * 0.12;
+      const bx = r * (0.4 - k * 0.45);
+      leg(ctx, bx, side * r * 0.55, bx + sw, side * r * 1.0, bx + r * 0.12 + sw, side * r * 1.12);
+    }
+  }
+  ctx.stroke();
+  // 육각 등껍질
+  const hex = (rad: number): void => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU;
+      const x = Math.cos(a) * rad * 1.05;
+      const y = Math.sin(a) * rad * 0.92;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  };
+  ctx.fillStyle = '#1a1430';
+  hex(r * 0.95);
+  ctx.fill();
+  ctx.fillStyle = body;
+  hex(r * 0.82);
+  ctx.fill();
+  // 금색 표식: 등줄기와 갈비 무늬
+  ctx.strokeStyle = '#ffd166';
+  ctx.lineWidth = Math.max(1.5, r * 0.08);
+  ctx.beginPath();
+  ctx.moveTo(r * 0.55, 0);
+  ctx.lineTo(-r * 0.7, 0);
+  for (let k = 0; k < 3; k++) {
+    const x = r * (0.3 - k * 0.38);
+    ctx.moveTo(x, -r * 0.5);
+    ctx.lineTo(x - r * 0.12, 0);
+    ctx.lineTo(x, r * 0.5);
+  }
+  ctx.stroke();
+  // 보호막 발생 마디
+  ctx.fillStyle = '#7fd4ff';
+  circle(ctx, -r * 0.1, r * 0.66, r * 0.13);
+  ctx.fill();
+  circle(ctx, -r * 0.1, -r * 0.66, r * 0.13);
+  ctx.fill();
+  // 머리와 볏
+  ctx.fillStyle = '#2a2044';
+  ellipse(ctx, r * 0.85, 0, r * 0.3, r * 0.36);
+  ctx.fill();
+  ctx.fillStyle = '#a8812e';
+  ctx.beginPath();
+  for (const y of [-0.28, 0, 0.28]) {
+    ctx.moveTo(r * 0.7, (y - 0.08) * r);
+    ctx.lineTo(r * (y === 0 ? 1.45 : 1.25), y * r * 1.3);
+    ctx.lineTo(r * 0.7, (y + 0.08) * r);
+  }
+  ctx.fill();
+  ctx.fillStyle = COLORS.alienEye;
+  circle(ctx, r * 0.92, r * 0.16, r * 0.07);
+  ctx.fill();
+  circle(ctx, r * 0.92, -r * 0.16, r * 0.07);
+  ctx.fill();
+}
+
+/** 적 종류(표시 ID)별 실루엣 */
+export function drawAlien(ctx: Ctx, kind: AlienKind, r: number, phase: number, body: string): void {
   switch (kind) {
     case 'chaser':
       drawSwarmer(ctx, r, phase, body);
@@ -309,6 +426,148 @@ export function drawAlien(ctx: Ctx, kind: 'chaser' | 'runner' | 'brute' | 'boss'
     case 'boss':
       drawOverseer(ctx, r, phase, body);
       break;
+    case 'spitter':
+      drawSpitter(ctx, r, phase, body);
+      break;
+    case 'warden':
+      drawWarden(ctx, r, phase, body);
+      break;
+  }
+}
+
+/** 산성 탄: 꿈틀거리는 연두 덩어리와 밝은 심 (phase 0~1) */
+export function drawAcidGlob(ctx: Ctx, r: number, phase: number): void {
+  const a = phase * TAU;
+  ctx.fillStyle = '#6fbf2a';
+  ellipse(ctx, 0, 0, r * (1.15 + Math.sin(a) * 0.12), r * (1.15 - Math.sin(a) * 0.12));
+  ctx.fill();
+  ctx.fillStyle = '#a6ff4d';
+  ellipse(ctx, 0, 0, r * (0.9 - Math.sin(a) * 0.08), r * (0.9 + Math.sin(a) * 0.08));
+  ctx.fill();
+  ctx.fillStyle = '#6fbf2a';
+  circle(ctx, Math.cos(a) * r * 1.2, Math.sin(a) * r * 1.2, r * 0.28);
+  ctx.fill();
+  ctx.fillStyle = '#f4ffe0';
+  circle(ctx, -r * 0.2, -r * 0.2, r * 0.38);
+  ctx.fill();
+}
+
+/** 회수 잔해: 찢긴 외계 선체 판과 금색 회로 줄 (glint 면 반짝임) */
+export function drawSalvage(ctx: Ctx, r: number, glint: boolean): void {
+  ctx.fillStyle = '#3a3c44';
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.0, -r * 0.35);
+  ctx.lineTo(-r * 0.3, -r * 0.95);
+  ctx.lineTo(r * 0.75, -r * 0.7);
+  ctx.lineTo(r * 1.05, r * 0.15);
+  ctx.lineTo(r * 0.45, r * 0.95);
+  ctx.lineTo(-r * 0.6, r * 0.75);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#8c8f99';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.75, -r * 0.3);
+  ctx.lineTo(-r * 0.25, -r * 0.72);
+  ctx.lineTo(r * 0.6, -r * 0.52);
+  ctx.lineTo(r * 0.8, r * 0.1);
+  ctx.lineTo(r * 0.3, r * 0.7);
+  ctx.lineTo(-r * 0.45, r * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  // 리벳 줄과 판 이음매
+  ctx.strokeStyle = '#5a5d66';
+  ctx.lineWidth = Math.max(1, r * 0.12);
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.5, -r * 0.5);
+  ctx.lineTo(r * 0.5, r * 0.45);
+  ctx.stroke();
+  // 금색 회로 줄
+  ctx.strokeStyle = '#c9b27a';
+  ctx.lineWidth = Math.max(1, r * 0.14);
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.2, -r * 0.55);
+  ctx.lineTo(r * 0.45, -r * 0.3);
+  ctx.lineTo(r * 0.55, r * 0.1);
+  ctx.stroke();
+  ctx.fillStyle = glint ? '#fff3c4' : '#ffd166';
+  circle(ctx, r * 0.45, -r * 0.3, r * (glint ? 0.26 : 0.18));
+  ctx.fill();
+}
+
+/** 후송 신호기: 세 다리 받침과 기둥, 위쪽 표시등 (on 이면 밝게) */
+export function drawEvacBeacon(ctx: Ctx, r: number, on: boolean): void {
+  ctx.strokeStyle = '#3a3c44';
+  ctx.lineWidth = Math.max(1.5, r * 0.16);
+  ctx.beginPath();
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + Math.PI / 2;
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#5a5d66';
+  circle(ctx, 0, 0, r * 0.5);
+  ctx.fill();
+  ctx.fillStyle = '#8c8f99';
+  circle(ctx, 0, 0, r * 0.34);
+  ctx.fill();
+  if (on) {
+    ctx.fillStyle = '#2f6b4a';
+    circle(ctx, 0, 0, r * 0.9);
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.fillStyle = on ? '#d8ffe0' : '#6cf08a';
+  circle(ctx, 0, 0, r * (on ? 0.24 : 0.18));
+  ctx.fill();
+}
+
+/** 후송 지점 바닥 표식: 어두운 판, 모서리 경고 띠, 가운데 십자 (s = 한 변의 절반) */
+export function drawEvacPad(ctx: Ctx, s: number): void {
+  ctx.fillStyle = '#20222a';
+  ctx.fillRect(-s, -s, s * 2, s * 2);
+  ctx.fillStyle = '#2a2d35';
+  ctx.fillRect(-s * 0.86, -s * 0.86, s * 1.72, s * 1.72);
+  // 모서리 경고 띠 (노랑·검정 교대)
+  const seg = s * 0.18;
+  for (const [sx, sy] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]) {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#ffd166' : '#141519';
+      ctx.fillRect(sx * s - (sx > 0 ? seg : 0) - sx * i * seg, sy * s - (sy > 0 ? seg * 0.6 : 0), seg, seg * 0.6);
+      ctx.fillRect(sx * s - (sx > 0 ? seg * 0.6 : 0), sy * s - (sy > 0 ? seg : 0) - sy * i * seg, seg * 0.6, seg);
+    }
+  }
+  // 가운데 십자와 고리
+  ctx.strokeStyle = '#3a3d47';
+  ctx.lineWidth = s * 0.08;
+  ctx.beginPath();
+  ctx.arc(0, 0, s * 0.55, 0, TAU);
+  ctx.stroke();
+  ctx.fillStyle = '#6cf08a';
+  ctx.fillRect(-s * 0.32, -s * 0.07, s * 0.64, s * 0.14);
+  ctx.fillRect(-s * 0.07, -s * 0.32, s * 0.14, s * 0.64);
+}
+
+/** 포획 확보 표식: 대상 둘레를 조여 드는 조임쇠 4개 (phase 0~1 로 안팎 맥동) */
+export function drawCaptureLock(ctx: Ctx, r: number, phase: number): void {
+  const d = r * (1 + Math.sin(phase * TAU) * 0.08);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + Math.PI / 4;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.fillStyle = '#a8812e';
+    ctx.fillRect(d - r * 0.06, -r * 0.3, r * 0.22, r * 0.6);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(d - r * 0.02, -r * 0.24, r * 0.14, r * 0.48);
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(d - r * 0.16, -r * 0.06, r * 0.14, r * 0.12);
+    ctx.restore();
   }
 }
 

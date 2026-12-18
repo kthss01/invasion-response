@@ -19,6 +19,11 @@
   --good: #6cf08a;
   --xp: #3ff0d2; /* 청록색 에너지 시료 */
   --hp: #ff5d6c;
+  /* 작전 목표 표시색 (visuals.ts OBJECTIVE_COLORS 와 같다) */
+  --goal: #ffd166;
+  --acid: #a6ff4d;
+  --extract: #6cf08a;
+  --shield: #7fd4ff;
   --mono: 'Cascadia Mono', 'D2Coding', Consolas, 'SFMono-Regular', ui-monospace, monospace;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   color: var(--text);
@@ -593,4 +598,89 @@ button.primary:focus-visible {
 
 .op-radio-head {
   font-family: var(--mono);
+}
+
+/* ---------- 단말기 공용 유틸리티 (다른 화면에서 재사용) ----------
+ * .term-label   고정폭 작은 머리글 (예: "무전", "목표")
+ * .term-box     반투명 단말기 상자 (HUD 위 정보 상자)
+ * .term-rule    호박색 가는 구분선
+ * .tone-goal / .tone-acid / .tone-extract / .tone-shield / .tone-danger  글자색
+ * .chip         작은 상태 표식 (.chip.goal / .chip.acid / .chip.extract / .chip.shield)
+ */
+.term-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+
+.term-box {
+  padding: 6px 10px;
+  background: rgba(5, 9, 11, 0.7);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+}
+
+.term-rule {
+  height: 1px;
+  margin: 10px 0;
+  border: 0;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.6;
+}
+
+.tone-goal {
+  color: var(--goal);
+}
+
+.tone-acid {
+  color: var(--acid);
+}
+
+.tone-extract {
+  color: var(--extract);
+}
+
+.tone-shield {
+  color: var(--shield);
+}
+
+.tone-danger {
+  color: var(--danger);
+}
+
+.chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.chip.goal {
+  color: var(--goal);
+  background: rgba(255, 209, 102, 0.1);
+}
+
+.chip.acid {
+  color: var(--acid);
+  background: rgba(166, 255, 77, 0.1);
+}
+
+.chip.extract {
+  color: var(--extract);
+  background: rgba(108, 240, 138, 0.1);
+}
+
+.chip.shield {
+  color: var(--shield);
+  background: rgba(127, 212, 255, 0.1);
+}
+
+/* 목표 진행 막대는 목표색 */
+.op-hud .op-objective-fill {
+  background: var(--goal);
 }
