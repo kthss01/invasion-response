@@ -1,5 +1,6 @@
 import './style.css';
 import { App } from './app/app';
+import { audio } from './audio';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui') as HTMLDivElement;
@@ -8,6 +9,7 @@ if (!canvas.getContext('2d')) {
   throw new Error('Canvas 2D 컨텍스트를 만들 수 없습니다');
 }
 const app = new App(canvas, uiRoot);
+audio.install(document.body); // 첫 입력 잠금 해제·UI 클릭음·M 음소거·소리 설정 버튼
 
 // 개발 서버와 E2E 전용 빌드(--mode e2e)에서만 검증 훅을 노출한다. 배포 빌드에는 포함되지 않는다.
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {

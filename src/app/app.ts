@@ -1,6 +1,7 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
 import { squadDrawStates } from './squadDraw';
 import type { SoldierDrawState } from '../presentation/squadView';
+import { audio } from '../audio';
 import { BALANCE } from '../content/balance';
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters';
 import { ENEMY_NAMES } from '../content/content';
@@ -312,6 +313,7 @@ export class App {
     this.clock += real;
 
     const state = this.state;
+    audio.setMode(this.mode); // 화면 상태별 음악·일시정지 (src/audio)
     if (this.mode === 'run' && state) {
       const mv = this.input.moveVector();
       setMoveInput(state, mv.x, mv.y);
@@ -351,6 +353,7 @@ export class App {
     }
     this.renderer.handleEvents(state.events);
     this.campaign.handleEvents(state.events);
+    audio.onRun(state); // 이벤트 → 효과음·출혈 박동·전투 음악 (src/audio)
     state.events.length = 0;
     // 레벨업 선택 중에는 세계와 함께 연출도 멈춘다 (선택 후 이어서 재생)
     if (state.phase === 'playing') {
