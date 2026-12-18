@@ -12,7 +12,10 @@ import {
 } from '../content/classes';
 import type { AbilityDef, CombatClassId } from '../content/classes';
 import { findTraining } from '../content/research';
-import type { RankIndex, SoldierRecord } from '../squad/contract';
+import type { ClassId, RankIndex, SoldierRecord } from '../squad/contract';
+import { CLASS_DEFAULT_GUN } from '../squad/contract';
+import { findGun, gunAllowed, gunStockItem } from '../content/guns';
+import { addStock, loadoutGun } from './campaign';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult, PromotionNotice } from './types';
 
@@ -69,6 +72,23 @@ export function chooseAbility(campaign: CampaignState, soldierId: string, abilit
 }
 
 /**
+ * 병과가 정해질 때 총기를 맞춘다 (결정 35). 신병 기본 총(재래식 돌격소총)이면 새 병과 기본 총으로 바꾸고,
+ * 새 병과가 쓸 수 없는 총이면 재고로 돌리고 새 병과 기본 총(재래식)을 든다. 쓸 수 있는 제작 총은 그대로 든다.
+ */
+export function adoptClassGun(c: CampaignState, s: SoldierRecord, classId: ClassId): void {
+  const gun = loadoutGun(s);
+  const keep = gunAllowed(gun, classId) && !(findGun(gun)?.standard && s.loadout.weaponTier === 'conventional');
+  if (keep) {
+    s.loadout.gun = gun;
+    return;
+  }
+  const stock = gunStockItem(gun, s.loadout.weaponTier);
+  if (stock) addStock(c, stock);
+  s.loadout.gun = CLASS_DEFAULT_GUN[classId];
+  s.loadout.weaponTier = 'conventional';
+}
+
+/**
  * 첫 진급 병과 배정 가중치: 명단에 적은 병과일수록 무겁다. weight = 1 / (1 + 그 병과 인원).
  * XCOM: EU 의 "수가 적은 병과에 가중" 규칙을 옮긴 것이다(정확한 원작 공식은 [추정]).
  */
@@ -105,6 +125,7 @@ export function promoteIfReady(c: CampaignState, s: SoldierRecord, maxSteps = MA
     const rng = nextRng(c);
     if (s.classId === 'rookie') {
       const cls = rng.weighted(classAssignmentWeights(c.roster, s.id));
+      adoptClassGun(c, s, cls);
       s.classId = cls;
       notice.assignedClass = cls;
       const trait = classRule(cls).trait;

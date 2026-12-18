@@ -156,6 +156,33 @@
     - 추락지 미션은 납치 묶음 처리에 지워지지 않고, 시한 만료도 공중전 쪽에서 그대로 처리한다. 지역은 접촉 지역을 따른다.
     - 위협도는 파생값이라 메타 규칙이 직접 올리거나 내리지 않는다. `staffEngineers`에 월간 보고 기술자가 더해진다.
     - 다음 저장 형식은 7 → 8로 잇는다.
+28. **총기 종류 확장 (결정 35, 02 12.3)**: 메타 쪽을 구현했다. 수치·비용·해금 배치는 모두 [잠정]이다.
+    - 계약에 추가한 것: `GunFamily`, `GunId`(9종), `CLASS_DEFAULT_GUN`, `Loadout.gun?`.
+      - `Loadout.gun?`은 선택 필드라 기존 코드가 그대로 동작한다. 메타가 만드는 출격 데이터(`toDeployed`)에는 항상 들어 있다.
+      - 기존 4종과의 대응: rifle → assaultRifle, shotgun → pumpShotgun, sniperRifle → sniperRifle, mg → lmg.
+    - 데이터 `src/content/guns.ts`:
+      - 총기 정의: 계열, 병과 제한, 계열 기본 총(standard), 연구 해금 키.
+      - 단계별 제작 비용: 재래식 시료 8, 레이저와 펄스는 이전 단계 재고와 같은 값.
+      - 표시 수치 `gunStats`: 시뮬레이션 `BALANCE.squadWeapons`를 총기 ID로 찾는다. 아직 없으면 계열 기본 총 수치를 빌려 쓰고 `borrowed`로 표시한다.
+    - 재고 단위는 "총기 × 단계"다.
+      - 장비 ID는 `gun_<총기 snake_case>_<단계>`다. 예: `gun_assault_rifle_laser`, `gun_hmg_conventional`.
+      - 계열 기본 총(돌격소총, 펌프 산탄총, 저격총, 경기관총)의 재래식은 무한 지급이다.
+      - 해금 조건은 단계 해금(`craft:weapon_laser`, `craft:weapon_pulse`)과 총기 해금(`gun:<id>`) 둘 다다. 이를 위해 `ItemDef.requires`를 추가했다.
+    - 재래식 해금:
+      - 처음부터 제작: 전투소총, 카빈.
+      - 무기 파편 분석(`analysis:fragments`)이 자동 산탄총과 지정사수 소총을 연다.
+      - 외계 합금 분석(`analysis:alloy`)이 중기관총을 연다.
+      - 05 문서 반영은 research-tree 세션에 요청했다.
+    - 장착 `equip(c, id, 'weapon', value)`:
+      - value는 총기 × 단계 장비 ID 또는 단계 이름(지금 총의 단계만 바꿈)이다.
+      - 병과가 쓸 수 없는 총은 `class_restricted`로 막는다. 출격 준비 화면용 목록은 `gunOptions`가 준다.
+    - 병과가 정해질 때 `adoptClassGun`이 총을 맞춘다.
+      - 신병 기본 총이면 새 병과의 기본 총으로 바꾼다.
+      - 새 병과가 쓸 수 없는 제작 총이면 재고로 돌리고 기본 총(재래식)을 든다.
+    - 저장 형식 8 (7 → 8):
+      - 대원은 병과 기본 총을 든다. 이전 저장의 기관총은 경기관총이 된다.
+      - 병과 구분 없던 단계 재고(`weapon_laser`, `weapon_pulse`)는 어느 총인지 정할 수 없어 제작 비용을 재료로 돌려준다.
+      - 검증 단계에서 쓸 수 없는 총은 병과 기본 총으로 고치고, 모르는 총은 격리한다.
 
 ## 미완료 / 후속
 

@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { COMBAT_CLASSES, NICKNAMES, RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP, abilityOptions, classRule } from '../src/content/classes';
 import { SUPPORTED_MISSION_KINDS, SQUAD_SIZE } from '../src/squad/contract';
 import {
+  adoptClassGun,
+  gunOptions,
+  gunUnlocked,
   chooseAbility,
   classAssignmentWeights,
   craft,
@@ -46,7 +49,7 @@ describe('새 캠페인', () => {
       for (const s of c.roster) {
         expect(s).toMatchObject({ classId: 'rookie', rank: 0, xp: 0, status: 'ready', abilities: [], shotsFired: 0, shotsHit: 0, defense: 0 });
         expect(s.nickname).toBeUndefined();
-        expect(s.loadout).toEqual({ weaponTier: 'conventional', armor: 'armor_basic', items: [] });
+        expect(s.loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: [] });
         for (const k of ['aim', 'maxHp', 'mobility', 'will'] as const) {
           expect(s[k]).toBeGreaterThanOrEqual(RECRUIT_STATS[k][0]);
           expect(s[k]).toBeLessThanOrEqual(RECRUIT_STATS[k][1]);
@@ -256,25 +259,71 @@ describe('장비', () => {
     expect(err(equip(c, id, 'item', 'nest_key'))).toBe('wrong_slot'); // 장착하지 않는 제작품
     expect(err(equip(c, id, 'item', 'stun_device'))).toBe('locked'); // 연구 전
     expect(err(equip(c, id, 'item', 'medkit', 1))).toBe('invalid_slot_index');
-    expect(err(equip(c, id, 'weapon', 'plasma'))).toBe('wrong_slot');
+    expect(err(equip(c, id, 'weapon', 'plasma'))).toBe('unknown_item');
+    expect(err(equip(c, id, 'weapon', 'medkit'))).toBe('wrong_slot');
     expect(err(equip(c, id, 'weapon', 'laser'))).toBe('locked');
     expect(err(equip(c, 'ghost', 'weapon', 'laser'))).toBe('unknown_soldier');
   });
 
-  it('무기 단계: 연구 → 제작 → 장착, 재래식으로 바꾸면 재고 반환', () => {
+  it('무기 단계: 연구 → 제작(총기 × 단계) → 장착, 재래식으로 바꾸면 재고 반환', () => {
     let c = rich(newCampaign(2));
     const id = c.roster[0].id;
-    expect(err(craft(c, 'weapon_laser'))).toBe('locked');
+    expect(err(craft(c, 'gun_assault_rifle_laser'))).toBe('locked');
     c = withResearch(c, 'tier:laser');
     expect(err(equip(c, id, 'weapon', 'laser'))).toBe('out_of_stock');
-    c = ok(craft(c, 'weapon_laser')).campaign;
+    c = ok(craft(c, 'gun_assault_rifle_laser')).campaign;
     c = ok(equip(c, id, 'weapon', 'laser')).campaign;
     expect(c.roster[0].loadout.weaponTier).toBe('laser');
-    expect(toDeployed(c.roster[0]).loadout.weaponTier).toBe('laser');
-    expect(c.inventory.weapon_laser).toBeUndefined();
+    expect(toDeployed(c.roster[0]).loadout).toMatchObject({ weaponTier: 'laser', gun: 'assaultRifle' });
+    expect(c.inventory.gun_assault_rifle_laser).toBeUndefined();
     c = ok(equip(c, id, 'weapon', null)).campaign;
     expect(c.roster[0].loadout.weaponTier).toBe('conventional');
-    expect(c.inventory.weapon_laser).toBe(1);
+    expect(c.inventory.gun_assault_rifle_laser).toBe(1);
+  });
+
+  it('총기 종류(결정 35): 병과 제한, 처음부터 제작 2종, 연구 해금, 총 바꾸면 재고 교환', () => {
+    let c = rich(newCampaign(2));
+    const rookie = c.roster[0];
+    // 신병은 돌격소총·카빈만. 카빈은 처음부터 제작 가능
+    expect(gunOptions(c, rookie).map((o) => o.gun.id)).toEqual(['assaultRifle', 'assaultRifle', 'assaultRifle', 'carbine', 'carbine', 'carbine']);
+    expect(err(equip(c, rookie.id, 'weapon', 'gun_pump_shotgun_conventional'))).toBe('class_restricted');
+    expect(err(equip(c, rookie.id, 'weapon', 'gun_carbine_conventional'))).toBe('out_of_stock');
+    c = ok(craft(c, 'gun_carbine_conventional')).campaign;
+    c = ok(equip(c, rookie.id, 'weapon', 'gun_carbine_conventional')).campaign;
+    expect(c.roster[0].loadout).toMatchObject({ gun: 'carbine', weaponTier: 'conventional' });
+    expect(c.inventory.gun_carbine_conventional).toBeUndefined();
+    // 단계만 바꾸면 지금 총의 그 단계 재고를 쓴다
+    c = withResearch(c, 'tier:laser');
+    expect(err(equip(c, rookie.id, 'weapon', 'laser'))).toBe('out_of_stock');
+    // 기본 총으로 돌아가면 카빈 재고가 돌아온다
+    c = ok(equip(c, rookie.id, 'weapon', 'gun_assault_rifle_conventional')).campaign;
+    expect(c.roster[0].loadout.gun).toBe('assaultRifle');
+    expect(c.inventory.gun_carbine_conventional).toBe(1);
+    // 연구 해금 총: 중화기병 중기관총은 외계 합금 분석 뒤
+    let h = rich(newCampaign(3));
+    h.roster[0] = { ...h.roster[0], classId: 'heavy', rank: 1, loadout: { ...h.roster[0].loadout, gun: 'lmg' } };
+    expect(err(craft(h, 'gun_hmg_conventional'))).toBe('locked');
+    expect(gunUnlocked(h, 'hmg')).toBe(false);
+    h = withResearch(h, 'analysis:alloy');
+    h = ok(craft(h, 'gun_hmg_conventional')).campaign;
+    h = ok(equip(h, h.roster[0].id, 'weapon', 'gun_hmg_conventional')).campaign;
+    expect(toDeployed(h.roster[0]).loadout.gun).toBe('hmg');
+    // 펄스 중기관총은 펄스 단계 해금과 총기 해금이 모두 필요하다
+    expect(err(craft(h, 'gun_hmg_pulse'))).toBe('locked');
+    expect(ok(craft(withResearch(h, 'tier:pulse'), 'gun_hmg_pulse')).campaign.inventory.gun_hmg_pulse).toBe(1);
+  });
+
+  it('병과가 정해질 때 총을 맞춘다: 신병 기본 총은 새 병과 기본 총, 못 쓰는 제작 총은 재고로', () => {
+    let c = rich(newCampaign(4));
+    c = ok(craft(c, 'gun_carbine_conventional')).campaign;
+    c = ok(equip(c, c.roster[0].id, 'weapon', 'gun_carbine_conventional')).campaign;
+    const s = c.roster[0];
+    adoptClassGun(c, s, 'heavy');
+    expect(s.loadout).toMatchObject({ gun: 'lmg', weaponTier: 'conventional' });
+    expect(c.inventory.gun_carbine_conventional).toBe(1);
+    const t = c.roster[1];
+    adoptClassGun(c, t, 'assault');
+    expect(t.loadout.gun).toBe('pumpShotgun');
   });
 
   it('방어구: 연구 후 제작·장착, 기본 방탄복으로 되돌리면 재고 반환', () => {

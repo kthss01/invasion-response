@@ -8,7 +8,8 @@ import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
 import type { ClassId, CreditCategory, InterceptorRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
-import { SQUAD_SIZE } from '../squad/contract';
+import { CLASS_DEFAULT_GUN, SQUAD_SIZE } from '../squad/contract';
+import { GUN_CRAFT_COST, gunAllowed, isGunId } from '../content/guns';
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { startingInterceptors } from './air';
@@ -19,7 +20,7 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -68,7 +69,34 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   // 6 → 7: 전략층 (04 3절) — 모든 지역 공포 1, 본부 지역 위성으로 시작. 단일 위협도는 공포에서 다시 계산한다(검증 단계).
   // 이전 일반 미션(origin 없음)은 그대로 남아 고르면 나머지가 사라지는 전략층 이전 규칙을 따른다.
   6: (v6) => ({ ...v6, schemaVersion: 7, campaign: { ...(v6.campaign as Json), strategy: newStrategyState() } }),
+  // 7 → 8: 총기 종류 확장 (결정 35, 02 12.3) — 대원은 병과 기본 총(기관총 → 경기관총)을 든다. 재고 단위가 "총기 × 단계"로 바뀌어
+  // 어느 병과든 쓰던 단계 재고(weapon_laser·weapon_pulse)는 총기를 정할 수 없으므로 제작 비용을 재료로 돌려준다.
+  7: (v7) => ({ ...v7, schemaVersion: 8, campaign: migrateGunsV8(v7.campaign as Json) }),
 };
+
+/** 저장 형식 7의 단계 재고 → 재료 환급 */
+const V7_TIER_STOCK: Readonly<Record<string, WeaponTier>> = { weapon_laser: 'laser', weapon_pulse: 'pulse' };
+
+function migrateGunsV8(c: Json): Json {
+  const inventory: Json = isObj(c.inventory) ? { ...c.inventory } : {};
+  const materials: Json = isObj(c.materials) ? { ...c.materials } : {};
+  for (const [id, tier] of Object.entries(V7_TIER_STOCK)) {
+    const n = typeof inventory[id] === 'number' ? inventory[id] : 0;
+    delete inventory[id];
+    if (n <= 0) continue;
+    for (const [m, v] of Object.entries(GUN_CRAFT_COST[tier])) {
+      materials[m] = (typeof materials[m] === 'number' ? materials[m] : 0) + (v ?? 0) * n;
+    }
+  }
+  const roster = Array.isArray(c.roster)
+    ? c.roster.map((s) => {
+        if (!isObj(s) || !isObj(s.loadout) || typeof s.classId !== 'string') return s;
+        const gun = CLASS_DEFAULT_GUN[s.classId as ClassId] ?? CLASS_DEFAULT_GUN.rookie;
+        return { ...s, loadout: { ...s.loadout, gun } };
+      })
+    : c.roster;
+  return { ...c, inventory, materials, roster };
+}
 
 /** 과도기 규칙에서 "있는" 것으로 보던 시설 가운데 규칙에 쓰이는 것 (놓는 순서) */
 const LEGACY_FACILITIES: readonly FacilityId[] = ['officer-school', 'containment', 'signal-decoder', 'gate-chamber'];
@@ -507,6 +535,15 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       loadout: { weaponTier: oneOf(lo.weaponTier, TIERS, `${p}.loadout.weaponTier`), armor: DEFAULT_ARMOR, items: [] },
     };
     if (s.nickname !== undefined) soldier.nickname = str(s.nickname, `${p}.nickname`);
+    // 총기 (결정 35): 없거나 병과가 쓸 수 없는 총이면 병과 기본 총으로 고친다 (모르는 총은 격리)
+    if (isGunId(lo.gun) && gunAllowed(lo.gun, soldier.classId)) soldier.loadout.gun = lo.gun;
+    else {
+      soldier.loadout.gun = CLASS_DEFAULT_GUN[soldier.classId];
+      if (lo.gun !== undefined) {
+        if (!isGunId(lo.gun)) quarantine(c, `gun:${String(lo.gun)}`);
+        repaired.push(`${soldier.name}의 총기 ${String(lo.gun)} → 병과 기본 총`);
+      }
+    }
     if (soldier.maxHp <= 0) fail(`${p}.maxHp`);
     if (seen.has(soldier.id)) fail(`${p}.id 중복`);
     seen.add(soldier.id);

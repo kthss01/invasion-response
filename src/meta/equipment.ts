@@ -1,37 +1,87 @@
 // 장비 장착·해제, 제작, 분대 확장·장교 훈련 과제(훈련 시설). 연구 규칙은 research.ts.
 import { rankName } from '../content/classes';
-import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem, weaponStockItem } from '../content/items';
+import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem } from '../content/items';
+import { GUNS, TIER_UNLOCK, findGun, gunAllowed, gunStockItem, gunsForClass, parseGunItemId } from '../content/guns';
+import type { GunDef } from '../content/guns';
 import type { Cost, ItemDef } from '../content/items';
 import { SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findTraining } from '../content/research';
 import type { SquadSizeUpgradeDef, TrainingProjectDef } from '../content/research';
 import type { RankIndex } from '../squad/contract';
-import type { WeaponTier } from '../squad/contract';
+import type { ClassId, GunId, SoldierRecord, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
-import { MATERIAL_IDS, addStock, canAfford, pay } from './campaign';
+import { MATERIAL_IDS, addStock, canAfford, loadoutGun, pay } from './campaign';
 import { hasFacility, isUnlocked } from './research';
 import { trainingCost } from './strategy/bonuses';
 import type { CampaignState, MetaError, MetaResult } from './types';
 
 // ─── 장착 ───────────────────────────────────────────────
 
-/** 장비가 해금되었는가 (해금 키가 없거나, 연구로 열었다) */
+/** 장비가 해금되었는가 (해금 키가 없거나, 연구로 열었다. requires 가 있으면 그것도 모두) */
 export function itemUnlocked(c: CampaignState, item: ItemDef): boolean {
-  return item.unlock === undefined || isUnlocked(c, item.unlock);
+  if (item.unlock !== undefined && !isUnlocked(c, item.unlock)) return false;
+  return (item.requires ?? []).every((k) => isUnlocked(c, k));
 }
 
 /** 무기 단계를 쓸 수 있는가. 재래식은 항상, 나머지는 연구 완료 후 */
 export function weaponTierUnlocked(c: CampaignState, tier: WeaponTier): boolean {
-  const stock = weaponStockItem(tier);
-  if (!stock) return true;
-  const item = findItem(stock);
-  return item !== undefined && itemUnlocked(c, item);
+  const key = TIER_UNLOCK[tier];
+  return key === undefined || isUnlocked(c, key);
 }
+
+/** 총기가 해금되었는가 (재래식 기준: 기본 총·처음부터 제작 가능한 총은 항상, 나머지는 연구 후) */
+export function gunUnlocked(c: CampaignState, gun: GunId): boolean {
+  const def = findGun(gun);
+  return def !== undefined && (def.unlock === undefined || isUnlocked(c, def.unlock));
+}
+
+/** 출격 준비 화면용 총기 선택지 한 줄 (결정 35) */
+export interface GunOption {
+  gun: GunDef;
+  tier: WeaponTier;
+  /** 재고 장비 ID. 무한 지급이면 없다 */
+  stockItem?: string;
+  /** 지금 재고 수 (무한 지급이면 Infinity) */
+  stock: number;
+  /** 총기·단계 모두 해금 */
+  unlocked: boolean;
+  /** 이 대원이 지금 들고 있다 */
+  equipped: boolean;
+}
+
+/** 대원이 고를 수 있는 총기 × 단계 목록 (병과 제한 안, 해금 안 된 것도 unlocked=false 로 보인다) */
+export function gunOptions(c: CampaignState, s: SoldierRecord): GunOption[] {
+  const current = loadoutGun(s);
+  const out: GunOption[] = [];
+  for (const g of gunsForClass(s.classId)) {
+    for (const tier of ['conventional', 'laser', 'pulse'] as const) {
+      const stockItem = gunStockItem(g.id, tier);
+      out.push({
+        gun: g,
+        tier,
+        ...(stockItem ? { stockItem } : {}),
+        stock: stockItem ? (c.inventory[stockItem] ?? 0) : Infinity,
+        unlocked: gunUnlocked(c, g.id) && weaponTierUnlocked(c, tier),
+        equipped: current === g.id && s.loadout.weaponTier === tier,
+      });
+    }
+  }
+  return out;
+}
+
+/** 이 병과가 쓸 수 있는 총기 ID */
+export function classGuns(classId: ClassId): GunId[] {
+  return gunsForClass(classId).map((g) => g.id);
+}
+
+/** 전체 총기 정의 (표시용 재노출) */
+export const ALL_GUNS = GUNS;
 
 export type EquipSlot = 'weapon' | 'armor' | 'item';
 
 /**
  * 장착/해제. 장착하면 재고에서 1개 빠지고, 원래 장비는 재고로 돌아간다.
- * - weapon: value 는 무기 단계(WeaponTier). null 이면 재래식. 무기 종류는 병과가 정한다.
+ * - weapon: value 는 총기 × 단계 장비 ID(gun_<총기>_<단계>, 결정 35) 또는 무기 단계(WeaponTier: 지금 총기의 단계만 바꾼다).
+ *   null 이면 지금 총기의 재래식. 병과가 쓸 수 없는 총은 class_restricted.
  * - armor: value 는 방어구 ID. null 이면 기본 방탄복.
  * - item: value 는 소형 장비 ID. null 이면 해제. itemSlot 은 칸 번호(기본 0, ITEM_SLOTS 미만).
  * 부상 중인 대원도 장비를 바꿀 수 있다. 출격 중인 대원은 바꿀 수 없다.
@@ -42,7 +92,7 @@ export function equip(campaign: CampaignState, soldierId: string, slot: EquipSlo
   if (campaign.activeMission?.squadIds.includes(soldierId)) return { ok: false, error: 'mission_in_progress' };
   const c = structuredClone(campaign);
   const s = c.roster.find((x) => x.id === soldierId)!;
-  const err = slot === 'weapon' ? equipWeapon(c, s.loadout, value) : slot === 'armor' ? equipArmor(c, s.loadout, value) : equipItem(c, s, value, itemSlot);
+  const err = slot === 'weapon' ? equipWeapon(c, s, value) : slot === 'armor' ? equipArmor(c, s.loadout, value) : equipItem(c, s, value, itemSlot);
   return err ? { ok: false, error: err } : { ok: true, campaign: c };
 }
 
@@ -55,20 +105,33 @@ function takeStock(c: CampaignState, itemId: string): MetaError | null {
   return null;
 }
 
-function equipWeapon(c: CampaignState, loadout: Loadout, value: string | null): MetaError | null {
-  const tier = (value ?? 'conventional') as WeaponTier;
-  if (tier !== 'conventional' && tier !== 'laser' && tier !== 'pulse') return 'wrong_slot';
-  if (tier === loadout.weaponTier) return null;
-  if (!weaponTierUnlocked(c, tier)) return 'locked';
-  const newStock = weaponStockItem(tier);
+function equipWeapon(c: CampaignState, s: SoldierRecord, value: string | null): MetaError | null {
+  const target = parseWeaponValue(value ?? 'conventional', loadoutGun(s));
+  if (!target) return findItem(value ?? '') ? 'wrong_slot' : 'unknown_item';
+  const { gun, tier } = target;
+  const loadout = s.loadout;
+  if (gun === loadoutGun(s) && tier === loadout.weaponTier) {
+    loadout.gun = gun;
+    return null;
+  }
+  if (!gunAllowed(gun, s.classId)) return 'class_restricted';
+  if (!gunUnlocked(c, gun) || !weaponTierUnlocked(c, tier)) return 'locked';
+  const newStock = gunStockItem(gun, tier);
   if (newStock) {
     const err = takeStock(c, newStock);
     if (err) return err;
   }
-  const oldStock = weaponStockItem(loadout.weaponTier);
+  const oldStock = gunStockItem(loadoutGun(s), loadout.weaponTier);
   if (oldStock) addStock(c, oldStock);
+  loadout.gun = gun;
   loadout.weaponTier = tier;
   return null;
+}
+
+/** 총기 × 단계 장비 ID 또는 단계 이름 → 총기·단계 */
+function parseWeaponValue(value: string, currentGun: GunId): { gun: GunId; tier: WeaponTier } | null {
+  if (value === 'conventional' || value === 'laser' || value === 'pulse') return { gun: currentGun, tier: value };
+  return parseGunItemId(value);
 }
 
 function equipArmor(c: CampaignState, loadout: Loadout, value: string | null): MetaError | null {

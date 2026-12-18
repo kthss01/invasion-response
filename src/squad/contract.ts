@@ -9,6 +9,34 @@ export type ClassId = 'rookie' | 'assault' | 'heavy' | 'sniper' | 'support';
 /** 무기 단계: 재래식 → 레이저 → 펄스 */
 export type WeaponTier = 'conventional' | 'laser' | 'pulse';
 
+/** 총기 계열 (결정 35, 분대 설계 12.3). 병과마다 쓸 수 있는 계열과 총기가 정해져 있다 */
+export type GunFamily = 'rifle' | 'shotgun' | 'sniper' | 'mg';
+
+/**
+ * 총기 ID (결정 35, 분대 설계 12.3). 모든 총기는 무기 단계(WeaponTier)를 따로 가진다.
+ * 시뮬레이션은 이 ID 로 발사 특성을 찾는다. 기존 4종과의 대응: 소총 rifle → assaultRifle, 산탄총 shotgun → pumpShotgun,
+ * 저격총 sniperRifle → sniperRifle, 기관총 mg → lmg (이전 저장의 기관총은 경기관총이 된다).
+ */
+export type GunId =
+  | 'assaultRifle' // 돌격소총 — 신병·돌격·지원
+  | 'battleRifle' // 전투소총 — 돌격·지원
+  | 'carbine' // 카빈 — 신병·지원
+  | 'pumpShotgun' // 펌프 산탄총 — 돌격
+  | 'autoShotgun' // 자동 산탄총 — 돌격
+  | 'sniperRifle' // 저격총 — 저격
+  | 'dmr' // 지정사수 소총 — 저격
+  | 'lmg' // 경기관총 — 중화기
+  | 'hmg'; // 중기관총 — 중화기
+
+/** 병과 기본 총기. Loadout.gun 이 없으면(이전 데이터) 이 총을 든 것으로 본다 */
+export const CLASS_DEFAULT_GUN: Readonly<Record<ClassId, GunId>> = {
+  rookie: 'assaultRifle',
+  assault: 'pumpShotgun',
+  heavy: 'lmg',
+  sniper: 'sniperRifle',
+  support: 'assaultRifle',
+};
+
 /** 기지 자원 */
 export type MaterialId = 'sample' | 'alloy' | 'core';
 
@@ -23,6 +51,8 @@ export type SoldierStatus = 'ready' | 'wounded';
 
 export interface Loadout {
   weaponTier: WeaponTier;
+  /** 주무기 총기 (결정 35). 없으면 CLASS_DEFAULT_GUN[병과]. 메타가 만드는 출격 데이터에는 항상 들어 있다 */
+  gun?: GunId;
   /** 방어구 ID (content 데이터) */
   armor: string;
   /** 소형 장비 ID 목록 (기본 1칸) */

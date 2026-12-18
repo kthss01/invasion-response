@@ -3,11 +3,12 @@ import { MISSION_XP } from '../src/meta/promotion';
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, HUD_ABILITY_SLOTS, abilityOptions, commandBonus, findAbility, hudAbilities, weaponInfo } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
+import { GUNS, gunAllowed, gunDisplayName, gunItemId, gunStats, gunStockItem, parseGunItemId } from '../src/content/guns';
 import { AREAS, GENERAL_EXTRA_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../src/content/names';
 import { ENEMY_RESEARCH, RESEARCH, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, explosiveDropMultiplier, findResearch } from '../src/content/research';
 import { CHAPTERS } from '../src/content/chapters';
-import { OFFICER_MIN_RANK, SQUAD_SIZE, type RankIndex } from '../src/squad/contract';
+import { CLASS_DEFAULT_GUN, OFFICER_MIN_RANK, SQUAD_SIZE, type RankIndex } from '../src/squad/contract';
 
 const SNAKE = /^[a-z][a-z0-9_]*$/;
 
@@ -77,7 +78,7 @@ describe('장비', () => {
         continue;
       }
       expect(item.craftCost).toBeDefined();
-      if (item.unlock) {
+      if (item.unlock && !item.gun) {
         expect(item.unlock.startsWith('craft:')).toBe(true);
         expect(item.unlock.slice(6).replace(/-/g, '_')).toBe(item.id);
         expect(RESEARCH.some((r) => r.unlocks.includes(item.unlock!))).toBe(true);
@@ -147,11 +148,38 @@ describe('장비', () => {
     }
   });
 
-  it('무기 단계 재고 장비가 단계와 맞다', () => {
-    for (const t of WEAPON_TIERS) {
-      if (!t.stockItem) continue;
-      expect(findItem(t.stockItem)?.weaponTier).toBe(t.tier);
+  it('총기 × 단계 재고 장비(결정 35): 9종 × 3단계, 계열 기본 총의 재래식만 무한 지급, 단계 해금 키는 연구가 연다', () => {
+    expect(GUNS).toHaveLength(9);
+    for (const g of GUNS) {
+      for (const t of WEAPON_TIERS) {
+        const item = findItem(gunItemId(g.id, t.tier))!;
+        expect(item.gun).toBe(g.id);
+        expect(item.weaponTier).toBe(t.tier);
+        expect(item.classes).toEqual(g.classes);
+        expect(item.standard === true).toBe(t.tier === 'conventional' && g.standard === true);
+        expect(gunStockItem(g.id, t.tier)).toBe(item.standard ? undefined : item.id);
+        expect(parseGunItemId(item.id)).toEqual({ gun: g.id, tier: t.tier });
+        for (const k of [item.unlock, ...(item.requires ?? [])].filter((x) => x !== undefined)) {
+          expect(RESEARCH.some((r) => r.unlocks.includes(k!)), k).toBe(true);
+        }
+      }
     }
+    // 계열마다 기본 총이 하나, 병과마다 기본 총을 쓸 수 있다
+    for (const f of ['rifle', 'shotgun', 'sniper', 'mg'] as const) expect(GUNS.filter((g) => g.family === f && g.standard)).toHaveLength(1);
+    for (const cls of ['rookie', 'assault', 'heavy', 'sniper', 'support'] as const) expect(gunAllowed(CLASS_DEFAULT_GUN[cls], cls)).toBe(true);
+    // 재래식: 처음부터 제작 2종(전투소총·카빈) + 연구 해금 3종 [잠정]
+    expect(GUNS.filter((g) => !g.standard && !g.unlock).map((g) => g.id)).toEqual(['battleRifle', 'carbine']);
+    expect(GUNS.filter((g) => g.unlock).map((g) => g.id)).toEqual(['autoShotgun', 'dmr', 'hmg']);
+  });
+
+  it('총기 표시 수치는 시뮬레이션 balance 에서 읽고 단계 배율을 곱한다', () => {
+    const c = gunStats('assaultRifle', 'conventional');
+    const p = gunStats('assaultRifle', 'pulse');
+    expect(c.borrowed).toBe(false);
+    expect(p.damage).toBeGreaterThan(c.damage);
+    expect(p.fireInterval).toBeLessThan(c.fireInterval);
+    expect(gunStats('lmg', 'conventional').magazine).toBeGreaterThan(gunStats('sniperRifle', 'conventional').magazine);
+    expect(gunDisplayName('dmr', 'laser')).toBe('레이저 지정사수 소총');
   });
 
   it('시작 무기 표시명은 "재래식 소총", 3단계는 "펄스 소총"이다', () => {
@@ -193,8 +221,10 @@ describe('연구·훈련 시설', () => {
   it('해금 키는 계약 UnlockId 형식이고 craft: 해금은 장비를 가리킨다. 시작 재료 키는 계약의 ItemKey 형식이다', () => {
     for (const r of RESEARCH) {
       for (const u of r.unlocks) {
-        expect(u).toMatch(/^(tier|craft|foundry|facility|part|codex|chapter):[a-z0-9_-]+$/);
-        if (u.startsWith('craft:')) expect(ITEMS.some((i) => i.unlock === u), u).toBe(true);
+        expect(u).toMatch(/^(tier|craft|foundry|facility|part|codex|chapter|gun):[a-z0-9_-]+$/);
+        // craft: 해금은 장비를 가리킨다. 단계 해금 키(craft:weapon_laser·weapon_pulse)는 총기 × 단계 장비가 함께 쓴다 (결정 35)
+        if (u.startsWith('craft:')) expect(ITEMS.some((i) => i.unlock === u || i.requires?.includes(u)), u).toBe(true);
+        if (u.startsWith('gun:')) expect(GUNS.some((g) => g.unlock === u), u).toBe(true);
         if (u.startsWith('facility:')) expect(FACILITY_IDS_04).toContain(u.slice(9));
         if (u.startsWith('part:')) expect(PART_IDS_04).toContain(u.slice(5));
         if (u.startsWith('tier:')) expect(['laser', 'pulse']).toContain(u.slice(5));

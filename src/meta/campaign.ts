@@ -3,13 +3,14 @@
 import { startingInterceptors } from './air';
 import { newBaseLayout } from './facilities';
 import { RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
-import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem, weaponStockItem } from '../content/items';
+import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem } from '../content/items';
+import { gunStockItem } from '../content/guns';
 import type { Cost } from '../content/items';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
 import { STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
 import type { TrainingEffect } from '../content/research';
-import type { DeployedSoldier, MaterialId, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
-import { OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
+import type { DeployedSoldier, GunId, MaterialId, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
+import { CLASS_DEFAULT_GUN, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
 import { promoteIfReady } from './promotion';
 import { newStrategyState, syncThreat } from './strategy';
@@ -95,7 +96,7 @@ export function createRecruit(c: CampaignState): SoldierRecord {
     shotsHit: 0,
     status: 'ready',
     woundMissions: 0,
-    loadout: { weaponTier: 'conventional', armor: DEFAULT_ARMOR, items: [] },
+    loadout: { weaponTier: 'conventional', gun: CLASS_DEFAULT_GUN.rookie, armor: DEFAULT_ARMOR, items: [] },
   };
 }
 
@@ -143,7 +144,7 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
     will: s.will,
     defense: s.defense,
     abilities: s.abilities.slice(),
-    loadout: { weaponTier: s.loadout.weaponTier, armor: s.loadout.armor, items: s.loadout.items.slice() },
+    loadout: { weaponTier: s.loadout.weaponTier, gun: loadoutGun(s), armor: s.loadout.armor, items: s.loadout.items.slice() },
   };
   if (s.nickname !== undefined) d.nickname = s.nickname;
   return d;
@@ -228,10 +229,15 @@ export function returnLoadoutToStock(c: CampaignState, s: SoldierRecord): void {
   for (const id of countedLoadoutItems(s)) addStock(c, id);
 }
 
-/** 대원 장착 장비 중 재고로 세는 장비 ID 목록 (무기 단계 재고, 방어구, 소형 장비) */
+/** 대원이 든 총기 (결정 35). 이전 데이터처럼 비어 있으면 병과 기본 총 */
+export function loadoutGun(s: Pick<SoldierRecord, 'classId' | 'loadout'>): GunId {
+  return s.loadout.gun ?? CLASS_DEFAULT_GUN[s.classId];
+}
+
+/** 대원 장착 장비 중 재고로 세는 장비 ID 목록 (총기 × 단계 재고, 방어구, 소형 장비) */
 export function countedLoadoutItems(s: SoldierRecord): string[] {
   const out: string[] = [];
-  const weapon = weaponStockItem(s.loadout.weaponTier);
+  const weapon = gunStockItem(loadoutGun(s), s.loadout.weaponTier);
   if (weapon) out.push(weapon);
   if (s.loadout.armor !== DEFAULT_ARMOR) out.push(s.loadout.armor);
   out.push(...s.loadout.items);

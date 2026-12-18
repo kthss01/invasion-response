@@ -47,6 +47,7 @@ export {
   pendingAbilityRanks,
   nextRankXp,
   classAssignmentWeights,
+  adoptClassGun,
   MISSION_XP,
   MAX_PROMOTIONS_PER_MISSION,
 } from './promotion';
@@ -58,6 +59,9 @@ export {
   craftableItems,
   itemUnlocked,
   weaponTierUnlocked,
+  gunUnlocked,
+  gunOptions,
+  classGuns,
   upgradeSquadSize,
   nextSquadUpgrade,
   squadUpgradeRankMet,
@@ -67,7 +71,7 @@ export {
   purchaseTraining,
   hasRank,
 } from './equipment';
-export type { EquipSlot, TrainingState } from './equipment';
+export type { EquipSlot, GunOption, TrainingState } from './equipment';
 
 // 연구 (docs/design/05-research.md)
 export {

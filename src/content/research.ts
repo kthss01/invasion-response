@@ -233,13 +233,13 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
   {
     id: 'analysis:fragments', name: '무기 파편 분석', kind: 'analysis', description: '외계 무기 파편의 집광 구조',
     prereqs: [], cost: { fragment: 10 }, baseRp: 25, creditTags: ['laser'],
-    unlocks: ['foundry:scope-plus', 'foundry:salvage', 'foundry:autocannon'],
+    unlocks: ['foundry:scope-plus', 'foundry:salvage', 'foundry:autocannon', 'gun:auto-shotgun', 'gun:dmr'],
     report: ['파편 속에 빛을 모으는 소자가 들어 있다. 우리 공정으로도 다룰 수 있다.'],
   },
   {
     id: 'analysis:alloy', name: '외계 합금 분석', kind: 'analysis', description: '가볍고 단단한 외계 합금의 가공법',
     prereqs: [], cost: { alloy: 5 }, baseRp: 25, creditTags: ['armor'],
-    unlocks: ['craft:armor_reinforced', 'part:mod-plating', 'foundry:air-repair'],
+    unlocks: ['craft:armor_reinforced', 'part:mod-plating', 'foundry:air-repair', 'gun:hmg'],
     report: ['합금은 충격을 넓게 흩어 버린다. 방호복에 덧대기 좋다.'],
   },
   {

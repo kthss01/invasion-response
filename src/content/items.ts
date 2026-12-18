@@ -1,8 +1,9 @@
 // 장비 데이터 (분대 메타). 설계: docs/design/02-squad-system.md 5절.
-// 장비 칸: 주무기(병과 무기 종류 × 무기 단계), 방어구, 소형 장비 1칸. 상위 장비는 연구(05)가 연 뒤 제작한다.
+// 장비 칸: 주무기(총기 × 무기 단계, 결정 35·src/content/guns.ts), 방어구, 소형 장비 1칸. 상위 장비는 연구(05)가 연 뒤 제작한다.
 // 명칭과 수치는 모두 [잠정]이며 원작 장비명을 쓰지 않는다.
-import type { ClassId, MaterialId, UnlockId, WeaponTier } from '../squad/contract';
+import type { ClassId, GunId, MaterialId, UnlockId, WeaponTier } from '../squad/contract';
 import { weaponName } from './content';
+import { GUNS, GUN_CRAFT_COST, TIER_ORDER, TIER_UNLOCK, gunDisplayName, gunItemId } from './guns';
 
 /** artifact: 장착하지 않는 물건 (스토리 제작품 등) */
 export type ItemSlot = 'weapon' | 'armor' | 'item' | 'artifact';
@@ -35,12 +36,16 @@ export interface ItemDef {
   description: string;
   /** 주무기 재고라면 그 무기 단계 */
   weaponTier?: WeaponTier;
+  /** 주무기 재고라면 그 총기 (결정 35) */
+  gun?: GunId;
   /** 무한 지급 기본 장비(재래식 무기, 기본 방탄복). 재고를 세지 않고 제작하지 않는다. */
   standard?: boolean;
   /** 제작 비용. standard 장비에는 없다. */
   craftCost?: Cost;
   /** 제작·장착 전에 연구로 열어야 하는 해금 키 (보통 craft:<id>, docs/design/05-research.md 4.5). 없으면 처음부터 제작 가능 */
   unlock?: UnlockId;
+  /** unlock 과 함께 모두 열려 있어야 하는 해금 키 (총기 해금 + 단계 해금처럼 둘이 필요한 장비) */
+  requires?: readonly UnlockId[];
   /** 이 병과만 장착할 수 있다 (없으면 모두) */
   classes?: readonly ClassId[];
   effect: ItemEffect;
@@ -51,27 +56,43 @@ export const ITEM_SLOTS = 1;
 
 export const DEFAULT_ARMOR = 'armor_basic';
 
-/** 무기 단계 → 재고 장비. 재래식은 무한 지급이라 재고가 없다. 단계 표시명은 content.ts 의 WEAPON_TIER_NAMES */
-export const WEAPON_TIERS: readonly { tier: WeaponTier; stockItem?: string }[] = [
-  { tier: 'conventional' },
-  { tier: 'laser', stockItem: 'weapon_laser' },
-  { tier: 'pulse', stockItem: 'weapon_pulse' },
-];
+/** 무기 단계 목록과 단계 해금 키. 단계 표시명은 content.ts 의 WEAPON_TIER_NAMES. 재고는 총기 × 단계(gunStockItem) */
+export const WEAPON_TIERS: readonly { tier: WeaponTier; unlock?: UnlockId }[] = TIER_ORDER.map((tier) => {
+  const unlock = TIER_UNLOCK[tier];
+  return unlock ? { tier, unlock } : { tier };
+});
+
+/** 단계 설명 [잠정] */
+const TIER_DESCRIPTIONS: Readonly<Record<WeaponTier, string>> = {
+  conventional: '재래식 화기',
+  laser: '집속 광선 무기. 한 발 피해·연사·탄속 증가 (퍼짐은 그대로)',
+  pulse: '외계 기술 기반 무기. 한 발 피해·연사·탄속 크게 증가 (퍼짐은 그대로)',
+};
+
+/** 총기 × 단계 장비. 재래식 기본 총은 standard(재고 없음), 나머지는 제작한다. 해금 = 단계 해금 + 총기 해금 */
+function gunItems(): ItemDef[] {
+  const out: ItemDef[] = [];
+  for (const g of GUNS) {
+    for (const tier of TIER_ORDER) {
+      const item: ItemDef = {
+        id: gunItemId(g.id, tier), slot: 'weapon', name: gunDisplayName(g.id, tier),
+        description: `${g.description}. ${TIER_DESCRIPTIONS[tier]}`, weaponTier: tier, gun: g.id, classes: g.classes, effect: {},
+      };
+      if (tier === 'conventional' && g.standard) item.standard = true;
+      else item.craftCost = { ...GUN_CRAFT_COST[tier] };
+      const tierUnlock = TIER_UNLOCK[tier];
+      const keys = [tierUnlock, g.unlock].filter((k): k is UnlockId => k !== undefined);
+      if (keys.length > 0) item.unlock = keys[0];
+      if (keys.length > 1) item.requires = keys.slice(1);
+      out.push(item);
+    }
+  }
+  return out;
+}
 
 export const ITEMS: readonly ItemDef[] = [
-  // 주무기 단계. 같은 단계 재고 하나로 어느 병과든 자기 무기 종류를 쓴다(병과가 무기 종류를 정한다).
-  {
-    id: 'weapon_conventional', slot: 'weapon', name: '재래식 무기', description: '기본 지급 무기',
-    weaponTier: 'conventional', standard: true, effect: {},
-  },
-  {
-    id: 'weapon_laser', slot: 'weapon', name: '레이저 무기', description: '집속 광선 무기. 한 발 피해·연사·탄속 증가 (퍼짐은 그대로)',
-    weaponTier: 'laser', craftCost: { sample: 10, alloy: 10 }, unlock: 'craft:weapon_laser', effect: {},
-  },
-  {
-    id: 'weapon_pulse', slot: 'weapon', name: '펄스 무기', description: '외계 기술 기반 무기. 한 발 피해·연사·탄속 크게 증가 (퍼짐은 그대로)',
-    weaponTier: 'pulse', craftCost: { alloy: 20, core: 1 }, unlock: 'craft:weapon_pulse', effect: {},
-  },
+  // 주무기: 총기 × 단계 (gunItems, 결정 35). 계열 기본 총의 재래식은 무한 지급이다
+  ...gunItems(),
   // 방어구 (02 5.1: 기본 → 강화 → 외계 합금, 05 결정 필요 3: 최상위)
   {
     id: 'armor_basic', slot: 'armor', name: '기본 방탄복', description: '기본 지급 방어구',
@@ -192,11 +213,6 @@ export const STARTING_INVENTORY: Readonly<Record<string, number>> = { medkit: 1,
 
 export function findItem(id: string): ItemDef | undefined {
   return ITEMS.find((i) => i.id === id);
-}
-
-/** 무기 단계에 대응하는 재고 장비 ID. 재래식은 무한 지급이라 없다. */
-export function weaponStockItem(tier: WeaponTier): string | undefined {
-  return WEAPON_TIERS.find((t) => t.tier === tier)?.stockItem;
 }
 
 /** 표시용 무기 이름. 예: weaponDisplayName('pulse', 'rookie') → "펄스 돌격소총" (content.ts 의 weaponName 과 같다) */
