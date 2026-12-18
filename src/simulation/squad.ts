@@ -5,7 +5,21 @@ import { findItem } from '../content/items';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
 import { OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
-import { abilityMobilityMul, bleedMul, createAbilityStates, createSoldierFx, incomingDamageMul, squadFxSpeedMul, tryHoldOn } from './abilities';
+import { FOUNDRY_PROJECTS } from '../content/foundry';
+import {
+  abilityMobilityMul,
+  bleedMul,
+  createAbilityStates,
+  createSoldierFx,
+  foundryOn,
+  incomingDamageMul,
+  reviveSoldier,
+  squadFxSpeedMul,
+  tryHoldOn,
+} from './abilities';
+
+/** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
+const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
 import type { RunState, Soldier } from './state';
 
 const BASE_MODS: SoldierMods = {
@@ -104,7 +118,9 @@ export function findCommandLeader(squad: readonly { rank: RankIndex }[]): number
 export function activeCommand(state: RunState): { aim: number; bleedOutSec: number; will: number } | null {
   const leader = state.squad[state.commandLeader];
   if (!leader || leader.state !== 'active') return null;
-  return commandBonus(leader.rank);
+  const b = commandBonus(leader.rank);
+  const mul = state.launch.campaignMods?.commandBonusMul ?? 1; // 개량 공방 지휘 체계 분석
+  return b && mul !== 1 ? { aim: b.aim * mul, bleedOutSec: b.bleedOutSec * mul, will: b.will * mul } : b;
 }
 
 /** 출격 대원 → 런 대원 */
@@ -116,7 +132,11 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
   // 방어(%)와 방어구 피해 감소는 능력 피해 감소와 합산한다.
   mods.damageReduction = clamp(mods.damageReduction + d.defense / 100 + gear.damageReduction, 0, 0.8);
   mods.rangeMul *= gear.rangeMul;
-  mods.magazineMul *= gear.magazineMul;
+  mods.magazineMul *= gear.magazineMul * (state.launch.campaignMods?.magazineMul ?? 1); // 개량 공방 대용량 탄창
+  mods.reloadMul *= state.launch.campaignMods?.reloadMul ?? 1; // 개량 공방 급탄 장치
+  // 개량 공방 조준경 개량: 조준경을 단 대원 조준 가산
+  if (d.loadout.items.includes('scope') && foundryOn(state, 'foundry:scope-plus')) gear.aim += SCOPE_PLUS_AIM;
+  if (foundryOn(state, 'foundry:rocket-plus')) mods.rocketRadiusMul *= state.balance.foundrySim.rocketRadiusMul;
   const maxHp = Math.max(1, d.maxHp + mods.maxHp + gear.maxHp);
   // 출혈 시간: 기본 × 의지 배율 + 캠페인 보정(훈련 과제 "출혈 시간 연장" 등, RunLaunch.campaignMods)
   const bleedBonus = state.launch.campaignMods?.bleedOutBonusSec ?? 0;
@@ -325,6 +345,8 @@ function useMedkit(state: RunState, downed: Soldier): void {
     if (s.state !== 'active' || (s.itemUses.medkit ?? 0) <= 0) continue;
     s.itemUses.medkit -= 1;
     stabilize(state, downed);
+    // 개량 공방 구급 키트 개량: 안정화와 함께 HP 30% 로 일으킨다
+    if (foundryOn(state, 'foundry:medkit-plus')) reviveSoldier(state, downed, downed.maxHp * state.balance.foundrySim.medkitReviveFrac);
     return;
   }
 }

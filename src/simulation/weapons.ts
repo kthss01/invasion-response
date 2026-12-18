@@ -11,6 +11,7 @@ import {
   closeGuardTarget,
   cooldownReady,
   durationOf,
+  foundryOn,
   hasAbility,
   healInterval,
   onSquadHeal,
@@ -324,7 +325,8 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
     if (w.heatTime > 0) {
       // 연사 중(발사 간격 안에 다시 쏜 상태)이면 달아오르고, 쉬면 식는다
       const firing = firedNow || state.tick - s.firedTick <= Math.ceil(w.cooldown / dt) + 1;
-      s.heat = firing ? Math.min(1, s.heat + dt / w.heatTime) : Math.max(0, s.heat - (dt * 2) / w.heatTime);
+      const rise = foundryOn(state, 'foundry:heavy-barrel') ? state.balance.foundrySim.mgHeatRiseMul : 1; // 개량 공방 냉각 총열
+      s.heat = firing ? Math.min(1, s.heat + (dt * rise) / w.heatTime) : Math.max(0, s.heat - (dt * 2) / w.heatTime);
     }
   }
 }

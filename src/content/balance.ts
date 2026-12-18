@@ -328,6 +328,17 @@ export const BALANCE = {
      */
     lifeline: { bleedMul: 1.5, downedHeal: 10, reviveFrac: 0.3 },
   },
+  /**
+   * 시뮬레이션이 적용하는 개량 공방 효과 [잠정] (src/content/foundry.ts appliedBy 'sim', 05 5.2).
+   * 켜진 과제는 launch.campaignMods.foundry 로 온다. 조준경 개량은 foundry.ts effect.scopeAimBonus 를 읽는다.
+   * 제압 충격기 강화(foundry:stun-plus)는 충격기 장비가 런에 아직 없어 적용하지 않는다.
+   */
+  foundrySim: {
+    rocketRadiusMul: 1.2, // foundry:rocket-plus
+    rangedDamageReduction: 0.15, // foundry:acid-coating
+    mgHeatRiseMul: 0.5, // foundry:heavy-barrel (가열 속도 절반)
+    medkitReviveFrac: 0.3, // foundry:medkit-plus (구급 키트가 안정화와 함께 HP 30%로 일으킨다)
+  },
   abilities: {
     assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },

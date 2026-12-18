@@ -153,7 +153,12 @@ export function squadFxSpeedMul(state: RunState): number {
   return state.squadFx.careLeft > 0 ? 1 + state.balance.abilityFx.combatCare.speedBonus : 1;
 }
 
-/** 대원이 받을 피해 배율: 보호 장막이면 0, 연막 안 원거리 피해는 감소 */
+/** 개량 공방 과제가 켜져 있는가 (launch.campaignMods.foundry, 예: 'foundry:rocket-plus') */
+export function foundryOn(state: RunState, id: string): boolean {
+  return state.launch.campaignMods?.foundry?.includes(id) ?? false;
+}
+
+/** 대원이 받을 피해 배율: 보호 장막이면 0, 원거리 피해는 연막 안에서 감소, 산성 중화 코팅(개량 공방)이면 감소 */
 export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean): number {
   const f = state.squadFx;
   if (f.shelterLeft > 0) return 0;
@@ -162,7 +167,8 @@ export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean):
   for (const z of f.smokes) {
     if (z.left > 0 && distSq(z.x, z.y, s.x, s.y) <= z.radius * z.radius) best = Math.max(best, z.reduction);
   }
-  return 1 - best;
+  const acid = foundryOn(state, 'foundry:acid-coating') ? state.balance.foundrySim.rangedDamageReduction : 0;
+  return (1 - best) * (1 - acid);
 }
 
 /** 버티기: 쓰러질 피해를 받을 때 남은 횟수가 있으면 HP 1로 버티고 무적. 발동했으면 true */

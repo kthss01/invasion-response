@@ -143,6 +143,7 @@ export function validateBalance(b: Balance): string[] {
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(`${path}.${k}`, x);
   };
   walk('abilityFx', b.abilityFx);
+  walk('foundrySim', b.foundrySim);
   num('abilityFx.checkEveryTicks', b.abilityFx.checkEveryTicks, { gt: 0, int: true });
   num('classKits.rocket.minCluster', b.classKits.rocket.minCluster, { gt: 0, int: true });
   for (const [id, mods] of Object.entries(b.abilities)) {
