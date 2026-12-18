@@ -77,7 +77,8 @@ check('G → 지구 상황판', (await page.locator('.scan-btn').count()) === 1)
 check('진행 중 과제가 예정 목록에', /외계 합금 분석/.test(await page.locator('body').textContent()));
 // 전략층(04 3절): 본부 위성·공포가 실제 메타에서 오고, 지도 지역 → 위성 발사가 메타에 반영된다
 check('전략층: 위성 1/2 +재고 2, 지역 15곳', (await page.locator('.res-sat b').textContent()) === '1/2 +2' && (await page.locator('.geo-label[data-region]').count()) === 15, await page.locator('.res-sat b').textContent());
-await page.locator('.geo-label[data-region="na-east"]').click();
+// 시드에 따라 작전 핀이 지역 표지를 가릴 수 있어 클릭 이벤트를 직접 보낸다
+await page.locator('.geo-label[data-region="na-east"]').dispatchEvent('click');
 await page.locator('.sat-btn').click();
 const satState = await page.evaluate(() => window.__sl.app.flow.campaign.strategy.regions.find((r) => r.id === 'na-east').satellite);
 check('지도 지역 → 위성 발사 → 메타 궤도 진입·저장', satState === 'launching' && (await page.locator('.res-sat b').textContent()) === '2/2 +1', satState);
