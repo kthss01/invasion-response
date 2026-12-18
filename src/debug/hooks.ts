@@ -164,6 +164,11 @@ export function installDebugHooks(app: App): void {
       const view = on && p ? m.buildLootPreview(p.x, p.y) : null;
       app.lootPreview = view; // 매 프레임 app 이 실제 전리품 대신 이 값을 넘긴다 (끄면 실제 표시)
     },
+    /** 실제 새 캠페인을 어댑터(campaignAdapter)로 기지 화면에 띄운다. 저장하지 않음 (작업 C 검증용, window.__slCamp) */
+    async baseCampaign(seed = 2026): Promise<void> {
+      const m = await import('../presentation/base/preview');
+      (window as unknown as { __slCamp: unknown }).__slCamp = m.openBaseCampaign(document.getElementById('ui')!, seed);
+    },
     /** 기지 화면을 목업 캠페인으로 띄운다 (작업 C 검증용, window.__slBase 에 핸들) */
     async baseMock(): Promise<void> {
       const m = await import('../presentation/base/preview');

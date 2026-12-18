@@ -331,6 +331,37 @@ await base(() => window.__slBase.screen.show(window.__slBase.vm, 'launch'));
 check('좁은 화면 레이아웃', (await page.locator('.base-nav').boundingBox()).width > 700);
 await shot('8-narrow');
 
+// ---------- 실제 캠페인 (campaignAdapter + squad-meta 규칙) ----------
+await page.setViewportSize({ width: 1280, height: 800 });
+await base(() => window.__slBase.close());
+await page.evaluate(() => window.__sl.baseCampaign(2026));
+await page.waitForSelector('.base-screen:not(.hidden) .bb-hubgrid');
+const camp0 = await page.evaluate(() => ({
+  roster: window.__slCamp.campaign.roster.length,
+  rows: document.querySelectorAll('.base-screen:not(.hidden) .bb-hubgrid [data-cell]').length,
+}));
+check('실제 캠페인 기지 화면 (지휘실 기지 건설 위젯)', camp0.rows === 28, JSON.stringify(camp0));
+await page.keyboard.press('3');
+await page.locator('.base-screen:not(.hidden) button', { hasText: '신병 모집' }).click();
+check('실제 캠페인: 모집 → 명단 +1', (await page.evaluate(() => window.__slCamp.campaign.roster.length)) === camp0.roster + 1);
+await page.keyboard.press('1');
+await page.locator('.base-screen:not(.hidden) .bb-hubgrid [data-cell="1-4"]').click();
+await page.locator('.basebuild-screen:not(.hidden) button', { hasText: '굴착 시작' }).click();
+check('실제 캠페인: 기지 건설 굴착 → 공사 대기열', (await page.evaluate(() => window.__slCamp.campaign.base.jobs.length)) === 1);
+await page.keyboard.press('Escape');
+await page.keyboard.press('Escape');
+await page.keyboard.press('2');
+await page.locator('.base-screen:not(.hidden) .mission-card').first().click();
+await page.keyboard.press('7');
+await page.locator('.base-screen:not(.hidden) .launch-actions button.primary, .base-screen:not(.hidden) button.primary', { hasText: '출격' }).last().click();
+const camp1 = await page.evaluate(() => ({
+  launches: window.__slCamp.launches.length,
+  active: !!window.__slCamp.campaign.activeMission,
+  errors: window.__slCamp.errors,
+}));
+check('실제 캠페인: 출격 → activeMission·런 입력', camp1.launches === 1 && camp1.active && camp1.errors.length === 0, JSON.stringify(camp1));
+await shot('10-campaign');
+
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');

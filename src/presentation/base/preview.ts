@@ -3,6 +3,8 @@
 import type { ResourceBag, RunLaunch } from '../../squad/contract';
 import { advanceDays, build, cancelJob, dismantle, excavate, type BaseResult } from '../../meta/facilities';
 import { createMockBaseBuild } from '../basebuild/preview';
+import { newCampaign, type CampaignState } from '../../meta';
+import { bindBaseActions, campaignToBaseVm } from './campaignAdapter';
 import { soldierPortrait } from '../sprites';
 import { BaseScreen } from './baseScreen';
 import { DebriefScreen, buildDebrief } from './debrief';
@@ -98,5 +100,45 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     options,
   );
   handle.screen.show(vm);
+  return handle;
+}
+
+/** 실제 새 캠페인(squad-meta newCampaign)을 어댑터로 띄운다. 저장하지 않는다 (개발·E2E 전용, window.__slCamp) */
+export interface BaseCampaignHandle {
+  screen: BaseScreen;
+  campaign: CampaignState;
+  errors: string[];
+  launches: RunLaunch[];
+  notices: string[];
+  close(): void;
+}
+
+export function openBaseCampaign(host: HTMLElement, seed = 2026): BaseCampaignHandle {
+  const handle: BaseCampaignHandle = {
+    screen: null as unknown as BaseScreen,
+    campaign: newCampaign(seed),
+    errors: [],
+    launches: [],
+    notices: [],
+    close: () => handle.screen.hide(),
+  };
+  const actions = bindBaseActions({
+    getCampaign: () => handle.campaign,
+    commit: (r) => {
+      handle.campaign = r.campaign;
+      handle.notices = r.notices;
+      handle.screen.update(campaignToBaseVm(handle.campaign, { notices: r.notices }));
+    },
+    onError: (m) => handle.errors.push(m),
+    onLaunch: (c, l) => {
+      handle.campaign = c;
+      handle.launches.push(l);
+      handle.screen.update(campaignToBaseVm(c));
+    },
+    onExit: () => handle.screen.hide(),
+    devAdvance: true,
+  });
+  handle.screen = new BaseScreen(host, actions, { portrait: soldierPortrait });
+  handle.screen.show(campaignToBaseVm(handle.campaign));
   return handle;
 }

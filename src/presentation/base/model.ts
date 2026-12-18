@@ -54,6 +54,10 @@ export interface ResearchView {
   progress?: number;
   /** 잠김 이유나 해금 조건 */
   note?: string;
+  /** 기본 3종 밖의 재료 비용 (유해·포로·파편 등 ItemKey → 수량) */
+  costItems?: [string, number][];
+  /** 해금됐지만 재료가 부족하다 (기본 3종 밖 재료 포함 판정, 메타가 정함) */
+  blocked?: boolean;
 }
 
 export interface AbilityView {
@@ -154,6 +158,8 @@ export interface BaseViewModel {
    * 기지 건설 위젯(createHubGrid)으로 그리고, 칸을 누르면 시설 탭이나 기지 건설 화면으로 간다.
    */
   base?: BaseBuildViewModel;
+  /** 연구 대기열 최대 길이. 있으면 진행 중에도 다른 연구를 "대기열에 추가"할 수 있다 (05 9.2) */
+  researchQueueMax?: number;
   /** 개량 공방 과제 목록 (squad-meta listFoundry, 05 5.2 순서). 없으면 정비소에 공방 칸을 그리지 않는다 */
   foundry?: FoundryView[];
   /** 보유 기술자 총수 (totalEngineers) */

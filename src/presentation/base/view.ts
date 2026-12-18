@@ -414,7 +414,7 @@ function promotionPanel(p: PromotionView, s: SoldierRecord, cb: BaseCallbacks): 
   const box = el('div', 'promotion term-box');
   box.append(el('span', 'term-label', `진급 — ${RANK_NAMES[p.rank]}`));
   if (p.newClass) box.append(el('p', 'promo-class', `병과 배정: ${CLASS_NAMES[p.newClass]}`));
-  box.append(el('p', 'subtitle', `조준 +${p.aimGain}. 두 능력 중 하나를 고르세요 (되돌릴 수 없음).`));
+  box.append(el('p', 'subtitle', `${p.aimGain > 0 ? `조준 +${p.aimGain}. ` : ''}두 능력 중 하나를 고르세요 (되돌릴 수 없음).`));
   const choices = el('div', 'promo-choices');
   for (const c of p.choices) {
     const b = button('', () => cb.onPromote(s.id, c.id), 'promo-choice');
@@ -615,6 +615,8 @@ const RESEARCH_STATE_NAMES = { locked: '잠김', available: '연구 가능', act
 function renderLab(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
   const sec = el('section', 'base-section lab');
   const busy = vm.research.some((r) => r.state === 'active');
+  const queued = vm.research.filter((r) => r.note?.startsWith('대기열')).length;
+  const queueFull = vm.researchQueueMax !== undefined && queued >= vm.researchQueueMax;
   sec.append(sectionHead('연구실', `해금된 무기 단계: ${vm.unlockedTiers.map((t) => WEAPON_TIER_NAMES[t]).join(' · ')}`));
   const list = el('div', 'research-list');
   for (const r of vm.research) {
@@ -632,13 +634,29 @@ function renderLab(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
       row.append(bar);
     } else if (r.state === 'available') {
       const go = el('div', 'research-go');
-      go.append(costView(r.cost, vm.materials), button('연구 시작', () => cb.onResearch(r.id), '', busy || !canAfford(vm.materials, r.cost)));
+      // 기본 3종 비용이 없고 다른 재료만 들면 "무료" 대신 그 재료만 보인다
+      if (!r.costItems?.length || costEntries(r.cost).length > 0) go.append(costView(r.cost, vm.materials));
+      for (const [k, n] of r.costItems ?? []) go.append(el('span', `chip${r.blocked ? ' tone-danger' : ''}`, `${itemName(k)} ${n}`));
+      const isQueued = r.note?.startsWith('대기열') ?? false;
+      const canQueue = vm.researchQueueMax !== undefined;
+      const label = !busy || isQueued ? '연구 시작' : canQueue ? '대기열에 추가' : '연구 시작';
+      const disabled = (busy && !canQueue && !isQueued) || (busy && canQueue && !isQueued && queueFull) || r.blocked === true || !canAfford(vm.materials, r.cost);
+      go.append(button(label, () => cb.onResearch(r.id), '', disabled));
       row.append(go);
     }
     list.append(row);
   }
   sec.append(list);
-  if (busy) sec.append(el('p', 'subtitle', '연구는 한 번에 하나만 진행한다. 작전을 마칠 때마다 진행된다.'));
+  if (busy)
+    sec.append(
+      el(
+        'p',
+        'subtitle',
+        vm.researchQueueMax !== undefined
+          ? `연구는 한 번에 하나씩 진행되고, 대기열(최대 ${vm.researchQueueMax}개)은 차례로 이어진다. 작전 1회(3일)마다 진행된다.`
+          : '연구는 한 번에 하나만 진행한다. 작전을 마칠 때마다 진행된다.',
+      ),
+    );
   return sec;
 }
 

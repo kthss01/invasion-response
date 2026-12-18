@@ -235,6 +235,35 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
 - **남은 일**: 실제 앱에는 캠페인 → 기지 화면 흐름(BaseScreen)이 아직 없다. CampaignState → BaseViewModel 어댑터 담당을 총괄에게 물어 두었다.
 - ![개량 공방](img/2026-12-18-squad-c/foundry.png)
 
+### 캠페인 어댑터 (총괄 지시, 2026-12-19)
+
+`src/presentation/base/campaignAdapter.ts`는 순수 함수로 만들었고 테스트는 `tests/campaign-adapter.test.ts`(14건)다. 메타 함수는 src/meta 공개 API 이름을 그대로 쓴다.
+
+- **`campaignToBaseVm(c, { notices? })`**: CampaignState를 BaseViewModel로 바꾼다.
+  - 명단·자원·작전(listMissions)·능력 사전·진급 대기(pendingAbilityRanks·Choices)·추모를 옮긴다.
+  - 장비 보유 수는 재고 + 장착 중으로 센다.
+  - 제작은 ITEMS + itemUnlocked로, 연구는 listResearch를 바꿔 넣는다. queued는 "대기열 n번", blocked는 재료 부족, locked는 선행 연구 이름으로 표시한다.
+  - 기본 3종 밖의 재료 비용은 `costItems`로 넘긴다.
+  - 무기 단계는 weaponTierUnlocked로, 분대 확장 조건은 계급 + 장교 훈련 시설로 정한다.
+  - 기지 건설은 `{ layout: c.base, ctx: buildContext(c) }`로 넘긴다.
+  - 개량 공방은 listFoundry, 기술자는 totalEngineers, 탄창·장전은 WEAPON_MAGAZINES에서 채운다.
+  - 뷰 모델은 캠페인과 메모리를 공유하지 않는다(복사본).
+- **`campaignActions.*`**: 화면 행동을 메타 함수로 넘긴다. 결과는 `{ ok: true, campaign, save: true, notices } | { ok: false, message }`이고, 입력 캠페인은 바꾸지 않는다.
+  - 다루는 행동: equip, promote(chooseAbility), recruit, craft, squadUpgrade, foundryStart·Cancel, passDays(개발용).
+  - research: 진행 중 연구가 없거나 대기열에 있는 연구면 startResearch, 그 밖에는 enqueueResearch.
+  - launch: chooseMission을 쓴다. 보정이 포함된 RunLaunch는 메타가 만든다.
+  - 기지 건설: excavate·build·cancelBaseJob·dismantle. 실패하면 기지 건설 shortageText 문구를 돌려준다.
+- **`bindBaseActions({ getCampaign, commit, onError?, onLaunch, onExit, devAdvance? })`**: BaseScreen용 BaseActions를 만든다. 저장·화면 갱신·런 시작은 소유자(app.ts) 콜백이 맡는다.
+- **`completionNotices(...)`**: 디브리핑이나 passDays의 researchCompleted·foundryCompleted를 "연구 완료: …", "개량 완료: …" 문구로 바꾼다.
+- **화면 보강**:
+  - 연구 대기열 지원(`researchQueueMax`, 진행 중이면 "대기열에 추가").
+  - 기본 3종 밖 재료 비용 칩을 보인다. 진급 조준 상승분은 0이면 숨긴다.
+- **검증 훅**: `__sl.baseCampaign(seed)`로 실제 새 캠페인을 어댑터로 띄운다(저장하지 않음). e2e-base에 실제 캠페인 검사 4건을 추가했다(지휘실 위젯, 모집, 굴착, 출격 → activeMission).
+- **남은 일**:
+  - 장교 훈련 과제 목록(listTraining·purchaseTraining)은 아직 화면에 없다. 지금 장교 훈련소 탭에는 분대 확장만 있다.
+  - app.ts 흐름(타이틀 → 기지 → 지휘소 → 출격 → 런 → 디브리핑 → 기지)은 chapter-system 세션이 맡는다.
+- ![실제 캠페인 지휘실](img/2026-12-18-squad-c/campaign-hub.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

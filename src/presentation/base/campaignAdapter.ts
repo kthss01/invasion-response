@@ -1,0 +1,368 @@
+// 캠페인 상태(squad-meta, src/meta) ↔ 기지 화면(BaseViewModel·BaseActions) 어댑터.
+// - campaignToBaseVm(c): 캠페인 → 표시용 뷰 모델 (순수 함수, DOM·저장 없음)
+// - campaignActions.*: 화면 행동 → 메타 규칙 함수 호출. 입력 캠페인은 바꾸지 않고 "새 캠페인 + 저장 필요 여부"를 돌려준다
+// - bindBaseActions(): BaseScreen 에 넘길 BaseActions 를 만든다. 저장·화면 갱신·출격은 소유자(app.ts)가 콜백으로 처리한다
+// 메타 함수 이름은 src/meta/index.ts 공개 API 를 그대로 쓴다.
+import { ABILITIES, RANK_XP, RECRUIT, WEAPON_MAGAZINES, findAbility } from '../../content/classes';
+import { DEFAULT_ARMOR, ITEMS, WEAPON_TIERS, type ItemDef } from '../../content/items';
+import { THREAT } from '../../content/missions';
+import { RESEARCH_QUEUE_MAX, SQUAD_SIZE_UPGRADES, findResearch } from '../../content/research';
+import type { FacilityId } from '../../content/facilities';
+import type { WeaponKind } from '../../content/visuals';
+import { FOUNDRY_PROJECTS } from '../../content/foundry';
+import {
+  META_ERROR_TEXT,
+  buildContext,
+  buildFacility,
+  cancelBaseJob,
+  cancelFoundry,
+  chooseAbility,
+  chooseMission,
+  craft,
+  dismantleFacility,
+  enqueueResearch,
+  equip,
+  hasOfficerSchool,
+  excavateCell,
+  itemUnlocked,
+  listFoundry,
+  listMissions,
+  listResearch,
+  passDays,
+  pendingAbilityChoices,
+  pendingAbilityRanks,
+  recruit,
+  squadUpgradeRankMet,
+  squadUpgradeRankName,
+  startFoundry,
+  startResearch,
+  totalEngineers,
+  upgradeSquadSize,
+  weaponTierUnlocked,
+  type BaseActionResult,
+  type CampaignState,
+  type MetaResult,
+  type ResearchView as MetaResearchView,
+} from '../../meta';
+import type { MaterialId, RunLaunch } from '../../squad/contract';
+import { shortageText } from '../basebuild/model';
+import type { BaseActions } from './baseScreen';
+import type {
+  AbilityView,
+  BaseViewModel,
+  Cost,
+  CraftView,
+  EquipChange,
+  GearView,
+  MemorialEntry,
+  PromotionView,
+  ResearchView,
+  SquadUpgradeView,
+  WeaponStatView,
+} from './model';
+import { MATERIAL_ORDER } from './model';
+
+/** 기지 이름 [잠정] */
+export const BASE_NAME = '전진 작전 기지';
+
+/** 어댑터 행동 결과: 성공이면 새 캠페인(저장 필요), 실패면 한국어 사유 */
+export type AdapterResult<T extends object = object> =
+  | ({ ok: true; campaign: CampaignState; save: boolean; notices: string[] } & T)
+  | { ok: false; message: string };
+
+export interface BaseVmOptions {
+  /** 지휘실 위 알림 (예: 디브리핑 뒤 debriefNotices(debrief)) */
+  notices?: string[];
+}
+
+// ─── 캠페인 → 뷰 모델 ─────────────────────────────────────
+
+function isMaterial(key: string): key is MaterialId {
+  return (MATERIAL_ORDER as readonly string[]).includes(key);
+}
+
+/** ResourceBag → 기본 3종(Cost) + 그 밖의 재료 목록 */
+export function splitCost(bag: Partial<Record<string, number>>): { cost: Cost; items: [string, number][] } {
+  const cost: Cost = {};
+  const items: [string, number][] = [];
+  for (const [k, n] of Object.entries(bag)) {
+    if (!n) continue;
+    if (isMaterial(k)) cost[k] = n;
+    else items.push([k, n]);
+  }
+  return { cost, items };
+}
+
+/** 장착 중인 수 (재고는 장착하지 않은 수만 센다) */
+function equippedCount(c: CampaignState, id: string): number {
+  let n = 0;
+  for (const s of c.roster) {
+    if (s.loadout.armor === id) n++;
+    for (const it of s.loadout.items) if (it === id) n++;
+  }
+  return n;
+}
+
+function gearView(c: CampaignState, def: ItemDef): GearView {
+  return {
+    id: def.id,
+    name: def.name,
+    desc: def.description,
+    owned: def.standard ? null : (c.inventory[def.id] ?? 0) + equippedCount(c, def.id),
+  };
+}
+
+function researchRow(v: MetaResearchView): ResearchView {
+  const { cost, items } = splitCost(v.paid ? {} : v.def.cost);
+  const row: ResearchView = {
+    id: v.def.id,
+    name: v.def.name,
+    desc: v.def.description,
+    cost,
+    state: v.status === 'done' ? 'done' : v.status === 'active' ? 'active' : v.status === 'locked' ? 'locked' : 'available',
+  };
+  if (items.length > 0) row.costItems = items;
+  if (v.status === 'active') {
+    row.progress = v.required > 0 ? Math.min(1, v.progress / v.required) : 0;
+    row.note = v.daysLeft === null ? '연구 인력이 없어 멈춤' : `남은 ${v.daysLeft}일`;
+  } else if (v.status === 'queued') {
+    row.note = `대기열 ${v.queuePos}번`;
+  } else if (v.status === 'blocked') {
+    row.blocked = true;
+    row.note = '재료 부족';
+  } else if (v.status === 'locked') {
+    const missing = [...v.def.prereqs].map((p) => findResearch(p)?.name ?? p);
+    row.note = missing.length > 0 ? `선행 연구: ${missing.join(', ')}` : v.def.requiresFacility ? '필요한 시설이 없다' : '조건 미충족';
+  }
+  if (v.paid && v.status === 'available' && v.progress > 0) row.note = `착수함 · ${Math.round((v.progress / Math.max(1, v.required)) * 100)}%`;
+  return row;
+}
+
+const SIM_TO_VIEW_KIND: Record<keyof typeof WEAPON_MAGAZINES, WeaponKind> = {
+  rifle: 'rifle',
+  shotgun: 'shotgun',
+  sniperRifle: 'sniper',
+  mg: 'mg',
+};
+
+function weaponStats(): Partial<Record<WeaponKind, WeaponStatView>> {
+  const out: Partial<Record<WeaponKind, WeaponStatView>> = {};
+  for (const [k, m] of Object.entries(WEAPON_MAGAZINES) as [keyof typeof WEAPON_MAGAZINES, (typeof WEAPON_MAGAZINES)[keyof typeof WEAPON_MAGAZINES]][]) {
+    out[SIM_TO_VIEW_KIND[k]] = { magazine: m.magazine, reloadSec: m.reloadSec, perShell: m.reloadPerRound || undefined };
+  }
+  return out;
+}
+
+function promotions(c: CampaignState): PromotionView[] {
+  const out: PromotionView[] = [];
+  for (const s of c.roster) {
+    const ranks = pendingAbilityRanks(s);
+    const choices = pendingAbilityChoices(s);
+    if (ranks.length === 0 || choices.length < 2) continue;
+    const view = (a: (typeof choices)[number]): AbilityView => ({ id: a.id, name: a.name, desc: a.description });
+    out.push({ soldierId: s.id, rank: ranks[0], choices: [view(choices[0]), view(choices[1])], aimGain: 0 });
+  }
+  return out;
+}
+
+/** 캠페인 상태 → 기지 화면 뷰 모델 */
+export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}): BaseViewModel {
+  const abilities: Record<string, AbilityView> = {};
+  for (const a of ABILITIES) abilities[a.id] = { id: a.id, name: a.name, desc: a.description };
+  // 고정 능력 등 ABILITIES 밖의 ID 도 이름을 찾는다
+  for (const s of c.roster)
+    for (const id of s.abilities) if (!abilities[id]) {
+      const a = findAbility(id);
+      abilities[id] = { id, name: a?.name ?? id, desc: a?.description ?? '' };
+    }
+  const memorial: MemorialEntry[] = c.memorial.map((m) => ({
+    name: m.nickname ? `${m.name} 「${m.nickname}」` : m.name,
+    classId: m.classId,
+    rank: m.rank,
+    missions: m.missions,
+    kills: m.kills,
+    lostIn: m.missionTitle,
+  }));
+  const crafts: CraftView[] = ITEMS.filter((d) => !d.standard && d.craftCost && d.slot !== 'artifact').map((d) => ({
+    id: d.id,
+    name: d.name,
+    desc: d.description,
+    cost: d.craftCost!,
+    unlocked: itemUnlocked(c, d),
+  }));
+  const squadUpgrades: SquadUpgradeView[] = SQUAD_SIZE_UPGRADES.map((u) => ({
+    size: u.size,
+    name: u.name,
+    cost: u.cost,
+    requirement: `${squadUpgradeRankName(u)} 이상 대원 1명 · 장교 훈련 시설`,
+    requirementMet: squadUpgradeRankMet(c, u) && hasOfficerSchool(c),
+    done: c.squadSize >= u.size,
+  }));
+  const vm: BaseViewModel = {
+    baseName: BASE_NAME,
+    materials: { ...c.materials },
+    threat: c.threat,
+    threatMax: THREAT.display,
+    storyProgress: `스토리 ${c.storyProgress} / 7`,
+    missions: listMissions(c),
+    roster: c.roster.map((s) => structuredClone(s)),
+    abilities,
+    promotions: promotions(c),
+    memorial,
+    armors: ITEMS.filter((d) => d.slot === 'armor').map((d) => gearView(c, d)),
+    items: ITEMS.filter((d) => d.slot === 'item').map((d) => gearView(c, d)),
+    crafts,
+    research: listResearch(c).map(researchRow),
+    researchQueueMax: RESEARCH_QUEUE_MAX,
+    unlockedTiers: WEAPON_TIERS.map((t) => t.tier).filter((t) => weaponTierUnlocked(c, t)),
+    squadSize: c.squadSize,
+    squadUpgrades,
+    recruitCost: RECRUIT.cost,
+    rankXp: RANK_XP.slice(1),
+    base: { layout: c.base, ctx: buildContext(c) },
+    foundry: listFoundry(c),
+    engineers: totalEngineers(c),
+    weaponStats: weaponStats(),
+  };
+  if (options.notices && options.notices.length > 0) vm.notices = options.notices.slice();
+  return vm;
+}
+
+/** 디브리핑·시간 경과 뒤 지휘실 알림 문구 (연구 완료, 개량 완료) */
+export function completionNotices(r: { researchCompleted?: readonly string[]; completed?: readonly string[]; foundryCompleted?: readonly string[] }): string[] {
+  const out: string[] = [];
+  for (const id of [...(r.researchCompleted ?? []), ...(r.completed ?? [])]) out.push(`연구 완료: ${findResearch(id)?.name ?? id}`);
+  for (const id of r.foundryCompleted ?? []) out.push(`개량 완료: ${listFoundryName(id)}`);
+  return out;
+}
+
+function listFoundryName(id: string): string {
+  return FOUNDRY_PROJECTS.find((p) => p.id === id)?.name ?? id;
+}
+
+// ─── 화면 행동 → 메타 규칙 ────────────────────────────────
+
+function fromMeta<T extends object>(r: MetaResult<T>, notices: string[] = []): AdapterResult<Omit<T, 'campaign'>> {
+  if (!r.ok) return { ok: false, message: META_ERROR_TEXT[r.error] };
+  const rest: Record<string, unknown> = { ...r };
+  delete rest.ok;
+  delete rest.campaign;
+  return { ok: true, campaign: r.campaign, save: true, notices, ...(rest as Omit<T, 'campaign'>) };
+}
+
+function fromBase(r: BaseActionResult): AdapterResult {
+  if (!r.ok) {
+    const why = r.shortages.map((s) => shortageText(s)).join(' · ');
+    return { ok: false, message: why || META_ERROR_TEXT[r.error] };
+  }
+  return { ok: true, campaign: r.campaign, save: true, notices: [] };
+}
+
+export const campaignActions = {
+  equip(c: CampaignState, soldierId: string, change: EquipChange): AdapterResult {
+    switch (change.slot) {
+      case 'weapon':
+        return fromMeta(equip(c, soldierId, 'weapon', change.tier === 'conventional' ? null : change.tier));
+      case 'armor':
+        return fromMeta(equip(c, soldierId, 'armor', change.id === DEFAULT_ARMOR ? null : change.id));
+      case 'item':
+        return fromMeta(equip(c, soldierId, 'item', change.id, change.index));
+    }
+  },
+  promote(c: CampaignState, soldierId: string, abilityId: string): AdapterResult {
+    return fromMeta(chooseAbility(c, soldierId, abilityId));
+  },
+  recruit(c: CampaignState): AdapterResult {
+    return fromMeta(recruit(c));
+  },
+  craft(c: CampaignState, itemId: string): AdapterResult {
+    return fromMeta(craft(c, itemId));
+  },
+  /** 진행 중 연구가 없거나 대기열에 있는 연구면 시작(전환), 진행 중이면 대기열에 추가 */
+  research(c: CampaignState, researchId: string): AdapterResult {
+    const r = c.research;
+    if (r.active === null || r.queue.includes(researchId)) return fromMeta(startResearch(c, researchId));
+    return fromMeta(enqueueResearch(c, researchId));
+  },
+  squadUpgrade(c: CampaignState, size: number): AdapterResult {
+    if (size !== c.squadSize + 1) return { ok: false, message: META_ERROR_TEXT.squad_size_max };
+    return fromMeta(upgradeSquadSize(c));
+  },
+  /** 출격: 화면이 조립한 입력에서 작전·분대만 쓰고, 실제 RunLaunch(보정 포함)는 메타 chooseMission 이 만든다 */
+  launch(c: CampaignState, launch: RunLaunch): AdapterResult<{ launch: RunLaunch; threatDelta: number }> {
+    return fromMeta(chooseMission(c, launch.mission.id, launch.squad.map((s) => s.id)));
+  },
+  excavate(c: CampaignState, floor: number, col: number): AdapterResult {
+    return fromBase(excavateCell(c, floor, col));
+  },
+  build(c: CampaignState, floor: number, col: number, facility: FacilityId): AdapterResult {
+    return fromBase(buildFacility(c, floor, col, facility));
+  },
+  cancelBaseJob(c: CampaignState, jobId: number): AdapterResult {
+    return fromBase(cancelBaseJob(c, jobId));
+  },
+  dismantle(c: CampaignState, floor: number, col: number): AdapterResult {
+    return fromBase(dismantleFacility(c, floor, col));
+  },
+  foundryStart(c: CampaignState, id: string): AdapterResult {
+    return fromMeta(startFoundry(c, id));
+  },
+  foundryCancel(c: CampaignState, id: string): AdapterResult {
+    return fromMeta(cancelFoundry(c, id));
+  },
+  /** 개발용 시간 진행 (전략층 시계 전에는 작전 1회 = 3일이 메타 applyMissionReport 안에서 흐른다) */
+  passDays(c: CampaignState, days: number): AdapterResult {
+    const r = passDays(c, days);
+    if (!r.ok) return { ok: false, message: META_ERROR_TEXT[r.error] };
+    return { ok: true, campaign: r.campaign, save: true, notices: completionNotices(r) };
+  },
+};
+
+// ─── BaseScreen 연결 ─────────────────────────────────────
+
+export interface BindBaseOptions {
+  /** 지금 캠페인 */
+  getCampaign(): CampaignState;
+  /** 행동이 성공했을 때: 소유자가 캠페인을 바꾸고 저장(result.save)한 뒤 screen.update(campaignToBaseVm(campaign, { notices })) 한다 */
+  commit(result: Extract<AdapterResult, { ok: true }>): void;
+  /** 행동이 거부됐을 때 (한국어 사유). 없으면 무시 */
+  onError?(message: string): void;
+  /** 출격 확정: 새 캠페인(activeMission 저장됨)과 런 입력. 소유자가 저장 후 런을 시작한다 */
+  onLaunch(campaign: CampaignState, launch: RunLaunch): void;
+  /** 타이틀로 */
+  onExit(): void;
+  /** 개발용 시간 진행 버튼(기지 건설 화면)을 켠다 */
+  devAdvance?: boolean;
+}
+
+/** BaseScreen 에 넘길 행동 묶음을 만든다 */
+export function bindBaseActions(o: BindBaseOptions): BaseActions {
+  const run = (r: AdapterResult): void => {
+    if (r.ok) o.commit(r);
+    else o.onError?.(r.message);
+  };
+  const c = (): CampaignState => o.getCampaign();
+  return {
+    equip: (id, change) => run(campaignActions.equip(c(), id, change)),
+    promote: (id, ability) => run(campaignActions.promote(c(), id, ability)),
+    recruit: () => run(campaignActions.recruit(c())),
+    craft: (id) => run(campaignActions.craft(c(), id)),
+    research: (id) => run(campaignActions.research(c(), id)),
+    squadUpgrade: (size) => run(campaignActions.squadUpgrade(c(), size)),
+    launch: (l) => {
+      const r = campaignActions.launch(c(), l);
+      if (r.ok) o.onLaunch(r.campaign, r.launch);
+      else o.onError?.(r.message);
+    },
+    exit: () => o.onExit(),
+    baseBuild: {
+      excavate: (f, col) => run(campaignActions.excavate(c(), f, col)),
+      build: (f, col, id) => run(campaignActions.build(c(), f, col, id)),
+      cancel: (jobId) => run(campaignActions.cancelBaseJob(c(), jobId)),
+      dismantle: (f, col) => run(campaignActions.dismantle(c(), f, col)),
+      ...(o.devAdvance ? { advance: (n: number) => run(campaignActions.passDays(c(), n)) } : {}),
+    },
+    foundryStart: (id) => run(campaignActions.foundryStart(c(), id)),
+    foundryCancel: (id) => run(campaignActions.foundryCancel(c(), id)),
+  };
+}

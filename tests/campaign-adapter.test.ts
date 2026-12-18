@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from 'vitest';
+import { listResearch, newCampaign, type CampaignState } from '../src/meta';
+import { buildLaunch, fillSlots, initialUiState } from '../src/presentation/base/model';
+import {
+  bindBaseActions,
+  campaignActions,
+  campaignToBaseVm,
+  completionNotices,
+  splitCost,
+} from '../src/presentation/base/campaignAdapter';
+
+const fresh = (): CampaignState => newCampaign(2026);
+
+describe('캠페인 → 기지 화면 뷰 모델', () => {
+  const c = fresh();
+  const vm = campaignToBaseVm(c, { notices: ['개량 완료: 정밀 회수 기법'] });
+
+  it('명단·자원·작전·분대 크기를 그대로 옮긴다', () => {
+    expect(vm.roster.map((s) => s.id)).toEqual(c.roster.map((s) => s.id));
+    expect(vm.materials).toEqual(c.materials);
+    expect(vm.missions.map((m) => m.id)).toEqual(c.missions.map((m) => m.id));
+    expect(vm.squadSize).toBe(c.squadSize);
+    expect(vm.threat).toBe(c.threat);
+    expect(vm.threatMax).toBeGreaterThan(0);
+    expect(vm.rankXp).toHaveLength(7);
+    expect(vm.notices).toEqual(['개량 완료: 정밀 회수 기법']);
+  });
+
+  it('뷰 모델은 캠페인과 메모리를 공유하지 않는다 (화면이 고쳐도 캠페인 불변)', () => {
+    vm.roster[0].name = '바뀐 이름';
+    vm.materials.sample = -1;
+    expect(c.roster[0].name).not.toBe('바뀐 이름');
+    expect(c.materials.sample).not.toBe(-1);
+  });
+
+  it('기지 건설·개량 공방·무기 수치를 채운다', () => {
+    expect(vm.base?.layout).toBe(c.base);
+    expect(vm.base?.ctx.funds).toBeGreaterThanOrEqual(0);
+    expect(vm.foundry).toHaveLength(16);
+    expect(vm.engineers).toBeGreaterThan(0);
+    expect(vm.weaponStats?.shotgun).toMatchObject({ magazine: 6, perShell: true });
+    expect(vm.weaponStats?.sniper?.perShell).toBeUndefined();
+    expect(vm.researchQueueMax).toBe(3);
+  });
+
+  it('장비 보유 수 = 재고 + 장착 중 (기본 장비는 무제한)', () => {
+    const armorBasic = vm.armors.find((a) => a.id === 'armor_basic');
+    expect(armorBasic?.owned).toBeNull();
+    const grenade = vm.items.find((i) => i.id === 'grenade');
+    const equipped = c.roster.filter((s) => s.loadout.items.includes('grenade')).length;
+    expect(grenade?.owned).toBe((c.inventory.grenade ?? 0) + equipped);
+  });
+
+  it('연구 목록은 메타가 보이는 것만, 상태를 화면 상태로 바꾼다', () => {
+    expect(vm.research.map((r) => r.id)).toEqual(listResearch(c).map((r) => r.def.id));
+    for (const r of vm.research) expect(['locked', 'available', 'active', 'done']).toContain(r.state);
+  });
+
+  it('출격 입력을 조립할 수 있다 (화면 buildLaunch 와 호환)', () => {
+    const ui = { ...initialUiState(vm), missionId: vm.missions[0].id };
+    ui.slots = fillSlots(vm.roster, vm.squadSize, ui.slots);
+    expect(buildLaunch(vm, ui)?.squad.length).toBeGreaterThan(0);
+  });
+});
+
+describe('화면 행동 → 메타 규칙', () => {
+  it('모집: 새 캠페인 + 저장 필요, 입력 캠페인은 그대로', () => {
+    const c = fresh();
+    const n = c.roster.length;
+    const r = campaignActions.recruit(c);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save).toBe(true);
+    expect(r.campaign.roster.length).toBe(n + 1);
+    expect(c.roster.length).toBe(n);
+  });
+
+  it('연구: 진행 중이 없으면 시작, 있으면 대기열에 추가', () => {
+    let c = fresh();
+    c.materials = { sample: 9999, alloy: 9999, core: 99 };
+    c.stores = { ...c.stores, fragment: 99, rare: 99 };
+    const avail = listResearch(c).filter((v) => v.status === 'available');
+    expect(avail.length).toBeGreaterThanOrEqual(2);
+    const a = campaignActions.research(c, avail[0].def.id);
+    expect(a.ok).toBe(true);
+    if (!a.ok) return;
+    c = a.campaign;
+    expect(c.research.active).toBe(avail[0].def.id);
+    const b = campaignActions.research(c, avail[1].def.id);
+    expect(b.ok).toBe(true);
+    if (!b.ok) return;
+    expect(b.campaign.research.queue).toEqual([avail[1].def.id]);
+    const row = campaignToBaseVm(b.campaign).research.find((r) => r.id === avail[1].def.id);
+    expect(row?.note).toBe('대기열 1번');
+  });
+
+  it('실패는 한국어 사유', () => {
+    const c = fresh();
+    const r = campaignActions.foundryStart(c, 'foundry:salvage');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.message.length).toBeGreaterThan(0);
+    const bad = campaignActions.squadUpgrade(c, c.squadSize + 2);
+    expect(bad.ok).toBe(false);
+  });
+
+  it('기지 굴착: 성공하면 공사 대기열, 이미 굴착한 칸은 사유 문구', () => {
+    const c = fresh();
+    c.materials.sample = 5000;
+    const ok = campaignActions.excavate(c, 1, 4);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.campaign.base.jobs.length).toBeGreaterThan(c.base.jobs.length);
+    // 이미 굴착한 칸 → 사유 문구 (기지 건설 shortageText)
+    const no = campaignActions.excavate(c, 1, 2);
+    expect(no.ok).toBe(false);
+    if (!no.ok) expect(no.message).toContain('굴착');
+  });
+
+  it('출격: 메타 chooseMission 이 activeMission 을 저장하고 런 입력을 돌려준다', () => {
+    const c = fresh();
+    const vm = campaignToBaseVm(c);
+    const ui = { ...initialUiState(vm), missionId: vm.missions[0].id };
+    ui.slots = fillSlots(vm.roster, vm.squadSize, ui.slots);
+    const launch = buildLaunch(vm, ui)!;
+    const r = campaignActions.launch(c, launch);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.campaign.activeMission?.offer.id).toBe(launch.mission.id);
+    expect(r.launch.squad.map((s) => s.id)).toEqual(launch.squad.map((s) => s.id));
+  });
+
+  it('시간 진행 알림 문구', () => {
+    expect(completionNotices({ researchCompleted: ['autopsy:chaser'], foundryCompleted: ['foundry:salvage'] })).toEqual([
+      expect.stringMatching(/^연구 완료: .*군집체/),
+      '개량 완료: 정밀 회수 기법',
+    ]);
+  });
+
+  it('비용 나누기: 기본 3종과 그 밖의 재료', () => {
+    expect(splitCost({ sample: 10, 'specimen:chaser': 1, alloy: 0 })).toEqual({ cost: { sample: 10 }, items: [['specimen:chaser', 1]] });
+  });
+});
+
+describe('BaseScreen 행동 묶음', () => {
+  it('성공은 commit, 실패는 onError, 출격은 onLaunch', () => {
+    let c = fresh();
+    const commit = vi.fn((r: { campaign: CampaignState }) => {
+      c = r.campaign;
+    });
+    const onError = vi.fn();
+    const onLaunch = vi.fn();
+    const actions = bindBaseActions({ getCampaign: () => c, commit, onError, onLaunch, onExit: () => {} });
+    const n = c.roster.length;
+    actions.recruit();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(c.roster.length).toBe(n + 1);
+    actions.foundryStart?.('foundry:salvage');
+    expect(onError).toHaveBeenCalledTimes(1);
+    const vm = campaignToBaseVm(c);
+    const ui = { ...initialUiState(vm), missionId: vm.missions[0].id };
+    ui.slots = fillSlots(vm.roster, vm.squadSize, ui.slots);
+    actions.launch(buildLaunch(vm, ui)!);
+    expect(onLaunch).toHaveBeenCalledTimes(1);
+    expect(actions.baseBuild?.advance).toBeUndefined();
+  });
+});
