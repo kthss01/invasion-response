@@ -54,4 +54,4 @@
 
 https://kthss01.github.io/survivors-lab/
 
-주소는 예정이며 배포 설정과 실제 접근 여부는 아직 검증되지 않았다.
+2026-12-18 사용자 확인: GitHub Pages의 배포 소스를 GitHub Actions로 설정 완료. Claude Code는 해당 설정을 전제로 프로젝트에 적합한 빌드 및 Pages 배포 workflow를 구현하고, Actions 실행 결과와 위 주소의 접속 및 플레이를 검증한다. 저장소 설정 자체는 도구로 직접 검증되지 않았으며 실제 배포 성공은 아직 확인되지 않았다.
