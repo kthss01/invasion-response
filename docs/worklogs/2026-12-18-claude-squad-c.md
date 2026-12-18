@@ -314,6 +314,12 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - ![선발대 적](img/2026-12-18-squad-c/enemies-vanguard.png)
   - ![스프라이트 시트](img/2026-12-18-squad-c/enemies-sheet.png)
   - ![첫 조우 무전](img/2026-12-18-squad-c/first-sight-radio.png)
+- **정예 변형·지휘 개체 표시** (A 요청, 740c130 연결)
+  - `Enemy.variant === 'elite'`면 검은 외곽선 바깥에 1px 금색 테두리를 그린다(03 2.8). 정예가 나온 외형만, 시트를 금색 실루엣으로 한 번 복사해 상하좌우 1 아트 픽셀씩 4번 그린다. 벡터 폴백은 금색 원이다.
+  - 추락지 지휘 개체(`commander`, 포획 대상 아님)는 warden 외형에 보호막 고리를 더한다.
+  - 포획 진행 막대·제압 고리는 `objective.target`에만 붙는 것을 코드로 확인했다(objectiveView `drawElite`는 capture 목표 대상만).
+  - perf 렌더 p95: 1.1/1.2/1.5ms, 끊긴 프레임 0.
+  - ![정예·지휘 개체](img/2026-12-18-squad-c/enemies-elite.png)
 - 남은 일(2차):
   - 챕터 4 감염(번식 유충·새끼 번식체·굳은 숙주), 5 기계(정찰 드론·돌격 드론·소형 보행기) 스킨.
   - 혼성 둥지 문양 덧그림.
