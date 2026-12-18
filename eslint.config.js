@@ -1,0 +1,30 @@
+import js from '@eslint/js';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['dist/', 'dist-e2e/', 'node_modules/'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    files: ['src/**/*.ts', 'tests/**/*.ts', 'tools/**/*.ts'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['scripts/**/*.mjs', 'vite.config.ts', 'eslint.config.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    // 시뮬레이션·코어는 DOM/브라우저 API 와 비결정적 시간·난수를 직접 쓰지 않는다 (docs/architecture/01).
+    files: ['src/simulation/**/*.ts', 'src/core/**/*.ts', 'src/content/**/*.ts'],
+    languageOptions: { globals: {} },
+    rules: {
+      'no-restricted-globals': ['error', 'window', 'document', 'localStorage', 'performance', 'requestAnimationFrame', 'setTimeout'],
+      'no-restricted-properties': [
+        'error',
+        { object: 'Math', property: 'random', message: '시드 RNG(core/rng.ts)를 사용하세요.' },
+        { object: 'Date', property: 'now', message: '시뮬레이션은 tick 시간을 사용합니다.' },
+      ],
+    },
+  },
+);

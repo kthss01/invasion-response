@@ -24,6 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: 린트
+        run: npm run lint
       - name: 콘텐츠 검증 및 단위·통합 테스트
         run: npm test
       - name: 타입 검사 및 배포 빌드

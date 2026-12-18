@@ -8,7 +8,8 @@ export default defineConfig({
     target: 'es2022',
   },
   test: {
-    include: ['tests/**/*.test.ts'],
+    // SIM=1 이면 밸런스 시뮬레이션 도구(tools/)만 실행한다.
+    include: process.env.SIM ? ['tools/**/*.sim.ts'] : ['tests/**/*.test.ts'],
     environment: 'node',
   },
 });
