@@ -259,6 +259,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     if (screen === 'closed') return;
     screen = 'closed';
     cancelAnimationFrame(raf);
+    audio.setOverride(null); // 다시 앱 화면 모드를 따른다
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('blur', onBlur);
@@ -346,6 +347,8 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   // ─── 루프 ───
   function frame(now: number): void {
     if (screen === 'closed') return;
+    // 공중전 화면 동안 app.ts 의 setMode 보다 앞서는 음악 모드 (같은 값이면 아무 일도 안 한다)
+    audio.setOverride(screen === 'paused' ? 'airPaused' : screen === 'result' ? 'airResult' : 'air');
     const m = handle.metrics;
     if (m && last) m.frame.push(now - last);
     const real = last ? Math.min((now - last) / 1000, MAX_FRAME) : 0;

@@ -22,6 +22,7 @@ const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/air-${n
 const snap = () => page.evaluate(() => window.__air.snapshot());
 const wait = (ms) => page.waitForTimeout(ms);
 const sep = url.includes('?') ? '&' : '?';
+const audioMode = () => page.evaluate(() => globalThis.__slAudio?.mode);
 
 // ---------- 1. 주소 쿼리 진입과 조작 ----------
 await page.goto(`${url}${sep}air=scoutSmall&seed=3`, { waitUntil: 'load' });
@@ -71,9 +72,11 @@ check('선택 창 동안 시간이 멈춰 있었다', s.time - t0 < 0.4, `${t0} 
 await page.keyboard.press('Escape');
 await page.waitForSelector('.air-pause', { timeout: 2000 });
 check('Esc 짧게 → 일시정지 창', (await snap()).screen === 'paused');
+check('일시정지 동안 음악 모드 airPaused (app.ts 모드보다 앞섬)', (await audioMode()) === 'airPaused', String(await audioMode()));
 await page.keyboard.press('Escape');
 await wait(100);
 check('Esc 다시 → 재개', (await snap()).screen === 'run');
+check('재개하면 음악 모드 air', (await audioMode()) === 'air', String(await audioMode()));
 
 // ---------- 5. 보스 단계 ----------
 await page.evaluate(() => window.__air.spawnBoss());
@@ -121,8 +124,10 @@ await page.keyboard.up('Escape');
 await page.waitForSelector('.air-result', { timeout: 4000 });
 s = await snap();
 check('Esc 1초 길게 → 철수(aborted), 기체 보존', s.outcome === 'aborted' && s.hull > 0);
+check('결과 화면 음악 모드 airResult', (await audioMode()) === 'airResult', String(await audioMode()));
 await page.keyboard.press('Enter');
 await wait(100);
+check('화면을 닫으면 앱 화면 모드로 돌아간다', !/^air/.test(String(await audioMode())), String(await audioMode()));
 
 // ---------- 8. 전투함: 방패정 보호막 + 펄스 포 ----------
 await page.evaluate(() => window.__air.start({ ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', modules: ['mod-dodge', 'mod-plating'], seed: 2 }));
