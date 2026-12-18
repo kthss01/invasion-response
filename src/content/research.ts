@@ -70,6 +70,8 @@ export interface TrainingEffect {
   woundReduction?: number;
   /** 작전당 처치 경험치 상한 가산 */
   killXpCapBonus?: number;
+  /** 쓰러짐 출혈 시간 가산(초). 런에 RunLaunch.campaignMods.bleedOutBonusSec 로 넘긴다 */
+  bleedOutBonusSec?: number;
 }
 
 export interface TrainingProjectDef {
@@ -83,8 +85,8 @@ export interface TrainingProjectDef {
 }
 
 /**
- * 장교 훈련 시설의 그 밖의 과제 (설계 3.2: 신병이 일병으로 입대, 부상 회복 단축, 처치 경험치 증가) [잠정].
- * 한 번 이수하면 캠페인 끝까지 유지된다. "출혈 시간 연장"은 런 입력(RunLaunch)에 캠페인 보정 필드가 생기면 추가한다.
+ * 장교 훈련 시설의 그 밖의 과제 (설계 3.2: 신병이 일병으로 입대, 부상 회복 단축, 출혈 시간 연장, 처치 경험치 증가) [잠정].
+ * 한 번 이수하면 캠페인 끝까지 유지된다.
  */
 export const TRAINING_PROJECTS: readonly TrainingProjectDef[] = [
   {
@@ -94,6 +96,10 @@ export const TRAINING_PROJECTS: readonly TrainingProjectDef[] = [
   {
     id: 'training_veteran_intake', name: '선발 입대 과정', description: '새 신병이 일병으로 입대 (병과 배정·기본 능력)',
     cost: { sample: 80, alloy: 20 }, minRank: 4, effect: { recruitRank1: true },
+  },
+  {
+    id: 'training_bleed_control', name: '지혈 숙달 과정', description: '쓰러진 대원의 출혈 시간 +10초',
+    cost: { sample: 70, alloy: 15 }, minRank: 5, effect: { bleedOutBonusSec: 10 },
   },
   {
     id: 'training_after_action', name: '전투 사후 분석', description: '작전당 처치 경험치 상한 +20',

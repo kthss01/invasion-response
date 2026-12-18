@@ -103,12 +103,20 @@ export interface MissionOffer {
   seed: number;
 }
 
+/** 캠페인 진행(훈련 과제·개량)이 런에 주는 보정. 모든 필드는 선택이고 없으면 보정 없음이다. */
+export interface CampaignMods {
+  /** 쓰러짐 출혈 시간 가산(초). 장교 훈련 과제 "출혈 시간 연장" 등 (분대 설계 3.2) */
+  bleedOutBonusSec?: number;
+}
+
 /** 기지 → 런 시작 입력 */
 export interface RunLaunch {
   mission: MissionOffer;
   squad: DeployedSoldier[];
   /** 캠페인 위협도 (0 이상, 스폰 강도에 반영) */
   threat: number;
+  /** 캠페인 보정 (선택 필드라 기존 코드는 그대로 동작한다) */
+  campaignMods?: CampaignMods;
 }
 
 /** 대원별 작전 결과. 남겨진 쓰러진 대원과 전멸 시 쓰러진 대원은 kia 다. */
@@ -134,6 +142,50 @@ export interface MissionReport {
   /** 작전 중 수거한 자원 (성공 보상과 별도) */
   materialsGained: Partial<Record<MaterialId, number>>;
   timeSec: number;
+  /** 연구 재료가 되는 노획 보고 (선택. docs/design/05-research.md 7절) */
+  loot?: RunLoot;
+}
+
+// ─── 연구 (docs/design/05-research.md 9.3, 추가만 한다) ───
+
+/** 연구 종류 */
+export type ResearchKind = 'autopsy' | 'interrogation' | 'analysis' | 'equipment' | 'facility' | 'story';
+
+/** 연구 ID. 접두사로 종류를 구분한다: autopsy:<enemyId>, interrogate:<enemyId>, analysis:*, tier:*, armor:*, equipment:*, story:* */
+export type ResearchId = string;
+
+/** 연구 크레딧 분야 (심문으로 얻음, 관련 연구 50% 단축) */
+export type CreditCategory = 'laser' | 'pulse' | 'armor' | 'aero' | 'bio' | 'all';
+
+/** 기본 3종 외 확장 재료 */
+export type ExtraMaterialId = 'fragment' | 'rare';
+
+/** 재료 키: 기본·확장 재료, 또는 적·노획물별 키 (specimen:<enemyId> 유해, captive:<enemyId> 포로, weapon:<enemyId> 노획 무기, craft:<partId> 비행체 부품, artifact:<id> 스토리 노획물) */
+export type ItemKey = MaterialId | ExtraMaterialId | `${'specimen' | 'captive' | 'weapon' | 'craft' | 'artifact'}:${string}`;
+
+export type ResourceBag = Partial<Record<ItemKey, number>>;
+
+/** 연구 완료 효과 키: tier:<WeaponTier> | craft:<id> | foundry:<id> | facility:<id> | part:<id> | codex:<enemyId> | chapter:<chapterId> */
+export type UnlockId = string;
+
+/** 연구 속도 입력 (전략층이 제공) */
+export interface ResearchStaffing {
+  scientists: number;
+  labs: number;
+  /** 서로 맞닿은 연구동 쌍의 수 */
+  labAdjacency: number;
+}
+
+/** 런 → 기지: 연구 재료가 되는 노획 보고. 적 ID 는 적 설계(docs/design/03-enemies.md 3.3)의 안정 ID 다. */
+export interface RunLoot {
+  /** 처치한 적 ID별 수 (유해 지급·기록용) */
+  killsByEnemy: Record<string, number>;
+  /** 마지막 피해가 폭발이었던 처치 수 (적 ID별) */
+  explosiveKillsByEnemy: Record<string, number>;
+  /** 업어서 탈출시킨 포로 적 ID 목록 */
+  captives: string[];
+  /** 그 밖에 맵에서 주워 탈출한 재료 (파편, 희귀 원료, 비행체 부품, 스토리 노획물) */
+  items: ResourceBag;
 }
 
 // ─── 요격기 (공중전, 사용자 결정 2026-12-18) ───

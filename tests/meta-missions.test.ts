@@ -231,6 +231,13 @@ describe('작전 결과 반영', () => {
     expect(r.debrief.wounded).toEqual([{ soldierId: b, missions: 2 }]); // 1 + 2 - 1
   });
 
+  it('훈련 과제: 출혈 시간 연장은 RunLaunch.campaignMods 로 넘어간다', () => {
+    const base = newCampaign(77);
+    expect(launchStory(base).launch.campaignMods).toBeUndefined(); // 보정 없으면 필드도 없다
+    const c = { ...base, training: ['training_bleed_control'] };
+    expect(launchStory(c).launch.campaignMods).toEqual({ bleedOutBonusSec: 10 });
+  });
+
   it('일반 미션을 다 쓰면 새 일반 미션이 생긴다', () => {
     let c = newCampaign(71);
     const g = c.missions.find((m) => !m.story)!;

@@ -173,6 +173,9 @@ export function chooseMission(
     squad: squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)),
     threat: c.threat,
   };
+  // 훈련 과제 보정은 값이 있을 때만 넣는다 (선택 필드)
+  const bleed = trainingEffects(c).bleedOutBonusSec;
+  if (bleed > 0) launch.campaignMods = { bleedOutBonusSec: bleed };
   return { ok: true, campaign: c, launch, threatDelta };
 }
 
