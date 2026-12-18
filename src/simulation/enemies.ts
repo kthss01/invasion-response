@@ -43,6 +43,7 @@ export function createEnemy(state: RunState, kind: EnemyKind, x: number, y: numb
     orbitReady: 0,
     brain: null,
     ranged: null,
+    elite: null,
     captureHp: 0,
     suppressed: false,
   };

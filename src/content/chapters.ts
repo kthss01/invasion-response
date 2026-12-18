@@ -34,6 +34,10 @@ export interface CaptureObjectiveDef {
   suppressHp: number; // HP가 이 값 이하가 되면 처치되지 않고 제압 상태가 된다
   holdRadius: number; // 플레이어 중심 ↔ 엘리트 중심 거리가 이 값 이하이면 확보 진행
   holdTime: number; // 누적 확보 시간(초). 반경을 벗어나도 초기화하지 않는다
+  /** 보호막: HP 보다 먼저 피해를 흡수하고, regenDelay 초 동안 맞지 않으면 초당 regenRate 씩 회복한다 */
+  shield?: { max: number; regenDelay: number; regenRate: number };
+  /** 호위 소환: interval 초마다 주변에 kind 를 count 마리 부른다(일반 적 상한을 지킨다). 제압되면 멈춘다 */
+  summon?: { interval: number; count: number; kind: EnemyKind };
 }
 
 /**
@@ -163,6 +167,8 @@ export const CHAPTERS: readonly ChapterDef[] = [
       suppressHp: 180, // [잠정] 최대 HP의 20%
       holdRadius: 80, // [잠정]
       holdTime: 5, // [잠정]
+      shield: { max: 240, regenDelay: 4, regenRate: 80 }, // [잠정] 집중 공격해야 벗겨진다
+      summon: { interval: 10, count: 3, kind: 'runner' }, // [잠정] 지휘 개체답게 호위를 부른다
     },
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
@@ -270,6 +276,12 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
 
   function validateCapture(o: CaptureObjectiveDef): void {
     for (const k of ['spawnTime', 'hp', 'speed', 'contactDamage', 'radius', 'suppressHp', 'holdRadius', 'holdTime'] as const) pos(k, o[k]);
+    if (o.shield) for (const k of ['max', 'regenDelay', 'regenRate'] as const) pos(`shield.${k}`, o.shield[k]);
+    if (o.summon) {
+      pos('summon.interval', o.summon.interval);
+      if (!Number.isInteger(o.summon.count) || o.summon.count < 1) errors.push(`${c.id}.summon.count: 1 이상 정수가 아님`);
+      if (!(o.summon.kind in balance.enemies)) errors.push(`${c.id}.summon.kind: 없는 적 ID ${o.summon.kind}`);
+    }
     if (o.suppressHp >= o.hp) errors.push(`${c.id}: suppressHp 가 hp 이상`);
     if (o.spawnTime >= limit) errors.push(`${c.id}: 엘리트 등장 시각이 제한 시간 이상`);
     if (o.radius > balance.boss.radius) errors.push(`${c.id}: 엘리트 반경이 공간 해시 질의 여유(보스 반경)보다 큼`);

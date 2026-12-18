@@ -13,9 +13,22 @@ export function scaledDamage(state: RunState, base: number): number {
  */
 export function damageEnemy(state: RunState, enemy: Enemy, amount: number): boolean {
   if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
-  enemy.hp -= amount;
+  // 엘리트 보호막이 먼저 흡수하고, 남은 피해만 HP 로 넘어간다.
+  let hpDamage = amount;
+  const elite = enemy.elite;
+  if (elite) {
+    elite.sinceHit = 0;
+    if (elite.shield > 0) {
+      const absorbed = Math.min(elite.shield, amount);
+      elite.shield -= absorbed;
+      hpDamage -= absorbed;
+      if (elite.shield <= 0) state.events.push({ type: 'shieldBroken', x: enemy.x, y: enemy.y });
+    }
+  }
+  enemy.hp -= hpDamage;
   enemy.hitFlash = 0.1;
   state.events.push({ type: 'enemyHit', x: enemy.x, y: enemy.y, amount });
+  if (hpDamage <= 0) return false;
   // 포획 대상: HP 가 임계값 이하가 되면 처치되지 않고 제압된다(치명타여도 HP 1 이상 유지).
   if (enemy.captureHp > 0 && enemy.hp <= enemy.captureHp) {
     enemy.hp = Math.max(1, enemy.hp);

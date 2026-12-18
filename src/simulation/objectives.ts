@@ -5,7 +5,7 @@ import type { Balance } from '../content/balance';
 import { assertNever, type CaptureObjectiveDef, type ChapterDef, type RecoverObjectiveDef } from '../content/chapters';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
-import { createEnemy } from './enemies';
+import { countNormalAlive, createEnemy } from './enemies';
 import type { Enemy, RunState } from './state';
 
 export interface Debris {
@@ -130,6 +130,14 @@ export function updateObjectiveSpawn(state: RunState): void {
   e.radius = d.radius;
   e.xp = 0;
   e.captureHp = d.suppressHp;
+  const sh = d.shield;
+  e.elite = {
+    shield: sh?.max ?? 0,
+    shieldMax: sh?.max ?? 0,
+    regenDelay: sh?.regenDelay ?? 0,
+    regenRate: sh?.regenRate ?? 0,
+    sinceHit: 0,
+  };
   obj.target = e;
   state.events.push({ type: 'eliteSpawned', x: e.x, y: e.y });
 }
@@ -161,6 +169,7 @@ export function updateObjective(state: RunState): void {
   } else if (obj.kind === 'capture') {
     const t = obj.target;
     if (!t) return;
+    if (!t.suppressed) updateElite(state, obj, t);
     if (!obj.suppressed && t.suppressed) {
       obj.suppressed = true;
       state.events.push({ type: 'eliteSuppressed', x: t.x, y: t.y });
@@ -171,6 +180,32 @@ export function updateObjective(state: RunState): void {
     if (distSq(p.x, p.y, t.x, t.y) <= r * r) obj.holdTicks += 1;
     if (obj.holdTicks >= obj.holdTicksRequired) obj.captured = true;
   }
+}
+
+/** 제압 전 엘리트: 보호막 재생, 호위 소환 */
+function updateElite(state: RunState, obj: CaptureObjectiveState, t: Enemy): void {
+  const el = t.elite;
+  if (!el) return;
+  const dt = state.balance.run.fixedDt;
+  el.sinceHit += dt;
+  if (el.shieldMax > 0 && el.shield < el.shieldMax && el.sinceHit >= el.regenDelay) {
+    el.shield = Math.min(el.shieldMax, el.shield + el.regenRate * dt);
+  }
+  const sm = obj.def.summon;
+  if (!sm) return;
+  // 등장 틱 기준 정수 틱 주기 (부동소수 누적 오차 없음). 대상은 정확히 spawnTick 에 등장한다.
+  const since = state.tick - obj.spawnTick;
+  if (since <= 0 || since % Math.max(1, toTicks(state.balance, sm.interval)) !== 0) return;
+  // 일반 적 상한을 지킨다. 위치는 난수 없이 틱 기반 각도로 엘리트 둘레에 놓는다.
+  const room = Math.max(0, state.balance.spawn.maxActive - countNormalAlive(state));
+  const n = Math.min(sm.count, room);
+  const base = (state.tick * 0.618) % (Math.PI * 2);
+  const ring = t.radius + state.balance.enemies[sm.kind].radius + 12;
+  for (let i = 0; i < n; i++) {
+    const a = base + (i * Math.PI * 2) / sm.count;
+    createEnemy(state, sm.kind, t.x + Math.cos(a) * ring, t.y + Math.sin(a) * ring);
+  }
+  if (n > 0) state.events.push({ type: 'eliteSummon', x: t.x, y: t.y, count: n });
 }
 
 /** 목표별 승리 조건 충족 여부. 생존은 보스 처치다. */

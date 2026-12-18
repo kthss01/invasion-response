@@ -46,6 +46,15 @@ export interface RangedBrain {
   dirY: number;
 }
 
+/** 엘리트(포획 대상) 전용 상태 */
+export interface EliteState {
+  shield: number;
+  shieldMax: number;
+  regenDelay: number;
+  regenRate: number;
+  sinceHit: number; // 마지막 피격 후 경과 시간
+}
+
 export interface Enemy {
   id: number;
   kind: EnemyKind | 'boss';
@@ -63,6 +72,8 @@ export interface Enemy {
   brain: BossBrain | null;
   /** 원거리 사격 개체면 행동 상태, 아니면 null */
   ranged: RangedBrain | null;
+  /** 엘리트면 보호막·소환 상태, 아니면 null */
+  elite: EliteState | null;
   /** 포획 대상이면 제압 HP 임계값(이하가 되면 처치 대신 제압), 일반 적은 0 */
   captureHp: number;
   /** 제압 상태: 정지하고, 피해·접촉 피해·무기 조준 대상에서 빠진다 */
@@ -124,6 +135,8 @@ export type GameEvent =
   | { type: 'extractionOpen'; x: number; y: number }
   | { type: 'eliteSpawned'; x: number; y: number }
   | { type: 'eliteSuppressed'; x: number; y: number }
+  | { type: 'shieldBroken'; x: number; y: number }
+  | { type: 'eliteSummon'; x: number; y: number; count: number }
   | { type: 'runEnded'; outcome: Outcome };
 
 export interface RunState {
