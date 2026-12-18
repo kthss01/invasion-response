@@ -12,8 +12,11 @@ export type WeaponTier = 'conventional' | 'laser' | 'pulse';
 /** 기지 자원 */
 export type MaterialId = 'sample' | 'alloy' | 'core';
 
-/** 계급 단계 (0 = 신병) */
-export type RankIndex = 0 | 1 | 2 | 3 | 4 | 5;
+/** 계급 단계: 0 이등병(병과 미배정), 1 일병, 2 상병, 3 병장, 4~7 장교(소위·중위·대위·소령). XCOM 8계급 구조 */
+export type RankIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** 이 계급 이상이 장교다 */
+export const OFFICER_MIN_RANK = 4;
 
 /** 명단 상태. 전사자는 명단에서 빠지고 추모 명단으로 옮겨진다. */
 export type SoldierStatus = 'ready' | 'wounded';

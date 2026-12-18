@@ -104,14 +104,16 @@ export const CLASS_SHORT: Record<ClassId, string> = {
   support: '지원',
 };
 
-/** 계급 표시명 (0 = 신병) */
+/** 계급 표시명: 사병 4계급 + 장교 4계급 (사용자 결정 2026-12-18) */
 export const RANK_NAMES: Record<RankIndex, string> = {
-  0: '신병',
+  0: '이등병',
   1: '일병',
   2: '상병',
   3: '병장',
-  4: '하사',
-  5: '중사',
+  4: '소위',
+  5: '중위',
+  6: '대위',
+  7: '소령',
 };
 
 export const WEAPON_TIER_NAMES: Record<WeaponTier, string> = {
