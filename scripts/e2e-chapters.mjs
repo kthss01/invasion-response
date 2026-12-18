@@ -130,7 +130,14 @@ const sup = await page.evaluate(() => {
   return { suppressed: t.suppressed, alive: t.alive };
 });
 check('제압(처치 아님)', sup.suppressed && sup.alive, JSON.stringify(sup));
-await page.evaluate(() => window.__sl.fastForwardAuto(6));
+// 제압 위치와 무관하게 확보 반경 안에 들어가 6초 머문다 (제압된 대상은 움직이지 않음)
+await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  st.player.x = st.objective.target.x + 20;
+  st.player.y = st.objective.target.y;
+  sl.fastForwardAuto(6);
+});
 await waitMode('result');
 await page.waitForTimeout(200);
 s = await snap();
