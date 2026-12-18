@@ -622,7 +622,7 @@
 
 ### 7.7 지휘소 화면 데이터 (뷰 모델) [제안]
 
-결정 22("지휘소 화면도 엑스컴처럼")에 따라 command-center 세션이 `src/presentation/command/`에서 만드는 화면이 읽을 데이터다. 기지 화면의 `BaseViewModel`과 같은 방식으로, 메타의 캠페인 상태 → `CommandViewModel` 변환 함수 하나만 두고 화면은 "뷰 모델 → DOM/Canvas" 순수 함수 + 콜백으로 만든다. 메타가 전략층을 구현하기 전에는 이 형태의 목업으로 개발한다. 모든 이름과 수치는 [잠정]이다.
+결정 22("지휘소 화면도 엑스컴처럼")에 따라 command-center 세션이 `src/presentation/command/`에서 만드는 화면이 읽을 데이터다. 구현은 이 절의 이름을 그대로 쓴다(`src/presentation/command/model.ts`, 메타 변환 본보기는 `mock.ts`의 `buildVm()`). `UfoClass`는 공통 계약(`src/squad/contract.ts`)의 것을 쓴다. 기지 화면의 `BaseViewModel`과 같은 방식으로, 메타의 캠페인 상태 → `CommandViewModel` 변환 함수 하나만 두고 화면은 "뷰 모델 → DOM/Canvas" 순수 함수 + 콜백으로 만든다. 메타가 전략층을 구현하기 전에는 이 형태의 목업으로 개발한다. 모든 이름과 수치는 [잠정]이다.
 
 ```ts
 /** 지휘소(지구 상황판) 화면이 읽는 표시용 상태 */
@@ -652,6 +652,41 @@ export interface CommandViewModel {
   alerts: AlertView[];
   /** 왼쪽 대기열: 예정된 완료·도착 (남은 시간 순) */
   scheduled: ScheduledView[];
+
+  // ── 선택 필드 (command-center 구현 4309956·8c2d146에서 추가, 없으면 화면이 기본값을 쓴다) ──
+  orgName?: string;              // 상단 띠: 조직명 (9절 결정 5 전까지 잠정)
+  baseName?: string;             // 상단 띠: 기지 이름
+  hqRegionId?: RegionId;         // 본부 표장, 처음 선택되는 지역
+  alienStageMax?: number;        // 외계 진척 눈금 수 (5.3: 8)
+  shortcuts?: ShortcutView[];    // 기지 바로가기 꼬리표
+  report?: MonthlyReportView | null;  // monthlyReport 카드 안의 서류 (3.5, 7.6)
+}
+
+export interface ShortcutView {
+  id: string;                    // 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar' …
+  label: string;
+  note?: string;                 // 짧은 상태 꼬리표 (예: "진급 2")
+  alert?: boolean;               // 확인할 일이 있으면 강조
+  disabled?: boolean;
+}
+
+/** 월간 협약 보고 서류 (8.3 MonthlyReport 를 표로 보여 주는 화면용 모양) */
+export interface MonthlyReportView {
+  month: number;
+  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+  baseFunding: number;           // 기본 지원금
+  upkeep: number;
+  scientistsGained: number;
+  engineersGained: number;
+  rows: {
+    regionId: RegionId;
+    panicBefore: 0 | 1 | 2 | 3 | 4 | 5;
+    panicAfter: 0 | 1 | 2 | 3 | 4 | 5;
+    funding: number;             // 이번 달 받은 지원금 (위성 없으면 0)
+    satellite: boolean;
+    left: boolean;               // 이번 보고에서 이탈
+  }[];
+  warnings: string[];            // 다음 달 경고 (공포 4 이상 지역 등)
 }
 
 export interface AreaView {
@@ -721,6 +756,8 @@ export interface AlertView {
   title: string;
   body: string[];                // 2~3줄
   regionId?: RegionId;           // 있으면 지도에서 그 지역을 강조
+  /** 행동 대상: openIntercept 면 contactId, openAbduction 이면 groupId, openMission 이면 missionId */
+  targetId?: string;
   actions: { id: CommandActionId; label: string }[];
 }
 
@@ -814,7 +851,7 @@ export interface InterceptorRecord {
 export type AreaId = string;      // 권역 (src/content/missions.ts 의 AreaDef.id, 'area_*')
 export type RegionId = string;    // 협약 지역 (RegionDef.id)
 export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'landed' | 'council' | 'alienBase';
-export type UfoClass = 'scoutSmall' | 'scoutLarge' | 'abductor' | 'transport' | 'warship' | 'command' | 'hunter';
+// UfoClass 는 src/squad/contract.ts 의 것을 import 한다 (값: scoutSmall | scoutLarge | abductor | transport | warship | command | hunter)
 
 /** 캠페인 시각. 0시부터 센 누적 시간. 1일 = 24, 1개월 = 720 */
 export type CampaignHour = number;
@@ -857,27 +894,10 @@ export interface UfoContact {
   bossHpFrac: number;
 }
 
-/** 메타 → 공중전 런 */
-export interface AirLaunch {
-  contact: UfoContact;
-  interceptor: InterceptorRecord;   // 편대 확장 시 배열로 넓힌다 (4.12)
-  alienStage: number;               // 외계 진척 단계 (5.3)
-  seed: number;
-}
-
-/** 공중전 런 → 메타 */
-export interface AirReport {
-  contactId: string;
-  interceptorId: string;
-  outcome: 'shotDown' | 'escaped' | 'aborted' | 'lost';
-  hullAfter: number;
-  bossHpFracAfter: number;
-  escortKills: number;
-  damageTaken: number;
-  /** 마지막 일격의 무장이 전자 교란포였는가 (추락지 자원 보존) */
-  disruptorKill: boolean;
-  timeSec: number;
-}
+// 공중전 입출력(AirContact, AirLaunch, AirOutcome, CrashSiteInfo, AirReport)과 UfoClass 는
+// air-combat 세션이 src/squad/contract.ts 에 이미 구현했다(main). 이 파일에서는 import 해서 쓴다.
+//  - AirLaunch.contact 는 AirContact { id, ufoClass, bossHpFrac }. 위 UfoContact 는 그 상위 집합이라 그대로 넘긴다.
+//  - AirReport 에는 격추 시 추락지 정보 crashSite: CrashSiteInfo | null 이 붙는다(4.11). 메타가 MissionOffer 로 바꾼다.
 
 export interface MonthlyReport {
   month: number;
