@@ -1,0 +1,243 @@
+// 미션 목록, 출격(RunLaunch), 작전 결과 반영(경험치·부상·전사·자원·위협도·스토리·연구).
+import { describe, expect, it } from 'vitest';
+import { RANKS } from '../src/content/classes';
+import { STORY_MISSIONS, THREAT } from '../src/content/missions';
+import type { MissionReport, SoldierRunResult } from '../src/squad/contract';
+import {
+  MISSION_XP,
+  abandonActiveMission,
+  applyMissionReport,
+  chooseMission,
+  equip,
+  listMissions,
+  newCampaign,
+  nextStoryMission,
+  startResearch,
+  woundDuration,
+  type CampaignState,
+} from '../src/meta';
+import { refreshMissions } from '../src/meta/missions';
+import { err, ok, rich } from './meta-helpers';
+
+function squadOf(c: CampaignState, n = 4): string[] {
+  return c.roster.filter((s) => s.status === 'ready').slice(0, n).map((s) => s.id);
+}
+
+function report(c: CampaignState, outcome: MissionReport['outcome'], per: Partial<Record<string, Partial<SoldierRunResult>>> = {}, materialsGained: MissionReport['materialsGained'] = {}): MissionReport {
+  const active = c.activeMission!;
+  return {
+    missionId: active.offer.id,
+    outcome,
+    soldiers: active.squadIds.map((id) => ({ id, outcome: 'ok', kills: 10, damageTaken: 0, downedCount: 0, ...per[id] })),
+    materialsGained,
+    timeSec: 300,
+  };
+}
+
+function launchStory(c: CampaignState, n = 4) {
+  const story = c.missions.find((m) => m.story)!;
+  return ok(chooseMission(c, story.id, squadOf(c, n)));
+}
+
+describe('작전실: 미션 선택', () => {
+  it('일반 미션을 고르면 나머지 일반 미션이 사라지고 위협도가 오른다', () => {
+    const c = newCampaign(21);
+    const generals = c.missions.filter((m) => !m.story);
+    const chosen = generals[0];
+    const ignoredThreat = generals.slice(1).reduce((s, m) => s + m.threatOnIgnore, 0);
+    const r = ok(chooseMission(c, chosen.id, squadOf(c)));
+    expect(r.threatDelta).toBe(ignoredThreat);
+    expect(r.campaign.threat).toBe(ignoredThreat);
+    expect(listMissions(r.campaign).every((m) => m.story)).toBe(true);
+    expect(r.campaign.activeMission?.offer.id).toBe(chosen.id);
+    expect(r.launch.mission).toEqual(chosen);
+    expect(r.launch.threat).toBe(ignoredThreat);
+    expect(r.launch.squad.map((s) => s.id)).toEqual(squadOf(c));
+  });
+
+  it('스토리 미션을 고르면 일반 미션은 남고 위협도는 그대로', () => {
+    const c = newCampaign(21);
+    const r = launchStory(c);
+    expect(r.threatDelta).toBe(0);
+    expect(r.campaign.missions.filter((m) => !m.story)).toHaveLength(c.missions.filter((m) => !m.story).length);
+    expect(r.launch.mission.chapterId).toBe('ch1-first-signal');
+  });
+
+  it('분대 검증: 인원 1~squadSize, 중복 없음, 출격 가능', () => {
+    const c = newCampaign(21, { rosterSize: 8 });
+    const id = c.missions[0].id;
+    const all = c.roster.map((s) => s.id);
+    expect(err(chooseMission(c, id, []))).toBe('invalid_squad');
+    expect(err(chooseMission(c, id, all.slice(0, 5)))).toBe('invalid_squad');
+    expect(err(chooseMission(c, id, [all[0], all[0]]))).toBe('invalid_squad');
+    expect(err(chooseMission(c, id, ['ghost']))).toBe('unknown_soldier');
+    expect(err(chooseMission(c, 'nope', all.slice(0, 1)))).toBe('unknown_mission');
+    const w = structuredClone(c);
+    w.roster[0].status = 'wounded';
+    w.roster[0].woundMissions = 2;
+    expect(err(chooseMission(w, id, all.slice(0, 1)))).toBe('soldier_unavailable');
+    const one = ok(chooseMission(c, id, all.slice(0, 1)));
+    expect(err(chooseMission(one.campaign, one.campaign.missions[0].id, all.slice(1, 2)))).toBe('mission_in_progress');
+    // 출격 중인 대원은 장비를 바꿀 수 없다
+    expect(err(equip(one.campaign, all[0], 'item', 'medkit'))).toBe('mission_in_progress');
+  });
+});
+
+describe('작전 결과 반영', () => {
+  it('성공: 경험치·처치·출격 수, 보상 + 수거 자원, 스토리 진행, 다음 스토리 미션', () => {
+    const c0 = newCampaign(31);
+    const l = launchStory(c0);
+    const c = l.campaign;
+    const [a] = c.activeMission!.squadIds;
+    const rep = report(c, 'success', { [a]: { kills: 100 } }, { sample: 7 });
+    const r = ok(applyMissionReport(c, rep));
+    const s = r.campaign.roster.find((x) => x.id === a)!;
+    const xp = MISSION_XP.killCap + MISSION_XP.bonus.success;
+    expect(r.debrief.xpGained[a]).toBe(xp);
+    expect(s).toMatchObject({ kills: 100, missions: 1 });
+    expect(s.xp).toBe(xp);
+    expect(s.rank).toBe(xp >= RANKS[1].xp ? 1 : 0);
+    expect(r.debrief.promotions.some((p) => p.soldierId === a)).toBe(xp >= RANKS[1].xp);
+    const reward = STORY_MISSIONS[0].rewards.sample ?? 0;
+    expect(r.campaign.materials.sample).toBe(c.materials.sample + reward + 7);
+    expect(r.debrief.materials.sample).toBe(reward + 7);
+    expect(r.campaign.storyProgress).toBe(1);
+    expect(r.debrief.storyAdvanced).toBe(true);
+    expect(r.campaign.activeMission).toBeNull();
+    expect(r.campaign.missionsFlown).toBe(1);
+    expect(r.campaign.missions.find((m) => m.story)?.chapterId).toBe('ch2-crash-site');
+    expect(r.campaign.log).toEqual([{ missionNumber: 1, missionId: 'story_1', title: '첫 신호', story: true, outcome: 'success', kia: 0 }]);
+  });
+
+  it('같은 보고는 두 번 반영되지 않는다, 잘못된 보고는 거부', () => {
+    const l = launchStory(newCampaign(31));
+    const c = l.campaign;
+    const rep = report(c, 'success');
+    expect(err(applyMissionReport(c, { ...rep, missionId: 'other' }))).toBe('mission_mismatch');
+    expect(err(applyMissionReport(c, { ...rep, soldiers: rep.soldiers.slice(1) }))).toBe('report_mismatch');
+    expect(err(applyMissionReport(c, { ...rep, soldiers: [...rep.soldiers.slice(1), { ...rep.soldiers[1] }] }))).toBe('report_mismatch');
+    const done = ok(applyMissionReport(c, rep)).campaign;
+    expect(err(applyMissionReport(done, rep))).toBe('no_active_mission');
+  });
+
+  it('전사: 명단 삭제(경험치·계급 소실), 추모 등록, 장비 분실', () => {
+    let c = rich(newCampaign(41));
+    const victim = c.roster[0];
+    victim.xp = 300;
+    victim.rank = 3;
+    victim.kills = 50;
+    victim.missions = 4;
+    victim.classId = 'sniper';
+    c = ok(equip(c, victim.id, 'item', 'grenade')).campaign;
+    const stockBefore = c.inventory.grenade;
+    c = launchStory(c).campaign;
+    const r = ok(applyMissionReport(c, report(c, 'success', { [victim.id]: { outcome: 'kia', kills: 5 } })));
+    expect(r.campaign.roster.some((s) => s.id === victim.id)).toBe(false);
+    expect(r.campaign.memorial).toEqual([
+      { id: victim.id, name: victim.name, classId: 'sniper', rank: 3, kills: 55, missions: 5, missionId: 'story_1', missionTitle: '첫 신호', missionNumber: 1 },
+    ]);
+    expect(r.debrief.kia).toHaveLength(1);
+    expect(r.debrief.lostItems).toEqual(['grenade']);
+    expect(r.campaign.inventory.grenade).toBe(stockBefore);
+    expect(r.debrief.xpGained[victim.id]).toBeUndefined();
+    expect(r.campaign.log[0].kia).toBe(1);
+  });
+
+  it('부상: 기간은 쓰러진 횟수·받은 피해에 비례, 출격하지 않은 작전마다 회복', () => {
+    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: 0, damageTaken: 0, downedCount: 1 })).toBe(2);
+    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: 0, damageTaken: 250, downedCount: 2 })).toBe(5);
+    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: 0, damageTaken: 9999, downedCount: 9 })).toBe(5);
+    expect(woundDuration({ id: 'x', outcome: 'wounded', kills: NaN, damageTaken: -5, downedCount: 0 })).toBe(1);
+
+    let c = newCampaign(51, { rosterSize: 8 });
+    c = launchStory(c).campaign;
+    const [hurt] = c.activeMission!.squadIds;
+    let r = ok(applyMissionReport(c, report(c, 'success', { [hurt]: { outcome: 'wounded', downedCount: 1 } })));
+    expect(r.debrief.wounded).toEqual([{ soldierId: hurt, missions: 2 }]);
+    let s = r.campaign.roster.find((x) => x.id === hurt)!;
+    expect(s).toMatchObject({ status: 'wounded', woundMissions: 2 });
+    // 부상자 빼고 다시 두 번 출격
+    for (let i = 0; i < 2; i++) {
+      c = r.campaign;
+      const squad = c.roster.filter((x) => x.status === 'ready').slice(0, 4).map((x) => x.id);
+      expect(squad).not.toContain(hurt);
+      c = ok(chooseMission(c, c.missions[0].id, squad)).campaign;
+      r = ok(applyMissionReport(c, report(c, 'success')));
+      s = r.campaign.roster.find((x) => x.id === hurt)!;
+    }
+    expect(s).toMatchObject({ status: 'ready', woundMissions: 0 });
+    expect(r.debrief.recovered).toContain(hurt);
+  });
+
+  it('철수: 수거 자원만, 위협도 상승, 스토리 그대로 / 전멸: 자원 없음, 위협도 더 상승', () => {
+    let c = launchStory(newCampaign(61)).campaign;
+    const a = ok(applyMissionReport(c, report(c, 'aborted', {}, { alloy: 4 })));
+    expect(a.debrief.materials).toEqual({ alloy: 4 });
+    expect(a.campaign.threat).toBe(THREAT.onAborted);
+    expect(a.campaign.storyProgress).toBe(0);
+    expect(a.debrief.xpGained[c.activeMission!.squadIds[0]]).toBe(10 + MISSION_XP.bonus.aborted);
+    expect(a.campaign.missions.find((m) => m.story)?.chapterId).toBe('ch1-first-signal'); // 재도전 가능
+
+    c = launchStory(a.campaign).campaign;
+    const all = Object.fromEntries(c.activeMission!.squadIds.map((id) => [id, { outcome: 'kia' as const }]));
+    const f = ok(applyMissionReport(c, report(c, 'failed', all, { sample: 50 })));
+    expect(f.debrief.materials).toEqual({});
+    expect(f.campaign.threat).toBe(THREAT.onAborted + THREAT.onFailed);
+    expect(f.campaign.memorial).toHaveLength(4);
+    expect(f.campaign.roster).toHaveLength(a.campaign.roster.length - 4);
+  });
+
+  it('일반 미션을 다 쓰면 새 일반 미션이 생긴다', () => {
+    let c = newCampaign(71);
+    const g = c.missions.find((m) => !m.story)!;
+    c = ok(chooseMission(c, g.id, squadOf(c))).campaign;
+    expect(c.missions.some((m) => !m.story)).toBe(false);
+    const r = ok(applyMissionReport(c, report(c, 'success')));
+    const generals = r.campaign.missions.filter((m) => !m.story);
+    expect(generals.length).toBeGreaterThanOrEqual(2);
+    expect(generals.every((m) => m.id !== g.id)).toBe(true);
+    expect(r.debrief.storyAdvanced).toBe(false);
+    expect(Object.keys(r.debrief.materials).length).toBeGreaterThan(0);
+  });
+
+  it('연구는 작전마다 진행되어 디브리핑에 완료가 뜬다', () => {
+    let c = ok(startResearch(newCampaign(81), 'research_optics')).campaign;
+    c = launchStory(c).campaign;
+    const r = ok(applyMissionReport(c, report(c, 'success')));
+    expect(r.debrief.researchCompleted).toBe('research_optics');
+    expect(r.campaign.research.completed).toContain('research_optics');
+  });
+
+  it('챕터 데이터가 없는 스토리 미션은 목록에 없고 "준비 중"으로 알린다', () => {
+    const c = newCampaign(91);
+    c.storyProgress = 3; // 챕터 4는 아직 시뮬레이션에 없다
+    refreshMissions(c, false);
+    const next = nextStoryMission(c)!;
+    expect(next.def.number).toBe(4);
+    expect(next.playable).toBe(false);
+    expect(c.missions.some((m) => m.story)).toBe(false);
+    expect(c.missions.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('출격 중 새로고침: abandonActiveMission 은 전원 무사 철수로 처리', () => {
+    const c = launchStory(newCampaign(95)).campaign;
+    const r = ok(abandonActiveMission(c));
+    expect(r.debrief.outcome).toBe('aborted');
+    expect(r.campaign.activeMission).toBeNull();
+    expect(r.campaign.memorial).toHaveLength(0);
+    expect(err(abandonActiveMission(r.campaign))).toBe('no_active_mission');
+  });
+
+  it('결정성: 같은 시드·같은 행동이면 같은 결과', () => {
+    const play = (): string => {
+      let c = newCampaign(123);
+      for (let i = 0; i < 6; i++) {
+        const m = c.missions[c.missions.length - 1];
+        c = ok(chooseMission(c, m.id, squadOf(c))).campaign;
+        c = ok(applyMissionReport(c, report(c, 'success', {}, { sample: 3 }))).campaign;
+      }
+      return JSON.stringify(c);
+    };
+    expect(play()).toBe(play());
+  });
+});

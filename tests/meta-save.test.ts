@@ -1,0 +1,215 @@
+// 캠페인 저장: 직렬화 왕복, 손상·미래 버전·마이그레이션, 알 수 없는 ID 격리, 저장소 어댑터 예외 처리.
+import { describe, expect, it } from 'vitest';
+import {
+  BACKUP_KEY,
+  SAVE_KEY,
+  SCHEMA_VERSION,
+  applyMissionReport,
+  chooseMission,
+  createCampaignSavePort,
+  equip,
+  load,
+  newCampaign,
+  parseSave,
+  save,
+  serializeSave,
+  type CampaignState,
+  type StorageLike,
+} from '../src/meta';
+import { ok } from './meta-helpers';
+
+class MemoryStorage implements StorageLike {
+  data = new Map<string, string>();
+  failSet: Error | null = null;
+  failGet: Error | null = null;
+  getItem(key: string): string | null {
+    if (this.failGet) throw this.failGet;
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    if (this.failSet) throw this.failSet;
+    this.data.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
+const NOW = '2026-12-18T00:00:00.000Z';
+
+function playedCampaign(): CampaignState {
+  let c = newCampaign(2026);
+  c = ok(equip(c, c.roster[0].id, 'item', 'medkit')).campaign;
+  const story = c.missions.find((m) => m.story)!;
+  c = ok(chooseMission(c, story.id, c.roster.slice(0, 4).map((s) => s.id))).campaign;
+  const ids = c.activeMission!.squadIds;
+  c = ok(applyMissionReport(c, {
+    missionId: story.id,
+    outcome: 'success',
+    soldiers: ids.map((id, i) => ({ id, outcome: i === 3 ? 'kia' : i === 2 ? 'wounded' : 'ok', kills: 30, damageTaken: 80, downedCount: i === 2 ? 1 : 0 })),
+    materialsGained: { alloy: 3 },
+    timeSec: 280,
+  })).campaign;
+  return c;
+}
+
+function fileOf(c: CampaignState): Record<string, unknown> {
+  return JSON.parse(serializeSave(c, NOW)) as Record<string, unknown>;
+}
+
+describe('저장 형식', () => {
+  it('왕복: 저장한 캠페인을 그대로 불러온다', () => {
+    const c = playedCampaign();
+    const r = parseSave(serializeSave(c, NOW));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect(r.campaign).toEqual(c);
+    expect(r.updatedAt).toBe(NOW);
+    expect(r.migratedFrom).toBeNull();
+    expect(r.repaired).toEqual([]);
+  });
+
+  it('출격 중 상태도 저장된다', () => {
+    let c = newCampaign(3);
+    c = ok(chooseMission(c, c.missions[0].id, [c.roster[0].id])).campaign;
+    const r = parseSave(serializeSave(c, NOW));
+    expect(r.status === 'success' && r.campaign.activeMission).toEqual(c.activeMission);
+  });
+
+  it('저장 크기가 64KiB 이하 (명단 20명·기록 100개 가정)', () => {
+    const c = newCampaign(9, { rosterSize: 20 });
+    for (let i = 0; i < 100; i++) c.log.push({ missionNumber: i, missionId: `op_${i}`, title: '고요한 서리 작전', story: false, outcome: 'success', kia: 0 });
+    for (let i = 0; i < 40; i++) c.memorial.push({ id: `s${100 + i}`, name: '김민준', classId: 'heavy', rank: 3, kills: 500, missions: 9, missionId: 'op_1', missionTitle: '고요한 서리 작전', missionNumber: 9 });
+    expect(serializeSave(c, NOW).length).toBeLessThan(64 * 1024);
+  });
+
+  it('없음 / 손상(JSON·구조) / 미래 버전', () => {
+    expect(parseSave(null).status).toBe('missing');
+    expect(parseSave('{not json').status).toBe('invalid');
+    expect(parseSave('[]').status).toBe('invalid');
+    expect(parseSave('{}').status).toBe('invalid');
+    const f = fileOf(newCampaign(1));
+    expect(parseSave(JSON.stringify({ ...f, campaign: { ...(f.campaign as object), roster: 'x' } })).status).toBe('invalid');
+    expect(parseSave(JSON.stringify({ ...f, campaign: { ...(f.campaign as object), squadSize: 9 } })).status).toBe('invalid');
+    const future = parseSave(JSON.stringify({ ...f, schemaVersion: SCHEMA_VERSION + 1 }));
+    expect(future).toEqual({ status: 'futureVersion', schemaVersion: SCHEMA_VERSION + 1 });
+  });
+
+  it('대원 ID 중복, 출격 분대가 명단에 없음 → 손상', () => {
+    const c = newCampaign(1);
+    const dup = structuredClone(c);
+    dup.roster[1].id = dup.roster[0].id;
+    expect(parseSave(serializeSave(dup, NOW)).status).toBe('invalid');
+    const ghost = structuredClone(c);
+    ghost.activeMission = { offer: c.missions[0], squadIds: ['ghost'] };
+    expect(parseSave(serializeSave(ghost, NOW)).status).toBe('invalid');
+  });
+
+  it('마이그레이션: 옛 버전 데이터를 순서대로 올린다, 경로가 없으면 손상', () => {
+    const c = newCampaign(5);
+    // 가상의 상황: 현재 형식이 2이고, 옛 형식 1에서는 위협도 필드 이름이 danger 였다고 가정한다
+    const old = fileOf(c);
+    const camp = old.campaign as Record<string, unknown>;
+    camp.danger = camp.threat;
+    delete camp.threat;
+    const migrations = {
+      1: (d: Record<string, unknown>) => {
+        const { danger, ...rest } = d.campaign as Record<string, unknown>;
+        return { ...d, schemaVersion: 2, campaign: { ...rest, threat: danger } };
+      },
+    };
+    const r = parseSave(JSON.stringify(old), migrations, 2);
+    expect(r.status).toBe('success');
+    if (r.status === 'success') {
+      expect(r.migratedFrom).toBe(1);
+      expect(r.campaign).toEqual(c);
+    }
+    expect(parseSave(JSON.stringify(old), {}, 2).status).toBe('invalid'); // 경로 없음
+    expect(parseSave(JSON.stringify(old)).status).toBe('invalid'); // 마이그레이션 없이 현재 검증에 걸림
+    expect(parseSave(JSON.stringify({ ...old, schemaVersion: 0 })).status).toBe('invalid');
+  });
+
+  it('알 수 없는 장비·연구·능력 ID 는 지우지 않고 격리한다', () => {
+    const c = newCampaign(6);
+    c.inventory.old_gun = 2;
+    c.roster[0].loadout.armor = 'armor_legacy';
+    c.roster[0].loadout.items = ['ancient_charm'];
+    c.roster[1].abilities = ['removed_ability'];
+    c.research.completed = ['research_optics', 'research_gone'];
+    const r = parseSave(serializeSave(c, NOW));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect(r.campaign.inventory.old_gun).toBeUndefined();
+    expect(r.campaign.roster[0].loadout).toEqual({ weaponTier: 'conventional', armor: 'armor_basic', items: [] });
+    expect(r.campaign.roster[1].abilities).toEqual([]);
+    expect(r.campaign.research.completed).toEqual(['research_optics']);
+    expect(r.campaign.quarantine).toEqual({
+      'item:old_gun': 2,
+      'item:armor_legacy': 1,
+      'item:ancient_charm': 1,
+      'ability:removed_ability': 1,
+      'research:research_gone': 1,
+    });
+    expect(r.repaired).toHaveLength(5);
+    // 격리 내용도 저장·왕복된다
+    const again = parseSave(serializeSave(r.campaign, NOW));
+    expect(again.status === 'success' && again.campaign.quarantine).toEqual(r.campaign.quarantine);
+  });
+});
+
+describe('저장소 어댑터', () => {
+  it('저장 → 불러오기, 키 접두어', () => {
+    const mem = new MemoryStorage();
+    const port = createCampaignSavePort({ storage: () => mem, now: () => NOW });
+    expect(load(port).status).toBe('missing');
+    const c = playedCampaign();
+    const res = save(c, port);
+    expect(res.ok).toBe(true);
+    expect([...mem.data.keys()]).toEqual([SAVE_KEY]);
+    expect(SAVE_KEY.startsWith('survivors-lab:save')).toBe(true);
+    const r = load(port);
+    expect(r.status === 'success' && r.campaign).toEqual(c);
+  });
+
+  it('저장소를 쓸 수 없음 / 읽기 예외 / 용량 초과 → 결과로 알리고 던지지 않는다', () => {
+    const blocked = createCampaignSavePort({ storage: () => { throw new Error('SecurityError'); } });
+    expect(blocked.load().status).toBe('unavailable');
+    expect(blocked.save(newCampaign(1))).toMatchObject({ ok: false, reason: 'unavailable' });
+
+    const mem = new MemoryStorage();
+    const port = createCampaignSavePort({ storage: () => mem, now: () => NOW });
+    mem.failGet = new Error('denied');
+    expect(port.load().status).toBe('unavailable');
+    mem.failGet = null;
+    const quota = new Error('full');
+    quota.name = 'QuotaExceededError';
+    mem.failSet = quota;
+    expect(port.save(newCampaign(1))).toMatchObject({ ok: false, reason: 'quota' });
+    mem.failSet = new Error('other');
+    expect(port.save(newCampaign(1))).toMatchObject({ ok: false, reason: 'error' });
+  });
+
+  it('미래 버전 저장은 덮어쓰지 않는다', () => {
+    const mem = new MemoryStorage();
+    const future = JSON.stringify({ ...fileOf(newCampaign(1)), schemaVersion: 99 });
+    mem.data.set(SAVE_KEY, future);
+    const port = createCampaignSavePort({ storage: () => mem, now: () => NOW });
+    expect(port.load()).toEqual({ status: 'futureVersion', schemaVersion: 99 });
+    expect(port.save(newCampaign(2))).toMatchObject({ ok: false, reason: 'futureVersion' });
+    expect(mem.data.get(SAVE_KEY)).toBe(future);
+    // 사용자가 명시적으로 초기화하면 원본을 백업하고 지운다
+    expect(port.reset().ok).toBe(true);
+    expect(mem.data.get(BACKUP_KEY)).toBe(future);
+    expect(mem.data.has(SAVE_KEY)).toBe(false);
+  });
+
+  it('손상된 저장은 백업한 뒤 덮어쓴다', () => {
+    const mem = new MemoryStorage();
+    mem.data.set(SAVE_KEY, '{broken');
+    const port = createCampaignSavePort({ storage: () => mem, now: () => NOW });
+    expect(port.load().status).toBe('invalid');
+    expect(port.save(newCampaign(4)).ok).toBe(true);
+    expect(mem.data.get(BACKUP_KEY)).toBe('{broken');
+    expect(port.load().status).toBe('success');
+  });
+});

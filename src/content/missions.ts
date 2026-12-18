@@ -1,0 +1,87 @@
+// 미션 데이터 (분대 메타). 설계: docs/design/02-squad-system.md 8절, 스토리: docs/research/story-arc-proposal-claude.md 2절.
+// 작전실 목록 = 스토리 미션(7챕터, 순서대로 열림) + 일반 미션(무작위 2~3개).
+// 일반 미션 하나를 고르면 나머지는 사라지고, 고르지 않은 미션의 threatOnIgnore 만큼 위협도가 오른다.
+// 지역·작전명은 자체 가안이며 실제 지명이나 원작 명칭을 쓰지 않는다. 모든 명칭과 수치는 [잠정]이다.
+import type { MaterialId, MissionKind } from '../squad/contract';
+import { findChapter } from './chapters';
+
+export interface StoryMissionDef {
+  /** 챕터 번호 1~7 */
+  number: number;
+  /** src/content/chapters.ts 의 챕터 id. 그 챕터가 아직 없으면 스토리 미션은 "준비 중"으로 잠긴다. */
+  chapterId: string;
+  title: string; // [잠정]
+  kind: MissionKind;
+  region: string;
+  difficulty: 1 | 2 | 3;
+  rewards: Partial<Record<MaterialId, number>>;
+}
+
+// 챕터 1(생존)은 설계 8절에 따라 "지휘체 처치 → 탈출"(섬멸)로 본다.
+// 챕터 4~7의 chapterId 는 시뮬레이션이 챕터를 추가할 때 같은 id 를 쓰도록 미리 정한 가안이다.
+export const STORY_MISSIONS: readonly StoryMissionDef[] = [
+  { number: 1, chapterId: 'ch1-first-signal', title: '첫 신호', kind: 'eliminate', region: '도시 외곽', difficulty: 1, rewards: { sample: 40 } },
+  { number: 2, chapterId: 'ch2-crash-site', title: '추락 지점', kind: 'recover', region: '추락 현장', difficulty: 1, rewards: { sample: 20, alloy: 30 } },
+  { number: 3, chapterId: 'ch3-hunt', title: '사냥', kind: 'capture', region: '송신 중계소', difficulty: 2, rewards: { sample: 30, core: 2 } },
+  { number: 4, chapterId: 'ch4-night-of-fear', title: '공포의 밤', kind: 'rescue', region: '도심 주거 구역', difficulty: 2, rewards: { sample: 40, alloy: 20 } },
+  { number: 5, chapterId: 'ch5-backtrace', title: '역추적', kind: 'destroy', region: '지상 거점', difficulty: 3, rewards: { alloy: 20, core: 3 } },
+  { number: 6, chapterId: 'ch6-nest', title: '둥지', kind: 'eliminate', region: '외계 거점 내부', difficulty: 3, rewards: { alloy: 30, core: 3 } },
+  { number: 7, chapterId: 'ch7-source', title: '근원', kind: 'eliminate', region: '근원', difficulty: 3, rewards: {} },
+];
+
+export const STORY_CHAPTER_COUNT = STORY_MISSIONS.length;
+
+/** 스토리 미션을 지금 시뮬레이션이 실행할 수 있는가 (챕터 데이터가 있는가) */
+export function storyMissionPlayable(def: StoryMissionDef): boolean {
+  return findChapter(def.chapterId) !== undefined;
+}
+
+export const MISSION_KIND_NAMES: Readonly<Record<MissionKind, string>> = {
+  recover: '회수',
+  rescue: '구조',
+  destroy: '파괴',
+  capture: '포획',
+  eliminate: '섬멸',
+  defend: '방어',
+};
+
+/** 일반 미션 생성 규칙 [잠정] */
+export const GENERAL_MISSIONS = {
+  /** 한 번에 뜨는 일반 미션 수 [최소, 최대] */
+  count: [2, 3] as const,
+  /** 난이도별 보상 (종류별 기본값 × 난이도) */
+  rewardsPerDifficulty: {
+    recover: { sample: 15, alloy: 5 },
+    rescue: { sample: 20 },
+    destroy: { alloy: 10 },
+    capture: { sample: 10, alloy: 5 },
+    eliminate: { sample: 10, alloy: 10 },
+    defend: { sample: 15 },
+  } as Readonly<Record<MissionKind, Partial<Record<MaterialId, number>>>>,
+  /** 난이도 3 포획·섬멸에는 핵심 부품 1개를 더한다 */
+  coreAtDifficulty: 3,
+  /** 고르지 않았을 때 오르는 위협도 (난이도 1, 2, 3) */
+  threatOnIgnore: [1, 1, 2] as const,
+} as const;
+
+/** 위협도 변화 [잠정]. 위협도가 최대일 때의 결과(캠페인 패배 여부)는 미결정(설계 10절 4) */
+export const THREAT = {
+  /** 목표 전 철수 */
+  onAborted: 1,
+  /** 전멸 */
+  onFailed: 2,
+  /** 화면 표시용 기준치. 이 값을 넘어도 지금은 아무 일도 일어나지 않는다. */
+  display: 10,
+} as const;
+
+export const MISSION_REGIONS: readonly string[] = [
+  '북부 항만 구역', '외곽 정유 단지', '폐쇄된 철도 조차장', '산간 송신소', '강변 물류 창고',
+  '구시가지 시장', '농업 연구 단지', '고속도로 휴게소', '지하철 차량 기지', '해안 방풍림',
+  '댐 관리 구역', '공단 배수장', '대학 연구동', '항공 정비창', '폐광 입구',
+];
+
+/** 작전명 = 앞말 + 뒷말 + "작전". 예: "잿빛 등대 작전" */
+export const OPERATION_NAME_PARTS = {
+  first: ['잿빛', '붉은', '고요한', '깊은', '푸른', '젖은', '차가운', '마지막', '긴', '흰', '검은', '낮은'],
+  second: ['등대', '바람', '여울', '창', '그림자', '울타리', '불꽃', '종', '파도', '갈대', '돌', '서리'],
+} as const;

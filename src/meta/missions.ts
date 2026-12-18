@@ -1,0 +1,323 @@
+// 작전실: 미션 목록 생성, 출격(chooseMission → RunLaunch), 작전 결과 반영(applyMissionReport).
+import {
+  GENERAL_MISSIONS,
+  MISSION_REGIONS,
+  OPERATION_NAME_PARTS,
+  STORY_CHAPTER_COUNT,
+  STORY_MISSIONS,
+  THREAT,
+  storyMissionPlayable,
+} from '../content/missions';
+import type { StoryMissionDef } from '../content/missions';
+import type { MaterialId, MissionKind, MissionOffer, MissionReport, RunLaunch, SoldierRunResult } from '../squad/contract';
+import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
+import { MATERIAL_IDS, countedLoadoutItems, gain, toDeployed } from './campaign';
+import { advanceResearch } from './equipment';
+import { MISSION_XP, promoteIfReady } from './promotion';
+import { nextRng, pick, randInt } from './random';
+import type { Rng } from '../core/rng';
+import type { CampaignState, MemorialEntry, MetaResult, MissionDebrief } from './types';
+
+/** 부상 기간(작전 수) [잠정] = 1 + 쓰러진 횟수 + 받은 피해 / damagePerMission, 범위 [min, max] */
+export const WOUND = { damagePerMission: 100, min: 1, max: 5 } as const;
+
+/** 작전 기록 보관 개수 (저장 크기 제한) */
+export const LOG_LIMIT = 100;
+
+// ─── 목록 ───────────────────────────────────────────────
+
+/** 작전실에 보일 미션 목록 (스토리 미션이 있으면 맨 앞) */
+export function listMissions(c: CampaignState): MissionOffer[] {
+  return c.missions.slice();
+}
+
+/** 다음 스토리 미션 정의와 실행 가능 여부. 캠페인을 다 끝냈으면 null */
+export function nextStoryMission(c: CampaignState): { def: StoryMissionDef; playable: boolean } | null {
+  const def = STORY_MISSIONS[c.storyProgress];
+  return def ? { def, playable: storyMissionPlayable(def) } : null;
+}
+
+export function campaignComplete(c: CampaignState): boolean {
+  return c.storyProgress >= STORY_CHAPTER_COUNT;
+}
+
+/**
+ * 미션 목록을 갱신한다(복사본에만 호출).
+ * - 스토리: 다음 챕터가 실행 가능하고 목록에 없으면 넣는다. 챕터 데이터가 아직 없으면 넣지 않는다(nextStoryMission 으로 "준비 중" 표시).
+ * - 일반: 남은 일반 미션이 없거나 forceGenerals 이면 2~3개를 새로 만든다.
+ */
+export function refreshMissions(c: CampaignState, forceGenerals: boolean): void {
+  const story = nextStoryMission(c);
+  c.missions = c.missions.filter((m) => !m.story || (story !== null && m.chapterId === story.def.chapterId));
+  if (story && story.playable && !c.missions.some((m) => m.story)) {
+    c.missions.unshift(createStoryOffer(nextRng(c), story.def));
+  }
+  if (forceGenerals || !c.missions.some((m) => !m.story)) {
+    c.missions = c.missions.filter((m) => m.story).concat(generateGeneralMissions(c));
+  }
+}
+
+function createStoryOffer(rng: Rng, def: StoryMissionDef): MissionOffer {
+  return {
+    id: `story_${def.number}`,
+    kind: def.kind,
+    title: def.title,
+    region: def.region,
+    difficulty: def.difficulty,
+    story: true,
+    chapterId: def.chapterId,
+    rewards: { ...def.rewards },
+    threatOnIgnore: 0,
+    seed: randSeed(rng),
+  };
+}
+
+function randSeed(rng: Rng): number {
+  return Math.floor(rng.next() * 4294967296) >>> 0;
+}
+
+/** 일반 미션 2~3개. 종류는 SUPPORTED_MISSION_KINDS 안에서 되도록 겹치지 않게, 지역은 겹치지 않게 고른다. */
+export function generateGeneralMissions(c: CampaignState): MissionOffer[] {
+  const rng = nextRng(c);
+  const [min, max] = GENERAL_MISSIONS.count;
+  const count = randInt(rng, min, max);
+  const kinds = rng.shuffle(SUPPORTED_MISSION_KINDS);
+  const regions = rng.shuffle(MISSION_REGIONS);
+  const out: MissionOffer[] = [];
+  for (let i = 0; i < count; i++) {
+    const kind = kinds[i % kinds.length];
+    const difficulty = generalDifficulty(c, rng);
+    out.push({
+      id: `op_${c.nextMissionSerial}`,
+      kind,
+      title: `${pick(rng, OPERATION_NAME_PARTS.first)} ${pick(rng, OPERATION_NAME_PARTS.second)} 작전`,
+      region: regions[i % regions.length],
+      difficulty,
+      story: false,
+      rewards: generalRewards(kind, difficulty),
+      threatOnIgnore: GENERAL_MISSIONS.threatOnIgnore[difficulty - 1],
+      seed: randSeed(rng),
+    });
+    c.nextMissionSerial += 1;
+  }
+  return out;
+}
+
+/** 일반 미션 난이도 [잠정]: 스토리 진행 3챕터마다 +1, 30% 확률 +1, 위협도 6 이상이면 +1 (1~3) */
+function generalDifficulty(c: CampaignState, rng: Rng): 1 | 2 | 3 {
+  let d = 1 + Math.floor(c.storyProgress / 3);
+  if (rng.next() < 0.3) d += 1;
+  if (c.threat >= 6) d += 1;
+  return Math.min(3, Math.max(1, d)) as 1 | 2 | 3;
+}
+
+export function generalRewards(kind: MissionKind, difficulty: 1 | 2 | 3): Partial<Record<MaterialId, number>> {
+  const base = GENERAL_MISSIONS.rewardsPerDifficulty[kind];
+  const out: Partial<Record<MaterialId, number>> = {};
+  for (const m of MATERIAL_IDS) {
+    const v = base[m];
+    if (v) out[m] = v * difficulty;
+  }
+  if (difficulty >= GENERAL_MISSIONS.coreAtDifficulty && (kind === 'capture' || kind === 'eliminate')) {
+    out.core = (out.core ?? 0) + 1;
+  }
+  return out;
+}
+
+// ─── 출격 ───────────────────────────────────────────────
+
+/**
+ * 미션을 고르고 분대를 출격시킨다. 일반 미션이면 나머지 일반 미션은 사라지고 그 threatOnIgnore 합만큼 위협도가 오른다.
+ * 고른 미션은 목록에서 빠지고 activeMission 에 저장된다. 결과는 applyMissionReport 로 반영한다.
+ * 분대: 1명 이상 squadSize 이하, 중복 없음, 모두 명단에 있고 출격 가능(ready).
+ */
+export function chooseMission(
+  campaign: CampaignState,
+  missionId: string,
+  squadIds: readonly string[],
+): MetaResult<{ launch: RunLaunch; threatDelta: number }> {
+  if (campaign.activeMission) return { ok: false, error: 'mission_in_progress' };
+  const offer = campaign.missions.find((m) => m.id === missionId);
+  if (!offer) return { ok: false, error: 'unknown_mission' };
+  if (squadIds.length < 1 || squadIds.length > campaign.squadSize || new Set(squadIds).size !== squadIds.length) {
+    return { ok: false, error: 'invalid_squad' };
+  }
+  for (const id of squadIds) {
+    const s = campaign.roster.find((x) => x.id === id);
+    if (!s) return { ok: false, error: 'unknown_soldier' };
+    if (s.status !== 'ready') return { ok: false, error: 'soldier_unavailable' };
+  }
+  const c = structuredClone(campaign);
+  let threatDelta = 0;
+  if (!offer.story) {
+    const ignored = c.missions.filter((m) => !m.story && m.id !== missionId);
+    threatDelta = ignored.reduce((sum, m) => sum + m.threatOnIgnore, 0);
+    c.threat += threatDelta;
+    c.missions = c.missions.filter((m) => m.story);
+  } else {
+    c.missions = c.missions.filter((m) => m.id !== missionId);
+  }
+  c.activeMission = { offer: structuredClone(offer), squadIds: squadIds.slice() };
+  const launch: RunLaunch = {
+    mission: structuredClone(offer),
+    squad: squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)),
+    threat: c.threat,
+  };
+  return { ok: true, campaign: c, launch, threatDelta };
+}
+
+/**
+ * 런 도중 새로고침 등으로 결과 보고 없이 기지로 돌아왔을 때 쓴다. 전원 무사 귀환한 철수로 처리한다 [잠정].
+ */
+export function abandonActiveMission(campaign: CampaignState): MetaResult<{ debrief: MissionDebrief }> {
+  const active = campaign.activeMission;
+  if (!active) return { ok: false, error: 'no_active_mission' };
+  return applyMissionReport(campaign, {
+    missionId: active.offer.id,
+    outcome: 'aborted',
+    soldiers: active.squadIds.map((id) => ({ id, outcome: 'ok', kills: 0, damageTaken: 0, downedCount: 0 })),
+    materialsGained: {},
+    timeSec: 0,
+  });
+}
+
+// ─── 결과 반영 ───────────────────────────────────────────
+
+function cleanCount(n: number): number {
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+}
+
+export function woundDuration(r: SoldierRunResult): number {
+  const raw = 1 + cleanCount(r.downedCount) + Math.floor(cleanCount(r.damageTaken) / WOUND.damagePerMission);
+  return Math.min(WOUND.max, Math.max(WOUND.min, raw));
+}
+
+/**
+ * 작전 결과를 캠페인에 반영한다. 같은 보고는 한 번만 반영된다(activeMission 이 비워진다).
+ * - 출격하지 않은 부상 대원은 회복이 1 진행된다.
+ * - 전사(kia): 명단에서 삭제(경험치·계급·능력 소실), 추모 명단 등록, 장착 장비 분실.
+ * - 생존: 출격 수·처치 수, 경험치(처치 상한 + 결과 보너스), 부상 기간, 진급(작전당 1계급).
+ * - 자원: 성공이면 미션 보상 + 수거 자원, 철수면 수거 자원만, 전멸이면 없음.
+ * - 위협도: 철수·전멸 시 상승. 스토리 미션 성공이면 스토리 진행. 연구 1 진행. 미션 목록 갱신.
+ */
+export function applyMissionReport(campaign: CampaignState, report: MissionReport): MetaResult<{ debrief: MissionDebrief }> {
+  const active = campaign.activeMission;
+  if (!active) return { ok: false, error: 'no_active_mission' };
+  if (report.missionId !== active.offer.id) return { ok: false, error: 'mission_mismatch' };
+  const reportIds = report.soldiers.map((r) => r.id);
+  if (
+    reportIds.length !== active.squadIds.length ||
+    new Set(reportIds).size !== reportIds.length ||
+    !reportIds.every((id) => active.squadIds.includes(id) && campaign.roster.some((s) => s.id === id))
+  ) {
+    return { ok: false, error: 'report_mismatch' };
+  }
+
+  const c = structuredClone(campaign);
+  const offer = active.offer;
+  c.missionsFlown += 1;
+  const missionNumber = c.missionsFlown;
+  const debrief: MissionDebrief = {
+    missionId: offer.id,
+    title: offer.title,
+    outcome: report.outcome,
+    xpGained: {},
+    promotions: [],
+    kia: [],
+    wounded: [],
+    recovered: [],
+    materials: {},
+    lostItems: [],
+    researchCompleted: null,
+    threatDelta: 0,
+    storyAdvanced: false,
+    campaignComplete: false,
+  };
+
+  // 1) 출격하지 않은 부상 대원 회복
+  for (const s of c.roster) {
+    if (active.squadIds.includes(s.id) || s.status !== 'wounded') continue;
+    s.woundMissions = Math.max(0, s.woundMissions - 1);
+    if (s.woundMissions === 0) {
+      s.status = 'ready';
+      debrief.recovered.push(s.id);
+    }
+  }
+
+  // 2) 전사자 먼저 처리한다(이후 병과 배정 가중치가 생존 명단 기준이 되도록)
+  for (const r of report.soldiers) {
+    if (r.outcome !== 'kia') continue;
+    const idx = c.roster.findIndex((s) => s.id === r.id);
+    const s = c.roster[idx];
+    const entry: MemorialEntry = {
+      id: s.id,
+      name: s.name,
+      classId: s.classId,
+      rank: s.rank,
+      kills: s.kills + cleanCount(r.kills),
+      missions: s.missions + 1,
+      missionId: offer.id,
+      missionTitle: offer.title,
+      missionNumber,
+    };
+    c.memorial.push(entry);
+    debrief.kia.push(entry);
+    debrief.lostItems.push(...countedLoadoutItems(s));
+    c.roster.splice(idx, 1);
+  }
+
+  // 3) 생존자: 기록, 경험치, 부상, 진급
+  for (const r of report.soldiers) {
+    if (r.outcome === 'kia') continue;
+    const s = c.roster.find((x) => x.id === r.id)!;
+    const kills = cleanCount(r.kills);
+    s.missions += 1;
+    s.kills += kills;
+    const xp = Math.min(kills, MISSION_XP.killCap) * MISSION_XP.perKill + MISSION_XP.bonus[report.outcome];
+    s.xp += xp;
+    debrief.xpGained[s.id] = xp;
+    if (r.outcome === 'wounded') {
+      s.status = 'wounded';
+      s.woundMissions = woundDuration(r);
+      debrief.wounded.push({ soldierId: s.id, missions: s.woundMissions });
+    }
+    const promo = promoteIfReady(c, s);
+    if (promo) debrief.promotions.push(promo);
+  }
+
+  // 4) 자원
+  const income: Partial<Record<MaterialId, number>> = {};
+  const addIncome = (src: Partial<Record<MaterialId, number>>): void => {
+    for (const m of MATERIAL_IDS) {
+      const v = cleanCount(src[m] ?? 0);
+      if (v > 0) income[m] = (income[m] ?? 0) + v;
+    }
+  };
+  if (report.outcome !== 'failed') addIncome(report.materialsGained);
+  if (report.outcome === 'success') addIncome(offer.rewards);
+  gain(c, income);
+  debrief.materials = income;
+
+  // 5) 위협도
+  const threatDelta = report.outcome === 'aborted' ? THREAT.onAborted : report.outcome === 'failed' ? THREAT.onFailed : 0;
+  c.threat += threatDelta;
+  debrief.threatDelta = threatDelta;
+
+  // 6) 스토리
+  if (offer.story && report.outcome === 'success') {
+    const def = STORY_MISSIONS.find((d) => d.chapterId === offer.chapterId);
+    if (def && def.number > c.storyProgress) {
+      c.storyProgress = def.number;
+      debrief.storyAdvanced = true;
+    }
+  }
+
+  // 7) 연구, 기록, 목록
+  debrief.researchCompleted = advanceResearch(c);
+  c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });
+  if (c.log.length > LOG_LIMIT) c.log.splice(0, c.log.length - LOG_LIMIT);
+  c.activeMission = null;
+  refreshMissions(c, false);
+  debrief.campaignComplete = campaignComplete(c);
+  return { ok: true, campaign: c, debrief };
+}

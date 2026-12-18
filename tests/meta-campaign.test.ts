@@ -1,0 +1,293 @@
+// 캠페인 생성, 신병 모집, 진급·능력, 장비, 제작, 연구, 분대 확장 규칙.
+import { describe, expect, it } from 'vitest';
+import { AIM, COMBAT_CLASSES, RANKS, RECRUIT, findClass } from '../src/content/classes';
+import { SUPPORTED_MISSION_KINDS, SQUAD_SIZE } from '../src/squad/contract';
+import {
+  chooseAbility,
+  classAssignmentWeights,
+  craft,
+  craftableItems,
+  dismissSoldier,
+  equip,
+  newCampaign,
+  pendingAbilityChoices,
+  recruit,
+  startResearch,
+  toDeployed,
+  upgradeSquadSize,
+  type CampaignState,
+} from '../src/meta';
+import { advanceResearch } from '../src/meta/equipment';
+import { promoteIfReady } from '../src/meta/promotion';
+import { err, ok, rich } from './meta-helpers';
+
+function withResearch(c: CampaignState, ...ids: string[]): CampaignState {
+  const out = structuredClone(c);
+  out.research.completed.push(...ids);
+  return out;
+}
+
+describe('새 캠페인', () => {
+  it('같은 시드는 같은 캠페인, 다른 시드는 다른 명단', () => {
+    expect(JSON.stringify(newCampaign(42))).toBe(JSON.stringify(newCampaign(42)));
+    expect(newCampaign(42).roster.map((s) => s.name)).not.toEqual(newCampaign(43).roster.map((s) => s.name));
+  });
+
+  it('신병 6~8명, 모두 병과 없음·계급 0·재래식 장비·조준 범위 안', () => {
+    const sizes = new Set<number>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const c = newCampaign(seed);
+      sizes.add(c.roster.length);
+      expect(c.roster.length).toBeGreaterThanOrEqual(RECRUIT.initialRoster[0]);
+      expect(c.roster.length).toBeLessThanOrEqual(RECRUIT.initialRoster[1]);
+      expect(new Set(c.roster.map((s) => s.id)).size).toBe(c.roster.length);
+      for (const s of c.roster) {
+        expect(s).toMatchObject({ classId: 'rookie', rank: 0, xp: 0, status: 'ready', abilities: [] });
+        expect(s.loadout).toEqual({ weaponTier: 'conventional', armor: 'armor_basic', items: [] });
+        expect(s.aim).toBeGreaterThanOrEqual(AIM.recruitMin);
+        expect(s.aim).toBeLessThanOrEqual(AIM.recruitMax);
+      }
+    }
+    expect(sizes.size).toBeGreaterThan(1);
+  });
+
+  it('분대 4칸, 위협도 0, 미션 목록 = 스토리 1 + 일반 2~3 (지원 종류 안)', () => {
+    const c = newCampaign(7);
+    expect(c.squadSize).toBe(SQUAD_SIZE.initial);
+    expect(c.threat).toBe(0);
+    const story = c.missions.filter((m) => m.story);
+    const general = c.missions.filter((m) => !m.story);
+    expect(story).toHaveLength(1);
+    expect(story[0].chapterId).toBe('ch1-first-signal');
+    expect(general.length).toBeGreaterThanOrEqual(2);
+    expect(general.length).toBeLessThanOrEqual(3);
+    for (const m of general) {
+      expect(SUPPORTED_MISSION_KINDS).toContain(m.kind);
+      expect(m.threatOnIgnore).toBeGreaterThan(0);
+    }
+    expect(new Set(general.map((m) => m.region)).size).toBe(general.length);
+  });
+
+  it('rosterSize 옵션', () => {
+    expect(newCampaign(1, { rosterSize: 3 }).roster).toHaveLength(3);
+  });
+});
+
+describe('병영: 신병 모집·해고', () => {
+  it('모집은 자원을 쓰고 신병을 더한다. 입력은 바뀌지 않는다', () => {
+    const c = newCampaign(5);
+    const before = JSON.stringify(c);
+    const r = ok(recruit(c));
+    expect(JSON.stringify(c)).toBe(before);
+    expect(r.campaign.roster).toHaveLength(c.roster.length + 1);
+    expect(r.soldier.classId).toBe('rookie');
+    expect(r.campaign.materials.sample).toBe(c.materials.sample - (RECRUIT.cost.sample ?? 0));
+  });
+
+  it('자원 부족·명단 가득', () => {
+    const c = newCampaign(5);
+    c.materials.sample = 0;
+    expect(err(recruit(c))).toBe('not_enough_materials');
+    const full = rich(newCampaign(5, { rosterSize: RECRUIT.rosterMax }));
+    expect(err(recruit(full))).toBe('roster_full');
+  });
+
+  it('해고하면 장비가 재고로 돌아온다', () => {
+    let c = newCampaign(5);
+    const id = c.roster[0].id;
+    c = ok(equip(c, id, 'item', 'grenade')).campaign;
+    expect(c.inventory.grenade).toBe(1);
+    c = ok(dismissSoldier(c, id)).campaign;
+    expect(c.roster.some((s) => s.id === id)).toBe(false);
+    expect(c.inventory.grenade).toBe(2);
+    expect(c.memorial).toHaveLength(0);
+  });
+});
+
+describe('진급', () => {
+  it('경험치가 기준을 넘으면 진급, 첫 진급에 전투 병과 배정, 조준 상승', () => {
+    const c = newCampaign(11);
+    const s = c.roster[0];
+    s.xp = RANKS[1].xp - 1;
+    expect(promoteIfReady(c, s)).toBeNull();
+    s.xp = RANKS[1].xp;
+    const aim0 = s.aim;
+    const n = promoteIfReady(c, s)!;
+    expect(s.rank).toBe(1);
+    expect(COMBAT_CLASSES).toContain(s.classId);
+    expect(n.assignedClass).toBe(s.classId);
+    const [lo, hi] = findClass(s.classId).aimGainPerRank;
+    expect(s.aim - aim0).toBeGreaterThanOrEqual(lo);
+    expect(s.aim - aim0).toBeLessThanOrEqual(hi);
+    expect(n).toMatchObject({ fromRank: 0, toRank: 1, aimGain: s.aim - aim0 });
+  });
+
+  it('작전당 1계급만 오르고, 조준은 상한 100', () => {
+    const c = newCampaign(11);
+    const s = c.roster[0];
+    s.xp = 100000;
+    s.aim = 99;
+    promoteIfReady(c, s);
+    expect(s.rank).toBe(1);
+    expect(s.aim).toBe(AIM.cap);
+    promoteIfReady(c, s, 10);
+    expect(s.rank).toBe(5);
+    expect(promoteIfReady(c, s, 10)).toBeNull();
+  });
+
+  it('적은 병과에 가중: 가중치와 실제 배정 분포', () => {
+    const c = newCampaign(3, { rosterSize: 8 });
+    c.roster.slice(0, 4).forEach((s) => (s.classId = 'assault'));
+    c.roster[4].classId = 'heavy';
+    const w = classAssignmentWeights(c.roster);
+    expect(w.assault).toBeLessThan(w.heavy);
+    expect(w.heavy).toBeLessThan(w.sniper);
+    expect(w.sniper).toBe(w.support);
+
+    const counts: Record<string, number> = {};
+    for (let seed = 0; seed < 400; seed++) {
+      const k = structuredClone(c);
+      k.seed = seed;
+      const s = k.roster[7];
+      s.xp = RANKS[1].xp;
+      promoteIfReady(k, s);
+      counts[s.classId] = (counts[s.classId] ?? 0) + 1;
+    }
+    expect(counts.assault ?? 0).toBeLessThan(counts.sniper ?? 0);
+    expect(counts.assault ?? 0).toBeLessThan(counts.support ?? 0);
+  });
+
+  it('계급마다 능력 2택 1', () => {
+    let c = newCampaign(11);
+    const s = c.roster[0];
+    s.xp = RANKS[2].xp;
+    promoteIfReady(c, s, 2);
+    expect(s.rank).toBe(2);
+    const opts = pendingAbilityChoices(s);
+    expect(opts).toHaveLength(2);
+    expect(opts.every((a) => a.rank === 1 && a.classId === s.classId)).toBe(true);
+    expect(err(chooseAbility(c, s.id, 'not_an_ability'))).toBe('invalid_ability');
+    c = ok(chooseAbility(c, s.id, opts[1].id)).campaign;
+    const next = pendingAbilityChoices(c.roster[0]);
+    expect(next.every((a) => a.rank === 2)).toBe(true);
+    // 다른 계급의 능력은 고를 수 없다
+    expect(err(chooseAbility(c, s.id, opts[0].id))).toBe('invalid_ability');
+    c = ok(chooseAbility(c, s.id, next[0].id)).campaign;
+    expect(c.roster[0].abilities).toEqual([opts[1].id, next[0].id]);
+    expect(err(chooseAbility(c, s.id, next[1].id))).toBe('no_pending_ability');
+    expect(err(chooseAbility(c, 'nobody', next[1].id))).toBe('unknown_soldier');
+  });
+});
+
+describe('장비', () => {
+  it('소형 장비: 재고에서 꺼내고, 교체하면 이전 장비가 재고로', () => {
+    let c = newCampaign(2);
+    const id = c.roster[0].id;
+    c = ok(equip(c, id, 'item', 'medkit')).campaign;
+    expect(c.roster[0].loadout.items).toEqual(['medkit']);
+    expect(c.inventory.medkit).toBeUndefined();
+    c = ok(equip(c, id, 'item', 'grenade')).campaign;
+    expect(c.roster[0].loadout.items).toEqual(['grenade']);
+    expect(c.inventory).toEqual({ medkit: 1, grenade: 1 });
+    c = ok(equip(c, id, 'item', null)).campaign;
+    expect(c.roster[0].loadout.items).toEqual([]);
+    expect(c.inventory).toEqual({ medkit: 1, grenade: 2 });
+  });
+
+  it('장착한 장비는 다른 대원이 쓸 수 없다 (재고 수량)', () => {
+    let c = newCampaign(2);
+    c = ok(equip(c, c.roster[0].id, 'item', 'medkit')).campaign;
+    expect(err(equip(c, c.roster[1].id, 'item', 'medkit'))).toBe('out_of_stock');
+  });
+
+  it('칸·종류·해금 검사', () => {
+    const c = newCampaign(2);
+    const id = c.roster[0].id;
+    expect(err(equip(c, id, 'item', 'armor_reinforced'))).toBe('wrong_slot');
+    expect(err(equip(c, id, 'armor', 'medkit'))).toBe('wrong_slot');
+    expect(err(equip(c, id, 'item', 'nothing'))).toBe('unknown_item');
+    expect(err(equip(c, id, 'item', 'medkit', 1))).toBe('invalid_slot_index');
+    expect(err(equip(c, id, 'weapon', 'plasma'))).toBe('wrong_slot');
+    expect(err(equip(c, id, 'weapon', 'laser'))).toBe('locked');
+    expect(err(equip(c, 'ghost', 'weapon', 'laser'))).toBe('unknown_soldier');
+  });
+
+  it('무기 단계: 연구 → 제작 → 장착, 재래식으로 바꾸면 재고 반환', () => {
+    let c = rich(newCampaign(2));
+    const id = c.roster[0].id;
+    expect(err(craft(c, 'weapon_laser'))).toBe('locked');
+    c = withResearch(c, 'research_laser');
+    expect(err(equip(c, id, 'weapon', 'laser'))).toBe('out_of_stock');
+    c = ok(craft(c, 'weapon_laser')).campaign;
+    c = ok(equip(c, id, 'weapon', 'laser')).campaign;
+    expect(c.roster[0].loadout.weaponTier).toBe('laser');
+    expect(toDeployed(c.roster[0]).loadout.weaponTier).toBe('laser');
+    expect(c.inventory.weapon_laser).toBeUndefined();
+    c = ok(equip(c, id, 'weapon', null)).campaign;
+    expect(c.roster[0].loadout.weaponTier).toBe('conventional');
+    expect(c.inventory.weapon_laser).toBe(1);
+  });
+
+  it('방어구: 연구 후 제작·장착, 기본 방탄복으로 되돌리면 재고 반환', () => {
+    let c = withResearch(rich(newCampaign(2)), 'research_reinforced_armor');
+    const id = c.roster[0].id;
+    c = ok(craft(c, 'armor_reinforced', 2)).campaign;
+    expect(c.inventory.armor_reinforced).toBe(2);
+    c = ok(equip(c, id, 'armor', 'armor_reinforced')).campaign;
+    expect(c.inventory.armor_reinforced).toBe(1);
+    c = ok(equip(c, id, 'armor', null)).campaign;
+    expect(c.roster[0].loadout.armor).toBe('armor_basic');
+    expect(c.inventory.armor_reinforced).toBe(2);
+  });
+});
+
+describe('정비소·연구실·훈련 시설', () => {
+  it('제작은 자원을 수량만큼 쓴다', () => {
+    const c = newCampaign(2);
+    c.materials = { sample: 25, alloy: 0, core: 0 };
+    expect(err(craft(c, 'medkit', 2))).toBe('not_enough_materials');
+    const r = ok(craft(c, 'grenade', 2));
+    expect(r.campaign.materials.sample).toBe(5);
+    expect(r.campaign.inventory.grenade).toBe(4);
+    expect(err(craft(c, 'armor_basic'))).toBe('unknown_item');
+    expect(craftableItems(c).map((i) => i.id)).not.toContain('weapon_laser');
+  });
+
+  it('연구: 비용 선지불, 한 번에 하나, 스토리·선행 조건, 작전마다 진행', () => {
+    let c = rich(newCampaign(2));
+    expect(err(startResearch(c, 'research_laser'))).toBe('locked'); // 스토리 2 필요
+    c = ok(startResearch(c, 'research_optics')).campaign;
+    expect(c.materials.sample).toBe(9999 - 30);
+    expect(err(startResearch(c, 'research_reinforced_armor'))).toBe('research_busy');
+    const k = structuredClone(c);
+    expect(advanceResearch(k)).toBe('research_optics'); // 1작전짜리
+    expect(k.research).toEqual({ completed: ['research_optics'], active: null });
+    expect(err(startResearch(k, 'research_optics'))).toBe('research_done');
+    expect(craftableItems(k).map((i) => i.id)).toContain('scope');
+
+    let p = rich(newCampaign(2));
+    p.storyProgress = 3;
+    expect(err(startResearch(p, 'research_pulse'))).toBe('locked'); // 레이저 선행
+    p = withResearch(p, 'research_laser');
+    p = ok(startResearch(p, 'research_pulse')).campaign;
+    expect(advanceResearch(p)).toBeNull();
+    expect(advanceResearch(p)).toBeNull();
+    expect(advanceResearch(p)).toBe('research_pulse');
+  });
+
+  it('분대 확장 4 → 5 → 6: 자원 + 계급 조건', () => {
+    let c = rich(newCampaign(2));
+    expect(err(upgradeSquadSize(c))).toBe('rank_requirement');
+    c.roster[0].rank = 2;
+    const poor = structuredClone(c);
+    poor.materials = { sample: 0, alloy: 0, core: 0 };
+    expect(err(upgradeSquadSize(poor))).toBe('not_enough_materials');
+    c = ok(upgradeSquadSize(c)).campaign;
+    expect(c.squadSize).toBe(5);
+    expect(err(upgradeSquadSize(c))).toBe('rank_requirement'); // II 는 4계급
+    c.roster[0].rank = 4;
+    const r = ok(upgradeSquadSize(c));
+    expect(r.size).toBe(6);
+    expect(err(upgradeSquadSize(r.campaign))).toBe('squad_size_max');
+  });
+});

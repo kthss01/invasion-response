@@ -1,0 +1,166 @@
+// 캠페인(기지) 상태 타입. 저장 대상이므로 JSON 으로 직렬화할 수 있는 값만 둔다.
+// 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
+import type {
+  ClassId,
+  MaterialId,
+  MissionOffer,
+  MissionReport,
+  RankIndex,
+  SoldierRecord,
+} from '../squad/contract';
+
+/** 추모 명단 항목. 전사한 대원은 명단에서 빠지고 이 기록만 남는다. */
+export interface MemorialEntry {
+  id: string;
+  name: string;
+  classId: ClassId;
+  rank: RankIndex;
+  kills: number;
+  /** 전사한 작전을 포함한 출격 수 */
+  missions: number;
+  /** 전사한 작전 */
+  missionId: string;
+  missionTitle: string;
+  /** 캠페인에서 몇 번째 작전이었는가 (1부터) */
+  missionNumber: number;
+}
+
+export interface ResearchProgress {
+  id: string;
+  /** 지금까지 진행된 작전 수 */
+  progress: number;
+}
+
+/** 출격 중인 작전. 결과 보고를 한 번만 반영하기 위해 저장한다. */
+export interface ActiveMission {
+  offer: MissionOffer;
+  squadIds: string[];
+}
+
+export interface MissionLogEntry {
+  missionNumber: number;
+  missionId: string;
+  title: string;
+  story: boolean;
+  outcome: MissionReport['outcome'];
+  kia: number;
+}
+
+export interface CampaignState {
+  /** 캠페인 시드. 모든 무작위(이름, 조준, 병과 배정, 미션 생성)는 이 시드와 rngCounter 로 정해진다. */
+  seed: number;
+  /** 무작위를 쓸 때마다 1씩 오른다 */
+  rngCounter: number;
+  /** 대원 ID 일련번호 */
+  nextSoldierSerial: number;
+  /** 일반 미션 ID 일련번호 */
+  nextMissionSerial: number;
+  materials: Record<MaterialId, number>;
+  roster: SoldierRecord[];
+  memorial: MemorialEntry[];
+  /** 장착하지 않은 장비 재고 (장비 ID → 수량). 기본 지급 장비는 세지 않는다. */
+  inventory: Record<string, number>;
+  research: { completed: string[]; active: ResearchProgress | null };
+  /** 출격 가능한 분대 인원 (4 → 5 → 6) */
+  squadSize: number;
+  threat: number;
+  /** 성공한 스토리 챕터 수 (0~7) */
+  storyProgress: number;
+  /** 작전실 미션 목록 */
+  missions: MissionOffer[];
+  activeMission: ActiveMission | null;
+  /** 지금까지 치른 작전 수 */
+  missionsFlown: number;
+  log: MissionLogEntry[];
+  /**
+   * 불러올 때 알 수 없는 ID 를 지우지 않고 격리한 곳 (ADR-003). 예: "item:old_gun" → 2.
+   * 콘텐츠가 바뀌어 사라진 장비·연구를 나중에 매핑할 수 있도록 남긴다.
+   */
+  quarantine: Record<string, number>;
+}
+
+/** 규칙 위반 코드. 화면은 META_ERROR_TEXT 로 한국어 문구를 보여준다. */
+export type MetaError =
+  | 'unknown_soldier'
+  | 'not_enough_materials'
+  | 'roster_full'
+  | 'no_pending_ability'
+  | 'invalid_ability'
+  | 'unknown_item'
+  | 'wrong_slot'
+  | 'out_of_stock'
+  | 'locked'
+  | 'invalid_slot_index'
+  | 'research_busy'
+  | 'research_done'
+  | 'squad_size_max'
+  | 'rank_requirement'
+  | 'unknown_mission'
+  | 'mission_in_progress'
+  | 'no_active_mission'
+  | 'mission_mismatch'
+  | 'report_mismatch'
+  | 'invalid_squad'
+  | 'soldier_unavailable'
+  | 'mission_unplayable';
+
+export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
+
+export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
+  unknown_soldier: '대원을 찾을 수 없습니다.',
+  not_enough_materials: '자원이 부족합니다.',
+  roster_full: '명단이 가득 찼습니다.',
+  no_pending_ability: '고를 능력이 없습니다.',
+  invalid_ability: '이 계급에서 고를 수 없는 능력입니다.',
+  unknown_item: '알 수 없는 장비입니다.',
+  wrong_slot: '이 칸에 장착할 수 없는 장비입니다.',
+  out_of_stock: '재고가 없습니다.',
+  locked: '아직 연구하지 않았거나 조건을 갖추지 못했습니다.',
+  invalid_slot_index: '없는 장비 칸입니다.',
+  research_busy: '이미 다른 연구를 진행 중입니다.',
+  research_done: '이미 완료한 연구입니다.',
+  squad_size_max: '분대가 이미 최대 인원입니다.',
+  rank_requirement: '필요한 계급의 대원이 없습니다.',
+  unknown_mission: '미션을 찾을 수 없습니다.',
+  mission_in_progress: '이미 출격 중인 작전이 있습니다.',
+  no_active_mission: '출격 중인 작전이 없습니다.',
+  mission_mismatch: '출격한 작전과 결과 보고가 다릅니다.',
+  report_mismatch: '결과 보고의 대원이 출격 분대와 다릅니다.',
+  invalid_squad: '분대 구성이 올바르지 않습니다.',
+  soldier_unavailable: '출격할 수 없는 대원이 있습니다.',
+  mission_unplayable: '아직 준비 중인 작전입니다.',
+};
+
+/** 진급 알림 (디브리핑용) */
+export interface PromotionNotice {
+  soldierId: string;
+  fromRank: RankIndex;
+  toRank: RankIndex;
+  aimGain: number;
+  /** 첫 진급에서 배정된 병과 */
+  assignedClass?: ClassId;
+}
+
+/** applyMissionReport 가 함께 돌려주는 디브리핑 요약 */
+export interface MissionDebrief {
+  missionId: string;
+  title: string;
+  outcome: MissionReport['outcome'];
+  /** 대원별 얻은 경험치 (생존자만) */
+  xpGained: Record<string, number>;
+  promotions: PromotionNotice[];
+  /** 이번 작전의 전사자 */
+  kia: MemorialEntry[];
+  /** 부상으로 귀환한 대원과 회복까지 남은 작전 수 */
+  wounded: { soldierId: string; missions: number }[];
+  /** 이번에 회복한 대원 */
+  recovered: string[];
+  /** 기지에 들어온 자원 합계 (성공 보상 + 수거 자원) */
+  materials: Partial<Record<MaterialId, number>>;
+  /** 잃은 장비 (전사자 장착분). 기본 지급 장비는 포함하지 않는다. */
+  lostItems: string[];
+  researchCompleted: string | null;
+  threatDelta: number;
+  storyAdvanced: boolean;
+  campaignComplete: boolean;
+}

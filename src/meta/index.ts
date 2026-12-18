@@ -1,0 +1,85 @@
+// 분대 메타(기지·미션·저장) 공개 API. 기지 화면(작업 C)과 app.ts(작업 A 통합)는 이 파일만 가져다 쓴다.
+// 규칙 함수는 입력 캠페인을 바꾸지 않고, 성공하면 { ok: true, campaign: 새 상태, ... }, 실패하면 { ok: false, error } 를 돌려준다.
+import type { CampaignState } from './types';
+import { createCampaignSavePort } from './storage';
+import type { CampaignSavePort, SaveResult } from './storage';
+import type { LoadResult } from './save';
+
+export type {
+  ActiveMission,
+  CampaignState,
+  MemorialEntry,
+  MetaError,
+  MetaResult,
+  MissionDebrief,
+  MissionLogEntry,
+  PromotionNotice,
+  ResearchProgress,
+} from './types';
+export { META_ERROR_TEXT } from './types';
+
+// 캠페인·명단
+export { newCampaign, recruit, dismissSoldier, findSoldier, toDeployed, canAfford, MATERIAL_IDS } from './campaign';
+export type { NewCampaignOptions } from './campaign';
+
+// 진급
+export {
+  chooseAbility,
+  pendingAbilityChoices,
+  pendingAbilityRanks,
+  nextRankXp,
+  classAssignmentWeights,
+  MISSION_XP,
+  MAX_PROMOTIONS_PER_MISSION,
+} from './promotion';
+
+// 장비·제작·연구·분대 확장
+export {
+  equip,
+  craft,
+  craftableItems,
+  itemUnlocked,
+  weaponTierUnlocked,
+  startResearch,
+  listResearch,
+  researchState,
+  upgradeSquadSize,
+  nextSquadUpgrade,
+  squadUpgradeRankMet,
+  squadUpgradeRankName,
+} from './equipment';
+export type { EquipSlot, ResearchState } from './equipment';
+
+// 미션
+export {
+  listMissions,
+  nextStoryMission,
+  campaignComplete,
+  chooseMission,
+  applyMissionReport,
+  abandonActiveMission,
+  woundDuration,
+  WOUND,
+} from './missions';
+
+// 저장
+export { SCHEMA_VERSION, CONTENT_VERSION, SAVE_KEY, BACKUP_KEY, MIGRATIONS, parseSave, serializeSave, validateCampaign } from './save';
+export type { LoadResult, SaveFileV1 } from './save';
+export { createCampaignSavePort } from './storage';
+export type { CampaignSavePort, SaveResult, SavePortOptions, StorageLike } from './storage';
+
+let defaultPort: CampaignSavePort | null = null;
+function port(): CampaignSavePort {
+  defaultPort ??= createCampaignSavePort();
+  return defaultPort;
+}
+
+/** 브라우저 저장소에 캠페인 저장 (작전 결과 반영 직후, 기지 행동 직후에 부른다. 매 프레임 호출 금지) */
+export function save(campaign: CampaignState, savePort: CampaignSavePort = port()): SaveResult {
+  return savePort.save(campaign);
+}
+
+/** 브라우저 저장소에서 캠페인 불러오기. status 별 처리: success / missing(새 캠페인) / invalid·futureVersion(경고 후 선택) / unavailable */
+export function load(savePort: CampaignSavePort = port()): LoadResult {
+  return savePort.load();
+}
