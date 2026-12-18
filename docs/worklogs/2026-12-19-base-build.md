@@ -63,7 +63,7 @@
 
 ## 통합 (다른 세션 요청)
 
-- **squad-meta**(캠페인 상태·저장 소유): `CampaignState.base: BaseLayout` 추가, 새 캠페인에서 `newBaseLayout(c.seed)`, 저장 마이그레이션에서 없으면 `newBaseLayout(seed)`, 있으면 `parseBaseLayout(raw, quarantineKeys)`. 자금(또는 임시 규칙의 시료)·재료 차감과 `BuildContext` 조립, 하루 경과 때 `advanceDays(c.base, n)` + `refund` 더하기, `researchStaffing`·`engineeringStaffing` 사용, 장교 훈련 과제 조건에 `facilityEffects().officerSchool`, 월간 유지비에 `facilityEffects().upkeep`.
+- **squad-meta: 완료 (main 2a3f3e1)**. `CampaignState.base`, `src/meta/base.ts`의 `excavateCell`·`buildFacility`·`cancelBaseJob`·`dismantleFacility`·`buildContext`·`advanceCampaignDays`, 저장 형식 4(과도기 시설을 완공 상태로 옮김). 자금은 06 임시 규칙(시료 1:1). 월 유지비와 위성 용량은 아직 쓰는 규칙이 없다. 요청했던 내용: `CampaignState.base: BaseLayout` 추가, 새 캠페인에서 `newBaseLayout(c.seed)`, 저장 마이그레이션에서 없으면 `newBaseLayout(seed)`, 있으면 `parseBaseLayout(raw, quarantineKeys)`. 자금(또는 임시 규칙의 시료)·재료 차감과 `BuildContext` 조립, 하루 경과 때 `advanceDays(c.base, n)` + `refund` 더하기, `researchStaffing`·`engineeringStaffing` 사용, 장교 훈련 과제 조건에 `facilityEffects().officerSchool`, 월간 유지비에 `facilityEffects().upkeep`.
 - **alien-theme-dev**(기지 화면 소유): `renderHub`의 `.xs-grid` 자리에 `createHubGrid(c.base, { onCell })`를 넣는다. 완공 시설은 해당 탭으로 가고, 나머지는 `BaseBuildScreen`을 열어 `screen.select({ floor, col })`로 그 칸을 선택한다. `close`에서 지휘실로 돌아온다. 위젯을 쓰기 전까지는 `toBaseLayoutView(c.base)`로 기존 DOM 격자에 넣어도 된다.
 
 ## 검증
@@ -86,8 +86,8 @@
 
 ## 남은 일·문제
 
-- 캠페인 상태·저장 연결(squad-meta), 기지 화면 메뉴 연결(alien-theme-dev)은 요청만 했다. 연결 전에는 목업(`__sl.baseBuildMock()`)으로만 볼 수 있다.
-- 캠페인에 아직 **자금**이 없다. 06의 임시 규칙(자금 = 시료 1:1)을 쓸지, 04의 자금 도입을 기다릴지는 squad-meta가 정한다.
+- 캠페인 상태·저장은 squad-meta가 연결했다(2a3f3e1). 기지 화면 메뉴 연결(alien-theme-dev)은 남았다. 그 전에는 목업(`__sl.baseBuildMock()`)으로만 볼 수 있다.
+- 저장 형식 3 → 4 마이그레이션은 과도기 시설을 전력 조건 없이 놓는다. 그래서 시설이 3~4개인 저장은 여유 전력이 −3 ~ −8로 시작할 수 있다. 이때는 소비 시설 건설이 막히고 발전실만 지을 수 있다(squad-meta에 알림).
 - 개량 공방 `foundry:construction`(건설 기간 −20%, 급속 건설 ×2 비용·×0.5 기간)은 아직 없다. 05·06이 구현되면 `quoteBuild`에 배수 입력을 더한다.
 - 시설 유지비는 합계만 낸다. 월간 협약 보고에서 빼는 일은 전략층 시계가 생긴 뒤에 한다.
 - 화면: 시설별 실내 소품은 단순 실루엣이다. 공작동 크레인을 "진행 중 주문이 있을 때만" 움직이는 연출(06 9절)은 제작 상태가 연결되면 넣는다.
