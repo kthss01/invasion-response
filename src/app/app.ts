@@ -8,6 +8,15 @@ import { setMoveInput, step } from '../simulation/simulation';
 import { createRunState, type RunState } from '../simulation/state';
 import { Input } from './input';
 
+/** 성능 계측 기록 (검증 훅에서만 활성화). 단위 ms. */
+export interface FrameMetrics {
+  frame: number[]; // rAF 간격
+  sim: number[]; // 프레임당 시뮬레이션 시간
+  tick: number[]; // 틱 1회 시간
+  render: number[]; // 렌더 + HUD 시간
+  droppedFrames: number; // 최대 스텝 제한에 걸린 프레임 수
+}
+
 /** 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다. */
 export type AppMode = 'title' | 'run' | 'paused' | 'result';
 
@@ -16,6 +25,7 @@ const MAX_STEPS = 5; // 한 프레임 최대 고정 스텝 수 (docs/architectur
 
 export class App {
   mode: AppMode = 'title';
+  metrics: FrameMetrics | null = null;
   state: RunState | null = null;
   private renderer: Renderer;
   private ui: Ui;
@@ -154,6 +164,8 @@ export class App {
   }
 
   private frame(now: number): void {
+    const m = this.metrics;
+    if (m && this.lastTime) m.frame.push(now - this.lastTime);
     const real = this.lastTime ? Math.min((now - this.lastTime) / 1000, MAX_FRAME) : 0;
     this.lastTime = now;
     this.clock += real;
@@ -165,10 +177,17 @@ export class App {
       const dt = state.balance.run.fixedDt;
       this.accumulator += real;
       let steps = 0;
+      const simStart = m ? performance.now() : 0;
       while (this.accumulator >= dt && steps < MAX_STEPS && state.phase === 'playing') {
+        const t0 = m ? performance.now() : 0;
         step(state);
+        if (m) m.tick.push(performance.now() - t0);
         this.accumulator -= dt;
         steps++;
+      }
+      if (m) {
+        m.sim.push(performance.now() - simStart);
+        if (steps >= MAX_STEPS && this.accumulator >= dt) m.droppedFrames++;
       }
       // 처리하지 못한 시간은 버린다 (고부하·선택 단계 진입 시 누적 방지)
       if (steps >= MAX_STEPS || state.phase !== 'playing') this.accumulator %= dt;
@@ -177,7 +196,9 @@ export class App {
       this.renderer.updateEffects(real);
     }
 
+    const r0 = m ? performance.now() : 0;
     this.renderer.render(this.state, this.clock);
+    if (m) m.render.push(performance.now() - r0);
     requestAnimationFrame((t) => this.frame(t));
   }
 

@@ -23,7 +23,34 @@
 - 목표: GitHub Pages
 - 예정 주소: https://kthss01.github.io/survivors-lab/
 - Pages 배포 소스: GitHub Actions (2026-12-18 사용자 설정 완료 통보).
-- 현재 상태: 초기 문서 구축 완료. Claude Code에서 실제 빌드·배포 workflow 구현 및 배포 결과 검증 예정.
+- 현재 상태: v0.1.0 기본 게임 구현 및 Actions 배포 구성 완료(Claude Code, 2026-12-18). 검증 상세는 [개발 작업 기록](docs/worklogs/2026-12-18-claude-dev.md) 참고.
+
+## 플레이 방법 (v0.1.0, 주제 미정 프로토타입)
+
+- 이동: `W` `A` `S` `D` 또는 방향키. 공격은 자동이다.
+- 레벨업: `1` `2` `3` 또는 클릭으로 강화 하나 선택
+- 일시정지: `Esc` / `P`. 창이 포커스를 잃으면 자동으로 일시정지된다.
+- 목표: 5:00에 나타나는 보스를 6:00 전에 쓰러뜨리면 승리. HP가 0이 되거나 6:00이 지나면 패배.
+- 수치와 이름은 모두 기획 초안의 임시값이다([기획 초안](docs/design/00-design-brief.md)).
+
+## 개발
+
+Node 24(`.nvmrc`)와 npm을 사용한다. 기술 구조는 [기술 설계](docs/architecture/README.md)를 따른다.
+
+| 명령 | 설명 |
+| --- | --- |
+| `npm ci` | 의존성 설치 |
+| `npm run dev` | 개발 서버 (검증 훅 `window.__sl` 포함) |
+| `npm test` | 단위·통합 테스트 (Vitest) |
+| `npm run validate:content` | 밸런스 데이터 검증 |
+| `npm run build` | 타입 검사 + 배포 빌드 (`dist/`) |
+| `npm run build:e2e` | 검증 훅 포함 E2E 전용 빌드 (`dist-e2e/`, 배포하지 않음) |
+| `node scripts/serve.mjs dist 4173` | 빌드를 `/survivors-lab/` 하위 경로로 서빙 |
+| `npm run smoke -- <URL>` | 배포 빌드 또는 실제 주소 브라우저 스모크 테스트 (Chrome 필요) |
+| `npm run test:e2e -- <URL>` | E2E 빌드 전체 흐름 테스트 |
+| `npm run perf -- <URL>` | E2E 빌드 성능 측정 (적 250/500/1000) |
+
+소스 구조: `src/content`(수치·문자열 데이터) → `src/simulation`(순수 게임 규칙, 고정 60Hz) → `src/presentation`(Canvas 렌더러·DOM UI), `src/app`(루프·입력·화면 전환), `src/core`(RNG·공간 해시).
 
 ## 작업 시작 전 읽을 문서
 

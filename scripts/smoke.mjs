@@ -47,6 +47,34 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 check('재개', !(await page.getByRole('heading', { name: '일시정지' }).isVisible()));
 
+// --play: 사람처럼 키보드로 일정 시간 플레이 (원을 그리며 이동, 레벨업은 1번 선택)
+const playIdx = process.argv.indexOf('--play');
+if (playIdx > 0) {
+  const seconds = Number(process.argv[playIdx + 1] ?? 60);
+  const dirs = [['KeyD'], ['KeyD', 'KeyS'], ['KeyS'], ['KeyS', 'KeyA'], ['KeyA'], ['KeyA', 'KeyW'], ['KeyW'], ['KeyW', 'KeyD']];
+  let levelUps = 0;
+  const end = Date.now() + seconds * 1000;
+  let i = 0;
+  while (Date.now() < end) {
+    if (await page.locator('.card').first().isVisible().catch(() => false)) {
+      await page.waitForTimeout(200);
+      await page.keyboard.press('Digit1');
+      levelUps++;
+      continue;
+    }
+    if (await page.getByRole('heading', { name: /승리|패배/ }).isVisible()) break;
+    const keys = dirs[i++ % dirs.length];
+    for (const k of keys) await page.keyboard.down(k);
+    await page.waitForTimeout(700);
+    for (const k of keys) await page.keyboard.up(k);
+  }
+  const kills = await page.locator('.side div').first().textContent();
+  const xp = await page.locator('.bar.xp .label').textContent();
+  check('키보드 플레이: 적 처치', /처치 [1-9]/.test(kills), kills);
+  check('키보드 플레이: 레벨업 선택', levelUps > 0, `선택 ${levelUps}회, ${xp}`);
+  await shot('played');
+}
+
 // 새로고침 후에도 정상 로딩
 await page.reload({ waitUntil: 'load' });
 check('새로고침 후 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
