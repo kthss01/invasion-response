@@ -44,6 +44,12 @@ const suitPixels = () =>
     return n;
   });
 const agentVisible = async () => {
+  // 분대 주위 적이 대원을 가리면 측정이 흔들린다(분대 인원만큼 적 생성이 늘었다). 측정 영역의 적만 치운다.
+  await page.evaluate(() => {
+    const s = window.__sl.app.state;
+    for (const e of s.enemies) if (e.kind !== 'boss' && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 120) e.alive = false;
+  });
+  await page.waitForTimeout(120);
   const withSquad = await suitPixels();
   await page.evaluate(() => (window.__sl.app.squadPreview = []));
   await page.waitForTimeout(120);
@@ -188,12 +194,15 @@ await page.evaluate(() => {
 await page.waitForTimeout(150);
 await shot('telegraph');
 
-// 보스 처치 → 승리
+// 보스 처치 → 후송 지점 개방 → 탈출 → 승리 (설계 8절: 목표 → 탈출)
 await page.evaluate(() => {
   const s = window.__sl.app.state;
   window.__sl.tank();
   s.boss.hp = 1;
 });
+await page.waitForFunction(() => window.__sl.app.state.extraction !== null, null, { timeout: 10000 });
+check('보스 처치 후 후송 지점 개방, 아직 종료 아님', await page.evaluate(() => window.__sl.app.mode === 'run' && window.__sl.app.state.extraction.cause === 'objective'));
+await page.evaluate(() => window.__sl.toExtraction());
 await page.waitForFunction(() => window.__sl.app.mode === 'result', null, { timeout: 10000 });
 s = await snap();
 check('QA-07 보스 처치 시 승리 결과', s.outcome?.result === 'victory' && (await visible('임무 성공')));

@@ -34,26 +34,42 @@ function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
   ctx.fillText(text, x, y);
 }
 
+function extractionLabel(state: RunState): string {
+  return state.extraction?.cause === 'abort' ? '후송 지점 (철수)' : '후송 지점';
+}
+
+/** 후송 지점 바닥 표시 (점선 원 + 착륙판 + 표지) */
+function drawEvacPad(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, open: boolean, text: string, time: number): void {
+  const pulse = 0.5 + 0.5 * Math.sin(time * 3);
+  circle(ctx, x, y, r);
+  ctx.fillStyle = open ? `rgba(108, 240, 138, ${0.1 + 0.08 * pulse})` : 'rgba(150, 160, 175, 0.06)';
+  ctx.fill();
+  ctx.setLineDash([10, 8]);
+  ctx.lineDashOffset = -time * 20;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = open ? EXTRACT : 'rgba(150, 160, 175, 0.5)';
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 바닥 판과 중앙 표지 (스프라이트가 없으면 점선 원만으로 충분하다)
+  drawExtraSprite(ctx, 'evacPad', x, y, { alpha: open ? 0.8 : 0.6 });
+  drawExtraSprite(ctx, 'evacBeacon', x, y, { frame: open ? 1 : 0 });
+  label(ctx, text, x, y - r - 14, open ? EXTRACT : '#98a2b5');
+}
+
 export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   const o = state.objective;
   ctx.save();
+  // 후송 지점: 회수 목표는 처음부터 보이고(닫힘), 다른 목표는 열린 뒤(목표 달성·철수)에 나타난다
+  const open = state.extraction;
   if (o.kind === 'recover') {
     const ex = o.extraction;
-    const pulse = 0.5 + 0.5 * Math.sin(time * 3);
-    circle(ctx, ex.x, ex.y, ex.radius);
-    ctx.fillStyle = o.extractionOpen ? `rgba(108, 240, 138, ${0.1 + 0.08 * pulse})` : 'rgba(150, 160, 175, 0.06)';
-    ctx.fill();
-    ctx.setLineDash([10, 8]);
-    ctx.lineDashOffset = -time * 20;
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = o.extractionOpen ? EXTRACT : 'rgba(150, 160, 175, 0.5)';
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // 바닥 판과 중앙 표지 (스프라이트가 없으면 점선 원만으로 충분하다)
-    drawExtraSprite(ctx, 'evacPad', ex.x, ex.y, { alpha: o.extractionOpen ? 0.8 : 0.6 });
-    drawExtraSprite(ctx, 'evacBeacon', ex.x, ex.y, { frame: o.extractionOpen ? 1 : 0 });
+    const isOpen = o.extractionOpen || open !== null;
     const waiting = o.collected >= o.debris.length ? '후송기 도착 대기' : '잔해 회수 후 개방';
-    label(ctx, o.extractionOpen ? '후송 지점' : `후송 지점 (${waiting})`, ex.x, ex.y - ex.radius - 14, o.extractionOpen ? EXTRACT : '#98a2b5');
+    drawEvacPad(ctx, ex.x, ex.y, ex.radius, isOpen, isOpen ? extractionLabel(state) : `후송 지점 (${waiting})`, time);
+  } else if (open) {
+    drawEvacPad(ctx, open.x, open.y, open.radius, true, extractionLabel(state), time);
+  }
+  if (o.kind === 'recover') {
     for (let i = 0; i < o.debris.length; i++) {
       const d = o.debris[i];
       if (d.collected) continue;
@@ -263,8 +279,12 @@ export function drawObjectiveOver(ctx: CanvasRenderingContext2D, state: RunState
   drawEnemyShots(ctx, state, time);
   const o = state.objective;
   const p = state.player;
-  if (o.kind === 'capture' && o.target?.alive) {
-    drawElite(ctx, state, o.target, time);
+  if (o.kind === 'capture' && o.target?.alive) drawElite(ctx, state, o.target, time);
+  const ex = state.extraction;
+  if (ex) {
+    // 후송 지점이 열리면 화살표는 후송 지점 하나만 가리킨다
+    drawPointer(ctx, state, ex.x, ex.y, EXTRACT, ex.cause === 'abort' ? '철수' : '후송');
+  } else if (o.kind === 'capture' && o.target?.alive) {
     drawPointer(ctx, state, o.target.x, o.target.y, GOAL, ELITE_NAME);
   } else if (o.kind === 'recover') {
     if (o.collected >= o.debris.length) {

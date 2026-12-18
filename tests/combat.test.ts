@@ -4,7 +4,7 @@ import { damageEnemy, scaledDamage } from '../src/simulation/combat';
 import { countNormalAlive } from '../src/simulation/enemies';
 import { playerSpeed, setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState } from '../src/simulation/state';
-import { addEnemy, noFire, quietRun, run } from './helpers';
+import { addEnemy, noFire, quietRun, run, soldier, squadRun } from './helpers';
 
 describe('분대 이동 (QA-02)', () => {
   it('대각선 입력은 길이 1로 보정되어 직선과 같은 속도로 이동한다', () => {
@@ -29,7 +29,7 @@ describe('적 생성 (QA-03, QA-05)', () => {
   it('첫 구간은 초당 1마리 추격형만 화면 밖에서 생성한다', () => {
     const b = structuredClone(BALANCE);
     noFire(b); // 처치로 수가 줄지 않게
-    const s = createRunState(7, b);
+    const s = squadRun(b, [soldier()], 7); // 1인 분대 = 미션 규모 보정 없음
     run(s, 10);
     expect(s.enemies.length).toBeGreaterThanOrEqual(9);
     expect(s.enemies.length).toBeLessThanOrEqual(10);

@@ -104,6 +104,12 @@ export function validateBalance(b: Balance): string[] {
     num(`squadWeapons.${id}.heatSpreadMul`, sw.heatSpreadMul, { gt: 0 });
   }
   for (const [k, v] of Object.entries(b.grenade)) num(`grenade.${k}`, v, { gt: 0 });
+  for (const [k, v] of Object.entries(b.extraction)) num(`extraction.${k}`, v, { gt: 0 });
+  if (b.extraction.distMax < b.extraction.distMin) errors.push('extraction.distMax < distMin');
+  num('missionScale.perExtraSoldier', b.missionScale.perExtraSoldier, { min: 0 });
+  num('missionScale.perThreat', b.missionScale.perThreat, { min: 0 });
+  if (b.missionScale.difficultyHp.length !== 3) errors.push('missionScale.difficultyHp: 난이도 1~3 세 값이 아님');
+  b.missionScale.difficultyHp.forEach((v, i) => num(`missionScale.difficultyHp[${i}]`, v, { gt: 0 }));
   for (const [id, t] of Object.entries(b.weaponTiers)) {
     for (const k of ['damageMul', 'cooldownMul', 'speedMul'] as const) num(`weaponTiers.${id}.${k}`, t[k], { gt: 0 });
   }

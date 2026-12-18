@@ -9,9 +9,14 @@ import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
+import { defaultSquad, storyLaunch } from '../src/simulation/launch';
 import { createRunState, type RunState } from '../src/simulation/state';
 
 const SEEDS = Number(process.env.SEEDS ?? 10);
+/** 분대 인원(신병)과 위협도 */
+const SQUAD = Number(process.env.SQUAD ?? 4);
+const THREAT = Number(process.env.THREAT ?? 0);
+const RESCUE = process.env.RESCUE !== '0';
 const AVOID = Number(process.env.AVOID ?? 100);
 const BOSS_RING = Number(process.env.BOSS_RING ?? 95);
 
@@ -90,7 +95,15 @@ function objectiveBot(s: RunState): void {
   const o = s.objective;
   let goal: { x: number; y: number; stopAt: number; orbit?: number } | null = null;
   let avoidWeight = AVOID_WEIGHT;
-  if (o.kind === 'recover') {
+  // 쓰러진 대원이 있으면 먼저 데리러 간다 (RESCUE=0 이면 끔: 구조 효과 비교용)
+  const downed = RESCUE ? s.squad.find((m) => m.state === 'downed') : undefined;
+  if (downed) {
+    goal = { x: downed.x, y: downed.y, stopAt: 0 };
+    avoidWeight = AVOID_WEIGHT * 0.3;
+  } else if (s.extraction) {
+    // 후송 지점이 열리면(목표 달성) 어떤 목표든 그리로 간다
+    goal = { x: s.extraction.x, y: s.extraction.y, stopAt: 0 };
+  } else if (o.kind === 'recover') {
     if (o.extractionOpen) goal = { x: o.extraction.x, y: o.extraction.y, stopAt: 0 };
     else {
       let bd = Infinity;
@@ -144,20 +157,20 @@ const HOLD_AVOID = Number(process.env.HOLD_AVOID ?? 0.1);
 function runChapter(chapter: ChapterDef): string {
   const objective = chapter.objective.kind !== 'survive';
   const rows: string[] = [
-    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, pickup=${makeBalance().player.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
+    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, squad=${SQUAD}, threat=${THREAT}, pickup=${makeBalance().player.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
     '',
-    '| 시드 | 결과 | 시간 | 레벨 | 처치 | 받은 피해 | 목표 진행 | 무기 | 패시브 |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| 시드 | 결과 | 시간 | 레벨 | 처치 | 받은 피해 | 귀환/전사 | 쓰러짐 | 목표 진행 | 무기 | 패시브 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   let wins = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const s = createRunState(seed, makeBalance(), chapter);
+    const s = createRunState(seed, makeBalance(), storyLaunch(chapter, seed, defaultSquad(SQUAD), THREAT));
     while (s.phase !== 'ended') {
       if (s.phase === 'levelup') {
         chooseUpgrade(s, 0);
         continue;
       }
-      if (objective) objectiveBot(s);
+      if (objective || s.extraction || s.squad.some((m) => m.state === 'downed')) objectiveBot(s);
       else bot(s);
       step(s);
       s.events.length = 0;
@@ -177,7 +190,7 @@ function runChapter(chapter: ChapterDef): string {
             ? `보스 HP ${Math.round(s.boss.hp)}`
             : '-';
     rows.push(
-      `| ${seed} | ${s.outcome?.result}/${s.outcome?.reason} | ${s.time.toFixed(1)} | ${s.level} | ${s.kills} | ${s.stats.damageTaken} | ${progress} | ${w.projectile}/${w.orbit}/${w.pulse} | ${p.speed}/${p.maxHp}/${p.might} |`,
+      `| ${seed} | ${s.outcome?.result}/${s.outcome?.reason} | ${s.time.toFixed(1)} | ${s.level} | ${s.kills} | ${s.stats.damageTaken} | ${s.squad.filter((m) => m.state === 'extracted').length}/${s.squad.filter((m) => m.state === 'dead').length} | ${s.squad.reduce((a, m) => a + m.downedCount, 0)} | ${progress} | ${w.projectile}/${w.orbit}/${w.pulse} | ${p.speed}/${p.maxHp}/${p.might} |`,
     );
   }
   rows.push('', `승리 ${wins}/${SEEDS}`);

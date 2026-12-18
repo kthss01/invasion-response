@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { checkOutcome } from '../src/simulation/boss';
+import { requestAbort } from '../src/simulation/objectives';
 import { damageEnemy } from '../src/simulation/combat';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
-import { noFire, quietRun, run, wipe } from './helpers';
+import { noFire, placeSquad, quietBalance, quietRun, run, soldier, squadRun, wipe } from './helpers';
 
 const HZ = 60;
 
@@ -62,14 +63,64 @@ describe('보스 등장 (QA-06)', () => {
 });
 
 describe('승패 (QA-07)', () => {
-  it('보스 처치 시 승리', () => {
+  it('보스 처치 → 후송 지점이 열리고, 분대가 들어가면 승리 (목표 → 탈출)', () => {
     const s = quietRun();
     s.tick = 300 * HZ - 1;
     step(s);
     damageEnemy(s, s.boss!, 1e9);
-    checkOutcome(s);
+    step(s);
+    expect(s.outcome).toBeNull();
+    const ex = s.extraction!;
+    expect(ex.cause).toBe('objective');
+    const d = Math.hypot(ex.x - s.player.x, ex.y - s.player.y);
+    expect(d).toBeGreaterThanOrEqual(BALANCE.extraction.distMin - 1e-6);
+    expect(d).toBeLessThanOrEqual(BALANCE.extraction.distMax + 1e-6);
+    placeSquad(s, ex.x + ex.radius, ex.y); // 경계 포함
+    step(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'boss' });
     expect(s.phase).toBe('ended');
+    expect(s.squad[0].state).toBe('extracted');
+  });
+
+  it('철수 요청: 목표 전에 후송 지점이 열리고, 들어가면 철수 패배(대원은 귀환)', () => {
+    const s = quietRun();
+    run(s, 1);
+    requestAbort(s);
+    const ex = s.extraction!;
+    expect(ex.cause).toBe('abort');
+    placeSquad(s, ex.x, ex.y);
+    step(s);
+    expect(s.outcome).toEqual({ result: 'defeat', reason: 'aborted' });
+    expect(s.squad[0].state).toBe('extracted');
+  });
+
+  it('탈출하면 업힌 대원은 귀환하고 남겨진 쓰러진 대원은 전사한다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a' }), soldier({ id: 'b' }), soldier({ id: 'c' })]);
+    const [a, b, c] = s.squad;
+    b.state = 'carried';
+    b.hp = 0;
+    b.carriedBy = 0;
+    a.carrying = 1;
+    c.state = 'downed';
+    c.hp = 0;
+    requestAbort(s);
+    const ex = s.extraction!;
+    placeSquad(s, ex.x, ex.y);
+    c.x = ex.x + 2000; // 쓰러진 대원은 멀리 남는다
+    step(s);
+    expect(s.outcome).toEqual({ result: 'defeat', reason: 'aborted' });
+    expect([a.state, b.state, c.state]).toEqual(['extracted', 'extracted', 'dead']);
+    expect(s.events.some((e) => e.type === 'squadExtracted' && e.survivors === 2 && e.left === 1)).toBe(true);
+  });
+
+  it('전멸하면 쓰러진 대원은 모두 전사한다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a' }), soldier({ id: 'b' })]);
+    s.squad[1].state = 'downed';
+    s.squad[1].hp = 0;
+    wipe(s);
+    step(s);
+    expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
+    expect(s.squad.map((m) => m.state)).toEqual(['dead', 'dead']);
   });
 
   it('활동 중인 대원이 없으면(전멸) 패배', () => {
@@ -99,12 +150,17 @@ describe('승패 (QA-07)', () => {
     expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
   });
 
-  it('제한 시간 마지막 틱의 보스 격파는 승리', () => {
+  it('제한 시간 마지막 틱에 보스를 격파하면, 시간 제한 없이 탈출을 기다린다', () => {
     const s = quietRun();
     s.tick = 360 * HZ - 1;
     s.time = 360 - 1 / HZ;
     s.bossSpawned = true;
     s.bossDefeated = true; // 이번 틱에 격파된 상황
+    step(s);
+    expect(s.outcome).toBeNull();
+    run(s, 30);
+    expect(s.outcome).toBeNull();
+    placeSquad(s, s.extraction!.x, s.extraction!.y);
     step(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'boss' });
   });

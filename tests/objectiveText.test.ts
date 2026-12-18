@@ -1,4 +1,5 @@
 // 목표 HUD 한 줄·알림·디브리핑 사유 문구 (DOM 없이 상태에서 계산)
+import { chooseUpgrade } from '../src/simulation/progression';
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
@@ -33,11 +34,14 @@ describe('목표 HUD 문구', () => {
 
   it('포획: 대기 → 무력화(보호막·진행률) → 확보 초', () => {
     const s = createRunState(1, quietBalance(), CHAPTERS[2]);
-    s.player.hp = s.player.maxHp = 1e9;
+    for (const m of s.squad) m.hp = m.maxHp = 1e9;
     s.weaponLevels.projectile = 0;
     const o = s.objective as CaptureObjectiveState;
     expect(objectiveLine(s).text).toContain('출현 대기 — 1:00');
-    while (!o.target) step(s);
+    while (!o.target) {
+      if (s.phase === 'levelup') chooseUpgrade(s, 0);
+      step(s);
+    }
     const t = o.target;
     const shield = o.def.shield!.max;
     expect(objectiveLine(s).text).toContain(`보호막 ${shield}`);

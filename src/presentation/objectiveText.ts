@@ -16,12 +16,14 @@ export interface ObjectiveLine {
 
 export function objectiveLine(state: RunState): ObjectiveLine {
   const o = state.objective;
+  // 철수 요청 중이면 목표보다 철수 안내가 먼저다
+  if (state.extraction?.cause === 'abort') return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
   switch (o.kind) {
     case 'survive': {
       const boss = state.boss;
       if (!boss) return { text: `목표: ${ENEMY_NAMES.boss} 제거 — ${formatClock(state.balance.run.bossTime)} 출현 예상`, progress: null };
       if (boss.alive) return { text: `목표: ${ENEMY_NAMES.boss} 제거`, progress: 1 - boss.hp / boss.maxHp };
-      return { text: `목표 달성: ${ENEMY_NAMES.boss} 제거`, progress: 1 };
+      return { text: `목표 달성: ${ENEMY_NAMES.boss} 제거 — 후송 지점으로 이동`, progress: 1 };
     }
     case 'recover': {
       const total = o.debris.length;
@@ -50,7 +52,7 @@ export function objectiveLine(state: RunState): ObjectiveLine {
       const secs = (o.holdTicks * state.balance.run.fixedDt).toFixed(1);
       const need = (o.holdTicksRequired * state.balance.run.fixedDt).toFixed(0);
       if (!o.captured) return { text: `목표: ${ELITE_NAME} 곁에서 확보 ${secs} / ${need}초`, progress: o.holdTicks / o.holdTicksRequired };
-      return { text: `목표 달성: ${ELITE_NAME} 확보`, progress: 1 };
+      return { text: `목표 달성: ${ELITE_NAME} 확보 — 후송 지점으로 이동`, progress: 1 };
     }
   }
 }
@@ -67,6 +69,14 @@ export function eventNotice(ev: GameEvent): string | null {
       return ev.text;
     case 'extractionOpen':
       return '잔해 회수 완료. 후송 지점이 열렸다 — 표시된 지점으로 이동하라.';
+    case 'extractionCalled':
+      return ev.cause === 'abort'
+        ? '철수 승인. 후송 지점으로 이동하라 — 쓰러진 대원을 두고 가면 전사한다.'
+        : '목표 달성. 후송 지점이 열렸다 — 쓰러진 대원을 업고 표시된 지점으로 이동하라.';
+    case 'soldierDowned':
+      return '대원이 쓰러졌다. 출혈 시간 안에 업어서 데려가라.';
+    case 'soldierKilled':
+      return '대원을 잃었다.';
     case 'eliteSpawned':
       return `${ELITE_NAME} 출현. 보호막을 벗기고 무력화하라. 처치하면 안 된다.`;
     case 'shieldBroken':
@@ -90,6 +100,7 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return `${ELITE_NAME}를 산 채로 확보했다.`;
     }
   }
-  if (outcome.reason === 'death') return '요원의 HP가 모두 소진되었다.';
-  return `제한 시간 ${formatClock(state.balance.run.timeLimit)} 안에 목표를 달성하지 못했다.`;
+  if (outcome.reason === 'death') return '분대가 전멸했다. 쓰러진 대원은 모두 전사했다.';
+  if (outcome.reason === 'aborted') return '목표를 달성하지 못하고 철수했다.';
+  return `제한 시간 ${formatClock(state.balance.run.timeLimit)} 안에 목표를 달성하지 못했다. 생존 대원은 강제 후송되었다.`;
 }

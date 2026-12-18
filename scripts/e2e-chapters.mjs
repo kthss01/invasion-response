@@ -141,6 +141,12 @@ await page.evaluate(() => {
   window.__sl.moveSquad(st.objective.target.x + 20, st.objective.target.y);
   sl.fastForwardAuto(6);
 });
+// 확보하면 후송 지점이 열린다 → 탈출해야 성공
+check('작전 3 확보 후 후송 지점 개방', await page.evaluate(() => window.__sl.app.state.objective.captured && window.__sl.app.state.extraction !== null && window.__sl.app.mode === 'run'));
+await page.evaluate(() => {
+  window.__sl.toExtraction();
+  window.__sl.fastForwardAuto(1 / 60);
+});
 await waitMode('result');
 await page.waitForTimeout(200);
 s = await snap();
@@ -152,6 +158,25 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 s = await snap();
 check('재도전 = 같은 작전 처음부터', s.mode === 'run' && s.chapter === 'ch3-hunt' && s.time < 1 && s.kills === 0, JSON.stringify({ chapter: s.chapter, time: s.time }));
+
+// ---------- 철수 (일시정지 중 X) ----------
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+await page.keyboard.press('KeyX');
+await page.waitForTimeout(150);
+s = await snap();
+check('철수 요청: 작전 재개 + 철수 후송 지점', s.mode === 'run' && s.extraction?.cause === 'abort', JSON.stringify(s.extraction));
+check('철수 목표 문구', /철수/.test(await goalText()));
+await page.evaluate(() => {
+  window.__sl.toExtraction();
+  window.__sl.fastForwardAuto(1 / 60);
+});
+await waitMode('result');
+await page.waitForTimeout(150);
+s = await snap();
+check('철수 = 작전 실패, 대원 귀환', s.outcome?.reason === 'aborted' && (await heading('작전 실패')) && s.squad.every((m) => m.state === 'extracted'), JSON.stringify(s.squad.map((m) => m.state)));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(300);
 
 // ---------- 실패 디브리핑 ----------
 await page.evaluate(() => window.__sl.wipe());

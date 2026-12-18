@@ -157,7 +157,6 @@ export function updateObjectiveSpawn(state: RunState): void {
  */
 export function updateObjective(state: RunState): void {
   const obj = state.objective;
-  const p = state.player;
   if (obj.kind === 'recover') {
     const r = obj.def.pickupRadius;
     for (const d of obj.debris) {
@@ -169,11 +168,6 @@ export function updateObjective(state: RunState): void {
     if (!obj.extractionOpen && obj.collected >= obj.debris.length && state.tick >= obj.extractionOpenTick) {
       obj.extractionOpen = true;
       state.events.push({ type: 'extractionOpen', x: obj.extraction.x, y: obj.extraction.y });
-    }
-    // 마지막 잔해를 주운 같은 틱에 후송 반경 안이면 바로 도착으로 본다.
-    const ex = obj.extraction;
-    if (obj.extractionOpen && !obj.extracted && distSq(p.x, p.y, ex.x, ex.y) <= ex.radius * ex.radius) {
-      obj.extracted = true;
     }
   } else if (obj.kind === 'capture') {
     const t = obj.target;
@@ -217,17 +211,71 @@ function updateElite(state: RunState, obj: CaptureObjectiveState, t: Enemy): voi
   if (n > 0) state.events.push({ type: 'eliteSummon', x: t.x, y: t.y, count: n });
 }
 
-/** 목표별 승리 조건 충족 여부. 생존은 보스 처치다. */
-export function objectiveComplete(state: RunState): boolean {
+/**
+ * 목표 달성 여부 (탈출 전). 생존(섬멸)은 지휘체 처치, 회수는 잔해 전부 수거 + 후송기 도착, 포획은 확보.
+ * 달성하면 후송 지점이 열리고, 탈출해야 작전 성공이다(설계 8절: 대부분 목표 → 탈출).
+ */
+export function objectiveAchieved(state: RunState): boolean {
   const obj = state.objective;
   switch (obj.kind) {
     case 'survive':
       return state.bossDefeated;
     case 'recover':
-      return obj.extracted;
+      return obj.extractionOpen;
     case 'capture':
       return obj.captured;
     default:
       return assertNever(obj);
   }
+}
+
+/** 작전 성공(목표 달성 후 탈출) 여부 */
+export function objectiveComplete(state: RunState): boolean {
+  return objectiveAchieved(state) && extracted(state);
+}
+
+/** 철수 요청 (명령). 후송 지점이 아직 없으면 연다. 목표 달성 후라면 이미 열려 있으므로 아무 일도 없다. */
+export function requestAbort(state: RunState): void {
+  if (state.outcome || state.abortRequested) return;
+  state.abortRequested = true;
+  if (!state.extraction) openExtraction(state, 'abort');
+}
+
+function openExtraction(state: RunState, cause: 'objective' | 'abort'): void {
+  const obj = state.objective;
+  let at: { x: number; y: number; radius: number };
+  if (obj.kind === 'recover') {
+    // 회수 목표는 처음부터 배치된 자기 후송 지점을 쓴다. 철수로 일찍 열려도 같은 자리다.
+    at = obj.extraction;
+  } else {
+    const e = state.balance.extraction;
+    const off = polar(state.objectiveRng, e.distMin, e.distMax);
+    at = { x: state.player.x + off.x, y: state.player.y + off.y, radius: e.radius };
+  }
+  state.extraction = { x: at.x, y: at.y, radius: at.radius, cause, openTick: state.tick };
+  // 회수 목표의 목표 달성 개방은 기존 extractionOpen 이벤트가 이미 알린다
+  if (!(obj.kind === 'recover' && cause === 'objective')) state.events.push({ type: 'extractionCalled', x: at.x, y: at.y, cause });
+}
+
+/** 분대 중심이 열린 후송 지점 반경 안(경계 포함)인가 */
+function extracted(state: RunState): boolean {
+  const ex = state.extraction;
+  if (!ex) return false;
+  const p = state.player;
+  return distSq(p.x, p.y, ex.x, ex.y) <= ex.radius * ex.radius;
+}
+
+/**
+ * 후송 지점: 목표를 달성하면 연다. 탈출 판정 자체는 승패 판정(checkOutcome)이 한다.
+ * 회수 목표의 기존 표시 필드(extracted)도 함께 맞춘다.
+ */
+export function updateExtraction(state: RunState): void {
+  if (!state.extraction && objectiveAchieved(state)) openExtraction(state, 'objective');
+  const obj = state.objective;
+  if (obj.kind === 'recover' && obj.extractionOpen && !obj.extracted && extracted(state)) obj.extracted = true;
+}
+
+/** 탈출 가능 상태에서 분대가 후송 지점에 들어왔는가 (철수 포함) */
+export function squadAtExtraction(state: RunState): boolean {
+  return extracted(state);
 }

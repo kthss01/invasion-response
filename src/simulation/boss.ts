@@ -1,7 +1,7 @@
 // 보스: 300초에 1회 등장, 추적 → 예고(방향 고정) → 돌진 → 추적 FSM.
 import { enemyTarget, spawnPoint } from './enemies';
-import { activeCount } from './squad';
-import { objectiveComplete } from './objectives';
+import { activeCount, finalizeSquad } from './squad';
+import { objectiveAchieved, squadAtExtraction } from './objectives';
 import { ticksPerSecond, type Enemy, type RunState, type VictoryReason } from './state';
 import type { ObjectiveKind } from '../content/chapters';
 
@@ -93,20 +93,24 @@ export function updateBoss(state: RunState, dt: number): void {
 const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured' };
 
 /**
- * 승패 판정. 같은 틱에 플레이어 사망과 목표 달성이 함께 일어나면 패배가 우선한다.
- * 제한 시간 마지막 틱의 목표 달성은 승리로 본다.
- * 목표 종류별 승리 조건: 생존 = 보스 처치, 회수 = 잔해 전부 회수 후 후송 지점 도착, 포획 = 제압 후 누적 확보.
+ * 승패 판정 (설계 6·8절). 같은 틱에 전멸과 탈출이 함께 일어나면 전멸(패배)이 우선한다.
+ * - 전멸: 활동 대원 0 → 패배('death')
+ * - 탈출: 후송 지점이 열린 뒤 분대 중심이 반경 안 → 목표를 달성했으면 승리, 철수로 연 지점이면 패배('aborted')
+ * - 제한 시간: 목표 달성 전에 시간이 다하면 패배('timeout', 생존 대원은 강제 후송). 목표를 달성한 뒤에는 시간 제한 없이 탈출을 기다린다.
+ * 목표 종류별 달성 조건: 생존 = 지휘체 처치, 회수 = 잔해 전부 회수 + 후송기 도착, 포획 = 제압 후 누적 확보.
  */
 export function checkOutcome(state: RunState): void {
   if (state.outcome) return;
   if (activeCount(state) === 0) {
-    // 전멸: 활동 중인 대원이 없다 (쓰러진 대원은 결과 보고에서 전사 처리)
     state.outcome = { result: 'defeat', reason: 'death' };
-  } else if (objectiveComplete(state)) {
-    state.outcome = { result: 'victory', reason: VICTORY_REASON[state.objective.kind] };
-  } else if (state.tick >= Math.round(state.balance.run.timeLimit * ticksPerSecond(state.balance))) {
+  } else if (squadAtExtraction(state)) {
+    state.outcome = objectiveAchieved(state)
+      ? { result: 'victory', reason: VICTORY_REASON[state.objective.kind] }
+      : { result: 'defeat', reason: 'aborted' };
+  } else if (!objectiveAchieved(state) && state.tick >= Math.round(state.balance.run.timeLimit * ticksPerSecond(state.balance))) {
     state.outcome = { result: 'defeat', reason: 'timeout' };
   }
+  if (state.outcome) finalizeSquad(state, state.outcome.reason === 'death');
   if (state.outcome) {
     state.phase = 'ended';
     state.levelUpChoices = [];

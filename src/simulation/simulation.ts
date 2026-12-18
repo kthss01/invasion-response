@@ -10,7 +10,7 @@ import {
 } from './enemies';
 import { attractGems, collectGems, openLevelUpIfPending } from './progression';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
-import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
+import { updateExtraction, updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
 import { squadSpeed, syncAnchor, updateSquadMovement, updateSquadStatus } from './squad';
 import { ticksPerSecond, type RunState } from './state';
@@ -68,6 +68,7 @@ export function step(state: RunState): void {
   attractGems(state, dt);
   collectGems(state, gemsAtStart);
   updateObjective(state);
+  updateExtraction(state);
   compact(state);
   syncAnchor(state);
 

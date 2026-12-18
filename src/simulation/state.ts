@@ -14,7 +14,7 @@ import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import type { ClassId, Loadout, RankIndex, RunLaunch, WeaponTier } from '../squad/contract';
-import { resolveLaunch } from './launch';
+import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createSoldier, syncAnchor } from './squad';
 
@@ -197,9 +197,22 @@ export interface XpGem {
 /** 승리 사유: boss(생존 목표), extracted(회수 후 후송), captured(포획 확보) */
 export type VictoryReason = 'boss' | 'extracted' | 'captured';
 
+/** 패배 사유: death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
+export type DefeatReason = 'death' | 'timeout' | 'aborted';
+
 export type Outcome =
   | { result: 'victory'; reason: VictoryReason }
-  | { result: 'defeat'; reason: 'death' | 'timeout' };
+  | { result: 'defeat'; reason: DefeatReason };
+
+/** 후송 지점 (모든 미션 공통). open 이후 분대 중심이 반경 안에 들어가면 탈출한다. */
+export interface ExtractionState {
+  x: number;
+  y: number;
+  radius: number;
+  /** 'objective' = 목표 달성으로 열림, 'abort' = 철수 요청으로 열림 */
+  cause: 'objective' | 'abort';
+  openTick: number;
+}
 
 export type GameEvent =
   | { type: 'enemyHit'; x: number; y: number; amount: number }
@@ -230,7 +243,9 @@ export type GameEvent =
   | { type: 'eliteSuppressed'; x: number; y: number }
   | { type: 'shieldBroken'; x: number; y: number }
   | { type: 'eliteSummon'; x: number; y: number; count: number }
-  | { type: 'runEnded'; outcome: Outcome };
+  | { type: 'runEnded'; outcome: Outcome }
+  | { type: 'extractionCalled'; x: number; y: number; cause: 'objective' | 'abort' }
+  | { type: 'squadExtracted'; survivors: number; left: number };
 
 export interface RunState {
   balance: Balance;
@@ -273,6 +288,10 @@ export interface RunState {
   bossDefeated: boolean;
   boss: Enemy | null;
   outcome: Outcome | null;
+  /** 열린 후송 지점 (목표 달성 또는 철수 요청 전에는 null) */
+  extraction: ExtractionState | null;
+  /** 철수 요청 여부 (명령: requestAbort) */
+  abortRequested: boolean;
   events: GameEvent[];
   nextId: number;
   hash: SpatialHash<Enemy>;
@@ -309,7 +328,7 @@ export function createRunState(
   const resolved = resolveLaunch(launch, seed);
   const run = resolved.launch;
   const chapter = chapterOverride ?? resolved.chapter;
-  const balance = resolveChapterBalance(baseBalance, chapter);
+  const balance = resolveMissionBalance(resolveChapterBalance(baseBalance, chapter), run);
   const p = balance.player;
   const objectiveRng = createObjectiveRng(seed);
   const state: RunState = {
@@ -356,6 +375,8 @@ export function createRunState(
     bossDefeated: false,
     boss: null,
     outcome: null,
+    extraction: null,
+    abortRequested: false,
     events: [],
     nextId: 1,
     hash: new SpatialHash<Enemy>(64),

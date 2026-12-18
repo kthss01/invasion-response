@@ -335,3 +335,29 @@ export function syncAnchor(state: RunState): void {
   state.player.hp = hp;
   state.player.maxHp = maxHp;
 }
+
+/**
+ * 작전 종료 시 대원 처리 (설계 6절).
+ * - 탈출·철수·시간 초과: 활동 대원과 업힌 대원은 귀환(extracted), 남겨진 쓰러진 대원은 전사(dead).
+ * - 전멸(wiped): 쓰러진 대원과 업힌 대원 모두 전사.
+ */
+export function finalizeSquad(state: RunState, wiped: boolean): void {
+  let survivors = 0;
+  let left = 0;
+  for (const s of state.squad) {
+    if (s.state === 'dead' || s.state === 'extracted') continue;
+    const home = !wiped && (s.state === 'active' || s.state === 'carried');
+    if (home) {
+      s.state = 'extracted';
+      survivors++;
+    } else {
+      s.state = 'dead';
+      s.hp = 0;
+      left++;
+      state.events.push({ type: 'soldierKilled', index: s.index, x: s.x, y: s.y });
+    }
+    s.carrying = -1;
+    s.carriedBy = -1;
+  }
+  if (!wiped) state.events.push({ type: 'squadExtracted', survivors, left });
+}

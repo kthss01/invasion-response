@@ -1,4 +1,5 @@
 // 원거리 사격 개체: 접근·유지 거리, 조준 예고(정지·방향 고정), 발사, 적 탄 피해·무적·상한, 생성 연결.
+import { chooseUpgrade } from '../src/simulation/progression';
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
@@ -122,9 +123,12 @@ describe('원거리 사격 개체', () => {
 
   it('생성 표의 spitter 가중치로 원거리 개체가 생성된다', () => {
     const s = createRunState(3, BALANCE, CHAPTERS[1]);
-    s.player.hp = s.player.maxHp = 1e9;
+    for (const m of s.squad) m.hp = m.maxHp = 1e9;
     s.weaponLevels.projectile = 0;
-    for (let i = 0; i < 150 * HZ; i++) step(s);
+    for (let i = 0; i < 150 * HZ; i++) {
+      if (s.phase === 'levelup') chooseUpgrade(s, 0);
+      step(s);
+    }
     expect(s.enemies.some((e) => e.ranged)).toBe(true);
   });
 

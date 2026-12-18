@@ -1,5 +1,6 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
 import { squadDrawStates } from './squadDraw';
+import { requestAbort } from '../simulation/objectives';
 import type { SoldierDrawState } from '../presentation/squadView';
 import { audio } from '../audio';
 import { BALANCE } from '../content/balance';
@@ -229,6 +230,13 @@ export class App {
     this.pause();
   }
 
+  /** 철수 요청 (작전 실패로 끝나지만 대원은 살린다). 일시정지 중이면 재개한다. */
+  requestAbort(): void {
+    if (!this.state || this.state.outcome) return;
+    requestAbort(this.state);
+    if (this.mode === 'paused') this.resume();
+  }
+
   /** 화면별 단축키. 처리했으면 true. */
   private handleKey(code: string): boolean {
     const isPauseKey = code === 'Escape' || code === 'KeyP';
@@ -268,6 +276,11 @@ export class App {
       case 'paused':
         if (isPauseKey) {
           this.resume();
+          return true;
+        }
+        // 철수 요청 (일시정지 중에만 받아 실수로 누르지 않게 한다). 후송 지점이 열리고 작전은 이어진다.
+        if (code === 'KeyX' && this.state && !this.state.outcome) {
+          this.requestAbort();
           return true;
         }
         return false;

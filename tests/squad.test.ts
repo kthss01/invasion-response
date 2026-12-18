@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
-import { storyLaunch } from '../src/simulation/launch';
+import { resolveMissionBalance, storyLaunch } from '../src/simulation/launch';
+import { requestAbort } from '../src/simulation/objectives';
+import { eventNotice, objectiveLine, outcomeReason } from '../src/presentation/objectiveText';
 import { formationOffset, squadSpeed } from '../src/simulation/squad';
 import { createRunState } from '../src/simulation/state';
 import { setMoveInput, step } from '../src/simulation/simulation';
@@ -371,5 +373,28 @@ describe('쓰러짐 → 업기 → 전사 (설계 6절)', () => {
     expect(s.outcome).toBeNull();
     down(s, 1);
     expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
+  });
+});
+
+describe('미션 규모 보정과 철수 문구 (작업 A-4)', () => {
+  it('분대 인원·위협도는 적 생성 속도를, 난이도는 적 HP 를 올린다', () => {
+    const m = BALANCE.missionScale;
+    const launch = storyLaunch(CHAPTERS[0], 1, [soldier({ id: 'a' }), soldier({ id: 'b' }), soldier({ id: 'c' })], 5);
+    launch.mission.difficulty = 3;
+    const b = resolveMissionBalance(BALANCE, launch);
+    const mul = (1 + m.perExtraSoldier * 2) * (1 + m.perThreat * 5);
+    BALANCE.spawn.schedule.forEach((seg, i) => expect(b.spawn.schedule[i].rate).toBeCloseTo(seg.rate * mul, 9));
+    expect(b.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * m.difficultyHp[2]));
+    expect(b.boss.hp).toBe(Math.round(BALANCE.boss.hp * m.difficultyHp[2]));
+    expect(BALANCE.spawn.schedule[0].rate).toBe(1); // 원본은 그대로
+    expect(resolveMissionBalance(BALANCE, storyLaunch(CHAPTERS[0], 1, [soldier()]))).toBe(BALANCE);
+  });
+
+  it('철수 중에는 목표 줄이 철수 안내로 바뀌고, 철수 사유 문구가 있다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier()]);
+    requestAbort(s);
+    expect(objectiveLine(s).text).toContain('철수');
+    expect(outcomeReason(s, { result: 'defeat', reason: 'aborted' })).toContain('철수');
+    expect(eventNotice({ type: 'extractionCalled', x: 0, y: 0, cause: 'abort' })).toContain('철수');
   });
 });

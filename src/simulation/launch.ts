@@ -2,7 +2,7 @@
 // 공통 계약: src/squad/contract.ts. 모든 수치·명칭은 [잠정]이다.
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
-import { BALANCE } from '../content/balance';
+import { BALANCE, type Balance } from '../content/balance';
 
 /** 작전 목표 종류 → 미션 종류 */
 export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
@@ -78,4 +78,24 @@ export function resolveLaunch(input: RunLaunch | ChapterDef | undefined, seed: n
     return { launch: input, chapter: missionChapter(input.mission) };
   }
   return { launch: storyLaunch(input, seed), chapter: input };
+}
+
+/**
+ * 미션 규모 보정 (balance.missionScale). 분대 인원·위협도로 적 생성 속도를, 난이도로 적 HP 를 올린다.
+ * 1인 분대·위협도 0·난이도 1이면 원본을 그대로 돌려준다(테스트·도구의 단일 대원 기준 유지).
+ */
+export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Balance {
+  const m = balance.missionScale;
+  const n = launch.squad.length;
+  const rateMul = (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * Math.max(0, launch.threat));
+  const hpMul = m.difficultyHp[Math.min(3, Math.max(1, launch.mission.difficulty)) - 1];
+  if (rateMul === 1 && hpMul === 1) return balance;
+  const b = structuredClone(balance);
+  for (const seg of b.spawn.schedule) seg.rate *= rateMul;
+  if (hpMul !== 1) {
+    for (const e of Object.values(b.enemies)) e.hp = Math.round(e.hp * hpMul);
+    for (const r of Object.values(b.ranged)) r.hp = Math.round(r.hp * hpMul);
+    b.boss.hp = Math.round(b.boss.hp * hpMul);
+  }
+  return b;
 }

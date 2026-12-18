@@ -206,6 +206,16 @@ export const BALANCE = {
    * 수류탄(소형 장비): 장착한 대원이 밀집 지점에 자동 투척. 사용 횟수는 장비 데이터(items.ts uses).
    * minCluster 이상 모인 곳만 노리고, 판단은 checkInterval 마다 한다. 폭발 처치는 무기 파편만 파괴(설계 5.2, 6단계 보고서에서 반영).
    */
+  /**
+   * 탈출 (설계 6·8절): 목표를 달성하거나 철수를 요청하면 후송 지점이 열리고, 분대 중심이 반경 안에 들어가면 탈출한다.
+   * 회수 목표는 자기 후송 지점(chapters.ts)을 쓰고, 나머지는 열리는 순간 분대 중심에서 이 거리 범위에 놓는다.
+   */
+  extraction: { distMin: 420, distMax: 600, radius: 80 },
+  /**
+   * 미션 규모 보정 [잠정]: 적 생성 속도 = 일정 × (1 + perExtraSoldier × (인원 − 1)) × (1 + perThreat × 위협도),
+   * 적 HP = 기본 × difficultyHp[난이도 − 1]. 일반 적 상한(spawn.maxActive)은 그대로다.
+   */
+  missionScale: { perExtraSoldier: 0.35, perThreat: 0.08, difficultyHp: [1, 1.15, 1.3] },
   grenade: { damage: 45, radius: 90, range: 320, minDistance: 70, speed: 380, minCluster: 5, checkInterval: 0.5, cooldown: 3 },
   /**
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).

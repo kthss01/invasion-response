@@ -160,16 +160,17 @@ describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', (
   // 아래 값은 분대 시뮬레이션의 결정성 회귀 검사용 새 기준값이다(근거: docs/worklogs 분대 작업 일지).
   // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
   const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
-    ['ch1', 1, 90, {}, '46b90234:258', 5400],
-    ['ch1', 5, 400, { tank: true, strong: true }, '1930ec45:504', 21449],
-    ['ch2', 7, 120, { tank: true }, 'a1313661:303', 7200],
-    ['ch3', 11, 200, { tank: true }, '4d379a55:450', 12000],
+    ['ch1', 1, 90, {}, 'e3f53372:287', 4669],
+    ['ch1', 5, 400, { tank: true, strong: true }, '444e8e9d:951', 21600],
+    ['ch2', 7, 120, { tank: true }, '72b486e9:294', 7200],
+    ['ch3', 11, 200, { tank: true }, '1a040fe0:397', 12000],
   ];
   const BY_ID: Record<string, ChapterDef> = { ch1: CHAPTERS[0], ch2: CHAPTERS[1], ch3: CHAPTERS[2] };
 
   it('챕터를 생략하면 덮어쓰기 없이 원본 밸런스 객체를 그대로 쓴다', () => {
     expect(resolveChapterBalance(BALANCE, CHAPTERS[0])).toBe(BALANCE);
-    const s = createRunState(1);
+    // 1인 분대·위협도 0·난이도 1이면 미션 규모 보정도 없다
+    const s = squadRun(BALANCE, [soldier()], 1, CHAPTERS[0]);
     expect(s.balance).toBe(BALANCE);
     expect(s.chapter).toBe(CHAPTERS[0]);
     expect(s.objective).toEqual({ kind: 'survive' });
@@ -443,6 +444,11 @@ describe('포획 목표', () => {
     expect(s.outcome).toBeNull();
     step(s);
     expect(obj.holdTicks).toBe(5 * HZ);
+    expect(obj.captured).toBe(true);
+    // 확보하면 후송 지점이 열리고, 탈출해야 승리
+    expect(s.outcome).toBeNull();
+    placeSquad(s, s.extraction!.x, s.extraction!.y);
+    step(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'captured' });
   });
 

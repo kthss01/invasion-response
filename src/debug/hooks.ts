@@ -42,6 +42,17 @@ export function installDebugHooks(app: App): void {
         damageSoldier(s, m, 1e12);
       }
     },
+    /** 철수 요청 (일시정지 중 X 키와 같다) */
+    abort(): void {
+      app.requestAbort();
+    },
+    /** 열린 후송 지점으로 분대를 옮긴다. 열려 있지 않으면 false */
+    toExtraction(): boolean {
+      const ex = app.state?.extraction;
+      if (!ex) return false;
+      hooks.moveSquad(ex.x, ex.y);
+      return true;
+    },
     /** 분대 중심과 대원들을 (x, y) 대형 위치로 즉시 옮긴다 */
     moveSquad(x: number, y: number): void {
       const s = app.state;
@@ -204,6 +215,7 @@ export function installDebugHooks(app: App): void {
         chapter: s.chapter.id,
         objective: objectiveSummary(s),
         radio: s.radio.log.map((m) => m.text),
+        extraction: s.extraction,
         squad: s.squad.map((m) => ({ id: m.id, classId: m.classId, state: m.state, hp: m.hp, maxHp: m.maxHp, kills: m.kills, carrying: m.carrying })),
       };
     },
