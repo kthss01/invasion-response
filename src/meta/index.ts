@@ -13,6 +13,8 @@ export type {
   MetaResult,
   BaseActionResult,
   FoundryJob,
+  UfoContactState,
+  InterceptorLoss,
   FoundryState,
   MissionDebrief,
   MissionLogEntry,
@@ -119,6 +121,20 @@ export {
   activeFoundryJobs,
 } from './foundry';
 export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
+
+// 요격기·비행체 접촉·공중전 결과 (04 4절)
+export {
+  startingInterceptors,
+  readyInterceptors,
+  alienStage,
+  ufoClassesAt,
+  contactSchedule,
+  activeContacts,
+  airLaunchFor,
+  applyAirReport,
+  crashSalvage,
+} from './air';
+export type { AirDebrief } from './air';
 export type { ResearchStatus, ResearchView } from './research';
 
 // 미션

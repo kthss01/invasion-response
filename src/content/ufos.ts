@@ -1,0 +1,70 @@
+// 전략층 비행체·격납고 데이터 (전략층 설계 04 4.2~4.11, 5.3). 모든 명칭과 수치는 [잠정].
+// 공중전 런 안의 비행체 수치(HP·탄막·웨이브)는 공중전 세션의 src/content/airWaves.ts 가 소유한다.
+// 여기에는 메타가 쓰는 것만 둔다: 등장 시기, 접촉 생성 빈도, 추락지 보상, 시작 요격기, 호출명.
+import type { UfoClass } from '../squad/contract';
+
+/** 1개월 = 30일 (전략층 시계 전 과도기, 04 8.3 CampaignHour 의 1개월 = 720시간과 같다) */
+export const DAYS_PER_MONTH = 30;
+
+/** 외계 진척 단계 상한 (04 5.3: 0~8) */
+export const ALIEN_STAGE_MAX = 8;
+
+/** 비행체 등장 시작 단계 (04 4.5 "등장" 열: 1개월~ = 단계 0). 지휘함(스토리)·위성 사냥선(조건부)은 일반 접촉으로 생기지 않는다 */
+export const UFO_FIRST_STAGE: Readonly<Partial<Record<UfoClass, number>>> = {
+  scoutSmall: 0,
+  scoutLarge: 1,
+  abductor: 2,
+  transport: 2,
+  warship: 4,
+};
+
+/** 비행체 표시명 (공중전 airWaves.ts 의 이름과 같다) */
+export const UFO_NAMES: Readonly<Record<UfoClass, string>> = {
+  scoutSmall: '소형 정찰선',
+  scoutLarge: '대형 정찰선',
+  abductor: '포획선',
+  transport: '수송선',
+  warship: '전투함',
+  command: '지휘함',
+  hunter: '위성 사냥선',
+};
+
+/**
+ * 접촉 생성 규칙 (04 3.6 "비행체 월 2~4기") [잠정].
+ * - 달마다 캠페인 시드와 월 번호로 접촉 수·날짜·등급을 정한다(rngCounter 를 쓰지 않아 다른 무작위와 섞이지 않는다).
+ * - 접촉 창: 탐지한 날부터 windowDays 일 동안 요격할 수 있다. 지나면 비행체가 사라지고 위협도가 오른다.
+ * - firstDayOfMonth: 달의 처음 며칠은 비워 둔다(캠페인 첫날 바로 접촉하지 않게).
+ */
+export const UFO_CONTACTS = {
+  perMonth: [2, 4] as const,
+  firstDayOfMonth: 3,
+  windowDays: 1,
+  threatOnEscape: 1,
+  threatOnShotDown: -1,
+} as const;
+
+/** 추락지 회수 미션 (04 4.11): 난이도, 성공 보상 재료, 비행체 부품(보존 100% 기준, salvageFrac 을 곱해 내림) */
+export interface CrashSiteDef {
+  difficulty: 1 | 2 | 3;
+  alloy: number;
+  parts: Readonly<Record<'craft:ufo-power' | 'craft:ufo-nav', number>>;
+}
+
+export const CRASH_SITES: Readonly<Record<UfoClass, CrashSiteDef>> = {
+  scoutSmall: { difficulty: 1, alloy: 10, parts: { 'craft:ufo-power': 2, 'craft:ufo-nav': 2 } },
+  scoutLarge: { difficulty: 1, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2 } },
+  abductor: { difficulty: 2, alloy: 20, parts: { 'craft:ufo-power': 4, 'craft:ufo-nav': 3 } },
+  transport: { difficulty: 2, alloy: 30, parts: { 'craft:ufo-power': 5, 'craft:ufo-nav': 3 } },
+  warship: { difficulty: 3, alloy: 35, parts: { 'craft:ufo-power': 6, 'craft:ufo-nav': 4 } },
+  command: { difficulty: 3, alloy: 50, parts: { 'craft:ufo-power': 8, 'craft:ufo-nav': 6 } },
+  hunter: { difficulty: 2, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2 } },
+};
+
+/** 시작 요격기 (04 4.3: 본부 격납고에 기본 요격기 2기, 4.6: 개체 편차 ±5%) */
+export const STARTING_INTERCEPTORS = { count: 2, hullType: 'interceptor', weaponPart: 'air-missile', variance: 0.05 } as const;
+
+/** 개량 공방 "격납고 정비 교범"(foundry:air-repair) 수리 기간 배율 (05 5.2: −30%) */
+export const AIR_REPAIR_FOUNDRY_MUL = 0.7;
+
+/** 요격기 호출명 (자체 목록, 04 4.6. "까마귀 2" 처럼 이름 + 번호) */
+export const CALLSIGNS: readonly string[] = ['까마귀', '칼날', '송골매', '번개', '창', '유성', '여우', '늑대', '물수리', '화살'];

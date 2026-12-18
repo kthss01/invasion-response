@@ -101,6 +101,15 @@ export interface MissionOffer {
   threatOnIgnore: number;
   /** 런 시드 */
   seed: number;
+  // ─ 아래는 전략층 선택 필드 (04 8.3, 추가만 한다. 없으면 기존 일반·스토리 미션) ─
+  /** 미션 출처. 'crash' = 공중전 격추로 생긴 추락지 회수 */
+  origin?: 'crash';
+  /** 추락지·착륙지의 비행체 등급 (적 구성과 보상) */
+  ufoClass?: UfoClass;
+  /** 대응 시한(캠페인 시각, 시간 단위 = 일 × 24). 이 시각이 지나면 목록에서 사라진다 */
+  expiresAtHour?: number;
+  /** 비행체 부품 보존 비율 (추락지 0.5, 전자 교란포 격추 1) */
+  salvageFrac?: number;
 }
 
 /** 캠페인 진행(훈련 과제·개량)이 런에 주는 보정. 모든 필드는 선택이고 없으면 보정 없음이다. */
@@ -232,6 +241,10 @@ export interface InterceptorRecord {
   status: InterceptorStatus;
   /** 수리·재무장 완료까지 남은 일수 */
   repairDays: number;
+  /** 요격정 처치 누계 (복무 기록 04 4.10, 선택 필드) */
+  escortKills?: number;
+  /** 받은 피해 누계 (복무 기록, 선택 필드) */
+  damageTaken?: number;
 }
 
 // ─── 공중전 런 입출력 (공중전 세션 추가, 2026-12-18) ───

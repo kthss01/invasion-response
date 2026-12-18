@@ -7,16 +7,17 @@ import { ABILITIES, MAX_RANK } from '../content/classes';
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
-import type { ClassId, CreditCategory, InterceptorRecord, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
+import type { ClassId, CreditCategory, InterceptorRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
+import { startingInterceptors } from './air';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
 import { parseBaseLayout } from './facilities';
-import type { CampaignState, MemorialEntry, MissionLogEntry } from './types';
+import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -24,7 +25,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -56,6 +57,12 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   3: (v3) => ({ ...v3, schemaVersion: 4, campaign: migrateBaseV4(v3.campaign as Json) }),
   // 4 → 5: 개량 공방 과제 (06 6절) — 빈 상태로 시작
   4: (v4) => ({ ...v4, schemaVersion: 5, campaign: { ...(v4.campaign as Json), foundry: { active: [], done: [] } } }),
+  // 5 → 6: 요격기·비행체 접촉 (04 4절) — 요격기가 없던 저장에는 시작 요격기 2기를 준다
+  5: (v5) => {
+    const c = v5.campaign as Json;
+    const interceptors = Array.isArray(c.interceptors) && c.interceptors.length > 0 ? c.interceptors : startingInterceptors(typeof c.seed === 'number' ? c.seed : 0);
+    return { ...v5, schemaVersion: 6, campaign: { ...c, interceptors, contacts: [], interceptorMemorial: [], ufosShotDown: 0 } };
+  },
 };
 
 /** 과도기 규칙에서 "있는" 것으로 보던 시설 가운데 규칙에 쓰이는 것 (놓는 순서) */
@@ -240,6 +247,13 @@ function validateOffer(v: unknown, path: string): MissionOffer {
     seed: count(o.seed, `${path}.seed`),
   };
   if (o.chapterId !== undefined) offer.chapterId = str(o.chapterId, `${path}.chapterId`);
+  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash'] as const, `${path}.origin`);
+  if (o.ufoClass !== undefined) offer.ufoClass = oneOf(o.ufoClass, UFO_CLASSES, `${path}.ufoClass`);
+  if (o.expiresAtHour !== undefined) offer.expiresAtHour = count(o.expiresAtHour, `${path}.expiresAtHour`);
+  if (o.salvageFrac !== undefined) {
+    offer.salvageFrac = num(o.salvageFrac, `${path}.salvageFrac`);
+    if (offer.salvageFrac < 0 || offer.salvageFrac > 1) fail(`${path}.salvageFrac`);
+  }
   return offer;
 }
 
@@ -305,7 +319,7 @@ function validateResearch(c: CampaignState, v: unknown, repaired: string[]): voi
 
 function validateInterceptor(v: unknown, path: string): InterceptorRecord {
   const o = obj(v, path);
-  return {
+  const rec: InterceptorRecord = {
     id: str(o.id, `${path}.id`),
     name: str(o.name, `${path}.name`),
     hullType: str(o.hullType, `${path}.hullType`),
@@ -319,6 +333,38 @@ function validateInterceptor(v: unknown, path: string): InterceptorRecord {
     sorties: count(o.sorties, `${path}.sorties`),
     status: oneOf(o.status, ['ready', 'repairing', 'rearming'] as const, `${path}.status`),
     repairDays: count(o.repairDays, `${path}.repairDays`),
+  };
+  if (o.escortKills !== undefined) rec.escortKills = count(o.escortKills, `${path}.escortKills`);
+  if (o.damageTaken !== undefined) rec.damageTaken = count(o.damageTaken, `${path}.damageTaken`);
+  return rec;
+}
+
+const UFO_CLASSES: readonly UfoClass[] = ['scoutSmall', 'scoutLarge', 'abductor', 'transport', 'warship', 'command', 'hunter'];
+
+function validateContact(v: unknown, path: string): UfoContactState {
+  const o = obj(v, path);
+  const bossHpFrac = num(o.bossHpFrac, `${path}.bossHpFrac`);
+  if (bossHpFrac < 0 || bossHpFrac > 1) fail(`${path}.bossHpFrac`);
+  return {
+    id: str(o.id, `${path}.id`),
+    ufoClass: oneOf(o.ufoClass, UFO_CLASSES, `${path}.ufoClass`),
+    bossHpFrac,
+    detectedDay: count(o.detectedDay, `${path}.detectedDay`),
+    endsDay: count(o.endsDay, `${path}.endsDay`),
+    engaged: bool(o.engaged, `${path}.engaged`),
+  };
+}
+
+function validateLoss(v: unknown, path: string): InterceptorLoss {
+  const o = obj(v, path);
+  return {
+    id: str(o.id, `${path}.id`),
+    name: str(o.name, `${path}.name`),
+    hullType: str(o.hullType, `${path}.hullType`),
+    sorties: count(o.sorties, `${path}.sorties`),
+    kills: count(o.kills, `${path}.kills`),
+    lostDay: count(o.lostDay, `${path}.lostDay`),
+    ufoClass: oneOf(o.ufoClass, UFO_CLASSES, `${path}.ufoClass`),
   };
 }
 
@@ -375,6 +421,9 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     staffing: validateStaffing(o.staffing),
     base: validBase,
     foundry: { active: [], done: [] },
+    contacts: arr(o.contacts, 'contacts').map((x, i) => validateContact(x, `contacts[${i}]`)),
+    interceptorMemorial: arr(o.interceptorMemorial, 'interceptorMemorial').map((x, i) => validateLoss(x, `interceptorMemorial[${i}]`)),
+    ufosShotDown: count(o.ufosShotDown, 'ufosShotDown'),
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),

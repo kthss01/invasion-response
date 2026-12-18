@@ -1,0 +1,192 @@
+// 요격기·비행체 접촉·공중전 결과 (04 4.2~4.11): 시작 요격기, 접촉 일정, 출격, 결과 반영, 추락지 미션, 저장
+import { describe, expect, it } from 'vitest';
+import { HULLS } from '../src/content/aircraft';
+import { CRASH_SITES, DAYS_PER_MONTH, UFO_CONTACTS } from '../src/content/ufos';
+import {
+  activeContacts,
+  airLaunchFor,
+  alienStage,
+  applyAirReport,
+  applyMissionReport,
+  chooseMission,
+  contactSchedule,
+  newCampaign,
+  parseSave,
+  passDays,
+  serializeSave,
+  startingInterceptors,
+  ufoClassesAt,
+} from '../src/meta';
+import type { CampaignState } from '../src/meta';
+import type { AirReport } from '../src/squad/contract';
+import { err, ok } from './meta-helpers';
+
+function withContact(c: CampaignState, ufoClass: 'scoutSmall' | 'abductor' = 'scoutSmall'): CampaignState {
+  const out = structuredClone(c);
+  out.contacts.push({ id: 'ufo_t', ufoClass, bossHpFrac: 1, detectedDay: out.day, endsDay: out.day + 1, engaged: false });
+  return out;
+}
+
+function report(c: CampaignState, over: Partial<AirReport> = {}): AirReport {
+  return {
+    contactId: 'ufo_t',
+    interceptorId: c.interceptors[0].id,
+    outcome: 'shotDown',
+    hullAfter: c.interceptors[0].hullMax,
+    bossHpFracAfter: 0,
+    escortKills: 12,
+    damageTaken: 0,
+    disruptorKill: false,
+    crashSite: { ufoClass: 'scoutSmall', missionKind: 'recover', expiresInHours: 48, salvageFrac: 0.5 },
+    timeSec: 70,
+    ...over,
+  };
+}
+
+describe('요격기와 접촉 생성', () => {
+  it('새 캠페인은 기본 요격기 2기 (등급 값 ±5%, 호출명), 시드가 같으면 같다', () => {
+    const c = newCampaign(21);
+    expect(c.interceptors).toHaveLength(2);
+    expect(c.interceptors).toEqual(newCampaign(21).interceptors);
+    expect(c.interceptors).toEqual(startingInterceptors(21));
+    const h = HULLS.interceptor;
+    for (const i of c.interceptors) {
+      expect(i).toMatchObject({ hullType: 'interceptor', weaponPart: 'air-missile', status: 'ready', kills: 0, sorties: 0 });
+      expect(i.hull).toBe(i.hullMax);
+      expect(Math.abs(i.hullMax - h.hullMax)).toBeLessThanOrEqual(h.hullMax * 0.05 + 1);
+      expect(Math.abs(i.speed - h.speed)).toBeLessThanOrEqual(h.speed * 0.05 + 1);
+      expect(i.name).toMatch(/^\S+ \d$/);
+    }
+  });
+
+  it('달마다 시드로 2~4기, 그 달 3일째부터, 진척 단계에 맞는 등급', () => {
+    for (const month of [0, 1, 2, 5]) {
+      const s = contactSchedule(7, month);
+      expect(s).toEqual(contactSchedule(7, month));
+      expect(s.length).toBeGreaterThanOrEqual(2);
+      expect(s.length).toBeLessThanOrEqual(4);
+      for (const x of s) {
+        expect(x.day).toBeGreaterThanOrEqual(month * DAYS_PER_MONTH + UFO_CONTACTS.firstDayOfMonth);
+        expect(x.day).toBeLessThan((month + 1) * DAYS_PER_MONTH);
+        expect(ufoClassesAt(month)).toContain(x.ufoClass);
+      }
+    }
+    expect(ufoClassesAt(0)).toEqual(['scoutSmall']);
+    expect(ufoClassesAt(4)).toEqual(['scoutSmall', 'scoutLarge', 'abductor', 'transport', 'warship']);
+  });
+
+  it('날이 지나면 일정대로 접촉이 나타나고, 놓치면 사라지며 위협도가 오른다', () => {
+    const c = newCampaign(8);
+    const schedule = contactSchedule(8, 0);
+    const r = ok(passDays(c, DAYS_PER_MONTH - 1));
+    // 마지막 접촉은 아직 창이 남아 있을 수 있다
+    const appeared = schedule.filter((s) => s.day <= DAYS_PER_MONTH - 1);
+    expect(r.newContacts.map((k) => k.detectedDay)).toEqual(appeared.map((s) => s.day));
+    const stillOpen = r.campaign.contacts.length;
+    expect(r.campaign.threat - c.threat).toBe(appeared.length - stillOpen);
+    expect(alienStage(r.campaign)).toBe(0);
+    expect(alienStage({ ...r.campaign, day: 65 })).toBe(2);
+  });
+});
+
+describe('공중전 출격과 결과 (applyAirReport)', () => {
+  it('출격: 접촉·요격기·정비 상태를 확인하고 AirLaunch 를 만든다', () => {
+    const c = withContact(newCampaign(3));
+    expect(err(airLaunchFor(c, 'nope', c.interceptors[0].id))).toBe('unknown_contact');
+    expect(err(airLaunchFor(c, 'ufo_t', 'nope'))).toBe('unknown_interceptor');
+    const r = ok(airLaunchFor(c, 'ufo_t', c.interceptors[0].id));
+    expect(r.launch.contact).toEqual({ id: 'ufo_t', ufoClass: 'scoutSmall', bossHpFrac: 1 });
+    expect(r.launch.interceptor).toEqual(c.interceptors[0]);
+    expect(r.launch.alienStage).toBe(0);
+    expect(r.campaign.rngCounter).toBe(c.rngCounter + 1);
+    const busy = structuredClone(c);
+    busy.interceptors[0].status = 'repairing';
+    expect(err(airLaunchFor(busy, 'ufo_t', busy.interceptors[0].id))).toBe('interceptor_unavailable');
+  });
+
+  it('격추: 격추 수·요격정 처치 누계, 접촉 제거, 위협도 −1, 추락지 회수 미션(48시간)이 생기고 다른 미션을 고르면 남는다', () => {
+    const c = withContact(newCampaign(4));
+    c.threat = 3;
+    const r = ok(applyAirReport(c, report(c)));
+    const icpt = r.campaign.interceptors[0];
+    expect(icpt).toMatchObject({ kills: 1, sorties: 1, escortKills: 12, status: 'rearming', repairDays: 1 });
+    expect(r.campaign.contacts).toEqual([]);
+    expect(r.campaign.ufosShotDown).toBe(1);
+    expect(r.campaign.threat).toBe(2);
+    const crash = r.debrief.crashMission!;
+    expect(crash).toMatchObject({ kind: 'recover', origin: 'crash', ufoClass: 'scoutSmall', story: false, expiresAtHour: c.day * 24 + 48, salvageFrac: 0.5, rewards: { alloy: CRASH_SITES.scoutSmall.alloy } });
+    expect(r.campaign.missions.some((m) => m.id === crash.id)).toBe(true);
+    // 일반 미션을 골라도 추락지는 남는다 (위협도 계산에도 들어가지 않는다)
+    const g = r.campaign.missions.find((m) => !m.story && m.origin === undefined)!;
+    const l = ok(chooseMission(r.campaign, g.id, [r.campaign.roster[0].id])).campaign;
+    expect(l.missions.some((m) => m.id === crash.id)).toBe(true);
+  });
+
+  it('추락지 회수 성공: 합금 + 비행체 부품 × 보존 비율(내림)', () => {
+    const c = withContact(newCampaign(5));
+    const r = ok(applyAirReport(c, report(c, { crashSite: { ufoClass: 'abductor', missionKind: 'recover', expiresInHours: 48, salvageFrac: 0.5 } })));
+    const crash = r.debrief.crashMission!;
+    const l = ok(chooseMission(r.campaign, crash.id, [r.campaign.roster[0].id])).campaign;
+    const done = ok(applyMissionReport(l, {
+      missionId: crash.id, outcome: 'success', materialsGained: {}, timeSec: 1,
+      soldiers: [{ id: l.roster[0].id, outcome: 'ok', kills: 0, damageTaken: 0, downedCount: 0, shotsFired: 0, shotsHit: 0 }],
+    }));
+    // 접촉은 scoutSmall 이었지만 crashSite 의 등급이 아니라 접촉 등급을 쓴다
+    expect(done.debrief.loot).toEqual({ 'craft:ufo-power': 1, 'craft:ufo-nav': 1 });
+    expect(done.debrief.materials.alloy).toBe(CRASH_SITES.scoutSmall.alloy);
+  });
+
+  it('이탈: 보스 남은 HP 를 접촉에 남기고, 피해만큼 수리한다 (격납고 정비 교범은 −30%)', () => {
+    const c = withContact(newCampaign(6));
+    const hullMax = c.interceptors[0].hullMax;
+    const r = ok(applyAirReport(c, report(c, { outcome: 'escaped', hullAfter: Math.round(hullMax / 2), bossHpFracAfter: 0.4, crashSite: null })));
+    expect(r.campaign.contacts[0]).toMatchObject({ bossHpFrac: 0.4, engaged: true });
+    expect(r.campaign.interceptors[0]).toMatchObject({ status: 'repairing', repairDays: 4 });
+    expect(activeContacts(r.campaign)).toHaveLength(1);
+    // 다른 요격기로 재교전하면 남은 HP 를 이어받는다
+    expect(ok(airLaunchFor(r.campaign, 'ufo_t', r.campaign.interceptors[1].id)).launch.contact.bossHpFrac).toBe(0.4);
+    // 수리는 하루씩 줄어 끝나면 내구가 차고 출격 가능
+    const later = ok(passDays(r.campaign, 4)).campaign;
+    expect(later.interceptors[0]).toMatchObject({ status: 'ready', repairDays: 0, hull: hullMax });
+    // 개량 과제가 켜져 있으면 4일 → 3일
+    const fast = structuredClone(c);
+    fast.foundry.done.push('foundry:air-repair');
+    fast.base.cells.find((x) => x.floor === 1 && x.col === 4)!.facility = 'foundry';
+    fast.base.cells.find((x) => x.floor === 1 && x.col === 4)!.excavated = true;
+    expect(ok(applyAirReport(fast, report(fast, { outcome: 'escaped', hullAfter: Math.round(hullMax / 2), bossHpFracAfter: 0.4, crashSite: null }))).campaign.interceptors[0].repairDays).toBe(3);
+  });
+
+  it('기체 손실: 명단에서 빠지고 추모 기록에 남는다', () => {
+    const c = withContact(newCampaign(7));
+    const lostId = c.interceptors[0].id;
+    const r = ok(applyAirReport(c, report(c, { outcome: 'lost', hullAfter: 0, bossHpFracAfter: 0.7, crashSite: null })));
+    expect(r.debrief.lost).toBe(true);
+    expect(r.campaign.interceptors.map((i) => i.id)).not.toContain(lostId);
+    expect(r.campaign.interceptorMemorial).toEqual([{ id: lostId, name: c.interceptors[0].name, hullType: 'interceptor', sorties: 1, kills: 0, lostDay: c.day, ufoClass: 'scoutSmall' }]);
+    expect(r.campaign.contacts[0].bossHpFrac).toBe(0.7);
+  });
+
+  it('추락지 미션은 대응 시한(48시간 = 2일)이 지나면 사라진다', () => {
+    const c = withContact(newCampaign(9));
+    const r = ok(applyAirReport(c, report(c)));
+    const id = r.debrief.crashMission!.id;
+    expect(ok(passDays(r.campaign, 1)).campaign.missions.some((m) => m.id === id)).toBe(true);
+    expect(ok(passDays(r.campaign, 2)).campaign.missions.some((m) => m.id === id)).toBe(false);
+  });
+
+  it('저장 왕복 (접촉·추모·추락지 미션 필드), 형식 5 저장에는 시작 요격기를 준다', () => {
+    const c = withContact(newCampaign(10));
+    const r = ok(applyAirReport(c, report(c, { outcome: 'lost', hullAfter: 0, bossHpFracAfter: 0.5, crashSite: null })));
+    const r2 = ok(applyAirReport(withContact({ ...r.campaign, contacts: [] }), report(r.campaign)));
+    const saved = parseSave(serializeSave(r2.campaign, '2026-12-19T00:00:00.000Z'));
+    expect(saved.status === 'success' && saved.campaign).toEqual(r2.campaign);
+    const old = JSON.parse(serializeSave(newCampaign(10), '2026-12-19T00:00:00.000Z')) as { schemaVersion: number; campaign: Record<string, unknown> };
+    old.schemaVersion = 5;
+    old.campaign.interceptors = [];
+    delete old.campaign.contacts;
+    delete old.campaign.interceptorMemorial;
+    delete old.campaign.ufosShotDown;
+    const m = parseSave(JSON.stringify(old));
+    expect(m.status === 'success' && m.campaign.interceptors).toEqual(startingInterceptors(10));
+  });
+});

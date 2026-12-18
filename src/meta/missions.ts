@@ -16,6 +16,7 @@ import { DAYS_PER_MISSION, findEnemyResearch, isStoreKey } from '../content/rese
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
+import { crashSalvage } from './air';
 import { advanceCampaignDays } from './base';
 import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
@@ -83,14 +84,19 @@ export function campaignComplete(c: CampaignState): boolean {
  *   넣지 않는다(nextStoryMission 으로 "준비 중"·"다음 단계" 표시). 한 번 나온 스토리 미션은 관문 조건이 나중에 깨져도 남는다.
  * - 일반: 남은 일반 미션이 없거나 forceGenerals 이면 2~3개를 새로 만든다.
  */
+/** 일반 미션 (스토리도, 추락지 같은 전략층 사건도 아닌 것). 하나를 고르면 나머지가 사라진다 */
+function isGeneral(m: MissionOffer): boolean {
+  return !m.story && m.origin === undefined;
+}
+
 export function refreshMissions(c: CampaignState, forceGenerals: boolean): void {
   const story = nextStoryMission(c);
   c.missions = c.missions.filter((m) => !m.story || (story !== null && m.chapterId === story.def.chapterId));
   if (story && story.playable && story.gate.met && !c.missions.some((m) => m.story)) {
     c.missions.unshift(createStoryOffer(nextRng(c), story.def));
   }
-  if (forceGenerals || !c.missions.some((m) => !m.story)) {
-    c.missions = c.missions.filter((m) => m.story).concat(generateGeneralMissions(c));
+  if (forceGenerals || !c.missions.some(isGeneral)) {
+    c.missions = c.missions.filter((m) => !isGeneral(m)).concat(generateGeneralMissions(c));
   }
 }
 
@@ -171,6 +177,7 @@ export function generalRewards(kind: MissionKind, difficulty: 1 | 2 | 3): Partia
 /** 미션 성공 시 더 받는 확장 재료 (일반 미션: 종류별 기본값 × 난이도). 스토리 미션의 보장 노획물은 StoryMissionDef.storyLoot */
 export function missionExtraRewards(offer: MissionOffer): ResourceBag {
   if (offer.story) return {};
+  if (offer.origin === 'crash') return crashSalvage(offer);
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(GENERAL_EXTRA_REWARDS[offer.kind])) {
     if (v) out[k] = v * offer.difficulty;
@@ -203,11 +210,11 @@ export function chooseMission(
   }
   const c = structuredClone(campaign);
   let threatDelta = 0;
-  if (!offer.story) {
-    const ignored = c.missions.filter((m) => !m.story && m.id !== missionId);
+  if (isGeneral(offer)) {
+    const ignored = c.missions.filter((m) => isGeneral(m) && m.id !== missionId);
     threatDelta = ignored.reduce((sum, m) => sum + m.threatOnIgnore, 0);
     c.threat += threatDelta;
-    c.missions = c.missions.filter((m) => m.story);
+    c.missions = c.missions.filter((m) => !isGeneral(m));
   } else {
     c.missions = c.missions.filter((m) => m.id !== missionId);
   }
@@ -297,6 +304,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     researchCompleted: [],
     baseEvents: [],
     foundryCompleted: [],
+    newContacts: [],
     threatDelta: 0,
     storyAdvanced: false,
     campaignComplete: false,
@@ -400,6 +408,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   debrief.researchCompleted = days.researchCompleted;
   debrief.baseEvents = days.baseEvents;
   debrief.foundryCompleted = days.foundryCompleted;
+  debrief.newContacts = days.newContacts;
   c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });
   if (c.log.length > LOG_LIMIT) c.log.splice(0, c.log.length - LOG_LIMIT);
   c.activeMission = null;

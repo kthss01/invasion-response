@@ -11,6 +11,7 @@ import type {
   RankIndex,
   ResearchId,
   ResearchStaffing,
+  UfoClass,
   SoldierRecord,
 } from '../squad/contract';
 
@@ -93,6 +94,12 @@ export interface CampaignState {
   base: BaseLayout;
   /** 개량 공방 과제 (06 6절, 과제 목록 src/content/foundry.ts) */
   foundry: FoundryState;
+  /** 탐지된 비행체 접촉 (04 4.2, src/meta/air.ts) */
+  contacts: UfoContactState[];
+  /** 잃은 요격기 기록 (04 4.9 격납고 추모) */
+  interceptorMemorial: InterceptorLoss[];
+  /** 격추한 비행체 수 (G1 "첫 격추" 판정용) */
+  ufosShotDown: number;
   /** 출격 가능한 분대 인원 (4 → 5 → 6) */
   squadSize: number;
   /** 이수한 장교 훈련 과제 ID (research.ts 의 TRAINING_PROJECTS) */
@@ -116,6 +123,31 @@ export interface CampaignState {
    * 콘텐츠가 바뀌어 사라진 장비·연구를 나중에 매핑할 수 있도록 남긴다.
    */
   quarantine: Record<string, number>;
+}
+
+/** 탐지된 비행체 (04 8.3 UfoContact 의 과도기 판: 지역·목적 없이 일 단위) */
+export interface UfoContactState {
+  id: string;
+  ufoClass: UfoClass;
+  /** 남은 보스 HP 비율 (재교전 시 이어받음) */
+  bossHpFrac: number;
+  detectedDay: number;
+  /** 이 날까지 요격할 수 있다 (지나면 사라지고 위협도 +1) */
+  endsDay: number;
+  /** 한 번이라도 교전했는가 */
+  engaged: boolean;
+}
+
+/** 잃은 요격기 */
+export interface InterceptorLoss {
+  id: string;
+  name: string;
+  hullType: string;
+  sorties: number;
+  kills: number;
+  lostDay: number;
+  /** 교전한 비행체 */
+  ufoClass: UfoClass;
 }
 
 /** 진행 중인 개량 공방 과제 */
@@ -165,7 +197,10 @@ export type MetaError =
   | 'no_facility'
   | 'base_blocked'
   | 'foundry_done'
-  | 'not_enough_engineers';
+  | 'not_enough_engineers'
+  | 'unknown_contact'
+  | 'unknown_interceptor'
+  | 'interceptor_unavailable';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -202,6 +237,9 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   base_blocked: '기지 건설 조건을 갖추지 못했습니다.',
   foundry_done: '이미 마친 개량 과제입니다.',
   not_enough_engineers: '기술자가 부족합니다.',
+  unknown_contact: '요격할 수 있는 비행체가 아닙니다.',
+  unknown_interceptor: '요격기를 찾을 수 없습니다.',
+  interceptor_unavailable: '정비 중인 요격기입니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -251,6 +289,8 @@ export interface MissionDebrief {
   baseEvents: BaseEvent[];
   /** 같은 기간 끝난 개량 공방 과제 */
   foundryCompleted: string[];
+  /** 같은 기간 새로 탐지된 비행체 */
+  newContacts: UfoContactState[];
   threatDelta: number;
   storyAdvanced: boolean;
   campaignComplete: boolean;

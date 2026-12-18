@@ -93,7 +93,7 @@
 
 ## 검증
 
-- `npm run check` 통과: lint, vitest 전체 468개, 빌드.
+- `npm run check` 통과: lint, vitest 전체 526개, 빌드.
 - `src/meta/probe.ts`에 `Math.random`·`localStorage`를 넣으면 lint 오류, `src/meta/storage.ts`는 예외임을 stdin lint로 확인.
 - 화면 연결은 작업 C·A 범위라 브라우저 확인은 하지 않았다.
 
@@ -137,6 +137,19 @@
     - 효과 전달: 계약 `CampaignMods`에 `reloadMul`·`magazineMul`·`commandBonusMul`·`foundry`(켜진 과제 ID 목록)를 추가했다. `salvage`, `bleedOutBonusSec`(훈련 과제와 합산)도 채운다. 숫자로 오지 않는 효과(구급 키트·조준경·냉각 총열·충격기·로켓·산성 코팅)는 시뮬레이션이 `foundry` 목록으로 적용한다. 건설 공법(기지), 요격기 3종(공중전·제작 해금)은 해당 영역이 `foundryEffectOn`으로 읽는다.
     - 데이터 정리: 05 안에서 `foundry:stun-plus`의 선행이 둘로 적혀 있다(4절 보수 드론 해부 "선택지", 5.2 표 `equipment:stun-device`). 둘 다 해금 키를 열게 했다. `tier:laser`에 빠져 있던 `foundry:extended-mag` 해금을 넣었다.
     - 화면 데이터: `listFoundry(c)` → `FoundryView {status, effectOn, funds, items, days, daysLeft?, paused?, shortages}`. 연결은 기지 화면 세션에 요청.
+25. **요격기·비행체 접촉·공중전 결과 (챕터 시스템 요청, 04 8.2가 메타 몫으로 정한 "비행체 생성과 접촉, applyAirReport")**: `src/content/ufos.ts`(메타 쪽 비행체 데이터), `src/meta/air.ts`, 저장 형식 6.
+    - 시작 요격기: 04 4.3대로 **2기**(요청은 1기였으나 설계를 따름). 기본 요격기 ±5% 편차와 자체 호출명. 시드 소금으로 따로 굴려 rngCounter 를 쓰지 않는다. 형식 5 저장에 요격기가 없으면 같은 2기를 준다.
+    - 접촉 생성(메타가 맡음, 과도기 [잠정]): 달(30일)마다 시드와 월 번호로 2~4기, 그 달 3일째 이후 날짜와 등급(04 4.5 등장 단계)을 미리 정한다. 하루 창(탐지일 + 1일) 안에 요격하지 않으면 사라지고 위협도 +1. 저장 자리 `CampaignState.contacts`(04 8.3 UfoContact 의 지역·목적 없는 판).
+    - 외계 진척 단계 = 경과 개월 + 외계 거점 습격 후 +1 (04 5.3, 0~8). `AirLaunch.alienStage`에 쓴다. 지상 `RunLaunch.threat`는 아직 기존 위협도 그대로.
+    - `airLaunchFor(c, contactId, interceptorId)` → AirLaunch(런 시드는 캠페인 RNG). `applyAirReport(c, report)`:
+      - 귀환하면 내구 반영, airRepairAfter 로 정비(격납고 정비 교범 ×0.7).
+      - 손실이면 명단에서 빼고 `interceptorMemorial`에 남긴다.
+      - 격추하면 격추 수 +1, 접촉 제거, 위협도 −1, `ufosShotDown` +1, 추락지 회수 미션을 추가한다.
+      - 이탈·철수는 보스 남은 HP 를 접촉에 남겨 재교전에 쓴다.
+      - 요격정 처치·피해 누계는 요격기 기록의 선택 필드다.
+    - 계약 추가(선택 필드만): `MissionOffer.origin('crash')·ufoClass·expiresAtHour·salvageFrac`(04 8.3 제안에서 필요한 것만), `InterceptorRecord.escortKills·damageTaken`.
+    - 추락지 미션: 대응 시한이 지나면 사라진다(시각 = 일 × 24). 일반 미션을 골라도 사라지지 않고 위협도 계산에도 들어가지 않는다. 성공하면 합금(등급별) + 비행체 부품 × 보존 비율(내림)을 준다.
+    - 아직 안 한 것: G1 관문의 "첫 격추"는 여전히 표시만 한다(`ufosShotDown`으로 판정할 수 있게 자리만 두었다). 착륙지 미션, 지역·권역, 공포, 격납고 권역 배치는 전략층 범위로 남긴다.
 
 ## 미완료 / 후속
 
