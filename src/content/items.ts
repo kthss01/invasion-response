@@ -199,7 +199,7 @@ export function weaponStockItem(tier: WeaponTier): string | undefined {
   return WEAPON_TIERS.find((t) => t.tier === tier)?.stockItem;
 }
 
-/** 표시용 무기 이름. 예: weaponDisplayName('pulse', 'rookie') → "펄스 소총" (content.ts 의 weaponName 과 같다) */
+/** 표시용 무기 이름. 예: weaponDisplayName('pulse', 'rookie') → "펄스 돌격소총" (content.ts 의 weaponName 과 같다) */
 export function weaponDisplayName(tier: WeaponTier, classId: ClassId): string {
   return weaponName(classId, tier);
 }

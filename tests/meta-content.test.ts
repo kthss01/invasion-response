@@ -155,8 +155,8 @@ describe('장비', () => {
   });
 
   it('시작 무기 표시명은 "재래식 소총", 3단계는 "펄스 소총"이다', () => {
-    expect(weaponDisplayName('conventional', 'rookie')).toBe('재래식 소총');
-    expect(weaponDisplayName('pulse', 'rookie')).toBe('펄스 소총');
+    expect(weaponDisplayName('conventional', 'rookie')).toBe('재래식 돌격소총');
+    expect(weaponDisplayName('pulse', 'rookie')).toBe('펄스 돌격소총');
     expect(weaponDisplayName('laser', 'assault')).toBe('레이저 산탄총');
   });
 

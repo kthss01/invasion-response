@@ -126,11 +126,11 @@ export const WEAPON_TIER_NAMES: Record<WeaponTier, string> = {
 
 /** 병과별 주무기 종류 이름 (무기 단계 이름과 붙여 "재래식 소총", "펄스 저격총"처럼 쓴다) */
 export const CLASS_WEAPON_NAMES: Record<ClassId, string> = {
-  rookie: '소총',
+  rookie: '돌격소총',
   assault: '산탄총',
   heavy: '기관총',
   sniper: '저격총',
-  support: '소총',
+  support: '돌격소총',
 };
 
 export function weaponName(classId: ClassId, tier: WeaponTier): string {

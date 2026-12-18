@@ -69,7 +69,7 @@ describe('시각 데이터', () => {
     for (let r = 0; r <= 7; r++) expect(RANK_NAMES[r as 0].length).toBeGreaterThan(0);
     // 시작 무기 표시명과 3단계 이름 (분대 설계 5.2절)
     expect(NAMES.projectile).toBe('재래식 소총');
-    expect(weaponName('rookie', 'pulse')).toBe('펄스 소총');
+    expect(weaponName('rookie', 'pulse')).toBe('펄스 돌격소총');
   });
 });
 
