@@ -1,20 +1,21 @@
-// 장비 장착·해제, 제작, 연구, 분대 확장(훈련 시설).
+// 장비 장착·해제, 제작, 분대 확장·장교 훈련 과제(훈련 시설). 연구 규칙은 research.ts.
 import { rankName } from '../content/classes';
 import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem, weaponStockItem } from '../content/items';
 import type { Cost, ItemDef } from '../content/items';
-import { RESEARCH, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findResearch, findTraining } from '../content/research';
-import type { ResearchDef, SquadSizeUpgradeDef, TrainingProjectDef } from '../content/research';
+import { SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findTraining } from '../content/research';
+import type { SquadSizeUpgradeDef, TrainingProjectDef } from '../content/research';
 import type { RankIndex } from '../squad/contract';
 import type { WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS, addStock, canAfford, pay } from './campaign';
+import { isUnlocked } from './research';
 import type { CampaignState, MetaError, MetaResult } from './types';
 
 // ─── 장착 ───────────────────────────────────────────────
 
-/** 장비를 장착할 수 있을 만큼 해금되었는가 (연구 완료 또는 연구 불필요) */
+/** 장비가 해금되었는가 (해금 키가 없거나, 연구로 열었다) */
 export function itemUnlocked(c: CampaignState, item: ItemDef): boolean {
-  return item.research === undefined || c.research.completed.includes(item.research);
+  return item.unlock === undefined || isUnlocked(c, item.unlock);
 }
 
 /** 무기 단계를 쓸 수 있는가. 재래식은 항상, 나머지는 연구 완료 후 */
@@ -40,7 +41,7 @@ export function equip(campaign: CampaignState, soldierId: string, slot: EquipSlo
   if (campaign.activeMission?.squadIds.includes(soldierId)) return { ok: false, error: 'mission_in_progress' };
   const c = structuredClone(campaign);
   const s = c.roster.find((x) => x.id === soldierId)!;
-  const err = slot === 'weapon' ? equipWeapon(c, s.loadout, value) : slot === 'armor' ? equipArmor(c, s.loadout, value) : equipItem(c, s.loadout, value, itemSlot);
+  const err = slot === 'weapon' ? equipWeapon(c, s.loadout, value) : slot === 'armor' ? equipArmor(c, s.loadout, value) : equipItem(c, s, value, itemSlot);
   return err ? { ok: false, error: err } : { ok: true, campaign: c };
 }
 
@@ -85,7 +86,8 @@ function equipArmor(c: CampaignState, loadout: Loadout, value: string | null): M
   return null;
 }
 
-function equipItem(c: CampaignState, loadout: Loadout, value: string | null, index: number): MetaError | null {
+function equipItem(c: CampaignState, s: CampaignState['roster'][number], value: string | null, index: number): MetaError | null {
+  const loadout = s.loadout;
   if (!Number.isInteger(index) || index < 0 || index >= ITEM_SLOTS) return 'invalid_slot_index';
   const current = loadout.items[index];
   if (value === null) {
@@ -100,6 +102,7 @@ function equipItem(c: CampaignState, loadout: Loadout, value: string | null, ind
   if (item.slot !== 'item') return 'wrong_slot';
   if (current === value) return null;
   if (!itemUnlocked(c, item)) return 'locked';
+  if (item.classes && !item.classes.includes(s.classId)) return 'class_restricted';
   const err = takeStock(c, value);
   if (err) return err;
   if (current !== undefined) {
@@ -114,7 +117,7 @@ function equipItem(c: CampaignState, loadout: Loadout, value: string | null, ind
 
 // ─── 제작 ───────────────────────────────────────────────
 
-/** 지금 제작할 수 있는 장비 (연구 조건만 본다. 자원은 canAfford 로 따로 확인) */
+/** 지금 제작할 수 있는 장비 (해금만 본다. 자원은 canAfford 로 따로 확인). 제작 시간·기술자는 06 제작 설계 이후 */
 export function craftableItems(c: CampaignState): ItemDef[] {
   return ITEMS.filter((i) => !i.standard && i.craftCost !== undefined && itemUnlocked(c, i));
 }
@@ -140,55 +143,6 @@ function scaleCost(cost: Cost, n: number): Cost {
     if (v) out[m] = v * n;
   }
   return out;
-}
-
-// ─── 연구 ───────────────────────────────────────────────
-
-export type ResearchState = 'done' | 'active' | 'available' | 'locked';
-
-export function researchState(c: CampaignState, def: ResearchDef): ResearchState {
-  if (c.research.completed.includes(def.id)) return 'done';
-  if (c.research.active?.id === def.id) return 'active';
-  const prereqs = def.requires.every((r) => c.research.completed.includes(r));
-  return prereqs && c.storyProgress >= def.storyProgress ? 'available' : 'locked';
-}
-
-/** 연구실 목록 (연구 정의 + 상태) */
-export function listResearch(c: CampaignState): { def: ResearchDef; state: ResearchState }[] {
-  return RESEARCH.map((def) => ({ def, state: researchState(c, def) }));
-}
-
-/** 연구 시작: 비용(자원 + 노획물)을 바로 내고, 작전을 치를 때마다 1씩 진행된다. 한 번에 하나 */
-export function startResearch(campaign: CampaignState, researchId: string): MetaResult {
-  const def = findResearch(researchId);
-  if (!def) return { ok: false, error: 'unknown_item' };
-  const state = researchState(campaign, def);
-  if (state === 'done') return { ok: false, error: 'research_done' };
-  if (campaign.research.active) return { ok: false, error: 'research_busy' };
-  if (state !== 'available') return { ok: false, error: 'locked' };
-  if (!canAfford(campaign, def.cost)) return { ok: false, error: 'not_enough_materials' };
-  const items = Object.entries(def.costItems ?? {});
-  if (items.some(([id, n]) => (campaign.inventory[id] ?? 0) < n)) return { ok: false, error: 'out_of_stock' };
-  const c = structuredClone(campaign);
-  pay(c, def.cost);
-  for (const [id, n] of items) {
-    c.inventory[id] -= n;
-    if (c.inventory[id] === 0) delete c.inventory[id];
-  }
-  c.research.active = { id: def.id, progress: 0 };
-  return { ok: true, campaign: c };
-}
-
-/** 작전 하나만큼 연구를 진행한다(복사본에만 호출). 완료하면 연구 ID 를 돌려준다. */
-export function advanceResearch(c: CampaignState): string | null {
-  const active = c.research.active;
-  if (!active) return null;
-  const def = findResearch(active.id);
-  active.progress += 1;
-  if (!def || active.progress < def.missions) return null;
-  c.research.completed.push(active.id);
-  c.research.active = null;
-  return active.id;
 }
 
 // ─── 분대 확장 (훈련 시설) ───────────────────────────────

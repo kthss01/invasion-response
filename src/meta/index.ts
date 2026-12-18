@@ -29,6 +29,8 @@ export {
   effectiveStats,
   squadLeader,
   trainingEffects,
+  bagCount,
+  canAffordBag,
   MATERIAL_IDS,
 } from './campaign';
 export type { EffectiveStats, NewCampaignOptions } from './campaign';
@@ -44,16 +46,13 @@ export {
   MAX_PROMOTIONS_PER_MISSION,
 } from './promotion';
 
-// 장비·제작·연구·분대 확장
+// 장비·제작·분대 확장·훈련 과제
 export {
   equip,
   craft,
   craftableItems,
   itemUnlocked,
   weaponTierUnlocked,
-  startResearch,
-  listResearch,
-  researchState,
   upgradeSquadSize,
   nextSquadUpgrade,
   squadUpgradeRankMet,
@@ -62,12 +61,37 @@ export {
   purchaseTraining,
   hasRank,
 } from './equipment';
-export type { EquipSlot, ResearchState, TrainingState } from './equipment';
+export type { EquipSlot, TrainingState } from './equipment';
+
+// 연구 (docs/design/05-research.md)
+export {
+  researchPointsPerDay,
+  researchRate,
+  requiredRp,
+  creditsApplied,
+  unlockedSet,
+  isUnlocked,
+  builtFacilities,
+  hasFacility,
+  containmentCapacity,
+  captiveCount,
+  researchVisible,
+  researchStatus,
+  researchView,
+  listResearch,
+  startResearch,
+  enqueueResearch,
+  dequeueResearch,
+  passDays,
+} from './research';
+export type { ResearchStatus, ResearchView } from './research';
 
 // 미션
 export {
   listMissions,
   nextStoryMission,
+  storyGateStatus,
+  missionExtraRewards,
   campaignComplete,
   chooseMission,
   applyMissionReport,
@@ -75,6 +99,7 @@ export {
   woundDuration,
   WOUND,
 } from './missions';
+export type { StoryGateStatus } from './missions';
 
 // 저장
 export { SCHEMA_VERSION, CONTENT_VERSION, SAVE_KEY, BACKUP_KEY, MIGRATIONS, parseSave, serializeSave, validateCampaign } from './save';

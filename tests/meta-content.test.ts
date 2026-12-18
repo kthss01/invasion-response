@@ -2,13 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, abilityOptions } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
-import { AREAS, ARTIFACT_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
+import { AREAS, GENERAL_EXTRA_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../src/content/names';
-import { RESEARCH, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findResearch } from '../src/content/research';
+import { ENEMY_RESEARCH, RESEARCH, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, explosiveDropMultiplier, findResearch } from '../src/content/research';
 import { CHAPTERS } from '../src/content/chapters';
 import { OFFICER_MIN_RANK, SQUAD_SIZE, type RankIndex } from '../src/squad/contract';
 
 const SNAKE = /^[a-z][a-z0-9_]*$/;
+
+// 04 전략층 설계의 FacilityId (8.3)·요격기 기체·부품 ID (4.6·4.7)
+const FACILITY_IDS_04 = ['lift', 'lab', 'workshop', 'uplink', 'uplink-large', 'power', 'power-thermal', 'power-crystal', 'officer-school', 'foundry', 'containment', 'psi-lab', 'signal-decoder', 'gate-chamber'];
+const PART_IDS_04 = ['interceptor-adv', 'air-cannon', 'air-laser', 'air-pulse', 'air-disruptor', 'air-lance', 'mod-aim', 'mod-dodge', 'mod-track', 'mod-plating', 'mod-thruster', 'mod-fcs'];
 
 describe('병과·계급·능력', () => {
   it('계급 8개(사병 4 + 장교 4), 경험치 기준이 증가한다', () => {
@@ -61,14 +65,18 @@ describe('장비', () => {
     ids.forEach((id) => expect(id).toMatch(SNAKE));
   });
 
-  it('기본 지급·노획물이 아닌 장비는 제작 비용이 있고, 연구 참조가 존재한다', () => {
+  it('기본 지급이 아닌 장비는 제작 비용이 있고, 해금 키는 craft:<id>(진입 열쇠만 05 표기 craft:nest-key) 이며 그것을 여는 연구가 있다', () => {
     for (const item of ITEMS) {
-      if (item.standard || item.slot === 'artifact') {
+      if (item.standard) {
         expect(item.craftCost).toBeUndefined();
         continue;
       }
       expect(item.craftCost).toBeDefined();
-      if (item.research) expect(findResearch(item.research)).toBeDefined();
+      if (item.unlock) {
+        expect(item.unlock.startsWith('craft:')).toBe(true);
+        expect(item.unlock.slice(6).replace(/-/g, '_')).toBe(item.id);
+        expect(RESEARCH.some((r) => r.unlocks.includes(item.unlock!))).toBe(true);
+      }
     }
   });
 
@@ -91,15 +99,64 @@ describe('장비', () => {
 });
 
 describe('연구·훈련 시설', () => {
-  it('연구 ID 고유, 선행 연구·해금 장비 참조가 존재하고, 순환이 없다', () => {
+  it('연구 ID 고유, 선행 연구가 존재하고 순환이 없으며, 모든 연구에 도달할 수 있다', () => {
     const ids = RESEARCH.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of RESEARCH) {
-      expect(r.missions).toBeGreaterThan(0);
-      for (const id of Object.keys(r.costItems ?? {})) expect(findItem(id)?.slot).toBe('artifact');
-      r.requires.forEach((p) => expect(ids.indexOf(p)).toBeLessThan(ids.indexOf(r.id))); // 앞에 정의된 것만 → 순환 없음
-      r.unlocksItems.forEach((i) => expect(findItem(i)?.research).toBe(r.id));
+      expect(r.baseRp).toBeGreaterThan(0);
+      expect(r.report.length).toBeGreaterThan(0);
+      [...r.prereqs, ...(r.prereqsAny ?? []).flat(), ...(r.rpDiscounts ?? []).map((d) => d.by)].forEach((p) => expect(findResearch(p), `${r.id} → ${p}`).toBeDefined());
     }
+    // 선행을 모두 끝낸 연구부터 하나씩 끝내 나가면 전부 끝난다 (순환이 있으면 남는다)
+    const done = new Set<string>();
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (const r of RESEARCH) {
+        if (done.has(r.id)) continue;
+        if (r.prereqs.every((p) => done.has(p)) && (r.prereqsAny ?? []).every((g) => g.some((p) => done.has(p)))) {
+          done.add(r.id);
+          progressed = true;
+        }
+      }
+    }
+    expect(RESEARCH.filter((r) => !done.has(r.id)).map((r) => r.id)).toEqual([]);
+  });
+
+  it('해금 키는 계약 UnlockId 형식이고 craft: 해금은 장비를 가리킨다. 시작 재료 키는 계약의 ItemKey 형식이다', () => {
+    for (const r of RESEARCH) {
+      for (const u of r.unlocks) {
+        expect(u).toMatch(/^(tier|craft|foundry|facility|part|codex|chapter):[a-z0-9_-]+$/);
+        if (u.startsWith('craft:')) expect(ITEMS.some((i) => i.unlock === u), u).toBe(true);
+        if (u.startsWith('facility:')) expect(FACILITY_IDS_04).toContain(u.slice(9));
+        if (u.startsWith('part:')) expect(PART_IDS_04).toContain(u.slice(5));
+        if (u.startsWith('tier:')) expect(['laser', 'pulse']).toContain(u.slice(5));
+      }
+      for (const k of Object.keys(r.cost)) expect(k).toMatch(/^(sample|alloy|core|fragment|rare|craft:ufo-(power|nav)|(specimen|captive|weapon|artifact):[a-z_*-]+)$/);
+    }
+  });
+
+  it('적 24종(03 안정 ID): 숙주·근원체는 해부가 없고, 생포 불가 적은 심문이 없다. 해부·심문은 적 ID 로 생성된다', () => {
+    expect(ENEMY_RESEARCH).toHaveLength(24);
+    expect(new Set(ENEMY_RESEARCH.map((e) => e.id)).size).toBe(24);
+    for (const e of ENEMY_RESEARCH) {
+      expect(e.id).toMatch(SNAKE);
+      expect(findResearch(`autopsy:${e.id}`) !== undefined).toBe(e.autopsy !== undefined);
+      expect(findResearch(`interrogate:${e.id}`) !== undefined).toBe(e.capturable && e.interrogation !== undefined);
+      if (!e.capturable) expect(e.interrogation).toBeUndefined();
+    }
+    expect(findResearch('autopsy:host')).toBeUndefined();
+    expect(findResearch('autopsy:origin')).toBeUndefined();
+    expect(findResearch('interrogate:chaser')).toBeUndefined();
+    expect(findResearch('interrogate:warden')?.grantsCredit).toBe('laser');
+    expect(findResearch('interrogate:warden')?.requiresFacility).toBe('containment');
+    expect(findResearch('autopsy:chaser')?.unlocks).toContain('facility:containment');
+  });
+
+  it('폭발 처치(결정 20): 무기 파편만 파괴, 정밀 회수 기법이면 절반', () => {
+    expect(explosiveDropMultiplier('fragment')).toBe(0);
+    expect(explosiveDropMultiplier('fragment', { salvage: true })).toBe(0.5);
+    for (const m of ['sample', 'alloy', 'core', 'rare']) expect(explosiveDropMultiplier(m)).toBe(1);
   });
 
   it('장교 훈련 과제: ID 고유, 장교 계급 조건, 효과가 있다', () => {
@@ -124,10 +181,27 @@ describe('미션·이름', () => {
     STORY_MISSIONS.forEach((m, i) => expect(m.number).toBe(i + 1));
   });
 
-  it('노획물 보상은 노획물 장비를 가리킨다', () => {
-    for (const reward of Object.values(ARTIFACT_REWARDS)) {
-      for (const id of Object.keys(reward ?? {})) expect(findItem(id)?.slot).toBe('artifact');
+  it('스토리 관문: 관문 0~6 순서, 조건 연구·시설·제작품이 존재한다', () => {
+    STORY_MISSIONS.forEach((m, i) => expect(m.gate.gate).toBe(i));
+    // chapter:<chapterId> 해금은 그 챕터 관문의 첫 연구(관문 연구)에만 있고, G1~G6 마다 하나씩이다
+    const chapterUnlocks = RESEARCH.flatMap((r) => r.unlocks.filter((u) => u.startsWith('chapter:')).map((u) => ({ id: r.id, chapter: u.slice(8) })));
+    expect(chapterUnlocks.map((x) => x.chapter).sort()).toEqual(STORY_MISSIONS.slice(1).map((m) => m.chapterId));
+    for (const x of chapterUnlocks) expect(STORY_MISSIONS.find((m) => m.chapterId === x.chapter)?.gate.research[0]).toBe(x.id);
+    for (const m of STORY_MISSIONS) {
+      m.gate.research.forEach((id) => expect(findResearch(id), id).toBeDefined());
+      m.gate.facilities.forEach((f) => expect(RESEARCH.some((r) => r.unlocks.includes(`facility:${f}`)), f).toBe(true));
+      Object.keys(m.gate.items).forEach((id) => expect(findItem(id)?.unlock).toBeDefined());
     }
+  });
+
+  it('스토리 노획물은 다음 관문 연구의 재료가 된다', () => {
+    const costKeys = new Set(RESEARCH.flatMap((r) => Object.keys(r.cost)));
+    for (const m of STORY_MISSIONS) {
+      for (const k of Object.keys(m.storyLoot)) {
+        if (k.startsWith('artifact:') || k.startsWith('captive:') || k.startsWith('specimen:')) expect(costKeys.has(k), k).toBe(true);
+      }
+    }
+    expect(Object.values(GENERAL_EXTRA_REWARDS).every((b) => Object.keys(b).every((k) => k === 'fragment' || k === 'rare'))).toBe(true);
   });
 
   it('챕터 데이터가 있는 스토리 미션만 실행 가능하다', () => {

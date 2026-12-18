@@ -1,9 +1,27 @@
-// 미션 데이터 (분대 메타). 설계: docs/design/02-squad-system.md 8절, 스토리: docs/research/story-arc-proposal-claude.md 2절.
-// 작전실 목록 = 스토리 미션(7챕터, 순서대로 열림) + 일반 미션(무작위 2~3개).
+// 미션 데이터 (분대 메타). 설계: docs/design/02-squad-system.md 8절, 스토리 관문: docs/design/05-research.md 4.6,
+// 스토리: docs/research/story-arc-proposal-claude.md 2절.
+// 작전실 목록 = 스토리 미션(7챕터, 관문이 열리면 순서대로 나옴) + 일반 미션(무작위 3개).
 // 일반 미션 하나를 고르면 나머지는 사라지고, 고르지 않은 미션의 threatOnIgnore 만큼 위협도가 오른다.
 // 지역·작전명은 자체 가안이며 실제 지명이나 원작 명칭을 쓰지 않는다. 모든 명칭과 수치는 [잠정]이다.
-import type { MaterialId, MissionKind } from '../squad/contract';
+import type { MaterialId, MissionKind, ResearchId, ResourceBag } from '../squad/contract';
 import { findChapter } from './chapters';
+
+/**
+ * 스토리 관문 (05 4.6 관문 G1~G6, 챕터 1은 관문 0 = 조건 없음). 조건을 모두 채워야 그 챕터의 스토리 미션이 작전실에 나온다.
+ * 시설은 전략층(04)이 들어오기 전까지 "그 시설을 여는 연구를 끝냄"으로 본다(과도기).
+ */
+export interface StoryGate {
+  /** 05 문서의 관문 번호 */
+  gate: number;
+  /** 끝내야 하는 연구 */
+  research: readonly ResearchId[];
+  /** 있어야 하는 시설 (FacilityId) */
+  facilities: readonly string[];
+  /** 재고에 있어야 하는 제작품 (장비 ID → 수량). 소모하지 않는다 */
+  items: Readonly<Record<string, number>>;
+  /** 전략층이 더할 조건 (지금은 검사하지 않고 표시만 한다) */
+  pendingStrategy?: string;
+}
 
 export interface StoryMissionDef {
   /** 챕터 번호 1~7 */
@@ -15,18 +33,58 @@ export interface StoryMissionDef {
   region: string;
   difficulty: 1 | 2 | 3;
   rewards: Partial<Record<MaterialId, number>>;
+  /** 이 챕터를 여는 관문 */
+  gate: StoryGate;
+  /**
+   * 성공하면 보장하는 노획물 (05 4.6). 런이 보고한 노획(loot)과 합쳐 이 수량에 못 미치면 채워 준다.
+   * 런 쪽 노획 보고가 아직 없어도 스토리가 막히지 않게 하는 장치다.
+   */
+  storyLoot: ResourceBag;
 }
+
+const NO_GATE = { research: [], facilities: [], items: {} } as const;
 
 // 챕터 1(생존)은 설계 8절에 따라 "지휘체 처치 → 탈출"(섬멸)로 본다.
 // 챕터 4~7의 chapterId 는 시뮬레이션이 챕터를 추가할 때 같은 id 를 쓰도록 미리 정한 가안이다.
+// 관문 연구·노획물·시설 ID 는 05 개정 2(bb94fb2)·04 5.2와 같다. 관문 연구가 여는 chapter:<chapterId> 해금은 기록용이고,
+// 실제 판정은 이 표의 gate 조건으로 한다 (둘의 일치는 tests/meta-content 가 검사한다).
 export const STORY_MISSIONS: readonly StoryMissionDef[] = [
-  { number: 1, chapterId: 'ch1-first-signal', title: '첫 신호', kind: 'eliminate', region: '도시 외곽', difficulty: 1, rewards: { sample: 40 } },
-  { number: 2, chapterId: 'ch2-crash-site', title: '추락 지점', kind: 'recover', region: '추락 현장', difficulty: 1, rewards: { sample: 20, alloy: 30 } },
-  { number: 3, chapterId: 'ch3-hunt', title: '사냥', kind: 'capture', region: '송신 중계소', difficulty: 2, rewards: { sample: 30, core: 2 } },
-  { number: 4, chapterId: 'ch4-night-of-fear', title: '공포의 밤', kind: 'rescue', region: '도심 주거 구역', difficulty: 2, rewards: { sample: 40, alloy: 20 } },
-  { number: 5, chapterId: 'ch5-backtrace', title: '역추적', kind: 'destroy', region: '지상 거점', difficulty: 3, rewards: { alloy: 20, core: 3 } },
-  { number: 6, chapterId: 'ch6-nest', title: '둥지', kind: 'eliminate', region: '외계 거점 내부', difficulty: 3, rewards: { alloy: 30, core: 3 } },
-  { number: 7, chapterId: 'ch7-source', title: '근원', kind: 'eliminate', region: '근원', difficulty: 3, rewards: {} },
+  {
+    number: 1, chapterId: 'ch1-first-signal', title: '첫 신호', kind: 'eliminate', region: '도시 외곽', difficulty: 1, rewards: { sample: 40 },
+    gate: { gate: 0, ...NO_GATE },
+    // 에너지 시료는 G1 재료. 유해 2구는 시뮬레이션 노획 보고(RunLoot) 전의 과도기 보장 (G2의 외계 생체 기초 재료)
+    storyLoot: { 'artifact:energy-sample': 1, 'specimen:chaser': 1, 'specimen:invasion_leader': 1 },
+  },
+  {
+    number: 2, chapterId: 'ch2-crash-site', title: '추락 지점', kind: 'recover', region: '추락 현장', difficulty: 1, rewards: { sample: 20, alloy: 30 },
+    gate: { gate: 1, research: ['story:signal-analysis'], facilities: [], items: {}, pendingStrategy: '첫 비행체 격추 (요격 공중전)' },
+    storyLoot: { 'artifact:crash-core': 1 },
+  },
+  {
+    number: 3, chapterId: 'ch3-hunt', title: '사냥', kind: 'capture', region: '송신 중계소', difficulty: 2, rewards: { sample: 30, core: 2 },
+    gate: { gate: 2, research: ['story:wreck-analysis', 'autopsy:chaser', 'equipment:stun-device'], facilities: ['containment'], items: {} },
+    storyLoot: { 'captive:warden': 1, 'weapon:warden': 1 },
+  },
+  {
+    number: 4, chapterId: 'ch4-night-of-fear', title: '공포의 밤', kind: 'rescue', region: '도심 주거 구역', difficulty: 2, rewards: { sample: 40, alloy: 20 },
+    gate: { gate: 3, research: ['interrogate:warden'], facilities: ['containment'], items: {} },
+    storyLoot: { 'artifact:comm-device': 1 },
+  },
+  {
+    number: 5, chapterId: 'ch5-backtrace', title: '역추적', kind: 'destroy', region: '지상 거점', difficulty: 3, rewards: { alloy: 20, core: 3 },
+    gate: { gate: 4, research: ['story:signal-decode'], facilities: ['signal-decoder'], items: {} },
+    storyLoot: { 'artifact:nest-core': 1 },
+  },
+  {
+    number: 6, chapterId: 'ch6-nest', title: '둥지', kind: 'eliminate', region: '외계 거점 내부', difficulty: 3, rewards: { alloy: 30, core: 3 },
+    gate: { gate: 5, research: ['story:nest-key'], facilities: [], items: { nest_key: 1 } },
+    storyLoot: { 'artifact:nest-device': 1 },
+  },
+  {
+    number: 7, chapterId: 'ch7-source', title: '근원', kind: 'eliminate', region: '근원', difficulty: 3, rewards: {},
+    gate: { gate: 6, research: ['story:source-coordinates'], facilities: ['gate-chamber'], items: {}, pendingStrategy: '자원 대원 1명 지정' },
+    storyLoot: {},
+  },
 ];
 
 export const STORY_CHAPTER_COUNT = STORY_MISSIONS.length;
@@ -55,10 +113,17 @@ export const GENERAL_MISSIONS = {
   threatOnIgnore: [1, 1, 2] as const,
 } as const;
 
-/** 작전 성공 시 확보하는 노획물 (미션 종류 → 장비 ID·수량) [잠정]. 설계 5.2: 포획·회수 미션에서 외계 무기 노획 */
-export const ARTIFACT_REWARDS: Readonly<Partial<Record<MissionKind, Readonly<Record<string, number>>>>> = {
-  recover: { alien_weapon: 1 },
-  capture: { alien_weapon: 1 },
+/**
+ * 일반 미션 성공 시 더 받는 확장 재료 (종류별 기본값 × 난이도) [잠정]. 05 7.3: 회수·파괴는 공명 결정(rare), 섬멸·방어는 파편.
+ * 미션 보상(MissionOffer.rewards)은 계약상 기본 3종만 담으므로, 확장 재료는 메타가 종류·난이도로 계산한다.
+ */
+export const GENERAL_EXTRA_REWARDS: Readonly<Record<MissionKind, ResourceBag>> = {
+  recover: { fragment: 2, rare: 1 },
+  rescue: {},
+  destroy: { rare: 1 },
+  capture: { fragment: 2 },
+  eliminate: { fragment: 3 },
+  defend: { fragment: 3 },
 };
 
 /**

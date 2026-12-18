@@ -16,18 +16,16 @@ import {
   newCampaign,
   pendingAbilityChoices,
   recruit,
-  startResearch,
   toDeployed,
   upgradeSquadSize,
   type CampaignState,
 } from '../src/meta';
-import { advanceResearch } from '../src/meta/equipment';
 import { promoteIfReady } from '../src/meta/promotion';
 import { err, ok, rich } from './meta-helpers';
 
 function withResearch(c: CampaignState, ...ids: string[]): CampaignState {
   const out = structuredClone(c);
-  out.research.completed.push(...ids);
+  out.research.done.push(...ids);
   return out;
 }
 
@@ -243,8 +241,8 @@ describe('장비', () => {
     expect(err(equip(c, id, 'item', 'armor_reinforced'))).toBe('wrong_slot');
     expect(err(equip(c, id, 'armor', 'medkit'))).toBe('wrong_slot');
     expect(err(equip(c, id, 'item', 'nothing'))).toBe('unknown_item');
-    expect(err(equip(c, id, 'item', 'alien_weapon'))).toBe('wrong_slot'); // 노획물은 장착하지 않는다
-    expect(err(craft(c, 'alien_weapon'))).toBe('unknown_item');
+    expect(err(equip(c, id, 'item', 'nest_key'))).toBe('wrong_slot'); // 장착하지 않는 제작품
+    expect(err(equip(c, id, 'item', 'stun_device'))).toBe('locked'); // 연구 전
     expect(err(equip(c, id, 'item', 'medkit', 1))).toBe('invalid_slot_index');
     expect(err(equip(c, id, 'weapon', 'plasma'))).toBe('wrong_slot');
     expect(err(equip(c, id, 'weapon', 'laser'))).toBe('locked');
@@ -255,7 +253,7 @@ describe('장비', () => {
     let c = rich(newCampaign(2));
     const id = c.roster[0].id;
     expect(err(craft(c, 'weapon_laser'))).toBe('locked');
-    c = withResearch(c, 'research_laser');
+    c = withResearch(c, 'tier:laser');
     expect(err(equip(c, id, 'weapon', 'laser'))).toBe('out_of_stock');
     c = ok(craft(c, 'weapon_laser')).campaign;
     c = ok(equip(c, id, 'weapon', 'laser')).campaign;
@@ -268,7 +266,7 @@ describe('장비', () => {
   });
 
   it('방어구: 연구 후 제작·장착, 기본 방탄복으로 되돌리면 재고 반환', () => {
-    let c = withResearch(rich(newCampaign(2)), 'research_reinforced_armor');
+    let c = withResearch(rich(newCampaign(2)), 'analysis:alloy');
     const id = c.roster[0].id;
     c = ok(craft(c, 'armor_reinforced', 2)).campaign;
     expect(c.inventory.armor_reinforced).toBe(2);
@@ -290,31 +288,17 @@ describe('정비소·연구실·훈련 시설', () => {
     expect(r.campaign.inventory.grenade).toBe(4);
     expect(err(craft(c, 'armor_basic'))).toBe('unknown_item');
     expect(craftableItems(c).map((i) => i.id)).not.toContain('weapon_laser');
+    expect(craftableItems(c).map((i) => i.id)).toContain('scope'); // 조준경은 처음부터 (05)
   });
 
-  it('연구: 비용 선지불, 한 번에 하나, 스토리·선행 조건, 작전마다 진행', () => {
-    let c = rich(newCampaign(2));
-    expect(err(startResearch(c, 'research_laser'))).toBe('locked'); // 스토리 2 필요
-    c = ok(startResearch(c, 'research_optics')).campaign;
-    expect(c.materials.sample).toBe(9999 - 30);
-    expect(err(startResearch(c, 'research_reinforced_armor'))).toBe('research_busy');
-    const k = structuredClone(c);
-    expect(advanceResearch(k)).toBe('research_optics'); // 1작전짜리
-    expect(k.research).toEqual({ completed: ['research_optics'], active: null });
-    expect(err(startResearch(k, 'research_optics'))).toBe('research_done');
-    expect(craftableItems(k).map((i) => i.id)).toContain('scope');
-
-    let p = rich(newCampaign(2));
-    p.storyProgress = 3;
-    expect(err(startResearch(p, 'research_pulse'))).toBe('locked'); // 레이저 선행
-    p = withResearch(p, 'research_laser');
-    expect(err(startResearch(p, 'research_pulse'))).toBe('out_of_stock'); // 노획한 외계 무기 2개 필요
-    p.inventory.alien_weapon = 3;
-    p = ok(startResearch(p, 'research_pulse')).campaign;
-    expect(p.inventory.alien_weapon).toBe(1);
-    expect(advanceResearch(p)).toBeNull();
-    expect(advanceResearch(p)).toBeNull();
-    expect(advanceResearch(p)).toBe('research_pulse');
+  it('병과 전용 장비는 그 병과만 장착한다', () => {
+    let c = withResearch(rich(newCampaign(2)), 'autopsy:breaker');
+    c = ok(craft(c, 'impact_plate', 2)).campaign;
+    const [a, b] = c.roster;
+    a.classId = 'assault';
+    b.classId = 'sniper';
+    expect(err(equip(c, b.id, 'item', 'impact_plate'))).toBe('class_restricted');
+    expect(ok(equip(c, a.id, 'item', 'impact_plate')).campaign.roster[0].loadout.items).toEqual(['impact_plate']);
   });
 
   it('분대 확장 4 → 5 → 6: 자원 + 장교 조건 (소위, 대위)', () => {
@@ -375,7 +359,7 @@ describe('장교: 분대장·훈련 과제', () => {
 
 describe('실효 능력치', () => {
   it('방어구·소형 장비 효과를 더한다 (조준 상한 100)', () => {
-    let c = withResearch(rich(newCampaign(2)), 'research_alloy_armor', 'research_optics');
+    let c = withResearch(rich(newCampaign(2)), 'armor:alloy');
     const id = c.roster[0].id;
     c = ok(craft(c, 'armor_alloy')).campaign;
     c = ok(craft(c, 'scope')).campaign;

@@ -1,14 +1,14 @@
 // 장비 데이터 (분대 메타). 설계: docs/design/02-squad-system.md 5절.
-// 장비 칸: 주무기(병과 무기 종류 × 무기 단계), 방어구, 소형 장비 1칸. 상위 장비는 연구 후 제작한다.
+// 장비 칸: 주무기(병과 무기 종류 × 무기 단계), 방어구, 소형 장비 1칸. 상위 장비는 연구(05)가 연 뒤 제작한다.
 // 명칭과 수치는 모두 [잠정]이며 원작 장비명을 쓰지 않는다.
-import type { ClassId, MaterialId, WeaponTier } from '../squad/contract';
+import type { ClassId, MaterialId, UnlockId, WeaponTier } from '../squad/contract';
 import { weaponName } from './content';
 
-/** artifact: 장착하지 않는 노획물(연구 재료) */
+/** artifact: 장착하지 않는 물건 (스토리 제작품 등) */
 export type ItemSlot = 'weapon' | 'armor' | 'item' | 'artifact';
 export type Cost = Partial<Record<MaterialId, number>>;
 
-/** 시뮬레이션이 읽을 장비 효과 [잠정] */
+/** 시뮬레이션이 읽을 장비 효과 [잠정]. 수치로 적기 어려운 효과는 description 과 장비 ID 로 시뮬레이션이 해석한다 */
 export interface ItemEffect {
   /** 최대 HP 가산 */
   maxHp?: number;
@@ -16,6 +16,8 @@ export interface ItemEffect {
   damageReduction?: number;
   /** 조준 가산 */
   aim?: number;
+  /** 의지 가산 */
+  will?: number;
   /** 사거리 배율 */
   rangeMul?: number;
   /** 기동력 가산 (wu/s). 무거운 방어구는 음수 (설계 3.3: 방어구 무게) */
@@ -35,8 +37,10 @@ export interface ItemDef {
   standard?: boolean;
   /** 제작 비용. standard 장비에는 없다. */
   craftCost?: Cost;
-  /** 제작 전에 완료해야 하는 연구 ID (research.ts) */
-  research?: string;
+  /** 제작·장착 전에 연구로 열어야 하는 해금 키 (보통 craft:<id>, docs/design/05-research.md 4.5). 없으면 처음부터 제작 가능 */
+  unlock?: UnlockId;
+  /** 이 병과만 장착할 수 있다 (없으면 모두) */
+  classes?: readonly ClassId[];
   effect: ItemEffect;
 }
 
@@ -59,47 +63,121 @@ export const ITEMS: readonly ItemDef[] = [
     weaponTier: 'conventional', standard: true, effect: {},
   },
   {
-    id: 'weapon_laser', slot: 'weapon', name: '레이저 무기', description: '집속 광선 무기. 피해·연사 증가',
-    weaponTier: 'laser', craftCost: { sample: 10, alloy: 10 }, research: 'research_laser', effect: {},
+    id: 'weapon_laser', slot: 'weapon', name: '레이저 무기', description: '집속 광선 무기. 한 발 피해·연사 증가',
+    weaponTier: 'laser', craftCost: { sample: 10, alloy: 10 }, unlock: 'craft:weapon_laser', effect: {},
   },
   {
-    id: 'weapon_pulse', slot: 'weapon', name: '펄스 무기', description: '외계 기술 기반 무기. 피해·탄속 크게 증가',
-    weaponTier: 'pulse', craftCost: { alloy: 20, core: 1 }, research: 'research_pulse', effect: {},
+    id: 'weapon_pulse', slot: 'weapon', name: '펄스 무기', description: '외계 기술 기반 무기. 한 발 피해·탄속 크게 증가',
+    weaponTier: 'pulse', craftCost: { alloy: 20, core: 1 }, unlock: 'craft:weapon_pulse', effect: {},
   },
-  // 방어구
+  // 방어구 (02 5.1: 기본 → 강화 → 외계 합금, 05 결정 필요 3: 최상위)
   {
     id: 'armor_basic', slot: 'armor', name: '기본 방탄복', description: '기본 지급 방어구',
     standard: true, effect: {},
   },
   {
     id: 'armor_reinforced', slot: 'armor', name: '강화 방호복', description: '최대 HP와 피해 감소 증가',
-    craftCost: { sample: 10, alloy: 15 }, research: 'research_reinforced_armor', effect: { maxHp: 20, damageReduction: 0.1, mobility: -5 },
+    craftCost: { sample: 10, alloy: 15 }, unlock: 'craft:armor_reinforced', effect: { maxHp: 20, damageReduction: 0.1, mobility: -5 },
   },
   {
     id: 'armor_alloy', slot: 'armor', name: '외계 합금 장갑', description: '외계 합금으로 만든 중장갑',
-    craftCost: { alloy: 30, core: 1 }, research: 'research_alloy_armor', effect: { maxHp: 40, damageReduction: 0.2, mobility: -10 },
+    craftCost: { alloy: 30, core: 1 }, unlock: 'craft:armor_alloy', effect: { maxHp: 40, damageReduction: 0.2, mobility: -10 },
   },
-  // 소형 장비 (1칸)
+  {
+    id: 'armor_top', slot: 'armor', name: '최상위 방어구', description: '결정막을 건 합금 장갑 (명칭 미정, 결정 대기)',
+    craftCost: { alloy: 40, core: 2 }, unlock: 'craft:armor_top', effect: { maxHp: 60, damageReduction: 0.3, mobility: -5 },
+  },
+  // 소형 장비 (1칸). 처음부터 제작 가능
   {
     id: 'medkit', slot: 'item', name: '구급 키트', description: '쓰러진 대원을 즉시 안정화 (작전당 1회)',
     craftCost: { sample: 15 }, effect: { uses: 1 },
   },
   {
-    id: 'grenade', slot: 'item', name: '수류탄', description: '범위 폭발 (작전당 2회)',
+    id: 'grenade', slot: 'item', name: '수류탄', description: '범위 폭발 (작전당 2회). 폭발 처치는 무기 파편을 남기지 않는다',
     craftCost: { sample: 10 }, effect: { uses: 2 },
   },
   {
     id: 'scope', slot: 'item', name: '조준경', description: '조준 +10, 사거리 증가',
-    craftCost: { sample: 10, alloy: 5 }, research: 'research_optics', effect: { aim: 10, rangeMul: 1.15 },
+    craftCost: { sample: 10, alloy: 5 }, effect: { aim: 10, rangeMul: 1.15 },
   },
   {
     id: 'vest', slot: 'item', name: '방탄 조끼', description: '최대 HP 증가',
     craftCost: { sample: 15, alloy: 5 }, effect: { maxHp: 15 },
   },
-  // 노획물 (장착하지 않음). 설계 5.2: 펄스 연구에는 노획한 외계 무기가 필요하다(원작의 "노획 무기" 구조)
+  // 소형 장비: 연구로 열린다 (05 4.1 해부 해금, 4.3 장비 연구). 효과 수치 [잠정]
   {
-    id: 'alien_weapon', slot: 'artifact', name: '노획한 외계 무기', description: '포획·회수 작전 성공 시 확보. 펄스 연구 재료',
-    effect: {},
+    id: 'stun_device', slot: 'item', name: '제압 충격기', description: '근처 생포 가능 적의 HP가 25% 이하이면 제압 (작전당 1회)',
+    craftCost: { alloy: 10 }, unlock: 'craft:stun_device', effect: { uses: 1 },
+  },
+  {
+    id: 'reflex_stim', slot: 'item', name: '반응 촉진제', description: '10초 동안 분대 이동 +25% (작전당 1회)',
+    craftCost: { sample: 20 }, unlock: 'craft:reflex_stim', effect: { uses: 1 },
+  },
+  {
+    id: 'carapace_plate', slot: 'item', name: '갑각 보강판', description: '최대 HP +15',
+    craftCost: { sample: 10, alloy: 10 }, unlock: 'craft:carapace_plate', effect: { maxHp: 15 },
+  },
+  {
+    id: 'alien_grenade', slot: 'item', name: '투척탄', description: '외계 수류탄형 범위 폭발 (작전당 2회, 수류탄보다 강함)',
+    craftCost: { sample: 15, alloy: 5 }, unlock: 'craft:alien_grenade', effect: { uses: 2 },
+  },
+  {
+    id: 'thrust_pack', slot: 'item', name: '추진 보조 장치', description: '10초 동안 분대 이동 +20% (작전당 2회)',
+    craftCost: { alloy: 15 }, unlock: 'craft:thrust_pack', effect: { uses: 2 },
+  },
+  {
+    id: 'mimic_sensor', slot: 'item', name: '위장 감지기', description: '근처의 위장한 적을 드러낸다',
+    craftCost: { alloy: 10, core: 1 }, unlock: 'craft:mimic_sensor', effect: {},
+  },
+  {
+    id: 'toxin_liner', slot: 'item', name: '독 저항 내피', description: '독·근접 피해 −15%',
+    craftCost: { sample: 15, alloy: 10 }, unlock: 'craft:toxin_liner', effect: {},
+  },
+  {
+    id: 'brood_inhibitor', slot: 'item', name: '번식 억제제', description: '감염 1회 무효',
+    craftCost: { sample: 25 }, unlock: 'craft:brood_inhibitor', effect: { uses: 1 },
+  },
+  {
+    id: 'repair_drone', slot: 'item', name: '수리 드론', description: '주변 대원을 천천히 회복시키는 드론 (지원병)',
+    craftCost: { alloy: 20, core: 1 }, unlock: 'craft:repair_drone', classes: ['support'], effect: {},
+  },
+  {
+    id: 'deploy_plate', slot: 'item', name: '전개 장갑판', description: '설치형 엄폐판 (작전당 1회)',
+    craftCost: { alloy: 20 }, unlock: 'craft:deploy_plate', effect: { uses: 1 },
+  },
+  {
+    id: 'impact_plate', slot: 'item', name: '충격 흡수 갑판', description: '근접 피해 −20% (돌격병)',
+    craftCost: { alloy: 20 }, unlock: 'craft:impact_plate', classes: ['assault'], effect: {},
+  },
+  {
+    id: 'combat_stim', slot: 'item', name: '전투 자극제', description: '5초 무적 (작전당 1회)',
+    craftCost: { sample: 30 }, unlock: 'craft:combat_stim', effect: { uses: 1 },
+  },
+  {
+    id: 'rebreather', slot: 'item', name: '호흡 보호구', description: '포박 면역',
+    craftCost: { alloy: 10, sample: 10 }, unlock: 'craft:rebreather', effect: {},
+  },
+  {
+    id: 'stealth_smoke', slot: 'item', name: '은폐 연막탄', description: '연막 안의 대원이 받는 원거리 피해 감소 (작전당 2회, 지원병)',
+    craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', classes: ['support'], effect: { uses: 2 },
+  },
+  {
+    id: 'personal_shield', slot: 'item', name: '개인 보호막', description: '첫 피격 무효, 30초 뒤 재충전',
+    craftCost: { alloy: 15, core: 1 }, unlock: 'craft:personal_shield', effect: {},
+  },
+  {
+    id: 'mind_shield', slot: 'item', name: '정신 차폐 장치', description: '정신 교란 저항',
+    craftCost: { alloy: 10, core: 1 }, unlock: 'craft:mind_shield', effect: {},
+  },
+  {
+    id: 'psi_guard', slot: 'item', name: '정신 방호구', description: '의지 +20 (최종 작전 대비)',
+    craftCost: { alloy: 20, core: 2 }, unlock: 'craft:psi_guard', effect: { will: 20 },
+  },
+  // 장착하지 않는 제작품. 관문 4(챕터 5)의 조건 (05 4.6). 제작 규칙(기술자 15 등)은 06 제작 설계 이후
+  {
+    // 05 G5 / 06 5.4: 제작법 키는 craft:nest-key (재고 ID 와 다른 표기). 06 자금(30)은 시료 1:1 임시 규칙으로 낸다
+    id: 'nest_key', slot: 'artifact', name: '진입 열쇠', description: '거점 핵으로 만든 둥지 진입 장치. 둥지 작전의 조건 (재고 최대 1)',
+    craftCost: { sample: 30, alloy: 10 }, unlock: 'craft:nest-key', effect: {},
   },
 ];
 

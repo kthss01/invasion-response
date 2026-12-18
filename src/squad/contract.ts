@@ -160,7 +160,7 @@ export type CreditCategory = 'laser' | 'pulse' | 'armor' | 'aero' | 'bio' | 'all
 /** 기본 3종 외 확장 재료 */
 export type ExtraMaterialId = 'fragment' | 'rare';
 
-/** 재료 키: 기본·확장 재료, 또는 적·노획물별 키 (specimen:<enemyId> 유해, captive:<enemyId> 포로, weapon:<enemyId> 노획 무기, craft:<partId> 비행체 부품, artifact:<id> 스토리 노획물) */
+/** 재료 키: 기본·확장 재료, 또는 적·노획물별 키 (specimen:<enemyId> 유해, captive:<enemyId> 포로, weapon:<enemyId> 노획 무기, craft:<partId> 비행체 부품 ufo-power·ufo-nav, artifact:<id> 스토리 노획물). enemyId 는 03 문서의 안정 ID */
 export type ItemKey = MaterialId | ExtraMaterialId | `${'specimen' | 'captive' | 'weapon' | 'craft' | 'artifact'}:${string}`;
 
 export type ResourceBag = Partial<Record<ItemKey, number>>;
@@ -180,11 +180,11 @@ export interface ResearchStaffing {
 export interface RunLoot {
   /** 처치한 적 ID별 수 (유해 지급·기록용) */
   killsByEnemy: Record<string, number>;
-  /** 마지막 피해가 폭발이었던 처치 수 (적 ID별) */
+  /** 마지막 피해가 폭발이었던 처치 수 (적 ID별). 파편 판정은 런 안에서 이미 끝났고 기록용이다 */
   explosiveKillsByEnemy: Record<string, number>;
   /** 업어서 탈출시킨 포로 적 ID 목록 */
   captives: string[];
-  /** 그 밖에 맵에서 주워 탈출한 재료 (파편, 희귀 원료, 비행체 부품, 스토리 노획물) */
+  /** 그 밖에 맵에서 주워 탈출한 재료 (fragment, rare, craft:<partId> 비행체 부품, artifact:<id> 스토리 노획물). 기본 3종은 materialsGained 로 보낸다 */
   items: ResourceBag;
 }
 

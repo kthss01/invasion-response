@@ -106,9 +106,21 @@ describe('저장 형식', () => {
     expect(parseSave(serializeSave(ghost, NOW)).status).toBe('invalid');
   });
 
-  it('마이그레이션 1 → 2: 훈련 과제·요격기 명단 자리를 추가한다', () => {
+  /** 현재 캠페인을 저장 형식 2 모양으로 되돌린다 (연구 확장 이전) */
+  function asV2(c: CampaignState): Record<string, unknown> {
+    const f = fileOf(c);
+    const camp = { ...(f.campaign as Record<string, unknown>) };
+    delete camp.stores;
+    delete camp.day;
+    delete camp.staffing;
+    camp.research = { completed: [], active: null };
+    return { ...f, schemaVersion: 2, campaign: camp };
+  }
+
+  it('마이그레이션 1 → 2 → 3: 훈련 과제·요격기 명단, 연구 확장 필드를 차례로 추가한다', () => {
     const c = newCampaign(5);
-    const v1: Record<string, unknown> = { ...fileOf(c), schemaVersion: 1 };
+    const v2 = asV2(c);
+    const v1: Record<string, unknown> = { ...v2, schemaVersion: 1, campaign: { ...(v2.campaign as object) } };
     const camp = v1.campaign as Record<string, unknown>;
     delete camp.training;
     delete camp.interceptors;
@@ -117,37 +129,80 @@ describe('저장 형식', () => {
     if (r.status === 'success') {
       expect(r.migratedFrom).toBe(1);
       expect(r.campaign).toEqual(c);
-      expect(r.campaign.training).toEqual([]);
-      expect(r.campaign.interceptors).toEqual([]);
     }
-    expect(SCHEMA_VERSION).toBe(2);
+    expect(SCHEMA_VERSION).toBe(3);
+  });
+
+  it('마이그레이션 2 → 3: 단순형 연구 ID 대응, 노획 무기, 진행한 스토리의 관문, 날짜', () => {
+    const c = newCampaign(5);
+    const v2 = asV2(c);
+    const camp = v2.campaign as Record<string, unknown>;
+    camp.research = { completed: ['research_laser', 'research_optics'], active: { id: 'research_alloy_armor', progress: 1 } };
+    camp.inventory = { medkit: 1, alien_weapon: 2 };
+    camp.storyProgress = 2;
+    camp.missionsFlown = 4;
+    const r = parseSave(JSON.stringify(v2));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect(r.migratedFrom).toBe(2);
+    const m = r.campaign;
+    // research_optics 는 대응이 없어 격리 (조준경은 이제 처음부터 제작 가능)
+    expect(m.research.done).toEqual(['tier:laser', 'story:signal-analysis', 'story:wreck-analysis', 'autopsy:chaser', 'equipment:stun-device']);
+    expect(m.quarantine['research:research_optics']).toBe(1);
+    expect(m.research.active).toBe('armor:alloy');
+    expect(m.research.started).toEqual({ 'armor:alloy': 15 }); // 1작전 × 3일 × 5 RP
+    expect(m.inventory).toEqual({ medkit: 1 });
+    expect(m.stores).toEqual({ 'weapon:warden': 2 });
+    expect(m.day).toBe(12);
+    expect(m.staffing).toEqual({ scientists: 5, labs: 0, labAdjacency: 0 });
   });
 
   it('마이그레이션은 순서대로 이어지고, 경로가 없으면 손상', () => {
     const c = newCampaign(5);
-    // 가상의 다음 형식 3: 위협도 필드 이름이 danger 였던 형식 2를 고친다고 가정한다
+    // 가상의 다음 형식 4: 위협도 필드 이름이 danger 였던 형식 3을 고친다고 가정한다
     const old = fileOf(c);
     const camp = old.campaign as Record<string, unknown>;
     camp.danger = camp.threat;
     delete camp.threat;
     const migrations = {
       ...MIGRATIONS,
-      2: (d: Record<string, unknown>) => {
+      3: (d: Record<string, unknown>) => {
         const { danger, ...rest } = d.campaign as Record<string, unknown>;
-        return { ...d, schemaVersion: 3, campaign: { ...rest, threat: danger } };
+        return { ...d, schemaVersion: 4, campaign: { ...rest, threat: danger } };
       },
     };
-    const r = parseSave(JSON.stringify(old), migrations, 3);
+    const r = parseSave(JSON.stringify(old), migrations, 4);
     expect(r.status === 'success' && r.campaign).toEqual(c);
-    // 형식 1에서 3까지 두 단계를 차례로 거친다
-    const v1 = { ...old, schemaVersion: 1, campaign: { ...camp } };
-    delete (v1.campaign as Record<string, unknown>).training;
-    delete (v1.campaign as Record<string, unknown>).interceptors;
-    const r1 = parseSave(JSON.stringify(v1), migrations, 3);
-    expect(r1.status === 'success' && r1.migratedFrom).toBe(1);
-    expect(parseSave(JSON.stringify(old), MIGRATIONS, 3).status).toBe('invalid'); // 2 → 3 경로 없음
+    // 형식 2에서 4까지 두 단계를 차례로 거친다
+    const v2 = asV2(c);
+    const c2 = v2.campaign as Record<string, unknown>;
+    c2.danger = c2.threat;
+    delete c2.threat;
+    const r2 = parseSave(JSON.stringify(v2), migrations, 4);
+    expect(r2.status === 'success' && r2.migratedFrom).toBe(2);
+    expect(parseSave(JSON.stringify(old), MIGRATIONS, 4).status).toBe('invalid'); // 3 → 4 경로 없음
     expect(parseSave(JSON.stringify(old)).status).toBe('invalid'); // 마이그레이션 없이 현재 검증에 걸림
     expect(parseSave(JSON.stringify({ ...old, schemaVersion: 0 })).status).toBe('invalid');
+  });
+
+  it('연구 진행 상태와 연구 재료도 왕복하고, 알 수 없는 키는 격리한다', () => {
+    const c = newCampaign(7);
+    c.research = { active: 'tier:laser', queue: ['analysis:core', 'research_gone'], started: { 'tier:laser': 12.5, 'analysis:alloy': 3 }, done: ['analysis:fragments'], credits: ['laser', 'psi' as never] };
+    c.stores = { fragment: 4, 'specimen:chaser': 1, 'captive:warden': 1, 'weapon:warden': 1, 'artifact:comm-device': 1, 'specimen:origin': 1, 'captive:chaser': 1, 'specimen:ghost': 2 };
+    c.day = 21;
+    const r = parseSave(serializeSave(c, NOW));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect(r.campaign.research).toEqual({ active: 'tier:laser', queue: ['analysis:core'], started: { 'tier:laser': 12.5, 'analysis:alloy': 3 }, done: ['analysis:fragments'], credits: ['laser'] });
+    expect(r.campaign.stores).toEqual({ fragment: 4, 'specimen:chaser': 1, 'captive:warden': 1, 'weapon:warden': 1, 'artifact:comm-device': 1 });
+    expect(r.campaign.quarantine).toEqual({
+      'research:research_gone': 1,
+      'credit:psi': 1,
+      'store:specimen:origin': 1, // 근원체는 유해가 없다
+      'store:captive:chaser': 1, // 군집체는 생포할 수 없다
+      'store:specimen:ghost': 2,
+    });
+    expect(r.campaign.day).toBe(21);
   });
 
   it('요격기 명단과 훈련 과제도 저장·검증된다', () => {
@@ -171,14 +226,14 @@ describe('저장 형식', () => {
     c.roster[0].loadout.armor = 'armor_legacy';
     c.roster[0].loadout.items = ['ancient_charm'];
     c.roster[1].abilities = ['removed_ability'];
-    c.research.completed = ['research_optics', 'research_gone'];
+    c.research.done = ['tier:laser', 'research_gone'];
     const r = parseSave(serializeSave(c, NOW));
     expect(r.status).toBe('success');
     if (r.status !== 'success') return;
     expect(r.campaign.inventory.old_gun).toBeUndefined();
     expect(r.campaign.roster[0].loadout).toEqual({ weaponTier: 'conventional', armor: 'armor_basic', items: [] });
     expect(r.campaign.roster[1].abilities).toEqual([]);
-    expect(r.campaign.research.completed).toEqual(['research_optics']);
+    expect(r.campaign.research.done).toEqual(['tier:laser']);
     expect(r.campaign.quarantine).toEqual({
       'item:old_gun': 2,
       'item:armor_legacy': 1,

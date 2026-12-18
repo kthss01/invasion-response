@@ -5,22 +5,22 @@
 // - 알 수 없는 장비·연구·능력 ID 는 지우지 않고 quarantine 으로 격리한다
 import { ABILITIES, MAX_RANK } from '../content/classes';
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
-import { STORY_CHAPTER_COUNT } from '../content/missions';
-import { findResearch, findTraining } from '../content/research';
-import type { ClassId, InterceptorRecord, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
+import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
+import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findEnemyResearch, findResearch, findTraining, isUfoPartKey } from '../content/research';
+import type { ClassId, CreditCategory, InterceptorRecord, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS } from './campaign';
 import type { CampaignState, MemorialEntry, MissionLogEntry } from './types';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
-export const CONTENT_VERSION = 'squad-meta-1';
+export const CONTENT_VERSION = 'squad-meta-2';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
 export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 2: 장교 훈련 과제 training, 요격기 명단 interceptors 추가) */
+/** 현재 저장 형식 (schemaVersion 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -46,7 +46,56 @@ type Json = Record<string, unknown>;
 export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   // 1 → 2: 장교 훈련 과제(training)와 요격기 명단 자리(interceptors) 추가
   1: (v1) => ({ ...v1, schemaVersion: 2, campaign: { ...(v1.campaign as Json), training: [], interceptors: [] } }),
+  // 2 → 3: 연구 확장 (docs/design/05-research.md)
+  2: (v2) => ({ ...v2, schemaVersion: 3, campaign: migrateResearchV3(v2.campaign as Json) }),
 };
+
+/** 저장 형식 2의 단순형 연구 ID → 05 연구 ID. 대응이 없는 연구(research_optics: 조준경은 이제 처음부터 제작 가능)는 검증에서 격리된다 */
+const V2_RESEARCH_IDS: Readonly<Record<string, string>> = {
+  research_laser: 'tier:laser',
+  research_pulse: 'tier:pulse',
+  research_reinforced_armor: 'analysis:alloy',
+  research_alloy_armor: 'armor:alloy',
+};
+
+function migrateResearchV3(c: Json): Json {
+  const old = isObj(c.research) ? c.research : {};
+  const mapId = (id: unknown): unknown => (typeof id === 'string' ? (V2_RESEARCH_IDS[id] ?? id) : id);
+  const done = Array.isArray(old.completed) ? old.completed.map(mapId) : [];
+  const started: Record<string, number> = {};
+  let active: unknown = null;
+  if (isObj(old.active)) {
+    active = mapId(old.active.id);
+    // 작전 수 진행도 → 연구량 (작전 1회 = DAYS_PER_MISSION 일, 시작 속도)
+    const progress = typeof old.active.progress === 'number' ? old.active.progress : 0;
+    if (typeof active === 'string') started[active] = progress * DAYS_PER_MISSION * STARTING_STAFFING.scientists;
+  }
+  const inventory: Json = isObj(c.inventory) ? { ...c.inventory } : {};
+  const stores: Record<string, number> = {};
+  // 노획한 외계 무기 → 지휘 개체의 노획 무기 (챕터 3 사냥 대상)
+  if (typeof inventory.alien_weapon === 'number') {
+    stores['weapon:warden'] = inventory.alien_weapon;
+    delete inventory.alien_weapon;
+  }
+  // 이미 진행한 스토리가 새 관문에 막히지 않도록, 다음 챕터까지의 관문 연구는 끝낸 것으로, 관문 제작품은 있는 것으로 본다
+  const progress = typeof c.storyProgress === 'number' ? c.storyProgress : 0;
+  for (const def of STORY_MISSIONS.slice(0, progress + 1)) {
+    for (const id of def.gate.research) if (!done.includes(id)) done.push(id);
+    for (const [id, n] of Object.entries(def.gate.items)) {
+      const have = typeof inventory[id] === 'number' ? inventory[id] : 0;
+      if (have < n) inventory[id] = n;
+    }
+  }
+  const flown = typeof c.missionsFlown === 'number' ? c.missionsFlown : 0;
+  return {
+    ...c,
+    inventory,
+    stores,
+    research: { active, queue: [], started, done, credits: [] },
+    day: flown * DAYS_PER_MISSION,
+    staffing: { ...STARTING_STAFFING },
+  };
+}
 
 export function serializeSave(campaign: CampaignState, updatedAt: string): string {
   const file: SaveFile = { schemaVersion: SCHEMA_VERSION, contentVersion: CONTENT_VERSION, updatedAt, campaign };
@@ -170,6 +219,80 @@ function validateOffer(v: unknown, path: string): MissionOffer {
   return offer;
 }
 
+const CREDITS: readonly CreditCategory[] = ['laser', 'pulse', 'armor', 'aero', 'bio', 'all'];
+
+function validateStaffing(v: unknown): CampaignState['staffing'] {
+  const o = obj(v, 'staffing');
+  return {
+    scientists: count(o.scientists, 'staffing.scientists'),
+    labs: count(o.labs, 'staffing.labs'),
+    labAdjacency: count(o.labAdjacency, 'staffing.labAdjacency'),
+  };
+}
+
+/** 연구 재료 키가 지금 콘텐츠에서 유효한가 */
+function validStoreKey(key: string): boolean {
+  if (key === 'fragment' || key === 'rare' || isUfoPartKey(key)) return true;
+  const [prefix, id] = key.split(':', 2);
+  if (!id) return false;
+  if (prefix === 'artifact') return true;
+  const e = findEnemyResearch(id);
+  if (!e) return false;
+  if (prefix === 'specimen') return e.autopsy !== undefined;
+  if (prefix === 'captive') return e.capturable;
+  if (prefix === 'weapon') return e.armed;
+  return false;
+}
+
+function validateStores(c: CampaignState, v: unknown, repaired: string[]): void {
+  for (const [key, n] of Object.entries(obj(v, 'stores'))) {
+    const qty = count(n, `stores.${key}`);
+    if (qty === 0) continue;
+    if (validStoreKey(key)) c.stores[key] = qty;
+    else {
+      quarantine(c, `store:${key}`, qty);
+      repaired.push(`알 수 없는 연구 재료 ${key} ×${qty} 격리`);
+    }
+  }
+}
+
+function validateResearch(c: CampaignState, v: unknown, repaired: string[]): void {
+  const r = obj(v, 'research');
+  const known = (id: string, what: string): boolean => {
+    if (findResearch(id)) return true;
+    quarantine(c, `research:${id}`);
+    repaired.push(`알 수 없는 ${what} ${id} 격리`);
+    return false;
+  };
+  for (const id of strArr(r.done, 'research.done')) {
+    if (known(id, '완료 연구') && !c.research.done.includes(id)) c.research.done.push(id);
+  }
+  for (const [id, n] of Object.entries(obj(r.started, 'research.started'))) {
+    const rp = num(n, `research.started.${id}`);
+    if (rp < 0) fail(`research.started.${id}`);
+    if (known(id, '착수 연구') && !c.research.done.includes(id)) c.research.started[id] = rp;
+  }
+  if (r.active !== null) {
+    const id = str(r.active, 'research.active');
+    if (known(id, '진행 연구') && !c.research.done.includes(id)) {
+      c.research.active = id;
+      c.research.started[id] ??= 0;
+    }
+  }
+  for (const id of strArr(r.queue, 'research.queue')) {
+    if (!known(id, '예약 연구')) continue;
+    if (c.research.done.includes(id) || id === c.research.active || c.research.queue.includes(id)) continue;
+    if (c.research.queue.length < RESEARCH_QUEUE_MAX) c.research.queue.push(id);
+  }
+  for (const k of strArr(r.credits, 'research.credits')) {
+    if ((CREDITS as readonly string[]).includes(k)) c.research.credits.push(k as CreditCategory);
+    else {
+      quarantine(c, `credit:${k}`);
+      repaired.push(`알 수 없는 연구 크레딧 ${k} 격리`);
+    }
+  }
+}
+
 function validateInterceptor(v: unknown, path: string): InterceptorRecord {
   const o = obj(v, path);
   return {
@@ -202,7 +325,10 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     roster: [],
     memorial: [],
     inventory: {},
-    research: { completed: [], active: null },
+    stores: {},
+    research: { active: null, queue: [], started: {}, done: [], credits: [] },
+    day: count(o.day, 'day'),
+    staffing: validateStaffing(o.staffing),
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
@@ -233,25 +359,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     }
   }
 
-  // 연구
-  const research = obj(o.research, 'research');
-  for (const id of strArr(research.completed, 'research.completed')) {
-    if (findResearch(id)) c.research.completed.push(id);
-    else {
-      quarantine(c, `research:${id}`);
-      repaired.push(`알 수 없는 완료 연구 ${id} 격리`);
-    }
-  }
-  if (research.active !== null) {
-    const a = obj(research.active, 'research.active');
-    const id = str(a.id, 'research.active.id');
-    const progress = count(a.progress, 'research.active.progress');
-    if (findResearch(id)) c.research.active = { id, progress };
-    else {
-      quarantine(c, `research:${id}`);
-      repaired.push(`알 수 없는 진행 연구 ${id} 격리`);
-    }
-  }
+  validateResearch(c, o.research, repaired);
+  validateStores(c, o.stores, repaired);
 
   // 명단
   const abilityIds = new Set(ABILITIES.map((a) => a.id));

@@ -108,7 +108,10 @@ describe('작전 결과 반영', () => {
     expect(s.xp).toBe(xp);
     expect(s.rank).toBe(xp >= RANK_XP[1] ? 1 : 0);
     expect(r.debrief.promotions.some((p) => p.soldierId === a)).toBe(xp >= RANK_XP[1]);
-    expect(r.debrief.artifacts).toEqual({}); // 챕터 1(섬멸)은 노획물이 없다
+    // 챕터 1 보장 노획물: 에너지 시료(G1 재료) + 군집체·침공 지휘체 유해 (런 노획 보고가 없어도 첫 해부를 할 수 있다)
+    const ch1Loot = { 'artifact:energy-sample': 1, 'specimen:chaser': 1, 'specimen:invasion_leader': 1 };
+    expect(r.debrief.loot).toEqual(ch1Loot);
+    expect(r.campaign.stores).toEqual(ch1Loot);
     const reward = STORY_MISSIONS[0].rewards.sample ?? 0;
     expect(r.campaign.materials.sample).toBe(c.materials.sample + reward + 7);
     expect(r.debrief.materials.sample).toBe(reward + 7);
@@ -116,7 +119,9 @@ describe('작전 결과 반영', () => {
     expect(r.debrief.storyAdvanced).toBe(true);
     expect(r.campaign.activeMission).toBeNull();
     expect(r.campaign.missionsFlown).toBe(1);
-    expect(r.campaign.missions.find((m) => m.story)?.chapterId).toBe('ch2-crash-site');
+    // 챕터 2는 G1(침공 신호 분석)을 끝내야 목록에 나온다
+    expect(r.campaign.missions.some((m) => m.story)).toBe(false);
+    expect(nextStoryMission(r.campaign)).toMatchObject({ def: { chapterId: 'ch2-crash-site' }, gate: { met: false, missingResearch: ['story:signal-analysis'] } });
     expect(r.campaign.log).toEqual([{ missionNumber: 1, missionId: 'story_1', title: '첫 신호', story: true, outcome: 'success', kia: 0 }]);
   });
 
@@ -200,7 +205,7 @@ describe('작전 결과 반영', () => {
     expect(f.campaign.roster).toHaveLength(a.campaign.roster.length - 4);
   });
 
-  it('일반 미션 성공은 위협도를 1 낮추고, 포획·회수 성공은 외계 무기를 노획한다', () => {
+  it('일반 미션 성공은 위협도를 1 낮추고, 종류별 확장 재료(포획: 파편)를 준다', () => {
     let c = newCampaign(73);
     c.missions = c.missions.map((m) => (m.story ? m : { ...m, kind: 'capture' as const }));
     const g = c.missions.find((m) => !m.story)!;
@@ -210,8 +215,8 @@ describe('작전 결과 반영', () => {
     const r = ok(applyMissionReport(c, report(c, 'success')));
     expect(r.campaign.threat).toBe(threat + THREAT.onGeneralSuccess);
     expect(r.debrief.threatDelta).toBe(THREAT.onGeneralSuccess);
-    expect(r.debrief.artifacts).toEqual({ alien_weapon: 1 });
-    expect(r.campaign.inventory.alien_weapon).toBe(1);
+    expect(r.debrief.loot).toEqual({ fragment: 2 * g.difficulty });
+    expect(r.campaign.stores.fragment).toBe(2 * g.difficulty);
   });
 
   it('사격·명중 수는 누적되고, 명중은 사격을 넘지 않는다', () => {
@@ -251,12 +256,44 @@ describe('작전 결과 반영', () => {
     expect(Object.keys(r.debrief.materials).length).toBeGreaterThan(0);
   });
 
-  it('연구는 작전마다 진행되어 디브리핑에 완료가 뜬다', () => {
-    let c = ok(startResearch(newCampaign(81), 'research_optics')).campaign;
+  it('작전 1회 = 3일만큼 연구가 진행되어 디브리핑에 완료가 뜬다', () => {
+    let c = newCampaign(81);
+    c.stores['specimen:chaser'] = 1;
+    c.staffing.scientists = 10; // 하루 10 RP → 외계 생체 기초(20 RP)는 둘째 날 완료
+    c = ok(startResearch(c, 'autopsy:chaser')).campaign;
     c = launchStory(c).campaign;
     const r = ok(applyMissionReport(c, report(c, 'success')));
-    expect(r.debrief.researchCompleted).toBe('research_optics');
-    expect(r.campaign.research.completed).toContain('research_optics');
+    expect(r.debrief.researchCompleted).toEqual(['autopsy:chaser']);
+    expect(r.campaign.research.done).toContain('autopsy:chaser');
+    expect(r.campaign.day).toBe(3);
+  });
+
+  it('스토리 관문: 조건을 채워야 다음 스토리 미션이 나온다 (G2 = 추락선 잔해 분석 + 외계 생체 기초 + 제압 충격기 + 격리 수용실)', () => {
+    const c = newCampaign(92);
+    c.storyProgress = 2;
+    refreshMissions(c, false);
+    const next = nextStoryMission(c)!;
+    expect(next.def.number).toBe(3);
+    expect(next.playable).toBe(true);
+    expect(next.gate).toMatchObject({
+      gate: 2,
+      met: false,
+      missingResearch: ['story:wreck-analysis', 'autopsy:chaser', 'equipment:stun-device'],
+      missingFacilities: ['containment'],
+    });
+    expect(c.missions.some((m) => m.story)).toBe(false);
+    c.research.done.push('story:wreck-analysis', 'autopsy:chaser', 'equipment:stun-device'); // 수용실은 과도기 규칙으로 해부 완료 즉시
+    expect(nextStoryMission(c)!.gate.met).toBe(true);
+    refreshMissions(c, false);
+    expect(c.missions.find((m) => m.story)?.chapterId).toBe('ch3-hunt');
+  });
+
+  it('G1: 침공 신호 분석이 필요하고, 첫 격추는 전략층 전까지 검사하지 않고 표시만 한다', () => {
+    const c = newCampaign(93);
+    c.storyProgress = 1;
+    expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: false, missingResearch: ['story:signal-analysis'], pendingStrategy: '첫 비행체 격추 (요격 공중전)' });
+    c.research.done.push('story:signal-analysis');
+    expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: true, pendingStrategy: '첫 비행체 격추 (요격 공중전)' });
   });
 
   it('챕터 데이터가 없는 스토리 미션은 목록에 없고 "준비 중"으로 알린다', () => {

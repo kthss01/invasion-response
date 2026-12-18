@@ -1,6 +1,6 @@
 # 2026-12-18 분대 메타(작업 B: 기지·미션·저장) 구현
 
-- 담당: Claude Code (메타 세션), 기준: [tasks/03 작업 B](../tasks/03-squad-system.md), [설계](../design/02-squad-system.md) 3.2·3.3절 포함, [결정](../decisions/2026-12-18-squad-system.md), 공통 계약 `src/squad/contract.ts`(791337f 기준: 8계급·장교, 대원 능력치·사격 기록. 메타 쪽에서 계약은 바꾸지 않았다)
+- 담당: Claude Code (메타 세션), 기준: [tasks/03 작업 B](../tasks/03-squad-system.md), [설계](../design/02-squad-system.md) 3.2·3.3절 포함, [결정](../decisions/2026-12-18-squad-system.md), 공통 계약 `src/squad/contract.ts`(791337f 기준: 8계급·장교, 대원 능력치·사격 기록. 메타 쪽 계약 추가는 결정 11·12), 연구 확장: [연구 설계 05](../design/05-research.md)(개정 2, bb94fb2), [제작 설계 06](../design/06-engineering.md) 5.2 재고 ID, [적 설계 03](../design/03-enemies.md) 3.3
 - 모든 명칭과 수치는 **[잠정]**이다. 원작 명칭(병과·능력·장비·시설·인물)은 쓰지 않았다.
 
 ## 만든 것
@@ -8,12 +8,12 @@
 | 파일 | 내용 |
 |---|---|
 | `src/content/classes.ts` | 계급 8단계 경험치 기준(표시명은 `content.ts`의 `RANK_NAMES`), 병과별 진급 성장(조준·체력·의지·기동력)과 병과 특성, 신병 능력치 범위, 능력 48개(4병과 × [일병 고정 1 + 상병~대위 2택 × 5 + 소령 고정 1]), 병과별 별명, 모집 비용·명단 상한·시작 인원 |
-| `src/content/items.ts` | 무기 단계 재고(레이저·펄스), 방어구 3종, 소형 장비 4종(구급 키트·수류탄·조준경·방탄 조끼), 노획물(노획한 외계 무기), 효과 수치(시뮬레이션용), 시작 재고 |
-| `src/content/research.ts` | 연구 5종(정밀 광학, 강화 방호 소재, 집속 광선 무기, 외계 합금 가공, 펄스 에너지 응용 — 노획 무기 2개 소모), 분대 확장 I·II(장교 조건), 장교 훈련 과제 3종, 시작 자원 |
-| `src/content/missions.ts` | 스토리 미션 7개(챕터 id 연결), 일반 미션 생성 규칙(3개), 노획물 보상, 위협도 변화, 권역 4개·지역 15개(id 보유), 작전명 목록 |
+| `src/content/items.ts` | 무기 단계 재고(레이저·펄스), 방어구 4종(최상위는 결정 대기), 소형 장비 21종(기본 4 + 연구로 열리는 17: 제압 충격기·해부 해금 장비 등, 일부는 병과 전용), 제작품 위치 해독 장치(장착 안 함), 해금 키 `unlock`(`craft:<id>`), 효과 수치(시뮬레이션용), 시작 재고 |
+| `src/content/research.ts` | 05 연구 트리: 기술·장비·스토리 16종 + 적 24종(03 안정 ID) 표 `ENEMY_RESEARCH`에서 해부 22·심문 12 자동 생성. 속도·크레딧·대기열·작전당 일수 상수, 시작 인력, 폭발 처치 손실 표 `EXPLOSIVE_KILL_LOSS`와 `explosiveDropMultiplier`, 수용 한도. 분대 확장 I·II, 장교 훈련 과제 4종, 시작 자원 |
+| `src/content/missions.ts` | 스토리 미션 7개(챕터 id, **관문 0~6 조건**, **보장 노획물**), 일반 미션 생성 규칙(3개)과 확장 재료 보상, 위협도 변화, 권역 4개·지역 15개(id 보유), 작전명 목록 |
 | `src/content/names.ts` | 자체 성·이름 목록 |
 | `src/meta/*` | 캠페인 상태·규칙·저장 (아래 API) |
-| `tests/meta-*.test.ts` | 콘텐츠 17, 캠페인·진급·장비·장교 24, 미션·결과 반영 17, 저장 13 = **71개** |
+| `tests/meta-*.test.ts` | 콘텐츠 21, 캠페인·진급·장비·장교 24, 미션·결과 반영 20, 연구 16, 저장 15 = **96개** |
 | `eslint.config.js` | 결정성 제한 대상에 `src/meta/**` 추가, 저장 어댑터 `src/meta/storage.ts`만 예외 (2줄) |
 
 ## 공개 API (`src/meta/index.ts`)
@@ -33,14 +33,18 @@
 | 장비 | `equip(c, soldierId, 'weapon'｜'armor'｜'item', value｜null, itemSlot=0)` | weapon 값은 무기 단계, null=기본값/해제 |
 | 정비소 | `craft(c, itemId, count=1)`, `craftableItems(c)` | |
 | | `itemUnlocked(c, item)`, `weaponTierUnlocked(c, tier)` | |
-| 연구실 | `listResearch(c) → { def, state }[]`, `researchState(c, def)`, `startResearch(c, id)` | state: done/active/available/locked |
+| 연구실 | `listResearch(c) → ResearchView[]`(보이는 연구만), `researchView(c, def)`, `researchStatus(c, def)` | status: done/active/queued/available/blocked(재료 부족)/locked. view: progress, required, daysLeft, credits, paid, queuePos |
+| | `startResearch(c, id)`, `enqueueResearch(c, id)`, `dequeueResearch(c, id)`, `passDays(c, days) → { completed }` | 전환 시 진행 보존·재료 1회, 대기열 3칸, 하루 1건 |
+| | `researchPointsPerDay(staff)`, `researchRate(c)`, `requiredRp(c, def)`, `creditsApplied(c, def)` | |
+| | `unlockedSet(c)`, `isUnlocked(c, unlockId)`, `builtFacilities(c)`, `hasFacility(c, id)`, `containmentCapacity(c)`, `captiveCount(c)` | 해금은 끝낸 연구에서 계산 |
+| 재료 | `bagCount(c, key)`, `canAffordBag(c, bag)` | 기본 3종 + `stores`(파편·결정·유해·포로·노획 무기·노획물) |
 | 훈련 시설 | `upgradeSquadSize(c) → { size }`, `nextSquadUpgrade(c)`, `squadUpgradeRankMet(c, u)`, `squadUpgradeRankName(u)` | |
 | | `listTraining(c) → { def, state }[]`, `purchaseTraining(c, id)`, `trainingEffects(c)`, `hasRank(c, rank)` | state: done/available/locked |
 | 장교 | `squadLeader(squad)` | 출격 분대에서 가장 높은 장교(소위 이상), 없으면 null |
 | 표시 | `effectiveStats(soldier)` | 장비 효과를 더한 조준·체력·기동력·의지·방어(%) |
-| 작전실 | `listMissions(c) → MissionOffer[]`, `nextStoryMission(c) → { def, playable }｜null`, `campaignComplete(c)` | |
+| 작전실 | `listMissions(c) → MissionOffer[]`, `nextStoryMission(c) → { def, playable, gate }｜null`, `storyGateStatus(c, def)`, `missionExtraRewards(offer)`, `campaignComplete(c)` | gate: met, missingResearch/Facilities/Items, pendingStrategy |
 | 출격 | `chooseMission(c, missionId, squadIds) → { launch: RunLaunch, threatDelta }` | |
-| 결과 | `applyMissionReport(c, report) → { debrief: MissionDebrief }` | 디브리핑 요약(경험치, 진급 `PromotionNotice`(능력치 상승·배정 병과·자동 능력·별명), 전사, 부상, 회복, 자원, 노획물, 분실 장비, 연구 완료, 위협도, 스토리) |
+| 결과 | `applyMissionReport(c, report) → { debrief: MissionDebrief }` | 디브리핑 요약(경험치, 진급 `PromotionNotice`(능력치 상승·배정 병과·자동 능력·별명), 전사, 부상, 회복, 자원, 연구 재료 `loot`, 생포 보너스 장비 `items`, 유해로 바뀐 포로 `captivesConverted`, 분실 장비, 끝난 연구 `researchCompleted[]`, 위협도, 스토리) |
 | | `abandonActiveMission(c)` | 런 도중 새로고침 복구용 |
 | 저장 | `save(c, port?) → SaveResult`, `load(port?) → LoadResult` | 기본 포트는 브라우저 localStorage |
 | | `createCampaignSavePort({ storage?, now? })` → `{ load, save, reset }` | |
@@ -65,19 +69,31 @@
 - **능력**: 일병 = 병과 기본 능력 자동, 상병~대위 = 2택 1(고르지 않아도 출격은 막지 않는다), 소령 = 병과 최종 능력 자동(설계 3.2). 병장이 되면 병과별 별명이 붙는다.
 - **장교**: 소위(4) 이상. 추모 명단에 `officer: true`로 남는다. 분대장·지휘 보너스는 시뮬레이션(작업 A)·화면(작업 C) 몫이다.
 - **장비**: 재래식 무기·기본 방탄복은 무한 지급. 레이저·펄스 무기는 "단계 재고" 하나로 어느 병과든 자기 무기 종류를 쓴다(병과가 종류, 재고가 단계). 장착하면 재고에서 빠지고, 교체·해제하면 돌아온다. 출격 중인 대원은 장비를 바꿀 수 없다.
-- **연구 → 제작**: 연구는 비용을 먼저 내고 작전마다 1 진행, 한 번에 하나. 레이저는 스토리 2 이후, 펄스는 레이저 + 스토리 3 이후 + **노획한 외계 무기 2개**(포획·회수 작전 성공마다 1개, 설계 5.2의 노획 조건).
+- **연구 → 제작** (05 설계, 아래 "연구 확장" 절): 연구량(RP)·크레딧·대기열·하루 1건. 연구는 해금 키만 열고, 장비는 `unlock`이 열린 뒤 정비소에서 만든다. 조준경·구급 키트·수류탄·방탄 조끼는 처음부터 제작 가능.
 - **분대 확장**(장교 훈련 시설): 5명(시료 60·합금 15, 소위 이상 보유), 6명(시료 100·합금 40·핵심 2, 대위 이상 보유) — 설계 3.2.
 - **장교 훈련 과제**(설계 3.2의 나머지): 야전 재활 과정(부상 기간 −1, 최소 1, 소위), 선발 입대 과정(새 신병이 일병으로 입대: 병과 배정·기본 능력, 소위), 전투 사후 분석(처치 경험치 상한 +20, 중위). 한 번 이수하면 끝까지 유지된다.
 - **분대장**: 출격 분대에서 계급이 가장 높은 장교. 같은 계급이면 출격 순서가 앞선 대원. 지휘 보너스 수치·적용은 시뮬레이션 몫이다.
 - **실효 능력치**: 방어구·소형 장비 효과(체력, 피해 감소 → 방어 %, 조준, 기동력)를 더한 값은 표시용 `effectiveStats`로만 계산한다. 런에 넘기는 `DeployedSoldier`는 기본 능력치이고, 시뮬레이션이 `findItem(id).effect`를 직접 더한다(이중 적용 방지). 무거운 방어구는 기동력이 준다(강화 방호복 −5, 외계 합금 장갑 −10).
-- **미션**: 목록 = 다음 스토리 미션(챕터 데이터가 있을 때만) + 일반 3개(원작처럼 세 곳, `SUPPORTED_MISSION_KINDS` 안, **서로 다른 권역**의 지역). 지역·권역은 id를 가진 데이터(`REGIONS`, `AREAS`, `findRegionByName`)라 전략층이 지역 공포(고르지 않은 곳 +2, 같은 권역 +1, 고른 곳 감소)를 넣을 때 그대로 쓸 수 있다. 일반 미션을 고르면 나머지 일반 미션이 사라지고 그 `threatOnIgnore`(난이도 1·2 → 1, 3 → 2) 합만큼 위협도 상승. 스토리 미션을 고르면 일반 미션은 남는다. 일반 미션이 다 떨어지면 결과 반영 때 새로 만든다.
-- **결과 반영**: 출격하지 않은 부상자 회복 1 진행 → 전사자 처리(명단 삭제, 추모 등록, 장착 장비 분실) → 생존자 기록·경험치·부상(1 + 쓰러진 횟수 + 받은 피해/100, 1~5작전)·진급 → 자원(성공: 보상 + 수거, 철수: 수거만, 전멸: 없음) → 노획물(성공한 포획·회수) → 위협도(철수 +1, 전멸 +2, 일반 미션 성공 −1, 0 미만 없음) → 스토리 진행 → 연구 진행 → 기록 → 목록 갱신.
+- **미션**: 목록 = 다음 스토리 미션(챕터 데이터가 있고 **관문이 열렸을 때만**) + 일반 3개(원작처럼 세 곳, `SUPPORTED_MISSION_KINDS` 안, **서로 다른 권역**의 지역). 지역·권역은 id를 가진 데이터(`REGIONS`, `AREAS`, `findRegionByName`)라 전략층이 지역 공포(고르지 않은 곳 +2, 같은 권역 +1, 고른 곳 감소)를 넣을 때 그대로 쓸 수 있다. 일반 미션을 고르면 나머지 일반 미션이 사라지고 그 `threatOnIgnore`(난이도 1·2 → 1, 3 → 2) 합만큼 위협도 상승. 스토리 미션을 고르면 일반 미션은 남는다. 일반 미션이 다 떨어지면 결과 반영 때 새로 만든다.
+- **결과 반영**: 출격하지 않은 부상자 회복 1 진행 → 전사자 처리(명단 삭제, 추모 등록, 장착 장비 분실) → 생존자 기록·경험치·부상(1 + 쓰러진 횟수 + 받은 피해/100, 1~5작전)·진급 → 자원(성공: 보상 + 수거, 철수: 수거만, 전멸: 없음) → 연구 재료(런 노획 보고, 성공 시 확장 재료·스토리 보장 노획물) → 위협도(철수 +1, 전멸 +2, 일반 미션 성공 −1, 0 미만 없음) → 스토리 진행 → 연구 3일 진행 → 기록 → 목록 갱신(관문 판정).
 - **결정성**: 캠페인은 `(seed, rngCounter)`만 저장하고 무작위가 필요할 때마다 섞은 시드로 `core/rng.ts`의 `Rng`를 새로 만든다. 저장·불러오기 뒤에도 같은 결과가 나온다(테스트로 확인).
-- **저장**: 키 `survivors-lab:save:campaign`, `schemaVersion: 2`, `contentVersion: 'squad-meta-1'`. 순차 마이그레이션 표 `MIGRATIONS`: 1 → 2는 장교 훈련 과제 `training`과 요격기 명단 자리 `interceptors`(계약의 `InterceptorRecord[]`, 지금은 항상 빈 배열)를 더한다. 여러 단계 연쇄는 가상의 2 → 3으로 테스트했다. 전략층·연구 확장도 같은 방식으로 필드를 더한다. 미래 버전은 읽지도 덮어쓰지도 않는다. 손상된 저장은 덮어쓰기 전에 `BACKUP_KEY`로 옮긴다. 알 수 없는 장비·연구·능력 ID는 지우지 않고 `campaign.quarantine`에 격리한다(능력이 빠지면 그 계급은 다시 고를 수 있다). 저장소 예외(차단, 용량 초과)는 던지지 않고 결과로 알린다. 명단 20명·기록 100개·추모 40명 기준 64KiB 미만 확인.
+- **저장**: 키 `survivors-lab:save:campaign`, `schemaVersion: 3`, `contentVersion: 'squad-meta-2'`. 순차 마이그레이션 표 `MIGRATIONS`: 1 → 2는 장교 훈련 과제 `training`과 요격기 명단 자리 `interceptors`(계약의 `InterceptorRecord[]`, 지금은 항상 빈 배열)를 더한다. 2 → 3은 연구 확장(결정 17). 여러 단계 연쇄는 가상의 3 → 4로 테스트했다. 전략층·연구 확장도 같은 방식으로 필드를 더한다. 미래 버전은 읽지도 덮어쓰지도 않는다. 손상된 저장은 덮어쓰기 전에 `BACKUP_KEY`로 옮긴다. 알 수 없는 장비·연구·능력 ID는 지우지 않고 `campaign.quarantine`에 격리한다(능력이 빠지면 그 계급은 다시 고를 수 있다). 저장소 예외(차단, 용량 초과)는 던지지 않고 결과로 알린다. 명단 20명·기록 100개·추모 40명 기준 64KiB 미만 확인.
+
+## 연구 확장 (2026-12-19, 05 설계 기반) [잠정]
+
+- **속도**: 일일 연구량 = 과학자 × (1 + 0.2 × 연구동 + 0.1 × 맞닿은 연구동 쌍). 시작 인력 과학자 5·연구동 0 → 하루 5 RP. 전략층 시계 전까지 **작전 1회 = 3일**(`DAYS_PER_MISSION`).
+- **필요 연구량**: 기본 RP × 0.5^(맞는 크레딧 수) × 다른 연구 보정(예: 침공 지휘체 해부 → 추락선 잔해 분석 −20%, 겹치면 곱), 하한 기본의 25%. 크레딧은 심문으로 얻고(같은 분야 중복 가능, `all`은 전부에 맞음), 진행 중 연구에도 바로 적용된다.
+- **진행**: 진행 중 0~1개. 다른 연구로 바꿔도 연구량이 남고(`research.started`), 재료는 처음 착수할 때 한 번만 낸다. 예약 대기열 3칸: 진행 중 연구가 없으면 앞에서부터 자동 시작, 재료가 모자란 항목은 건너뛰고 남긴다. 하루에 하나만 끝나고, 남는 연구량은 다음 연구로 넘긴다.
+- **보이기**: 해부는 그 적의 유해, 심문은 포로, 스토리 연구는 노획물을 가졌거나 이미 착수했을 때만 목록에 보인다. 심문은 격리 수용실이 있어야 한다.
+- **해금 키**(계약 `UnlockId`): `tier:*`(무기 단계), `craft:<itemId>`(정비 본부 제작, 진입 열쇠만 05 표기 `craft:nest-key`), `facility:<04 FacilityId>`(kebab-case, 과도기: 해금 즉시 있음, 결정 발전실은 두 연구 모두), `chapter:<chapterId>`(관문 연구 표시용, 판정은 관문 표), `foundry:*`·`part:<04 부품 ID>`·`codex:*`(기록만). `weapon:*`처럼 끝이 `:*`인 비용은 그 종류 아무거나 이름순으로 쓴다(노획 무기 분석).
+- **적별 연구**: 03 문서의 24종 안정 ID 표 `ENEMY_RESEARCH`(생포 가능·무장·해부 RP와 해금·심문 RP와 크레딧·생포 보너스 장비)에서 생성한다. 숙주·근원체는 해부가 없고, 생포 불가 적은 심문이 없다. 05의 예전 가안 ID(`boss`/`elite`/거점 수호체 `warden`)는 `invasion_leader`/`warden`/`nest_controller`로 바뀌었다.
+- **연구 재료 반영**: 전멸이 아니면 런 보고 `loot`에서 처치한 적 종류마다 유해 1구(폭발 처치여도 남음), 포로(수용실 자리 2, 넘치면 유해), 무장 포로의 노획 무기 `weapon:<id>`, 강습체 생포 시 투척탄 2개, 주운 파편·공명 결정(`rare`)·비행체 부품(`craft:ufo-power`·`craft:ufo-nav`)·노획물을 받는다. 성공하면 일반 미션 확장 재료(회수: 파편 2·공명 결정 1, 파괴: 공명 결정 1, 포획: 파편 2, 섬멸·방어: 파편 3, 모두 × 난이도)와 스토리 보장 노획물(결정 16)을 더 받는다. 알 수 없는 적 ID·키는 무시한다.
+- **스토리 관문 G1~G6**(05 4.6, 결정 15): G1 → 챕터 2 = 침공 신호 분석(+ 첫 격추, 전략층), G2 → 3 = 추락선 잔해 분석 + 외계 생체 기초(군집체 해부) + 제압 충격기 + 격리 수용실, G3 → 4 = 지휘 개체 심문, G4 → 5 = 외계 통신 해독 + 통신 해독실, G5 → 6 = 거점 핵 분석 + 진입 열쇠(`nest_key`) 제작, G6 → 7 = 근원 좌표 계산 + 진입 관문실(+ 자원 대원 지정, 전략층).
+- **폭발 처치**(결정 20 확정): 무기 파편만 파괴. 메타는 `EXPLOSIVE_KILL_LOSS = { fragment: 1 }`과 `explosiveDropMultiplier(material, { salvage })`(정밀 회수 기법이면 손실 절반)를 시뮬레이션에 제공한다. 결정이 다시 바뀌면 이 표만 고친다.
 
 ## 검증
 
-- `npm run check` 통과: lint, vitest 전체 187개(메타 71개 포함), 빌드.
+- `npm run check` 통과: lint, vitest 전체 244개(메타 96개 포함), 빌드.
 - `src/meta/probe.ts`에 `Math.random`·`localStorage`를 넣으면 lint 오류, `src/meta/storage.ts`는 예외임을 stdin lint로 확인.
 - 화면 연결은 작업 C·A 범위라 브라우저 확인은 하지 않았다.
 
@@ -94,6 +110,13 @@
 9. **챕터 1은 섬멸(eliminate) 종류**로 표시(설계 8절: "지휘체 처치 → 탈출").
 10. **표시명 원본은 `content.ts`**: 병과·계급·무기 단계·자원·미션 종류 이름은 작업 C가 `content.ts`에 둔 것을 쓰고, 메타 콘텐츠에는 규칙 데이터만 둔다(중복 정의 없음).
 11. **계약 변경: `RunLaunch.campaignMods?`(`CampaignMods.bleedOutBonusSec?`)**: 장교 훈련 과제 "출혈 시간 연장"(분대 설계 3.2)을 런에 전달할 입력이 없었다. 총괄 세션이 선택 필드 추가를 승인했다(2026-12-18). 선택 필드라 기존 런 코드는 그대로 동작하고, 메타는 보정 값이 0보다 클 때만 필드를 채운다. 앞으로 캠페인 보정(파운드리 개량 등)은 이 객체에 선택 필드로 더한다.
+12. **계약 추가: 연구 타입과 `MissionReport.loot?: RunLoot`**: 05 문서 9.3 제안을 추가만 했다(09c4533: `ResearchKind`, `ResearchId`, `CreditCategory`, `ExtraMaterialId = 'fragment'｜'rare'`, `ItemKey`(`craft:<partId>` 비행체 부품 포함), `ResourceBag`, `UnlockId`, `ResearchStaffing { scientists, labs, labAdjacency }`, `RunLoot`). 기존 타입은 바꾸지 않았다. 05 개정 1(d075658)이 `crystal`·`labAdjacentPairs`로 바꾸려 했으나 개정 2(bb94fb2)가 09c4533 형태로 되돌렸으므로 계약 타입은 그대로 두고 주석 두 줄만 다듬었다.
+13. **05 개정 2(bb94fb2)를 기준으로 했다**: 개정 1 기준으로 만든 로컬 커밋(관문 0~6, `crystal`, 연구 ID `story:signal-shard` 등)은 푸시 전에 개정 2로 다시 맞췄다. 04·05·06·계약이 모두 G1~G6, `rare`(공명 결정), `craft:ufo-power`·`craft:ufo-nav`, kebab-case 시설 ID, 진입 열쇠 `craft:nest-key`로 일치한다. 06 5.2의 재고 ID(`reflex_stim`, `thrust_pack`, `mimic_sensor`, `stealth_smoke`, `nest_key`)를 장비 ID로 썼다. 05가 이름만 적은 둥지 통제체 해부의 "지휘 체계 분석 2단계"는 ID가 없어 `foundry:command-link-2`로 가안을 두었다.
+14. **시설은 과도기 규칙**: 전략층(04)의 기지 건설이 없으므로 연구가 `facility:<id>`를 열면 그 시설이 지어진 것으로 본다(`builtFacilities`). 해금·시설은 저장하지 않고 끝낸 연구 목록에서 계산한다. 전략층이 들어오면 지은 시설 목록을 상태로 두고 `hasFacility`만 바꾸면 된다.
+15. **스토리 관문**: 각 스토리 미션에 05 4.6의 관문 조건(연구·시설·제작품)을 데이터로 두고, 충족해야 작전실에 나온다. 전략층이 더할 조건(`pendingStrategy`: G1 첫 격추, G6 자원 대원 지정)은 지금 검사하지 않고 표시만 한다. G5의 진입 열쇠는 지금 제작 규칙(즉시 제작)으로 만든다(06의 기술자 15명 조건은 06 구현 때). 한 번 나온 스토리 미션은 조건이 나중에 깨져도 목록에 남는다.
+16. **스토리 보장 노획물**: 런 노획 보고(`loot`)가 아직 구현되지 않아도 이야기가 막히지 않도록, 스토리 미션 성공 시 05 관문 표의 노획물(챕터 1 에너지 시료 + 과도기 보장 군집체·침공 지휘체 유해, 2 추락선 핵심 잔해, 3 지휘 개체 포로·노획 무기, 4 외계 통신 장치, 5 거점 핵, 6 둥지 통제 장치)을 모자란 만큼 채워 준다. 스토리 포로는 수용 한도와 상관없이 들어온다.
+17. **저장 마이그레이션 2 → 3**: 단순형 연구 ID를 05 ID로 옮긴다(`research_laser` → `tier:laser`, `research_pulse` → `tier:pulse`, `research_reinforced_armor` → `analysis:alloy`, `research_alloy_armor` → `armor:alloy`, `research_optics`는 대응이 없어 격리 — 조준경은 이제 처음부터 제작 가능). 진행 중 연구의 작전 수는 작전 × 3일 × 5 RP로 바꾼다. 노획한 외계 무기는 `weapon:warden`으로 옮긴다. 이미 진행한 스토리가 새 관문에 막히지 않도록 다음 챕터까지의 관문 연구는 끝낸 것으로, 관문 제작품은 재고에 있는 것으로 둔다. 날짜 = 출격 수 × 3.
+18. **훈련 과제 "지혈 숙달 과정"과 개량 공방 `foundry:bleed-out`이 겹친다**: 02 설계 3.2(장교 훈련 시설)와 05 5.2(개량 공방)가 같은 효과를 둘 다 적었다. 지금은 훈련 과제만 효과가 있고(개량 공방 실행은 06 이후), 둘 다 남기면 합산된다. 하나로 정할지는 사용자 결정.
 
 ## 미완료 / 후속
 
@@ -104,7 +127,12 @@
 - 캠페인 엔딩(스토리 7 완료) 처리 화면은 작업 C·A 범위. 메타는 `campaignComplete(c)`와 `debrief.campaignComplete`만 제공한다.
 - 훈련 과제 "출혈 시간 연장"(`training_bleed_control`, +10초 [잠정])은 메타가 `RunLaunch.campaignMods.bleedOutBonusSec`로 넘긴다. 런에서 출혈 시간에 더하는 일은 시뮬레이션(챕터 시스템 세션)에 요청했다.
 - 전략층(지역 공포·위성·월말 보고·요격 공중전·자금·기지 건설)은 설계 04 문서가 나온 뒤 범위다. 캠페인 상태에는 요격기 명단 자리만 있다.
-- 폭발 처치 시 자원 드롭 감소(설계 5.2)는 시뮬레이션 규칙이다.
-- 사용자 결정 18(XCOM식 장비 제작: 기술자 수 기준·속도, 자금 + 외계 자원 조합, 시간이 걸리는 제작, 파운드리, 회색 시장, 환불)은 제작 설계 문서(06, 작성 예정)가 나오면 반영한다. 지금 제작은 데이터 레시피 구조다: `ItemDef.craftCost`(자원) + `ItemDef.research`(해금 연구)로 정의하고 `craft(c, itemId, count)`가 즉시 재고를 더한다. 06이 나오면 레시피에 기술자 조건·자금·노획물 비용·제작 시간을 필드로 더하고, 진행 중 제작 목록을 저장 형식 마이그레이션으로 추가하면 된다.
-- 사용자 결정 17(XCOM식 연구: 과학자·연구 시설이 속도를 정하고, 노획물·외계 시체·포로로 해부·심문·기술 분석 연구를 열고, 연구가 제작·시설·다음 스토리를 연다)은 연구 설계 문서(05, 작성 예정)가 나오면 반영한다. 지금 연구는 "작전 수 = 시간, 한 번에 하나, 노획물 소모(`costItems`), 스토리 진행 조건"의 단순형이고, 연구가 스토리를 여는 규칙은 아직 없다.
+- 폭발 처치(결정 20: 무기 파편만 파괴)의 드롭 판정은 시뮬레이션 규칙이다. 메타는 손실 표 `EXPLOSIVE_KILL_LOSS`와 `explosiveDropMultiplier(material, { salvage })`를 제공한다(결정이 바뀌면 표만 고친다). 유해는 메타가 `killsByEnemy`로 종류마다 1구를 주므로 폭발과 무관하다.
+- 런 쪽 노획 보고(`MissionReport.loot`: 적 ID별 처치, 폭발 처치, 업어 온 포로, 주운 파편·결정·노획물)와 제압 충격기·제압 창·포로 업기는 시뮬레이션(챕터 시스템 세션) 몫이다. 보고가 없으면 메타는 일반 미션 확장 재료와 스토리 보장 노획물만 준다.
+- 개량 공방(`foundry:*`)과 요격기 부품(`part:*`), 외계체 기록(`codex:*`)은 해금 키만 기록한다. 실행 규칙은 06 제작 설계·04 격납고·기지 UI 범위다.
+- 해부 후 전투 약점 보너스(05 결정 필요 2), 방어구 4단계(`armor:top`, 결정 필요 3), 재료 지불 방식(결정 필요 4)은 사용자 결정 대기. 지금은 05 제안대로 4단계 데이터를 두고 시작 시 지불한다.
+- 넘치는 포로는 05 4.2의 "처분 선택지" 대신 자동으로 유해가 된다(선택 화면은 기지 UI 이후).
+- 전략층 시계가 들어오면 `applyMissionReport`의 3일 진행을 빼고 시계가 `passDays`를 부르게 바꾼다. 연구 인력(`staffing`)도 전략층이 갱신한다.
+- 사용자 결정 18(XCOM식 장비 제작)은 제작 설계 06(main에 있음)의 레시피·기술자·자금·기간 규칙으로 후속 반영한다. 진입 열쇠는 06대로라면 둥지 작전 **성공 시 소모**되지만 지금은 소모하지 않는다. 지금 제작은 데이터 레시피 구조다: `ItemDef.craftCost`(자원) + `ItemDef.unlock`(연구가 여는 해금 키 `craft:<id>`)로 정의하고 `craft(c, itemId, count)`가 즉시 재고를 더한다. 06이 나오면 레시피에 기술자 조건·자금·노획물 비용·제작 시간을 필드로 더하고, 진행 중 제작 목록을 저장 형식 마이그레이션으로 추가하면 된다.
+- 사용자 결정 17(XCOM식 연구)은 05 설계로 반영했다(결정 12~17).
 - 공통 계약 변경: 결정 11 참고.

@@ -2,7 +2,7 @@
 import { isOfficerRank } from '../content/classes';
 import {
   AREAS,
-  ARTIFACT_REWARDS,
+  GENERAL_EXTRA_REWARDS,
   GENERAL_MISSIONS,
   REGIONS,
   OPERATION_NAME_PARTS,
@@ -12,10 +12,11 @@ import {
   storyMissionPlayable,
 } from '../content/missions';
 import type { StoryMissionDef } from '../content/missions';
-import type { MaterialId, MissionKind, MissionOffer, MissionReport, RunLaunch, SoldierRunResult } from '../squad/contract';
+import { DAYS_PER_MISSION, findEnemyResearch, isUfoPartKey } from '../content/research';
+import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
-import { MATERIAL_IDS, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
-import { advanceResearch } from './equipment';
+import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
+import { advanceDays, captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, promoteIfReady } from './promotion';
 import { nextRng, pick, randInt } from './random';
 import type { Rng } from '../core/rng';
@@ -34,10 +35,40 @@ export function listMissions(c: CampaignState): MissionOffer[] {
   return c.missions.slice();
 }
 
-/** 다음 스토리 미션 정의와 실행 가능 여부. 캠페인을 다 끝냈으면 null */
-export function nextStoryMission(c: CampaignState): { def: StoryMissionDef; playable: boolean } | null {
+/** 스토리 관문 충족 상태 (05 4.6). 화면은 missing 목록으로 "다음 단계"를 안내한다 */
+export interface StoryGateStatus {
+  gate: number;
+  met: boolean;
+  missingResearch: string[];
+  missingFacilities: string[];
+  missingItems: Record<string, number>;
+  /** 전략층이 더할 조건 (지금은 검사하지 않는다) */
+  pendingStrategy?: string;
+}
+
+export function storyGateStatus(c: CampaignState, def: StoryMissionDef): StoryGateStatus {
+  const g = def.gate;
+  const missingItems: Record<string, number> = {};
+  for (const [id, n] of Object.entries(g.items)) {
+    const have = c.inventory[id] ?? 0;
+    if (have < n) missingItems[id] = n - have;
+  }
+  const status: StoryGateStatus = {
+    gate: g.gate,
+    met: false,
+    missingResearch: g.research.filter((id) => !c.research.done.includes(id)),
+    missingFacilities: g.facilities.filter((f) => !hasFacility(c, f)),
+    missingItems,
+  };
+  status.met = status.missingResearch.length === 0 && status.missingFacilities.length === 0 && Object.keys(missingItems).length === 0;
+  if (g.pendingStrategy !== undefined) status.pendingStrategy = g.pendingStrategy;
+  return status;
+}
+
+/** 다음 스토리 미션 정의, 실행 가능 여부(챕터 데이터), 관문 상태. 캠페인을 다 끝냈으면 null */
+export function nextStoryMission(c: CampaignState): { def: StoryMissionDef; playable: boolean; gate: StoryGateStatus } | null {
   const def = STORY_MISSIONS[c.storyProgress];
-  return def ? { def, playable: storyMissionPlayable(def) } : null;
+  return def ? { def, playable: storyMissionPlayable(def), gate: storyGateStatus(c, def) } : null;
 }
 
 export function campaignComplete(c: CampaignState): boolean {
@@ -46,13 +77,14 @@ export function campaignComplete(c: CampaignState): boolean {
 
 /**
  * 미션 목록을 갱신한다(복사본에만 호출).
- * - 스토리: 다음 챕터가 실행 가능하고 목록에 없으면 넣는다. 챕터 데이터가 아직 없으면 넣지 않는다(nextStoryMission 으로 "준비 중" 표시).
+ * - 스토리: 다음 챕터가 실행 가능하고 관문이 열렸고 목록에 없으면 넣는다. 챕터 데이터가 아직 없거나 관문이 닫혀 있으면
+ *   넣지 않는다(nextStoryMission 으로 "준비 중"·"다음 단계" 표시). 한 번 나온 스토리 미션은 관문 조건이 나중에 깨져도 남는다.
  * - 일반: 남은 일반 미션이 없거나 forceGenerals 이면 2~3개를 새로 만든다.
  */
 export function refreshMissions(c: CampaignState, forceGenerals: boolean): void {
   const story = nextStoryMission(c);
   c.missions = c.missions.filter((m) => !m.story || (story !== null && m.chapterId === story.def.chapterId));
-  if (story && story.playable && !c.missions.some((m) => m.story)) {
+  if (story && story.playable && story.gate.met && !c.missions.some((m) => m.story)) {
     c.missions.unshift(createStoryOffer(nextRng(c), story.def));
   }
   if (forceGenerals || !c.missions.some((m) => !m.story)) {
@@ -134,6 +166,16 @@ export function generalRewards(kind: MissionKind, difficulty: 1 | 2 | 3): Partia
   return out;
 }
 
+/** 미션 성공 시 더 받는 확장 재료 (일반 미션: 종류별 기본값 × 난이도). 스토리 미션의 보장 노획물은 StoryMissionDef.storyLoot */
+export function missionExtraRewards(offer: MissionOffer): ResourceBag {
+  if (offer.story) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(GENERAL_EXTRA_REWARDS[offer.kind])) {
+    if (v) out[k] = v * offer.difficulty;
+  }
+  return out;
+}
+
 // ─── 출격 ───────────────────────────────────────────────
 
 /**
@@ -211,8 +253,10 @@ export function woundDuration(r: SoldierRunResult, reduction = 0): number {
  * - 출격하지 않은 부상 대원은 회복이 1 진행된다.
  * - 전사(kia): 명단에서 삭제(경험치·계급·능력 소실), 추모 명단 등록(장교 표시), 장착 장비 분실.
  * - 생존: 출격 수·처치 수·사격·명중 수, 경험치(처치 상한 + 결과 보너스), 부상 기간, 진급(작전당 1계급).
- * - 자원: 성공이면 미션 보상 + 수거 자원 + 노획물(포획·회수), 철수면 수거 자원만, 전멸이면 없음.
- * - 위협도: 철수·전멸 시 상승, 일반 미션 성공 시 감소. 스토리 미션 성공이면 스토리 진행. 연구 1 진행. 미션 목록 갱신.
+ * - 자원: 성공이면 미션 보상 + 수거 자원, 철수면 수거 자원만, 전멸이면 없음.
+ * - 연구 재료(applyLoot): 전멸이 아니면 런 노획 보고(유해·포로·노획 무기·맵 재료), 성공이면 확장 재료 보상과 스토리 보장 노획물.
+ * - 위협도: 철수·전멸 시 상승, 일반 미션 성공 시 감소. 스토리 미션 성공이면 스토리 진행.
+ * - 연구: DAYS_PER_MISSION 일 진행. 미션 목록 갱신(관문 판정).
  */
 export function applyMissionReport(campaign: CampaignState, report: MissionReport): MetaResult<{ debrief: MissionDebrief }> {
   const active = campaign.activeMission;
@@ -243,8 +287,10 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     recovered: [],
     materials: {},
     lostItems: [],
-    artifacts: {},
-    researchCompleted: null,
+    loot: {},
+    items: {},
+    captivesConverted: [],
+    researchCompleted: [],
     threatDelta: 0,
     storyAdvanced: false,
     campaignComplete: false,
@@ -318,12 +364,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   if (report.outcome === 'success') addIncome(offer.rewards);
   gain(c, income);
   debrief.materials = income;
-  if (report.outcome === 'success') {
-    for (const [id, n] of Object.entries(ARTIFACT_REWARDS[offer.kind] ?? {})) {
-      addStock(c, id, n);
-      debrief.artifacts[id] = n;
-    }
-  }
+  applyLoot(c, report, offer, debrief);
 
   // 5) 위협도 (0 미만으로 내려가지 않는다)
   const rawDelta =
@@ -344,12 +385,56 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     }
   }
 
-  // 7) 연구, 기록, 목록
-  debrief.researchCompleted = advanceResearch(c);
+  // 7) 연구(작전 1회 = DAYS_PER_MISSION 일), 기록, 목록
+  debrief.researchCompleted = advanceDays(c, DAYS_PER_MISSION);
   c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });
   if (c.log.length > LOG_LIMIT) c.log.splice(0, c.log.length - LOG_LIMIT);
   c.activeMission = null;
   refreshMissions(c, false);
   debrief.campaignComplete = campaignComplete(c);
   return { ok: true, campaign: c, debrief };
+}
+
+/**
+ * 연구 재료 반영 (05 7절). 결과를 debrief.loot·items·captivesConverted 에 적는다.
+ * - 전멸이 아니면(철수 포함) 런 보고 loot: 처치한 적 종류마다 유해 1구(폭발 처치여도 남음), 포로, 무장 포로의 노획 무기,
+ *   맵에서 주운 확장 재료(fragment, rare, craft:ufo-power·ufo-nav, artifact:*). 알 수 없는 적 ID·키는 무시한다.
+ * - 포로는 격리 수용실 자리가 남아야 들어오고, 넘치면 유해로 바뀐다(노획 무기는 그대로 들어온다).
+ * - 성공이면 일반 미션 확장 재료(missionExtraRewards)와 스토리 보장 노획물(모자란 만큼 채움, 포로는 수용 한도와 무관).
+ */
+function applyLoot(c: CampaignState, report: MissionReport, offer: MissionOffer, debrief: MissionDebrief): void {
+  const add = (key: string, n: number): void => {
+    if (n <= 0) return;
+    addKey(c, key, n);
+    debrief.loot[key] = (debrief.loot[key] ?? 0) + n;
+  };
+  const loot = report.loot;
+  if (report.outcome !== 'failed' && loot) {
+    for (const [id, n] of Object.entries(loot.killsByEnemy ?? {})) {
+      if (cleanCount(n) > 0 && findEnemyResearch(id)?.autopsy) add(`specimen:${id}`, 1);
+    }
+    for (const id of loot.captives ?? []) {
+      const e = findEnemyResearch(id);
+      if (!e || !e.capturable) continue;
+      if (captiveCount(c) < containmentCapacity(c)) add(`captive:${id}`, 1);
+      else {
+        debrief.captivesConverted.push(id);
+        if (e.autopsy) add(`specimen:${id}`, 1);
+      }
+      if (e.armed) add(`weapon:${id}`, 1);
+      for (const [item, n] of Object.entries(e.captureBonusItems ?? {})) {
+        addStock(c, item, n);
+        debrief.items[item] = (debrief.items[item] ?? 0) + n;
+      }
+    }
+    for (const [key, n] of Object.entries(loot.items ?? {})) {
+      if (key === 'fragment' || key === 'rare' || key.startsWith('artifact:') || isUfoPartKey(key)) add(key, cleanCount(n ?? 0));
+    }
+  }
+  if (report.outcome !== 'success') return;
+  for (const [key, n] of Object.entries(missionExtraRewards(offer))) add(key, n ?? 0);
+  if (offer.story) {
+    const def = STORY_MISSIONS.find((d) => d.chapterId === offer.chapterId);
+    for (const [key, n] of Object.entries(def?.storyLoot ?? {})) add(key, (n ?? 0) - (debrief.loot[key] ?? 0));
+  }
 }

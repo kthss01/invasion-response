@@ -4,9 +4,9 @@ import { RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem, weaponStockItem } from '../content/items';
 import type { Cost } from '../content/items';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
-import { STARTING_MATERIALS, findTraining } from '../content/research';
+import { STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
 import type { TrainingEffect } from '../content/research';
-import type { DeployedSoldier, MaterialId, RankIndex, SoldierRecord } from '../squad/contract';
+import type { DeployedSoldier, MaterialId, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
 import { promoteIfReady } from './promotion';
@@ -31,7 +31,10 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     roster: [],
     memorial: [],
     inventory: { ...STARTING_INVENTORY },
-    research: { completed: [], active: null },
+    stores: {},
+    research: { active: null, queue: [], started: {}, done: [], credits: [] },
+    day: 0,
+    staffing: { ...STARTING_STAFFING },
     squadSize: SQUAD_SIZE.initial,
     training: [],
     interceptors: [],
@@ -170,9 +173,11 @@ export function effectiveStats(s: SoldierRecord): EffectiveStats {
     out.aim += e.aim ?? 0;
     out.maxHp += e.maxHp ?? 0;
     out.mobility += e.mobility ?? 0;
+    out.will += e.will ?? 0;
     out.defense += Math.round((e.damageReduction ?? 0) * 100);
   }
   out.aim = Math.min(STAT_CAP.aim, out.aim);
+  out.will = Math.min(STAT_CAP.will, out.will);
   return out;
 }
 
@@ -218,4 +223,66 @@ export function countedLoadoutItems(s: SoldierRecord): string[] {
   if (s.loadout.armor !== DEFAULT_ARMOR) out.push(s.loadout.armor);
   out.push(...s.loadout.items);
   return out;
+}
+
+// ─── 연구 재료 (ItemKey 묶음) ─────────────────────────────
+
+export function isMaterialId(key: string): key is MaterialId {
+  return (MATERIAL_IDS as readonly string[]).includes(key);
+}
+
+/** 재료 키 하나의 보유량. 기본 3종은 materials, 나머지는 stores */
+export function bagCount(c: CampaignState, key: string): number {
+  return isMaterialId(key) ? c.materials[key] : (c.stores[key] ?? 0);
+}
+
+/**
+ * 묶음을 실제로 낼 키·수량으로 푼다. `weapon:*` 같은 와일드카드는 그 접두사의 보유 키를 이름순으로 골라 채운다.
+ * 모자라면 null.
+ */
+export function resolveBag(c: CampaignState, bag: ResourceBag): Record<string, number> | null {
+  const out: Record<string, number> = {};
+  const entries = Object.entries(bag) as [string, number][];
+  for (const [key, n] of entries) {
+    if (!key.endsWith(':*') && n > 0) out[key] = (out[key] ?? 0) + n;
+  }
+  for (const [key, n] of entries) {
+    if (!key.endsWith(':*') || n <= 0) continue;
+    const prefix = key.slice(0, -1);
+    let need = n;
+    for (const k of Object.keys(c.stores).filter((x) => x.startsWith(prefix)).sort()) {
+      const free = bagCount(c, k) - (out[k] ?? 0);
+      const take = Math.min(free, need);
+      if (take > 0) {
+        out[k] = (out[k] ?? 0) + take;
+        need -= take;
+      }
+      if (need === 0) break;
+    }
+    if (need > 0) return null;
+  }
+  return Object.entries(out).every(([k, n]) => bagCount(c, k) >= n) ? out : null;
+}
+
+export function canAffordBag(c: CampaignState, bag: ResourceBag): boolean {
+  return resolveBag(c, bag) !== null;
+}
+
+/** 묶음을 낸다(복사본에만 호출). 낸 키·수량을 돌려주고, 모자라면 아무것도 내지 않고 null */
+export function payBag(c: CampaignState, bag: ResourceBag): Record<string, number> | null {
+  const resolved = resolveBag(c, bag);
+  if (!resolved) return null;
+  for (const [k, n] of Object.entries(resolved)) addKey(c, k, -n);
+  return resolved;
+}
+
+/** 재료 키에 n 을 더한다(음수면 뺀다). stores 에서 0 이 되면 키를 지운다 */
+export function addKey(c: CampaignState, key: string, n: number): void {
+  if (isMaterialId(key)) {
+    c.materials[key] += n;
+    return;
+  }
+  const v = (c.stores[key] ?? 0) + n;
+  if (v > 0) c.stores[key] = v;
+  else delete c.stores[key];
 }

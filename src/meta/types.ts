@@ -2,11 +2,14 @@
 // 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
 import type {
   ClassId,
+  CreditCategory,
   InterceptorRecord,
   MaterialId,
   MissionOffer,
   MissionReport,
   RankIndex,
+  ResearchId,
+  ResearchStaffing,
   SoldierRecord,
 } from '../squad/contract';
 
@@ -29,10 +32,18 @@ export interface MemorialEntry {
   missionNumber: number;
 }
 
+/** 연구 진행 상태 (docs/design/05-research.md 9.2) */
 export interface ResearchProgress {
-  id: string;
-  /** 지금까지 진행된 작전 수 */
-  progress: number;
+  /** 진행 중 연구 (0~1개) */
+  active: ResearchId | null;
+  /** 예약 대기열 (최대 RESEARCH_QUEUE_MAX). 진행 중 연구가 끝나면 앞에서부터 자동으로 시작한다 */
+  queue: ResearchId[];
+  /** 착수(재료 지불)한 연구의 누적 연구량. 전환해도 남는다 */
+  started: Record<ResearchId, number>;
+  /** 끝낸 연구 (끝낸 순서) */
+  done: ResearchId[];
+  /** 심문으로 얻은 연구 크레딧 (같은 분야 중복 가능) */
+  credits: CreditCategory[];
 }
 
 /** 출격 중인 작전. 결과 보고를 한 번만 반영하기 위해 저장한다. */
@@ -62,9 +73,18 @@ export interface CampaignState {
   materials: Record<MaterialId, number>;
   roster: SoldierRecord[];
   memorial: MemorialEntry[];
-  /** 장착하지 않은 장비·노획물 재고 (장비 ID → 수량). 기본 지급 장비는 세지 않는다. */
+  /** 장착하지 않은 장비 재고 (장비 ID → 수량). 기본 지급 장비는 세지 않는다. */
   inventory: Record<string, number>;
-  research: { completed: string[]; active: ResearchProgress | null };
+  /**
+   * 기본 3종(materials) 밖의 연구 재료 (계약의 ItemKey → 수량): fragment, rare(공명 결정), craft:ufo-power·ufo-nav(비행체 부품),
+   * specimen:<enemyId> 유해, captive:<enemyId> 포로, weapon:<enemyId> 노획 무기, artifact:<id> 스토리 노획물.
+   */
+  stores: Record<string, number>;
+  research: ResearchProgress;
+  /** 캠페인 날짜 (0부터). 전략층 시계 전까지는 작전 1회 = DAYS_PER_MISSION 일씩 흐른다 */
+  day: number;
+  /** 연구 인력. 전략층(04)이 들어오기 전까지 STARTING_STAFFING 으로 고정 */
+  staffing: ResearchStaffing;
   /** 출격 가능한 분대 인원 (4 → 5 → 6) */
   squadSize: number;
   /** 이수한 장교 훈련 과제 ID (research.ts 의 TRAINING_PROJECTS) */
@@ -102,8 +122,11 @@ export type MetaError =
   | 'out_of_stock'
   | 'locked'
   | 'invalid_slot_index'
-  | 'research_busy'
   | 'research_done'
+  | 'queue_full'
+  | 'already_queued'
+  | 'not_queued'
+  | 'class_restricted'
   | 'training_done'
   | 'squad_size_max'
   | 'rank_requirement'
@@ -128,8 +151,11 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   out_of_stock: '재고가 없습니다.',
   locked: '아직 연구하지 않았거나 조건을 갖추지 못했습니다.',
   invalid_slot_index: '없는 장비 칸입니다.',
-  research_busy: '이미 다른 연구를 진행 중입니다.',
   research_done: '이미 완료한 연구입니다.',
+  queue_full: '연구 대기열이 가득 찼습니다.',
+  already_queued: '이미 진행 중이거나 대기열에 있는 연구입니다.',
+  not_queued: '대기열에 없는 연구입니다.',
+  class_restricted: '이 병과는 장착할 수 없는 장비입니다.',
   training_done: '이미 이수한 훈련 과제입니다.',
   squad_size_max: '분대가 이미 최대 인원입니다.',
   rank_requirement: '필요한 계급의 대원이 없습니다.',
@@ -177,9 +203,14 @@ export interface MissionDebrief {
   materials: Partial<Record<MaterialId, number>>;
   /** 잃은 장비 (전사자 장착분). 기본 지급 장비는 포함하지 않는다. */
   lostItems: string[];
-  /** 확보한 노획물 (장비 ID → 수량) */
-  artifacts: Record<string, number>;
-  researchCompleted: string | null;
+  /** 들어온 연구 재료 (ItemKey → 수량): 확장 재료, 유해, 포로, 노획 무기, 스토리 노획물 */
+  loot: Record<string, number>;
+  /** 받은 장비 재고 (생포 보너스 등, 장비 ID → 수량) */
+  items: Record<string, number>;
+  /** 격리 수용실이 없거나 가득 차서 유해로 바뀐 포로 (적 ID) */
+  captivesConverted: string[];
+  /** 이번 작전 기간(DAYS_PER_MISSION 일)에 끝난 연구 */
+  researchCompleted: ResearchId[];
   threatDelta: number;
   storyAdvanced: boolean;
   campaignComplete: boolean;
