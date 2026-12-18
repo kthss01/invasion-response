@@ -398,3 +398,119 @@ describe('미션 규모 보정과 철수 문구 (작업 A-4)', () => {
     expect(eventNotice({ type: 'extractionCalled', x: 0, y: 0, cause: 'abort' })).toContain('철수');
   });
 });
+
+describe('장전 (설계 3.5, 결정 28)', () => {
+  const still = (b: Parameters<NonNullable<Parameters<typeof quietBalance>[0]>>[0]) => {
+    b.enemies.brute.speed = 0;
+  };
+  const target = (s: RunState, x = 200) => {
+    const e = addEnemy(s, 'brute', x, 0);
+    e.hp = e.maxHp = 1e9;
+    return e;
+  };
+
+  it('소총: 교전 중 탄이 30% 아래가 되면 장전하고(장전 시간 동안 사격 없음), 끝나면 탄창이 찬다', () => {
+    const w = BALANCE.squadWeapons.rifle;
+    const s = squadRun(quietBalance(still), [soldier()]);
+    target(s);
+    const m = s.squad[0];
+    for (let i = 0; i < 20 * HZ && !m.reloading; i++) step(s);
+    // 점사 단위로 쏘므로 30% 아래로 처음 내려간 점사 뒤에 장전한다
+    const fired = m.shotsFired;
+    expect(m.magazine - fired).toBeLessThan(w.magazine * BALANCE.squad.coverReloadBelow);
+    expect(m.magazine - fired + w.burst).toBeGreaterThanOrEqual(w.magazine * BALANCE.squad.coverReloadBelow);
+    run(s, w.reloadTime - 0.1);
+    expect(m.shotsFired).toBe(fired);
+    run(s, 0.2);
+    expect(m.reloading).toBe(false);
+    expect(m.shotsFired).toBeGreaterThan(fired);
+  });
+
+  it('탄창이 비면 장전한다 (다른 대원이 장전 중이라 끝까지 쏜 경우)', () => {
+    const w = BALANCE.squadWeapons.rifle;
+    const s = squadRun(quietBalance(still), [soldier({ id: 'a' }), soldier({ id: 'b' })]);
+    target(s);
+    const [a, b] = s.squad;
+    b.reloading = true;
+    b.ammo = 0;
+    b.reloadTimer = 1e9; // 계속 장전 중
+    for (let i = 0; i < 20 * HZ && !a.reloading; i++) step(s);
+    expect(a.shotsFired).toBe(w.magazine);
+    expect(a.ammo).toBe(0);
+  });
+
+  it('주변에 적이 없으면 탄이 절반 아래일 때 미리 장전한다 (전술 장전)', () => {
+    const s = squadRun(quietBalance(still), [soldier()]);
+    const m = s.squad[0];
+    m.ammo = Math.floor(m.magazine * 0.4);
+    step(s);
+    expect(m.reloading).toBe(true);
+    const t = squadRun(quietBalance(still), [soldier()]);
+    t.squad[0].ammo = Math.ceil(t.squad[0].magazine * 0.6);
+    step(t);
+    expect(t.squad[0].reloading).toBe(false);
+  });
+
+  it('엄호 규칙: 다른 대원이 장전 중이면 탄이 30% 아래여도 장전을 미루고 쏜다', () => {
+    const make = (otherReloading: boolean) => {
+      const s = squadRun(quietBalance(still), [soldier({ id: 'a' }), soldier({ id: 'b' })]);
+      target(s);
+      const [a, b] = s.squad;
+      a.ammo = Math.floor(a.magazine * 0.2);
+      a.fireTimer = 0;
+      if (otherReloading) {
+        b.ammo = 0;
+        b.reloading = true;
+        b.reloadTimer = 10;
+      }
+      step(s);
+      return a;
+    };
+    expect(make(false).reloading).toBe(true);
+    const covered = make(true);
+    expect(covered.reloading).toBe(false);
+    expect(covered.shotsFired).toBe(1);
+  });
+
+  it('산탄총은 한 발씩 장전하고, 표적이 있으면 들어간 만큼 바로 쏜다', () => {
+    const w = BALANCE.squadWeapons.shotgun;
+    const s = squadRun(quietBalance(still), [soldier({ classId: 'assault' })]);
+    const m = s.squad[0];
+    m.ammo = 0;
+    step(s);
+    expect(m.reloading).toBe(true);
+    run(s, w.reloadTime * 2 + 0.05); // 두 발 장전
+    expect(m.ammo).toBe(2);
+    target(s, 150);
+    step(s);
+    expect(m.reloading).toBe(false);
+    expect(m.ammo).toBe(1);
+    expect(m.shotsFired).toBe(w.pellets);
+  });
+
+  it('기관총은 장전하면 가열이 식는다', () => {
+    const s = squadRun(quietBalance(still), [soldier({ classId: 'heavy' })]);
+    const m = s.squad[0];
+    m.kitTimer = 1e9;
+    target(s);
+    m.heat = 0.9;
+    m.ammo = 1;
+    run(s, 0.1);
+    expect(m.reloading).toBe(true);
+    run(s, BALANCE.squadWeapons.mg.reloadTime + 0.05);
+    expect(m.reloading).toBe(false);
+    expect(m.heat).toBeLessThan(0.1);
+  });
+
+  it('쓰러지거나 업고 있으면 장전도 멈춘다', () => {
+    const s = squadRun(quietBalance(still), [soldier({ id: 'a' }), soldier({ id: 'b' })]);
+    const m = s.squad[0];
+    m.ammo = 0;
+    step(s);
+    expect(m.reloading).toBe(true);
+    const left = m.reloadTimer;
+    m.carrying = 1; // 업은 상태(장전 진행만 확인)
+    run(s, 1);
+    expect(m.reloadTimer).toBe(left);
+  });
+});

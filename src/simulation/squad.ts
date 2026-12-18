@@ -28,10 +28,14 @@ const BASE_MODS: SoldierMods = {
   speedBonus: 0,
   eliteDamageMul: 1,
   killReload: 0,
+  reloadMul: 1,
+  magazineMul: 1,
 };
 
 /** 곱셈 항목 (나머지는 덧셈) */
 const MUL_KEYS = new Set<keyof SoldierMods>([
+  'reloadMul',
+  'magazineMul',
   'damageMul',
   'cooldownMul',
   'rangeMul',
@@ -92,7 +96,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
   const bleedBonus = state.launch.campaignMods?.bleedOutBonusSec ?? 0;
   const bleedMax = b.squad.bleedTime * Math.max(0.5, 1 + (d.will - 50) * b.squad.bleedPerWill) + bleedBonus;
   const slot = formationOffset(state, index, state.launch.squad.length);
-  return {
+  const magazine = Math.max(1, Math.round(b.squadWeapons[cls.weapon].magazine * mods.magazineMul));
+  const soldier: Soldier = {
     index,
     id: d.id,
     name: d.name,
@@ -122,6 +127,10 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     mods,
     // 첫 발사를 대원마다 조금씩 엇갈리게 한다(난수 없이 index 기반).
     fireTimer: index * 0.07,
+    ammo: 0, // 아래에서 탄창 가득으로 채운다
+    magazine: 0,
+    reloading: false,
+    reloadTimer: 0,
     burstLeft: 0,
     burstTimer: 0,
     heat: 0,
@@ -135,6 +144,9 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     shotsFired: 0,
     shotsHit: 0,
   };
+  soldier.magazine = magazine;
+  soldier.ammo = magazine;
+  return soldier;
 }
 
 /** 대형 슬롯 오프셋: 1명은 중심, 2명 이상은 위쪽부터 시계 방향 원형 (4명 = 마름모, 5~6명 = 오각·육각) */

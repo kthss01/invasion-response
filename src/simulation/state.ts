@@ -78,6 +78,10 @@ export interface Soldier {
   tier: WeaponTier;
   mods: SoldierMods;
   fireTimer: number; // 다음 주무기 발사까지 남은 시간
+  ammo: number; // 탄창에 남은 발 수
+  magazine: number; // 탄창 크기
+  reloading: boolean; // 장전 중
+  reloadTimer: number; // 장전 완료(한 발씩이면 다음 한 발)까지 남은 시간
   burstLeft: number; // 점사에서 남은 발 수
   burstTimer: number; // 점사 다음 발까지 남은 시간
   heat: number; // 연사 과열 0~1 (기관총 퍼짐 증가)
@@ -224,6 +228,7 @@ export type GameEvent =
   | { type: 'soldierDropped'; index: number; x: number; y: number }
   | { type: 'soldierStabilized'; index: number }
   | { type: 'soldierKilled'; index: number; x: number; y: number }
+  | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind }
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind }
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }

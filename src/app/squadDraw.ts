@@ -23,7 +23,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
   const leader = leaderIndex(state);
   const out: SoldierDrawState[] = [];
   for (const m of state.squad) {
-    if (m.state === 'dead' || m.state === 'extracted') continue; // 전사자는 시신 대신 사라진다(표시 방식은 작업 C 후속)
+    if (m.state === 'extracted') continue; // 탈출한 대원은 그리지 않는다. 전사자는 시신·인식표로 그린다(작업 C)
     const carrier = m.carriedBy >= 0 ? state.squad[m.carriedBy] : null;
     out.push({
       id: m.id,

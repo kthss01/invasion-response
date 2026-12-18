@@ -160,10 +160,10 @@ describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', (
   // 아래 값은 분대 시뮬레이션의 결정성 회귀 검사용 새 기준값이다(근거: docs/worklogs 분대 작업 일지).
   // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
   const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
-    ['ch1', 1, 90, {}, 'e3f53372:287', 4669],
-    ['ch1', 5, 400, { tank: true, strong: true }, '444e8e9d:951', 21600],
-    ['ch2', 7, 120, { tank: true }, '72b486e9:294', 7200],
-    ['ch3', 11, 200, { tank: true }, '1a040fe0:397', 12000],
+    ['ch1', 1, 90, {}, '2eb60dfa:292', 4670],
+    ['ch1', 5, 400, { tank: true, strong: true }, 'e3fb38bd:1098', 21600],
+    ['ch2', 7, 120, { tank: true }, '49020778:268', 7200],
+    ['ch3', 11, 200, { tank: true }, '9deb2ba7:434', 11999],
   ];
   const BY_ID: Record<string, ChapterDef> = { ch1: CHAPTERS[0], ch2: CHAPTERS[1], ch3: CHAPTERS[2] };
 

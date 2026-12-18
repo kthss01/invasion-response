@@ -46,7 +46,10 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   const killer = owner >= 0 ? state.squad[owner] : undefined;
   if (killer) {
     killer.kills += 1;
-    if (killer.mods.killReload > 0) killer.fireTimer *= 1 - killer.mods.killReload;
+    if (killer.mods.killReload > 0) {
+      killer.fireTimer *= 1 - killer.mods.killReload;
+      if (killer.reloading) killer.reloadTimer *= 1 - killer.mods.killReload;
+    }
   }
   state.events.push({ type: 'enemyKilled', kind: enemy.kind, x: enemy.x, y: enemy.y });
   if (enemy.kind === 'boss') {

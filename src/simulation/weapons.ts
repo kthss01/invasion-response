@@ -144,52 +144,120 @@ function pickTarget(state: RunState, s: Soldier): Enemy | null {
   return (s.classId === 'sniper' ? sniperPriorityTarget(state, s) : null) ?? findNearestEnemyFrom(state, s.x, s.y, range);
 }
 
+function startReload(state: RunState, s: Soldier): void {
+  const w = state.balance.squadWeapons[s.weapon];
+  s.reloading = true;
+  s.burstLeft = 0;
+  s.reloadTimer = w.reloadTime * s.mods.reloadMul;
+  state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon });
+}
+
+/** 장전 진행. 끝나면 탄창을 채운다(한 발씩이면 한 발). 기관총은 장전하면 가열도 식는다. */
+function updateReload(state: RunState, s: Soldier, dt: number): void {
+  const w = state.balance.squadWeapons[s.weapon];
+  s.reloadTimer -= dt;
+  if (s.reloadTimer > 0) return;
+  if (w.reloadPerRound) {
+    s.ammo = Math.min(s.magazine, s.ammo + 1);
+    if (s.ammo < s.magazine) {
+      s.reloadTimer += w.reloadTime * s.mods.reloadMul;
+      return;
+    }
+  } else s.ammo = s.magazine;
+  s.reloading = false;
+  s.reloadTimer = 0;
+  if (w.heatTime > 0) s.heat = 0;
+}
+
+/** 다른 활동 대원이 장전 중인가 (엄호 규칙) */
+function someoneElseReloading(state: RunState, s: Soldier): boolean {
+  for (const o of state.squad) if (o !== s && o.state === 'active' && o.reloading) return true;
+  return false;
+}
+
+/** 한 발 쏘고 탄을 쓴다 */
+function shoot(state: RunState, s: Soldier, t: Enemy): void {
+  fireAt(state, s, t);
+  s.ammo -= 1;
+}
+
 /**
- * 대원별 주무기 (설계 3.4 사격 시스템). 업고 있는 대원과 쓰러진 대원은 쏘지 않는다(점사도 끊긴다).
- * 점사: 방아쇠마다 burst 발을 burstInterval 간격으로. 과열: 쏘는 동안 heat 가 오르고 쉬면 두 배 빠르게 식는다.
+ * 대원별 주무기 (설계 3.4 사격, 3.5 장전). 업고 있는 대원과 쓰러진 대원은 쏘지 않는다(점사·장전도 끊긴다).
+ * - 점사: 방아쇠마다 burst 발을 burstInterval 간격으로. 과열: 쏘는 동안 heat 가 오르고 쉬면 두 배 빠르게 식는다.
+ * - 장전: 탄창이 비면 자동 장전. 표적이 없고 탄이 절반 아래면 미리 장전(전술 장전). 교전 중에도 30% 아래면
+ *   일찍 장전하지만, 다른 대원이 장전 중이면 미루고 마지막 탄까지 쏜다(엄호 규칙). 한 발씩 장전하는 무기는
+ *   장전 도중 표적이 있으면 들어간 만큼 바로 쏜다. 장전 중에도 조준 방향은 표적을 따라간다.
  */
 function updateSoldierWeapons(state: RunState, dt: number): void {
   const b = state.balance;
+  const q = b.squad;
   for (const s of state.squad) {
     const w = b.squadWeapons[s.weapon];
     if (s.state !== 'active' || s.carrying >= 0) {
       s.burstLeft = 0;
       if (w.heatTime > 0) s.heat = Math.max(0, s.heat - (dt * 2) / w.heatTime);
-      continue;
+      continue; // 장전도 멈춘다 (손이 비어 있지 않다)
     }
+    s.fireTimer -= dt;
     let firedNow = false;
-    // 점사 이어 쏘기 (표적이 사라지면 남은 발은 버린다)
+    if (s.reloading) {
+      const t = pickTarget(state, s);
+      if (t) face(s, t);
+      // 한 발씩 장전: 표적이 있고 들어간 탄이 있으면 장전을 멈추고 쏜다
+      if (w.reloadPerRound && t && s.ammo > 0 && s.fireTimer <= 0) {
+        s.reloading = false;
+        s.reloadTimer = 0;
+      } else {
+        updateReload(state, s, dt);
+        if (s.fireTimer < 0) s.fireTimer = 0;
+        if (w.heatTime > 0) s.heat = Math.max(0, s.heat - (dt * 2) / w.heatTime);
+        continue;
+      }
+    }
+    // 점사 이어 쏘기 (표적이 사라지거나 탄이 떨어지면 남은 발은 버린다)
     if (s.burstLeft > 0) {
       s.burstTimer -= dt;
       if (s.burstTimer <= 0) {
-        const t = pickTarget(state, s);
+        const t = s.ammo > 0 ? pickTarget(state, s) : null;
         if (t) {
-          fireAt(state, s, t);
+          shoot(state, s, t);
           firedNow = true;
           s.burstLeft -= 1;
           s.burstTimer += w.burstInterval;
         } else s.burstLeft = 0;
       }
     }
-    s.fireTimer -= dt;
-    if (s.fireTimer <= 0 && s.burstLeft === 0) {
-      const target = pickTarget(state, s);
+    const target = s.burstLeft === 0 ? pickTarget(state, s) : null;
+    if (s.burstLeft === 0) {
+      const ratio = s.ammo / s.magazine;
+      if (s.ammo <= 0) startReload(state, s);
+      else if (!target && ratio < q.tacticalReloadBelow) startReload(state, s);
+      else if (target && ratio < q.coverReloadBelow && s.fireTimer <= 0 && !someoneElseReloading(state, s)) startReload(state, s);
+    }
+    if (!s.reloading && s.fireTimer <= 0 && s.burstLeft === 0) {
       if (!target) s.fireTimer = 0; // 적이 들어오면 즉시 발사
       else {
-        fireAt(state, s, target);
+        shoot(state, s, target);
         firedNow = true;
-        s.burstLeft = w.burst - 1;
+        s.burstLeft = Math.min(w.burst, s.ammo + 1) - 1;
         s.burstTimer = w.burstInterval;
         s.fireTimer += w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul;
         if (s.fireTimer < 0) s.fireTimer = 0;
       }
     }
+    if (s.fireTimer < 0) s.fireTimer = 0;
     if (w.heatTime > 0) {
       // 연사 중(발사 간격 안에 다시 쏜 상태)이면 달아오르고, 쉬면 식는다
       const firing = firedNow || state.tick - s.firedTick <= Math.ceil(w.cooldown / dt) + 1;
       s.heat = firing ? Math.min(1, s.heat + dt / w.heatTime) : Math.max(0, s.heat - (dt * 2) / w.heatTime);
     }
   }
+}
+
+function face(s: Soldier, t: Enemy): void {
+  const len = Math.hypot(t.x - s.x, t.y - s.y) || 1;
+  s.faceX = (t.x - s.x) / len;
+  s.faceY = (t.y - s.y) / len;
 }
 
 /** 수류탄: 장착 대원이 사거리 안 밀집 지점(minCluster 이상)에 자동 투척. 판단은 주기적으로만 한다(성능). */

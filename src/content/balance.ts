@@ -68,6 +68,12 @@ export interface SquadWeaponStats {
   heatTime: number;
   /** 최대로 달아올랐을 때 퍼짐 배율 */
   heatSpreadMul: number;
+  /** 탄창 (발). 예비 탄은 무한 (설계 3.5 장전 시스템) */
+  magazine: number;
+  /** 장전 시간(초). perRound 면 한 발 넣는 시간 */
+  reloadTime: number;
+  /** 한 발씩 장전 (산탄총): 장전 도중 표적이 있으면 들어간 만큼 바로 쏜다 */
+  reloadPerRound: boolean;
 }
 
 /** 병과 전투 수치. 체력·기동력·의지·방어는 대원 기록(DeployedSoldier)의 개인 능력치를 쓴다. */
@@ -100,7 +106,9 @@ export interface SoldierMods {
   carrySlowMul: number; // 이 대원이 업을 때의 감속 배율
   speedBonus: number; // 분대 이동 속도 가산 비율 (출격·활동 중일 때)
   eliteDamageMul: number; // 지휘 개체·엘리트·보스에게 주는 피해 배율
-  killReload: number; // 처치 시 다음 발사까지 남은 시간을 이 비율만큼 줄인다 (0~1)
+  killReload: number; // 처치 시 다음 발사·장전까지 남은 시간을 이 비율만큼 줄인다 (0~1)
+  reloadMul: number; // 장전 시간 배율
+  magazineMul: number; // 탄창 배율
 }
 
 export const BALANCE = {
@@ -172,7 +180,11 @@ export const BALANCE = {
     minSpeedMul: 0.4, // 감속 하한
     stabilizeReach: 60, // 지원병이 쓰러진 대원을 안정화하는 거리
     defaultAim: 65, // 신병 조준
-    firepower: [1, 1.25, 1.55], // 런 내 '분대 화기' 단계(weaponLevels.projectile)별 피해 배율
+    firepower: [1, 1.25, 1.55],
+    /** 장전 규칙 (설계 3.5): 주변에 적이 없으면 탄이 이 비율 아래일 때 미리 장전(전술 장전) */
+    tacticalReloadBelow: 0.5,
+    /** 교전 중 이 비율 아래면 일찍 장전하되, 다른 대원이 장전 중이면 미루고 끝까지 쏜다(엄호 규칙) */
+    coverReloadBelow: 0.3, // 런 내 '분대 화기' 단계(weaponLevels.projectile)별 피해 배율
   },
   classes: {
     rookie: { weapon: 'rifle' },
@@ -182,14 +194,15 @@ export const BALANCE = {
     support: { weapon: 'rifle' },
   } as Record<ClassId, ClassStats>,
   squadWeapons: {
-    // 돌격소총: 3점사 반복, 퍼짐 중간(±8°) — 초당 약 18
-    rifle: { cooldown: 1.0, burst: 3, burstInterval: 0.09, damage: 6, range: 400, speed: 680, radius: 4, spread: 0.14, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1 },
-    // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프 — 근접 전탄 시 초당 약 35
-    shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 4, range: 240, speed: 560, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1 },
-    // 기관총: 끊김 없는 연사, 퍼짐 넓음(±14°), 3초 연사하면 퍼짐 1.8배 — 초당 약 29
-    mg: { cooldown: 0.14, burst: 1, burstInterval: 0, damage: 4, range: 360, speed: 720, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 1.8 },
-    // 저격총: 느린 반자동, 퍼짐 매우 좁음(±2°), 관통 2 — 초당 약 33
-    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 40, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 2, heatTime: 0, heatSpreadMul: 1 },
+    // 한 발 피해는 장전으로 잃는 시간만큼 올려, 장전 포함 시간당 화력이 장전 도입 전과 비슷하게 맞췄다 [잠정].
+    // 돌격소총: 3점사 반복, 퍼짐 중간(±8°), 30발(점사 10회)·장전 1.6초 — 장전 포함 초당 약 18
+    rifle: { cooldown: 1.0, burst: 3, burstInterval: 0.09, damage: 7, range: 400, speed: 680, radius: 4, spread: 0.14, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.6, reloadPerRound: false },
+    // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프, 6발·한 발씩 0.4초 — 근접 전탄 시 초당 약 35
+    shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 6, range: 240, speed: 560, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 6, reloadTime: 0.4, reloadPerRound: true },
+    // 기관총: 끊김 없는 연사, 퍼짐 넓음(±14°), 3초 연사하면 퍼짐 1.8배, 100발·장전 3.5초(가열 초기화) — 초당 약 29
+    mg: { cooldown: 0.14, burst: 1, burstInterval: 0, damage: 5, range: 360, speed: 720, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 1.8, magazine: 100, reloadTime: 3.5, reloadPerRound: false },
+    // 저격총: 느린 반자동, 퍼짐 매우 좁음(±2°), 관통 2, 5발·장전 2.2초 — 초당 약 33
+    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 55, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 2, heatTime: 0, heatSpreadMul: 1, magazine: 5, reloadTime: 2.2, reloadPerRound: false },
   } as Record<SquadWeaponKind, SquadWeaponStats>,
   /** 무기 단계 배율 (재래식 → 레이저 → 펄스) */
   weaponTiers: {

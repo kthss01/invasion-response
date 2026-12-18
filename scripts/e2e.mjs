@@ -44,10 +44,12 @@ const suitPixels = () =>
     return n;
   });
 const agentVisible = async () => {
-  // 분대 주위 적이 대원을 가리면 측정이 흔들린다(분대 인원만큼 적 생성이 늘었다). 측정 영역의 적만 치운다.
+  // 측정 조건을 고정한다: 분대 주위 적이 대원을 가리거나(적 생성이 인원만큼 늘었다), 일시정지 순간에
+  // 보스 접촉으로 피격 번쩍임(흰색) 중이면 전투복 색이 보이지 않는다. 측정 영역의 적과 번쩍임만 치운다.
   await page.evaluate(() => {
     const s = window.__sl.app.state;
     for (const e of s.enemies) if (e.kind !== 'boss' && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 120) e.alive = false;
+    for (const m of s.squad) m.invuln = 0;
   });
   await page.waitForTimeout(120);
   const withSquad = await suitPixels();
@@ -58,6 +60,12 @@ const agentVisible = async () => {
   await page.waitForTimeout(120);
   return withSquad - without;
 };
+/** 분대 표시 검사 실패 시 원인 확인용 상태 */
+const squadInfo = () =>
+  page.evaluate(() => {
+    const s = window.__sl.app.state;
+    return JSON.stringify({ mode: window.__sl.app.mode, squad: s.squad.map((m) => `${m.state}@${Math.round(m.x - s.player.x)},${Math.round(m.y - s.player.y)}`) });
+  });
 
 await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
@@ -151,7 +159,7 @@ await shot('boss');
   check('일시정지 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === p1);
   {
     const v = await agentVisible();
-    check('스프라이트 모드: 분대 표시', v > 150, String(v));
+    check('스프라이트 모드: 분대 표시', v > 150, `${v} ${await squadInfo()}`);
   }
   // 외부 이미지 로딩 실패 시: 상태 기록, 요원은 벡터 실루엣·바닥은 자체 바닥으로 계속 표시
   await page.evaluate(() => window.__sl.rebuildSprites(false, true));
@@ -164,7 +172,7 @@ await shot('boss');
   );
   {
     const v = await agentVisible();
-    check('이미지 실패 시 분대 폴백 표시', v > 150, String(v));
+    check('이미지 실패 시 분대 폴백 표시', v > 150, `${v} ${await squadInfo()}`);
   }
   // 스프라이트 준비 실패를 강제해도 도형으로 계속 그려지는지
   await page.evaluate(() => window.__sl.rebuildSprites(true));
@@ -173,7 +181,7 @@ await shot('boss');
   check('스프라이트 실패 상태 기록', f.status === 'failed' && !f.active && !!f.error, JSON.stringify(f));
   {
     const v = await agentVisible();
-    check('실패 시 도형 폴백: 분대 표시', v > 150, String(v));
+    check('실패 시 도형 폴백: 분대 표시', v > 150, `${v} ${await squadInfo()}`);
   }
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);

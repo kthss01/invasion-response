@@ -83,6 +83,8 @@ export function validateBalance(b: Balance): string[] {
   for (const k of ['speed', 'soldierRadius', 'formationSpacing', 'followSpeedMul', 'bleedTime', 'defaultHp'] as const) num(`squad.${k}`, q[k], { gt: 0 });
   for (const k of ['invulnTime', 'carryReach', 'stabilizeReach', 'bleedPerWill', 'defaultWill'] as const) num(`squad.${k}`, q[k], { min: 0 });
   num('squad.carrySlow', q.carrySlow, { min: 0 });
+  num('squad.tacticalReloadBelow', q.tacticalReloadBelow, { min: 0 });
+  num('squad.coverReloadBelow', q.coverReloadBelow, { min: 0 });
   if (q.carrySlow >= 1) errors.push('squad.carrySlow: 1 이상이면 업은 분대가 멈춘다');
   num('squad.minSpeedMul', q.minSpeedMul, { gt: 0 });
   num('squad.defaultAim', q.defaultAim, { min: 0 });
@@ -102,6 +104,9 @@ export function validateBalance(b: Balance): string[] {
     if (sw.burst > 1 && sw.burstInterval * (sw.burst - 1) >= sw.cooldown) errors.push(`squadWeapons.${id}: 점사가 발사 간격보다 길다`);
     num(`squadWeapons.${id}.heatTime`, sw.heatTime, { min: 0 });
     num(`squadWeapons.${id}.heatSpreadMul`, sw.heatSpreadMul, { gt: 0 });
+    num(`squadWeapons.${id}.magazine`, sw.magazine, { gt: 0, int: true });
+    num(`squadWeapons.${id}.reloadTime`, sw.reloadTime, { gt: 0 });
+    if (sw.magazine < sw.burst) errors.push(`squadWeapons.${id}: 탄창이 점사 한 묶음보다 작다`);
   }
   for (const [k, v] of Object.entries(b.grenade)) num(`grenade.${k}`, v, { gt: 0 });
   for (const [k, v] of Object.entries(b.extraction)) num(`extraction.${k}`, v, { gt: 0 });
