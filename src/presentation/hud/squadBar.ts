@@ -78,6 +78,8 @@ export class SquadBar {
     this.root.setAttribute('role', 'region');
     this.root.setAttribute('aria-label', '분대 상태');
     host.append(this.root);
+    // 검증용 노출 (개발·E2E 빌드에서만)
+    if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') (globalThis as unknown as { __slSquadBar: SquadBar }).__slSquadBar = this;
   }
 
   /** 런 중이면 상태를, 아니면 null 을 넘긴다 */
