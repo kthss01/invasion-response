@@ -12,7 +12,7 @@ import {
   storyMissionPlayable,
 } from '../content/missions';
 import type { StoryMissionDef } from '../content/missions';
-import { DAYS_PER_MISSION, findEnemyResearch, isUfoPartKey } from '../content/research';
+import { DAYS_PER_MISSION, findEnemyResearch, isStoreKey } from '../content/research';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
@@ -396,10 +396,12 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
 }
 
 /**
- * 연구 재료 반영 (05 7절). 결과를 debrief.loot·items·captivesConverted 에 적는다.
- * - 전멸이 아니면(철수 포함) 런 보고 loot: 처치한 적 종류마다 유해 1구(폭발 처치여도 남음), 포로, 무장 포로의 노획 무기,
- *   맵에서 주운 확장 재료(fragment, rare, craft:ufo-power·ufo-nav, artifact:*). 알 수 없는 적 ID·키는 무시한다.
- * - 포로는 격리 수용실 자리가 남아야 들어오고, 넘치면 유해로 바뀐다(노획 무기는 그대로 들어온다).
+ * 연구 재료 반영 (05 7절 개정 3, 결정 27). 결과를 debrief.loot·items·captivesConverted 에 적는다.
+ * - 회수 규칙(성공 = 확보분 + 현장 전부, 철수 = 확보분만, 전멸 = 없음)은 시뮬레이션이 적용해 loot 를 확정해 보낸다.
+ *   메타는 보고를 그대로 받는다. 전멸 보고의 loot 는 방어적으로 무시한다.
+ * - loot.items: 창고 키(fragment, rare, craft:ufo-*, artifact:*, specimen:*, weapon:*)만 받는다. 포로는 captives 로만 받고,
+ *   기본 3종은 materialsGained 로 받는다. 알 수 없는 적 ID·키는 무시한다. killsByEnemy 는 기록용이라 쓰지 않는다.
+ * - 포로는 격리 수용실 자리가 남아야 들어오고, 넘치면 유해로 바뀐다. 강습체 생포는 투척탄 2개를 바로 준다.
  * - 성공이면 일반 미션 확장 재료(missionExtraRewards)와 스토리 보장 노획물(모자란 만큼 채움, 포로는 수용 한도와 무관).
  */
 function applyLoot(c: CampaignState, report: MissionReport, offer: MissionOffer, debrief: MissionDebrief): void {
@@ -410,9 +412,6 @@ function applyLoot(c: CampaignState, report: MissionReport, offer: MissionOffer,
   };
   const loot = report.loot;
   if (report.outcome !== 'failed' && loot) {
-    for (const [id, n] of Object.entries(loot.killsByEnemy ?? {})) {
-      if (cleanCount(n) > 0 && findEnemyResearch(id)?.autopsy) add(`specimen:${id}`, 1);
-    }
     for (const id of loot.captives ?? []) {
       const e = findEnemyResearch(id);
       if (!e || !e.capturable) continue;
@@ -421,14 +420,13 @@ function applyLoot(c: CampaignState, report: MissionReport, offer: MissionOffer,
         debrief.captivesConverted.push(id);
         if (e.autopsy) add(`specimen:${id}`, 1);
       }
-      if (e.armed) add(`weapon:${id}`, 1);
       for (const [item, n] of Object.entries(e.captureBonusItems ?? {})) {
         addStock(c, item, n);
         debrief.items[item] = (debrief.items[item] ?? 0) + n;
       }
     }
     for (const [key, n] of Object.entries(loot.items ?? {})) {
-      if (key === 'fragment' || key === 'rare' || key.startsWith('artifact:') || isUfoPartKey(key)) add(key, cleanCount(n ?? 0));
+      if (!key.startsWith('captive:') && isStoreKey(key)) add(key, cleanCount(n ?? 0));
     }
   }
   if (report.outcome !== 'success') return;

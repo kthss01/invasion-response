@@ -232,7 +232,7 @@ describe('작전 결과 반영', () => {
     c = launchStory(c).campaign;
     const [a, b] = c.activeMission!.squadIds;
     const r = ok(applyMissionReport(c, report(c, 'success', { [a]: { kills: 200 }, [b]: { outcome: 'wounded', downedCount: 2 } })));
-    expect(r.debrief.xpGained[a]).toBe(MISSION_XP.killCap + 20 + MISSION_XP.bonus.success);
+    expect(r.debrief.xpGained[a]).toBe(MISSION_XP.killCap + 10 + MISSION_XP.bonus.success);
     expect(r.debrief.wounded).toEqual([{ soldierId: b, missions: 2 }]); // 1 + 2 - 1
   });
 

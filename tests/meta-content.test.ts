@@ -1,6 +1,7 @@
 // 분대 메타 콘텐츠(병과·장비·연구·미션·이름) 참조 무결성 검증.
+import { MISSION_XP } from '../src/meta/promotion';
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, abilityOptions } from '../src/content/classes';
+import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, abilityOptions, findAbility, weaponInfo } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
 import { AREAS, GENERAL_EXTRA_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../src/content/names';
@@ -19,6 +20,10 @@ describe('병과·계급·능력', () => {
     expect(RANK_XP).toHaveLength(8);
     expect(RANK_XP[0]).toBe(0);
     for (let i = 1; i < RANK_XP.length; i++) expect(RANK_XP[i]).toBeGreaterThan(RANK_XP[i - 1]);
+    // 결정 26: 첫 진급은 대략 3~4번째 작전 (최대 경험치면 3번째, 보통 30 안팎이면 4번째)
+    const maxPerMission = MISSION_XP.killCap * MISSION_XP.perKill + MISSION_XP.bonus.success;
+    expect(Math.ceil(RANK_XP[1] / maxPerMission)).toBe(3);
+    expect(Math.ceil(RANK_XP[1] / 30)).toBe(4);
     expect(OFFICER_MIN_RANK).toBe(4);
   });
 
@@ -78,6 +83,35 @@ describe('장비', () => {
         expect(RESEARCH.some((r) => r.unlocks.includes(item.unlock!))).toBe(true);
       }
     }
+  });
+
+  it('병과 주무기(결정 21): 신병·지원병 돌격소총, 돌격병 산탄총, 저격병 저격총, 중화기병 기관총 + 로켓. 단계는 피해·연사·탄속만 올린다', () => {
+    const kinds = Object.fromEntries((['rookie', 'assault', 'heavy', 'sniper', 'support'] as const).map((c) => [c, weaponInfo(c, 'conventional').kind]));
+    expect(kinds).toEqual({ rookie: 'rifle', assault: 'shotgun', heavy: 'mg', sniper: 'sniperRifle', support: 'rifle' });
+    expect(weaponInfo('heavy', 'conventional').secondary).toBe('rocket');
+    expect(weaponInfo('assault', 'conventional').secondary).toBeUndefined();
+    let prev = weaponInfo('sniper', 'conventional');
+    for (const tier of ['laser', 'pulse'] as const) {
+      const w = weaponInfo('sniper', tier);
+      expect(w.damageMul).toBeGreaterThan(prev.damageMul);
+      expect(w.fireRateMul).toBeGreaterThan(prev.fireRateMul);
+      expect(w.projectileSpeedMul).toBeGreaterThan(prev.projectileSpeedMul);
+      expect([w.magazine, w.reloadSec]).toEqual([prev.magazine, prev.reloadSec]); // 탄창·장전은 단계와 무관
+      prev = w;
+    }
+  });
+
+  it('장전(결정 28): 무기별 탄창·장전, 확장 탄창 +50%, 빠른 손 −25%', () => {
+    expect(weaponInfo('rookie', 'laser')).toMatchObject({ magazine: 30, reloadSec: 1.6, reloadPerRound: false });
+    expect(weaponInfo('assault', 'pulse')).toMatchObject({ magazine: 6, reloadSec: 0.4, reloadPerRound: true });
+    expect(weaponInfo('sniper', 'conventional')).toMatchObject({ magazine: 5, reloadSec: 2.2 });
+    expect(weaponInfo('heavy', 'conventional')).toMatchObject({ magazine: 100, reloadSec: 3.5 });
+    const mag = findItem('extended_mag')!;
+    expect(mag.effect.magazineMul).toBe(1.5);
+    expect(mag.unlock).toBeUndefined();
+    expect(weaponInfo('rookie', 'conventional', { magazineMul: mag.effect.magazineMul, reloadMul: RELOAD_MODS.quickHandsReloadMul })).toMatchObject({ magazine: 45, reloadSec: 1.2 });
+    for (const id of ['assault_quick_hands', 'sniper_quick_hands', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
+    expect(findItem('grenade')?.effect.uses).toBeGreaterThan(0); // 수류탄: 작전당 사용 횟수 제한
   });
 
   it('무기 단계 재고 장비가 단계와 맞다', () => {

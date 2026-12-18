@@ -22,8 +22,10 @@ export interface ItemEffect {
   rangeMul?: number;
   /** 기동력 가산 (wu/s). 무거운 방어구는 음수 (설계 3.3: 방어구 무게) */
   mobility?: number;
-  /** 작전당 사용 횟수 (소모형 장비) */
+  /** 작전당 사용 횟수 (소모형 장비: 수류탄 등, 분대 설계 3.4) */
   uses?: number;
+  /** 주무기 탄창 배율 (확장 탄창 1.5, 분대 설계 3.5) */
+  magazineMul?: number;
 }
 
 export interface ItemDef {
@@ -63,11 +65,11 @@ export const ITEMS: readonly ItemDef[] = [
     weaponTier: 'conventional', standard: true, effect: {},
   },
   {
-    id: 'weapon_laser', slot: 'weapon', name: '레이저 무기', description: '집속 광선 무기. 한 발 피해·연사 증가',
+    id: 'weapon_laser', slot: 'weapon', name: '레이저 무기', description: '집속 광선 무기. 한 발 피해·연사·탄속 증가 (퍼짐은 그대로)',
     weaponTier: 'laser', craftCost: { sample: 10, alloy: 10 }, unlock: 'craft:weapon_laser', effect: {},
   },
   {
-    id: 'weapon_pulse', slot: 'weapon', name: '펄스 무기', description: '외계 기술 기반 무기. 한 발 피해·탄속 크게 증가',
+    id: 'weapon_pulse', slot: 'weapon', name: '펄스 무기', description: '외계 기술 기반 무기. 한 발 피해·연사·탄속 크게 증가 (퍼짐은 그대로)',
     weaponTier: 'pulse', craftCost: { alloy: 20, core: 1 }, unlock: 'craft:weapon_pulse', effect: {},
   },
   // 방어구 (02 5.1: 기본 → 강화 → 외계 합금, 05 결정 필요 3: 최상위)
@@ -99,6 +101,10 @@ export const ITEMS: readonly ItemDef[] = [
   {
     id: 'scope', slot: 'item', name: '조준경', description: '조준 +10, 사거리 증가',
     craftCost: { sample: 10, alloy: 5 }, effect: { aim: 10, rangeMul: 1.15 },
+  },
+  {
+    id: 'extended_mag', slot: 'item', name: '확장 탄창', description: '주무기 탄창 +50% (장전 횟수 감소)',
+    craftCost: { sample: 10, alloy: 10 }, effect: { magazineMul: 1.5 },
   },
   {
     id: 'vest', slot: 'item', name: '방탄 조끼', description: '최대 HP 증가',

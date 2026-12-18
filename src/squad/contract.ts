@@ -178,13 +178,13 @@ export interface ResearchStaffing {
 
 /** 런 → 기지: 연구 재료가 되는 노획 보고. 적 ID 는 적 설계(docs/design/03-enemies.md 3.3)의 안정 ID 다. */
 export interface RunLoot {
-  /** 처치한 적 ID별 수 (유해 지급·기록용) */
+  /** 처치한 적 ID별 수 (기록·외계체 기록용. 유해는 items 의 specimen:* 로 온다) */
   killsByEnemy: Record<string, number>;
   /** 마지막 피해가 폭발이었던 처치 수 (적 ID별). 파편 판정은 런 안에서 이미 끝났고 기록용이다 */
   explosiveKillsByEnemy: Record<string, number>;
-  /** 업어서 탈출시킨 포로 적 ID 목록 */
+  /** 가져온 포로 적 ID 목록 (성공: 각성 전 제압된 적 전부, 철수: 업고 나온 것만) */
   captives: string[];
-  /** 그 밖에 맵에서 주워 탈출한 재료 (fragment, rare, craft:<partId> 비행체 부품, artifact:<id> 스토리 노획물). 기본 3종은 materialsGained 로 보낸다 */
+  /** 회수한 연구 재료 (성공: 확보분 + 현장 전리품 전부, 철수: 확보분만, 결정 27). fragment, rare, craft:<partId>, artifact:<id>, 유해 specimen:<enemyId>, 노획 무기 weapon:<enemyId>. 기본 3종은 materialsGained 로 보낸다 */
   items: ResourceBag;
 }
 

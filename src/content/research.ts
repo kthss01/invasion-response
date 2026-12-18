@@ -47,8 +47,7 @@ export function isUfoPartKey(key: string): boolean {
 // ─── 폭발 처치 (사용자 결정 20) ────────────────────────────
 
 /**
- * 폭발 처치 시 잃는 드롭 비율 (재료 키 → 0~1). 결정 20: 원작대로 무기 파편만 파괴, 유해와 다른 자원은 남는다.
- * 결정이 바뀌면 이 표만 고친다 (예: { fragment: 1, sample: 0.5, alloy: 0.5 }).
+ * 폭발 처치 시 잃는 드롭 비율 (재료 키 → 0~1). 사용자 확정 결정 20: 원작대로 무기 파편만 파괴, 유해와 다른 자원은 남는다.
  */
 export const EXPLOSIVE_KILL_LOSS: Readonly<Partial<Record<MaterialId | 'fragment' | 'rare', number>>> = { fragment: 1 };
 
@@ -166,6 +165,23 @@ export const ENEMY_RESEARCH: readonly EnemyResearchDef[] = [
 
 export function findEnemyResearch(enemyId: string): EnemyResearchDef | undefined {
   return ENEMY_RESEARCH.find((e) => e.id === enemyId);
+}
+
+/**
+ * 연구 재료 창고(campaign.stores)에 둘 수 있는 키인가: fragment, rare, craft:ufo-*, artifact:*,
+ * 해부가 있는 적의 specimen:*, 생포 가능한 적의 captive:*, 무장한 적의 weapon:*
+ */
+export function isStoreKey(key: string): boolean {
+  if (key === 'fragment' || key === 'rare' || isUfoPartKey(key)) return true;
+  const [prefix, id] = key.split(':', 2);
+  if (!id) return false;
+  if (prefix === 'artifact') return true;
+  const e = findEnemyResearch(id);
+  if (!e) return false;
+  if (prefix === 'specimen') return e.autopsy !== undefined;
+  if (prefix === 'captive') return e.capturable;
+  if (prefix === 'weapon') return e.armed;
+  return false;
 }
 
 // ─── 연구 정의 ──────────────────────────────────────────
@@ -438,8 +454,8 @@ export const TRAINING_PROJECTS: readonly TrainingProjectDef[] = [
     cost: { sample: 70, alloy: 15 }, minRank: 5, effect: { bleedOutBonusSec: 10 },
   },
   {
-    id: 'training_after_action', name: '전투 사후 분석', description: '작전당 처치 경험치 상한 +20',
-    cost: { sample: 70, alloy: 20, core: 1 }, minRank: 5, effect: { killXpCapBonus: 20 },
+    id: 'training_after_action', name: '전투 사후 분석', description: '작전당 처치 경험치 상한 +10',
+    cost: { sample: 70, alloy: 20, core: 1 }, minRank: 5, effect: { killXpCapBonus: 10 },
   },
 ];
 

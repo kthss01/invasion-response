@@ -2,18 +2,20 @@
 // XCOM: Enemy Unknown 의 구조(신병 → 첫 진급 때 병과 배정, 계급마다 능력 선택, 진급 때 능력치 상승, 사병 4 + 장교 4 계급,
 // 병장이 되면 별명)만 참고했다. 병과·능력·별명은 자체 가안이며 원작 명칭을 쓰지 않는다. 모든 명칭과 수치는 [잠정]이다.
 // 화면 표시명(병과·계급 이름)은 src/content/content.ts 가 원본이고, 여기서는 규칙 데이터만 둔다.
-import type { ClassId, MaterialId, RankIndex } from '../squad/contract';
+import type { ClassId, MaterialId, RankIndex, WeaponTier } from '../squad/contract';
 import { OFFICER_MIN_RANK } from '../squad/contract';
-import { RANK_NAMES } from './content';
+import { BALANCE } from './balance';
+import type { SquadWeaponKind } from './balance';
+import { RANK_NAMES, weaponName } from './content';
 
 /** 첫 진급 때 배정되는 네 병과 (신병 제외) */
 export const COMBAT_CLASSES = ['assault', 'heavy', 'sniper', 'support'] as const satisfies readonly ClassId[];
 export type CombatClassId = (typeof COMBAT_CLASSES)[number];
 
 /** 이 계급에 오르는 데 필요한 누적 경험치 (인덱스 = 계급) [잠정].
- * 한 작전 경험치(처치 상한 60 + 성공 30)를 약 90으로 보고, 작전당 1계급 제한에서 일병은 첫 작전,
- * 소위(장교)는 6~7번째 작전, 소령은 15번째 작전쯤에 오르도록 잡았다. */
-export const RANK_XP: readonly number[] = [0, 40, 120, 250, 420, 650, 950, 1350];
+ * 결정 26(경험치는 대원별, 진급은 미션 뒤)에 맞춰 다시 잡았다. 한 작전 경험치는 최대 40(처치 상한 25 + 성공 15),
+ * 보통 30 안팎으로 보고, 일병은 3~4번째 작전, 소위(장교)는 약 15번째, 소령은 약 40번째 작전에 오르도록 했다. */
+export const RANK_XP: readonly number[] = [0, 100, 240, 420, 640, 900, 1200, 1540];
 
 export const MAX_RANK: RankIndex = 7;
 
@@ -83,7 +85,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   { id: 'assault_tough', classId: 'assault', rank: 3, name: '강인함', description: '최대 HP 증가' },
   { id: 'assault_buckshot', classId: 'assault', rank: 4, name: '대구경 산탄', description: '산탄 탄환 수 증가' },
   { id: 'assault_wide_spread', classId: 'assault', rank: 4, name: '넓은 살포', description: '산탄 원뿔 각도 확대' },
-  { id: 'assault_momentum', classId: 'assault', rank: 5, name: '돌진 탄력', description: '처치하면 잠깐 이동 가속' },
+  { id: 'assault_quick_hands', classId: 'assault', rank: 5, name: '빠른 손', description: '장전 시간 −25%' },
   { id: 'assault_plating', classId: 'assault', rank: 5, name: '보강 판', description: '받는 피해 감소' },
   { id: 'assault_frenzy', classId: 'assault', rank: 6, name: '광폭 사격', description: '연사 속도 증가' },
   { id: 'assault_hold_on', classId: 'assault', rank: 6, name: '버티기', description: '쓰러질 피해를 작전당 1회 버틴다' },
@@ -110,7 +112,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   { id: 'sniper_priority', classId: 'sniper', rank: 4, name: '우선 표적', description: '엘리트·지휘 개체에 주는 피해 증가' },
   { id: 'sniper_twin_shot', classId: 'sniper', rank: 4, name: '쌍발', description: '한 번에 두 발 발사' },
   { id: 'sniper_mark', classId: 'sniper', rank: 5, name: '표적 지정', description: '맞은 적이 분대에게 받는 피해 증가' },
-  { id: 'sniper_low_profile', classId: 'sniper', rank: 5, name: '낮은 자세', description: '적이 덜 노린다' },
+  { id: 'sniper_quick_hands', classId: 'sniper', rank: 5, name: '빠른 손', description: '장전 시간 −25%' },
   { id: 'sniper_finisher', classId: 'sniper', rank: 6, name: '마무리 사격', description: '체력이 낮은 적에게 큰 추가 피해' },
   { id: 'sniper_close_guard', classId: 'sniper', rank: 6, name: '근접 경계', description: '가까이 온 적에게 자동 대응 사격' },
   { id: 'sniper_chain_shot', classId: 'sniper', rank: 7, name: '연쇄 저격', description: '처치하면 즉시 다음 표적에 한 발 더' },
@@ -123,7 +125,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   { id: 'support_quick_care', classId: 'support', rank: 4, name: '빠른 처치', description: '회복 주기 단축' },
   { id: 'support_strong_back', classId: 'support', rank: 4, name: '튼튼한 등', description: '대원을 업었을 때 감속 완화' },
   { id: 'support_rally', classId: 'support', rank: 5, name: '재기', description: '쓰러진 대원을 작전당 1회 일으킨다' },
-  { id: 'support_aid_drone', classId: 'support', rank: 5, name: '구호 드론', description: '회복 드론을 데리고 다닌다' },
+  { id: 'support_ammo_share', classId: 'support', rank: 5, name: '탄약 분배', description: '주변 대원의 장전 시간 −30%' },
   { id: 'support_combat_care', classId: 'support', rank: 6, name: '전투 처치', description: '회복할 때 분대 잠깐 가속' },
   { id: 'support_shelter', classId: 'support', rank: 6, name: '보호 장막', description: '연막 안 아군이 잠깐 피해를 받지 않는다' },
   { id: 'support_lifeline', classId: 'support', rank: 7, name: '생명선', description: '분대원의 출혈 시간이 크게 늘어난다' },
@@ -167,4 +169,64 @@ export function rankName(rank: RankIndex): string {
 
 export function isOfficerRank(rank: RankIndex): boolean {
   return rank >= OFFICER_MIN_RANK;
+}
+
+// ─── 병과 주무기와 장전 (분대 설계 3.4 결정 21, 3.5 결정 28) ─────────────
+
+/**
+ * 주무기 종류별 탄창·장전 [잠정] (분대 설계 3.5). 예비 탄은 무한이고 탄창만 있다.
+ * 화면 표시·출격 준비용 데이터다. 런 안의 장전 적용은 시뮬레이션이 한다(이중 적용 금지).
+ * 산탄총은 한 발씩 장전한다(reloadPerRound: 장전 시간이 한 발당).
+ */
+export const WEAPON_MAGAZINES: Readonly<Record<SquadWeaponKind, { magazine: number; reloadSec: number; reloadPerRound: boolean }>> = {
+  rifle: { magazine: 30, reloadSec: 1.6, reloadPerRound: false },
+  shotgun: { magazine: 6, reloadSec: 0.4, reloadPerRound: true },
+  sniperRifle: { magazine: 5, reloadSec: 2.2, reloadPerRound: false },
+  mg: { magazine: 100, reloadSec: 3.5, reloadPerRound: false },
+};
+
+/** 장전 보정 출처 [잠정]: 소형 장비 확장 탄창(items.ts magazineMul), 능력 빠른 손·탄약 분배, 개량 공방 급탄 장치·대용량 탄창 (05 5.2) */
+export const RELOAD_MODS = {
+  quickHandsReloadMul: 0.75,
+  ammoShareReloadMul: 0.7,
+  foundryMagFeedReloadMul: 0.8,
+  foundryExtendedMagMul: 1.25,
+} as const;
+
+export interface WeaponInfo {
+  /** 표시명 (예: "레이저 산탄총") */
+  name: string;
+  kind: SquadWeaponKind;
+  tier: WeaponTier;
+  magazine: number;
+  reloadSec: number;
+  reloadPerRound: boolean;
+  /** 무기 단계 배율 (결정 21: 단계는 한 발 피해·연사·탄속만 올린다. 퍼짐은 조준의 몫) */
+  damageMul: number;
+  fireRateMul: number;
+  projectileSpeedMul: number;
+  /** 병과 보조 무장 (중화기병: 로켓, 쿨다운형이라 장전 없음) */
+  secondary?: 'rocket';
+}
+
+/**
+ * 병과 × 무기 단계의 주무기 정보 (표시용). 무기 종류와 단계 배율은 시뮬레이션 수치(balance.ts)에서 읽어 한 곳에서만 정의한다.
+ * mods 는 장비·능력·개량에 따른 탄창 배율과 장전 시간 배율 (곱으로 넘긴다).
+ */
+export function weaponInfo(classId: ClassId, tier: WeaponTier, mods: { magazineMul?: number; reloadMul?: number } = {}): WeaponInfo {
+  const kind = BALANCE.classes[classId].weapon;
+  const mag = WEAPON_MAGAZINES[kind];
+  const t = BALANCE.weaponTiers[tier];
+  return {
+    name: weaponName(classId, tier),
+    kind,
+    tier,
+    magazine: Math.round(mag.magazine * (mods.magazineMul ?? 1)),
+    reloadSec: Math.round(mag.reloadSec * (mods.reloadMul ?? 1) * 100) / 100,
+    reloadPerRound: mag.reloadPerRound,
+    damageMul: t.damageMul,
+    fireRateMul: Math.round((1 / t.cooldownMul) * 100) / 100,
+    projectileSpeedMul: t.speedMul,
+    ...(classId === 'heavy' ? { secondary: 'rocket' as const } : {}),
+  };
 }

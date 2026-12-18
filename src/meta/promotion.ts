@@ -15,12 +15,16 @@ import type { RankIndex, SoldierRecord } from '../squad/contract';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult, PromotionNotice } from './types';
 
-/** 작전 경험치 [잠정]. 뱀서 전투는 처치 수가 많으므로 처치 경험치에 상한을 둔다. */
+/**
+ * 작전 경험치 [잠정] (결정 26, 분대 설계 4.1: 경험치의 유일한 출처). 원작처럼 처치한 대원이 처치 경험치를 갖고,
+ * 살아 돌아온 대원은 작전 결과별 완료 보너스를 받는다. 전사자는 받지 않는다.
+ * 뱀서 전투는 처치 수가 많으므로 처치 경험치에 상한을 둔다. 한 작전 최대 40 (상한 25 + 성공 15).
+ */
 export const MISSION_XP = {
   perKill: 1,
-  killCap: 60,
-  /** 작전 결과별 완료 보너스 */
-  bonus: { success: 30, aborted: 10, failed: 0 },
+  killCap: 25,
+  /** 작전 결과별 완료 보너스 (생환 대원) */
+  bonus: { success: 15, aborted: 5, failed: 0 },
 } as const;
 
 /** 한 작전에서 오를 수 있는 최대 계급 수 [잠정]. 남은 경험치는 다음 작전 뒤 진급에 쓰인다. */

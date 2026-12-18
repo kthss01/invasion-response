@@ -210,26 +210,26 @@ describe('작전 노획 반영 (05 7절)', () => {
     killsByEnemy: { chaser: 120, runner: 3, host: 4, brute: 0, ghost: 9 },
     explosiveKillsByEnemy: { chaser: 30 },
     captives: ['warden', 'trooper', 'spitter', 'chaser'],
-    items: { fragment: 6, rare: 1, 'artifact:comm-device': 1, sample: 50, 'specimen:walker': 1 },
+    items: { fragment: 6, rare: 1, 'artifact:comm-device': 1, sample: 50, 'specimen:chaser': 1, 'specimen:runner': 1, 'specimen:host': 1, 'weapon:warden': 1, 'weapon:chaser': 1, 'captive:linker': 1, 'craft:ufo-nav': 1, 'craft:nest-key': 1 },
   };
 
-  it('유해는 처치한 종류마다 1구, 포로는 수용 한도까지·넘치면 유해, 무장 포로는 노획 무기, 강습체는 투척탄', () => {
+  it('회수 재료는 보고 그대로(유해·노획 무기 포함, 처치 수로 계산하지 않음), 포로는 수용 한도까지·넘치면 유해, 강습체는 투척탄', () => {
     const c = newCampaign(11);
     c.research.done.push('autopsy:chaser'); // 격리 수용실 (자리 2)
     const { offer, r } = run(c, 'aborted', LOOT, 'recover');
     expect(offer.story).toBe(false);
     expect(r.debrief.loot).toEqual({
-      'specimen:chaser': 1,
-      'specimen:runner': 1,
       'captive:warden': 1,
-      'weapon:warden': 1,
       'captive:trooper': 1,
-      'weapon:trooper': 1,
       'specimen:spitter': 1, // 수용실이 가득 차 유해로
-      'weapon:spitter': 1,
       fragment: 6,
       rare: 1,
       'artifact:comm-device': 1,
+      'specimen:chaser': 1,
+      'specimen:runner': 1,
+      'weapon:warden': 1,
+      'craft:ufo-nav': 1,
+      // 숙주 유해·무장하지 않은 적의 노획 무기·items 의 포로·제작법 키·기본 재료는 무시
     });
     expect(r.debrief.captivesConverted).toEqual(['spitter']);
     expect(r.debrief.items).toEqual({ alien_grenade: 2 });
@@ -239,7 +239,7 @@ describe('작전 노획 반영 (05 7절)', () => {
 
   it('수용실이 없으면 포로는 모두 유해가 되고, 전멸이면 아무것도 없다', () => {
     const { r } = run(newCampaign(12), 'aborted', { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: ['warden'], items: {} });
-    expect(r.debrief.loot).toEqual({ 'specimen:warden': 1, 'weapon:warden': 1 });
+    expect(r.debrief.loot).toEqual({ 'specimen:warden': 1 });
     expect(r.debrief.captivesConverted).toEqual(['warden']);
     const failed = run(newCampaign(12), 'failed', LOOT).r;
     expect(failed.debrief.loot).toEqual({});

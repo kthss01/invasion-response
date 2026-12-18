@@ -6,7 +6,7 @@
 import { ABILITIES, MAX_RANK } from '../content/classes';
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
-import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findEnemyResearch, findResearch, findTraining, isUfoPartKey } from '../content/research';
+import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
 import type { ClassId, CreditCategory, InterceptorRecord, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS } from './campaign';
@@ -14,7 +14,7 @@ import type { CampaignState, MemorialEntry, MissionLogEntry } from './types';
 
 export const SCHEMA_VERSION = 3;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
-export const CONTENT_VERSION = 'squad-meta-2';
+export const CONTENT_VERSION = 'squad-meta-3';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
 export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
@@ -230,25 +230,11 @@ function validateStaffing(v: unknown): CampaignState['staffing'] {
   };
 }
 
-/** 연구 재료 키가 지금 콘텐츠에서 유효한가 */
-function validStoreKey(key: string): boolean {
-  if (key === 'fragment' || key === 'rare' || isUfoPartKey(key)) return true;
-  const [prefix, id] = key.split(':', 2);
-  if (!id) return false;
-  if (prefix === 'artifact') return true;
-  const e = findEnemyResearch(id);
-  if (!e) return false;
-  if (prefix === 'specimen') return e.autopsy !== undefined;
-  if (prefix === 'captive') return e.capturable;
-  if (prefix === 'weapon') return e.armed;
-  return false;
-}
-
 function validateStores(c: CampaignState, v: unknown, repaired: string[]): void {
   for (const [key, n] of Object.entries(obj(v, 'stores'))) {
     const qty = count(n, `stores.${key}`);
     if (qty === 0) continue;
-    if (validStoreKey(key)) c.stores[key] = qty;
+    if (isStoreKey(key)) c.stores[key] = qty;
     else {
       quarantine(c, `store:${key}`, qty);
       repaired.push(`알 수 없는 연구 재료 ${key} ×${qty} 격리`);
