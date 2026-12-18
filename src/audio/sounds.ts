@@ -197,7 +197,8 @@ export const SOUNDS = {
     bus: 'sfx',
     dur: 0.6,
     gain: 0.5,
-    policy: IMPORTANT,
+    // 일제 포격은 0.25초마다 한 발이라 3발까지 겹친다
+    policy: { maxVoices: 3, minInterval: 0.1, priority: 2 },
     render: (c, out) => {
       noise(c, out, { dur: 0.55, gain: 0.6, filter: 'bandpass', f: 350, f2: 1600, q: 1.5, attack: 0.03 });
       tone(c, out, { f: 120, f2: 45, dur: 0.18, gain: 0.7 });
@@ -562,20 +563,18 @@ export const SOUNDS = {
       tone(c, out, { f: 293.66, t: 0.3, dur: 1.0, gain: 0.08, attack: 0.15 });
     },
   },
-  /** 일제 포격: 발사대 고정음 뒤 로켓 6발이 연달아 나간다 (로켓 발사 이벤트가 따로 없어 여기서 낸다) */
+  /** 일제 포격: 발사대 고정음 + 조준 경보 상승. 로켓 6발 발사음은 각 soldierFired(rocket) 가 낸다 (740c130) */
   ability_barrage: {
     bus: 'sfx',
-    dur: 2.0,
+    dur: 0.7,
     gain: 0.5,
     policy: IMPORTANT,
     render: (c, out) => {
-      noise(c, out, { dur: 0.08, gain: 0.35, filter: 'lowpass', f: 900 });
-      tone(c, out, { type: 'square', f: 140, dur: 0.06, gain: 0.08, lp: 800 });
-      for (let i = 0; i < 6; i++) {
-        const t = 0.2 + i * 0.25;
-        noise(c, out, { t, dur: 0.35, gain: 0.22, filter: 'bandpass', f: 500, f2: 2600, q: 1.2, attack: 0.01 });
-        tone(c, out, { type: 'sawtooth', f: 90, f2: 50, t, dur: 0.12, gain: 0.08, lp: 500 });
-      }
+      noise(c, out, { dur: 0.08, gain: 0.4, filter: 'lowpass', f: 900 });
+      tone(c, out, { type: 'square', f: 140, dur: 0.06, gain: 0.1, lp: 800 });
+      noise(c, out, { t: 0.12, dur: 0.06, gain: 0.3, filter: 'bandpass', f: 1200, q: 2 });
+      tone(c, out, { type: 'sawtooth', f: 330, f2: 880, t: 0.15, dur: 0.45, gain: 0.1, lp: 2500, attack: 0.05 });
+      tone(c, out, { type: 'square', f: 880, t: 0.55, dur: 0.1, gain: 0.06, lp: 3000 });
     },
   },
   /** 보호 장막: 분대를 덮는 반짝이는 막 */

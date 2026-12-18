@@ -147,9 +147,8 @@ const SIMPLE: Record<string, SoundId> = {
  * 목록에 없는 능력은 ability_generic.
  */
 export const ABILITY_SOUND: Readonly<Record<string, SoundId | null>> = {
-  // 로켓 발사 이벤트가 따로 없고 폭발(explosion)은 맞을 때 나므로 발사음은 여기서 낸다
-  heavy_rocket_launcher: 'rocket_launch',
-  // 로켓 6발 연속 발사음을 묶은 소리 (폭발은 각 로켓의 explosion)
+  heavy_rocket_launcher: null, // 발사마다 soldierFired(rocket) → rocket_launch (740c130)
+  // 발동 순간의 발사대 고정·경보음. 6발 발사음은 soldierFired(rocket), 폭발은 explosion
   heavy_barrage: 'ability_barrage',
   support_medic_kit: null, // squadHeal → squad_heal
   support_long_smoke: null, // smokeDeployed → smoke_pop

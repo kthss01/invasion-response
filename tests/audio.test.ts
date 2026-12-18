@@ -830,9 +830,11 @@ describe('능력 발동 (결정 31)', () => {
     }
   });
 
-  it('로켓 발사기는 발사음(폭발은 따로), 일제 포격·버티기·보호 장막은 큰 소리', () => {
+  it('로켓 발사기는 soldierFired(rocket) 발사음 하나만, 일제 포격·버티기·보호 장막은 큰 소리', () => {
     const ids = (abilityId: string) => new RunAudioDirector().update(view({ events: [ab(abilityId)] })).sounds.map((x) => x.id);
-    expect(ids('heavy_rocket_launcher')).toEqual(['rocket_launch']);
+    const rocket: AudioEventLike = { type: 'soldierFired', index: 0, x: 0, y: 0, kind: 'rocket' };
+    const both = new RunAudioDirector().update(view({ events: [rocket, ab('heavy_rocket_launcher')], squad: squadOf({}) }));
+    expect(both.sounds.map((x) => x.id)).toEqual(['rocket_launch']);
     expect(ids('heavy_barrage')).toEqual(['ability_barrage']);
     expect(ids('assault_hold_on')).toEqual(['ability_hold']);
     expect(ids('support_shelter')).toEqual(['ability_shelter']);
@@ -864,9 +866,14 @@ describe('능력 발동 (결정 31)', () => {
     for (let i = 0; i < 30; i++) addEnemy(state, 'chaser', state.player.x + Math.cos(i) * 110, state.player.y + Math.sin(i) * 110);
     const d = new RunAudioDirector();
     const seen = new Set<string>();
+    let rockets = 0;
+    let launches = 0;
     for (let i = 0; i < 60 * 90 && state.phase !== 'ended'; i++) {
       step(state);
       const out = d.update(state).sounds.map((x) => x.id as string);
+      // 로켓 한 발(soldierFired rocket)마다 발사음 하나, 능력 발동이 겹쳐 더 내지 않는다
+      rockets += state.events.filter((e) => e.type === 'soldierFired' && e.kind === 'rocket').length;
+      launches += out.filter((id) => id === 'rocket_launch').length;
       for (const ev of state.events) {
         if (ev.type !== 'abilityTriggered') continue;
         seen.add(ev.abilityId);
@@ -876,6 +883,8 @@ describe('능력 발동 (결정 31)', () => {
       state.events.length = 0;
     }
     expect(seen.size).toBeGreaterThanOrEqual(6);
+    expect(rockets).toBeGreaterThan(0);
+    expect(launches).toBe(rockets);
   });
 });
 
