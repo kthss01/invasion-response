@@ -1,8 +1,8 @@
 // 지휘소 어댑터: 캠페인 전략층 → 지구 상황판 뷰 모델(04 7.7), 감시 진행 → 전략층 사건 카드.
 import { describe, expect, it } from 'vitest';
-import { advanceCommand, campaignToCommandVm, createCommandClock, reportView } from '../src/app/commandAdapter';
+import { advanceCommand, campaignToCommandVm, contactAlert, createCommandClock, reportView, strategyAlerts } from '../src/app/commandAdapter';
 import { newCampaign, passDays } from '../src/meta';
-import { launchSatellite, runMonthlyReport, strategySchedule } from '../src/meta/strategy';
+import { contactExpired, createCouncilMission, launchSatellite, runMonthlyReport, strategySchedule, type StrategyEvent } from '../src/meta/strategy';
 import { canLaunchSatellite, regionById } from '../src/presentation/command/model';
 import { ok } from './meta-helpers';
 import { PANIC } from './strategy-helpers';
@@ -87,5 +87,37 @@ describe('지휘소 뷰 모델 (실제 전략층)', () => {
     const r = advanceCommand(lost, createCommandClock(), 240);
     expect(r.daysPassed).toBe(0);
     expect(r.campaign.day).toBe(before);
+  });
+
+  it('협약 특수 임무·착륙지·협약 요청 카드와 작전 핀', () => {
+    const c = newCampaign(10);
+    const clock = createCommandClock();
+    const council = createCouncilMission(c)!;
+    c.missions.push(council);
+    const events: StrategyEvent[] = [{ kind: 'council', missionId: council.id, regionId: council.regionId! }];
+    contactExpired(c, { id: 'ufo_0_0', ufoClass: 'scoutLarge', bossHpFrac: 1, detectedDay: 0, endsDay: 1, engaged: false, regionId: 'eu-west', detected: true, purpose: 'land' }, events);
+    c.strategy.requests.push({ id: 'req_1', regionId: 'na-east', kind: 'item', key: 'alloy', quantity: 20, rewardFunds: 56, rewardStaff: { kind: 'engineers', count: 1 }, createdDay: 0, expiresDay: 20 });
+    events.push({ kind: 'councilRequest', request: c.strategy.requests[0] });
+    const cards = strategyAlerts(clock, c, events);
+    expect(cards.map((a) => a.type)).toEqual(['councilMission', 'ufoLanded', 'councilRequest']);
+    expect(cards[0].actions[0].id).toBe('openMission');
+    expect(cards[1].regionId).toBe('eu-west');
+    expect(cards[2].actions[0].id).toBe('openEngineering');
+    expect(cards[2].body.join(' ')).toContain('외계 합금 20');
+    const vm = campaignToCommandVm(c, clock);
+    const pin = vm.missions.find((m) => m.id === council.id)!;
+    expect(pin.origin).toBe('council');
+    expect(pin.rewardsText.some((t) => /과학자|기술자/.test(t))).toBe(true);
+    expect(pin.panicIfIgnored[council.regionId!]).toBe(2);
+    const landed = vm.missions.find((m) => m.origin === 'landed')!;
+    expect(landed.regionId).toBe('eu-west');
+    expect(landed.panicIfIgnored['eu-west']).toBe(2);
+  });
+
+  it('착륙 목적 비행체 탐지 카드는 착륙지를 알린다', () => {
+    const c = newCampaign(11);
+    const a = contactAlert(createCommandClock(), c, { id: 'ufo_0_0', ufoClass: 'scoutSmall', bossHpFrac: 1, detectedDay: 0, endsDay: 2, engaged: false, regionId: 'asia-east', detected: true, purpose: 'land' });
+    expect(a.title).toContain('하강');
+    expect(a.body.join(' ')).toContain('착륙지');
   });
 });

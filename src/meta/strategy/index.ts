@@ -39,6 +39,6 @@ export { createCouncilRequest, fulfillCouncilRequest, requestBlock, requestRegio
 export type { RequestBlock } from './requests';
 export { runMonthlyReport, reportGrade, monthlyUpkeep, areaPersonnel, fundingPreview } from './report';
 export { advanceStrategyDay, isStrategyOffer, placeContact, contactExpired, contactResult, ignoreAbductionGroup, missionResultPanic } from './day';
-export { strategyOverview, panicIfIgnored } from './overview';
+export { strategyOverview, panicIfIgnored, councilRequestViews, satelliteOrderView } from './overview';
 export { facilityFundsMul, instantResearch, trainingCostMul, trainingCost, airCostMul, scaleCost } from './bonuses';
-export type { StrategyOverview, StrategyAreaOverview, StrategyRegionOverview } from './overview';
+export type { StrategyOverview, StrategyAreaOverview, StrategyRegionOverview, CouncilRequestView, SatelliteOrderView } from './overview';

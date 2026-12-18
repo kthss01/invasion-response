@@ -144,7 +144,7 @@ export {
 export type { AirDebrief } from './air';
 export type { ResearchStatus, ResearchView } from './research';
 
-// 전략층: 지역 공포·납치·테러·위성·지원금·월간 보고·이탈 패배 (04 3절, 규칙 본체는 ./strategy)
+// 전략층: 지역 공포·납치·테러·협약 특수 임무·착륙지·협약 요청·위성·지원금·월간 보고·이탈 패배·난이도·권역 보너스 (04 3절, 규칙 본체는 ./strategy)
 export {
   orderSatellites,
   launchSatellite,
@@ -159,8 +159,27 @@ export {
   strategySchedule,
   monthlyUpkeep,
   fundingPreview,
+  fulfillCouncilRequest,
+  requestBlock,
+  councilRequestViews,
+  satelliteOrderView,
+  trainingCost,
+  facilityFundsMul,
+  airCostMul,
 } from './strategy';
-export type { MonthlyReport, MonthlyReportRow, ReportGrade, StrategyEvent, StrategyOverview, StrategyState, RegionState } from './strategy';
+export type {
+  MonthlyReport,
+  MonthlyReportRow,
+  ReportGrade,
+  StrategyEvent,
+  StrategyOverview,
+  StrategyState,
+  RegionState,
+  CouncilRequest,
+  CouncilRequestView,
+  SatelliteOrderView,
+  RequestBlock,
+} from './strategy';
 
 // 미션
 export {

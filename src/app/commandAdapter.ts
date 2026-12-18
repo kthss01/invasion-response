@@ -13,6 +13,7 @@ import {
   activeContacts,
   campaignFunds,
   campaignLost,
+  councilRequestViews,
   panicIfIgnored,
   strategyOverview,
   type MonthlyReport,
@@ -194,13 +195,16 @@ export function contactAlert(clock: CommandClock, c: CampaignState, k: UfoContac
   const ready = readyInterceptors(c)[0];
   const region = regionName(contactRegion(k));
   const hunter = k.purpose === 'huntSatellite';
+  const landing = k.purpose === 'land';
   return {
     id: `alert-${clock.nextAlertId++}`,
     type: 'ufoDetected',
-    title: hunter ? '위성 사냥선 탐지' : '외계 비행체 탐지',
+    title: hunter ? '위성 사냥선 탐지' : landing ? '외계 비행체 탐지 — 하강 중' : '외계 비행체 탐지',
     body: hunter
       ? [`${region} 상공 · ${ufoName(k)}`, '놓치면 이 지역 위성이 파괴되고 공포가 오른다.']
-      : [`${region} 상공 · ${ufoName(k)}`, '격추하면 추락지 회수 작전이 열린다. 놓치면 이 지역 공포 +2'],
+      : landing
+        ? [`${region} 상공 · ${ufoName(k)}`, '착륙을 노리고 있다. 격추하면 추락지, 놓치면 착륙지 강습 작전이 열린다.']
+        : [`${region} 상공 · ${ufoName(k)}`, '격추하면 추락지 회수 작전이 열린다. 놓치면 이 지역 공포 +2'],
     regionId: contactRegion(k),
     targetId: k.id,
     actions: [
@@ -280,7 +284,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
       title: m.title,
       regionId: missionPinRegion(c, m),
       hoursLeft: m.expiresAtHour === undefined ? null : Math.max(0, m.expiresAtHour - hour),
-      rewardsText: materialText(m.rewards),
+      rewardsText: [...materialText(m.rewards), ...(m.staffReward ? [`${m.staffReward.kind === 'scientists' ? '과학자' : '기술자'} +${m.staffReward.count}`] : [])],
       panicIfIgnored: panicIfIgnored(c, m),
     };
     if (m.groupId) pin.groupId = m.groupId;
@@ -369,6 +373,59 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
         });
         break;
       }
+      case 'council': {
+        const m = c.missions.find((x) => x.id === e.missionId);
+        out.push({
+          id: id(),
+          type: 'councilMission',
+          title: `협약 특수 임무 — ${regionName(e.regionId)}`,
+          body: [m ? `${m.title} · ${[...materialText(m.rewards), ...(m.staffReward ? [`${m.staffReward.kind === 'scientists' ? '과학자' : '기술자'} +${m.staffReward.count}`] : [])].join(', ')}` : '협약이 특수 임무를 요청했다', '성공하면 이 지역 공포 −2. 대응하지 않으면 +2.'],
+          regionId: e.regionId,
+          targetId: e.missionId,
+          actions: [
+            { id: 'openMission', label: '작전실로' },
+            { id: 'dismiss', label: '나중에' },
+          ],
+        });
+        break;
+      }
+      case 'landed': {
+        const m = c.missions.find((x) => x.id === e.missionId);
+        out.push({
+          id: id(),
+          type: 'ufoLanded',
+          title: `비행체 착륙 — ${regionName(e.regionId)}`,
+          body: [m?.title ?? '착륙지 강습', '승무원이 모두 살아 있다. 진압하면 비행체 부품을 온전히 회수한다. 대응하지 않으면 공포 +2.'],
+          regionId: e.regionId,
+          targetId: e.missionId,
+          actions: [
+            { id: 'openMission', label: '작전실로' },
+            { id: 'dismiss', label: '나중에' },
+          ],
+        });
+        break;
+      }
+      case 'councilRequest': {
+        const v = councilRequestViews(c).find((x) => x.id === e.request.id);
+        out.push({
+          id: id(),
+          type: 'councilRequest',
+          title: `협약 요청 — ${regionName(e.request.regionId)}`,
+          body: [v ? `${v.label} · 기한 ${v.daysLeft}일` : '협약 지역이 물자를 요청했다', v ? `보상: ${v.rewardText}` : ''],
+          regionId: e.request.regionId,
+          targetId: e.request.id,
+          actions: [
+            { id: 'openEngineering', label: '정비소로' },
+            { id: 'dismiss', label: '나중에' },
+          ],
+        });
+        break;
+      }
+      case 'requestExpired':
+      case 'requestFulfilled':
+      case 'staffGained':
+        // 요청 만료·납품과 인력 보상은 카드 없이 지나간다 (정비소·디브리핑이 보여 준다)
+        break;
       case 'missionIgnored':
         // 미대응은 공포 변화로만 남기고 카드는 띄우지 않는다 (지도 공포 막대가 바뀐다)
         break;
