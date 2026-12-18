@@ -21,7 +21,9 @@ import { TRACKS, hit } from '../src/audio/music';
 import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
 import { RELOAD_GROUP_MAX, SOUNDS, isSoundId } from '../src/audio/sounds';
 import type { AirEvent, AirState } from '../src/air/state';
-import type { GameEvent, RunState } from '../src/simulation/state';
+import { chooseUpgrade } from '../src/simulation/progression';
+import { step } from '../src/simulation/simulation';
+import { createRunState, type GameEvent, type RunState } from '../src/simulation/state';
 
 // 상태 타입이 그대로 소리 입력으로 들어가는지 (필드 이름이 바뀌면 타입 검사에서 걸린다)
 export const runStateFitsView: (s: RunState) => RunView = (s) => s;
@@ -735,6 +737,58 @@ describe('디브리핑 소리', () => {
     a.debrief({ kia: 0, promoted: 0 });
     a.debrief({ kia: 1, promoted: 0 });
     expect(played).toEqual(['promotion', 'alarm_report', 'memorial']);
+  });
+});
+
+describe('장전: 대원 상태(ammo·reloading)로 따라가기 (시뮬레이션 18cf998)', () => {
+  it('soldierReload 시작 때 탄이 0발이면 빈 격발, 남아 있으면 전술 장전. 장전 시간은 reloadTime', () => {
+    const d = new RunAudioDirector();
+    const empty = d.update(
+      view({ squad: squadOf({ ammo: 0, magazine: 30, reloading: true, reloadTime: 2 }), events: [{ type: 'soldierReload', index: 0, kind: 'rifle' }] }),
+    ).sounds;
+    expect(empty.map((x) => x.id)).toEqual(['dry_fire', 'reload_mag']);
+    expect(empty[1].rate).toBeCloseTo(1.6 / 2);
+    const d2 = new RunAudioDirector();
+    const tactical = d2.update(
+      view({ squad: squadOf({ ammo: 12, magazine: 30, reloading: true, reloadTime: 1.6 }), events: [{ type: 'soldierReload', index: 0, kind: 'rifle' }] }),
+    ).sounds;
+    expect(tactical.map((x) => x.id)).toEqual(['reload_mag']);
+  });
+
+  it('산탄총은 탄이 한 발 늘 때마다 소리, 다 채우면 펌프, 중간에 쏘기 시작하면 펌프 없음', () => {
+    const run = (fills: number[], end: { ammo: number }) => {
+      const d = new RunAudioDirector();
+      const ids: string[] = [];
+      const sg = (ammo: number, reloading: boolean) => squadOf({ ammo, magazine: 6, reloading, reloadTime: 0.4 });
+      ids.push(...d.update(view({ squad: sg(0, true), events: [{ type: 'soldierReload', index: 0, kind: 'shotgun' }] })).sounds.map((x) => x.id));
+      for (const a of fills) ids.push(...d.update(view({ squad: sg(a, true) })).sounds.map((x) => x.id));
+      ids.push(...d.update(view({ squad: sg(end.ammo, false) })).sounds.map((x) => x.id));
+      return ids;
+    };
+    expect(run([1, 1, 2, 3, 4, 5], { ammo: 6 })).toEqual(['dry_fire', ...Array(6).fill('reload_shell'), 'reload_pump']);
+    expect(run([1, 2], { ammo: 2 })).toEqual(['dry_fire', 'reload_shell', 'reload_shell']);
+  });
+
+  it('장전 중 업기 시작하면 장전음을 끊는다', () => {
+    const d = new RunAudioDirector();
+    d.update(view({ squad: squadOf({ ammo: 0, magazine: 100, reloading: true, reloadTime: 3.5 }), events: [{ type: 'soldierReload', index: 0, kind: 'mg' }] }));
+    const out = d.update(view({ squad: squadOf({ ammo: 0, magazine: 100, reloading: true, carrying: 1 }) }));
+    expect(out.stops).toEqual(['reload:0']);
+    expect(d.reloadingCount).toBe(0);
+  });
+
+  it('실제 분대 시뮬레이션의 장전 이벤트가 장전음으로 이어진다', () => {
+    const state = createRunState(7);
+    const d = new RunAudioDirector();
+    const ids = new Set<string>();
+    for (const m of state.squad) m.hp = m.maxHp = 1e9;
+    for (let i = 0; i < 60 * 60 && state.phase !== 'ended'; i++) {
+      if (state.phase === 'levelup') chooseUpgrade(state, 0);
+      step(state);
+      for (const x of d.update(state).sounds) ids.add(x.id);
+      state.events.length = 0;
+    }
+    expect([...ids].some((id) => id.startsWith('reload_'))).toBe(true);
   });
 });
 

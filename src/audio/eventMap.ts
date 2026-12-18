@@ -45,6 +45,14 @@ export interface SoldierView {
   readonly tier?: string;
   readonly id?: string;
   readonly weapon?: string;
+  /** 장전 상태 (분대 시뮬레이션 18cf998). 있으면 끝 이벤트 없이도 상태로 장전을 따라간다 */
+  readonly reloading?: boolean;
+  readonly ammo?: number;
+  readonly magazine?: number;
+  /** 이번 장전(한 발씩이면 한 발)의 전체 시간 */
+  readonly reloadTime?: number;
+  /** 업고 있는 대원 index, 없으면 -1 (업는 동안 장전이 멈춘다) */
+  readonly carrying?: number;
 }
 
 /** RunState 를 그대로 넘길 수 있는 읽기 전용 모양 */
@@ -155,6 +163,8 @@ interface ReloadTrack {
   left: number;
   /** 시뮬레이션이 산탄 한 발 이벤트를 직접 보내면 자동 박자를 끈다 */
   explicit: boolean;
+  /** 대원 상태(reloading·ammo)로 따라가는 중이면 마지막으로 본 탄 수. 아니면 -1 */
+  lastAmmo: number;
 }
 
 /** 이 매핑이 아는 이벤트 종류 (테스트에서 GameEvent 와 대조) */
@@ -389,7 +399,9 @@ export class RunAudioDirector {
     const weapon = ev.weapon ?? ev.kind ?? s?.weapon;
     const tier = s?.tier;
     const at = place(ev.x ?? s?.x, ev.y ?? s?.y);
-    const tactical = ev.tactical === true || ev.reason === 'tactical' || ev.empty === false;
+    // 사유가 이벤트에 없으면 대원의 남은 탄으로 판단한다 (0발이면 탄창이 빈 장전)
+    const tactical =
+      ev.tactical === true || ev.reason === 'tactical' || ev.empty === false || (ev.empty === undefined && s?.ammo !== undefined && s.ammo > 0);
     // 탄창이 비어서 하는 장전이면 빈 격발음이 먼저 난다
     if (!tactical) out.push({ id: dryFireSound(tier), ...at });
     const shotgun = weapon === 'shotgun';
@@ -404,12 +416,14 @@ export class RunAudioDirector {
       interval,
       left: shells,
       explicit: false,
+      lastAmmo: s?.reloading !== undefined && s.ammo !== undefined ? s.ammo : -1,
     });
     if (shotgun) return; // 산탄총은 한 발씩 reloadTicks 가 낸다
     const id = reloadSound(weapon, tier, false);
     if (!id) return;
     const req: SoundRequest = { id, key, ...at };
-    if (ev.duration && ev.duration > 0) req.rate = Math.min(1.6, Math.max(0.6, SOUNDS[id].dur / ev.duration));
+    const duration = ev.duration ?? s?.reloadTime;
+    if (duration && duration > 0) req.rate = Math.min(1.6, Math.max(0.6, SOUNDS[id].dur / duration));
     out.push(req);
   }
 
@@ -430,9 +444,25 @@ export class RunAudioDirector {
   private reloadTicks(run: RunView, out: SoundRequest[], stops: string[], place: Placer, time: number): void {
     for (const [key, r] of this.reloads) {
       const s = r.index >= 0 ? run.squad?.[r.index] : undefined;
-      if ((s && s.state !== 'active') || time - r.started > RELOAD_TIMEOUT) {
-        if (s && s.state !== 'active') stops.push(key);
+      // 쓰러짐·전사·업기로 손이 비지 않으면 장전이 끊긴다
+      const halted = s !== undefined && (s.state !== 'active' || (s.carrying ?? -1) >= 0);
+      if (halted || time - r.started > RELOAD_TIMEOUT) {
+        if (halted) stops.push(key);
         this.reloads.delete(key);
+        continue;
+      }
+      if (s && r.lastAmmo >= 0) {
+        // 상태 추적: 산탄은 탄이 한 발 늘 때마다, 장전이 끝나면(reloading=false) 정리한다
+        const ammo = s.ammo ?? r.lastAmmo;
+        if (r.shotgun && !r.explicit && ammo > r.lastAmmo) out.push({ id: r.energy ? 'reload_cell_shell' : 'reload_shell', ...place(s.x, s.y) });
+        r.lastAmmo = ammo;
+        if (s.reloading === false) {
+          this.reloads.delete(key);
+          const full = s.magazine === undefined || ammo >= s.magazine;
+          // 산탄총이 끝까지 채웠으면 펌프. 표적이 붙어 중간에 쏘기 시작했으면 펌프 없이 바로 사격
+          if (r.shotgun && full && !r.energy) out.push({ id: 'reload_pump', ...place(s.x, s.y) });
+          if (!r.shotgun && !full) stops.push(key);
+        }
         continue;
       }
       if (!r.shotgun || r.explicit || r.left <= 0 || time < r.next) continue;
