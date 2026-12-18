@@ -1,26 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, xpToNext } from '../src/content/balance';
+import { validateBalance } from '../src/content/validate';
 
 describe('밸런스 데이터', () => {
+  it('현재 데이터가 검증을 통과한다', () => {
+    expect(validateBalance(BALANCE)).toEqual([]);
+  });
+
   it('요구 XP 공식: 6 + 3 × (레벨 - 1)', () => {
     expect(xpToNext(1)).toBe(6);
     expect(xpToNext(2)).toBe(9);
     expect(xpToNext(10)).toBe(33);
   });
 
-  it('생성 시간표가 0초부터 제한 시간까지 빈틈없이 이어진다', () => {
-    const s = BALANCE.spawn.schedule;
-    expect(s[0].from).toBe(0);
-    for (let i = 1; i < s.length; i++) expect(s[i].from).toBe(s[i - 1].to);
-    expect(s[s.length - 1].to).toBe(BALANCE.run.timeLimit);
-  });
-
-  it('무기 레벨별 배열 길이가 최대 레벨과 일치한다', () => {
-    const w = BALANCE.weapons;
-    expect(w.projectile.damage).toHaveLength(w.projectile.maxLevel);
-    expect(w.orbit.damage).toHaveLength(w.orbit.maxLevel);
-    expect(w.orbit.blades).toHaveLength(w.orbit.maxLevel);
-    expect(w.pulse.damage).toHaveLength(w.pulse.maxLevel);
-    expect(w.pulse.radius).toHaveLength(w.pulse.maxLevel);
+  it('검증기는 잘못된 데이터를 잡아낸다', () => {
+    const b = structuredClone(BALANCE);
+    b.weapons.pulse.damage = [10, Number.NaN];
+    b.spawn.schedule[2].from = 125;
+    b.enemies.runner.hp = -1;
+    (b.spawn.schedule[0].weights as Record<string, number>).ghost = 1;
+    const errors = validateBalance(b);
+    expect(errors.some((e) => e.includes('weapons.pulse.damage: 길이'))).toBe(true);
+    expect(errors.some((e) => e.includes('NaN'))).toBe(true);
+    expect(errors.some((e) => e.includes('spawn.schedule[2]'))).toBe(true);
+    expect(errors.some((e) => e.includes('enemies.runner.hp'))).toBe(true);
+    expect(errors.some((e) => e.includes('없는 적 ID ghost'))).toBe(true);
   });
 });
