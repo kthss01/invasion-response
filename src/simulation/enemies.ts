@@ -1,4 +1,5 @@
 // 적 생성(시간표 + 예산 + 활성 상한), 추적 이동, 겹침 해소, 접촉 피해.
+import { enemySpeedMul } from './abilities';
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
 import { damageSoldier, nearestActiveSoldier } from './squad';
@@ -135,7 +136,7 @@ export function moveEnemies(state: RunState, dt: number): void {
       if (limit <= 0) continue;
     }
     if (d > 1e-6) {
-      const step = Math.min(e.speed * dt, limit);
+      const step = Math.min(e.speed * enemySpeedMul(state, e) * dt, limit); // 제압 사격 감속
       e.x += (dx / d) * step;
       e.y += (dy / d) * step;
     }

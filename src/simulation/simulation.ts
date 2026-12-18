@@ -8,6 +8,7 @@ import {
   separateEnemies,
   updateSpawning,
 } from './enemies';
+import { updateAbilities } from './abilities';
 import { updateLoot } from './loot';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateExtraction, updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
@@ -40,7 +41,7 @@ function compact(state: RunState): void {
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
  *
  * 처리 순서: 시간 → 무전 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → 적·보스 이동
- * → 원거리 조준·발사 → 공간 해시 → 겹침 해소 → 대원 무기·발사체·장치 → 접촉 피해 → 적 탄
+ * → 원거리 조준·발사 → 공간 해시 → 겹침 해소 → 능력 발동(07) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
  * → 쓰러짐·업기·출혈 → 전리품 줍기 → 목표 진행 → 후송 → 정리 → 승패 판정
  */
 export function step(state: RunState): void {
@@ -61,6 +62,7 @@ export function step(state: RunState): void {
   rebuildHash(state);
   separateEnemies(state);
   rebuildHash(state);
+  updateAbilities(state, dt);
   updateWeapons(state, dt);
   applyContactDamage(state);
   updateEnemyShots(state, dt);

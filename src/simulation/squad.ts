@@ -5,6 +5,7 @@ import { findItem } from '../content/items';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
 import { OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
+import { abilityMobilityMul, bleedMul, createAbilityStates, createSoldierFx, incomingDamageMul, squadFxSpeedMul, tryHoldOn } from './abilities';
 import type { RunState, Soldier } from './state';
 
 const BASE_MODS: SoldierMods = {
@@ -171,6 +172,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     downedCount: 0,
     shotsFired: 0,
     shotsHit: 0,
+    abilityStates: createAbilityStates(state, d.abilities, mods),
+    fx: createSoldierFx(d.abilities),
   };
   soldier.magazine = magazine;
   soldier.ammo = magazine;
@@ -210,20 +213,20 @@ export function nearestActiveSoldier(state: RunState, x: number, y: number): Sol
   return best;
 }
 
-/** 분대 이동 속도: 가장 느린 활동 대원의 기동력(능력 가산 포함) × 이동 강화 × (1 − 업은 대원 감속) */
+/** 분대 이동 속도: 가장 느린 활동 대원의 기동력(능력 가산·발동 효과 포함) × 이동 강화 × 전투 처치 × (1 − 업은 대원 감속) */
 export function squadSpeed(state: RunState): number {
   const b = state.balance;
   let slowest = Infinity;
   let slow = 0;
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
-    slowest = Math.min(slowest, s.mobility);
+    slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s));
     if (s.carrying >= 0) slow += b.squad.carrySlow * s.mods.carrySlowMul;
   }
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
   const mul = Math.max(b.squad.minSpeedMul, 1 - slow);
-  return base * passive * mul;
+  return base * passive * mul * squadFxSpeedMul(state);
 }
 
 /**
@@ -265,12 +268,26 @@ export function updateSquadMovement(state: RunState, dt: number): void {
   }
 }
 
-/** 대원 피격. 무적·쓰러짐 중이면 무시. 장비·능력 피해 감소를 반영한다. */
-export function damageSoldier(state: RunState, s: Soldier, amount: number): void {
+/**
+ * 대원 피격. 무적·쓰러짐 중이면 무시. 장비·능력 피해 감소를 반영한다.
+ * 보호 장막이면 피해가 없고, 원거리 피해(ranged)는 연막 안에서 줄어든다. 쓰러질 피해면 버티기를 먼저 본다.
+ */
+export function damageSoldier(state: RunState, s: Soldier, amount: number, ranged = false): void {
   if (amount <= 0 || s.state !== 'active' || s.invuln > 0) return;
-  const dealt = Math.max(1, Math.round(amount * (1 - s.mods.damageReduction)));
-  s.hp = Math.max(0, s.hp - dealt);
+  const mul = incomingDamageMul(state, s, ranged);
+  if (mul <= 0) return;
+  const dealt = Math.max(1, Math.round(amount * mul * (1 - s.mods.damageReduction)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
+  if (s.hp - dealt <= 0 && tryHoldOn(state, s)) {
+    const kept = s.hp - 1;
+    s.hp = 1;
+    s.damageTaken += kept;
+    state.stats.damageTaken += kept;
+    state.events.push({ type: 'soldierHurt', index: s.index, amount: kept });
+    state.events.push({ type: 'playerHurt', amount: kept });
+    return;
+  }
+  s.hp = Math.max(0, s.hp - dealt);
   s.damageTaken += dealt;
   state.stats.damageTaken += dealt;
   state.events.push({ type: 'soldierHurt', index: s.index, amount: dealt });
@@ -285,7 +302,9 @@ function downSoldier(state: RunState, s: Soldier): void {
   s.state = 'downed';
   s.hp = 0;
   s.downedCount += 1;
-  s.bleed = s.bleedMax + (cmd ? cmd.bleedOutSec + state.balance.squad.bleedTime * state.balance.squad.bleedPerWill * cmd.will : 0);
+  // 생명선(활동 중인 지원병)이면 분대 출혈 시간이 늘어난다
+  s.bleed = (s.bleedMax + (cmd ? cmd.bleedOutSec + state.balance.squad.bleedTime * state.balance.squad.bleedPerWill * cmd.will : 0)) * bleedMul(state);
+  s.fx.downedHeal = 0;
   s.stabilized = false;
   state.events.push({ type: 'soldierDowned', index: s.index, x: s.x, y: s.y });
   if (s.carrying >= 0) {

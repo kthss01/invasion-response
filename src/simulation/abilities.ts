@@ -1,0 +1,385 @@
+// 발동형 능력 (대원 육성 설계 docs/design/07-soldier-progression.md 4·9·10절, 결정 31).
+// 쿨다운·작전당 횟수·지속 시간은 classes.ts ABILITIES 의 trigger 에서, 효과 크기는 balance.abilityFx 에서 읽는다.
+// 수치 보정형 패시브는 squad.ts computeMods 가 맡고, 여기서는 조건 판정·발동·지속 효과·HUD 상태(abilityStates)를 맡는다.
+// 같은 틱 안에서는 대원 index 순서로 판정하고 난수를 쓰지 않는다(결정적).
+// 무기 쪽 발동(로켓·회복·강화 사격·근접 경계·연쇄·일제 포격 발사)은 weapons.ts 가 이 파일의 도우미로 처리한다.
+import { findAbility, hudAbilities } from '../content/classes';
+import type { SoldierMods } from '../content/balance';
+import { distSq } from '../core/math';
+import type { AbilityHudState } from '../squad/contract';
+import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
+
+const SCRATCH: Enemy[] = [];
+
+/** 쿨다운 능력 가운데 병과 보조 행동(kitTimer)과 같은 것: 그 쿨다운은 kitTimer 를 따른다 */
+const KIT_ABILITIES = new Set(['heavy_rocket_launcher', 'support_medic_kit']);
+
+export function hasAbility(s: Soldier, id: string): boolean {
+  return s.abilities.includes(id);
+}
+
+export function abilityState(s: Soldier, id: string): AbilityHudState | undefined {
+  for (const a of s.abilityStates) if (a.id === id) return a;
+  return undefined;
+}
+
+/** 로켓 쿨다운 (화력 폭풍이면 줄어든다) */
+export function rocketInterval(state: RunState, s: Soldier): number {
+  const fs = hasAbility(s, 'heavy_firestorm') ? state.balance.abilityFx.firestorm.cooldownMul : 1;
+  return state.balance.classKits.rocket.interval * fs;
+}
+
+export function healInterval(state: RunState, s: Soldier): number {
+  return state.balance.classKits.heal.interval * s.mods.healIntervalMul;
+}
+
+/** 런 시작 때 능력 상태 (hudAbilities 순서, 모르는 ID 는 뺀다). 쿨다운 능력은 준비된 상태로 시작한다 */
+export function createAbilityStates(state: RunState, abilities: readonly string[], mods: SoldierMods): AbilityHudState[] {
+  return hudAbilities(abilities).map((a) => {
+    const t = a.trigger;
+    let max = t.kind === 'cooldown' ? t.cooldownSec : 0;
+    if (a.id === 'heavy_rocket_launcher') max = state.balance.classKits.rocket.interval * (abilities.includes('heavy_firestorm') ? state.balance.abilityFx.firestorm.cooldownMul : 1);
+    if (a.id === 'support_medic_kit') max = state.balance.classKits.heal.interval * mods.healIntervalMul;
+    const out: AbilityHudState = { id: a.id, cooldownLeft: 0, cooldownMax: max, activeLeft: 0 };
+    if (t.kind === 'perMission') out.usesLeft = t.uses;
+    if (a.id === 'assault_spearhead') out.stacks = 0;
+    return out;
+  });
+}
+
+export function createSoldierFx(abilities: readonly string[]): SoldierFx {
+  const long = findAbility('support_long_smoke');
+  const longUses = long && long.trigger.kind === 'perMission' ? long.trigger.uses : 0;
+  const smokeUses = (abilities.includes('support_long_smoke') ? longUses : 0) + (abilities.includes('support_dense_smoke') ? 1 : 0);
+  return { barrageLeft: 0, barrageTimer: 0, chainPending: 0, chainCount: 0, guardTarget: -1, smokeUses, downedHeal: 0 };
+}
+
+/**
+ * 능력 발동 처리: 쿨다운을 다시 걸고(cooldownOverride 가 있으면 그 값), 작전당 횟수를 하나 쓰고, 지속 시간을 켠 뒤
+ * abilityTriggered 이벤트를 낸다. 대원이 그 능력을 갖지 않아도 이벤트는 낸다(병과 보조 행동).
+ */
+export function triggerAbility(state: RunState, s: Soldier, id: string, cooldownOverride?: number): void {
+  const a = abilityState(s, id);
+  const t = findAbility(id)?.trigger;
+  if (a && t) {
+    if (t.kind === 'cooldown') a.cooldownLeft = cooldownOverride ?? a.cooldownMax;
+    if (t.kind === 'perMission') a.usesLeft = Math.max(0, (a.usesLeft ?? 0) - 1);
+    if (t.kind !== 'passive' && t.durationSec) a.activeLeft = t.durationSec;
+  }
+  state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: id, x: s.x, y: s.y });
+}
+
+/** 쿨다운 능력이 준비됐는가 (그 능력이 없으면 false) */
+export function cooldownReady(s: Soldier, id: string): boolean {
+  const a = abilityState(s, id);
+  return a !== undefined && a.cooldownLeft <= 0;
+}
+
+function usesLeft(s: Soldier, id: string): number {
+  return abilityState(s, id)?.usesLeft ?? 0;
+}
+
+/** 능력 trigger 의 지속 시간 (없으면 fallback) */
+export function durationOf(id: string, fallback: number): number {
+  const t = findAbility(id)?.trigger;
+  return t && t.kind !== 'passive' && t.durationSec ? t.durationSec : fallback;
+}
+
+function enemyFx(e: Enemy): EnemyFx {
+  if (!e.fx) e.fx = { slowLeft: 0, corrodeLeft: 0, markLeft: 0 };
+  return e.fx;
+}
+
+/** 제압 사격: 기관총에 맞은 적을 감속 */
+export function applyPinning(state: RunState, e: Enemy): void {
+  enemyFx(e).slowLeft = state.balance.abilityFx.pinning.sec;
+}
+
+/** 부식 탄두: 로켓에 맞은 적이 받는 피해 증가 */
+export function applyCorrode(state: RunState, e: Enemy): void {
+  enemyFx(e).corrodeLeft = state.balance.abilityFx.corrode.sec;
+}
+
+/** 적 이동 속도 배율 (제압 사격 감속) */
+export function enemySpeedMul(state: RunState, e: Enemy): number {
+  return e.fx && e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
+}
+
+/** 적이 받는 피해 배율: 부식(모든 피해), 표적 지정(분대가 준 피해만) */
+export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): number {
+  const fx = e.fx;
+  if (!fx) return 1;
+  let mul = 1;
+  if (fx.corrodeLeft > 0) mul *= state.balance.abilityFx.corrode.damageMul;
+  if (fx.markLeft > 0 && owner >= 0) mul *= state.balance.abilityFx.mark.damageMul;
+  return mul;
+}
+
+/** 사수 쪽 피해 배율: 선봉 중첩, 마무리 사격 */
+export function ownerDamageMul(state: RunState, owner: number, e: Enemy): number {
+  const s = state.squad[owner];
+  if (!s) return 1;
+  const fx = state.balance.abilityFx;
+  let mul = 1;
+  const spear = abilityState(s, 'assault_spearhead');
+  if (spear && spear.activeLeft > 0) mul *= 1 + fx.spearhead.perStack * (spear.stacks ?? 0);
+  if (hasAbility(s, 'sniper_finisher') && e.hp <= e.maxHp * fx.finisher.hpBelow) mul *= fx.finisher.damageMul;
+  return mul;
+}
+
+/** 연사 간격 배율: 돌입(연사 +40%), 전투 처치(분대 연사 +10%) */
+export function abilityCooldownMul(state: RunState, s: Soldier): number {
+  const fx = state.balance.abilityFx;
+  let rate = 1;
+  const cq = abilityState(s, 'assault_close_quarters');
+  if (cq && cq.activeLeft > 0) rate += fx.closeQuarters.fireRateBonus;
+  if (state.squadFx.careLeft > 0) rate += fx.combatCare.fireRateBonus;
+  return 1 / rate;
+}
+
+/** 대원 개인 기동력 배율: 돌입(+15%), 선봉 가득(+10%) */
+export function abilityMobilityMul(state: RunState, s: Soldier): number {
+  const fx = state.balance.abilityFx;
+  let mul = 1;
+  const cq = abilityState(s, 'assault_close_quarters');
+  if (cq && cq.activeLeft > 0) mul += fx.closeQuarters.speedBonus;
+  const spear = abilityState(s, 'assault_spearhead');
+  if (spear && spear.activeLeft > 0 && (spear.stacks ?? 0) >= fx.spearhead.maxStacks) mul += fx.spearhead.fullSpeedBonus;
+  return mul;
+}
+
+/** 분대 이동 배율: 전투 처치 */
+export function squadFxSpeedMul(state: RunState): number {
+  return state.squadFx.careLeft > 0 ? 1 + state.balance.abilityFx.combatCare.speedBonus : 1;
+}
+
+/** 대원이 받을 피해 배율: 보호 장막이면 0, 연막 안 원거리 피해는 감소 */
+export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean): number {
+  const f = state.squadFx;
+  if (f.shelterLeft > 0) return 0;
+  if (!ranged) return 1;
+  let best = 0;
+  for (const z of f.smokes) {
+    if (z.left > 0 && distSq(z.x, z.y, s.x, s.y) <= z.radius * z.radius) best = Math.max(best, z.reduction);
+  }
+  return 1 - best;
+}
+
+/** 버티기: 쓰러질 피해를 받을 때 남은 횟수가 있으면 HP 1로 버티고 무적. 발동했으면 true */
+export function tryHoldOn(state: RunState, s: Soldier): boolean {
+  if (usesLeft(s, 'assault_hold_on') <= 0) return false;
+  triggerAbility(state, s, 'assault_hold_on');
+  s.invuln = Math.max(s.invuln, durationOf('assault_hold_on', 2));
+  return true;
+}
+
+/** 생명선: 활동 중인 대원 가운데 생명선이 있으면 분대 출혈 시간 배율 */
+export function bleedMul(state: RunState): number {
+  for (const s of state.squad) if (s.state === 'active' && hasAbility(s, 'support_lifeline')) return state.balance.abilityFx.lifeline.bleedMul;
+  return 1;
+}
+
+/** 처치 기록 뒤 호출: 선봉 중첩, 연쇄 저격 */
+export function onSoldierKill(state: RunState, s: Soldier): void {
+  const fx = state.balance.abilityFx;
+  const spear = abilityState(s, 'assault_spearhead');
+  if (spear) {
+    const before = spear.stacks ?? 0;
+    spear.stacks = Math.min(fx.spearhead.maxStacks, before + 1);
+    spear.activeLeft = fx.spearhead.stackSec;
+    if (before < fx.spearhead.maxStacks && spear.stacks >= fx.spearhead.maxStacks) triggerAbility(state, s, 'assault_spearhead');
+  }
+  if (hasAbility(s, 'sniper_chain_shot') && s.state === 'active' && s.fx.chainCount < fx.chain.max) {
+    s.fx.chainPending += 1;
+    s.fx.chainCount += 1;
+  }
+}
+
+/** 쓰러진(업힌) 대원을 일으킨다: 재기·생명선 */
+export function reviveSoldier(state: RunState, d: Soldier, hp: number): void {
+  if (d.state === 'carried') {
+    const c = state.squad[d.carriedBy];
+    if (c) c.carrying = -1;
+  }
+  d.carriedBy = -1;
+  d.state = 'active';
+  d.hp = Math.max(1, Math.min(d.maxHp, Math.round(hp)));
+  d.stabilized = false;
+  d.fx.downedHeal = 0;
+  d.invuln = Math.max(d.invuln, state.balance.abilityFx.rally.invuln);
+  state.events.push({ type: 'soldierRevived', index: d.index, x: d.x, y: d.y });
+}
+
+/** 활동 대원 HP 합 / 최대 합 (07 10절 squadHpLow). 활동 대원이 없으면 0 */
+export function squadHpFrac(state: RunState): number {
+  let hp = 0;
+  let max = 0;
+  for (const s of state.squad) {
+    if (s.state !== 'active') continue;
+    hp += s.hp;
+    max += s.maxHp;
+  }
+  return max > 0 ? hp / max : 0;
+}
+
+/** 대원 사거리 (주무기) */
+export function weaponRange(state: RunState, s: Soldier): number {
+  return state.balance.squadWeapons[s.weapon].range * s.mods.rangeMul;
+}
+
+function countEnemies(state: RunState, x: number, y: number, r: number, filter?: (e: Enemy) => boolean): number {
+  state.hash.query(x, y, r, SCRATCH, state.balance.boss.radius);
+  let n = 0;
+  for (const e of SCRATCH) {
+    if (!e.alive || e.suppressed) continue;
+    const rr = r + e.radius;
+    if (distSq(x, y, e.x, e.y) > rr * rr) continue;
+    if (!filter || filter(e)) n++;
+  }
+  return n;
+}
+
+/** 가장 가까운 적 (반경 안, 제압된 대상 제외). 동률이면 id 가 작은 적 */
+function nearestWithin(state: RunState, x: number, y: number, r: number, filter?: (e: Enemy) => boolean): Enemy | null {
+  state.hash.query(x, y, r, SCRATCH, state.balance.boss.radius);
+  let best: Enemy | null = null;
+  let bestSq = Infinity;
+  for (const e of SCRATCH) {
+    if (!e.alive || e.suppressed || (filter && !filter(e))) continue;
+    const rr = r + e.radius;
+    const d = distSq(x, y, e.x, e.y);
+    if (d > rr * rr) continue;
+    if (d < bestSq || (d === bestSq && best !== null && e.id < best.id)) {
+      best = e;
+      bestSq = d;
+    }
+  }
+  return best;
+}
+
+/** 엘리트·지휘 개체·보스 (07 eliteInRange) */
+export function isHighValue(e: Enemy): boolean {
+  return e.kind === 'boss' || e.elite !== null || e.captureHp > 0;
+}
+
+/** 근접 경계 표적: 반경 안 가장 가까운 적 */
+export function closeGuardTarget(state: RunState, s: Soldier): Enemy | null {
+  return nearestWithin(state, s.x, s.y, state.balance.abilityFx.enemyCloseRadius);
+}
+
+/** 시간 흐름: 쿨다운·지속·중첩, 분대 효과, 적 효과 */
+function tickTimers(state: RunState, dt: number): void {
+  for (const s of state.squad) {
+    for (const a of s.abilityStates) {
+      if (KIT_ABILITIES.has(a.id)) {
+        // 병과 보조 행동은 kitTimer 가 쿨다운이다 (조건을 기다리는 동안 0 = 준비)
+        a.cooldownLeft = Math.max(0, s.kitTimer);
+        a.cooldownMax = a.id === 'heavy_rocket_launcher' ? rocketInterval(state, s) : healInterval(state, s);
+      } else if (a.cooldownLeft > 0) a.cooldownLeft = Math.max(0, a.cooldownLeft - dt);
+      if (a.activeLeft > 0) {
+        a.activeLeft = Math.max(0, a.activeLeft - dt);
+        if (a.activeLeft === 0 && a.stacks !== undefined) a.stacks = 0;
+      }
+    }
+  }
+  const f = state.squadFx;
+  f.shelterLeft = Math.max(0, f.shelterLeft - dt);
+  f.careLeft = Math.max(0, f.careLeft - dt);
+  if (f.smokes.length > 0) {
+    for (const z of f.smokes) z.left -= dt;
+    f.smokes = f.smokes.filter((z) => z.left > 0);
+  }
+  for (const e of state.enemies) {
+    const fx = e.fx;
+    if (!fx) continue;
+    if (fx.slowLeft > 0) fx.slowLeft = Math.max(0, fx.slowLeft - dt);
+    if (fx.corrodeLeft > 0) fx.corrodeLeft = Math.max(0, fx.corrodeLeft - dt);
+    if (fx.markLeft > 0) fx.markLeft = Math.max(0, fx.markLeft - dt);
+  }
+}
+
+/**
+ * 조건 판정과 발동 (무기와 무관한 능력). 판정은 abilityFx.checkEveryTicks 마다, 대원 index 로 엇갈려 한다.
+ * 무기 쪽 능력(로켓·회복·강화 사격·근접 경계·연쇄·일제 포격 발사)은 weapons.ts 가 처리한다.
+ */
+export function updateAbilities(state: RunState, dt: number): void {
+  tickTimers(state, dt);
+  const fx = state.balance.abilityFx;
+  for (const s of state.squad) {
+    if (s.state !== 'active' || s.abilityStates.length === 0) continue;
+    // 근접 경계는 즉시 응사라 매 틱 본다
+    if (s.fx.guardTarget < 0 && cooldownReady(s, 'sniper_close_guard')) {
+      const t = closeGuardTarget(state, s);
+      if (t) s.fx.guardTarget = t.id;
+    }
+    if ((state.tick + s.index) % fx.checkEveryTicks !== 0) continue;
+    // 돌입: 반경 안 적 3 이상
+    if (cooldownReady(s, 'assault_close_quarters') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
+      triggerAbility(state, s, 'assault_close_quarters');
+    }
+    // 일제 포격: 사거리 안 적 25 이상 또는 보스
+    if (usesLeft(s, 'heavy_barrage') > 0 && s.fx.barrageLeft <= 0) {
+      const r = state.balance.classKits.rocket.range;
+      const boss = state.boss;
+      const bossNear = boss !== null && boss.alive && distSq(s.x, s.y, boss.x, boss.y) <= r * r;
+      if (bossNear || countEnemies(state, s.x, s.y, r) >= fx.massEnemiesCount) {
+        triggerAbility(state, s, 'heavy_barrage');
+        s.fx.barrageLeft = fx.barrage.rockets;
+        s.fx.barrageTimer = 0;
+      }
+    }
+    // 표적 지정: 엘리트·지휘·보스가 사거리 안
+    if (cooldownReady(s, 'sniper_mark')) {
+      const t = nearestWithin(state, s.x, s.y, weaponRange(state, s), isHighValue);
+      if (t) {
+        triggerAbility(state, s, 'sniper_mark');
+        enemyFx(t).markLeft = durationOf('sniper_mark', 6);
+      }
+    }
+    // 연막: 분대 HP 50% 이하 또는 사거리 안 원거리 적 3 이상 (연막이 깔려 있으면 기다린다)
+    if (s.fx.smokeUses > 0 && state.squadFx.smokes.length === 0) {
+      const threat =
+        squadHpFrac(state) <= fx.smoke.hpBelow || countEnemies(state, s.x, s.y, weaponRange(state, s), (e) => e.ranged !== null) >= fx.rangedThreatCount;
+      if (threat) deploySmoke(state, s);
+    }
+    // 재기: 반경 안 안정화된 쓰러진 대원
+    if (usesLeft(s, 'support_rally') > 0) {
+      const r = fx.woundedAllyRadius;
+      for (const d of state.squad) {
+        if ((d.state !== 'downed' && d.state !== 'carried') || !d.stabilized) continue;
+        if (distSq(s.x, s.y, d.x, d.y) > r * r) continue;
+        triggerAbility(state, s, 'support_rally');
+        reviveSoldier(state, d, d.maxHp * fx.rally.hpFrac);
+        break;
+      }
+    }
+    // 보호 장막: 분대 HP 35% 이하
+    if (usesLeft(s, 'support_shelter') > 0 && state.squadFx.shelterLeft <= 0 && squadHpFrac(state) <= fx.shelter.hpBelow) {
+      triggerAbility(state, s, 'support_shelter');
+      state.squadFx.shelterLeft = durationOf('support_shelter', 4);
+    }
+  }
+}
+
+function deploySmoke(state: RunState, s: Soldier): void {
+  const fx = state.balance.abilityFx.smoke;
+  const dense = hasAbility(s, 'support_dense_smoke');
+  const duration = durationOf('support_long_smoke', 6);
+  const p = state.player;
+  s.fx.smokeUses -= 1;
+  state.squadFx.smokes.push({ x: p.x, y: p.y, radius: fx.radius, left: duration, reduction: dense ? fx.denseReduction : fx.reduction });
+  const id = hasAbility(s, 'support_long_smoke') ? 'support_long_smoke' : 'support_dense_smoke';
+  const a = abilityState(s, 'support_long_smoke');
+  triggerAbility(state, s, id);
+  // 남은 횟수 표시는 연막 차장 칸에 둘을 합친 값으로 보인다
+  if (a) a.usesLeft = s.fx.smokeUses;
+  state.events.push({ type: 'smokeDeployed', x: p.x, y: p.y, radius: fx.radius, duration });
+}
+
+/** 전투 처치: 지원병이 회복을 마친 뒤 */
+export function onSquadHeal(state: RunState, s: Soldier): void {
+  if (!hasAbility(s, 'support_combat_care')) return;
+  state.squadFx.careLeft = state.balance.abilityFx.combatCare.sec;
+  const a = abilityState(s, 'support_combat_care');
+  if (a) a.activeLeft = state.balance.abilityFx.combatCare.sec;
+}

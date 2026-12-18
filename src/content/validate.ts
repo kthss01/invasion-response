@@ -137,6 +137,14 @@ export function validateBalance(b: Balance): string[] {
   for (const [id, t] of Object.entries(b.weaponTiers)) {
     for (const k of ['damageMul', 'cooldownMul', 'speedMul'] as const) num(`weaponTiers.${id}.${k}`, t[k], { gt: 0 });
   }
+  // 발동형 능력 효과 (07). 모든 수치는 0 이상, 배율·비율은 양수
+  const walk = (path: string, v: unknown): void => {
+    if (typeof v === 'number') num(path, v, { min: 0 });
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(`${path}.${k}`, x);
+  };
+  walk('abilityFx', b.abilityFx);
+  num('abilityFx.checkEveryTicks', b.abilityFx.checkEveryTicks, { gt: 0, int: true });
+  num('classKits.rocket.minCluster', b.classKits.rocket.minCluster, { gt: 0, int: true });
   for (const [id, mods] of Object.entries(b.abilities)) {
     for (const [k, v] of Object.entries(mods)) num(`abilities.${id}.${k}`, v as number, {});
   }

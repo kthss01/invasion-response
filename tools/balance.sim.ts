@@ -7,6 +7,8 @@ import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
+import { ABILITIES } from '../src/content/classes';
+import type { ClassId, DeployedSoldier, RankIndex } from '../src/squad/contract';
 import { fieldLoot } from '../src/simulation/loot';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { defaultSquad, storyLaunch } from '../src/simulation/launch';
@@ -16,6 +18,28 @@ const SEEDS = Number(process.env.SEEDS ?? 10);
 /** 분대 인원(신병)과 위협도 */
 const SQUAD = Number(process.env.SQUAD ?? 4);
 const THREAT = Number(process.env.THREAT ?? 0);
+/**
+ * 병과 분대 실험 (07 능력 발동): CLASSES=assault,heavy,sniper,support RANK=3 이면 그 병과·계급으로,
+ * 계급마다 표의 첫 능력(ABIL=2 면 두 번째)을 고른다. 생략하면 신병 분대.
+ */
+const CLASSES = process.env.CLASSES ? (process.env.CLASSES.split(',') as ClassId[]) : null;
+const RANK = Number(process.env.RANK ?? 1) as RankIndex;
+const ABIL = Number(process.env.ABIL ?? 1);
+
+function botSquad(): DeployedSoldier[] {
+  const base = defaultSquad(CLASSES ? CLASSES.length : SQUAD);
+  if (!CLASSES) return base;
+  return base.map((d, i) => {
+    const classId = CLASSES[i];
+    const abilities: string[] = [];
+    for (let r = 1; r <= RANK; r++) {
+      const opts = ABILITIES.filter((a) => a.classId === classId && a.rank === r);
+      const pick = opts[Math.min(opts.length, ABIL) - 1] ?? opts[0];
+      if (pick) abilities.push(pick.id);
+    }
+    return { ...d, classId, rank: RANK, abilities };
+  });
+}
 const RESCUE = process.env.RESCUE !== '0';
 const AVOID = Number(process.env.AVOID ?? 100);
 const BOSS_RING = Number(process.env.BOSS_RING ?? 260); // 근접 장치(회전 칼날)가 없어져(결정 26) 총 사거리 안에서 거리를 둔다
@@ -172,14 +196,14 @@ function lootText(bag: Record<string, number>): string {
 function runChapter(chapter: ChapterDef): string {
   const objective = chapter.objective.kind !== 'survive';
   const rows: string[] = [
-    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, squad=${SQUAD}, threat=${THREAT}, pickup=${makeBalance().loot.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
+    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, squad=${CLASSES ? `${CLASSES.join('+')} 계급${RANK} 능력${ABIL}` : SQUAD}, threat=${THREAT}, pickup=${makeBalance().loot.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
     '',
     '| 시드 | 결과 | 시간 | 처치 | 받은 피해 | 보스 등장 시 분대 HP | 귀환/전사 | 쓰러짐 | 목표 진행 | 확보 전리품 | 현장 잔여 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   let wins = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const s = createRunState(seed, makeBalance(), storyLaunch(chapter, seed, defaultSquad(SQUAD), THREAT));
+    const s = createRunState(seed, makeBalance(), storyLaunch(chapter, seed, botSquad(), THREAT));
     // 보스 등장 시점의 분대 HP 합 (보스전 전에 얼마나 남았는지)
     let hpAtBoss = -1;
     while (s.phase !== 'ended') {

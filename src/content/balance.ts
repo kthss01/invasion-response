@@ -228,7 +228,9 @@ export const BALANCE = {
   } as Record<WeaponTier, { damageMul: number; cooldownMul: number; speedMul: number }>,
   /** 병과 보조 행동: 중화기병 로켓, 지원병 회복 */
   classKits: {
-    rocket: { interval: 6, damage: 40, radius: 85, speed: 420, range: 460, minDistance: 90 },
+    // interval·heal.interval 은 07 능력 heavy_rocket_launcher·support_medic_kit 의 쿨다운과 같게 둔다(테스트가 비교)
+    // minCluster: 로켓은 반경 radius 안에 적이 이만큼 모인 곳만 노린다(07 조건 cluster). 보스는 따로 우선한다
+    rocket: { interval: 6, damage: 40, radius: 85, speed: 420, range: 460, minDistance: 90, minCluster: 5 },
     heal: { interval: 8, amount: 12, radius: 220 },
   },
   /**
@@ -276,6 +278,56 @@ export const BALANCE = {
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).
    * 후속: 연막·재기·표적 지정·제압 사격 등 새 행동이 필요한 능력.
    */
+  /**
+   * 발동형 능력 효과 수치 [잠정] (대원 육성 설계 07 4·10절). 쿨다운·작전당 횟수·지속 시간은 classes.ts ABILITIES 의
+   * trigger 에서 읽고, 여기에는 효과 크기와 조건 기준만 둔다.
+   */
+  abilityFx: {
+    /** 조건 판정 기준 (07 10절) */
+    enemiesNearRadius: 150,
+    enemiesNearCount: 3,
+    enemyCloseRadius: 120,
+    woundedAllyRadius: 220,
+    massEnemiesCount: 25,
+    rangedThreatCount: 3,
+    /** 조건 판정 주기 (틱). 대원 index 로 엇갈려 판정 비용을 나눈다 */
+    checkEveryTicks: 6,
+    /** 돌입: 연사 속도 +40%, 이동 +15% */
+    closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15 },
+    /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
+    spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
+    /** 일제 포격: durationSec 동안 rockets 발 */
+    barrage: { rockets: 6 },
+    /** 제압 사격: 기관총에 맞은 적 sec 동안 이동 ×slowMul */
+    pinning: { sec: 1, slowMul: 0.75 },
+    /** 부식 탄두: 로켓에 맞은 적 sec 동안 받는 피해 ×damageMul */
+    corrode: { sec: 5, damageMul: 1.2 },
+    /** 충격 탄두: 로켓 폭발이 반경 안 적을 밀어내는 거리 */
+    shockwave: { push: 120 },
+    /** 화력 폭풍: 로켓 쿨다운 ×cooldownMul, 폭발 자리 sec 동안 초당 dps (tickSec 마다 나눠 준다) */
+    firestorm: { cooldownMul: 0.75, sec: 3, dps: 15, tickSec: 0.5 },
+    /** 정밀 사수 강화 사격 피해 배율 (퍼짐 0) */
+    marksman: { damageMul: 2.5 },
+    /** 표적 지정: 분대에게 받는 피해 ×damageMul */
+    mark: { damageMul: 1.25 },
+    /** 마무리 사격: HP 비율 hpBelow 이하 적에게 ×damageMul */
+    finisher: { hpBelow: 0.3, damageMul: 1.6 },
+    /** 연쇄 저격 최대 연쇄 */
+    chain: { max: 3 },
+    /** 연막: 분대 자리 반경 radius, 연막 안 원거리 피해 감소(짙은 연막이면 denseReduction), 분대 HP 비율 hpBelow 이하 */
+    smoke: { radius: 150, reduction: 0.4, denseReduction: 0.6, hpBelow: 0.5 },
+    /** 재기: 최대 HP 의 hpFrac 로 일으킨다 */
+    rally: { hpFrac: 0.3, invuln: 1 },
+    /** 전투 처치: 회복 뒤 sec 동안 분대 이동 +speedBonus, 연사 +fireRateBonus */
+    combatCare: { sec: 3, speedBonus: 0.15, fireRateBonus: 0.1 },
+    /** 보호 장막: 분대 HP 비율 hpBelow 이하 */
+    shelter: { hpBelow: 0.35 },
+    /**
+     * 생명선: 분대 출혈 시간 ×bleedMul. 회복할 때 반경 안 쓰러진 대원도 downedHeal 만큼 HP 가 차고,
+     * 최대 HP 의 reviveFrac 에 이르면 일어난다 [잠정 해석: 07 4.4 "쓰러진 대원도 HP 10 회복"]
+     */
+    lifeline: { bleedMul: 1.5, downedHeal: 10, reviveFrac: 0.3 },
+  },
   abilities: {
     assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },

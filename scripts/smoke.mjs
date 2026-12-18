@@ -72,8 +72,20 @@ if (playIdx > 0) {
   const xp = await page.locator('.bar.xp .label').textContent();
   check('키보드 플레이: 적 처치', /처치 [1-9]/.test(kills), kills);
   // 결정 26: 지상 작전에는 레벨업 창이 없다 (전리품 줍기로 대체)
-  const secured = await page.evaluate(() => window.__sl.app.state?.loot.secured ?? {});
-  check('키보드 플레이: 레벨업 창 없음, 전리품 확보', levelUps === 0 && Object.keys(secured).length > 0, `${JSON.stringify(secured)}, ${xp}`);
+  // 공개 빌드에는 디버그 훅이 없으므로 HUD 전리품 줄에서 읽는다: 확보 수량 합과 현장 잔여(처치 드롭이 났다는 증거)
+  const loot = await page.evaluate(() => {
+    const strip = document.querySelector('.loot-strip');
+    const num = (t) => Number((t ?? '').replace(/[^0-9]/g, '')) || 0;
+    if (!strip || strip.classList.contains('hidden')) return { shown: false, secured: 0, field: 0 };
+    let secured = 0;
+    for (const el of strip.querySelectorAll('.loot-item:not(.hidden)')) secured += num(el.textContent);
+    return { shown: true, secured, field: num(strip.querySelector('.loot-field')?.textContent) };
+  });
+  check(
+    '키보드 플레이: 레벨업 창 없음, 전리품 줄 표시·드롭 발생',
+    levelUps === 0 && loot.shown && loot.secured + loot.field > 0,
+    `확보 ${loot.secured}, 현장 ${loot.field}, ${xp}`,
+  );
   await shot('played');
 }
 

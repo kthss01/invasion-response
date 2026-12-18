@@ -1,4 +1,5 @@
 // 피해 계산, 적 사망 처리, 보상 생성. 사망과 보상은 이 파일 한 곳에서만 처리한다.
+import { enemyDamageTakenMul, onSoldierKill } from './abilities';
 import { dropLoot } from './loot';
 import type { Enemy, RunState } from './state';
 
@@ -26,6 +27,8 @@ export function enemyStableId(e: Enemy): string {
  */
 export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner = -1, explosive = false): boolean {
   if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
+  // 부식 탄두·표적 지정 (abilities.ts)
+  if (enemy.fx) amount = Math.round(amount * enemyDamageTakenMul(state, enemy, owner));
   // 엘리트 보호막이 먼저 흡수하고, 남은 피해만 HP 로 넘어간다.
   let hpDamage = amount;
   const elite = enemy.elite;
@@ -67,6 +70,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
       killer.fireTimer *= 1 - killer.mods.killReload;
       if (killer.reloading) killer.reloadLeft *= 1 - killer.mods.killReload;
     }
+    onSoldierKill(state, killer);
   }
   state.events.push({ type: 'enemyKilled', kind: enemy.kind, x: enemy.x, y: enemy.y });
   if (enemy.kind === 'boss') state.bossDefeated = true;

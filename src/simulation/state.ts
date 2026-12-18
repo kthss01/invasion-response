@@ -13,7 +13,7 @@ import {
 import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
-import type { ClassId, Loadout, RankIndex, RunLaunch, WeaponTier } from '../squad/contract';
+import type { AbilityHudState, ClassId, Loadout, RankIndex, RunLaunch, WeaponTier } from '../squad/contract';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createSoldier, findCommandLeader, syncAnchor } from './squad';
@@ -100,6 +100,73 @@ export interface Soldier {
   /** 쏜 탄 수 / 적에게 맞은 탄 수 (복무 기록의 명중률) */
   shotsFired: number;
   shotsHit: number;
+  /** 능력 실시간 상태 (07 9.2, 계약 AbilityHudState). 가진 능력마다 하나, hudAbilities 순서. HUD 는 읽기만 */
+  abilityStates: AbilityHudState[];
+  /** 발동형 능력의 내부 상태 (abilities.ts) */
+  fx: SoldierFx;
+}
+
+/** 발동형 능력 내부 상태 (표시는 abilityStates 를 본다) */
+export interface SoldierFx {
+  /** 일제 포격: 남은 로켓 수와 다음 발까지 남은 시간 */
+  barrageLeft: number;
+  barrageTimer: number;
+  /** 연쇄 저격: 쏠 차례인 연쇄 발 수, 이번 연쇄에서 쏜 수(일반 사격하면 0) */
+  chainPending: number;
+  chainCount: number;
+  /** 근접 경계: 이번 틱에 바로 응사할 표적 id (-1 = 없음) */
+  guardTarget: number;
+  /** 연막 남은 사용 횟수 (연막 차장·짙은 연막 합) */
+  smokeUses: number;
+  /** 생명선: 쓰러진 동안 회복으로 찬 HP */
+  downedHeal: number;
+}
+
+/** 중화기병 로켓 능력 효과 (부식·충격·불길) */
+export interface RocketFx {
+  corrode: boolean;
+  push: number;
+  fire: boolean;
+}
+
+/** 분대 자리에 깐 연막 (원거리 피해 감소) */
+export interface SmokeZone {
+  x: number;
+  y: number;
+  radius: number;
+  left: number;
+  reduction: number;
+}
+
+/** 화력 폭풍 불길 (주기마다 반경 안 적에게 피해) */
+export interface FireZone {
+  x: number;
+  y: number;
+  radius: number;
+  left: number;
+  tickLeft: number;
+  damage: number;
+  owner: number;
+}
+
+/** 분대 전체에 걸리는 능력 효과 */
+export interface SquadFx {
+  /** 보호 장막: 분대가 피해를 받지 않는 남은 시간 */
+  shelterLeft: number;
+  /** 전투 처치: 분대 이동·연사 가속 남은 시간 */
+  careLeft: number;
+  smokes: SmokeZone[];
+  fires: FireZone[];
+}
+
+/** 적에게 걸린 능력 효과 (처음 걸릴 때 만든다) */
+export interface EnemyFx {
+  /** 제압 사격 감속 남은 시간 */
+  slowLeft: number;
+  /** 부식 탄두 남은 시간 */
+  corrodeLeft: number;
+  /** 표적 지정 남은 시간 */
+  markLeft: number;
 }
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
@@ -153,6 +220,8 @@ export interface Enemy {
   captureHp: number;
   /** 제압 상태: 정지하고, 피해·접촉 피해·무기 조준 대상에서 빠진다 */
   suppressed: boolean;
+  /** 능력 효과(감속·부식·표적 지정). 걸린 적 없으면 없음 */
+  fx?: EnemyFx;
 }
 
 /** 아군 탄 종류 (표시 구분용) */
@@ -176,7 +245,7 @@ export interface Projectile {
   /** 이미 맞힌 적 id (관통 탄이 같은 적을 두 번 맞히지 않게) */
   hitIds: number[];
   /** 폭발 탄이면 반경·피해 (처음 닿거나 이동이 끝나면 터진다) */
-  explode: { radius: number; damage: number } | null;
+  explode: { radius: number; damage: number; rocket?: RocketFx } | null;
   /** 지휘 개체·엘리트·보스에게 주는 피해 배율 */
   eliteMul: number;
   /** 명중 기록 여부 (탄 하나는 한 번만 명중으로 센다) */
@@ -277,7 +346,13 @@ export type GameEvent =
   | { type: 'eliteSummon'; x: number; y: number; count: number }
   | { type: 'runEnded'; outcome: Outcome }
   | { type: 'extractionCalled'; x: number; y: number; cause: 'objective' | 'abort' }
-  | { type: 'squadExtracted'; survivors: number; left: number };
+  | { type: 'squadExtracted'; survivors: number; left: number }
+  /** 능력 발동 (07 9.2). HUD 는 카드를 번쩍이고, 사운드는 능력별 소리를 낸다 */
+  | { type: 'abilityTriggered'; index: number; abilityId: string; x: number; y: number }
+  /** 재기·생명선으로 쓰러진 대원이 일어남 */
+  | { type: 'soldierRevived'; index: number; x: number; y: number }
+  /** 연막 전개 (표시용) */
+  | { type: 'smokeDeployed'; x: number; y: number; radius: number; duration: number };
 
 export interface RunState {
   balance: Balance;
@@ -330,6 +405,8 @@ export interface RunState {
   abortRequested: boolean;
   /** 분대장 index (출격 분대의 최고 계급 장교, 없으면 -1). 보너스는 squad.ts activeCommand */
   commandLeader: number;
+  /** 분대 전체 능력 효과 (보호 장막·전투 처치·연막·불길) */
+  squadFx: SquadFx;
   /** 처치 기록 (적 안정 ID별, MissionReport.loot 용) */
   killLog: { killsByEnemy: Record<string, number>; explosiveKillsByEnemy: Record<string, number> };
   events: GameEvent[];
@@ -420,6 +497,7 @@ export function createRunState(
     extraction: null,
     abortRequested: false,
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
+    squadFx: { shelterLeft: 0, careLeft: 0, smokes: [], fires: [] },
     commandLeader: findCommandLeader(run.squad),
     events: [],
     nextId: 1,

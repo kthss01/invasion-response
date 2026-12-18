@@ -230,8 +230,14 @@ describe('병과 무기와 조준', () => {
     expect(b.itemUses).toEqual({ medkit: 1 });
   });
 
-  it('중화기병 로켓은 겨냥 지점에서 터져 반경 안의 적에게 피해를 준다', () => {
-    const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [soldier({ classId: 'heavy' })]);
+  it('중화기병 로켓은 밀집 지점(minCluster)에서 터져 반경 안의 적에게 피해를 준다', () => {
+    const s = squadRun(
+      quietBalance((b) => {
+        b.enemies.chaser.speed = 0;
+        b.classKits.rocket.minCluster = 2;
+      }),
+      [soldier({ classId: 'heavy' })],
+    );
     s.squad[0].kitTimer = 0;
     s.squad[0].fireTimer = 1e9; // 기관총은 쏘지 않는다
     const a = addEnemy(s, 'chaser', 200, 0);
@@ -243,11 +249,11 @@ describe('병과 무기와 조준', () => {
     expect(1e6 - b.hp).toBe(BALANCE.classKits.rocket.damage);
   });
 
-  it('지원병은 주기적으로 반경 안 활동 대원을 회복한다', () => {
+  it('지원병은 다친 대원이 있으면 반경 안 활동 대원을 회복한다 (판정은 checkEveryTicks 마다)', () => {
     const s = squad4(noFire, ['support', 'rookie', 'rookie', 'rookie']);
     for (const m of s.squad) m.hp = 50;
     s.squad[0].kitTimer = 0;
-    step(s);
+    for (let i = 0; i < BALANCE.abilityFx.checkEveryTicks; i++) step(s);
     for (const m of s.squad) expect(m.hp).toBe(50 + BALANCE.classKits.heal.amount);
   });
 

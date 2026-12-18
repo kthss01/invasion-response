@@ -4,8 +4,23 @@
 import { distSq } from '../core/math';
 import { RELOAD_MODS } from '../content/classes';
 import { damageEnemy, scaledDamage } from './combat';
+import {
+  abilityCooldownMul,
+  applyCorrode,
+  applyPinning,
+  closeGuardTarget,
+  cooldownReady,
+  durationOf,
+  hasAbility,
+  healInterval,
+  onSquadHeal,
+  ownerDamageMul,
+  reviveSoldier,
+  rocketInterval,
+  triggerAbility,
+} from './abilities';
 import { activeCommand } from './squad';
-import type { Enemy, RunState, Soldier } from './state';
+import type { Enemy, RocketFx, RunState, Soldier } from './state';
 
 const scratch: Enemy[] = [];
 
@@ -95,21 +110,25 @@ export function aimSpread(state: RunState, s: Soldier): number {
   return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul;
 }
 
-/** 한 발(산탄이면 한 번에 나가는 알 전부)을 쏜다. 점사·연사 간격은 호출하는 쪽이 정한다. */
-function fireAt(state: RunState, s: Soldier, target: Enemy): void {
+/**
+ * 한 발(산탄이면 한 번에 나가는 알 전부)을 쏜다. 점사·연사 간격은 호출하는 쪽이 정한다.
+ * enhanced: 정밀 사수 강화 사격(퍼짐 0, 피해 배율)
+ */
+function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false): void {
   const b = state.balance;
   const w = b.squadWeapons[s.weapon];
   const tier = b.weaponTiers[s.tier];
   const m = s.mods;
   const fpLevel = Math.max(1, state.weaponLevels.projectile);
   const firepower = b.squad.firepower[Math.min(fpLevel, b.squad.firepower.length) - 1];
-  const damage = scaledDamage(state, w.damage * tier.damageMul * firepower * m.damageMul);
+  const boost = enhanced ? state.balance.abilityFx.marksman.damageMul : 1;
+  const damage = scaledDamage(state, w.damage * tier.damageMul * firepower * m.damageMul * boost);
   const range = w.range * m.rangeMul;
   const speed = w.speed * tier.speedMul;
   const base = Math.atan2(target.y - s.y, target.x - s.x);
   const pellets = Math.max(1, w.pellets + m.pellets);
   const cone = pellets > 1 ? w.cone * m.coneMul : 0;
-  const sigma = aimSpread(state, s);
+  const sigma = enhanced ? 0 : aimSpread(state, s);
   const shots = 1 + m.shots;
   for (let k = 0; k < shots; k++) {
     for (let i = 0; i < pellets; i++) {
@@ -228,10 +247,13 @@ function someoneElseReloading(state: RunState, s: Soldier): boolean {
   return false;
 }
 
-/** 한 발 쏘고 탄을 쓴다 */
+/** 한 발 쏘고 탄을 쓴다. 정밀 사수가 준비됐으면 이 발이 강화 사격이다. 일반 사격은 연쇄 저격 수를 되돌린다 */
 function shoot(state: RunState, s: Soldier, t: Enemy): void {
-  fireAt(state, s, t);
+  const enhanced = cooldownReady(s, 'sniper_marksman');
+  if (enhanced) triggerAbility(state, s, 'sniper_marksman');
+  fireAt(state, s, t, enhanced);
   s.ammo -= 1;
+  s.fx.chainCount = 0;
 }
 
 /**
@@ -294,7 +316,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
         firedNow = true;
         s.burstLeft = Math.min(w.burst, s.ammo + 1) - 1;
         s.burstTimer = w.burstInterval;
-        s.fireTimer += w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul;
+        s.fireTimer += w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s);
         if (s.fireTimer < 0) s.fireTimer = 0;
       }
     }
@@ -365,59 +387,199 @@ function updateGrenades(state: RunState, dt: number): void {
   }
 }
 
-/** 병과 보조 행동: 중화기병 로켓(가까운 적 중 최소 거리 밖), 지원병 회복(반경 안 활동 대원) */
+/** 반경 radius 안에 적이 minCount 이상 모인 지점(그 중심 적). 사거리·최소 거리 안 후보 앞쪽 일부만 본다(성능) */
+function bestCluster(state: RunState, s: Soldier, range: number, minDistance: number, radius: number, minCount: number): Enemy | null {
+  const near = state.hash.query(s.x, s.y, range, [], state.balance.boss.radius);
+  let best: Enemy | null = null;
+  let bestCount = minCount - 1;
+  const minSq = minDistance * minDistance;
+  const rangeSq = range * range;
+  const limit = Math.min(near.length, 24);
+  for (let i = 0; i < limit; i++) {
+    const c = near[i];
+    if (!c.alive || c.suppressed) continue;
+    const dc = distSq(s.x, s.y, c.x, c.y);
+    if (dc < minSq || dc > rangeSq) continue;
+    let n = 0;
+    for (const o of near) if (o.alive && !o.suppressed && distSq(c.x, c.y, o.x, o.y) <= radius * radius) n++;
+    if (n > bestCount) {
+      bestCount = n;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/** 로켓 표적: 보스 우선(최소 거리 밖) → 밀집 지점(07 조건 cluster) */
+function rocketTarget(state: RunState, s: Soldier): Enemy | null {
+  const r = state.balance.classKits.rocket;
+  const boss = bossPriorityTarget(state, s, r.range);
+  if (boss && distSq(s.x, s.y, boss.x, boss.y) >= r.minDistance * r.minDistance) return boss;
+  return bestCluster(state, s, r.range, r.minDistance, r.radius * s.mods.rocketRadiusMul, r.minCluster);
+}
+
+/** 로켓 n 발 발사 (부채꼴). 부식·충격·불길 능력을 폭발에 싣는다 */
+function launchRockets(state: RunState, s: Soldier, target: Enemy, n: number): void {
+  const r = state.balance.classKits.rocket;
+  const fx: RocketFx = {
+    corrode: hasAbility(s, 'heavy_corrode'),
+    push: hasAbility(s, 'heavy_shockwave') ? state.balance.abilityFx.shockwave.push : 0,
+    fire: hasAbility(s, 'heavy_firestorm'),
+  };
+  const base = Math.atan2(target.y - s.y, target.x - s.x);
+  const d = Math.sqrt(distSq(s.x, s.y, target.x, target.y));
+  for (let i = 0; i < n; i++) {
+    const a = base + (i - (n - 1) / 2) * 0.18;
+    state.projectiles.push({
+      x: s.x,
+      y: s.y,
+      vx: Math.cos(a) * r.speed,
+      vy: Math.sin(a) * r.speed,
+      radius: 6,
+      damage: 0,
+      travelLeft: d, // 겨냥한 지점에서 터진다 (먼저 닿으면 그 자리에서)
+      alive: true,
+      kind: 'rocket',
+      tier: s.tier,
+      owner: s.index,
+      pierceLeft: 0,
+      hitIds: [],
+      explode: {
+        radius: r.radius * s.mods.rocketRadiusMul,
+        damage: scaledDamage(state, r.damage * state.balance.weaponTiers[s.tier].damageMul),
+        ...(fx.corrode || fx.push > 0 || fx.fire ? { rocket: fx } : {}),
+      },
+      eliteMul: 1,
+      counted: false,
+    });
+  }
+  face(s, target);
+}
+
+/** 반경 안에 다친 대원(활동 중 HP 부족) 또는 쓰러진 대원이 있는가 (07 조건 woundedAllyNear) */
+function woundedAllyNear(state: RunState, s: Soldier, radius: number): boolean {
+  for (const o of state.squad) {
+    if (distSq(s.x, s.y, o.x, o.y) > radius * radius) continue;
+    if (o.state === 'active' && o.hp < o.maxHp) return true;
+    if (o.state === 'downed' || o.state === 'carried') return true;
+  }
+  return false;
+}
+
+/** 의무 장비: 반경 안 활동 대원 회복, 쓰러진 대원 안정화(생명선이면 HP 가 차고 일정 이상이면 일어난다) */
+function medicHeal(state: RunState, s: Soldier): void {
+  const h = state.balance.classKits.heal;
+  const life = state.balance.abilityFx.lifeline;
+  const lifeline = hasAbility(s, 'support_lifeline');
+  const amount = h.amount * s.mods.healMul;
+  for (const o of state.squad) {
+    if (distSq(s.x, s.y, o.x, o.y) > h.radius * h.radius) continue;
+    if (o.state === 'active') o.hp = Math.min(o.maxHp, o.hp + amount);
+    else if (o.state === 'downed' || o.state === 'carried') {
+      if (!o.stabilized) {
+        o.stabilized = true;
+        state.events.push({ type: 'soldierStabilized', index: o.index });
+      }
+      if (lifeline) {
+        o.fx.downedHeal += life.downedHeal;
+        if (o.fx.downedHeal >= o.maxHp * life.reviveFrac) reviveSoldier(state, o, o.fx.downedHeal);
+      }
+    }
+  }
+  state.events.push({ type: 'squadHeal', index: s.index, x: s.x, y: s.y, radius: h.radius });
+  if (hasAbility(s, 'support_medic_kit')) triggerAbility(state, s, 'support_medic_kit');
+  onSquadHeal(state, s);
+}
+
+/**
+ * 병과 보조 행동 (07 계급 1 능력과 같은 행동): 중화기병 로켓 발사기(보스 또는 밀집 지점), 지원병 의무 장비(다친 대원이 있을 때).
+ * 쿨다운은 kitTimer 이고, 조건이 맞지 않으면 0(준비)에서 기다리며 abilityFx.checkEveryTicks 마다 다시 본다.
+ */
 function updateClassKits(state: RunState, dt: number): void {
   const k = state.balance.classKits;
+  const every = state.balance.abilityFx.checkEveryTicks;
   for (const s of state.squad) {
     if (s.state !== 'active' || s.carrying >= 0) continue;
     if (s.classId !== 'heavy' && s.classId !== 'support') continue;
-    s.kitTimer -= dt;
-    if (s.kitTimer > 0) continue;
+    if (s.kitTimer > 0) {
+      s.kitTimer -= dt;
+      if (s.kitTimer > 0) continue;
+    }
+    s.kitTimer = 0;
+    if ((state.tick + s.index) % every !== 0) continue;
     if (s.classId === 'heavy') {
-      const r = k.rocket;
-      // 로켓도 보스 우선 (squad.bossPriority, 최소 거리 밖일 때)
-      const boss = bossPriorityTarget(state, s, r.range);
-      const target = (boss && distSq(s.x, s.y, boss.x, boss.y) >= r.minDistance * r.minDistance ? boss : null) ?? findNearestEnemyFrom(state, s.x, s.y, r.range);
-      if (!target || distSq(s.x, s.y, target.x, target.y) < r.minDistance * r.minDistance) {
-        s.kitTimer = 0.25; // 쏠 곳이 없으면 잠시 뒤 다시 본다
-        continue;
-      }
-      const n = 1 + s.mods.rockets;
-      const base = Math.atan2(target.y - s.y, target.x - s.x);
-      for (let i = 0; i < n; i++) {
-        const a = base + (i - (n - 1) / 2) * 0.18;
-        const d = Math.sqrt(distSq(s.x, s.y, target.x, target.y));
-        state.projectiles.push({
-          x: s.x,
-          y: s.y,
-          vx: Math.cos(a) * r.speed,
-          vy: Math.sin(a) * r.speed,
-          radius: 6,
-          damage: 0,
-          travelLeft: d, // 겨냥한 지점에서 터진다 (먼저 닿으면 그 자리에서)
-          alive: true,
-          kind: 'rocket',
-          tier: s.tier,
-          owner: s.index,
-          pierceLeft: 0,
-          hitIds: [],
-          explode: { radius: r.radius * s.mods.rocketRadiusMul, damage: scaledDamage(state, r.damage * state.balance.weaponTiers[s.tier].damageMul) },
-          eliteMul: 1,
-          counted: false,
-        });
-      }
-      s.kitTimer = r.interval;
+      const target = rocketTarget(state, s);
+      if (!target) continue;
+      launchRockets(state, s, target, 1 + s.mods.rockets);
+      s.kitTimer = rocketInterval(state, s);
+      if (hasAbility(s, 'heavy_rocket_launcher')) triggerAbility(state, s, 'heavy_rocket_launcher', s.kitTimer);
     } else {
-      const h = k.heal;
-      const amount = h.amount * s.mods.healMul;
-      for (const o of state.squad) {
-        if (o.state !== 'active' || distSq(s.x, s.y, o.x, o.y) > h.radius * h.radius) continue;
-        o.hp = Math.min(o.maxHp, o.hp + amount);
-      }
-      state.events.push({ type: 'squadHeal', index: s.index, x: s.x, y: s.y, radius: h.radius });
-      s.kitTimer = h.interval * s.mods.healIntervalMul;
+      if (!woundedAllyNear(state, s, k.heal.radius)) continue;
+      s.kitTimer = healInterval(state, s);
+      medicHeal(state, s);
     }
   }
+}
+
+/**
+ * 무기로 나가는 발동 능력: 근접 경계(즉시 응사, 장전·간격 무시), 연쇄 저격(처치하면 한 발 더), 일제 포격(로켓 연속).
+ * 업고 있거나 쓰러진 대원은 쏘지 않는다.
+ */
+function updateAbilityFire(state: RunState, dt: number): void {
+  const fx = state.balance.abilityFx;
+  for (const s of state.squad) {
+    const f = s.fx;
+    if (s.state !== 'active' || s.carrying >= 0) {
+      f.guardTarget = -1;
+      f.chainPending = 0;
+      continue;
+    }
+    if (f.guardTarget >= 0) {
+      const t = closeGuardTarget(state, s);
+      f.guardTarget = -1;
+      if (t) {
+        triggerAbility(state, s, 'sniper_close_guard');
+        fireAt(state, s, t);
+      }
+    }
+    while (f.chainPending > 0) {
+      f.chainPending -= 1;
+      const t = pickTarget(state, s);
+      if (!t) break;
+      triggerAbility(state, s, 'sniper_chain_shot');
+      fireAt(state, s, t);
+    }
+    if (f.chainPending > 0) f.chainPending = 0;
+    if (f.barrageLeft > 0) {
+      f.barrageTimer -= dt;
+      if (f.barrageTimer <= 0) {
+        f.barrageTimer += Math.max(dt, durationOf('heavy_barrage', 1.5) / fx.barrage.rockets);
+        f.barrageLeft -= 1;
+        const t = rocketTarget(state, s) ?? findNearestEnemyFrom(state, s.x, s.y, state.balance.classKits.rocket.range);
+        if (t) launchRockets(state, s, t, 1);
+      }
+    }
+  }
+}
+
+/** 화력 폭풍 불길: tickSec 마다 반경 안 적에게 피해 (폭발 처치로 센다) */
+function updateFireZones(state: RunState, dt: number): void {
+  const f = state.squadFx;
+  if (f.fires.length === 0) return;
+  const tickSec = state.balance.abilityFx.firestorm.tickSec;
+  for (const z of f.fires) {
+    z.left -= dt;
+    z.tickLeft -= dt;
+    if (z.tickLeft > 0) continue;
+    z.tickLeft += tickSec;
+    const targets = state.hash.query(z.x, z.y, z.radius, [], state.balance.boss.radius);
+    for (const e of targets) {
+      if (!e.alive) continue;
+      const rr = z.radius + e.radius;
+      if (distSq(z.x, z.y, e.x, e.y) < rr * rr) damageEnemy(state, e, z.damage, z.owner, true);
+    }
+  }
+  f.fires = f.fires.filter((z) => z.left > 0);
 }
 
 function isEliteLike(e: Enemy): boolean {
@@ -432,13 +594,29 @@ function closeMul(state: RunState, owner: number, e: Enemy): number {
   return distSq(s.x, s.y, e.x, e.y) <= r * r ? s.mods.closeDamageMul : 1;
 }
 
-function explode(state: RunState, x: number, y: number, radius: number, damage: number, owner: number): void {
+/** 폭발: 반경 안 적에게 피해. 로켓 능력이 실려 있으면 부식·밀어내기(보스 제외)·불길을 더한다 */
+function explode(state: RunState, x: number, y: number, radius: number, damage: number, owner: number, rocket?: RocketFx): void {
   state.events.push({ type: 'explosion', x, y, radius });
   const targets = state.hash.query(x, y, radius, [], state.balance.boss.radius);
   for (const e of targets) {
     if (!e.alive) continue;
     const rr = radius + e.radius;
-    if (distSq(x, y, e.x, e.y) < rr * rr) damageEnemy(state, e, damage, owner, true);
+    const d2 = distSq(x, y, e.x, e.y);
+    if (d2 >= rr * rr) continue;
+    damageEnemy(state, e, damage, owner, true);
+    if (!rocket || !e.alive) continue;
+    if (rocket.corrode) applyCorrode(state, e);
+    if (rocket.push > 0 && e.kind !== 'boss' && !e.suppressed) {
+      const d = Math.sqrt(d2);
+      const ux = d > 1e-6 ? (e.x - x) / d : 1;
+      const uy = d > 1e-6 ? (e.y - y) / d : 0;
+      e.x += ux * rocket.push;
+      e.y += uy * rocket.push;
+    }
+  }
+  if (rocket?.fire) {
+    const fs = state.balance.abilityFx.firestorm;
+    state.squadFx.fires.push({ x, y, radius, left: fs.sec, tickLeft: fs.tickSec, damage: Math.round(fs.dps * fs.tickSec), owner });
   }
 }
 
@@ -477,11 +655,14 @@ function updateProjectiles(state: RunState, dt: number): void {
         if (shooter) shooter.shotsHit += 1;
       }
       if (pr.explode) {
-        explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner);
+        explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
         pr.alive = false;
         break;
       }
-      damageEnemy(state, hit, Math.round(pr.damage * (isEliteLike(hit) ? pr.eliteMul : 1) * closeMul(state, pr.owner, hit)), pr.owner);
+      const mul = (isEliteLike(hit) ? pr.eliteMul : 1) * closeMul(state, pr.owner, hit) * ownerDamageMul(state, pr.owner, hit);
+      // 제압 사격: 중화기병 기관총에 맞은 적 감속
+      if (pr.kind === 'mg' && pr.owner >= 0 && hasAbility(state.squad[pr.owner], 'heavy_pinning_fire')) applyPinning(state, hit);
+      damageEnemy(state, hit, Math.round(pr.damage * mul), pr.owner);
       if (pr.pierceLeft > 0) {
         pr.pierceLeft -= 1;
         pr.hitIds.push(hit.id);
@@ -491,7 +672,7 @@ function updateProjectiles(state: RunState, dt: number): void {
     }
     pr.travelLeft -= dist;
     if (pr.alive && pr.travelLeft <= 1e-6) {
-      if (pr.explode) explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner);
+      if (pr.explode) explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
       pr.alive = false;
     }
   }
@@ -559,7 +740,9 @@ function updatePulse(state: RunState, dt: number): void {
 export function updateWeapons(state: RunState, dt: number): void {
   updateSoldierWeapons(state, dt);
   updateClassKits(state, dt);
+  updateAbilityFire(state, dt);
   updateGrenades(state, dt);
+  updateFireZones(state, dt);
   updateProjectiles(state, dt);
   updateOrbit(state, dt);
   updatePulse(state, dt);
