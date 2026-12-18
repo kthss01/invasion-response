@@ -65,7 +65,7 @@ export const TAB_NAMES: Record<BaseTab, string> = {
 
 type Attrs = Record<string, string>;
 
-function el<K extends keyof HTMLElementTagNameMap>(
+export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
   text?: string,
@@ -78,7 +78,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function button(label: string, onClick: () => void, className = '', disabled = false): HTMLButtonElement {
+export function button(label: string, onClick: () => void, className = '', disabled = false): HTMLButtonElement {
   const b = el('button', className || undefined, label);
   b.type = 'button';
   b.disabled = disabled;
@@ -97,12 +97,12 @@ function costView(cost: Cost, have?: BaseViewModel['materials']): HTMLElement {
   return wrap;
 }
 
-function classBadge(classId: ClassId): HTMLElement {
+export function classBadge(classId: ClassId): HTMLElement {
   return el('span', `class-badge cls-${classId}`, CLASS_SHORT[classId], { title: CLASS_NAMES[classId] });
 }
 
 /** 계급장 (자체 표식): 사병은 호박색 줄 1~3개, 장교는 금색 사각 1~4개, 이등병은 빈 줄 */
-function rankBadge(rank: RankIndex): HTMLElement {
+export function rankBadge(rank: RankIndex): HTMLElement {
   const officer = isOfficer(rank);
   const b = el('span', `rank-badge${officer ? ' officer' : ''}`, undefined, { title: RANK_NAMES[rank], 'aria-label': RANK_NAMES[rank] });
   const n = officer ? rank - 3 : Math.max(1, rank);

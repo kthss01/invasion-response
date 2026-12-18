@@ -818,3 +818,208 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ---------- 디브리핑 (작전 보고) ---------- */
+.debrief-screen {
+  overflow-y: auto;
+}
+
+.debrief {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 22px 24px 18px;
+}
+
+.debrief-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.debrief-head h2 {
+  margin: 4px 0 0;
+  font-size: 26px;
+}
+
+/* 결과 도장: 성공 초록, 철수 호박, 실패 빨강 */
+.debrief-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 14px;
+  border: 2px solid var(--extract);
+  color: var(--extract);
+  font-family: var(--mono);
+}
+
+.debrief-stamp strong {
+  font-size: 20px;
+  letter-spacing: 0.12em;
+}
+
+.debrief-stamp span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.outcome-aborted .debrief-stamp {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.outcome-failed .debrief-stamp {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.debrief-summary {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.debrief-summary .term-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+}
+
+.debrief-summary strong {
+  font-family: var(--mono);
+  font-size: 20px;
+}
+
+.debrief-mats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.debrief-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.debrief-row {
+  display: grid;
+  grid-template-columns: minmax(250px, 1.6fr) 96px repeat(5, minmax(56px, 0.6fr)) minmax(150px, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--panel-border);
+  background: var(--panel-raised);
+}
+
+.debrief-row.kia {
+  border-left-color: var(--danger);
+  background: rgba(40, 12, 16, 0.6);
+}
+
+.debrief-row.kia .debrief-who strong {
+  color: var(--muted);
+  text-decoration: line-through 2px rgba(255, 93, 108, 0.85);
+}
+
+.debrief-row > .chip {
+  justify-self: start;
+}
+
+.debrief-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.debrief-who > div:not(.debrief-badges) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.debrief-who strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.debrief-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.debrief-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.debrief-stat strong {
+  font-family: var(--mono);
+  font-size: 16px;
+}
+
+.debrief-stat.kills strong {
+  color: var(--accent);
+}
+
+.debrief-stat.warn strong {
+  color: var(--danger);
+}
+
+.debrief-promo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.chip.debrief-kia {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.chip.debrief-wounded {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.debrief-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .debrief-summary {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .debrief-row {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .debrief-who {
+    grid-column: 1 / 5;
+  }
+
+  .debrief-promo {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

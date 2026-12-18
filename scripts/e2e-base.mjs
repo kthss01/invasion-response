@@ -173,8 +173,36 @@ await page.locator('.mission-card.selected').click(); // 선택 해제
 await tab('출격 준비');
 check('작전 미선택 → 출격 비활성·안내', (await page.locator('.launch-go').isDisabled()) && (await page.locator('.launch-problems li').first().textContent()).includes('작전'));
 
+// ---------- 디브리핑 ----------
+await base(() => window.__slBase.debrief());
+await page.waitForTimeout(100);
+const deb = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.debrief-row')];
+  return {
+    visible: !document.querySelector('.debrief-screen').classList.contains('hidden'),
+    baseHidden: document.querySelector('.base-screen:not(.debrief-screen)').classList.contains('hidden'),
+    rows: rows.length,
+    kia: document.querySelectorAll('.debrief-row.kia').length,
+    promos: [...document.querySelectorAll('.debrief-promo .chip.goal')].map((c) => c.textContent),
+    acc: rows.map((r) => r.querySelector('.accuracy strong')?.textContent),
+    portraits: document.querySelectorAll('.debrief-row canvas.portrait').length,
+    stamp: document.querySelector('.debrief-stamp strong')?.textContent,
+  };
+});
+check('디브리핑: 대원 5명·전사 1·진급 2·초상', deb.visible && deb.baseHidden && deb.rows === 5 && deb.kia === 1 && deb.promos.length === 2 && deb.portraits === 5, JSON.stringify(deb));
+check('디브리핑: 명중률 표시 (사격 없음은 —)', deb.acc[0] === '72%' && deb.acc[4] === '—' && deb.stamp === '작전 성공', JSON.stringify(deb.acc));
+await shot('9-debrief');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(100);
+check(
+  '디브리핑 Enter → 기지 복귀',
+  (await base(() => window.__slBase.debriefsDone)) === 1 &&
+    (await page.locator('.debrief-screen.hidden').count()) === 1 &&
+    (await page.locator('.base-screen:not(.debrief-screen):not(.hidden)').count()) === 1,
+);
+
 await page.locator('.base-exit').click();
-check('타이틀로 → 기지 닫힘', (await base(() => window.__slBase.exits)) === 1 && (await page.locator('.base-screen.hidden').count()) === 1);
+check('타이틀로 → 기지 닫힘', (await base(() => window.__slBase.exits)) === 1 && (await page.locator('.base-screen:not(.debrief-screen).hidden').count()) === 1);
 
 // 좁은 화면에서도 탭·본문 표시
 await page.setViewportSize({ width: 820, height: 900 });

@@ -3,7 +3,8 @@
 import type { RunLaunch } from '../../squad/contract';
 import { soldierPortrait } from '../sprites';
 import { BaseScreen } from './baseScreen';
-import { createMockBase, mockActions } from './mock';
+import { DebriefScreen, buildDebrief } from './debrief';
+import { createMockBase, createMockDebrief, mockActions } from './mock';
 import type { BaseViewModel } from './model';
 import type { BaseRenderOptions } from './view';
 
@@ -12,6 +13,9 @@ export interface BaseMockHandle {
   vm: BaseViewModel;
   launches: RunLaunch[];
   exits: number;
+  /** 디브리핑 목업을 띄운다. 복귀를 누르면 기지 화면으로 돌아오고 debriefsDone 이 오른다 */
+  debrief(): void;
+  debriefsDone: number;
   close(): void;
 }
 
@@ -22,8 +26,21 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     vm,
     launches: [],
     exits: 0,
-    close: () => handle.screen.hide(),
+    debriefsDone: 0,
+    debrief: () => {
+      const d = createMockDebrief(vm);
+      handle.screen.hide();
+      debrief.show(buildDebrief(d.report, d.mission, d.before, d.after), () => {
+        handle.debriefsDone++;
+        handle.screen.show(vm);
+      });
+    },
+    close: () => {
+      handle.screen.hide();
+      debrief.hide();
+    },
   };
+  const debrief = new DebriefScreen(host, options);
   const refresh = (): void => handle.screen.update(vm);
   handle.screen = new BaseScreen(
     host,

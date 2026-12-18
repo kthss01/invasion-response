@@ -1,6 +1,6 @@
 // 목업 캠페인: 메타(작업 B)가 올라오기 전 기지 화면 개발·검증용. 실제 규칙이 아니며 수치는 모두 임의 [잠정]이다.
 // 결정적으로 만든다(Math.random 미사용). 개발·E2E 빌드의 검증 훅에서만 불러온다.
-import type { ClassId, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
+import type { ClassId, MissionOffer, MissionReport, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import type { BaseViewModel, Cost, EquipChange } from './model';
 import { canAfford } from './model';
 
@@ -230,3 +230,45 @@ export const mockActions = {
     }
   },
 };
+
+/**
+ * 목업 디브리핑 재료: 목업 기지의 앞 5명이 출격해 성공한 작전.
+ * 1명 전사, 1명 부상, 2명 진급(그중 1명은 첫 진급으로 병과 배정), 1명은 사격 없음(업기 전담).
+ */
+export function createMockDebrief(vm: BaseViewModel): {
+  report: MissionReport;
+  mission: MissionOffer;
+  before: SoldierRecord[];
+  after: SoldierRecord[];
+} {
+  const before = vm.roster.slice(0, 5).map((s) => ({ ...s, loadout: { ...s.loadout, items: s.loadout.items.slice() } }));
+  const mission = vm.missions[0];
+  const report: MissionReport = {
+    missionId: mission.id,
+    outcome: 'success',
+    timeSec: 612,
+    materialsGained: { sample: 84, alloy: 12 },
+    soldiers: [
+      { id: before[0].id, outcome: 'ok', kills: 61, damageTaken: 38, downedCount: 0, shotsFired: 420, shotsHit: 301 },
+      { id: before[1].id, outcome: 'wounded', kills: 34, damageTaken: 92, downedCount: 1, shotsFired: 118, shotsHit: 97 },
+      { id: before[2].id, outcome: 'ok', kills: 48, damageTaken: 20, downedCount: 0, shotsFired: 640, shotsHit: 352 },
+      { id: before[3].id, outcome: 'kia', kills: 9, damageTaken: 140, downedCount: 2, shotsFired: 96, shotsHit: 51 },
+      { id: before[4].id, outcome: 'ok', kills: 0, damageTaken: 12, downedCount: 0, shotsFired: 0, shotsHit: 0 },
+    ],
+  };
+  const after = before
+    .filter((_, i) => i !== 3)
+    .map((s, i) => {
+      const gain = [140, 95, 120, 0, 110][i === 3 ? 4 : i] ?? 0;
+      const next: SoldierRecord = { ...s, xp: s.xp + gain };
+      if (i === 1) next.woundMissions = 2;
+      if (i === 2) next.rank = (s.rank + 1) as RankIndex;
+      if (i === 3) {
+        // 신병(이등병) 첫 진급 → 병과 배정
+        next.rank = 1;
+        next.classId = 'support';
+      }
+      return next;
+    });
+  return { report, mission, before, after };
+}
