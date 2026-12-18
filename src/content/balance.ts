@@ -282,7 +282,7 @@ export const BALANCE = {
   missionScale: {
     baseRate: 0.5,
     perExtraSoldier: 0.25,
-    perThreat: 0.15, // [잠정] 2026-12-19 봇 측정 (작업 일지 6.10·6.11)
+    perThreat: 0.04, // [잠정] 2026-12-19 봇 측정 (작업 일지 6.10~6.12). 생성 상한(maxActive)에 닿지 않게 낮게
     difficultyHp: [1, 1.15, 1.3],
     /**
      * 위협도 곡선 [잠정]: 보정에 쓰는 실효 위협도 = 위협도^threatCurve / threatRef^(threatCurve−1).
@@ -291,9 +291,9 @@ export const BALANCE = {
     threatCurve: 1.5,
     threatRef: 8,
     /** 위협도 1당 일반 적 HP 배율 가산 [잠정] */
-    hpPerThreat: 0.5,
+    hpPerThreat: 1.4,
     /** 위협도 1당 모든 생성 구간에 더하는 초당 생성 수 [잠정]. 곱셈(perThreat)과 달리 짧은 작전 초반도 압박한다 */
-    flatRatePerThreat: 1.2,
+    flatRatePerThreat: 0,
     /** 포획 목표 HP 에 거는 위협도 HP 가산의 몫 (0~1) [잠정]. 제압 유지 5초 동안 군중이 몰리므로 일반 적보다 덜 올린다 */
     objectiveHpShare: 0.4,
     /** 보스 HP 에 거는 위협도 HP 가산의 몫 (0~1) [잠정]. 긴 생존 작전 끝의 보스가 위협도로 지나치게 단단해지지 않게 */
@@ -302,9 +302,9 @@ export const BALANCE = {
      * 미션 종류별 위협도 가중 [잠정]: 실효 위협도에 곱한다. 작전 길이·목표가 달라 같은 위협도에서 난이도가 벌어지는 것을 줄인다.
      * 없는 종류는 1.
      */
-    kindThreat: { eliminate: 0.91, recover: 1.4, capture: 1.15 } as Partial<Record<MissionKind, number>>,
+    kindThreat: { eliminate: 3.27, recover: 3.8, capture: 2.2 } as Partial<Record<MissionKind, number>>,
     /** 미션 종류별 위협도 곡선 [잠정]: 있으면 threatCurve 대신 쓴다 (분대 장비가 강해질수록 난이도가 다르게 오르는 작전 보정) */
-    kindCurve: { eliminate: 0.5, recover: 1, capture: 2 } as Partial<Record<MissionKind, number>>,
+    kindCurve: { eliminate: 2.2, recover: 1.4, capture: 2.75 } as Partial<Record<MissionKind, number>>,
     /** 총공세 구간 [잠정]: 위협도가 surgeFrom 을 넘으면 넘은 만큼 × surgePerThreat 를 곡선 값에 더한다 (위협도 10 "거의 불가") */
     surgeFrom: 8,
     surgePerThreat: 1,
