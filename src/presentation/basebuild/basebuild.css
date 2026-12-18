@@ -1,0 +1,378 @@
+/*
+ * 기지 단면도(건설) 화면. 색·글꼴은 style.css 단말기 변수를 쓴다(군청·흑연 바탕, 앰버 경고, 연두 정상).
+ * 살짝 카툰: 굵은 어두운 외곽선과 단단한 그림자. 원작 패널 배색·장식·배치는 모사하지 않는다.
+ */
+.screen.basebuild-screen {
+  z-index: 6;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #06090b;
+}
+
+.bb {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px), #070b0e;
+}
+
+/* ---------- 상단 요약 ---------- */
+.bb-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--panel-border);
+  background: rgba(8, 13, 16, 0.96);
+}
+
+.bb-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 150px;
+}
+
+.bb-title strong {
+  font-size: 18px;
+}
+
+.bb-date {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bb-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bb-stat {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 3px 9px;
+  border: 2px solid #0b0f12;
+  background: #0d1519;
+  box-shadow: 2px 2px 0 #000;
+  font-size: 13px;
+}
+
+.bb-stat b {
+  font-family: var(--mono);
+}
+
+.bb-power {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.bb-power-bar {
+  position: relative;
+  width: 160px;
+  height: 12px;
+  border: 2px solid #0b0f12;
+  background: #1b2a1f;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.bb-power-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: repeating-linear-gradient(90deg, var(--good) 0 6px, #4fc76c 6px 8px);
+}
+
+.bb-power-bar i.warn {
+  background: repeating-linear-gradient(90deg, var(--accent) 0 6px, #d9922f 6px 8px);
+}
+
+.bb-power-bar s {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.bb-close {
+  margin-left: auto;
+  padding: 6px 14px;
+  font-size: 14px;
+}
+
+/* ---------- 본문: 단면도 + 칸 패널 ---------- */
+.bb-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px 16px;
+}
+
+.bb-canvas-wrap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bb-canvas {
+  width: 100%;
+  max-width: 1100px;
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+  border: 3px solid #0b0f12;
+  box-shadow:
+    4px 4px 0 #000,
+    0 0 0 1px var(--panel-border);
+  cursor: pointer;
+}
+
+.bb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 2px solid #0b0f12;
+  border-left: 3px solid var(--accent);
+  box-shadow: 3px 3px 0 #000;
+  text-align: left;
+}
+
+.bb-panel h3 {
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+
+.bb-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.bb-x {
+  padding: 0 8px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.bb-hint,
+.bb-note,
+.bb-blurb,
+.bb-warn {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.bb-hint,
+.bb-blurb {
+  color: var(--muted);
+}
+
+.bb-legend {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.bb-tags {
+  display: flex;
+  gap: 6px;
+}
+
+.bb-tags:empty {
+  display: none;
+}
+
+.bb-meta,
+.bb-build-meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.bb-action {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.bb-cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--goal);
+}
+
+.bb-cost .short {
+  color: var(--danger);
+}
+
+.bb-days {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.bb-short {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bb-panel button {
+  padding: 7px 12px;
+  font-size: 14px;
+}
+
+.bb-panel button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bb-job-now {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px dashed var(--accent);
+  font-size: 13px;
+}
+
+.bb-job-now button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.bb-build-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bb-build {
+  border: 2px solid #0b0f12;
+  background: #0c1418;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.bb-build-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+}
+
+.bb-panel .bb-build-btn {
+  padding: 6px 9px;
+}
+
+.bb-build:not(.blocked):hover {
+  border-color: var(--accent);
+}
+
+.bb-build-name {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.bb-build.blocked .bb-build-name {
+  color: var(--muted);
+}
+
+.bb-build .bb-short {
+  padding: 0 9px 6px 24px;
+}
+
+.bb-confirm {
+  display: flex;
+  gap: 8px;
+}
+
+.bb-dismantle-yes {
+  border-color: var(--danger) !important;
+  color: var(--danger);
+}
+
+/* ---------- 작업 대기열 ---------- */
+.bb-queue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  /* 오른쪽 아래 소리 설정 버튼(audio-ctl, 고정 위치) 자리를 비운다 */
+  padding: 8px 60px 12px 16px;
+  border-top: 1px solid var(--panel-border);
+  background: rgba(8, 13, 16, 0.96);
+}
+
+.bb-queue-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.bb-queue-item {
+  padding: 4px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  border: 2px dashed #3a4a52;
+}
+
+.bb-queue-item.active {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.bb-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bb-advance {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bb-advance button {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+@media (max-width: 980px) {
+  .bb-main {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .bb-power-bar {
+    width: 110px;
+  }
+}

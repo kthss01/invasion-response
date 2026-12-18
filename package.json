@@ -14,6 +14,7 @@
     "test:e2e": "node scripts/e2e.mjs",
     "test:e2e:chapters": "node scripts/e2e-chapters.mjs",
     "test:e2e:base": "node scripts/e2e-base.mjs",
+    "test:e2e:basebuild": "node scripts/e2e-basebuild.mjs",
     "validate:content": "vitest run tests/balance.test.ts",
     "perf": "node scripts/perf.mjs",
     "lint": "eslint .",

@@ -168,6 +168,11 @@ export function installDebugHooks(app: App): void {
     async titleMock(hasSave = true): Promise<void> {
       (window as unknown as { __slTitle: unknown }).__slTitle = (await import('../presentation/title/preview')).openTitleMock(document.getElementById('ui')!, hasSave);
     },
+    /** 기지 단면도(건설) 화면을 실제 건설 규칙과 목업 자원으로 띄운다 (기지 건설 검증용, window.__slBaseBuild 에 핸들) */
+    async baseBuildMock(): Promise<void> {
+      const m = await import('../presentation/basebuild/preview');
+      (window as unknown as { __slBaseBuild: unknown }).__slBaseBuild = m.openBaseBuildMock(document.getElementById('ui')!);
+    },
     sprites() {
       return app.renderer.spriteInfo();
     },

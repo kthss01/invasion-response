@@ -59,6 +59,12 @@ export function sameGroupNeighbors(layout: BaseLayout, floor: number, col: numbe
   return n;
 }
 
+/** 그 칸에 완공된 시설과 같은 묶음으로 맞닿은 완공 시설 수 (묶음이 없으면 0) */
+export function sameGroupNeighborsOf(layout: BaseLayout, floor: number, col: number): number {
+  const group = groupOf(cellAt(layout, floor, col)?.facility);
+  return group ? sameGroupNeighbors(layout, floor, col, group) : 0;
+}
+
 /** 완공 시설 중 같은 묶음끼리 맞닿은 쌍 수 (같은 쌍은 한 번만 센다: 오른쪽·아래 이웃만 본다) */
 export function adjacencyPairs(layout: BaseLayout, group: AdjacencyGroup): number {
   let pairs = 0;
@@ -68,6 +74,26 @@ export function adjacencyPairs(layout: BaseLayout, group: AdjacencyGroup): numbe
     if (groupOf(cellAt(layout, c.floor + 1, c.col)?.facility) === group) pairs++;
   }
   return pairs;
+}
+
+/** 완공 시설 중 같은 묶음끼리 맞닿은 쌍 목록 (단면도 연결선용). a 가 왼쪽·위다 */
+export function adjacencyPairList(
+  layout: BaseLayout,
+): { group: AdjacencyGroup; a: { floor: number; col: number }; b: { floor: number; col: number } }[] {
+  const out: { group: AdjacencyGroup; a: { floor: number; col: number }; b: { floor: number; col: number } }[] = [];
+  for (const c of layout.cells) {
+    const group = groupOf(c.facility);
+    if (!group) continue;
+    for (const [df, dc] of [
+      [0, 1],
+      [1, 0],
+    ] as const) {
+      if (groupOf(cellAt(layout, c.floor + df, c.col + dc)?.facility) === group) {
+        out.push({ group, a: { floor: c.floor, col: c.col }, b: { floor: c.floor + df, col: c.col + dc } });
+      }
+    }
+  }
+  return out;
 }
 
 /** 승강 통로가 완공된 층인가 */
