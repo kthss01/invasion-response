@@ -12,7 +12,6 @@ import type { TrainingEffect } from '../content/research';
 import type { DeployedSoldier, GunId, MaterialId, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
-import { promoteIfReady } from './promotion';
 import { newStrategyState, syncThreat } from './strategy';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult } from './types';
@@ -108,9 +107,8 @@ export function recruit(campaign: CampaignState): MetaResult<{ soldier: SoldierR
   pay(c, RECRUIT.cost);
   const soldier = createRecruit(c);
   if (trainingEffects(c).recruitRank1) {
-    // 선발 입대 과정: 일병 경험치로 입대해 바로 첫 진급(병과 배정·기본 능력)을 거친다
+    // 선발 입대 과정: 일병 경험치로 입대한다. 병영에서 바로 병과를 골라 일병이 된다 (결정 37)
     soldier.xp = RANK_XP[1];
-    promoteIfReady(c, soldier, 1);
   }
   c.roster.push(soldier);
   return { ok: true, campaign: c, soldier: structuredClone(soldier) };

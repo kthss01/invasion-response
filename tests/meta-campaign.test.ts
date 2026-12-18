@@ -1,8 +1,12 @@
 // 캠페인 생성, 신병 모집, 진급·능력, 장비, 제작, 연구, 분대 확장 규칙.
 import { describe, expect, it } from 'vitest';
 import { COMBAT_CLASSES, NICKNAMES, RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP, abilityOptions, classRule } from '../src/content/classes';
-import { SUPPORTED_MISSION_KINDS, SQUAD_SIZE } from '../src/squad/contract';
+import { CLASS_DEFAULT_GUN, SUPPORTED_MISSION_KINDS, SQUAD_SIZE } from '../src/squad/contract';
+import type { CombatClassId } from '../src/content/classes';
 import {
+  chooseClass,
+  classChoicePending,
+  pendingClassChoices,
   adoptClassGun,
   gunOptions,
   gunUnlocked,
@@ -113,52 +117,78 @@ describe('병영: 신병 모집·해고', () => {
 });
 
 describe('진급', () => {
+  /** 신병을 일병 경험치로 올리고 병과를 골라 일병으로 만든다 (결정 37) */
+  function toPrivate(c: CampaignState, index: number, cls: CombatClassId = 'assault'): CampaignState {
+    c.roster[index].xp = Math.max(c.roster[index].xp, RANK_XP[1]);
+    return ok(chooseClass(c, c.roster[index].id, cls)).campaign;
+  }
+
   it('훈련 의지 단련 과정: 진급할 때 의지가 2 더 오른다 (같은 시드 비교)', () => {
     const plain = newCampaign(12);
     const trained = newCampaign(12);
     trained.training = ['training_iron_resolve'];
-    const a = plain.roster[0];
-    const b = trained.roster[0];
-    a.xp = b.xp = RANK_XP[1];
-    promoteIfReady(plain, a);
-    promoteIfReady(trained, b);
+    const a = toPrivate(plain, 0).roster[0];
+    const b = toPrivate(trained, 0).roster[0];
     expect(b.will).toBe(Math.min(STAT_CAP.will, a.will + 2));
   });
 
-  it('경험치가 기준을 넘으면 진급: 병과 배정 + 특성, 능력치 상승, 병과 기본 능력 자동 획득', () => {
+  it('신병은 일병 경험치에 닿으면 병과 선택 대기가 되고, 저절로 진급하지 않는다 (결정 37)', () => {
     const c = newCampaign(11);
     const s = c.roster[0];
     s.xp = RANK_XP[1] - 1;
-    expect(promoteIfReady(c, s)).toBeNull();
-    s.xp = RANK_XP[1];
-    const before = { ...s };
-    const n = promoteIfReady(c, s)!;
-    expect(s.rank).toBe(1);
-    expect(COMBAT_CLASSES).toContain(s.classId);
-    expect(n.assignedClass).toBe(s.classId);
-    const rule = classRule(s.classId);
-    const g = rule.growth;
-    expect(s.aim - before.aim).toBeGreaterThanOrEqual(g.aim[0]);
-    expect(s.aim - before.aim).toBeLessThanOrEqual(g.aim[1]);
-    const hpGain = s.maxHp - before.maxHp - rule.trait.maxHp;
-    expect(hpGain).toBeGreaterThanOrEqual(g.maxHp[0]);
-    expect(hpGain).toBeLessThanOrEqual(g.maxHp[1]);
-    expect(s.defense).toBe(before.defense + rule.trait.defense);
-    expect(n).toMatchObject({ fromRank: 0, toRank: 1, aimGain: s.aim - before.aim });
-    expect(n.statGains).toEqual({ aim: s.aim - before.aim, maxHp: s.maxHp - before.maxHp, will: s.will - before.will, mobility: s.mobility - before.mobility });
-    const base = abilityOptions(s.classId, 1)[0].id;
-    expect(s.abilities).toEqual([base]);
-    expect(n.grantedAbilities).toEqual([base]);
-    expect(pendingAbilityChoices(s)).toEqual([]);
+    expect(classChoicePending(s)).toBe(false);
+    expect(err(chooseClass(c, s.id, 'sniper'))).toBe('no_class_choice');
+    s.xp = RANK_XP[1] + 500;
+    expect(promoteIfReady(c, s, 10)).toBeNull();
+    expect(s).toMatchObject({ rank: 0, classId: 'rookie' });
+    expect(classChoicePending(s)).toBe(true);
+    expect(pendingClassChoices(c)).toEqual([s.id]);
+    expect(err(chooseClass(c, s.id, 'rookie' as CombatClassId))).toBe('invalid_class');
+    expect(err(chooseClass(c, 'nobody', 'sniper'))).toBe('unknown_soldier');
+    const deployed = structuredClone(c);
+    deployed.activeMission = { offer: c.missions[0], squadIds: [s.id] };
+    expect(err(chooseClass(deployed, s.id, 'sniper'))).toBe('mission_in_progress');
+  });
+
+  it('병과 선택 = 일병 진급: 고른 병과 + 특성, 능력치 상승, 병과 기본 능력, 병과 기본 총. 다음 계급은 다음 작전 뒤', () => {
+    for (const cls of COMBAT_CLASSES) {
+      const c = newCampaign(11);
+      const before = { ...c.roster[0] };
+      c.roster[0].xp = RANK_XP[3];
+      const r = ok(chooseClass(c, before.id, cls));
+      const s = r.campaign.roster[0];
+      const n = r.notice;
+      expect(s.rank).toBe(1);
+      expect(s.classId).toBe(cls);
+      expect(n.assignedClass).toBe(cls);
+      expect(s.loadout.gun).toBe(CLASS_DEFAULT_GUN[cls]);
+      const rule = classRule(cls);
+      const g = rule.growth;
+      expect(s.aim - before.aim).toBeGreaterThanOrEqual(g.aim[0]);
+      expect(s.aim - before.aim).toBeLessThanOrEqual(g.aim[1]);
+      const hpGain = s.maxHp - before.maxHp - rule.trait.maxHp;
+      expect(hpGain).toBeGreaterThanOrEqual(g.maxHp[0]);
+      expect(hpGain).toBeLessThanOrEqual(g.maxHp[1]);
+      expect(s.defense).toBe(before.defense + rule.trait.defense);
+      expect(n).toMatchObject({ fromRank: 0, toRank: 1, aimGain: s.aim - before.aim });
+      expect(n.statGains).toEqual({ aim: s.aim - before.aim, maxHp: s.maxHp - before.maxHp, will: s.will - before.will, mobility: s.mobility - before.mobility });
+      const base = abilityOptions(cls, 1)[0].id;
+      expect(s.abilities).toEqual([base]);
+      expect(n.grantedAbilities).toEqual([base]);
+      expect(pendingAbilityChoices(s)).toEqual([]);
+      expect(classChoicePending(s)).toBe(false);
+      // 남은 경험치는 다음 작전 뒤 진급에 쓰인다 (원본은 바뀌지 않는다)
+      expect(c.roster[0].classId).toBe('rookie');
+    }
   });
 
   it('병장이 되면 병과 별명, 소령이 되면 최종 능력', () => {
-    const c = newCampaign(12);
+    const c = toPrivate(newCampaign(12), 0, 'sniper');
     const s = c.roster[0];
     s.xp = RANK_XP[3];
-    promoteIfReady(c, s, 3);
+    promoteIfReady(c, s, 2);
     expect(s.rank).toBe(3);
-    expect(NICKNAMES[s.classId as 'assault']).toContain(s.nickname);
+    expect(NICKNAMES.sniper).toContain(s.nickname);
     s.xp = RANK_XP[7];
     const n = promoteIfReady(c, s, 4)!;
     expect(s.rank).toBe(7);
@@ -170,13 +200,13 @@ describe('진급', () => {
   });
 
   it('작전당 1계급만 오르고, 조준·의지는 상한 100', () => {
-    const c = newCampaign(11);
+    const c = toPrivate(newCampaign(11), 0);
     const s = c.roster[0];
     s.xp = 100000;
     s.aim = 99;
     s.will = 99;
     promoteIfReady(c, s);
-    expect(s.rank).toBe(1);
+    expect(s.rank).toBe(2);
     expect(s.aim).toBe(STAT_CAP.aim);
     expect(s.will).toBe(STAT_CAP.will);
     promoteIfReady(c, s, 10);
@@ -184,7 +214,7 @@ describe('진급', () => {
     expect(promoteIfReady(c, s, 10)).toBeNull();
   });
 
-  it('적은 병과에 가중: 가중치와 실제 배정 분포', () => {
+  it('병과 인원 가중치(추천 표시용): 적은 병과일수록 무겁다', () => {
     const c = newCampaign(3, { rosterSize: 8 });
     c.roster.slice(0, 4).forEach((s) => (s.classId = 'assault'));
     c.roster[4].classId = 'heavy';
@@ -192,25 +222,13 @@ describe('진급', () => {
     expect(w.assault).toBeLessThan(w.heavy);
     expect(w.heavy).toBeLessThan(w.sniper);
     expect(w.sniper).toBe(w.support);
-
-    const counts: Record<string, number> = {};
-    for (let seed = 0; seed < 400; seed++) {
-      const k = structuredClone(c);
-      k.seed = seed;
-      const s = k.roster[7];
-      s.xp = RANK_XP[1];
-      promoteIfReady(k, s);
-      counts[s.classId] = (counts[s.classId] ?? 0) + 1;
-    }
-    expect(counts.assault ?? 0).toBeLessThan(counts.sniper ?? 0);
-    expect(counts.assault ?? 0).toBeLessThan(counts.support ?? 0);
   });
 
   it('상병~대위는 계급마다 능력 2택 1', () => {
-    let c = newCampaign(11);
+    let c = toPrivate(newCampaign(11), 0, 'heavy');
     const s = c.roster[0];
     s.xp = RANK_XP[3];
-    promoteIfReady(c, s, 3);
+    promoteIfReady(c, s, 2);
     expect(s.rank).toBe(3);
     const base = s.abilities[0];
     const opts = pendingAbilityChoices(s);
@@ -415,13 +433,14 @@ describe('장교: 분대장·훈련 과제', () => {
     expect(err(purchaseTraining(c, 'nope'))).toBe('unknown_item');
   });
 
-  it('선발 입대 과정: 새 신병이 일병(병과·기본 능력)으로 입대', () => {
+  it('선발 입대 과정: 새 신병이 일병 진급 대기로 입대해 바로 병과를 고른다', () => {
     let c = withFacilities(rich(newCampaign(2)), 'officer-school');
     c.roster[0].rank = 4;
     c = ok(purchaseTraining(c, 'training_veteran_intake')).campaign;
-    const s = ok(recruit(c)).soldier;
-    expect(s.rank).toBe(1);
-    expect(COMBAT_CLASSES).toContain(s.classId);
+    const r = ok(recruit(c));
+    expect(classChoicePending(r.soldier)).toBe(true);
+    const s = ok(chooseClass(r.campaign, r.soldier.id, 'support')).campaign.roster.find((x) => x.id === r.soldier.id)!;
+    expect(s).toMatchObject({ rank: 1, classId: 'support' });
     expect(s.abilities).toHaveLength(1);
   });
 });

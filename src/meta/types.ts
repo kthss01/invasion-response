@@ -202,6 +202,9 @@ export type MetaError =
   | 'already_queued'
   | 'not_queued'
   | 'class_restricted'
+  /** 병과 선택 대기가 아니다 (신병이 아니거나 일병 경험치 전, 결정 37) */
+  | 'no_class_choice'
+  | 'invalid_class'
   | 'training_done'
   | 'squad_size_max'
   | 'rank_requirement'
@@ -246,6 +249,8 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   already_queued: '이미 진행 중이거나 대기열에 있는 연구입니다.',
   not_queued: '대기열에 없는 연구입니다.',
   class_restricted: '이 병과는 장착할 수 없는 장비입니다.',
+  no_class_choice: '병과를 고를 수 있는 대원이 아닙니다. 신병이 일병 경험치를 채우면 고를 수 있습니다.',
+  invalid_class: '알 수 없는 병과입니다.',
   training_done: '이미 이수한 훈련 과제입니다.',
   squad_size_max: '분대가 이미 최대 인원입니다.',
   rank_requirement: '필요한 계급의 대원이 없습니다.',
@@ -279,7 +284,7 @@ export interface PromotionNotice {
   aimGain: number;
   /** 진급으로 오른 능력치 합계 (첫 진급이면 병과 특성 포함) */
   statGains: { aim: number; maxHp: number; will: number; mobility: number };
-  /** 첫 진급에서 배정된 병과 */
+  /** 일병 진급 때 고른 병과 (chooseClass, 결정 37) */
   assignedClass?: ClassId;
   /** 자동으로 얻은 고정 능력 (일병 기본 능력, 소령 최종 능력) */
   grantedAbilities: string[];
@@ -295,6 +300,8 @@ export interface MissionDebrief {
   /** 대원별 얻은 경험치 (생존자만) */
   xpGained: Record<string, number>;
   promotions: PromotionNotice[];
+  /** 이번 작전으로 일병 경험치에 닿아 병과 선택을 기다리게 된 신병 (결정 37, 병영에서 chooseClass) */
+  classChoiceReady?: string[];
   /** 이번 작전의 전사자 */
   kia: MemorialEntry[];
   /** 부상으로 귀환한 대원과 회복까지 남은 작전 수 */

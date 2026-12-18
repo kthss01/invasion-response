@@ -131,8 +131,17 @@ describe('작전 결과 반영', () => {
     expect(r.debrief.xpGained[a]).toBe(xp);
     expect(s).toMatchObject({ kills: 100, missions: 1, shotsFired: 40, shotsHit: 25 });
     expect(s.xp).toBe(xp);
-    expect(s.rank).toBe(xp >= RANK_XP[1] ? 1 : 0);
-    expect(r.debrief.promotions.some((p) => p.soldierId === a)).toBe(xp >= RANK_XP[1]);
+    // 신병은 진급하지 않고 일병 경험치에 닿으면 병과 선택 대기가 된다 (결정 37)
+    expect(s.rank).toBe(0);
+    expect(r.debrief.promotions.some((p) => p.soldierId === a)).toBe(false);
+    expect(r.debrief.classChoiceReady).toEqual(xp >= RANK_XP[1] ? [a] : []);
+    // 한 번 더 같은 작전 경험치를 받으면 일병 경험치를 넘는다 → 이번 디브리핑에만 알린다
+    const again = structuredClone(c);
+    again.roster.find((x) => x.id === a)!.xp = RANK_XP[1] - 1;
+    expect(ok(applyMissionReport(again, rep)).debrief.classChoiceReady).toEqual([a]);
+    const already = structuredClone(c);
+    already.roster.find((x) => x.id === a)!.xp = RANK_XP[1];
+    expect(ok(applyMissionReport(already, rep)).debrief.classChoiceReady).toEqual([]);
     // 챕터 1 보장 노획물: 에너지 시료(G1 재료) + 잿빛 척후체·선봉 돌파체 유해 (런 노획 보고가 없어도 첫 해부를 할 수 있다)
     const ch1Loot = { 'artifact:energy-sample': 1, 'specimen:chaser': 1, 'specimen:invasion_leader': 1 };
     expect(r.debrief.loot).toEqual(ch1Loot);

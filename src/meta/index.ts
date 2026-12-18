@@ -48,6 +48,9 @@ export {
   nextRankXp,
   classAssignmentWeights,
   adoptClassGun,
+  chooseClass,
+  classChoicePending,
+  pendingClassChoices,
   MISSION_XP,
   MAX_PROMOTIONS_PER_MISSION,
 } from './promotion';

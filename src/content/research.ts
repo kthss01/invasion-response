@@ -448,7 +448,7 @@ export const TRAINING_PROJECTS: readonly TrainingProjectDef[] = [
     cost: { sample: 60, alloy: 10 }, minRank: 4, effect: { woundReduction: 1 },
   },
   {
-    id: 'training_veteran_intake', name: '선발 입대 과정', description: '새 신병이 일병으로 입대 (병과 배정·기본 능력)',
+    id: 'training_veteran_intake', name: '선발 입대 과정', description: '새 신병이 일병 진급 대기로 입대 (바로 병과를 고른다)',
     cost: { sample: 80, alloy: 20 }, minRank: 4, effect: { recruitRank1: true },
   },
   {

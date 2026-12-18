@@ -9,7 +9,7 @@ import { alienStage, crashSalvage } from './air';
 import { advanceCampaignDays } from './base';
 import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
-import { MISSION_XP, promoteIfReady } from './promotion';
+import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
 import { nextRng } from './random';
 import type { Rng } from '../core/rng';
 import { createAbductionGroup, ignoreAbductionGroup, missionResultPanic, missionRewards, syncThreat } from './strategy';
@@ -249,6 +249,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     outcome: report.outcome,
     xpGained: {},
     promotions: [],
+    classChoiceReady: [],
     kia: [],
     wounded: [],
     recovered: [],
@@ -316,8 +317,10 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
       MISSION_XP.bonus[report.outcome] +
       (report.outcome === 'success' && offer.story ? MISSION_XP.storySuccess : 0) +
       (report.outcome === 'success' && debrief.kia.length === 0 ? MISSION_XP.noLoss : 0);
+    const wasPending = classChoicePending(s);
     s.xp += xp;
     debrief.xpGained[s.id] = xp;
+    if (!wasPending && classChoicePending(s)) debrief.classChoiceReady!.push(s.id);
     if (r.outcome === 'wounded') {
       s.status = 'wounded';
       s.woundMissions = woundDuration(r, training.woundReduction);
