@@ -94,19 +94,46 @@ describe('장전 능력·장비', () => {
 });
 
 describe('보스 우선 조준 (squad.bossPriority) [잠정]', () => {
-  it('사거리 안에 보스가 있으면 더 가까운 군중보다 보스를 쏜다', () => {
-    const s = squadRun(quietBalance((b) => { b.enemies.chaser.speed = 0; b.boss.speed = 0; b.boss.dashInterval = 1e9; }), [soldier()]);
+  /** 보스(300 거리)와 군중 1마리(crowdDist)를 두고 1초 쏜 뒤 [보스가 맞았나, 군중이 맞았나] */
+  const shoot = (classId: 'rookie' | 'heavy' | 'assault', crowdDist: number, on = true) => {
+    const s = squadRun(
+      quietBalance((b) => {
+        b.enemies.chaser.speed = 0;
+        b.boss.speed = 0;
+        b.boss.dashInterval = 1e9;
+        b.squad.bossPriority = on;
+        b.classKits.rocket.damage = 0;
+      }),
+      [soldier({ classId })],
+    );
     s.tick = Math.round(s.balance.run.bossTime * 60) - 1;
     step(s);
     const boss = s.boss!;
     const m = s.squad[0];
+    m.kitTimer = 1e9; // 로켓은 따로 본다
     boss.x = m.x + 300;
     boss.y = m.y;
     boss.hp = boss.maxHp = 1e6;
-    const near = addEnemy(s, 'chaser', m.x, m.y + 120);
-    near.hp = near.maxHp = 1e6;
+    const crowd = addEnemy(s, 'chaser', m.x, m.y + crowdDist);
+    crowd.hp = crowd.maxHp = 1e6;
     run(s, 1);
-    expect(boss.hp).toBeLessThan(1e6);
-    expect(near.hp).toBe(1e6);
+    return [boss.hp < 1e6, crowd.hp < 1e6];
+  };
+
+  it('근접 위협 반경 밖의 군중보다 사거리 안 보스를 먼저 쏜다', () => {
+    expect(shoot('rookie', BALANCE.squad.bossCloseThreatRadius + 40)).toEqual([true, false]);
+  });
+
+  it('돌격병·지원병·신병은 근접 위협 반경 안에 군중이 있으면 그 군중을 먼저 쏜다', () => {
+    expect(shoot('rookie', BALANCE.squad.bossCloseThreatRadius - 30)).toEqual([false, true]);
+    expect(shoot('assault', BALANCE.squad.bossCloseThreatRadius - 30)[1]).toBe(true);
+  });
+
+  it('중화기병은 근접 위협이 있어도 보스를 우선한다', () => {
+    expect(shoot('heavy', BALANCE.squad.bossCloseThreatRadius - 30)).toEqual([true, false]);
+  });
+
+  it('끄면 가장 가까운 적을 쏜다', () => {
+    expect(shoot('heavy', BALANCE.squad.bossCloseThreatRadius + 40, false)).toEqual([false, true]);
   });
 });

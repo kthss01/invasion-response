@@ -161,7 +161,7 @@ describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', (
   // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
   const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
     ['ch1', 1, 90, {}, '7f6ca918:130', 5400],
-    ['ch1', 5, 400, { tank: true, strong: true }, '243d06c0:134', 24000],
+    ['ch1', 5, 400, { tank: true, strong: true }, '29e474be:126', 24000],
     ['ch2', 7, 120, { tank: true }, '6b2ae64a:133', 7200],
     ['ch3', 11, 200, { tank: true }, 'a1e3b6c1:218', 12000],
   ];

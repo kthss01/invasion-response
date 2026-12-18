@@ -188,8 +188,13 @@ export const BALANCE = {
     firepower: [1, 1.25, 1.55],
     /** 장전 규칙 (설계 3.5): 주변에 적이 없으면 탄이 이 비율 아래일 때 미리 장전(전술 장전) */
     tacticalReloadBelow: 0.5,
-    /** 모든 대원이 사거리 안 보스를 우선 겨눈다 [잠정] (저격병은 원래 우선 표적 규칙) */
+    /**
+     * 보스 우선 조준 [잠정] (총괄 판단 2026-12-19, 챕터 3 "지휘 개체 우선 조준"과 같은 결).
+     * 저격병·중화기병(로켓 포함)은 사거리 안 보스를 항상 우선한다. 돌격병·지원병·신병은 보스를 우선하되,
+     * 자기 주변 bossCloseThreatRadius 안에 군중이 있으면 그 군중을 먼저 쏜다(포위 방지).
+     */
     bossPriority: true,
+    bossCloseThreatRadius: 90,
     /** 돌파 사격(closeDamageMul)이 적용되는 사수-적 거리 */
     closeFireRadius: 150,
     /** 탄약 분배가 닿는 반경 */

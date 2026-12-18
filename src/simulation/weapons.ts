@@ -143,20 +143,41 @@ function fireAt(state: RunState, s: Soldier, target: Enemy): void {
   state.events.push({ type: 'soldierFired', index: s.index, x: s.x, y: s.y, dirX: s.faceX, dirY: s.faceY, kind: s.weapon });
 }
 
+/** 보스 말고 반경 안에 있는 가장 가까운 적 (근접 위협) */
+function nearestCrowdWithin(state: RunState, s: Soldier, radius: number): Enemy | null {
+  state.hash.query(s.x, s.y, radius, scratch, state.balance.boss.radius);
+  let best: Enemy | null = null;
+  let bestSq = Infinity;
+  for (const e of scratch) {
+    if (!e.alive || e.kind === 'boss') continue;
+    const rr = radius + e.radius;
+    const d = distSq(s.x, s.y, e.x, e.y);
+    if (d > rr * rr) continue;
+    if (d < bestSq || (d === bestSq && best !== null && e.id < best.id)) {
+      bestSq = d;
+      best = e;
+    }
+  }
+  return best;
+}
+
+/** 보스 우선 조준으로 지금 이 대원이 겨눌 보스 (없으면 null). squad.bossPriority 주석 참고 */
+function bossPriorityTarget(state: RunState, s: Soldier, range: number): Enemy | null {
+  const q = state.balance.squad;
+  const boss = state.boss;
+  if (!q.bossPriority || !boss || !boss.alive || !within(s, boss, range)) return null;
+  if (s.classId === 'heavy') return boss; // 중화기병은 항상
+  return nearestCrowdWithin(state, s, q.bossCloseThreatRadius) ? null : boss; // 근접 위협이 있으면 그쪽 먼저
+}
+
 /**
- * 표적: 저격병은 우선 표적(포획 대상·보스·원거리), 다른 대원은 squad.bossPriority 면 사거리 안 보스, 그 밖은 가장 가까운 적.
- * 보스 우선은 런 안 카드가 없어진 뒤(결정 26) 보스전이 군중에 막혀 끝나지 않던 문제를 푼 [잠정] 규칙이다(작업 일지).
+ * 표적: 저격병은 우선 표적(포획 대상·보스·원거리), 다른 병과는 보스 우선 조준(bossPriorityTarget), 그 밖은 가장 가까운 적.
+ * 보스 우선은 런 안 카드가 없어진 뒤(결정 26) 보스전이 군중에 막혀 끝나지 않던 문제를 푼 [잠정] 규칙이다(작업 일지 6.4·6.5).
  */
 function pickTarget(state: RunState, s: Soldier): Enemy | null {
   const range = state.balance.squadWeapons[s.weapon].range * s.mods.rangeMul;
-  if (s.classId === 'sniper') {
-    const t = sniperPriorityTarget(state, s);
-    if (t) return t;
-  } else if (state.balance.squad.bossPriority) {
-    const boss = state.boss;
-    if (boss && boss.alive && within(s, boss, range)) return boss;
-  }
-  return findNearestEnemyFrom(state, s.x, s.y, range);
+  const t = s.classId === 'sniper' ? sniperPriorityTarget(state, s) : bossPriorityTarget(state, s, range);
+  return t ?? findNearestEnemyFrom(state, s.x, s.y, range);
 }
 
 function startReload(state: RunState, s: Soldier): void {
@@ -354,7 +375,9 @@ function updateClassKits(state: RunState, dt: number): void {
     if (s.kitTimer > 0) continue;
     if (s.classId === 'heavy') {
       const r = k.rocket;
-      const target = findNearestEnemyFrom(state, s.x, s.y, r.range);
+      // 로켓도 보스 우선 (squad.bossPriority, 최소 거리 밖일 때)
+      const boss = bossPriorityTarget(state, s, r.range);
+      const target = (boss && distSq(s.x, s.y, boss.x, boss.y) >= r.minDistance * r.minDistance ? boss : null) ?? findNearestEnemyFrom(state, s.x, s.y, r.range);
       if (!target || distSq(s.x, s.y, target.x, target.y) < r.minDistance * r.minDistance) {
         s.kitTimer = 0.25; // 쏠 곳이 없으면 잠시 뒤 다시 본다
         continue;

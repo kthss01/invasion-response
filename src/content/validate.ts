@@ -85,6 +85,7 @@ export function validateBalance(b: Balance): string[] {
   num('squad.carrySlow', q.carrySlow, { min: 0 });
   num('squad.tacticalReloadBelow', q.tacticalReloadBelow, { min: 0 });
   num('squad.closeFireRadius', q.closeFireRadius, { gt: 0 });
+  num('squad.bossCloseThreatRadius', q.bossCloseThreatRadius, { min: 0 });
   num('squad.ammoShareRadius', q.ammoShareRadius, { gt: 0 });
   num('squad.coverReloadBelow', q.coverReloadBelow, { min: 0 });
   if (q.carrySlow >= 1) errors.push('squad.carrySlow: 1 이상이면 업은 분대가 멈춘다');
