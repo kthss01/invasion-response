@@ -223,7 +223,12 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
     name: s.name,
     classId: s.classId,
     rank: s.rank,
+    nickname: s.nickname,
     aim: s.aim,
+    maxHp: s.maxHp,
+    mobility: s.mobility,
+    will: s.will,
+    defense: s.defense,
     abilities: s.abilities.slice(),
     loadout: { weaponTier: s.loadout.weaponTier, armor: s.loadout.armor, items: s.loadout.items.slice() },
   };
