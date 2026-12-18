@@ -121,9 +121,20 @@
 - e2e 분대 표시 검사가 가끔 실패하던 원인: 일시정지 순간 보스와 접촉 중이면 대원이 피격 번쩍임(흰색)으로 그려져 전투복 색 픽셀이 없었다. 측정 전에 번쩍임(`invuln`)을 0으로 맞춘다. 실패 시 대원 상태·위치를 함께 출력한다.
 - 표시(작업 C에 요청): 대원 발밑 탄창 막대와 장전 진행 원. 시뮬레이션 필드는 `ammo, magazine, reloading, reloadLeft, reloadTime`(작업 C 의 `readAmmo` 가 읽는 이름에 맞춤).
 
+## 6.2 6단계: MissionReport (2026-12-19)
+
+- `src/simulation/report.ts` `buildMissionReport(state)`: 작전이 끝난 상태(`state.outcome`)에서 공통 계약 `MissionReport`를 만든다. 끝나기 전에 부르면 예외.
+- 결과 대응: 승리(목표 달성 후 탈출) → `success`, 철수·시간 초과(생존 대원 강제 후송) → `aborted`, 전멸 → `failed`.
+- 대원 결과: 전사(`dead`) → `kia`, 작전 중 한 번이라도 쓰러졌다 귀환 → `wounded`, 그 밖 → `ok`. 처치·받은 피해·쓰러짐·사격·명중 수를 그대로 담는다. 경험치·진급·부상 기간·보상 계산은 메타(B `applyMissionReport`)가 한다(이중 계산 금지).
+- 노획 기록 `loot`: `RunState.killLog`에 적 **안정 ID**(설계 03 3.3)별 처치 수와 폭발 처치 수(로켓·수류탄, 결정 20의 무기 파편 파괴용)를 센다. 안정 ID 변환 `enemyStableId`: 보스 → `invasion_leader`, 포획 대상 → `warden`, 원거리 개체 → 원거리 종류(`spitter` 등), 나머지는 내부 종류 그대로.
+- 포로: 포획 작전 성공 시 `captives: ['warden']`. 철수·전멸이면 없음.
+- 아직 비어 있는 것: `materialsGained`, `loot.items` — 전리품 드롭·줍기(결정 27, 설계 4.2)가 아직 없어서다. 결정 27의 '성공 = 현장 전리품 전부, 철수 = 주운 것만, 전멸 = 없음'은 드롭을 만들 때 이 보고에서 적용한다. 처치 기록(`killsByEnemy`)은 결과와 무관하게 보낸다(시체 수거 여부는 메타가 결과로 판정).
+- 테스트 `tests/report.test.ts` 7개: 종료 전 예외, 철수(ok·wounded·kia), 전멸, 처치·사격·폭발 처치 기록, 안정 ID, 포획 포로, **메타 왕복**(B `newCampaign` → `chooseMission` → `resolveLaunch` → 런 → 보고 → `applyMissionReport` 수락).
+- 앱 연결(결과 화면 → 기지)은 7단계에서 한다.
+
 ## 7. 다음 작업
 
 1. 5단계: 작업 명세는 '런 안 카드'지만 결정 26(런 안 레벨업·카드·경험치 보석 폐지)과 충돌한다. 총괄에 확인 요청함(제안: 전리품 드롭으로 대체).
-2. 6단계: MissionReport (대원별 결과, 전사·부상, 획득 자원).
+2. 전리품 드롭·줍기(결정 27): 처치 시 재료 드롭, 줍기, 결과별 반영 → `materialsGained`·`loot.items`. 5단계 답에 따라 카드 자리를 대체할 수 있다.
 3. 봇으로 [잠정] 수치 재조정, 미구현 능력 24개(새 동작).
 4. 7단계(app.ts 기지 흐름 통합)는 B·C 가 main 에 올라온 뒤.

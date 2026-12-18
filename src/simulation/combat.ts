@@ -8,11 +8,22 @@ export function scaledDamage(state: RunState, base: number): number {
 }
 
 /**
+ * 적의 안정 ID (docs/design/03-enemies.md 3.3). 코드 내부 종류와 다른 것만 바꾼다:
+ * 보스 → invasion_leader, 포획 대상(지휘 개체) → warden, 원거리 개체 → 원거리 종류(spitter 등).
+ */
+export function enemyStableId(e: Enemy): string {
+  if (e.kind === 'boss') return 'invasion_leader';
+  if (e.captureHp > 0) return 'warden';
+  if (e.ranged) return e.ranged.kind;
+  return e.kind;
+}
+
+/**
  * 적에게 피해를 준다. 이미 죽은 적은 무시하므로 같은 적이 두 번 사망 처리되지 않는다.
  * @param owner 피해를 준 대원 index (처치 기록·처치 시 재장전 능력). 분대 장치 피해는 -1
  * @returns 이번 피해로 적이 사망했는지 여부
  */
-export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner = -1): boolean {
+export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner = -1, explosive = false): boolean {
   if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
   // 엘리트 보호막이 먼저 흡수하고, 남은 피해만 HP 로 넘어간다.
   let hpDamage = amount;
@@ -43,6 +54,11 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   enemy.alive = false;
   enemy.hp = 0;
   state.kills += 1;
+  // 노획 기록 (MissionReport.loot): 적 안정 ID별 처치 수, 폭발 처치 수(무기 파편 파괴, 결정 20)
+  const id = enemyStableId(enemy);
+  const log = state.killLog;
+  log.killsByEnemy[id] = (log.killsByEnemy[id] ?? 0) + 1;
+  if (explosive) log.explosiveKillsByEnemy[id] = (log.explosiveKillsByEnemy[id] ?? 0) + 1;
   const killer = owner >= 0 ? state.squad[owner] : undefined;
   if (killer) {
     killer.kills += 1;

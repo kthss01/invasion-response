@@ -377,7 +377,7 @@ function explode(state: RunState, x: number, y: number, radius: number, damage: 
   for (const e of targets) {
     if (!e.alive) continue;
     const rr = radius + e.radius;
-    if (distSq(x, y, e.x, e.y) < rr * rr) damageEnemy(state, e, damage, owner);
+    if (distSq(x, y, e.x, e.y) < rr * rr) damageEnemy(state, e, damage, owner, true);
   }
 }
 

@@ -298,6 +298,8 @@ export interface RunState {
   extraction: ExtractionState | null;
   /** 철수 요청 여부 (명령: requestAbort) */
   abortRequested: boolean;
+  /** 처치 기록 (적 안정 ID별, MissionReport.loot 용) */
+  killLog: { killsByEnemy: Record<string, number>; explosiveKillsByEnemy: Record<string, number> };
   events: GameEvent[];
   nextId: number;
   hash: SpatialHash<Enemy>;
@@ -383,6 +385,7 @@ export function createRunState(
     outcome: null,
     extraction: null,
     abortRequested: false,
+    killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
     events: [],
     nextId: 1,
     hash: new SpatialHash<Enemy>(64),
