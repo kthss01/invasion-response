@@ -64,8 +64,35 @@ export const CROWD_KINDS: readonly CrowdKind[] = ['chaser', 'runner', 'brute'];
  * 계통별 스킨 스프라이트 (2차: 챕터 4 감염 유충·숙주, 5 정찰 드론·보행기). 비어 있으면 선발대로 그린다.
  * 키: 계통 → 군중 ID → 사양. 팔레트는 ALIEN_SKIN_PALETTES 의 같은 자리.
  */
-export const ALIEN_SKIN_SPRITES: Partial<Record<Exclude<AlienSkin, 'vanguard'>, Partial<Record<CrowdKind, AlienSpriteSpec>>>> = {};
-export const ALIEN_SKIN_PALETTES: Partial<Record<Exclude<AlienSkin, 'vanguard'>, Partial<Record<CrowdKind, string[]>>>> = {};
+export const ALIEN_SKIN_SPRITES: Partial<Record<Exclude<AlienSkin, 'vanguard'>, Partial<Record<CrowdKind, AlienSpriteSpec>>>> = {
+  // 감염 (03 3.5 E4): 번식 유충·새끼 번식체(지네형 마디 물결), 굳은 숙주(비틀거림)
+  infested: {
+    chaser: { cell: 36, baseRadius: 12, frames: 4, cyclesPerSecond: 2.4 },
+    runner: { cell: 40, baseRadius: 10, frames: 4, cyclesPerSecond: 3.0 },
+    brute: { cell: 52, baseRadius: 18, frames: 4, cyclesPerSecond: 0.8 },
+  },
+  // 기계 (03 3.5 F4): 드론 둘은 떠 있어 바닥 그림자, 소형 보행기는 다리 대각 교대
+  machine: {
+    chaser: { cell: 36, baseRadius: 12, frames: 2, cyclesPerSecond: 1.5, hover: { shadowW: 0.8, lift: 0.45 } },
+    runner: { cell: 40, baseRadius: 10, frames: 4, cyclesPerSecond: 3.0, hover: { shadowW: 0.7, lift: 0.4 } },
+    // 다리가 셀 밖으로 잘리지 않도록 지시서(52)보다 조금 크게
+    brute: { cell: 60, baseRadius: 18, frames: 4, cyclesPerSecond: 1.1 },
+  },
+};
+const INFESTED_PALETTE = ['#d9cfae', '#a89c7a', '#6e6450', '#b8323c', '#ff8a8a'];
+const MACHINE_PALETTE = ['#9aa3ad', '#646c76', '#3b4048', '#ff9a3c', '#ffe0b0'];
+/** 첫 색 = 기본색(그림 함수의 body) */
+export const ALIEN_SKIN_PALETTES: Partial<Record<Exclude<AlienSkin, 'vanguard'>, Partial<Record<CrowdKind, string[]>>>> = {
+  infested: {
+    chaser: INFESTED_PALETTE,
+    runner: INFESTED_PALETTE,
+    // 숙주 회녹 피부 + 그늘, 옷 2색, 혹 상아 2색, 붉은 틈
+    brute: ['#8a9a78', '#5e6b52', '#6b5f55', '#4a423b', '#d9cfae', '#a89c7a', '#6e6450', '#b8323c'],
+  },
+  machine: { chaser: MACHINE_PALETTE, runner: MACHINE_PALETTE, brute: MACHINE_PALETTE },
+};
+/** 혼성 군중(챕터 6~7) 둥지 문양 덧그림 (03 3.5 H): 짙은 자주 혈관 2줄, 알파 0.6 */
+export const NEST_OVERLAY = { color: '#5a2f6e', alpha: 0.6 };
 
 /** 챕터 번호 → 군중 계통 (03 4.1): 1~3 선발대, 4 감염, 5 기계, 6~7 혼성 */
 export function crowdFamilyForChapter(chapterNumber: number): CrowdFamily {

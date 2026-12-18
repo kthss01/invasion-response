@@ -1,7 +1,8 @@
 // 적 외형 개정 2 (결정 32): 계통 스킨 선택, 표시명, 첫 조우 드러내기 추적
 import { describe, expect, it } from 'vitest';
 import { ALIEN_SKIN_NAMES, ENEMY_NAMES, FIRST_SIGHT, alienDisplayName } from '../src/content/content';
-import { ALIEN_PALETTES, ALIEN_SPRITES, crowdFamilyForChapter, skinForEnemy } from '../src/content/visuals';
+import { ALIEN_PALETTES, ALIEN_SKIN_PALETTES, ALIEN_SKIN_SPRITES, ALIEN_SPRITES, CROWD_KINDS, crowdFamilyForChapter, skinForEnemy } from '../src/content/visuals';
+import { SKIN_DRAW } from '../src/presentation/alienShapes';
 import { FirstSightTracker, sightKey } from '../src/presentation/firstSight';
 
 describe('계통 스킨 (03 3.4 안 A)', () => {
@@ -30,6 +31,19 @@ describe('계통 스킨 (03 3.4 안 A)', () => {
     expect(ALIEN_SPRITES.spitter.alert).toBe(true);
     expect(ALIEN_SPRITES.boss.alert).toBe(true);
     expect(ALIEN_SPRITES.runner.hover).toBeDefined();
+  });
+
+  it('감염·기계 군중 스킨 6종은 사양·팔레트·그림 함수가 모두 있고 색 예약을 지킨다 (2차)', () => {
+    const reserved = ['#5aa8ff', '#3ff0d2', '#6cf08a', '#ffd166'];
+    for (const skin of ['infested', 'machine'] as const) {
+      for (const k of CROWD_KINDS) {
+        expect(ALIEN_SKIN_SPRITES[skin]?.[k]).toBeDefined();
+        const pal = ALIEN_SKIN_PALETTES[skin]?.[k] ?? [];
+        expect(pal.length).toBeGreaterThan(2);
+        for (const c of reserved) expect(pal).not.toContain(c);
+        expect(typeof SKIN_DRAW[`${k}@${skin}`]).toBe('function');
+      }
+    }
   });
 
   it('표시명: 선발대 기본과 계통별 군중 이름', () => {

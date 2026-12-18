@@ -21,6 +21,8 @@ import {
   ALIEN_SPRITES,
   ALIEN_SKIN_PALETTES,
   ALIEN_SKIN_SPRITES,
+  CROWD_KINDS,
+  NEST_OVERLAY,
   PLASMA_SHOT_PALETTE,
   PLASMA_SHOT_SPRITE,
   DECOR_CELLS,
@@ -68,7 +70,7 @@ import {
   drawWeapon,
   hash2,
 } from './shapes';
-import { SKIN_DRAW } from './alienShapes';
+import { SKIN_DRAW, drawNestVeins } from './alienShapes';
 
 export type SpriteStatus = 'ready' | 'failed';
 export type ImageStatus = 'loading' | 'ready' | 'failed';
@@ -107,6 +109,8 @@ export interface SpriteSet {
   skins: Partial<Record<AlienSkinKey, { grid: Grid; flash: Grid }>>;
   /** 잿빛 사수 플라스마 탄: 행 = 방향, 열 = 꼬리 프레임 */
   plasma: Grid;
+  /** 혼성 군중 둥지 문양 덧그림 (외곽선 없음, 행 = 방향). 군중 ID 별 기준 반지름 */
+  nest: Record<CrowdKind, Grid>;
   /** 열 0 = 작은 시료, 열 1 = 큰 시료 */
   samples: Grid;
   /** 열 0 = 표시등 꺼짐, 열 1 = 켜짐 */
@@ -212,7 +216,7 @@ function addOutline(img: ImageData, outline: Rgb, thickness: number): void {
 /**
  * 래스터화된 픽셀을 팔레트 최근접색으로 맞추고(출력은 카툰 톤 색), 알파 컷 → 외곽선(CARTOON.outlinePx 겹)을 입힌다.
  */
-function quantizeOutline(img: ImageData, palette: Rgb[], outline: Rgb, out: Rgb[] = palette): void {
+function quantizeOutline(img: ImageData, palette: Rgb[], outline: Rgb, out: Rgb[] = palette, outlinePx: number = CARTOON.outlinePx): void {
   const { data, width: w, height: h } = img;
   for (let i = 0; i < w * h; i++) {
     const o = i * 4;
@@ -235,7 +239,7 @@ function quantizeOutline(img: ImageData, palette: Rgb[], outline: Rgb, out: Rgb[
     data[o + 2] = out[best][2];
     data[o + 3] = 255;
   }
-  addOutline(img, outline, CARTOON.outlinePx);
+  if (outlinePx > 0) addOutline(img, outline, outlinePx);
 }
 
 /** 외곽선이 아닌 불투명 픽셀을 흰색으로 (피격 번쩍임 변형) */
@@ -260,6 +264,7 @@ function pixelGrid(
   paletteHex: string[],
   draw: (ctx: Ctx2D, col: number, row: number) => void,
   withFlash: boolean,
+  outlined = true,
 ): { grid: Grid; flash: Grid | null } {
   const wu = PIXEL.wuPerPx;
   const cell = Math.ceil(diameterWu / wu) + 2 * CARTOON.outlinePx; // 외곽선 여백
@@ -279,7 +284,7 @@ function pixelGrid(
       draw(sc, c, r);
       sc.restore();
       const img = sc.getImageData(0, 0, cell, cell);
-      quantizeOutline(img, palette, outline, toon);
+      quantizeOutline(img, palette, outline, toon, outlined ? CARTOON.outlinePx : 0);
       sheet.ctx.putImageData(img, c * cell, r * cell);
       if (flashSheet) {
         whiten(img, outline);
@@ -328,6 +333,14 @@ function buildSet(): SpriteSet {
       }, true);
       skins[key] = { grid, flash: flash! };
     }
+  }
+  const nest = {} as Record<CrowdKind, Grid>;
+  for (const k of CROWD_KINDS) {
+    const spec = ALIEN_SPRITES[k];
+    nest[k] = pixelGrid(1, dirs, spec.cell, spec.baseRadius, [NEST_OVERLAY.color], (ctx, _c, d) => {
+      ctx.rotate((d / dirs) * Math.PI * 2);
+      drawNestVeins(ctx, spec.baseRadius);
+    }, false, false).grid;
   }
   const plasma = pixelGrid(PLASMA_SHOT_SPRITE.frames, dirs, PLASMA_SHOT_SPRITE.cell, PLASMA_SHOT_SPRITE.baseRadius, PLASMA_SHOT_PALETTE, (ctx, f, d) => {
     ctx.rotate((d / dirs) * Math.PI * 2);
@@ -405,7 +418,7 @@ function buildSet(): SpriteSet {
     drawGroundTile(gr.ctx, g.tile, v);
     gr.ctx.restore();
   }
-  return { aliens, aliensFlash, skins, plasma, samples, drone, round, extras, weapons, rounds, ordnance, loot, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
+  return { aliens, aliensFlash, skins, plasma, nest, samples, drone, round, extras, weapons, rounds, ordnance, loot, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
 }
 
 /** 대원 시트 셀 여백 (머리 확대 절반 + 추가 외곽선) */
@@ -689,7 +702,7 @@ export class SpriteBank {
       const s = this.set;
       const weaponGrids = Object.values(s.weapons).flatMap((t) => Object.values(t));
       for (const sk of Object.values(s.skins)) canvases.push(sk.grid.canvas, sk.flash.canvas);
-      canvases.push(s.plasma.canvas);
+      canvases.push(s.plasma.canvas, ...Object.values(s.nest).map((g) => g.canvas));
       for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), ...Object.values(s.extras), ...weaponGrids, ...Object.values(s.rounds), s.ordnance.grenade, s.ordnance.rocket, ...Object.values(s.loot), s.samples, s.drone, s.round]) {
         canvases.push(g.canvas);
       }

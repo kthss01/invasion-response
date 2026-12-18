@@ -11,6 +11,7 @@ import {
   ALIEN_SPRITES,
   BLAST_FX,
   GROUND,
+  NEST_OVERLAY,
   PIXEL,
   crowdFamilyForChapter,
   skinForEnemy,
@@ -658,6 +659,14 @@ export class Renderer {
         }
       }
       this.cellAt(g, col, row, e.x, e.y + dy, scale);
+      // 혼성 군중(챕터 6~7): 둥지 문양을 알파 0.6 으로 덧그린다 (03 3.5 H)
+      if (family === 'mixed' && isCrowd(look)) {
+        const n = set.nest[look];
+        const a = this.ctx.globalAlpha;
+        this.ctx.globalAlpha = a * NEST_OVERLAY.alpha;
+        this.cellAt(n, 0, dirIndex(angle, n.rows), e.x, e.y + dy, e.radius / n.baseRadius);
+        this.ctx.globalAlpha = a;
+      }
     } else {
       const ctx = this.ctx;
       ctx.save();
