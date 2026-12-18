@@ -5,6 +5,7 @@ import { audio } from '../audio';
 import { GAME_TITLE } from '../content/content';
 import {
   abandonActiveMission,
+  activeContacts,
   airLaunchFor,
   applyAirReport,
   applyMissionReport,
@@ -29,6 +30,7 @@ import { buildMissionReport } from '../simulation/report';
 import type { RunState } from '../simulation/state';
 import type { MissionOffer, RunLaunch } from '../squad/contract';
 import type { AirRunHandle } from '../presentation/air/airMode';
+import { InterceptPicker } from './interceptPicker';
 import {
   ACTION_TABS,
   SHORTCUT_TABS,
@@ -36,9 +38,12 @@ import {
   airResultAlert,
   campaignToCommandVm,
   createCommandClock,
+  contactRegion,
   pruneAlerts,
+  ufoName,
   type CommandClock,
 } from './commandAdapter';
+import { REGION_SEEDS } from '../presentation/command/mock';
 
 /** 캠페인 흐름의 화면 */
 export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'air';
@@ -83,6 +88,7 @@ export class CampaignFlow {
   private offAudio: (() => void) | null = null;
   /** 진행 중인 공중전 (검증 훅이 읽는다) */
   air: AirRunHandle | null = null;
+  private picker: InterceptPicker | null = null;
   /** 진행 중인 런의 출격 정보 (디브리핑용: 작전·출격 전 명단) */
   private running: { offer: MissionOffer; before: CampaignState['roster'] } | null = null;
 
@@ -109,6 +115,7 @@ export class CampaignFlow {
 
   /** 캠페인 화면을 모두 숨긴다 (런으로 갈 때) */
   hideAll(): void {
+    this.picker?.close();
     this.title?.hide();
     this.base?.hide();
     this.command?.hide();
@@ -224,6 +231,7 @@ export class CampaignFlow {
         }
         this.refreshCommand();
       },
+      contact: (contactId) => this.openPicker(contactId),
       launchSatellite: () => {
         // 위성은 전략층 규칙이 들어오면 연결한다 (지금은 재고 0 이라 버튼이 막혀 있다)
       },
@@ -231,7 +239,8 @@ export class CampaignFlow {
         const alert = this.clock.alerts.find((a) => a.id === alertId);
         this.clock.alerts = this.clock.alerts.filter((a) => a.id !== alertId);
         if (actionId === 'openIntercept' && alert?.targetId) {
-          void this.intercept(alert.targetId);
+          this.refreshCommand();
+          this.openPicker(alert.targetId);
           return;
         }
         const tab = ACTION_TABS[actionId];
@@ -253,10 +262,33 @@ export class CampaignFlow {
 
   // ─── 요격 → 공중전 → 결과 ─────────────────────────
 
-  /** 비행체 요격: 출격 가능한 첫 기체로 airLaunchFor → 공중전 런 → applyAirReport → 지휘소 결과 카드 */
-  async intercept(contactId: string): Promise<boolean> {
+  /** 요격기 선택 창 (탐지 카드·지도 비행체 클릭). 접촉이 사라졌으면 열지 않는다 */
+  openPicker(contactId: string): boolean {
     const c = this.campaign;
-    const icpt = c ? readyInterceptors(c)[0] : undefined;
+    const k = c ? activeContacts(c).find((x) => x.id === contactId) : undefined;
+    if (!c || !k || this.screen !== 'command') return false;
+    this.clock.running = false;
+    this.refreshCommand();
+    this.picker ??= new InterceptPicker(this.host);
+    const region = contactRegion(k.id);
+    this.picker.open(
+      {
+        contactId,
+        ufoName: ufoName(k),
+        regionName: REGION_SEEDS.find((r) => r[0] === region)?.[2] ?? region,
+        hoursLeft: Math.max(0, (k.endsDay + 1) * 24 - (c.day * 24 + this.clock.hourOfDay)),
+        bossHpFrac: k.bossHpFrac,
+        interceptors: c.interceptors,
+      },
+      (interceptorId) => void this.intercept(contactId, interceptorId),
+    );
+    return true;
+  }
+
+  /** 비행체 요격: airLaunchFor → 공중전 런 → applyAirReport → 지휘소 결과 카드 */
+  async intercept(contactId: string, interceptorId?: string): Promise<boolean> {
+    const c = this.campaign;
+    const icpt = c ? (interceptorId ? c.interceptors.find((i) => i.id === interceptorId) : readyInterceptors(c)[0]) : undefined;
     if (!c || !icpt) {
       this.refreshCommand();
       return false;

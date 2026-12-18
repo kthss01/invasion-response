@@ -181,9 +181,20 @@ export function contactAlert(clock: CommandClock, c: CampaignState, k: UfoContac
     regionId: contactRegion(k.id),
     targetId: k.id,
     actions: [
-      { id: 'openIntercept', label: ready ? `요격기 출격 (${ready.name})` : '출격 가능한 요격기 없음' },
+      { id: 'openIntercept', label: ready ? '요격기 선택' : '출격 가능한 요격기 없음' },
       { id: 'dismiss', label: '추적만 한다' },
     ],
+  };
+}
+
+/** 요격기 정비·재무장 완료 카드 */
+export function repairAlert(clock: CommandClock, name: string): AlertView {
+  return {
+    id: `alert-${clock.nextAlertId++}`,
+    type: 'interceptorReady',
+    title: '요격기 정비 완료',
+    body: [name, '격납고에서 다시 출격할 수 있다.'],
+    actions: [{ id: 'dismiss', label: '확인' }],
   };
 }
 
@@ -347,11 +358,17 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     }
     left -= toMidnight;
     clock.hourOfDay = 0;
+    const repairing = new Set(campaign.interceptors.filter((i) => i.status !== 'ready').map((i) => i.id));
     const r = passDays(campaign, 1);
     if (!r.ok) break;
     campaign = r.campaign;
     daysPassed += 1;
-    const alerts = [...dayAlerts(clock, r), ...r.newContacts.map((k) => contactAlert(clock, campaign, k))];
+    const repaired = campaign.interceptors.filter((i) => repairing.has(i.id) && i.status === 'ready');
+    const alerts = [
+      ...dayAlerts(clock, r),
+      ...repaired.map((i) => repairAlert(clock, i.name)),
+      ...r.newContacts.map((k) => contactAlert(clock, campaign, k)),
+    ];
     if (alerts.length > 0) {
       clock.alerts.push(...alerts);
       clock.running = false;

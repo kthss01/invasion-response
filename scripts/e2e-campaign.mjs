@@ -153,7 +153,21 @@ check('감시 진행 → 비행체 탐지 카드 (메타 접촉)', ufoCard && co
 check('지도에 비행체 표시', (await page.locator('.command-screen .geo-ufo[data-contact]').count()) >= 1);
 await shot('5-ufo');
 const interceptorsBefore = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.map((i) => i.status).join(','));
-await page.locator('.event-card .ev-opt[data-action="openIntercept"]').click();
+// 탐지 카드에서 "추적만 한다" → 지도 비행체를 눌러 다시 요격 (재요격 경로) → 요격기 선택 창
+await page.locator('.event-card .ev-opt[data-action="dismiss"]').click();
+await page.waitForTimeout(150);
+await page.locator('.command-screen .geo-ufo[data-contact]').first().click();
+await page.waitForSelector('.intercept-picker', { timeout: 3000 });
+const picks = await page.locator('.intercept-picker .intercept-opt').count();
+check('추적만 한 뒤 지도 비행체 → 요격기 선택 창 (기체 목록)', picks === 2 && /출격 가능/.test(await page.locator('.intercept-picker').textContent()), `기체 ${picks}`);
+await shot('5b-picker');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+check('Esc → 선택 창 닫힘, 지휘소 유지', (await page.locator('.intercept-picker').count()) === 0 && (await flow()).mode === 'command');
+await page.locator('.command-screen .alert-btn[data-contact]').first().click();
+await page.waitForSelector('.intercept-picker', { timeout: 3000 });
+const chosen = await page.locator('.intercept-picker .intercept-opt').nth(1).getAttribute('data-interceptor');
+await page.locator('.intercept-picker .intercept-opt').nth(1).click();
 await waitMode('air');
 await page.waitForFunction(() => window.__sl.app.flow.air?.state, null, { timeout: 10000 });
 check('요격 → 공중전 화면 (지휘소 숨김)', (await page.locator('.air-hud, .air-root, canvas.air-canvas').count()) > 0 && (await page.locator('.command-screen:not(.hidden)').count()) === 0, interceptorsBefore);
@@ -175,10 +189,33 @@ const air = await page.evaluate(() => {
   return { shot: c.ufosShotDown, crash: c.missions.filter((m) => m.origin === 'crash').length, repairing: c.interceptors.filter((i) => i.status !== 'ready').length };
 });
 check('격추 → 메타 반영(격추 수·추락지 작전·정비), 결과 카드', air.shot === 1 && air.crash === 1 && air.repairing >= 1 && /격추/.test(airCard), `${airCard} ${JSON.stringify(air)}`);
+check('고른 기체(두 번째)가 출격·정비', await page.evaluate((id) => window.__sl.app.flow.campaign.interceptors.find((i) => i.id === id)?.status !== 'ready', chosen), chosen);
 await shot('7-air-result');
 await page.locator('.event-card .ev-opt[data-action="openMission"]').click();
 await waitMode('base');
 check('결과 카드 → 작전실에 추락지 작전', (await baseHeading('작전실')) && (await page.locator('.mission-card', { hasText: '추락' }).count()) >= 1);
+
+// 정비 완료 알림: 시간을 흘려 "요격기 정비 완료" 카드가 나올 때까지 다른 카드는 넘긴다
+await page.keyboard.press('Digit1');
+await page.waitForTimeout(100);
+await page.keyboard.press('KeyG');
+await waitMode('command');
+let repairCard = '';
+for (let i = 0; i < 12 && repairCard !== '요격기 정비 완료'; i++) {
+  if ((await page.locator('.command-screen .event-card').count()) === 0) {
+    await page.keyboard.press('Space');
+    await page.waitForSelector('.command-screen .event-card', { timeout: 30000 });
+  }
+  repairCard = await page.locator('.event-card h2').first().textContent();
+  if (repairCard !== '요격기 정비 완료') await page.locator('.event-card .ev-opt').last().click();
+  await page.waitForTimeout(100);
+}
+const allReady = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.every((i) => i.status === 'ready'));
+check('정비 끝 → "요격기 정비 완료" 카드', repairCard === '요격기 정비 완료' && allReady, repairCard);
+await page.locator('.event-card .ev-opt[data-action="dismiss"]').click();
+await page.keyboard.press('Escape');
+await page.locator('.sc-btn[data-shortcut="ops"]').click();
+await waitMode('base');
 
 // ---------- 두 번째 출격 → 일시정지 타이틀로 (철수 처리) ----------
 await page.keyboard.press('Digit2');
@@ -191,6 +228,7 @@ await waitMode('run');
 const dayBefore = (await flow()).day;
 await page.keyboard.press('Escape');
 await page.waitForTimeout(150);
+check('캠페인 일시정지 문구: 철수로 처리', /철수로 처리됩니다/.test(await page.locator('.pause-title-note').textContent()));
 await page.getByRole('button', { name: '타이틀로' }).first().click();
 await waitMode('title');
 f = await flow();

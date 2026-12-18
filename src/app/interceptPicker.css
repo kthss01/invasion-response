@@ -1,0 +1,19 @@
+/* 요격기 선택 창: 지휘소 사건 카드 모양을 쓰고, 기체 목록만 세로로 쌓는다 */
+.intercept-picker .intercept-list {
+  flex-direction: column;
+  align-items: stretch;
+}
+.intercept-picker .intercept-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.intercept-picker .intercept-opt small {
+  opacity: 0.8;
+  font-weight: normal;
+}
+.intercept-picker .intercept-opt[disabled] {
+  opacity: 0.45;
+}

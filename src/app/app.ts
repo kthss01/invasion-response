@@ -235,6 +235,7 @@ export class App {
     if (this.state.phase !== 'playing') return;
     this.mode = 'paused';
     this.input.clear();
+    this.ui.setPauseCampaign(this.flowRun);
     this.ui.show('pause');
   }
 

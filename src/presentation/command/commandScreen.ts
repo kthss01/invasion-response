@@ -22,6 +22,8 @@ export interface CommandActions {
    * 공중전 런(air-combat 세션 startAirRun)을 시작하고, 결과(onAirEnd → AirReport)를 메타가 반영한 뒤 update(vm) 한다.
    */
   act(alertId: string, actionId: CommandActionId): void;
+  /** 비행체 클릭 (앱 통합, 선택): 요격기 선택 창을 연다. 없으면 그 지역을 선택한다 */
+  contact?(contactId: string): void;
   /** 지역 선택 알림 (7.7, 선택). 화면은 스스로 선택을 그린다 */
   selectRegion?(regionId: RegionId): void;
   /** 기지 시설 바로가기 (확장) */
@@ -133,6 +135,12 @@ export class CommandScreen {
       onToggleScan: () => this.actions.toggleScan(),
       onSpeed: (s) => this.setSpeed(s),
       onSelectRegion: (id) => this.selectRegion(id),
+      onContact: this.actions.contact
+        ? (id) => {
+            if (this.vm?.running) this.actions.toggleScan();
+            this.actions.contact?.(id);
+          }
+        : undefined,
       onMapClick: (x, y) => {
         const id = this.map.regionAt(x, y);
         if (id) this.selectRegion(id);

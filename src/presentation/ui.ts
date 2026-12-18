@@ -69,6 +69,7 @@ export class Ui {
   private lootKey = '';
   private abortBtn!: HTMLButtonElement;
   private abortNote!: HTMLParagraphElement;
+  private pauseTitleNote!: HTMLParagraphElement;
   private timerMain: HTMLSpanElement;
   private timerSub: HTMLSpanElement;
   private killsText: HTMLDivElement;
@@ -190,7 +191,8 @@ export class Ui {
     pb.append(this.abortBtn, pTitleBtn);
     this.abortNote = el('p', 'subtitle abort-note', '철수: 후송 지점이 열린다. 탈출한 대원과 확보한 전리품만 귀환하고, 작전은 철수로 기록된다.');
     this.abortNote.classList.toggle('hidden', !cb.onAbort);
-    pp.append(el('h2', undefined, '일시정지'), el('p', 'subtitle', '타이틀로 나가면 이번 임무 기록은 사라집니다.'), this.abortNote, pb);
+    this.pauseTitleNote = el('p', 'subtitle pause-title-note', '타이틀로 나가면 이번 임무 기록은 사라집니다.');
+    pp.append(el('h2', undefined, '일시정지'), this.pauseTitleNote, this.abortNote, pb);
     pause.append(pp);
 
     // ---------- 결과 ----------
@@ -230,6 +232,13 @@ export class Ui {
       const btn = this.screens[id].querySelector('button');
       btn?.focus({ preventScroll: true });
     }
+  }
+
+  /** 일시정지 창의 "타이틀로" 안내. 캠페인 런이면 작전을 철수로 처리하고 저장한다 */
+  setPauseCampaign(campaign: boolean): void {
+    this.pauseTitleNote.textContent = campaign
+      ? '타이틀로 나가면 이번 작전은 철수로 처리됩니다. 대원은 귀환하고 보상은 없습니다.'
+      : '타이틀로 나가면 이번 임무 기록은 사라집니다.';
   }
 
   setHudVisible(visible: boolean): void {

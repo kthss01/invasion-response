@@ -43,6 +43,8 @@ export interface CommandCallbacks {
   onToggleScan(): void;
   onSpeed(speed: ScanSpeedIndex): void;
   onSelectRegion(id: string): void;
+  /** 비행체 클릭 (앱 통합: 요격기 선택). 없으면 그 지역 선택 */
+  onContact?(contactId: string): void;
   /** 지도 캔버스 클릭 (화면 좌표) */
   onMapClick(clientX: number, clientY: number): void;
   onShortcut(id: ShortcutId): void;
@@ -212,7 +214,8 @@ function leftPanel(vm: CommandViewModel, cb: CommandCallbacks): HTMLElement {
   const al = el('ul', 'alerts');
   for (const c of vm.contacts) {
     const li = el('li', 'alert-item alert-ufo');
-    const b = button('', () => cb.onSelectRegion(c.regionId), 'alert-btn');
+    const b = button('', () => (cb.onContact ? cb.onContact(c.id) : cb.onSelectRegion(c.regionId)), 'alert-btn');
+    b.dataset.contact = c.id;
     const text = el('div', 'q-text');
     text.append(el('small', undefined, `비행체 · ${PURPOSE_NAMES[c.purpose]}`), el('span', undefined, `${c.ufoName} — ${regionById(vm, c.regionId)?.name ?? c.regionId}`));
     b.append(icon('ufo'), text, leftSpan(c.hoursLeft, `c:${c.id}`));
@@ -289,7 +292,7 @@ function mapView(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks,
   for (const c of vm.contacts) {
     const m = el('button', 'geo-ufo', undefined, { type: 'button', 'data-contact': c.id, title: c.ufoName });
     m.append(icon('ufo', 2, 'px-icon ufo-icon'), leftSpan(c.hoursLeft, `c:${c.id}`, 'until geo-until'));
-    m.addEventListener('click', () => cb.onSelectRegion(c.regionId));
+    m.addEventListener('click', () => (cb.onContact ? cb.onContact(c.id) : cb.onSelectRegion(c.regionId)));
     if (place(m, vm, c.regionId, 26, -22)) overlay.append(m);
   }
   map.append(overlay);
