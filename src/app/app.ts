@@ -44,6 +44,7 @@ export class App {
       onResume: () => this.resume(),
       onRetry: () => this.startRun(),
       onTitle: () => this.toTitle(),
+      onPause: () => this.pause(),
       onChoose: (i) => this.choose(i),
     });
     this.input.onAction((code) => this.handleKey(code));
@@ -140,26 +141,48 @@ export class App {
     this.pause();
   }
 
-  private handleKey(code: string): void {
+  /** 화면별 단축키. 처리했으면 true. */
+  private handleKey(code: string): boolean {
+    const isPauseKey = code === 'Escape' || code === 'KeyP';
     switch (this.mode) {
       case 'title':
-        if (code === 'Enter' || code === 'Space') this.startRun();
-        break;
+        if (code === 'Enter' || code === 'Space') {
+          this.startRun();
+          return true;
+        }
+        return false;
       case 'paused':
-        if (code === 'Escape' || code === 'KeyP') this.resume();
-        break;
-      case 'run':
+        if (isPauseKey) {
+          this.resume();
+          return true;
+        }
+        return false;
+      case 'run': {
         if (this.state?.phase === 'levelup') {
           const idx = ['Digit1', 'Digit2', 'Digit3'].indexOf(code);
           const npIdx = ['Numpad1', 'Numpad2', 'Numpad3'].indexOf(code);
-          if (idx >= 0 || npIdx >= 0) this.choose(Math.max(idx, npIdx));
-        } else if (code === 'Escape' || code === 'KeyP') {
-          this.pause();
+          if (idx >= 0 || npIdx >= 0) {
+            this.choose(Math.max(idx, npIdx));
+            return true;
+          }
+          // 선택 창에서 Enter/Space 는 포커스된 카드 클릭으로 처리되며, 진입 직후 입력 보호가 적용된다.
+          if (code === 'Enter' || code === 'Space') {
+            if (this.clock - this.levelUpOpenedAt < (this.state?.balance.levelUp.inputGuard ?? 0)) return true;
+          }
+          return false;
         }
-        break;
+        if (isPauseKey) {
+          this.pause();
+          return true;
+        }
+        return false;
+      }
       case 'result':
-        if (code === 'Enter' || code === 'KeyR') this.startRun();
-        break;
+        if (code === 'Enter' || code === 'KeyR') {
+          this.startRun();
+          return true;
+        }
+        return false;
     }
   }
 

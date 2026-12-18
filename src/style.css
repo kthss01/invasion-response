@@ -342,6 +342,23 @@ button.primary {
   position: absolute;
   bottom: 10px;
   right: 12px;
-  color: var(--muted);
+  pointer-events: auto;
+}
+
+.pause-btn {
+  padding: 4px 10px;
   font-size: 12px;
+  color: var(--muted);
+  background: rgba(17, 20, 27, 0.7);
+}
+
+.fatal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  pointer-events: auto;
 }

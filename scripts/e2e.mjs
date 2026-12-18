@@ -25,10 +25,27 @@ await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 check('QA-01 타이틀', await visible('Survivors Lab'));
 
-// 시작
-await page.getByRole('button', { name: /시작하기/ }).click();
+// 시작: Enter 한 번에 런이 한 번만 시작되는지 (포커스된 버튼 기본 동작과 중복 방지)
+await page.evaluate(() => {
+  const app = window.__sl.app;
+  window.__starts = 0;
+  const orig = app.startRun.bind(app);
+  app.startRun = (...a) => {
+    window.__starts++;
+    return orig(...a);
+  };
+});
+await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 check('QA-01 시작', (await snap()).mode === 'run');
+check('Enter 1회 = 시작 1회', (await page.evaluate(() => window.__starts)) === 1, `starts=${await page.evaluate(() => window.__starts)}`);
+
+// HUD 일시정지 버튼(마우스)
+await page.getByRole('button', { name: /일시정지 \(Esc\)/ }).click();
+await page.waitForTimeout(150);
+check('HUD 일시정지 버튼', (await snap()).mode === 'paused');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
 
 // 레벨업: 플레이어 위치에 XP 를 놓아 2레벨 상승을 유도
 await page.evaluate(() => {
@@ -92,11 +109,13 @@ s = await snap();
 check('QA-07 보스 처치 시 승리 결과', s.outcome?.result === 'victory' && (await visible('승리')));
 await shot('victory');
 
-// 재도전 → 상태 초기화
+// 재도전 → 상태 초기화 (Enter 1회 = 재시작 1회)
+await page.evaluate(() => (window.__starts = 0));
 await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 s = await snap();
 check('QA-08 재도전 초기화', s.mode === 'run' && s.time < 1 && s.level === 1 && s.kills === 0 && !s.bossSpawned && s.hp === 100, JSON.stringify(s));
+check('결과 화면 Enter 1회 = 재시작 1회', (await page.evaluate(() => window.__starts)) === 1);
 check('QA-08 HUD 초기화', /^0:0[01]$/.test(await page.locator('.timer span').first().textContent()));
 
 // 사망 → 패배

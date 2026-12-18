@@ -3,6 +3,10 @@ import { App } from './app/app';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui') as HTMLDivElement;
+if (!canvas.getContext('2d')) {
+  uiRoot.innerHTML = '<div class="fatal">이 브라우저에서 Canvas 2D를 사용할 수 없어 게임을 실행할 수 없습니다.<br />최신 Chrome, Edge, Firefox 에서 다시 시도해 주세요.</div>';
+  throw new Error('Canvas 2D 컨텍스트를 만들 수 없습니다');
+}
 const app = new App(canvas, uiRoot);
 
 // 개발 서버와 E2E 전용 빌드(--mode e2e)에서만 검증 훅을 노출한다. 배포 빌드에는 포함되지 않는다.

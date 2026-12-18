@@ -11,7 +11,8 @@ const MOVE_KEYS: Record<string, [number, number]> = {
   ArrowRight: [1, 0],
 };
 
-export type ActionHandler = (code: string, e: KeyboardEvent) => void;
+/** true 를 반환하면 키를 처리한 것으로 보고 브라우저 기본 동작(포커스된 버튼 클릭 등)을 막는다. */
+export type ActionHandler = (code: string, e: KeyboardEvent) => boolean;
 
 export class Input {
   private held = new Set<string>();
@@ -21,7 +22,12 @@ export class Input {
     target.addEventListener('keydown', (e) => {
       if (e.code in MOVE_KEYS || e.code === 'Space') e.preventDefault();
       if (e.code in MOVE_KEYS) this.held.add(e.code);
-      if (!e.repeat && this.handler) this.handler(e.code, e);
+      if (e.repeat) {
+        // 길게 누른 Enter/Space 가 버튼을 반복 클릭하지 않도록 막는다.
+        if (e.code === 'Enter' || e.code === 'Space') e.preventDefault();
+        return;
+      }
+      if (this.handler && this.handler(e.code, e)) e.preventDefault();
     });
     target.addEventListener('keyup', (e) => {
       this.held.delete(e.code);

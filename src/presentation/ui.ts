@@ -10,6 +10,7 @@ export interface UiCallbacks {
   onRetry(): void;
   onTitle(): void;
   onChoose(index: number): void;
+  onPause(): void;
 }
 
 export type ScreenId = 'title' | 'levelup' | 'pause' | 'result' | null;
@@ -85,7 +86,11 @@ export class Ui {
     this.bossFill = el('div', 'fill');
     bossBarInner.append(this.bossFill);
     this.bossBar.append(el('div', 'name', ENEMY_NAMES.boss), bossBarInner);
-    const hint = el('div', 'pause-hint', 'Esc / P: 일시정지');
+    const hint = el('div', 'pause-hint');
+    const pauseBtn = el('button', 'pause-btn', '일시정지 (Esc)');
+    pauseBtn.addEventListener('click', () => this.cb.onPause());
+    pauseBtn.tabIndex = -1; // 키보드 포커스로 Enter 가 눌리지 않도록
+    hint.append(pauseBtn);
     this.hud.append(top, this.banner, this.bossBar, hint);
 
     // ---------- 타이틀 ----------
@@ -204,11 +209,11 @@ export class Ui {
     const parts: string[] = [];
     for (const id of ['projectile', 'orbit', 'pulse'] as const) {
       const lv = state.weaponLevels[id];
-      if (lv > 0) parts.push(`${UPGRADE_NAMES[id]} Lv${lv}`);
+      if (lv > 0) parts.push(`${UPGRADE_NAMES[id]} ${lv >= state.balance.weapons[id].maxLevel ? 'MAX' : `Lv${lv}`}`);
     }
     for (const id of ['speed', 'maxHp', 'might'] as const) {
       const lv = state.passiveLevels[id];
-      if (lv > 0) parts.push(`${UPGRADE_NAMES[id]} Lv${lv}`);
+      if (lv > 0) parts.push(`${UPGRADE_NAMES[id]} ${lv >= state.balance.passives[id].maxLevel ? 'MAX' : `Lv${lv}`}`);
     }
     setText(this.loadoutText, parts.join('\n'));
     this.loadoutText.style.whiteSpace = 'pre-line';
