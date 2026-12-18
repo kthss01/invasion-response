@@ -161,6 +161,36 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - A의 `squadDrawStates`가 전사자를 빼지 않고 넘기기만 하면 표시된다.
 - 스크린샷: ![폭발물·치유·전사](img/2026-12-18-squad-c/fx-ordnance.png)
 
+### 전리품·장전 표시 (결정 26·27·28, 2026-12-19)
+
+- **드롭 스프라이트 6종**(`LootKind`, `LOOT_SPRITE`): 시료(육각 결정), 외계 합금(주괴), 무기 파편(쇳조각과 주황 전선), 핵심 부품(칩과 녹색 등), 희귀 원료(보라 결정), 외계체 유해(표본통).
+  - 카툰 외곽선을 입혀 2프레임(반짝임)으로 굽는다.
+  - 바닥에서는 그림자와 종류 색 깜박임을 붙이고, 위아래로 살짝 뜨게 하며, 처음 떨어질 때 튀어오른다.
+  - 재료 키는 `lootKindOf(key)`로 연결한다. `specimen:*`은 유해로 그린다.
+- **연결 방식**: `squadView`와 같다. 시뮬레이션이 매 프레임 `renderer.setLoot(LootDropView[])`(x, y, kind, age?)를 넘긴다.
+- **지상 HUD**: `ui.updateLoot(LootHudView | null)`.
+  - 값이 있으면 레벨·경험치 막대를 숨기고 "확보 전리품" 줄을 보인다(종류 아이콘과 수, 오른쪽에 "현장 n").
+  - null이면 경험치 막대로 돌아간다. 공중전이 카드 성장을 계속 쓸 수 있다.
+  - 레벨업 카드 화면은 지우지 않았다. 지상 흐름에서 빼는 것은 A(app.ts)가 한다.
+- **디브리핑**: `buildDebrief(..., lootSplit?)`에 `{ secured, recovered }`(ResourceBag)를 넘긴다.
+  - "확보 (대원 수거)" 줄과 "회수반 수거" 줄을 보여 준다. 회수반 줄은 성공일 때만 나온다.
+  - 결과별 안내: 성공은 회수반이 수거, 철수는 확보분만, 전멸은 없음.
+  - `lootSplit`이 없으면 보고서의 재료(`materialsGained` + `loot.items`)를 모두 확보분으로 본다.
+  - 대원별 경험치 증가와 진급은 이미 있다.
+- **재료 표시명**: `itemName(key)`(content.ts). 기본·확장 재료, 유해·포로·무기 + 적 이름, 비행체 부품, 노획물.
+- **장전**: `SoldierDrawState`에 `ammo`, `magazine`, `reload`(0~1 또는 null), `perShell`을 추가했다. 모두 선택 필드다.
+  - HP 막대 아래에 탄창을 표시한다. 탄창이 8발 이하면 탄 칸으로, 그보다 크면 막대로 그린다.
+  - 남은 탄이 30% 아래면 주황이고, 장전 중에는 하늘색으로 차오른다.
+  - 산탄총(`perShell`)은 실제 탄 수가 한 칸씩 찬다.
+  - 장전 중에는 머리 오른쪽 위에 원형 진행 표시를 두고, 장전 초반에 "장전!" 말풍선을 띄운다.
+- **병영·출격 칸**: `BaseViewModel.weaponStats`(무기 종류별 탄창·장전 시간)가 있으면 "탄창 6발 · 한 발씩 0.4초"처럼 표시한다.
+  - 목업은 분대 설계 3.5 표를 쓴다. 실제 수치는 balance에서 채운다.
+- **검증 훅**: `__sl.lootPreview(on)`. e2e-base에 HUD 전리품 2건, 디브리핑 전리품 1건, 출격 칸 탄창 1건 검사를 추가했다.
+- 스크린샷:
+  - ![전리품·장전](img/2026-12-18-squad-c/loot-reload.png)
+  - ![HUD](img/2026-12-18-squad-c/loot-hud.png)
+  - ![디브리핑 전리품](img/2026-12-18-squad-c/debrief-loot.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

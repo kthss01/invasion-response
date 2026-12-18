@@ -1090,6 +1090,47 @@
   flex-wrap: wrap;
 }
 
+.debrief-loot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: rgba(5, 9, 11, 0.6);
+}
+
+.debrief-loot-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.debrief-loot-row .term-label {
+  min-width: 120px;
+}
+
+.debrief-loot-row.recovered .term-label {
+  color: var(--extract);
+}
+
+.debrief-loot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 2px;
+}
+
+.debrief-loot-chip .loot-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.debrief-loot-note {
+  margin: 0;
+  font-size: 12px;
+}
+
 .debrief-list {
   display: flex;
   flex-direction: column;

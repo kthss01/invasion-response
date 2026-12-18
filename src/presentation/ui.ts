@@ -12,6 +12,10 @@ import {
   isWeapon,
 } from '../content/content';
 import type { RunState } from '../simulation/state';
+import { LOOT_KINDS, type LootKind } from '../content/visuals';
+import { LOOT_NAMES } from '../content/content';
+import { lootIcon, type LootHudView } from './lootView';
+import { activeSpriteBank } from './sprites';
 
 export interface UiCallbacks {
   onStart(): void;
@@ -50,6 +54,13 @@ export class Ui {
   private hpLabel: HTMLDivElement;
   private xpFill: HTMLDivElement;
   private xpLabel: HTMLDivElement;
+  private xpBar: HTMLDivElement;
+  /** 지상 작전 "확보한 전리품" 줄 (결정 26·27: 레벨·경험치 막대 대신) */
+  private lootStrip: HTMLDivElement;
+  private lootItems = new Map<LootKind, { root: HTMLElement; count: HTMLElement; iconReady: boolean }>();
+  private lootField: HTMLElement;
+  private lootEmpty: HTMLElement;
+  private lootKey = '';
   private timerMain: HTMLSpanElement;
   private timerSub: HTMLSpanElement;
   private killsText: HTMLDivElement;
@@ -77,10 +88,25 @@ export class Ui {
     this.hpLabel = el('div', 'label');
     hpBar.append(this.hpFill, this.hpLabel);
     const xpBar = el('div', 'bar xp');
+    this.xpBar = xpBar;
     this.xpFill = el('div', 'fill');
     this.xpLabel = el('div', 'label');
     xpBar.append(this.xpFill, this.xpLabel);
-    bars.append(hpBar, xpBar);
+    this.lootStrip = el('div', 'loot-strip hidden');
+    this.lootStrip.append(el('span', 'term-label', '확보 전리품'));
+    this.lootEmpty = el('span', 'loot-empty', '없음');
+    this.lootField = el('span', 'loot-field');
+    this.lootStrip.append(this.lootEmpty);
+    for (const kind of LOOT_KINDS) {
+      const root = el('span', `loot-item hidden loot-${kind}`);
+      root.title = LOOT_NAMES[kind];
+      const count = el('b');
+      root.append(lootIcon(null, kind), count);
+      this.lootItems.set(kind, { root, count, iconReady: false });
+      this.lootStrip.append(root);
+    }
+    this.lootStrip.append(this.lootField);
+    bars.append(hpBar, xpBar, this.lootStrip);
     const timer = el('div', 'timer');
     this.timerMain = el('span');
     this.timerSub = el('span', 'sub');
@@ -209,6 +235,46 @@ export class Ui {
   hideBanner(): void {
     this.bannerTimer = 0;
     this.banner.classList.add('hidden');
+  }
+
+  /**
+   * 지상 작전 전리품 표시. view 가 있으면 레벨·경험치 막대를 숨기고 "확보 전리품" 줄을 보인다.
+   * null 이면 예전 경험치 막대로 돌아간다(공중전 등 카드 성장을 쓰는 런).
+   */
+  updateLoot(view: LootHudView | null): void {
+    if (!view) {
+      if (this.lootKey !== '') {
+        this.lootKey = '';
+        this.lootStrip.classList.add('hidden');
+        this.xpBar.classList.remove('hidden');
+      }
+      return;
+    }
+    let field = 0;
+    for (const k of LOOT_KINDS) field += view.onField?.[k] ?? 0;
+    const key = LOOT_KINDS.map((k) => view.secured[k] ?? 0).join(',') + `|${field}`;
+    if (key === this.lootKey) return;
+    this.lootKey = key;
+    this.xpBar.classList.add('hidden');
+    this.lootStrip.classList.remove('hidden');
+    const bank = activeSpriteBank();
+    let any = false;
+    for (const kind of LOOT_KINDS) {
+      const item = this.lootItems.get(kind)!;
+      const n = view.secured[kind] ?? 0;
+      item.root.classList.toggle('hidden', n <= 0);
+      if (n <= 0) continue;
+      any = true;
+      setText(item.count, String(n));
+      // 스프라이트가 준비된 뒤 아이콘을 한 번 바꿔 끼운다
+      if (!item.iconReady && bank?.set) {
+        item.root.firstChild?.replaceWith(lootIcon(bank, kind));
+        item.iconReady = true;
+      }
+    }
+    this.lootEmpty.classList.toggle('hidden', any);
+    setText(this.lootField, field > 0 ? `현장 ${field}` : '');
+    this.lootField.title = '성공하면 회수반이 현장에 남은 전리품을 모두 수거한다. 철수하면 확보분만.';
   }
 
   updateHud(state: RunState): void {

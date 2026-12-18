@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { itemName } from '../src/content/content';
 import { buildDebrief, formatAccuracy } from '../src/presentation/base/debrief';
 import { createMockBase, createMockDebrief } from '../src/presentation/base/mock';
 
 describe('디브리핑 보기 (작전 보고 + 명단 → 대원별 기록)', () => {
   const vm = createMockBase();
   const d = createMockDebrief(vm);
-  const view = buildDebrief(d.report, d.mission, d.before, d.after);
+  const view = buildDebrief(d.report, d.mission, d.before, d.after, d.loot);
 
   it('출격 대원마다 처치·명중률·쓰러짐·피해를 담는다', () => {
     expect(view.soldiers).toHaveLength(5);
@@ -52,10 +53,30 @@ describe('디브리핑 보기 (작전 보고 + 명단 → 대원별 기록)', ()
     expect(v.totals.kills).toBe(view.totals.kills);
   });
 
-  it('회수 자원은 0보다 큰 것만', () => {
-    expect(view.materials).toEqual([
+  it('전리품 나눔이 없으면 보고서 재료(0보다 큰 것)를 모두 확보분으로 본다', () => {
+    const v = buildDebrief(d.report, d.mission, d.before);
+    expect(v.loot.secured).toEqual([
       ['sample', 84],
       ['alloy', 12],
     ]);
+    expect(v.loot.recovered).toEqual([]);
+  });
+
+  it('결정 27 회수 규칙: 성공 = 확보 + 회수반, 철수 = 확보만, 전멸 = 없음', () => {
+    expect(view.loot.secured).toContainEqual(['specimen:chaser', 1]);
+    expect(view.loot.recovered).toContainEqual(['rare', 1]);
+    const aborted = buildDebrief({ ...d.report, outcome: 'aborted' }, d.mission, d.before, d.after, d.loot);
+    expect(aborted.loot.secured.length).toBeGreaterThan(0);
+    expect(aborted.loot.recovered).toEqual([]);
+    const failed = buildDebrief({ ...d.report, outcome: 'failed' }, d.mission, d.before, d.after, d.loot);
+    expect(failed.loot.secured).toEqual([]);
+    expect(failed.loot.recovered).toEqual([]);
+  });
+
+  it('재료 키 표시명', () => {
+    expect(itemName('fragment')).toBe('무기 파편');
+    expect(itemName('specimen:chaser')).toBe('군집체 유해');
+    expect(itemName('craft:ufo-power')).toBe('비행체 동력 장치');
+    expect(itemName('unknown-key')).toBe('unknown-key');
   });
 });

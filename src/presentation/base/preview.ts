@@ -30,7 +30,7 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     debrief: () => {
       const d = createMockDebrief(vm);
       handle.screen.hide();
-      debrief.show(buildDebrief(d.report, d.mission, d.before, d.after), () => {
+      debrief.show(buildDebrief(d.report, d.mission, d.before, d.after, d.loot), () => {
         handle.debriefsDone++;
         handle.screen.show(vm);
       });

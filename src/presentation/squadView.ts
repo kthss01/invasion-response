@@ -59,6 +59,15 @@ export interface SoldierDrawState {
   stabilized: boolean;
   /** 분대장 */
   leader: boolean;
+  /**
+   * 장전 (결정 28, 분대 설계 3.5). 없으면 탄창 표시를 하지 않는다(로켓·수류탄 전용 등).
+   * ammo = 탄창에 남은 탄, magazine = 탄창 크기, reload = 장전 진행 0~1 (장전 중이 아니면 null),
+   * perShell = 한 발씩 장전(산탄총): 탄이 한 칸씩 차오르는 표시
+   */
+  ammo?: number;
+  magazine?: number;
+  reload?: number | null;
+  perShell?: boolean;
 }
 
 const PX = PIXEL.wuPerPx;
@@ -235,6 +244,10 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
   for (const s of members) {
     if (s.life === 'active') {
       drawHpBar(ctx, s);
+      if (!s.carrying) {
+        drawAmmo(ctx, s);
+        drawReload(ctx, s);
+      }
       if (s.leader) {
         // 금색 갈매기 표식 (분대장)
         const x = snap(s.x);
@@ -275,6 +288,71 @@ function drawDogTag(ctx: CanvasRenderingContext2D, cx: number, cy: number): void
   ctx.fillStyle = '#5b636e';
   ctx.fillRect(x - PX, y, PX * 2, PX);
   ctx.fillRect(x - PX, y + PX * 2, PX * 2, PX);
+}
+
+/** 탄창: HP 막대 바로 아래. 탄창이 작으면(≤8) 탄 칸, 크면 막대. 30% 아래는 주황, 장전 중은 진행만큼 차오름 */
+function drawAmmo(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
+  if (s.magazine === undefined || s.ammo === undefined || s.magazine <= 0) return;
+  const f = SOLDIER_FX;
+  const w = f.hpBarW;
+  const x = snap(s.x - w / 2);
+  const y = snap(s.y + s.radius + 6) + f.hpBarH + PX;
+  const reloading = s.reload !== null && s.reload !== undefined;
+  // 한 발씩 장전은 실제 탄 수가 차오르고, 통째 장전은 진행률을 막대로 보여 준다
+  const ratio = reloading && !s.perShell ? s.reload! : s.ammo / s.magazine;
+  const low = !reloading && ratio < 0.3;
+  const color = reloading ? '#7fd4ff' : low ? '#ffb547' : '#e4ebe6';
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(x - PX / 2, y - PX / 2, w + PX, PX * 2);
+  if (s.magazine <= 8) {
+    const cell = w / s.magazine;
+    const filled = reloading && !s.perShell ? Math.floor(s.reload! * s.magazine) : s.ammo;
+    for (let i = 0; i < s.magazine; i++) {
+      ctx.fillStyle = i < filled ? color : '#2a2f33';
+      ctx.fillRect(snap(x + i * cell), y, Math.max(PX, snap(cell) - PX), PX);
+    }
+  } else {
+    ctx.fillStyle = '#2a2f33';
+    ctx.fillRect(x, y, w, PX);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, snap(w * Math.max(0, Math.min(1, ratio))), PX);
+  }
+}
+
+/** 장전 중: 머리 위 원형 진행(픽셀 칸 12개) + 장전 시작 직후 "장전!" 말풍선 */
+function drawReload(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
+  if (s.reload === null || s.reload === undefined) return;
+  const n = 12;
+  // 머리 오른쪽 위 (분대장 표식과 겹치지 않게)
+  const cx = s.x + s.radius + 6;
+  const cy = s.y - s.radius - 2;
+  const r = 6;
+  const on = Math.floor(s.reload * n);
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    const px = snap(cx + Math.cos(a) * r);
+    const py = snap(cy + Math.sin(a) * r);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(px - PX, py - PX, PX * 2, PX * 2);
+    ctx.fillStyle = i < on ? '#7fd4ff' : '#2a3a42';
+    ctx.fillRect(px - PX / 2, py - PX / 2, PX, PX);
+  }
+  if (s.reload < 0.35) {
+    const bx = cx + 14;
+    const by = cy - 14;
+    ctx.font = `bold 10px ${FONT}`;
+    const tw = ctx.measureText('장전!').width;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(snap(bx - tw / 2 - 5), snap(by - 8), snap(tw + 10), 16);
+    ctx.fillStyle = '#e4ebe6';
+    ctx.fillRect(snap(bx - tw / 2 - 3), snap(by - 6), snap(tw + 6), 12);
+    // 말풍선 꼬리
+    ctx.fillRect(snap(bx - tw / 2), snap(by + 6), PX * 2, PX * 2);
+    ctx.fillStyle = '#0b0f12';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('장전!', bx, by + 1);
+  }
 }
 
 function drawHpBar(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {

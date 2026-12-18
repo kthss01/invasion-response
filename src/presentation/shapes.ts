@@ -3,7 +3,7 @@
 // 렌더러가 위치·회전을 적용해 직접 그리거나(폴백), 스프라이트 캐시가 미리 구워 쓴다.
 // 충돌 반지름(r)은 시뮬레이션 값 그대로이며, 그림은 그 주변을 약간 넘을 수 있다(판정과 무관).
 import { COLORS } from '../content/content';
-import { CARTOON, TIER_FX, TIER_PALETTES, type AlienKind, type WeaponKind } from '../content/visuals';
+import { CARTOON, TIER_FX, TIER_PALETTES, type AlienKind, type LootKind, type WeaponKind } from '../content/visuals';
 import type { WeaponTier } from '../squad/contract';
 
 /** 카툰 느낌(결정 24): 외계체 눈·머리를 살짝 과장 [잠정] */
@@ -765,6 +765,81 @@ export function drawRocket(ctx: Ctx, r: number, flicker: boolean): void {
   ctx.lineTo(r * 0.7, r * 0.3);
   ctx.closePath();
   ctx.fill();
+}
+
+/**
+ * 처치 전리품 6종 (원점 중심, r = 반지름). 모양만으로 구분되도록 실루엣을 서로 다르게:
+ * 시료 = 육각 결정, 합금 = 사다리꼴 주괴, 파편 = 들쭉날쭉한 쇳조각 + 주황 전선, 핵심 부품 = 사각 칩 + 녹색 등,
+ * 희귀 원료 = 보라 결정 세 갈래, 유해 = 유리 표본통 속 보라 조직. glint 면 반짝임 점.
+ */
+export function drawLoot(ctx: Ctx, kind: LootKind, r: number, glint: boolean): void {
+  const poly = (pts: [number, number][], color: string): void => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x * r, y * r) : ctx.lineTo(x * r, y * r)));
+    ctx.closePath();
+    ctx.fill();
+  };
+  switch (kind) {
+    case 'sample':
+      drawSample(ctx, r * 0.8);
+      break;
+    case 'alloy':
+      poly([[-1, 0.5], [-0.65, -0.45], [0.65, -0.45], [1, 0.5]], '#6f6a96');
+      poly([[-0.8, 0.25], [-0.55, -0.45], [0.55, -0.45], [0.8, 0.25]], '#b9b4d6');
+      poly([[-0.4, -0.3], [0.2, -0.3], [0.1, -0.12], [-0.45, -0.12]], '#efeaff');
+      break;
+    case 'fragment':
+      poly([[-0.95, 0.2], [-0.5, -0.65], [0.1, -0.35], [0.75, -0.8], [0.95, 0.1], [0.4, 0.55], [-0.3, 0.7]], '#454c55');
+      poly([[-0.7, 0.15], [-0.4, -0.45], [0.1, -0.2], [0.6, -0.55], [0.7, 0.05], [0.3, 0.38], [-0.25, 0.45]], '#7d858f');
+      ctx.fillStyle = '#ff9a3a';
+      ctx.fillRect(-r * 0.15, -r * 0.1, r * 0.9, r * 0.18);
+      ctx.fillStyle = '#c9ced6';
+      ctx.fillRect(-r * 0.55, -r * 0.3, r * 0.2, r * 0.2);
+      break;
+    case 'core':
+      poly([[-0.85, -0.85], [0.85, -0.85], [0.85, 0.85], [-0.85, 0.85]], '#1a202a');
+      poly([[-0.65, -0.65], [0.65, -0.65], [0.65, 0.65], [-0.65, 0.65]], '#2b3442');
+      ctx.fillStyle = '#6cf08a';
+      circle(ctx, 0, 0, r * 0.32);
+      ctx.fill();
+      ctx.fillStyle = '#d8ffe0';
+      ctx.fillRect(-r * 0.1, -r * 0.1, r * 0.2, r * 0.2);
+      // 핀
+      ctx.fillStyle = '#6cf08a';
+      for (const s of [-0.45, 0, 0.45]) {
+        ctx.fillRect(-r * 1.05, s * r - r * 0.06, r * 0.22, r * 0.12);
+        ctx.fillRect(r * 0.83, s * r - r * 0.06, r * 0.22, r * 0.12);
+      }
+      break;
+    case 'rare':
+      poly([[-0.1, 0.8], [-0.35, -0.2], [0, -1], [0.3, -0.2]], '#8a2fb8');
+      poly([[-0.08, 0.6], [-0.22, -0.2], [0, -0.82], [0.16, -0.2]], '#e070ff');
+      poly([[-0.2, 0.8], [-0.95, 0.1], [-0.75, -0.35], [-0.35, 0.2]], '#8a2fb8');
+      poly([[0.1, 0.8], [0.9, 0.25], [0.8, -0.25], [0.35, 0.25]], '#e070ff');
+      ctx.fillStyle = '#ffd8ff';
+      ctx.fillRect(-r * 0.05, -r * 0.55, r * 0.12, r * 0.4);
+      break;
+    case 'specimen':
+      // 유리 통 + 뚜껑, 속에 보라 조직
+      poly([[-0.6, -0.75], [0.6, -0.75], [0.6, 0.9], [-0.6, 0.9]], '#9fd0e8');
+      ctx.fillStyle = '#5a2f78';
+      ellipse(ctx, 0, r * 0.25, r * 0.42, r * 0.5);
+      ctx.fill();
+      ctx.fillStyle = '#b36bdc';
+      circle(ctx, -r * 0.12, r * 0.12, r * 0.18);
+      ctx.fill();
+      ctx.fillStyle = '#2c3a44';
+      ctx.fillRect(-r * 0.75, -r * 1.0, r * 1.5, r * 0.32);
+      ctx.fillStyle = '#e8f6ff';
+      ctx.fillRect(-r * 0.45, -r * 0.55, r * 0.14, r * 0.9);
+      break;
+  }
+  if (glint) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(r * 0.35, -r * 0.75, r * 0.2, r * 0.2);
+    ctx.fillRect(r * 0.25, -r * 0.65, r * 0.4, r * 0.06);
+  }
 }
 
 /** 정수 시드 → 결정적 해시 (배경 장식 배치용) */

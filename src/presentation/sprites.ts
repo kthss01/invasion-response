@@ -13,6 +13,9 @@ import {
   CARTOON,
   CLASS_COLORS,
   CLASS_WEAPON_KIND,
+  LOOT_KINDS,
+  LOOT_PALETTES,
+  LOOT_SPRITE,
   ORDNANCE_PALETTES,
   ORDNANCE_SPRITE,
   ALIEN_SPRITES,
@@ -36,6 +39,7 @@ import {
   type DecorId,
   type ExtraSpriteId,
   type ImageAssetId,
+  type LootKind,
   type WeaponKind,
 } from '../content/visuals';
 import {
@@ -50,6 +54,7 @@ import {
   drawSalvage,
   drawSample,
   drawGrenade,
+  drawLoot,
   drawRocket,
   drawTierRound,
   drawWeapon,
@@ -97,6 +102,8 @@ export interface SpriteSet {
   rounds: Record<WeaponTier, Grid>;
   /** 수류탄·로켓: 열 = 프레임(점멸·불꽃), 행 = 방향 */
   ordnance: { grenade: Grid; rocket: Grid };
+  /** 처치 전리품 6종 (열 = 반짝임 프레임, 1행) */
+  loot: Record<LootKind, Grid>;
   /** 외부 이미지 없이도 쓰는 벡터 바닥 (이미지 준비 전·실패 시) */
   ground: Strip;
 }
@@ -344,6 +351,12 @@ function buildSet(): SpriteSet {
       drawRocket(ctx, o.baseRadius, f === 1);
     }, false).grid,
   };
+  const loot = {} as Record<LootKind, Grid>;
+  for (const kind of LOOT_KINDS) {
+    loot[kind] = pixelGrid(LOOT_SPRITE.frames, 1, LOOT_SPRITE.cell, LOOT_SPRITE.baseRadius, LOOT_PALETTES[kind], (ctx, f) => {
+      drawLoot(ctx, kind, LOOT_SPRITE.baseRadius, f === 1);
+    }, false).grid;
+  }
   // 벡터 바닥 (이미지 준비 전·실패 시)
   const g = GROUND;
   const gr = createCanvas(g.tile * g.variants, g.tile);
@@ -353,7 +366,7 @@ function buildSet(): SpriteSet {
     drawGroundTile(gr.ctx, g.tile, v);
     gr.ctx.restore();
   }
-  return { aliens, aliensFlash, samples, drone, round, extras, weapons, rounds, ordnance, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
+  return { aliens, aliensFlash, samples, drone, round, extras, weapons, rounds, ordnance, loot, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
 }
 
 /** 대원 시트 셀 여백 (머리 확대 절반 + 추가 외곽선) */
@@ -636,7 +649,7 @@ export class SpriteBank {
     if (this.set) {
       const s = this.set;
       const weaponGrids = Object.values(s.weapons).flatMap((t) => Object.values(t));
-      for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), ...Object.values(s.extras), ...weaponGrids, ...Object.values(s.rounds), s.ordnance.grenade, s.ordnance.rocket, s.samples, s.drone, s.round]) {
+      for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), ...Object.values(s.extras), ...weaponGrids, ...Object.values(s.rounds), s.ordnance.grenade, s.ordnance.rocket, ...Object.values(s.loot), s.samples, s.drone, s.round]) {
         canvases.push(g.canvas);
       }
       canvases.push(s.ground.canvas);

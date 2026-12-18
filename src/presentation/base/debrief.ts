@@ -2,13 +2,17 @@
 // 처치 수, 명중률(명중 / 사격), 쓰러진 횟수, 받은 피해, 복귀·부상·전사, 진급(계급 상승·병과 배정).
 // buildDebrief 는 순수 함수(테스트 대상), renderDebrief 는 "보기 → DOM" 순수 렌더, DebriefScreen 은 표시·키 입력만 맡는다.
 import { audio } from '../../audio';
-import { CLASS_NAMES, MATERIAL_NAMES, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
+import { CLASS_NAMES, MISSION_KIND_NAMES, RANK_NAMES, itemName } from '../../content/content';
+import { lootKindOf } from '../../content/visuals';
+import { lootIcon } from '../lootView';
+import { activeSpriteBank } from '../sprites';
 import type {
   ClassId,
   MaterialId,
   MissionOffer,
   MissionReport,
   RankIndex,
+  ResourceBag,
   SoldierRecord,
   SoldierRunOutcome,
   WeaponTier,
@@ -46,7 +50,8 @@ export interface DebriefView {
   region: string;
   outcome: MissionReport['outcome'];
   timeSec: number;
-  materials: [MaterialId, number][];
+  /** 회수 전리품 (결정 27): 대원이 확보한 것 / 성공 시 회수반이 수거한 현장 잔여분 */
+  loot: { secured: [string, number][]; recovered: [string, number][] };
   soldiers: DebriefSoldierView[];
   /** 분대 합계 */
   totals: { kills: number; accuracy: number | null; kia: number; wounded: number; promoted: number };
@@ -56,11 +61,22 @@ export interface DebriefView {
  * 결과 보고 + 출격 전 명단 (+ 메타 반영 후 명단) → 디브리핑 보기.
  * after 가 없으면 경험치·진급은 비워 둔다. 전사자는 after 에 없어도 된다(추모 명단으로 옮겨짐).
  */
+/** 전리품 나눔: secured = 대원이 주워 확보한 것, recovered = 성공 시 회수반이 수거한 현장 잔여분 */
+export interface DebriefLootSplit {
+  secured: ResourceBag;
+  recovered?: ResourceBag;
+}
+
+function bagEntries(bag: ResourceBag | undefined): [string, number][] {
+  return Object.entries(bag ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0);
+}
+
 export function buildDebrief(
   report: MissionReport,
   mission: Pick<MissionOffer, 'title' | 'kind' | 'region'>,
   before: readonly SoldierRecord[],
   after?: readonly SoldierRecord[],
+  lootSplit?: DebriefLootSplit,
 ): DebriefView {
   const beforeById = new Map(before.map((s) => [s.id, s]));
   const afterById = new Map((after ?? []).map((s) => [s.id, s]));
@@ -99,7 +115,18 @@ export function buildDebrief(
     region: mission.region,
     outcome: report.outcome,
     timeSec: report.timeSec,
-    materials: (Object.entries(report.materialsGained) as [MaterialId, number][]).filter(([, n]) => n > 0),
+    loot: lootSplit
+      ? {
+          secured: report.outcome === 'failed' ? [] : bagEntries(lootSplit.secured),
+          recovered: report.outcome === 'success' ? bagEntries(lootSplit.recovered) : [],
+        }
+      : {
+          // 나눔 정보가 없으면 보고서의 재료 전부를 확보분으로 본다
+          secured: [...(Object.entries(report.materialsGained) as [MaterialId, number][]), ...bagEntries(report.loot?.items)].filter(
+            ([, n]) => n > 0,
+          ),
+          recovered: [],
+        },
     soldiers,
     totals: {
       kills: soldiers.reduce((n, s) => n + s.kills, 0),
@@ -177,6 +204,36 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions): HTMLElement
   return row;
 }
 
+const LOOT_NOTES: Record<MissionReport['outcome'], string> = {
+  success: '작전 성공 — 회수반이 현장에 남은 전리품을 모두 수거했다',
+  aborted: '철수 — 현장에 남은 전리품은 포기했다 (확보분만 귀환)',
+  failed: '분대 전멸 — 전리품을 회수하지 못했다',
+};
+
+function lootChip(key: string, n: number): HTMLElement {
+  const chip = el('span', 'chip debrief-loot-chip', undefined, { 'data-loot': key });
+  const kind = lootKindOf(key);
+  if (kind) chip.append(lootIcon(activeSpriteBank(), kind));
+  chip.append(el('span', undefined, `${itemName(key)} +${n}`));
+  return chip;
+}
+
+/** 회수 전리품: 확보(대원 수거) 줄 + 회수반 수거 줄 + 결과별 안내 */
+function lootSection(view: DebriefView): HTMLElement {
+  const sec = el('div', 'debrief-loot');
+  const row = (label: string, entries: [string, number][], cls: string): void => {
+    const r = el('div', `debrief-loot-row ${cls}`);
+    r.append(el('span', 'term-label', label));
+    if (entries.length === 0) r.append(el('span', 'subtitle', '없음'));
+    for (const [k, n] of entries) r.append(lootChip(k, n));
+    sec.append(r);
+  };
+  row('확보 (대원 수거)', view.loot.secured, 'secured');
+  if (view.outcome === 'success') row('회수반 수거', view.loot.recovered, 'recovered');
+  sec.append(el('p', 'subtitle debrief-loot-note', LOOT_NOTES[view.outcome]));
+  return sec;
+}
+
 /** 디브리핑 화면 DOM */
 export function renderDebrief(view: DebriefView, onContinue: () => void, opts: BaseRenderOptions = {}): HTMLElement {
   const root = el('div', `debrief outcome-${view.outcome}`);
@@ -204,12 +261,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
   item('진급', `${view.totals.promoted}명`);
   root.append(sum);
 
-  if (view.materials.length > 0) {
-    const mats = el('div', 'debrief-mats');
-    mats.append(el('span', 'term-label', '회수 자원'));
-    for (const [m, n] of view.materials) mats.append(el('span', `chip mat-${m}`, `${MATERIAL_NAMES[m]} +${n}`));
-    root.append(mats);
-  }
+  root.append(lootSection(view));
 
   const list = el('div', 'debrief-list');
   for (const s of view.soldiers) list.append(soldierRow(s, opts));

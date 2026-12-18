@@ -434,6 +434,52 @@ button.primary:focus-visible {
   background: linear-gradient(180deg, #ff7a86, var(--hp) 55%, #c8394a);
 }
 
+/* 지상 작전 "확보 전리품" 줄 (결정 26·27: 레벨·경험치 막대 대신) */
+.loot-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  padding: 0 4px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.loot-strip .term-label {
+  margin-right: 2px;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+}
+
+.loot-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.loot-item b {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.loot-icon {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+}
+
+.loot-empty {
+  color: var(--muted);
+}
+
+.loot-field {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: help;
+}
+
 .bar.xp .fill {
   background: linear-gradient(180deg, #7ff8e4, var(--xp) 55%, #1fae98);
 }

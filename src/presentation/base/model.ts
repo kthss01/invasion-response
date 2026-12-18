@@ -2,6 +2,7 @@
 // 캠페인 상태(작업 B, src/meta)는 아직 없으므로 공통 계약(src/squad/contract.ts) 타입으로만 구성한다.
 // 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
+import type { WeaponKind } from '../../content/visuals';
 import {
   OFFICER_MIN_RANK,
   SQUAD_SIZE,
@@ -145,6 +146,21 @@ export interface BaseViewModel {
   rankXp: number[];
   /** 기지 단면도 격자. 기지 건설이 붙기 전에는 없어도 된다(1층 승강 통로만 그린다) */
   layout?: BaseLayoutView;
+  /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
+  weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
+}
+
+export interface WeaponStatView {
+  magazine: number;
+  /** 장전 시간(초). perShell 이면 한 발당 시간 */
+  reloadSec: number;
+  perShell?: boolean;
+}
+
+/** "탄창 6발 · 한 발씩 0.4초" 같은 한 줄 요약 */
+export function weaponStatText(stat: WeaponStatView | undefined): string | null {
+  if (!stat) return null;
+  return `탄창 ${stat.magazine}발 · ${stat.perShell ? `한 발씩 ${stat.reloadSec}초` : `장전 ${stat.reloadSec}초`}`;
 }
 
 /** 격자 한 칸 조회: 없는 칸은 암반, 승강 통로 열은 굴착된 통로로 본다 */

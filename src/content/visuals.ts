@@ -192,6 +192,37 @@ export const BLAST_FX = {
   heal: '108, 240, 138',
 };
 
+/**
+ * 처치 전리품 드롭 (결정 27, 분대 설계 4.2): 연구·제작 재료 6종. 작고 읽기 쉬운 카툰 픽셀.
+ * 표시 전용 종류이며, 재료 키(ItemKey)와는 lootKindOf 로 잇는다. frames 2 = 반짝임.
+ */
+export type LootKind = 'sample' | 'alloy' | 'fragment' | 'core' | 'rare' | 'specimen';
+export const LOOT_KINDS: readonly LootKind[] = ['sample', 'alloy', 'fragment', 'core', 'rare', 'specimen'];
+export const LOOT_SPRITE = { cell: 36, baseRadius: 9, frames: 2 };
+export const LOOT_PALETTES: Record<LootKind, string[]> = {
+  sample: ['#3ff0d2', '#d8fff7', '#1f8f80'],
+  alloy: ['#b9b4d6', '#6f6a96', '#efeaff', '#3d3a5c'],
+  fragment: ['#7d858f', '#454c55', '#ff9a3a', '#c9ced6'],
+  core: ['#2b3442', '#6cf08a', '#d8ffe0', '#1a202a'],
+  rare: ['#e070ff', '#8a2fb8', '#ffd8ff', '#4a1866'],
+  specimen: ['#9fd0e8', '#5a2f78', '#b36bdc', '#e8f6ff', '#2c3a44'],
+};
+/** HUD·바닥 고리에 쓰는 대표 색 */
+export const LOOT_COLORS: Record<LootKind, string> = {
+  sample: '#3ff0d2',
+  alloy: '#c9c3f0',
+  fragment: '#ff9a3a',
+  core: '#6cf08a',
+  rare: '#e070ff',
+  specimen: '#b36bdc',
+};
+
+/** 재료 키(ItemKey) → 드롭 표시 종류. 모르는 키는 null (그리지 않음) */
+export function lootKindOf(key: string): LootKind | null {
+  if (key.startsWith('specimen:')) return 'specimen';
+  return (LOOT_KINDS as readonly string[]).includes(key) ? (key as LootKind) : null;
+}
+
 /** 대원 표시물 크기 (월드 단위) */
 export const SOLDIER_FX = {
   hpBarW: 26,

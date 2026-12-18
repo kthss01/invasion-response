@@ -174,6 +174,13 @@ export function createMockBase(): BaseViewModel {
     ],
     recruitCost: { sample: 50 },
     rankXp: [90, 260, 520, 900, 1400, 2000, 2800],
+    // 분대 설계 3.5 표 [잠정]
+    weaponStats: {
+      rifle: { magazine: 30, reloadSec: 1.6 },
+      shotgun: { magazine: 6, reloadSec: 0.4, perShell: true },
+      sniper: { magazine: 5, reloadSec: 2.2 },
+      mg: { magazine: 100, reloadSec: 3.5 },
+    },
     // 전략층 설계 1.2절 시작 상태 + 목업용 장교 훈련 시설·굴착 중 칸 [잠정]
     layout: {
       power: { used: 8, supply: 12 },
@@ -257,6 +264,7 @@ export function createMockDebrief(vm: BaseViewModel): {
   mission: MissionOffer;
   before: SoldierRecord[];
   after: SoldierRecord[];
+  loot: { secured: Partial<Record<string, number>>; recovered: Partial<Record<string, number>> };
 } {
   const before = vm.roster.slice(0, 5).map((s) => ({ ...s, loadout: { ...s.loadout, items: s.loadout.items.slice() } }));
   const mission = vm.missions[0];
@@ -287,5 +295,10 @@ export function createMockDebrief(vm: BaseViewModel): {
       }
       return next;
     });
-  return { report, mission, before, after };
+  // 결정 27: 대원이 주운 것(확보) + 성공 시 회수반이 현장 잔여분 수거 [목업 수치]
+  const loot = {
+    secured: { sample: 58, alloy: 9, fragment: 4, core: 1, 'specimen:chaser': 1 },
+    recovered: { sample: 26, alloy: 3, fragment: 2, rare: 1, 'specimen:runner': 1 },
+  };
+  return { report, mission, before, after, loot };
 }

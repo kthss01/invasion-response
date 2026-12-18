@@ -156,6 +156,14 @@ export function installDebugHooks(app: App): void {
       // 끄면 실제 분대 표시로 돌아간다 (작업 A 연결 후)
       app.squadPreview = on && p ? m.buildSquadPreview(p.x, p.y) : null;
     },
+    /** 전리품 드롭·HUD "확보 전리품" 미리보기 (on=false 면 끔). 작업 C 검증용 */
+    async lootPreview(on = true): Promise<void> {
+      const m = await import('../presentation/squadPreview');
+      const p = app.state?.player;
+      const view = on && p ? m.buildLootPreview(p.x, p.y) : null;
+      app.renderer.setLoot(view ? view.drops : null);
+      (app as unknown as { ui: { updateLoot(v: unknown): void } }).ui.updateLoot(view ? view.hud : null);
+    },
     /** 기지 화면을 목업 캠페인으로 띄운다 (작업 C 검증용, window.__slBase 에 핸들) */
     async baseMock(): Promise<void> {
       const m = await import('../presentation/base/preview');

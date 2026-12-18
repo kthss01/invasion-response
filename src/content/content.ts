@@ -4,6 +4,8 @@
 // 내부 ID(EnemyKind/WeaponId/UpgradeId)는 바꾸지 않는다.
 import type { ClassId, MaterialId, MissionKind, RankIndex, WeaponTier } from '../squad/contract';
 import { BALANCE, type EnemyKind, type UpgradeId, type WeaponId } from './balance';
+import { findEnemyResearch } from './research';
+import type { LootKind } from './visuals';
 
 export const GAME_TITLE = 'Survivors Lab';
 export const GAME_SUBTITLE = '침공 첫날';
@@ -133,6 +135,39 @@ export const CLASS_WEAPON_NAMES: Record<ClassId, string> = {
 
 export function weaponName(classId: ClassId, tier: WeaponTier): string {
   return `${WEAPON_TIER_NAMES[tier]} ${CLASS_WEAPON_NAMES[classId]}`;
+}
+
+/** 처치 전리품 표시 종류 이름 (visuals.ts LootKind) */
+export const LOOT_NAMES: Record<LootKind, string> = {
+  sample: '에너지 시료',
+  alloy: '외계 합금',
+  fragment: '무기 파편',
+  core: '핵심 부품',
+  rare: '희귀 원료',
+  specimen: '외계체 유해',
+};
+
+/** 재료 키(ItemKey) 표시명: 기본·확장 재료, specimen:<적>, captive:<적>, weapon:<적>, craft:<부품>, artifact:<id>. 모르는 키는 그대로 */
+export function itemName(key: string): string {
+  const base = (LOOT_NAMES as Record<string, string>)[key];
+  if (base && key !== 'specimen') return base;
+  const [prefix, id] = key.split(':');
+  if (!id) return key;
+  const enemy = findEnemyResearch(id)?.name ?? id;
+  switch (prefix) {
+    case 'specimen':
+      return `${enemy} 유해`;
+    case 'captive':
+      return `${enemy} 포로`;
+    case 'weapon':
+      return `${enemy} 무기`;
+    case 'craft':
+      return id === 'ufo-power' ? '비행체 동력 장치' : id === 'ufo-nav' ? '비행체 항법 장치' : `비행체 부품(${id})`;
+    case 'artifact':
+      return id === 'energy-sample' ? '에너지 표본' : id === 'nest-device' ? '둥지 통제 장치' : `노획물(${id})`;
+    default:
+      return key;
+  }
 }
 
 export const MATERIAL_NAMES: Record<MaterialId, string> = {

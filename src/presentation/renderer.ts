@@ -12,6 +12,7 @@ import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
+import { drawLootDrops, type LootDropView } from './lootView';
 
 const TILE = GROUND.tile;
 
@@ -121,6 +122,8 @@ export class Renderer {
   private spritesEnabled = true;
   /** 분대 표시 (분대 시뮬레이션 연결 전에는 검증 훅의 미리보기로만 채워진다) */
   private squad: SoldierDrawState[] | null = null;
+  /** 처치 전리품 드롭 (지상 작전, 결정 27) */
+  private lootDrops: readonly LootDropView[] | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -145,6 +148,11 @@ export class Renderer {
    */
   setSquad(members: SoldierDrawState[] | null): void {
     this.squad = members;
+  }
+
+  /** 바닥 전리품을 넘긴다 (null 이면 그리지 않음). 시뮬레이션이 매 프레임 LootDropView 로 바꿔 넘긴다 */
+  setLoot(drops: readonly LootDropView[] | null): void {
+    this.lootDrops = drops;
   }
 
   /** 검증·성능 비교용: false 면 준비 여부와 무관하게 도형 경로로 그린다 */
@@ -393,6 +401,7 @@ export class Renderer {
       const at = state.time;
       this.drawStains();
       if (this.squad) drawSquadGround(ctx, this.squad);
+      if (this.lootDrops && this.lootDrops.length > 0) drawLootDrops(ctx, this.spritesEnabled ? this.sprites : null, this.lootDrops, at);
       drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);

@@ -72,7 +72,19 @@ check(
   JSON.stringify(cycle),
 );
 await setPreview(true);
+// 결정 26·27: 지상 HUD 는 레벨·경험치 막대 대신 "확보 전리품"
+await page.evaluate(() => window.__sl.lootPreview(true));
+await page.waitForTimeout(100);
+const lootHud = await page.evaluate(() => ({
+  strip: !document.querySelector('.loot-strip').classList.contains('hidden'),
+  xpHidden: document.querySelector('.bar.xp').classList.contains('hidden'),
+  items: document.querySelectorAll('.loot-item:not(.hidden)').length,
+  field: document.querySelector('.loot-field').textContent,
+}));
+check('HUD 확보 전리품 (5종 표시, 경험치 막대 숨김, 현장 수)', lootHud.strip && lootHud.xpHidden && lootHud.items === 5 && lootHud.field === '현장 2', JSON.stringify(lootHud));
 await shot('0-squad');
+await page.evaluate(() => window.__sl.lootPreview(false));
+check('전리품 표시를 끄면 경험치 막대 복귀', await page.evaluate(() => !document.querySelector('.bar.xp').classList.contains('hidden') && document.querySelector('.loot-strip').classList.contains('hidden')));
 await page.evaluate(() => window.__sl.baseMock());
 await page.waitForSelector('.base-screen:not(.hidden)');
 
@@ -147,6 +159,7 @@ await shot('6-training');
 await tab('출격 준비');
 check('출격 준비: 슬롯 5칸 + 잠김 1칸', (await page.locator('.slot-card:not(.locked)').count()) === 5 && (await page.locator('.slot-card.locked').count()) === 1);
 check('분대장 표시 (소위)', (await page.locator('.slot-card.leader').count()) === 1);
+check('출격 칸 무기 탄창·장전 표시 (결정 28)', (await page.locator('.slot-card .weapon-stat').count()) === 5 && (await page.locator('.slot-card .weapon-stat', { hasText: '한 발씩' }).count()) === 1);
 const portraits = await page.evaluate(() =>
   [...document.querySelectorAll('.slot-card canvas.portrait')].map((c) => {
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
@@ -204,9 +217,13 @@ const deb = await page.evaluate(() => {
     acc: rows.map((r) => r.querySelector('.accuracy strong')?.textContent),
     portraits: document.querySelectorAll('.debrief-row canvas.portrait').length,
     stamp: document.querySelector('.debrief-stamp strong')?.textContent,
+    secured: document.querySelectorAll('.debrief-loot-row.secured [data-loot]').length,
+    recovered: document.querySelectorAll('.debrief-loot-row.recovered [data-loot]').length,
+    lootIcons: document.querySelectorAll('.debrief-loot canvas.loot-icon').length,
   };
 });
 check('디브리핑: 대원 5명·전사 1·진급 2·초상', deb.visible && deb.baseHidden && deb.rows === 5 && deb.kia === 1 && deb.promos.length === 2 && deb.portraits === 5, JSON.stringify(deb));
+check('디브리핑: 전리품 확보 5종 + 회수반 수거 5종 (아이콘)', deb.secured === 5 && deb.recovered === 5 && deb.lootIcons === 10, JSON.stringify(deb));
 check('디브리핑: 명중률 표시 (사격 없음은 —)', deb.acc[0] === '72%' && deb.acc[4] === '—' && deb.stamp === '작전 성공', JSON.stringify(deb.acc));
 await shot('9-debrief');
 await page.keyboard.press('Enter');

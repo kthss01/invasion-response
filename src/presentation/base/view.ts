@@ -12,6 +12,7 @@ import {
   WEAPON_TIER_NAMES,
   weaponName,
 } from '../../content/content';
+import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { SQUAD_SIZE, type ClassId, type MissionOffer, type RankIndex, type SoldierRecord, type WeaponTier } from '../../squad/contract';
 import {
   canAfford,
@@ -30,6 +31,7 @@ import {
   type Cost,
   type EquipChange,
   type FacilityCellView,
+  weaponStatText,
   type PromotionView,
 } from './model';
 
@@ -438,7 +440,8 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
   d.append(ab);
   const lo = el('div', 'loadout-view');
   lo.append(el('span', 'term-label', '장비'));
-  lo.append(el('div', undefined, `주무기: ${weaponName(s.classId, s.loadout.weaponTier)}`));
+  const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
+  lo.append(el('div', undefined, `주무기: ${weaponName(s.classId, s.loadout.weaponTier)}${ws ? ` (${ws})` : ''}`));
   lo.append(el('div', undefined, `방어구: ${gearName(vm, s.loadout.armor)}`));
   lo.append(el('div', undefined, `소형 장비: ${s.loadout.items.length ? s.loadout.items.map((i) => gearName(vm, i)).join(', ') : '없음'}`));
   d.append(lo);
@@ -643,7 +646,10 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
     item.append(option(g.id, `${g.name} (여유 ${Math.max(0, left)})`, cur === g.id, g.id !== cur && left <= 0));
   }
   item.addEventListener('change', () => cb.onEquip(s.id, { slot: 'item', index: 0, id: item.value || null }));
-  card.append(labeledSelect('주무기', weapon), labeledSelect('방어구', armor), labeledSelect('소형 장비', item));
+  card.append(labeledSelect('주무기', weapon));
+  const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
+  if (ws) card.append(el('span', 'term-label weapon-stat', ws));
+  card.append(labeledSelect('방어구', armor), labeledSelect('소형 장비', item));
   return card;
 }
 
