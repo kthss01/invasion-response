@@ -10,7 +10,9 @@
 | 커밋 | 내용 |
 |---|---|
 | 6590edb | 규칙: `src/content/facilities.ts`, `src/meta/facilities/*`, `tests/facilities.test.ts` |
-| (이 커밋) | 기지 단면도 화면 `src/presentation/basebuild/*`, 검증 훅 `__sl.baseBuildMock()`, `scripts/e2e-basebuild.mjs`, `tests/facilities-view.test.ts`, 이 일지 |
+| e778b75 | 기지 단면도 화면 `src/presentation/basebuild/*`, 검증 훅 `__sl.baseBuildMock()`, `scripts/e2e-basebuild.mjs`, `tests/facilities-view.test.ts`, 이 일지 |
+
+| (이 커밋) | 지휘실 격자 위젯 `createHubGrid`, 희귀 원료 표시명 "공명 결정"(05·04 1471bf2와 맞춤) |
 
 ## 규칙 (`src/meta/facilities/`)
 
@@ -54,17 +56,18 @@
 - `view.ts`: DOM. 상단 요약(날짜·자금·과학자·기술자·위성·연구 속도·제작 환급·유지비·전력 막대), 오른쪽 칸 패널(굴착/건설 목록/철거 확인/작업 취소, 비용·기간·전력 변화·유지비·인접 미리보기·부족 사유), 아래 작업 대기열(누르면 그 칸 선택).
 - `screen.ts`: `BaseBuildScreen(host, actions)`. 화면 상태(선택 칸·미리보기·철거 확인)만 들고, 행동은 `BaseBuildActions`(excavate·build·cancel·dismantle·advance?·close?)로 넘긴다. 소유자가 규칙을 적용한 뒤 `update(vm)`. 방향키로 칸 이동, Esc로 선택 해제 → 닫기.
 - `model.ts`: `cellStatus`, `shortageText`, `dayLabel`, **`toBaseLayoutView(layout)`**(지휘실 단면도의 `BaseLayoutView`로 변환).
+- `hubGrid.ts`: **지휘실 격자 위젯** `createHubGrid(layout, { onCell(floor, col, status) })`. 지하 격자만 Canvas로 그리고(`drawBaseGrid`), 칸마다 투명 버튼(`data-cell="층-열"`, `.bb-hubcell.shaft`·`.steam`, title·aria-label)을 겹친다. 문서에 붙어 있는 동안 스스로 애니메이션하고, 다시 그려져 떨어지면 멈춘다. alien-theme-dev의 경계 제안(지휘실 지상 방 줄·"다음 행동"은 기지 화면, 지하 격자는 이 폴더)에 따른 것이다.
 - `preview.ts`: 개발용 목업. 실제 규칙으로 25일 동안 지은 기지(연구동 인접, 발전 인접 3쌍, 공작동, 건설·굴착·대기 작업)를 띄운다. 시간 진행 버튼(+1일, +5일)은 목업에만 있다.
 
 ## 통합 (다른 세션 요청)
 
 - **squad-meta**(캠페인 상태·저장 소유): `CampaignState.base: BaseLayout` 추가, 새 캠페인에서 `newBaseLayout(c.seed)`, 저장 마이그레이션에서 없으면 `newBaseLayout(seed)`, 있으면 `parseBaseLayout(raw, quarantineKeys)`. 자금(또는 임시 규칙의 시료)·재료 차감과 `BuildContext` 조립, 하루 경과 때 `advanceDays(c.base, n)` + `refund` 더하기, `researchStaffing`·`engineeringStaffing` 사용, 장교 훈련 과제 조건에 `facilityEffects().officerSchool`, 월간 유지비에 `facilityEffects().upkeep`.
-- **alien-theme-dev**(기지 화면 소유): 지휘실 단면도에 `toBaseLayoutView(c.base)`, 단면도의 "기지 건설" 진입(버튼 또는 탭)에서 `BaseBuildScreen`을 띄우고 `close`에서 지휘실로 돌아오기.
+- **alien-theme-dev**(기지 화면 소유): `renderHub`의 `.xs-grid` 자리에 `createHubGrid(c.base, { onCell })`를 넣는다. 완공 시설은 해당 탭으로 가고, 나머지는 `BaseBuildScreen`을 열어 `screen.select({ floor, col })`로 그 칸을 선택한다. `close`에서 지휘실로 돌아온다. 위젯을 쓰기 전까지는 `toBaseLayoutView(c.base)`로 기존 DOM 격자에 넣어도 된다.
 
 ## 검증
 
 - `npm run check`: 311 tests 통과 (기지 건설 29개: 규칙 25, 화면 순수 함수 4).
-- `scripts/e2e-basebuild.mjs`(`npm run test:e2e:basebuild -- <URL> [스크린샷 폴더]`): 29개 검사, 3회 연속 통과. 기존 `e2e-base.mjs`도 통과.
+- `scripts/e2e-basebuild.mjs`(`npm run test:e2e:basebuild -- <URL> [스크린샷 폴더]`): 32개 검사(지휘실 위젯 3개 포함) 통과. 기존 `e2e-base.mjs`도 통과.
   - 캔버스 그림·상단 요약·전력 막대·대기열, 애니메이션 프레임 진행
   - 캔버스 클릭 → 칸 선택, 이어지지 않은 칸·위층 통로 없는 칸의 부족 사유, 굴착 주문 자금 차감
   - +5일 → 굴착 완료, 건설 메뉴(과학자 부족·지열 아님·연구 해금 사유, 일반 칸에 승강 통로 없음), 미리보기, 건설 → 취소 전액 환불
@@ -77,6 +80,7 @@
 - ![건설 메뉴와 미리보기](img/2026-12-19-base-build/basebuild-3-build-menu.png)
 - ![공작동 인접](img/2026-12-19-base-build/basebuild-4-adjacency.png)
 - ![좁은 화면](img/2026-12-19-base-build/basebuild-5-narrow.png)
+- ![지휘실 격자 위젯 (개발용 미리보기 상자)](img/2026-12-19-base-build/basebuild-6-hubgrid.png)
 
 ## 남은 일·문제
 

@@ -169,6 +169,34 @@ const narrow = await page.locator('.bb-canvas').boundingBox();
 check('좁은 화면: 단면도가 화면 폭 안', narrow.width <= 820 && narrow.width > 600, JSON.stringify(narrow));
 await shot('5-narrow');
 
+// ---------- 지휘실 격자 위젯 ----------
+await page.setViewportSize({ width: 1280, height: 800 });
+await h(() => {
+  window.__slBaseBuild.screen.hide();
+  window.__slBaseBuild.mountHubGrid();
+});
+await page.waitForTimeout(300);
+const hub = await h(() => {
+  const root = document.querySelector('#bb-hubgrid-preview .bb-hubgrid');
+  const c = root.querySelector('canvas');
+  const px = Array.from(c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data);
+  return {
+    cells: root.querySelectorAll('[data-cell]').length,
+    shaft: root.querySelectorAll('.bb-hubcell.shaft').length,
+    steam: root.querySelectorAll('.bb-hubcell.steam').length,
+    frames: Number(root.dataset.frames),
+    painted: px[3] > 0,
+    title: root.querySelector('[data-cell="1-4"]').title,
+  };
+});
+check('지휘실 격자 위젯: 칸 28(통로 4, 지열 ≥2), 그림, 애니메이션', hub.cells === 28 && hub.shaft === 4 && hub.steam >= 2 && hub.painted && hub.frames > 3, JSON.stringify(hub));
+await page.locator('#bb-hubgrid-preview [data-cell="2-4"]').click();
+check('지휘실 격자 위젯: 칸 클릭 → 콜백', (await h(() => window.__slBaseBuild.hubClicks)).join() === '2-4');
+await shot('6-hubgrid');
+await h(() => window.__slBaseBuild.mountHubGrid());
+await page.waitForTimeout(100);
+check('지휘실 격자 위젯: 다시 그리면 하나만 남는다', (await page.locator('.bb-hubgrid').count()) === 1);
+
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');

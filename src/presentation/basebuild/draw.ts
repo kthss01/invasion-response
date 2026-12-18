@@ -666,13 +666,8 @@ function drawElevator(p: Pen, layout: BaseLayout, t: number): void {
 
 // ─── 전체 ───
 
-export function drawBaseCrossSection(g: CanvasRenderingContext2D, vm: BaseBuildViewModel, ui: BaseBuildUiState, t: number): void {
-  const layout = vm.layout;
-  g.imageSmoothingEnabled = false;
-  g.clearRect(0, 0, CANVAS_W, CANVAS_H);
-  const root = new Pen(g);
-  drawSky(root, t);
-  drawGroundRooms(root, t);
+/** 지층 + 칸 + 승강기 + 인접 연결. 인접 꼬리표 목록을 돌려준다(맨 위에 그리도록) */
+function drawUnderground(g: CanvasRenderingContext2D, root: Pen, layout: BaseLayout, t: number): { x: number; y: number; text: string; color: string }[] {
   drawSoilBackground(root);
   for (let floor = 1; floor <= GRID_FLOORS; floor++) {
     for (let col = 0; col < GRID_COLS; col++) {
@@ -714,7 +709,32 @@ export function drawBaseCrossSection(g: CanvasRenderingContext2D, vm: BaseBuildV
     }
   }
   drawElevator(root, layout, t);
-  const tags = drawConnectors(g, layout, t);
+  return drawConnectors(g, layout, t);
+}
+
+/** 지휘실 위젯용 그림의 위쪽 경계(캔버스 픽셀)와 높이: 지하 격자만 그린다 */
+export const HUB_TOP = (GRID_TOP - GAP) * U;
+export const HUB_H = CANVAS_H - HUB_TOP;
+
+/** 지휘실 위젯용: 지상·고정 방 없이 지하 격자만 (0, 0)부터 CANVAS_W × HUB_H 로 그린다 */
+export function drawBaseGrid(g: CanvasRenderingContext2D, layout: BaseLayout, t: number): void {
+  g.imageSmoothingEnabled = false;
+  g.save();
+  g.clearRect(0, 0, CANVAS_W, HUB_H);
+  g.translate(0, -HUB_TOP);
+  const tags = drawUnderground(g, new Pen(g), layout, t);
+  drawTags(g, tags);
+  g.restore();
+}
+
+export function drawBaseCrossSection(g: CanvasRenderingContext2D, vm: BaseBuildViewModel, ui: BaseBuildUiState, t: number): void {
+  const layout = vm.layout;
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  const root = new Pen(g);
+  drawSky(root, t);
+  drawGroundRooms(root, t);
+  const tags = drawUnderground(g, root, layout, t);
   // 미리보기: 선택한 칸에 반투명 시설
   if (ui.selected && ui.preview) {
     const r = cellRect(ui.selected.floor, ui.selected.col);

@@ -376,3 +376,31 @@
     width: 110px;
   }
 }
+
+/* ---------- 지휘실 격자 위젯 (createHubGrid) ---------- */
+.bb-hubgrid {
+  position: relative;
+  width: 100%;
+  border: 3px solid #0b0f12;
+  box-shadow: 3px 3px 0 #000;
+}
+
+.bb-hubgrid-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bb-hubcell {
+  position: absolute;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.bb-hubcell:hover,
+.bb-hubcell:focus-visible {
+  border-color: var(--accent);
+  background: rgba(255, 181, 71, 0.08);
+}
