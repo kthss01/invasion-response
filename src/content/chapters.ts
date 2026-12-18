@@ -1,5 +1,6 @@
-// 작전(챕터) 데이터. 출처: docs/research/story-arc-proposal-claude.md 4절 v0.3 (제안, 미확정).
-// 모든 명칭·문구·수치는 [잠정]이다. 스토리 방향이 승인되기 전까지 프로덕션 화면에는 노출하지 않는다.
+// 작전(챕터) 데이터. 출처: docs/research/story-arc-proposal-claude.md 4절 v0.3.
+// 7챕터 구성과 스토리 방향은 사용자 확정(docs/decisions/2026-12-18-campaign-7-chapters.md)이지만,
+// 챕터별 제목·목표·적·수치는 미확정이라 모두 [잠정]이다. UI 연결 전까지 프로덕션 화면에는 노출하지 않는다.
 // 챕터 1은 현행 v0.1 규칙과 완전히 같아야 한다(덮어쓰기 없음 → 밸런스 객체를 그대로 사용).
 import type { Balance, EnemyKind, SpawnSegment } from './balance';
 
