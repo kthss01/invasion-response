@@ -1,14 +1,20 @@
 // 작전 목표·원거리 개체 표시 (Canvas 2D). renderer.ts 가 카메라 변환이 걸린 상태에서 두 번 호출한다.
 //  - drawObjectiveUnder: 바닥 표시물(후송 지점, 잔해, 확보 반경). 적보다 먼저 그린다.
 //  - drawObjectiveOver: 적 탄, 원거리 조준 예고, 엘리트 보호막·게이지, 화면 밖 목표 화살표. 적·탄 다음에 그린다.
-// 상태를 읽기만 하며, 애니메이션은 시뮬레이션 시간(time)을 쓴다. 색과 모양은 [잠정]이며 테마 확정 시 교체한다.
+// 상태를 읽기만 하며, 애니메이션은 시뮬레이션 시간(time)을 쓴다.
+// 표시물(적 탄·잔해·후송 표지·바닥 판·제압 고리)은 테마의 픽셀 스프라이트(drawExtraSprite)를 먼저 쓰고,
+// 스프라이트를 끄거나 생성에 실패하면(false) 아래 벡터 그림으로 대신한다.
+// 사격체·지휘 개체 본체 외형은 renderer.ts 가 e.ranged / e.elite 로 분기해 그리므로 여기서는 표시하지 않는다.
 import { ELITE_NAME } from '../content/campaignText';
+import { OBJECTIVE_COLORS } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
+import { drawExtraSprite } from './sprites';
 
-const ACID = '#a6ff4d'; // 산성 사격체 표시색 [잠정]
-const GOAL = '#ffd166'; // 목표 표시색 [잠정]
-const EXTRACT = '#6cf08a';
-const SHIELD = '#7fd4ff';
+const ACID = OBJECTIVE_COLORS.acid;
+const ACID_CORE = OBJECTIVE_COLORS.acidCore;
+const GOAL = OBJECTIVE_COLORS.goal;
+const EXTRACT = OBJECTIVE_COLORS.extract;
+const SHIELD = OBJECTIVE_COLORS.shield;
 
 function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   ctx.beginPath();
@@ -42,9 +48,13 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
     ctx.strokeStyle = o.extractionOpen ? EXTRACT : 'rgba(150, 160, 175, 0.5)';
     ctx.stroke();
     ctx.setLineDash([]);
+    // 바닥 판과 중앙 표지 (스프라이트가 없으면 점선 원만으로 충분하다)
+    drawExtraSprite(ctx, 'evacPad', ex.x, ex.y, { alpha: o.extractionOpen ? 0.8 : 0.6 });
+    drawExtraSprite(ctx, 'evacBeacon', ex.x, ex.y, { frame: o.extractionOpen ? 1 : 0 });
     const waiting = o.collected >= o.debris.length ? '후송기 도착 대기' : '잔해 회수 후 개방';
     label(ctx, o.extractionOpen ? '후송 지점' : `후송 지점 (${waiting})`, ex.x, ex.y - ex.radius - 14, o.extractionOpen ? EXTRACT : '#98a2b5');
-    for (const d of o.debris) {
+    for (let i = 0; i < o.debris.length; i++) {
+      const d = o.debris[i];
       if (d.collected) continue;
       // 신호 고리 + 회전하는 잔해 조각
       // 위상은 0~1 (음수 좌표에서도 음수가 되지 않도록 floor 사용 — % 는 부호를 유지한다)
@@ -54,6 +64,7 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
       ctx.strokeStyle = `rgba(255, 209, 102, ${0.6 * (1 - ring)})`;
       ctx.lineWidth = 2;
       ctx.stroke();
+      if (drawExtraSprite(ctx, 'salvage', d.x, d.y, { time, seed: i })) continue;
       ctx.save();
       ctx.translate(d.x, d.y);
       ctx.rotate(time * 1.2);
@@ -90,16 +101,8 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
 function drawRangedMarks(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   for (const e of state.enemies) {
     const r = e.ranged;
-    if (!e.alive || !r) continue;
-    // 원거리 개체 구분 표시: 산성색 고리 + 머리 위 점
-    circle(ctx, e.x, e.y, e.radius + 3);
-    ctx.strokeStyle = 'rgba(166, 255, 77, 0.7)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    circle(ctx, e.x, e.y - e.radius - 6, 3);
-    ctx.fillStyle = ACID;
-    ctx.fill();
-    if (r.mode !== 'aim') continue;
+    // 본체 외형은 renderer 의 사격체 외형이 구분하므로, 여기서는 조준 예고만 그린다.
+    if (!e.alive || !r || r.mode !== 'aim') continue;
     const cfg = state.balance.ranged[r.kind];
     const k = Math.min(1, r.timer / cfg.telegraphTime);
     const len = Math.min(cfg.shotRange, 360);
@@ -117,8 +120,9 @@ function drawRangedMarks(ctx: CanvasRenderingContext2D, state: RunState, time: n
   }
 }
 
-function drawEnemyShots(ctx: CanvasRenderingContext2D, state: RunState): void {
-  for (const s of state.enemyShots) {
+function drawEnemyShots(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
+  for (let i = 0; i < state.enemyShots.length; i++) {
+    const s = state.enemyShots[i];
     const sp = Math.hypot(s.vx, s.vy) || 1;
     // 짧은 꼬리
     ctx.strokeStyle = 'rgba(166, 255, 77, 0.35)';
@@ -128,11 +132,12 @@ function drawEnemyShots(ctx: CanvasRenderingContext2D, state: RunState): void {
     ctx.moveTo(s.x, s.y);
     ctx.lineTo(s.x - (s.vx / sp) * s.radius * 3, s.y - (s.vy / sp) * s.radius * 3);
     ctx.stroke();
+    if (drawExtraSprite(ctx, 'acidShot', s.x, s.y, { time, radius: s.radius, seed: i })) continue;
     circle(ctx, s.x, s.y, s.radius);
     ctx.fillStyle = ACID;
     ctx.fill();
     circle(ctx, s.x, s.y, s.radius * 0.45);
-    ctx.fillStyle = '#f4ffe0';
+    ctx.fillStyle = ACID_CORE;
     ctx.fill();
   }
   ctx.lineCap = 'butt';
@@ -173,9 +178,11 @@ function drawElite(ctx: CanvasRenderingContext2D, state: RunState, t: Enemy, tim
   const k = o.holdTicks / o.holdTicksRequired;
   ctx.save();
   ctx.lineWidth = 5;
-  circle(ctx, t.x, t.y, t.radius + 12);
-  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
-  ctx.stroke();
+  if (!drawExtraSprite(ctx, 'captureLock', t.x, t.y, { time, radius: t.radius + 12, seed: t.id })) {
+    circle(ctx, t.x, t.y, t.radius + 12);
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.arc(t.x, t.y, t.radius + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, k));
   ctx.strokeStyle = GOAL;
@@ -218,7 +225,7 @@ function drawPointer(ctx: CanvasRenderingContext2D, state: RunState, tx: number,
 export function drawObjectiveOver(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   ctx.save();
   drawRangedMarks(ctx, state, time);
-  drawEnemyShots(ctx, state);
+  drawEnemyShots(ctx, state, time);
   const o = state.objective;
   const p = state.player;
   if (o.kind === 'capture' && o.target?.alive) {
