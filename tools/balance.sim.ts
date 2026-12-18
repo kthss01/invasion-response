@@ -21,13 +21,13 @@ const SQUAD = Number(process.env.SQUAD ?? 4);
 const THREAT = Number(process.env.THREAT ?? 0);
 /**
  * 병과 분대 실험 (07 능력 발동): CLASSES=assault,heavy,sniper,support RANK=3 이면 그 병과·계급으로,
- * 계급마다 표의 첫 능력(ABIL=2 면 두 번째)을 고른다. 생략하면 신병 분대.
+ * 계급마다 능력을 시드별로 섞어 고른다(편향 줄이기). ABIL=1·2 면 그 번째로 고정. 생략하면 신병 분대.
  */
 const CLASSES = process.env.CLASSES ? (process.env.CLASSES.split(',') as ClassId[]) : null;
 const RANK = Number(process.env.RANK ?? 1) as RankIndex;
-const ABIL = Number(process.env.ABIL ?? 1);
+const ABIL = process.env.ABIL ?? 'mix';
 
-function botSquad(): DeployedSoldier[] {
+function botSquad(seed: number): DeployedSoldier[] {
   const base = defaultSquad(CLASSES ? CLASSES.length : SQUAD);
   if (!CLASSES) return base;
   return base.map((d, i) => {
@@ -35,8 +35,11 @@ function botSquad(): DeployedSoldier[] {
     const abilities: string[] = [];
     for (let r = 1; r <= RANK; r++) {
       const opts = ABILITIES.filter((a) => a.classId === classId && a.rank === r);
-      const pick = opts[Math.min(opts.length, ABIL) - 1] ?? opts[0];
-      if (pick) abilities.push(pick.id);
+      // 섞어 고르기: 시드·대원·계급으로 정하는 결정적 해시 (Math.random 금지)
+      const idx = ABIL === 'mix' ? ((seed * 2654435761 + i * 97 + r * 13) >>> 0) % Math.max(1, opts.length) : Math.min(opts.length, Number(ABIL)) - 1;
+      const pick = opts[idx] ?? opts[0];
+      // EXCLUDE=id,id: 그 능력은 빼고 잰다 (능력 하나의 효과를 가르는 실험용)
+      if (pick && !(process.env.EXCLUDE ?? '').split(',').includes(pick.id)) abilities.push(pick.id);
     }
     const items = ITEMS ? ITEMS.split(',').filter(Boolean) : d.loadout.items;
     return { ...d, classId, rank: RANK, abilities, loadout: { weaponTier: TIER, armor: ARMOR, items } };
@@ -59,7 +62,7 @@ function botMods(): CampaignMods | undefined {
   };
 }
 function botLaunch(chapter: ChapterDef, seed: number): RunLaunch {
-  const l = storyLaunch(chapter, seed, botSquad(), THREAT);
+  const l = storyLaunch(chapter, seed, botSquad(seed), THREAT);
   const mods = botMods();
   return mods ? { ...l, campaignMods: mods } : l;
 }
@@ -67,8 +70,17 @@ const RESCUE = process.env.RESCUE !== '0';
 const AVOID = Number(process.env.AVOID ?? 100);
 const BOSS_RING = Number(process.env.BOSS_RING ?? 260); // 근접 장치(회전 칼날)가 없어져(결정 26) 총 사거리 안에서 거리를 둔다
 
+/** PATCH='{"abilityFx":{"firestorm":{"dps":0}}}' 처럼 밸런스 일부를 덮어쓴다 (실험용, 깊은 병합) */
+function deepPatch(target: Record<string, unknown>, patch: Record<string, unknown>): void {
+  for (const [k, v] of Object.entries(patch)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object') deepPatch(target[k] as Record<string, unknown>, v as Record<string, unknown>);
+    else target[k] = v;
+  }
+}
+
 function makeBalance() {
   const b = structuredClone(BALANCE);
+  if (process.env.PATCH) deepPatch(b as unknown as Record<string, unknown>, JSON.parse(process.env.PATCH) as Record<string, unknown>);
   if (process.env.PICKUP) b.loot.pickupRadius = Number(process.env.PICKUP);
   // 조정 실험용: 생성률 기본 배율, 인원당 가산, 보스 HP
   if (process.env.BASE_RATE) b.missionScale.baseRate = Number(process.env.BASE_RATE);
@@ -253,6 +265,13 @@ function runChapter(chapter: ChapterDef): string {
       if (objective || s.extraction || s.squad.some((m) => m.state === 'downed')) objectiveBot(s);
       else bot(s);
       step(s);
+      // TRACE=1: 10초마다 상태 한 줄 (원인 조사용)
+      if (process.env.TRACE === '1' && s.tick % 600 === 0) {
+        console.log(
+          `t=${s.time.toFixed(0)} 처치=${s.kills} 적=${s.enemies.length} 불=${s.squadFx.fires.length} 탄=${s.projectiles.length}`,
+          s.squad.map((m) => `${m.classId}:${m.state}:${Math.round(m.hp)}:탄${m.ammo ?? '?'}:장${m.reloadLeft?.toFixed?.(1) ?? '?'}`).join(' '),
+        );
+      }
       s.events.length = 0;
     }
     if (s.phase !== 'ended') {

@@ -1,6 +1,7 @@
 // 캠페인 화면 흐름 (작업 명세 03 7단계): 타이틀 → 기지 ↔ 지구 상황판(시간 진행·사건 카드) → 출격 → 런 → 디브리핑 → 기지.
 // 화면(타이틀·기지·지휘소·디브리핑)은 각 세션이 만든 컨트롤러를 그대로 쓰고, 이 파일은 캠페인 상태·저장·전환만 맡는다.
 // 런 자체(고정 스텝 루프·HUD)는 app.ts 가 돌리고, 끝나면 finishRun(state) 으로 넘겨받는다.
+import { STORY_CHAPTER_COUNT } from '../content/missions';
 import { audio } from '../audio';
 import { GAME_TITLE } from '../content/content';
 import {
@@ -53,7 +54,7 @@ export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'air';
 /** app.ts 가 제공하는 것 */
 export interface CampaignFlowHost {
   /** 런 시작 (메타가 만든 RunLaunch) */
-  startCampaignRun(launch: RunLaunch, known?: Iterable<string>): void;
+  startCampaignRun(launch: RunLaunch, known?: Iterable<string>, storyChapter?: number): void;
   /** 이번 런에서 새로 조우한 적 키 (03 4.2 "조우함" 기록) */
   runSights(): string[];
   /** 화면 전환 알림 (app.mode·음악) */
@@ -355,7 +356,8 @@ export class CampaignFlow {
     this.running = { offer: launch.mission, before: structuredClone(before) };
     this.hideAll();
     this.screen = null;
-    this.app.startCampaignRun(launch, c.encountered ?? []);
+    // 진행 중인 스토리 챕터 (다 깼으면 마지막 챕터)
+    this.app.startCampaignRun(launch, c.encountered ?? [], Math.min(c.storyProgress + 1, STORY_CHAPTER_COUNT));
   }
 
   /** 지금 캠페인 런이 진행 중인가 */

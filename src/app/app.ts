@@ -1,4 +1,5 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
+import { crowdFamilyForChapter } from '../content/visuals';
 import { squadDrawStates } from './squadDraw';
 import { lootDrawStates, lootHud } from './lootDraw';
 import type { LootDropView, LootHudView } from '../presentation/lootView';
@@ -109,7 +110,7 @@ export class App {
       onTitle: () => this.toTitle(),
     });
     this.flow = new CampaignFlow(uiRoot, {
-      startCampaignRun: (launch, known) => this.startCampaignRun(launch, launch.mission.seed, known),
+      startCampaignRun: (launch, known, storyChapter) => this.startCampaignRun(launch, launch.mission.seed, known, storyChapter),
       runSights: () => [...this.runSights],
       onScreen: (screen) => {
         this.state = null;
@@ -150,12 +151,15 @@ export class App {
   }
 
   /** 캠페인 흐름 출격: 메타가 만든 RunLaunch(작전·분대·위협도·캠페인 보정)로 런을 시작한다 */
-  startCampaignRun(launch: RunLaunch, seed = launch.mission.seed, known: Iterable<string> = []): void {
+  /** @param storyChapter 지금 진행 중인 스토리 챕터 번호. 일반 미션·추락지의 군중 계통은 이 챕터를 따른다 (결정 32 안 A) */
+  startCampaignRun(launch: RunLaunch, seed = launch.mission.seed, known: Iterable<string> = [], storyChapter?: number): void {
     this.campaignRun = false;
     this.flowRun = true;
     const state = createRunState(seed, BALANCE, launch);
     this.chapter = state.chapter;
     this.beginRun(state, known);
+    // 스토리 작전은 자기 챕터 번호로, 그 밖은 진행 중인 스토리 챕터의 계통으로 (null 이면 렌더러가 챕터 번호로 정한다)
+    this.renderer.setCrowdFamily(launch.mission.story || storyChapter === undefined ? null : crowdFamilyForChapter(storyChapter));
   }
 
   /** @param known 캠페인에서 이미 조우한 적 키 (첫 조우 연출을 다시 띄우지 않는다). 캠페인 밖 런은 빈 것 */
@@ -164,6 +168,7 @@ export class App {
     this.state = state;
     this.renderer.reset();
     this.renderer.setKnownAliens(known);
+    this.renderer.setCrowdFamily(null);
     this.runSights.clear();
     this.slowLeft = 0;
     this.input.clear();
