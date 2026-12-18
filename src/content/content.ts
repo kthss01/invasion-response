@@ -60,7 +60,7 @@ export const COLORS = {
   background: '#161b20', // 도시 외곽 아스팔트
   grid: '#1e252c', // 포장 이음매
   debris: '#2a323b', // 파편·균열
-  stain: '#241d29', // 외계 오염 흔적 (적 색과 혼동되지 않도록 저채도)
+  stain: '#211e26', // 외계 오염 흔적 (적 색과 혼동되지 않도록 저채도)
   laneMark: '#3a3a2c', // 바랜 차선
   player: '#5aa8ff', // 파란 계열 전투복
   playerDark: '#1c355c',

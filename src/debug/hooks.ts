@@ -107,6 +107,22 @@ export function installDebugHooks(app: App): void {
         gems: s?.gems.length ?? 0,
       };
     },
+    /** 스프라이트 준비 상태 (ready/failed, 사용 여부, 굽기 시간, 메모리 추정) */
+    sprites() {
+      return app.renderer.spriteInfo();
+    },
+    /** 스프라이트 사용 여부 전환 (false = 도형 폴백 경로, 성능 비교용) */
+    setSprites(on: boolean): void {
+      app.renderer.setSpritesEnabled(on);
+    },
+    /** 스프라이트 다시 준비. fail 이면 실패를 강제해 폴백을 검증한다. */
+    rebuildSprites(fail = false): void {
+      app.renderer.rebuildSprites({ fail });
+    },
+    /** 런별 연출 상태 개수 (재도전 시 초기화 확인) */
+    effects() {
+      return app.renderer.effectCounts();
+    },
     /** 실시간 봇 입력 계산용: 플레이어 기준 상대 좌표의 주변 정보 */
     sense() {
       const s = app.state;

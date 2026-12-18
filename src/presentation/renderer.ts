@@ -1,26 +1,20 @@
 // Canvas 2D 렌더러. 시뮬레이션 상태를 읽어 그리기만 하며 상태를 변경하지 않는다.
 // 연출(파동 고리, 피해 숫자, 화면 플래시)은 렌더러 내부 효과로만 관리한다.
 // 런 중 애니메이션은 시뮬레이션 시간(state.time)으로 진행해 일시정지·레벨업 중에는 함께 멈춘다.
+// 그림은 미리 구운 스프라이트(sprites.ts)를 drawImage 로 그리고, 준비에 실패했거나 꺼져 있으면
+// 같은 실루엣을 직접 그리는 도형 경로(shapes.ts)로 폴백한다. 표시 위치는 판정 좌표를 그대로 쓴다.
 import { COLORS } from '../content/content';
+import { AGENT_SPRITE, ALIEN_SPRITES, GROUND } from '../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
-import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawPulseRound, drawSample } from './shapes';
+import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGroundTile, drawPulseRound, drawSample, hash2 } from './shapes';
+import { SpriteBank, type SpriteBuildOptions, type Strip } from './sprites';
 
-/** 배경 장식 타일 크기 (월드 단위). 장식은 판정과 무관하다. */
-const TILE = 128;
-/** 요원 그림 배율 (충돌 반지름 대비) */
-const AGENT_SCALE = 1.2;
+const TILE = GROUND.tile;
 
-/** 타일 좌표 → 결정적 해시 (배경 장식이 프레임마다 바뀌지 않도록) */
-function tileHash(tx: number, ty: number): number {
-  let h = Math.imul(tx, 374761393) + Math.imul(ty, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
-/** 걷기·기어가기 애니메이션 위상 (0~1). 개체마다 어긋나게 id 로 오프셋. */
-function gait(time: number, speed: number, offset: number): number {
-  const v = time * speed + offset * 0.137;
+/** 애니메이션 위상 (0~1). 개체마다 어긋나게 id 로 오프셋. */
+function gait(time: number, cyclesPerSecond: number, offset: number): number {
+  const v = time * cyclesPerSecond + offset * 0.137;
   return v - Math.floor(v);
 }
 
@@ -63,9 +57,73 @@ export class Renderer {
   private scale = 1;
   private viewW = 1280;
   private viewH = 720;
+  private sprites: SpriteBank;
+  private spritesEnabled = true;
+  /** 카메라 변환 배율·이동 (스프라이트 회전 그리기용, 매 프레임 갱신) */
+  private camK = 1;
+  private camE = 0;
+  private camF = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
+    this.sprites = new SpriteBank();
+  }
+
+  /** 검증용: 스프라이트를 다시 준비한다 (fail 이면 실패를 강제해 폴백을 확인) */
+  rebuildSprites(options: SpriteBuildOptions = {}): void {
+    this.sprites = new SpriteBank(options);
+  }
+
+  /** 검증·성능 비교용: false 면 준비 여부와 무관하게 도형 경로로 그린다 */
+  setSpritesEnabled(on: boolean): void {
+    this.spritesEnabled = on;
+  }
+
+  spriteInfo(): { status: string; enabled: boolean; active: boolean; error: string | null; buildMs: number; bytes: number } {
+    const b = this.sprites;
+    return {
+      status: b.status,
+      enabled: this.spritesEnabled,
+      active: this.spritesEnabled && b.set !== null,
+      error: b.error,
+      buildMs: +b.buildMs.toFixed(1),
+      bytes: b.bytes(),
+    };
+  }
+
+  /** 검증용: 런별 연출 상태 개수 (reset 확인) */
+  effectCounts(): { rings: number; texts: number; bursts: number; hurtFlash: number; shake: number; levelPop: number } {
+    return {
+      rings: this.rings.length,
+      texts: this.texts.length,
+      bursts: this.bursts.length,
+      hurtFlash: Math.max(0, this.hurtFlash),
+      shake: Math.max(0, this.shake),
+      levelPop: Math.max(0, this.levelPop),
+    };
+  }
+
+  private get set() {
+    return this.spritesEnabled ? this.sprites.set : null;
+  }
+
+  /**
+   * 스트립의 한 프레임을 (x, y) 에 angle 만큼 회전해 그린다. scale 은 구운 크기 대비 배율.
+   * save/restore 대신 카메라 행렬과 합성한 setTransform 한 번으로 처리한다 (카메라는 회전이 없다).
+   */
+  private blit(st: Strip, frame: number, x: number, y: number, angle: number, scale: number): void {
+    const k = this.camK * scale;
+    const c = Math.cos(angle) * k;
+    const sn = Math.sin(angle) * k;
+    const ctx = this.ctx;
+    ctx.setTransform(c, sn, -sn, c, this.camK * x + this.camE, this.camK * y + this.camF);
+    const sw = st.canvas.width / st.frames;
+    ctx.drawImage(st.canvas, frame * sw, 0, sw, st.canvas.height, -st.originX, -st.originY, st.w, st.h);
+  }
+
+  /** blit 후 카메라 변환으로 되돌린다 */
+  private restoreCamera(): void {
+    this.ctx.setTransform(this.camK, 0, 0, this.camK, this.camE, this.camF);
   }
 
   resize(viewW: number, viewH: number): void {
@@ -177,8 +235,14 @@ export class Renderer {
     ctx.translate(ox + vw / 2, oy + vh / 2);
     ctx.scale(this.scale, this.scale);
     // 화면 흔들림은 카메라에만 적용한다 (게임 판정 좌표는 그대로)
+    // 흔들림 위상도 런 중에는 시뮬레이션 시간 기준 (일시정지 중 화면이 떨리지 않도록)
     const sh = this.shake > 0 ? this.shake * 30 : 0;
-    ctx.translate(-camX + (sh ? Math.sin(time * 90) * sh : 0), -camY + (sh ? Math.cos(time * 77) * sh : 0));
+    const st = state ? state.time : time;
+    ctx.translate(-camX + (sh ? Math.sin(st * 90) * sh : 0), -camY + (sh ? Math.cos(st * 77) * sh : 0));
+    const m = ctx.getTransform();
+    this.camK = m.a;
+    this.camE = m.e;
+    this.camF = m.f;
 
     this.drawGround(camX, camY);
     if (state) {
@@ -206,20 +270,33 @@ export class Renderer {
     }
   }
 
-  /** 도시 외곽 개방 공간: 아스팔트, 포장 이음매, 균열·파편·바랜 차선·외계 오염 흔적 (장식 전용) */
+  /** 도시 외곽 개방 공간: 아스팔트 타일(오염 흔적·균열·파편), 바랜 차선, 포장 이음매 (장식 전용) */
   private drawGround(camX: number, camY: number): void {
     const ctx = this.ctx;
     const halfW = this.viewW / 2 + 64;
     const halfH = this.viewH / 2 + 64;
-    ctx.fillStyle = COLORS.background;
-    ctx.fillRect(camX - halfW, camY - halfH, halfW * 2, halfH * 2);
     const tx0 = Math.floor((camX - halfW) / TILE);
     const ty0 = Math.floor((camY - halfH) / TILE);
     const tx1 = Math.floor((camX + halfW) / TILE);
     const ty1 = Math.floor((camY + halfH) / TILE);
+    const ground = this.set?.ground;
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        this.drawTileDecor(tx, ty);
+        const variant = hash2(tx, ty) % GROUND.variants;
+        if (ground) {
+          const sw = ground.canvas.width / ground.frames;
+          ctx.drawImage(ground.canvas, variant * sw, 0, sw, ground.canvas.height, tx * TILE, ty * TILE, TILE, TILE);
+        } else {
+          ctx.save();
+          ctx.translate(tx * TILE, ty * TILE);
+          drawGroundTile(ctx, TILE, variant);
+          ctx.restore();
+        }
+      }
+      // 바랜 차선 (일정 간격의 가로 도로)
+      if (((ty % GROUND.laneEvery) + GROUND.laneEvery) % GROUND.laneEvery === 0) {
+        ctx.fillStyle = COLORS.laneMark;
+        for (let tx = tx0; tx <= tx1; tx++) ctx.fillRect(tx * TILE + 16, ty * TILE + TILE / 2 - 3, TILE - 52, 6);
       }
     }
     // 포장 이음매
@@ -237,56 +314,6 @@ export class Renderer {
     ctx.stroke();
   }
 
-  private drawTileDecor(tx: number, ty: number): void {
-    const ctx = this.ctx;
-    const h = tileHash(tx, ty);
-    const x = tx * TILE;
-    const y = ty * TILE;
-    // 바랜 차선 (6타일마다 가로 도로)
-    if (((ty % 6) + 6) % 6 === 0) {
-      ctx.fillStyle = COLORS.laneMark;
-      ctx.fillRect(x + 16, y + TILE / 2 - 3, TILE - 52, 6);
-    }
-    // 외계 오염 흔적
-    if (h % 9 === 0) {
-      const cx = x + 24 + (h >>> 4) % 80;
-      const cy = y + 24 + (h >>> 11) % 80;
-      ctx.fillStyle = COLORS.stain;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 26 + (h % 14), 16 + ((h >>> 7) % 10), ((h >>> 3) % 6) * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx + 22, cy + 12, 7, 0, Math.PI * 2);
-      ctx.arc(cx - 20, cy - 9, 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // 균열
-    if (h % 5 === 1) {
-      const cx = x + 20 + (h >>> 5) % 88;
-      const cy = y + 20 + (h >>> 12) % 88;
-      ctx.strokeStyle = COLORS.debris;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx - 22, cy - 6);
-      ctx.lineTo(cx - 6, cy + 4);
-      ctx.lineTo(cx + 8, cy - 3);
-      ctx.lineTo(cx + 24, cy + 9);
-      ctx.moveTo(cx + 8, cy - 3);
-      ctx.lineTo(cx + 12, cy - 16);
-      ctx.stroke();
-    }
-    // 파편
-    if (h % 4 === 2) {
-      ctx.fillStyle = COLORS.debris;
-      for (let k = 0; k < 3; k++) {
-        const px = x + 10 + ((h >>> (k * 5)) % 104);
-        const py = y + 10 + ((h >>> (k * 5 + 9)) % 104);
-        const sz = 3 + ((h >>> (k * 3)) % 5);
-        ctx.fillRect(px, py, sz, sz * 0.7);
-      }
-    }
-  }
-
   private inView(state: RunState, x: number, y: number, margin: number): boolean {
     return (
       Math.abs(x - state.player.x) < this.viewW / 2 + margin &&
@@ -296,14 +323,20 @@ export class Renderer {
 
   private drawGems(state: RunState, time: number): void {
     const ctx = this.ctx;
+    const samples = this.set?.samples;
     for (const g of state.gems) {
       if (!this.inView(state, g.x, g.y, 20)) continue;
-      const sz = g.value > 1 ? 7 : 5;
+      const big = g.value > 1;
       const bob = Math.sin(time * 6 + g.x) * 1.5;
-      ctx.save();
-      ctx.translate(g.x, g.y + bob);
-      drawSample(ctx, sz);
-      ctx.restore();
+      if (samples) {
+        const st = samples[big ? 1 : 0];
+        ctx.drawImage(st.canvas, g.x - st.originX, g.y + bob - st.originY, st.w, st.h);
+      } else {
+        ctx.save();
+        ctx.translate(g.x, g.y + bob);
+        drawSample(ctx, big ? 7 : 5);
+        ctx.restore();
+      }
     }
   }
 
@@ -327,15 +360,24 @@ export class Renderer {
 
   /** 적 실루엣. 진행 방향은 추적 대상(플레이어) 또는 보스 돌진 방향에서 계산한다. */
   private drawEnemyShape(e: Enemy, px: number, py: number, time: number): void {
-    const ctx = this.ctx;
     let angle = Math.atan2(py - e.y, px - e.x);
     if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
-    const body = e.hitFlash > 0 ? '#ffffff' : COLORS[e.kind];
-    const speed = e.kind === 'runner' ? 2.6 : e.kind === 'brute' ? 0.9 : e.kind === 'boss' ? 0.5 : 1.8;
+    const spec = ALIEN_SPRITES[e.kind];
+    const phase = gait(time, spec.cyclesPerSecond, e.id);
+    const flash = e.hitFlash > 0;
+    const set = this.set;
+    if (set) {
+      const st = flash ? set.aliensFlash[e.kind] : set.aliens[e.kind];
+      const frame = Math.floor(phase * st.frames) % st.frames;
+      this.blit(st, frame, e.x, e.y, angle, e.radius / st.baseRadius);
+      this.restoreCamera();
+      return;
+    }
+    const ctx = this.ctx;
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.rotate(angle);
-    drawAlien(ctx, e.kind, e.radius, gait(time, speed, e.id), body);
+    drawAlien(ctx, e.kind, e.radius, phase, flash ? '#ffffff' : COLORS[e.kind]);
     ctx.restore();
   }
 
@@ -379,13 +421,20 @@ export class Renderer {
 
   private drawProjectiles(state: RunState): void {
     const ctx = this.ctx;
+    const round = this.set?.round;
     for (const pr of state.projectiles) {
+      const angle = Math.atan2(pr.vy, pr.vx);
+      if (round) {
+        this.blit(round, 0, pr.x, pr.y, angle, pr.radius / round.baseRadius);
+        continue;
+      }
       ctx.save();
       ctx.translate(pr.x, pr.y);
-      ctx.rotate(Math.atan2(pr.vy, pr.vx));
+      ctx.rotate(angle);
       drawPulseRound(ctx, pr.radius);
       ctx.restore();
     }
+    if (round) this.restoreCamera();
   }
 
   private drawOrbit(state: RunState, time: number): void {
@@ -401,13 +450,19 @@ export class Renderer {
     ctx.stroke();
     ctx.setLineDash([]);
     const light = Math.sin(time * 8) > 0;
+    const drone = this.set?.drone;
     for (const b of blades) {
+      if (drone) {
+        this.blit(drone, light ? 1 : 0, b.x, b.y, state.orbitAngle * 2, r / drone.baseRadius);
+        continue;
+      }
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(state.orbitAngle * 2);
       drawDrone(ctx, r, light);
       ctx.restore();
     }
+    if (drone) this.restoreCamera();
   }
 
   private drawRings(): void {
@@ -450,13 +505,21 @@ export class Renderer {
     // 무적 중 깜빡임
     if (p.invuln > 0 && Math.sin(time * 40) < 0) ctx.globalAlpha = 0.45;
     const moving = state.moveX !== 0 || state.moveY !== 0;
-    const stride = moving ? Math.sin(time * 14) : 0;
+    const a = AGENT_SPRITE;
+    // 걸음 프레임: 정지 시 0번(차렷 자세)
+    const frame = moving ? Math.floor(gait(time, a.stridesPerSecond, 0) * a.frames) % a.frames : 0;
+    const angle = Math.atan2(p.faceY, p.faceX);
+    // 요원 그림은 판정 반지름보다 약간 크게 (식별성, 판정과 무관)
+    const vr = p.radius * a.scale;
+    const agent = this.set?.agent;
+    if (agent) {
+      this.blit(agent, frame, p.x, p.y, angle, p.radius / agent.baseRadius);
+      this.restoreCamera();
+    }
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(Math.atan2(p.faceY, p.faceX));
-    // 요원 그림은 판정 반지름보다 약간 크게 (식별성, 판정과 무관)
-    const vr = p.radius * AGENT_SCALE;
-    drawAgent(ctx, vr, stride, false);
+    ctx.rotate(angle);
+    if (!agent) drawAgent(ctx, vr, Math.sin((frame / a.frames) * Math.PI * 2), false);
     // 총구 섬광: 막 발사된 탄이 있을 때 (발사 이벤트 대신 탄 상태로 판단, 판정과 무관)
     const range = state.balance.weapons.projectile.range;
     for (const pr of state.projectiles) {

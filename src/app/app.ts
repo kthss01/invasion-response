@@ -27,7 +27,8 @@ export class App {
   mode: AppMode = 'title';
   metrics: FrameMetrics | null = null;
   state: RunState | null = null;
-  private renderer: Renderer;
+  /** 검증 훅에서 스프라이트 상태를 확인할 수 있도록 읽기 전용 공개 */
+  readonly renderer: Renderer;
   private ui: Ui;
   private input: Input;
   private accumulator = 0;

@@ -79,6 +79,9 @@ if (playIdx > 0) {
 await page.reload({ waitUntil: 'load' });
 check('새로고침 후 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
 
+// public/ 정적 파일이 하위 경로에서 제공되는지 (에셋 출처 기록)
+const attr = await page.evaluate(async () => (await fetch('assets/ATTRIBUTION.md')).status);
+check('정적 에셋 경로(assets/ATTRIBUTION.md)', attr === 200, `status=${attr}`);
 check('리소스 4xx/5xx 없음', bad.length === 0, bad.join(' | '));
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();

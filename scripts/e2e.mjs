@@ -20,6 +20,25 @@ function check(name, ok, detail = '') {
 const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/e2e-${n}.png` });
 const snap = () => page.evaluate(() => window.__sl.snapshot());
 const visible = (name) => page.getByRole('heading', { name }).isVisible();
+// 게임 캔버스 픽셀 해시 (검증 전용 readback. 게임 루프는 readback 하지 않는다)
+const canvasHash = () =>
+  page.evaluate(() => {
+    const c = document.getElementById('game');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let h = 0;
+    for (let i = 0; i < d.length; i += 28) h = (Math.imul(h, 31) + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0;
+    return h;
+  });
+// 화면 중앙(요원 위치) 주변에 파란 전투복 픽셀이 있는지
+const agentVisible = () =>
+  page.evaluate(() => {
+    const c = document.getElementById('game');
+    const r = 24 * (c.width / innerWidth);
+    const d = c.getContext('2d').getImageData(c.width / 2 - r, c.height / 2 - r, r * 2, r * 2).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 200 && d[i + 2] > d[i] + 80) n++;
+    return n;
+  });
 
 await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
@@ -38,6 +57,8 @@ await page.evaluate(() => {
 await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 check('QA-01 시작', (await snap()).mode === 'run');
+const sp = await page.evaluate(() => window.__sl.sprites());
+check('스프라이트 준비 완료·사용 중', sp.status === 'ready' && sp.active, JSON.stringify(sp));
 check('Enter 1회 = 시작 1회', (await page.evaluate(() => window.__starts)) === 1, `starts=${await page.evaluate(() => window.__starts)}`);
 
 // HUD 일시정지 버튼(마우스)
@@ -55,6 +76,11 @@ await page.evaluate(() => {
 await page.waitForTimeout(400);
 let s = await snap();
 check('QA-04 레벨업 창 표시', s.phase === 'levelup' && (await page.locator('.card').count()) === 3, `level=${s.level}`);
+{
+  const l1 = await canvasHash();
+  await page.waitForTimeout(500);
+  check('레벨업 선택 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === l1);
+}
 await shot('levelup');
 const tBefore = s.time;
 await page.waitForTimeout(500);
@@ -87,6 +113,32 @@ s = await snap();
 check('QA-06 300초 보스 등장', s.bossSpawned && s.time >= 300, `time=${s.time.toFixed(2)}`);
 check('QA-06 보스 출현 배너·체력바', (await page.locator('.banner:not(.hidden)').count()) === 1 && (await page.locator('.boss-bar:not(.hidden)').count()) === 1);
 await shot('boss');
+
+// 애니메이션: 진행 중에는 화면이 바뀌고, 일시정지 중에는 적·요원·효과 그림이 멈춘다
+{
+  const h1 = await canvasHash();
+  await page.waitForTimeout(300);
+  check('진행 중 캔버스 갱신', (await canvasHash()) !== h1);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  const p1 = await canvasHash();
+  await page.waitForTimeout(600);
+  check('일시정지 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === p1);
+  check('스프라이트 모드: 요원 표시', (await agentVisible()) > 20);
+  // 스프라이트 준비 실패를 강제해도 도형으로 계속 그려지는지
+  await page.evaluate(() => window.__sl.rebuildSprites(true));
+  await page.waitForTimeout(200);
+  const f = await page.evaluate(() => window.__sl.sprites());
+  check('스프라이트 실패 상태 기록', f.status === 'failed' && !f.active && !!f.error, JSON.stringify(f));
+  check('실패 시 도형 폴백: 요원 표시', (await agentVisible()) > 20);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check('실패 시 도형 폴백: 진행 계속', (await snap()).mode === 'run' && (await snap()).time > 300.3);
+  await shot('fallback');
+  await page.evaluate(() => window.__sl.rebuildSprites(false));
+  await page.waitForTimeout(100);
+  check('스프라이트 재준비', (await page.evaluate(() => window.__sl.sprites())).active);
+}
 
 // 보스 예고 화면 확인
 await page.evaluate(() => {
@@ -143,6 +195,29 @@ check('QA-07 360초 시간 초과 패배', s.outcome?.reason === 'timeout' && Ma
 await page.getByRole('button', { name: '타이틀로' }).click();
 await page.waitForTimeout(200);
 check('타이틀 복귀', (await snap()).mode === 'title' && (await visible('Survivors Lab')));
+
+// 재시작 시 런별 연출 상태 초기화 (파동·피해 숫자·처치 효과·흔들림)
+{
+  const r = await page.evaluate(() => {
+    const sl = window.__sl;
+    sl.app.renderer.handleEvents([
+      { type: 'pulse', x: 0, y: 0, radius: 80 },
+      { type: 'enemyHit', x: 0, y: 0, amount: 5 },
+      { type: 'enemyKilled', kind: 'chaser', x: 0, y: 0 },
+      { type: 'playerHurt', amount: 1 },
+      { type: 'levelUp', level: 2 },
+    ]);
+    const before = sl.effects();
+    sl.app.startRun(7);
+    return { before, after: sl.effects() };
+  });
+  const zero = Object.values(r.after).every((v) => v === 0);
+  check('재시작 시 연출 상태 초기화', r.before.rings > 0 && r.before.bursts > 0 && zero, JSON.stringify(r));
+  await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+  await page.waitForFunction(() => window.__sl.app.mode === 'result');
+  await page.getByRole('button', { name: '타이틀로' }).click();
+  await page.waitForTimeout(150);
+}
 
 // 여러 번 재시작 후에도 오류 없음
 for (let i = 0; i < 5; i++) {

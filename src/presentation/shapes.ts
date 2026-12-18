@@ -374,3 +374,59 @@ export function drawPulseRound(ctx: Ctx, r: number): void {
   ellipse(ctx, r * 0.3, 0, r * 0.7, r * 0.35);
   ctx.fill();
 }
+
+/** 정수 시드 → 결정적 해시 (배경 장식 배치용) */
+export function hash2(a: number, b: number): number {
+  let h = Math.imul(a, 374761393) + Math.imul(b, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/**
+ * 도시 외곽 바닥 타일 한 장 (국소 좌표 0..tile). 아스팔트 바탕 위에 외계 오염 흔적·균열·파편을 seed 로 배치한다.
+ * 장식 전용이며 이동·충돌에 영향을 주지 않는다.
+ */
+export function drawGroundTile(ctx: Ctx, tile: number, seed: number): void {
+  const h = hash2(seed, 9173);
+  const k = tile / 128; // 장식 좌표는 128 기준으로 설계
+  ctx.fillStyle = COLORS.background;
+  ctx.fillRect(0, 0, tile, tile);
+  // 외계 오염 흔적
+  if (seed % 5 === 2) {
+    const cx = (24 + ((h >>> 4) % 80)) * k;
+    const cy = (24 + ((h >>> 11) % 80)) * k;
+    ctx.fillStyle = COLORS.stain;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (26 + (h % 14)) * k, (16 + ((h >>> 7) % 10)) * k, ((h >>> 3) % 6) * 0.5, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx + 22 * k, cy + 12 * k, 7 * k, 0, TAU);
+    ctx.arc(cx - 20 * k, cy - 9 * k, 5 * k, 0, TAU);
+    ctx.fill();
+  }
+  // 균열
+  if (seed % 4 === 0 || seed % 7 === 5) {
+    const cx = (20 + ((h >>> 5) % 88)) * k;
+    const cy = (20 + ((h >>> 12) % 88)) * k;
+    ctx.strokeStyle = COLORS.debris;
+    ctx.lineWidth = 2 * k;
+    ctx.beginPath();
+    ctx.moveTo(cx - 22 * k, cy - 6 * k);
+    ctx.lineTo(cx - 6 * k, cy + 4 * k);
+    ctx.lineTo(cx + 8 * k, cy - 3 * k);
+    ctx.lineTo(cx + 24 * k, cy + 9 * k);
+    ctx.moveTo(cx + 8 * k, cy - 3 * k);
+    ctx.lineTo(cx + 12 * k, cy - 16 * k);
+    ctx.stroke();
+  }
+  // 파편
+  if (seed % 3 === 1) {
+    ctx.fillStyle = COLORS.debris;
+    for (let i = 0; i < 3; i++) {
+      const px = (10 + ((h >>> (i * 5)) % 104)) * k;
+      const py = (10 + ((h >>> (i * 5 + 9)) % 104)) * k;
+      const sz = (3 + ((h >>> (i * 3)) % 5)) * k;
+      ctx.fillRect(px, py, sz, sz * 0.7);
+    }
+  }
+}
