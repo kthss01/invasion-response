@@ -110,6 +110,7 @@ await page.waitForSelector('.base-screen:not(.hidden)');
 
 // ---------- 지휘실 ----------
 check('기지 화면 표시 (지휘실)', await heading('지휘실'));
+check('본부 알림 (개량·연구 완료)', (await page.locator('.base-notices .chip').count()) === 2 && (await page.locator('.base-notices', { hasText: '개량 완료: 정밀 회수 기법' }).count()) === 1);
 check('자원·위협도 표시', (await page.locator('.base-mats .mat').count()) === 3 && (await page.locator('.threat-meter i.on').count()) === 3);
 check('시설 탭 7개', (await page.locator('.nav-item').count()) === 7);
 await shot('1-hub');
@@ -210,6 +211,28 @@ await page.locator('.craft-row[data-craft="grenade"] button').click();
 check('제작 → 재고 증가', (await base(() => window.__slBase.vm.items.find((i) => i.id === 'grenade').owned)) === owned0 + 1);
 check('잠긴 제작 항목은 비활성', await page.locator('.craft-row[data-craft="alloy-armor"] button').isDisabled());
 await shot('4-engineering');
+// 개량 공방 (squad-meta listFoundry 형식): 16과제, 상태별 표시, 시작·취소
+const fd = await page.evaluate(() => ({
+  rows: document.querySelectorAll('.foundry-row').length,
+  done: document.querySelectorAll('.foundry-row.state-done').length,
+  active: document.querySelectorAll('.foundry-row.state-active .mini-fill').length,
+  locked: document.querySelectorAll('.foundry-row.state-locked').length,
+  blockedNote: document.querySelector('.foundry-row[data-foundry="foundry:extended-mag"] .foundry-note')?.textContent ?? '',
+  blockedDisabled: document.querySelector('.foundry-row[data-foundry="foundry:extended-mag"] .foundry-start')?.disabled,
+  engineers: document.querySelector('.foundry-head .chip')?.textContent ?? '',
+}));
+check(
+  '개량 공방 16과제 (완료 1·진행 1·잠김 10, 조건 부족 사유·비활성, 기술자 수)',
+  fd.rows === 16 && fd.done === 1 && fd.active === 1 && fd.locked === 10 && fd.blockedNote.includes('기술자 15명 필요') && fd.blockedDisabled === true && fd.engineers === '기술자 13명',
+  JSON.stringify(fd),
+);
+const sample0 = await base(() => window.__slBase.vm.materials.sample);
+await page.locator('.foundry-row[data-foundry="foundry:medkit-plus"] .foundry-start').click();
+const started = await page.evaluate(() => !!document.querySelector('.foundry-row[data-foundry="foundry:medkit-plus"].state-active .foundry-cancel'));
+check('개량 시작 → 진행 중·자금 차감', started && (await base(() => window.__slBase.vm.materials.sample)) < sample0);
+await shot('4b-foundry');
+await page.locator('.foundry-row[data-foundry="foundry:medkit-plus"] .foundry-cancel').click();
+check('개량 취소 → 시작 가능', await page.evaluate(() => !!document.querySelector('.foundry-row[data-foundry="foundry:medkit-plus"].state-available')));
 await tab('연구실');
 check('진행 중 연구 막대, 동시 연구 금지', (await page.locator('.research-row.state-active .mini-fill').count()) === 1 && (await page.locator('.research-row[data-research="alloy-armor"] button').isDisabled()));
 await shot('5-lab');

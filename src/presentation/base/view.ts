@@ -10,10 +10,12 @@ import {
   MISSION_KIND_NAMES,
   RANK_NAMES,
   WEAPON_TIER_NAMES,
+  itemName,
   weaponName,
 } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { createHubGrid } from '../basebuild/hubGrid';
+import type { FoundryView } from '../../meta/foundry';
 import { toBaseLayoutView, type CellStatus } from '../basebuild/model';
 import { SQUAD_SIZE, type ClassId, type MissionOffer, type RankIndex, type SoldierRecord, type WeaponTier } from '../../squad/contract';
 import {
@@ -33,6 +35,8 @@ import {
   type Cost,
   type EquipChange,
   type FacilityCellView,
+  foundryShortageText,
+  researchName,
   weaponStatText,
   type PromotionView,
 } from './model';
@@ -55,6 +59,9 @@ export interface BaseCallbacks {
   onBaseCell?(floor: number, col: number, status: CellStatus): void;
   /** "기지 건설" 단면도 화면 열기. 없으면 버튼을 숨긴다 */
   onOpenBuild?(): void;
+  /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
+  onFoundryStart?(id: string): void;
+  onFoundryCancel?(id: string): void;
 }
 
 export interface BaseRenderOptions {
@@ -141,6 +148,12 @@ export function renderBase(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks
   const root = el('div', 'base', undefined, { 'data-tab': ui.tab });
   root.append(renderTopBar(vm, cb), renderNav(vm, ui, cb));
   const main = el('main', 'base-main');
+  if (vm.notices && vm.notices.length > 0) {
+    const n = el('div', 'base-notices', undefined, { role: 'status' });
+    n.append(el('span', 'term-label', '■ 본부 알림'));
+    for (const t of vm.notices) n.append(el('span', 'chip extract', t));
+    main.append(n);
+  }
   main.append(renderTab(vm, ui, cb, opts));
   root.append(main);
   return root;
@@ -536,7 +549,63 @@ function renderEngineering(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
   const split = el('div', 'eng-split');
   split.append(inv, craft);
   sec.append(split);
+  if (vm.foundry) sec.append(renderFoundry(vm, vm.foundry, cb));
   return sec;
+}
+
+const FOUNDRY_STATE_NAMES = { done: '완료', active: '진행 중', available: '시작 가능', blocked: '조건 부족', locked: '잠김' } as const;
+
+/** 개량 공방 (06 6절): 과제 16개. 동시 진행 제한 없음, 기술자는 공유, 시작할 때 비용 전부, 취소하면 50% 환불 */
+function renderFoundry(vm: BaseViewModel, list: readonly FoundryView[], cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'foundry');
+  const head = el('div', 'foundry-head');
+  head.append(el('span', 'term-label', '■ 개량 공방'));
+  if (vm.engineers !== undefined) head.append(el('span', 'chip', `기술자 ${vm.engineers}명`));
+  const noFacility = list.some((f) => f.shortages.some((s) => s.kind === 'facility'));
+  if (noFacility) head.append(el('span', 'tone-danger foundry-warn', '개량 공방이 없다 — 지휘실에서 기지 건설로 지어야 과제를 시작할 수 있다'));
+  box.append(head);
+  const rows = el('div', 'foundry-list');
+  for (const f of list) {
+    const row = el('div', `foundry-row state-${f.status}${f.status === 'done' && !f.effectOn ? ' off' : ''}`);
+    row.dataset.foundry = f.def.id;
+    const chipCls = f.status === 'done' ? 'extract' : f.status === 'active' ? 'shield' : f.status === 'available' ? 'goal' : '';
+    row.append(el('span', `chip ${chipCls}`.trim(), FOUNDRY_STATE_NAMES[f.status]));
+    const info = el('div', 'foundry-info');
+    info.append(el('strong', undefined, f.def.name));
+    if (f.status === 'locked') {
+      info.append(el('span', 'subtitle', `연구 필요: ${researchName(f.def.prereq)}`));
+    } else {
+      info.append(el('span', 'subtitle', f.def.description));
+      if (f.status === 'done' && !f.effectOn) info.append(el('span', 'tone-danger foundry-note', '효과 꺼짐 — 개량 공방이 철거됐다'));
+      if (f.status === 'blocked') {
+        const why = f.shortages.map((s) => foundryShortageText(s, itemName)).join(' · ');
+        info.append(el('span', 'tone-danger foundry-note', why));
+      }
+      if (f.paused) info.append(el('span', 'tone-danger foundry-note', '중단 — 개량 공방이 없어 진행이 멈췄다'));
+    }
+    row.append(info);
+    const side = el('div', 'foundry-side');
+    if (f.status === 'active') {
+      const bar = el('div', 'mini-bar wide');
+      const fill = el('div', 'mini-fill');
+      fill.style.width = `${(1 - (f.daysLeft ?? f.days) / Math.max(1, f.days)) * 100}%`;
+      bar.append(fill);
+      side.append(el('span', 'term-label', `${f.daysLeft ?? f.days}일 남음 / ${f.days}일`), bar);
+      if (cb.onFoundryCancel) side.append(button('취소 (50% 환불)', () => cb.onFoundryCancel?.(f.def.id), 'foundry-cancel'));
+    } else if (f.status === 'available' || f.status === 'blocked') {
+      const cost = el('div', 'foundry-cost');
+      cost.append(el('span', 'chip', `에너지 시료 ${f.funds}`));
+      for (const [k, n] of Object.entries(f.items)) if (n) cost.append(el('span', 'chip', `${itemName(k)} ${n}`));
+      cost.append(el('span', 'term-label', `${f.days}일 · 기술자 ${f.def.minEngineers}+`));
+      side.append(cost);
+      if (cb.onFoundryStart) side.append(button('개량 시작', () => cb.onFoundryStart?.(f.def.id), 'foundry-start', f.status !== 'available'));
+    }
+    row.append(side);
+    rows.append(row);
+  }
+  box.append(rows);
+  box.append(el('p', 'subtitle', '과제는 여러 개를 함께 돌릴 수 있다. 작전 1회(3일)마다 연구와 함께 진행된다. 완료한 개량은 개량 공방이 있을 때만 효과가 있다.'));
+  return box;
 }
 
 // ---------- 연구실 ----------

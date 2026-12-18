@@ -221,6 +221,20 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
 - e2e-base에 검사 3건을 추가했다(버튼 활성, 누르면 후송 지점이 열리고 재개되며 HUD에 "철수 중", 그 뒤 버튼 비활성). "목표 달성" 문구는 수동 스크립트로 확인했다.
 - ![일시정지 철수](img/2026-12-18-squad-c/pause-abort.png)
 
+### 개량 공방 화면·본부 알림 (squad-meta bfd195e, 2026-12-19)
+
+- **정비소 탭 "개량 공방" 칸**: `BaseViewModel.foundry`(squad-meta `listFoundry(c)`의 FoundryView[] 그대로)와 `engineers`(`totalEngineers(c)`)를 표시한다.
+  - 상태 표시: 시작 가능, 진행 중(남은 일수 막대와 "취소 (50% 환불)"), 조건 부족(사유를 빨간 글씨로, 버튼 비활성), 잠김(흐리게, "연구 필요: 연구 표시명"), 완료.
+  - 완료했지만 효과가 꺼져 있으면 "효과 꺼짐 — 개량 공방이 철거됐다"를 보인다. 공방이 철거돼 진행이 멈췄으면 "중단"을 보인다.
+  - 공방이 없으면 머리에 "기지 건설로 지어야 한다" 경고를 띄운다.
+  - 비용은 자금(현재 에너지 시료 1:1 잠정)과 재료(`itemName`), 일수와 최소 기술자로 표시한다.
+  - 사유 문구는 `foundryShortageText`, 연구 표시명은 `researchName`이 만든다(model.ts, 단위 테스트 있음).
+- **행동**: `BaseActions.foundryStart(id)`, `foundryCancel(id)`. 소유자가 `startFoundry`·`cancelFoundry`를 적용한 뒤 `update(vm)`을 부른다. 오류 문구는 META_ERROR_TEXT를 쓴다.
+- **본부 알림**: `BaseViewModel.notices?: string[]`를 기지 본문 위에 칩으로 띄운다. 예: 작전 디브리핑이나 passDays 뒤 `foundryCompleted`로 "개량 완료: 정밀 회수 기법"을 넣는다.
+- **목업**: 16과제(완료 1, 진행 1, 시작 가능 2, 조건 부족 2, 잠김 10). e2e-base에 검사 4건을 추가했다(목록과 상태, 시작하면 자금 차감, 취소, 본부 알림).
+- **남은 일**: 실제 앱에는 캠페인 → 기지 화면 흐름(BaseScreen)이 아직 없다. CampaignState → BaseViewModel 어댑터 담당을 총괄에게 물어 두었다.
+- ![개량 공방](img/2026-12-18-squad-c/foundry.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

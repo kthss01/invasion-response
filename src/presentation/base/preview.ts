@@ -77,6 +77,8 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
       research: (id) => (mockActions.research(vm, id), refresh()),
       squadUpgrade: (size) => (mockActions.squadUpgrade(vm, size), refresh()),
       launch: (l) => handle.launches.push(l),
+      foundryStart: (id) => (mockActions.foundryStart(vm, id), refresh()),
+      foundryCancel: (id) => (mockActions.foundryCancel(vm, id), refresh()),
       baseBuild: {
         excavate: (f, c) => applyBuild(excavate(base().layout, base().ctx, f, c)),
         build: (f, c, id) => applyBuild(build(base().layout, base().ctx, f, c, id)),

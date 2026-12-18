@@ -3,6 +3,43 @@
 import type { ClassId, MissionOffer, MissionReport, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import type { BaseViewModel, Cost, EquipChange } from './model';
 import { canAfford } from './model';
+import { FOUNDRY_PROJECTS, foundryFunds } from '../../content/foundry';
+import type { FoundryShortage, FoundryStatus, FoundryView } from '../../meta/foundry';
+
+/**
+ * 개량 공방 목업: 과제 16개에 상태를 고루 섞는다 (완료·효과 꺼짐 없음, 진행 중 1, 시작 가능, 기술자·재료 부족, 잠김).
+ * 실제 화면은 squad-meta listFoundry(c) 를 그대로 넘긴다.
+ */
+function mockFoundry(): FoundryView[] {
+  const pick: Record<string, { status: FoundryStatus; shortages?: FoundryShortage[]; daysLeft?: number }> = {
+    'foundry:salvage': { status: 'done' },
+    'foundry:mag-feed': { status: 'active', daysLeft: 4 },
+    'foundry:medkit-plus': { status: 'available' },
+    'foundry:scope-plus': { status: 'available' },
+    'foundry:extended-mag': { status: 'blocked', shortages: [{ kind: 'engineers', need: 15, have: 13 }] },
+    'foundry:bleed-out': { status: 'blocked', shortages: [{ kind: 'material', key: 'fragment', need: 6, have: 2 }] },
+  };
+  return FOUNDRY_PROJECTS.map((def) => {
+    const p = pick[def.id] ?? { status: 'locked' as const, shortages: [{ kind: 'research', unlock: def.id, prereq: def.prereq } as const] };
+    const items = { ...def.cost };
+    delete items.sample;
+    const days = Math.max(1, Math.ceil(def.baseDays * 0.8));
+    const v: FoundryView = {
+      def,
+      status: p.status,
+      effectOn: p.status === 'done',
+      funds: foundryFunds(def) + (def.cost.sample ?? 0),
+      items,
+      days,
+      shortages: p.shortages ?? (p.status === 'done' ? [{ kind: 'done' }] : p.status === 'active' ? [{ kind: 'active' }] : []),
+    };
+    if (p.status === 'active') {
+      v.daysLeft = p.daysLeft;
+      v.paused = false;
+    }
+    return v;
+  });
+}
 
 const NAMES = ['한도윤', '서지아', '마태오', '윤하린', '강민재', '오세린', '배준호', '임가온', '노은채', '진우석', '탁서현', '문태린'];
 
@@ -174,6 +211,9 @@ export function createMockBase(): BaseViewModel {
     ],
     recruitCost: { sample: 50 },
     rankXp: [90, 260, 520, 900, 1400, 2000, 2800],
+    foundry: mockFoundry(),
+    engineers: 13,
+    notices: ['개량 완료: 정밀 회수 기법', '연구 완료: 레이저 무기'],
     // 분대 설계 3.5 표 [잠정]
     weaponStats: {
       rifle: { magazine: 30, reloadSec: 1.6 },
@@ -209,6 +249,24 @@ function pay(vm: BaseViewModel, cost: Cost): boolean {
 
 /** 목업 동작: 화면 확인용으로만 상태를 바꾼다 (실제 규칙은 메타 쪽) */
 export const mockActions = {
+  foundryStart(vm: BaseViewModel, id: string): void {
+    const f = vm.foundry?.find((x) => x.def.id === id);
+    if (!f || f.status !== 'available' || vm.materials.sample < f.funds) return;
+    vm.materials.sample -= f.funds;
+    f.status = 'active';
+    f.daysLeft = f.days;
+    f.paused = false;
+    f.shortages = [{ kind: 'active' }];
+  },
+  foundryCancel(vm: BaseViewModel, id: string): void {
+    const f = vm.foundry?.find((x) => x.def.id === id);
+    if (!f || f.status !== 'active') return;
+    vm.materials.sample += Math.floor(f.funds * 0.5);
+    f.status = 'available';
+    delete f.daysLeft;
+    delete f.paused;
+    f.shortages = [];
+  },
   recruit(vm: BaseViewModel): void {
     if (!pay(vm, vm.recruitCost)) return;
     const i = vm.roster.length + vm.memorial.length;

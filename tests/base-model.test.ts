@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createMockBase } from '../src/presentation/base/mock';
 import {
+  foundryShortageText,
+  researchName,
   BASE_GRID,
   layoutCell,
   buildLaunch,
@@ -98,3 +100,28 @@ describe('기지 화면 모델', () => {
   });
 });
 
+
+describe('개량 공방 표시', () => {
+  it('막힌 사유 문구', () => {
+    const name = (k: string) => (k === 'fragment' ? '무기 파편' : k);
+    expect(foundryShortageText({ kind: 'engineers', need: 15, have: 13 }, name)).toBe('기술자 15명 필요 (보유 13)');
+    expect(foundryShortageText({ kind: 'material', key: 'fragment', need: 6, have: 2 }, name)).toBe('무기 파편 6 필요 (보유 2)');
+    expect(foundryShortageText({ kind: 'funds', need: 90, have: 10 }, name)).toBe('에너지 시료 90 필요 (보유 10)');
+    expect(foundryShortageText({ kind: 'facility' }, name)).toContain('개량 공방');
+    expect(foundryShortageText({ kind: 'research', unlock: 'foundry:x', prereq: 'autopsy:chaser' }, name)).toBe(
+      `연구 필요: ${researchName('autopsy:chaser')}`,
+    );
+  });
+
+  it('연구 표시명 (모르는 ID 는 그대로)', () => {
+    expect(researchName('autopsy:chaser')).toContain('군집체');
+    expect(researchName('없는-연구')).toBe('없는-연구');
+  });
+
+  it('목업 16과제, 상태 고루', () => {
+    const vm = createMockBase();
+    expect(vm.foundry).toHaveLength(16);
+    const count = (s: string) => vm.foundry!.filter((f) => f.status === s).length;
+    expect([count('done'), count('active'), count('available'), count('blocked'), count('locked')]).toEqual([1, 1, 2, 2, 10]);
+  });
+});

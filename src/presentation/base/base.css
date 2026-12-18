@@ -1090,6 +1090,100 @@
   flex-wrap: wrap;
 }
 
+.base-notices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--extract);
+  background: rgba(5, 9, 11, 0.6);
+}
+
+/* 개량 공방 (정비소) */
+.foundry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.foundry-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.foundry-warn {
+  font-size: 12px;
+}
+
+.foundry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.foundry-row {
+  display: grid;
+  grid-template-columns: 84px 1fr minmax(220px, auto);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: rgba(10, 16, 19, 0.7);
+}
+
+.foundry-row.state-locked {
+  opacity: 0.45;
+}
+
+.foundry-row.state-done.off {
+  opacity: 0.7;
+}
+
+.foundry-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.foundry-note {
+  font-size: 12px;
+}
+
+.foundry-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.foundry-side button {
+  padding: 4px 12px;
+  font-size: 13px;
+  min-height: 0;
+}
+
+.foundry-cost {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 760px) {
+  .foundry-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .debrief-loot {
   display: flex;
   flex-direction: column;

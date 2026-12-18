@@ -25,6 +25,9 @@ export interface BaseActions {
    * 없으면 지휘실 칸을 눌러도 기지 건설 화면을 열지 않는다. close 는 기지 화면이 직접 처리한다
    */
   baseBuild?: Omit<BaseBuildActions, 'close'>;
+  /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
+  foundryStart?(id: string): void;
+  foundryCancel?(id: string): void;
 }
 
 /** 완공 시설 → 기지 화면 탭 (toBaseLayoutView 와 같은 규칙) */
@@ -155,6 +158,8 @@ export class BaseScreen {
         else this.openBuild({ floor, col });
       },
       onOpenBuild: a.baseBuild ? () => this.openBuild() : undefined,
+      onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
+      onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
     };
   }
 

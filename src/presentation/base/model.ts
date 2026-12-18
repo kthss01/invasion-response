@@ -3,7 +3,9 @@
 // 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
 import type { WeaponKind } from '../../content/visuals';
+import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
+import type { FoundryShortage, FoundryView } from '../../meta/foundry';
 import {
   OFFICER_MIN_RANK,
   SQUAD_SIZE,
@@ -152,6 +154,12 @@ export interface BaseViewModel {
    * 기지 건설 위젯(createHubGrid)으로 그리고, 칸을 누르면 시설 탭이나 기지 건설 화면으로 간다.
    */
   base?: BaseBuildViewModel;
+  /** 개량 공방 과제 목록 (squad-meta listFoundry, 05 5.2 순서). 없으면 정비소에 공방 칸을 그리지 않는다 */
+  foundry?: FoundryView[];
+  /** 보유 기술자 총수 (totalEngineers) */
+  engineers?: number;
+  /** 기지 복귀 알림 (예: "개량 완료: 정밀 회수 기법", "연구 완료: …"). 지휘실 위에 띄운다 */
+  notices?: string[];
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
   weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
 }
@@ -350,4 +358,29 @@ export function initialUiState(vm: BaseViewModel): BaseUiState {
     slots: fillSlots(vm.roster, vm.squadSize),
     showMemorial: false,
   };
+}
+
+/** 연구 ID → 표시명 (모르면 ID 그대로) */
+export function researchName(id: string): string {
+  return findResearch(id)?.name ?? id;
+}
+
+/** 개량 공방 과제를 시작할 수 없는 사유 문구 */
+export function foundryShortageText(s: FoundryShortage, itemName: (key: string) => string): string {
+  switch (s.kind) {
+    case 'done':
+      return '완료';
+    case 'active':
+      return '진행 중';
+    case 'research':
+      return `연구 필요: ${researchName(s.prereq)}`;
+    case 'facility':
+      return '개량 공방이 없다 (기지 건설)';
+    case 'engineers':
+      return `기술자 ${s.need}명 필요 (보유 ${s.have})`;
+    case 'funds':
+      return `에너지 시료 ${s.need} 필요 (보유 ${s.have})`;
+    case 'material':
+      return `${itemName(s.key)} ${s.need} 필요 (보유 ${s.have})`;
+  }
 }
