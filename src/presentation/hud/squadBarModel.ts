@@ -74,8 +74,7 @@ function commandText(rank: RankIndex): string | null {
 }
 
 function nicknameOf(s: Soldier): string | null {
-  const n = (s as Soldier & { nickname?: string }).nickname;
-  return typeof n === 'string' && n.length > 0 ? n : null;
+  return s.nickname ? s.nickname : null;
 }
 
 function readyOf(left: number, total: number): number {
