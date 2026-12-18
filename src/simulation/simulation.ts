@@ -8,6 +8,7 @@ import {
   separateEnemies,
   updateSpawning,
 } from './enemies';
+import { collectGems, openLevelUpIfPending } from './progression';
 import type { RunState } from './state';
 import { updateWeapons } from './weapons';
 
@@ -47,6 +48,7 @@ function compact(state: RunState): void {
 export function step(state: RunState, dt: number): void {
   if (state.phase !== 'playing') return;
   state.time += dt;
+  const gemsAtStart = state.gems.length; // 이번 틱에 새로 떨어진 XP 는 다음 틱부터 수거
 
   updatePlayer(state, dt);
   updateSpawning(state, dt);
@@ -56,8 +58,11 @@ export function step(state: RunState, dt: number): void {
   rebuildHash(state);
   updateWeapons(state, dt);
   applyContactDamage(state);
+  collectGems(state, gemsAtStart);
   compact(state);
 
   const alive = countNormalAlive(state);
   if (alive > state.stats.peakEnemies) state.stats.peakEnemies = alive;
+
+  openLevelUpIfPending(state);
 }

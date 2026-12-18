@@ -2,6 +2,7 @@
 import { BALANCE } from '../content/balance';
 import { Renderer } from '../presentation/renderer';
 import { Ui } from '../presentation/ui';
+import { chooseUpgrade } from '../simulation/progression';
 import { setMoveInput, step } from '../simulation/simulation';
 import { createRunState, type RunState } from '../simulation/state';
 import { Input } from './input';
@@ -9,8 +10,8 @@ import { Input } from './input';
 /** 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다. */
 export type AppMode = 'title' | 'run' | 'paused' | 'result';
 
-const MAX_FRAME = 0.25; // 한 프레임에서 처리할 최대 실제 시간 (탭 복귀 시 폭발적 catch-up 방지)
-const MAX_STEPS = 8; // 한 프레임 최대 고정 스텝 수
+const MAX_FRAME = 0.1; // 한 프레임에서 처리할 최대 실제 시간 (탭 복귀 시 폭발적 catch-up 방지)
+const MAX_STEPS = 5; // 한 프레임 최대 고정 스텝 수 (docs/architecture/02-game-simulation.md)
 
 export class App {
   mode: AppMode = 'title';
@@ -19,6 +20,8 @@ export class App {
   private ui: Ui;
   private input: Input;
   private accumulator = 0;
+  private levelUpOpenedAt = 0;
+  private shownChoicesFor: readonly string[] | null = null;
   private lastTime = 0;
   private clock = 0;
 
@@ -30,7 +33,7 @@ export class App {
       onResume: () => this.resume(),
       onRetry: () => this.startRun(),
       onTitle: () => this.toTitle(),
-      onChoose: () => {},
+      onChoose: (i) => this.choose(i),
     });
     this.input.onAction((code) => this.handleKey(code));
 
@@ -84,6 +87,33 @@ export class App {
     this.ui.show(null);
   }
 
+  /** 레벨업 선택. 창이 열린 직후의 입력은 무시해 이전 입력이 자동 선택되지 않게 한다. */
+  choose(index: number): void {
+    const state = this.state;
+    if (this.mode !== 'run' || !state || state.phase !== 'levelup') return;
+    if (this.clock - this.levelUpOpenedAt < state.balance.levelUp.inputGuard) return;
+    if (!chooseUpgrade(state, index)) return;
+    this.input.clear();
+    this.syncPhase(state);
+  }
+
+  /** 시뮬레이션 단계 변화에 맞춰 화면을 전환한다. */
+  private syncPhase(state: RunState): void {
+    if (state.phase === 'levelup') {
+      if (this.ui.screen !== 'levelup' || this.shownChoicesFor !== state.levelUpChoices) {
+        this.shownChoicesFor = state.levelUpChoices;
+        this.levelUpOpenedAt = this.clock;
+        this.accumulator = 0;
+        this.input.clear();
+        this.ui.renderChoices(state);
+        this.ui.show('levelup');
+      }
+    } else if (state.phase === 'playing' && this.ui.screen === 'levelup') {
+      this.ui.show(null);
+      this.accumulator = 0;
+    }
+  }
+
   private autoPause(): void {
     this.input.clear();
     this.pause();
@@ -98,7 +128,13 @@ export class App {
         if (code === 'Escape' || code === 'KeyP') this.resume();
         break;
       case 'run':
-        if (code === 'Escape' || code === 'KeyP') this.pause();
+        if (this.state?.phase === 'levelup') {
+          const idx = ['Digit1', 'Digit2', 'Digit3'].indexOf(code);
+          const npIdx = ['Numpad1', 'Numpad2', 'Numpad3'].indexOf(code);
+          if (idx >= 0 || npIdx >= 0) this.choose(Math.max(idx, npIdx));
+        } else if (code === 'Escape' || code === 'KeyP') {
+          this.pause();
+        }
         break;
       case 'result':
         if (code === 'Enter' || code === 'KeyR') this.startRun();
@@ -118,12 +154,13 @@ export class App {
       const dt = state.balance.run.fixedDt;
       this.accumulator += real;
       let steps = 0;
-      while (this.accumulator >= dt && steps < MAX_STEPS) {
+      while (this.accumulator >= dt && steps < MAX_STEPS && state.phase === 'playing') {
         step(state, dt);
         this.accumulator -= dt;
         steps++;
       }
-      if (steps >= MAX_STEPS) this.accumulator = 0; // 남은 시간은 버린다
+      // 처리하지 못한 시간은 버린다 (고부하·선택 단계 진입 시 누적 방지)
+      if (steps >= MAX_STEPS || state.phase !== 'playing') this.accumulator %= dt;
       this.afterSteps(state, real);
     }
 
@@ -137,5 +174,6 @@ export class App {
     this.renderer.updateEffects(real);
     this.ui.updateBanner(real);
     this.ui.updateHud(state);
+    this.syncPhase(state);
   }
 }
