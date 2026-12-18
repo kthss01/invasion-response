@@ -1,9 +1,9 @@
 // 지휘소(지구 상황판) 화면이 읽는 표시용 상태(뷰 모델)와 순수 함수. DOM 을 쓰지 않아 단위 테스트할 수 있다.
 // 기준: docs/design/04-strategy-layer.md 7.7절 "지휘소 화면 데이터(뷰 모델)" [제안]. 타입 이름과 필드는 7.7을 그대로 따른다.
 // 7.7에 없는 것은 "확장"으로 표시하고 모두 선택 필드로 둔다(메타 변환 함수가 채우지 않아도 화면이 동작한다).
-// 전략층 공통 계약(src/strategy/contract.ts, 8.3)이 아직 없어 ID·종류 타입을 여기서 정의한다. 계약이 생기면 그쪽에서 가져온다.
+// 전략층 공통 계약(8.3)에 아직 없는 ID·종류 타입은 여기서 정의한다. 계약에 생기면 그쪽에서 가져온다(UfoClass·AirContact 는 이미 squad/contract).
 // 수치·명칭은 모두 [잠정]이다.
-import type { MissionKind } from '../../squad/contract';
+import type { AirContact, MissionKind, UfoClass } from '../../squad/contract';
 
 /** 1일 = 24시간, 1개월 = 30일 (04 문서 0.5) */
 export const HOURS_PER_DAY = 24;
@@ -20,7 +20,7 @@ export type RegionId = string;
 /** 캠페인 시각: 1개월 차 1일 0시부터 센 누적 시간 */
 export type CampaignHour = number;
 export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'landed' | 'council' | 'alienBase';
-export type UfoClass = 'scoutSmall' | 'scoutLarge' | 'abductor' | 'transport' | 'warship' | 'command' | 'hunter';
+export type { UfoClass };
 export type PanicLevel = 0 | 1 | 2 | 3 | 4 | 5;
 export const PANIC_MAX = 5;
 
@@ -401,6 +401,15 @@ export const SCHEDULED_KIND_NAMES: Record<ScheduledKind, string> = {
   recruit: '인력',
   report: '보고',
 };
+
+/**
+ * 요격 출격(act 'openIntercept', AlertView.targetId = contactId) → 공중전 계약 AirLaunch.contact.
+ * 통합 측은 이 값에 출격 기체·외계 진척 단계·시드를 붙여 AirLaunch 를 만들고 공중전 런(startAirRun)을 시작한다.
+ */
+export function airContactOf(vm: CommandViewModel, contactId: string | undefined): AirContact | null {
+  const c = vm.contacts.find((x) => x.id === contactId);
+  return c ? { id: c.id, ufoClass: c.ufoClass, bossHpFrac: c.bossHpFrac } : null;
+}
 
 /** 보고 총 지원금 */
 export function reportFunding(r: MonthlyReportView): number {

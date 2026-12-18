@@ -1,5 +1,6 @@
 // 개발·E2E 전용: 목업 데이터로 타이틀 화면을 띄운다 (검증 훅 __sl.titleMock 에서만 불러온다).
 // 새 캠페인·이어하기는 기록만 한다(실제 화면 흐름 연결은 chapter-system 세션이 app.ts 통합 때 한다).
+import { audio } from '../../audio';
 import { GAME_TITLE } from '../../content/content';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from './model';
 import { TitleScreen } from './titleScreen';
@@ -10,12 +11,25 @@ export const MOCK_CREDITS: TitleViewModel['credits'] = [
     title: '■ 그래픽',
     lines: ['Sci-Fi Facility Asset Pack — Murphy’s Dad (CC0 1.0)', '외계체·대원·지도·표장·아이콘: 프로젝트 자체 제작(코드로 그림)'],
   },
-  { title: '■ 소리', lines: ['자체 합성(Web Audio) 예정 — 결정 25'] },
+  { title: '■ 소리', lines: ['효과음·경보음·음악: 코드로 직접 합성(Web Audio) — 결정 25'] },
   {
     title: '■ 알림',
     lines: ['이 게임은 비공식 팬 프로젝트다.', '전략 게임 장르의 시스템 구조에서 영감을 받았고, 원작의 이름·캐릭터·아트·UI·로고·음악은 쓰지 않는다.'],
   },
 ];
+
+/** 사운드 설정(0~1) → 타이틀 설정 음량(0~100). 통합 때도 이 대응을 쓰면 된다 */
+export function settingsFromAudio(base: TitleSettings = DEFAULT_SETTINGS): TitleSettings {
+  const v = audio.engine.settings.volume;
+  return { ...base, masterVolume: Math.round(v.master * 100), musicVolume: Math.round(v.music * 100), sfxVolume: Math.round(v.sfx * 100) };
+}
+
+/** 타이틀 설정 음량 → 사운드 엔진 (엔진이 저장소에 보관한다) */
+export function applyAudioSettings(s: TitleSettings): void {
+  audio.engine.setVolume('master', s.masterVolume / 100);
+  audio.engine.setVolume('music', s.musicVolume / 100);
+  audio.engine.setVolume('sfx', s.sfxVolume / 100);
+}
 
 export function createMockTitle(hasSave: boolean): TitleViewModel {
   return {
@@ -24,7 +38,7 @@ export function createMockTitle(hasSave: boolean): TitleViewModel {
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     version: 'v0.4 개발판',
     save: hasSave ? { when: '침공 2개월 차 · 14일', detail: '대원 9명 · 스토리 2 / 7 · 위성 4기', status: '협약 이탈 1 / 7' } : null,
-    settings: { ...DEFAULT_SETTINGS },
+    settings: settingsFromAudio(),
     credits: MOCK_CREDITS,
   };
 }
@@ -51,6 +65,7 @@ export function openTitleMock(host: HTMLElement, hasSave = true): TitleMockHandl
     continueCampaign: () => handle.log.push('continue'),
     changeSettings: (s) => {
       handle.settings.push(s);
+      applyAudioSettings(s);
       handle.vm = { ...handle.vm, settings: s };
     },
   });

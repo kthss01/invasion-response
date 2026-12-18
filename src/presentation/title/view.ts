@@ -31,11 +31,22 @@ function button(label: string, onClick: () => void, className = ''): HTMLButtonE
 }
 
 /** 부팅 문구 (지휘 단말기 접속 연출). 줄마다 CSS 지연으로 차례로 나타난다 */
-const BOOT_LINES = ['지휘 회선 접속 ........ 확인', '협약 지역 감시망 ...... 15 / 15', '위성 궤도 상태 ........ 정상', '외계 신호 ............. 탐지 중'];
+export const BOOT_LINES = ['지휘 회선 접속 ........ 확인', '암호 키 교환 .......... 완료', '협약 지역 감시망 ...... 15 / 15', '위성 궤도 상태 ........ 정상', '외계 신호 ............. 탐지 중'];
+
+/** 부팅 문구 한 줄이 나타나는 시각(초). 화면 컨트롤러가 단말기 타자음을 같은 시각에 낸다 */
+export function bootLineDelay(i: number): number {
+  return 0.15 + i * 0.25;
+}
+
+/** 기밀 등급 띠 문구 [잠정, 장식] */
+const CLASSIFIED = '1급 기밀 · 방위 협약 지휘 회선 전용 · 무단 열람·복제 금지';
 
 function brand(vm: TitleViewModel): HTMLElement {
   const b = el('div', 'title-brand');
-  b.append(pixelImg('emblem', EMBLEM, 7, 'title-emblem', `${vm.orgName} 표장`));
+  const mark = el('div', 'title-mark');
+  // 기밀 도장: 카툰식 굵은 외곽선 + 살짝 기울임 (장식)
+  mark.append(pixelImg('emblem', EMBLEM, 7, 'title-emblem', `${vm.orgName} 표장`), el('span', 'title-stamp', '기밀', { 'aria-hidden': 'true' }));
+  b.append(mark);
   const words = el('div', 'title-words');
   words.append(el('span', 'title-org term-label', `■ ${vm.orgName}`), el('h1', 'title-name', vm.gameTitle), el('p', 'title-tagline', vm.tagline));
   b.append(words);
@@ -66,7 +77,9 @@ function subPanel(term: string, title: string, cb: TitleCallbacks, className: st
   const panel = el('section', `title-sub ${className}`, undefined, { role: 'dialog', 'aria-label': title });
   panel.dataset.term = term;
   const body = el('div', 'sub-body');
-  panel.append(el('h2', undefined, title), body, button('뒤로 (Esc)', () => cb.onBack(), 'sub-back'));
+  const back = button('뒤로 (Esc)', () => cb.onBack(), 'sub-back');
+  back.dataset.sfx = 'ui_back';
+  panel.append(el('h2', undefined, title), body, back);
   return { panel, body };
 }
 
@@ -100,7 +113,7 @@ function settingsPanel(vm: TitleViewModel, cb: TitleCallbacks): HTMLElement {
     slider('효과음', s.sfxVolume, (v) => cb.onSettings({ sfxVolume: v }), 'sfxVolume'),
     toggle('화면 흔들림', s.screenShake, (v) => cb.onSettings({ screenShake: v }), 'screenShake'),
     toggle('움직임 줄이기', s.reducedMotion, (v) => cb.onSettings({ reducedMotion: v }), 'reducedMotion'),
-    el('p', 'sub-note', '소리는 사운드 작업(결정 25)이 들어오면 적용된다. 설정 저장은 통합 단계에서 연결한다.'),
+    el('p', 'sub-note', '음량은 사운드 설정과 같다(오른쪽 아래 소리 버튼, M 키 전체 음소거). 화면 흔들림·움직임 줄이기 저장은 통합 단계에서 연결한다.'),
   );
   return panel;
 }
@@ -129,9 +142,21 @@ export function renderTitle(vm: TitleViewModel, ui: TitleUiState, cb: TitleCallb
   const boot = el('div', 'title-boot', undefined, { 'aria-hidden': 'true' });
   BOOT_LINES.forEach((line, i) => {
     const p = el('p', undefined, line);
-    p.style.animationDelay = `${0.15 + i * 0.25}s`;
+    p.style.animationDelay = `${bootLineDelay(i)}s`;
     boot.append(p);
   });
+  // 마지막 줄: 명령 대기 프롬프트와 깜박이는 커서
+  const prompt = el('p', 'boot-prompt');
+  prompt.style.animationDelay = `${bootLineDelay(BOOT_LINES.length)}s`;
+  prompt.append(el('span', undefined, '> 명령 대기'), el('i', 'boot-cursor'));
+  boot.append(prompt);
+  const band = (cls: string): HTMLElement => {
+    const b = el('div', `title-classified ${cls}`, undefined, { 'aria-hidden': 'true' });
+    b.append(el('span', undefined, `■ ${CLASSIFIED} ■`));
+    return b;
+  };
+  const corners = el('div', 'title-corners', undefined, { 'aria-hidden': 'true' });
+  for (const c of ['tl', 'tr', 'bl', 'br']) corners.append(el('i', c));
   const main = el('div', 'title-main');
   const left = el('div', 'title-left');
   left.append(brand(vm), menuPanel(vm, cb));
@@ -144,7 +169,7 @@ export function renderTitle(vm: TitleViewModel, ui: TitleUiState, cb: TitleCallb
     el('span', undefined, '비공식 팬 프로젝트 · 전략 게임 장르의 시스템에서 영감 · 원작의 이름·아트·UI·로고는 쓰지 않음'),
     el('span', 'keys', '↑↓ 선택 · Enter 결정 · Esc 뒤로'),
   );
-  root.append(backdrop, el('div', 'title-vignette'), boot, main, foot);
+  root.append(backdrop, el('div', 'title-vignette'), corners, band('top'), boot, main, foot);
   if (ui.panel !== 'menu') {
     const shade = el('div', 'title-shade');
     shade.append(ui.panel === 'settings' ? settingsPanel(vm, cb) : ui.panel === 'credits' ? creditsPanel(vm, cb) : confirmNewPanel(vm, cb));

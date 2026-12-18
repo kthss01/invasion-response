@@ -2,9 +2,10 @@
 // 새 캠페인·이어하기·설정 저장은 소유자(app.ts 통합)가 TitleActions 로 받아 처리한다.
 import '../command/command.css';
 import './title.css';
+import { audio } from '../../audio';
 import { patchSettings, type TitleMenuId, type TitleSettings, type TitleUiState, type TitleViewModel } from './model';
 import { TitleBackdrop } from './backdrop';
-import { renderTitle, type TitleCallbacks } from './view';
+import { BOOT_LINES, bootLineDelay, renderTitle, type TitleCallbacks } from './view';
 
 export interface TitleActions {
   newCampaign(): void;
@@ -21,6 +22,7 @@ export class TitleScreen {
   private readonly backdrop = new TitleBackdrop();
   private raf = 0;
   private t0 = 0;
+  private bootTimers: ReturnType<typeof setTimeout>[] = [];
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -47,12 +49,14 @@ export class TitleScreen {
     document.addEventListener('keydown', this.onKey);
     this.render();
     this.focusMenu(0);
+    this.playBoot(vm.settings.reducedMotion);
     cancelAnimationFrame(this.raf);
     this.t0 = 0;
     this.raf = requestAnimationFrame((ts) => this.frame(ts));
   }
 
   hide(): void {
+    this.clearBoot();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
     cancelAnimationFrame(this.raf);
@@ -61,6 +65,18 @@ export class TitleScreen {
   update(vm: TitleViewModel): void {
     this.vm = vm;
     if (this.visible) this.render();
+  }
+
+  /** 부팅 문구가 한 줄씩 뜰 때 단말기 타자음 (사운드 모듈 결정 25). 움직임 줄이기면 한 번만 */
+  private playBoot(still: boolean): void {
+    this.clearBoot();
+    const lines = still ? [0] : BOOT_LINES.map((_, i) => i).concat(BOOT_LINES.length);
+    this.bootTimers = lines.map((i) => setTimeout(() => audio.ui('type'), (still ? 0 : bootLineDelay(i)) * 1000));
+  }
+
+  private clearBoot(): void {
+    for (const t of this.bootTimers) clearTimeout(t);
+    this.bootTimers = [];
   }
 
   private frame(ts: number): void {
@@ -130,6 +146,7 @@ export class TitleScreen {
     if (this.ui.panel !== 'menu') {
       if (e.key === 'Escape') {
         e.preventDefault();
+        audio.ui('back');
         this.setPanel('menu');
       }
       return;
@@ -138,6 +155,7 @@ export class TitleScreen {
       e.preventDefault();
       const items = Array.from(this.root.querySelectorAll<HTMLElement>('.menu-btn'));
       const cur = items.indexOf(document.activeElement as HTMLElement);
+      audio.ui('tab');
       this.focusMenu(cur < 0 ? 0 : cur + (e.key === 'ArrowDown' ? 1 : -1));
     }
   }

@@ -4,7 +4,8 @@
 //   - 소유자는 상태가 바뀌면 update(vm) 을 부른다. 시각·남은 시간만 다르면 글자만 고치고, 구조가 바뀌면 다시 그린다.
 //   - 사건이 생기면 소유자가 running=false 로 멈추고 alerts 에 카드를 넣는다. 맨 앞 카드를 띄우고 행동을 act 로 알린다.
 import './command.css';
-import { SCAN_SPEEDS, initialCommandUi, structureKey, type CommandActionId, type CommandUiState, type CommandViewModel, type RegionId, type ScanSpeedIndex, type ShortcutId } from './model';
+import { audio } from '../../audio';
+import { SCAN_SPEEDS, initialCommandUi, structureKey, type CommandActionId, type CommandAlertType, type CommandUiState, type CommandViewModel, type RegionId, type ScanSpeedIndex, type ShortcutId } from './model';
 import { WorldMap } from './map';
 import { renderCommand, updateLive, type CommandCallbacks } from './view';
 
@@ -15,7 +16,11 @@ export interface CommandActions {
   advance(hours: number): void;
   /** 정찰 위성 발사 (7.7) */
   launchSatellite(regionId: RegionId): void;
-  /** 사건 카드 행동 (7.7). openIntercept·openAbduction 등 화면 이동도 여기로 온다 */
+  /**
+   * 사건 카드 행동 (7.7). openIntercept·openAbduction 등 화면 이동도 여기로 온다.
+   * 요격: actionId 'openIntercept' → model.airContactOf(vm, alert.targetId) 로 AirLaunch.contact 를 만들어
+   * 공중전 런(air-combat 세션 startAirRun)을 시작하고, 결과(onAirEnd → AirReport)를 메타가 반영한 뒤 update(vm) 한다.
+   */
   act(alertId: string, actionId: CommandActionId): void;
   /** 지역 선택 알림 (7.7, 선택). 화면은 스스로 선택을 그린다 */
   selectRegion?(regionId: RegionId): void;
@@ -24,6 +29,25 @@ export interface CommandActions {
   /** 타이틀로 (확장) */
   exit(): void;
 }
+
+/** 사건 카드가 뜰 때 경보음 (사운드 모듈 결정 25). 없는 종류는 단말기 확인음 */
+const ALERT_SOUND: Partial<Record<CommandAlertType, string>> = {
+  ufoDetected: 'alarm_ufo',
+  ufoLanded: 'alarm_ufo',
+  satelliteLost: 'alarm_ufo',
+  abduction: 'alarm_mission',
+  terror: 'alarm_mission',
+  crashSite: 'alarm_mission',
+  councilMission: 'alarm_mission',
+  storyMission: 'alarm_mission',
+  monthlyReport: 'alarm_report',
+  regionLeft: 'alarm_report',
+  campaignLost: 'alarm_report',
+  researchDone: 'research_done',
+  manufactureDone: 'build_done',
+  facilityDone: 'build_done',
+  excavationDone: 'build_done',
+};
 
 /** 한 프레임에 흘릴 수 있는 실시간 상한 (탭 전환 뒤 큰 dt 로 사건을 건너뛰지 않게) */
 const MAX_FRAME_SEC = 0.1;
@@ -148,7 +172,12 @@ export class CommandScreen {
     this.root.replaceChildren(renderCommand(this.vm, this.ui, this.callbacks(), this.map.canvas));
     this.map.draw(this.vm, this.ui.selectedRegionId, this.animT);
     this.shownAlertId = alert?.id ?? null;
-    if (isNewAlert) (this.root.querySelector('.ev-opt.primary:not(:disabled)') as HTMLElement | null)?.focus({ preventScroll: true });
+    if (isNewAlert) {
+      const sound = ALERT_SOUND[alert.type];
+      if (sound) audio.cue(sound);
+      else audio.ui('confirm');
+      (this.root.querySelector('.ev-opt.primary:not(:disabled)') as HTMLElement | null)?.focus({ preventScroll: true });
+    }
   }
 
   private handleKey(e: KeyboardEvent): void {
@@ -170,6 +199,7 @@ export class CommandScreen {
     }
     if (e.code === 'Space') {
       e.preventDefault();
+      audio.ui(this.vm.running ? 'back' : 'confirm');
       this.actions.toggleScan();
     }
   }

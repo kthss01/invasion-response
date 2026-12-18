@@ -36,6 +36,14 @@
 - 굵은 검은 외곽선(`--ink`), 통통한 버튼(아래 그림자·눌림), 밝지만 읽히는 색, 픽셀 아이콘 외곽선. 공포는 6칸 막대(4 주황, 5 빨강 점멸)
 - 원작의 파란 홀로그램 배색·3D 지구본·상단 자원 막대 배치·아이콘·로고·글꼴을 쓰지 않음(7.1). 지도는 평면 도법
 
+### 2차 (같은 날): 시작 화면 "엑스컴스럽게" 보강·사운드·공중전 연결 자리
+
+- 타이틀: 상단 기밀 등급 띠(노랑·검정 사선 테두리), 표장 옆 기밀 도장(찍히는 연출), 화면 네 귀퉁이 꺾쇠, 부팅 문구 5줄 + `> 명령 대기` 프롬프트와 깜박이는 블록 커서
+- 사운드(결정 25, `src/audio`): 부팅 줄마다 단말기 타자음, ↑↓ 메뉴 이동 탭음, Esc·뒤로 버튼 뒤로음. 버튼 클릭음·확인음은 사운드 모듈이 자동으로 낸다
+- 타이틀 설정 음량(전체·음악·효과음 0~100) ↔ 사운드 엔진 버스(0~1). 목업은 `preview.ts`의 `settingsFromAudio`·`applyAudioSettings`로 바로 적용한다(통합 때 그대로 쓰면 된다)
+- 지휘소 사건 카드 경보음: 비행체 → `alarm_ufo`, 납치·미션 → `alarm_mission`, 월간 보고 → `alarm_report`, 연구 → `research_done`, 제작·시설 → `build_done`, 그 밖 → 확인음. Space 감시 진행/중지에도 단말기 소리
+- 요격 공중전 연결 자리: 비행체 카드의 `요격기 출격` = `act(alertId, 'openIntercept')`, `alert.targetId` = contactId. `model.airContactOf(vm, contactId)`가 공중전 계약 `AirLaunch.contact`(`squad/contract`의 `AirContact`)를 만든다. 통합 측이 출격 기체·외계 진척 단계·시드를 붙여 air-combat 세션의 `startAirRun(launch)`를 부르고, `onAirEnd(report)` 결과를 메타가 반영한 뒤 `update(vm)` 한다. `UfoClass`는 공통 계약 타입을 쓴다
+
 ## 7.7 계약과의 대응 (통합 담당 참고)
 
 - 화면은 7.7 `CommandViewModel`을 그대로 받는다. 아래는 **확장(선택 필드)** — 메타가 채우지 않아도 동작한다.
@@ -73,7 +81,7 @@ command.show(toVm(campaign));
 
 - `npm run check` (lint + 단위 테스트 + 빌드) 통과
 - 단위 테스트 `tests/command-model.test.ts`(시계, 감시 진행 결정성 — 50시간 단위와 0.37시간 단위가 같은 사건 순서, 목업 → 7.7 뷰 모델, 위성 발사, 방치 → 이탈·월간 보고, 지도 격자, 픽셀 아이콘), `tests/title-model.test.ts`
-- E2E `node scripts/e2e-command.mjs <E2E 빌드 URL> [스크린샷 폴더]` — 59개 항목 모두 통과 (`npm run build:e2e` 후 `node scripts/serve.mjs dist-e2e <포트>`)
+- E2E `node scripts/e2e-command.mjs <E2E 빌드 URL> [스크린샷 폴더]` — 62개 항목 모두 통과(2차: 기밀 띠·도장·꺾쇠, 커서, 설정 → 사운드 엔진 음량) (`npm run build:e2e` 후 `node scripts/serve.mjs dist-e2e <포트>`)
   - 타이틀: 메뉴 순서·초점·화살표 순환, 덮어쓰기 확인, 설정 반영, 제작진, 저장 없음 메뉴, 키 새지 않음
   - 지휘소: 지역·권역·바로가기 수, 시계, 지도 그려짐, 지역 선택(표지·캔버스·권역 카드), Space 감시 → 사건 시각 정지(3일 14:00), 카드 지역 자동 선택, Enter 기본 행동, 요격 → 추락지 핀, 연구·납치·제작·복귀·비행체·월간 보고 순서, 남은 시간 갱신, 이탈 1/7, 위성 발사(재고 0·2일 뒤 가동·막힘 이유), 좁은 화면 넘침 없음, 외부 리소스 없음, 콘솔 오류 없음
 
@@ -96,8 +104,9 @@ command.show(toVm(campaign));
 - [ ] 메타: 캠페인 상태 → `CommandViewModel` 변환 함수와 사건 시각 정지 진행 (목업 `buildVm`·`mockAdvance` 참고) — 전략층/메타 세션
 - [ ] app.ts 통합: 타이틀 → 새 캠페인/이어하기 → 지휘소, 바로가기 → 기지 화면, 요격 → 공중전 런 — chapter-system 세션
 - [ ] 요격 지시 화면(7.5), 납치 선택 별도 화면, 새 캠페인 시작 권역·난이도 선택 화면 (아직 없음)
-- [ ] 설정 저장·적용(음량은 사운드 모듈 결정 25와 연결), 지휘소·타이틀 효과음 연결
-- [ ] `ui.ts` 기존 타이틀 교체 여부 — alien-theme-dev 세션 소유
+- [ ] 화면 흔들림·움직임 줄이기 설정 저장·적용 (음량은 사운드 엔진에 연결됨)
+- [ ] 사운드 모듈의 오른쪽 아래 소리 버튼과 타이틀 설정의 음량이 같은 값을 두 곳에서 보여 준다. 하나로 합칠지는 사운드 세션과 정할 일
+- [ ] 실제 앱 타이틀 교체: app.ts에서 시작 시 `TitleScreen.show(vm)`(chapter-system), `ui.ts`의 기존 타이틀 숨김(alien-theme-dev) — 각 한두 줄
 - [ ] 아주 좁은 화면에서 지역 이름표 겹침 (820px까지는 확인)
 - [ ] `package.json`에 `test:e2e:command` 스크립트 추가 (공유 파일이라 이번에 손대지 않음)
 - 명칭(조직명·기지명·요격기 이름)과 수치(감시 속도, 목업 공포·지원금)는 모두 [잠정]

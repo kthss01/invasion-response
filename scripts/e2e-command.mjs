@@ -48,7 +48,9 @@ const bgLit = await ev(() => {
   return lit;
 });
 check('타이틀: 상황판 배경(지도·레이더) 그려짐', bgLit > 2000, `밝은 픽셀 ${bgLit}`);
-await page.waitForTimeout(1300); // 부팅 문구
+check('타이틀: 기밀 등급 띠·기밀 도장·화면 꺾쇠', (await page.locator('.title-classified').isVisible()) && (await page.locator('.title-stamp').textContent()) === '기밀' && (await page.locator('.title-corners i').count()) === 4);
+await page.waitForTimeout(1900); // 부팅 문구·도장
+check('타이틀: 부팅 문구 끝에 명령 대기 프롬프트와 깜박이는 커서', (await page.locator('.boot-prompt').textContent()).includes('명령 대기') && (await page.locator('.boot-cursor').evaluate((c) => getComputedStyle(c).animationName)) === 'cursor-blink');
 await shot('1-title');
 
 await page.keyboard.press('ArrowDown');
@@ -70,6 +72,8 @@ check('설정 패널 열림', await page.locator('.title-settings').isVisible())
 await page.locator('[data-setting="reducedMotion"]').click();
 await page.locator('[data-setting="musicVolume"]').fill('25');
 const settings = await ev(() => window.__slTitle.settings.at(-1));
+const busMusic = await ev(() => window.__slAudio?.engine.settings.volume.music ?? null);
+check('설정 음량 → 사운드 엔진 음악 버스 0.25', busMusic === 0.25, String(busMusic));
 check('설정 변경 → changeSettings (움직임 줄이기 켬, 음악 25)', settings?.reducedMotion === true && settings?.musicVolume === 25, JSON.stringify(settings));
 check('움직임 줄이기 → 화면에 반영', (await page.locator('.title.still').count()) === 1);
 await shot('2-title-settings');

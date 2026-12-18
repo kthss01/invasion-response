@@ -14,6 +14,7 @@ import {
 } from '../src/presentation/command/mock';
 import {
   HOURS_PER_MONTH,
+  airContactOf,
   canLaunchSatellite,
   formatRemaining,
   makeClock,
@@ -137,6 +138,9 @@ describe('목업 → 7.7 뷰 모델', () => {
     expect(ufo.actions[0].id).toBe('openIntercept');
     expect(buildVm(s).contacts).toHaveLength(1);
     expect(buildVm(s).contacts[0]).toMatchObject({ id: ufo.targetId, interceptable: true });
+    // 요격 출격 → 공중전 계약 AirLaunch.contact
+    expect(airContactOf(buildVm(s), ufo.targetId)).toEqual({ id: 'ufo-1', ufoClass: 'scoutSmall', bossHpFrac: 1 });
+    expect(airContactOf(buildVm(s), 'nope')).toBeNull();
     mockAct(s, ufo.id, 'openIntercept');
     expect(buildVm(s).contacts).toHaveLength(0);
     expect(s.intercepts).toEqual(['ufo-1']);
