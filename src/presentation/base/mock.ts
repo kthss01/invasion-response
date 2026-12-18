@@ -6,11 +6,20 @@ import { canAfford } from './model';
 
 const NAMES = ['한도윤', '서지아', '마태오', '윤하린', '강민재', '오세린', '배준호', '임가온', '노은채', '진우석', '탁서현', '문태린'];
 
+/** 목업 별명 (병장 이상) [잠정] */
+const NICKS: Record<ClassId, string> = {
+  rookie: '새싹',
+  assault: '돌파구',
+  heavy: '방벽',
+  sniper: '매눈',
+  support: '등불',
+};
+
 function soldier(
   i: number,
   classId: ClassId,
   rank: RankIndex,
-  opts: Partial<Pick<SoldierRecord, 'status' | 'woundMissions' | 'abilities' | 'kills' | 'missions' | 'xp'>> & {
+  opts: Partial<Pick<SoldierRecord, 'status' | 'woundMissions' | 'abilities' | 'kills' | 'missions' | 'xp' | 'nickname'>> & {
     tier?: WeaponTier;
     armor?: string;
     items?: string[];
@@ -21,6 +30,7 @@ function soldier(
     name: NAMES[i % NAMES.length],
     classId,
     rank,
+    nickname: opts.nickname ?? (rank >= 3 ? NICKS[classId] : undefined),
     aim: 65 + rank * 4,
     maxHp: 40 + rank * 6,
     mobility: classId === 'heavy' ? 190 : classId === 'assault' ? 235 : 215,

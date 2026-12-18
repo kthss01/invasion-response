@@ -313,7 +313,10 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
   const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier);
   if (portrait) head.append(portrait);
   const title = el('div');
-  title.append(el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`), el('h3', undefined, s.name));
+  title.append(
+    el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`),
+    el('h3', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
+  );
   head.append(title, classBadge(s.classId));
   d.append(head);
   const prog = rankProgress(vm, s);
@@ -328,6 +331,11 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
   const stats = el('dl', 'stats compact');
   const rows: [string, string][] = [
     ['조준', String(s.aim)],
+    ['체력', String(s.maxHp)],
+    ['기동', String(s.mobility)],
+    ['의지', String(s.will)],
+    ['방어', `${s.defense}%`],
+    ['명중률', s.shotsFired > 0 ? `${Math.round((s.shotsHit / s.shotsFired) * 100)}%` : '—'],
     ['작전', String(s.missions)],
     ['처치', String(s.kills)],
     ['상태', isDeployable(s) ? '출격 가능' : `부상 (${s.woundMissions}작전 후 복귀)`],

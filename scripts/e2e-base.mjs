@@ -49,25 +49,29 @@ await page.evaluate(() => {
 check('병과 대원 시트 준비', (await page.evaluate(() => window.__sl.sprites())).soldierSheets === true);
 // 일시정지 중에도 그리기는 계속되고 애니메이션은 시뮬레이션 시간 기준이라 화면이 고정된다.
 // 첫 몇백 ms 안에 글꼴 로딩 등으로 한 번 바뀔 수 있어, 두 번 연속 같은 값이 나올 때까지 기다린다.
-// 미리보기 글꼴을 한 번 써서 불러 둔다 (처음 쓸 때 늦게 로딩되며 화면이 바뀜)
-await page.evaluate(() => window.__sl.squadPreview(true));
-await page.waitForTimeout(150);
-await page.evaluate(() => window.__sl.squadPreview(false));
-await page.evaluate(() => document.fonts.ready);
-let h0 = await canvasHash();
-for (let i = 0; i < 20; i++) {
+// 일시정지 중 캔버스가 한 번 저절로 바뀌는 경우가 있다(늦은 리소스 반영 등, 미리보기와 무관).
+// 그래서 끔 → 켬 → 끔을 반복하고, 두 '끔' 화면이 같은 순환에서 판정한다.
+const setPreview = async (on) => {
+  await page.evaluate((v) => window.__sl.squadPreview(v), on);
   await page.waitForTimeout(150);
-  const h = await canvasHash();
-  if (h === h0) break;
-  h0 = h;
+};
+await page.evaluate(() => document.fonts.ready);
+let cycle = null;
+for (let i = 0; i < 5 && !cycle; i++) {
+  await setPreview(false);
+  const off1 = await canvasHash();
+  await setPreview(true);
+  const on = await canvasHash();
+  await setPreview(false);
+  const off2 = await canvasHash();
+  if (off1 === off2) cycle = { off1, on, off2 };
 }
-await page.evaluate(() => window.__sl.squadPreview(true));
-await page.waitForTimeout(150);
-const h1 = await canvasHash();
-await page.evaluate(() => window.__sl.squadPreview(false));
-await page.waitForTimeout(150);
-const h2 = await canvasHash();
-check('분대 미리보기(병과 5종·쓰러짐·업기·HP 막대) 그려짐, 끄면 사라짐', h0 !== h1 && h2 === h0, `${h0} ${h1} ${h2}`);
+check(
+  '분대 미리보기(병과 5종·쓰러짐·업기·HP 막대) 그려짐, 끄면 사라짐',
+  cycle !== null && cycle.on !== cycle.off1,
+  JSON.stringify(cycle),
+);
+await setPreview(true);
 await shot('0-squad');
 await page.evaluate(() => window.__sl.baseMock());
 await page.waitForSelector('.base-screen:not(.hidden)');
