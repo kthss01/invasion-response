@@ -223,6 +223,23 @@ export function lootKindOf(key: string): LootKind | null {
   return (LOOT_KINDS as readonly string[]).includes(key) ? (key as LootKind) : null;
 }
 
+/**
+ * 능력 효과 표시 (분대 능력 07, 시뮬레이션 squadFx·Enemy.fx). 모두 표시 전용.
+ * 연막 = 회색 뭉게구름, 불길 = 주황 혀, 보호 장막 = 하늘색 육각 거품, 전투 처치 가속 = 노란 잔상,
+ * 적 상태: 표적 지정 = 붉은 꺾쇠, 부식 = 녹색 방울, 감속 = 파란 고리.
+ */
+export const ABILITY_FX = {
+  smoke: { light: '#b8bcc0', mid: '#8a9096', dark: '#5c6268', alpha: 0.55, puffs: 9 },
+  fire: { core: '#ffe07a', mid: '#ff9a3a', edge: '#d8452a', scorch: 'rgba(18, 10, 6, 0.35)', tongues: 14 },
+  shelter: { rgb: '127, 212, 255', ring: 18 },
+  care: { color: '#ffd84a' },
+  mark: { color: '#ff4a4a' },
+  corrode: { color: '#8ef05a', dark: '#3f8a2a' },
+  slow: { color: '#7fbcff' },
+  /** 끝나기 전 이 시간(초)부터 깜박여 곧 사라짐을 알린다 */
+  fadeSec: 1,
+};
+
 /** 대원 표시물 크기 (월드 단위) */
 export const SOLDIER_FX = {
   hpBarW: 26,

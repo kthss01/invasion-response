@@ -264,6 +264,23 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - app.ts 흐름(타이틀 → 기지 → 지휘소 → 출격 → 런 → 디브리핑 → 기지)은 chapter-system 세션이 맡는다.
 - ![실제 캠페인 지휘실](img/2026-12-18-squad-c/campaign-hub.png)
 
+### 능력 효과 표시 (A·squad-hud 요청, 2026-12-19)
+
+`src/presentation/abilityFxView.ts`는 읽기 전용이고, 애니메이션은 시뮬레이션 시간을 따라 일시정지 중에는 멈춘다. 색·수치는 `ABILITY_FX`(visuals.ts)에 있다.
+
+- **불길(squadFx.fires)**: 적보다 아래에 그린다. 그을린 바닥, 가장자리 불씨 고리(피해가 들어가는 순간 밝아짐), 흔들리는 불꽃 혀 14개로 그린다.
+- **적 상태(Enemy.fx)**: 적 바로 위에 그린다.
+  - 감속(slowLeft): 발밑에 파란 끊긴 고리.
+  - 부식(corrodeLeft): 떨어지는 녹색 방울 3개와 몸 둘레 거품.
+  - 표적 지정(markLeft): 붉은 꺾쇠 4개가 조였다 풀리고, 머리 위에 마름모가 뜬다.
+- **대원 위 효과**:
+  - 연막(smokes): 회색 뭉게구름이 천천히 돈다. 짙은 연막(감소율 0.5 이상)은 더 진하게 그린다.
+  - 보호 장막(shelterLeft): 활동 중인 대원마다 하늘색 육각 거품과 반짝임.
+  - 전투 처치 가속(careLeft): 움직이는 대원 뒤에 노란 잔상.
+- 효과가 끝나기 1초 전부터 깜박인다.
+- 성능(perf.mjs): 렌더 p95는 일반 1.0ms, 스트레스 1.1ms, 확장 1.2ms이고 끊긴 프레임은 0이다. 이 측정에서는 능력 효과가 거의 나오지 않으므로, 효과가 많을 때의 비용은 따로 재지 않았다.
+- ![능력 효과](img/2026-12-18-squad-c/ability-fx.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

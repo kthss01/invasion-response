@@ -14,6 +14,7 @@ import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } f
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
 import { updateSquadPoses } from './squadPoseDraw';
 import { drawLootDrops, type LootDropView } from './lootView';
+import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
 
 const TILE = GROUND.tile;
 
@@ -405,9 +406,12 @@ export class Renderer {
       if (this.squad) drawSquadGround(ctx, this.squad);
       if (this.lootDrops && this.lootDrops.length > 0) drawLootDrops(ctx, this.spritesEnabled ? this.sprites : null, this.lootDrops, at);
       drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
+      const inView = (x: number, y: number, m: number): boolean => this.inView(state, x, y, m);
+      drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);
       this.drawEnemies(state, at);
+      drawEnemyStatusFx(ctx, state, at, inView); // 감속·부식·표적 지정
       this.drawRings();
       this.drawProjectiles(state);
       drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트·목표 화살표 (objectiveView.ts)
@@ -415,6 +419,7 @@ export class Renderer {
       if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
+      drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
       this.drawBursts();
       if (this.heals.length > 0) this.drawHeals();
       this.drawSparks();
