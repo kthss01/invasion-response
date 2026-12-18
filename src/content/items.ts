@@ -18,6 +18,8 @@ export interface ItemEffect {
   aim?: number;
   /** 사거리 배율 */
   rangeMul?: number;
+  /** 기동력 가산 (wu/s). 무거운 방어구는 음수 (설계 3.3: 방어구 무게) */
+  mobility?: number;
   /** 작전당 사용 횟수 (소모형 장비) */
   uses?: number;
 }
@@ -71,11 +73,11 @@ export const ITEMS: readonly ItemDef[] = [
   },
   {
     id: 'armor_reinforced', slot: 'armor', name: '강화 방호복', description: '최대 HP와 피해 감소 증가',
-    craftCost: { sample: 10, alloy: 15 }, research: 'research_reinforced_armor', effect: { maxHp: 20, damageReduction: 0.1 },
+    craftCost: { sample: 10, alloy: 15 }, research: 'research_reinforced_armor', effect: { maxHp: 20, damageReduction: 0.1, mobility: -5 },
   },
   {
     id: 'armor_alloy', slot: 'armor', name: '외계 합금 장갑', description: '외계 합금으로 만든 중장갑',
-    craftCost: { alloy: 30, core: 1 }, research: 'research_alloy_armor', effect: { maxHp: 40, damageReduction: 0.2 },
+    craftCost: { alloy: 30, core: 1 }, research: 'research_alloy_armor', effect: { maxHp: 40, damageReduction: 0.2, mobility: -10 },
   },
   // 소형 장비 (1칸)
   {

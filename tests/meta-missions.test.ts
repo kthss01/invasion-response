@@ -1,7 +1,7 @@
 // 미션 목록, 출격(RunLaunch), 작전 결과 반영(경험치·부상·전사·자원·위협도·스토리·연구).
 import { describe, expect, it } from 'vitest';
 import { RANK_XP } from '../src/content/classes';
-import { STORY_MISSIONS, THREAT } from '../src/content/missions';
+import { STORY_MISSIONS, THREAT, findRegionByName } from '../src/content/missions';
 import type { MissionReport, SoldierRunResult } from '../src/squad/contract';
 import {
   MISSION_XP,
@@ -53,6 +53,16 @@ describe('작전실: 미션 선택', () => {
     expect(r.launch.mission).toEqual(chosen);
     expect(r.launch.threat).toBe(ignoredThreat);
     expect(r.launch.squad.map((s) => s.id)).toEqual(squadOf(c));
+  });
+
+  it('일반 미션은 3개, 서로 다른 권역의 지역에서 뜬다', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const generals = newCampaign(seed).missions.filter((m) => !m.story);
+      expect(generals).toHaveLength(3);
+      const areas = generals.map((m) => findRegionByName(m.region)?.area);
+      expect(areas.every((x) => x !== undefined)).toBe(true);
+      expect(new Set(areas).size).toBe(3);
+    }
   });
 
   it('스토리 미션을 고르면 일반 미션은 남고 위협도는 그대로', () => {
@@ -209,6 +219,16 @@ describe('작전 결과 반영', () => {
     const [a] = c.activeMission!.squadIds;
     c = ok(applyMissionReport(c, report(c, 'success', { [a]: { shotsFired: 10, shotsHit: 99 } }))).campaign;
     expect(c.roster.find((s) => s.id === a)).toMatchObject({ shotsFired: 10, shotsHit: 10 });
+  });
+
+  it('훈련 과제: 부상 기간 단축, 처치 경험치 상한 증가', () => {
+    let c = newCampaign(76);
+    c.training = ['training_field_rehab', 'training_after_action'];
+    c = launchStory(c).campaign;
+    const [a, b] = c.activeMission!.squadIds;
+    const r = ok(applyMissionReport(c, report(c, 'success', { [a]: { kills: 200 }, [b]: { outcome: 'wounded', downedCount: 2 } })));
+    expect(r.debrief.xpGained[a]).toBe(MISSION_XP.killCap + 20 + MISSION_XP.bonus.success);
+    expect(r.debrief.wounded).toEqual([{ soldierId: b, missions: 2 }]); // 1 + 2 - 1
   });
 
   it('일반 미션을 다 쓰면 새 일반 미션이 생긴다', () => {

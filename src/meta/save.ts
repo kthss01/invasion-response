@@ -6,13 +6,13 @@
 import { ABILITIES, MAX_RANK } from '../content/classes';
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT } from '../content/missions';
-import { findResearch } from '../content/research';
-import type { ClassId, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
+import { findResearch, findTraining } from '../content/research';
+import type { ClassId, InterceptorRecord, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS } from './campaign';
 import type { CampaignState, MemorialEntry, MissionLogEntry } from './types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-1';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -20,8 +20,9 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-export interface SaveFileV1 {
-  schemaVersion: 1;
+/** 현재 저장 형식 (schemaVersion 2: 장교 훈련 과제 training, 요격기 명단 interceptors 추가) */
+export interface SaveFile {
+  schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
   /** ISO 시각. 저장 어댑터가 만든다(게임 규칙 시간이 아니다). */
   updatedAt: string;
@@ -39,13 +40,16 @@ type Json = Record<string, unknown>;
 
 /**
  * 마이그레이션 표: MIGRATIONS[n] 은 schemaVersion n 데이터를 n+1 로 바꾸는 순수 함수다.
- * 현재 첫 형식(1)이라 비어 있다. 형식을 바꿀 때 SCHEMA_VERSION 을 올리고 여기에 n → n+1 을 추가한다.
- * 예: MIGRATIONS[1] = (v1) => ({ ...v1, schemaVersion: 2, campaign: { ...(v1.campaign as Json), newField: 0 } })
+ * 형식을 바꿀 때 SCHEMA_VERSION 을 올리고 여기에 n → n+1 을 추가한다. 입력은 바꾸지 않는다.
+ * 전략층(기지 시설·자금·위성·지역 공포)과 연구 확장(과학자·해부·심문)도 이 방식으로 필드를 더한다.
  */
-export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {};
+export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
+  // 1 → 2: 장교 훈련 과제(training)와 요격기 명단 자리(interceptors) 추가
+  1: (v1) => ({ ...v1, schemaVersion: 2, campaign: { ...(v1.campaign as Json), training: [], interceptors: [] } }),
+};
 
 export function serializeSave(campaign: CampaignState, updatedAt: string): string {
-  const file: SaveFileV1 = { schemaVersion: SCHEMA_VERSION, contentVersion: CONTENT_VERSION, updatedAt, campaign };
+  const file: SaveFile = { schemaVersion: SCHEMA_VERSION, contentVersion: CONTENT_VERSION, updatedAt, campaign };
   return JSON.stringify(file);
 }
 
@@ -166,6 +170,25 @@ function validateOffer(v: unknown, path: string): MissionOffer {
   return offer;
 }
 
+function validateInterceptor(v: unknown, path: string): InterceptorRecord {
+  const o = obj(v, path);
+  return {
+    id: str(o.id, `${path}.id`),
+    name: str(o.name, `${path}.name`),
+    hullType: str(o.hullType, `${path}.hullType`),
+    hull: num(o.hull, `${path}.hull`),
+    hullMax: num(o.hullMax, `${path}.hullMax`),
+    speed: num(o.speed, `${path}.speed`),
+    agility: num(o.agility, `${path}.agility`),
+    weaponPart: str(o.weaponPart, `${path}.weaponPart`),
+    moduleParts: strArr(o.moduleParts, `${path}.moduleParts`),
+    kills: count(o.kills, `${path}.kills`),
+    sorties: count(o.sorties, `${path}.sorties`),
+    status: oneOf(o.status, ['ready', 'repairing', 'rearming'] as const, `${path}.status`),
+    repairDays: count(o.repairDays, `${path}.repairDays`),
+  };
+}
+
 /** 저장된 캠페인을 검증하고, 알 수 없는 콘텐츠 ID 는 격리해 고친 복사본을 돌려준다. 고친 내용은 repaired 에 적는다. */
 export function validateCampaign(v: unknown, repaired: string[] = []): CampaignState {
   const o = obj(v, 'campaign');
@@ -181,6 +204,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     inventory: {},
     research: { completed: [], active: null },
     squadSize: count(o.squadSize, 'squadSize'),
+    training: [],
+    interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
     threat: count(o.threat, 'threat'),
     storyProgress: count(o.storyProgress, 'storyProgress'),
     missions: [],
@@ -310,6 +335,15 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     const squadIds = strArr(a.squadIds, 'activeMission.squadIds');
     if (squadIds.length === 0 || !squadIds.every((id) => seen.has(id))) fail('activeMission.squadIds');
     c.activeMission = { offer: validateOffer(a.offer, 'activeMission.offer'), squadIds };
+  }
+
+  for (const id of strArr(o.training, 'training')) {
+    if (findTraining(id)) {
+      if (!c.training.includes(id)) c.training.push(id);
+    } else {
+      quarantine(c, `training:${id}`);
+      repaired.push(`알 수 없는 훈련 과제 ${id} 격리`);
+    }
   }
 
   c.log = arr(o.log, 'log').map((raw, i): MissionLogEntry => {

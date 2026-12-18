@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BACKUP_KEY,
+  MIGRATIONS,
   SAVE_KEY,
   SCHEMA_VERSION,
   applyMissionReport,
@@ -105,28 +106,63 @@ describe('저장 형식', () => {
     expect(parseSave(serializeSave(ghost, NOW)).status).toBe('invalid');
   });
 
-  it('마이그레이션: 옛 버전 데이터를 순서대로 올린다, 경로가 없으면 손상', () => {
+  it('마이그레이션 1 → 2: 훈련 과제·요격기 명단 자리를 추가한다', () => {
     const c = newCampaign(5);
-    // 가상의 상황: 현재 형식이 2이고, 옛 형식 1에서는 위협도 필드 이름이 danger 였다고 가정한다
+    const v1: Record<string, unknown> = { ...fileOf(c), schemaVersion: 1 };
+    const camp = v1.campaign as Record<string, unknown>;
+    delete camp.training;
+    delete camp.interceptors;
+    const r = parseSave(JSON.stringify(v1));
+    expect(r.status).toBe('success');
+    if (r.status === 'success') {
+      expect(r.migratedFrom).toBe(1);
+      expect(r.campaign).toEqual(c);
+      expect(r.campaign.training).toEqual([]);
+      expect(r.campaign.interceptors).toEqual([]);
+    }
+    expect(SCHEMA_VERSION).toBe(2);
+  });
+
+  it('마이그레이션은 순서대로 이어지고, 경로가 없으면 손상', () => {
+    const c = newCampaign(5);
+    // 가상의 다음 형식 3: 위협도 필드 이름이 danger 였던 형식 2를 고친다고 가정한다
     const old = fileOf(c);
     const camp = old.campaign as Record<string, unknown>;
     camp.danger = camp.threat;
     delete camp.threat;
     const migrations = {
-      1: (d: Record<string, unknown>) => {
+      ...MIGRATIONS,
+      2: (d: Record<string, unknown>) => {
         const { danger, ...rest } = d.campaign as Record<string, unknown>;
-        return { ...d, schemaVersion: 2, campaign: { ...rest, threat: danger } };
+        return { ...d, schemaVersion: 3, campaign: { ...rest, threat: danger } };
       },
     };
-    const r = parseSave(JSON.stringify(old), migrations, 2);
-    expect(r.status).toBe('success');
-    if (r.status === 'success') {
-      expect(r.migratedFrom).toBe(1);
-      expect(r.campaign).toEqual(c);
-    }
-    expect(parseSave(JSON.stringify(old), {}, 2).status).toBe('invalid'); // 경로 없음
+    const r = parseSave(JSON.stringify(old), migrations, 3);
+    expect(r.status === 'success' && r.campaign).toEqual(c);
+    // 형식 1에서 3까지 두 단계를 차례로 거친다
+    const v1 = { ...old, schemaVersion: 1, campaign: { ...camp } };
+    delete (v1.campaign as Record<string, unknown>).training;
+    delete (v1.campaign as Record<string, unknown>).interceptors;
+    const r1 = parseSave(JSON.stringify(v1), migrations, 3);
+    expect(r1.status === 'success' && r1.migratedFrom).toBe(1);
+    expect(parseSave(JSON.stringify(old), MIGRATIONS, 3).status).toBe('invalid'); // 2 → 3 경로 없음
     expect(parseSave(JSON.stringify(old)).status).toBe('invalid'); // 마이그레이션 없이 현재 검증에 걸림
     expect(parseSave(JSON.stringify({ ...old, schemaVersion: 0 })).status).toBe('invalid');
+  });
+
+  it('요격기 명단과 훈련 과제도 저장·검증된다', () => {
+    const c = newCampaign(8);
+    c.training = ['training_field_rehab', 'training_removed'];
+    c.interceptors = [{ id: 'i1', name: '매-1', hullType: 'hull_basic', hull: 80, hullMax: 100, speed: 300, agility: 50, weaponPart: 'part_cannon', moduleParts: [], kills: 2, sorties: 3, status: 'repairing', repairDays: 2 }];
+    const r = parseSave(serializeSave(c, NOW));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect(r.campaign.interceptors).toEqual(c.interceptors);
+    expect(r.campaign.training).toEqual(['training_field_rehab']);
+    expect(r.campaign.quarantine['training:training_removed']).toBe(1);
+    const bad = structuredClone(c);
+    (bad.interceptors[0] as { status: string }).status = 'flying';
+    expect(parseSave(serializeSave(bad, NOW)).status).toBe('invalid');
   });
 
   it('알 수 없는 장비·연구·능력 ID 는 지우지 않고 격리한다', () => {

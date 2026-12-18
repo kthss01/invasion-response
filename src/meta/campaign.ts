@@ -1,13 +1,15 @@
 // 캠페인 생성, 자원, 명단(신병 모집·해고), 출격 대원 변환.
 // 규칙 함수는 입력 캠페인을 바꾸지 않고 복사본을 돌려준다(MetaResult).
-import { RECRUIT, RECRUIT_STATS } from '../content/classes';
-import { DEFAULT_ARMOR, STARTING_INVENTORY, weaponStockItem } from '../content/items';
+import { RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
+import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem, weaponStockItem } from '../content/items';
 import type { Cost } from '../content/items';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
-import { STARTING_MATERIALS } from '../content/research';
-import type { DeployedSoldier, MaterialId, SoldierRecord } from '../squad/contract';
-import { SQUAD_SIZE } from '../squad/contract';
+import { STARTING_MATERIALS, findTraining } from '../content/research';
+import type { TrainingEffect } from '../content/research';
+import type { DeployedSoldier, MaterialId, RankIndex, SoldierRecord } from '../squad/contract';
+import { OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
+import { promoteIfReady } from './promotion';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult } from './types';
 
@@ -31,6 +33,8 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     inventory: { ...STARTING_INVENTORY },
     research: { completed: [], active: null },
     squadSize: SQUAD_SIZE.initial,
+    training: [],
+    interceptors: [],
     threat: 0,
     storyProgress: 0,
     missions: [],
@@ -87,6 +91,11 @@ export function recruit(campaign: CampaignState): MetaResult<{ soldier: SoldierR
   const c = structuredClone(campaign);
   pay(c, RECRUIT.cost);
   const soldier = createRecruit(c);
+  if (trainingEffects(c).recruitRank1) {
+    // 선발 입대 과정: 일병 경험치로 입대해 바로 첫 진급(병과 배정·기본 능력)을 거친다
+    soldier.xp = RANK_XP[1];
+    promoteIfReady(c, soldier, 1);
+  }
   c.roster.push(soldier);
   return { ok: true, campaign: c, soldier: structuredClone(soldier) };
 }
@@ -123,6 +132,59 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
   };
   if (s.nickname !== undefined) d.nickname = s.nickname;
   return d;
+}
+
+/** 이수한 훈련 과제 효과 합계 */
+export function trainingEffects(c: CampaignState): Required<TrainingEffect> {
+  const out: Required<TrainingEffect> = { recruitRank1: false, woundReduction: 0, killXpCapBonus: 0 };
+  for (const id of c.training) {
+    const e = findTraining(id)?.effect;
+    if (!e) continue;
+    out.recruitRank1 ||= e.recruitRank1 ?? false;
+    out.woundReduction += e.woundReduction ?? 0;
+    out.killXpCapBonus += e.killXpCapBonus ?? 0;
+  }
+  return out;
+}
+
+/** 장비를 반영한 능력치 (표시용) */
+export interface EffectiveStats {
+  aim: number;
+  maxHp: number;
+  mobility: number;
+  will: number;
+  /** 받는 피해 감소(%) = 기본 방어 + 방어구 피해 감소 × 100 */
+  defense: number;
+}
+
+/**
+ * 대원 기록 + 장착 장비(방어구·소형 장비 effect) = 실효 능력치. 병영·출격 준비 화면 표시용이다.
+ * 런에 넘기는 DeployedSoldier 는 기본 능력치이고, 시뮬레이션이 loadout 의 장비 효과를 직접 더한다(이중 적용 방지).
+ */
+export function effectiveStats(s: SoldierRecord): EffectiveStats {
+  const out: EffectiveStats = { aim: s.aim, maxHp: s.maxHp, mobility: s.mobility, will: s.will, defense: s.defense };
+  for (const id of [s.loadout.armor, ...s.loadout.items]) {
+    const e = findItem(id)?.effect;
+    if (!e) continue;
+    out.aim += e.aim ?? 0;
+    out.maxHp += e.maxHp ?? 0;
+    out.mobility += e.mobility ?? 0;
+    out.defense += Math.round((e.damageReduction ?? 0) * 100);
+  }
+  out.aim = Math.min(STAT_CAP.aim, out.aim);
+  return out;
+}
+
+/**
+ * 분대장: 출격 분대에서 계급이 가장 높은 장교(소위 이상). 같은 계급이면 앞 순서. 장교가 없으면 null (설계 3.2).
+ * 지휘 보너스 수치와 적용은 시뮬레이션 몫이다.
+ */
+export function squadLeader<T extends { rank: RankIndex }>(squad: readonly T[]): T | null {
+  let best: T | null = null;
+  for (const s of squad) {
+    if (s.rank >= OFFICER_MIN_RANK && (!best || s.rank > best.rank)) best = s;
+  }
+  return best;
 }
 
 export function canAfford(c: CampaignState, cost: Cost): boolean {

@@ -2,8 +2,9 @@
 import { rankName } from '../content/classes';
 import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem, weaponStockItem } from '../content/items';
 import type { Cost, ItemDef } from '../content/items';
-import { RESEARCH, SQUAD_SIZE_UPGRADES, findResearch } from '../content/research';
-import type { ResearchDef, SquadSizeUpgradeDef } from '../content/research';
+import { RESEARCH, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findResearch, findTraining } from '../content/research';
+import type { ResearchDef, SquadSizeUpgradeDef, TrainingProjectDef } from '../content/research';
+import type { RankIndex } from '../squad/contract';
 import type { WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS, addStock, canAfford, pay } from './campaign';
@@ -199,7 +200,7 @@ export function nextSquadUpgrade(c: CampaignState): SquadSizeUpgradeDef | null {
 
 /** 확장 조건(계급)을 만족하는가 */
 export function squadUpgradeRankMet(c: CampaignState, u: SquadSizeUpgradeDef): boolean {
-  return c.roster.some((s) => s.rank >= u.minRank);
+  return hasRank(c, u.minRank);
 }
 
 export function upgradeSquadSize(campaign: CampaignState): MetaResult<{ size: number }> {
@@ -212,6 +213,36 @@ export function upgradeSquadSize(campaign: CampaignState): MetaResult<{ size: nu
   pay(c, u.cost);
   c.squadSize = u.size;
   return { ok: true, campaign: c, size: u.size };
+}
+
+/** 명단에 이 계급 이상의 대원이 있는가 */
+export function hasRank(c: CampaignState, minRank: RankIndex): boolean {
+  return c.roster.some((s) => s.rank >= minRank);
+}
+
+// ─── 장교 훈련 과제 ───────────────────────────────────────
+
+export type TrainingState = 'done' | 'available' | 'locked';
+
+/** 훈련 시설 과제 목록 (locked = 장교 계급 조건 미충족) */
+export function listTraining(c: CampaignState): { def: TrainingProjectDef; state: TrainingState }[] {
+  return TRAINING_PROJECTS.map((def) => ({
+    def,
+    state: c.training.includes(def.id) ? 'done' : hasRank(c, def.minRank) ? 'available' : 'locked',
+  }));
+}
+
+/** 훈련 과제 이수: 자원 + 장교 계급 조건. 즉시 효과가 생기고 캠페인 끝까지 유지된다 */
+export function purchaseTraining(campaign: CampaignState, trainingId: string): MetaResult {
+  const def = findTraining(trainingId);
+  if (!def) return { ok: false, error: 'unknown_item' };
+  if (campaign.training.includes(def.id)) return { ok: false, error: 'training_done' };
+  if (!hasRank(campaign, def.minRank)) return { ok: false, error: 'rank_requirement' };
+  if (!canAfford(campaign, def.cost)) return { ok: false, error: 'not_enough_materials' };
+  const c = structuredClone(campaign);
+  pay(c, def.cost);
+  c.training.push(def.id);
+  return { ok: true, campaign: c };
 }
 
 /** 표시용: 분대 확장 조건 계급 이름 */

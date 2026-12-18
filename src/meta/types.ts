@@ -2,6 +2,7 @@
 // 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
 import type {
   ClassId,
+  InterceptorRecord,
   MaterialId,
   MissionOffer,
   MissionReport,
@@ -66,6 +67,13 @@ export interface CampaignState {
   research: { completed: string[]; active: ResearchProgress | null };
   /** 출격 가능한 분대 인원 (4 → 5 → 6) */
   squadSize: number;
+  /** 이수한 장교 훈련 과제 ID (research.ts 의 TRAINING_PROJECTS) */
+  training: string[];
+  /**
+   * 요격기 명단. 공통 계약의 InterceptorRecord 를 담을 자리만 두었다(저장 형식 2).
+   * 요격 공중전·격납고 규칙은 전략층 설계(docs/design/04-strategy-layer.md) 이후에 채운다. 지금은 항상 빈 배열이다.
+   */
+  interceptors: InterceptorRecord[];
   threat: number;
   /** 성공한 스토리 챕터 수 (0~7) */
   storyProgress: number;
@@ -96,6 +104,7 @@ export type MetaError =
   | 'invalid_slot_index'
   | 'research_busy'
   | 'research_done'
+  | 'training_done'
   | 'squad_size_max'
   | 'rank_requirement'
   | 'unknown_mission'
@@ -121,6 +130,7 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   invalid_slot_index: '없는 장비 칸입니다.',
   research_busy: '이미 다른 연구를 진행 중입니다.',
   research_done: '이미 완료한 연구입니다.',
+  training_done: '이미 이수한 훈련 과제입니다.',
   squad_size_max: '분대가 이미 최대 인원입니다.',
   rank_requirement: '필요한 계급의 대원이 없습니다.',
   unknown_mission: '미션을 찾을 수 없습니다.',

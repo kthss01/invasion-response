@@ -19,8 +19,19 @@ export type {
 export { META_ERROR_TEXT } from './types';
 
 // 캠페인·명단
-export { newCampaign, recruit, dismissSoldier, findSoldier, toDeployed, canAfford, MATERIAL_IDS } from './campaign';
-export type { NewCampaignOptions } from './campaign';
+export {
+  newCampaign,
+  recruit,
+  dismissSoldier,
+  findSoldier,
+  toDeployed,
+  canAfford,
+  effectiveStats,
+  squadLeader,
+  trainingEffects,
+  MATERIAL_IDS,
+} from './campaign';
+export type { EffectiveStats, NewCampaignOptions } from './campaign';
 
 // 진급
 export {
@@ -47,8 +58,11 @@ export {
   nextSquadUpgrade,
   squadUpgradeRankMet,
   squadUpgradeRankName,
+  listTraining,
+  purchaseTraining,
+  hasRank,
 } from './equipment';
-export type { EquipSlot, ResearchState } from './equipment';
+export type { EquipSlot, ResearchState, TrainingState } from './equipment';
 
 // 미션
 export {
@@ -64,7 +78,7 @@ export {
 
 // 저장
 export { SCHEMA_VERSION, CONTENT_VERSION, SAVE_KEY, BACKUP_KEY, MIGRATIONS, parseSave, serializeSave, validateCampaign } from './save';
-export type { LoadResult, SaveFileV1 } from './save';
+export type { LoadResult, SaveFile } from './save';
 export { createCampaignSavePort } from './storage';
 export type { CampaignSavePort, SaveResult, SavePortOptions, StorageLike } from './storage';
 

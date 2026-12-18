@@ -38,8 +38,8 @@ export function storyMissionPlayable(def: StoryMissionDef): boolean {
 
 /** 일반 미션 생성 규칙 [잠정] */
 export const GENERAL_MISSIONS = {
-  /** 한 번에 뜨는 일반 미션 수 [최소, 최대] */
-  count: [2, 3] as const,
+  /** 한 번에 뜨는 일반 미션 수 [최소, 최대]. 원작은 보통 세 곳에서 동시에 뜬다(설계 1·8절) */
+  count: [3, 3] as const,
   /** 난이도별 보상 (종류별 기본값 × 난이도) */
   rewardsPerDifficulty: {
     recover: { sample: 15, alloy: 5 },
@@ -76,11 +76,52 @@ export const THREAT = {
   display: 10,
 } as const;
 
-export const MISSION_REGIONS: readonly string[] = [
-  '북부 항만 구역', '외곽 정유 단지', '폐쇄된 철도 조차장', '산간 송신소', '강변 물류 창고',
-  '구시가지 시장', '농업 연구 단지', '고속도로 휴게소', '지하철 차량 기지', '해안 방풍림',
-  '댐 관리 구역', '공단 배수장', '대학 연구동', '항공 정비창', '폐광 입구',
+/**
+ * 일반 미션 지역과 권역 [잠정, 자체 가상 지명].
+ * 원작은 나라별 공포와 대륙 단위 전파(고르지 않은 곳 +2, 같은 대륙 +1, 고른 곳 감소)가 있다(설계 8절).
+ * 지금은 단일 위협도만 쓰지만, 전략층(docs/design/04-strategy-layer.md)이 지역 공포를 도입할 때
+ * 지역 id·권역 id 를 그대로 쓸 수 있도록 데이터를 이 구조로 둔다. 일반 미션은 서로 다른 권역에서 뜬다.
+ */
+export interface AreaDef {
+  id: string;
+  name: string;
+}
+
+export interface RegionDef {
+  id: string;
+  name: string;
+  area: string;
+}
+
+export const AREAS: readonly AreaDef[] = [
+  { id: 'area_north', name: '북부 권역' },
+  { id: 'area_coast', name: '해안 권역' },
+  { id: 'area_metro', name: '도심 권역' },
+  { id: 'area_inland', name: '내륙 권역' },
 ];
+
+export const REGIONS: readonly RegionDef[] = [
+  { id: 'north_harbor', name: '북부 항만 구역', area: 'area_north' },
+  { id: 'north_dam', name: '댐 관리 구역', area: 'area_north' },
+  { id: 'north_mine', name: '폐광 입구', area: 'area_north' },
+  { id: 'north_relay', name: '산간 송신소', area: 'area_north' },
+  { id: 'coast_refinery', name: '외곽 정유 단지', area: 'area_coast' },
+  { id: 'coast_windbreak', name: '해안 방풍림', area: 'area_coast' },
+  { id: 'coast_hangar', name: '항공 정비창', area: 'area_coast' },
+  { id: 'coast_warehouse', name: '강변 물류 창고', area: 'area_coast' },
+  { id: 'metro_market', name: '구시가지 시장', area: 'area_metro' },
+  { id: 'metro_depot', name: '지하철 차량 기지', area: 'area_metro' },
+  { id: 'metro_campus', name: '대학 연구동', area: 'area_metro' },
+  { id: 'inland_railyard', name: '폐쇄된 철도 조차장', area: 'area_inland' },
+  { id: 'inland_agri', name: '농업 연구 단지', area: 'area_inland' },
+  { id: 'inland_rest_stop', name: '고속도로 휴게소', area: 'area_inland' },
+  { id: 'inland_pump', name: '공단 배수장', area: 'area_inland' },
+];
+
+/** MissionOffer.region(표시명)으로 지역 찾기. 스토리 미션 지역은 목록에 없다. */
+export function findRegionByName(name: string): RegionDef | undefined {
+  return REGIONS.find((r) => r.name === name);
+}
 
 /** 작전명 = 앞말 + 뒷말 + "작전". 예: "잿빛 등대 작전" */
 export const OPERATION_NAME_PARTS = {

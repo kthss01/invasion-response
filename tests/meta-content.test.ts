@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, abilityOptions } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
-import { ARTIFACT_REWARDS, MISSION_REGIONS, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
+import { AREAS, ARTIFACT_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../src/content/names';
-import { RESEARCH, SQUAD_SIZE_UPGRADES, findResearch } from '../src/content/research';
+import { RESEARCH, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findResearch } from '../src/content/research';
 import { CHAPTERS } from '../src/content/chapters';
 import { OFFICER_MIN_RANK, SQUAD_SIZE, type RankIndex } from '../src/squad/contract';
 
@@ -102,6 +102,15 @@ describe('연구·훈련 시설', () => {
     }
   });
 
+  it('장교 훈련 과제: ID 고유, 장교 계급 조건, 효과가 있다', () => {
+    expect(new Set(TRAINING_PROJECTS.map((t) => t.id)).size).toBe(TRAINING_PROJECTS.length);
+    for (const t of TRAINING_PROJECTS) {
+      expect(t.id).toMatch(SNAKE);
+      expect(t.minRank).toBeGreaterThanOrEqual(OFFICER_MIN_RANK);
+      expect(Object.keys(t.effect).length).toBeGreaterThan(0);
+    }
+  });
+
   it('분대 확장은 4 → 5 → 6, 장교 계급 조건', () => {
     expect(SQUAD_SIZE_UPGRADES.map((u) => u.size)).toEqual([5, 6]);
     SQUAD_SIZE_UPGRADES.forEach((u) => expect(u.minRank).toBeGreaterThanOrEqual(OFFICER_MIN_RANK));
@@ -129,8 +138,15 @@ describe('미션·이름', () => {
   });
 
   it('지역·이름 목록이 충분하고 중복이 없다', () => {
-    expect(new Set(MISSION_REGIONS).size).toBe(MISSION_REGIONS.length);
-    expect(MISSION_REGIONS.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(REGIONS.map((r) => r.id)).size).toBe(REGIONS.length);
+    expect(new Set(REGIONS.map((r) => r.name)).size).toBe(REGIONS.length);
+    REGIONS.forEach((r) => {
+      expect(r.id).toMatch(SNAKE);
+      expect(AREAS.some((a) => a.id === r.area)).toBe(true);
+      expect(findRegionByName(r.name)).toBe(r);
+    });
+    // 일반 미션은 서로 다른 권역에서 뜨므로 권역 수가 미션 수 이상이어야 한다
+    expect(AREAS.length).toBeGreaterThanOrEqual(GENERAL_MISSIONS.count[1]);
     expect(new Set(FAMILY_NAMES).size).toBe(FAMILY_NAMES.length);
     expect(new Set(GIVEN_NAMES).size).toBe(GIVEN_NAMES.length);
     expect(FAMILY_NAMES.length * GIVEN_NAMES.length).toBeGreaterThan(500);

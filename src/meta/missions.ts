@@ -1,9 +1,10 @@
 // 작전실: 미션 목록 생성, 출격(chooseMission → RunLaunch), 작전 결과 반영(applyMissionReport).
 import { isOfficerRank } from '../content/classes';
 import {
+  AREAS,
   ARTIFACT_REWARDS,
   GENERAL_MISSIONS,
-  MISSION_REGIONS,
+  REGIONS,
   OPERATION_NAME_PARTS,
   STORY_CHAPTER_COUNT,
   STORY_MISSIONS,
@@ -13,7 +14,7 @@ import {
 import type { StoryMissionDef } from '../content/missions';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { SUPPORTED_MISSION_KINDS } from '../squad/contract';
-import { MATERIAL_IDS, addStock, countedLoadoutItems, gain, toDeployed } from './campaign';
+import { MATERIAL_IDS, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
 import { advanceResearch } from './equipment';
 import { MISSION_XP, promoteIfReady } from './promotion';
 import { nextRng, pick, randInt } from './random';
@@ -78,13 +79,13 @@ function randSeed(rng: Rng): number {
   return Math.floor(rng.next() * 4294967296) >>> 0;
 }
 
-/** 일반 미션 2~3개. 종류는 SUPPORTED_MISSION_KINDS 안에서 되도록 겹치지 않게, 지역은 겹치지 않게 고른다. */
+/** 일반 미션(기본 3개). 종류는 SUPPORTED_MISSION_KINDS 안에서 되도록 겹치지 않게, 지역은 서로 다른 권역에서 고른다. */
 export function generateGeneralMissions(c: CampaignState): MissionOffer[] {
   const rng = nextRng(c);
   const [min, max] = GENERAL_MISSIONS.count;
   const count = randInt(rng, min, max);
   const kinds = rng.shuffle(SUPPORTED_MISSION_KINDS);
-  const regions = rng.shuffle(MISSION_REGIONS);
+  const areas = rng.shuffle(AREAS);
   const out: MissionOffer[] = [];
   for (let i = 0; i < count; i++) {
     const kind = kinds[i % kinds.length];
@@ -93,7 +94,7 @@ export function generateGeneralMissions(c: CampaignState): MissionOffer[] {
       id: `op_${c.nextMissionSerial}`,
       kind,
       title: `${pick(rng, OPERATION_NAME_PARTS.first)} ${pick(rng, OPERATION_NAME_PARTS.second)} 작전`,
-      region: regions[i % regions.length],
+      region: pickRegion(rng, areas[i % areas.length].id, out),
       difficulty,
       story: false,
       rewards: generalRewards(kind, difficulty),
@@ -103,6 +104,13 @@ export function generateGeneralMissions(c: CampaignState): MissionOffer[] {
     c.nextMissionSerial += 1;
   }
   return out;
+}
+
+/** 권역 안에서 아직 쓰지 않은 지역 하나 (권역이 다 찼으면 전체에서 고른다) */
+function pickRegion(rng: Rng, area: string, used: readonly MissionOffer[]): string {
+  const free = REGIONS.filter((r) => !used.some((m) => m.region === r.name));
+  const inArea = free.filter((r) => r.area === area);
+  return pick(rng, inArea.length > 0 ? inArea : free).name;
 }
 
 /** 일반 미션 난이도 [잠정]: 스토리 진행 3챕터마다 +1, 30% 확률 +1, 위협도 6 이상이면 +1 (1~3) */
@@ -189,8 +197,9 @@ function cleanCount(n: number): number {
   return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 }
 
-export function woundDuration(r: SoldierRunResult): number {
-  const raw = 1 + cleanCount(r.downedCount) + Math.floor(cleanCount(r.damageTaken) / WOUND.damagePerMission);
+/** 부상 기간. reduction 은 훈련 과제(야전 재활)의 단축량이며 최소 WOUND.min 은 남는다 */
+export function woundDuration(r: SoldierRunResult, reduction = 0): number {
+  const raw = 1 + cleanCount(r.downedCount) + Math.floor(cleanCount(r.damageTaken) / WOUND.damagePerMission) - reduction;
   return Math.min(WOUND.max, Math.max(WOUND.min, raw));
 }
 
@@ -217,6 +226,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
 
   const c = structuredClone(campaign);
   const offer = active.offer;
+  const training = trainingEffects(c);
   c.missionsFlown += 1;
   const missionNumber = c.missionsFlown;
   const debrief: MissionDebrief = {
@@ -281,12 +291,12 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     const fired = cleanCount(r.shotsFired);
     s.shotsFired += fired;
     s.shotsHit += Math.min(cleanCount(r.shotsHit), fired);
-    const xp = Math.min(kills, MISSION_XP.killCap) * MISSION_XP.perKill + MISSION_XP.bonus[report.outcome];
+    const xp = Math.min(kills, MISSION_XP.killCap + training.killXpCapBonus) * MISSION_XP.perKill + MISSION_XP.bonus[report.outcome];
     s.xp += xp;
     debrief.xpGained[s.id] = xp;
     if (r.outcome === 'wounded') {
       s.status = 'wounded';
-      s.woundMissions = woundDuration(r);
+      s.woundMissions = woundDuration(r, training.woundReduction);
       debrief.wounded.push({ soldierId: s.id, missions: s.woundMissions });
     }
     const promo = promoteIfReady(c, s);

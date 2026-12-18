@@ -8,7 +8,11 @@ import {
   craft,
   craftableItems,
   dismissSoldier,
+  effectiveStats,
   equip,
+  listTraining,
+  purchaseTraining,
+  squadLeader,
   newCampaign,
   pendingAbilityChoices,
   recruit,
@@ -328,5 +332,64 @@ describe('정비소·연구실·훈련 시설', () => {
     const r = ok(upgradeSquadSize(c));
     expect(r.size).toBe(6);
     expect(err(upgradeSquadSize(r.campaign))).toBe('squad_size_max');
+  });
+});
+
+describe('장교: 분대장·훈련 과제', () => {
+  it('분대장은 가장 높은 장교, 장교가 없으면 null', () => {
+    const c = newCampaign(2);
+    const [a, b, d] = c.roster;
+    a.rank = 3;
+    expect(squadLeader([a, b, d])).toBeNull(); // 병장은 장교가 아니다
+    b.rank = 4;
+    d.rank = 6;
+    expect(squadLeader([a, b, d])?.id).toBe(d.id);
+    b.rank = 6;
+    expect(squadLeader([a, b, d])?.id).toBe(b.id); // 같은 계급이면 앞 순서
+  });
+
+  it('훈련 과제: 장교 계급 조건, 자원, 한 번만', () => {
+    let c = rich(newCampaign(2));
+    expect(listTraining(c).every((t) => t.state === 'locked')).toBe(true);
+    expect(err(purchaseTraining(c, 'training_field_rehab'))).toBe('rank_requirement');
+    c.roster[0].rank = 4;
+    expect(err(purchaseTraining({ ...c, materials: { sample: 0, alloy: 0, core: 0 } }, 'training_field_rehab'))).toBe('not_enough_materials');
+    c = ok(purchaseTraining(c, 'training_field_rehab')).campaign;
+    expect(c.training).toEqual(['training_field_rehab']);
+    expect(listTraining(c).find((t) => t.def.id === 'training_field_rehab')?.state).toBe('done');
+    expect(listTraining(c).find((t) => t.def.id === 'training_after_action')?.state).toBe('locked'); // 중위 필요
+    expect(err(purchaseTraining(c, 'training_field_rehab'))).toBe('training_done');
+    expect(err(purchaseTraining(c, 'nope'))).toBe('unknown_item');
+  });
+
+  it('선발 입대 과정: 새 신병이 일병(병과·기본 능력)으로 입대', () => {
+    let c = rich(newCampaign(2));
+    c.roster[0].rank = 4;
+    c = ok(purchaseTraining(c, 'training_veteran_intake')).campaign;
+    const s = ok(recruit(c)).soldier;
+    expect(s.rank).toBe(1);
+    expect(COMBAT_CLASSES).toContain(s.classId);
+    expect(s.abilities).toHaveLength(1);
+  });
+});
+
+describe('실효 능력치', () => {
+  it('방어구·소형 장비 효과를 더한다 (조준 상한 100)', () => {
+    let c = withResearch(rich(newCampaign(2)), 'research_alloy_armor', 'research_optics');
+    const id = c.roster[0].id;
+    c = ok(craft(c, 'armor_alloy')).campaign;
+    c = ok(craft(c, 'scope')).campaign;
+    c = ok(equip(c, id, 'armor', 'armor_alloy')).campaign;
+    c = ok(equip(c, id, 'item', 'scope')).campaign;
+    const s = c.roster[0];
+    expect(effectiveStats(s)).toEqual({
+      aim: Math.min(STAT_CAP.aim, s.aim + 10),
+      maxHp: s.maxHp + 40,
+      mobility: s.mobility - 10,
+      will: s.will,
+      defense: s.defense + 20,
+    });
+    // 런에 넘기는 값은 기본 능력치 (시뮬레이션이 장비 효과를 더한다)
+    expect(toDeployed(s).maxHp).toBe(s.maxHp);
   });
 });

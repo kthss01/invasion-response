@@ -62,6 +62,49 @@ export const SQUAD_SIZE_UPGRADES: readonly SquadSizeUpgradeDef[] = [
   { size: 6, name: '분대 확장 II', cost: { sample: 100, alloy: 40, core: 2 }, minRank: 6 },
 ];
 
+/** 장교 훈련 과제 효과 (메타 규칙이 적용한다) */
+export interface TrainingEffect {
+  /** 새 신병이 일병(병과 배정 완료)으로 입대한다 */
+  recruitRank1?: boolean;
+  /** 부상 기간(작전 수) 감소. 최소 1은 남는다 */
+  woundReduction?: number;
+  /** 작전당 처치 경험치 상한 가산 */
+  killXpCapBonus?: number;
+}
+
+export interface TrainingProjectDef {
+  id: string;
+  name: string; // [잠정] 자체 명칭
+  description: string;
+  cost: Cost;
+  /** 명단에 이 계급 이상의 장교가 한 명 이상 있어야 한다 */
+  minRank: RankIndex;
+  effect: TrainingEffect;
+}
+
+/**
+ * 장교 훈련 시설의 그 밖의 과제 (설계 3.2: 신병이 일병으로 입대, 부상 회복 단축, 처치 경험치 증가) [잠정].
+ * 한 번 이수하면 캠페인 끝까지 유지된다. "출혈 시간 연장"은 런 입력(RunLaunch)에 캠페인 보정 필드가 생기면 추가한다.
+ */
+export const TRAINING_PROJECTS: readonly TrainingProjectDef[] = [
+  {
+    id: 'training_field_rehab', name: '야전 재활 과정', description: '부상 회복 기간 1작전 단축 (최소 1)',
+    cost: { sample: 60, alloy: 10 }, minRank: 4, effect: { woundReduction: 1 },
+  },
+  {
+    id: 'training_veteran_intake', name: '선발 입대 과정', description: '새 신병이 일병으로 입대 (병과 배정·기본 능력)',
+    cost: { sample: 80, alloy: 20 }, minRank: 4, effect: { recruitRank1: true },
+  },
+  {
+    id: 'training_after_action', name: '전투 사후 분석', description: '작전당 처치 경험치 상한 +20',
+    cost: { sample: 70, alloy: 20, core: 1 }, minRank: 5, effect: { killXpCapBonus: 20 },
+  },
+];
+
+export function findTraining(id: string): TrainingProjectDef | undefined {
+  return TRAINING_PROJECTS.find((t) => t.id === id);
+}
+
 /** 새 캠페인 시작 자원 [잠정] */
 export const STARTING_MATERIALS: Readonly<Record<MaterialId, number>> = { sample: 60, alloy: 0, core: 0 };
 
