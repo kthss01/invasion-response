@@ -24,5 +24,5 @@ export function addEnemy(state: RunState, kind: EnemyKind, x: number, y: number)
 /** seconds 동안 고정 스텝 진행 */
 export function run(state: RunState, seconds: number): void {
   const n = Math.round(seconds / DT);
-  for (let i = 0; i < n; i++) step(state, DT);
+  for (let i = 0; i < n; i++) step(state);
 }

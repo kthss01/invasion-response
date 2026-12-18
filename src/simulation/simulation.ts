@@ -9,7 +9,8 @@ import {
   updateSpawning,
 } from './enemies';
 import { collectGems, openLevelUpIfPending } from './progression';
-import type { RunState } from './state';
+import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
+import { ticksPerSecond, type RunState } from './state';
 import { updateWeapons } from './weapons';
 
 /** 이동 입력 설정 (대각선은 길이 1로 보정) */
@@ -42,17 +43,24 @@ function compact(state: RunState): void {
 }
 
 /**
- * 시뮬레이션을 dt 초 진행한다. 'playing' 단계에서만 진행되며,
+ * 시뮬레이션을 고정 1틱(1/60초) 진행한다. 'playing' 단계에서만 진행되며,
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
+ *
+ * 처리 순서: 시간 → 플레이어 이동 → 일반 적 생성 → 보스 생성 → 적·보스 이동 → 공간 해시
+ * → 겹침 해소 → 무기·발사체 → 접촉 피해 → XP 수거 → 정리 → 승패 판정 → 레벨업 선택
  */
-export function step(state: RunState, dt: number): void {
+export function step(state: RunState): void {
   if (state.phase !== 'playing') return;
-  state.time += dt;
+  const dt = state.balance.run.fixedDt;
+  state.tick += 1;
+  state.time = state.tick / ticksPerSecond(state.balance);
   const gemsAtStart = state.gems.length; // 이번 틱에 새로 떨어진 XP 는 다음 틱부터 수거
 
   updatePlayer(state, dt);
   updateSpawning(state, dt);
+  updateBossSpawn(state);
   moveEnemies(state, dt);
+  updateBoss(state, dt);
   rebuildHash(state);
   separateEnemies(state);
   rebuildHash(state);
@@ -64,5 +72,7 @@ export function step(state: RunState, dt: number): void {
   const alive = countNormalAlive(state);
   if (alive > state.stats.peakEnemies) state.stats.peakEnemies = alive;
 
+  // 종료 판정이 레벨업보다 우선한다. 종료된 런은 선택 창을 열지 않는다.
+  checkOutcome(state);
   openLevelUpIfPending(state);
 }

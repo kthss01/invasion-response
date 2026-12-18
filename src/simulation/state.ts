@@ -91,7 +91,8 @@ export interface RunState {
   rng: Rng;
   seed: number;
   phase: RunPhase;
-  time: number; // 실제 플레이 중에만 증가하는 경과 시간(초)
+  tick: number; // 실제 플레이 중에만 증가하는 정수 틱
+  time: number; // tick 에서 계산한 경과 시간(초). 경계 판정 오차를 피하기 위해 tick / 틱레이트로 계산
   player: Player;
   moveX: number; // 정규화된 이동 입력
   moveY: number;
@@ -122,6 +123,11 @@ export interface RunState {
   };
 }
 
+/** 초 → 틱 (양수 지속시간은 최소 1틱) */
+export function ticksPerSecond(balance: Balance): number {
+  return Math.round(1 / balance.run.fixedDt);
+}
+
 export function createRunState(seed: number, balance: Balance = BALANCE): RunState {
   const p = balance.player;
   const state: RunState = {
@@ -129,6 +135,7 @@ export function createRunState(seed: number, balance: Balance = BALANCE): RunSta
     rng: new Rng(seed),
     seed,
     phase: 'playing',
+    tick: 0,
     time: 0,
     player: {
       x: 0,

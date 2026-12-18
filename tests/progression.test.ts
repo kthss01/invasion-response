@@ -8,7 +8,7 @@ import {
   openLevelUpIfPending,
 } from '../src/simulation/progression';
 import { playerSpeed, step } from '../src/simulation/simulation';
-import { DT, addEnemy, quietRun, run } from './helpers';
+import { addEnemy, quietRun, run } from './helpers';
 
 describe('XP와 레벨업 (QA-04)', () => {
   it('임계치 도달 시 레벨업, 초과분 이월', () => {
@@ -38,9 +38,9 @@ describe('XP와 레벨업 (QA-04)', () => {
   it('XP 아이템은 수거 범위(28wu) 안에서 한 번만 획득된다', () => {
     const s = quietRun();
     s.gems.push({ x: 27, y: 0, value: 3, alive: true }, { x: 40, y: 0, value: 3, alive: true });
-    step(s, DT);
+    step(s);
     expect(s.xp).toBe(3);
-    step(s, DT);
+    step(s);
     expect(s.xp).toBe(3);
     expect(s.gems.length).toBe(1);
   });
@@ -53,11 +53,11 @@ describe('XP와 레벨업 (QA-04)', () => {
     });
     s.weaponLevels.pulse = 1; // 시작 즉시 발동
     addEnemy(s, 'chaser', 20, 0);
-    step(s, DT);
+    step(s);
     expect(s.kills).toBe(1);
     expect(s.xp).toBe(0);
     expect(s.gems.length).toBe(1);
-    step(s, DT);
+    step(s);
     expect(s.xp).toBe(1);
   });
 });

@@ -4,7 +4,7 @@ import { damageEnemy, scaledDamage } from '../src/simulation/combat';
 import { countNormalAlive } from '../src/simulation/enemies';
 import { playerSpeed, setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState } from '../src/simulation/state';
-import { DT, addEnemy, quietRun, run } from './helpers';
+import { addEnemy, quietRun, run } from './helpers';
 
 describe('플레이어 이동 (QA-02)', () => {
   it('대각선 입력은 길이 1로 보정되어 직선과 같은 속도로 이동한다', () => {
@@ -107,7 +107,7 @@ describe('접촉 피해와 무적 (QA-03)', () => {
       b.weapons.projectile.damage = [0, 0, 0];
     });
     addEnemy(s, 'chaser', 5, 0);
-    step(s, DT);
+    step(s);
     expect(s.player.hp).toBe(92);
     run(s, 0.7);
     expect(s.player.hp).toBe(92);
@@ -122,7 +122,7 @@ describe('접촉 피해와 무적 (QA-03)', () => {
     });
     addEnemy(s, 'chaser', 5, 0);
     addEnemy(s, 'brute', -5, 0);
-    step(s, DT);
+    step(s);
     expect(s.player.hp).toBe(100 - BALANCE.enemies.brute.contactDamage);
   });
 });

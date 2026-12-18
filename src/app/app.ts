@@ -1,5 +1,6 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
 import { BALANCE } from '../content/balance';
+import { ENEMY_NAMES } from '../content/content';
 import { Renderer } from '../presentation/renderer';
 import { Ui } from '../presentation/ui';
 import { chooseUpgrade } from '../simulation/progression';
@@ -99,6 +100,16 @@ export class App {
 
   /** 시뮬레이션 단계 변화에 맞춰 화면을 전환한다. */
   private syncPhase(state: RunState): void {
+    if (state.phase === 'ended') {
+      if (this.mode !== 'result') {
+        this.mode = 'result';
+        this.input.clear();
+        this.ui.hideBanner();
+        this.ui.renderResult(state);
+        this.ui.show('result');
+      }
+      return;
+    }
     if (state.phase === 'levelup') {
       if (this.ui.screen !== 'levelup' || this.shownChoicesFor !== state.levelUpChoices) {
         this.shownChoicesFor = state.levelUpChoices;
@@ -155,13 +166,15 @@ export class App {
       this.accumulator += real;
       let steps = 0;
       while (this.accumulator >= dt && steps < MAX_STEPS && state.phase === 'playing') {
-        step(state, dt);
+        step(state);
         this.accumulator -= dt;
         steps++;
       }
       // 처리하지 못한 시간은 버린다 (고부하·선택 단계 진입 시 누적 방지)
       if (steps >= MAX_STEPS || state.phase !== 'playing') this.accumulator %= dt;
       this.afterSteps(state, real);
+    } else if (this.mode === 'result' && state) {
+      this.renderer.updateEffects(real);
     }
 
     this.renderer.render(this.state, this.clock);
@@ -169,6 +182,9 @@ export class App {
   }
 
   private afterSteps(state: RunState, real: number): void {
+    for (const ev of state.events) {
+      if (ev.type === 'bossSpawned') this.ui.showBanner(`⚠ ${ENEMY_NAMES.boss} 출현!`, 3);
+    }
     this.renderer.handleEvents(state.events);
     state.events.length = 0;
     this.renderer.updateEffects(real);
