@@ -37,6 +37,25 @@ export function addXp(state: RunState, amount: number): void {
   }
 }
 
+/** 자석 반경 안의 XP 를 플레이어 쪽으로 끌어온다. */
+export function attractGems(state: RunState, dt: number): void {
+  const { magnetRadius, magnetSpeed } = state.balance.player;
+  if (magnetRadius <= 0 || magnetSpeed <= 0) return;
+  const p = state.player;
+  const mSq = magnetRadius * magnetRadius;
+  for (const g of state.gems) {
+    if (!g.alive) continue;
+    const dx = p.x - g.x;
+    const dy = p.y - g.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq > mSq || dSq < 1e-9) continue;
+    const d = Math.sqrt(dSq);
+    const move = Math.min(d, magnetSpeed * dt);
+    g.x += (dx / d) * move;
+    g.y += (dy / d) * move;
+  }
+}
+
 /**
  * 수거 범위 안의 XP 아이템을 획득한다.
  * @param limit 이번 틱 시작 시점에 존재하던 아이템 수. 같은 틱에 새로 떨어진 아이템은 다음 틱부터 수거한다.

@@ -8,7 +8,7 @@ import {
   separateEnemies,
   updateSpawning,
 } from './enemies';
-import { collectGems, openLevelUpIfPending } from './progression';
+import { attractGems, collectGems, openLevelUpIfPending } from './progression';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { ticksPerSecond, type RunState } from './state';
 import { updateWeapons } from './weapons';
@@ -66,6 +66,7 @@ export function step(state: RunState): void {
   rebuildHash(state);
   updateWeapons(state, dt);
   applyContactDamage(state);
+  attractGems(state, dt);
   collectGems(state, gemsAtStart);
   compact(state);
 

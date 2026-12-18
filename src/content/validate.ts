@@ -18,6 +18,8 @@ export function validateBalance(b: Balance): string[] {
   num('run.bossTime', b.run.bossTime, { gt: 0 });
   num('run.timeLimit', b.run.timeLimit, { gt: b.run.bossTime });
   for (const k of ['maxHp', 'speed', 'radius', 'invulnTime', 'pickupRadius'] as const) num(`player.${k}`, b.player[k], { gt: 0 });
+  num('player.magnetRadius', b.player.magnetRadius, { min: 0 });
+  num('player.magnetSpeed', b.player.magnetSpeed, { min: 0 });
   for (const [kind, e] of Object.entries(b.enemies)) {
     for (const k of ['hp', 'speed', 'contactDamage', 'radius'] as const) num(`enemies.${kind}.${k}`, e[k], { gt: 0 });
     num(`enemies.${kind}.xp`, e.xp, { min: 0, int: true });

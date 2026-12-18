@@ -43,6 +43,10 @@ export const BALANCE = {
     radius: 14, // [보충]
     invulnTime: 0.75,
     pickupRadius: 28,
+    // [잠정 조정] 자석 반경 안의 XP 는 플레이어 쪽으로 끌려온다(실제 획득은 pickupRadius).
+    // 밸런스 시뮬레이션에서 수거 지연이 승리 불가의 주원인으로 확인되어 추가. 0 이면 비활성.
+    magnetRadius: 110,
+    magnetSpeed: 380, // wu/s
     startWeapon: 'projectile' as WeaponId,
   },
   enemies: {

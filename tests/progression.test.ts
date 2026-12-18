@@ -36,7 +36,7 @@ describe('XP와 레벨업 (QA-04)', () => {
   });
 
   it('XP 아이템은 수거 범위(28wu) 안에서 한 번만 획득된다', () => {
-    const s = quietRun();
+    const s = quietRun((b) => (b.player.magnetRadius = 0));
     s.gems.push({ x: 27, y: 0, value: 3, alive: true }, { x: 40, y: 0, value: 3, alive: true });
     step(s);
     expect(s.xp).toBe(3);
@@ -141,5 +141,23 @@ describe('패시브 효과', () => {
     s.levelUpChoices = ['orbit'];
     chooseUpgrade(s, 0);
     expect(s.weaponLevels.orbit).toBe(1);
+  });
+});
+
+describe('XP 자석 (잠정 조정)', () => {
+  it('자석 반경 안의 XP 는 끌려와 획득되고, 밖의 XP 는 그대로다', () => {
+    const s = quietRun();
+    s.gems.push({ x: 100, y: 0, value: 2, alive: true }, { x: 300, y: 0, value: 2, alive: true });
+    run(s, 0.5);
+    expect(s.xp).toBe(2);
+    expect(s.gems.length).toBe(1);
+    expect(s.gems[0].x).toBe(300);
+  });
+
+  it('자석 반경 0 이면 기획 초안대로 28wu 안에서만 획득', () => {
+    const s = quietRun((b) => (b.player.magnetRadius = 0));
+    s.gems.push({ x: 60, y: 0, value: 2, alive: true });
+    run(s, 1);
+    expect(s.xp).toBe(0);
   });
 });

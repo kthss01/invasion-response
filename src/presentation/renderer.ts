@@ -376,7 +376,7 @@ export class Renderer {
     // 수거 범위 표시
     ctx.strokeStyle = 'rgba(108, 240, 138, 0.12)';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, state.balance.player.pickupRadius, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, state.balance.player.magnetRadius || state.balance.player.pickupRadius, 0, Math.PI * 2);
     ctx.stroke();
   }
 
