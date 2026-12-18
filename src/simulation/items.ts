@@ -1,0 +1,313 @@
+// 소형 장비 명령 사용 (분대 설계 12.4, 결정 36: XCOM 소형 장비 사용). 자동으로 쓰이지 않고 플레이어 명령으로 쓴다.
+// - 투척형(수류탄·투척탄·은폐 연막탄): 지점을 찍어 던진다. 지점이 없으면 사거리 안에서 적이 가장 밀집한 곳.
+// - 구급 키트: 탐색 거리 안 가장 위급한 아군(쓰러진 대원 > HP 비율 최저)에게 달려가 처치한다.
+// - 자기 사용(전투 자극제): 즉시.
+// 사용하는 동안(itemBusy) 그 대원은 사격을 멈춘다. 명령은 commands.ts 큐로 들어와 틱 시작에 적용된다(결정성).
+import { distSq } from '../core/math';
+import { foundryOn, reviveSoldier } from './abilities';
+import { scaledDamage } from './combat';
+import type { Enemy, RunState, Soldier } from './state';
+
+/** 장비 사용 방식. unsupported = 횟수는 있으나 작전 중 사용이 아직 연결되지 않은 장비 [후속] */
+export type ItemUseKind = 'throw' | 'medkit' | 'self' | 'unsupported';
+
+/** 사용할 수 없는 이유 (UI 툴팁·명령 실패 알림) */
+export type ItemBlockReason =
+  | 'noSlot'
+  | 'unsupported'
+  | 'empty'
+  | 'down'
+  | 'carrying'
+  | 'busy'
+  | 'extracted'
+  | 'noTarget'
+  | 'interrupted'
+  | 'tooFar';
+
+/** 진행 중인 구급 키트 처치 (투척·자기 사용은 즉시라 행동 상태가 없다) */
+export interface ItemAction {
+  kind: 'medkit';
+  slot: number;
+  itemId: string;
+  /** 치료 대상 대원 index */
+  target: number;
+  /** move = 달려가는 중, treat = 처치 중 */
+  phase: 'move' | 'treat';
+  /** 단계 남은 시간(초): move 는 포기까지, treat 는 완료까지 */
+  left: number;
+  /** 대형 대신 향할 지점 (squad.ts 이동이 읽는다) */
+  goalX: number;
+  goalY: number;
+}
+
+/** 작전 중 쓰는 소형 장비와 사용 방식. 여기 없는 장비 중 사용 횟수가 있는 것은 unsupported */
+const ITEM_USE: Readonly<Record<string, ItemUseKind>> = {
+  grenade: 'throw',
+  alien_grenade: 'throw',
+  stealth_smoke: 'throw',
+  medkit: 'medkit',
+  combat_stim: 'self',
+};
+
+export interface ItemSlot {
+  /** 아이템 바 칸 번호 (명령의 slot) */
+  slot: number;
+  itemId: string;
+  kind: ItemUseKind;
+}
+
+/**
+ * 대원의 아이템 바 칸: 소형 장비 중 사용 횟수가 있는(소모형) 장비만, 장착 순서대로. 조준경·조끼 같은 상시 효과는 칸이 없다.
+ * 같은 장비를 두 칸에 들면 남은 횟수는 함께 쓴다(itemUses 가 장비 ID 별이다).
+ */
+export function itemSlots(s: Soldier): ItemSlot[] {
+  const out: ItemSlot[] = [];
+  for (const id of s.loadout.items) {
+    if (!(id in s.itemUses)) continue;
+    out.push({ slot: out.length, itemId: id, kind: ITEM_USE[id] ?? 'unsupported' });
+  }
+  return out;
+}
+
+/** 쓰러진 대원은 안정화가 필요하고(개량 공방 구급 키트 개량이면 일으켜 세울 수 있다), 서 있는 대원은 다친 만큼 */
+function needsMedkit(state: RunState, t: Soldier): boolean {
+  if (t.state === 'downed' || t.state === 'carried') return !t.stabilized || foundryOn(state, 'foundry:medkit-plus');
+  return t.state === 'active' && t.hp < t.maxHp;
+}
+
+/** 가장 위급한 아군: 쓰러진(업힌 포함) 대원 중 안정화 안 된 대원(출혈 남은 시간 짧은 순) > 서 있는 대원 HP 비율 최저 */
+export function medkitPatient(state: RunState, s: Soldier): Soldier | null {
+  const range = state.balance.items.medkitRange;
+  let best: Soldier | null = null;
+  let bestScore = Infinity;
+  for (const t of state.squad) {
+    if (!needsMedkit(state, t) || distSq(s.x, s.y, t.x, t.y) > range * range) continue;
+    const down = t.state !== 'active';
+    // 점수가 낮을수록 위급하다: 안정화 안 된 쓰러짐(0~1000) < 안정화된 쓰러짐 < 서 있는 대원(HP 비율)
+    const score = down ? (t.stabilized ? 2000 + t.bleed : t.bleed) : 10000 + t.hp / t.maxHp;
+    if (score < bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  }
+  return best;
+}
+
+/** 투척 사거리 안에서 적이 가장 밀집한 적 (후보는 앞쪽 일부만 본다: 적 250 마리에서도 판단 비용이 일정하도록) */
+export function densestEnemy(state: RunState, s: Soldier): Enemy | null {
+  const g = state.balance.grenade;
+  const near = state.hash.query(s.x, s.y, g.range, [], state.balance.boss.radius);
+  const rangeSq = g.range * g.range;
+  let best: Enemy | null = null;
+  let bestScore = -1;
+  const limit = Math.min(near.length, 24);
+  for (let i = 0; i < limit; i++) {
+    const c = near[i];
+    if (!c.alive || c.suppressed) continue;
+    const dc = distSq(s.x, s.y, c.x, c.y);
+    if (dc > rangeSq) continue;
+    let n = 0;
+    for (const o of near) if (o.alive && distSq(c.x, c.y, o.x, o.y) <= g.radius * g.radius) n++;
+    // 너무 가까운 지점(minDistance 안)은 한 칸 낮게 본다 (발밑 투척을 피한다)
+    const score = dc < g.minDistance * g.minDistance ? n - 1 : n;
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/** 대원 자체가 지금 장비를 쓸 수 있는 상태인가 (칸·대상과 무관한 이유) */
+function soldierBlock(s: Soldier): ItemBlockReason | null {
+  if (s.state === 'extracted') return 'extracted';
+  if (s.state !== 'active') return 'down';
+  if (s.carrying >= 0) return 'carrying';
+  if (s.itemAction || s.itemBusy > 0) return 'busy';
+  return null;
+}
+
+/**
+ * 지금 이 칸을 쓸 수 없는 이유 (쓸 수 있으면 null). auto 면 자동 대상이 있는지도 본다
+ * (투척형은 사거리 안 적, 구급 키트는 치료할 아군). 구급 키트는 auto 와 상관없이 대상이 필요하다.
+ */
+export function itemBlockReason(state: RunState, s: Soldier, slot: number, auto = false): ItemBlockReason | null {
+  const it = itemSlots(s)[slot];
+  if (!it) return 'noSlot';
+  if (it.kind === 'unsupported') return 'unsupported';
+  if ((s.itemUses[it.itemId] ?? 0) <= 0) return 'empty';
+  const b = soldierBlock(s);
+  if (b) return b;
+  if (it.kind === 'medkit' && !medkitPatient(state, s)) return 'noTarget';
+  if (it.kind === 'throw' && auto && !densestEnemy(state, s)) return 'noTarget';
+  return null;
+}
+
+function fail(state: RunState, s: Soldier, slot: number, reason: ItemBlockReason): void {
+  state.events.push({ type: 'itemFailed', index: s.index, slot, reason });
+}
+
+/** 투척 지점: 사거리 밖이면 같은 방향의 사거리 끝으로 당긴다 */
+function clampThrow(state: RunState, s: Soldier, x: number, y: number): { x: number; y: number } {
+  const r = state.balance.grenade.range;
+  const dx = x - s.x;
+  const dy = y - s.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= r || d < 1e-6) return { x, y };
+  return { x: s.x + (dx / d) * r, y: s.y + (dy / d) * r };
+}
+
+function throwItem(state: RunState, s: Soldier, slot: number, itemId: string, at: { x: number; y: number }): void {
+  const b = state.balance;
+  const g = b.grenade;
+  const it = b.items;
+  if (itemId === 'stealth_smoke') {
+    // 은폐 연막탄: 떨어진 자리에 연막 구름 (연막 안 대원의 원거리 피해 감소, abilities.ts incomingDamageMul)
+    state.squadFx.smokes.push({ x: at.x, y: at.y, radius: it.smokeRadius, left: it.smokeDuration, reduction: it.smokeReduction });
+    state.events.push({ type: 'smokeDeployed', x: at.x, y: at.y, radius: it.smokeRadius, duration: it.smokeDuration });
+  } else {
+    const alien = itemId === 'alien_grenade';
+    const d = Math.max(1e-6, Math.hypot(at.x - s.x, at.y - s.y));
+    state.projectiles.push({
+      x: s.x,
+      y: s.y,
+      vx: ((at.x - s.x) / d) * g.speed,
+      vy: ((at.y - s.y) / d) * g.speed,
+      radius: 5,
+      damage: 0,
+      travelLeft: d, // 찍은 지점에 떨어져 터진다 (적을 지나쳐 날아가지 않는다)
+      alive: true,
+      kind: 'grenade',
+      tier: s.tier,
+      owner: s.index,
+      pierceLeft: 0,
+      hitIds: [],
+      explode: {
+        radius: g.radius * (alien ? it.alienGrenadeRadiusMul : 1),
+        damage: scaledDamage(state, g.damage * (alien ? it.alienGrenadeDamageMul : 1)),
+      },
+      eliteMul: 1,
+      counted: false,
+    });
+  }
+  const len = Math.hypot(at.x - s.x, at.y - s.y) || 1;
+  s.faceX = (at.x - s.x) / len;
+  s.faceY = (at.y - s.y) / len;
+  s.itemUses[itemId] -= 1;
+  s.itemBusy = it.throwBusy;
+  s.burstLeft = 0;
+  state.events.push({ type: 'itemUsed', index: s.index, itemId, slot, x: s.x, y: s.y, tx: at.x, ty: at.y });
+}
+
+/**
+ * 소형 장비 사용 명령. 쓸 수 없으면 itemFailed 이벤트만 남긴다.
+ * target: 투척 지점(사거리 밖이면 사거리 끝으로). null 이면 자동 대상. 구급 키트·자기 사용은 target 을 쓰지 않는다.
+ */
+export function useItem(state: RunState, s: Soldier, slot: number, target: { x: number; y: number } | null): boolean {
+  const reason = itemBlockReason(state, s, slot, target === null);
+  if (reason) {
+    fail(state, s, slot, reason);
+    return false;
+  }
+  const it = itemSlots(s)[slot];
+  switch (it.kind) {
+    case 'throw': {
+      let at = target;
+      if (!at) {
+        const e = densestEnemy(state, s);
+        if (!e) return false; // itemBlockReason 이 이미 걸렀다
+        at = { x: e.x, y: e.y };
+      }
+      throwItem(state, s, slot, it.itemId, clampThrow(state, s, at.x, at.y));
+      return true;
+    }
+    case 'medkit': {
+      const t = medkitPatient(state, s);
+      if (!t) return false;
+      s.itemAction = {
+        kind: 'medkit',
+        slot,
+        itemId: it.itemId,
+        target: t.index,
+        phase: 'move',
+        left: state.balance.items.medkitMoveMax,
+        goalX: t.x,
+        goalY: t.y,
+      };
+      updateMedkit(state, s, 0); // 자기 자신·이미 닿은 대상이면 바로 처치 시작
+      return true;
+    }
+    case 'self': {
+      // 전투 자극제: 잠시 무적
+      s.invuln = Math.max(s.invuln, state.balance.items.stimInvuln);
+      s.itemUses[it.itemId] -= 1;
+      s.itemBusy = state.balance.items.throwBusy;
+      state.events.push({ type: 'itemUsed', index: s.index, itemId: it.itemId, slot, x: s.x, y: s.y, tx: s.x, ty: s.y });
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+function cancel(state: RunState, s: Soldier, reason: ItemBlockReason): void {
+  const a = s.itemAction;
+  s.itemAction = null;
+  if (a) fail(state, s, a.slot, reason);
+}
+
+/** 구급 키트 처치 진행: 대상에게 달려가 닿으면 medkitBusy 동안 처치하고, 끝나면 효과를 낸다 */
+function updateMedkit(state: RunState, s: Soldier, dt: number): void {
+  const a = s.itemAction;
+  if (!a) return;
+  if (s.state !== 'active') {
+    s.itemAction = null; // 쓰러지거나 탔다 (알림 없음: 대원 상태 알림이 따로 있다)
+    return;
+  }
+  if (s.carrying >= 0) return cancel(state, s, 'carrying');
+  const t = state.squad[a.target];
+  if (!t || !needsMedkit(state, t)) return cancel(state, s, 'noTarget');
+  const it = state.balance.items;
+  if (a.phase === 'move') {
+    a.goalX = t.x;
+    a.goalY = t.y;
+    const reach = s.radius + t.radius + it.medkitReach;
+    if (t === s || distSq(s.x, s.y, t.x, t.y) <= reach * reach) {
+      a.phase = 'treat';
+      a.left = it.medkitBusy;
+      s.itemBusy = it.medkitBusy;
+      s.burstLeft = 0;
+    } else {
+      a.left -= dt;
+      if (a.left <= 0) cancel(state, s, 'tooFar');
+    }
+    return;
+  }
+  // 처치 중: 제자리에 선다
+  a.goalX = s.x;
+  a.goalY = s.y;
+  a.left -= dt;
+  if (a.left > 1e-9) return;
+  s.itemAction = null;
+  s.itemUses[a.itemId] = Math.max(0, (s.itemUses[a.itemId] ?? 0) - 1);
+  if (t.state === 'active') {
+    t.hp = Math.min(t.maxHp, t.hp + t.maxHp * it.medkitHealFrac);
+    state.events.push({ type: 'squadHeal', index: t.index, x: t.x, y: t.y, radius: t.radius * 2 });
+  } else {
+    if (!t.stabilized) {
+      t.stabilized = true;
+      state.events.push({ type: 'soldierStabilized', index: t.index });
+    }
+    // 개량 공방 구급 키트 개량: 안정화와 함께 HP 30% 로 일으킨다
+    if (foundryOn(state, 'foundry:medkit-plus')) reviveSoldier(state, t, t.maxHp * state.balance.foundrySim.medkitReviveFrac);
+  }
+  state.events.push({ type: 'itemUsed', index: s.index, itemId: a.itemId, slot: a.slot, x: s.x, y: s.y, tx: t.x, ty: t.y });
+}
+
+/** 매 틱 장비 사용 진행 (사격 정지 시간 감소, 구급 키트 처치). 명령 적용 직후·분대 이동 전에 부른다 */
+export function updateItems(state: RunState, dt: number): void {
+  for (const s of state.squad) {
+    if (s.itemBusy > 0) s.itemBusy = Math.max(0, s.itemBusy - dt);
+    if (s.itemAction) updateMedkit(state, s, dt);
+  }
+}

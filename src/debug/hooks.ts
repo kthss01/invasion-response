@@ -56,11 +56,25 @@ export function installDebugHooks(app: App): void {
     abort(): void {
       app.requestAbort();
     },
-    /** 열린 후송 지점으로 분대를 옮긴다. 열려 있지 않으면 false */
-    toExtraction(): boolean {
-      const ex = app.state?.extraction;
-      if (!ex) return false;
+    /** 오고 있는 수송기를 다음 틱에 착륙시킨다 (검증용, 12.1). 수송기가 없거나 이미 내렸으면 false */
+    hurryDropship(): boolean {
+      const s = app.state;
+      const ship = s?.dropship;
+      if (!s || !ship || ship.phase !== 'inbound') return false;
+      ship.arriveTick = s.tick + 1;
+      return true;
+    },
+    /**
+     * 수송기 탈출을 끝까지 진행한다 (검증용): 수송기를 바로 착륙시키고 분대를 착륙 지점으로 옮긴 뒤,
+     * finish 면 이륙해 작전이 끝날 때까지 빨리 감는다(최대 30초). 수송기가 없으면 false
+     */
+    toExtraction(finish = true): boolean {
+      const s = app.state;
+      const ex = s?.extraction;
+      if (!s || !ex) return false;
+      hooks.hurryDropship();
       hooks.moveSquad(ex.x, ex.y);
+      if (finish) hooks.fastForwardAuto(30);
       return true;
     },
     /** 분대 중심과 대원들을 (x, y) 대형 위치로 즉시 옮긴다 */
@@ -266,6 +280,7 @@ export function installDebugHooks(app: App): void {
         objective: objectiveSummary(s),
         radio: s.radio.log.map((m) => m.text),
         extraction: s.extraction,
+        dropship: s.dropship ? { phase: s.dropship.phase, cause: s.dropship.cause, boarded: s.dropship.boarded.length, left: s.dropship.leftBehind.length } : null,
         loot: { secured: { ...s.loot.secured }, field: s.loot.drops.filter((d) => d.alive).length },
         squad: s.squad.map((m) => ({ id: m.id, classId: m.classId, state: m.state, hp: m.hp, maxHp: m.maxHp, kills: m.kills, carrying: m.carrying })),
       };

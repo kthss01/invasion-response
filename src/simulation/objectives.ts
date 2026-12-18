@@ -7,6 +7,7 @@ import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import { countNormalAlive, createEnemy } from './enemies';
 import type { Enemy, RunState } from './state';
+import { callDropship } from './dropship';
 
 /** 활동 중인 대원 중 하나라도 (x, y)에서 반경 r 안(경계 포함)에 있는가 */
 function anyActiveWithin(state: RunState, x: number, y: number, r: number): boolean {
@@ -154,8 +155,8 @@ export function updateObjectiveSpawn(state: RunState): void {
 
 /**
  * 목표 진행. XP 수거 뒤, 승패 판정 전에 호출한다.
- * 반경 판정은 모두 "거리 ≤ 반경"(경계 포함)이다. 잔해 회수와 확보는 활동 중인 대원 누구든,
- * 후송 지점 도착은 분대 중심(앵커) 기준이다.
+ * 반경 판정은 모두 "거리 ≤ 반경"(경계 포함)이다. 잔해 회수와 확보는 활동 중인 대원 누구든 한다.
+ * 탈출(수송기 탑승)은 dropship.ts 가 대원별로 판정한다.
  */
 export function updateObjective(state: RunState): void {
   const obj = state.objective;
@@ -214,8 +215,8 @@ function updateElite(state: RunState, obj: CaptureObjectiveState, t: Enemy): voi
 }
 
 /**
- * 목표 달성 여부 (탈출 전). 생존(섬멸)은 지휘체 처치, 회수는 잔해 전부 수거 + 후송기 도착, 포획은 확보.
- * 달성하면 후송 지점이 열리고, 탈출해야 작전 성공이다(설계 8절: 대부분 목표 → 탈출).
+ * 목표 달성 여부 (탈출 전). 생존(섬멸)은 지휘체 처치, 회수는 잔해 전부 수거 + 후송기 도착 시각, 포획은 확보.
+ * 달성하면 수송기가 오고(dropship.ts), 타고 떠나야 작전 성공이다(설계 8절·12.1).
  */
 export function objectiveAchieved(state: RunState): boolean {
   const obj = state.objective;
@@ -231,53 +232,29 @@ export function objectiveAchieved(state: RunState): boolean {
   }
 }
 
-/** 작전 성공(목표 달성 후 탈출) 여부 */
+/** 작전 성공(목표 달성 후 수송기로 탈출) 여부 */
 export function objectiveComplete(state: RunState): boolean {
-  return objectiveAchieved(state) && extracted(state);
-}
-
-/** 철수 요청 (명령). 후송 지점이 아직 없으면 연다. 목표 달성 후라면 이미 열려 있으므로 아무 일도 없다. */
-export function requestAbort(state: RunState): void {
-  if (state.outcome || state.abortRequested) return;
-  state.abortRequested = true;
-  if (!state.extraction) openExtraction(state, 'abort');
-}
-
-function openExtraction(state: RunState, cause: 'objective' | 'abort'): void {
-  const obj = state.objective;
-  let at: { x: number; y: number; radius: number };
-  if (obj.kind === 'recover') {
-    // 회수 목표는 처음부터 배치된 자기 후송 지점을 쓴다. 철수로 일찍 열려도 같은 자리다.
-    at = obj.extraction;
-  } else {
-    const e = state.balance.extraction;
-    const off = polar(state.objectiveRng, e.distMin, e.distMax);
-    at = { x: state.player.x + off.x, y: state.player.y + off.y, radius: e.radius };
-  }
-  state.extraction = { x: at.x, y: at.y, radius: at.radius, cause, openTick: state.tick };
-  // 회수 목표의 목표 달성 개방은 기존 extractionOpen 이벤트가 이미 알린다
-  if (!(obj.kind === 'recover' && cause === 'objective')) state.events.push({ type: 'extractionCalled', x: at.x, y: at.y, cause });
-}
-
-/** 분대 중심이 열린 후송 지점 반경 안(경계 포함)인가 */
-function extracted(state: RunState): boolean {
-  const ex = state.extraction;
-  if (!ex) return false;
-  const p = state.player;
-  return distSq(p.x, p.y, ex.x, ex.y) <= ex.radius * ex.radius;
+  return objectiveAchieved(state) && state.dropship?.phase === 'gone' && state.dropship.boarded.length > 0;
 }
 
 /**
- * 후송 지점: 목표를 달성하면 연다. 탈출 판정 자체는 승패 판정(checkOutcome)이 한다.
- * 회수 목표의 기존 표시 필드(extracted)도 함께 맞춘다.
+ * 탈출(철수) 요청 (명령, 분대 설계 12.1). 수송기가 requestArrive 뒤 착륙 지점에 온다. 요청은 취소할 수 없다.
+ * 목표 달성 전에 떠나면 철수(작전 실패, 확보분만 회수)다. 이미 수송기가 오고 있으면 표시만 남긴다.
  */
-export function updateExtraction(state: RunState): void {
-  if (!state.extraction && objectiveAchieved(state)) openExtraction(state, 'objective');
-  const obj = state.objective;
-  if (obj.kind === 'recover' && obj.extractionOpen && !obj.extracted && extracted(state)) obj.extracted = true;
+export function requestAbort(state: RunState): void {
+  if (state.outcome || state.abortRequested) return;
+  state.abortRequested = true;
+  if (!state.dropship) callDropship(state, 'abort');
 }
 
-/** 탈출 가능 상태에서 분대가 후송 지점에 들어왔는가 (철수 포함) */
-export function squadAtExtraction(state: RunState): boolean {
-  return extracted(state);
+/**
+ * 수송기 착륙 지점(LZ). 회수 목표는 처음부터 배치된 자기 후송 지점, 그 밖은 분대 중심에서 extraction 거리 범위.
+ * 목표 전용 RNG 를 쓴다(전투 난수열과 분리).
+ */
+export function pickLandingZone(state: RunState): { x: number; y: number; radius: number } {
+  const obj = state.objective;
+  if (obj.kind === 'recover') return obj.extraction;
+  const e = state.balance.extraction;
+  const off = polar(state.objectiveRng, e.distMin, e.distMax);
+  return { x: state.player.x + off.x, y: state.player.y + off.y, radius: e.radius };
 }

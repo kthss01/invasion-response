@@ -7,7 +7,7 @@ import { fieldLoot } from '../src/simulation/loot';
 import { requestAbort } from '../src/simulation/objectives';
 import { buildMissionReport } from '../src/simulation/report';
 import { step } from '../src/simulation/simulation';
-import { addEnemy, noFire, placeSquad, quietBalance, run, soldier, squadRun, wipe } from './helpers';
+import { addEnemy, flyOut, noFire, quietBalance, run, soldier, squadRun, wipe } from './helpers';
 
 const sure = (b: Parameters<NonNullable<Parameters<typeof quietBalance>[0]>>[0]) => {
   // 드롭 확률을 1로 두어 결과를 정한다
@@ -112,8 +112,7 @@ describe('작전 결과별 회수 (분대 설계 4.2)', () => {
   it('철수: 확보분만 (기본 3종은 materialsGained, 연구 재료는 loot.items)', () => {
     const s = setup();
     requestAbort(s);
-    placeSquad(s, s.extraction!.x, s.extraction!.y);
-    step(s);
+    flyOut(s);
     const r = buildMissionReport(s);
     expect(r.outcome).toBe('aborted');
     expect(r.materialsGained).toEqual({ sample: 3 });
@@ -129,8 +128,7 @@ describe('작전 결과별 회수 (분대 설계 4.2)', () => {
     if (obj.kind !== 'capture') throw new Error('포획 작전이 아니다');
     obj.captured = true;
     step(s);
-    placeSquad(s, s.extraction!.x, s.extraction!.y);
-    step(s);
+    flyOut(s);
     const r = buildMissionReport(s);
     expect(r.outcome).toBe('success');
     expect(r.materialsGained).toEqual({ sample: 3, alloy: 2 });

@@ -2,6 +2,7 @@
 import { ELITE_NAME } from '../content/campaignText';
 import { ENEMY_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
+import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
 
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -14,16 +15,33 @@ export interface ObjectiveLine {
   progress: number | null;
 }
 
+/** 수송기 상태 문구 (분대 설계 12.1). 수송기가 없으면 null */
+export function dropshipLine(state: RunState): string | null {
+  const ship = state.dropship;
+  if (!ship) return null;
+  switch (ship.phase) {
+    case 'inbound':
+      return `착륙 지점으로 이동 · 수송기 도착 ${formatClock(Math.ceil(dropshipEta(state)))}`;
+    case 'landed':
+      return `탑승! 착륙 지점 안으로 · 이륙까지 ${Math.ceil(dropshipWaitLeft(state))}초`;
+    default:
+      return '수송기 이륙';
+  }
+}
+
 export function objectiveLine(state: RunState): ObjectiveLine {
   const o = state.objective;
-  // 철수 요청 중이면 목표보다 철수 안내가 먼저다
+  const ship = dropshipLine(state);
+  // 철수(탈출 요청) 중이면 목표보다 철수 안내가 먼저다
+  if (state.dropship?.cause === 'abort' && ship) return { text: `철수: ${ship} (작전 실패, 탄 대원만 귀환)`, progress: null };
+  if (state.dropship?.cause === 'timeout' && ship) return { text: `시간 초과: ${ship}`, progress: null };
   if (state.extraction?.cause === 'abort') return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
   switch (o.kind) {
     case 'survive': {
       const boss = state.boss;
       if (!boss) return { text: `목표: ${ENEMY_NAMES.boss} 제거 — ${formatClock(state.balance.run.bossTime)} 출현 예상`, progress: null };
       if (boss.alive) return { text: `목표: ${ENEMY_NAMES.boss} 제거`, progress: 1 - boss.hp / boss.maxHp };
-      return { text: `목표 달성: ${ENEMY_NAMES.boss} 제거 — 후송 지점으로 이동`, progress: 1 };
+      return { text: `목표 달성: ${ENEMY_NAMES.boss} 제거 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
     }
     case 'recover': {
       const total = o.debris.length;
@@ -32,7 +50,7 @@ export function objectiveLine(state: RunState): ObjectiveLine {
         const left = o.extractionOpenTick * state.balance.run.fixedDt - state.time;
         return { text: `목표: 후송기 도착 대기 — ${formatClock(Math.ceil(left))}`, progress: 1 };
       }
-      if (!o.extracted) return { text: '목표: 후송 지점으로 이동', progress: 1 };
+      if (!o.extracted) return { text: ship ? `목표: ${ship}` : '목표: 후송 지점으로 이동', progress: 1 };
       return { text: '목표 달성: 후송 완료', progress: 1 };
     }
     case 'capture': {
@@ -52,7 +70,7 @@ export function objectiveLine(state: RunState): ObjectiveLine {
       const secs = (o.holdTicks * state.balance.run.fixedDt).toFixed(1);
       const need = (o.holdTicksRequired * state.balance.run.fixedDt).toFixed(0);
       if (!o.captured) return { text: `목표: ${ELITE_NAME} 곁에서 확보 ${secs} / ${need}초`, progress: o.holdTicks / o.holdTicksRequired };
-      return { text: `목표 달성: ${ELITE_NAME} 확보 — 후송 지점으로 이동`, progress: 1 };
+      return { text: `목표 달성: ${ELITE_NAME} 확보 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
     }
   }
 }
@@ -70,9 +88,13 @@ export function eventNotice(ev: GameEvent): string | null {
     case 'extractionOpen':
       return '잔해 회수 완료. 후송 지점이 열렸다 — 표시된 지점으로 이동하라.';
     case 'extractionCalled':
-      return ev.cause === 'abort'
-        ? '철수 승인. 후송 지점으로 이동하라 — 쓰러진 대원을 두고 가면 전사한다.'
-        : '목표 달성. 후송 지점이 열렸다 — 쓰러진 대원을 업고 표시된 지점으로 이동하라.';
+      if (ev.cause === 'abort') return '철수 승인. 수송기를 보낸다 — 쓰러진 대원을 업고 착륙 지점으로. 두고 가면 전사한다.';
+      if (ev.cause === 'timeout') return '작전 시간 초과. 수송기가 착륙 지점으로 온다 — 타지 못한 대원은 남는다.';
+      return '목표 달성. 수송기 출발 — 쓰러진 대원을 업고 착륙 지점으로 이동하라.';
+    case 'soldierLeftBehind':
+      return ev.downed ? '쓰러진 대원을 두고 떠났다.' : '대원이 수송기를 놓쳤다. 실종 처리.';
+    case 'itemFailed':
+      return null;
     case 'soldierDowned':
       return '대원이 쓰러졌다. 출혈 시간 안에 업어서 데려가라.';
     case 'soldierKilled':
@@ -101,6 +123,6 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
     }
   }
   if (outcome.reason === 'death') return '분대가 전멸했다. 쓰러진 대원은 모두 전사했다.';
-  if (outcome.reason === 'aborted') return '목표를 달성하지 못하고 철수했다.';
-  return `제한 시간 ${formatClock(state.balance.run.timeLimit)} 안에 목표를 달성하지 못했다. 생존 대원은 강제 후송되었다.`;
+  if (outcome.reason === 'aborted') return '목표를 달성하지 못하고 수송기로 철수했다.';
+  return `제한 시간 ${formatClock(state.balance.run.timeLimit)} 안에 목표를 달성하지 못했다. 수송기에 탄 대원만 귀환했다.`;
 }

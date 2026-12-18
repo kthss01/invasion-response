@@ -81,3 +81,24 @@ export function wipe(state: RunState): void {
     damageSoldier(state, m, 1e9);
   }
 }
+
+/** 수송기가 착륙할 때까지 진행한다 (불리지 않았으면 오류). 반환: 착륙 지점 */
+export function untilLanded(state: RunState): { x: number; y: number; radius: number } {
+  const ship = state.dropship;
+  if (!ship) throw new Error('수송기가 호출되지 않았다');
+  while (ship.phase === 'inbound' && !state.outcome) step(state);
+  return { x: ship.x, y: ship.y, radius: ship.radius };
+}
+
+/** 작전이 끝날 때까지(최대 maxSeconds) 진행한다 */
+export function untilOutcome(state: RunState, maxSeconds = 60): void {
+  const n = Math.round(maxSeconds / DT);
+  for (let i = 0; i < n && !state.outcome; i++) step(state);
+}
+
+/** 수송기 착륙을 기다렸다가 분대를 착륙 지점으로 옮기고 이륙(작전 종료)까지 진행한다 */
+export function flyOut(state: RunState): void {
+  const lz = untilLanded(state);
+  placeSquad(state, lz.x, lz.y);
+  untilOutcome(state);
+}

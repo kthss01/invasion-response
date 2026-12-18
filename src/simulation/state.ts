@@ -17,6 +17,9 @@ import type { AbilityHudState, ClassId, Loadout, RankIndex, RunLaunch, WeaponTie
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createSoldier, findCommandLeader, syncAnchor } from './squad';
+import type { DropshipCause, DropshipState } from './dropship';
+import type { ItemAction, ItemBlockReason } from './items';
+import type { RunCommand } from './commands';
 import { createLootRng } from './loot';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -94,6 +97,10 @@ export interface Soldier {
   kitTimer: number; // 병과 보조 행동(로켓·회복)까지 남은 시간
   /** 소모형 장비 남은 사용 횟수 (장비 ID → 횟수) */
   itemUses: Record<string, number>;
+  /** 진행 중인 소형 장비 사용 (구급 키트: 대상에게 달려가는 중·처치 중). 없으면 null (items.ts) */
+  itemAction: ItemAction | null;
+  /** 소형 장비 사용으로 사격을 멈추는 남은 시간(초) (분대 설계 12.4) */
+  itemBusy: number;
   kills: number;
   damageTaken: number;
   downedCount: number;
@@ -312,8 +319,8 @@ export interface ExtractionState {
   x: number;
   y: number;
   radius: number;
-  /** 'objective' = 목표 달성으로 열림, 'abort' = 철수 요청으로 열림 */
-  cause: 'objective' | 'abort';
+  /** 'objective' = 목표 달성으로 열림, 'abort' = 철수(탈출) 요청으로 열림, 'timeout' = 제한 시간으로 수송기 자동 출발 */
+  cause: DropshipCause;
   openTick: number;
 }
 
@@ -349,7 +356,21 @@ export type GameEvent =
   | { type: 'shieldBroken'; x: number; y: number }
   | { type: 'eliteSummon'; x: number; y: number; count: number }
   | { type: 'runEnded'; outcome: Outcome }
-  | { type: 'extractionCalled'; x: number; y: number; cause: 'objective' | 'abort' }
+  | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
+  /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */
+  | { type: 'dropshipInbound'; x: number; y: number; cause: DropshipCause; arriveIn: number }
+  /** 수송기 착륙·램프 개방 (탑승 시작) */
+  | { type: 'dropshipLanded'; x: number; y: number }
+  /** 대원 탑승. carried = 함께 태운 업힌 대원 index, 없으면 -1 */
+  | { type: 'soldierBoarded'; index: number; x: number; y: number; carried: number }
+  /** 수송기 이륙 (boarded = 탑승 대원 수, left = 두고 간 대원 수) */
+  | { type: 'dropshipTakeoff'; x: number; y: number; boarded: number; left: number }
+  /** 이륙 때 구역 밖에 남은 대원 (downed: 쓰러진 채 = 전사, 아니면 실종 = 전사와 같은 처리) */
+  | { type: 'soldierLeftBehind'; index: number; x: number; y: number; downed: boolean }
+  /** 소형 장비 사용 (분대 설계 12.4). (tx, ty) = 투척 지점·치료 대상 위치 */
+  | { type: 'itemUsed'; index: number; itemId: string; slot: number; x: number; y: number; tx: number; ty: number }
+  /** 소형 장비 명령을 실행하지 못함 (사유는 UI 툴팁·알림용) */
+  | { type: 'itemFailed'; index: number; slot: number; reason: ItemBlockReason }
   | { type: 'squadExtracted'; survivors: number; left: number }
   /** 능력 발동 (07 9.2). HUD 는 카드를 번쩍이고, 사운드는 능력별 소리를 낸다 */
   | { type: 'abilityTriggered'; index: number; abilityId: string; x: number; y: number }
@@ -409,6 +430,12 @@ export interface RunState {
   extraction: ExtractionState | null;
   /** 철수 요청 여부 (명령: requestAbort) */
   abortRequested: boolean;
+  /** 수송기 (분대 설계 12.1). 호출 전에는 null (dropship.ts) */
+  dropship: DropshipState | null;
+  /** 다음 틱 시작에 적용할 플레이어 명령 (commands.ts, 결정적 입력) */
+  commands: RunCommand[];
+  /** 적용한 명령 기록 (리플레이·결정성 검증용) */
+  commandLog: { tick: number; cmd: RunCommand }[];
   /** 분대장 index (출격 분대의 최고 계급 장교, 없으면 -1). 보너스는 squad.ts activeCommand */
   commandLeader: number;
   /** 분대 전체 능력 효과 (보호 장막·전투 처치·연막·불길) */
@@ -503,6 +530,9 @@ export function createRunState(
     outcome: null,
     extraction: null,
     abortRequested: false,
+    dropship: null,
+    commands: [],
+    commandLog: [],
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
     squadFx: { shelterLeft: 0, careLeft: 0, smokes: [], fires: [] },
     commandLeader: findCommandLeader(run.squad),

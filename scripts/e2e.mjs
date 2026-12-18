@@ -245,11 +245,17 @@ await page.evaluate(() => {
   window.__sl.tank();
   window.__sl.fastForwardAuto(301);
   s.boss.hp = s.boss.maxHp = 1e12; // 시간 초과를 검증하기 위해 보스가 죽지 않게 한다
-  window.__sl.fastForwardAuto(100);
+  window.__sl.fastForwardAuto(45); // 340초에 수송기 자동 출발 (제한 시각 360초 착륙, 12.1)
+  window.__sl.__timeoutShip = { cause: s.dropship?.cause, arriveTick: s.dropship?.arriveTick };
+  window.__sl.toExtraction();
 });
 await page.waitForFunction(() => window.__sl.app.mode === 'result', null, { timeout: 5000 });
 s = await snap();
-check('QA-07 360초 시간 초과 패배', s.outcome?.reason === 'timeout' && Math.abs(s.time - 360) < 1e-6, `time=${s.time}`);
+{
+  const ship = await page.evaluate(() => window.__sl.__timeoutShip);
+  check('QA-07 제한 시간: 수송기 자동 출발, 360초 착륙', ship?.cause === 'timeout' && ship.arriveTick === 360 * 60, JSON.stringify(ship));
+}
+check('QA-07 시간 초과 패배 (수송기 탑승 후, 검증 훅이 착륙을 앞당김)', s.outcome?.reason === 'timeout' && s.time >= 340 && s.time < 380, `time=${s.time}`);
 
 // 타이틀 복귀
 await page.getByRole('button', { name: '타이틀로' }).click();

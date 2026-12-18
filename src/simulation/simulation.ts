@@ -12,7 +12,10 @@ import {
 import { updateAbilities } from './abilities';
 import { updateLoot } from './loot';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
-import { updateExtraction, updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
+import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
+import { applyCommands } from './commands';
+import { updateDropship } from './dropship';
+import { updateItems } from './items';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
 import { squadSpeed, syncAnchor, updateSquadMovement, updateSquadStatus } from './squad';
 import { ticksPerSecond, type RunState } from './state';
@@ -41,9 +44,9 @@ function compact(state: RunState): void {
  * 시뮬레이션을 고정 1틱(1/60초) 진행한다. 'playing' 단계에서만 진행되며,
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
  *
- * 처리 순서: 시간 → 무전 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → 적·보스 이동
+ * 처리 순서: 시간 → 무전 → 명령 적용 → 소형 장비 진행 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → 적·보스 이동
  * → 원거리 조준·발사 → 공간 해시 → 겹침 해소 → 능력 발동(07) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
- * → 쓰러짐·업기·출혈 → 전리품 줍기 → 목표 진행 → 후송 → 정리 → 승패 판정
+ * → 쓰러짐·업기·출혈 → 전리품 줍기 → 목표 진행 → 수송기(호출·착륙·탑승·이륙) → 정리 → 승패 판정
  */
 export function step(state: RunState): void {
   if (state.phase !== 'playing') return;
@@ -53,6 +56,8 @@ export function step(state: RunState): void {
   const lootAtStart = state.loot.drops.length; // 이번 틱에 새로 떨어진 전리품은 다음 틱부터 줍는다
 
   updateRadio(state);
+  applyCommands(state); // 플레이어 명령 (탈출 요청·소형 장비), 결정적 입력
+  updateItems(state, dt);
   updateSquadMovement(state, dt);
   updateSpawning(state, dt);
   updateCommanders(state);
@@ -71,7 +76,7 @@ export function step(state: RunState): void {
   updateSquadStatus(state, dt);
   updateLoot(state, dt, lootAtStart);
   updateObjective(state);
-  updateExtraction(state);
+  updateDropship(state);
   compact(state);
   syncAnchor(state);
 

@@ -265,6 +265,13 @@ export const BALANCE = {
   },
   extraction: { distMin: 420, distMax: 600, radius: 80 },
   /**
+   * 수송기 탈출 (분대 설계 12.1, 결정 33) [잠정 수치]. 시간은 초.
+   * 목표 달성 → objectiveArrive 뒤 착륙, 탈출 요청 → requestArrive 뒤 착륙, 목표 미달성으로 제한 시간에 이르면
+   * 제한 시각에 착륙하도록 자동 출발. 착륙 뒤 wait 동안 기다리고, 구역 안 대원이 boardInterval 마다 한 명씩 탄다.
+   * 이륙 연출(takeoff) 동안 결과를 보류한다. 착륙 구역 반경은 extraction.radius(회수 목표는 자기 후송 지점 반경).
+   */
+  dropship: { objectiveArrive: 20, requestArrive: 30, wait: 15, boardInterval: 0.5, takeoff: 2.5 },
+  /**
    * 미션 규모 보정 [잠정]: 적 생성 속도 = 일정 × (1 + perExtraSoldier × (인원 − 1)) × (1 + perThreat × 위협도),
    * 적 HP = 기본 × difficultyHp[난이도 − 1]. 일반 적 상한(spawn.maxActive)은 그대로다.
    */
@@ -331,6 +338,26 @@ export const BALANCE = {
     command: { rateMul: 1.3, hpMul: 1.05, eliteChance: 0.14, commanders: [60, 120, 180] },
   } as Record<string, { rateMul: number; hpMul: number; eliteChance: number; commanders: number[] }>,
   grenade: { damage: 45, radius: 90, range: 320, minDistance: 70, speed: 380, minCluster: 5, checkInterval: 0.5, cooldown: 3 },
+  /**
+   * 소형 장비 명령 사용 (분대 설계 12.4, 결정 36) [잠정 수치]. 수류탄의 피해·반경·사거리·탄속은 grenade 를 쓴다.
+   * throwBusy/medkitBusy: 사용하는 동안 사격을 멈추는 시간. medkitRange: 구급 키트 대상 탐색 거리, medkitReach: 손이 닿는 거리,
+   * medkitMoveMax: 대상까지 달려가는 최대 시간(넘으면 취소), medkitHealFrac: 서 있는 대원 회복량(최대 HP 비율).
+   * alienGrenade: 투척탄(수류탄보다 강함) 피해·반경 배율. smoke: 은폐 연막탄 구름. stimInvuln: 전투 자극제 무적 시간.
+   */
+  items: {
+    throwBusy: 0.4,
+    medkitBusy: 1.2,
+    medkitRange: 360,
+    medkitReach: 26,
+    medkitMoveMax: 4,
+    medkitHealFrac: 0.5,
+    alienGrenadeDamageMul: 1.5,
+    alienGrenadeRadiusMul: 1.15,
+    smokeRadius: 130,
+    smokeDuration: 8,
+    smokeReduction: 0.5,
+    stimInvuln: 5,
+  },
   /**
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).
    * 후속: 연막·재기·표적 지정·제압 사격 등 새 행동이 필요한 능력.

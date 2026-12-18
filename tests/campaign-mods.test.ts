@@ -8,7 +8,8 @@ import { activeCommand, damageSoldier } from '../src/simulation/squad';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { step } from '../src/simulation/simulation';
 import type { CampaignMods, DeployedSoldier } from '../src/squad/contract';
-import { noFire, quietBalance, soldier } from './helpers';
+import { noFire, quietBalance, run, soldier } from './helpers';
+import { queueCommand } from '../src/simulation/commands';
 
 function runWith(mods: CampaignMods | undefined, squad: DeployedSoldier[] = [soldier()]): RunState {
   const launch = storyLaunch(CHAPTERS[0], 1, squad);
@@ -75,13 +76,19 @@ describe('개량 공방 과제 (campaignMods.foundry, 시뮬레이션 적용분)
   });
 
   it('구급 키트 개량: 구급 키트가 쓰러진 대원을 HP 30%로 일으킨다', () => {
+    // 구급 키트는 명령으로 쓴다 (분대 설계 12.4): a 가 쓰러진 b 에게 달려가 처치한다
     const squad = [soldier({ id: 'a', items: ['medkit'] }), soldier({ id: 'b' })];
     const plain = runWith(undefined, squad);
     damageSoldier(plain, plain.squad[1], 1e9);
+    expect(plain.squad[1].stabilized).toBe(false); // 자동으로 쓰지 않는다
+    queueCommand(plain, { type: 'useItem', soldier: 'a', slot: 0, target: null });
+    run(plain, 3);
     expect(plain.squad[1].state).toBe('downed');
     expect(plain.squad[1].stabilized).toBe(true);
     const s = runWith({ foundry: ['foundry:medkit-plus'] }, squad);
     damageSoldier(s, s.squad[1], 1e9);
+    queueCommand(s, { type: 'useItem', soldier: 'a', slot: 0, target: null });
+    run(s, 3);
     expect(s.squad[1].state).toBe('active');
     expect(s.squad[1].hp).toBe(Math.round(100 * BALANCE.foundrySim.medkitReviveFrac));
   });

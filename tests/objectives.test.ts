@@ -17,7 +17,7 @@ import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../src/simulation/state';
 import { capturePriorityTarget, findNearestEnemy } from '../src/simulation/weapons';
-import { noFire, placeSquad, quietBalance, soldier, squadRun, wipe } from './helpers';
+import { flyOut, noFire, placeSquad, quietBalance, soldier, squadRun, untilLanded, wipe } from './helpers';
 
 const HZ = 60;
 
@@ -161,7 +161,8 @@ describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', (
   // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
   const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
     ['ch1', 1, 90, {}, '7f6ca918:130', 5400],
-    ['ch1', 5, 400, { tank: true, strong: true }, '29e474be:126', 24000],
+    // 수송기 탈출(12.1): 목표 달성 뒤 수송기가 오지만 기준 플레이는 착륙 지점으로 가지 않아, 대기 15초 뒤 두고 떠난다(전멸 처리)
+    ['ch1', 5, 400, { tank: true, strong: true }, '490aecd4:201', 21476],
     ['ch2', 7, 120, { tank: true }, '6b2ae64a:133', 7200],
     ['ch3', 11, 200, { tank: true }, 'a1e3b6c1:218', 12000],
   ];
@@ -292,24 +293,32 @@ describe('회수 목표', () => {
     expect(obj.extractionOpen).toBe(true);
     expect(s.events.some((e) => e.type === 'extractionOpen')).toBe(true);
     expect(s.outcome).toBeNull();
-    placeSquad(s, obj.extraction.x + obj.extraction.radius, obj.extraction.y); // 경계 포함
-    step(s);
+    // 수송기는 회수 목표의 후송 지점에 내린다
+    expect(s.dropship).toMatchObject({ cause: 'objective', x: obj.extraction.x, y: obj.extraction.y, radius: obj.extraction.radius });
+    const lz = untilLanded(s);
+    placeSquad(s, lz.x + lz.radius, lz.y); // 경계 포함
+    while (!s.outcome) step(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
+    expect(obj.extracted).toBe(true);
     expect(s.phase).toBe('ended');
   });
 
-  it('후송기 도착 시각 전에는 잔해를 다 모아도 열리지 않는다', () => {
-    const s = createRunState(1, quietBalance(), testChapter({ ...RECOVER, extractionOpenTime: 10 }));
+  it('후송기 도착 시각 전에는 잔해를 다 모아도 열리지 않고, 수송기도 그 시각보다 일찍 오지 않는다', () => {
+    const s = createRunState(1, quietBalance(), testChapter({ ...RECOVER, extractionOpenTime: 30 }));
     const obj = s.objective as RecoverObjectiveState;
     tank(s);
     for (const d of obj.debris) d.collected = true;
     obj.collected = obj.debris.length;
     placeSquad(s, obj.extraction.x, obj.extraction.y);
-    while (s.tick < 10 * HZ - 1) step(s);
+    step(s);
+    expect(s.dropship!.arriveTick).toBe(30 * HZ);
+    while (s.tick < 30 * HZ - 1) step(s);
     expect(obj.extractionOpen).toBe(false);
     expect(s.outcome).toBeNull();
     step(s);
     expect(obj.extractionOpen).toBe(true);
+    expect(s.dropship!.phase).toBe('landed');
+    while (!s.outcome) step(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
   });
 
@@ -329,27 +338,31 @@ describe('회수 목표', () => {
     expect(s.events.find((e) => e.type === 'debrisCollected')).toMatchObject({ remaining: 1 });
   });
 
-  it('마지막 잔해를 줍는 틱에 후송 반경 안이면 그 틱에 승리한다', () => {
+  it('마지막 잔해를 줍는 틱에 수송기를 부른다 (목표 달성 → objectiveArrive 뒤 착륙)', () => {
     const { s, obj } = recoverRun();
     obj.debris = [{ x: 0, y: 0, collected: false }];
     obj.extraction = { x: 50, y: 0, radius: 90 };
     step(s);
-    expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
+    expect(s.outcome).toBeNull();
+    expect(s.dropship).toMatchObject({ cause: 'objective', x: 50, y: 0, arriveTick: s.tick + BALANCE.dropship.objectiveArrive * HZ });
   });
 
-  it('제한 시간이 지나면 패배, 마지막 틱 도착은 승리', () => {
+  it('목표 미달성이면 제한 시각에 수송기가 와서 시간 초과로 떠나고, 대기 중에 목표를 마치면 승리', () => {
     const limit = 60 * HZ;
     const a = recoverRun().s;
-    a.tick = limit - 1;
+    a.tick = limit - BALANCE.dropship.objectiveArrive * HZ - 1;
     step(a);
+    expect(a.dropship).toMatchObject({ cause: 'timeout', arriveTick: limit });
+    flyOut(a);
     expect(a.outcome).toEqual({ result: 'defeat', reason: 'timeout' });
 
     const { s, obj } = recoverRun();
+    s.tick = limit - BALANCE.dropship.objectiveArrive * HZ - 1;
+    step(s);
+    untilLanded(s);
     for (const d of obj.debris) d.collected = true;
     obj.collected = obj.debris.length;
-    placeSquad(s, obj.extraction.x, obj.extraction.y);
-    s.tick = limit - 1;
-    step(s);
+    flyOut(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
   });
 
@@ -446,21 +459,20 @@ describe('포획 목표', () => {
     step(s);
     expect(obj.holdTicks).toBe(5 * HZ);
     expect(obj.captured).toBe(true);
-    // 확보하면 후송 지점이 열리고, 탈출해야 승리
+    // 확보하면 수송기가 오고, 타고 떠나야 승리
     expect(s.outcome).toBeNull();
-    placeSquad(s, s.extraction!.x, s.extraction!.y);
-    step(s);
+    expect(s.dropship!.cause).toBe('objective');
+    flyOut(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'captured' });
   });
 
   it('확보하지 못하고 제한 시간이 지나면 패배', () => {
     const { s, obj } = captureRun();
     spawnTarget(s, obj);
-    while (s.phase !== 'ended') {
-      if (s.phase === 'levelup') chooseUpgrade(s, 0);
-      step(s);
-    }
-    expect(s.tick).toBe(60 * HZ);
+    while (!s.dropship) step(s);
+    expect(s.dropship.cause).toBe('timeout');
+    expect(s.dropship.arriveTick).toBe(60 * HZ);
+    flyOut(s);
     expect(s.outcome).toEqual({ result: 'defeat', reason: 'timeout' });
   });
 });

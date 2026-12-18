@@ -8,7 +8,7 @@ import { buildMissionReport } from '../src/simulation/report';
 import { resolveLaunch } from '../src/simulation/launch';
 import { step } from '../src/simulation/simulation';
 import { createRunState } from '../src/simulation/state';
-import { addEnemy, noFire, placeSquad, quietBalance, quietRun, run, soldier, squadRun, wipe } from './helpers';
+import { addEnemy, flyOut, noFire, placeSquad, quietBalance, quietRun, run, soldier, squadRun, untilLanded, untilOutcome, wipe } from './helpers';
 
 const HZ = 60;
 
@@ -29,10 +29,10 @@ describe('MissionReport (작업 A 6단계)', () => {
     c.hp = 0;
     c.downedCount = 1;
     requestAbort(s);
-    const ex = s.extraction!;
+    const ex = untilLanded(s);
     placeSquad(s, ex.x, ex.y);
     c.x = ex.x + 2000;
-    step(s);
+    untilOutcome(s);
     const r = buildMissionReport(s);
     expect(r.missionId).toBe(s.launch.mission.id);
     expect(r.outcome).toBe('aborted');
@@ -64,8 +64,7 @@ describe('MissionReport (작업 A 6단계)', () => {
     s.squad[0].shotsFired = 12;
     s.squad[0].shotsHit = 7;
     requestAbort(s);
-    placeSquad(s, s.extraction!.x, s.extraction!.y);
-    step(s);
+    flyOut(s);
     const r = buildMissionReport(s);
     expect(r.soldiers.map((x) => x.kills)).toEqual([1, 2]);
     expect([r.soldiers[0].shotsFired, r.soldiers[0].shotsHit]).toEqual([12, 7]);
@@ -92,8 +91,7 @@ describe('MissionReport (작업 A 6단계)', () => {
     step(s);
     const ex = s.extraction!;
     expect(ex.cause).toBe('objective');
-    placeSquad(s, ex.x, ex.y);
-    step(s);
+    flyOut(s);
     const r = buildMissionReport(s);
     expect(r.outcome).toBe('success');
     expect(r.loot?.captives).toEqual(['warden']);

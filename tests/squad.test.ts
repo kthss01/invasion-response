@@ -11,6 +11,7 @@ import { setMoveInput, step } from '../src/simulation/simulation';
 import type { RunState } from '../src/simulation/state';
 import { aimSpread } from '../src/simulation/weapons';
 import { addEnemy, noFire, placeSquad, quietBalance, run, soldier, squadRun } from './helpers';
+import { queueCommand } from '../src/simulation/commands';
 
 const HZ = 60;
 const SQ = BALANCE.squad;
@@ -192,28 +193,37 @@ describe('병과 무기와 조준', () => {
     expect(s.squad[0].heat).toBe(0);
   });
 
-  it('수류탄은 밀집 지점에만 던지고, 사용 횟수만큼만 쓴다', () => {
+  it('수류탄은 자동으로 던지지 않고, 명령(자동 대상)이면 가장 밀집한 곳에 던지며 사용 횟수만큼만 쓴다 (12.4)', () => {
     const g = BALANCE.grenade;
     const s = squadRun(quietBalance(noFire), [soldier({ loadout: { weaponTier: 'conventional', armor: 'armor_basic', items: ['grenade'] } })]);
     const m = s.squad[0];
     expect(m.itemUses.grenade).toBe(2);
-    // 흩어진 적만 있으면 던지지 않는다
     for (let i = 0; i < 3; i++) addEnemy(s, 'brute', 200, -150 + i * 150).speed = 0;
-    run(s, 2);
-    expect(m.itemUses.grenade).toBe(2);
-    // 반경 안에 minCluster 마리가 모이면 던진다
-    const pack = Array.from({ length: g.minCluster }, (_, i) => {
+    const pack = Array.from({ length: 5 }, (_, i) => {
       const e = addEnemy(s, 'brute', 240 + (i % 3) * 12, 80 + Math.floor(i / 3) * 12);
       e.speed = 0;
       e.hp = e.maxHp = 1e6;
       return e;
     });
+    run(s, 3);
+    expect(m.itemUses.grenade).toBe(2); // 밀집해 있어도 명령 없이는 던지지 않는다
+    queueCommand(s, { type: 'useItem', soldier: m.id, slot: 0, target: null });
     run(s, 2);
     expect(m.itemUses.grenade).toBe(1);
-    expect(s.events.length).toBeGreaterThanOrEqual(0);
     for (const e of pack) expect(1e6 - e.hp).toBe(g.damage);
-    run(s, 10);
+    // 지점을 찍어 던지면 그 지점(사거리 밖이면 사거리 끝)에 떨어진다
+    queueCommand(s, { type: 'useItem', soldier: m.id, slot: 0, target: { x: m.x + 5000, y: m.y } });
+    s.events.length = 0;
+    step(s);
+    const used = s.events.find((e) => e.type === 'itemUsed');
+    expect(used).toMatchObject({ itemId: 'grenade', slot: 0 });
+    if (used?.type === 'itemUsed') expect(Math.hypot(used.tx - used.x, used.ty - used.y)).toBeCloseTo(g.range, 3);
     expect(m.itemUses.grenade).toBe(0);
+    run(s, 1);
+    queueCommand(s, { type: 'useItem', soldier: m.id, slot: 0, target: null });
+    s.events.length = 0;
+    step(s);
+    expect(s.events.find((e) => e.type === 'itemFailed')).toMatchObject({ reason: 'empty' });
   });
 
   it('방어구·소형 장비 효과가 대원 수치에 들어간다 (items.ts)', () => {

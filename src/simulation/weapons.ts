@@ -269,7 +269,8 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
   const q = b.squad;
   for (const s of state.squad) {
     const w = b.squadWeapons[s.weapon];
-    if (s.state !== 'active' || s.carrying >= 0) {
+    // 소형 장비를 쓰는 동안(itemBusy)도 쏘지 않는다 (분대 설계 12.4)
+    if (s.state !== 'active' || s.carrying >= 0 || s.itemBusy > 0) {
       s.burstLeft = 0;
       if (w.heatTime > 0) s.heat = Math.max(0, s.heat - (dt * 2) / w.heatTime);
       continue; // 장전도 멈춘다 (손이 비어 있지 않다)
@@ -335,58 +336,6 @@ function face(s: Soldier, t: Enemy): void {
   const len = Math.hypot(t.x - s.x, t.y - s.y) || 1;
   s.faceX = (t.x - s.x) / len;
   s.faceY = (t.y - s.y) / len;
-}
-
-/** 수류탄: 장착 대원이 사거리 안 밀집 지점(minCluster 이상)에 자동 투척. 판단은 주기적으로만 한다(성능). */
-function updateGrenades(state: RunState, dt: number): void {
-  const g = state.balance.grenade;
-  for (const s of state.squad) {
-    if (s.state !== 'active' || s.carrying >= 0 || (s.itemUses.grenade ?? 0) <= 0) continue;
-    s.grenadeTimer -= dt;
-    if (s.grenadeTimer > 0) continue;
-    s.grenadeTimer = g.checkInterval;
-    const near = state.hash.query(s.x, s.y, g.range, [], state.balance.boss.radius);
-    let best: Enemy | null = null;
-    let bestCount = g.minCluster - 1;
-    const minSq = g.minDistance * g.minDistance;
-    const rangeSq = g.range * g.range;
-    // 후보는 앞쪽 일부만 본다 (적 250 마리에서도 판단 비용이 일정하도록)
-    const limit = Math.min(near.length, 24);
-    for (let i = 0; i < limit; i++) {
-      const c = near[i];
-      if (!c.alive) continue;
-      const dc = distSq(s.x, s.y, c.x, c.y);
-      if (dc < minSq || dc > rangeSq) continue;
-      let n = 0;
-      for (const o of near) if (o.alive && distSq(c.x, c.y, o.x, o.y) <= g.radius * g.radius) n++;
-      if (n > bestCount) {
-        bestCount = n;
-        best = c;
-      }
-    }
-    if (!best) continue;
-    const d = Math.sqrt(distSq(s.x, s.y, best.x, best.y));
-    state.projectiles.push({
-      x: s.x,
-      y: s.y,
-      vx: ((best.x - s.x) / d) * g.speed,
-      vy: ((best.y - s.y) / d) * g.speed,
-      radius: 5,
-      damage: 0,
-      travelLeft: d, // 던진 지점에 떨어져 터진다 (적을 지나쳐 날아가지 않는다)
-      alive: true,
-      kind: 'grenade',
-      tier: s.tier,
-      owner: s.index,
-      pierceLeft: 0,
-      hitIds: [],
-      explode: { radius: g.radius, damage: scaledDamage(state, g.damage) },
-      eliteMul: 1,
-      counted: false,
-    });
-    s.itemUses.grenade -= 1;
-    s.grenadeTimer = g.cooldown;
-  }
 }
 
 /** 반경 radius 안에 적이 minCount 이상 모인 지점(그 중심 적). 사거리·최소 거리 안 후보 앞쪽 일부만 본다(성능) */
@@ -746,7 +695,6 @@ export function updateWeapons(state: RunState, dt: number): void {
   updateSoldierWeapons(state, dt);
   updateClassKits(state, dt);
   updateAbilityFire(state, dt);
-  updateGrenades(state, dt);
   updateFireZones(state, dt);
   updateProjectiles(state, dt);
   updateOrbit(state, dt);

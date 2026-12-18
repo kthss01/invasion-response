@@ -113,6 +113,8 @@ export function validateBalance(b: Balance): string[] {
   }
   for (const [k, v] of Object.entries(b.grenade)) num(`grenade.${k}`, v, { gt: 0 });
   for (const [k, v] of Object.entries(b.extraction)) num(`extraction.${k}`, v, { gt: 0 });
+  for (const [k, v] of Object.entries(b.dropship)) num(`dropship.${k}`, v, { gt: 0 });
+  for (const [k, v] of Object.entries(b.items)) num(`items.${k}`, v, { gt: 0 });
   if (b.extraction.distMax < b.extraction.distMin) errors.push('extraction.distMax < distMin');
   // 처치 전리품 (결정 27)
   num('loot.pickupRadius', b.loot.pickupRadius, { gt: 0 });

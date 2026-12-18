@@ -87,12 +87,9 @@ await page.evaluate(() => {
   sl.fastForwardAuto(st.objective.extractionOpenTick / 60 - st.time + 0.1);
 });
 await page.waitForTimeout(300);
-check('잔해 회수 → 후송기 대기 → 후송 목표', /후송기 도착 대기/.test(waiting) && /후송 지점으로 이동/.test(await goalText()), `${waiting} → ${await goalText()}`);
+check('잔해 회수 → 후송기 대기 → 후송 목표', /후송기 도착 대기/.test(waiting) && /후송 지점으로 이동|착륙 지점|탑승/.test(await goalText()), `${waiting} → ${await goalText()}`);
 await page.evaluate(() => {
-  const sl = window.__sl;
-  const st = sl.app.state;
-  window.__sl.moveSquad(st.objective.extraction.x, st.objective.extraction.y);
-  sl.fastForwardAuto(1 / 60);
+  window.__sl.toExtraction(); // 수송기 착륙 → 착륙 지점(회수 목표의 후송 지점) 탑승 → 이륙 (12.1)
 });
 await waitMode('result');
 await page.waitForTimeout(200);

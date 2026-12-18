@@ -13,7 +13,6 @@ import {
   createSoldierFx,
   foundryOn,
   incomingDamageMul,
-  reviveSoldier,
   squadFxSpeedMul,
   tryHoldOn,
 } from './abilities';
@@ -187,6 +186,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     firedTick: -1,
     kitTimer: 2 + index * 0.5,
     itemUses: gear.uses,
+    itemAction: null,
+    itemBusy: 0,
     kills: 0,
     damageTaken: 0,
     downedCount: 0,
@@ -269,8 +270,10 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
     if (s.state !== 'active') continue;
     const off = formationOffset(state, slot++, n);
-    const tx = p.x + off.x;
-    const ty = p.y + off.y;
+    // 구급 키트를 쓰러 가는 대원은 대형 대신 대상에게 간다 (items.ts, 분대 설계 12.4)
+    const goal = s.itemAction;
+    const tx = goal ? goal.goalX : p.x + off.x;
+    const ty = goal ? goal.goalY : p.y + off.y;
     const dx = tx - s.x;
     const dy = ty - s.y;
     const d = Math.hypot(dx, dy);
@@ -335,19 +338,6 @@ function downSoldier(state: RunState, s: Soldier): void {
     c.y = s.y;
     s.carrying = -1;
     state.events.push({ type: 'soldierDropped', index: c.index, x: c.x, y: c.y });
-  }
-  useMedkit(state, s);
-}
-
-/** 구급 키트: 활동 중인 대원이 남은 키트가 있으면 쓰러진 대원을 즉시 안정화한다 (index 순서로 먼저 가진 대원) */
-function useMedkit(state: RunState, downed: Soldier): void {
-  for (const s of state.squad) {
-    if (s.state !== 'active' || (s.itemUses.medkit ?? 0) <= 0) continue;
-    s.itemUses.medkit -= 1;
-    stabilize(state, downed);
-    // 개량 공방 구급 키트 개량: 안정화와 함께 HP 30% 로 일으킨다
-    if (foundryOn(state, 'foundry:medkit-plus')) reviveSoldier(state, downed, downed.maxHp * state.balance.foundrySim.medkitReviveFrac);
-    return;
   }
 }
 
@@ -418,15 +408,19 @@ export function syncAnchor(state: RunState): void {
 }
 
 /**
- * 작전 종료 시 대원 처리 (설계 6절).
- * - 탈출·철수·시간 초과: 활동 대원과 업힌 대원은 귀환(extracted), 남겨진 쓰러진 대원은 전사(dead).
- * - 전멸(wiped): 쓰러진 대원과 업힌 대원 모두 전사.
+ * 작전 종료 시 대원 처리 (설계 6·12.1절).
+ * - 수송기로 탄 대원은 이미 귀환(extracted)이다. 이륙 때 남은 대원은 dropship.ts 가 전사로 처리했다.
+ * - 아직 남은 대원(수송기 없이 끝난 경우): 전멸(wiped)이면 모두 전사, 아니면 활동·업힌 대원 귀환, 쓰러진 대원 전사.
  */
 export function finalizeSquad(state: RunState, wiped: boolean): void {
   let survivors = 0;
-  let left = 0;
+  let left = state.dropship?.leftBehind.length ?? 0;
   for (const s of state.squad) {
-    if (s.state === 'dead' || s.state === 'extracted') continue;
+    if (s.state === 'dead') continue;
+    if (s.state === 'extracted') {
+      survivors++;
+      continue;
+    }
     const home = !wiped && (s.state === 'active' || s.state === 'carried');
     if (home) {
       s.state = 'extracted';
