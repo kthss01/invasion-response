@@ -125,26 +125,40 @@ const LEGACY_SLOTS: readonly { floor: number; col: number }[] = [
   { floor: 2, col: 5 },
 ];
 
+/** 2층 나머지 칸 (전력 보충용, 승강 통로 열 제외) */
+const FLOOR2_COLS: readonly number[] = [2, 4, 1, 5, 0, 6];
+
 /**
  * 기지 건설 이전 저장용 기지: 새 기지에 이미 쓰던 시설을 완공 상태로 놓는다.
  * 과도기 규칙(연구가 시설을 열면 바로 있음)으로 진행한 캠페인이 관문·훈련에서 막히지 않게 하려는 것이다.
- * 전력은 따지지 않는다(부족하면 다음 건설 전에 발전실을 지으면 된다). 자리가 모자라면 나머지는 놓지 않는다.
+ * 놓은 뒤 여유 전력이 음수면, 남은 칸에 발전실(지열 칸이면 지열 발전소)을 더 놓아 0 이상으로 맞춘다.
+ * 자리가 모자라면 나머지는 놓지 않는다.
  */
 export function legacyBaseLayout(seed: number, facilities: readonly FacilityId[]): BaseLayout {
   const layout = newBaseLayout(seed);
-  const slots = LEGACY_SLOTS.filter((s) => !cellAt(layout, s.floor, s.col)?.thermal);
-  facilities.forEach((id, i) => {
-    const slot = slots[i];
-    if (!slot) return;
-    if (slot.floor === 2) {
+  const place = (floor: number, col: number, id: FacilityId): void => {
+    if (floor === 2) {
       const lift = cellAt(layout, 2, 3)!;
       lift.excavated = true;
       lift.facility = 'lift';
     }
-    const cell = cellAt(layout, slot.floor, slot.col)!;
+    const cell = cellAt(layout, floor, col)!;
     cell.excavated = true;
     cell.facility = id;
+  };
+  const slots = LEGACY_SLOTS.filter((s) => !cellAt(layout, s.floor, s.col)?.thermal);
+  facilities.forEach((id, i) => {
+    const slot = slots[i];
+    if (slot) place(slot.floor, slot.col, id);
   });
+  // 전력 보충: 1층 남은 칸 → 2층 남은 칸 순서
+  const spare = [...LEGACY_SLOTS.filter((s) => s.floor === 1), ...FLOOR2_COLS.map((col) => ({ floor: 2, col }))];
+  for (const s of spare) {
+    if (facilities.length === 0 || facilityEffects(layout).powerFree >= 0) break;
+    const cell = cellAt(layout, s.floor, s.col)!;
+    if (cell.facility) continue;
+    place(s.floor, s.col, cell.thermal ? 'power-thermal' : 'power');
+  }
   return layout;
 }
 

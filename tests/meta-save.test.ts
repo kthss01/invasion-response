@@ -18,6 +18,8 @@ import {
   type StorageLike,
 } from '../src/meta';
 import { ok } from './meta-helpers';
+import { legacyBaseLayout } from '../src/meta/base';
+import { facilityEffects } from '../src/meta/facilities';
 
 class MemoryStorage implements StorageLike {
   data = new Map<string, string>();
@@ -174,6 +176,16 @@ describe('저장 형식', () => {
     const placed = r.campaign.base.cells.filter((x) => x.facility && x.col >= 4).map((x) => x.facility);
     expect(placed).toEqual(['officer-school', 'containment', 'signal-decoder']);
     expect(r.campaign.base.cells.filter((x) => x.thermal)).toEqual(c.base.cells.filter((x) => x.thermal)); // 지열 칸은 시드 그대로
+    expect(facilityEffects(r.campaign.base).powerFree).toBeGreaterThanOrEqual(0); // 모자란 전력은 발전실로 보충
+  });
+
+  it('마이그레이션 기지: 시설 4개를 놓아도 여유 전력은 0 이상 (발전실 보충)', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const layout = legacyBaseLayout(seed, ['officer-school', 'containment', 'signal-decoder', 'gate-chamber']);
+      expect(facilityEffects(layout).powerFree).toBeGreaterThanOrEqual(0);
+      expect(layout.cells.filter((x) => x.facility && ['officer-school', 'containment', 'signal-decoder', 'gate-chamber'].includes(x.facility))).toHaveLength(4);
+      expect(layout.cells.filter((x) => x.facility === 'power-thermal').every((x) => x.thermal)).toBe(true);
+    }
   });
 
   it('기지: 알 수 없는 시설은 격리하고, 모양이 틀리면 손상', () => {

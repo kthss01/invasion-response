@@ -93,7 +93,7 @@
 
 ## 검증
 
-- `npm run check` 통과: lint, vitest 전체 413개, 빌드.
+- `npm run check` 통과: lint, vitest 전체 441개, 빌드.
 - `src/meta/probe.ts`에 `Math.random`·`localStorage`를 넣으면 lint 오류, `src/meta/storage.ts`는 예외임을 stdin lint로 확인.
 - 화면 연결은 작업 C·A 범위라 브라우저 확인은 하지 않았다.
 
@@ -126,7 +126,7 @@
     - 시간: `advanceCampaignDays`가 날마다 연구 → 공사 순서로 진행한다(그날 완공된 연구동은 다음 날부터 반영). 작전 1회 = 3일 동안 공사도 진행되고, 디브리핑에 `baseEvents`가 붙는다. `passDays`는 `research.ts`에서 `base.ts`로 옮겼다(같은 이름, 반환에 `baseEvents` 추가).
     - **과도기 규칙 폐지**: 연구의 `facility:<id>` 해금은 이제 건설 허가일 뿐이고, `hasFacility`·`builtFacilities`·`containmentCapacity`(수용실 수 × 2)는 기지에 완공된 시설만 본다. 스토리 관문의 시설 조건도 같다.
     - 장교 훈련 시설: 분대 확장과 훈련 과제는 시설 완공이 먼저다(오류 `no_facility`). 시설 건설 조건은 병장 이상 대원(04 1.3).
-    - 저장 형식 4: 3 → 4 마이그레이션이 `newBaseLayout(seed)`에 **과도기 규칙으로 이미 쓰던 시설**(훈련·분대 확장을 했으면 장교 훈련 시설, 해금된 수용실·해독실·관문실)을 1층 4~6열 → 2층(승강 통로 포함) 순서로 완공 상태로 놓는다. 전력은 따지지 않는다. 불러올 때 `parseBaseLayout`으로 검증하고, 모양이 틀리면 손상, 모르는 시설은 `facility:<id>`로 격리한다.
+    - 저장 형식 4: 3 → 4 마이그레이션이 `newBaseLayout(seed)`에 **과도기 규칙으로 이미 쓰던 시설**(훈련·분대 확장을 했으면 장교 훈련 시설, 해금된 수용실·해독실·관문실)을 1층 4~6열 → 2층(승강 통로 포함) 순서로 완공 상태로 놓는다. 그 뒤 여유 전력이 음수면 남은 칸에 발전실(지열 칸이면 지열 발전소)을 더 놓아 0 이상으로 맞춘다(기지 건설 세션 지적 반영). 불러올 때 `parseBaseLayout`으로 검증하고, 모양이 틀리면 손상, 모르는 시설은 `facility:<id>`로 격리한다.
     - 오류 코드 `base_blocked`는 `BaseActionResult.shortages`(사유 목록)와 함께 돌려준다. 화면은 사유별 문구를 만든다.
 
 ## 미완료 / 후속
