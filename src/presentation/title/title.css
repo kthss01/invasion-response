@@ -1,0 +1,399 @@
+/*
+ * 게임 시작(타이틀) 화면. 군사 지휘 단말기 + 어두운 상황판 배경 + 자체 조직 표장.
+ * 카툰 느낌 살짝: 굵은 외곽선 글자, 통통한 메뉴 버튼, 표장의 굵은 픽셀 외곽선.
+ * 카툰 변수(--ink, --chunk)는 command.css 의 .title-screen 규칙에 있다. 원작 타이틀·로고·글꼴은 쓰지 않는다.
+ */
+.screen.title-screen {
+  z-index: 7;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #030507;
+}
+
+.title {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.title-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+/* 가장자리 어둡게 + 주사선 */
+.title-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px),
+    linear-gradient(90deg, rgba(3, 5, 7, 0.92) 0%, rgba(3, 5, 7, 0.55) 42%, rgba(3, 5, 7, 0.1) 70%),
+    radial-gradient(ellipse at 60% 50%, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
+}
+
+.title-boot {
+  position: absolute;
+  top: 22px;
+  right: 28px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--good);
+  text-align: right;
+  text-shadow: 0 0 8px rgba(108, 240, 138, 0.4);
+}
+
+.title-boot p {
+  margin: 0 0 3px;
+  opacity: 0;
+  animation: boot-line 0.3s steps(3) forwards;
+}
+
+.title.still .title-boot p {
+  animation-duration: 0s;
+  animation-delay: 0s !important;
+}
+
+@keyframes boot-line {
+  to {
+    opacity: 0.85;
+  }
+}
+
+.title-main {
+  position: absolute;
+  inset: 0 0 48px;
+  display: flex;
+  align-items: center;
+  padding-left: clamp(24px, 7vw, 120px);
+}
+
+.title-left {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: min(520px, 90vw);
+}
+
+.title-brand {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.title-emblem {
+  image-rendering: pixelated;
+  flex: none;
+  filter: drop-shadow(0 6px 0 var(--ink)) drop-shadow(0 0 18px rgba(255, 181, 71, 0.25));
+  animation: emblem-float 4s ease-in-out infinite;
+}
+
+.title.still .title-emblem {
+  animation: none;
+}
+
+@keyframes emblem-float {
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+.title-words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title-org {
+  font-size: 12px;
+}
+
+/* 카툰식 게임 이름: 굵은 외곽선 + 아래로 떨어지는 단색 그림자, 살짝 기울임 */
+.title-name {
+  margin: 0;
+  font-size: clamp(40px, 5.6vw, 72px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--goal);
+  -webkit-text-stroke: 9px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 7px 0 var(--ink);
+  transform: rotate(-2deg);
+  transform-origin: left center;
+  white-space: nowrap;
+}
+
+.title-tagline {
+  margin: 6px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: 0.12em;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.title-menu {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 30px 18px 18px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.016) 0 1px, transparent 1px 3px),
+    rgba(9, 16, 20, 0.92);
+  box-shadow:
+    inset 0 0 0 1px #2a3f47,
+    0 6px 0 var(--ink);
+}
+
+.title-menu::after,
+.title-sub::after {
+  content: attr(data-term);
+  position: absolute;
+  top: 8px;
+  left: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  opacity: 0.8;
+  letter-spacing: 0.06em;
+}
+
+.menu-btn {
+  display: grid;
+  grid-template-columns: 20px auto 1fr;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 14px;
+  text-align: left;
+  color: var(--text);
+  background: #172630;
+}
+
+.menu-btn b {
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.menu-btn small {
+  font-size: 12px;
+  color: var(--muted);
+  justify-self: end;
+}
+
+.menu-caret {
+  color: transparent;
+  font-size: 12px;
+}
+
+.menu-btn:focus-visible,
+.menu-btn:hover {
+  outline: none;
+  background: #22394a;
+}
+
+.menu-btn:focus-visible .menu-caret,
+.menu-btn:hover .menu-caret,
+.menu-btn:focus .menu-caret {
+  color: var(--accent);
+  animation: cmd-blink 0.9s steps(2) infinite;
+}
+
+.menu-btn.primary {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.menu-btn.primary small {
+  color: rgba(5, 8, 10, 0.7);
+}
+
+.menu-btn.primary:hover,
+.menu-btn.primary:focus-visible {
+  background: #ffc76e;
+}
+
+.menu-btn.primary .menu-caret {
+  color: var(--ink) !important;
+}
+
+.title-save {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 3px solid var(--ink);
+  border-left: 6px solid var(--good);
+  border-radius: 8px;
+  background: rgba(9, 16, 20, 0.88);
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 13px;
+}
+
+.title-save .term-label {
+  font-size: 11px;
+}
+
+.title-save b {
+  font-size: 15px;
+}
+
+.title-save small {
+  color: var(--accent);
+}
+
+.title-foot {
+  flex-wrap: wrap;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 12px clamp(24px, 7vw, 120px);
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 2px solid rgba(42, 63, 71, 0.6);
+  background: rgba(3, 5, 7, 0.75);
+}
+
+.title-foot .keys {
+  margin-left: auto;
+  font-family: var(--mono);
+}
+
+/* ---------- 하위 패널 (설정·제작진·덮어쓰기 확인) ---------- */
+.title-shade {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 4, 6, 0.6);
+}
+
+.title-sub {
+  position: relative;
+  width: min(520px, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 32px 22px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 10px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.016) 0 1px, transparent 1px 3px),
+    #0b151a;
+  box-shadow:
+    inset 0 0 0 2px #2a3f47,
+    0 8px 0 var(--ink);
+  animation: card-pop 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.title-sub h2 {
+  margin: 0 0 14px;
+  font-size: 24px;
+  font-weight: 900;
+  text-shadow: 0 3px 0 var(--ink);
+}
+
+.sub-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.sub-back {
+  padding: 8px 16px;
+}
+
+.sub-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 100px 1fr 40px;
+  align-items: center;
+  gap: 12px;
+}
+
+.set-range {
+  accent-color: var(--accent);
+}
+
+.set-value {
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.set-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto 32px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  text-align: left;
+  color: var(--text);
+  background: #172630;
+}
+
+.toggle-knob {
+  position: relative;
+  width: 40px;
+  height: 20px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #33444c;
+}
+
+.toggle-knob::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #c3ccd2;
+  transition: left 120ms;
+}
+
+.set-toggle.on .toggle-knob {
+  background: var(--good);
+}
+
+.set-toggle.on .toggle-knob::after {
+  left: 21px;
+  background: #fff;
+}
+
+.credit-sec h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.credit-sec p {
+  margin: 0 0 2px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.confirm-new.danger {
+  align-self: flex-start;
+  padding: 10px 18px;
+  font-weight: 900;
+  color: var(--text);
+  background: #c2453f;
+}

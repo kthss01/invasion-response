@@ -1,0 +1,21 @@
+// 타이틀 화면의 순수 함수 검사: 메뉴 구성(저장 유무), 설정 변경.
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, patchSettings, titleMenu } from '../src/presentation/title/model';
+import { createMockTitle } from '../src/presentation/title/preview';
+
+describe('타이틀 메뉴', () => {
+  it('저장이 있으면 이어하기가 맨 위·기본이고, 없으면 이어하기가 없다', () => {
+    expect(titleMenu(createMockTitle(true)).map((m) => m.id)).toEqual(['continue', 'new', 'settings', 'credits']);
+    expect(titleMenu(createMockTitle(true))[0].primary).toBe(true);
+    const fresh = titleMenu(createMockTitle(false));
+    expect(fresh.map((m) => m.id)).toEqual(['new', 'settings', 'credits']);
+    expect(fresh[0].primary).toBe(true);
+  });
+
+  it('설정 변경은 새 객체를 만들고 음량을 0~100 으로 자른다', () => {
+    const s = patchSettings(DEFAULT_SETTINGS, { masterVolume: 140, sfxVolume: -3 });
+    expect(s.masterVolume).toBe(100);
+    expect(s.sfxVolume).toBe(0);
+    expect(DEFAULT_SETTINGS.masterVolume).toBe(80);
+  });
+});

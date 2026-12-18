@@ -165,6 +165,9 @@ export function installDebugHooks(app: App): void {
     async commandMock(): Promise<void> {
       (window as unknown as { __slCommand: unknown }).__slCommand = (await import('../presentation/command/preview')).openCommandMock(document.getElementById('ui')!);
     },
+    async titleMock(hasSave = true): Promise<void> {
+      (window as unknown as { __slTitle: unknown }).__slTitle = (await import('../presentation/title/preview')).openTitleMock(document.getElementById('ui')!, hasSave);
+    },
     sprites() {
       return app.renderer.spriteInfo();
     },
