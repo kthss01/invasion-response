@@ -311,6 +311,40 @@ const GROUND_DECOR: DecorId[][] = [
   ['chip'],
 ];
 
+/** 장식이 없는 변형 중 일부에 교전 흔적(그을음·탄흔)을 직접 찍는다 (변형 번호 → 종류) */
+const BATTLE_MARKS: Partial<Record<number, 'scorch' | 'holes'>> = { 4: 'scorch', 8: 'holes', 12: 'scorch' };
+
+/** 그을음 자국(불규칙한 어두운 얼룩과 옅은 테두리) 또는 탄흔(작은 구멍 몇 개)을 아트 픽셀로 찍는다 */
+function stampBattleMark(ctx: Ctx2D, x0: number, cell: number, v: number, kind: 'scorch' | 'holes'): void {
+  const h = hash2(v, 3301);
+  if (kind === 'scorch') {
+    const cx = x0 + 16 + (h % (cell - 32));
+    const cy = 16 + ((h >>> 8) % (cell - 32));
+    const r = 7 + ((h >>> 16) % 4);
+    for (let y = -r - 2; y <= r + 2; y++) {
+      for (let x = -r - 2; x <= r + 2; x++) {
+        const n = hash2(v * 977 + x, y);
+        const d = Math.hypot(x, y * 1.25) + ((n & 7) - 3.5) * 0.45;
+        if (d <= r * 0.65) ctx.fillStyle = PIXEL_GROUND.scorch;
+        else if (d <= r) ctx.fillStyle = PIXEL_GROUND.dark;
+        else if (d <= r + 1.5 && (n & 3) === 0) ctx.fillStyle = PIXEL_GROUND.dark;
+        else continue;
+        ctx.fillRect(cx + x, cy + y, 1, 1);
+      }
+    }
+    return;
+  }
+  for (let i = 0; i < 4; i++) {
+    const hh = hash2(v * 31 + i, 6007);
+    const x = x0 + 6 + (hh % (cell - 12));
+    const y = 6 + ((hh >>> 9) % (cell - 12));
+    ctx.fillStyle = PIXEL_GROUND.scorch;
+    ctx.fillRect(x, y, 2, 2);
+    ctx.fillStyle = PIXEL_GROUND.light;
+    ctx.fillRect(x + 2, y + 2, 1, 1);
+  }
+}
+
 /** 시설 팩 장식을 얹은 픽셀 아스팔트 바닥 (64px = 128wu, 변형 16종) */
 function bakePixelGround(tiles: HTMLImageElement, doodads: HTMLImageElement): Grid {
   const wu = PIXEL.wuPerPx;
@@ -333,6 +367,8 @@ function bakePixelGround(tiles: HTMLImageElement, doodads: HTMLImageElement): Gr
     ctx.fillStyle = PIXEL_GROUND.seam;
     ctx.fillRect(x0, 0, cell, 1);
     ctx.fillRect(x0, 0, 1, cell);
+    const mark = BATTLE_MARKS[v];
+    if (mark) stampBattleMark(ctx, x0, cell, v, mark);
     GROUND_DECOR[v % GROUND_DECOR.length].forEach((id, k) => {
       const dc = DECOR_CELLS[id];
       const w = 16 * dc.w;

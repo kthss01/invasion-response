@@ -49,13 +49,49 @@ interface Burst {
   seed: number; // 체액 방울 방향 오프셋
 }
 
+/** 처치 자리에 잠시 남는 체액 얼룩 (바닥 위, 적 아래) */
+interface Stain {
+  x: number;
+  y: number;
+  color: string;
+  life: number;
+  size: number;
+  seed: number;
+}
+
+/** 피격 불꽃 (픽셀 조각 몇 개) */
+interface Spark {
+  x: number;
+  y: number;
+  life: number;
+  seed: number;
+}
+
 const MAX_TEXTS = 60;
 const MAX_BURSTS = 80;
+const MAX_STAINS = 90;
+const MAX_SPARKS = 90;
+const STAIN_LIFE = 6;
+const SPARK_LIFE = 0.14;
+const BURST_LIFE = 0.32;
+/** 연출 픽셀 크기(월드 단위) — 스프라이트 아트 픽셀과 같게 맞춰 연출도 픽셀로 보이게 한다 */
+const PX = PIXEL.wuPerPx;
+/** 화면 숫자·문구용 고정폭 글꼴 (단말기 톤) */
+const FX_FONT = "'Cascadia Mono', 'D2Coding', Consolas, monospace";
+
+/** 월드 좌표를 아트 픽셀 격자에 맞춘다 */
+function snap(v: number): number {
+  return Math.round(v / PX) * PX;
+}
 
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private rings: Ring[] = [];
   private texts: FloatText[] = [];
+  private stains: Stain[] = [];
+  private sparks: Spark[] = [];
+  private vignette: CanvasGradient | null = null;
+  private vignetteKey = '';
   private bursts: Burst[] = [];
   private hurtFlash = 0;
   private shake = 0; // 화면 흔들림 남은 시간 (연출 전용, 판정과 무관)
@@ -106,11 +142,13 @@ export class Renderer {
   }
 
   /** 검증용: 런별 연출 상태 개수 (reset 확인) */
-  effectCounts(): { rings: number; texts: number; bursts: number; hurtFlash: number; shake: number; levelPop: number } {
+  effectCounts(): { rings: number; texts: number; bursts: number; stains: number; sparks: number; hurtFlash: number; shake: number; levelPop: number } {
     return {
       rings: this.rings.length,
       texts: this.texts.length,
       bursts: this.bursts.length,
+      stains: this.stains.length,
+      sparks: this.sparks.length,
       hurtFlash: Math.max(0, this.hurtFlash),
       shake: Math.max(0, this.shake),
       levelPop: Math.max(0, this.levelPop),
@@ -145,6 +183,8 @@ export class Renderer {
     this.rings.length = 0;
     this.texts.length = 0;
     this.bursts.length = 0;
+    this.stains.length = 0;
+    this.sparks.length = 0;
     this.hurtFlash = 0;
     this.shake = 0;
     this.levelPop = 0;
@@ -158,6 +198,9 @@ export class Renderer {
           this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 });
           break;
         case 'enemyHit':
+          if (this.sparks.length < MAX_SPARKS) {
+            this.sparks.push({ x: ev.x, y: ev.y, life: SPARK_LIFE, seed: Math.random() * Math.PI * 2 });
+          }
           if (this.texts.length < MAX_TEXTS) {
             this.texts.push({
               x: ev.x + (Math.random() - 0.5) * 10,
@@ -173,11 +216,21 @@ export class Renderer {
               x: ev.x,
               y: ev.y,
               color: COLORS[ev.kind],
-              life: 0.3,
+              life: BURST_LIFE,
               size: ev.kind === 'boss' ? 90 : 18,
               seed: (ev.x * 0.37 + ev.y * 0.11) % (Math.PI * 2),
             });
           }
+          // 얼룩은 상한을 넘으면 가장 오래된 것부터 지운다
+          if (this.stains.length >= MAX_STAINS) this.stains.shift();
+          this.stains.push({
+            x: ev.x,
+            y: ev.y,
+            color: COLORS[ev.kind],
+            life: STAIN_LIFE,
+            size: ev.kind === 'boss' ? 46 : ev.kind === 'brute' ? 16 : 11,
+            seed: Math.floor(Math.abs(ev.x * 7.3 + ev.y * 3.1)),
+          });
           break;
         case 'playerHurt':
           this.hurtFlash = 0.25;
@@ -206,7 +259,11 @@ export class Renderer {
       t.y -= 30 * dt;
     }
     for (const b of this.bursts) b.life -= dt;
+    for (const st of this.stains) st.life -= dt;
+    for (const sp of this.sparks) sp.life -= dt;
     this.rings = this.rings.filter((r) => r.life > 0);
+    if (this.stains.length > 0 && this.stains[0].life <= 0) this.stains = this.stains.filter((st) => st.life > 0);
+    if (this.sparks.length > 0) this.sparks = this.sparks.filter((sp) => sp.life > 0);
     this.texts = this.texts.filter((t) => t.life > 0);
     this.bursts = this.bursts.filter((b) => b.life > 0);
     if (this.hurtFlash > 0) this.hurtFlash -= dt;
@@ -252,6 +309,7 @@ export class Renderer {
     if (state) {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
       const at = state.time;
+      this.drawStains();
       drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);
@@ -263,10 +321,12 @@ export class Renderer {
       this.drawPlayer(state, at);
       this.drawPlayerFx(state);
       this.drawBursts();
+      this.drawSparks();
       this.drawTexts();
     }
     ctx.restore();
 
+    this.drawVignette(ox, oy, vw, vh);
     if (state) {
       this.drawBossPointer(state, ox, oy, vw, vh);
       if (this.hurtFlash > 0) {
@@ -571,31 +631,91 @@ export class Renderer {
     ctx.fillRect(cx - u / 2, cy - u / 2, u, u);
   }
 
+  /** 처치 연출: 픽셀 고리 + 사방으로 튀는 체액 조각 (아트 픽셀 격자에 맞춤) */
   private drawBursts(): void {
     const ctx = this.ctx;
     for (const b of this.bursts) {
-      const t = 1 - b.life / 0.3;
-      ctx.strokeStyle = b.color;
-      ctx.globalAlpha = 1 - t;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.size * (0.5 + t), 0, Math.PI * 2);
-      ctx.stroke();
-      // 흩어지는 체액 방울
-      ctx.fillStyle = b.color;
-      const dist = b.size * (0.4 + t * 1.1);
-      const drop = Math.max(1.5, b.size * 0.12 * (1 - t));
-      ctx.beginPath();
-      for (let k = 0; k < 5; k++) {
-        const a = b.seed + k * 1.2566;
-        const dx = b.x + Math.cos(a) * dist;
-        const dy = b.y + Math.sin(a) * dist;
-        ctx.moveTo(dx + drop, dy);
-        ctx.arc(dx, dy, drop, 0, Math.PI * 2);
+      const t = 1 - b.life / BURST_LIFE;
+      ctx.globalAlpha = 1 - t * t;
+      // 짧게 번쩍이는 흰 중심
+      if (t < 0.35) {
+        const c = snap(b.size * 0.5 * (1 - t * 2));
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(snap(b.x) - c / 2, snap(b.y) - c / 2, c, c);
       }
-      ctx.fill();
+      // 고리: 8방향 픽셀 점
+      ctx.fillStyle = b.color;
+      const ring = b.size * (0.5 + t);
+      for (let k = 0; k < 8; k++) {
+        const a = b.seed * 0.5 + (k * Math.PI) / 4;
+        ctx.fillRect(snap(b.x + Math.cos(a) * ring) - PX / 2, snap(b.y + Math.sin(a) * ring) - PX / 2, PX, PX);
+      }
+      // 체액 조각: 크기가 줄며 바깥으로 (중력 없이 탑다운)
+      const dist = b.size * (0.35 + t * 1.15);
+      const drop = Math.max(PX, snap(b.size * 0.22 * (1 - t)));
+      for (let k = 0; k < 6; k++) {
+        const a = b.seed + k * 1.047 + (k & 1) * 0.3;
+        const d = dist * (k & 1 ? 0.75 : 1);
+        ctx.fillRect(snap(b.x + Math.cos(a) * d) - drop / 2, snap(b.y + Math.sin(a) * d) - drop / 2, drop, drop);
+      }
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** 처치 얼룩: 몇 초 동안 바닥에 남았다가 서서히 사라진다 (어둡게, 적·시료와 경쟁하지 않도록) */
+  private drawStains(): void {
+    if (this.stains.length === 0) return;
+    const ctx = this.ctx;
+    for (const st of this.stains) {
+      ctx.globalAlpha = 0.32 * Math.min(1, st.life / 1.5);
+      ctx.fillStyle = st.color;
+      const s = st.size;
+      const x = snap(st.x);
+      const y = snap(st.y);
+      // 가운데 덩어리 + 시드로 정한 방울 넷 (픽셀 사각형)
+      ctx.fillRect(x - snap(s * 0.6), y - snap(s * 0.4), snap(s * 1.2), snap(s * 0.8));
+      ctx.fillRect(x - snap(s * 0.4), y - snap(s * 0.6), snap(s * 0.8), snap(s * 1.2));
+      for (let k = 0; k < 4; k++) {
+        const h = hash2(st.seed, k);
+        const a = (h % 628) / 100;
+        const d = s * (0.9 + ((h >>> 10) % 60) / 100);
+        const w = Math.max(PX, snap(s * (0.15 + ((h >>> 16) % 20) / 100)));
+        ctx.fillRect(snap(x + Math.cos(a) * d) - w / 2, snap(y + Math.sin(a) * d) - w / 2, w, w);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 피격 불꽃: 흰·노랑 픽셀 조각 3개가 짧게 튄다 */
+  private drawSparks(): void {
+    if (this.sparks.length === 0) return;
+    const ctx = this.ctx;
+    for (const sp of this.sparks) {
+      const t = 1 - sp.life / SPARK_LIFE;
+      ctx.fillStyle = t < 0.5 ? '#ffffff' : COLORS.muzzle;
+      const d = 6 + t * 12;
+      for (let k = 0; k < 3; k++) {
+        const a = sp.seed + k * 2.094;
+        ctx.fillRect(snap(sp.x + Math.cos(a) * d) - PX / 2, snap(sp.y + Math.sin(a) * d) - PX / 2, PX, PX);
+      }
+    }
+  }
+
+  /** 화면 가장자리를 살짝 어둡게 (화면 공간, 크기가 바뀔 때만 그라디언트를 새로 만든다) */
+  private drawVignette(ox: number, oy: number, vw: number, vh: number): void {
+    const ctx = this.ctx;
+    const key = `${ox}|${oy}|${vw}|${vh}`;
+    if (!this.vignette || this.vignetteKey !== key) {
+      const cx = ox + vw / 2;
+      const cy = oy + vh / 2;
+      const g = ctx.createRadialGradient(cx, cy, Math.min(vw, vh) * 0.45, cx, cy, Math.hypot(vw, vh) * 0.6);
+      g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0.42)');
+      this.vignette = g;
+      this.vignetteKey = key;
+    }
+    ctx.fillStyle = this.vignette;
+    ctx.fillRect(ox, oy, vw, vh);
   }
 
   private drawPlayerFx(state: RunState): void {
@@ -611,7 +731,7 @@ export class Renderer {
     if (this.levelPop > 0) {
       const t = 1 - this.levelPop;
       ctx.globalAlpha = Math.min(1, this.levelPop * 2);
-      ctx.font = 'bold 22px sans-serif';
+      ctx.font = `bold 20px ${FX_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#000';
       ctx.fillText('LEVEL UP', p.x + 1, p.y - 30 - t * 24 + 1);
@@ -623,7 +743,7 @@ export class Renderer {
 
   private drawTexts(): void {
     const ctx = this.ctx;
-    ctx.font = 'bold 14px sans-serif';
+    ctx.font = `bold 13px ${FX_FONT}`;
     ctx.textAlign = 'center';
     for (const t of this.texts) {
       ctx.globalAlpha = Math.min(1, t.life * 3);

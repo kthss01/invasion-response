@@ -150,4 +150,4 @@ export const DECOR_CELLS = {
 export type DecorId = keyof typeof DECOR_CELLS;
 
 /** 픽셀 바닥 색 (아스팔트) */
-export const PIXEL_GROUND = { base: '#1b1c25', light: '#23242f', dark: '#15151c', seam: '#272936' };
+export const PIXEL_GROUND = { base: '#1b1c25', light: '#23242f', dark: '#15151c', seam: '#272936', scorch: '#0f0f14' };
