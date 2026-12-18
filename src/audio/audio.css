@@ -1,0 +1,74 @@
+/* 소리 설정 버튼·패널: 군사 단말기 톤, 화면 오른쪽 아래 구석 */
+.audio-ctl {
+  position: fixed;
+  right: 10px;
+  bottom: 10px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  font-family: inherit;
+  pointer-events: none;
+}
+.audio-ctl > * {
+  pointer-events: auto;
+}
+.audio-toggle {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(120, 200, 255, 0.45);
+  background: rgba(6, 16, 26, 0.72);
+  color: #cfe9ff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 3px;
+  opacity: 0.7;
+}
+.audio-toggle:hover,
+.audio-ctl.muted .audio-toggle {
+  opacity: 1;
+}
+.audio-ctl.muted .audio-toggle {
+  border-color: rgba(255, 120, 120, 0.6);
+}
+.audio-panel {
+  min-width: 210px;
+  padding: 8px 10px;
+  border: 1px solid rgba(120, 200, 255, 0.45);
+  background: rgba(6, 16, 26, 0.92);
+  color: #cfe9ff;
+  font-size: 12px;
+  border-radius: 3px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+.audio-panel.hidden {
+  display: none;
+}
+.audio-head {
+  margin-bottom: 6px;
+  color: #7fd0ff;
+  letter-spacing: 0.08em;
+}
+.audio-row {
+  display: grid;
+  grid-template-columns: 48px 1fr 18px;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.audio-row input[type='range'] {
+  width: 100%;
+  accent-color: #7fd0ff;
+}
+.audio-row input[type='checkbox'] {
+  accent-color: #ff7a7a;
+  margin: 0;
+}
+.audio-hint {
+  margin-top: 6px;
+  opacity: 0.6;
+  font-size: 11px;
+}

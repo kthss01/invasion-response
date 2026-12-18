@@ -1,0 +1,499 @@
+// 사운드 모듈 단위 테스트: 설정 저장, 발음 제한, 이벤트 매핑, 출혈 박동, 가짜 AudioContext 로 엔진 동작.
+import { describe, expect, it } from 'vitest';
+import { AudioEngine, type EngineDeps } from '../src/audio/engine';
+import {
+  BLEED_URGENT,
+  HANDLED_EVENTS,
+  RunAudioDirector,
+  fireSound,
+  sceneMusic,
+  type AudioEventLike,
+  type RunView,
+  type SoldierView,
+} from '../src/audio/eventMap';
+import { VoiceLimiter, type VoicePolicy } from '../src/audio/limiter';
+import { TRACKS, hit } from '../src/audio/music';
+import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
+import { SOUNDS, isSoundId } from '../src/audio/sounds';
+import type { GameEvent } from '../src/simulation/state';
+
+// ─── 가짜 Web Audio ───
+
+class FakeParam {
+  value = 1;
+  setValueAtTime(v: number) {
+    this.value = v;
+    return this;
+  }
+  setTargetAtTime(v: number) {
+    this.value = v;
+    return this;
+  }
+  linearRampToValueAtTime(v: number) {
+    this.value = v;
+    return this;
+  }
+  exponentialRampToValueAtTime(v: number) {
+    this.value = v;
+    return this;
+  }
+  cancelScheduledValues() {
+    return this;
+  }
+}
+
+class FakeNode {
+  connected: unknown[] = [];
+  connect<T>(n: T): T {
+    this.connected.push(n);
+    return n;
+  }
+  disconnect() {
+    this.connected.length = 0;
+  }
+}
+
+class FakeSource extends FakeNode {
+  buffer: unknown = null;
+  loop = false;
+  playbackRate = new FakeParam();
+  started = 0;
+  stopped = 0;
+  start() {
+    this.started++;
+  }
+  stop() {
+    this.stopped++;
+  }
+}
+
+class FakeContext {
+  currentTime = 0;
+  state: AudioContextState = 'running';
+  sampleRate = 32000;
+  destination = new FakeNode();
+  sources: FakeSource[] = [];
+  createGain() {
+    return Object.assign(new FakeNode(), { gain: new FakeParam() });
+  }
+  createDynamicsCompressor() {
+    const p = () => new FakeParam();
+    return Object.assign(new FakeNode(), { threshold: p(), knee: p(), ratio: p(), attack: p(), release: p() });
+  }
+  createStereoPanner() {
+    return Object.assign(new FakeNode(), { pan: new FakeParam() });
+  }
+  createBufferSource() {
+    const s = new FakeSource();
+    this.sources.push(s);
+    return s;
+  }
+  resume() {
+    this.state = 'running';
+    return Promise.resolve();
+  }
+  suspend() {
+    this.state = 'suspended';
+    return Promise.resolve();
+  }
+}
+
+class MemoryStore implements KeyValueStore {
+  data = new Map<string, string>();
+  getItem(k: string) {
+    return this.data.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.data.set(k, v);
+  }
+}
+
+async function makeEngine(store: KeyValueStore | null = null) {
+  const ctx = new FakeContext();
+  const deps: EngineDeps = {
+    createContext: () => ctx as unknown as AudioContext,
+    renderer: () => async (def) => ({ duration: def.dur }) as AudioBuffer,
+    store,
+    limiter: { frameBudget: 4, totalVoices: 12 },
+    music: false,
+  };
+  const engine = new AudioEngine(deps);
+  engine.unlock();
+  await engine.whenReady();
+  return { engine, ctx };
+}
+
+// ─── 설정 ───
+
+describe('사운드 설정', () => {
+  it('손상된 저장값은 기본값으로 읽는다', () => {
+    expect(parseSettings('{oops')).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings('"text"')).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('일부만 있거나 범위를 벗어난 값은 보정한다', () => {
+    const s = parseSettings(JSON.stringify({ volume: { music: 3, sfx: -1, ui: 'x' }, muted: { master: true, sfx: 'yes' } }));
+    expect(s.volume.music).toBe(1);
+    expect(s.volume.sfx).toBe(0);
+    expect(s.volume.ui).toBe(DEFAULT_SETTINGS.volume.ui);
+    expect(s.muted.master).toBe(true);
+    expect(s.muted.sfx).toBe(false);
+  });
+
+  it('저장한 설정을 다시 읽는다', () => {
+    const store = new MemoryStore();
+    const s = parseSettings(null);
+    s.volume.music = 0.2;
+    s.muted.ui = true;
+    saveSettings(s, store);
+    expect(loadSettings(store)).toEqual(s);
+  });
+
+  it('저장소가 예외를 던져도 동작한다', () => {
+    const broken: KeyValueStore = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
+    expect(loadSettings(broken)).toEqual(DEFAULT_SETTINGS);
+    expect(() => saveSettings(DEFAULT_SETTINGS, broken)).not.toThrow();
+  });
+});
+
+// ─── 발음 제한 ───
+
+describe('발음 제한', () => {
+  const rep: VoicePolicy = { maxVoices: 2, minInterval: 0.05, priority: 0 };
+
+  it('같은 소리 동시 발음 수를 넘지 않는다', () => {
+    const l = new VoiceLimiter({ frameBudget: 100, totalVoices: 100 });
+    expect(l.tryStart('a', 0, 1, rep)).toBeNull();
+    expect(l.tryStart('a', 0.06, 1, rep)).toBeNull();
+    expect(l.tryStart('a', 0.12, 1, rep)).toBe('voices');
+    // 첫 발음이 끝나면 다시 된다
+    expect(l.tryStart('a', 1.01, 1, rep)).toBeNull();
+  });
+
+  it('최소 간격 안의 재시작은 거부한다', () => {
+    const l = new VoiceLimiter({ frameBudget: 100, totalVoices: 100 });
+    expect(l.tryStart('a', 0, 0.01, rep)).toBeNull();
+    expect(l.tryStart('a', 0.03, 0.01, rep)).toBe('interval');
+    expect(l.tryStart('a', 0.05, 0.01, rep)).toBeNull();
+  });
+
+  it('프레임 예산을 넘는 반복 소리는 거부하고, 중요 소리는 통과시킨다', () => {
+    const l = new VoiceLimiter({ frameBudget: 3, totalVoices: 100 });
+    l.beginFrame(0);
+    for (const id of ['a', 'b', 'c']) expect(l.tryStart(id, 0, 1, rep)).toBeNull();
+    expect(l.tryStart('d', 0, 1, rep)).toBe('frame');
+    expect(l.tryStart('e', 0, 1, { ...rep, priority: 2 })).toBeNull();
+    l.beginFrame(0.016);
+    expect(l.tryStart('d', 0.016, 1, rep)).toBeNull();
+  });
+
+  it('전체 발음 상한은 필수 소리만 넘을 수 있다', () => {
+    const l = new VoiceLimiter({ frameBudget: 100, totalVoices: 2 });
+    l.tryStart('a', 0, 1, rep);
+    l.tryStart('b', 0, 1, rep);
+    expect(l.tryStart('c', 0, 1, { ...rep, priority: 2 })).toBe('total');
+    expect(l.tryStart('d', 0, 1, { ...rep, priority: 3 })).toBeNull();
+    l.beginFrame(2);
+    expect(l.activeVoices).toBe(0);
+  });
+
+  it('대량 연사(한 프레임 300발)도 프레임 예산 안에서만 시작한다', () => {
+    const l = new VoiceLimiter({ frameBudget: 10, totalVoices: 40 });
+    let started = 0;
+    for (let f = 0; f < 60; f++) {
+      const now = f / 60;
+      l.beginFrame(now);
+      for (let i = 0; i < 300; i++) if (l.tryStart(`s${i % 6}`, now, 0.3, { maxVoices: 4, minInterval: 0.035, priority: 0 }) === null) started++;
+      expect(l.activeVoices).toBeLessThanOrEqual(40);
+    }
+    expect(started).toBeLessThanOrEqual(600);
+    expect(started).toBeGreaterThan(0);
+  });
+});
+
+// ─── 이벤트 매핑 ───
+
+/** main 의 GameEvent 전 종류 (모양은 타입이 검사한다). 새 이벤트가 생기면 여기와 eventMap.ts 에 추가한다 */
+const ALL_EVENTS: GameEvent[] = [
+  { type: 'enemyHit', x: 10, y: 0, amount: 3 },
+  { type: 'enemyKilled', kind: 'chaser', x: 0, y: 0 },
+  { type: 'playerHurt', amount: 5 },
+  { type: 'xpPicked', value: 1 },
+  { type: 'levelUp', level: 2 },
+  { type: 'pulse', x: 0, y: 0, radius: 10 },
+  { type: 'bossSpawned' },
+  { type: 'bossTelegraph' },
+  { type: 'bossDash' },
+  { type: 'fallbackHeal', amount: 3 },
+  { type: 'radio', text: '...' },
+  { type: 'enemyAim', x: 0, y: 0 },
+  { type: 'enemyShot', x: 0, y: 0 },
+  { type: 'debrisCollected', x: 0, y: 0, remaining: 2 },
+  { type: 'extractionOpen', x: 0, y: 0 },
+  { type: 'eliteSpawned', x: 0, y: 0 },
+  { type: 'eliteSuppressed', x: 0, y: 0 },
+  { type: 'shieldBroken', x: 0, y: 0 },
+  { type: 'eliteSummon', x: 0, y: 0, count: 3 },
+  { type: 'runEnded', outcome: { result: 'victory', reason: 'boss' } },
+  // 분대 시뮬레이션 이벤트
+  { type: 'soldierHurt', index: 0, amount: 4 },
+  { type: 'soldierDowned', index: 0, x: 0, y: 0 },
+  { type: 'soldierPickedUp', index: 0, by: 1 },
+  { type: 'soldierDropped', index: 0, x: 0, y: 0 },
+  { type: 'soldierStabilized', index: 0 },
+  { type: 'soldierKilled', index: 0, x: 0, y: 0 },
+  { type: 'soldierFired', index: 0, x: 0, y: 0, dirX: 1, dirY: 0, kind: 'rifle' },
+  { type: 'explosion', x: 0, y: 0, radius: 40 },
+  { type: 'squadHeal', index: 0, x: 0, y: 0, radius: 60 },
+];
+
+function squadOf(...s: Partial<SoldierView>[]): SoldierView[] {
+  return s.map((p) => ({ x: 0, y: 0, state: 'active', bleed: 40, stabilized: false, tier: 'conventional', ...p }));
+}
+
+function view(p: Partial<RunView> = {}): RunView {
+  return { events: [], phase: 'playing', time: 0, player: { x: 0, y: 0 }, enemies: [], boss: null, ...p };
+}
+
+describe('이벤트 → 소리 매핑', () => {
+  it('GameEvent 전 종류를 소리로 바꾼다', () => {
+    for (const ev of ALL_EVENTS) {
+      expect(HANDLED_EVENTS, ev.type).toContain(ev.type);
+      const d = new RunAudioDirector();
+      const out = d.update(view({ events: [ev], squad: squadOf({}) }));
+      expect(out.sounds.length, ev.type).toBeGreaterThanOrEqual(1);
+      for (const s of out.sounds) expect(isSoundId(s.id)).toBe(true);
+    }
+  });
+
+  it('모르는 이벤트는 무시한다', () => {
+    const out = new RunAudioDirector().update(view({ events: [{ type: 'somethingNew' }] }));
+    expect(out.sounds).toEqual([]);
+  });
+
+  it('무기 종류와 단계에 따라 사격음이 갈린다', () => {
+    expect(fireSound('rifle', 'conventional')?.id).toBe('fire_rifle_conventional');
+    expect(fireSound('shotgun', 'laser')?.id).toBe('fire_shotgun_laser');
+    expect(fireSound('sniperRifle', 'pulse')?.id).toBe('fire_sniper_pulse');
+    expect(fireSound('mg', 'pulse')).toEqual({ id: 'mg_loop_pulse', loop: true });
+    expect(fireSound('rocket', 'laser')?.id).toBe('rocket_launch');
+    expect(fireSound('rifle', undefined)?.id).toBe('fire_rifle_conventional');
+    expect(fireSound('unknown', 'laser')).toBeNull();
+  });
+
+  it('사격 단계는 쏜 대원의 장비에서 읽고, 기관총은 대원별 반복음 키를 쓴다', () => {
+    const d = new RunAudioDirector();
+    const squad = squadOf({ tier: 'laser' }, { tier: 'pulse' });
+    const out = d.update(
+      view({
+        squad,
+        events: [
+          { type: 'soldierFired', index: 0, kind: 'rifle', x: 0, y: 0 },
+          { type: 'soldierFired', index: 1, kind: 'mg', x: 0, y: 0 },
+        ],
+      }),
+    );
+    expect(out.sounds[0].id).toBe('fire_rifle_laser');
+    expect(out.sounds[1]).toMatchObject({ id: 'mg_loop_pulse', sustain: 'mg:1' });
+  });
+
+  it('처치·종료 결과에 맞는 소리를 고른다', () => {
+    const d = new RunAudioDirector();
+    const ids = (events: AudioEventLike[]) => d.update(view({ events })).sounds.map((s) => s.id);
+    expect(ids([{ type: 'enemyKilled', kind: 'boss' }])).toEqual(['boss_death']);
+    expect(ids([{ type: 'enemyKilled', kind: 'brute' }])).toEqual(['enemy_death_big']);
+    expect(ids([{ type: 'runEnded', outcome: { result: 'victory', reason: 'extracted' } }])).toEqual(['extraction_complete']);
+    expect(ids([{ type: 'runEnded', outcome: { result: 'defeat', reason: 'death' } }])).toEqual(['defeat']);
+  });
+
+  it('소리 위치는 듣는 위치 기준으로 좌우가 갈리고 멀수록 작아진다', () => {
+    const out = new RunAudioDirector().update(
+      view({
+        events: [
+          { type: 'enemyHit', x: 600, y: 0 },
+          { type: 'enemyHit', x: -600, y: 0 },
+          { type: 'enemyHit', x: 3000, y: 0 },
+        ],
+      }),
+    );
+    expect(out.sounds[0].pan).toBeGreaterThan(0.5);
+    expect(out.sounds[1].pan).toBeLessThan(-0.5);
+    expect(out.sounds[2].gain).toBeCloseTo(0.35);
+  });
+
+  it('연속 시료 수집은 음계를 올린다', () => {
+    const d = new RunAudioDirector();
+    const v = (time: number) => d.update(view({ time, events: [{ type: 'xpPicked' }] })).sounds[0].variant;
+    expect(v(1)).toBe(0);
+    expect(v(1.1)).toBe(1);
+    expect(v(1.2)).toBe(2);
+    expect(v(3)).toBe(0);
+  });
+
+  it('레벨업 선택을 마치면 카드 선택음을 낸다', () => {
+    const d = new RunAudioDirector();
+    d.update(view({ phase: 'playing' }));
+    expect(d.update(view({ phase: 'levelup' })).sounds).toEqual([]);
+    expect(d.update(view({ phase: 'playing' })).sounds.map((s) => s.id)).toEqual(['card_select']);
+  });
+
+  it('음악: 평소 전투, 보스가 살아 있으면 보스 변주, 종료 시 멈춤', () => {
+    const d = new RunAudioDirector();
+    expect(d.update(view()).music).toBe('combat');
+    expect(d.update(view({ boss: { alive: true } })).music).toBe('boss');
+    expect(d.update(view({ boss: { alive: false } })).music).toBe('combat');
+    expect(d.update(view({ phase: 'ended' })).music).toBeNull();
+    const calm = d.update(view({ time: 0, enemies: { length: 0 } })).intensity;
+    const busy = d.update(view({ time: 300, enemies: { length: 250 } })).intensity;
+    expect(busy).toBeGreaterThan(calm);
+    expect(busy).toBeLessThanOrEqual(1);
+  });
+
+  it('화면 상태별 음악', () => {
+    expect(sceneMusic('title')).toBe('base');
+    expect(sceneMusic('select')).toBe('base');
+    expect(sceneMusic('run')).toBe('run');
+    expect(sceneMusic('result')).toBeNull();
+  });
+});
+
+describe('출혈 경고 박동', () => {
+  /** 쓰러진 대원 한 명의 출혈 시간을 60fps 로 흘리며 박동 소리를 모은다 */
+  function simulate(seconds: number, opts: Partial<SoldierView> = {}, start = 40) {
+    const d = new RunAudioDirector();
+    const ticks: { id: string; bleed: number }[] = [];
+    for (let f = 0; f <= seconds * 60; f++) {
+      const bleed = Math.max(0, start - f / 60);
+      const out = d.update(view({ squad: squadOf({ state: 'downed', bleed, ...opts }) }));
+      for (const s of out.sounds) ticks.push({ id: s.id, bleed });
+    }
+    return ticks;
+  }
+
+  it('쓰러진 동안 일정 간격으로 박동하고, 남은 시간이 짧으면 위급 박동으로 빨라진다', () => {
+    const ticks = simulate(40);
+    const normal = ticks.filter((t) => t.id === 'bleed_tick');
+    const urgent = ticks.filter((t) => t.id === 'bleed_tick_urgent');
+    // 쓰러진 순간에는 박동하지 않는다 (쓰러짐 소리와 겹치지 않게)
+    expect(ticks[0].bleed).toBeLessThan(40);
+    expect(normal.length).toBeGreaterThanOrEqual(18);
+    expect(normal.length).toBeLessThanOrEqual(21);
+    expect(urgent.length).toBeGreaterThanOrEqual(14);
+    for (const t of urgent) expect(t.bleed).toBeLessThanOrEqual(BLEED_URGENT);
+    for (const t of normal) expect(t.bleed).toBeGreaterThan(BLEED_URGENT - 1.6);
+  });
+
+  it('업혀 있거나 안정화되면 박동하지 않는다', () => {
+    expect(simulate(10, { state: 'carried' })).toEqual([]);
+    expect(simulate(10, { stabilized: true })).toEqual([]);
+  });
+
+  it('여러 명이 쓰러져도 한 프레임에 하나만, 가장 위급한 대원 위치에서 낸다', () => {
+    const d = new RunAudioDirector();
+    const squad = (b: number) => squadOf({ state: 'downed', bleed: 30 - b, x: -500 }, { state: 'downed', bleed: 8 - b, x: 500 });
+    d.update(view({ squad: squad(0) }));
+    const out = d.update(view({ squad: squad(1) }));
+    expect(out.sounds).toHaveLength(1);
+    expect(out.sounds[0].id).toBe('bleed_tick_urgent');
+    expect(out.sounds[0].pan).toBeGreaterThan(0);
+  });
+});
+
+// ─── 엔진 (가짜 컨텍스트) ───
+
+describe('오디오 엔진', () => {
+  it('모든 소리 정의가 굽기 가능한 형태다', () => {
+    for (const [id, def] of Object.entries(SOUNDS)) {
+      expect(def.dur, id).toBeGreaterThan(0);
+      expect(def.gain, id).toBeGreaterThan(0);
+      expect(def.policy.maxVoices, id).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('잠금 해제 전에는 소리를 내지 않는다', () => {
+    const e = new AudioEngine({
+      createContext: () => new FakeContext() as unknown as AudioContext,
+      renderer: () => async (def) => ({ duration: def.dur }) as AudioBuffer,
+      store: null,
+      limiter: { frameBudget: 4, totalVoices: 12 },
+      music: false,
+    });
+    expect(e.play('hit')).toBe(false);
+  });
+
+  it('프레임 예산과 소리별 상한을 지킨다', async () => {
+    const { engine, ctx } = await makeEngine();
+    engine.beginFrame();
+    let n = 0;
+    for (let i = 0; i < 50; i++) if (engine.play('hit')) n++;
+    expect(n).toBe(1); // 최소 간격 안의 같은 소리
+    ctx.currentTime = 0.1;
+    engine.beginFrame();
+    const ids = ['hit', 'enemy_death', 'fire_rifle_conventional', 'xp_pickup', 'enemy_shot', 'soldier_hurt'] as const;
+    n = 0;
+    for (const id of ids) if (engine.play(id)) n++;
+    expect(n).toBe(4); // frameBudget
+    // 필수 소리는 예산을 넘어도 난다
+    expect(engine.play('soldier_downed')).toBe(true);
+  });
+
+  it('음소거·일시정지 규칙', async () => {
+    const store = new MemoryStore();
+    const { engine, ctx } = await makeEngine(store);
+    engine.setMuted('sfx', true);
+    expect(engine.play('explosion')).toBe(false);
+    expect(engine.play('ui_click')).toBe(true);
+    engine.setMuted('sfx', false);
+    engine.setPaused(true);
+    ctx.currentTime = 1;
+    expect(engine.play('explosion')).toBe(false);
+    expect(engine.play('ui_tab')).toBe(true); // 일시정지 화면의 버튼 소리는 난다
+    engine.setPaused(false);
+    expect(engine.play('explosion')).toBe(true);
+    expect(engine.toggleMute()).toBe(true);
+    ctx.currentTime = 2;
+    expect(engine.play('ui_click')).toBe(false);
+    // 설정이 저장되었다
+    expect(loadSettings(store).muted.master).toBe(true);
+  });
+
+  it('기관총 반복음은 갱신되는 동안 하나만 돌고, 끊기면 꼬리를 남기고 멈춘다', async () => {
+    const { engine, ctx } = await makeEngine();
+    for (let f = 0; f < 30; f++) {
+      ctx.currentTime = f / 60;
+      engine.beginFrame();
+      engine.sustain('mg:0', 'mg_loop_conventional');
+    }
+    expect(engine.loopCount).toBe(1);
+    const loops = ctx.sources.filter((s) => s.loop);
+    expect(loops).toHaveLength(1);
+    ctx.currentTime = 1;
+    engine.beginFrame();
+    expect(engine.loopCount).toBe(0);
+    expect(loops[0].stopped).toBe(1);
+  });
+});
+
+describe('음악 패턴', () => {
+  it('모든 곡의 패턴은 16칸이고 화음이 있다', () => {
+    for (const def of Object.values(TRACKS)) {
+      expect(def.chords.length).toBeGreaterThan(0);
+      for (const layer of [def.bass, def.kick, def.snare, def.hat, def.tom, def.arp]) if (layer) expect(layer.pattern).toHaveLength(16);
+    }
+  });
+
+  it('강도가 낮으면 층이 빠진다', () => {
+    const c = TRACKS.combat;
+    expect(hit(c.kick, 0, 0)).toBeNull();
+    expect(hit(c.kick, 0, 0.5)).toBe('x');
+    expect(hit(c.bass, 13, 0)).toBe('o');
+  });
+});

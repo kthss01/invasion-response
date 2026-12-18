@@ -1,0 +1,763 @@
+// 효과음·UI음 정의. 모두 코드 합성이며 OfflineAudioContext 로 한 번 구워 버퍼로 재생한다.
+// 원작 효과음을 흉내 내지 않는다: 일반적인 합성 기법(잡음 폭발, 주파수 미끄러짐, 종소리 배음)만 쓴다.
+// 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
+import type { VoicePolicy } from './limiter';
+import { bell, echo, noise, saturator, tone } from './synth';
+
+type Ctx = BaseAudioContext;
+
+export type SfxBus = 'sfx' | 'ui';
+
+export interface SoundDef {
+  bus: SfxBus;
+  /** 버퍼 길이(초) */
+  dur: number;
+  /** 재생 음량 배율 */
+  gain: number;
+  policy: VoicePolicy;
+  /** 미리 구울 변형 수 (같은 소리 반복 시 귀 피로 감소) */
+  variants?: number;
+  /** true 면 반복 재생용 버퍼 (기관총 연사) */
+  loop?: boolean;
+  /** v = 변형 번호. out 은 t=0 부터 그린다 */
+  render: (c: Ctx, out: AudioNode, v: number) => void;
+}
+
+const REPEAT: VoicePolicy = { maxVoices: 4, minInterval: 0.035, priority: 0 };
+const BUSY: VoicePolicy = { maxVoices: 3, minInterval: 0.05, priority: 0 };
+const NORMAL: VoicePolicy = { maxVoices: 3, minInterval: 0.04, priority: 1 };
+const IMPORTANT: VoicePolicy = { maxVoices: 2, minInterval: 0.1, priority: 2 };
+const CRITICAL: VoicePolicy = { maxVoices: 3, minInterval: 0.05, priority: 3 };
+const UI: VoicePolicy = { maxVoices: 4, minInterval: 0.02, priority: 2 };
+
+/** 변형 번호 → 음높이 배율 (±5% 안쪽) */
+const vp = (v: number): number => 1 + (v - 1) * 0.045;
+
+// ─── 무기 단계별 사격음 ───
+
+type Tier = 'conventional' | 'laser' | 'pulse';
+
+/** 화약: 날카로운 파열 + 몸통 잡음 + 저역 충격 */
+function gunpowder(c: Ctx, out: AudioNode, t: number, k: { crack: number; body: number; thump: number; low: number; p: number }): void {
+  const sat = saturator(c, 2.2);
+  sat.connect(out);
+  noise(c, sat, { t, dur: k.crack, gain: 0.9, filter: 'bandpass', f: 2600 * k.p, q: 0.7 });
+  noise(c, sat, { t, dur: k.body, gain: 0.7, filter: 'lowpass', f: 2200 * k.p, f2: 300 });
+  tone(c, out, { t, f: k.low * k.p, f2: 40, dur: k.thump, gain: 0.8 });
+}
+
+/** 레이저: 높은 음에서 빠르게 떨어지는 광선음 */
+function beam(c: Ctx, out: AudioNode, t: number, k: { f: number; f2: number; dur: number; p: number; gain?: number }): void {
+  const g = k.gain ?? 1;
+  tone(c, out, { t, type: 'sawtooth', f: k.f * k.p, f2: k.f2 * k.p, dur: k.dur, gain: 0.32 * g, lp: 5000 });
+  tone(c, out, { t, type: 'sine', f: k.f * 2 * k.p, f2: k.f2 * 1.5 * k.p, dur: k.dur * 0.7, gain: 0.16 * g });
+  noise(c, out, { t, dur: k.dur * 0.4, gain: 0.08 * g, filter: 'highpass', f: 6000 });
+}
+
+/** 펄스(전기): 윙윙거리는 사각파 + 지직거리는 잡음 + 저역 */
+function zap(c: Ctx, out: AudioNode, t: number, k: { f: number; f2: number; dur: number; p: number; gain?: number }): void {
+  const g = k.gain ?? 1;
+  tone(c, out, { t, type: 'square', f: k.f * k.p, f2: k.f2 * k.p, dur: k.dur, gain: 0.22 * g, lp: 2400 });
+  noise(c, out, { t, dur: k.dur * 0.9, gain: 0.45 * g, filter: 'bandpass', f: 3200, q: 1.2, crackle: 55 * k.p });
+  tone(c, out, { t, f: 90 * k.p, f2: 38, dur: k.dur * 0.9, gain: 0.55 * g });
+}
+
+function rifle(tier: Tier): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: tier === 'conventional' ? 0.3 : 0.2,
+    gain: 0.45,
+    policy: REPEAT,
+    variants: 3,
+    render: (c, out, v) => {
+      const p = vp(v);
+      if (tier === 'conventional') {
+        gunpowder(c, out, 0, { crack: 0.05, body: 0.12, thump: 0.09, low: 170, p });
+        noise(c, out, { t: 0.02, dur: 0.25, gain: 0.08, filter: 'bandpass', f: 700 }); // 잔향
+      } else if (tier === 'laser') beam(c, out, 0, { f: 1900, f2: 420, dur: 0.13, p });
+      else zap(c, out, 0, { f: 240, f2: 95, dur: 0.15, p });
+    },
+  };
+}
+
+function shotgun(tier: Tier): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: 0.48,
+    gain: 0.55,
+    policy: BUSY,
+    variants: 2,
+    render: (c, out, v) => {
+      const p = vp(v);
+      if (tier === 'conventional') {
+        gunpowder(c, out, 0, { crack: 0.07, body: 0.3, thump: 0.2, low: 120, p });
+        // 펌프 장전음
+        noise(c, out, { t: 0.28, dur: 0.025, gain: 0.25, filter: 'bandpass', f: 3200, q: 2 });
+        noise(c, out, { t: 0.36, dur: 0.03, gain: 0.3, filter: 'bandpass', f: 2400, q: 2 });
+      } else if (tier === 'laser') {
+        beam(c, out, 0, { f: 1400, f2: 250, dur: 0.22, p, gain: 1.1 });
+        beam(c, out, 0.01, { f: 950, f2: 180, dur: 0.24, p, gain: 0.8 });
+        noise(c, out, { dur: 0.3, gain: 0.2, filter: 'bandpass', f: 1600, f2: 300 });
+      } else {
+        zap(c, out, 0, { f: 170, f2: 60, dur: 0.28, p, gain: 1.2 });
+        noise(c, out, { dur: 0.35, gain: 0.25, filter: 'lowpass', f: 1800, f2: 200 });
+      }
+    },
+  };
+}
+
+function sniper(tier: Tier): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: 1.0,
+    gain: 0.6,
+    policy: IMPORTANT,
+    variants: 2,
+    render: (c, out, v) => {
+      const p = vp(v);
+      const room = echo(c, out, 0.16, 0.35, 0.35);
+      if (tier === 'conventional') {
+        noise(c, room, { dur: 0.035, gain: 1, filter: 'highpass', f: 2800 }); // 초음속 파열
+        gunpowder(c, room, 0, { crack: 0.04, body: 0.2, thump: 0.16, low: 150, p });
+      } else if (tier === 'laser') {
+        tone(c, room, { type: 'sine', f: 2700 * p, f2: 1500 * p, dur: 0.38, gain: 0.3, attack: 0.01 });
+        tone(c, room, { type: 'sawtooth', f: 1300 * p, f2: 700 * p, dur: 0.34, gain: 0.25, lp: 3500 });
+        noise(c, room, { dur: 0.05, gain: 0.5, filter: 'highpass', f: 4000 });
+      } else {
+        tone(c, room, { type: 'sine', f: 950 * p, f2: 55, dur: 0.45, gain: 0.5 });
+        zap(c, room, 0, { f: 120, f2: 70, dur: 0.38, p, gain: 1.1 });
+      }
+    },
+  };
+}
+
+/** 기관총: 연사 리듬을 담은 반복 버퍼. 끊김 없는 연사 동안 계속 돈다. */
+const MG_SHOTS = 6;
+const MG_GAP = 0.085;
+function mgLoop(tier: Tier): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: MG_SHOTS * MG_GAP,
+    gain: 0.4,
+    policy: { maxVoices: 3, minInterval: 0, priority: 1 },
+    loop: true,
+    render: (c, out) => {
+      for (let i = 0; i < MG_SHOTS; i++) {
+        const t = i * MG_GAP;
+        const p = 1 + ((i * 7) % 5) * 0.012 - 0.024; // 발마다 조금씩 다르게
+        if (tier === 'conventional') gunpowder(c, out, t, { crack: 0.035, body: 0.07, thump: 0.06, low: 150, p });
+        else if (tier === 'laser') beam(c, out, t, { f: 1600, f2: 520, dur: 0.07, p, gain: 0.9 });
+        else zap(c, out, t, { f: 270, f2: 120, dur: 0.07, p, gain: 0.9 });
+      }
+    },
+  };
+}
+
+/** 사격 소리 ID 접두어별 무기 */
+export const WEAPON_SOUND = {
+  rifle: 'fire_rifle',
+  shotgun: 'fire_shotgun',
+  sniperRifle: 'fire_sniper',
+  mg: 'mg_loop',
+} as const;
+
+// ─── 전체 정의 ───
+
+export const SOUNDS = {
+  // 사격 (무기 4종 × 단계 3)
+  fire_rifle_conventional: rifle('conventional'),
+  fire_rifle_laser: rifle('laser'),
+  fire_rifle_pulse: rifle('pulse'),
+  fire_shotgun_conventional: shotgun('conventional'),
+  fire_shotgun_laser: shotgun('laser'),
+  fire_shotgun_pulse: shotgun('pulse'),
+  fire_sniper_conventional: sniper('conventional'),
+  fire_sniper_laser: sniper('laser'),
+  fire_sniper_pulse: sniper('pulse'),
+  mg_loop_conventional: mgLoop('conventional'),
+  mg_loop_laser: mgLoop('laser'),
+  mg_loop_pulse: mgLoop('pulse'),
+  /** 기관총 연사가 멈출 때 남는 꼬리 */
+  mg_tail: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.3,
+    policy: BUSY,
+    render: (c, out) => noise(c, out, { dur: 0.35, gain: 0.25, filter: 'bandpass', f: 650, attack: 0.01 }),
+  },
+  rocket_launch: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.5,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.55, gain: 0.6, filter: 'bandpass', f: 350, f2: 1600, q: 1.5, attack: 0.03 });
+      tone(c, out, { f: 120, f2: 45, dur: 0.18, gain: 0.7 });
+    },
+  },
+  explosion: {
+    bus: 'sfx',
+    dur: 1.3,
+    gain: 0.75,
+    policy: { maxVoices: 3, minInterval: 0.06, priority: 2 },
+    variants: 2,
+    render: (c, out, v) => {
+      const p = vp(v);
+      const sat = saturator(c, 3);
+      sat.connect(out);
+      noise(c, sat, { dur: 1.1, gain: 1, filter: 'lowpass', f: 2400 * p, f2: 120 });
+      tone(c, out, { f: 95 * p, f2: 28, dur: 0.7, gain: 1 });
+      noise(c, out, { t: 0.05, dur: 0.5, gain: 0.2, filter: 'highpass', f: 2500, crackle: 23 }); // 파편 튀는 소리
+    },
+  },
+
+  // 피격·처치
+  hit: {
+    bus: 'sfx',
+    dur: 0.08,
+    gain: 0.3,
+    policy: { maxVoices: 4, minInterval: 0.03, priority: 0 },
+    variants: 3,
+    render: (c, out, v) => {
+      const p = vp(v);
+      noise(c, out, { dur: 0.045, gain: 0.5, filter: 'bandpass', f: 1900 * p, q: 1.4 });
+      tone(c, out, { type: 'triangle', f: 340 * p, f2: 150, dur: 0.05, gain: 0.4 });
+    },
+  },
+  enemy_death: {
+    bus: 'sfx',
+    dur: 0.25,
+    gain: 0.4,
+    policy: { maxVoices: 4, minInterval: 0.04, priority: 0 },
+    variants: 3,
+    render: (c, out, v) => {
+      const p = vp(v);
+      tone(c, out, { type: 'sawtooth', f: 420 * p, f2: 70, dur: 0.2, gain: 0.35, lp: 1300 });
+      noise(c, out, { dur: 0.14, gain: 0.35, filter: 'bandpass', f: 900 * p, f2: 300, q: 2 });
+    },
+  },
+  enemy_death_big: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.55,
+    policy: NORMAL,
+    variants: 2,
+    render: (c, out, v) => {
+      const p = vp(v);
+      tone(c, out, { type: 'sawtooth', f: 260 * p, f2: 38, dur: 0.42, gain: 0.45, lp: 900 });
+      tone(c, out, { f: 110 * p, f2: 35, dur: 0.3, gain: 0.7 });
+      noise(c, out, { dur: 0.3, gain: 0.35, filter: 'lowpass', f: 1200, f2: 200 });
+    },
+  },
+  boss_death: {
+    bus: 'sfx',
+    dur: 2.4,
+    gain: 0.85,
+    policy: CRITICAL,
+    render: (c, out) => {
+      const sat = saturator(c, 3);
+      sat.connect(out);
+      noise(c, sat, { dur: 1.8, gain: 1, filter: 'lowpass', f: 1800, f2: 80 });
+      tone(c, out, { type: 'sawtooth', f: 180, f2: 30, dur: 2.2, gain: 0.45, lp: 700, attack: 0.05 });
+      tone(c, out, { f: 70, f2: 22, dur: 1.4, gain: 1 });
+      noise(c, out, { t: 0.4, dur: 0.9, gain: 0.5, filter: 'lowpass', f: 900, f2: 100 }); // 2차 폭발
+    },
+  },
+  shield_break: {
+    bus: 'sfx',
+    dur: 0.45,
+    gain: 0.5,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.22, gain: 0.5, filter: 'highpass', f: 4200 });
+      tone(c, out, { f: 2500, dur: 0.35, gain: 0.2 });
+      tone(c, out, { f: 3700, dur: 0.3, gain: 0.15 });
+      tone(c, out, { type: 'square', f: 600, f2: 120, dur: 0.2, gain: 0.15, lp: 2000 });
+    },
+  },
+
+  // 적 행동
+  enemy_aim: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.12, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { f: 620, f2: 1500, dur: 0.36, gain: 0.25, attack: 0.08 });
+      tone(c, out, { type: 'square', f: 310, f2: 750, dur: 0.36, gain: 0.08, attack: 0.08, lp: 1800 });
+    },
+  },
+  enemy_shot: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.35,
+    policy: { maxVoices: 3, minInterval: 0.06, priority: 1 },
+    variants: 2,
+    render: (c, out, v) => {
+      const p = vp(v);
+      tone(c, out, { type: 'square', f: 950 * p, f2: 210, dur: 0.16, gain: 0.25, lp: 2200 });
+      tone(c, out, { f: 1600 * p, f2: 320, dur: 0.1, gain: 0.2 });
+    },
+  },
+  boss_spawn: {
+    bus: 'sfx',
+    dur: 2.6,
+    gain: 0.75,
+    policy: CRITICAL,
+    render: (c, out) => {
+      // 반음 부딪히는 낮은 경적 + 먼 굉음
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(180, 0);
+      lp.frequency.linearRampToValueAtTime(1000, 0.9);
+      lp.frequency.linearRampToValueAtTime(260, 2.4);
+      lp.connect(out);
+      tone(c, lp, { type: 'sawtooth', f: 55, dur: 2.4, gain: 0.5, attack: 0.4 });
+      tone(c, lp, { type: 'sawtooth', f: 58.3, dur: 2.4, gain: 0.45, attack: 0.4 });
+      tone(c, lp, { type: 'sawtooth', f: 82.4, dur: 2.2, gain: 0.3, attack: 0.6 });
+      tone(c, out, { f: 40, dur: 2.0, gain: 0.6, attack: 0.3 });
+      noise(c, out, { dur: 1.6, gain: 0.3, filter: 'lowpass', f: 400, f2: 80, attack: 0.2 });
+    },
+  },
+  boss_telegraph: {
+    bus: 'sfx',
+    dur: 0.9,
+    gain: 0.45,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      for (let i = 0; i < 2; i++) tone(c, out, { type: 'square', f: 420, f2: 950, t: i * 0.4, dur: 0.34, gain: 0.25, lp: 2600, attack: 0.03 });
+    },
+  },
+  boss_dash: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.55,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.55, gain: 0.6, filter: 'bandpass', f: 300, f2: 2200, q: 1.2, attack: 0.05 });
+      tone(c, out, { type: 'sawtooth', f: 75, f2: 55, dur: 0.5, gain: 0.35, lp: 500 });
+    },
+  },
+  elite_spawn: {
+    bus: 'sfx',
+    dur: 0.8,
+    gain: 0.45,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      for (let i = 0; i < 3; i++) {
+        tone(c, out, { f: 520, t: i * 0.24, dur: 0.11, gain: 0.25 });
+        tone(c, out, { f: 740, t: i * 0.24 + 0.12, dur: 0.11, gain: 0.25 });
+      }
+    },
+  },
+  elite_suppressed: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.5,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 900, f2: 90, dur: 0.55, gain: 0.3, lp: 1800 });
+      noise(c, out, { dur: 0.4, gain: 0.25, filter: 'bandpass', f: 2600, crackle: 30 });
+    },
+  },
+  elite_summon: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.45,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 110, f2: 880, dur: 0.5, gain: 0.3, lp: 1500, attack: 0.05 });
+      noise(c, out, { dur: 0.5, gain: 0.25, filter: 'bandpass', f: 300, f2: 3000, q: 4, attack: 0.05 });
+    },
+  },
+
+  // 분대
+  soldier_hurt: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.5,
+    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    variants: 3,
+    render: (c, out, v) => {
+      const p = vp(v);
+      tone(c, out, { f: 150 * p, f2: 60, dur: 0.12, gain: 0.7 });
+      noise(c, out, { dur: 0.08, gain: 0.35, filter: 'lowpass', f: 900 });
+      tone(c, out, { type: 'sawtooth', f: 190 * p, f2: 120, dur: 0.13, gain: 0.15, lp: 700 });
+    },
+  },
+  soldier_downed: {
+    bus: 'sfx',
+    dur: 0.75,
+    gain: 0.6,
+    policy: CRITICAL,
+    render: (c, out) => {
+      tone(c, out, { f: 105, f2: 38, dur: 0.3, gain: 0.8 });
+      noise(c, out, { dur: 0.2, gain: 0.35, filter: 'lowpass', f: 700 });
+      tone(c, out, { type: 'square', f: 880, t: 0.18, dur: 0.14, gain: 0.2, lp: 2600 });
+      tone(c, out, { type: 'square', f: 660, t: 0.36, dur: 0.22, gain: 0.2, lp: 2600 });
+    },
+  },
+  /** 출혈 경고 박동 (남은 시간이 충분할 때) */
+  bleed_tick: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.4,
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { f: 70, dur: 0.09, gain: 0.7 });
+      tone(c, out, { f: 62, t: 0.14, dur: 0.11, gain: 0.55 });
+      tone(c, out, { f: 1000, dur: 0.06, gain: 0.1 });
+    },
+  },
+  /** 출혈 경고 박동 (위급: 남은 시간이 짧을 때) */
+  bleed_tick_urgent: {
+    bus: 'sfx',
+    dur: 0.25,
+    gain: 0.5,
+    policy: { maxVoices: 2, minInterval: 0.1, priority: 3 },
+    render: (c, out) => {
+      tone(c, out, { f: 75, dur: 0.08, gain: 0.8 });
+      tone(c, out, { f: 66, t: 0.1, dur: 0.09, gain: 0.6 });
+      tone(c, out, { type: 'square', f: 1400, dur: 0.07, gain: 0.12, lp: 3000 });
+    },
+  },
+  carry: {
+    bus: 'sfx',
+    dur: 0.35,
+    gain: 0.5,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.16, gain: 0.3, filter: 'bandpass', f: 1300, attack: 0.03 }); // 옷 스치는 소리
+      noise(c, out, { t: 0.13, dur: 0.02, gain: 0.35, filter: 'highpass', f: 2500 }); // 장비 고리
+      tone(c, out, { type: 'sawtooth', f: 160, f2: 130, t: 0.05, dur: 0.18, gain: 0.12, lp: 600 });
+      tone(c, out, { f: 520, t: 0.18, dur: 0.12, gain: 0.12 });
+      tone(c, out, { f: 780, t: 0.24, dur: 0.1, gain: 0.1 });
+    },
+  },
+  drop: {
+    bus: 'sfx',
+    dur: 0.35,
+    gain: 0.5,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      tone(c, out, { f: 120, f2: 45, dur: 0.22, gain: 0.7 });
+      noise(c, out, { dur: 0.15, gain: 0.3, filter: 'bandpass', f: 1000 });
+      tone(c, out, { f: 780, t: 0.1, dur: 0.1, gain: 0.1 });
+      tone(c, out, { f: 520, t: 0.18, dur: 0.12, gain: 0.1 });
+    },
+  },
+  stabilized: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.4,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      tone(c, out, { f: 1046, dur: 0.16, gain: 0.25 });
+      tone(c, out, { f: 1318, t: 0.14, dur: 0.3, gain: 0.25 });
+    },
+  },
+  squad_heal: {
+    bus: 'sfx',
+    dur: 0.7,
+    gain: 0.35,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      [523, 659, 784, 1046].forEach((f, i) => tone(c, out, { f, t: i * 0.06, dur: 0.45, gain: 0.14, attack: 0.02 }));
+      noise(c, out, { dur: 0.5, gain: 0.06, filter: 'highpass', f: 7000, attack: 0.1 });
+    },
+  },
+  kia: {
+    bus: 'sfx',
+    dur: 2.2,
+    gain: 0.6,
+    policy: CRITICAL,
+    render: (c, out) => {
+      tone(c, out, { f: 1000, dur: 0.08, gain: 0.12 });
+      tone(c, out, { f: 1000, t: 0.25, dur: 0.08, gain: 0.12 });
+      tone(c, out, { f: 1000, t: 0.5, dur: 1.4, gain: 0.1, attack: 0.005 }); // 평탄선
+      tone(c, out, { f: 110, t: 0.4, dur: 1.7, gain: 0.25, attack: 0.3 });
+      tone(c, out, { f: 130.8, t: 0.4, dur: 1.7, gain: 0.2, attack: 0.3 });
+    },
+  },
+
+  // 작전 목표·후송
+  extraction_open: {
+    bus: 'sfx',
+    dur: 1.0,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.06, gain: 0.3, filter: 'bandpass', f: 2000 });
+      tone(c, out, { f: 600, f2: 1200, t: 0.08, dur: 0.28, gain: 0.25 });
+      tone(c, out, { f: 600, f2: 1200, t: 0.45, dur: 0.28, gain: 0.25 });
+      tone(c, out, { type: 'triangle', f: 1200, t: 0.78, dur: 0.2, gain: 0.2 });
+    },
+  },
+  /** 후송 완료: 수송기 엔진이 올라가며 이륙 */
+  extraction_complete: {
+    bus: 'sfx',
+    dur: 2.0,
+    gain: 0.55,
+    policy: CRITICAL,
+    render: (c, out) => {
+      noise(c, out, { dur: 1.8, gain: 0.35, filter: 'bandpass', f: 200, f2: 1400, q: 1.5, attack: 0.5 });
+      tone(c, out, { type: 'sawtooth', f: 60, f2: 140, dur: 1.8, gain: 0.18, lp: 600, attack: 0.4 });
+      tone(c, out, { f: 587.33, t: 0.9, dur: 0.9, gain: 0.12, attack: 0.05 });
+      tone(c, out, { f: 880, t: 1.05, dur: 0.9, gain: 0.1, attack: 0.05 });
+    },
+  },
+  debris: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.4,
+    policy: NORMAL,
+    render: (c, out) => {
+      tone(c, out, { f: 2200, dur: 0.18, gain: 0.18 });
+      tone(c, out, { f: 3300, t: 0.03, dur: 0.15, gain: 0.12 });
+    },
+  },
+  radio: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.35,
+    policy: { maxVoices: 1, minInterval: 0.3, priority: 2 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.06, gain: 0.35, filter: 'bandpass', f: 1800, q: 1 });
+      tone(c, out, { type: 'square', f: 1400, t: 0.07, dur: 0.05, gain: 0.08, lp: 2500 });
+    },
+  },
+  xp_pickup: {
+    bus: 'sfx',
+    dur: 0.08,
+    gain: 0.22,
+    policy: { maxVoices: 3, minInterval: 0.03, priority: 0 },
+    variants: 5,
+    render: (c, out, v) => {
+      // 5음 음계를 따라 올라가 연속 수집이 맑게 이어진다
+      const step = [0, 2, 4, 7, 9][v] ?? 0;
+      const f = 1046 * Math.pow(2, step / 12);
+      tone(c, out, { type: 'triangle', f, f2: f * 1.25, dur: 0.06, gain: 0.25 });
+    },
+  },
+  level_up: {
+    bus: 'sfx',
+    dur: 0.8,
+    gain: 0.45,
+    policy: CRITICAL,
+    render: (c, out) => {
+      [523, 659, 784, 1046].forEach((f, i) => tone(c, out, { type: 'square', f, t: i * 0.07, dur: 0.22, gain: 0.16, lp: 3200 }));
+      tone(c, out, { f: 2093, t: 0.28, dur: 0.4, gain: 0.08 });
+    },
+  },
+  card_select: {
+    bus: 'ui',
+    dur: 0.25,
+    gain: 0.5,
+    policy: UI,
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 660, dur: 0.06, gain: 0.18, lp: 3000 });
+      tone(c, out, { type: 'square', f: 990, t: 0.05, dur: 0.12, gain: 0.18, lp: 3000 });
+    },
+  },
+  pulse_wave: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.45,
+    policy: NORMAL,
+    render: (c, out) => {
+      tone(c, out, { f: 130, f2: 40, dur: 0.32, gain: 0.7 });
+      noise(c, out, { dur: 0.25, gain: 0.25, filter: 'lowpass', f: 700, f2: 150 });
+    },
+  },
+  victory: {
+    bus: 'sfx',
+    dur: 2.2,
+    gain: 0.55,
+    policy: CRITICAL,
+    render: (c, out) => {
+      // 단순한 장조 화음 상승 (자체 작곡)
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(600, 0);
+      lp.frequency.linearRampToValueAtTime(3200, 0.6);
+      lp.connect(out);
+      [293.66, 369.99, 440].forEach((f) => tone(c, lp, { type: 'sawtooth', f, dur: 0.35, gain: 0.12, attack: 0.02 }));
+      [392, 493.88, 587.33, 783.99].forEach((f) => tone(c, lp, { type: 'sawtooth', f, t: 0.32, dur: 1.8, gain: 0.11, attack: 0.04 }));
+      tone(c, out, { f: 98, t: 0.32, dur: 1.6, gain: 0.3 });
+    },
+  },
+  defeat: {
+    bus: 'sfx',
+    dur: 2.6,
+    gain: 0.55,
+    policy: CRITICAL,
+    render: (c, out) => {
+      [220, 261.63, 311.13].forEach((f, i) => tone(c, out, { type: 'triangle', f, f2: f * 0.94, t: i * 0.3, dur: 1.8, gain: 0.2, attack: 0.05 }));
+      tone(c, out, { f: 73.4, f2: 55, t: 0.6, dur: 1.9, gain: 0.4, attack: 0.2 });
+    },
+  },
+
+  // ─── 화면(지휘 단말기) ───
+  ui_click: {
+    bus: 'ui',
+    dur: 0.05,
+    gain: 0.5,
+    policy: UI,
+    variants: 2,
+    render: (c, out, v) => {
+      tone(c, out, { type: 'square', f: 1800 * vp(v), dur: 0.025, gain: 0.15, lp: 5000 });
+      noise(c, out, { dur: 0.012, gain: 0.15, filter: 'highpass', f: 3500 });
+    },
+  },
+  ui_tab: {
+    bus: 'ui',
+    dur: 0.12,
+    gain: 0.5,
+    policy: UI,
+    render: (c, out) => {
+      tone(c, out, { f: 1200, dur: 0.03, gain: 0.18 });
+      tone(c, out, { f: 1600, t: 0.045, dur: 0.05, gain: 0.18 });
+      noise(c, out, { dur: 0.015, gain: 0.1, filter: 'highpass', f: 3000 });
+    },
+  },
+  ui_type: {
+    bus: 'ui',
+    dur: 0.03,
+    gain: 0.35,
+    policy: { maxVoices: 3, minInterval: 0.025, priority: 1 },
+    variants: 4,
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.012, gain: 0.25, filter: 'highpass', f: 2800 + v * 400 });
+      tone(c, out, { type: 'square', f: 2200 + v * 180, dur: 0.008, gain: 0.05, lp: 6000 });
+    },
+  },
+  ui_confirm: {
+    bus: 'ui',
+    dur: 0.2,
+    gain: 0.5,
+    policy: UI,
+    render: (c, out) => {
+      tone(c, out, { f: 880, dur: 0.06, gain: 0.2 });
+      tone(c, out, { f: 1320, t: 0.06, dur: 0.12, gain: 0.2 });
+    },
+  },
+  ui_back: {
+    bus: 'ui',
+    dur: 0.2,
+    gain: 0.5,
+    policy: UI,
+    render: (c, out) => {
+      tone(c, out, { f: 1320, dur: 0.06, gain: 0.18 });
+      tone(c, out, { f: 880, t: 0.06, dur: 0.1, gain: 0.18 });
+    },
+  },
+  ui_error: {
+    bus: 'ui',
+    dur: 0.35,
+    gain: 0.5,
+    policy: UI,
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 180, dur: 0.12, gain: 0.15, lp: 1500 });
+      tone(c, out, { type: 'square', f: 170, t: 0.16, dur: 0.15, gain: 0.15, lp: 1500 });
+    },
+  },
+  /** 외계 비행체 탐지 경보 */
+  alarm_ufo: {
+    bus: 'ui',
+    dur: 1.6,
+    gain: 0.55,
+    policy: CRITICAL,
+    render: (c, out) => {
+      for (let i = 0; i < 4; i++) {
+        const t = i * 0.36;
+        tone(c, out, { type: 'sawtooth', f: 440, t, dur: 0.17, gain: 0.2, lp: 1800, attack: 0.01 });
+        tone(c, out, { type: 'sawtooth', f: 554, t: t + 0.18, dur: 0.17, gain: 0.2, lp: 1800, attack: 0.01 });
+      }
+    },
+  },
+  /** 미션 발생 알림 */
+  alarm_mission: {
+    bus: 'ui',
+    dur: 0.7,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      for (let i = 0; i < 3; i++) tone(c, out, { f: 1250, t: i * 0.12, dur: 0.08, gain: 0.2 });
+      tone(c, out, { f: 1600, t: 0.38, dur: 0.25, gain: 0.2 });
+    },
+  },
+  /** 월말 보고 수신 (전신 인자음 + 화음) */
+  alarm_report: {
+    bus: 'ui',
+    dur: 1.2,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      for (let i = 0; i < 12; i++) noise(c, out, { t: i * 0.04 + (i % 3) * 0.006, dur: 0.015, gain: 0.2, filter: 'highpass', f: 2500 });
+      tone(c, out, { f: 784, t: 0.55, dur: 0.5, gain: 0.18 });
+      tone(c, out, { f: 1046, t: 0.65, dur: 0.5, gain: 0.16 });
+    },
+  },
+  research_done: {
+    bus: 'ui',
+    dur: 1.4,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      bell(c, out, 659.25, 0, 1.0, 0.16);
+      bell(c, out, 880, 0.14, 1.0, 0.15);
+      bell(c, out, 1174.66, 0.28, 1.1, 0.14);
+    },
+  },
+  build_done: {
+    bus: 'ui',
+    dur: 1.2,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.08, gain: 0.4, filter: 'bandpass', f: 900, q: 5 }); // 쇠붙이 부딪힘
+      tone(c, out, { f: 420, dur: 0.4, gain: 0.15 });
+      tone(c, out, { f: 1130, dur: 0.3, gain: 0.1 });
+      bell(c, out, 880, 0.32, 0.8, 0.14);
+      bell(c, out, 1174.66, 0.44, 0.8, 0.13);
+    },
+  },
+  promotion: {
+    bus: 'ui',
+    dur: 1.4,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(900, 0);
+      lp.frequency.linearRampToValueAtTime(3500, 0.5);
+      lp.connect(out);
+      [392, 493.88, 587.33].forEach((f) => tone(c, lp, { type: 'sawtooth', f, dur: 0.25, gain: 0.11, attack: 0.02 }));
+      [523.25, 659.25, 783.99].forEach((f) => tone(c, lp, { type: 'sawtooth', f, t: 0.24, dur: 1.0, gain: 0.11, attack: 0.03 }));
+    },
+  },
+  /** 전사자 추모: 낮은 종 한 번과 단조 울림 */
+  memorial: {
+    bus: 'ui',
+    dur: 3.2,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      bell(c, out, 196, 0, 3.0, 0.25);
+      tone(c, out, { f: 98, dur: 2.8, gain: 0.15, attack: 0.4 });
+      tone(c, out, { f: 116.54, dur: 2.8, gain: 0.12, attack: 0.4 });
+    },
+  },
+} satisfies Record<string, SoundDef>;
+
+export type SoundId = keyof typeof SOUNDS;
+
+export function isSoundId(id: string): id is SoundId {
+  return Object.prototype.hasOwnProperty.call(SOUNDS, id);
+}
+
+/** UI 소리를 먼저 굽는다 (첫 클릭 반응이 빨라지도록) */
+export const RENDER_ORDER: SoundId[] = (Object.keys(SOUNDS) as SoundId[]).sort(
+  (a, b) => (SOUNDS[a].bus === 'ui' ? 0 : 1) - (SOUNDS[b].bus === 'ui' ? 0 : 1),
+);

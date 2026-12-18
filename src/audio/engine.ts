@@ -1,0 +1,318 @@
+// 오디오 엔진: AudioContext·버스(마스터/효과음/음악/UI)·버퍼 캐시·발음 제한·반복음·일시정지.
+// AudioContext 는 첫 사용자 입력에서 만들고 재개한다(브라우저 자동 재생 정책).
+import { DEFAULT_LIMITER, VoiceLimiter, type LimiterOptions } from './limiter';
+import { MusicPlayer, type TrackId } from './music';
+import { BUS_IDS, effectiveGain, loadSettings, saveSettings, type AudioSettings, type BusId, type KeyValueStore } from './settings';
+import { RENDER_ORDER, SOUNDS, type SoundDef, type SoundId } from './sounds';
+
+export interface PlayOptions {
+  /** 좌우 위치 -1~1 */
+  pan?: number;
+  /** 추가 음량 배율 */
+  gain?: number;
+  /** 변형 번호 (생략 시 무작위) */
+  variant?: number;
+  /** 재생 배율 (음높이) */
+  rate?: number;
+}
+
+/** 소리 하나를 버퍼로 굽는 함수. 테스트에서는 가짜로 바꿔 끼운다. */
+export type BufferRenderer = (def: SoundDef, variant: number) => Promise<AudioBuffer>;
+
+/** OfflineAudioContext 로 굽는 기본 렌더러 */
+export function offlineRenderer(sampleRate = 32000): BufferRenderer {
+  return async (def, variant) => {
+    const length = Math.ceil(def.dur * sampleRate);
+    const off = new OfflineAudioContext(1, length, sampleRate);
+    const out = off.createGain();
+    out.connect(off.destination);
+    def.render(off, out, variant);
+    return off.startRendering();
+  };
+}
+
+export interface EngineDeps {
+  createContext: () => AudioContext;
+  renderer: () => BufferRenderer;
+  store: KeyValueStore | null;
+  limiter: LimiterOptions;
+  /** false 면 음악 재생기를 만들지 않는다 (테스트) */
+  music: boolean;
+}
+
+interface LoopVoice {
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+  /** 이 시각까지 갱신이 없으면 멈춘다 */
+  until: number;
+}
+
+/** 반복음은 마지막 갱신 뒤 이 시간 안에 다시 갱신되지 않으면 꼬리를 남기고 멈춘다 */
+const LOOP_HOLD = 0.16;
+
+export class AudioEngine {
+  ctx: AudioContext | null = null;
+  settings: AudioSettings;
+  readonly limiter: VoiceLimiter;
+  private buses: Partial<Record<BusId, GainNode>> = {};
+  private buffers = new Map<SoundId, AudioBuffer[]>();
+  private loading: Promise<void> | null = null;
+  private loops = new Map<string, LoopVoice>();
+  private music: MusicPlayer | null = null;
+  private wantTrack: TrackId | null = null;
+  private wantIntensity = 0;
+  private paused = false;
+  /** 마지막 beginFrame 시각. 런 밖(메뉴)에서는 프레임 호출이 없으므로 재생 시 스스로 갱신한다 */
+  private frameAt = -1;
+  private listeners = new Set<() => void>();
+  /** 재생 요청·실제 시작 수 (계측) */
+  readonly counters = { requested: 0, started: 0, notReady: 0 };
+
+  constructor(private readonly deps: EngineDeps) {
+    this.settings = loadSettings(deps.store);
+    this.limiter = new VoiceLimiter(deps.limiter ?? DEFAULT_LIMITER);
+  }
+
+  get unlocked(): boolean {
+    return this.ctx !== null && this.ctx.state === 'running';
+  }
+
+  get ready(): boolean {
+    return this.buffers.size === RENDER_ORDER.length;
+  }
+
+  /** 첫 사용자 입력에서 부른다. 컨텍스트를 만들고 재개하며, 효과음 굽기를 시작한다. */
+  unlock(): void {
+    if (!this.ctx) {
+      try {
+        this.ctx = this.deps.createContext();
+      } catch {
+        return; // Web Audio 미지원 환경: 소리 없이 진행
+      }
+      this.buildGraph(this.ctx);
+    }
+    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => undefined);
+    if (!this.loading) this.loading = this.loadAll();
+  }
+
+  private buildGraph(c: AudioContext): void {
+    const master = c.createGain();
+    // 마지막 단의 압축기로 겹친 소리가 찢어지지 않게 한다
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.knee.value = 8;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.2;
+    master.connect(comp).connect(c.destination);
+    this.buses.master = master;
+    for (const id of BUS_IDS) {
+      if (id === 'master') continue;
+      const g = c.createGain();
+      g.connect(master);
+      this.buses[id] = g;
+    }
+    this.applyVolumes();
+    if (this.deps.music && this.buses.music) {
+      this.music = new MusicPlayer(c, this.buses.music);
+      this.music.setIntensity(this.wantIntensity);
+      if (this.wantTrack) this.music.play(this.wantTrack);
+      if (this.paused) this.music.setPaused(true);
+    }
+  }
+
+  private async loadAll(): Promise<void> {
+    const render = this.deps.renderer();
+    for (const id of RENDER_ORDER) {
+      const def: SoundDef = SOUNDS[id];
+      const n = def.variants ?? 1;
+      const list: AudioBuffer[] = [];
+      try {
+        for (let v = 0; v < n; v++) list.push(await render(def, v));
+      } catch {
+        continue; // 굽기 실패한 소리는 건너뛴다
+      }
+      this.buffers.set(id, list);
+    }
+  }
+
+  /** 모든 소리가 구워질 때까지 기다린다 (검증용) */
+  whenReady(): Promise<void> {
+    return this.loading ?? Promise.resolve();
+  }
+
+  // ─── 설정 ───
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private changed(): void {
+    this.applyVolumes();
+    saveSettings(this.settings, this.deps.store);
+    for (const fn of this.listeners) fn();
+  }
+
+  setVolume(bus: BusId, v: number): void {
+    this.settings.volume[bus] = Math.min(1, Math.max(0, v));
+    this.changed();
+  }
+
+  setMuted(bus: BusId, muted: boolean): void {
+    this.settings.muted[bus] = muted;
+    this.changed();
+  }
+
+  toggleMute(bus: BusId = 'master'): boolean {
+    this.setMuted(bus, !this.settings.muted[bus]);
+    return this.settings.muted[bus];
+  }
+
+  private applyVolumes(): void {
+    const c = this.ctx;
+    if (!c) return;
+    for (const id of BUS_IDS) {
+      const node = this.buses[id];
+      if (!node) continue;
+      const target = effectiveGain(this.settings, id);
+      node.gain.cancelScheduledValues(c.currentTime);
+      node.gain.setTargetAtTime(target, c.currentTime, 0.02);
+    }
+  }
+
+  // ─── 재생 ───
+
+  /** 프레임마다 한 번: 프레임 예산을 되돌리고, 갱신이 끊긴 반복음을 멈춘다 */
+  beginFrame(): void {
+    const c = this.ctx;
+    if (!c) return;
+    const now = c.currentTime;
+    this.frameAt = now;
+    this.limiter.beginFrame(now);
+    for (const [key, lv] of this.loops) {
+      if (lv.until < now) this.stopLoop(key, lv, true);
+    }
+  }
+
+  play(id: SoundId, opts: PlayOptions = {}): boolean {
+    this.counters.requested++;
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return false;
+    const def: SoundDef = SOUNDS[id];
+    // UI 소리는 일시정지 중에도 울린다
+    if (this.paused && def.bus !== 'ui') return false;
+    if (effectiveGain(this.settings, 'master') === 0 || effectiveGain(this.settings, def.bus) === 0) return false;
+    const list = this.buffers.get(id);
+    if (!list) {
+      this.counters.notReady++;
+      return false;
+    }
+    const rate = opts.rate ?? 1;
+    if (c.currentTime - this.frameAt > 0.1) this.beginFrame();
+    if (this.limiter.tryStart(id, c.currentTime, def.dur / rate, def.policy) !== null) return false;
+    const v = opts.variant !== undefined ? Math.abs(opts.variant) % list.length : Math.floor(Math.random() * list.length);
+    const src = c.createBufferSource();
+    src.buffer = list[v];
+    src.playbackRate.value = rate;
+    const g = c.createGain();
+    g.gain.value = def.gain * (opts.gain ?? 1);
+    src.connect(g);
+    this.route(c, g, def.bus, opts.pan);
+    src.start();
+    this.counters.started++;
+    return true;
+  }
+
+  private route(c: AudioContext, node: AudioNode, bus: 'sfx' | 'ui' | 'music', pan: number | undefined): void {
+    const dest = this.buses[bus];
+    if (!dest) return;
+    if (pan && Math.abs(pan) > 0.02 && typeof c.createStereoPanner === 'function') {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      node.connect(p).connect(dest);
+    } else {
+      node.connect(dest);
+    }
+  }
+
+  /**
+   * 반복음 유지(기관총 연사). 같은 key 로 계속 부르는 동안 끊김 없이 돌고,
+   * 호출이 끊기면 다음 beginFrame 에서 꼬리를 남기고 멈춘다.
+   */
+  sustain(key: string, id: SoundId, opts: PlayOptions = {}): boolean {
+    const c = this.ctx;
+    if (!c || c.state !== 'running' || this.paused) return false;
+    const now = c.currentTime;
+    const existing = this.loops.get(key);
+    if (existing) {
+      existing.until = now + LOOP_HOLD;
+      return true;
+    }
+    const def: SoundDef = SOUNDS[id];
+    const list = this.buffers.get(id);
+    if (!list) return false;
+    if (this.limiter.tryStart(id, now, LOOP_HOLD, def.policy) !== null) return false;
+    const src = c.createBufferSource();
+    src.buffer = list[0];
+    src.loop = true;
+    const g = c.createGain();
+    g.gain.value = def.gain * (opts.gain ?? 1);
+    src.connect(g);
+    this.route(c, g, def.bus, opts.pan);
+    // 반복 시작 위치를 흔들어 여러 대원이 같은 박자로 겹치지 않게 한다
+    src.start(now, Math.random() * def.dur);
+    this.loops.set(key, { src, gain: g, until: now + LOOP_HOLD });
+    return true;
+  }
+
+  private stopLoop(key: string, lv: LoopVoice, tail: boolean): void {
+    const c = this.ctx;
+    this.loops.delete(key);
+    if (!c) return;
+    const now = c.currentTime;
+    lv.gain.gain.setTargetAtTime(0, now, 0.02);
+    lv.src.stop(now + 0.1);
+    if (tail) this.play('mg_tail');
+  }
+
+  get loopCount(): number {
+    return this.loops.size;
+  }
+
+  // ─── 음악·일시정지 ───
+
+  setMusic(track: TrackId | null): void {
+    this.wantTrack = track;
+    this.music?.play(track);
+  }
+
+  get musicTrack(): TrackId | null {
+    return this.music?.current ?? this.wantTrack;
+  }
+
+  setIntensity(v: number): void {
+    this.wantIntensity = v;
+    this.music?.setIntensity(v);
+  }
+
+  /** 게임 일시정지: 전투 소리·반복음·음악을 멈춘다. UI 소리는 계속 낸다. */
+  setPaused(p: boolean): void {
+    if (this.paused === p) return;
+    this.paused = p;
+    if (p) for (const [key, lv] of this.loops) this.stopLoop(key, lv, false);
+    this.music?.setPaused(p);
+  }
+
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
+  /** 탭이 숨겨지면 컨텍스트 자체를 멈춰 CPU 를 쓰지 않는다 */
+  setHidden(hidden: boolean): void {
+    const c = this.ctx;
+    if (!c) return;
+    if (hidden && c.state === 'running') void c.suspend().catch(() => undefined);
+    else if (!hidden && c.state === 'suspended') void c.resume().catch(() => undefined);
+  }
+}
