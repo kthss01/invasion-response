@@ -22,7 +22,7 @@ import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyVa
 import { RELOAD_GROUP_MAX, SOUNDS, isSoundId } from '../src/audio/sounds';
 import type { AirEvent, AirState } from '../src/air/state';
 import { chooseUpgrade } from '../src/simulation/progression';
-import { step } from '../src/simulation/simulation';
+import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type GameEvent, type RunState } from '../src/simulation/state';
 
 // 상태 타입이 그대로 소리 입력으로 들어가는지 (필드 이름이 바뀌면 타입 검사에서 걸린다)
@@ -265,6 +265,9 @@ const ALL_EVENTS: GameEvent[] = [
   { type: 'soldierFired', index: 0, x: 0, y: 0, dirX: 1, dirY: 0, kind: 'rifle' },
   { type: 'explosion', x: 0, y: 0, radius: 40 },
   { type: 'squadHeal', index: 0, x: 0, y: 0, radius: 60 },
+  // 전리품 (결정 27, 977f99e)·장전 (결정 28, c9a9d60)
+  { type: 'lootPicked', item: 'specimen:drone', amount: 1, x: 0, y: 0, index: 0 },
+  { type: 'soldierReload', index: 0, x: 0, y: 0, kind: 'rifle', duration: 1.6 },
 ];
 
 function squadOf(...s: Partial<SoldierView>[]): SoldierView[] {
@@ -777,18 +780,23 @@ describe('장전: 대원 상태(ammo·reloading)로 따라가기 (시뮬레이�
     expect(d.reloadingCount).toBe(0);
   });
 
-  it('실제 분대 시뮬레이션의 장전 이벤트가 장전음으로 이어진다', () => {
+  it('실제 분대 시뮬레이션의 장전·전리품 이벤트가 소리로 이어진다', () => {
     const state = createRunState(7);
     const d = new RunAudioDirector();
     const ids = new Set<string>();
     for (const m of state.squad) m.hp = m.maxHp = 1e9;
     for (let i = 0; i < 60 * 60 && state.phase !== 'ended'; i++) {
       if (state.phase === 'levelup') chooseUpgrade(state, 0);
+      // 떨어진 전리품 쪽으로 분대를 움직여 줍게 한다
+      const drop = state.loot.drops[0];
+      if (drop) setMoveInput(state, Math.sign(drop.x - state.player.x), Math.sign(drop.y - state.player.y));
       step(state);
       for (const x of d.update(state).sounds) ids.add(x.id);
       state.events.length = 0;
     }
     expect([...ids].some((id) => id.startsWith('reload_'))).toBe(true);
+    // 처치 전리품 줍기음도 난다 (결정 27)
+    expect([...ids].some((id) => id.startsWith('loot_'))).toBe(true);
   });
 });
 
