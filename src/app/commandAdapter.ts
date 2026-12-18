@@ -10,14 +10,19 @@ import { findResearch } from '../content/research';
 import { facilityDef } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { findRegionByName } from '../content/missions';
+import { UFOS } from '../content/airWaves';
 import {
+  activeContacts,
   campaignFunds,
   listFoundry,
+  readyInterceptors,
   listResearch,
   passDays,
   pendingAbilityRanks,
   totalEngineers,
+  type AirDebrief,
   type CampaignState,
+  type UfoContactState,
 } from '../meta';
 import type { BaseEvent } from '../meta/facilities/types';
 import { lonLatToMap } from '../presentation/command/geo';
@@ -29,6 +34,7 @@ import {
   type AlertView,
   type CommandActionId,
   type CommandViewModel,
+  type ContactView,
   type MissionPinView,
   type RegionId,
   type ScheduledView,
@@ -128,6 +134,95 @@ function shortcuts(c: CampaignState): ShortcutView[] {
   return DEFAULT_SHORTCUTS.map((d) => ({ ...d, ...notes[d.id] }));
 }
 
+/** 문자열 → 0 이상 정수 (지역·방향을 접촉 ID 로 고정한다. Math.random 을 쓰지 않는다) */
+function hashOf(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** 접촉의 세계 지역 [과도기]: 메타 접촉에는 지역이 없어 ID 로 고른다 */
+export function contactRegion(contactId: string): RegionId {
+  return REGION_SEEDS[hashOf(contactId) % REGION_SEEDS.length][0];
+}
+
+/** 추락지 회수 작전의 지역: 그 접촉이 있던 지역 (crash_ 미션 ID 는 접촉과 짝이 없어 ID 로 고른다) */
+function crashRegion(missionId: string): RegionId {
+  return REGION_SEEDS[hashOf(missionId) % REGION_SEEDS.length][0];
+}
+
+export function ufoName(k: Pick<UfoContactState, 'ufoClass'>): string {
+  return UFOS[k.ufoClass]?.name ?? k.ufoClass;
+}
+
+function contactView(c: CampaignState, k: UfoContactState, hour: number): ContactView {
+  return {
+    id: k.id,
+    ufoClass: k.ufoClass,
+    ufoName: ufoName(k),
+    regionId: contactRegion(k.id),
+    purpose: 'scout',
+    hoursLeft: Math.max(0, (k.endsDay + 1) * HOURS_PER_DAY - hour),
+    bossHpFrac: k.bossHpFrac,
+    interceptable: readyInterceptors(c).length > 0,
+    heading: ((hashOf(`${k.id}:h`) % 628) / 100) as number,
+  };
+}
+
+/** 새 접촉 → 비행체 탐지 카드 */
+export function contactAlert(clock: CommandClock, c: CampaignState, k: UfoContactState): AlertView {
+  const ready = readyInterceptors(c)[0];
+  const region = REGION_SEEDS.find((r) => r[0] === contactRegion(k.id))?.[2] ?? '';
+  return {
+    id: `alert-${clock.nextAlertId++}`,
+    type: 'ufoDetected',
+    title: '외계 비행체 탐지',
+    body: [`${region} 상공 · ${ufoName(k)}`, '격추하면 추락지 회수 작전이 열린다. 놓치면 위협도 +1'],
+    regionId: contactRegion(k.id),
+    targetId: k.id,
+    actions: [
+      { id: 'openIntercept', label: ready ? `요격기 출격 (${ready.name})` : '출격 가능한 요격기 없음' },
+      { id: 'dismiss', label: '추적만 한다' },
+    ],
+  };
+}
+
+/** 접촉이 사라진(시한 초과·격추) 비행체 탐지 카드를 지운다. 출격·기지에 있는 동안 날이 지나면 생긴다 */
+export function pruneAlerts(c: CampaignState, clock: CommandClock): void {
+  const live = new Set(activeContacts(c).map((k) => k.id));
+  clock.alerts = clock.alerts.filter((a) => a.type !== 'ufoDetected' || (a.targetId !== undefined && live.has(a.targetId)));
+}
+
+/** 공중전 결과 → 사건 카드 */
+export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
+  const id = `alert-${clock.nextAlertId++}`;
+  if (d.crashMission) {
+    return {
+      id,
+      type: 'crashSite',
+      title: '비행체 격추 — 추락지 확인',
+      body: [d.crashMission.title, `${d.interceptorName} 귀환 · 정비 ${d.repairDays}일. 회수 작전을 작전실에서 고를 수 있다.`],
+      actions: [
+        { id: 'openMission', label: '작전실로' },
+        { id: 'dismiss', label: '확인' },
+      ],
+    };
+  }
+  const text: Record<AirDebrief['outcome'], string> = {
+    shotDown: '비행체 격추',
+    escaped: '비행체 이탈 — 접촉 상실',
+    aborted: '요격 중단 — 철수',
+    lost: '요격기 격추됨',
+  };
+  return {
+    id,
+    type: 'interceptorReady',
+    title: text[d.outcome],
+    body: d.lost ? [`${d.interceptorName} 손실`, '조종사는 비상 탈출했다. 격납고 기체가 줄었다.'] : [`${d.interceptorName} 귀환`, `정비 ${d.repairDays}일`],
+    actions: [{ id: 'dismiss', label: '확인' }],
+  };
+}
+
 /** 캠페인 + 지휘소 시계 → 7.7 뷰 모델 */
 export function campaignToCommandVm(c: CampaignState, clock: CommandClock): CommandViewModel {
   const hour = c.day * HOURS_PER_DAY + clock.hourOfDay;
@@ -144,11 +239,11 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
   }));
   const missions: MissionPinView[] = c.missions.map((m) => ({
     id: m.id,
-    origin: m.story ? 'story' : 'council',
+    origin: m.origin === 'crash' ? 'crash' : m.story ? 'story' : 'council',
     kind: m.kind,
     title: m.title,
-    regionId: missionRegion(m.region, m.story),
-    hoursLeft: null,
+    regionId: m.origin === 'crash' ? crashRegion(m.id) : missionRegion(m.region, m.story),
+    hoursLeft: m.expiresAtHour === undefined ? null : Math.max(0, m.expiresAtHour - hour),
     rewardsText: materialText(m.rewards),
     panicIfIgnored: {},
   }));
@@ -164,7 +259,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     alienStage: c.storyProgress,
     areas: AREAS.map((a) => ({ ...a, covered: 0, total: regions.filter((r) => r.area === a.id).length, bonusActive: false })),
     regions,
-    contacts: [],
+    contacts: activeContacts(c).map((k) => contactView(c, k, hour)),
     missions,
     alerts: clock.alerts.map((a) => ({ ...a, body: a.body.slice(), actions: a.actions.slice() })),
     scheduled: scheduled(c, clock.hourOfDay),
@@ -256,7 +351,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     if (!r.ok) break;
     campaign = r.campaign;
     daysPassed += 1;
-    const alerts = dayAlerts(clock, r);
+    const alerts = [...dayAlerts(clock, r), ...r.newContacts.map((k) => contactAlert(clock, campaign, k))];
     if (alerts.length > 0) {
       clock.alerts.push(...alerts);
       clock.running = false;

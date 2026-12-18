@@ -1,6 +1,7 @@
 // 캠페인 흐름 E2E (작업 A 7단계): E2E 빌드의 ?campaign 으로 배포 빌드와 같은 화면 흐름을 처음부터 끝까지 돈다.
 // 타이틀 → 새 캠페인 → 기지(연구 시작) → 지구 상황판(감시 진행 → 연구 완료 사건 카드 → 연구실로)
-// → 작전실 → 출격 → 런(보스 처치·후송) → 디브리핑 → 기지(스토리 진행·저장) → 두 번째 출격 → 일시정지 타이틀로(철수 처리) → 이어하기.
+// → 작전실 → 출격 → 런(보스 처치·후송) → 디브리핑 → 기지(스토리 진행·저장)
+// → 지구 상황판(비행체 탐지 → 요격 → 공중전 격추 → 결과 카드 → 추락지 작전) → 두 번째 출격 → 일시정지 타이틀로(철수 처리) → 이어하기.
 // 사용법: node scripts/e2e-campaign.mjs <E2E 빌드 URL> [스크린샷 폴더]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -96,7 +97,7 @@ await waitMode('run');
 f = await flow();
 const run = await page.evaluate(() => ({ chapter: window.__sl.app.state.chapter.id, squad: window.__sl.app.state.squad.length, flowRun: window.__sl.app.flowRun }));
 check('출격 → 런 (캠페인 분대·작전)', run.flowRun && run.squad >= 4 && run.chapter === 'ch1-first-signal' && f.active, JSON.stringify(run));
-check('캠페인 화면이 런 위에 남지 않음', (await page.locator('.base-screen:not(.hidden), .title-screen:not(.hidden), .cmd-screen:not(.hidden)').count()) === 0);
+check('캠페인 화면이 런 위에 남지 않음', (await page.locator('.base-screen:not(.hidden), .title-screen:not(.hidden), .command-screen:not(.hidden)').count()) === 0);
 await shot('3-run');
 
 // ---------- 보스 처치 → 후송 → 디브리핑 ----------
@@ -122,6 +123,53 @@ await page.getByRole('button', { name: '기지로 복귀' }).click();
 await waitMode('base');
 check('디브리핑 → 기지', await baseHeading('지휘실'));
 
+// ---------- 지구 상황판: 비행체 탐지 → 요격 → 공중전 → 결과 카드 → 추락지 작전 ----------
+await page.keyboard.press('KeyG');
+await waitMode('command');
+let ufoCard = false;
+for (let i = 0; i < 12 && !ufoCard; i++) {
+  if ((await page.locator('.event-card').count()) === 0) {
+    await page.keyboard.press('Space');
+    await page.waitForSelector('.event-card', { timeout: 30000 });
+  }
+  const title = await page.locator('.event-card h2').first().textContent();
+  if (title === '외계 비행체 탐지') ufoCard = true;
+  else await page.locator('.event-card .ev-opt[data-action="dismiss"], .event-card .ev-opt').last().click();
+  await page.waitForTimeout(100);
+}
+f = await flow();
+const contacts = await page.evaluate(() => window.__sl.app.flow.campaign.contacts.length);
+check('감시 진행 → 비행체 탐지 카드 (메타 접촉)', ufoCard && contacts > 0, JSON.stringify({ day: f.day, contacts }));
+check('지도에 비행체 표시', (await page.locator('.command-screen .geo-ufo[data-contact]').count()) >= 1);
+await shot('5-ufo');
+const interceptorsBefore = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.map((i) => i.status).join(','));
+await page.locator('.event-card .ev-opt[data-action="openIntercept"]').click();
+await waitMode('air');
+await page.waitForFunction(() => window.__sl.app.flow.air?.state, null, { timeout: 10000 });
+check('요격 → 공중전 화면 (지휘소 숨김)', (await page.locator('.air-hud, .air-root, canvas.air-canvas').count()) > 0 && (await page.locator('.command-screen:not(.hidden)').count()) === 0, interceptorsBefore);
+await page.waitForTimeout(400);
+await shot('6-air');
+await page.evaluate(() => window.__sl.airBoss());
+await page.waitForTimeout(300);
+await page.evaluate(() => {
+  const b = window.__sl.app.flow.air.state.boss;
+  if (b) b.hp = 1;
+});
+await page.waitForSelector('.air-result', { timeout: 15000 });
+await page.locator('.air-result .air-primary').click();
+await waitMode('command');
+await page.waitForSelector('.event-card', { timeout: 5000 });
+const airCard = await page.locator('.event-card h2').first().textContent();
+const air = await page.evaluate(() => {
+  const c = window.__sl.app.flow.campaign;
+  return { shot: c.ufosShotDown, crash: c.missions.filter((m) => m.origin === 'crash').length, repairing: c.interceptors.filter((i) => i.status !== 'ready').length };
+});
+check('격추 → 메타 반영(격추 수·추락지 작전·정비), 결과 카드', air.shot === 1 && air.crash === 1 && air.repairing >= 1 && /격추/.test(airCard), `${airCard} ${JSON.stringify(air)}`);
+await shot('7-air-result');
+await page.locator('.event-card .ev-opt[data-action="openMission"]').click();
+await waitMode('base');
+check('결과 카드 → 작전실에 추락지 작전', (await baseHeading('작전실')) && (await page.locator('.mission-card', { hasText: '추락' }).count()) >= 1);
+
 // ---------- 두 번째 출격 → 일시정지 타이틀로 (철수 처리) ----------
 await page.keyboard.press('Digit2');
 await page.waitForTimeout(100);
@@ -145,7 +193,7 @@ await page.getByRole('button', { name: /이어하기/ }).click();
 await waitMode('base');
 f = await flow();
 check('이어하기 → 같은 캠페인', f.story === 1 && f.completed === 1, JSON.stringify(f));
-await shot('5-continue');
+await shot('8-continue');
 
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();

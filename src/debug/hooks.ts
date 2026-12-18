@@ -8,6 +8,7 @@ import { CHAPTERS, findChapter } from '../content/chapters';
 import { step } from '../simulation/simulation';
 import { buildMissionReport } from '../simulation/report';
 import { damageSoldier, syncAnchor } from '../simulation/squad';
+import { spawnBoss as spawnAirBoss } from '../air/boss';
 import type { RunState } from '../simulation/state';
 
 /** 목표 상태 요약 (엔티티 참조를 직렬화 가능한 값으로 바꾼다) */
@@ -26,6 +27,14 @@ function objectiveSummary(s: RunState) {
 export function installDebugHooks(app: App): void {
   const hooks = {
     app,
+    /** 캠페인 요격 공중전(app.flow.air): 메인 우주선을 바로 불러내고 기체를 무적으로. 공중전이 없으면 false */
+    airBoss(): boolean {
+      const s = app.flow.air?.state;
+      if (!s) return false;
+      for (const c of s.craft) c.hull = c.hullMax = 1e9;
+      if (!s.boss) spawnAirBoss(s);
+      return true;
+    },
     /** 모든 대원 HP 를 hp 로 (기본: 사실상 무적). 분대 HP 합계 표시도 갱신한다. */
     tank(hp = 1e9): void {
       const s = app.state;

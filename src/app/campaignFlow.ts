@@ -5,10 +5,13 @@ import { audio } from '../audio';
 import { GAME_TITLE } from '../content/content';
 import {
   abandonActiveMission,
+  airLaunchFor,
+  applyAirReport,
   applyMissionReport,
   campaignComplete,
   load,
   newCampaign,
+  readyInterceptors,
   save,
   type CampaignState,
 } from '../meta';
@@ -25,10 +28,20 @@ import { fieldLoot } from '../simulation/loot';
 import { buildMissionReport } from '../simulation/report';
 import type { RunState } from '../simulation/state';
 import type { MissionOffer, RunLaunch } from '../squad/contract';
-import { ACTION_TABS, SHORTCUT_TABS, advanceCommand, campaignToCommandVm, createCommandClock, type CommandClock } from './commandAdapter';
+import type { AirRunHandle } from '../presentation/air/airMode';
+import {
+  ACTION_TABS,
+  SHORTCUT_TABS,
+  advanceCommand,
+  airResultAlert,
+  campaignToCommandVm,
+  createCommandClock,
+  pruneAlerts,
+  type CommandClock,
+} from './commandAdapter';
 
 /** 캠페인 흐름의 화면 */
-export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief';
+export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'air';
 
 /** app.ts 가 제공하는 것 */
 export interface CampaignFlowHost {
@@ -68,6 +81,8 @@ export class CampaignFlow {
   private debrief: DebriefScreen | null = null;
   private settings: TitleSettings = settingsFromAudio(DEFAULT_SETTINGS);
   private offAudio: (() => void) | null = null;
+  /** 진행 중인 공중전 (검증 훅이 읽는다) */
+  air: AirRunHandle | null = null;
   /** 진행 중인 런의 출격 정보 (디브리핑용: 작전·출격 전 명단) */
   private running: { offer: MissionOffer; before: CampaignState['roster'] } | null = null;
 
@@ -213,7 +228,12 @@ export class CampaignFlow {
         // 위성은 전략층 규칙이 들어오면 연결한다 (지금은 재고 0 이라 버튼이 막혀 있다)
       },
       act: (alertId, actionId) => {
+        const alert = this.clock.alerts.find((a) => a.id === alertId);
         this.clock.alerts = this.clock.alerts.filter((a) => a.id !== alertId);
+        if (actionId === 'openIntercept' && alert?.targetId) {
+          void this.intercept(alert.targetId);
+          return;
+        }
         const tab = ACTION_TABS[actionId];
         if (tab) this.toBase(tab);
         else this.refreshCommand();
@@ -221,11 +241,54 @@ export class CampaignFlow {
       openFacility: (id) => this.toBase(SHORTCUT_TABS[id]),
       exit: () => this.showTitle(),
     });
+    pruneAlerts(this.campaign, this.clock);
     this.command.show(campaignToCommandVm(this.campaign, this.clock));
   }
 
   private refreshCommand(): void {
-    if (this.campaign && this.screen === 'command') this.command?.update(campaignToCommandVm(this.campaign, this.clock));
+    if (!this.campaign || this.screen !== 'command') return;
+    pruneAlerts(this.campaign, this.clock);
+    this.command?.update(campaignToCommandVm(this.campaign, this.clock));
+  }
+
+  // ─── 요격 → 공중전 → 결과 ─────────────────────────
+
+  /** 비행체 요격: 출격 가능한 첫 기체로 airLaunchFor → 공중전 런 → applyAirReport → 지휘소 결과 카드 */
+  async intercept(contactId: string): Promise<boolean> {
+    const c = this.campaign;
+    const icpt = c ? readyInterceptors(c)[0] : undefined;
+    if (!c || !icpt) {
+      this.refreshCommand();
+      return false;
+    }
+    const r = airLaunchFor(c, contactId, icpt.id);
+    if (!r.ok) {
+      this.refreshCommand();
+      return false;
+    }
+    this.campaign = r.campaign; // 런 시드를 굴린 캠페인
+    this.persist();
+    this.clock.running = false;
+    this.enter('air');
+    // 공중전 모듈은 처음 요격할 때 불러온다 (첫 화면 번들을 가볍게)
+    const { startAirRun } = await import('../presentation/air/airMode');
+    // 부모는 기본(document.body): 게임 캔버스 위에 덮는다
+    this.air = startAirRun(r.launch, {
+      onEnd: (report) => {
+        this.air = null;
+        const cur = this.campaign;
+        if (cur) {
+          const ar = applyAirReport(cur, report);
+          if (ar.ok) {
+            this.campaign = ar.campaign;
+            this.persist();
+            this.clock.alerts.push(airResultAlert(this.clock, ar.debrief));
+          }
+        }
+        this.toCommand();
+      },
+    });
+    return true;
   }
 
   // ─── 출격 → 런 → 디브리핑 ─────────────────────────
