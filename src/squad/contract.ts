@@ -229,7 +229,7 @@ export type ItemKey = MaterialId | ExtraMaterialId | `${'specimen' | 'captive' |
 
 export type ResourceBag = Partial<Record<ItemKey, number>>;
 
-/** 연구 완료 효과 키: tier:<WeaponTier> | craft:<id> | foundry:<id> | facility:<id> | part:<id> | codex:<enemyId> | chapter:<chapterId> */
+/** 연구 완료 효과 키: tier:<WeaponTier> | gun:<gunId 케밥 표기, 예 gun:auto-shotgun> | craft:<id> | foundry:<id> | facility:<id> | part:<id> | codex:<enemyId> | chapter:<chapterId> */
 export type UnlockId = string;
 
 /** 연구 속도 입력 (전략층이 제공) */
