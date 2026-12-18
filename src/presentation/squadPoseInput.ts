@@ -1,36 +1,29 @@
 // 런 상태 + 분대 표시 상태 → 사주경계 자세 입력(squadPose.ts). 읽기 전용이며 런 상태를 바꾸지 않는다.
-// 장전 필드는 분대 시뮬레이션(chapter-system)이 구현 중이므로 선택적으로 읽는다(readAmmo).
+// 탄창·장전 표시값도 여기서 읽는다(readAmmo).
+import { WEAPON_MAGAZINES } from '../content/classes';
 import type { RunState, Soldier } from '../simulation/state';
 import { POSE, type PoseInput } from './squadPose';
 import type { SoldierDrawState } from './squadView';
 
-/** 장전 상태 (시뮬레이션에 필드가 있으면). 비율은 0~1 */
+/** 장전 상태. 비율은 0~1 */
 export interface AmmoView {
   ammo: number;
   magazine: number;
-  /** 장전 중이면 진행 0~1, 아니면 null */
+  /** 장전 중이면 진행 0~1 (한 발씩 장전이면 탄창이 차오르는 비율), 아니면 null */
   reload: number | null;
 }
 
-/** 장전 필드 후보 이름 (시뮬레이션 구현 전 선택적 읽기) */
-interface ReloadFields {
-  ammo: number;
-  magazine: number;
-  reloadLeft: number;
-  reloadTime: number;
-}
-
-/** 대원 런 상태에서 탄창·장전을 읽는다. 시뮬레이션에 필드가 아직 없으면 null */
+/** 대원 런 상태에서 탄창·장전을 읽는다 (분대 설계 3.5, 시뮬레이션 18cf998). 탄창이 없는 무기면 null */
 export function readAmmo(s: Soldier): AmmoView | null {
-  const r = s as Soldier & Partial<ReloadFields>;
-  if (typeof r.ammo !== 'number' || typeof r.magazine !== 'number' || r.magazine <= 0) return null;
-  const left = typeof r.reloadLeft === 'number' ? r.reloadLeft : 0;
-  const total = typeof r.reloadTime === 'number' && r.reloadTime > 0 ? r.reloadTime : 0;
-  return {
-    ammo: Math.max(0, r.ammo),
-    magazine: r.magazine,
-    reload: left > 0 && total > 0 ? Math.max(0, Math.min(1, 1 - left / total)) : left > 0 ? 0 : null,
-  };
+  if (!(s.magazine > 0)) return null;
+  const ammo = Math.max(0, s.ammo);
+  let reload: number | null = null;
+  if (s.reloading) {
+    const p = s.reloadTime > 0 ? Math.max(0, Math.min(1, 1 - s.reloadLeft / s.reloadTime)) : 0;
+    // 산탄총처럼 한 발씩 장전하면 실제 탄 수 + 지금 넣는 한 발의 진행으로 차오른다
+    reload = WEAPON_MAGAZINES[s.weapon]?.reloadPerRound ? Math.min(1, (ammo + p) / s.magazine) : p;
+  }
+  return { ammo, magazine: s.magazine, reload };
 }
 
 /** 대원 무기 사거리 (시뮬레이션 weaponRange 와 같은 식) */

@@ -75,12 +75,13 @@ describe('분대 HUD 뷰 모델', () => {
     expect(m[1].leader).toBe(true);
   });
 
-  it('장전 필드가 없으면 탄창 표시는 null, 있으면 비율·장전 진행', () => {
-    const st = run();
-    expect(readAmmo({ ...st.squad[0], ammo: undefined } as unknown as (typeof st.squad)[0])).toBeNull(); // 시뮬레이션에 장전 필드가 생겨(작업 A) 없는 경우를 직접 만든다
-    Object.assign(st.squad[0], { ammo: 12, magazine: 100, reloadLeft: 0, reloadTime: 0 });
-    expect(readAmmo(st.squad[0])).toEqual({ ammo: 12, magazine: 100, reload: null });
-    Object.assign(st.squad[0], { ammo: 0, reloadLeft: 1, reloadTime: 4 });
-    expect(readAmmo(st.squad[0])?.reload).toBeCloseTo(0.75);
+  it('탄창·장전: 통째 장전은 진행률, 한 발씩 장전(산탄총)은 탄창이 차오르는 비율', () => {
+    const st = squadRun(quietBalance(), [soldier({ id: 'h', classId: 'heavy' }), soldier({ id: 's', classId: 'assault' })]);
+    const [mg, sg] = st.squad;
+    expect(readAmmo(mg)).toEqual({ ammo: mg.magazine, magazine: mg.magazine, reload: null });
+    Object.assign(mg, { ammo: 0, reloading: true, reloadLeft: 1, reloadTime: 4 });
+    expect(readAmmo(mg)?.reload).toBeCloseTo(0.75);
+    Object.assign(sg, { ammo: 3, magazine: 6, reloading: true, reloadLeft: 0.2, reloadTime: 0.4 });
+    expect(readAmmo(sg)?.reload).toBeCloseTo(3.5 / 6);
   });
 });

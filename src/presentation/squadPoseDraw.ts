@@ -80,8 +80,12 @@ export function standingAdjust(s: SoldierDrawState, pose: SoldierPose | undefine
   let dy = 0;
   if (pose.hold === 'low') {
     // 화면 아래(π/2) 쪽으로 기울인다: 총구가 땅을 향한 경계 자세
-    const toDown = wrapAngle(Math.PI / 2 - a);
-    weaponAngle = a + Math.sign(toDown) * Math.min(Math.abs(toDown), LOW_TILT);
+    // 위쪽을 볼 때는 총을 치켜들지 않고 가슴 앞에 비스듬히 낮춰 든다(포트 암스)
+    if (Math.sin(a) < -0.3) weaponAngle = Math.cos(a) >= 0 ? LOW_TILT : Math.PI - LOW_TILT;
+    else {
+      const toDown = wrapAngle(Math.PI / 2 - a);
+      weaponAngle = a + Math.sign(toDown) * Math.min(Math.abs(toDown), LOW_TILT);
+    }
     dy = PX;
   } else if (pose.hold === 'aim') {
     // 견착: 총을 앞으로 내민다 (쏠 때는 반동으로 살짝 당긴다)
@@ -191,8 +195,9 @@ function drawContactBubble(ctx: CanvasRenderingContext2D, s: SoldierDrawState, l
   const age = 1 - left; // 0 → 1
   const pop = age < 0.12 ? 0.6 + (age / 0.12) * 0.5 : age < 0.2 ? 1.1 - ((age - 0.12) / 0.08) * 0.1 : 1;
   const alpha = left < 0.25 ? left / 0.25 : 1;
-  const bx = s.x - s.radius - 10;
-  const by = s.y - s.radius - 18 - age * 6;
+  // 외친 대원 머리 위 (HP 막대·분대장 표식보다 위), 떠오르며 사라진다
+  const bx = s.x;
+  const by = s.y - s.radius - 26 - age * 6;
   const text = '접촉!';
   ctx.save();
   ctx.globalAlpha *= alpha;
@@ -206,11 +211,11 @@ function drawContactBubble(ctx: CanvasRenderingContext2D, s: SoldierDrawState, l
   ctx.fillRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(-w / 2, -h / 2, w, h);
-  // 꼬리 (대원 쪽, 오른쪽 아래)
+  // 꼬리 (아래 가운데, 대원 쪽)
   ctx.fillStyle = '#000000';
-  ctx.fillRect(w / 2 - 8, h / 2, PX * 3, PX * 3);
+  ctx.fillRect(-PX * 2, h / 2, PX * 4, PX * 3);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(w / 2 - 7, h / 2, PX * 2, PX * 2);
+  ctx.fillRect(-PX, h / 2, PX * 2, PX * 2);
   ctx.fillStyle = '#e0303f';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

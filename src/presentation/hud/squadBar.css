@@ -1,13 +1,14 @@
 /* 작전 중 분대 초상화 HUD (결정 29). 군 지휘 단말기 분위기 + 굵은 외곽선의 살짝 카툰 느낌.
-   화면 상단 한 줄: 왼쪽 HP·XP 막대와 오른쪽 타이머 사이에 둔다. 작전 목표(top 78px) 위. */
+   화면 맨 위 한 줄 전체를 쓴다. 분대 HUD 가 보이는 동안에는 기존 상단 줄(HP·타이머·처치)과
+   작전 목표를 한 줄(카드 높이만큼) 아래로 내린다 — 다른 화면 요소의 위치는 여기서만 덮어쓴다. */
 .squad-bar {
   position: absolute;
-  top: 8px;
-  left: 372px;
-  right: 172px;
+  top: 6px;
+  left: 12px;
+  right: 12px;
   display: flex;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   pointer-events: none;
   z-index: 2;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
@@ -18,20 +19,19 @@
   display: none;
 }
 
-/* 좁은 화면: 상단 막대 아래 줄로 내린다 */
-@media (max-width: 1000px) {
-  .squad-bar {
-    top: 74px;
-    left: 8px;
-    right: 8px;
-  }
+.hud:has(> .squad-bar:not(.hidden)) > .hud-top {
+  top: 82px;
+}
+
+body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
+  top: 148px;
 }
 
 .sb-card {
   --cls: #b8c0c8;
   position: relative;
-  flex: 0 1 118px;
-  min-width: 86px;
+  flex: 0 1 150px;
+  min-width: 96px;
   display: grid;
   grid-template-columns: 40px 1fr;
   grid-template-rows: auto auto;
