@@ -2,6 +2,7 @@
 // 주제(외계인 침공 / 2D 탑다운 뱀서류)는 사용자 확정(docs/decisions/2026-12-18-alien-invasion-2d.md),
 // 아래 명칭·부제·색상은 docs/design/01-alien-invasion-2d.md 1·2절의 **임시 표시명**이다(미승인).
 // 내부 ID(EnemyKind/WeaponId/UpgradeId)는 바꾸지 않는다.
+import type { ClassId, MaterialId, MissionKind, RankIndex, WeaponTier } from '../squad/contract';
 import { BALANCE, type EnemyKind, type UpgradeId, type WeaponId } from './balance';
 
 export const GAME_TITLE = 'Survivors Lab';
@@ -19,7 +20,7 @@ export const ENEMY_NAMES: Record<EnemyKind | 'boss', string> = {
 };
 
 export const UPGRADE_NAMES: Record<UpgradeId, string> = {
-  projectile: '펄스 소총',
+  projectile: '재래식 소총', // 시작 무기. '펄스 소총'은 무기 3단계 이름 (분대 설계 5.2절)
   orbit: '방어 드론',
   pulse: '충격파 장치',
   speed: '기동 보조 장비',
@@ -38,7 +39,7 @@ export function describeUpgrade(id: UpgradeId, level: number): string {
   const p = BALANCE.passives;
   switch (id) {
     case 'projectile':
-      return `${w.projectile.cooldown}초마다 가장 가까운 외계체에 펄스 탄 발사 · 피해 ${w.projectile.damage[i]} · 사거리 ${w.projectile.range}`;
+      return `${w.projectile.cooldown}초마다 가장 가까운 외계체에 소총 사격 · 피해 ${w.projectile.damage[i]} · 사거리 ${w.projectile.range}`;
     case 'orbit':
       return `요원 주위를 도는 드론 ${w.orbit.blades[i]}기 · 피해 ${w.orbit.damage[i]} · 적마다 ${w.orbit.rehitInterval}초 간격`;
     case 'pulse':
@@ -82,3 +83,78 @@ export const COLORS = {
   pulse: '#7fd0ff',
   telegraph: '#ff3d6e',
 };
+
+// ---------- 분대 시스템 표시명 [잠정] (docs/design/02-squad-system.md 3·5·7절) ----------
+// 규칙 데이터(병과 수치·능력·연구)는 메타 쪽 content(classes.ts 등)에 두고, 여기에는 화면 문구만 둔다.
+
+export const CLASS_NAMES: Record<ClassId, string> = {
+  rookie: '신병',
+  assault: '돌격병',
+  heavy: '중화기병',
+  sniper: '저격병',
+  support: '지원병',
+};
+
+/** 병과 짧은 표식 (배지·슬롯용 두 글자) */
+export const CLASS_SHORT: Record<ClassId, string> = {
+  rookie: '신병',
+  assault: '돌격',
+  heavy: '중화',
+  sniper: '저격',
+  support: '지원',
+};
+
+/** 계급 표시명 (0 = 신병) */
+export const RANK_NAMES: Record<RankIndex, string> = {
+  0: '신병',
+  1: '일병',
+  2: '상병',
+  3: '병장',
+  4: '하사',
+  5: '중사',
+};
+
+export const WEAPON_TIER_NAMES: Record<WeaponTier, string> = {
+  conventional: '재래식',
+  laser: '레이저',
+  pulse: '펄스',
+};
+
+/** 병과별 주무기 종류 이름 (무기 단계 이름과 붙여 "재래식 소총", "펄스 저격총"처럼 쓴다) */
+export const CLASS_WEAPON_NAMES: Record<ClassId, string> = {
+  rookie: '소총',
+  assault: '산탄총',
+  heavy: '기관총',
+  sniper: '저격총',
+  support: '소총',
+};
+
+export function weaponName(classId: ClassId, tier: WeaponTier): string {
+  return `${WEAPON_TIER_NAMES[tier]} ${CLASS_WEAPON_NAMES[classId]}`;
+}
+
+export const MATERIAL_NAMES: Record<MaterialId, string> = {
+  sample: '에너지 시료',
+  alloy: '외계 합금',
+  core: '핵심 부품',
+};
+
+export const MISSION_KIND_NAMES: Record<MissionKind, string> = {
+  recover: '회수',
+  rescue: '구조',
+  destroy: '파괴',
+  capture: '포획',
+  eliminate: '섬멸',
+  defend: '방어',
+};
+
+export const MISSION_KIND_GOALS: Record<MissionKind, string> = {
+  recover: '잔해를 회수한 뒤 후송 지점으로 탈출',
+  rescue: '민간인을 찾아 호위한 뒤 후송 지점으로 탈출',
+  destroy: '적 생성 구조물을 파괴한 뒤 후송 지점으로 탈출',
+  capture: '지휘 개체를 무력화·확보한 뒤 후송 지점으로 탈출',
+  eliminate: '지휘체를 처치한 뒤 후송 지점으로 탈출',
+  defend: '제한 시간 동안 지점을 지키면 자동 후송',
+};
+
+export const DIFFICULTY_NAMES: Record<1 | 2 | 3, string> = { 1: '보통', 2: '어려움', 3: '매우 어려움' };
