@@ -147,7 +147,7 @@
 | --- | --- |
 | 폐지 | 지상 `step`에서 경험치 보석·자석·레벨업 선택을 뺐다. 처치해도 보석이 없고 `phase`가 `levelup`이 되지 않는다. 진행 코드(`progression.ts`)와 카드 화면은 남겼다(공용·공중전 후보). 장치(회전 칼날·충격파)는 시작 0단계로 꺼져 있고, 분대 화력 단계는 1(배율 1) 고정 |
 | 드롭 | `src/simulation/loot.ts`. 적 안정 ID별 표(`balance.loot.table`, 03 3.3의 소·중·대를 확률·수량으로 옮김). 전용 난수 `lootRng`(시드 ^ 0xc2b2ae35). 유해 `specimen:<id>`는 해부가 있는 적 종류마다 첫 처치에 1구. 현장 상한 300(넘치면 같은 재료의 가장 오래된 것에 수량을 더함) |
-| 폭발 처치 | `research.ts explosiveDropMultiplier`를 드롭 확률에 곱한다(무기 파편만 0, 결정 20) |
+| 폭발 처치 | `research.ts explosiveDropMultiplier(key, { salvage })`를 드롭 확률에 곱한다(무기 파편만 0, 결정 20). `launch.campaignMods.salvage`(정밀 회수 기법, 메타가 채움)면 파편 손실 절반 |
 | 줍기 | 활동 대원 반경 30 안이면 확보, 70 안이면 끌려온다. 같은 틱에 떨어진 것은 다음 틱부터. 이벤트 `lootPicked {item, amount, x, y, index}`(사운드 세션 이름에 맞춤) |
 | 회수 | 성공 = 확보분 + 현장 전부, 철수(시간 초과 포함) = 확보분만, 전멸 = 없음. 기본 3종은 `materialsGained`, 그 밖(`fragment, rare, specimen:*, weapon:*`)은 `loot.items` |
 | 포로·노획 무기 | 포획 작전 성공 → `captives: ['warden']` + 무장한 적이면 `weapon:warden`을 `loot.items`에 넣는다(메타 B 기준: 노획 무기는 items, 기본 3종만 materialsGained라 계약 변경 없음) |

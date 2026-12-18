@@ -50,6 +50,22 @@ describe('처치 전리품 (결정 27)', () => {
     expect(fieldLoot(t)).toEqual({ sample: 1, fragment: 1, 'specimen:spitter': 1 });
   });
 
+  it('정밀 회수 기법(campaignMods.salvage)이면 폭발 처치 파편 손실이 절반', () => {
+    const count = (salvage: boolean) => {
+      const s = squadRun(quietBalance(sure), [soldier()], 4);
+      s.launch.campaignMods = { salvage };
+      for (let i = 0; i < 200; i++) {
+        const e = addEnemy(s, 'brute', 900, i * 3);
+        e.ranged = { kind: 'spitter', mode: 'move', timer: 0, dirX: 1, dirY: 0 };
+        damageEnemy(s, e, 1e6, 0, true);
+      }
+      return fieldLoot(s).fragment ?? 0;
+    };
+    expect(count(false)).toBe(0);
+    expect(count(true)).toBeGreaterThan(60);
+    expect(count(true)).toBeLessThan(140);
+  });
+
   it('대원이 지나가며 줍는다: 끌어오기 반경 안은 끌려와 확보, 밖은 남는다', () => {
     const s = squadRun(quietBalance(sure), [soldier()]);
     const m = s.squad[0];
