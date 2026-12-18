@@ -2,6 +2,8 @@
 // 출처: docs/design/00-design-brief.md (DRAFT) 의 시드값.
 // "[보충]" 표시는 기획 초안에 없어 Claude Code 가 잠정으로 정한 값이다 (docs/worklogs/2026-12-18-claude-dev.md 3절).
 // 수치만 수정해서 HP, 속도, 공격 주기, 생성 시간표, 레벨 요구 XP 등을 조정할 수 있어야 한다.
+// 분대 수치(squad·classes·squadWeapons·weaponTiers·abilities)는 분대 설계(docs/design/02-squad-system.md)의 [잠정] 값이다.
+import type { ClassId, WeaponTier } from '../squad/contract';
 
 export type EnemyKind = 'chaser' | 'runner' | 'brute';
 /**
@@ -40,6 +42,65 @@ export interface RangedStats extends EnemyStats {
   shotDamage: number;
   shotRadius: number;
   shotRange: number; // 탄 최대 이동 거리
+}
+
+/** 병과 주무기 종류 */
+export type SquadWeaponKind = 'rifle' | 'shotgun' | 'mg' | 'sniperRifle';
+
+/**
+ * 병과 주무기 수치 (재래식 기준. 무기 단계 배율과 런 내 화력 단계가 곱해진다).
+ * 사격 시스템 결정(설계 3.4, R17): 모든 총기는 연사하고, 한 발 피해는 낮게, 탄은 퍼진다(조준으로 줄어든다).
+ */
+export interface SquadWeaponStats {
+  cooldown: number; // 발사(점사 묶음) 간격(초)
+  burst: number; // 한 번 당길 때 이어 쏘는 발 수 (점사)
+  burstInterval: number; // 점사 안의 발 간격(초)
+  damage: number; // 탄 하나의 피해
+  range: number; // 조준 시작 거리이자 탄 이동 거리
+  speed: number; // 탄 속도
+  radius: number; // 탄 반경
+  /** 조준 0일 때 흩어짐 표준편차(rad). 실제 = spread × (1 − 조준/100) */
+  spread: number;
+  pellets: number; // 한 번에 쏘는 탄 수 (산탄)
+  cone: number; // 산탄 원뿔 전체 각도(rad). pellets 가 1이면 무시
+  pierce: number; // 추가로 관통하는 적 수
+  /** 계속 쏘면 퍼짐이 커지는 무기: 최대 퍼짐까지 걸리는 연사 시간(초). 0이면 없음. 쉬면 두 배 빠르게 식는다 */
+  heatTime: number;
+  /** 최대로 달아올랐을 때 퍼짐 배율 */
+  heatSpreadMul: number;
+}
+
+/** 병과 전투 수치. 체력·기동력·의지·방어는 대원 기록(DeployedSoldier)의 개인 능력치를 쓴다. */
+export interface ClassStats {
+  weapon: SquadWeaponKind;
+}
+
+/**
+ * 대원 능력·장비가 바꾸는 값. 능력 ID(메타 classes.ts)마다 이 일부를 balance.abilities 에 둔다.
+ * 곱셈 값(…Mul)은 곱하고, 나머지는 더한다.
+ */
+export interface SoldierMods {
+  damageMul: number;
+  cooldownMul: number;
+  rangeMul: number;
+  spreadMul: number;
+  coneMul: number;
+  pellets: number;
+  pierce: number;
+  shots: number; // 한 번에 쏘는 발사 수 (쌍발)
+  aim: number;
+  maxHp: number;
+  damageReduction: number; // 받는 피해 감소 비율 (합산 후 0~0.8 로 제한)
+  invulnMul: number;
+  rocketRadiusMul: number;
+  rockets: number;
+  healMul: number;
+  healIntervalMul: number;
+  stabilizeReachMul: number;
+  carrySlowMul: number; // 이 대원이 업을 때의 감속 배율
+  speedBonus: number; // 분대 이동 속도 가산 비율 (출격·활동 중일 때)
+  eliteDamageMul: number; // 지휘 개체·엘리트·보스에게 주는 피해 배율
+  killReload: number; // 처치 시 다음 발사까지 남은 시간을 이 비율만큼 줄인다 (0~1)
 }
 
 export const BALANCE = {
@@ -95,6 +156,87 @@ export const BALANCE = {
   enemyShots: {
     maxActive: 120, // [잠정] 적 탄 동시 상한. 넘으면 발사를 건너뛴다
   },
+  // [잠정] 분대 (설계 2·3·6절)
+  squad: {
+    speed: 220, // 기동력 기본값 (기본 분대·대원 기록이 없을 때)
+    soldierRadius: 12,
+    formationSpacing: 34, // 분대 중심 ↔ 대형 슬롯 거리
+    followSpeedMul: 1.8, // 대원이 슬롯을 따라잡는 속도 배율
+    invulnTime: 0.75, // 대원별 피격 후 무적 (단일 요원 시절 값 유지)
+    bleedTime: 40, // 의지 50 기준, 쓰러진 뒤 전사까지(초). 업혀 있거나 안정화되면 멈춘다
+    bleedPerWill: 0.005, // 의지 1당 출혈 시간 배율 변화 (의지 30 → 0.9배, 100 → 1.25배)
+    defaultHp: 100, // 기본 분대 대원 최대 HP
+    defaultWill: 40,
+    carryReach: 8, // 활동 대원과 쓰러진 대원의 충돌 원 사이 여유 거리
+    carrySlow: 0.1, // 업은 대원 한 명당 분대 감속 비율
+    minSpeedMul: 0.4, // 감속 하한
+    stabilizeReach: 60, // 지원병이 쓰러진 대원을 안정화하는 거리
+    defaultAim: 65, // 신병 조준
+    firepower: [1, 1.25, 1.55], // 런 내 '분대 화기' 단계(weaponLevels.projectile)별 피해 배율
+  },
+  classes: {
+    rookie: { weapon: 'rifle' },
+    assault: { weapon: 'shotgun' },
+    heavy: { weapon: 'mg' },
+    sniper: { weapon: 'sniperRifle' },
+    support: { weapon: 'rifle' },
+  } as Record<ClassId, ClassStats>,
+  squadWeapons: {
+    // 돌격소총: 3점사 반복, 퍼짐 중간(±8°) — 초당 약 18
+    rifle: { cooldown: 1.0, burst: 3, burstInterval: 0.09, damage: 6, range: 400, speed: 680, radius: 4, spread: 0.14, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1 },
+    // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프 — 근접 전탄 시 초당 약 35
+    shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 4, range: 240, speed: 560, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1 },
+    // 기관총: 끊김 없는 연사, 퍼짐 넓음(±14°), 3초 연사하면 퍼짐 1.8배 — 초당 약 29
+    mg: { cooldown: 0.14, burst: 1, burstInterval: 0, damage: 4, range: 360, speed: 720, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 1.8 },
+    // 저격총: 느린 반자동, 퍼짐 매우 좁음(±2°), 관통 2 — 초당 약 33
+    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 40, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 2, heatTime: 0, heatSpreadMul: 1 },
+  } as Record<SquadWeaponKind, SquadWeaponStats>,
+  /** 무기 단계 배율 (재래식 → 레이저 → 펄스) */
+  weaponTiers: {
+    conventional: { damageMul: 1, cooldownMul: 1, speedMul: 1 },
+    laser: { damageMul: 1.35, cooldownMul: 0.9, speedMul: 1.15 },
+    pulse: { damageMul: 1.8, cooldownMul: 0.8, speedMul: 1.3 },
+  } as Record<WeaponTier, { damageMul: number; cooldownMul: number; speedMul: number }>,
+  /** 병과 보조 행동: 중화기병 로켓, 지원병 회복 */
+  classKits: {
+    rocket: { interval: 6, damage: 40, radius: 85, speed: 420, range: 460, minDistance: 90 },
+    heal: { interval: 8, amount: 12, radius: 220 },
+  },
+  /**
+   * 수류탄(소형 장비): 장착한 대원이 밀집 지점에 자동 투척. 사용 횟수는 장비 데이터(items.ts uses).
+   * minCluster 이상 모인 곳만 노리고, 판단은 checkInterval 마다 한다. 폭발 처치는 무기 파편만 파괴(설계 5.2, 6단계 보고서에서 반영).
+   */
+  grenade: { damage: 45, radius: 90, range: 320, minDistance: 70, speed: 380, minCluster: 5, checkInterval: 0.5, cooldown: 3 },
+  /**
+   * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).
+   * 후속: 연막·재기·표적 지정·제압 사격 등 새 행동이 필요한 능력.
+   */
+  abilities: {
+    assault_breach_fire: { damageMul: 1.2 },
+    assault_quick_recover: { invulnMul: 2 },
+    assault_dash: { speedBonus: 0.05 },
+    assault_tough: { maxHp: 25 },
+    assault_buckshot: { pellets: 2 },
+    assault_wide_spread: { coneMul: 1.4 },
+    assault_plating: { damageReduction: 0.15 },
+    assault_frenzy: { cooldownMul: 0.8 },
+    heavy_wide_blast: { rocketRadiusMul: 1.35 },
+    heavy_long_burst: { cooldownMul: 0.85 },
+    heavy_extra_rocket: { rockets: 1 },
+    heavy_ammo_belt: { cooldownMul: 0.85 },
+    heavy_bulwark: { maxHp: 20, damageReduction: 0.1 },
+    heavy_braced: { spreadMul: 0.6 },
+    sniper_pierce: { pierce: 1 },
+    sniper_swift_reload: { killReload: 0.5 },
+    sniper_far_sight: { rangeMul: 1.2 },
+    sniper_steady_hand: { aim: 10 },
+    sniper_priority: { eliteDamageMul: 1.5 },
+    sniper_twin_shot: { shots: 1 },
+    support_field_care: { healMul: 1.5 },
+    support_stabilize_reach: { stabilizeReachMul: 2 },
+    support_quick_care: { healIntervalMul: 0.75 },
+    support_strong_back: { carrySlowMul: 0.5 },
+  } as Record<string, Partial<SoldierMods>>,
   boss: {
     hp: 1200,
     speed: 65,

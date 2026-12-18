@@ -4,9 +4,9 @@ import { damageEnemy, scaledDamage } from '../src/simulation/combat';
 import { countNormalAlive } from '../src/simulation/enemies';
 import { playerSpeed, setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState } from '../src/simulation/state';
-import { addEnemy, quietRun, run } from './helpers';
+import { addEnemy, noFire, quietRun, run } from './helpers';
 
-describe('플레이어 이동 (QA-02)', () => {
+describe('분대 이동 (QA-02)', () => {
   it('대각선 입력은 길이 1로 보정되어 직선과 같은 속도로 이동한다', () => {
     const s = quietRun();
     setMoveInput(s, 1, 1);
@@ -21,12 +21,15 @@ describe('플레이어 이동 (QA-02)', () => {
     run(s, 2);
     expect(s.player.x).toBe(0);
     expect(s.player.y).toBe(0);
+    expect(s.squad[0].x).toBe(0);
   });
 });
 
 describe('적 생성 (QA-03, QA-05)', () => {
   it('첫 구간은 초당 1마리 추격형만 화면 밖에서 생성한다', () => {
-    const s = createRunState(7);
+    const b = structuredClone(BALANCE);
+    noFire(b); // 처치로 수가 줄지 않게
+    const s = createRunState(7, b);
     run(s, 10);
     expect(s.enemies.length).toBeGreaterThanOrEqual(9);
     expect(s.enemies.length).toBeLessThanOrEqual(10);
@@ -45,15 +48,15 @@ describe('적 생성 (QA-03, QA-05)', () => {
     const s = quietRun((b) => {
       b.spawn.maxActive = 5;
       b.spawn.schedule[0].rate = 50;
-      b.weapons.projectile.damage = [0, 0, 0];
+      noFire(b);
     });
     run(s, 2);
     expect(countNormalAlive(s)).toBe(5);
     expect(s.stats.spawnSkipped).toBeGreaterThan(0);
   });
 
-  it('적은 플레이어를 추적한다', () => {
-    const s = quietRun((b) => (b.weapons.projectile.damage = [0, 0, 0]));
+  it('적은 가장 가까운 활동 중 대원을 추적한다', () => {
+    const s = quietRun(noFire);
     const e = addEnemy(s, 'chaser', 300, 0);
     run(s, 1);
     expect(e.x).toBeCloseTo(300 - BALANCE.enemies.chaser.speed, 0);
@@ -69,7 +72,7 @@ describe('자동 공격과 피해 (QA-03)', () => {
 
   it('사거리 밖의 적은 공격하지 않는다', () => {
     const s = quietRun((b) => (b.enemies.chaser.speed = 0));
-    addEnemy(s, 'chaser', 500, 0);
+    addEnemy(s, 'chaser', BALANCE.squadWeapons.rifle.range + 100, 0);
     run(s, 2);
     expect(s.projectiles.length).toBe(0);
     expect(s.kills).toBe(0);
@@ -77,10 +80,11 @@ describe('자동 공격과 피해 (QA-03)', () => {
 
   it('발사체가 가장 가까운 적을 맞혀 처치하고, 보상은 한 번만 생성된다', () => {
     const s = quietRun((b) => (b.enemies.chaser.speed = 0));
-    const e = addEnemy(s, 'chaser', 150, 0); // HP 25, 피해 15 → 2발
+    const e = addEnemy(s, 'chaser', 150, 0); // HP 25, 소총 3점사(한 발 6) → 두 번째 점사에서 처치
     addEnemy(s, 'chaser', 350, 0);
     run(s, 0.5);
-    expect(e.hp).toBe(10);
+    const w = BALANCE.squadWeapons.rifle;
+    expect(e.hp).toBe(25 - w.burst * w.damage);
     run(s, 1.0);
     expect(e.alive).toBe(false);
     expect(s.kills).toBe(1);
@@ -101,29 +105,44 @@ describe('자동 공격과 피해 (QA-03)', () => {
 });
 
 describe('접촉 피해와 무적 (QA-03)', () => {
-  it('접촉 시 피해 후 0.75초 무적, 이후 다시 피해', () => {
+  it('접촉 시 대원이 피해 후 0.75초 무적, 이후 다시 피해 (분대 HP 합계도 갱신)', () => {
     const s = quietRun((b) => {
       b.enemies.chaser.speed = 0;
-      b.weapons.projectile.damage = [0, 0, 0];
+      noFire(b);
     });
     addEnemy(s, 'chaser', 5, 0);
     step(s);
+    expect(s.squad[0].hp).toBe(92);
     expect(s.player.hp).toBe(92);
     run(s, 0.7);
-    expect(s.player.hp).toBe(92);
+    expect(s.squad[0].hp).toBe(92);
     run(s, 0.1);
-    expect(s.player.hp).toBe(84);
+    expect(s.squad[0].hp).toBe(84);
   });
 
   it('여러 적이 동시에 닿으면 가장 큰 피해 1회만 적용', () => {
     const s = quietRun((b) => {
       for (const k of ['chaser', 'brute'] as const) b.enemies[k].speed = 0;
-      b.weapons.projectile.damage = [0, 0, 0];
+      noFire(b);
     });
     addEnemy(s, 'chaser', 5, 0);
     addEnemy(s, 'brute', -5, 0);
     step(s);
-    expect(s.player.hp).toBe(100 - BALANCE.enemies.brute.contactDamage);
+    expect(s.squad[0].hp).toBe(100 - BALANCE.enemies.brute.contactDamage);
+  });
+});
+
+describe('분대 기본 구성', () => {
+  it('출격 정보를 생략하면 재래식 장비의 신병 4명이 대형으로 시작한다', () => {
+    const s = createRunState(1);
+    expect(s.squad.length).toBe(4);
+    for (const m of s.squad) {
+      expect(m).toMatchObject({ classId: 'rookie', tier: 'conventional', state: 'active', hp: 100 });
+    }
+    expect(s.player.hp).toBe(400);
+    expect(s.player.maxHp).toBe(400);
+    // 4명 = 마름모: 중심에서 같은 거리
+    for (const m of s.squad) expect(Math.hypot(m.x, m.y)).toBeCloseTo(BALANCE.squad.formationSpacing, 6);
   });
 });
 
@@ -132,7 +151,7 @@ describe('추가 무기', () => {
     const s = quietRun((b) => {
       b.enemies.brute.speed = 0;
       b.enemies.brute.hp = 10000;
-      b.weapons.projectile.damage = [0, 0, 0];
+      noFire(b);
       b.weapons.orbit.angularSpeed = 0; // 칼날 고정
     });
     s.weaponLevels.orbit = 1;
@@ -146,7 +165,7 @@ describe('추가 무기', () => {
     const s = quietRun((b) => {
       b.enemies.brute.speed = 0;
       b.enemies.brute.hp = 1000;
-      b.weapons.projectile.damage = [0, 0, 0];
+      noFire(b);
     });
     s.weaponLevels.pulse = 1;
     const inside = addEnemy(s, 'brute', 70, 0);

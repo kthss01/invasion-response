@@ -1,7 +1,7 @@
 // 적 생성(시간표 + 예산 + 활성 상한), 추적 이동, 겹침 해소, 접촉 피해.
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
-import { damagePlayer } from './combat';
+import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 
 const scratch: Enemy[] = [];
@@ -14,7 +14,7 @@ export function currentSegment(state: RunState): SpawnSegment | null {
   return null;
 }
 
-/** 플레이어로부터 화면 밖 거리의 무작위 위치 */
+/** 분대 중심으로부터 화면 밖 거리의 무작위 위치 */
 export function spawnPoint(state: RunState): { x: number; y: number } {
   const w = state.balance.world;
   const angle = state.rng.range(0, Math.PI * 2);
@@ -101,9 +101,14 @@ export function updateSpawning(state: RunState, dt: number): void {
   }
 }
 
-/** 일반 적 추적 이동. 보스는 boss.ts 에서 이동한다. */
+/** 적이 노리는 지점: 가장 가까운 활동 중 대원, 없으면 분대 중심 */
+export function enemyTarget(state: RunState, e: { x: number; y: number }): { x: number; y: number } {
+  return nearestActiveSoldier(state, e.x, e.y) ?? state.player;
+}
+
+/** 일반 적 추적 이동(가장 가까운 활동 중 대원). 보스는 boss.ts 에서 이동한다. 재배치 거리는 분대 중심 기준 */
 export function moveEnemies(state: RunState, dt: number): void {
-  const p = state.player;
+  const anchor = state.player;
   const far = state.balance.world.despawnDistance;
   const farSq = far * far;
   for (const e of state.enemies) {
@@ -111,16 +116,17 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
     if (e.kind === 'boss' || e.suppressed) continue; // 제압된 포획 대상은 제자리에 남는다(재배치도 하지 않음)
-    const dx = p.x - e.x;
-    const dy = p.y - e.y;
-    const d = Math.hypot(dx, dy);
-    // 너무 멀어진 일반 적은 플레이어 주변 생성 위치로 옮겨 압력을 유지한다.
-    if (d * d > farSq) {
+    // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
+    if (distSq(anchor.x, anchor.y, e.x, e.y) > farSq) {
       const pt = spawnPoint(state);
       e.x = pt.x;
       e.y = pt.y;
       continue;
     }
+    const t = enemyTarget(state, e);
+    const dx = t.x - e.x;
+    const dy = t.y - e.y;
+    const d = Math.hypot(dx, dy);
     // 원거리 개체: 조준 중에는 정지, 유지 거리 안으로는 접근하지 않는다.
     let limit = d;
     if (e.ranged) {
@@ -191,18 +197,19 @@ export function separateEnemies(state: RunState): void {
   }
 }
 
-/** 플레이어와 닿은 적 중 가장 높은 접촉 피해를 1회 적용한다. */
+/** 활동 중인 대원마다, 닿은 적 중 가장 높은 접촉 피해를 1회 적용한다(대원별 무적). */
 export function applyContactDamage(state: RunState): void {
-  const p = state.player;
-  if (p.invuln > 0) return;
-  state.hash.query(p.x, p.y, p.radius, scratch, state.balance.boss.radius);
-  let maxDamage = 0;
-  for (const e of scratch) {
-    if (!e.alive) continue;
-    const rr = p.radius + e.radius;
-    if (distSq(p.x, p.y, e.x, e.y) < rr * rr && e.contactDamage > maxDamage) {
-      maxDamage = e.contactDamage;
+  for (const p of state.squad) {
+    if (p.state !== 'active' || p.invuln > 0) continue;
+    state.hash.query(p.x, p.y, p.radius, scratch, state.balance.boss.radius);
+    let maxDamage = 0;
+    for (const e of scratch) {
+      if (!e.alive) continue;
+      const rr = p.radius + e.radius;
+      if (distSq(p.x, p.y, e.x, e.y) < rr * rr && e.contactDamage > maxDamage) {
+        maxDamage = e.contactDamage;
+      }
     }
+    if (maxDamage > 0) damageSoldier(state, p, maxDamage);
   }
-  if (maxDamage > 0) damagePlayer(state, maxDamage);
 }

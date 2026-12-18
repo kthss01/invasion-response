@@ -29,16 +29,29 @@ const canvasHash = () =>
     for (let i = 0; i < d.length; i += 28) h = (Math.imul(h, 31) + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0;
     return h;
   });
-// 화면 중앙(요원 위치) 주변에 파란 전투복 픽셀이 있는지
-const agentVisible = () =>
+// 분대 표시 확인: 분대 중심 주위에서 신병 전투복 색 픽셀 수를, 분대를 그리지 않은 같은 화면과 비교한 차이.
+// (일시정지 상태에서 부른다. 단일 요원 시절의 '파란 요원 픽셀' 검사를 분대 기준으로 바꾼 것)
+const suitPixels = () =>
   page.evaluate(() => {
     const c = document.getElementById('game');
-    const r = 24 * (c.width / innerWidth);
+    const r = 60 * (c.width / innerWidth);
     const d = c.getContext('2d').getImageData(c.width / 2 - r, c.height / 2 - r, r * 2, r * 2).data;
+    const suit = [[0xb4, 0xbc, 0xa6], [0x6c, 0x76, 0x5e]]; // visuals.ts CLASS_COLORS.rookie main·shade
     let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 200 && d[i + 2] > d[i] + 80) n++;
+    for (let i = 0; i < d.length; i += 4) {
+      if (suit.some(([R, G, B]) => Math.abs(d[i] - R) + Math.abs(d[i + 1] - G) + Math.abs(d[i + 2] - B) < 45)) n++;
+    }
     return n;
   });
+const agentVisible = async () => {
+  const withSquad = await suitPixels();
+  await page.evaluate(() => (window.__sl.app.squadPreview = []));
+  await page.waitForTimeout(120);
+  const without = await suitPixels();
+  await page.evaluate(() => (window.__sl.app.squadPreview = null));
+  await page.waitForTimeout(120);
+  return withSquad - without;
+};
 
 await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
@@ -111,7 +124,7 @@ check('QA-09 재개', (await snap()).mode === 'run');
 // 보스 등장까지 앞당김 (무적 상태로)
 await page.evaluate(() => {
   const s = window.__sl.app.state;
-  s.player.hp = s.player.maxHp = 1e9;
+  window.__sl.tank();
   window.__sl.fastForwardAuto(300.05 - s.time);
 });
 await page.waitForTimeout(400);
@@ -130,7 +143,10 @@ await shot('boss');
   const p1 = await canvasHash();
   await page.waitForTimeout(600);
   check('일시정지 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === p1);
-  check('스프라이트 모드: 요원 표시', (await agentVisible()) > 20);
+  {
+    const v = await agentVisible();
+    check('스프라이트 모드: 분대 표시', v > 150, String(v));
+  }
   // 외부 이미지 로딩 실패 시: 상태 기록, 요원은 벡터 실루엣·바닥은 자체 바닥으로 계속 표시
   await page.evaluate(() => window.__sl.rebuildSprites(false, true));
   await page.waitForTimeout(150);
@@ -140,13 +156,19 @@ await shot('boss');
     Object.values(bi.images).every((v) => v === 'failed') && !bi.agentSheet && !bi.pixelGround && bi.imageErrors.length === 3 && bi.active,
     JSON.stringify(bi.images),
   );
-  check('이미지 실패 시 요원 폴백 표시', (await agentVisible()) > 20);
+  {
+    const v = await agentVisible();
+    check('이미지 실패 시 분대 폴백 표시', v > 150, String(v));
+  }
   // 스프라이트 준비 실패를 강제해도 도형으로 계속 그려지는지
   await page.evaluate(() => window.__sl.rebuildSprites(true));
   await page.waitForTimeout(200);
   const f = await page.evaluate(() => window.__sl.sprites());
   check('스프라이트 실패 상태 기록', f.status === 'failed' && !f.active && !!f.error, JSON.stringify(f));
-  check('실패 시 도형 폴백: 요원 표시', (await agentVisible()) > 20);
+  {
+    const v = await agentVisible();
+    check('실패 시 도형 폴백: 분대 표시', v > 150, String(v));
+  }
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   check('실패 시 도형 폴백: 진행 계속', (await snap()).mode === 'run' && (await snap()).time > 300.3);
@@ -161,8 +183,7 @@ await shot('boss');
 await page.evaluate(() => {
   const s = window.__sl.app.state;
   while (s.boss.brain.mode !== 'telegraph') window.__sl.fastForwardAuto(1 / 60);
-  s.player.hp = s.player.maxHp = 100;
-  s.player.hp = 100;
+  window.__sl.tank(100);
 });
 await page.waitForTimeout(150);
 await shot('telegraph');
@@ -170,7 +191,7 @@ await shot('telegraph');
 // 보스 처치 → 승리
 await page.evaluate(() => {
   const s = window.__sl.app.state;
-  s.player.hp = s.player.maxHp = 1e9;
+  window.__sl.tank();
   s.boss.hp = 1;
 });
 await page.waitForFunction(() => window.__sl.app.mode === 'result', null, { timeout: 10000 });
@@ -183,12 +204,12 @@ await page.evaluate(() => (window.__starts = 0));
 await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 s = await snap();
-check('QA-08 재도전 초기화', s.mode === 'run' && s.time < 1 && s.level === 1 && s.kills === 0 && !s.bossSpawned && s.hp === 100, JSON.stringify(s));
+check('QA-08 재도전 초기화', s.mode === 'run' && s.time < 1 && s.level === 1 && s.kills === 0 && !s.bossSpawned && s.hp === 400, JSON.stringify(s));
 check('결과 화면 Enter 1회 = 재시작 1회', (await page.evaluate(() => window.__starts)) === 1);
 check('QA-08 HUD 초기화', /^0:0[01]$/.test(await page.locator('.timer span').first().textContent()));
 
 // 사망 → 패배
-await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+await page.evaluate(() => window.__sl.wipe());
 await page.waitForFunction(() => window.__sl.app.mode === 'result', null, { timeout: 5000 });
 s = await snap();
 check('QA-07 HP 0 패배 결과', s.outcome?.reason === 'death' && (await visible('임무 실패')));
@@ -199,7 +220,7 @@ await page.getByRole('button', { name: /재도전/ }).click();
 await page.waitForTimeout(200);
 await page.evaluate(() => {
   const s = window.__sl.app.state;
-  s.player.hp = s.player.maxHp = 1e9;
+  window.__sl.tank();
   window.__sl.fastForwardAuto(301);
   s.boss.hp = s.boss.maxHp = 1e12; // 시간 초과를 검증하기 위해 보스가 죽지 않게 한다
   window.__sl.fastForwardAuto(100);
@@ -230,7 +251,7 @@ check('타이틀 복귀', (await snap()).mode === 'title' && (await visible('Sur
   });
   const zero = Object.values(r.after).every((v) => v === 0);
   check('재시작 시 연출 상태 초기화', r.before.rings > 0 && r.before.bursts > 0 && zero, JSON.stringify(r));
-  await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+  await page.evaluate(() => window.__sl.wipe());
   await page.waitForFunction(() => window.__sl.app.mode === 'result');
   await page.getByRole('button', { name: '타이틀로' }).click();
   await page.waitForTimeout(150);
@@ -240,7 +261,7 @@ check('타이틀 복귀', (await snap()).mode === 'title' && (await visible('Sur
 for (let i = 0; i < 5; i++) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
-  await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+  await page.evaluate(() => window.__sl.wipe());
   await page.waitForFunction(() => window.__sl.app.mode === 'result');
   await page.getByRole('button', { name: '타이틀로' }).click();
 }

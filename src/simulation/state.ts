@@ -5,17 +5,27 @@ import {
   type EnemyKind,
   type PassiveId,
   type RangedKind,
+  type SoldierMods,
+  type SquadWeaponKind,
   type UpgradeId,
   type WeaponId,
 } from '../content/balance';
-import { DEFAULT_CHAPTER, resolveChapterBalance, type ChapterDef } from '../content/chapters';
+import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
+import type { ClassId, Loadout, RankIndex, RunLaunch, WeaponTier } from '../squad/contract';
+import { resolveLaunch } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
+import { createSoldier, syncAnchor } from './squad';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
 export type RunPhase = 'playing' | 'levelup' | 'ended';
 
+/**
+ * 분대 중심(앵커). 이동 입력으로 움직이며 대원들은 이 점 둘레의 대형 슬롯을 따라간다.
+ * 카메라·적 생성 위치·장치형 무기(드론, 충격파)의 기준이다. hp·maxHp 는 표시용 분대 합계다
+ * (활동 중인 대원의 HP 합 / 살아 있는 대원의 최대 HP 합). 이름은 기존 표시 계층과의 호환을 위해 유지한다.
+ */
 export interface Player {
   x: number;
   y: number;
@@ -25,6 +35,63 @@ export interface Player {
   invuln: number; // 남은 무적 시간
   faceX: number;
   faceY: number;
+}
+
+/** 대원 상태. 활동 → (HP 0) 쓰러짐 → (업힘) / (출혈 시간 종료) 전사. 탈출하면 extracted */
+export type SoldierState = 'active' | 'downed' | 'carried' | 'dead' | 'extracted';
+
+/** 작전 중 대원. 출격 정보(DeployedSoldier)에 런 상태를 더한다. */
+export interface Soldier {
+  /** 분대 안 순서 (state.squad 인덱스) */
+  index: number;
+  id: string;
+  name: string;
+  classId: ClassId;
+  rank: RankIndex;
+  /** 장비·능력을 반영한 조준 (0~100) */
+  aim: number;
+  abilities: string[];
+  loadout: Loadout;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  /** 기동력 (개인 이동 속도 wu/s). 분대 이동 속도는 가장 느린 활동 대원 기준 */
+  mobility: number;
+  will: number;
+  invuln: number;
+  faceX: number;
+  faceY: number;
+  state: SoldierState;
+  /** 쓰러진 뒤 전사까지 남은 시간(초) */
+  bleed: number;
+  /** 이 대원의 출혈 시간 최대값(의지 반영) */
+  bleedMax: number;
+  /** 안정화되면 출혈 시간이 멈춘다 */
+  stabilized: boolean;
+  /** 업고 있는 대원 index, 없으면 -1 */
+  carrying: number;
+  /** 이 대원을 업은 대원 index, 없으면 -1 */
+  carriedBy: number;
+  weapon: SquadWeaponKind;
+  tier: WeaponTier;
+  mods: SoldierMods;
+  fireTimer: number; // 다음 주무기 발사까지 남은 시간
+  burstLeft: number; // 점사에서 남은 발 수
+  burstTimer: number; // 점사 다음 발까지 남은 시간
+  heat: number; // 연사 과열 0~1 (기관총 퍼짐 증가)
+  grenadeTimer: number; // 다음 수류탄 판단까지 남은 시간
+  firedTick: number; // 마지막 발사 틱 (표시용 총구 섬광), 없으면 -1
+  kitTimer: number; // 병과 보조 행동(로켓·회복)까지 남은 시간
+  /** 소모형 장비 남은 사용 횟수 (장비 ID → 횟수) */
+  itemUses: Record<string, number>;
+  kills: number;
+  damageTaken: number;
+  downedCount: number;
+  /** 쏜 탄 수 / 적에게 맞은 탄 수 (복무 기록의 명중률) */
+  shotsFired: number;
+  shotsHit: number;
 }
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
@@ -80,6 +147,9 @@ export interface Enemy {
   suppressed: boolean;
 }
 
+/** 아군 탄 종류 (표시 구분용) */
+export type ProjectileKind = SquadWeaponKind | 'rocket' | 'grenade';
+
 export interface Projectile {
   x: number;
   y: number;
@@ -89,6 +159,20 @@ export interface Projectile {
   damage: number;
   travelLeft: number;
   alive: boolean;
+  kind: ProjectileKind;
+  tier: WeaponTier;
+  /** 쏜 대원 index (처치 기록용), 없으면 -1 */
+  owner: number;
+  /** 앞으로 더 관통할 수 있는 적 수 */
+  pierceLeft: number;
+  /** 이미 맞힌 적 id (관통 탄이 같은 적을 두 번 맞히지 않게) */
+  hitIds: number[];
+  /** 폭발 탄이면 반경·피해 (처음 닿거나 이동이 끝나면 터진다) */
+  explode: { radius: number; damage: number } | null;
+  /** 지휘 개체·엘리트·보스에게 주는 피해 배율 */
+  eliteMul: number;
+  /** 명중 기록 여부 (탄 하나는 한 번만 명중으로 센다) */
+  counted: boolean;
 }
 
 /** 적이 쏜 탄. 플레이어에 닿으면 사라지며 피해를 준다(무적 중이면 피해 없이 사라진다). */
@@ -121,6 +205,15 @@ export type GameEvent =
   | { type: 'enemyHit'; x: number; y: number; amount: number }
   | { type: 'enemyKilled'; kind: EnemyKind | 'boss'; x: number; y: number }
   | { type: 'playerHurt'; amount: number }
+  | { type: 'soldierHurt'; index: number; amount: number }
+  | { type: 'soldierDowned'; index: number; x: number; y: number }
+  | { type: 'soldierPickedUp'; index: number; by: number }
+  | { type: 'soldierDropped'; index: number; x: number; y: number }
+  | { type: 'soldierStabilized'; index: number }
+  | { type: 'soldierKilled'; index: number; x: number; y: number }
+  | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind }
+  | { type: 'explosion'; x: number; y: number; radius: number }
+  | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }
   | { type: 'xpPicked'; value: number }
   | { type: 'levelUp'; level: number }
   | { type: 'pulse'; x: number; y: number; radius: number }
@@ -148,10 +241,17 @@ export interface RunState {
   objective: ObjectiveState;
   /** 목표 배치 전용 RNG (전투 RNG 와 분리) */
   objectiveRng: Rng;
+  /** 조준 흩어짐 전용 RNG (분대 구성이 바뀌어도 적 생성 난수열이 흔들리지 않도록 분리) */
+  aimRng: Rng;
+  /** 출격 정보 (미션, 분대, 위협도) */
+  launch: RunLaunch;
+  /** 분대원. 순서는 출격 순서 */
+  squad: Soldier[];
   radio: RadioState;
   phase: RunPhase;
   tick: number; // 실제 플레이 중에만 증가하는 정수 틱
   time: number; // tick 에서 계산한 경과 시간(초). 경계 판정 오차를 피하기 위해 tick / 틱레이트로 계산
+  /** 분대 중심(앵커) */
   player: Player;
   moveX: number; // 정규화된 이동 입력
   moveY: number;
@@ -189,11 +289,26 @@ export function ticksPerSecond(balance: Balance): number {
   return Math.round(1 / balance.run.fixedDt);
 }
 
+/** 조준 RNG 시드 소금 (전투·목표 RNG 와 다른 난수열) */
+const AIM_SEED_SALT = 0x85ebca6b;
+
 /**
- * 런 상태 생성. chapter 를 생략하면 챕터 1이며, 이때는 현행 v0.1 과 같은 결과를 낸다
- * (챕터 1은 밸런스 덮어쓰기가 없고, 목표 RNG 는 전투 RNG 와 분리되어 있다).
+ * 런 상태 생성.
+ * - launch 에 RunLaunch(기지 → 런 입력)를 주면 그 미션·분대·위협도로 시작한다.
+ * - ChapterDef 만 주면 그 챕터를 스토리 미션으로 보고 기본 분대(신병 4명)로 시작한다(테스트·도구·현재 앱 흐름용).
+ * - 생략하면 챕터 1, 기본 분대.
+ * - chapterOverride 를 주면 미션의 작전 정의 대신 그 챕터를 쓴다(데이터에 없는 시험용 작전).
+ * v0.1 단일 요원 동치성은 분대 전환 결정(docs/decisions/2026-12-18-squad-system.md)으로 폐기했다.
  */
-export function createRunState(seed: number, baseBalance: Balance = BALANCE, chapter: ChapterDef = DEFAULT_CHAPTER): RunState {
+export function createRunState(
+  seed: number,
+  baseBalance: Balance = BALANCE,
+  launch?: RunLaunch | ChapterDef,
+  chapterOverride?: ChapterDef,
+): RunState {
+  const resolved = resolveLaunch(launch, seed);
+  const run = resolved.launch;
+  const chapter = chapterOverride ?? resolved.chapter;
   const balance = resolveChapterBalance(baseBalance, chapter);
   const p = balance.player;
   const objectiveRng = createObjectiveRng(seed);
@@ -204,6 +319,9 @@ export function createRunState(seed: number, baseBalance: Balance = BALANCE, cha
     chapter,
     objective: createObjectiveState(chapter, balance, objectiveRng),
     objectiveRng,
+    aimRng: new Rng((seed ^ AIM_SEED_SALT) >>> 0),
+    launch: run,
+    squad: [],
     radio: { next: 0, log: [] },
     phase: 'playing',
     tick: 0,
@@ -243,6 +361,9 @@ export function createRunState(seed: number, baseBalance: Balance = BALANCE, cha
     hash: new SpatialHash<Enemy>(64),
     stats: { damageTaken: 0, peakEnemies: 0, spawnSkipped: 0, enemyShotsSkipped: 0 },
   };
+  // '분대 화기' 단계(weaponLevels.projectile)는 1부터 시작한다. 실제 발사는 대원별 병과 무기가 한다.
   state.weaponLevels[p.startWeapon] = 1;
+  run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
+  syncAnchor(state);
   return state;
 }

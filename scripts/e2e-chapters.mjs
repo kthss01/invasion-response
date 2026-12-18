@@ -55,9 +55,15 @@ check('보스 없는 작전의 타이머 문구', /제한 시간/.test(await pag
 const ranged = await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;
-  st.player.hp = st.player.maxHp = 1e9;
-  sl.fastForwardAuto(130);
-  return { ranged: st.enemies.filter((e) => e.ranged).length, shots: st.enemyShots.length + st.stats.enemyShotsSkipped };
+  window.__sl.tank();
+  sl.fastForwardAuto(120);
+  // 마지막 10초 동안 한 틱이라도 날아가는 적 탄이 있었는지 본다 (한 순간만 보면 분대 화력에 따라 우연히 0일 수 있다)
+  let maxShots = 0;
+  for (let i = 0; i < 600; i++) {
+    sl.fastForwardAuto(1 / 60);
+    maxShots = Math.max(maxShots, st.enemyShots.length);
+  }
+  return { ranged: st.enemies.filter((e) => e.ranged).length, shots: maxShots + st.stats.enemyShotsSkipped };
 });
 await page.waitForTimeout(300);
 check('원거리 사격 개체·적 탄', ranged.ranged > 0 && ranged.shots > 0, JSON.stringify(ranged));
@@ -68,8 +74,7 @@ await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;
   for (const d of st.objective.debris) {
-    st.player.x = d.x;
-    st.player.y = d.y;
+    window.__sl.moveSquad(d.x, d.y);
     sl.fastForwardAuto(1 / 60);
   }
 });
@@ -86,8 +91,7 @@ check('잔해 회수 → 후송기 대기 → 후송 목표', /후송기 도착 
 await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;
-  st.player.x = st.objective.extraction.x;
-  st.player.y = st.objective.extraction.y;
+  window.__sl.moveSquad(st.objective.extraction.x, st.objective.extraction.y);
   sl.fastForwardAuto(1 / 60);
 });
 await waitMode('result');
@@ -106,7 +110,7 @@ await page.waitForTimeout(300);
 const cap = await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;
-  st.player.hp = st.player.maxHp = 1e9;
+  window.__sl.tank();
   sl.fastForwardAuto(61);
   const t = st.objective.target;
   return { spawned: !!t, shield: t?.elite?.shield ?? 0 };
@@ -134,8 +138,7 @@ check('제압(처치 아님)', sup.suppressed && sup.alive, JSON.stringify(sup))
 await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;
-  st.player.x = st.objective.target.x + 20;
-  st.player.y = st.objective.target.y;
+  window.__sl.moveSquad(st.objective.target.x + 20, st.objective.target.y);
   sl.fastForwardAuto(6);
 });
 await waitMode('result');
@@ -151,7 +154,7 @@ s = await snap();
 check('재도전 = 같은 작전 처음부터', s.mode === 'run' && s.chapter === 'ch3-hunt' && s.time < 1 && s.kills === 0, JSON.stringify({ chapter: s.chapter, time: s.time }));
 
 // ---------- 실패 디브리핑 ----------
-await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+await page.evaluate(() => window.__sl.wipe());
 await waitMode('result');
 await page.waitForTimeout(150);
 check('실패 디브리핑', (await heading('작전 실패')) && !(await page.getByRole('button', { name: /다음 작전/ }).isVisible()));
@@ -166,7 +169,7 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 s = await snap();
 check('타이틀 시작 = 챕터 1 기본 흐름', s.mode === 'run' && s.chapter === 'ch1-first-signal' && !(await page.evaluate(() => window.__sl.app.campaignRun)));
-await page.evaluate(() => (window.__sl.app.state.player.hp = 0));
+await page.evaluate(() => window.__sl.wipe());
 await waitMode('result');
 await page.waitForTimeout(150);
 check('기본 흐름 결과 = 임무 실패 화면', (await heading('임무 실패')) && !(await heading('작전 실패')));

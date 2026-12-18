@@ -1,0 +1,375 @@
+// 분대: 대형 이동, 적 표적, 병과 무기, 조준 흩어짐, 무기 단계, 쓰러짐 → 업기 → 전사, 지원병, 전멸.
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/content/balance';
+import { CHAPTERS } from '../src/content/chapters';
+import { storyLaunch } from '../src/simulation/launch';
+import { formationOffset, squadSpeed } from '../src/simulation/squad';
+import { createRunState } from '../src/simulation/state';
+import { setMoveInput, step } from '../src/simulation/simulation';
+import type { RunState } from '../src/simulation/state';
+import { aimSpread } from '../src/simulation/weapons';
+import { addEnemy, noFire, placeSquad, quietBalance, run, soldier, squadRun } from './helpers';
+
+const HZ = 60;
+const SQ = BALANCE.squad;
+
+function squad4(mutate?: Parameters<typeof quietBalance>[0], classes: ('rookie' | 'assault' | 'heavy' | 'sniper' | 'support')[] = ['rookie', 'rookie', 'rookie', 'rookie']): RunState {
+  return squadRun(
+    quietBalance(mutate),
+    classes.map((c, i) => soldier({ id: `s${i}`, classId: c })),
+  );
+}
+
+/** 대원을 쓰러뜨린다 (무적 무시) */
+function down(s: RunState, i: number): void {
+  const m = s.squad[i];
+  m.invuln = 0;
+  m.hp = 1;
+  s.squad[i].invuln = 0;
+  // 접촉 피해 경로와 같은 처리를 쓰기 위해 큰 피해를 준다
+  const e = addEnemy(s, 'brute', m.x, m.y);
+  e.contactDamage = 1e6;
+  e.speed = 0;
+  step(s);
+  e.alive = false;
+}
+
+describe('대형과 이동', () => {
+  it('4명은 마름모, 6명은 육각 슬롯에 선다', () => {
+    const s = squad4();
+    const r4 = formationOffset(s, 0, 4);
+    expect(r4.x).toBeCloseTo(0, 6);
+    expect(r4.y).toBeCloseTo(-SQ.formationSpacing, 6);
+    const six = [0, 1, 2, 3, 4, 5].map((i) => formationOffset(s, i, 6));
+    for (const o of six) expect(Math.hypot(o.x, o.y)).toBeCloseTo(SQ.formationSpacing * 1.2, 6);
+  });
+
+  it('대원은 이동하는 분대 중심의 슬롯을 따라간다', () => {
+    const s = squad4(noFire);
+    setMoveInput(s, 1, 0);
+    run(s, 1);
+    setMoveInput(s, 0, 0);
+    run(s, 1);
+    s.squad.forEach((m, i) => {
+      const o = formationOffset(s, i, 4);
+      expect(m.x).toBeCloseTo(s.player.x + o.x, 3);
+      expect(m.y).toBeCloseTo(s.player.y + o.y, 3);
+    });
+  });
+
+  it('분대 속도는 가장 느린 활동 대원의 기동력이고, 업은 대원 한 명당 10% 느려진다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', mobility: 240 }), soldier({ id: 'b', mobility: 200 }), soldier({ id: 'c', mobility: 230 })]);
+    expect(squadSpeed(s)).toBe(200);
+    s.squad[0].carrying = 2; // 업은 상태를 직접 만든다(속도 계산만 확인)
+    expect(squadSpeed(s)).toBeCloseTo(200 * (1 - SQ.carrySlow), 6);
+  });
+
+  it('의지가 높을수록 출혈 시간이 길고, 방어는 받는 피해를 줄인다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', will: 50 }), soldier({ id: 'b', will: 100, defense: 20 })]);
+    expect(s.squad[0].bleedMax).toBeCloseTo(SQ.bleedTime, 6);
+    expect(s.squad[1].bleedMax).toBeCloseTo(SQ.bleedTime * (1 + 50 * SQ.bleedPerWill), 6);
+    expect(s.squad[1].mods.damageReduction).toBeCloseTo(0.2, 9);
+  });
+
+  it('캠페인 보정(출혈 시간 연장)이 출혈 시간에 더해진다', () => {
+    const launch = storyLaunch(CHAPTERS[0], 1, [soldier({ will: 50 })]);
+    launch.campaignMods = { bleedOutBonusSec: 10 };
+    const s = createRunState(1, quietBalance(noFire), launch, CHAPTERS[0]);
+    expect(s.squad[0].bleedMax).toBeCloseTo(SQ.bleedTime + 10, 6);
+  });
+});
+
+describe('적의 표적', () => {
+  it('적은 가장 가까운 활동 중 대원을 쫓는다 (쓰러진 대원은 표적이 아니다)', () => {
+    const s = squad4(noFire);
+    const e = addEnemy(s, 'chaser', 0, -400);
+    step(s);
+    expect(e.x).toBeCloseTo(0, 3); // 위쪽 슬롯 대원 방향으로 직진
+    down(s, 0);
+    const m = s.squad[0];
+    // 쓰러진 대원만 원점에 두고 분대는 멀리 오른쪽으로
+    placeSquad(s, 3000, 0);
+    m.x = 0;
+    m.y = 0;
+    const ex = addEnemy(s, 'chaser', 0, -50);
+    run(s, 0.5);
+    expect(ex.x).toBeGreaterThan(20); // 쓰러진 대원이 아니라 분대 쪽으로 간다
+  });
+});
+
+describe('병과 무기와 조준', () => {
+  it('조준 100이면 흩어짐 0, 조준이 낮을수록 흩어짐이 커진다', () => {
+    const s = squadRun(quietBalance(), [soldier({ aim: 100 }), soldier({ aim: 65 }), soldier({ aim: 30 })]);
+    expect(aimSpread(s, s.squad[0])).toBe(0);
+    expect(aimSpread(s, s.squad[1])).toBeCloseTo(BALANCE.squadWeapons.rifle.spread * 0.35, 9);
+    expect(aimSpread(s, s.squad[2])).toBeGreaterThan(aimSpread(s, s.squad[1]));
+  });
+
+  it('흩어짐은 시드로 결정되고, 낮은 조준은 탄이 실제로 빗나간다', () => {
+    const dirs = (seed: number, aim: number) => {
+      const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ aim })], seed);
+      const e = addEnemy(s, 'brute', 300, 0);
+      e.hp = e.maxHp = 1e9;
+      const out: number[] = [];
+      for (let i = 0; i < 6 * HZ && out.length < 6; i++) {
+        const n = s.projectiles.length;
+        step(s);
+        if (s.projectiles.length > n) {
+          const p = s.projectiles[s.projectiles.length - 1];
+          out.push(Math.atan2(p.vy, p.vx));
+        }
+      }
+      return out;
+    };
+    expect(dirs(3, 20)).toEqual(dirs(3, 20));
+    expect(dirs(3, 100).every((a) => Math.abs(a) < 1e-9)).toBe(true);
+    expect(dirs(3, 20).some((a) => Math.abs(a) > 0.02)).toBe(true);
+  });
+
+  it('산탄총은 한 번에 여러 탄을 원뿔로 쏜다', () => {
+    const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ classId: 'assault' })]);
+    addEnemy(s, 'brute', 150, 0).hp = 1e9;
+    step(s);
+    expect(s.projectiles.length).toBe(BALANCE.squadWeapons.shotgun.pellets);
+    expect(s.projectiles.every((p) => p.kind === 'shotgun')).toBe(true);
+  });
+
+  it('저격총은 정해진 수만큼 관통한다', () => {
+    const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [soldier({ classId: 'sniper' })]);
+    const line = [120, 180, 240, 300].map((x) => addEnemy(s, 'chaser', x, 0));
+    for (const e of line) e.hp = e.maxHp = 1e9;
+    step(s);
+    run(s, 0.5);
+    const hit = line.filter((e) => e.hp < 1e9).length;
+    expect(hit).toBe(1 + BALANCE.squadWeapons.sniperRifle.pierce);
+  });
+
+  it('무기 단계가 오르면 피해가 단계 배율만큼 늘어난다', () => {
+    const dmg = (tier: 'conventional' | 'laser' | 'pulse') => {
+      const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ tier })]);
+      const e = addEnemy(s, 'brute', 120, 0);
+      e.hp = e.maxHp = 1e6;
+      run(s, 0.5);
+      return 1e6 - e.hp;
+    };
+    // 0.5초 안에 3점사 한 묶음이 모두 맞는다 (다음 묶음은 1초 뒤)
+    const base = BALANCE.squadWeapons.rifle.damage;
+    const n = BALANCE.squadWeapons.rifle.burst;
+    expect(dmg('conventional')).toBe(base * n);
+    expect(dmg('laser')).toBe(n * Math.round(base * BALANCE.weaponTiers.laser.damageMul));
+    expect(dmg('pulse')).toBe(n * Math.round(base * BALANCE.weaponTiers.pulse.damageMul));
+  });
+
+  it('소총은 점사: 한 번 당길 때 burst 발을 burstInterval 간격으로 쏜다 (설계 3.4)', () => {
+    const w = BALANCE.squadWeapons.rifle;
+    const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier()]);
+    addEnemy(s, 'brute', 200, 0).hp = 1e9;
+    const ticks: number[] = [];
+    for (let i = 0; i < Math.round(w.cooldown * HZ) - 1; i++) {
+      const n = s.squad[0].shotsFired;
+      step(s);
+      if (s.squad[0].shotsFired > n) ticks.push(s.tick);
+    }
+    expect(ticks.length).toBe(w.burst);
+    // 남은 시간이 0 이하가 되는 틱에 쏜다 (간격 0.09초 → 6틱)
+    expect(ticks[1] - ticks[0]).toBe(Math.ceil(w.burstInterval * HZ));
+  });
+
+  it('기관총은 계속 쏘면 달아올라 퍼짐이 커지고, 쉬면 식는다', () => {
+    const w = BALANCE.squadWeapons.mg;
+    const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ classId: 'heavy', aim: 50 })]);
+    s.squad[0].kitTimer = 1e9; // 로켓은 쏘지 않는다
+    const e = addEnemy(s, 'brute', 200, 0);
+    e.hp = e.maxHp = 1e9;
+    const cold = aimSpread(s, s.squad[0]);
+    run(s, w.heatTime + 0.5);
+    expect(s.squad[0].heat).toBe(1);
+    expect(aimSpread(s, s.squad[0])).toBeCloseTo(cold * w.heatSpreadMul, 9);
+    e.alive = false;
+    run(s, w.heatTime);
+    expect(s.squad[0].heat).toBe(0);
+  });
+
+  it('수류탄은 밀집 지점에만 던지고, 사용 횟수만큼만 쓴다', () => {
+    const g = BALANCE.grenade;
+    const s = squadRun(quietBalance(noFire), [soldier({ loadout: { weaponTier: 'conventional', armor: 'armor_basic', items: ['grenade'] } })]);
+    const m = s.squad[0];
+    expect(m.itemUses.grenade).toBe(2);
+    // 흩어진 적만 있으면 던지지 않는다
+    for (let i = 0; i < 3; i++) addEnemy(s, 'brute', 200, -150 + i * 150).speed = 0;
+    run(s, 2);
+    expect(m.itemUses.grenade).toBe(2);
+    // 반경 안에 minCluster 마리가 모이면 던진다
+    const pack = Array.from({ length: g.minCluster }, (_, i) => {
+      const e = addEnemy(s, 'brute', 240 + (i % 3) * 12, 80 + Math.floor(i / 3) * 12);
+      e.speed = 0;
+      e.hp = e.maxHp = 1e6;
+      return e;
+    });
+    run(s, 2);
+    expect(m.itemUses.grenade).toBe(1);
+    expect(s.events.length).toBeGreaterThanOrEqual(0);
+    for (const e of pack) expect(1e6 - e.hp).toBe(g.damage);
+    run(s, 10);
+    expect(m.itemUses.grenade).toBe(0);
+  });
+
+  it('방어구·소형 장비 효과가 대원 수치에 들어간다 (items.ts)', () => {
+    const s = squadRun(quietBalance(), [
+      soldier({ id: 'a', aim: 70, maxHp: 100, mobility: 220, loadout: { weaponTier: 'conventional', armor: 'armor_alloy', items: ['scope'] } }),
+      soldier({ id: 'b', loadout: { weaponTier: 'conventional', armor: 'armor_basic', items: ['medkit', 'no_such_item'] } }),
+    ]);
+    const [a, b] = s.squad;
+    expect(a.maxHp).toBe(140);
+    expect(a.mods.damageReduction).toBeCloseTo(0.2, 9);
+    expect(a.mobility).toBe(210);
+    expect(a.aim).toBe(80);
+    expect(a.mods.rangeMul).toBeCloseTo(1.15, 9);
+    expect(b.itemUses).toEqual({ medkit: 1 });
+  });
+
+  it('중화기병 로켓은 겨냥 지점에서 터져 반경 안의 적에게 피해를 준다', () => {
+    const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [soldier({ classId: 'heavy' })]);
+    s.squad[0].kitTimer = 0;
+    s.squad[0].fireTimer = 1e9; // 기관총은 쏘지 않는다
+    const a = addEnemy(s, 'chaser', 200, 0);
+    const b = addEnemy(s, 'chaser', 200, 40);
+    a.hp = a.maxHp = b.hp = b.maxHp = 1e6;
+    run(s, 1);
+    expect(s.events.length).toBeGreaterThanOrEqual(0);
+    expect(1e6 - a.hp).toBe(BALANCE.classKits.rocket.damage);
+    expect(1e6 - b.hp).toBe(BALANCE.classKits.rocket.damage);
+  });
+
+  it('지원병은 주기적으로 반경 안 활동 대원을 회복한다', () => {
+    const s = squad4(noFire, ['support', 'rookie', 'rookie', 'rookie']);
+    for (const m of s.squad) m.hp = 50;
+    s.squad[0].kitTimer = 0;
+    step(s);
+    for (const m of s.squad) expect(m.hp).toBe(50 + BALANCE.classKits.heal.amount);
+  });
+
+  it('처치는 쏜 대원의 기록으로 남는다', () => {
+    const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [soldier({ id: 'a' })]);
+    addEnemy(s, 'chaser', 150, 0);
+    run(s, 2);
+    expect(s.kills).toBe(1);
+    expect(s.squad[0].kills).toBe(1);
+  });
+
+  it('능력 ID 는 수치로 해석되고, 모르는 ID 는 무시한다', () => {
+    const s = squadRun(quietBalance(), [soldier({ classId: 'sniper', abilities: ['sniper_pierce', 'sniper_steady_hand', 'no_such'] , aim: 70 })]);
+    const m = s.squad[0];
+    expect(m.mods.pierce).toBe(1);
+    expect(m.aim).toBe(80);
+  });
+});
+
+describe('쓰러짐 → 업기 → 전사 (설계 6절)', () => {
+  it('HP 0 이면 쓰러지고, 표적·사격에서 빠지며 출혈 시간이 흐른다', () => {
+    const s = squad4(noFire);
+    down(s, 0);
+    const m = s.squad[0];
+    expect(m.state).toBe('downed');
+    expect(m.downedCount).toBe(1);
+    // 분대를 멀리 옮겨 아무도 업지 못하게 한 뒤 출혈만 본다
+    placeSquad(s, 5000, 0);
+    m.x = 0;
+    m.y = 0;
+    run(s, 10);
+    expect(Math.abs(m.bleed - (SQ.bleedTime - 10))).toBeLessThan(0.02); // 쓰러진 틱 오차 1틱 이내
+    expect(s.events.some((e) => e.type === 'soldierKilled')).toBe(false);
+  });
+
+  it('출혈 시간이 다하면 전사한다', () => {
+    const s = squad4(noFire);
+    down(s, 0);
+    const m = s.squad[0];
+    placeSquad(s, 5000, 0);
+    m.x = 0;
+    m.y = 0;
+    run(s, SQ.bleedTime + 0.1);
+    expect(m.state).toBe('dead');
+  });
+
+  it('활동 대원이 닿으면 가장 가까운 대원이 업고, 업힌 동안 출혈이 멈추며 업은 대원은 쏘지 않는다', () => {
+    const s = squad4((b) => (b.enemies.brute.speed = 0));
+    down(s, 0);
+    const m = s.squad[0];
+    // 대형이 그대로라 이웃 대원이 곧 닿는다 → 분대 중심을 쓰러진 자리로
+    placeSquad(s, m.x, m.y + 0.0001);
+    m.x = s.player.x;
+    m.y = s.player.y - SQ.formationSpacing; // 원래 슬롯 위치
+    for (let i = 0; i < HZ && m.state === 'downed'; i++) step(s);
+    expect(m.state).toBe('carried');
+    const carrier = s.squad[m.carriedBy];
+    expect(carrier.carrying).toBe(0);
+    const bleed = m.bleed;
+    const target = addEnemy(s, 'brute', carrier.x + 100, carrier.y);
+    target.hp = target.maxHp = 1e6;
+    carrier.fireTimer = 0;
+    run(s, 2);
+    expect(m.bleed).toBe(bleed);
+    expect(s.projectiles.every((p) => p.owner !== carrier.index)).toBe(true);
+  });
+
+  it('업은 대원이 쓰러지면 업힌 대원이 그 자리에 떨어지고 출혈이 남은 값부터 흐른다', () => {
+    const s = squad4(noFire);
+    const a = s.squad[0];
+    const c = s.squad[1];
+    a.state = 'carried';
+    a.hp = 0;
+    a.bleed = 25;
+    a.carriedBy = 1;
+    c.carrying = 0;
+    down(s, 1);
+    expect(c.state).toBe('downed');
+    expect(a.state).toBe('downed');
+    expect(a.carriedBy).toBe(-1);
+    expect(a.bleed).toBeGreaterThan(24.9); // 떨어진 틱부터 다시 흐른다
+    expect(a.bleed).toBeLessThan(25);
+    expect(s.events.some((e) => e.type === 'soldierDropped')).toBe(true);
+  });
+
+  it('지원병이 가까이 있으면 쓰러진 대원을 안정화해 출혈이 멈춘다', () => {
+    const s = squad4(noFire, ['support', 'rookie', 'rookie', 'rookie']);
+    down(s, 2);
+    const m = s.squad[2];
+    // 업히지 않게 다른 대원은 쓰러진 상태가 아닌 먼 곳에 두고, 지원병만 안정화 거리 안
+    placeSquad(s, 5000, 0);
+    m.x = 0;
+    m.y = 0;
+    const sup = s.squad[0];
+    sup.x = SQ.stabilizeReach / 2;
+    sup.y = 0;
+    s.moveX = 0;
+    // 지원병이 따라가 버리지 않도록 이번 틱에 바로 처리되는지만 본다
+    step(s);
+    expect(m.stabilized).toBe(true);
+    const bleed = m.bleed;
+    placeSquad(s, 9000, 0);
+    run(s, 5);
+    expect(m.bleed).toBe(bleed);
+  });
+
+  it('적 탄은 쓰러진 대원을 맞히지 않고 지나간다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier(), soldier({ id: 'b' })]);
+    down(s, 0);
+    const m = s.squad[0];
+    placeSquad(s, 5000, 0);
+    m.x = 0;
+    m.y = 0;
+    s.enemyShots.push({ x: 60, y: 0, vx: -300, vy: 0, radius: 6, damage: 7, travelLeft: 200, alive: true });
+    run(s, 0.5);
+    expect(m.hp).toBe(0);
+    expect(m.state).toBe('downed');
+  });
+
+  it('활동 대원이 모두 쓰러지면 전멸 패배', () => {
+    const s = squadRun(quietBalance(noFire), [soldier(), soldier({ id: 'b' })]);
+    down(s, 0);
+    expect(s.outcome).toBeNull();
+    down(s, 1);
+    expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
+  });
+});

@@ -1,12 +1,12 @@
 // 원거리 사격 개체의 조준·발사와 적 탄 이동·충돌.
 // 공정성: 조준 예고 시작 시 방향을 고정하고(예고 중 재조준 없음), 예고 동안 정지한다. 보스 돌진 예고와 같은 원칙.
 import { distSq } from '../core/math';
-import { damagePlayer } from './combat';
+import { enemyTarget } from './enemies';
+import { damageSoldier } from './squad';
 import type { RunState } from './state';
 
 /** 조준 시작·발사. 적 이동 직후에 호출한다. */
 export function updateRangedEnemies(state: RunState, dt: number): void {
-  const p = state.player;
   const maxShots = state.balance.enemyShots.maxActive;
   for (const e of state.enemies) {
     const r = e.ranged;
@@ -15,6 +15,7 @@ export function updateRangedEnemies(state: RunState, dt: number): void {
     r.timer += dt;
     if (r.mode === 'move') {
       if (r.timer < cfg.fireInterval) continue;
+      const p = enemyTarget(state, e); // 가장 가까운 활동 중 대원
       const dx = p.x - e.x;
       const dy = p.y - e.y;
       const d = Math.hypot(dx, dy);
@@ -46,9 +47,8 @@ export function updateRangedEnemies(state: RunState, dt: number): void {
   }
 }
 
-/** 적 탄 이동과 플레이어 충돌. 접촉 피해 직후에 호출한다. */
+/** 적 탄 이동과 활동 중 대원 충돌(쓰러진·업힌 대원은 맞지 않는다). 접촉 피해 직후에 호출한다. */
 export function updateEnemyShots(state: RunState, dt: number): void {
-  const p = state.player;
   for (const s of state.enemyShots) {
     if (!s.alive) continue;
     const speed = Math.hypot(s.vx, s.vy);
@@ -57,14 +57,17 @@ export function updateEnemyShots(state: RunState, dt: number): void {
     const steps = Math.max(1, Math.ceil(dist / Math.max(1, s.radius)));
     const sx = speed > 0 ? (s.vx / speed) * (dist / steps) : 0;
     const sy = speed > 0 ? (s.vy / speed) * (dist / steps) : 0;
-    const rr = p.radius + s.radius;
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; i < steps && s.alive; i++) {
       s.x += sx;
       s.y += sy;
-      if (distSq(s.x, s.y, p.x, p.y) < rr * rr) {
-        damagePlayer(state, s.damage); // 무적 중이면 피해 없이 탄만 사라진다
-        s.alive = false;
-        break;
+      for (const p of state.squad) {
+        if (p.state !== 'active') continue;
+        const rr = p.radius + s.radius;
+        if (distSq(s.x, s.y, p.x, p.y) < rr * rr) {
+          damageSoldier(state, p, s.damage); // 무적 중이면 피해 없이 탄만 사라진다
+          s.alive = false;
+          break;
+        }
       }
     }
     s.travelLeft -= dist;

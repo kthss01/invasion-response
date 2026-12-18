@@ -1,0 +1,81 @@
+// 기지 → 런 시작 입력(RunLaunch) 해석. 미션 → 작전(챕터) 정의, 기본 분대.
+// 공통 계약: src/squad/contract.ts. 모든 수치·명칭은 [잠정]이다.
+import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
+import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
+import { BALANCE } from '../content/balance';
+
+/** 작전 목표 종류 → 미션 종류 */
+export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
+  survive: 'eliminate',
+  recover: 'recover',
+  capture: 'capture',
+};
+
+/** 기본 분대 (기지 연동 전 테스트·도구·현재 앱 흐름용): 재래식 장비의 신병 4명 [잠정] */
+export function defaultSquad(size = 4): DeployedSoldier[] {
+  const out: DeployedSoldier[] = [];
+  for (let i = 0; i < size; i++) {
+    out.push({
+      id: `rookie-${i + 1}`,
+      name: `신병 ${i + 1}`, // [잠정] 이름 생성은 메타(작업 B) 담당
+      classId: 'rookie',
+      rank: 0,
+      aim: BALANCE.squad.defaultAim,
+      maxHp: BALANCE.squad.defaultHp,
+      mobility: BALANCE.squad.speed,
+      will: BALANCE.squad.defaultWill,
+      defense: 0,
+      abilities: [],
+      loadout: { weaponTier: 'conventional', armor: 'armor_basic', items: [] },
+    });
+  }
+  return out;
+}
+
+/** 스토리 작전(챕터)을 미션 항목으로 만든다. */
+export function storyOffer(chapter: ChapterDef, seed: number): MissionOffer {
+  return {
+    id: `story-${chapter.id}`,
+    kind: MISSION_KIND_OF[chapter.objective.kind],
+    title: chapter.title,
+    region: '',
+    difficulty: 1,
+    story: true,
+    chapterId: chapter.id,
+    rewards: {},
+    threatOnIgnore: 0,
+    seed,
+  };
+}
+
+/** 스토리 작전 출격 입력 */
+export function storyLaunch(chapter: ChapterDef, seed: number, squad: DeployedSoldier[] = defaultSquad(), threat = 0): RunLaunch {
+  return { mission: storyOffer(chapter, seed), squad, threat };
+}
+
+/**
+ * 미션의 작전 정의. 스토리 미션은 chapterId 의 챕터를 쓰고, 일반 미션은 종류별 기본 작전을 쓴다.
+ * 일반 미션 전용 작전(난이도별 배치·적 구성)은 미션 단계(작업 A-4)에서 채운다.
+ */
+export function missionChapter(mission: MissionOffer): ChapterDef {
+  if (mission.chapterId) {
+    const ch = CHAPTERS.find((c) => c.id === mission.chapterId);
+    if (ch) return ch;
+  }
+  const byKind = CHAPTERS.find((c) => MISSION_KIND_OF[c.objective.kind] === mission.kind);
+  return byKind ?? DEFAULT_CHAPTER;
+}
+
+function isLaunch(x: RunLaunch | ChapterDef): x is RunLaunch {
+  return 'mission' in x && 'squad' in x;
+}
+
+/** createRunState 입력 해석: RunLaunch 그대로, 챕터만 주면 기본 분대 스토리 출격, 생략하면 챕터 1 */
+export function resolveLaunch(input: RunLaunch | ChapterDef | undefined, seed: number): { launch: RunLaunch; chapter: ChapterDef } {
+  if (!input) return { launch: storyLaunch(DEFAULT_CHAPTER, seed), chapter: DEFAULT_CHAPTER };
+  if (isLaunch(input)) {
+    if (input.squad.length === 0) throw new Error('출격 분대가 비어 있습니다');
+    return { launch: input, chapter: missionChapter(input.mission) };
+  }
+  return { launch: storyLaunch(input, seed), chapter: input };
+}

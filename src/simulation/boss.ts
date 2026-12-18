@@ -1,5 +1,6 @@
 // 보스: 300초에 1회 등장, 추적 → 예고(방향 고정) → 돌진 → 추적 FSM.
-import { spawnPoint } from './enemies';
+import { enemyTarget, spawnPoint } from './enemies';
+import { activeCount } from './squad';
 import { objectiveComplete } from './objectives';
 import { ticksPerSecond, type Enemy, type RunState, type VictoryReason } from './state';
 import type { ObjectiveKind } from '../content/chapters';
@@ -41,7 +42,7 @@ export function updateBoss(state: RunState, dt: number): void {
   if (!boss || !boss.alive || !boss.brain) return;
   const cfg = state.balance.boss;
   const brain = boss.brain;
-  const p = state.player;
+  const p = enemyTarget(state, boss); // 가장 가까운 활동 중 대원
   brain.timer += dt;
 
   switch (brain.mode) {
@@ -55,7 +56,7 @@ export function updateBoss(state: RunState, dt: number): void {
         boss.y += (dy / d) * stepLen;
       }
       if (brain.timer >= cfg.dashInterval) {
-        // 예고 시작 시점의 플레이어 방향으로 고정한다. 예고 중 조준 변경 없음.
+        // 예고 시작 시점의 대상 방향으로 고정한다. 예고 중 조준 변경 없음.
         const len = d > 1e-6 ? d : 1;
         brain.dirX = d > 1e-6 ? dx / len : 1;
         brain.dirY = d > 1e-6 ? dy / len : 0;
@@ -98,7 +99,8 @@ const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', 
  */
 export function checkOutcome(state: RunState): void {
   if (state.outcome) return;
-  if (state.player.hp <= 0) {
+  if (activeCount(state) === 0) {
+    // 전멸: 활동 중인 대원이 없다 (쓰러진 대원은 결과 보고에서 전사 처리)
     state.outcome = { result: 'defeat', reason: 'death' };
   } else if (objectiveComplete(state)) {
     state.outcome = { result: 'victory', reason: VICTORY_REASON[state.objective.kind] };

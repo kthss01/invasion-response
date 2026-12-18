@@ -99,33 +99,35 @@ describe('레벨업 선택 (QA-04)', () => {
     expect(s.levelUpChoices.sort()).toEqual(['orbit', 'pulse']);
   });
 
-  it('모든 강화가 최대 레벨이면 선택 없이 HP 10 회복(최대 HP 제한)', () => {
+  it('모든 강화가 최대 레벨이면 선택 없이 활동 중 대원 HP 10 회복(최대 HP 제한)', () => {
     const s = quietRun();
+    const m = s.squad[0];
     s.weaponLevels = { projectile: 3, orbit: 3, pulse: 3 };
     s.passiveLevels = { speed: 3, maxHp: 3, might: 3 };
-    s.player.hp = 50;
+    m.hp = 50;
     addXp(s, xpToNext(1) + xpToNext(2));
     openLevelUpIfPending(s);
     expect(s.phase).toBe('playing');
-    expect(s.player.hp).toBe(70);
+    expect(m.hp).toBe(70);
     expect(s.pendingLevelUps).toBe(0);
-    s.player.hp = s.player.maxHp - 3;
+    m.hp = m.maxHp - 3;
     addXp(s, xpToNext(3));
     openLevelUpIfPending(s);
-    expect(s.player.hp).toBe(s.player.maxHp);
+    expect(m.hp).toBe(m.maxHp);
   });
 });
 
 describe('패시브 효과', () => {
-  it('최대 체력: 최대 HP +15, 현재 HP +15', () => {
+  it('최대 체력: 모든 대원 최대 HP +15, 활동 중 대원 현재 HP +15', () => {
     const s = quietRun();
-    s.player.hp = 60;
+    const m = s.squad[0];
+    m.hp = 60;
     addXp(s, 6);
     openLevelUpIfPending(s);
     s.levelUpChoices = ['maxHp'];
     chooseUpgrade(s, 0);
-    expect(s.player.maxHp).toBe(115);
-    expect(s.player.hp).toBe(75);
+    expect(m.maxHp).toBe(115);
+    expect(m.hp).toBe(75);
   });
 
   it('이동 속도: 레벨당 기본값의 8% 합산', () => {

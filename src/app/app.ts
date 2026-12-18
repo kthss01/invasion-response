@@ -1,4 +1,6 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
+import { squadDrawStates } from './squadDraw';
+import type { SoldierDrawState } from '../presentation/squadView';
 import { BALANCE } from '../content/balance';
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters';
 import { ENEMY_NAMES } from '../content/content';
@@ -35,6 +37,8 @@ const MAX_STEPS = 5; // 한 프레임 최대 고정 스텝 수 (docs/architectur
 export class App {
   mode: AppMode = 'title';
   metrics: FrameMetrics | null = null;
+  /** 검증용 분대 미리보기 표시 (있으면 실제 분대 대신 그린다, 검증 훅 squadPreview) */
+  squadPreview: SoldierDrawState[] | null = null;
   state: RunState | null = null;
   /** 현재(또는 마지막으로 고른) 작전 */
   chapter: ChapterDef = DEFAULT_CHAPTER;
@@ -334,6 +338,8 @@ export class App {
     }
 
     const r0 = m ? performance.now() : 0;
+    // 분대 표시 상태를 매 프레임 넘긴다 (런이 없으면 그리지 않음)
+    this.renderer.setSquad(this.state ? (this.squadPreview ?? squadDrawStates(this.state)) : null);
     this.renderer.render(this.state, this.clock);
     if (m) m.render.push(performance.now() - r0);
     requestAnimationFrame((t) => this.frame(t));

@@ -8,6 +8,12 @@ import { Rng } from '../core/rng';
 import { countNormalAlive, createEnemy } from './enemies';
 import type { Enemy, RunState } from './state';
 
+/** 활동 중인 대원 중 하나라도 (x, y)에서 반경 r 안(경계 포함)에 있는가 */
+function anyActiveWithin(state: RunState, x: number, y: number, r: number): boolean {
+  for (const s of state.squad) if (s.state === 'active' && distSq(s.x, s.y, x, y) <= r * r) return true;
+  return false;
+}
+
 export interface Debris {
   x: number;
   y: number;
@@ -146,7 +152,8 @@ export function updateObjectiveSpawn(state: RunState): void {
 
 /**
  * 목표 진행. XP 수거 뒤, 승패 판정 전에 호출한다.
- * 반경 판정은 모두 "거리 ≤ 반경"(경계 포함)이다.
+ * 반경 판정은 모두 "거리 ≤ 반경"(경계 포함)이다. 잔해 회수와 확보는 활동 중인 대원 누구든,
+ * 후송 지점 도착은 분대 중심(앵커) 기준이다.
  */
 export function updateObjective(state: RunState): void {
   const obj = state.objective;
@@ -154,7 +161,7 @@ export function updateObjective(state: RunState): void {
   if (obj.kind === 'recover') {
     const r = obj.def.pickupRadius;
     for (const d of obj.debris) {
-      if (d.collected || distSq(p.x, p.y, d.x, d.y) > r * r) continue;
+      if (d.collected || !anyActiveWithin(state, d.x, d.y, r)) continue;
       d.collected = true;
       obj.collected += 1;
       state.events.push({ type: 'debrisCollected', x: d.x, y: d.y, remaining: obj.debris.length - obj.collected });
@@ -179,7 +186,7 @@ export function updateObjective(state: RunState): void {
     if (!obj.suppressed || obj.captured) return;
     const r = obj.def.holdRadius;
     // 누적 방식: 반경을 벗어나도 쌓인 시간은 유지된다.
-    if (distSq(p.x, p.y, t.x, t.y) <= r * r) obj.holdTicks += 1;
+    if (anyActiveWithin(state, t.x, t.y, r)) obj.holdTicks += 1;
     if (obj.holdTicks >= obj.holdTicksRequired) obj.captured = true;
   }
 }

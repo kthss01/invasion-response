@@ -6,15 +6,14 @@ import { validateBalance } from '../src/content/validate';
 import { createRangedEnemy } from '../src/simulation/enemies';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../src/simulation/state';
-import { quietRun } from './helpers';
+import { noFire, quietRun } from './helpers';
 
 const CFG = BALANCE.ranged.spitter;
 const HZ = 60;
 
 function setup(x: number, y = 0): { s: RunState; e: Enemy } {
-  const s = quietRun();
-  s.weaponLevels.projectile = 0; // 자동 공격이 개체를 처치하지 않도록
-  s.player.hp = s.player.maxHp = 1e9;
+  const s = quietRun(noFire); // 자동 공격이 개체를 처치하지 않도록
+  s.squad[0].hp = s.squad[0].maxHp = 1e9;
   const e = createRangedEnemy(s, 'spitter', x, y);
   e.ranged!.timer = 0;
   return { s, e };
@@ -72,32 +71,35 @@ describe('원거리 사격 개체', () => {
     expect(shot.vy).toBeCloseTo(0, 6);
   });
 
-  it('탄은 플레이어에 닿으면 피해를 주고 사라진다', () => {
+  it('탄은 대원에 닿으면 피해를 주고 사라진다', () => {
     const { s } = setup(5000);
-    s.player.hp = s.player.maxHp = 100;
+    const m = s.squad[0];
+    m.hp = m.maxHp = 100;
     s.enemyShots.push({ x: 100, y: 0, vx: -CFG.shotSpeed, vy: 0, radius: CFG.shotRadius, damage: CFG.shotDamage, travelLeft: 500, alive: true });
     for (let i = 0; i < HZ && s.enemyShots.length > 0; i++) step(s);
     expect(s.enemyShots.length).toBe(0);
-    expect(s.player.hp).toBe(100 - CFG.shotDamage);
-    expect(s.player.invuln).toBeGreaterThan(0);
+    expect(m.hp).toBe(100 - CFG.shotDamage);
+    expect(m.invuln).toBeGreaterThan(0);
   });
 
   it('무적 중에는 피해 없이 탄만 사라진다', () => {
     const { s } = setup(5000);
-    s.player.hp = s.player.maxHp = 100;
-    s.player.invuln = 10;
+    const m = s.squad[0];
+    m.hp = m.maxHp = 100;
+    m.invuln = 10;
     s.enemyShots.push({ x: 30, y: 0, vx: -CFG.shotSpeed, vy: 0, radius: CFG.shotRadius, damage: CFG.shotDamage, travelLeft: 500, alive: true });
     for (let i = 0; i < 10; i++) step(s);
     expect(s.enemyShots.length).toBe(0);
-    expect(s.player.hp).toBe(100);
+    expect(m.hp).toBe(100);
   });
 
-  it('빠른 탄도 플레이어를 건너뛰지 않는다', () => {
+  it('빠른 탄도 대원을 건너뛰지 않는다', () => {
     const { s } = setup(5000);
-    s.player.hp = s.player.maxHp = 100;
+    const m = s.squad[0];
+    m.hp = m.maxHp = 100;
     s.enemyShots.push({ x: 60, y: 0, vx: -6000, vy: 0, radius: 2, damage: 5, travelLeft: 500, alive: true });
     step(s);
-    expect(s.player.hp).toBe(95);
+    expect(m.hp).toBe(95);
   });
 
   it('최대 이동 거리를 넘으면 사라진다', () => {

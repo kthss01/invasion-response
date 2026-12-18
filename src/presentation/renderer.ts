@@ -332,7 +332,7 @@ export class Renderer {
       this.drawProjectiles(state);
       drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트·목표 화살표 (objectiveView.ts)
       this.drawOrbit(state, at);
-      this.drawPlayer(state, at);
+      if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       this.drawBursts();

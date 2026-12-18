@@ -77,5 +77,38 @@ export function validateBalance(b: Balance): string[] {
     num(`passives.${id}.perLevel`, p.perLevel, { gt: 0 });
   }
   if (!(b.player.startWeapon in w)) errors.push(`player.startWeapon: 없는 무기 ID ${b.player.startWeapon}`);
+
+  // 분대 (작업 A)
+  const q = b.squad;
+  for (const k of ['speed', 'soldierRadius', 'formationSpacing', 'followSpeedMul', 'bleedTime', 'defaultHp'] as const) num(`squad.${k}`, q[k], { gt: 0 });
+  for (const k of ['invulnTime', 'carryReach', 'stabilizeReach', 'bleedPerWill', 'defaultWill'] as const) num(`squad.${k}`, q[k], { min: 0 });
+  num('squad.carrySlow', q.carrySlow, { min: 0 });
+  if (q.carrySlow >= 1) errors.push('squad.carrySlow: 1 이상이면 업은 분대가 멈춘다');
+  num('squad.minSpeedMul', q.minSpeedMul, { gt: 0 });
+  num('squad.defaultAim', q.defaultAim, { min: 0 });
+  if (q.defaultAim > 100) errors.push('squad.defaultAim: 100 초과');
+  if (q.firepower.length !== w.projectile.maxLevel) errors.push(`squad.firepower: 길이 ${q.firepower.length} ≠ 분대 화기 단계 ${w.projectile.maxLevel}`);
+  q.firepower.forEach((v, i) => num(`squad.firepower[${i}]`, v, { gt: 0 }));
+  for (const [id, c] of Object.entries(b.classes)) {
+    if (!(c.weapon in b.squadWeapons)) errors.push(`classes.${id}.weapon: 없는 분대 무기 ${c.weapon}`);
+  }
+  for (const [id, sw] of Object.entries(b.squadWeapons)) {
+    for (const k of ['cooldown', 'damage', 'range', 'speed', 'radius'] as const) num(`squadWeapons.${id}.${k}`, sw[k], { gt: 0 });
+    for (const k of ['spread', 'cone', 'pierce'] as const) num(`squadWeapons.${id}.${k}`, sw[k], { min: 0 });
+    num(`squadWeapons.${id}.pellets`, sw.pellets, { gt: 0, int: true });
+    num(`squadWeapons.${id}.pierce`, sw.pierce, { int: true });
+    num(`squadWeapons.${id}.burst`, sw.burst, { gt: 0, int: true });
+    num(`squadWeapons.${id}.burstInterval`, sw.burstInterval, { min: 0 });
+    if (sw.burst > 1 && sw.burstInterval * (sw.burst - 1) >= sw.cooldown) errors.push(`squadWeapons.${id}: 점사가 발사 간격보다 길다`);
+    num(`squadWeapons.${id}.heatTime`, sw.heatTime, { min: 0 });
+    num(`squadWeapons.${id}.heatSpreadMul`, sw.heatSpreadMul, { gt: 0 });
+  }
+  for (const [k, v] of Object.entries(b.grenade)) num(`grenade.${k}`, v, { gt: 0 });
+  for (const [id, t] of Object.entries(b.weaponTiers)) {
+    for (const k of ['damageMul', 'cooldownMul', 'speedMul'] as const) num(`weaponTiers.${id}.${k}`, t[k], { gt: 0 });
+  }
+  for (const [id, mods] of Object.entries(b.abilities)) {
+    for (const [k, v] of Object.entries(mods)) num(`abilities.${id}.${k}`, v as number, {});
+  }
   return errors;
 }

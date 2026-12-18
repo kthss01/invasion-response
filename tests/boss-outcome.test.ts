@@ -5,7 +5,7 @@ import { damageEnemy } from '../src/simulation/combat';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
-import { quietRun, run } from './helpers';
+import { noFire, quietRun, run, wipe } from './helpers';
 
 const HZ = 60;
 
@@ -72,17 +72,16 @@ describe('승패 (QA-07)', () => {
     expect(s.phase).toBe('ended');
   });
 
-  it('HP 0 이면 패배', () => {
+  it('활동 중인 대원이 없으면(전멸) 패배', () => {
     const s = quietRun();
-    s.player.hp = 0;
+    wipe(s);
     step(s);
     expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
   });
 
   it('360초까지 보스를 처치하지 못하면 패배', () => {
-    const s = quietRun();
-    s.player.hp = 1e9;
-    s.weaponLevels.projectile = 0;
+    const s = quietRun(noFire);
+    s.squad[0].hp = s.squad[0].maxHp = 1e9;
     runTicks(s, 360 * HZ - 1);
     expect(s.outcome).toBeNull();
     runTicks(s, 1);
@@ -95,7 +94,7 @@ describe('승패 (QA-07)', () => {
     s.tick = 300 * HZ - 1;
     step(s);
     damageEnemy(s, s.boss!, 1e9);
-    s.player.hp = 0;
+    wipe(s);
     checkOutcome(s);
     expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
   });
@@ -112,7 +111,7 @@ describe('승패 (QA-07)', () => {
 
   it('종료 후에는 진행·레벨업이 일어나지 않고 종료 이벤트는 1회', () => {
     const s = quietRun();
-    s.player.hp = 0;
+    wipe(s);
     step(s);
     s.pendingLevelUps = 2;
     const t = s.tick;
@@ -183,7 +182,8 @@ describe('전체 런 통합 (QA-05, QA-08)', () => {
     expect(fresh.kills).toBe(0);
     expect(fresh.enemies.length).toBe(0);
     expect(fresh.gems.length).toBe(0);
-    expect(fresh.player.hp).toBe(BALANCE.player.maxHp);
+    expect(fresh.player.hp).toBe(4 * BALANCE.squad.defaultHp);
+    expect(fresh.squad.every((m) => m.state === 'active' && m.hp === m.maxHp && m.kills === 0)).toBe(true);
     expect(fresh.weaponLevels).toEqual({ projectile: 1, orbit: 0, pulse: 0 });
     expect(fresh.passiveLevels).toEqual({ speed: 0, maxHp: 0, might: 0 });
     expect(fresh.bossSpawned).toBe(false);

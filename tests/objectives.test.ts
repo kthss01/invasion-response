@@ -1,4 +1,4 @@
-// 작전 목표(생존·회수·포획), 챕터 데이터, 무전, 챕터 1 동치성 검증.
+// 작전 목표(생존·회수·포획), 챕터 데이터, 무전, 분대 기준 상태 해시(결정성 회귀 검사).
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import {
@@ -17,7 +17,7 @@ import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../src/simulation/state';
 import { capturePriorityTarget, findNearestEnemy } from '../src/simulation/weapons';
-import { quietBalance } from './helpers';
+import { noFire, placeSquad, quietBalance, soldier, squadRun, wipe } from './helpers';
 
 const HZ = 60;
 
@@ -30,6 +30,7 @@ function digest(s: RunState): string {
     // v0.1 에 있던 통계 필드만 같은 순서로 직렬화한다(이후 추가된 필드는 아래 동치성 테스트에서 따로 확인).
     JSON.stringify({ damageTaken: s.stats.damageTaken, peakEnemies: s.stats.peakEnemies, spawnSkipped: s.stats.spawnSkipped }),
   ];
+  for (const m of s.squad) parts.push(m.state, m.x, m.y, m.hp, m.kills, m.bleed);
   for (const e of s.enemies) parts.push(e.id, e.kind, e.x, e.y, e.hp);
   for (const g of s.gems) parts.push(g.x, g.y, g.value);
   for (const p of s.projectiles) parts.push(p.x, p.y);
@@ -45,10 +46,7 @@ function digest(s: RunState): string {
 
 /** 정해진 입력 패턴(1.5초마다 우·하·좌·상)과 레벨업 자동 선택으로 진행 */
 function play(s: RunState, seconds: number, opts: { tank?: boolean; strong?: boolean } = {}): RunState {
-  if (opts.tank) {
-    s.player.hp = 1e9;
-    s.player.maxHp = 1e9;
-  }
+  if (opts.tank) tank(s);
   if (opts.strong) {
     s.weaponLevels = { projectile: 3, orbit: 3, pulse: 3 };
     s.passiveLevels = { speed: 3, maxHp: 3, might: 3 };
@@ -60,6 +58,11 @@ function play(s: RunState, seconds: number, opts: { tank?: boolean; strong?: boo
     step(s);
   }
   return s;
+}
+
+/** 모든 대원을 사실상 무적으로 */
+function tank(s: RunState): void {
+  for (const m of s.squad) m.hp = m.maxHp = 1e9;
 }
 
 /** 시험용 챕터: 자동 생성 없는 밸런스와 함께 쓰며, 보스는 기본적으로 끈다 */
@@ -102,15 +105,13 @@ const CAPTURE: CaptureObjectiveDef = {
 };
 
 function recoverRun(seed = 1, extra: Partial<ChapterDef> = {}) {
-  const s = createRunState(seed, quietBalance(), testChapter(RECOVER, extra));
-  s.weaponLevels.projectile = 0;
+  const s = squadRun(quietBalance(noFire), [soldier()], seed, testChapter(RECOVER, extra)); // 대원 1명: 경계 판정을 분대 중심과 같게
   return { s, obj: s.objective as RecoverObjectiveState };
 }
 
 function captureRun(seed = 1, extra: Partial<ChapterDef> = {}) {
-  const s = createRunState(seed, quietBalance(), testChapter(CAPTURE, extra));
-  s.weaponLevels.projectile = 0; // 자동 공격이 대상을 멋대로 제압하지 않도록 끈다
-  s.player.hp = s.player.maxHp = 1e9;
+  const s = squadRun(quietBalance(noFire), [soldier()], seed, testChapter(CAPTURE, extra)); // 대원 1명. 자동 공격이 대상을 멋대로 제압하지 않도록 끈다
+  tank(s);
   return { s, obj: s.objective as CaptureObjectiveState };
 }
 
@@ -154,14 +155,17 @@ describe('챕터 데이터', () => {
   });
 });
 
-describe('챕터 1 동치성 (현행 v0.1)', () => {
-  // 기준값은 챕터 기능을 넣기 전 코드(552e344)에서 같은 시나리오로 계산했다.
-  const GOLDEN: [number, number, { tank?: boolean; strong?: boolean }, string, number, string][] = [
-    [1, 90, {}, 'ab718c4a:155', 2439, 'death'],
-    [42, 200, {}, 'c1078d8c:168', 3194, 'death'],
-    [3, 400, { tank: true }, '837bc3de:486', 21600, 'timeout'],
-    [5, 400, { tank: true, strong: true }, '316268f4:878', 21600, 'timeout'],
+describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', () => {
+  // v0.1 단일 요원 상태 해시 동치성은 분대 전환 결정(docs/decisions/2026-12-18-squad-system.md)으로 폐기했다.
+  // 아래 값은 분대 시뮬레이션의 결정성 회귀 검사용 새 기준값이다(근거: docs/worklogs 분대 작업 일지).
+  // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
+  const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
+    ['ch1', 1, 90, {}, '46b90234:258', 5400],
+    ['ch1', 5, 400, { tank: true, strong: true }, '1930ec45:504', 21449],
+    ['ch2', 7, 120, { tank: true }, 'a1313661:303', 7200],
+    ['ch3', 11, 200, { tank: true }, '4d379a55:450', 12000],
   ];
+  const BY_ID: Record<string, ChapterDef> = { ch1: CHAPTERS[0], ch2: CHAPTERS[1], ch3: CHAPTERS[2] };
 
   it('챕터를 생략하면 덮어쓰기 없이 원본 밸런스 객체를 그대로 쓴다', () => {
     expect(resolveChapterBalance(BALANCE, CHAPTERS[0])).toBe(BALANCE);
@@ -171,16 +175,12 @@ describe('챕터 1 동치성 (현행 v0.1)', () => {
     expect(s.objective).toEqual({ kind: 'survive' });
   });
 
-  it.each(GOLDEN)('시드 %i, %i초: 변경 전과 같은 상태 해시', (seed, sec, opts, hash, tick, reason) => {
-    const a = play(createRunState(seed), sec, opts);
-    const b = play(createRunState(seed, BALANCE, CHAPTERS[0]), sec, opts);
-    expect(a.tick).toBe(tick);
-    expect(a.outcome?.reason).toBe(reason);
-    expect(digest(a)).toBe(hash);
-    expect(digest(b)).toBe(hash);
-    // 챕터 1에는 원거리 개체가 없다.
-    expect(a.enemyShots.length + a.stats.enemyShotsSkipped).toBe(0);
-    expect(a.enemies.some((e) => e.ranged)).toBe(false);
+  it.each(GOLDEN)('%s 시드 %i, %i초: 기준 해시', (id, seed, sec, opts, hash, tick) => {
+    const a = play(createRunState(seed, BALANCE, BY_ID[id]), sec, opts);
+    const b = play(createRunState(seed, BALANCE, BY_ID[id]), sec, opts);
+    expect(digest(a)).toBe(digest(b));
+    expect([digest(a), a.tick]).toEqual([hash, tick]);
+    if (id === 'ch1') expect(a.enemies.some((e) => e.ranged)).toBe(false); // 챕터 1에는 원거리 개체가 없다
   }, 30000);
 
   it('목표 RNG 는 전투 RNG 와 분리되어 회수 배치가 적 생성 난수열을 흔들지 않는다', () => {
@@ -188,26 +188,11 @@ describe('챕터 1 동치성 (현행 v0.1)', () => {
     const b = createRunState(7, BALANCE, CHAPTERS[1]);
     expect(b.rng.next()).toBe(a.rng.next());
   });
-});
-
-describe('지휘 개체 우선 조준 — 챕터 1·2 불변', () => {
-  // 챕터 2 기준값은 우선 조준을 넣기 전 코드(d69fa29)에서 같은 시나리오로 계산했다.
-  // 챕터 1은 위 동치성 기준값(552e344)이 그대로 통과하는 것으로 확인한다.
-  const GOLDEN_CH2: [number, number, string, number][] = [
-    [7, 120, '97446814:556', 7200],
-    [11, 200, '2e4d6057:735', 12000],
-  ];
-
-  it.each(GOLDEN_CH2)('챕터 2 시드 %i, %i초: 변경 전과 같은 상태 해시', (seed, sec, hash, tick) => {
-    const s = play(createRunState(seed, BALANCE, CHAPTERS[1]), sec, { tank: true });
-    expect(s.tick).toBe(tick);
-    expect(digest(s)).toBe(hash);
-  }, 30000);
 
   it('포획 목표가 없는 챕터에서는 매 틱 우선 대상이 없다', () => {
     for (const ch of [CHAPTERS[0], CHAPTERS[1]]) {
       const s = createRunState(3, BALANCE, ch);
-      s.player.hp = s.player.maxHp = 1e9;
+      tank(s);
       for (let i = 0; i < 60 * HZ; i++) {
         if (s.phase === 'levelup') chooseUpgrade(s, 0);
         step(s);
@@ -218,7 +203,7 @@ describe('지휘 개체 우선 조준 — 챕터 1·2 불변', () => {
 
   it('챕터 3도 지휘 개체 등장 전에는 우선 대상이 없다', () => {
     const s = createRunState(3, BALANCE, CHAPTERS[2]);
-    s.player.hp = s.player.maxHp = 1e9;
+    tank(s);
     const obj = s.objective as CaptureObjectiveState;
     while (!obj.target) {
       expect(capturePriorityTarget(s)).toBeNull();
@@ -231,7 +216,7 @@ describe('지휘 개체 우선 조준 — 챕터 1·2 불변', () => {
 describe('무전', () => {
   it('정해진 시각의 틱에 한 번씩 송신된다', () => {
     const s = createRunState(1, quietBalance());
-    s.player.hp = s.player.maxHp = 1e9;
+    tank(s);
     step(s);
     expect(s.radio.log).toEqual([{ tick: 1, text: CHAPTERS[0].radio[0].text }]);
     expect(s.events.filter((e) => e.type === 'radio').length).toBe(1);
@@ -254,7 +239,7 @@ describe('무전', () => {
 describe('보스 사용 여부·시각', () => {
   it('보스를 끈 챕터는 기본 보스 시각이 지나도 보스가 없다', () => {
     const s = createRunState(1, quietBalance(), testChapter({ kind: 'survive' }, { timeLimit: 400 }));
-    s.player.hp = s.player.maxHp = 1e9;
+    tank(s);
     s.tick = 300 * HZ - 1;
     step(s);
     step(s);
@@ -263,7 +248,7 @@ describe('보스 사용 여부·시각', () => {
 
   it('보스 시각을 덮어쓰면 그 틱에 등장한다', () => {
     const s = createRunState(1, quietBalance(), testChapter({ kind: 'survive' }, { boss: { enabled: true, time: 30 } }));
-    s.player.hp = s.player.maxHp = 1e9;
+    tank(s);
     while (s.tick < 30 * HZ - 1) step(s);
     expect(s.bossSpawned).toBe(false);
     step(s);
@@ -293,22 +278,19 @@ describe('회수 목표', () => {
   it('잔해를 모두 줍고 후송 지점에 들어가면 승리한다', () => {
     const { s, obj } = recoverRun(3);
     // 잔해를 모두 줍기 전에는 후송 지점에 있어도 승리하지 않는다.
-    s.player.x = obj.extraction.x;
-    s.player.y = obj.extraction.y;
+    placeSquad(s, obj.extraction.x, obj.extraction.y);
     step(s);
     expect(obj.extractionOpen).toBe(false);
     expect(s.outcome).toBeNull();
     for (const [i, d] of obj.debris.entries()) {
-      s.player.x = d.x;
-      s.player.y = d.y;
+      placeSquad(s, d.x, d.y);
       step(s);
       expect(obj.collected).toBe(i + 1);
     }
     expect(obj.extractionOpen).toBe(true);
     expect(s.events.some((e) => e.type === 'extractionOpen')).toBe(true);
     expect(s.outcome).toBeNull();
-    s.player.x = obj.extraction.x + obj.extraction.radius; // 경계 포함
-    s.player.y = obj.extraction.y;
+    placeSquad(s, obj.extraction.x + obj.extraction.radius, obj.extraction.y); // 경계 포함
     step(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
     expect(s.phase).toBe('ended');
@@ -317,12 +299,10 @@ describe('회수 목표', () => {
   it('후송기 도착 시각 전에는 잔해를 다 모아도 열리지 않는다', () => {
     const s = createRunState(1, quietBalance(), testChapter({ ...RECOVER, extractionOpenTime: 10 }));
     const obj = s.objective as RecoverObjectiveState;
-    s.player.hp = s.player.maxHp = 1e9;
-    s.weaponLevels.projectile = 0;
+    tank(s);
     for (const d of obj.debris) d.collected = true;
     obj.collected = obj.debris.length;
-    s.player.x = obj.extraction.x;
-    s.player.y = obj.extraction.y;
+    placeSquad(s, obj.extraction.x, obj.extraction.y);
     while (s.tick < 10 * HZ - 1) step(s);
     expect(obj.extractionOpen).toBe(false);
     expect(s.outcome).toBeNull();
@@ -337,10 +317,10 @@ describe('회수 목표', () => {
       { x: 100, y: 0, collected: false },
       { x: -100, y: 0, collected: false },
     ];
-    s.player.x = 60 - 1e-6; // 40 + ε → 못 주움
+    placeSquad(s, 60 - 1e-6, s.player.y); // 40 + ε → 못 주움
     step(s);
     expect(obj.collected).toBe(0);
-    s.player.x = 60; // 정확히 40
+    placeSquad(s, 60, s.player.y); // 정확히 40
     step(s);
     expect(obj.collected).toBe(1);
     expect(obj.debris[0].collected).toBe(true);
@@ -365,8 +345,7 @@ describe('회수 목표', () => {
     const { s, obj } = recoverRun();
     for (const d of obj.debris) d.collected = true;
     obj.collected = obj.debris.length;
-    s.player.x = obj.extraction.x;
-    s.player.y = obj.extraction.y;
+    placeSquad(s, obj.extraction.x, obj.extraction.y);
     s.tick = limit - 1;
     step(s);
     expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
@@ -376,7 +355,7 @@ describe('회수 목표', () => {
     const { s, obj } = recoverRun();
     obj.debris = [{ x: 0, y: 0, collected: false }];
     obj.extraction = { x: 0, y: 0, radius: 90 };
-    s.player.hp = 0;
+    wipe(s);
     step(s);
     expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
   });
@@ -428,8 +407,7 @@ describe('포획 목표', () => {
     expect(damageEnemy(s, t, 50)).toBe(false);
     expect(t.hp).toBe(1);
     // 플레이어와 겹쳐도 피해가 없고 제자리에 남는다.
-    s.player.x = t.x;
-    s.player.y = t.y;
+    placeSquad(s, t.x, t.y);
     const { x, y } = t;
     const hp = s.player.hp;
     for (let i = 0; i < 30; i++) step(s);
@@ -442,8 +420,7 @@ describe('포획 목표', () => {
     const { s, obj } = captureRun();
     const t = spawnTarget(s, obj);
     t.speed = 0;
-    s.player.x = t.x;
-    s.player.y = t.y;
+    placeSquad(s, t.x, t.y);
     for (let i = 0; i < 10 * HZ; i++) step(s);
     expect(obj.holdTicks).toBe(0);
     expect(s.outcome).toBeNull();
@@ -455,14 +432,13 @@ describe('포획 목표', () => {
     damageEnemy(s, t, 1e9);
     t.x = 0;
     t.y = 0;
-    s.player.x = 80; // 경계 포함
-    s.player.y = 0;
+    placeSquad(s, 80, 0); // 경계 포함
     for (let i = 0; i < 150; i++) step(s);
     expect(obj.holdTicks).toBe(150);
-    s.player.x = 80 + 1e-6; // 반경 밖
+    placeSquad(s, 80 + 1e-6, s.player.y); // 반경 밖
     for (let i = 0; i < 100; i++) step(s);
     expect(obj.holdTicks).toBe(150);
-    s.player.x = 0;
+    placeSquad(s, 0, s.player.y);
     for (let i = 0; i < 149; i++) step(s);
     expect(s.outcome).toBeNull();
     step(s);

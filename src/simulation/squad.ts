@@ -1,0 +1,337 @@
+// 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 지원병 안정화.
+// 설계: docs/design/02-squad-system.md 2·3·6절. 수치는 balance.squad·classes·abilities [잠정].
+import { findItem } from '../content/items';
+import type { SoldierMods } from '../content/balance';
+import { clamp, distSq } from '../core/math';
+import type { DeployedSoldier } from '../squad/contract';
+import type { RunState, Soldier } from './state';
+
+const BASE_MODS: SoldierMods = {
+  damageMul: 1,
+  cooldownMul: 1,
+  rangeMul: 1,
+  spreadMul: 1,
+  coneMul: 1,
+  pellets: 0,
+  pierce: 0,
+  shots: 0,
+  aim: 0,
+  maxHp: 0,
+  damageReduction: 0,
+  invulnMul: 1,
+  rocketRadiusMul: 1,
+  rockets: 0,
+  healMul: 1,
+  healIntervalMul: 1,
+  stabilizeReachMul: 1,
+  carrySlowMul: 1,
+  speedBonus: 0,
+  eliteDamageMul: 1,
+  killReload: 0,
+};
+
+/** 곱셈 항목 (나머지는 덧셈) */
+const MUL_KEYS = new Set<keyof SoldierMods>([
+  'damageMul',
+  'cooldownMul',
+  'rangeMul',
+  'spreadMul',
+  'coneMul',
+  'invulnMul',
+  'rocketRadiusMul',
+  'healMul',
+  'healIntervalMul',
+  'stabilizeReachMul',
+  'carrySlowMul',
+  'eliteDamageMul',
+]);
+
+/** 능력 효과를 합친다. 모르는 능력 ID 는 무시한다(후속 구현). */
+export function computeMods(state: RunState, abilities: readonly string[]): SoldierMods {
+  const mods: SoldierMods = { ...BASE_MODS };
+  for (const id of abilities) {
+    const eff = state.balance.abilities[id];
+    if (!eff) continue;
+    for (const k of Object.keys(eff) as (keyof SoldierMods)[]) {
+      const v = eff[k] ?? 0;
+      mods[k] = MUL_KEYS.has(k) ? mods[k] * v : mods[k] + v;
+    }
+  }
+  mods.damageReduction = clamp(mods.damageReduction, 0, 0.8);
+  mods.killReload = clamp(mods.killReload, 0, 1);
+  return mods;
+}
+
+/** 방어구·소형 장비 효과 합 (items.ts). 모르는 장비 ID 는 무시한다. */
+function gearEffects(d: DeployedSoldier) {
+  const out = { maxHp: 0, damageReduction: 0, aim: 0, rangeMul: 1, mobility: 0, uses: {} as Record<string, number> };
+  for (const id of [d.loadout.armor, ...d.loadout.items]) {
+    const e = findItem(id)?.effect;
+    if (!e) continue;
+    out.maxHp += e.maxHp ?? 0;
+    out.damageReduction += e.damageReduction ?? 0;
+    out.aim += e.aim ?? 0;
+    out.rangeMul *= e.rangeMul ?? 1;
+    out.mobility += e.mobility ?? 0;
+    if (e.uses) out.uses[id] = (out.uses[id] ?? 0) + e.uses;
+  }
+  return out;
+}
+
+/** 출격 대원 → 런 대원 */
+export function createSoldier(state: RunState, d: DeployedSoldier, index: number): Soldier {
+  const b = state.balance;
+  const cls = b.classes[d.classId];
+  const mods = computeMods(state, d.abilities);
+  const gear = gearEffects(d);
+  // 방어(%)와 방어구 피해 감소는 능력 피해 감소와 합산한다.
+  mods.damageReduction = clamp(mods.damageReduction + d.defense / 100 + gear.damageReduction, 0, 0.8);
+  mods.rangeMul *= gear.rangeMul;
+  const maxHp = Math.max(1, d.maxHp + mods.maxHp + gear.maxHp);
+  // 출혈 시간: 기본 × 의지 배율 + 캠페인 보정(훈련 과제 "출혈 시간 연장" 등, RunLaunch.campaignMods)
+  const bleedBonus = state.launch.campaignMods?.bleedOutBonusSec ?? 0;
+  const bleedMax = b.squad.bleedTime * Math.max(0.5, 1 + (d.will - 50) * b.squad.bleedPerWill) + bleedBonus;
+  const slot = formationOffset(state, index, state.launch.squad.length);
+  return {
+    index,
+    id: d.id,
+    name: d.name,
+    classId: d.classId,
+    rank: d.rank,
+    aim: clamp(d.aim + mods.aim + gear.aim, 0, 100),
+    abilities: d.abilities.slice(),
+    loadout: { weaponTier: d.loadout.weaponTier, armor: d.loadout.armor, items: d.loadout.items.slice() },
+    x: state.player.x + slot.x,
+    y: state.player.y + slot.y,
+    radius: b.squad.soldierRadius,
+    hp: maxHp,
+    maxHp,
+    mobility: Math.max(1, d.mobility + gear.mobility),
+    will: d.will,
+    invuln: 0,
+    faceX: 1,
+    faceY: 0,
+    state: 'active',
+    bleed: bleedMax,
+    bleedMax,
+    stabilized: false,
+    carrying: -1,
+    carriedBy: -1,
+    weapon: cls.weapon,
+    tier: d.loadout.weaponTier,
+    mods,
+    // 첫 발사를 대원마다 조금씩 엇갈리게 한다(난수 없이 index 기반).
+    fireTimer: index * 0.07,
+    burstLeft: 0,
+    burstTimer: 0,
+    heat: 0,
+    grenadeTimer: 1 + index * 0.25,
+    firedTick: -1,
+    kitTimer: 2 + index * 0.5,
+    itemUses: gear.uses,
+    kills: 0,
+    damageTaken: 0,
+    downedCount: 0,
+    shotsFired: 0,
+    shotsHit: 0,
+  };
+}
+
+/** 대형 슬롯 오프셋: 1명은 중심, 2명 이상은 위쪽부터 시계 방향 원형 (4명 = 마름모, 5~6명 = 오각·육각) */
+export function formationOffset(state: RunState, slot: number, count: number): { x: number; y: number } {
+  if (count <= 1) return { x: 0, y: 0 };
+  const r = state.balance.squad.formationSpacing * (count <= 4 ? 1 : 1.2);
+  const a = -Math.PI / 2 + (slot * Math.PI * 2) / count;
+  return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+}
+
+export function isActive(s: Soldier): boolean {
+  return s.state === 'active';
+}
+
+export function activeCount(state: RunState): number {
+  let n = 0;
+  for (const s of state.squad) if (s.state === 'active') n++;
+  return n;
+}
+
+/** (x, y)에서 가장 가까운 활동 중 대원. 동률이면 index 가 작은 대원. 없으면 null */
+export function nearestActiveSoldier(state: RunState, x: number, y: number): Soldier | null {
+  let best: Soldier | null = null;
+  let bestSq = Infinity;
+  for (const s of state.squad) {
+    if (s.state !== 'active') continue;
+    const d = distSq(x, y, s.x, s.y);
+    if (d < bestSq) {
+      bestSq = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
+/** 분대 이동 속도: 가장 느린 활동 대원의 기동력 × 이동 강화 × 능력 가산 × (1 − 업은 대원 감속) */
+export function squadSpeed(state: RunState): number {
+  const b = state.balance;
+  let slowest = Infinity;
+  let bonus = 0;
+  let slow = 0;
+  for (const s of state.squad) {
+    if (s.state !== 'active') continue;
+    slowest = Math.min(slowest, s.mobility);
+    bonus += s.mods.speedBonus;
+    if (s.carrying >= 0) slow += b.squad.carrySlow * s.mods.carrySlowMul;
+  }
+  const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
+  const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
+  const mul = Math.max(b.squad.minSpeedMul, (1 + bonus) * (1 - slow));
+  return base * passive * mul;
+}
+
+/**
+ * 분대 이동: 앵커가 입력대로 움직이고, 활동 대원은 대형 슬롯을 따라간다.
+ * 업힌 대원은 업은 대원 위치에, 쓰러진 대원은 제자리에 있다.
+ */
+export function updateSquadMovement(state: RunState, dt: number): void {
+  const p = state.player;
+  const speed = squadSpeed(state);
+  if (state.moveX !== 0 || state.moveY !== 0) {
+    p.x += state.moveX * speed * dt;
+    p.y += state.moveY * speed * dt;
+    p.faceX = state.moveX;
+    p.faceY = state.moveY;
+  }
+  const n = activeCount(state);
+  let slot = 0;
+  const follow = speed * state.balance.squad.followSpeedMul * dt;
+  for (const s of state.squad) {
+    if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
+    if (s.state !== 'active') continue;
+    const off = formationOffset(state, slot++, n);
+    const tx = p.x + off.x;
+    const ty = p.y + off.y;
+    const dx = tx - s.x;
+    const dy = ty - s.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 1e-6) {
+      const stepLen = Math.min(d, follow);
+      s.x += (dx / d) * stepLen;
+      s.y += (dy / d) * stepLen;
+    }
+  }
+  for (const s of state.squad) {
+    if (s.state !== 'carried') continue;
+    const c = state.squad[s.carriedBy];
+    s.x = c.x;
+    s.y = c.y - 6;
+  }
+}
+
+/** 대원 피격. 무적·쓰러짐 중이면 무시. 장비·능력 피해 감소를 반영한다. */
+export function damageSoldier(state: RunState, s: Soldier, amount: number): void {
+  if (amount <= 0 || s.state !== 'active' || s.invuln > 0) return;
+  const dealt = Math.max(1, Math.round(amount * (1 - s.mods.damageReduction)));
+  s.hp = Math.max(0, s.hp - dealt);
+  s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
+  s.damageTaken += dealt;
+  state.stats.damageTaken += dealt;
+  state.events.push({ type: 'soldierHurt', index: s.index, amount: dealt });
+  state.events.push({ type: 'playerHurt', amount: dealt });
+  if (s.hp <= 0) downSoldier(state, s);
+}
+
+/** HP 0 → 쓰러짐. 업고 있던 대원은 그 자리에 떨어지고 남은 출혈 시간부터 다시 흐른다. */
+function downSoldier(state: RunState, s: Soldier): void {
+  s.state = 'downed';
+  s.hp = 0;
+  s.downedCount += 1;
+  s.bleed = s.bleedMax;
+  s.stabilized = false;
+  state.events.push({ type: 'soldierDowned', index: s.index, x: s.x, y: s.y });
+  if (s.carrying >= 0) {
+    const c = state.squad[s.carrying];
+    c.state = 'downed';
+    c.carriedBy = -1;
+    c.x = s.x;
+    c.y = s.y;
+    s.carrying = -1;
+    state.events.push({ type: 'soldierDropped', index: c.index, x: c.x, y: c.y });
+  }
+  useMedkit(state, s);
+}
+
+/** 구급 키트: 활동 중인 대원이 남은 키트가 있으면 쓰러진 대원을 즉시 안정화한다 (index 순서로 먼저 가진 대원) */
+function useMedkit(state: RunState, downed: Soldier): void {
+  for (const s of state.squad) {
+    if (s.state !== 'active' || (s.itemUses.medkit ?? 0) <= 0) continue;
+    s.itemUses.medkit -= 1;
+    stabilize(state, downed);
+    return;
+  }
+}
+
+function stabilize(state: RunState, s: Soldier): void {
+  if (s.stabilized) return;
+  s.stabilized = true;
+  state.events.push({ type: 'soldierStabilized', index: s.index });
+}
+
+/**
+ * 쓰러진 대원 처리: 지원병 안정화 → 업기(닿은 활동 대원 중 가장 가까운 대원) → 출혈 → 전사.
+ * 피해 처리 뒤에 호출한다.
+ */
+export function updateSquadStatus(state: RunState, dt: number): void {
+  const b = state.balance.squad;
+  for (const d of state.squad) {
+    if (d.state !== 'downed') continue;
+    // 지원병 안정화
+    if (!d.stabilized) {
+      for (const s of state.squad) {
+        if (s.state !== 'active' || s.classId !== 'support') continue;
+        const reach = b.stabilizeReach * s.mods.stabilizeReachMul;
+        if (distSq(s.x, s.y, d.x, d.y) <= reach * reach) {
+          stabilize(state, d);
+          break;
+        }
+      }
+    }
+    // 업기: 아무도 업고 있지 않은 활동 대원 중 닿은 가장 가까운 대원
+    let carrier: Soldier | null = null;
+    let bestSq = Infinity;
+    for (const s of state.squad) {
+      if (s.state !== 'active' || s.carrying >= 0) continue;
+      const reach = s.radius + d.radius + b.carryReach;
+      const dd = distSq(s.x, s.y, d.x, d.y);
+      if (dd <= reach * reach && dd < bestSq) {
+        bestSq = dd;
+        carrier = s;
+      }
+    }
+    if (carrier) {
+      carrier.carrying = d.index;
+      d.carriedBy = carrier.index;
+      d.state = 'carried';
+      state.events.push({ type: 'soldierPickedUp', index: d.index, by: carrier.index });
+      continue;
+    }
+    if (d.stabilized) continue;
+    d.bleed = Math.max(0, d.bleed - dt);
+    if (d.bleed <= 0) {
+      d.state = 'dead';
+      state.events.push({ type: 'soldierKilled', index: d.index, x: d.x, y: d.y });
+    }
+  }
+}
+
+/** 앵커의 표시용 HP 합계를 갱신한다 */
+export function syncAnchor(state: RunState): void {
+  let hp = 0;
+  let maxHp = 0;
+  for (const s of state.squad) {
+    if (s.state === 'dead') continue;
+    maxHp += s.maxHp;
+    if (s.state === 'active') hp += s.hp;
+  }
+  state.player.hp = hp;
+  state.player.maxHp = maxHp;
+}

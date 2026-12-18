@@ -8,7 +8,7 @@ import type { CaptureObjectiveState } from '../src/simulation/objectives';
 import { step } from '../src/simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../src/simulation/state';
 import { capturePriorityTarget } from '../src/simulation/weapons';
-import { quietBalance } from './helpers';
+import { noFire, placeSquad, quietBalance, soldier, squadRun } from './helpers';
 
 const HZ = 60;
 
@@ -32,9 +32,8 @@ function chapter(def: CaptureObjectiveDef): ChapterDef {
 }
 
 function setup(def: CaptureObjectiveDef = DEF): { s: RunState; obj: CaptureObjectiveState; t: Enemy } {
-  const s = createRunState(1, quietBalance(), chapter(def));
-  s.weaponLevels.projectile = 0;
-  s.player.hp = s.player.maxHp = 1e9;
+  const s = createRunState(1, quietBalance(noFire), chapter(def));
+  for (const m of s.squad) m.hp = m.maxHp = 1e9;
   const obj = s.objective as CaptureObjectiveState;
   while (!obj.target) step(s);
   return { s, obj, t: obj.target };
@@ -105,9 +104,11 @@ describe('엘리트 호위 소환', () => {
   });
 
   it('일반 적 상한을 넘겨 부르지 않는다', () => {
-    const s = createRunState(1, quietBalance((b) => (b.spawn.maxActive = 2)), chapter(DEF));
-    s.weaponLevels.projectile = 0;
-    s.player.hp = s.player.maxHp = 1e9;
+    const s = createRunState(1, quietBalance((b) => {
+      b.spawn.maxActive = 2;
+      noFire(b);
+    }), chapter(DEF));
+    for (const m of s.squad) m.hp = m.maxHp = 1e9;
     for (let i = 0; i < 6 * HZ; i++) step(s);
     // 엘리트 자신(1) + 소환 1 = 상한 2
     expect(s.enemies.length).toBe(2);
@@ -143,28 +144,31 @@ describe('챕터 3 데이터', () => {
   });
 });
 
-describe('지휘 개체 우선 조준 (사용자 결정 2026-12-18)', () => {
-  const RANGE = BALANCE.weapons.projectile.range;
+describe('저격병의 지휘 개체 우선 조준 (사용자 결정 2026-12-18을 분대 전환 후 저격병 규칙으로 이어 감)', () => {
+  const RANGE = BALANCE.squadWeapons.sniperRifle.range;
   // 소환·보호막 없이 위치가 고정된 지휘 개체로 조준 대상만 본다.
   const AIM_DEF: CaptureObjectiveDef = { ...DEF, shield: undefined, summon: undefined };
 
-  /** 지휘 개체를 플레이어 왼쪽 dist 에, 호위 1기를 오른쪽 60 에 둔다. 호위가 항상 더 가깝다. */
-  function aimSetup(dist: number): { s: RunState; t: Enemy; escort: Enemy; obj: CaptureObjectiveState } {
-    const { s, obj, t } = setup(AIM_DEF);
+  /** 대원 1명(병과 지정)을 두고, 지휘 개체를 왼쪽 dist 에, 호위 1기를 오른쪽 60 에 둔다. 호위가 항상 더 가깝다. */
+  function aimSetup(dist: number, classId: 'sniper' | 'rookie' = 'sniper'): { s: RunState; t: Enemy; escort: Enemy; obj: CaptureObjectiveState } {
+    const s = squadRun(quietBalance(), [soldier({ classId })], 1, chapter(AIM_DEF));
+    s.squad[0].hp = s.squad[0].maxHp = 1e9;
+    const obj = s.objective as CaptureObjectiveState;
+    while (!obj.target) step(s);
+    const t = obj.target;
     for (const e of s.enemies) if (e !== t) e.alive = false;
-    s.player.x = t.x + dist;
-    s.player.y = t.y;
+    placeSquad(s, t.x + dist, t.y);
     const escort = createEnemy(s, 'brute', s.player.x + 60, s.player.y);
     escort.speed = 0;
-    s.weaponLevels.projectile = 1;
-    s.weaponTimers.projectile = 0;
+    escort.hp = escort.maxHp = 1e9;
+    s.squad[0].fireTimer = 0;
     s.projectiles.length = 0;
     return { s, t, escort, obj };
   }
 
   /** 다음 발사 한 번의 진행 방향 x 부호 (-1: 지휘 개체 쪽, +1: 호위 쪽) */
   function nextShotDirX(s: RunState): number {
-    for (let i = 0; i < HZ * 2; i++) {
+    for (let i = 0; i < HZ * 3; i++) {
       const before = s.projectiles.length;
       step(s);
       if (s.projectiles.length > before) return Math.sign(s.projectiles[s.projectiles.length - 1].vx);
@@ -193,9 +197,9 @@ describe('지휘 개체 우선 조준 (사용자 결정 2026-12-18)', () => {
     expect(nextShotDirX(s)).toBe(1);
   });
 
-  it('펄스 소총이 없으면 우선 대상도 없다 (다른 무기는 대상 선택을 바꾸지 않는다)', () => {
-    const { s } = aimSetup(RANGE - 50);
-    s.weaponLevels.projectile = 0;
+  it('저격병이 아니면 우선 조준하지 않는다', () => {
+    const { s } = aimSetup(150, 'rookie');
     expect(capturePriorityTarget(s)).toBeNull();
+    expect(nextShotDirX(s)).toBe(1);
   });
 });

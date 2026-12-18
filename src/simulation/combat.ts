@@ -9,9 +9,10 @@ export function scaledDamage(state: RunState, base: number): number {
 
 /**
  * 적에게 피해를 준다. 이미 죽은 적은 무시하므로 같은 적이 두 번 사망 처리되지 않는다.
+ * @param owner 피해를 준 대원 index (처치 기록·처치 시 재장전 능력). 분대 장치 피해는 -1
  * @returns 이번 피해로 적이 사망했는지 여부
  */
-export function damageEnemy(state: RunState, enemy: Enemy, amount: number): boolean {
+export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner = -1): boolean {
   if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
   // 엘리트 보호막이 먼저 흡수하고, 남은 피해만 HP 로 넘어간다.
   let hpDamage = amount;
@@ -42,6 +43,11 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number): bool
   enemy.alive = false;
   enemy.hp = 0;
   state.kills += 1;
+  const killer = owner >= 0 ? state.squad[owner] : undefined;
+  if (killer) {
+    killer.kills += 1;
+    if (killer.mods.killReload > 0) killer.fireTimer *= 1 - killer.mods.killReload;
+  }
   state.events.push({ type: 'enemyKilled', kind: enemy.kind, x: enemy.x, y: enemy.y });
   if (enemy.kind === 'boss') {
     state.bossDefeated = true;
@@ -49,14 +55,4 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number): bool
     state.gems.push({ x: enemy.x, y: enemy.y, value: enemy.xp, alive: true });
   }
   return true;
-}
-
-/** 플레이어 접촉 피해. 무적 중이면 무시한다. */
-export function damagePlayer(state: RunState, amount: number): void {
-  const p = state.player;
-  if (amount <= 0 || p.invuln > 0 || p.hp <= 0) return;
-  p.hp = Math.max(0, p.hp - amount);
-  p.invuln = state.balance.player.invulnTime;
-  state.stats.damageTaken += amount;
-  state.events.push({ type: 'playerHurt', amount });
 }

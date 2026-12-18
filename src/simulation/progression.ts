@@ -1,6 +1,7 @@
 // XP 수거, 레벨업 큐, 강화 선택지 생성과 적용.
 import { xpToNext, type UpgradeId, type WeaponId, type PassiveId } from '../content/balance';
 import { distSq } from '../core/math';
+import { nearestActiveSoldier } from './squad';
 import type { RunState } from './state';
 
 export const ALL_UPGRADES: readonly UpgradeId[] = ['projectile', 'orbit', 'pulse', 'speed', 'maxHp', 'might'];
@@ -37,14 +38,15 @@ export function addXp(state: RunState, amount: number): void {
   }
 }
 
-/** 자석 반경 안의 XP 를 플레이어 쪽으로 끌어온다. */
+/** 자석 반경 안의 XP 를 가장 가까운 활동 중 대원 쪽으로 끌어온다. */
 export function attractGems(state: RunState, dt: number): void {
   const { magnetRadius, magnetSpeed } = state.balance.player;
   if (magnetRadius <= 0 || magnetSpeed <= 0) return;
-  const p = state.player;
   const mSq = magnetRadius * magnetRadius;
   for (const g of state.gems) {
     if (!g.alive) continue;
+    const p = nearestActiveSoldier(state, g.x, g.y);
+    if (!p) return;
     const dx = p.x - g.x;
     const dy = p.y - g.y;
     const dSq = dx * dx + dy * dy;
@@ -57,17 +59,17 @@ export function attractGems(state: RunState, dt: number): void {
 }
 
 /**
- * 수거 범위 안의 XP 아이템을 획득한다.
+ * 활동 중인 대원 누구든 수거 범위 안이면 XP 아이템을 획득한다(분대 공용 XP).
  * @param limit 이번 틱 시작 시점에 존재하던 아이템 수. 같은 틱에 새로 떨어진 아이템은 다음 틱부터 수거한다.
  */
 export function collectGems(state: RunState, limit: number): void {
-  const p = state.player;
   const r = state.balance.player.pickupRadius;
   const rSq = r * r;
   for (let i = 0; i < limit && i < state.gems.length; i++) {
     const g = state.gems[i];
     if (!g.alive) continue;
-    if (distSq(p.x, p.y, g.x, g.y) <= rSq) {
+    const p = nearestActiveSoldier(state, g.x, g.y);
+    if (p && distSq(p.x, p.y, g.x, g.y) <= rSq) {
       g.alive = false;
       state.events.push({ type: 'xpPicked', value: g.value });
       addXp(state, g.value);
@@ -83,12 +85,17 @@ export function openLevelUpIfPending(state: RunState): void {
   if (state.phase !== 'playing' || state.pendingLevelUps <= 0) return;
   const candidates = availableUpgrades(state);
   if (candidates.length === 0) {
+    // 활동 중인 대원 모두를 회복한다.
     const heal = state.balance.levelUp.fallbackHeal;
-    const p = state.player;
     while (state.pendingLevelUps > 0) {
-      const before = p.hp;
-      p.hp = Math.min(p.maxHp, p.hp + heal);
-      state.events.push({ type: 'fallbackHeal', amount: p.hp - before });
+      let total = 0;
+      for (const s of state.squad) {
+        if (s.state !== 'active') continue;
+        const before = s.hp;
+        s.hp = Math.min(s.maxHp, s.hp + heal);
+        total += s.hp - before;
+      }
+      state.events.push({ type: 'fallbackHeal', amount: total });
       state.pendingLevelUps -= 1;
     }
     return;
@@ -107,9 +114,13 @@ export function applyUpgrade(state: RunState, id: UpgradeId): void {
   }
   state.passiveLevels[id as PassiveId] += 1;
   if (id === 'maxHp') {
+    // 살아 있는 모든 대원의 최대 HP, 활동 중인 대원의 현재 HP 증가
     const add = state.balance.passives.maxHp.perLevel;
-    state.player.maxHp += add;
-    state.player.hp = Math.min(state.player.maxHp, state.player.hp + add);
+    for (const s of state.squad) {
+      if (s.state === 'dead') continue;
+      s.maxHp += add;
+      if (s.state === 'active') s.hp = Math.min(s.maxHp, s.hp + add);
+    }
   }
   // speed, might 는 사용 시점에 레벨로 계산한다.
 }

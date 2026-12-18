@@ -31,7 +31,7 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(2300);
 const t1 = await timerText();
 check('시작 후 HUD 타이머 진행', t1 === '0:02' || t1 === '0:03', `timer=${t1}`);
-check('HUD HP 표시', /HP 100 \/ 100/.test(await page.locator('.bar.hp .label').textContent()));
+check('HUD HP 표시', /HP 400 \/ 400/.test(await page.locator('.bar.hp .label').textContent()));
 await page.keyboard.down('KeyD');
 await page.waitForTimeout(600);
 await page.keyboard.up('KeyD');

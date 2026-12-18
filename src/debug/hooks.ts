@@ -6,6 +6,7 @@ import { chooseUpgrade } from '../simulation/progression';
 import type { EnemyKind } from '../content/balance';
 import { CHAPTERS, findChapter } from '../content/chapters';
 import { step } from '../simulation/simulation';
+import { damageSoldier, syncAnchor } from '../simulation/squad';
 import type { RunState } from '../simulation/state';
 
 /** 목표 상태 요약 (엔티티 참조를 직렬화 가능한 값으로 바꾼다) */
@@ -24,6 +25,36 @@ function objectiveSummary(s: RunState) {
 export function installDebugHooks(app: App): void {
   const hooks = {
     app,
+    /** 모든 대원 HP 를 hp 로 (기본: 사실상 무적). 분대 HP 합계 표시도 갱신한다. */
+    tank(hp = 1e9): void {
+      const s = app.state;
+      if (!s) return;
+      for (const m of s.squad) if (m.state === 'active') m.hp = m.maxHp = hp;
+      syncAnchor(s);
+    },
+    /** 활동 중인 대원을 모두 쓰러뜨린다 (전멸). 다음 스텝에서 패배로 판정된다. */
+    wipe(): void {
+      const s = app.state;
+      if (!s) return;
+      for (const m of s.squad) {
+        if (m.state !== 'active') continue;
+        m.invuln = 0;
+        damageSoldier(s, m, 1e12);
+      }
+    },
+    /** 분대 중심과 대원들을 (x, y) 대형 위치로 즉시 옮긴다 */
+    moveSquad(x: number, y: number): void {
+      const s = app.state;
+      if (!s) return;
+      const dx = x - s.player.x;
+      const dy = y - s.player.y;
+      s.player.x = x;
+      s.player.y = y;
+      for (const m of s.squad) {
+        m.x += dx;
+        m.y += dy;
+      }
+    },
     /**
      * 지정 챕터로 작전 런을 바로 시작한다(브리핑 생략, 결과는 디브리핑).
      * id 는 챕터 id(예: 'ch2-crash-site') 또는 번호(2). 알 수 없으면 false.
@@ -64,7 +95,7 @@ export function installDebugHooks(app: App): void {
       if (!s) return;
       s.balance = structuredClone(s.balance); // 공유 밸런스 데이터를 변경하지 않도록 복사
       for (const seg of s.balance.spawn.schedule) seg.rate = 0;
-      s.player.hp = s.player.maxHp = 1e12;
+      for (const m of s.squad) m.hp = m.maxHp = 1e12;
       s.weaponLevels = { projectile: 3, orbit: 3, pulse: 3 };
       s.passiveLevels = { speed: 3, maxHp: 3, might: 3 };
       const kinds: EnemyKind[] = ['chaser', 'runner', 'brute'];
@@ -111,7 +142,8 @@ export function installDebugHooks(app: App): void {
     async squadPreview(on = true): Promise<void> {
       const m = await import('../presentation/squadPreview');
       const p = app.state?.player;
-      app.renderer.setSquad(on && p ? m.buildSquadPreview(p.x, p.y) : null);
+      // 끄면 실제 분대 표시로 돌아간다 (작업 A 연결 후)
+      app.squadPreview = on && p ? m.buildSquadPreview(p.x, p.y) : null;
     },
     /** 기지 화면을 목업 캠페인으로 띄운다 (작업 C 검증용, window.__slBase 에 핸들) */
     async baseMock(): Promise<void> {
@@ -172,6 +204,7 @@ export function installDebugHooks(app: App): void {
         chapter: s.chapter.id,
         objective: objectiveSummary(s),
         radio: s.radio.log.map((m) => m.text),
+        squad: s.squad.map((m) => ({ id: m.id, classId: m.classId, state: m.state, hp: m.hp, maxHp: m.maxHp, kills: m.kills, carrying: m.carrying })),
       };
     },
   };
