@@ -1,0 +1,52 @@
+// 키보드 입력 수집. 이동 키는 누름 상태로, 그 외 동작 키는 keydown 이벤트로 전달한다.
+
+const MOVE_KEYS: Record<string, [number, number]> = {
+  KeyW: [0, -1],
+  ArrowUp: [0, -1],
+  KeyS: [0, 1],
+  ArrowDown: [0, 1],
+  KeyA: [-1, 0],
+  ArrowLeft: [-1, 0],
+  KeyD: [1, 0],
+  ArrowRight: [1, 0],
+};
+
+export type ActionHandler = (code: string, e: KeyboardEvent) => void;
+
+export class Input {
+  private held = new Set<string>();
+  private handler: ActionHandler | null = null;
+
+  constructor(target: Window) {
+    target.addEventListener('keydown', (e) => {
+      if (e.code in MOVE_KEYS || e.code === 'Space') e.preventDefault();
+      if (e.code in MOVE_KEYS) this.held.add(e.code);
+      if (!e.repeat && this.handler) this.handler(e.code, e);
+    });
+    target.addEventListener('keyup', (e) => {
+      this.held.delete(e.code);
+    });
+    // 포커스를 잃으면 눌린 키가 계속 눌린 상태로 남지 않도록 초기화한다.
+    target.addEventListener('blur', () => this.clear());
+  }
+
+  onAction(handler: ActionHandler): void {
+    this.handler = handler;
+  }
+
+  clear(): void {
+    this.held.clear();
+  }
+
+  /** 정규화 전 이동 벡터. 반대 방향 키를 동시에 누르면 상쇄된다. */
+  moveVector(): { x: number; y: number } {
+    let x = 0;
+    let y = 0;
+    for (const code of this.held) {
+      const v = MOVE_KEYS[code];
+      x += v[0];
+      y += v[1];
+    }
+    return { x: Math.sign(x), y: Math.sign(y) };
+  }
+}
