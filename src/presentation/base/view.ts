@@ -1,0 +1,599 @@
+// 기지 화면: "뷰 모델 + 화면 선택 상태 → DOM" 순수 렌더 함수. 상태를 바꾸지 않고, 사용자의 행동은 콜백으로만 알린다.
+// 화면 톤은 현장 작전 단말기(style.css)를 따르고, 기지 전용 배치는 base.css 에 둔다.
+// 원작 UI(기지 단면도, 초상 배치 등)는 모사하지 않는다. XCOM 느낌의 디자인은 후속 단계(분대 설계 11절).
+import {
+  CLASS_NAMES,
+  CLASS_SHORT,
+  DIFFICULTY_NAMES,
+  MATERIAL_NAMES,
+  MISSION_KIND_GOALS,
+  MISSION_KIND_NAMES,
+  RANK_NAMES,
+  WEAPON_TIER_NAMES,
+  weaponName,
+} from '../../content/content';
+import { SQUAD_SIZE, type ClassId, type MissionOffer, type RankIndex, type SoldierRecord, type WeaponTier } from '../../squad/contract';
+import {
+  canAfford,
+  checkLaunch,
+  costEntries,
+  gearAvailable,
+  isDeployable,
+  isOfficer,
+  rankProgress,
+  squadLeaderId,
+  type BaseTab,
+  type BaseUiState,
+  type BaseViewModel,
+  type Cost,
+  type EquipChange,
+  type PromotionView,
+} from './model';
+
+export interface BaseCallbacks {
+  onTab(tab: BaseTab): void;
+  onSelectMission(id: string): void;
+  onSelectSoldier(id: string): void;
+  onSlot(index: number, soldierId: string | null): void;
+  onEquip(soldierId: string, change: EquipChange): void;
+  onPromote(soldierId: string, abilityId: string): void;
+  onRecruit(): void;
+  onCraft(id: string): void;
+  onResearch(id: string): void;
+  onSquadUpgrade(size: number): void;
+  onToggleMemorial(): void;
+  onLaunch(): void;
+  onExit(): void;
+}
+
+export interface BaseRenderOptions {
+  /** 대원 초상(픽셀 스프라이트)을 만드는 함수. 없으면 병과 표식만 표시 */
+  portrait?: (classId: ClassId, tier: WeaponTier) => HTMLElement | null;
+}
+
+export const TAB_ORDER: readonly BaseTab[] = ['hub', 'ops', 'barracks', 'engineering', 'lab', 'training', 'launch'];
+
+export const TAB_NAMES: Record<BaseTab, string> = {
+  hub: '지휘실',
+  ops: '작전실',
+  barracks: '병영',
+  engineering: '정비소',
+  lab: '연구실',
+  training: '장교 훈련소',
+  launch: '출격 준비',
+};
+
+type Attrs = Record<string, string>;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+  attrs?: Attrs,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+function button(label: string, onClick: () => void, className = '', disabled = false): HTMLButtonElement {
+  const b = el('button', className || undefined, label);
+  b.type = 'button';
+  b.disabled = disabled;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function costView(cost: Cost, have?: BaseViewModel['materials']): HTMLElement {
+  const wrap = el('span', 'cost');
+  const entries = costEntries(cost);
+  if (entries.length === 0) wrap.append(el('span', 'chip', '무료'));
+  for (const [m, n] of entries) {
+    const short = have !== undefined && have[m] < n;
+    wrap.append(el('span', `chip mat-${m}${short ? ' short' : ''}`, `${MATERIAL_NAMES[m]} ${n}`));
+  }
+  return wrap;
+}
+
+function classBadge(classId: ClassId): HTMLElement {
+  return el('span', `class-badge cls-${classId}`, CLASS_SHORT[classId], { title: CLASS_NAMES[classId] });
+}
+
+/** 계급장 (자체 표식): 사병은 호박색 줄 1~3개, 장교는 금색 사각 1~4개, 이등병은 빈 줄 */
+function rankBadge(rank: RankIndex): HTMLElement {
+  const officer = isOfficer(rank);
+  const b = el('span', `rank-badge${officer ? ' officer' : ''}`, undefined, { title: RANK_NAMES[rank], 'aria-label': RANK_NAMES[rank] });
+  const n = officer ? rank - 3 : Math.max(1, rank);
+  for (let i = 0; i < n; i++) b.append(el('i', rank === 0 ? 'none' : undefined));
+  return b;
+}
+
+function sectionHead(title: string, sub?: string): HTMLElement {
+  const h = el('div', 'base-head');
+  h.append(el('h2', undefined, title));
+  if (sub) h.append(el('p', 'subtitle', sub));
+  return h;
+}
+
+function difficultyPips(d: 1 | 2 | 3): HTMLElement {
+  const w = el('span', 'pips', undefined, { title: DIFFICULTY_NAMES[d] });
+  for (let i = 1; i <= 3; i++) w.append(el('i', i <= d ? 'on' : undefined));
+  return w;
+}
+
+// ---------- 공통 틀 ----------
+
+/** 기지 화면 전체. 이전 DOM 을 버리고 새로 만든다(메뉴 화면이라 비용이 작다). */
+export function renderBase(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
+  const root = el('div', 'base', undefined, { 'data-tab': ui.tab });
+  root.append(renderTopBar(vm, cb), renderNav(vm, ui, cb));
+  const main = el('main', 'base-main');
+  main.append(renderTab(vm, ui, cb, opts));
+  root.append(main);
+  return root;
+}
+
+function renderTopBar(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
+  const bar = el('header', 'base-top');
+  const name = el('div', 'base-name');
+  name.append(el('span', 'term-label', '■ 기지 단말기'), el('strong', undefined, vm.baseName));
+  const mats = el('div', 'base-mats');
+  for (const m of ['sample', 'alloy', 'core'] as const) {
+    const c = el('span', `mat mat-${m}`);
+    c.append(el('span', 'mat-name', MATERIAL_NAMES[m]), el('b', undefined, String(vm.materials[m])));
+    mats.append(c);
+  }
+  const threat = el('div', 'base-threat', undefined, { title: '위협도: 높을수록 외계체가 거세진다' });
+  threat.append(el('span', 'term-label', `위협도 ${vm.threat} / ${vm.threatMax}`));
+  const meter = el('div', 'threat-meter');
+  for (let i = 0; i < vm.threatMax; i++) meter.append(el('i', i < vm.threat ? (i >= vm.threatMax * 0.7 ? 'on hot' : 'on') : undefined));
+  threat.append(meter);
+  const story = el('span', 'chip goal', vm.storyProgress);
+  bar.append(name, mats, threat, story, button('타이틀로', () => cb.onExit(), 'base-exit'));
+  return bar;
+}
+
+function navBadge(vm: BaseViewModel, tab: BaseTab): string | null {
+  if (tab === 'barracks' && vm.promotions.length > 0) return String(vm.promotions.length);
+  if (tab === 'ops' && vm.missions.length > 0) return String(vm.missions.length);
+  return null;
+}
+
+function renderNav(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
+  const nav = el('nav', 'base-nav');
+  TAB_ORDER.forEach((tab, i) => {
+    const b = button('', () => cb.onTab(tab), `nav-item${ui.tab === tab ? ' active' : ''}`);
+    b.dataset.tab = tab;
+    b.append(el('span', 'nav-key', `${i + 1}`), el('span', 'nav-name', TAB_NAMES[tab]));
+    const badge = navBadge(vm, tab);
+    if (badge) b.append(el('span', 'nav-badge', badge));
+    if (ui.tab === tab) b.setAttribute('aria-current', 'page');
+    nav.append(b);
+  });
+  return nav;
+}
+
+function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+  switch (ui.tab) {
+    case 'hub':
+      return renderHub(vm, ui, cb);
+    case 'ops':
+      return renderOps(vm, ui, cb);
+    case 'barracks':
+      return renderBarracks(vm, ui, cb, opts);
+    case 'engineering':
+      return renderEngineering(vm, cb);
+    case 'lab':
+      return renderLab(vm, cb);
+    case 'training':
+      return renderTraining(vm, cb);
+    case 'launch':
+      return renderLaunch(vm, ui, cb, opts);
+  }
+}
+
+// ---------- 지휘실 ----------
+
+function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
+  const sec = el('section', 'base-section hub');
+  sec.append(sectionHead('지휘실', '기지 상황 요약과 다음 행동'));
+  const grid = el('div', 'hub-grid');
+  const ready = vm.roster.filter(isDeployable).length;
+  const wounded = vm.roster.length - ready;
+  const active = vm.research.find((r) => r.state === 'active');
+  const tiles: [string, string, string, BaseTab][] = [
+    ['작전', `${vm.missions.length}건 대기`, vm.missions.some((m) => m.story) ? '스토리 작전 포함' : '일반 작전만', 'ops'],
+    ['병영', `출격 가능 ${ready}명`, wounded > 0 ? `부상 ${wounded}명` : '부상자 없음', 'barracks'],
+    ['진급', `${vm.promotions.length}명 대기`, vm.promotions.length > 0 ? '능력을 골라 주세요' : '대기 없음', 'barracks'],
+    ['연구', active ? active.name : '진행 없음', active ? `${Math.round((active.progress ?? 0) * 100)}%` : '연구실에서 시작', 'lab'],
+    ['분대', `${vm.squadSize}명 편성`, vm.squadSize < SQUAD_SIZE.max ? `최대 ${SQUAD_SIZE.max}명까지 확장 가능` : '최대 편성', 'training'],
+    ['추모', `${vm.memorial.length}명`, '쓰러진 대원을 기억한다', 'barracks'],
+  ];
+  for (const [title, value, sub, tab] of tiles) {
+    const t = button('', () => cb.onTab(tab), 'hub-tile');
+    t.append(el('span', 'term-label', title), el('strong', undefined, value), el('span', 'hub-sub', sub));
+    grid.append(t);
+  }
+  sec.append(grid);
+  const next = el('div', 'hub-next term-box');
+  const mission = vm.missions.find((m) => m.id === ui.missionId);
+  next.append(el('span', 'term-label', '다음 행동'));
+  next.append(
+    el(
+      'p',
+      undefined,
+      mission
+        ? `선택한 작전 「${mission.title}」 — 출격 준비에서 분대를 확인하고 출격하세요.`
+        : vm.promotions.length > 0
+          ? '진급 대기 대원이 있습니다. 병영에서 능력을 고른 뒤 작전실로 가세요.'
+          : '작전실에서 작전을 고르세요.',
+    ),
+  );
+  next.append(button(mission ? '출격 준비로' : '작전실로', () => cb.onTab(mission ? 'launch' : 'ops'), 'primary'));
+  sec.append(next);
+  return sec;
+}
+
+// ---------- 작전실 ----------
+
+function missionCard(m: MissionOffer, selected: boolean, cb: BaseCallbacks): HTMLElement {
+  const card = button('', () => cb.onSelectMission(m.id), `mission-card${selected ? ' selected' : ''}${m.story ? ' story' : ''}`);
+  card.dataset.mission = m.id;
+  const head = el('div', 'mission-head');
+  head.append(
+    el('span', `chip ${m.story ? 'goal' : ''}`.trim(), m.story ? '스토리' : '일반'),
+    el('span', 'chip', MISSION_KIND_NAMES[m.kind]),
+    difficultyPips(m.difficulty),
+  );
+  card.append(head, el('span', 'mission-title', m.title), el('span', 'mission-region', m.region));
+  card.append(el('span', 'mission-goal', MISSION_KIND_GOALS[m.kind]));
+  const foot = el('div', 'mission-foot');
+  foot.append(el('span', 'term-label', '보상'), costView(m.rewards));
+  card.append(foot);
+  if (!m.story && m.threatOnIgnore > 0) card.append(el('span', 'mission-warn tone-danger', `고르지 않으면 위협도 +${m.threatOnIgnore}`));
+  return card;
+}
+
+function renderOps(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
+  const sec = el('section', 'base-section ops');
+  sec.append(sectionHead('작전실', '일반 작전은 하나만 고를 수 있다. 나머지 지역은 위협도가 오른다.'));
+  const list = el('div', 'mission-list');
+  for (const m of vm.missions) list.append(missionCard(m, m.id === ui.missionId, cb));
+  if (vm.missions.length === 0) list.append(el('p', 'subtitle', '현재 투입 가능한 작전이 없습니다.'));
+  sec.append(list);
+  const go = el('div', 'buttons');
+  go.append(button('출격 준비로', () => cb.onTab('launch'), 'primary', ui.missionId === null));
+  sec.append(go);
+  return sec;
+}
+
+// ---------- 병영 ----------
+
+function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: BaseCallbacks): HTMLElement {
+  const row = button('', () => cb.onSelectSoldier(s.id), `soldier-row${selected ? ' selected' : ''}${isDeployable(s) ? '' : ' wounded'}`);
+  row.dataset.soldier = s.id;
+  const promo = vm.promotions.some((p) => p.soldierId === s.id);
+  row.append(
+    classBadge(s.classId),
+    rankBadge(s.rank),
+    el('span', 'soldier-name', s.name),
+    el('span', 'soldier-rank', RANK_NAMES[s.rank]),
+    el('span', 'soldier-aim', `조준 ${s.aim}`),
+    el('span', `soldier-status ${isDeployable(s) ? 'tone-extract' : 'tone-danger'}`, isDeployable(s) ? '대기' : `부상 ${s.woundMissions}작전`),
+  );
+  row.append(promo ? el('span', 'chip goal', '진급') : el('span'));
+  return row;
+}
+
+function gearName(vm: BaseViewModel, id: string): string {
+  return vm.armors.find((a) => a.id === id)?.name ?? vm.items.find((i) => i.id === id)?.name ?? id;
+}
+
+function promotionPanel(p: PromotionView, s: SoldierRecord, cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'promotion term-box');
+  box.append(el('span', 'term-label', `진급 — ${RANK_NAMES[p.rank]}`));
+  if (p.newClass) box.append(el('p', 'promo-class', `병과 배정: ${CLASS_NAMES[p.newClass]}`));
+  box.append(el('p', 'subtitle', `조준 +${p.aimGain}. 두 능력 중 하나를 고르세요 (되돌릴 수 없음).`));
+  const choices = el('div', 'promo-choices');
+  for (const c of p.choices) {
+    const b = button('', () => cb.onPromote(s.id, c.id), 'promo-choice');
+    b.dataset.ability = c.id;
+    b.append(el('strong', undefined, c.name), el('span', undefined, c.desc));
+    choices.append(b);
+  }
+  box.append(choices);
+  return box;
+}
+
+function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+  const d = el('div', 'soldier-detail panel-lite');
+  const head = el('div', 'detail-head');
+  const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier);
+  if (portrait) head.append(portrait);
+  const title = el('div');
+  title.append(el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`), el('h3', undefined, s.name));
+  head.append(title, classBadge(s.classId));
+  d.append(head);
+  const prog = rankProgress(vm, s);
+  const xp = el('div', 'xp-line');
+  xp.append(el('span', 'term-label', prog.next === null ? '최고 계급' : `경험치 ${s.xp} / ${prog.next}`));
+  const bar = el('div', 'mini-bar');
+  const fill = el('div', 'mini-fill');
+  fill.style.width = `${prog.ratio * 100}%`;
+  bar.append(fill);
+  xp.append(bar);
+  d.append(xp);
+  const stats = el('dl', 'stats compact');
+  const rows: [string, string][] = [
+    ['조준', String(s.aim)],
+    ['작전', String(s.missions)],
+    ['처치', String(s.kills)],
+    ['상태', isDeployable(s) ? '출격 가능' : `부상 (${s.woundMissions}작전 후 복귀)`],
+  ];
+  for (const [k, v] of rows) stats.append(el('dt', undefined, k), el('dd', undefined, v));
+  d.append(stats);
+  const ab = el('div', 'abilities');
+  ab.append(el('span', 'term-label', '능력'));
+  if (s.abilities.length === 0) ab.append(el('p', 'subtitle', '아직 없음'));
+  for (const id of s.abilities) {
+    const a = vm.abilities[id];
+    const item = el('div', 'ability');
+    item.append(el('strong', undefined, a?.name ?? id), el('span', undefined, a?.desc ?? ''));
+    ab.append(item);
+  }
+  d.append(ab);
+  const lo = el('div', 'loadout-view');
+  lo.append(el('span', 'term-label', '장비'));
+  lo.append(el('div', undefined, `주무기: ${weaponName(s.classId, s.loadout.weaponTier)}`));
+  lo.append(el('div', undefined, `방어구: ${gearName(vm, s.loadout.armor)}`));
+  lo.append(el('div', undefined, `소형 장비: ${s.loadout.items.length ? s.loadout.items.map((i) => gearName(vm, i)).join(', ') : '없음'}`));
+  d.append(lo);
+  const p = vm.promotions.find((x) => x.soldierId === s.id);
+  if (p) d.append(promotionPanel(p, s, cb));
+  return d;
+}
+
+function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+  const sec = el('section', 'base-section barracks');
+  sec.append(sectionHead('병영', `명단 ${vm.roster.length}명 · 전사한 대원은 경험치와 계급을 모두 잃는다`));
+  const tools = el('div', 'barracks-tools');
+  const recruit = button('', () => cb.onRecruit(), 'recruit', !canAfford(vm.materials, vm.recruitCost));
+  recruit.append(el('span', undefined, '신병 모집 '), costView(vm.recruitCost, vm.materials));
+  tools.append(recruit, button(ui.showMemorial ? '명단 보기' : `추모 명단 (${vm.memorial.length})`, () => cb.onToggleMemorial(), 'memorial-toggle'));
+  sec.append(tools);
+  if (ui.showMemorial) {
+    const wall = el('div', 'memorial');
+    wall.append(el('span', 'term-label', '■ 추모 명단'));
+    if (vm.memorial.length === 0) wall.append(el('p', 'subtitle', '아직 잃은 대원이 없습니다.'));
+    for (const m of vm.memorial) {
+      const r = el('div', `memorial-row${isOfficer(m.rank) ? ' officer' : ''}`);
+      r.append(
+        classBadge(m.classId),
+        el('strong', undefined, m.name),
+        el('span', undefined, RANK_NAMES[m.rank]),
+        el('span', undefined, `작전 ${m.missions} · 처치 ${m.kills}`),
+        el('span', 'tone-danger', `전사: ${m.lostIn}`),
+        ...(isOfficer(m.rank) ? [el('span', 'chip goal', '장교')] : []),
+      );
+      wall.append(r);
+    }
+    sec.append(wall);
+    return sec;
+  }
+  const split = el('div', 'barracks-split');
+  const list = el('div', 'roster');
+  for (const s of vm.roster) list.append(soldierRow(vm, s, s.id === ui.soldierId, cb));
+  split.append(list);
+  const sel = vm.roster.find((s) => s.id === ui.soldierId) ?? vm.roster[0];
+  if (sel) split.append(soldierDetail(vm, sel, cb, opts));
+  sec.append(split);
+  return sec;
+}
+
+// ---------- 정비소 ----------
+
+function renderEngineering(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
+  const sec = el('section', 'base-section engineering');
+  sec.append(sectionHead('정비소', '장착한 장비는 다른 대원이 쓸 수 없다. 전사하면 장비도 잃는다.'));
+  const inv = el('div', 'inventory');
+  inv.append(el('span', 'term-label', '■ 재고'));
+  for (const g of [...vm.armors, ...vm.items]) {
+    const left = gearAvailable(vm, g.id, null);
+    const r = el('div', 'inv-row');
+    r.append(
+      el('strong', undefined, g.name),
+      el('span', 'subtitle', g.desc),
+      el('span', 'inv-count', g.owned === null ? '기본 지급' : `보유 ${g.owned} · 여유 ${Math.max(0, left)}`),
+    );
+    inv.append(r);
+  }
+  const craft = el('div', 'craft-list');
+  craft.append(el('span', 'term-label', '■ 제작'));
+  for (const c of vm.crafts) {
+    const r = el('div', `craft-row${c.unlocked ? '' : ' locked'}`);
+    r.dataset.craft = c.id;
+    r.append(el('strong', undefined, c.name), el('span', 'subtitle', c.unlocked ? c.desc : '연구 필요'), costView(c.cost, vm.materials));
+    r.append(button('제작', () => cb.onCraft(c.id), '', !c.unlocked || !canAfford(vm.materials, c.cost)));
+    craft.append(r);
+  }
+  const split = el('div', 'eng-split');
+  split.append(inv, craft);
+  sec.append(split);
+  return sec;
+}
+
+// ---------- 연구실 ----------
+
+const RESEARCH_STATE_NAMES = { locked: '잠김', available: '연구 가능', active: '진행 중', done: '완료' } as const;
+
+function renderLab(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
+  const sec = el('section', 'base-section lab');
+  const busy = vm.research.some((r) => r.state === 'active');
+  sec.append(sectionHead('연구실', `해금된 무기 단계: ${vm.unlockedTiers.map((t) => WEAPON_TIER_NAMES[t]).join(' · ')}`));
+  const list = el('div', 'research-list');
+  for (const r of vm.research) {
+    const row = el('div', `research-row state-${r.state}`);
+    row.dataset.research = r.id;
+    const info = el('div');
+    info.append(el('strong', undefined, r.name), el('span', 'subtitle', r.desc));
+    if (r.note) info.append(el('span', 'research-note', r.note));
+    row.append(el('span', `chip ${r.state === 'done' ? 'extract' : r.state === 'active' ? 'shield' : ''}`.trim(), RESEARCH_STATE_NAMES[r.state]), info);
+    if (r.state === 'active') {
+      const bar = el('div', 'mini-bar wide');
+      const fill = el('div', 'mini-fill');
+      fill.style.width = `${(r.progress ?? 0) * 100}%`;
+      bar.append(fill);
+      row.append(bar);
+    } else if (r.state === 'available') {
+      const go = el('div', 'research-go');
+      go.append(costView(r.cost, vm.materials), button('연구 시작', () => cb.onResearch(r.id), '', busy || !canAfford(vm.materials, r.cost)));
+      row.append(go);
+    }
+    list.append(row);
+  }
+  sec.append(list);
+  if (busy) sec.append(el('p', 'subtitle', '연구는 한 번에 하나만 진행한다. 작전을 마칠 때마다 진행된다.'));
+  return sec;
+}
+
+// ---------- 훈련 시설 ----------
+
+function renderTraining(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
+  const sec = el('section', 'base-section training');
+  sec.append(sectionHead('장교 훈련소', `현재 분대 ${vm.squadSize}명 · 최대 ${SQUAD_SIZE.max}명 · 장교를 보유해야 과정을 열 수 있다`));
+  const slots = el('div', 'squad-size');
+  for (let i = 0; i < SQUAD_SIZE.max; i++) slots.append(el('i', i < vm.squadSize ? 'on' : undefined));
+  sec.append(slots);
+  const list = el('div', 'upgrade-list');
+  for (const u of vm.squadUpgrades) {
+    const row = el('div', `upgrade-row${u.done ? ' done' : ''}`);
+    row.dataset.size = String(u.size);
+    const next = u.size === vm.squadSize + 1;
+    const info = el('div');
+    info.append(el('strong', undefined, `${u.name} — 분대 ${u.size}명`), el('span', u.requirementMet ? 'tone-extract' : 'tone-danger', `조건: ${u.requirement}`));
+    row.append(info);
+    if (u.done) row.append(el('span', 'chip extract', '완료'));
+    else {
+      row.append(costView(u.cost, vm.materials));
+      row.append(button('확장', () => cb.onSquadUpgrade(u.size), '', !next || !u.requirementMet || !canAfford(vm.materials, u.cost)));
+    }
+    list.append(row);
+  }
+  sec.append(list);
+  return sec;
+}
+
+// ---------- 출격 준비 ----------
+
+function option(value: string, label: string, selected: boolean, disabled = false): HTMLOptionElement {
+  const o = el('option', undefined, label);
+  o.value = value;
+  o.selected = selected;
+  o.disabled = disabled;
+  return o;
+}
+
+function labeledSelect(label: string, sel: HTMLSelectElement): HTMLElement {
+  const l = el('label', 'field');
+  l.append(el('span', 'term-label', label), sel);
+  return l;
+}
+
+function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCallbacks, opts: BaseRenderOptions, leader: string | null): HTMLElement {
+  const id = ui.slots[index] ?? null;
+  const s = id ? vm.roster.find((x) => x.id === id) : undefined;
+  const card = el('div', `slot-card${s ? '' : ' empty'}${s && s.id === leader ? ' leader' : ''}`);
+  card.dataset.slot = String(index);
+  card.append(el('span', 'slot-no', `${index + 1}`));
+  // 대원 선택: 출격 가능한 대원 + 비움
+  const who = el('select', 'slot-select');
+  who.setAttribute('aria-label', `${index + 1}번 칸 대원`);
+  who.append(option('', '— 비움 —', !s));
+  for (const r of vm.roster) {
+    const inOther = ui.slots.includes(r.id) && r.id !== id;
+    const label = `${r.name} · ${CLASS_SHORT[r.classId]} ${RANK_NAMES[r.rank]}${isDeployable(r) ? '' : ' (부상)'}${inOther ? ' (교체)' : ''}`;
+    who.append(option(r.id, label, r.id === id, !isDeployable(r)));
+  }
+  who.addEventListener('change', () => cb.onSlot(index, who.value || null));
+  card.append(who);
+  if (!s) {
+    card.append(el('p', 'subtitle', '빈 칸'));
+    return card;
+  }
+  const head = el('div', 'slot-head');
+  const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier);
+  if (portrait) head.append(portrait);
+  const t = el('div');
+  t.append(el('strong', undefined, s.name), el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]} · 조준 ${s.aim}`));
+  head.append(t, rankBadge(s.rank));
+  if (s.id === leader) head.append(el('span', 'leader-mark chip goal', '분대장'));
+  card.append(head);
+  // 장비 교체
+  const weapon = el('select', 'equip-weapon');
+  for (const tier of ['conventional', 'laser', 'pulse'] as const) {
+    const unlocked = vm.unlockedTiers.includes(tier);
+    weapon.append(option(tier, `${weaponName(s.classId, tier)}${unlocked ? '' : ' (연구 필요)'}`, s.loadout.weaponTier === tier, !unlocked));
+  }
+  weapon.addEventListener('change', () => cb.onEquip(s.id, { slot: 'weapon', tier: weapon.value as WeaponTier }));
+  const armor = el('select', 'equip-armor');
+  for (const a of vm.armors) {
+    const left = gearAvailable(vm, a.id, s.id);
+    armor.append(option(a.id, `${a.name}${a.owned === null ? '' : ` (여유 ${Math.max(0, left)})`}`, s.loadout.armor === a.id, a.id !== s.loadout.armor && left <= 0));
+  }
+  armor.addEventListener('change', () => cb.onEquip(s.id, { slot: 'armor', id: armor.value }));
+  const item = el('select', 'equip-item');
+  const cur = s.loadout.items[0] ?? '';
+  item.append(option('', '— 없음 —', cur === ''));
+  for (const g of vm.items) {
+    const left = gearAvailable(vm, g.id, s.id);
+    item.append(option(g.id, `${g.name} (여유 ${Math.max(0, left)})`, cur === g.id, g.id !== cur && left <= 0));
+  }
+  item.addEventListener('change', () => cb.onEquip(s.id, { slot: 'item', index: 0, id: item.value || null }));
+  card.append(labeledSelect('주무기', weapon), labeledSelect('방어구', armor), labeledSelect('소형 장비', item));
+  return card;
+}
+
+function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+  const sec = el('section', 'base-section launch');
+  const mission = vm.missions.find((m) => m.id === ui.missionId);
+  sec.append(sectionHead('출격 준비', mission ? `${mission.title} · ${MISSION_KIND_NAMES[mission.kind]} · ${mission.region}` : '작전이 선택되지 않았습니다'));
+  if (mission) {
+    const brief = el('div', 'launch-brief term-box');
+    brief.append(el('span', 'term-label', '목표'), el('span', undefined, MISSION_KIND_GOALS[mission.kind]), difficultyPips(mission.difficulty));
+    sec.append(brief);
+  }
+  const leader = squadLeaderId(vm.roster, ui.slots);
+  sec.append(
+    el(
+      'p',
+      `launch-leader ${leader ? 'tone-goal' : 'subtitle'}`,
+      leader
+        ? `분대장: ${vm.roster.find((s) => s.id === leader)!.name} — 활동 중이면 분대 전체가 지휘 보너스를 받는다`
+        : '분대장 없음 — 장교(소위 이상)를 배치하면 지휘 보너스를 받는다',
+    ),
+  );
+  const slots = el('div', 'slot-grid');
+  for (let i = 0; i < SQUAD_SIZE.max; i++) {
+    if (i < vm.squadSize) slots.append(slotCard(vm, ui, i, cb, opts, leader));
+    else {
+      const locked = el('div', 'slot-card locked');
+      locked.append(el('span', 'slot-no', `${i + 1}`), el('p', 'subtitle', '잠김 — 장교 훈련소에서 분대 확장'));
+      slots.append(locked);
+    }
+  }
+  sec.append(slots);
+  const check = checkLaunch(vm, ui);
+  const foot = el('div', 'launch-foot');
+  if (!check.ok) {
+    const probs = el('ul', 'launch-problems');
+    for (const p of check.problems) probs.append(el('li', 'tone-danger', p));
+    foot.append(probs);
+  }
+  const go = el('div', 'buttons');
+  go.append(button('작전실로', () => cb.onTab('ops')), button('출격', () => cb.onLaunch(), 'primary launch-go', !check.ok));
+  foot.append(go);
+  sec.append(foot);
+  return sec;
+}

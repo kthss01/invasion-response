@@ -1,0 +1,813 @@
+/*
+ * 기지 화면 배치. 색·글꼴·패널 톤은 style.css(현장 작전 단말기) 변수를 그대로 쓴다.
+ * 원작 기지 UI(단면도·초상 배치)는 모사하지 않는다. XCOM 느낌 디자인은 후속 단계.
+ */
+.screen.base-screen {
+  align-items: stretch;
+  justify-content: stretch;
+  background: #06090b;
+}
+
+.base {
+  display: grid;
+  grid-template-columns: 176px 1fr;
+  grid-template-rows: auto 1fr;
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px);
+}
+
+/* ---------- 상단 띠 ---------- */
+.base-top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--panel-border);
+  background: rgba(8, 13, 16, 0.96);
+}
+
+.base-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+}
+
+.base-name strong {
+  font-size: 17px;
+}
+
+.base-mats {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mat {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  background: rgba(5, 9, 11, 0.7);
+  font-size: 13px;
+}
+
+.mat b {
+  font-family: var(--mono);
+  font-size: 15px;
+}
+
+.mat-sample b,
+.chip.mat-sample {
+  color: var(--xp);
+}
+
+.mat-alloy b,
+.chip.mat-alloy {
+  color: #c9d2dc;
+}
+
+.mat-core b,
+.chip.mat-core {
+  color: var(--goal);
+}
+
+.chip.short {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: rgba(255, 93, 108, 0.08);
+}
+
+.base-threat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.threat-meter {
+  display: flex;
+  gap: 2px;
+}
+
+.threat-meter i {
+  width: 10px;
+  height: 8px;
+  background: #1a262b;
+}
+
+.threat-meter i.on {
+  background: var(--accent);
+}
+
+.threat-meter i.hot {
+  background: var(--danger);
+}
+
+.base-exit {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* ---------- 왼쪽 시설 목록 ---------- */
+.base-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--panel-border);
+  background: rgba(8, 13, 16, 0.9);
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  text-align: left;
+  font-size: 15px;
+  border-left: 3px solid transparent;
+}
+
+.nav-item.active {
+  border-color: var(--panel-border);
+  border-left-color: var(--accent);
+  background: #16211f;
+  color: var(--accent);
+}
+
+.nav-key {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 5px;
+  background: var(--accent);
+  color: #1b1204;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* ---------- 본문 ---------- */
+.base-main {
+  overflow-y: auto;
+  padding: 18px 22px 28px;
+}
+
+.base-section {
+  max-width: 1080px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.base-head {
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.base-head h2 {
+  margin: 0 0 4px;
+  font-size: 26px;
+}
+
+.base-head .subtitle {
+  margin: 0;
+}
+
+.base-section .buttons {
+  justify-content: flex-start;
+  margin-top: 16px;
+}
+
+/* 지휘실 */
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.hub-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  text-align: left;
+  background: var(--panel-raised);
+  border-left: 3px solid var(--panel-border);
+}
+
+.hub-tile strong {
+  font-size: 19px;
+}
+
+.hub-sub {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hub-next {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.hub-next p {
+  flex: 1;
+  margin: 0;
+}
+
+/* 작전실 */
+.mission-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.mission-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  text-align: left;
+  background: var(--panel-raised);
+  border-left: 3px solid var(--panel-border);
+}
+
+.mission-card.story {
+  border-left-color: var(--goal);
+}
+
+.mission-card.selected {
+  border-color: var(--accent);
+  border-left-color: var(--accent);
+  background: #1a2420;
+  box-shadow: 0 0 0 2px rgba(255, 181, 71, 0.25);
+}
+
+.mission-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.mission-title {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.mission-region,
+.mission-goal {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mission-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.mission-warn {
+  font-size: 12px;
+}
+
+.cost {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.pips {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.pips i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--muted);
+}
+
+.pips i.on {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+/* 병영 */
+.barracks-tools {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.barracks-split {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(300px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.roster {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.soldier-row {
+  display: grid;
+  grid-template-columns: 44px 20px 1fr 48px 62px 78px 40px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 14px;
+  background: var(--panel-raised);
+  border-left: 3px solid var(--panel-border);
+}
+
+.soldier-row.selected {
+  border-left-color: var(--accent);
+  background: #16211f;
+}
+
+.soldier-row.wounded {
+  opacity: 0.7;
+}
+
+.soldier-name {
+  font-weight: 700;
+}
+
+.soldier-rank,
+.soldier-aim {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.soldier-status {
+  font-size: 12px;
+}
+
+.class-badge {
+  display: inline-block;
+  padding: 1px 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  border: 1px solid currentColor;
+}
+
+/* 병과 색 (대원 스프라이트 강조색과 같다: visuals.ts CLASS_COLORS) */
+.cls-rookie {
+  color: #b8c0c8;
+}
+
+.cls-assault {
+  color: #ff8a5c;
+}
+
+.cls-heavy {
+  color: #d9c36a;
+}
+
+.cls-sniper {
+  color: #7fe08a;
+}
+
+.cls-support {
+  color: #7fd4ff;
+}
+
+.rank-badge {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 16px;
+}
+
+.rank-badge i {
+  height: 2px;
+  background: var(--accent);
+}
+
+.rank-badge i.none {
+  background: #33434a;
+}
+
+/* 장교 계급장: 금색 사각 */
+.rank-badge.officer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  width: 18px;
+  gap: 2px;
+}
+
+.rank-badge.officer i {
+  width: 4px;
+  height: 4px;
+  background: var(--goal);
+}
+
+.slot-card.leader {
+  border-left-color: var(--goal);
+  box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.25);
+}
+
+.leader-mark {
+  align-self: flex-start;
+}
+
+.launch-leader {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.memorial-row.officer {
+  border-left-color: var(--goal);
+}
+
+.panel-lite {
+  padding: 14px 16px;
+  background: rgba(8, 13, 16, 0.85);
+  border: 1px solid var(--panel-border);
+}
+
+.detail-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.detail-head h3 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+
+.detail-head .class-badge {
+  margin-left: auto;
+}
+
+.xp-line {
+  margin-bottom: 10px;
+}
+
+.mini-bar {
+  height: 6px;
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mini-bar.wide {
+  flex: 1;
+  min-width: 120px;
+}
+
+.mini-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.stats.compact {
+  justify-content: start;
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.abilities,
+.loadout-view {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.ability {
+  display: flex;
+  gap: 8px;
+}
+
+.ability span {
+  color: var(--muted);
+}
+
+.promotion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left-color: var(--goal);
+}
+
+.promotion .subtitle {
+  margin: 0;
+}
+
+.promo-class {
+  margin: 0;
+  color: var(--goal);
+  font-weight: 800;
+}
+
+.promo-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.promo-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font-size: 14px;
+}
+
+.promo-choice span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.memorial {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.memorial-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 10px;
+  border-left: 3px solid #4a2a30;
+  background: rgba(30, 10, 14, 0.5);
+  font-size: 14px;
+}
+
+/* 정비소·연구실·훈련 */
+.eng-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.inventory,
+.craft-list,
+.research-list,
+.upgrade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inv-row,
+.craft-row,
+.research-row,
+.upgrade-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  background: var(--panel-raised);
+  border-left: 3px solid var(--panel-border);
+  font-size: 14px;
+}
+
+.inv-row .subtitle,
+.craft-row .subtitle,
+.research-row .subtitle {
+  margin: 0;
+  font-size: 12px;
+}
+
+.inv-row {
+  flex-wrap: wrap;
+}
+
+.inv-count {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.craft-row .cost,
+.upgrade-row .cost {
+  margin-left: auto;
+}
+
+.craft-row.locked {
+  opacity: 0.55;
+}
+
+.craft-row button,
+.research-row button,
+.upgrade-row button {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.research-row > div:first-of-type,
+.upgrade-row > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.research-row.state-active {
+  border-left-color: var(--shield);
+}
+
+.research-row.state-done {
+  border-left-color: var(--extract);
+  opacity: 0.75;
+}
+
+.research-row.state-locked {
+  opacity: 0.6;
+}
+
+.research-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.research-go {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.squad-size {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.squad-size i {
+  width: 34px;
+  height: 14px;
+  border: 1px solid var(--panel-border);
+}
+
+.squad-size i.on {
+  background: var(--friendly);
+  border-color: var(--friendly);
+}
+
+.upgrade-row.done {
+  border-left-color: var(--extract);
+}
+
+/* 출격 준비 */
+.launch-brief {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.launch-brief .pips {
+  margin-left: auto;
+}
+
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.slot-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 200px;
+  padding: 12px 12px 12px 34px;
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--friendly);
+}
+
+.slot-card.empty {
+  border-left-color: var(--panel-border);
+}
+
+.slot-card.locked {
+  border-left-color: #2a3238;
+  opacity: 0.5;
+  background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.025) 0 8px, transparent 8px 16px), var(--panel-raised);
+}
+
+.slot-no {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.slot-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.slot-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.base select {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 6px;
+  color: var(--text);
+  background: #0f171b;
+  border: 1px solid var(--panel-border);
+  border-radius: 2px;
+}
+
+.base select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.launch-foot {
+  position: sticky;
+  bottom: -28px;
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 6px;
+  padding: 8px 0 12px;
+  background: linear-gradient(180deg, rgba(6, 9, 11, 0), #06090b 30%);
+}
+
+.launch-problems {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.launch-foot .buttons {
+  margin-left: auto;
+}
+
+/* 대원 초상(픽셀 스프라이트 캔버스) */
+.portrait {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background: #0b1114;
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .base {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .base-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--panel-border);
+  }
+
+  .barracks-split,
+  .eng-split {
+    grid-template-columns: 1fr;
+  }
+
+  .slot-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

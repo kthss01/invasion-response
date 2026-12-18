@@ -1,0 +1,216 @@
+// 목업 캠페인: 메타(작업 B)가 올라오기 전 기지 화면 개발·검증용. 실제 규칙이 아니며 수치는 모두 임의 [잠정]이다.
+// 결정적으로 만든다(Math.random 미사용). 개발·E2E 빌드의 검증 훅에서만 불러온다.
+import type { ClassId, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
+import type { BaseViewModel, Cost, EquipChange } from './model';
+import { canAfford } from './model';
+
+const NAMES = ['한도윤', '서지아', '마태오', '윤하린', '강민재', '오세린', '배준호', '임가온', '노은채', '진우석', '탁서현', '문태린'];
+
+function soldier(
+  i: number,
+  classId: ClassId,
+  rank: RankIndex,
+  opts: Partial<Pick<SoldierRecord, 'status' | 'woundMissions' | 'abilities' | 'kills' | 'missions' | 'xp'>> & {
+    tier?: WeaponTier;
+    armor?: string;
+    items?: string[];
+  } = {},
+): SoldierRecord {
+  return {
+    id: `s${i + 1}`,
+    name: NAMES[i % NAMES.length],
+    classId,
+    rank,
+    aim: 65 + rank * 4,
+    xp: opts.xp ?? [0, 90, 260, 520, 900, 1400, 2000, 2800][rank] + 20,
+    abilities: opts.abilities ?? [],
+    kills: opts.kills ?? rank * 14,
+    missions: opts.missions ?? rank * 2,
+    status: opts.status ?? 'ready',
+    woundMissions: opts.woundMissions ?? 0,
+    loadout: { weaponTier: opts.tier ?? 'conventional', armor: opts.armor ?? 'vest', items: opts.items ?? [] },
+  };
+}
+
+export function createMockBase(): BaseViewModel {
+  return {
+    baseName: '전진 작전 기지 「등대」',
+    materials: { sample: 340, alloy: 45, core: 2 },
+    threat: 3,
+    threatMax: 10,
+    storyProgress: '스토리 2 / 7',
+    missions: [
+      {
+        id: 'm-story-2',
+        kind: 'recover',
+        title: '추락 지점',
+        region: '북부 산업 단지',
+        difficulty: 2,
+        story: true,
+        chapterId: 'ch2-crash',
+        rewards: { alloy: 30, sample: 60 },
+        threatOnIgnore: 0,
+        seed: 2002,
+      },
+      {
+        id: 'm-gen-a',
+        kind: 'capture',
+        title: '침묵하는 송신탑',
+        region: '서부 항만',
+        difficulty: 1,
+        story: false,
+        rewards: { sample: 120 },
+        threatOnIgnore: 1,
+        seed: 3111,
+      },
+      {
+        id: 'm-gen-b',
+        kind: 'eliminate',
+        title: '붉은 둥지',
+        region: '남부 주거 지구',
+        difficulty: 3,
+        story: false,
+        rewards: { alloy: 40, core: 1 },
+        threatOnIgnore: 2,
+        seed: 3112,
+      },
+    ],
+    roster: [
+      soldier(0, 'assault', 4, { abilities: ['close-burst', 'adrenaline'], items: ['medkit'] }),
+      soldier(1, 'sniper', 2, { abilities: ['pierce'], items: ['scope'] }),
+      soldier(2, 'heavy', 2, { abilities: ['wide-rocket'], armor: 'plated' }),
+      soldier(3, 'support', 1, { abilities: [], items: ['grenade'] }),
+      soldier(4, 'rookie', 0),
+      soldier(5, 'rookie', 0),
+      soldier(6, 'assault', 1, { status: 'wounded', woundMissions: 2 }),
+      soldier(7, 'rookie', 0, { xp: 85 }),
+    ],
+    abilities: {
+      'close-burst': { id: 'close-burst', name: '근접 집중', desc: '가까운 적에게 주는 피해 증가' },
+      adrenaline: { id: 'adrenaline', name: '아드레날린', desc: '피격 직후 짧은 무적' },
+      pierce: { id: 'pierce', name: '관통탄', desc: '탄이 적 하나를 더 관통' },
+      reload: { id: 'reload', name: '빠른 장전', desc: '처치 시 재장전 단축' },
+      'wide-rocket': { id: 'wide-rocket', name: '광역 로켓', desc: '로켓 폭발 반경 증가' },
+      'long-burst': { id: 'long-burst', name: '지속 사격', desc: '연사 지속 시간 증가' },
+      'field-medic': { id: 'field-medic', name: '야전 의무', desc: '분대 회복량 증가' },
+      'thick-smoke': { id: 'thick-smoke', name: '짙은 연막', desc: '연막 지속 시간 증가' },
+    },
+    promotions: [
+      {
+        soldierId: 's4',
+        rank: 2,
+        choices: [
+          { id: 'field-medic', name: '야전 의무', desc: '분대 회복량 증가' },
+          { id: 'thick-smoke', name: '짙은 연막', desc: '연막 지속 시간 증가' },
+        ],
+        aimGain: 4,
+      },
+      {
+        soldierId: 's8',
+        rank: 1,
+        newClass: 'sniper',
+        choices: [
+          { id: 'pierce', name: '관통탄', desc: '탄이 적 하나를 더 관통' },
+          { id: 'reload', name: '빠른 장전', desc: '처치 시 재장전 단축' },
+        ],
+        aimGain: 5,
+      },
+    ],
+    memorial: [
+      { name: '고하람', classId: 'heavy', rank: 1, missions: 3, kills: 41, lostIn: '첫 신호' },
+      { name: '선우진', classId: 'support', rank: 4, missions: 9, kills: 120, lostIn: '붉은 둥지' },
+    ],
+    armors: [
+      { id: 'vest', name: '기본 방탄복', desc: '최대 HP +0', owned: null },
+      { id: 'plated', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', owned: 2 },
+      { id: 'alloy-armor', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', owned: 0 },
+    ],
+    items: [
+      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', owned: 2 },
+      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', owned: 3 },
+      { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', owned: 1 },
+      { id: 'kevlar', name: '방탄 조끼', desc: '최대 HP +15', owned: 0 },
+    ],
+    crafts: [
+      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', cost: { sample: 40 }, unlocked: true },
+      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', cost: { sample: 30, alloy: 5 }, unlocked: true },
+      { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', cost: { sample: 60, alloy: 10 }, unlocked: true },
+      { id: 'plated', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', cost: { sample: 80, alloy: 20 }, unlocked: true },
+      { id: 'alloy-armor', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', cost: { alloy: 60, core: 1 }, unlocked: false },
+    ],
+    research: [
+      { id: 'laser', name: '레이저 무기', desc: '모든 병과 무기 2단계 해금', cost: { sample: 150, alloy: 30 }, state: 'active', progress: 0.4 },
+      { id: 'alloy-armor', name: '외계 합금 가공', desc: '외계 합금 장갑 제작 해금', cost: { alloy: 40 }, state: 'available' },
+      {
+        id: 'pulse',
+        name: '펄스 무기',
+        desc: '모든 병과 무기 3단계 해금',
+        cost: { sample: 300, core: 3 },
+        state: 'locked',
+        note: '선행: 레이저 무기',
+      },
+    ],
+    unlockedTiers: ['conventional'],
+    squadSize: 4,
+    squadUpgrades: [
+      { size: 5, name: '분대 확장 I', cost: { sample: 200, alloy: 20 }, requirement: '소위 이상 보유', requirementMet: true, done: false },
+      { size: 6, name: '분대 확장 II', cost: { sample: 400, alloy: 60, core: 2 }, requirement: '대위 이상 보유', requirementMet: false, done: false },
+    ],
+    recruitCost: { sample: 50 },
+    rankXp: [90, 260, 520, 900, 1400, 2000, 2800],
+  };
+}
+
+function pay(vm: BaseViewModel, cost: Cost): boolean {
+  if (!canAfford(vm.materials, cost)) return false;
+  for (const [k, v] of Object.entries(cost)) vm.materials[k as keyof typeof vm.materials] -= v ?? 0;
+  return true;
+}
+
+/** 목업 동작: 화면 확인용으로만 상태를 바꾼다 (실제 규칙은 메타 쪽) */
+export const mockActions = {
+  recruit(vm: BaseViewModel): void {
+    if (!pay(vm, vm.recruitCost)) return;
+    const i = vm.roster.length + vm.memorial.length;
+    vm.roster.push(soldier(i, 'rookie', 0));
+  },
+  craft(vm: BaseViewModel, id: string): void {
+    const c = vm.crafts.find((x) => x.id === id);
+    if (!c || !c.unlocked || !pay(vm, c.cost)) return;
+    const g = vm.items.find((x) => x.id === id) ?? vm.armors.find((x) => x.id === id);
+    if (g && g.owned !== null) g.owned++;
+  },
+  research(vm: BaseViewModel, id: string): void {
+    const r = vm.research.find((x) => x.id === id);
+    if (!r || r.state !== 'available' || vm.research.some((x) => x.state === 'active') || !pay(vm, r.cost)) return;
+    r.state = 'active';
+    r.progress = 0;
+  },
+  squadUpgrade(vm: BaseViewModel, size: number): void {
+    const u = vm.squadUpgrades.find((x) => x.size === size);
+    if (!u || u.done || !u.requirementMet || u.size !== vm.squadSize + 1 || !pay(vm, u.cost)) return;
+    u.done = true;
+    vm.squadSize = u.size;
+  },
+  promote(vm: BaseViewModel, soldierId: string, abilityId: string): void {
+    const p = vm.promotions.find((x) => x.soldierId === soldierId);
+    const s = vm.roster.find((x) => x.id === soldierId);
+    if (!p || !s || !p.choices.some((c) => c.id === abilityId)) return;
+    s.rank = p.rank;
+    s.aim += p.aimGain;
+    if (p.newClass) s.classId = p.newClass;
+    s.abilities.push(abilityId);
+    vm.promotions = vm.promotions.filter((x) => x !== p);
+  },
+  equip(vm: BaseViewModel, soldierId: string, change: EquipChange): void {
+    const s = vm.roster.find((x) => x.id === soldierId);
+    if (!s) return;
+    if (change.slot === 'weapon') {
+      if (vm.unlockedTiers.includes(change.tier)) s.loadout.weaponTier = change.tier;
+    } else if (change.slot === 'armor') {
+      s.loadout.armor = change.id;
+    } else {
+      s.loadout.items = change.id ? [change.id] : [];
+    }
+  },
+};

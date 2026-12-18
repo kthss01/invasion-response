@@ -1,0 +1,131 @@
+// 기지 화면 E2E (작업 C): 목업 캠페인으로 기지 화면을 띄워 탭 이동·작전 선택·병영·진급·제작·연구·확장·출격 준비를 확인한다.
+// 런 연결(app.ts)은 작업 A 범위라 출격은 RunLaunch 기록까지만 확인한다.
+// 사용법: node scripts/e2e-base.mjs <E2E 빌드 URL> [스크린샷 폴더]
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const shotDir = process.argv[3];
+if (shotDir) mkdirSync(shotDir, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+}
+const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/base-${n}.png` });
+const base = (fn, arg) => page.evaluate(fn, arg);
+const heading = (name) => page.locator('.base-head h2', { hasText: name }).isVisible();
+const tab = (name) => page.locator('.nav-item', { hasText: name }).click();
+
+await page.goto(url, { waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+await page.evaluate(() => window.__sl.baseMock());
+await page.waitForSelector('.base-screen:not(.hidden)');
+
+// ---------- 지휘실 ----------
+check('기지 화면 표시 (지휘실)', await heading('지휘실'));
+check('자원·위협도 표시', (await page.locator('.base-mats .mat').count()) === 3 && (await page.locator('.threat-meter i.on').count()) === 3);
+check('시설 탭 7개', (await page.locator('.nav-item').count()) === 7);
+await shot('1-hub');
+
+// ---------- 작전실 ----------
+await page.keyboard.press('2');
+check('숫자 키로 작전실', await heading('작전실'));
+check('작전 3건, 스토리 표시', (await page.locator('.mission-card').count()) === 3 && (await page.locator('.mission-card.story').count()) === 1);
+const goDisabled = await page.locator('.ops .buttons button.primary').isDisabled();
+await page.locator('.mission-card[data-mission="m-gen-a"]').click();
+check('작전 선택 → 출격 준비 버튼 활성', goDisabled && (await page.locator('.mission-card.selected').count()) === 1 && !(await page.locator('.ops .buttons button.primary').isDisabled()));
+await shot('2-ops');
+
+// ---------- 병영 ----------
+await tab('병영');
+check('병영 명단 8명', (await page.locator('.soldier-row').count()) === 8);
+check('부상자 표시', (await page.locator('.soldier-row.wounded').count()) === 1);
+check('장교 계급장', (await page.locator('.soldier-row .rank-badge.officer').count()) >= 1);
+await page.locator('.soldier-row[data-soldier="s8"]').click();
+check('진급 대기 대원 상세에 능력 2택', (await page.locator('.promo-choice').count()) === 2 && (await page.locator('.promo-class').textContent()).includes('저격병'));
+await shot('3-barracks');
+await page.locator('.promo-choice[data-ability="pierce"]').click();
+const promoted = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8'));
+check('진급 선택 → 병과 배정·능력·계급 반영', promoted.classId === 'sniper' && promoted.rank === 1 && promoted.abilities.includes('pierce') && (await page.locator('.promo-choice').count()) === 0);
+const n0 = await page.locator('.soldier-row').count();
+await page.locator('button.recruit').click();
+check('신병 모집 (목업)', (await page.locator('.soldier-row').count()) === n0 + 1);
+await page.locator('.memorial-toggle').click();
+check('추모 명단 (장교 표시)', (await page.locator('.memorial-row').count()) === 2 && (await page.locator('.memorial-row.officer').count()) === 1);
+await page.keyboard.press('Escape');
+check('Esc → 지휘실', await heading('지휘실'));
+
+// ---------- 정비소·연구실·훈련소 ----------
+await tab('정비소');
+const owned0 = await base(() => window.__slBase.vm.items.find((i) => i.id === 'grenade').owned);
+await page.locator('.craft-row[data-craft="grenade"] button').click();
+check('제작 → 재고 증가', (await base(() => window.__slBase.vm.items.find((i) => i.id === 'grenade').owned)) === owned0 + 1);
+check('잠긴 제작 항목은 비활성', await page.locator('.craft-row[data-craft="alloy-armor"] button').isDisabled());
+await shot('4-engineering');
+await tab('연구실');
+check('진행 중 연구 막대, 동시 연구 금지', (await page.locator('.research-row.state-active .mini-fill').count()) === 1 && (await page.locator('.research-row[data-research="alloy-armor"] button').isDisabled()));
+await shot('5-lab');
+await tab('장교 훈련소');
+await page.locator('.upgrade-row[data-size="5"] button').click();
+check('분대 확장 I → 5명', (await base(() => window.__slBase.vm.squadSize)) === 5 && (await page.locator('.squad-size i.on').count()) === 5);
+check('분대 확장 II 조건 미충족 비활성', await page.locator('.upgrade-row[data-size="6"] button').isDisabled());
+await shot('6-training');
+
+// ---------- 출격 준비 ----------
+await tab('출격 준비');
+check('출격 준비: 슬롯 5칸 + 잠김 1칸', (await page.locator('.slot-card:not(.locked)').count()) === 5 && (await page.locator('.slot-card.locked').count()) === 1);
+check('분대장 표시 (소위)', (await page.locator('.slot-card.leader').count()) === 1);
+let ui = await base(() => window.__slBase.screen.uiState);
+check('빈 칸 자동 채움 (5명)', ui.slots.filter(Boolean).length === 5, JSON.stringify(ui.slots));
+await page.locator('.slot-card[data-slot="0"] .slot-select').selectOption('');
+ui = await base(() => window.__slBase.screen.uiState);
+check('칸 비우기', ui.slots[0] === null);
+const wounded = await base(() => window.__slBase.vm.roster.find((s) => s.status === 'wounded').id);
+check('부상 대원은 선택 불가', await page.locator(`.slot-card[data-slot="0"] option[value="${wounded}"]`).isDisabled());
+await page.locator('.slot-card[data-slot="0"] .slot-select').focus();
+await page.locator('.slot-card[data-slot="0"] .slot-select').selectOption('s1');
+check('대원 배치 후 초점 유지', await page.evaluate(() => document.activeElement?.classList.contains('slot-select')));
+check('레이저 단계는 연구 전 선택 불가', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value="laser"]').isDisabled());
+const firstName = await page.locator('.slot-card[data-slot="1"] strong').first().textContent();
+const sid1 = (await base(() => window.__slBase.screen.uiState)).slots[1];
+await page.locator('.slot-card[data-slot="1"] .equip-item').selectOption('scope');
+const scopeOk = await base((sid) => window.__slBase.vm.roster.find((s) => s.id === sid).loadout.items[0] ?? null, sid1);
+// 조준경 1개는 s2 가 장착 중이라 다른 대원은 고를 수 없다 (s2 자신이면 이미 장착)
+check('장비 재고 제한 반영', sid1 === 's2' ? scopeOk === 'scope' : await page.locator('.slot-card[data-slot="1"] .equip-item option[value="scope"]').isDisabled(), `${firstName} ${scopeOk}`);
+await page.locator('.slot-card[data-slot="1"] .equip-armor').selectOption('plated');
+await shot('7-launch');
+await page.locator('.launch-go').click();
+const launches = await base(() => window.__slBase.launches);
+check(
+  '출격 → RunLaunch (작전·분대·위협도)',
+  launches.length === 1 && launches[0].mission.id === 'm-gen-a' && launches[0].squad.length === 5 && launches[0].squad[0].id === 's1' && launches[0].threat === 3,
+  JSON.stringify(launches[0]?.squad.map((s) => `${s.id}:${s.classId}:${s.loadout.armor}`)),
+);
+
+// 작전을 고르지 않으면 출격 불가
+await base(() => window.__slBase.screen.show(window.__slBase.vm, 'launch'));
+await page.locator('.nav-item', { hasText: '작전실' }).click();
+await page.locator('.mission-card.selected').click(); // 선택 해제
+await tab('출격 준비');
+check('작전 미선택 → 출격 비활성·안내', (await page.locator('.launch-go').isDisabled()) && (await page.locator('.launch-problems li').first().textContent()).includes('작전'));
+
+await page.locator('.base-exit').click();
+check('타이틀로 → 기지 닫힘', (await base(() => window.__slBase.exits)) === 1 && (await page.locator('.base-screen.hidden').count()) === 1);
+
+// 좁은 화면에서도 탭·본문 표시
+await page.setViewportSize({ width: 820, height: 900 });
+await base(() => window.__slBase.screen.show(window.__slBase.vm, 'launch'));
+check('좁은 화면 레이아웃', (await page.locator('.base-nav').boundingBox()).width > 700);
+await shot('8-narrow');
+
+check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
+await browser.close();
+console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
+process.exit(failed ? 1 : 0);

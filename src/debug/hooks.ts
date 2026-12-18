@@ -107,6 +107,11 @@ export function installDebugHooks(app: App): void {
       };
     },
     /** 스프라이트 준비 상태 (ready/failed, 사용 여부, 굽기 시간, 메모리 추정) */
+    /** 기지 화면을 목업 캠페인으로 띄운다 (작업 C 검증용, window.__slBase 에 핸들) */
+    async baseMock(): Promise<void> {
+      const m = await import('../presentation/base/preview');
+      (window as unknown as { __slBase: unknown }).__slBase = m.openBaseMock(document.getElementById('ui')!);
+    },
     sprites() {
       return app.renderer.spriteInfo();
     },

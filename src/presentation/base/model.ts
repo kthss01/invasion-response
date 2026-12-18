@@ -1,0 +1,286 @@
+// 기지 화면이 읽는 표시용 상태(뷰 모델)와 순수 규칙 함수. DOM 을 쓰지 않아 단위 테스트할 수 있다.
+// 캠페인 상태(작업 B, src/meta)는 아직 없으므로 공통 계약(src/squad/contract.ts) 타입으로만 구성한다.
+// 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
+// 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
+import {
+  OFFICER_MIN_RANK,
+  SQUAD_SIZE,
+  type ClassId,
+  type DeployedSoldier,
+  type MaterialId,
+  type MissionOffer,
+  type RankIndex,
+  type RunLaunch,
+  type SoldierRecord,
+  type WeaponTier,
+} from '../../squad/contract';
+
+export type BaseTab = 'hub' | 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'launch';
+
+export type Cost = Partial<Record<MaterialId, number>>;
+
+/** 방어구·소형 장비 재고 한 줄 */
+export interface GearView {
+  id: string;
+  name: string;
+  desc: string;
+  /** 보유 수량 (방어구 기본형처럼 무제한이면 null) */
+  owned: number | null;
+}
+
+/** 정비소 제작 항목 */
+export interface CraftView {
+  id: string;
+  name: string;
+  desc: string;
+  cost: Cost;
+  /** 연구로 해금되었는가 */
+  unlocked: boolean;
+}
+
+export type ResearchState = 'locked' | 'available' | 'active' | 'done';
+
+export interface ResearchView {
+  id: string;
+  name: string;
+  desc: string;
+  cost: Cost;
+  state: ResearchState;
+  /** 진행 중이면 0~1 */
+  progress?: number;
+  /** 잠김 이유나 해금 조건 */
+  note?: string;
+}
+
+export interface AbilityView {
+  id: string;
+  name: string;
+  desc: string;
+}
+
+/** 진급 대기: 이번 계급에서 고를 두 능력 */
+export interface PromotionView {
+  soldierId: string;
+  rank: RankIndex;
+  /** 이번 진급에서 병과가 배정되었으면 (신병 → 병과) */
+  newClass?: ClassId;
+  choices: [AbilityView, AbilityView];
+  aimGain: number;
+}
+
+export interface MemorialEntry {
+  name: string;
+  classId: ClassId;
+  rank: RankIndex;
+  missions: number;
+  kills: number;
+  /** 전사한 작전 이름 */
+  lostIn: string;
+}
+
+export interface SquadUpgradeView {
+  /** 확장 후 분대 크기 */
+  size: number;
+  name: string;
+  cost: Cost;
+  /** 조건 설명 (예: "상병 이상 대원 1명") */
+  requirement: string;
+  requirementMet: boolean;
+  done: boolean;
+}
+
+export interface BaseViewModel {
+  baseName: string;
+  materials: Record<MaterialId, number>;
+  threat: number;
+  threatMax: number;
+  /** 예: "스토리 2 / 7" */
+  storyProgress: string;
+  missions: MissionOffer[];
+  roster: SoldierRecord[];
+  /** 이름 조회용 능력 사전 (대원 상세에 표시) */
+  abilities: Record<string, AbilityView>;
+  promotions: PromotionView[];
+  memorial: MemorialEntry[];
+  armors: GearView[];
+  items: GearView[];
+  crafts: CraftView[];
+  research: ResearchView[];
+  /** 연구로 해금된 무기 단계 */
+  unlockedTiers: WeaponTier[];
+  squadSize: number;
+  squadUpgrades: SquadUpgradeView[];
+  recruitCost: Cost;
+  /** 다음 계급까지 필요한 누적 경험치 (계급 i → i+1). 마지막 계급은 없음 */
+  rankXp: number[];
+}
+
+/** 장비 교체 요청 (화면 → 메타). 규칙 판정(재고·병과 제한)은 메타 쪽이 한다 */
+export type EquipChange =
+  | { slot: 'weapon'; tier: WeaponTier }
+  | { slot: 'armor'; id: string }
+  | { slot: 'item'; index: number; id: string | null };
+
+/** 화면 자체의 선택 상태 (저장하지 않음) */
+export interface BaseUiState {
+  tab: BaseTab;
+  missionId: string | null;
+  soldierId: string | null;
+  /** 출격 슬롯 (길이 = 분대 크기). null = 빈 칸 */
+  slots: (string | null)[];
+  showMemorial: boolean;
+}
+
+export const MATERIAL_ORDER: readonly MaterialId[] = ['sample', 'alloy', 'core'];
+
+export function canAfford(materials: Record<MaterialId, number>, cost: Cost): boolean {
+  return MATERIAL_ORDER.every((m) => materials[m] >= (cost[m] ?? 0));
+}
+
+/** 빈 비용이면 '무료' */
+export function costEntries(cost: Cost): [MaterialId, number][] {
+  return MATERIAL_ORDER.filter((m) => (cost[m] ?? 0) > 0).map((m) => [m, cost[m]!]);
+}
+
+/** 출격 가능한 대원 (부상자 제외) */
+export function isDeployable(s: SoldierRecord): boolean {
+  return s.status === 'ready';
+}
+
+/**
+ * 출격 슬롯 기본 채우기: 출격 가능한 대원을 계급 높은 순(같으면 명단 순)으로 분대 크기만큼.
+ * 이전 선택이 있으면 유효한 대원은 자리를 유지한다.
+ */
+export function fillSlots(roster: SoldierRecord[], size: number, previous: (string | null)[] = []): (string | null)[] {
+  const n = Math.max(0, Math.min(size, SQUAD_SIZE.max));
+  const byId = new Map(roster.map((s) => [s.id, s]));
+  const slots: (string | null)[] = [];
+  const used = new Set<string>();
+  for (let i = 0; i < n; i++) {
+    const id = previous[i] ?? null;
+    const s = id ? byId.get(id) : undefined;
+    if (s && isDeployable(s) && !used.has(s.id)) {
+      slots.push(s.id);
+      used.add(s.id);
+    } else {
+      slots.push(null);
+    }
+  }
+  const candidates = roster
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => isDeployable(s) && !used.has(s.id))
+    .sort((a, b) => b.s.rank - a.s.rank || a.i - b.i);
+  let c = 0;
+  for (let i = 0; i < n && c < candidates.length; i++) {
+    if (slots[i] === null) {
+      slots[i] = candidates[c].s.id;
+      used.add(candidates[c].s.id);
+      c++;
+    }
+  }
+  return slots;
+}
+
+/** 슬롯 하나 바꾸기. 같은 대원이 다른 슬롯에 있으면 두 슬롯을 맞바꾼다. */
+export function setSlot(slots: (string | null)[], index: number, soldierId: string | null): (string | null)[] {
+  const next = slots.slice();
+  if (index < 0 || index >= next.length) return next;
+  if (soldierId !== null) {
+    const other = next.indexOf(soldierId);
+    if (other >= 0 && other !== index) next[other] = next[index];
+  }
+  next[index] = soldierId;
+  return next;
+}
+
+export interface LaunchCheck {
+  ok: boolean;
+  /** 출격 버튼 옆에 보여 줄 문제 목록 */
+  problems: string[];
+}
+
+export function checkLaunch(vm: BaseViewModel, ui: BaseUiState): LaunchCheck {
+  const problems: string[] = [];
+  const mission = vm.missions.find((m) => m.id === ui.missionId);
+  if (!mission) problems.push('작전실에서 작전을 고르세요');
+  const byId = new Map(vm.roster.map((s) => [s.id, s]));
+  const chosen = ui.slots.filter((id): id is string => id !== null);
+  if (chosen.length === 0) problems.push('대원을 한 명 이상 배치하세요');
+  if (new Set(chosen).size !== chosen.length) problems.push('같은 대원이 두 칸에 있습니다');
+  if (chosen.length > vm.squadSize) problems.push(`분대 최대 ${vm.squadSize}명`);
+  for (const id of chosen) {
+    const s = byId.get(id);
+    if (!s) problems.push('명단에 없는 대원이 있습니다');
+    else if (!isDeployable(s)) problems.push(`${s.name}: 부상 회복 중`);
+    else if (!vm.unlockedTiers.includes(s.loadout.weaponTier)) problems.push(`${s.name}: 해금되지 않은 무기 단계`);
+  }
+  return { ok: problems.length === 0, problems };
+}
+
+export function toDeployed(s: SoldierRecord): DeployedSoldier {
+  return {
+    id: s.id,
+    name: s.name,
+    classId: s.classId,
+    rank: s.rank,
+    aim: s.aim,
+    abilities: s.abilities.slice(),
+    loadout: { weaponTier: s.loadout.weaponTier, armor: s.loadout.armor, items: s.loadout.items.slice() },
+  };
+}
+
+/** 출격 입력 조립. 확인에 실패하면 null. 슬롯 순서가 분대 대형 순서다. */
+export function buildLaunch(vm: BaseViewModel, ui: BaseUiState): RunLaunch | null {
+  if (!checkLaunch(vm, ui).ok) return null;
+  const mission = vm.missions.find((m) => m.id === ui.missionId)!;
+  const byId = new Map(vm.roster.map((s) => [s.id, s]));
+  const squad = ui.slots.filter((id): id is string => id !== null).map((id) => toDeployed(byId.get(id)!));
+  return { mission, squad, threat: vm.threat };
+}
+
+/** 소형 장비·방어구의 남은 수량 (보유 − 다른 대원 장착). owned 가 null 이면 무제한 */
+export function gearAvailable(vm: BaseViewModel, gearId: string, exceptSoldierId: string | null): number {
+  const g = vm.armors.find((a) => a.id === gearId) ?? vm.items.find((i) => i.id === gearId);
+  if (!g) return 0;
+  if (g.owned === null) return Infinity;
+  let used = 0;
+  for (const s of vm.roster) {
+    if (s.id === exceptSoldierId) continue;
+    if (s.loadout.armor === gearId) used++;
+    for (const it of s.loadout.items) if (it === gearId) used++;
+  }
+  return g.owned - used;
+}
+
+/** 경험치 막대: 현재 계급 구간에서의 비율 (마지막 계급이면 1) */
+export function rankProgress(vm: BaseViewModel, s: SoldierRecord): { ratio: number; next: number | null } {
+  const next = vm.rankXp[s.rank];
+  if (next === undefined) return { ratio: 1, next: null };
+  const prev = s.rank > 0 ? (vm.rankXp[s.rank - 1] ?? 0) : 0;
+  return { ratio: Math.max(0, Math.min(1, (s.xp - prev) / Math.max(1, next - prev))), next };
+}
+
+/** 분대장: 출격 슬롯에서 계급이 가장 높은 장교(같으면 앞 칸). 장교가 없으면 null (분대 설계 3.2절) */
+export function squadLeaderId(roster: SoldierRecord[], slots: (string | null)[]): string | null {
+  const byId = new Map(roster.map((s) => [s.id, s]));
+  let best: SoldierRecord | null = null;
+  for (const id of slots) {
+    const s = id ? byId.get(id) : undefined;
+    if (s && s.rank >= OFFICER_MIN_RANK && (!best || s.rank > best.rank)) best = s;
+  }
+  return best?.id ?? null;
+}
+
+export function isOfficer(rank: RankIndex): boolean {
+  return rank >= OFFICER_MIN_RANK;
+}
+
+export function initialUiState(vm: BaseViewModel): BaseUiState {
+  return {
+    tab: 'hub',
+    missionId: null,
+    soldierId: vm.roster[0]?.id ?? null,
+    slots: fillSlots(vm.roster, vm.squadSize),
+    showMemorial: false,
+  };
+}
