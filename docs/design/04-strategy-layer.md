@@ -578,7 +578,7 @@
 |---|---|---|---|---|
 | 1 | 타이틀 / 새 캠페인 | DOM | 시작 권역 선택(권역 보너스 설명), 난이도, 캠페인 길이 | 화면 |
 | 2 | **기지 단면도**(허브) | Canvas + DOM 패널 | 격자, 굴착, 건설, 전력·인력 요약, 고정 방 바로가기 | 화면 |
-| 3 | **지구 상황판** | Canvas + DOM 패널 | 지역·공포, 위성, 비행체 신호, 미션 핀, 시계, 감시 진행 | 화면 |
+| 3 | **지구 상황판**(지휘소) | Canvas + DOM 패널 | 지역·공포, 위성, 비행체 신호, 미션 핀, 시계, 감시 진행. 데이터는 7.7 | command-center |
 | 4 | 사건 알림 카드 | DOM | 연구·제작 완료, 위성 가동, 사건 발생 → 바로가기 | 화면 |
 | 5 | 납치 선택 | DOM | 3지역 카드: 보상, 공포 영향 예고, 대응 시한 | 화면 |
 | 6 | **격납고** | DOM | 권역 탭, 기체 카드(이름·등급·능력치·격추율·상태), 부품 교체, 이전, 개설 | 화면 |
@@ -620,6 +620,133 @@
 
 - 서류 보고서 느낌: 종이색 패널에 타자 글꼴 대신 기존 글꼴, 머리에 "방위 협약 월간 평가" 표제, 큰 등급 도장, 지역별 표(공포 변화, 지원금, 위성), 이탈 지역은 붉은 줄 삭제 표시. 마지막 줄에 다음 달 경고.
 
+### 7.7 지휘소 화면 데이터 (뷰 모델) [제안]
+
+결정 22("지휘소 화면도 엑스컴처럼")에 따라 command-center 세션이 `src/presentation/command/`에서 만드는 화면이 읽을 데이터다. 기지 화면의 `BaseViewModel`과 같은 방식으로, 메타의 캠페인 상태 → `CommandViewModel` 변환 함수 하나만 두고 화면은 "뷰 모델 → DOM/Canvas" 순수 함수 + 콜백으로 만든다. 메타가 전략층을 구현하기 전에는 이 형태의 목업으로 개발한다. 모든 이름과 수치는 [잠정]이다.
+
+```ts
+/** 지휘소(지구 상황판) 화면이 읽는 표시용 상태 */
+export interface CommandViewModel {
+  clock: {
+    hour: CampaignHour;          // 누적 시각 (8.3)
+    month: number;               // 1부터
+    dayOfMonth: number;          // 1~30
+    label: string;               // 예: "3개월 차 12일 14:00"
+    hoursToReport: number;       // 월간 협약 보고까지 남은 시간
+  };
+  /** 감시 진행 중인가 (사건 카드가 뜨면 false 로 멈춘다) */
+  running: boolean;
+  funds: number;
+  scientists: number;
+  engineers: number;
+  satellites: { active: number; launching: number; capacity: number; inStock: number };
+  /** 이탈 지역 수 / 패배 기준 (3.3: 7) */
+  regionsLeft: number;
+  regionsLeftLimit: number;
+  alienStage: number;            // 외계 진척 단계 (5.3)
+  areas: AreaView[];
+  regions: RegionView[];
+  contacts: ContactView[];       // 탐지된 비행체
+  missions: MissionPinView[];    // 지도 위 미션 핀
+  /** 지금 띄울 사건 카드 (맨 앞이 현재 카드). 비어 있으면 감시 진행 가능 */
+  alerts: AlertView[];
+  /** 왼쪽 대기열: 예정된 완료·도착 (남은 시간 순) */
+  scheduled: ScheduledView[];
+}
+
+export interface AreaView {
+  id: AreaId;
+  name: string;                  // 예: "북미"
+  bonusName: string;             // 예: "공동 연구망" (3.2)
+  bonusDesc: string;
+  covered: number;               // 위성이 있는 (이탈하지 않은) 지역 수
+  total: number;                 // 권역의 지역 수 (3)
+  bonusActive: boolean;
+  startArea: boolean;            // 시작 권역 (보너스 영구)
+}
+
+export interface RegionView {
+  id: RegionId;
+  name: string;
+  area: AreaId;
+  panic: 0 | 1 | 2 | 3 | 4 | 5;
+  satellite: 'none' | 'launching' | 'active';
+  left: boolean;
+  neglected: boolean;            // 방치 표시 (월말 이탈 100%)
+  funding: number;               // 위성이 있을 때 받는 월 지원금
+  /** 지도 위치: 0~1 정규화 좌표 (평면 도법, content 데이터) */
+  mapX: number;
+  mapY: number;
+}
+
+export interface ContactView {
+  id: string;
+  ufoClass: UfoClass;
+  ufoName: string;               // 예: "대형 정찰선" (4.5)
+  regionId: RegionId;
+  purpose: 'scout' | 'land' | 'huntSatellite' | 'story';
+  hoursLeft: number;             // 접촉 종료까지
+  bossHpFrac: number;            // 재교전 시 남은 HP 비율
+  /** 그 권역 격납고에 출격 가능한 요격기가 있는가 */
+  interceptable: boolean;
+  heading: number;               // 진행 방향(라디안), 꼬리 그리기용
+}
+
+export interface MissionPinView {
+  id: string;
+  origin: MissionOrigin;         // 'story' | 'abduction' | 'terror' | 'crash' | 'landed' | 'council' | 'alienBase'
+  kind: MissionKind;
+  title: string;
+  regionId: RegionId;
+  hoursLeft: number | null;      // null = 시한 없음 (스토리)
+  rewardsText: string[];         // 예: ["과학자 +3", "합금 20"]
+  /** 납치 3곳 묶음 ID. 같은 묶음 중 하나만 고를 수 있다 */
+  groupId?: string;
+  /** 이 미션을 대응하지 않을 때의 공포 변화 미리보기 (3.3) */
+  panicIfIgnored: Partial<Record<RegionId, number>>;
+}
+
+export type CommandAlertType =
+  | 'ufoDetected' | 'ufoLanded' | 'crashSite'                  // 비행체·추락지·착륙지
+  | 'abduction' | 'terror' | 'councilMission' | 'storyMission' // 지상 미션 발생
+  | 'councilRequest'                                           // 협약 요청
+  | 'researchDone' | 'manufactureDone' | 'facilityDone' | 'excavationDone'
+  | 'satelliteOnline' | 'satelliteLost'
+  | 'interceptorReady' | 'interceptorArrived' | 'recruitsArrived' | 'woundHealed'
+  | 'monthlyReport' | 'regionLeft' | 'campaignLost';
+
+export interface AlertView {
+  id: string;
+  type: CommandAlertType;
+  title: string;
+  body: string[];                // 2~3줄
+  regionId?: RegionId;           // 있으면 지도에서 그 지역을 강조
+  actions: { id: CommandActionId; label: string }[];
+}
+
+export type CommandActionId =
+  | 'openIntercept'   // 요격 지시 화면 (contactId)
+  | 'openAbduction'   // 납치 3곳 선택 (groupId)
+  | 'openMission'     // 출격 준비 (missionId)
+  | 'openResearch' | 'openEngineering' | 'openHangar' | 'openBarracks' | 'openBase'
+  | 'openReport'      // 월간 협약 보고
+  | 'dismiss';
+
+export interface ScheduledView {
+  id: string;
+  kind: 'research' | 'manufacture' | 'facility' | 'excavation' | 'satellite' | 'transfer' | 'repair' | 'recruit' | 'report';
+  label: string;                 // 예: "레이저 무기 연구"
+  hoursLeft: number;
+}
+```
+
+**화면 → 메타 명령(콜백)** [제안]: `toggleScan()`(감시 진행 시작·정지), `advance(hours)`(메타가 시간을 진행하고 생긴 사건을 `alerts`로 돌려준다), `launchSatellite(regionId)`, `act(alertId, actionId)`, `selectRegion(regionId)`(오른쪽 상세 패널).
+
+**사건 카드와 시간 정지 규칙**:
+- 위 `CommandAlertType` 중 하나가 생기면 감시 진행이 멈추고 카드를 띄운다. 카드가 여러 개면 순서대로 보여 준다.
+- 감시 진행 속도는 실시간 1초에 게임 시간 6시간[잠정]. 사건 사이가 멀면 빨리 넘어가고, 사건이 생기면 그 시각에서 정확히 멈춘다(메타가 다음 사건 시각까지만 진행).
+- 이 목록은 3.6(사건 생성)·4.2(공중전 흐름)·3.5(월간 보고)의 사건과 같다. 새 사건 종류가 생기면 여기에 함께 추가한다.
+
 ---
 
 ## 8. 구현 단계, 세션 분할, 공통 계약 추가안
@@ -641,8 +768,9 @@
 | 세션 | 소유 | 작업 |
 |---|---|---|
 | **메타 데이터·규칙** (squad-meta 계속) | `src/meta/*`, `src/strategy/contract.ts`, `src/content/missions.ts`(권역·지역, 3.2 안 A로 이전)·`facilities.ts`·`aircraft.ts`(수치만)·`ufos.ts`·`events.ts`, `tests/meta*.test.ts` | P0, P1, P5의 규칙. 연구 트리 데이터는 research-tree 세션과 인터페이스(2.2)로 나눈다 |
-| **기지·지구 화면** (alien-theme-dev 또는 새 세션) | `src/presentation/base/*`, `src/presentation/geo/*`(신규), `src/style.css`, 관련 E2E | P2. 기존 `BaseViewModel` 방식(상태 → 뷰 모델 → DOM 순수 함수)을 상황판·격납고·보고서로 넓힌다 |
-| **공중전 미니 게임** (새 세션) | `src/air/*`, `src/presentation/air/*`, `src/content/airWaves.ts`, `tests/air*.test.ts`, 공중전 봇 스크립트 | P3. 계약 `AirLaunch → AirReport`만 보고 개발한다 |
+| **기지 화면** (alien-theme-dev) | `src/presentation/base/*`, `src/style.css`, 관련 E2E | P2. 기지 단면도·격납고·월간 보고. 기존 `BaseViewModel` 방식(상태 → 뷰 모델 → DOM 순수 함수) |
+| **지휘소 화면** (command-center, 진행 중) | `src/presentation/command/*` | P2. 지구 상황판·감시 진행·사건 카드. 데이터는 7.7 `CommandViewModel` |
+| **공중전** (air-combat, 진행 중) | `src/air/*`, `src/presentation/air/*`, `src/content/aircraft.ts`, `tests/air*.test.ts`, 공중전 봇 스크립트 | P3. 4절과 계약 `AirLaunch → AirReport`(8.3)를 기준으로 개발한다. 결정만으로 먼저 만든 부분은 4절에 맞추고, 4절과 다르게 가야 하면 근거를 남긴다 |
 | 통합 (chapter-system) | `src/app/app.ts` | P4. 화면 상태 기계에 상황판·공중전을 추가 |
 
 - 계약 변경은 메타 세션이 하고, 변경 근거를 작업 일지에 남기고 다른 세션에 알린다(tasks/03 공통 규칙).
