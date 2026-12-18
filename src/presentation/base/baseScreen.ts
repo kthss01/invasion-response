@@ -30,6 +30,8 @@ export interface BaseActions {
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
+  /** 위성 제작 주문 (메타 orderSatellites) */
+  orderSatellites?(quantity: number): void;
 }
 
 /** 완공 시설 → 기지 화면 탭 (toBaseLayoutView 와 같은 규칙) */
@@ -163,6 +165,7 @@ export class BaseScreen {
       onOpenCommand: a.openCommand ? () => a.openCommand?.() : undefined,
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
+      onOrderSatellite: a.orderSatellites ? (q) => a.orderSatellites?.(q) : undefined,
     };
   }
 

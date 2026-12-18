@@ -54,7 +54,11 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     },
   };
   const debrief = new DebriefScreen(host, options);
-  const refresh = (): void => handle.screen.update(vm);
+  const refresh = (): void => {
+    // 목업: 위성 주문의 자금은 에너지 시료 재고를 따른다
+    if (vm.satellites) vm.satellites.funds = vm.materials.sample;
+    handle.screen.update(vm);
+  };
   // 기지 건설 규칙(src/meta/facilities) 적용 → vm.base 갱신 → 기지 화면·건설 화면 함께 다시 그림 [목업: 기술자 보너스 생략]
   const applyBuild = (r: BaseResult): void => {
     if (!vm.base) return;
@@ -81,6 +85,7 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
       launch: (l) => handle.launches.push(l),
       foundryStart: (id) => (mockActions.foundryStart(vm, id), refresh()),
       foundryCancel: (id) => (mockActions.foundryCancel(vm, id), refresh()),
+      orderSatellites: (q) => (mockActions.orderSatellites(vm, q), refresh()),
       baseBuild: {
         excavate: (f, c) => applyBuild(excavate(base().layout, base().ctx, f, c)),
         build: (f, c, id) => applyBuild(build(base().layout, base().ctx, f, c, id)),

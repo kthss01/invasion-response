@@ -37,8 +37,10 @@ import {
   type FacilityCellView,
   foundryShortageText,
   researchName,
+  satelliteOrderBlocks,
   weaponStatText,
   type PromotionView,
+  type SatelliteOrderView,
 } from './model';
 
 export interface BaseCallbacks {
@@ -64,6 +66,8 @@ export interface BaseCallbacks {
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;
+  /** 위성 제작 주문 (수량) */
+  onOrderSatellite?(quantity: number): void;
 }
 
 export interface BaseRenderOptions {
@@ -559,8 +563,60 @@ function renderEngineering(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
   const split = el('div', 'eng-split');
   split.append(inv, craft);
   sec.append(split);
+  if (vm.satellites) sec.append(renderSatellites(vm.satellites, cb));
   if (vm.foundry) sec.append(renderFoundry(vm, vm.foundry, cb));
   return sec;
+}
+
+/** 위성 제작 주문 (04 3.4, 06 5.3): 기술자 5+, 한 기당 자금 100, 12일(수량과 무관). 막힌 이유를 버튼 옆에 적는다 */
+function renderSatellites(s: SatelliteOrderView, cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'satellite-order');
+  const head = el('div', 'satellite-head');
+  head.append(
+    el('span', 'term-label', '■ 위성 제작'),
+    el('span', 'chip', `창고 ${s.stock}기`),
+    el('span', `chip${s.inUse >= s.capacity ? ' tone-danger' : ''}`, `궤도 ${s.inUse}/${s.capacity}기`),
+    el('span', 'chip', `기술자 ${s.engineers}명`),
+  );
+  box.append(head);
+  const row = el('div', 'satellite-row');
+  const info = el('div', 'foundry-info');
+  info.append(
+    el('strong', undefined, '감시 위성'),
+    el('span', 'subtitle', '궤도에 올리면 그 지역의 공포가 내려가고 비행체 탐지와 월간 지원이 늘어난다. 발사는 지구 상황판에서 한다.'),
+  );
+  const blocks1 = satelliteOrderBlocks(s, 1);
+  if (blocks1.length > 0) info.append(el('span', 'tone-danger foundry-note satellite-block', blocks1.join(' · ')));
+  if (s.inUse + s.stock >= s.capacity) info.append(el('span', 'foundry-note satellite-cap', `위성 통신소 용량이 찼다 — 더 올리려면 기지 건설로 통신소를 늘려야 한다`));
+  row.append(info);
+  const side = el('div', 'foundry-side');
+  const cost = el('div', 'foundry-cost');
+  cost.append(el('span', 'chip', `한 기당 에너지 시료 ${s.unitCost}`), el('span', 'term-label', `${s.days}일 · 기술자 ${s.minEngineers}+`));
+  side.append(cost);
+  if (cb.onOrderSatellite) {
+    for (const q of [1, 2]) {
+      const blocked = satelliteOrderBlocks(s, q).length > 0;
+      const b = button(`${q}기 주문 (${s.unitCost * q})`, () => cb.onOrderSatellite?.(q), 'satellite-order-btn', blocked);
+      b.dataset.qty = String(q);
+      side.append(b);
+    }
+  }
+  row.append(side);
+  box.append(row);
+  if (s.orders.length > 0) {
+    const list = el('div', 'satellite-orders');
+    for (const o of s.orders) {
+      const r = el('div', 'satellite-order-row');
+      const bar = el('div', 'mini-bar wide');
+      const fill = el('div', 'mini-fill');
+      fill.style.width = `${(1 - o.daysLeft / Math.max(1, o.days)) * 100}%`;
+      bar.append(fill);
+      r.append(el('span', 'chip shield', `제작 중 ${o.quantity}기`), el('span', 'term-label', `${o.daysLeft}일 남음 / ${o.days}일`), bar);
+      list.append(r);
+    }
+    box.append(list);
+  }
+  return box;
 }
 
 const FOUNDRY_STATE_NAMES = { done: '완료', active: '진행 중', available: '시작 가능', blocked: '조건 부족', locked: '잠김' } as const;

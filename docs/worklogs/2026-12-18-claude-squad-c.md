@@ -352,6 +352,21 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - ![혼성](img/2026-12-18-squad-c/enemies-mixed.png)
   - ![스킨 시트](img/2026-12-18-squad-c/enemies-skins-sheet.png)
 
+### 정비소 위성 제작 주문 (총괄 지시, 2026-12-19)
+
+- 정비소 탭의 재고·제작 아래에 "■ 위성 제작" 칸을 두었다.
+  - 머리 줄: 창고 n기, 궤도 n/용량, 기술자 수.
+  - 감시 위성 설명과 "1기 주문 (100)"·"2기 주문 (200)" 버튼. 제작 기간은 12일로 수량과 무관하고, 기술자 5명 이상이 필요하다.
+  - 제작 중인 주문은 진행 막대와 "n일 남음 / 12일"로 보인다.
+- 막힌 이유(`satelliteOrderBlocks`)는 메타 `orderSatellites`와 같은 순서로 검사한다. "기술자 부족 (n/5명)", "자금 부족 (에너지 시료 n/100)"을 버튼 옆에 적고, 버튼은 비활성이 된다.
+- 궤도 위성과 창고 재고를 합쳐 위성 통신소 용량에 닿으면 통신소를 늘려야 한다는 안내를 띄운다. 주문 자체는 메타가 막지 않으므로 안내만 한다.
+- 어댑터:
+  - `vm.satellites` = 창고(satelliteStock), 궤도(satellitesInUse), 용량(satelliteCapacity), 주문 목록(satelliteOrders), SATELLITE 상수, totalEngineers, 에너지 시료.
+  - `campaignActions.orderSatellites(c, qty)` → 알림 "위성 n기 제작 주문 — 12일 뒤 완성".
+  - 연결 경로: BaseActions.orderSatellites → BaseCallbacks.onOrderSatellite.
+- 확인: 단위 테스트 2건(막힌 이유 = 메타 결과, 주문 → 자금 −200·주문 생성), e2e-base 위성 검사 1건(주문 줄 추가, 자금 부족 비활성·사유).
+- ![위성 제작](img/2026-12-18-squad-c/satellite-order.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

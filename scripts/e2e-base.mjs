@@ -233,6 +233,28 @@ check('개량 시작 → 진행 중·자금 차감', started && (await base(() =
 await shot('4b-foundry');
 await page.locator('.foundry-row[data-foundry="foundry:medkit-plus"] .foundry-cancel').click();
 check('개량 취소 → 시작 가능', await page.evaluate(() => !!document.querySelector('.foundry-row[data-foundry="foundry:medkit-plus"].state-available')));
+// 위성 제작 주문 (04 3.4): 창고·궤도·주문 진행, 자금 부족이면 비활성과 사유
+const sampleBeforeSat = await base(() => window.__slBase.vm.materials.sample);
+await base(() => { window.__slBase.vm.materials.sample = 150; });
+await page.locator('.satellite-order-btn[data-qty="1"]').scrollIntoViewIfNeeded();
+const sat0 = await page.evaluate(() => ({
+  head: [...document.querySelectorAll('.satellite-head .chip')].map((e) => e.textContent).join('|'),
+  orders: document.querySelectorAll('.satellite-order-row').length,
+}));
+await page.locator('.satellite-order-btn[data-qty="1"]').click();
+const sat1 = await page.evaluate(() => ({
+  orders: document.querySelectorAll('.satellite-order-row').length,
+  two: document.querySelector('.satellite-order-btn[data-qty="2"]')?.disabled,
+  one: document.querySelector('.satellite-order-btn[data-qty="1"]')?.disabled,
+  why: document.querySelector('.satellite-block')?.textContent ?? '',
+}));
+check(
+  '위성 주문 → 주문 줄 추가, 자금 부족이면 버튼 비활성·사유',
+  sat0.head.includes('창고 1기') && sat0.head.includes('궤도 2/3기') && sat1.orders === sat0.orders + 1 && sat1.one === true && sat1.two === true && sat1.why.includes('자금 부족'),
+  JSON.stringify({ sat0, sat1 }),
+);
+await shot('4c-satellite');
+await base((v) => { window.__slBase.vm.materials.sample = v; }, sampleBeforeSat);
 await tab('연구실');
 check('진행 중 연구 막대, 동시 연구 금지', (await page.locator('.research-row.state-active .mini-fill').count()) === 1 && (await page.locator('.research-row[data-research="alloy-armor"] button').isDisabled()));
 await shot('5-lab');

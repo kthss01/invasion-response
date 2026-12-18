@@ -166,6 +166,8 @@ export interface BaseViewModel {
   engineers?: number;
   /** 기지 복귀 알림 (예: "개량 완료: 정밀 회수 기법", "연구 완료: …"). 지휘실 위에 띄운다 */
   notices?: string[];
+  /** 위성 제작 주문 (04 3.4, 06 5.3, 메타 orderSatellites). 없으면 정비소에 위성 칸을 그리지 않는다 */
+  satellites?: SatelliteOrderView;
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
   weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
 }
@@ -389,4 +391,33 @@ export function foundryShortageText(s: FoundryShortage, itemName: (key: string) 
     case 'material':
       return `${itemName(s.key)} ${s.need} 필요 (보유 ${s.have})`;
   }
+}
+
+// ---------- 위성 제작 주문 (정비소) ----------
+
+export interface SatelliteOrderView {
+  /** 창고에 있는 위성 (발사 대기) */
+  stock: number;
+  /** 궤도에 올린 위성 수 / 위성 통신소 용량 */
+  inUse: number;
+  capacity: number;
+  /** 제작 중인 주문 */
+  orders: { id: number; quantity: number; daysLeft: number; days: number }[];
+  /** 한 기당 자금(에너지 시료) */
+  unitCost: number;
+  minEngineers: number;
+  /** 제작 일수 (수량과 무관) */
+  days: number;
+  /** 지금 기술자 수와 자금 (막힌 이유 계산용) */
+  engineers: number;
+  funds: number;
+}
+
+/** 수량 qty 주문을 막는 이유 (없으면 빈 배열). 메타 orderSatellites 의 검사 순서와 같다 */
+export function satelliteOrderBlocks(s: SatelliteOrderView, qty: number): string[] {
+  const out: string[] = [];
+  if (s.engineers < s.minEngineers) out.push(`기술자 부족 (${s.engineers}/${s.minEngineers}명)`);
+  const cost = s.unitCost * qty;
+  if (s.funds < cost) out.push(`자금 부족 (에너지 시료 ${s.funds}/${cost})`);
+  return out;
 }

@@ -213,6 +213,8 @@ export function createMockBase(): BaseViewModel {
     rankXp: [90, 260, 520, 900, 1400, 2000, 2800],
     foundry: mockFoundry(),
     engineers: 13,
+    // 위성 제작 (04 3.4): 창고 1, 궤도 2/3, 주문 1건 진행 중
+    satellites: { stock: 1, inUse: 2, capacity: 3, orders: [{ id: 1, quantity: 2, daysLeft: 7, days: 12 }], unitCost: 100, minEngineers: 5, days: 12, engineers: 13, funds: 340 },
     notices: ['개량 완료: 정밀 회수 기법', '연구 완료: 레이저 무기'],
     // 분대 설계 3.5 표 [잠정]
     weaponStats: {
@@ -266,6 +268,13 @@ export const mockActions = {
     delete f.daysLeft;
     delete f.paused;
     f.shortages = [];
+  },
+  orderSatellites(vm: BaseViewModel, quantity: number): void {
+    const s = vm.satellites;
+    if (!s || s.engineers < s.minEngineers || vm.materials.sample < s.unitCost * quantity) return;
+    vm.materials.sample -= s.unitCost * quantity;
+    s.funds = vm.materials.sample;
+    s.orders.push({ id: s.orders.length + 1, quantity, daysLeft: s.days, days: s.days });
   },
   recruit(vm: BaseViewModel): void {
     if (!pay(vm, vm.recruitCost)) return;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listResearch, newCampaign, type CampaignState } from '../src/meta';
-import { buildLaunch, fillSlots, initialUiState } from '../src/presentation/base/model';
+import { buildLaunch, fillSlots, initialUiState, satelliteOrderBlocks } from '../src/presentation/base/model';
 import {
   bindBaseActions,
   campaignActions,
@@ -102,6 +102,39 @@ describe('화면 행동 → 메타 규칙', () => {
     expect(r.message.length).toBeGreaterThan(0);
     const bad = campaignActions.squadUpgrade(c, c.squadSize + 2);
     expect(bad.ok).toBe(false);
+  });
+
+  it('위성 제작 주문 (04 3.4): 뷰 모델·막힌 이유·주문 결과', () => {
+    const c = fresh();
+    const vm0 = campaignToBaseVm(c);
+    const sat = vm0.satellites!;
+    expect(sat.unitCost).toBe(100);
+    expect(sat.days).toBe(12);
+    expect(sat.stock).toBe(c.strategy.satelliteStock);
+    // 막힌 이유는 메타 검사와 같다
+    const blocks = satelliteOrderBlocks(sat, 1);
+    const meta = campaignActions.orderSatellites(c, 1);
+    expect(blocks.length === 0).toBe(meta.ok);
+    if (!meta.ok) expect(meta.message.length).toBeGreaterThan(0);
+    expect(satelliteOrderBlocks({ ...sat, engineers: 2, funds: 50 }, 1)).toEqual(['기술자 부족 (2/5명)', '자금 부족 (에너지 시료 50/100)']);
+    expect(satelliteOrderBlocks({ ...sat, engineers: 9, funds: 150 }, 2)).toEqual(['자금 부족 (에너지 시료 150/200)']);
+  });
+
+  it('위성 제작 주문이 통과하면 자금이 줄고 주문이 생긴다', () => {
+    const c = fresh();
+    c.materials.sample = 1000;
+    const eng = campaignToBaseVm(c).satellites!.engineers;
+    const r = campaignActions.orderSatellites(c, 2);
+    if (eng < 5) {
+      expect(r.ok).toBe(false);
+      return;
+    }
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.campaign.materials.sample).toBe(800);
+    const vm = campaignToBaseVm(r.campaign);
+    expect(vm.satellites!.orders).toEqual([{ id: expect.any(Number), quantity: 2, daysLeft: 12, days: 12 }]);
+    expect(r.notices[0]).toContain('위성 2기');
   });
 
   it('기지 굴착: 성공하면 공사 대기열, 이미 굴착한 칸은 사유 문구', () => {

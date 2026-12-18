@@ -30,6 +30,7 @@ import {
   listFoundry,
   listMissions,
   listResearch,
+  orderSatellites,
   passDays,
   pendingAbilityChoices,
   pendingAbilityRanks,
@@ -46,6 +47,8 @@ import {
   type MetaResult,
   type ResearchView as MetaResearchView,
 } from '../../meta';
+import { satelliteCapacity, satellitesInUse } from '../../meta/strategy';
+import { SATELLITE } from '../../content/strategy';
 import type { MaterialId, RunLaunch } from '../../squad/contract';
 import { shortageText } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
@@ -216,6 +219,17 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     crafts,
     research: listResearch(c).map(researchRow),
     researchQueueMax: RESEARCH_QUEUE_MAX,
+    satellites: {
+      stock: c.strategy.satelliteStock,
+      inUse: satellitesInUse(c.strategy),
+      capacity: satelliteCapacity(c),
+      orders: c.strategy.satelliteOrders.map((o) => ({ id: o.id, quantity: o.quantity, daysLeft: o.daysLeft, days: o.days })),
+      unitCost: SATELLITE.cost,
+      minEngineers: SATELLITE.minEngineers,
+      days: SATELLITE.buildDays,
+      engineers: totalEngineers(c),
+      funds: c.materials.sample,
+    },
     unlockedTiers: WEAPON_TIERS.map((t) => t.tier).filter((t) => weaponTierUnlocked(c, t)),
     squadSize: c.squadSize,
     squadUpgrades,
@@ -318,6 +332,10 @@ export const campaignActions = {
   foundryCancel(c: CampaignState, id: string): AdapterResult {
     return fromMeta(cancelFoundry(c, id));
   },
+  /** 위성 제작 주문: 기술자 5+, 한 기당 자금 100, 12일 (04 3.4) */
+  orderSatellites(c: CampaignState, quantity: number): AdapterResult<{ orderId: number }> {
+    return fromMeta(orderSatellites(c, quantity), [`위성 ${quantity}기 제작 주문 — ${SATELLITE.buildDays}일 뒤 완성`]);
+  },
   /** 개발용 시간 진행 (전략층 시계 전에는 작전 1회 = 3일이 메타 applyMissionReport 안에서 흐른다) */
   passDays(c: CampaignState, days: number): AdapterResult {
     const r = passDays(c, days);
@@ -371,6 +389,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
       ...(o.devAdvance ? { advance: (n: number) => run(campaignActions.passDays(c(), n)) } : {}),
     },
     foundryStart: (id) => run(campaignActions.foundryStart(c(), id)),
+    orderSatellites: (q) => run(campaignActions.orderSatellites(c(), q)),
     foundryCancel: (id) => run(campaignActions.foundryCancel(c(), id)),
   };
 }
