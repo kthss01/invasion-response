@@ -1,0 +1,184 @@
+// 작전 목표(생존·회수·포획)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
+// 목표 배치는 전투용 RNG(state.rng)와 분리된 목표 전용 시드 RNG를 쓴다. 그래야 목표가 생겨도
+// 적 생성 순서가 흔들리지 않고, 챕터 1(목표 배치 없음)은 현행 v0.1과 같은 난수열을 유지한다.
+import type { Balance } from '../content/balance';
+import type { CaptureObjectiveDef, ChapterDef, RecoverObjectiveDef } from '../content/chapters';
+import { distSq } from '../core/math';
+import { Rng } from '../core/rng';
+import { createEnemy } from './enemies';
+import type { Enemy, RunState } from './state';
+
+export interface Debris {
+  x: number;
+  y: number;
+  collected: boolean;
+}
+
+export interface SurviveObjectiveState {
+  kind: 'survive';
+}
+
+export interface RecoverObjectiveState {
+  kind: 'recover';
+  def: RecoverObjectiveDef;
+  debris: Debris[];
+  collected: number;
+  extraction: { x: number; y: number; radius: number };
+  extractionOpen: boolean; // 잔해를 모두 주우면 열린다
+  extracted: boolean; // 승리 조건 충족
+}
+
+export interface CaptureObjectiveState {
+  kind: 'capture';
+  def: CaptureObjectiveDef;
+  spawnTick: number;
+  target: Enemy | null; // 등장 전에는 null
+  suppressed: boolean;
+  holdTicks: number; // 반경 안에 머문 누적 틱
+  holdTicksRequired: number;
+  captured: boolean; // 승리 조건 충족
+}
+
+export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState;
+
+/** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
+export interface RadioState {
+  next: number; // 다음에 보낼 chapter.radio 인덱스
+  log: { tick: number; text: string }[];
+}
+
+/** 목표 전용 RNG 시드. 전투 RNG 와 다른 난수열을 쓰기 위해 시드를 섞는다. */
+const OBJECTIVE_SEED_SALT = 0x9e3779b9;
+
+function toTicks(balance: Balance, seconds: number): number {
+  return Math.round(seconds / balance.run.fixedDt);
+}
+
+function polar(rng: Rng, min: number, max: number): { x: number; y: number } {
+  const angle = rng.range(0, Math.PI * 2);
+  const dist = rng.range(min, max);
+  return { x: Math.cos(angle) * dist, y: Math.sin(angle) * dist };
+}
+
+export function createObjectiveRng(seed: number): Rng {
+  return new Rng((seed ^ OBJECTIVE_SEED_SALT) >>> 0);
+}
+
+/** 챕터의 목표 정의로 초기 목표 상태를 만든다. 회수 목표의 잔해·후송 지점은 여기서 배치한다. */
+export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng): ObjectiveState {
+  const o = chapter.objective;
+  switch (o.kind) {
+    case 'survive':
+      return { kind: 'survive' };
+    case 'recover': {
+      const debris: Debris[] = [];
+      for (let i = 0; i < o.debrisCount; i++) {
+        const p = polar(rng, o.debrisDistMin, o.debrisDistMax);
+        debris.push({ x: p.x, y: p.y, collected: false });
+      }
+      const ex = polar(rng, o.extractionDistMin, o.extractionDistMax);
+      return {
+        kind: 'recover',
+        def: o,
+        debris,
+        collected: 0,
+        extraction: { x: ex.x, y: ex.y, radius: o.extractionRadius },
+        extractionOpen: false,
+        extracted: false,
+      };
+    }
+    case 'capture':
+      return {
+        kind: 'capture',
+        def: o,
+        spawnTick: toTicks(balance, o.spawnTime),
+        target: null,
+        suppressed: false,
+        holdTicks: 0,
+        holdTicksRequired: Math.max(1, toTicks(balance, o.holdTime)),
+        captured: false,
+      };
+  }
+}
+
+/** 정해진 시각이 된 무전을 송신한다. 같은 틱에 여러 개면 정의 순서대로 보낸다. */
+export function updateRadio(state: RunState): void {
+  const list = state.chapter.radio;
+  const radio = state.radio;
+  while (radio.next < list.length && state.tick >= toTicks(state.balance, list[radio.next].time)) {
+    const msg = list[radio.next];
+    radio.next += 1;
+    radio.log.push({ tick: state.tick, text: msg.text });
+    state.events.push({ type: 'radio', text: msg.text });
+  }
+}
+
+/** 포획 목표의 엘리트 등장. 보스 생성 직후에 호출한다. */
+export function updateObjectiveSpawn(state: RunState): void {
+  const obj = state.objective;
+  if (obj.kind !== 'capture' || obj.target || state.tick < obj.spawnTick) return;
+  const d = obj.def;
+  const w = state.balance.world;
+  const off = polar(state.objectiveRng, w.spawnDistanceMin, w.spawnDistanceMax);
+  const e = createEnemy(state, d.baseKind, state.player.x + off.x, state.player.y + off.y);
+  e.hp = e.maxHp = d.hp;
+  e.speed = d.speed;
+  e.contactDamage = d.contactDamage;
+  e.radius = d.radius;
+  e.xp = 0;
+  e.captureHp = d.suppressHp;
+  obj.target = e;
+  state.events.push({ type: 'eliteSpawned', x: e.x, y: e.y });
+}
+
+/**
+ * 목표 진행. XP 수거 뒤, 승패 판정 전에 호출한다.
+ * 반경 판정은 모두 "거리 ≤ 반경"(경계 포함)이다.
+ */
+export function updateObjective(state: RunState): void {
+  const obj = state.objective;
+  const p = state.player;
+  if (obj.kind === 'recover') {
+    const r = obj.def.pickupRadius;
+    for (const d of obj.debris) {
+      if (d.collected || distSq(p.x, p.y, d.x, d.y) > r * r) continue;
+      d.collected = true;
+      obj.collected += 1;
+      state.events.push({ type: 'debrisCollected', x: d.x, y: d.y, remaining: obj.debris.length - obj.collected });
+    }
+    if (!obj.extractionOpen && obj.collected >= obj.debris.length) {
+      obj.extractionOpen = true;
+      state.events.push({ type: 'extractionOpen', x: obj.extraction.x, y: obj.extraction.y });
+    }
+    // 마지막 잔해를 주운 같은 틱에 후송 반경 안이면 바로 도착으로 본다.
+    const ex = obj.extraction;
+    if (obj.extractionOpen && !obj.extracted && distSq(p.x, p.y, ex.x, ex.y) <= ex.radius * ex.radius) {
+      obj.extracted = true;
+    }
+  } else if (obj.kind === 'capture') {
+    const t = obj.target;
+    if (!t) return;
+    if (!obj.suppressed && t.suppressed) {
+      obj.suppressed = true;
+      state.events.push({ type: 'eliteSuppressed', x: t.x, y: t.y });
+    }
+    if (!obj.suppressed || obj.captured) return;
+    const r = obj.def.holdRadius;
+    // 누적 방식: 반경을 벗어나도 쌓인 시간은 유지된다.
+    if (distSq(p.x, p.y, t.x, t.y) <= r * r) obj.holdTicks += 1;
+    if (obj.holdTicks >= obj.holdTicksRequired) obj.captured = true;
+  }
+}
+
+/** 목표별 승리 조건 충족 여부. 생존은 보스 처치다. */
+export function objectiveComplete(state: RunState): boolean {
+  const obj = state.objective;
+  switch (obj.kind) {
+    case 'survive':
+      return state.bossDefeated;
+    case 'recover':
+      return obj.extracted;
+    case 'capture':
+      return obj.captured;
+  }
+}

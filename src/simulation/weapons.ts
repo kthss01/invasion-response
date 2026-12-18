@@ -12,7 +12,7 @@ export function findNearestEnemy(state: RunState, range: number): Enemy | null {
   let best: Enemy | null = null;
   let bestSq = range * range;
   for (const e of scratch) {
-    if (!e.alive) continue;
+    if (!e.alive || e.suppressed) continue; // 제압된 포획 대상은 조준하지 않는다
     const d = distSq(p.x, p.y, e.x, e.y);
     // 거리 동률이면 ID 가 작은 적 (해시 순서와 무관하게 결정적)
     if (d < bestSq || (d === bestSq && (best === null || e.id < best.id))) {
@@ -73,7 +73,7 @@ function updateProjectiles(state: RunState, dt: number): void {
       let hit: Enemy | null = null;
       let hitSq = Infinity;
       for (const e of scratch) {
-        if (!e.alive) continue;
+        if (!e.alive || e.suppressed) continue; // 제압된 대상은 탄을 막지 않는다
         const rr = pr.radius + e.radius;
         const d = distSq(pr.x, pr.y, e.x, e.y);
         if (d < rr * rr && (d < hitSq || (d === hitSq && hit !== null && e.id < hit.id))) {

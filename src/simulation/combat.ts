@@ -12,10 +12,18 @@ export function scaledDamage(state: RunState, base: number): number {
  * @returns 이번 피해로 적이 사망했는지 여부
  */
 export function damageEnemy(state: RunState, enemy: Enemy, amount: number): boolean {
-  if (!enemy.alive || amount <= 0) return false;
+  if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
   enemy.hp -= amount;
   enemy.hitFlash = 0.1;
   state.events.push({ type: 'enemyHit', x: enemy.x, y: enemy.y, amount });
+  // 포획 대상: HP 가 임계값 이하가 되면 처치되지 않고 제압된다(치명타여도 HP 1 이상 유지).
+  if (enemy.captureHp > 0 && enemy.hp <= enemy.captureHp) {
+    enemy.hp = Math.max(1, enemy.hp);
+    enemy.suppressed = true;
+    enemy.speed = 0;
+    enemy.contactDamage = 0;
+    return false;
+  }
   if (enemy.hp > 0) return false;
 
   enemy.alive = false;

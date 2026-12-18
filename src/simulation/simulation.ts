@@ -10,6 +10,7 @@ import {
 } from './enemies';
 import { attractGems, collectGems, openLevelUpIfPending } from './progression';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
+import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
 import { ticksPerSecond, type RunState } from './state';
 import { updateWeapons } from './weapons';
 
@@ -46,8 +47,8 @@ function compact(state: RunState): void {
  * 시뮬레이션을 고정 1틱(1/60초) 진행한다. 'playing' 단계에서만 진행되며,
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
  *
- * 처리 순서: 시간 → 플레이어 이동 → 일반 적 생성 → 보스 생성 → 적·보스 이동 → 공간 해시
- * → 겹침 해소 → 무기·발사체 → 접촉 피해 → XP 수거 → 정리 → 승패 판정 → 레벨업 선택
+ * 처리 순서: 시간 → 무전 → 플레이어 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → 적·보스 이동
+ * → 공간 해시 → 겹침 해소 → 무기·발사체 → 접촉 피해 → XP 수거 → 목표 진행 → 정리 → 승패 판정 → 레벨업 선택
  */
 export function step(state: RunState): void {
   if (state.phase !== 'playing') return;
@@ -56,9 +57,11 @@ export function step(state: RunState): void {
   state.time = state.tick / ticksPerSecond(state.balance);
   const gemsAtStart = state.gems.length; // 이번 틱에 새로 떨어진 XP 는 다음 틱부터 수거
 
+  updateRadio(state);
   updatePlayer(state, dt);
   updateSpawning(state, dt);
   updateBossSpawn(state);
+  updateObjectiveSpawn(state);
   moveEnemies(state, dt);
   updateBoss(state, dt);
   rebuildHash(state);
@@ -68,6 +71,7 @@ export function step(state: RunState): void {
   applyContactDamage(state);
   attractGems(state, dt);
   collectGems(state, gemsAtStart);
+  updateObjective(state);
   compact(state);
 
   const alive = countNormalAlive(state);

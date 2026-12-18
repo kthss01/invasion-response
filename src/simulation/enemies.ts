@@ -42,6 +42,8 @@ export function createEnemy(state: RunState, kind: EnemyKind, x: number, y: numb
     hitFlash: 0,
     orbitReady: 0,
     brain: null,
+    captureHp: 0,
+    suppressed: false,
   };
   state.enemies.push(enemy);
   return enemy;
@@ -83,7 +85,7 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
-    if (e.kind === 'boss') continue;
+    if (e.kind === 'boss' || e.suppressed) continue; // 제압된 포획 대상은 제자리에 남는다(재배치도 하지 않음)
     const dx = p.x - e.x;
     const dy = p.y - e.y;
     const d = Math.hypot(dx, dy);
@@ -136,10 +138,15 @@ export function separateEnemies(state: RunState): void {
         ny = dy / d;
       }
       const push = (rr - d) * strength;
-      if (a.kind === 'boss') {
+      // 보스와 제압된 포획 대상은 밀리지 않는다.
+      const aFixed = a.kind === 'boss' || a.suppressed;
+      const bFixed = b.kind === 'boss' || b.suppressed;
+      if (aFixed && bFixed) {
+        continue;
+      } else if (aFixed) {
         b.x += nx * push;
         b.y += ny * push;
-      } else if (b.kind === 'boss') {
+      } else if (bFixed) {
         a.x -= nx * push;
         a.y -= ny * push;
       } else {

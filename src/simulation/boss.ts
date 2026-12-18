@@ -1,8 +1,10 @@
 // 보스: 300초에 1회 등장, 추적 → 예고(방향 고정) → 돌진 → 추적 FSM.
 import { spawnPoint } from './enemies';
+import { objectiveComplete } from './objectives';
 import { ticksPerSecond, type Enemy, type RunState } from './state';
 
 export function updateBossSpawn(state: RunState): void {
+  if (!state.chapter.boss.enabled) return;
   if (state.bossSpawned || state.tick < Math.round(state.balance.run.bossTime * ticksPerSecond(state.balance))) return;
   const b = state.balance.boss;
   const pt = spawnPoint(state);
@@ -21,6 +23,8 @@ export function updateBossSpawn(state: RunState): void {
     hitFlash: 0,
     orbitReady: 0,
     brain: { mode: 'chase', timer: 0, dirX: 1, dirY: 0, dashLeft: 0 },
+    captureHp: 0,
+    suppressed: false,
   };
   // 보스는 일반 적 상한과 별도 슬롯이다.
   state.enemies.push(boss);
@@ -81,16 +85,19 @@ export function updateBoss(state: RunState, dt: number): void {
   }
 }
 
+const VICTORY_REASON = { survive: 'boss', recover: 'extracted', capture: 'captured' } as const;
+
 /**
- * 승패 판정. 같은 틱에 플레이어 사망과 보스 격파가 함께 일어나면 패배가 우선한다.
- * 제한 시간 마지막 틱의 보스 격파는 승리로 본다.
+ * 승패 판정. 같은 틱에 플레이어 사망과 목표 달성이 함께 일어나면 패배가 우선한다.
+ * 제한 시간 마지막 틱의 목표 달성은 승리로 본다.
+ * 목표 종류별 승리 조건: 생존 = 보스 처치, 회수 = 잔해 전부 회수 후 후송 지점 도착, 포획 = 제압 후 누적 확보.
  */
 export function checkOutcome(state: RunState): void {
   if (state.outcome) return;
   if (state.player.hp <= 0) {
     state.outcome = { result: 'defeat', reason: 'death' };
-  } else if (state.bossDefeated) {
-    state.outcome = { result: 'victory', reason: 'boss' };
+  } else if (objectiveComplete(state)) {
+    state.outcome = { result: 'victory', reason: VICTORY_REASON[state.objective.kind] };
   } else if (state.tick >= Math.round(state.balance.run.timeLimit * ticksPerSecond(state.balance))) {
     state.outcome = { result: 'defeat', reason: 'timeout' };
   }

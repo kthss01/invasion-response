@@ -1,0 +1,227 @@
+// 작전(챕터) 데이터. 출처: docs/research/story-arc-proposal-claude.md 4절 v0.3 (제안, 미확정).
+// 모든 명칭·문구·수치는 [잠정]이다. 스토리 방향이 승인되기 전까지 프로덕션 화면에는 노출하지 않는다.
+// 챕터 1은 현행 v0.1 규칙과 완전히 같아야 한다(덮어쓰기 없음 → 밸런스 객체를 그대로 사용).
+import type { Balance, EnemyKind, SpawnSegment } from './balance';
+
+/** 생존: 보스 처치 시 승리, 제한 시간 초과 시 패배 (현행 v0.1 규칙) */
+export interface SurviveObjectiveDef {
+  kind: 'survive';
+}
+
+/** 회수: 맵에 흩어진 잔해를 모두 주운 뒤 후송 지점 반경 안에 들어가면 승리 */
+export interface RecoverObjectiveDef {
+  kind: 'recover';
+  debrisCount: number; // 잔해 개수 (정수)
+  debrisDistMin: number; // 시작 지점(원점)으로부터 배치 거리 범위
+  debrisDistMax: number;
+  pickupRadius: number; // 플레이어 중심 ↔ 잔해 거리가 이 값 이하이면 획득
+  extractionDistMin: number; // 후송 지점 배치 거리 범위
+  extractionDistMax: number;
+  extractionRadius: number; // 플레이어 중심 ↔ 후송 지점 거리가 이 값 이하이면 도착
+}
+
+/** 포획: 지정 엘리트 개체의 HP를 임계값 이하로 만들면 제압되고, 근처에 일정 시간 누적 머물면 승리 */
+export interface CaptureObjectiveDef {
+  kind: 'capture';
+  spawnTime: number; // 엘리트 등장 시각(초)
+  baseKind: EnemyKind; // 표시·기본 수치를 빌려 올 일반 적 종류 (렌더러 수정 없이 그리기 위함)
+  hp: number;
+  speed: number;
+  contactDamage: number;
+  radius: number;
+  suppressHp: number; // HP가 이 값 이하가 되면 처치되지 않고 제압 상태가 된다
+  holdRadius: number; // 플레이어 중심 ↔ 엘리트 중심 거리가 이 값 이하이면 확보 진행
+  holdTime: number; // 누적 확보 시간(초). 반경을 벗어나도 초기화하지 않는다
+}
+
+export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef;
+export type ObjectiveKind = ObjectiveDef['kind'];
+
+/** 런 중 정해진 시각에 띄우는 1줄 무전 */
+export interface RadioMessage {
+  time: number; // 초
+  text: string;
+}
+
+export interface ChapterDef {
+  id: string;
+  number: number;
+  title: string; // [잠정] 임시 제목
+  briefing: readonly string[]; // 작전 전 브리핑 문장들
+  objective: ObjectiveDef;
+  /** 제한 시간(초). 생략하면 balance.run.timeLimit */
+  timeLimit?: number;
+  /** 보스 사용 여부와 등장 시각(초). time 을 생략하면 balance.run.bossTime */
+  boss: { enabled: boolean; time?: number };
+  /** 생성 일정 덮어쓰기. schedule 은 통째로 교체, weightScale 은 종류별 가중치 배율 */
+  spawn?: {
+    schedule?: SpawnSegment[];
+    weightScale?: Partial<Record<EnemyKind, number>>;
+  };
+  radio: readonly RadioMessage[];
+}
+
+// [잠정] 챕터 1~3. 문구는 원작 고유 명칭을 쓰지 않는 자체 가안이다.
+export const CHAPTERS: readonly ChapterDef[] = [
+  {
+    id: 'ch1-first-signal',
+    number: 1,
+    title: '첫 신호', // [잠정]
+    briefing: [
+      // [잠정]
+      '외계 신호 수신 직후, 도시 외곽에서 정체불명의 군집이 관측되었다.',
+      '초동 대응 요원으로서 현장을 지키고 접근하는 대형 개체를 격파하라.',
+      '지원은 없다. 버텨라.',
+    ],
+    objective: { kind: 'survive' },
+    boss: { enabled: true }, // 시각은 balance.run.bossTime (현행 300초)
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 첫 접촉 확인. 교전을 허가한다.' },
+      { time: 120, text: '본부: 개체 수 증가. 대형 개체 반응도 포착된다.' },
+      { time: 285, text: '본부: 거대 반응 접근 중. 대비하라.' },
+    ],
+  },
+  {
+    id: 'ch2-crash-site',
+    number: 2,
+    title: '추락 지점', // [잠정]
+    briefing: [
+      // [잠정]
+      '격추된 외계 비행체의 잔해가 일대에 흩어졌다.',
+      '잔해를 모두 수거한 뒤 후송 지점으로 이동하라.',
+      '잔해에서 나오는 신호가 놈들을 끌어들이고 있다.',
+    ],
+    objective: {
+      kind: 'recover',
+      debrisCount: 5, // [잠정]
+      debrisDistMin: 450, // [잠정]
+      debrisDistMax: 1300, // [잠정]
+      pickupRadius: 40, // [잠정]
+      extractionDistMin: 600, // [잠정]
+      extractionDistMax: 900, // [잠정]
+      extractionRadius: 90, // [잠정]
+    },
+    timeLimit: 300, // [잠정]
+    boss: { enabled: false }, // [잠정]
+    spawn: { weightScale: { runner: 1.5 } }, // [잠정] 빠른 개체 비중 증가
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 잔해 신호 5개 확인. 전부 회수하라.' },
+      { time: 150, text: '본부: 회수 지연. 적 증원이 늘고 있다.' },
+      { time: 270, text: '본부: 후송 가능 시간이 얼마 남지 않았다.' },
+    ],
+  },
+  {
+    id: 'ch3-hunt',
+    number: 3,
+    title: '사냥', // [잠정]
+    briefing: [
+      // [잠정]
+      '지휘 신호를 내보내는 개체가 확인되었다.',
+      '처치하지 말고 무력화한 뒤, 확보될 때까지 곁을 지켜라.',
+      '놈이 사라지면 근거지의 단서도 사라진다.',
+    ],
+    objective: {
+      kind: 'capture',
+      spawnTime: 60, // [잠정]
+      baseKind: 'brute', // [잠정] 전용 외형이 생기기 전까지 갑각형 외형을 빌린다
+      hp: 900, // [잠정]
+      speed: 85, // [잠정]
+      contactDamage: 18, // [잠정]
+      radius: 24, // [잠정]
+      suppressHp: 180, // [잠정] 최대 HP의 20%
+      holdRadius: 80, // [잠정]
+      holdTime: 5, // [잠정]
+    },
+    timeLimit: 300, // [잠정]
+    boss: { enabled: false }, // [잠정]
+    spawn: {
+      // [잠정] 엘리트에 집중할 수 있도록 현행보다 완만한 일정
+      schedule: [
+        { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
+        { from: 60, to: 180, rate: 2, weights: { chaser: 3, runner: 1 } },
+        { from: 180, to: 300, rate: 3, weights: { chaser: 3, runner: 2, brute: 1 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 목표 개체는 아직 나타나지 않았다. 주변을 정리하라.' },
+      { time: 60, text: '본부: 지휘 신호 포착. 처치하지 말고 무력화하라.' },
+      { time: 240, text: '본부: 목표를 놓치면 작전 실패다.' },
+    ],
+  },
+];
+
+export const DEFAULT_CHAPTER: ChapterDef = CHAPTERS[0];
+
+export function findChapter(id: string): ChapterDef | undefined {
+  return CHAPTERS.find((c) => c.id === id);
+}
+
+/**
+ * 챕터의 덮어쓰기를 반영한 밸런스를 만든다. 덮어쓰기가 하나도 없으면 원본 객체를 그대로 돌려준다
+ * (챕터 1 동치성). 덮어쓰기가 있으면 원본을 변경하지 않도록 복사한다.
+ */
+export function resolveChapterBalance(balance: Balance, chapter: ChapterDef): Balance {
+  const bossTime = chapter.boss.time;
+  const timeLimit = chapter.timeLimit;
+  const spawn = chapter.spawn;
+  if (bossTime === undefined && timeLimit === undefined && !spawn?.schedule && !spawn?.weightScale) return balance;
+
+  const b = structuredClone(balance);
+  if (bossTime !== undefined) b.run.bossTime = bossTime;
+  if (timeLimit !== undefined) b.run.timeLimit = timeLimit;
+  if (spawn?.schedule) b.spawn.schedule = structuredClone(spawn.schedule);
+  const scale = spawn?.weightScale;
+  if (scale) {
+    // 키 순서를 유지해야 같은 시드에서 같은 가중치 추첨이 된다.
+    for (const seg of b.spawn.schedule) {
+      for (const k in seg.weights) {
+        const kind = k as EnemyKind;
+        const factor = scale[kind];
+        if (factor !== undefined) seg.weights[kind] = (seg.weights[kind] ?? 0) * factor;
+      }
+    }
+  }
+  return b;
+}
+
+/** 챕터 데이터 검증. 문제 목록을 돌려준다(비어 있으면 정상). */
+export function validateChapter(c: ChapterDef, balance: Balance): string[] {
+  const errors: string[] = [];
+  const pos = (path: string, v: number) => {
+    if (!Number.isFinite(v) || v <= 0) errors.push(`${c.id}.${path}: 양수가 아님 (${v})`);
+  };
+  const b = resolveChapterBalance(balance, c);
+  const limit = b.run.timeLimit;
+  pos('timeLimit', limit);
+  if (c.briefing.length === 0) errors.push(`${c.id}.briefing: 비어 있음`);
+  if (c.boss.enabled) {
+    pos('boss.time', b.run.bossTime);
+    if (b.run.bossTime >= limit) errors.push(`${c.id}.boss.time: 제한 시간 ${limit} 이상`);
+  }
+  if (c.objective.kind === 'survive' && !c.boss.enabled) errors.push(`${c.id}: 생존 목표는 보스가 필요함`);
+  let prev = -Infinity;
+  for (const [i, m] of c.radio.entries()) {
+    if (!(m.time >= 0) || m.time > limit) errors.push(`${c.id}.radio[${i}].time: 범위 밖 (${m.time})`);
+    if (m.time < prev) errors.push(`${c.id}.radio[${i}]: 시각 오름차순 아님`);
+    if (m.text.length === 0) errors.push(`${c.id}.radio[${i}].text: 비어 있음`);
+    prev = m.time;
+  }
+  const o = c.objective;
+  if (o.kind === 'recover') {
+    if (!Number.isInteger(o.debrisCount) || o.debrisCount < 1) errors.push(`${c.id}.debrisCount: 1 이상 정수가 아님`);
+    for (const k of ['debrisDistMin', 'debrisDistMax', 'pickupRadius', 'extractionDistMin', 'extractionDistMax', 'extractionRadius'] as const) {
+      pos(k, o[k]);
+    }
+    if (o.debrisDistMin > o.debrisDistMax) errors.push(`${c.id}: debrisDistMin > debrisDistMax`);
+    if (o.extractionDistMin > o.extractionDistMax) errors.push(`${c.id}: extractionDistMin > extractionDistMax`);
+  } else if (o.kind === 'capture') {
+    for (const k of ['spawnTime', 'hp', 'speed', 'contactDamage', 'radius', 'suppressHp', 'holdRadius', 'holdTime'] as const) pos(k, o[k]);
+    if (o.suppressHp >= o.hp) errors.push(`${c.id}: suppressHp 가 hp 이상`);
+    if (o.spawnTime >= limit) errors.push(`${c.id}: 엘리트 등장 시각이 제한 시간 이상`);
+    if (o.radius > balance.boss.radius) errors.push(`${c.id}: 엘리트 반경이 공간 해시 질의 여유(보스 반경)보다 큼`);
+  }
+  return errors;
+}
