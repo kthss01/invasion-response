@@ -2,7 +2,7 @@
 // 목표 배치는 전투용 RNG(state.rng)와 분리된 목표 전용 시드 RNG를 쓴다. 그래야 목표가 생겨도
 // 적 생성 순서가 흔들리지 않고, 챕터 1(목표 배치 없음)은 현행 v0.1과 같은 난수열을 유지한다.
 import type { Balance } from '../content/balance';
-import type { CaptureObjectiveDef, ChapterDef, RecoverObjectiveDef } from '../content/chapters';
+import { assertNever, type CaptureObjectiveDef, type ChapterDef, type RecoverObjectiveDef } from '../content/chapters';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import { createEnemy } from './enemies';
@@ -39,6 +39,7 @@ export interface CaptureObjectiveState {
   captured: boolean; // 승리 조건 충족
 }
 
+/** 목표별 런 상태. ObjectiveDef 와 같은 kind 로 구분하는 판별 유니온이다(추가 절차는 chapters.ts 의 ObjectiveDef 주석). */
 export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState;
 
 /** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
@@ -98,6 +99,8 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
         holdTicksRequired: Math.max(1, toTicks(balance, o.holdTime)),
         captured: false,
       };
+    default:
+      return assertNever(o);
   }
 }
 
@@ -180,5 +183,7 @@ export function objectiveComplete(state: RunState): boolean {
       return obj.extracted;
     case 'capture':
       return obj.captured;
+    default:
+      return assertNever(obj);
   }
 }

@@ -1,7 +1,8 @@
 // 보스: 300초에 1회 등장, 추적 → 예고(방향 고정) → 돌진 → 추적 FSM.
 import { spawnPoint } from './enemies';
 import { objectiveComplete } from './objectives';
-import { ticksPerSecond, type Enemy, type RunState } from './state';
+import { ticksPerSecond, type Enemy, type RunState, type VictoryReason } from './state';
+import type { ObjectiveKind } from '../content/chapters';
 
 export function updateBossSpawn(state: RunState): void {
   if (!state.chapter.boss.enabled) return;
@@ -85,7 +86,8 @@ export function updateBoss(state: RunState, dt: number): void {
   }
 }
 
-const VICTORY_REASON = { survive: 'boss', recover: 'extracted', capture: 'captured' } as const;
+/** 목표 종류별 승리 사유. 새 목표 종류를 추가하면 여기서 컴파일 오류로 누락을 알 수 있다. */
+const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured' };
 
 /**
  * 승패 판정. 같은 틱에 플레이어 사망과 목표 달성이 함께 일어나면 패배가 우선한다.

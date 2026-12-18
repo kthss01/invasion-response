@@ -35,8 +35,27 @@ export interface CaptureObjectiveDef {
   holdTime: number; // 누적 확보 시간(초). 반경을 벗어나도 초기화하지 않는다
 }
 
+/**
+ * 작전 목표 정의. `kind` 로 구분하는 판별 유니온이다.
+ *
+ * 챕터 4~7 목표(예: 구조 rescue, 파괴 destroy)를 추가하는 절차:
+ * 1. 이 파일에 `XxxObjectiveDef { kind: 'xxx'; ... }` 를 만들고 아래 유니온에 추가한다.
+ * 2. 그러면 다음 곳이 컴파일 오류로 누락을 알려준다(모두 kind 전수 분기):
+ *    - `validateChapter` 의 목표별 검증 switch (이 파일)
+ *    - `ObjectiveState` 유니온과 `createObjectiveState`·`objectiveComplete` (simulation/objectives.ts)
+ *    - `VICTORY_REASON` (simulation/boss.ts) → 필요하면 state.ts 의 `VictoryReason` 에 사유 추가
+ * 3. 목표 진행 로직을 `updateObjective`(필요하면 `updateObjectiveSpawn`)에 넣는다.
+ *
+ * 2부 연속 최종 작전처럼 한 런 안에서 목표가 바뀌는 구성은 목표 종류가 아니라 챕터 쪽의 단계(stage)
+ * 목록으로 표현하는 편이 자연스럽다고 본다(미구현, 제안). 그때도 각 단계는 이 유니온의 목표를 쓴다.
+ */
 export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef;
 export type ObjectiveKind = ObjectiveDef['kind'];
+
+/** 판별 유니온 전수 검사용. 새 목표 종류를 분기에서 빠뜨리면 여기서 컴파일 오류가 난다. */
+export function assertNever(x: never): never {
+  throw new Error(`처리하지 않은 목표 종류: ${JSON.stringify(x)}`);
+}
 
 /** 런 중 정해진 시각에 띄우는 1줄 무전 */
 export interface RadioMessage {
@@ -211,18 +230,33 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
     prev = m.time;
   }
   const o = c.objective;
-  if (o.kind === 'recover') {
+  switch (o.kind) {
+    case 'survive':
+      break;
+    case 'recover':
+      validateRecover(o);
+      break;
+    case 'capture':
+      validateCapture(o);
+      break;
+    default:
+      assertNever(o);
+  }
+  return errors;
+
+  function validateRecover(o: RecoverObjectiveDef): void {
     if (!Number.isInteger(o.debrisCount) || o.debrisCount < 1) errors.push(`${c.id}.debrisCount: 1 이상 정수가 아님`);
     for (const k of ['debrisDistMin', 'debrisDistMax', 'pickupRadius', 'extractionDistMin', 'extractionDistMax', 'extractionRadius'] as const) {
       pos(k, o[k]);
     }
     if (o.debrisDistMin > o.debrisDistMax) errors.push(`${c.id}: debrisDistMin > debrisDistMax`);
     if (o.extractionDistMin > o.extractionDistMax) errors.push(`${c.id}: extractionDistMin > extractionDistMax`);
-  } else if (o.kind === 'capture') {
+  }
+
+  function validateCapture(o: CaptureObjectiveDef): void {
     for (const k of ['spawnTime', 'hp', 'speed', 'contactDamage', 'radius', 'suppressHp', 'holdRadius', 'holdTime'] as const) pos(k, o[k]);
     if (o.suppressHp >= o.hp) errors.push(`${c.id}: suppressHp 가 hp 이상`);
     if (o.spawnTime >= limit) errors.push(`${c.id}: 엘리트 등장 시각이 제한 시간 이상`);
     if (o.radius > balance.boss.radius) errors.push(`${c.id}: 엘리트 반경이 공간 해시 질의 여유(보스 반경)보다 큼`);
   }
-  return errors;
 }
