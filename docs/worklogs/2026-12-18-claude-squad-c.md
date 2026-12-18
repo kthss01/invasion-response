@@ -367,6 +367,28 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
 - 확인: 단위 테스트 2건(막힌 이유 = 메타 결과, 주문 → 자금 −200·주문 생성), e2e-base 위성 검사 1건(주문 줄 추가, 자금 부족 비활성·사유).
 - ![위성 제작](img/2026-12-18-squad-c/satellite-order.png)
 
+### 캠페인 패배 화면 (총괄 지시, 2026-12-19)
+
+- 새 모듈 `src/presentation/base/defeat.ts`: `DefeatScreen`(show/hide/visible), `renderDefeat`, `defeatBriefing`.
+- 뷰 모델: `campaignToDefeatView(c)`(campaignAdapter). 캠페인은 바꾸지 않는다.
+  - 지역 15곳(이탈·공포), 이탈 n/7.
+  - 진행 일수·달, 작전 수, 스토리 n/7, 격추 수, 처치 합계(명단 + 추모).
+  - 추모 명단(병과·계급·작전·처치·전사한 작전 번호와 이름), 잃은 요격기, 귀환 인원.
+- 화면 구성 (단말기 분위기: 고정폭, 붉은 경보, 주사선 배경):
+  - 머리: "협약 이사회 긴급 전문", 제목 "방위 협약 해체", 기운 이중 테두리 도장 "작전 종료 / 이탈 7/7".
+  - 전문 6줄: 한 줄씩 타자 효과로 나타나고 커서가 깜박인다. 동작 줄이기 설정이면 바로 보인다. 문구는 모두 고유 문구다.
+  - 최종 지구 상황: 권역별 지역 칸. 이탈 지역은 붉은 빗금, 잔류 지역은 공포 눈금 5칸.
+  - 작전 기록: 타일 6개.
+  - 추모: "돌아오지 못한 이들" 아래에 대원과 요격기 손실.
+  - 하단: "새 캠페인"·"타이틀로" 버튼. Esc는 타이틀로 간다. 초점은 타이틀 버튼에 두되 스크롤하지 않는다.
+  - 소리는 과도기로 audio.debrief 추모음을 쓴다.
+- 미리보기: 검증 훅 `__sl.defeatPreview()`(window.__slDefeat)가 실제 새 캠페인에 패배 상태를 꾸며 넣는다. 이탈 7, 112일, 작전 23, 추모 3과 요격기 1을 넣고 저장하지 않는다.
+- **연결은 chapter-system 몫이다**(campaignFlow.ts). campaignLost 카드를 확인하면 지금은 타이틀로 가는데, 이것을 `DefeatScreen.show(campaignToDefeatView(c), { restart: () => startNew(), toTitle: () => showTitle() })`로 바꾼다. 같이 할 일: hideAll에 hide를 추가하고, 패배한 저장을 이어하기로 열 때도 이 화면을 띄울지 정한다.
+- 확인:
+  - 단위 테스트 2건: 뷰 모델 불변·지역·통계·추모, 전문 문구.
+  - e2e-base 2건: 이탈 7/15·타일·추모 4줄, Esc → 타이틀 콜백·닫힘.
+- ![패배 화면](img/2026-12-18-squad-c/campaign-defeat.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

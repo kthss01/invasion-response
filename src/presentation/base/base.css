@@ -1417,3 +1417,268 @@
 .chip.tone-danger {
   border-color: currentColor;
 }
+
+/* ---------- 캠페인 패배 (방위 협약 해체, 04 3.3) ---------- */
+.defeat-screen {
+  overflow-y: auto;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 93, 108, 0.035) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 0%, rgba(255, 93, 108, 0.14), transparent 60%),
+    var(--bg);
+}
+
+.defeat {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 22px 24px 20px;
+}
+
+.defeat-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 93, 108, 0.45);
+}
+
+.defeat-kicker {
+  color: var(--danger);
+}
+
+.defeat-head h2 {
+  margin: 4px 0 0;
+  font-size: 30px;
+  letter-spacing: 0.08em;
+  color: var(--danger);
+  text-shadow: 0 0 12px rgba(255, 93, 108, 0.45);
+}
+
+.defeat-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 16px;
+  border: 3px double var(--danger);
+  color: var(--danger);
+  font-family: var(--mono);
+  transform: rotate(-4deg);
+}
+
+.defeat-stamp strong {
+  font-size: 22px;
+  letter-spacing: 0.2em;
+}
+
+.defeat-stamp span {
+  font-size: 11px;
+}
+
+/* 전문: 한 줄씩 타자 효과 */
+.defeat-brief {
+  padding: 12px 16px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--danger);
+  background: rgba(8, 13, 16, 0.85);
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.defeat-line {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  width: 0;
+  animation: defeat-type 0.9s steps(40, end) forwards;
+  animation-delay: calc(var(--i) * 0.75s + 0.2s);
+}
+
+.defeat-line:nth-child(-n + 2) {
+  color: var(--muted);
+}
+
+.defeat-cursor {
+  color: var(--danger);
+  animation: defeat-blink 1s steps(1) infinite;
+}
+
+@keyframes defeat-type {
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes defeat-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .defeat-line {
+    width: auto;
+    animation: none;
+  }
+
+  .defeat-cursor {
+    animation: none;
+  }
+}
+
+.defeat-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 16px;
+}
+
+.defeat-board,
+.defeat-stats,
+.defeat-memorial {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.defeat-area {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.defeat-area-name {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.defeat-cells {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.defeat-region {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  background: rgba(10, 16, 19, 0.8);
+  font-size: 12px;
+}
+
+.defeat-region.left {
+  border-color: rgba(255, 93, 108, 0.7);
+  background: repeating-linear-gradient(135deg, rgba(255, 93, 108, 0.22) 0 6px, rgba(255, 93, 108, 0.08) 6px 12px);
+  color: #ffd0d5;
+}
+
+.defeat-region-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.defeat-pips {
+  display: flex;
+  gap: 2px;
+}
+
+.defeat-pips i {
+  width: 6px;
+  height: 8px;
+  background: var(--line);
+}
+
+.defeat-pips i.on {
+  background: var(--accent);
+}
+
+.defeat-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.defeat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: rgba(10, 16, 19, 0.8);
+}
+
+.defeat-tile-label,
+.defeat-tile-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.defeat-tile strong {
+  font-family: var(--mono);
+  font-size: 22px;
+  color: var(--accent);
+}
+
+.defeat-fallen {
+  display: grid;
+  grid-template-columns: 30px 64px minmax(160px, 1fr) auto minmax(180px, auto);
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.defeat-fallen-stat {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.defeat-fallen-lost {
+  font-size: 12px;
+  color: var(--danger);
+  text-align: right;
+}
+
+.defeat-epitaph {
+  margin-right: auto;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.defeat-fallen.officer strong {
+  color: var(--goal);
+}
+
+.defeat-fallen-rank {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.defeat-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+
+@media (max-width: 860px) {
+  .defeat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .defeat-fallen {
+    grid-template-columns: 30px 1fr auto;
+  }
+}

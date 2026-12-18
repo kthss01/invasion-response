@@ -178,6 +178,10 @@ export function installDebugHooks(app: App): void {
       const m = await import('../presentation/base/preview');
       (window as unknown as { __slCamp: unknown }).__slCamp = m.openBaseCampaign(document.getElementById('ui')!, seed);
     },
+    /** 캠페인 패배 화면을 꾸민 캠페인으로 띄운다 (작업 C 검증용, window.__slDefeat) */
+    async defeatPreview(seed = 2026): Promise<void> {
+      (window as unknown as { __slDefeat: unknown }).__slDefeat = (await import('../presentation/base/preview')).openDefeatPreview(document.getElementById('ui')!, seed);
+    },
     /** 기지 화면을 목업 캠페인으로 띄운다 (작업 C 검증용, window.__slBase 에 핸들) */
     async baseMock(): Promise<void> {
       const m = await import('../presentation/base/preview');

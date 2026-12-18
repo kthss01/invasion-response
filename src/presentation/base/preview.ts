@@ -4,7 +4,8 @@ import type { ResourceBag, RunLaunch } from '../../squad/contract';
 import { advanceDays, build, cancelJob, dismantle, excavate, type BaseResult } from '../../meta/facilities';
 import { createMockBaseBuild } from '../basebuild/preview';
 import { newCampaign, type CampaignState } from '../../meta';
-import { bindBaseActions, campaignToBaseVm } from './campaignAdapter';
+import { bindBaseActions, campaignToBaseVm, campaignToDefeatView } from './campaignAdapter';
+import { DefeatScreen } from './defeat';
 import { soldierPortrait } from '../sprites';
 import { BaseScreen } from './baseScreen';
 import { DebriefScreen, buildDebrief } from './debrief';
@@ -145,5 +146,55 @@ export function openBaseCampaign(host: HTMLElement, seed = 2026): BaseCampaignHa
   });
   handle.screen = new BaseScreen(host, actions, { portrait: soldierPortrait });
   handle.screen.show(campaignToBaseVm(handle.campaign));
+  return handle;
+}
+
+// ---------- 캠페인 패배 화면 미리보기 (04 3.3) ----------
+
+export interface DefeatPreviewHandle {
+  screen: DefeatScreen;
+  campaign: CampaignState;
+  /** 누른 버튼 기록 ('restart' | 'toTitle') */
+  picks: string[];
+}
+
+/**
+ * 실제 새 캠페인에 패배 상태를 꾸며 넣고 패배 화면을 띄운다 (저장하지 않음, 검증용).
+ * 꾸밈: 지역 7곳 이탈, 112일 경과, 작전 23회, 격추 6, 명단 앞 3명을 추모 명단으로, 요격기 1기 손실.
+ */
+export function openDefeatPreview(host: HTMLElement, seed = 2026): DefeatPreviewHandle {
+  const c = newCampaign(seed);
+  const leave = ['na-west', 'central-am', 'sa-north', 'sa-south', 'af-north', 'af-south', 'eu-east'];
+  for (const r of c.strategy.regions) {
+    if (leave.includes(r.id)) r.left = true;
+    else r.panic = Math.min(5, 2 + (r.id.length % 4));
+  }
+  c.strategy.lost = true;
+  c.day = 112;
+  c.missionsFlown = 23;
+  c.storyProgress = 3;
+  c.ufosShotDown = 6;
+  const titles = ['작전 「잿빛 새벽」', '추락지 회수 「검은 비늘」', '테러 대응 「붉은 항구」'];
+  c.roster.forEach((s, i) => {
+    s.kills = 6 + ((i * 7) % 19);
+    s.missions = 3 + (i % 6);
+  });
+  c.memorial = c.roster.splice(0, 3).map((s, i) => ({
+    id: s.id,
+    name: s.name,
+    ...(s.nickname ? { nickname: s.nickname } : {}),
+    classId: s.classId,
+    rank: s.rank,
+    officer: s.rank >= 4,
+    kills: s.kills,
+    missions: s.missions,
+    missionId: `m${i}`,
+    missionTitle: titles[i],
+    missionNumber: 7 + i * 6,
+  }));
+  const handle: DefeatPreviewHandle = { screen: new DefeatScreen(host), campaign: c, picks: [] };
+  const vm = campaignToDefeatView(c);
+  vm.interceptorsLost = [{ name: '매-02', kills: 2 }];
+  handle.screen.show(vm, { restart: () => handle.picks.push('restart'), toTitle: () => handle.picks.push('toTitle') });
   return handle;
 }

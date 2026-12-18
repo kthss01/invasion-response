@@ -384,6 +384,22 @@ const camp1 = await page.evaluate(() => ({
 check('실제 캠페인: 출격 → activeMission·런 입력', camp1.launches === 1 && camp1.active && camp1.errors.length === 0, JSON.stringify(camp1));
 await shot('10-campaign');
 
+// ---------- 캠페인 패배 화면 (04 3.3): 꾸민 캠페인으로 띄워 지역·통계·추모·버튼 확인 ----------
+await page.evaluate(() => window.__slCamp.close());
+await page.evaluate(() => window.__sl.defeatPreview());
+const df = await page.evaluate(() => ({
+  left: document.querySelectorAll('.defeat-screen:not(.hidden) .defeat-region.left').length,
+  regions: document.querySelectorAll('.defeat-screen:not(.hidden) .defeat-region').length,
+  fallen: document.querySelectorAll('.defeat-screen:not(.hidden) .defeat-fallen').length,
+  tiles: [...document.querySelectorAll('.defeat-tile strong')].map((e) => e.textContent).join('|'),
+  stamp: document.querySelector('.defeat-stamp')?.textContent ?? '',
+}));
+check('패배 화면: 이탈 7/15·통계·추모 4줄', df.left === 7 && df.regions === 15 && df.fallen === 4 && df.tiles.startsWith('112일|23회|3 / 7|6기') && df.stamp.includes('7 / 7'), JSON.stringify(df));
+await page.waitForTimeout(5000); // 전문 타자 효과가 끝날 때까지
+await shot('11-defeat');
+await page.keyboard.press('Escape');
+check('패배 화면: Esc → 타이틀로 콜백·닫힘', (await page.evaluate(() => window.__slDefeat.picks.join(','))) === 'toTitle' && (await page.locator('.defeat-screen.hidden').count()) === 1);
+
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');

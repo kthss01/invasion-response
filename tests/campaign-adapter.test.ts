@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listResearch, newCampaign, type CampaignState } from '../src/meta';
+import { defeatBriefing } from '../src/presentation/base/defeat';
 import { buildLaunch, fillSlots, initialUiState, satelliteOrderBlocks } from '../src/presentation/base/model';
 import {
   bindBaseActions,
   campaignActions,
   campaignToBaseVm,
+  campaignToDefeatView,
   completionNotices,
   splitCost,
 } from '../src/presentation/base/campaignAdapter';
@@ -201,5 +203,47 @@ describe('BaseScreen 행동 묶음', () => {
     actions.launch(buildLaunch(vm, ui)!);
     expect(onLaunch).toHaveBeenCalledTimes(1);
     expect(actions.baseBuild?.advance).toBeUndefined();
+  });
+});
+
+describe('캠페인 패배 화면 뷰 모델 (04 3.3)', () => {
+  const lost = (): CampaignState => {
+    const c = fresh();
+    c.strategy.regions.slice(0, 7).forEach((r) => (r.left = true));
+    c.strategy.lost = true;
+    c.day = 95;
+    c.missionsFlown = 11;
+    c.ufosShotDown = 4;
+    c.roster[0].kills = 9;
+    const dead = c.roster.splice(1, 1)[0];
+    c.memorial.push({ id: dead.id, name: dead.name, classId: dead.classId, rank: dead.rank, officer: false, kills: 5, missions: 3, missionId: 'm1', missionTitle: '작전 「시험」', missionNumber: 4 });
+    return c;
+  };
+
+  it('지역 15곳·이탈 수·통계·추모를 옮기고 캠페인은 그대로', () => {
+    const c = lost();
+    const before = JSON.stringify(c);
+    const v = campaignToDefeatView(c);
+    expect(JSON.stringify(c)).toBe(before);
+    expect(v.regions).toHaveLength(15);
+    expect(v.regions.filter((r) => r.left)).toHaveLength(7);
+    expect(v.regionsLeft).toBe(7);
+    expect(v.regionsLeftLimit).toBe(7);
+    expect(v.day).toBe(95);
+    expect(v.months).toBe(3);
+    expect(v.missionsFlown).toBe(11);
+    expect(v.ufosShotDown).toBe(4);
+    expect(v.storyTotal).toBe(7);
+    expect(v.alienKills).toBe(c.roster.reduce((n, s) => n + s.kills, 0) + 5);
+    expect(v.fallen).toEqual([expect.objectContaining({ kills: 5, lostIn: '작전 「시험」', missionNumber: 4 })]);
+    expect(v.survivors).toBe(c.roster.length);
+    expect(new Set(v.regions.map((r) => r.area)).size).toBe(5);
+  });
+
+  it('이사회 전문은 이탈 수와 날짜를 담는 고유 문구', () => {
+    const lines = defeatBriefing({ regionsLeft: 7, day: 95 });
+    expect(lines.length).toBeGreaterThanOrEqual(5);
+    expect(lines.join('\n')).toContain('7곳');
+    expect(lines.join('\n')).toContain('95일차');
   });
 });

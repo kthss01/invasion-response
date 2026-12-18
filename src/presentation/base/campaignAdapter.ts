@@ -5,7 +5,7 @@
 // 메타 함수 이름은 src/meta/index.ts 공개 API 를 그대로 쓴다.
 import { ABILITIES, RANK_XP, RECRUIT, WEAPON_MAGAZINES, findAbility } from '../../content/classes';
 import { DEFAULT_ARMOR, ITEMS, WEAPON_TIERS, type ItemDef } from '../../content/items';
-import { THREAT } from '../../content/missions';
+import { STORY_CHAPTER_COUNT, THREAT } from '../../content/missions';
 import { RESEARCH_QUEUE_MAX, SQUAD_SIZE_UPGRADES, findResearch } from '../../content/research';
 import type { FacilityId } from '../../content/facilities';
 import type { WeaponKind } from '../../content/visuals';
@@ -47,8 +47,9 @@ import {
   type MetaResult,
   type ResearchView as MetaResearchView,
 } from '../../meta';
-import { satelliteCapacity, satellitesInUse } from '../../meta/strategy';
-import { SATELLITE } from '../../content/strategy';
+import { currentMonth, regionsLeft, satelliteCapacity, satellitesInUse } from '../../meta/strategy';
+import { DEFECTION, SATELLITE, STRATEGY_REGIONS, findStrategyArea } from '../../content/strategy';
+import type { DefeatView } from './defeat';
 import type { MaterialId, RunLaunch } from '../../squad/contract';
 import { shortageText } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
@@ -343,6 +344,44 @@ export const campaignActions = {
     return { ok: true, campaign: r.campaign, save: true, notices: completionNotices(r) };
   },
 };
+
+// ─── 캠페인 패배 화면 (04 3.3) ───────────────────────────
+
+/** 패배 화면 뷰 모델: 지구 상황(지역 이탈·공포), 최종 통계, 추모 명단. 캠페인을 바꾸지 않는다 */
+export function campaignToDefeatView(c: CampaignState): DefeatView {
+  const byId = new Map(c.strategy.regions.map((r) => [r.id, r]));
+  const regions = STRATEGY_REGIONS.map((d) => {
+    const r = byId.get(d.id);
+    return { id: d.id, name: d.name, area: findStrategyArea(d.area)?.name ?? d.area, left: r?.left ?? false, panic: r?.panic ?? 0 };
+  });
+  const fallen = c.memorial.map((m) => ({
+    name: m.name,
+    ...(m.nickname ? { nickname: m.nickname } : {}),
+    classId: m.classId,
+    rank: m.rank,
+    officer: m.officer,
+    missions: m.missions,
+    kills: m.kills,
+    lostIn: m.missionTitle,
+    missionNumber: m.missionNumber,
+  }));
+  const kills = (list: readonly { kills: number }[]): number => list.reduce((n, s) => n + s.kills, 0);
+  return {
+    day: c.day,
+    months: currentMonth(c),
+    missionsFlown: c.missionsFlown,
+    storyProgress: c.storyProgress,
+    storyTotal: STORY_CHAPTER_COUNT,
+    ufosShotDown: c.ufosShotDown,
+    alienKills: kills(c.roster) + kills(c.memorial),
+    regions,
+    regionsLeft: regionsLeft(c.strategy),
+    regionsLeftLimit: DEFECTION.loseAt,
+    fallen,
+    interceptorsLost: c.interceptorMemorial.map((p) => ({ name: p.name, kills: p.kills })),
+    survivors: c.roster.length,
+  };
+}
 
 // ─── BaseScreen 연결 ─────────────────────────────────────
 
