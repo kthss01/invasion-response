@@ -180,6 +180,8 @@ export function applyAirReport(campaign: CampaignState, report: AirReport): Meta
     c.ufosShotDown += 1;
     if (report.crashSite) {
       const offer = crashOffer(c, contact.ufoClass, report.crashSite.missionKind, report.crashSite.expiresInHours, report.crashSite.salvageFrac);
+      // 추락지는 비행체가 있던 협약 지역에 생긴다 (지휘소 핀 위치)
+      if (contact.regionId) offer.regionId = contact.regionId;
       c.missions.push(offer);
       debrief.crashMission = structuredClone(offer);
     }

@@ -10,6 +10,8 @@ import {
   applyAirReport,
   applyMissionReport,
   campaignComplete,
+  campaignLost,
+  launchSatellite,
   load,
   newCampaign,
   readyInterceptors,
@@ -40,10 +42,10 @@ import {
   createCommandClock,
   contactRegion,
   pruneAlerts,
+  regionName,
   ufoName,
   type CommandClock,
 } from './commandAdapter';
-import { REGION_SEEDS } from '../presentation/command/mock';
 
 /** 캠페인 흐름의 화면 */
 export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'air';
@@ -211,6 +213,7 @@ export class CampaignFlow {
       { portrait: soldierPortrait },
     );
     if (campaignComplete(c)) notices = [...notices, '모든 스토리 작전을 마쳤습니다. 캠페인 승리! (이어서 일반 작전을 할 수 있습니다)'];
+    if (campaignLost(c)) notices = [...notices, '협약 지역이 너무 많이 이탈해 방위 협약이 무너졌습니다. 캠페인 패배 — 지구 상황판의 시간은 더 흐르지 않습니다.'];
     this.base.show(campaignToBaseVm(c, { notices }), tab);
   }
 
@@ -232,12 +235,24 @@ export class CampaignFlow {
         this.refreshCommand();
       },
       contact: (contactId) => this.openPicker(contactId),
-      launchSatellite: () => {
-        // 위성은 전략층 규칙이 들어오면 연결한다 (지금은 재고 0 이라 버튼이 막혀 있다)
+      launchSatellite: (regionId) => {
+        // 위성 발사 (04 3.4): 재고·관제 용량·지역 상태는 메타가 검사한다. 화면은 canLaunchSatellite 로 버튼을 막는다
+        if (!this.campaign) return;
+        const r = launchSatellite(this.campaign, regionId);
+        if (r.ok) {
+          this.campaign = r.campaign;
+          this.persist();
+        }
+        this.refreshCommand();
       },
       act: (alertId, actionId) => {
         const alert = this.clock.alerts.find((a) => a.id === alertId);
         this.clock.alerts = this.clock.alerts.filter((a) => a.id !== alertId);
+        // 캠페인 패배 카드: 확인하면 타이틀로 (저장은 남아 있어 이어하기로 결과를 다시 볼 수 있다)
+        if (alert?.type === 'campaignLost') {
+          this.showTitle();
+          return;
+        }
         if (actionId === 'openIntercept' && alert?.targetId) {
           this.refreshCommand();
           this.openPicker(alert.targetId);
@@ -270,12 +285,11 @@ export class CampaignFlow {
     this.clock.running = false;
     this.refreshCommand();
     this.picker ??= new InterceptPicker(this.host);
-    const region = contactRegion(k.id);
     this.picker.open(
       {
         contactId,
         ufoName: ufoName(k),
-        regionName: REGION_SEEDS.find((r) => r[0] === region)?.[2] ?? region,
+        regionName: regionName(contactRegion(k)),
         hoursLeft: Math.max(0, (k.endsDay + 1) * 24 - (c.day * 24 + this.clock.hourOfDay)),
         bossHpFrac: k.bossHpFrac,
         interceptors: c.interceptors,

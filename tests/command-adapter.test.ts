@@ -1,0 +1,91 @@
+// 지휘소 어댑터: 캠페인 전략층 → 지구 상황판 뷰 모델(04 7.7), 감시 진행 → 전략층 사건 카드.
+import { describe, expect, it } from 'vitest';
+import { advanceCommand, campaignToCommandVm, createCommandClock, reportView } from '../src/app/commandAdapter';
+import { newCampaign, passDays } from '../src/meta';
+import { launchSatellite, runMonthlyReport, strategySchedule } from '../src/meta/strategy';
+import { canLaunchSatellite, regionById } from '../src/presentation/command/model';
+import { ok } from './meta-helpers';
+import { PANIC } from './strategy-helpers';
+
+describe('지휘소 뷰 모델 (실제 전략층)', () => {
+  it('지역 공포·위성·권역·이탈·외계 진척을 전략층에서 옮긴다', () => {
+    const c = newCampaign(5);
+    c.strategy.regions.find((r) => r.id === 'eu-east')!.panic = 4;
+    c.strategy.regions.find((r) => r.id === 'mideast')!.left = true;
+    const vm = campaignToCommandVm(c, createCommandClock());
+    expect(vm.regions).toHaveLength(15);
+    expect(regionById(vm, 'eu-east')?.panic).toBe(4);
+    expect(regionById(vm, 'mideast')?.left).toBe(true);
+    expect(regionById(vm, c.strategy.hqRegion)?.satellite).toBe('active');
+    expect(vm.hqRegionId).toBe(c.strategy.hqRegion);
+    expect(vm.regionsLeft).toBe(1);
+    expect(vm.regionsLeftLimit).toBe(7);
+    expect(vm.satellites).toEqual({ active: 1, launching: 0, capacity: 2, inStock: c.strategy.satelliteStock });
+    expect(vm.areas.find((a) => a.id === 'area_apac')).toMatchObject({ covered: 1, total: 3, bonusActive: true, startArea: true });
+    expect(vm.alienStage).toBe(0);
+    expect(canLaunchSatellite(vm, regionById(vm, 'na-east'))).toBe(true);
+    expect(vm.report).toBeNull();
+  });
+
+  it('납치 핀: 지역·묶음 ID·시한·미대응 공포 미리보기', () => {
+    const c = newCampaign(6);
+    const vm = campaignToCommandVm(c, createCommandClock());
+    const pins = vm.missions.filter((m) => m.origin === 'abduction');
+    expect(pins).toHaveLength(3);
+    for (const p of pins) {
+      const offer = c.missions.find((m) => m.id === p.id)!;
+      expect(p.regionId).toBe(offer.regionId);
+      expect(p.groupId).toBe(offer.groupId);
+      expect(p.panicIfIgnored[p.regionId]).toBe(PANIC.abductionIgnored);
+      expect(p.hoursLeft).toBe(offer.expiresAtHour! - 8); // 08:00 시작
+    }
+    expect(vm.missions.find((m) => m.origin === 'story')?.regionId).toBe(c.strategy.hqRegion);
+  });
+
+  it('궤도 진입 위성·월간 보고가 예정 목록에, 지난 보고가 보고서로', () => {
+    let c = ok(launchSatellite(newCampaign(7), 'na-east')).campaign;
+    const clock = createCommandClock();
+    let vm = campaignToCommandVm(c, clock);
+    expect(regionById(vm, 'na-east')?.satellite).toBe('launching');
+    expect(vm.scheduled.some((x) => x.kind === 'satellite' && x.hoursLeft === 2 * 24 - 8)).toBe(true);
+    expect(vm.scheduled.some((x) => x.kind === 'report' && x.hoursLeft === 30 * 24 - 8)).toBe(true);
+    c = structuredClone(c);
+    const r = runMonthlyReport(c, 1, []);
+    vm = campaignToCommandVm(c, clock);
+    expect(vm.report).toEqual(reportView(r));
+    expect(vm.report!.baseFunding + vm.report!.rows.reduce((s, x) => s + x.funding, 0) - vm.report!.upkeep).toBe(r.net);
+  });
+
+  it('감시 진행: 일정 날짜에 납치 카드가 뜨고 시간이 멈춘다', () => {
+    const c = newCampaign(8);
+    const day = strategySchedule(8, 0, false).abductionDays[0];
+    const clock = createCommandClock();
+    clock.running = true;
+    let cur = c;
+    let card;
+    for (let i = 0; i < 40 && !card; i++) {
+      const r = advanceCommand(cur, clock, 24);
+      cur = r.campaign;
+      card = clock.alerts.find((a) => a.type === 'abduction');
+      clock.alerts = clock.alerts.filter((a) => a.type === 'abduction');
+    }
+    expect(card).toBeDefined();
+    expect(cur.day).toBe(day);
+    expect(card!.actions[0].id).toBe('openAbduction');
+    expect(clock.running).toBe(false);
+  });
+
+  it('달이 바뀌면 월간 보고 카드, 패배한 캠페인은 시간이 흐르지 않는다', () => {
+    const c = ok(passDays(newCampaign(9), 29)).campaign;
+    const clock = createCommandClock();
+    clock.hourOfDay = 0;
+    advanceCommand(c, clock, 24);
+    expect(clock.alerts.some((a) => a.type === 'monthlyReport')).toBe(true);
+    const lost = structuredClone(c);
+    lost.strategy.lost = true;
+    const before = lost.day;
+    const r = advanceCommand(lost, createCommandClock(), 240);
+    expect(r.daysPassed).toBe(0);
+    expect(r.campaign.day).toBe(before);
+  });
+});
