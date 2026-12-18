@@ -51,6 +51,10 @@ export class GameAudio {
   readonly airDirector = new AirAudioDirector();
   private debriefTimer: ReturnType<typeof setTimeout> | null = null;
   private mode = '';
+  /** 앱 모드 (app.ts 가 매 프레임 넘김) */
+  private appMode = '';
+  /** 앱 모드보다 앞서는 화면 모드 (공중전처럼 app.ts 밖에서 도는 화면). null 이면 앱 모드를 따른다 */
+  private overrideMode: string | null = null;
   private panel: AudioSettingsPanel | null = null;
   private installed = false;
   /** 검증용: onRun 1회 처리 시간(ms). null 이면 계측하지 않는다 */
@@ -105,7 +109,7 @@ export class GameAudio {
       return;
     }
     // 레벨업 카드는 선택 완료 소리(card_select)를 런 쪽에서 낸다
-    if (el.matches('.cards > .card')) return;
+    if (el.matches('.cards > .card, .air-levelup button')) return;
     if (el.matches('[role="tab"], [data-tab], .nav-item, .tab')) this.ui('tab');
     else if (el.matches('.primary')) this.ui('confirm');
     else this.ui('click');
@@ -123,6 +127,20 @@ export class GameAudio {
 
   /** 앱 화면 상태가 바뀔 때(매 프레임 불러도 된다): 음악 곡과 일시정지를 맞춘다 */
   setMode(mode: string): void {
+    this.appMode = mode;
+    this.applyMode(this.overrideMode ?? mode);
+  }
+
+  /**
+   * 앱 모드를 덮는 화면 모드. 공중전 화면이 열려 있는 동안 'air'·'airPaused'·'airResult' 를 넘기고,
+   * 닫을 때 null 을 넘기면 다시 앱 모드(app.ts 의 setMode)를 따른다.
+   */
+  setOverride(mode: string | null): void {
+    this.overrideMode = mode;
+    this.applyMode(mode ?? this.appMode);
+  }
+
+  private applyMode(mode: string): void {
     if (mode === this.mode) return;
     const prev = this.mode;
     this.mode = mode;

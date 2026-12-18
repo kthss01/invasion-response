@@ -32,6 +32,8 @@ export interface AudioEventLike {
   readonly cancelled?: boolean;
   /** 산탄총: 넣을 탄 수 (duration 과 함께 오면 한 발 간격을 계산한다) */
   readonly shells?: number;
+  /** 공중전 폭발 원인 (shell·mine·boss·craft) */
+  readonly source?: string;
 }
 
 export interface SoldierView {

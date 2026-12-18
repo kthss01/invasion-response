@@ -661,6 +661,54 @@ describe('요격 공중전 소리', () => {
   });
 });
 
+describe('공중전 빈도·원인별 소리', () => {
+  it('나선 탄막(2초에 20발)은 발사음을 줄인다', () => {
+    const d = new AirAudioDirector();
+    let n = 0;
+    for (let i = 0; i < 20; i++) n += d.update(airView({ time: i * 0.1, events: [{ type: 'bossFire', x: 0, y: 0 }] })).sounds.length;
+    expect(n).toBe(10);
+  });
+
+  it('폭발 원인: 펄스 착탄은 작게, 보스 격추 폭발은 격추음에 맡긴다', () => {
+    const d = new AirAudioDirector();
+    const ids = (source: string) => d.update(airView({ events: [{ type: 'explosion', source, x: 0, y: 0 }] })).sounds.map((s) => s.id);
+    expect(ids('shell')).toEqual(['air_kill']);
+    expect(ids('mine')).toEqual(['explosion']);
+    expect(ids('craft')).toEqual(['explosion']);
+    expect(ids('boss')).toEqual([]);
+  });
+
+  it('방패정 격추는 크고 낮게, 추격 단계가 오를수록 음악 강도가 오른다', () => {
+    const d = new AirAudioDirector();
+    const s = d.update(airView({ events: [{ type: 'escortKilled', kind: 'shield', x: 0, y: 0 }] })).sounds[0];
+    expect(s.rate).toBeLessThan(1);
+    expect(s.gain).toBeGreaterThan(1);
+    const approach = d.update(airView({ stage: 'approach' })).intensity;
+    const breach = d.update(airView({ stage: 'breach' })).intensity;
+    expect(breach).toBeGreaterThan(approach);
+  });
+});
+
+describe('화면 모드 덮어쓰기 (공중전)', () => {
+  it('공중전 화면이 덮는 동안 app.ts 의 매 프레임 setMode 가 곡을 바꾸지 않는다', () => {
+    const a = new GameAudio({ createContext: () => new FakeContext() as unknown as AudioContext, store: null, music: false });
+    a.setMode('title');
+    expect(a.engine.musicTrack).toBe('base');
+    a.setOverride('air');
+    a.onAir(airView({ boss: {} }));
+    a.setMode('title'); // app.ts 프레임
+    a.onAir(airView({ boss: {} }));
+    expect(a.engine.musicTrack).toBe('boss');
+    a.setOverride('airPaused');
+    expect(a.engine.isPaused).toBe(true);
+    a.setOverride('airResult');
+    expect(a.engine.isPaused).toBe(false);
+    expect(a.engine.musicTrack).toBeNull();
+    a.setOverride(null);
+    expect(a.engine.musicTrack).toBe('base');
+  });
+});
+
 describe('디브리핑 소리', () => {
   async function makeAudio() {
     const ctx = new FakeContext();

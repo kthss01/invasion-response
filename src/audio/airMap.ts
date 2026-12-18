@@ -12,7 +12,14 @@ export interface AirView {
   readonly craft?: readonly { readonly x: number; readonly y: number }[];
   readonly escorts?: { readonly length: number };
   readonly boss?: object | null;
+  /** 추격 단계: approach → breach → intercept */
+  readonly stage?: string;
 }
+
+/** 보스 탄막 발사음 최소 간격(초). 나선 탄막은 2초에 20회 발사하므로 줄인다 [잠정] */
+export const BOSS_FIRE_GAP = 0.18;
+/** 추격 단계별 음악 기본 강도 (호위기 수로 더 오른다) [잠정] */
+const STAGE_INTENSITY: Record<string, number> = { approach: 0.3, breach: 0.6, intercept: 0.8 };
 
 /** 무장 부품 ID → 발사음 (src/content/aircraft.ts) */
 const AIR_WEAPON: Record<string, SoundId> = {
@@ -33,14 +40,12 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   swarmIncoming: 'swarm_warning',
   bossSpawned: 'boss_spawn',
   bossTelegraph: 'boss_telegraph',
-  bossFire: 'enemy_shot',
   bossHit: 'hit',
   bossShieldBlocked: 'shield_block',
   bossShieldDown: 'shield_break',
   bossPhase: 'elite_summon',
   bossEscaping: 'swarm_warning',
   bossDestroyed: 'boss_death',
-  explosion: 'explosion',
   mineArmed: 'mine_armed',
   moduleUsed: 'module_use',
   chaff: 'chaff',
@@ -48,7 +53,22 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   craftLost: 'explosion',
 };
 
-export const AIR_HANDLED_EVENTS: readonly string[] = [...Object.keys(AIR_SIMPLE), 'weaponFired', 'escortKilled', 'shardPicked', 'runEnded'];
+export const AIR_HANDLED_EVENTS: readonly string[] = [
+  ...Object.keys(AIR_SIMPLE),
+  'weaponFired',
+  'escortKilled',
+  'shardPicked',
+  'runEnded',
+  'bossFire',
+  'explosion',
+];
+
+/** 폭발 원인별: 펄스 착탄은 작게, 기뢰·충돌은 크게, 보스 격추는 bossDestroyed 가 내므로 생략 */
+export function airExplosionSound(source: string | undefined): SoundId | null {
+  if (source === 'boss') return null;
+  if (source === 'shell') return 'air_kill';
+  return 'explosion';
+}
 
 /** 공중전은 화면이 좁고 빠르므로 좌우 폭을 조금 좁힌다 [잠정] */
 const PAN_RANGE = 700;
@@ -57,9 +77,11 @@ const PAN_MAX = 0.6;
 export class AirAudioDirector {
   private lastPhase = '';
   private readonly shards = new PickupCombo(0.35, 4);
+  private lastBossFire = -1;
 
   reset(): void {
     this.lastPhase = '';
+    this.lastBossFire = -1;
     this.shards.reset();
   }
 
@@ -83,8 +105,20 @@ export class AirAudioDirector {
           break;
         }
         case 'escortKilled':
-          out.push({ id: 'air_kill', ...pan(ev.x) });
+          // 방패정은 크고 낮게 터진다
+          if (ev.kind === 'shield') out.push({ id: 'air_kill', gain: 1.3, rate: 0.8, ...pan(ev.x) });
+          else out.push({ id: 'air_kill', ...pan(ev.x) });
           break;
+        case 'bossFire':
+          if (this.lastBossFire >= 0 && time - this.lastBossFire < BOSS_FIRE_GAP) break;
+          this.lastBossFire = time;
+          out.push({ id: 'enemy_shot', ...pan(ev.x) });
+          break;
+        case 'explosion': {
+          const id = airExplosionSound(ev.source);
+          if (id) out.push({ id, ...pan(ev.x) });
+          break;
+        }
         case 'shardPicked':
           out.push({ id: 'xp_pickup', variant: this.shards.next(time) });
           break;
@@ -102,6 +136,7 @@ export class AirAudioDirector {
     if (run.phase === 'ended') return { sounds: out, music: null, intensity: 0 };
     if (run.boss) return { sounds: out, music: 'boss', intensity: 1 };
     const escorts = run.escorts?.length ?? 0;
-    return { sounds: out, music: 'combat', intensity: Math.min(1, 0.35 + escorts / 60) };
+    const base = STAGE_INTENSITY[run.stage ?? ''] ?? 0.35;
+    return { sounds: out, music: 'combat', intensity: Math.min(1, base + escorts / 60) };
   }
 }
