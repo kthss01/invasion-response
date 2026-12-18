@@ -275,12 +275,24 @@ export const BALANCE = {
   missionScale: {
     baseRate: 0.5,
     perExtraSoldier: 0.25,
-    perThreat: 0.08,
+    perThreat: 0.15, // [잠정] 2026-12-19 봇 측정 (작업 일지 6.10)
     difficultyHp: [1, 1.15, 1.3],
+    /**
+     * 위협도 곡선 [잠정]: 보정에 쓰는 실효 위협도 = 위협도^threatCurve / threatRef^(threatCurve−1).
+     * 1 이면 직선. 1 보다 크면 낮은 위협도(초반)는 완만하고 threatRef 에서 직선과 만난다.
+     */
+    threatCurve: 2,
+    threatRef: 8,
     /** 위협도 1당 일반 적 HP 배율 가산 [잠정] */
-    hpPerThreat: 0,
+    hpPerThreat: 0.5,
+    /** 위협도 1당 모든 생성 구간에 더하는 초당 생성 수 [잠정]. 곱셈(perThreat)과 달리 짧은 작전 초반도 압박한다 */
+    flatRatePerThreat: 1.2,
+    /** 포획 목표 HP 에 거는 위협도 HP 가산의 몫 (0~1) [잠정]. 제압 유지 5초 동안 군중이 몰리므로 일반 적보다 덜 올린다 */
+    objectiveHpShare: 0.4,
+    /** 위협도 1당 적 피해(접촉·탄) 배율 가산 [잠정] */
+    damagePerThreat: 0.12,
     /** 위협도 1당 정예 변형 확률 가산 [잠정] */
-    elitePerThreat: 0,
+    elitePerThreat: 0.04,
     /** 정예 변형 확률 상한 [잠정] */
     eliteMax: 0.35,
   },
@@ -425,6 +437,8 @@ export const BALANCE = {
     maxActive: 250, // 일반 적 동시 활성 상한 (보스 별도)
     /** 일반 생성 적이 정예 변형으로 나올 확률 (미션·위협도가 정한다. 0 이면 난수를 굴리지 않는다) */
     eliteChance: 0,
+    /** 포획 목표(지휘 개체) HP·보호막 배율 (미션 HP 배율과 같게 resolveMissionBalance 가 정한다) */
+    objectiveHpMul: 1,
     /** 지휘 개체 등장 시각(초) (추락지 작전이 정한다) */
     commanderTimes: [] as number[],
     schedule: [

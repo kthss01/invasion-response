@@ -132,16 +132,18 @@ export function updateObjectiveSpawn(state: RunState): void {
   const w = state.balance.world;
   const off = polar(state.objectiveRng, w.spawnDistanceMin, w.spawnDistanceMax);
   const e = createEnemy(state, d.baseKind, state.player.x + off.x, state.player.y + off.y);
-  e.hp = e.maxHp = d.hp;
+  // 미션 HP 배율(난이도·위협도)을 포획 목표에도 건다. 제압 기준도 같은 비율로
+  const hpMul = state.balance.spawn.objectiveHpMul;
+  e.hp = e.maxHp = Math.round(d.hp * hpMul);
   e.speed = d.speed;
   e.contactDamage = d.contactDamage;
   e.radius = d.radius;
   e.xp = 0;
-  e.captureHp = d.suppressHp;
+  e.captureHp = Math.round(d.suppressHp * hpMul);
   const sh = d.shield;
   e.elite = {
-    shield: sh?.max ?? 0,
-    shieldMax: sh?.max ?? 0,
+    shield: Math.round((sh?.max ?? 0) * hpMul),
+    shieldMax: Math.round((sh?.max ?? 0) * hpMul),
     regenDelay: sh?.regenDelay ?? 0,
     regenRate: sh?.regenRate ?? 0,
     sinceHit: 0,

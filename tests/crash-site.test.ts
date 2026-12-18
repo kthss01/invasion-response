@@ -27,6 +27,19 @@ function crashLaunch(ufoClass: UfoClass | undefined, threat = 0): RunLaunch {
 
 const totalRate = (b: Balance): number => b.spawn.schedule.reduce((a, s) => a + s.rate, 0);
 
+/** 위협도 보정을 직선으로 두고 다른 위협도 가산을 끈 밸런스 (보정 하나씩 확인용) */
+function linearBalance(): Balance {
+  const b = structuredClone(BALANCE);
+  const m = b.missionScale;
+  m.threatCurve = 1;
+  m.hpPerThreat = 0;
+  m.flatRatePerThreat = 0;
+  m.damagePerThreat = 0;
+  m.elitePerThreat = 0;
+  m.objectiveHpShare = 1;
+  return b;
+}
+
 describe('추락지 적 구성 (ufoClass)', () => {
   it('소형 정찰선 < 전투함 < 지휘함 순으로 생성률·정예 확률·지휘 개체가 는다', () => {
     const small = resolveMissionBalance(BALANCE, crashLaunch('scoutSmall'));
@@ -135,11 +148,66 @@ describe('지휘 개체', () => {
 
 describe('위협도 보정', () => {
   it('위협도가 오르면 정예 확률이 오르되 상한(eliteMax)을 넘지 않는다', () => {
-    const b = structuredClone(BALANCE);
+    const b = linearBalance();
     b.missionScale.elitePerThreat = 0.1;
     const lo = resolveMissionBalance(b, crashLaunch(undefined, 1));
     const hi = resolveMissionBalance(b, crashLaunch(undefined, 20));
     expect(lo.spawn.eliteChance).toBeCloseTo(0.1, 9);
     expect(hi.spawn.eliteChance).toBe(b.missionScale.eliteMax);
+  });
+});
+
+describe('위협도 보정: 고정 생성률·피해·포획 목표', () => {
+  it('flatRatePerThreat 는 모든 구간에 같은 초당 생성 수를 더한다', () => {
+    const b = linearBalance();
+    b.missionScale.flatRatePerThreat = 0.5;
+    const zero = resolveMissionBalance(b, crashLaunch(undefined, 0));
+    const four = resolveMissionBalance(b, crashLaunch(undefined, 4));
+    const perThreatMul = 1 + b.missionScale.perThreat * 4;
+    zero.spawn.schedule.forEach((seg, i) => {
+      expect(four.spawn.schedule[i].rate).toBeCloseTo(seg.rate * perThreatMul + 2, 9);
+    });
+  });
+
+  it('damagePerThreat 는 접촉·탄·보스·지휘 개체 피해에 곱한다', () => {
+    const b = linearBalance();
+    b.missionScale.damagePerThreat = 0.25;
+    const r = resolveMissionBalance(b, crashLaunch(undefined, 4));
+    expect(r.enemies.chaser.contactDamage).toBe(Math.round(BALANCE.enemies.chaser.contactDamage * 2));
+    expect(r.ranged.spitter.shotDamage).toBe(Math.round(BALANCE.ranged.spitter.shotDamage * 2));
+    expect(r.boss.contactDamage).toBe(Math.round(BALANCE.boss.contactDamage * 2));
+    expect(r.commander.contactDamage).toBe(Math.round(BALANCE.commander.contactDamage * 2));
+  });
+
+  it('포획 목표 HP 는 위협도 HP 가산의 objectiveHpShare 몫만 받는다', () => {
+    const b = linearBalance();
+    b.missionScale.hpPerThreat = 0.5;
+    b.missionScale.objectiveHpShare = 0.4;
+    const r = resolveMissionBalance(b, crashLaunch(undefined, 5));
+    expect(r.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * 3.5));
+    expect(r.spawn.objectiveHpMul).toBeCloseTo(1 + 0.5 * 5 * 0.4, 9);
+  });
+
+  it('위협도 0 스토리 작전은 기준 수치 그대로 (기준 해시 보존)', () => {
+    const b = linearBalance();
+    const r = resolveMissionBalance(b, crashLaunch(undefined, 0));
+    expect(r.enemies.chaser.contactDamage).toBe(BALANCE.enemies.chaser.contactDamage);
+    expect(r.spawn.objectiveHpMul).toBe(1);
+    expect(r.spawn.eliteChance).toBe(0);
+  });
+});
+
+describe('위협도 곡선', () => {
+  it('threatCurve 2 면 낮은 위협도는 완만하고 threatRef 에서는 직선과 같다', () => {
+    const b = linearBalance();
+    b.missionScale.hpPerThreat = 0.5;
+    b.missionScale.threatCurve = 2;
+    b.missionScale.threatRef = 8;
+    const lin = structuredClone(b);
+    lin.missionScale.threatCurve = 1;
+    const hp = (bb: Balance, t: number) => resolveMissionBalance(bb, crashLaunch(undefined, t)).enemies.brute.hp;
+    expect(hp(b, 3)).toBeLessThan(hp(lin, 3));
+    expect(hp(b, 8)).toBe(hp(lin, 8));
+    expect(hp(b, 3)).toBe(Math.round(BALANCE.enemies.brute.hp * (1 + 0.5 * (9 / 8))));
   });
 });

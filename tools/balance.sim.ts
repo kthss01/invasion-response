@@ -8,7 +8,8 @@ import { it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
 import { ABILITIES } from '../src/content/classes';
-import type { ClassId, DeployedSoldier, RankIndex } from '../src/squad/contract';
+import type { CampaignMods, ClassId, DeployedSoldier, RankIndex, RunLaunch, WeaponTier } from '../src/squad/contract';
+import { FOUNDRY_PROJECTS } from '../src/content/foundry';
 import { fieldLoot } from '../src/simulation/loot';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { defaultSquad, storyLaunch } from '../src/simulation/launch';
@@ -37,8 +38,30 @@ function botSquad(): DeployedSoldier[] {
       const pick = opts[Math.min(opts.length, ABIL) - 1] ?? opts[0];
       if (pick) abilities.push(pick.id);
     }
-    return { ...d, classId, rank: RANK, abilities };
+    const items = ITEMS ? ITEMS.split(',').filter(Boolean) : d.loadout.items;
+    return { ...d, classId, rank: RANK, abilities, loadout: { weaponTier: TIER, armor: ARMOR, items } };
   });
+}
+// 후반 장비·캠페인 보정 (난이도 조정 측정용)
+const TIER = (process.env.TIER ?? 'conventional') as WeaponTier;
+const ARMOR = process.env.ARMOR ?? 'armor_basic';
+const ITEMS = process.env.ITEMS;
+/** MODS=1: 개량 공방 전 과제·훈련 보정이 모두 켜진 캠페인 (b1266d1 의 런 효과) */
+function botMods(): CampaignMods | undefined {
+  if (process.env.MODS !== '1') return undefined;
+  return {
+    bleedOutBonusSec: 10,
+    salvage: true,
+    reloadMul: 0.8,
+    magazineMul: 1.25,
+    commandBonusMul: 1.5,
+    foundry: FOUNDRY_PROJECTS.map((p) => p.id),
+  };
+}
+function botLaunch(chapter: ChapterDef, seed: number): RunLaunch {
+  const l = storyLaunch(chapter, seed, botSquad(), THREAT);
+  const mods = botMods();
+  return mods ? { ...l, campaignMods: mods } : l;
 }
 const RESCUE = process.env.RESCUE !== '0';
 const AVOID = Number(process.env.AVOID ?? 100);
@@ -52,6 +75,13 @@ function makeBalance() {
   if (process.env.PER_SOLDIER) b.missionScale.perExtraSoldier = Number(process.env.PER_SOLDIER);
   if (process.env.BOSS_HP) b.boss.hp = Number(process.env.BOSS_HP);
   if (process.env.BOSS_CONTACT) b.boss.contactDamage = Number(process.env.BOSS_CONTACT);
+  if (process.env.PER_THREAT) b.missionScale.perThreat = Number(process.env.PER_THREAT);
+  if (process.env.HP_THREAT) b.missionScale.hpPerThreat = Number(process.env.HP_THREAT);
+  if (process.env.FLAT_THREAT) b.missionScale.flatRatePerThreat = Number(process.env.FLAT_THREAT);
+  if (process.env.OBJ_SHARE) b.missionScale.objectiveHpShare = Number(process.env.OBJ_SHARE);
+  if (process.env.CURVE) b.missionScale.threatCurve = Number(process.env.CURVE);
+  if (process.env.DMG_THREAT) b.missionScale.damagePerThreat = Number(process.env.DMG_THREAT);
+  if (process.env.ELITE_THREAT) b.missionScale.elitePerThreat = Number(process.env.ELITE_THREAT);
   if (process.env.LATE_RATE) for (const seg of b.spawn.schedule) if (seg.from >= 300) seg.rate = Number(process.env.LATE_RATE);
   return b;
 }
@@ -128,7 +158,9 @@ function objectiveBot(s: RunState): void {
   let goal: { x: number; y: number; stopAt: number; orbit?: number } | null = null;
   let avoidWeight = AVOID_WEIGHT;
   // 쓰러진 대원이 있으면 먼저 데리러 간다 (RESCUE=0 이면 끔: 구조 효과 비교용)
-  const downed = RESCUE ? s.squad.find((m) => m.state === 'downed') : undefined;
+  // 빈손인 활동 대원이 있어야 업을 수 있다 (모두 업고 있으면 후송 지점으로 — 끝나지 않던 시드의 원인)
+  const freeHands = s.squad.some((m) => m.state === 'active' && m.carrying < 0);
+  const downed = RESCUE && freeHands ? s.squad.find((m) => m.state === 'downed') : undefined;
   if (downed) {
     goal = { x: downed.x, y: downed.y, stopAt: 0 };
     avoidWeight = AVOID_WEIGHT * 0.3;
@@ -196,22 +228,37 @@ function lootText(bag: Record<string, number>): string {
 function runChapter(chapter: ChapterDef): string {
   const objective = chapter.objective.kind !== 'survive';
   const rows: string[] = [
-    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, squad=${CLASSES ? `${CLASSES.join('+')} 계급${RANK} 능력${ABIL}` : SQUAD}, threat=${THREAT}, pickup=${makeBalance().loot.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
+    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, squad=${CLASSES ? `${CLASSES.join('+')} 계급${RANK} 능력${ABIL} ${TIER}/${ARMOR}${ITEMS ? `/${ITEMS}` : ''}${process.env.MODS === '1' ? ' 보정 전부' : ''}` : SQUAD}, threat=${THREAT}, pickup=${makeBalance().loot.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
     '',
     '| 시드 | 결과 | 시간 | 처치 | 받은 피해 | 보스 등장 시 분대 HP | 귀환/전사 | 쓰러짐 | 목표 진행 | 확보 전리품 | 현장 잔여 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   let wins = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const s = createRunState(seed, makeBalance(), storyLaunch(chapter, seed, botSquad(), THREAT));
+    const s = createRunState(seed, makeBalance(), botLaunch(chapter, seed));
     // 보스 등장 시점의 분대 HP 합 (보스전 전에 얼마나 남았는지)
     let hpAtBoss = -1;
-    while (s.phase !== 'ended') {
+    // 안전장치: 작전이 끝나지 않으면(시뮬레이션 결함) 1시간 게임 시간에서 멈추고 표에 남긴다
+    const maxTicks = Number(process.env.MAX_SEC ?? 3600) * 60;
+    while (s.phase !== 'ended' && s.tick < maxTicks) {
       if (hpAtBoss < 0 && s.bossSpawned) hpAtBoss = s.squad.reduce((a, m) => a + (m.state === 'active' ? m.hp : 0), 0);
       if (objective || s.extraction || s.squad.some((m) => m.state === 'downed')) objectiveBot(s);
       else bot(s);
       step(s);
       s.events.length = 0;
+    }
+    if (s.phase !== 'ended') {
+      // 끝나지 않은 작전: 원인 조사용 상태 덤프
+      console.log(
+        `미종료 seed=${seed}`,
+        JSON.stringify({
+          phase: s.phase,
+          time: s.time,
+          squad: s.squad.map((m) => `${m.state}:${Math.round(m.hp)}:${m.bleedLeft?.toFixed?.(1) ?? ''}`),
+          extraction: s.extraction,
+          objective: { ...s.objective, target: undefined, def: undefined },
+        }),
+      );
     }
     if (s.outcome?.result === 'victory') wins++;
     const o = s.objective;

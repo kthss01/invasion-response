@@ -411,10 +411,13 @@ describe('미션 규모 보정과 철수 문구 (작업 A-4)', () => {
     const launch = storyLaunch(CHAPTERS[0], 1, [soldier({ id: 'a' }), soldier({ id: 'b' }), soldier({ id: 'c' })], 5);
     launch.mission.difficulty = 3;
     const b = resolveMissionBalance(BALANCE, launch);
-    const mul = m.baseRate * (1 + m.perExtraSoldier * 2) * (1 + m.perThreat * 5);
-    BALANCE.spawn.schedule.forEach((seg, i) => expect(b.spawn.schedule[i].rate).toBeCloseTo(seg.rate * mul, 9));
-    expect(b.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * m.difficultyHp[2]));
-    expect(b.boss.hp).toBe(Math.round(BALANCE.boss.hp * m.difficultyHp[2]));
+    // 실효 위협도 (위협도 곡선, 6.10)
+    const t = 5 ** m.threatCurve / m.threatRef ** (m.threatCurve - 1);
+    const mul = m.baseRate * (1 + m.perExtraSoldier * 2) * (1 + m.perThreat * t);
+    BALANCE.spawn.schedule.forEach((seg, i) => expect(b.spawn.schedule[i].rate).toBeCloseTo(seg.rate * mul + m.flatRatePerThreat * t, 9));
+    const hpMul = m.difficultyHp[2] * (1 + m.hpPerThreat * t);
+    expect(b.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * hpMul));
+    expect(b.boss.hp).toBe(Math.round(BALANCE.boss.hp * hpMul));
     expect(BALANCE.spawn.schedule[0].rate).toBe(1); // 원본은 그대로
     const unit = structuredClone(BALANCE);
     unit.missionScale.baseRate = 1;
