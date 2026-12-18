@@ -179,3 +179,86 @@ P1 표보다 전반적으로 낮게 나왔다. 같은 PC라도 다른 세션의 
 | 타이틀 | 전투 | 레벨업 | 보스 돌진 예고 | 결과 | 확대 |
 | --- | --- | --- | --- | --- | --- |
 | ![](img/2026-12-18-theme-p1b/1-title.png) | ![](img/2026-12-18-theme-p1b/2-combat.png) | ![](img/2026-12-18-theme-p1b/3-levelup.png) | ![](img/2026-12-18-theme-p1b/4-boss.png) | ![](img/2026-12-18-theme-p1b/5-result.png) | ![](img/2026-12-18-theme-p1b/6-zoom.png) |
+
+## 디자인 후속: 작전 단말기 UI·게임 요소 스프라이트·연출 (상위 세션 요청 1~3)
+
+파일 담당 구분(상위 세션 지시): 이 작업은 `renderer.ts, shapes.ts, sprites.ts, visuals.ts, content.ts, ui.ts, style.css, public/assets/*`만 고쳤다. 게임 세션 파일(`src/simulation/*`, `chapters.ts`, `balance.ts`, `app.ts`, `objectiveView.ts`, `campaignUi.ts`, `campaign.css`)은 건드리지 않았다.
+
+### 1. 전체 UI를 "현장 작전 단말기" 톤으로 (커밋 15ba382)
+
+- 자체 디자인. 원작 UI의 파란 홀로그램·잘린 모서리 패널은 쓰지 않고, **호박색 단말기 글자 + 직각 패널 + 네 모서리 괄호 + 옅은 주사선 + 고정폭 라벨**로 정했다. 아군·플레이어는 파랑, 시료 청록, 위험 빨강으로 게임 화면 색과 맞춘다.
+- 패널 머리표: `.panel[data-term]`(ui.ts가 타이틀·레벨업·일시정지·결과에 지정), 작전 화면(`.screen.campaign .panel`)은 CSS만으로 '■ 작전 통제 회선'.
+- HUD: 테두리 상자, HP·XP 막대 10% 눈금, 고정폭 타이머, 경보 띠 배너(사선 무늬), 보스 막대 ◆ 표식. 레벨업 카드는 왼쪽 상태 띠, 결과 통계는 표 형식.
+- 클래스 이름·제목·버튼 문구는 모두 유지(E2E·스모크 선택자 그대로 통과).
+- campaign.css 위 톤 보정(style.css 쪽에서 덧씌움): `.panel .op-goal`, `.panel .op-card`, `.op-hud .op-radio`, `.op-radio-head`, `.op-hud .op-objective-bar`, `.op-hud .op-objective-fill`.
+
+| 타이틀 | HUD | 레벨업 | 결과 | 작전 선택 | 브리핑 |
+| --- | --- | --- | --- | --- | --- |
+| ![](img/2026-12-18-theme-ui/title.png) | ![](img/2026-12-18-theme-ui/hud.png) | ![](img/2026-12-18-theme-ui/levelup.png) | ![](img/2026-12-18-theme-ui/result.png) | ![](img/2026-12-18-theme-ui/op-select.png) | ![](img/2026-12-18-theme-ui/op-briefing.png) |
+
+### 2. 게임 세션 요소용 스프라이트·스타일 준비 (커밋 a4762bd)
+
+표시 ID와 클래스 이름 (게임 세션이 objectiveView.ts 등에서 쓰는 용도):
+
+| 구분 | ID / 이름 | 위치 | 설명 |
+| --- | --- | --- | --- |
+| 적 외형 | `spitter` | visuals.ts `ALIEN_SPRITES`, shapes.ts `drawSpitter` | 원거리 사격체. 이끼색 몸 + 등 뒤 연두 산성 주머니 + 앞 분사관. **렌더러가 `e.ranged`면 자동 적용** |
+| 적 외형 | `warden` | 〃 `drawWarden` | 포획 대상 지휘 개체. 남보라 육각 장갑 + 금색 표식 + 볏 + 하늘색 보호막 마디. **`e.elite`면 자동 적용** |
+| 추가 스프라이트 | `acidShot` | visuals.ts `EXTRA_SPRITES`, sprites.ts `drawExtraSprite` | 적 산성 탄, 꿈틀거림 4프레임 |
+| 〃 | `salvage` | 〃 | 회수 잔해(찢긴 선체 판 + 금색 회로), 반짝임 2프레임 |
+| 〃 | `evacBeacon` | 〃 | 후송 지점 신호기, 표시등 2프레임 |
+| 〃 | `evacPad` | 〃 | 후송 지점 바닥 판(128wu, 모서리 경고 띠·녹색 십자) |
+| 〃 | `captureLock` | 〃 | 제압 대상 둘레 조임쇠 4개, 맥동 4프레임 |
+| 색 | `OBJECTIVE_COLORS` = `--goal` `--acid` `--extract` `--shield` | visuals.ts / style.css | 목표 #ffd166, 산성 #a6ff4d, 후송 #6cf08a, 보호막 #7fd4ff |
+| CSS | `.term-label` `.term-box` `.term-rule` | style.css | 단말기 머리글·상자·구분선 |
+| CSS | `.tone-goal` `.tone-acid` `.tone-extract` `.tone-shield` `.tone-danger` | style.css | 글자색 |
+| CSS | `.chip` (`.goal` `.acid` `.extract` `.shield`) | style.css | 작은 상태 표식 |
+| HTML 속성 | `data-term` on `.panel` | style.css | 패널 머리표 문구 |
+
+- 사용법: `drawExtraSprite(ctx, id, x, y, { time, radius, alpha, seed })` → true면 그려짐, false(스프라이트 꺼짐·실패)면 기존 벡터 그림을 그리면 된다. 렌더러가 매 프레임 `setActiveSpriteBank`로 현재 저장소를 알려 준다.
+- **아직 화면에 쓰이지 않는 것**: 추가 스프라이트 5종은 objectiveView.ts(게임 세션 파일)가 호출해야 보인다. 현재 화면의 적 탄·잔해·후송 지점은 게임 세션의 벡터 그림이다. 사격체·지휘 개체 외형은 이미 화면에 적용됐다(objectiveView의 연두 고리 표시와는 겹쳐 보이므로 빼는 것은 그쪽 판단).
+- 단위 검증: 사격체·산성 탄·지휘 개체 기준 반지름이 `balance.ranged.spitter`·챕터 3 포획 대상 판정값과 같은지(`tests/visuals.test.ts`).
+
+| 새 스프라이트 시트(확대) | 작전 2 화면의 사격체 |
+| --- | --- |
+| ![](img/2026-12-18-theme-ui/extra-sprites.png) | ![](img/2026-12-18-theme-ui/spitter-ingame.png) |
+
+### 3. 바닥·피격·처치 연출 다듬기와 성능 재측정 (커밋 a4ea8be)
+
+- 처치: 흰 번쩍임 → 8방향 픽셀 고리 + 체액 조각. 모든 조각을 아트 픽셀 격자(2wu)에 맞춰 스프라이트와 같은 픽셀로 보이게 했다.
+- 처치 자리에 옅은 체액 얼룩이 6초 남는다(최대 90개, 오래된 것부터 제거, 바닥 위·적 아래).
+- 피격 불꽃(픽셀 조각 3개, 0.14초, 최대 90개). 피해 숫자·LEVEL UP 문구는 고정폭 글꼴.
+- 화면 가장자리 비네트(크기가 바뀔 때만 그라디언트 생성).
+- 픽셀 바닥 16종 중 3종에 그을음·탄흔 자국(장식 전용).
+- 재시작 시 얼룩·불꽃도 초기화(`__sl.effects()`에 `stains`, `sparks` 추가, E2E "재시작 시 연출 상태 초기화" 통과).
+
+성능 (헤드리스 Chrome, DPR 1, 120Hz 환경, 1280×720):
+
+| 조건 | frame p95 | tick p95 | render p95 | 드롭 |
+| --- | --- | --- | --- | --- |
+| `npm run perf` normal (적 250 + 보스) | 8.4ms | 0.5ms | 0.5ms | 0 |
+| stress (적 500 + 보스) | 8.4ms | 0.8ms | 0.6ms | 0 |
+| expansion (적 1000) | 8.4ms | 1.4ms | 0.9ms | 0 |
+| 최악 연출: 적 250 + 보스 + 매 프레임 처치·피격 12건씩 주입(얼룩 90·조각 80·불꽃 90·숫자 60 모두 상한) | 8.4ms | 0.5ms | 1.5ms (벡터 폴백 1.8ms) | 0 |
+
+`npm run perf` fixture는 적 HP가 커서 처치가 나지 않으므로 마지막 줄은 저장소 밖 임시 스크립트로 연출을 직접 주입해 측정했다(스크립트는 커밋하지 않음).
+
+| 전투(얼룩·그을음) | 보스 돌진 예고 |
+| --- | --- |
+| ![](img/2026-12-18-theme-ui/combat-fx.png) | ![](img/2026-12-18-theme-ui/boss.png) |
+
+### 검증
+
+| 종류 | 결과 |
+| --- | --- |
+| `npm run check` | 통과, 단위 98건 |
+| E2E 기본 흐름 | 모두 통과 |
+| E2E 작전 흐름 (`e2e-chapters`) | 모두 통과. UI 톤 커밋 직전 한 번 포획 확보 단계에서 타임아웃이 났는데, 게임 세션이 같은 시각 c3ae418로 고친 기존 간헐 실패였다 |
+| 스모크 (배포 빌드) | 통과 |
+| CI(Test and Deploy) | 15ba382·a4762bd 성공. a4ea8be는 기록 시점에 진행 중 |
+
+### 미완료
+
+- **수동 QA 미완료**: 사람이 직접 플레이해 단말기 톤 가독성(특히 작은 고정폭 한글 머리표), 얼룩 농도, 사격체·지휘 개체 구분을 확인하지 않았다.
+- 추가 스프라이트 5종은 게임 세션이 objectiveView.ts에서 호출해야 화면에 나온다.
+- 모바일·좁은 화면(768px 이하)에서 HUD 상자 겹침은 확인하지 않았다.
