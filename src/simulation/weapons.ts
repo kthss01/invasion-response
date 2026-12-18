@@ -456,6 +456,9 @@ function launchRockets(state: RunState, s: Soldier, target: Enemy, n: number): v
     });
   }
   face(s, target);
+  // 발사 1회(일제 발사 n 발 묶음)마다 한 번: 발사음·후폭풍 연기. 능력 유무와 관계없이 모든 로켓 발사
+  const len = d > 0 ? d : 1;
+  state.events.push({ type: 'soldierFired', index: s.index, x: s.x, y: s.y, dirX: (target.x - s.x) / len, dirY: (target.y - s.y) / len, kind: 'rocket' });
 }
 
 /** 반경 안에 다친 대원(활동 중 HP 부족) 또는 쓰러진 대원이 있는가 (07 조건 woundedAllyNear) */
@@ -585,7 +588,7 @@ function updateFireZones(state: RunState, dt: number): void {
 }
 
 function isEliteLike(e: Enemy): boolean {
-  return e.kind === 'boss' || e.elite !== null;
+  return e.kind === 'boss' || e.elite !== null || e.variant === 'elite';
 }
 
 /** 돌파 사격: 사수와 적이 squad.closeFireRadius 안이면 closeDamageMul */

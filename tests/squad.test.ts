@@ -249,6 +249,29 @@ describe('병과 무기와 조준', () => {
     expect(1e6 - b.hp).toBe(BALANCE.classKits.rocket.damage);
   });
 
+  it('로켓 발사(능력 없는 기본 로켓 포함)마다 soldierFired kind rocket 이벤트가 한 번 나온다', () => {
+    const s = squadRun(
+      quietBalance((b) => {
+        b.enemies.chaser.speed = 0;
+        b.classKits.rocket.minCluster = 2;
+      }),
+      [soldier({ classId: 'heavy' })],
+    );
+    s.squad[0].kitTimer = 0;
+    s.squad[0].fireTimer = 1e9;
+    const a = addEnemy(s, 'chaser', 200, 0);
+    const b = addEnemy(s, 'chaser', 200, 40);
+    a.hp = a.maxHp = b.hp = b.maxHp = 1e6;
+    s.events.length = 0;
+    run(s, 1);
+    const fired = s.events.filter((e) => e.type === 'soldierFired' && e.kind === 'rocket');
+    expect(fired.length).toBe(1);
+    const e = fired[0] as Extract<(typeof s.events)[number], { type: 'soldierFired' }>;
+    expect(e.index).toBe(0);
+    expect(Math.hypot(e.dirX, e.dirY)).toBeCloseTo(1, 6);
+    expect(e.dirX).toBeGreaterThan(0.9); // 적은 오른쪽(200, 0~40)
+  });
+
   it('지원병은 다친 대원이 있으면 반경 안 활동 대원을 회복한다 (판정은 checkEveryTicks 마다)', () => {
     const s = squad4(noFire, ['support', 'rookie', 'rookie', 'rookie']);
     for (const m of s.squad) m.hp = 50;

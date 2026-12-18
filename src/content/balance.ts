@@ -272,7 +272,39 @@ export const BALANCE = {
    * 미션 규모 보정 [잠정]. baseRate: 지상 작전 적 생성률 기본 배율 — 런 안 카드(화력 단계·장치·패시브)가 없어진 만큼
    * 낮췄다(결정 26, 봇 측정은 작업 일지). 출격 인원·위협도·난이도는 그 위에 곱한다.
    */
-  missionScale: { baseRate: 0.5, perExtraSoldier: 0.25, perThreat: 0.08, difficultyHp: [1, 1.15, 1.3] },
+  missionScale: {
+    baseRate: 0.5,
+    perExtraSoldier: 0.25,
+    perThreat: 0.08,
+    difficultyHp: [1, 1.15, 1.3],
+    /** 위협도 1당 일반 적 HP 배율 가산 [잠정] */
+    hpPerThreat: 0,
+    /** 위협도 1당 정예 변형 확률 가산 [잠정] */
+    elitePerThreat: 0,
+    /** 정예 변형 확률 상한 [잠정] */
+    eliteMax: 0.35,
+  },
+  /** 정예 변형 (적 설계 03 2.8) [잠정]: 어떤 일반 적에도 붙는 수식어. 같은 ID, 표시만 variant 'elite' */
+  eliteVariant: { hpMul: 2, damageMul: 1.3, radiusMul: 1.12 },
+  /**
+   * 지휘 개체 (추락지 승무원 지휘관, 적 설계 03 R4 warden 외형) [잠정]. 보호막이 있고 저격 우선 조준 대상이다.
+   * 포획 목표가 아니므로 제압 HP 는 없다.
+   */
+  commander: { baseKind: 'brute' as EnemyKind, hp: 520, speed: 80, contactDamage: 16, radius: 24, shield: { max: 80, regenDelay: 3, regenRate: 20 } },
+  /**
+   * 추락지 회수 작전의 비행체 등급별 승무원 (전략층 04 4.11) [잠정]. 추락으로 승무원이 줄고 생존자는 다친 상태라
+   * 생성률·HP 가 등급 기준보다 낮다. 소형 정찰선 < … < 전투함 < 지휘함 순으로 적 수·정예 비율·지휘 개체가 는다.
+   * commanders: 지휘 개체 등장 시각(초)
+   */
+  crashSite: {
+    scoutSmall: { rateMul: 0.6, hpMul: 0.85, eliteChance: 0, commanders: [] as number[] },
+    scoutLarge: { rateMul: 0.75, hpMul: 0.9, eliteChance: 0.03, commanders: [] as number[] },
+    abductor: { rateMul: 0.9, hpMul: 0.9, eliteChance: 0.05, commanders: [120] },
+    transport: { rateMul: 1, hpMul: 0.95, eliteChance: 0.06, commanders: [120] },
+    hunter: { rateMul: 1, hpMul: 1, eliteChance: 0.08, commanders: [100] },
+    warship: { rateMul: 1.15, hpMul: 1, eliteChance: 0.1, commanders: [90, 180] },
+    command: { rateMul: 1.3, hpMul: 1.05, eliteChance: 0.14, commanders: [60, 120, 180] },
+  } as Record<string, { rateMul: number; hpMul: number; eliteChance: number; commanders: number[] }>,
   grenade: { damage: 45, radius: 90, range: 320, minDistance: 70, speed: 380, minCluster: 5, checkInterval: 0.5, cooldown: 3 },
   /**
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).
@@ -391,6 +423,10 @@ export const BALANCE = {
   },
   spawn: {
     maxActive: 250, // 일반 적 동시 활성 상한 (보스 별도)
+    /** 일반 생성 적이 정예 변형으로 나올 확률 (미션·위협도가 정한다. 0 이면 난수를 굴리지 않는다) */
+    eliteChance: 0,
+    /** 지휘 개체 등장 시각(초) (추락지 작전이 정한다) */
+    commanderTimes: [] as number[],
     schedule: [
       { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
       { from: 60, to: 120, rate: 2, weights: { chaser: 3, runner: 1 } },

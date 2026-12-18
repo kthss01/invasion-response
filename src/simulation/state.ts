@@ -222,6 +222,10 @@ export interface Enemy {
   suppressed: boolean;
   /** 능력 효과(감속·부식·표적 지정). 걸린 적 없으면 없음 */
   fx?: EnemyFx;
+  /** 정예 변형 (적 설계 2.8). 같은 ID, HP·피해 배율과 금색 테두리 */
+  variant?: 'elite';
+  /** 지휘 개체 (추락지 승무원 지휘관). elite 보호막 상태를 함께 쓴다 */
+  commander?: boolean;
 }
 
 /** 아군 탄 종류 (표시 구분용) */
@@ -395,6 +399,8 @@ export interface RunState {
   levelUpChoices: UpgradeId[];
   kills: number;
   spawnBudget: number;
+  /** 등장한 지휘 개체 수 (balance.spawn.commanderTimes 순서) */
+  commandersSpawned: number;
   bossSpawned: boolean;
   bossDefeated: boolean;
   boss: Enemy | null;
@@ -490,6 +496,7 @@ export function createRunState(
     levelUpChoices: [],
     kills: 0,
     spawnBudget: 0,
+    commandersSpawned: 0,
     bossSpawned: false,
     bossDefeated: false,
     boss: null,

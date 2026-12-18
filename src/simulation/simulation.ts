@@ -6,6 +6,7 @@ import {
   moveEnemies,
   rebuildHash,
   separateEnemies,
+  updateCommanders,
   updateSpawning,
 } from './enemies';
 import { updateAbilities } from './abilities';
@@ -54,6 +55,7 @@ export function step(state: RunState): void {
   updateRadio(state);
   updateSquadMovement(state, dt);
   updateSpawning(state, dt);
+  updateCommanders(state);
   updateBossSpawn(state);
   updateObjectiveSpawn(state);
   moveEnemies(state, dt);

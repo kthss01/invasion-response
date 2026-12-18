@@ -265,7 +265,7 @@ function nearestWithin(state: RunState, x: number, y: number, r: number, filter?
 
 /** 엘리트·지휘 개체·보스 (07 eliteInRange) */
 export function isHighValue(e: Enemy): boolean {
-  return e.kind === 'boss' || e.elite !== null || e.captureHp > 0;
+  return e.kind === 'boss' || e.elite !== null || e.captureHp > 0 || e.variant === 'elite';
 }
 
 /** 근접 경계 표적: 반경 안 가장 가까운 적 */

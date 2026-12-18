@@ -97,8 +97,39 @@ export function updateSpawning(state: RunState, dt: number): void {
     }
     const kind = state.rng.weighted<SpawnKind>(seg.weights);
     const pt = spawnPoint(state);
-    createSpawn(state, kind, pt.x, pt.y);
+    const e = createSpawn(state, kind, pt.x, pt.y);
+    // 정예 변형: 확률이 0 이면 난수를 굴리지 않는다 (기존 작전의 결정성 유지)
+    const chance = state.balance.spawn.eliteChance;
+    if (chance > 0 && state.rng.next() < chance) makeElite(state, e);
     alive++;
+  }
+}
+
+/** 정예 변형 (적 설계 2.8): HP·접촉 피해·크기 배율. 원거리 탄 피해는 ranged.ts 가 variant 로 곱한다 */
+export function makeElite(state: RunState, e: Enemy): void {
+  const v = state.balance.eliteVariant;
+  e.variant = 'elite';
+  e.hp = e.maxHp = Math.round(e.maxHp * v.hpMul);
+  e.contactDamage = Math.round(e.contactDamage * v.damageMul);
+  e.radius = e.radius * v.radiusMul;
+}
+
+/** 지휘 개체 등장 (balance.spawn.commanderTimes). 일반 생성 상한과 별개 */
+export function updateCommanders(state: RunState): void {
+  const times = state.balance.spawn.commanderTimes;
+  const dt = state.balance.run.fixedDt;
+  while (state.commandersSpawned < times.length && state.tick * dt >= times[state.commandersSpawned]) {
+    state.commandersSpawned += 1;
+    const c = state.balance.commander;
+    const pt = spawnPoint(state);
+    const e = createEnemy(state, c.baseKind, pt.x, pt.y);
+    e.hp = e.maxHp = c.hp;
+    e.speed = c.speed;
+    e.contactDamage = c.contactDamage;
+    e.radius = c.radius;
+    e.commander = true;
+    e.elite = { shield: c.shield.max, shieldMax: c.shield.max, regenDelay: c.shield.regenDelay, regenRate: c.shield.regenRate, sinceHit: 0 };
+    state.events.push({ type: 'eliteSpawned', x: e.x, y: e.y });
   }
 }
 

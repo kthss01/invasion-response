@@ -38,7 +38,7 @@ export function updateRangedEnemies(state: RunState, dt: number): void {
         vx: r.dirX * cfg.shotSpeed,
         vy: r.dirY * cfg.shotSpeed,
         radius: cfg.shotRadius,
-        damage: cfg.shotDamage,
+        damage: e.variant === 'elite' ? Math.round(cfg.shotDamage * state.balance.eliteVariant.damageMul) : cfg.shotDamage,
         travelLeft: cfg.shotRange,
         alive: true,
       });

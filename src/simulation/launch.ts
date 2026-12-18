@@ -87,11 +87,20 @@ export function resolveLaunch(input: RunLaunch | ChapterDef | undefined, seed: n
 export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Balance {
   const m = balance.missionScale;
   const n = launch.squad.length;
-  const rateMul = m.baseRate * (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * Math.max(0, launch.threat));
-  const hpMul = m.difficultyHp[Math.min(3, Math.max(1, launch.mission.difficulty)) - 1];
-  if (rateMul === 1 && hpMul === 1) return balance;
+  const threat = Math.max(0, launch.threat);
+  // 추락지 회수 작전: 비행체 등급별 승무원 (04 4.11)
+  const crash = launch.mission.origin === 'crash' && launch.mission.ufoClass ? balance.crashSite[launch.mission.ufoClass] : undefined;
+  const rateMul = m.baseRate * (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * threat) * (crash?.rateMul ?? 1);
+  const hpMul = m.difficultyHp[Math.min(3, Math.max(1, launch.mission.difficulty)) - 1] * (1 + m.hpPerThreat * threat) * (crash?.hpMul ?? 1);
+  // 상한은 미션·위협도로 더해지는 몫에만 건다 (기본값이 이미 상한보다 높으면 그대로)
+  const baseElite = balance.spawn.eliteChance;
+  const eliteChance = Math.min(Math.max(m.eliteMax, baseElite), baseElite + m.elitePerThreat * threat + (crash?.eliteChance ?? 0));
+  const commanders = crash?.commanders ?? [];
+  if (rateMul === 1 && hpMul === 1 && eliteChance === balance.spawn.eliteChance && commanders.length === 0) return balance;
   const b = structuredClone(balance);
   for (const seg of b.spawn.schedule) seg.rate *= rateMul;
+  b.spawn.eliteChance = eliteChance;
+  if (commanders.length > 0) b.spawn.commanderTimes = commanders.slice();
   if (hpMul !== 1) {
     for (const e of Object.values(b.enemies)) e.hp = Math.round(e.hp * hpMul);
     for (const r of Object.values(b.ranged)) r.hp = Math.round(r.hp * hpMul);

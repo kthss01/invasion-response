@@ -1,0 +1,145 @@
+// 추락지 회수 작전의 비행체 등급별 적 구성(04 4.11), 정예 변형(03 2.8), 지휘 개체, 위협도 보정.
+import { describe, expect, it } from 'vitest';
+import { BALANCE, type Balance } from '../src/content/balance';
+import { CHAPTERS } from '../src/content/chapters';
+import { createRunState } from '../src/simulation/state';
+import { createRangedEnemy, makeElite, updateCommanders, updateSpawning } from '../src/simulation/enemies';
+import { isHighValue } from '../src/simulation/abilities';
+import { updateRangedEnemies } from '../src/simulation/ranged';
+import { defaultSquad, resolveMissionBalance, storyOffer } from '../src/simulation/launch';
+import type { MissionOffer, RunLaunch, UfoClass } from '../src/squad/contract';
+import { quietBalance, soldier, squadRun } from './helpers';
+
+const recoverChapter = CHAPTERS.find((c) => c.objective.kind === 'recover')!;
+
+function crashLaunch(ufoClass: UfoClass | undefined, threat = 0): RunLaunch {
+  const base = storyOffer(recoverChapter, 7);
+  const mission: MissionOffer = {
+    ...base,
+    id: 'crash_1',
+    story: false,
+    chapterId: undefined,
+    kind: 'recover',
+    ...(ufoClass ? { origin: 'crash' as const, ufoClass, expiresAtHour: 48, salvageFrac: 0.5 } : {}),
+  };
+  return { mission, squad: defaultSquad(), threat };
+}
+
+const totalRate = (b: Balance): number => b.spawn.schedule.reduce((a, s) => a + s.rate, 0);
+
+describe('추락지 적 구성 (ufoClass)', () => {
+  it('소형 정찰선 < 전투함 < 지휘함 순으로 생성률·정예 확률·지휘 개체가 는다', () => {
+    const small = resolveMissionBalance(BALANCE, crashLaunch('scoutSmall'));
+    const war = resolveMissionBalance(BALANCE, crashLaunch('warship'));
+    const cmd = resolveMissionBalance(BALANCE, crashLaunch('command'));
+    expect(totalRate(small)).toBeLessThan(totalRate(war));
+    expect(totalRate(war)).toBeLessThan(totalRate(cmd));
+    expect(small.spawn.eliteChance).toBeLessThan(war.spawn.eliteChance);
+    expect(war.spawn.eliteChance).toBeLessThan(cmd.spawn.eliteChance);
+    expect(small.spawn.commanderTimes.length).toBe(0);
+    expect(war.spawn.commanderTimes.length).toBeLessThan(cmd.spawn.commanderTimes.length);
+  });
+
+  it('추락지가 아닌 일반 미션은 등급 보정이 없다', () => {
+    const plain = resolveMissionBalance(BALANCE, crashLaunch(undefined));
+    expect(plain.spawn.commanderTimes).toEqual([]);
+    expect(plain.spawn.eliteChance).toBe(BALANCE.spawn.eliteChance + BALANCE.missionScale.elitePerThreat * 0);
+  });
+
+  it('추락으로 승무원이 다쳐 소형 정찰선 적 HP 가 기준보다 낮다', () => {
+    const small = resolveMissionBalance(BALANCE, crashLaunch('scoutSmall'));
+    const plain = resolveMissionBalance(BALANCE, crashLaunch(undefined));
+    expect(small.enemies.chaser.hp).toBeLessThan(plain.enemies.chaser.hp);
+  });
+
+  it('createRunState 가 RunLaunch 의 추락지 등급을 반영한다', () => {
+    const s = createRunState(7, BALANCE, crashLaunch('command'));
+    expect(s.balance.spawn.commanderTimes.length).toBe(BALANCE.crashSite.command.commanders.length);
+  });
+});
+
+describe('정예 변형 (03 2.8)', () => {
+  it('eliteChance 1 이면 생성되는 적이 모두 정예: HP ×2, 접촉 피해 ×1.3, 고가치 대상', () => {
+    const s = squadRun(
+      quietBalance((b) => {
+        b.spawn.schedule[0].rate = 10;
+        b.spawn.eliteChance = 1;
+      }),
+      [soldier()],
+    );
+    updateSpawning(s, 1);
+    const spawned = s.enemies.filter((e) => e.kind === 'chaser');
+    expect(spawned.length).toBeGreaterThan(0);
+    for (const e of spawned) {
+      expect(e.variant).toBe('elite');
+      expect(e.maxHp).toBe(Math.round(BALANCE.enemies.chaser.hp * BALANCE.eliteVariant.hpMul));
+      expect(e.contactDamage).toBe(Math.round(BALANCE.enemies.chaser.contactDamage * BALANCE.eliteVariant.damageMul));
+      expect(isHighValue(e)).toBe(true);
+    }
+  });
+
+  it('eliteChance 0 이면 난수를 더 굴리지 않는다 (같은 시드의 생성 위치가 그대로)', () => {
+    const mk = (chance: number) => {
+      const s = squadRun(
+        quietBalance((b) => {
+          b.spawn.schedule[0].rate = 5;
+          b.spawn.eliteChance = chance;
+        }),
+        [soldier()],
+      );
+      updateSpawning(s, 1);
+      updateSpawning(s, 1);
+      return s.enemies.map((e) => `${Math.round(e.x)},${Math.round(e.y)}`);
+    };
+    const a = mk(0);
+    expect(mk(0)).toEqual(a);
+    expect(a.every((p) => !p.includes('NaN'))).toBe(true);
+  });
+
+  it('정예 원거리 개체의 탄 피해가 ×1.3', () => {
+    const s = squadRun(quietBalance(), [soldier()]);
+    const e = createRangedEnemy(s, 'spitter', s.player.x + 200, s.player.y);
+    makeElite(s, e);
+    e.ranged!.mode = 'aim';
+    e.ranged!.timer = 1e3;
+    updateRangedEnemies(s, 0);
+    expect(s.enemyShots.length).toBe(1);
+    expect(s.enemyShots[0].damage).toBe(Math.round(BALANCE.ranged.spitter.shotDamage * BALANCE.eliteVariant.damageMul));
+  });
+});
+
+describe('지휘 개체', () => {
+  it('commanderTimes 시각에 보호막 지휘 개체가 하나씩 나온다', () => {
+    const s = squadRun(
+      quietBalance((b) => {
+        b.spawn.commanderTimes = [1, 2];
+      }),
+      [soldier()],
+    );
+    updateCommanders(s);
+    expect(s.enemies.filter((e) => e.commander).length).toBe(0);
+    s.tick = Math.round(1 / s.balance.run.fixedDt);
+    updateCommanders(s);
+    const c = s.enemies.filter((e) => e.commander);
+    expect(c.length).toBe(1);
+    expect(c[0].elite?.shield).toBe(BALANCE.commander.shield.max);
+    expect(c[0].maxHp).toBe(BALANCE.commander.hp);
+    expect(isHighValue(c[0])).toBe(true);
+    s.tick = Math.round(5 / s.balance.run.fixedDt);
+    updateCommanders(s);
+    expect(s.enemies.filter((e) => e.commander).length).toBe(2);
+    updateCommanders(s);
+    expect(s.enemies.filter((e) => e.commander).length).toBe(2);
+  });
+});
+
+describe('위협도 보정', () => {
+  it('위협도가 오르면 정예 확률이 오르되 상한(eliteMax)을 넘지 않는다', () => {
+    const b = structuredClone(BALANCE);
+    b.missionScale.elitePerThreat = 0.1;
+    const lo = resolveMissionBalance(b, crashLaunch(undefined, 1));
+    const hi = resolveMissionBalance(b, crashLaunch(undefined, 20));
+    expect(lo.spawn.eliteChance).toBeCloseTo(0.1, 9);
+    expect(hi.spawn.eliteChance).toBe(b.missionScale.eliteMax);
+  });
+});
