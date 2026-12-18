@@ -283,3 +283,23 @@ export interface AirReport {
   crashSite: CrashSiteInfo | null;
   timeSec: number;
 }
+
+// ─── 능력 HUD 상태 (docs/design/07-soldier-progression.md 9.2, 추가만 한다) ───
+
+/**
+ * 작전 중 대원 한 명의 능력 상태 (시뮬레이션이 매 틱 갱신, 초상화 HUD 는 읽기만 한다).
+ * 쿨다운 초·횟수·아이콘 같은 정적 데이터는 src/content/classes.ts 의 AbilityDef(trigger, icon)에 있다.
+ */
+export interface AbilityHudState {
+  id: string;
+  /** 쿨다운 능력: 남은 초 (0 = 준비). 다른 능력은 0 */
+  cooldownLeft: number;
+  /** 쿨다운 능력의 전체 초 (원형 진행 = 1 − left / max). 다른 능력은 0 */
+  cooldownMax: number;
+  /** 작전당 횟수 능력의 남은 횟수 (다른 능력은 없음) */
+  usesLeft?: number;
+  /** 지속 효과가 켜져 있는 동안 남은 초 (꺼져 있으면 0) */
+  activeLeft: number;
+  /** 쌓이는 능력(선봉 등)의 현재 중첩 수 */
+  stacks?: number;
+}

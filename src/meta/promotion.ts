@@ -11,20 +11,25 @@ import {
   classRule,
 } from '../content/classes';
 import type { AbilityDef, CombatClassId } from '../content/classes';
+import { findTraining } from '../content/research';
 import type { RankIndex, SoldierRecord } from '../squad/contract';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult, PromotionNotice } from './types';
 
 /**
- * 작전 경험치 [잠정] (결정 26, 분대 설계 4.1: 경험치의 유일한 출처). 원작처럼 처치한 대원이 처치 경험치를 갖고,
+ * 작전 경험치 [잠정] (결정 26, 육성 설계 07 3.1: 경험치의 유일한 출처). 원작처럼 처치한 대원이 처치 경험치를 갖고,
  * 살아 돌아온 대원은 작전 결과별 완료 보너스를 받는다. 전사자는 받지 않는다.
- * 뱀서 전투는 처치 수가 많으므로 처치 경험치에 상한을 둔다. 한 작전 최대 40 (상한 25 + 성공 15).
+ * 뱀서 전투는 처치 수가 많으므로 처치 경험치에 상한을 둔다. 한 작전 최대: 일반 45, 스토리 60.
  */
 export const MISSION_XP = {
   perKill: 1,
   killCap: 25,
   /** 작전 결과별 완료 보너스 (생환 대원) */
   bonus: { success: 15, aborted: 5, failed: 0 },
+  /** 스토리 미션 성공 추가 보너스 (원작: 스토리 미션 완료가 일반의 2배) */
+  storySuccess: 15,
+  /** 성공했고 전사자가 없으면 생환 대원 추가 보너스 (원작의 전사자 없음 보너스) */
+  noLoss: 5,
 } as const;
 
 /** 한 작전에서 오를 수 있는 최대 계급 수 [잠정]. 남은 경험치는 다음 작전 뒤 진급에 쓰인다. */
@@ -108,9 +113,11 @@ export function promoteIfReady(c: CampaignState, s: SoldierRecord, maxSteps = MA
       s.defense += trait.defense;
     }
     const g = classRule(s.classId).growth;
+    // 훈련 "의지 단련 과정": 진급할 때 의지 추가 상승 (07 7절)
+    const willBonus = c.training.reduce((n, id) => n + (findTraining(id)?.effect.willGrowthBonus ?? 0), 0);
     s.aim = Math.min(STAT_CAP.aim, s.aim + randInt(rng, g.aim[0], g.aim[1]));
     s.maxHp += randInt(rng, g.maxHp[0], g.maxHp[1]);
-    s.will = Math.min(STAT_CAP.will, s.will + randInt(rng, g.will[0], g.will[1]));
+    s.will = Math.min(STAT_CAP.will, s.will + randInt(rng, g.will[0], g.will[1]) + willBonus);
     s.mobility += randInt(rng, g.mobility[0], g.mobility[1]);
     s.rank = (s.rank + 1) as RankIndex;
     const options = abilityOptions(s.classId, s.rank);

@@ -139,7 +139,7 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
 
 /** 이수한 훈련 과제 효과 합계 */
 export function trainingEffects(c: CampaignState): Required<TrainingEffect> {
-  const out: Required<TrainingEffect> = { recruitRank1: false, woundReduction: 0, killXpCapBonus: 0, bleedOutBonusSec: 0 };
+  const out: Required<TrainingEffect> = { recruitRank1: false, woundReduction: 0, killXpCapBonus: 0, bleedOutBonusSec: 0, willGrowthBonus: 0 };
   for (const id of c.training) {
     const e = findTraining(id)?.effect;
     if (!e) continue;
@@ -147,6 +147,7 @@ export function trainingEffects(c: CampaignState): Required<TrainingEffect> {
     out.woundReduction += e.woundReduction ?? 0;
     out.killXpCapBonus += e.killXpCapBonus ?? 0;
     out.bleedOutBonusSec += e.bleedOutBonusSec ?? 0;
+    out.willGrowthBonus += e.willGrowthBonus ?? 0;
   }
   return out;
 }

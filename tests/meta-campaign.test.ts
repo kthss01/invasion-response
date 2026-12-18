@@ -110,6 +110,18 @@ describe('병영: 신병 모집·해고', () => {
 });
 
 describe('진급', () => {
+  it('훈련 의지 단련 과정: 진급할 때 의지가 2 더 오른다 (같은 시드 비교)', () => {
+    const plain = newCampaign(12);
+    const trained = newCampaign(12);
+    trained.training = ['training_iron_resolve'];
+    const a = plain.roster[0];
+    const b = trained.roster[0];
+    a.xp = b.xp = RANK_XP[1];
+    promoteIfReady(plain, a);
+    promoteIfReady(trained, b);
+    expect(b.will).toBe(Math.min(STAT_CAP.will, a.will + 2));
+  });
+
   it('경험치가 기준을 넘으면 진급: 병과 배정 + 특성, 능력치 상승, 병과 기본 능력 자동 획득', () => {
     const c = newCampaign(11);
     const s = c.roster[0];

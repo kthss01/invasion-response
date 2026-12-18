@@ -340,7 +340,11 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
     const fired = cleanCount(r.shotsFired);
     s.shotsFired += fired;
     s.shotsHit += Math.min(cleanCount(r.shotsHit), fired);
-    const xp = Math.min(kills, MISSION_XP.killCap + training.killXpCapBonus) * MISSION_XP.perKill + MISSION_XP.bonus[report.outcome];
+    const xp =
+      Math.min(kills, MISSION_XP.killCap + training.killXpCapBonus) * MISSION_XP.perKill +
+      MISSION_XP.bonus[report.outcome] +
+      (report.outcome === 'success' && offer.story ? MISSION_XP.storySuccess : 0) +
+      (report.outcome === 'success' && debrief.kia.length === 0 ? MISSION_XP.noLoss : 0);
     s.xp += xp;
     debrief.xpGained[s.id] = xp;
     if (r.outcome === 'wounded') {

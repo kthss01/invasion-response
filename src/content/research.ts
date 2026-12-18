@@ -424,6 +424,8 @@ export interface TrainingEffect {
   killXpCapBonus?: number;
   /** 쓰러짐 출혈 시간 가산(초). 런에 RunLaunch.campaignMods.bleedOutBonusSec 로 넘긴다 */
   bleedOutBonusSec?: number;
+  /** 진급할 때마다 의지 추가 상승 (육성 설계 07 7절) */
+  willGrowthBonus?: number;
 }
 
 export interface TrainingProjectDef {
@@ -456,6 +458,10 @@ export const TRAINING_PROJECTS: readonly TrainingProjectDef[] = [
   {
     id: 'training_after_action', name: '전투 사후 분석', description: '작전당 처치 경험치 상한 +10',
     cost: { sample: 70, alloy: 20, core: 1 }, minRank: 5, effect: { killXpCapBonus: 10 },
+  },
+  {
+    id: 'training_iron_resolve', name: '의지 단련 과정', description: '진급할 때마다 의지 +2 추가',
+    cost: { sample: 60, alloy: 10 }, minRank: 4, effect: { willGrowthBonus: 2 },
   },
 ];
 

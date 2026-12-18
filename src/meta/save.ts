@@ -14,7 +14,7 @@ import type { CampaignState, MemorialEntry, MissionLogEntry } from './types';
 
 export const SCHEMA_VERSION = 3;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
-export const CONTENT_VERSION = 'squad-meta-3';
+export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
 export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */

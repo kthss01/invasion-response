@@ -1,7 +1,7 @@
 // 분대 메타 콘텐츠(병과·장비·연구·미션·이름) 참조 무결성 검증.
 import { MISSION_XP } from '../src/meta/promotion';
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, abilityOptions, findAbility, weaponInfo } from '../src/content/classes';
+import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, HUD_ABILITY_SLOTS, abilityOptions, commandBonus, findAbility, hudAbilities, weaponInfo } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
 import { AREAS, GENERAL_EXTRA_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../src/content/names';
@@ -112,6 +112,39 @@ describe('장비', () => {
     expect(weaponInfo('rookie', 'conventional', { magazineMul: mag.effect.magazineMul, reloadMul: RELOAD_MODS.quickHandsReloadMul })).toMatchObject({ magazine: 45, reloadSec: 1.2 });
     for (const id of ['assault_quick_hands', 'sniper_quick_hands', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
     expect(findItem('grenade')?.effect.uses).toBeGreaterThan(0); // 수류탄: 작전당 사용 횟수 제한
+  });
+
+  it('능력 트리(07): 병과마다 12개, 발동 방식이 자동(패시브·쿨다운·작전당 횟수)이고 아이콘이 있다', () => {
+    for (const cls of COMBAT_CLASSES) {
+      const list = ABILITIES.filter((x) => x.classId === cls);
+      expect(list).toHaveLength(12);
+      for (const ab of list) {
+        expect(ab.icon).toMatch(/^[a-z0-9-]+$/);
+        const t = ab.trigger;
+        if (t.kind === 'cooldown') expect(t.cooldownSec).toBeGreaterThan(0);
+        if (t.kind === 'perMission') expect(t.uses).toBeGreaterThan(0);
+        if (t.kind === 'perMission') expect(ab.rank).toBeGreaterThanOrEqual(2); // 위급 능력은 2계급 이상
+      }
+      // 일병 고정 능력은 병과 핵심 행동(쿨다운 발동)
+      expect(abilityOptions(cls, 1)[0].trigger.kind).toBe('cooldown');
+    }
+  });
+
+  it('HUD 능력 순서: 쿨다운·횟수 능력 먼저(계급 높은 순), 그다음 패시브, 모르는 ID 제외', () => {
+    const ids = ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_pinning_fire', 'heavy_barrage', 'ghost_ability'];
+    expect(hudAbilities(ids).map((a) => a.id)).toEqual(['heavy_barrage', 'heavy_rocket_launcher', 'heavy_pinning_fire', 'heavy_wide_blast']);
+    expect(HUD_ABILITY_SLOTS).toBe(4);
+  });
+
+  it('분대장 보너스: 장교(4계급~)만, 계급이 오를수록 커진다', () => {
+    expect(commandBonus(3)).toBeNull();
+    let prev = commandBonus(4)!;
+    for (const r of [5, 6, 7] as const) {
+      const b = commandBonus(r)!;
+      expect(b.aim).toBeGreaterThan(prev.aim);
+      expect(b.bleedOutSec).toBeGreaterThan(prev.bleedOutSec);
+      prev = b;
+    }
   });
 
   it('무기 단계 재고 장비가 단계와 맞다', () => {

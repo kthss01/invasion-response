@@ -102,7 +102,7 @@ describe('작전 결과 반영', () => {
     const rep = report(c, 'success', { [a]: { kills: 100 } }, { sample: 7 });
     const r = ok(applyMissionReport(c, rep));
     const s = r.campaign.roster.find((x) => x.id === a)!;
-    const xp = MISSION_XP.killCap + MISSION_XP.bonus.success;
+    const xp = MISSION_XP.killCap + MISSION_XP.bonus.success + MISSION_XP.storySuccess + MISSION_XP.noLoss; // 스토리 성공 + 전사자 없음
     expect(r.debrief.xpGained[a]).toBe(xp);
     expect(s).toMatchObject({ kills: 100, missions: 1, shotsFired: 40, shotsHit: 25 });
     expect(s.xp).toBe(xp);
@@ -232,7 +232,7 @@ describe('작전 결과 반영', () => {
     c = launchStory(c).campaign;
     const [a, b] = c.activeMission!.squadIds;
     const r = ok(applyMissionReport(c, report(c, 'success', { [a]: { kills: 200 }, [b]: { outcome: 'wounded', downedCount: 2 } })));
-    expect(r.debrief.xpGained[a]).toBe(MISSION_XP.killCap + 10 + MISSION_XP.bonus.success);
+    expect(r.debrief.xpGained[a]).toBe(MISSION_XP.killCap + 10 + MISSION_XP.bonus.success + MISSION_XP.storySuccess + MISSION_XP.noLoss);
     expect(r.debrief.wounded).toEqual([{ soldierId: b, missions: 2 }]); // 1 + 2 - 1
   });
 
