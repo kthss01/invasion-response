@@ -47,9 +47,13 @@ export function dropLoot(state: RunState, e: Enemy, explosive: boolean): void {
     n += 1;
     return [e.x + Math.cos(a) * r, e.y + Math.sin(a) * r];
   };
+  // 정예 변형은 자원 드롭이 늘어난다 (03 2.8)
+  const elite = e.variant === 'elite' ? state.balance.eliteVariant : null;
   if (table) {
     for (const key of Object.keys(table) as LootMaterial[]) {
-      const [chance, amount] = table[key]!;
+      const [baseChance, baseAmount] = table[key]!;
+      const chance = elite ? Math.min(1, baseChance * elite.dropChanceMul) : baseChance;
+      const amount = elite ? Math.round(baseAmount * elite.dropAmountMul) : baseAmount;
       // 개량 공방 "정밀 회수 기법"을 마쳤으면 폭발 손실이 줄어든다 (RunLaunch.campaignMods.salvage, 메타가 채움)
       const salvage = state.launch.campaignMods?.salvage ?? false;
       const p = chance * (explosive ? explosiveDropMultiplier(key, { salvage }) : 1);

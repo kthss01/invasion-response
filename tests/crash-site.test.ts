@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import { createRunState } from '../src/simulation/state';
-import { createRangedEnemy, makeElite, updateCommanders, updateSpawning } from '../src/simulation/enemies';
+import { createEnemy, createRangedEnemy, makeElite, updateCommanders, updateSpawning } from '../src/simulation/enemies';
 import { isHighValue } from '../src/simulation/abilities';
 import { updateRangedEnemies } from '../src/simulation/ranged';
+import { dropLoot } from '../src/simulation/loot';
 import { defaultSquad, resolveMissionBalance, storyOffer } from '../src/simulation/launch';
 import type { MissionOffer, RunLaunch, UfoClass } from '../src/squad/contract';
 import { quietBalance, soldier, squadRun } from './helpers';
@@ -37,6 +38,10 @@ function linearBalance(): Balance {
   m.damagePerThreat = 0;
   m.elitePerThreat = 0;
   m.objectiveHpShare = 1;
+  m.bossHpShare = 1;
+  m.kindThreat = {};
+  m.kindCurve = {};
+  m.surgePerThreat = 0;
   return b;
 }
 
@@ -118,6 +123,22 @@ describe('정예 변형 (03 2.8)', () => {
     updateRangedEnemies(s, 0);
     expect(s.enemyShots.length).toBe(1);
     expect(s.enemyShots[0].damage).toBe(Math.round(BALANCE.ranged.spitter.shotDamage * BALANCE.eliteVariant.damageMul));
+  });
+});
+
+describe('정예 전리품 (03 2.8)', () => {
+  it('정예는 같은 적보다 자원 드롭 수량이 dropAmountMul 배, 확률은 최대 1', () => {
+    const b = quietBalance();
+    b.loot.table.chaser = { alloy: [1, 2] };
+    const total = (elite: boolean): number => {
+      const s = squadRun(structuredClone(b), [soldier()]);
+      const e = createEnemy(s, 'chaser', s.player.x + 300, s.player.y);
+      if (elite) makeElite(s, e);
+      dropLoot(s, e, false);
+      return s.loot.drops.filter((d) => d.key === 'alloy').reduce((a, d) => a + d.amount, 0);
+    };
+    expect(total(false)).toBe(2);
+    expect(total(true)).toBe(2 * BALANCE.eliteVariant.dropAmountMul);
   });
 });
 
@@ -209,5 +230,39 @@ describe('위협도 곡선', () => {
     expect(hp(b, 3)).toBeLessThan(hp(lin, 3));
     expect(hp(b, 8)).toBe(hp(lin, 8));
     expect(hp(b, 3)).toBe(Math.round(BALANCE.enemies.brute.hp * (1 + 0.5 * (9 / 8))));
+  });
+});
+
+describe('보스 HP 몫·미션 종류별 위협도 가중', () => {
+  const survive = CHAPTERS.find((c) => c.objective.kind === 'survive')!;
+  it('bossHpShare 는 보스 HP 의 위협도 가산만 줄인다', () => {
+    const b = linearBalance();
+    b.missionScale.hpPerThreat = 0.5;
+    b.missionScale.bossHpShare = 0.4;
+    const r = resolveMissionBalance(b, { mission: storyOffer(survive, 1), squad: defaultSquad(), threat: 4 });
+    expect(r.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * 3));
+    expect(r.boss.hp).toBe(Math.round(BALANCE.boss.hp * (1 + 0.5 * 4 * 0.4)));
+  });
+
+  it('kindThreat 는 그 미션 종류의 실효 위협도에만 곱한다', () => {
+    const b = linearBalance();
+    b.missionScale.hpPerThreat = 0.5;
+    b.missionScale.kindThreat = { recover: 2 };
+    const rec = resolveMissionBalance(b, crashLaunch(undefined, 2));
+    const sur = resolveMissionBalance(b, { mission: storyOffer(survive, 1), squad: defaultSquad(), threat: 2 });
+    expect(rec.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * 3));
+    expect(sur.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * 2));
+  });
+});
+
+describe('총공세 구간', () => {
+  it('surgeFrom 을 넘은 위협도만큼 실효 위협도가 더 오른다', () => {
+    const b = linearBalance();
+    b.missionScale.hpPerThreat = 1;
+    b.missionScale.surgeFrom = 8;
+    b.missionScale.surgePerThreat = 1.5;
+    const hp = (t: number) => resolveMissionBalance(b, crashLaunch(undefined, t)).enemies.brute.hp;
+    expect(hp(8)).toBe(Math.round(BALANCE.enemies.brute.hp * 9));
+    expect(hp(10)).toBe(Math.round(BALANCE.enemies.brute.hp * (1 + 10 + 3)));
   });
 });

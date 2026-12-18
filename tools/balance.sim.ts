@@ -80,6 +80,14 @@ function makeBalance() {
   if (process.env.FLAT_THREAT) b.missionScale.flatRatePerThreat = Number(process.env.FLAT_THREAT);
   if (process.env.OBJ_SHARE) b.missionScale.objectiveHpShare = Number(process.env.OBJ_SHARE);
   if (process.env.CURVE) b.missionScale.threatCurve = Number(process.env.CURVE);
+  if (process.env.SURGE) b.missionScale.surgePerThreat = Number(process.env.SURGE);
+  if (process.env.BOSS_SHARE) b.missionScale.bossHpShare = Number(process.env.BOSS_SHARE);
+  for (const k of ['eliminate', 'recover', 'capture'] as const) {
+    const v = process.env[`KIND_${k.toUpperCase()}`];
+    if (v) b.missionScale.kindThreat[k] = Number(v);
+    const c = process.env[`KCURVE_${k.toUpperCase()}`];
+    if (c) b.missionScale.kindCurve[k] = Number(c);
+  }
   if (process.env.DMG_THREAT) b.missionScale.damagePerThreat = Number(process.env.DMG_THREAT);
   if (process.env.ELITE_THREAT) b.missionScale.elitePerThreat = Number(process.env.ELITE_THREAT);
   if (process.env.LATE_RATE) for (const seg of b.spawn.schedule) if (seg.from >= 300) seg.rate = Number(process.env.LATE_RATE);

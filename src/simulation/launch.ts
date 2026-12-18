@@ -89,7 +89,10 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   const n = launch.squad.length;
   const raw = Math.max(0, launch.threat);
   // 실효 위협도: 곡선이 1 이면 그대로 (기존 수치 보존)
-  const threat = m.threatCurve === 1 ? raw : raw ** m.threatCurve / m.threatRef ** (m.threatCurve - 1);
+  const curve = m.kindCurve[launch.mission.kind] ?? m.threatCurve;
+  const curved = (curve === 1 ? raw : raw ** curve / m.threatRef ** (curve - 1)) + m.surgePerThreat * Math.max(0, raw - m.surgeFrom);
+  // 미션 종류별 가중 (작전 길이·목표 차이 보정)
+  const threat = curved * (m.kindThreat[launch.mission.kind] ?? 1);
   // 추락지 회수 작전: 비행체 등급별 승무원 (04 4.11)
   const crash = launch.mission.origin === 'crash' && launch.mission.ufoClass ? balance.crashSite[launch.mission.ufoClass] : undefined;
   const rateMul = m.baseRate * (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * threat) * (crash?.rateMul ?? 1);
@@ -118,7 +121,7 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   if (hpMul !== 1) {
     for (const e of Object.values(b.enemies)) e.hp = Math.round(e.hp * hpMul);
     for (const r of Object.values(b.ranged)) r.hp = Math.round(r.hp * hpMul);
-    b.boss.hp = Math.round(b.boss.hp * hpMul);
+    b.boss.hp = Math.round(b.boss.hp * (hpMul / (1 + m.hpPerThreat * threat)) * (1 + m.hpPerThreat * threat * m.bossHpShare));
   }
   return b;
 }
