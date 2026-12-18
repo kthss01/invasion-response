@@ -6,4 +6,4 @@ dist/
 coverage/
 .claude/
 dist-e2e/
-balance-sim-result.md
+balance-sim-result*.md

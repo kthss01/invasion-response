@@ -25,6 +25,7 @@ describe('목표 HUD 문구', () => {
     const o = s.objective as RecoverObjectiveState;
     expect(objectiveLine(s)).toEqual({ text: '목표: 잔해 회수 0 / 5', progress: 0 });
     o.collected = 5;
+    expect(objectiveLine(s).text).toBe('목표: 후송기 도착 대기 — 2:30');
     o.extractionOpen = true;
     expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동');
     expect(timeLeftText(s)).toBe('남은 시간 5:00');
@@ -38,8 +39,9 @@ describe('목표 HUD 문구', () => {
     expect(objectiveLine(s).text).toContain('출현 대기 — 1:00');
     while (!o.target) step(s);
     const t = o.target;
-    expect(objectiveLine(s).text).toContain('보호막 240');
-    damageEnemy(s, t, 240 + (t.maxHp - t.captureHp) / 2);
+    const shield = o.def.shield!.max;
+    expect(objectiveLine(s).text).toContain(`보호막 ${shield}`);
+    damageEnemy(s, t, shield + (t.maxHp - t.captureHp) / 2);
     expect(objectiveLine(s).progress).toBeCloseTo(0.5, 6);
     damageEnemy(s, t, 1e9);
     step(s);

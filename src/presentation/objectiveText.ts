@@ -25,7 +25,11 @@ export function objectiveLine(state: RunState): ObjectiveLine {
     }
     case 'recover': {
       const total = o.debris.length;
-      if (!o.extractionOpen) return { text: `목표: 잔해 회수 ${o.collected} / ${total}`, progress: o.collected / total };
+      if (o.collected < total) return { text: `목표: 잔해 회수 ${o.collected} / ${total}`, progress: o.collected / total };
+      if (!o.extractionOpen) {
+        const left = o.extractionOpenTick * state.balance.run.fixedDt - state.time;
+        return { text: `목표: 후송기 도착 대기 — ${formatClock(Math.ceil(left))}`, progress: 1 };
+      }
       if (!o.extracted) return { text: '목표: 후송 지점으로 이동', progress: 1 };
       return { text: '목표 달성: 후송 완료', progress: 1 };
     }

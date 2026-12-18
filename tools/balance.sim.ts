@@ -1,9 +1,12 @@
 // 밸런스 시뮬레이션 도구 (기획 검토용). 자동 봇으로 여러 시드를 끝까지 플레이해 결과 표를 출력한다.
-// 실행: npm run sim:balance  (환경 변수: SEEDS=10, PICKUP=28, AVOID=100)
+// 실행: npm run sim:balance  (환경 변수: SEEDS=10, PICKUP=28, AVOID=100, CHAPTER=1|2|3|all)
 // 봇은 사람보다 단순하므로 결과는 상대 비교(수치 변경 전/후)용으로만 쓴다.
+// CHAPTER 를 생략하면 챕터 1만 돌려 기존 결과(balance-sim-result.md)와 비교할 수 있게 한다.
+// 챕터 2·3은 목표 수행 봇(회수: 잔해→후송, 포획: 엘리트 주위 선회→제압 후 곁에 머물기)을 쓴다.
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
+import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -62,34 +65,135 @@ function bot(s: RunState): void {
   setMoveInput(s, l > 0 ? ax / l : 0, l > 0 ? ay / l : 0);
 }
 
-it('밸런스 시뮬레이션', () => {
+/** 적·적 탄 회피 벡터 (가까울수록 강하게) */
+function avoidVector(s: RunState): { x: number; y: number } {
+  let ax = 0;
+  let ay = 0;
+  const push = (x: number, y: number, r: number, w: number) => {
+    const dx = s.player.x - x;
+    const dy = s.player.y - y;
+    const d2 = dx * dx + dy * dy;
+    const rr = AVOID + r;
+    if (d2 < rr * rr && d2 > 0) {
+      ax += (dx / d2) * w;
+      ay += (dy / d2) * w;
+    }
+  };
+  for (const e of s.enemies) if (e.alive && !e.suppressed && e.kind !== 'boss') push(e.x, e.y, e.radius, 1);
+  for (const sh of s.enemyShots) push(sh.x, sh.y, sh.radius, 1.5);
+  return { x: ax, y: ay };
+}
+
+/** 목표 수행 봇: 회피 벡터 + 목표 방향을 섞는다. 목표가 없으면 기존 봇(XP·보스)을 쓴다. */
+function objectiveBot(s: RunState): void {
+  const p = s.player;
+  const o = s.objective;
+  let goal: { x: number; y: number; stopAt: number; orbit?: number } | null = null;
+  let avoidWeight = AVOID_WEIGHT;
+  if (o.kind === 'recover') {
+    if (o.extractionOpen) goal = { x: o.extraction.x, y: o.extraction.y, stopAt: 0 };
+    else {
+      let bd = Infinity;
+      for (const d of o.debris) {
+        if (d.collected) continue;
+        const dd = (d.x - p.x) ** 2 + (d.y - p.y) ** 2;
+        if (dd < bd) {
+          bd = dd;
+          goal = { x: d.x, y: d.y, stopAt: 0 };
+        }
+      }
+    }
+  } else if (o.kind === 'capture' && o.target?.alive) {
+    const t = o.target;
+    // 제압 전에는 사거리 안에서 선회(몸통 접촉 회피), 제압 후에는 확보 반경 안쪽으로
+    goal = t.suppressed ? { x: t.x, y: t.y, stopAt: o.def.holdRadius * 0.5 } : { x: t.x, y: t.y, stopAt: 0, orbit: ELITE_RING };
+    // 제압 후에는 피해를 감수하고 확보 반경 안에 머문다(회피를 크게 줄임).
+    if (t.suppressed) avoidWeight = AVOID_WEIGHT * HOLD_AVOID;
+  }
+  if (!goal) {
+    bot(s);
+    return;
+  }
+  const av = avoidVector(s);
+  const dx = goal.x - p.x;
+  const dy = goal.y - p.y;
+  const d = Math.hypot(dx, dy) || 1;
+  let gx = 0;
+  let gy = 0;
+  if (goal.orbit) {
+    const radial = (d - goal.orbit) / goal.orbit;
+    gx = (dx / d) * radial * 3 - dy / d;
+    gy = (dy / d) * radial * 3 + dx / d;
+  } else if (d > goal.stopAt) {
+    gx = dx / d;
+    gy = dy / d;
+  }
+  const gl = Math.hypot(gx, gy) || 1;
+  const ax = gx / gl + av.x * avoidWeight;
+  const ay = gy / gl + av.y * avoidWeight;
+  const l = Math.hypot(ax, ay);
+  setMoveInput(s, l > 0 ? ax / l : 0, l > 0 ? ay / l : 0);
+}
+
+const AVOID_WEIGHT = Number(process.env.AVOID_WEIGHT ?? 60);
+/** 엘리트 주위 선회 거리: 방어 드론(궤도 65)·충격파가 닿고 몸통(접촉 38)은 닿지 않는 거리 */
+const ELITE_RING = Number(process.env.ELITE_RING ?? 80);
+/** 제압 후 확보 중 회피 가중치 배율 */
+const HOLD_AVOID = Number(process.env.HOLD_AVOID ?? 0.1);
+
+function runChapter(chapter: ChapterDef): string {
+  const objective = chapter.objective.kind !== 'survive';
   const rows: string[] = [
-    `# 밸런스 시뮬레이션 결과 (seeds=${SEEDS}, pickup=${makeBalance().player.pickupRadius}, avoid=${AVOID}, bossRing=${BOSS_RING})`,
+    `# 밸런스 시뮬레이션 결과 — 작전 ${chapter.number} ${chapter.title} (${chapter.objective.kind}) (seeds=${SEEDS}, pickup=${makeBalance().player.pickupRadius}, avoid=${AVOID}${objective ? `, avoidWeight=${AVOID_WEIGHT}` : `, bossRing=${BOSS_RING}`})`,
     '',
-    '| 시드 | 결과 | 시간 | 레벨 | 처치 | 받은 피해 | 보스 남은 HP | 무기 | 패시브 |',
+    '| 시드 | 결과 | 시간 | 레벨 | 처치 | 받은 피해 | 목표 진행 | 무기 | 패시브 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   let wins = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const s = createRunState(seed, makeBalance());
+    const s = createRunState(seed, makeBalance(), chapter);
     while (s.phase !== 'ended') {
       if (s.phase === 'levelup') {
         chooseUpgrade(s, 0);
         continue;
       }
-      bot(s);
+      if (objective) objectiveBot(s);
+      else bot(s);
       step(s);
       s.events.length = 0;
     }
     if (s.outcome?.result === 'victory') wins++;
     const w = s.weaponLevels;
     const p = s.passiveLevels;
+    const o = s.objective;
+    const progress =
+      o.kind === 'recover'
+        ? `잔해 ${o.collected}/${o.debris.length}${o.extracted ? ' 후송' : ''}`
+        : o.kind === 'capture'
+          ? o.target
+            ? `보호막 ${Math.round(o.target.elite?.shield ?? 0)} HP ${Math.round(o.target.hp)}${o.suppressed ? ` 제압 확보 ${(o.holdTicks / 60).toFixed(1)}s` : ''}`
+            : '미등장'
+          : s.boss
+            ? `보스 HP ${Math.round(s.boss.hp)}`
+            : '-';
     rows.push(
-      `| ${seed} | ${s.outcome?.result}/${s.outcome?.reason} | ${s.time.toFixed(1)} | ${s.level} | ${s.kills} | ${s.stats.damageTaken} | ${s.boss ? Math.round(s.boss.hp) : '-'} | ${w.projectile}/${w.orbit}/${w.pulse} | ${p.speed}/${p.maxHp}/${p.might} |`,
+      `| ${seed} | ${s.outcome?.result}/${s.outcome?.reason} | ${s.time.toFixed(1)} | ${s.level} | ${s.kills} | ${s.stats.damageTaken} | ${progress} | ${w.projectile}/${w.orbit}/${w.pulse} | ${p.speed}/${p.maxHp}/${p.might} |`,
     );
   }
   rows.push('', `승리 ${wins}/${SEEDS}`);
-  const out = rows.join('\n');
-  writeFileSync('balance-sim-result.md', out);
-  console.log(out);
-}, 600000);
+  return rows.join('\n');
+}
+
+it('밸런스 시뮬레이션', () => {
+  const which = process.env.CHAPTER ?? '1';
+  const list = which === 'all' ? CHAPTERS : CHAPTERS.filter((c) => String(c.number) === which);
+  if (list.length === 0) throw new Error(`알 수 없는 CHAPTER=${which}`);
+  const outs: string[] = [];
+  for (const c of list) {
+    const out = runChapter(c);
+    outs.push(out);
+    console.log(out);
+  }
+  // 챕터 1만 돌린 경우 기존 파일 이름을 유지한다.
+  writeFileSync(which === '1' ? 'balance-sim-result.md' : `balance-sim-result-ch${which}.md`, outs.join('\n\n'));
+}, 1800000);

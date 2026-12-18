@@ -20,6 +20,8 @@ export interface RecoverObjectiveDef {
   extractionDistMin: number; // 후송 지점 배치 거리 범위
   extractionDistMax: number;
   extractionRadius: number; // 플레이어 중심 ↔ 후송 지점 거리가 이 값 이하이면 도착
+  /** 후송기 도착 시각(초). 잔해를 다 모아도 이 시각 전에는 후송 지점이 열리지 않는다. 생략 시 0 */
+  extractionOpenTime?: number;
 }
 
 /** 포획: 지정 엘리트 개체의 HP를 임계값 이하로 만들면 제압되고, 근처에 일정 시간 누적 머물면 승리 */
@@ -127,7 +129,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       '잔해를 모두 수거한 뒤 후송 지점으로 이동하라.',
       '잔해에서 나오는 신호가 놈들을 끌어들이고 있다.',
     ],
-    summary: '흩어진 잔해 5개를 모두 회수하고 후송 지점에 도착 (5:00 제한)', // [잠정]
+    summary: '흩어진 잔해 5개를 모두 회수하고, 2:30 이후 도착하는 후송기에 탑승 (5:00 제한)', // [잠정]
     debrief: {
       // [잠정]
       victory: ['회수한 잔해에서 처음 보는 합금이 확인되었다.', '장비 연구가 가능해졌다. 그리고 잔해 속에서 낯선 지휘 신호가 잡혔다.'],
@@ -136,12 +138,13 @@ export const CHAPTERS: readonly ChapterDef[] = [
     objective: {
       kind: 'recover',
       debrisCount: 5, // [잠정]
-      debrisDistMin: 450, // [잠정]
-      debrisDistMax: 1300, // [잠정]
+      debrisDistMin: 800, // [잠정] 봇 측정 후 상향 (450 → 800, 20초 만에 끝나던 문제)
+      debrisDistMax: 1900, // [잠정] (1300 → 1900)
       pickupRadius: 40, // [잠정]
-      extractionDistMin: 600, // [잠정]
-      extractionDistMax: 900, // [잠정]
+      extractionDistMin: 900, // [잠정] (600 → 900)
+      extractionDistMax: 1400, // [잠정] (900 → 1400)
       extractionRadius: 90, // [잠정]
+      extractionOpenTime: 150, // [잠정] 후송기 2:30 도착 — 원거리 개체가 섞인 중반까지 버텨야 한다
     },
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
@@ -182,15 +185,15 @@ export const CHAPTERS: readonly ChapterDef[] = [
       kind: 'capture',
       spawnTime: 60, // [잠정]
       baseKind: 'brute', // [잠정] 전용 외형이 생기기 전까지 갑각형 외형을 빌린다
-      hp: 900, // [잠정]
+      hp: 650, // [잠정] (900 → 650, 봇 측정 후: 자동 조준이 가까운 적을 우선해 엘리트에 피해가 잘 들어가지 않음)
       speed: 85, // [잠정]
       contactDamage: 18, // [잠정]
       radius: 24, // [잠정]
-      suppressHp: 180, // [잠정] 최대 HP의 20%
+      suppressHp: 130, // [잠정] 최대 HP의 20%
       holdRadius: 80, // [잠정]
       holdTime: 5, // [잠정]
-      shield: { max: 240, regenDelay: 4, regenRate: 80 }, // [잠정] 집중 공격해야 벗겨진다
-      summon: { interval: 10, count: 3, kind: 'runner' }, // [잠정] 지휘 개체답게 호위를 부른다
+      shield: { max: 150, regenDelay: 6, regenRate: 30 }, // [잠정] 집중 공격해야 벗겨진다 (240/4초/80 → 150/6초/30)
+      summon: { interval: 15, count: 2, kind: 'runner' }, // [잠정] 지휘 개체답게 호위를 부른다 (10초·3 → 15초·2)
     },
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
@@ -294,6 +297,9 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
     }
     if (o.debrisDistMin > o.debrisDistMax) errors.push(`${c.id}: debrisDistMin > debrisDistMax`);
     if (o.extractionDistMin > o.extractionDistMax) errors.push(`${c.id}: extractionDistMin > extractionDistMax`);
+    if (o.extractionOpenTime !== undefined && !(o.extractionOpenTime >= 0 && o.extractionOpenTime < limit)) {
+      errors.push(`${c.id}.extractionOpenTime: 0 이상 제한 시간 미만이 아님 (${o.extractionOpenTime})`);
+    }
   }
 
   function validateCapture(o: CaptureObjectiveDef): void {

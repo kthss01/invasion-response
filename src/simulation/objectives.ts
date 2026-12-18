@@ -24,7 +24,8 @@ export interface RecoverObjectiveState {
   debris: Debris[];
   collected: number;
   extraction: { x: number; y: number; radius: number };
-  extractionOpen: boolean; // 잔해를 모두 주우면 열린다
+  extractionOpenTick: number; // 후송기 도착 틱 (이 틱 전에는 잔해를 다 모아도 열리지 않음)
+  extractionOpen: boolean; // 잔해를 모두 줍고 도착 틱이 지나면 열린다
   extracted: boolean; // 승리 조건 충족
 }
 
@@ -84,6 +85,7 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
         debris,
         collected: 0,
         extraction: { x: ex.x, y: ex.y, radius: o.extractionRadius },
+        extractionOpenTick: toTicks(balance, o.extractionOpenTime ?? 0),
         extractionOpen: false,
         extracted: false,
       };
@@ -157,7 +159,7 @@ export function updateObjective(state: RunState): void {
       obj.collected += 1;
       state.events.push({ type: 'debrisCollected', x: d.x, y: d.y, remaining: obj.debris.length - obj.collected });
     }
-    if (!obj.extractionOpen && obj.collected >= obj.debris.length) {
+    if (!obj.extractionOpen && obj.collected >= obj.debris.length && state.tick >= obj.extractionOpenTick) {
       obj.extractionOpen = true;
       state.events.push({ type: 'extractionOpen', x: obj.extraction.x, y: obj.extraction.y });
     }

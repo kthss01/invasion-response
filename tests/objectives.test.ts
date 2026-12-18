@@ -276,6 +276,23 @@ describe('회수 목표', () => {
     expect(s.phase).toBe('ended');
   });
 
+  it('후송기 도착 시각 전에는 잔해를 다 모아도 열리지 않는다', () => {
+    const s = createRunState(1, quietBalance(), testChapter({ ...RECOVER, extractionOpenTime: 10 }));
+    const obj = s.objective as RecoverObjectiveState;
+    s.player.hp = s.player.maxHp = 1e9;
+    s.weaponLevels.projectile = 0;
+    for (const d of obj.debris) d.collected = true;
+    obj.collected = obj.debris.length;
+    s.player.x = obj.extraction.x;
+    s.player.y = obj.extraction.y;
+    while (s.tick < 10 * HZ - 1) step(s);
+    expect(obj.extractionOpen).toBe(false);
+    expect(s.outcome).toBeNull();
+    step(s);
+    expect(obj.extractionOpen).toBe(true);
+    expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
+  });
+
   it('획득 반경은 경계를 포함한다', () => {
     const { s, obj } = recoverRun();
     obj.debris = [

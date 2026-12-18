@@ -74,7 +74,15 @@ await page.evaluate(() => {
   }
 });
 await page.waitForTimeout(300);
-check('잔해 회수 후 후송 목표', /후송 지점으로 이동/.test(await goalText()), await goalText());
+const waiting = await goalText();
+// 후송기 도착 시각(2:30)까지 앞당긴다
+await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  sl.fastForwardAuto(st.objective.extractionOpenTick / 60 - st.time + 0.1);
+});
+await page.waitForTimeout(300);
+check('잔해 회수 → 후송기 대기 → 후송 목표', /후송기 도착 대기/.test(waiting) && /후송 지점으로 이동/.test(await goalText()), `${waiting} → ${await goalText()}`);
 await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;

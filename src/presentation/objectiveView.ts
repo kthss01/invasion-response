@@ -42,7 +42,8 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
     ctx.strokeStyle = o.extractionOpen ? EXTRACT : 'rgba(150, 160, 175, 0.5)';
     ctx.stroke();
     ctx.setLineDash([]);
-    label(ctx, o.extractionOpen ? '후송 지점' : '후송 지점 (잔해 회수 후 개방)', ex.x, ex.y - ex.radius - 14, o.extractionOpen ? EXTRACT : '#98a2b5');
+    const waiting = o.collected >= o.debris.length ? '후송기 도착 대기' : '잔해 회수 후 개방';
+    label(ctx, o.extractionOpen ? '후송 지점' : `후송 지점 (${waiting})`, ex.x, ex.y - ex.radius - 14, o.extractionOpen ? EXTRACT : '#98a2b5');
     for (const d of o.debris) {
       if (d.collected) continue;
       // 신호 고리 + 회전하는 잔해 조각
@@ -224,7 +225,7 @@ export function drawObjectiveOver(ctx: CanvasRenderingContext2D, state: RunState
     drawElite(ctx, state, o.target, time);
     drawPointer(ctx, state, o.target.x, o.target.y, GOAL, ELITE_NAME);
   } else if (o.kind === 'recover') {
-    if (o.extractionOpen) {
+    if (o.collected >= o.debris.length) {
       drawPointer(ctx, state, o.extraction.x, o.extraction.y, EXTRACT, '후송');
     } else {
       // 가장 가까운 미회수 잔해 하나만 가리킨다.
