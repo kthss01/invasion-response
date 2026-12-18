@@ -33,7 +33,7 @@ export interface FrameMetrics {
  * - 캠페인 흐름(기본): title(새 타이틀) → base(기지) ↔ command(지구 상황판) → run → debrief → base, command → air(요격) → command
  * - 예전 흐름(개발·E2E 빌드의 ?legacy): title(예전 타이틀) → select·briefing(작전 선택) 또는 바로 run → result
  */
-export type AppMode = 'title' | 'base' | 'command' | 'debrief' | 'air' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
+export type AppMode = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'air' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
 
 export interface AppOptions {
   /** 예전 타이틀·작전 선택 흐름 (개발·E2E 빌드의 ?legacy 에서만 켠다. 런 규칙 검증 스크립트용) */
@@ -333,6 +333,7 @@ export class App {
       case 'base':
       case 'command':
       case 'debrief':
+      case 'defeat':
       case 'air':
         return false; // 각 화면 컨트롤러가 키를 받는다
       case 'title':

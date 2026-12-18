@@ -20,7 +20,8 @@ import {
   type CampaignState,
 } from '../meta';
 import { BaseScreen } from '../presentation/base/baseScreen';
-import { bindBaseActions, campaignToBaseVm, completionNotices } from '../presentation/base/campaignAdapter';
+import { bindBaseActions, campaignToBaseVm, campaignToDefeatView, completionNotices } from '../presentation/base/campaignAdapter';
+import { DefeatScreen } from '../presentation/base/defeat';
 import { buildDebrief, DebriefScreen } from '../presentation/base/debrief';
 import type { BaseTab } from '../presentation/base/model';
 import { CommandScreen } from '../presentation/command/commandScreen';
@@ -49,7 +50,7 @@ import {
 } from './commandAdapter';
 
 /** 캠페인 흐름의 화면 */
-export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'air';
+export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'air';
 
 /** app.ts 가 제공하는 것 */
 export interface CampaignFlowHost {
@@ -96,6 +97,7 @@ export class CampaignFlow {
   private base: BaseScreen | null = null;
   private command: CommandScreen | null = null;
   private debrief: DebriefScreen | null = null;
+  private defeat: DefeatScreen | null = null;
   private settings: TitleSettings = settingsFromAudio(DEFAULT_SETTINGS);
   private offAudio: (() => void) | null = null;
   /** 진행 중인 공중전 (검증 훅이 읽는다) */
@@ -132,6 +134,7 @@ export class CampaignFlow {
     this.base?.hide();
     this.command?.hide();
     this.debrief?.hide();
+    this.defeat?.hide();
     this.offAudio?.();
     this.offAudio = null;
   }
@@ -188,6 +191,11 @@ export class CampaignFlow {
     }
     this.campaign = c;
     this.clock = createCommandClock();
+    // 패배한 캠페인은 패배 화면으로 (시간이 더 흐르지 않으므로 기지로 가지 않는다)
+    if (campaignLost(c)) {
+      this.showDefeat(c);
+      return;
+    }
     const notices: string[] = [];
     // 런 도중 새로고침·이탈로 남은 작전은 철수로 처리한다 (메타 규칙: 대원은 살아 돌아오고 보상은 없다)
     if (c.activeMission) {
@@ -199,6 +207,13 @@ export class CampaignFlow {
       }
     }
     this.toBase('hub', notices);
+  }
+
+  /** 캠페인 패배 화면 (작업 C 40edc5d): 새 캠페인 또는 타이틀. 버튼·Esc 를 누르면 화면이 스스로 숨긴 뒤 콜백을 부른다 */
+  showDefeat(c: CampaignState): void {
+    this.enter('defeat');
+    this.defeat ??= new DefeatScreen(this.host);
+    this.defeat.show(campaignToDefeatView(c), { restart: () => this.startNew(), toTitle: () => this.showTitle() });
   }
 
   toBase(tab: BaseTab = 'hub', notices: string[] = []): void {
@@ -258,9 +273,9 @@ export class CampaignFlow {
       act: (alertId, actionId) => {
         const alert = this.clock.alerts.find((a) => a.id === alertId);
         this.clock.alerts = this.clock.alerts.filter((a) => a.id !== alertId);
-        // 캠페인 패배 카드: 확인하면 타이틀로 (저장은 남아 있어 이어하기로 결과를 다시 볼 수 있다)
-        if (alert?.type === 'campaignLost') {
-          this.showTitle();
+        // 캠페인 패배 카드: 확인하면 패배 화면 (저장은 남아 있어 이어하기로 다시 볼 수 있다)
+        if (alert?.type === 'campaignLost' && this.campaign) {
+          this.showDefeat(this.campaign);
           return;
         }
         if (actionId === 'openIntercept' && alert?.targetId) {

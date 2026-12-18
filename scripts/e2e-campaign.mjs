@@ -250,6 +250,30 @@ f = await flow();
 check('이어하기 → 같은 캠페인', f.story === 1 && f.completed === 1, JSON.stringify(f));
 await shot('8-continue');
 
+// ---------- 패배한 캠페인 이어하기 → 패배 화면 → Esc 타이틀 (작업 C 40edc5d) ----------
+const lostSaved = await page.evaluate(() => {
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    const raw = localStorage.getItem(k);
+    if (!raw || !raw.includes('"schemaVersion"')) continue;
+    const d = JSON.parse(raw);
+    if (!d.campaign?.strategy) continue;
+    d.campaign.strategy.lost = true;
+    localStorage.setItem(k, JSON.stringify(d));
+    return true;
+  }
+  return false;
+});
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+await page.getByRole('button', { name: /이어하기/ }).click();
+await waitMode('defeat');
+check('패배한 캠페인 이어하기 → 패배 화면', lostSaved && (await page.locator('.defeat-screen:not(.hidden)').count()) === 1 && (await page.locator('.base-screen:not(.hidden):not(.defeat-screen)').count()) === 0);
+await shot('9-defeat');
+await page.keyboard.press('Escape');
+await waitMode('title');
+check('패배 화면 Esc → 타이틀', (await page.locator('.defeat-screen:not(.hidden)').count()) === 0 && (await page.locator('.title-screen:not(.hidden)').count()) === 1);
+
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
