@@ -145,7 +145,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     const panel = el('div', 'air-panel air-pause');
     panel.append(el('div', 'air-kicker', '일시정지'), el('h2', undefined, `${state.ufo.name} 요격 중`));
     const row = el('div', 'air-actions');
-    const go = el('button', 'air-btn primary', '계속 (Esc)');
+    const go = el('button', 'air-btn air-primary', '계속 (Esc)');
     go.type = 'button';
     go.addEventListener('click', resume);
     const quit = el('button', 'air-btn', '철수 — 기체 보존');
@@ -179,7 +179,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     }
     const table = el('dl', 'air-stats');
     for (const [k, v] of rows) table.append(el('dt', undefined, k), el('dd', undefined, v));
-    const ok = el('button', 'air-btn primary', '확인 (Enter)');
+    const ok = el('button', 'air-btn air-primary', '확인 (Enter)');
     ok.type = 'button';
     ok.addEventListener('click', () => finish(report));
     panel.append(table, ok);

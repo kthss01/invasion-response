@@ -158,6 +158,7 @@
 }
 
 .air-btn {
+  border-radius: 2px;
   padding: 9px 16px;
   font: inherit;
   font-size: 14px;
@@ -167,15 +168,24 @@
   cursor: pointer;
 }
 
-.air-btn.primary {
-  border-color: var(--accent, #ffb547);
-  color: var(--accent, #ffb547);
-}
-
 .air-btn:hover,
 .air-btn:focus-visible {
   background: #152027;
+  border-color: var(--accent, #ffb547);
   outline: none;
+}
+
+/* 전역 button.primary 와 이름이 겹치지 않게 air-primary 를 쓴다 */
+.air-btn.air-primary {
+  background: var(--accent, #ffb547);
+  border-color: var(--accent, #ffb547);
+  color: #1b1204;
+  font-weight: 800;
+}
+
+.air-btn.air-primary:hover,
+.air-btn.air-primary:focus-visible {
+  background: #ffc76e;
 }
 
 .air-stats {
