@@ -8,6 +8,7 @@ import { airBotInput } from '../../air/bot';
 import type { AirEvent } from '../../air/state';
 import { airRepairAfter, AIR_CARDS } from '../../content/aircraft';
 import { AIR_RUN } from '../../content/airWaves';
+import { audio } from '../../audio';
 import type { AirLaunch, AirReport } from '../../squad/contract';
 import { AirRenderer } from './airRenderer';
 import './air.css';
@@ -378,6 +379,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       }
       if (steps >= MAX_STEPS || state.phase !== 'playing') accumulator %= AIR_RUN.fixedDt;
     }
+    audio.onAir(state); // 공중전 소리·보스 곡 (src/audio/airMap.ts), events 를 비우기 전
     if (state.events.length > 0) {
       renderer.handleEvents(state.events);
       opts.onEvents?.(state.events);

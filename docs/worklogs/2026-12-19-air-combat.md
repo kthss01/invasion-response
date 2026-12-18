@@ -137,12 +137,12 @@ const run = startAirRun(launch /* AirLaunch */, {
 
 ## 사운드 연결 (sound 세션에 전달)
 
-공중전 이벤트는 `AirEvent`(`src/air/state.ts`)이고 `startAirRun(..., { onEvents })`로 프레임마다 받는다. 목록은 공유 노트 `air-combat-handoff.md`에 적어 sound 세션에 보냈다.
+공중전 이벤트는 `AirEvent`(`src/air/state.ts`)이고 `startAirRun(..., { onEvents })`로 프레임마다 받는다. sound 세션이 먼저 만든 `audio.onAir(airState)`(`src/audio/airMap.ts`)를 `airMode.ts` 프레임 루프에서 events 를 비우기 전에 부르도록 연결했다(효과음·보스 곡·강도). 곡 전환은 앱 모드가 `run`/`air…`일 때만 적용되므로, 최종 연결 때 공중전 화면 동안 앱 모드를 `air`(일시정지 `airPaused`, 결과 `airResult`)로 두면 음악까지 맞는다. 목록은 공유 노트 `air-combat-handoff.md`에 적었다.
 
 ## 미완료·다음 작업
 
 1. **최종 연결**(chapter-system·command-center): 지휘소 탐지 알림 → 요격 지시 화면 → `startAirRun` → `onEnd`에서 메타 반영(`hull`, `status`·`repairDays`는 `airRepairAfter`, `kills`(격추 시 +1), `sorties` +1, 손실이면 명단에서 제거·장착 부품 손실, 추락지 회수 미션 생성). `applyAirReport`는 메타 세션 몫.
-2. **사운드 연결**: `onEvents`로 받아 재생 (sound 세션).
+2. **사운드 음악 모드**: 효과음은 연결됨. 공중전 동안 `audio.setMode('air'|'airPaused'|'airResult')`는 최종 연결 때 app.ts 쪽에서 (지금 app.ts 가 매 프레임 자기 모드로 덮어쓰므로 공중전 화면에서 부르면 서로 바뀐다).
 3. 04 문서 미구현: 기체 숙련(격추 3/6/10회 → 시작 카드 +1), 복무 기록의 에이스 표식, 2초 레이더 전환 연출, 지역 색조 배경, 첫 공중전 조작 안내(튜토리얼 문구).
 4. 편대 출격(결정 16, 후속): 상태는 처음부터 `craft[]` 배열이다. 지금은 0번만 쓴다.
 5. 밸런스: 사람 플레이로 손실률·탄막 체감 확인, 소형 정찰선 레벨업 횟수, 지휘함 펄스 조합.
