@@ -1,14 +1,25 @@
+/*
+ * 화면 톤: "현장 작전 단말기". 자체 디자인이다.
+ * - 짙은 녹흑색 바탕, 호박색(앰버) 단말기 글자, 직각 패널과 모서리 괄호 표시, 고정폭 라벨.
+ * - 아군·플레이어는 파랑, 에너지 시료는 청록, 위험은 빨강으로 게임 화면 색과 맞춘다.
+ * - 클래스 이름은 테스트와 게임 세션 화면(campaign.css)이 쓰므로 바꾸지 않는다.
+ */
 :root {
-  --bg: #0b0d12;
-  --panel: rgba(14, 19, 26, 0.93);
-  --panel-border: #2a3a4c;
-  --text: #e8ecf3;
-  --muted: #98a2b5;
-  --accent: #4fb4ff;
+  --bg: #07090b;
+  --panel: rgba(8, 13, 16, 0.95);
+  --panel-raised: #0e161b;
+  --panel-border: #2a3f47;
+  --line: #1a272d;
+  --text: #e4ebe6;
+  --muted: #8a9a9c;
+  --accent: #ffb547; /* 단말기 호박색 */
+  --accent-dim: rgba(255, 181, 71, 0.12);
+  --friendly: #5aa8ff; /* 아군 신호(플레이어 색) */
   --danger: #ff5d6c;
   --good: #6cf08a;
   --xp: #3ff0d2; /* 청록색 에너지 시료 */
   --hp: #ff5d6c;
+  --mono: 'Cascadia Mono', 'D2Coding', Consolas, 'SFMono-Regular', ui-monospace, monospace;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -54,7 +65,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 7, 10, 0.72);
+  /* 화면 가장자리를 어둡게 눌러 패널에 시선이 모이게 한다 */
+  background:
+    radial-gradient(ellipse at center, rgba(4, 7, 9, 0.55) 0%, rgba(2, 4, 5, 0.88) 100%);
   pointer-events: auto;
 }
 
@@ -65,25 +78,78 @@ body {
 }
 
 .panel {
+  position: relative;
   min-width: min(440px, 92vw);
   max-width: min(880px, 96vw);
-  padding: 28px 32px;
-  background: var(--panel);
+  max-height: 96vh;
+  overflow-y: auto;
+  padding: 34px 34px 28px;
+  /* 아주 옅은 주사선 */
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.016) 0 1px, transparent 1px 3px),
+    var(--panel);
   border: 1px solid var(--panel-border);
-  border-radius: 14px;
+  border-radius: 2px;
   text-align: center;
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 18px 60px rgba(0, 0, 0, 0.6);
+}
+
+/* 네 모서리 괄호 표시 */
+.panel::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left top / 16px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left top / 2px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 16px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 2px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 16px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 2px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 16px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 2px 16px no-repeat;
+}
+
+/* 패널 머리표: 어떤 단말기 화면인지 알려 주는 고정폭 한 줄 (data-term 또는 화면 종류) */
+.panel[data-term]::after,
+.screen.campaign .panel::after {
+  position: absolute;
+  top: 9px;
+  left: 18px;
+  right: 18px;
+  color: var(--accent);
+  opacity: 0.75;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.panel[data-term]::after {
+  content: attr(data-term);
+}
+
+.screen.campaign .panel::after {
+  content: '■ 작전 통제 회선';
 }
 
 .panel h1 {
-  margin: 0 0 6px;
-  font-size: 44px;
-  letter-spacing: 0.02em;
+  margin: 6px 0 4px;
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .panel h2 {
-  margin: 0 0 14px;
+  margin: 4px 0 12px;
   font-size: 30px;
+  letter-spacing: 0.02em;
 }
 
 .subtitle {
@@ -92,19 +158,28 @@ body {
 }
 
 .subtitle.tagline {
-  margin-bottom: 10px;
+  display: inline-block;
+  margin-bottom: 14px;
+  padding: 3px 14px;
+  border-top: 1px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
   color: var(--accent);
-  font-size: 18px;
+  font-family: var(--mono);
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.32em;
 }
 
 .briefing {
-  max-width: 520px;
-  margin: 0 auto 20px;
-  color: var(--muted);
+  max-width: 540px;
+  margin: 0 auto 18px;
+  padding: 10px 14px;
+  border-left: 2px solid var(--accent);
+  background: var(--accent-dim);
+  color: var(--text);
   font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.65;
+  text-align: left;
 }
 
 .xp-word {
@@ -112,24 +187,33 @@ body {
 }
 
 .controls {
+  max-width: 560px;
   margin: 0 auto 24px;
   padding: 0;
   list-style: none;
   color: var(--muted);
-  line-height: 1.8;
+  line-height: 1.85;
+  text-align: left;
+}
+
+.controls li::before {
+  content: '▸ ';
+  color: var(--accent);
 }
 
 kbd {
   display: inline-block;
   min-width: 1.6em;
+  margin: 0 1px;
   padding: 0 6px;
   border: 1px solid var(--panel-border);
   border-bottom-width: 2px;
-  border-radius: 4px;
-  background: #1a1f2a;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 0.9em;
+  border-radius: 2px;
+  background: #10191d;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.86em;
+  text-align: center;
 }
 
 .buttons {
@@ -143,24 +227,35 @@ button {
   font: inherit;
   cursor: pointer;
   padding: 10px 22px;
-  border-radius: 8px;
+  border-radius: 2px;
   border: 1px solid var(--panel-border);
-  background: #1d2330;
+  background: #0f171b;
   color: var(--text);
-  font-size: 17px;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  transition:
+    border-color 0.12s,
+    background-color 0.12s;
 }
 
 button:hover,
 button:focus-visible {
   border-color: var(--accent);
+  background: #16211f;
   outline: none;
 }
 
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06202b;
-  font-weight: 700;
+  color: #1b1204;
+  font-weight: 800;
+}
+
+button.primary:hover,
+button.primary:focus-visible {
+  background: #ffc76e;
+  box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.25);
 }
 
 /* ---------- 레벨업 카드 ---------- */
@@ -173,37 +268,51 @@ button.primary {
 }
 
 .card {
-  width: 230px;
-  min-height: 170px;
-  padding: 16px;
+  position: relative;
+  width: 232px;
+  min-height: 176px;
+  padding: 16px 16px 14px 18px;
   text-align: left;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #171c26;
+  background: var(--panel-raised);
+  border-left: 3px solid var(--panel-border);
+}
+
+.card:hover,
+.card:focus-visible {
+  border-left-color: var(--accent);
+  background: #141f22;
 }
 
 .card .key {
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
 }
 
 .card .name {
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .card .tag {
   align-self: flex-start;
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
   padding: 2px 8px;
-  border-radius: 999px;
-  background: #24314a;
-  color: var(--accent);
+  border: 1px solid rgba(90, 168, 255, 0.5);
+  border-radius: 1px;
+  background: rgba(90, 168, 255, 0.1);
+  color: var(--friendly);
+  letter-spacing: 0.06em;
 }
 
 .card .tag.new {
-  background: #1f3a2a;
+  border-color: rgba(108, 240, 138, 0.5);
+  background: rgba(108, 240, 138, 0.1);
   color: var(--good);
 }
 
@@ -222,24 +331,43 @@ button.primary {
   color: var(--danger);
 }
 
+.result-title::before,
+.result-title::after {
+  content: ' // ';
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6em;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
 .stats {
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 6px 24px;
+  grid-template-columns: minmax(130px, auto) minmax(90px, auto);
+  gap: 0;
   justify-content: center;
-  margin: 0 0 24px;
-  font-size: 17px;
+  margin: 0 auto 24px;
+  font-size: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.stats dt,
+.stats dd {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
 }
 
 .stats dt {
   color: var(--muted);
-  text-align: right;
+  text-align: left;
 }
 
 .stats dd {
   margin: 0;
-  text-align: left;
+  text-align: right;
+  font-family: var(--mono);
   font-weight: 700;
+  color: var(--text);
 }
 
 /* ---------- HUD ---------- */
@@ -265,17 +393,30 @@ button.primary {
 .bars {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   width: min(340px, 40vw);
+  padding: 6px;
+  background: rgba(5, 9, 11, 0.6);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
 }
 
 .bar {
   position: relative;
   height: 16px;
-  background: rgba(0, 0, 0, 0.55);
-  border: 1px solid #2b3242;
-  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid #263840;
+  border-radius: 1px;
   overflow: hidden;
+}
+
+/* 10% 눈금 */
+.bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(0, 0, 0, 0.45) calc(10% - 1px) 10%);
 }
 
 .bar .fill {
@@ -284,23 +425,32 @@ button.primary {
 }
 
 .bar.hp .fill {
-  background: var(--hp);
+  background: linear-gradient(180deg, #ff7a86, var(--hp) 55%, #c8394a);
 }
 
 .bar.xp .fill {
-  background: var(--xp);
+  background: linear-gradient(180deg, #7ff8e4, var(--xp) 55%, #1fae98);
 }
 
 .bar .label {
   position: absolute;
   inset: 0;
-  font-size: 12px;
-  line-height: 16px;
+  z-index: 1;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 15px;
   padding-left: 6px;
+  letter-spacing: 0.04em;
 }
 
 .timer {
-  font-size: 28px;
+  min-width: 132px;
+  padding: 3px 14px 4px;
+  background: rgba(5, 9, 11, 0.6);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--accent);
+  font-family: var(--mono);
+  font-size: 26px;
   font-weight: 700;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -308,32 +458,53 @@ button.primary {
 
 .timer .sub {
   display: block;
-  font-size: 13px;
+  font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  font-size: 12px;
   font-weight: 400;
   color: var(--muted);
 }
 
 .side {
   text-align: right;
-  line-height: 1.6;
+  line-height: 1.55;
   min-width: 140px;
+  padding: 5px 10px;
+  background: rgba(5, 9, 11, 0.6);
+  border: 1px solid var(--line);
+  border-right: 2px solid var(--accent);
+}
+
+.side > div:first-child {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .loadout {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
+/* 경보 띠: 위아래 경계선과 사선 무늬 */
 .banner {
   position: absolute;
   top: 22%;
   left: 0;
   right: 0;
+  padding: 10px 0;
   text-align: center;
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 800;
-  color: var(--danger);
-  letter-spacing: 0.05em;
+  color: #ffdfe3;
+  letter-spacing: 0.08em;
+  text-shadow:
+    0 0 12px rgba(255, 61, 110, 0.8),
+    0 2px 2px #000;
+  background:
+    linear-gradient(90deg, transparent, rgba(80, 6, 20, 0.75) 20%, rgba(80, 6, 20, 0.75) 80%, transparent),
+    repeating-linear-gradient(-45deg, rgba(255, 61, 110, 0.12) 0 10px, transparent 10px 20px);
+  border-top: 1px solid rgba(255, 93, 108, 0.6);
+  border-bottom: 1px solid rgba(255, 93, 108, 0.6);
 }
 
 .boss-bar {
@@ -342,20 +513,32 @@ button.primary {
   left: 50%;
   transform: translateX(-50%);
   width: min(560px, 80vw);
+  padding: 4px 8px 6px;
+  background: rgba(20, 4, 9, 0.6);
+  border: 1px solid rgba(255, 61, 110, 0.35);
 }
 
 .boss-bar .bar {
-  height: 14px;
+  height: 12px;
+  border-color: rgba(255, 61, 110, 0.4);
 }
 
 .boss-bar .bar .fill {
-  background: #ff3d6e;
+  background: linear-gradient(180deg, #ff7096, #ff3d6e 55%, #b51d47);
 }
 
 .boss-bar .name {
-  font-size: 13px;
+  font-size: 12px;
   text-align: center;
   margin-bottom: 4px;
+  color: #ffc2d0;
+  letter-spacing: 0.18em;
+}
+
+.boss-bar .name::before,
+.boss-bar .name::after {
+  content: ' ◆ ';
+  color: #ff3d6e;
 }
 
 .pause-hint {
@@ -367,9 +550,10 @@ button.primary {
 
 .pause-btn {
   padding: 4px 10px;
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
   color: var(--muted);
-  background: rgba(17, 20, 27, 0.7);
+  background: rgba(8, 13, 16, 0.75);
 }
 
 .fatal {
@@ -381,4 +565,32 @@ button.primary {
   padding: 24px;
   text-align: center;
   pointer-events: auto;
+}
+
+/* ---------- 게임 세션 화면(campaign.css) 위 톤 보정 ---------- */
+.panel .op-goal {
+  background: var(--accent-dim);
+}
+
+.panel .op-card {
+  border-left: 3px solid var(--panel-border);
+  background: var(--panel-raised);
+}
+
+.panel .op-card:hover,
+.panel .op-card:focus-visible {
+  border-left-color: var(--accent);
+}
+
+.op-hud .op-objective-bar {
+  border-radius: 0;
+}
+
+.op-hud .op-radio {
+  border-radius: 2px;
+  background: rgba(6, 16, 11, 0.86);
+}
+
+.op-radio-head {
+  font-family: var(--mono);
 }

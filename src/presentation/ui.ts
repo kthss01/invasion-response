@@ -106,6 +106,7 @@ export class Ui {
     // ---------- 타이틀 ----------
     const title = this.makeScreen();
     const tp = el('div', 'panel');
+    tp.dataset.term = '■ 현장 단말기 · 지휘 회선 연결됨';
     const controls = el('ul', 'controls');
     controls.innerHTML = `
       <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키: 이동</li>
@@ -131,6 +132,7 @@ export class Ui {
     // ---------- 레벨업 ----------
     const levelup = this.makeScreen();
     const lp = el('div', 'panel');
+    lp.dataset.term = '■ 장비 보급 · 강화 항목 선택';
     this.levelTitle = el('h2', undefined, '레벨 업!');
     this.cards = el('div', 'cards');
     lp.append(this.levelTitle, el('p', 'subtitle', '강화할 장비를 하나 선택하세요'), this.cards);
@@ -139,6 +141,7 @@ export class Ui {
     // ---------- 일시정지 ----------
     const pause = this.makeScreen();
     const pp = el('div', 'panel');
+    pp.dataset.term = '■ 작전 보류 · 시간 정지';
     const resumeBtn = el('button', 'primary', '계속하기 (Esc)');
     resumeBtn.addEventListener('click', () => this.cb.onResume());
     const pTitleBtn = el('button', undefined, '타이틀로');
@@ -151,6 +154,7 @@ export class Ui {
     // ---------- 결과 ----------
     const result = this.makeScreen();
     const rp = el('div', 'panel');
+    rp.dataset.term = '■ 작전 보고 · 기록 송신';
     this.resultTitle = el('h2', 'result-title');
     this.resultReason = el('p', 'subtitle');
     this.resultStats = el('dl', 'stats');
