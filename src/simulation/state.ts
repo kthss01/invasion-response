@@ -4,6 +4,7 @@ import {
   type Balance,
   type EnemyKind,
   type PassiveId,
+  type RangedKind,
   type UpgradeId,
   type WeaponId,
 } from '../content/balance';
@@ -36,6 +37,15 @@ export interface BossBrain {
   dashLeft: number; // 남은 돌진 거리
 }
 
+/** 원거리 사격 개체의 행동 상태 */
+export interface RangedBrain {
+  kind: RangedKind;
+  mode: 'move' | 'aim'; // aim = 조준 예고(정지, 방향 고정)
+  timer: number; // 현재 모드에서 경과 시간 (move 는 음수로 시작해 첫 발사를 엇갈리게 한다)
+  dirX: number; // 조준 시작 시 고정한 방향
+  dirY: number;
+}
+
 export interface Enemy {
   id: number;
   kind: EnemyKind | 'boss';
@@ -51,6 +61,8 @@ export interface Enemy {
   hitFlash: number;
   orbitReady: number; // 회전 칼날에 다시 맞을 수 있을 때까지 남은 시간
   brain: BossBrain | null;
+  /** 원거리 사격 개체면 행동 상태, 아니면 null */
+  ranged: RangedBrain | null;
   /** 포획 대상이면 제압 HP 임계값(이하가 되면 처치 대신 제압), 일반 적은 0 */
   captureHp: number;
   /** 제압 상태: 정지하고, 피해·접촉 피해·무기 조준 대상에서 빠진다 */
@@ -58,6 +70,18 @@ export interface Enemy {
 }
 
 export interface Projectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  travelLeft: number;
+  alive: boolean;
+}
+
+/** 적이 쏜 탄. 플레이어에 닿으면 사라지며 피해를 준다(무적 중이면 피해 없이 사라진다). */
+export interface EnemyShot {
   x: number;
   y: number;
   vx: number;
@@ -94,6 +118,8 @@ export type GameEvent =
   | { type: 'bossDash' }
   | { type: 'fallbackHeal'; amount: number }
   | { type: 'radio'; text: string }
+  | { type: 'enemyAim'; x: number; y: number }
+  | { type: 'enemyShot'; x: number; y: number }
   | { type: 'debrisCollected'; x: number; y: number; remaining: number }
   | { type: 'extractionOpen'; x: number; y: number }
   | { type: 'eliteSpawned'; x: number; y: number }
@@ -118,6 +144,7 @@ export interface RunState {
   moveY: number;
   enemies: Enemy[];
   projectiles: Projectile[];
+  enemyShots: EnemyShot[];
   gems: XpGem[];
   weaponLevels: Record<WeaponId, number>; // 0 = 미보유
   weaponTimers: Record<WeaponId, number>; // 다음 발동까지 남은 시간
@@ -140,6 +167,7 @@ export interface RunState {
     damageTaken: number;
     peakEnemies: number;
     spawnSkipped: number;
+    enemyShotsSkipped: number; // 적 탄 상한으로 건너뛴 발사 수
   };
 }
 
@@ -181,6 +209,7 @@ export function createRunState(seed: number, baseBalance: Balance = BALANCE, cha
     moveY: 0,
     enemies: [],
     projectiles: [],
+    enemyShots: [],
     gems: [],
     weaponLevels: { projectile: 0, orbit: 0, pulse: 0 },
     weaponTimers: { projectile: 0, orbit: 0, pulse: 0 },
@@ -199,7 +228,7 @@ export function createRunState(seed: number, baseBalance: Balance = BALANCE, cha
     events: [],
     nextId: 1,
     hash: new SpatialHash<Enemy>(64),
-    stats: { damageTaken: 0, peakEnemies: 0, spawnSkipped: 0 },
+    stats: { damageTaken: 0, peakEnemies: 0, spawnSkipped: 0, enemyShotsSkipped: 0 },
   };
   state.weaponLevels[p.startWeapon] = 1;
   return state;

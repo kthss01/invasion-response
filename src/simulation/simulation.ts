@@ -11,6 +11,7 @@ import {
 import { attractGems, collectGems, openLevelUpIfPending } from './progression';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
+import { updateEnemyShots, updateRangedEnemies } from './ranged';
 import { ticksPerSecond, type RunState } from './state';
 import { updateWeapons } from './weapons';
 
@@ -40,6 +41,7 @@ function updatePlayer(state: RunState, dt: number): void {
 function compact(state: RunState): void {
   state.enemies = state.enemies.filter((e) => e.alive);
   state.projectiles = state.projectiles.filter((p) => p.alive);
+  state.enemyShots = state.enemyShots.filter((s) => s.alive);
   state.gems = state.gems.filter((g) => g.alive);
 }
 
@@ -48,7 +50,8 @@ function compact(state: RunState): void {
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
  *
  * 처리 순서: 시간 → 무전 → 플레이어 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → 적·보스 이동
- * → 공간 해시 → 겹침 해소 → 무기·발사체 → 접촉 피해 → XP 수거 → 목표 진행 → 정리 → 승패 판정 → 레벨업 선택
+ * → 원거리 조준·발사 → 공간 해시 → 겹침 해소 → 무기·발사체 → 접촉 피해 → 적 탄 → XP 수거 → 목표 진행
+ * → 정리 → 승패 판정 → 레벨업 선택
  */
 export function step(state: RunState): void {
   if (state.phase !== 'playing') return;
@@ -64,11 +67,13 @@ export function step(state: RunState): void {
   updateObjectiveSpawn(state);
   moveEnemies(state, dt);
   updateBoss(state, dt);
+  updateRangedEnemies(state, dt);
   rebuildHash(state);
   separateEnemies(state);
   rebuildHash(state);
   updateWeapons(state, dt);
   applyContactDamage(state);
+  updateEnemyShots(state, dt);
   attractGems(state, dt);
   collectGems(state, gemsAtStart);
   updateObjective(state);

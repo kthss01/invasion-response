@@ -1,5 +1,5 @@
 // 적 생성(시간표 + 예산 + 활성 상한), 추적 이동, 겹침 해소, 접촉 피해.
-import type { EnemyKind, SpawnSegment } from '../content/balance';
+import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
 import { damagePlayer } from './combat';
 import type { Enemy, RunState } from './state';
@@ -42,11 +42,35 @@ export function createEnemy(state: RunState, kind: EnemyKind, x: number, y: numb
     hitFlash: 0,
     orbitReady: 0,
     brain: null,
+    ranged: null,
     captureHp: 0,
     suppressed: false,
   };
   state.enemies.push(enemy);
   return enemy;
+}
+
+function isRangedKind(state: RunState, kind: SpawnKind): kind is RangedKind {
+  return kind in state.balance.ranged;
+}
+
+/** 원거리 사격 개체 생성. 외형은 baseKind 를 빌리고 수치·행동은 ranged 표를 따른다. */
+export function createRangedEnemy(state: RunState, kind: RangedKind, x: number, y: number): Enemy {
+  const r = state.balance.ranged[kind];
+  const e = createEnemy(state, r.baseKind, x, y);
+  e.hp = e.maxHp = r.hp;
+  e.speed = r.speed;
+  e.contactDamage = r.contactDamage;
+  e.xp = r.xp;
+  e.radius = r.radius;
+  // 첫 조준 시점을 id 로 엇갈리게 해 동시에 쏘지 않게 한다(난수를 쓰지 않음).
+  e.ranged = { kind, mode: 'move', timer: -((e.id % 5) * 0.35), dirX: 1, dirY: 0 };
+  return e;
+}
+
+/** 생성 표의 ID(일반·원거리)로 적을 만든다. */
+export function createSpawn(state: RunState, kind: SpawnKind, x: number, y: number): Enemy {
+  return isRangedKind(state, kind) ? createRangedEnemy(state, kind, x, y) : createEnemy(state, kind, x, y);
 }
 
 export function countNormalAlive(state: RunState): number {
@@ -69,9 +93,9 @@ export function updateSpawning(state: RunState, dt: number): void {
       state.stats.spawnSkipped += 1;
       continue;
     }
-    const kind = state.rng.weighted<EnemyKind>(seg.weights);
+    const kind = state.rng.weighted<SpawnKind>(seg.weights);
     const pt = spawnPoint(state);
-    createEnemy(state, kind, pt.x, pt.y);
+    createSpawn(state, kind, pt.x, pt.y);
     alive++;
   }
 }
@@ -96,8 +120,15 @@ export function moveEnemies(state: RunState, dt: number): void {
       e.y = pt.y;
       continue;
     }
+    // 원거리 개체: 조준 중에는 정지, 유지 거리 안으로는 접근하지 않는다.
+    let limit = d;
+    if (e.ranged) {
+      if (e.ranged.mode === 'aim') continue;
+      limit = d - state.balance.ranged[e.ranged.kind].holdDistance;
+      if (limit <= 0) continue;
+    }
     if (d > 1e-6) {
-      const step = Math.min(e.speed * dt, d);
+      const step = Math.min(e.speed * dt, limit);
       e.x += (dx / d) * step;
       e.y += (dy / d) * step;
     }

@@ -2,7 +2,8 @@
 // 7챕터 구성과 스토리 방향은 사용자 확정(docs/decisions/2026-12-18-campaign-7-chapters.md)이지만,
 // 챕터별 제목·목표·적·수치는 미확정이라 모두 [잠정]이다. UI 연결 전까지 프로덕션 화면에는 노출하지 않는다.
 // 챕터 1은 현행 v0.1 규칙과 완전히 같아야 한다(덮어쓰기 없음 → 밸런스 객체를 그대로 사용).
-import type { Balance, EnemyKind, SpawnSegment } from './balance';
+import type { Balance, EnemyKind, SpawnKind, SpawnSegment } from './balance';
+import { validateBalance } from './validate';
 
 /** 생존: 보스 처치 시 승리, 제한 시간 초과 시 패배 (현행 v0.1 규칙) */
 export interface SurviveObjectiveDef {
@@ -76,7 +77,7 @@ export interface ChapterDef {
   /** 생성 일정 덮어쓰기. schedule 은 통째로 교체, weightScale 은 종류별 가중치 배율 */
   spawn?: {
     schedule?: SpawnSegment[];
-    weightScale?: Partial<Record<EnemyKind, number>>;
+    weightScale?: Partial<Record<SpawnKind, number>>;
   };
   radio: readonly RadioMessage[];
 }
@@ -124,7 +125,16 @@ export const CHAPTERS: readonly ChapterDef[] = [
     },
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
-    spawn: { weightScale: { runner: 1.5 } }, // [잠정] 빠른 개체 비중 증가
+    spawn: {
+      // [잠정] 원거리 사격 개체(spitter) 첫 등장. 빠른 개체 비중도 약간 높다.
+      schedule: [
+        { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
+        { from: 60, to: 120, rate: 2, weights: { chaser: 3, runner: 1.5, spitter: 0.6 } },
+        { from: 120, to: 180, rate: 2.5, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 1 } },
+        { from: 180, to: 240, rate: 3.5, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1.2 } },
+        { from: 240, to: 300, rate: 4, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.5 } },
+      ],
+    },
     radio: [
       // [잠정]
       { time: 0, text: '본부: 잔해 신호 5개 확인. 전부 회수하라.' },
@@ -161,7 +171,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       schedule: [
         { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
         { from: 60, to: 180, rate: 2, weights: { chaser: 3, runner: 1 } },
-        { from: 180, to: 300, rate: 3, weights: { chaser: 3, runner: 2, brute: 1 } },
+        { from: 180, to: 300, rate: 3, weights: { chaser: 3, runner: 2, brute: 1, spitter: 0.8 } },
       ],
     },
     radio: [
@@ -198,7 +208,7 @@ export function resolveChapterBalance(balance: Balance, chapter: ChapterDef): Ba
     // 키 순서를 유지해야 같은 시드에서 같은 가중치 추첨이 된다.
     for (const seg of b.spawn.schedule) {
       for (const k in seg.weights) {
-        const kind = k as EnemyKind;
+        const kind = k as SpawnKind;
         const factor = scale[kind];
         if (factor !== undefined) seg.weights[kind] = (seg.weights[kind] ?? 0) * factor;
       }
@@ -214,6 +224,11 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
     if (!Number.isFinite(v) || v <= 0) errors.push(`${c.id}.${path}: 양수가 아님 (${v})`);
   };
   const b = resolveChapterBalance(balance, c);
+  // 덮어쓴 결과(생성 일정·제한 시간)도 밸런스 규칙을 지켜야 한다. 보스를 쓰지 않는 챕터는 보스 시각 조건을 빼고 본다.
+  for (const e of validateBalance(b)) {
+    if (!c.boss.enabled && e.startsWith('run.timeLimit')) continue;
+    errors.push(`${c.id}: ${e}`);
+  }
   const limit = b.run.timeLimit;
   pos('timeLimit', limit);
   if (c.briefing.length === 0) errors.push(`${c.id}.briefing: 비어 있음`);

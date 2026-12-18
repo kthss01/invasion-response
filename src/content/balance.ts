@@ -4,6 +4,12 @@
 // 수치만 수정해서 HP, 속도, 공격 주기, 생성 시간표, 레벨 요구 XP 등을 조정할 수 있어야 한다.
 
 export type EnemyKind = 'chaser' | 'runner' | 'brute';
+/**
+ * 원거리 사격 개체 ID. 표시는 baseKind 의 외형을 빌리고(표시 데이터는 테마 계층 소유), 행동·수치만 따로 둔다.
+ * 생성 가중치 표에서는 EnemyKind 와 같은 자리에 쓴다.
+ */
+export type RangedKind = 'spitter';
+export type SpawnKind = EnemyKind | RangedKind;
 export type WeaponId = 'projectile' | 'orbit' | 'pulse';
 export type PassiveId = 'speed' | 'maxHp' | 'might';
 export type UpgradeId = WeaponId | PassiveId;
@@ -20,7 +26,20 @@ export interface SpawnSegment {
   from: number; // 초 (포함)
   to: number; // 초 (미포함)
   rate: number; // 초당 생성 수
-  weights: Partial<Record<EnemyKind, number>>;
+  weights: Partial<Record<SpawnKind, number>>;
+}
+
+/** 원거리 사격 개체 수치. 접근 → (사거리 안에서 주기마다) 조준 예고(정지, 방향 고정) → 발사 */
+export interface RangedStats extends EnemyStats {
+  baseKind: EnemyKind; // 외형을 빌릴 일반 적
+  holdDistance: number; // 이 거리 안으로는 더 접근하지 않는다
+  fireRange: number; // 이 거리 안에서만 조준을 시작한다
+  fireInterval: number; // 조준 시작 간격(초)
+  telegraphTime: number; // 조준 예고 시간(초). 이 동안 정지하고 방향이 고정된다
+  shotSpeed: number;
+  shotDamage: number;
+  shotRadius: number;
+  shotRange: number; // 탄 최대 이동 거리
 }
 
 export const BALANCE = {
@@ -54,6 +73,28 @@ export const BALANCE = {
     runner: { hp: 15, speed: 150, contactDamage: 6, xp: 1, radius: 10 },
     brute: { hp: 90, speed: 50, contactDamage: 16, xp: 3, radius: 18 },
   } as Record<EnemyKind, EnemyStats>,
+  // [잠정] 챕터 2부터 등장하는 원거리 사격 개체. 챕터 1 생성 일정에는 없다.
+  ranged: {
+    spitter: {
+      baseKind: 'chaser',
+      hp: 22,
+      speed: 70,
+      contactDamage: 5,
+      xp: 2,
+      radius: 12,
+      holdDistance: 260,
+      fireRange: 420,
+      fireInterval: 3,
+      telegraphTime: 0.6,
+      shotSpeed: 260,
+      shotDamage: 7,
+      shotRadius: 6,
+      shotRange: 640,
+    },
+  } as Record<RangedKind, RangedStats>,
+  enemyShots: {
+    maxActive: 120, // [잠정] 적 탄 동시 상한. 넘으면 발사를 건너뛴다
+  },
   boss: {
     hp: 1200,
     speed: 65,

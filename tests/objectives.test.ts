@@ -26,7 +26,9 @@ function digest(s: RunState): string {
   const parts: (string | number)[] = [
     s.tick, s.phase, s.player.x, s.player.y, s.player.hp, s.player.maxHp, s.level, s.xp, s.kills, s.spawnBudget,
     s.orbitAngle, s.bossSpawned ? 1 : 0, s.bossDefeated ? 1 : 0, JSON.stringify(s.outcome),
-    JSON.stringify(s.weaponLevels), JSON.stringify(s.passiveLevels), JSON.stringify(s.stats),
+    JSON.stringify(s.weaponLevels), JSON.stringify(s.passiveLevels),
+    // v0.1 에 있던 통계 필드만 같은 순서로 직렬화한다(이후 추가된 필드는 아래 동치성 테스트에서 따로 확인).
+    JSON.stringify({ damageTaken: s.stats.damageTaken, peakEnemies: s.stats.peakEnemies, spawnSkipped: s.stats.spawnSkipped }),
   ];
   for (const e of s.enemies) parts.push(e.id, e.kind, e.x, e.y, e.hp);
   for (const g of s.gems) parts.push(g.x, g.y, g.value);
@@ -141,11 +143,13 @@ describe('챕터 데이터', () => {
     const before = JSON.stringify(BALANCE);
     const ch2 = resolveChapterBalance(BALANCE, CHAPTERS[1]);
     const ch3 = resolveChapterBalance(BALANCE, CHAPTERS[2]);
+    const scaled = resolveChapterBalance(BALANCE, testChapter({ kind: 'survive' }, { spawn: { weightScale: { runner: 1.5 } } }));
     expect(JSON.stringify(BALANCE)).toBe(before);
     expect(ch2.run.timeLimit).toBe(300);
+    expect(ch2.spawn.schedule.some((seg) => (seg.weights.spitter ?? 0) > 0)).toBe(true);
     // 가중치 배율: runner 만 1.5배, 키 순서 유지
-    expect(ch2.spawn.schedule[1].weights).toEqual({ chaser: 3, runner: 1.5 });
-    expect(Object.keys(ch2.spawn.schedule[2].weights)).toEqual(['chaser', 'runner', 'brute']);
+    expect(scaled.spawn.schedule[1].weights).toEqual({ chaser: 3, runner: 1.5 });
+    expect(Object.keys(scaled.spawn.schedule[2].weights)).toEqual(['chaser', 'runner', 'brute']);
     expect(ch3.spawn.schedule.length).toBe(3);
   });
 });
@@ -174,6 +178,9 @@ describe('챕터 1 동치성 (현행 v0.1)', () => {
     expect(a.outcome?.reason).toBe(reason);
     expect(digest(a)).toBe(hash);
     expect(digest(b)).toBe(hash);
+    // 챕터 1에는 원거리 개체가 없다.
+    expect(a.enemyShots.length + a.stats.enemyShotsSkipped).toBe(0);
+    expect(a.enemies.some((e) => e.ranged)).toBe(false);
   }, 30000);
 
   it('목표 RNG 는 전투 RNG 와 분리되어 회수 배치가 적 생성 난수열을 흔들지 않는다', () => {

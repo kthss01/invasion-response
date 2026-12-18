@@ -24,6 +24,7 @@ export function updateBossSpawn(state: RunState): void {
     hitFlash: 0,
     orbitReady: 0,
     brain: { mode: 'chase', timer: 0, dirX: 1, dirY: 0, dashLeft: 0 },
+    ranged: null,
     captureHp: 0,
     suppressed: false,
   };

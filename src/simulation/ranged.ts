@@ -1,0 +1,73 @@
+// 원거리 사격 개체의 조준·발사와 적 탄 이동·충돌.
+// 공정성: 조준 예고 시작 시 방향을 고정하고(예고 중 재조준 없음), 예고 동안 정지한다. 보스 돌진 예고와 같은 원칙.
+import { distSq } from '../core/math';
+import { damagePlayer } from './combat';
+import type { RunState } from './state';
+
+/** 조준 시작·발사. 적 이동 직후에 호출한다. */
+export function updateRangedEnemies(state: RunState, dt: number): void {
+  const p = state.player;
+  const maxShots = state.balance.enemyShots.maxActive;
+  for (const e of state.enemies) {
+    const r = e.ranged;
+    if (!e.alive || !r) continue;
+    const cfg = state.balance.ranged[r.kind];
+    r.timer += dt;
+    if (r.mode === 'move') {
+      if (r.timer < cfg.fireInterval) continue;
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const d = Math.hypot(dx, dy);
+      if (d > cfg.fireRange) continue; // 사거리 밖이면 다가올 때까지 대기 (타이머는 계속 쌓여 사거리 진입 즉시 조준)
+      r.dirX = d > 1e-6 ? dx / d : 1;
+      r.dirY = d > 1e-6 ? dy / d : 0;
+      r.mode = 'aim';
+      r.timer = 0;
+      state.events.push({ type: 'enemyAim', x: e.x, y: e.y });
+    } else if (r.timer >= cfg.telegraphTime) {
+      r.mode = 'move';
+      r.timer = 0;
+      if (state.enemyShots.length >= maxShots) {
+        state.stats.enemyShotsSkipped += 1;
+        continue;
+      }
+      state.enemyShots.push({
+        x: e.x + r.dirX * e.radius,
+        y: e.y + r.dirY * e.radius,
+        vx: r.dirX * cfg.shotSpeed,
+        vy: r.dirY * cfg.shotSpeed,
+        radius: cfg.shotRadius,
+        damage: cfg.shotDamage,
+        travelLeft: cfg.shotRange,
+        alive: true,
+      });
+      state.events.push({ type: 'enemyShot', x: e.x, y: e.y });
+    }
+  }
+}
+
+/** 적 탄 이동과 플레이어 충돌. 접촉 피해 직후에 호출한다. */
+export function updateEnemyShots(state: RunState, dt: number): void {
+  const p = state.player;
+  for (const s of state.enemyShots) {
+    if (!s.alive) continue;
+    const speed = Math.hypot(s.vx, s.vy);
+    const dist = Math.min(speed * dt, s.travelLeft);
+    // 탄이 플레이어를 건너뛰지 않도록 반경보다 짧게 나누어 검사한다.
+    const steps = Math.max(1, Math.ceil(dist / Math.max(1, s.radius)));
+    const sx = speed > 0 ? (s.vx / speed) * (dist / steps) : 0;
+    const sy = speed > 0 ? (s.vy / speed) * (dist / steps) : 0;
+    const rr = p.radius + s.radius;
+    for (let i = 0; i < steps; i++) {
+      s.x += sx;
+      s.y += sy;
+      if (distSq(s.x, s.y, p.x, p.y) < rr * rr) {
+        damagePlayer(state, s.damage); // 무적 중이면 피해 없이 탄만 사라진다
+        s.alive = false;
+        break;
+      }
+    }
+    s.travelLeft -= dist;
+    if (s.travelLeft <= 0) s.alive = false;
+  }
+}

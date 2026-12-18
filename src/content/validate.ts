@@ -24,6 +24,15 @@ export function validateBalance(b: Balance): string[] {
     for (const k of ['hp', 'speed', 'contactDamage', 'radius'] as const) num(`enemies.${kind}.${k}`, e[k], { gt: 0 });
     num(`enemies.${kind}.xp`, e.xp, { min: 0, int: true });
   }
+  for (const [kind, r] of Object.entries(b.ranged)) {
+    for (const k of ['hp', 'speed', 'contactDamage', 'radius', 'holdDistance', 'fireRange', 'fireInterval', 'telegraphTime', 'shotSpeed', 'shotDamage', 'shotRadius', 'shotRange'] as const) {
+      num(`ranged.${kind}.${k}`, r[k], { gt: 0 });
+    }
+    num(`ranged.${kind}.xp`, r.xp, { min: 0, int: true });
+    if (!(r.baseKind in b.enemies)) errors.push(`ranged.${kind}.baseKind: 없는 적 ID ${r.baseKind}`);
+    if (r.radius > b.boss.radius) errors.push(`ranged.${kind}.radius: 보스 반경(공간 해시 질의 여유)보다 큼`);
+  }
+  num('enemyShots.maxActive', b.enemyShots.maxActive, { min: 0, int: true });
   for (const k of ['hp', 'speed', 'contactDamage', 'radius', 'dashInterval', 'telegraphTime', 'dashSpeed', 'dashDistance'] as const) {
     num(`boss.${k}`, b.boss[k], { gt: 0 });
   }
@@ -46,7 +55,7 @@ export function validateBalance(b: Balance): string[] {
     const ws = Object.entries(seg.weights);
     if (ws.length === 0 || ws.every(([, w]) => !w || w <= 0)) errors.push(`spawn.schedule[${i}].weights: 유효한 가중치 없음`);
     for (const [kind, w] of ws) {
-      if (!(kind in b.enemies)) errors.push(`spawn.schedule[${i}].weights: 없는 적 ID ${kind}`);
+      if (!(kind in b.enemies) && !(kind in b.ranged)) errors.push(`spawn.schedule[${i}].weights: 없는 적 ID ${kind}`);
       num(`spawn.schedule[${i}].weights.${kind}`, w, { min: 0 });
     }
   });
