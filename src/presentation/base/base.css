@@ -1,6 +1,6 @@
 /*
  * 기지 화면 배치. 색·글꼴·패널 톤은 style.css(현장 작전 단말기) 변수를 그대로 쓴다.
- * 원작 기지 UI(단면도·초상 배치)는 모사하지 않는다. XCOM 느낌 디자인은 후속 단계.
+ * 지휘실은 기지 단면도(장르 요소)로 그린다. 원작 아트·UI 배치·로고는 모사하지 않는다.
  */
 .screen.base-screen {
   z-index: 5;
@@ -190,7 +190,193 @@
   margin-top: 16px;
 }
 
-/* 지휘실 */
+/* 지휘실 = 기지 단면도 (지상 줄 + 지하 7열 × 4층, 가운데 승강 통로) */
+.xsection {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--panel-border);
+  background: #07090a;
+}
+
+.xs-surface {
+  position: relative;
+  height: 34px;
+  /* 밤하늘 → 지평선 (픽셀 계단 띠) */
+  background:
+    linear-gradient(0deg, #2b3a2a 0 4px, #1c271c 4px 8px, transparent 8px),
+    linear-gradient(180deg, #0a1220 0%, #14223a 100%);
+  border-bottom: 2px solid #3a4a32;
+}
+
+.xs-sky-label {
+  position: absolute;
+  left: 10px;
+  top: 6px;
+  color: #8fa3b8;
+}
+
+.xs-ground {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  padding: 8px;
+  background: #0d1210;
+  border-bottom: 3px solid #2a2118;
+}
+
+.xs-room {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  min-height: 82px;
+  text-align: left;
+  background: var(--panel-raised);
+  border: 1px solid var(--panel-border);
+  border-top: 3px solid #7a5a22;
+}
+
+.xs-room strong {
+  font-size: 16px;
+}
+
+.xs-room:hover:not(:disabled) {
+  border-top-color: var(--accent);
+}
+
+.xs-grid {
+  display: grid;
+  grid-template-columns: 30px repeat(7, 1fr);
+  gap: 4px;
+  padding: 8px;
+  /* 흙 단면 */
+  background:
+    radial-gradient(circle at 20% 30%, rgba(90, 70, 50, 0.18) 0 2px, transparent 3px) 0 0 / 22px 22px,
+    radial-gradient(circle at 70% 60%, rgba(60, 48, 36, 0.22) 0 2px, transparent 3px) 0 0 / 30px 30px,
+    #1a1510;
+}
+
+.xs-floor {
+  align-self: center;
+  color: #8a7a62;
+}
+
+.xs-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: left;
+  border: 1px solid transparent;
+}
+
+.xs-cell.st-rock {
+  background: repeating-linear-gradient(45deg, #241c15 0 4px, #1e1812 4px 8px);
+  color: #5e5140;
+}
+
+.xs-cell.st-digging {
+  background: repeating-linear-gradient(-45deg, #3a2e1a 0 6px, #2a2214 6px 12px);
+  border-color: #6b5530;
+  color: var(--accent);
+}
+
+.xs-cell.st-empty {
+  background: #0c1012;
+  border: 1px dashed #2c3a40;
+  color: var(--muted);
+}
+
+.xs-cell.st-building {
+  background: repeating-linear-gradient(-45deg, rgba(255, 181, 71, 0.12) 0 6px, transparent 6px 12px), #0e161b;
+  border: 1px dashed var(--accent);
+  color: var(--accent);
+}
+
+.xs-cell.st-built {
+  background: var(--panel-raised);
+  border: 1px solid var(--panel-border);
+  border-top: 2px solid var(--friendly);
+}
+
+.xs-cell.link:hover {
+  border-color: var(--accent);
+}
+
+.xs-cell.shaft {
+  /* 승강 통로: 세로 레일 */
+  background:
+    linear-gradient(90deg, transparent 18%, #3c4a52 18% 22%, transparent 22% 78%, #3c4a52 78% 82%, transparent 82%),
+    #0a0e10;
+  border: 1px solid #2a3a42;
+  border-top-width: 1px;
+  color: var(--muted);
+  align-items: center;
+  text-align: center;
+}
+
+.xs-cell.shaft.st-rock {
+  background: repeating-linear-gradient(45deg, #241c15 0 4px, #1e1812 4px 8px);
+  border-color: transparent;
+}
+
+.xs-cell.steam {
+  color: #c9b48a;
+}
+
+/* 지열 분출: 김이 새어 나오는 픽셀 점 */
+.xs-cell.steam::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  background:
+    radial-gradient(circle, rgba(230, 230, 220, 0.35) 0 1.5px, transparent 2px) 0 0 / 10px 9px;
+  animation: xs-steam 2.4s steps(6) infinite;
+  pointer-events: none;
+}
+
+@keyframes xs-steam {
+  from {
+    background-position: 0 0;
+    opacity: 0.8;
+  }
+
+  to {
+    background-position: 0 -18px;
+    opacity: 0.35;
+  }
+}
+
+.xs-name {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.xs-state {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.xs-days {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xs-cell.steam::after {
+    animation: none;
+  }
+}
+
+/* (예전 타일 배치, 다른 화면에서 재사용 가능) */
 .hub-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -1021,5 +1207,23 @@
   .debrief-promo {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+}
+
+@media (max-width: 900px) {
+  .xs-ground {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .xs-grid {
+    grid-template-columns: 24px repeat(7, 1fr);
+    gap: 2px;
+    padding: 4px;
+  }
+
+  .xs-cell {
+    min-height: 40px;
+    padding: 4px;
+    font-size: 10px;
   }
 }

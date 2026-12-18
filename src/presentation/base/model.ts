@@ -89,6 +89,36 @@ export interface SquadUpgradeView {
   done: boolean;
 }
 
+/**
+ * 기지 단면도 격자 (전략층 설계 04 1.2절): 7열 × 4층, 가운데 열(3)은 승강 통로.
+ * 지상 고정 방은 격자 밖(단면도 맨 위 줄)이다. 기지 건설 규칙(작업 B·전략층)이 붙으면 이 형태로 넘긴다.
+ */
+export const BASE_GRID = { cols: 7, floors: 4, shaftCol: 3 } as const;
+
+export type FacilityCellState = 'rock' | 'digging' | 'empty' | 'building' | 'built';
+
+export interface FacilityCellView {
+  /** 1~4층 */
+  floor: number;
+  /** 0~6열 (3 = 승강 통로) */
+  col: number;
+  state: FacilityCellState;
+  /** 시설 이름 (건설 중·완료) */
+  name?: string;
+  /** 지열 분출 칸 */
+  steam?: boolean;
+  /** 굴착·건설 남은 일수 */
+  daysLeft?: number;
+  /** 누르면 열 화면 (예: 장교 훈련 시설 → training) */
+  tab?: BaseTab;
+}
+
+export interface BaseLayoutView {
+  cells: FacilityCellView[];
+  /** 전력 사용 / 공급 */
+  power?: { used: number; supply: number };
+}
+
 export interface BaseViewModel {
   baseName: string;
   materials: Record<MaterialId, number>;
@@ -113,6 +143,16 @@ export interface BaseViewModel {
   recruitCost: Cost;
   /** 다음 계급까지 필요한 누적 경험치 (계급 i → i+1). 마지막 계급은 없음 */
   rankXp: number[];
+  /** 기지 단면도 격자. 기지 건설이 붙기 전에는 없어도 된다(1층 승강 통로만 그린다) */
+  layout?: BaseLayoutView;
+}
+
+/** 격자 한 칸 조회: 없는 칸은 암반, 승강 통로 열은 굴착된 통로로 본다 */
+export function layoutCell(layout: BaseLayoutView | undefined, floor: number, col: number): FacilityCellView {
+  const found = layout?.cells.find((c) => c.floor === floor && c.col === col);
+  if (found) return found;
+  if (col === BASE_GRID.shaftCol && floor === 1) return { floor, col, state: 'built', name: '승강 통로' };
+  return { floor, col, state: 'rock' };
 }
 
 /** 장비 교체 요청 (화면 → 메타). 규칙 판정(재고·병과 제한)은 메타 쪽이 한다 */

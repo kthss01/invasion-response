@@ -174,6 +174,23 @@ export function createMockBase(): BaseViewModel {
     ],
     recruitCost: { sample: 50 },
     rankXp: [90, 260, 520, 900, 1400, 2000, 2800],
+    // 전략층 설계 1.2절 시작 상태 + 목업용 장교 훈련 시설·굴착 중 칸 [잠정]
+    layout: {
+      power: { used: 8, supply: 12 },
+      cells: [
+        { floor: 1, col: 3, state: 'built', name: '승강 통로' },
+        { floor: 1, col: 2, state: 'built', name: '위성 관제소' },
+        { floor: 1, col: 1, state: 'built', name: '발전실' },
+        { floor: 1, col: 0, state: 'built', name: '발전실' },
+        { floor: 1, col: 4, state: 'built', name: '장교 훈련 시설', tab: 'training' },
+        { floor: 1, col: 5, state: 'building', name: '연구동', daysLeft: 6 },
+        { floor: 1, col: 6, state: 'empty' },
+        { floor: 2, col: 3, state: 'digging', daysLeft: 3 },
+        { floor: 2, col: 1, state: 'rock', steam: true },
+        { floor: 3, col: 5, state: 'rock', steam: true },
+        { floor: 4, col: 2, state: 'rock', steam: true },
+      ],
+    },
   };
 }
 

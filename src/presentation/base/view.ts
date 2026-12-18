@@ -1,6 +1,6 @@
 // 기지 화면: "뷰 모델 + 화면 선택 상태 → DOM" 순수 렌더 함수. 상태를 바꾸지 않고, 사용자의 행동은 콜백으로만 알린다.
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 기지 전용 배치는 base.css 에 둔다.
-// 원작 UI(기지 단면도, 초상 배치 등)는 모사하지 않는다. XCOM 느낌의 디자인은 후속 단계(분대 설계 11절).
+// 지휘실은 기지 단면도(장르 요소, 전략층 설계 04 1.2절 격자)로 그린다. 원작 아트·UI 배치·로고는 모사하지 않는다.
 import {
   CLASS_NAMES,
   CLASS_SHORT,
@@ -18,8 +18,10 @@ import {
   checkLaunch,
   costEntries,
   gearAvailable,
+  BASE_GRID,
   isDeployable,
   isOfficer,
+  layoutCell,
   rankProgress,
   squadLeaderId,
   type BaseTab,
@@ -27,6 +29,7 @@ import {
   type BaseViewModel,
   type Cost,
   type EquipChange,
+  type FacilityCellView,
   type PromotionView,
 } from './model';
 
@@ -196,27 +199,108 @@ function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: 
 
 // ---------- 지휘실 ----------
 
+/** 지상 고정 방 (전략층 설계 1.2절): 단면도 맨 위 줄. tab 이 없으면 후속 범위(잠김) */
+interface GroundRoom {
+  id: string;
+  name: string;
+  tab: BaseTab | null;
+  lines: (vm: BaseViewModel, ui: BaseUiState) => [string, string];
+}
+
+const GROUND_ROOMS: readonly GroundRoom[] = [
+  {
+    id: 'command',
+    name: '작전실 · 지구 상황판',
+    tab: 'ops',
+    lines: (vm) => [`작전 ${vm.missions.length}건 대기`, vm.missions.some((m) => m.story) ? '스토리 작전 포함' : '일반 작전만'],
+  },
+  {
+    id: 'hangar',
+    name: '격납고',
+    tab: 'launch',
+    lines: (vm, ui) => [
+      ui.missionId ? '수송기 출격 대기' : '수송기 대기',
+      `분대 ${vm.squadSize}명 편성 · 요격기 정비는 후속`,
+    ],
+  },
+  {
+    id: 'barracks',
+    name: '병영',
+    tab: 'barracks',
+    lines: (vm) => {
+      const ready = vm.roster.filter(isDeployable).length;
+      const wounded = vm.roster.length - ready;
+      return [`출격 가능 ${ready}명`, `${wounded > 0 ? `부상 ${wounded}` : '부상 없음'} · 진급 ${vm.promotions.length} · 추모 ${vm.memorial.length}`];
+    },
+  },
+  {
+    id: 'lab',
+    name: '연구 본부',
+    tab: 'lab',
+    lines: (vm) => {
+      const a = vm.research.find((r) => r.state === 'active');
+      return [a ? a.name : '진행 없음', a ? `${Math.round((a.progress ?? 0) * 100)}%` : '연구를 시작하세요'];
+    },
+  },
+  {
+    id: 'engineering',
+    name: '정비 본부',
+    tab: 'engineering',
+    lines: (vm) => [`제작 ${vm.crafts.length}종`, `해금 무기 ${vm.unlockedTiers.length}단계`],
+  },
+];
+
+function groundRoom(room: GroundRoom, vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
+  const [value, sub] = room.lines(vm, ui);
+  const b = button('', () => room.tab && cb.onTab(room.tab), `xs-room ground room-${room.id}`, room.tab === null);
+  b.dataset.room = room.id;
+  b.append(el('span', 'term-label', room.name), el('strong', undefined, value), el('span', 'hub-sub', sub));
+  return b;
+}
+
+const CELL_STATE_NAMES: Record<FacilityCellView['state'], string> = {
+  rock: '', // 암반은 무늬로만 (지열 분출 칸만 글자)
+  digging: '굴착 중',
+  empty: '빈 칸',
+  building: '건설 중',
+  built: '',
+};
+
+function gridCell(c: FacilityCellView, cb: BaseCallbacks): HTMLElement {
+  const shaft = c.col === BASE_GRID.shaftCol;
+  const cls = `xs-cell st-${c.state}${shaft ? ' shaft' : ''}${c.steam ? ' steam' : ''}${c.tab ? ' link' : ''}`;
+  const node = c.tab ? button('', () => c.tab && cb.onTab(c.tab), cls) : el('div', cls);
+  node.dataset.cell = `${c.floor}-${c.col}`;
+  node.title = c.state === 'rock' ? (c.steam ? '지열 분출 (미굴착)' : '암반 (미굴착)') : (c.name ?? CELL_STATE_NAMES[c.state]);
+  if (c.state === 'built' || c.state === 'building') node.append(el('span', 'xs-name', c.name ?? ''));
+  if (c.state !== 'built') {
+    const label = c.state === 'rock' && c.steam ? '지열 분출' : CELL_STATE_NAMES[c.state];
+    if (label) node.append(el('span', 'xs-state', label));
+  }
+  if (c.daysLeft !== undefined) node.append(el('span', 'xs-days', `${c.daysLeft}일`));
+  return node;
+}
+
+/** 지휘실 = 기지 단면도. 지상 고정 방 줄 + 지하 격자(7열 × 4층, 가운데 승강 통로) */
 function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
   const sec = el('section', 'base-section hub');
-  sec.append(sectionHead('지휘실', '기지 상황 요약과 다음 행동'));
-  const grid = el('div', 'hub-grid');
-  const ready = vm.roster.filter(isDeployable).length;
-  const wounded = vm.roster.length - ready;
-  const active = vm.research.find((r) => r.state === 'active');
-  const tiles: [string, string, string, BaseTab][] = [
-    ['작전', `${vm.missions.length}건 대기`, vm.missions.some((m) => m.story) ? '스토리 작전 포함' : '일반 작전만', 'ops'],
-    ['병영', `출격 가능 ${ready}명`, wounded > 0 ? `부상 ${wounded}명` : '부상자 없음', 'barracks'],
-    ['진급', `${vm.promotions.length}명 대기`, vm.promotions.length > 0 ? '능력을 골라 주세요' : '대기 없음', 'barracks'],
-    ['연구', active ? active.name : '진행 없음', active ? `${Math.round((active.progress ?? 0) * 100)}%` : '연구실에서 시작', 'lab'],
-    ['분대', `${vm.squadSize}명 편성`, vm.squadSize < SQUAD_SIZE.max ? `최대 ${SQUAD_SIZE.max}명까지 확장 가능` : '최대 편성', 'training'],
-    ['추모', `${vm.memorial.length}명`, '쓰러진 대원을 기억한다', 'barracks'],
-  ];
-  for (const [title, value, sub, tab] of tiles) {
-    const t = button('', () => cb.onTab(tab), 'hub-tile');
-    t.append(el('span', 'term-label', title), el('strong', undefined, value), el('span', 'hub-sub', sub));
-    grid.append(t);
+  const power = vm.layout?.power;
+  sec.append(sectionHead('지휘실 · 기지 단면도', power ? `전력 ${power.used} / ${power.supply}` : '기지 건설은 전략층 연결 후 열린다'));
+  const xs = el('div', 'xsection');
+  const surface = el('div', 'xs-surface');
+  surface.append(el('span', 'xs-sky-label term-label', '지상 · 위장 시설'));
+  xs.append(surface);
+  const ground = el('div', 'xs-ground');
+  for (const room of GROUND_ROOMS) ground.append(groundRoom(room, vm, ui, cb));
+  xs.append(ground);
+  const grid = el('div', 'xs-grid');
+  for (let f = 1; f <= BASE_GRID.floors; f++) {
+    grid.append(el('span', 'xs-floor term-label', `B${f}`));
+    for (let col = 0; col < BASE_GRID.cols; col++) grid.append(gridCell(layoutCell(vm.layout, f, col), cb));
   }
-  sec.append(grid);
+  xs.append(grid);
+  sec.append(xs);
+
   const next = el('div', 'hub-next term-box');
   const mission = vm.missions.find((m) => m.id === ui.missionId);
   next.append(el('span', 'term-label', '다음 행동'));

@@ -81,6 +81,23 @@ check('기지 화면 표시 (지휘실)', await heading('지휘실'));
 check('자원·위협도 표시', (await page.locator('.base-mats .mat').count()) === 3 && (await page.locator('.threat-meter i.on').count()) === 3);
 check('시설 탭 7개', (await page.locator('.nav-item').count()) === 7);
 await shot('1-hub');
+const xs = await page.evaluate(() => ({
+  ground: [...document.querySelectorAll('.xs-ground [data-room]')].map((b) => b.dataset.room),
+  cells: document.querySelectorAll('.xs-grid [data-cell]').length,
+  shaft: document.querySelectorAll('.xs-cell.shaft').length,
+  steam: document.querySelectorAll('.xs-cell.steam').length,
+}));
+check(
+  '지휘실 기지 단면도: 지상 고정 방 5 + 지하 7열×4층(승강 통로 4, 지열 3)',
+  xs.ground.join() === 'command,hangar,barracks,lab,engineering' && xs.cells === 28 && xs.shaft === 4 && xs.steam === 3,
+  JSON.stringify(xs),
+);
+await page.locator('[data-cell="1-4"]').click();
+check('단면도 시설 칸 → 장교 훈련소', (await base(() => window.__slBase.screen.uiState.tab)) === 'training');
+await page.locator('.nav-item[data-tab="hub"]').click();
+await page.locator('[data-room="barracks"]').click();
+check('지상 방 → 병영', (await base(() => window.__slBase.screen.uiState.tab)) === 'barracks');
+await page.locator('.nav-item[data-tab="hub"]').click();
 
 // ---------- 작전실 ----------
 await page.keyboard.press('2');
