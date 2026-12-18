@@ -5,17 +5,27 @@ import {
   BLEED_URGENT,
   HANDLED_EVENTS,
   RunAudioDirector,
+  comboRate,
   fireSound,
+  lootSound,
+  reloadSound,
   sceneMusic,
   type AudioEventLike,
   type RunView,
   type SoldierView,
 } from '../src/audio/eventMap';
+import { AIR_HANDLED_EVENTS, AirAudioDirector, type AirView } from '../src/audio/airMap';
+import { GameAudio } from '../src/audio/index';
 import { VoiceLimiter, type VoicePolicy } from '../src/audio/limiter';
 import { TRACKS, hit } from '../src/audio/music';
 import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
 import { SOUNDS, isSoundId } from '../src/audio/sounds';
-import type { GameEvent } from '../src/simulation/state';
+import type { AirEvent, AirState } from '../src/air/state';
+import type { GameEvent, RunState } from '../src/simulation/state';
+
+// 상태 타입이 그대로 소리 입력으로 들어가는지 (필드 이름이 바뀌면 타입 검사에서 걸린다)
+export const runStateFitsView: (s: RunState) => RunView = (s) => s;
+export const airStateFitsView: (s: AirState) => AirView = (s) => s;
 
 // ─── 가짜 Web Audio ───
 
@@ -360,8 +370,80 @@ describe('이벤트 → 소리 매핑', () => {
   it('화면 상태별 음악', () => {
     expect(sceneMusic('title')).toBe('base');
     expect(sceneMusic('select')).toBe('base');
+    expect(sceneMusic('base')).toBe('base');
     expect(sceneMusic('run')).toBe('run');
+    expect(sceneMusic('paused')).toBe('run');
+    expect(sceneMusic('air')).toBe('run');
+    expect(sceneMusic('airPaused')).toBe('run');
     expect(sceneMusic('result')).toBeNull();
+    expect(sceneMusic('airResult')).toBeNull();
+  });
+});
+
+describe('전리품 줍기 (결정 27)', () => {
+  it('재료 종류별로 소리가 갈린다', () => {
+    expect(lootSound('sample')).toBe('loot_sample');
+    expect(lootSound('alloy')).toBe('loot_alloy');
+    expect(lootSound('fragment')).toBe('loot_fragment');
+    expect(lootSound('core')).toBe('loot_core');
+    expect(lootSound('rare')).toBe('loot_rare');
+    expect(lootSound('specimen:sectoid')).toBe('loot_specimen');
+    expect(lootSound('weapon:drone')).toBe('loot_heavy');
+    expect(lootSound('craft:power')).toBe('loot_core');
+    expect(lootSound(undefined)).toBe('loot_alloy');
+  });
+
+  it('연속으로 주우면 종류가 섞여도 음높이가 오르고, 끊기면 처음으로', () => {
+    const d = new RunAudioDirector();
+    const pick = (time: number, item: string) => d.update(view({ time, events: [{ type: 'lootPicked', item, x: 0, y: 0 }] })).sounds[0];
+    const a = pick(1, 'alloy');
+    const b = pick(1.3, 'fragment');
+    const c = pick(1.6, 'alloy');
+    expect(a.rate).toBe(1);
+    expect(b.id).toBe('loot_fragment');
+    expect(b.rate).toBeGreaterThan(a.rate ?? 0);
+    expect(c.rate).toBeGreaterThan(b.rate ?? 0);
+    expect(pick(5, 'alloy').rate).toBe(1);
+    expect(comboRate(99)).toBe(comboRate(7));
+  });
+
+  it('후보 이벤트 이름과 재료 필드를 모두 받는다', () => {
+    const d = new RunAudioDirector();
+    for (const ev of [
+      { type: 'materialPicked', material: 'rare' },
+      { type: 'itemPicked', kind: 'sample' },
+    ]) {
+      expect(d.update(view({ events: [ev] })).sounds[0].id).toMatch(/^loot_(rare|sample)$/);
+    }
+  });
+});
+
+describe('장전 (결정 28, 제안 단계)', () => {
+  it('무기·단계별 장전음', () => {
+    expect(reloadSound('rifle', 'conventional', false)).toBe('reload_mag');
+    expect(reloadSound('sniperRifle', 'conventional', false)).toBe('reload_sniper');
+    expect(reloadSound('mg', 'conventional', false)).toBe('reload_belt');
+    expect(reloadSound('shotgun', 'conventional', false)).toBeNull();
+    expect(reloadSound('shotgun', 'conventional', true)).toBe('reload_shell');
+    expect(reloadSound('mg', 'pulse', false)).toBe('reload_cell');
+    expect(reloadSound('shotgun', 'laser', true)).toBe('reload_cell_shell');
+  });
+
+  it('장전 시간이 오면 재생 배율을 맞추고, 대원 장비 단계를 읽는다', () => {
+    const d = new RunAudioDirector();
+    const out = d.update(
+      view({
+        squad: squadOf({ tier: 'conventional' }, { tier: 'laser' }),
+        events: [
+          { type: 'soldierReload', index: 0, kind: 'rifle', duration: 1.2 },
+          { type: 'soldierReload', index: 1, kind: 'rifle' },
+          { type: 'soldierShellLoaded', index: 0, kind: 'shotgun' },
+        ],
+      }),
+    );
+    expect(out.sounds.map((s) => s.id)).toEqual(['reload_mag', 'reload_cell', 'reload_shell']);
+    expect(out.sounds[0].rate).toBeCloseTo(1.6 / 1.2);
+    expect(out.sounds[1].rate).toBeUndefined();
   });
 });
 
@@ -479,6 +561,98 @@ describe('오디오 엔진', () => {
     engine.beginFrame();
     expect(engine.loopCount).toBe(0);
     expect(loops[0].stopped).toBe(1);
+  });
+});
+
+// ─── 요격 공중전 ───
+
+const AIR_EVENTS: AirEvent[] = [
+  { type: 'weaponFired', weapon: 'air-cannon', x: 0, y: 0, angle: 0 },
+  { type: 'escortHit', x: 0, y: 0, amount: 1 },
+  { type: 'escortKilled', kind: 'rusher', x: 0, y: 0 },
+  { type: 'craftHit', x: 0, y: 0, amount: 1 },
+  { type: 'hullWarning' },
+  { type: 'shardPicked' },
+  { type: 'levelUp', level: 2 },
+  { type: 'stageChanged', stage: 'breach' },
+  { type: 'swarmIncoming' },
+  { type: 'bossSpawned', x: 0, y: 0 },
+  { type: 'bossTelegraph', pattern: 'ring', x: 0, y: 0, angle: 0 },
+  { type: 'bossFire', pattern: 'ring', x: 0, y: 0 },
+  { type: 'bossHit', x: 0, y: 0, amount: 1 },
+  { type: 'bossShieldBlocked', x: 0, y: 0 },
+  { type: 'bossShieldDown' },
+  { type: 'bossPhase', phase: 1 },
+  { type: 'bossEscaping' },
+  { type: 'bossDestroyed', x: 0, y: 0 },
+  { type: 'explosion', x: 0, y: 0, radius: 10, source: 'shell' },
+  { type: 'mineArmed', x: 0, y: 0 },
+  { type: 'moduleUsed', module: 'chaff' },
+  { type: 'chaff', x: 0, y: 0, radius: 10 },
+  { type: 'repair', amount: 5 },
+  { type: 'craftLost', x: 0, y: 0 },
+  { type: 'runEnded', outcome: 'shotDown' },
+];
+
+function airView(p: Partial<AirView> = {}): AirView {
+  return { events: [], phase: 'playing', time: 0, craft: [{ x: 0, y: 0 }], escorts: [], boss: null, ...p };
+}
+
+describe('요격 공중전 소리', () => {
+  it('AirEvent 전 종류를 소리로 바꾼다', () => {
+    for (const ev of AIR_EVENTS) {
+      expect(AIR_HANDLED_EVENTS, ev.type).toContain(ev.type);
+      const out = new AirAudioDirector().update(airView({ events: [ev] }));
+      expect(out.sounds.length, ev.type).toBe(1);
+      expect(isSoundId(out.sounds[0].id)).toBe(true);
+    }
+  });
+
+  it('무장 부품별 발사음, 결과별 종료음', () => {
+    const d = new AirAudioDirector();
+    const id = (ev: AudioEventLike) => d.update(airView({ events: [ev] })).sounds[0].id;
+    expect(id({ type: 'weaponFired', weapon: 'air-missile' })).toBe('air_missile');
+    expect(id({ type: 'weaponFired', weapon: 'air-laser' })).toBe('fire_rifle_laser');
+    expect(id({ type: 'weaponFired', weapon: 'unknown-part' })).toBe('air_cannon');
+    expect(id({ type: 'runEnded', outcome: 'shotDown' })).toBe('victory');
+    expect(id({ type: 'runEnded', outcome: 'lost' })).toBe('defeat');
+  });
+
+  it('런 안 레벨업 카드를 고르면 선택음, 보스가 있으면 보스 곡', () => {
+    const d = new AirAudioDirector();
+    d.update(airView({ phase: 'levelup' }));
+    expect(d.update(airView()).sounds.map((s) => s.id)).toEqual(['card_select']);
+    expect(d.update(airView({ boss: {} })).music).toBe('boss');
+    expect(d.update(airView({ phase: 'ended' })).music).toBeNull();
+  });
+});
+
+describe('디브리핑 소리', () => {
+  async function makeAudio() {
+    const ctx = new FakeContext();
+    const a = new GameAudio({
+      createContext: () => ctx as unknown as AudioContext,
+      renderer: () => async (def) => ({ duration: def.dur }) as AudioBuffer,
+      store: null,
+      music: false,
+    });
+    a.engine.unlock();
+    await a.engine.whenReady();
+    const played: string[] = [];
+    const play = a.engine.play.bind(a.engine);
+    a.engine.play = (id, o) => {
+      played.push(id);
+      return play(id, o);
+    };
+    return { a, played };
+  }
+
+  it('전사자가 있으면 추모 종, 진급만 있으면 진급음, 둘 다 없으면 보고 수신음', async () => {
+    const { a, played } = await makeAudio();
+    a.debrief({ kia: 0, promoted: 2 });
+    a.debrief({ kia: 0, promoted: 0 });
+    a.debrief({ kia: 1, promoted: 0 });
+    expect(played).toEqual(['promotion', 'alarm_report', 'memorial']);
   });
 });
 

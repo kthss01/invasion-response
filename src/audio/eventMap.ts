@@ -3,7 +3,7 @@
 // 분대 시뮬레이션(soldierFired·soldierDowned 등)을 모두 받는다.
 // Web Audio 를 모르는 순수 로직이라 단위 테스트로 검증한다.
 import type { TrackId } from './music';
-import { WEAPON_SOUND, isSoundId, type SoundId } from './sounds';
+import { SOUNDS, WEAPON_SOUND, isSoundId, type SoundId } from './sounds';
 
 /** 소리 매핑에 필요한 이벤트 필드만 읽는다 (GameEvent 의 각 형태가 그대로 들어온다) */
 export interface AudioEventLike {
@@ -12,7 +12,15 @@ export interface AudioEventLike {
   readonly y?: number;
   readonly kind?: string;
   readonly index?: number;
-  readonly outcome?: { readonly result: string; readonly reason?: string };
+  /** 지상: { result, reason }, 공중전: 'shotDown' 같은 문자열 */
+  readonly outcome?: { readonly result: string; readonly reason?: string } | string;
+  /** 전리품 재료 키 (ItemKey: 'alloy', 'fragment', 'specimen:<적 ID>' …) */
+  readonly item?: string;
+  readonly material?: string;
+  /** 공중전 무장 부품 ID */
+  readonly weapon?: string;
+  /** 장전 시간(초). 있으면 장전음 재생 배율을 맞춘다 */
+  readonly duration?: number;
 }
 
 export interface SoldierView {
@@ -41,6 +49,8 @@ export interface SoundRequest {
   pan?: number;
   gain?: number;
   variant?: number;
+  /** 재생 배율 (연속 줍기 음높이, 장전 시간 맞춤) */
+  rate?: number;
   /** 지정 시 반복음 유지 키 (기관총) */
   sustain?: string;
 }
@@ -64,6 +74,8 @@ export const BLEED_URGENT = 10;
 export const BLEED_INTERVAL = { normal: 1.5, urgent: 0.6 } as const;
 /** 연속 수집으로 보는 간격(초) */
 const XP_COMBO_GAP = 0.35;
+/** 전리품 연속 줍기 간격(초) [잠정] */
+const LOOT_COMBO_GAP = 0.6;
 
 const TIERS = new Set(['conventional', 'laser', 'pulse']);
 
@@ -96,8 +108,85 @@ const SIMPLE: Record<string, SoundId> = {
   eliteSummon: 'elite_summon',
 };
 
+/** 전리품 줍기 이벤트 이름 (결정 27, 시뮬레이션 쪽 이름 확정 전이라 후보를 모두 받는다) */
+const LOOT_EVENTS = new Set(['lootPicked', 'materialPicked', 'itemPicked']);
+/** 장전 시작 / 산탄 한 발 (결정 28, 제안 단계 — 이름 확정 전 후보) */
+const RELOAD_EVENTS = new Set(['soldierReload', 'reloadStarted']);
+const SHELL_EVENTS = new Set(['soldierShellLoaded', 'shellLoaded']);
+
 /** 이 매핑이 아는 이벤트 종류 (테스트에서 GameEvent 와 대조) */
-export const HANDLED_EVENTS: readonly string[] = [...Object.keys(SIMPLE), 'enemyKilled', 'soldierFired', 'xpPicked', 'runEnded'];
+export const HANDLED_EVENTS: readonly string[] = [
+  ...Object.keys(SIMPLE),
+  'enemyKilled',
+  'soldierFired',
+  'xpPicked',
+  'runEnded',
+  ...LOOT_EVENTS,
+  ...RELOAD_EVENTS,
+  ...SHELL_EVENTS,
+];
+
+/** 재료 키 → 줍기 소리. 'specimen:<적 ID>' 처럼 접두어가 붙은 키는 접두어로 고른다 */
+export function lootSound(item: string | undefined): SoundId {
+  const key = (item ?? '').split(':')[0];
+  switch (key) {
+    case 'sample':
+      return 'loot_sample';
+    case 'fragment':
+      return 'loot_fragment';
+    case 'core':
+    case 'craft':
+      return 'loot_core';
+    case 'rare':
+      return 'loot_rare';
+    case 'specimen':
+    case 'captive':
+      return 'loot_specimen';
+    case 'weapon':
+    case 'artifact':
+      return 'loot_heavy';
+    default:
+      return 'loot_alloy';
+  }
+}
+
+/** 장전 시작음. 산탄총은 한 발씩(SHELL_EVENTS) 내므로 시작음이 없다 */
+export function reloadSound(weapon: string | undefined, tier: string | undefined, shell: boolean): SoundId | null {
+  const energy = tier === 'laser' || tier === 'pulse';
+  if (shell) return energy ? 'reload_cell_shell' : 'reload_shell';
+  if (weapon === 'shotgun' || weapon === 'rocket' || weapon === 'grenade') return null;
+  if (energy) return 'reload_cell';
+  if (weapon === 'mg') return 'reload_belt';
+  if (weapon === 'sniperRifle') return 'reload_sniper';
+  return 'reload_mag';
+}
+
+/** 5음 음계(반음): 연속 줍기마다 한 칸씩 올라간다 */
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
+
+/** 연속 줍기 단계 세기. gap 안에 다시 주우면 한 칸 오르고, 아니면 처음으로 */
+export class PickupCombo {
+  private n = 0;
+  private last = -1;
+  constructor(
+    private readonly gap: number,
+    private readonly max: number,
+  ) {}
+  next(time: number): number {
+    this.n = this.last >= 0 && time - this.last <= this.gap ? Math.min(this.max, this.n + 1) : 0;
+    this.last = time;
+    return this.n;
+  }
+  reset(): void {
+    this.n = 0;
+    this.last = -1;
+  }
+}
+
+/** 단계 → 재생 배율 */
+export function comboRate(step: number): number {
+  return Math.pow(2, PENTA[Math.min(step, PENTA.length - 1)] / 12);
+}
 
 /** 사격 이벤트 → 소리. 무기 종류와 단계로 고른다. */
 export function fireSound(kind: string | undefined, tier: string | undefined): { id: SoundId; loop: boolean } | null {
@@ -116,6 +205,7 @@ export function killSound(kind: string | undefined): SoundId {
 }
 
 export function endSound(outcome: AudioEventLike['outcome']): SoundId {
+  if (typeof outcome === 'string') return outcome === 'shotDown' ? 'victory' : outcome === 'aborted' ? 'radio' : 'defeat';
   if (outcome?.result !== 'victory') return 'defeat';
   return outcome.reason === 'extracted' ? 'extraction_complete' : 'victory';
 }
@@ -128,14 +218,14 @@ export class RunAudioDirector {
   private lastPhase = '';
   /** 대원 index → 다음 박동을 낼 남은 출혈 시간 */
   private bleedMark = new Map<number, number>();
-  private xpCombo = 0;
-  private xpLast = -1;
+  private readonly xp = new PickupCombo(XP_COMBO_GAP, 4);
+  private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
 
   reset(): void {
     this.lastPhase = '';
     this.bleedMark.clear();
-    this.xpCombo = 0;
-    this.xpLast = -1;
+    this.xp.reset();
+    this.loot.reset();
   }
 
   /** 듣는 위치: 분대 활동 대원의 중심, 없으면 플레이어 */
@@ -196,15 +286,24 @@ export class RunAudioDirector {
         }
         case 'xpPicked': {
           // 연속 수집이면 음계를 한 칸씩 올린다
-          this.xpCombo = this.xpLast >= 0 && time - this.xpLast <= XP_COMBO_GAP ? Math.min(4, this.xpCombo + 1) : 0;
-          this.xpLast = time;
-          out.push({ id: 'xp_pickup', variant: this.xpCombo });
+          out.push({ id: 'xp_pickup', variant: this.xp.next(time) });
           break;
         }
         case 'runEnded':
           out.push({ id: endSound(ev.outcome) });
           break;
         default:
+          if (LOOT_EVENTS.has(ev.type)) {
+            // 재료 종류별 소리 + 연속 줍기 음높이 상승 (종류가 섞여도 하나의 음계로 이어진다)
+            out.push({ id: lootSound(ev.item ?? ev.material ?? ev.kind), rate: comboRate(this.loot.next(time)), ...place(ev.x, ev.y) });
+          } else if (RELOAD_EVENTS.has(ev.type) || SHELL_EVENTS.has(ev.type)) {
+            const s = soldierAt(ev.index);
+            const id = reloadSound(ev.kind ?? ev.weapon, s?.tier, SHELL_EVENTS.has(ev.type));
+            if (!id) break;
+            const req: SoundRequest = { id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
+            if (ev.duration && ev.duration > 0) req.rate = Math.min(1.6, Math.max(0.6, SOUNDS[id].dur / ev.duration));
+            out.push(req);
+          }
           break; // 모르는 이벤트는 조용히 넘긴다
       }
     }
@@ -253,16 +352,12 @@ export class RunAudioDirector {
   }
 }
 
-/** 앱 화면 상태 → 음악. 런 중(run)에는 RunAudioDirector 가 정한다. */
+/** 앱 화면 상태 → 음악. 런 중에는 RunAudioDirector·AirAudioDirector 가 정한다. */
 export function sceneMusic(mode: string): TrackId | null | 'run' {
-  switch (mode) {
-    case 'run':
-    case 'paused':
-      return 'run';
-    case 'result':
-      return null;
-    default:
-      // title·select·briefing 과 이후의 기지·지휘소 화면
-      return 'base';
-  }
+  // 결과 화면은 음악을 멈추고 결과 소리만 남긴다
+  if (/result/i.test(mode)) return null;
+  // 지상 런(run)·공중전(air…)과 그 일시정지(…paused)는 런 쪽 연출이 곡을 정한다
+  if (/^(run|air)/i.test(mode) || /paused/i.test(mode)) return 'run';
+  // title·select·briefing·debrief 와 기지·지휘소 화면
+  return 'base';
 }

@@ -4,10 +4,13 @@
 //   main.ts : audio.install(document.body)          — 첫 입력 잠금 해제, UI 클릭음, M 키, 설정 버튼
 //   app.ts  : audio.setMode(this.mode)              — 매 프레임, 화면 상태에 따른 음악·일시정지
 //             audio.onRun(state)                    — afterSteps 에서 events 를 비우기 전
+//   공중전 앱: audio.onAir(airState)               — 공중전 한 프레임 (events 를 비우기 전)
+//   디브리핑: audio.debrief(view.totals)            — 전사가 있으면 추모, 진급이 있으면 진급음
 //   기지·지휘소 화면: audio.cue('alarm_ufo') 처럼 사건 소리를 직접 부르거나,
 //             버튼에 data-sfx="research_done" 속성을 달면 클릭 때 그 소리가 난다(data-sfx="none" 이면 무음).
 import { AudioEngine, offlineRenderer, type EngineDeps } from './engine';
-import { RunAudioDirector, sceneMusic, type RunView } from './eventMap';
+import { AirAudioDirector, type AirView } from './airMap';
+import { RunAudioDirector, sceneMusic, type DirectorOutput, type RunView } from './eventMap';
 import { DEFAULT_LIMITER } from './limiter';
 import { audioStorage } from './settings';
 import { AudioSettingsPanel } from './settingsPanel';
@@ -15,6 +18,7 @@ import { isSoundId, type SoundId } from './sounds';
 
 export type { SoundId } from './sounds';
 export type { RunView } from './eventMap';
+export type { AirView } from './airMap';
 
 /** 단말기 UI 소리 이름 */
 export type UiCue = 'click' | 'tab' | 'type' | 'confirm' | 'back' | 'error';
@@ -29,6 +33,9 @@ const UI_SOUND: Record<UiCue, SoundId> = {
 };
 
 /** 클릭 소리를 낼 요소 */
+/** 추모 종이 잦아든 뒤 진급음 (ms) [잠정] */
+const DEBRIEF_PROMOTION_DELAY_MS = 2200;
+
 const CLICKABLE = '[data-sfx], button, [role="button"], [role="tab"], a[href], summary, select, input[type="checkbox"], input[type="radio"]';
 
 function isTextField(t: EventTarget | null): boolean {
@@ -41,6 +48,8 @@ function isTextField(t: EventTarget | null): boolean {
 export class GameAudio {
   readonly engine: AudioEngine;
   readonly director = new RunAudioDirector();
+  readonly airDirector = new AirAudioDirector();
+  private debriefTimer: ReturnType<typeof setTimeout> | null = null;
   private mode = '';
   private panel: AudioSettingsPanel | null = null;
   private installed = false;
@@ -117,26 +126,55 @@ export class GameAudio {
     if (mode === this.mode) return;
     const prev = this.mode;
     this.mode = mode;
-    this.engine.setPaused(mode === 'paused');
+    this.engine.setPaused(/paused/i.test(mode));
     const m = sceneMusic(mode);
     if (m !== 'run') this.engine.setMusic(m);
-    // 새 런 시작 시 연출 상태를 비운다
-    if (mode === 'run' && prev !== 'paused') this.director.reset();
+    // 새 런 시작 시 연출 상태를 비운다 (일시정지에서 돌아온 것은 제외)
+    if (m === 'run' && !/paused/i.test(prev) && !/paused/i.test(mode)) {
+      this.director.reset();
+      this.airDirector.reset();
+    }
   }
 
   /** 런 한 프레임: 이벤트 → 소리, 출혈 박동, 음악 곡·강도. events 를 비우기 전에 부른다. */
   onRun(run: RunView): void {
+    this.apply(() => this.director.update(run));
+  }
+
+  /** 요격 공중전 한 프레임: 무장 발사음·격추·경보·카드 선택, 보스 곡 */
+  onAir(run: AirView): void {
+    this.apply(() => this.airDirector.update(run));
+  }
+
+  /**
+   * 디브리핑 화면을 띄울 때: 전사자가 있으면 추모 종을 먼저, 진급자가 있으면 그 뒤에 진급음.
+   * DebriefView.totals 를 그대로 넘기면 된다.
+   */
+  debrief(totals: { readonly kia?: number; readonly promoted?: number }): void {
+    if (this.debriefTimer !== null) clearTimeout(this.debriefTimer);
+    this.debriefTimer = null;
+    const kia = (totals.kia ?? 0) > 0;
+    const promoted = (totals.promoted ?? 0) > 0;
+    if (kia) this.cue('memorial');
+    if (promoted) {
+      if (kia) this.debriefTimer = setTimeout(() => this.cue('promotion'), DEBRIEF_PROMOTION_DELAY_MS);
+      else this.cue('promotion');
+    }
+    if (!kia && !promoted) this.cue('alarm_report');
+  }
+
+  private apply(direct: () => DirectorOutput): void {
     const t0 = this.metrics ? performance.now() : 0;
     const e = this.engine;
     e.beginFrame();
-    const out = this.director.update(run);
+    const out = direct();
     if (e.unlocked) {
       for (const s of out.sounds) {
         if (s.sustain) e.sustain(s.sustain, s.id, s);
         else e.play(s.id, s);
       }
     }
-    if (this.mode === 'run' || this.mode === '') e.setMusic(out.music);
+    if (sceneMusic(this.mode) === 'run' || this.mode === '') e.setMusic(out.music);
     e.setIntensity(out.intensity);
     if (this.metrics) this.metrics.push(performance.now() - t0);
   }

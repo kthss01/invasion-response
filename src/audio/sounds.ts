@@ -29,6 +29,10 @@ const NORMAL: VoicePolicy = { maxVoices: 3, minInterval: 0.04, priority: 1 };
 const IMPORTANT: VoicePolicy = { maxVoices: 2, minInterval: 0.1, priority: 2 };
 const CRITICAL: VoicePolicy = { maxVoices: 3, minInterval: 0.05, priority: 3 };
 const UI: VoicePolicy = { maxVoices: 4, minInterval: 0.02, priority: 2 };
+/** 전리품 줍기: 연속 줍기는 간격이 짧으므로 최소 간격을 작게 둔다 */
+const LOOT: VoicePolicy = { maxVoices: 3, minInterval: 0.03, priority: 1 };
+/** 장전: 대원마다 겹칠 수 있으나 분대 전체(최대 6명)를 넘지 않는다 */
+const RELOAD: VoicePolicy = { maxVoices: 3, minInterval: 0.1, priority: 1 };
 
 /** 변형 번호 → 음높이 배율 (±5% 안쪽) */
 const vp = (v: number): number => 1 + (v - 1) * 0.045;
@@ -594,6 +598,300 @@ export const SOUNDS = {
     render: (c, out) => {
       [220, 261.63, 311.13].forEach((f, i) => tone(c, out, { type: 'triangle', f, f2: f * 0.94, t: i * 0.3, dur: 1.8, gain: 0.2, attack: 0.05 }));
       tone(c, out, { f: 73.4, f2: 55, t: 0.6, dur: 1.9, gain: 0.4, attack: 0.2 });
+    },
+  },
+
+  // ─── 전리품(연구·제작 재료) 줍기 (결정 27). 연속 줍기 음높이는 재생 배율로 올린다 ───
+  loot_sample: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.3,
+    policy: LOOT,
+    render: (c, out) => {
+      tone(c, out, { f: 520, f2: 880, dur: 0.09, gain: 0.25 }); // 말랑한 시료
+      noise(c, out, { dur: 0.06, gain: 0.12, filter: 'bandpass', f: 1400, q: 3 });
+      tone(c, out, { type: 'triangle', f: 1318, t: 0.06, dur: 0.12, gain: 0.12 });
+    },
+  },
+  loot_alloy: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.3,
+    policy: LOOT,
+    render: (c, out) => {
+      // 비조화 배음의 금속 부딪힘
+      tone(c, out, { f: 1760, dur: 0.22, gain: 0.16 });
+      tone(c, out, { f: 2710, dur: 0.16, gain: 0.1 });
+      tone(c, out, { f: 4230, dur: 0.08, gain: 0.06 });
+      noise(c, out, { dur: 0.015, gain: 0.2, filter: 'highpass', f: 3000 });
+    },
+  },
+  loot_fragment: {
+    bus: 'sfx',
+    dur: 0.18,
+    gain: 0.3,
+    policy: LOOT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.04, gain: 0.25, filter: 'bandpass', f: 3500, q: 2 });
+      tone(c, out, { f: 2400, dur: 0.1, gain: 0.12 });
+      tone(c, out, { f: 3100, t: 0.04, dur: 0.08, gain: 0.08 });
+    },
+  },
+  loot_core: {
+    bus: 'sfx',
+    dur: 0.25,
+    gain: 0.3,
+    policy: LOOT,
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 880, f2: 1760, dur: 0.08, gain: 0.12, lp: 3500 }); // 전자 부품 신호
+      tone(c, out, { type: 'square', f: 1760, t: 0.09, dur: 0.05, gain: 0.1, lp: 3500 });
+      tone(c, out, { type: 'square', f: 2349, t: 0.15, dur: 0.06, gain: 0.08, lp: 3500 });
+    },
+  },
+  loot_rare: {
+    bus: 'sfx',
+    dur: 0.7,
+    gain: 0.35,
+    policy: LOOT,
+    render: (c, out) => {
+      bell(c, out, 1568, 0, 0.6, 0.12); // 공명 결정
+      bell(c, out, 2093, 0.07, 0.5, 0.08);
+      noise(c, out, { dur: 0.4, gain: 0.05, filter: 'highpass', f: 7000, attack: 0.05 });
+    },
+  },
+  loot_specimen: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.35,
+    policy: LOOT,
+    render: (c, out) => {
+      tone(c, out, { f: 170, f2: 90, dur: 0.15, gain: 0.4 }); // 묵직한 유해 수습
+      noise(c, out, { dur: 0.12, gain: 0.18, filter: 'lowpass', f: 700 });
+      tone(c, out, { type: 'triangle', f: 784, t: 0.1, dur: 0.16, gain: 0.12 });
+    },
+  },
+  loot_heavy: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.4,
+    policy: LOOT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.06, gain: 0.35, filter: 'bandpass', f: 800, q: 4 }); // 노획 무기·노획물
+      tone(c, out, { f: 330, dur: 0.3, gain: 0.15 });
+      tone(c, out, { f: 870, dur: 0.2, gain: 0.08 });
+      bell(c, out, 1046, 0.12, 0.35, 0.1);
+      bell(c, out, 1568, 0.2, 0.3, 0.08);
+    },
+  },
+
+  // ─── 장전 (결정 28, 분대 설계 3.5 제안 — 확정 전 미리 만든 소리) ───
+  /** 탄창 교체: 빼기 → 끼우기 → 노리쇠. 1.6초 장전에 맞춤 */
+  reload_mag: {
+    bus: 'sfx',
+    dur: 1.6,
+    gain: 0.45,
+    policy: RELOAD,
+    render: (c, out) => {
+      noise(c, out, { t: 0.15, dur: 0.04, gain: 0.3, filter: 'bandpass', f: 2600, q: 3 }); // 멈치 누름
+      noise(c, out, { t: 0.22, dur: 0.12, gain: 0.15, filter: 'bandpass', f: 1200, f2: 700, q: 2 }); // 탄창 빠짐
+      noise(c, out, { t: 0.95, dur: 0.05, gain: 0.4, filter: 'bandpass', f: 1800, q: 3 }); // 끼움
+      tone(c, out, { f: 220, t: 0.95, dur: 0.06, gain: 0.25 });
+      noise(c, out, { t: 1.32, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 3200, q: 3 }); // 노리쇠 당김
+      noise(c, out, { t: 1.42, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2200, q: 3 }); // 노리쇠 전진
+    },
+  },
+  /** 저격총: 무거운 탄창 + 볼트 조작. 2.2초 */
+  reload_sniper: {
+    bus: 'sfx',
+    dur: 2.2,
+    gain: 0.45,
+    policy: RELOAD,
+    render: (c, out) => {
+      noise(c, out, { t: 0.2, dur: 0.14, gain: 0.18, filter: 'bandpass', f: 1000, f2: 600, q: 2 });
+      noise(c, out, { t: 1.2, dur: 0.06, gain: 0.4, filter: 'bandpass', f: 1600, q: 3 });
+      tone(c, out, { f: 190, t: 1.2, dur: 0.07, gain: 0.25 });
+      noise(c, out, { t: 1.7, dur: 0.05, gain: 0.35, filter: 'bandpass', f: 2800, q: 4 }); // 볼트 올림·당김
+      noise(c, out, { t: 1.82, dur: 0.08, gain: 0.25, filter: 'bandpass', f: 2000, f2: 1400, q: 3 });
+      noise(c, out, { t: 1.98, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2400, q: 3 }); // 밀고 내림
+    },
+  },
+  /** 산탄 한 발 밀어 넣기 (탄마다 한 번) */
+  reload_shell: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.4,
+    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    variants: 2,
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.05, gain: 0.3, filter: 'bandpass', f: 1500 * vp(v), q: 2 });
+      noise(c, out, { t: 0.05, dur: 0.03, gain: 0.35, filter: 'bandpass', f: 2600 * vp(v), q: 3 });
+    },
+  },
+  /** 기관총 탄띠: 덮개 열기 → 탄띠 걸기(찰랑) → 덮개 닫기 → 장전 손잡이. 3.5초 */
+  reload_belt: {
+    bus: 'sfx',
+    dur: 3.5,
+    gain: 0.45,
+    policy: RELOAD,
+    render: (c, out) => {
+      noise(c, out, { t: 0.2, dur: 0.06, gain: 0.35, filter: 'bandpass', f: 1400, q: 3 });
+      for (let i = 0; i < 9; i++) noise(c, out, { t: 0.9 + i * 0.09 + (i % 2) * 0.02, dur: 0.03, gain: 0.15, filter: 'bandpass', f: 3400, q: 4 });
+      noise(c, out, { t: 2.3, dur: 0.07, gain: 0.5, filter: 'bandpass', f: 1100, q: 3 }); // 덮개 닫힘
+      tone(c, out, { f: 160, t: 2.3, dur: 0.1, gain: 0.3 });
+      noise(c, out, { t: 2.95, dur: 0.12, gain: 0.3, filter: 'bandpass', f: 2200, f2: 1500, q: 3 });
+      noise(c, out, { t: 3.12, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2600, q: 3 });
+    },
+  },
+  /** 에너지 무기(레이저·펄스): 전지 배출 → 끼움 → 충전 상승음. 재생 배율로 장전 시간에 맞춘다 */
+  reload_cell: {
+    bus: 'sfx',
+    dur: 1.6,
+    gain: 0.4,
+    policy: RELOAD,
+    render: (c, out) => {
+      noise(c, out, { t: 0.15, dur: 0.18, gain: 0.2, filter: 'bandpass', f: 3000, f2: 900, q: 1.5 }); // 배출 쉭
+      tone(c, out, { f: 900, f2: 300, t: 0.15, dur: 0.18, gain: 0.08 });
+      noise(c, out, { t: 0.9, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 2000, q: 3 });
+      tone(c, out, { f: 300, f2: 1500, t: 1.0, dur: 0.45, gain: 0.12, attack: 0.05 }); // 충전
+      tone(c, out, { f: 1500, t: 1.45, dur: 0.1, gain: 0.12 });
+    },
+  },
+  /** 에너지 산탄총의 한 발 충전 */
+  reload_cell_shell: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.35,
+    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.03, gain: 0.25, filter: 'bandpass', f: 2200, q: 3 });
+      tone(c, out, { f: 600, f2: 1400, t: 0.02, dur: 0.12, gain: 0.1 });
+    },
+  },
+
+  // ─── 요격 공중전 (비행기 뱀서) ───
+  air_missile: {
+    bus: 'sfx',
+    dur: 0.45,
+    gain: 0.4,
+    policy: { maxVoices: 3, minInterval: 0.06, priority: 0 },
+    variants: 2,
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.4, gain: 0.45, filter: 'bandpass', f: 600 * vp(v), f2: 2600, q: 1.4, attack: 0.02 });
+      tone(c, out, { f: 210 * vp(v), f2: 110, dur: 0.12, gain: 0.35 });
+    },
+  },
+  air_cannon: {
+    bus: 'sfx',
+    dur: 0.18,
+    gain: 0.4,
+    policy: REPEAT,
+    variants: 3,
+    render: (c, out, v) => gunpowder(c, out, 0, { crack: 0.03, body: 0.06, thump: 0.05, low: 220, p: vp(v) }),
+  },
+  air_disruptor: {
+    bus: 'sfx',
+    dur: 0.35,
+    gain: 0.4,
+    policy: BUSY,
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 140, f2: 420, dur: 0.3, gain: 0.15, lp: 1800 });
+      noise(c, out, { dur: 0.3, gain: 0.3, filter: 'bandpass', f: 1200, f2: 3600, q: 2, crackle: 34 });
+    },
+  },
+  air_kill: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.5,
+    policy: { maxVoices: 4, minInterval: 0.04, priority: 0 },
+    variants: 3,
+    render: (c, out, v) => {
+      const sat = saturator(c, 2.5);
+      sat.connect(out);
+      noise(c, sat, { dur: 0.42, gain: 0.8, filter: 'lowpass', f: 2200 * vp(v), f2: 180 });
+      tone(c, out, { f: 130 * vp(v), f2: 40, dur: 0.3, gain: 0.6 });
+    },
+  },
+  craft_hit: {
+    bus: 'sfx',
+    dur: 0.35,
+    gain: 0.5,
+    policy: { maxVoices: 2, minInterval: 0.08, priority: 1 },
+    variants: 2,
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.1, gain: 0.4, filter: 'bandpass', f: 1200 * vp(v), q: 4 }); // 기체 외판 타격
+      tone(c, out, { f: 520 * vp(v), dur: 0.25, gain: 0.15 });
+      tone(c, out, { f: 1340 * vp(v), dur: 0.18, gain: 0.08 });
+    },
+  },
+  hull_warning: {
+    bus: 'sfx',
+    dur: 0.8,
+    gain: 0.45,
+    policy: CRITICAL,
+    render: (c, out) => {
+      for (let i = 0; i < 3; i++) tone(c, out, { type: 'square', f: 1050, t: i * 0.22, dur: 0.12, gain: 0.16, lp: 3000 });
+    },
+  },
+  stage_change: {
+    bus: 'sfx',
+    dur: 0.9,
+    gain: 0.45,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.06, gain: 0.3, filter: 'bandpass', f: 1800 });
+      tone(c, out, { type: 'sawtooth', f: 180, f2: 720, t: 0.08, dur: 0.7, gain: 0.14, lp: 2000, attack: 0.1 });
+    },
+  },
+  swarm_warning: {
+    bus: 'sfx',
+    dur: 0.9,
+    gain: 0.45,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      for (let i = 0; i < 2; i++) {
+        tone(c, out, { type: 'square', f: 330, t: i * 0.4, dur: 0.18, gain: 0.16, lp: 1600 });
+        tone(c, out, { type: 'square', f: 311, t: i * 0.4 + 0.19, dur: 0.18, gain: 0.16, lp: 1600 });
+      }
+    },
+  },
+  shield_block: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.06, priority: 0 },
+    render: (c, out) => {
+      tone(c, out, { f: 1800, dur: 0.15, gain: 0.15 });
+      tone(c, out, { f: 2700, dur: 0.08, gain: 0.08 });
+    },
+  },
+  mine_armed: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.35,
+    policy: NORMAL,
+    render: (c, out) => {
+      tone(c, out, { f: 2000, dur: 0.05, gain: 0.12 });
+      tone(c, out, { f: 2000, t: 0.12, dur: 0.05, gain: 0.12 });
+    },
+  },
+  module_use: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.4,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.02, gain: 0.25, filter: 'highpass', f: 3000 });
+      tone(c, out, { f: 400, f2: 1600, t: 0.02, dur: 0.3, gain: 0.12, attack: 0.03 });
+    },
+  },
+  chaff: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.4,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.1, gain: 0.35, filter: 'lowpass', f: 1500 }); // 발사 퍽
+      noise(c, out, { t: 0.05, dur: 0.4, gain: 0.15, filter: 'highpass', f: 5000, crackle: 40 }); // 흩어지는 은박
     },
   },
 
