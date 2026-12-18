@@ -720,6 +720,53 @@ export function drawTierRound(ctx: Ctx, r: number, tier: WeaponTier): void {
   }
 }
 
+/** 수류탄 (+x 방향, 원점 중심): 짙은 올리브 몸통, 안전손잡이, 점멸등(blink) */
+export function drawGrenade(ctx: Ctx, r: number, blink: boolean): void {
+  ctx.fillStyle = '#2f3a1a';
+  ellipse(ctx, 0, 0, r * 1.0, r * 0.82);
+  ctx.fill();
+  ctx.fillStyle = '#5d6b34';
+  ellipse(ctx, -r * 0.08, -r * 0.08, r * 0.82, r * 0.64);
+  ctx.fill();
+  ctx.fillStyle = '#c9d1a0';
+  ctx.fillRect(-r * 0.5, -r * 0.42, r * 0.3, r * 0.18);
+  ctx.fillStyle = '#1a1a14';
+  ctx.fillRect(r * 0.7, -r * 0.22, r * 0.5, r * 0.44); // 뇌관 머리
+  ctx.fillStyle = blink ? '#ff4a3a' : '#2f3a1a';
+  ctx.fillRect(r * 0.85, -r * 0.12, r * 0.22, r * 0.24);
+}
+
+/** 로켓 (+x 방향): 흰 탄체, 날개, 꼬리 불꽃(flicker 로 길이 변화) */
+export function drawRocket(ctx: Ctx, r: number, flicker: boolean): void {
+  const f = flicker ? 1.35 : 1;
+  ctx.fillStyle = '#ff8a3a';
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.1, -r * 0.34);
+  ctx.lineTo(-r * (1.1 + 1.3 * f), 0);
+  ctx.lineTo(-r * 1.1, r * 0.34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffe08a';
+  ctx.fillRect(-r * (1.1 + 0.5 * f), -r * 0.14, r * 0.5 * f, r * 0.28);
+  ctx.fillStyle = '#7a828c';
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.1, -r * 0.7);
+  ctx.lineTo(-r * 0.5, -r * 0.3);
+  ctx.lineTo(-r * 0.5, r * 0.3);
+  ctx.lineTo(-r * 1.1, r * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#d8dde4';
+  ctx.fillRect(-r * 1.0, -r * 0.3, r * 1.7, r * 0.6);
+  ctx.fillStyle = '#3a4048';
+  ctx.beginPath();
+  ctx.moveTo(r * 0.7, -r * 0.3);
+  ctx.lineTo(r * 1.25, 0);
+  ctx.lineTo(r * 0.7, r * 0.3);
+  ctx.closePath();
+  ctx.fill();
+}
+
 /** 정수 시드 → 결정적 해시 (배경 장식 배치용) */
 export function hash2(a: number, b: number): number {
   let h = Math.imul(a, 374761393) + Math.imul(b, 668265263);

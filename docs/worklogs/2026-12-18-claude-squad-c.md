@@ -144,6 +144,23 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - ![초상](img/2026-12-18-squad-c/cartoon-portrait-assault.png)
 - 타이틀 화면과 지휘소(상황판)는 command-center 세션 범위라 손대지 않았다.
 
+### 분대 시뮬레이션 연결 후 연출 (A 5d27e64 이후)
+
+- **탄 그림**
+  - 수류탄: 올리브색 몸통에 점멸등이 있고, 날아가며 구른다.
+  - 로켓: 흰 탄체와 날개, 깜박이는 꼬리 불꽃.
+  - 둘 다 16방향 × 2프레임으로 미리 굽고(`ORDNANCE_SPRITE`), 나머지 탄은 단계별 탄을 그대로 쓴다.
+- **이벤트 연출**
+  - `explosion`: 주황 충격 고리, 불꽃·연기 파편, 그을음 자국, 화면 흔들림.
+  - `squadHeal`: 녹색 고리와 녹색 픽셀 십자 6개가 떠오른다.
+  - `soldierFired`(로켓): 발사 방향 뒤로 후폭풍 연기. 다른 무기의 총구 섬광은 이미 `firing` 표시로 나온다.
+  - `soldierDowned`·`soldierKilled`: 화면 흔들림과 붉은 피격 번쩍임을 넣었다. 전사 쪽이 더 강하다.
+- **전사자 표시**
+  - `SoldierLife`에 `dead`를 추가했다.
+  - 핏자국 위에 빛바랜(투명도 0.5) 누운 몸을 그리고, 그 위에 인식표를 단다. 아래에는 "이름 · 전사"를 쓴다. HP 막대는 없다.
+  - A의 `squadDrawStates`가 전사자를 빼지 않고 넘기기만 하면 표시된다.
+- 스크린샷: ![폭발물·치유·전사](img/2026-12-18-squad-c/fx-ordnance.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

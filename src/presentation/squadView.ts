@@ -17,8 +17,11 @@ import type { ClassId, WeaponTier } from '../squad/contract';
 import { weaponMuzzle } from './shapes';
 import type { Grid, SpriteBank } from './sprites';
 
-/** 런 안 대원 상태 (표시용). active = 싸우는 중, downed = 쓰러짐, carried = 업힘, extracted = 탈출 완료(그리지 않음) */
-export type SoldierLife = 'active' | 'downed' | 'carried' | 'extracted';
+/**
+ * 런 안 대원 상태 (표시용). active = 싸우는 중, downed = 쓰러짐, carried = 업힘,
+ * dead = 전사(빛바랜 시신 + 인식표), extracted = 탈출 완료(그리지 않음)
+ */
+export type SoldierLife = 'active' | 'downed' | 'carried' | 'dead' | 'extracted';
 
 export interface SoldierDrawState {
   id: string;
@@ -116,8 +119,8 @@ function drawFallbackSoldier(ctx: CanvasRenderingContext2D, s: SoldierDrawState,
 /** 바닥 층: 쓰러진 대원의 핏자국(출혈 진행에 따라 커짐), 활동 중 대원의 발밑 고리 */
 export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly SoldierDrawState[]): void {
   for (const s of members) {
-    if (s.life === 'downed') {
-      const k = s.bleedMax > 0 ? 1 - s.bleedLeft / s.bleedMax : 1;
+    if (s.life === 'downed' || s.life === 'dead') {
+      const k = s.life === 'dead' || s.bleedMax <= 0 ? 1 : 1 - s.bleedLeft / s.bleedMax;
       const r = 6 + k * 10;
       ctx.fillStyle = 'rgba(92, 20, 30, 0.75)';
       const x = snap(s.x + 2);
@@ -147,7 +150,16 @@ export function drawSquadBodies(
   members: readonly SoldierDrawState[],
   time: number,
 ): void {
-  // 쓰러진 몸 먼저 (서 있는 대원보다 아래)
+  // 전사자: 빛바랜 누운 몸 (가장 아래)
+  for (const s of members) {
+    if (s.life !== 'dead') continue;
+    const sheet = bank?.soldiers?.[s.classId];
+    ctx.globalAlpha = 0.5;
+    if (sheet) drawLying(ctx, sheet, s.x, s.y + 4, s.radius / SHEET_RADIUS, (hashId(s.id) & 1) === 0);
+    else drawFallbackSoldier(ctx, s, true);
+    ctx.globalAlpha = 1;
+  }
+  // 쓰러진 몸 (서 있는 대원보다 아래)
   for (const s of members) {
     if (s.life !== 'downed') continue;
     const sheet = (s.hitFlash ? bank?.soldiersFlash : bank?.soldiers)?.[s.classId];
@@ -236,6 +248,9 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
       }
     } else if (s.life === 'downed') {
       drawBleed(ctx, s, s.x, s.y + 4, time, f.bleedRing);
+    } else if (s.life === 'dead') {
+      drawDogTag(ctx, s.x, s.y - 14);
+      label(ctx, `${s.name} · 전사`, s.x, s.y + 20, 'rgba(200, 200, 200, 0.75)', 10);
     } else if (s.life === 'carried') {
       const carrier = members.find((m) => m.id === s.carrierId);
       if (carrier) {
@@ -244,6 +259,22 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
       }
     }
   }
+}
+
+/** 인식표: 사슬에 달린 작은 은색 판 (전사 표식) */
+function drawDogTag(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  const x = snap(cx);
+  const y = snap(cy);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(x - PX * 3, y - PX * 2, PX * 6, PX * 6);
+  ctx.fillStyle = '#9aa3ae';
+  ctx.fillRect(x - PX * 2, y - PX * 3, PX, PX);
+  ctx.fillRect(x + PX, y - PX * 3, PX, PX);
+  ctx.fillStyle = '#c9ced6';
+  ctx.fillRect(x - PX * 2, y - PX, PX * 4, PX * 4);
+  ctx.fillStyle = '#5b636e';
+  ctx.fillRect(x - PX, y, PX * 2, PX);
+  ctx.fillRect(x - PX, y + PX * 2, PX * 2, PX);
 }
 
 function drawHpBar(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {

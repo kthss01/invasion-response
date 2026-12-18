@@ -1,7 +1,7 @@
 // 개발·E2E 전용: 분대 그래픽 미리보기용 표시 상태 (분대 시뮬레이션 연결 전 확인용). 검증 훅에서만 불러온다.
 import type { SoldierDrawState } from './squadView';
 
-/** (cx, cy) 주위에 병과 5종·무기 단계 3개·쓰러짐(출혈·위급·안정)·업기를 모두 담은 분대 */
+/** (cx, cy) 주위에 병과 5종·무기 단계 3개·쓰러짐(출혈·위급·안정)·업기·전사를 모두 담은 분대 */
 export function buildSquadPreview(cx: number, cy: number): SoldierDrawState[] {
   const base = {
     radius: 14,
@@ -29,5 +29,6 @@ export function buildSquadPreview(cx: number, cy: number): SoldierDrawState[] {
     { ...base, id: 'p6', name: '오세린', classId: 'rookie', tier: 'conventional', x: cx - 150, y: cy + 10, life: 'downed', hp: 0, bleedLeft: 31, moving: false },
     { ...base, id: 'p7', name: '배준호', classId: 'assault', tier: 'pulse', x: cx + 150, y: cy - 10, life: 'downed', hp: 0, bleedLeft: 7, moving: false },
     { ...base, id: 'p8', name: '임가온', classId: 'sniper', tier: 'laser', x: cx + 10, y: cy + 130, life: 'downed', hp: 0, bleedLeft: 18, stabilized: true, moving: false },
+    { ...base, id: 'p9', name: '문태경', classId: 'heavy', tier: 'conventional', x: cx - 130, y: cy - 110, life: 'dead', hp: 0, moving: false },
   ];
 }

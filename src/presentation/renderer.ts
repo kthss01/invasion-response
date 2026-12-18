@@ -4,10 +4,10 @@
 // 그림은 미리 구운 픽셀 스프라이트·승인된 이미지(sprites.ts)를 drawImage 로 그리고, 준비에 실패했거나
 // 꺼져 있으면 같은 실루엣을 직접 그리는 도형 경로(shapes.ts)로 폴백한다. 표시 위치는 판정 좌표를 그대로 쓴다.
 import { COLORS } from '../content/content';
-import { AGENT_SHEET, AGENT_SPRITE, ALIEN_SPRITES, GROUND, PIXEL, type AlienKind } from '../content/visuals';
+import { AGENT_SHEET, AGENT_SPRITE, ALIEN_SPRITES, BLAST_FX, GROUND, PIXEL, type AlienKind } from '../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
-import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGroundTile, drawSample, drawTierRound, hash2 } from './shapes';
+import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGrenade, drawGroundTile, drawRocket, drawSample, drawTierRound, hash2 } from './shapes';
 import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
@@ -33,6 +33,17 @@ interface Ring {
   radius: number;
   life: number;
   maxLife: number;
+  /** 'r, g, b' (없으면 충격파 하늘색) */
+  rgb?: string;
+}
+
+/** 지원병 치유: 녹색 십자가 위로 떠오른다 */
+interface Heal {
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  seed: number;
 }
 
 interface FloatText {
@@ -76,6 +87,9 @@ const MAX_SPARKS = 90;
 const STAIN_LIFE = 6;
 const SPARK_LIFE = 0.14;
 const BURST_LIFE = 0.32;
+const MAX_RINGS = 40;
+const MAX_HEALS = 16;
+const HEAL_LIFE = 0.8;
 /** 연출 픽셀 크기(월드 단위) — 스프라이트 아트 픽셀과 같게 맞춰 연출도 픽셀로 보이게 한다 */
 const PX = PIXEL.wuPerPx;
 /** 화면 숫자·문구용 고정폭 글꼴 (단말기 톤) */
@@ -89,6 +103,7 @@ function snap(v: number): number {
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private rings: Ring[] = [];
+  private heals: Heal[] = [];
   private texts: FloatText[] = [];
   private stains: Stain[] = [];
   private sparks: Spark[] = [];
@@ -194,6 +209,7 @@ export class Renderer {
 
   reset(): void {
     this.rings.length = 0;
+    this.heals.length = 0;
     this.texts.length = 0;
     this.bursts.length = 0;
     this.stains.length = 0;
@@ -258,6 +274,57 @@ export class Renderer {
         case 'bossDash':
           this.shake = Math.max(this.shake, 0.12);
           break;
+        case 'explosion': {
+          // 로켓·수류탄 폭발: 주황 충격 고리 + 불꽃 파편 + 그을음 자국 + 화면 흔들림
+          if (this.rings.length < MAX_RINGS) {
+            this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.3, maxLife: 0.3, rgb: BLAST_FX.ring });
+          }
+          if (this.bursts.length + 2 <= MAX_BURSTS) {
+            const seed = (ev.x * 0.37 + ev.y * 0.11) % (Math.PI * 2);
+            this.bursts.push({ x: ev.x, y: ev.y, color: BLAST_FX.fire, life: BURST_LIFE, size: ev.radius * 0.7, seed });
+            this.bursts.push({ x: ev.x, y: ev.y, color: BLAST_FX.smoke, life: BURST_LIFE, size: ev.radius * 0.45, seed: seed + 0.4 });
+          }
+          if (this.stains.length >= MAX_STAINS) this.stains.shift();
+          this.stains.push({
+            x: ev.x,
+            y: ev.y,
+            color: BLAST_FX.scorch,
+            life: STAIN_LIFE,
+            size: ev.radius * 0.45,
+            seed: Math.floor(Math.abs(ev.x * 5.1 + ev.y * 2.3)),
+          });
+          this.shake = Math.max(this.shake, 0.14);
+          break;
+        }
+        case 'squadHeal':
+          if (this.heals.length < MAX_HEALS) {
+            this.heals.push({ x: ev.x, y: ev.y, radius: ev.radius, life: HEAL_LIFE, seed: (ev.x * 0.21 + ev.y * 0.17) % 6.28 });
+          }
+          if (this.rings.length < MAX_RINGS) {
+            this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.4, maxLife: 0.4, rgb: BLAST_FX.heal });
+          }
+          break;
+        case 'soldierFired':
+          // 로켓 후폭풍: 발사 방향 뒤로 회색 연기
+          if (ev.kind === 'rocket' && this.bursts.length < MAX_BURSTS) {
+            this.bursts.push({
+              x: ev.x - ev.dirX * 16,
+              y: ev.y - ev.dirY * 16,
+              color: BLAST_FX.smoke,
+              life: BURST_LIFE,
+              size: 14,
+              seed: Math.atan2(-ev.dirY, -ev.dirX),
+            });
+          }
+          break;
+        case 'soldierDowned':
+          this.shake = Math.max(this.shake, 0.16);
+          this.hurtFlash = Math.max(this.hurtFlash, 0.3);
+          break;
+        case 'soldierKilled':
+          this.shake = Math.max(this.shake, 0.24);
+          this.hurtFlash = Math.max(this.hurtFlash, 0.45);
+          break;
         default:
           break;
       }
@@ -267,6 +334,8 @@ export class Renderer {
   /** 연출 효과의 시간 진행 (일시정지 중에는 호출하지 않는다) */
   updateEffects(dt: number): void {
     for (const r of this.rings) r.life -= dt;
+    for (const h of this.heals) h.life -= dt;
+    if (this.heals.length > 0) this.heals = this.heals.filter((h) => h.life > 0);
     for (const t of this.texts) {
       t.life -= dt;
       t.y -= 30 * dt;
@@ -336,6 +405,7 @@ export class Renderer {
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       this.drawBursts();
+      if (this.heals.length > 0) this.drawHeals();
       this.drawSparks();
       if (this.squad) drawSquadOverlay(ctx, this.squad, at);
       this.drawTexts();
@@ -509,7 +579,27 @@ export class Renderer {
     const ctx = this.ctx;
     // 시작 무기(재래식 소총)는 재래식 예광탄. 분대 탄에 단계(tier)가 붙으면 그 단계 탄을 그린다.
     const rounds = this.set?.rounds;
+    const ord = this.set?.ordnance;
     for (const pr of state.projectiles) {
+      // 수류탄(점멸)·로켓(불꽃 깜박임): 폭발물 스프라이트
+      if (pr.kind === 'grenade' || pr.kind === 'rocket') {
+        const angle = Math.atan2(pr.vy, pr.vx);
+        const frame = Math.floor(state.time * (pr.kind === 'grenade' ? 6 : 16)) % 2;
+        const g = ord?.[pr.kind];
+        if (g) {
+          // 수류탄은 날아가며 구른다
+          const a = pr.kind === 'grenade' ? angle + state.time * 9 : angle;
+          this.cellAt(g, frame, dirIndex(a, g.rows), pr.x, pr.y, Math.max(1, pr.radius / g.baseRadius));
+        } else {
+          ctx.save();
+          ctx.translate(pr.x, pr.y);
+          ctx.rotate(angle);
+          if (pr.kind === 'grenade') drawGrenade(ctx, Math.max(6, pr.radius), frame === 1);
+          else drawRocket(ctx, Math.max(6, pr.radius), frame === 1);
+          ctx.restore();
+        }
+        continue;
+      }
       const tier = (pr as { tier?: WeaponTier }).tier ?? 'conventional';
       const round = rounds?.[tier];
       const angle = Math.atan2(pr.vy, pr.vx);
@@ -557,16 +647,17 @@ export class Renderer {
     const ctx = this.ctx;
     for (const r of this.rings) {
       const t = 1 - r.life / r.maxLife;
-      ctx.strokeStyle = `rgba(127, 208, 255, ${0.8 * (1 - t)})`;
+      const rgb = r.rgb ?? '127, 208, 255';
+      ctx.strokeStyle = `rgba(${rgb}, ${0.8 * (1 - t)})`;
       ctx.lineWidth = 6 * (1 - t) + 1;
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.radius * (0.4 + 0.6 * t), 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = `rgba(127, 208, 255, ${0.12 * (1 - t)})`;
+      ctx.fillStyle = `rgba(${rgb}, ${0.12 * (1 - t)})`;
       ctx.fill();
       // 뒤따르는 두 번째 파면
       ctx.lineWidth = 2;
-      ctx.strokeStyle = `rgba(200, 240, 255, ${0.5 * (1 - t)})`;
+      ctx.strokeStyle = r.rgb ? `rgba(255, 255, 255, ${0.4 * (1 - t)})` : `rgba(200, 240, 255, ${0.5 * (1 - t)})`;
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.radius * (0.25 + 0.55 * t), 0, Math.PI * 2);
       ctx.stroke();
@@ -651,6 +742,28 @@ export class Renderer {
   }
 
   /** 처치 연출: 픽셀 고리 + 사방으로 튀는 체액 조각 (아트 픽셀 격자에 맞춤) */
+  /** 치유: 녹색 픽셀 십자 6개가 반경 안에서 떠오르며 사라진다 */
+  private drawHeals(): void {
+    const ctx = this.ctx;
+    for (const h of this.heals) {
+      const t = 1 - h.life / HEAL_LIFE;
+      ctx.globalAlpha = 1 - t * t;
+      for (let k = 0; k < 6; k++) {
+        const a = h.seed + k * 1.047;
+        const d = h.radius * (0.25 + 0.12 * (k % 3));
+        const x = snap(h.x + Math.cos(a) * d);
+        const y = snap(h.y + Math.sin(a) * d * 0.7 - t * 22);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x - PX * 2, y - PX, PX * 4, PX * 2);
+        ctx.fillRect(x - PX, y - PX * 2, PX * 2, PX * 4);
+        ctx.fillStyle = '#6cf08a';
+        ctx.fillRect(x - PX * 1.5, y - PX / 2, PX * 3, PX);
+        ctx.fillRect(x - PX / 2, y - PX * 1.5, PX, PX * 3);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private drawBursts(): void {
     const ctx = this.ctx;
     for (const b of this.bursts) {
