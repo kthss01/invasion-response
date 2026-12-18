@@ -1,6 +1,7 @@
 // 디브리핑(작전 보고) 화면: 런 결과(MissionReport)와 작전 전·후 명단을 묶어 대원별 이번 작전 기록을 보여준다.
 // 처치 수, 명중률(명중 / 사격), 쓰러진 횟수, 받은 피해, 복귀·부상·전사, 진급(계급 상승·병과 배정).
 // buildDebrief 는 순수 함수(테스트 대상), renderDebrief 는 "보기 → DOM" 순수 렌더, DebriefScreen 은 표시·키 입력만 맡는다.
+import { audio } from '../../audio';
 import { CLASS_NAMES, MATERIAL_NAMES, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
 import type {
   ClassId,
@@ -248,6 +249,7 @@ export class DebriefScreen {
     this.onDone = onDone;
     this.root.replaceChildren(renderDebrief(view, () => this.finish(), this.options));
     this.root.classList.remove('hidden');
+    audio.debrief(view.totals); // 전사 추모·진급음 (src/audio)
     document.addEventListener('keydown', this.onKey);
     this.root.querySelector<HTMLButtonElement>('.debrief-continue')?.focus();
   }
