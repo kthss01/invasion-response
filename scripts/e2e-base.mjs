@@ -85,6 +85,24 @@ check('HUD 확보 전리품 (5종 표시, 경험치 막대 숨김, 현장 수)',
 await shot('0-squad');
 await page.evaluate(() => window.__sl.lootPreview(false));
 check('전리품 표시를 끄면 경험치 막대 복귀', await page.evaluate(() => !document.querySelector('.bar.xp').classList.contains('hidden') && document.querySelector('.loot-strip').classList.contains('hidden')));
+
+// 일시정지 메뉴 "철수" (X 키와 같음): 후송 지점을 열고 재개, HUD 는 제한 시간 대신 후송 안내
+const abortBefore = await page.evaluate(() => {
+  const b = document.querySelector('.abort-btn');
+  return { visible: !!b && b.offsetParent !== null, disabled: b?.disabled };
+});
+check('일시정지 메뉴 철수 버튼 (활성)', abortBefore.visible && abortBefore.disabled === false, JSON.stringify(abortBefore));
+await page.locator('.abort-btn').click();
+await page.waitForTimeout(200);
+const abortAfter = await page.evaluate(() => ({
+  requested: window.__sl.app.state.abortRequested,
+  extraction: !!window.__sl.app.state.extraction,
+  sub: document.querySelector('.timer .sub').textContent,
+  extractCls: document.querySelector('.timer .sub').classList.contains('extract'),
+}));
+check('철수 → 후송 지점 열림·재개·HUD "철수 중"', abortAfter.requested && abortAfter.extraction && abortAfter.sub.startsWith('철수 중') && abortAfter.extractCls, JSON.stringify(abortAfter));
+await page.evaluate(() => window.__sl.app.pause());
+check('철수 뒤 철수 버튼 비활성', await page.evaluate(() => document.querySelector('.abort-btn').disabled));
 await page.evaluate(() => window.__sl.baseMock());
 await page.waitForSelector('.base-screen:not(.hidden)');
 

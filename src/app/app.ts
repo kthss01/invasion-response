@@ -68,6 +68,7 @@ export class App {
       onPause: () => this.pause(),
       onChoose: (i) => this.choose(i),
       onCampaign: () => this.toChapters(),
+      onAbort: () => this.requestAbort(),
     });
     this.campaign = new CampaignUi(uiRoot, {
       onPick: (c) => this.toBriefing(c),

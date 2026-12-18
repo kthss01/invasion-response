@@ -12,6 +12,7 @@ import {
   isWeapon,
 } from '../content/content';
 import type { RunState } from '../simulation/state';
+import { objectiveAchieved } from '../simulation/objectives';
 import { LOOT_KINDS, type LootKind } from '../content/visuals';
 import { LOOT_NAMES } from '../content/content';
 import { lootIcon, type LootHudView } from './lootView';
@@ -25,6 +26,8 @@ export interface UiCallbacks {
   onChoose(index: number): void;
   onPause(): void;
   onCampaign?(): void; // 작전 선택 화면 (campaignUi.ts)
+  /** 철수 요청 (일시정지 메뉴 "철수" 버튼, X 키와 같음). 없으면 버튼을 숨긴다 */
+  onAbort?(): void;
 }
 
 export type ScreenId = 'title' | 'levelup' | 'pause' | 'result' | null;
@@ -61,6 +64,8 @@ export class Ui {
   private lootField: HTMLElement;
   private lootEmpty: HTMLElement;
   private lootKey = '';
+  private abortBtn!: HTMLButtonElement;
+  private abortNote!: HTMLParagraphElement;
   private timerMain: HTMLSpanElement;
   private timerSub: HTMLSpanElement;
   private killsText: HTMLDivElement;
@@ -173,8 +178,15 @@ export class Ui {
     const pTitleBtn = el('button', undefined, '타이틀로');
     pTitleBtn.addEventListener('click', () => this.cb.onTitle());
     const pb = el('div', 'buttons');
-    pb.append(resumeBtn, pTitleBtn);
-    pp.append(el('h2', undefined, '일시정지'), el('p', 'subtitle', '타이틀로 나가면 이번 임무 기록은 사라집니다.'), pb);
+    pb.append(resumeBtn);
+    // 철수: 후송 지점을 열고 작전을 이어 간다. 탈출한 대원과 확보 전리품만 귀환, 작전은 실패(철수)로 기록
+    this.abortBtn = el('button', 'abort-btn danger', '철수 (X)');
+    this.abortBtn.addEventListener('click', () => this.cb.onAbort?.());
+    this.abortBtn.classList.toggle('hidden', !cb.onAbort);
+    pb.append(this.abortBtn, pTitleBtn);
+    this.abortNote = el('p', 'subtitle abort-note', '철수: 후송 지점이 열린다. 탈출한 대원과 확보한 전리품만 귀환하고, 작전은 철수로 기록된다.');
+    this.abortNote.classList.toggle('hidden', !cb.onAbort);
+    pp.append(el('h2', undefined, '일시정지'), el('p', 'subtitle', '타이틀로 나가면 이번 임무 기록은 사라집니다.'), this.abortNote, pb);
     pause.append(pp);
 
     // ---------- 결과 ----------
@@ -287,10 +299,23 @@ export class Ui {
 
     const run = state.balance.run;
     setText(this.timerMain, formatTime(state.time));
-    if (state.chapter.boss.enabled && state.time < run.bossTime) {
+    // 목표 달성 뒤에는 제한 시간이 없다: 후송 지점까지 가기만 하면 된다
+    const achieved = objectiveAchieved(state);
+    this.timerSub.classList.toggle('extract', achieved || state.abortRequested);
+    if (achieved) {
+      setText(this.timerSub, '목표 달성 · 후송 지점으로 이동');
+    } else if (state.abortRequested) {
+      setText(this.timerSub, `철수 중 · 후송 지점으로 (제한 ${formatTime(run.timeLimit - state.time)})`);
+    } else if (state.chapter.boss.enabled && state.time < run.bossTime) {
       setText(this.timerSub, `${ENEMY_NAMES.boss} 출현까지 ${formatTime(run.bossTime - state.time)}`);
     } else {
       setText(this.timerSub, `제한 시간 ${formatTime(run.timeLimit - state.time)}`);
+    }
+    // 이미 철수 중이거나 목표를 달성해 후송 지점이 열렸으면 철수 버튼은 의미가 없다
+    const abortDone = state.abortRequested || achieved || state.outcome !== null;
+    if (this.abortBtn.disabled !== abortDone) {
+      this.abortBtn.disabled = abortDone;
+      this.abortBtn.title = abortDone ? '이미 후송 지점이 열렸습니다' : '';
     }
     setText(this.killsText, `처치 ${state.kills}`);
 

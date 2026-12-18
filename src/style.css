@@ -508,6 +508,27 @@ button.primary:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* 목표 달성·철수 뒤: 후송 지점 안내 (제한 시간 대신) */
+.timer .sub.extract {
+  color: var(--extract, #6cf08a);
+  font-weight: 700;
+}
+
+/* 일시정지 메뉴 철수 버튼 */
+button.abort-btn {
+  border-color: #c2473a;
+  color: #ffb0a6;
+}
+
+button.abort-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.abort-note {
+  font-size: 12px;
+}
+
 .timer .sub {
   display: block;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
