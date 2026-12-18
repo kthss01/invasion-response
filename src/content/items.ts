@@ -120,7 +120,7 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 20 }, unlock: 'craft:reflex_stim', effect: { uses: 1 },
   },
   {
-    id: 'carapace_plate', slot: 'item', name: '갑각 보강판', description: '최대 HP +15',
+    id: 'carapace_plate', slot: 'item', name: '갑주 보강판', description: '최대 HP +15',
     craftCost: { sample: 10, alloy: 10 }, unlock: 'craft:carapace_plate', effect: { maxHp: 15 },
   },
   {

@@ -46,7 +46,7 @@ describe('개량 공방 과제 (campaignMods.foundry, 시뮬레이션 적용분)
     expect(runWith({ foundry: ['foundry:rocket-plus'] }, heavy).squad[0].mods.rocketRadiusMul).toBeCloseTo(BALANCE.foundrySim.rocketRadiusMul);
   });
 
-  it('산성 중화 코팅: 받는 원거리 피해 −15%, 근접 피해는 그대로', () => {
+  it('플라스마 분산 코팅: 받는 원거리 피해 −15%, 근접 피해는 그대로', () => {
     const s = runWith({ foundry: ['foundry:acid-coating'] });
     const m = s.squad[0];
     damageSoldier(s, m, 100, true);

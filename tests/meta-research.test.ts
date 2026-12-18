@@ -55,7 +55,7 @@ describe('연구 속도와 필요 연구량', () => {
     expect(requiredRp(c, laser)).toBe(15); // 하한 25%
   });
 
-  it('다른 연구 보정: 침공 지휘체 해부 → 추락선 잔해 분석 −20%, 근원 좌표 계산은 보정이 곱으로 겹친다', () => {
+  it('다른 연구 보정: 선봉 돌파체 해부 → 추락선 잔해 분석 −20%, 근원 좌표 계산은 보정이 곱으로 겹친다', () => {
     const c = base();
     expect(requiredRp(c, def('story:wreck-analysis'))).toBe(40);
     c.research.done.push('autopsy:invasion_leader');

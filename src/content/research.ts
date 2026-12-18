@@ -87,12 +87,12 @@ export interface EnemyResearchDef {
 
 export const ENEMY_RESEARCH: readonly EnemyResearchDef[] = [
   // 표시명 "외계 생체 기초": 격리 수용실을 열고 제압 충격기 연구의 선행이 된다 (G2 조건)
-  { id: 'chaser', name: '군집체', capturable: false, armed: false, autopsy: { rp: 20, name: '외계 생체 기초', unlocks: ['facility:containment'] } },
-  { id: 'runner', name: '도약체', capturable: false, armed: false, autopsy: { rp: 20, unlocks: ['craft:reflex_stim'] } },
-  { id: 'brute', name: '갑각체', capturable: false, armed: false, autopsy: { rp: 25, unlocks: ['craft:carapace_plate'] } },
-  { id: 'invasion_leader', name: '침공 지휘체', capturable: false, armed: false, autopsy: { rp: 30, unlocks: ['part:mod-track'] } },
+  { id: 'chaser', name: '잿빛 척후체', capturable: false, armed: false, autopsy: { rp: 20, name: '외계 생체 기초', unlocks: ['facility:containment'] } },
+  { id: 'runner', name: '추진 척후체', capturable: false, armed: false, autopsy: { rp: 20, unlocks: ['craft:reflex_stim'] } },
+  { id: 'brute', name: '갑주 돌격체', capturable: false, armed: false, autopsy: { rp: 25, unlocks: ['craft:carapace_plate'] } },
+  { id: 'invasion_leader', name: '선봉 돌파체', capturable: false, armed: false, autopsy: { rp: 30, unlocks: ['part:mod-track'] } },
   {
-    id: 'spitter', name: '산성 사격체', capturable: true, armed: true,
+    id: 'spitter', name: '잿빛 사수', capturable: true, armed: true,
     autopsy: { rp: 25, unlocks: ['foundry:acid-coating', 'part:mod-dodge'] },
     interrogation: { rp: 30, credit: 'armor', unlocks: [] },
   },
@@ -258,7 +258,7 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
   {
     id: 'armor:alloy', name: '외계 합금 장갑', kind: 'analysis', description: '외계 합금 장갑 제작',
     prereqs: ['analysis:alloy', 'autopsy:brute'], cost: { alloy: 20 }, baseRp: 50, creditTags: ['armor'], unlocks: ['craft:armor_alloy'],
-    report: ['갑각체의 껍질 구조를 본떠 합금판을 겹쳤다. 무겁지만 버틴다.'],
+    report: ['갑주 돌격체의 장갑 구조를 본떠 합금판을 겹쳤다. 무겁지만 버틴다.'],
   },
   {
     id: 'analysis:core', name: '핵심 부품 분석', kind: 'analysis', description: '외계 동력 핵심 부품의 원리',

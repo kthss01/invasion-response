@@ -75,7 +75,7 @@ describe('디브리핑 보기 (작전 보고 + 명단 → 대원별 기록)', ()
 
   it('재료 키 표시명', () => {
     expect(itemName('fragment')).toBe('무기 파편');
-    expect(itemName('specimen:chaser')).toBe('군집체 유해');
+    expect(itemName('specimen:chaser')).toBe('잿빛 척후체 유해');
     expect(itemName('craft:ufo-power')).toBe('비행체 동력 장치');
     expect(itemName('unknown-key')).toBe('unknown-key');
   });

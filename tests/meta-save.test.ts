@@ -255,7 +255,7 @@ describe('저장 형식', () => {
       'research:research_gone': 1,
       'credit:psi': 1,
       'store:specimen:origin': 1, // 근원체는 유해가 없다
-      'store:captive:chaser': 1, // 군집체는 생포할 수 없다
+      'store:captive:chaser': 1, // 잿빛 척후체는 생포할 수 없다
       'store:specimen:ghost': 2,
     });
     expect(r.campaign.day).toBe(21);

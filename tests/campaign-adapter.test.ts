@@ -139,7 +139,7 @@ describe('화면 행동 → 메타 규칙', () => {
           { kind: 'excavated', floor: 1, col: 5, day: 3 },
         ],
       }),
-    ).toEqual(['완공: 연구동', expect.stringMatching(/^연구 완료: .*군집체/), '개량 완료: 정밀 회수 기법']);
+    ).toEqual(['완공: 연구동', expect.stringMatching(/^연구 완료: .*잿빛 척후체/), '개량 완료: 정밀 회수 기법']);
   });
 
   it('비용 나누기: 기본 3종과 그 밖의 재료', () => {

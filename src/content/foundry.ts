@@ -87,7 +87,8 @@ export const FOUNDRY_PROJECTS: readonly FoundryProjectDef[] = [
     prereq: 'autopsy:unfolder', cost: { fragment: 20, alloy: 10 }, minEngineers: 12, baseDays: 8, creditTags: [], effect: {}, appliedBy: 'sim',
   },
   {
-    id: 'foundry:acid-coating', name: '산성 중화 코팅', description: '받는 원거리 피해 −15%.',
+    id: 'foundry:acid-coating', name: '플라스마 분산 코팅', // ID 는 저장 호환을 위해 유지 (결정 32)
+    description: '받는 원거리 피해 −15%.',
     prereq: 'autopsy:spitter', cost: { alloy: 20 }, minEngineers: 10, baseDays: 7, creditTags: ['armor'], effect: {}, appliedBy: 'sim',
   },
   {

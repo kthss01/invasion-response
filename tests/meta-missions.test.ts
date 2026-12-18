@@ -133,7 +133,7 @@ describe('작전 결과 반영', () => {
     expect(s.xp).toBe(xp);
     expect(s.rank).toBe(xp >= RANK_XP[1] ? 1 : 0);
     expect(r.debrief.promotions.some((p) => p.soldierId === a)).toBe(xp >= RANK_XP[1]);
-    // 챕터 1 보장 노획물: 에너지 시료(G1 재료) + 군집체·침공 지휘체 유해 (런 노획 보고가 없어도 첫 해부를 할 수 있다)
+    // 챕터 1 보장 노획물: 에너지 시료(G1 재료) + 잿빛 척후체·선봉 돌파체 유해 (런 노획 보고가 없어도 첫 해부를 할 수 있다)
     const ch1Loot = { 'artifact:energy-sample': 1, 'specimen:chaser': 1, 'specimen:invasion_leader': 1 };
     expect(r.debrief.loot).toEqual(ch1Loot);
     expect(r.campaign.stores).toEqual(ch1Loot);

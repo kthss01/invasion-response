@@ -114,7 +114,7 @@ describe('개량 공방 표시', () => {
   });
 
   it('연구 표시명 (모르는 ID 는 그대로)', () => {
-    expect(researchName('autopsy:chaser')).toContain('군집체');
+    expect(researchName('autopsy:chaser')).toContain('잿빛 척후체');
     expect(researchName('없는-연구')).toBe('없는-연구');
   });
 
