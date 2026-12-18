@@ -1,0 +1,396 @@
+// 공중전 화면 컨트롤러: 자체 캔버스·HUD·입력·고정 스텝 루프를 가진 독립 화면.
+// 앱(app.ts) 상태 기계에 손대지 않고 위에 덮어 띄운다. 연결은 두 함수로 한다.
+//   const run = startAirRun(launch, { onEnd: (report) => { ...메타 반영, run 은 이미 정리됨 } });
+//   run.stop(); // 강제 종료(보고 없음)
+// 화면이 떠 있는 동안 키 입력은 이 화면이 먼저 받고 아래 화면으로 전달하지 않는다.
+import { abortAir, chooseAirCard, createAirRun, setAirInput, stepAir, useModule, cardText, type AirState } from '../../air/air';
+import { airBotInput } from '../../air/bot';
+import type { AirEvent } from '../../air/state';
+import { airRepairAfter, AIR_CARDS } from '../../content/aircraft';
+import { AIR_RUN } from '../../content/airWaves';
+import type { AirLaunch, AirReport } from '../../squad/contract';
+import { AirRenderer } from './airRenderer';
+import './air.css';
+
+export interface AirRunOptions {
+  /** 결과 화면에서 "확인"을 누르면 호출된다. 이때 화면은 이미 정리돼 있다 */
+  onEnd: (report: AirReport) => void;
+  /** 이벤트 구독 (사운드 등). 매 프레임 그 프레임에 생긴 이벤트를 넘긴다 */
+  onEvents?: (events: readonly AirEvent[]) => void;
+  /** 붙일 부모 요소 (기본 document.body) */
+  parent?: HTMLElement;
+  /** 결과 화면 없이 종료 즉시 onEnd (자동 진행·테스트용) */
+  skipResult?: boolean;
+  /** 개발·검증용: 봇이 조종한다 */
+  bot?: boolean;
+}
+
+export interface AirFrameMetrics {
+  frame: number[];
+  sim: number[];
+  render: number[];
+  droppedFrames: number;
+}
+
+export interface AirRunHandle {
+  readonly state: AirState;
+  readonly renderer: AirRenderer;
+  /** 현재 화면: run | levelup | paused | result | closed */
+  readonly screen: string;
+  pause(): void;
+  resume(): void;
+  /** 철수 (Esc 길게 누르기와 같다) */
+  abort(): void;
+  choose(index: number): void;
+  setBot(on: boolean): void;
+  /** 강제 정리 (onEnd 호출 없음) */
+  stop(): void;
+  metrics: AirFrameMetrics | null;
+}
+
+const MOVE: Record<string, [number, number]> = {
+  KeyW: [0, -1],
+  ArrowUp: [0, -1],
+  KeyS: [0, 1],
+  ArrowDown: [0, 1],
+  KeyA: [-1, 0],
+  ArrowLeft: [-1, 0],
+  KeyD: [1, 0],
+  ArrowRight: [1, 0],
+};
+const MAX_FRAME = 0.1;
+const MAX_STEPS = 5;
+const ABORT_HOLD = 1;
+const INPUT_GUARD = 0.35;
+
+const OUTCOME_TEXT: Record<AirReport['outcome'], { title: string; tone: string; desc: string }> = {
+  shotDown: { title: '메인 우주선 격추', tone: 'good', desc: '추락 지점이 확인되었습니다. 회수 작전을 준비하십시오.' },
+  escaped: { title: '접촉 상실 — 비행체 이탈', tone: 'warn', desc: '비행체가 요격 범위를 벗어났습니다.' },
+  aborted: { title: '요격 중단 — 철수', tone: 'warn', desc: '기체를 보존하고 귀환합니다.' },
+  lost: { title: '요격기 격추됨', tone: 'bad', desc: '기체와 장착 부품을 잃었습니다. 조종사는 비상 탈출했습니다.' },
+};
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandle {
+  const parent = opts.parent ?? document.body;
+  const root = el('div', 'air-root');
+  const canvas = el('canvas', 'air-canvas');
+  canvas.setAttribute('aria-label', '요격 공중전 화면');
+  const overlay = el('div', 'air-overlay');
+  root.append(canvas, overlay);
+  parent.append(root);
+
+  const state = createAirRun(launch);
+  const renderer = new AirRenderer(canvas);
+  renderer.resize();
+  renderer.banner(`${state.ufo.name} 접촉 — 호위 요격정을 뚫고 추격`, 3);
+
+  const held = new Set<string>();
+  let screen: 'run' | 'levelup' | 'paused' | 'result' | 'closed' = 'run';
+  let bot = opts.bot ?? false;
+  let accumulator = 0;
+  let last = 0;
+  let clock = 0;
+  let escDownAt = -1;
+  let levelUpAt = 0;
+  let shownChoices: readonly string[] | null = null;
+  let raf = 0;
+  const handle: AirRunHandle = {
+    state,
+    renderer,
+    get screen() {
+      return screen;
+    },
+    pause,
+    resume,
+    abort,
+    choose,
+    setBot: (on: boolean) => {
+      bot = on;
+    },
+    stop: () => close(),
+    metrics: null,
+  };
+
+  // ─── 화면(DOM) ───
+  function showPanel(panel: HTMLElement | null): void {
+    overlay.replaceChildren();
+    overlay.classList.toggle('active', panel !== null);
+    if (panel) overlay.append(panel);
+  }
+
+  function renderLevelUp(): void {
+    const panel = el('div', 'air-panel air-levelup');
+    panel.append(el('div', 'air-kicker', `레벨 ${state.level} — 기체 강화`), el('h2', undefined, '강화 하나를 고르십시오'));
+    const list = el('div', 'air-cards');
+    state.levelUpChoices.forEach((id, i) => {
+      const t = cardText(state, id);
+      const card = el('button', `air-card group-${AIR_CARDS[id].group}`);
+      card.type = 'button';
+      card.append(el('span', 'air-card-key', String(i + 1)), el('strong', undefined, t.name), el('span', 'air-card-desc', t.desc), el('span', 'air-card-lv', `${t.level} → ${t.level + 1} / ${t.maxLevel}`));
+      card.addEventListener('click', () => choose(i));
+      list.append(card);
+    });
+    panel.append(list, el('div', 'air-hint', '1·2·3 또는 클릭'));
+    showPanel(panel);
+  }
+
+  function renderPause(): void {
+    const panel = el('div', 'air-panel air-pause');
+    panel.append(el('div', 'air-kicker', '일시정지'), el('h2', undefined, `${state.ufo.name} 요격 중`));
+    const row = el('div', 'air-actions');
+    const go = el('button', 'air-btn primary', '계속 (Esc)');
+    go.type = 'button';
+    go.addEventListener('click', resume);
+    const quit = el('button', 'air-btn', '철수 — 기체 보존');
+    quit.type = 'button';
+    quit.addEventListener('click', () => {
+      resume();
+      abort();
+    });
+    row.append(go, quit);
+    panel.append(row, el('div', 'air-hint', '이동 WASD · 능동 모듈 Space / Q · 철수 Esc 길게'));
+    showPanel(panel);
+  }
+
+  function renderResult(report: AirReport): void {
+    const o = OUTCOME_TEXT[report.outcome];
+    const panel = el('div', `air-panel air-result tone-${o.tone}`);
+    panel.append(el('div', 'air-kicker', '요격 보고'), el('h2', undefined, o.title), el('p', 'air-desc', o.desc));
+    const rec = launch.interceptor;
+    const repair = report.outcome === 'lost' ? null : airRepairAfter(report.hullAfter, rec.hullMax);
+    const rows: [string, string][] = [
+      ['기체', `${rec.name} (${state.weapon.name})`],
+      ['요격정 처치', String(report.escortKills)],
+      ['받은 피해', String(report.damageTaken)],
+      ['남은 내구', report.outcome === 'lost' ? '손실' : `${report.hullAfter} / ${rec.hullMax}`],
+      ['정비', repair ? (repair.status === 'rearming' ? '재무장 1일' : `수리 ${repair.days}일`) : '—'],
+      ['메인 우주선 HP', report.outcome === 'shotDown' ? '격추' : `${Math.round(report.bossHpFracAfter * 100)}% 남음`],
+      ['교전 시간', `${Math.floor(report.timeSec / 60)}분 ${Math.floor(report.timeSec % 60)}초`],
+    ];
+    if (report.crashSite) {
+      rows.push(['추락지 회수 작전', `${report.crashSite.expiresInHours}시간 안에 출동 · 부품 보존 ${Math.round(report.crashSite.salvageFrac * 100)}%`]);
+    }
+    const table = el('dl', 'air-stats');
+    for (const [k, v] of rows) table.append(el('dt', undefined, k), el('dd', undefined, v));
+    const ok = el('button', 'air-btn primary', '확인 (Enter)');
+    ok.type = 'button';
+    ok.addEventListener('click', () => finish(report));
+    panel.append(table, ok);
+    showPanel(panel);
+  }
+
+  // ─── 흐름 ───
+  function pause(): void {
+    if (screen !== 'run' || state.phase !== 'playing') return;
+    screen = 'paused';
+    held.clear();
+    renderPause();
+  }
+
+  function resume(): void {
+    if (screen !== 'paused') return;
+    screen = 'run';
+    accumulator = 0;
+    showPanel(null);
+  }
+
+  function abort(): void {
+    if (screen === 'result' || screen === 'closed') return;
+    if (abortAir(state)) {
+      if (screen === 'levelup' || screen === 'paused') screen = 'run';
+      showPanel(null);
+      renderer.banner('철수 — 귀환 경로로 이탈', 2);
+    }
+  }
+
+  function choose(i: number): void {
+    if (screen !== 'levelup' || clock - levelUpAt < INPUT_GUARD) return;
+    if (!chooseAirCard(state, i)) return;
+    held.clear();
+    syncPhase();
+  }
+
+  function syncPhase(): void {
+    if (state.phase === 'ended') {
+      if (screen !== 'result' && screen !== 'closed') {
+        screen = 'result';
+        held.clear();
+        if (opts.skipResult) finish(state.report!);
+        else renderResult(state.report!);
+      }
+      return;
+    }
+    if (state.phase === 'levelup') {
+      if (screen !== 'levelup' || shownChoices !== state.levelUpChoices) {
+        screen = 'levelup';
+        shownChoices = state.levelUpChoices;
+        levelUpAt = clock;
+        accumulator = 0;
+        if (bot) {
+          // 검증용 봇은 첫 카드를 바로 고른다
+          chooseAirCard(state, 0);
+          screen = 'run';
+          syncPhase();
+          return;
+        }
+        renderLevelUp();
+      }
+    } else if (screen === 'levelup') {
+      screen = 'run';
+      accumulator = 0;
+      showPanel(null);
+    }
+  }
+
+  function finish(report: AirReport): void {
+    close();
+    opts.onEnd(report);
+  }
+
+  function close(): void {
+    if (screen === 'closed') return;
+    screen = 'closed';
+    cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('keyup', onKeyUp, true);
+    window.removeEventListener('blur', onBlur);
+    window.removeEventListener('resize', onResize);
+    document.removeEventListener('visibilitychange', onVisibility);
+    root.remove();
+  }
+
+  // ─── 입력 ───
+  function onKeyDown(e: KeyboardEvent): void {
+    if (screen === 'closed') return;
+    // 아래 화면(지상 앱)의 단축키가 함께 반응하지 않도록 여기서 멈춘다
+    e.stopImmediatePropagation();
+    if (e.code in MOVE || e.code === 'Space') e.preventDefault();
+    if (e.code in MOVE) held.add(e.code);
+    if (e.repeat) return;
+    switch (screen) {
+      case 'run':
+        if (e.code === 'Space') useModule(state, 0);
+        else if (e.code === 'KeyQ') useModule(state, 1);
+        else if (e.code === 'Escape') escDownAt = clock;
+        else if (e.code === 'KeyP') pause();
+        break;
+      case 'levelup': {
+        const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+        const j = ['Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
+        if (i >= 0 || j >= 0) choose(Math.max(i, j));
+        else if (e.code === 'Escape') escDownAt = clock;
+        if (e.code === 'Enter' || e.code === 'Space') e.preventDefault(); // 포커스된 카드의 의도치 않은 클릭 방지
+        break;
+      }
+      case 'paused':
+        if (e.code === 'Escape' || e.code === 'KeyP') resume();
+        break;
+      case 'result':
+        if (e.code === 'Enter' && state.report) {
+          e.preventDefault();
+          finish(state.report);
+        }
+        break;
+    }
+  }
+
+  function onKeyUp(e: KeyboardEvent): void {
+    if (screen === 'closed') return;
+    e.stopImmediatePropagation();
+    held.delete(e.code);
+    if (e.code === 'Escape' && escDownAt >= 0) {
+      const short = clock - escDownAt < ABORT_HOLD;
+      escDownAt = -1;
+      if (short && screen === 'run') pause();
+    }
+  }
+
+  function onBlur(): void {
+    held.clear();
+    escDownAt = -1;
+    pause();
+  }
+
+  function onVisibility(): void {
+    if (document.hidden) onBlur();
+  }
+
+  function onResize(): void {
+    renderer.resize();
+  }
+
+  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('blur', onBlur);
+  window.addEventListener('resize', onResize);
+  document.addEventListener('visibilitychange', onVisibility);
+
+  function moveVector(): { x: number; y: number } {
+    let x = 0;
+    let y = 0;
+    for (const code of held) {
+      x += MOVE[code][0];
+      y += MOVE[code][1];
+    }
+    return { x: Math.sign(x), y: Math.sign(y) };
+  }
+
+  // ─── 루프 ───
+  function frame(now: number): void {
+    if (screen === 'closed') return;
+    const m = handle.metrics;
+    if (m && last) m.frame.push(now - last);
+    const real = last ? Math.min((now - last) / 1000, MAX_FRAME) : 0;
+    last = now;
+    clock += real;
+    // Esc 길게 누르기 → 철수
+    if (escDownAt >= 0 && clock - escDownAt >= ABORT_HOLD) {
+      escDownAt = -1;
+      abort();
+    }
+    if (screen === 'run' && state.phase === 'playing') {
+      const s0 = m ? performance.now() : 0;
+      accumulator += real;
+      let steps = 0;
+      while (accumulator >= AIR_RUN.fixedDt && steps < MAX_STEPS && state.phase === 'playing') {
+        if (bot) {
+          const inp = airBotInput(state);
+          setAirInput(state, inp.x, inp.y);
+          if (inp.module !== null) useModule(state, inp.module);
+        } else {
+          const mv = moveVector();
+          setAirInput(state, mv.x, mv.y);
+        }
+        stepAir(state);
+        accumulator -= AIR_RUN.fixedDt;
+        steps++;
+      }
+      if (m) {
+        m.sim.push(performance.now() - s0);
+        if (steps >= MAX_STEPS && accumulator >= AIR_RUN.fixedDt) m.droppedFrames++;
+      }
+      if (steps >= MAX_STEPS || state.phase !== 'playing') accumulator %= AIR_RUN.fixedDt;
+    }
+    if (state.events.length > 0) {
+      renderer.handleEvents(state.events);
+      opts.onEvents?.(state.events);
+      state.events.length = 0;
+    }
+    if (screen === 'run' || screen === 'result') renderer.update(real);
+    syncPhase();
+    if (handle.screen === 'closed') return; // syncPhase 가 결과 생략으로 화면을 닫았을 수 있다
+    const r0 = m ? performance.now() : 0;
+    renderer.render(state, clock);
+    if (m) m.render.push(performance.now() - r0);
+    raf = requestAnimationFrame(frame);
+  }
+  raf = requestAnimationFrame(frame);
+  return handle;
+}
