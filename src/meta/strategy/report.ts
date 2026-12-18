@@ -56,12 +56,12 @@ export function runMonthlyReport(c: CampaignState, month: number, events: Strate
     if (rng.next() < p) r.panic -= 1;
   }
 
-  // ② 이탈: 공포 5 지역 (방치 100%, 아니면 50%), 한 달 최대 2곳. 판정 순서는 시드로 섞는다
+  // ② 이탈: 공포 5 지역 (방치 100%, 아니면 50%), 한 달 최대 2곳(어려움 3곳). 판정 순서는 시드로 섞는다
   const leftRegions: string[] = [];
   for (const r of rng.shuffle(s.regions.filter((x) => !x.left && x.panic >= PANIC.max))) {
     const chance = r.neglected ? DEFECTION.neglectedChance : DEFECTION.normalChance;
     const roll = rng.next();
-    if (leftRegions.length >= DEFECTION.maxPerMonth) continue;
+    if (leftRegions.length >= (c.strategy.difficulty === 'hard' ? DEFECTION.maxPerMonthHard : DEFECTION.maxPerMonth)) continue;
     if (roll < chance && leaveRegion(c, r.id, 'panic', events)) leftRegions.push(r.id);
   }
 

@@ -9,19 +9,41 @@ import {
   findStrategyRegion,
   type StrategyAreaId,
 } from '../../content/strategy';
+import { COUNCIL_REQUEST, type StrategyDifficulty } from '../../content/strategy';
 import { DAYS_PER_MONTH, ALIEN_STAGE_MAX } from '../../content/ufos';
+import { Rng } from '../../core/rng';
+import { mixSeed } from '../random';
 import { facilityEffects } from '../facilities';
 import type { CampaignState } from '../types';
-import type { MonthlyReport, RegionState, SatelliteOrder, StrategyState } from './types';
+import type { CouncilRequest, MonthlyReport, RegionState, SatelliteOrder, StrategyState } from './types';
 
-/** 새 전략층 상태: 모든 지역 공포 1, 본부 지역에 위성 가동, 시작 위성 재고 (04 3.2 시작 권역) */
-export function newStrategyState(hqRegion: string = DEFAULT_HQ_REGION): StrategyState {
+const START_SALT = 0x5747;
+
+export interface NewStrategyOptions {
+  /** 캠페인 시드: 어려움 시작 공포 지역·첫 협약 요청 날을 정한다 (없으면 0) */
+  seed?: number;
+  difficulty?: StrategyDifficulty;
+}
+
+/**
+ * 새 전략층 상태: 모든 지역 공포 1(어려움은 본부 밖 7곳이 2), 본부 지역에 위성 가동, 시작 위성 재고 (04 3.2 시작 권역).
+ * 무작위는 시드에서만 만든다(rngCounter 를 쓰지 않는다).
+ */
+export function newStrategyState(hqRegion: string = DEFAULT_HQ_REGION, options: NewStrategyOptions = {}): StrategyState {
   const hq = findStrategyRegion(hqRegion)?.id ?? DEFAULT_HQ_REGION;
-  return {
+  const difficulty: StrategyDifficulty = options.difficulty === 'hard' ? 'hard' : 'normal';
+  const rng = new Rng(mixSeed(options.seed ?? 0, START_SALT));
+  const high = new Set(
+    difficulty === 'hard'
+      ? rng.shuffle(STRATEGY_REGIONS.filter((r) => r.id !== hq).map((r) => r.id)).slice(0, PANIC.hardStartHighRegions)
+      : [],
+  );
+  const firstRequest = COUNCIL_REQUEST.intervalDays + Math.floor(rng.next() * (COUNCIL_REQUEST.jitterDays + 1));
+  const state: StrategyState = {
     version: 1,
     hqRegion: hq,
     regions: STRATEGY_REGIONS.map((r) => {
-      const s: RegionState = { id: r.id, panic: PANIC.start, satellite: 'none', left: false, neglected: false };
+      const s: RegionState = { id: r.id, panic: high.has(r.id) ? PANIC.hardStartHigh : PANIC.start, satellite: 'none', left: false, neglected: false };
       // 본부 위성은 처음부터 가동한다 (발사한 달 예외가 없어 첫 달부터 납치를 막는다)
       if (r.id === hq) s.satellite = 'active';
       return s;
@@ -37,7 +59,12 @@ export function newStrategyState(hqRegion: string = DEFAULT_HQ_REGION): Strategy
     lastReport: null,
     lost: false,
     abductionSerial: 1,
+    difficulty,
+    requests: [],
+    nextRequestDay: firstRequest,
+    requestSerial: 1,
   };
+  return state;
 }
 
 /** 지금 달 (0부터) */
@@ -154,7 +181,29 @@ function parseReport(v: unknown): MonthlyReport | null {
  * 저장된 값을 전략층 상태로 읽는다. 지역 목록은 콘텐츠(STRATEGY_REGIONS)를 기준으로 맞춘다:
  * 없는 지역은 새 지역으로 채우고, 모르는 지역은 버린다. 모양이 틀리면 null (저장 검증이 실패로 처리).
  */
-export function parseStrategy(v: unknown, repaired: string[] = []): StrategyState | null {
+function parseRequest(v: unknown): CouncilRequest | null {
+  if (!isObj(v)) return null;
+  const quantity = int(v.quantity, 1);
+  const rewardFunds = int(v.rewardFunds);
+  const createdDay = int(v.createdDay);
+  const expiresDay = int(v.expiresDay);
+  const staff = isObj(v.rewardStaff) ? v.rewardStaff : null;
+  const staffCount = staff ? int(staff.count) : null;
+  if (typeof v.id !== 'string' || typeof v.regionId !== 'string' || !findStrategyRegion(v.regionId)) return null;
+  if (v.kind !== 'item' && v.kind !== 'satellite') return null;
+  if (v.kind === 'item' && typeof v.key !== 'string') return null;
+  if (quantity === null || rewardFunds === null || createdDay === null || expiresDay === null || staffCount === null) return null;
+  if (!staff || (staff.kind !== 'scientists' && staff.kind !== 'engineers')) return null;
+  const r: CouncilRequest = { id: v.id, regionId: v.regionId, kind: v.kind, quantity, rewardFunds, rewardStaff: { kind: staff.kind, count: staffCount }, createdDay, expiresDay };
+  if (v.kind === 'item') r.key = v.key as string;
+  return r;
+}
+
+/**
+ * 저장된 전략층 검증. 지역 목록은 너그럽게(없는 지역 채움·모르는 지역 버림), 나머지 모양이 틀리면 null.
+ * day: 협약 요청 필드가 없는 저장(형식 7 초기)의 다음 요청 날을 정할 때 쓴다.
+ */
+export function parseStrategy(v: unknown, repaired: string[] = [], day = 0): StrategyState | null {
   if (!isObj(v) || v.version !== 1 || !Array.isArray(v.regions)) return null;
   const hq = typeof v.hqRegion === 'string' && findStrategyRegion(v.hqRegion) ? v.hqRegion : null;
   if (hq === null) return null;
@@ -202,5 +251,18 @@ export function parseStrategy(v: unknown, repaired: string[] = []): StrategyStat
   out.gradeBonus = v.gradeBonus;
   out.lost = v.lost;
   out.lastReport = v.lastReport === null || v.lastReport === undefined ? null : parseReport(v.lastReport);
+  // 아래는 형식 7 이후 추가한 필드: 없으면 기본값(보통 난이도, 요청 없음, 다음 요청은 오늘 + 20일)
+  out.difficulty = v.difficulty === 'hard' ? 'hard' : 'normal';
+  out.requests = [];
+  if (Array.isArray(v.requests)) {
+    for (const x of v.requests) {
+      const r = parseRequest(x);
+      if (r) out.requests.push(r);
+      else repaired.push('협약 요청 하나가 손상되어 버림');
+    }
+  }
+  const next = int(v.nextRequestDay);
+  out.nextRequestDay = next ?? day + COUNCIL_REQUEST.intervalDays;
+  out.requestSerial = int(v.requestSerial, 1) ?? 1;
   return out;
 }

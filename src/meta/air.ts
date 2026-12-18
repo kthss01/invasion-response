@@ -19,7 +19,7 @@ import { Rng } from '../core/rng';
 import type { AirLaunch, AirReport, InterceptorRecord, MissionOffer, ResourceBag, UfoClass } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
 import { mixSeed, nextRng, randInt } from './random';
-import { contactExpired, contactResult, placeContact, strategyAlienStage, syncThreat } from './strategy';
+import { contactExpired, contactResult, isStrategyOffer, placeContact, strategyAlienStage, syncThreat } from './strategy';
 import type { StrategyEvent } from './strategy';
 import type { CampaignState, InterceptorLoss, MetaResult, UfoContactState } from './types';
 
@@ -219,7 +219,7 @@ function crashOffer(c: CampaignState, ufoClass: UfoClass, kind: MissionOffer['ki
 
 /** 추락지 회수 성공 시 받는 비행체 부품 (등급별 부품 × 보존 비율, 내림) */
 export function crashSalvage(offer: MissionOffer): ResourceBag {
-  if (offer.origin !== 'crash' || !offer.ufoClass) return {};
+  if ((offer.origin !== 'crash' && offer.origin !== 'landed') || !offer.ufoClass) return {};
   const frac = offer.salvageFrac ?? 0.5;
   const out: Record<string, number> = {};
   for (const [k, n] of Object.entries(CRASH_SITES[offer.ufoClass].parts)) {
@@ -259,8 +259,8 @@ export function advanceAirDay(c: CampaignState, events: StrategyEvent[] = []): U
     c.contacts.push(contact);
     if (contact.detected !== false) appeared.push(contact);
   });
-  const strategyOwned = (m: MissionOffer): boolean => m.origin === 'abduction' || m.origin === 'terror';
-  c.missions = c.missions.filter((m) => strategyOwned(m) || m.expiresAtHour === undefined || m.expiresAtHour > c.day * 24);
+  // 공포가 걸린 미션(납치·테러·협약 특수 임무·착륙지)의 시한은 전략층 하루 진행이 처리한다. 여기서는 추락지 등만 지운다
+  c.missions = c.missions.filter((m) => isStrategyOffer(m) || m.expiresAtHour === undefined || m.expiresAtHour > c.day * 24);
   syncThreat(c);
   return appeared;
 }

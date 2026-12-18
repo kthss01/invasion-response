@@ -88,6 +88,15 @@ export const PANIC = {
   satelliteLostArea: 1,
   satelliteLaunched: -2,
   alienBaseCleared: -2,
+  /** 협약 특수 임무 (04 3.3: 미대응·실패 +1~2, 성공 −1~3 → [잠정] 중간값 고정) */
+  councilIgnored: 2,
+  councilFailed: 1,
+  councilSuccess: -2,
+  /** 협약 요청 납품 (04 2.5) */
+  requestFulfilled: -1,
+  /** 어려움 난이도: 시작 공포 2 인 지역 수 (04 3.3 "절반 지역 2", 본부 제외) */
+  hardStartHighRegions: 7,
+  hardStartHigh: 2,
   /** 월말 위성 지역 감소 확률 (공포 5 / 4 / 그 외) */
   monthEndDecrease: { 5: 1, 4: 0.5, other: 0.25 },
 } as const;
@@ -99,6 +108,8 @@ export const DEFECTION = {
   normalChance: 0.5,
   /** 한 달 최대 이탈 수 (보통 난이도) */
   maxPerMonth: 2,
+  /** 한 달 최대 이탈 수 (어려움, 04 3.3) */
+  maxPerMonthHard: 3,
   /** 이 수만큼 이탈하면 캠페인 패배 */
   loseAt: 7,
 } as const;
@@ -152,6 +163,23 @@ export const STRATEGY_EVENTS = {
   terrorDeadlineDays: 4,
   /** 테러 날짜 범위 (달 안의 날) */
   terrorDays: [8, 25] as const,
+  /** 협약 특수 임무 날짜 범위 (04 3.6: 13~27일) */
+  councilDays: [13, 27] as const,
+  /** 협약 특수 임무 수: 외계 거점 습격 전 / 후 */
+  councilPerMonth: 1,
+  councilPerMonthAfterBase: 2,
+  /** 첫 협약 특수 임무 달 (첫 달은 납치·튜토리얼로 바빠서 1개월 차부터 [잠정]) */
+  councilFirstMonth: 1,
+  /** 협약 특수 임무 대응 시한 (04 48시간 → 과도기 4일, abductionDeadlineDays 와 같은 이유) */
+  councilDeadlineDays: 4,
+  /** 이 공포 이상인 지역을 우선 고른다 */
+  councilPreferPanic: 2,
+  /** 성공 보상 인력 (과학자 또는 기술자) */
+  councilStaffReward: 2,
+  /** 착륙: 탐지된 비행체 중 착륙 목적의 비율 [잠정]. 요격하지 않으면 사라질 때 착륙지 작전이 생긴다 */
+  landingChance: 0.3,
+  /** 착륙지 대응 시한 (04 24시간 → 과도기 4일) */
+  landedDeadlineDays: 4,
   /** 테러 시작 달 (0부터: 2개월 차) */
   terrorFirstMonth: 1,
 } as const;
@@ -176,3 +204,41 @@ export const AREA_BONUS = {
   airArea: 'area_afme' as StrategyAreaId,
   airMul: 0.5,
 } as const;
+
+/** 처분가 (06 7.1). 협약 요청 보상 기준값(06 7.3)에 쓴다. 처분 창구가 생기면 같은 표를 읽는다 [잠정] */
+export const DISPOSAL_PRICES: Readonly<Record<string, number>> = {
+  sample: 1,
+  alloy: 2,
+  fragment: 1,
+  rare: 3,
+  core: 40,
+  'craft:ufo-power': 60,
+  'craft:ufo-nav': 30,
+};
+
+/** 협약 요청 (04 2.5, 06 7.3) [잠정] */
+export const COUNCIL_REQUEST = {
+  /** 첫 요청 날 = 20 + (0~7), 이후 20 + (0~7)일마다 1건 */
+  intervalDays: 20,
+  jitterDays: 7,
+  /** 기한 (일) */
+  deadlineDays: 20,
+  /** 자금 보상 = ceil(기준값 × 1.3~1.5) */
+  rewardMul: [1.3, 1.5] as const,
+  /** 인력 보상 (과학자 또는 기술자) */
+  staffReward: 1,
+  /** 위성 요청 확률 (그 지역에 위성이 없고 재고·용량과 무관하게 생긴다). 기준값 = 위성 제작비 */
+  satelliteChance: 0.2,
+  /** 물품 요청 목록: 키, 수량 범위 */
+  items: [
+    { key: 'alloy', min: 15, max: 30 },
+    { key: 'fragment', min: 20, max: 40 },
+    { key: 'rare', min: 5, max: 12 },
+    { key: 'core', min: 1, max: 2 },
+    { key: 'craft:ufo-nav', min: 1, max: 2 },
+    { key: 'craft:ufo-power', min: 1, max: 1 },
+  ] as const,
+} as const;
+
+/** 캠페인 난이도 (04 3.3) */
+export type StrategyDifficulty = 'normal' | 'hard';

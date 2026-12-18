@@ -1,31 +1,40 @@
 // 전략층 시간 진행과 다른 메타 규칙(공중전·작전)에 잇는 고리 (04 3.3~3.6). 결정적이다.
-// - 하루 진행(advanceStrategyDay): 시한 지난 납치·테러 = 미대응 → 위성 제작·궤도 진입 → (달이 바뀌면) 월간 보고 → 오늘 일정의 납치·테러.
-// - 비행체 접촉: 지역·탐지·위성 사냥선 지정(placeContact), 사라짐(contactExpired), 공중전 결과(contactResult).
+// - 하루 진행(advanceStrategyDay): 시한 지난 납치·테러·협약 특수 임무·착륙지 = 미대응 → 위성 제작·궤도 진입
+//   → (달이 바뀌면) 월간 보고 → 오늘 일정의 납치·테러·협약 특수 임무 → 협약 요청.
+// - 비행체 접촉: 지역·탐지·목적(정찰·착륙·위성 사냥) 지정(placeContact), 사라짐(contactExpired: 착륙 목적이면 착륙지 작전),
+//   공중전 결과(contactResult).
 // - 작전: 납치 묶음 중 하나를 고르면 나머지는 미대응(ignoreAbductionGroup), 결과에 따른 공포(missionResultPanic).
-import { SATELLITE, STRATEGY_REGIONS } from '../../content/strategy';
+import { SATELLITE, STRATEGY_EVENTS, STRATEGY_REGIONS } from '../../content/strategy';
 import { DAYS_PER_MONTH } from '../../content/ufos';
 import { Rng } from '../../core/rng';
 import type { MissionOffer, MissionReport } from '../../squad/contract';
 import { mixSeed } from '../random';
 import type { CampaignState, UfoContactState } from '../types';
 import { applyPanic } from './panic';
-import { createAbductionGroup, createTerrorMission, strategySchedule } from './offers';
+import { createAbductionGroup, createCouncilMission, createLandedMission, createTerrorMission, strategySchedule } from './offers';
 import { runMonthlyReport } from './report';
+import { advanceRequests, grantStaff } from './requests';
 import { advanceSatellites, destroySatellite } from './satellites';
 import { areaOf, currentMonth, isCovered, isDetected, syncThreat } from './state';
 import type { StrategyEvent } from './types';
 
 const CONTACT_REGION_SALT = 0x2e610;
 
-function isStrategyOffer(m: MissionOffer): m is MissionOffer & { origin: 'abduction' | 'terror'; regionId: string } {
-  return (m.origin === 'abduction' || m.origin === 'terror') && typeof m.regionId === 'string';
+type StrategyOrigin = 'abduction' | 'terror' | 'council' | 'landed';
+type StrategyOffer = MissionOffer & { origin: StrategyOrigin; regionId: string };
+
+/** 시한이 지나면 공포가 오르는(전략층이 처리하는) 미션인가. 추락지는 무시해도 공포가 오르지 않는다(04 3.3) */
+export function isStrategyOffer(m: MissionOffer): m is StrategyOffer {
+  return (m.origin === 'abduction' || m.origin === 'terror' || m.origin === 'council' || m.origin === 'landed') && typeof m.regionId === 'string';
 }
 
-/** 미대응 처리 (시한 초과): 납치 = 지역 +2·권역 +1·방치, 테러 = 지역 이탈·권역 +2 */
-function ignoreOffer(c: CampaignState, m: MissionOffer & { origin: 'abduction' | 'terror'; regionId: string }, events: StrategyEvent[], answeredArea = false): void {
+/** 미대응 처리 (시한 초과): 납치 = 지역 +2·권역 +1·방치, 테러 = 지역 이탈·권역 +2, 협약 특수 임무 +2, 착륙지 = 미요격과 같다 */
+function ignoreOffer(c: CampaignState, m: StrategyOffer, events: StrategyEvent[], answeredArea = false): void {
   events.push({ kind: 'missionIgnored', missionId: m.id, origin: m.origin, regionId: m.regionId });
   if (m.origin === 'abduction') applyPanic(c, { kind: 'abductionIgnored', regionId: m.regionId, answeredArea }, events);
-  else applyPanic(c, { kind: 'terrorLost', regionId: m.regionId }, events);
+  else if (m.origin === 'terror') applyPanic(c, { kind: 'terrorLost', regionId: m.regionId }, events);
+  else if (m.origin === 'council') applyPanic(c, { kind: 'councilIgnored', regionId: m.regionId }, events);
+  else applyPanic(c, { kind: 'landedLost', regionId: m.regionId }, events);
 }
 
 /**
@@ -35,7 +44,7 @@ function ignoreOffer(c: CampaignState, m: MissionOffer & { origin: 'abduction' |
 export function advanceStrategyDay(c: CampaignState): StrategyEvent[] {
   const events: StrategyEvent[] = [];
   const now = c.day * 24;
-  // 1) 시한 지난 납치·테러
+  // 1) 시한 지난 납치·테러·협약 특수 임무·착륙지
   const expired = c.missions.filter((m) => isStrategyOffer(m) && m.expiresAtHour !== undefined && m.expiresAtHour <= now);
   if (expired.length > 0) {
     c.missions = c.missions.filter((m) => !expired.includes(m));
@@ -63,7 +72,17 @@ export function advanceStrategyDay(c: CampaignState): StrategyEvent[] {
         events.push({ kind: 'terror', missionId: terror.id, regionId: terror.regionId! });
       }
     }
+    for (const d of plan.councilDays) {
+      if (d !== c.day) continue;
+      const council = createCouncilMission(c);
+      if (council) {
+        c.missions.push(council);
+        events.push({ kind: 'council', missionId: council.id, regionId: council.regionId! });
+      }
+    }
   }
+  // 5) 협약 요청 (기한 정리는 패배 뒤에도 한다)
+  advanceRequests(c, events);
   syncThreat(c);
   return events;
 }
@@ -97,10 +116,14 @@ export function placeContact(c: CampaignState, contact: UfoContactState): void {
   const pool = detectable.length > 0 && rng.next() < 0.5 ? detectable : STRATEGY_REGIONS;
   contact.regionId = pool[Math.floor(rng.next() * pool.length)].id;
   contact.detected = isDetected(s, contact.regionId);
-  contact.purpose = 'scout';
+  // 착륙 목적: 요격하지 않으면 사라질 때 착륙지 작전이 생긴다 (04 4.2·4.11) [잠정 비율]
+  contact.purpose = contact.ufoClass !== 'hunter' && rng.next() < STRATEGY_EVENTS.landingChance ? 'land' : 'scout';
 }
 
-/** 요격 창이 지나 사라진 접촉 (복사본에만): 미탐지 = 월말 +1, 미교전 = 지역 +2·방치, 사냥선 = 위성 파괴 */
+/**
+ * 요격 창이 지나 사라진 접촉 (복사본에만): 미탐지 = 월말 +1, 미교전 = 지역 +2·방치, 사냥선 = 위성 파괴,
+ * 착륙 목적의 미교전 = 착륙지 작전 (공포는 착륙지를 무시하거나 실패할 때 오른다).
+ */
 export function contactExpired(c: CampaignState, contact: UfoContactState, events: StrategyEvent[]): void {
   const s = c.strategy;
   const regionId = contact.regionId;
@@ -110,10 +133,17 @@ export function contactExpired(c: CampaignState, contact: UfoContactState, event
     return;
   }
   if (contact.purpose === 'huntSatellite') destroySatellite(c, regionId, events);
-  if (!contact.engaged) {
-    applyPanic(c, { kind: 'ufoMissed', regionId }, events);
-    s.missedStreak += 1;
+  if (contact.engaged) return;
+  s.missedStreak += 1;
+  if (contact.purpose === 'land' && !s.lost) {
+    const landed = createLandedMission(c, contact);
+    if (landed) {
+      c.missions.push(landed);
+      events.push({ kind: 'landed', missionId: landed.id, regionId, contactId: contact.id });
+      return;
+    }
   }
+  applyPanic(c, { kind: 'ufoMissed', regionId }, events);
 }
 
 /** 공중전 결과 (복사본에만): 격추 −1·방치 해제, 이탈·철수·손실 = 비행체 이탈 +1 */
@@ -141,6 +171,11 @@ export function missionResultPanic(c: CampaignState, offer: MissionOffer, outcom
     applyPanic(c, { kind: success ? 'abductionSuccess' : 'abductionFailed', regionId: offer.regionId }, events);
   } else if (offer.origin === 'terror' && offer.regionId) {
     applyPanic(c, { kind: success ? 'terrorSuccess' : 'terrorLost', regionId: offer.regionId }, events);
+  } else if (offer.origin === 'council' && offer.regionId) {
+    applyPanic(c, { kind: success ? 'councilSuccess' : 'councilFailed', regionId: offer.regionId }, events);
+    if (success && offer.staffReward) grantStaff(c, offer.staffReward, 'council', events);
+  } else if (offer.origin === 'landed' && offer.regionId) {
+    applyPanic(c, { kind: success ? 'landedCleared' : 'landedLost', regionId: offer.regionId }, events);
   } else if (offer.story && success && storyChapter === 6) {
     applyPanic(c, { kind: 'alienBaseCleared' }, events);
   }

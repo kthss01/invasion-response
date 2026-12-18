@@ -280,7 +280,7 @@ function validateOffer(v: unknown, path: string): MissionOffer {
     seed: count(o.seed, `${path}.seed`),
   };
   if (o.chapterId !== undefined) offer.chapterId = str(o.chapterId, `${path}.chapterId`);
-  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror'] as const, `${path}.origin`);
+  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror', 'council', 'landed'] as const, `${path}.origin`);
   if (o.regionId !== undefined) {
     offer.regionId = str(o.regionId, `${path}.regionId`);
     if (!findStrategyRegion(offer.regionId)) fail(`${path}.regionId`);
@@ -291,6 +291,13 @@ function validateOffer(v: unknown, path: string): MissionOffer {
   if (o.salvageFrac !== undefined) {
     offer.salvageFrac = num(o.salvageFrac, `${path}.salvageFrac`);
     if (offer.salvageFrac < 0 || offer.salvageFrac > 1) fail(`${path}.salvageFrac`);
+  }
+  if (o.staffReward !== undefined) {
+    const r = obj(o.staffReward, `${path}.staffReward`);
+    offer.staffReward = {
+      kind: oneOf(r.kind, ['scientists', 'engineers'] as const, `${path}.staffReward.kind`),
+      count: count(r.count, `${path}.staffReward.count`),
+    };
   }
   return offer;
 }
@@ -394,7 +401,7 @@ function validateContact(v: unknown, path: string): UfoContactState {
   // 전략층 필드 (형식 6 접촉에는 없다)
   if (o.regionId !== undefined && typeof o.regionId === 'string' && findStrategyRegion(o.regionId)) contact.regionId = o.regionId;
   if (o.detected !== undefined) contact.detected = bool(o.detected, `${path}.detected`);
-  if (o.purpose !== undefined) contact.purpose = oneOf(o.purpose, ['scout', 'huntSatellite'] as const, `${path}.purpose`);
+  if (o.purpose !== undefined) contact.purpose = oneOf(o.purpose, ['scout', 'huntSatellite', 'land'] as const, `${path}.purpose`);
   return contact;
 }
 
@@ -470,7 +477,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
-    strategy: parseStrategy(o.strategy, repaired) ?? fail('strategy'),
+    strategy: parseStrategy(o.strategy, repaired, typeof o.day === 'number' ? o.day : 0) ?? fail('strategy'),
     // 첫 조우 기록 (선택, 03 4.2): 문자열이 아닌 항목은 버린다
     ...(Array.isArray(o.encountered) ? { encountered: o.encountered.filter((k): k is string => typeof k === 'string') } : {}),
     threat: count(o.threat, 'threat'),

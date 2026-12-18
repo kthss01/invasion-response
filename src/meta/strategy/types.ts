@@ -25,6 +25,22 @@ export interface SatelliteOrder {
   daysLeft: number;
 }
 
+/** 협약 요청 (04 2.5, 06 7.3): 지역이 물품 또는 위성을 요청한다. 기한 안에 넘기면 자금·인력·공포 −1 */
+export interface CouncilRequest {
+  id: string;
+  regionId: string;
+  /** item = 재고 물품 납품, satellite = 그 지역에 위성 발사(소유 유지) */
+  kind: 'item' | 'satellite';
+  /** item 일 때 재료 키 (alloy·fragment·rare·core·craft:*) */
+  key?: string;
+  quantity: number;
+  rewardFunds: number;
+  rewardStaff: { kind: 'scientists' | 'engineers'; count: number };
+  createdDay: number;
+  /** 이날 0시에 사라진다 */
+  expiresDay: number;
+}
+
 export type ReportGrade = 'A' | 'B' | 'C' | 'D' | 'F';
 
 export interface MonthlyReportRow {
@@ -86,13 +102,27 @@ export interface StrategyState {
   lost: boolean;
   /** 납치 묶음 일련번호 */
   abductionSerial: number;
+  /** 난이도 (04 3.3: 어려움 = 시작 공포 2 지역 7곳, 한 달 최대 이탈 3) */
+  difficulty: 'normal' | 'hard';
+  /** 진행 중 협약 요청 */
+  requests: CouncilRequest[];
+  /** 다음 협약 요청이 생기는 날 */
+  nextRequestDay: number;
+  requestSerial: number;
 }
 
 /** 하루 진행·행동이 만든 전략층 사건 (지휘소 사건 카드의 재료) */
 export type StrategyEvent =
   | { kind: 'abduction'; groupId: string; missionIds: string[] }
   | { kind: 'terror'; missionId: string; regionId: string }
-  | { kind: 'missionIgnored'; missionId: string; origin: 'abduction' | 'terror'; regionId: string }
+  | { kind: 'missionIgnored'; missionId: string; origin: 'abduction' | 'terror' | 'council' | 'landed'; regionId: string }
+  | { kind: 'council'; missionId: string; regionId: string }
+  | { kind: 'landed'; missionId: string; regionId: string; contactId: string }
+  | { kind: 'councilRequest'; request: CouncilRequest }
+  | { kind: 'requestExpired'; requestId: string; regionId: string }
+  | { kind: 'requestFulfilled'; requestId: string; regionId: string }
+  /** 작전·요청 보상으로 받은 인력 */
+  | { kind: 'staffGained'; source: 'council' | 'request'; scientists: number; engineers: number }
   | { kind: 'satelliteBuilt'; quantity: number }
   | { kind: 'satelliteOnline'; regionId: string }
   | { kind: 'satelliteLost'; regionId: string }

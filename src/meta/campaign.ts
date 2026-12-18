@@ -12,6 +12,7 @@ import type { TrainingEffect } from '../content/research';
 import type { DeployedSoldier, GunId, MaterialId, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
+import type { StrategyDifficulty } from '../content/strategy';
 import { newStrategyState, syncThreat } from './strategy';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult } from './types';
@@ -23,6 +24,8 @@ export interface NewCampaignOptions {
   rosterSize?: number;
   /** 본부 지역 (전략층 04 3.2, src/content/strategy.ts). 생략하면 DEFAULT_HQ_REGION */
   hqRegion?: string;
+  /** 난이도 (04 3.3). 생략하면 보통 */
+  difficulty?: StrategyDifficulty;
 }
 
 /** 새 캠페인. 같은 시드는 같은 명단·미션을 만든다. */
@@ -48,7 +51,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     squadSize: SQUAD_SIZE.initial,
     training: [],
     interceptors: startingInterceptors(seed >>> 0),
-    strategy: newStrategyState(options.hqRegion),
+    strategy: newStrategyState(options.hqRegion, { seed, difficulty: options.difficulty }),
     threat: 0,
     storyProgress: 0,
     missions: [],

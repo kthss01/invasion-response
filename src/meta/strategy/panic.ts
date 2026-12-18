@@ -17,7 +17,15 @@ export type PanicEvent =
   | { kind: 'ufoShotDown'; regionId: string }
   | { kind: 'satelliteLost'; regionId: string }
   | { kind: 'satelliteLaunched'; regionId: string }
-  | { kind: 'alienBaseCleared' };
+  | { kind: 'alienBaseCleared' }
+  | { kind: 'councilIgnored'; regionId: string }
+  | { kind: 'councilFailed'; regionId: string }
+  | { kind: 'councilSuccess'; regionId: string }
+  /** 착륙지 미대응·실패 = 탐지된 비행체 미요격과 같다 (+2·방치·부정 사건) */
+  | { kind: 'landedLost'; regionId: string }
+  /** 착륙지 강습 성공 = 격추와 같다 (−1·방치 해제) */
+  | { kind: 'landedCleared'; regionId: string }
+  | { kind: 'requestFulfilled'; regionId: string };
 
 interface PanicEffect {
   deltas: Record<string, number>;
@@ -63,6 +71,18 @@ function effectOf(s: StrategyState, e: PanicEvent): PanicEffect {
       return { deltas: regional(s, e.regionId, PANIC.satelliteLost, PANIC.satelliteLostArea), neglect: 'set', negative: true };
     case 'satelliteLaunched':
       return { deltas: regional(s, e.regionId, PANIC.satelliteLaunched, 0), neglect: 'clear' };
+    case 'councilIgnored':
+      return { deltas: regional(s, e.regionId, PANIC.councilIgnored, 0) };
+    case 'councilFailed':
+      return { deltas: regional(s, e.regionId, PANIC.councilFailed, 0) };
+    case 'councilSuccess':
+      return { deltas: regional(s, e.regionId, PANIC.councilSuccess, 0) };
+    case 'landedLost':
+      return { deltas: regional(s, e.regionId, PANIC.ufoMissed, 0), neglect: 'set', negative: true };
+    case 'landedCleared':
+      return { deltas: regional(s, e.regionId, PANIC.ufoShotDown, 0), neglect: 'clear' };
+    case 'requestFulfilled':
+      return { deltas: regional(s, e.regionId, PANIC.requestFulfilled, 0) };
     case 'alienBaseCleared': {
       const deltas: Record<string, number> = {};
       for (const r of s.regions) if (!r.left) deltas[r.id] = PANIC.alienBaseCleared;

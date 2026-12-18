@@ -41,13 +41,18 @@ export function launchSatellite(campaign: CampaignState, regionId: string): Meta
   const block = satelliteLaunchBlock(campaign, regionId);
   if (block) return { ok: false, error: block };
   const c = structuredClone(campaign);
+  const panicDelta = startLaunch(c, regionId);
+  return { ok: true, campaign: c, panicDelta };
+}
+
+/** 발사 본체 (복사본에만, 검사는 호출한 쪽이 satelliteLaunchBlock 으로 한다): 재고 −1, 2일 뒤 가동, 공포 −2·방치 해제 */
+export function startLaunch(c: CampaignState, regionId: string, events: StrategyEvent[] = []): Record<string, number> {
   const r = regionState(c.strategy, regionId)!;
   c.strategy.satelliteStock -= 1;
   r.satellite = 'launching';
   r.onlineDay = c.day + SATELLITE.onlineDays;
   r.launchedMonth = currentMonth(c);
-  const panicDelta = applyPanic(c, { kind: 'satelliteLaunched', regionId });
-  return { ok: true, campaign: c, panicDelta };
+  return applyPanic(c, { kind: 'satelliteLaunched', regionId }, events);
 }
 
 /** 위성 파괴 (위성 사냥선을 놓쳤을 때): 지역 +2, 권역 +1, 방치 (04 3.3) */

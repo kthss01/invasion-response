@@ -1,15 +1,18 @@
 // 전략층 지상 미션 생성: 납치 3곳 묶음, 테러 (04 3.6). 무작위는 캠페인 시드(nextRng)에서만 만든다.
 // - 납치: 위성 없는(또는 이번 달 발사한) 이탈하지 않은 지역 중 서로 다른 권역의 3곳. 해당 지역이 1곳 이하이면 생기지 않는다.
 // - 테러: 이탈하지 않은 지역 하나 (공포가 높을수록 잘 뽑힌다 [잠정]).
+// - 협약 특수 임무: 공포 2 이상 지역 우선, 성공 보상에 인력이 붙는다.
+// - 착륙지: 요격하지 않은 착륙 목적 비행체가 내린 지역. 비행체 부품 100% 회수.
 // - 미션 종류는 시뮬레이션이 지원하는 종류(SUPPORTED_MISSION_KINDS) 안에서 고른다(구조 → 대체 종류, 04 3.6).
 // - 현장 이름은 기존 도시권 현장(content/missions.ts REGIONS)을 쓴다(04 3.2 안 A).
 import { GENERAL_MISSIONS, OPERATION_NAME_PARTS, REGIONS as SITES } from '../../content/missions';
 import { PANIC, STRATEGY_EVENTS, findStrategyRegion } from '../../content/strategy';
+import { CRASH_SITES, UFO_NAMES } from '../../content/ufos';
 import { Rng } from '../../core/rng';
 import type { MaterialId, MissionKind, MissionOffer } from '../../squad/contract';
 import { SUPPORTED_MISSION_KINDS } from '../../squad/contract';
 import { mixSeed, nextRng, pick, randInt } from '../random';
-import type { CampaignState } from '../types';
+import type { CampaignState, UfoContactState } from '../types';
 import { areaOf, currentMonth, strategyAlienStage } from './state';
 
 const MATERIALS: readonly MaterialId[] = ['sample', 'alloy', 'core'];
@@ -132,8 +135,78 @@ export function createTerrorMission(c: CampaignState): MissionOffer | null {
   return offer;
 }
 
+const COUNCIL_KINDS: readonly MissionKind[] = ['rescue', 'destroy', 'defend', 'recover'];
+const LANDED_KINDS: readonly MissionKind[] = ['eliminate', 'capture'];
+
+/** 시뮬레이션이 지원하는 종류만 남긴다. 하나도 없으면 지원 목록 전체 (04 3.6 대체 종류) */
+function supportedOf(kinds: readonly MissionKind[]): readonly MissionKind[] {
+  const ok = kinds.filter((k) => SUPPORTED_MISSION_KINDS.includes(k));
+  return ok.length > 0 ? ok : SUPPORTED_MISSION_KINDS;
+}
+
+/** 협약 특수 임무 하나를 만든다(복사본에만). 공포 2 이상 지역을 우선 고른다. 이탈하지 않은 지역이 없으면 null */
+export function createCouncilMission(c: CampaignState): MissionOffer | null {
+  const live = c.strategy.regions.filter((r) => !r.left);
+  if (live.length === 0) return null;
+  const rng = nextRng(c);
+  const hot = live.filter((r) => r.panic >= STRATEGY_EVENTS.councilPreferPanic);
+  const region = pick(rng, hot.length > 0 ? hot : live);
+  const kind = pick(rng, supportedOf(COUNCIL_KINDS));
+  const difficulty = missionDifficulty(c, rng);
+  const name = findStrategyRegion(region.id)?.name ?? region.id;
+  const offer: MissionOffer = {
+    id: `council_${c.nextMissionSerial}`,
+    kind,
+    title: `협약 특수 임무 — ${name}`,
+    region: `${name} · ${siteName(rng, new Set())}`,
+    difficulty,
+    story: false,
+    rewards: missionRewards(kind, difficulty),
+    threatOnIgnore: PANIC.councilIgnored,
+    seed: randSeed(rng),
+    origin: 'council',
+    regionId: region.id,
+    expiresAtHour: (c.day + STRATEGY_EVENTS.councilDeadlineDays) * 24,
+    staffReward: { kind: rng.next() < 0.5 ? 'scientists' : 'engineers', count: STRATEGY_EVENTS.councilStaffReward },
+  };
+  c.nextMissionSerial += 1;
+  return offer;
+}
+
+/** 착륙지 작전 (복사본에만): 요격하지 않은 착륙 목적 비행체의 지역에 생긴다. 승무원 전원, 부품 100% (04 4.11) */
+export function createLandedMission(c: CampaignState, contact: UfoContactState): MissionOffer | null {
+  if (!contact.regionId) return null;
+  const rng = nextRng(c);
+  const def = CRASH_SITES[contact.ufoClass];
+  const kind = pick(rng, supportedOf(LANDED_KINDS));
+  const name = findStrategyRegion(contact.regionId)?.name ?? contact.regionId;
+  const offer: MissionOffer = {
+    id: `landed_${c.nextMissionSerial}`,
+    kind,
+    title: `착륙지 강습 — ${UFO_NAMES[contact.ufoClass]}`,
+    region: `${name} · 착륙 지점`,
+    // 추락으로 줄지 않은 온전한 승무원: 추락지보다 한 단계 어렵다
+    difficulty: Math.min(3, def.difficulty + 1) as 1 | 2 | 3,
+    story: false,
+    rewards: { alloy: def.alloy },
+    threatOnIgnore: PANIC.ufoMissed,
+    seed: randSeed(rng),
+    origin: 'landed',
+    regionId: contact.regionId,
+    ufoClass: contact.ufoClass,
+    expiresAtHour: (c.day + STRATEGY_EVENTS.landedDeadlineDays) * 24,
+    salvageFrac: 1,
+  };
+  c.nextMissionSerial += 1;
+  return offer;
+}
+
 /** 한 달의 사건 날짜 (캠페인 시드와 월 번호만으로 정해진다, rngCounter 를 쓰지 않는다) */
-export function strategySchedule(seed: number, month: number, afterAlienBase: boolean): { abductionDays: number[]; terrorDay: number | null } {
+export function strategySchedule(
+  seed: number,
+  month: number,
+  afterAlienBase: boolean,
+): { abductionDays: number[]; terrorDay: number | null; councilDays: number[] } {
   // 지역·보상은 사건이 생길 때 nextRng 로 고르고, 날짜만 여기서 정한다
   const rng = new Rng(mixSeed(mixSeed(seed, SCHEDULE_SALT), month));
   const start = month * 30;
@@ -141,5 +214,16 @@ export function strategySchedule(seed: number, month: number, afterAlienBase: bo
   const terrorMonth = month >= STRATEGY_EVENTS.terrorFirstMonth && (afterAlienBase || month % 2 === 1);
   const [tlo, thi] = STRATEGY_EVENTS.terrorDays;
   const terrorDay = terrorMonth ? start + randInt(rng, tlo, thi) : null;
-  return { abductionDays, terrorDay };
+  // 협약 특수 임무 (앞의 날짜 뽑기 뒤에 뽑아서 납치·테러 날짜는 바뀌지 않는다)
+  const councilDays: number[] = [];
+  if (month >= STRATEGY_EVENTS.councilFirstMonth) {
+    const n = afterAlienBase ? STRATEGY_EVENTS.councilPerMonthAfterBase : STRATEGY_EVENTS.councilPerMonth;
+    const [clo, chi] = STRATEGY_EVENTS.councilDays;
+    for (let i = 0; i < n * 4 && councilDays.length < n; i++) {
+      const d = start + randInt(rng, clo, chi);
+      if (!councilDays.includes(d)) councilDays.push(d);
+    }
+    councilDays.sort((a, b) => a - b);
+  }
+  return { abductionDays, terrorDay, councilDays };
 }

@@ -152,8 +152,8 @@ export interface UfoContactState {
   regionId?: string;
   /** 탐지했는가 (위성 지역·본부 권역). false 면 화면에 보이지 않고, 사라질 때 월말 공포 +1 */
   detected?: boolean;
-  /** 비행 목적. 'huntSatellite' 면 놓쳤을 때 그 지역 위성이 파괴된다 */
-  purpose?: 'scout' | 'huntSatellite';
+  /** 비행 목적. 'huntSatellite' 면 놓쳤을 때 그 지역 위성이 파괴되고, 'land' 면 요격하지 않았을 때 착륙지 작전이 생긴다 */
+  purpose?: 'scout' | 'huntSatellite' | 'land';
 }
 
 /** 잃은 요격기 */
