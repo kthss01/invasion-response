@@ -3,6 +3,7 @@
 // 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
 import type { WeaponKind } from '../../content/visuals';
+import type { BaseBuildViewModel } from '../basebuild/model';
 import {
   OFFICER_MIN_RANK,
   SQUAD_SIZE,
@@ -144,8 +145,13 @@ export interface BaseViewModel {
   recruitCost: Cost;
   /** 다음 계급까지 필요한 누적 경험치 (계급 i → i+1). 마지막 계급은 없음 */
   rankXp: number[];
-  /** 기지 단면도 격자. 기지 건설이 붙기 전에는 없어도 된다(1층 승강 통로만 그린다) */
+  /** 기지 단면도 격자(단순 DOM 격자). base 가 없을 때만 쓴다. 둘 다 없으면 1층 승강 통로만 그린다 */
   layout?: BaseLayoutView;
+  /**
+   * 기지 건설 상태 (기지 건설 세션 src/meta/facilities, 캠페인 c.base). 있으면 지휘실 지하 격자를
+   * 기지 건설 위젯(createHubGrid)으로 그리고, 칸을 누르면 시설 탭이나 기지 건설 화면으로 간다.
+   */
+  base?: BaseBuildViewModel;
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
   weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
 }

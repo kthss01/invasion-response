@@ -1,6 +1,8 @@
 // 개발·E2E 전용: 목업 캠페인으로 기지 화면을 띄운다 (검증 훅 __sl.baseMock 에서만 불러온다).
 // 출격하면 RunLaunch 를 기록만 하고 런은 시작하지 않는다(런 연결은 작업 A가 app.ts 에서 한다).
-import type { RunLaunch } from '../../squad/contract';
+import type { ResourceBag, RunLaunch } from '../../squad/contract';
+import { advanceDays, build, cancelJob, dismantle, excavate, type BaseResult } from '../../meta/facilities';
+import { createMockBaseBuild } from '../basebuild/preview';
 import { soldierPortrait } from '../sprites';
 import { BaseScreen } from './baseScreen';
 import { DebriefScreen, buildDebrief } from './debrief';
@@ -16,6 +18,10 @@ export interface BaseMockHandle {
   /** 디브리핑 목업을 띄운다. 복귀를 누르면 기지 화면으로 돌아오고 debriefsDone 이 오른다 */
   debrief(): void;
   debriefsDone: number;
+  /** 지휘실을 기지 건설 위젯·화면 연결로 바꾼다 (vm.base 목업). 부르기 전에는 예전 DOM 격자(vm.layout) */
+  enableBaseBuild(): void;
+  /** 거부된 마지막 기지 건설 행동 사유 (없으면 null) */
+  buildRefusal: string | null;
   close(): void;
 }
 
@@ -27,6 +33,11 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     launches: [],
     exits: 0,
     debriefsDone: 0,
+    buildRefusal: null,
+    enableBaseBuild: () => {
+      vm.base = createMockBaseBuild();
+      refresh();
+    },
     debrief: () => {
       const d = createMockDebrief(vm);
       handle.screen.hide();
@@ -42,6 +53,20 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
   };
   const debrief = new DebriefScreen(host, options);
   const refresh = (): void => handle.screen.update(vm);
+  // 기지 건설 규칙(src/meta/facilities) 적용 → vm.base 갱신 → 기지 화면·건설 화면 함께 다시 그림 [목업: 기술자 보너스 생략]
+  const applyBuild = (r: BaseResult): void => {
+    if (!vm.base) return;
+    if (!r.ok) {
+      handle.buildRefusal = r.shortages.map((s) => s.kind).join(',');
+      return;
+    }
+    handle.buildRefusal = null;
+    const items: ResourceBag = { ...vm.base.ctx.items };
+    for (const [k, v] of Object.entries(r.items)) items[k as keyof ResourceBag] = (items[k as keyof ResourceBag] ?? 0) - (v ?? 0);
+    vm.base = { ...vm.base, layout: r.layout, ctx: { ...vm.base.ctx, funds: vm.base.ctx.funds - r.funds, items } };
+    refresh();
+  };
+  const base = () => vm.base!;
   handle.screen = new BaseScreen(
     host,
     {
@@ -52,6 +77,17 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
       research: (id) => (mockActions.research(vm, id), refresh()),
       squadUpgrade: (size) => (mockActions.squadUpgrade(vm, size), refresh()),
       launch: (l) => handle.launches.push(l),
+      baseBuild: {
+        excavate: (f, c) => applyBuild(excavate(base().layout, base().ctx, f, c)),
+        build: (f, c, id) => applyBuild(build(base().layout, base().ctx, f, c, id)),
+        cancel: (id) => applyBuild(cancelJob(base().layout, id)),
+        dismantle: (f, c) => applyBuild(dismantle(base().layout, f, c)),
+        advance: (n) => {
+          const r = advanceDays(base().layout, n);
+          vm.base = { ...base(), layout: r.layout, ctx: { ...base().ctx, funds: base().ctx.funds + r.refund } };
+          refresh();
+        },
+      },
       exit: () => {
         handle.exits++;
         handle.screen.hide();

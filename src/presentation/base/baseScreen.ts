@@ -3,6 +3,9 @@
 // 소유자(app.ts, 작업 A)가 메타 규칙(작업 B)을 적용한 뒤 update(vm) 으로 새 뷰 모델을 넣어 준다.
 import './base.css';
 import type { RunLaunch } from '../../squad/contract';
+import type { FacilityId } from '../../content/facilities';
+import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
+import type { CellStatus } from '../basebuild/model';
 import { buildLaunch, fillSlots, initialUiState, setSlot, type BaseTab, type BaseUiState, type BaseViewModel, type EquipChange } from './model';
 import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } from './view';
 
@@ -17,12 +20,26 @@ export interface BaseActions {
   launch(launch: RunLaunch): void;
   /** 타이틀로 */
   exit(): void;
+  /**
+   * 기지 건설 행동 (기지 건설 세션 src/meta/facilities 규칙을 적용한 뒤 update(vm) 으로 vm.base 를 갱신).
+   * 없으면 지휘실 칸을 눌러도 기지 건설 화면을 열지 않는다. close 는 기지 화면이 직접 처리한다
+   */
+  baseBuild?: Omit<BaseBuildActions, 'close'>;
 }
+
+/** 완공 시설 → 기지 화면 탭 (toBaseLayoutView 와 같은 규칙) */
+const FACILITY_TABS: Partial<Record<FacilityId, BaseTab>> = {
+  'officer-school': 'training',
+  lab: 'lab',
+  workshop: 'engineering',
+  foundry: 'engineering',
+};
 
 export class BaseScreen {
   private vm: BaseViewModel | null = null;
   private ui: BaseUiState | null = null;
   private readonly root: HTMLDivElement;
+  private build: BaseBuildScreen | null = null;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -33,6 +50,41 @@ export class BaseScreen {
     this.root = document.createElement('div');
     this.root.className = 'screen base-screen hidden';
     host.append(this.root);
+    this.host = host;
+  }
+
+  private readonly host: HTMLElement;
+
+  /** 기지 건설 화면이 떠 있는가 */
+  get buildVisible(): boolean {
+    return this.build?.visible ?? false;
+  }
+
+  /** 기지 건설 화면 (검증용, 연 적이 없으면 null) */
+  get buildScreen(): BaseBuildScreen | null {
+    return this.build;
+  }
+
+  /** 기지 건설 단면도를 띄운다 (cell 이 있으면 그 칸을 선택한 채로). vm.base·actions.baseBuild 가 없으면 무시 */
+  openBuild(cell?: { floor: number; col: number }): void {
+    const b = this.actions.baseBuild;
+    if (!this.vm?.base || !b) return;
+    if (!this.build) {
+      this.build = new BaseBuildScreen(this.host, {
+        ...b,
+        close: () => this.closeBuild(),
+      });
+    }
+    this.build.show(this.vm.base);
+    if (cell) this.build.select(cell);
+  }
+
+  closeBuild(): void {
+    if (!this.build?.visible) return;
+    this.build.hide();
+    // 기지 건설 중 바뀐 상태를 지휘실 격자에 반영하고 초점을 격자로 돌린다
+    this.render();
+    (this.root.querySelector('.hub-build-open') as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
   get visible(): boolean {
@@ -55,6 +107,7 @@ export class BaseScreen {
   }
 
   hide(): void {
+    this.build?.hide();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
   }
@@ -66,6 +119,7 @@ export class BaseScreen {
     this.ui.slots = fillSlots(vm.roster, vm.squadSize, this.ui.slots);
     if (this.ui.missionId && !vm.missions.some((m) => m.id === this.ui!.missionId)) this.ui.missionId = null;
     if (this.ui.soldierId && !vm.roster.some((s) => s.id === this.ui!.soldierId)) this.ui.soldierId = vm.roster[0]?.id ?? null;
+    if (this.build?.visible && vm.base) this.build.update(vm.base);
     if (this.visible) this.render();
   }
 
@@ -95,6 +149,12 @@ export class BaseScreen {
         if (launch) a.launch(launch);
       },
       onExit: () => a.exit(),
+      onBaseCell: (floor, col, st: CellStatus) => {
+        const tab = st.phase === 'built' && st.facility ? FACILITY_TABS[st.facility] : undefined;
+        if (tab) this.setUi({ tab, showMemorial: false });
+        else this.openBuild({ floor, col });
+      },
+      onOpenBuild: a.baseBuild ? () => this.openBuild() : undefined,
     };
   }
 
@@ -107,13 +167,17 @@ export class BaseScreen {
   }
 
   private handleKey(e: KeyboardEvent): void {
-    if (!this.visible || e.repeat) return;
+    // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
+    if (!this.visible || e.repeat || this.buildVisible) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
     const n = Number(e.key);
     if (Number.isInteger(n) && n >= 1 && n <= TAB_ORDER.length) {
       e.preventDefault();
       this.setUi({ tab: TAB_ORDER[n - 1], showMemorial: false });
+    } else if ((e.key === 'b' || e.key === 'B') && this.ui?.tab === 'hub' && this.vm?.base && this.actions.baseBuild) {
+      e.preventDefault();
+      this.openBuild();
     } else if (e.key === 'Escape' && this.ui?.tab !== 'hub') {
       e.preventDefault();
       this.setUi({ tab: 'hub', showMemorial: false });

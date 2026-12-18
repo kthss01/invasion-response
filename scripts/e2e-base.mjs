@@ -111,6 +111,50 @@ await page.locator('[data-room="barracks"]').click();
 check('지상 방 → 병영', (await base(() => window.__slBase.screen.uiState.tab)) === 'barracks');
 await page.locator('.nav-item[data-tab="hub"]').click();
 
+// 기지 건설 연결: vm.base 가 있으면 지하 격자는 기지 건설 위젯, 칸·버튼으로 기지 건설 화면
+await base(() => window.__slBase.enableBaseBuild());
+await page.waitForSelector('.bb-hubgrid');
+const bb = await page.evaluate(() => ({
+  cells: document.querySelectorAll('.bb-hubgrid [data-cell]').length,
+  shaft: document.querySelectorAll('.bb-hubcell.shaft').length,
+  steam: document.querySelectorAll('.bb-hubcell.steam').length,
+  oldGrid: document.querySelectorAll('.xs-grid').length,
+  ground: document.querySelectorAll('.xs-ground [data-room]').length,
+  power: document.querySelector('.hub .base-head')?.textContent ?? '',
+}));
+check(
+  '지휘실 기지 건설 위젯: 칸 28·통로 4·지열 2+, 지상 방 유지, 전력 표시',
+  bb.cells === 28 && bb.shaft === 4 && bb.steam >= 2 && bb.oldGrid === 0 && bb.ground === 5 && /전력 \d+ \/ \d+/.test(bb.power),
+  JSON.stringify(bb),
+);
+await shot('1b-hub-basebuild');
+await page.locator('.bb-hubgrid [data-cell="1-4"]').click();
+check('완공 연구동 칸 → 연구실', (await base(() => window.__slBase.screen.uiState.tab)) === 'lab');
+await page.locator('.nav-item[data-tab="hub"]').click();
+await page.locator('.bb-hubgrid [data-cell="2-4"]').click();
+check('완공 공작동 칸 → 정비소', (await base(() => window.__slBase.screen.uiState.tab)) === 'engineering');
+await page.locator('.nav-item[data-tab="hub"]').click();
+await page.locator('.bb-hubgrid [data-cell="4-0"]').click();
+const opened = await base(() => ({
+  visible: window.__slBase.screen.buildVisible,
+  sel: window.__slBase.screen.buildScreen?.uiState.selected,
+}));
+check('암반 칸 → 기지 건설 화면 (그 칸 선택)', opened.visible && opened.sel?.floor === 4 && opened.sel?.col === 0, JSON.stringify(opened));
+await shot('1c-basebuild');
+// 기지 건설 화면이 떠 있는 동안 숫자 키는 기지 탭을 바꾸지 않는다
+await page.keyboard.press('3');
+check('건설 화면 중 숫자 키 무시', (await base(() => window.__slBase.screen.uiState.tab)) === 'hub');
+await page.keyboard.press('Escape');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(50);
+check('Esc 두 번 → 지휘실 복귀', !(await base(() => window.__slBase.screen.buildVisible)) && (await heading('지휘실')));
+await page.locator('.hub-build-open').click();
+check('"기지 건설" 버튼 → 건설 화면', await base(() => window.__slBase.screen.buildVisible));
+await page.keyboard.press('Escape');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(50);
+check('닫힘 확인', !(await base(() => window.__slBase.screen.buildVisible)));
+
 // ---------- 작전실 ----------
 await page.keyboard.press('2');
 check('숫자 키로 작전실', await heading('작전실'));

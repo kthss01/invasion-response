@@ -191,6 +191,24 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - ![HUD](img/2026-12-18-squad-c/loot-hud.png)
   - ![디브리핑 전리품](img/2026-12-18-squad-c/debrief-loot.png)
 
+### 지휘실 ↔ 기지 건설 연결, 무기 이름·분대 렌더링 인계 (2026-12-19)
+
+- **지휘실 지하 격자**: `BaseViewModel.base`(BaseBuildViewModel: layout + ctx)가 있으면 기지 건설 세션의 위젯 `createHubGrid`로 그린다.
+  - 지상 방 줄과 "다음 행동"은 그대로 둔다. 전력은 `toBaseLayoutView(base.layout).power`에서 읽는다.
+  - `base`가 없으면 예전 DOM 격자(`vm.layout`)를 쓴다. 캠페인 `c.base`가 붙기 전까지의 대비다.
+- **칸 클릭**:
+  - 완공 시설이면 해당 탭으로 간다(장교 훈련 시설 → training, 연구동 → lab, 공작동·개량 공방 → engineering).
+  - 그 밖의 칸이면 `BaseBuildScreen`을 열고 그 칸을 선택한다.
+  - 버튼 "기지 건설 (B)"와 지휘실의 B 키로도 연다. Esc를 두 번 누르면 닫히고 지휘실로 돌아온다.
+  - 건설 화면이 떠 있는 동안에는 기지 화면이 키를 받지 않는다.
+- **행동 연결**: `BaseActions.baseBuild`(excavate·build·cancel·dismantle·advance?)를 받는다. 소유자가 규칙을 적용한 뒤 `update(vm)`을 부르면 건설 화면도 함께 갱신된다. close는 기지 화면이 처리한다.
+  - 목업(`__slBase.enableBaseBuild()`)은 실제 규칙(src/meta/facilities)을 적용한다. 기술자 보너스는 생략했다.
+- **e2e-base**: 위젯 칸 28·통로 4·지열, 연구동·공작동 칸 → 탭, 암반 칸 → 건설 화면 선택, 숫자 키 무시, Esc 두 번 닫기, 버튼 열기를 검사한다. 예전 DOM 격자 검사도 그대로 둔다.
+- **무기 표시명**: 결정 21에 따라 신병·지원병 무기를 '소총'에서 '돌격소총'으로 바꿨다(`CLASS_WEAPON_NAMES`). `weaponDisplayName`이 이 이름을 쓰므로 meta-content 테스트 기대값 두 줄도 고쳤다.
+- **분대 렌더링 인계**: `squadView.ts`와 발밑 탄창·장전 표시는 squad-hud-anim 세션(결정 29·30)이 넘겨받는다. 이후 작업 C는 squadView.ts를 수정하지 않는다.
+- e2e.mjs가 빌드 직후 첫 실행에서 한 번 3건 실패했다. 이후 세 번 연속 통과해서 타이밍 문제로 보이며, 재현되면 확인한다.
+- ![지휘실 기지 건설 위젯](img/2026-12-18-squad-c/hub-basebuild.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

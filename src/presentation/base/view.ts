@@ -13,6 +13,8 @@ import {
   weaponName,
 } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
+import { createHubGrid } from '../basebuild/hubGrid';
+import { toBaseLayoutView, type CellStatus } from '../basebuild/model';
 import { SQUAD_SIZE, type ClassId, type MissionOffer, type RankIndex, type SoldierRecord, type WeaponTier } from '../../squad/contract';
 import {
   canAfford,
@@ -49,6 +51,10 @@ export interface BaseCallbacks {
   onToggleMemorial(): void;
   onLaunch(): void;
   onExit(): void;
+  /** 지휘실 지하 격자 칸 (vm.base 가 있을 때). 없으면 칸 클릭은 무시 */
+  onBaseCell?(floor: number, col: number, status: CellStatus): void;
+  /** "기지 건설" 단면도 화면 열기. 없으면 버튼을 숨긴다 */
+  onOpenBuild?(): void;
 }
 
 export interface BaseRenderOptions {
@@ -286,7 +292,8 @@ function gridCell(c: FacilityCellView, cb: BaseCallbacks): HTMLElement {
 /** 지휘실 = 기지 단면도. 지상 고정 방 줄 + 지하 격자(7열 × 4층, 가운데 승강 통로) */
 function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
   const sec = el('section', 'base-section hub');
-  const power = vm.layout?.power;
+  const layoutView = vm.base ? toBaseLayoutView(vm.base.layout) : vm.layout;
+  const power = layoutView?.power;
   sec.append(sectionHead('지휘실 · 기지 단면도', power ? `전력 ${power.used} / ${power.supply}` : '기지 건설은 전략층 연결 후 열린다'));
   const xs = el('div', 'xsection');
   const surface = el('div', 'xs-surface');
@@ -295,13 +302,26 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
   const ground = el('div', 'xs-ground');
   for (const room of GROUND_ROOMS) ground.append(groundRoom(room, vm, ui, cb));
   xs.append(ground);
-  const grid = el('div', 'xs-grid');
-  for (let f = 1; f <= BASE_GRID.floors; f++) {
-    grid.append(el('span', 'xs-floor term-label', `B${f}`));
-    for (let col = 0; col < BASE_GRID.cols; col++) grid.append(gridCell(layoutCell(vm.layout, f, col), cb));
+  if (vm.base) {
+    // 기지 건설 위젯: 지하 격자를 캔버스로 그리고 칸마다 투명 버튼(data-cell)을 겹친다
+    xs.append(createHubGrid(vm.base.layout, { onCell: (f, c, st) => cb.onBaseCell?.(f, c, st) }));
+  } else {
+    const grid = el('div', 'xs-grid');
+    for (let f = 1; f <= BASE_GRID.floors; f++) {
+      grid.append(el('span', 'xs-floor term-label', `B${f}`));
+      for (let col = 0; col < BASE_GRID.cols; col++) grid.append(gridCell(layoutCell(vm.layout, f, col), cb));
+    }
+    xs.append(grid);
   }
-  xs.append(grid);
   sec.append(xs);
+  if (vm.base && cb.onOpenBuild) {
+    const tools = el('div', 'buttons hub-build');
+    tools.append(
+      el('span', 'subtitle', '완공 시설 칸을 누르면 해당 화면으로, 빈 칸·암반을 누르면 기지 건설로 갑니다.'),
+      button('기지 건설 (B)', () => cb.onOpenBuild?.(), 'hub-build-open'),
+    );
+    sec.append(tools);
+  }
 
   const next = el('div', 'hub-next term-box');
   const mission = vm.missions.find((m) => m.id === ui.missionId);
