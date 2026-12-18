@@ -9,7 +9,7 @@ import { ELITE_NAME } from '../content/campaignText';
 import { OBJECTIVE_COLORS } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
 import { capturePriorityTarget } from '../simulation/weapons';
-import { drawExtraSprite } from './sprites';
+import { drawEnemyShotSprite, drawExtraSprite } from './sprites';
 
 const ACID = OBJECTIVE_COLORS.acid;
 const ACID_CORE = OBJECTIVE_COLORS.acidCore;
@@ -149,7 +149,7 @@ function drawEnemyShots(ctx: CanvasRenderingContext2D, state: RunState, time: nu
     ctx.moveTo(s.x, s.y);
     ctx.lineTo(s.x - (s.vx / sp) * s.radius * 3, s.y - (s.vy / sp) * s.radius * 3);
     ctx.stroke();
-    if (drawExtraSprite(ctx, 'acidShot', s.x, s.y, { time, radius: s.radius, seed: i })) continue;
+    if (drawEnemyShotSprite(ctx, s.x, s.y, Math.atan2(s.vy, s.vx), { time, radius: s.radius, seed: i })) continue; // 플라스마 탄 (03 3.5 A4)
     circle(ctx, s.x, s.y, s.radius);
     ctx.fillStyle = ACID;
     ctx.fill();

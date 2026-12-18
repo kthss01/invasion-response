@@ -5,7 +5,7 @@ import type { ObjectiveKind } from './chapters';
 
 /** 원거리 사격 개체 표시명 [잠정] */
 export const RANGED_NAMES: Record<RangedKind, string> = {
-  spitter: '산성 사격체',
+  spitter: '잿빛 사수', // 개정 전 산성 사격체 (03 개정 2, 결정 32)
 };
 
 /** 포획 대상 엘리트 표시명 [잠정] */

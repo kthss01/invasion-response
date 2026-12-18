@@ -24,16 +24,63 @@ export interface SpriteSpec {
   cyclesPerSecond: number;
 }
 
-/** 적 실루엣. baseRadius 는 BALANCE 의 충돌 반지름과 같게 둔다(다르면 비율로 보정). */
-export const ALIEN_SPRITES: Record<AlienKind, SpriteSpec> = {
+/** 외계체 스프라이트 사양. alert 가 있으면 보행 프레임 뒤에 예고 자세 1열을 더 굽는다. */
+export interface AlienSpriteSpec extends SpriteSpec {
+  /** 예고 자세(사수 조준 0.6초 = 관 끝 흰빛, 보스 돌진 예고 = 앞다리 모음 + 등 균열 흰빛) */
+  alert?: boolean;
+  /** 떠 있는 개체: 렌더러가 회전하지 않는 바닥 그림자 타원을 먼저 깔고 몸을 위로 띄운다 */
+  hover?: { shadowW: number; lift: number };
+}
+
+/**
+ * 적 실루엣 — 선발대(잿빛) 계통 기본 스킨 (03 적 설계 개정 2, 3.5 지시서 A1~A4·B1, 결정 32).
+ * baseRadius 는 BALANCE 의 충돌 반지름과 같게 둔다(다르면 비율로 보정).
+ */
+export const ALIEN_SPRITES: Record<AlienKind, AlienSpriteSpec> = {
   chaser: { cell: 36, baseRadius: 12, frames: 4, cyclesPerSecond: 1.8 },
-  runner: { cell: 40, baseRadius: 10, frames: 4, cyclesPerSecond: 2.6 },
+  // 추진 척후체: 그림자 폭 0.9r, 몸에서 0.4r 위로 떠 있다 (판정은 지상 그대로)
+  runner: { cell: 40, baseRadius: 10, frames: 4, cyclesPerSecond: 2.6, hover: { shadowW: 0.9, lift: 0.4 } },
   brute: { cell: 52, baseRadius: 18, frames: 4, cyclesPerSecond: 0.9 },
-  boss: { cell: 132, baseRadius: 40, frames: 8, cyclesPerSecond: 0.5 },
+  boss: { cell: 132, baseRadius: 40, frames: 8, cyclesPerSecond: 0.5, alert: true },
   // 표시 전용: baseRadius 는 balance.ranged.spitter.radius, 챕터 3 포획 대상 radius 와 같게 둔다
-  spitter: { cell: 40, baseRadius: 12, frames: 4, cyclesPerSecond: 1.6 },
+  spitter: { cell: 40, baseRadius: 12, frames: 4, cyclesPerSecond: 1.6, alert: true },
   warden: { cell: 76, baseRadius: 24, frames: 4, cyclesPerSecond: 0.8 },
 };
+
+// ---------- 계통 스킨 (03 3.4 안 A, 결정 32) ----------
+// 같은 적 ID·행동을 챕터(일반 미션은 미션 종류)에 따라 다른 계통의 외형으로 그린다. 표시 계층 전용이며
+// 시뮬레이션 상태·결정성과 무관하다. 스프라이트가 아직 없는 계통은 선발대 외형으로 폴백한다.
+
+/** 그리는 계통 (vanguard = 위 ALIEN_SPRITES 기본 외형) */
+export type AlienSkin = 'vanguard' | 'infested' | 'machine';
+/** 군중 계통 지정값. mixed 는 개체 id 해시로 세 계통 중 하나를 고른다(시뮬레이션 RNG 를 쓰지 않음) */
+export type CrowdFamily = AlienSkin | 'mixed';
+export const ALIEN_SKINS: readonly AlienSkin[] = ['vanguard', 'infested', 'machine'];
+/** 계통 스킨이 바꿔 그리는 군중 ID (특수 적·보스는 고유 외형) */
+export type CrowdKind = 'chaser' | 'runner' | 'brute';
+export const CROWD_KINDS: readonly CrowdKind[] = ['chaser', 'runner', 'brute'];
+
+/**
+ * 계통별 스킨 스프라이트 (2차: 챕터 4 감염 유충·숙주, 5 정찰 드론·보행기). 비어 있으면 선발대로 그린다.
+ * 키: 계통 → 군중 ID → 사양. 팔레트는 ALIEN_SKIN_PALETTES 의 같은 자리.
+ */
+export const ALIEN_SKIN_SPRITES: Partial<Record<Exclude<AlienSkin, 'vanguard'>, Partial<Record<CrowdKind, AlienSpriteSpec>>>> = {};
+export const ALIEN_SKIN_PALETTES: Partial<Record<Exclude<AlienSkin, 'vanguard'>, Partial<Record<CrowdKind, string[]>>>> = {};
+
+/** 챕터 번호 → 군중 계통 (03 4.1): 1~3 선발대, 4 감염, 5 기계, 6~7 혼성 */
+export function crowdFamilyForChapter(chapterNumber: number): CrowdFamily {
+  if (chapterNumber === 4) return 'infested';
+  if (chapterNumber === 5) return 'machine';
+  if (chapterNumber >= 6) return 'mixed';
+  return 'vanguard';
+}
+
+/** 개체가 실제로 입을 계통. mixed 는 id 해시로 고른다 (같은 개체는 늘 같은 계통) */
+export function skinForEnemy(family: CrowdFamily, enemyId: number): AlienSkin {
+  if (family !== 'mixed') return family;
+  const h = Math.imul(enemyId ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+  return ALIEN_SKINS[(h >>> 13) % ALIEN_SKINS.length];
+}
 
 /**
  * 작전 목표 표시물용 추가 스프라이트 (objectiveView 등에서 sprites.drawExtraSprite 로 그린다).
@@ -44,6 +91,13 @@ export const ALIEN_SPRITES: Record<AlienKind, SpriteSpec> = {
  * - captureLock: 포획 확보 표식 (조임쇠 4개, 회전 없이 4프레임 맥동)
  */
 export type ExtraSpriteId = 'acidShot' | 'salvage' | 'evacBeacon' | 'evacPad' | 'captureLock';
+
+/**
+ * 잿빛 사수의 플라스마 탄 (03 3.5 A4): 길쭉한 물방울(길이 = 탄 반경 × 2.4), 연두 몸 + 흰 중심 + 꼬리 2프레임.
+ * 진행 방향으로 돌아가야 하므로 16방향(행) × 2프레임(열)으로 굽는다. baseRadius = balance.ranged.spitter.shotRadius
+ */
+export const PLASMA_SHOT_SPRITE: SpriteSpec = { cell: 34, baseRadius: 6, frames: 2, cyclesPerSecond: 8 };
+export const PLASMA_SHOT_PALETTE = ['#a6ff4d', '#5fae22', '#f4ffe0', '#d8ff9a'];
 export const EXTRA_SPRITES: Record<ExtraSpriteId, SpriteSpec> = {
   acidShot: { cell: 22, baseRadius: 6, frames: 4, cyclesPerSecond: 3 },
   salvage: { cell: 36, baseRadius: 12, frames: 2, cyclesPerSecond: 0.7 },
@@ -115,11 +169,13 @@ export const CARTOON = {
  * 시설 팩처럼 적은 색 수와 검은 외곽선을 유지하기 위함.
  */
 export const ALIEN_PALETTES: Record<AlienKind, string[]> = {
-  chaser: ['#a95fe0', '#7a46a8', '#5a2f78', '#3b2150', '#e4ff6a'],
-  runner: ['#f0b545', '#b07a20', '#7a4d10', '#e4ff6a'],
-  brute: ['#d8703c', '#94461f', '#7a3816', '#5a2a12', '#e8a982', '#e4ff6a'],
-  boss: ['#ff3d6e', '#a3214f', '#8a1638', '#5c1230', '#3a0a1c', '#e4ff6a', '#9fb84a'],
-  spitter: ['#5f7f34', '#3c5320', '#27361a', '#a6ff4d', '#e6ffb8', '#e4ff6a'],
+  // 선발대(잿빛): 회백 몸 · 그늘 · 짙은 그늘 · 자홍 발광 · 발광 중심 (03 2.11 색 예약: 파랑·청록·초록·금색 금지)
+  chaser: ['#a7a3b8', '#6f6a85', '#45405a', '#e070ff', '#ffd6ff'],
+  runner: ['#a7a3b8', '#6f6a85', '#45405a', '#ffb347', '#fff0c2', '#e070ff'],
+  brute: ['#5b4a6e', '#3a2e48', '#261d30', '#a7a3b8', '#6f6a85', '#e070ff', '#ffd6ff'],
+  // 선봉 돌파체: 현행 보스 진홍 팔레트 유지 + 눈띠
+  boss: ['#ff3d6e', '#a3214f', '#8a1638', '#5c1230', '#3a0a1c', '#fff0c2'],
+  spitter: ['#a7a3b8', '#6f6a85', '#45405a', '#3d4250', '#a6ff4d', '#f4ffe0', '#e070ff'],
   warden: ['#4b3b74', '#2a2044', '#1a1430', '#ffd166', '#a8812e', '#7fd4ff', '#e4ff6a'],
 };
 export const EXTRA_PALETTES: Record<ExtraSpriteId, string[]> = {

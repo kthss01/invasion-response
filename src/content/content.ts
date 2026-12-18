@@ -5,7 +5,7 @@
 import type { ClassId, MaterialId, MissionKind, RankIndex, WeaponTier } from '../squad/contract';
 import { BALANCE, type EnemyKind, type UpgradeId, type WeaponId } from './balance';
 import { findEnemyResearch } from './research';
-import type { LootKind } from './visuals';
+import type { AlienKind, AlienSkin, CrowdKind, LootKind } from './visuals';
 
 export const GAME_TITLE = 'Survivors Lab';
 export const GAME_SUBTITLE = '침공 첫날';
@@ -14,11 +14,44 @@ export const GAME_BRIEFING = '통신이 끊긴 도시 외곽. 몰려오는 외�
 /** 플레이어 표시명 */
 export const PLAYER_NAME = '초동 대응 요원';
 
+/**
+ * 적 표시명 — 선발대(잿빛) 계통 기본 [잠정] (03 적 설계 개정 2, 결정 32). 안정 ID·수치·행동은 그대로다.
+ * 개정 전: 군집체 / 도약체 / 갑각체 / 침공 지휘체.
+ */
 export const ENEMY_NAMES: Record<EnemyKind | 'boss', string> = {
-  chaser: '군집체',
-  runner: '도약체',
-  brute: '갑각체',
-  boss: '침공 지휘체',
+  chaser: '잿빛 척후체',
+  runner: '추진 척후체',
+  brute: '갑주 돌격체',
+  boss: '선봉 돌파체',
+};
+
+/** 계통 스킨별 군중 표시명 [잠정] (03 3.4 안 A 표). 선발대는 ENEMY_NAMES 와 같다 */
+export const ALIEN_SKIN_NAMES: Record<AlienSkin, Record<CrowdKind, string>> = {
+  vanguard: { chaser: '잿빛 척후체', runner: '추진 척후체', brute: '갑주 돌격체' },
+  infested: { chaser: '번식 유충', runner: '새끼 번식체', brute: '굳은 숙주' },
+  machine: { chaser: '정찰 드론', runner: '돌격 드론', brute: '소형 보행기' },
+};
+
+/** 표시 외형(AlienKind) + 계통 → 표시명 */
+export function alienDisplayName(look: AlienKind, skin: AlienSkin = 'vanguard'): string {
+  if (look === 'chaser' || look === 'runner' || look === 'brute') return ALIEN_SKIN_NAMES[skin][look];
+  if (look === 'spitter') return '잿빛 사수';
+  if (look === 'warden') return '지휘 개체';
+  return ENEMY_NAMES.boss;
+}
+
+/**
+ * 첫 조우 무전 한 줄과 대응 한 줄 [잠정] (03 4.2 표). 키 = 외형 또는 '외형@계통'.
+ * 계통 군중(감염·기계)은 계통이 처음 바뀔 때 한 번 (키 '@infested' 등).
+ */
+export const FIRST_SIGHT: Record<string, { radio: string; counter: string }> = {
+  chaser: { radio: '본부: 접촉! 작은 인간형 다수—회색이다. 무리 지어 온다.', counter: '무리째 몰려온다. 분대를 모아 화망을 겹쳐라' },
+  runner: { radio: '본부: 빠른 반응—등에 추진 장치를 달았다. 옆으로 돈다.', counter: '측면을 보라. 빠르지만 약하다' },
+  brute: { radio: '본부: 등껍질을 진 개체. 소총이 잘 안 먹힌다.', counter: '화력을 모으거나 지원 화기로 깨라' },
+  boss: { radio: '본부: 대형 개체 확인. 저게 앞장서서 길을 연다.', counter: '진홍 선이 그어지면 옆으로 비켜라' },
+  spitter: { radio: '본부: 회색 개체가 팔에서 뭔가를 쏜다!', counter: '관 끝이 밝아지면 움직여라' },
+  '@infested': { radio: '본부: 바닥에… 작은 것들이 기어 다닌다.', counter: '숙주가 되기 전에 쓸어라' },
+  '@machine': { radio: '본부: 소형 기계 신호 다수. 정찰기다.', counter: '작고 많다. 분대를 펼쳐 화망을 넓혀라' },
 };
 
 export const UPGRADE_NAMES: Record<UpgradeId, string> = {
@@ -70,11 +103,11 @@ export const COLORS = {
   playerVisor: '#a9f1ff',
   playerGear: '#2a3038', // 소총·배낭
   playerHurt: '#ffffff',
-  chaser: '#a95fe0', // 보라 군집체
-  runner: '#f0b545', // 황색 도약체
-  brute: '#d8703c', // 적갈 갑각체
-  boss: '#ff3d6e', // 진홍 지휘체
-  spitter: '#5f7f34', // 이끼색 사격체 (산성 주머니는 연두)
+  chaser: '#a7a3b8', // 회백 잿빛 척후체 (선발대 계통, 자홍 감각 띠)
+  runner: '#a7a3b8', // 회백 추진 척후체 (주황 분사)
+  brute: '#5b4a6e', // 짙은 자회색 등껍질 갑주 돌격체
+  boss: '#ff3d6e', // 진홍 선봉 돌파체
+  spitter: '#a7a3b8', // 회백 잿빛 사수 (팔 관 끝 연두 플라스마)
   warden: '#4b3b74', // 남보라 지휘 개체 (금색 표식)
   bossDark: '#3a0a1c',
   alienEye: '#e4ff6a',

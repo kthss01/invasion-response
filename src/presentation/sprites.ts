@@ -19,6 +19,10 @@ import {
   ORDNANCE_PALETTES,
   ORDNANCE_SPRITE,
   ALIEN_SPRITES,
+  ALIEN_SKIN_PALETTES,
+  ALIEN_SKIN_SPRITES,
+  PLASMA_SHOT_PALETTE,
+  PLASMA_SHOT_SPRITE,
   DECOR_CELLS,
   DRONE_PALETTE,
   DRONE_SPRITE,
@@ -36,6 +40,9 @@ import {
   TIER_ROUND_PALETTES,
   WEAPON_SPRITE,
   type AlienKind,
+  type AlienSkin,
+  type AlienSpriteSpec as AlienSkinSpec,
+  type CrowdKind,
   type DecorId,
   type ExtraSpriteId,
   type ImageAssetId,
@@ -55,11 +62,13 @@ import {
   drawSample,
   drawGrenade,
   drawLoot,
+  drawPlasmaShot,
   drawRocket,
   drawTierRound,
   drawWeapon,
   hash2,
 } from './shapes';
+import { SKIN_DRAW } from './alienShapes';
 
 export type SpriteStatus = 'ready' | 'failed';
 export type ImageStatus = 'loading' | 'ready' | 'failed';
@@ -84,10 +93,20 @@ export interface Strip {
   tile: number;
 }
 
+/** 계통 스킨 스프라이트 키 '군중ID@계통' (예: chaser@infested) */
+export type AlienSkinKey = `${CrowdKind}@${Exclude<AlienSkin, 'vanguard'>}`;
+
 export interface SpriteSet {
-  /** 행 = 방향(PIXEL.dirs), 열 = 애니메이션 프레임 */
+  /**
+   * 선발대(기본) 외형. 행 = 방향(PIXEL.dirs), 열 = 애니메이션 프레임.
+   * ALIEN_SPRITES[k].alert 면 마지막 열(= frames)이 예고 자세다.
+   */
   aliens: Record<AlienKind, Grid>;
   aliensFlash: Record<AlienKind, Grid>;
+  /** 계통 스킨 (없는 키는 aliens 로 폴백) */
+  skins: Partial<Record<AlienSkinKey, { grid: Grid; flash: Grid }>>;
+  /** 잿빛 사수 플라스마 탄: 행 = 방향, 열 = 꼬리 프레임 */
+  plasma: Grid;
   /** 열 0 = 작은 시료, 열 1 = 큰 시료 */
   samples: Grid;
   /** 열 0 = 표시등 꺼짐, 열 1 = 켜짐 */
@@ -280,20 +299,40 @@ function buildSet(): SpriteSet {
   for (const k of kinds) {
     const spec = ALIEN_SPRITES[k];
     const { grid, flash } = pixelGrid(
-      spec.frames,
+      spec.frames + (spec.alert ? 1 : 0),
       dirs,
       spec.cell,
       spec.baseRadius,
       ALIEN_PALETTES[k],
       (ctx, f, d) => {
         ctx.rotate((d / dirs) * Math.PI * 2);
-        drawAlien(ctx, k, spec.baseRadius, f / spec.frames, COLORS[k]);
+        const alert = f === spec.frames; // 마지막 열 = 예고 자세
+        drawAlien(ctx, k, spec.baseRadius, alert ? 0 : f / spec.frames, COLORS[k], alert);
       },
       true,
     );
     aliens[k] = grid;
     aliensFlash[k] = flash!;
   }
+  // 계통 스킨 (03 3.4 안 A): 그림 함수와 사양이 모두 있는 것만 굽는다
+  const skins: SpriteSet['skins'] = {};
+  for (const [skin, table] of Object.entries(ALIEN_SKIN_SPRITES) as [Exclude<AlienSkin, 'vanguard'>, Partial<Record<CrowdKind, AlienSkinSpec>>][]) {
+    for (const [kind, spec] of Object.entries(table) as [CrowdKind, AlienSkinSpec][]) {
+      const key = `${kind}@${skin}` as AlienSkinKey;
+      const draw = SKIN_DRAW[key];
+      const palette = ALIEN_SKIN_PALETTES[skin]?.[kind];
+      if (!draw || !palette) continue;
+      const { grid, flash } = pixelGrid(spec.frames, dirs, spec.cell, spec.baseRadius, palette, (ctx, f, d) => {
+        ctx.rotate((d / dirs) * Math.PI * 2);
+        draw(ctx, spec.baseRadius, f / spec.frames, palette[0]);
+      }, true);
+      skins[key] = { grid, flash: flash! };
+    }
+  }
+  const plasma = pixelGrid(PLASMA_SHOT_SPRITE.frames, dirs, PLASMA_SHOT_SPRITE.cell, PLASMA_SHOT_SPRITE.baseRadius, PLASMA_SHOT_PALETTE, (ctx, f, d) => {
+    ctx.rotate((d / dirs) * Math.PI * 2);
+    drawPlasmaShot(ctx, PLASMA_SHOT_SPRITE.baseRadius, f / PLASMA_SHOT_SPRITE.frames);
+  }, false).grid;
   const samples = pixelGrid(2, 1, SAMPLE_SPRITE.cell, SAMPLE_SPRITE.sizes[0], SAMPLE_PALETTE, (ctx, c) =>
     drawSample(ctx, SAMPLE_SPRITE.sizes[c]),
   false).grid;
@@ -366,7 +405,7 @@ function buildSet(): SpriteSet {
     drawGroundTile(gr.ctx, g.tile, v);
     gr.ctx.restore();
   }
-  return { aliens, aliensFlash, samples, drone, round, extras, weapons, rounds, ordnance, loot, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
+  return { aliens, aliensFlash, skins, plasma, samples, drone, round, extras, weapons, rounds, ordnance, loot, ground: { canvas: gr.canvas, frames: g.variants, tile: g.tile } };
 }
 
 /** 대원 시트 셀 여백 (머리 확대 절반 + 추가 외곽선) */
@@ -649,6 +688,8 @@ export class SpriteBank {
     if (this.set) {
       const s = this.set;
       const weaponGrids = Object.values(s.weapons).flatMap((t) => Object.values(t));
+      for (const sk of Object.values(s.skins)) canvases.push(sk.grid.canvas, sk.flash.canvas);
+      canvases.push(s.plasma.canvas);
       for (const g of [...Object.values(s.aliens), ...Object.values(s.aliensFlash), ...Object.values(s.extras), ...weaponGrids, ...Object.values(s.rounds), s.ordnance.grenade, s.ordnance.rocket, ...Object.values(s.loot), s.samples, s.drone, s.round]) {
         canvases.push(g.canvas);
       }
@@ -713,6 +754,32 @@ export function drawExtraSprite(
   if (options.alpha !== undefined) ctx.globalAlpha = alpha * options.alpha;
   ctx.drawImage(g.canvas, frame * g.cell, 0, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
   ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = smoothing;
+  return true;
+}
+
+/**
+ * 적 탄(잿빛 사수 플라스마 탄)을 진행 방향(angle, 라디안)으로 돌려 그린다. 스프라이트가 없으면 false.
+ * 03 3.5 A4: 방향 없는 산성 탄 대신 길쭉한 플라스마 탄.
+ */
+export function drawEnemyShotSprite(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  options: { time?: number; radius?: number; seed?: number } = {},
+): boolean {
+  const g = activeBank?.set?.plasma;
+  if (!g) return false;
+  const v = (options.time ?? 0) * PLASMA_SHOT_SPRITE.cyclesPerSecond + ((options.seed ?? 0) * 0.37) % 1;
+  const frame = Math.floor((v - Math.floor(v)) * g.cols) % g.cols;
+  const n = g.rows;
+  const row = ((Math.round((angle / (Math.PI * 2)) * n) % n) + n) % n;
+  const scale = options.radius !== undefined ? options.radius / g.baseRadius : 1;
+  const size = g.cell * g.wu * scale;
+  const smoothing = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(g.canvas, frame * g.cell, row * g.cell, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
   ctx.imageSmoothingEnabled = smoothing;
   return true;
 }

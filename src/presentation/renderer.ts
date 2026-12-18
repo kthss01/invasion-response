@@ -4,13 +4,29 @@
 // 그림은 미리 구운 픽셀 스프라이트·승인된 이미지(sprites.ts)를 drawImage 로 그리고, 준비에 실패했거나
 // 꺼져 있으면 같은 실루엣을 직접 그리는 도형 경로(shapes.ts)로 폴백한다. 표시 위치는 판정 좌표를 그대로 쓴다.
 import { COLORS } from '../content/content';
-import { AGENT_SHEET, AGENT_SPRITE, ALIEN_SPRITES, BLAST_FX, GROUND, PIXEL, type AlienKind } from '../content/visuals';
+import {
+  AGENT_SHEET,
+  AGENT_SPRITE,
+  ALIEN_SKIN_SPRITES,
+  ALIEN_SPRITES,
+  BLAST_FX,
+  GROUND,
+  PIXEL,
+  crowdFamilyForChapter,
+  skinForEnemy,
+  type AlienKind,
+  type AlienSkin,
+  type AlienSpriteSpec,
+  type CrowdFamily,
+  type CrowdKind,
+} from '../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
 import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGrenade, drawGroundTile, drawRocket, drawSample, drawTierRound, hash2 } from './shapes';
 import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
-import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
+import { SpriteBank, setActiveSpriteBank, type AlienSkinKey, type Grid, type SpriteBuildOptions } from './sprites';
+import { FirstSightTracker, sightKey, type FirstSight } from './firstSight';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
 import { updateSquadPoses } from './squadPoseDraw';
 import { drawLootDrops, type LootDropView } from './lootView';
@@ -23,6 +39,17 @@ const TILE = GROUND.tile;
 function dirIndex(angle: number, dirs: number): number {
   const t = angle / (Math.PI * 2);
   return ((Math.round(t * dirs) % dirs) + dirs) % dirs;
+}
+
+/** 군중 ID × 계통 → 스킨 키 (프레임마다 문자열을 만들지 않도록 미리 만든다) */
+const SKIN_KEYS: Record<CrowdKind, Record<Exclude<AlienSkin, 'vanguard'>, AlienSkinKey>> = {
+  chaser: { infested: 'chaser@infested', machine: 'chaser@machine' },
+  runner: { infested: 'runner@infested', machine: 'runner@machine' },
+  brute: { infested: 'brute@infested', machine: 'brute@machine' },
+};
+
+function isCrowd(look: AlienKind): look is CrowdKind {
+  return look === 'chaser' || look === 'runner' || look === 'brute';
 }
 
 function gait(time: number, cyclesPerSecond: number, offset: number): number {
@@ -115,6 +142,10 @@ export class Renderer {
   private bursts: Burst[] = [];
   private hurtFlash = 0;
   private shake = 0; // 화면 흔들림 남은 시간 (연출 전용, 판정과 무관)
+  /** 군중 계통 직접 지정 (없으면 챕터 번호로) */
+  private crowdOverride: CrowdFamily | null = null;
+  /** 첫 조우 드러내기 (03 4.2) */
+  private sights = new FirstSightTracker();
   private levelPop = 0; // "LEVEL UP" 문구 남은 시간
   private pickupGlow = 0; // XP 획득 시 플레이어 주변 빛
   private scale = 1;
@@ -511,13 +542,33 @@ export class Renderer {
     }
   }
 
+  /** 군중 계통을 직접 정한다 (일반 미션의 미션 종류별 계통 등). null 이면 챕터 번호로 정한다 (03 4.1) */
+  setCrowdFamily(family: CrowdFamily | null): void {
+    this.crowdOverride = family;
+  }
+
+  /** 캠페인에서 이미 조우한 키 (첫 조우 연출을 다시 띄우지 않는다). 키는 FirstSight.key */
+  setKnownAliens(keys: Iterable<string>): void {
+    this.sights.setKnown(keys);
+  }
+
+  /** 이번 프레임까지 새로 조우한 적 (앱: 무전 한 줄·감속·조우 기록). 꺼내면 비워진다 */
+  takeFirstSights(): FirstSight[] {
+    return this.sights.take();
+  }
+
   private drawEnemies(state: RunState, time: number): void {
     const ctx = this.ctx;
     const p = state.player;
+    const family = this.crowdOverride ?? crowdFamilyForChapter(state.chapter.number);
+    this.sights.begin(state);
     for (const e of state.enemies) {
       if (!this.inView(state, e.x, e.y, e.radius * 1.8 + 10)) continue;
-      this.drawEnemyShape(e, p.x, p.y, time);
+      // 첫 조우는 몸 전체가 화면 안에 들어왔을 때만 센다
+      this.drawEnemyShape(e, p.x, p.y, time, family, this.inView(state, e.x, e.y, -e.radius - 8));
     }
+    this.sights.flush(time);
+    this.sights.draw(ctx, time);
     // 보스 HP 링
     const boss = state.boss;
     if (boss && boss.alive) {
@@ -529,27 +580,48 @@ export class Renderer {
     }
   }
 
-  /** 적 실루엣. 진행 방향은 추적 대상(플레이어) 또는 보스 돌진 방향에서 계산한다. */
-  private drawEnemyShape(e: Enemy, px: number, py: number, time: number): void {
+  /**
+   * 적 실루엣. 진행 방향은 추적 대상(플레이어) 또는 보스 돌진·사수 조준 방향에서 계산한다.
+   * 군중(chaser·runner·brute)은 계통 스킨(03 3.4 안 A)으로 그리고, 스킨이 없으면 선발대 외형으로 폴백한다.
+   */
+  private drawEnemyShape(e: Enemy, px: number, py: number, time: number, family: CrowdFamily, sighted: boolean): void {
     let angle = Math.atan2(py - e.y, px - e.x);
     if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
-    // 표시 ID: 원거리 개체는 사격체, 포획 대상은 지휘 개체 외형 (시뮬레이션 종류는 그대로)
+    else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
+    // 표시 ID: 원거리 개체는 잿빛 사수, 포획 대상은 지휘 개체 외형 (시뮬레이션 종류는 그대로)
     const look: AlienKind = e.ranged ? 'spitter' : e.elite ? 'warden' : e.kind;
-    const spec = ALIEN_SPRITES[look];
+    const skin: AlienSkin = isCrowd(look) ? skinForEnemy(family, e.id) : 'vanguard';
+    if (sighted) this.sights.see(sightKey(look, skin), e.x, e.y, e.radius);
+    const set = this.set;
+    const skinKey = skin !== 'vanguard' && isCrowd(look) ? SKIN_KEYS[look][skin] : null;
+    const skinned = skinKey && set ? set.skins[skinKey] : undefined;
+    const spec: AlienSpriteSpec = (skinned ? ALIEN_SKIN_SPRITES[skin as Exclude<AlienSkin, 'vanguard'>]?.[look as CrowdKind] : undefined) ?? ALIEN_SPRITES[look];
     const phase = gait(time, spec.cyclesPerSecond, e.id);
     const flash = e.hitFlash > 0;
-    const set = this.set;
+    // 예고 자세: 사수 조준(0.6초) = 관 끝 흰빛, 선봉 돌파체 돌진 예고 = 앞다리 모음 + 등 균열 흰빛
+    const alert = !skinned && spec.alert === true && ((look === 'spitter' && e.ranged?.mode === 'aim') || (look === 'boss' && e.brain?.mode === 'telegraph'));
+    let frame = Math.floor(phase * spec.frames) % spec.frames;
+    if (alert) frame = spec.frames;
+    // 떠 있는 개체(추진 척후체): 회전하지 않는 바닥 그림자를 먼저 깔고 몸을 위로 띄워 ±1px 흔든다
+    let dy = 0;
+    if (spec.hover) {
+      const ctx = this.ctx;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + e.radius * 0.2, e.radius * spec.hover.shadowW, e.radius * 0.38, 0, 0, Math.PI * 2);
+      ctx.fill();
+      dy = -e.radius * (spec.hover.lift - 0.2) + (frame % 2 === 0 ? -1 : 1) * PIXEL.wuPerPx;
+    }
     if (set) {
-      const g = flash ? set.aliensFlash[look] : set.aliens[look];
-      const frame = Math.floor(phase * g.cols) % g.cols;
-      this.cellAt(g, frame, dirIndex(angle, g.rows), e.x, e.y, e.radius / g.baseRadius);
+      const g = skinned ? (flash ? skinned.flash : skinned.grid) : flash ? set.aliensFlash[look] : set.aliens[look];
+      this.cellAt(g, frame % g.cols, dirIndex(angle, g.rows), e.x, e.y + dy, e.radius / g.baseRadius);
       return;
     }
     const ctx = this.ctx;
     ctx.save();
-    ctx.translate(e.x, e.y);
+    ctx.translate(e.x, e.y + dy);
     ctx.rotate(angle);
-    drawAlien(ctx, look, e.radius, phase, flash ? '#ffffff' : COLORS[look]);
+    drawAlien(ctx, look, e.radius, phase, flash ? '#ffffff' : COLORS[look], alert);
     ctx.restore();
   }
 

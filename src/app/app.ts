@@ -448,6 +448,7 @@ export class App {
     }
     this.renderer.handleEvents(state.events);
     this.campaign.handleEvents(state.events);
+    this.campaign.handleEvents(this.renderer.takeFirstSights().map((s) => ({ type: 'radio' as const, text: s.radio }))); // 첫 조우 무전 (03 4.2, 작업 C)
     audio.onRun(state); // 이벤트 → 효과음·출혈 박동·전투 음악 (src/audio)
     state.events.length = 0;
     // 레벨업 선택 중에는 세계와 함께 연출도 멈춘다 (선택 후 이어서 재생)
