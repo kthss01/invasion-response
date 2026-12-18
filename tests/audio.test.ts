@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { AudioEngine, type EngineDeps } from '../src/audio/engine';
 import {
+  ABILITY_SOUND,
   BLEED_URGENT,
   HANDLED_EVENTS,
+  abilitySound,
   RunAudioDirector,
   comboRate,
   fireSound,
@@ -21,9 +23,11 @@ import { TRACKS, hit } from '../src/audio/music';
 import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
 import { RELOAD_GROUP_MAX, SOUNDS, isSoundId } from '../src/audio/sounds';
 import type { AirEvent, AirState } from '../src/air/state';
+import { BALANCE } from '../src/content/balance';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type GameEvent, type RunState } from '../src/simulation/state';
+import { addEnemy, soldier, squadRun } from './helpers';
 
 // 상태 타입이 그대로 소리 입력으로 들어가는지 (필드 이름이 바뀌면 타입 검사에서 걸린다)
 export const runStateFitsView: (s: RunState) => RunView = (s) => s;
@@ -268,6 +272,10 @@ const ALL_EVENTS: GameEvent[] = [
   // 전리품 (결정 27, 977f99e)·장전 (결정 28, c9a9d60)
   { type: 'lootPicked', item: 'specimen:drone', amount: 1, x: 0, y: 0, index: 0 },
   { type: 'soldierReload', index: 0, x: 0, y: 0, kind: 'rifle', duration: 1.6 },
+  // 능력 발동 (결정 31, 310c45b)
+  { type: 'abilityTriggered', index: 0, abilityId: 'sniper_mark', x: 0, y: 0 },
+  { type: 'soldierRevived', index: 0, x: 0, y: 0 },
+  { type: 'smokeDeployed', x: 0, y: 0, radius: 150, duration: 6 },
 ];
 
 function squadOf(...s: Partial<SoldierView>[]): SoldierView[] {
@@ -797,6 +805,77 @@ describe('장전: 대원 상태(ammo·reloading)로 따라가기 (시뮬레이�
     expect([...ids].some((id) => id.startsWith('reload_'))).toBe(true);
     // 처치 전리품 줍기음도 난다 (결정 27)
     expect([...ids].some((id) => id.startsWith('loot_'))).toBe(true);
+  });
+});
+
+describe('능력 발동 (결정 31)', () => {
+  const ab = (abilityId: string, extra: Partial<AudioEventLike> = {}): AudioEventLike => ({ type: 'abilityTriggered', index: 0, abilityId, x: 0, y: 0, ...extra });
+
+  it('능력별 소리는 실제 소리이고, 모르는 능력은 일반 알림음', () => {
+    for (const [id, snd] of Object.entries(ABILITY_SOUND)) if (snd) expect(isSoundId(snd), id).toBe(true);
+    expect(abilitySound('someday_new_ability')).toBe('ability_generic');
+    expect(abilitySound(undefined)).toBe('ability_generic');
+  });
+
+  it('회복·연막·재기는 같은 프레임의 squadHeal·smokeDeployed·soldierRevived 소리 하나만 난다', () => {
+    const cases: [AudioEventLike[], string][] = [
+      [[{ type: 'squadHeal', index: 0, x: 0, y: 0 }, ab('support_medic_kit')], 'squad_heal'],
+      [[ab('support_long_smoke'), { type: 'smokeDeployed', x: 0, y: 0 }], 'smoke_pop'],
+      [[ab('support_dense_smoke'), { type: 'smokeDeployed', x: 0, y: 0 }], 'smoke_pop'],
+      [[ab('support_rally'), { type: 'soldierRevived', index: 1, x: 0, y: 0 }], 'revive'],
+    ];
+    for (const [events, id] of cases) {
+      const out = new RunAudioDirector().update(view({ events, squad: squadOf({}, {}) }));
+      expect(out.sounds.map((x) => x.id)).toEqual([id]);
+    }
+  });
+
+  it('로켓 발사기는 발사음(폭발은 따로), 일제 포격·버티기·보호 장막은 큰 소리', () => {
+    const ids = (abilityId: string) => new RunAudioDirector().update(view({ events: [ab(abilityId)] })).sounds.map((x) => x.id);
+    expect(ids('heavy_rocket_launcher')).toEqual(['rocket_launch']);
+    expect(ids('heavy_barrage')).toEqual(['ability_barrage']);
+    expect(ids('assault_hold_on')).toEqual(['ability_hold']);
+    expect(ids('support_shelter')).toEqual(['ability_shelter']);
+    for (const id of ['ability_hold', 'ability_shelter', 'revive'] as const) expect(SOUNDS[id].policy.priority).toBe(3);
+  });
+
+  it('연쇄 저격은 이어질수록 음이 오르고, 선봉 가득 참은 돌입보다 높다', () => {
+    const d = new RunAudioDirector();
+    const rate = (time: number) => d.update(view({ time, events: [ab('sniper_chain_shot')] })).sounds[0].rate ?? 1;
+    const r = [rate(0), rate(0.2), rate(0.4), rate(3)];
+    expect(r[1]).toBeGreaterThan(r[0]);
+    expect(r[2]).toBeGreaterThan(r[1]);
+    expect(r[3]).toBe(r[0]);
+    const surge = (id: string) => new RunAudioDirector().update(view({ events: [ab(id)] })).sounds[0];
+    expect(surge('assault_close_quarters').id).toBe(surge('assault_spearhead').id);
+    expect(surge('assault_spearhead').rate ?? 1).toBeGreaterThan(surge('assault_close_quarters').rate ?? 1);
+  });
+
+  it('실제 계급 7 병과 분대 90초: 발동한 능력마다 매핑대로 소리를 낸다', () => {
+    const squad = [
+      soldier({ id: 'a', classId: 'assault', rank: 7, abilities: ['assault_close_quarters', 'assault_hold_on', 'assault_spearhead'] }),
+      soldier({ id: 'h', classId: 'heavy', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_barrage', 'heavy_firestorm'] }),
+      soldier({ id: 's', classId: 'sniper', rank: 7, aim: 80, abilities: ['sniper_marksman', 'sniper_mark', 'sniper_close_guard', 'sniper_chain_shot'] }),
+      soldier({ id: 'u', classId: 'support', rank: 7, abilities: ['support_medic_kit', 'support_long_smoke', 'support_rally', 'support_shelter'] }),
+    ];
+    const state = squadRun(BALANCE, squad, 9);
+    // 능력 조건을 만든다: 분대 HP 30%(회복·연막·보호 장막), 둘레에 적 30(돌입·로켓·일제 포격)
+    for (const m of state.squad) m.hp = Math.round(m.maxHp * 0.3);
+    for (let i = 0; i < 30; i++) addEnemy(state, 'chaser', state.player.x + Math.cos(i) * 110, state.player.y + Math.sin(i) * 110);
+    const d = new RunAudioDirector();
+    const seen = new Set<string>();
+    for (let i = 0; i < 60 * 90 && state.phase !== 'ended'; i++) {
+      step(state);
+      const out = d.update(state).sounds.map((x) => x.id as string);
+      for (const ev of state.events) {
+        if (ev.type !== 'abilityTriggered') continue;
+        seen.add(ev.abilityId);
+        const want = abilitySound(ev.abilityId);
+        if (want) expect(out, ev.abilityId).toContain(want);
+      }
+      state.events.length = 0;
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(6);
   });
 });
 

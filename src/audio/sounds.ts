@@ -488,6 +488,144 @@ export const SOUNDS = {
     },
   },
 
+  // 능력 발동 (결정 31, 07). 사격·회복·폭발 소리는 기존 이벤트가 내므로 여기서는 '능력이 켜졌다'는 덧소리만 낸다
+  /** 정밀 사수: 강화 한 발에 얹는 유리 같은 고음 + 낮은 울림 */
+  ability_focus: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { f: 2637, dur: 0.3, gain: 0.12, attack: 0.002 });
+      tone(c, out, { f: 3951, t: 0.01, dur: 0.18, gain: 0.05 });
+      tone(c, out, { f: 90, f2: 45, dur: 0.25, gain: 0.3, attack: 0.003 });
+    },
+  },
+  /** 근접 경계: 몸을 돌려 쏘는 짧은 휙 소리 */
+  ability_snap: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.28,
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.14, gain: 0.3, filter: 'bandpass', f: 3200, f2: 800, q: 2, attack: 0.02 });
+      tone(c, out, { type: 'square', f: 1800, t: 0.005, dur: 0.02, gain: 0.05, lp: 4000 });
+    },
+  },
+  /** 연쇄 저격: 짧은 금속 튕김. 연쇄가 이어지면 음이 오른다 */
+  ability_chain: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.22,
+    variants: 3,
+    policy: { maxVoices: 2, minInterval: 0.07, priority: 1 },
+    render: (c, out, v) => {
+      tone(c, out, { type: 'triangle', f: 1760 * vp(v), f2: 2350 * vp(v), dur: 0.14, gain: 0.18 });
+      noise(c, out, { dur: 0.03, gain: 0.12, filter: 'highpass', f: 5000 });
+    },
+  },
+  /** 표적 지정: 조준 고정 두 음 */
+  ability_mark: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.32,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 1568, dur: 0.07, gain: 0.14, lp: 4000 });
+      tone(c, out, { type: 'square', f: 2093, t: 0.1, dur: 0.07, gain: 0.14, lp: 4000 });
+      tone(c, out, { f: 2093, t: 0.17, dur: 0.3, gain: 0.16 });
+    },
+  },
+  /** 돌입·선봉: 짧게 힘이 차오르는 소리 (선봉은 재생 배율로 음을 올린다) */
+  ability_surge: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.36,
+    policy: { maxVoices: 2, minInterval: 0.3, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 110, f2: 330, dur: 0.5, gain: 0.14, lp: 1400, attack: 0.25 });
+      tone(c, out, { f: 220, f2: 660, dur: 0.5, gain: 0.12, attack: 0.25 });
+      noise(c, out, { dur: 0.45, gain: 0.08, filter: 'highpass', f: 2000, f2: 6000, attack: 0.3 });
+    },
+  },
+  /** 버티기: 심장 두 번 + 금속 울림. 작전당 1회라 크게 */
+  ability_hold: {
+    bus: 'sfx',
+    dur: 1.4,
+    gain: 0.55,
+    policy: CRITICAL,
+    render: (c, out) => {
+      tone(c, out, { f: 70, f2: 45, dur: 0.18, gain: 0.45, attack: 0.005 });
+      tone(c, out, { f: 70, f2: 45, t: 0.28, dur: 0.22, gain: 0.4, attack: 0.005 });
+      bell(c, out, 392, 0.05, 1.2, 0.12);
+      tone(c, out, { f: 196, t: 0.3, dur: 1.0, gain: 0.12, attack: 0.15 });
+      tone(c, out, { f: 293.66, t: 0.3, dur: 1.0, gain: 0.08, attack: 0.15 });
+    },
+  },
+  /** 일제 포격: 발사대 고정음 뒤 로켓 6발이 연달아 나간다 (로켓 발사 이벤트가 따로 없어 여기서 낸다) */
+  ability_barrage: {
+    bus: 'sfx',
+    dur: 2.0,
+    gain: 0.5,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.08, gain: 0.35, filter: 'lowpass', f: 900 });
+      tone(c, out, { type: 'square', f: 140, dur: 0.06, gain: 0.08, lp: 800 });
+      for (let i = 0; i < 6; i++) {
+        const t = 0.2 + i * 0.25;
+        noise(c, out, { t, dur: 0.35, gain: 0.22, filter: 'bandpass', f: 500, f2: 2600, q: 1.2, attack: 0.01 });
+        tone(c, out, { type: 'sawtooth', f: 90, f2: 50, t, dur: 0.12, gain: 0.08, lp: 500 });
+      }
+    },
+  },
+  /** 보호 장막: 분대를 덮는 반짝이는 막 */
+  ability_shelter: {
+    bus: 'sfx',
+    dur: 1.5,
+    gain: 0.45,
+    policy: CRITICAL,
+    render: (c, out) => {
+      bell(c, out, 880, 0, 1.3, 0.1);
+      [440, 660, 990].forEach((f, i) => tone(c, out, { f, t: i * 0.05, dur: 1.2, gain: 0.08, attack: 0.2, detune: 6 }));
+      noise(c, out, { dur: 1.0, gain: 0.06, filter: 'highpass', f: 4000, f2: 9000, attack: 0.3 });
+    },
+  },
+  /** 매핑에 없는 능력: 부드러운 알림 */
+  ability_generic: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.28,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'triangle', f: 880, dur: 0.15, gain: 0.14 });
+      tone(c, out, { type: 'triangle', f: 1318.5, t: 0.1, dur: 0.25, gain: 0.12 });
+    },
+  },
+  /** 쓰러진 대원이 일어남 (재기·생명선): 올라가는 화음 */
+  revive: {
+    bus: 'sfx',
+    dur: 1.1,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      [392, 523.25, 659.25, 783.99].forEach((f, i) => tone(c, out, { f, t: i * 0.07, dur: 0.6, gain: 0.12, attack: 0.02 }));
+      tone(c, out, { f: 200, f2: 600, dur: 0.45, gain: 0.12, attack: 0.2 });
+      bell(c, out, 1046.5, 0.32, 0.7, 0.08);
+    },
+  },
+  /** 연막: 통 터지는 소리 + 연기 쉬익 */
+  smoke_pop: {
+    bus: 'sfx',
+    dur: 1.6,
+    gain: 0.45,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      tone(c, out, { f: 180, f2: 60, dur: 0.08, gain: 0.35, attack: 0.002 });
+      noise(c, out, { dur: 0.05, gain: 0.3, filter: 'bandpass', f: 1500, q: 1 });
+      noise(c, out, { t: 0.05, dur: 1.45, gain: 0.2, filter: 'bandpass', f: 4000, f2: 1500, q: 0.7, attack: 0.12 });
+    },
+  },
+
   // 작전 목표·후송
   extraction_open: {
     bus: 'sfx',

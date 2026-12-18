@@ -34,6 +34,8 @@ export interface AudioEventLike {
   readonly shells?: number;
   /** 공중전 폭발 원인 (shell·mine·boss·craft) */
   readonly source?: string;
+  /** 능력 발동 이벤트의 능력 ID (결정 31) */
+  readonly abilityId?: string;
 }
 
 export interface SoldierView {
@@ -135,7 +137,44 @@ const SIMPLE: Record<string, SoundId> = {
   eliteSuppressed: 'elite_suppressed',
   shieldBroken: 'shield_break',
   eliteSummon: 'elite_summon',
+  soldierRevived: 'revive',
+  smokeDeployed: 'smoke_pop',
 };
+
+/**
+ * 능력 발동(abilityTriggered) → 소리 (결정 31).
+ * null 은 같은 순간 다른 이벤트가 이미 소리를 내는 능력이다(겹치지 않게 비워 둔다).
+ * 목록에 없는 능력은 ability_generic.
+ */
+export const ABILITY_SOUND: Readonly<Record<string, SoundId | null>> = {
+  // 로켓 발사 이벤트가 따로 없고 폭발(explosion)은 맞을 때 나므로 발사음은 여기서 낸다
+  heavy_rocket_launcher: 'rocket_launch',
+  // 로켓 6발 연속 발사음을 묶은 소리 (폭발은 각 로켓의 explosion)
+  heavy_barrage: 'ability_barrage',
+  support_medic_kit: null, // squadHeal → squad_heal
+  support_long_smoke: null, // smokeDeployed → smoke_pop
+  support_dense_smoke: null,
+  support_rally: null, // soldierRevived → revive
+  sniper_marksman: 'ability_focus', // 사격음(soldierFired)에 얹는다
+  sniper_close_guard: 'ability_snap',
+  sniper_chain_shot: 'ability_chain',
+  sniper_mark: 'ability_mark',
+  assault_close_quarters: 'ability_surge',
+  assault_spearhead: 'ability_surge',
+  assault_hold_on: 'ability_hold',
+  support_shelter: 'ability_shelter',
+};
+
+/** 능력 ID → 소리. null 이면 내지 않는다 */
+export function abilitySound(abilityId: string | undefined): SoundId | null {
+  if (abilityId === undefined) return 'ability_generic';
+  return Object.prototype.hasOwnProperty.call(ABILITY_SOUND, abilityId) ? (ABILITY_SOUND[abilityId] ?? null) : 'ability_generic';
+}
+
+/** 선봉 가득 참은 돌입과 같은 소리를 높게 낸다 */
+const SPEARHEAD_RATE = 1.26;
+/** 연쇄 저격이 이 간격(초) 안에 이어지면 음을 한 칸 올린다 */
+const CHAIN_COMBO_GAP = 0.6;
 
 /** 전리품 줍기 이벤트 이름 (결정 27, 시뮬레이션 쪽 이름 확정 전이라 후보를 모두 받는다) */
 const LOOT_EVENTS = new Set(['lootPicked', 'materialPicked', 'itemPicked']);
@@ -174,6 +213,7 @@ export const HANDLED_EVENTS: readonly string[] = [
   'soldierFired',
   'xpPicked',
   'runEnded',
+  'abilityTriggered',
   ...LOOT_EVENTS,
   ...RELOAD_EVENTS,
   ...RELOAD_END_EVENTS,
@@ -280,6 +320,7 @@ export class RunAudioDirector {
   private readonly reloads = new Map<string, ReloadTrack>();
   private readonly xp = new PickupCombo(XP_COMBO_GAP, 4);
   private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
+  private readonly chain = new PickupCombo(CHAIN_COMBO_GAP, 3);
 
   reset(): void {
     this.lastPhase = '';
@@ -287,6 +328,7 @@ export class RunAudioDirector {
     this.reloads.clear();
     this.xp.reset();
     this.loot.reset();
+    this.chain.reset();
   }
 
   /** 듣는 위치: 분대 활동 대원의 중심, 없으면 플레이어 */
@@ -354,6 +396,16 @@ export class RunAudioDirector {
         case 'runEnded':
           out.push({ id: endSound(ev.outcome) });
           break;
+        case 'abilityTriggered': {
+          const id = abilitySound(ev.abilityId);
+          if (!id) break;
+          const s = soldierAt(ev.index);
+          const req: SoundRequest = { id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
+          if (ev.abilityId === 'assault_spearhead') req.rate = SPEARHEAD_RATE;
+          else if (ev.abilityId === 'sniper_chain_shot') req.rate = comboRate(this.chain.next(time));
+          out.push(req);
+          break;
+        }
         default:
           if (LOOT_EVENTS.has(ev.type)) {
             // 재료 종류별 소리 + 연속 줍기 음높이 상승 (종류가 섞여도 하나의 음계로 이어진다)
