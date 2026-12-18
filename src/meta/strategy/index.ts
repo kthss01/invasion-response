@@ -28,4 +28,5 @@ export { missionRewards, missionDifficulty, abductionCandidates, createAbduction
 export { runMonthlyReport, reportGrade, monthlyUpkeep, areaPersonnel, fundingPreview } from './report';
 export { advanceStrategyDay, placeContact, contactExpired, contactResult, ignoreAbductionGroup, missionResultPanic } from './day';
 export { strategyOverview, panicIfIgnored } from './overview';
+export { facilityFundsMul, instantResearch, trainingCostMul, trainingCost, airCostMul, scaleCost } from './bonuses';
 export type { StrategyOverview, StrategyAreaOverview, StrategyRegionOverview } from './overview';

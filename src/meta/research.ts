@@ -8,6 +8,7 @@ import type { ResearchDef } from '../content/research';
 import type { ResearchId, ResearchStaffing, UnlockId } from '../squad/contract';
 import { bagCount, payBag, resolveBag } from './campaign';
 import { researchStaffing } from './facilities';
+import { instantResearch } from './strategy/bonuses';
 import type { CampaignState, MetaResult } from './types';
 
 // ─── 속도와 필요 연구량 ─────────────────────────────────
@@ -35,6 +36,8 @@ export function creditsApplied(c: CampaignState, def: ResearchDef): number {
 
 /** 필요 연구량 = 기본 × 0.5^크레딧 × 다른 연구 보정, 하한 기본의 25%. 진행 중 연구에도 바로 적용된다 */
 export function requiredRp(c: CampaignState, def: ResearchDef): number {
+  // 생체 해석 공조(남미 권역 보너스): 해부·심문은 즉시 끝난다 (04 3.2)
+  if (instantResearch(c, def.kind)) return 0;
   let mult = RESEARCH_CREDIT.factor ** creditsApplied(c, def);
   for (const d of def.rpDiscounts ?? []) {
     if (c.research.done.includes(d.by)) mult *= 1 - d.ratio;
@@ -172,6 +175,11 @@ export function startResearch(campaign: CampaignState, researchId: string): Meta
   }
   c.research.queue = c.research.queue.filter((id) => id !== def.id);
   c.research.active = def.id;
+  // 즉시 끝나는 연구(권역 보너스)는 바로 완료하고 대기열의 다음 연구를 시작한다
+  if (requiredRp(c, def) === 0) {
+    complete(c, def);
+    autoStart(c);
+  }
   return { ok: true, campaign: c };
 }
 

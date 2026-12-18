@@ -21,7 +21,7 @@ import {
 } from './facilities';
 import type { BaseEvent, BaseLayout, BaseQuote, BaseResult, BuildContext } from './facilities';
 import { advanceAirDay } from './air';
-import { advanceStrategyDay } from './strategy';
+import { advanceStrategyDay, facilityFundsMul } from './strategy';
 import type { StrategyEvent } from './strategy';
 import { advanceFoundryDay, totalEngineers } from './foundry';
 import { advanceDays as advanceResearchDays, unlockedSet } from './research';
@@ -48,6 +48,7 @@ export function buildContext(c: CampaignState): BuildContext {
     engineers: totalEngineers(c),
     unlocks: [...unlockedSet(c)],
     hasSergeant: c.roster.some((s) => s.rank >= SERGEANT_RANK),
+    fundsMul: facilityFundsMul(c),
   };
 }
 

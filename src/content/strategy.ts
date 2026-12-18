@@ -30,7 +30,7 @@ export interface StrategyRegionDef {
 export const STRATEGY_AREAS: readonly StrategyAreaDef[] = [
   { id: 'area_na', name: '북미', bonusName: '공동 연구망', bonusDesc: '연구동·공작동 건설비 50%', personnel: 'scientists' },
   { id: 'area_sa', name: '남미', bonusName: '생체 해석 공조', bonusDesc: '해부·심문 즉시 완료', personnel: 'engineers' },
-  { id: 'area_eu', name: '유럽', bonusName: '장교 교류 협정', bonusDesc: '장교 훈련 시설·개량 공방 건설비 50%', personnel: 'scientists' },
+  { id: 'area_eu', name: '유럽', bonusName: '장교 교류 협정', bonusDesc: '장교 훈련 시설·개량 공방 건설비·훈련 과제 비용 50%', personnel: 'scientists' },
   { id: 'area_afme', name: '아프리카·중동', bonusName: '항공 지원 협정', bonusDesc: '요격기·부품 제작비 50%', personnel: 'engineers' },
   { id: 'area_apac', name: '아시아·태평양', bonusName: '재정 분담 협정', bonusDesc: '월 지원금 +30%', personnel: 'scientists' },
 ];
@@ -154,4 +154,25 @@ export const STRATEGY_EVENTS = {
   terrorDays: [8, 25] as const,
   /** 테러 시작 달 (0부터: 2개월 차) */
   terrorFirstMonth: 1,
+} as const;
+
+/**
+ * 권역 보너스 효과 (04 3.2 표) [잠정]. 재정 분담(아시아·태평양 월 지원금 +30%)은 MONTHLY_REPORT 에 있다.
+ * - 공동 연구망(북미): 연구동·공작동 건설비(자금) 50%
+ * - 생체 해석 공조(남미): 해부·심문 연구 즉시 완료
+ * - 장교 교류 협정(유럽): 장교 훈련 시설·개량 공방 건설비(자금) 50%, 장교 훈련 과제 비용 50%
+ * - 항공 지원 협정(아프리카·중동): 요격기·요격기 부품 제작비(자금) 50% — 메타에 요격기 제작이 생기면 airCostMul 을 곱한다
+ * 할인 값은 올림한다(1 자금 단위).
+ */
+export const AREA_BONUS = {
+  facilityFunds: {
+    area_na: { facilities: ['lab', 'workshop'], mul: 0.5 },
+    area_eu: { facilities: ['officer-school', 'foundry'], mul: 0.5 },
+  },
+  instantResearchArea: 'area_sa' as StrategyAreaId,
+  instantResearchKinds: ['autopsy', 'interrogation'] as const,
+  trainingArea: 'area_eu' as StrategyAreaId,
+  trainingMul: 0.5,
+  airArea: 'area_afme' as StrategyAreaId,
+  airMul: 0.5,
 } as const;

@@ -60,6 +60,8 @@ export interface BuildContext {
   unlocks: readonly string[];
   /** 병장 이상 대원이 명단에 있는가 (장교 훈련 시설 조건) */
   hasSergeant: boolean;
+  /** 시설별 건설비(자금) 배수 (전략층 권역 보너스, 04 3.2). 없으면 1. 할인한 값은 올림한다 */
+  fundsMul?: Partial<Record<FacilityId, number>>;
 }
 
 /** 굴착·건설·철거가 막힌 사유. 화면은 kind 별로 문구를 만든다 (06 10.3절 BuildShortage 와 같은 모양) */

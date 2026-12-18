@@ -9,6 +9,7 @@ import type { WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS, addStock, canAfford, pay } from './campaign';
 import { hasFacility, isUnlocked } from './research';
+import { trainingCost } from './strategy/bonuses';
 import type { CampaignState, MetaError, MetaResult } from './types';
 
 // ─── 장착 ───────────────────────────────────────────────
@@ -200,9 +201,11 @@ export function purchaseTraining(campaign: CampaignState, trainingId: string): M
   if (campaign.training.includes(def.id)) return { ok: false, error: 'training_done' };
   if (!hasOfficerSchool(campaign)) return { ok: false, error: 'no_facility' };
   if (!hasRank(campaign, def.minRank)) return { ok: false, error: 'rank_requirement' };
-  if (!canAfford(campaign, def.cost)) return { ok: false, error: 'not_enough_materials' };
+  // 장교 교류 협정(유럽 권역 보너스): 비용 50% (04 3.2)
+  const cost = trainingCost(campaign, def.cost);
+  if (!canAfford(campaign, cost)) return { ok: false, error: 'not_enough_materials' };
   const c = structuredClone(campaign);
-  pay(c, def.cost);
+  pay(c, cost);
   c.training.push(def.id);
   return { ok: true, campaign: c };
 }

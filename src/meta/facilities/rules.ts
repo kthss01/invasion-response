@@ -101,8 +101,10 @@ function powerDeltaOf(layout: BaseLayout, def: FacilityDef, floor: number, col: 
 export function quoteBuild(layout: BaseLayout, ctx: BuildContext, floor: number, col: number, id: FacilityId): BaseQuote {
   const def = facilityDef(id);
   const cell = cellAt(layout, floor, col);
+  // 권역 보너스 할인 (04 3.2: 공동 연구망·장교 교류 협정)
+  const funds = Math.ceil(def.funds * (ctx.fundsMul?.[id] ?? 1));
   const q: BaseQuote = {
-    funds: def.funds,
+    funds,
     items: { ...(def.items ?? {}) },
     days: def.days,
     powerDelta: cell ? powerDeltaOf(layout, def, floor, col) : def.power,
@@ -135,7 +137,7 @@ export function quoteBuild(layout: BaseLayout, ctx: BuildContext, floor: number,
     if (free + def.power < 0) s.push({ kind: 'power', need: -def.power, have: free });
   }
   // 비용
-  if (ctx.funds < def.funds) s.push({ kind: 'funds', need: def.funds, have: ctx.funds });
+  if (ctx.funds < funds) s.push({ kind: 'funds', need: funds, have: ctx.funds });
   s.push(...materialShortages(def.items, ctx.items));
   return q;
 }
