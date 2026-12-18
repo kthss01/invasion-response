@@ -22,7 +22,8 @@
 
 - 목표: GitHub Pages
 - 예정 주소: https://kthss01.github.io/survivors-lab/
-- 현재 상태: 초기 문서 구축 단계. 아직 게임 코드, 빌드 및 배포는 준비되지 않았다.
+- Pages 배포 소스: GitHub Actions (2026-12-18 사용자 설정 완료 통보).
+- 현재 상태: 초기 문서 구축 완료. Claude Code에서 실제 빌드·배포 workflow 구현 및 배포 결과 검증 예정.
 
 ## 작업 시작 전 읽을 문서
 
