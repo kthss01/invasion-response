@@ -204,16 +204,16 @@ export function isOfficerRank(rank: RankIndex): boolean {
 // ─── 병과 주무기와 장전 (분대 설계 3.4 결정 21, 3.5 결정 28) ─────────────
 
 /**
- * 주무기 종류별 탄창·장전 [잠정] (분대 설계 3.5). 예비 탄은 무한이고 탄창만 있다.
- * 화면 표시·출격 준비용 데이터다. 런 안의 장전 적용은 시뮬레이션이 한다(이중 적용 금지).
- * 산탄총은 한 발씩 장전한다(reloadPerRound: 장전 시간이 한 발당).
+ * 주무기 종류(계열 기본 총)별 탄창·장전 [잠정] (분대 설계 3.5·12.3). 예비 탄은 무한이고 탄창만 있다.
+ * 화면 표시·출격 준비용 데이터로, 수치는 시뮬레이션 BALANCE.squadWeapons 에서 그대로 읽는다(두 곳이 어긋나지 않게).
+ * 런 안의 장전 적용은 시뮬레이션이 한다(이중 적용 금지). 산탄총은 한 발씩 장전한다(reloadPerRound: 장전 시간이 한 발당).
  */
-export const WEAPON_MAGAZINES: Readonly<Record<SquadWeaponKind, { magazine: number; reloadSec: number; reloadPerRound: boolean }>> = {
-  rifle: { magazine: 30, reloadSec: 1.6, reloadPerRound: false },
-  shotgun: { magazine: 6, reloadSec: 0.4, reloadPerRound: true },
-  sniperRifle: { magazine: 5, reloadSec: 2.2, reloadPerRound: false },
-  mg: { magazine: 100, reloadSec: 3.5, reloadPerRound: false },
-};
+export const WEAPON_MAGAZINES: Readonly<Record<SquadWeaponKind, { magazine: number; reloadSec: number; reloadPerRound: boolean }>> = Object.fromEntries(
+  (['rifle', 'shotgun', 'sniperRifle', 'mg'] as const).map((k) => {
+    const w = BALANCE.squadWeapons[k];
+    return [k, { magazine: w.magazine, reloadSec: w.reloadTime, reloadPerRound: w.reloadPerRound }];
+  }),
+) as Record<SquadWeaponKind, { magazine: number; reloadSec: number; reloadPerRound: boolean }>;
 
 /** 장전 보정 출처 [잠정]: 소형 장비 확장 탄창(items.ts magazineMul), 능력 빠른 손·탄약 분배, 개량 공방 급탄 장치·대용량 탄창 (05 5.2) */
 export const RELOAD_MODS = {

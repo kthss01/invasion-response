@@ -1,7 +1,8 @@
 // 분대 메타 콘텐츠(병과·장비·연구·미션·이름) 참조 무결성 검증.
 import { MISSION_XP } from '../src/meta/promotion';
+import { BALANCE } from '../src/content/balance';
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, HUD_ABILITY_SLOTS, abilityOptions, commandBonus, findAbility, hudAbilities, weaponInfo } from '../src/content/classes';
+import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, HUD_ABILITY_SLOTS, WEAPON_MAGAZINES, abilityOptions, commandBonus, findAbility, hudAbilities, weaponInfo } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
 import { GUNS, TARGET_PRIORITIES, gunAllowed, gunDisplayName, gunItemId, gunStats, gunStockItem, parseGunItemId } from '../src/content/guns';
 import { AREAS, GENERAL_EXTRA_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
@@ -106,7 +107,12 @@ describe('장비', () => {
     expect(weaponInfo('rookie', 'laser')).toMatchObject({ magazine: 30, reloadSec: 1.6, reloadPerRound: false });
     expect(weaponInfo('assault', 'pulse')).toMatchObject({ magazine: 6, reloadSec: 0.4, reloadPerRound: true });
     expect(weaponInfo('sniper', 'conventional')).toMatchObject({ magazine: 5, reloadSec: 2.2 });
-    expect(weaponInfo('heavy', 'conventional')).toMatchObject({ magazine: 100, reloadSec: 3.5 });
+    // 경기관총(계열 기본 총) 탄 70·장전 2.5초 (결정 35, 12.3). 표시 표는 시뮬레이션 수치와 같다
+    expect(weaponInfo('heavy', 'conventional')).toMatchObject({ magazine: 70, reloadSec: 2.5 });
+    for (const [k, m] of Object.entries(WEAPON_MAGAZINES)) {
+      const w = BALANCE.squadWeapons[k as keyof typeof WEAPON_MAGAZINES];
+      expect([m.magazine, m.reloadSec, m.reloadPerRound], k).toEqual([w.magazine, w.reloadTime, w.reloadPerRound]);
+    }
     const mag = findItem('extended_mag')!;
     expect(mag.effect.magazineMul).toBe(1.5);
     expect(mag.unlock).toBeUndefined();
