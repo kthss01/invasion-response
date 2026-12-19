@@ -524,6 +524,11 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - `npm run check` 742 tests, e2e·e2e-base·e2e-campaign·e2e-command·e2e-chapters·e2e-squad-hud 모두 통과.
 - ![의무병 병과 카드](img/2026-12-18-squad-c/medic-class-card.png) ![새 능력 아이콘](img/2026-12-18-squad-c/medic-icons.png)
 
+### 초상 크기 64px (2026-12-19, 초상화 세션 48a9d74 안내)
+
+- 공용 `soldierPortrait`가 32px 원본 절차 생성 초상으로 바뀌었다. 그래서 `.portrait`를 56px에서 64px(정확히 2배)로 바꿔 픽셀 폭을 고르게 했다.
+- 출격 준비·병영 상세·디브리핑 화면을 캡처해 배치가 깨지지 않는 것을 확인했고, e2e-base도 통과했다.
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

@@ -973,10 +973,10 @@
   margin-left: auto;
 }
 
-/* 대원 초상(픽셀 스프라이트 캔버스) */
+/* 대원 초상(픽셀 스프라이트 캔버스): 32px 원본의 2배라 픽셀 폭이 고르다 */
 .portrait {
-  width: 56px;
-  height: 56px;
+  width: 64px;
+  height: 64px;
   image-rendering: pixelated;
   background: #0b1114;
   border: 1px solid var(--line);
