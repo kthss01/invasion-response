@@ -188,6 +188,11 @@ function promotions(c: CampaignState): PromotionView[] {
   return out;
 }
 
+/** 능력 ID 목록 → "의무 장비, 야전 지휘" (모르는 ID 는 그대로) */
+function abilityNames(ids: readonly string[]): string {
+  return ids.map((id) => findAbility(id)?.name ?? id).join(', ');
+}
+
 /** 협약 요청 납품을 막는 이유 문구 */
 const REQUEST_BLOCK_TEXT: Record<string, string> = {
   region_unavailable: '이탈한 지역',
@@ -249,11 +254,10 @@ function classChoiceView(c: CampaignState): ClassChoiceView {
   return {
     pending: pendingClassChoices(c),
     options: COMBAT_CLASSES.map((cls) => {
-      const a = abilityOptions(cls, 1)[0];
       return {
         classId: cls,
         trait: classTraitText(classRule(cls).trait),
-        ability: a ? { id: a.id, name: a.name, desc: a.description } : null,
+        abilities: abilityOptions(cls, 1).map((a) => ({ id: a.id, name: a.name, desc: a.description })),
         guns: classGuns(cls).map((g) => findGun(g)?.name ?? g),
         recommended: rec.includes(cls),
       };
@@ -411,7 +415,13 @@ export const campaignActions = {
     const r = chooseClass(c, soldierId, classId);
     if (!r.ok) return { ok: false, message: META_ERROR_TEXT[r.error] };
     const s = r.campaign.roster.find((x) => x.id === soldierId);
-    return { ok: true, campaign: r.campaign, save: true, notices: [`${s?.name ?? '대원'}: 일병 진급 — ${CLASS_NAMES[classId]} 병과`] };
+    const granted = abilityNames(r.notice.grantedAbilities);
+    return {
+      ok: true,
+      campaign: r.campaign,
+      save: true,
+      notices: [`${s?.name ?? '대원'}: 일병 진급 — ${CLASS_NAMES[classId]} 병과${granted ? ` · 능력 획득: ${granted}` : ''}`],
+    };
   },
   promote(c: CampaignState, soldierId: string, abilityId: string): AdapterResult {
     return fromMeta(chooseAbility(c, soldierId, abilityId));

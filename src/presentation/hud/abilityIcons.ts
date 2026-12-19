@@ -39,6 +39,11 @@ const BASES: Record<string, string[]> = {
   pin: ['...rrrr...', '..rrrrrr..', '...rrrr...', '....##....', '....##....', '....##....', '....#.....', '....#.....', '..........', '..........'],
   person: ['...##.....', '...##.....', '..####....', '.######...', '.#.##.#...', '...##.....', '..#..#....', '..#..#....', '.##..##...', '..........'],
   arrow: ['..........', '.....#....', '.....##...', '#########.', '##########', '#########.', '.....##...', '.....#....', '..........', '..........'],
+  // 의무병 강화 계열 (결정 45): 겹 계급장 + 네 모서리 오라 / 주사기 / 신호를 쏘는 조준점 / 치켜든 주먹
+  chevrons: ['b........b', '.b..yy..b.', '...yyyy...', '..yy..yy..', '.yy....yy.', '....yy....', '...yyyy...', '..yy..yy..', '.byy..yyb.', 'b........b'],
+  syringe: ['..........', '#.######..', '###yyyy#..', '###yyyy###', '###yyyy#..', '#.######..', '..........', '..........', '..........', '..........'],
+  broadcast: ['......bb..', '........b.', '.....bb..b', '.......b.b', '..rr...b.b', '.r..r.....', 'rr.#.rr...', '.r..r.....', '..rr......', '..........'],
+  fist: ['..........', '.#d#d#d#..', '.#######..', '##d#####..', '########..', '.#######..', '..#####...', '..#####...', '..ddddd...', '..ddddd...'],
 };
 
 /** 보조 표식 (오른쪽 아래에 겹친다) */
@@ -70,6 +75,7 @@ const ICONS: Record<string, IconSpec> = {
   carry: { base: 'person', badge: 'plus' },
   chain: { base: 'bolt', badge: 'two' },
   'close-fire': { base: 'pellets', tint: ['a', 'r'] },
+  'command-aura': { base: 'chevrons' },
   cone: { base: 'cone' },
   crosshair: { base: 'crosshair' },
   dodge: { base: 'sprint', tint: ['#', 'b'] },
@@ -83,6 +89,7 @@ const ICONS: Record<string, IconSpec> = {
   lifeline: { base: 'heart', badge: 'plus' },
   mark: { base: 'crosshair', tint: ['#', 'r'] },
   medic: { base: 'medic' },
+  morale: { base: 'fist', tint: ['#', 'a'] },
   pellets: { base: 'pellets' },
   pierce: { base: 'pierce' },
   pin: { base: 'pin' },
@@ -102,7 +109,9 @@ const ICONS: Record<string, IconSpec> = {
   spearhead: { base: 'arrow', tint: ['#', 'y'] },
   sprint: { base: 'sprint' },
   steady: { base: 'scope', tint: ['b', 'g'] },
+  stim: { base: 'syringe', badge: 'fast' },
   swift: { base: 'reload', badge: 'fast' },
+  'target-share': { base: 'broadcast' },
   twin: { base: 'twin' },
 };
 

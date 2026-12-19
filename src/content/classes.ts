@@ -151,15 +151,15 @@ export const ABILITIES: readonly AbilityDef[] = [
   { id: 'sniper_chain_shot', classId: 'sniper', rank: 7, name: '연쇄 저격', description: '처치하면 즉시 다음 표적에 한 발 더 (연쇄 최대 3)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'chain' },
   // 의무병 — 회복 + 분대 강화 (돌격소총·전투소총·카빈, 결정 43·45). 2~6계급: 앞이 회복·보호 계열, 뒤가 강화 계열
   { id: 'support_medic_kit', classId: 'support', rank: 1, name: '의무 장비', description: '반경 220 안 분대 회복 12, 쓰러진 대원 안정화 (다친 대원이 있으면 8초마다)', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'woundedAllyNear' }, icon: 'medic' },
-  { id: 'support_field_command', classId: 'support', rank: 1, name: '야전 지휘', description: '반경 200 안 대원 연사 +10%, 조준 +5 (의무병이 쓰러지면 꺼진다)', trigger: { kind: 'passive', condition: 'always' }, icon: 'crosshair' }, // 아이콘 임시 공유: 새 도안 command-aura 요청 중
+  { id: 'support_field_command', classId: 'support', rank: 1, name: '야전 지휘', description: '반경 200 안 대원 연사 +10%, 조준 +5 (의무병이 쓰러지면 꺼진다)', trigger: { kind: 'passive', condition: 'always' }, icon: 'command-aura' },
   { id: 'support_field_care', classId: 'support', rank: 2, name: '야전 처치', description: '회복량 ×1.5', trigger: { kind: 'passive' }, icon: 'heal-plus' },
-  { id: 'support_combat_stim', classId: 'support', rank: 2, name: '전투 자극제', description: '10초마다 반경 200 안 대원 4초 동안 연사 +25%, 장전 시간 −30%', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'enemiesNear', durationSec: 4 }, icon: 'burst' }, // 아이콘 임시 공유: 새 도안 stim 요청 중
+  { id: 'support_combat_stim', classId: 'support', rank: 2, name: '전투 자극제', description: '10초마다 반경 200 안 대원 4초 동안 연사 +25%, 장전 시간 −30%', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'enemiesNear', durationSec: 4 }, icon: 'stim' },
   { id: 'support_long_smoke', classId: 'support', rank: 3, name: '연막 차장', description: '분대 HP 50% 이하 또는 원거리 적 3 이상이면 6초 연막: 연막 안 원거리 피해 −40% (작전당 2회)', trigger: { kind: 'perMission', uses: 2, condition: 'rangedThreat', durationSec: 6 }, icon: 'smoke' },
-  { id: 'support_target_share', classId: 'support', rank: 3, name: '표적 공유', description: '의무병이 맞힌 적이 3초 동안 분대에게 받는 피해 +15%', trigger: { kind: 'passive' }, icon: 'mark' }, // 아이콘 임시 공유: 새 도안 target-share 요청 중
+  { id: 'support_target_share', classId: 'support', rank: 3, name: '표적 공유', description: '의무병이 맞힌 적이 3초 동안 분대에게 받는 피해 +15%', trigger: { kind: 'passive' }, icon: 'target-share' },
   { id: 'support_quick_care', classId: 'support', rank: 4, name: '빠른 처치', description: '회복 주기 ×0.75', trigger: { kind: 'passive' }, icon: 'quick-heal' },
   { id: 'support_ammo_share', classId: 'support', rank: 4, name: '탄약 분배', description: '반경 200 안 대원 장전 시간 −30%', trigger: { kind: 'passive' }, icon: 'ammo' },
   { id: 'support_rally', classId: 'support', rank: 5, name: '재기', description: '안정화된 쓰러진 대원을 HP 30%로 일으킨다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'stabilizedAllyNear' }, icon: 'rally' },
-  { id: 'support_morale', classId: 'support', rank: 5, name: '사기 진작', description: '대원이 쓰러지면 나머지 대원 6초 동안 피해 +20%, 받는 피해 −15%', trigger: { kind: 'passive', condition: 'allyDowned' }, icon: 'spearhead' }, // 아이콘 임시 공유: 새 도안 morale 요청 중
+  { id: 'support_morale', classId: 'support', rank: 5, name: '사기 진작', description: '대원이 쓰러지면 나머지 대원 6초 동안 피해 +20%, 받는 피해 −15%', trigger: { kind: 'passive', condition: 'allyDowned' }, icon: 'morale' },
   { id: 'support_shelter', classId: 'support', rank: 6, name: '보호 장막', description: '분대 HP 35% 이하면 4초 동안 분대가 피해를 받지 않는다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'squadHpLow', durationSec: 4 }, icon: 'shelter' },
   { id: 'support_combat_care', classId: 'support', rank: 6, name: '전투 처치', description: '회복한 뒤 3초 동안 분대 이동 +15%, 연사 +10%', trigger: { kind: 'passive', condition: 'onHeal' }, icon: 'adrenaline' },
   { id: 'support_lifeline', classId: 'support', rank: 7, name: '생명선', description: '분대 출혈 시간 +50%, 회복할 때 쓰러진 대원도 HP 10 회복', trigger: { kind: 'passive' }, icon: 'lifeline' },

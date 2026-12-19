@@ -495,6 +495,35 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - e2e-base 3건: 전투소총 2종·표적 6종, 선택 반영과 설명, 병영 상세(저격총 2종·위험한 적 기본).
 - ![사격 방식·표적](img/2026-12-18-squad-c/fire-mode-target.png) ![아이콘 확대](img/2026-12-18-squad-c/tactic-icons.png)
 
+### 의무병 개편 화면 반영 (2026-12-19, 결정 43·45, squad-meta f1962e2 요청)
+
+- 병과 이름: 메타가 `CLASS_NAMES.support`를 '의무병', `CLASS_SHORT.support`를 '의무'로 바꿨다. 화면은 이 표를 읽으므로 따로 고칠 곳이 없었다.
+  - 화면에 남은 '지원'은 지원금·지원 철회 뜻이라 그대로 둔다.
+  - `content.ts` 주석 오타 "의무병 → 의무병"은 "지원병 → 의무병"으로 고쳤다.
+- 총기 선택: 병과 제한은 메타 `gunOptions`가 이미 적용한다. 화면에서 바꾼 것은 없다.
+  - e2e-base의 총기 선택 검사는 돌격병(s1)에서 의무병(s4) 칸으로 옮겼다. 돌격병이 이제 전투소총을 쓸 수 없어서다.
+  - "돌격병 총기는 산탄총만" 검사를 추가했다.
+- 일병 능력 여러 개:
+  - `ClassChoiceOption.ability`를 `abilities[]`로 바꿨다. 의무병 카드에 "첫 능력: 의무 장비"와 "첫 능력: 야전 지휘"가 함께 나온다.
+  - 병과 확정 알림에 `notice.grantedAbilities` 이름을 붙인다. 예: "능력 획득: 의무 장비, 야전 지휘".
+  - 목업 `chooseClass`도 일병 능력을 모두 준다.
+- 디브리핑: 작전 전후 능력 차이로 `grantedAbilities`를 구해 "능력 획득: …" 칩을 능력마다 하나씩 붙인다. 소령 최종 능력이 여기에 해당한다.
+  - 능력 선택은 기지에서만 하므로, 작전 전후에 생긴 차이는 자동으로 얻은 고정 능력뿐이다.
+- 새 능력 아이콘 4종: `hud/abilityIcons.ts`에 자체 도안 10×10을 넣었다. `classes.ts`의 icon 4줄을 새 ID로 바꾸고 임시 공유 주석을 지웠다.
+
+  | ID | 능력 | 도안 |
+  |---|---|---|
+  | `command-aura` | 야전 지휘 | 겹 계급장, 네 모서리 오라 |
+  | `stim` | 전투 자극제 | 주사기, 빠름 표식 |
+  | `target-share` | 표적 공유 | 신호를 쏘는 조준점 |
+  | `morale` | 사기 진작 | 치켜든 주먹(호박색) |
+
+- 확인:
+  - 단위 테스트 3건: 새 도안이 서로 다르고 빌려 쓰던 아이콘과도 다른지, 의무병 카드 능력 2개와 알림, 디브리핑 능력 획득 2개.
+  - e2e-base 2건 추가: 의무병 카드 능력 2개, 돌격병 산탄총만.
+  - `npm run check` 742 tests, e2e·e2e-base·e2e-campaign·e2e-command·e2e-chapters·e2e-squad-hud 모두 통과.
+- ![의무병 병과 카드](img/2026-12-18-squad-c/medic-class-card.png) ![새 능력 아이콘](img/2026-12-18-squad-c/medic-icons.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

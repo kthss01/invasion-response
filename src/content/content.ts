@@ -127,7 +127,7 @@ export const CLASS_NAMES: Record<ClassId, string> = {
   assault: '돌격병',
   heavy: '중화기병',
   sniper: '저격병',
-  support: '의무병', // 결정 43: 의무병 → 의무병 (ID support 유지)
+  support: '의무병', // 결정 43: 지원병 → 의무병 (ID support 유지)
 };
 
 /** 병과 짧은 표식 (배지·슬롯용 두 글자) */

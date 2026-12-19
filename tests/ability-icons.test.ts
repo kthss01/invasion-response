@@ -20,6 +20,13 @@ describe('능력 아이콘', () => {
   it('보조 표식이 붙은 아이콘은 기본 도안과 다르다 (rocket vs rocket-2)', () => {
     expect(JSON.stringify(iconPixels('rocket'))).not.toBe(JSON.stringify(iconPixels('rocket-2')));
   });
+  it('의무병 강화 계열 새 도안 4종은 서로, 그리고 빌려 쓰던 아이콘과 다르다 (결정 45)', () => {
+    const ids = ['command-aura', 'stim', 'target-share', 'morale', 'crosshair', 'burst', 'mark', 'spearhead'];
+    const pics = new Set(ids.map((id) => JSON.stringify(iconPixels(id))));
+    expect(pics.size).toBe(ids.length);
+    const icons = Object.fromEntries(ABILITIES.map((a) => [a.id, a.icon]));
+    expect([icons.support_field_command, icons.support_combat_stim, icons.support_target_share, icons.support_morale]).toEqual(['command-aura', 'stim', 'target-share', 'morale']);
+  });
   it('모르는 ID 는 null', () => {
     expect(iconPixels('no-such-icon')).toBeNull();
   });

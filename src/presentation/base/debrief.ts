@@ -18,7 +18,7 @@ import type {
   WeaponTier,
 } from '../../squad/contract';
 import { button, classBadge, el, rankBadge, type BaseRenderOptions } from './view';
-import { RANK_XP } from '../../content/classes';
+import { RANK_XP, findAbility } from '../../content/classes';
 
 /** 병과 선택 대기 (메타 classChoicePending 과 같은 판정: 신병·이등병·일병 경험치 도달) */
 function classChoiceWaiting(s: SoldierRecord): boolean {
@@ -48,6 +48,8 @@ export interface DebriefSoldierView {
   promotedTo: RankIndex | null;
   /** 첫 진급으로 병과가 배정됐으면 새 병과 */
   newClass: ClassId | null;
+  /** 이번 진급으로 자동으로 얻은 고정 능력 이름 (소령 최종 능력 등, 여러 개일 수 있다 — 결정 45) */
+  grantedAbilities?: string[];
   /** 이번 작전으로 병과 선택 대기가 됐다 (결정 37: 신병이 일병 경험치를 채움, 병영에서 고른다) */
   classChoiceReady?: boolean;
 }
@@ -113,6 +115,8 @@ export function buildDebrief(
       xpGained: a ? Math.max(0, a.xp - b.xp) : null,
       promotedTo: promoted,
       newClass: a && a.classId !== b.classId ? a.classId : null,
+      // 능력 선택은 기지에서만 하므로 작전 전후 차이는 진급으로 자동 얻은 고정 능력이다
+      grantedAbilities: a ? a.abilities.filter((id) => !b.abilities.includes(id)).map((id) => findAbility(id)?.name ?? id) : [],
       classChoiceReady: !!a && classChoiceWaiting(a) && !classChoiceWaiting(b),
     });
   }
@@ -204,6 +208,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions): HTMLElement
   if (s.promotedTo !== null) {
     promo.append(el('span', 'chip goal', `진급 → ${RANK_NAMES[s.promotedTo]}`));
     if (s.newClass) promo.append(el('span', 'chip', `병과 배정: ${CLASS_NAMES[s.newClass]}`));
+    for (const name of s.grantedAbilities ?? []) promo.append(el('span', 'chip ability-granted', `능력 획득: ${name}`));
   } else if (s.xpGained !== null && s.outcome !== 'kia') {
     promo.append(el('span', 'term-label', `경험치 +${s.xpGained}`));
     if (s.classChoiceReady) promo.append(el('span', 'chip goal class-ready', '병과 선택 대기 — 병영에서'));

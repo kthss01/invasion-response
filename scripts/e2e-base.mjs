@@ -194,6 +194,7 @@ await page.locator('.soldier-row[data-soldier="s8"]').click();
 // 병과 선택 (결정 37): 대기 배지 → 네 병과 카드 → 고르면 확인 칸 → 확정
 check('병과 선택 대기 배지', (await page.locator('.soldier-row[data-soldier="s8"] .class-pending').count()) === 1);
 check('병과 선택 카드 4장 (특성·첫 능력·총기)', (await page.locator('.class-card').count()) === 4 && (await page.locator('.class-card[data-class="sniper"] .class-card-guns').textContent()).includes('저격총'));
+check('의무병 카드는 일병 능력 2개 (의무 장비 + 야전 지휘, 결정 45)', (await page.locator('.class-card[data-class="support"] .class-card-ability').allTextContents()).join('|') === '첫 능력: 의무 장비|첫 능력: 야전 지휘');
 await page.locator('.class-card[data-class="sniper"]').click();
 check('병과를 고르면 확인 칸 (아직 미확정)', (await page.locator('.class-confirm-btn').count()) === 1 && (await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8').classId)) === 'rookie');
 await shot('3-barracks');
@@ -324,24 +325,29 @@ await page.locator('.slot-card[data-slot="0"] .slot-select').focus();
 await page.locator('.slot-card[data-slot="0"] .slot-select').selectOption('s1');
 check('대원 배치 후 초점 유지', await page.evaluate(() => document.activeElement?.classList.contains('slot-select')));
 check('레이저 단계는 연구 전 선택 불가', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value$=":laser"]').evaluateAll((os) => os.length > 0 && os.every((o) => o.disabled)));
-// 총기 선택 (결정 35): s1 돌격병 → 전투소총(재고 1) 장착, 잠긴 자동 산탄총은 비활성
+// 총기 선택 (결정 35·43): s1 돌격병은 산탄총만(잠긴 자동 산탄총은 비활성), 의무병 s4 → 전투소총(재고 1) 장착
 check('잠긴 총기 비활성 (연구 필요)', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value="autoShotgun:conventional"]').isDisabled());
-await page.locator('.slot-card[data-slot="0"] .equip-weapon').selectOption('battleRifle:conventional');
-const gunNow = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's1').loadout);
-const gunInfo = await page.locator('.slot-card[data-slot="0"] .gun-info').textContent();
+const assaultGuns = await page.locator('.slot-card[data-slot="0"] .equip-weapon option').evaluateAll((os) => [...new Set(os.map((o) => o.value.split(':')[0]))]);
+check('돌격병 총기는 산탄총만 (결정 43)', assaultGuns.join(',') === 'pumpShotgun,autoShotgun', assaultGuns.join(','));
+const medSlot = (await base(() => window.__slBase.screen.uiState)).slots.indexOf('s4');
+check('의무병 s4 가 출격 칸에 있다', medSlot >= 0, String(medSlot));
+const med = `.slot-card[data-slot="${medSlot}"]`;
+await page.locator(`${med} .equip-weapon`).selectOption('battleRifle:conventional');
+const gunNow = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's4').loadout);
+const gunInfo = await page.locator(`${med} .gun-info`).textContent();
 check('총기 선택 → 장착·성격/수치 표시', gunNow.gun === 'battleRifle' && gunInfo.includes('반자동') && gunInfo.includes('탄창'), `${JSON.stringify(gunNow)} ${gunInfo}`);
 // 사격 방식·표적 우선순위 (결정 38·39): 전투소총은 단발·3점사, 표적 6종
-const tac0 = await page.evaluate(() => ({
-  modes: [...document.querySelectorAll('.slot-card[data-slot="0"] .fire-mode')].map((b) => b.dataset.mode),
-  on: document.querySelector('.slot-card[data-slot="0"] .fire-mode.on')?.dataset.mode,
-  targets: document.querySelectorAll('.slot-card[data-slot="0"] .tactic-btn.target svg').length,
-  onTarget: document.querySelector('.slot-card[data-slot="0"] .tactic-btn.target.on')?.dataset.target,
-}));
-check('사격 방식 2종(전투소총)·표적 아이콘 6종', tac0.modes.join(',') === 'single,burst' && tac0.on === 'single' && tac0.targets === 6 && tac0.onTarget === 'nearest', JSON.stringify(tac0));
-await page.locator('.slot-card[data-slot="0"] .fire-mode[data-mode="burst"]').click();
-await page.locator('.slot-card[data-slot="0"] .tactic-btn.target[data-target="dangerous"]').click();
-const tac1 = await base(() => { const s = window.__slBase.vm.roster.find((x) => x.id === 's1'); return { mode: s.loadout.fireMode, target: s.targetPriority }; });
-const tacDesc = await page.locator('.slot-card[data-slot="0"] .target-desc').textContent();
+const tac0 = await page.evaluate((sel) => ({
+  modes: [...document.querySelectorAll(`${sel} .fire-mode`)].map((b) => b.dataset.mode),
+  on: document.querySelector(`${sel} .fire-mode.on`)?.dataset.mode,
+  targets: document.querySelectorAll(`${sel} .tactic-btn.target svg`).length,
+  onTarget: document.querySelector(`${sel} .tactic-btn.target.on`)?.dataset.target,
+}), med);
+check('사격 방식 2종(전투소총)·표적 아이콘 6종', tac0.modes.join(',') === 'single,burst' && tac0.on === 'single' && tac0.targets === 6 && tac0.onTarget === 'ranged', JSON.stringify(tac0));
+await page.locator(`${med} .fire-mode[data-mode="burst"]`).click();
+await page.locator(`${med} .tactic-btn.target[data-target="dangerous"]`).click();
+const tac1 = await base(() => { const s = window.__slBase.vm.roster.find((x) => x.id === 's4'); return { mode: s.loadout.fireMode, target: s.targetPriority }; });
+const tacDesc = await page.locator(`${med} .target-desc`).textContent();
 check('사격 방식·표적 선택 반영과 설명', tac1.mode === 'burst' && tac1.target === 'dangerous' && tacDesc.startsWith('위험한 적'), `${JSON.stringify(tac1)} ${tacDesc}`);
 const firstName = await page.locator('.slot-card[data-slot="1"] strong').first().textContent();
 const sid1 = (await base(() => window.__slBase.screen.uiState)).slots[1];

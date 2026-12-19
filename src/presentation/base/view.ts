@@ -551,7 +551,7 @@ function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiSta
     head.append(classBadge(o.classId), el('strong', undefined, CLASS_NAMES[o.classId]));
     if (o.recommended) head.append(el('span', 'chip goal', '부족'));
     b.append(head, el('span', 'class-card-trait', o.trait));
-    if (o.ability) b.append(el('span', 'class-card-ability', `첫 능력: ${o.ability.name}`), el('span', 'class-card-desc', o.ability.desc));
+    for (const a of o.abilities) b.append(el('span', 'class-card-ability', `첫 능력: ${a.name}`), el('span', 'class-card-desc', a.desc));
     b.append(el('span', 'class-card-guns', `총기: ${o.guns.join(' · ')}`));
     cards.append(b);
   }

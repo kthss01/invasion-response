@@ -43,6 +43,13 @@ describe('디브리핑 보기 (작전 보고 + 명단 → 대원별 기록)', ()
     expect(view.soldiers[1].woundMissions).toBe(2);
   });
 
+  it('진급으로 자동 얻은 고정 능력은 여러 개라도 모두 이름으로 보인다 (결정 45)', () => {
+    const after = d.after.map((s, i) => (i === 2 ? { ...s, abilities: [...s.abilities, 'support_medic_kit', 'support_field_command'] } : s));
+    const v = buildDebrief(d.report, d.mission, d.before, after, d.loot);
+    expect(v.soldiers[2].grantedAbilities).toEqual(['의무 장비', '야전 지휘']);
+    expect(v.soldiers[0].grantedAbilities).toEqual([]);
+  });
+
   it('전사자는 작전 후 명단에 없어도 기록되고, 진급·경험치는 비운다', () => {
     const kia = view.soldiers[3];
     expect(kia.outcome).toBe('kia');

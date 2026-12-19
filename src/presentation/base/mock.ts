@@ -356,8 +356,8 @@ export const mockActions = {
     s.defense += trait.defense;
     s.loadout.gun = CLASS_DEFAULT_GUN[classId];
     s.loadout.weaponTier = 'conventional';
-    const a = abilityOptions(classId, 1)[0];
-    if (a) s.abilities.push(a.id);
+    // 고정 계급 능력은 모두 얻는다 (의무병 일병 2개, 결정 45)
+    for (const a of abilityOptions(classId, 1)) if (!s.abilities.includes(a.id)) s.abilities.push(a.id);
     refreshMockChoices(vm);
   },
   equip(vm: BaseViewModel, soldierId: string, change: EquipChange): void {
@@ -466,11 +466,10 @@ function refreshMockChoices(vm: BaseViewModel): void {
   vm.classChoice = {
     pending: vm.roster.filter((s) => s.classId === 'rookie' && s.rank === 0 && s.xp >= RANK_XP[1]).map((s) => s.id),
     options: COMBAT_CLASSES.map((c) => {
-      const a = abilityOptions(c, 1)[0];
       return {
         classId: c,
         trait: classTraitText(classRule(c).trait),
-        ability: a ? { id: a.id, name: a.name, desc: a.description } : null,
+        abilities: abilityOptions(c, 1).map((a) => ({ id: a.id, name: a.name, desc: a.description })),
         guns: GUNS.filter((g) => g.classes.includes(c)).map((g) => g.name),
         recommended: rec.includes(c),
       };
