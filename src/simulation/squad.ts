@@ -1,4 +1,4 @@
-// 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 지원병 안정화.
+// 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 의무병 안정화.
 // 설계: docs/design/02-squad-system.md 2·3·6절. 수치는 balance.squad·classes·abilities [잠정].
 import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
@@ -361,7 +361,7 @@ function downSoldier(state: RunState, s: Soldier): void {
   s.state = 'downed';
   s.hp = 0;
   s.downedCount += 1;
-  // 생명선(활동 중인 지원병)이면 분대 출혈 시간이 늘어난다
+  // 생명선(활동 중인 의무병)이면 분대 출혈 시간이 늘어난다
   s.bleed = (s.bleedMax + (cmd ? cmd.bleedOutSec + state.balance.squad.bleedTime * state.balance.squad.bleedPerWill * cmd.will : 0)) * bleedMul(state);
   s.fx.downedHeal = 0;
   s.stabilized = false;
@@ -384,14 +384,14 @@ function stabilize(state: RunState, s: Soldier): void {
 }
 
 /**
- * 쓰러진 대원 처리: 지원병 안정화 → 업기(닿은 활동 대원 중 가장 가까운 대원) → 출혈 → 전사.
+ * 쓰러진 대원 처리: 의무병 안정화 → 업기(닿은 활동 대원 중 가장 가까운 대원) → 출혈 → 전사.
  * 피해 처리 뒤에 호출한다.
  */
 export function updateSquadStatus(state: RunState, dt: number): void {
   const b = state.balance.squad;
   for (const d of state.squad) {
     if (d.state !== 'downed') continue;
-    // 지원병 안정화
+    // 의무병 안정화
     if (!d.stabilized) {
       for (const s of state.squad) {
         if (s.state !== 'active' || s.classId !== 'support') continue;

@@ -239,7 +239,7 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
   {
     id: 'analysis:alloy', name: '외계 합금 분석', kind: 'analysis', description: '가볍고 단단한 외계 합금의 가공법',
     prereqs: [], cost: { alloy: 5 }, baseRp: 25, creditTags: ['armor'],
-    unlocks: ['craft:armor_reinforced', 'part:mod-plating', 'foundry:air-repair', 'gun:hmg'],
+    unlocks: ['craft:armor_reinforced', 'part:mod-plating', 'foundry:air-repair', 'gun:lmg'],
     report: ['합금은 충격을 넓게 흩어 버린다. 방호복에 덧대기 좋다.'],
   },
   {

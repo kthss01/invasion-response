@@ -18,15 +18,15 @@ export type GunFamily = 'rifle' | 'shotgun' | 'sniper' | 'mg';
  * 저격총 sniperRifle → sniperRifle, 기관총 mg → lmg (이전 저장의 기관총은 경기관총이 된다).
  */
 export type GunId =
-  | 'assaultRifle' // 돌격소총 — 신병·돌격·지원
-  | 'battleRifle' // 전투소총 — 돌격·지원
-  | 'carbine' // 카빈 — 신병·지원
+  | 'assaultRifle' // 돌격소총 — 신병·의무 (결정 43)
+  | 'battleRifle' // 전투소총 — 의무
+  | 'carbine' // 카빈 — 신병·의무
   | 'pumpShotgun' // 펌프 산탄총 — 돌격
   | 'autoShotgun' // 자동 산탄총 — 돌격
   | 'sniperRifle' // 저격총 — 저격
   | 'dmr' // 지정사수 소총 — 저격
-  | 'lmg' // 경기관총 — 중화기
-  | 'hmg'; // 중기관총 — 중화기
+  | 'lmg' // 경기관총 — 중화기 (이동형 대안, 연구 해금)
+  | 'hmg'; // 중기관총 — 중화기 (기본, 결정 43)
 
 /**
  * 사격 방식 (결정 38, 분대 설계 12.5). 총기마다 고를 수 있는 방식이 정해져 있다(src/content/guns.ts GunDef.fireModes).
@@ -54,7 +54,7 @@ export const CLASS_DEFAULT_TARGET: Readonly<Record<ClassId, TargetPriority>> = {
 export const CLASS_DEFAULT_GUN: Readonly<Record<ClassId, GunId>> = {
   rookie: 'assaultRifle',
   assault: 'pumpShotgun',
-  heavy: 'lmg',
+  heavy: 'hmg', // 결정 43: 중화기병 대표 무기는 중기관총 (결정 35 때는 경기관총)
   sniper: 'sniperRifle',
   support: 'assaultRifle',
 };

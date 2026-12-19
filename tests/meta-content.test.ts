@@ -36,16 +36,27 @@ describe('병과·계급·능력', () => {
     }
   });
 
-  it('전투 병과마다 일병·소령은 고정 능력 1개, 상병~대위는 2택', () => {
+  it('전투 병과마다 일병·소령은 고정 능력(의무병 일병만 2개, 결정 45), 상병~대위는 2택', () => {
     expect(FIXED_ABILITY_RANKS).toEqual([1, 7]);
     for (const cls of COMBAT_CLASSES) {
       for (let r = 1; r <= 7; r++) {
-        expect(abilityOptions(cls, r as RankIndex)).toHaveLength(FIXED_ABILITY_RANKS.includes(r as RankIndex) ? 1 : 2);
+        const fixed = FIXED_ABILITY_RANKS.includes(r as RankIndex);
+        expect(abilityOptions(cls, r as RankIndex)).toHaveLength(!fixed ? 2 : cls === 'support' && r === 1 ? 2 : 1);
       }
       expect(abilityOptions(cls, 0)).toHaveLength(0);
     }
     expect(abilityOptions('rookie', 1)).toHaveLength(0);
-    expect(ABILITIES).toHaveLength(COMBAT_CLASSES.length * 12);
+    expect(ABILITIES).toHaveLength(COMBAT_CLASSES.length * 12 + 1);
+  });
+
+  it('의무병(결정 45): 일병 의무 장비 + 야전 지휘 오라, 2~6계급은 회복·보호 계열과 강화 계열 중 하나', () => {
+    expect(abilityOptions('support', 1).map((a) => a.id)).toEqual(['support_medic_kit', 'support_field_command']);
+    const buffs = ['support_combat_stim', 'support_target_share', 'support_ammo_share', 'support_morale', 'support_combat_care'];
+    for (let r = 2; r <= 6; r++) {
+      const [care, buff] = abilityOptions('support', r as RankIndex);
+      expect(buffs).not.toContain(care.id);
+      expect(buff.id).toBe(buffs[r - 2]);
+    }
   });
 
   it('병과별 별명 후보가 있고 중복이 없다', () => {
@@ -87,7 +98,7 @@ describe('장비', () => {
     }
   });
 
-  it('병과 주무기(결정 21): 신병·지원병 돌격소총, 돌격병 산탄총, 저격병 저격총, 중화기병 기관총 + 로켓. 단계는 피해·연사·탄속만 올린다', () => {
+  it('병과 주무기(결정 21): 신병·의무병 돌격소총, 돌격병 산탄총, 저격병 저격총, 중화기병 기관총 + 로켓. 단계는 피해·연사·탄속만 올린다', () => {
     const kinds = Object.fromEntries((['rookie', 'assault', 'heavy', 'sniper', 'support'] as const).map((c) => [c, weaponInfo(c, 'conventional').kind]));
     expect(kinds).toEqual({ rookie: 'rifle', assault: 'shotgun', heavy: 'mg', sniper: 'sniperRifle', support: 'rifle' });
     expect(weaponInfo('heavy', 'conventional').secondary).toBe('rocket');
@@ -124,7 +135,7 @@ describe('장비', () => {
   it('능력 트리(07): 병과마다 12개, 발동 방식이 자동(패시브·쿨다운·작전당 횟수)이고 아이콘이 있다', () => {
     for (const cls of COMBAT_CLASSES) {
       const list = ABILITIES.filter((x) => x.classId === cls);
-      expect(list).toHaveLength(12);
+      expect(list).toHaveLength(cls === 'support' ? 13 : 12);
       for (const ab of list) {
         expect(ab.icon).toMatch(/^[a-z0-9-]+$/);
         const t = ab.trigger;
@@ -179,7 +190,12 @@ describe('장비', () => {
     for (const cls of ['rookie', 'assault', 'heavy', 'sniper', 'support'] as const) expect(gunAllowed(CLASS_DEFAULT_GUN[cls], cls)).toBe(true);
     // 재래식: 처음부터 제작 2종(전투소총·카빈) + 연구 해금 3종 [잠정]
     expect(GUNS.filter((g) => !g.standard && !g.unlock).map((g) => g.id)).toEqual(['battleRifle', 'carbine']);
-    expect(GUNS.filter((g) => g.unlock).map((g) => g.id)).toEqual(['autoShotgun', 'dmr', 'hmg']);
+    expect(GUNS.filter((g) => g.unlock).map((g) => g.id)).toEqual(['autoShotgun', 'dmr', 'lmg']);
+    // 병과 대표 무기 (결정 43, 12.7): 돌격병은 산탄총만, 중화기병 기본은 중기관총
+    expect(GUNS.filter((g) => g.classes.includes('assault')).map((g) => g.family)).toEqual(['shotgun', 'shotgun']);
+    expect(GUNS.filter((g) => g.classes.includes('support')).map((g) => g.id)).toEqual(['assaultRifle', 'battleRifle', 'carbine']);
+    expect(CLASS_DEFAULT_GUN.heavy).toBe('hmg');
+    expect(gunStats('lmg', 'conventional')).toMatchObject({ magazine: BALANCE.squadWeapons.mg.magazine, borrowed: false });
   });
 
   it('총기 표시 수치는 시뮬레이션 balance 에서 읽고 단계 배율을 곱한다', () => {

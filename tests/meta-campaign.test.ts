@@ -175,9 +175,11 @@ describe('진급', () => {
       expect(s.defense).toBe(before.defense + rule.trait.defense);
       expect(n).toMatchObject({ fromRank: 0, toRank: 1, aimGain: s.aim - before.aim });
       expect(n.statGains).toEqual({ aim: s.aim - before.aim, maxHp: s.maxHp - before.maxHp, will: s.will - before.will, mobility: s.mobility - before.mobility });
-      const base = abilityOptions(cls, 1)[0].id;
-      expect(s.abilities).toEqual([base]);
-      expect(n.grantedAbilities).toEqual([base]);
+      // 고정 능력을 모두 얻는다 (의무병은 의무 장비 + 야전 지휘, 결정 45)
+      const base = abilityOptions(cls, 1).map((a) => a.id);
+      expect(base).toHaveLength(cls === 'support' ? 2 : 1);
+      expect(s.abilities).toEqual(base);
+      expect(n.grantedAbilities).toEqual(base);
       expect(pendingAbilityChoices(s)).toEqual([]);
       expect(classChoicePending(s)).toBe(false);
       // 남은 경험치는 다음 작전 뒤 진급에 쓰인다 (원본은 바뀌지 않는다)
@@ -320,18 +322,23 @@ describe('장비', () => {
     c = ok(equip(c, rookie.id, 'weapon', 'gun_assault_rifle_conventional')).campaign;
     expect(c.roster[0].loadout.gun).toBe('assaultRifle');
     expect(c.inventory.gun_carbine_conventional).toBe(1);
-    // 연구 해금 총: 중화기병 중기관총은 외계 합금 분석 뒤
+    // 연구 해금 총: 중화기병 경기관총(이동형 대안)은 외계 합금 분석 뒤 (결정 43: 기본은 중기관총)
     let h = rich(newCampaign(3));
-    h.roster[0] = { ...h.roster[0], classId: 'heavy', rank: 1, loadout: { ...h.roster[0].loadout, gun: 'lmg' } };
-    expect(err(craft(h, 'gun_hmg_conventional'))).toBe('locked');
-    expect(gunUnlocked(h, 'hmg')).toBe(false);
+    h.roster[0] = { ...h.roster[0], classId: 'heavy', rank: 1, loadout: { ...h.roster[0].loadout, gun: 'hmg' } };
+    expect(err(craft(h, 'gun_lmg_conventional'))).toBe('locked');
+    expect(gunUnlocked(h, 'lmg')).toBe(false);
+    expect(gunUnlocked(h, 'hmg')).toBe(true);
     h = withResearch(h, 'analysis:alloy');
-    h = ok(craft(h, 'gun_hmg_conventional')).campaign;
-    h = ok(equip(h, h.roster[0].id, 'weapon', 'gun_hmg_conventional')).campaign;
-    expect(toDeployed(h.roster[0]).loadout.gun).toBe('hmg');
-    // 펄스 중기관총은 펄스 단계 해금과 총기 해금이 모두 필요하다
-    expect(err(craft(h, 'gun_hmg_pulse'))).toBe('locked');
-    expect(ok(craft(withResearch(h, 'tier:pulse'), 'gun_hmg_pulse')).campaign.inventory.gun_hmg_pulse).toBe(1);
+    h = ok(craft(h, 'gun_lmg_conventional')).campaign;
+    h = ok(equip(h, h.roster[0].id, 'weapon', 'gun_lmg_conventional')).campaign;
+    expect(toDeployed(h.roster[0]).loadout.gun).toBe('lmg');
+    // 펄스 경기관총은 펄스 단계 해금과 총기 해금이 모두 필요하다
+    expect(err(craft(h, 'gun_lmg_pulse'))).toBe('locked');
+    expect(ok(craft(withResearch(h, 'tier:pulse'), 'gun_lmg_pulse')).campaign.inventory.gun_lmg_pulse).toBe(1);
+    // 돌격병은 소총을 들 수 없다 (결정 43)
+    const a = rich(newCampaign(3));
+    a.roster[0] = { ...a.roster[0], classId: 'assault', rank: 1, loadout: { ...a.roster[0].loadout, gun: 'pumpShotgun' } };
+    expect(err(equip(a, a.roster[0].id, 'weapon', 'gun_assault_rifle_conventional'))).toBe('class_restricted');
   });
 
   it('사격 방식(결정 38): 총이 쓸 수 있는 방식만, 총을 바꾸면 못 쓰는 방식은 새 총의 기본 방식', () => {
@@ -353,7 +360,7 @@ describe('장비', () => {
     // 병과가 정해지면 새 총의 기본 방식 (중화기: 경기관총 지속 사격)
     c.roster[0].xp = RANK_XP[1];
     const h = ok(chooseClass(c, id, 'heavy')).campaign.roster[0];
-    expect(h.loadout).toMatchObject({ gun: 'lmg', fireMode: 'sustained' });
+    expect(h.loadout).toMatchObject({ gun: 'hmg', fireMode: 'sustained' });
     const deployed = structuredClone(c);
     deployed.activeMission = { offer: c.missions[0], squadIds: [id] };
     expect(err(setFireMode(deployed, id, 'single'))).toBe('mission_in_progress');
@@ -380,7 +387,7 @@ describe('장비', () => {
     c = ok(equip(c, c.roster[0].id, 'weapon', 'gun_carbine_conventional')).campaign;
     const s = c.roster[0];
     adoptClassGun(c, s, 'heavy');
-    expect(s.loadout).toMatchObject({ gun: 'lmg', weaponTier: 'conventional' });
+    expect(s.loadout).toMatchObject({ gun: 'hmg', weaponTier: 'conventional' });
     expect(c.inventory.gun_carbine_conventional).toBe(1);
     const t = c.roster[1];
     adoptClassGun(c, t, 'assault');
@@ -484,7 +491,7 @@ describe('장교: 분대장·훈련 과제', () => {
     expect(classChoicePending(r.soldier)).toBe(true);
     const s = ok(chooseClass(r.campaign, r.soldier.id, 'support')).campaign.roster.find((x) => x.id === r.soldier.id)!;
     expect(s).toMatchObject({ rank: 1, classId: 'support' });
-    expect(s.abilities).toHaveLength(1);
+    expect(s.abilities).toEqual(['support_medic_kit', 'support_field_command']);
   });
 });
 

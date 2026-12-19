@@ -323,7 +323,7 @@ function startReload(state: RunState, s: Soldier): void {
   state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon, duration: total });
 }
 
-/** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 지원병이 있으면) */
+/** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 의무병이 있으면) */
 function reloadMul(state: RunState, s: Soldier): number {
   let mul = s.mods.reloadMul;
   const r = state.balance.squad.ammoShareRadius;
@@ -579,7 +579,7 @@ function medicHeal(state: RunState, s: Soldier): void {
 }
 
 /**
- * 병과 보조 행동 (07 계급 1 능력과 같은 행동): 중화기병 로켓 발사기(보스 또는 밀집 지점), 지원병 의무 장비(다친 대원이 있을 때).
+ * 병과 보조 행동 (07 계급 1 능력과 같은 행동): 중화기병 로켓 발사기(보스 또는 밀집 지점), 의무병 의무 장비(다친 대원이 있을 때).
  * 쿨다운은 kitTimer 이고, 조건이 맞지 않으면 0(준비)에서 기다리며 abilityFx.checkEveryTicks 마다 다시 본다.
  */
 function updateClassKits(state: RunState, dt: number): void {

@@ -127,7 +127,7 @@ export const CLASS_NAMES: Record<ClassId, string> = {
   assault: '돌격병',
   heavy: '중화기병',
   sniper: '저격병',
-  support: '지원병',
+  support: '의무병', // 결정 43: 의무병 → 의무병 (ID support 유지)
 };
 
 /** 병과 짧은 표식 (배지·슬롯용 두 글자) */
@@ -136,7 +136,7 @@ export const CLASS_SHORT: Record<ClassId, string> = {
   assault: '돌격',
   heavy: '중화',
   sniper: '저격',
-  support: '지원',
+  support: '의무',
 };
 
 /** 계급 표시명: 사병 4계급 + 장교 4계급 (사용자 결정 2026-12-18) */

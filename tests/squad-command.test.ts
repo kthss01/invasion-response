@@ -68,7 +68,7 @@ describe('장전 능력·장비', () => {
   it('확장 탄창 +50%, 탄띠 급탄은 기관총 탄창 +20%', () => {
     const s = squadRun(quietBalance(noFire), [
       soldier({ id: 'a', items: ['extended_mag'] }),
-      soldier({ id: 'b', classId: 'heavy', abilities: ['heavy_ammo_belt'] }),
+      soldier({ id: 'b', classId: 'heavy', abilities: ['heavy_ammo_belt'], loadout: { weaponTier: 'conventional', gun: 'lmg', armor: 'armor_basic', items: [] } }), // 경기관총(결정 43 이후 중화기 기본은 중기관총)
     ]);
     expect(s.squad[0].magazine).toBe(45);
     const belt = Math.round(BALANCE.squadWeapons.mg.magazine * 1.2); // 경기관총 탄 70 (결정 35) × 1.2
@@ -132,7 +132,7 @@ describe('보스 우선 조준 (squad.bossPriority) [잠정]', () => {
     expect(shoot('rookie', BALANCE.squad.bossCloseThreatRadius + 40)).toEqual([true, false]);
   });
 
-  it('돌격병·지원병·신병은 근접 위협 반경 안에 군중이 있으면 그 군중을 먼저 쏜다', () => {
+  it('돌격병·의무병·신병은 근접 위협 반경 안에 군중이 있으면 그 군중을 먼저 쏜다', () => {
     expect(shoot('rookie', BALANCE.squad.bossCloseThreatRadius - 30)).toEqual([false, true]);
     expect(shoot('assault', BALANCE.squad.bossCloseThreatRadius - 30)[1]).toBe(true);
   });

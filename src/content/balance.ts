@@ -237,14 +237,14 @@ export const BALANCE = {
     carryReach: 8, // 활동 대원과 쓰러진 대원의 충돌 원 사이 여유 거리
     carrySlow: 0.1, // 업은 대원 한 명당 분대 감속 비율
     minSpeedMul: 0.4, // 감속 하한
-    stabilizeReach: 60, // 지원병이 쓰러진 대원을 안정화하는 거리
+    stabilizeReach: 60, // 의무병이 쓰러진 대원을 안정화하는 거리
     defaultAim: 65, // 신병 조준
     firepower: [1, 1.25, 1.55],
     /** 장전 규칙 (설계 3.5): 주변에 적이 없으면 탄이 이 비율 아래일 때 미리 장전(전술 장전) */
     tacticalReloadBelow: 0.5,
     /**
      * 보스 우선 조준 [잠정] (총괄 판단 2026-12-19, 챕터 3 "지휘 개체 우선 조준"과 같은 결).
-     * 저격병·중화기병(로켓 포함)은 사거리 안 보스를 항상 우선한다. 돌격병·지원병·신병은 보스를 우선하되,
+     * 저격병·중화기병(로켓 포함)은 사거리 안 보스를 항상 우선한다. 돌격병·의무병·신병은 보스를 우선하되,
      * 자기 주변 bossCloseThreatRadius 안에 군중이 있으면 그 군중을 먼저 쏜다(포위 방지).
      */
     bossPriority: true,
@@ -329,7 +329,7 @@ export const BALANCE = {
     laser: { damageMul: 1.35, cooldownMul: 0.9, speedMul: 1.15 },
     pulse: { damageMul: 1.8, cooldownMul: 0.8, speedMul: 1.3 },
   } as Record<WeaponTier, { damageMul: number; cooldownMul: number; speedMul: number }>,
-  /** 병과 보조 행동: 중화기병 로켓, 지원병 회복 */
+  /** 병과 보조 행동: 중화기병 로켓, 의무병 회복 */
   classKits: {
     // interval·heal.interval 은 07 능력 heavy_rocket_launcher·support_medic_kit 의 쿨다운과 같게 둔다(테스트가 비교)
     // minCluster: 로켓은 반경 radius 안에 적이 이만큼 모인 곳만 노린다(07 조건 cluster). 보스는 따로 우선한다

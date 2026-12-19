@@ -125,11 +125,11 @@
 | `autopsy:mimic` | 의태체 | 35 | 개량 `foundry:medkit-plus`(구급 키트가 독 해독 + 회복), 소형 장비 **위장 감지기** | 마른 침투형 → 의료 키트 개량 |
 | `autopsy:infector` | 번식체 | 35 | 소형 장비 **독 저항 내피**(독·근접 피해 −15%), 개량 `foundry:bleed-out` | 근접 괴수 → 방어 장비 |
 | `autopsy:brood_mother` | 번식 모체 | 50 | 소형 장비 **번식 억제제**(감염 무효 1회), 기록에 숙주 처치 시간 | 보스 해부 |
-| `autopsy:repair_drone` | 보수 드론 | 30 | 지원병 장비 **수리 드론**, 개량 `foundry:stun-plus` 선택지(드론 장악) | 비행 기계 |
+| `autopsy:repair_drone` | 보수 드론 | 30 | 의무병 장비 **수리 드론**, 개량 `foundry:stun-plus` 선택지(드론 장악) | 비행 기계 |
 | `autopsy:unfolder` | 전개 포대 | 45 | 개량 `foundry:rocket-plus`, 소형 장비 **전개 장갑판** | 기계형 |
 | `autopsy:breaker` | 돌파체 | 45 | 돌격병 소형 장비 **충격 흡수 갑판**(근접 피해 −20%), 소형 장비 **전투 자극제**(5초 무적 1회) | 광폭형 → 전투 자극제 |
 | `autopsy:walker` | 중보행 포대 | 60 | `armor:top` 선행, 개량 `foundry:construction`(시설 건설 기간 −20%) | 대형 로봇 → 건설 개량 |
-| `autopsy:grappler` | 포박체 | 50 | 소형 장비 **호흡 보호구**(포박 면역), 지원병 **은폐 연막탄** | 은신형 |
+| `autopsy:grappler` | 포박체 | 50 | 소형 장비 **호흡 보호구**(포박 면역), 의무병 **은폐 연막탄** | 은신형 |
 | `autopsy:controller` | 통제체 | 60 | `equipment:mind-shield` 연구 열림(정신 교란 저항 소형 장비) | 정신 지휘관 |
 | `autopsy:nest_controller` | 둥지 통제체 | 70 | 개량 `foundry:command-link` 2단계(지휘 보너스 +25%p), `story:source-coordinates` RP −20% | 기지 지휘관 |
 | `autopsy:overseer` | 주재체 | 80 | 소형 장비 **정신 방호구**(최종 작전용, 의지 +20) | 최상위 정신체 → 정신 방호 |

@@ -231,12 +231,12 @@ engineers = 시작 5
 | `mimic_sensor` | 위장 감지기 | `autopsy:mimic` | 10 | 25 | 시료 15, 파편 5 |
 | `toxin_liner` | 독 저항 내피 | `autopsy:infector` | 10 | 25 | 시료 20, 합금 5 |
 | `brood_inhibitor` | 번식 억제제 | `autopsy:brood_mother` | 12 | 30 | 시료 30 |
-| `repair_drone` | 수리 드론 (지원병) | `autopsy:repair_drone` | 12 | 35 | 합금 10, 핵심 1 |
+| `repair_drone` | 수리 드론 (의무병) | `autopsy:repair_drone` | 12 | 35 | 합금 10, 핵심 1 |
 | `deploy_plate` | 전개 장갑판 | `autopsy:unfolder` | 12 | 30 | 합금 15 |
 | `impact_plate` | 충격 흡수 갑판 (돌격병) | `autopsy:breaker` | 12 | 30 | 합금 15 |
 | `combat_stim` | 전투 자극제 | `autopsy:breaker` | 12 | 30 | 시료 25 |
 | `rebreather` | 호흡 보호구 | `autopsy:grappler` | 12 | 25 | 합금 5, 시료 10 |
-| `stealth_smoke` | 은폐 연막탄 (지원병) | `autopsy:grappler` | 12 | 25 | 파편 10 |
+| `stealth_smoke` | 은폐 연막탄 (의무병) | `autopsy:grappler` | 12 | 25 | 파편 10 |
 | `personal_shield` | 개인 보호막 | `equipment:personal-shield` | 15 | 50 | 핵심 1, 합금 10 |
 | `mind_shield` | 정신 차폐 장치 | `equipment:mind-shield` | 15 | 50 | 핵심 1, 공명 결정 5 |
 | `psi_guard` | 정신 방호구 | `autopsy:overseer` | 20 | 60 | 공명 결정 10, 시료 30 |

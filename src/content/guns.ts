@@ -32,15 +32,15 @@ export const GUN_FAMILY_NAMES: Readonly<Record<GunFamily, string>> = {
 };
 
 export const GUNS: readonly GunDef[] = [
-  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '표준 3점사', classes: ['rookie', 'assault', 'support'], standard: true, fireModes: ['single', 'burst', 'auto'], defaultFireMode: 'burst' },
-  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: '반자동, 한 발 피해 높음, 퍼짐 작음, 탄창 20', classes: ['assault', 'support'], fireModes: ['single', 'burst'], defaultFireMode: 'single' },
+  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '표준 3점사', classes: ['rookie', 'support'], standard: true, fireModes: ['single', 'burst', 'auto'], defaultFireMode: 'burst' },
+  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: '반자동, 한 발 피해 높음, 퍼짐 작음, 탄창 20', classes: ['support'], fireModes: ['single', 'burst'], defaultFireMode: 'single' },
   { id: 'carbine', family: 'rifle', name: '카빈', description: '짧은 사거리, 빠른 연사, 장전 빠름, 이동 중 퍼짐 작음', classes: ['rookie', 'support'], fireModes: ['single', 'auto'], defaultFireMode: 'auto' },
   { id: 'pumpShotgun', family: 'shotgun', name: '펌프 산탄총', description: '근거리 산탄, 한 발씩 장전', classes: ['assault'], standard: true, fireModes: ['buckshot', 'slug'], defaultFireMode: 'buckshot' },
   { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: '연사 빠름, 산탄 수 적음, 탄창 8, 장전 길다', classes: ['assault'], unlock: 'gun:auto-shotgun', fireModes: ['single', 'auto'], defaultFireMode: 'auto' },
   { id: 'sniperRifle', family: 'sniper', name: '저격총', description: '느린 반자동, 관통', classes: ['sniper'], standard: true, fireModes: ['aimed', 'rapid'], defaultFireMode: 'aimed' },
   { id: 'dmr', family: 'sniper', name: '지정사수 소총', description: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', classes: ['sniper'], unlock: 'gun:dmr', fireModes: ['single', 'rapid'], defaultFireMode: 'rapid' },
-  { id: 'lmg', family: 'mg', name: '경기관총', description: '탄 70, 장전 2.5초, 이동 중 퍼짐 작음', classes: ['heavy'], standard: true, fireModes: ['shortBurst', 'sustained'], defaultFireMode: 'sustained' },
-  { id: 'hmg', family: 'mg', name: '중기관총', description: '탄 150, 장전 4.5초, 멈추면 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼', classes: ['heavy'], unlock: 'gun:hmg', fireModes: ['shortBurst', 'sustained'], defaultFireMode: 'sustained' },
+  { id: 'lmg', family: 'mg', name: '경기관총', description: '이동형 대안. 탄 70, 장전 2.5초, 이동 중 퍼짐 작음', classes: ['heavy'], unlock: 'gun:lmg', fireModes: ['shortBurst', 'sustained'], defaultFireMode: 'sustained' },
+  { id: 'hmg', family: 'mg', name: '중기관총', description: '탄 150, 장전 4.5초, 멈추면 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼', classes: ['heavy'], standard: true, fireModes: ['shortBurst', 'sustained'], defaultFireMode: 'sustained' },
 ];
 
 export const GUN_IDS: readonly GunId[] = GUNS.map((g) => g.id);
@@ -147,7 +147,18 @@ export function gunDisplayName(gun: GunId, tier: WeaponTier): string {
   return `${WEAPON_TIER_NAMES[tier]} ${findGun(gun)?.name ?? gun}`;
 }
 
-/** 시뮬레이션에 아직 총기별 수치가 없을 때 빌려 쓸 기존 무기 키 (계열 기본 총) */
+/**
+ * 시뮬레이션 수치가 총기 ID 가 아닌 기존 계열 키에 있는 총 (결정 35 이전 4종의 키를 그대로 쓴다, 39b9921).
+ * 결정 43으로 중기관총이 기관총 계열 기본 총이 되었지만 경기관총 수치는 여전히 mg 키에 있다.
+ */
+const SIM_WEAPON_KEY: Readonly<Partial<Record<GunId, string>>> = {
+  assaultRifle: 'rifle',
+  pumpShotgun: 'shotgun',
+  sniperRifle: 'sniperRifle',
+  lmg: 'mg',
+};
+
+/** 시뮬레이션에 아직 총기별 수치가 없을 때 빌려 쓸 계열 키 */
 const LEGACY_WEAPON_KEY: Readonly<Record<GunFamily, string>> = {
   rifle: 'rifle',
   shotgun: 'shotgun',
@@ -187,7 +198,8 @@ interface WeaponStatsLike {
 export function gunStats(gun: GunId, tier: WeaponTier): GunStatsView {
   const table = BALANCE.squadWeapons as unknown as Readonly<Record<string, WeaponStatsLike | undefined>>;
   const def = findGun(gun);
-  const own = table[gun];
+  const simKey = SIM_WEAPON_KEY[gun];
+  const own = table[gun] ?? (simKey !== undefined ? table[simKey] : undefined);
   const w = own ?? table[LEGACY_WEAPON_KEY[def?.family ?? 'rifle']] ?? table.rifle!;
   const t = BALANCE.weaponTiers[tier];
   const round = (v: number, d = 2): number => Math.round(v * 10 ** d) / 10 ** d;
@@ -200,6 +212,6 @@ export function gunStats(gun: GunId, tier: WeaponTier): GunStatsView {
     reloadTime: w.reloadTime,
     range: w.range,
     pierce: w.pierce,
-    borrowed: own === undefined && !(def?.standard ?? false),
+    borrowed: own === undefined,
   };
 }

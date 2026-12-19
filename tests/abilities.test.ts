@@ -262,7 +262,7 @@ describe('저격병', () => {
   });
 });
 
-describe('지원병', () => {
+describe('의무병', () => {
   const supportRun = (abilities: string[], others: ClassId[] = ['rookie']) =>
     squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities }), ...others.map((c, i) => soldier({ id: `o${i}`, classId: c }))]);
 

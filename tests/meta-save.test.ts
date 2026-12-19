@@ -134,7 +134,7 @@ describe('저장 형식', () => {
     return { ...f, schemaVersion: 2, campaign: camp };
   }
 
-  it('마이그레이션 1 → … → 9: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위를 차례로 추가한다', () => {
+  it('마이그레이션 1 → … → 10: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위, 병과 대표 무기를 차례로 반영한다', () => {
     const c = newCampaign(5);
     const v2 = asV2(c);
     const v1: Record<string, unknown> = { ...v2, schemaVersion: 1, campaign: { ...(v2.campaign as object) } };
@@ -148,7 +148,7 @@ describe('저장 형식', () => {
       // 6 → 7 은 새 전략층 상태로 시작한다 (납치 묶음 일련번호만 새 캠페인과 다르다)
       expect(r.campaign).toEqual({ ...c, strategy: { ...c.strategy, abductionSerial: 1 } });
     }
-    expect(SCHEMA_VERSION).toBe(9);
+    expect(SCHEMA_VERSION).toBe(10);
   });
 
   it('마이그레이션 7 → 8 (결정 35): 대원은 병과 기본 총(기관총 → 경기관총), 단계 재고는 제작 비용을 재료로 돌려준다', () => {
@@ -173,7 +173,8 @@ describe('저장 형식', () => {
     expect(r.status).toBe('success');
     if (r.status !== 'success') return;
     expect(r.migratedFrom).toBe(7);
-    expect(r.campaign.roster[0].loadout).toMatchObject({ gun: 'lmg', weaponTier: 'laser' });
+    // 기관총은 경기관총이 되었다가(7 → 8) 9 → 10 에서 같은 단계 중기관총이 된다 (결정 43)
+    expect(r.campaign.roster[0].loadout).toMatchObject({ gun: 'hmg', weaponTier: 'laser' });
     expect(r.campaign.roster[1].loadout.gun).toBe('sniperRifle');
     expect(r.campaign.roster[2].loadout.gun).toBe('assaultRifle');
     expect(r.campaign.inventory.weapon_laser).toBeUndefined();
@@ -201,9 +202,36 @@ describe('저장 형식', () => {
     expect(r.status).toBe('success');
     if (r.status !== 'success') return;
     expect(r.campaign.roster[0]).toMatchObject({ targetPriority: 'dangerous', loadout: { gun: 'dmr', fireMode: 'rapid' } });
-    expect(r.campaign.roster[1]).toMatchObject({ targetPriority: 'tough', loadout: { gun: 'lmg', fireMode: 'sustained' } });
+    expect(r.campaign.roster[1]).toMatchObject({ targetPriority: 'tough', loadout: { gun: 'hmg', fireMode: 'sustained' } });
     expect(r.campaign.roster[2]).toMatchObject({ targetPriority: 'nearest', loadout: { gun: 'assaultRifle', fireMode: 'burst' } });
     expect(r.repaired).toEqual([]);
+  });
+
+  it('마이그레이션 9 → 10 (결정 43·45): 돌격병 소총 → 펌프 산탄총(소총은 창고로), 경기관총 → 같은 단계 중기관총, 의무병 능력 다시 고르기', () => {
+    const c = newCampaign(6);
+    const [a, b, h, m] = c.roster;
+    Object.assign(a, { classId: 'assault', rank: 1, abilities: ['assault_close_quarters'] });
+    a.loadout = { ...a.loadout, gun: 'battleRifle', weaponTier: 'laser', fireMode: 'single' };
+    Object.assign(b, { classId: 'assault', rank: 1, abilities: ['assault_close_quarters'] });
+    b.loadout = { ...b.loadout, gun: 'assaultRifle', weaponTier: 'conventional', fireMode: 'auto' };
+    Object.assign(h, { classId: 'heavy', rank: 1, abilities: ['heavy_rocket_launcher'] });
+    h.loadout = { ...h.loadout, gun: 'lmg', weaponTier: 'pulse', fireMode: 'shortBurst' };
+    Object.assign(m, { classId: 'support', rank: 3, abilities: ['support_medic_kit', 'support_long_smoke', 'support_stabilize_reach'] });
+    m.loadout = { ...m.loadout, gun: 'assaultRifle' };
+    c.inventory = { ...c.inventory, gun_hmg_conventional: 2, gun_battle_rifle_conventional: 1 };
+    const r = parseSave(JSON.stringify({ ...fileOf(c), schemaVersion: 9 }));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    const [ra, rb, rh, rm] = r.campaign.roster;
+    expect(ra.loadout).toMatchObject({ gun: 'pumpShotgun', weaponTier: 'conventional', fireMode: 'buckshot' });
+    expect(rb.loadout).toMatchObject({ gun: 'pumpShotgun', weaponTier: 'conventional', fireMode: 'buckshot' });
+    expect(rh.loadout).toMatchObject({ gun: 'hmg', weaponTier: 'pulse', fireMode: 'shortBurst' });
+    // 의무병: 선택 능력을 비우고 일병 고정 능력(야전 지휘)을 채운다 → 2·3계급을 다시 고른다
+    expect(rm.abilities).toEqual(['support_medic_kit', 'support_field_command']);
+    expect(r.campaign.inventory).toMatchObject({ gun_battle_rifle_laser: 1, gun_battle_rifle_conventional: 1 });
+    expect(r.campaign.inventory.gun_hmg_conventional).toBeUndefined();
+    expect(r.campaign.materials.sample).toBe(c.materials.sample + 16);
+    expect(r.campaign.quarantine).toEqual({});
   });
 
   it('총이 못 쓰는 사격 방식·모르는 표적 우선순위는 기본값으로 고친다', () => {
@@ -301,28 +329,28 @@ describe('저장 형식', () => {
 
   it('마이그레이션은 순서대로 이어지고, 경로가 없으면 손상', () => {
     const c = newCampaign(5);
-    // 가상의 다음 형식 10: 위협도 필드 이름이 danger 였던 형식 9를 고친다고 가정한다
+    // 가상의 다음 형식 11: 위협도 필드 이름이 danger 였던 형식 10을 고친다고 가정한다
     const old = fileOf(c);
     const camp = old.campaign as Record<string, unknown>;
     camp.danger = camp.threat;
     delete camp.threat;
     const migrations = {
       ...MIGRATIONS,
-      9: (d: Record<string, unknown>) => {
+      10: (d: Record<string, unknown>) => {
         const { danger, ...rest } = d.campaign as Record<string, unknown>;
-        return { ...d, schemaVersion: 10, campaign: { ...rest, threat: danger } };
+        return { ...d, schemaVersion: 11, campaign: { ...rest, threat: danger } };
       },
     };
-    const r = parseSave(JSON.stringify(old), migrations, 10);
+    const r = parseSave(JSON.stringify(old), migrations, 11);
     expect(r.status === 'success' && r.campaign).toEqual(c);
-    // 형식 2에서 10까지 여덟 단계를 차례로 거친다
+    // 형식 2에서 11까지 아홉 단계를 차례로 거친다
     const v2 = asV2(c);
     const c2 = v2.campaign as Record<string, unknown>;
     c2.danger = c2.threat;
     delete c2.threat;
-    const r2 = parseSave(JSON.stringify(v2), migrations, 10);
+    const r2 = parseSave(JSON.stringify(v2), migrations, 11);
     expect(r2.status === 'success' && r2.migratedFrom).toBe(2);
-    expect(parseSave(JSON.stringify(old), MIGRATIONS, 10).status).toBe('invalid'); // 9 → 10 경로 없음
+    expect(parseSave(JSON.stringify(old), MIGRATIONS, 11).status).toBe('invalid'); // 10 → 11 경로 없음
     expect(parseSave(JSON.stringify(old)).status).toBe('invalid'); // 마이그레이션 없이 현재 검증에 걸림
     expect(parseSave(JSON.stringify({ ...old, schemaVersion: 0 })).status).toBe('invalid');
   });

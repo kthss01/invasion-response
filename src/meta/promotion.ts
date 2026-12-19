@@ -7,6 +7,7 @@ import {
   NICKNAME_RANK,
   RANK_XP,
   STAT_CAP,
+  FIXED_ABILITY_RANKS,
   abilityOptions,
   classRule,
 } from '../content/classes';
@@ -48,6 +49,7 @@ export function pendingAbilityRanks(s: SoldierRecord): RankIndex[] {
   const out: RankIndex[] = [];
   for (let r = 1; r <= s.rank; r++) {
     const options = abilityOptions(s.classId, r as RankIndex);
+    if (FIXED_ABILITY_RANKS.includes(r as RankIndex)) continue;
     if (options.length >= 2 && !options.some((a) => s.abilities.includes(a.id))) out.push(r as RankIndex);
   }
   return out;
@@ -192,10 +194,13 @@ function promoteOneRank(c: CampaignState, s: SoldierRecord, notice: PromotionNot
     s.will = Math.min(STAT_CAP.will, s.will + randInt(rng, g.will[0], g.will[1]) + willBonus);
     s.mobility += randInt(rng, g.mobility[0], g.mobility[1]);
     s.rank = (s.rank + 1) as RankIndex;
-    const options = abilityOptions(s.classId, s.rank);
-    if (options.length === 1 && !s.abilities.includes(options[0].id)) {
-      s.abilities.push(options[0].id);
-      notice.grantedAbilities.push(options[0].id);
+    // 고정 계급(일병·소령)의 능력은 모두 얻는다 (의무병 일병은 의무 장비 + 야전 지휘, 결정 45)
+    if (FIXED_ABILITY_RANKS.includes(s.rank)) {
+      for (const a of abilityOptions(s.classId, s.rank)) {
+        if (s.abilities.includes(a.id)) continue;
+        s.abilities.push(a.id);
+        notice.grantedAbilities.push(a.id);
+      }
     }
     // 병과를 고른 뒤에만 진급하므로 여기서는 항상 전투 병과다
     if (s.rank === NICKNAME_RANK && s.nickname === undefined) {

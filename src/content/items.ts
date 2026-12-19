@@ -165,7 +165,7 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 25 }, unlock: 'craft:brood_inhibitor', effect: { uses: 1 },
   },
   {
-    id: 'repair_drone', slot: 'item', name: '수리 드론', description: '주변 대원을 천천히 회복시키는 드론 (지원병)',
+    id: 'repair_drone', slot: 'item', name: '수리 드론', description: '주변 대원을 천천히 회복시키는 드론 (의무병)',
     craftCost: { alloy: 20, core: 1 }, unlock: 'craft:repair_drone', classes: ['support'], effect: {},
   },
   {
@@ -185,7 +185,7 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { alloy: 10, sample: 10 }, unlock: 'craft:rebreather', effect: {},
   },
   {
-    id: 'stealth_smoke', slot: 'item', name: '은폐 연막탄', description: '연막 안의 대원이 받는 원거리 피해 감소 (작전당 2회, 지원병)',
+    id: 'stealth_smoke', slot: 'item', name: '은폐 연막탄', description: '연막 안의 대원이 받는 원거리 피해 감소 (작전당 2회, 의무병)',
     craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', classes: ['support'], effect: { uses: 2 },
   },
   {

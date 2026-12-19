@@ -77,7 +77,7 @@ interface Ring {
   rgb?: string;
 }
 
-/** 지원병 치유: 녹색 십자가 위로 떠오른다 */
+/** 의무병 치유: 녹색 십자가 위로 떠오른다 */
 interface Heal {
   x: number;
   y: number;

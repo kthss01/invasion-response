@@ -3,13 +3,13 @@
 // - JSON parse → schemaVersion 확인 → 순차 마이그레이션 → 현재 형식 검증 → 반환
 // - 현재보다 큰 schemaVersion(미래 버전)은 읽지 않고 덮어쓰지도 않는다
 // - 알 수 없는 장비·연구·능력 ID 는 지우지 않고 quarantine 으로 격리한다
-import { ABILITIES, MAX_RANK } from '../content/classes';
+import { ABILITIES, FIXED_ABILITY_RANKS, MAX_RANK, abilityOptions } from '../content/classes';
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
 import type { ClassId, CreditCategory, InterceptorRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, SQUAD_SIZE } from '../squad/contract';
-import { GUN_CRAFT_COST, fitFireMode, gunAllowed, isFireMode, isGunId, isTargetPriority } from '../content/guns';
+import { GUN_CRAFT_COST, findGun, fitFireMode, gunAllowed, gunItemId, isFireMode, isGunId, isTargetPriority } from '../content/guns';
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { startingInterceptors } from './air';
@@ -20,7 +20,7 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -74,7 +74,58 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   7: (v7) => ({ ...v7, schemaVersion: 8, campaign: migrateGunsV8(v7.campaign as Json) }),
   // 8 → 9: 대원별 사격 방식·표적 우선순위 (결정 38·39, 02 12.5·12.6) — 총 기본 방식과 병과 기본 우선순위로 채운다
   8: (v8) => ({ ...v8, schemaVersion: 9, campaign: migrateFireModesV9(v8.campaign as Json) }),
+  // 9 → 10: 병과 대표 무기·의무병 개편 (결정 43·45, 02 12.7·12.10)
+  9: (v9) => ({ ...v9, schemaVersion: 10, campaign: migrateClassWeaponsV10(v9.campaign as Json) }),
 };
+
+/** 의무병 능력 트리 개편(결정 45) 전의 선택 능력 — 이 능력을 가진 의무병은 2~6계급을 다시 고른다 */
+const V9_SUPPORT_CHOICES = new Set([
+  'support_field_care', 'support_long_smoke', 'support_stabilize_reach', 'support_dense_smoke', 'support_quick_care',
+  'support_strong_back', 'support_rally', 'support_ammo_share', 'support_combat_care', 'support_shelter',
+]);
+
+/**
+ * 9 → 10 (결정 43·45):
+ * - 돌격병은 산탄총만 쓴다: 소총 장착은 펌프 산탄총(재래식)으로 바꾸고, 재고로 세던 소총은 창고에 돌려준다.
+ * - 중화기병 기본 총이 중기관총이 된다: 경기관총 장착은 같은 단계의 중기관총으로 바꾼다(장비를 바꿔 끼울 뿐 늘리지 않는다).
+ *   재래식 중기관총은 이제 무한 지급이므로 제작해 둔 재고는 제작 비용을 재료로 돌려준다.
+ * - 의무병 능력 트리 재구성: 선택 능력(2~6계급)을 비워 다시 고르게 하고, 일병 고정 능력 '야전 지휘'를 준다(검증 단계가 고정 능력을 채운다).
+ */
+function migrateClassWeaponsV10(c: Json): Json {
+  const inventory: Json = isObj(c.inventory) ? { ...c.inventory } : {};
+  const materials: Json = isObj(c.materials) ? { ...c.materials } : {};
+  const addInv = (id: string): void => {
+    inventory[id] = (typeof inventory[id] === 'number' ? inventory[id] : 0) + 1;
+  };
+  const hmgStock = gunItemId('hmg', 'conventional');
+  const hmgCount = typeof inventory[hmgStock] === 'number' ? inventory[hmgStock] : 0;
+  delete inventory[hmgStock];
+  if (hmgCount > 0) {
+    for (const [m, v] of Object.entries(GUN_CRAFT_COST.conventional)) {
+      materials[m] = (typeof materials[m] === 'number' ? materials[m] : 0) + (v ?? 0) * hmgCount;
+    }
+  }
+  const roster = Array.isArray(c.roster)
+    ? c.roster.map((s) => {
+        if (!isObj(s) || !isObj(s.loadout)) return s;
+        const lo = s.loadout;
+        const tier = typeof lo.weaponTier === 'string' ? (lo.weaponTier as WeaponTier) : 'conventional';
+        if (s.classId === 'assault' && isGunId(lo.gun) && findGun(lo.gun)?.family === 'rifle') {
+          // 결정 35 때 재래식 돌격소총만 무한 지급이었다. 나머지 소총은 재고로 돌려준다
+          if (!(lo.gun === 'assaultRifle' && tier === 'conventional')) addInv(gunItemId(lo.gun, tier));
+          return { ...s, loadout: { ...lo, gun: 'pumpShotgun', weaponTier: 'conventional', fireMode: fitFireMode('pumpShotgun', undefined) } };
+        }
+        if (s.classId === 'heavy' && (lo.gun === 'lmg' || lo.gun === undefined)) {
+          return { ...s, loadout: { ...lo, gun: 'hmg', fireMode: fitFireMode('hmg', isFireMode(lo.fireMode) ? lo.fireMode : undefined) } };
+        }
+        if (s.classId === 'support' && Array.isArray(s.abilities)) {
+          return { ...s, abilities: s.abilities.filter((a) => !(typeof a === 'string' && V9_SUPPORT_CHOICES.has(a))) };
+        }
+        return s;
+      })
+    : c.roster;
+  return { ...c, inventory, materials, roster };
+}
 
 function migrateFireModesV9(c: Json): Json {
   const roster = Array.isArray(c.roster)
@@ -585,6 +636,11 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
         quarantine(c, `ability:${a}`);
         repaired.push(`${soldier.name}의 알 수 없는 능력 ${a} 격리`);
       }
+    }
+    // 고정 계급 능력은 계급에서 정해지므로 빠져 있으면 채운다 (의무병 일병 '야전 지휘' 추가, 결정 45)
+    for (const r of FIXED_ABILITY_RANKS) {
+      if (r > soldier.rank) continue;
+      for (const def of abilityOptions(soldier.classId, r)) if (!soldier.abilities.includes(def.id)) soldier.abilities.push(def.id);
     }
     const armorId = str(lo.armor, `${p}.loadout.armor`);
     if (findItem(armorId)?.slot === 'armor') soldier.loadout.armor = armorId;

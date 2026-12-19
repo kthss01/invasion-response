@@ -1,4 +1,4 @@
-// 분대: 대형 이동, 적 표적, 병과 무기, 조준 흩어짐, 무기 단계, 쓰러짐 → 업기 → 전사, 지원병, 전멸.
+// 분대: 대형 이동, 적 표적, 병과 무기, 조준 흩어짐, 무기 단계, 쓰러짐 → 업기 → 전사, 의무병, 전멸.
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
@@ -180,7 +180,7 @@ describe('병과 무기와 조준', () => {
 
   it('기관총은 계속 쏘면 달아올라 퍼짐이 커지고, 쉬면 식는다', () => {
     const w = BALANCE.squadWeapons.mg;
-    const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ classId: 'heavy', aim: 50 })]);
+    const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ classId: 'heavy', aim: 50, loadout: { weaponTier: 'conventional', gun: 'lmg', armor: 'armor_basic', items: [] } })] /* 경기관총 수치(mg 키) 검사 — 결정 43 이후 중화기 기본은 중기관총 */);
     s.squad[0].kitTimer = 1e9; // 로켓은 쏘지 않는다
     const e = addEnemy(s, 'brute', 200, 0);
     e.hp = e.maxHp = 1e9;
@@ -283,7 +283,7 @@ describe('병과 무기와 조준', () => {
     expect(e.dirX).toBeGreaterThan(0.9); // 적은 오른쪽(200, 0~40)
   });
 
-  it('지원병은 다친 대원이 있으면 반경 안 활동 대원을 회복한다 (판정은 checkEveryTicks 마다)', () => {
+  it('의무병은 다친 대원이 있으면 반경 안 활동 대원을 회복한다 (판정은 checkEveryTicks 마다)', () => {
     const s = squad4(noFire, ['support', 'rookie', 'rookie', 'rookie']);
     for (const m of s.squad) m.hp = 50;
     s.squad[0].kitTimer = 0;
@@ -373,11 +373,11 @@ describe('쓰러짐 → 업기 → 전사 (설계 6절)', () => {
     expect(s.events.some((e) => e.type === 'soldierDropped')).toBe(true);
   });
 
-  it('지원병이 가까이 있으면 쓰러진 대원을 안정화해 출혈이 멈춘다', () => {
+  it('의무병이 가까이 있으면 쓰러진 대원을 안정화해 출혈이 멈춘다', () => {
     const s = squad4(noFire, ['support', 'rookie', 'rookie', 'rookie']);
     down(s, 2);
     const m = s.squad[2];
-    // 업히지 않게 다른 대원은 쓰러진 상태가 아닌 먼 곳에 두고, 지원병만 안정화 거리 안
+    // 업히지 않게 다른 대원은 쓰러진 상태가 아닌 먼 곳에 두고, 의무병만 안정화 거리 안
     placeSquad(s, 5000, 0);
     m.x = 0;
     m.y = 0;
@@ -385,7 +385,7 @@ describe('쓰러짐 → 업기 → 전사 (설계 6절)', () => {
     sup.x = SQ.stabilizeReach / 2;
     sup.y = 0;
     s.moveX = 0;
-    // 지원병이 따라가 버리지 않도록 이번 틱에 바로 처리되는지만 본다
+    // 의무병이 따라가 버리지 않도록 이번 틱에 바로 처리되는지만 본다
     step(s);
     expect(m.stabilized).toBe(true);
     const bleed = m.bleed;
@@ -537,7 +537,7 @@ describe('장전 (설계 3.5, 결정 28)', () => {
   });
 
   it('기관총은 장전하면 가열이 식는다', () => {
-    const s = squadRun(quietBalance(still), [soldier({ classId: 'heavy' })]);
+    const s = squadRun(quietBalance(still), [soldier({ classId: 'heavy', loadout: { weaponTier: 'conventional', gun: 'lmg', armor: 'armor_basic', items: [] } })]);
     const m = s.squad[0];
     m.kitTimer = 1e9;
     target(s);

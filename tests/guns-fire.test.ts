@@ -73,7 +73,7 @@ describe('총기 종류 (결정 35, 12.3)', () => {
     expect(s.squad[0].gun).toBe('hmg');
     expect(s.squad[0].weapon).toBe('mg');
     expect(s.squad[0].magazine).toBe(150);
-    expect(s.squad[1].gun).toBe('lmg');
+    expect(s.squad[1].gun).toBe('hmg'); // 결정 43: 중화기병 기본 총은 중기관총
     expect(s.squad[1].fireMode).toBe('sustained');
     expect(s.squad[1].targetPriority).toBe('tough');
   });

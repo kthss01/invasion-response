@@ -259,7 +259,7 @@ export const TIER_ROUND_PALETTES: Record<WeaponTier, string[]> = {
   pulse: ['#bff4ff', '#ffffff', '#7fd0ff'],
 };
 
-/** 중화기병 로켓·지원병 수류탄 (+x 방향, frames 2 = 점멸·불꽃 깜박임) */
+/** 중화기병 로켓·의무병 수류탄 (+x 방향, frames 2 = 점멸·불꽃 깜박임) */
 export const ORDNANCE_SPRITE = { cell: 36, baseRadius: 6 };
 export const ORDNANCE_PALETTES = {
   grenade: ['#5d6b34', '#2f3a1a', '#ff4a3a', '#c9d1a0', '#1a1a14'],

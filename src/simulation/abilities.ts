@@ -397,7 +397,7 @@ function deploySmoke(state: RunState, s: Soldier): void {
   state.events.push({ type: 'smokeDeployed', x: p.x, y: p.y, radius: fx.radius, duration });
 }
 
-/** 전투 처치: 지원병이 회복을 마친 뒤 */
+/** 전투 처치: 의무병이 회복을 마친 뒤 */
 export function onSquadHeal(state: RunState, s: Soldier): void {
   if (!hasAbility(s, 'support_combat_care')) return;
   state.squadFx.careLeft = state.balance.abilityFx.combatCare.sec;
