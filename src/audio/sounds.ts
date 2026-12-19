@@ -141,24 +141,24 @@ function sniper(tier: Tier): SoundDef {
   };
 }
 
-/** 기관총: 연사 리듬을 담은 반복 버퍼. 끊김 없는 연사 동안 계속 돈다. */
-const MG_SHOTS = 6;
-const MG_GAP = 0.085;
-function mgLoop(tier: Tier): SoundDef {
+/**
+ * 기관총 한 발 (결정 44 이후): 예열로 연사 간격이 0.4초 → 0.125초로 빨라지므로, 고정 박자 반복 버퍼 대신
+ * 실제 사격 이벤트마다 한 발씩 낸다. 소총보다 낮고 묵직하게(저역 쿵 + 긴 몸통).
+ */
+function mgShot(tier: Tier): SoundDef {
   return {
     bus: 'sfx',
-    dur: MG_SHOTS * MG_GAP,
-    gain: 0.4,
-    policy: { maxVoices: 3, minInterval: 0, priority: 1 },
-    loop: true,
-    render: (c, out) => {
-      for (let i = 0; i < MG_SHOTS; i++) {
-        const t = i * MG_GAP;
-        const p = 1 + ((i * 7) % 5) * 0.012 - 0.024; // 발마다 조금씩 다르게
-        if (tier === 'conventional') gunpowder(c, out, t, { crack: 0.035, body: 0.07, thump: 0.06, low: 150, p });
-        else if (tier === 'laser') beam(c, out, t, { f: 1600, f2: 520, dur: 0.07, p, gain: 0.9 });
-        else zap(c, out, t, { f: 270, f2: 120, dur: 0.07, p, gain: 0.9 });
-      }
+    dur: 0.32,
+    gain: 0.42,
+    variants: 3,
+    policy: { maxVoices: 4, minInterval: 0.035, priority: 1 },
+    render: (c, out, v) => {
+      const p = vp(v);
+      if (tier === 'conventional') gunpowder(c, out, 0, { crack: 0.045, body: 0.11, thump: 0.13, low: 125, p });
+      else if (tier === 'laser') {
+        beam(c, out, 0, { f: 1300, f2: 420, dur: 0.09, p, gain: 1 });
+        tone(c, out, { f: 95 * p, f2: 45, dur: 0.12, gain: 0.35 });
+      } else zap(c, out, 0, { f: 230, f2: 100, dur: 0.1, p, gain: 1 });
     },
   };
 }
@@ -168,7 +168,7 @@ export const WEAPON_SOUND = {
   rifle: 'fire_rifle',
   shotgun: 'fire_shotgun',
   sniperRifle: 'fire_sniper',
-  mg: 'mg_loop',
+  mg: 'fire_mg',
 } as const;
 
 // ─── 전체 정의 ───
@@ -184,10 +184,10 @@ export const SOUNDS = {
   fire_sniper_conventional: sniper('conventional'),
   fire_sniper_laser: sniper('laser'),
   fire_sniper_pulse: sniper('pulse'),
-  mg_loop_conventional: mgLoop('conventional'),
-  mg_loop_laser: mgLoop('laser'),
-  mg_loop_pulse: mgLoop('pulse'),
-  /** 기관총 연사가 멈출 때 남는 꼬리 */
+  fire_mg_conventional: mgShot('conventional'),
+  fire_mg_laser: mgShot('laser'),
+  fire_mg_pulse: mgShot('pulse'),
+  /** 반복음(sustain)이 끊길 때 남는 꼬리 (엔진 반복음 공용) */
   mg_tail: {
     bus: 'sfx',
     dur: 0.4,
@@ -823,6 +823,21 @@ export const SOUNDS = {
       noise(c, out, { dur: 0.25, gain: 0.25, filter: 'lowpass', f: 700, f2: 150 });
     },
   },
+  /** 저격총 치명타 (결정 44, 분대 설계 12.9 '전용 소리'): 둔탁한 관통 충격 + 유리 깨지는 듯한 고음 + 짧은 울림 */
+  crit_hit: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.5,
+    policy: { maxVoices: 2, minInterval: 0.08, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { f: 160, f2: 50, dur: 0.18, gain: 0.55, attack: 0.002 });
+      noise(c, out, { dur: 0.06, gain: 0.45, filter: 'bandpass', f: 1800, q: 0.8 });
+      noise(c, out, { t: 0.01, dur: 0.14, gain: 0.25, filter: 'highpass', f: 6000 });
+      tone(c, out, { type: 'triangle', f: 2793, t: 0.02, dur: 0.45, gain: 0.12, attack: 0.002 });
+      tone(c, out, { type: 'triangle', f: 3729, t: 0.03, dur: 0.3, gain: 0.07, attack: 0.002 });
+    },
+  },
+
   // 짧은 테마 (배경음 2차, 작업 일지 14차): 음악 버스로 나가 음악 음량 설정을 따른다. 자체 작곡 [잠정]
   /** 승리: 단조에서 출발해 장조 화음으로 끝나는 금관 팡파르 + 팀파니 */
   victory: {
@@ -1228,6 +1243,56 @@ export const SOUNDS = {
   },
 
   // ─── 화면(지휘 단말기) ───
+  // 모선 (결정 41, 공중전 0d8d988)
+  /** 출격구 열림: 무거운 걸쇠 + 유압 쉬익 (0.9초 뒤 발진 예고) */
+  hangar_open: {
+    bus: 'sfx',
+    dur: 0.9,
+    gain: 0.45,
+    policy: { maxVoices: 2, minInterval: 0.5, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 90, f2: 70, dur: 0.12, gain: 0.12, lp: 600 });
+      noise(c, out, { dur: 0.1, gain: 0.35, filter: 'lowpass', f: 700 });
+      noise(c, out, { t: 0.1, dur: 0.7, gain: 0.16, filter: 'bandpass', f: 3000, f2: 1200, q: 0.8, attack: 0.08 });
+      tone(c, out, { f: 330, f2: 220, t: 0.15, dur: 0.6, gain: 0.06, attack: 0.1 });
+    },
+  },
+  /** 발진: 작은 비행체가 튀어 나가는 바람 소리 (종류별로 재생 배율) */
+  hangar_launch: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.4,
+    policy: { maxVoices: 2, minInterval: 0.25, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.5, gain: 0.3, filter: 'bandpass', f: 500, f2: 2600, q: 1.2, attack: 0.03 });
+      tone(c, out, { type: 'sawtooth', f: 180, f2: 420, dur: 0.4, gain: 0.07, lp: 1500, attack: 0.03 });
+    },
+  },
+  /** 선체 포탑 한 발: 둔탁한 포성. 2~4문 연사라 동시 2개·최소 간격으로 묶는다 */
+  turret_fire: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.32,
+    variants: 3,
+    policy: { maxVoices: 2, minInterval: 0.1, priority: 0 },
+    render: (c, out, v) => {
+      tone(c, out, { f: 140 * vp(v), f2: 55, dur: 0.18, gain: 0.45, attack: 0.002 });
+      noise(c, out, { dur: 0.12, gain: 0.3, filter: 'bandpass', f: 900 * vp(v), q: 1 });
+    },
+  },
+  /** 방패정 전개: 올라가는 막 울림 */
+  shield_deploy: {
+    bus: 'sfx',
+    dur: 1.0,
+    gain: 0.4,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      tone(c, out, { f: 220, f2: 660, dur: 0.8, gain: 0.12, attack: 0.3 });
+      tone(c, out, { type: 'triangle', f: 330, f2: 990, dur: 0.8, gain: 0.07, attack: 0.3, detune: 7 });
+      noise(c, out, { dur: 0.8, gain: 0.06, filter: 'highpass', f: 5000, attack: 0.3 });
+    },
+  },
+
   ui_click: {
     bus: 'ui',
     dur: 0.05,

@@ -35,6 +35,8 @@ export interface AudioEventLike {
   readonly shells?: number;
   /** 공중전 폭발 원인 (shell·mine·boss·craft) */
   readonly source?: string;
+  /** 기관총 예광탄 발 (결정 44) */
+  readonly tracer?: boolean;
   /** 능력 발동 이벤트의 능력 ID (결정 31) */
   readonly abilityId?: string;
   /** 소형 장비 사용 이벤트의 장비 ID (결정 36) */
@@ -62,6 +64,8 @@ export interface SoldierView {
   readonly reloadTime?: number;
   /** 업고 있는 대원 index, 없으면 -1 (업는 동안 장전이 멈춘다) */
   readonly carrying?: number;
+  /** 기관총 예열 0~1 (결정 44) */
+  readonly spin?: number;
 }
 
 /** RunState 를 그대로 넘길 수 있는 읽기 전용 모양 */
@@ -146,6 +150,7 @@ const SIMPLE: Record<string, SoundId> = {
   eliteSuppressed: 'elite_suppressed',
   shieldBroken: 'shield_break',
   eliteSummon: 'elite_summon',
+  critHit: 'crit_hit',
   soldierRevived: 'revive',
   smokeDeployed: 'smoke_pop',
   // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
@@ -179,6 +184,10 @@ export function itemSound(itemId: string | undefined): SoundId | null {
 // 장전 무전 잡음 제한 — 표현층 장전 외침(reloadShout.ts)과 같은 수치를 그대로 쓴다: 대원당 간격(SHOUT_REPEAT_GAP),
 // 동시 개수(SHOUT_MAX_ON_SCREEN), '동시'로 세는 시간 창 = 말풍선 표시 시간(SHOUT_LIFE).
 // reloadShout.ts 는 audio 를 가져오지 않는다(대원 음성은 tacticalControls 가 콜백으로 연결). 순환이 생기지 않게 이 관계를 유지한다.
+/** 기관총 예열(spin 0~1)에 따른 한 발 재생 배율, 예광탄 발 음량 배율 [잠정] */
+const MG_RATE_COLD = 0.92;
+const MG_RATE_HOT = 1.04;
+const TRACER_GAIN = 1.15;
 /** 음악 강도 [잠정]: 쓰러진 대원 1명당 더하는 값과 상한, 수송기 접근·대기 중 최소 강도 */
 const CRISIS_PER_DOWNED = 0.15;
 const CRISIS_MAX = 0.3;
@@ -345,7 +354,8 @@ export function fireSound(kind: string | undefined, tier: string | undefined): {
   if (!prefix) return null;
   const t = tier && TIERS.has(tier) ? tier : 'conventional';
   const id = `${prefix}_${t}`;
-  return isSoundId(id) ? { id, loop: prefix === 'mg_loop' } : null;
+  // 반복음(loop)을 쓰는 무기는 지금 없다. 기관총도 예열 박자를 따르도록 한 발씩 낸다 (결정 44)
+  return isSoundId(id) ? { id, loop: false } : null;
 }
 
 export function killSound(kind: string | undefined): SoundId {
@@ -452,6 +462,9 @@ export class RunAudioDirector {
           if (!f) break;
           const req: SoundRequest = { id: f.id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
           if (f.loop) req.sustain = `mg:${ev.index ?? 0}`;
+          // 기관총: 예열될수록 살짝 높게(총열 회전), 예광탄 발은 조금 크게
+          if (ev.kind === 'mg' && s?.spin !== undefined) req.rate = MG_RATE_COLD + (MG_RATE_HOT - MG_RATE_COLD) * s.spin;
+          if (ev.tracer) req.gain = (req.gain ?? 1) * TRACER_GAIN;
           out.push(req);
           break;
         }

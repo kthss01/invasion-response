@@ -326,13 +326,13 @@ describe('이벤트 → 소리 매핑', () => {
     expect(fireSound('rifle', 'conventional')?.id).toBe('fire_rifle_conventional');
     expect(fireSound('shotgun', 'laser')?.id).toBe('fire_shotgun_laser');
     expect(fireSound('sniperRifle', 'pulse')?.id).toBe('fire_sniper_pulse');
-    expect(fireSound('mg', 'pulse')).toEqual({ id: 'mg_loop_pulse', loop: true });
+    expect(fireSound('mg', 'pulse')).toEqual({ id: 'fire_mg_pulse', loop: false });
     expect(fireSound('rocket', 'laser')?.id).toBe('rocket_launch');
     expect(fireSound('rifle', undefined)?.id).toBe('fire_rifle_conventional');
     expect(fireSound('unknown', 'laser')).toBeNull();
   });
 
-  it('사격 단계는 쏜 대원의 장비에서 읽고, 기관총은 대원별 반복음 키를 쓴다', () => {
+  it('사격 단계는 쏜 대원의 장비에서 읽고, 기관총은 한 발씩(반복음 없음)', () => {
     const d = new RunAudioDirector();
     const squad = squadOf({ tier: 'laser' }, { tier: 'pulse' });
     const out = d.update(
@@ -345,7 +345,21 @@ describe('이벤트 → 소리 매핑', () => {
       }),
     );
     expect(out.sounds[0].id).toBe('fire_rifle_laser');
-    expect(out.sounds[1]).toMatchObject({ id: 'mg_loop_pulse', sustain: 'mg:1' });
+    expect(out.sounds[1]).toMatchObject({ id: 'fire_mg_pulse' });
+    expect(out.sounds[1].sustain).toBeUndefined();
+  });
+
+  it('기관총 예열이 오를수록 한 발이 살짝 높아지고, 예광탄 발은 조금 크다 (결정 44)', () => {
+    const shot = (spin: number, tracer?: boolean) =>
+      new RunAudioDirector().update(view({ squad: squadOf({ spin }), events: [{ type: 'soldierFired', index: 0, kind: 'mg', x: 0, y: 0, tracer }] })).sounds[0];
+    expect(shot(1).rate!).toBeGreaterThan(shot(0).rate!);
+    expect(shot(0.5, true).gain!).toBeGreaterThan(shot(0.5).gain!);
+  });
+
+  it('저격총 치명타는 전용 소리 (결정 44, 12.9)', () => {
+    const out = new RunAudioDirector().update(view({ events: [{ type: 'critHit', index: 0, x: 0, y: 0 }] })).sounds;
+    expect(out.map((x) => x.id)).toEqual(['crit_hit']);
+    expect(SOUNDS.crit_hit.policy.priority).toBeGreaterThanOrEqual(2);
   });
 
   it('처치·종료 결과에 맞는 소리를 고른다', () => {
@@ -615,12 +629,12 @@ describe('오디오 엔진', () => {
     expect(loadSettings(store).muted.master).toBe(true);
   });
 
-  it('기관총 반복음은 갱신되는 동안 하나만 돌고, 끊기면 꼬리를 남기고 멈춘다', async () => {
+  it('반복음(sustain)은 갱신되는 동안 하나만 돌고, 끊기면 꼬리를 남기고 멈춘다', async () => {
     const { engine, ctx } = await makeEngine();
     for (let f = 0; f < 30; f++) {
       ctx.currentTime = f / 60;
       engine.beginFrame();
-      engine.sustain('mg:0', 'mg_loop_conventional');
+      engine.sustain('mg:0', 'fire_mg_conventional');
     }
     expect(engine.loopCount).toBe(1);
     const loops = ctx.sources.filter((s) => s.loop);
@@ -720,6 +734,46 @@ describe('공중전 빈도·원인별 소리', () => {
     const approach = d.update(airView({ stage: 'approach' })).intensity;
     const breach = d.update(airView({ stage: 'breach' })).intensity;
     expect(breach).toBeGreaterThan(approach);
+  });
+});
+
+describe('공중전 모선 구조 (결정 41, 0d8d988)', () => {
+  it('출격구·발진·포탑·방패정 소리, 발진은 종류별 높낮이', () => {
+    const ids = (ev: AudioEventLike) => new AirAudioDirector().update(airView({ events: [ev], stage: 'engage', boss: {} })).sounds;
+    expect(ids({ type: 'hangarOpen', x: 0, y: 0 }).map((x) => x.id)).toEqual(['hangar_open']);
+    expect(ids({ type: 'turretFire', x: 0, y: 0 }).map((x) => x.id)).toEqual(['turret_fire']);
+    expect(ids({ type: 'shieldDeployed' }).map((x) => x.id)).toEqual(['shield_deploy']);
+    const launch = (kind: string) => ids({ type: 'hangarLaunch', x: 0, y: 0, kind })[0];
+    expect(launch('rusher').id).toBe('hangar_launch');
+    expect(launch('swarm').rate!).toBeGreaterThan(launch('gunship').rate!);
+    for (const t of ['hangarOpen', 'hangarLaunch', 'turretFire', 'shieldDeployed']) expect(AIR_HANDLED_EVENTS).toContain(t);
+  });
+
+  it('포탑 연사(4문 × 0.12초)는 동시 2개까지만', async () => {
+    const { engine, ctx } = await makeEngine();
+    let started = 0;
+    for (let i = 0; i < 4; i++) {
+      ctx.currentTime = i * 0.12;
+      engine.beginFrame();
+      if (engine.play('turret_fire')) started++;
+    }
+    expect(SOUNDS.turret_fire.policy.maxVoices).toBe(2);
+    // 0.3초 소리가 둘 울리는 동안 세 번째 발은 묶인다
+    expect(started).toBeLessThan(4);
+    expect(started).toBeGreaterThanOrEqual(2);
+  });
+
+  it('모선이 처음부터 있어도 교전·격화는 공중전 곡(단계로 강도), 최후 단계만 보스 곡', () => {
+    const d = new AirAudioDirector();
+    const engage = d.update(airView({ stage: 'engage', boss: {} }));
+    const escalate = d.update(airView({ stage: 'escalate', boss: {} }));
+    const final = d.update(airView({ stage: 'final', boss: {} }));
+    expect(engage.music).toBe('air');
+    expect(escalate.music).toBe('air');
+    expect(escalate.intensity).toBeGreaterThan(engage.intensity);
+    expect(final.music).toBe('boss');
+    // 예전 구조(추격 단계)에서는 보스가 나오면 보스 곡
+    expect(d.update(airView({ stage: 'intercept', boss: {} })).music).toBe('boss');
   });
 });
 

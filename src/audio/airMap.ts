@@ -12,14 +12,18 @@ export interface AirView {
   readonly craft?: readonly { readonly x: number; readonly y: number }[];
   readonly escorts?: { readonly length: number };
   readonly boss?: object | null;
-  /** 추격 단계: approach → breach → intercept */
+  /** 위협 단계 (결정 41): engage → escalate → final. 예전 추격 단계(approach·breach·intercept)도 받는다 */
   readonly stage?: string;
 }
 
 /** 보스 탄막 발사음 최소 간격(초). 나선 탄막은 2초에 20회 발사하므로 줄인다 [잠정] */
 export const BOSS_FIRE_GAP = 0.18;
-/** 추격 단계별 음악 기본 강도 (호위기 수로 더 오른다) [잠정] */
-const STAGE_INTENSITY: Record<string, number> = { approach: 0.3, breach: 0.6, intercept: 0.8 };
+/** 위협 단계별 음악 기본 강도 (호위기 수로 더 오른다) [잠정]. 예전 추격 단계 값도 남겨 둔다 */
+const STAGE_INTENSITY: Record<string, number> = { engage: 0.35, escalate: 0.65, final: 0.9, approach: 0.3, breach: 0.6, intercept: 0.8 };
+/** 모선 구조(결정 41)의 단계: 처음부터 모선이 있으므로 보스 곡은 최후 단계에서만 */
+const MOTHERSHIP_STAGES = new Set(['engage', 'escalate', 'final']);
+/** 발진 종류별 소리 높낮이 */
+const LAUNCH_RATE: Record<string, number> = { rusher: 1.1, gunship: 0.8, swarm: 1.3, mine: 0.9 };
 
 /** 무장 부품 ID → 발사음 (src/content/aircraft.ts) */
 const AIR_WEAPON: Record<string, SoundId> = {
@@ -46,6 +50,9 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   bossPhase: 'elite_summon',
   bossEscaping: 'swarm_warning',
   bossDestroyed: 'boss_death',
+  hangarOpen: 'hangar_open',
+  turretFire: 'turret_fire',
+  shieldDeployed: 'shield_deploy',
   mineArmed: 'mine_armed',
   moduleUsed: 'module_use',
   chaff: 'chaff',
@@ -61,6 +68,7 @@ export const AIR_HANDLED_EVENTS: readonly string[] = [
   'runEnded',
   'bossFire',
   'explosion',
+  'hangarLaunch',
 ];
 
 /** 폭발 원인별: 펄스 착탄은 작게, 기뢰·충돌은 크게, 보스 격추는 bossDestroyed 가 내므로 생략 */
@@ -119,6 +127,9 @@ export class AirAudioDirector {
           if (id) out.push({ id, ...pan(ev.x) });
           break;
         }
+        case 'hangarLaunch':
+          out.push({ id: 'hangar_launch', rate: LAUNCH_RATE[ev.kind ?? ''] ?? 1, ...pan(ev.x) });
+          break;
         case 'shardPicked':
           out.push({ id: 'xp_pickup', variant: this.shards.next(time) });
           break;
@@ -134,9 +145,12 @@ export class AirAudioDirector {
     this.lastPhase = run.phase;
 
     if (run.phase === 'ended') return { sounds: out, music: null, intensity: 0 };
-    if (run.boss) return { sounds: out, music: 'boss', intensity: 1 };
+    const stage = run.stage ?? '';
+    const mothership = MOTHERSHIP_STAGES.has(stage);
+    // 모선 구조: 교전·격화는 공중전 곡(단계로 강도), 최후 단계만 보스 곡. 예전 구조: 보스가 나오면 보스 곡
+    if (mothership ? stage === 'final' : run.boss) return { sounds: out, music: 'boss', intensity: 1 };
     const escorts = run.escorts?.length ?? 0;
-    const base = STAGE_INTENSITY[run.stage ?? ''] ?? 0.35;
+    const base = STAGE_INTENSITY[stage] ?? 0.35;
     return { sounds: out, music: 'air', intensity: Math.min(1, base + escorts / 60) };
   }
 }
