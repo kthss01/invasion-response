@@ -42,7 +42,7 @@ const ALERT_SOUND: Partial<Record<CommandAlertType, string>> = {
   crashSite: 'alarm_mission',
   councilMission: 'alarm_mission',
   storyMission: 'alarm_mission',
-  monthlyReport: 'alarm_report',
+  monthlyReport: 'theme_report',
   regionLeft: 'alarm_report',
   campaignLost: 'alarm_report',
   researchDone: 'research_done',

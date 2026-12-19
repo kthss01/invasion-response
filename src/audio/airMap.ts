@@ -137,6 +137,6 @@ export class AirAudioDirector {
     if (run.boss) return { sounds: out, music: 'boss', intensity: 1 };
     const escorts = run.escorts?.length ?? 0;
     const base = STAGE_INTENSITY[run.stage ?? ''] ?? 0.35;
-    return { sounds: out, music: 'combat', intensity: Math.min(1, base + escorts / 60) };
+    return { sounds: out, music: 'air', intensity: Math.min(1, base + escorts / 60) };
   }
 }

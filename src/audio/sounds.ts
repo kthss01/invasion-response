@@ -3,10 +3,12 @@
 // 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
 import type { VoicePolicy } from './limiter';
 import { bell, echo, noise, saturator, tone } from './synth';
+import { bigDrum, blip, brass, drone, pad, reverb, stab, timpani } from './instruments';
 
 type Ctx = BaseAudioContext;
 
-export type SfxBus = 'sfx' | 'ui';
+/** 효과음 버스. 짧은 테마(승리·패배·월간 보고)는 음악 버스로 나간다 */
+export type SfxBus = 'sfx' | 'ui' | 'music';
 
 export interface SoundDef {
   bus: SfxBus;
@@ -821,31 +823,77 @@ export const SOUNDS = {
       noise(c, out, { dur: 0.25, gain: 0.25, filter: 'lowpass', f: 700, f2: 150 });
     },
   },
+  // 짧은 테마 (배경음 2차, 작업 일지 14차): 음악 버스로 나가 음악 음량 설정을 따른다. 자체 작곡 [잠정]
+  /** 승리: 단조에서 출발해 장조 화음으로 끝나는 금관 팡파르 + 팀파니 */
   victory: {
-    bus: 'sfx',
-    dur: 2.2,
-    gain: 0.55,
+    bus: 'music',
+    dur: 4.6,
+    gain: 0.8,
     policy: CRITICAL,
     render: (c, out) => {
-      // 단순한 장조 화음 상승 (자체 작곡)
-      const lp = c.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(600, 0);
-      lp.frequency.linearRampToValueAtTime(3200, 0.6);
-      lp.connect(out);
-      [293.66, 369.99, 440].forEach((f) => tone(c, lp, { type: 'sawtooth', f, dur: 0.35, gain: 0.12, attack: 0.02 }));
-      [392, 493.88, 587.33, 783.99].forEach((f) => tone(c, lp, { type: 'sawtooth', f, t: 0.32, dur: 1.8, gain: 0.11, attack: 0.04 }));
-      tone(c, out, { f: 98, t: 0.32, dur: 1.6, gain: 0.3 });
+      const hall = c.createGain();
+      hall.connect(out);
+      hall.connect(reverb(c, out, 2.2, 0.35));
+      pad(c, hall, [50, 53, 57], 0, 1.4, 0.05, 1200);
+      pad(c, hall, [46, 50, 53, 58], 1.3, 0.8, 0.05, 1400);
+      pad(c, hall, [50, 54, 57, 62], 2.0, 2.5, 0.06, 1800);
+      for (const [t, m, d] of [
+        [0, 69, 0.18],
+        [0.2, 69, 0.18],
+        [0.4, 74, 0.85],
+        [1.35, 72, 0.3],
+        [1.7, 74, 0.3],
+        [2.05, 78, 1.9],
+      ] as const) {
+        brass(c, hall, m, t, d, 0.11, 0.75);
+      }
+      stab(c, hall, [38, 45, 50], 2.05, 1.6, 0.12, 0.5);
+      timpani(c, hall, 38, 1.35, 0.16, 0.65);
+      timpani(c, hall, 38, 2.05, 0.3);
     },
   },
+  /** 패배: 멀리서 낮게 내려가는 금관, 단조 화음, 북 두 번 */
   defeat: {
-    bus: 'sfx',
-    dur: 2.6,
-    gain: 0.55,
+    bus: 'music',
+    dur: 6.8,
+    gain: 0.8,
     policy: CRITICAL,
     render: (c, out) => {
-      [220, 261.63, 311.13].forEach((f, i) => tone(c, out, { type: 'triangle', f, f2: f * 0.94, t: i * 0.3, dur: 1.8, gain: 0.2, attack: 0.05 }));
-      tone(c, out, { f: 73.4, f2: 55, t: 0.6, dur: 1.9, gain: 0.4, attack: 0.2 });
+      const hall = c.createGain();
+      hall.connect(out);
+      hall.connect(reverb(c, out, 2.6, 0.45));
+      pad(c, hall, [50, 53, 57], 0, 1.9, 0.05, 700);
+      pad(c, hall, [43, 50, 55, 58], 1.8, 1.1, 0.05, 650);
+      pad(c, hall, [45, 52, 57, 61], 2.8, 2.7, 0.05, 600);
+      for (const [t, m, d] of [
+        [0, 62, 0.95],
+        [1.0, 60, 0.85],
+        [1.9, 58, 0.85],
+        [2.8, 57, 2.2],
+      ] as const) {
+        brass(c, hall, m, t, d, 0.1, 0.12);
+      }
+      bigDrum(c, hall, 0, 0.3);
+      bigDrum(c, hall, 2.8, 0.25);
+      drone(c, hall, 38, 0, 4.8, 0.08);
+    },
+  },
+  /** 월간 보고: 단말기 신호 세 번 뒤 먼 금관 세 음 (끝을 이끔음에 두어 '보고가 이어진다'는 느낌) */
+  theme_report: {
+    bus: 'music',
+    dur: 3.6,
+    gain: 0.8,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      const hall = c.createGain();
+      hall.connect(out);
+      hall.connect(reverb(c, out, 2.2, 0.4));
+      [0, 0.12, 0.24].forEach((t, i) => blip(c, hall, 86 + i * 2, t, 0.05));
+      pad(c, hall, [50, 57, 64], 0.2, 3.2, 0.05, 900);
+      brass(c, hall, 69, 0.45, 0.45, 0.09, 0.3);
+      brass(c, hall, 74, 0.95, 0.45, 0.09, 0.3);
+      brass(c, hall, 73, 1.45, 1.6, 0.09, 0.3);
+      timpani(c, hall, 38, 0.45, 0.12);
     },
   },
 

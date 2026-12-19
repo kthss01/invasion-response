@@ -74,6 +74,8 @@ export interface RunView {
   readonly enemies?: { readonly length: number };
   readonly boss?: { readonly alive: boolean } | null;
   readonly balance?: { readonly run?: { readonly bossTime?: number } };
+  /** 수송기 탈출 (결정 33): 접근·착륙 대기 중이면 음악을 긴급하게 */
+  readonly dropship?: { readonly phase: string } | null;
 }
 
 export interface SoundRequest {
@@ -177,6 +179,10 @@ export function itemSound(itemId: string | undefined): SoundId | null {
 // 장전 무전 잡음 제한 — 표현층 장전 외침(reloadShout.ts)과 같은 수치를 그대로 쓴다: 대원당 간격(SHOUT_REPEAT_GAP),
 // 동시 개수(SHOUT_MAX_ON_SCREEN), '동시'로 세는 시간 창 = 말풍선 표시 시간(SHOUT_LIFE).
 // reloadShout.ts 는 audio 를 가져오지 않는다(대원 음성은 tacticalControls 가 콜백으로 연결). 순환이 생기지 않게 이 관계를 유지한다.
+/** 음악 강도 [잠정]: 쓰러진 대원 1명당 더하는 값과 상한, 수송기 접근·대기 중 최소 강도 */
+const CRISIS_PER_DOWNED = 0.15;
+const CRISIS_MAX = 0.3;
+export const EXTRACTION_INTENSITY = 0.9;
 /** 기지 호출이 목표 달성이 아닐 때(철수·시간 초과) 신호음을 낮춘다 */
 const EXTRACTION_ALT_RATE = 0.84;
 /** 업힌 대원과 함께 타면 발걸음을 무겁게 */
@@ -640,8 +646,15 @@ export class RunAudioDirector {
     const bossTime = run.balance?.run?.bossTime ?? 600;
     const t = Math.min(1, (run.time ?? 0) / bossTime);
     // 적 밀도와 경과 시간으로 긴장도를 올린다 [잠정]
-    const intensity = Math.min(1, (enemies / 200) * 0.7 + t * 0.5);
-    return { music: 'combat', intensity };
+    const density = (enemies / 200) * 0.7 + t * 0.5;
+    // 위기: 쓰러진(업힌) 대원마다 올린다
+    let downed = 0;
+    for (const s of run.squad ?? []) if (s.state === 'downed' || s.state === 'carried') downed++;
+    const crisis = Math.min(CRISIS_MAX, downed * CRISIS_PER_DOWNED);
+    // 탈출: 수송기가 오는 중이거나 착륙해 기다리는 동안은 긴급 층(북 연타·금속 타격)까지 켠다
+    const phase = run.dropship?.phase;
+    const floor = phase === 'inbound' || phase === 'landed' ? EXTRACTION_INTENSITY : 0;
+    return { music: 'combat', intensity: Math.min(1, Math.max(density + crisis, floor)) };
   }
 }
 

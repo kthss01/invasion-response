@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { AudioEngine, type EngineDeps } from '../src/audio/engine';
 import {
+  EXTRACTION_INTENSITY,
+  endSound,
   ITEM_SOUND,
   itemSound,
   ABILITY_SOUND,
@@ -23,7 +25,7 @@ import { GameAudio } from '../src/audio/index';
 import { ENGLISH_LINES, SquadVoice, voiceTraits, type SpeechLike, type UtteranceLike, type VoiceDeps, type VoiceLike } from '../src/audio/voice';
 import { RELOAD_LINES } from '../src/presentation/tactical/reloadShout';
 import { VoiceLimiter, type VoicePolicy } from '../src/audio/limiter';
-import { TRACKS, hit } from '../src/audio/music';
+import { HYSTERESIS, MusicPlayer, TRACKS, barAt, cycleBars, gateOn, layerPattern, parseChord, type TrackId } from '../src/audio/music';
 import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
 import { RELOAD_GROUP_MAX, SOUNDS, isSoundId } from '../src/audio/sounds';
 import type { AirEvent, AirState } from '../src/air/state';
@@ -1031,19 +1033,183 @@ describe('장전음 동시 제한', () => {
   });
 });
 
-describe('음악 패턴', () => {
-  it('모든 곡의 패턴은 16칸이고 화음이 있다', () => {
-    for (const def of Object.values(TRACKS)) {
-      expect(def.chords.length).toBeGreaterThan(0);
-      for (const layer of [def.bass, def.kick, def.snare, def.hat, def.tom, def.arp]) if (layer) expect(layer.pattern).toHaveLength(16);
+describe('배경음 2차 (작업 일지 14차)', () => {
+  const ids = Object.keys(TRACKS) as TrackId[];
+
+  it('곡 정의: 화음 이름을 모두 읽고, 패턴은 16칸·허용 글자, 선율은 마디 안', () => {
+    for (const id of ids) {
+      const def = TRACKS[id];
+      for (const sec of def.sections) {
+        for (const ch of sec.chords) expect(() => parseChord(ch), `${id} ${ch}`).not.toThrow();
+        for (const [bar, step, m, len] of sec.melody ?? []) {
+          expect(bar, `${id}.${sec.name}`).toBeLessThan(sec.chords.length);
+          expect(step + len, `${id}.${sec.name} 마디 ${bar}`).toBeLessThanOrEqual(16);
+          expect(m).toBeGreaterThan(40);
+        }
+      }
+      for (const layer of def.layers) {
+        const pats = [layer.fill, ...(typeof layer.pattern === 'string' ? [layer.pattern] : Object.values(layer.pattern ?? {}))].filter(Boolean) as string[];
+        for (const p of pats) {
+          expect(p, `${id} ${layer.inst}`).toHaveLength(16);
+          expect(p, `${id} ${layer.inst}`).toMatch(/^[.\-xXgroR0-4]+$/);
+        }
+      }
     }
   });
 
-  it('강도가 낮으면 층이 빠진다', () => {
-    const c = TRACKS.combat;
-    expect(hit(c.kick, 0, 0)).toBeNull();
-    expect(hit(c.kick, 0, 0.5)).toBe('x');
-    expect(hit(c.bass, 13, 0)).toBe('o');
+  it('반복 길이: 기지 곡은 60초 이상, 전투 곡은 25초 이상 (1차는 7~13초)', () => {
+    const sec = (id: TrackId) => (cycleBars(TRACKS[id]) * 4 * 60) / TRACKS[id].bpm;
+    expect(sec('base')).toBeGreaterThanOrEqual(60);
+    for (const id of ['combat', 'boss', 'air'] as const) expect(sec(id), id).toBeGreaterThanOrEqual(25);
+    // 기지는 느리게, 전투·보스·공중전 순으로 빨라진다
+    expect(TRACKS.base.bpm).toBeLessThan(TRACKS.combat.bpm);
+    expect(TRACKS.combat.bpm).toBeLessThan(TRACKS.boss.bpm);
+    expect(TRACKS.boss.bpm).toBeLessThan(TRACKS.air.bpm);
+  });
+
+  it('화음 이름 → 근음·음정', () => {
+    expect(parseChord('Dm')).toEqual({ root: 38, iv: [0, 3, 7] });
+    expect(parseChord('Bbmaj7').root).toBe(46);
+    expect(parseChord('A7b9').iv).toContain(13);
+    expect(() => parseChord('H7')).toThrow();
+  });
+
+  it('구간 순서와 채움 마디', () => {
+    const def = TRACKS.combat;
+    expect(barAt(def, 0).section.name).toBe('A');
+    expect(barAt(def, 8).section.name).toBe('B');
+    expect(barAt(def, 16)).toMatchObject({ inSection: 0 });
+    expect(barAt(def, 16).section.name).toBe('C');
+    expect(barAt(def, cycleBars(def)).section.name).toBe('A');
+    const drum = def.layers.find((l) => l.inst === 'drum' && l.fill)!;
+    expect(layerPattern(drum, 'A', 3)).toBe(drum.fill);
+    expect(layerPattern(drum, 'A', 2)).not.toBe(drum.fill);
+    const pad = TRACKS.base.layers.find((l) => l.inst === 'pad')!;
+    expect(pad.sections).not.toContain('C'); // 쉼 구간
+  });
+
+  it('강도 문턱은 히스테리시스로 깜박이지 않는다', () => {
+    expect(gateOn(false, 0.54, 0.55)).toBe(false);
+    expect(gateOn(false, 0.55, 0.55)).toBe(true);
+    expect(gateOn(true, 0.55 - HYSTERESIS + 0.01, 0.55)).toBe(true);
+    expect(gateOn(true, 0.55 - HYSTERESIS - 0.01, 0.55)).toBe(false);
+    expect(gateOn(false, 0, 0)).toBe(true);
+    // 전투 곡: 강도 0 과 1 에서 켜지는 층 수가 다르다
+    const on = (level: number) => TRACKS.combat.layers.filter((l) => gateOn(false, level, l.min)).length;
+    expect(on(0)).toBeLessThan(on(0.5));
+    expect(on(0.5)).toBeLessThan(on(1));
+  });
+
+  it('지상 음악 강도: 쓰러진 대원·수송기 대기에서 오르고, 공중전은 전용 곡', () => {
+    const base = { phase: 'playing', time: 0, enemies: { length: 20 }, boss: null } as const;
+    const d = new RunAudioDirector();
+    const calm = d.update(view({ ...base, squad: squadOf({}, {}) })).intensity;
+    const hurt = d.update(view({ ...base, squad: squadOf({ state: 'downed' }, {}) })).intensity;
+    expect(hurt).toBeGreaterThan(calm);
+    const extract = d.update(view({ ...base, squad: squadOf({}, {}), dropship: { phase: 'landed' } })).intensity;
+    expect(extract).toBeGreaterThanOrEqual(EXTRACTION_INTENSITY);
+    expect(new AirAudioDirector().update(airView({})).music).toBe('air');
+  });
+
+  // 실제 Web Audio 없이 스케줄러를 돌려 보는 가짜 컨텍스트 (노드 수만 센다)
+  function musicContext() {
+    const counts = { osc: 0, src: 0, nodes: 0 };
+    const P = () => ({
+      value: 0,
+      setValueAtTime() {
+        return this;
+      },
+      exponentialRampToValueAtTime() {
+        return this;
+      },
+      linearRampToValueAtTime() {
+        return this;
+      },
+      setTargetAtTime() {
+        return this;
+      },
+      cancelScheduledValues() {
+        return this;
+      },
+    });
+    const node = () => {
+      counts.nodes++;
+      return { frequency: P(), detune: P(), gain: P(), Q: P(), type: '', buffer: null as unknown, connect: <T,>(n: T) => n, disconnect() {}, start() {}, stop() {} };
+    };
+    const ctx = {
+      currentTime: 0,
+      sampleRate: 4000,
+      createGain: node,
+      createBiquadFilter: node,
+      createConvolver: node,
+      createOscillator: () => {
+        counts.osc++;
+        return node();
+      },
+      createBufferSource: () => {
+        counts.src++;
+        return node();
+      },
+      createBuffer: (ch: number, len: number) => {
+        const data = Array.from({ length: ch }, () => new Float32Array(len));
+        return { length: len, getChannelData: (i: number) => data[i] };
+      },
+    };
+    return { ctx, counts };
+  }
+
+  it('모든 곡을 90초씩 예약해도 오류가 없고, 초당 발진기 수가 적당하다', () => {
+    for (const id of ids) {
+      const { ctx, counts } = musicContext();
+      const p = new MusicPlayer(ctx as unknown as AudioContext, ctx.createGain() as unknown as AudioNode);
+      p.setIntensity(1);
+      p.play(id);
+      const run = p as unknown as { schedule(): void; stopTimer(): void };
+      run.stopTimer(); // 실제 타이머 대신 직접 돌린다
+      const before = counts.osc;
+      for (let t = 0; t < 90; t += 0.025) {
+        ctx.currentTime = t;
+        run.schedule();
+      }
+      const perSec = (counts.osc - before) / 90;
+      expect(perSec, id).toBeGreaterThan(1);
+      expect(perSec, id).toBeLessThan(120);
+    }
+  });
+
+  it('곡 전환은 마디 경계에서, null 이면 멈춘다. 강도는 마디마다 부드럽게 따라간다', () => {
+    const { ctx } = musicContext();
+    const p = new MusicPlayer(ctx as unknown as AudioContext, ctx.createGain() as unknown as AudioNode);
+    const run = p as unknown as { schedule(): void; stopTimer(): void; track: TrackId | null; timer: unknown };
+    p.play('combat');
+    run.stopTimer();
+    run.timer = -1; // 실제 타이머 대신 직접 돌리되, '연주 중' 상태는 유지한다
+    p.setIntensity(1);
+    const tick = (sec: number) => {
+      const end = ctx.currentTime + sec;
+      while (ctx.currentTime < end) {
+        ctx.currentTime += 0.025;
+        run.schedule();
+      }
+    };
+    tick(0.5);
+    expect(p.smoothedIntensity).toBeGreaterThan(0);
+    expect(p.smoothedIntensity).toBeLessThan(1);
+    tick(7); // 7.5초: 마디(약 2.14초) 중간
+    expect(p.smoothedIntensity).toBeGreaterThan(0.9);
+    p.play('boss');
+    expect(p.current).toBe('boss');
+    expect(run.track).toBe('combat'); // 아직 마디 중간
+    tick(2.2);
+    expect(run.track).toBe('boss');
+    p.play(null);
+    tick(2.5);
+    expect(run.track).toBeNull();
+  });
+
+  it('짧은 테마(승리·패배·월간 보고)는 음악 버스로 나간다', () => {
+    for (const id of ['victory', 'defeat', 'theme_report'] as const) expect(SOUNDS[id].bus).toBe('music');
+    expect(endSound({ result: 'victory', reason: 'boss' })).toBe('victory');
   });
 });
 
