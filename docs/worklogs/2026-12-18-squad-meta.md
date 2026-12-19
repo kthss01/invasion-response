@@ -193,6 +193,18 @@
     - 2택이 같은 축이던 곳: 돌격 전력 질주는 돌입 쿨다운 단축, 저격 흔들림 없는 손은 이동 중 퍼짐 증가 없음을 더했다.
     - 총기 종류와 맞지 않던 곳: 돌격 4계급 두 능력에 소총일 때 효과를 더했고, 중화기 거치 사격은 중기관총 거치 대기를 없앤다.
     - 시뮬레이션 구현은 chapter-system에 요청했다.
+31. **대원별 사격 방식·표적 우선순위 (결정 38·39, 02 12.5·12.6)**: 값 이름과 기본값을 정해 메타에 넣었다.
+    - 계약에 추가했다(모두 선택 필드, 메타는 항상 채움).
+      - `FireMode` 9종: single, burst, auto, buckshot, slug, aimed, rapid, shortBurst, sustained.
+      - `TargetPriority` 6종: nearest, dangerous, ranged, tough, finisher, cluster.
+      - `CLASS_DEFAULT_TARGET`: 신병·돌격 nearest, 중화기 tough, 저격 dangerous, 지원 ranged.
+      - `Loadout.fireMode?`, `SoldierRecord.targetPriority?`, `DeployedSoldier.targetPriority?`.
+    - 총기별 허용 방식과 기본값은 `GunDef.fireModes`·`defaultFireMode`(12.5 표)다. 표시 이름은 `FIRE_MODES`·`TARGET_PRIORITIES`(src/content/guns.ts)에 있다.
+    - 메타 규칙:
+      - `setFireMode`, `setTargetPriority`로 바꾼다. 출격 중에는 바꿀 수 없다.
+      - 총을 바꾸면 새 총이 못 쓰는 방식은 그 총의 기본 방식으로 돌아간다.
+      - 병과를 고를 때, 신병 때 우선순위를 바꾸지 않았으면 병과 기본값을 채운다.
+    - 저장 형식 9 (8 → 9): 총 기본 방식과 병과 기본 우선순위로 채운다. 검증 단계에서 맞지 않는 값은 기본값으로 고친다.
 
 ## 미완료 / 후속
 

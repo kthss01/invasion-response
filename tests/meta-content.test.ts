@@ -3,7 +3,7 @@ import { MISSION_XP } from '../src/meta/promotion';
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, HUD_ABILITY_SLOTS, abilityOptions, commandBonus, findAbility, hudAbilities, weaponInfo } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
-import { GUNS, gunAllowed, gunDisplayName, gunItemId, gunStats, gunStockItem, parseGunItemId } from '../src/content/guns';
+import { GUNS, TARGET_PRIORITIES, gunAllowed, gunDisplayName, gunItemId, gunStats, gunStockItem, parseGunItemId } from '../src/content/guns';
 import { AREAS, GENERAL_EXTRA_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../src/content/names';
 import { ENEMY_RESEARCH, RESEARCH, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, explosiveDropMultiplier, findResearch } from '../src/content/research';
@@ -164,6 +164,10 @@ describe('장비', () => {
         }
       }
     }
+    // 사격 방식(12.5): 기본 방식은 고를 수 있는 방식 안, 돌격소총은 단발·3점사·연발
+    for (const g of GUNS) expect(g.fireModes).toContain(g.defaultFireMode);
+    expect(GUNS.find((g) => g.id === 'assaultRifle')!.fireModes).toEqual(['single', 'burst', 'auto']);
+    expect(Object.keys(TARGET_PRIORITIES)).toEqual(['nearest', 'dangerous', 'ranged', 'tough', 'finisher', 'cluster']);
     // 계열마다 기본 총이 하나, 병과마다 기본 총을 쓸 수 있다
     for (const f of ['rifle', 'shotgun', 'sniper', 'mg'] as const) expect(GUNS.filter((g) => g.family === f && g.standard)).toHaveLength(1);
     for (const cls of ['rookie', 'assault', 'heavy', 'sniper', 'support'] as const) expect(gunAllowed(CLASS_DEFAULT_GUN[cls], cls)).toBe(true);

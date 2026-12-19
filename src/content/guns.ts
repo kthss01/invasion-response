@@ -2,7 +2,7 @@
 // 모든 총은 무기 단계(재래식 → 레이저 → 펄스)를 가지며, 재고 단위는 "총기 × 단계"다(src/content/items.ts 가 장비로 만든다).
 // 발사 특성 수치는 시뮬레이션 balance(squadWeapons)가 정한다. 여기서는 표시용으로 읽기만 한다.
 // 명칭·해금·비용은 모두 [잠정]이며 원작 장비명을 쓰지 않는다.
-import type { ClassId, GunFamily, GunId, MaterialId, UnlockId, WeaponTier } from '../squad/contract';
+import type { ClassId, FireMode, GunFamily, GunId, MaterialId, TargetPriority, UnlockId, WeaponTier } from '../squad/contract';
 import { BALANCE } from './balance';
 import { WEAPON_TIER_NAMES } from './content';
 
@@ -18,6 +18,10 @@ export interface GunDef {
   standard?: boolean;
   /** 재래식 제작 전에 연구로 열어야 하는 해금 키 (gun:<id>). 없으면 처음부터 제작 가능 [잠정] */
   unlock?: UnlockId;
+  /** 고를 수 있는 사격 방식 (결정 38, 12.5 표 순서) */
+  fireModes: readonly FireMode[];
+  /** 기본 사격 방식 */
+  defaultFireMode: FireMode;
 }
 
 export const GUN_FAMILY_NAMES: Readonly<Record<GunFamily, string>> = {
@@ -28,18 +32,63 @@ export const GUN_FAMILY_NAMES: Readonly<Record<GunFamily, string>> = {
 };
 
 export const GUNS: readonly GunDef[] = [
-  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '표준 3점사', classes: ['rookie', 'assault', 'support'], standard: true },
-  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: '반자동, 한 발 피해 높음, 퍼짐 작음, 탄창 20', classes: ['assault', 'support'] },
-  { id: 'carbine', family: 'rifle', name: '카빈', description: '짧은 사거리, 빠른 연사, 장전 빠름, 이동 중 퍼짐 작음', classes: ['rookie', 'support'] },
-  { id: 'pumpShotgun', family: 'shotgun', name: '펌프 산탄총', description: '근거리 산탄, 한 발씩 장전', classes: ['assault'], standard: true },
-  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: '연사 빠름, 산탄 수 적음, 탄창 8, 장전 길다', classes: ['assault'], unlock: 'gun:auto-shotgun' },
-  { id: 'sniperRifle', family: 'sniper', name: '저격총', description: '느린 반자동, 관통', classes: ['sniper'], standard: true },
-  { id: 'dmr', family: 'sniper', name: '지정사수 소총', description: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', classes: ['sniper'], unlock: 'gun:dmr' },
-  { id: 'lmg', family: 'mg', name: '경기관총', description: '탄 70, 장전 2.5초, 이동 중 퍼짐 작음', classes: ['heavy'], standard: true },
-  { id: 'hmg', family: 'mg', name: '중기관총', description: '탄 150, 장전 4.5초, 멈추면 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼', classes: ['heavy'], unlock: 'gun:hmg' },
+  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '표준 3점사', classes: ['rookie', 'assault', 'support'], standard: true, fireModes: ['single', 'burst', 'auto'], defaultFireMode: 'burst' },
+  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: '반자동, 한 발 피해 높음, 퍼짐 작음, 탄창 20', classes: ['assault', 'support'], fireModes: ['single', 'burst'], defaultFireMode: 'single' },
+  { id: 'carbine', family: 'rifle', name: '카빈', description: '짧은 사거리, 빠른 연사, 장전 빠름, 이동 중 퍼짐 작음', classes: ['rookie', 'support'], fireModes: ['single', 'auto'], defaultFireMode: 'auto' },
+  { id: 'pumpShotgun', family: 'shotgun', name: '펌프 산탄총', description: '근거리 산탄, 한 발씩 장전', classes: ['assault'], standard: true, fireModes: ['buckshot', 'slug'], defaultFireMode: 'buckshot' },
+  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: '연사 빠름, 산탄 수 적음, 탄창 8, 장전 길다', classes: ['assault'], unlock: 'gun:auto-shotgun', fireModes: ['single', 'auto'], defaultFireMode: 'auto' },
+  { id: 'sniperRifle', family: 'sniper', name: '저격총', description: '느린 반자동, 관통', classes: ['sniper'], standard: true, fireModes: ['aimed', 'rapid'], defaultFireMode: 'aimed' },
+  { id: 'dmr', family: 'sniper', name: '지정사수 소총', description: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', classes: ['sniper'], unlock: 'gun:dmr', fireModes: ['single', 'rapid'], defaultFireMode: 'rapid' },
+  { id: 'lmg', family: 'mg', name: '경기관총', description: '탄 70, 장전 2.5초, 이동 중 퍼짐 작음', classes: ['heavy'], standard: true, fireModes: ['shortBurst', 'sustained'], defaultFireMode: 'sustained' },
+  { id: 'hmg', family: 'mg', name: '중기관총', description: '탄 150, 장전 4.5초, 멈추면 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼', classes: ['heavy'], unlock: 'gun:hmg', fireModes: ['shortBurst', 'sustained'], defaultFireMode: 'sustained' },
 ];
 
 export const GUN_IDS: readonly GunId[] = GUNS.map((g) => g.id);
+
+/** 사격 방식 표시 이름과 차이 (12.5) [잠정] */
+export const FIRE_MODES: Readonly<Record<FireMode, { name: string; description: string }>> = {
+  single: { name: '단발', description: '정확하고 탄을 아낀다. 퍼짐 작음·한 발 피해 높음·연사 느림' },
+  burst: { name: '3점사', description: '단발과 연발의 중간' },
+  auto: { name: '연발', description: '군중 제압. 연사 빠름·퍼짐 큼·탄 소모 빠름' },
+  buckshot: { name: '산탄', description: '근거리 원뿔 산탄' },
+  slug: { name: '슬러그', description: '한 발 고피해·좁은 퍼짐·사거리 +40%·관통 1' },
+  aimed: { name: '조준 사격', description: '사격 전 0.3초 조준. 피해·관통 최대' },
+  rapid: { name: '속사', description: '연사 빠름, 퍼짐 증가, 관통 −1' },
+  shortBurst: { name: '짧은 점사', description: '가열로 퍼짐이 거의 늘지 않는다. 연사 효율 낮음' },
+  sustained: { name: '지속 사격', description: '끊김 없는 연사. 가열 큼' },
+};
+export const FIRE_MODE_IDS = Object.keys(FIRE_MODES) as FireMode[];
+
+/** 표적 우선순위 표시 이름과 규칙 (12.6) [잠정]. 순서는 화면 표시 순서 */
+export const TARGET_PRIORITIES: Readonly<Record<TargetPriority, { name: string; description: string }>> = {
+  nearest: { name: '가장 가까운 적', description: '사거리 안 최단 거리' },
+  dangerous: { name: '위험한 적 우선', description: '정예·지휘 개체·보스 먼저' },
+  ranged: { name: '원거리 적 우선', description: '사격형 적 먼저' },
+  tough: { name: '단단한 적 우선', description: '최대 체력이 큰 적 먼저' },
+  finisher: { name: '마무리', description: '남은 체력이 가장 낮은 적' },
+  cluster: { name: '밀집 지역', description: '주변 적이 가장 많은 적 (관통·폭발과 궁합)' },
+};
+export const TARGET_PRIORITY_IDS = Object.keys(TARGET_PRIORITIES) as TargetPriority[];
+
+export function isFireMode(v: unknown): v is FireMode {
+  return typeof v === 'string' && (FIRE_MODE_IDS as readonly string[]).includes(v);
+}
+
+export function isTargetPriority(v: unknown): v is TargetPriority {
+  return typeof v === 'string' && (TARGET_PRIORITY_IDS as readonly string[]).includes(v);
+}
+
+/** 이 총이 그 사격 방식을 쓸 수 있는가 */
+export function fireModeAllowed(gun: GunId, mode: FireMode): boolean {
+  return findGun(gun)?.fireModes.includes(mode) ?? false;
+}
+
+/** 총에 맞는 사격 방식: 허용되면 그대로, 아니면 그 총의 기본 방식 */
+export function fitFireMode(gun: GunId, mode: FireMode | undefined): FireMode {
+  const def = findGun(gun);
+  if (!def) return 'single';
+  return mode !== undefined && def.fireModes.includes(mode) ? mode : def.defaultFireMode;
+}
 
 /** 단계별 제작 비용 [잠정]. 레이저·펄스는 이전 무기 단계 재고와 같은 값이다 */
 export const GUN_CRAFT_COST: Readonly<Record<WeaponTier, Partial<Record<MaterialId, number>>>> = {

@@ -8,8 +8,8 @@ import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
 import type { ClassId, CreditCategory, InterceptorRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
-import { CLASS_DEFAULT_GUN, SQUAD_SIZE } from '../squad/contract';
-import { GUN_CRAFT_COST, gunAllowed, isGunId } from '../content/guns';
+import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, SQUAD_SIZE } from '../squad/contract';
+import { GUN_CRAFT_COST, fitFireMode, gunAllowed, isFireMode, isGunId, isTargetPriority } from '../content/guns';
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { startingInterceptors } from './air';
@@ -20,7 +20,7 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -72,7 +72,21 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   // 7 → 8: 총기 종류 확장 (결정 35, 02 12.3) — 대원은 병과 기본 총(기관총 → 경기관총)을 든다. 재고 단위가 "총기 × 단계"로 바뀌어
   // 어느 병과든 쓰던 단계 재고(weapon_laser·weapon_pulse)는 총기를 정할 수 없으므로 제작 비용을 재료로 돌려준다.
   7: (v7) => ({ ...v7, schemaVersion: 8, campaign: migrateGunsV8(v7.campaign as Json) }),
+  // 8 → 9: 대원별 사격 방식·표적 우선순위 (결정 38·39, 02 12.5·12.6) — 총 기본 방식과 병과 기본 우선순위로 채운다
+  8: (v8) => ({ ...v8, schemaVersion: 9, campaign: migrateFireModesV9(v8.campaign as Json) }),
 };
+
+function migrateFireModesV9(c: Json): Json {
+  const roster = Array.isArray(c.roster)
+    ? c.roster.map((s) => {
+        if (!isObj(s) || !isObj(s.loadout) || typeof s.classId !== 'string') return s;
+        const cls = s.classId as ClassId;
+        const gun = isGunId(s.loadout.gun) ? s.loadout.gun : (CLASS_DEFAULT_GUN[cls] ?? CLASS_DEFAULT_GUN.rookie);
+        return { ...s, targetPriority: CLASS_DEFAULT_TARGET[cls] ?? CLASS_DEFAULT_TARGET.rookie, loadout: { ...s.loadout, fireMode: fitFireMode(gun, undefined) } };
+      })
+    : c.roster;
+  return { ...c, roster };
+}
 
 /** 저장 형식 7의 단계 재고 → 재료 환급 */
 const V7_TIER_STOCK: Readonly<Record<string, WeaponTier>> = { weapon_laser: 'laser', weapon_pulse: 'pulse' };
@@ -550,6 +564,15 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
         if (!isGunId(lo.gun)) quarantine(c, `gun:${String(lo.gun)}`);
         repaired.push(`${soldier.name}의 총기 ${String(lo.gun)} → 병과 기본 총`);
       }
+    }
+    // 사격 방식·표적 우선순위 (결정 38·39): 없거나 맞지 않으면 기본값으로 고친다
+    const mode = isFireMode(lo.fireMode) ? lo.fireMode : undefined;
+    soldier.loadout.fireMode = fitFireMode(soldier.loadout.gun!, mode);
+    if (lo.fireMode !== undefined && soldier.loadout.fireMode !== lo.fireMode) repaired.push(`${soldier.name}의 사격 방식 ${String(lo.fireMode)} → 총 기본 방식`);
+    if (isTargetPriority(s.targetPriority)) soldier.targetPriority = s.targetPriority;
+    else {
+      soldier.targetPriority = CLASS_DEFAULT_TARGET[soldier.classId];
+      if (s.targetPriority !== undefined) repaired.push(`${soldier.name}의 표적 우선순위 ${String(s.targetPriority)} → 병과 기본값`);
     }
     if (soldier.maxHp <= 0) fail(`${p}.maxHp`);
     if (seen.has(soldier.id)) fail(`${p}.id 중복`);

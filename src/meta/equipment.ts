@@ -1,13 +1,13 @@
 // 장비 장착·해제, 제작, 분대 확장·장교 훈련 과제(훈련 시설). 연구 규칙은 research.ts.
 import { rankName } from '../content/classes';
 import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem } from '../content/items';
-import { GUNS, TIER_UNLOCK, findGun, gunAllowed, gunStockItem, gunsForClass, parseGunItemId } from '../content/guns';
+import { GUNS, TIER_UNLOCK, findGun, fitFireMode, fireModeAllowed, gunAllowed, gunStockItem, gunsForClass, isFireMode, isTargetPriority, parseGunItemId } from '../content/guns';
 import type { GunDef } from '../content/guns';
 import type { Cost, ItemDef } from '../content/items';
 import { SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findTraining } from '../content/research';
 import type { SquadSizeUpgradeDef, TrainingProjectDef } from '../content/research';
 import type { RankIndex } from '../squad/contract';
-import type { ClassId, GunId, SoldierRecord, WeaponTier } from '../squad/contract';
+import type { ClassId, FireMode, GunId, SoldierRecord, TargetPriority, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS, addStock, canAfford, loadoutGun, pay } from './campaign';
 import { hasFacility, isUnlocked } from './research';
@@ -112,6 +112,7 @@ function equipWeapon(c: CampaignState, s: SoldierRecord, value: string | null): 
   const loadout = s.loadout;
   if (gun === loadoutGun(s) && tier === loadout.weaponTier) {
     loadout.gun = gun;
+    loadout.fireMode = fitFireMode(gun, loadout.fireMode);
     return null;
   }
   if (!gunAllowed(gun, s.classId)) return 'class_restricted';
@@ -125,7 +126,35 @@ function equipWeapon(c: CampaignState, s: SoldierRecord, value: string | null): 
   if (oldStock) addStock(c, oldStock);
   loadout.gun = gun;
   loadout.weaponTier = tier;
+  // 새 총이 못 쓰는 사격 방식이면 그 총의 기본 방식으로 (결정 38)
+  loadout.fireMode = fitFireMode(gun, loadout.fireMode);
   return null;
+}
+
+// ─── 사격 방식·표적 우선순위 (결정 38·39) ─────────────────
+
+/** 사격 방식을 고른다. 지금 든 총이 쓸 수 있는 방식만. 출격 중에는 바꿀 수 없다 */
+export function setFireMode(campaign: CampaignState, soldierId: string, mode: FireMode): MetaResult {
+  const src = campaign.roster.find((s) => s.id === soldierId);
+  if (!src) return { ok: false, error: 'unknown_soldier' };
+  if (campaign.activeMission?.squadIds.includes(soldierId)) return { ok: false, error: 'mission_in_progress' };
+  if (!isFireMode(mode) || !fireModeAllowed(loadoutGun(src), mode)) return { ok: false, error: 'invalid_fire_mode' };
+  const c = structuredClone(campaign);
+  const s = c.roster.find((x) => x.id === soldierId)!;
+  s.loadout.gun = loadoutGun(s);
+  s.loadout.fireMode = mode;
+  return { ok: true, campaign: c };
+}
+
+/** 표적 우선순위를 고른다. 출격 중에는 바꿀 수 없다 */
+export function setTargetPriority(campaign: CampaignState, soldierId: string, priority: TargetPriority): MetaResult {
+  const src = campaign.roster.find((s) => s.id === soldierId);
+  if (!src) return { ok: false, error: 'unknown_soldier' };
+  if (campaign.activeMission?.squadIds.includes(soldierId)) return { ok: false, error: 'mission_in_progress' };
+  if (!isTargetPriority(priority)) return { ok: false, error: 'invalid_target_priority' };
+  const c = structuredClone(campaign);
+  c.roster.find((x) => x.id === soldierId)!.targetPriority = priority;
+  return { ok: true, campaign: c };
 }
 
 /** 총기 × 단계 장비 ID 또는 단계 이름 → 총기·단계 */

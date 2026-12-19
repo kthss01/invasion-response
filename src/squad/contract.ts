@@ -28,6 +28,28 @@ export type GunId =
   | 'lmg' // 경기관총 — 중화기
   | 'hmg'; // 중기관총 — 중화기
 
+/**
+ * 사격 방식 (결정 38, 분대 설계 12.5). 총기마다 고를 수 있는 방식이 정해져 있다(src/content/guns.ts GunDef.fireModes).
+ * single 단발 · burst 3점사 · auto 연발 · buckshot 산탄 · slug 슬러그 · aimed 조준 사격 · rapid 속사 · shortBurst 짧은 점사 · sustained 지속 사격
+ */
+export type FireMode = 'single' | 'burst' | 'auto' | 'buckshot' | 'slug' | 'aimed' | 'rapid' | 'shortBurst' | 'sustained';
+
+/**
+ * 표적 우선순위 (결정 39, 분대 설계 12.6). 어떤 값이든 근접 위협 반경 안의 적을 먼저 쏘고, 같은 조건이면 가까운 적.
+ * nearest 가장 가까운 적 · dangerous 위험한 적(정예·지휘 개체·보스) · ranged 원거리(사격형) 적 · tough 최대 체력이 큰 적 ·
+ * finisher 남은 체력이 가장 낮은 적 · cluster 주변 적이 가장 많은 적
+ */
+export type TargetPriority = 'nearest' | 'dangerous' | 'ranged' | 'tough' | 'finisher' | 'cluster';
+
+/** 병과 기본 표적 우선순위 (12.6). 기존 동작(보스·지휘 개체 우선 조준)은 이 기본값으로 흡수한다 */
+export const CLASS_DEFAULT_TARGET: Readonly<Record<ClassId, TargetPriority>> = {
+  rookie: 'nearest',
+  assault: 'nearest',
+  heavy: 'tough',
+  sniper: 'dangerous',
+  support: 'ranged',
+};
+
 /** 병과 기본 총기. Loadout.gun 이 없으면(이전 데이터) 이 총을 든 것으로 본다 */
 export const CLASS_DEFAULT_GUN: Readonly<Record<ClassId, GunId>> = {
   rookie: 'assaultRifle',
@@ -53,6 +75,8 @@ export interface Loadout {
   weaponTier: WeaponTier;
   /** 주무기 총기 (결정 35). 없으면 CLASS_DEFAULT_GUN[병과]. 메타가 만드는 출격 데이터에는 항상 들어 있다 */
   gun?: GunId;
+  /** 사격 방식 (결정 38). 없으면 그 총의 기본 방식(guns.ts defaultFireMode). 메타가 만드는 출격 데이터에는 항상 들어 있다 */
+  fireMode?: FireMode;
   /** 방어구 ID (content 데이터) */
   armor: string;
   /** 소형 장비 ID 목록 (기본 1칸) */
@@ -89,6 +113,8 @@ export interface SoldierRecord {
   /** 부상 회복까지 남은 작전 수 */
   woundMissions: number;
   loadout: Loadout;
+  /** 표적 우선순위 (결정 39). 없으면 CLASS_DEFAULT_TARGET[병과]. 메타는 항상 채운다 */
+  targetPriority?: TargetPriority;
 }
 
 /** 출격하는 대원 (런에 넘기는 값, 저장 기록의 부분 집합) */
@@ -105,6 +131,8 @@ export interface DeployedSoldier {
   defense: number;
   abilities: string[];
   loadout: Loadout;
+  /** 표적 우선순위 (결정 39). 메타가 만드는 출격 데이터에는 항상 들어 있다. 없으면 CLASS_DEFAULT_TARGET[병과] */
+  targetPriority?: TargetPriority;
 }
 
 export const SQUAD_SIZE = { initial: 4, max: 6 } as const;

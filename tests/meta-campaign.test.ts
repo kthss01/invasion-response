@@ -4,6 +4,8 @@ import { COMBAT_CLASSES, NICKNAMES, RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP, a
 import { CLASS_DEFAULT_GUN, SUPPORTED_MISSION_KINDS, SQUAD_SIZE } from '../src/squad/contract';
 import type { CombatClassId } from '../src/content/classes';
 import {
+  setFireMode,
+  setTargetPriority,
   chooseClass,
   classChoicePending,
   pendingClassChoices,
@@ -53,7 +55,8 @@ describe('새 캠페인', () => {
       for (const s of c.roster) {
         expect(s).toMatchObject({ classId: 'rookie', rank: 0, xp: 0, status: 'ready', abilities: [], shotsFired: 0, shotsHit: 0, defense: 0 });
         expect(s.nickname).toBeUndefined();
-        expect(s.loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: [] });
+        expect(s.loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', fireMode: 'burst', armor: 'armor_basic', items: [] });
+      expect(s.targetPriority).toBe('nearest');
         for (const k of ['aim', 'maxHp', 'mobility', 'will'] as const) {
           expect(s[k]).toBeGreaterThanOrEqual(RECRUIT_STATS[k][0]);
           expect(s[k]).toBeLessThanOrEqual(RECRUIT_STATS[k][1]);
@@ -329,6 +332,46 @@ describe('장비', () => {
     // 펄스 중기관총은 펄스 단계 해금과 총기 해금이 모두 필요하다
     expect(err(craft(h, 'gun_hmg_pulse'))).toBe('locked');
     expect(ok(craft(withResearch(h, 'tier:pulse'), 'gun_hmg_pulse')).campaign.inventory.gun_hmg_pulse).toBe(1);
+  });
+
+  it('사격 방식(결정 38): 총이 쓸 수 있는 방식만, 총을 바꾸면 못 쓰는 방식은 새 총의 기본 방식', () => {
+    let c = rich(newCampaign(5));
+    const id = c.roster[0].id;
+    expect(err(setFireMode(c, id, 'slug'))).toBe('invalid_fire_mode');
+    expect(err(setFireMode(c, 'ghost', 'auto'))).toBe('unknown_soldier');
+    c = ok(setFireMode(c, id, 'auto')).campaign;
+    expect(toDeployed(c.roster[0]).loadout.fireMode).toBe('auto');
+    // 카빈도 연발을 쓸 수 있으니 유지
+    c = ok(craft(c, 'gun_carbine_conventional')).campaign;
+    c = ok(equip(c, id, 'weapon', 'gun_carbine_conventional')).campaign;
+    expect(c.roster[0].loadout.fireMode).toBe('auto');
+    // 단발로 바꾼 뒤 돌격소총으로 돌아가도 단발 유지, 3점사는 카빈이 못 쓴다
+    c = ok(equip(c, id, 'weapon', 'gun_assault_rifle_conventional')).campaign;
+    c = ok(setFireMode(c, id, 'burst')).campaign;
+    c = ok(equip(c, id, 'weapon', 'gun_carbine_conventional')).campaign;
+    expect(c.roster[0].loadout.fireMode).toBe('auto');
+    // 병과가 정해지면 새 총의 기본 방식 (중화기: 경기관총 지속 사격)
+    c.roster[0].xp = RANK_XP[1];
+    const h = ok(chooseClass(c, id, 'heavy')).campaign.roster[0];
+    expect(h.loadout).toMatchObject({ gun: 'lmg', fireMode: 'sustained' });
+    const deployed = structuredClone(c);
+    deployed.activeMission = { offer: c.missions[0], squadIds: [id] };
+    expect(err(setFireMode(deployed, id, 'single'))).toBe('mission_in_progress');
+  });
+
+  it('표적 우선순위(결정 39): 신병은 가장 가까운 적, 병과를 고르면 병과 기본값. 직접 바꾼 값은 유지', () => {
+    let c = newCampaign(5);
+    const [a, b] = c.roster;
+    expect(toDeployed(a).targetPriority).toBe('nearest');
+    expect(err(setTargetPriority(c, a.id, 'weakest' as 'nearest'))).toBe('invalid_target_priority');
+    c = ok(setTargetPriority(c, b.id, 'cluster')).campaign;
+    c.roster[0].xp = RANK_XP[1];
+    c.roster[1].xp = RANK_XP[1];
+    c = ok(chooseClass(c, a.id, 'sniper')).campaign;
+    c = ok(chooseClass(c, b.id, 'support')).campaign;
+    expect(c.roster[0].targetPriority).toBe('dangerous');
+    expect(c.roster[1].targetPriority).toBe('cluster');
+    expect(toDeployed(c.roster[1]).targetPriority).toBe('cluster');
   });
 
   it('병과가 정해질 때 총을 맞춘다: 신병 기본 총은 새 병과 기본 총, 못 쓰는 제작 총은 재고로', () => {
