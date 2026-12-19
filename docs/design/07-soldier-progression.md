@@ -208,7 +208,7 @@
 | 6 | 강화 | `support_combat_care` | 전투 처치 | 패시브 (회복할 때) | 회복 후 3초 동안 분대 이동 +15%, 연사 +10% | `adrenaline` |
 | 7 | 회복 | `support_lifeline` | 생명선 | 패시브 | 분대 출혈 시간 +50%, 회복할 때 반경 안 쓰러진 대원도 HP 10 회복 | `lifeline` |
 
-\* 새 아이콘은 도안이 생길 때까지 `classes.ts`에서 기존 아이콘을 빌려 쓴다(crosshair, burst, mark, spearhead).
+\* 개정 3에서 새로 그린 자체 도안 아이콘이다(main 1d39b6c, `src/presentation/hud/abilityIcons.ts`).
 
 - 개정 3에서 뺀 능력: 원격 지혈(`support_stabilize_reach`), 짙은 연막(`support_dense_smoke`), 튼튼한 등(`support_strong_back`). 연막 차장은 2계급에서 3계급으로, 탄약 분배는 5계급에서 4계급으로 옮겼다.
 - 이전 저장(형식 9 이하)의 의무병은 2~6계급 선택 능력을 비우고 다시 고른다. 일병 이상이면 야전 지휘를 받는다(저장 형식 10).
