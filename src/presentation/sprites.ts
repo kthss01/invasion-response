@@ -12,7 +12,6 @@ import {
   ALIEN_PALETTES,
   CARTOON,
   CLASS_COLORS,
-  CLASS_WEAPON_KIND,
   LOOT_KINDS,
   LOOT_PALETTES,
   LOOT_SPRITE,
@@ -71,6 +70,10 @@ import {
   hash2,
 } from './shapes';
 import { SKIN_DRAW, drawNestVeins } from './alienShapes';
+import { portraitCanvas, type PortraitSubject } from './portrait/portrait';
+import { stampSoldierGear } from './soldierGear';
+
+export type { PortraitSubject } from './portrait/portrait';
 
 export type SpriteStatus = 'ready' | 'failed';
 export type ImageStatus = 'loading' | 'ready' | 'failed';
@@ -430,8 +433,9 @@ const HEAD_ROWS = 6;
  * 요원 시트 → 카툰 대원 시트 (불러온 뒤 1회):
  * 색 치환(흰 방호복 → 지정 색) + 카툰 톤, 머리 폭 확대(가운데 두 열 복제 = 얼굴 창이 넓어짐),
  * 외곽선 한 겹 추가, 셀 여백 확장. flash 면 외곽선 외 모두 흰색(피격 변형).
+ * gear 가 있으면 색 치환 뒤 병과 장비(철모·두건·로켓 통·완장 등, soldierGear.ts)를 덧그린다.
  */
-function recolorAgent(img: HTMLImageElement, recolor: [string, string][] = AGENT_SHEET.recolor, flash = false): Grid {
+function recolorAgent(img: HTMLImageElement, recolor: [string, string][] = AGENT_SHEET.recolor, flash = false, gear?: ClassId): Grid {
   const src = AGENT_SHEET.cell;
   const pad = SOLDIER_PAD;
   const cell = src + pad * 2;
@@ -453,13 +457,10 @@ function recolorAgent(img: HTMLImageElement, recolor: [string, string][] = AGENT
     sd.data[o + 1] = rgb[1];
     sd.data[o + 2] = rgb[2];
   }
-  const out = createCanvas(cols * cell, rows * cell);
-  const frame = new ImageData(cell, cell);
-  const half = CARTOON.headWiden / 2;
+  // 실루엣 범위는 장비를 덧그리기 전 원본으로 잰다 (등의 로켓 통이 머리 확대 중심을 옮기지 않게)
+  const bounds: { top: number; minX: number; maxX: number }[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      frame.data.fill(0);
-      // 실루엣 범위
       let top = -1;
       let minX = src;
       let maxX = -1;
@@ -471,6 +472,17 @@ function recolorAgent(img: HTMLImageElement, recolor: [string, string][] = AGENT
           maxX = Math.max(maxX, x);
         }
       }
+      bounds.push({ top, minX, maxX });
+    }
+  }
+  if (gear) stampSoldierGear(sd, gear, Math.min(cols, AGENT_SHEET.frames), src);
+  const out = createCanvas(cols * cell, rows * cell);
+  const frame = new ImageData(cell, cell);
+  const half = CARTOON.headWiden / 2;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      frame.data.fill(0);
+      const { top, minX, maxX } = bounds[r * cols + c];
       const mid = Math.floor((minX + maxX) / 2);
       for (let y = 0; y < src; y++) {
         const head = top >= 0 && y >= top && y < top + HEAD_ROWS && half > 0;
@@ -676,8 +688,8 @@ export class SpriteBank {
             ['#ffffff', c.main],
             ['#afafaf', c.shade],
           ];
-          soldiers[id] = recolorAgent(loaded.agent, map);
-          flash[id] = recolorAgent(loaded.agent, map, true);
+          soldiers[id] = recolorAgent(loaded.agent, map, false, id);
+          flash[id] = recolorAgent(loaded.agent, map, true, id);
         }
         this.soldiers = soldiers;
         this.soldiersFlash = flash;
@@ -803,38 +815,10 @@ export function activeSpriteBank(): SpriteBank | null {
 }
 
 /**
- * 기지 화면용 대원 초상: 병과 색 전투복(아래 보기 첫 프레임)을 3배로 키우고 무기를 오른쪽으로 든 모습.
- * 이미지가 아직 준비되지 않았으면 병과 색 실루엣으로 대신한다. DOM 캔버스를 새로 만들어 돌려준다.
+ * 대원 초상 (병영·출격 준비·결과 화면·작전 HUD·아이템 칸 공용).
+ * 절차 생성 흉상(portrait/portraitArt.ts): who.id 로 얼굴을 조합하고, 병과 장비 실루엣·무기 단계 방어구 색·계급장·상태를 그린다.
+ * who 가 없으면 병과 대표 얼굴. 외부 이미지와 무관하게 바로 그려진다. DOM 캔버스를 새로 만들어 돌려준다.
  */
-export function soldierPortrait(classId: ClassId, tier: WeaponTier): HTMLCanvasElement {
-  // 초상 = 흉상: 대원 셀 위쪽 14px(머리·상체)를 4배로 (56px, 정수 배율). 카툰 머리가 잘 보이도록
-  const crop = 14;
-  const zoom = 4;
-  const size = crop * zoom;
-  const { canvas, ctx } = createCanvas(size, size);
-  canvas.className = 'portrait';
-  canvas.setAttribute('aria-hidden', 'true');
-  ctx.imageSmoothingEnabled = false;
-  const bank = activeBank;
-  const sheet = bank?.soldiers?.[classId];
-  if (sheet) {
-    const off = (sheet.cell - crop) / 2;
-    ctx.drawImage(sheet.canvas, off, AGENT_SHEET.rows.down * sheet.cell + 1, crop, crop, 0, 0, size, size);
-  } else {
-    const c = CLASS_COLORS[classId];
-    ctx.fillStyle = c.shade;
-    ctx.fillRect(15, 21, 18, 18);
-    ctx.fillStyle = c.main;
-    ctx.fillRect(18, 9, 12, 12);
-    ctx.fillRect(15, 24, 18, 9);
-  }
-  const w = bank?.set?.weapons[CLASS_WEAPON_KIND[classId]][tier];
-  if (w) {
-    // 오른쪽(방향 0)을 향한 무기를 아래쪽에 겹친다
-    // 오른쪽(방향 0)을 향한 무기를 가슴 아래에 2배로 겹친다 (단계 색이 보이도록)
-    const s = 2;
-    const d = w.cell * s;
-    ctx.drawImage(w.canvas, 0, 0, w.cell, w.cell, size / 2 - d / 2 - 8, size - d / 2 - 18, d, d);
-  }
-  return canvas;
+export function soldierPortrait(classId: ClassId, tier: WeaponTier, who?: PortraitSubject): HTMLCanvasElement {
+  return portraitCanvas(classId, tier, who);
 }

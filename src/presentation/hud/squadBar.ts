@@ -1,11 +1,13 @@
 // 작전 중 분대 초상화 HUD (결정 29, docs/design/02-squad-system.md 11.1) — 화면 상단 한 줄 대원 카드.
-// 카드: 픽셀 초상(병과 색 테두리, 기지 화면과 같은 soldierPortrait), 이름·별명, 계급장, 병과 표식, HP·탄창 막대,
+// 카드: 절차 생성 초상(병과 색 테두리, 기지 화면과 같은 soldierPortrait — 대원마다 얼굴, 체력 상태·강화에 따라 다시 그림),
+// 이름·별명, 계급장, 병과 표식, HP·탄창 막대,
 // 능력 아이콘(쿨다운 원형 진행), 소형 장비 남은 횟수, 이번 작전 처치 수.
 // 상태: 피격 번쩍, 쓰러짐 흑백 + 출혈 초, 업힘(업은 대원), 전사 검은 띠·인식표, 장전 띠, 분대장 표식, 툴팁.
 // DOM 은 처음 한 번 만들고, 이후에는 값이 바뀐 부분만 고친다(매 프레임 재생성 금지).
 import './squadBar.css';
 import type { RunState } from '../../simulation/state';
-import { activeSpriteBank, soldierPortrait } from '../sprites';
+import { soldierPortrait } from '../sprites';
+import { portraitKey } from '../portrait/portrait';
 import { abilityIconCanvas } from './abilityIcons';
 import { detectTrigger, snapshotOf, squadBarModel, type AbilityIcon, type AbilitySnapshot, type SquadBarMember } from './squadBarModel';
 
@@ -46,7 +48,8 @@ interface CardRefs {
   id: string;
   root: HTMLDivElement;
   portraitBox: HTMLDivElement;
-  portraitReady: boolean;
+  /** 지금 그려 둔 초상의 키 (체력 상태·강화가 바뀔 때만 다시 그린다) */
+  portraitKey: string;
   bleed: HTMLSpanElement;
   hpFill: HTMLElement;
   hpText: HTMLElement;
@@ -116,7 +119,7 @@ export class SquadBar {
     root.toggleAttribute('data-leader', m.leader);
 
     const portraitBox = el('div', 'sb-por');
-    portraitBox.append(soldierPortrait(m.classId, m.tier));
+    portraitBox.append(soldierPortrait(m.classId, m.tier, m.portrait));
     const lead = el('span', 'sb-lead');
     lead.title = '분대장';
     const cls = el('span', 'sb-cls', m.classShort);
@@ -156,7 +159,7 @@ export class SquadBar {
       id: m.id,
       root,
       portraitBox,
-      portraitReady: !!activeSpriteBank()?.soldiers,
+      portraitKey: portraitKey(m.classId, m.tier, m.portrait),
       bleed,
       hpFill,
       hpText,
@@ -193,12 +196,14 @@ export class SquadBar {
   }
 
   private updateCard(c: CardRefs, m: SquadBarMember): void {
-    // 스프라이트가 늦게 준비되면 초상을 한 번 다시 만든다
-    if (!c.portraitReady && activeSpriteBank()?.soldiers) {
-      c.portraitReady = true;
-      c.portraitBox.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier));
+    // 체력 상태(반창고·피 흘림·쓰러짐·전사)나 강화가 바뀌면 초상을 다시 그린다 (원본 그림은 캐시)
+    const pk = portraitKey(m.classId, m.tier, m.portrait);
+    if (pk !== c.portraitKey) {
+      c.portraitKey = pk;
+      c.portraitBox.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier, m.portrait));
       this.writes++;
     }
+    toggle(c.root, 'buffed', m.buffed);
     const r = c.root;
     if (m.life !== c.last.life) {
       // 재기·생명선: 쓰러졌던 대원이 일어나면 초록으로 번쩍

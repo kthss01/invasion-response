@@ -304,7 +304,7 @@ export class TacticalControls {
       }
       if (!v.portraitReady && activeSpriteBank()?.soldiers) {
         v.portraitReady = true;
-        v.portrait.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier));
+        v.portrait.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier, { id: m.id }));
       }
       m.slots.forEach((x, j) => {
         const sv = v.slots[j];
@@ -331,7 +331,7 @@ export class TacticalControls {
     const root = el('div', 'tac-member');
     root.dataset.life = m.life;
     const portrait = el('div', 'tac-por');
-    portrait.append(soldierPortrait(m.classId, m.tier));
+    portrait.append(soldierPortrait(m.classId, m.tier, { id: m.id }));
     if (m.hotkey) portrait.append(el('span', 'tac-hot', String(m.hotkey)));
     const name = el('div', 'tac-name', m.name);
     const slotsBox = el('div', 'tac-slots');

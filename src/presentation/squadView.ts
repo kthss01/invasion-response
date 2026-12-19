@@ -12,8 +12,11 @@ import {
   SOLDIER_FX,
   TIER_FX,
   WEAPON_SPRITE,
+  type WeaponKind,
 } from '../content/visuals';
-import type { ClassId, WeaponTier } from '../squad/contract';
+import { findGun } from '../content/guns';
+import type { ClassId, GunId, WeaponTier } from '../squad/contract';
+import { MEDIC_AURA_RADIUS } from './medicAura';
 import { weaponMuzzle } from './shapes';
 import { drawGuardFans, drawKneelingCell, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
 import type { Grid, SpriteBank } from './sprites';
@@ -69,7 +72,22 @@ export interface SoldierDrawState {
   magazine?: number;
   reload?: number | null;
   perShell?: boolean;
+  /** 든 총 (결정 35·43). 있으면 손에 든 무기 모양을 총 계열로, 없으면 병과 대표 무기로 그린다 */
+  gun?: GunId;
+  /** 의무병 강화 오라를 내는 중 (활동 중 의무병, 분대 설계 12.10) */
+  auraSource?: boolean;
+  /** 의무병 강화를 받는 중 */
+  buffed?: boolean;
 }
+
+/** 손에 든 무기 스프라이트 종류: 총 계열(돌격소총·산탄총·저격총·기관총) 또는 병과 대표 무기 */
+export function weaponKindOf(s: Pick<SoldierDrawState, 'classId' | 'gun'>): WeaponKind {
+  const fam = s.gun ? findGun(s.gun)?.family : undefined;
+  return fam ?? CLASS_WEAPON_KIND[s.classId];
+}
+
+/** 의무병 오라 색 (강화 = 초록) */
+const AURA_COLOR = '#6cf08a';
 
 const PX = PIXEL.wuPerPx;
 const FONT = "'Cascadia Mono', 'D2Coding', Consolas, monospace";
@@ -129,6 +147,7 @@ function drawFallbackSoldier(ctx: CanvasRenderingContext2D, s: SoldierDrawState,
 /** 바닥 층: 쓰러진 대원의 핏자국(출혈 진행에 따라 커짐), 활동 중 대원의 발밑 고리 */
 export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly SoldierDrawState[]): void {
   drawGuardFans(ctx, members); // 사주경계 부채꼴 (설정에서 끔)
+  for (const s of members) if (s.auraSource && s.life === 'active') drawAuraRing(ctx, s.x, s.y + s.radius * 0.7);
   for (const s of members) {
     if (s.life === 'downed' || s.life === 'dead') {
       const k = s.life === 'dead' || s.bleedMax <= 0 ? 1 : 1 - s.bleedLeft / s.bleedMax;
@@ -146,6 +165,21 @@ export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly
       ctx.ellipse(s.x, s.y + s.radius * 0.7, s.radius + 4, (s.radius + 4) * 0.45, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+  }
+}
+
+/** 의무병 강화 오라: 옅은 원판 + 픽셀 점선 고리 (반경 = 12.10 오라 반경) */
+function drawAuraRing(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  const r = MEDIC_AURA_RADIUS;
+  ctx.fillStyle = hexAlpha(AURA_COLOR, 0.045);
+  ctx.beginPath();
+  ctx.ellipse(x, y, r, r * 0.92, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const n = 48;
+  ctx.fillStyle = hexAlpha(AURA_COLOR, 0.42);
+  for (let i = 0; i < n; i += 2) {
+    const a = (i / n) * Math.PI * 2;
+    ctx.fillRect(snap(x + Math.cos(a) * r) - PX / 2, snap(y + Math.sin(a) * r * 0.92) - PX / 2, PX * 2, PX);
   }
 }
 
@@ -212,7 +246,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s:
   const angle = adj ? adj.weaponAngle : Math.atan2(s.aimY ?? s.faceY, s.aimX ?? s.faceX);
   const aimY = Math.sin(angle);
   const scale = s.radius / SHEET_RADIUS;
-  const weapon = !s.carrying ? bank?.set?.weapons[CLASS_WEAPON_KIND[s.classId]][s.tier] : undefined;
+  const weapon = !s.carrying ? bank?.set?.weapons[weaponKindOf(s)][s.tier] : undefined;
   // 위를 겨누면 무기가 몸 뒤로 간다
   const weaponBehind = aimY < -0.35;
   // 무기 스프라이트는 이미 CARTOON.weaponScale 로 크게 구워져 있다
@@ -237,7 +271,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s:
 
 /** 단계 색 총구 섬광 (픽셀 십자) */
 function drawMuzzle(ctx: CanvasRenderingContext2D, s: SoldierDrawState, angle: number): void {
-  const m = weaponMuzzle(CLASS_WEAPON_KIND[s.classId], (s.radius / SHEET_RADIUS) * WEAPON_SPRITE.baseRadius * CARTOON.weaponScale);
+  const m = weaponMuzzle(weaponKindOf(s), (s.radius / SHEET_RADIUS) * WEAPON_SPRITE.baseRadius * CARTOON.weaponScale);
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
   const x = snap(s.x + ca * m.x - sa * m.y);
@@ -256,6 +290,7 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
   for (const s of members) {
     if (s.life === 'active') {
       drawHpBar(ctx, s);
+      if (s.buffed) drawBuffPip(ctx, s);
       if (!s.carrying) {
         drawAmmo(ctx, s);
         drawReload(ctx, s);
@@ -351,6 +386,18 @@ function drawReload(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
     ctx.fillRect(px - PX / 2, py - PX / 2, PX, PX);
   }
   // 장전 외침 말풍선은 무기별 문구·반복 제한이 있는 tactical/reloadShout.ts 가 그린다 (분대 설계 12.2)
+}
+
+/** 강화 표시: HP 막대 오른쪽 끝의 초록 십자 (의무병 오라 안, 12.10 "발밑에 작은 표시") */
+function drawBuffPip(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
+  const x = snap(s.x + SOLDIER_FX.hpBarW / 2 + 4);
+  const y = snap(s.y + s.radius + 6) + PX;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(x - PX * 2, y - PX, PX * 4, PX * 2);
+  ctx.fillRect(x - PX, y - PX * 2, PX * 2, PX * 4);
+  ctx.fillStyle = AURA_COLOR;
+  ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX * 3, PX);
+  ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
 }
 
 function drawHpBar(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {

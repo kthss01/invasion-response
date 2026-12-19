@@ -2,6 +2,7 @@
 import type { RunState } from '../simulation/state';
 import type { SoldierDrawState } from '../presentation/squadView';
 import { readAmmo } from '../presentation/squadPoseInput';
+import { medicAuraBuffed } from '../presentation/medicAura';
 
 /** 발사 후 총구 섬광을 보이는 틱 수 */
 const FIRE_FLASH_TICKS = 4;
@@ -13,6 +14,8 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
   const invulnTime = state.balance.squad.invulnTime;
   const leader = state.commandLeader; // 분대장: 시뮬레이션이 정한 지휘관(최고 계급 장교, 없으면 -1)
   const out: SoldierDrawState[] = [];
+  // 의무병 강화 오라 범위 (표시 전용, 분대 설계 12.10)
+  const buffed = medicAuraBuffed(state.squad.map((m) => ({ classId: m.classId, active: m.state === 'active', x: m.x, y: m.y })));
   for (const m of state.squad) {
     if (m.state === 'extracted') continue; // 탈출한 대원은 그리지 않는다. 전사자는 시신·인식표로 그린다(작업 C)
     const carrier = m.carriedBy >= 0 ? state.squad[m.carriedBy] : null;
@@ -42,6 +45,9 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       bleedMax: m.bleedMax,
       stabilized: m.stabilized,
       leader: m.index === leader,
+      gun: m.gun,
+      auraSource: m.classId === 'support' && m.state === 'active',
+      buffed: buffed[m.index],
       ...(ammo ? { ammo: ammo.ammo, magazine: ammo.magazine, reload: ammo.reload, perShell: ammo.perShell } : {}),
     });
   }

@@ -56,6 +56,7 @@ import {
   type TrainingRow,
 } from './model';
 import type { CombatClassId } from '../../content/classes';
+import type { PortraitSubject } from '../portrait/portrait';
 
 export interface BaseCallbacks {
   onTab(tab: BaseTab): void;
@@ -96,8 +97,13 @@ export interface BaseCallbacks {
 }
 
 export interface BaseRenderOptions {
-  /** 대원 초상(픽셀 스프라이트)을 만드는 함수. 없으면 병과 표식만 표시 */
-  portrait?: (classId: ClassId, tier: WeaponTier) => HTMLElement | null;
+  /** 대원 초상(절차 생성 흉상, sprites.ts soldierPortrait)을 만드는 함수. who 로 대원마다 얼굴·계급장·부상 표시. 없으면 병과 표식만 표시 */
+  portrait?: (classId: ClassId, tier: WeaponTier, who?: PortraitSubject) => HTMLElement | null;
+}
+
+/** 명단 대원 → 초상 대상 (얼굴 시드·계급장·부상 붕대) */
+function rosterSubject(s: SoldierRecord): PortraitSubject {
+  return { id: s.id, rank: s.rank, condition: s.status === 'wounded' ? 'wounded' : 'fit' };
 }
 
 export const TAB_ORDER: readonly BaseTab[] = ['hub', 'ops', 'barracks', 'engineering', 'lab', 'training', 'launch'];
@@ -472,7 +478,7 @@ function promotionPanel(p: PromotionView, s: SoldierRecord, cb: BaseCallbacks): 
 function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const d = el('div', 'soldier-detail panel-lite');
   const head = el('div', 'detail-head');
-  const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier);
+  const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
   if (portrait) head.append(portrait);
   const title = el('div');
   title.append(
@@ -911,7 +917,7 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
     return card;
   }
   const head = el('div', 'slot-head');
-  const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier);
+  const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
   if (portrait) head.append(portrait);
   const t = el('div');
   t.append(el('strong', undefined, s.name), el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]} · 조준 ${s.aim}`));

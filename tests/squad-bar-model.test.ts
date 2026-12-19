@@ -106,6 +106,26 @@ describe('분대 HUD 뷰 모델', () => {
     expect(a?.reload).toBeCloseTo(0.5);
   });
 
+  it('초상 대상(얼굴 시드·계급·체력 상태)·총 이름·의무병 강화', () => {
+    const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'support', rank: 2 }), soldier({ id: 'h', classId: 'heavy', rank: 5 })]);
+    const [med, hv] = st.squad;
+    hv.gun = 'hmg';
+    hv.fireMode = 'sustained';
+    hv.hp = hv.maxHp * 0.2;
+    hv.x = med.x + 50;
+    hv.y = med.y;
+    const [a, b] = squadBarModel(st);
+    expect(a.portrait).toEqual({ id: 'm', rank: 2, condition: 'fit', buffed: true });
+    expect(b.portrait.condition).toBe('critical');
+    expect(b.weaponName).toBe('중기관총');
+    expect([a.buffed, b.buffed]).toEqual([true, true]);
+    hv.x = med.x + 500;
+    expect(squadBarModel(st)[1].buffed).toBe(false);
+    med.state = 'downed';
+    expect(squadBarModel(st)[0].portrait.condition).toBe('down');
+    expect(squadBarModel(st).every((m) => !m.buffed)).toBe(true);
+  });
+
   it('발동 감지: 쿨다운 재시작·횟수 감소·지속 시작·최대 중첩, 첫 프레임과 변화 없음은 아님', () => {
     const base: AbilityIcon = { id: 'x', icon: 'rocket', glyph: '로', name: '로켓', description: '', kind: 'cooldown', ready: 1, uses: null, activeLeft: 0, stacks: 0 };
     const snap = (o: Partial<AbilityIcon>) => ({ ready: base.ready, uses: base.uses, activeLeft: 0, stacks: 0, ...o });

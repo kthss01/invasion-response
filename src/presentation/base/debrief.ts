@@ -177,7 +177,7 @@ function outcomeTag(s: DebriefSoldierView): HTMLElement {
 function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions): HTMLElement {
   const row = el('div', `debrief-row${s.outcome === 'kia' ? ' kia' : ''}`, undefined, { 'data-soldier': s.id });
   const who = el('div', 'debrief-who');
-  const portrait = opts.portrait?.(s.classId, s.tier);
+  const portrait = opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, condition: s.outcome === 'kia' ? 'dead' : s.outcome === 'wounded' ? 'wounded' : 'fit' });
   if (portrait) who.append(portrait);
   const names = el('div');
   names.append(
