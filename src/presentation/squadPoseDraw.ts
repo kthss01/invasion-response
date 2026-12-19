@@ -202,7 +202,9 @@ function drawContactBubble(ctx: CanvasRenderingContext2D, s: SoldierDrawState, l
   const alpha = left < 0.25 ? left / 0.25 : 1;
   // 외친 대원 머리 위 (HP 막대·분대장 표식보다 위), 떠오르며 사라진다
   const bx = s.x;
-  const by = s.y - s.radius - 26 - age * 6;
+  // 장전 중이면 장전 외침(tactical/reloadShout.ts, 같은 높이)과 겹치지 않게 한 칸 위로
+  const lift = s.reload !== null && s.reload !== undefined ? 20 : 0;
+  const by = s.y - s.radius - 26 - lift - age * 6;
   const text = '접촉!';
   ctx.save();
   ctx.globalAlpha *= alpha;
