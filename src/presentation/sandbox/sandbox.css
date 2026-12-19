@@ -594,3 +594,9 @@
 .sbx-toolbar .sbx-toggle {
   justify-content: space-between;
 }
+
+/* 보조 모듈 안내는 버튼 줄 아래 한 줄로 */
+.sbx-modules .sbx-note {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+}

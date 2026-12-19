@@ -146,6 +146,7 @@ await page.keyboard.press('Escape'); // 결과 → 설정
 await page.locator('[data-lab="air"]').click();
 await page.locator('[data-preset="air-command"]').click();
 check('공중전 프리셋: 상위 기체·융합 창·지휘함', (await page.locator('[data-field="hullType"] option:checked').textContent()).includes('상위') && (await page.locator('[data-field="airUfoClass"] option:checked').textContent()) === '지휘함');
+check('공중전 모듈 표시: 회피 장치는 수동, 능동 모듈은 Q/E (결정 42)', (await page.locator('[data-field="module-mod-dodge"]').textContent()).includes('수동') && (await page.locator('[data-field="module-mod-aim"]').textContent()).includes('Q/E') && (await page.locator('.sbx-air-controls').textContent()).includes('Shift'));
 await page.locator('.sbx-assist [data-field="invincible"]').click();
 await shot('4-air-lab');
 await page.locator('[data-action="launch-air"]').click();

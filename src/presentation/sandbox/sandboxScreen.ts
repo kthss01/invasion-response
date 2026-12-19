@@ -364,11 +364,12 @@ export class SandboxScreen {
     for (const m of Object.values(AIR_MODULES)) {
       const on = a.moduleParts.includes(m.id);
       const full = !on && a.moduleParts.length >= slots;
-      const b = toggle(`${m.name} (${m.kind === 'active' ? '능동' : '상시'})`, on, (v) => put({ moduleParts: v ? [...a.moduleParts, m.id] : a.moduleParts.filter((x) => x !== m.id) }), `module-${m.id}`);
+      const b = toggle(`${m.name} (${m.kind === 'active' ? '능동 · Q/E' : '수동'})`, on, (v) => put({ moduleParts: v ? [...a.moduleParts, m.id] : a.moduleParts.filter((x) => x !== m.id) }), `module-${m.id}`);
       b.title = m.desc;
       b.disabled = full;
       mods.body.append(b);
     }
+    mods.body.append(el('p', 'sbx-note', '능동 모듈은 Q/E 로 쓰고, 수동 모듈은 늘 켜져 있다 (결정 42).'));
     left.append(craft.root, mods.root);
     const target = section('■ 표적 비행체', 'sbx-target');
     target.body.append(
@@ -376,9 +377,17 @@ export class SandboxScreen {
       range('외계 진척 단계', a.alienStage, 0, ALIEN_STAGE_MAX, (v) => put({ alienStage: v }), 'alienStage'),
       this.seedRow(a.seed, (v) => put({ seed: v }), 'airSeed'),
     );
-    right.append(target.root, this.assistPanel(c, 'air'), button('공중전 시작', () => this.actions.launchAir(), 'sbx-btn sbx-go', { 'data-action': 'launch-air' }));
+    target.body.append(el('p', 'sbx-note', '출격 직후부터 모선이 전장에 있다. 모선 HP 66%·33%에서 교전 → 격화 → 최후 단계로 바뀐다 (결정 41).'));
+    right.append(target.root, this.airControlsNote(), this.assistPanel(c, 'air'), button('공중전 시작', () => this.actions.launchAir(), 'sbx-btn sbx-go', { 'data-action': 'launch-air' }));
     lab.append(left, right);
     return lab;
+  }
+
+  /** 공중전 조작 안내 (결정 42, airMode.ts 화면 안내와 같은 내용) */
+  private airControlsNote(): HTMLElement {
+    const sec = section('■ 조작', 'sbx-air-controls');
+    sec.body.append(el('p', 'sbx-note', '이동 WASD·방향키 · 조준 마우스 · 회피 기동 Space·우클릭 · 부스트 Shift(누르고 있기) · 능동 모듈 Q / E'));
+    return sec.root;
   }
 
   // ─── 결과 ───
