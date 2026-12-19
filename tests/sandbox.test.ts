@@ -110,6 +110,22 @@ describe('테스트 설정 → 런 입력', () => {
     expect(lo.id).not.toBe(hi.id);
   });
 
+  it('런 대원은 고른 총기·사격 방식·표적 우선순위로 출격한다 (결정 35·38·39)', () => {
+    const cfg = normalizeConfig({
+      ground: {
+        squad: [
+          { classId: 'heavy', rank: 3, gun: 'hmg', fireMode: 'shortBurst', targetPriority: 'cluster' },
+          { classId: 'sniper', rank: 2, gun: 'dmr', fireMode: 'single', targetPriority: 'finisher' },
+        ],
+      },
+    });
+    const state = groundState(cfg);
+    expect(state.squad.map((s) => [s.gun, s.fireMode, s.targetPriority])).toEqual([
+      ['hmg', 'shortBurst', 'cluster'],
+      ['dmr', 'single', 'finisher'],
+    ]);
+  });
+
   it('모든 작전 종류가 기존 createRunState 경로로 시작되고 10초 진행된다', () => {
     for (const mission of missionIds()) {
       const c = normalizeConfig({ ground: { ...defaultConfig().ground, mission, threat: 5, ufoClass: 'command' } });

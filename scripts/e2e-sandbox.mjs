@@ -80,10 +80,10 @@ await page.locator('[data-action="launch-ground"]').click();
 await page.waitForFunction(() => window.__sl.app.mode === 'run');
 let st = await ev(() => {
   const s = window.__sl.app.state;
-  // 총기는 출격 입력(launch.squad)으로 확인한다 (시뮬레이션의 총기별 발사 특성 연결은 별도 작업)
-  return { sandbox: s.sandbox, mission: s.launch.mission, squad: s.squad.map((m, i) => [m.classId, m.rank, m.tier, s.launch.squad[i].loadout.gun, m.abilities.length, s.launch.squad[i].loadout.fireMode, s.launch.squad[i].targetPriority]), mods: s.launch.campaignMods };
+  // 총기·사격 방식·표적 우선순위는 시뮬레이션 대원 상태에서 읽는다 (39b9921)
+  return { sandbox: s.sandbox, mission: s.launch.mission, squad: s.squad.map((m) => [m.classId, m.rank, m.tier, m.gun, m.abilities.length, m.fireMode, m.targetPriority]), mods: s.launch.campaignMods };
 });
-check('테스트 런 시작: 설정대로 분대·작전', st.squad.length === 6 && st.squad[0][0] === 'sniper' && st.squad[0][2] === 'pulse' && st.squad[0][3] === 'dmr' && st.squad[0][5] === 'single' && st.squad[0][6] === 'finisher' && st.mission.origin === 'crash' && st.mission.ufoClass === 'warship', JSON.stringify(st.squad[0]));
+check('테스트 런 시작: 설정대로 분대·작전 (런 대원의 총기·사격 방식·표적)', st.squad.length === 6 && st.squad[0][0] === 'sniper' && st.squad[0][2] === 'pulse' && st.squad[0][3] === 'dmr' && st.squad[0][5] === 'single' && st.squad[0][6] === 'finisher' && st.mission.origin === 'crash' && st.mission.ufoClass === 'warship', JSON.stringify(st.squad[0]));
 check('개량 공방 효과 켜짐 (campaignMods.foundry)', JSON.stringify(st.mods?.foundry ?? []).includes('foundry:rocket-plus'));
 check('보조 기능 state.sandbox', st.sandbox && st.sandbox.invincible === false);
 check('도구 막대 표시', await page.locator('.sbx-toolbar').isVisible());
