@@ -158,8 +158,9 @@ export function foundryOn(state: RunState, id: string): boolean {
   return state.launch.campaignMods?.foundry?.includes(id) ?? false;
 }
 
-/** 대원이 받을 피해 배율: 보호 장막이면 0, 원거리 피해는 연막 안에서 감소, 플라스마 분산 코팅(개량 공방)이면 감소 */
+/** 대원이 받을 피해 배율: 테스트 모드 무적(결정 40)·보호 장막이면 0, 원거리 피해는 연막 안에서 감소, 플라스마 분산 코팅(개량 공방)이면 감소 */
 export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean): number {
+  if (state.sandbox?.invincible) return 0; // 테스트 모드 무적 (결정 40)
   const f = state.squadFx;
   if (f.shelterLeft > 0) return 0;
   if (!ranged) return 1;
