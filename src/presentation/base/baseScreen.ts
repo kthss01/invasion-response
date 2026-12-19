@@ -4,6 +4,7 @@
 import './base.css';
 import type { RunLaunch } from '../../squad/contract';
 import type { FacilityId } from '../../content/facilities';
+import type { CombatClassId } from '../../content/classes';
 import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
 import type { CellStatus } from '../basebuild/model';
 import { buildLaunch, fillSlots, initialUiState, setSlot, type BaseTab, type BaseUiState, type BaseViewModel, type EquipChange } from './model';
@@ -12,6 +13,8 @@ import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } fro
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
   promote(soldierId: string, abilityId: string): void;
+  /** 일병 진급 병과 선택 (결정 37, 메타 chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
+  chooseClass?(soldierId: string, classId: CombatClassId): void;
   recruit(): void;
   craft(id: string): void;
   research(id: string): void;
@@ -141,10 +144,17 @@ export class BaseScreen {
     return {
       onTab: (tab) => this.setUi({ tab, showMemorial: false }),
       onSelectMission: (id) => this.setUi({ missionId: this.ui?.missionId === id ? null : id }),
-      onSelectSoldier: (id) => this.setUi({ soldierId: id }),
+      onSelectSoldier: (id) => this.setUi({ soldierId: id, classPick: null }),
       onSlot: (index, soldierId) => this.ui && this.setUi({ slots: setSlot(this.ui.slots, index, soldierId) }),
       onEquip: (id, change) => a.equip(id, change),
       onPromote: (id, ability) => a.promote(id, ability),
+      onPickClass: a.chooseClass ? (cls) => this.setUi({ classPick: cls }) : undefined,
+      onChooseClass: a.chooseClass
+        ? (id, cls) => {
+            if (this.ui) this.ui.classPick = null;
+            a.chooseClass?.(id, cls);
+          }
+        : undefined,
       onRecruit: () => a.recruit(),
       onCraft: (id) => a.craft(id),
       onResearch: (id) => a.research(id),

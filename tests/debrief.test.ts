@@ -25,17 +25,20 @@ describe('디브리핑 보기 (작전 보고 + 명단 → 대원별 기록)', ()
     expect(view.totals.accuracy).toBeCloseTo((301 + 97 + 352 + 51) / (420 + 118 + 640 + 96));
     expect(view.totals.kia).toBe(1);
     expect(view.totals.wounded).toBe(1);
-    expect(view.totals.promoted).toBe(2);
+    expect(view.totals.promoted).toBe(1); // 신병은 진급하지 않고 병과 선택 대기 (결정 37)
   });
 
-  it('진급·첫 병과 배정·경험치는 작전 전후 명단 비교로 구한다', () => {
+  it('진급·병과 선택 대기·경험치는 작전 전후 명단 비교로 구한다', () => {
     const heavy = view.soldiers[2];
     expect(heavy.promotedTo).toBe(d.before[2].rank + 1);
     expect(heavy.newClass).toBeNull();
+    expect(heavy.classChoiceReady).toBe(false);
+    // 결정 37: 신병은 일병 경험치를 채워도 진급하지 않고 병영에서 병과를 고른다
     const rookie = view.soldiers[4];
-    expect(rookie.promotedTo).toBe(1);
-    expect(rookie.classId).toBe('rookie'); // 표시는 출격 당시 병과
-    expect(rookie.newClass).toBe('support');
+    expect(rookie.promotedTo).toBeNull();
+    expect(rookie.classId).toBe('rookie');
+    expect(rookie.newClass).toBeNull();
+    expect(rookie.classChoiceReady).toBe(true);
     expect(view.soldiers[0].xpGained).toBe(140);
     expect(view.soldiers[1].woundMissions).toBe(2);
   });

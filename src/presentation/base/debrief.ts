@@ -18,6 +18,12 @@ import type {
   WeaponTier,
 } from '../../squad/contract';
 import { button, classBadge, el, rankBadge, type BaseRenderOptions } from './view';
+import { RANK_XP } from '../../content/classes';
+
+/** 병과 선택 대기 (메타 classChoicePending 과 같은 판정: 신병·이등병·일병 경험치 도달) */
+function classChoiceWaiting(s: SoldierRecord): boolean {
+  return s.classId === 'rookie' && s.rank === 0 && s.xp >= RANK_XP[1];
+}
 
 export interface DebriefSoldierView {
   id: string;
@@ -42,6 +48,8 @@ export interface DebriefSoldierView {
   promotedTo: RankIndex | null;
   /** 첫 진급으로 병과가 배정됐으면 새 병과 */
   newClass: ClassId | null;
+  /** 이번 작전으로 병과 선택 대기가 됐다 (결정 37: 신병이 일병 경험치를 채움, 병영에서 고른다) */
+  classChoiceReady?: boolean;
 }
 
 export interface DebriefView {
@@ -105,6 +113,7 @@ export function buildDebrief(
       xpGained: a ? Math.max(0, a.xp - b.xp) : null,
       promotedTo: promoted,
       newClass: a && a.classId !== b.classId ? a.classId : null,
+      classChoiceReady: !!a && classChoiceWaiting(a) && !classChoiceWaiting(b),
     });
   }
   const fired = soldiers.reduce((n, s) => n + s.shotsFired, 0);
@@ -197,6 +206,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions): HTMLElement
     if (s.newClass) promo.append(el('span', 'chip', `병과 배정: ${CLASS_NAMES[s.newClass]}`));
   } else if (s.xpGained !== null && s.outcome !== 'kia') {
     promo.append(el('span', 'term-label', `경험치 +${s.xpGained}`));
+    if (s.classChoiceReady) promo.append(el('span', 'chip goal class-ready', '병과 선택 대기 — 병영에서'));
   } else if (s.outcome === 'kia') {
     promo.append(el('span', 'term-label', '추모 명단에 기록됨'));
   }

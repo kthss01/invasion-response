@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listResearch, newCampaign, type CampaignState } from '../src/meta';
 import { defeatBriefing } from '../src/presentation/base/defeat';
-import { buildLaunch, fillSlots, initialUiState, satelliteOrderBlocks } from '../src/presentation/base/model';
+import {
+  buildLaunch,
+  classTraitText,
+  fillSlots,
+  gunOptionBlocked,
+  gunOptionLabel,
+  gunStatsText,
+  initialUiState,
+  recommendedClasses,
+  satelliteOrderBlocks,
+  soldierGunName,
+} from '../src/presentation/base/model';
+import { RANK_XP } from '../src/content/classes';
 import {
   bindBaseActions,
   campaignActions,
@@ -245,5 +257,78 @@ describe('캠페인 패배 화면 뷰 모델 (04 3.3)', () => {
     expect(lines.length).toBeGreaterThanOrEqual(5);
     expect(lines.join('\n')).toContain('7곳');
     expect(lines.join('\n')).toContain('95일차');
+  });
+});
+
+describe('총기 선택 (결정 35)', () => {
+  it('뷰 모델: 대원마다 병과 총기 × 단계, 들고 있는 총 하나, 기본 총 재래식은 무한', () => {
+    const c = fresh();
+    const vm = campaignToBaseVm(c);
+    const s = c.roster[0];
+    const opts = vm.gunOptions![s.id];
+    expect(opts.length).toBeGreaterThanOrEqual(3);
+    expect(opts.filter((o) => o.equipped)).toHaveLength(1);
+    const held = opts.find((o) => o.equipped)!;
+    expect(held.stock).toBeNull();
+    expect(held.name).toBe(soldierGunName(s));
+    expect(opts.filter((o) => o.tier !== 'conventional').every((o) => !o.unlocked && gunOptionBlocked(o))).toBe(true);
+  });
+
+  it('총기 장착: 재고가 있으면 바뀌고 재고가 준다, 재고가 없으면 사유', () => {
+    const c = fresh();
+    const s = c.roster[0];
+    const bad = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'conventional' });
+    expect(bad.ok).toBe(false);
+    c.inventory.gun_carbine_conventional = 1;
+    const r = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'conventional' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = r.campaign.roster.find((x) => x.id === s.id)!;
+    expect(after.loadout.gun).toBe('carbine');
+    expect(r.campaign.inventory.gun_carbine_conventional ?? 0).toBe(0);
+    expect(soldierGunName(after)).toBe('재래식 카빈');
+    // 단계만 넘기는 예전 호출도 그대로 동작 (지금 총 유지)
+    const same = campaignActions.equip(r.campaign, s.id, { slot: 'weapon', tier: 'conventional' });
+    expect(same.ok).toBe(true);
+  });
+
+  it('표시 문구: 잠김·재고·수치', () => {
+    const base = { gun: 'dmr', tier: 'laser', name: '레이저 지정사수 소총', desc: '', unlocked: true, equipped: false, stats: { damage: 20, fireInterval: 0.5, burst: 1, pellets: 1, magazine: 12, reloadTime: 2, range: 400, pierce: 0, borrowed: true } } as const;
+    expect(gunOptionLabel({ ...base, stock: 2 })).toBe('레이저 지정사수 소총 (재고 2)');
+    expect(gunOptionLabel({ ...base, stock: 0 })).toBe('레이저 지정사수 소총 (재고 없음)');
+    expect(gunOptionBlocked({ ...base, stock: 0 })).toBe(true);
+    expect(gunOptionBlocked({ ...base, stock: 0, equipped: true })).toBe(false);
+    expect(gunOptionLabel({ ...base, stock: 2, unlocked: false })).toBe('레이저 지정사수 소총 (연구 필요)');
+    expect(gunStatsText({ ...base.stats, pellets: 6, burst: 3, pierce: 1 })).toBe('피해 20×6 · 간격 0.5초 3점사 · 탄창 12 · 장전 2초 · 사거리 400 · 관통 1');
+  });
+});
+
+describe('병과 선택 (결정 37)', () => {
+  it('대기 대원·네 병과 카드·추천, 선택하면 일병·병과 총·알림', () => {
+    const c = fresh();
+    const s = c.roster[0];
+    s.xp = RANK_XP[1];
+    const vm = campaignToBaseVm(c);
+    expect(vm.classChoice!.pending).toEqual([s.id]);
+    expect(vm.classChoice!.options.map((o) => o.classId)).toEqual(['assault', 'heavy', 'sniper', 'support']);
+    expect(vm.classChoice!.options.every((o) => o.guns.length >= 1 && o.trait.length > 0)).toBe(true);
+    const r = campaignActions.chooseClass(c, s.id, 'sniper');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = r.campaign.roster.find((x) => x.id === s.id)!;
+    expect(after.classId).toBe('sniper');
+    expect(after.rank).toBe(1);
+    expect(soldierGunName(after)).toBe('재래식 저격총');
+    expect(r.notices[0]).toContain('저격병');
+    expect(campaignToBaseVm(r.campaign).classChoice!.pending).toEqual([]);
+    const again = campaignActions.chooseClass(r.campaign, s.id, 'heavy');
+    expect(again.ok).toBe(false);
+  });
+
+  it('특성 문구와 추천 (모두 같으면 추천 없음)', () => {
+    expect(classTraitText({ maxHp: 10, mobility: -20, defense: 5 })).toBe('체력 +10 · 기동 -20 · 방어 +5%');
+    expect(classTraitText({ maxHp: 0, mobility: 0, defense: 0 })).toBe('보정 없음');
+    expect(recommendedClasses({ a: 1, b: 0.5, c: 1 })).toEqual(['a', 'c']);
+    expect(recommendedClasses({ a: 1, b: 1 })).toEqual([]);
   });
 });

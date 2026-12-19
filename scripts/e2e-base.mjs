@@ -191,11 +191,18 @@ check('병영 명단 8명', (await page.locator('.soldier-row').count()) === 8);
 check('부상자 표시', (await page.locator('.soldier-row.wounded').count()) === 1);
 check('장교 계급장', (await page.locator('.soldier-row .rank-badge.officer').count()) >= 1);
 await page.locator('.soldier-row[data-soldier="s8"]').click();
-check('진급 대기 대원 상세에 능력 2택', (await page.locator('.promo-choice').count()) === 2 && (await page.locator('.promo-class').textContent()).includes('저격병'));
+// 병과 선택 (결정 37): 대기 배지 → 네 병과 카드 → 고르면 확인 칸 → 확정
+check('병과 선택 대기 배지', (await page.locator('.soldier-row[data-soldier="s8"] .class-pending').count()) === 1);
+check('병과 선택 카드 4장 (특성·첫 능력·총기)', (await page.locator('.class-card').count()) === 4 && (await page.locator('.class-card[data-class="sniper"] .class-card-guns').textContent()).includes('저격총'));
+await page.locator('.class-card[data-class="sniper"]').click();
+check('병과를 고르면 확인 칸 (아직 미확정)', (await page.locator('.class-confirm-btn').count()) === 1 && (await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8').classId)) === 'rookie');
 await shot('3-barracks');
-await page.locator('.promo-choice[data-ability="pierce"]').click();
+await page.locator('.class-cancel').click();
+check('취소하면 확인 칸 사라짐', (await page.locator('.class-confirm-btn').count()) === 0);
+await page.locator('.class-card[data-class="sniper"]').click();
+await page.locator('.class-confirm-btn').click();
 const promoted = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8'));
-check('진급 선택 → 병과 배정·능력·계급 반영', promoted.classId === 'sniper' && promoted.rank === 1 && promoted.abilities.includes('pierce') && (await page.locator('.promo-choice').count()) === 0);
+check('병과 확정 → 저격병 일병·저격총·첫 능력, 카드 사라짐', promoted.classId === 'sniper' && promoted.rank === 1 && promoted.loadout.gun === 'sniperRifle' && promoted.abilities.length === 1 && (await page.locator('.class-card').count()) === 0, JSON.stringify(promoted.loadout));
 const n0 = await page.locator('.soldier-row').count();
 await page.locator('button.recruit').click();
 check('신병 모집 (목업)', (await page.locator('.soldier-row').count()) === n0 + 1);
@@ -288,7 +295,13 @@ check('부상 대원은 선택 불가', await page.locator(`.slot-card[data-slot
 await page.locator('.slot-card[data-slot="0"] .slot-select').focus();
 await page.locator('.slot-card[data-slot="0"] .slot-select').selectOption('s1');
 check('대원 배치 후 초점 유지', await page.evaluate(() => document.activeElement?.classList.contains('slot-select')));
-check('레이저 단계는 연구 전 선택 불가', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value="laser"]').isDisabled());
+check('레이저 단계는 연구 전 선택 불가', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value$=":laser"]').evaluateAll((os) => os.length > 0 && os.every((o) => o.disabled)));
+// 총기 선택 (결정 35): s1 돌격병 → 전투소총(재고 1) 장착, 잠긴 자동 산탄총은 비활성
+check('잠긴 총기 비활성 (연구 필요)', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value="autoShotgun:conventional"]').isDisabled());
+await page.locator('.slot-card[data-slot="0"] .equip-weapon').selectOption('battleRifle:conventional');
+const gunNow = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's1').loadout);
+const gunInfo = await page.locator('.slot-card[data-slot="0"] .gun-info').textContent();
+check('총기 선택 → 장착·성격/수치 표시', gunNow.gun === 'battleRifle' && gunInfo.includes('반자동') && gunInfo.includes('탄창'), `${JSON.stringify(gunNow)} ${gunInfo}`);
 const firstName = await page.locator('.slot-card[data-slot="1"] strong').first().textContent();
 const sid1 = (await base(() => window.__slBase.screen.uiState)).slots[1];
 await page.locator('.slot-card[data-slot="1"] .equip-item').selectOption('scope');

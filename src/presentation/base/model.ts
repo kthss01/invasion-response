@@ -6,8 +6,12 @@ import type { WeaponKind } from '../../content/visuals';
 import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
 import type { FoundryShortage, FoundryView } from '../../meta/foundry';
+import { gunDisplayName, type GunStatsView } from '../../content/guns';
+import type { CombatClassId } from '../../content/classes';
 import {
+  CLASS_DEFAULT_GUN,
   OFFICER_MIN_RANK,
+  type GunId,
   SQUAD_SIZE,
   type ClassId,
   type DeployedSoldier,
@@ -168,6 +172,10 @@ export interface BaseViewModel {
   notices?: string[];
   /** 위성 제작 주문 (04 3.4, 06 5.3, 메타 orderSatellites). 없으면 정비소에 위성 칸을 그리지 않는다 */
   satellites?: SatelliteOrderView;
+  /** 대원별 총기 선택지 (결정 35, 메타 gunOptions). 없으면 출격 준비 화면이 예전 무기 단계 선택을 그린다 */
+  gunOptions?: Record<string, GunOptionView[]>;
+  /** 병과 선택 (결정 37, 메타 pendingClassChoices·chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
+  classChoice?: ClassChoiceView;
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
   weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
 }
@@ -195,7 +203,7 @@ export function layoutCell(layout: BaseLayoutView | undefined, floor: number, co
 
 /** 장비 교체 요청 (화면 → 메타). 규칙 판정(재고·병과 제한)은 메타 쪽이 한다 */
 export type EquipChange =
-  | { slot: 'weapon'; tier: WeaponTier }
+  | { slot: 'weapon'; tier: WeaponTier; /** 총기 (결정 35). 없으면 지금 총의 단계만 바꾼다 */ gun?: GunId }
   | { slot: 'armor'; id: string }
   | { slot: 'item'; index: number; id: string | null };
 
@@ -207,6 +215,8 @@ export interface BaseUiState {
   /** 출격 슬롯 (길이 = 분대 크기). null = 빈 칸 */
   slots: (string | null)[];
   showMemorial: boolean;
+  /** 병과 선택 확인 대기 (선택한 대원에게 고른 병과). 확인을 누르면 chooseClass */
+  classPick?: CombatClassId | null;
 }
 
 export const MATERIAL_ORDER: readonly MaterialId[] = ['sample', 'alloy', 'core'];
@@ -420,4 +430,98 @@ export function satelliteOrderBlocks(s: SatelliteOrderView, qty: number): string
   const cost = s.unitCost * qty;
   if (s.funds < cost) out.push(`자금 부족 (에너지 시료 ${s.funds}/${cost})`);
   return out;
+}
+
+// ---------- 총기 선택 (결정 35) ----------
+
+/** 출격 준비 화면의 총기 × 단계 한 줄 */
+export interface GunOptionView {
+  gun: GunId;
+  tier: WeaponTier;
+  /** 예: "레이저 지정사수 소총" */
+  name: string;
+  /** 성격 한 줄 */
+  desc: string;
+  /** 재고 (무한 지급이면 null) */
+  stock: number | null;
+  /** 총기·단계 모두 해금 */
+  unlocked: boolean;
+  equipped: boolean;
+  stats: GunStatsView;
+  /** 한 발씩 장전 (펌프 산탄총). 장전 시간은 한 발당 */
+  perShell?: boolean;
+}
+
+/** 대원이 들고 있는 총 (없으면 병과 기본 총) */
+export function soldierGun(s: SoldierRecord): GunId {
+  return s.loadout.gun ?? CLASS_DEFAULT_GUN[s.classId];
+}
+
+/** 대원이 들고 있는 총의 표시 이름. 예: "재래식 돌격소총" */
+export function soldierGunName(s: SoldierRecord): string {
+  return gunDisplayName(soldierGun(s), s.loadout.weaponTier);
+}
+
+/** 총기 선택지 표시 문구: 잠김·재고 없음 사유를 붙인다 */
+export function gunOptionLabel(o: GunOptionView): string {
+  if (!o.unlocked) return `${o.name} (연구 필요)`;
+  if (o.stock === null || o.equipped) return o.name;
+  return o.stock > 0 ? `${o.name} (재고 ${o.stock})` : `${o.name} (재고 없음)`;
+}
+
+/** 고를 수 없는 총인가 (들고 있는 총은 항상 고를 수 있다) */
+export function gunOptionBlocked(o: GunOptionView): boolean {
+  if (o.equipped) return false;
+  return !o.unlocked || (o.stock !== null && o.stock <= 0);
+}
+
+/** 총기 수치 한 줄. 예: "피해 12 · 간격 0.45초 ×3 · 탄창 30 · 장전 2초 · 사거리 320" */
+export function gunStatsText(st: GunStatsView, perShell = false): string {
+  const parts = [
+    `피해 ${st.damage}${st.pellets > 1 ? `×${st.pellets}` : ''}`,
+    `간격 ${st.fireInterval}초${st.burst > 1 ? ` ${st.burst}점사` : ''}`,
+    `탄창 ${st.magazine}`,
+    perShell ? `한 발씩 ${st.reloadTime}초` : `장전 ${st.reloadTime}초`,
+    `사거리 ${st.range}`,
+  ];
+  if (st.pierce > 0) parts.push(`관통 ${st.pierce}`);
+  return parts.join(' · ');
+}
+
+// ---------- 병과 선택 (결정 37) ----------
+
+export interface ClassChoiceOption {
+  classId: CombatClassId;
+  /** 병과 특성 보정 한 줄. 예: "체력 +10 · 기동 +15" */
+  trait: string;
+  /** 일병 고정 능력 */
+  ability: AbilityView | null;
+  /** 쓸 수 있는 총기 이름 */
+  guns: string[];
+  /** 명단에 적은 병과 (추천) */
+  recommended: boolean;
+}
+
+export interface ClassChoiceView {
+  /** 병과 선택을 기다리는 대원 ID */
+  pending: string[];
+  options: ClassChoiceOption[];
+}
+
+/** 병과 특성 보정 문구 (0 은 빼고, 모두 0 이면 "보정 없음") */
+export function classTraitText(t: { maxHp: number; mobility: number; defense: number }): string {
+  const sign = (n: number): string => (n > 0 ? `+${n}` : String(n));
+  const parts: string[] = [];
+  if (t.maxHp) parts.push(`체력 ${sign(t.maxHp)}`);
+  if (t.mobility) parts.push(`기동 ${sign(t.mobility)}`);
+  if (t.defense) parts.push(`방어 ${sign(t.defense)}%`);
+  return parts.length ? parts.join(' · ') : '보정 없음';
+}
+
+/** 가중치(클수록 부족)가 가장 큰 병과들. 모두 같으면 추천 없음 */
+export function recommendedClasses<K extends string>(weights: Record<K, number>): K[] {
+  const keys = Object.keys(weights) as K[];
+  const max = Math.max(...keys.map((k) => weights[k]));
+  const top = keys.filter((k) => weights[k] === max);
+  return top.length === keys.length ? [] : top;
 }

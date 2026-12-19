@@ -38,10 +38,17 @@ import {
   foundryShortageText,
   researchName,
   satelliteOrderBlocks,
+  soldierGunName,
+  gunOptionLabel,
+  gunOptionBlocked,
+  gunStatsText,
   weaponStatText,
   type PromotionView,
   type SatelliteOrderView,
+  type ClassChoiceView,
+  type GunOptionView,
 } from './model';
+import type { CombatClassId } from '../../content/classes';
 
 export interface BaseCallbacks {
   onTab(tab: BaseTab): void;
@@ -50,6 +57,10 @@ export interface BaseCallbacks {
   onSlot(index: number, soldierId: string | null): void;
   onEquip(soldierId: string, change: EquipChange): void;
   onPromote(soldierId: string, abilityId: string): void;
+  /** 병과 선택 1단계: 병과를 고르면 확인 칸이 뜬다 (null = 취소) */
+  onPickClass?(classId: CombatClassId | null): void;
+  /** 병과 선택 2단계: 확인 → chooseClass (되돌릴 수 없음) */
+  onChooseClass?(soldierId: string, classId: CombatClassId): void;
   onRecruit(): void;
   onCraft(id: string): void;
   onResearch(id: string): void;
@@ -186,7 +197,8 @@ function renderTopBar(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
 }
 
 function navBadge(vm: BaseViewModel, tab: BaseTab): string | null {
-  if (tab === 'barracks' && vm.promotions.length > 0) return String(vm.promotions.length);
+  const waiting = vm.promotions.length + (vm.classChoice?.pending.length ?? 0);
+  if (tab === 'barracks' && waiting > 0) return String(waiting);
   if (tab === 'ops' && vm.missions.length > 0) return String(vm.missions.length);
   return null;
 }
@@ -359,7 +371,9 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
       undefined,
       mission
         ? `선택한 작전 「${mission.title}」 — 출격 준비에서 분대를 확인하고 출격하세요.`
-        : vm.promotions.length > 0
+        : (vm.classChoice?.pending.length ?? 0) > 0
+          ? '병과를 고를 신병이 있습니다. 병영에서 병과를 정하면 일병으로 진급합니다.'
+          : vm.promotions.length > 0
           ? '진급 대기 대원이 있습니다. 병영에서 능력을 고른 뒤 작전실로 가세요.'
           : '작전실에서 작전을 고르세요.',
     ),
@@ -408,6 +422,7 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
   const row = button('', () => cb.onSelectSoldier(s.id), `soldier-row${selected ? ' selected' : ''}${isDeployable(s) ? '' : ' wounded'}`);
   row.dataset.soldier = s.id;
   const promo = vm.promotions.some((p) => p.soldierId === s.id);
+  const pickClass = vm.classChoice?.pending.includes(s.id) ?? false;
   row.append(
     classBadge(s.classId),
     rankBadge(s.rank),
@@ -416,7 +431,7 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
     el('span', 'soldier-aim', `조준 ${s.aim}`),
     el('span', `soldier-status ${isDeployable(s) ? 'tone-extract' : 'tone-danger'}`, isDeployable(s) ? '대기' : `부상 ${s.woundMissions}작전`),
   );
-  row.append(promo ? el('span', 'chip goal', '진급') : el('span'));
+  row.append(pickClass ? el('span', 'chip goal class-pending', '병과 선택') : promo ? el('span', 'chip goal', '진급') : el('span'));
   return row;
 }
 
@@ -440,7 +455,7 @@ function promotionPanel(p: PromotionView, s: SoldierRecord, cb: BaseCallbacks): 
   return box;
 }
 
-function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const d = el('div', 'soldier-detail panel-lite');
   const head = el('div', 'detail-head');
   const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier);
@@ -461,6 +476,8 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
   bar.append(fill);
   xp.append(bar);
   d.append(xp);
+  // 병과 선택이 남았으면 능력치보다 먼저 보인다 (결정 37)
+  if (vm.classChoice?.pending.includes(s.id) && cb.onChooseClass) d.append(classChoicePanel(vm.classChoice, s, ui, cb));
   const stats = el('dl', 'stats compact');
   const rows: [string, string][] = [
     ['조준', String(s.aim)],
@@ -487,14 +504,48 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
   d.append(ab);
   const lo = el('div', 'loadout-view');
   lo.append(el('span', 'term-label', '장비'));
-  const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
-  lo.append(el('div', undefined, `주무기: ${weaponName(s.classId, s.loadout.weaponTier)}${ws ? ` (${ws})` : ''}`));
+  const cur = vm.gunOptions?.[s.id]?.find((o) => o.equipped);
+  const ws = cur ? gunStatsText(cur.stats, cur.perShell) : weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
+  lo.append(el('div', undefined, `주무기: ${vm.gunOptions ? soldierGunName(s) : weaponName(s.classId, s.loadout.weaponTier)}`));
+  if (ws) lo.append(el('div', 'term-label weapon-stat', ws));
   lo.append(el('div', undefined, `방어구: ${gearName(vm, s.loadout.armor)}`));
   lo.append(el('div', undefined, `소형 장비: ${s.loadout.items.length ? s.loadout.items.map((i) => gearName(vm, i)).join(', ') : '없음'}`));
   d.append(lo);
   const p = vm.promotions.find((x) => x.soldierId === s.id);
   if (p) d.append(promotionPanel(p, s, cb));
   return d;
+}
+
+/** 병과 선택 (결정 37): 네 병과 카드(특성·일병 능력·총기·추천) → 확인 단계 → chooseClass */
+function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'class-choice term-box');
+  box.append(el('span', 'term-label', '병과 선택 — 일병 진급'));
+  box.append(el('p', 'subtitle', '신병이 첫 진급 경험치를 채웠다. 병과를 고르면 일병이 되고, 병과 특성·첫 능력·병과 총을 받는다.'));
+  const cards = el('div', 'class-cards');
+  for (const o of view.options) {
+    const picked = ui.classPick === o.classId;
+    const b = button('', () => cb.onPickClass?.(picked ? null : o.classId), `class-card${picked ? ' picked' : ''}`);
+    b.dataset.class = o.classId;
+    const head = el('div', 'class-card-head');
+    head.append(classBadge(o.classId), el('strong', undefined, CLASS_NAMES[o.classId]));
+    if (o.recommended) head.append(el('span', 'chip goal', '부족'));
+    b.append(head, el('span', 'class-card-trait', o.trait));
+    if (o.ability) b.append(el('span', 'class-card-ability', `첫 능력: ${o.ability.name}`), el('span', 'class-card-desc', o.ability.desc));
+    b.append(el('span', 'class-card-guns', `총기: ${o.guns.join(' · ')}`));
+    cards.append(b);
+  }
+  box.append(cards);
+  const pick = view.options.find((o) => o.classId === ui.classPick);
+  if (pick) {
+    const confirm = el('div', 'class-confirm');
+    confirm.append(
+      el('span', 'tone-danger', `${s.name}을(를) ${CLASS_NAMES[pick.classId]}(으)로 확정합니다. 되돌릴 수 없습니다.`),
+      button('취소', () => cb.onPickClass?.(null), 'class-cancel'),
+      button(`${CLASS_NAMES[pick.classId]} 확정`, () => cb.onChooseClass?.(s.id, pick.classId), 'primary class-confirm-btn'),
+    );
+    box.append(confirm);
+  }
+  return box;
 }
 
 function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
@@ -529,7 +580,7 @@ function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, o
   for (const s of vm.roster) list.append(soldierRow(vm, s, s.id === ui.soldierId, cb));
   split.append(list);
   const sel = vm.roster.find((s) => s.id === ui.soldierId) ?? vm.roster[0];
-  if (sel) split.append(soldierDetail(vm, sel, cb, opts));
+  if (sel) split.append(soldierDetail(vm, sel, ui, cb, opts));
   sec.append(split);
   return sec;
 }
@@ -798,13 +849,22 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   head.append(t, rankBadge(s.rank));
   if (s.id === leader) head.append(el('span', 'leader-mark chip goal', '분대장'));
   card.append(head);
-  // 장비 교체
+  // 장비 교체. 총기 선택지(결정 35)가 있으면 총기 × 단계, 없으면 예전 무기 단계
   const weapon = el('select', 'equip-weapon');
-  for (const tier of ['conventional', 'laser', 'pulse'] as const) {
-    const unlocked = vm.unlockedTiers.includes(tier);
-    weapon.append(option(tier, `${weaponName(s.classId, tier)}${unlocked ? '' : ' (연구 필요)'}`, s.loadout.weaponTier === tier, !unlocked));
+  const guns = vm.gunOptions?.[s.id];
+  if (guns) {
+    for (const o of guns) weapon.append(option(`${o.gun}:${o.tier}`, gunOptionLabel(o), o.equipped, gunOptionBlocked(o)));
+    weapon.addEventListener('change', () => {
+      const o = guns.find((x) => `${x.gun}:${x.tier}` === weapon.value);
+      if (o) cb.onEquip(s.id, { slot: 'weapon', gun: o.gun, tier: o.tier });
+    });
+  } else {
+    for (const tier of ['conventional', 'laser', 'pulse'] as const) {
+      const unlocked = vm.unlockedTiers.includes(tier);
+      weapon.append(option(tier, `${weaponName(s.classId, tier)}${unlocked ? '' : ' (연구 필요)'}`, s.loadout.weaponTier === tier, !unlocked));
+    }
+    weapon.addEventListener('change', () => cb.onEquip(s.id, { slot: 'weapon', tier: weapon.value as WeaponTier }));
   }
-  weapon.addEventListener('change', () => cb.onEquip(s.id, { slot: 'weapon', tier: weapon.value as WeaponTier }));
   const armor = el('select', 'equip-armor');
   for (const a of vm.armors) {
     const left = gearAvailable(vm, a.id, s.id);
@@ -820,10 +880,22 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   }
   item.addEventListener('change', () => cb.onEquip(s.id, { slot: 'item', index: 0, id: item.value || null }));
   card.append(labeledSelect('주무기', weapon));
-  const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
-  if (ws) card.append(el('span', 'term-label weapon-stat', ws));
+  const held = guns?.find((o) => o.equipped);
+  if (held) card.append(gunInfo(held));
+  else {
+    const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
+    if (ws) card.append(el('span', 'term-label weapon-stat', ws));
+  }
   card.append(labeledSelect('방어구', armor), labeledSelect('소형 장비', item));
   return card;
+}
+
+/** 들고 있는 총의 성격·수치 (borrowed 면 임시 수치 표시) */
+function gunInfo(o: GunOptionView): HTMLElement {
+  const box = el('div', 'gun-info');
+  box.append(el('span', 'gun-desc', o.desc), el('span', 'term-label weapon-stat', gunStatsText(o.stats, o.perShell)));
+  if (o.stats.borrowed) box.append(el('span', 'gun-borrowed', '수치 임시: 같은 계열 기본 총 기준'));
+  return box;
 }
 
 function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {

@@ -79,6 +79,7 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     {
       equip: (id, change) => (mockActions.equip(vm, id, change), refresh()),
       promote: (id, ability) => (mockActions.promote(vm, id, ability), refresh()),
+      chooseClass: (id, cls) => (mockActions.chooseClass(vm, id, cls), refresh()),
       recruit: () => (mockActions.recruit(vm), refresh()),
       craft: (id) => (mockActions.craft(vm, id), refresh()),
       research: (id) => (mockActions.research(vm, id), refresh()),

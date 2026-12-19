@@ -2,7 +2,10 @@
 // 결정적으로 만든다(Math.random 미사용). 개발·E2E 빌드의 검증 훅에서만 불러온다.
 import type { ClassId, MissionOffer, MissionReport, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import type { BaseViewModel, Cost, EquipChange } from './model';
-import { canAfford } from './model';
+import { canAfford, gunOptionBlocked, recommendedClasses, classTraitText, soldierGun, type GunOptionView } from './model';
+import { CLASS_DEFAULT_GUN } from '../../squad/contract';
+import { COMBAT_CLASSES, RANK_XP, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
+import { GUNS, TIER_ORDER, gunDisplayName, gunStats, gunStockItem, gunsForClass } from '../../content/guns';
 import { FOUNDRY_PROJECTS, foundryFunds } from '../../content/foundry';
 import type { FoundryShortage, FoundryStatus, FoundryView } from '../../meta/foundry';
 
@@ -86,7 +89,8 @@ function soldier(
 }
 
 export function createMockBase(): BaseViewModel {
-  return {
+  mockGunStock = { ...MOCK_GUN_STOCK };
+  const vm: BaseViewModel = {
     baseName: '전진 작전 기지 「등대」',
     materials: { sample: 340, alloy: 45, core: 2 },
     threat: 3,
@@ -136,7 +140,8 @@ export function createMockBase(): BaseViewModel {
       soldier(4, 'rookie', 0),
       soldier(5, 'rookie', 0),
       soldier(6, 'assault', 1, { status: 'wounded', woundMissions: 2 }),
-      soldier(7, 'rookie', 0, { xp: 85 }),
+      // 결정 37: 일병 경험치를 채운 신병 → 병영에서 병과 선택 대기
+      soldier(7, 'rookie', 0, { xp: 110 }),
     ],
     abilities: {
       'close-burst': { id: 'close-burst', name: '근접 집중', desc: '가까운 적에게 주는 피해 증가' },
@@ -157,16 +162,6 @@ export function createMockBase(): BaseViewModel {
           { id: 'thick-smoke', name: '짙은 연막', desc: '연막 지속 시간 증가' },
         ],
         aimGain: 4,
-      },
-      {
-        soldierId: 's8',
-        rank: 1,
-        newClass: 'sniper',
-        choices: [
-          { id: 'pierce', name: '관통탄', desc: '탄이 적 하나를 더 관통' },
-          { id: 'reload', name: '빠른 장전', desc: '처치 시 재장전 단축' },
-        ],
-        aimGain: 5,
       },
     ],
     memorial: [
@@ -241,6 +236,8 @@ export function createMockBase(): BaseViewModel {
       ],
     },
   };
+  refreshMockChoices(vm);
+  return vm;
 }
 
 function pay(vm: BaseViewModel, cost: Cost): boolean {
@@ -309,11 +306,37 @@ export const mockActions = {
     s.abilities.push(abilityId);
     vm.promotions = vm.promotions.filter((x) => x !== p);
   },
+  /** 병과 선택 (결정 37 목업): 일병 진급·병과 기본 총·일병 능력 */
+  chooseClass(vm: BaseViewModel, soldierId: string, classId: CombatClassId): void {
+    const s = vm.roster.find((x) => x.id === soldierId);
+    if (!s || !vm.classChoice?.pending.includes(soldierId)) return;
+    const trait = classRule(classId).trait;
+    s.classId = classId;
+    s.rank = 1;
+    s.maxHp += trait.maxHp;
+    s.mobility += trait.mobility;
+    s.defense += trait.defense;
+    s.loadout.gun = CLASS_DEFAULT_GUN[classId];
+    s.loadout.weaponTier = 'conventional';
+    const a = abilityOptions(classId, 1)[0];
+    if (a) s.abilities.push(a.id);
+    refreshMockChoices(vm);
+  },
   equip(vm: BaseViewModel, soldierId: string, change: EquipChange): void {
     const s = vm.roster.find((x) => x.id === soldierId);
     if (!s) return;
     if (change.slot === 'weapon') {
-      if (vm.unlockedTiers.includes(change.tier)) s.loadout.weaponTier = change.tier;
+      const opt = vm.gunOptions?.[s.id]?.find((o) => o.gun === (change.gun ?? soldierGun(s)) && o.tier === change.tier);
+      if (opt && !gunOptionBlocked(opt) && !opt.equipped) {
+        // 재고: 들던 총은 돌려놓고 새 총을 꺼낸다 (기본 총 재래식은 무한)
+        const old = gunStockItem(soldierGun(s), s.loadout.weaponTier);
+        if (old) mockGunStock[old] = (mockGunStock[old] ?? 0) + 1;
+        const neu = gunStockItem(opt.gun, opt.tier);
+        if (neu) mockGunStock[neu] = (mockGunStock[neu] ?? 0) - 1;
+        s.loadout.gun = opt.gun;
+        s.loadout.weaponTier = opt.tier;
+        refreshMockChoices(vm);
+      }
     } else if (change.slot === 'armor') {
       s.loadout.armor = change.id;
     } else {
@@ -324,7 +347,7 @@ export const mockActions = {
 
 /**
  * 목업 디브리핑 재료: 목업 기지의 앞 5명이 출격해 성공한 작전.
- * 1명 전사, 1명 부상, 2명 진급(그중 1명은 첫 진급으로 병과 배정), 1명은 사격 없음(업기 전담).
+ * 1명 전사, 1명 부상, 1명 진급, 신병 1명 병과 선택 대기(결정 37), 1명은 사격 없음(업기 전담).
  */
 export function createMockDebrief(vm: BaseViewModel): {
   report: MissionReport;
@@ -355,11 +378,7 @@ export function createMockDebrief(vm: BaseViewModel): {
       const next: SoldierRecord = { ...s, xp: s.xp + gain };
       if (i === 1) next.woundMissions = 2;
       if (i === 2) next.rank = (s.rank + 1) as RankIndex;
-      if (i === 3) {
-        // 신병(이등병) 첫 진급 → 병과 배정
-        next.rank = 1;
-        next.classId = 'support';
-      }
+      // i === 3: 신병은 경험치 +110 으로 일병 경험치를 채워 병과 선택 대기가 된다 (결정 37, 진급은 병영에서)
       return next;
     });
   // 결정 27: 대원이 주운 것(확보) + 성공 시 회수반이 현장 잔여분 수거 [목업 수치]
@@ -368,4 +387,54 @@ export function createMockDebrief(vm: BaseViewModel): {
     recovered: { sample: 26, alloy: 3, fragment: 2, rare: 1, 'specimen:runner': 1 },
   };
   return { report, mission, before, after, loot };
+}
+
+// ---------- 총기·병과 선택 목업 (결정 35·37) ----------
+
+/** 목업 총기 재고 (재고 단위 = 총기 × 단계). 기본 총 재래식은 무한 */
+const MOCK_GUN_STOCK: Readonly<Record<string, number>> = { gun_battle_rifle_conventional: 1, gun_dmr_conventional: 1, gun_carbine_conventional: 0 };
+/** 목업에서 연구로 열린 총 (나머지 unlock 총은 잠김) */
+const MOCK_GUN_UNLOCKED = new Set<string>(['dmr']);
+let mockGunStock: Record<string, number> = { ...MOCK_GUN_STOCK };
+
+function mockGunOptions(vm: BaseViewModel, s: SoldierRecord): GunOptionView[] {
+  const held = soldierGun(s);
+  const out: GunOptionView[] = [];
+  for (const g of gunsForClass(s.classId)) {
+    for (const tier of TIER_ORDER) {
+      const stockItem = gunStockItem(g.id, tier);
+      out.push({
+        gun: g.id,
+        tier,
+        name: gunDisplayName(g.id, tier),
+        desc: g.description,
+        stock: stockItem ? (mockGunStock[stockItem] ?? 0) : null,
+        unlocked: (!g.unlock || MOCK_GUN_UNLOCKED.has(g.id)) && vm.unlockedTiers.includes(tier),
+        equipped: held === g.id && s.loadout.weaponTier === tier,
+        stats: gunStats(g.id, tier),
+        ...(g.standard && vm.weaponStats?.[g.family]?.perShell ? { perShell: true } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** 총기 선택지·병과 선택 대기를 명단에서 다시 계산한다 */
+function refreshMockChoices(vm: BaseViewModel): void {
+  vm.gunOptions = Object.fromEntries(vm.roster.map((s) => [s.id, mockGunOptions(vm, s)]));
+  const weights = Object.fromEntries(COMBAT_CLASSES.map((c) => [c, 1 / (1 + vm.roster.filter((s) => s.classId === c).length)])) as Record<CombatClassId, number>;
+  const rec = recommendedClasses(weights);
+  vm.classChoice = {
+    pending: vm.roster.filter((s) => s.classId === 'rookie' && s.rank === 0 && s.xp >= RANK_XP[1]).map((s) => s.id),
+    options: COMBAT_CLASSES.map((c) => {
+      const a = abilityOptions(c, 1)[0];
+      return {
+        classId: c,
+        trait: classTraitText(classRule(c).trait),
+        ability: a ? { id: a.id, name: a.name, desc: a.description } : null,
+        guns: GUNS.filter((g) => g.classes.includes(c)).map((g) => g.name),
+        recommended: rec.includes(c),
+      };
+    }),
+  };
 }

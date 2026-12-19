@@ -516,7 +516,7 @@
 
 .soldier-row {
   display: grid;
-  grid-template-columns: 44px 20px 1fr 48px 62px 78px 40px;
+  grid-template-columns: 44px 20px 1fr 48px 62px 78px 76px;
   gap: 8px;
   align-items: center;
   padding: 8px 10px;
@@ -1681,4 +1681,117 @@
   .defeat-fallen {
     grid-template-columns: 30px 1fr auto;
   }
+}
+
+/* ---------- 병과 선택 (결정 37, 병영) ---------- */
+.class-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left-color: var(--goal);
+}
+
+.class-choice .subtitle {
+  margin: 0;
+}
+
+.class-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.class-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 13px;
+  border-left: 3px solid var(--line);
+}
+
+.class-card[data-class='assault'] {
+  border-left-color: #ff8a5c;
+}
+
+.class-card[data-class='heavy'] {
+  border-left-color: #d9c36a;
+}
+
+.class-card[data-class='sniper'] {
+  border-left-color: #7fe08a;
+}
+
+.class-card[data-class='support'] {
+  border-left-color: #7fd4ff;
+}
+
+.class-card.picked {
+  outline: 2px solid var(--goal);
+  background: rgba(255, 209, 102, 0.1);
+}
+
+.class-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.class-card-head .chip {
+  margin-left: auto;
+}
+
+.class-card-trait {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.class-card-ability {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.class-card-desc,
+.class-card-guns {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.class-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.class-confirm > span {
+  margin-right: auto;
+  font-size: 13px;
+}
+
+/* ---------- 총기 선택 (결정 35, 출격 준비) ---------- */
+.gun-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gun-desc {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.gun-borrowed {
+  font-size: 11px;
+  color: var(--accent);
+  opacity: 0.8;
+}
+
+.soldier-row > .chip {
+  white-space: nowrap;
+  justify-self: end;
 }

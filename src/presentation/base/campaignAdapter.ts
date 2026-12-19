@@ -31,6 +31,11 @@ import {
   listMissions,
   listResearch,
   orderSatellites,
+  gunOptions,
+  classGuns,
+  chooseClass,
+  classAssignmentWeights,
+  pendingClassChoices,
   passDays,
   pendingAbilityChoices,
   pendingAbilityRanks,
@@ -50,6 +55,10 @@ import {
 import { currentMonth, regionsLeft, satelliteCapacity, satellitesInUse } from '../../meta/strategy';
 import { DEFECTION, SATELLITE, STRATEGY_REGIONS, findStrategyArea } from '../../content/strategy';
 import type { DefeatView } from './defeat';
+import { gunDisplayName, gunStats, gunItemId, findGun } from '../../content/guns';
+import { CLASS_NAMES } from '../../content/content';
+import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
+import { classTraitText, recommendedClasses, type ClassChoiceView, type GunOptionView } from './model';
 import type { MaterialId, RunLaunch } from '../../squad/contract';
 import { shortageText } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
@@ -171,6 +180,41 @@ function promotions(c: CampaignState): PromotionView[] {
   return out;
 }
 
+/** 메타 gunOptions → 출격 준비 화면 총기 선택지 (결정 35) */
+function soldierGunOptions(c: CampaignState, s: CampaignState['roster'][number]): GunOptionView[] {
+  const mags = weaponStats();
+  return gunOptions(c, s).map((o) => ({
+    // 탄창 표(WEAPON_MAGAZINES)는 계열 기본 총 기준이라 한 발씩 장전 여부도 기본 총에만 붙인다
+    ...(o.gun.standard && mags[o.gun.family]?.perShell ? { perShell: true } : {}),
+    gun: o.gun.id,
+    tier: o.tier,
+    name: gunDisplayName(o.gun.id, o.tier),
+    desc: o.gun.description,
+    stock: Number.isFinite(o.stock) ? o.stock : null,
+    unlocked: o.unlocked,
+    equipped: o.equipped,
+    stats: gunStats(o.gun.id, o.tier),
+  }));
+}
+
+/** 병과 선택 (결정 37): 대기 대원과 네 병과의 특성·일병 능력·총기·추천 */
+function classChoiceView(c: CampaignState): ClassChoiceView {
+  const rec = recommendedClasses(classAssignmentWeights(c.roster));
+  return {
+    pending: pendingClassChoices(c),
+    options: COMBAT_CLASSES.map((cls) => {
+      const a = abilityOptions(cls, 1)[0];
+      return {
+        classId: cls,
+        trait: classTraitText(classRule(cls).trait),
+        ability: a ? { id: a.id, name: a.name, desc: a.description } : null,
+        guns: classGuns(cls).map((g) => findGun(g)?.name ?? g),
+        recommended: rec.includes(cls),
+      };
+    }),
+  };
+}
+
 /** 캠페인 상태 → 기지 화면 뷰 모델 */
 export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}): BaseViewModel {
   const abilities: Record<string, AbilityView> = {};
@@ -220,6 +264,8 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     crafts,
     research: listResearch(c).map(researchRow),
     researchQueueMax: RESEARCH_QUEUE_MAX,
+    gunOptions: Object.fromEntries(c.roster.map((s) => [s.id, soldierGunOptions(c, s)])),
+    classChoice: classChoiceView(c),
     satellites: {
       stock: c.strategy.satelliteStock,
       inUse: satellitesInUse(c.strategy),
@@ -285,12 +331,20 @@ export const campaignActions = {
   equip(c: CampaignState, soldierId: string, change: EquipChange): AdapterResult {
     switch (change.slot) {
       case 'weapon':
-        return fromMeta(equip(c, soldierId, 'weapon', change.tier === 'conventional' ? null : change.tier));
+        // 총기를 고르면 "총기 × 단계" 장비 ID, 단계만 바꾸면 단계 이름 (결정 35, 메타 equip)
+        return fromMeta(equip(c, soldierId, 'weapon', change.gun ? gunItemId(change.gun, change.tier) : change.tier));
       case 'armor':
         return fromMeta(equip(c, soldierId, 'armor', change.id === DEFAULT_ARMOR ? null : change.id));
       case 'item':
         return fromMeta(equip(c, soldierId, 'item', change.id, change.index));
     }
+  },
+  /** 일병 진급 병과 선택 (결정 37). 알림은 기존 진급 알림 형식 */
+  chooseClass(c: CampaignState, soldierId: string, classId: CombatClassId): AdapterResult {
+    const r = chooseClass(c, soldierId, classId);
+    if (!r.ok) return { ok: false, message: META_ERROR_TEXT[r.error] };
+    const s = r.campaign.roster.find((x) => x.id === soldierId);
+    return { ok: true, campaign: r.campaign, save: true, notices: [`${s?.name ?? '대원'}: 일병 진급 — ${CLASS_NAMES[classId]} 병과`] };
   },
   promote(c: CampaignState, soldierId: string, abilityId: string): AdapterResult {
     return fromMeta(chooseAbility(c, soldierId, abilityId));
@@ -410,6 +464,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
   return {
     equip: (id, change) => run(campaignActions.equip(c(), id, change)),
     promote: (id, ability) => run(campaignActions.promote(c(), id, ability)),
+    chooseClass: (id, cls) => run(campaignActions.chooseClass(c(), id, cls)),
     recruit: () => run(campaignActions.recruit(c())),
     craft: (id) => run(campaignActions.craft(c(), id)),
     research: (id) => run(campaignActions.research(c(), id)),

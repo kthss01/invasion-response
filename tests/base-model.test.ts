@@ -84,8 +84,8 @@ describe('기지 화면 모델', () => {
 
   it('경험치 막대 비율과 비용 판정', () => {
     const vm = createMockBase();
-    const s = vm.roster.find((x) => x.id === 's8')!; // 이등병, xp 85 / 90
-    expect(rankProgress(vm, s).ratio).toBeCloseTo(85 / 90);
+    const s = vm.roster.find((x) => x.id === 's5')!; // 이등병, xp 20 / 90
+    expect(rankProgress(vm, s).ratio).toBeCloseTo(20 / 90);
     expect(canAfford({ sample: 10, alloy: 0, core: 0 }, { sample: 10 })).toBe(true);
     expect(canAfford({ sample: 9, alloy: 0, core: 0 }, { sample: 10 })).toBe(false);
   });
