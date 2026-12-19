@@ -287,7 +287,8 @@ describe('의무병', () => {
     ticks(s, CHECK);
     expect(s.squadFx.careLeft).toBeGreaterThan(2.8);
     expect(squadSpeed(s)).toBeCloseTo(base * (1 + FX.combatCare.speedBonus));
-    expect(abilityCooldownMul(s, s.squad[1])).toBeCloseTo(1 / (1 + FX.combatCare.fireRateBonus));
+    // 의무병 곁이라 야전 지휘(12.10) 연사 보너스가 함께 더해진다
+    expect(abilityCooldownMul(s, s.squad[1])).toBeCloseTo(1 / (1 + FX.combatCare.fireRateBonus + BALANCE.squad.fieldCommand.fireRateBonus));
   });
 
   it('연막: 분대 HP 50% 이하면 분대 자리에 연막, 연막 안 원거리 피해 −40%, 작전당 2회', () => {

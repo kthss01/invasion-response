@@ -257,6 +257,8 @@ export const BALANCE = {
     closeFireRadius: 150,
     /** 탄약 분배가 닿는 반경 */
     ammoShareRadius: 200,
+    // 야전 지휘 (결정 45, 12.10): 의무병 기본 오라. 활동 중인 의무병 반경 200 안 대원(의무병 자신 포함) 연사 +10%·조준 +5 [잠정]
+    fieldCommand: { radius: 200, fireRateBonus: 0.1, aim: 5 },
     /** 교전 중 이 비율 아래면 일찍 장전하되, 다른 대원이 장전 중이면 미루고 끝까지 쏜다(엄호 규칙) */
     coverReloadBelow: 0.3, // 런 내 '분대 화기' 단계(weaponLevels.projectile)별 피해 배율
   },

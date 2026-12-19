@@ -144,10 +144,24 @@ export function ownerDamageMul(state: RunState, owner: number, e: Enemy): number
 export function abilityCooldownMul(state: RunState, s: Soldier): number {
   const fx = state.balance.abilityFx;
   let rate = 1;
+  if (inFieldCommand(state, s)) rate += state.balance.squad.fieldCommand.fireRateBonus;
   const cq = abilityState(s, 'assault_close_quarters');
   if (cq && cq.activeLeft > 0) rate += fx.closeQuarters.fireRateBonus;
   if (state.squadFx.careLeft > 0) rate += fx.combatCare.fireRateBonus;
   return 1 / rate;
+}
+
+/** 야전 지휘 (결정 45, 12.10): 활동 중인 의무병 반경 안에 있는가. 의무병이 쓰러지면 꺼진다. 표시층도 강화 표시에 쓴다 */
+export function inFieldCommand(state: RunState, s: Soldier): boolean {
+  if (s.state !== 'active') return false;
+  const r = state.balance.squad.fieldCommand.radius;
+  for (const o of state.squad) {
+    if (o.state !== 'active' || o.classId !== 'support') continue;
+    const dx = o.x - s.x;
+    const dy = o.y - s.y;
+    if (dx * dx + dy * dy <= r * r) return true;
+  }
+  return false;
 }
 
 /** 대원 개인 기동력 배율: 돌입(+15%, 전력 질주면 +15% 더), 선봉 가득(+10%) */

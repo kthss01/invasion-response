@@ -8,6 +8,7 @@ import {
   abilityCooldownMul,
   applyCorrode,
   applyMgSlow,
+  inFieldCommand,
   applyPinning,
   closeGuardTarget,
   cooldownReady,
@@ -97,12 +98,17 @@ function gaussian(state: RunState): number {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
+/** 실제 조준 수치: 대원 조준 + 지휘 보너스(분대장이 활동 중일 때, 분대 설계 3.2) + 야전 지휘(의무병 근처, 12.10), 최대 100 */
+export function effectiveAim(state: RunState, s: Soldier): number {
+  const field = inFieldCommand(state, s) ? state.balance.squad.fieldCommand.aim : 0;
+  return Math.min(100, s.aim + (activeCommand(state)?.aim ?? 0) + field);
+}
+
 /** 조준에 따른 흩어짐 표준편차(rad): 기본 흩어짐 × (1 − 조준/100) × 능력 배율 */
 export function aimSpread(state: RunState, s: Soldier): number {
   const w = soldierWeapon(state, s);
   const heatMul = 1 + (w.heatSpreadMul - 1) * s.heat;
-  // 조준: 대원 조준 + 지휘 보너스(분대장이 활동 중일 때, 분대 설계 3.2)
-  const aim = Math.min(100, s.aim + (activeCommand(state)?.aim ?? 0));
+  const aim = effectiveAim(state, s);
   // 이동 중 퍼짐 (12.3): 흔들림 없는 손이면 늘지 않는다(줄어드는 총은 그대로). 거치 사격이면 줄어든다
   let moveMul = isMoving(s) ? (w.moveSpreadMul ?? 1) : 1;
   if (hasAbility(s, 'sniper_steady_hand')) moveMul = Math.min(1, moveMul);
@@ -134,8 +140,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
   // 치명타 (저격총, 12.9): 조준에 비례한 확률로 이 발사의 탄 피해 ×critMul. 치명 없는 총은 난수를 굴리지 않는다
   let crit = false;
   if (w.critPerAim) {
-    const aim = Math.min(100, s.aim + (activeCommand(state)?.aim ?? 0));
-    crit = state.aimRng.next() < aim * w.critPerAim;
+    crit = state.aimRng.next() < effectiveAim(state, s) * w.critPerAim;
   }
   const shotDamage = crit ? damage * (w.critMul ?? 1) : damage;
   const eliteMul = m.eliteDamageMul * (w.highValueDamageMul ?? 1);

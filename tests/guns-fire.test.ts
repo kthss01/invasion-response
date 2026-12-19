@@ -512,3 +512,31 @@ describe('저격총 강점 (결정 44, 12.9)', () => {
     expect(crits / n).toBeLessThan(0.4);
   });
 });
+
+describe('의무병 야전 지휘 (결정 45, 12.10)', () => {
+  it('활동 중인 의무병 반경 200 안 대원은 연사 +10%·조준 +5, 의무병이 쓰러지면 꺼진다', async () => {
+    const { inFieldCommand, abilityCooldownMul } = await import('../src/simulation/abilities');
+    const { effectiveAim } = await import('../src/simulation/weapons');
+    const fc = BALANCE.squad.fieldCommand;
+    const s = squadRun(quietBalance(), [armed({ classId: 'heavy', aim: 50 }), armed({ classId: 'support', aim: 50 })]);
+    const [h, m] = s.squad;
+    m.x = h.x + fc.radius - 1;
+    m.y = h.y;
+    expect(inFieldCommand(s, h)).toBe(true);
+    expect(effectiveAim(s, h)).toBe(50 + fc.aim);
+    expect(abilityCooldownMul(s, h)).toBeCloseTo(1 / (1 + fc.fireRateBonus), 9);
+    m.x = h.x + fc.radius + 1;
+    expect(inFieldCommand(s, h)).toBe(false);
+    expect(effectiveAim(s, h)).toBe(50);
+    m.x = h.x;
+    m.state = 'downed';
+    expect(inFieldCommand(s, h)).toBe(false);
+    expect(abilityCooldownMul(s, h)).toBe(1);
+  });
+
+  it('의무병이 없으면 꺼져 있다', async () => {
+    const { inFieldCommand } = await import('../src/simulation/abilities');
+    const s = squadRun(quietBalance(), [armed({ classId: 'heavy' }), armed({ classId: 'sniper' })]);
+    expect(inFieldCommand(s, s.squad[0])).toBe(false);
+  });
+});
