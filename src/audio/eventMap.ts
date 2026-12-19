@@ -4,6 +4,7 @@
 // Web Audio 를 모르는 순수 로직이라 단위 테스트로 검증한다.
 import type { TrackId } from './music';
 import { SOUNDS, WEAPON_SOUND, isSoundId, type SoundId } from './sounds';
+import { SHOUT_LIFE, SHOUT_MAX_ON_SCREEN, SHOUT_REPEAT_GAP } from '../presentation/tactical/reloadShout';
 
 /** 소리 매핑에 필요한 이벤트 필드만 읽는다 (GameEvent 의 각 형태가 그대로 들어온다) */
 export interface AudioEventLike {
@@ -173,11 +174,11 @@ export function itemSound(itemId: string | undefined): SoundId | null {
   return 'ability_generic';
 }
 
-/** 장전 무전 잡음 제한 — 표현층 장전 외침과 같은 기준: 대원당 3초에 한 번, 동시 2개 */
-export const RELOAD_RADIO_PER_SOLDIER = 3;
-export const RELOAD_RADIO_MAX = 2;
-/** '동시'로 세는 시간 창(초): 말풍선이 떠 있는 동안 [잠정] */
-const RELOAD_RADIO_WINDOW = 1.5;
+/** 장전 무전 잡음 제한 — 표현층 장전 외침(reloadShout.ts)과 같은 수치를 그대로 쓴다: 대원당 간격, 동시 개수, 말풍선 표시 시간 */
+export const RELOAD_RADIO_PER_SOLDIER = SHOUT_REPEAT_GAP;
+export const RELOAD_RADIO_MAX = SHOUT_MAX_ON_SCREEN;
+/** '동시'로 세는 시간 창(초) = 말풍선이 떠 있는 시간 */
+const RELOAD_RADIO_WINDOW = SHOUT_LIFE;
 /** 기지 호출이 목표 달성이 아닐 때(철수·시간 초과) 신호음을 낮춘다 */
 const EXTRACTION_ALT_RATE = 0.84;
 /** 업힌 대원과 함께 타면 발걸음을 무겁게 */
