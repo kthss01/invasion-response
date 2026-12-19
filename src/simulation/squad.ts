@@ -4,7 +4,9 @@ import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
-import { OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
+import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
+import { fitFireMode } from '../content/guns';
+import { gunFamily, gunKind, gunModeStats } from './gunStats';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
 import {
   abilityMobilityMul,
@@ -125,8 +127,23 @@ export function activeCommand(state: RunState): { aim: number; bleedOutSec: numb
 /** 출격 대원 → 런 대원 */
 export function createSoldier(state: RunState, d: DeployedSoldier, index: number): Soldier {
   const b = state.balance;
-  const cls = b.classes[d.classId];
+  // 총기·사격 방식·표적 우선순위 (결정 35·38·39). 없으면 병과 기본값 (이전 데이터·테스트)
+  const gun = d.loadout.gun ?? CLASS_DEFAULT_GUN[d.classId];
+  const fireMode = fitFireMode(gun, d.loadout.fireMode);
+  const family = gunFamily(gun);
   const mods = computeMods(state, d.abilities);
+  // 돌격 능력의 계열별 효과 (07 개정 2): 산탄 +알·원뿔은 산탄총만, 소총 계열은 한 발 피해·관통으로 바뀐다
+  if (family !== 'shotgun') {
+    mods.pellets = 0;
+    mods.coneMul = 1;
+  }
+  if (family === 'rifle') {
+    const rf = b.abilityFx.rifleFamily;
+    if (d.abilities.includes('assault_buckshot')) mods.damageMul *= rf.buckshotDamageMul;
+    if (d.abilities.includes('assault_wide_spread')) mods.pierce += rf.wideSpreadPierce;
+  }
+  // 거치 사격의 퍼짐 ×0.6 은 기관총만
+  if (family !== 'mg' && d.abilities.includes('heavy_braced')) mods.spreadMul /= b.abilities.heavy_braced?.spreadMul ?? 1;
   const gear = gearEffects(d);
   // 방어(%)와 방어구 피해 감소는 능력 피해 감소와 합산한다.
   mods.damageReduction = clamp(mods.damageReduction + d.defense / 100 + gear.damageReduction, 0, 0.8);
@@ -141,7 +158,7 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
   const bleedBonus = state.launch.campaignMods?.bleedOutBonusSec ?? 0;
   const bleedMax = b.squad.bleedTime * Math.max(0.5, 1 + (d.will - 50) * b.squad.bleedPerWill) + bleedBonus;
   const slot = formationOffset(state, index, state.launch.squad.length);
-  const magazine = Math.max(1, Math.round(b.squadWeapons[cls.weapon].magazine * mods.magazineMul));
+  const magazine = Math.max(1, Math.round(gunModeStats(b, gun, fireMode).magazine * mods.magazineMul));
   const soldier: Soldier = {
     index,
     id: d.id,
@@ -151,7 +168,7 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     rank: d.rank,
     aim: clamp(d.aim + mods.aim + gear.aim, 0, 100),
     abilities: d.abilities.slice(),
-    loadout: { weaponTier: d.loadout.weaponTier, armor: d.loadout.armor, items: d.loadout.items.slice() },
+    loadout: { weaponTier: d.loadout.weaponTier, gun, fireMode, armor: d.loadout.armor, items: d.loadout.items.slice() },
     x: state.player.x + slot.x,
     y: state.player.y + slot.y,
     radius: b.squad.soldierRadius,
@@ -169,7 +186,17 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     stabilized: false,
     carrying: -1,
     carriedBy: -1,
-    weapon: cls.weapon,
+    weapon: gunKind(gun),
+    gun,
+    fireMode,
+    targetPriority: d.targetPriority ?? CLASS_DEFAULT_TARGET[d.classId],
+    targetId: -1,
+    retargetLeft: 0,
+    aimTargetId: -1,
+    aimLeft: 0,
+    stillTime: 0,
+    lastX: 0,
+    lastY: 0,
     tier: d.loadout.weaponTier,
     mods,
     // 첫 발사를 대원마다 조금씩 엇갈리게 한다(난수 없이 index 기반).
@@ -196,6 +223,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     abilityStates: createAbilityStates(state, d.abilities, mods),
     fx: createSoldierFx(d.abilities),
   };
+  soldier.lastX = soldier.x;
+  soldier.lastY = soldier.y;
   soldier.magazine = magazine;
   soldier.ammo = magazine;
   return soldier;

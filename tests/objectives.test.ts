@@ -160,11 +160,12 @@ describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', (
   // 아래 값은 분대 시뮬레이션의 결정성 회귀 검사용 새 기준값이다(근거: docs/worklogs 분대 작업 일지).
   // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
   const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
-    ['ch1', 1, 90, {}, '7f6ca918:130', 5400],
+    // 2026-12-19 표적 재선택 0.25초(결정 39, 12.6)로 갱신: 재선택 간격을 0 으로 두면 이전 값과 같다 (작업 일지 6.14)
+    ['ch1', 1, 90, {}, 'f5bbdd4c:125', 5400],
     // 수송기 탈출(12.1): 목표 달성 뒤 수송기가 오지만 기준 플레이는 착륙 지점으로 가지 않아, 대기 15초 뒤 두고 떠난다(전멸 처리)
-    ['ch1', 5, 400, { tank: true, strong: true }, '490aecd4:201', 21476],
-    ['ch2', 7, 120, { tank: true }, '6b2ae64a:133', 7200],
-    ['ch3', 11, 200, { tank: true }, 'a1e3b6c1:218', 12000],
+    ['ch1', 5, 400, { tank: true, strong: true }, '1d53356c:190', 21497],
+    ['ch2', 7, 120, { tank: true }, '65d3c766:139', 7200],
+    ['ch3', 11, 200, { tank: true }, '36f0ab6d:228', 11030],
   ];
   const BY_ID: Record<string, ChapterDef> = { ch1: CHAPTERS[0], ch2: CHAPTERS[1], ch3: CHAPTERS[2] };
 

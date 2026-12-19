@@ -21,6 +21,8 @@ import {
   triggerAbility,
 } from './abilities';
 import { activeCommand } from './squad';
+import { gunModeStats } from './gunStats';
+import type { SquadWeaponStats } from '../content/balance';
 import type { Enemy, RocketFx, RunState, Soldier } from './state';
 
 const scratch: Enemy[] = [];
@@ -47,9 +49,25 @@ export function findNearestEnemy(state: RunState, range: number): Enemy | null {
   return findNearestEnemyFrom(state, state.player.x, state.player.y, range);
 }
 
-/** 저격병 사거리 (무기 단계와 무관, 능력 반영) */
+/** 대원 주무기 발사 수치: 총기(결정 35) × 사격 방식(결정 38). 무기 단계·능력 배율은 쓰는 쪽에서 곱한다 */
+export function soldierWeapon(state: RunState, s: Soldier): SquadWeaponStats {
+  return gunModeStats(state.balance, s.gun, s.fireMode);
+}
+
+/** 대원 사거리 (무기 단계와 무관, 사격 방식·능력 반영) */
 export function weaponRange(state: RunState, s: Soldier): number {
-  return state.balance.squadWeapons[s.weapon].range * s.mods.rangeMul;
+  return soldierWeapon(state, s).range * s.mods.rangeMul;
+}
+
+/** 이번 틱에 움직였는가 (이동 중 퍼짐) */
+function isMoving(s: Soldier): boolean {
+  return s.stillTime <= 0;
+}
+
+/** 거치 사격 중인가 (중기관총, 12.3): 멈춘 지 delay 초 뒤부터. 거치 사격 능력이면 대기 없음(07 개정 2) */
+function isBraced(s: Soldier, w: SquadWeaponStats): boolean {
+  if (!w.brace || isMoving(s)) return false;
+  return s.stillTime >= (hasAbility(s, 'heavy_braced') ? 0 : w.brace.delay);
 }
 
 function within(s: Soldier, e: Enemy, range: number): boolean {
@@ -57,32 +75,8 @@ function within(s: Soldier, e: Enemy, range: number): boolean {
 }
 
 /**
- * 저격병 우선 표적 (사용자 결정 2026-12-18 "지휘 개체 우선 조준"을 저격병 규칙으로 이어 감, 설계 3절).
- * 사거리 안에서: 제압 전 지휘 개체 → 보스 → 가장 가까운 원거리 개체 순. 없으면 null(가장 가까운 적을 쏜다).
- */
-export function sniperPriorityTarget(state: RunState, s: Soldier): Enemy | null {
-  const range = weaponRange(state, s);
-  const o = state.objective;
-  if (o.kind === 'capture' && o.target && o.target.alive && !o.target.suppressed && within(s, o.target, range)) return o.target;
-  const boss = state.boss;
-  if (boss && boss.alive && within(s, boss, range)) return boss;
-  state.hash.query(s.x, s.y, range, scratch, state.balance.boss.radius);
-  let best: Enemy | null = null;
-  let bestSq = range * range;
-  for (const e of scratch) {
-    if (!e.alive || !e.ranged) continue;
-    const d = distSq(s.x, s.y, e.x, e.y);
-    if (d < bestSq || (d === bestSq && best !== null && e.id < best.id)) {
-      bestSq = d;
-      best = e;
-    }
-  }
-  return best;
-}
-
-/**
- * 지휘 개체가 지금 저격병의 우선 표적인가 (표시층의 조준 표식용).
- * 활동 중이고 업고 있지 않은 저격병 중 하나라도 사거리 안에 제압 전 지휘 개체가 있으면 그 개체를 돌려준다.
+ * 지휘 개체가 지금 우선 표적인가 (표시층의 조준 표식용).
+ * 활동 중이고 업고 있지 않은 '위험한 적 우선' 대원(저격병 기본값) 중 하나라도 사거리 안에 제압 전 지휘 개체가 있으면 그 개체를 돌려준다.
  */
 export function capturePriorityTarget(state: RunState): Enemy | null {
   const o = state.objective;
@@ -90,7 +84,7 @@ export function capturePriorityTarget(state: RunState): Enemy | null {
   const t = o.target;
   if (!t || !t.alive || t.suppressed) return null;
   for (const s of state.squad) {
-    if (s.state === 'active' && s.carrying < 0 && s.classId === 'sniper' && within(s, t, weaponRange(state, s))) return t;
+    if (s.state === 'active' && s.carrying < 0 && s.targetPriority === 'dangerous' && within(s, t, weaponRange(state, s))) return t;
   }
   return null;
 }
@@ -104,32 +98,37 @@ function gaussian(state: RunState): number {
 
 /** 조준에 따른 흩어짐 표준편차(rad): 기본 흩어짐 × (1 − 조준/100) × 능력 배율 */
 export function aimSpread(state: RunState, s: Soldier): number {
-  const w = state.balance.squadWeapons[s.weapon];
+  const w = soldierWeapon(state, s);
   const heatMul = 1 + (w.heatSpreadMul - 1) * s.heat;
   // 조준: 대원 조준 + 지휘 보너스(분대장이 활동 중일 때, 분대 설계 3.2)
   const aim = Math.min(100, s.aim + (activeCommand(state)?.aim ?? 0));
-  return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul;
+  // 이동 중 퍼짐 (12.3): 흔들림 없는 손이면 늘지 않는다(줄어드는 총은 그대로). 거치 사격이면 줄어든다
+  let moveMul = isMoving(s) ? (w.moveSpreadMul ?? 1) : 1;
+  if (hasAbility(s, 'sniper_steady_hand')) moveMul = Math.min(1, moveMul);
+  const braceMul = isBraced(s, w) ? w.brace!.spreadMul : 1;
+  return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul * moveMul * braceMul;
 }
 
 /**
  * 한 발(산탄이면 한 번에 나가는 알 전부)을 쏜다. 점사·연사 간격은 호출하는 쪽이 정한다.
  * enhanced: 정밀 사수 강화 사격(퍼짐 0, 피해 배율)
  */
-function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false): void {
+function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, burstIndex = 0): void {
   const b = state.balance;
-  const w = b.squadWeapons[s.weapon];
+  const w = soldierWeapon(state, s);
   const tier = b.weaponTiers[s.tier];
   const m = s.mods;
   const fpLevel = Math.max(1, state.weaponLevels.projectile);
   const firepower = b.squad.firepower[Math.min(fpLevel, b.squad.firepower.length) - 1];
-  const boost = enhanced ? state.balance.abilityFx.marksman.damageMul : 1;
+  const boost = (enhanced ? state.balance.abilityFx.marksman.damageMul : 1) * (isBraced(s, w) ? w.brace!.damageMul : 1);
   const damage = scaledDamage(state, w.damage * tier.damageMul * firepower * m.damageMul * boost);
   const range = w.range * m.rangeMul;
   const speed = w.speed * tier.speedMul;
   const base = Math.atan2(target.y - s.y, target.x - s.x);
   const pellets = Math.max(1, w.pellets + m.pellets);
   const cone = pellets > 1 ? w.cone * m.coneMul : 0;
-  const sigma = enhanced ? 0 : aimSpread(state, s);
+  // 점사 반동 (12.5 전투소총 3점사): 묶음 뒤쪽 탄일수록 퍼진다
+  const sigma = enhanced ? 0 : aimSpread(state, s) * (1 + burstIndex * (w.burstSpreadStep ?? 0));
   const shots = 1 + m.shots;
   for (let k = 0; k < shots; k++) {
     for (let i = 0; i < pellets; i++) {
@@ -190,18 +189,112 @@ function bossPriorityTarget(state: RunState, s: Soldier, range: number): Enemy |
   return nearestCrowdWithin(state, s, q.bossCloseThreatRadius) ? null : boss; // 근접 위협이 있으면 그쪽 먼저
 }
 
+/** 표적 후보 (사거리 안, 살아 있고 제압되지 않은 적). 공유 scratch 를 쓰지 않는다 (밀집 판정이 다시 조회한다) */
+const candidates: Enemy[] = [];
+
+/** 위험한 적 점수 (12.6): 지휘 개체·포획 대상 > 보스 > 정예 > 원거리 > 나머지 */
+function dangerScore(state: RunState, e: Enemy): number {
+  const o = state.objective;
+  if (e.commander || (o.kind === 'capture' && o.target === e)) return 4;
+  if (e.kind === 'boss') return 3;
+  if (e.variant === 'elite') return 2;
+  return e.ranged ? 1 : 0;
+}
+
+/** 밀집 점수: 반경 안 다른 적 수 */
+function clusterScore(state: RunState, e: Enemy): number {
+  const r = state.balance.squad.clusterRadius;
+  state.hash.query(e.x, e.y, r, scratch, state.balance.boss.radius);
+  let n = 0;
+  for (const o of scratch) if (o !== e && o.alive && !o.suppressed && distSq(e.x, e.y, o.x, o.y) <= r * r) n++;
+  return n;
+}
+
 /**
- * 표적: 저격병은 우선 표적(포획 대상·보스·원거리), 다른 병과는 보스 우선 조준(bossPriorityTarget), 그 밖은 가장 가까운 적.
- * 보스 우선은 런 안 카드가 없어진 뒤(결정 26) 보스전이 군중에 막혀 끝나지 않던 문제를 푼 [잠정] 규칙이다(작업 일지 6.4·6.5).
+ * 우선순위 표적 (12.6). 점수가 가장 높은 적, 같으면 가까운 적, 같으면 id 가 작은 적.
+ * 가장 가까운 적은 점수가 없어 null (보스 우선 → 가장 가까운 적으로 넘어간다). 위험한 적·원거리 적은 점수 0 만 있으면 null.
+ */
+function priorityTarget(state: RunState, s: Soldier, range: number): Enemy | null {
+  const p = s.targetPriority;
+  if (p === 'nearest') return null;
+  state.hash.query(s.x, s.y, range, scratch, state.balance.boss.radius);
+  candidates.length = 0;
+  const rangeSq = range * range;
+  for (const e of scratch) if (e.alive && !e.suppressed && distSq(s.x, s.y, e.x, e.y) < rangeSq) candidates.push(e);
+  if (candidates.length === 0) return null;
+  // 밀집 지역은 가까운 후보 일부만 본다 (성능)
+  if (p === 'cluster') {
+    candidates.sort((a, b) => distSq(s.x, s.y, a.x, a.y) - distSq(s.x, s.y, b.x, b.y) || a.id - b.id);
+    candidates.length = Math.min(candidates.length, state.balance.squad.clusterCandidates);
+  }
+  let best: Enemy | null = null;
+  let bestScore = -Infinity;
+  let bestSq = Infinity;
+  for (const e of candidates) {
+    let score: number;
+    if (p === 'dangerous') score = dangerScore(state, e);
+    else if (p === 'ranged') score = e.ranged ? 1 : 0;
+    else if (p === 'tough') score = e.maxHp;
+    else if (p === 'finisher') score = -e.hp;
+    else score = clusterScore(state, e);
+    const d = distSq(s.x, s.y, e.x, e.y);
+    if (score > bestScore || (score === bestScore && (d < bestSq || (d === bestSq && best !== null && e.id < best.id)))) {
+      bestScore = score;
+      bestSq = d;
+      best = e;
+    }
+  }
+  if ((p === 'dangerous' || p === 'ranged') && bestScore <= 0) return null;
+  return best;
+}
+
+/**
+ * 새 표적 고르기 (12.6):
+ * 1) 안전 규칙: 근접 위협 반경(squad.bossCloseThreatRadius) 안에 보스 아닌 적이 있으면 가장 가까운 적.
+ * 2) 대원 표적 우선순위.
+ * 3) 보스 우선 조준(사거리 안 보스) → 가장 가까운 적.
+ * 예전 규칙(보스 우선 조준, 저격병 지휘 개체·보스·원거리 우선)은 병과 기본 우선순위로 흡수됐다(가장 가까운 적 = 예전 신병·돌격·지원 동작).
+ */
+function chooseTarget(state: RunState, s: Soldier, range: number): Enemy | null {
+  const q = state.balance.squad;
+  if (nearestCrowdWithin(state, s, q.bossCloseThreatRadius)) return findNearestEnemyFrom(state, s.x, s.y, range);
+  const t = priorityTarget(state, s, range);
+  if (t) return t;
+  const boss = state.boss;
+  if (q.bossPriority && boss && boss.alive && within(s, boss, range)) return boss;
+  return findNearestEnemyFrom(state, s.x, s.y, range);
+}
+
+/** 지금 겨누는 적 (표적 id 로 찾는다. 캐시는 표시용 참조일 뿐 결정성에 영향이 없다) */
+const targetRef = new WeakMap<Soldier, Enemy>();
+function currentTarget(state: RunState, s: Soldier): Enemy | null {
+  if (s.targetId < 0) return null;
+  let e = targetRef.get(s);
+  if (!e || e.id !== s.targetId) {
+    e = state.enemies.find((x) => x.id === s.targetId) ?? (state.boss && state.boss.id === s.targetId ? state.boss : undefined);
+    if (e) targetRef.set(s, e);
+  }
+  return e ?? null;
+}
+
+/**
+ * 표적: retargetInterval(0.25초)마다 다시 고른다(잦은 전환 방지, 12.6). 그 사이 표적이 죽거나 제압되거나 사거리를 벗어나면 바로 다시 고른다.
  */
 function pickTarget(state: RunState, s: Soldier): Enemy | null {
-  const range = state.balance.squadWeapons[s.weapon].range * s.mods.rangeMul;
-  const t = s.classId === 'sniper' ? sniperPriorityTarget(state, s) : bossPriorityTarget(state, s, range);
-  return t ?? findNearestEnemyFrom(state, s.x, s.y, range);
+  const range = weaponRange(state, s);
+  if (s.retargetLeft > 0) {
+    const cur = currentTarget(state, s);
+    if (cur && cur.alive && !cur.suppressed && within(s, cur, range)) return cur;
+  }
+  const t = chooseTarget(state, s, range);
+  s.targetId = t ? t.id : -1;
+  if (t) targetRef.set(s, t);
+  s.retargetLeft = state.balance.squad.retargetInterval;
+  return t;
 }
 
 function startReload(state: RunState, s: Soldier): void {
-  const w = state.balance.squadWeapons[s.weapon];
+  const w = soldierWeapon(state, s);
   s.reloading = true;
   s.burstLeft = 0;
   s.reloadLeft = w.reloadTime * reloadMul(state, s);
@@ -226,7 +319,7 @@ function reloadMul(state: RunState, s: Soldier): number {
 
 /** 장전 진행. 끝나면 탄창을 채운다(한 발씩이면 한 발). 기관총은 장전하면 가열도 식는다. */
 function updateReload(state: RunState, s: Soldier, dt: number): void {
-  const w = state.balance.squadWeapons[s.weapon];
+  const w = soldierWeapon(state, s);
   s.reloadLeft -= dt;
   if (s.reloadLeft > 0) return;
   if (w.reloadPerRound) {
@@ -249,10 +342,10 @@ function someoneElseReloading(state: RunState, s: Soldier): boolean {
 }
 
 /** 한 발 쏘고 탄을 쓴다. 정밀 사수가 준비됐으면 이 발이 강화 사격이다. 일반 사격은 연쇄 저격 수를 되돌린다 */
-function shoot(state: RunState, s: Soldier, t: Enemy): void {
+function shoot(state: RunState, s: Soldier, t: Enemy, burstIndex = 0): void {
   const enhanced = cooldownReady(s, 'sniper_marksman');
   if (enhanced) triggerAbility(state, s, 'sniper_marksman');
-  fireAt(state, s, t, enhanced);
+  fireAt(state, s, t, enhanced, burstIndex);
   s.ammo -= 1;
   s.fx.chainCount = 0;
 }
@@ -268,7 +361,13 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
   const b = state.balance;
   const q = b.squad;
   for (const s of state.squad) {
-    const w = b.squadWeapons[s.weapon];
+    const w = soldierWeapon(state, s);
+    // 멈춰 선 시간 (이동 중 퍼짐·거치 사격, 12.3)
+    const moved = distSq(s.x, s.y, s.lastX, s.lastY) > 0.01;
+    s.stillTime = moved ? 0 : s.stillTime + dt;
+    s.lastX = s.x;
+    s.lastY = s.y;
+    s.retargetLeft -= dt;
     // 소형 장비를 쓰는 동안(itemBusy)도 쏘지 않는다 (분대 설계 12.4)
     if (s.state !== 'active' || s.carrying >= 0 || s.itemBusy > 0) {
       s.burstLeft = 0;
@@ -297,7 +396,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       if (s.burstTimer <= 0) {
         const t = s.ammo > 0 ? pickTarget(state, s) : null;
         if (t) {
-          shoot(state, s, t);
+          shoot(state, s, t, w.burst - s.burstLeft);
           firedNow = true;
           s.burstLeft -= 1;
           s.burstTimer += w.burstInterval;
@@ -311,7 +410,13 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       else if (!target && ratio < q.tacticalReloadBelow) startReload(state, s);
       else if (target && ratio < q.coverReloadBelow && s.fireTimer <= 0 && !someoneElseReloading(state, s)) startReload(state, s);
     }
-    if (!s.reloading && s.fireTimer <= 0 && s.burstLeft === 0) {
+    // 조준 사격 (12.5): 새 표적이면 aimTime 동안 겨눈 뒤 쏜다
+    if (target && w.aimTime && target.id !== s.aimTargetId) {
+      s.aimTargetId = target.id;
+      s.aimLeft = w.aimTime;
+    } else if (s.aimLeft > 0) s.aimLeft -= dt;
+    if (target && s.aimLeft > 0) face(s, target); // 조준 중에도 표적을 본다
+    if (!s.reloading && s.fireTimer <= 0 && s.burstLeft === 0 && !(target && s.aimLeft > 0)) {
       if (!target) s.fireTimer = 0; // 적이 들어오면 즉시 발사
       else {
         shoot(state, s, target);
@@ -326,7 +431,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
     if (w.heatTime > 0) {
       // 연사 중(발사 간격 안에 다시 쏜 상태)이면 달아오르고, 쉬면 식는다
       const firing = firedNow || state.tick - s.firedTick <= Math.ceil(w.cooldown / dt) + 1;
-      const rise = foundryOn(state, 'foundry:heavy-barrel') ? state.balance.foundrySim.mgHeatRiseMul : 1; // 개량 공방 냉각 총열
+      const rise = (foundryOn(state, 'foundry:heavy-barrel') ? state.balance.foundrySim.mgHeatRiseMul : 1) * (w.heatRiseMul ?? 1); // 개량 공방 냉각 총열 × 사격 방식
       s.heat = firing ? Math.min(1, s.heat + (dt * rise) / w.heatTime) : Math.max(0, s.heat - (dt * 2) / w.heatTime);
     }
   }

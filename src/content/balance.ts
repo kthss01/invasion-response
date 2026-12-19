@@ -3,7 +3,7 @@
 // "[보충]" 표시는 기획 초안에 없어 Claude Code 가 잠정으로 정한 값이다 (docs/worklogs/2026-12-18-claude-dev.md 3절).
 // 수치만 수정해서 HP, 속도, 공격 주기, 생성 시간표, 레벨 요구 XP 등을 조정할 수 있어야 한다.
 // 분대 수치(squad·classes·squadWeapons·weaponTiers·abilities)는 분대 설계(docs/design/02-squad-system.md)의 [잠정] 값이다.
-import type { ClassId, MissionKind, WeaponTier } from '../squad/contract';
+import type { ClassId, FireMode, GunId, MissionKind, WeaponTier } from '../squad/contract';
 
 export type EnemyKind = 'chaser' | 'runner' | 'brute';
 /**
@@ -44,7 +44,30 @@ export interface RangedStats extends EnemyStats {
   shotRange: number; // 탄 최대 이동 거리
 }
 
-/** 병과 주무기 종류 */
+/**
+ * 사격 방식 보정 (결정 38, 분대 설계 12.5) [잠정]. 총의 기본 방식이 기준(보정 없음)이고, 다른 방식은 그 총 수치에 곱하거나 덮어쓴다.
+ * 시간당 화력은 크게 다르지 않게, 장단점(퍼짐·피해·연사·탄 소모·관통)은 분명하게.
+ */
+export interface FireModeMods {
+  damageMul?: number;
+  /** 발사(묶음) 간격 배율 */
+  cooldownMul?: number;
+  spreadMul?: number;
+  rangeMul?: number;
+  /** 관통 가산 (음수면 감소, 0 아래로는 내려가지 않는다) */
+  pierce?: number;
+  /** 덮어쓰기 */
+  burst?: number;
+  burstInterval?: number;
+  pellets?: number;
+  cone?: number;
+  burstSpreadStep?: number;
+  heatRiseMul?: number;
+  /** 조준 시간 덮어쓰기 (0 이면 조준 없음) */
+  aimTime?: number;
+}
+
+/** 병과 주무기 종류 (표시·탄 종류. 총기 GunId 는 계열에 따라 이 넷 중 하나로 그려진다) */
 export type SquadWeaponKind = 'rifle' | 'shotgun' | 'mg' | 'sniperRifle';
 
 /**
@@ -77,6 +100,16 @@ export interface SquadWeaponStats {
   reloadTime: number;
   /** 한 발씩 장전 (산탄총): 장전 도중 표적이 있으면 들어간 만큼 바로 쏜다 */
   reloadPerRound: boolean;
+  /** 이동 중 퍼짐 배율 (분대 설계 12.3, 없으면 1). 돌격소총 기준 1, 카빈 작음, 저격·중기관총 큼 [잠정] */
+  moveSpreadMul?: number;
+  /** 거치 사격 (중기관총, 12.3): 멈춘 지 delay 초 뒤부터 퍼짐·피해 배율 [잠정] */
+  brace?: { delay: number; spreadMul: number; damageMul: number };
+  /** 조준 사격 (저격총 조준, 12.5): 새 표적을 고르면 이만큼(초) 조준한 뒤 쏜다 */
+  aimTime?: number;
+  /** 점사 반동 (12.5 전투소총 3점사): 묶음 안 n번째 탄(0부터) 퍼짐 × (1 + n × 이 값) */
+  burstSpreadStep?: number;
+  /** 가열 속도 배율 (12.5 짧은 점사는 가열이 거의 없다, 없으면 1) */
+  heatRiseMul?: number;
 }
 
 /** 병과 전투 수치. 체력·기동력·의지·방어는 대원 기록(DeployedSoldier)의 개인 능력치를 쓴다. */
@@ -195,6 +228,10 @@ export const BALANCE = {
      */
     bossPriority: true,
     bossCloseThreatRadius: 90,
+    /** 표적 우선순위 (결정 39, 12.6) [잠정]: 표적을 다시 고르는 간격(초), 밀집 지역 판정 반경과 후보 수(가까운 순) */
+    retargetInterval: 0.25,
+    clusterRadius: 70,
+    clusterCandidates: 24,
     /** 돌파 사격(closeDamageMul)이 적용되는 사수-적 거리 */
     closeFireRadius: 150,
     /** 탄약 분배가 닿는 반경 */
@@ -215,11 +252,49 @@ export const BALANCE = {
     rifle: { cooldown: 1.0, burst: 3, burstInterval: 0.09, damage: 7, range: 400, speed: 680, radius: 4, spread: 0.14, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.6, reloadPerRound: false },
     // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프, 6발·한 발씩 0.4초 — 근접 전탄 시 초당 약 35
     shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 6, range: 240, speed: 560, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 6, reloadTime: 0.4, reloadPerRound: true },
-    // 기관총: 끊김 없는 연사, 퍼짐 넓음(±14°), 3초 연사하면 퍼짐 1.8배, 100발·장전 3.5초(가열 초기화) — 초당 약 29
-    mg: { cooldown: 0.14, burst: 1, burstInterval: 0, damage: 5, range: 360, speed: 720, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 1.8, magazine: 100, reloadTime: 3.5, reloadPerRound: false },
-    // 저격총: 느린 반자동, 퍼짐 매우 좁음(±2°), 관통 2, 5발·장전 2.2초 — 초당 약 33
-    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 55, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 2, heatTime: 0, heatSpreadMul: 1, magazine: 5, reloadTime: 2.2, reloadPerRound: false },
-  } as Record<SquadWeaponKind, SquadWeaponStats>,
+    // 기관총 = 경기관총(결정 35, 12.3): 끊김 없는 연사, 퍼짐 넓음(±14°), 3초 연사하면 퍼짐 1.8배, 탄 70·장전 2.5초(가열 초기화),
+    // 이동 중 퍼짐 증가 없음 — 장전 포함 초당 약 28 (예전 100발·3.5초와 같은 수준)
+    mg: { cooldown: 0.14, burst: 1, burstInterval: 0, damage: 5, range: 360, speed: 720, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 1.8, magazine: 70, reloadTime: 2.5, reloadPerRound: false },
+    // 저격총: 느린 반자동, 퍼짐 매우 좁음(±2°), 관통 2, 5발·장전 2.2초 — 초당 약 33. 기본 방식(조준 사격)은 새 표적에 0.3초 조준, 이동 중 퍼짐 ×1.4
+    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 55, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 2, heatTime: 0, heatSpreadMul: 1, magazine: 5, reloadTime: 2.2, reloadPerRound: false, aimTime: 0.3, moveSpreadMul: 1.4 },
+    // ── 계열 기본이 아닌 총 (결정 35, 12.3) [잠정]. 기본 총(돌격소총·펌프 산탄총·경기관총·저격총)은 위 계열 키를 쓴다 ──
+    // 전투소총: 반자동, 한 발 피해 높음, 퍼짐 작음, 탄창 20 — 장전 포함 초당 약 18.5
+    battleRifle: { cooldown: 0.72, burst: 1, burstInterval: 0, damage: 15, range: 440, speed: 760, radius: 4, spread: 0.07, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 20, reloadTime: 1.8, reloadPerRound: false, moveSpreadMul: 1.15 },
+    // 카빈: 짧은 사거리, 빠른 연사, 장전 빠름, 이동 중 퍼짐 작음 — 초당 약 19.4
+    carbine: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 4.6, range: 300, speed: 660, radius: 3, spread: 0.16, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.1, reloadPerRound: false, moveSpreadMul: 0.7 },
+    // 자동 산탄총: 연사 빠름, 산탄 5알, 탄창 8, 장전 2.6초(탄창식) — 근접 전탄 시 장전 포함 초당 약 39
+    autoShotgun: { cooldown: 0.32, burst: 1, burstInterval: 0, damage: 5, range: 220, speed: 560, radius: 3, spread: 0.2, pellets: 5, cone: 0.5, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 8, reloadTime: 2.6, reloadPerRound: false },
+    // 지정사수 소총: 반자동 연사, 피해 중간, 사거리 김, 관통 없음, 10발 — 초당 약 32
+    dmr: { cooldown: 0.45, burst: 1, burstInterval: 0, damage: 21, range: 700, speed: 1150, radius: 4, spread: 0.05, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 10, reloadTime: 2.0, reloadPerRound: false, moveSpreadMul: 1.25 },
+    // 중기관총: 탄 150, 장전 4.5초, 멈춘 지 0.5초 뒤 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼, 가열 큼 — 초당 약 29 (거치 35)
+    hmg: { cooldown: 0.13, burst: 1, burstInterval: 0, damage: 4.6, range: 380, speed: 740, radius: 3, spread: 0.28, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 2.2, magazine: 150, reloadTime: 4.5, reloadPerRound: false, moveSpreadMul: 1.6, brace: { delay: 0.5, spreadMul: 0.5, damageMul: 1.2 } },
+  } as Record<SquadWeaponKind, SquadWeaponStats> & Partial<Record<GunId, SquadWeaponStats>>,
+  /**
+   * 사격 방식 보정 (결정 38, 분대 설계 12.5) [잠정]. 총마다 기본 방식은 보정 없음(위 수치 그대로)이고, 여기에는 다른 방식만 적는다.
+   * 장전 포함 시간당 화력(전탄 명중 기준)은 기본 방식의 ±15% 안에 둔다.
+   */
+  gunModes: {
+    // 돌격소총 (기본 3점사: 초당 약 18). 단발: 정확·탄 절약. 연발: 퍼짐 ×1.6, 연사 ×1.5, 장전 잦음
+    assaultRifle: {
+      single: { burst: 1, burstInterval: 0, cooldownMul: 0.45, damageMul: 1.3, spreadMul: 0.5 },
+      auto: { burst: 1, burstInterval: 0, cooldownMul: 0.22, damageMul: 0.8, spreadMul: 1.6 },
+    },
+    // 전투소총 (기본 단발). 3점사: 반동으로 둘째·셋째 탄 퍼짐 증가
+    battleRifle: { burst: { burst: 3, burstInterval: 0.1, cooldownMul: 2.22, damageMul: 0.8, burstSpreadStep: 0.6 } },
+    // 카빈 (기본 연발). 단발: 퍼짐 절반, 연사 절반
+    carbine: { single: { cooldownMul: 2, damageMul: 1.7, spreadMul: 0.5 } },
+    // 펌프 산탄총 (기본 산탄). 슬러그: 한 발 고피해·좁은 퍼짐·사거리 +40%·관통 1
+    pumpShotgun: { slug: { pellets: 1, cone: 0, damageMul: 5.8, spreadMul: 0.25, rangeMul: 1.4, pierce: 1 } },
+    // 자동 산탄총 (기본 연발). 단발: 연사 느림·퍼짐 좁음·한 발 피해 높음 (탄창이 덜 빨리 빈다)
+    autoShotgun: { single: { cooldownMul: 1.9, damageMul: 1.3, spreadMul: 0.7, cone: 0.4 } },
+    // 저격총 (기본 조준 사격). 속사: 연사 ×1.6, 퍼짐 ×2, 관통 −1, 조준 없음
+    sniperRifle: { rapid: { cooldownMul: 0.625, damageMul: 0.65, spreadMul: 2, pierce: -1, aimTime: 0 } },
+    // 지정사수 소총 (기본 속사). 단발: 퍼짐 거의 없음, 연사 느림
+    dmr: { single: { cooldownMul: 1.667, damageMul: 1.55, spreadMul: 0.15 } },
+    // 경·중기관총 (기본 지속 사격). 짧은 점사: 5발 묶음, 가열 거의 없음, 연사 효율 낮음(약 80%)
+    lmg: { shortBurst: { burst: 5, burstInterval: 0.14, cooldownMul: 7.14, damageMul: 1.1, heatRiseMul: 0.15 } },
+    hmg: { shortBurst: { burst: 5, burstInterval: 0.13, cooldownMul: 7.7, damageMul: 1.2, heatRiseMul: 0.15 } },
+  } as Partial<Record<GunId, Partial<Record<FireMode, FireModeMods>>>>,
   /** 무기 단계 배율 (재래식 → 레이저 → 펄스) */
   weaponTiers: {
     conventional: { damageMul: 1, cooldownMul: 1, speedMul: 1 },
@@ -394,6 +469,10 @@ export const BALANCE = {
     checkEveryTicks: 6,
     /** 돌입: 연사 속도 +40%, 이동 +15% */
     closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15 },
+    /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운 덮어쓰기와 돌입 중 이동 가산 */
+    dash: { closeQuartersCooldown: 8, speedBonus: 0.15 },
+    /** 돌격 능력의 소총 계열 효과 (07 개정 2) [잠정]: 대구경 산탄 → 한 발 피해 ×, 넓은 살포 → 관통 + */
+    rifleFamily: { buckshotDamageMul: 1.15, wideSpreadPierce: 1 },
     /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
     spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
     /** 일제 포격: durationSec 동안 rockets 발 */
@@ -442,10 +521,10 @@ export const BALANCE = {
   abilities: {
     assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },
-    assault_dash: { speedBonus: 0.08 }, // 개인 기동력 +8%
+    assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
     assault_tough: { maxHp: 25 },
-    assault_buckshot: { pellets: 2 },
-    assault_wide_spread: { coneMul: 1.4 },
+    assault_buckshot: { pellets: 2 }, // 산탄총만. 소총 계열은 한 발 피해 +15% (abilityFx.rifleFamily, squad.ts)
+    assault_wide_spread: { coneMul: 1.4 }, // 산탄총만. 소총 계열은 관통 +1
     assault_plating: { damageReduction: 0.15 },
     assault_frenzy: { cooldownMul: 0.8 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
@@ -457,11 +536,11 @@ export const BALANCE = {
     sniper_quick_hands: { reloadMul: 0.75 },
     support_ammo_share: { ammoShare: 1 },
     heavy_bulwark: { maxHp: 20, damageReduction: 0.1 },
-    heavy_braced: { spreadMul: 0.6 },
+    heavy_braced: { spreadMul: 0.6 }, // 기관총 퍼짐 ×0.6, 중기관총 거치 대기 0초 (weapons.ts)
     sniper_pierce: { pierce: 1 },
     sniper_swift_reload: { killReload: 0.5 },
     sniper_far_sight: { rangeMul: 1.2 },
-    sniper_steady_hand: { aim: 10 },
+    sniper_steady_hand: { aim: 10 }, // 이동 중 퍼짐 증가 없음 (weapons.ts aimSpread)
     sniper_priority: { eliteDamageMul: 1.5 },
     sniper_twin_shot: { shots: 1 },
     support_field_care: { healMul: 1.5 },

@@ -71,13 +71,20 @@ describe('장전 능력·장비', () => {
       soldier({ id: 'b', classId: 'heavy', abilities: ['heavy_ammo_belt'] }),
     ]);
     expect(s.squad[0].magazine).toBe(45);
-    expect(s.squad[1].magazine).toBe(120);
-    expect(s.squad[1].ammo).toBe(120);
+    const belt = Math.round(BALANCE.squadWeapons.mg.magazine * 1.2); // 경기관총 탄 70 (결정 35) × 1.2
+    expect(s.squad[1].magazine).toBe(belt);
+    expect(s.squad[1].ammo).toBe(belt);
   });
 
-  it('전력 질주는 개인 기동력 +8% (분대 속도는 가장 느린 대원 기준)', () => {
-    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', classId: 'assault', abilities: ['assault_dash'], mobility: 200 })]);
-    expect(s.squad[0].mobility).toBeCloseTo(216, 6);
+  it('전력 질주 (07 개정 2): 개인 기동력은 그대로, 돌입 쿨다운 12 → 8초', () => {
+    const s = squadRun(quietBalance(noFire), [
+      soldier({ id: 'a', classId: 'assault', abilities: ['assault_close_quarters', 'assault_dash'], mobility: 200 }),
+      soldier({ id: 'b', classId: 'assault', abilities: ['assault_close_quarters'], mobility: 200 }),
+    ]);
+    expect(s.squad[0].mobility).toBe(200);
+    const cq = (i: number) => s.squad[i].abilityStates.find((a) => a.id === 'assault_close_quarters')!;
+    expect(cq(0).cooldownMax).toBe(BALANCE.abilityFx.dash.closeQuartersCooldown);
+    expect(cq(1).cooldownMax).toBe(12);
   });
 
   it('돌파 사격은 반경 150 안 적에게만 피해 +20%', () => {
@@ -115,7 +122,8 @@ describe('보스 우선 조준 (squad.bossPriority) [잠정]', () => {
     boss.y = m.y;
     boss.hp = boss.maxHp = 1e6;
     const crowd = addEnemy(s, 'chaser', m.x, m.y + crowdDist);
-    crowd.hp = crowd.maxHp = 1e6;
+    crowd.hp = 1e6;
+    crowd.maxHp = 1e5; // 단단한 적 우선(중화기병)이 보스를 더 단단하게 보도록 (최대 체력 비교, 12.6)
     run(s, 1);
     return [boss.hp < 1e6, crowd.hp < 1e6];
   };
@@ -129,11 +137,13 @@ describe('보스 우선 조준 (squad.bossPriority) [잠정]', () => {
     expect(shoot('assault', BALANCE.squad.bossCloseThreatRadius - 30)[1]).toBe(true);
   });
 
-  it('중화기병은 근접 위협이 있어도 보스를 우선한다', () => {
-    expect(shoot('heavy', BALANCE.squad.bossCloseThreatRadius - 30)).toEqual([true, false]);
+  it('중화기병(단단한 적 우선)은 반경 밖 군중보다 보스를 쏘지만, 근접 위협은 안전 규칙으로 먼저 쏜다 (12.6)', () => {
+    expect(shoot('heavy', BALANCE.squad.bossCloseThreatRadius + 40)).toEqual([true, false]);
+    expect(shoot('heavy', BALANCE.squad.bossCloseThreatRadius - 30)).toEqual([false, true]);
   });
 
-  it('끄면 가장 가까운 적을 쏜다', () => {
-    expect(shoot('heavy', BALANCE.squad.bossCloseThreatRadius + 40, false)).toEqual([false, true]);
+  it('끄면 가장 가까운 적 우선순위(신병)는 가장 가까운 적을 쏜다 (단단한 적 우선은 우선순위대로 보스)', () => {
+    expect(shoot('rookie', BALANCE.squad.bossCloseThreatRadius + 40, false)).toEqual([false, true]);
+    expect(shoot('heavy', BALANCE.squad.bossCloseThreatRadius + 40, false)).toEqual([true, false]);
   });
 });

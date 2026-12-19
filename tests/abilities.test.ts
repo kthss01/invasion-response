@@ -254,7 +254,7 @@ describe('저격병', () => {
         const e = addEnemy(s, 'chaser', m.x + dx, m.y + dy);
         e.hp = e.maxHp = 1;
       }
-      run(s, 0.9);
+      run(s, 1.3); // 첫 발은 조준 사격 0.3초 뒤 (12.5). 다음 일반 사격(0.3 + 1.2초) 전까지
       return s.kills;
     };
     expect(killsWith([])).toBe(1);

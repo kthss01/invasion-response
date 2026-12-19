@@ -7,6 +7,7 @@ import { findAbility, hudAbilities } from '../content/classes';
 import type { SoldierMods } from '../content/balance';
 import { distSq } from '../core/math';
 import type { AbilityHudState } from '../squad/contract';
+import { gunModeStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
 
 const SCRATCH: Enemy[] = [];
@@ -40,6 +41,8 @@ export function createAbilityStates(state: RunState, abilities: readonly string[
     let max = t.kind === 'cooldown' ? t.cooldownSec : 0;
     if (a.id === 'heavy_rocket_launcher') max = state.balance.classKits.rocket.interval * (abilities.includes('heavy_firestorm') ? state.balance.abilityFx.firestorm.cooldownMul : 1);
     if (a.id === 'support_medic_kit') max = state.balance.classKits.heal.interval * mods.healIntervalMul;
+    // 전력 질주 (07 개정 2): 돌입 쿨다운 12 → 8초
+    if (a.id === 'assault_close_quarters' && abilities.includes('assault_dash')) max = state.balance.abilityFx.dash.closeQuartersCooldown;
     const out: AbilityHudState = { id: a.id, cooldownLeft: 0, cooldownMax: max, activeLeft: 0 };
     if (t.kind === 'perMission') out.usesLeft = t.uses;
     if (a.id === 'assault_spearhead') out.stacks = 0;
@@ -137,12 +140,12 @@ export function abilityCooldownMul(state: RunState, s: Soldier): number {
   return 1 / rate;
 }
 
-/** 대원 개인 기동력 배율: 돌입(+15%), 선봉 가득(+10%) */
+/** 대원 개인 기동력 배율: 돌입(+15%, 전력 질주면 +15% 더), 선봉 가득(+10%) */
 export function abilityMobilityMul(state: RunState, s: Soldier): number {
   const fx = state.balance.abilityFx;
   let mul = 1;
   const cq = abilityState(s, 'assault_close_quarters');
-  if (cq && cq.activeLeft > 0) mul += fx.closeQuarters.speedBonus;
+  if (cq && cq.activeLeft > 0) mul += fx.closeQuarters.speedBonus + (hasAbility(s, 'assault_dash') ? fx.dash.speedBonus : 0);
   const spear = abilityState(s, 'assault_spearhead');
   if (spear && spear.activeLeft > 0 && (spear.stacks ?? 0) >= fx.spearhead.maxStacks) mul += fx.spearhead.fullSpeedBonus;
   return mul;
@@ -231,7 +234,7 @@ export function squadHpFrac(state: RunState): number {
 
 /** 대원 사거리 (주무기) */
 export function weaponRange(state: RunState, s: Soldier): number {
-  return state.balance.squadWeapons[s.weapon].range * s.mods.rangeMul;
+  return gunModeStats(state.balance, s.gun, s.fireMode).range * s.mods.rangeMul;
 }
 
 function countEnemies(state: RunState, x: number, y: number, r: number, filter?: (e: Enemy) => boolean): number {

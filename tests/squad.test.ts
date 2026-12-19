@@ -142,7 +142,7 @@ describe('병과 무기와 조준', () => {
     const line = [120, 180, 240, 300].map((x) => addEnemy(s, 'chaser', x, 0));
     for (const e of line) e.hp = e.maxHp = 1e9;
     step(s);
-    run(s, 0.5);
+    run(s, 0.9); // 조준 사격(기본 방식) 0.3초 조준 뒤 발사 (12.5)
     const hit = line.filter((e) => e.hp < 1e9).length;
     expect(hit).toBe(1 + BALANCE.squadWeapons.sniperRifle.pierce);
   });

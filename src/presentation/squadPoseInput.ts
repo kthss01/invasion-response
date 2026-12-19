@@ -2,6 +2,7 @@
 // 탄창·장전 표시값도 여기서 읽는다(readAmmo).
 import { WEAPON_MAGAZINES } from '../content/classes';
 import type { RunState, Soldier } from '../simulation/state';
+import { weaponRange } from '../simulation/weapons';
 import { POSE, type PoseInput } from './squadPose';
 import type { SoldierDrawState } from './squadView';
 
@@ -28,8 +29,7 @@ export function readAmmo(s: Soldier): AmmoView | null {
 
 /** 대원 무기 사거리 (시뮬레이션 weaponRange 와 같은 식) */
 function rangeOf(state: RunState, s: Soldier): number {
-  const w = state.balance.squadWeapons[s.weapon];
-  return (w ? w.range : 0) * s.mods.rangeMul;
+  return weaponRange(state, s); // 총기·사격 방식 반영 (결정 35·38)
 }
 
 /**

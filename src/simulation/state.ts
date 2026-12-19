@@ -13,7 +13,7 @@ import {
 import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
-import type { AbilityHudState, ClassId, Loadout, RankIndex, RunLaunch, WeaponTier } from '../squad/contract';
+import type { AbilityHudState, ClassId, FireMode, GunId, Loadout, RankIndex, RunLaunch, TargetPriority, WeaponTier } from '../squad/contract';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createSoldier, findCommandLeader, syncAnchor } from './squad';
@@ -80,7 +80,23 @@ export interface Soldier {
   carrying: number;
   /** 이 대원을 업은 대원 index, 없으면 -1 */
   carriedBy: number;
+  /** 표시·탄 종류 (총기 계열: 소총·산탄총·기관총·저격총) */
   weapon: SquadWeaponKind;
+  /** 든 총기 (결정 35)와 사격 방식 (결정 38). 수치는 weapons.ts soldierWeapon 이 합친다 */
+  gun: GunId;
+  fireMode: FireMode;
+  /** 표적 우선순위 (결정 39, 12.6) */
+  targetPriority: TargetPriority;
+  /** 지금 겨누는 적 id (-1 = 없음)와 다시 고르기까지 남은 시간(초) */
+  targetId: number;
+  retargetLeft: number;
+  /** 조준 사격: 조준 중인 적 id 와 남은 조준 시간(초) */
+  aimTargetId: number;
+  aimLeft: number;
+  /** 멈춰 선 시간(초): 이번 틱에 움직였으면 0 (이동 중 퍼짐·거치 사격) */
+  stillTime: number;
+  lastX: number;
+  lastY: number;
   tier: WeaponTier;
   mods: SoldierMods;
   fireTimer: number; // 다음 주무기 발사까지 남은 시간

@@ -158,7 +158,8 @@ describe('저격병의 지휘 개체 우선 조준 (사용자 결정 2026-12-18�
     const t = obj.target;
     for (const e of s.enemies) if (e !== t) e.alive = false;
     placeSquad(s, t.x + dist, t.y);
-    const escort = createEnemy(s, 'brute', s.player.x + 60, s.player.y);
+    // 호위는 근접 위협 반경(90) 밖: 안이면 안전 규칙(12.6)으로 호위를 먼저 쏜다
+    const escort = createEnemy(s, 'brute', s.player.x + 120, s.player.y);
     escort.speed = 0;
     escort.hp = escort.maxHp = 1e9;
     s.squad[0].fireTimer = 0;
