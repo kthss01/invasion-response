@@ -37,6 +37,8 @@ export interface AudioEventLike {
   readonly source?: string;
   /** 기관총 예광탄 발 (결정 44) */
   readonly tracer?: boolean;
+  /** 공중전 부스트 켜짐·꺼짐 (결정 42) */
+  readonly on?: boolean;
   /** 능력 발동 이벤트의 능력 ID (결정 31) */
   readonly abilityId?: string;
   /** 소형 장비 사용 이벤트의 장비 ID (결정 36) */

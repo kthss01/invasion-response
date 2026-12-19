@@ -763,6 +763,31 @@ describe('공중전 모선 구조 (결정 41, 0d8d988)', () => {
     expect(started).toBeGreaterThanOrEqual(2);
   });
 
+  it('회피 기동은 휙, 부스트는 점화음 + 누르는 동안 연소 반복음 (결정 42)', () => {
+    const d = new AirAudioDirector();
+    expect(d.update(airView({ events: [{ type: 'roll', x: 0, y: 0 }] })).sounds.map((x) => x.id)).toEqual(['air_roll']);
+    const on = d.update(airView({ events: [{ type: 'boost', on: true }], craft: [{ x: 0, y: 0, boosting: true }] })).sounds;
+    expect(on.map((x) => x.id)).toEqual(['boost_ignite', 'boost_burn']);
+    expect(on[1].sustain).toBe('air:boost');
+    const off = d.update(airView({ events: [{ type: 'boost', on: false }], craft: [{ x: 0, y: 0, boosting: false }] })).sounds;
+    expect(off).toEqual([]);
+    expect(d.update(airView({ craft: [{ x: 0, y: 0, boosting: true, alive: false }] })).sounds).toEqual([]);
+    for (const t of ['roll', 'boost']) expect(AIR_HANDLED_EVENTS).toContain(t);
+  });
+
+  it('부스트 연소음은 갱신이 끊기면 꼬리(boost_off)를 남기고 멈춘다', async () => {
+    const { engine, ctx } = await makeEngine();
+    ctx.currentTime = 0;
+    engine.beginFrame();
+    expect(engine.sustain('air:boost', 'boost_burn')).toBe(true);
+    const before = ctx.sources.length;
+    ctx.currentTime = 1;
+    engine.beginFrame();
+    expect(engine.loopCount).toBe(0);
+    expect(ctx.sources.length).toBe(before + 1);
+    expect(SOUNDS.boost_burn.tail).toBe('boost_off');
+  });
+
   it('모선이 처음부터 있어도 교전·격화는 공중전 곡(단계로 강도), 최후 단계만 보스 곡', () => {
     const d = new AirAudioDirector();
     const engage = d.update(airView({ stage: 'engage', boss: {} }));

@@ -9,7 +9,7 @@ export interface AirView {
   readonly phase: string;
   readonly time?: number;
   /** 첫 기체 위치를 듣는 위치로 쓴다 */
-  readonly craft?: readonly { readonly x: number; readonly y: number }[];
+  readonly craft?: readonly { readonly x: number; readonly y: number; readonly boosting?: boolean; readonly alive?: boolean }[];
   readonly escorts?: { readonly length: number };
   readonly boss?: object | null;
   /** 위협 단계 (결정 41): engage → escalate → final. 예전 추격 단계(approach·breach·intercept)도 받는다 */
@@ -50,6 +50,7 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   bossPhase: 'elite_summon',
   bossEscaping: 'swarm_warning',
   bossDestroyed: 'boss_death',
+  roll: 'air_roll',
   hangarOpen: 'hangar_open',
   turretFire: 'turret_fire',
   shieldDeployed: 'shield_deploy',
@@ -69,6 +70,7 @@ export const AIR_HANDLED_EVENTS: readonly string[] = [
   'bossFire',
   'explosion',
   'hangarLaunch',
+  'boost',
 ];
 
 /** 폭발 원인별: 펄스 착탄은 작게, 기뢰·충돌은 크게, 보스 격추는 bossDestroyed 가 내므로 생략 */
@@ -127,6 +129,10 @@ export class AirAudioDirector {
           if (id) out.push({ id, ...pan(ev.x) });
           break;
         }
+        case 'boost':
+          // 켜질 때 점화음. 꺼짐은 연소 반복음이 갱신 없이 끝나며 꼬리(boost_off)를 남긴다
+          if (ev.on) out.push({ id: 'boost_ignite' });
+          break;
         case 'hangarLaunch':
           out.push({ id: 'hangar_launch', rate: LAUNCH_RATE[ev.kind ?? ''] ?? 1, ...pan(ev.x) });
           break;
@@ -145,6 +151,9 @@ export class AirAudioDirector {
     this.lastPhase = run.phase;
 
     if (run.phase === 'ended') return { sounds: out, music: null, intensity: 0 };
+    // 부스트 중인 동안 연소음을 이어 낸다 (매 프레임 갱신, 멈추면 엔진이 꼬리를 남기고 끈다)
+    const lead = run.craft?.[0];
+    if (lead?.boosting && lead.alive !== false) out.push({ id: 'boost_burn', sustain: 'air:boost' });
     const stage = run.stage ?? '';
     const mothership = MOTHERSHIP_STAGES.has(stage);
     // 모선 구조: 교전·격화는 공중전 곡(단계로 강도), 최후 단계만 보스 곡. 예전 구조: 보스가 나오면 보스 곡

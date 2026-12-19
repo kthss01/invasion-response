@@ -2,7 +2,7 @@
 // 원작 효과음을 흉내 내지 않는다: 일반적인 합성 기법(잡음 폭발, 주파수 미끄러짐, 종소리 배음)만 쓴다.
 // 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
 import type { VoicePolicy } from './limiter';
-import { bell, echo, noise, saturator, tone } from './synth';
+import { bell, echo, noise, noiseBuffer, saturator, tone } from './synth';
 import { bigDrum, blip, brass, drone, pad, reverb, stab, timpani } from './instruments';
 
 type Ctx = BaseAudioContext;
@@ -19,8 +19,10 @@ export interface SoundDef {
   policy: VoicePolicy;
   /** 미리 구울 변형 수 (같은 소리 반복 시 귀 피로 감소) */
   variants?: number;
-  /** true 면 반복 재생용 버퍼 (기관총 연사) */
+  /** true 면 반복 재생용 버퍼 (부스트 연소음 등, 엔진 sustain) */
   loop?: boolean;
+  /** 반복음이 갱신 없이 끝날 때 남길 꼬리 소리 ID (없으면 꼬리 없음) */
+  tail?: string;
   /** v = 변형 번호. out 은 t=0 부터 그린다 */
   render: (c: Ctx, out: AudioNode, v: number) => void;
 }
@@ -163,6 +165,41 @@ function mgShot(tier: Tier): SoundDef {
   };
 }
 
+/**
+ * 부스트 연소 반복 버퍼: 포락 없이 고른 크기로 굽는다.
+ * 잡음은 1초 버퍼를 반복하므로 이음매가 거의 들리지 않고, 음은 dur 안에 정수 주기(50·75Hz × 1.2초)라 위상이 맞는다.
+ */
+function boostBurn(c: Ctx, out: AudioNode, dur: number): void {
+  const src = c.createBufferSource();
+  src.buffer = noiseBuffer(c);
+  src.loop = true;
+  const low = c.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.value = 600;
+  const lowG = c.createGain();
+  lowG.gain.value = 0.3;
+  const band = c.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.value = 1800;
+  band.Q.value = 0.7;
+  const bandG = c.createGain();
+  bandG.gain.value = 0.08;
+  src.connect(low).connect(lowG).connect(out);
+  src.connect(band).connect(bandG).connect(out);
+  src.start(0);
+  src.stop(dur);
+  for (const [type, f, gain] of [['sawtooth', 50, 0.05], ['sine', 75, 0.12]] as const) {
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.value = f;
+    const g = c.createGain();
+    g.gain.value = gain;
+    o.connect(g).connect(out);
+    o.start(0);
+    o.stop(dur);
+  }
+}
+
 /** 사격 소리 ID 접두어별 무기 */
 export const WEAPON_SOUND = {
   rifle: 'fire_rifle',
@@ -187,7 +224,7 @@ export const SOUNDS = {
   fire_mg_conventional: mgShot('conventional'),
   fire_mg_laser: mgShot('laser'),
   fire_mg_pulse: mgShot('pulse'),
-  /** 반복음(sustain)이 끊길 때 남는 꼬리 (엔진 반복음 공용) */
+  /** 연사가 끊길 때 남는 꼬리 (예전 기관총 반복음용, 지금은 쓰지 않는다) */
   mg_tail: {
     bus: 'sfx',
     dur: 0.4,
@@ -1244,6 +1281,50 @@ export const SOUNDS = {
 
   // ─── 화면(지휘 단말기) ───
   // 모선 (결정 41, 공중전 0d8d988)
+  // 조종 (결정 42, 공중전 51423f0)
+  /** 회피 기동: 짧은 휙 (바람이 높게 쓸고 지나간다). 재사용 2.6초라 자주 나므로 작고 짧게 */
+  air_roll: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.4,
+    variants: 2,
+    policy: { maxVoices: 1, minInterval: 0.2, priority: 2 },
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.32, gain: 0.35, filter: 'bandpass', f: 700 * vp(v), f2: 3200 * vp(v), q: 2.2, attack: 0.05 });
+      noise(c, out, { t: 0.08, dur: 0.24, gain: 0.18, filter: 'bandpass', f: 3000, f2: 900, q: 1.5, attack: 0.04 });
+    },
+  },
+  /** 부스트 점화: 쿵 하고 불붙는 소리 + 위로 쓸리는 바람 */
+  boost_ignite: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.42,
+    policy: { maxVoices: 1, minInterval: 0.15, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { f: 70, f2: 45, dur: 0.25, gain: 0.5, attack: 0.005 });
+      noise(c, out, { dur: 0.5, gain: 0.35, filter: 'lowpass', f: 400, f2: 2200, attack: 0.02 });
+      tone(c, out, { type: 'sawtooth', f: 90, f2: 150, dur: 0.45, gain: 0.06, lp: 900, attack: 0.03 });
+    },
+  },
+  /** 부스트 연소 (Shift 를 누르는 동안 반복): 낮은 웅웅 + 거친 바람. 이음매가 튀지 않게 고른 크기로 굽는다 */
+  boost_burn: {
+    bus: 'sfx',
+    dur: 1.2,
+    gain: 0.22,
+    loop: true,
+    tail: 'boost_off',
+    policy: { maxVoices: 1, minInterval: 0, priority: 1 },
+    render: (c, out) => boostBurn(c, out, 1.2),
+  },
+  /** 부스트 끝: 바람이 잦아든다 */
+  boost_off: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.25,
+    policy: { maxVoices: 1, minInterval: 0.15, priority: 0 },
+    render: (c, out) => noise(c, out, { dur: 0.45, gain: 0.25, filter: 'lowpass', f: 900, f2: 250, attack: 0.005 }),
+  },
+
   /** 출격구 열림: 무거운 걸쇠 + 유압 쉬익 (0.9초 뒤 발진 예고) */
   hangar_open: {
     bus: 'sfx',

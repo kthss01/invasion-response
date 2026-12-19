@@ -3,7 +3,7 @@
 import { DEFAULT_LIMITER, VoiceLimiter, type LimiterOptions } from './limiter';
 import { MusicPlayer, type TrackId } from './music';
 import { BUS_IDS, effectiveGain, loadSettings, saveSettings, type AudioSettings, type BusId, type KeyValueStore } from './settings';
-import { RENDER_ORDER, SOUNDS, type SoundDef, type SoundId } from './sounds';
+import { RENDER_ORDER, SOUNDS, isSoundId, type SoundDef, type SoundId } from './sounds';
 
 export interface PlayOptions {
   /** 좌우 위치 -1~1 */
@@ -53,6 +53,8 @@ interface LoopVoice {
   gain: GainNode;
   /** 이 시각까지 갱신이 없으면 멈춘다 */
   until: number;
+  /** 갱신이 끊겨 멈출 때 남길 꼬리 */
+  tail: SoundId | null;
 }
 
 /** 반복음은 마지막 갱신 뒤 이 시간 안에 다시 갱신되지 않으면 꼬리를 남기고 멈춘다 */
@@ -303,7 +305,7 @@ export class AudioEngine {
     this.route(c, g, def.bus, opts.pan);
     // 반복 시작 위치를 흔들어 여러 대원이 같은 박자로 겹치지 않게 한다
     src.start(now, Math.random() * def.dur);
-    this.loops.set(key, { src, gain: g, until: now + LOOP_HOLD });
+    this.loops.set(key, { src, gain: g, until: now + LOOP_HOLD, tail: def.tail && isSoundId(def.tail) ? def.tail : null });
     return true;
   }
 
@@ -314,7 +316,7 @@ export class AudioEngine {
     const now = c.currentTime;
     lv.gain.gain.setTargetAtTime(0, now, 0.02);
     lv.src.stop(now + 0.1);
-    if (tail) this.play('mg_tail');
+    if (tail && lv.tail) this.play(lv.tail);
   }
 
   get loopCount(): number {
