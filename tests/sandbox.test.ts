@@ -73,6 +73,16 @@ describe('테스트 모드 설정 정규화', () => {
     expect(s.items).toHaveLength(SANDBOX_ITEM_SLOTS);
   });
 
+  it('사격 방식은 총이 쓸 수 있는 것만, 표적 우선순위는 6종 중 하나 (결정 38·39)', () => {
+    const a = normalizeSoldier({ classId: 'heavy', rank: 2, gun: 'hmg', fireMode: 'shortBurst', targetPriority: 'cluster' });
+    expect([a.fireMode, a.targetPriority]).toEqual(['shortBurst', 'cluster']);
+    const b = normalizeSoldier({ classId: 'heavy', rank: 2, gun: 'hmg', fireMode: 'aimed', targetPriority: 'nope' });
+    expect([b.fireMode, b.targetPriority]).toEqual(['sustained', 'tough']); // 총 기본 방식, 병과 기본 우선순위
+    const d = toDeployedSoldier(a, 0);
+    expect(d.loadout.fireMode).toBe('shortBurst');
+    expect(d.targetPriority).toBe('cluster');
+  });
+
   it('6명보다 많은 분대는 6명으로 자른다', () => {
     const c = normalizeConfig({ ground: { squad: Array.from({ length: 9 }, () => ({ classId: 'heavy', rank: 2 })) } });
     expect(c.ground.squad).toHaveLength(SANDBOX_SQUAD_MAX);
@@ -94,7 +104,7 @@ describe('테스트 설정 → 런 입력', () => {
   it('출격 대원: 장비·총기·단계가 그대로 들어가고 계급이 높을수록 능력치가 오른다', () => {
     const lo = toDeployedSoldier(normalizeSoldier({ classId: 'heavy', rank: 1, tier: 'pulse', gun: 'hmg', armor: 'armor_alloy', items: ['grenade'] }), 0);
     const hi = toDeployedSoldier(normalizeSoldier({ classId: 'heavy', rank: 7 }), 1);
-    expect(lo.loadout).toEqual({ weaponTier: 'pulse', gun: 'hmg', armor: 'armor_alloy', items: ['grenade'] });
+    expect(lo.loadout).toEqual({ weaponTier: 'pulse', gun: 'hmg', fireMode: 'sustained', armor: 'armor_alloy', items: ['grenade'] });
     expect(hi.aim).toBeGreaterThan(lo.aim);
     expect(hi.maxHp).toBeGreaterThan(lo.maxHp);
     expect(lo.id).not.toBe(hi.id);

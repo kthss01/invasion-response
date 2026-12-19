@@ -7,7 +7,7 @@ import { HULLS, AIR_WEAPONS, AIR_MODULES } from '../../content/aircraft';
 import { CHAPTERS } from '../../content/chapters';
 import { CLASS_NAMES, itemName, RANK_NAMES, WEAPON_TIER_NAMES } from '../../content/content';
 import { findFoundryProject } from '../../content/foundry';
-import { gunsForClass, TIER_ORDER } from '../../content/guns';
+import { FIRE_MODES, findGun, gunsForClass, TARGET_PRIORITIES, TARGET_PRIORITY_IDS, TIER_ORDER } from '../../content/guns';
 import { findItem } from '../../content/items';
 import { findEnemyResearch } from '../../content/research';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../../content/ufos';
@@ -249,7 +249,9 @@ export class SandboxScreen {
     grid.append(
       select('병과', s.classId, SANDBOX_CLASSES.map((id) => [id, CLASS_NAMES[id]] as const), (v) => put(withClass(s, v)), 'classId'),
       select('계급', s.rank, ranks, (v) => put(normalizeSoldier({ ...s, rank: v })), 'rank', s.classId === 'rookie'),
-      select('총기', s.gun, gunsForClass(s.classId).map((g) => [g.id, g.name] as const), (v) => put({ ...s, gun: v }), 'gun'),
+      select('총기', s.gun, gunsForClass(s.classId).map((g) => [g.id, g.name] as const), (v) => put(normalizeSoldier({ ...s, gun: v })), 'gun'),
+      select('사격 방식', s.fireMode, (findGun(s.gun)?.fireModes ?? [s.fireMode]).map((m) => [m, FIRE_MODES[m].name] as const), (v) => put({ ...s, fireMode: v }), 'fireMode'),
+      select('표적', s.targetPriority, TARGET_PRIORITY_IDS.map((t) => [t, TARGET_PRIORITIES[t].name] as const), (v) => put({ ...s, targetPriority: v }), 'targetPriority'),
       select('무기 단계', s.tier, TIER_ORDER.map((t) => [t, WEAPON_TIER_NAMES[t]] as const), (v) => put({ ...s, tier: v }), 'tier'),
       select('방어구', s.armor, armorIds().map((id) => [id, findItem(id)?.name ?? id] as const), (v) => put({ ...s, armor: v }), 'armor'),
     );

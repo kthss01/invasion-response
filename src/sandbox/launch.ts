@@ -51,7 +51,8 @@ export function toDeployedSoldier(s: SandboxSoldierConfig, index: number): Deplo
     rank: s.rank,
     ...soldierStats(s.classId, s.rank),
     abilities: soldierAbilities(s),
-    loadout: { weaponTier: s.tier, gun: s.gun, armor: s.armor, items: s.items.slice() },
+    targetPriority: s.targetPriority,
+    loadout: { weaponTier: s.tier, gun: s.gun, fireMode: s.fireMode, armor: s.armor, items: s.items.slice() },
   };
 }
 
