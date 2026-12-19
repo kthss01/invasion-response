@@ -13,6 +13,8 @@ export interface TitleActions {
   continueCampaign(): void;
   /** 바뀐 설정 전체 (저장·적용은 소유자) */
   changeSettings(settings: TitleSettings): void;
+  /** 테스트 모드 (결정 40). 없으면 메뉴 항목을 눌러도 아무 일도 없다 */
+  openSandbox?(): void;
 }
 
 export class TitleScreen {
@@ -107,7 +109,8 @@ export class TitleScreen {
         else if (id === 'new') {
           if (this.vm.save) this.setPanel('confirmNew');
           else this.actions.newCampaign();
-        } else if (id === 'settings') this.setPanel('settings');
+        } else if (id === 'sandbox') this.actions.openSandbox?.();
+        else if (id === 'settings') this.setPanel('settings');
         else if (id === 'credits') this.setPanel('credits');
       },
       onConfirmNew: () => {

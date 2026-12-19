@@ -1,0 +1,197 @@
+// 테스트 모드(결정 40) E2E: 타이틀 → 테스트 모드 화면 → 지상 런(도구 막대) → 결과 → 다시 → 공중전 런 → 결과.
+// 분리 원칙: 테스트 모드를 쓰기 전후로 캠페인 저장 바이트가 같은지, 캠페인 런에는 도구 막대가 없는지 확인한다.
+// 사용법: node scripts/e2e-sandbox.mjs <E2E 빌드 URL> [스크린샷 폴더]
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const shotDir = process.argv[3];
+if (shotDir) mkdirSync(shotDir, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+}
+const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/sandbox-${n}.png` });
+const wait = (ms) => page.waitForTimeout(ms);
+const ev = (fn, arg) => page.evaluate(fn, arg);
+const sep = url.includes('?') ? '&' : '?';
+const SAVE_KEY = 'survivors-lab:save:campaign';
+const SANDBOX_KEY = 'survivors-lab:sandbox:config';
+const storageDump = () => ev(() => Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])));
+
+// ---------- 0. 캠페인 저장 하나 만들기 (분리 원칙 기준) ----------
+await page.goto(`${url}${sep}campaign`, { waitUntil: 'load' });
+await ev(() => localStorage.clear());
+await page.reload({ waitUntil: 'load' });
+await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
+await page.locator('[data-menu="new"]').click();
+await wait(300);
+await ev(() => window.__sl.app.toTitle());
+await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
+const before = await storageDump();
+check('캠페인 저장 생성', typeof before[SAVE_KEY] === 'string' && before[SAVE_KEY].length > 100);
+
+// ---------- 1. 타이틀 메뉴 ----------
+const menu = await page.locator('.title-screen:not(.hidden) .menu-btn').evaluateAll((bs) => bs.map((b) => b.dataset.menu));
+check('타이틀: 테스트 모드 항목', JSON.stringify(menu) === '["continue","new","sandbox","settings","credits"]', JSON.stringify(menu));
+const sbBtn = page.locator('[data-menu="sandbox"]');
+check('테스트 모드 항목이 캠페인과 구분 표시', (await sbBtn.getAttribute('class')).includes('separate') && /반영되지 않음/.test(await sbBtn.textContent()));
+await shot('0-title');
+await sbBtn.click();
+await page.waitForSelector('.sandbox-screen:not(.hidden)');
+check('테스트 모드 화면 진입', (await ev(() => window.__sl.app.mode)) === 'sandbox');
+check('"결과는 캠페인에 반영되지 않음" 표시', await page.locator('.sbx-head .sbx-badge').isVisible());
+check('타이틀 숨김', (await page.locator('.title-screen:not(.hidden)').count()) === 0);
+
+// ---------- 2. 지상 작전 실험실 편집 ----------
+await page.locator('[data-preset="veterans-threat8"]').click();
+check('프리셋 "후반 분대 위협도 8" → 대원 6명', (await page.locator('.sbx-soldier').count()) === 6);
+check('프리셋 위협도 8', (await page.locator('[data-field="threat"]').inputValue()) === '8');
+const card0 = page.locator('.sbx-soldier[data-soldier="0"]');
+await card0.locator('[data-field="classId"]').selectOption({ label: '저격병' });
+await card0.locator('[data-field="rank"]').selectOption({ label: '7 · 소령' });
+await card0.locator('[data-ability="sniper_swift_reload"]').click();
+check('능력 선택(2택 1)', (await card0.locator('[data-ability="sniper_swift_reload"]').getAttribute('aria-pressed')) === 'true' && (await card0.locator('[data-ability="sniper_pierce"]').getAttribute('aria-pressed')) === 'false');
+check('고정 계급 능력(연쇄 저격) 표시', (await card0.locator('[data-ability="sniper_chain_shot"]').getAttribute('aria-pressed')) === 'true');
+await card0.locator('[data-field="gun"]').selectOption({ label: '지정사수 소총' });
+await card0.locator('[data-field="tier"]').selectOption({ label: '펄스' });
+await card0.locator('[data-field="item0"]').selectOption({ label: '조준경' });
+await page.locator('[data-field="mission"]').selectOption({ label: '추락지 회수' });
+check('추락지 → 비행체 선택 활성', !(await page.locator('[data-field="ufoClass"]').isDisabled()));
+await page.locator('[data-field="ufoClass"]').selectOption({ label: '전투함' });
+await page.locator('[data-field="foundry-foundry:rocket-plus"]').click();
+await page.locator('[data-field="seed"]').fill('4242');
+await page.locator('[data-field="seed"]').dispatchEvent('change');
+let saved = JSON.parse(await ev((k) => localStorage.getItem(k), SANDBOX_KEY));
+check('설정은 테스트 모드 키에 저장', saved.ground.squad[0].classId === 'sniper' && saved.ground.squad[0].gun === 'dmr' && saved.ground.mission === 'crash' && saved.ground.seed === 4242 && saved.ground.foundry.includes('foundry:rocket-plus'), JSON.stringify(saved.ground.squad[0]));
+await shot('1-ground-lab');
+
+// ---------- 3. 지상 런 + 도구 막대 ----------
+await page.locator('[data-action="launch-ground"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run');
+let st = await ev(() => {
+  const s = window.__sl.app.state;
+  // 총기는 출격 입력(launch.squad)으로 확인한다 (시뮬레이션의 총기별 발사 특성 연결은 별도 작업)
+  return { sandbox: s.sandbox, mission: s.launch.mission, squad: s.squad.map((m, i) => [m.classId, m.rank, m.tier, s.launch.squad[i].loadout.gun, m.abilities.length]), mods: s.launch.campaignMods };
+});
+check('테스트 런 시작: 설정대로 분대·작전', st.squad.length === 6 && st.squad[0][0] === 'sniper' && st.squad[0][2] === 'pulse' && st.squad[0][3] === 'dmr' && st.mission.origin === 'crash' && st.mission.ufoClass === 'warship', JSON.stringify(st.squad[0]));
+check('개량 공방 효과 켜짐 (campaignMods.foundry)', JSON.stringify(st.mods?.foundry ?? []).includes('foundry:rocket-plus'));
+check('보조 기능 state.sandbox', st.sandbox && st.sandbox.invincible === false);
+check('도구 막대 표시', await page.locator('.sbx-toolbar').isVisible());
+await page.locator('[data-field="tb-invincible"]').click();
+await page.locator('[data-speed="4"]').click();
+st = await ev(() => ({ inv: window.__sl.app.state.sandbox.invincible, scale: window.__sl.app.sandboxRun.timeScale() }));
+check('도구 막대: 무적·4배속', st.inv === true && st.scale === 4, JSON.stringify(st));
+const t0 = await ev(() => window.__sl.app.state.time);
+await wait(1000);
+const t1 = await ev(() => window.__sl.app.state.time);
+check('4배속: 실제 1초에 시뮬레이션 3초 이상', t1 - t0 > 2.6, `${(t1 - t0).toFixed(2)}초`);
+await page.locator('[data-speed="1"]').click();
+await page.locator('[data-field="tb-spawnPaused"]').click();
+const e0 = await ev(() => window.__sl.app.state.enemies.length);
+await page.locator('[data-spawn-kind="brute"]').click();
+await page.locator('[data-action="tb-elite"]').click();
+await page.locator('[data-spawn="5"]').click();
+await page.locator('[data-spawn-kind="boss"]').click();
+await page.locator('[data-spawn="1"]').click();
+st = await ev(() => ({ n: window.__sl.app.state.enemies.length, elite: window.__sl.app.state.enemies.filter((e) => e.variant === 'elite').length, boss: !!window.__sl.app.state.boss, paused: window.__sl.app.state.sandbox.spawnPaused }));
+check('즉시 생성: 정예 돌격체 5 + 보스', st.n >= e0 + 6 && st.elite >= 5 && st.boss && st.paused, JSON.stringify({ e0, ...st }));
+// 약한 적을 둘러 세워 처치·전리품이 생기게 한다 (정예 끔)
+await page.locator('[data-action="tb-elite"]').click();
+await page.locator('[data-spawn-kind="chaser"]').click();
+await page.locator('[data-spawn="20"]').click();
+await ev(() => window.__sl.fastForward(20));
+await wait(400);
+check('무적: 피해 없음', (await ev(() => window.__sl.app.state.stats.damageTaken)) === 0);
+await shot('2-ground-run');
+await page.locator('[data-action="tb-extract"]').click();
+await wait(200);
+check('도구 막대: 탈출 요청 → 수송기', (await ev(() => window.__sl.app.state.dropship !== null)));
+await ev(() => window.__sl.toExtraction(true));
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 8000 });
+check('런 종료 → 테스트 모드 결과 화면', (await ev(() => window.__sl.app.mode)) === 'sandbox');
+check('결과: 도구 막대 제거', (await page.locator('.sbx-toolbar').count()) === 0);
+const rows = await page.locator('.sbx-table tr').count();
+const sum = await ev(() => window.__sl.app.sandbox.lastSummary);
+check('결과: 대원 6명 표·처치·명중률', rows === 7 && sum.kills > 0 && sum.accuracy !== null, `rows ${rows}, kills ${sum.kills}, acc ${sum.accuracy}`);
+const abilityCount = sum.soldiers.reduce((n, s) => n + s.abilities.reduce((m, a) => m + a.count, 0), 0);
+check('결과: 대원별 능력 발동 횟수', abilityCount > 0, `발동 ${abilityCount}회`);
+check('결과: 전리품·처치한 적 목록', (await page.locator('.sbx-lists .sbx-chip').count()) > 0);
+await shot('3-ground-result');
+
+// ---------- 4. 같은 설정으로 다시 → 중단 ----------
+await page.locator('[data-action="retry"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run');
+st = await ev(() => ({ seed: window.__sl.app.state.seed, cls: window.__sl.app.state.squad[0].classId, t: window.__sl.app.state.time }));
+check('같은 설정으로 다시: 같은 시드·분대로 새 런', st.seed === 4242 && st.cls === 'sniper' && st.t < 1, JSON.stringify(st));
+await wait(600);
+await page.keyboard.press('Escape');
+await page.waitForSelector('.screen:not(.hidden) >> text=일시정지');
+await page.getByRole('button', { name: /타이틀로/ }).first().click();
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 5000 });
+check('일시정지 → 타이틀로 = 실험 중단 결과', /중단/.test(await page.locator('.sbx-outcome').textContent()));
+
+// ---------- 5. 공중전 실험실 ----------
+await page.keyboard.press('Escape'); // 결과 → 설정
+await page.locator('[data-lab="air"]').click();
+await page.locator('[data-preset="air-command"]').click();
+check('공중전 프리셋: 상위 기체·융합 창·지휘함', (await page.locator('[data-field="hullType"] option:checked').textContent()).includes('상위') && (await page.locator('[data-field="airUfoClass"] option:checked').textContent()) === '지휘함');
+await page.locator('.sbx-assist [data-field="invincible"]').click();
+await shot('4-air-lab');
+await page.locator('[data-action="launch-air"]').click();
+await page.waitForFunction(() => window.__sl.app.sandbox.air?.screen === 'run', null, { timeout: 8000 });
+st = await ev(() => {
+  const h = window.__sl.app.sandbox.air;
+  return { inv: h.state.sandbox?.invincible, ufo: h.state.launch.contact.ufoClass, weapon: h.state.launch.interceptor.weaponPart, hull: h.state.launch.interceptor.hullType, stage: h.state.launch.alienStage };
+});
+check('공중전 런: 설정대로 기체·무장·비행체·진척', st.ufo === 'command' && st.weapon === 'air-lance' && st.hull === 'interceptor-adv' && st.stage === 8 && st.inv === true, JSON.stringify(st));
+check('공중전 위 도구 막대', await page.locator('.sbx-toolbar.lab-air').isVisible());
+await page.locator('[data-speed="3"]').click();
+check('공중전 3배속', (await ev(() => window.__sl.app.sandbox.air.timeScale)) === 3);
+await ev(() => window.__sl.app.sandbox.air.setBot(true));
+await wait(2500);
+const air = await ev(() => ({ t: window.__sl.app.sandbox.air.state.time, dmg: window.__sl.app.sandbox.air.state.stats.damageTaken, hull: window.__sl.app.sandbox.air.state.craft[0].hull }));
+check('공중전 무적·배속 진행', air.t > 4 && air.dmg === 0, JSON.stringify(air));
+await shot('5-air-run');
+await page.locator('[data-action="tb-end"]').click();
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="air"]', { timeout: 15000 });
+const airSum = await ev(() => window.__sl.app.sandbox.lastSummary);
+check('공중전 결과 요약', airSum.kind === 'air' && airSum.outcome.includes('철수') && airSum.ufo === '지휘함', JSON.stringify(airSum));
+check('공중전 화면 정리', (await page.locator('.air-root').count()) === 0 && (await page.locator('.sbx-toolbar').count()) === 0);
+await shot('6-air-result');
+
+// ---------- 6. 분리 원칙: 캠페인 저장 그대로 ----------
+await page.locator('.sbx-head [data-action="back"]').click();
+await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
+const after = await storageDump();
+check('분리: 캠페인 저장 바이트 동일', after[SAVE_KEY] === before[SAVE_KEY]);
+const changed = Object.keys(after).filter((k) => after[k] !== before[k]);
+check('분리: 바뀐 저장 키는 테스트 모드 키뿐', JSON.stringify(changed) === JSON.stringify([SANDBOX_KEY]), JSON.stringify(changed));
+
+// ---------- 7. 캠페인 런에는 도구 막대·보조 기능 없음 ----------
+await page.locator('[data-menu="continue"]').click();
+await wait(300);
+// 스모크와 같은 경로: 지구 상황판(G) → 작전실 → 스토리 작전 → 출격
+await page.keyboard.press('KeyG');
+await wait(300);
+await page.locator('.sc-btn[data-shortcut="ops"]').click();
+await wait(200);
+await page.locator('.mission-card.story').first().click();
+await page.getByRole('button', { name: '출격 준비로' }).last().click();
+await wait(200);
+await page.locator('.launch-go').click();
+await wait(800);
+st = await ev(() => ({ mode: window.__sl.app.mode, sandbox: window.__sl.app.state?.sandbox ?? null, flowRun: window.__sl.app.flowRun, hook: window.__sl.app.sandboxRun }));
+check('캠페인 런: 보조 기능·도구 막대 없음', st.mode === 'run' && st.flowRun === true && st.sandbox === null && st.hook === null && (await page.locator('.sbx-toolbar').count()) === 0, JSON.stringify(st));
+
+check('콘솔·페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+await browser.close();
+console.log(failed === 0 ? '\n테스트 모드 E2E 전부 통과' : `\n실패 ${failed}건`);
+process.exit(failed === 0 ? 0 : 1);

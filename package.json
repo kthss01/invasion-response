@@ -16,6 +16,7 @@
     "test:e2e:base": "node scripts/e2e-base.mjs",
     "test:e2e:basebuild": "node scripts/e2e-basebuild.mjs",
     "test:e2e:air": "node scripts/e2e-air.mjs",
+    "test:e2e:sandbox": "node scripts/e2e-sandbox.mjs",
     "perf:air": "node scripts/perf-air.mjs",
     "validate:content": "vitest run tests/balance.test.ts",
     "perf": "node scripts/perf.mjs",

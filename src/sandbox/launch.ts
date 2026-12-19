@@ -1,0 +1,150 @@
+// 테스트 모드 설정 → 기존 런 시작 입력(RunLaunch·AirLaunch). 시뮬레이션·공중전 규칙은 그대로 쓰고 입력만 직접 만든다.
+// 캠페인 상태(CampaignState)를 만들거나 읽지 않는다 (결정 40 분리 원칙).
+import { abilityOptions, classRule, RECRUIT_STATS, STAT_CAP } from '../content/classes';
+import { CLASS_NAMES, RANK_NAMES } from '../content/content';
+import { CRASH_SITES } from '../content/ufos';
+import { findFoundryProject } from '../content/foundry';
+import { makeInterceptor } from '../content/aircraft';
+import { findChapter } from '../content/chapters';
+import { crowdFamilyForChapter, type CrowdFamily } from '../content/visuals';
+import { storyOffer } from '../simulation/launch';
+import type { AirLaunch, CampaignMods, DeployedSoldier, MissionKind, MissionOffer, RankIndex, RunLaunch } from '../squad/contract';
+import type { SandboxAirConfig, SandboxGroundConfig, SandboxSoldierConfig } from './config';
+
+const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
+
+/**
+ * 대원 능력치: 신병 범위의 가운데 + 병과 특성 + 진급마다 병과 성장 범위의 가운데 (메타 진급 규칙의 기대값, 무작위 없음).
+ * 메타의 실제 대원은 진급마다 무작위로 오르므로 같은 계급이라도 조금씩 다르다.
+ */
+export function soldierStats(classId: SandboxSoldierConfig['classId'], rank: RankIndex): Pick<DeployedSoldier, 'aim' | 'maxHp' | 'mobility' | 'will' | 'defense'> {
+  const rule = classRule(classId);
+  const g = rule.growth;
+  const t = classId === 'rookie' ? { maxHp: 0, mobility: 0, defense: 0 } : rule.trait;
+  return {
+    aim: Math.min(STAT_CAP.aim, Math.round(mid(RECRUIT_STATS.aim) + mid(g.aim) * rank)),
+    maxHp: Math.round(mid(RECRUIT_STATS.maxHp) + t.maxHp + mid(g.maxHp) * rank),
+    mobility: Math.round(mid(RECRUIT_STATS.mobility) + t.mobility + mid(g.mobility) * rank),
+    will: Math.min(STAT_CAP.will, Math.round(mid(RECRUIT_STATS.will) + mid(g.will) * rank)),
+    defense: RECRUIT_STATS.defense + t.defense,
+  };
+}
+
+/** 대원의 능력 목록: 계급 1~rank 의 고정 능력 + 선택 계급에서 고른 능력(고르지 않았으면 첫 번째) */
+export function soldierAbilities(s: SandboxSoldierConfig): string[] {
+  const out: string[] = [];
+  for (let k = 1; k <= s.rank; k++) {
+    const opts = abilityOptions(s.classId, k as RankIndex);
+    if (opts.length === 0) continue;
+    const pick = opts.find((a) => s.picks.includes(a.id)) ?? opts[0];
+    out.push(pick.id);
+  }
+  return out;
+}
+
+/** 테스트 대원 → 출격 대원 */
+export function toDeployedSoldier(s: SandboxSoldierConfig, index: number): DeployedSoldier {
+  return {
+    id: `sandbox-${index + 1}`,
+    name: `시험 ${index + 1} · ${CLASS_NAMES[s.classId]} ${RANK_NAMES[s.rank]}`,
+    classId: s.classId,
+    rank: s.rank,
+    ...soldierStats(s.classId, s.rank),
+    abilities: soldierAbilities(s),
+    loadout: { weaponTier: s.tier, gun: s.gun, armor: s.armor, items: s.items.slice() },
+  };
+}
+
+/**
+ * 켠 개량 공방 과제 → 런 보정(campaignMods). 메타 foundryMods(캠페인 상태 기준)와 같은 규칙을 과제 ID 목록에 적용한다.
+ * 켠 과제가 없으면 undefined (기존 런과 같은 입력)
+ */
+export function sandboxCampaignMods(foundryIds: readonly string[]): CampaignMods | undefined {
+  const on = foundryIds.map((id) => findFoundryProject(id)).filter((d) => d !== undefined);
+  if (on.length === 0) return undefined;
+  const out: CampaignMods = { foundry: on.map((d) => d.id) };
+  let reload = 1;
+  let magazine = 1;
+  let command = 1;
+  let bleed = 0;
+  for (const d of on) {
+    const e = d.effect;
+    if (e.salvage) out.salvage = true;
+    reload *= e.reloadMul ?? 1;
+    magazine *= e.magazineMul ?? 1;
+    command *= e.commandBonusMul ?? 1;
+    bleed += e.bleedOutBonusSec ?? 0;
+  }
+  if (reload !== 1) out.reloadMul = reload;
+  if (magazine !== 1) out.magazineMul = magazine;
+  if (command !== 1) out.commandBonusMul = command;
+  if (bleed > 0) out.bleedOutBonusSec = bleed;
+  return out;
+}
+
+const GENERAL_TITLE: Record<'recover' | 'capture' | 'eliminate', string> = {
+  recover: '시험 작전 · 회수',
+  capture: '시험 작전 · 포획',
+  eliminate: '시험 작전 · 섬멸',
+};
+
+/** 작전 항목 (MissionOffer). 보상은 없다 (결과는 어디에도 반영하지 않는다) */
+export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
+  const base = {
+    region: '시험장',
+    difficulty: g.difficulty,
+    rewards: {},
+    threatOnIgnore: 0,
+    seed: g.seed,
+  };
+  if (g.mission.startsWith('story:')) {
+    const ch = findChapter(g.mission.slice('story:'.length));
+    if (ch) return { ...storyOffer(ch, g.seed), id: 'sandbox-mission', region: '시험장', difficulty: g.difficulty };
+  }
+  if (g.mission === 'crash') {
+    // 추락지는 회수 작전이다 (04 4.11). 난이도는 비행체 등급표를 따른다
+    return {
+      ...base,
+      difficulty: CRASH_SITES[g.ufoClass].difficulty,
+      id: 'sandbox-mission',
+      kind: 'recover' satisfies MissionKind,
+      title: '시험 작전 · 추락지 회수',
+      story: false,
+      origin: 'crash',
+      ufoClass: g.ufoClass,
+      salvageFrac: 0.5,
+    };
+  }
+  const kind = (g.mission.startsWith('general:') ? g.mission.slice('general:'.length) : 'eliminate') as keyof typeof GENERAL_TITLE;
+  return { ...base, id: 'sandbox-mission', kind, title: GENERAL_TITLE[kind] ?? GENERAL_TITLE.eliminate, story: false };
+}
+
+/** 테스트 지상 작전 → RunLaunch (기존 createRunState 경로로 넘긴다) */
+export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
+  const launch: RunLaunch = {
+    mission: sandboxOffer(g),
+    squad: g.squad.map(toDeployedSoldier),
+    threat: g.threat,
+  };
+  const mods = sandboxCampaignMods(g.foundry);
+  if (mods) launch.campaignMods = mods;
+  return launch;
+}
+
+/**
+ * 렌더러 군중 계통: 고른 스킨, auto 면 캠페인과 같은 규칙 (스토리 작전은 null = 렌더러가 챕터 번호로, 그 밖은 챕터 진행도).
+ */
+export function crowdFamilyFor(g: SandboxGroundConfig): CrowdFamily | null {
+  if (g.skin !== 'auto') return g.skin;
+  return g.mission.startsWith('story:') ? null : crowdFamilyForChapter(g.chapter);
+}
+
+/** 테스트 공중전 → AirLaunch (기존 startAirRun 경로로 넘긴다) */
+export function buildAirLaunch(a: SandboxAirConfig): AirLaunch {
+  return {
+    contact: { id: 'sandbox-contact', ufoClass: a.ufoClass, bossHpFrac: 1 },
+    interceptor: makeInterceptor('sandbox-interceptor', '시험기', a.hullType, a.weaponPart, a.moduleParts),
+    alienStage: a.alienStage,
+    seed: a.seed,
+  };
+}

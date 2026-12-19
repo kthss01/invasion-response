@@ -1,0 +1,258 @@
+// 테스트 모드(샌드박스, 결정 40): 설정 정규화, 런 입력 변환, 보조 기능, 결과 요약, 분리 원칙(캠페인 저장 무변경)
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/content/balance';
+import { abilityOptions, ABILITIES } from '../src/content/classes';
+import { foundryMods, newCampaign, SAVE_KEY, serializeSave } from '../src/meta';
+import { createAirRun } from '../src/air/state';
+import { damageCraft } from '../src/air/craft';
+import {
+  defaultConfig,
+  groundFoundryIds,
+  missionIds,
+  normalizeConfig,
+  normalizeSoldier,
+  SANDBOX_ITEM_SLOTS,
+  SANDBOX_SQUAD_MAX,
+  type SandboxConfig,
+} from '../src/sandbox/config';
+import { buildAirLaunch, buildRunLaunch, sandboxCampaignMods, soldierAbilities, toDeployedSoldier } from '../src/sandbox/launch';
+import { SANDBOX_PRESETS } from '../src/sandbox/presets';
+import { loadSandboxConfig, saveSandboxConfig, SANDBOX_KEY, type SandboxStorage } from '../src/sandbox/storage';
+import { groundSummary, SandboxEventTally } from '../src/sandbox/stats';
+import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../src/sandbox/tools';
+import { step } from '../src/simulation/simulation';
+import { createRunState, type RunState } from '../src/simulation/state';
+import { withFacilities, rich } from './meta-helpers';
+
+/** 호출을 기록하는 가짜 저장소 */
+class RecordingStorage implements SandboxStorage {
+  readonly data = new Map<string, string>();
+  readonly log: string[] = [];
+  getItem(key: string): string | null {
+    this.log.push(`get ${key}`);
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.log.push(`set ${key}`);
+    this.data.set(key, value);
+  }
+}
+
+function runFor(state: RunState, sec: number): void {
+  const n = Math.round(sec / BALANCE.run.fixedDt);
+  for (let i = 0; i < n && state.phase === 'playing'; i++) step(state);
+}
+
+function groundState(c: SandboxConfig = defaultConfig(), opts = { invincible: false, spawnPaused: false }): RunState {
+  const launch = buildRunLaunch(c.ground);
+  const s = createRunState(launch.mission.seed, BALANCE, launch);
+  attachSandbox(s, opts);
+  return s;
+}
+
+describe('테스트 모드 설정 정규화', () => {
+  it('아무 값이나 넣어도 유효한 설정이 된다', () => {
+    for (const junk of [null, 1, 'x', [], { ground: { squad: [] } }, { ground: { squad: 'x', threat: 99, difficulty: 9, mission: 'nope' } }]) {
+      const c = normalizeConfig(junk);
+      expect(c.ground.squad.length).toBeGreaterThanOrEqual(1);
+      expect(c.ground.squad.length).toBeLessThanOrEqual(SANDBOX_SQUAD_MAX);
+      expect(missionIds()).toContain(c.ground.mission);
+      expect(c.ground.difficulty).toBeGreaterThanOrEqual(1);
+      expect(c.ground.difficulty).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('병과에 맞지 않는 계급·총기·장비·능력은 걸러진다', () => {
+    const rookie = normalizeSoldier({ classId: 'rookie', rank: 5, gun: 'sniperRifle', picks: ['assault_tough'] });
+    expect(rookie.rank).toBe(0);
+    expect(rookie.gun).toBe('assaultRifle');
+    expect(rookie.picks).toEqual([]);
+    const s = normalizeSoldier({ classId: 'assault', rank: 3, gun: 'lmg', picks: ['assault_tough', 'sniper_pierce'], items: ['grenade', 'medkit', 'scope', 'nope'] });
+    expect(s.gun).toBe('pumpShotgun');
+    expect(s.picks).toEqual(['assault_tough']);
+    expect(s.items).toHaveLength(SANDBOX_ITEM_SLOTS);
+  });
+
+  it('6명보다 많은 분대는 6명으로 자른다', () => {
+    const c = normalizeConfig({ ground: { squad: Array.from({ length: 9 }, () => ({ classId: 'heavy', rank: 2 })) } });
+    expect(c.ground.squad).toHaveLength(SANDBOX_SQUAD_MAX);
+  });
+});
+
+describe('테스트 설정 → 런 입력', () => {
+  it('계급마다 능력: 고정 계급은 자동, 선택 계급은 고른 것(없으면 첫 번째)', () => {
+    const s = normalizeSoldier({ classId: 'sniper', rank: 7, picks: ['sniper_swift_reload'] });
+    const ab = soldierAbilities(s);
+    expect(ab).toHaveLength(7);
+    expect(ab).toContain('sniper_marksman');
+    expect(ab).toContain('sniper_swift_reload');
+    expect(ab).not.toContain('sniper_pierce');
+    expect(ab).toContain('sniper_chain_shot');
+    for (let k = 2; k <= 6; k++) expect(ab).toContain(abilityOptions('sniper', k as 2)[k === 2 ? 1 : 0].id);
+  });
+
+  it('출격 대원: 장비·총기·단계가 그대로 들어가고 계급이 높을수록 능력치가 오른다', () => {
+    const lo = toDeployedSoldier(normalizeSoldier({ classId: 'heavy', rank: 1, tier: 'pulse', gun: 'hmg', armor: 'armor_alloy', items: ['grenade'] }), 0);
+    const hi = toDeployedSoldier(normalizeSoldier({ classId: 'heavy', rank: 7 }), 1);
+    expect(lo.loadout).toEqual({ weaponTier: 'pulse', gun: 'hmg', armor: 'armor_alloy', items: ['grenade'] });
+    expect(hi.aim).toBeGreaterThan(lo.aim);
+    expect(hi.maxHp).toBeGreaterThan(lo.maxHp);
+    expect(lo.id).not.toBe(hi.id);
+  });
+
+  it('모든 작전 종류가 기존 createRunState 경로로 시작되고 10초 진행된다', () => {
+    for (const mission of missionIds()) {
+      const c = normalizeConfig({ ground: { ...defaultConfig().ground, mission, threat: 5, ufoClass: 'command' } });
+      const s = groundState(c);
+      runFor(s, 10);
+      expect(s.launch.mission.id, mission).toBe('sandbox-mission');
+      expect(s.squad.length).toBe(4);
+      if (mission === 'crash') {
+        expect(s.launch.mission.origin).toBe('crash');
+        expect(s.launch.mission.ufoClass).toBe('command');
+      }
+    }
+  });
+
+  it('모든 프리셋이 유효한 설정을 만들고 런을 시작할 수 있다', () => {
+    for (const p of SANDBOX_PRESETS) {
+      const c = p.apply(defaultConfig());
+      expect(normalizeConfig(c), p.id).toEqual(c);
+      expect(c.lab).toBe(p.lab);
+      if (p.lab === 'ground') runFor(groundState(c), 2);
+      else expect(createAirRun(buildAirLaunch(c.air)).launch.interceptor.weaponPart).toBe(c.air.weaponPart);
+    }
+  });
+
+  it('개량 공방 보정은 메타 foundryMods 와 같은 규칙이다', () => {
+    const ids = groundFoundryIds();
+    const camp = withFacilities(rich(newCampaign(3)), 'foundry');
+    camp.foundry.done.push(...ids);
+    const meta = foundryMods(camp);
+    const mine = sandboxCampaignMods(ids)!;
+    expect({ ...mine, foundry: [...(mine.foundry ?? [])].sort() }).toEqual({ ...meta, foundry: [...(meta.foundry ?? [])].sort() });
+    expect(sandboxCampaignMods([])).toBeUndefined();
+    expect(buildRunLaunch(defaultConfig().ground).campaignMods).toBeUndefined();
+  });
+
+  it('공중전 입력: 기체 등급·무장·모듈·비행체·진척 단계', () => {
+    const c = normalizeConfig({ air: { hullType: 'interceptor-adv', weaponPart: 'air-lance', moduleParts: ['mod-plating', 'mod-fcs', 'mod-aim'], ufoClass: 'command', alienStage: 8, seed: 5 } });
+    const l = buildAirLaunch(c.air);
+    expect(l.interceptor.hullType).toBe('interceptor-adv');
+    expect(l.interceptor.moduleParts).toEqual(['mod-plating', 'mod-fcs']);
+    expect(l.contact.ufoClass).toBe('command');
+    expect(l.alienStage).toBe(8);
+    // 기본 요격기는 상위 전용 무장을 못 단다
+    expect(normalizeConfig({ air: { hullType: 'interceptor', weaponPart: 'air-lance' } }).air.weaponPart).toBe('air-missile');
+  });
+});
+
+describe('보조 기능 (테스트 모드 런에서만)', () => {
+  it('무적: 오래 버텨도 피해·쓰러짐이 없다', () => {
+    const c = normalizeConfig({ ground: { ...defaultConfig().ground, mission: 'general:eliminate', threat: 12, difficulty: 3 } });
+    const s = groundState(c, { invincible: true, spawnPaused: false });
+    sandboxSpawn(s, 'brute', 20);
+    runFor(s, 40);
+    expect(s.stats.damageTaken).toBe(0);
+    expect(s.squad.every((m) => m.state === 'active')).toBe(true);
+  });
+
+  it('적 생성 정지: 시간표 생성이 멈춘다 (즉시 생성은 된다)', () => {
+    const s = groundState(normalizeConfig({ ground: { ...defaultConfig().ground, mission: 'general:eliminate' } }), { invincible: true, spawnPaused: true });
+    runFor(s, 15);
+    expect(s.enemies.filter((e) => e.kind !== 'boss' && !e.commander).length).toBe(0);
+    expect(sandboxSpawn(s, 'spitter', 5, true)).toBe(5);
+    expect(s.enemies.filter((e) => e.variant === 'elite').length).toBe(5);
+    expect(sandboxSpawn(s, 'commander', 1)).toBe(1);
+    expect(sandboxSpawn(s, 'boss', 3)).toBe(1);
+    expect(sandboxSpawn(s, 'boss', 1)).toBe(0); // 보스는 하나만
+    setSandboxOptions(s, { spawnPaused: false });
+    runFor(s, 5);
+    expect(s.enemies.length).toBeGreaterThan(7);
+  });
+
+  it('캠페인·일반 런(state.sandbox 없음)에서는 보조 기능이 아무것도 하지 않는다', () => {
+    const launch = buildRunLaunch(defaultConfig().ground);
+    const s = createRunState(launch.mission.seed, BALANCE, launch);
+    expect(sandboxSpawn(s, 'brute', 5)).toBe(0);
+    expect(sandboxRequestExtraction(s)).toBe(false);
+    expect(setSandboxOptions(s, { invincible: true })).toBe(false);
+    expect(s.sandbox).toBeUndefined();
+    expect(s.enemies).toHaveLength(0);
+  });
+
+  it('보조 기능을 끈 테스트 런은 같은 입력의 일반 런과 같은 결과를 낸다 (규칙 불변)', () => {
+    const launch = buildRunLaunch(defaultConfig().ground);
+    const a = createRunState(launch.mission.seed, BALANCE, launch);
+    const b = createRunState(launch.mission.seed, BALANCE, launch);
+    attachSandbox(b, { invincible: false, spawnPaused: false });
+    runFor(a, 30);
+    runFor(b, 30);
+    expect([b.kills, b.stats.damageTaken, b.enemies.length, b.tick]).toEqual([a.kills, a.stats.damageTaken, a.enemies.length, a.tick]);
+  });
+
+  it('즉시 탈출 요청은 기존 명령 큐로 수송기를 부른다', () => {
+    const s = groundState();
+    expect(sandboxRequestExtraction(s)).toBe(true);
+    step(s);
+    expect(s.dropship).not.toBeNull();
+    expect(s.commandLog.map((c) => c.cmd.type)).toEqual(['requestExtraction']);
+  });
+
+  it('공중전 무적: 테스트 모드 공중전만 피해를 받지 않는다', () => {
+    const l = buildAirLaunch(defaultConfig().air);
+    const a = createAirRun(l);
+    const b = createAirRun(l);
+    b.sandbox = { invincible: true };
+    expect(damageCraft(a, a.craft[0], 10)).toBe(true);
+    expect(damageCraft(b, b.craft[0], 10)).toBe(false);
+    expect(b.craft[0].hull).toBe(b.craft[0].hullMax);
+  });
+});
+
+describe('결과 요약', () => {
+  it('능력 발동·장비 사용 횟수를 대원별로 센다', () => {
+    const c = SANDBOX_PRESETS.find((p) => p.id === 'veterans-threat8')!.apply(defaultConfig());
+    const s = groundState(c, { invincible: true, spawnPaused: false });
+    const tally = new SandboxEventTally();
+    const n = Math.round(60 / BALANCE.run.fixedDt);
+    for (let i = 0; i < n && s.phase === 'playing'; i++) {
+      step(s);
+      tally.add(s.events);
+      s.events.length = 0;
+    }
+    const sum = groundSummary(s, tally);
+    expect(sum.outcome).toContain('중단');
+    expect(sum.kills).toBeGreaterThan(0);
+    expect(sum.soldiers).toHaveLength(6);
+    const fired = sum.soldiers.reduce((n, x) => n + x.abilities.reduce((m, a) => m + a.count, 0), 0);
+    expect(fired).toBeGreaterThan(0);
+    for (const x of sum.soldiers) for (const a of x.abilities) expect(ABILITIES.some((d) => d.name === a.name)).toBe(true);
+    expect(sum.accuracy).not.toBeNull();
+  });
+});
+
+describe('분리 원칙 (결정 40)', () => {
+  it('설정은 별도 키에만 저장하고 캠페인 저장 바이트는 그대로다', () => {
+    const store = new RecordingStorage();
+    const campaignBytes = serializeSave(newCampaign(7), '2026-12-19T00:00:00.000Z');
+    store.data.set(SAVE_KEY, campaignBytes);
+    const c = SANDBOX_PRESETS[1].apply(loadSandboxConfig(store));
+    expect(saveSandboxConfig(c, store)).toBe(true);
+    // 테스트 런 한 판 (보조 기능 켬)
+    const s = groundState(c, { invincible: true, spawnPaused: false });
+    runFor(s, 20);
+    groundSummary(s, new SandboxEventTally());
+    expect(store.data.get(SAVE_KEY)).toBe(campaignBytes);
+    expect(store.log.every((l) => l.endsWith(SANDBOX_KEY))).toBe(true);
+    expect(SANDBOX_KEY.startsWith('survivors-lab:save')).toBe(false);
+    expect(loadSandboxConfig(store)).toEqual(normalizeConfig(c));
+  });
+
+  it('깨진 설정 저장값은 기본값으로 읽는다', () => {
+    const store = new RecordingStorage();
+    store.data.set(SANDBOX_KEY, '{깨짐');
+    expect(loadSandboxConfig(store)).toEqual(defaultConfig());
+    expect(loadSandboxConfig(null)).toEqual(defaultConfig());
+  });
+});

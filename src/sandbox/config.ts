@@ -1,0 +1,296 @@
+// 테스트 모드(샌드박스, 결정 40) 설정: 형태·기본값·정규화. DOM·저장소를 쓰지 않는 순수 모듈이다.
+// 테스트 모드는 캠페인 저장을 읽거나 쓰지 않는다. 설정은 src/sandbox/storage.ts 가 별도 키에만 남긴다.
+// 모든 선택지는 콘텐츠 데이터(src/content)에서 읽는다. 연구 해금과 무관하게 "만들어진 것"을 모두 고를 수 있다.
+import { abilityOptions, COMBAT_CLASSES, MAX_RANK } from '../content/classes';
+import { HULLS, AIR_WEAPONS, AIR_MODULES } from '../content/aircraft';
+import { gunAllowed, gunsForClass, TIER_ORDER } from '../content/guns';
+import { DEFAULT_ARMOR, ITEMS } from '../content/items';
+import { FOUNDRY_PROJECTS } from '../content/foundry';
+import { CHAPTERS } from '../content/chapters';
+import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
+import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
+import { CLASS_DEFAULT_GUN, SQUAD_SIZE, type ClassId, type GunId, type RankIndex, type UfoClass, type WeaponTier } from '../squad/contract';
+
+/** 설정 형식 버전 (저장 키와 함께 바뀐다) */
+export const SANDBOX_CONFIG_VERSION = 1;
+
+/** 테스트 분대 최대 인원 (캠페인 분대 상한과 같다) */
+export const SANDBOX_SQUAD_MAX = SQUAD_SIZE.max;
+
+/** 테스트 대원 한 명의 소형 장비 칸 수 (캠페인 기본 1칸보다 넉넉하게, 장비 조합 시험용) [잠정] */
+export const SANDBOX_ITEM_SLOTS = 2;
+
+/** 위협도 입력 범위 [잠정] */
+export const SANDBOX_THREAT_MAX = 12;
+
+/** 게임 속도 선택지 (0.5~4배) */
+export const SANDBOX_SPEEDS: readonly number[] = [0.5, 1, 2, 3, 4];
+
+export interface SandboxSoldierConfig {
+  classId: ClassId;
+  rank: RankIndex;
+  /** 선택 계급(2~6)에서 고른 능력 ID. 고정 계급(1·7) 능력은 계급만으로 붙는다 */
+  picks: string[];
+  gun: GunId;
+  tier: WeaponTier;
+  armor: string;
+  /** 소형 장비 ID (최대 SANDBOX_ITEM_SLOTS) */
+  items: string[];
+}
+
+/**
+ * 작전 종류.
+ * - story:<chapterId> 스토리 작전 (시뮬레이션에 작전 정의가 있는 챕터만)
+ * - general:<kind> 일반 작전 (시뮬레이션이 지원하는 종류만)
+ * - crash 추락지 회수 (비행체 등급별 승무원)
+ */
+export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate'}` | 'crash';
+
+/** 적 계통 스킨. auto = 캠페인처럼 챕터 진행도(스토리 작전은 그 챕터)를 따른다 */
+export type SandboxSkin = 'auto' | CrowdFamily;
+
+export interface SandboxGroundConfig {
+  squad: SandboxSoldierConfig[];
+  mission: SandboxMissionId;
+  /** 챕터 진행도 1~7 (일반·추락지 작전의 적 계통 자동 선택에 쓴다, 결정 32 안 A) */
+  chapter: number;
+  /** 미션 난이도 1~3 */
+  difficulty: 1 | 2 | 3;
+  threat: number;
+  skin: SandboxSkin;
+  /** 추락지 비행체 등급 */
+  ufoClass: UfoClass;
+  /** 켤 개량 공방 과제 ID (campaignMods) */
+  foundry: string[];
+  seed: number;
+}
+
+export interface SandboxAirConfig {
+  hullType: string;
+  weaponPart: string;
+  moduleParts: string[];
+  ufoClass: UfoClass;
+  /** 외계 진척 단계 0~ALIEN_STAGE_MAX */
+  alienStage: number;
+  seed: number;
+}
+
+/** 런 보조 기능 (테스트 모드 런에서만 동작) */
+export interface SandboxAssist {
+  invincible: boolean;
+  /** 게임 속도 배율 */
+  speed: number;
+  /** 일반 적 생성 정지 (지상 전용) */
+  spawnPaused: boolean;
+}
+
+export interface SandboxConfig {
+  version: typeof SANDBOX_CONFIG_VERSION;
+  /** 마지막으로 연 실험실 */
+  lab: 'ground' | 'air';
+  ground: SandboxGroundConfig;
+  air: SandboxAirConfig;
+  assist: SandboxAssist;
+}
+
+// ─── 선택지 ───────────────────────────────────────────
+
+/** 테스트 모드에서 고를 수 있는 병과 (신병 + 전투 병과) */
+export const SANDBOX_CLASSES: readonly ClassId[] = ['rookie', ...COMBAT_CLASSES];
+
+/** 병과별 계급 범위: 신병은 이등병(0)만, 전투 병과는 일병(1)~소령(7) */
+export function rankRange(classId: ClassId): { min: RankIndex; max: RankIndex } {
+  return classId === 'rookie' ? { min: 0, max: 0 } : { min: 1, max: MAX_RANK };
+}
+
+/** 방어구 ID 목록 */
+export function armorIds(): string[] {
+  return ITEMS.filter((i) => i.slot === 'armor').map((i) => i.id);
+}
+
+/** 병과가 달 수 있는 소형 장비 ID 목록 (병과 제한만 본다. 연구 해금은 무시) */
+export function itemIdsFor(classId: ClassId): string[] {
+  return ITEMS.filter((i) => i.slot === 'item' && (!i.classes || i.classes.includes(classId))).map((i) => i.id);
+}
+
+/** 시뮬레이션에 작전 정의가 있는 스토리 챕터 */
+export function storyMissionIds(): SandboxMissionId[] {
+  return CHAPTERS.map((c) => `story:${c.id}` as const);
+}
+
+export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recover', 'general:capture', 'general:eliminate'];
+
+export function missionIds(): SandboxMissionId[] {
+  return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash'];
+}
+
+export const SANDBOX_SKINS: readonly SandboxSkin[] = ['auto', ...ALIEN_SKINS, 'mixed'];
+
+export const UFO_CLASSES = Object.keys(UFO_NAMES) as UfoClass[];
+
+/** 런 효과가 있는 개량 공방 과제 (시뮬레이션·메타가 런 입력으로 넘기는 것. 건설·제작·공중전 과제는 제외) */
+export function groundFoundryIds(): string[] {
+  return FOUNDRY_PROJECTS.filter((p) => p.appliedBy === 'sim' || p.appliedBy === 'meta').map((p) => p.id);
+}
+
+/** 기체 등급이 달 수 있는 무장 (상위 기체 전용 무장은 상위 기체만) */
+export function airWeaponIdsFor(hullType: string): string[] {
+  const adv = hullType !== 'interceptor';
+  return Object.values(AIR_WEAPONS)
+    .filter((w) => adv || !w.advOnly)
+    .map((w) => w.id);
+}
+
+export function moduleSlotsFor(hullType: string): number {
+  return (HULLS[hullType] ?? HULLS.interceptor).moduleSlots;
+}
+
+// ─── 기본값 ───────────────────────────────────────────
+
+export function defaultSoldier(classId: ClassId = 'rookie', rank?: RankIndex): SandboxSoldierConfig {
+  const r = rankRange(classId);
+  return {
+    classId,
+    rank: rank ?? r.min,
+    picks: [],
+    gun: CLASS_DEFAULT_GUN[classId],
+    tier: 'conventional',
+    armor: DEFAULT_ARMOR,
+    items: [],
+  };
+}
+
+export function defaultConfig(): SandboxConfig {
+  return {
+    version: SANDBOX_CONFIG_VERSION,
+    lab: 'ground',
+    ground: {
+      squad: [defaultSoldier(), defaultSoldier(), defaultSoldier(), defaultSoldier()],
+      mission: storyMissionIds()[0] ?? 'general:eliminate',
+      chapter: 1,
+      difficulty: 1,
+      threat: 0,
+      skin: 'auto',
+      ufoClass: 'scoutSmall',
+      foundry: [],
+      seed: 1,
+    },
+    air: { hullType: 'interceptor', weaponPart: 'air-missile', moduleParts: [], ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
+    assist: { invincible: false, speed: 1, spawnPaused: false },
+  };
+}
+
+// ─── 정규화 (저장값·화면 입력을 항상 유효한 설정으로) ──────────
+
+function isObj(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+
+function intIn(x: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function oneOf<T>(x: unknown, list: readonly T[], fallback: T): T {
+  return list.includes(x as T) ? (x as T) : fallback;
+}
+
+function strList(x: unknown): string[] {
+  return Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/** 시드: 0 이상 2^32 미만 정수 */
+export function normalizeSeed(x: unknown, fallback = 1): number {
+  const n = typeof x === 'number' && Number.isFinite(x) ? Math.floor(Math.abs(x)) : fallback;
+  return n >>> 0;
+}
+
+/** 대원 설정 정규화: 병과에 맞는 계급·능력·총기·장비만 남긴다 */
+export function normalizeSoldier(x: unknown): SandboxSoldierConfig {
+  const o = isObj(x) ? x : {};
+  const classId = oneOf<ClassId>(o.classId, SANDBOX_CLASSES, 'rookie');
+  const r = rankRange(classId);
+  const rank = intIn(o.rank, r.min, r.max, r.min) as RankIndex;
+  // 선택 계급마다 고른 능력 하나만 (그 병과·그 계급 이하의 2택 능력)
+  const picks: string[] = [];
+  const wanted = strList(o.picks);
+  for (let k = 1; k <= rank; k++) {
+    const opts = abilityOptions(classId, k as RankIndex);
+    if (opts.length < 2) continue;
+    const hit = opts.find((a) => wanted.includes(a.id));
+    if (hit) picks.push(hit.id);
+  }
+  const gun = typeof o.gun === 'string' && gunAllowed(o.gun as GunId, classId) ? (o.gun as GunId) : CLASS_DEFAULT_GUN[classId];
+  const tier = oneOf<WeaponTier>(o.tier, TIER_ORDER, 'conventional');
+  const armor = oneOf(o.armor, armorIds(), DEFAULT_ARMOR);
+  const allowed = itemIdsFor(classId);
+  const items = strList(o.items)
+    .filter((id) => allowed.includes(id))
+    .slice(0, SANDBOX_ITEM_SLOTS);
+  return { classId, rank, picks, gun, tier, armor, items };
+}
+
+export function normalizeGround(x: unknown): SandboxGroundConfig {
+  const d = defaultConfig().ground;
+  const o = isObj(x) ? x : {};
+  const squadRaw = Array.isArray(o.squad) ? o.squad.slice(0, SANDBOX_SQUAD_MAX) : d.squad;
+  const squad = squadRaw.map(normalizeSoldier);
+  if (squad.length === 0) squad.push(defaultSoldier());
+  return {
+    squad,
+    mission: oneOf(o.mission, missionIds(), d.mission),
+    chapter: intIn(o.chapter, 1, 7, d.chapter),
+    difficulty: intIn(o.difficulty, 1, 3, d.difficulty) as 1 | 2 | 3,
+    threat: intIn(o.threat, 0, SANDBOX_THREAT_MAX, d.threat),
+    skin: oneOf(o.skin, SANDBOX_SKINS, d.skin),
+    ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
+    foundry: strList(o.foundry).filter((id, i, a) => groundFoundryIds().includes(id) && a.indexOf(id) === i),
+    seed: normalizeSeed(o.seed, d.seed),
+  };
+}
+
+export function normalizeAir(x: unknown): SandboxAirConfig {
+  const d = defaultConfig().air;
+  const o = isObj(x) ? x : {};
+  const hullType = oneOf(o.hullType, Object.keys(HULLS), d.hullType);
+  const weaponPart = oneOf(o.weaponPart, airWeaponIdsFor(hullType), d.weaponPart);
+  const moduleParts = strList(o.moduleParts)
+    .filter((id, i, a) => id in AIR_MODULES && a.indexOf(id) === i)
+    .slice(0, moduleSlotsFor(hullType));
+  return {
+    hullType,
+    weaponPart,
+    moduleParts,
+    ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
+    alienStage: intIn(o.alienStage, 0, ALIEN_STAGE_MAX, d.alienStage),
+    seed: normalizeSeed(o.seed, d.seed),
+  };
+}
+
+export function normalizeAssist(x: unknown): SandboxAssist {
+  const o = isObj(x) ? x : {};
+  return {
+    invincible: o.invincible === true,
+    speed: oneOf(o.speed, SANDBOX_SPEEDS, 1),
+    spawnPaused: o.spawnPaused === true,
+  };
+}
+
+/** 아무 값 → 유효한 설정 (모르는 값은 기본값) */
+export function normalizeConfig(x: unknown): SandboxConfig {
+  const o = isObj(x) ? x : {};
+  return {
+    version: SANDBOX_CONFIG_VERSION,
+    lab: o.lab === 'air' ? 'air' : 'ground',
+    ground: normalizeGround(o.ground),
+    air: normalizeAir(o.air),
+    assist: normalizeAssist(o.assist),
+  };
+}
+
+/** 병과를 바꾼 대원: 계급·총기·장비를 새 병과에 맞춘다 (무기 단계·방어구는 유지) */
+export function withClass(s: SandboxSoldierConfig, classId: ClassId): SandboxSoldierConfig {
+  const r = rankRange(classId);
+  const rank = classId === 'rookie' ? r.min : (Math.max(r.min, s.rank) as RankIndex);
+  return normalizeSoldier({ ...s, classId, rank, picks: [], gun: gunsForClass(classId).some((g) => g.id === s.gun) ? s.gun : CLASS_DEFAULT_GUN[classId] });
+}

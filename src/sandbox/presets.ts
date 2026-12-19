@@ -1,0 +1,142 @@
+// 테스트 모드 빠른 프리셋 (결정 40). 프리셋은 현재 설정의 일부(지상 또는 공중)를 덮어쓴다. 수치는 [잠정].
+import { GUNS } from '../content/guns';
+import { CLASS_DEFAULT_GUN, type ClassId, type GunId, type RankIndex, type WeaponTier } from '../squad/contract';
+import { defaultSoldier, normalizeAir, normalizeGround, normalizeSoldier, type SandboxConfig, type SandboxSoldierConfig } from './config';
+
+export interface SandboxPreset {
+  id: string;
+  name: string;
+  desc: string;
+  lab: 'ground' | 'air';
+  apply(c: SandboxConfig): SandboxConfig;
+}
+
+function soldier(classId: ClassId, rank: RankIndex, tier: WeaponTier, extra: Partial<SandboxSoldierConfig> = {}): SandboxSoldierConfig {
+  return normalizeSoldier({ ...defaultSoldier(classId, rank), tier, ...extra });
+}
+
+/** 병과의 둘째 총기(계열 안 다른 성격의 총). 없으면 기본 총 */
+function altGun(classId: ClassId): GunId {
+  return GUNS.find((g) => g.classes.includes(classId) && g.id !== CLASS_DEFAULT_GUN[classId])?.id ?? CLASS_DEFAULT_GUN[classId];
+}
+
+export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
+  {
+    id: 'rookies-ch1',
+    name: '신병 분대 챕터 1',
+    desc: '재래식 신병 4명 · 첫 작전 · 위협도 0',
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [0, 1, 2, 3].map(() => soldier('rookie', 0, 'conventional', { items: ['grenade'] })),
+        mission: 'story:ch1-first-signal',
+        chapter: 1,
+        difficulty: 1,
+        threat: 0,
+        skin: 'auto',
+        foundry: [],
+      }),
+    }),
+  },
+  {
+    id: 'veterans-threat8',
+    name: '후반 분대 위협도 8',
+    desc: '레이저 장교 6명 · 섬멸 · 난이도 3 · 혼성 계통',
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [
+          soldier('assault', 6, 'laser', { armor: 'armor_alloy', items: ['grenade', 'combat_stim'] }),
+          soldier('heavy', 6, 'laser', { armor: 'armor_alloy', items: ['alien_grenade'] }),
+          soldier('sniper', 6, 'laser', { armor: 'armor_reinforced', items: ['scope'] }),
+          soldier('support', 6, 'laser', { armor: 'armor_reinforced', items: ['medkit', 'stealth_smoke'] }),
+          soldier('assault', 5, 'laser', { armor: 'armor_alloy', items: ['grenade'] }),
+          soldier('heavy', 7, 'laser', { armor: 'armor_alloy', items: ['extended_mag'] }),
+        ],
+        mission: 'general:eliminate',
+        chapter: 6,
+        difficulty: 3,
+        threat: 8,
+        skin: 'mixed',
+      }),
+    }),
+  },
+  {
+    id: 'pulse-all',
+    name: '펄스 전 무기',
+    desc: '병과별 펄스 총기를 고루 · 소령 4명 + 대위 2명 · 개량 공방 전부',
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [
+          soldier('assault', 7, 'pulse', { armor: 'armor_top' }),
+          soldier('assault', 6, 'pulse', { armor: 'armor_top', gun: altGun('assault') }),
+          soldier('heavy', 7, 'pulse', { armor: 'armor_top' }),
+          soldier('heavy', 6, 'pulse', { armor: 'armor_top', gun: altGun('heavy') }),
+          soldier('sniper', 7, 'pulse', { armor: 'armor_top', gun: altGun('sniper') }),
+          soldier('support', 7, 'pulse', { armor: 'armor_top', gun: altGun('support') }),
+        ],
+        mission: 'general:eliminate',
+        chapter: 5,
+        difficulty: 3,
+        threat: 6,
+        skin: 'auto',
+        foundry: ['foundry:mag-feed', 'foundry:extended-mag', 'foundry:heavy-barrel', 'foundry:rocket-plus', 'foundry:scope-plus', 'foundry:acid-coating', 'foundry:command-link'],
+      }),
+    }),
+  },
+  {
+    id: 'crash-warship',
+    name: '전투함 추락지',
+    desc: '중견 분대 · 추락지 회수 (전투함 승무원)',
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [soldier('assault', 4, 'laser'), soldier('heavy', 4, 'laser'), soldier('sniper', 4, 'laser'), soldier('support', 4, 'laser', { items: ['medkit'] })],
+        mission: 'crash',
+        ufoClass: 'warship',
+        chapter: 4,
+        threat: 4,
+        skin: 'auto',
+      }),
+    }),
+  },
+  {
+    id: 'air-command',
+    name: '공중전 지휘함',
+    desc: '상위 요격기 · 융합 창 · 지휘함 · 진척 단계 최대',
+    lab: 'air',
+    apply: (c) => ({
+      ...c,
+      lab: 'air',
+      air: normalizeAir({ ...c.air, hullType: 'interceptor-adv', weaponPart: 'air-lance', moduleParts: ['mod-plating', 'mod-fcs'], ufoClass: 'command', alienStage: 8 }),
+    }),
+  },
+  {
+    id: 'air-scout',
+    name: '공중전 첫 요격',
+    desc: '기본 요격기 · 미사일 · 소형 정찰선',
+    lab: 'air',
+    apply: (c) => ({
+      ...c,
+      lab: 'air',
+      air: normalizeAir({ ...c.air, hullType: 'interceptor', weaponPart: 'air-missile', moduleParts: [], ufoClass: 'scoutSmall', alienStage: 0 }),
+    }),
+  },
+];
+
+export function findPreset(id: string): SandboxPreset | undefined {
+  return SANDBOX_PRESETS.find((p) => p.id === id);
+}

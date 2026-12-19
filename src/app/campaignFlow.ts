@@ -60,6 +60,8 @@ export interface CampaignFlowHost {
   runSights(): string[];
   /** 화면 전환 알림 (app.mode·음악) */
   onScreen(screen: CampaignScreen): void;
+  /** 타이틀의 "테스트 모드" (결정 40, 캠페인 저장과 분리된 별도 흐름) */
+  openSandbox(): void;
 }
 
 /** 캠페인 "조우함" 기록에 이번 런의 첫 조우를 더한다 (03 4.2). 새것이 없으면 그대로 */
@@ -151,6 +153,7 @@ export class CampaignFlow {
     this.title ??= new TitleScreen(this.host, {
       newCampaign: () => this.startNew(),
       continueCampaign: () => this.continueSaved(),
+      openSandbox: () => this.app.openSandbox(),
       changeSettings: (s) => {
         this.settings = s;
         applyAudioSettings(s);

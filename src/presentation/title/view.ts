@@ -57,7 +57,7 @@ function menuPanel(vm: TitleViewModel, cb: TitleCallbacks): HTMLElement {
   const panel = el('nav', 'title-menu', undefined, { 'aria-label': '시작 메뉴' });
   panel.dataset.term = '■ 지휘 단말기 · 명령 선택';
   for (const item of titleMenu(vm)) {
-    const b = button('', () => cb.onMenu(item.id), `menu-btn${item.primary ? ' primary' : ''}`);
+    const b = button('', () => cb.onMenu(item.id), `menu-btn${item.primary ? ' primary' : ''}${item.separate ? ' separate' : ''}`);
     b.dataset.menu = item.id;
     b.append(el('span', 'menu-caret', '▶'), el('b', undefined, item.label), el('small', undefined, item.desc));
     panel.append(b);

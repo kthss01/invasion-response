@@ -297,6 +297,7 @@ export function updateSquadMovement(state: RunState, dt: number): void {
  */
 export function damageSoldier(state: RunState, s: Soldier, amount: number, ranged = false): void {
   if (amount <= 0 || s.state !== 'active' || s.invuln > 0) return;
+  if (state.sandbox?.invincible) return; // 테스트 모드 무적 (결정 40)
   const mul = incomingDamageMul(state, s, ranged);
   if (mul <= 0) return;
   const dealt = Math.max(1, Math.round(amount * mul * (1 - s.mods.damageReduction)));

@@ -37,7 +37,7 @@ const modeBefore = await appMode();
 await ev(() => window.__sl.titleMock(true));
 await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
 const menu = await page.locator('.menu-btn').evaluateAll((bs) => bs.map((b) => [b.dataset.menu, b.classList.contains('primary')]));
-check('타이틀: 저장 있음 → 이어하기·새 캠페인·설정·제작진, 이어하기가 기본', JSON.stringify(menu) === JSON.stringify([['continue', true], ['new', false], ['settings', false], ['credits', false]]), JSON.stringify(menu));
+check('타이틀: 저장 있음 → 이어하기·새 캠페인·테스트 모드·설정·제작진, 이어하기가 기본', JSON.stringify(menu) === JSON.stringify([['continue', true], ['new', false], ['sandbox', false], ['settings', false], ['credits', false]]), JSON.stringify(menu));
 check('타이틀: 첫 메뉴에 초점', (await ev(() => document.activeElement?.dataset.menu)) === 'continue');
 check('타이틀: 조직 표장·게임 이름·마지막 기록 카드', (await page.locator('.title-emblem').count()) === 1 && (await page.locator('.title-name').textContent()).length > 0 && (await page.locator('.title-save').isVisible()));
 const bgLit = await ev(() => {
@@ -95,7 +95,7 @@ await ev(() => window.__slTitle.close());
 await ev(() => window.__sl.titleMock(false));
 await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
 const fresh = await page.locator('.title-screen:not(.hidden) .menu-btn').evaluateAll((bs) => bs.map((b) => b.dataset.menu));
-check('저장 없음 → 이어하기 없음, 새 캠페인이 맨 위', JSON.stringify(fresh) === '["new","settings","credits"]' && (await page.locator('.title-screen:not(.hidden) .title-save').count()) === 0, JSON.stringify(fresh));
+check('저장 없음 → 이어하기 없음, 새 캠페인이 맨 위', JSON.stringify(fresh) === '["new","sandbox","settings","credits"]' && (await page.locator('.title-screen:not(.hidden) .title-save').count()) === 0, JSON.stringify(fresh));
 await page.locator('.title-screen:not(.hidden) [data-menu="new"]').click();
 check('저장 없음 → 확인 없이 새 캠페인', (await ev(() => window.__slTitle.log.at(-1))) === 'new');
 await shot('1b-title-nosave');

@@ -518,3 +518,27 @@
   color: var(--text);
   background: #c2453f;
 }
+
+/* 테스트 모드 (결정 40): 캠페인 메뉴와 구분 — 위쪽 점선 구분선, 청록 글자 */
+.menu-btn.separate {
+  position: relative;
+  margin-top: 10px;
+  border-style: dashed;
+}
+
+.menu-btn.separate::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -7px;
+  border-top: 1px dashed rgba(79, 224, 208, 0.45);
+}
+
+.menu-btn.separate b {
+  color: #4fe0d0;
+}
+
+.menu-btn.separate small {
+  color: #ffb547;
+}

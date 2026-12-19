@@ -5,10 +5,14 @@ import { createMockTitle } from '../src/presentation/title/preview';
 
 describe('타이틀 메뉴', () => {
   it('저장이 있으면 이어하기가 맨 위·기본이고, 없으면 이어하기가 없다', () => {
-    expect(titleMenu(createMockTitle(true)).map((m) => m.id)).toEqual(['continue', 'new', 'settings', 'credits']);
+    expect(titleMenu(createMockTitle(true)).map((m) => m.id)).toEqual(['continue', 'new', 'sandbox', 'settings', 'credits']);
     expect(titleMenu(createMockTitle(true))[0].primary).toBe(true);
     const fresh = titleMenu(createMockTitle(false));
-    expect(fresh.map((m) => m.id)).toEqual(['new', 'settings', 'credits']);
+    expect(fresh.map((m) => m.id)).toEqual(['new', 'sandbox', 'settings', 'credits']);
+    // 테스트 모드는 캠페인 메뉴와 구분 표시되고 "반영되지 않음"을 알린다 (결정 40)
+    const sb = fresh.find((m) => m.id === 'sandbox')!;
+    expect(sb.separate).toBe(true);
+    expect(sb.desc).toContain('결과는 캠페인에 반영되지 않음');
     expect(fresh[0].primary).toBe(true);
   });
 

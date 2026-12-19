@@ -47,6 +47,8 @@ export interface AirRunHandle {
   /** 강제 정리 (onEnd 호출 없음) */
   stop(): void;
   metrics: AirFrameMetrics | null;
+  /** 게임 속도 배율 (기본 1, 테스트 모드만 바꾼다, 결정 40) */
+  timeScale: number;
 }
 
 const MOVE: Record<string, [number, number]> = {
@@ -117,6 +119,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     },
     stop: () => close(),
     metrics: null,
+    timeScale: 1,
   };
 
   // ─── 화면(DOM) ───
@@ -361,7 +364,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     }
     if (screen === 'run' && state.phase === 'playing') {
       const s0 = m ? performance.now() : 0;
-      accumulator += real;
+      accumulator += real * handle.timeScale;
       let steps = 0;
       while (accumulator >= AIR_RUN.fixedDt && steps < MAX_STEPS && state.phase === 'playing') {
         if (bot) {

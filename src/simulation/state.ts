@@ -379,6 +379,17 @@ export type GameEvent =
   /** 연막 전개 (표시용) */
   | { type: 'smokeDeployed'; x: number; y: number; radius: number; duration: number };
 
+/**
+ * 테스트 모드(결정 40) 보조 기능. 테스트 모드 런에서만 넣는다. 캠페인·예전 흐름 런에는 없어서 기존 동작·결정성이 그대로다.
+ * 게임 속도는 앱 루프가 시간 배율로 처리하고, 적 즉시 생성·즉시 탈출은 src/sandbox/tools.ts 가 기존 함수로 한다.
+ */
+export interface SandboxRunOptions {
+  /** 대원이 피해를 받지 않는다 (damageSoldier) */
+  invincible: boolean;
+  /** 시간표에 따른 일반 적 생성을 멈춘다 (updateSpawning). 지휘 개체·보스·목표 개체는 그대로 */
+  spawnPaused: boolean;
+}
+
 export interface RunState {
   balance: Balance;
   rng: Rng;
@@ -445,6 +456,8 @@ export interface RunState {
   events: GameEvent[];
   nextId: number;
   hash: SpatialHash<Enemy>;
+  /** 테스트 모드 보조 기능 (테스트 모드 런에서만 있다) */
+  sandbox?: SandboxRunOptions;
   stats: {
     damageTaken: number;
     peakEnemies: number;

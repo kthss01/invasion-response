@@ -32,6 +32,15 @@ check('디버그 훅 미노출', await page.evaluate(() => !('__sl' in window)))
 check('저장 없음 → 이어하기 숨김', (await page.getByRole('button', { name: /이어하기/ }).count()) === 0);
 await shot('title');
 
+// ---------- 테스트 모드 (결정 40): 캠페인과 분리, 저장은 별도 키 ----------
+await page.getByRole('button', { name: /테스트 모드/ }).click();
+await page.waitForTimeout(200);
+check('테스트 모드 화면 + "결과는 캠페인에 반영되지 않음"', (await page.getByRole('heading', { name: '테스트 모드' }).isVisible()) && (await page.locator('.sbx-head .sbx-badge').isVisible()));
+check('테스트 모드는 캠페인 저장을 만들지 않음', await page.evaluate(() => localStorage.getItem('survivors-lab:save:campaign') === null));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+check('테스트 모드 → Esc → 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
+
 // ---------- 캠페인 흐름: 새 캠페인 → 기지 → 지구 상황판 → 작전실 → 출격 ----------
 await page.getByRole('button', { name: /새 캠페인/ }).click();
 await page.waitForTimeout(300);
@@ -59,6 +68,7 @@ await page.waitForTimeout(2300);
 const t1 = await timerText();
 check('출격 후 HUD 타이머 진행', t1 === '0:02' || t1 === '0:03', `timer=${t1}`);
 check('HUD 분대 HP 표시', /HP \d+ \/ \d+/.test(await page.locator('.bar.hp .label').textContent()));
+check('캠페인 런: 테스트 모드 도구 막대 없음', (await page.locator('.sbx-toolbar').count()) === 0);
 await page.keyboard.down('KeyD');
 await page.waitForTimeout(600);
 await page.keyboard.up('KeyD');

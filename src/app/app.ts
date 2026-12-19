@@ -19,6 +19,9 @@ import { createRunState, type RunState } from '../simulation/state';
 import type { RunLaunch } from '../squad/contract';
 import { CampaignFlow } from './campaignFlow';
 import { Input } from './input';
+import { SandboxFlow, type SandboxRunHook } from './sandboxFlow';
+import { attachSandbox } from '../sandbox/tools';
+import type { CrowdFamily } from '../content/visuals';
 
 /** 성능 계측 기록 (검증 훅에서만 활성화). 단위 ms. */
 export interface FrameMetrics {
@@ -33,8 +36,9 @@ export interface FrameMetrics {
  * 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다.
  * - 캠페인 흐름(기본): title(새 타이틀) → base(기지) ↔ command(지구 상황판) → run → debrief → base, command → air(요격) → command
  * - 예전 흐름(개발·E2E 빌드의 ?legacy): title(예전 타이틀) → select·briefing(작전 선택) 또는 바로 run → result
+ * - 테스트 모드(결정 40): title → sandbox(설정) → run(테스트 런) → sandbox(결과). 캠페인 저장·메타와 분리
  */
-export type AppMode = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'air' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
+export type AppMode = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'air' | 'sandbox' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
 
 export interface AppOptions {
   /** 예전 타이틀·작전 선택 흐름 (개발·E2E 빌드의 ?legacy 에서만 켠다. 런 규칙 검증 스크립트용) */
@@ -72,6 +76,10 @@ export class App {
   readonly legacy: boolean;
   /** 캠페인 흐름 (타이틀·기지·지휘소·디브리핑, 저장) */
   readonly flow: CampaignFlow;
+  /** 테스트 모드 흐름 (결정 40, 캠페인 저장과 분리) */
+  readonly sandbox: SandboxFlow;
+  /** 테스트 모드 지상 런이면 그 연결. 있으면 결과를 메타에 반영하지 않고 테스트 모드 결과 화면으로 간다 */
+  sandboxRun: SandboxRunHook | null = null;
   private campaign: CampaignUi;
   /** 검증 훅에서 스프라이트 상태를 확인할 수 있도록 읽기 전용 공개 */
   readonly renderer: Renderer;
@@ -97,7 +105,7 @@ export class App {
       onStart: () => this.startRun(),
       onResume: () => this.resume(),
       onRetry: () => this.startRun(),
-      onTitle: () => (this.flowRun ? this.abandonFlowRun() : this.toTitle()),
+      onTitle: () => (this.sandboxRun ? this.endSandboxRun() : this.flowRun ? this.abandonFlowRun() : this.toTitle()),
       onPause: () => this.pause(),
       onChoose: (i) => this.choose(i),
       onCampaign: () => this.toChapters(),
@@ -115,15 +123,11 @@ export class App {
     this.flow = new CampaignFlow(uiRoot, {
       startCampaignRun: (launch, known, storyChapter) => this.startCampaignRun(launch, launch.mission.seed, known, storyChapter),
       runSights: () => [...this.runSights],
+      openSandbox: () => this.sandbox.open(),
       onScreen: (screen) => {
-        this.state = null;
-        this.mode = screen;
-        this.input.clear();
-        this.ui.setHudVisible(false);
-        this.campaign.setHudVisible(false);
-        this.ui.hideBanner();
-        this.ui.show(null);
-        this.campaign.show(null);
+        this.sandboxRun = null;
+        this.sandbox.hide();
+        this.enterScreen(screen);
       },
     });
     // 전술 조작은 명령 큐로만 시뮬레이션에 들어간다 (다음 틱에 적용, 결정성 유지)
@@ -131,6 +135,16 @@ export class App {
       queue: (cmd) => {
         if (this.state && this.mode === 'run') queueCommand(this.state, cmd);
       },
+    });
+    this.sandbox = new SandboxFlow(uiRoot, {
+      startSandboxRun: (launch, crowd, hook) => this.startSandboxRun(launch, crowd, hook),
+      runState: () => (this.sandboxRun ? this.state : null),
+      enterSandbox: () => {
+        this.flow.hideAll();
+        this.enterScreen('sandbox');
+      },
+      toTitle: () => this.toTitle(),
+      endSandboxRun: () => this.endSandboxRun(),
     });
     this.input.onAction((code, e) => this.handleKey(code, e));
 
@@ -153,6 +167,7 @@ export class App {
    * campaign 이 true 면 결과를 작전 디브리핑으로 보여준다.
    */
   startRun(seed = randomSeed(), chapter: ChapterDef = DEFAULT_CHAPTER, campaign = false): void {
+    this.leaveSandbox();
     this.chapter = chapter;
     this.campaignRun = campaign;
     this.flowRun = false;
@@ -162,6 +177,7 @@ export class App {
   /** 캠페인 흐름 출격: 메타가 만든 RunLaunch(작전·분대·위협도·캠페인 보정)로 런을 시작한다 */
   /** @param storyChapter 지금 진행 중인 스토리 챕터 번호. 일반 미션·추락지의 군중 계통은 이 챕터를 따른다 (결정 32 안 A) */
   startCampaignRun(launch: RunLaunch, seed = launch.mission.seed, known: Iterable<string> = [], storyChapter?: number): void {
+    this.leaveSandbox();
     this.campaignRun = false;
     this.flowRun = true;
     const state = createRunState(seed, BALANCE, launch);
@@ -169,6 +185,50 @@ export class App {
     this.beginRun(state, known);
     // 스토리 작전은 자기 챕터 번호로, 그 밖은 진행 중인 스토리 챕터의 계통으로 (null 이면 렌더러가 챕터 번호로 정한다)
     this.renderer.setCrowdFamily(launch.mission.story || storyChapter === undefined ? null : crowdFamilyForChapter(storyChapter));
+  }
+
+  /**
+   * 테스트 모드 지상 런 (결정 40): 테스트 설정으로 만든 RunLaunch 를 기존 경로(createRunState)로 시작하고 보조 기능을 붙인다.
+   * 결과는 메타에 반영하지 않고 hook.onEnd 로 테스트 모드 결과 화면에 넘긴다.
+   */
+  startSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook): void {
+    this.campaignRun = false;
+    this.flowRun = false;
+    const state = createRunState(launch.mission.seed, BALANCE, launch);
+    attachSandbox(state, hook.options);
+    this.chapter = state.chapter;
+    this.beginRun(state);
+    this.sandboxRun = hook;
+    this.renderer.setCrowdFamily(crowd);
+  }
+
+  /** 테스트 모드 지상 런을 끝낸다 (끝난 런이면 결과, 진행 중이면 중단 결과) */
+  endSandboxRun(): void {
+    const hook = this.sandboxRun;
+    const state = this.state;
+    if (!hook || !state) return;
+    this.sandboxRun = null;
+    this.ui.hideBanner();
+    this.campaign.hideRadio();
+    hook.onEnd(state);
+  }
+
+  /** 테스트 모드 표시를 모두 내린다 (캠페인·예전 흐름 런을 시작할 때) */
+  private leaveSandbox(): void {
+    this.sandboxRun = null;
+    this.sandbox.hide();
+  }
+
+  /** 런이 아닌 화면 상태로 (캠페인 화면·테스트 모드 화면): 런·HUD·예전 화면을 내린다 */
+  private enterScreen(mode: AppMode): void {
+    this.state = null;
+    this.mode = mode;
+    this.input.clear();
+    this.ui.setHudVisible(false);
+    this.campaign.setHudVisible(false);
+    this.ui.hideBanner();
+    this.ui.show(null);
+    this.campaign.show(null);
   }
 
   /** @param known 캠페인에서 이미 조우한 적 키 (첫 조우 연출을 다시 띄우지 않는다). 캠페인 밖 런은 빈 것 */
@@ -195,6 +255,7 @@ export class App {
   }
 
   toTitle(): void {
+    this.leaveSandbox();
     if (!this.legacy) {
       this.flowRun = false;
       this.flow.showTitle();
@@ -287,6 +348,11 @@ export class App {
   /** 시뮬레이션 단계 변화에 맞춰 화면을 전환한다. */
   private syncPhase(state: RunState): void {
     if (state.phase === 'ended') {
+      if (this.sandboxRun) {
+        // 테스트 모드: 메타 반영 없이 결과 요약 (결정 40)
+        this.endSandboxRun();
+        return;
+      }
       if (this.flowRun) {
         // 캠페인 흐름: 결과 보고 → 메타 반영·저장 → 디브리핑 (flow 가 화면을 바꾼다)
         this.flowRun = false;
@@ -346,6 +412,7 @@ export class App {
       case 'debrief':
       case 'defeat':
       case 'air':
+      case 'sandbox':
         return false; // 각 화면 컨트롤러가 키를 받는다
       case 'title':
         if (!this.legacy) return false; // 새 타이틀 화면이 키를 받는다
@@ -441,7 +508,8 @@ export class App {
       setMoveInput(state, mv.x, mv.y);
       const dt = state.balance.run.fixedDt;
       // 첫 조우 감속: 남은 동안 시뮬레이션에 넘기는 시간을 줄인다 (시뮬레이션 규칙은 그대로)
-      this.accumulator += this.slowLeft > 0 ? real * FIRST_SIGHT_SLOW_MUL : real;
+      // 테스트 모드 게임 속도는 같은 방식으로 넘기는 시간에 곱한다 (결정 40, 테스트 모드 런에서만)
+      this.accumulator += (this.slowLeft > 0 ? real * FIRST_SIGHT_SLOW_MUL : real) * (this.sandboxRun?.timeScale() ?? 1);
       if (state.phase === 'playing') this.slowLeft = Math.max(0, this.slowLeft - real);
       let steps = 0;
       const simStart = m ? performance.now() : 0;
@@ -492,6 +560,7 @@ export class App {
     }
     this.campaign.handleEvents(sights.map((s) => ({ type: 'radio' as const, text: s.radio })));
     audio.onRun(state); // 이벤트 → 효과음·출혈 박동·전투 음악 (src/audio)
+    this.sandboxRun?.onEvents(state.events); // 테스트 모드 결과 통계 (능력 발동 등)
     state.events.length = 0;
     // 레벨업 선택 중에는 세계와 함께 연출도 멈춘다 (선택 후 이어서 재생)
     if (state.phase === 'playing') {

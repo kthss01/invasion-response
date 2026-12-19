@@ -223,6 +223,8 @@ export type CardLevels = Partial<Record<AirCardId, number>>;
 
 export interface AirState {
   launch: AirLaunch;
+  /** 테스트 모드(결정 40) 보조 기능. 테스트 모드 공중전에서만 있다 (없으면 기존 동작·결정성 그대로) */
+  sandbox?: { invincible: boolean };
   ufo: UfoDef;
   weapon: AirWeaponDef;
   /** 외계 진척 배율 */

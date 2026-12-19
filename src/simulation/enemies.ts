@@ -90,6 +90,7 @@ export function countNormalAlive(state: RunState): number {
 
 /** 생성 예산을 누적하고, 상한에 도달하면 생성을 건너뛴다(누적 폭발 방지). */
 export function updateSpawning(state: RunState, dt: number): void {
+  if (state.sandbox?.spawnPaused) return; // 테스트 모드 적 생성 정지 (결정 40)
   const seg = currentSegment(state);
   if (!seg) return;
   state.spawnBudget += seg.rate * dt;

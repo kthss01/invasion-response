@@ -134,6 +134,7 @@ export function useModule(state: AirState, key: number): boolean {
 /** 요격기 피격. 무적·종료 연출 중에는 무시한다. 실제로 피해를 받았으면 true */
 export function damageCraft(state: AirState, c: Craft, amount: number): boolean {
   if (!c.alive || c.invuln > 0 || state.outcome) return false;
+  if (state.sandbox?.invincible) return false; // 테스트 모드 무적 (결정 40)
   const dmg = Math.max(1, Math.round(amount * (1 - damageReduction(state))));
   c.hull = Math.max(0, c.hull - dmg);
   c.invuln = AIR_RUN.craftInvuln;

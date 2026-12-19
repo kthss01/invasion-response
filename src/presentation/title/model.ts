@@ -47,7 +47,7 @@ export interface TitleViewModel {
   credits: CreditSection[];
 }
 
-export type TitleMenuId = 'new' | 'continue' | 'settings' | 'credits';
+export type TitleMenuId = 'new' | 'continue' | 'sandbox' | 'settings' | 'credits';
 export type TitlePanel = 'menu' | 'settings' | 'credits' | 'confirmNew';
 
 export interface TitleUiState {
@@ -59,6 +59,8 @@ export interface TitleMenuItem {
   label: string;
   desc: string;
   primary?: boolean;
+  /** 캠페인과 분리된 항목 (테스트 모드). 메뉴에서 구분선·다른 색으로 보인다 */
+  separate?: boolean;
 }
 
 /** 메뉴 항목. 저장이 있으면 이어하기가 맨 위(기본 선택)다 */
@@ -66,6 +68,8 @@ export function titleMenu(vm: TitleViewModel): TitleMenuItem[] {
   const items: TitleMenuItem[] = [];
   if (vm.save) items.push({ id: 'continue', label: '이어하기', desc: `${vm.save.when} 기록에서 계속`, primary: true });
   items.push({ id: 'new', label: '새 캠페인', desc: '본부 권역을 고르고 침공 대응을 시작', primary: !vm.save });
+  // 테스트 모드 (결정 40): 캠페인과 분리된 시험장. 결과는 캠페인에 반영되지 않는다
+  items.push({ id: 'sandbox', label: '테스트 모드', desc: '결과는 캠페인에 반영되지 않음', separate: true });
   items.push({ id: 'settings', label: '설정', desc: '소리·화면 효과' });
   items.push({ id: 'credits', label: '제작진', desc: '만든 사람과 사용한 자료' });
   return items;
