@@ -377,12 +377,12 @@ export const BALANCE = {
      * 미션 종류별 위협도 가중 [잠정]: 실효 위협도에 곱한다. 작전 길이·목표가 달라 같은 위협도에서 난이도가 벌어지는 것을 줄인다.
      * 없는 종류는 1.
      */
-    kindThreat: { eliminate: 1, recover: 2.19, capture: 3.36 } as Partial<Record<MissionKind, number>>,
+    kindThreat: { eliminate: 0.9, recover: 2.52, capture: 3.36 } as Partial<Record<MissionKind, number>>,
     /** 미션 종류별 위협도 곡선 [잠정]: 있으면 threatCurve 대신 쓴다 (분대 장비가 강해질수록 난이도가 다르게 오르는 작전 보정) */
-    kindCurve: { eliminate: 1.6, recover: 1.4, capture: 2.1 } as Partial<Record<MissionKind, number>>,
+    kindCurve: { eliminate: 1.6, recover: 1.7, capture: 2.1 } as Partial<Record<MissionKind, number>>,
     /** 총공세 구간 [잠정]: 위협도가 surgeFrom 을 넘으면 넘은 만큼 × surgePerThreat 를 곡선 값에 더한다 (위협도 10 "거의 불가") */
     surgeFrom: 8,
-    surgePerThreat: 1,
+    surgePerThreat: 0.5,
     /**
      * 기본 군중(군중 종류) HP 는 실효 위협도가 아니라 **위협도 그대로**에 건다 [잠정] (총괄 2026-12-19, 다 절충):
      * 같은 단계 무기로 후반에도 10발 안팎(최대 15발)에 쓰러지게 한다. 단단함은 중장갑·정예·지휘 개체가 맡는다.
