@@ -76,6 +76,8 @@ export interface SoldierDrawState {
   gun?: GunId;
   /** 의무병 야전 지휘 오라 반경 (활동 중이고 능력이 있으면 > 0, 분대 설계 12.10) */
   auraRadius?: number;
+  /** 기관총 예열 0~1 (12.8, Soldier.spin). 총구 화염이 커지고 탄창 막대 아래에 예열 눈금 */
+  spin?: number;
   /** 켜진 강화 (야전 지휘·전투 자극제·사기 진작, 12.10). 발밑 HP 막대 오른쪽에 작은 표시 */
   buffs?: readonly BuffKind[];
 }
@@ -276,11 +278,25 @@ function drawMuzzle(ctx: CanvasRenderingContext2D, s: SoldierDrawState, angle: n
   const x = snap(s.x + ca * m.x - sa * m.y);
   const y = snap(s.y + 2 + sa * m.x + ca * m.y);
   const fx = TIER_FX[s.tier];
+  // 기관총 예열(12.8): 예열될수록 화염 십자가 길어지고, 거의 다 오르면 대각 불꽃까지 (큰 총구 화염)
+  const heat = weaponKindOf(s) === 'mg' ? Math.max(0, Math.min(1, s.spin ?? 0)) : 0;
+  const arm = PX * (2 + Math.round(heat * 3));
   ctx.fillStyle = fx.muzzle;
-  ctx.fillRect(x - PX * 2, y - PX / 2, PX * 4, PX);
-  ctx.fillRect(x - PX / 2, y - PX * 2, PX, PX * 4);
+  ctx.fillRect(x - arm, y - PX / 2, arm * 2, PX);
+  ctx.fillRect(x - PX / 2, y - arm, PX, arm * 2);
+  if (heat >= 0.75) {
+    for (const [dx, dy] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      ctx.fillRect(x + dx * PX * 2 - PX / 2, y + dy * PX * 2 - PX / 2, PX, PX);
+    }
+  }
   ctx.fillStyle = fx.core;
   ctx.fillRect(x - PX / 2, y - PX / 2, PX, PX);
+  if (heat >= 0.5) ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX * 3, PX);
 }
 
 /** 위 층: HP 막대, 분대장 표식, 출혈 시간 고리·숫자, 업힘 표시 */
@@ -292,6 +308,7 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
       if (s.buffs?.length) drawBuffPips(ctx, s, s.buffs);
       if (!s.carrying) {
         drawAmmo(ctx, s);
+        drawSpin(ctx, s);
         drawReload(ctx, s);
       }
       if (s.leader) {
@@ -363,6 +380,33 @@ function drawAmmo(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
     ctx.fillRect(x, y, w, PX);
     ctx.fillStyle = color;
     ctx.fillRect(x, y, snap(w * Math.max(0, Math.min(1, ratio))), PX);
+  }
+}
+
+/** 예열 눈금 색: 식음 → 주황 → 붉은 주황 → 백열 */
+export function spinColor(spin: number): string {
+  if (spin >= 0.95) return '#fff3b0';
+  if (spin >= 0.6) return '#ff6a3a';
+  return '#ffb547';
+}
+
+/** 기관총 예열 (12.8): 탄창 막대 바로 아래 6칸 눈금. 예열이 조금이라도 있을 때만 */
+function drawSpin(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
+  const spin = s.spin ?? 0;
+  if (spin <= 0.02 || weaponKindOf(s) !== 'mg') return;
+  const f = SOLDIER_FX;
+  const w = f.hpBarW;
+  const x = snap(s.x - w / 2);
+  const y = snap(s.y + s.radius + 6) + f.hpBarH + PX * 3;
+  const n = 6;
+  const cell = w / n;
+  const on = Math.ceil(Math.min(1, spin) * n);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(x - PX / 2, y - PX / 2, w + PX, PX * 2);
+  const color = spinColor(spin);
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = i < on ? color : '#2a2320';
+    ctx.fillRect(snap(x + i * cell), y, Math.max(PX, snap(cell) - PX), PX);
   }
 }
 

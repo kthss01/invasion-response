@@ -46,6 +46,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       stabilized: m.stabilized,
       leader: m.index === leader,
       gun: m.gun,
+      spin: m.spin, // 기관총 예열 (12.8)
       // 의무병 야전 지휘 오라 (결정 45, 12.10): 시뮬레이션 판정을 그대로 읽는다
       auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? auraRadius : 0,
       buffs: soldierBuffs(state, m), // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)

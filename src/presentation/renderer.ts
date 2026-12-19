@@ -30,6 +30,7 @@ import { SpriteBank, setActiveSpriteBank, type AlienSkinKey, type Grid, type Spr
 import { FirstSightTracker, sightKey, type FirstSight } from './firstSight';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
 import { updateSquadPoses } from './squadPoseDraw';
+import { drawSquadFireFx, noteSquadFireEvents } from './squadFireFx';
 import { drawLootDrops, type LootDropView } from './lootView';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
 
@@ -178,6 +179,7 @@ export class Renderer {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     this.sprites = new SpriteBank();
+    this.addWorldLayer('over', (ctx, state) => drawSquadFireFx(ctx, state)); // 기관총 예광탄·저격 "치명!" (결정 44, squadFireFx.ts)
   }
 
   /** 검증용: 스프라이트를 다시 준비한다 (fail 이면 실패를 강제해 폴백을 확인) */
@@ -312,6 +314,7 @@ export class Renderer {
   }
 
   handleEvents(events: readonly GameEvent[]): void {
+    noteSquadFireEvents(events); // 예광탄·치명타 연출 (squadFireFx.ts)
     for (const ev of events) {
       switch (ev.type) {
         case 'pulse':
