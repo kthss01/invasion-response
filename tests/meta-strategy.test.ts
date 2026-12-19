@@ -160,6 +160,7 @@ describe('위성 (04 3.4)', () => {
 
   it('발사: 재고 −1, 관제 용량 검사, 즉시 공포 −2, 2일 뒤 가동 (사건)', () => {
     const c = newCampaign(2);
+    c.strategy.satelliteStock = 2; // 재고가 남아도 관제 용량에서 막히는지 본다
     reg(c, 'na-east').panic = 3;
     reg(c, 'na-east').neglected = true;
     expect(satelliteCapacity(c)).toBe(2); // 시작 기지: 관제소 1
