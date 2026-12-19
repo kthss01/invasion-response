@@ -17,6 +17,7 @@ import {
   incomingDamageMul,
   squadFxSpeedMul,
   tryHoldOn,
+  onSoldierDowned,
 } from './abilities';
 
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
@@ -366,6 +367,7 @@ function downSoldier(state: RunState, s: Soldier): void {
   s.fx.downedHeal = 0;
   s.stabilized = false;
   state.events.push({ type: 'soldierDowned', index: s.index, x: s.x, y: s.y });
+  onSoldierDowned(state); // 사기 진작 (12.10)
   if (s.carrying >= 0) {
     const c = state.squad[s.carrying];
     c.state = 'downed';

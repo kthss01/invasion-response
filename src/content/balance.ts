@@ -529,6 +529,12 @@ export const BALANCE = {
     rally: { hpFrac: 0.3, invuln: 1 },
     /** 전투 처치: 회복 뒤 sec 동안 분대 이동 +speedBonus, 연사 +fireRateBonus */
     combatCare: { sec: 3, speedBonus: 0.15, fireRateBonus: 0.1 },
+    /** 전투 자극제 (결정 45, 12.10): 발동한 의무병 반경 radius 안 대원 연사 +fireRateBonus, 장전 ×reloadMul (지속·쿨다운은 classes trigger) [잠정] */
+    combatStim: { radius: 200, fireRateBonus: 0.25, reloadMul: 0.7 },
+    /** 표적 공유 (12.10): 의무병이 맞힌 적이 sec 동안 분대에게 받는 피해 ×damageMul [잠정] */
+    targetShare: { sec: 3, damageMul: 1.15 },
+    /** 사기 진작 (12.10): 대원이 쓰러지면 나머지 대원 sec 동안 피해 ×damageMul, 받는 피해 ×damageTakenMul [잠정] */
+    morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85 },
     /** 보호 장막: 분대 HP 비율 hpBelow 이하 */
     shelter: { hpBelow: 0.35 },
     /**

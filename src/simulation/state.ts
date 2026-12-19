@@ -180,6 +180,8 @@ export interface SquadFx {
   shelterLeft: number;
   /** 전투 처치: 분대 이동·연사 가속 남은 시간 */
   careLeft: number;
+  /** 사기 진작 남은 시간 (12.10) */
+  moraleLeft: number;
   smokes: SmokeZone[];
   fires: FireZone[];
 }
@@ -195,6 +197,8 @@ export interface EnemyFx {
   corrodeLeft: number;
   /** 표적 지정 남은 시간 */
   markLeft: number;
+  /** 표적 공유 남은 시간 (의무병, 12.10) */
+  shareLeft?: number;
 }
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
@@ -576,7 +580,7 @@ export function createRunState(
     commands: [],
     commandLog: [],
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
-    squadFx: { shelterLeft: 0, careLeft: 0, smokes: [], fires: [] },
+    squadFx: { shelterLeft: 0, careLeft: 0, moraleLeft: 0, smokes: [], fires: [] },
     commandLeader: findCommandLeader(run.squad),
     events: [],
     nextId: 1,

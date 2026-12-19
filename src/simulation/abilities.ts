@@ -125,6 +125,7 @@ export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): n
   let mul = 1;
   if (fx.corrodeLeft > 0) mul *= state.balance.abilityFx.corrode.damageMul;
   if (fx.markLeft > 0 && owner >= 0) mul *= state.balance.abilityFx.mark.damageMul;
+  if ((fx.shareLeft ?? 0) > 0 && owner >= 0) mul *= state.balance.abilityFx.targetShare.damageMul;
   return mul;
 }
 
@@ -137,7 +138,40 @@ export function ownerDamageMul(state: RunState, owner: number, e: Enemy): number
   const spear = abilityState(s, 'assault_spearhead');
   if (spear && spear.activeLeft > 0) mul *= 1 + fx.spearhead.perStack * (spear.stacks ?? 0);
   if (hasAbility(s, 'sniper_finisher') && e.hp <= e.maxHp * fx.finisher.hpBelow) mul *= fx.finisher.damageMul;
+  if (state.squadFx.moraleLeft > 0) mul *= fx.morale.damageMul;
   return mul;
+}
+
+/** 표적 공유 (12.10): 이 능력이 있는 의무병이 맞힌 적에 표시 */
+export function applyTargetShare(state: RunState, owner: number, e: Enemy): void {
+  const s = state.squad[owner];
+  if (!s || !hasAbility(s, 'support_target_share')) return;
+  enemyFx(e).shareLeft = state.balance.abilityFx.targetShare.sec;
+}
+
+/** 전투 자극제 (12.10): 자극제를 발동 중인 활동 의무병 반경 안인가 */
+export function inCombatStim(state: RunState, s: Soldier): boolean {
+  const r = state.balance.abilityFx.combatStim.radius;
+  for (const o of state.squad) {
+    if (o.state !== 'active') continue;
+    const a = abilityState(o, 'support_combat_stim');
+    if (!a || a.activeLeft <= 0) continue;
+    if (distSq(o.x, o.y, s.x, s.y) <= r * r) return true;
+  }
+  return false;
+}
+
+/** 사기 진작 (12.10): 대원이 쓰러진 직후. 활동 중인 의무병이 이 능력을 가졌으면 분대 효과를 건다 */
+export function onSoldierDowned(state: RunState): void {
+  for (const m of state.squad) {
+    if (m.state !== 'active' || !hasAbility(m, 'support_morale')) continue;
+    const sec = state.balance.abilityFx.morale.sec;
+    state.squadFx.moraleLeft = sec;
+    triggerAbility(state, m, 'support_morale');
+    const a = abilityState(m, 'support_morale');
+    if (a) a.activeLeft = sec;
+    return;
+  }
 }
 
 /** 연사 간격 배율: 돌입(연사 +40%), 전투 처치(분대 연사 +10%) */
@@ -148,6 +182,7 @@ export function abilityCooldownMul(state: RunState, s: Soldier): number {
   const cq = abilityState(s, 'assault_close_quarters');
   if (cq && cq.activeLeft > 0) rate += fx.closeQuarters.fireRateBonus;
   if (state.squadFx.careLeft > 0) rate += fx.combatCare.fireRateBonus;
+  if (inCombatStim(state, s)) rate += fx.combatStim.fireRateBonus;
   return 1 / rate;
 }
 
@@ -190,13 +225,14 @@ export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean):
   if (state.sandbox?.invincible) return 0; // 테스트 모드 무적 (결정 40)
   const f = state.squadFx;
   if (f.shelterLeft > 0) return 0;
-  if (!ranged) return 1;
+  const morale = f.moraleLeft > 0 ? state.balance.abilityFx.morale.damageTakenMul : 1; // 사기 진작 (12.10)
+  if (!ranged) return morale;
   let best = 0;
   for (const z of f.smokes) {
     if (z.left > 0 && distSq(z.x, z.y, s.x, s.y) <= z.radius * z.radius) best = Math.max(best, z.reduction);
   }
   const acid = foundryOn(state, 'foundry:acid-coating') ? state.balance.foundrySim.rangedDamageReduction : 0;
-  return (1 - best) * (1 - acid);
+  return (1 - best) * (1 - acid) * morale;
 }
 
 /** 버티기: 쓰러질 피해를 받을 때 남은 횟수가 있으면 HP 1로 버티고 무적. 발동했으면 true */
@@ -319,6 +355,7 @@ function tickTimers(state: RunState, dt: number): void {
   const f = state.squadFx;
   f.shelterLeft = Math.max(0, f.shelterLeft - dt);
   f.careLeft = Math.max(0, f.careLeft - dt);
+  f.moraleLeft = Math.max(0, f.moraleLeft - dt);
   if (f.smokes.length > 0) {
     for (const z of f.smokes) z.left -= dt;
     f.smokes = f.smokes.filter((z) => z.left > 0);
@@ -330,6 +367,7 @@ function tickTimers(state: RunState, dt: number): void {
     if ((fx.mgSlowLeft ?? 0) > 0) fx.mgSlowLeft = Math.max(0, fx.mgSlowLeft! - dt);
     if (fx.corrodeLeft > 0) fx.corrodeLeft = Math.max(0, fx.corrodeLeft - dt);
     if (fx.markLeft > 0) fx.markLeft = Math.max(0, fx.markLeft - dt);
+    if ((fx.shareLeft ?? 0) > 0) fx.shareLeft = Math.max(0, fx.shareLeft! - dt);
   }
 }
 
@@ -351,6 +389,10 @@ export function updateAbilities(state: RunState, dt: number): void {
     // 돌입: 반경 안 적 3 이상
     if (cooldownReady(s, 'assault_close_quarters') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
       triggerAbility(state, s, 'assault_close_quarters');
+    }
+    // 전투 자극제: 반경 안 적 3 이상 (07 10절 enemiesNear, 12.10)
+    if (cooldownReady(s, 'support_combat_stim') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
+      triggerAbility(state, s, 'support_combat_stim');
     }
     // 일제 포격: 사거리 안 적 25 이상 또는 보스
     if (usesLeft(s, 'heavy_barrage') > 0 && s.fx.barrageLeft <= 0) {

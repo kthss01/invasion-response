@@ -8,6 +8,8 @@ import {
   abilityCooldownMul,
   applyCorrode,
   applyMgSlow,
+  applyTargetShare,
+  inCombatStim,
   inFieldCommand,
   applyPinning,
   closeGuardTarget,
@@ -328,9 +330,10 @@ function startReload(state: RunState, s: Soldier): void {
   state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon, duration: total });
 }
 
-/** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 의무병이 있으면) */
+/** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 의무병이 있으면) × 전투 자극제(12.10) */
 function reloadMul(state: RunState, s: Soldier): number {
   let mul = s.mods.reloadMul;
+  if (inCombatStim(state, s)) mul *= state.balance.abilityFx.combatStim.reloadMul;
   const r = state.balance.squad.ammoShareRadius;
   for (const o of state.squad) {
     if (o === s || o.state !== 'active' || o.mods.ammoShare <= 0) continue;
@@ -769,6 +772,7 @@ function updateProjectiles(state: RunState, dt: number): void {
       const dealt = Math.round(pr.damage * mul * falloff);
       if (pr.crit) state.events.push({ type: 'critHit', index: pr.owner, x: hit.x, y: hit.y, damage: dealt });
       damageEnemy(state, hit, dealt, pr.owner);
+      if (pr.owner >= 0 && hit.alive) applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
       if (pr.pierceLeft > 0) {
         pr.pierceLeft -= 1;
         pr.hitIds.push(hit.id);

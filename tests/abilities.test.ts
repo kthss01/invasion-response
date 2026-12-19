@@ -380,3 +380,84 @@ describe('결정성', () => {
     expect(a.fired).toBeGreaterThan(5);
   });
 });
+
+describe('의무병 강화 계열 (결정 45, 12.10)', () => {
+  const medicRun = (abilities: string[]) =>
+    squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities }), soldier({ id: 'o0', classId: 'rookie' }), soldier({ id: 'o1', classId: 'rookie' })]);
+
+  it('전투 자극제: 반경 150 안 적 3 이상이면 발동, 반경 200 안 대원 4초 연사 +25%·장전 −30%, 10초 쿨다운', () => {
+    const s = medicRun(['support_combat_stim']);
+    const [m, o] = s.squad;
+    const base = abilityCooldownMul(s, o);
+    ticks(s, CHECK);
+    expect(triggered(s, 'support_combat_stim')).toHaveLength(0);
+    for (let i = 0; i < 3; i++) addEnemy(s, 'brute', m.x + 100, m.y + i * 10).hp = 1e9;
+    ticks(s, CHECK);
+    expect(triggered(s, 'support_combat_stim')).toHaveLength(1);
+    const a = abilityState(m, 'support_combat_stim')!;
+    expect(a.activeLeft).toBeGreaterThan(3.8);
+    expect(a.cooldownLeft).toBeGreaterThan(9.8);
+    // 야전 지휘(+10%)에 자극제(+25%)가 더해진다
+    expect(abilityCooldownMul(s, o)).toBeCloseTo(1 / (1 / base + FX.combatStim.fireRateBonus), 9);
+    // 반경 밖이면 받지 않는다
+    o.x = m.x + FX.combatStim.radius + 50;
+    expect(abilityCooldownMul(s, o)).toBe(1);
+    run(s, 4.2);
+    o.x = m.x;
+    expect(abilityCooldownMul(s, o)).toBeCloseTo(base, 9);
+  });
+
+  it('전투 자극제: 장전 시간 −30%', () => {
+    const s = medicRun(['support_combat_stim']);
+    const o = s.squad[1];
+    o.ammo = 0;
+    step(s);
+    const plain = o.reloadTime;
+    const s2 = medicRun(['support_combat_stim']);
+    abilityState(s2.squad[0], 'support_combat_stim')!.activeLeft = 4;
+    s2.squad[1].ammo = 0;
+    step(s2);
+    expect(s2.squad[1].reloadTime).toBeCloseTo(plain * FX.combatStim.reloadMul, 6);
+  });
+
+  it('표적 공유: 의무병이 맞힌 적은 3초 동안 분대에게 받는 피해 +15%', () => {
+    const b = still();
+    const s = squadRun(b, [soldier({ id: 's', classId: 'support', rank: 7, abilities: ['support_target_share'] })]);
+    const e = addEnemy(s, 'brute', s.squad[0].x + 150, s.squad[0].y);
+    e.hp = e.maxHp = 1e9;
+    for (let i = 0; i < 120 && !(e.fx?.shareLeft ?? 0); i++) step(s);
+    expect(e.fx?.shareLeft ?? 0).toBeGreaterThan(0);
+    expect(enemyDamageTakenMul(s, e, 0)).toBeCloseTo(FX.targetShare.damageMul, 9);
+    expect(enemyDamageTakenMul(s, e, -1)).toBe(1); // 분대 피해에만
+  });
+
+  it('표적 공유가 없으면 표시하지 않는다', () => {
+    const s = squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities: [] })]);
+    const e = addEnemy(s, 'brute', s.squad[0].x + 150, s.squad[0].y);
+    e.hp = e.maxHp = 1e9;
+    run(s, 2);
+    expect(e.fx?.shareLeft ?? 0).toBe(0);
+  });
+
+  it('사기 진작: 대원이 쓰러지면 나머지 6초 피해 +20%·받는 피해 −15%, 의무병이 쓰러지면 걸리지 않는다', () => {
+    const s = medicRun(['support_morale']);
+    const [m, o, p] = s.squad;
+    const e = addEnemy(s, 'brute', m.x + 300, m.y);
+    expect(ownerDamageMul(s, 1, e)).toBe(1);
+    damageSoldier(s, p, 1e6);
+    expect(p.state).toBe('downed');
+    expect(s.squadFx.moraleLeft).toBeCloseTo(FX.morale.sec, 9);
+    expect(triggered(s, 'support_morale')).toHaveLength(1);
+    expect(ownerDamageMul(s, 1, e)).toBeCloseTo(FX.morale.damageMul, 9);
+    const hp = o.hp;
+    o.invuln = 0;
+    damageSoldier(s, o, 20);
+    expect(o.hp).toBe(hp - Math.round(20 * FX.morale.damageTakenMul));
+    run(s, FX.morale.sec + 0.1);
+    expect(s.squadFx.moraleLeft).toBe(0);
+    // 의무병 자신이 쓰러지면 걸지 않는다
+    const s2 = medicRun(['support_morale']);
+    damageSoldier(s2, s2.squad[0], 1e6);
+    expect(s2.squadFx.moraleLeft).toBe(0);
+  });
+});
