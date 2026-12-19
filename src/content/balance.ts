@@ -403,11 +403,11 @@ export const BALANCE = {
     bossHpShare: 0.4,
     /**
      * 미션 종류별 위협도 가중 [잠정]: 실효 위협도에 곱한다. 작전 길이·목표가 달라 같은 위협도에서 난이도가 벌어지는 것을 줄인다.
-     * 없는 종류는 1.
+     * 없는 종류는 1. 포획 3.36 → 4.3 (결정 44 저격총 정예 ×1.3·치명타로 포획 대상 제압이 빨라져 후반 65 → 98% 로 오른 만큼, 6.15)
      */
-    kindThreat: { eliminate: 0.9, recover: 2.52, capture: 3.36 } as Partial<Record<MissionKind, number>>,
+    kindThreat: { eliminate: 0.9, recover: 2.52, capture: 4.3 } as Partial<Record<MissionKind, number>>,
     /** 미션 종류별 위협도 곡선 [잠정]: 있으면 threatCurve 대신 쓴다 (분대 장비가 강해질수록 난이도가 다르게 오르는 작전 보정) */
-    kindCurve: { eliminate: 1.6, recover: 1.7, capture: 2.1 } as Partial<Record<MissionKind, number>>,
+    kindCurve: { eliminate: 1.6, recover: 1.7, capture: 2.37 } as Partial<Record<MissionKind, number>>,
     /** 총공세 구간 [잠정]: 위협도가 surgeFrom 을 넘으면 넘은 만큼 × surgePerThreat 를 곡선 값에 더한다 (위협도 10 "거의 불가") */
     surgeFrom: 8,
     surgePerThreat: 0.5,
