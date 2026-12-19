@@ -2,7 +2,7 @@
 // 공통 계약: src/squad/contract.ts. 모든 수치·명칭은 [잠정]이다.
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
-import { BALANCE, type Balance } from '../content/balance';
+import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
 
 /** 작전 목표 종류 → 미션 종류 */
 export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
@@ -103,9 +103,20 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   const eliteChance = Math.min(Math.max(m.eliteMax, baseElite), baseElite + m.elitePerThreat * threat + (crash?.eliteChance ?? 0));
   const commanders = crash?.commanders ?? [];
   const flatRate = m.flatRatePerThreat * threat;
-  if (rateMul === 1 && flatRate === 0 && hpMul === 1 && dmgMul === 1 && eliteChance === balance.spawn.eliteChance && commanders.length === 0) return balance;
+  // 기본 군중 HP 는 위협도 그대로에 건다 (같은 단계 무기로 쓰러뜨리는 발 수를 일정하게)
+  const crowdHpMul = (hpMul / (1 + m.hpPerThreat * threat)) * (1 + m.crowdHpPerThreat * raw);
+  const cap = Math.min(m.capMax, balance.spawn.maxActive + m.capPerThreat * raw);
+  const heavyMul = 1 + m.heavyWeightPerThreat * threat;
+  const forward = Math.min(m.forwardMax, m.forwardPerThreat * threat);
+  if (rateMul === 1 && flatRate === 0 && hpMul === 1 && crowdHpMul === 1 && dmgMul === 1 && eliteChance === balance.spawn.eliteChance && commanders.length === 0 && cap === balance.spawn.maxActive) return balance;
   const b = structuredClone(balance);
-  for (const seg of b.spawn.schedule) seg.rate = seg.rate * rateMul + flatRate;
+  b.spawn.maxActive = Math.max(balance.spawn.maxActive, cap);
+  b.spawn.forwardBias = forward;
+  b.spawn.forwardCone = m.forwardCone;
+  for (const seg of b.spawn.schedule) {
+    seg.rate = seg.rate * rateMul + flatRate;
+    if (heavyMul !== 1) for (const k of m.heavyKinds) if (seg.weights[k] !== undefined) seg.weights[k] = seg.weights[k]! * heavyMul;
+  }
   b.spawn.objectiveHpMul = (hpMul / (1 + m.hpPerThreat * threat)) * (1 + m.hpPerThreat * threat * m.objectiveHpShare);
   b.spawn.eliteChance = eliteChance;
   if (dmgMul !== 1) {
@@ -118,9 +129,9 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
     b.commander.contactDamage = Math.round(b.commander.contactDamage * dmgMul);
   }
   if (commanders.length > 0) b.spawn.commanderTimes = commanders.slice();
-  if (hpMul !== 1) {
-    for (const e of Object.values(b.enemies)) e.hp = Math.round(e.hp * hpMul);
-    for (const r of Object.values(b.ranged)) r.hp = Math.round(r.hp * hpMul);
+  if (hpMul !== 1 || crowdHpMul !== 1) {
+    for (const [k, e] of Object.entries(b.enemies)) e.hp = Math.round(e.hp * (m.crowdKinds.includes(k as SpawnKind) ? crowdHpMul : hpMul));
+    for (const [k, r] of Object.entries(b.ranged)) r.hp = Math.round(r.hp * (m.crowdKinds.includes(k as SpawnKind) ? crowdHpMul : hpMul));
     b.boss.hp = Math.round(b.boss.hp * (hpMul / (1 + m.hpPerThreat * threat)) * (1 + m.hpPerThreat * threat * m.bossHpShare));
   }
   return b;

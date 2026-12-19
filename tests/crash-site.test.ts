@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import { createRunState } from '../src/simulation/state';
-import { createEnemy, createRangedEnemy, makeElite, updateCommanders, updateSpawning } from '../src/simulation/enemies';
+import { createEnemy, createRangedEnemy, makeElite, spawnPoint, updateCommanders, updateSpawning } from '../src/simulation/enemies';
 import { isHighValue } from '../src/simulation/abilities';
 import { updateRangedEnemies } from '../src/simulation/ranged';
 import { dropLoot } from '../src/simulation/loot';
@@ -42,6 +42,10 @@ function linearBalance(): Balance {
   m.kindThreat = {};
   m.kindCurve = {};
   m.surgePerThreat = 0;
+  m.crowdKinds = [];
+  m.capPerThreat = 0;
+  m.heavyWeightPerThreat = 0;
+  m.forwardPerThreat = 0;
   return b;
 }
 
@@ -264,5 +268,50 @@ describe('총공세 구간', () => {
     const hp = (t: number) => resolveMissionBalance(b, crashLaunch(undefined, t)).enemies.brute.hp;
     expect(hp(8)).toBe(Math.round(BALANCE.enemies.brute.hp * 9));
     expect(hp(10)).toBe(Math.round(BALANCE.enemies.brute.hp * (1 + 10 + 3)));
+  });
+});
+
+describe('절충 위협도 (6.13): 군중 HP·동시 상한·구성비·앞쪽 생성', () => {
+  it('군중 종류 HP 는 위협도 그대로에, 다른 적은 실효 위협도에 건다', () => {
+    const b = linearBalance();
+    b.missionScale.hpPerThreat = 1;
+    b.missionScale.crowdKinds = ['chaser'];
+    b.missionScale.crowdHpPerThreat = 0.5;
+    b.missionScale.kindThreat = { recover: 3 };
+    const r = resolveMissionBalance(b, crashLaunch(undefined, 4));
+    expect(r.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * 3));
+    expect(r.enemies.brute.hp).toBe(Math.round(BALANCE.enemies.brute.hp * 13));
+  });
+
+  it('동시 상한은 위협도만큼 오르되 capMax 를 넘지 않는다', () => {
+    const b = linearBalance();
+    b.missionScale.capPerThreat = 10;
+    b.missionScale.capMax = 350;
+    expect(resolveMissionBalance(b, crashLaunch(undefined, 4)).spawn.maxActive).toBe(BALANCE.spawn.maxActive + 40);
+    expect(resolveMissionBalance(b, crashLaunch(undefined, 30)).spawn.maxActive).toBe(350);
+  });
+
+  it('중장갑·원거리 가중과 앞쪽 생성 확률이 실효 위협도로 오른다', () => {
+    const b = linearBalance();
+    b.missionScale.heavyWeightPerThreat = 0.1;
+    b.missionScale.forwardPerThreat = 0.05;
+    b.missionScale.forwardMax = 0.5;
+    const r = resolveMissionBalance(b, crashLaunch(undefined, 4));
+    const seg = r.spawn.schedule.findIndex((x) => x.weights.brute !== undefined);
+    expect(r.spawn.schedule[seg].weights.brute).toBeCloseTo(BALANCE.spawn.schedule[seg].weights.brute! * 1.4, 9);
+    expect(r.spawn.forwardBias).toBeCloseTo(0.2, 9);
+    expect(resolveMissionBalance(b, crashLaunch(undefined, 40)).spawn.forwardBias).toBe(0.5);
+  });
+
+  it('앞쪽 생성: 확률 1 이면 이동 방향 부채꼴 안에서만 나온다', () => {
+    const s = squadRun(quietBalance(), [soldier()]);
+    s.balance.spawn.forwardBias = 1;
+    s.balance.spawn.forwardCone = 0.5;
+    s.moveX = 1;
+    s.moveY = 0;
+    for (let i = 0; i < 50; i++) {
+      const p = spawnPoint(s);
+      expect(Math.abs(Math.atan2(p.y - s.player.y, p.x - s.player.x))).toBeLessThanOrEqual(0.5 + 1e-9);
+    }
   });
 });

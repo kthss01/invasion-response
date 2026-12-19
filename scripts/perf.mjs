@@ -11,6 +11,7 @@ const headed = process.argv.includes('--headed');
 const sprites = !process.argv.includes('--no-sprites');
 const scenarios = [
   { name: 'normal (적 250 + 보스)', n: 250, boss: true },
+  { name: 'threat-cap (적 350 + 보스, 위협도 상한 6.13)', n: 350, boss: true },
   { name: 'stress (적 500 + 보스)', n: 500, boss: true },
   { name: 'expansion (적 1000)', n: 1000, boss: false },
 ];

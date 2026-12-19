@@ -18,7 +18,14 @@ export function currentSegment(state: RunState): SpawnSegment | null {
 /** 분대 중심으로부터 화면 밖 거리의 무작위 위치 */
 export function spawnPoint(state: RunState): { x: number; y: number } {
   const w = state.balance.world;
-  const angle = state.rng.range(0, Math.PI * 2);
+  const sp = state.balance.spawn;
+  let angle: number;
+  // 앞쪽 생성 (위협도 압박): 확률이 0 이면 난수를 더 굴리지 않는다 (기존 작전 결정성 유지)
+  if (sp.forwardBias > 0 && (state.moveX !== 0 || state.moveY !== 0) && state.rng.next() < sp.forwardBias) {
+    angle = Math.atan2(state.moveY, state.moveX) + state.rng.range(-sp.forwardCone, sp.forwardCone);
+  } else {
+    angle = state.rng.range(0, Math.PI * 2);
+  }
   const dist = state.rng.range(w.spawnDistanceMin, w.spawnDistanceMax);
   return {
     x: state.player.x + Math.cos(angle) * dist,

@@ -273,7 +273,7 @@ export const BALANCE = {
   dropship: { objectiveArrive: 20, requestArrive: 30, wait: 15, boardInterval: 0.5, takeoff: 2.5 },
   /**
    * 미션 규모 보정 [잠정]: 적 생성 속도 = 일정 × (1 + perExtraSoldier × (인원 − 1)) × (1 + perThreat × 위협도),
-   * 적 HP = 기본 × difficultyHp[난이도 − 1]. 일반 적 상한(spawn.maxActive)은 그대로다.
+   * 적 HP = 기본 × difficultyHp[난이도 − 1]. 일반 적 상한(spawn.maxActive)은 위협도로 capMax 까지 오른다(6.13).
    */
   /**
    * 미션 규모 보정 [잠정]. baseRate: 지상 작전 적 생성률 기본 배율 — 런 안 카드(화력 단계·장치·패시브)가 없어진 만큼
@@ -282,7 +282,7 @@ export const BALANCE = {
   missionScale: {
     baseRate: 0.5,
     perExtraSoldier: 0.25,
-    perThreat: 0.04, // [잠정] 2026-12-19 봇 측정 (작업 일지 6.10~6.12). 생성 상한(maxActive)에 닿지 않게 낮게
+    perThreat: 0.04, // [잠정] 2026-12-19 봇 측정 (작업 일지 6.10~6.13). 생성 상한(maxActive)에 닿지 않게 낮게
     difficultyHp: [1, 1.15, 1.3],
     /**
      * 위협도 곡선 [잠정]: 보정에 쓰는 실효 위협도 = 위협도^threatCurve / threatRef^(threatCurve−1).
@@ -302,12 +302,28 @@ export const BALANCE = {
      * 미션 종류별 위협도 가중 [잠정]: 실효 위협도에 곱한다. 작전 길이·목표가 달라 같은 위협도에서 난이도가 벌어지는 것을 줄인다.
      * 없는 종류는 1.
      */
-    kindThreat: { eliminate: 3.27, recover: 3.8, capture: 2.2 } as Partial<Record<MissionKind, number>>,
+    kindThreat: { eliminate: 1, recover: 2.19, capture: 3.36 } as Partial<Record<MissionKind, number>>,
     /** 미션 종류별 위협도 곡선 [잠정]: 있으면 threatCurve 대신 쓴다 (분대 장비가 강해질수록 난이도가 다르게 오르는 작전 보정) */
-    kindCurve: { eliminate: 2.2, recover: 1.4, capture: 2.75 } as Partial<Record<MissionKind, number>>,
+    kindCurve: { eliminate: 1.6, recover: 1.4, capture: 2.1 } as Partial<Record<MissionKind, number>>,
     /** 총공세 구간 [잠정]: 위협도가 surgeFrom 을 넘으면 넘은 만큼 × surgePerThreat 를 곡선 값에 더한다 (위협도 10 "거의 불가") */
     surgeFrom: 8,
     surgePerThreat: 1,
+    /**
+     * 기본 군중(군중 종류) HP 는 실효 위협도가 아니라 **위협도 그대로**에 건다 [잠정] (총괄 2026-12-19, 다 절충):
+     * 같은 단계 무기로 후반에도 10발 안팎(최대 15발)에 쓰러지게 한다. 단단함은 중장갑·정예·지휘 개체가 맡는다.
+     */
+    crowdKinds: ['chaser', 'runner'] as SpawnKind[],
+    crowdHpPerThreat: 0.5,
+    /** 동시 상한: 기본 maxActive + 위협도 × capPerThreat, 최대 capMax [잠정] (렌더·시뮬레이션 비용 측정은 작업 일지 6.13) */
+    capPerThreat: 10,
+    capMax: 350,
+    /** 중장갑(brute)·원거리 적 생성 가중 × (1 + heavyWeightPerThreat × 실효 위협도) [잠정] */
+    heavyKinds: ['brute', 'spitter'] as SpawnKind[],
+    heavyWeightPerThreat: 0.05,
+    /** 생성 방향: 분대 이동 방향 앞쪽 부채꼴(±forwardCone 라디안)에서 나올 확률 = 실효 위협도 × forwardPerThreat (최대 forwardMax) [잠정] */
+    forwardPerThreat: 0.02,
+    forwardMax: 0.5,
+    forwardCone: 1,
     /** 위협도 1당 적 피해(접촉·탄) 배율 가산 [잠정] */
     damagePerThreat: 0.12,
     /** 위협도 1당 정예 변형 확률 가산 [잠정] */
@@ -481,6 +497,9 @@ export const BALANCE = {
     objectiveHpMul: 1,
     /** 지휘 개체 등장 시각(초) (추락지 작전이 정한다) */
     commanderTimes: [] as number[],
+    /** 분대 이동 방향 앞쪽에서 생성할 확률 (위협도가 정한다. 0 이면 난수를 더 굴리지 않는다) */
+    forwardBias: 0,
+    forwardCone: 1,
     schedule: [
       { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
       { from: 60, to: 120, rate: 2, weights: { chaser: 3, runner: 1 } },

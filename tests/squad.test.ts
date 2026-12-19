@@ -427,7 +427,9 @@ describe('미션 규모 보정과 철수 문구 (작업 A-4)', () => {
     const mul = m.baseRate * (1 + m.perExtraSoldier * 2) * (1 + m.perThreat * t);
     BALANCE.spawn.schedule.forEach((seg, i) => expect(b.spawn.schedule[i].rate).toBeCloseTo(seg.rate * mul + m.flatRatePerThreat * t, 9));
     const hpMul = m.difficultyHp[2] * (1 + m.hpPerThreat * t);
-    expect(b.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * hpMul));
+    expect(b.enemies.brute.hp).toBe(Math.round(BALANCE.enemies.brute.hp * hpMul));
+    // 기본 군중은 위협도 그대로에 건다 (6.13)
+    expect(b.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * m.difficultyHp[2] * (1 + m.crowdHpPerThreat * 5)));
     expect(b.boss.hp).toBe(Math.round(BALANCE.boss.hp * m.difficultyHp[2] * (1 + m.hpPerThreat * t * m.bossHpShare)));
     expect(BALANCE.spawn.schedule[0].rate).toBe(1); // 원본은 그대로
     const unit = structuredClone(BALANCE);
