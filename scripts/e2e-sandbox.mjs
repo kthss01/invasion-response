@@ -97,14 +97,15 @@ const t1 = await ev(() => window.__sl.app.state.time);
 check('4배속: 실제 1초에 시뮬레이션 3초 이상', t1 - t0 > 2.6, `${(t1 - t0).toFixed(2)}초`);
 await page.locator('[data-speed="1"]').click();
 await page.locator('[data-field="tb-spawnPaused"]').click();
-const e0 = await ev(() => window.__sl.app.state.enemies.length);
+// 총수는 분대가 기존 적을 잡으면 줄어들므로, 생성 전에 없던 정예(id 기준)와 보스 등장으로 확인한다
+const e0 = await ev(() => window.__sl.app.state.enemies.map((e) => e.id));
 await page.locator('[data-spawn-kind="brute"]').click();
 await page.locator('[data-action="tb-elite"]').click();
 await page.locator('[data-spawn="5"]').click();
 await page.locator('[data-spawn-kind="boss"]').click();
 await page.locator('[data-spawn="1"]').click();
-st = await ev(() => ({ n: window.__sl.app.state.enemies.length, elite: window.__sl.app.state.enemies.filter((e) => e.variant === 'elite').length, boss: !!window.__sl.app.state.boss, paused: window.__sl.app.state.sandbox.spawnPaused }));
-check('즉시 생성: 정예 돌격체 5 + 보스', st.n >= e0 + 6 && st.elite >= 5 && st.boss && st.paused, JSON.stringify({ e0, ...st }));
+st = await ev((before) => ({ newElite: window.__sl.app.state.enemies.filter((e) => e.variant === 'elite' && e.kind === 'brute' && !before.includes(e.id)).length, boss: !!window.__sl.app.state.boss, paused: window.__sl.app.state.sandbox.spawnPaused }), e0);
+check('즉시 생성: 정예 돌격체 5 + 보스', st.newElite >= 5 && st.boss && st.paused, JSON.stringify(st));
 // 약한 적을 둘러 세워 처치·전리품이 생기게 한다 (정예 끔)
 await page.locator('[data-action="tb-elite"]').click();
 await page.locator('[data-spawn-kind="chaser"]').click();
