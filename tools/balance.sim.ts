@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
-import { ABILITIES } from '../src/content/classes';
+import { ABILITIES, FIXED_ABILITY_RANKS } from '../src/content/classes';
 import type { CampaignMods, ClassId, DeployedSoldier, RankIndex, RunLaunch, WeaponTier } from '../src/squad/contract';
 import { FOUNDRY_PROJECTS } from '../src/content/foundry';
 import { queueCommand } from '../src/simulation/commands';
@@ -38,6 +38,11 @@ function botSquad(seed: number): DeployedSoldier[] {
     const abilities: string[] = [];
     for (let r = 1; r <= RANK; r++) {
       const opts = ABILITIES.filter((a) => a.classId === classId && a.rank === r);
+      // 고정 계급(일병·소령)은 모두 얻는다 (의무병 일병 = 의무 장비 + 야전 지휘, 결정 45)
+      if (FIXED_ABILITY_RANKS.includes(r as RankIndex)) {
+        for (const a of opts) if (!(process.env.EXCLUDE ?? '').split(',').includes(a.id)) abilities.push(a.id);
+        continue;
+      }
       // 섞어 고르기: 시드·대원·계급으로 정하는 결정적 해시 (Math.random 금지)
       const idx = ABIL === 'mix' ? ((seed * 2654435761 + i * 97 + r * 13) >>> 0) % Math.max(1, opts.length) : Math.min(opts.length, Number(ABIL)) - 1;
       const pick = opts[idx] ?? opts[0];
@@ -315,6 +320,8 @@ function runChapter(chapter: ChapterDef): string {
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   let wins = 0;
+  // 병과별 기여: 대원 자리마다 준 피해·처치·쓰러짐 합 (시드 전체)
+  const contrib: { cls: string; dmg: number; kills: number; downs: number }[] = [];
   for (let seed = 1; seed <= SEEDS; seed++) {
     const s = createRunState(seed, makeBalance(), botLaunch(chapter, seed));
     // 보스 등장 시점의 분대 HP 합 (보스전 전에 얼마나 남았는지)
@@ -363,6 +370,12 @@ function runChapter(chapter: ChapterDef): string {
       );
     }
     if (s.outcome?.result === 'victory') wins++;
+    s.squad.forEach((m, i) => {
+      const c = (contrib[i] ??= { cls: m.classId, dmg: 0, kills: 0, downs: 0 });
+      c.dmg += m.damageDealt;
+      c.kills += m.kills;
+      c.downs += m.downedCount;
+    });
     const o = s.objective;
     const progress =
       o.kind === 'recover'
@@ -379,6 +392,12 @@ function runChapter(chapter: ChapterDef): string {
     );
   }
   rows.push('', `승리 ${wins}/${SEEDS}`);
+  const dmgSum = contrib.reduce((a, c) => a + c.dmg, 0) || 1;
+  const killSum = contrib.reduce((a, c) => a + c.kills, 0) || 1;
+  rows.push(
+    '',
+    `병과별 기여 (피해% / 처치% / 쓰러짐): ${contrib.map((c) => `${c.cls} ${((100 * c.dmg) / dmgSum).toFixed(0)}/${((100 * c.kills) / killSum).toFixed(0)}/${c.downs}`).join(', ')}`,
+  );
   return rows.join('\n');
 }
 

@@ -222,6 +222,7 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     downedCount: 0,
     shotsFired: 0,
     shotsHit: 0,
+    damageDealt: 0,
     abilityStates: createAbilityStates(state, d.abilities, mods),
     fx: createSoldierFx(d.abilities),
   };

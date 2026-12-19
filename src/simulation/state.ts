@@ -125,6 +125,8 @@ export interface Soldier {
   /** 쏜 탄 수 / 적에게 맞은 탄 수 (복무 기록의 명중률) */
   shotsFired: number;
   shotsHit: number;
+  /** 적에게 준 피해 (보호막 흡수 포함, 남은 HP 를 넘는 몫은 빼고). 병과별 기여 측정용 */
+  damageDealt: number;
   /** 능력 실시간 상태 (07 9.2, 계약 AbilityHudState). 가진 능력마다 하나, hudAbilities 순서. HUD 는 읽기만 */
   abilityStates: AbilityHudState[];
   /** 발동형 능력의 내부 상태 (abilities.ts) */

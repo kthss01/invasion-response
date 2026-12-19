@@ -29,6 +29,9 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
   // 부식 탄두·표적 지정 (abilities.ts)
   if (enemy.fx) amount = Math.round(amount * enemyDamageTakenMul(state, enemy, owner));
+  // 기여 기록: 남은 보호막 + HP 를 넘는 몫은 세지 않는다
+  const dealer = owner >= 0 ? state.squad[owner] : undefined;
+  if (dealer) dealer.damageDealt += Math.min(amount, Math.max(0, enemy.hp) + (enemy.elite?.shield ?? 0));
   // 엘리트 보호막이 먼저 흡수하고, 남은 피해만 HP 로 넘어간다.
   let hpDamage = amount;
   const elite = enemy.elite;
