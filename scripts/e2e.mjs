@@ -159,7 +159,9 @@ await shot('boss');
   check('일시정지 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === p1);
   {
     const v = await agentVisible();
-    check('스프라이트 모드: 분대 표시', v > 150, `${v} ${await squadInfo()}`);
+    // 기준 80: 절차 생성 병과 장비(신병 철모, 48a9d74)와 사격 연출 층(8d983dd) 뒤로 전투복 색 면적이 줄어 142~294로 흔들린다.
+    // 분대가 안 보이면 0 근처이므로 80이면 표시 여부를 충분히 가른다
+    check('스프라이트 모드: 분대 표시', v > 80, `${v} ${await squadInfo()}`);
   }
   // 외부 이미지 로딩 실패 시: 상태 기록, 요원은 벡터 실루엣·바닥은 자체 바닥으로 계속 표시
   await page.evaluate(() => window.__sl.rebuildSprites(false, true));
