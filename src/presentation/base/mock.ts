@@ -2,12 +2,13 @@
 // 결정적으로 만든다(Math.random 미사용). 개발·E2E 빌드의 검증 훅에서만 불러온다.
 import type { ClassId, MissionOffer, MissionReport, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import type { BaseViewModel, Cost, EquipChange } from './model';
+import { soldierFireModes } from './model';
 import { canAfford, gunOptionBlocked, recommendedClasses, classTraitText, soldierGun, type GunOptionView } from './model';
-import { CLASS_DEFAULT_GUN } from '../../squad/contract';
+import { CLASS_DEFAULT_GUN, type FireMode, type TargetPriority } from '../../squad/contract';
 import { COMBAT_CLASSES, RANK_XP, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
 import { TRAINING_PROJECTS } from '../../content/research';
 import { RANK_NAMES } from '../../content/content';
-import { GUNS, TIER_ORDER, gunDisplayName, gunStats, gunStockItem, gunsForClass } from '../../content/guns';
+import { GUNS, TIER_ORDER, fitFireMode, gunDisplayName, gunStats, gunStockItem, gunsForClass } from '../../content/guns';
 import { FOUNDRY_PROJECTS, foundryFunds } from '../../content/foundry';
 import type { FoundryShortage, FoundryStatus, FoundryView } from '../../meta/foundry';
 
@@ -323,6 +324,14 @@ export const mockActions = {
     s.abilities.push(abilityId);
     vm.promotions = vm.promotions.filter((x) => x !== p);
   },
+  fireMode(vm: BaseViewModel, soldierId: string, mode: FireMode): void {
+    const s = vm.roster.find((x) => x.id === soldierId);
+    if (s && soldierFireModes(s).includes(mode)) s.loadout.fireMode = mode;
+  },
+  targetPriority(vm: BaseViewModel, soldierId: string, priority: TargetPriority): void {
+    const s = vm.roster.find((x) => x.id === soldierId);
+    if (s) s.targetPriority = priority;
+  },
   fulfillRequest(vm: BaseViewModel, requestId: string): void {
     const r = vm.councilRequests?.find((x) => x.id === requestId);
     if (!r || r.block) return;
@@ -364,6 +373,7 @@ export const mockActions = {
         if (neu) mockGunStock[neu] = (mockGunStock[neu] ?? 0) - 1;
         s.loadout.gun = opt.gun;
         s.loadout.weaponTier = opt.tier;
+        s.loadout.fireMode = fitFireMode(opt.gun, s.loadout.fireMode);
         refreshMockChoices(vm);
       }
     } else if (change.slot === 'armor') {

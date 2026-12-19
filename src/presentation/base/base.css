@@ -1868,3 +1868,60 @@
   margin: 0;
   font-size: 12px;
 }
+
+/* ---------- 사격 방식·표적 우선순위 (결정 38·39) ---------- */
+.tactics {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 0 2px;
+  border-top: 1px dashed var(--line);
+}
+
+.tactic-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tactic-row .term-label {
+  width: 30px;
+  flex: none;
+}
+
+.tactic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 3px 7px;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: rgba(10, 16, 19, 0.7);
+}
+
+.tactic-btn.target {
+  padding: 3px 5px;
+}
+
+.tactic-btn.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.tactic-btn:disabled:not(.on) {
+  opacity: 0.4;
+}
+
+.tactic-icon {
+  flex: none;
+}
+
+.tactic-desc {
+  padding-left: 34px;
+  font-size: 11px;
+  color: var(--muted);
+}

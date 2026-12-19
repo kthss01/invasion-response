@@ -373,3 +373,32 @@ describe('협약 요청 납품·장교 훈련 과제 (04 3.6, 3.2)', () => {
     expect(t.cost.sample).toBeLessThan(t.baseCost!.sample!);
   });
 });
+
+describe('사격 방식·표적 우선순위 (결정 38·39)', () => {
+  it('기본값: 총의 기본 사격 방식, 병과 기본 표적. 아이콘 도안은 모든 값에 있다', async () => {
+    const { soldierFireMode, soldierFireModes, soldierTarget } = await import('../src/presentation/base/model');
+    const { FIRE_MODE_IDS, TARGET_PRIORITY_IDS } = await import('../src/content/guns');
+    const { TACTIC_ICON_KEYS } = await import('../src/presentation/base/tacticIcons');
+    const s = fresh().roster[0];
+    expect(soldierFireModes(s)).toContain(soldierFireMode(s));
+    expect(soldierTarget(s)).toBe('nearest');
+    expect([...TACTIC_ICON_KEYS.fire].sort()).toEqual([...FIRE_MODE_IDS].sort());
+    expect([...TACTIC_ICON_KEYS.target].sort()).toEqual([...TARGET_PRIORITY_IDS].sort());
+  });
+
+  it('어댑터: 허용된 방식·표적은 저장, 총이 못 쓰는 방식은 사유', async () => {
+    const { soldierFireMode, soldierTarget } = await import('../src/presentation/base/model');
+    const c = fresh();
+    const s = c.roster[0]; // 신병 돌격소총: 단발·3점사·연발
+    const r = campaignActions.fireMode(c, s.id, 'auto');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(soldierFireMode(r.campaign.roster[0])).toBe('auto');
+    const bad = campaignActions.fireMode(c, s.id, 'slug');
+    expect(bad.ok).toBe(false);
+    const t = campaignActions.targetPriority(r.campaign, s.id, 'cluster');
+    expect(t.ok).toBe(true);
+    if (!t.ok) return;
+    expect(soldierTarget(t.campaign.roster[0])).toBe('cluster');
+  });
+});

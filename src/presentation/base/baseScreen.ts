@@ -2,7 +2,7 @@
 // 캠페인 상태를 바꾸는 행동(장착·진급·모집·제작·연구·확장·출격)은 BaseActions 로 넘기고,
 // 소유자(app.ts, 작업 A)가 메타 규칙(작업 B)을 적용한 뒤 update(vm) 으로 새 뷰 모델을 넣어 준다.
 import './base.css';
-import type { RunLaunch } from '../../squad/contract';
+import type { FireMode, RunLaunch, TargetPriority } from '../../squad/contract';
 import type { FacilityId } from '../../content/facilities';
 import type { CombatClassId } from '../../content/classes';
 import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
@@ -33,6 +33,9 @@ export interface BaseActions {
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
+  /** 사격 방식·표적 우선순위 (결정 38·39, 메타 setFireMode·setTargetPriority). 없으면 읽기 전용으로 보인다 */
+  fireMode?(soldierId: string, mode: FireMode): void;
+  targetPriority?(soldierId: string, priority: TargetPriority): void;
   /** 협약 요청 납품 (메타 fulfillCouncilRequest). 없으면 버튼을 숨긴다 */
   fulfillRequest?(requestId: string): void;
   /** 장교 훈련 과제 이수 (메타 purchaseTraining). 없으면 버튼을 숨긴다 */
@@ -182,6 +185,8 @@ export class BaseScreen {
       onOrderSatellite: a.orderSatellites ? (q) => a.orderSatellites?.(q) : undefined,
       onFulfillRequest: a.fulfillRequest ? (id) => a.fulfillRequest?.(id) : undefined,
       onTraining: a.training ? (id) => a.training?.(id) : undefined,
+      onFireMode: a.fireMode ? (id, m) => a.fireMode?.(id, m) : undefined,
+      onTargetPriority: a.targetPriority ? (id, p) => a.targetPriority?.(id, p) : undefined,
     };
   }
 

@@ -35,6 +35,8 @@ import {
   fulfillCouncilRequest,
   listTraining,
   purchaseTraining,
+  setFireMode,
+  setTargetPriority,
   trainingCost,
   gunOptions,
   classGuns,
@@ -65,7 +67,7 @@ import { CLASS_NAMES } from '../../content/content';
 import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
 import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type TrainingRow } from './model';
 import { RANK_NAMES } from '../../content/content';
-import type { MaterialId, RunLaunch } from '../../squad/contract';
+import type { FireMode, MaterialId, RunLaunch, TargetPriority } from '../../squad/contract';
 import { shortageText } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
 import type {
@@ -392,6 +394,14 @@ export const campaignActions = {
     const v = councilRequestViews(c).find((x) => x.id === requestId);
     return { ok: true, campaign: r.campaign, save: true, notices: [v ? `협약 요청 납품: ${v.regionName} — ${v.label} (${v.rewardText})` : '협약 요청 납품 완료'] };
   },
+  /** 사격 방식 (결정 38): 총이 허용하는 방식만 */
+  fireMode(c: CampaignState, soldierId: string, mode: FireMode): AdapterResult {
+    return fromMeta(setFireMode(c, soldierId, mode));
+  },
+  /** 표적 우선순위 (결정 39) */
+  targetPriority(c: CampaignState, soldierId: string, priority: TargetPriority): AdapterResult {
+    return fromMeta(setTargetPriority(c, soldierId, priority));
+  },
   /** 장교 훈련 과제 이수 (비용은 메타가 권역 할인을 적용) */
   training(c: CampaignState, trainingId: string): AdapterResult {
     return fromMeta(purchaseTraining(c, trainingId));
@@ -524,6 +534,8 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
     chooseClass: (id, cls) => run(campaignActions.chooseClass(c(), id, cls)),
     fulfillRequest: (id) => run(campaignActions.fulfillRequest(c(), id)),
     training: (id) => run(campaignActions.training(c(), id)),
+    fireMode: (id, m) => run(campaignActions.fireMode(c(), id, m)),
+    targetPriority: (id, p) => run(campaignActions.targetPriority(c(), id, p)),
     recruit: () => run(campaignActions.recruit(c())),
     craft: (id) => run(campaignActions.craft(c(), id)),
     research: (id) => run(campaignActions.research(c(), id)),

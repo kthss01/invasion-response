@@ -451,6 +451,50 @@ renderer.setSquad(state.squad.map((m): SoldierDrawState => ({
   - e2e-base 4건: 요청 2건과 비활성 사유, 납품 결과, 훈련 과제 상태·할인 표시, 이수.
 - ![협약 요청](img/2026-12-18-squad-c/council-requests.png) ![훈련 과제](img/2026-12-18-squad-c/training-projects.png)
 
+### 사격 방식·표적 우선순위 UI (총괄 지시, 결정 38·39, 2026-12-19)
+
+- 메타는 squad-meta b5569f9를 쓴다.
+  - 값: `loadout.fireMode`, `targetPriority`.
+  - 변경: `setFireMode`, `setTargetPriority`.
+  - 기본값 계산: `fitFireMode`, `CLASS_DEFAULT_TARGET`.
+- 출격 칸(방어구 위)과 병영 상세(장비 아래)에 같은 블록을 둔다.
+  - 사격: 들고 있는 총이 허용하는 2~3가지 버튼(아이콘과 이름). 아래에 고른 방식의 장단점 한 줄을 적는다.
+  - 표적: 아이콘 버튼 6개. 툴팁은 이름과 설명이고, 아래에 고른 표적의 "이름 — 설명"을 적는다.
+  - 고른 버튼은 호박색이다. 콜백이 없으면 버튼을 끈 채 현재 값만 보인다.
+- 아이콘은 새 파일 `tacticIcons.ts`에 16×16 SVG 선 그림으로 직접 그렸다. 원작 아이콘은 쓰지 않았다.
+  - 사격 방식 9종:
+
+    | 방식 | 도안 |
+    |---|---|
+    | 단발 | 탄 하나 |
+    | 3점사 | 탄 셋 |
+    | 연발 | 점점 작아지는 탄 줄 |
+    | 산탄 | 부채꼴 |
+    | 슬러그 | 굵은 탄과 궤적 |
+    | 조준 사격 | 조준선 |
+    | 속사 | 겹친 꺾쇠 |
+    | 짧은 점사 | 끊긴 선 |
+    | 지속 사격 | 긴 선과 열기 |
+
+  - 표적 우선순위 6종:
+
+    | 표적 | 도안 |
+    |---|---|
+    | 가까운 적 | 나와 바로 옆 적 |
+    | 위험한 적 | 경고 삼각형 |
+    | 원거리 적 | 멀리 있는 적과 날아오는 탄 |
+    | 단단한 적 | 방패 |
+    | 마무리 | 거의 빈 체력 막대 |
+    | 밀집 지역 | 모인 적 셋 |
+
+- 연결:
+  - 어댑터 `campaignActions.fireMode`·`targetPriority` → BaseActions `fireMode`·`targetPriority` → BaseCallbacks `onFireMode`·`onTargetPriority`.
+  - 목업은 총을 바꾸면 `fitFireMode`로 사격 방식을 맞춘다.
+- 확인:
+  - 단위 테스트 2건: 기본값과 아이콘 도안 누락 없음, 어댑터 허용·거부.
+  - e2e-base 3건: 전투소총 2종·표적 6종, 선택 반영과 설명, 병영 상세(저격총 2종·위험한 적 기본).
+- ![사격 방식·표적](img/2026-12-18-squad-c/fire-mode-target.png) ![아이콘 확대](img/2026-12-18-squad-c/tactic-icons.png)
+
 ## 검증
 
 - `npm run check`: 116 tests 통과 → 디브리핑·단면도 추가 후 194 tests 통과 (다른 세션 테스트 포함). e2e-base 디브리핑 3개, 단면도 3개 검사 추가.

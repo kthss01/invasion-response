@@ -17,7 +17,9 @@ import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { createHubGrid } from '../basebuild/hubGrid';
 import type { FoundryView } from '../../meta/foundry';
 import { toBaseLayoutView, type CellStatus } from '../basebuild/model';
-import { SQUAD_SIZE, type ClassId, type MissionOffer, type RankIndex, type SoldierRecord, type WeaponTier } from '../../squad/contract';
+import { SQUAD_SIZE, type ClassId, type FireMode, type MissionOffer, type RankIndex, type SoldierRecord, type TargetPriority, type WeaponTier } from '../../squad/contract';
+import { FIRE_MODES, TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
+import { fireModeIcon, targetIcon } from './tacticIcons';
 import {
   canAfford,
   checkLaunch,
@@ -39,6 +41,9 @@ import {
   researchName,
   satelliteOrderBlocks,
   soldierGunName,
+  soldierFireMode,
+  soldierFireModes,
+  soldierTarget,
   gunOptionLabel,
   gunOptionBlocked,
   gunStatsText,
@@ -79,6 +84,9 @@ export interface BaseCallbacks {
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;
+  /** 사격 방식·표적 우선순위 (없으면 읽기 전용) */
+  onFireMode?(soldierId: string, mode: FireMode): void;
+  onTargetPriority?(soldierId: string, priority: TargetPriority): void;
   /** 협약 요청 납품 */
   onFulfillRequest?(requestId: string): void;
   /** 장교 훈련 과제 이수 */
@@ -517,6 +525,7 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   lo.append(el('div', undefined, `방어구: ${gearName(vm, s.loadout.armor)}`));
   lo.append(el('div', undefined, `소형 장비: ${s.loadout.items.length ? s.loadout.items.map((i) => gearName(vm, i)).join(', ') : '없음'}`));
   d.append(lo);
+  d.append(tacticsBlock(s, cb));
   const p = vm.promotions.find((x) => x.soldierId === s.id);
   if (p) d.append(promotionPanel(p, s, cb));
   return d;
@@ -946,8 +955,45 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
     const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
     if (ws) card.append(el('span', 'term-label weapon-stat', ws));
   }
+  card.append(tacticsBlock(s, cb));
   card.append(labeledSelect('방어구', armor), labeledSelect('소형 장비', item));
   return card;
+}
+
+/**
+ * 사격 방식(결정 38, 총마다 2~3가지)과 표적 우선순위(결정 39, 6종). 출격 준비 칸과 병영 상세에 같은 모양으로 쓴다.
+ * 고른 항목의 설명 한 줄을 아래에 적는다. 콜백이 없으면 버튼을 끈 채 현재 값만 보인다.
+ */
+function tacticsBlock(s: SoldierRecord, cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'tactics');
+  const mode = soldierFireMode(s);
+  const fire = el('div', 'tactic-row fire-modes', undefined, { role: 'group', 'aria-label': '사격 방식' });
+  fire.append(el('span', 'term-label', '사격'));
+  for (const m of soldierFireModes(s)) {
+    const on = m === mode;
+    const b = button('', () => !on && cb.onFireMode?.(s.id, m), `tactic-btn fire-mode${on ? ' on' : ''}`, !cb.onFireMode && !on);
+    b.dataset.mode = m;
+    b.title = FIRE_MODES[m].description;
+    b.setAttribute('aria-pressed', String(on));
+    b.append(fireModeIcon(m), el('span', undefined, FIRE_MODES[m].name));
+    fire.append(b);
+  }
+  box.append(fire, el('span', 'tactic-desc fire-desc', FIRE_MODES[mode].description));
+  const target = soldierTarget(s);
+  const tgt = el('div', 'tactic-row targets', undefined, { role: 'group', 'aria-label': '표적 우선순위' });
+  tgt.append(el('span', 'term-label', '표적'));
+  for (const p of TARGET_PRIORITY_IDS) {
+    const on = p === target;
+    const b = button('', () => !on && cb.onTargetPriority?.(s.id, p), `tactic-btn target${on ? ' on' : ''}`, !cb.onTargetPriority && !on);
+    b.dataset.target = p;
+    b.title = `${TARGET_PRIORITIES[p].name}: ${TARGET_PRIORITIES[p].description}`;
+    b.setAttribute('aria-label', TARGET_PRIORITIES[p].name);
+    b.setAttribute('aria-pressed', String(on));
+    b.append(targetIcon(p));
+    tgt.append(b);
+  }
+  box.append(tgt, el('span', 'tactic-desc target-desc', `${TARGET_PRIORITIES[target].name} — ${TARGET_PRIORITIES[target].description}`));
+  return box;
 }
 
 /** 들고 있는 총의 성격·수치 (borrowed 면 임시 수치 표시) */
