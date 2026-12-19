@@ -1,9 +1,9 @@
-// 공중전 시뮬레이션 단위 테스트: 결정성, 단계·보스 등장, 승패 4종, 부품별 발사, 모듈, 레벨업, 보고, 콘텐츠 검증.
+// 공중전 시뮬레이션 단위 테스트: 결정성, 모선(출격 시점부터 상주·발진·포탑·위협 단계), 승패 4종, 부품별 발사, 모듈, 레벨업, 보고, 콘텐츠 검증.
 import { describe, expect, it } from 'vitest';
 import { abortAir, airStateHash, buildAirReport, chooseAirCard, createAirRun, setAirInput, stepAir, useModule, type AirState } from '../src/air/air';
 import { airBotInput } from '../src/air/bot';
 import { runBot } from '../src/air/botRun';
-import { spawnBoss } from '../src/air/boss';
+import { hangarPos, launchInterval, spawnBoss } from '../src/air/boss';
 import { createEscort } from '../src/air/escorts';
 import { AIR_CARDS, AIR_MODULES, AIR_WEAPONS, HULLS, airRepairAfter, makeInterceptor } from '../src/content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS, ESCORTS, UFO_ORDER, UFOS } from '../src/content/airWaves';
@@ -16,8 +16,10 @@ interface RunOpts {
   weapon?: string;
   modules?: string[];
   bossHpFrac?: number;
-  /** 웨이브 생성 끄기 (개별 시스템 검증) */
+  /** 모선 발진·포탑·이벤트 웨이브 끄기 (개별 시스템 검증) */
   quiet?: boolean;
+  /** 모선을 멀리 치우고 탄막도 멈춘다 (무장 검증) */
+  park?: boolean;
 }
 
 function air(o: RunOpts = {}): AirState {
@@ -27,13 +29,22 @@ function air(o: RunOpts = {}): AirState {
     alienStage: 0,
     seed: o.seed ?? 7,
   });
-  if (o.quiet) {
+  if (o.quiet || o.park) {
     const u = structuredClone(s.ufo);
-    u.approach.rate = u.breach.rate = u.bossEscorts.rate = 0;
+    u.launch.interval = 1e9;
+    u.turrets = { ...u.turrets, count: 0 };
     s.ufo = u;
+    s.boss!.launchTimer = 1e9;
     s.pendingSwarms = [];
     s.pendingFormations = [];
     s.pendingMines = [];
+  }
+  if (o.park) {
+    const b = s.boss!;
+    b.y = -6000;
+    b.gap = 1e9;
+    b.shieldPending = 0;
+    b.shielded = false;
   }
   return s;
 }
@@ -58,12 +69,12 @@ describe('콘텐츠 데이터', () => {
     for (const id of UFO_ORDER) {
       const u = UFOS[id];
       expect(u.id).toBe(id);
-      expect(u.runSec).toBeGreaterThan(u.contactSec);
+      expect(u.timeSec).toBeGreaterThan(30);
+      expect(u.hangars).toBeGreaterThan(0);
       expect(u.phases.length).toBeGreaterThan(0);
       for (const ph of u.phases) for (const p of ph) expect(BOSS_PATTERNS[p]).toBeDefined();
-      for (const seg of [u.approach, u.breach, u.bossEscorts]) {
-        for (const k of Object.keys(seg.weights)) expect(ESCORTS[k as keyof typeof ESCORTS]).toBeDefined();
-      }
+      for (const k of Object.keys(u.launch.weights)) expect(ESCORTS[k as keyof typeof ESCORTS]).toBeDefined();
+      expect(u.launch.group[0]).toBeLessThanOrEqual(u.launch.group[1]);
     }
   });
 
@@ -115,43 +126,129 @@ describe('결정성', () => {
   });
 });
 
-describe('진행 단계와 보스 등장', () => {
-  it('추격 거리는 시간으로 차고 50%에서 돌파, 100%에서 메인 우주선이 나온다', () => {
-    const s = air({ quiet: true });
-    invulnerable(s);
-    const approach = UFOS.scoutSmall.runSec - UFOS.scoutSmall.contactSec;
-    steps(s, approach * 0.5 + 0.1);
-    expect(s.stage).toBe('breach');
-    expect(s.boss).toBeNull();
-    steps(s, approach * 0.5);
-    expect(s.stage).toBe('intercept');
+describe('모선 (결정 41)', () => {
+  it('출격 직후부터 모선이 전장에 있고 포착 알림이 나간다', () => {
+    const s = air();
     expect(s.boss).not.toBeNull();
     expect(s.boss!.maxHp).toBe(UFOS.scoutSmall.bossHp);
+    expect(s.events.some((e) => e.type === 'bossSpawned')).toBe(true);
+    expect(s.contactLeft).toBe(UFOS.scoutSmall.timeSec);
   });
 
-  it('요격정을 격추하면 추격 거리가 더 빨리 찬다', () => {
-    const a = air({ quiet: true });
-    const b = air({ quiet: true });
-    steps(a, 5);
-    steps(b, 5);
-    const e = createEscort(b, 'rusher', b.craft[0].x, b.craft[0].y - 200)!;
-    e.hp = 1;
-    steps(b, 1.5);
-    steps(a, 1.5);
-    expect(b.stats.escortKills).toBe(1);
-    expect(b.pursuit).toBeGreaterThan(a.pursuit);
+  it('출격구가 먼저 열리고(예고) 그 자리에서 작은 비행체가 나온다', () => {
+    const s = air();
+    invulnerable(s);
+    const seen: string[] = [];
+    let launchAt: { x: number; y: number } | null = null;
+    let launchedIds: number[] = [];
+    steps(s, 5, () => {
+      for (const ev of s.events) {
+        if (ev.type === 'hangarOpen' || ev.type === 'hangarLaunch') seen.push(ev.type);
+        if (ev.type === 'hangarLaunch' && !launchAt) {
+          launchAt = { x: ev.x, y: ev.y };
+          launchedIds = s.escorts.slice(-ev.count).map((e) => e.id);
+        }
+      }
+      s.events.length = 0;
+    });
+    expect(seen[0]).toBe('hangarOpen');
+    expect(seen).toContain('hangarLaunch');
+    expect(launchAt).not.toBeNull();
+    expect(launchedIds.length).toBeGreaterThan(0);
   });
 
-  it('재교전이면 보스 HP 비율을 이어받는다', () => {
+  it('발진 위치는 모선 선체 둘레(출격구)다', () => {
+    const s = air();
+    const b = s.boss!;
+    for (let i = 0; i < b.hangars; i++) {
+      const h = hangarPos(b, i);
+      expect(Math.hypot(h.x - b.x, h.y - b.y)).toBeLessThanOrEqual(b.radius);
+    }
+  });
+
+  it('모선 HP 가 줄수록 발진 간격이 짧아지고 위협 단계가 오른다', () => {
+    const s = air({ quiet: true });
+    invulnerable(s);
+    const b = s.boss!;
+    const full = launchInterval(s, b);
+    b.hp = Math.round(b.maxHp * 0.5);
+    expect(launchInterval(s, b)).toBeLessThan(full);
+    const stages: string[] = [];
+    steps(s, 0.2, () => {
+      for (const ev of s.events) if (ev.type === 'stageChanged') stages.push(ev.stage);
+      s.events.length = 0;
+    });
+    expect(s.stage).toBe('escalate');
+    b.hp = Math.round(b.maxHp * 0.2);
+    steps(s, 0.2, () => {
+      for (const ev of s.events) if (ev.type === 'stageChanged') stages.push(ev.stage);
+      s.events.length = 0;
+    });
+    expect(stages).toEqual(['escalate', 'final']);
+  });
+
+  it('모선은 요격기를 따라 움직이지만 요격기보다 느려 떨쳐 낼 수 있다', () => {
+    const s = air({ quiet: true });
+    invulnerable(s);
+    setAirInput(s, 1, 0);
+    steps(s, 6);
+    const c = s.craft[0];
+    const b = s.boss!;
+    expect(c.x).toBeGreaterThan(900);
+    expect(b.x).toBeGreaterThan(600); // 따라온다
+    expect(Math.hypot(b.x - c.x, b.y - c.y)).toBeGreaterThan(AIR_RUN.bossOrbitDistance + AIR_RUN.bossOrbitSwing); // 하지만 뒤처진다
+  });
+
+  it('포탑: 사거리 안이면 요격기를 조준 연사한다 (대형 정찰선)', () => {
+    const s = air({ ufo: 'scoutLarge' });
+    invulnerable(s);
+    let turret = 0;
+    steps(s, 6, () => {
+      for (const ev of s.events) if (ev.type === 'turretFire') turret++;
+      s.events.length = 0;
+    });
+    expect(turret).toBeGreaterThan(0);
+  });
+
+  it('모선 손상(진행도)에 따라 군집 드론 떼가 모선에서 방출된다', () => {
+    const s = air();
+    invulnerable(s);
+    s.boss!.hp = Math.round(s.boss!.maxHp * 0.45);
+    let swarm = false;
+    steps(s, 0.1, () => {
+      for (const ev of s.events) if (ev.type === 'swarmIncoming') swarm = true;
+      s.events.length = 0;
+    });
+    expect(swarm).toBe(true);
+    const drones = s.escorts.filter((e) => e.kind === 'swarm');
+    expect(drones.length).toBeGreaterThanOrEqual(AIR_RUN.swarmSize[0]);
+    const b = s.boss!;
+    for (const d of drones) expect(Math.hypot(d.x - b.x, d.y - b.y)).toBeLessThan(b.radius + 40);
+  });
+
+  it('페이즈가 오르면 모선이 에너지 파편을 흘린다', () => {
+    const s = air({ quiet: true, ufo: 'warship', hullType: 'interceptor-adv' });
+    invulnerable(s);
+    for (const e of s.escorts) e.alive = false;
+    s.boss!.shieldPending = 0;
+    s.boss!.hp = Math.round(s.boss!.maxHp * 0.4);
+    steps(s, 0.05);
+    expect(s.boss!.phase).toBe(1);
+    expect(s.shards.length).toBe(AIR_RUN.phaseShards);
+  });
+
+  it('재교전이면 모선 HP 비율을 이어받고, spawnBoss 는 이미 있으면 아무것도 안 한다', () => {
     const s = air({ quiet: true, bossHpFrac: 0.4 });
+    const b = s.boss;
     spawnBoss(s);
+    expect(s.boss).toBe(b);
     expect(s.boss!.hp).toBe(Math.round(s.boss!.maxHp * 0.4));
   });
 
   it('방패정이 살아 있으면 보스 피해가 막히고, 모두 잡으면 풀린다', () => {
     const s = air({ quiet: true, ufo: 'abductor', hullType: 'interceptor-adv', weapon: 'air-pulse' });
     invulnerable(s);
-    spawnBoss(s);
+    steps(s, AIR_RUN.shieldDeployAt + 0.05);
     const guards = s.escorts.filter((e) => e.guarding);
     expect(guards).toHaveLength(UFOS.abductor.shieldCraft);
     expect(s.boss!.shielded).toBe(true);
@@ -169,10 +266,9 @@ describe('진행 단계와 보스 등장', () => {
     expect(s.boss!.hp).toBeLessThan(hp);
   });
 
-  it('보스 탄막은 예고 후 발사된다 (예고 이벤트가 발사보다 먼저)', () => {
+  it('모선 탄막은 예고 후 발사된다 (예고 이벤트가 발사보다 먼저)', () => {
     const s = air({ quiet: true });
     invulnerable(s);
-    spawnBoss(s);
     const order: string[] = [];
     steps(s, 8, () => {
       for (const ev of s.events) if (ev.type === 'bossTelegraph' || ev.type === 'bossFire') order.push(ev.type);
@@ -187,7 +283,6 @@ describe('결과 4종과 보고', () => {
   it('격추: 보스 HP 0 → shotDown, 추락지 회수 미션 48시간·부품 50%', () => {
     const s = air({ quiet: true });
     invulnerable(s);
-    spawnBoss(s);
     s.boss!.hp = 1;
     steps(s, 10);
     expect(s.phase).toBe('ended');
@@ -201,19 +296,17 @@ describe('결과 4종과 보고', () => {
   it('전자 교란포로 격추하면 추락지 자원 100% 보존', () => {
     const s = air({ quiet: true, weapon: 'air-disruptor' });
     invulnerable(s);
-    spawnBoss(s);
     s.boss!.hp = 1;
     steps(s, 10);
     expect(s.report!.disruptorKill).toBe(true);
     expect(s.report!.crashSite!.salvageFrac).toBe(1);
   });
 
-  it('이탈: 접촉 시간이 지나면 보스가 빠져나가고 escaped, 남은 HP 비율을 보고', () => {
+  it('이탈: 교전 시간이 지나면 모선이 빠져나가고 escaped, 남은 HP 비율을 보고', () => {
     const s = air({ quiet: true });
     invulnerable(s);
-    spawnBoss(s);
     s.boss!.hp = s.boss!.maxHp = 1e9;
-    steps(s, UFOS.scoutSmall.contactSec + AIR_RUN.bossEscapeTime + 1);
+    steps(s, UFOS.scoutSmall.timeSec + AIR_RUN.bossEscapeTime + 1);
     expect(s.outcome).toBe('escaped');
     expect(s.report!.crashSite).toBeNull();
     expect(s.report!.bossHpFracAfter).toBeGreaterThan(0.99);
@@ -256,7 +349,7 @@ describe('결과 4종과 보고', () => {
 describe('무장 부품별 발사', () => {
   /** 기체 정면(위쪽)에 적을 세우고 첫 발사를 본다 */
   function fireOnce(weapon: string, hullType = 'interceptor', place?: (s: AirState) => void) {
-    const s = air({ quiet: true, weapon, hullType });
+    const s = air({ park: true, weapon, hullType });
     invulnerable(s);
     const c = s.craft[0];
     if (place) place(s);
@@ -281,7 +374,7 @@ describe('무장 부품별 발사', () => {
   }
 
   it('미사일: 유도탄 2발이 서로 다른 대상을 쫓는다', () => {
-    const s = air({ quiet: true });
+    const s = air({ park: true });
     const c = s.craft[0];
     createEscort(s, 'shield', c.x, c.y - 200);
     createEscort(s, 'shield', c.x + 150, c.y - 200);
@@ -324,13 +417,11 @@ describe('무장 부품별 발사', () => {
   });
 
   it('교란포: 보스가 사거리 안이면 더 가까운 요격정보다 보스를 노린다', () => {
-    const s = air({ quiet: true, weapon: 'air-disruptor' });
+    const s = air({ park: true, weapon: 'air-disruptor' });
     invulnerable(s);
-    spawnBoss(s);
     const b = s.boss!;
     b.x = s.craft[0].x;
     b.y = s.craft[0].y - 300;
-    s.stage = 'breach'; // 보스 단계 우선 규칙과 무관하게 부품 규칙만 본다
     const e = createEscort(s, 'shield', s.craft[0].x + 120, s.craft[0].y)!;
     e.speed = 0;
     s.craft[0].weaponCooldown = 0;
@@ -341,7 +432,7 @@ describe('무장 부품별 발사', () => {
   it('융합 창: 상위 요격기 전용, 관통해 일렬을 모두 맞힌다', () => {
     const basic = air({ weapon: 'air-lance' });
     expect(basic.weapon.id).toBe('air-missile'); // 기본 요격기는 장착 불가 → 기본 무장
-    const s = air({ quiet: true, weapon: 'air-lance', hullType: 'interceptor-adv' });
+    const s = air({ park: true, weapon: 'air-lance', hullType: 'interceptor-adv' });
     expect(s.weapon.id).toBe('air-lance');
     const c = s.craft[0];
     for (let i = 0; i < 3; i++) {
@@ -367,10 +458,8 @@ describe('보조 모듈', () => {
     expect(useModule(s, 0)).toBe(false); // 재사용 대기 중
   });
 
-  it('추적 장치: 보스 단계에서만, 접촉 시간 +10초, 출격당 1회', () => {
+  it('추적 장치: 교전 시간 +10초, 출격당 1회', () => {
     const s = air({ quiet: true, modules: ['mod-track'] });
-    expect(useModule(s, 0)).toBe(false);
-    spawnBoss(s);
     const before = s.contactLeft;
     expect(useModule(s, 0)).toBe(true);
     expect(s.contactLeft).toBeCloseTo(before + 10);
@@ -378,7 +467,7 @@ describe('보조 모듈', () => {
   });
 
   it('조준 보정기: 사용 중 모든 탄 유도·피해 +20%, 2회', () => {
-    const s = air({ quiet: true, modules: ['mod-aim'], weapon: 'air-cannon' });
+    const s = air({ park: true, modules: ['mod-aim'], weapon: 'air-cannon' });
     expect(useModule(s, 0)).toBe(true);
     expect(useModule(s, 0)).toBe(true);
     expect(useModule(s, 0)).toBe(false);
@@ -450,12 +539,11 @@ describe('성능 상한과 봇 완주', () => {
     const s = air({ ufo: 'command', hullType: 'interceptor-adv', weapon: 'air-cannon' });
     invulnerable(s);
     s.cards.weapon = 4;
-    spawnBoss(s);
     s.boss!.hp = s.boss!.maxHp = 1e9;
     s.contactLeft = 1e9;
     const u = structuredClone(s.ufo);
     u.patternGap = 0;
-    u.bossEscorts.rate = 30;
+    u.launch.interval = 0.05;
     s.ufo = u;
     steps(s, 30);
     expect(s.stats.peakEnemyShots).toBeLessThanOrEqual(AIR_RUN.maxEnemyShots);
@@ -467,7 +555,7 @@ describe('성능 상한과 봇 완주', () => {
     const outcomes = [1, 2, 3].map((seed) => runBot({ ufoClass: 'scoutSmall', seed }).report);
     for (const r of outcomes) {
       expect(['shotDown', 'escaped', 'aborted', 'lost']).toContain(r.outcome);
-      expect(r.timeSec).toBeLessThan(UFOS.scoutSmall.runSec + 20);
+      expect(r.timeSec).toBeLessThan(UFOS.scoutSmall.timeSec + 10);
     }
     expect(outcomes.some((r) => r.outcome === 'shotDown')).toBe(true);
   });

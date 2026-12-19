@@ -5,9 +5,9 @@
 import { normalizeInput } from '../core/math';
 import { AIR_RUN } from '../content/airWaves';
 import type { AirReport } from '../squad/contract';
-import { updateBoss, updatePursuit } from './boss';
+import { updateBoss } from './boss';
 import { updateCraft } from './craft';
-import { applyContactDamage, moveEscorts, rebuildHash, updateEnemyShots, updateSpawning } from './escorts';
+import { applyContactDamage, moveEscorts, rebuildHash, updateEnemyShots } from './escorts';
 import { openLevelUpIfPending, updateShards } from './progression';
 import { type AirState } from './state';
 import { updateWeapons } from './weapons';
@@ -71,7 +71,7 @@ function finish(state: AirState): void {
 
 /**
  * 고정 1틱(1/60초) 진행. 'playing' 단계에서만 진행된다.
- * 처리 순서: 시간 → 요격기 이동·모듈 → 추격 거리·단계·보스 등장 → 웨이브 생성 → 보스 → 요격정 행동
+ * 처리 순서: 시간 → 요격기 이동·모듈 → 모선(이동·페이즈·발진·포탑·탄막) → 작은 비행체 행동
  * → 공간 해시 → 무장·탄 → 접촉 피해 → 적 탄 → 에너지 수집 → 정리 → 레벨업
  */
 export function stepAir(state: AirState): void {
@@ -85,8 +85,6 @@ export function stepAir(state: AirState): void {
     return;
   }
   updateCraft(state, dt);
-  updatePursuit(state, dt);
-  updateSpawning(state, dt);
   updateBoss(state, dt);
   moveEscorts(state, dt);
   rebuildHash(state);
@@ -143,7 +141,7 @@ export function airStateHash(state: AirState): string {
     h = Math.imul(h ^ n, 16777619) >>> 0;
   };
   mix(state.tick);
-  mix(state.pursuit);
+  mix(state.contactLeft);
   mix(state.level);
   mix(state.xp);
   for (const c of state.craft) {

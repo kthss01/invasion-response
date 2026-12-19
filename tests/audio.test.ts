@@ -656,7 +656,7 @@ const AIR_EVENTS: AirEvent[] = [
   { type: 'hullWarning' },
   { type: 'shardPicked' },
   { type: 'levelUp', level: 2 },
-  { type: 'stageChanged', stage: 'breach' },
+  { type: 'stageChanged', stage: 'escalate' },
   { type: 'swarmIncoming' },
   { type: 'bossSpawned', x: 0, y: 0 },
   { type: 'bossTelegraph', pattern: 'ring', x: 0, y: 0, angle: 0 },

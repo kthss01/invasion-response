@@ -1,6 +1,6 @@
 // 공중전 자동 조종 봇 (밸런스 측정·테스트·E2E 용). 시뮬레이션 상태만 읽고 입력 벡터를 돌려준다.
-// 규칙: 가까운 적 탄·요격정·기뢰는 피하고, 보스가 있으면 보스 아래쪽 사거리 안을 유지하고,
-// 없으면 에너지 조각과 가까운 요격정 쪽으로 간다. 회피 장치가 있으면 탄이 몰릴 때 쓴다.
+// 규칙: 가까운 적 탄·작은 비행체·기뢰는 피하고, 모선과 무장 사거리 안쪽 거리를 유지하며,
+// 위협이 없으면 가까운 에너지 조각을 줍는다. 회피 장치가 있으면 탄이 몰릴 때 쓴다.
 import { AIR_MODULES } from '../content/aircraft';
 import type { AirState } from './state';
 
@@ -43,47 +43,35 @@ export function airBotInput(state: AirState): AirBotInput {
   }
   const b = state.boss;
   const range = state.weapon.range;
+  // 가까운 에너지 조각 (위협이 적을 때만 주우러 간다)
+  let gBest = Infinity;
+  let gx = 0;
+  let gy = 0;
+  for (const g of state.shards) {
+    const d = Math.hypot(g.x - c.x, g.y - c.y);
+    if (d < gBest && d < 300) {
+      gBest = d;
+      gx = g.x;
+      gy = g.y;
+    }
+  }
+  if (gBest !== Infinity && threat === 0) {
+    fx += ((gx - c.x) / gBest) * 0.9;
+    fy += ((gy - c.y) / gBest) * 0.9;
+  }
   if (b && b.alive && b.dyingLeft < 0) {
-    // 보스 아래쪽, 무장 사거리 안쪽을 유지
+    // 모선 쪽, 무장 사거리 안쪽 거리를 유지 (모선 기준 요격기 방향으로 hold 만큼 떨어진 지점)
     const hold = Math.min(range * 0.7, 300);
-    const tx = b.x;
-    const ty = b.y + hold;
+    const away = Math.atan2(c.y - b.y, c.x - b.x);
+    const tx = b.x + Math.cos(away) * hold;
+    const ty = b.y + Math.sin(away) * hold;
     const dx = tx - c.x;
     const dy = ty - c.y;
     const d = Math.hypot(dx, dy);
     if (d > 30) {
-      fx += (dx / d) * 1.4;
-      fy += (dy / d) * 1.4;
-    }
-  } else {
-    let best = Infinity;
-    let gx = 0;
-    let gy = 0;
-    for (const g of state.shards) {
-      const d = Math.hypot(g.x - c.x, g.y - c.y);
-      if (d < best && d < 420) {
-        best = d;
-        gx = g.x;
-        gy = g.y;
-      }
-    }
-    if (best === Infinity) {
-      for (const e of state.escorts) {
-        if (e.kind === 'mine') continue;
-        const d = Math.hypot(e.x - c.x, e.y - c.y);
-        if (d < best) {
-          best = d;
-          gx = e.x;
-          gy = e.y;
-        }
-      }
-      // 사거리 근처까지만 다가간다 (정면 사격 무장은 계속 기수를 들이댄다)
-      if (state.weapon.mode !== 'cone' && best < Math.min(range * 0.6, 260)) best = Infinity;
-    }
-    if (best !== Infinity) {
-      const d = Math.hypot(gx - c.x, gy - c.y) || 1;
-      fx += ((gx - c.x) / d) * 1.1;
-      fy += ((gy - c.y) / d) * 1.1;
+      const w = d > 200 ? 1.6 : 1.1;
+      fx += (dx / d) * w;
+      fy += (dy / d) * w;
     }
   }
   const len = Math.hypot(fx, fy);

@@ -1,12 +1,8 @@
-// 외계 요격정: 웨이브 생성, 이벤트 웨이브(군집·편대·기뢰), 행동, 접촉 피해, 적 탄.
-import { AIR_RUN, ESCORTS, type EscortKind, type WaveSegment } from '../content/airWaves';
+// 작은 외계 비행체(모선이 내보내는 호위·요격 편대): 생성, 행동, 접촉 피해, 적 탄. 발진은 boss.ts 가 한다.
+import { AIR_RUN, ESCORTS, type EscortKind } from '../content/airWaves';
 import { damageCraft } from './craft';
 import { killEscort } from './combat';
 import type { AirState, Escort } from './state';
-
-const TAU = Math.PI * 2;
-/** 화면 대각선 절반 + 여백: 이 거리에서 생성하면 화면 밖이다 */
-const SPAWN_DIST = Math.hypot(AIR_RUN.viewWidth / 2, AIR_RUN.viewHeight / 2) + AIR_RUN.spawnMargin;
 
 function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
@@ -45,64 +41,6 @@ export function createEscort(state: AirState, kind: EscortKind, x: number, y: nu
   };
   state.escorts.push(e);
   return e;
-}
-
-/** 요격기 주변 화면 밖 무작위 지점. 60% 는 진행 방향(위쪽) 반원에서 온다 */
-function spawnPoint(state: AirState): { x: number; y: number } {
-  const c = state.craft[0];
-  const front = state.rng.next() < 0.6;
-  const a = front ? -Math.PI / 2 + state.rng.range(-Math.PI / 2, Math.PI / 2) : state.rng.range(0, TAU);
-  return { x: c.x + Math.cos(a) * SPAWN_DIST, y: c.y + Math.sin(a) * SPAWN_DIST };
-}
-
-function currentSegment(state: AirState): WaveSegment | null {
-  const b = state.boss;
-  if (state.stage === 'approach') return state.ufo.approach;
-  if (state.stage === 'breach') return state.ufo.breach;
-  if (b && b.alive && b.escapeLeft < 0 && b.dyingLeft < 0) return state.ufo.bossEscorts;
-  return null;
-}
-
-/** 일반 웨이브 생성과 추격 거리 기준 이벤트 웨이브 */
-export function updateSpawning(state: AirState, dt: number): void {
-  const seg = currentSegment(state);
-  if (seg) {
-    state.spawnAcc += seg.rate * state.stageMul.spawnRate * dt;
-    while (state.spawnAcc >= 1) {
-      state.spawnAcc -= 1;
-      const kind = state.rng.weighted(seg.weights);
-      const p = spawnPoint(state);
-      createEscort(state, kind, p.x, p.y);
-    }
-  }
-  if (state.stage === 'intercept') return;
-  const c = state.craft[0];
-  while (state.pendingSwarms.length > 0 && state.pursuit >= state.pendingSwarms[0]) {
-    state.pendingSwarms.shift();
-    const [lo, hi] = AIR_RUN.swarmSize;
-    const n = Math.round(state.rng.range(lo, hi));
-    const a0 = state.rng.range(0, TAU);
-    for (let i = 0; i < n; i++) {
-      const a = a0 + (i / n) * TAU;
-      createEscort(state, 'swarm', c.x + Math.cos(a) * AIR_RUN.swarmRadius, c.y + Math.sin(a) * AIR_RUN.swarmRadius);
-    }
-    state.events.push({ type: 'swarmIncoming' });
-  }
-  while (state.pendingFormations.length > 0 && state.pursuit >= state.pendingFormations[0]) {
-    state.pendingFormations.shift();
-    const n = AIR_RUN.formationSize;
-    for (let i = 0; i < n; i++) {
-      createEscort(state, 'gunship', c.x + (i - (n - 1) / 2) * 90, c.y - SPAWN_DIST * 0.75);
-    }
-  }
-  while (state.pendingMines.length > 0 && state.pursuit >= state.pendingMines[0]) {
-    state.pendingMines.shift();
-    for (let i = 0; i < AIR_RUN.mineFieldSize; i++) {
-      const a = -Math.PI / 2 + state.rng.range(-1.1, 1.1);
-      const d = state.rng.range(380, 680);
-      createEscort(state, 'mine', c.x + Math.cos(a) * d, c.y + Math.sin(a) * d);
-    }
-  }
 }
 
 function steerToward(e: Escort, tx: number, ty: number, dt: number): void {
@@ -176,8 +114,9 @@ export function moveEscorts(state: AirState, dt: number): void {
       case 'shield': {
         if (e.guarding && b && b.alive) {
           e.orbitAngle += 1.3 * dt;
-          const tx = b.x + Math.cos(e.orbitAngle) * AIR_RUN.shieldOrbit;
-          const ty = b.y + Math.sin(e.orbitAngle) * AIR_RUN.shieldOrbit;
+          const orbit = b.radius + AIR_RUN.shieldOrbit;
+          const tx = b.x + Math.cos(e.orbitAngle) * orbit;
+          const ty = b.y + Math.sin(e.orbitAngle) * orbit;
           const k = Math.min(1, 6 * dt);
           e.vx = (tx - e.x) / Math.max(dt, 1e-6) * k;
           e.vy = (ty - e.y) / Math.max(dt, 1e-6) * k;

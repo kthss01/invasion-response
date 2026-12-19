@@ -27,12 +27,19 @@ function objectiveSummary(s: RunState) {
 export function installDebugHooks(app: App): void {
   const hooks = {
     app,
-    /** 캠페인 요격 공중전(app.flow.air): 메인 우주선을 바로 불러내고 기체를 무적으로. 공중전이 없으면 false */
+    /** 캠페인 요격 공중전(app.flow.air): 기체를 무적으로, 모선 보호막(방패정)을 걷는다. 공중전이 없으면 false */
     airBoss(): boolean {
       const s = app.flow.air?.state;
       if (!s) return false;
       for (const c of s.craft) c.hull = c.hullMax = 1e9;
       if (!s.boss) spawnAirBoss(s);
+      // 모선은 출격 시점부터 있다(결정 41). 바로 격추 판정을 볼 수 있게 보호막(방패정)·대기 웨이브를 걷는다
+      for (const e of s.escorts) if (e.guarding) e.alive = false;
+      if (s.boss) s.boss.shieldPending = 0;
+      s.ufo = { ...s.ufo, shieldRedeploy: false };
+      s.pendingSwarms = [];
+      s.pendingFormations = [];
+      s.pendingMines = [];
       return true;
     },
     /** 모든 대원 HP 를 hp 로 (기본: 사실상 무적). 분대 HP 합계 표시도 갱신한다. */

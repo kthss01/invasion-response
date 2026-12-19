@@ -2,7 +2,7 @@
 import { AIR_RUN } from '../content/airWaves';
 import type { AirState, Escort } from './state';
 
-/** 요격정 피해. 처치하면 에너지를 떨어뜨리고 추격 거리를 올린다 */
+/** 작은 비행체 피해. 처치하면 에너지를 떨어뜨린다 */
 export function damageEscort(state: AirState, e: Escort, amount: number): void {
   if (!e.alive || state.outcome) return;
   const dmg = Math.max(1, Math.round(amount));
@@ -12,14 +12,13 @@ export function damageEscort(state: AirState, e: Escort, amount: number): void {
   if (e.hp <= 0) killEscort(state, e, true);
 }
 
-/** 요격정 제거. reward 면 처치 보상(에너지·추격 거리·처치 수)을 준다 */
+/** 작은 비행체 제거. reward 면 처치 보상(에너지·처치 수)을 준다 */
 export function killEscort(state: AirState, e: Escort, reward: boolean): void {
   if (!e.alive) return;
   e.alive = false;
   state.events.push({ type: 'escortKilled', kind: e.kind, x: e.x, y: e.y });
   if (!reward) return;
   state.stats.escortKills += 1;
-  if (state.stage !== 'intercept') state.pursuit = Math.min(1, state.pursuit + AIR_RUN.pursuitPerKill);
   if (state.shards.length < AIR_RUN.maxGems) {
     state.shards.push({ x: e.x, y: e.y, value: e.xp * state.ufo.xpScale, life: AIR_RUN.gemLife, alive: true });
   } else {

@@ -1,5 +1,5 @@
-// 공중전 적 데이터: 외계 요격정, 메인 우주선(보스) 등급별 런 구성, 보스 탄막 패턴, 런 공통 수치.
-// 설계: docs/design/04-strategy-layer.md 4.4·4.5·4.8. 모든 명칭과 수치는 [잠정]이다.
+// 공중전 적 데이터: 외계 요격정, 모선(탐지된 큰 비행체) 등급별 구성, 모선 탄막 패턴, 런 공통 수치.
+// 설계: docs/design/04-strategy-layer.md 4.4·4.5·4.8, 결정 41(모선 격추가 목표). 모든 명칭과 수치는 [잠정]이다.
 // 외계 비행체 이름·외형은 자체 제작이며 원작 비행체를 모사하지 않는다. 순수 데이터다.
 import type { UfoClass } from '../squad/contract';
 
@@ -9,7 +9,7 @@ import type { UfoClass } from '../squad/contract';
  * - rusher 돌격정: 요격기를 향해 돌진, 접촉 피해. 선회가 느려 지나쳐 간다
  * - gunship 사격정: 거리를 두고 느린 탄을 쏜다 (조준 예고 후 발사)
  * - swarm 군집 드론: 작고 빠르다. 떼로 원형 포위
- * - shield 방패정: 정예. 보스 단계에서 보스에 보호막을 친다. 모두 잡아야 보스에 피해가 들어간다
+ * - shield 방패정: 정예. 모선 둘레를 돌며 보호막을 친다. 모두 잡아야 모선에 피해가 들어간다
  * - mine 기뢰: 제자리에 떠 있다가 근접하면 점화 후 폭발
  */
 export type EscortKind = 'rusher' | 'gunship' | 'swarm' | 'shield' | 'mine';
@@ -111,64 +111,78 @@ export const BOSS_PATTERNS: Record<BossPatternId, BossPatternDef> = {
   rapid: { id: 'rapid', name: '직선 연사', telegraph: 0.6, duration: 1.2, volleys: 8, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'locked', shotSpeed: 360, shotRadius: 6, damage: 6 },
 };
 
-// ─── 메인 우주선 등급별 런 구성 (4.5) ───
+// ─── 모선(탐지된 큰 비행체) 등급별 구성 (4.5, 결정 41) ───
+// 출격하면 처음부터 모선이 전장에 있다. 모선은 출격구에서 작은 비행체를 계속 내보내고,
+// 포탑과 탄막으로 반격한다. 모선을 격추하면 승리, 교전 시간이 다 되면 이탈(실패)이다.
 
-export interface WaveSegment {
-  /** 초당 생성 수 */
-  rate: number;
+/** 출격구 발진: interval 초마다 group 대를 내보낸다 (모선 HP 가 줄수록 간격이 짧아진다) */
+export interface LaunchDef {
+  interval: number;
+  group: [number, number];
   weights: Partial<Record<EscortKind, number>>;
+}
+
+/** 선체 포탑: 일정 간격으로 요격기를 조준해 짧게 연사한다 (파괴 불가) */
+export interface TurretDef {
+  count: number;
+  interval: number;
+  /** 한 번에 쏘는 발 수 (0.12초 간격) */
+  burst: number;
+  shotSpeed: number;
+  damage: number;
+  range: number;
 }
 
 export interface UfoDef {
   id: UfoClass;
   name: string;
-  /** 전체 런 목표 길이(초). 접근·돌파 = runSec − contactSec */
-  runSec: number;
-  /** 보스 단계 접촉 시간(초) */
-  contactSec: number;
+  /** 교전 시간(초). 다 되면 모선이 이탈한다 */
+  timeSec: number;
   bossHp: number;
   bossRadius: number;
-  /** 보스가 받는 피해 감소 비율 */
+  /** 모선이 받는 피해 감소 비율 */
   bossDamageReduction: number;
-  /** 보스 좌우 흔들림 속도 배율 (지휘함은 매우 빠름) */
+  /** 모선 기동 배율 (지휘함은 매우 빠름) */
   bossAgility: number;
-  /** 보스 단계에 함께 나오는 방패정 수 */
+  /** 출격 직후 전개하는 방패정 수 (모두 잡아야 모선에 피해가 들어간다) */
   shieldCraft: number;
+  /** 페이즈가 바뀔 때 방패정을 다시 전개하는가 */
+  shieldRedeploy: boolean;
   /** 페이즈별 탄막 패턴 목록 (길이 = 페이즈 수, HP 구간을 똑같이 나눈다) */
   phases: BossPatternId[][];
   /** 패턴 사이 쉬는 시간(초), 페이즈가 오를 때마다 15% 줄어든다 */
   patternGap: number;
-  approach: WaveSegment;
-  breach: WaveSegment;
-  /** 보스 단계의 호위 요격정 */
-  bossEscorts: WaveSegment;
-  /** 군집 드론 떼 등장 시점 (추격 거리 비율) */
+  /** 출격구 수 (선체 둘레에 고르게) */
+  hangars: number;
+  launch: LaunchDef;
+  turrets: TurretDef;
+  /** 군집 드론 떼·사격정 편대·기뢰 살포 시점 (교전 진행도 = max(모선 손상, 경과 시간 비율)) */
   swarms: number[];
-  /** 사격정 편대 등장 시점 (추격 거리 비율) */
   formations: number[];
-  /** 기뢰 지대 등장 시점 (추격 거리 비율) */
   mineFields: number[];
-  /** 에너지 배율 (긴 런은 낮춰 레벨업 횟수를 3~6회로 맞춘다) */
+  /** 에너지 배율 (긴 교전은 낮춰 레벨업 횟수를 3~6회로 맞춘다) */
   xpScale: number;
 }
+
+const NO_TURRETS: TurretDef = { count: 0, interval: 99, burst: 0, shotSpeed: 0, damage: 0, range: 0 };
 
 export const UFOS: Record<UfoClass, UfoDef> = {
   scoutSmall: {
     id: 'scoutSmall',
     name: '소형 정찰선',
-    runSec: 60,
-    contactSec: 25,
-    bossHp: 500,
+    timeSec: 60,
+    bossHp: 1000,
     bossRadius: 34,
     bossDamageReduction: 0,
     bossAgility: 1,
     shieldCraft: 0,
+    shieldRedeploy: false,
     phases: [['line3']],
-    patternGap: 1.6,
-    approach: { rate: 1.1, weights: { rusher: 1 } },
-    breach: { rate: 1.5, weights: { rusher: 1 } },
-    bossEscorts: { rate: 0.45, weights: { rusher: 1 } },
-    swarms: [0.55],
+    patternGap: 2.0,
+    hangars: 2,
+    launch: { interval: 2.6, group: [2, 3], weights: { rusher: 1 } },
+    turrets: NO_TURRETS,
+    swarms: [0.5],
     formations: [],
     mineFields: [],
     xpScale: 1,
@@ -176,125 +190,125 @@ export const UFOS: Record<UfoClass, UfoDef> = {
   scoutLarge: {
     id: 'scoutLarge',
     name: '대형 정찰선',
-    runSec: 80,
-    contactSec: 30,
-    bossHp: 900,
+    timeSec: 75,
+    bossHp: 1700,
     bossRadius: 40,
     bossDamageReduction: 0,
     bossAgility: 1,
     shieldCraft: 0,
+    shieldRedeploy: false,
     phases: [['fan5', 'line3']],
-    patternGap: 1.5,
-    approach: { rate: 1.27, weights: { rusher: 3, gunship: 0.5 } },
-    breach: { rate: 1.8, weights: { rusher: 3, gunship: 1 } },
-    bossEscorts: { rate: 0.54, weights: { rusher: 2, gunship: 1 } },
-    swarms: [0.5],
-    formations: [0.7],
+    patternGap: 1.9,
+    hangars: 2,
+    launch: { interval: 2.6, group: [2, 4], weights: { rusher: 3, gunship: 1 } },
+    turrets: { count: 2, interval: 3.2, burst: 2, shotSpeed: 300, damage: 6, range: 620 },
+    swarms: [0.4],
+    formations: [0.65],
     mineFields: [],
     xpScale: 0.9,
   },
   abductor: {
     id: 'abductor',
     name: '포획선',
-    runSec: 100,
-    contactSec: 35,
-    bossHp: 1500,
+    timeSec: 90,
+    bossHp: 2400,
     bossRadius: 46,
     bossDamageReduction: 0,
     bossAgility: 0.9,
     shieldCraft: 2,
+    shieldRedeploy: false,
     phases: [['ring', 'fan5']],
-    patternGap: 1.5,
-    approach: { rate: 1.35, weights: { rusher: 3, gunship: 1 } },
-    breach: { rate: 1.95, weights: { rusher: 3, gunship: 1.2, shield: 0.15 } },
-    bossEscorts: { rate: 0.6, weights: { rusher: 2, gunship: 1 } },
-    swarms: [0.35, 0.75],
-    formations: [0.6],
+    patternGap: 1.8,
+    hangars: 3,
+    launch: { interval: 2.7, group: [3, 4], weights: { rusher: 3, gunship: 1 } },
+    turrets: { count: 2, interval: 3, burst: 2, shotSpeed: 300, damage: 6, range: 620 },
+    swarms: [0.3, 0.7],
+    formations: [0.55],
     mineFields: [],
-    xpScale: 0.8,
+    xpScale: 0.85,
   },
   transport: {
     id: 'transport',
     name: '수송선',
-    runSec: 110,
-    contactSec: 40,
-    bossHp: 2000,
+    timeSec: 100,
+    bossHp: 3000,
     bossRadius: 52,
     bossDamageReduction: 0.3,
     bossAgility: 0.6,
     shieldCraft: 0,
+    shieldRedeploy: false,
     phases: [['bigSlow']],
-    patternGap: 1.8,
-    approach: { rate: 1.2, weights: { rusher: 2, gunship: 1.5 } },
-    breach: { rate: 1.72, weights: { rusher: 2, gunship: 2, shield: 0.15 } },
-    bossEscorts: { rate: 0.6, weights: { gunship: 2, rusher: 1 } },
+    patternGap: 2.1,
+    hangars: 4,
+    launch: { interval: 2.5, group: [3, 5], weights: { gunship: 2, rusher: 1 } },
+    turrets: { count: 3, interval: 3, burst: 2, shotSpeed: 280, damage: 6, range: 620 },
     swarms: [0.6],
     formations: [0.3, 0.65],
     mineFields: [],
-    xpScale: 0.75,
+    xpScale: 0.8,
   },
   warship: {
     id: 'warship',
     name: '전투함',
-    runSec: 140,
-    contactSec: 45,
-    bossHp: 2300,
+    timeSec: 120,
+    bossHp: 3600,
     bossRadius: 56,
     bossDamageReduction: 0.1,
     bossAgility: 0.9,
     shieldCraft: 3,
+    shieldRedeploy: false,
     phases: [
       ['spiral', 'aimed'],
       ['spiral', 'aimed', 'ring'],
     ],
-    patternGap: 1.4,
-    approach: { rate: 1.5, weights: { rusher: 3, gunship: 1.5, mine: 0.3 } },
-    breach: { rate: 2.1, weights: { rusher: 3, gunship: 2, shield: 0.25, mine: 0.4 } },
-    bossEscorts: { rate: 0.72, weights: { rusher: 2, gunship: 1.5 } },
+    patternGap: 1.7,
+    hangars: 4,
+    launch: { interval: 2.4, group: [3, 5], weights: { rusher: 3, gunship: 2, mine: 0.3 } },
+    turrets: { count: 4, interval: 2.8, burst: 3, shotSpeed: 320, damage: 6, range: 650 },
     swarms: [0.3, 0.6, 0.85],
     formations: [0.45, 0.8],
     mineFields: [0.5],
-    xpScale: 0.65,
+    xpScale: 0.7,
   },
   command: {
     id: 'command',
     name: '지휘함',
-    runSec: 170,
-    contactSec: 50,
-    bossHp: 3600,
+    timeSec: 150,
+    bossHp: 5200,
     bossRadius: 60,
     bossDamageReduction: 0.15,
     bossAgility: 1.8,
     shieldCraft: 3,
+    shieldRedeploy: true,
     phases: [
       ['fan5', 'aimed'],
       ['spiral', 'ring', 'aimed'],
       ['spiral', 'aimed', 'bigSlow', 'ring'],
     ],
-    patternGap: 1.3,
-    approach: { rate: 1.65, weights: { rusher: 3, gunship: 2, mine: 0.4, shield: 0.15 } },
-    breach: { rate: 2.25, weights: { rusher: 3, gunship: 2.5, shield: 0.35, mine: 0.5 } },
-    bossEscorts: { rate: 0.84, weights: { rusher: 2, gunship: 2 } },
+    patternGap: 1.6,
+    hangars: 6,
+    launch: { interval: 2.2, group: [3, 5], weights: { rusher: 3, gunship: 2.5, mine: 0.4 } },
+    turrets: { count: 4, interval: 2.6, burst: 3, shotSpeed: 340, damage: 7, range: 680 },
     swarms: [0.25, 0.5, 0.75, 0.9],
     formations: [0.35, 0.6, 0.85],
     mineFields: [0.4, 0.7],
-    xpScale: 0.55,
+    xpScale: 0.6,
   },
   hunter: {
     id: 'hunter',
     name: '위성 사냥선',
-    runSec: 70,
-    contactSec: 25,
-    bossHp: 700,
+    timeSec: 60,
+    bossHp: 1200,
     bossRadius: 36,
     bossDamageReduction: 0,
     bossAgility: 1.4,
     shieldCraft: 0,
+    shieldRedeploy: false,
     phases: [['rapid']],
-    patternGap: 1.3,
-    approach: { rate: 1.35, weights: { rusher: 2, swarm: 0.6 } },
-    breach: { rate: 1.8, weights: { rusher: 2, swarm: 1 } },
-    bossEscorts: { rate: 0.54, weights: { rusher: 1, swarm: 1 } },
+    patternGap: 1.7,
+    hangars: 2,
+    launch: { interval: 2.3, group: [2, 4], weights: { rusher: 2, swarm: 1 } },
+    turrets: { count: 2, interval: 2.6, burst: 3, shotSpeed: 360, damage: 5, range: 640 },
     swarms: [0.45, 0.8],
     formations: [],
     mineFields: [],
@@ -310,10 +324,6 @@ export const AIR_RUN = {
   fixedDt: 1 / 60,
   viewWidth: 1280,
   viewHeight: 720,
-  /** 추격 거리 50%부터 돌파 단계 */
-  breachAt: 0.5,
-  /** 요격정 1기 처치마다 추격 거리 추가 (전체 접근 시간 대비 비율) */
-  pursuitPerKill: 0.002,
   /** 레벨 n → n+1 에 필요한 에너지 = base + perLevel × n */
   xpBase: 1,
   xpPerLevel: 3,
@@ -327,34 +337,48 @@ export const AIR_RUN = {
   maxPlayerShots: 400,
   maxEnemyShots: 500,
   maxGems: 300,
-  /** 적은 화면 밖 이 거리에서 생성 */
-  spawnMargin: 60,
   /** 화면 대각선 반 + 이 거리 밖 적은 정리 (기뢰 제외) */
   despawnDistance: 1400,
   /** 군집 드론 떼 크기 */
-  swarmSize: [16, 30] as [number, number],
-  swarmRadius: 520,
+  swarmSize: [16, 26] as [number, number],
   /** 사격정 편대 크기 */
   formationSize: 4,
   mineFieldSize: 7,
   /** 피격 후 무적(초) */
   craftInvuln: 0.5,
   /** 무입력 시 표류 속도 (최고 속도 대비) */
-  driftFrac: 0.22,
+  driftFrac: 0.08,
   /** 내구 경고 기준 */
   hullWarningFrac: 0.25,
-  /** 보스 유지 위치 (요격기 기준 위쪽 거리)와 좌우 흔들림 폭 */
-  bossHoldDistance: 300,
-  bossSwayWidth: 230,
-  bossSpeed: 260,
+  /** 모선 출현 위치 (요격기 기준 위쪽 거리) */
+  bossStartDistance: 520,
+  /** 모선이 요격기 주위를 도는 거리와 흔들림 폭 */
+  bossOrbitDistance: 340,
+  bossOrbitSwing: 70,
+  /** 모선 이동 속도 상한 (요격기보다 느려 따라잡을 수 있다) */
+  bossSpeed: 170,
+  /** 출격구 발진 예고(초): 출격구가 열리고 빛난 뒤 비행체가 나온다 */
+  launchTelegraph: 0.9,
+  /** 모선 HP 가 줄수록 발진 간격 단축: 간격 / (1 + launchRamp × 손상 비율) */
+  launchRamp: 1.2,
+  /** 위협 단계 경계 (모선 HP 비율): 교전 → 격화 → 최후 */
+  stageAt: [0.66, 0.33] as [number, number],
+  /** 첫 발진·첫 탄막까지 여유(초) */
+  firstLaunchAt: 1.6,
+  firstPatternAt: 3.0,
+  /** 방패정 전개 시각(초) */
+  shieldDeployAt: 0.6,
+  /** 페이즈가 바뀔 때 모선이 흘리는 에너지 조각 수·값 */
+  phaseShards: 6,
+  phaseShardValue: 2,
   /** 접촉 시간이 끝난 뒤 이탈 연출 시간 */
   bossEscapeTime: 2.5,
   /** 격추 연출 시간 (그 뒤 런 종료) */
   bossDeathTime: 1.6,
   /** 요격기 격추 연출 시간 */
   craftLostTime: 1.2,
-  /** 방패정이 보스 주위를 도는 반경 */
-  shieldOrbit: 90,
+  /** 방패정이 모선 주위를 도는 반경 (모선 반지름에 더한다) */
+  shieldOrbit: 50,
   /** 추락지 회수 미션 대응 시한(시간) */
   crashExpiresHours: 48,
   /** 외계 진척 단계당 증가율 */

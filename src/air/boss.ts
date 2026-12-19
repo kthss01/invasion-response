@@ -1,70 +1,47 @@
-// 메인 우주선(보스): 추격 거리 100% 등장, 접촉 시간, 페이즈별 예고 탄막, 방패정 보호막, 이탈·격추.
-import { AIR_RUN, BOSS_PATTERNS, type BossPatternDef } from '../content/airWaves';
+// 모선(탐지된 큰 비행체, 결정 41): 출격 직후부터 전장에 있다.
+// 요격기 주위를 돌며 반격(포탑·예고 탄막)하고, 출격구에서 작은 비행체를 계속 내보낸다.
+// HP 가 줄수록 발진이 거세지고(위협 단계), 교전 시간이 다 되면 이탈한다. 격추하면 승리.
+import { AIR_RUN, BOSS_PATTERNS, ESCORTS, type BossPatternDef, type EscortKind } from '../content/airWaves';
 import { createEscort, fireEnemyShot } from './escorts';
-import type { AirState, Boss } from './state';
+import { makeMothership, phaseForHp, stageForHp, type AirState, type Boss } from './state';
 
 const DEG = Math.PI / 180;
+const TAU = Math.PI * 2;
 
-/** 추격 거리 진행과 단계 전환. 보스 등장도 여기서 한다 */
-export function updatePursuit(state: AirState, dt: number): void {
-  if (state.stage === 'intercept') return;
-  state.pursuit = Math.min(1, state.pursuit + dt / state.approachSec);
-  if (state.stage === 'approach' && state.pursuit >= AIR_RUN.breachAt) {
-    state.stage = 'breach';
-    state.events.push({ type: 'stageChanged', stage: 'breach' });
-  }
-  if (state.pursuit >= 1) spawnBoss(state);
-}
-
+/**
+ * 모선이 없으면 요격기 위쪽에 만든다 (디버그 훅·옛 호출 호환). 이미 있으면 아무것도 하지 않는다.
+ * 새 구조에서는 createAirRun 이 모선을 만들므로 보통은 부를 필요가 없다.
+ */
 export function spawnBoss(state: AirState): void {
   if (state.boss) return;
   const c = state.craft[0];
-  const u = state.ufo;
-  const maxHp = Math.round(u.bossHp * state.stageMul.hp);
-  const boss: Boss = {
-    x: c.x,
-    y: c.y - 760,
-    vx: 0,
-    vy: 0,
-    radius: u.bossRadius,
-    hp: Math.max(1, Math.round(maxHp * state.bossHpFracStart)),
-    maxHp,
-    phase: 0,
-    attack: null,
-    gap: 2.2, // 진입 후 첫 패턴까지 여유
-    patternIndex: 0,
-    sway: 0,
-    hitFlash: 0,
-    shielded: false,
-    escapeLeft: -1,
-    dyingLeft: -1,
-    alive: true,
-  };
-  boss.phase = phaseFor(state, boss);
-  state.boss = boss;
-  state.stage = 'intercept';
-  state.pursuit = 1;
-  state.contactLeft = u.contactSec;
-  state.spawnAcc = 0;
-  for (let i = 0; i < u.shieldCraft; i++) {
-    const a = (i / u.shieldCraft) * Math.PI * 2;
-    const e = createEscort(state, 'shield', boss.x + Math.cos(a) * AIR_RUN.shieldOrbit, boss.y + Math.sin(a) * AIR_RUN.shieldOrbit);
-    if (e) {
-      e.guarding = true;
-      e.orbitAngle = a;
-    }
-  }
-  boss.shielded = state.escorts.some((e) => e.alive && e.guarding);
-  state.events.push({ type: 'stageChanged', stage: 'intercept' });
-  state.events.push({ type: 'bossSpawned', x: boss.x, y: boss.y });
+  const b = makeMothership(state.ufo, state.stageMul.hp, state.bossHpFracStart);
+  b.x += c.x;
+  b.y += c.y;
+  state.boss = b;
+  state.events.push({ type: 'bossSpawned', x: b.x, y: b.y });
 }
 
-function phaseFor(state: AirState, b: Boss): number {
-  const n = state.ufo.phases.length;
-  return Math.min(n - 1, Math.floor((1 - b.hp / b.maxHp) * n));
+/** 교전 진행도 0~1: 모선 손상과 경과 시간 중 큰 쪽 (군집·편대·기뢰 시점) */
+export function engagementProgress(state: AirState): number {
+  const b = state.boss;
+  const dmg = b ? 1 - b.hp / b.maxHp : 0;
+  return Math.max(dmg, 1 - state.contactLeft / state.ufo.timeSec);
 }
 
-function angleTo(b: Boss, x: number, y: number): number {
+/** 출격구 위치 (선체 둘레, 렌더러도 같은 함수를 쓴다) */
+export function hangarPos(b: Boss, i: number): { x: number; y: number; angle: number } {
+  const angle = Math.PI / 2 + (i / Math.max(1, b.hangars)) * TAU;
+  return { x: b.x + Math.cos(angle) * b.radius * 0.78, y: b.y + Math.sin(angle) * b.radius * 0.62, angle };
+}
+
+/** 포탑 위치 (출격구 사이) */
+export function turretPos(b: Boss, i: number, count: number): { x: number; y: number } {
+  const angle = -Math.PI / 2 + ((i + 0.5) / Math.max(1, count)) * TAU;
+  return { x: b.x + Math.cos(angle) * b.radius * 0.6, y: b.y + Math.sin(angle) * b.radius * 0.45 };
+}
+
+function angleTo(b: { x: number; y: number }, x: number, y: number): number {
   return Math.atan2(y - b.y, x - b.x);
 }
 
@@ -73,7 +50,7 @@ function volley(state: AirState, b: Boss, p: BossPatternDef, base: number): void
   const speed = p.shotSpeed * state.stageMul.shotSpeed;
   if (p.spreadDeg >= 360) {
     for (let i = 0; i < p.shots; i++) {
-      fireEnemyShot(state, b.x, b.y, base + (i / p.shots) * Math.PI * 2, speed, p.shotRadius, p.damage, true);
+      fireEnemyShot(state, b.x, b.y, base + (i / p.shots) * TAU, speed, p.shotRadius, p.damage, true);
     }
   } else {
     const step = p.shots > 1 ? (p.spreadDeg * DEG) / (p.shots - 1) : 0;
@@ -94,7 +71,7 @@ function updateAttack(state: AirState, b: Boss, dt: number): void {
     const id = list[b.patternIndex % list.length];
     b.patternIndex += 1;
     const p = BOSS_PATTERNS[id];
-    const angle = p.aim === 'none' ? state.rng.range(0, Math.PI * 2) : angleTo(b, c.x, c.y);
+    const angle = p.aim === 'none' ? state.rng.range(0, TAU) : angleTo(b, c.x, c.y);
     b.attack = { pattern: id, t: 0, angle, fired: 0 };
     state.events.push({ type: 'bossTelegraph', pattern: id, x: b.x, y: b.y, angle });
     return;
@@ -117,6 +94,177 @@ function updateAttack(state: AirState, b: Boss, dt: number): void {
   }
 }
 
+/** 선체 포탑: 사거리 안이면 요격기를 조준해 짧게 연사 */
+function updateTurrets(state: AirState, b: Boss, dt: number): void {
+  const t = state.ufo.turrets;
+  if (t.count <= 0) return;
+  const c = state.craft[0];
+  if (b.turretBurstLeft > 0) {
+    b.turretBurstTimer -= dt;
+    while (b.turretBurstLeft > 0 && b.turretBurstTimer <= 0) {
+      b.turretBurstLeft -= 1;
+      b.turretBurstTimer += 0.12;
+      const speed = t.shotSpeed * state.stageMul.shotSpeed;
+      for (let i = 0; i < t.count; i++) {
+        const p = turretPos(b, i, t.count);
+        if (Math.hypot(c.x - p.x, c.y - p.y) > t.range) continue;
+        fireEnemyShot(state, p.x, p.y, angleTo(p, c.x, c.y), speed, 5, t.damage, true);
+        state.events.push({ type: 'turretFire', x: p.x, y: p.y });
+      }
+    }
+    return;
+  }
+  b.turretTimer -= dt;
+  if (b.turretTimer > 0) return;
+  b.turretTimer = t.interval * state.rng.range(0.85, 1.15);
+  if (Math.hypot(c.x - b.x, c.y - b.y) > t.range + b.radius) return;
+  b.turretBurstLeft = t.burst;
+  b.turretBurstTimer = 0;
+}
+
+/** 발진 간격: HP 가 줄수록 짧아진다 (모선이 다급해진다) */
+export function launchInterval(state: AirState, b: Boss): number {
+  const dmg = 1 - b.hp / b.maxHp;
+  return state.ufo.launch.interval / ((1 + AIR_RUN.launchRamp * dmg) * state.stageMul.spawnRate);
+}
+
+/** 출격구에서 비행체를 내보낸다. 바깥쪽으로 튀어나온 뒤 각자 요격기를 쫓는다 */
+function launchFrom(state: AirState, b: Boss, hangar: number, kind: EscortKind, count: number): number {
+  const h = hangarPos(b, hangar);
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    const a = h.angle + (i - (count - 1) / 2) * 0.35;
+    const e = createEscort(state, kind, h.x + Math.cos(a) * 6, h.y + Math.sin(a) * 6);
+    if (!e) break;
+    // 발진 직후는 출격구 바깥 방향으로 나간다
+    e.heading = a;
+    const sp = Math.max(ESCORTS[kind].speed, 120) * 1.3;
+    e.vx = Math.cos(a) * sp;
+    e.vy = Math.sin(a) * sp;
+    n++;
+  }
+  return n;
+}
+
+function updateLaunches(state: AirState, b: Boss, dt: number): void {
+  if (b.launchOpen >= 0) {
+    b.launchOpen -= dt;
+    if (b.launchOpen < 0) {
+      const kind = state.rng.weighted(state.ufo.launch.weights);
+      const n = launchFrom(state, b, b.launchHangar, kind, b.launchCount);
+      const h = hangarPos(b, b.launchHangar);
+      if (n > 0) state.events.push({ type: 'hangarLaunch', x: h.x, y: h.y, count: n, kind });
+      b.launchTimer = launchInterval(state, b);
+    }
+    return;
+  }
+  b.launchTimer -= dt;
+  if (b.launchTimer > 0) return;
+  const [lo, hi] = state.ufo.launch.group;
+  b.launchHangar = Math.min(b.hangars - 1, Math.floor(state.rng.next() * b.hangars));
+  b.launchCount = Math.round(state.rng.range(lo, hi));
+  b.launchOpen = AIR_RUN.launchTelegraph;
+  const h = hangarPos(b, b.launchHangar);
+  state.events.push({ type: 'hangarOpen', x: h.x, y: h.y, count: b.launchCount });
+}
+
+/** 방패정 전개: 모든 출격구에서 하나씩 나와 모선 둘레를 돈다 */
+function deployShields(state: AirState, b: Boss, count: number): void {
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU;
+    const orbit = b.radius + AIR_RUN.shieldOrbit;
+    const e = createEscort(state, 'shield', b.x + Math.cos(a) * orbit * 0.4, b.y + Math.sin(a) * orbit * 0.4);
+    if (e) {
+      e.guarding = true;
+      e.orbitAngle = a;
+      n++;
+    }
+  }
+  if (n > 0) {
+    b.shielded = true;
+    state.events.push({ type: 'shieldDeployed', count: n });
+  }
+}
+
+/** 진행도 기준 이벤트: 군집 드론 떼(모선에서 사방으로 방출), 사격정 편대, 기뢰 살포 */
+function updateWaveEvents(state: AirState, b: Boss): void {
+  const prog = engagementProgress(state);
+  while (state.pendingSwarms.length > 0 && prog >= state.pendingSwarms[0]) {
+    state.pendingSwarms.shift();
+    const [lo, hi] = AIR_RUN.swarmSize;
+    const n = Math.round(state.rng.range(lo, hi));
+    const a0 = state.rng.range(0, TAU);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * TAU;
+      const e = createEscort(state, 'swarm', b.x + Math.cos(a) * b.radius, b.y + Math.sin(a) * b.radius);
+      if (!e) break;
+      e.heading = a;
+      e.vx = Math.cos(a) * e.speed;
+      e.vy = Math.sin(a) * e.speed;
+    }
+    state.events.push({ type: 'swarmIncoming' });
+  }
+  while (state.pendingFormations.length > 0 && prog >= state.pendingFormations[0]) {
+    state.pendingFormations.shift();
+    // 요격기에 가장 가까운 출격구에서 편대가 나온다
+    const c = state.craft[0];
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < b.hangars; i++) {
+      const h = hangarPos(b, i);
+      const d = Math.hypot(h.x - c.x, h.y - c.y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    const n = launchFrom(state, b, best, 'gunship', AIR_RUN.formationSize);
+    const h = hangarPos(b, best);
+    if (n > 0) state.events.push({ type: 'hangarLaunch', x: h.x, y: h.y, count: n, kind: 'gunship' });
+  }
+  while (state.pendingMines.length > 0 && prog >= state.pendingMines[0]) {
+    state.pendingMines.shift();
+    // 모선 둘레에 기뢰를 뿌린다
+    for (let i = 0; i < AIR_RUN.mineFieldSize; i++) {
+      const a = state.rng.range(0, TAU);
+      const d = b.radius + state.rng.range(90, 260);
+      createEscort(state, 'mine', b.x + Math.cos(a) * d, b.y + Math.sin(a) * d);
+    }
+  }
+}
+
+/** 페이즈가 오르면 파편(에너지)을 흘리고, 설정이면 방패정을 다시 전개한다 */
+function onPhaseUp(state: AirState, b: Boss): void {
+  for (let i = 0; i < AIR_RUN.phaseShards && state.shards.length < AIR_RUN.maxGems; i++) {
+    const a = (i / AIR_RUN.phaseShards) * TAU;
+    state.shards.push({ x: b.x + Math.cos(a) * b.radius, y: b.y + Math.sin(a) * b.radius, value: AIR_RUN.phaseShardValue, life: AIR_RUN.gemLife, alive: true });
+  }
+  if (state.ufo.shieldRedeploy && state.ufo.shieldCraft > 0) b.shieldPending = state.ufo.shieldCraft;
+}
+
+/** 모선 이동: 요격기 주위 일정 거리를 돌며(방향을 가끔 바꾼다) 흔들린다. 속도 상한이 있어 따라잡을 수 있다 */
+function moveMothership(state: AirState, b: Boss, dt: number): void {
+  const c = state.craft[0];
+  const ag = state.ufo.bossAgility;
+  b.sway += dt * 0.55 * ag;
+  // 도는 방향이 천천히 바뀐다 (sin 의 부호)
+  b.orbitAngle += dt * 0.22 * ag * Math.sin(b.sway * 0.37);
+  const dist = AIR_RUN.bossOrbitDistance + Math.sin(b.sway * 1.3) * AIR_RUN.bossOrbitSwing;
+  const tx = c.x + Math.cos(b.orbitAngle) * dist;
+  const ty = c.y + Math.sin(b.orbitAngle) * dist;
+  const slow = b.attack && b.attack.t < BOSS_PATTERNS[b.attack.pattern].telegraph ? 0.4 : 1;
+  const speed = AIR_RUN.bossSpeed * Math.sqrt(ag) * slow;
+  const dx = tx - b.x;
+  const dy = ty - b.y;
+  const d = Math.hypot(dx, dy);
+  const stepLen = Math.min(d, speed * dt);
+  b.vx = d > 1e-6 ? ((dx / d) * stepLen) / dt : 0;
+  b.vy = d > 1e-6 ? ((dy / d) * stepLen) / dt : 0;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+}
+
 export function updateBoss(state: AirState, dt: number): void {
   const b = state.boss;
   if (!b || !b.alive) return;
@@ -128,11 +276,14 @@ export function updateBoss(state: AirState, dt: number): void {
     b.y += 40 * dt;
     return;
   }
-  // 이탈: 위쪽으로 가속해 빠져나간다
+  // 이탈: 요격기 반대쪽으로 가속해 빠져나간다
   if (b.escapeLeft >= 0) {
     b.escapeLeft -= dt;
     const t = AIR_RUN.bossEscapeTime - b.escapeLeft;
-    b.y -= (200 + 900 * t) * dt;
+    const away = Math.atan2(b.y - c.y, b.x - c.x);
+    const sp = 200 + 900 * t;
+    b.x += Math.cos(away) * sp * dt;
+    b.y += Math.sin(away) * sp * dt;
     if (b.escapeLeft <= 0 && !state.outcome) {
       state.outcome = 'escaped';
       state.endingLeft = 0;
@@ -144,33 +295,38 @@ export function updateBoss(state: AirState, dt: number): void {
     if (state.contactLeft <= 0) {
       b.escapeLeft = AIR_RUN.bossEscapeTime;
       b.attack = null;
+      b.launchOpen = -1;
       state.events.push({ type: 'bossEscaping' });
       return;
     }
   }
-  // 요격기 위쪽 유지 위치로 좌우로 흔들리며 이동한다 (예고 중에는 느리게)
-  b.sway += dt * 0.55 * state.ufo.bossAgility;
-  const tx = c.x + Math.sin(b.sway) * AIR_RUN.bossSwayWidth;
-  const ty = c.y - AIR_RUN.bossHoldDistance + Math.sin(b.sway * 2.3) * 40;
-  const speed = AIR_RUN.bossSpeed * Math.sqrt(state.ufo.bossAgility) * (b.attack && b.attack.t < BOSS_PATTERNS[b.attack.pattern].telegraph ? 0.4 : 1);
-  const dx = tx - b.x;
-  const dy = ty - b.y;
-  const d = Math.hypot(dx, dy);
-  const stepLen = Math.min(d, speed * dt);
-  b.vx = d > 1e-6 ? ((dx / d) * stepLen) / dt : 0;
-  b.vy = d > 1e-6 ? ((dy / d) * stepLen) / dt : 0;
-  b.x += b.vx * dt;
-  b.y += b.vy * dt;
-  // 페이즈
-  const ph = phaseFor(state, b);
+  moveMothership(state, b, dt);
+  // 페이즈·위협 단계
+  const frac = b.hp / b.maxHp;
+  const ph = phaseForHp(state.ufo, frac);
   if (ph > b.phase) {
     b.phase = ph;
     b.patternIndex = 0;
     state.events.push({ type: 'bossPhase', phase: ph });
+    onPhaseUp(state, b);
   }
-  // 방패정 보호막
-  const shielded = state.escorts.some((e) => e.alive && e.guarding);
+  const stage = stageForHp(frac);
+  if (stage !== state.stage) {
+    state.stage = stage;
+    state.events.push({ type: 'stageChanged', stage });
+  }
+  // 방패정 전개·보호막
+  if (b.shieldPending > 0 && state.time >= AIR_RUN.shieldDeployAt) {
+    const n = b.shieldPending;
+    b.shieldPending = 0;
+    deployShields(state, b, n);
+  }
+  const shielded = b.shieldPending > 0 || state.escorts.some((e) => e.alive && e.guarding);
   if (b.shielded && !shielded) state.events.push({ type: 'bossShieldDown' });
   b.shielded = shielded;
-  if (!state.outcome) updateAttack(state, b, dt);
+  if (state.outcome) return;
+  updateLaunches(state, b, dt);
+  updateWaveEvents(state, b);
+  updateTurrets(state, b, dt);
+  updateAttack(state, b, dt);
 }

@@ -63,7 +63,9 @@ function bossShieldedFor(state: AirState): boolean {
  * bossFirst 이거나 보스 단계에서 가까운 위협(SELF_DEFENSE 안의 요격정)이 없을 때 보스를 고른다.
  * filter 로 방향 조건(정면·후방)을 줄 수 있다.
  */
-const SELF_DEFENSE = 90;
+const SELF_DEFENSE = 180;
+/** 유도탄: 이 거리 안에 작은 비행체가 있으면 한 발은 그쪽으로 나눠 쏜다 */
+const MISSILE_SPLIT = 320;
 
 function findTarget(
   state: AirState,
@@ -97,7 +99,7 @@ function findTarget(
     const b = state.boss!;
     const d = Math.max(0, Math.hypot(b.x - c.x, b.y - c.y) - b.radius);
     if (d <= range && (!filter || filter(Math.atan2(b.y - c.y, b.x - c.x)))) {
-      const preferBoss = bossFirst || (state.stage === 'intercept' && (!best || best.dist > SELF_DEFENSE));
+      const preferBoss = bossFirst || !best || best.dist > SELF_DEFENSE;
       if (preferBoss || !best || d < best.dist) return { escort: null, boss: true, x: b.x, y: b.y, dist: d };
     }
   }
@@ -129,10 +131,9 @@ function findTargets(state: AirState, c: Craft, range: number, n: number): Targe
     const d = Math.max(0, Math.hypot(b.x - c.x, b.y - c.y) - b.radius);
     if (d <= range) {
       const bt: Target = { escort: null, boss: true, x: b.x, y: b.y, dist: d };
-      const threat = out.length > 0 && out[0].dist <= SELF_DEFENSE;
-      // 보스 단계: 가까운 위협이 없으면 모두 보스, 있으면 첫 발은 위협·나머지는 보스
-      if (state.stage === 'intercept') return threat ? [out[0], bt] : [bt];
-      out.push(bt);
+      const threat = out.length > 0 && out[0].dist <= MISSILE_SPLIT;
+      // 근처(MISSILE_SPLIT)에 작은 비행체가 있으면 첫 발은 그쪽·나머지는 모선, 없으면 모두 모선
+      return threat ? [out[0], bt] : [bt];
     }
   }
   return out.slice(0, Math.max(1, n));
@@ -200,10 +201,10 @@ function fireWeapon(state: AirState, c: Craft): boolean {
       const targets = findTargets(state, c, w.range, n);
       if (targets.length === 0) return false;
       for (let i = 0; i < n; i++) {
-        // 좌우 포드에서 바깥으로 벌어져 나간 뒤 유도된다. 유도탄마다 서로 다른 대상을 고른다
+        // 좌우 포드에서 대상 쪽으로 조금 벌어져 나간 뒤 유도된다. 유도탄마다 서로 다른 대상을 고른다
         const t = targets[i % targets.length];
         const side = i % 2 === 0 ? 1 : -1;
-        const a = c.heading + side * (0.5 + 0.18 * Math.floor(i / 2));
+        const a = Math.atan2(t.y - c.y, t.x - c.x) + side * (0.3 + 0.12 * Math.floor(i / 2));
         spawnShot(state, 'missile', c.x, c.y, a, w.shotSpeed, w.shotRadius, w.damage * mul, w.range, {
           target: t.escort,
           targetBoss: t.boss,

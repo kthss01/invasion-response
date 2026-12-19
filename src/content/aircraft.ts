@@ -89,7 +89,7 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     range: 600,
     shotSpeed: 430,
     shotRadius: 5,
-    turnRate: 4.2,
+    turnRate: 6.5,
     card: { name: '미사일 증설', desc: '한 번에 나가는 유도탄 +1발' },
     desc: '가장 가까운 적에게 유도탄 2발. 사거리가 길고 느리다.',
   },

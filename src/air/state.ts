@@ -6,8 +6,11 @@ import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import type { AirLaunch, AirOutcome, AirReport } from '../squad/contract';
 
-/** 런 단계: 추격 거리 0~50% 접근, 50~100% 돌파, 100% 이후 요격(보스) */
-export type AirStage = 'approach' | 'breach' | 'intercept';
+/**
+ * 위협 단계 (결정 41): 모선 HP 로 정한다. 교전(HP 66% 초과) → 격화 → 최후(33% 이하).
+ * 단계가 오를수록 출격구 발진이 거세진다. 음악 강도도 이 값을 쓴다.
+ */
+export type AirStage = 'engage' | 'escalate' | 'final';
 
 /** 시뮬레이션 진행 단계. 일시정지는 앱 계층이 스텝을 멈추는 방식으로 처리한다 */
 export type AirPhase = 'playing' | 'levelup' | 'ended';
@@ -79,6 +82,7 @@ export interface BossAttack {
   fired: number;
 }
 
+/** 모선 (탐지된 큰 비행체). 출격 직후부터 전장에 있고, 격추하면 승리한다 */
 export interface Boss {
   x: number;
   y: number;
@@ -95,8 +99,25 @@ export interface Boss {
   gap: number;
   /** 페이즈 안 패턴 순번 */
   patternIndex: number;
-  /** 좌우 흔들림 위상 */
+  /** 흔들림 위상 */
   sway: number;
+  /** 요격기 주위를 도는 각도 */
+  orbitAngle: number;
+  /** 출격구 수 */
+  hangars: number;
+  /** 다음 발진 예고까지 남은 시간 */
+  launchTimer: number;
+  /** 발진 예고 중이면 남은 시간 (-1 = 아님) */
+  launchOpen: number;
+  /** 예고 중인 출격구 번호와 내보낼 수 */
+  launchHangar: number;
+  launchCount: number;
+  /** 포탑: 다음 연사까지, 연사 중 남은 발 수와 다음 발까지 */
+  turretTimer: number;
+  turretBurstLeft: number;
+  turretBurstTimer: number;
+  /** 아직 전개하지 않은 방패정 수 */
+  shieldPending: number;
   hitFlash: number;
   /** 방패정이 살아 있어 피해가 막히는가 */
   shielded: boolean;
@@ -191,6 +212,14 @@ export type AirEvent =
   | { type: 'stageChanged'; stage: AirStage }
   | { type: 'swarmIncoming' }
   | { type: 'bossSpawned'; x: number; y: number }
+  /** 출격구가 열림 (예고, launchTelegraph 초 뒤 발진) */
+  | { type: 'hangarOpen'; x: number; y: number; count: number }
+  /** 출격구에서 작은 비행체 발진 */
+  | { type: 'hangarLaunch'; x: number; y: number; count: number; kind: EscortKind }
+  /** 선체 포탑 한 발 */
+  | { type: 'turretFire'; x: number; y: number }
+  /** 방패정 전개 */
+  | { type: 'shieldDeployed'; count: number }
   | { type: 'bossTelegraph'; pattern: BossPatternId; x: number; y: number; angle: number }
   | { type: 'bossFire'; pattern: BossPatternId; x: number; y: number }
   | { type: 'bossHit'; x: number; y: number; amount: number }
@@ -236,8 +265,9 @@ export interface AirState {
   rng: Rng;
   craft: Craft[];
   escorts: Escort[];
+  /** 모선. 출격 시점부터 있다 (null 은 옛 저장·디버그 호환용) */
   boss: Boss | null;
-  /** 보스 등장 시 HP 비율 (재교전 이어받기) */
+  /** 출격 시 모선 HP 비율 (재교전 이어받기) */
   bossHpFracStart: number;
   shots: AirShot[];
   beams: Beam[];
@@ -251,15 +281,9 @@ export interface AirState {
   level: number;
   xp: number;
   xpToNext: number;
-  /** 추격 거리 0~1 */
-  pursuit: number;
-  /** 접근·돌파 단계 전체 길이(초) */
-  approachSec: number;
-  /** 보스 단계 남은 접촉 시간 (보스 등장 전에는 contactSec) */
+  /** 남은 교전 시간(초). 0 이 되면 모선이 이탈한다 */
   contactLeft: number;
-  /** 웨이브 생성 누산기 */
-  spawnAcc: number;
-  /** 아직 발동하지 않은 이벤트 웨이브 (추격 거리 비율) */
+  /** 아직 발동하지 않은 이벤트 웨이브 (교전 진행도 기준) */
   pendingSwarms: number[];
   pendingFormations: number[];
   pendingMines: number[];
@@ -318,14 +342,13 @@ export function createAirRun(launch: AirLaunch): AirState {
       key: def.kind === 'active' ? key++ : -1,
     });
   }
-  const approachSec = Math.max(10, ufo.runSec - ufo.contactSec);
   const craft: Craft = {
     id: rec.id,
     name: rec.name,
     x: 0,
     y: 0,
     vx: 0,
-    vy: -rec.speed * AIR_RUN.driftFrac,
+    vy: 0,
     heading: -Math.PI / 2,
     radius: hullDef.radius,
     hull: Math.max(1, Math.min(rec.hull, rec.hullMax)),
@@ -339,20 +362,23 @@ export function createAirRun(launch: AirLaunch): AirState {
     weaponCooldown: 0.6,
     alive: true,
   };
+  const hpFracStart = Math.max(0.05, Math.min(1, launch.contact.bossHpFrac));
+  const stageMul = { hp: 1 + sc.hp * stage, shotSpeed: 1 + sc.shotSpeed * stage, spawnRate: 1 + sc.spawnRate * stage };
+  const boss = makeMothership(ufo, stageMul.hp, hpFracStart);
   return {
     launch,
     ufo,
     weapon,
-    stageMul: { hp: 1 + sc.hp * stage, shotSpeed: 1 + sc.shotSpeed * stage, spawnRate: 1 + sc.spawnRate * stage },
+    stageMul,
     tick: 0,
     time: 0,
     phase: 'playing',
-    stage: 'approach',
+    stage: stageForHp(boss.hp / boss.maxHp),
     rng: new Rng(launch.seed),
     craft: [craft],
     escorts: [],
-    boss: null,
-    bossHpFracStart: Math.max(0.05, Math.min(1, launch.contact.bossHpFrac)),
+    boss,
+    bossHpFracStart: hpFracStart,
     shots: [],
     beams: [],
     enemyShots: [],
@@ -364,10 +390,7 @@ export function createAirRun(launch: AirLaunch): AirState {
     level: 1,
     xp: 0,
     xpToNext: xpForLevel(1),
-    pursuit: 0,
-    approachSec,
-    contactLeft: ufo.contactSec,
-    spawnAcc: 0,
+    contactLeft: ufo.timeSec,
     pendingSwarms: ufo.swarms.slice(),
     pendingFormations: ufo.formations.slice(),
     pendingMines: ufo.mineFields.slice(),
@@ -390,8 +413,56 @@ export function createAirRun(launch: AirLaunch): AirState {
       peakPlayerShots: 0,
       lastBossHitBy: null,
     },
-    events: [],
+    // 출격 직후 모선 포착 알림 (화면 배너·경보음)
+    events: [{ type: 'bossSpawned', x: boss.x, y: boss.y }],
     hash: new SpatialHash<Escort>(64),
     report: null,
+  };
+}
+
+/** 모선 HP 비율 → 위협 단계 */
+export function stageForHp(frac: number): AirStage {
+  const [a, b] = AIR_RUN.stageAt;
+  return frac > a ? 'engage' : frac > b ? 'escalate' : 'final';
+}
+
+/** 모선 HP 비율 → 탄막 페이즈 (HP 구간을 페이즈 수만큼 똑같이 나눈다) */
+export function phaseForHp(ufo: UfoDef, frac: number): number {
+  const n = ufo.phases.length;
+  return Math.max(0, Math.min(n - 1, Math.floor((1 - frac) * n)));
+}
+
+/** 출격 시점의 모선. 요격기(원점) 위쪽 bossStartDistance 에서 시작한다 */
+export function makeMothership(ufo: UfoDef, hpMul: number, hpFrac: number): Boss {
+  const maxHp = Math.round(ufo.bossHp * hpMul);
+  const hp = Math.max(1, Math.round(maxHp * hpFrac));
+  return {
+    x: 0,
+    y: -AIR_RUN.bossStartDistance,
+    vx: 0,
+    vy: 0,
+    radius: ufo.bossRadius,
+    hp,
+    maxHp,
+    phase: phaseForHp(ufo, hp / maxHp),
+    attack: null,
+    gap: AIR_RUN.firstPatternAt,
+    patternIndex: 0,
+    sway: 0,
+    orbitAngle: -Math.PI / 2,
+    hangars: ufo.hangars,
+    launchTimer: AIR_RUN.firstLaunchAt,
+    launchOpen: -1,
+    launchHangar: 0,
+    launchCount: 0,
+    turretTimer: ufo.turrets.interval,
+    turretBurstLeft: 0,
+    turretBurstTimer: 0,
+    shieldPending: ufo.shieldCraft,
+    hitFlash: 0,
+    shielded: ufo.shieldCraft > 0,
+    escapeLeft: -1,
+    dyingLeft: -1,
+    alive: true,
   };
 }

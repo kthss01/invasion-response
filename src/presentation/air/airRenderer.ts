@@ -6,6 +6,7 @@ import { aimAssistActive } from '../../air/craft';
 import type { AirEvent, AirState } from '../../air/state';
 import { AIR_MODULES } from '../../content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS } from '../../content/airWaves';
+import { hangarPos, turretPos } from '../../air/boss';
 import { AIR_WU, BOSS_FRAMES, ESCORT_FRAMES, bossSheet, buildAirSprites, dirRow, type AirSheet, type AirSpriteBank } from './airSprites';
 
 const FONT = "'Cascadia Mono', 'D2Coding', Consolas, monospace";
@@ -123,16 +124,26 @@ export class AirRenderer {
           this.banner(`레벨 ${ev.level}`, 1.2, C.xp);
           break;
         case 'stageChanged':
-          if (ev.stage === 'breach') this.banner('돌파 단계 — 호위가 강해진다', 2.5);
+          if (ev.stage === 'escalate') this.banner('모선 손상 — 발진이 거세진다', 2.5);
+          else if (ev.stage === 'final') this.banner('⚠ 모선 최후 발악 — 총발진', 2.5, C.danger);
+          break;
+        case 'hangarLaunch':
+          this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.35, size: 26, color: '#ffd27a' });
+          break;
+        case 'turretFire':
+          this.push({ kind: 'spark', x: ev.x, y: ev.y, life: 0.12, size: 5, color: '#ff9ad5' });
+          break;
+        case 'shieldDeployed':
+          this.banner('방패정 전개 — 보호막을 먼저 깨라', 2.2, C.shield);
           break;
         case 'swarmIncoming':
           this.banner('⚠ 군집 드론 접근', 2, C.danger);
           break;
         case 'bossSpawned':
-          this.banner('⚠ 메인 우주선 포착 — 요격 개시', 3, C.danger);
+          this.banner("⚠ 모선 포착 — 격추하면 요격 성공", 3, C.danger);
           break;
         case 'bossPhase':
-          this.banner('메인 우주선 손상 — 탄막 변화', 2, C.amber);
+          this.banner('모선 손상 — 탄막 변화', 2, C.amber);
           break;
         case 'bossShieldDown':
           this.banner('보호막 해제 — 집중 사격', 2, C.good);
@@ -141,7 +152,7 @@ export class AirRenderer {
           this.banner('접촉 상실 — 비행체 이탈 중', 2.5, C.danger);
           break;
         case 'bossDestroyed':
-          this.banner('메인 우주선 격추!', 3, C.good);
+          this.banner('모선 격추!', 3, C.good);
           break;
         case 'hullWarning':
           this.banner('⚠ 기체 손상 심각 — Esc 길게 눌러 철수', 3, C.danger);
@@ -378,6 +389,7 @@ export class AirRenderer {
       ctx.ellipse(b.x, b.y, b.radius * 1.3, b.radius * 0.7, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (!dying) this.drawHangars(state, b, t);
     if (b.shielded) {
       ctx.strokeStyle = `rgba(127, 212, 255, ${0.55 + 0.2 * Math.sin(t * 6)})`;
       ctx.lineWidth = 4;
@@ -390,6 +402,34 @@ export class AirRenderer {
   }
 
   /** 보스 탄막 예고: 고정 조준은 붉은 경고선(부채꼴), 원형은 보스 주위 고리, 추적은 기체 위 조준 표식 */
+/** 출격구(예고 중이면 빛나며 열린다)와 선체 포탑 */
+  private drawHangars(state: AirState, b: NonNullable<AirState['boss']>, t: number): void {
+    const ctx = this.ctx;
+    const tel = AIR_RUN.launchTelegraph;
+    for (let i = 0; i < b.hangars; i++) {
+      const h = hangarPos(b, i);
+      const open = b.launchOpen >= 0 && b.launchHangar === i;
+      const k = open ? 1 - b.launchOpen / tel : 0;
+      ctx.fillStyle = open ? `rgba(255, 210, 122, ${0.55 + 0.45 * Math.sin(t * 30)})` : 'rgba(20, 10, 30, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(h.x, h.y, 6 + k * 5, 4 + k * 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (open) {
+        ctx.strokeStyle = `rgba(255, 210, 122, ${0.8 - k * 0.5})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 10 + k * 22, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    const tc = state.ufo.turrets.count;
+    for (let i = 0; i < tc; i++) {
+      const p = turretPos(b, i, tc);
+      ctx.fillStyle = b.turretBurstLeft > 0 ? '#ff9ad5' : '#2a1838';
+      ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+    }
+  }
+
   private drawTelegraphs(state: AirState): void {
     const b = state.boss;
     if (!b || !b.alive || !b.attack) return;
@@ -707,29 +747,22 @@ export class AirRenderer {
     const W = this.viewW;
     const H = this.viewH;
     const c = state.craft[0];
-    // 위쪽: 추격 거리 → 보스 단계에서는 접촉 시간 + 보스 HP
+    // 위쪽: 모선 이름·위협 단계, 남은 교전 시간, 모선 HP
     const bw = Math.min(520, W * 0.5);
     const bx = (W - bw) / 2;
     ctx.fillStyle = C.panel;
-    ctx.fillRect(bx - 14, 8, bw + 28, state.boss ? 70 : 44);
+    ctx.fillRect(bx - 14, 8, bw + 28, 70);
     ctx.strokeStyle = 'rgba(255,181,71,0.35)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(bx - 14, 8, bw + 28, state.boss ? 70 : 44);
-    if (!state.boss) {
-      const stage = state.stage === 'approach' ? '접근' : '돌파';
-      this.label(`${state.ufo.name} 추격 — ${stage}`, bx, 26, C.amber, 13);
-      this.label(`${Math.floor(state.pursuit * 100)}%`, bx + bw, 26, C.text, 13, 'right');
-      this.bar(bx, 33, bw, 9, state.pursuit, state.stage === 'approach' ? C.amber : '#ff8a5c');
-      // 돌파 시작 눈금
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(bx + bw * AIR_RUN.breachAt - 1, 31, 2, 13);
-    } else {
+    ctx.strokeRect(bx - 14, 8, bw + 28, 70);
+    if (state.boss) {
       const b = state.boss;
       const escaping = b.escapeLeft >= 0;
-      const urgent = state.contactLeft < 8 && !escaping;
-      this.label(`${state.ufo.name}`, bx, 26, C.danger, 13);
-      this.label(escaping ? '이탈 중' : `접촉 ${state.contactLeft.toFixed(1)}초`, bx + bw, 26, urgent && Math.floor(clock * 4) % 2 === 0 ? C.danger : C.text, 13, 'right');
-      this.bar(bx, 32, bw, 5, state.contactLeft / state.ufo.contactSec, urgent ? C.danger : C.amber);
+      const urgent = state.contactLeft < 10 && !escaping;
+      const stageText = state.stage === 'engage' ? '교전' : state.stage === 'escalate' ? '격화' : '최후';
+      this.label(`모선 · ${state.ufo.name} — ${stageText}`, bx, 26, C.danger, 13);
+      this.label(escaping ? '이탈 중' : `교전 ${state.contactLeft.toFixed(1)}초`, bx + bw, 26, urgent && Math.floor(clock * 4) % 2 === 0 ? C.danger : C.text, 13, 'right');
+      this.bar(bx, 32, bw, 5, state.contactLeft / state.ufo.timeSec, urgent ? C.danger : C.amber);
       this.bar(bx, 44, bw, 14, b.hp / b.maxHp, b.shielded ? C.shield : C.danger);
       // 페이즈 눈금
       const n = state.ufo.phases.length;

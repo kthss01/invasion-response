@@ -89,19 +89,23 @@ export function installAirHooks(): void {
       }
       return i / 60;
     },
-    /** 보스 바로 등장 */
+    /** 모선이 없으면 만든다 (새 구조에서는 출격 시점부터 있다. 옛 E2E 호환) */
     spawnBoss(): void {
       const s = handle?.state;
       if (s) spawnBoss(s);
     },
-    /** 성능 측정 fixture: 무적, 생성 중지, 요격정 n 기(죽지 않음), 보스 등장 + 탄막 최대, 느린 적 탄 shots 발 */
+    /** 성능 측정 fixture: 무적, 발진 중지, 작은 비행체 n 기(죽지 않음), 모선 탄막 최대, 느린 적 탄 shots 발 */
     stress(n: number, shots = 0): void {
       const s = handle?.state;
       if (!s) return;
       const c = s.craft[0];
       c.hull = c.hullMax = 1e9;
       s.ufo = structuredClone(s.ufo);
-      s.ufo.approach.rate = s.ufo.breach.rate = s.ufo.bossEscorts.rate = 0;
+      s.ufo.launch = { ...s.ufo.launch, interval: 1e9 };
+      if (s.boss) {
+        s.boss.launchTimer = 1e9;
+        s.boss.launchOpen = -1;
+      }
       s.ufo.patternGap = 0.2;
       s.pendingSwarms = [];
       s.pendingFormations = [];
@@ -160,7 +164,7 @@ export function installAirHooks(): void {
         phase: s.phase,
         stage: s.stage,
         time: +s.time.toFixed(2),
-        pursuit: +s.pursuit.toFixed(3),
+        hangarOpen: s.boss ? +s.boss.launchOpen.toFixed(2) : -1,
         hull: c.hull,
         x: +c.x.toFixed(1),
         y: +c.y.toFixed(1),

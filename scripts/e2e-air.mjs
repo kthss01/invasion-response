@@ -28,7 +28,7 @@ const audioMode = () => page.evaluate(() => globalThis.__slAudio?.mode);
 await page.goto(`${url}${sep}air=scoutSmall&seed=3`, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__air?.handle?.screen === 'run');
 let s = await snap();
-check('?air= 로 공중전 화면 진입', s.screen === 'run' && s.phase === 'playing' && s.stage === 'approach', JSON.stringify({ screen: s.screen, stage: s.stage }));
+check('?air= 로 공중전 화면 진입, 출격 직후 모선이 전장에 있다 (결정 41)', s.screen === 'run' && s.phase === 'playing' && s.stage === 'engage' && s.boss !== null, JSON.stringify({ screen: s.screen, stage: s.stage, boss: s.boss }));
 check('픽셀 스프라이트 굽기 성공', s.sprites.ready === true, JSON.stringify(s.sprites));
 check('공중전 캔버스가 화면을 덮는다', await page.locator('.air-root canvas').isVisible());
 const x0 = s.x;
@@ -44,16 +44,19 @@ await page.keyboard.up('KeyW');
 s = await snap();
 check('기수가 이동 방향(위)으로 선회', Math.abs(s.heading + Math.PI / 2) < 0.6, `heading ${s.heading}`);
 
-// ---------- 2. 접근 단계 전투 화면 ----------
+// ---------- 2. 교전 화면 ----------
 await page.evaluate(() => window.__air.fastForwardAuto(14));
 await wait(900);
 s = await snap();
-check('요격정 웨이브가 몰려오고 처치된다', s.escorts > 0 && s.kills > 0, `escorts ${s.escorts}, kills ${s.kills}`);
+check('모선이 내보낸 작은 비행체가 몰려오고 처치된다', s.escorts > 0 && s.kills > 0, `escorts ${s.escorts}, kills ${s.kills}`);
 await shot('1-approach');
 
 // ---------- 3. 레벨업 카드 ----------
 await page.evaluate(() => {
   const st = window.__air.handle.state;
+  // 카드 하나만 확인하도록 주변 에너지 조각·대기 레벨업을 비운다
+  for (const g of st.shards) g.alive = false;
+  st.pendingLevelUps = 0;
   st.xp = st.xpToNext;
 });
 await page.waitForSelector('.air-levelup', { timeout: 3000 });
@@ -78,18 +81,19 @@ await wait(100);
 check('Esc 다시 → 재개', (await snap()).screen === 'run');
 check('재개하면 음악 모드 air', (await audioMode()) === 'air', String(await audioMode()));
 
-// ---------- 5. 보스 단계 ----------
-await page.evaluate(() => window.__air.spawnBoss());
+// ---------- 5. 모선: 출격구 발진·탄막 ----------
 await wait(2600);
 s = await snap();
-check('메인 우주선 등장, 접촉 시간 감소', s.stage === 'intercept' && s.boss !== null && s.contactLeft < 25, JSON.stringify({ boss: s.boss, contactLeft: s.contactLeft }));
+const launches = await page.evaluate(() => ({ open: window.__air.eventCounts.hangarOpen ?? 0, launch: window.__air.eventCounts.hangarLaunch ?? 0 }));
+check('모선 출격구가 열리고 작은 비행체 발진', launches.open > 0 && launches.launch > 0, JSON.stringify(launches));
+check('교전 시간 감소', s.boss !== null && s.contactLeft < 60, JSON.stringify({ boss: s.boss, contactLeft: s.contactLeft }));
 // 예고 표시가 잡히도록 다음 예고 시점에 맞춰 찍는다
 await page.waitForFunction(() => window.__air.handle.state.boss?.attack && window.__air.handle.state.boss.attack.t < 0.5, null, { timeout: 5000 }).catch(() => {});
 await wait(250);
 await shot('3-boss-telegraph');
 await wait(700);
 s = await snap();
-check('보스 탄막 발사 (적 탄 존재)', s.enemyShots > 0 || (await page.evaluate(() => window.__air.eventCounts.bossFire ?? 0)) > 0);
+check('모선 탄막 발사 (적 탄 존재)', s.enemyShots > 0 || (await page.evaluate(() => window.__air.eventCounts.bossFire ?? 0)) > 0);
 await shot('4-boss-barrage');
 
 // ---------- 6. 결과 화면과 보고 ----------
@@ -100,7 +104,7 @@ await page.evaluate(() => {
 });
 await page.waitForSelector('.air-result', { timeout: 8000 });
 s = await snap();
-check('보스 격추 → 결과 화면', s.outcome === 'shotDown' && s.screen === 'result');
+check('모선 격추 → 결과 화면', s.outcome === 'shotDown' && s.screen === 'result');
 check('결과 화면에 추락지 회수 작전 표시', (await page.locator('.air-result').innerText()).includes('추락지 회수'));
 await shot('5-result');
 await page.keyboard.press('Enter');
@@ -132,11 +136,10 @@ check('화면을 닫으면 앱 화면 모드로 돌아간다', !/^air/.test(Stri
 // ---------- 8. 전투함: 방패정 보호막 + 펄스 포 ----------
 await page.evaluate(() => window.__air.start({ ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', modules: ['mod-dodge', 'mod-plating'], seed: 2 }));
 await page.waitForFunction(() => window.__air.handle?.screen === 'run');
-await page.evaluate(() => window.__air.fastForwardAuto(30));
-await page.evaluate(() => window.__air.spawnBoss());
-await wait(2200);
+await wait(1500);
 s = await snap();
-check('전투함 보호막(방패정 3) 표시', s.boss?.shielded === true, JSON.stringify(s.boss));
+const guards = await page.evaluate(() => window.__air.handle.state.escorts.filter((e) => e.guarding && e.alive).length);
+check('전투함: 출격 직후 방패정 3 전개, 보호막 표시', s.boss?.shielded === true && guards === 3, JSON.stringify({ boss: s.boss, guards }));
 check('능동·수동 모듈 칸', s.modules.length === 2);
 await shot('6-warship-shield');
 
