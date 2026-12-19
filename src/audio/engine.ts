@@ -173,6 +173,12 @@ export class AudioEngine {
     this.changed();
   }
 
+  /** 대원 음성 켜기/끄기 (결정 46) */
+  setVoice(on: boolean): void {
+    this.settings.voice = on;
+    this.changed();
+  }
+
   toggleMute(bus: BusId = 'master'): boolean {
     this.setMuted(bus, !this.settings.muted[bus]);
     return this.settings.muted[bus];

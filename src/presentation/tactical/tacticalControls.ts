@@ -12,6 +12,7 @@ import { DropshipView } from './dropshipView';
 import { itemIcon } from './itemIcons';
 import { hotkeySlot, itemBarModel, reasonText, type ItemBarMember } from './itemBarModel';
 import { ReloadShouts } from './reloadShout';
+import { audio } from '../../audio';
 
 export interface TacticalCallbacks {
   /** 명령을 시뮬레이션 큐에 넣는다 */
@@ -54,7 +55,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 
 export class TacticalControls {
   readonly dropship = new DropshipView();
-  readonly shouts = new ReloadShouts();
+  readonly shouts = new ReloadShouts((index, text) => audio.shout(index, text));
   private root: HTMLDivElement;
   private members: HTMLDivElement;
   private extractBtn: HTMLButtonElement;

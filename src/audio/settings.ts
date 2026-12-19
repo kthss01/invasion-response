@@ -9,12 +9,15 @@ export interface AudioSettings {
   volume: Record<BusId, number>;
   /** 버스별 음소거 */
   muted: Record<BusId, boolean>;
+  /** 대원 음성(장전 외침 음성 합성, 결정 46) 켜기 */
+  voice: boolean;
 }
 
 /** 기본값 [잠정]: 반복 사격이 귀에 거슬리지 않도록 효과음과 음악을 조금 낮춘다 */
 export const DEFAULT_SETTINGS: AudioSettings = {
   volume: { master: 0.8, sfx: 0.7, music: 0.45, ui: 0.6 },
   muted: { master: false, sfx: false, music: false, ui: false },
+  voice: true,
 };
 
 const STORAGE_KEY = 'survivors-lab.audio.v1';
@@ -44,6 +47,7 @@ export function parseSettings(raw: string | null): AudioSettings {
   const out: AudioSettings = {
     volume: { ...DEFAULT_SETTINGS.volume },
     muted: { ...DEFAULT_SETTINGS.muted },
+    voice: DEFAULT_SETTINGS.voice,
   };
   if (!raw) return out;
   let data: unknown;
@@ -53,7 +57,8 @@ export function parseSettings(raw: string | null): AudioSettings {
     return out;
   }
   if (!data || typeof data !== 'object') return out;
-  const d = data as { volume?: Record<string, unknown>; muted?: Record<string, unknown> };
+  const d = data as { volume?: Record<string, unknown>; muted?: Record<string, unknown>; voice?: unknown };
+  if (typeof d.voice === 'boolean') out.voice = d.voice;
   for (const id of BUS_IDS) {
     out.volume[id] = clamp01(d.volume?.[id], out.volume[id]);
     const m = d.muted?.[id];

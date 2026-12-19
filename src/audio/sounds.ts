@@ -709,6 +709,29 @@ export const SOUNDS = {
     },
   },
 
+  /** 대원 음성 앞: 송신 버튼 딸깍 + 짧은 잡음 */
+  radio_open: {
+    bus: 'sfx',
+    dur: 0.16,
+    gain: 0.28,
+    policy: { maxVoices: 1, minInterval: 0.1, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 1600, dur: 0.012, gain: 0.08, lp: 4000 });
+      noise(c, out, { t: 0.01, dur: 0.12, gain: 0.22, filter: 'bandpass', f: 1700, q: 1.4, crackle: 0.4 });
+    },
+  },
+  /** 대원 음성 뒤: 송신 끝 잡음 꼬리 + 낮은 확인음 */
+  radio_close: {
+    bus: 'sfx',
+    dur: 0.24,
+    gain: 0.26,
+    policy: { maxVoices: 1, minInterval: 0.1, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.16, gain: 0.25, filter: 'bandpass', f: 2200, f2: 900, q: 1.2 });
+      tone(c, out, { type: 'square', f: 1100, t: 0.15, dur: 0.05, gain: 0.05, lp: 3000 });
+    },
+  },
+
   // 작전 목표·후송
   extraction_open: {
     bus: 'sfx',

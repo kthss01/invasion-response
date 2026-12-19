@@ -6,12 +6,12 @@ import type { GameEvent, RunState } from '../../simulation/state';
 
 /** 무기별 장전 문구 (새 무기 종류는 DEFAULT_LINES 로 떨어진다) */
 export const RELOAD_LINES: Readonly<Record<string, readonly string[]>> = {
-  rifle: ['장전!', '탄창 교체!', '재장전, 엄호 바람!', '탄창 비었다!'],
+  rifle: ['리로드!', '장전!', '탄창 교체!', '재장전, 엄호 바람!', '탄창 비었다!'],
   shotgun: ['장전 중!', '산탄 넣는다!', '장전, 잠깐만!'],
   mg: ['탄띠 교체!', '탄띠 간다, 엄호!', '기관총 장전!'],
   sniperRifle: ['장전.', '탄창 교체, 조준 유지.', '재장전!'],
 };
-const DEFAULT_LINES = ['장전!', '탄창 교체!'];
+const DEFAULT_LINES = ['리로드!', '장전!', '탄창 교체!'];
 export const COVER_LINE = '엄호한다!';
 
 /** 같은 대원이 다시 외치기까지 최소 간격(초) */
@@ -57,6 +57,9 @@ export class ReloadShouts {
   private chatter: ChatterLine[] = [];
   private seed = 0;
 
+  /** onShout: 말풍선이 뜬 순간 (대원 음성 연결용) */
+  constructor(private readonly onShout?: (index: number, text: string) => void) {}
+
   reset(seed: number): void {
     this.seed = seed >>> 0;
     this.shouts.length = 0;
@@ -86,6 +89,7 @@ export class ReloadShouts {
     if (this.onScreen(at) >= SHOUT_MAX_ON_SCREEN) return false;
     this.lastAt.set(index, at);
     this.shouts.push({ index, text, born: at });
+    this.onShout?.(index, text); // 대원 음성 (결정 46): tacticalControls 가 audio.shout 를 연결한다
     const m = state.squad[index];
     if (m) {
       this.chatter.push({ name: m.nickname ? `${m.name} "${m.nickname}"` : m.name, text, born: at });

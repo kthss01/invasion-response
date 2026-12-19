@@ -10,6 +10,7 @@ export class AudioSettingsPanel {
   private readonly toggle: HTMLButtonElement;
   private readonly panel: HTMLDivElement;
   private readonly rows = new Map<BusId, { range: HTMLInputElement; mute: HTMLInputElement }>();
+  private readonly voice: HTMLInputElement;
 
   constructor(
     host: HTMLElement,
@@ -59,6 +60,23 @@ export class AudioSettingsPanel {
       this.panel.append(row);
       this.rows.set(bus, { range, mute });
     }
+    // 대원 음성 (장전 외침 음성 합성, 결정 46)
+    const voiceRow = document.createElement('label');
+    voiceRow.className = 'audio-row audio-voice';
+    const voiceName = document.createElement('span');
+    voiceName.textContent = '대원 음성';
+    this.voice = document.createElement('input');
+    this.voice.type = 'checkbox';
+    this.voice.tabIndex = -1;
+    this.voice.title = '장전 외침을 음성으로 말한다';
+    this.voice.setAttribute('aria-label', '대원 음성 켜기');
+    this.voice.addEventListener('change', () => {
+      engine.setVoice(this.voice.checked);
+      this.voice.blur();
+    });
+    voiceRow.append(voiceName, this.voice);
+    this.panel.append(voiceRow);
+
     const hint = document.createElement('div');
     hint.className = 'audio-hint';
     hint.textContent = 'M: 전체 음소거';
@@ -87,5 +105,6 @@ export class AudioSettingsPanel {
       if (r.range.value !== v) r.range.value = v;
       r.mute.checked = s.muted[bus];
     }
+    this.voice.checked = s.voice;
   }
 }

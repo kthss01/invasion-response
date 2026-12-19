@@ -174,11 +174,9 @@ export function itemSound(itemId: string | undefined): SoundId | null {
   return 'ability_generic';
 }
 
-/** 장전 무전 잡음 제한 — 표현층 장전 외침(reloadShout.ts)과 같은 수치를 그대로 쓴다: 대원당 간격, 동시 개수, 말풍선 표시 시간 */
-export const RELOAD_RADIO_PER_SOLDIER = SHOUT_REPEAT_GAP;
-export const RELOAD_RADIO_MAX = SHOUT_MAX_ON_SCREEN;
-/** '동시'로 세는 시간 창(초) = 말풍선이 떠 있는 시간 */
-const RELOAD_RADIO_WINDOW = SHOUT_LIFE;
+// 장전 무전 잡음 제한 — 표현층 장전 외침(reloadShout.ts)과 같은 수치를 그대로 쓴다: 대원당 간격(SHOUT_REPEAT_GAP),
+// 동시 개수(SHOUT_MAX_ON_SCREEN), '동시'로 세는 시간 창 = 말풍선 표시 시간(SHOUT_LIFE).
+// reloadShout.ts 는 audio 를 가져오지 않는다(대원 음성은 tacticalControls 가 콜백으로 연결). 순환이 생기지 않게 이 관계를 유지한다.
 /** 기지 호출이 목표 달성이 아닐 때(철수·시간 초과) 신호음을 낮춘다 */
 const EXTRACTION_ALT_RATE = 0.84;
 /** 업힌 대원과 함께 타면 발걸음을 무겁게 */
@@ -386,9 +384,9 @@ export class RunAudioDirector {
   /** 장전 무전 잡음을 낼 수 있는가 (대원당 간격·동시 개수) */
   private radioOk(index: number, time: number): boolean {
     const last = this.radioLast.get(index);
-    if (last !== undefined && time - last < RELOAD_RADIO_PER_SOLDIER && time >= last) return false;
-    this.radioRecent = this.radioRecent.filter((t) => time - t < RELOAD_RADIO_WINDOW && time >= t);
-    if (this.radioRecent.length >= RELOAD_RADIO_MAX) return false;
+    if (last !== undefined && time - last < SHOUT_REPEAT_GAP && time >= last) return false;
+    this.radioRecent = this.radioRecent.filter((t) => time - t < SHOUT_LIFE && time >= t);
+    if (this.radioRecent.length >= SHOUT_MAX_ON_SCREEN) return false;
     this.radioLast.set(index, time);
     this.radioRecent.push(time);
     return true;

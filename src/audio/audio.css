@@ -67,6 +67,15 @@
   accent-color: #ff7a7a;
   margin: 0;
 }
+.audio-row.audio-voice {
+  grid-template-columns: 1fr 18px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(127, 208, 255, 0.2);
+}
+.audio-row.audio-voice input[type='checkbox'] {
+  accent-color: #7fd0ff;
+}
 .audio-hint {
   margin-top: 6px;
   opacity: 0.6;

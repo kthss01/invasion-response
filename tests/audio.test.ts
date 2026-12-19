@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { AudioEngine, type EngineDeps } from '../src/audio/engine';
 import {
   ITEM_SOUND,
-  RELOAD_RADIO_MAX,
-  RELOAD_RADIO_PER_SOLDIER,
   itemSound,
   ABILITY_SOUND,
   BLEED_URGENT,
@@ -22,6 +20,8 @@ import {
 } from '../src/audio/eventMap';
 import { AIR_HANDLED_EVENTS, AirAudioDirector, type AirView } from '../src/audio/airMap';
 import { GameAudio } from '../src/audio/index';
+import { ENGLISH_LINES, SquadVoice, voiceTraits, type SpeechLike, type UtteranceLike, type VoiceDeps, type VoiceLike } from '../src/audio/voice';
+import { RELOAD_LINES } from '../src/presentation/tactical/reloadShout';
 import { VoiceLimiter, type VoicePolicy } from '../src/audio/limiter';
 import { TRACKS, hit } from '../src/audio/music';
 import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
@@ -31,6 +31,7 @@ import { BALANCE } from '../src/content/balance';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type GameEvent, type RunState } from '../src/simulation/state';
+import { SHOUT_MAX_ON_SCREEN, SHOUT_REPEAT_GAP } from '../src/presentation/tactical/reloadShout';
 import { callDropship } from '../src/simulation/dropship';
 import { itemSlots, useItem } from '../src/simulation/items';
 import { addEnemy, soldier, squadRun } from './helpers';
@@ -1001,12 +1002,12 @@ describe('장전 무전 잡음 (장전 외침)', () => {
     const d = new RunAudioDirector();
     expect(radios(d, 0, [reload(0)])).toBe(1);
     expect(radios(d, 1, [reload(0)])).toBe(0);
-    expect(radios(d, RELOAD_RADIO_PER_SOLDIER + 0.1, [reload(0)])).toBe(1);
+    expect(radios(d, SHOUT_REPEAT_GAP + 0.1, [reload(0)])).toBe(1);
   });
 
   it('여럿이 한꺼번에 장전해도 동시 2개까지', () => {
     const d = new RunAudioDirector();
-    expect(radios(d, 0, [0, 1, 2, 3, 4, 5].map(reload))).toBe(RELOAD_RADIO_MAX);
+    expect(radios(d, 0, [0, 1, 2, 3, 4, 5].map(reload))).toBe(SHOUT_MAX_ON_SCREEN);
     // 창(1.5초) 안의 다른 대원도 막히고, 지나면 다시 난다
     expect(radios(d, 0.5, [reload(2)])).toBe(0);
     expect(radios(d, 2, [reload(3)])).toBe(1);
@@ -1043,5 +1044,150 @@ describe('음악 패턴', () => {
     expect(hit(c.kick, 0, 0)).toBeNull();
     expect(hit(c.kick, 0, 0.5)).toBe('x');
     expect(hit(c.bass, 13, 0)).toBe('o');
+  });
+});
+
+describe('대원 음성 (결정 46)', () => {
+  class FakeSpeech implements SpeechLike {
+    spoken: UtteranceLike[] = [];
+    cancelled = 0;
+    constructor(public voices: VoiceLike[]) {}
+    speak(u: UtteranceLike): void {
+      this.spoken.push(u);
+    }
+    cancel(): void {
+      this.cancelled++;
+    }
+    getVoices(): readonly VoiceLike[] {
+      return this.voices;
+    }
+  }
+  const make = (voices: VoiceLike[], over: Partial<VoiceDeps> = {}) => {
+    const synth = new FakeSpeech(voices);
+    const played: string[] = [];
+    let time = 0;
+    let enabled = true;
+    const v = new SquadVoice({
+      synth,
+      makeUtterance: (text) => ({ text, lang: '', voice: null, pitch: 1, rate: 1, volume: 1, onend: null, onerror: null }),
+      now: () => time,
+      play: (id) => played.push(id),
+      volume: () => 0.5,
+      unlocked: () => true,
+      enabled: () => enabled,
+      repeatGap: () => SHOUT_REPEAT_GAP,
+      ...over,
+    });
+    return {
+      v,
+      synth,
+      played,
+      at: (t: number) => (time = t),
+      setEnabled: (on: boolean) => (enabled = on),
+    };
+  };
+  const KO: VoiceLike[] = [
+    { name: 'ko-a', lang: 'ko-KR' },
+    { name: 'ko-b', lang: 'ko-KR' },
+  ];
+
+  it('한국어 음성으로 외침을 말하고, 앞뒤에 무전음을 얹는다', () => {
+    const f = make([{ name: 'en', lang: 'en-US' }, ...KO]);
+    expect(f.v.say(0, '리로드!')).toBe('spoken');
+    const u = f.synth.spoken[0];
+    expect(u.text).toBe('리로드!');
+    expect(u.voice?.lang).toBe('ko-KR');
+    expect(u.volume).toBe(0.5);
+    expect(f.played).toEqual(['radio_open']);
+    u.onend?.();
+    expect(f.played).toEqual(['radio_open', 'radio_close']);
+  });
+
+  it('대원마다 높낮이·속도가 다르고, 같은 대원은 늘 같다', () => {
+    const a = voiceTraits(0);
+    const b = voiceTraits(1);
+    expect(voiceTraits(0)).toEqual(a);
+    expect(a.pitch === b.pitch && a.rate === b.rate).toBe(false);
+    for (let i = 0; i < 12; i++) {
+      const t = voiceTraits(i);
+      expect(t.pitch).toBeGreaterThanOrEqual(0.75);
+      expect(t.pitch).toBeLessThanOrEqual(1.25);
+      expect(t.rate).toBeGreaterThanOrEqual(1.05);
+      expect(t.rate).toBeLessThanOrEqual(1.35);
+    }
+  });
+
+  it('동시 음성 1개, 대원당 3초 간격. 말이 끝나면 다른 대원이 말할 수 있다', () => {
+    const f = make(KO);
+    expect(f.v.say(0, '장전!')).toBe('spoken');
+    expect(f.v.say(1, '탄띠 교체!')).toBe('skipped'); // 말하는 중
+    f.synth.spoken[0].onend?.();
+    expect(f.v.say(1, '탄띠 교체!')).toBe('spoken');
+    f.synth.spoken[1].onend?.();
+    f.at(1);
+    expect(f.v.say(0, '장전!')).toBe('skipped'); // 같은 대원 3초 안
+    f.at(SHOUT_REPEAT_GAP + 0.1);
+    expect(f.v.say(0, '장전!')).toBe('spoken');
+  });
+
+  it('끝 신호가 오지 않아도 일정 시간 뒤에는 다음 음성을 허용한다', () => {
+    const f = make(KO);
+    f.v.say(0, '장전!');
+    f.at(1);
+    expect(f.v.say(1, '장전!')).toBe('skipped');
+    f.at(3.1);
+    expect(f.v.say(1, '장전!')).toBe('spoken');
+  });
+
+  it('한국어 음성이 없으면 영어 음성으로 같은 뜻의 영어 외침', () => {
+    const f = make([{ name: 'en', lang: 'en-GB' }]);
+    f.v.say(0, '탄띠 교체!');
+    expect(f.synth.spoken[0].text).toBe('Changing belt!');
+    expect(f.synth.spoken[0].voice?.lang).toBe('en-GB');
+    // 외침 문구 묶음의 모든 문구에 영어 외침이 있다
+    for (const lines of Object.values(RELOAD_LINES)) for (const l of lines) expect(ENGLISH_LINES[l], l).toBeTruthy();
+  });
+
+  it('음성이 꺼졌거나 지원하지 않으면 무전 잡음만 (radioOnly), 소리가 풀리기 전·음소거면 말하지 않는다', () => {
+    const off = make(KO);
+    off.setEnabled(false);
+    expect(off.v.active).toBe(false);
+    expect(off.v.say(0, '장전!')).toBe('radioOnly');
+    expect(make([]).v.say(0, '장전!')).toBe('radioOnly');
+    expect(make(KO, { synth: null, makeUtterance: null }).v.say(0, '장전!')).toBe('radioOnly');
+    const locked = make(KO, { unlocked: () => false });
+    expect(locked.v.say(0, '장전!')).toBe('skipped');
+    expect(locked.synth.spoken).toEqual([]);
+    const muted = make(KO, { volume: () => 0 });
+    expect(muted.v.say(0, '장전!')).toBe('skipped');
+  });
+
+  it('GameAudio: 음성이 외침을 맡으면 장전 무전 잡음을 빼고, 끄면 다시 낸다. 설정은 저장된다', async () => {
+    const store = new MemoryStore();
+    const synth = new FakeSpeech(KO);
+    const ga = new GameAudio(
+      { createContext: () => new FakeContext() as unknown as AudioContext, renderer: () => async (def) => ({ duration: def.dur }) as AudioBuffer, store, music: false },
+      { synth, makeUtterance: (text) => ({ text, lang: '', voice: null, pitch: 1, rate: 1, volume: 1, onend: null, onerror: null }) },
+    );
+    ga.engine.unlock();
+    await ga.engine.whenReady();
+    const played: string[] = [];
+    const orig = ga.engine.play.bind(ga.engine);
+    ga.engine.play = (id, o) => {
+      played.push(id);
+      return orig(id, o);
+    };
+    const reloadFrame = (t: number, i: number) =>
+      ga.onRun(view({ time: t, squad: squadOf({}, {}, {}), events: [{ type: 'reloadStart', index: i, weapon: 'rifle', tactical: true }] }));
+    reloadFrame(0, 0);
+    expect(played).not.toContain('reload_radio');
+    ga.shout(0, '리로드!');
+    expect(synth.spoken.map((u) => u.text)).toEqual(['리로드!']);
+    expect(played).toContain('radio_open');
+    ga.engine.setVoice(false);
+    expect(synth.cancelled).toBe(1); // 말하던 음성을 끊는다
+    reloadFrame(5, 1);
+    expect(played).toContain('reload_radio');
+    expect(JSON.parse(store.data.get('survivors-lab.audio.v1') ?? '{}').voice).toBe(false);
   });
 });

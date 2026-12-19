@@ -6,15 +6,18 @@
 //             audio.onRun(state)                    — afterSteps 에서 events 를 비우기 전
 //   공중전 앱: audio.onAir(airState)               — 공중전 한 프레임 (events 를 비우기 전)
 //   디브리핑: audio.debrief(view.totals)            — 전사가 있으면 추모, 진급이 있으면 진급음
+//   장전 외침: audio.shout(index, text)              — 말풍선이 뜬 순간, 대원 음성(음성 합성)으로 말한다 (결정 46)
 //   기지·지휘소 화면: audio.cue('alarm_ufo') 처럼 사건 소리를 직접 부르거나,
 //             버튼에 data-sfx="research_done" 속성을 달면 클릭 때 그 소리가 난다(data-sfx="none" 이면 무음).
 import { AudioEngine, offlineRenderer, type EngineDeps } from './engine';
 import { AirAudioDirector, type AirView } from './airMap';
 import { RunAudioDirector, sceneMusic, type DirectorOutput, type RunView } from './eventMap';
 import { DEFAULT_LIMITER } from './limiter';
-import { audioStorage } from './settings';
+import { audioStorage, effectiveGain } from './settings';
 import { AudioSettingsPanel } from './settingsPanel';
 import { isSoundId, type SoundId } from './sounds';
+import { SquadVoice, browserSpeech, type VoiceDeps } from './voice';
+import { SHOUT_REPEAT_GAP } from '../presentation/tactical/reloadShout';
 
 export type { SoundId } from './sounds';
 export type { RunView } from './eventMap';
@@ -60,7 +63,10 @@ export class GameAudio {
   /** 검증용: onRun 1회 처리 시간(ms). null 이면 계측하지 않는다 */
   metrics: number[] | null = null;
 
-  constructor(deps?: Partial<EngineDeps>) {
+  /** 대원 음성 (장전 외침, 결정 46) */
+  readonly voice: SquadVoice;
+
+  constructor(deps?: Partial<EngineDeps>, speech?: Pick<VoiceDeps, 'synth' | 'makeUtterance'>) {
     this.engine = new AudioEngine({
       createContext: () => new AudioContext({ latencyHint: 'interactive' }),
       renderer: () => offlineRenderer(),
@@ -69,6 +75,28 @@ export class GameAudio {
       music: true,
       ...deps,
     });
+    const e = this.engine;
+    this.voice = new SquadVoice({
+      ...(speech ?? browserSpeech()),
+      now: () => (typeof performance !== 'undefined' ? performance.now() / 1000 : Date.now() / 1000),
+      play: (id) => e.play(id),
+      volume: () => (e.isPaused ? 0 : effectiveGain(e.settings, 'master') * effectiveGain(e.settings, 'sfx')),
+      unlocked: () => e.unlocked,
+      enabled: () => e.settings.voice,
+      repeatGap: () => SHOUT_REPEAT_GAP,
+    });
+    // 음성을 끄거나 음소거하면 말하던 음성도 끊는다
+    e.onChange(() => {
+      if (!e.settings.voice || effectiveGain(e.settings, 'master') === 0 || effectiveGain(e.settings, 'sfx') === 0) this.voice.silence();
+    });
+  }
+
+  /**
+   * 장전 외침 말풍선이 뜬 순간 (tactical/reloadShout.ts): 대원 음성으로 말한다.
+   * 음성이 꺼졌거나 지원하지 않으면 아무것도 하지 않는다 — 그때는 장전 이벤트의 무전 잡음(reload_radio)이 대신한다.
+   */
+  shout(index: number, text: string): void {
+    this.voice.say(index, text);
   }
 
   /** 입력 리스너와 설정 버튼을 단다. 여러 번 불러도 한 번만 적용된다. */
@@ -146,11 +174,13 @@ export class GameAudio {
     this.mode = mode;
     this.engine.setPaused(/paused/i.test(mode));
     const m = sceneMusic(mode);
+    if (m !== 'run' || /paused/i.test(mode)) this.voice.silence();
     if (m !== 'run') this.engine.setMusic(m);
     // 새 런 시작 시 연출 상태를 비운다 (일시정지에서 돌아온 것은 제외)
     if (m === 'run' && !/paused/i.test(prev) && !/paused/i.test(mode)) {
       this.director.reset();
       this.airDirector.reset();
+      this.voice.reset();
     }
   }
 
@@ -188,7 +218,10 @@ export class GameAudio {
     const out = direct();
     if (e.unlocked) {
       if (out.stops) for (const key of out.stops) e.stop(key);
+      // 대원 음성이 외침을 맡으면 장전 무전 잡음은 음성 앞뒤 무전음(radio_open·radio_close)으로 대신한다
+      const voiced = this.voice.active;
       for (const s of out.sounds) {
+        if (voiced && s.id === 'reload_radio') continue;
         if (s.sustain) e.sustain(s.sustain, s.id, s);
         else e.play(s.id, s);
       }
