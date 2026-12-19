@@ -31,6 +31,11 @@ import {
   listMissions,
   listResearch,
   orderSatellites,
+  councilRequestViews,
+  fulfillCouncilRequest,
+  listTraining,
+  purchaseTraining,
+  trainingCost,
   gunOptions,
   classGuns,
   chooseClass,
@@ -58,7 +63,8 @@ import type { DefeatView } from './defeat';
 import { gunDisplayName, gunStats, gunItemId, findGun } from '../../content/guns';
 import { CLASS_NAMES } from '../../content/content';
 import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
-import { classTraitText, recommendedClasses, type ClassChoiceView, type GunOptionView } from './model';
+import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type TrainingRow } from './model';
+import { RANK_NAMES } from '../../content/content';
 import type { MaterialId, RunLaunch } from '../../squad/contract';
 import { shortageText } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
@@ -180,6 +186,44 @@ function promotions(c: CampaignState): PromotionView[] {
   return out;
 }
 
+/** 협약 요청 납품을 막는 이유 문구 */
+const REQUEST_BLOCK_TEXT: Record<string, string> = {
+  region_unavailable: '이탈한 지역',
+  no_satellite: '위성 재고 없음',
+  satellite_capacity: '위성 통신소 용량 부족',
+  unknown_request: '만료된 요청',
+};
+
+function councilRequestRows(c: CampaignState): CouncilRequestRow[] {
+  return councilRequestViews(c).map((r) => ({
+    id: r.id,
+    regionName: r.regionName,
+    label: r.label,
+    quantity: r.quantity,
+    have: r.have,
+    rewardText: r.rewardText,
+    daysLeft: r.daysLeft,
+    block: r.block === null ? null : r.block === 'not_enough_materials' ? `보유 ${r.have}/${r.quantity}` : (REQUEST_BLOCK_TEXT[r.block] ?? r.block),
+  }));
+}
+
+/** 장교 훈련 과제: 권역 보너스(유럽, 장교 교류 협정)면 비용 50% — 할인 전 비용을 함께 준다 */
+function trainingRows(c: CampaignState): TrainingRow[] {
+  return listTraining(c).map(({ def, state }) => {
+    const cost = trainingCost(c, def.cost);
+    const discounted = Object.keys(def.cost).some((k) => cost[k as MaterialId] !== def.cost[k as MaterialId]);
+    return {
+      id: def.id,
+      name: def.name,
+      desc: def.description,
+      state,
+      cost,
+      ...(discounted ? { baseCost: def.cost } : {}),
+      requirement: `${RANK_NAMES[def.minRank]} 이상 장교 1명 · 장교 훈련 시설`,
+    };
+  });
+}
+
 /** 메타 gunOptions → 출격 준비 화면 총기 선택지 (결정 35) */
 function soldierGunOptions(c: CampaignState, s: CampaignState['roster'][number]): GunOptionView[] {
   const mags = weaponStats();
@@ -266,6 +310,8 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     researchQueueMax: RESEARCH_QUEUE_MAX,
     gunOptions: Object.fromEntries(c.roster.map((s) => [s.id, soldierGunOptions(c, s)])),
     classChoice: classChoiceView(c),
+    councilRequests: councilRequestRows(c),
+    trainings: trainingRows(c),
     satellites: {
       stock: c.strategy.satelliteStock,
       inUse: satellitesInUse(c.strategy),
@@ -338,6 +384,17 @@ export const campaignActions = {
       case 'item':
         return fromMeta(equip(c, soldierId, 'item', change.id, change.index));
     }
+  },
+  /** 협약 요청 납품 (04 3.6): 보상 자금·인력·공포 −1 */
+  fulfillRequest(c: CampaignState, requestId: string): AdapterResult {
+    const r = fulfillCouncilRequest(c, requestId);
+    if (!r.ok) return { ok: false, message: META_ERROR_TEXT[r.error] };
+    const v = councilRequestViews(c).find((x) => x.id === requestId);
+    return { ok: true, campaign: r.campaign, save: true, notices: [v ? `협약 요청 납품: ${v.regionName} — ${v.label} (${v.rewardText})` : '협약 요청 납품 완료'] };
+  },
+  /** 장교 훈련 과제 이수 (비용은 메타가 권역 할인을 적용) */
+  training(c: CampaignState, trainingId: string): AdapterResult {
+    return fromMeta(purchaseTraining(c, trainingId));
   },
   /** 일병 진급 병과 선택 (결정 37). 알림은 기존 진급 알림 형식 */
   chooseClass(c: CampaignState, soldierId: string, classId: CombatClassId): AdapterResult {
@@ -465,6 +522,8 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
     equip: (id, change) => run(campaignActions.equip(c(), id, change)),
     promote: (id, ability) => run(campaignActions.promote(c(), id, ability)),
     chooseClass: (id, cls) => run(campaignActions.chooseClass(c(), id, cls)),
+    fulfillRequest: (id) => run(campaignActions.fulfillRequest(c(), id)),
+    training: (id) => run(campaignActions.training(c(), id)),
     recruit: () => run(campaignActions.recruit(c())),
     craft: (id) => run(campaignActions.craft(c(), id)),
     research: (id) => run(campaignActions.research(c(), id)),

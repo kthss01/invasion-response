@@ -332,3 +332,44 @@ describe('병과 선택 (결정 37)', () => {
     expect(recommendedClasses({ a: 1, b: 1 })).toEqual([]);
   });
 });
+
+describe('협약 요청 납품·장교 훈련 과제 (04 3.6, 3.2)', () => {
+  const withRequest = (have: number): CampaignState => {
+    const c = fresh();
+    c.materials.alloy = have;
+    const region = c.strategy.regions.find((r) => !r.left)!;
+    c.strategy.requests.push({ id: 'req_t', regionId: region.id, kind: 'item', key: 'alloy', quantity: 15, rewardFunds: 40, rewardStaff: { kind: 'engineers', count: 1 }, createdDay: c.day, expiresDay: c.day + 10 });
+    return c;
+  };
+
+  it('요청 줄: 보유/필요·보상·남은 날, 부족하면 사유', () => {
+    const row = campaignToBaseVm(withRequest(5)).councilRequests!.find((r) => r.id === 'req_t')!;
+    expect(row.label).toContain('15');
+    expect(row.have).toBe(5);
+    expect(row.daysLeft).toBe(10);
+    expect(row.rewardText).toContain('자금 +40');
+    expect(row.block).toBe('보유 5/15');
+    expect(campaignActions.fulfillRequest(withRequest(5), 'req_t').ok).toBe(false);
+  });
+
+  it('납품하면 재료가 줄고 요청이 사라지며 알림', () => {
+    const c = withRequest(20);
+    expect(campaignToBaseVm(c).councilRequests!.find((r) => r.id === 'req_t')!.block).toBeNull();
+    const r = campaignActions.fulfillRequest(c, 'req_t');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.campaign.materials.alloy).toBe(5);
+    expect(campaignToBaseVm(r.campaign).councilRequests!.some((x) => x.id === 'req_t')).toBe(false);
+    expect(r.notices[0]).toContain('협약 요청 납품');
+  });
+
+  it('훈련 과제: 할인이 없으면 원래 비용, 유럽 권역 본부면 50%와 원래 비용 함께', () => {
+    const plain = campaignToBaseVm(fresh()).trainings!;
+    expect(plain.length).toBeGreaterThan(0);
+    expect(plain.every((t) => t.baseCost === undefined)).toBe(true);
+    const eu = campaignToBaseVm(newCampaign(2026, { hqRegion: 'eu-west' })).trainings!;
+    const t = eu[0];
+    expect(t.baseCost).toBeDefined();
+    expect(t.cost.sample).toBeLessThan(t.baseCost!.sample!);
+  });
+});

@@ -176,6 +176,10 @@ export interface BaseViewModel {
   gunOptions?: Record<string, GunOptionView[]>;
   /** 병과 선택 (결정 37, 메타 pendingClassChoices·chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
   classChoice?: ClassChoiceView;
+  /** 협약 요청 납품 (04 3.6, 메타 councilRequestViews). 없으면 정비소에 요청 칸을 그리지 않는다 */
+  councilRequests?: CouncilRequestRow[];
+  /** 장교 훈련 과제 (메타 listTraining, 비용은 trainingCost 로 권역 할인 반영). 없으면 훈련소에 과제 칸을 그리지 않는다 */
+  trainings?: TrainingRow[];
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
   weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
 }
@@ -524,4 +528,35 @@ export function recommendedClasses<K extends string>(weights: Record<K, number>)
   const max = Math.max(...keys.map((k) => weights[k]));
   const top = keys.filter((k) => weights[k] === max);
   return top.length === keys.length ? [] : top;
+}
+
+// ---------- 협약 요청 납품 (정비소, 04 3.6) ----------
+
+export interface CouncilRequestRow {
+  id: string;
+  regionName: string;
+  /** 예: "외계 합금 20", "정찰 위성 1기 (중동 상공에 발사)" */
+  label: string;
+  quantity: number;
+  have: number;
+  /** 예: "자금 +56 · 기술자 +1 · 공포 −1" */
+  rewardText: string;
+  daysLeft: number;
+  /** 납품할 수 없는 이유 문구 (가능하면 null) */
+  block: string | null;
+}
+
+// ---------- 장교 훈련 과제 ----------
+
+export interface TrainingRow {
+  id: string;
+  name: string;
+  desc: string;
+  state: 'done' | 'available' | 'locked';
+  /** 실제로 낼 비용 (권역 할인 반영) */
+  cost: Cost;
+  /** 할인 전 비용 (할인이 없으면 없음) */
+  baseCost?: Cost;
+  /** 예: "중위 이상 장교 1명 · 장교 훈련 시설" */
+  requirement: string;
 }

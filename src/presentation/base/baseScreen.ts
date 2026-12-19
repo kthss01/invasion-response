@@ -33,6 +33,10 @@ export interface BaseActions {
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
+  /** 협약 요청 납품 (메타 fulfillCouncilRequest). 없으면 버튼을 숨긴다 */
+  fulfillRequest?(requestId: string): void;
+  /** 장교 훈련 과제 이수 (메타 purchaseTraining). 없으면 버튼을 숨긴다 */
+  training?(trainingId: string): void;
   /** 위성 제작 주문 (메타 orderSatellites) */
   orderSatellites?(quantity: number): void;
 }
@@ -176,6 +180,8 @@ export class BaseScreen {
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
       onOrderSatellite: a.orderSatellites ? (q) => a.orderSatellites?.(q) : undefined,
+      onFulfillRequest: a.fulfillRequest ? (id) => a.fulfillRequest?.(id) : undefined,
+      onTraining: a.training ? (id) => a.training?.(id) : undefined,
     };
   }
 

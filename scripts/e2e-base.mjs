@@ -262,6 +262,18 @@ check(
 );
 await shot('4c-satellite');
 await base((v) => { window.__slBase.vm.materials.sample = v; }, sampleBeforeSat);
+// 협약 요청 납품 (04 3.6): 납품 가능 1건 + 재료 부족 1건(사유·비활성)
+const rq = await page.evaluate(() => ({
+  rows: document.querySelectorAll('.request-row').length,
+  blocked: document.querySelector('.request-row[data-request="req-2"] .request-fulfill')?.disabled,
+  why: document.querySelector('.request-row[data-request="req-2"] .request-block')?.textContent ?? '',
+}));
+check('협약 요청 2건, 부족한 요청은 사유·비활성', rq.rows === 2 && rq.blocked === true && rq.why.startsWith('보유'), JSON.stringify(rq));
+await page.locator('.request-row[data-request="req-1"]').scrollIntoViewIfNeeded();
+await shot('4d-requests');
+const alloy0 = await base(() => window.__slBase.vm.materials.alloy);
+await page.locator('.request-row[data-request="req-1"] .request-fulfill').click();
+check('납품 → 요청 사라짐·재료 차감', (await page.locator('.request-row').count()) === 1 && (await base(() => window.__slBase.vm.materials.alloy)) === alloy0 - 20);
 await tab('연구실');
 check('진행 중 연구 막대, 동시 연구 금지', (await page.locator('.research-row.state-active .mini-fill').count()) === 1 && (await page.locator('.research-row[data-research="alloy-armor"] button').isDisabled()));
 await shot('5-lab');
@@ -269,6 +281,21 @@ await tab('장교 훈련소');
 await page.locator('.upgrade-row[data-size="5"] button').click();
 check('분대 확장 I → 5명', (await base(() => window.__slBase.vm.squadSize)) === 5 && (await page.locator('.squad-size i.on').count()) === 5);
 check('분대 확장 II 조건 미충족 비활성', await page.locator('.upgrade-row[data-size="6"] button').isDisabled());
+// 장교 훈련 과제: 이수·할인(원래 비용 줄긋기)·조건 부족
+const tr = await page.evaluate(() => ({
+  rows: document.querySelectorAll('.training-row').length,
+  done: document.querySelectorAll('.training-row.state-done').length,
+  locked: [...document.querySelectorAll('.training-row.state-locked .training-buy')].every((b) => b.disabled),
+  was: document.querySelectorAll('.training-row .cost.was').length,
+}));
+check('훈련 과제: 이수 1·할인 표시·조건 부족 비활성', tr.rows >= 3 && tr.done === 1 && tr.locked && tr.was === tr.rows - 1, JSON.stringify(tr));
+const trId = await page.evaluate(() => document.querySelector('.training-row.state-available')?.dataset.training);
+const matTr = await base(() => ({ ...window.__slBase.vm.materials }));
+await base(() => { window.__slBase.vm.materials.sample = 500; window.__slBase.vm.materials.alloy = 100; window.__slBase.screen.update(window.__slBase.vm); });
+await shot('6b-training');
+await page.locator(`.training-row[data-training="${trId}"] .training-buy`).click();
+await base((m) => { Object.assign(window.__slBase.vm.materials, m); window.__slBase.screen.update(window.__slBase.vm); }, matTr);
+check('훈련 과제 이수 → 이수 표시', (await page.locator(`.training-row[data-training="${trId}"].state-done`).count()) === 1);
 await shot('6-training');
 
 // ---------- 출격 준비 ----------

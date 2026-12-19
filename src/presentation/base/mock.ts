@@ -5,6 +5,8 @@ import type { BaseViewModel, Cost, EquipChange } from './model';
 import { canAfford, gunOptionBlocked, recommendedClasses, classTraitText, soldierGun, type GunOptionView } from './model';
 import { CLASS_DEFAULT_GUN } from '../../squad/contract';
 import { COMBAT_CLASSES, RANK_XP, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
+import { TRAINING_PROJECTS } from '../../content/research';
+import { RANK_NAMES } from '../../content/content';
 import { GUNS, TIER_ORDER, gunDisplayName, gunStats, gunStockItem, gunsForClass } from '../../content/guns';
 import { FOUNDRY_PROJECTS, foundryFunds } from '../../content/foundry';
 import type { FoundryShortage, FoundryStatus, FoundryView } from '../../meta/foundry';
@@ -237,6 +239,21 @@ export function createMockBase(): BaseViewModel {
     },
   };
   refreshMockChoices(vm);
+  // 협약 요청 (04 3.6 목업): 납품 가능 1건 + 재료 부족 1건
+  vm.councilRequests = [
+    { id: 'req-1', regionName: '서유럽', label: '외계 합금 20', quantity: 20, have: vm.materials.alloy, rewardText: '자금 +56 · 기술자 +1 · 공포 −1', daysLeft: 9, block: null },
+    { id: 'req-2', regionName: '동아시아', label: '핵심 부품 3', quantity: 3, have: vm.materials.core, rewardText: '자금 +80 · 과학자 +2 · 공포 −1', daysLeft: 2, block: `보유 ${vm.materials.core}/3` },
+  ];
+  // 장교 훈련 과제 (목업: 유럽 권역 보너스로 50% 할인, 첫 과제 이수, 소위 4 이상만 있음)
+  vm.trainings = TRAINING_PROJECTS.map((d, i) => ({
+    id: d.id,
+    name: d.name,
+    desc: d.description,
+    state: i === 0 ? 'done' : d.minRank <= 4 ? 'available' : 'locked',
+    cost: Object.fromEntries(Object.entries(d.cost).map(([k, v]) => [k, Math.ceil((v ?? 0) / 2)])),
+    baseCost: d.cost,
+    requirement: `${RANK_NAMES[d.minRank]} 이상 장교 1명 · 장교 훈련 시설`,
+  }));
   return vm;
 }
 
@@ -305,6 +322,18 @@ export const mockActions = {
     if (p.newClass) s.classId = p.newClass;
     s.abilities.push(abilityId);
     vm.promotions = vm.promotions.filter((x) => x !== p);
+  },
+  fulfillRequest(vm: BaseViewModel, requestId: string): void {
+    const r = vm.councilRequests?.find((x) => x.id === requestId);
+    if (!r || r.block) return;
+    if (r.label.startsWith('외계 합금')) vm.materials.alloy -= r.quantity;
+    vm.materials.sample += 56;
+    vm.councilRequests = vm.councilRequests!.filter((x) => x !== r);
+  },
+  training(vm: BaseViewModel, trainingId: string): void {
+    const t = vm.trainings?.find((x) => x.id === trainingId);
+    if (!t || t.state !== 'available' || !pay(vm, t.cost)) return;
+    t.state = 'done';
   },
   /** 병과 선택 (결정 37 목업): 일병 진급·병과 기본 총·일병 능력 */
   chooseClass(vm: BaseViewModel, soldierId: string, classId: CombatClassId): void {

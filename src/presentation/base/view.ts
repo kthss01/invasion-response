@@ -46,7 +46,9 @@ import {
   type PromotionView,
   type SatelliteOrderView,
   type ClassChoiceView,
+  type CouncilRequestRow,
   type GunOptionView,
+  type TrainingRow,
 } from './model';
 import type { CombatClassId } from '../../content/classes';
 
@@ -77,6 +79,10 @@ export interface BaseCallbacks {
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;
+  /** 협약 요청 납품 */
+  onFulfillRequest?(requestId: string): void;
+  /** 장교 훈련 과제 이수 */
+  onTraining?(trainingId: string): void;
   /** 위성 제작 주문 (수량) */
   onOrderSatellite?(quantity: number): void;
 }
@@ -614,9 +620,32 @@ function renderEngineering(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
   const split = el('div', 'eng-split');
   split.append(inv, craft);
   sec.append(split);
+  if (vm.councilRequests) sec.append(renderCouncilRequests(vm.councilRequests, cb));
   if (vm.satellites) sec.append(renderSatellites(vm.satellites, cb));
   if (vm.foundry) sec.append(renderFoundry(vm, vm.foundry, cb));
   return sec;
+}
+
+/** 협약 요청 납품 (04 3.6): 지역이 요구한 재료·위성을 기한 안에 넘기면 자금·인력 보상과 공포 −1 */
+function renderCouncilRequests(list: readonly CouncilRequestRow[], cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'council-requests');
+  const head = el('div', 'satellite-head');
+  head.append(el('span', 'term-label', '■ 협약 요청'), el('span', 'chip', `${list.length}건`));
+  box.append(head);
+  if (list.length === 0) box.append(el('p', 'subtitle', '지금 들어온 협약 요청이 없다. 요청은 지구 상황판에 카드로 도착한다.'));
+  for (const r of list) {
+    const row = el('div', `request-row${r.block ? ' blocked' : ''}${r.daysLeft <= 3 ? ' urgent' : ''}`);
+    row.dataset.request = r.id;
+    const info = el('div', 'foundry-info');
+    info.append(el('span', 'term-label', `${r.regionName} 요청 · ${r.daysLeft}일 남음`), el('strong', undefined, r.label), el('span', 'request-reward', `보상: ${r.rewardText}`));
+    if (r.block) info.append(el('span', 'tone-danger foundry-note request-block', r.block));
+    const side = el('div', 'foundry-side');
+    side.append(el('span', `chip${r.have >= r.quantity ? ' extract' : ''}`, `보유 ${r.have} / ${r.quantity}`));
+    if (cb.onFulfillRequest) side.append(button('납품', () => cb.onFulfillRequest?.(r.id), 'request-fulfill', r.block !== null));
+    row.append(info, side);
+    box.append(row);
+  }
+  return box;
 }
 
 /** 위성 제작 주문 (04 3.4, 06 5.3): 기술자 5+, 한 기당 자금 100, 12일(수량과 무관). 막힌 이유를 버튼 옆에 적는다 */
@@ -801,7 +830,38 @@ function renderTraining(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
     list.append(row);
   }
   sec.append(list);
+  if (vm.trainings) sec.append(renderTrainings(vm, vm.trainings, cb));
   return sec;
+}
+
+const TRAINING_STATE_NAMES = { done: '이수', available: '이수 가능', locked: '조건 부족' } as const;
+
+/** 장교 훈련 과제: 한 번 이수하면 캠페인 끝까지 효과. 권역 할인이면 원래 비용을 함께 보인다 */
+function renderTrainings(vm: BaseViewModel, list: readonly TrainingRow[], cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'training-projects');
+  box.append(el('span', 'term-label', '■ 훈련 과제'));
+  for (const t of list) {
+    const row = el('div', `upgrade-row training-row state-${t.state}`);
+    row.dataset.training = t.id;
+    const info = el('div');
+    info.append(el('strong', undefined, t.name), el('span', 'subtitle', t.desc));
+    if (t.state === 'locked') info.append(el('span', 'tone-danger', `조건: ${t.requirement}`));
+    row.append(info);
+    if (t.state === 'done') row.append(el('span', 'chip extract', TRAINING_STATE_NAMES.done));
+    else {
+      const cost = el('div', 'training-cost');
+      if (t.baseCost) {
+        const was = costView(t.baseCost, vm.materials);
+        was.classList.add('was');
+        cost.append(was, el('span', 'chip goal', '협정 할인'));
+      }
+      cost.append(costView(t.cost, vm.materials));
+      row.append(cost);
+      if (cb.onTraining) row.append(button('이수', () => cb.onTraining?.(t.id), 'training-buy', t.state !== 'available' || !canAfford(vm.materials, t.cost)));
+    }
+    box.append(row);
+  }
+  return box;
 }
 
 // ---------- 출격 준비 ----------

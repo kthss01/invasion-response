@@ -1795,3 +1795,76 @@
   white-space: nowrap;
   justify-self: end;
 }
+
+/* ---------- 협약 요청 납품 (정비소, 04 3.6) ---------- */
+.council-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.request-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--goal);
+  background: rgba(10, 16, 19, 0.7);
+}
+
+.request-row.urgent {
+  border-left-color: var(--danger);
+}
+
+.request-row.blocked {
+  opacity: 0.85;
+}
+
+.request-reward {
+  font-size: 12px;
+  color: var(--good);
+}
+
+.request-row .foundry-side button {
+  padding: 4px 14px;
+  font-size: 13px;
+  min-height: 0;
+}
+
+/* ---------- 장교 훈련 과제 ---------- */
+.training-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.training-row > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.training-row.state-done {
+  opacity: 0.7;
+}
+
+.training-cost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.training-cost .was {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.training-row .subtitle {
+  margin: 0;
+  font-size: 12px;
+}
