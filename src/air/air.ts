@@ -1,5 +1,6 @@
 // 공중전 시뮬레이션 진입점. 시스템 실행 순서를 이 파일 한 곳에서 관리한다.
 // 사용: const s = createAirRun(launch); 매 고정 틱 setAirInput(s, x, y); stepAir(s);
+// 조준 setAirAim(s, 각|null), 부스트 setAirBoost(s, 누름), 회피 기동 airRoll(s).
 // 레벨업이면 chooseAirCard(s, i), 능동 모듈은 useModule(s, key), 철수는 abortAir(s).
 // s.phase === 'ended' 가 되면 s.report (AirReport) 를 메타에 넘긴다.
 import { normalizeInput } from '../core/math';
@@ -14,13 +15,23 @@ import { updateWeapons } from './weapons';
 
 export { createAirRun, xpForLevel, type AirState } from './state';
 export { chooseAirCard, availableCards, cardText } from './progression';
-export { useModule } from './craft';
+export { useModule, airRoll } from './craft';
 
 /** 이동 입력 (대각선은 길이 1로 보정) */
 export function setAirInput(state: AirState, x: number, y: number): void {
   const v = normalizeInput(x, y);
   state.moveX = v.x;
   state.moveY = v.y;
+}
+
+/** 수동 조준 각(rad). null 이면 자동 조준으로 돌아간다 (결정 42) */
+export function setAirAim(state: AirState, angle: number | null): void {
+  state.aimAngle = angle === null || !Number.isFinite(angle) ? null : angle;
+}
+
+/** 부스트 키 상태 */
+export function setAirBoost(state: AirState, held: boolean): void {
+  state.boostHeld = held;
 }
 
 /** 플레이어 철수 (기체 보존). 이미 결과가 정해졌으면 무시한다 */

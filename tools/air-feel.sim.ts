@@ -67,7 +67,8 @@ function feel(hullType: string): string[] {
     stepCraftOnly(s);
     t += DT;
   }
-  out.push(`손 뗀 뒤 감속(→30%): ${t.toFixed(2)}초, 밀림 ${Math.round(s.craft[0].x - x0)}wu, 이후 표류 ${Math.round(speed(s))}wu/s`);
+  for (let i = 0; i < 30; i++) stepCraftOnly(s);
+  out.push(`손 뗀 뒤 감속(→30%): ${t.toFixed(2)}초, 밀림 ${Math.round(s.craft[0].x - x0)}wu, 0.5초 뒤 표류 ${Math.round(speed(s))}wu/s`);
   // 4) 기수 180° 선회
   s = fresh(hullType);
   setAirInput(s, 0, -1);
@@ -116,8 +117,18 @@ function playStats(ufoClass: UfoClass, weaponPart: string, seed: number) {
     stepAir(s);
     ticks++;
     const c = s.craft[0];
-    // 화면은 요격기 중심이라 가정한다 (렌더러 시야와 같은 크기)
-    const off = (x: number, y: number) => Math.abs(x - c.x) > halfW || Math.abs(y - c.y) > halfH;
+    // 화면 중심: CAMERA=craft 면 요격기 중심(변경 전 근사), 기본은 렌더러처럼 모선 쪽으로 당긴다(변경 후)
+    let vx = c.x;
+    let vy = c.y;
+    if (process.env.CAMERA !== 'craft' && s.boss && s.boss.alive) {
+      const dx = s.boss.x - c.x;
+      const dy = s.boss.y - c.y;
+      if (Math.hypot(dx, dy) < 1100) {
+        vx += Math.max(-230, Math.min(230, dx * 0.38));
+        vy += Math.max(-220, Math.min(200, dy * 0.42));
+      }
+    }
+    const off = (x: number, y: number) => Math.abs(x - vx) > halfW || Math.abs(y - vy) > halfH;
     for (const sh of s.enemyShots) {
       if (seen.has(sh)) continue;
       seen.add(sh);
@@ -139,7 +150,7 @@ function playStats(ufoClass: UfoClass, weaponPart: string, seed: number) {
       bossTicks++;
       if (off(s.boss.x, s.boss.y)) bossOffscreen++;
     }
-    // 정면 원뿔 무장이 사거리 안에 적이 있는데도 기수 각도 때문에 못 쏘는 비율
+    // 사거리 안 적이 모두 기수 ±frontDeg 밖에 있던 비율 (변경 전 규칙이면 기관포가 못 쏘던 비율)
     if (weapon.mode === 'cone') {
       let any = false;
       let inArc = false;
@@ -174,7 +185,7 @@ test('공중전 조종감 측정', () => {
   if (!process.env.SIM) return;
   const lines: string[] = ['## 응답 시간 (적 없음)'];
   for (const h of ['interceptor', 'interceptor-adv']) lines.push(`- ${h}: ${feel(h).join(' · ')}`);
-  lines.push('', '## 봇 플레이 지표 (시드 6개 평균)', '| 비행체 | 무장 | 원뿔 밖이라 못 쏜 비율 | 모선 화면 밖 비율 | 화면 밖에서 쏜 적 탄 | 안 보이던 탄에 맞은 비율 |', '|---|---|---|---|---|---|');
+  lines.push('', '## 봇 플레이 지표 (시드 6개 평균)', '| 비행체 | 무장 | 적이 모두 기수 ±70° 밖 | 모선 화면 밖 비율 | 화면 밖에서 쏜 적 탄 | 안 보이던 탄에 맞은 비율 |', '|---|---|---|---|---|---|');
   const cases: [UfoClass, string][] = [
     ['scoutSmall', 'air-cannon'],
     ['scoutLarge', 'air-cannon'],

@@ -3,8 +3,9 @@
 //   const run = startAirRun(launch, { onEnd: (report) => { ...메타 반영, run 은 이미 정리됨 } });
 //   run.stop(); // 강제 종료(보고 없음)
 // 화면이 떠 있는 동안 키 입력은 이 화면이 먼저 받고 아래 화면으로 전달하지 않는다.
-import { abortAir, chooseAirCard, createAirRun, setAirInput, stepAir, useModule, cardText, type AirState } from '../../air/air';
+import { abortAir, airRoll, chooseAirCard, createAirRun, setAirAim, setAirBoost, setAirInput, stepAir, useModule, cardText, type AirState } from '../../air/air';
 import { airBotInput } from '../../air/bot';
+import { applyBotInput } from '../../air/botRun';
 import type { AirEvent } from '../../air/state';
 import { airRepairAfter, AIR_CARDS } from '../../content/aircraft';
 import { AIR_RUN } from '../../content/airWaves';
@@ -61,14 +62,16 @@ const MOVE: Record<string, [number, number]> = {
   KeyD: [1, 0],
   ArrowRight: [1, 0],
 };
+/** 마우스를 이 시간(초) 동안 움직이지 않으면 자동 조준으로 돌아간다 (좌클릭을 누르고 있으면 계속 수동) */
+const AIM_IDLE = 2.5;
 const MAX_FRAME = 0.1;
 const MAX_STEPS = 5;
 const ABORT_HOLD = 1;
 const INPUT_GUARD = 0.35;
 
 const OUTCOME_TEXT: Record<AirReport['outcome'], { title: string; tone: string; desc: string }> = {
-  shotDown: { title: '메인 우주선 격추', tone: 'good', desc: '추락 지점이 확인되었습니다. 회수 작전을 준비하십시오.' },
-  escaped: { title: '접촉 상실 — 비행체 이탈', tone: 'warn', desc: '비행체가 요격 범위를 벗어났습니다.' },
+  shotDown: { title: '모선 격추', tone: 'good', desc: '추락 지점이 확인되었습니다. 회수 작전을 준비하십시오.' },
+  escaped: { title: '접촉 상실 — 모선 이탈', tone: 'warn', desc: '교전 시간 안에 격추하지 못해 모선이 요격 범위를 벗어났습니다.' },
   aborted: { title: '요격 중단 — 철수', tone: 'warn', desc: '기체를 보존하고 귀환합니다.' },
   lost: { title: '요격기 격추됨', tone: 'bad', desc: '기체와 장착 부품을 잃었습니다. 조종사는 비상 탈출했습니다.' },
 };
@@ -92,7 +95,6 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   const state = createAirRun(launch);
   const renderer = new AirRenderer(canvas);
   renderer.resize();
-  renderer.banner(`${state.ufo.name} 접촉 — 호위 요격정을 뚫고 추격`, 3);
 
   const held = new Set<string>();
   let screen: 'run' | 'levelup' | 'paused' | 'result' | 'closed' = 'run';
@@ -104,6 +106,12 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   let levelUpAt = 0;
   let shownChoices: readonly string[] | null = null;
   let raf = 0;
+  // 마우스 조준 (결정 42)
+  let mouseX = 0;
+  let mouseY = 0;
+  let mouseSeen = false;
+  let mouseMovedAt = -1e9;
+  let leftDown = false;
   const handle: AirRunHandle = {
     state,
     renderer,
@@ -159,7 +167,11 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       abort();
     });
     row.append(go, quit);
-    panel.append(row, el('div', 'air-hint', '이동 WASD · 능동 모듈 Space / Q · 철수 Esc 길게'));
+    panel.append(
+      row,
+      el('div', 'air-hint', '이동 WASD·방향키 · 회피 기동 Space·우클릭 · 부스트 Shift(누르고 있기) · 능동 모듈 Q / E'),
+      el('div', 'air-hint', '무장은 자동 사격 · 마우스를 움직이면 그 방향으로 조준(좌클릭 유지 = 조준 고정, 2.5초 멈추면 자동 조준) · 철수 Esc 길게'),
+    );
     showPanel(panel);
   }
 
@@ -171,11 +183,11 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     const repair = report.outcome === 'lost' ? null : airRepairAfter(report.hullAfter, rec.hullMax);
     const rows: [string, string][] = [
       ['기체', `${rec.name} (${state.weapon.name})`],
-      ['요격정 처치', String(report.escortKills)],
+      ['작은 비행체 처치', String(report.escortKills)],
       ['받은 피해', String(report.damageTaken)],
       ['남은 내구', report.outcome === 'lost' ? '손실' : `${report.hullAfter} / ${rec.hullMax}`],
       ['정비', repair ? (repair.status === 'rearming' ? '재무장 1일' : `수리 ${repair.days}일`) : '—'],
-      ['메인 우주선 HP', report.outcome === 'shotDown' ? '격추' : `${Math.round(report.bossHpFracAfter * 100)}% 남음`],
+      ['모선 HP', report.outcome === 'shotDown' ? '격추' : `${Math.round(report.bossHpFracAfter * 100)}% 남음`],
       ['교전 시간', `${Math.floor(report.timeSec / 60)}분 ${Math.floor(report.timeSec % 60)}초`],
     ];
     if (report.crashSite) {
@@ -265,6 +277,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     audio.setOverride(null); // 다시 앱 화면 모드를 따른다
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
+    window.removeEventListener('mouseup', onMouseUp, true);
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('resize', onResize);
     document.removeEventListener('visibilitychange', onVisibility);
@@ -276,13 +289,14 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     if (screen === 'closed') return;
     // 아래 화면(지상 앱)의 단축키가 함께 반응하지 않도록 여기서 멈춘다
     e.stopImmediatePropagation();
-    if (e.code in MOVE || e.code === 'Space') e.preventDefault();
-    if (e.code in MOVE) held.add(e.code);
+    if (e.code in MOVE || e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') e.preventDefault();
+    if (e.code in MOVE || e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add(e.code);
     if (e.repeat) return;
     switch (screen) {
       case 'run':
-        if (e.code === 'Space') useModule(state, 0);
-        else if (e.code === 'KeyQ') useModule(state, 1);
+        if (e.code === 'Space') airRoll(state);
+        else if (e.code === 'KeyQ') useModule(state, 0);
+        else if (e.code === 'KeyE') useModule(state, 1);
         else if (e.code === 'Escape') escDownAt = clock;
         else if (e.code === 'KeyP') pause();
         break;
@@ -317,7 +331,42 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     }
   }
 
+  function onMouseMove(e: MouseEvent): void {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    mouseSeen = true;
+    mouseMovedAt = clock;
+  }
+
+  function onMouseDown(e: MouseEvent): void {
+    if (screen !== 'run') return;
+    onMouseMove(e);
+    if (e.button === 0) leftDown = true;
+    else if (e.button === 2) {
+      e.preventDefault();
+      airRoll(state);
+    }
+  }
+
+  function onMouseUp(e: MouseEvent): void {
+    if (e.button === 0) leftDown = false;
+  }
+
+  /** 수동 조준이 켜져 있으면 조준 각을 시뮬레이션에 넘긴다 (자동이면 null) */
+  function syncAim(): void {
+    const manual = mouseSeen && !bot && (leftDown || clock - mouseMovedAt < AIM_IDLE);
+    renderer.setPointer(mouseX, mouseY, manual && screen === 'run');
+    if (!manual) {
+      setAirAim(state, null);
+      return;
+    }
+    const w = renderer.screenToWorld(mouseX, mouseY);
+    const c = state.craft[0];
+    setAirAim(state, Math.atan2(w.y - c.y, w.x - c.x));
+  }
+
   function onBlur(): void {
+    leftDown = false;
     held.clear();
     escDownAt = -1;
     pause();
@@ -333,6 +382,10 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
 
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('mouseup', onMouseUp, true);
+  canvas.addEventListener('mousemove', onMouseMove);
+  canvas.addEventListener('mousedown', onMouseDown);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onVisibility);
@@ -341,8 +394,10 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     let x = 0;
     let y = 0;
     for (const code of held) {
-      x += MOVE[code][0];
-      y += MOVE[code][1];
+      const v = MOVE[code];
+      if (!v) continue;
+      x += v[0];
+      y += v[1];
     }
     return { x: Math.sign(x), y: Math.sign(y) };
   }
@@ -368,12 +423,13 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       let steps = 0;
       while (accumulator >= AIR_RUN.fixedDt && steps < MAX_STEPS && state.phase === 'playing') {
         if (bot) {
-          const inp = airBotInput(state);
-          setAirInput(state, inp.x, inp.y);
-          if (inp.module !== null) useModule(state, inp.module);
+          setAirAim(state, null);
+          applyBotInput(state, airBotInput(state));
         } else {
           const mv = moveVector();
           setAirInput(state, mv.x, mv.y);
+          setAirBoost(state, held.has('ShiftLeft') || held.has('ShiftRight'));
+          syncAim();
         }
         stepAir(state);
         accumulator -= AIR_RUN.fixedDt;
@@ -391,6 +447,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       opts.onEvents?.(state.events);
       state.events.length = 0;
     }
+    if (screen !== 'run') renderer.setPointer(mouseX, mouseY, false);
     if (screen === 'run' || screen === 'result') renderer.update(real);
     syncPhase();
     if (handle.screen === 'closed') return; // syncPhase 가 결과 생략으로 화면을 닫았을 수 있다

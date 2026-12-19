@@ -7,6 +7,8 @@ import { runBot } from '../src/air/botRun';
 import type { UfoClass } from '../src/squad/contract';
 
 const SEEDS = Number(process.env.AIR_SEEDS ?? 12);
+/** 사람 흉내 반응 간격(초). 0 이면 매 틱 반응하는 봇 */
+const REACT = Number(process.env.AIR_REACT ?? 0);
 
 /** 비행체마다 "적정 장비" 가정 [잠정] — 진척에 따라 무장이 오른다 */
 const LOADOUTS: Record<UfoClass, { hullType: string; weaponPart: string; moduleParts: string[] }[]> = {
@@ -35,7 +37,7 @@ test('공중전 봇 밸런스 표', () => {
       let kills = 0;
       let peakShots = 0;
       for (let seed = 1; seed <= SEEDS; seed++) {
-        const r = runBot({ ufoClass: ufo, seed, ...lo });
+        const r = runBot({ ufoClass: ufo, seed, reaction: REACT, ...lo });
         if (r.report.outcome === 'shotDown') {
           shot++;
           winTime += r.report.timeSec;
@@ -54,5 +56,5 @@ test('공중전 봇 밸런스 표', () => {
       );
     }
   }
-  process.stdout.write(`\n시드 ${SEEDS}개 기준\n` + rows.join("\n") + "\n");
+  process.stdout.write(`\n시드 ${SEEDS}개 기준, 반응 간격 ${REACT}초\n` + rows.join("\n") + "\n");
 }, 600_000);

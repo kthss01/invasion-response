@@ -1,5 +1,5 @@
 // 요격기 무장: 장착 부품별 발사 방식, 탄·광선 이동과 명중, 보조 화기(후방 기관총·궤도 드론).
-import { AIR_CARD_VALUES as CV, AIR_MODULES } from '../content/aircraft';
+import { AIR_CARD_VALUES as CV, AIR_CONTROL, AIR_MODULES } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import { aimAssistActive } from './craft';
 import { damageBoss, damageEscort } from './combat';
@@ -139,6 +139,67 @@ function findTargets(state: AirState, c: Craft, range: number, n: number): Targe
   return out.slice(0, Math.max(1, n));
 }
 
+function angDiff(a: number, b: number): number {
+  return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+}
+
+/** 사거리 안 후보 (작은 비행체 + 노릴 수 있는 모선) */
+function candidates(state: AirState, c: Craft, range: number): Target[] {
+  const out: Target[] = [];
+  for (const e of state.escorts) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - c.x, e.y - c.y) - e.radius;
+    if (d <= range) out.push({ escort: e, boss: false, x: e.x, y: e.y, dist: d });
+  }
+  if (bossTargetable(state)) {
+    const b = state.boss!;
+    const d = Math.max(0, Math.hypot(b.x - c.x, b.y - c.y) - b.radius);
+    if (d <= range) out.push({ escort: null, boss: true, x: b.x, y: b.y, dist: d });
+  }
+  return out;
+}
+
+/**
+ * 수동 조준(결정 42): 조준 방향에서 보조 각도(대상 크기만큼 넓힘) 안의 대상 중 각도 차가 가장 작은 것.
+ * 없으면 null (조준 방향으로 그냥 쏜다).
+ */
+function manualTarget(state: AirState, c: Craft, range: number, aim: number, coneDeg: number): Target | null {
+  let best: Target | null = null;
+  let bestScore = Infinity;
+  for (const t of candidates(state, c, range)) {
+    const r = t.boss ? state.boss!.radius : t.escort!.radius;
+    const dist = Math.max(1, t.dist + r);
+    const allow = (coneDeg * Math.PI) / 180 + Math.atan(r / dist);
+    const diff = angDiff(Math.atan2(t.y - c.y, t.x - c.x), aim);
+    if (diff > allow) continue;
+    const score = diff + t.dist * 1e-4;
+    if (score < bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  }
+  return best;
+}
+
+/**
+ * 무장 한 발의 조준: 수동 조준이면 조준 방향(보조 각 안 대상이 있으면 그 대상),
+ * 자동이면 findTarget 규칙. 쏠 것이 없으면 null.
+ */
+function aimFor(state: AirState, c: Craft, range: number, bossFirst: boolean, shotSpeed: number): { t: Target | null; angle: number } | null {
+  const aim = state.aimAngle;
+  if (aim !== null) {
+    if (candidates(state, c, range).length === 0) return null; // 사거리 안에 아무것도 없으면 아끼고 기다린다
+    const t = manualTarget(state, c, range, aim, AIR_CONTROL.aimAssistDeg);
+    return { t, angle: t ? leadAngle(state, c, t, shotSpeed) : aim };
+  }
+  const t = findTarget(state, c, range, bossFirst);
+  return t ? { t, angle: leadAngle(state, c, t, shotSpeed) } : null;
+}
+
+function setLock(state: AirState, t: Target | null): void {
+  if (t) state.lock = { x: t.x, y: t.y, boss: t.boss, age: 0 };
+}
+
 function spawnShot(
   state: AirState,
   kind: AirShotKind,
@@ -198,8 +259,20 @@ function fireWeapon(state: AirState, c: Craft): boolean {
   switch (w.mode) {
     case 'homing': {
       const n = w.count + CV.weapon.missileExtra * wl;
-      const targets = findTargets(state, c, w.range, n);
+      let targets = findTargets(state, c, w.range, n);
       if (targets.length === 0) return false;
+      const aimA = state.aimAngle;
+      if (aimA !== null) {
+        // 수동 조준: 조준 방향 가까운 대상부터 (보조 각 안), 나머지는 자동 순서
+        const lim = (AIR_CONTROL.aimMissileDeg * Math.PI) / 180;
+        const aimed = candidates(state, c, w.range)
+          .map((t) => ({ t, d: angDiff(Math.atan2(t.y - c.y, t.x - c.x), aimA) }))
+          .filter((x) => x.d <= lim)
+          .sort((a, b) => a.d - b.d)
+          .map((x) => x.t);
+        if (aimed.length > 0) targets = [...aimed, ...targets.filter((t) => !aimed.includes(t))].slice(0, Math.max(1, n));
+      }
+      setLock(state, targets[0]);
       for (let i = 0; i < n; i++) {
         // 좌우 포드에서 대상 쪽으로 조금 벌어져 나간 뒤 유도된다. 유도탄마다 서로 다른 대상을 고른다
         const t = targets[i % targets.length];
@@ -215,14 +288,15 @@ function fireWeapon(state: AirState, c: Craft): boolean {
       return true;
     }
     case 'cone': {
-      const front = (w.frontDeg ?? 50) * DEG;
       const assist = aimAssistActive(state);
-      const t = findTarget(state, c, w.range, false, (a) => Math.abs(Math.atan2(Math.sin(a - c.heading), Math.cos(a - c.heading))) <= front);
-      if (!t) return false;
+      // 회전 포탑: 기수와 상관없이 조준 방향(수동) 또는 대상 쪽(자동)으로 연사한다 (결정 42)
+      const p = aimFor(state, c, w.range, false, w.shotSpeed);
+      if (!p) return false;
+      const t = p.t;
+      setLock(state, t);
       const lines = 1 + CV.weapon.cannonLines * wl;
       const spread = (w.spreadDeg ?? 15) * DEG;
-      // 정면 원뿔 안의 대상 쪽으로 포신을 돌려 쏜다 (기수 ±frontDeg 회전 포탑)
-      const aim = leadAngle(state, c, t, w.shotSpeed);
+      const aim = p.angle;
       for (let i = 0; i < lines; i++) {
         const offset = (i - (lines - 1) / 2) * 6 * DEG;
         const a = aim + offset + state.rng.range(-spread / 2, spread / 2);
@@ -233,12 +307,13 @@ function fireWeapon(state: AirState, c: Craft): boolean {
       return true;
     }
     case 'beam': {
-      const t = findTarget(state, c, w.range, false);
-      if (!t) return false;
+      const p = aimFor(state, c, w.range, false, 1e9);
+      if (!p) return false;
+      setLock(state, p.t);
       const scale = 1 + CV.weapon.laserDuration * wl;
       const ticks = Math.round((w.beamTicks ?? 4) * scale);
       const dur = (w.beamDuration ?? 0.4) * scale;
-      const angle = Math.atan2(t.y - c.y, t.x - c.x);
+      const angle = p.t ? Math.atan2(p.t.y - c.y, p.t.x - c.x) : p.angle;
       state.beams.push({
         angle,
         length: w.range,
@@ -255,25 +330,28 @@ function fireWeapon(state: AirState, c: Craft): boolean {
     }
     case 'shell':
     case 'priority': {
-      const t = findTarget(state, c, w.range, w.mode === 'priority');
-      if (!t) return false;
-      const angle = leadAngle(state, c, t, w.shotSpeed);
+      const p = aimFor(state, c, w.range, w.mode === 'priority', w.shotSpeed);
+      if (!p) return false;
+      const t = p.t;
+      setLock(state, t);
+      const angle = p.angle;
       const shell = w.mode === 'shell';
       const s = spawnShot(state, shell ? 'shell' : 'disruptor', muzzleX, muzzleY, angle, w.shotSpeed, w.shotRadius, w.damage * mul, w.range, {
         blastRadius: shell ? (w.blastRadius ?? 40) * (1 + CV.weapon.pulseBlast * wl) : 0,
         bossMul: shell ? 1 : (w.bossMul ?? 1) * (1 + CV.weapon.disruptorBoss * wl),
-        target: t.escort,
-        targetBoss: t.boss,
-        turnRate: shell ? 0.8 : 1.5, // 펄스탄·교란포는 약하게 따라간다
+        target: t ? t.escort : null,
+        targetBoss: t ? t.boss : false,
+        turnRate: t ? (shell ? 0.8 : 1.5) : 0, // 펄스탄·교란포는 약하게 따라간다 (대상 없이 쏘면 직진)
       });
       if (s) assistHoming(state, s, t);
       state.events.push({ type: 'weaponFired', weapon: w.id, x: muzzleX, y: muzzleY, angle });
       return true;
     }
     case 'lance': {
-      const t = findTarget(state, c, w.range, true);
-      if (!t) return false;
-      const angle = leadAngle(state, c, t, w.shotSpeed);
+      const p = aimFor(state, c, w.range, true, w.shotSpeed);
+      if (!p) return false;
+      setLock(state, p.t);
+      const angle = p.angle;
       spawnShot(state, 'lance', muzzleX, muzzleY, angle, w.shotSpeed, w.shotRadius, w.damage * mul, w.range, {
         pierce: true,
         hitIds: [],
@@ -448,6 +526,10 @@ function updateBeams(state: AirState, c: Craft, dt: number): void {
 export function updateWeapons(state: AirState, dt: number): void {
   const c = state.craft[0];
   if (state.chaffTimer > 0) state.chaffTimer = Math.max(0, state.chaffTimer - dt);
+  if (state.lock) {
+    state.lock.age += dt;
+    if (state.lock.age > 0.6) state.lock = null;
+  }
   if (c.alive && !state.outcome) {
     c.weaponCooldown -= dt;
     if (c.weaponCooldown <= 0) {

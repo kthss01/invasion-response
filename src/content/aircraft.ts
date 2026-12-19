@@ -55,7 +55,7 @@ export interface AirWeaponDef {
   shotRadius: number;
   /** cone: 퍼짐 각(도) */
   spreadDeg?: number;
-  /** cone: 이 각도(도) 안 정면에 적이 있어야 쏜다 */
+  /** cone: 결정 42 이전 기수 사격 각도(도). 지금은 회전 포탑이라 사격에 쓰지 않고 측정 도구만 참고한다 */
   frontDeg?: number;
   /** homing: 선회 속도(rad/s) */
   turnRate?: number;
@@ -85,7 +85,7 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     mode: 'homing',
     damage: 30,
     count: 2,
-    interval: 1.6,
+    interval: 1.4,
     range: 600,
     shotSpeed: 430,
     shotRadius: 5,
@@ -98,16 +98,16 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     name: '연속 기관포',
     tier: 'conventional',
     mode: 'cone',
-    damage: 6,
+    damage: 5,
     count: 1,
     interval: 0.12,
-    range: 280,
+    range: 260,
     shotSpeed: 900,
     shotRadius: 3,
     spreadDeg: 15,
     frontDeg: 70,
     card: { name: '총열 추가', desc: '확산 사격 +2줄' },
-    desc: '정면 15° 원뿔로 고속 연사. 사거리가 짧아 적에게 기수를 돌려 접근해야 한다.',
+    desc: '회전 포탑에서 15° 원뿔로 고속 연사. 사거리가 짧아 가까이 붙어야 한다.',
   },
   'air-laser': {
     id: 'air-laser',
@@ -191,10 +191,10 @@ export interface AirModuleDef {
   homingAll?: boolean;
   /** 피해 배율 (조준 보정기 지속 중) */
   damageMul?: number;
-  /** 돌진 속도 배율·시간, 무적 시간 (회피 장치) */
-  dashSpeedMul?: number;
-  dashTime?: number;
-  invuln?: number;
+  /** 회피 기동 강화 (회피 장치): 재사용 배율, 연속 사용 횟수, 무적 추가(초) */
+  rollCooldownMul?: number;
+  rollCharges?: number;
+  rollInvulnAdd?: number;
   /** 보스 접촉 시간 추가(초) (추적 장치) */
   contactBonus?: number;
   /** 받는 피해 감소 비율 (장갑판) */
@@ -224,13 +224,12 @@ export const AIR_MODULES: Record<string, AirModuleDef> = {
   'mod-dodge': {
     id: 'mod-dodge',
     name: '회피 장치',
-    kind: 'active',
-    cooldown: 12,
-    dashSpeedMul: 3.2,
-    dashTime: 0.22,
-    invuln: 0.8,
-    card: { name: '회피 회로 냉각', desc: '회피 장치 재사용 −3초' },
-    desc: '짧게 돌진하고 0.8초 무적. 재사용 12초.',
+    kind: 'passive',
+    rollCooldownMul: 0.65,
+    rollCharges: 2,
+    rollInvulnAdd: 0.25,
+    card: { name: '회피 회로 냉각', desc: '회피 기동 재사용 −15%' },
+    desc: '회피 기동(Space) 2회 연속, 재사용 −35%, 무적 +0.25초.',
   },
   'mod-track': {
     id: 'mod-track',
@@ -239,7 +238,7 @@ export const AIR_MODULES: Record<string, AirModuleDef> = {
     charges: 1,
     contactBonus: 10,
     card: { name: '추적 신호 증폭', desc: '추적 장치 접촉 시간 +5초' },
-    desc: '메인 우주선 접촉 시간 +10초. 보스 단계에서만, 출격당 1회.',
+    desc: '모선 교전 시간 +10초. 출격당 1회.',
   },
   'mod-plating': {
     id: 'mod-plating',
@@ -265,6 +264,40 @@ export const AIR_MODULES: Record<string, AirModuleDef> = {
     desc: '무장 발사 간격 −15%.',
   },
 };
+
+// ─── 조종 (결정 42) ───
+
+/**
+ * 조종 수치 [잠정]. 비행 슈팅 게임의 관례를 따른다: 반응이 빠른 가감속(반대 방향 입력은 더 세게 꺾는다),
+ * 짧은 무적 회피 기동(재사용 대기), 게이지를 쓰는 부스트, 마우스 조준과 조준 보조.
+ */
+export const AIR_CONTROL = {
+  /** 가속 = 최고 속도 × (accelBase + 기동 / accelPerAgility) 초당 */
+  accelBase: 2.6,
+  accelPerAgility: 20,
+  /** 입력이 현재 속도와 반대쪽이면 가속 배율 (빠른 방향 전환) */
+  counterSteer: 1.8,
+  /** 기수 선회(rad/s) = turnBase + 기동 / turnPerAgility */
+  turnBase: 5,
+  turnPerAgility: 12,
+  /** 회피 기동: 시간, 속도 배율, 무적, 재사용 대기, 기본 연속 횟수 */
+  rollTime: 0.2,
+  rollSpeedMul: 2.6,
+  rollInvuln: 0.35,
+  rollCooldown: 2.6,
+  rollCharges: 1,
+  /** 부스트: 최고 속도·가속 배율, 게이지 소모·회복(초당), 회복 대기, 다시 켤 수 있는 최소 게이지 */
+  boostMul: 1.55,
+  boostAccelMul: 1.4,
+  boostDrain: 0.45,
+  boostRegen: 0.3,
+  boostRegenDelay: 0.7,
+  boostMin: 0.2,
+  /** 수동 조준 보조: 조준 방향에서 이 각도 안의 대상을 잡는다(도) */
+  aimAssistDeg: 14,
+  /** 유도탄은 조준 방향에서 이 각도 안의 대상을 우선한다(도) */
+  aimMissileDeg: 50,
+} as const;
 
 // ─── 런 안 레벨업 카드 (4.8) ───
 
@@ -329,7 +362,7 @@ export const AIR_CARD_VALUES = {
   },
   module: {
     aimCharges: 1,
-    dodgeCooldown: 3,
+    dodgeCooldown: 0.15, // 레벨당 회피 기동 재사용 −15%
     trackBonus: 5,
     platingReduction: 0.1,
   },

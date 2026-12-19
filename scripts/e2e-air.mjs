@@ -44,11 +44,43 @@ await page.keyboard.up('KeyW');
 s = await snap();
 check('기수가 이동 방향(위)으로 선회', Math.abs(s.heading + Math.PI / 2) < 0.6, `heading ${s.heading}`);
 
+// ---------- 1-2. 조종 (결정 42): 회피 기동·부스트·마우스 조준 ----------
+const roll0 = await page.evaluate(() => window.__air.eventCounts.roll ?? 0);
+await page.keyboard.down('KeyA');
+await wait(150);
+await page.keyboard.press('Space');
+await wait(60);
+s = await snap();
+await page.keyboard.up('KeyA');
+const rolls = (await page.evaluate(() => window.__air.eventCounts.roll ?? 0)) - roll0;
+check('Space → 회피 기동 (무적·횟수 소모)', rolls === 1 && s.invuln > 0 && s.rollCharges === s.rollMax - 1, JSON.stringify({ rolls, invuln: s.invuln, charges: s.rollCharges }));
+await page.keyboard.down('KeyS');
+await page.keyboard.down('ShiftLeft');
+await wait(600);
+s = await snap();
+await page.keyboard.up('ShiftLeft');
+await page.keyboard.up('KeyS');
+check('Shift 누르고 이동 → 부스트 (게이지 소모, 속도 상승)', s.boosting === true && s.boost < 1 && s.speed > 400, JSON.stringify({ boosting: s.boosting, boost: s.boost, speed: s.speed }));
+await page.mouse.move(1100, 360);
+await wait(150);
+s = await snap();
+check('마우스를 움직이면 수동 조준 (오른쪽)', s.aim !== null && Math.abs(s.aim) < 0.8, `aim ${s.aim}`);
+await page.mouse.click(640, 360, { button: 'right' });
+await wait(80);
+check('우클릭 → 회피 기동', (await page.evaluate(() => window.__air.eventCounts.roll ?? 0)) - roll0 >= 2 || (await snap()).rollCharges === 0);
+await shot('0-controls');
+await page.evaluate(() => {
+  // 다음 확인이 자동 조준으로 진행되게 마우스 조준 유효 시간을 넘긴다 (봇 빨리 감기는 조준을 쓰지 않는다)
+  window.__air.handle.state.aimAngle = null;
+});
+
 // ---------- 2. 교전 화면 ----------
 await page.evaluate(() => window.__air.fastForwardAuto(14));
 await wait(900);
 s = await snap();
-check('모선이 내보낸 작은 비행체가 몰려오고 처치된다', s.escorts > 0 && s.kills > 0, `escorts ${s.escorts}, kills ${s.kills}`);
+const launched = await page.evaluate(() => window.__air.eventCounts.hangarLaunch ?? 0);
+// 처치가 빨라 찍는 순간 화면에 남은 적이 0일 수 있다: 발진 횟수와 처치 수로 본다
+check('모선이 내보낸 작은 비행체가 몰려오고 처치된다', launched > 0 && s.kills > 0, `launches ${launched}, escorts ${s.escorts}, kills ${s.kills}`);
 await shot('1-approach');
 
 // ---------- 3. 레벨업 카드 ----------
@@ -87,6 +119,18 @@ s = await snap();
 const launches = await page.evaluate(() => ({ open: window.__air.eventCounts.hangarOpen ?? 0, launch: window.__air.eventCounts.hangarLaunch ?? 0 }));
 check('모선 출격구가 열리고 작은 비행체 발진', launches.open > 0 && launches.launch > 0, JSON.stringify(launches));
 check('교전 시간 감소', s.boss !== null && s.contactLeft < 60, JSON.stringify({ boss: s.boss, contactLeft: s.contactLeft }));
+// 스크린샷이 레벨업 카드에 가리지 않게 대기 레벨업을 비우고 떠 있는 카드는 고른다
+await page.evaluate(() => {
+  const st = window.__air.handle.state;
+  st.pendingLevelUps = 0;
+  st.xp = 0;
+  for (const g of st.shards) g.alive = false;
+});
+await page.waitForFunction(() => {
+  const h = window.__air.handle;
+  if (h.screen === 'levelup') h.choose(0);
+  return h.screen === 'run';
+}, null, { timeout: 3000, polling: 200 }).catch(() => {});
 // 예고 표시가 잡히도록 다음 예고 시점에 맞춰 찍는다
 await page.waitForFunction(() => window.__air.handle.state.boss?.attack && window.__air.handle.state.boss.attack.t < 0.5, null, { timeout: 5000 }).catch(() => {});
 await wait(250);
@@ -101,8 +145,27 @@ await page.evaluate(() => {
   const st = window.__air.handle.state;
   st.boss.hp = 1;
   st.craft[0].hull = st.craft[0].hullMax;
+  // HP 를 한 번에 내리면 남은 군집이 한꺼번에 나와 유도탄이 그쪽을 노린다: 대기 웨이브·작은 비행체를 걷고 모선 가까이 둔다
+  st.pendingSwarms = [];
+  st.pendingFormations = [];
+  st.pendingMines = [];
+  for (const e of st.escorts) e.alive = false;
+  for (const g of st.shards) g.alive = false;
+  st.pendingLevelUps = 0;
+  st.xp = 0;
+  st.craft[0].x = st.boss.x;
+  st.craft[0].y = st.boss.y + st.boss.radius + 180;
 });
-await page.waitForSelector('.air-result', { timeout: 8000 });
+// 이미 떠 있던 레벨업 카드가 있으면 고르고 진행한다
+await page.waitForFunction(() => {
+  const h = window.__air.handle;
+  if (h.screen === 'levelup') h.choose(0);
+  return h.screen === 'result';
+}, null, { timeout: 8000, polling: 200 }).catch(() => {});
+await page.waitForSelector('.air-result', { timeout: 2000 }).catch(async (e) => {
+  console.log('결과 화면 대기 실패 상태:', JSON.stringify(await snap()), JSON.stringify(await page.evaluate(() => ({ aim: window.__air.handle.state.aimAngle, dying: window.__air.handle.state.boss?.dyingLeft }))));
+  throw e;
+});
 s = await snap();
 check('모선 격추 → 결과 화면', s.outcome === 'shotDown' && s.screen === 'result');
 check('결과 화면에 추락지 회수 작전 표시', (await page.locator('.air-result').innerText()).includes('추락지 회수'));
@@ -140,7 +203,7 @@ await wait(1500);
 s = await snap();
 const guards = await page.evaluate(() => window.__air.handle.state.escorts.filter((e) => e.guarding && e.alive).length);
 check('전투함: 출격 직후 방패정 3 전개, 보호막 표시', s.boss?.shielded === true && guards === 3, JSON.stringify({ boss: s.boss, guards }));
-check('능동·수동 모듈 칸', s.modules.length === 2);
+check('보조 모듈 칸, 회피 장치 장착 시 회피 기동 2회', s.modules.length === 2 && s.rollMax === 2, JSON.stringify({ modules: s.modules.length, rollMax: s.rollMax }));
 await shot('6-warship-shield');
 
 // ---------- 9. 무장별 화면 (레이저·기관포·융합 창) ----------

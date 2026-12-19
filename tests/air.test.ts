@@ -1,11 +1,13 @@
 // 공중전 시뮬레이션 단위 테스트: 결정성, 모선(출격 시점부터 상주·발진·포탑·위협 단계), 승패 4종, 부품별 발사, 모듈, 레벨업, 보고, 콘텐츠 검증.
 import { describe, expect, it } from 'vitest';
-import { abortAir, airStateHash, buildAirReport, chooseAirCard, createAirRun, setAirInput, stepAir, useModule, type AirState } from '../src/air/air';
+import { abortAir, airRoll, airStateHash, buildAirReport, chooseAirCard, createAirRun, setAirAim, setAirBoost, setAirInput, stepAir, useModule, type AirState } from '../src/air/air';
 import { airBotInput } from '../src/air/bot';
+import { applyBotInput } from '../src/air/botRun';
+import { craftMaxSpeed } from '../src/air/craft';
 import { runBot } from '../src/air/botRun';
 import { hangarPos, launchInterval, spawnBoss } from '../src/air/boss';
 import { createEscort } from '../src/air/escorts';
-import { AIR_CARDS, AIR_MODULES, AIR_WEAPONS, HULLS, airRepairAfter, makeInterceptor } from '../src/content/aircraft';
+import { AIR_CARDS, AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, airRepairAfter, makeInterceptor } from '../src/content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS, ESCORTS, UFO_ORDER, UFOS } from '../src/content/airWaves';
 import type { UfoClass } from '../src/squad/contract';
 
@@ -87,10 +89,10 @@ describe('콘텐츠 데이터', () => {
     for (const w of ws) expect(w.id.startsWith('air-')).toBe(true);
   });
 
-  it('보조 모듈은 능동 3종·수동 3종이다', () => {
+  it('보조 모듈은 능동 2종·수동 4종이다 (회피 장치는 기본 회피 기동 강화로 바뀜, 결정 42)', () => {
     const ms = Object.values(AIR_MODULES);
-    expect(ms.filter((m) => m.kind === 'active')).toHaveLength(3);
-    expect(ms.filter((m) => m.kind === 'passive')).toHaveLength(3);
+    expect(ms.filter((m) => m.kind === 'active')).toHaveLength(2);
+    expect(ms.filter((m) => m.kind === 'passive')).toHaveLength(4);
     for (const id of Object.keys(AIR_CARDS)) {
       if (AIR_CARDS[id as keyof typeof AIR_CARDS].group === 'module') expect(AIR_MODULES[id]?.card).toBeDefined();
     }
@@ -115,9 +117,9 @@ describe('결정성', () => {
     const play = (seed: number) => {
       const s = air({ seed, ufo: 'scoutLarge', modules: ['mod-dodge'] });
       steps(s, 50, () => {
-        const inp = airBotInput(s);
-        setAirInput(s, inp.x, inp.y);
-        if (inp.module !== null) useModule(s, inp.module);
+        applyBotInput(s, airBotInput(s));
+        // 수동 조준 입력도 결정적이어야 한다 (일정 주기로 각을 바꾼다)
+        setAirAim(s, s.tick % 600 < 300 ? null : (s.tick / 60) % (Math.PI * 2));
       });
       return airStateHash(s);
     };
@@ -384,7 +386,7 @@ describe('무장 부품별 발사', () => {
     expect(missiles[0].target).not.toBe(missiles[1].target);
   });
 
-  it('기관포: 정면에 적이 있을 때만 쏘고, 뒤쪽 적에는 쏘지 않는다', () => {
+  it('기관포: 회전 포탑이라 기수 방향과 상관없이 사거리 안 적을 쏜다 (결정 42)', () => {
     const front = fireOnce('air-cannon');
     expect(front.fired.length).toBeGreaterThan(3);
     const behind = fireOnce('air-cannon', 'interceptor', (s) => {
@@ -393,7 +395,14 @@ describe('무장 부품별 발사', () => {
       e.speed = 0;
       e.turnRate = 0;
     });
-    expect(behind.fired).toHaveLength(0);
+    expect(behind.fired.length).toBeGreaterThan(3);
+    const far = fireOnce('air-cannon', 'interceptor', (s) => {
+      const c = s.craft[0];
+      const e = createEscort(s, 'shield', c.x, c.y + 600)!;
+      e.speed = 0;
+      e.turnRate = 0;
+    });
+    expect(far.fired).toHaveLength(0); // 사거리 밖은 쏘지 않는다
   });
 
   it('레이저: 관통 광선이 일렬의 적 모두에게 피해를 준다', () => {
@@ -446,18 +455,113 @@ describe('무장 부품별 발사', () => {
   });
 });
 
-describe('보조 모듈', () => {
-  it('회피 장치: 돌진 + 무적, 재사용 대기', () => {
-    const s = air({ quiet: true, modules: ['mod-dodge'] });
+describe('조종 (결정 42)', () => {
+  function speedOf(s: AirState): number {
+    return Math.hypot(s.craft[0].vx, s.craft[0].vy);
+  }
+
+  it('반대 방향 입력은 0.35초 안에 최고 속도 90%로 꺾는다 (빠른 방향 전환)', () => {
+    const s = air({ park: true });
+    invulnerable(s);
     setAirInput(s, 1, 0);
-    expect(useModule(s, 0)).toBe(true);
-    expect(s.craft[0].invuln).toBeGreaterThan(0.5);
-    const x0 = s.craft[0].x;
-    steps(s, 0.2);
-    expect(s.craft[0].x - x0).toBeGreaterThan(100);
-    expect(useModule(s, 0)).toBe(false); // 재사용 대기 중
+    steps(s, 1);
+    const max = craftMaxSpeed(s, s.craft[0]);
+    setAirInput(s, -1, 0);
+    steps(s, 0.35);
+    expect(s.craft[0].vx).toBeLessThan(-max * 0.9);
   });
 
+  it('손을 떼면 거의 멈춘다 (표류는 최고 속도의 10% 이하)', () => {
+    const s = air({ park: true });
+    invulnerable(s);
+    setAirInput(s, 1, 0);
+    steps(s, 1);
+    setAirInput(s, 0, 0);
+    steps(s, 0.5);
+    expect(speedOf(s)).toBeLessThanOrEqual(craftMaxSpeed(s, s.craft[0]) * 0.1 + 1);
+  });
+
+  it('회피 기동: 누구나 쓸 수 있고 무적 + 빠른 이동, 횟수를 다 쓰면 재사용 대기 뒤 충전', () => {
+    const s = air({ park: true });
+    setAirInput(s, 1, 0);
+    expect(airRoll(s)).toBe(true);
+    expect(s.craft[0].invuln).toBeGreaterThanOrEqual(AIR_CONTROL.rollInvuln - 1e-9);
+    expect(s.events.some((e) => e.type === 'roll')).toBe(true);
+    const x0 = s.craft[0].x;
+    steps(s, AIR_CONTROL.rollTime);
+    expect(s.craft[0].x - x0).toBeGreaterThan(110);
+    expect(airRoll(s)).toBe(false); // 1회를 다 썼다
+    steps(s, AIR_CONTROL.rollCooldown + 0.05);
+    expect(airRoll(s)).toBe(true);
+  });
+
+  it('회피 장치 모듈: 회피 기동 2회 연속, 재사용 단축, 무적 추가', () => {
+    const s = air({ park: true, modules: ['mod-dodge'] });
+    expect(s.craft[0].rollMax).toBe(2);
+    expect(airRoll(s)).toBe(true);
+    expect(s.craft[0].invuln).toBeCloseTo(AIR_CONTROL.rollInvuln + (AIR_MODULES['mod-dodge'].rollInvulnAdd ?? 0));
+    steps(s, AIR_CONTROL.rollTime + 0.02);
+    expect(airRoll(s)).toBe(true);
+    steps(s, AIR_CONTROL.rollTime + 0.02);
+    expect(airRoll(s)).toBe(false);
+  });
+
+  it('부스트: 누르는 동안 최고 속도가 오르고 게이지가 줄며, 떼면 잠시 뒤 회복된다', () => {
+    const s = air({ park: true });
+    invulnerable(s);
+    setAirInput(s, 0, -1);
+    setAirBoost(s, true);
+    steps(s, 1);
+    const c = s.craft[0];
+    expect(c.boosting).toBe(true);
+    expect(speedOf(s)).toBeGreaterThan(craftMaxSpeed(s, c) * 1.3);
+    expect(c.boost).toBeLessThan(0.7);
+    let wentOff = false;
+    steps(s, 3, () => {
+      if (!c.boosting) wentOff = true;
+    });
+    expect(wentOff).toBe(true); // 게이지가 바닥나면 꺼진다 (최소 게이지까지 다시 차야 켜진다)
+    expect(c.boost).toBeLessThan(AIR_CONTROL.boostMin + 0.05);
+    setAirBoost(s, false);
+    steps(s, AIR_CONTROL.boostRegenDelay + 1);
+    expect(c.boost).toBeGreaterThan(0.2);
+  });
+
+  it('수동 조준: 조준 방향 보조 각 안의 대상을 노리고, 다른 쪽 가까운 적은 무시한다', () => {
+    const s = air({ park: true, weapon: 'air-pulse' });
+    invulnerable(s);
+    const c = s.craft[0];
+    const near = createEscort(s, 'shield', c.x - 120, c.y)!; // 왼쪽 가까이
+    const aimed = createEscort(s, 'shield', c.x + 400, c.y + 30)!; // 오른쪽 멀리
+    for (const e of [near, aimed]) {
+      e.speed = 0;
+      e.turnRate = 0;
+    }
+    setAirAim(s, 0); // 오른쪽 조준
+    c.weaponCooldown = 0;
+    stepAir(s);
+    const shell = s.shots.find((x) => x.kind === 'shell');
+    expect(shell?.target).toBe(aimed);
+    expect(s.lock?.x).toBeCloseTo(aimed.x, 0);
+  });
+
+  it('수동 조준: 보조 각 안에 대상이 없으면 조준 방향으로 그냥 쏜다 (사거리 안에 적이 있을 때만)', () => {
+    const s = air({ park: true, weapon: 'air-pulse' });
+    invulnerable(s);
+    const c = s.craft[0];
+    const e = createEscort(s, 'shield', c.x, c.y - 200)!;
+    e.speed = 0;
+    setAirAim(s, Math.PI / 2); // 아래쪽 조준 (적은 위쪽)
+    c.weaponCooldown = 0;
+    stepAir(s);
+    const shell = s.shots.find((x) => x.kind === 'shell');
+    expect(shell).toBeDefined();
+    expect(shell!.target).toBeNull();
+    expect(shell!.vy).toBeGreaterThan(0);
+  });
+});
+
+describe('보조 모듈', () => {
   it('추적 장치: 교전 시간 +10초, 출격당 1회', () => {
     const s = air({ quiet: true, modules: ['mod-track'] });
     const before = s.contactLeft;

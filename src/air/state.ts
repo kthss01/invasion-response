@@ -1,6 +1,6 @@
 // 공중전 런 상태 정의. 지상 RunState 와 섞지 않는 별도 시뮬레이션이다 (04 문서 4.12).
 // 이 폴더는 DOM·Canvas·실시간 시계·Math.random 을 쓰지 않는다. 같은 시드 + 같은 입력 → 같은 상태.
-import { AIR_MODULES, AIR_WEAPONS, HULLS, type AirCardId, type AirWeaponDef } from '../content/aircraft';
+import { AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, type AirCardId, type AirWeaponDef } from '../content/aircraft';
 import { AIR_RUN, UFOS, type BossPatternId, type EscortKind, type UfoDef } from '../content/airWaves';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
@@ -32,10 +32,18 @@ export interface Craft {
   baseSpeed: number;
   baseAgility: number;
   invuln: number;
-  /** 회피 돌진 남은 시간과 방향 */
+  /** 회피 기동(롤) 남은 시간과 방향 */
   dashLeft: number;
   dashX: number;
   dashY: number;
+  /** 회피 기동 남은 횟수·최대, 다음 1회 충전까지 */
+  rollCharges: number;
+  rollMax: number;
+  rollTimer: number;
+  /** 부스트 게이지 0~1, 사용 중인가, 회복 대기 */
+  boost: number;
+  boosting: boolean;
+  boostDelay: number;
   /** 무장 재발사까지 남은 시간 */
   weaponCooldown: number;
   alive: boolean;
@@ -234,6 +242,10 @@ export type AirEvent =
   | { type: 'chaff'; x: number; y: number; radius: number }
   | { type: 'repair'; amount: number }
   | { type: 'craftLost'; x: number; y: number }
+  /** 회피 기동 (결정 42) */
+  | { type: 'roll'; x: number; y: number }
+  /** 부스트 켜짐·꺼짐 */
+  | { type: 'boost'; on: boolean }
   | { type: 'runEnded'; outcome: AirOutcome };
 
 export interface AirStats {
@@ -298,6 +310,12 @@ export interface AirState {
   /** 입력 */
   moveX: number;
   moveY: number;
+  /** 수동 조준 각(rad). null 이면 자동 조준 */
+  aimAngle: number | null;
+  /** 부스트 키를 누르고 있는가 */
+  boostHeld: boolean;
+  /** 마지막으로 무장이 노린 대상 위치 (조준 표시용, 표시 전용) */
+  lock: { x: number; y: number; boss: boolean; age: number } | null;
   /** 결과 (종료 시) */
   outcome: AirOutcome | null;
   /** 종료 연출 남은 시간 (-1 = 없음). 0 이 되면 phase = ended */
@@ -342,6 +360,8 @@ export function createAirRun(launch: AirLaunch): AirState {
       key: def.kind === 'active' ? key++ : -1,
     });
   }
+  const dodge = modules.some((m) => m.id === 'mod-dodge') ? AIR_MODULES['mod-dodge'] : null;
+  const rollMax = dodge?.rollCharges ?? AIR_CONTROL.rollCharges;
   const craft: Craft = {
     id: rec.id,
     name: rec.name,
@@ -359,6 +379,12 @@ export function createAirRun(launch: AirLaunch): AirState {
     dashLeft: 0,
     dashX: 0,
     dashY: 0,
+    rollCharges: rollMax,
+    rollMax,
+    rollTimer: 0,
+    boost: 1,
+    boosting: false,
+    boostDelay: 0,
     weaponCooldown: 0.6,
     alive: true,
   };
@@ -401,6 +427,9 @@ export function createAirRun(launch: AirLaunch): AirState {
     warned: false,
     moveX: 0,
     moveY: 0,
+    aimAngle: null,
+    boostHeld: false,
+    lock: null,
     outcome: null,
     endingLeft: -1,
     nextId: 1,

@@ -2,9 +2,9 @@
 // 진입: 주소에 ?air=scoutSmall (등급 생략 시 소형 정찰선) &weapon=air-laser &modules=mod-dodge,mod-aim
 //       &hull=interceptor-adv &seed=3 &stage=0 &bot=1
 // 콘솔: window.__air.start({ ufo: 'warship', weapon: 'air-pulse' }), __air.snapshot(), __air.fastForwardAuto(30)
-import { chooseAirCard, setAirInput, stepAir, useModule } from '../air/air';
+import { chooseAirCard, stepAir } from '../air/air';
 import { airBotInput } from '../air/bot';
-import { pickCard } from '../air/botRun';
+import { applyBotInput, pickCard } from '../air/botRun';
 import { createEscort } from '../air/escorts';
 import { spawnBoss } from '../air/boss';
 import { makeInterceptor } from '../content/aircraft';
@@ -82,11 +82,11 @@ export function installAirHooks(): void {
           chooseAirCard(s, pickCard(s));
           continue;
         }
-        const inp = airBotInput(s);
-        setAirInput(s, inp.x, inp.y);
-        if (inp.module !== null) useModule(s, inp.module);
+        s.aimAngle = null; // 빨리 감기는 자동 조준 (마우스 조준이 남아 있지 않게)
+        applyBotInput(s, airBotInput(s));
         stepAir(s);
       }
+      s.boostHeld = false;
       return i / 60;
     },
     /** 모선이 없으면 만든다 (새 구조에서는 출격 시점부터 있다. 옛 E2E 호환) */
@@ -169,6 +169,13 @@ export function installAirHooks(): void {
         x: +c.x.toFixed(1),
         y: +c.y.toFixed(1),
         heading: +c.heading.toFixed(2),
+        speed: +Math.hypot(c.vx, c.vy).toFixed(1),
+        rollCharges: c.rollCharges,
+        rollMax: c.rollMax,
+        invuln: +c.invuln.toFixed(2),
+        boost: +c.boost.toFixed(2),
+        boosting: c.boosting,
+        aim: s.aimAngle === null ? null : +s.aimAngle.toFixed(2),
         level: s.level,
         escorts: s.escorts.length,
         enemyShots: s.enemyShots.length,

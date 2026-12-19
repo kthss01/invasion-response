@@ -1,5 +1,5 @@
-// 요격기: 파생 능력치, 관성 이동, 보조 모듈 사용, 피격 처리.
-import { AIR_CARD_VALUES as CV, AIR_MODULES } from '../content/aircraft';
+// 요격기: 파생 능력치, 관성 이동·회피 기동·부스트(결정 42), 보조 모듈 사용, 피격 처리.
+import { AIR_CARD_VALUES as CV, AIR_CONTROL, AIR_MODULES } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import type { AirState, Craft } from './state';
 
@@ -40,36 +40,81 @@ export function aimAssistActive(state: AirState): boolean {
   return m !== null && m.activeLeft > 0;
 }
 
+/** 회피 기동 재사용 대기 (회피 장치·카드 반영) */
+export function rollCooldown(state: AirState): number {
+  const dodge = moduleOf(state, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollCooldownMul ?? 1) : 1;
+  return AIR_CONTROL.rollCooldown * dodge * Math.max(0.4, 1 - CV.module.dodgeCooldown * lvl(state, 'mod-dodge'));
+}
+
+/** 회피 기동 무적 시간 */
+function rollInvuln(state: AirState): number {
+  return AIR_CONTROL.rollInvuln + (moduleOf(state, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollInvulnAdd ?? 0) : 0);
+}
+
 /**
- * 관성 이동. 입력이 있으면 그 방향 최고 속도로, 없으면 기수 방향으로 천천히 표류하도록 가속한다.
- * 가속은 기동이 높을수록 빠르고, 기수는 속도 방향으로 기동만큼 선회한다.
+ * 관성 이동 (결정 42). 입력 방향 최고 속도로 빠르게 가감속하고, 반대 방향 입력은 더 세게 꺾는다.
+ * 입력이 없으면 기수 방향으로 아주 천천히 표류한다(제자리 유지에 가깝다). 부스트 중에는 최고 속도·가속이 오른다.
+ * 회피 기동 중에는 정해진 방향으로 빠르게 미끄러진다.
  */
 export function updateCraft(state: AirState, dt: number): void {
   for (const m of state.modules) {
     if (m.cooldown > 0) m.cooldown = Math.max(0, m.cooldown - dt);
     if (m.activeLeft > 0) m.activeLeft = Math.max(0, m.activeLeft - dt);
   }
+  const K = AIR_CONTROL;
   for (const c of state.craft) {
     if (!c.alive) continue;
     if (c.invuln > 0) c.invuln = Math.max(0, c.invuln - dt);
-    const maxSpeed = craftMaxSpeed(state, c);
+    // 회피 기동 충전
+    if (c.rollCharges < c.rollMax) {
+      c.rollTimer -= dt;
+      if (c.rollTimer <= 0) {
+        c.rollCharges += 1;
+        c.rollTimer = c.rollCharges < c.rollMax ? rollCooldown(state) : 0;
+      }
+    }
+    // 부스트 게이지
+    const moving = state.moveX !== 0 || state.moveY !== 0;
+    const wantBoost = state.boostHeld && moving && c.dashLeft <= 0;
+    if (c.boosting && (!wantBoost || c.boost <= 0)) {
+      c.boosting = false;
+      c.boostDelay = K.boostRegenDelay;
+      state.events.push({ type: 'boost', on: false });
+    } else if (!c.boosting && wantBoost && c.boost >= K.boostMin) {
+      c.boosting = true;
+      state.events.push({ type: 'boost', on: true });
+    }
+    if (c.boosting) c.boost = Math.max(0, c.boost - K.boostDrain * dt);
+    else if (c.boostDelay > 0) c.boostDelay = Math.max(0, c.boostDelay - dt);
+    else c.boost = Math.min(1, c.boost + K.boostRegen * dt);
+
+    const baseMax = craftMaxSpeed(state, c);
+    const maxSpeed = c.boosting ? baseMax * K.boostMul : baseMax;
     const agility = craftAgility(state, c);
     if (c.dashLeft > 0) {
       c.dashLeft = Math.max(0, c.dashLeft - dt);
-      const dashSpeed = maxSpeed * (AIR_MODULES['mod-dodge'].dashSpeedMul ?? 3);
+      const dashSpeed = baseMax * K.rollSpeedMul;
       c.vx = c.dashX * dashSpeed;
       c.vy = c.dashY * dashSpeed;
+      // 회피가 끝나면 최고 속도로 이어 간다 (튀어 나가지 않게)
+      if (c.dashLeft <= 0) {
+        c.vx = c.dashX * baseMax;
+        c.vy = c.dashY * baseMax;
+      }
     } else {
       let tx: number;
       let ty: number;
-      if (state.moveX !== 0 || state.moveY !== 0) {
+      if (moving) {
         tx = state.moveX * maxSpeed;
         ty = state.moveY * maxSpeed;
       } else {
-        tx = Math.cos(c.heading) * maxSpeed * AIR_RUN.driftFrac;
-        ty = Math.sin(c.heading) * maxSpeed * AIR_RUN.driftFrac;
+        tx = Math.cos(c.heading) * baseMax * AIR_RUN.driftFrac;
+        ty = Math.sin(c.heading) * baseMax * AIR_RUN.driftFrac;
       }
-      const accel = maxSpeed * (1.2 + agility / 30) * dt;
+      let accel = maxSpeed * (K.accelBase + agility / K.accelPerAgility) * dt;
+      if (c.boosting) accel *= K.boostAccelMul;
+      // 반대 방향 입력(현재 속도와 둔각)이면 더 세게 꺾는다
+      if (moving && c.vx * state.moveX + c.vy * state.moveY < 0) accel *= K.counterSteer;
       const dx = tx - c.vx;
       const dy = ty - c.vy;
       const d = Math.hypot(dx, dy);
@@ -83,20 +128,45 @@ export function updateCraft(state: AirState, dt: number): void {
     }
     c.x += c.vx * dt;
     c.y += c.vy * dt;
-    // 기수 선회
+    // 기수 선회: 이동 방향을 따른다 (조준은 기수와 따로 움직인다)
     const sp = Math.hypot(c.vx, c.vy);
     if (sp > 20) {
       const want = Math.atan2(c.vy, c.vx);
       let diff = want - c.heading;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      const turn = (3 + agility / 15) * dt;
+      const turn = (K.turnBase + agility / K.turnPerAgility) * dt;
       c.heading += Math.max(-turn, Math.min(turn, diff));
     }
   }
 }
 
 /**
- * 능동 모듈 사용. key 0 = Space, 1 = Q. 사용했으면 true.
+ * 회피 기동 (Space·우클릭, 결정 42). 이동 입력 방향(없으면 기수 방향)으로 짧게 미끄러지며 무적.
+ * 횟수를 다 쓰면 재사용 대기 동안 충전된다. 사용했으면 true.
+ */
+export function airRoll(state: AirState): boolean {
+  if (state.phase !== 'playing' || state.outcome) return false;
+  const c = state.craft[0];
+  if (!c?.alive || c.dashLeft > 0 || c.rollCharges <= 0) return false;
+  let dx = state.moveX;
+  let dy = state.moveY;
+  if (dx === 0 && dy === 0) {
+    dx = Math.cos(c.heading);
+    dy = Math.sin(c.heading);
+  }
+  const len = Math.hypot(dx, dy) || 1;
+  c.dashX = dx / len;
+  c.dashY = dy / len;
+  c.dashLeft = AIR_CONTROL.rollTime;
+  c.invuln = Math.max(c.invuln, rollInvuln(state));
+  if (c.rollCharges === c.rollMax) c.rollTimer = rollCooldown(state);
+  c.rollCharges -= 1;
+  state.events.push({ type: 'roll', x: c.x, y: c.y });
+  return true;
+}
+
+/**
+ * 능동 모듈 사용. key 0 = Q, 1 = E (Space 는 회피 기동). 사용했으면 true.
  * 종료 연출 중이거나 레벨업 선택 중에는 쓸 수 없다.
  */
 export function useModule(state: AirState, key: number): boolean {
@@ -110,22 +180,10 @@ export function useModule(state: AirState, key: number): boolean {
     const b = state.boss;
     if (!b || !b.alive || b.escapeLeft >= 0 || b.dyingLeft >= 0) return false;
     state.contactLeft += (def.contactBonus ?? 0) + CV.module.trackBonus * lvl(state, 'mod-track');
-  } else if (m.id === 'mod-dodge') {
-    let dx = state.moveX;
-    let dy = state.moveY;
-    if (dx === 0 && dy === 0) {
-      dx = Math.cos(c.heading);
-      dy = Math.sin(c.heading);
-    }
-    const len = Math.hypot(dx, dy) || 1;
-    c.dashX = dx / len;
-    c.dashY = dy / len;
-    c.dashLeft = def.dashTime ?? 0.2;
-    c.invuln = Math.max(c.invuln, def.invuln ?? 0.8);
   } else if (m.id === 'mod-aim') {
     m.activeLeft = def.duration ?? 6;
   }
-  if (def.cooldown) m.cooldown = Math.max(2, def.cooldown - CV.module.dodgeCooldown * (m.id === 'mod-dodge' ? lvl(state, 'mod-dodge') : 0));
+  if (def.cooldown) m.cooldown = def.cooldown;
   if (def.charges !== undefined) m.charges -= 1;
   state.events.push({ type: 'moduleUsed', module: m.id });
   return true;

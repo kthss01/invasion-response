@@ -2,9 +2,9 @@
 // 카메라는 요격기를 따라가고, 아래로 흐르는 지상과 구름층 시차로 속도감을 준다.
 // 화면 위 HUD(추격 거리·접촉 시간·보스 HP·내구·모듈)도 캔버스에 그린다.
 import { droneSlots } from '../../air/weapons';
-import { aimAssistActive } from '../../air/craft';
+import { aimAssistActive, rollCooldown } from '../../air/craft';
 import type { AirEvent, AirState } from '../../air/state';
-import { AIR_MODULES } from '../../content/aircraft';
+import { AIR_CONTROL, AIR_MODULES } from '../../content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS } from '../../content/airWaves';
 import { hangarPos, turretPos } from '../../air/boss';
 import { AIR_WU, BOSS_FRAMES, ESCORT_FRAMES, bossSheet, buildAirSprites, dirRow, type AirSheet, type AirSpriteBank } from './airSprites';
@@ -54,6 +54,13 @@ export class AirRenderer {
   private bannerLife = 0;
   private bannerColor = C.amber;
   private scroll = 0;
+  /** 마지막 그리기의 월드 → 화면 이동량 (마우스 조준 변환용) */
+  private lastOx = 0;
+  private lastOy = 0;
+  /** 마우스 조준점 (화면 좌표, 논리 픽셀) */
+  private pointerX = 0;
+  private pointerY = 0;
+  private pointerActive = false;
   error: string | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -78,6 +85,22 @@ export class AirRenderer {
     this.scale = Math.min(this.canvas.width / AIR_RUN.viewWidth, this.canvas.height / AIR_RUN.viewHeight);
     this.viewW = this.canvas.width / this.scale;
     this.viewH = this.canvas.height / this.scale;
+  }
+
+  /** 브라우저 좌표(clientX/Y) → 월드 좌표. 마지막으로 그린 카메라 기준 */
+  screenToWorld(clientX: number, clientY: number): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const px = ((clientX - rect.left) / Math.max(1, rect.width)) * this.viewW;
+    const py = ((clientY - rect.top) / Math.max(1, rect.height)) * this.viewH;
+    return { x: px - this.lastOx, y: py - this.lastOy };
+  }
+
+  /** 마우스 조준점 표시 (수동 조준일 때만 active) */
+  setPointer(clientX: number, clientY: number, active: boolean): void {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointerX = ((clientX - rect.left) / Math.max(1, rect.width)) * this.viewW;
+    this.pointerY = ((clientY - rect.top) / Math.max(1, rect.height)) * this.viewH;
+    this.pointerActive = active;
   }
 
   /** 화면 중앙 배너 (보스 접근 경고 등) */
@@ -163,6 +186,9 @@ export class AirRenderer {
         case 'moduleUsed':
           this.push({ kind: 'flash', x: 0, y: 0, life: 0.18, size: 1, color: AIR_MODULES[ev.module]?.id === 'mod-dodge' ? '#ffffff' : C.xp });
           break;
+        case 'roll':
+          this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.25, size: 30, color: '#d8f4ff' });
+          break;
         case 'repair':
           this.banner(`긴급 수리 +${ev.amount}`, 1.5, C.good);
           break;
@@ -189,14 +215,29 @@ export class AirRenderer {
   render(state: AirState, clock: number): void {
     const ctx = this.ctx;
     const c = state.craft[0];
-    // 카메라: 기체를 부드럽게 따라가고, 진행 방향으로 조금 앞을 본다
-    const lookX = c.vx * 0.18;
-    const lookY = c.vy * 0.18;
-    // 보스 단계에서는 위쪽(보스 쪽)을 더 보여 보스가 HUD 아래로 숨지 않게 한다
+    // 카메라(결정 42): 기체를 부드럽게 따라가며 진행 방향과 조준 방향을 조금 앞서 보고,
+    // 모선이 가까우면 모선 쪽으로 화면을 당겨 기체와 모선을 함께 담는다
+    const lookX = c.vx * 0.16;
+    const lookY = c.vy * 0.16;
     const b = state.boss;
-    const bossBias = b && b.alive && b.escapeLeft < 0 ? -130 : 0;
-    const tx = c.x + lookX;
-    const ty = c.y + lookY + bossBias;
+    let fx = 0;
+    let fy = 0;
+    if (b && b.alive && b.escapeLeft < 0) {
+      const dx = b.x - c.x;
+      const dy = b.y - c.y;
+      if (Math.hypot(dx, dy) < 1100) {
+        fx = Math.max(-230, Math.min(230, dx * 0.38));
+        fy = Math.max(-220, Math.min(200, dy * 0.42));
+      }
+    }
+    let ax = 0;
+    let ay = 0;
+    if (state.aimAngle !== null) {
+      ax = Math.cos(state.aimAngle) * 90;
+      ay = Math.sin(state.aimAngle) * 70;
+    }
+    const tx = c.x + lookX + fx + ax;
+    const ty = c.y + lookY + fy + ay - 40; // 위쪽 HUD 만큼 살짝 올려 본다
     if (state.tick <= 1) {
       this.camX = tx;
       this.camY = ty;
@@ -214,6 +255,8 @@ export class AirRenderer {
     const sy = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
     const ox = this.viewW / 2 - this.camX + sx;
     const oy = this.viewH / 2 - this.camY + sy;
+    this.lastOx = this.viewW / 2 - this.camX;
+    this.lastOy = this.viewH / 2 - this.camY;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
 
     this.drawGround();
@@ -230,6 +273,7 @@ export class AirRenderer {
     this.drawCraft(state, t);
     this.drawEnemyShots(state, t);
     this.drawFx();
+    this.drawLock(state);
     ctx.restore();
     this.drawClouds(1.35, 0.09, 1);
 
@@ -247,7 +291,9 @@ export class AirRenderer {
         ctx.globalAlpha = 1;
       }
     }
-    this.drawBossPointer(state, ox, oy);
+    this.drawEdgeMarkers(state, ox, oy, clock);
+    this.drawBossPointer(state, ox, oy, clock);
+    this.drawReticle(state);
     this.drawHud(state, clock);
   }
 
@@ -554,8 +600,17 @@ export class AirRenderer {
     const adv = state.launch.interceptor.hullType === 'interceptor-adv';
     // 엔진 불꽃 (뒤쪽, 깜박임)
     const back = c.heading + Math.PI;
-    const flame = 8 + Math.sin(t * 50) * 3 + Math.hypot(c.vx, c.vy) / 40;
-    ctx.fillStyle = '#ff9a3c';
+    const flame = 8 + Math.sin(t * 50) * 3 + Math.hypot(c.vx, c.vy) / 40 + (c.boosting ? 10 : 0);
+    // 회피 기동: 잔상
+    if (c.dashLeft > 0) {
+      ctx.fillStyle = 'rgba(216, 244, 255, 0.35)';
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.arc(c.x - c.vx * 0.02 * i, c.y - c.vy * 0.02 * i, c.radius * (1.1 - i * 0.15), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = c.boosting ? '#9fe8ff' : '#ff9a3c';
     ctx.beginPath();
     ctx.arc(c.x + Math.cos(back) * (16 + flame / 2), c.y + Math.sin(back) * (16 + flame / 2), 3 + flame / 5, 0, Math.PI * 2);
     ctx.fill();
@@ -574,6 +629,11 @@ export class AirRenderer {
       ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
       ctx.fill();
     }
+    // 피격 판정 중심 (탄막 회피 기준점): 작은 흰 점
+    ctx.fillStyle = '#0a0c12';
+    ctx.fillRect(c.x - 3, c.y - 3, 6, 6);
+    ctx.fillStyle = c.invuln > 0 ? '#9fe8ff' : '#ffffff';
+    ctx.fillRect(c.x - 2, c.y - 2, 4, 4);
     // 조준 보정기 사용 중: 청록 고리
     if (aimAssistActive(state)) {
       ctx.strokeStyle = 'rgba(63, 240, 210, 0.7)';
@@ -694,30 +754,112 @@ export class AirRenderer {
   }
 
   /** 보스가 화면 밖이면 가장자리에 방향 표시 */
-  private drawBossPointer(state: AirState, ox: number, oy: number): void {
-    const b = state.boss;
-    if (!b || !b.alive) return;
-    const x = b.x + ox;
-    const y = b.y + oy;
-    const m = 30;
-    if (x > m && x < this.viewW - m && y > m + 60 && y < this.viewH - m) return;
+  /** 화면 밖 위협 표시: 가까운 작은 비행체(빨강), 조준 중인 사격정(주황, 크게) */
+  private drawEdgeMarkers(state: AirState, ox: number, oy: number, clock: number): void {
+    const c = state.craft[0];
+    const list: { e: (typeof state.escorts)[number]; d: number }[] = [];
+    for (const e of state.escorts) {
+      if (!e.alive || e.kind === 'mine' || e.guarding) continue;
+      const x = e.x + ox;
+      const y = e.y + oy;
+      if (x > 0 && x < this.viewW && y > 96 && y < this.viewH) continue;
+      const d = Math.hypot(e.x - c.x, e.y - c.y);
+      if (d < 950) list.push({ e, d });
+    }
+    list.sort((a, b) => a.d - b.d);
+    for (const { e, d } of list.slice(0, 24)) {
+      const aiming = e.kind === 'gunship' && e.aimLeft > 0;
+      const blink = aiming && Math.floor(clock * 10) % 2 === 0;
+      const size = aiming ? 9 : 5 + Math.max(0, (950 - d) / 950) * 3;
+      this.edgeArrow(e.x + ox, e.y + oy, aiming ? (blink ? '#ffe27a' : '#ff9a3c') : 'rgba(255, 93, 108, 0.85)', size);
+    }
+  }
+
+  /** 화면 가장자리 화살표 (화면 안이면 그리지 않는다) */
+  private edgeArrow(x: number, y: number, color: string, size: number): boolean {
+    const m = 22;
+    // 위쪽 HUD(모선 HP 띠) 아래에 가린 것도 화면 밖으로 친다
+    if (x > m && x < this.viewW - m && y > 96 && y < this.viewH - m) return false;
     const cx = this.viewW / 2;
     const cy = this.viewH / 2;
     const a = Math.atan2(y - cy, x - cx);
-    const px = Math.max(m, Math.min(this.viewW - m, cx + Math.cos(a) * this.viewW));
-    const py = Math.max(m + 60, Math.min(this.viewH - m, cy + Math.sin(a) * this.viewH));
+    // 화면 가장자리와 만나는 점
+    const kx = Math.abs(Math.cos(a)) > 1e-6 ? (this.viewW / 2 - m) / Math.abs(Math.cos(a)) : Infinity;
+    const ky = Math.abs(Math.sin(a)) > 1e-6 ? (this.viewH / 2 - m - 30) / Math.abs(Math.sin(a)) : Infinity;
+    const k = Math.min(kx, ky);
+    const px = cx + Math.cos(a) * k;
+    const py = cy + 30 + Math.sin(a) * k;
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(a);
-    ctx.fillStyle = C.danger;
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(14, 0);
-    ctx.lineTo(-8, -9);
-    ctx.lineTo(-8, 9);
+    ctx.moveTo(size * 1.4, 0);
+    ctx.lineTo(-size, -size);
+    ctx.lineTo(-size, size);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+    return true;
+  }
+
+  /** 마우스 조준점 (수동 조준) */
+  private drawReticle(state: AirState): void {
+    if (!this.pointerActive || state.outcome) return;
+    const ctx = this.ctx;
+    const x = this.pointerX;
+    const y = this.pointerY;
+    ctx.strokeStyle = 'rgba(63, 240, 210, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, Math.PI * 2);
+    ctx.moveTo(x - 18, y);
+    ctx.lineTo(x - 6, y);
+    ctx.moveTo(x + 6, y);
+    ctx.lineTo(x + 18, y);
+    ctx.moveTo(x, y - 18);
+    ctx.lineTo(x, y - 6);
+    ctx.moveTo(x, y + 6);
+    ctx.lineTo(x, y + 18);
+    ctx.stroke();
+  }
+
+  /** 무장이 노린 대상 표시 (꺾쇠) */
+  private drawLock(state: AirState): void {
+    const l = state.lock;
+    if (!l || l.age > 0.5) return;
+    const ctx = this.ctx;
+    const r = l.boss && state.boss ? state.boss.radius + 10 : 18;
+    const a = 1 - l.age / 0.5;
+    ctx.strokeStyle = `rgba(63, 240, 210, ${0.8 * a})`;
+    ctx.lineWidth = 2;
+    const k = r * 0.45;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(l.x + sx * r, l.y + sy * (r - k));
+      ctx.lineTo(l.x + sx * r, l.y + sy * r);
+      ctx.lineTo(l.x + sx * (r - k), l.y + sy * r);
+      ctx.stroke();
+    }
+  }
+
+  private drawBossPointer(state: AirState, ox: number, oy: number, clock: number): void {
+    const b = state.boss;
+    if (!b || !b.alive) return;
+    // 출격구가 열리는 중이면 앰버로 깜박인다
+    if (b.launchOpen >= 0 && Math.floor(clock * 8) % 2 === 0) {
+      this.edgeArrow(b.x + ox, b.y + oy, '#ffd27a', 13);
+      return;
+    }
+    if (this.edgeArrow(b.x + ox, b.y + oy, C.danger, 12)) {
+      const c = state.craft[0];
+      const d = Math.round(Math.hypot(b.x - c.x, b.y - c.y));
+      const cx = this.viewW / 2;
+      const cy = this.viewH / 2;
+      const a = Math.atan2(b.y + oy - cy, b.x + ox - cx);
+      this.label(`모선 ${d}`, Math.max(60, Math.min(this.viewW - 60, cx + Math.cos(a) * (this.viewW / 2 - 70))), Math.max(100, Math.min(this.viewH - 30, cy + 30 + Math.sin(a) * (this.viewH / 2 - 80))), C.danger, 12, 'center');
+    }
   }
 
   // ─── HUD ───
@@ -775,6 +917,20 @@ export class AirRenderer {
     const ly = H - 74;
     ctx.fillStyle = C.panel;
     ctx.fillRect(lx - 8, ly - 22, 300, 84);
+    // 오른쪽 끝: 회피 기동 횟수(칸)와 부스트 게이지 (결정 42)
+    ctx.fillStyle = C.panel;
+    ctx.fillRect(lx + 296, ly - 22, 84, 84);
+    this.label('회피', lx + 304, ly - 6, C.muted, 11, 'left', UI_FONT);
+    for (let i = 0; i < c.rollMax; i++) {
+      const full = i < c.rollCharges;
+      ctx.fillStyle = full ? '#d8f4ff' : 'rgba(216,244,255,0.15)';
+      ctx.fillRect(lx + 336 + i * 14, ly - 15, 10, 10);
+    }
+    if (c.rollCharges < c.rollMax && c.rollTimer > 0) this.bar(lx + 304, ly + 0, 68, 3, 1 - c.rollTimer / rollCooldown(state), '#d8f4ff');
+    this.label('부스트', lx + 304, ly + 22, C.muted, 11, 'left', UI_FONT);
+    this.bar(lx + 304, ly + 28, 68, 7, c.boost, c.boosting ? '#9fe8ff' : c.boost >= AIR_CONTROL.boostMin ? '#5aa8ff' : C.danger);
+    this.label('Space', lx + 304, ly + 52, C.amber, 10);
+    this.label('Shift', lx + 372, ly + 52, C.amber, 10, 'right');
     this.label(`${c.name} · ${state.launch.interceptor.hullType === 'interceptor-adv' ? '상위 요격기' : '기본 요격기'}`, lx, ly - 6, C.friendly, 13, 'left', UI_FONT);
     this.label('내구', lx, ly + 14, C.muted, 12);
     const hullFrac = c.hull / c.hullMax;
@@ -796,7 +952,7 @@ export class AirRenderer {
       ctx.strokeStyle = def.kind === 'passive' ? 'rgba(138,154,156,0.5)' : ready ? C.xp : 'rgba(255,93,108,0.6)';
       ctx.lineWidth = 2;
       ctx.strokeRect(rx, ry, slotW, 46);
-      const key = m.key === 0 ? 'Space' : m.key === 1 ? 'Q' : '상시';
+      const key = m.key === 0 ? 'Q' : m.key === 1 ? 'E' : '상시';
       this.label(`[${key}]`, rx + 8, ry + 17, def.kind === 'active' ? C.amber : C.muted, 11);
       this.label(def.name, rx + 8, ry + 36, C.text, 12, 'left', UI_FONT);
       if (def.kind === 'active') {
@@ -818,9 +974,16 @@ export class AirRenderer {
       this.label(this.bannerText, W / 2, by, this.bannerColor, 18, 'center', UI_FONT);
       ctx.globalAlpha = 1;
     }
-    // 철수 안내
+    // 철수 안내, 출격 직후 조작 안내 (10초)
     if (c.alive && c.hull <= c.hullMax * AIR_RUN.hullWarningFrac && !state.outcome) {
       this.label('철수: Esc 길게', W / 2, H - 20, C.amber, 13, 'center', UI_FONT);
+    } else if (state.time < 10 && !state.outcome) {
+      ctx.globalAlpha = Math.min(1, (10 - state.time) / 2);
+      ctx.fillStyle = 'rgba(4, 7, 9, 0.72)';
+      ctx.fillRect(W / 2 - 330, H - 160, 660, 50);
+      this.label('이동 WASD·방향키 · 회피 Space·우클릭 · 부스트 Shift', W / 2, H - 140, C.text, 13, 'center', UI_FONT);
+      this.label('무장은 자동 사격 · 마우스로 조준(좌클릭 유지 = 조준 고정) · 모듈 Q/E · 일시정지 Esc', W / 2, H - 120, C.muted, 12, 'center', UI_FONT);
+      ctx.globalAlpha = 1;
     }
   }
 }
