@@ -140,6 +140,9 @@ function snap(v: number): number {
   return Math.round(v / PX) * PX;
 }
 
+/** 월드 좌표(카메라 변환 적용됨)로 그리는 표시 층. at = 시뮬레이션 시간(초) */
+export type WorldLayer = (ctx: CanvasRenderingContext2D, state: RunState, at: number) => void;
+
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private rings: Ring[] = [];
@@ -169,6 +172,8 @@ export class Renderer {
   private squad: SoldierDrawState[] | null = null;
   /** 처치 전리품 드롭 (지상 작전, 결정 27) */
   private lootDrops: readonly LootDropView[] | null = null;
+  /** 다른 표시 모듈이 월드 좌표로 그리는 층 (수송기·투척 조준·장전 외침, presentation/tactical) */
+  private worldLayers: { under: WorldLayer[]; over: WorldLayer[] } = { under: [], over: [] };
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -267,6 +272,19 @@ export class Renderer {
     x.fillRect(0, 0, c.width, c.height);
     this.goldSheets.set(g, c);
     return c;
+  }
+
+  /** 월드 좌표 층 등록: under = 작전 목표 바닥 표시 위, over = 모든 월드 표시 위 */
+  addWorldLayer(where: 'under' | 'over', layer: WorldLayer): void {
+    this.worldLayers[where].push(layer);
+  }
+
+  /** 화면(클라이언트) 좌표 → 월드 좌표 (카메라 = 분대 중심, 흔들림 제외). 마우스 조준용 */
+  screenToWorld(clientX: number, clientY: number, state: RunState): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const px = ((clientX - rect.left) / Math.max(1, rect.width)) * this.canvas.width;
+    const py = ((clientY - rect.top) / Math.max(1, rect.height)) * this.canvas.height;
+    return { x: state.player.x + (px - this.canvas.width / 2) / this.scale, y: state.player.y + (py - this.canvas.height / 2) / this.scale };
   }
 
   resize(viewW: number, viewH: number): void {
@@ -469,6 +487,7 @@ export class Renderer {
       if (this.squad) drawSquadGround(ctx, this.squad);
       if (this.lootDrops && this.lootDrops.length > 0) drawLootDrops(ctx, this.spritesEnabled ? this.sprites : null, this.lootDrops, at);
       drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
+      for (const layer of this.worldLayers.under) layer(ctx, state, at);
       const inView = (x: number, y: number, m: number): boolean => this.inView(state, x, y, m);
       drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
       this.drawGems(state, at);
@@ -488,6 +507,7 @@ export class Renderer {
       this.drawSparks();
       if (this.squad) drawSquadOverlay(ctx, this.squad, at);
       this.drawTexts();
+      for (const layer of this.worldLayers.over) layer(ctx, state, at);
     }
     ctx.restore();
 

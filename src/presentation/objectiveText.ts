@@ -21,9 +21,9 @@ export function dropshipLine(state: RunState): string | null {
   if (!ship) return null;
   switch (ship.phase) {
     case 'inbound':
-      return `착륙 지점으로 이동 · 수송기 도착 ${formatClock(Math.ceil(dropshipEta(state)))}`;
+      return `착륙 지점으로 · 수송기 도착 ${formatClock(Math.ceil(dropshipEta(state)))}`;
     case 'landed':
-      return `탑승! 착륙 지점 안으로 · 이륙까지 ${Math.ceil(dropshipWaitLeft(state))}초`;
+      return `탑승! 이륙까지 ${Math.ceil(dropshipWaitLeft(state))}초`;
     default:
       return '수송기 이륙';
   }
@@ -33,7 +33,7 @@ export function objectiveLine(state: RunState): ObjectiveLine {
   const o = state.objective;
   const ship = dropshipLine(state);
   // 철수(탈출 요청) 중이면 목표보다 철수 안내가 먼저다
-  if (state.dropship?.cause === 'abort' && ship) return { text: `철수: ${ship} (작전 실패, 탄 대원만 귀환)`, progress: null };
+  if (state.dropship?.cause === 'abort' && ship) return { text: `철수: ${ship} (작전 실패)`, progress: null };
   if (state.dropship?.cause === 'timeout' && ship) return { text: `시간 초과: ${ship}`, progress: null };
   if (state.extraction?.cause === 'abort') return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
   switch (o.kind) {

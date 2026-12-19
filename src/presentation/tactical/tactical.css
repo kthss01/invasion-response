@@ -1,0 +1,321 @@
+/* 지상 작전 전술 조작 (분대 설계 12.4): 화면 아래 아이템 바·탈출 요청 버튼·투척 안내·무전 줄.
+   상단 분대 초상화 HUD(squadBar)와 겹치지 않게 화면 아래쪽만 쓴다. 바가 보이는 동안 보스 체력 막대와
+   무전 상자를 바 위로 올린다 — 다른 화면 요소의 위치는 여기서만 덮어쓴다. */
+.tac-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  max-width: calc(100vw - 260px);
+  pointer-events: auto;
+  z-index: 3;
+  font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  text-shadow: 0 1px 0 #000;
+}
+
+.tac-bar.hidden,
+.tac-chatter.hidden,
+.tac-hint.hidden,
+.tac-toast.hidden {
+  display: none;
+}
+
+body:has(.tac-bar:not(.hidden)) .boss-bar {
+  bottom: 92px;
+}
+
+body:has(.tac-bar:not(.hidden)) .op-radio {
+  bottom: 96px;
+}
+
+.tac-members {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tac-member {
+  display: flex;
+  gap: 4px;
+  padding: 3px 5px 3px 3px;
+  background: rgba(14, 20, 18, 0.88);
+  border: 2px solid #0a0d0f;
+  outline: 1px solid #3c5a48;
+  border-radius: 4px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+
+.tac-member[data-life='downed'],
+.tac-member[data-life='carried'] {
+  outline-color: #a33b3b;
+}
+
+.tac-member[data-life='dead'],
+.tac-member[data-life='extracted'] {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.tac-por {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  align-self: center;
+  background: #1d2a24;
+  border: 2px solid #0a0d0f;
+  overflow: hidden;
+}
+
+.tac-por canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.tac-hot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: 12px;
+  padding: 0 2px;
+  font: 800 10px/12px var(--mono, monospace);
+  color: #0b0f12;
+  background: #ffd166;
+  text-shadow: none;
+}
+
+.tac-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tac-name {
+  max-width: 92px;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  color: #cfe3d6;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tac-slots {
+  display: flex;
+  gap: 3px;
+}
+
+.tac-slot {
+  position: relative;
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(#2b3a33, #1b2520);
+  border: 2px solid #0a0d0f;
+  outline: 1px solid #5f8f6e;
+  border-radius: 3px;
+  cursor: pointer;
+  color: #eef6f0;
+}
+
+.tac-slot canvas {
+  image-rendering: pixelated;
+}
+
+.tac-slot:hover {
+  outline-color: #ffd166;
+}
+
+.tac-slot.none {
+  color: #5d6b63;
+  font-size: 13px;
+  cursor: default;
+  outline: 1px dashed #3a4a42;
+  background: rgba(20, 28, 24, 0.6);
+}
+
+.tac-slot.blocked {
+  filter: grayscale(0.85) brightness(0.55);
+}
+
+.tac-slot.in-use {
+  outline: 2px solid #7dffa0;
+}
+
+.tac-slot.aiming {
+  outline: 2px solid #ffd166;
+  animation: tac-aim 0.8s ease-in-out infinite alternate;
+}
+
+.tac-slot.deny {
+  animation: tac-deny 0.35s ease;
+}
+
+.tac-uses {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font: 800 11px/12px var(--mono, monospace);
+  color: #fff;
+  text-shadow:
+    1px 1px 0 #000,
+    -1px -1px 0 #000;
+}
+
+.tac-slot.empty .tac-uses {
+  color: #ff7b7b;
+}
+
+.tac-key {
+  position: absolute;
+  left: 1px;
+  top: 0;
+  font: 700 9px/10px var(--mono, monospace);
+  color: #ffd166;
+}
+
+.tac-extract {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 104px;
+  padding: 4px 10px;
+  font-weight: 800;
+  font-size: 12px;
+  color: #ffe6e6;
+  background: linear-gradient(#7a2626, #4a1414);
+  border: 2px solid #0a0d0f;
+  outline: 1px solid #c75454;
+  border-radius: 4px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.tac-extract kbd {
+  font: 700 10px var(--mono, monospace);
+  padding: 0 4px;
+  color: #0b0f12;
+  background: #ffd166;
+  border-radius: 2px;
+}
+
+.tac-extract[data-mode='confirm'] {
+  background: linear-gradient(#c2521c, #7a2c0a);
+  outline-color: #ffd166;
+  animation: tac-aim 0.5s ease-in-out infinite alternate;
+}
+
+.tac-extract[data-mode='called'] {
+  cursor: default;
+  color: #d9ffe3;
+  background: linear-gradient(#2f5a3c, #1a3322);
+  outline-color: #6cf08a;
+}
+
+.tac-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffe9b0;
+  background: rgba(30, 22, 6, 0.88);
+  border: 1px solid #ffd166;
+  border-radius: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.tac-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 124px;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffd2d2;
+  background: rgba(40, 8, 8, 0.88);
+  border: 1px solid #ff7b7b;
+  border-radius: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+/* 장전 외침 무전 줄 (12.2): 오른쪽 아래, 일시정지 버튼 위 */
+.tac-chatter {
+  position: absolute;
+  right: 12px;
+  bottom: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+  font-family: 'Pretendard', 'Malgun Gothic', system-ui, sans-serif;
+}
+
+.tac-chat {
+  padding: 2px 8px;
+  font-size: 12px;
+  background: rgba(10, 22, 16, 0.78);
+  border-left: 3px solid var(--good, #6cf08a);
+  border-radius: 3px;
+  animation: tac-chat-in 0.18s ease-out;
+}
+
+.tac-chat-name {
+  margin-right: 6px;
+  color: #8fd3a6;
+  font-weight: 700;
+}
+
+.tac-chat-text {
+  color: #f0f6f2;
+}
+
+@keyframes tac-aim {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.35);
+  }
+}
+
+@keyframes tac-deny {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes tac-chat-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

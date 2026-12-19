@@ -1,0 +1,484 @@
+// 지상 작전 전술 조작 (분대 설계 12.1·12.2·12.4): 화면 아래 아이템 바, 투척 조준, 탈출 요청 버튼,
+// 수송기 연출, 장전 외침을 한데 묶는다. 앱은 명령 큐 함수만 넘기고, 키·클릭은 여기서 명령(RunCommand)으로 바꾼다.
+// 시뮬레이션은 명령을 다음 틱에 적용하므로(commands.ts) 조작이 결정성을 깨지 않는다.
+import './tactical.css';
+import type { RunCommand } from '../../simulation/commands';
+import { itemBlockReason, itemSlots } from '../../simulation/items';
+import type { GameEvent, RunState, Soldier } from '../../simulation/state';
+import { dropshipEta } from '../../simulation/dropship';
+import type { Renderer } from '../renderer';
+import { activeSpriteBank, soldierPortrait } from '../sprites';
+import { DropshipView } from './dropshipView';
+import { itemIcon } from './itemIcons';
+import { hotkeySlot, itemBarModel, reasonText, type ItemBarMember } from './itemBarModel';
+import { ReloadShouts } from './reloadShout';
+
+export interface TacticalCallbacks {
+  /** 명령을 시뮬레이션 큐에 넣는다 */
+  queue(cmd: RunCommand): void;
+}
+
+/** 탈출 요청 확인 대기 시간(초, 실제 시간) */
+const CONFIRM_SECONDS = 3;
+/** 실패 알림 표시 시간(초) */
+const TOAST_SECONDS = 1.6;
+
+interface SlotView {
+  root: HTMLButtonElement;
+  uses: HTMLElement;
+  key: HTMLElement;
+  sig: string;
+}
+
+interface MemberView {
+  root: HTMLDivElement;
+  portrait: HTMLElement;
+  portraitReady: boolean;
+  slots: SlotView[];
+  sig: string;
+}
+
+interface Aim {
+  soldierId: string;
+  index: number;
+  slot: number;
+  itemId: string;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+export class TacticalControls {
+  readonly dropship = new DropshipView();
+  readonly shouts = new ReloadShouts();
+  private root: HTMLDivElement;
+  private members: HTMLDivElement;
+  private extractBtn: HTMLButtonElement;
+  private extractLabel: HTMLElement;
+  private hint: HTMLDivElement;
+  private toast: HTMLDivElement;
+  private chatter: HTMLDivElement;
+  private views: MemberView[] = [];
+  private squadSig = '';
+  private aim: Aim | null = null;
+  /** 마지막 마우스 위치 (클라이언트 좌표) */
+  private mouse: { x: number; y: number } | null = null;
+  private confirmLeft = 0;
+  private toastLeft = 0;
+  private chatterSig = '';
+  private state: RunState | null = null;
+  private visible = false;
+
+  constructor(
+    uiRoot: HTMLElement,
+    canvas: HTMLCanvasElement,
+    private renderer: Renderer,
+    private cb: TacticalCallbacks,
+  ) {
+    this.root = el('div', 'tac-bar hidden');
+    this.members = el('div', 'tac-members');
+    this.extractBtn = el('button', 'tac-extract');
+    this.extractBtn.type = 'button';
+    this.extractBtn.tabIndex = -1;
+    this.extractLabel = el('span', 'tac-extract-label', '탈출 요청');
+    this.extractBtn.append(this.extractLabel, el('kbd', undefined, 'X'));
+    this.extractBtn.addEventListener('click', () => this.pressExtract());
+    this.root.append(this.members, this.extractBtn);
+    this.hint = el('div', 'tac-hint hidden');
+    this.toast = el('div', 'tac-toast hidden');
+    this.chatter = el('div', 'tac-chatter');
+    uiRoot.append(this.root, this.hint, this.toast, this.chatter);
+
+    // 투척 조준: 캔버스 클릭으로 지점 지정, 우클릭 취소
+    canvas.addEventListener('pointermove', (e) => (this.mouse = { x: e.clientX, y: e.clientY }));
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!this.aim || !this.state) return;
+      e.preventDefault();
+      if (e.button === 2) this.cancelAim();
+      else if (e.button === 0) this.throwAt(this.renderer.screenToWorld(e.clientX, e.clientY, this.state));
+    });
+    canvas.addEventListener('contextmenu', (e) => {
+      if (this.aim) e.preventDefault();
+    });
+
+    renderer.addWorldLayer('under', (ctx, state, at) => this.dropship.drawUnder(ctx, state, at));
+    renderer.addWorldLayer('over', (ctx, state, at) => {
+      this.dropship.drawOver(ctx, state, at);
+      this.drawMedkitLinks(ctx, state, at);
+      this.drawAim(ctx, state);
+      this.shouts.draw(ctx, state, at);
+    });
+  }
+
+  /** 새 런 시작 */
+  reset(state: RunState): void {
+    this.state = state;
+    this.dropship.reset();
+    this.shouts.reset(state.seed);
+    this.aim = null;
+    this.confirmLeft = 0;
+    this.toastLeft = 0;
+    this.squadSig = '';
+    this.chatterSig = '';
+    this.hint.classList.add('hidden');
+    this.toast.classList.add('hidden');
+    this.chatter.replaceChildren();
+  }
+
+  setVisible(on: boolean): void {
+    if (this.visible === on) return;
+    this.visible = on;
+    this.root.classList.toggle('hidden', !on);
+    this.chatter.classList.toggle('hidden', !on);
+    if (!on) {
+      this.cancelAim();
+      this.confirmLeft = 0;
+      this.toast.classList.add('hidden');
+    }
+  }
+
+  /** 일시정지 등으로 조작이 멈출 때: 조준과 확인 대기를 푼다 (일시정지 중 조준 유지는 후속 판단, 12.4) */
+  suspend(): void {
+    this.cancelAim();
+    this.confirmLeft = 0;
+  }
+
+  get aiming(): boolean {
+    return this.aim !== null;
+  }
+
+  // ---------- 입력 ----------
+
+  /** 작전 중 키 입력. 처리했으면 true */
+  handleKey(code: string, shift: boolean): boolean {
+    const state = this.state;
+    if (!state || state.outcome || !this.visible) return false;
+    if (code === 'Escape' && this.aim) {
+      this.cancelAim();
+      return true;
+    }
+    if (code === 'KeyX') {
+      this.pressExtract();
+      return true;
+    }
+    if ((code === 'Enter' || code === 'NumpadEnter') && this.confirmLeft > 0) {
+      this.pressExtract();
+      return true;
+    }
+    const hk = hotkeySlot(code, shift);
+    if (hk) {
+      this.pressSlot(hk.index, hk.slot, true);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 칸 누름 (클릭·단축키 공통): 투척형은 조준 시작, 그 밖은 바로 사용.
+   * 조준 중 같은 칸을 다시 누르면 — 단축키면 자동 투척(적이 가장 밀집한 곳), 클릭이면 취소 (12.4)
+   */
+  pressSlot(index: number, slot: number, viaKey = false): void {
+    const state = this.state;
+    if (!state || state.outcome) return;
+    const s = state.squad[index];
+    if (!s) return;
+    const it = itemSlots(s)[slot];
+    if (!it) {
+      this.showToast(`${s.name}: 소형 장비 없음`, index, slot);
+      return;
+    }
+    if (this.aim && this.aim.index === index && this.aim.slot === slot) {
+      if (!viaKey) {
+        this.cancelAim();
+        return;
+      }
+      // 단축키 두 번 = 주변에서 적이 가장 밀집한 곳에 자동 투척
+      const reason = itemBlockReason(state, s, slot, true);
+      this.aim = null;
+      this.hint.classList.add('hidden');
+      if (reason) this.showToast(`${s.name}: ${reasonText(reason, it.kind)}`, index, slot);
+      else this.cb.queue({ type: 'useItem', soldier: s.id, slot, target: null });
+      return;
+    }
+    const reason = itemBlockReason(state, s, slot, false);
+    if (reason) {
+      this.showToast(`${s.name}: ${reasonText(reason, it.kind)}`, index, slot);
+      return;
+    }
+    if (it.kind === 'throw') {
+      this.aim = { soldierId: s.id, index, slot, itemId: it.itemId };
+      this.hint.textContent = `${s.name} · ${it.itemId === 'stealth_smoke' ? '연막' : '투척'} 지점을 클릭 — 같은 단축키를 다시 누르면 자동 투척 · 우클릭/Esc/칸 다시 클릭 취소`;
+      this.hint.classList.remove('hidden');
+      return;
+    }
+    this.cancelAim();
+    this.cb.queue({ type: 'useItem', soldier: s.id, slot, target: null });
+  }
+
+  private throwAt(at: { x: number; y: number }): void {
+    const a = this.aim;
+    if (!a) return;
+    this.cb.queue({ type: 'useItem', soldier: a.soldierId, slot: a.slot, target: at });
+    this.cancelAim();
+  }
+
+  private cancelAim(): void {
+    this.aim = null;
+    this.hint.classList.add('hidden');
+  }
+
+  /** 탈출 요청: 한 번 누르면 확인 대기, 다시 누르면(또는 Enter) 요청. 취소할 수 없다 */
+  private pressExtract(): void {
+    const state = this.state;
+    if (!state || state.outcome || state.dropship || state.abortRequested) return;
+    if (this.confirmLeft > 0) {
+      this.confirmLeft = 0;
+      this.cb.queue({ type: 'requestExtraction' });
+      return;
+    }
+    this.confirmLeft = CONFIRM_SECONDS;
+  }
+
+  private showToast(text: string, index = -1, slot = -1): void {
+    this.toast.textContent = text;
+    this.toast.classList.remove('hidden');
+    this.toastLeft = TOAST_SECONDS;
+    const v = this.views[index]?.slots[slot];
+    if (v) {
+      v.root.classList.remove('deny');
+      void v.root.offsetWidth; // 애니메이션 다시 시작
+      v.root.classList.add('deny');
+    }
+  }
+
+  // ---------- 이벤트·갱신 ----------
+
+  /** 시뮬레이션 이벤트 (afterSteps 에서 매 프레임) */
+  handleEvents(events: readonly GameEvent[], state: RunState): void {
+    const at = state.time;
+    this.dropship.handleEvents(events, at);
+    this.shouts.handleEvents(events, state, at);
+    for (const ev of events) {
+      if (ev.type !== 'itemFailed') continue;
+      const s = state.squad[ev.index];
+      const it = s ? itemSlots(s)[ev.slot] : undefined;
+      if (s && it) this.showToast(`${s.name}: ${reasonText(ev.reason, it.kind)}`, ev.index, ev.slot);
+    }
+  }
+
+  /** 매 프레임 DOM 갱신 (real = 실제 경과 초) */
+  update(state: RunState, real: number): void {
+    this.state = state;
+    if (this.confirmLeft > 0) this.confirmLeft = Math.max(0, this.confirmLeft - real);
+    if (this.toastLeft > 0) {
+      this.toastLeft -= real;
+      if (this.toastLeft <= 0) this.toast.classList.add('hidden');
+    }
+    if (this.aim) {
+      const s = state.squad[this.aim.index];
+      if (!s || itemBlockReason(state, s, this.aim.slot, false)) this.cancelAim();
+    }
+    this.renderBar(itemBarModel(state));
+    this.renderExtract(state);
+    this.renderChatter(state);
+  }
+
+  private renderBar(model: ItemBarMember[]): void {
+    const squadSig = model.map((m) => `${m.id}:${m.slots.map((x) => x.itemId).join(',')}`).join('|');
+    if (squadSig !== this.squadSig) {
+      this.squadSig = squadSig;
+      this.views = model.map((m) => this.buildMember(m));
+      this.members.replaceChildren(...this.views.map((v) => v.root));
+    }
+    model.forEach((m, i) => {
+      const v = this.views[i];
+      const sig = `${m.life}`;
+      if (sig !== v.sig) {
+        v.sig = sig;
+        v.root.dataset.life = m.life;
+      }
+      if (!v.portraitReady && activeSpriteBank()?.soldiers) {
+        v.portraitReady = true;
+        v.portrait.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier));
+      }
+      m.slots.forEach((x, j) => {
+        const sv = v.slots[j];
+        const aiming = this.aim !== null && this.aim.index === m.index && this.aim.slot === x.slot;
+        const ssig = `${x.uses}|${x.usable}|${x.reason}|${x.inUse}|${aiming}`;
+        if (ssig === sv.sig) return;
+        sv.sig = ssig;
+        sv.uses.textContent = String(x.uses);
+        sv.root.classList.toggle('blocked', !x.usable);
+        sv.root.classList.toggle('empty', x.uses <= 0);
+        sv.root.classList.toggle('in-use', x.inUse);
+        sv.root.classList.toggle('aiming', aiming);
+        const lines = [`${x.name} (남은 ${x.uses}회)`, x.description];
+        if (x.reason) lines.push(`사용 불가: ${x.reason}`);
+        else if (x.kind === 'throw') lines.push('누르고 지점 클릭 · 두 번 누르면 자동 투척');
+        if (x.key) lines.push(`단축키 ${x.key.replace('⇧', 'Shift+')}`);
+        sv.root.title = lines.join('\n');
+        sv.root.setAttribute('aria-label', lines.join(' · '));
+      });
+    });
+  }
+
+  private buildMember(m: ItemBarMember): MemberView {
+    const root = el('div', 'tac-member');
+    root.dataset.life = m.life;
+    const portrait = el('div', 'tac-por');
+    portrait.append(soldierPortrait(m.classId, m.tier));
+    if (m.hotkey) portrait.append(el('span', 'tac-hot', String(m.hotkey)));
+    const name = el('div', 'tac-name', m.name);
+    const slotsBox = el('div', 'tac-slots');
+    const slots: SlotView[] = [];
+    if (m.slots.length === 0) slotsBox.append(el('div', 'tac-slot none', '—'));
+    for (const x of m.slots) {
+      const b = el('button', 'tac-slot');
+      b.type = 'button';
+      b.tabIndex = -1;
+      b.dataset.item = x.itemId;
+      const uses = el('b', 'tac-uses', String(x.uses));
+      const key = el('span', 'tac-key', x.key);
+      b.append(itemIcon(x.itemId, 2), uses, key);
+      b.addEventListener('click', () => this.pressSlot(m.index, x.slot));
+      b.addEventListener('animationend', () => b.classList.remove('deny'));
+      slotsBox.append(b);
+      slots.push({ root: b, uses, key, sig: '' });
+    }
+    root.append(portrait, el('div', 'tac-side'));
+    (root.lastChild as HTMLElement).append(name, slotsBox);
+    return { root, portrait, portraitReady: !!activeSpriteBank()?.soldiers, slots, sig: '' };
+  }
+
+  private renderExtract(state: RunState): void {
+    const ship = state.dropship;
+    let label = '탈출 요청';
+    let mode = 'ready';
+    if (ship) {
+      mode = 'called';
+      label = ship.phase === 'inbound' ? `수송기 ${Math.ceil(dropshipEta(state))}초` : ship.phase === 'landed' ? '탑승 중' : '이륙';
+    } else if (this.confirmLeft > 0) {
+      mode = 'confirm';
+      label = '탈출 확인: X 다시';
+    }
+    if (this.extractLabel.textContent !== label) this.extractLabel.textContent = label;
+    if (this.extractBtn.dataset.mode !== mode) {
+      this.extractBtn.dataset.mode = mode;
+      this.extractBtn.disabled = mode === 'called';
+      this.extractBtn.title =
+        mode === 'called'
+          ? '수송기가 오고 있다. 요청은 취소할 수 없다.'
+          : '탈출 요청: 수송기가 30초 뒤 착륙 지점에 온다. 목표 전이면 철수(작전 실패, 확보 전리품만). 한 번 더 눌러 확인.';
+    }
+  }
+
+  private renderChatter(state: RunState): void {
+    const lines = this.shouts.chatterLines(state.time);
+    const sig = lines.map((l) => `${l.born}`).join('|');
+    if (sig === this.chatterSig) return;
+    this.chatterSig = sig;
+    this.chatter.replaceChildren(
+      ...lines.map((l) => {
+        const row = el('div', 'tac-chat');
+        row.append(el('span', 'tac-chat-name', l.name), el('span', 'tac-chat-text', l.text));
+        return row;
+      }),
+    );
+  }
+
+  // ---------- 월드 표시 ----------
+
+  /** 투척 조준: 사거리 원, 조준점(사거리로 당김), 폭발 반경 */
+  private drawAim(ctx: CanvasRenderingContext2D, state: RunState): void {
+    const a = this.aim;
+    if (!a || !this.mouse) return;
+    const s: Soldier | undefined = state.squad[a.index];
+    if (!s || s.state !== 'active') return;
+    const g = state.balance.grenade;
+    const range = g.range;
+    const w = this.renderer.screenToWorld(this.mouse.x, this.mouse.y, state);
+    let tx = w.x;
+    let ty = w.y;
+    const d = Math.hypot(tx - s.x, ty - s.y);
+    if (d > range) {
+      tx = s.x + ((tx - s.x) / d) * range;
+      ty = s.y + ((ty - s.y) / d) * range;
+    }
+    const blast =
+      a.itemId === 'stealth_smoke'
+        ? state.balance.items.smokeRadius
+        : g.radius * (a.itemId === 'alien_grenade' ? state.balance.items.alienGrenadeRadiusMul : 1);
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.7)';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, range, 0, Math.PI * 2);
+    ctx.stroke();
+    // 궤적
+    ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.quadraticCurveTo((s.x + tx) / 2, (s.y + ty) / 2 - 40, tx, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = a.itemId === 'stealth_smoke' ? 'rgba(180, 200, 210, 0.16)' : 'rgba(255, 120, 60, 0.16)';
+    ctx.strokeStyle = a.itemId === 'stealth_smoke' ? '#c8d6de' : '#ff8a4c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(tx, ty, blast, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 십자 조준점
+    ctx.strokeStyle = '#11161a';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(tx - 10, ty);
+    ctx.lineTo(tx + 10, ty);
+    ctx.moveTo(tx, ty - 10);
+    ctx.lineTo(tx, ty + 10);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** 구급 키트: 달려가는 대원 → 대상 점선, 처치 중 진행 고리 */
+  private drawMedkitLinks(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
+    for (const s of state.squad) {
+      const a = s.itemAction;
+      if (!a || s.state !== 'active') continue;
+      const t = state.squad[a.target];
+      if (!t) continue;
+      ctx.save();
+      if (a.phase === 'move') {
+        ctx.setLineDash([6, 5]);
+        ctx.lineDashOffset = -at * 30;
+        ctx.strokeStyle = 'rgba(120, 255, 160, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(t.x, t.y);
+        ctx.stroke();
+      } else {
+        const total = state.balance.items.medkitBusy;
+        const k = 1 - a.left / total;
+        ctx.strokeStyle = '#11161a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+        ctx.stroke();
+        ctx.strokeStyle = '#7dffa0';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+}

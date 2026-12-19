@@ -56,6 +56,20 @@ export function installDebugHooks(app: App): void {
     abort(): void {
       app.requestAbort();
     },
+    /** 적 하나를 (x, y)에 만든다 (움직이지 않고 잘 죽지 않음, 화면 검증용) */
+    spawnEnemy(kind: EnemyKind, x: number, y: number): boolean {
+      const s = app.state;
+      if (!s) return false;
+      const e = createEnemy(s, kind, x, y);
+      e.speed = 0;
+      e.hp = e.maxHp = 1e6;
+      return true;
+    },
+    /** 전술 조작 상태 (장전 말풍선 수, 조준 중 여부) */
+    tacticalInfo() {
+      const s = app.state;
+      return { bubbles: s ? app.tactical.shouts.active(s.time).length : 0, aiming: app.tactical.aiming };
+    },
     /** 오고 있는 수송기를 다음 틱에 착륙시킨다 (검증용, 12.1). 수송기가 없거나 이미 내렸으면 false */
     hurryDropship(): boolean {
       const s = app.state;

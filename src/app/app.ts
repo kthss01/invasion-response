@@ -3,7 +3,8 @@ import { crowdFamilyForChapter } from '../content/visuals';
 import { squadDrawStates } from './squadDraw';
 import { lootDrawStates, lootHud } from './lootDraw';
 import type { LootDropView, LootHudView } from '../presentation/lootView';
-import { requestAbort } from '../simulation/objectives';
+import { queueCommand } from '../simulation/commands';
+import { TacticalControls } from '../presentation/tactical/tacticalControls';
 import type { SoldierDrawState } from '../presentation/squadView';
 import { audio } from '../audio';
 import { BALANCE } from '../content/balance';
@@ -75,6 +76,8 @@ export class App {
   /** 검증 훅에서 스프라이트 상태를 확인할 수 있도록 읽기 전용 공개 */
   readonly renderer: Renderer;
   private ui: Ui;
+  /** 화면 아래 아이템 바·투척 조준·탈출 요청·수송기 연출·장전 외침 (분대 설계 12.1·12.2·12.4) */
+  readonly tactical: TacticalControls;
   private input: Input;
   private accumulator = 0;
   /** 첫 조우 감속이 남은 실제 시간(초) */
@@ -123,7 +126,13 @@ export class App {
         this.campaign.show(null);
       },
     });
-    this.input.onAction((code) => this.handleKey(code));
+    // 전술 조작은 명령 큐로만 시뮬레이션에 들어간다 (다음 틱에 적용, 결정성 유지)
+    this.tactical = new TacticalControls(uiRoot, canvas, this.renderer, {
+      queue: (cmd) => {
+        if (this.state && this.mode === 'run') queueCommand(this.state, cmd);
+      },
+    });
+    this.input.onAction((code, e) => this.handleKey(code, e));
 
     const onResize = () => this.renderer.resize(BALANCE.world.viewWidth, BALANCE.world.viewHeight);
     window.addEventListener('resize', onResize);
@@ -180,6 +189,7 @@ export class App {
     this.campaign.hideRadio();
     this.ui.setHudVisible(true);
     this.campaign.setHudVisible(true);
+    this.tactical.reset(state);
     this.ui.updateHud(this.state);
     this.campaign.updateHud(this.state);
   }
@@ -252,6 +262,7 @@ export class App {
     if (this.state.phase !== 'playing') return;
     this.mode = 'paused';
     this.input.clear();
+    this.tactical.suspend();
     this.ui.setPauseCampaign(this.flowRun);
     this.ui.show('pause');
   }
@@ -319,15 +330,15 @@ export class App {
     this.pause();
   }
 
-  /** 철수 요청 (작전 실패로 끝나지만 대원은 살린다). 일시정지 중이면 재개한다. */
+  /** 탈출(철수) 요청: 수송기 호출 명령을 큐에 넣는다 (다음 틱 적용). 일시정지 중이면 재개한다. */
   requestAbort(): void {
     if (!this.state || this.state.outcome) return;
-    requestAbort(this.state);
+    queueCommand(this.state, { type: 'requestExtraction' });
     if (this.mode === 'paused') this.resume();
   }
 
   /** 화면별 단축키. 처리했으면 true. */
-  private handleKey(code: string): boolean {
+  private handleKey(code: string, e?: KeyboardEvent): boolean {
     const isPauseKey = code === 'Escape' || code === 'KeyP';
     switch (this.mode) {
       case 'base':
@@ -394,6 +405,8 @@ export class App {
           }
           return false;
         }
+        // 아이템 바 단축키(1~6, Shift+1~6), 탈출 요청(X), 조준 취소(Esc) — 조준 중 Esc 는 일시정지보다 먼저
+        if (this.tactical.handleKey(code, e?.shiftKey ?? false)) return true;
         if (isPauseKey) {
           this.pause();
           return true;
@@ -450,6 +463,8 @@ export class App {
       this.renderer.updateEffects(real);
     }
 
+    // 아이템 바: 작전 중(일시정지 포함)에만 보인다
+    this.tactical.setVisible((this.mode === 'run' || this.mode === 'paused') && this.state !== null && this.state.phase !== 'ended');
     const r0 = m ? performance.now() : 0;
     // 분대 표시 상태를 매 프레임 넘긴다 (런이 없으면 그리지 않음)
     this.renderer.setSquad(this.state ? (this.squadPreview ?? squadDrawStates(this.state)) : null);
@@ -468,6 +483,7 @@ export class App {
     }
     this.renderer.handleEvents(state.events);
     this.campaign.handleEvents(state.events);
+    this.tactical.handleEvents(state.events, state);
     // 첫 조우 (03 4.2, 작업 C): 무전 한 줄 + 0.5초 감속 + 캠페인 "조우함" 기록
     const sights = this.renderer.takeFirstSights();
     if (sights.length > 0) {
@@ -483,6 +499,7 @@ export class App {
       this.campaign.updateRadio(real);
     }
     this.ui.updateBanner(real);
+    this.tactical.update(state, real);
     this.ui.updateHud(state);
     this.campaign.updateHud(state);
     this.syncPhase(state);

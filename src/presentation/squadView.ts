@@ -332,7 +332,7 @@ function drawAmmo(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   }
 }
 
-/** 장전 중: 머리 위 원형 진행(픽셀 칸 12개) + 장전 시작 직후 "장전!" 말풍선 */
+/** 장전 중: 머리 위 원형 진행(픽셀 칸 12개) */
 function drawReload(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   if (s.reload === null || s.reload === undefined) return;
   const n = 12;
@@ -350,22 +350,7 @@ function drawReload(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
     ctx.fillStyle = i < on ? '#7fd4ff' : '#2a3a42';
     ctx.fillRect(px - PX / 2, py - PX / 2, PX, PX);
   }
-  if (s.reload < 0.35) {
-    const bx = cx + 14;
-    const by = cy - 14;
-    ctx.font = `bold 10px ${FONT}`;
-    const tw = ctx.measureText('장전!').width;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(snap(bx - tw / 2 - 5), snap(by - 8), snap(tw + 10), 16);
-    ctx.fillStyle = '#e4ebe6';
-    ctx.fillRect(snap(bx - tw / 2 - 3), snap(by - 6), snap(tw + 6), 12);
-    // 말풍선 꼬리
-    ctx.fillRect(snap(bx - tw / 2), snap(by + 6), PX * 2, PX * 2);
-    ctx.fillStyle = '#0b0f12';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('장전!', bx, by + 1);
-  }
+  // 장전 외침 말풍선은 무기별 문구·반복 제한이 있는 tactical/reloadShout.ts 가 그린다 (분대 설계 12.2)
 }
 
 function drawHpBar(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
