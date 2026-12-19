@@ -184,6 +184,7 @@ describe('병과 무기와 조준', () => {
     s.squad[0].kitTimer = 1e9; // 로켓은 쏘지 않는다
     const e = addEnemy(s, 'brute', 200, 0);
     e.hp = e.maxHp = 1e9;
+    s.squad[0].stillTime = 10; // 멈춰 선 상태(거치)에서 비교한다 (이동 퍼짐·거치 배율이 같게, 12.8)
     const cold = aimSpread(s, s.squad[0]);
     run(s, w.heatTime + 0.5);
     expect(s.squad[0].heat).toBe(1);

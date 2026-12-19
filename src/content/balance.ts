@@ -65,6 +65,8 @@ export interface FireModeMods {
   heatRiseMul?: number;
   /** 조준 시간 덮어쓰기 (0 이면 조준 없음) */
   aimTime?: number;
+  /** 예열 없이 쏜다 (기관총 짧은 점사, 12.8) */
+  noSpin?: boolean;
 }
 
 /** 병과 주무기 종류 (표시·탄 종류. 총기 GunId 는 계열에 따라 이 넷 중 하나로 그려진다) */
@@ -110,6 +112,25 @@ export interface SquadWeaponStats {
   burstSpreadStep?: number;
   /** 가열 속도 배율 (12.5 짧은 점사는 가열이 거의 없다, 없으면 1) */
   heatRiseMul?: number;
+  /** 예열 (기관총, 12.8): 사격을 이어 가면 time 초에 걸쳐 연사 배율이 from → to. 쉬면 식고, 장전하면 처음부터 */
+  spinUp?: { time: number; from: number; to: number };
+  /** 이동 중 연사 배율 (기관총, 12.8: 걸으며 쏘면 약하다) */
+  moveRateMul?: number;
+  /** 사격 중 대원 이동 배율 (기관총 −15%, 12.8) */
+  firingMoveMul?: number;
+  /** 맞은 적 감속 (기관총 제압, 12.8): sec 초 동안 이동 ×mul, 중첩 없음 */
+  hitSlow?: { sec: number; mul: number };
+  /** 예광탄 표시: 이 수의 배수 번째 탄에 soldierFired.tracer (12.8) */
+  tracerEvery?: number;
+  /** 관통할 때마다 피해 감소 비율 (저격총 −15%, 12.9) */
+  pierceFalloff?: number;
+  /** 치명타 (저격총, 12.9): 확률 = 조준 × critPerAim, 피해 × critMul */
+  critPerAim?: number;
+  critMul?: number;
+  /** 정예·지휘 개체·보스에게 피해 배율 (저격총 ×1.3, 12.9) */
+  highValueDamageMul?: number;
+  /** 근거리 약점 (저격총, 12.9): 사수와 적이 radius 안이면 피해 ×damageMul */
+  closePenalty?: { radius: number; damageMul: number };
 }
 
 /** 병과 전투 수치. 체력·기동력·의지·방어는 대원 기록(DeployedSoldier)의 개인 능력치를 쓴다. */
@@ -252,11 +273,15 @@ export const BALANCE = {
     rifle: { cooldown: 1.0, burst: 3, burstInterval: 0.09, damage: 7, range: 400, speed: 680, radius: 4, spread: 0.14, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.6, reloadPerRound: false },
     // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프, 6발·한 발씩 0.4초 — 근접 전탄 시 초당 약 35
     shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 6, range: 240, speed: 560, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 6, reloadTime: 0.4, reloadPerRound: true },
-    // 기관총 = 경기관총(결정 35, 12.3): 끊김 없는 연사, 퍼짐 넓음(±14°), 3초 연사하면 퍼짐 1.8배, 탄 70·장전 2.5초(가열 초기화),
-    // 이동 중 퍼짐 증가 없음 — 장전 포함 초당 약 28 (예전 100발·3.5초와 같은 수준)
-    mg: { cooldown: 0.14, burst: 1, burstInterval: 0, damage: 5, range: 360, speed: 720, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 1.8, magazine: 70, reloadTime: 2.5, reloadPerRound: false },
-    // 저격총: 느린 반자동, 퍼짐 매우 좁음(±2°), 관통 2, 5발·장전 2.2초 — 초당 약 33. 기본 방식(조준 사격)은 새 표적에 0.3초 조준, 이동 중 퍼짐 ×1.4
-    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 55, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 2, heatTime: 0, heatSpreadMul: 1, magazine: 5, reloadTime: 2.2, reloadPerRound: false, aimTime: 0.3, moveSpreadMul: 1.4 },
+    // 기관총 = 경기관총 (결정 35·44, 12.3·12.8 "멈춰 서서 쏟아붓는 제압 화기"; 이동형 대안).
+    // 기본 초당 5발 × 예열(1초에 ×0.5 → ×1.6), 관통 1, 맞으면 0.6초 20% 감속, 사거리 480(소총 ×1.2), 탄 70·장전 2.5초,
+    // 사격 중 이동 −15%, 걸으며 쏘면 연사 ×0.55·퍼짐 ×1.15, 멈춘 지 0.8초 뒤 거치(퍼짐 ×0.5·피해 ×1.2).
+    // 장전 포함 초당(전탄, 관통 제외): 예열 전 약 8, 걸으며 약 15 (돌격소총 18 보다 약함), 서서 예열 약 25, 거치 약 30
+    mg: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 4, range: 480, speed: 760, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 1, heatTime: 3, heatSpreadMul: 1.8, magazine: 70, reloadTime: 2.5, reloadPerRound: false, moveSpreadMul: 1.15, moveRateMul: 0.55, firingMoveMul: 0.85, spinUp: { time: 1, from: 0.5, to: 1.6 }, brace: { delay: 0.8, spreadMul: 0.5, damageMul: 1.2 }, hitSlow: { sec: 0.6, mul: 0.8 }, tracerEvery: 3 },
+    // 저격총 (결정 44, 12.9 "한 발에 하나, 줄 세우면 여럿"): 조준 사격 70 — 같은 단계 군중 적 한 발 처치(펄스 위협도 8 추적체 125까지),
+    // 관통 3(관통마다 피해 −15%), 치명 확률 = 조준 × 0.25/70 (조준 70이면 25%)·피해 ×2, 정예·지휘 개체·보스 ×1.3,
+    // 사거리 640(소총 ×1.6), 반경 120 안 피해 −30%, 5발·장전 2.2초, 새 표적 0.3초 조준, 이동 중 퍼짐 ×1.4
+    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 70, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 3, heatTime: 0, heatSpreadMul: 1, magazine: 5, reloadTime: 2.2, reloadPerRound: false, aimTime: 0.3, moveSpreadMul: 1.4, pierceFalloff: 0.15, critPerAim: 0.25 / 70, critMul: 2, highValueDamageMul: 1.3, closePenalty: { radius: 120, damageMul: 0.7 } },
     // ── 계열 기본이 아닌 총 (결정 35, 12.3) [잠정]. 기본 총(돌격소총·펌프 산탄총·경기관총·저격총)은 위 계열 키를 쓴다 ──
     // 전투소총: 반자동, 한 발 피해 높음, 퍼짐 작음, 탄창 20 — 장전 포함 초당 약 18.5
     battleRifle: { cooldown: 0.72, burst: 1, burstInterval: 0, damage: 15, range: 440, speed: 760, radius: 4, spread: 0.07, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 20, reloadTime: 1.8, reloadPerRound: false, moveSpreadMul: 1.15 },
@@ -266,8 +291,9 @@ export const BALANCE = {
     autoShotgun: { cooldown: 0.32, burst: 1, burstInterval: 0, damage: 5, range: 220, speed: 560, radius: 3, spread: 0.2, pellets: 5, cone: 0.5, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 8, reloadTime: 2.6, reloadPerRound: false },
     // 지정사수 소총: 반자동 연사, 피해 중간, 사거리 김, 관통 없음, 10발 — 초당 약 32
     dmr: { cooldown: 0.45, burst: 1, burstInterval: 0, damage: 21, range: 700, speed: 1150, radius: 4, spread: 0.05, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 10, reloadTime: 2.0, reloadPerRound: false, moveSpreadMul: 1.25 },
-    // 중기관총: 탄 150, 장전 4.5초, 멈춘 지 0.5초 뒤 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼, 가열 큼 — 초당 약 29 (거치 35)
-    hmg: { cooldown: 0.13, burst: 1, burstInterval: 0, damage: 4.6, range: 380, speed: 740, radius: 3, spread: 0.28, pellets: 1, cone: 0, pierce: 0, heatTime: 3, heatSpreadMul: 2.2, magazine: 150, reloadTime: 4.5, reloadPerRound: false, moveSpreadMul: 1.6, brace: { delay: 0.5, spreadMul: 0.5, damageMul: 1.2 } },
+    // 중기관총 (12.7 중화기병 대표 무기, 12.8): 한 발 5, 탄 150, 장전 4.5초, 멈춘 지 0.5초 뒤 거치, 걸으며 쏘면 연사 ×0.45·퍼짐 ×1.6, 가열 큼.
+    // 장전 포함 초당(전탄, 관통 제외): 걸으며 약 16, 서서 예열 약 32, 거치 약 39 (가장 강함)
+    hmg: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 5, range: 480, speed: 760, radius: 3, spread: 0.28, pellets: 1, cone: 0, pierce: 1, heatTime: 3, heatSpreadMul: 2.2, magazine: 150, reloadTime: 4.5, reloadPerRound: false, moveSpreadMul: 1.6, moveRateMul: 0.45, firingMoveMul: 0.85, spinUp: { time: 1, from: 0.5, to: 1.6 }, brace: { delay: 0.5, spreadMul: 0.5, damageMul: 1.2 }, hitSlow: { sec: 0.6, mul: 0.8 }, tracerEvery: 3 },
   } as Record<SquadWeaponKind, SquadWeaponStats> & Partial<Record<GunId, SquadWeaponStats>>,
   /**
    * 사격 방식 보정 (결정 38, 분대 설계 12.5) [잠정]. 총마다 기본 방식은 보정 없음(위 수치 그대로)이고, 여기에는 다른 방식만 적는다.
@@ -288,12 +314,14 @@ export const BALANCE = {
     // 자동 산탄총 (기본 연발). 단발: 연사 느림·퍼짐 좁음·한 발 피해 높음 (탄창이 덜 빨리 빈다)
     autoShotgun: { single: { cooldownMul: 1.9, damageMul: 1.3, spreadMul: 0.7, cone: 0.4 } },
     // 저격총 (기본 조준 사격). 속사: 연사 ×1.6, 퍼짐 ×2, 관통 −1, 조준 없음
-    sniperRifle: { rapid: { cooldownMul: 0.625, damageMul: 0.65, spreadMul: 2, pierce: -1, aimTime: 0 } },
+    // 속사는 관통 1 (12.9)
+    sniperRifle: { rapid: { cooldownMul: 0.625, damageMul: 0.65, spreadMul: 2, pierce: -2, aimTime: 0 } },
     // 지정사수 소총 (기본 속사). 단발: 퍼짐 거의 없음, 연사 느림
     dmr: { single: { cooldownMul: 1.667, damageMul: 1.55, spreadMul: 0.15 } },
-    // 경·중기관총 (기본 지속 사격). 짧은 점사: 5발 묶음, 가열 거의 없음, 연사 효율 낮음(약 80%)
-    lmg: { shortBurst: { burst: 5, burstInterval: 0.14, cooldownMul: 7.14, damageMul: 1.1, heatRiseMul: 0.15 } },
-    hmg: { shortBurst: { burst: 5, burstInterval: 0.13, cooldownMul: 7.7, damageMul: 1.2, heatRiseMul: 0.15 } },
+    // 경·중기관총 (기본 지속 사격). 짧은 점사: 예열 없이 5발 묶음(0.12초 간격, 묶음 0.9초), 가열 거의 없음.
+    // 예열한 지속 사격보다 시간당 화력이 약 10% 낮지만 처음부터 제 화력이고 정확하다
+    lmg: { shortBurst: { burst: 5, burstInterval: 0.12, cooldownMul: 4.5, damageMul: 1.3, heatRiseMul: 0.15, noSpin: true } },
+    hmg: { shortBurst: { burst: 5, burstInterval: 0.12, cooldownMul: 4.5, damageMul: 1.3, heatRiseMul: 0.15, noSpin: true } },
   } as Partial<Record<GunId, Partial<Record<FireMode, FireModeMods>>>>,
   /** 무기 단계 배율 (재래식 → 레이저 → 펄스) */
   weaponTiers: {

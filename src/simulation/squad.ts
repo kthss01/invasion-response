@@ -209,6 +209,7 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     burstLeft: 0,
     burstTimer: 0,
     heat: 0,
+    spin: 0,
     grenadeTimer: 1 + index * 0.25,
     firedTick: -1,
     kitTimer: 2 + index * 0.5,
@@ -270,13 +271,19 @@ export function squadSpeed(state: RunState): number {
   let slow = 0;
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
-    slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s));
+    slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s) * firingMoveMul(state, s));
     if (s.carrying >= 0) slow += b.squad.carrySlow * s.mods.carrySlowMul;
   }
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
   const mul = Math.max(b.squad.minSpeedMul, 1 - slow);
   return base * passive * mul * squadFxSpeedMul(state);
+}
+
+/** 사격 중 이동 배율 (기관총 −15%, 12.8): 최근 0.3초 안에 쏜 기관총 사수 */
+function firingMoveMul(state: RunState, s: Soldier): number {
+  if (s.firedTick < 0 || state.tick - s.firedTick > Math.round(0.3 / state.balance.run.fixedDt)) return 1;
+  return gunModeStats(state.balance, s.gun, s.fireMode).firingMoveMul ?? 1;
 }
 
 /**

@@ -7,6 +7,7 @@ import { damageEnemy, scaledDamage } from './combat';
 import {
   abilityCooldownMul,
   applyCorrode,
+  applyMgSlow,
   applyPinning,
   closeGuardTarget,
   cooldownReady,
@@ -130,6 +131,14 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
   // 점사 반동 (12.5 전투소총 3점사): 묶음 뒤쪽 탄일수록 퍼진다
   const sigma = enhanced ? 0 : aimSpread(state, s) * (1 + burstIndex * (w.burstSpreadStep ?? 0));
   const shots = 1 + m.shots;
+  // 치명타 (저격총, 12.9): 조준에 비례한 확률로 이 발사의 탄 피해 ×critMul. 치명 없는 총은 난수를 굴리지 않는다
+  let crit = false;
+  if (w.critPerAim) {
+    const aim = Math.min(100, s.aim + (activeCommand(state)?.aim ?? 0));
+    crit = state.aimRng.next() < aim * w.critPerAim;
+  }
+  const shotDamage = crit ? damage * (w.critMul ?? 1) : damage;
+  const eliteMul = m.eliteDamageMul * (w.highValueDamageMul ?? 1);
   for (let k = 0; k < shots; k++) {
     for (let i = 0; i < pellets; i++) {
       const fan = pellets > 1 ? -cone / 2 + (cone * i) / (pellets - 1) : 0;
@@ -140,7 +149,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
         vx: Math.cos(a) * speed,
         vy: Math.sin(a) * speed,
         radius: w.radius,
-        damage,
+        damage: shotDamage,
         travelLeft: range + target.radius,
         alive: true,
         kind: s.weapon,
@@ -149,8 +158,11 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
         pierceLeft: w.pierce + m.pierce,
         hitIds: [],
         explode: null,
-        eliteMul: m.eliteDamageMul,
+        eliteMul,
         counted: false,
+        ...(crit ? { crit: true } : {}),
+        ...(w.pierceFalloff ? { falloff: w.pierceFalloff } : {}),
+        ...(w.hitSlow ? { hitSlow: w.hitSlow } : {}),
       });
       s.shotsFired += 1;
     }
@@ -159,7 +171,14 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
   const len = Math.hypot(target.x - s.x, target.y - s.y) || 1;
   s.faceX = (target.x - s.x) / len;
   s.faceY = (target.y - s.y) / len;
-  state.events.push({ type: 'soldierFired', index: s.index, x: s.x, y: s.y, dirX: s.faceX, dirY: s.faceY, kind: s.weapon });
+  // 예광탄 (기관총, 12.8): tracerEvery 번째 탄마다 표시층이 밝은 선을 그린다
+  const tracer = w.tracerEvery ? s.shotsFired % w.tracerEvery === 0 : false;
+  state.events.push({ type: 'soldierFired', index: s.index, x: s.x, y: s.y, dirX: s.faceX, dirY: s.faceY, kind: s.weapon, ...(tracer ? { tracer } : {}) });
+}
+
+/** 기관총 예열 연사 배율 (12.8): from → to (예열 없는 총은 1) */
+export function spinRateMul(w: SquadWeaponStats, s: Soldier): number {
+  return w.spinUp ? w.spinUp.from + (w.spinUp.to - w.spinUp.from) * s.spin : 1;
 }
 
 /** 보스 말고 반경 안에 있는 가장 가까운 적 (근접 위협) */
@@ -297,6 +316,7 @@ function startReload(state: RunState, s: Soldier): void {
   const w = soldierWeapon(state, s);
   s.reloading = true;
   s.burstLeft = 0;
+  s.spin = 0; // 탄띠 교체: 예열을 처음부터
   s.reloadLeft = w.reloadTime * reloadMul(state, s);
   s.reloadTime = s.reloadLeft;
   const total = w.reloadPerRound ? s.reloadLeft * (s.magazine - s.ammo) : s.reloadLeft;
@@ -423,7 +443,9 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
         firedNow = true;
         s.burstLeft = Math.min(w.burst, s.ammo + 1) - 1;
         s.burstTimer = w.burstInterval;
-        s.fireTimer += w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s);
+        // 기관총: 예열 배율, 걸으며 쏘면 moveRateMul (12.8)
+        const rate = spinRateMul(w, s) * (isMoving(s) ? (w.moveRateMul ?? 1) : 1);
+        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s)) / rate;
         if (s.fireTimer < 0) s.fireTimer = 0;
       }
     }
@@ -433,6 +455,12 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       const firing = firedNow || state.tick - s.firedTick <= Math.ceil(w.cooldown / dt) + 1;
       const rise = (foundryOn(state, 'foundry:heavy-barrel') ? state.balance.foundrySim.mgHeatRiseMul : 1) * (w.heatRiseMul ?? 1); // 개량 공방 냉각 총열 × 사격 방식
       s.heat = firing ? Math.min(1, s.heat + (dt * rise) / w.heatTime) : Math.max(0, s.heat - (dt * 2) / w.heatTime);
+    }
+    if (w.spinUp) {
+      // 예열: 쏘는 동안(발사 간격 두 배 안에 다시 쏨) 오르고, 쉬면 두 배 빠르게 식는다
+      const firing = firedNow || state.tick - s.firedTick <= Math.ceil((w.cooldown * 2) / dt) + 1;
+      if (s.reloading) s.spin = 0;
+      else s.spin = firing ? Math.min(1, s.spin + dt / w.spinUp.time) : Math.max(0, s.spin - (dt * 2) / w.spinUp.time);
     }
   }
 }
@@ -653,6 +681,15 @@ function closeMul(state: RunState, owner: number, e: Enemy): number {
   return distSq(s.x, s.y, e.x, e.y) <= r * r ? s.mods.closeDamageMul : 1;
 }
 
+/** 근거리 약점 (저격총, 12.9): 사수와 적이 closePenalty.radius 안이면 피해 배율 */
+function closePenaltyMul(state: RunState, owner: number, e: Enemy): number {
+  const s = state.squad[owner];
+  if (!s) return 1;
+  const cp = soldierWeapon(state, s).closePenalty;
+  if (!cp) return 1;
+  return distSq(s.x, s.y, e.x, e.y) <= cp.radius * cp.radius ? cp.damageMul : 1;
+}
+
 /** 폭발: 반경 안 적에게 피해. 로켓 능력이 실려 있으면 부식·밀어내기(보스 제외)·불길을 더한다 */
 function explode(state: RunState, x: number, y: number, radius: number, damage: number, owner: number, rocket?: RocketFx): void {
   state.events.push({ type: 'explosion', x, y, radius });
@@ -718,10 +755,15 @@ function updateProjectiles(state: RunState, dt: number): void {
         pr.alive = false;
         break;
       }
-      const mul = (isEliteLike(hit) ? pr.eliteMul : 1) * closeMul(state, pr.owner, hit) * ownerDamageMul(state, pr.owner, hit);
+      const mul = (isEliteLike(hit) ? pr.eliteMul : 1) * closeMul(state, pr.owner, hit) * ownerDamageMul(state, pr.owner, hit) * closePenaltyMul(state, pr.owner, hit);
       // 제압 사격: 중화기병 기관총에 맞은 적 감속
       if (pr.kind === 'mg' && pr.owner >= 0 && hasAbility(state.squad[pr.owner], 'heavy_pinning_fire')) applyPinning(state, hit);
-      damageEnemy(state, hit, Math.round(pr.damage * mul), pr.owner);
+      if (pr.hitSlow) applyMgSlow(hit, pr.hitSlow); // 기관총 기본 제압 (12.8)
+      // 관통 피해 감소 (저격총 −15%/관통, 12.9): 이미 맞힌 적 수만큼
+      const falloff = pr.falloff ? (1 - pr.falloff) ** pr.hitIds.length : 1;
+      const dealt = Math.round(pr.damage * mul * falloff);
+      if (pr.crit) state.events.push({ type: 'critHit', index: pr.owner, x: hit.x, y: hit.y, damage: dealt });
+      damageEnemy(state, hit, dealt, pr.owner);
       if (pr.pierceLeft > 0) {
         pr.pierceLeft -= 1;
         pr.hitIds.push(hit.id);

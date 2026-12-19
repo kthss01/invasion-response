@@ -105,7 +105,17 @@ export function applyCorrode(state: RunState, e: Enemy): void {
 
 /** 적 이동 속도 배율 (제압 사격 감속) */
 export function enemySpeedMul(state: RunState, e: Enemy): number {
-  return e.fx && e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
+  if (!e.fx) return 1;
+  const pin = e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
+  const mg = (e.fx.mgSlowLeft ?? 0) > 0 ? (e.fx.mgSlowMul ?? 1) : 1;
+  return Math.min(pin, mg); // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
+}
+
+/** 기관총 제압 (12.8): 맞은 적 감속, 중첩 없이 시간만 다시 건다 */
+export function applyMgSlow(e: Enemy, slow: { sec: number; mul: number }): void {
+  const fx = enemyFx(e);
+  fx.mgSlowLeft = slow.sec;
+  fx.mgSlowMul = slow.mul;
 }
 
 /** 적이 받는 피해 배율: 부식(모든 피해), 표적 지정(분대가 준 피해만) */
@@ -303,6 +313,7 @@ function tickTimers(state: RunState, dt: number): void {
     const fx = e.fx;
     if (!fx) continue;
     if (fx.slowLeft > 0) fx.slowLeft = Math.max(0, fx.slowLeft - dt);
+    if ((fx.mgSlowLeft ?? 0) > 0) fx.mgSlowLeft = Math.max(0, fx.mgSlowLeft! - dt);
     if (fx.corrodeLeft > 0) fx.corrodeLeft = Math.max(0, fx.corrodeLeft - dt);
     if (fx.markLeft > 0) fx.markLeft = Math.max(0, fx.markLeft - dt);
   }

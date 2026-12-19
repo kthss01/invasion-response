@@ -61,6 +61,7 @@ export function applyFireMode(w: SquadWeaponStats, m: FireModeMods): SquadWeapon
   if (m.burstSpreadStep !== undefined) out.burstSpreadStep = m.burstSpreadStep;
   if (m.heatRiseMul !== undefined) out.heatRiseMul = m.heatRiseMul;
   if (m.aimTime !== undefined) out.aimTime = m.aimTime;
+  if (m.noSpin) delete out.spinUp;
   inner.set(m, out);
   return out;
 }

@@ -108,6 +108,8 @@ export interface Soldier {
   burstLeft: number; // 점사에서 남은 발 수
   burstTimer: number; // 점사 다음 발까지 남은 시간
   heat: number; // 연사 과열 0~1 (기관총 퍼짐 증가)
+  /** 기관총 예열 0~1 (12.8): 사격을 이어 가면 오르고 쉬면 식는다. 장전하면 0 */
+  spin: number;
   grenadeTimer: number; // 다음 수류탄 판단까지 남은 시간
   firedTick: number; // 마지막 발사 틱 (표시용 총구 섬광), 없으면 -1
   kitTimer: number; // 병과 보조 행동(로켓·회복)까지 남은 시간
@@ -186,6 +188,9 @@ export interface SquadFx {
 export interface EnemyFx {
   /** 제압 사격 감속 남은 시간 */
   slowLeft: number;
+  /** 기관총 제압(12.8) 감속 남은 시간과 배율 (중첩 없음) */
+  mgSlowLeft?: number;
+  mgSlowMul?: number;
   /** 부식 탄두 남은 시간 */
   corrodeLeft: number;
   /** 표적 지정 남은 시간 */
@@ -277,6 +282,12 @@ export interface Projectile {
   eliteMul: number;
   /** 명중 기록 여부 (탄 하나는 한 번만 명중으로 센다) */
   counted: boolean;
+  /** 치명타 탄 (저격총, 12.9): 맞으면 critHit 이벤트 */
+  crit?: boolean;
+  /** 관통할 때마다 피해 감소 비율 (저격총, 12.9) */
+  falloff?: number;
+  /** 맞은 적 감속 (기관총 제압, 12.8) */
+  hitSlow?: { sec: number; mul: number };
 }
 
 /** 적이 쏜 탄. 플레이어에 닿으면 사라지며 피해를 준다(무적 중이면 피해 없이 사라진다). */
@@ -352,7 +363,9 @@ export type GameEvent =
   | { type: 'soldierKilled'; index: number; x: number; y: number }
   | { type: 'lootPicked'; item: string; amount: number; x: number; y: number; index: number }
   | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind; duration: number }
-  | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind }
+  | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind; tracer?: boolean }
+  /** 저격총 치명타 명중 ("치명!" 표시·전용 소리, 12.9) */
+  | { type: 'critHit'; index: number; x: number; y: number; damage: number }
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }
   | { type: 'xpPicked'; value: number }

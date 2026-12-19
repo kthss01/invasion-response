@@ -20,11 +20,11 @@ function armed(opts: { classId?: ClassId; gun?: GunId; mode?: FireMode; priority
   };
 }
 
-/** 장전 포함 시간당 화력 (전탄 명중) */
+/** 장전 포함 시간당 화력 (전탄 명중, 서서 예열 끝난 상태) */
 function sustainedDps(w: SquadWeaponStats): number {
   const perShot = w.damage * w.pellets;
   const cycles = w.magazine / w.burst;
-  const fireTime = cycles * w.cooldown;
+  const fireTime = (cycles * w.cooldown) / (w.spinUp ? w.spinUp.to : 1);
   const reload = w.reloadPerRound ? w.reloadTime * w.magazine : w.reloadTime;
   return (w.magazine * perShot) / (fireTime + reload);
 }
@@ -58,13 +58,13 @@ describe('총기 종류 (결정 35, 12.3)', () => {
     expect(w.carbine!.moveSpreadMul!).toBeLessThan(1);
   });
 
-  it('같은 계열 총의 장전 포함 시간당 화력은 기본 총의 ±25% 안이다', () => {
+  it('같은 계열 총의 장전 포함 시간당 화력은 기본 총의 ±35% 안이다 (중기관총이 가장 강하다, 12.8)', () => {
     const family: Record<string, GunId> = { rifle: 'assaultRifle', shotgun: 'pumpShotgun', sniper: 'sniperRifle', mg: 'lmg' };
     for (const g of GUNS) {
       const ref = sustainedDps(gunModeStats(BALANCE, family[g.family], GUNS.find((d) => d.id === family[g.family])!.defaultFireMode));
       const own = sustainedDps(gunModeStats(BALANCE, g.id, g.defaultFireMode));
       expect(own / ref, g.id).toBeGreaterThan(0.75);
-      expect(own / ref, g.id).toBeLessThan(1.25);
+      expect(own / ref, g.id).toBeLessThan(1.35);
     }
   });
 
@@ -122,11 +122,12 @@ describe('사격 방식 (결정 38, 12.5)', () => {
     expect(slug.spread).toBeLessThan(buck.spread);
   });
 
-  it('저격총 속사: 연사 ×1.6, 관통 −1, 조준 없음', () => {
+  it('저격총 속사: 연사 ×1.6, 관통 1 (12.9), 조준 없음', () => {
     const aimed = BALANCE.squadWeapons.sniperRifle;
     const rapid = gunModeStats(BALANCE, 'sniperRifle', 'rapid');
     expect(aimed.cooldown / rapid.cooldown).toBeCloseTo(1.6, 6);
-    expect(rapid.pierce).toBe(aimed.pierce - 1);
+    expect(rapid.pierce).toBe(1);
+    expect(aimed.pierce).toBe(3);
     expect(rapid.aimTime).toBe(0);
     expect(rapid.spread).toBeGreaterThan(aimed.spread);
   });
@@ -327,5 +328,187 @@ describe('07 개정 2 능력', () => {
     return import('../src/simulation/abilities').then(({ abilityMobilityMul }) => {
       expect(abilityMobilityMul(s, s.squad[0])).toBeCloseTo(1 + fx.closeQuarters.speedBonus + fx.dash.speedBonus, 9);
     });
+  });
+});
+
+describe('기관총 제압 화기 (결정 44, 12.8)', () => {
+  /** 서 있는 중화기병(중기관총 기본 아님 → gun 지정)과 멈춘 단단한 적 하나 */
+  function gunner(gun: GunId = 'hmg', mode?: FireMode) {
+    const s = squadRun(
+      quietBalance((b) => {
+        b.enemies.brute.speed = 0;
+        b.classKits.rocket.damage = 0;
+      }),
+      [armed({ classId: 'heavy', gun, mode })],
+    );
+    s.squad[0].kitTimer = 1e9;
+    const e = addEnemy(s, 'brute', s.squad[0].x + 250, s.squad[0].y);
+    e.hp = e.maxHp = 1e9;
+    return { s, e };
+  }
+  const shotsIn = (s: RunState, sec: number) => {
+    s.events.length = 0; // 앞서 쌓인 이벤트는 세지 않는다
+    let n = 0;
+    for (let i = 0; i < Math.round(sec * 60); i++) {
+      step(s);
+      n += s.events.filter((ev) => ev.type === 'soldierFired').length;
+      s.events.length = 0; // 이벤트는 표시층이 비운다
+    }
+    return n;
+  };
+
+  it('예열: 처음 0.5초보다 예열 뒤 0.5초에 훨씬 많이 쏜다 (×0.5 → ×1.6)', () => {
+    const { s } = gunner();
+    const cold = shotsIn(s, 0.5);
+    run(s, 1);
+    const hot = shotsIn(s, 0.5);
+    expect(s.squad[0].spin).toBe(1);
+    expect(hot).toBeGreaterThanOrEqual(cold * 2);
+  });
+
+  it('장전하면 예열이 처음부터', () => {
+    const { s } = gunner();
+    run(s, 1.5);
+    expect(s.squad[0].spin).toBe(1);
+    s.squad[0].ammo = 0;
+    step(s);
+    expect(s.squad[0].reloading).toBe(true);
+    expect(s.squad[0].spin).toBe(0);
+  });
+
+  it('짧은 점사는 예열하지 않는다', () => {
+    expect(gunModeStats(BALANCE, 'hmg', 'shortBurst').spinUp).toBeUndefined();
+    expect(gunModeStats(BALANCE, 'hmg', 'sustained').spinUp).toBeDefined();
+  });
+
+  it('기본 관통 1, 맞은 적은 0.6초 20% 감속 (중첩 없음)', async () => {
+    const { enemySpeedMul } = await import('../src/simulation/abilities');
+    const w = BALANCE.squadWeapons.hmg!;
+    expect(w.pierce).toBe(1);
+    expect(BALANCE.squadWeapons.mg.pierce).toBe(1);
+    const { s, e } = gunner();
+    run(s, 0.6);
+    expect(enemySpeedMul(s, e)).toBeCloseTo(0.8, 9);
+    e.x += 2000; // 사거리 밖으로 (사격이 멈추면 마지막 명중 0.6초 뒤 풀린다)
+    run(s, 1.2);
+    expect(enemySpeedMul(s, e)).toBe(1);
+  });
+
+  it('예광탄: 3발마다 soldierFired.tracer', () => {
+    const { s } = gunner();
+    let shots = 0;
+    let tracers = 0;
+    for (let i = 0; i < 120; i++) {
+      step(s);
+      for (const ev of s.events) {
+        if (ev.type !== 'soldierFired') continue;
+        shots++;
+        if (ev.tracer) tracers++;
+      }
+      s.events.length = 0;
+    }
+    expect(shots).toBeGreaterThan(6);
+    expect(tracers).toBe(Math.floor(shots / 3));
+  });
+
+  it('사격 중 이동 −15%', async () => {
+    const { squadSpeed } = await import('../src/simulation/squad');
+    const { s } = gunner();
+    const idle = squadSpeed(s);
+    run(s, 0.5);
+    expect(squadSpeed(s)).toBeCloseTo(idle * 0.85, 6);
+  });
+
+  it('걸으며 쏘면 연사가 줄어든다 (moveRateMul)', () => {
+    const still = gunner();
+    run(still.s, 1.2);
+    const a = shotsIn(still.s, 1);
+    const walk = gunner();
+    run(walk.s, 1.2);
+    let b = 0;
+    walk.s.events.length = 0;
+    for (let i = 0; i < 60; i++) {
+      walk.s.squad[0].lastX = walk.s.squad[0].x + 5; // 매 틱 움직인 것으로 본다
+      step(walk.s);
+      b += walk.s.events.filter((ev) => ev.type === 'soldierFired').length;
+      walk.s.events.length = 0;
+    }
+    expect(b).toBeLessThan(a * 0.6);
+  });
+
+  it('사거리는 소총의 ×1.2, 경기관총도 거치(대기 0.8초)', () => {
+    expect(BALANCE.squadWeapons.mg.range).toBeCloseTo(BALANCE.squadWeapons.rifle.range * 1.2, 9);
+    expect(BALANCE.squadWeapons.hmg!.range).toBeCloseTo(BALANCE.squadWeapons.rifle.range * 1.2, 9);
+    expect(BALANCE.squadWeapons.mg.brace!.delay).toBe(0.8);
+  });
+});
+
+describe('저격총 강점 (결정 44, 12.9)', () => {
+  const sw = BALANCE.squadWeapons.sniperRifle;
+
+  it('조준 사격 한 발이 같은 단계 군중 적 최대 체력 이상 (재래식 위협도 3, 레이저 5, 펄스 8)', () => {
+    const t = BALANCE.weaponTiers;
+    const crowd = (threat: number) => BALANCE.enemies.chaser.hp * (1 + BALANCE.missionScale.crowdHpPerThreat * threat);
+    expect(sw.damage * t.conventional.damageMul).toBeGreaterThanOrEqual(crowd(3));
+    expect(sw.damage * t.laser.damageMul).toBeGreaterThanOrEqual(crowd(5));
+    expect(sw.damage * t.pulse.damageMul).toBeGreaterThanOrEqual(crowd(8));
+  });
+
+  it('사거리는 소총의 ×1.6', () => {
+    expect(sw.range).toBeCloseTo(BALANCE.squadWeapons.rifle.range * 1.6, 9);
+  });
+
+  /** 저격병 하나(조준 사격, 지정 조준)와 줄 선 적들. 첫 발 뒤 적별 받은 피해 */
+  function volley(aim: number, xs: number[], setup?: (es: ReturnType<typeof addEnemy>[]) => void) {
+    const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [armed({ classId: 'sniper', aim })]);
+    const m = s.squad[0];
+    const es = xs.map((x) => addEnemy(s, 'chaser', m.x + x, m.y));
+    for (const e of es) e.hp = e.maxHp = 1e6;
+    setup?.(es);
+    const crits: number[] = [];
+    for (let i = 0; i < 90; i++) {
+      step(s);
+      for (const ev of s.events) if (ev.type === 'critHit') crits.push(ev.damage);
+      s.events.length = 0;
+    }
+    return { dmg: es.map((e) => 1e6 - e.hp), crits };
+  }
+
+  it('관통 3, 관통할 때마다 피해 −15%', () => {
+    const { dmg, crits } = volley(100, [200, 240, 280, 320, 360]);
+    if (crits.length > 0) return; // 치명이면 배율이 달라 다른 시험이 본다
+    const d = sw.damage;
+    expect(dmg.slice(0, 4)).toEqual([d, d * 0.85, d * 0.85 ** 2, d * 0.85 ** 3].map((v) => Math.round(v)));
+    expect(dmg[4]).toBe(0);
+  });
+
+  it('반경 120 안 피해 −30%, 정예 ×1.3', () => {
+    const close = volley(0, [100]);
+    const elite = volley(0, [300], (es) => (es[0].variant = 'elite'));
+    expect(close.crits).toHaveLength(0); // 조준 0 이면 치명 없음
+    expect(close.dmg[0]).toBe(Math.round(sw.damage * 0.7));
+    expect(elite.dmg[0]).toBe(Math.round(sw.damage * 1.3));
+  });
+
+  it('치명 확률은 조준에 비례 (조준 70 → 25%), 치명 피해 ×2 와 critHit 이벤트', () => {
+    expect(70 * sw.critPerAim!).toBeCloseTo(0.25, 9);
+    let crits = 0;
+    let n = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [armed({ classId: 'sniper', aim: 70 })], seed);
+      const e = addEnemy(s, 'chaser', s.squad[0].x + 300, s.squad[0].y);
+      e.hp = e.maxHp = 1e6;
+      for (let i = 0; i < 60 && e.hp === 1e6; i++) step(s);
+      const got = 1e6 - e.hp;
+      if (got === 0) continue;
+      n++;
+      if (got > sw.damage * 1.5) {
+        crits++;
+        expect(got).toBe(Math.round(sw.damage * 2));
+      }
+    }
+    expect(n).toBe(80);
+    expect(crits / n).toBeGreaterThan(0.1);
+    expect(crits / n).toBeLessThan(0.4);
   });
 });
