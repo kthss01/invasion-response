@@ -10,6 +10,8 @@ import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
 import { ABILITIES } from '../src/content/classes';
 import type { CampaignMods, ClassId, DeployedSoldier, RankIndex, RunLaunch, WeaponTier } from '../src/squad/contract';
 import { FOUNDRY_PROJECTS } from '../src/content/foundry';
+import { queueCommand } from '../src/simulation/commands';
+import { densestEnemy, itemBlockReason, itemSlots, medkitPatient } from '../src/simulation/items';
 import { fieldLoot } from '../src/simulation/loot';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { defaultSquad, storyLaunch } from '../src/simulation/launch';
@@ -187,6 +189,9 @@ function objectiveBot(s: RunState): void {
   } else if (s.extraction) {
     // 후송 지점이 열리면(목표 달성) 어떤 목표든 그리로 간다
     goal = { x: s.extraction.x, y: s.extraction.y, stopAt: 0 };
+    // 수송기가 내려앉으면 회피를 크게 줄이고 착륙 구역 안에 머문다(탑승은 구역 안에서만, 분대 설계 12.1).
+    // 회피 가중치를 그대로 두면 앵커가 구역 밖으로 밀려 남은 대원이 낙오한다.
+    if (s.dropship?.phase === 'landed') avoidWeight = AVOID_WEIGHT * LZ_AVOID;
   } else if (o.kind === 'recover') {
     if (o.extractionOpen) goal = { x: o.extraction.x, y: o.extraction.y, stopAt: 0 };
     else {
@@ -232,11 +237,43 @@ function objectiveBot(s: RunState): void {
   setMoveInput(s, l > 0 ? ax / l : 0, l > 0 ? ay / l : 0);
 }
 
+/**
+ * 봇의 소형 장비 사용 (분대 설계 12.4: 자동 사용이 명령 사용으로 바뀌어 봇이 플레이어처럼 명령을 넣는다).
+ * 예전 자동 사용과 같은 기준: 0.5초마다 수류탄·투척탄은 폭발 반경 안 적이 minCluster 이상인 곳에,
+ * 구급 키트는 안정화 안 된 쓰러진 대원 또는 HP 40% 아래 대원에게. ITEMS_BOT=0 이면 끈다(비교용).
+ */
+function botItems(s: RunState): void {
+  if (process.env.ITEMS_BOT === '0' || s.tick % Math.round(s.balance.grenade.checkInterval * 60) !== 0) return;
+  const g = s.balance.grenade;
+  for (const m of s.squad) {
+    if (m.state !== 'active') continue;
+    for (const it of itemSlots(m)) {
+      if (it.kind !== 'throw' && it.kind !== 'medkit') continue;
+      if (it.itemId === 'stealth_smoke' || itemBlockReason(s, m, it.slot, true)) continue;
+      if (it.kind === 'medkit') {
+        const t = medkitPatient(s, m);
+        if (!t || (t.state === 'active' && t.hp > t.maxHp * 0.4) || (t.state !== 'active' && t.stabilized)) continue;
+        queueCommand(s, { type: 'useItem', soldier: m.id, slot: it.slot, target: { x: t.x, y: t.y } });
+        break;
+      }
+      const e = densestEnemy(s, m);
+      if (!e) continue;
+      let n = 0;
+      for (const o of s.enemies) if (o.alive && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= g.radius * g.radius) n++;
+      if (n < g.minCluster) continue;
+      queueCommand(s, { type: 'useItem', soldier: m.id, slot: it.slot, target: { x: e.x, y: e.y } });
+      break;
+    }
+  }
+}
+
 const AVOID_WEIGHT = Number(process.env.AVOID_WEIGHT ?? 60);
 /** 엘리트 주위 선회 거리: 방어 드론(궤도 65)·충격파가 닿고 몸통(접촉 38)은 닿지 않는 거리 */
 const ELITE_RING = Number(process.env.ELITE_RING ?? 80);
 /** 제압 후 확보 중 회피 가중치 배율 */
 const HOLD_AVOID = Number(process.env.HOLD_AVOID ?? 0.1);
+/** 수송기 착륙 뒤 착륙 구역에서 기다릴 때 회피 가중치 배율 */
+const LZ_AVOID = Number(process.env.LZ_AVOID ?? 0.6);
 /** 봇이 주우러 가는 전리품 거리 */
 const LOOT_REACH = Number(process.env.LOOT_REACH ?? 400);
 
@@ -262,7 +299,11 @@ function runChapter(chapter: ChapterDef): string {
     const maxTicks = Number(process.env.MAX_SEC ?? 3600) * 60;
     while (s.phase !== 'ended' && s.tick < maxTicks) {
       if (hpAtBoss < 0 && s.bossSpawned) hpAtBoss = s.squad.reduce((a, m) => a + (m.state === 'active' ? m.hp : 0), 0);
-      if (objective || s.extraction || s.squad.some((m) => m.state === 'downed')) objectiveBot(s);
+      botItems(s);
+      // 생존 작전에서 보스가 살아 있는 채로 시간 초과 수송기가 오는 중이면(분대 설계 12.1) 착륙 전까지 보스전을 이어 간다.
+      // 그 사이 보스를 잡으면 목표 달성으로 바뀐다. 바로 착륙 지점으로 뛰면 적 사이를 가로지르다 전멸한다.
+      const holdBoss = !objective && s.dropship?.phase === 'inbound' && !s.bossDefeated;
+      if (objective || (s.extraction && !holdBoss) || s.squad.some((m) => m.state === 'downed')) objectiveBot(s);
       else bot(s);
       step(s);
       // TRACE=1: 10초마다 상태 한 줄 (원인 조사용)
