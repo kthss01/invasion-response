@@ -53,7 +53,7 @@ export function createAbilityStates(state: RunState, abilities: readonly string[
 export function createSoldierFx(abilities: readonly string[]): SoldierFx {
   const long = findAbility('support_long_smoke');
   const longUses = long && long.trigger.kind === 'perMission' ? long.trigger.uses : 0;
-  const smokeUses = (abilities.includes('support_long_smoke') ? longUses : 0) + (abilities.includes('support_dense_smoke') ? 1 : 0);
+  const smokeUses = abilities.includes('support_long_smoke') ? longUses : 0;
   return { barrageLeft: 0, barrageTimer: 0, chainPending: 0, chainCount: 0, guardTarget: -1, smokeUses, downedHeal: 0 };
 }
 
@@ -186,12 +186,12 @@ export function abilityCooldownMul(state: RunState, s: Soldier): number {
   return 1 / rate;
 }
 
-/** 야전 지휘 (결정 45, 12.10): 활동 중인 의무병 반경 안에 있는가. 의무병이 쓰러지면 꺼진다. 표시층도 강화 표시에 쓴다 */
+/** 야전 지휘 (결정 45, 12.10; 일병 고정 능력 support_field_command): 활동 중인 의무병 반경 안에 있는가. 의무병이 쓰러지면 꺼진다. 표시층도 강화 표시에 쓴다 */
 export function inFieldCommand(state: RunState, s: Soldier): boolean {
   if (s.state !== 'active') return false;
   const r = state.balance.squad.fieldCommand.radius;
   for (const o of state.squad) {
-    if (o.state !== 'active' || o.classId !== 'support') continue;
+    if (o.state !== 'active' || !hasAbility(o, 'support_field_command')) continue;
     const dx = o.x - s.x;
     const dy = o.y - s.y;
     if (dx * dx + dy * dy <= r * r) return true;
@@ -440,16 +440,11 @@ export function updateAbilities(state: RunState, dt: number): void {
 
 function deploySmoke(state: RunState, s: Soldier): void {
   const fx = state.balance.abilityFx.smoke;
-  const dense = hasAbility(s, 'support_dense_smoke');
   const duration = durationOf('support_long_smoke', 6);
   const p = state.player;
   s.fx.smokeUses -= 1;
-  state.squadFx.smokes.push({ x: p.x, y: p.y, radius: fx.radius, left: duration, reduction: dense ? fx.denseReduction : fx.reduction });
-  const id = hasAbility(s, 'support_long_smoke') ? 'support_long_smoke' : 'support_dense_smoke';
-  const a = abilityState(s, 'support_long_smoke');
-  triggerAbility(state, s, id);
-  // 남은 횟수 표시는 연막 차장 칸에 둘을 합친 값으로 보인다
-  if (a) a.usesLeft = s.fx.smokeUses;
+  state.squadFx.smokes.push({ x: p.x, y: p.y, radius: fx.radius, left: duration, reduction: fx.reduction });
+  triggerAbility(state, s, 'support_long_smoke');
   state.events.push({ type: 'smokeDeployed', x: p.x, y: p.y, radius: fx.radius, duration });
 }
 

@@ -308,16 +308,22 @@ describe('표적 우선순위 (결정 39, 12.6)', () => {
 });
 
 describe('07 개정 2 능력', () => {
-  it('대구경 산탄·넓은 살포: 산탄총은 산탄 +2·원뿔 ×1.4, 소총 계열은 한 발 피해 +15%·관통 +1', () => {
+  it('대구경 산탄·넓은 살포: 산탄 사격은 산탄 +2·원뿔 ×1.4, 슬러그 사격은 한 발 피해 +15%·관통 +1 (07 개정 3)', () => {
     const abilities = ['assault_buckshot', 'assault_wide_spread'];
-    const s = squadRun(quietBalance(), [armed({ classId: 'assault', abilities, id: 'a' }), armed({ classId: 'assault', gun: 'assaultRifle', abilities, id: 'b' })]);
-    const [shot, rifle] = s.squad;
+    const s = squadRun(quietBalance(), [
+      armed({ classId: 'assault', abilities, id: 'a' }),
+      armed({ classId: 'assault', gun: 'pumpShotgun', mode: 'slug', abilities, id: 'b' }),
+      armed({ classId: 'assault', gun: 'autoShotgun', mode: 'single', abilities, id: 'c' }),
+    ]);
+    const [shot, slug, auto] = s.squad;
     expect(shot.mods.pellets).toBe(2);
     expect(shot.mods.coneMul).toBeCloseTo(1.4, 9);
-    expect(rifle.mods.pellets).toBe(0);
-    expect(rifle.mods.coneMul).toBe(1);
-    expect(rifle.mods.damageMul).toBeCloseTo(BALANCE.abilityFx.rifleFamily.buckshotDamageMul, 9);
-    expect(rifle.mods.pierce).toBe(BALANCE.abilityFx.rifleFamily.wideSpreadPierce);
+    expect(shot.mods.damageMul).toBe(1);
+    expect(slug.mods.pellets).toBe(0);
+    expect(slug.mods.coneMul).toBe(1);
+    expect(slug.mods.damageMul).toBeCloseTo(BALANCE.abilityFx.slugShot.buckshotDamageMul, 9);
+    expect(slug.mods.pierce).toBe(BALANCE.abilityFx.slugShot.wideSpreadPierce);
+    expect(auto.mods.pellets).toBe(2); // 자동 산탄총 단발도 산탄이다
   });
 
   it('전력 질주: 돌입 중 이동 +15% 추가 (합 +30%)', () => {
@@ -518,7 +524,7 @@ describe('의무병 야전 지휘 (결정 45, 12.10)', () => {
     const { inFieldCommand, abilityCooldownMul } = await import('../src/simulation/abilities');
     const { effectiveAim } = await import('../src/simulation/weapons');
     const fc = BALANCE.squad.fieldCommand;
-    const s = squadRun(quietBalance(), [armed({ classId: 'heavy', aim: 50 }), armed({ classId: 'support', aim: 50 })]);
+    const s = squadRun(quietBalance(), [armed({ classId: 'heavy', aim: 50 }), armed({ classId: 'support', aim: 50, abilities: ['support_field_command'] })]);
     const [h, m] = s.squad;
     m.x = h.x + fc.radius - 1;
     m.y = h.y;
@@ -532,6 +538,12 @@ describe('의무병 야전 지휘 (결정 45, 12.10)', () => {
     m.state = 'downed';
     expect(inFieldCommand(s, h)).toBe(false);
     expect(abilityCooldownMul(s, h)).toBe(1);
+  });
+
+  it('야전 지휘 능력이 없는 의무병(이전 데이터)은 오라를 내지 않는다', async () => {
+    const { inFieldCommand } = await import('../src/simulation/abilities');
+    const s = squadRun(quietBalance(), [armed({ classId: 'heavy' }), armed({ classId: 'support', abilities: [] })]);
+    expect(inFieldCommand(s, s.squad[0])).toBe(false);
   });
 
   it('의무병이 없으면 꺼져 있다', async () => {

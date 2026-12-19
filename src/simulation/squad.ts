@@ -41,8 +41,6 @@ const BASE_MODS: SoldierMods = {
   rockets: 0,
   healMul: 1,
   healIntervalMul: 1,
-  stabilizeReachMul: 1,
-  carrySlowMul: 1,
   speedBonus: 0,
   closeDamageMul: 1,
   ammoShare: 0,
@@ -65,8 +63,6 @@ const MUL_KEYS = new Set<keyof SoldierMods>([
   'rocketRadiusMul',
   'healMul',
   'healIntervalMul',
-  'stabilizeReachMul',
-  'carrySlowMul',
   'eliteDamageMul',
   'closeDamageMul',
 ]);
@@ -133,15 +129,16 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
   const fireMode = fitFireMode(gun, d.loadout.fireMode);
   const family = gunFamily(gun);
   const mods = computeMods(state, d.abilities);
-  // 돌격 능력의 계열별 효과 (07 개정 2): 산탄 +알·원뿔은 산탄총만, 소총 계열은 한 발 피해·관통으로 바뀐다
-  if (family !== 'shotgun') {
+  // 돌격 능력의 사격별 효과 (07 개정 3): 산탄 +알·원뿔은 산탄 사격만, 슬러그(한 알) 사격은 한 발 피해·관통으로 바뀐다
+  const slug = family === 'shotgun' && gunModeStats(b, gun, fireMode).pellets <= 1;
+  if (family !== 'shotgun' || slug) {
     mods.pellets = 0;
     mods.coneMul = 1;
   }
-  if (family === 'rifle') {
-    const rf = b.abilityFx.rifleFamily;
-    if (d.abilities.includes('assault_buckshot')) mods.damageMul *= rf.buckshotDamageMul;
-    if (d.abilities.includes('assault_wide_spread')) mods.pierce += rf.wideSpreadPierce;
+  if (slug) {
+    const sf = b.abilityFx.slugShot;
+    if (d.abilities.includes('assault_buckshot')) mods.damageMul *= sf.buckshotDamageMul;
+    if (d.abilities.includes('assault_wide_spread')) mods.pierce += sf.wideSpreadPierce;
   }
   // 거치 사격의 퍼짐 ×0.6 은 기관총만
   if (family !== 'mg' && d.abilities.includes('heavy_braced')) mods.spreadMul /= b.abilities.heavy_braced?.spreadMul ?? 1;
@@ -274,7 +271,7 @@ export function squadSpeed(state: RunState): number {
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
     slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s) * firingMoveMul(state, s));
-    if (s.carrying >= 0) slow += b.squad.carrySlow * s.mods.carrySlowMul;
+    if (s.carrying >= 0) slow += b.squad.carrySlow;
   }
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
@@ -398,7 +395,7 @@ export function updateSquadStatus(state: RunState, dt: number): void {
     if (!d.stabilized) {
       for (const s of state.squad) {
         if (s.state !== 'active' || s.classId !== 'support') continue;
-        const reach = b.stabilizeReach * s.mods.stabilizeReachMul;
+        const reach = b.stabilizeReach;
         if (distSq(s.x, s.y, d.x, d.y) <= reach * reach) {
           stabilize(state, d);
           break;

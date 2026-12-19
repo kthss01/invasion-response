@@ -159,8 +159,6 @@ export interface SoldierMods {
   rockets: number;
   healMul: number;
   healIntervalMul: number;
-  stabilizeReachMul: number;
-  carrySlowMul: number; // 이 대원이 업을 때의 감속 배율
   speedBonus: number; // 개인 기동력 가산 비율 (분대 속도는 가장 느린 활동 대원 기준)
   closeDamageMul: number; // squad.closeFireRadius 안의 적에게 주는 피해 배율 (돌파 사격)
   ammoShare: number; // 1이면 squad.ammoShareRadius 안 다른 대원의 장전 시간 × RELOAD_MODS.ammoShareReloadMul (탄약 분배)
@@ -501,8 +499,8 @@ export const BALANCE = {
     closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15 },
     /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운 덮어쓰기와 돌입 중 이동 가산 */
     dash: { closeQuartersCooldown: 8, speedBonus: 0.15 },
-    /** 돌격 능력의 소총 계열 효과 (07 개정 2) [잠정]: 대구경 산탄 → 한 발 피해 ×, 넓은 살포 → 관통 + */
-    rifleFamily: { buckshotDamageMul: 1.15, wideSpreadPierce: 1 },
+    /** 돌격 능력의 슬러그 사격 효과 (07 개정 3, 결정 43) [잠정]: 대구경 산탄 → 한 발 피해 ×, 넓은 살포 → 관통 + */
+    slugShot: { buckshotDamageMul: 1.15, wideSpreadPierce: 1 },
     /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
     spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
     /** 일제 포격: durationSec 동안 rockets 발 */
@@ -523,8 +521,8 @@ export const BALANCE = {
     finisher: { hpBelow: 0.3, damageMul: 1.6 },
     /** 연쇄 저격 최대 연쇄 */
     chain: { max: 3 },
-    /** 연막: 분대 자리 반경 radius, 연막 안 원거리 피해 감소(짙은 연막이면 denseReduction), 분대 HP 비율 hpBelow 이하 */
-    smoke: { radius: 150, reduction: 0.4, denseReduction: 0.6, hpBelow: 0.5 },
+    /** 연막: 분대 자리 반경 radius, 연막 안 원거리 피해 감소, 분대 HP 비율 hpBelow 이하 */
+    smoke: { radius: 150, reduction: 0.4, hpBelow: 0.5 },
     /** 재기: 최대 HP 의 hpFrac 로 일으킨다 */
     rally: { hpFrac: 0.3, invuln: 1 },
     /** 전투 처치: 회복 뒤 sec 동안 분대 이동 +speedBonus, 연사 +fireRateBonus */
@@ -559,8 +557,8 @@ export const BALANCE = {
     assault_quick_recover: { invulnMul: 2 },
     assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
     assault_tough: { maxHp: 25 },
-    assault_buckshot: { pellets: 2 }, // 산탄총만. 소총 계열은 한 발 피해 +15% (abilityFx.rifleFamily, squad.ts)
-    assault_wide_spread: { coneMul: 1.4 }, // 산탄총만. 소총 계열은 관통 +1
+    assault_buckshot: { pellets: 2 }, // 산탄 사격만. 슬러그 사격은 한 발 피해 +15% (abilityFx.slugShot, squad.ts)
+    assault_wide_spread: { coneMul: 1.4 }, // 산탄 사격만. 슬러그 사격은 관통 +1
     assault_plating: { damageReduction: 0.15 },
     assault_frenzy: { cooldownMul: 0.8 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
@@ -580,9 +578,7 @@ export const BALANCE = {
     sniper_priority: { eliteDamageMul: 1.5 },
     sniper_twin_shot: { shots: 1 },
     support_field_care: { healMul: 1.5 },
-    support_stabilize_reach: { stabilizeReachMul: 2 },
     support_quick_care: { healIntervalMul: 0.75 },
-    support_strong_back: { carrySlowMul: 0.5 },
   } as Record<string, Partial<SoldierMods>>,
   boss: {
     hp: 900, // 런 안 카드 폐지(결정 26) 후 신병 4명 기준으로 1200 → 900 [잠정]

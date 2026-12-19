@@ -287,8 +287,7 @@ describe('의무병', () => {
     ticks(s, CHECK);
     expect(s.squadFx.careLeft).toBeGreaterThan(2.8);
     expect(squadSpeed(s)).toBeCloseTo(base * (1 + FX.combatCare.speedBonus));
-    // 의무병 곁이라 야전 지휘(12.10) 연사 보너스가 함께 더해진다
-    expect(abilityCooldownMul(s, s.squad[1])).toBeCloseTo(1 / (1 + FX.combatCare.fireRateBonus + BALANCE.squad.fieldCommand.fireRateBonus));
+    expect(abilityCooldownMul(s, s.squad[1])).toBeCloseTo(1 / (1 + FX.combatCare.fireRateBonus));
   });
 
   it('연막: 분대 HP 50% 이하면 분대 자리에 연막, 연막 안 원거리 피해 −40%, 작전당 2회', () => {
@@ -308,14 +307,6 @@ describe('의무병', () => {
     expect(abilityState(s.squad[0], 'support_long_smoke')!.usesLeft).toBe(0);
     run(s, 6.2);
     expect(triggered(s, 'support_long_smoke')).toHaveLength(2);
-  });
-
-  it('짙은 연막: 사용 +1회, 감소 −60%', () => {
-    const s = supportRun(['support_long_smoke', 'support_dense_smoke']);
-    expect(s.squad[0].fx.smokeUses).toBe(3);
-    for (const m of s.squad) m.hp = 40;
-    ticks(s, CHECK);
-    expect(s.squadFx.smokes[0].reduction).toBe(FX.smoke.denseReduction);
   });
 
   it('재기: 반경 안 안정화된 쓰러진 대원을 HP 30%로 일으킨다 (작전당 1회)', () => {
@@ -367,7 +358,7 @@ describe('결정성', () => {
       soldier({ id: 'a', classId: 'assault', rank: 7, abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_dash', 'assault_buckshot', 'assault_quick_hands', 'assault_hold_on', 'assault_spearhead'] }),
       soldier({ id: 'h', classId: 'heavy', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_pinning_fire', 'heavy_corrode', 'heavy_shockwave', 'heavy_barrage', 'heavy_firestorm'] }),
       soldier({ id: 's', classId: 'sniper', rank: 7, aim: 80, abilities: ['sniper_marksman', 'sniper_pierce', 'sniper_steady_hand', 'sniper_twin_shot', 'sniper_mark', 'sniper_close_guard', 'sniper_chain_shot'] }),
-      soldier({ id: 'u', classId: 'support', rank: 7, abilities: ['support_medic_kit', 'support_long_smoke', 'support_dense_smoke', 'support_quick_care', 'support_rally', 'support_shelter', 'support_lifeline'] }),
+      soldier({ id: 'u', classId: 'support', rank: 7, abilities: ['support_medic_kit', 'support_field_command', 'support_long_smoke', 'support_quick_care', 'support_rally', 'support_shelter', 'support_lifeline'] }),
     ];
     const digest = () => {
       const s = squadRun(BALANCE, squad(), 9);
@@ -383,7 +374,7 @@ describe('결정성', () => {
 
 describe('의무병 강화 계열 (결정 45, 12.10)', () => {
   const medicRun = (abilities: string[]) =>
-    squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities }), soldier({ id: 'o0', classId: 'rookie' }), soldier({ id: 'o1', classId: 'rookie' })]);
+    squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities: ['support_field_command', ...abilities] }), soldier({ id: 'o0', classId: 'rookie' }), soldier({ id: 'o1', classId: 'rookie' })]);
 
   it('전투 자극제: 반경 150 안 적 3 이상이면 발동, 반경 200 안 대원 4초 연사 +25%·장전 −30%, 10초 쿨다운', () => {
     const s = medicRun(['support_combat_stim']);
