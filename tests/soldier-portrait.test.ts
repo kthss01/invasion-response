@@ -1,10 +1,9 @@
-// 절차 생성 대원 초상·필드 병과 장비·의무병 오라 표시 (표현층 순수 함수)
+// 절차 생성 대원 초상·필드 병과 장비·손에 든 무기 (표현층 순수 함수)
 import { describe, expect, it } from 'vitest';
 import { lookKey, lookSeed, soldierLook, EYE_COLORS, HAIR_COLORS, SKIN_TONES } from '../src/presentation/portrait/soldierLook';
 import { PORTRAIT_PX, renderPortrait, type PortraitSpec } from '../src/presentation/portrait/portraitArt';
 import { conditionOf, portraitKey } from '../src/presentation/portrait/portrait';
 import { gearTemplateIssues, stampSoldierGear } from '../src/presentation/soldierGear';
-import { medicAuraBuffed, medicAuraSources, MEDIC_AURA_RADIUS } from '../src/presentation/medicAura';
 import { weaponKindOf } from '../src/presentation/squadView';
 
 function spec(o: Partial<PortraitSpec> = {}): PortraitSpec {
@@ -124,21 +123,6 @@ describe('필드 병과 장비 (soldierGear)', () => {
     expect(at(out.rookie, 13, 3)).toBe(0);
     // 견갑: x 2 (원래 빈 칸)
     expect(at(out.heavy, 2, 7)).toBe(255);
-  });
-});
-
-describe('의무병 강화 오라 (12.10, 표시 전용)', () => {
-  const m = (classId: 'support' | 'assault', x: number, active = true) => ({ classId, active, x, y: 0 });
-
-  it('활동 중 의무병 반경 안(자신 포함)만 강화', () => {
-    const squad = [m('support', 0), m('assault', MEDIC_AURA_RADIUS - 1), m('assault', MEDIC_AURA_RADIUS + 1), m('assault', 10, false)];
-    expect(medicAuraSources(squad)).toEqual([0]);
-    expect(medicAuraBuffed(squad)).toEqual([true, true, false, false]);
-  });
-
-  it('의무병이 쓰러지면 꺼진다, 의무병이 없으면 아무도 아님', () => {
-    expect(medicAuraBuffed([m('support', 0, false), m('assault', 10)])).toEqual([false, false]);
-    expect(medicAuraBuffed([m('assault', 0), m('assault', 10)])).toEqual([false, false]);
   });
 });
 

@@ -16,7 +16,6 @@ import {
 } from '../content/visuals';
 import { findGun } from '../content/guns';
 import type { ClassId, GunId, WeaponTier } from '../squad/contract';
-import { MEDIC_AURA_RADIUS } from './medicAura';
 import { weaponMuzzle } from './shapes';
 import { drawGuardFans, drawKneelingCell, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
 import type { Grid, SpriteBank } from './sprites';
@@ -74,8 +73,8 @@ export interface SoldierDrawState {
   perShell?: boolean;
   /** 든 총 (결정 35·43). 있으면 손에 든 무기 모양을 총 계열로, 없으면 병과 대표 무기로 그린다 */
   gun?: GunId;
-  /** 의무병 강화 오라를 내는 중 (활동 중 의무병, 분대 설계 12.10) */
-  auraSource?: boolean;
+  /** 의무병 야전 지휘 오라 반경 (활동 중이고 능력이 있으면 > 0, 분대 설계 12.10) */
+  auraRadius?: number;
   /** 의무병 강화를 받는 중 */
   buffed?: boolean;
 }
@@ -147,7 +146,7 @@ function drawFallbackSoldier(ctx: CanvasRenderingContext2D, s: SoldierDrawState,
 /** 바닥 층: 쓰러진 대원의 핏자국(출혈 진행에 따라 커짐), 활동 중 대원의 발밑 고리 */
 export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly SoldierDrawState[]): void {
   drawGuardFans(ctx, members); // 사주경계 부채꼴 (설정에서 끔)
-  for (const s of members) if (s.auraSource && s.life === 'active') drawAuraRing(ctx, s.x, s.y + s.radius * 0.7);
+  for (const s of members) if (s.auraRadius && s.life === 'active') drawAuraRing(ctx, s.x, s.y + s.radius * 0.7, s.auraRadius);
   for (const s of members) {
     if (s.life === 'downed' || s.life === 'dead') {
       const k = s.life === 'dead' || s.bleedMax <= 0 ? 1 : 1 - s.bleedLeft / s.bleedMax;
@@ -168,18 +167,17 @@ export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly
   }
 }
 
-/** 의무병 강화 오라: 옅은 원판 + 픽셀 점선 고리 (반경 = 12.10 오라 반경) */
-function drawAuraRing(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  const r = MEDIC_AURA_RADIUS;
+/** 의무병 야전 지휘 오라: 옅은 원판 + 픽셀 점선 고리 (반경 = 시뮬레이션 수치) */
+function drawAuraRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   ctx.fillStyle = hexAlpha(AURA_COLOR, 0.045);
   ctx.beginPath();
-  ctx.ellipse(x, y, r, r * 0.92, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
   ctx.fill();
   const n = 48;
   ctx.fillStyle = hexAlpha(AURA_COLOR, 0.42);
   for (let i = 0; i < n; i += 2) {
     const a = (i / n) * Math.PI * 2;
-    ctx.fillRect(snap(x + Math.cos(a) * r) - PX / 2, snap(y + Math.sin(a) * r * 0.92) - PX / 2, PX * 2, PX);
+    ctx.fillRect(snap(x + Math.cos(a) * r) - PX / 2, snap(y + Math.sin(a) * r) - PX / 2, PX * 2, PX);
   }
 }
 

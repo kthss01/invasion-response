@@ -1,5 +1,5 @@
 // 대원 초상화·필드 스프라이트 E2E: 절차 생성 초상(대원마다 다른 얼굴, 병과 장비, 계급장, 상태), 기지 화면 연결,
-// 필드 병과 실루엣·총 계열 무기, 의무병 강화 오라(분대 설계 12.10) 표시를 확인하고 스크린샷을 남긴다.
+// 필드 병과 실루엣·총 계열 무기, 의무병 야전 지휘 오라(분대 설계 12.10, 시뮬레이션 판정) 표시를 확인하고 스크린샷을 남긴다.
 // E2E 전용 빌드(vite build --mode e2e)의 검증 훅(window.__sl, window.__slSquadBar, window.__slBase)을 쓴다.
 // 사용법: node scripts/e2e-portraits.mjs <URL> [스크린샷 폴더]
 import { chromium } from 'playwright-core';
@@ -42,6 +42,7 @@ await page.evaluate(() => {
     Object.assign(s, { name: sp.name, classId: sp.classId, rank: sp.rank, gun: sp.gun, fireMode: sp.fireMode }, { index: i, id: `por-${i}`, tier: i === 1 ? 'laser' : i === 3 ? 'pulse' : 'conventional' });
     s.x = st.player.x + sp.dx;
     s.y = st.player.y + 150 + sp.dy; // 수송 차량 아래쪽 빈 곳
+    s.abilities = sp.classId === 'support' ? ['support_field_command'] : []; // 의무병 야전 지휘 (12.10)
     s.faceX = 0;
     s.faceY = 1;
     s.hp = s.maxHp = 100;
