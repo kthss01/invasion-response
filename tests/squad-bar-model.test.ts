@@ -82,14 +82,28 @@ describe('분대 HUD 뷰 모델', () => {
     expect(squadBarModel(st).some((m) => m.leader)).toBe(false);
   });
 
-  it('탄창·장전: 통째 장전은 진행률, 한 발씩 장전(산탄총)은 탄창이 차오르는 비율', () => {
+  it('탄창·장전: 탄창 교체는 진행률, 한 발씩 장전(펌프 산탄총)은 탄창이 차오르는 비율', () => {
     const st = squadRun(quietBalance(), [soldier({ id: 'h', classId: 'heavy' }), soldier({ id: 's', classId: 'assault' })]);
     const [mg, sg] = st.squad;
-    expect(readAmmo(mg)).toEqual({ ammo: mg.magazine, magazine: mg.magazine, reload: null });
+    expect(readAmmo(mg, st.balance)).toEqual({ ammo: mg.magazine, magazine: mg.magazine, reload: null, perShell: false });
     Object.assign(mg, { ammo: 0, reloading: true, reloadLeft: 1, reloadTime: 4 });
-    expect(readAmmo(mg)?.reload).toBeCloseTo(0.75);
+    expect(readAmmo(mg, st.balance)?.reload).toBeCloseTo(0.75);
+    sg.gun = 'pumpShotgun';
+    sg.fireMode = 'buckshot';
     Object.assign(sg, { ammo: 3, magazine: 6, reloading: true, reloadLeft: 0.2, reloadTime: 0.4 });
-    expect(readAmmo(sg)?.reload).toBeCloseTo(3.5 / 6);
+    expect(readAmmo(sg, st.balance)?.perShell).toBe(true);
+    expect(readAmmo(sg, st.balance)?.reload).toBeCloseTo(3.5 / 6);
+  });
+
+  it('자동 산탄총은 산탄총 계열이지만 상자 탄창을 통째 갈아 끼운다 (총기 수치 reloadPerRound)', () => {
+    const st = squadRun(quietBalance(), [soldier({ id: 'a', classId: 'assault' })]);
+    const s = st.squad[0];
+    s.gun = 'autoShotgun';
+    s.fireMode = 'auto';
+    Object.assign(s, { ammo: 2, magazine: 8, reloading: true, reloadLeft: 1.3, reloadTime: 2.6 });
+    const a = readAmmo(s, st.balance);
+    expect(a?.perShell).toBe(false);
+    expect(a?.reload).toBeCloseTo(0.5);
   });
 
   it('발동 감지: 쿨다운 재시작·횟수 감소·지속 시작·최대 중첩, 첫 프레임과 변화 없음은 아님', () => {

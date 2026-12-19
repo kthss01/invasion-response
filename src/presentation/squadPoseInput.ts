@@ -1,6 +1,7 @@
 // 런 상태 + 분대 표시 상태 → 사주경계 자세 입력(squadPose.ts). 읽기 전용이며 런 상태를 바꾸지 않는다.
 // 탄창·장전 표시값도 여기서 읽는다(readAmmo).
-import { WEAPON_MAGAZINES } from '../content/classes';
+import type { Balance } from '../content/balance';
+import { gunModeStats } from '../simulation/gunStats';
 import type { RunState, Soldier } from '../simulation/state';
 import { weaponRange } from '../simulation/weapons';
 import { POSE, type PoseInput } from './squadPose';
@@ -12,19 +13,26 @@ export interface AmmoView {
   magazine: number;
   /** 장전 중이면 진행 0~1 (한 발씩 장전이면 탄창이 차오르는 비율), 아니면 null */
   reload: number | null;
+  /** 한 발씩 장전하는 총기 (펌프 산탄총). 자동 산탄총처럼 상자 탄창이면 false */
+  perShell: boolean;
 }
 
-/** 대원 런 상태에서 탄창·장전을 읽는다 (분대 설계 3.5, 시뮬레이션 18cf998). 탄창이 없는 무기면 null */
-export function readAmmo(s: Soldier): AmmoView | null {
+/**
+ * 대원 런 상태에서 탄창·장전을 읽는다 (분대 설계 3.5). 탄창이 없는 무기면 null.
+ * 한 발씩 장전 여부는 총기 계열이 아니라 대원 총기 × 사격 방식의 수치(gunModeStats.reloadPerRound)로 판단한다
+ * — 시뮬레이션 장전(weapons.ts)과 같은 기준.
+ */
+export function readAmmo(s: Soldier, balance: Balance): AmmoView | null {
   if (!(s.magazine > 0)) return null;
   const ammo = Math.max(0, s.ammo);
+  const perShell = gunModeStats(balance, s.gun, s.fireMode).reloadPerRound;
   let reload: number | null = null;
   if (s.reloading) {
     const p = s.reloadTime > 0 ? Math.max(0, Math.min(1, 1 - s.reloadLeft / s.reloadTime)) : 0;
-    // 산탄총처럼 한 발씩 장전하면 실제 탄 수 + 지금 넣는 한 발의 진행으로 차오른다
-    reload = WEAPON_MAGAZINES[s.weapon]?.reloadPerRound ? Math.min(1, (ammo + p) / s.magazine) : p;
+    // 한 발씩 장전하면 실제 탄 수 + 지금 넣는 한 발의 진행으로 차오르고, 탄창 교체면 진행률 그대로
+    reload = perShell ? Math.min(1, (ammo + p) / s.magazine) : p;
   }
-  return { ammo, magazine: s.magazine, reload };
+  return { ammo, magazine: s.magazine, reload, perShell };
 }
 
 /** 대원 무기 사거리 (시뮬레이션 weaponRange 와 같은 식) */

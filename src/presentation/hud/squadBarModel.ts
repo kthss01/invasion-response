@@ -195,7 +195,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       carryingName: carried ? carried.name : null,
       bleedLeft: s.state === 'downed' || s.state === 'carried' ? s.bleed : 0,
       stabilized: s.stabilized,
-      ammo: readAmmo(s),
+      ammo: readAmmo(s, state.balance),
       abilities: abilityIcons(state, s),
       items: itemCounts(s),
       kills: s.kills,
