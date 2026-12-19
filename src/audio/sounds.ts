@@ -625,6 +625,90 @@ export const SOUNDS = {
     },
   },
 
+  // 수송기 탈출 (결정 33, e57a766)
+  /** 수송기 출발: 멀리서 다가오는 엔진 소리 */
+  dropship_inbound: {
+    bus: 'sfx',
+    dur: 2.6,
+    gain: 0.4,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 2.5, gain: 0.45, filter: 'bandpass', f: 180, f2: 500, q: 1.2, attack: 1.6 });
+      tone(c, out, { type: 'sawtooth', f: 55, f2: 75, dur: 2.5, gain: 0.16, lp: 400, attack: 1.6 });
+    },
+  },
+  /** 착륙: 엔진이 내려앉고 착지 충격, 램프가 유압으로 열린다 */
+  dropship_land: {
+    bus: 'sfx',
+    dur: 2.4,
+    gain: 0.55,
+    policy: CRITICAL,
+    render: (c, out) => {
+      noise(c, out, { dur: 1.0, gain: 0.35, filter: 'bandpass', f: 900, f2: 250, q: 1.2, attack: 0.1 });
+      tone(c, out, { type: 'sawtooth', f: 120, f2: 55, dur: 1.0, gain: 0.14, lp: 600, attack: 0.1 });
+      tone(c, out, { f: 70, f2: 40, t: 0.85, dur: 0.3, gain: 0.5, attack: 0.005 });
+      noise(c, out, { t: 0.85, dur: 0.15, gain: 0.3, filter: 'lowpass', f: 500 });
+      noise(c, out, { t: 1.1, dur: 1.0, gain: 0.14, filter: 'highpass', f: 2500, attack: 0.05 });
+      tone(c, out, { type: 'square', f: 90, f2: 75, t: 1.1, dur: 1.0, gain: 0.05, lp: 500 });
+      tone(c, out, { f: 60, t: 2.05, dur: 0.25, gain: 0.3, attack: 0.005 });
+    },
+  },
+  /** 탑승: 금속 램프 발걸음 */
+  board_step: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.35,
+    variants: 3,
+    policy: NORMAL,
+    render: (c, out, v) => {
+      tone(c, out, { type: 'triangle', f: 320 * vp(v), dur: 0.12, gain: 0.18, attack: 0.002 });
+      tone(c, out, { f: 1250 * vp(v), dur: 0.15, gain: 0.05 });
+      noise(c, out, { dur: 0.05, gain: 0.2, filter: 'bandpass', f: 2200, q: 1 });
+      tone(c, out, { type: 'triangle', f: 300 * vp(v), t: 0.14, dur: 0.1, gain: 0.12, attack: 0.002 });
+    },
+  },
+
+  // 소형 장비 (결정 36)
+  /** 투척: 핀 딸깍 + 휙 */
+  item_throw: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.35,
+    policy: NORMAL,
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 2400, dur: 0.015, gain: 0.06, lp: 5000 });
+      noise(c, out, { dur: 0.02, gain: 0.15, filter: 'highpass', f: 4000 });
+      noise(c, out, { t: 0.08, dur: 0.28, gain: 0.25, filter: 'bandpass', f: 700, f2: 2400, q: 1.5, attack: 0.08 });
+    },
+  },
+  /** 전투 자극제: 주사 압축음 + 심장 박동이 빨라진다 */
+  item_stim: {
+    bus: 'sfx',
+    dur: 0.9,
+    gain: 0.4,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.12, gain: 0.3, filter: 'bandpass', f: 5000, f2: 2500, q: 2 });
+      tone(c, out, { f: 65, f2: 45, t: 0.2, dur: 0.14, gain: 0.35, attack: 0.005 });
+      tone(c, out, { f: 65, f2: 45, t: 0.42, dur: 0.12, gain: 0.35, attack: 0.005 });
+      tone(c, out, { f: 65, f2: 45, t: 0.6, dur: 0.1, gain: 0.35, attack: 0.005 });
+      tone(c, out, { f: 440, f2: 880, t: 0.2, dur: 0.6, gain: 0.05, attack: 0.3 });
+    },
+  },
+  /** 장전 외침에 붙는 짧은 무전 잡음 (말은 표현층 말풍선) */
+  reload_radio: {
+    bus: 'sfx',
+    dur: 0.32,
+    gain: 0.22,
+    variants: 3,
+    policy: { maxVoices: 2, minInterval: 0.12, priority: 0 },
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.05, gain: 0.3, filter: 'bandpass', f: 1800 * vp(v), q: 1.5 });
+      noise(c, out, { t: 0.05, dur: 0.2, gain: 0.08, filter: 'bandpass', f: 1400, q: 2, crackle: 0.5 });
+      noise(c, out, { t: 0.26, dur: 0.04, gain: 0.25, filter: 'bandpass', f: 2200, q: 1.5 });
+    },
+  },
+
   // 작전 목표·후송
   extraction_open: {
     bus: 'sfx',

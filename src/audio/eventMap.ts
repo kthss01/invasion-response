@@ -36,6 +36,12 @@ export interface AudioEventLike {
   readonly source?: string;
   /** 능력 발동 이벤트의 능력 ID (결정 31) */
   readonly abilityId?: string;
+  /** 소형 장비 사용 이벤트의 장비 ID (결정 36) */
+  readonly itemId?: string;
+  /** 후송 호출 사유 (objective·abort·timeout) */
+  readonly cause?: string;
+  /** 탑승 때 업고 탄 대원 index, 없으면 -1 */
+  readonly carried?: number;
 }
 
 export interface SoldierView {
@@ -139,7 +145,43 @@ const SIMPLE: Record<string, SoundId> = {
   eliteSummon: 'elite_summon',
   soldierRevived: 'revive',
   smokeDeployed: 'smoke_pop',
+  // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
+  dropshipInbound: 'dropship_inbound',
+  dropshipLanded: 'dropship_land',
+  dropshipTakeoff: 'extraction_complete',
 };
+
+/** 알지만 소리를 내지 않는 이벤트: 같은 틱의 다른 이벤트가 소리를 낸다 */
+const SILENT_EVENTS = new Set([
+  'soldierLeftBehind', // 같은 틱에 soldierKilled → kia
+]);
+
+/**
+ * 소형 장비 사용(itemUsed) → 소리 (결정 36). null 은 다른 이벤트가 소리를 낸다.
+ * 수류탄 폭발은 explosion, 연막탄 터짐은 smokeDeployed 가 따로 낸다.
+ */
+export const ITEM_SOUND: Readonly<Record<string, SoundId | null>> = {
+  grenade: 'item_throw',
+  alien_grenade: 'item_throw',
+  stealth_smoke: 'item_throw',
+  medkit: null, // 처치 완료 때 squadHeal → squad_heal
+  combat_stim: 'item_stim',
+};
+
+export function itemSound(itemId: string | undefined): SoundId | null {
+  if (itemId !== undefined && Object.prototype.hasOwnProperty.call(ITEM_SOUND, itemId)) return ITEM_SOUND[itemId] ?? null;
+  return 'ability_generic';
+}
+
+/** 장전 무전 잡음 제한 — 표현층 장전 외침과 같은 기준: 대원당 3초에 한 번, 동시 2개 */
+export const RELOAD_RADIO_PER_SOLDIER = 3;
+export const RELOAD_RADIO_MAX = 2;
+/** '동시'로 세는 시간 창(초): 말풍선이 떠 있는 동안 [잠정] */
+const RELOAD_RADIO_WINDOW = 1.5;
+/** 기지 호출이 목표 달성이 아닐 때(철수·시간 초과) 신호음을 낮춘다 */
+const EXTRACTION_ALT_RATE = 0.84;
+/** 업힌 대원과 함께 타면 발걸음을 무겁게 */
+const BOARD_CARRY_RATE = 0.82;
 
 /**
  * 능력 발동(abilityTriggered) → 소리 (결정 31).
@@ -213,6 +255,11 @@ export const HANDLED_EVENTS: readonly string[] = [
   'xpPicked',
   'runEnded',
   'abilityTriggered',
+  'extractionCalled',
+  'soldierBoarded',
+  'itemUsed',
+  'itemFailed',
+  ...SILENT_EVENTS,
   ...LOOT_EVENTS,
   ...RELOAD_EVENTS,
   ...RELOAD_END_EVENTS,
@@ -320,6 +367,9 @@ export class RunAudioDirector {
   private readonly xp = new PickupCombo(XP_COMBO_GAP, 4);
   private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
   private readonly chain = new PickupCombo(CHAIN_COMBO_GAP, 3);
+  /** 장전 무전: 대원 index → 마지막 시각, 최근 시작 시각들 */
+  private readonly radioLast = new Map<number, number>();
+  private radioRecent: number[] = [];
 
   reset(): void {
     this.lastPhase = '';
@@ -328,6 +378,19 @@ export class RunAudioDirector {
     this.xp.reset();
     this.loot.reset();
     this.chain.reset();
+    this.radioLast.clear();
+    this.radioRecent = [];
+  }
+
+  /** 장전 무전 잡음을 낼 수 있는가 (대원당 간격·동시 개수) */
+  private radioOk(index: number, time: number): boolean {
+    const last = this.radioLast.get(index);
+    if (last !== undefined && time - last < RELOAD_RADIO_PER_SOLDIER && time >= last) return false;
+    this.radioRecent = this.radioRecent.filter((t) => time - t < RELOAD_RADIO_WINDOW && time >= t);
+    if (this.radioRecent.length >= RELOAD_RADIO_MAX) return false;
+    this.radioLast.set(index, time);
+    this.radioRecent.push(time);
+    return true;
   }
 
   /** 듣는 위치: 분대 활동 대원의 중심, 없으면 플레이어 */
@@ -395,6 +458,24 @@ export class RunAudioDirector {
         case 'runEnded':
           out.push({ id: endSound(ev.outcome) });
           break;
+        case 'extractionCalled':
+          out.push({ id: 'extraction_open', ...place(ev.x, ev.y), ...(ev.cause && ev.cause !== 'objective' ? { rate: EXTRACTION_ALT_RATE } : {}) });
+          break;
+        case 'soldierBoarded': {
+          const req: SoundRequest = { id: 'board_step', ...place(ev.x, ev.y) };
+          if (ev.carried !== undefined && ev.carried >= 0) req.rate = BOARD_CARRY_RATE;
+          out.push(req);
+          break;
+        }
+        case 'itemUsed': {
+          const id = itemSound(ev.itemId);
+          if (id) out.push({ id, ...place(ev.x, ev.y) });
+          break;
+        }
+        case 'itemFailed':
+          // 버튼 거절음: 화면 단말기 소리라 위치 없이
+          out.push({ id: 'ui_error' });
+          break;
         case 'abilityTriggered': {
           const id = abilitySound(ev.abilityId);
           if (!id) break;
@@ -455,6 +536,8 @@ export class RunAudioDirector {
       ev.tactical === true || ev.reason === 'tactical' || ev.empty === false || (ev.empty === undefined && s?.ammo !== undefined && s.ammo > 0);
     // 탄창이 비어서 하는 장전이면 빈 격발음이 먼저 난다
     if (!tactical) out.push({ id: dryFireSound(tier), ...at });
+    // 장전 외침에 붙는 무전 잡음 (말풍선은 표현층)
+    if (this.radioOk(index, time)) out.push({ id: 'reload_radio', ...at });
     const shotgun = weapon === 'shotgun';
     const shells = ev.shells && ev.shells > 0 ? Math.min(SHELL_MAX, ev.shells) : SHELL_MAX;
     const interval = ev.shells && ev.duration ? Math.max(0.15, ev.duration / ev.shells) : SHELL_INTERVAL;

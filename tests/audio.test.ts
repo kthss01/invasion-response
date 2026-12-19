@@ -2,6 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { AudioEngine, type EngineDeps } from '../src/audio/engine';
 import {
+  ITEM_SOUND,
+  RELOAD_RADIO_MAX,
+  RELOAD_RADIO_PER_SOLDIER,
+  itemSound,
   ABILITY_SOUND,
   BLEED_URGENT,
   HANDLED_EVENTS,
@@ -27,6 +31,8 @@ import { BALANCE } from '../src/content/balance';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type GameEvent, type RunState } from '../src/simulation/state';
+import { callDropship } from '../src/simulation/dropship';
+import { itemSlots, useItem } from '../src/simulation/items';
 import { addEnemy, soldier, squadRun } from './helpers';
 
 // 상태 타입이 그대로 소리 입력으로 들어가는지 (필드 이름이 바뀌면 타입 검사에서 걸린다)
@@ -276,11 +282,22 @@ const ALL_EVENTS: GameEvent[] = [
   { type: 'abilityTriggered', index: 0, abilityId: 'sniper_mark', x: 0, y: 0 },
   { type: 'soldierRevived', index: 0, x: 0, y: 0 },
   { type: 'smokeDeployed', x: 0, y: 0, radius: 150, duration: 6 },
+  // 수송기 탈출·소형 장비 (결정 33·36, e57a766). soldierLeftBehind 는 soldierKilled 에 맡겨 소리가 없다(아래 테스트)
+  { type: 'extractionCalled', x: 0, y: 0, cause: 'timeout' },
+  { type: 'dropshipInbound', x: 0, y: 0, cause: 'abort', arriveIn: 12 },
+  { type: 'dropshipLanded', x: 0, y: 0 },
+  { type: 'soldierBoarded', index: 0, x: 0, y: 0, carried: -1 },
+  { type: 'dropshipTakeoff', x: 0, y: 0, boarded: 3, left: 1 },
+  { type: 'itemUsed', index: 0, itemId: 'grenade', slot: 0, x: 0, y: 0, tx: 100, ty: 0 },
+  { type: 'itemFailed', index: 0, slot: 0, reason: 'empty' },
 ];
 
 function squadOf(...s: Partial<SoldierView>[]): SoldierView[] {
   return s.map((p) => ({ x: 0, y: 0, state: 'active', bleed: 40, stabilized: false, tier: 'conventional', ...p }));
 }
+
+/** 장전 무전 잡음은 따로 검사한다 (장전음 순서 비교에서 뺀다) */
+const noRadio = (x: { id: string }): boolean => x.id !== 'reload_radio';
 
 function view(p: Partial<RunView> = {}): RunView {
   return { events: [], phase: 'playing', time: 0, player: { x: 0, y: 0 }, enemies: [], boss: null, ...p };
@@ -453,16 +470,17 @@ describe('장전 (결정 28, 제안 단계)', () => {
         ],
       }),
     );
-    expect(out.sounds.map((s) => s.id)).toEqual(['dry_fire', 'reload_mag', 'reload_cell']);
-    expect(out.sounds[1].rate).toBeCloseTo(1.6 / 1.2);
-    expect(out.sounds[1].key).toBe('reload:0');
-    expect(out.sounds[2].rate).toBeUndefined();
+    const snd = out.sounds.filter(noRadio);
+    expect(snd.map((s) => s.id)).toEqual(['dry_fire', 'reload_mag', 'reload_cell']);
+    expect(snd[1].rate).toBeCloseTo(1.6 / 1.2);
+    expect(snd[1].key).toBe('reload:0');
+    expect(snd[2].rate).toBeUndefined();
   });
 
   it('무기별 장전음: 저격총 노리쇠, 기관총 탄띠, 에너지 빈 격발', () => {
     const d = new RunAudioDirector();
     const ids = (weapon: string, tier: string) =>
-      d.update(view({ squad: squadOf({ tier }), events: [{ type: 'reloadStart', index: 0, weapon }] })).sounds.map((s) => s.id);
+      d.update(view({ squad: squadOf({ tier }), events: [{ type: 'reloadStart', index: 0, weapon }] })).sounds.filter(noRadio).map((s) => s.id);
     expect(ids('sniperRifle', 'conventional')).toEqual(['dry_fire', 'reload_sniper']);
     expect(ids('mg', 'conventional')).toEqual(['dry_fire', 'reload_belt']);
     expect(ids('rifle', 'pulse')).toEqual(['dry_fire_cell', 'reload_cell']);
@@ -477,7 +495,7 @@ describe('장전 (결정 28, 제안 단계)', () => {
       const events: AudioEventLike[] = [];
       if (f === 0) events.push({ type: 'reloadStart', index: 0, weapon: 'shotgun', tactical: true });
       if (f === 150) events.push({ type: 'reloadEnd', index: 0, weapon: 'shotgun' });
-      ids.push(...d.update(view({ time, squad, events })).sounds.map((s) => s.id));
+      ids.push(...d.update(view({ time, squad, events })).sounds.filter(noRadio).map((s) => s.id));
     }
     // 0.2초 뒤 첫 발, 0.4초 간격 → 2.5초 동안 6발, 그리고 펌프
     expect(ids.filter((id) => id === 'reload_shell')).toHaveLength(6);
@@ -756,13 +774,13 @@ describe('장전: 대원 상태(ammo·reloading)로 따라가기 (시뮬레이�
     const d = new RunAudioDirector();
     const empty = d.update(
       view({ squad: squadOf({ ammo: 0, magazine: 30, reloading: true, reloadTime: 2 }), events: [{ type: 'soldierReload', index: 0, kind: 'rifle' }] }),
-    ).sounds;
+    ).sounds.filter(noRadio);
     expect(empty.map((x) => x.id)).toEqual(['dry_fire', 'reload_mag']);
     expect(empty[1].rate).toBeCloseTo(1.6 / 2);
     const d2 = new RunAudioDirector();
     const tactical = d2.update(
       view({ squad: squadOf({ ammo: 12, magazine: 30, reloading: true, reloadTime: 1.6 }), events: [{ type: 'soldierReload', index: 0, kind: 'rifle' }] }),
-    ).sounds;
+    ).sounds.filter(noRadio);
     expect(tactical.map((x) => x.id)).toEqual(['reload_mag']);
   });
 
@@ -771,9 +789,9 @@ describe('장전: 대원 상태(ammo·reloading)로 따라가기 (시뮬레이�
       const d = new RunAudioDirector();
       const ids: string[] = [];
       const sg = (ammo: number, reloading: boolean) => squadOf({ ammo, magazine: 6, reloading, reloadTime: 0.4 });
-      ids.push(...d.update(view({ squad: sg(0, true), events: [{ type: 'soldierReload', index: 0, kind: 'shotgun' }] })).sounds.map((x) => x.id));
-      for (const a of fills) ids.push(...d.update(view({ squad: sg(a, true) })).sounds.map((x) => x.id));
-      ids.push(...d.update(view({ squad: sg(end.ammo, false) })).sounds.map((x) => x.id));
+      ids.push(...d.update(view({ squad: sg(0, true), events: [{ type: 'soldierReload', index: 0, kind: 'shotgun' }] })).sounds.filter(noRadio).map((x) => x.id));
+      for (const a of fills) ids.push(...d.update(view({ squad: sg(a, true) })).sounds.filter(noRadio).map((x) => x.id));
+      ids.push(...d.update(view({ squad: sg(end.ammo, false) })).sounds.filter(noRadio).map((x) => x.id));
       return ids;
     };
     expect(run([1, 1, 2, 3, 4, 5], { ammo: 6 })).toEqual(['dry_fire', ...Array(6).fill('reload_shell'), 'reload_pump']);
@@ -885,6 +903,113 @@ describe('능력 발동 (결정 31)', () => {
     expect(seen.size).toBeGreaterThanOrEqual(6);
     expect(rockets).toBeGreaterThan(0);
     expect(launches).toBe(rockets);
+  });
+});
+
+describe('수송기 탈출 (결정 33)', () => {
+  const ids = (events: AudioEventLike[]) => new RunAudioDirector().update(view({ events, squad: squadOf({}, {}) })).sounds;
+
+  it('호출 → 출발 → 착륙 → 탑승 → 이륙 소리, 철수·시간 초과 호출은 신호음이 낮다', () => {
+    const called = (cause: string) => ids([{ type: 'extractionCalled', x: 0, y: 0, cause }])[0];
+    expect(called('objective').id).toBe('extraction_open');
+    expect(called('objective').rate).toBeUndefined();
+    expect(called('timeout').rate).toBeLessThan(1);
+    expect(called('abort').rate).toBeLessThan(1);
+    expect(ids([{ type: 'dropshipInbound', x: 0, y: 0 }]).map((x) => x.id)).toEqual(['dropship_inbound']);
+    expect(ids([{ type: 'dropshipLanded', x: 0, y: 0 }]).map((x) => x.id)).toEqual(['dropship_land']);
+    expect(ids([{ type: 'dropshipTakeoff', x: 0, y: 0 }]).map((x) => x.id)).toEqual(['extraction_complete']);
+    const board = (carried: number) => ids([{ type: 'soldierBoarded', index: 0, x: 0, y: 0, carried }])[0];
+    expect(board(-1).id).toBe('board_step');
+    expect(board(-1).rate).toBeUndefined();
+    expect(board(1).rate).toBeLessThan(1);
+  });
+
+  it('두고 간 대원은 같은 틱의 soldierKilled(kia) 하나만 낸다', () => {
+    expect(HANDLED_EVENTS).toContain('soldierLeftBehind');
+    const out = ids([
+      { type: 'soldierLeftBehind', index: 1, x: 0, y: 0 },
+      { type: 'soldierKilled', index: 1, x: 0, y: 0 },
+    ]);
+    expect(out.map((x) => x.id)).toEqual(['kia']);
+  });
+
+  it('실제 시뮬레이션: 철수 호출부터 이륙까지 소리가 이어진다', () => {
+    const state = squadRun(BALANCE, [soldier({ id: 'a' }), soldier({ id: 'b' })], 3);
+    for (const m of state.squad) m.hp = m.maxHp = 1e9;
+    callDropship(state, 'abort');
+    const d = new RunAudioDirector();
+    const got: string[] = [];
+    for (let i = 0; i < 60 * 120 && state.phase !== 'ended'; i++) {
+      const ship = state.dropship;
+      if (ship) setMoveInput(state, Math.sign(ship.x - state.player.x), Math.sign(ship.y - state.player.y));
+      step(state);
+      got.push(...d.update(state).sounds.map((x) => x.id as string));
+      state.events.length = 0;
+    }
+    for (const id of ['dropship_inbound', 'dropship_land', 'board_step', 'extraction_complete']) expect(got, id).toContain(id);
+    expect(got.indexOf('dropship_land')).toBeGreaterThan(got.indexOf('dropship_inbound'));
+    expect(got.lastIndexOf('board_step')).toBeLessThan(got.indexOf('extraction_complete'));
+  });
+});
+
+describe('소형 장비 (결정 36)', () => {
+  const ids = (events: AudioEventLike[]) => new RunAudioDirector().update(view({ events, squad: squadOf({}, {}) })).sounds;
+  const used = (itemId: string): AudioEventLike => ({ type: 'itemUsed', index: 0, itemId, x: 0, y: 0 });
+
+  it('투척은 던지는 소리, 연막탄 터짐·구급 키트 회복은 다른 이벤트가 낸다', () => {
+    for (const [id, snd] of Object.entries(ITEM_SOUND)) if (snd) expect(isSoundId(snd), id).toBe(true);
+    expect(ids([used('grenade')]).map((x) => x.id)).toEqual(['item_throw']);
+    expect(ids([used('alien_grenade')]).map((x) => x.id)).toEqual(['item_throw']);
+    expect(ids([used('stealth_smoke'), { type: 'smokeDeployed', x: 50, y: 0 }]).map((x) => x.id)).toEqual(['item_throw', 'smoke_pop']);
+    expect(ids([{ type: 'squadHeal', index: 1, x: 0, y: 0 }, used('medkit')]).map((x) => x.id)).toEqual(['squad_heal']);
+    expect(ids([used('combat_stim')]).map((x) => x.id)).toEqual(['item_stim']);
+    expect(itemSound('someday_item')).toBe('ability_generic');
+  });
+
+  it('사용 실패는 위치 없는 단말기 거절음', () => {
+    const out = ids([{ type: 'itemFailed', index: 0, reason: 'carrying' }]);
+    expect(out).toEqual([{ id: 'ui_error' }]);
+    expect(SOUNDS.ui_error.bus).toBe('ui');
+  });
+
+  it('실제 시뮬레이션: 수류탄 투척·자극제 사용이 소리로 이어진다', () => {
+    const state = squadRun(BALANCE, [soldier({ id: 'a', items: ['grenade', 'combat_stim'] })], 5);
+    for (let i = 0; i < 30; i++) addEnemy(state, 'chaser', state.player.x + 150 + (i % 5) * 8, state.player.y + Math.floor(i / 5) * 8);
+    const s = state.squad[0];
+    const slots = itemSlots(s);
+    const d = new RunAudioDirector();
+    const got: string[] = [];
+    slots.forEach((_, slot) => {
+      useItem(state, s, slot, { x: state.player.x + 160, y: state.player.y + 20 });
+      for (let i = 0; i < 90; i++) {
+        step(state);
+        got.push(...d.update(state).sounds.map((x) => x.id as string));
+        state.events.length = 0;
+      }
+    });
+    expect(got).toContain('item_throw');
+    expect(got).toContain('item_stim');
+  });
+});
+
+describe('장전 무전 잡음 (장전 외침)', () => {
+  const reload = (index: number): AudioEventLike => ({ type: 'reloadStart', index, weapon: 'rifle', tactical: true });
+  const radios = (d: RunAudioDirector, time: number, events: AudioEventLike[], n = 6) =>
+    d.update(view({ time, events, squad: squadOf(...Array.from({ length: n }, () => ({}))) })).sounds.filter((x) => x.id === 'reload_radio').length;
+
+  it('대원당 3초에 한 번', () => {
+    const d = new RunAudioDirector();
+    expect(radios(d, 0, [reload(0)])).toBe(1);
+    expect(radios(d, 1, [reload(0)])).toBe(0);
+    expect(radios(d, RELOAD_RADIO_PER_SOLDIER + 0.1, [reload(0)])).toBe(1);
+  });
+
+  it('여럿이 한꺼번에 장전해도 동시 2개까지', () => {
+    const d = new RunAudioDirector();
+    expect(radios(d, 0, [0, 1, 2, 3, 4, 5].map(reload))).toBe(RELOAD_RADIO_MAX);
+    // 창(1.5초) 안의 다른 대원도 막히고, 지나면 다시 난다
+    expect(radios(d, 0.5, [reload(2)])).toBe(0);
+    expect(radios(d, 2, [reload(3)])).toBe(1);
   });
 });
 
