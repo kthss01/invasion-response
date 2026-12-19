@@ -108,18 +108,36 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   display: block;
 }
 
-/* 의무병 강화 오라 안 (분대 설계 12.10): 초상 왼쪽 위 초록 십자 */
-.sb-card.buffed .sb-por::before {
-  content: '';
+/* 강화 배지 (분대 설계 12.10): 초상 왼쪽 위. 야전 지휘 초록 십자 · 전투 자극제 주황 화살표 · 사기 진작 금색 갈매기 */
+.sb-buffs {
   position: absolute;
   top: 1px;
   left: 1px;
-  width: 9px;
-  height: 9px;
+  display: flex;
+  gap: 1px;
+  z-index: 1;
+}
+
+.sb-buff {
+  display: block;
+  width: 7px;
+  height: 7px;
+  filter: drop-shadow(0 0 1px #000);
+}
+
+.sb-buff.b-command {
   background: #6cf08a;
   clip-path: polygon(33% 0, 67% 0, 67% 33%, 100% 33%, 100% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 0 67%, 0 33%, 33% 33%);
-  filter: drop-shadow(0 0 1px #000);
-  z-index: 1;
+}
+
+.sb-buff.b-stim {
+  background: #ffb547;
+  clip-path: polygon(50% 0, 100% 50%, 67% 50%, 67% 100%, 33% 100%, 33% 50%, 0 50%);
+}
+
+.sb-buff.b-morale {
+  background: #ffd166;
+  clip-path: polygon(0 55%, 50% 10%, 100% 55%, 100% 90%, 50% 45%, 0 90%);
 }
 
 .sb-bleed {

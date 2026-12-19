@@ -16,6 +16,7 @@ import {
 } from '../content/visuals';
 import { findGun } from '../content/guns';
 import type { ClassId, GunId, WeaponTier } from '../squad/contract';
+import { BUFF_INFO, type BuffKind } from './squadBuffs';
 import { weaponMuzzle } from './shapes';
 import { drawGuardFans, drawKneelingCell, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
 import type { Grid, SpriteBank } from './sprites';
@@ -75,8 +76,8 @@ export interface SoldierDrawState {
   gun?: GunId;
   /** 의무병 야전 지휘 오라 반경 (활동 중이고 능력이 있으면 > 0, 분대 설계 12.10) */
   auraRadius?: number;
-  /** 의무병 강화를 받는 중 */
-  buffed?: boolean;
+  /** 켜진 강화 (야전 지휘·전투 자극제·사기 진작, 12.10). 발밑 HP 막대 오른쪽에 작은 표시 */
+  buffs?: readonly BuffKind[];
 }
 
 /** 손에 든 무기 스프라이트 종류: 총 계열(돌격소총·산탄총·저격총·기관총) 또는 병과 대표 무기 */
@@ -288,7 +289,7 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
   for (const s of members) {
     if (s.life === 'active') {
       drawHpBar(ctx, s);
-      if (s.buffed) drawBuffPip(ctx, s);
+      if (s.buffs?.length) drawBuffPips(ctx, s, s.buffs);
       if (!s.carrying) {
         drawAmmo(ctx, s);
         drawReload(ctx, s);
@@ -386,16 +387,30 @@ function drawReload(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   // 장전 외침 말풍선은 무기별 문구·반복 제한이 있는 tactical/reloadShout.ts 가 그린다 (분대 설계 12.2)
 }
 
-/** 강화 표시: HP 막대 오른쪽 끝의 초록 십자 (의무병 오라 안, 12.10 "발밑에 작은 표시") */
-function drawBuffPip(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
-  const x = snap(s.x + SOLDIER_FX.hpBarW / 2 + 4);
+/**
+ * 강화 표시 (12.10 "발밑에 작은 표시"): HP 막대 오른쪽에 강화마다 작은 픽셀 기호를 나란히.
+ * 야전 지휘 = 초록 십자, 전투 자극제 = 주황 위 화살표, 사기 진작 = 금색 갈매기
+ */
+function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs: readonly BuffKind[]): void {
   const y = snap(s.y + s.radius + 6) + PX;
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(x - PX * 2, y - PX, PX * 4, PX * 2);
-  ctx.fillRect(x - PX, y - PX * 2, PX * 2, PX * 4);
-  ctx.fillStyle = AURA_COLOR;
-  ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX * 3, PX);
-  ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
+  buffs.forEach((b, i) => {
+    const x = snap(s.x + SOLDIER_FX.hpBarW / 2 + 4 + i * PX * 4);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(x - PX * 2, y - PX * 2, PX * 4, PX * 4);
+    ctx.fillStyle = BUFF_INFO[b].color;
+    if (b === 'command') {
+      ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX * 3, PX);
+      ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
+    } else if (b === 'stim') {
+      ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
+      ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX, PX);
+      ctx.fillRect(x + PX / 2, y - PX / 2, PX, PX);
+    } else {
+      ctx.fillRect(x - PX - PX / 2, y + PX / 2, PX, PX);
+      ctx.fillRect(x - PX / 2, y - PX / 2, PX, PX);
+      ctx.fillRect(x + PX / 2, y + PX / 2, PX, PX);
+    }
+  });
 }
 
 function drawHpBar(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {

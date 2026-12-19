@@ -8,6 +8,7 @@ import './squadBar.css';
 import type { RunState } from '../../simulation/state';
 import { soldierPortrait } from '../sprites';
 import { portraitKey } from '../portrait/portrait';
+import { BUFF_INFO } from '../squadBuffs';
 import { abilityIconCanvas } from './abilityIcons';
 import { detectTrigger, snapshotOf, squadBarModel, type AbilityIcon, type AbilitySnapshot, type SquadBarMember } from './squadBarModel';
 
@@ -51,6 +52,9 @@ interface CardRefs {
   /** 지금 그려 둔 초상의 키 (체력 상태·강화가 바뀔 때만 다시 그린다) */
   portraitKey: string;
   bleed: HTMLSpanElement;
+  /** 강화 배지 (초상 왼쪽 위) */
+  buffs: HTMLSpanElement;
+  buffKey: string;
   hpFill: HTMLElement;
   hpText: HTMLElement;
   ammoBar: HTMLDivElement;
@@ -125,7 +129,8 @@ export class SquadBar {
     const cls = el('span', 'sb-cls', m.classShort);
     cls.title = m.className;
     const bleed = el('span', 'sb-bleed');
-    portraitBox.append(lead, cls, bleed);
+    const buffs = el('span', 'sb-buffs');
+    portraitBox.append(lead, cls, bleed, buffs);
 
     const main = el('div', 'sb-main');
     const nameRow = el('div', 'sb-name');
@@ -161,6 +166,8 @@ export class SquadBar {
       portraitBox,
       portraitKey: portraitKey(m.classId, m.tier, m.portrait),
       bleed,
+      buffs,
+      buffKey: '',
       hpFill,
       hpText,
       ammoBar,
@@ -203,7 +210,21 @@ export class SquadBar {
       c.portraitBox.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier, m.portrait));
       this.writes++;
     }
-    toggle(c.root, 'buffed', m.buffed);
+    // 강화 배지 (12.10): 야전 지휘 십자·전투 자극제 화살표·사기 진작 갈매기
+    const bk = m.buffs.join(',');
+    if (bk !== c.buffKey) {
+      c.buffKey = bk;
+      toggle(c.root, 'buffed', m.buffs.length > 0);
+      c.buffs.replaceChildren(
+        ...m.buffs.map((b) => {
+          const n = el('i', `sb-buff b-${b}`);
+          n.title = `${BUFF_INFO[b].name}: ${BUFF_INFO[b].description}`;
+          return n;
+        }),
+      );
+      c.buffs.title = m.buffs.map((b) => BUFF_INFO[b].name).join(' · ');
+      this.writes++;
+    }
     const r = c.root;
     if (m.life !== c.last.life) {
       // 재기·생명선: 쓰러졌던 대원이 일어나면 초록으로 번쩍

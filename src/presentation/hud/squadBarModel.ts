@@ -7,7 +7,7 @@ import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { findGun } from '../../content/guns';
 import { readAmmo, type AmmoView } from '../squadPoseInput';
-import { inFieldCommand } from '../../simulation/abilities';
+import { soldierBuffs, type BuffKind } from '../squadBuffs';
 import { conditionOf, type PortraitSubject } from '../portrait/portrait';
 
 /** 카드 하나에 보이는 능력 최대 개수 (메타 classes.ts) */
@@ -69,8 +69,8 @@ export interface SquadBarMember {
   kills: number;
   /** 초상 대상: 얼굴 시드(id)·계급장·체력 상태(반창고·피 흘림·쓰러짐)·강화 테두리 */
   portrait: PortraitSubject;
-  /** 의무병 야전 지휘 오라 안 (분대 설계 12.10, 시뮬레이션 inFieldCommand) */
-  buffed: boolean;
+  /** 켜진 강화: 야전 지휘·전투 자극제·사기 진작 (분대 설계 12.10, 시뮬레이션 판정) */
+  buffs: BuffKind[];
 }
 
 /** 지휘 보너스 설명 (classes.ts commandBonus, 장교만) */
@@ -179,7 +179,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
   // 분대장: 시뮬레이션이 정한 지휘관(출격 분대의 최고 계급 장교, 없으면 -1). 쓰러져도 표식은 남는다
   const leader = state.commandLeader;
   return state.squad.map((s) => {
-    const buffed = inFieldCommand(state, s); // 의무병 야전 지휘 (시뮬레이션 판정, 12.10)
+    const buffs = soldierBuffs(state, s); // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
     const carrier = s.carriedBy >= 0 ? state.squad[s.carriedBy] : null;
     const carried = s.carrying >= 0 ? state.squad[s.carrying] : null;
     return {
@@ -207,8 +207,8 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       abilities: abilityIcons(state, s),
       items: itemCounts(s),
       kills: s.kills,
-      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed },
-      buffed,
+      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed: buffs.length > 0 },
+      buffs,
     };
   });
 }

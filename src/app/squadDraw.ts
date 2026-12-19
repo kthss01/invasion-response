@@ -2,7 +2,8 @@
 import type { RunState } from '../simulation/state';
 import type { SoldierDrawState } from '../presentation/squadView';
 import { readAmmo } from '../presentation/squadPoseInput';
-import { hasAbility, inFieldCommand } from '../simulation/abilities';
+import { hasAbility } from '../simulation/abilities';
+import { soldierBuffs } from '../presentation/squadBuffs';
 
 /** 발사 후 총구 섬광을 보이는 틱 수 */
 const FIRE_FLASH_TICKS = 4;
@@ -47,7 +48,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       gun: m.gun,
       // 의무병 야전 지휘 오라 (결정 45, 12.10): 시뮬레이션 판정을 그대로 읽는다
       auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? auraRadius : 0,
-      buffed: inFieldCommand(state, m),
+      buffs: soldierBuffs(state, m), // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
       ...(ammo ? { ammo: ammo.ammo, magazine: ammo.magazine, reload: ammo.reload, perShell: ammo.perShell } : {}),
     });
   }

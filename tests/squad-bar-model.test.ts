@@ -118,12 +118,20 @@ describe('분대 HUD 뷰 모델', () => {
     expect(a.portrait).toEqual({ id: 'm', rank: 2, condition: 'fit', buffed: true });
     expect(b.portrait.condition).toBe('critical');
     expect(b.weaponName).toBe('중기관총');
-    expect([a.buffed, b.buffed]).toEqual([true, true]);
+    expect([a.buffs, b.buffs]).toEqual([['command'], ['command']]);
     hv.x = med.x + 500;
-    expect(squadBarModel(st)[1].buffed).toBe(false);
+    expect(squadBarModel(st)[1].buffs).toEqual([]);
+    // 사기 진작 (squadFx.moraleLeft): 활동 중 대원 모두
+    st.squadFx.moraleLeft = 3;
+    expect(squadBarModel(st).map((m) => m.buffs)).toEqual([['command', 'morale'], ['morale']]);
+    st.squadFx.moraleLeft = 0;
+    // 전투 자극제 (의무병 능력 지속 중, 반경 안)
+    med.abilityStates = [{ id: 'support_combat_stim', cooldownLeft: 8, cooldownMax: 10, activeLeft: 2 }];
+    expect(squadBarModel(st).map((m) => m.buffs)).toEqual([['command', 'stim'], []]);
+    med.abilityStates = [];
     med.state = 'downed';
     expect(squadBarModel(st)[0].portrait.condition).toBe('down');
-    expect(squadBarModel(st).every((m) => !m.buffed)).toBe(true);
+    expect(squadBarModel(st).every((m) => m.buffs.length === 0)).toBe(true);
   });
 
   it('발동 감지: 쿨다운 재시작·횟수 감소·지속 시작·최대 중첩, 첫 프레임과 변화 없음은 아님', () => {

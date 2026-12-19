@@ -76,6 +76,24 @@ check(
 );
 await shot('hud-portraits', { x: 0, y: 0, width: 1280, height: 120 });
 
+// 강화 3종 (12.10): 전투 자극제(의무병 능력 지속 중) + 사기 진작(squadFx.moraleLeft) → 배지 3개·발밑 표시
+await page.evaluate(() => {
+  const st = window.__sl.app.state;
+  st.squad[0].abilityStates = [{ id: 'support_combat_stim', cooldownLeft: 8, cooldownMax: 10, activeLeft: 3 }];
+  st.squadFx.moraleLeft = 4;
+  window.__slSquadBar.update(st);
+});
+const badges = await page.evaluate(() => [...document.querySelectorAll('.squad-bar .sb-card')].map((c) => [...c.querySelectorAll('.sb-buff')].map((b) => b.className.replace('sb-buff b-', '')).join('+')));
+check('강화 배지: 반경 안 = 지휘+자극제+사기, 먼 대원 = 사기만', badges.slice(0, 5).every((b) => b === 'command+stim+morale') && badges[5] === 'morale', badges.join(' / '));
+await page.waitForTimeout(150);
+await shot('hud-buffs', { x: 0, y: 0, width: 1280, height: 120 });
+await page.evaluate(() => {
+  const st = window.__sl.app.state;
+  st.squad[0].abilityStates = [];
+  st.squadFx.moraleLeft = 0;
+  window.__slSquadBar.update(st);
+});
+
 // 필드: 병과 실루엣·무기·오라 고리
 const fieldClip = async (n, w = 520, h = 300) => {
   const c = await page.evaluate(() => {
@@ -91,8 +109,19 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(100);
 check('병과별 대원 시트 준비', (await page.evaluate(() => window.__sl.sprites())).soldierSheets === true);
+await page.evaluate(() => {
+  const st = window.__sl.app.state;
+  st.squad[0].abilityStates = [{ id: 'support_combat_stim', cooldownLeft: 8, cooldownMax: 10, activeLeft: 3 }];
+  st.squadFx.moraleLeft = 4;
+});
+await page.waitForTimeout(100);
 await fieldClip('field-aura', 760, 460);
 await fieldClip('field-classes', 300, 170);
+await page.evaluate(() => {
+  const st = window.__sl.app.state;
+  st.squad[0].abilityStates = [];
+  st.squadFx.moraleLeft = 0;
+});
 
 // 체력 상태 → 초상 (반창고·피 흘림·쓰러짐)
 const keyOf = (i) => page.evaluate((k) => document.querySelectorAll('.squad-bar .sb-card .sb-por canvas')[k].dataset.portrait, i);
