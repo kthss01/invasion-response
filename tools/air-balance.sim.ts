@@ -6,6 +6,7 @@
 //   AIR_NOROLL=1 (회피 기동을 쓰지 않는 봇: 처음 하는 사람 흉내, 결정 71)  AIR_STAGE=0  AIR_IDLE=1 (편대장 정지)
 // 받은 피해의 출처(모선 탄막·포탑·사격정·몸통 충돌·적 미사일·기뢰), 맞은 탄이 날아온 시간(= 피할 수 있던 시간),
 // 화면 안 적 탄 수(평균·최대)도 함께 낸다.
+//   AIR_MISTAKE=0.3 (편대장 조종의 실수 비율 0~1)
 // 무장 표 전체는 tools/air-weapons.sim.ts 를 쓴다. 이 도구는 등급별 기준 장비 하나만 본다.
 import { test } from 'vitest';
 import { runBot } from '../src/air/botRun';
@@ -26,6 +27,7 @@ export const AIR_BALANCE_REF: Record<UfoClass, { weapon: string; missile: string
 const env = process.env;
 const SEEDS = Number(env.AIR_SEEDS ?? 8);
 const REACT = Number(env.AIR_REACT ?? 0.35);
+const MISTAKE = Number(env.AIR_MISTAKE ?? 0);
 const CRAFT = Number(env.AIR_CRAFT ?? 1);
 const SKILL_ADD = Number(env.AIR_SKILL ?? 0);
 const SKILL_ABS = env.AIR_SKILL_ABS === undefined ? null : Number(env.AIR_SKILL_ABS);
@@ -61,6 +63,7 @@ test('공중전 등급별 난이도 표', () => {
         weaponPart: ref.weapon,
         missilePart: ref.missile,
         reaction: REACT,
+        mistake: MISTAKE,
         skills: { aim: skill, maneuver: skill, composure: skill },
         wing: Array.from({ length: CRAFT - 1 }, () => ({})),
         alienStage: Number(env.AIR_STAGE ?? 0),
@@ -102,5 +105,5 @@ test('공중전 등급별 난이도 표', () => {
       `| ${UFOS[u].name} | ${ref.weapon.replace('air-', '')}+${ref.missile.replace('air-', '')}, 숙련 ${skill} | ${CRAFT} | ${pct(times.length, SEEDS)} | ${pct(esc, SEEDS)} | ${pct(lost, SEEDS)} | ${(lostCraft / SEEDS).toFixed(1)} | ${at(times, 0.5)} · ${at(times, 0.8)}초 (${UFOS[u].timeSec}) | ${(hullSum / SEEDS).toFixed(2)} · ${hullMin.toFixed(2)} | ${(taken / SEEDS).toFixed(0)} | ${src || '-'} | ${age}초 | ${(scrAvg / SEEDS).toFixed(1)} · ${scrMax} |`,
     );
   }
-  process.stdout.write(`\n시드 ${SEEDS}개, 반응 ${REACT}초, ${SKILL_ABS === null ? `숙련 가감 ${SKILL_ADD}` : `숙련 ${SKILL_ABS} 고정`}${NO_ROLL ? ', 회피 기동 안 씀' : ''}, 진척 ${env.AIR_STAGE ?? 0}${env.AIR_IDLE === '1' ? ', 편대장 정지' : ''}\n${rows.join('\n')}\n`);
+  process.stdout.write(`\n시드 ${SEEDS}개, 반응 ${REACT}초, 실수 ${MISTAKE}, ${SKILL_ABS === null ? `숙련 가감 ${SKILL_ADD}` : `숙련 ${SKILL_ABS} 고정`}${NO_ROLL ? ', 회피 기동 안 씀' : ''}, 진척 ${env.AIR_STAGE ?? 0}${env.AIR_IDLE === '1' ? ', 편대장 정지' : ''}\n${rows.join('\n')}\n`);
 }, 600_000);

@@ -3,7 +3,7 @@ import { makeInterceptor, type WingOrder } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import type { AirReport, PilotRecord, PilotSkills, UfoClass } from '../squad/contract';
 import { airRoll, createAirRun, fireMissile, setAirBoost, setAirInput, stepAir, useModule, type AirState } from './air';
-import { airBotInput, type AirBotInput } from './bot';
+import { airBotInput, BotMistakes, type AirBotInput } from './bot';
 
 export interface BotCraft {
   hullType?: string;
@@ -42,6 +42,8 @@ export interface BotRunOptions {
   reaction?: number;
   /** 회피 기동을 쓰지 않는 봇 (처음 하는 사람 흉내, 결정 71 측정) */
   noRoll?: boolean;
+  /** 편대장 조종의 실수 비율 0~1 (BotMistakes). 0·생략이면 실수하지 않는다. 동료 기체에는 걸리지 않는다 */
+  mistake?: number;
 }
 
 /** 측정용 관찰값 (결정 71): 화면 안 적 탄 수 평균·최대 */
@@ -87,13 +89,14 @@ export function runBot(opts: BotRunOptions): { state: AirState; report: AirRepor
   state.autoHeavy = opts.autoHeavy ?? false;
   const maxTicks = Math.round((opts.maxSec ?? 400) * 60);
   const every = Math.max(1, Math.round((opts.reaction ?? 0) * 60));
+  const mistakes = opts.mistake ? new BotMistakes(opts.mistake, opts.seed) : undefined;
   let inp: AirBotInput | null = null;
   let shotSum = 0;
   let shotMax = 0;
   let ticks = 0;
   for (let i = 0; i < maxTicks && state.phase !== 'ended'; i++) {
     if (!inp || state.tick % every === 0) {
-      inp = airBotInput(state);
+      inp = airBotInput(state, mistakes);
       const use = opts.idle ? { ...inp, x: 0, y: 0, roll: false, boost: false } : opts.noRoll ? { ...inp, roll: false } : inp;
       applyBotInput(state, use);
     }

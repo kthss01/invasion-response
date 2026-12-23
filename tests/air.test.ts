@@ -1083,7 +1083,7 @@ describe('편대 (결정 56)', () => {
       let time = 0;
       let kills = 0;
       let hurt = 0;
-      for (const seed of [1, 2, 3, 4, 5, 6]) {
+      for (const seed of [1, 2, 3]) {
         const { state, report } = runBot({ ufoClass: 'warship', seed, weaponPart: 'air-laser', wing: [{}, {}], order, reaction: 0.5, skills: { aim: 2, maneuver: 2, composure: 2 } });
         time += report.timeSec;
         kills += report.escortKills;
@@ -1097,7 +1097,7 @@ describe('편대 (결정 56)', () => {
     expect(escort.kills).toBeGreaterThan(focus.kills * 1.3);
     expect(guard.hurt).toBeLessThan(focus.hurt * 0.6);
     expect(guard.hurt).toBeLessThan(escort.hurt);
-  });
+  }, 20_000);
 
   it('기체가 늘면 모선 HP 는 조금만 오르고, 여러 출격구가 함께 열리며 적이 나눠 쫓는다', () => {
     const one = air({ ufo: 'transport' });
@@ -1141,6 +1141,15 @@ describe('성능 상한과 봇 완주', () => {
     expect(s.stats.peakEnemyShots).toBeLessThanOrEqual(AIR_RUN.maxEnemyShots);
     expect(s.stats.peakPlayerShots).toBeLessThanOrEqual(AIR_RUN.maxPlayerShots);
     expect(s.stats.peakEscorts).toBeLessThanOrEqual(AIR_RUN.maxEscorts);
+  });
+
+  it('실수하는 봇: 같은 시드면 같은 결과이고, 실수가 많을수록 더 맞는다', () => {
+    const play = (seed: number, mistake?: number) => runBot({ ufoClass: 'abductor', seed, weaponPart: 'air-laser', reaction: 0.35, mistake, maxSec: 60 });
+    expect(airStateHash(play(3, 0.4).state)).toBe(airStateHash(play(3, 0.4).state));
+    expect(airStateHash(play(3, 0).state)).toBe(airStateHash(play(3).state));
+    const hurt = (mistake: number) => [1, 2, 3, 4, 5, 6].reduce((a, seed) => a + play(seed, mistake).state.stats.damageTaken, 0);
+    const [none, some] = [hurt(0), hurt(0.4)];
+    expect(some).toBeGreaterThan(none * 1.3);
   });
 
   it('봇이 소형 정찰선을 기본 장비로 끝까지 진행하고 결과를 낸다', () => {

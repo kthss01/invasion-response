@@ -4,6 +4,7 @@
 //   AIR_LOAD=air-cannon+air-missile,air-laser+none   주무장+미사일 쉼표 목록 (기본: 전체 주무장 × 중형)
 //   AIR_UFO=scoutSmall,command  AIR_CRAFT=1,2,3  AIR_ORDER=focus|escort|guard  AIR_SEEDS=8  AIR_REACT=0.2
 //   AIR_SKILL=3 (세 숙련 모두)  AIR_STAGE=0  AIR_IDLE=1 (편대장 정지)  AIR_AUTO=1 (대형도 자동)
+//   AIR_MISTAKE=0.3 (편대장 조종의 실수 비율 0~1)
 //   AIR_HULL=interceptor-adv  AIR_MODS=mod-dodge,mod-plating
 import { test } from 'vitest';
 import { runBot } from '../src/air/botRun';
@@ -55,6 +56,7 @@ test('공중전 무장·편대 측정 표', () => {
             moduleParts: MODS,
             alienStage: Number(env.AIR_STAGE ?? 0),
             reaction: REACT,
+            mistake: Number(env.AIR_MISTAKE ?? 0),
             skills: skill === undefined ? undefined : { aim: skill, maneuver: skill, composure: skill },
             wing: Array.from({ length: n - 1 }, () => ({})),
             order: (env.AIR_ORDER as WingOrder | undefined) ?? 'escort',
@@ -92,6 +94,6 @@ test('공중전 무장·편대 측정 표', () => {
     }
   }
   process.stdout.write(
-    `\n시드 ${SEEDS}개, 반응 ${REACT}초, 숙련 ${skill ?? '없음'}, 진척 ${env.AIR_STAGE ?? 0}, 명령 ${env.AIR_ORDER ?? 'escort'}${env.AIR_IDLE === '1' ? ', 편대장 정지' : ''}${env.AIR_AUTO === '1' ? ', 대형 자동' : ''}${MODS.length ? `, 모듈 ${MODS.join('+')}` : ''}\n${rows.join('\n')}\n`,
+    `\n시드 ${SEEDS}개, 반응 ${REACT}초, 실수 ${env.AIR_MISTAKE ?? 0}, 숙련 ${skill ?? '없음'}, 진척 ${env.AIR_STAGE ?? 0}, 명령 ${env.AIR_ORDER ?? 'escort'}${env.AIR_IDLE === '1' ? ', 편대장 정지' : ''}${env.AIR_AUTO === '1' ? ', 대형 자동' : ''}${MODS.length ? `, 모듈 ${MODS.join('+')}` : ''}\n${rows.join('\n')}\n`,
   );
 }, 600_000);

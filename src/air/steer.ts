@@ -10,13 +10,15 @@ export interface Avoidance {
   missile: number;
 }
 
-export function avoidance(state: AirState, c: Craft): Avoidance {
+/** sees 를 주면 그 함수가 false 인 적 탄·소형기·미사일은 못 본 것으로 친다 (실수하는 봇) */
+export function avoidance(state: AirState, c: Craft, sees?: (threat: object) => boolean): Avoidance {
   let x = 0;
   let y = 0;
   let threat = 0;
   let missile = Infinity;
   // 접근 중인 탄은 진행 방향 앞쪽 위치까지 보고 피한다
   for (const s of state.enemyShots) {
+    if (sees && !sees(s)) continue;
     const dx = c.x - (s.x + s.vx * 0.25);
     const dy = c.y - (s.y + s.vy * 0.25);
     const d = Math.hypot(dx, dy);
@@ -28,6 +30,7 @@ export function avoidance(state: AirState, c: Craft): Avoidance {
     }
   }
   for (const e of state.escorts) {
+    if (sees && !sees(e)) continue;
     const dx = c.x - e.x;
     const dy = c.y - e.y;
     const d = Math.hypot(dx, dy);
@@ -41,6 +44,7 @@ export function avoidance(state: AirState, c: Craft): Avoidance {
   // 적 미사일: 진행 방향의 옆으로 벗어난다 (선회가 느려 지나친다)
   for (const m of state.enemyMissiles) {
     if (!m.alive || m.target !== c) continue;
+    if (sees && !sees(m)) continue;
     const dx = c.x - m.x;
     const dy = c.y - m.y;
     const d = Math.hypot(dx, dy);
