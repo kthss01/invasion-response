@@ -26,7 +26,7 @@ import { ENGLISH_LINES, SquadVoice, voiceTraits, type SpeechLike, type Utterance
 import { RELOAD_LINES } from '../src/presentation/tactical/reloadShout';
 import { VoiceLimiter, type VoicePolicy } from '../src/audio/limiter';
 import { HYSTERESIS, MusicPlayer, TRACKS, TRACKS_V1, barAt, cycleBars, gateOn, layerPattern, parseChord, type TrackId } from '../src/audio/music';
-import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
+import { DEFAULT_SETTINGS, VOICE_REV, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
 import { RELOAD_GROUP_MAX, SOUNDS, isSoundId } from '../src/audio/sounds';
 import type { AirEvent, AirState } from '../src/air/state';
 import { BALANCE } from '../src/content/balance';
@@ -1436,6 +1436,9 @@ describe('대원 음성 (결정 46)', () => {
     );
     ga.engine.unlock();
     await ga.engine.whenReady();
+    // 결정 73: 기본은 꺼짐. 이 시험은 켠 뒤의 동작을 본다
+    expect(ga.engine.settings.voice).toBe(false);
+    ga.engine.setVoice(true);
     const played: string[] = [];
     const orig = ga.engine.play.bind(ga.engine);
     ga.engine.play = (id, o) => {
@@ -1454,5 +1457,19 @@ describe('대원 음성 (결정 46)', () => {
     reloadFrame(5, 1);
     expect(played).toContain('reload_radio');
     expect(JSON.parse(store.data.get('survivors-lab.audio.v1') ?? '{}').voice).toBe(false);
+  });
+
+  it('결정 73: 시스템 목소리는 기본으로 끄고, 옛 판에 켜진 채 저장된 값도 한 번은 끈다. 새 판에서 다시 켜면 따른다', () => {
+    expect(DEFAULT_SETTINGS.voice).toBe(false);
+    expect(parseSettings(null).voice).toBe(false);
+    // 옛 판(음성 판 표시 없음)에 켜 둔 사용자
+    expect(parseSettings(JSON.stringify({ voice: true, volume: { music: 0.3 } }))).toMatchObject({ voice: false, voiceRev: VOICE_REV, volume: { music: 0.3 } });
+    expect(parseSettings(JSON.stringify({ voice: true, voiceRev: 1 })).voice).toBe(false);
+    // 새 판에서 다시 켠 값은 그대로
+    expect(parseSettings(JSON.stringify({ voice: true, voiceRev: VOICE_REV })).voice).toBe(true);
+    // 저장하면 판 표시가 함께 남는다
+    const store = new MemoryStore();
+    saveSettings({ ...DEFAULT_SETTINGS, voice: true }, store);
+    expect(loadSettings(store).voice).toBe(true);
   });
 });

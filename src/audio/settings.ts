@@ -9,15 +9,24 @@ export interface AudioSettings {
   volume: Record<BusId, number>;
   /** 버스별 음소거 */
   muted: Record<BusId, boolean>;
-  /** 대원 음성(장전 외침 음성 합성, 결정 46) 켜기 */
+  /** 대원 음성(장전 외침 음성 합성, 결정 46) 켜기. 결정 73 부터 기본으로 끈다 */
   voice: boolean;
+  /** 대원 음성 설정을 읽은 기준 판 (VOICE_REV). 이보다 오래된 저장값의 '켬'은 한 번 끈다 */
+  voiceRev: number;
 }
+
+/**
+ * 결정 73: 브라우저 시스템 목소리가 게임과 어울리지 않아 기본으로 끈다.
+ * 이 판보다 앞서 저장된 설정은 음성이 켜져 있었어도 한 번 끈 것으로 읽는다. 그 뒤 사용자가 다시 켜면 그 값을 따른다.
+ */
+export const VOICE_REV = 2;
 
 /** 기본값 [잠정]: 반복 사격이 귀에 거슬리지 않도록 효과음과 음악을 조금 낮춘다 */
 export const DEFAULT_SETTINGS: AudioSettings = {
   volume: { master: 0.8, sfx: 0.7, music: 0.45, ui: 0.6 },
   muted: { master: false, sfx: false, music: false, ui: false },
-  voice: true,
+  voice: false,
+  voiceRev: VOICE_REV,
 };
 
 const STORAGE_KEY = 'survivors-lab.audio.v1';
@@ -48,6 +57,7 @@ export function parseSettings(raw: string | null): AudioSettings {
     volume: { ...DEFAULT_SETTINGS.volume },
     muted: { ...DEFAULT_SETTINGS.muted },
     voice: DEFAULT_SETTINGS.voice,
+    voiceRev: VOICE_REV,
   };
   if (!raw) return out;
   let data: unknown;
@@ -57,8 +67,9 @@ export function parseSettings(raw: string | null): AudioSettings {
     return out;
   }
   if (!data || typeof data !== 'object') return out;
-  const d = data as { volume?: Record<string, unknown>; muted?: Record<string, unknown>; voice?: unknown };
-  if (typeof d.voice === 'boolean') out.voice = d.voice;
+  const d = data as { volume?: Record<string, unknown>; muted?: Record<string, unknown>; voice?: unknown; voiceRev?: unknown };
+  // 옛 판(voiceRev 없음·1)에 저장된 음성 '켬'은 따르지 않는다 (결정 73, 한 번 끄기)
+  if (typeof d.voice === 'boolean' && d.voiceRev === VOICE_REV) out.voice = d.voice;
   for (const id of BUS_IDS) {
     out.volume[id] = clamp01(d.volume?.[id], out.volume[id]);
     const m = d.muted?.[id];

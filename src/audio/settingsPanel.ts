@@ -64,11 +64,11 @@ export class AudioSettingsPanel {
     const voiceRow = document.createElement('label');
     voiceRow.className = 'audio-row audio-voice';
     const voiceName = document.createElement('span');
-    voiceName.textContent = '대원 음성';
+    voiceName.textContent = '대원 음성 (시스템 목소리)';
     this.voice = document.createElement('input');
     this.voice.type = 'checkbox';
     this.voice.tabIndex = -1;
-    this.voice.title = '장전 외침을 음성으로 말한다';
+    this.voice.title = '장전 외침을 브라우저 시스템 목소리로 말한다 (기본 꺼짐, 결정 73)';
     this.voice.setAttribute('aria-label', '대원 음성 켜기');
     this.voice.addEventListener('change', () => {
       engine.setVoice(this.voice.checked);
