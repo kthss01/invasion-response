@@ -1,8 +1,8 @@
 // 효과음·UI음 정의. 모두 코드 합성이며 OfflineAudioContext 로 한 번 구워 버퍼로 재생한다.
 // 원작 효과음을 흉내 내지 않는다: 일반적인 합성 기법(잡음 폭발, 주파수 미끄러짐, 종소리 배음)만 쓴다.
 // 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
-import { BELT_FEED, PUMP_TIME, RELOAD_CUES as CUE } from '../content/reloadCues';
-import { beltLinks, boltBack, boltForward, coverHinge, handRoom, magIn, magOut, magRelease, metalClick, shellPush, slide } from './foley';
+import { BELT_FEED, PUMP_TIME, RELOAD_CUES as CUE, type ReloadCueId } from '../content/reloadCues';
+import { beltLinks, boltBack, boltForward, coverHinge, handRoom, magIn, magOut, magRelease, metalClick, shellSeat, shellSlide, slide } from './foley';
 import type { VoicePolicy } from './limiter';
 import { bell, noise, noiseBuffer, saturator, tone } from './synth';
 import { BLAST_DUR, GUN_SHAPE, blast, gunShot, hitSound, killBig, killElite, killSmall, vp, type BlastSize, type GunClass, type HitMaterial, type Tier } from './impact';
@@ -165,6 +165,97 @@ export const WEAPON_SOUND = {
 } as const;
 
 // ─── 전체 정의 ───
+
+// ─── 장전 단계 소리 (결정 73) ───
+type CueStep = 'release' | 'out' | 'in' | 'rack' | 'ready';
+const CUE_STEP_ORDER: readonly CueStep[] = ['release', 'out', 'in', 'rack', 'ready'];
+/** 단계 하나를 그린다. t = 그 단계가 일어나는 시각 (단계 소리는 0, 통째 소리는 시간표 시각) */
+type StepRender = (c: Ctx, o: AudioNode, t: number) => void;
+const span = (k: ReloadCueId): number => CUE[k].ready - CUE[k].rack;
+
+/** 탄창을 통째로 가는 총의 단계별 소리. 짜임은 foley.ts, 시점은 content/reloadCues.ts */
+const CUE_STEPS: Readonly<Record<ReloadCueId, Readonly<Record<CueStep, StepRender>>>> = {
+  mag: {
+    release: (c, o, t) => magRelease(c, o, t, 0.5),
+    out: (c, o, t) => magOut(c, o, t, 0.5),
+    in: (c, o, t) => magIn(c, o, t, 0.75),
+    rack: (c, o, t) => boltBack(c, o, t, 0.55, Math.min(0.08, span('mag') - 0.01)),
+    ready: (c, o, t) => boltForward(c, o, t, 0.8),
+  },
+  // 저격총: 무거운 탄창 + 볼트 (손잡이 올림 → 뒤로 → 앞으로 → 내림 '철컥')
+  sniper: {
+    release: (c, o, t) => magRelease(c, o, t, 0.45),
+    out: (c, o, t) => magOut(c, o, t, 0.5, 1.3),
+    in: (c, o, t) => magIn(c, o, t, 0.8, 1.3),
+    rack: (c, o, t) => {
+      const d = span('sniper');
+      metalClick(c, o, t, 0.45, { f: 2600, body: 0, ring: 0.7 });
+      slide(c, o, t + 0.03, d * 0.3, 0.3, 1600, 2600, 110);
+      slide(c, o, t + d * 0.45, d * 0.3, 0.3, 2600, 1500, 140);
+      metalClick(c, o, t + d * 0.78, 0.5, { f: 2000, body: 200, ring: 1 });
+    },
+    ready: (c, o, t) => boltForward(c, o, t, 0.85, 1.25),
+  },
+  // 기관총: release = 덮개 열기, out = 헌 탄통, in = 덮개 닫기
+  belt: {
+    release: (c, o, t) => coverHinge(c, o, t, 0.6, false),
+    out: (c, o, t) => magOut(c, o, t, 0.55, 1.6),
+    in: (c, o, t) => coverHinge(c, o, t, 0.85, true),
+    rack: (c, o, t) => boltBack(c, o, t, 0.6, Math.min(0.12, span('belt') - 0.02)),
+    ready: (c, o, t) => boltForward(c, o, t, 0.85, 1.35),
+  },
+  // 전지: rack = 충전 시작, ready = 충전 끝
+  cell: {
+    release: (c, o, t) => metalClick(c, o, t, 0.4, { f: 3400, body: 0, ring: 0.5 }),
+    out: (c, o, t) => {
+      noise(c, o, { t, dur: 0.16, gain: 0.25, filter: 'bandpass', f: 3200, f2: 900, q: 1.3 }); // 압축 공기
+      tone(c, o, { f: 900, f2: 300, t, dur: 0.16, gain: 0.07 });
+    },
+    in: (c, o, t) => {
+      magIn(c, o, t, 0.6, 0.8);
+      tone(c, o, { type: 'square', f: 1800, t: t + 0.03, dur: 0.03, gain: 0.05, lp: 4000 }); // 접점 신호
+    },
+    rack: (c, o, t) => {
+      const d = span('cell');
+      tone(c, o, { type: 'sawtooth', f: 220, f2: 1100, t, dur: d, gain: 0.06, attack: 0.05, lp: 2500 });
+      tone(c, o, { f: 440, f2: 2200, t, dur: d, gain: 0.08, attack: 0.05 });
+    },
+    ready: (c, o, t) => {
+      tone(c, o, { f: 1760, t, dur: 0.12, gain: 0.1 });
+      tone(c, o, { f: 2637, t: t + 0.05, dur: 0.1, gain: 0.06 });
+    },
+  },
+};
+/** 기관총 탄띠 걸기 (feed 단계, BELT_FEED 구간 내내) */
+const beltFeed: StepRender = (c, o, t) => beltLinks(c, o, t, BELT_FEED.to - BELT_FEED.from, 0.3);
+
+/** 단계 소리 길이 (꼬리 포함). 노리쇠·충전은 다음 단계까지 이어진다 */
+function cueStepDur(k: ReloadCueId, step: CueStep): number {
+  if (step === 'rack') return k === 'sniper' || k === 'cell' ? span(k) + 0.1 : 0.25;
+  return { release: 0.15, out: 0.3, in: 0.2, ready: 0.25 }[step];
+}
+
+/** 장전 단계 소리: 짧아서 대원 여럿이 함께 장전해도 묶음 안에서 금방 자리를 비운다 */
+const STEP: VoicePolicy = { maxVoices: 3, minInterval: 0.05, priority: 1, group: 'reload', groupMax: RELOAD_GROUP_MAX + 1 };
+
+function cueStep(k: ReloadCueId, step: CueStep, gain: number): SoundDef {
+  return { bus: 'sfx', dur: cueStepDur(k, step), gain, policy: STEP, render: (c, out) => CUE_STEPS[k][step](c, handRoom(c, out), 0) };
+}
+
+/** 통째 장전음: 단계 소리를 시간표 시각에 이어 붙인다 */
+function wholeCue(k: ReloadCueId, gain: number): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: CUE[k].dur,
+    gain,
+    policy: RELOAD,
+    render: (c, out) => {
+      const o = handRoom(c, out);
+      for (const step of CUE_STEP_ORDER) CUE_STEPS[k][step](c, o, CUE[k][step]);
+      if (k === 'belt') beltFeed(c, o, BELT_FEED.from);
+    },
+  };
+}
 
 export const SOUNDS = {
   // 사격 (무기 4종 × 단계 3)
@@ -1153,56 +1244,59 @@ export const SOUNDS = {
     },
   },
 
-  // ─── 장전 (결정 28, 분대 설계 3.5 제안 — 확정 전 미리 만든 소리) ───
-  /**
-   * 탄창 교체 (결정 73 다시 만듦): 멈치 딸깍 → 탄창이 미끄러져 빠지며 짤랑 → 새 탄창 밀려 들어가 '딸깍·툭' → 노리쇠 당김 → 전진 '철컥'.
-   * 시점은 content/reloadCues.ts (그림과 같은 표).
-   */
-  reload_mag: {
+  // ─── 장전 (결정 28 → 결정 73) ───
+  // 게임에서는 장전 단계 이벤트(presentation/soldier/reloadSteps.ts)마다 단계 소리 하나를 낸다 (eventMap.reloadStepSound).
+  // 통째 소리(reload_mag 등)는 같은 단계 소리를 시간표 시각에 이어 붙인 것: 실험실 듣기와 단계 이벤트가 없는 곳에서 쓴다.
+  reload_mag: wholeCue('mag', 0.26),
+  reload_mag_release: cueStep('mag', 'release', 0.26),
+  reload_mag_out: cueStep('mag', 'out', 0.26),
+  reload_mag_in: cueStep('mag', 'in', 0.26),
+  reload_mag_rack: cueStep('mag', 'rack', 0.26),
+  reload_mag_ready: cueStep('mag', 'ready', 0.26),
+  reload_sniper: wholeCue('sniper', 0.26),
+  reload_sniper_release: cueStep('sniper', 'release', 0.26),
+  reload_sniper_out: cueStep('sniper', 'out', 0.26),
+  reload_sniper_in: cueStep('sniper', 'in', 0.26),
+  reload_sniper_rack: cueStep('sniper', 'rack', 0.26),
+  reload_sniper_ready: cueStep('sniper', 'ready', 0.26),
+  /** 기관총 탄띠: 덮개 열기 → 헌 탄통 → 탄띠 걸기(차르르) → 덮개 닫기(쾅) → 장전 손잡이. 3.5초 */
+  reload_belt: wholeCue('belt', 0.26),
+  reload_belt_release: cueStep('belt', 'release', 0.26),
+  reload_belt_out: cueStep('belt', 'out', 0.26),
+  reload_belt_feed: {
     bus: 'sfx',
-    dur: CUE.mag.dur,
+    dur: BELT_FEED.to - BELT_FEED.from + 0.05,
     gain: 0.26,
-    policy: RELOAD,
-    render: (c, out) => {
-      const o = handRoom(c, out);
-      magRelease(c, o, CUE.mag.release, 0.5);
-      magOut(c, o, CUE.mag.out, 0.5);
-      magIn(c, o, CUE.mag.in, 0.75);
-      boltBack(c, o, CUE.mag.rack, 0.55, Math.min(0.08, CUE.mag.ready - CUE.mag.rack - 0.01));
-      boltForward(c, o, CUE.mag.ready, 0.8);
-    },
+    policy: STEP,
+    render: (c, out) => beltFeed(c, handRoom(c, out), 0),
   },
-  /** 저격총: 무거운 탄창 + 볼트 조작(손잡이 올림 → 뒤로 → 앞으로 → 내림 '철컥') */
-  reload_sniper: {
+  reload_belt_in: cueStep('belt', 'in', 0.26),
+  reload_belt_rack: cueStep('belt', 'rack', 0.26),
+  reload_belt_ready: cueStep('belt', 'ready', 0.26),
+  /** 에너지 무기(레이저·펄스): 잠금쇠 → 전지 배출(압축 공기) → 새 전지 딸깍 + 접점 신호 → 충전 상승음 → 준비 신호 */
+  reload_cell: wholeCue('cell', 0.3),
+  reload_cell_release: cueStep('cell', 'release', 0.3),
+  reload_cell_out: cueStep('cell', 'out', 0.3),
+  reload_cell_in: cueStep('cell', 'in', 0.3),
+  reload_cell_rack: cueStep('cell', 'rack', 0.3),
+  reload_cell_ready: cueStep('cell', 'ready', 0.3),
+  /** 산탄 한 발 밀어 넣기 시작 (push 단계) */
+  reload_shell_push: {
     bus: 'sfx',
-    dur: CUE.sniper.dur,
-    gain: 0.26,
-    policy: RELOAD,
-    render: (c, out) => {
-      const o = handRoom(c, out);
-      const k = CUE.sniper;
-      magRelease(c, o, k.release, 0.45);
-      magOut(c, o, k.out, 0.5, 1.3);
-      magIn(c, o, k.in, 0.8, 1.3);
-      // 볼트: 손잡이 올림(작은 딸깍) → 뒤로 쓸림 → 앞으로 쓸림 → 손잡이 내림(묵직하게 잠김)
-      const span = k.ready - k.rack;
-      metalClick(c, o, k.rack, 0.45, { f: 2600, body: 0, ring: 0.7 });
-      slide(c, o, k.rack + 0.03, span * 0.3, 0.3, 1600, 2600, 110);
-      slide(c, o, k.rack + span * 0.45, span * 0.3, 0.3, 2600, 1500, 140);
-      metalClick(c, o, k.rack + span * 0.78, 0.5, { f: 2000, body: 200, ring: 1 });
-      boltForward(c, o, k.ready, 0.85, 1.25);
-    },
-  },
-  /** 산탄 한 발 밀어 넣기 (탄마다 한 번, 탄이 다 들어간 순간에 울린다) */
-  reload_shell: {
-    bus: 'sfx',
-    dur: 0.2,
+    dur: 0.12,
     gain: 0.4,
     policy: SHELL,
     variants: 3,
-    render: (c, out, v) => {
-      shellPush(c, handRoom(c, out), 0, 0.7, vp(v));
-    },
+    render: (c, out, v) => shellSlide(c, handRoom(c, out), 0, 0.7, vp(v)),
+  },
+  /** 산탄 한 발이 다 들어감 (shell 단계): 멈춤쇠에 걸리는 딸깍 */
+  reload_shell: {
+    bus: 'sfx',
+    dur: 0.15,
+    gain: 0.4,
+    policy: SHELL,
+    variants: 3,
+    render: (c, out, v) => shellSeat(c, handRoom(c, out), 0, 0.7, vp(v)),
   },
   /** 산탄총 장전 끝: 펌프를 당겨(쓸림·딸깍) PUMP_TIME 뒤에 밀어 닫는다(철컥) */
   reload_pump: {
@@ -1240,43 +1334,6 @@ export const SOUNDS = {
     render: (c, out) => {
       tone(c, out, { type: 'square', f: 420, f2: 160, dur: 0.1, gain: 0.12, lp: 1600 });
       noise(c, out, { dur: 0.012, gain: 0.3, filter: 'highpass', f: 3500 });
-    },
-  },
-  /** 기관총 탄띠: 덮개 열기 → 빈 탄통 빼기 → 탄띠 걸기(차르르) → 덮개 닫기(쾅) → 장전 손잡이. 3.5초 */
-  reload_belt: {
-    bus: 'sfx',
-    dur: CUE.belt.dur,
-    gain: 0.26,
-    policy: RELOAD,
-    render: (c, out) => {
-      const o = handRoom(c, out);
-      const k = CUE.belt;
-      coverHinge(c, o, k.release, 0.6, false);
-      magOut(c, o, k.out, 0.55, 1.6);
-      beltLinks(c, o, BELT_FEED.from, BELT_FEED.to - BELT_FEED.from, 0.3);
-      coverHinge(c, o, k.in, 0.85, true);
-      boltBack(c, o, k.rack, 0.6, Math.min(0.12, k.ready - k.rack - 0.02));
-      boltForward(c, o, k.ready, 0.85, 1.35);
-    },
-  },
-  /** 에너지 무기(레이저·펄스): 잠금쇠 딸깍 → 전지 배출(압축 공기 쉭) → 새 전지 '딸깍' → 충전 상승음 → 준비 신호 */
-  reload_cell: {
-    bus: 'sfx',
-    dur: CUE.cell.dur,
-    gain: 0.3,
-    policy: RELOAD,
-    render: (c, out) => {
-      const o = handRoom(c, out);
-      const k = CUE.cell;
-      metalClick(c, o, k.release, 0.4, { f: 3400, body: 0, ring: 0.5 });
-      noise(c, o, { t: k.out, dur: 0.16, gain: 0.25, filter: 'bandpass', f: 3200, f2: 900, q: 1.3 }); // 압축 공기
-      tone(c, o, { f: 900, f2: 300, t: k.out, dur: 0.16, gain: 0.07 });
-      magIn(c, o, k.in, 0.6, 0.8);
-      tone(c, o, { type: 'square', f: 1800, t: k.in + 0.03, dur: 0.03, gain: 0.05, lp: 4000 }); // 접점 신호
-      tone(c, o, { type: 'sawtooth', f: 220, f2: 1100, t: k.rack, dur: k.ready - k.rack, gain: 0.06, attack: 0.05, lp: 2500 }); // 충전
-      tone(c, o, { f: 440, f2: 2200, t: k.rack, dur: k.ready - k.rack, gain: 0.08, attack: 0.05 });
-      tone(c, o, { f: 1760, t: k.ready, dur: 0.12, gain: 0.1 }); // 준비
-      tone(c, o, { f: 2637, t: k.ready + 0.05, dur: 0.1, gain: 0.06 });
     },
   },
   /** 에너지 산탄총의 한 발 충전: 작은 전지 딸깍 + 짧은 충전음 */

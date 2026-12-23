@@ -12,7 +12,7 @@
 import { AudioEngine, offlineRenderer, type EngineDeps } from './engine';
 import { AirAudioDirector, type AirView } from './airMap';
 import { siteOf, type SiteId } from './ambience';
-import { RunAudioDirector, sceneMusic, type DirectorOutput, type RunView } from './eventMap';
+import { RunAudioDirector, sceneMusic, type DirectorOutput, type ReloadStepLike, type RunView } from './eventMap';
 import { DEFAULT_LIMITER } from './limiter';
 import { audioStorage, effectiveGain } from './settings';
 import { AudioSettingsPanel } from './settingsPanel';
@@ -191,9 +191,12 @@ export class GameAudio {
     }
   }
 
-  /** 런 한 프레임: 이벤트 → 소리, 출혈 박동, 음악 곡·강도. events 를 비우기 전에 부른다. */
-  onRun(run: RunView): void {
-    this.apply(() => this.director.update(run));
+  /**
+   * 런 한 프레임: 이벤트 → 소리, 출혈 박동, 음악 곡·강도. events 를 비우기 전에 부른다.
+   * steps: 같은 프레임의 장전 단계 이벤트 (결정 73). 넘기면 장전음이 동작 단계마다 난다.
+   */
+  onRun(run: RunView, steps?: readonly ReloadStepLike[]): void {
+    this.apply(() => this.director.update(run, steps));
     if (run.site) this.updateAmbience(run.site);
   }
 

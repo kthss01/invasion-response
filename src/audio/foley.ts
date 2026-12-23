@@ -4,6 +4,7 @@
 // 금속 딸깍 하나 = 아주 짧은 고역 잡음(맞닿는 순간) + 비조화 금속 공명 2~3개(짧게 울림) + 총몸의 낮은 '툭'.
 // 미끄러짐 = 거칠게 떨리는 대역 잡음이 위·아래로 쓸린다 (탄창이 홈을 따라 미끄러짐, 노리쇠 스프링).
 // 손에 든 물건의 가까운 소리라 잔향 대신 7·13ms 짧은 반사 두 개로 '손 안의 공간'을 준다.
+// t 는 그 동작이 '걸리는' 순간이다. 단계 소리(장전 단계 이벤트마다 한 번)는 t = 0 이라 그보다 앞선 쓸림은 뺀다.
 import { noise, tone } from './synth';
 
 type Ctx = BaseAudioContext;
@@ -84,7 +85,7 @@ export function magOut(c: Ctx, out: AudioNode, t: number, gain: number, heavy = 
 
 /** 새 탄창 끼움: 짧게 밀려 들어가다 '딸깍' 걸리고 총몸이 '툭' */
 export function magIn(c: Ctx, out: AudioNode, t: number, gain: number, heavy = 1): void {
-  slide(c, out, t - 0.07 * heavy, 0.07 * heavy, gain * 0.25, 900, 1700, 70);
+  if (t >= 0.07 * heavy) slide(c, out, t - 0.07 * heavy, 0.07 * heavy, gain * 0.25, 900, 1700, 70);
   metalClick(c, out, t, gain, { f: 1700 / heavy, body: 190 / heavy, ring: heavy });
   rattle(c, out, t + 0.01, gain * 0.15, 2, 3800);
 }
@@ -97,15 +98,20 @@ export function boltBack(c: Ctx, out: AudioNode, t: number, gain: number, len = 
 
 /** 노리쇠 전진: 스프링이 탁 밀어 닫히는 묵직한 쇳소리 */
 export function boltForward(c: Ctx, out: AudioNode, t: number, gain: number, heavy = 1): void {
-  slide(c, out, t - 0.035, 0.035, gain * 0.3, 3000, 1600, 150);
+  if (t >= 0.035) slide(c, out, t - 0.035, 0.035, gain * 0.3, 3000, 1600, 150);
   metalClick(c, out, t, gain * 1.1, { f: 2100 / heavy, body: 240 / heavy, ring: 1.3 * heavy, edge: 3800 });
 }
 
-/** 산탄 한 발: 플라스틱 탄피가 관 탄창으로 밀려 들어가 걸림 */
-export function shellPush(c: Ctx, out: AudioNode, t: number, gain: number, pitch = 1): void {
-  slide(c, out, t, 0.045, gain * 0.3, 1100 * pitch, 1600 * pitch, 60);
-  noise(c, out, { t: t + 0.045, dur: 0.02, gain: gain * 0.55, filter: 'bandpass', f: 1300 * pitch, q: 2.5 }); // 탄피 밑동
-  metalClick(c, out, t + 0.05, gain * 0.5, { f: 2600 * pitch, body: 330 * pitch, ring: 0.6 }); // 멈춤쇠
+/** 산탄 한 발 밀어 넣기 시작: 엄지로 탄피를 관 탄창에 밀어 넣는 쓸림 */
+export function shellSlide(c: Ctx, out: AudioNode, t: number, gain: number, pitch = 1): void {
+  noise(c, out, { t, dur: 0.012, gain: gain * 0.3, filter: 'bandpass', f: 2400 * pitch, q: 2 }); // 탄피가 입구에 닿음
+  slide(c, out, t, 0.09, gain * 0.3, 1100 * pitch, 1600 * pitch, 60);
+}
+
+/** 산탄 한 발이 다 들어감: 탄피 밑동이 멈춤쇠에 걸리는 딸깍 */
+export function shellSeat(c: Ctx, out: AudioNode, t: number, gain: number, pitch = 1): void {
+  noise(c, out, { t, dur: 0.02, gain: gain * 0.55, filter: 'bandpass', f: 1300 * pitch, q: 2.5 }); // 탄피 밑동
+  metalClick(c, out, t + 0.005, gain * 0.5, { f: 2600 * pitch, body: 330 * pitch, ring: 0.6 }); // 멈춤쇠
 }
 
 /** 기관총 덮개 열기·닫기 (닫기가 더 묵직하다) */

@@ -380,6 +380,43 @@ export function lootSound(item: string | undefined): SoundId {
   }
 }
 
+/**
+ * 장전 단계 이벤트 (결정 73, presentation/soldier/reloadSteps.ts 의 ReloadStepEvent 와 같은 모양).
+ * audio 가 표현층을 가져오지 않도록 필요한 칸만 적는다.
+ */
+export interface ReloadStepLike {
+  readonly step: string;
+  readonly index: number;
+  readonly x?: number;
+  readonly y?: number;
+  /** 'mag'·'sniper'·'belt'·'cell'·'shell' */
+  readonly cue: string;
+  readonly tier?: string;
+  /** 기준 길이보다 몇 배 빠른가. 소리 재생 배율로 쓴다 */
+  readonly speed?: number;
+}
+
+const CUE_STEP_SOUND: Readonly<Record<string, Partial<Record<string, SoundId>>>> = {
+  mag: { release: 'reload_mag_release', out: 'reload_mag_out', in: 'reload_mag_in', rack: 'reload_mag_rack', ready: 'reload_mag_ready' },
+  sniper: { release: 'reload_sniper_release', out: 'reload_sniper_out', in: 'reload_sniper_in', rack: 'reload_sniper_rack', ready: 'reload_sniper_ready' },
+  belt: { release: 'reload_belt_release', out: 'reload_belt_out', feed: 'reload_belt_feed', in: 'reload_belt_in', rack: 'reload_belt_rack', ready: 'reload_belt_ready' },
+  cell: { release: 'reload_cell_release', out: 'reload_cell_out', in: 'reload_cell_in', rack: 'reload_cell_rack', ready: 'reload_cell_ready' },
+};
+/** 다음 단계까지 이어지는 긴 단계 소리: 장전이 멈추면(stop) 끊을 수 있게 대원 key 를 붙인다 */
+const LONG_STEP_SOUNDS = new Set<SoundId>(['reload_belt_feed', 'reload_cell_rack', 'reload_sniper_rack', 'reload_pump']);
+
+/** 장전 단계 → 단계 소리. stop 과 소리 없는 단계는 null. 에너지 산탄총은 밀어 넣기·펌프 대신 한 발 충전음만 낸다 */
+export function reloadStepSound(cue: string, step: string, tier: string | undefined): SoundId | null {
+  const energy = tier === 'laser' || tier === 'pulse';
+  if (cue === 'shell') {
+    if (step === 'push') return energy ? null : 'reload_shell_push';
+    if (step === 'shell') return energy ? 'reload_cell_shell' : 'reload_shell';
+    if (step === 'pump') return energy ? null : 'reload_pump';
+    return null;
+  }
+  return CUE_STEP_SOUND[cue]?.[step] ?? null;
+}
+
 /** 장전 시작음. 산탄총은 한 발씩(SHELL_EVENTS) 내므로 시작음이 없다 */
 export function reloadSound(weapon: string | undefined, tier: string | undefined, shell: boolean): SoundId | null {
   const energy = tier === 'laser' || tier === 'pulse';
@@ -538,6 +575,8 @@ export class RunAudioDirector {
   private bossPhase = 0;
   /** 시뮬레이션이 bossPhase 이벤트를 낸 적이 있으면 체력으로 추정한 전환음은 끈다 (겹치지 않게) */
   private phaseEvents = false;
+  /** 이번 프레임에 장전 단계 이벤트를 받았는가 (받으면 예전 장전음 추정은 쉰다) */
+  private stepDriven = false;
 
   reset(): void {
     this.lastPhase = '';
@@ -582,7 +621,12 @@ export class RunAudioDirector {
     return run.player ?? { x: 0, y: 0 };
   }
 
-  update(run: RunView): DirectorOutput {
+  /**
+   * steps: 이 프레임의 장전 단계 이벤트 (결정 73). 넘기면 장전음은 단계마다 나고,
+   * 예전 방식(장전 시작에 통째 소리, 산탄 한 발·펌프 추정)은 끈다. 빈 탄창 격발음·무전 잡음은 그대로 장전 시작에서 낸다.
+   */
+  update(run: RunView, steps?: readonly ReloadStepLike[]): DirectorOutput {
+    this.stepDriven = steps !== undefined;
     const out: SoundRequest[] = [];
     const stops: string[] = [];
     const ear = this.listener(run);
@@ -702,6 +746,7 @@ export class RunAudioDirector {
             const s = run.squad?.[index];
             const r = this.reloads.get(key);
             if (r) r.explicit = true;
+            if (this.stepDriven) break;
             const id = reloadSound(ev.kind ?? ev.weapon ?? s?.weapon, s?.tier, true);
             if (id) out.push({ id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) });
           }
@@ -717,6 +762,7 @@ export class RunAudioDirector {
       this.bleedTicks(run, out, place);
       this.reloadTicks(run, out, stops, place, time);
     }
+    if (steps) for (const st of steps) this.reloadStep(st, out, stops, place);
 
     // 보스 단계가 오르면 전환음 (결정 52)
     const phase = bossPhaseOf(run.boss);
@@ -759,12 +805,28 @@ export class RunAudioDirector {
       explicit: false,
       lastAmmo: s?.reloading !== undefined && s.ammo !== undefined ? s.ammo : -1,
     });
-    if (shotgun) return; // 산탄총은 한 발씩 reloadTicks 가 낸다
+    if (shotgun || this.stepDriven) return; // 산탄총은 한 발씩 reloadTicks 가, 단계 이벤트가 있으면 reloadStep 이 낸다
     const id = reloadSound(weapon === 'shotgun' ? 'rifle' : weapon, tier, false);
     if (!id) return;
     const req: SoundRequest = { id, key, ...at };
     const duration = ev.duration ?? s?.reloadTime;
     if (duration && duration > 0) req.rate = Math.min(RELOAD_RATE_MAX, Math.max(0.6, SOUNDS[id].dur / duration));
+    out.push(req);
+  }
+
+  /** 장전 단계 하나 → 단계 소리. stop 이면 그 대원의 이어지던 소리를 끊는다 */
+  private reloadStep(st: ReloadStepLike, out: SoundRequest[], stops: string[], place: Placer): void {
+    const key = `reload:${st.index}`;
+    if (st.step === 'stop') {
+      stops.push(key);
+      return;
+    }
+    const id = reloadStepSound(st.cue, st.step, st.tier);
+    if (!id) return;
+    const req: SoundRequest = { id, ...place(st.x, st.y) };
+    // 단계 사이 간격이 speed 배로 줄므로 소리도 같은 배율로 줄인다. 펌프는 장전 시간과 상관없이 PUMP_TIME 그대로
+    if (id !== 'reload_pump' && st.speed && st.speed > 0) req.rate = Math.min(RELOAD_RATE_MAX, Math.max(0.6, st.speed));
+    if (LONG_STEP_SOUNDS.has(id)) req.key = key;
     out.push(req);
   }
 
@@ -778,6 +840,7 @@ export class RunAudioDirector {
     }
     const s = index >= 0 ? run.squad?.[index] : undefined;
     // 산탄총은 마지막에 펌프를 당긴다 (에너지 단계는 한 발 충전음으로 끝)
+    if (this.stepDriven) return;
     if ((r?.shotgun ?? (ev.weapon ?? ev.kind) === 'shotgun') && !r?.energy) out.push({ id: 'reload_pump', ...place(ev.x ?? s?.x, ev.y ?? s?.y) });
   }
 
@@ -795,18 +858,18 @@ export class RunAudioDirector {
       if (s && r.lastAmmo >= 0) {
         // 상태 추적: 산탄은 탄이 한 발 늘 때마다, 장전이 끝나면(reloading=false) 정리한다
         const ammo = s.ammo ?? r.lastAmmo;
-        if (r.shotgun && !r.explicit && ammo > r.lastAmmo) out.push({ id: r.energy ? 'reload_cell_shell' : 'reload_shell', ...place(s.x, s.y) });
+        if (r.shotgun && !r.explicit && !this.stepDriven && ammo > r.lastAmmo) out.push({ id: r.energy ? 'reload_cell_shell' : 'reload_shell', ...place(s.x, s.y) });
         r.lastAmmo = ammo;
         if (s.reloading === false) {
           this.reloads.delete(key);
           const full = s.magazine === undefined || ammo >= s.magazine;
           // 산탄총이 끝까지 채웠으면 펌프. 표적이 붙어 중간에 쏘기 시작했으면 펌프 없이 바로 사격
-          if (r.shotgun && full && !r.energy) out.push({ id: 'reload_pump', ...place(s.x, s.y) });
+          if (r.shotgun && full && !r.energy && !this.stepDriven) out.push({ id: 'reload_pump', ...place(s.x, s.y) });
           if (!r.shotgun && !full) stops.push(key);
         }
         continue;
       }
-      if (!r.shotgun || r.explicit || r.left <= 0 || time < r.next) continue;
+      if (!r.shotgun || r.explicit || this.stepDriven || r.left <= 0 || time < r.next) continue;
       out.push({ id: r.energy ? 'reload_cell_shell' : 'reload_shell', ...place(s?.x, s?.y) });
       r.next += r.interval;
       r.left--;

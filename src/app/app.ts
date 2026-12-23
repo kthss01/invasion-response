@@ -617,8 +617,9 @@ export class App {
       for (const s of sights) this.runSights.add(s.key);
     }
     this.campaign.handleEvents(sights.map((s) => ({ type: 'radio' as const, text: s.radio })));
-    noteReloadSteps(this.reloadSteps.update(state));
-    audio.onRun(state); // 이벤트 → 효과음·출혈 박동·전투 음악 (src/audio)
+    const reloadSteps = this.reloadSteps.update(state); // 한 프레임에 한 번만 부른다
+    noteReloadSteps(reloadSteps);
+    audio.onRun(state, reloadSteps); // 이벤트 → 효과음·출혈 박동·전투 음악, 장전 단계마다 장전음 (src/audio)
     this.sandboxRun?.onEvents(state.events); // 테스트 모드 결과 통계 (능력 발동 등)
     state.events.length = 0;
     // 레벨업 선택 중에는 세계와 함께 연출도 멈춘다 (선택 후 이어서 재생)

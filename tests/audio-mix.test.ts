@@ -1,11 +1,11 @@
 // 사운드 3차 (결정 52): 타격감(재질·크기·흔들기)과 믹싱(경보 덕킹·거리감)
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
-import { ABILITY_SOUND, BOSS_ACTION_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type AudioEventLike, type RunView } from '../src/audio/eventMap';
+import { ABILITY_SOUND, BOSS_ACTION_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, reloadStepSound, type AudioEventLike, type RunView } from '../src/audio/eventMap';
 import { AirAudioDirector, FALL_KEY, type AirView } from '../src/audio/airMap';
 import { MusicPlayer, STALL_LIMIT, TRACKS, TRACKS_V1, TRACK_IDS, bassOf, cycleBars, gateOn, initialQuality, parseChord, voiceChord, type TrackId } from '../src/audio/music';
 import { theme } from '../src/audio/score';
-import { PUMP_TIME, RELOAD_CUES } from '../src/content/reloadCues';
+import { PUMP_TIME, RELOAD_CUES, reloadStepsOf, type ReloadCueId } from '../src/content/reloadCues';
 import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
 import { GameAudio } from '../src/audio/index';
 import { BLAST_EDGES, GUN_SHAPE, blastSize } from '../src/audio/impact';
@@ -659,5 +659,77 @@ describe('장전음 다시 만들기 (결정 73)', () => {
     const shell = starts();
     (SOUNDS.reload_shell as SoundDef).render(shell.ctx as unknown as BaseAudioContext, shell.ctx.createGain() as unknown as AudioNode, 1);
     expect(Math.max(...shell.at)).toBeLessThan(0.1);
+  });
+
+  it('단계 소리는 0초에 걸리고(앞선 쓸림 없음), 다음 단계 전에 끝난다', () => {
+    for (const cue of Object.keys(RELOAD_CUES) as ReloadCueId[]) {
+      const steps = reloadStepsOf(cue);
+      steps.forEach((st, i) => {
+        const id = reloadStepSound(cue, st.step, 'conventional');
+        expect(id, `${cue} ${st.step}`).not.toBeNull();
+        const { ctx, at } = starts();
+        (SOUNDS[id as SoundId] as SoundDef).render(ctx as unknown as BaseAudioContext, ctx.createGain() as unknown as AudioNode, 0);
+        expect(Math.min(...at), id as string).toBeGreaterThanOrEqual(0);
+        expect(near(at, 0), id as string).toBe(true);
+        const next = steps[i + 1]?.at ?? RELOAD_CUES[cue].dur;
+        expect(Math.max(...at), id as string).toBeLessThan(next - st.at);
+      });
+    }
+  });
+});
+
+describe('장전 단계 이벤트 → 장전음 (결정 73, 12.12)', () => {
+  const squad = [{ id: 'a', state: 'active', ammo: 0, magazine: 30, reloading: true, reloadTime: 0.8, tier: 'conventional', weapon: 'rifle', x: 0, y: 0 }];
+  const run = (events: unknown[]) => ({ phase: 'playing', time: 1, tick: 60, squad, events }) as unknown as RunView;
+
+  it('단계마다 그 단계 소리를 speed 배율로 내고, 탄띠 걸기·충전처럼 긴 소리는 대원 key 로 끊을 수 있다', () => {
+    const d = new RunAudioDirector();
+    const out = d.update(run([]), [
+      { step: 'in', index: 0, x: 0, y: 0, cue: 'mag', tier: 'conventional', speed: 2 },
+      { step: 'feed', index: 1, x: 0, y: 0, cue: 'belt', tier: 'conventional', speed: 1 },
+      { step: 'rack', index: 2, x: 0, y: 0, cue: 'cell', tier: 'laser', speed: 3 },
+    ]);
+    expect(out.sounds.map((x) => [x.id, x.rate, x.key])).toEqual([
+      ['reload_mag_in', 2, undefined],
+      ['reload_belt_feed', 1, 'reload:1'],
+      ['reload_cell_rack', 2, 'reload:2'], // 재생 배율은 최대 2
+    ]);
+  });
+
+  it('stop 이면 그 대원의 이어지던 소리를 끊는다', () => {
+    const out = new RunAudioDirector().update(run([]), [{ step: 'stop', index: 4, cue: 'belt', speed: 1 }]);
+    expect(out.sounds).toEqual([]);
+    expect(out.stops).toEqual(['reload:4']);
+  });
+
+  it('산탄: 밀어 넣기 → 다 들어감 → 펌프. 에너지 산탄은 한 발 충전음만', () => {
+    const ids = (tier: string) =>
+      new RunAudioDirector()
+        .update(run([]), (['push', 'shell', 'push', 'shell', 'pump'] as const).map((step) => ({ step, index: 0, cue: 'shell', tier, speed: 1 })))
+        .sounds.map((x) => x.id);
+    expect(ids('conventional')).toEqual(['reload_shell_push', 'reload_shell', 'reload_shell_push', 'reload_shell', 'reload_pump']);
+    expect(ids('pulse')).toEqual(['reload_cell_shell', 'reload_cell_shell']);
+  });
+
+  it('단계 이벤트를 받으면 장전 시작에 통째 장전음을 내지 않는다 (두 번 울리지 않게). 빈 탄창 격발음은 그대로', () => {
+    const start = [{ type: 'soldierReload', index: 0, kind: 'rifle', duration: 0.8 }];
+    const old = new RunAudioDirector().update(run(start)).sounds.map((x) => x.id);
+    const now = new RunAudioDirector().update(run(start), []).sounds.map((x) => x.id);
+    expect(old).toContain('reload_mag');
+    expect(now).not.toContain('reload_mag');
+    expect(now).toContain('dry_fire');
+  });
+
+  it('산탄총 장전도 단계 이벤트가 있으면 탄 수로 추정한 한 발·펌프 소리를 내지 않는다', () => {
+    const d = new RunAudioDirector();
+    const sg = [{ id: 'a', state: 'active', ammo: 0, magazine: 2, reloading: true, reloadTime: 0.4, tier: 'conventional', weapon: 'shotgun', x: 0, y: 0 }];
+    const at = (time: number, ammo: number, reloading: boolean, events: unknown[]) =>
+      d.update({ phase: 'playing', time, tick: 0, squad: [{ ...sg[0], ammo, reloading }], events } as unknown as RunView, []).sounds.map((x) => x.id);
+    const all = [
+      ...at(0, 0, true, [{ type: 'soldierReload', index: 0, kind: 'shotgun', duration: 0.4 }]),
+      ...at(0.5, 1, true, []),
+      ...at(1, 2, false, []),
+    ];
+    expect(all.filter((id) => id.startsWith('reload_') && id !== 'reload_radio')).toEqual([]);
   });
 });
