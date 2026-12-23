@@ -1,5 +1,5 @@
-// 타이틀 배경: 어두운 상황판(픽셀 점 지도) 위로 본부에서 도는 레이더 빔, 빔이 지나갈 때 밝아지는 외계 신호.
-// 지휘소 지도와 같은 자체 지도 데이터(command/geo.ts)를 어둡게 쓴다. 원작 타이틀의 지구본 연출은 쓰지 않는다.
+// 타이틀 배경: 푸른 홀로그램 상황판(픽셀 점 지도, 발광 해안선) 위로 본부에서 도는 감시 빔, 빔이 지나갈 때 밝아지는 외계 신호.
+// 지휘소 지도와 같은 자체 지도 데이터(command/geo.ts)와 같은 푸른 배색을 쓴다(결정 57). 원작 타이틀의 지구본 연출은 쓰지 않는다.
 // 결정적: 신호 위치·주기는 고정값이다(Math.random 미사용).
 import { GRID_COLS, GRID_ROWS, landGrid, lonLatToGrid } from '../command/geo';
 
@@ -50,23 +50,29 @@ export class TitleBackdrop {
   private bake(): void {
     const g = this.base.getContext('2d');
     if (!g) return;
-    g.fillStyle = '#05090c';
+    g.fillStyle = '#03070f';
     g.fillRect(0, 0, BACKDROP_W, BACKDROP_H);
-    // 화면 전체 좌표 격자 (군사 상황판)
-    g.fillStyle = '#0c1a20';
-    for (let x = 0; x < BACKDROP_W; x += 32) g.fillRect(x, 0, 1, BACKDROP_H);
-    for (let y = 0; y < BACKDROP_H; y += 32) g.fillRect(0, y, BACKDROP_W, 1);
+    // 화면 전체 좌표 격자 (상황판 점선)
+    g.fillStyle = '#0a1a2e';
+    for (let x = 0; x < BACKDROP_W; x += 32) for (let y = 0; y < BACKDROP_H; y += 4) g.fillRect(x, y, 1, 2);
+    for (let y = 0; y < BACKDROP_H; y += 32) for (let x = 0; x < BACKDROP_W; x += 4) g.fillRect(x, y, 2, 1);
     const land = landGrid();
-    g.fillStyle = '#020405';
+    const isLand = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < GRID_COLS && y < GRID_ROWS && land[y * GRID_COLS + x] !== null;
+    const coast: number[] = [];
+    g.fillStyle = '#0f2f57';
     land.forEach((l, i) => {
       if (!l) return;
-      g.fillRect(OX + (i % GRID_COLS) * CELL - 2, OY + Math.floor(i / GRID_COLS) * CELL - 2, CELL + 4, CELL + 4);
+      const cx = i % GRID_COLS;
+      const cy = Math.floor(i / GRID_COLS);
+      if (!isLand(cx - 1, cy) || !isLand(cx + 1, cy) || !isLand(cx, cy - 1) || !isLand(cx, cy + 1)) coast.push(i);
+      else g.fillRect(OX + cx * CELL, OY + cy * CELL, CELL - 1, CELL - 1);
     });
-    g.fillStyle = '#1d3b33';
-    land.forEach((l, i) => {
-      if (!l) return;
-      g.fillRect(OX + (i % GRID_COLS) * CELL, OY + Math.floor(i / GRID_COLS) * CELL, CELL - 1, CELL - 1);
-    });
+    // 발광 해안선 (지휘소 지도보다 어둡게: 글자 뒤 배경이다)
+    g.fillStyle = '#3f8fd8';
+    g.shadowColor = 'rgba(90, 180, 255, 0.7)';
+    g.shadowBlur = 5;
+    for (const i of coast) g.fillRect(OX + (i % GRID_COLS) * CELL, OY + Math.floor(i / GRID_COLS) * CELL, CELL - 1, CELL - 1);
+    g.shadowBlur = 0;
   }
 
   /** t: 실시간 초. still 이면 움직임 없이 한 장면만 그린다(움직임 줄이기) */
@@ -79,7 +85,7 @@ export class TitleBackdrop {
     const c = at(HQ);
     const sweep = (time * 0.9) % (Math.PI * 2);
     // 동심원 거리 고리
-    g.strokeStyle = 'rgba(108, 240, 138, 0.16)';
+    g.strokeStyle = 'rgba(90, 180, 255, 0.16)';
     g.lineWidth = 1;
     for (let r = 60; r <= 420; r += 60) {
       g.beginPath();
@@ -89,7 +95,7 @@ export class TitleBackdrop {
     // 레이더 빔: 꼬리가 옅어지는 부채꼴
     for (let i = 0; i < 18; i++) {
       const a0 = sweep - (i + 1) * 0.05;
-      g.fillStyle = `rgba(108, 240, 138, ${(0.16 * (1 - i / 18)).toFixed(3)})`;
+      g.fillStyle = `rgba(90, 180, 255, ${(0.16 * (1 - i / 18)).toFixed(3)})`;
       g.beginPath();
       g.moveTo(c.x, c.y);
       g.arc(c.x, c.y, 480, a0, a0 + 0.05);

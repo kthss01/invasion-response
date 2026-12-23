@@ -172,6 +172,12 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   campaignLost: { term: '■ 작전 종료', icon: 'report', danger: true },
 };
 
+/** 위험한 경보 카드가 맨 앞에 떠 있는가: 이때만 지도가 붉은 배색으로 바뀐다 (결정 57) */
+export function alarmActive(vm: CommandViewModel): boolean {
+  const a = vm.alerts[0];
+  return a !== undefined && ALERT_META[a.type].danger === true;
+}
+
 // ---------- 상단 띠 ----------
 
 function reportLeftText(vm: CommandViewModel): string {
@@ -831,7 +837,7 @@ function alertModal(alert: AlertView, vm: CommandViewModel, cb: CommandCallbacks
 // ---------- 전체 ----------
 
 export function renderCommand(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks, mapCanvas: HTMLCanvasElement): HTMLElement {
-  const root = el('div', `command${vm.running ? ' is-scanning' : ''}`);
+  const root = el('div', `command${vm.running ? ' is-scanning' : ''}${alarmActive(vm) ? ' alarm' : ''}`);
   const center = el('main', 'cmd-center');
   center.append(mapView(vm, ui, cb, mapCanvas), mapFooter(vm, ui, cb));
   root.append(topBar(vm, cb), leftPanel(vm, ui, cb), center, bottomBar(vm, ui, cb));

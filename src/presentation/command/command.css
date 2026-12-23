@@ -48,9 +48,9 @@
   padding: 10px 12px 12px;
   border: 3px solid var(--ink);
   border-radius: 6px;
-  background: #0d171c;
+  background: var(--surface-0);
   box-shadow:
-    inset 0 0 0 1px #24363e,
+    inset 0 0 0 1px var(--edge-1),
     var(--chunk);
 }
 
@@ -79,8 +79,8 @@
   gap: 20px;
   padding: 8px 16px;
   border-bottom: 3px solid var(--ink);
-  background: linear-gradient(#12202a, #0b141a);
-  box-shadow: 0 2px 0 #1f3440;
+  background: linear-gradient(#12202a, var(--surface-0));
+  box-shadow: 0 2px 0 var(--edge-1);
 }
 
 .cmd-org {
@@ -124,7 +124,7 @@
   border-radius: 6px;
   background: #050b0e;
   box-shadow:
-    inset 0 0 0 1px #24363e,
+    inset 0 0 0 1px var(--edge-1),
     var(--chunk);
 }
 
@@ -330,7 +330,7 @@
   gap: 8px;
   padding: 5px 8px;
   border-radius: 5px;
-  background: #13212a;
+  background: var(--surface-1);
 }
 
 .alert-btn {
@@ -571,11 +571,20 @@
   padding: 22px 8px 8px;
   border: 3px solid var(--ink);
   border-radius: 8px;
-  background: #071017;
+  /* 홀로그램 상황판 (결정 57): 남색 바탕 + 푸른 발광 테. 경보 때만 붉게(.command.alarm) */
+  --holo: 90, 180, 255;
+  background: radial-gradient(ellipse at 50% 45%, #0a1830 0%, #050b16 70%);
   box-shadow:
-    inset 0 0 0 1px #24363e,
+    inset 0 0 0 1px rgba(var(--holo), 0.35),
+    inset 0 0 40px rgba(var(--holo), 0.08),
     var(--chunk-lg);
   container-type: size;
+  transition: box-shadow 0.3s;
+}
+
+.command.alarm .geo-frame {
+  --holo: 255, 90, 104;
+  background: radial-gradient(ellipse at 50% 45%, #2a0a12 0%, #10050a 70%);
 }
 
 .geo-frame::after {
@@ -594,9 +603,40 @@
   position: relative;
   width: min(100cqw, calc(100cqh * 720 / 345));
   aspect-ratio: 720 / 345;
-  border: 3px solid var(--ink);
+  border: 2px solid rgba(var(--holo), 0.7);
   border-radius: 4px;
   overflow: hidden;
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 0 18px rgba(var(--holo), 0.35);
+}
+
+/* 옅은 주사선 (홀로그램). 눌러야 하는 표지 아래에 깔린다 */
+.geo-map::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(var(--holo), 0.06) 0 1px, transparent 1px 3px);
+}
+
+.command.alarm .geo-map {
+  animation: alarm-glow 1.2s ease-in-out infinite;
+}
+
+@keyframes alarm-glow {
+  50% {
+    box-shadow:
+      0 0 0 2px var(--ink),
+      0 0 30px rgba(var(--holo), 0.65);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command.alarm .geo-map {
+    animation: none;
+  }
 }
 
 .geo-canvas {
@@ -677,13 +717,13 @@
 .mini-panic i {
   width: 5px;
   height: 5px;
-  background: #24343b;
+  background: var(--edge-1);
 }
 
 .panic-bar i {
   width: 16px;
   height: 10px;
-  background: #24343b;
+  background: var(--edge-1);
 }
 
 .panic-bar.big i {
@@ -960,7 +1000,7 @@
   width: 12px;
   height: 10px;
   border: 2px solid var(--ink);
-  background: #24343b;
+  background: var(--edge-1);
 }
 
 .risk i.on {
@@ -1152,7 +1192,7 @@
   font-size: 12px !important;
   border-width: 2px !important;
   box-shadow: 0 2px 0 var(--ink) !important;
-  background: #0d171c;
+  background: var(--surface-0);
 }
 
 .zone-chip.full {
@@ -1181,7 +1221,7 @@
   height: 8px;
   border: 2px solid var(--ink);
   border-radius: 50%;
-  background: #24343b;
+  background: var(--edge-1);
 }
 
 .cov-pips i.on {
@@ -1219,7 +1259,7 @@
   padding: 6px 8px !important;
   font-size: 14px !important;
   font-weight: 800;
-  background: #13212a;
+  background: var(--surface-1);
 }
 
 .list-tab.active {
@@ -1435,7 +1475,7 @@
   padding: 6px 8px;
   border: 2px solid var(--ink);
   border-radius: 5px;
-  background: #101e25;
+  background: var(--surface-1);
   font-size: 12px;
 }
 
@@ -1464,8 +1504,8 @@
   /* 오른쪽 아래 구석의 소리 버튼(audio.css, 34px)과 감시 진행 버튼이 겹치지 않게 비워 둔다 */
   padding: 10px var(--dock-right, 56px) 14px 16px;
   border-top: 3px solid var(--ink);
-  background: linear-gradient(#0b141a, #0f1b22);
-  box-shadow: 0 -2px 0 #1f3440;
+  background: linear-gradient(var(--surface-0), #0f1b22);
+  box-shadow: 0 -2px 0 var(--edge-1);
 }
 
 .shortcuts {
@@ -1615,7 +1655,8 @@
 
 .command.is-scanning .geo-frame {
   box-shadow:
-    inset 0 0 0 1px var(--good),
+    inset 0 0 0 2px rgba(var(--holo), 0.6),
+    inset 0 0 40px rgba(var(--holo), 0.12),
     var(--chunk-lg);
 }
 
@@ -1623,7 +1664,8 @@
 .cmd-modal {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  /* 지도 위 카드(.focus-card 5)·핀보다 위 */
+  z-index: 10;
   display: grid;
   place-items: center;
   background: rgba(2, 4, 6, 0.62);
@@ -1646,7 +1688,7 @@
   border: 4px solid var(--ink) !important;
   border-radius: 10px !important;
   box-shadow:
-    inset 0 0 0 2px #2a3f47,
+    inset 0 0 0 2px var(--edge-1),
     0 8px 0 var(--ink),
     0 24px 60px rgba(0, 0, 0, 0.6) !important;
   animation: card-pop 220ms cubic-bezier(0.2, 1.4, 0.4, 1);

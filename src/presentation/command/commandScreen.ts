@@ -22,7 +22,13 @@ import {
   type ShortcutId,
 } from './model';
 import { WorldMap } from './map';
-import { arrangePins, renderCommand, updateLive, type CommandCallbacks } from './view';
+import { visualSettings } from '../visualSettings';
+import { alarmActive, arrangePins, renderCommand, updateLive, type CommandCallbacks } from './view';
+
+/** 움직임 줄이기: 공용 화면 설정 또는 운영체제 설정 (10 3절 prefers-reduced-motion) */
+function reducedMotion(): boolean {
+  return visualSettings().reduceMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
 
 export interface CommandActions {
   /** 감시 진행/중지 (7.7). 소유자가 running 을 바꾸고 update 한다 */
@@ -227,7 +233,7 @@ export class CommandScreen {
     if (this.vm && this.ui && this.vm.running && this.vm.alerts.length === 0 && dt > 0) {
       this.actions.advance(dt * SCAN_SPEEDS[this.ui.speed]);
     }
-    if (this.vm) this.map.draw(this.vm, this.ui?.selectedRegionId ?? null, this.animT);
+    if (this.vm) this.drawMap();
     this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
@@ -239,7 +245,7 @@ export class CommandScreen {
     if (isNewAlert && alert.regionId && this.vm.regions.some((r) => r.id === alert.regionId)) this.ui.selectedRegionId = alert.regionId;
     this.key = structureKey(this.vm);
     this.root.replaceChildren(renderCommand(this.vm, this.ui, this.callbacks(), this.map.canvas));
-    this.map.draw(this.vm, this.ui.selectedRegionId, this.animT);
+    this.drawMap();
     arrangePins(this.root);
     const mapEl = this.root.querySelector('.geo-map');
     if (this.resize && mapEl) {
@@ -253,6 +259,11 @@ export class CommandScreen {
       else audio.ui('confirm');
       (this.root.querySelector('.ev-opt.primary:not(:disabled)') as HTMLElement | null)?.focus({ preventScroll: true });
     }
+  }
+
+  private drawMap(): void {
+    if (!this.vm) return;
+    this.map.draw(this.vm, this.ui?.selectedRegionId ?? null, this.animT, { alarm: alarmActive(this.vm), still: reducedMotion() });
   }
 
   private handleKey(e: KeyboardEvent): void {

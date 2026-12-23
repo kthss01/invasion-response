@@ -177,6 +177,7 @@ await page.waitForSelector('[data-alert]', { timeout: 5000 });
 const afterSat = await vmOf();
 check('사건 시각에서 정지·카드(위성 가동, 3일 14:00)', afterSat.running === false && afterSat.alert === 'satelliteOnline' && afterSat.hour === 62, JSON.stringify(afterSat));
 check('카드가 가리키는 지역(북미 동부) 자동 선택', (await regionName()) === '북미 동부');
+check('위험하지 않은 카드(위성 가동)는 경보 배색 아님', (await page.locator('.command.alarm').count()) === 0);
 check('카드가 떠 있으면 감시 진행 버튼 잠김', await page.locator('.scan-btn').isDisabled());
 check('감시 중 키가 아래 화면으로 새지 않음', (await appMode()) === modeBefore);
 await page.keyboard.press('Enter');
@@ -187,8 +188,33 @@ await page.waitForSelector('.ev-ufoDetected', { timeout: 5000 });
 check('비행체 탐지 카드: 요격기 출격(기본)·추적만', (await page.locator('.ev-opt.primary[data-action="openIntercept"]').isEnabled()) && (await page.locator('.ev-opt[data-action="dismiss"]').isVisible()));
 check('비행체 카드에 비행체 정보(위치·접촉 가능 시간)', (await page.locator('.ev-facts').textContent()).includes('서유럽'));
 check('비행체 신호가 지도에 표시', (await page.locator('.geo-ufo[data-contact="ufo-1"]').count()) === 1);
+// 홀로그램 상황판(결정 57): 평소 푸른빛, 위험 경보 카드가 떠 있는 동안만 붉은빛
+const mapTint = () =>
+  ev(() => {
+    const c = document.querySelector('.geo-canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let r = 0;
+    let b = 0;
+    for (let i = 0; i < d.length; i += 16) {
+      r += d[i];
+      b += d[i + 2];
+    }
+    return { r, b };
+  });
+const modalOnTop = await ev(() => {
+  const box = document.querySelector('.focus-card.region-box');
+  if (!box) return 'no-box';
+  const r = box.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return hit?.closest('.cmd-modal') ? 'modal' : hit?.className;
+});
+check('경보 창이 지역 상세 카드 위에 덮임', modalOnTop === 'modal', String(modalOnTop));
+const redTint = await mapTint();
+check('비행체 경보 → 지도 붉은 배색(.alarm)', (await page.locator('.command.alarm').count()) === 1 && redTint.r > redTint.b, JSON.stringify(redTint));
 await shot('5-ufo-detected');
 await page.locator('.ev-opt[data-action="openIntercept"]').click();
+const blueTint = await mapTint();
+check('경보 카드 닫힘 → 푸른 배색으로 돌아옴', (await page.locator('.command.alarm').count()) === 0 && blueTint.b > blueTint.r * 1.5, JSON.stringify(blueTint));
 check('act(openIntercept) → 기록, 신호 사라지고 추락지 핀', JSON.stringify(await cmd(() => window.__slCommand.state.intercepts)) === '["ufo-1"]' && (await page.locator('.geo-ufo').count()) === 0 && (await page.locator('.geo-pin[data-pin="pin-crash-ufo-1"]').count()) === 1);
 
 const next = async () => {

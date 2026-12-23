@@ -56,6 +56,20 @@ for (const [w, h] of [
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${dir}/${tag}-brief-${w}.png` });
   }
+  // 경보 배색 (결정 57 이후): 시험용 지휘소에서 비행체 탐지 카드를 띄운다
+  if (tag !== 'before') {
+    await page.goto(url);
+    await page.waitForFunction(() => window.__sl?.commandMock);
+    await page.evaluate(() => window.__sl.commandMock());
+    await page.waitForTimeout(300);
+    await page.locator('.scan-btn').click();
+    await page.waitForSelector('[data-alert]');
+    await page.keyboard.press('Enter');
+    await page.locator('.scan-btn').click();
+    await page.waitForSelector('.ev-ufoDetected');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${dir}/${tag}-alarm-${w}.png` });
+  }
   await page.close();
 }
 await browser.close();
