@@ -34,7 +34,11 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   // 연결받는 중·흰빛 막 (챕터 4~7)
   if (enemy.ai || enemy.linkCount) {
     amount = Math.round(amount * chapterDamageMul(state, enemy));
-    if (amount <= 0) return false;
+    if (amount <= 0) {
+      // 흰빛 막에 막힘: 피해 없음, 착탄음·막 연출용 이벤트만
+      state.events.push({ type: 'enemyHit', id: enemy.id, kind: enemy.kind, stableId: enemyStableId(enemy), x: enemy.x, y: enemy.y, amount: 0, shielded: true });
+      return false;
+    }
   }
   // 기여 기록: 남은 보호막 + HP 를 넘는 몫은 세지 않는다
   const dealer = owner >= 0 ? state.squad[owner] : undefined;
@@ -53,7 +57,17 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   }
   enemy.hp -= hpDamage;
   enemy.hitFlash = 0.1;
-  state.events.push({ type: 'enemyHit', x: enemy.x, y: enemy.y, amount });
+  state.events.push({
+    type: 'enemyHit',
+    id: enemy.id,
+    kind: enemy.kind,
+    stableId: enemyStableId(enemy),
+    x: enemy.x,
+    y: enemy.y,
+    amount,
+    ...(elite ? { elite: true as const } : {}),
+    ...(hpDamage <= 0 ? { shielded: true as const } : {}),
+  });
   if (hpDamage <= 0) return false;
   // 포획 대상: HP 가 임계값 이하가 되면 처치되지 않고 제압된다(치명타여도 HP 1 이상 유지).
   if (enemy.captureHp > 0 && enemy.hp <= enemy.captureHp) {
@@ -82,7 +96,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
     }
     onSoldierKill(state, killer, enemy);
   }
-  state.events.push({ type: 'enemyKilled', kind: enemy.kind, x: enemy.x, y: enemy.y });
+  state.events.push({ type: 'enemyKilled', id: enemy.id, kind: enemy.kind, stableId: id, x: enemy.x, y: enemy.y, explosive, ...(enemy.elite ? { elite: true as const } : {}) });
   // 주재체(2부 연속의 1부)는 작전 보스가 아니다. 근원체가 이어 나온다
   if (enemy.kind === 'boss' && enemy.role !== 'overseer') state.bossDefeated = true;
   if (enemy.role || enemy.link) onChapterEnemyKilled(state, enemy, owner);

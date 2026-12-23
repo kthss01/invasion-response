@@ -292,6 +292,9 @@ export interface BossAi {
   timerC: number;
   /** 흰빛 막 남은 시간 (주재체) */
   wardLeft: number;
+  /** 공격 준비 동작(예고) 중인 공격과 남은 시간 (03 2.7): 주재체 흰빛 막 'ward', 근원체 방사 탄 'ring' */
+  charge?: 'ward' | 'ring' | null;
+  chargeLeft?: number;
   phase: number;
 }
 
@@ -408,8 +411,14 @@ export interface ExtractionState {
 }
 
 export type GameEvent =
-  | { type: 'enemyHit'; x: number; y: number; amount: number }
-  | { type: 'enemyKilled'; kind: EnemyKind | 'boss'; x: number; y: number }
+  /**
+   * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
+   * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).
+   * 시뮬레이션은 항상 채운다. 선택 필드인 것은 표시 계층 테스트의 손으로 만든 이벤트를 깨지 않기 위해서다
+   */
+  | { type: 'enemyHit'; id?: number; kind?: EnemyKind | 'boss'; stableId?: string; x: number; y: number; amount: number; elite?: true; shielded?: true }
+  /** 적 처치. explosive = 폭발 처치(파편·전리품 손실). id·stableId·explosive 는 시뮬레이션이 항상 채운다 */
+  | { type: 'enemyKilled'; id?: number; kind: EnemyKind | 'boss'; stableId?: string; x: number; y: number; explosive?: boolean; elite?: true }
   | { type: 'playerHurt'; amount: number }
   | { type: 'soldierHurt'; index: number; amount: number }
   | { type: 'soldierDowned'; index: number; x: number; y: number }
@@ -421,7 +430,7 @@ export type GameEvent =
   | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind; duration: number }
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind; tracer?: boolean }
   /** 저격총 치명타 명중 ("치명!" 표시·전용 소리, 12.9) */
-  | { type: 'critHit'; index: number; x: number; y: number; damage: number }
+  | { type: 'critHit'; index: number; id?: number; x: number; y: number; damage: number }
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }
   | { type: 'xpPicked'; value: number }
@@ -447,7 +456,9 @@ export type GameEvent =
   | { type: 'hazardArmed'; x: number; y: number; radius: number; kind: Hazard['kind'] }
   | { type: 'hazardBlast'; x: number; y: number; radius: number; kind: Hazard['kind'] }
   /** 챕터 보스 행동: 번식·포격·연결체 호출·정신 파동·흰빛 막·소환·근원체 단계 */
-  | { type: 'bossAction'; role: EnemyRole; action: 'brood' | 'volley' | 'link' | 'pulse' | 'ward' | 'summon' | 'ring' | 'phase'; x: number; y: number }
+  | { type: 'bossAction'; role: EnemyRole; action: 'brood' | 'volley' | 'link' | 'pulse' | 'wardCharge' | 'ward' | 'summon' | 'ringCharge' | 'ring' | 'phase'; x: number; y: number }
+  /** 보스 단계 전환 (근원체 HP 66%·33% 아래: phase 1·2). 2부 작전의 보스 교대는 stageCleared */
+  | { type: 'bossPhase'; role: EnemyRole; phase: number; x: number; y: number }
   /** 2부 연속 작전: 주재체가 쓰러짐 → 근원체 등장 예고 */
   | { type: 'stageCleared'; stage: number }
   /** 구조 목표: 시민 발견(따라오기 시작)·사망 / 파괴 목표: 구조물 파괴 */

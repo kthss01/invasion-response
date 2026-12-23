@@ -218,7 +218,7 @@ export function spawnChapterBoss(state: RunState, profile: BossProfileId | 'orig
     suppressed: false,
     role: profile,
     fixed: profile === 'brood_mother',
-    ai: { timerA: 0, timerB: 0, timerC: 0, wardLeft: 0, phase: 0 },
+    ai: { timerA: 0, timerB: 0, timerC: 0, wardLeft: 0, phase: 0, charge: null, chargeLeft: 0 },
   };
   state.enemies.push(boss);
   state.boss = boss;
@@ -283,6 +283,7 @@ function updateChapterBoss(state: RunState, boss: Enemy, dt: number): void {
   ai.timerB += dt;
   ai.timerC += dt;
   if (ai.wardLeft > 0) ai.wardLeft = Math.max(0, ai.wardLeft - dt);
+  if (ai.chargeLeft) ai.chargeLeft = Math.max(0, ai.chargeLeft - dt);
   chase(state, boss, dt);
   switch (boss.role) {
     case 'brood_mother': {
@@ -321,8 +322,14 @@ function updateChapterBoss(state: RunState, boss: Enemy, dt: number): void {
     }
     case 'overseer': {
       const c = B.overseer;
+      if (ai.charge !== 'ward' && ai.timerA >= c.wardInterval - c.wardCharge) {
+        ai.charge = 'ward';
+        ai.chargeLeft = c.wardCharge;
+        action(state, boss, 'wardCharge');
+      }
       if (ai.timerA >= c.wardInterval) {
         ai.timerA = 0;
+        ai.charge = null;
         ai.wardLeft = c.wardTime;
         action(state, boss, 'ward');
       }
@@ -346,10 +353,17 @@ function updateChapterBoss(state: RunState, boss: Enemy, dt: number): void {
       if (phase > ai.phase) {
         ai.phase = phase;
         action(state, boss, 'phase');
+        state.events.push({ type: 'bossPhase', role: 'origin', phase, x: boss.x, y: boss.y });
       }
       const ring = c.ringInterval * (ai.phase >= 2 ? 0.7 : 1);
+      if (ai.charge !== 'ring' && ai.timerA >= ring - c.ringCharge) {
+        ai.charge = 'ring';
+        ai.chargeLeft = c.ringCharge;
+        action(state, boss, 'ringCharge');
+      }
       if (ai.timerA >= ring) {
         ai.timerA = 0;
+        ai.charge = null;
         const off = (state.tick * 0.37) % (Math.PI * 2);
         const dmg = Math.round(c.shotDamage * state.balance.spawn.threatDamageMul);
         for (let i = 0; i < c.ringShots; i++) {
@@ -412,8 +426,14 @@ export function updateChapterBossSpawn(state: RunState): boolean {
   if (cb.trigger === 'lastStructure' && obj.kind === 'destroy' && obj.structures.length > 0) {
     const left = obj.structures.filter((e) => e.alive);
     if (left.length <= 1 || atTime) {
-      const near = left[0] ?? state.player;
-      spawnChapterBoss(state, cb.profile, near.x + 90, near.y);
+      // 마지막 구조물 너머(분대 반대쪽)에 내려선다 — 구조물을 돌던 분대와 겹치지 않게 (level-design 측정 제안)
+      const p = state.player;
+      const near = left[0];
+      const dx = near ? near.x - p.x : 1;
+      const dy = near ? near.y - p.y : 0;
+      const d = Math.hypot(dx, dy) || 1;
+      const off = (near?.radius ?? 0) + 120;
+      spawnChapterBoss(state, cb.profile, (near?.x ?? p.x) + (dx / d) * off, (near?.y ?? p.y) + (dy / d) * off);
     }
     return true;
   }

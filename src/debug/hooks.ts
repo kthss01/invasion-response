@@ -19,7 +19,22 @@ function objectiveSummary(s: RunState) {
   const o = s.objective;
   switch (o.kind) {
     case 'survive':
-      return { kind: o.kind, bossDefeated: s.bossDefeated };
+      // 챕터 6·7: boss 는 지금 보스(챕터 7 은 주재체 → stageCleared 4초 뒤 근원체), stagePending = 근원체 대기 중
+      return { kind: o.kind, bossDefeated: s.bossDefeated, boss: s.boss ? { role: s.boss.role ?? 'invasion_leader', hp: s.boss.hp, alive: s.boss.alive, x: s.boss.x, y: s.boss.y } : null, stagePending: s.chapterRun.stageTick >= 0 };
+    case 'rescue':
+      // 검증: 기다리는 시민 자리로 moveSquad → following, required 명을 모으고 보스(번식 모체)를 처치하면 achieved → 수송기
+      return {
+        kind: o.kind,
+        required: o.def.required,
+        following: o.following,
+        achieved: o.achieved,
+        failed: o.failed,
+        civilians: o.civilians.map((c) => ({ x: c.x, y: c.y, state: c.state, hp: c.hp })),
+        boss: s.boss ? { role: s.boss.role, hp: s.boss.hp, alive: s.boss.alive } : null,
+      };
+    case 'destroy':
+      // 검증: structures 의 hp 를 낮추거나 근처로 moveSquad 해서 부순다. 첫 틱에 세워지므로 그 전에는 빈 목록
+      return { kind: o.kind, destroyed: o.destroyed, total: o.structures.length || o.def.structures, structures: o.structures.map((e) => ({ id: e.id, x: e.x, y: e.y, hp: e.hp, alive: e.alive })) };
     case 'recover':
       return { kind: o.kind, collected: o.collected, total: o.debris.length, extractionOpen: o.extractionOpen, extracted: o.extracted };
     case 'capture':

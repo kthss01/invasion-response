@@ -780,7 +780,7 @@ function updateProjectiles(state: RunState, dt: number): void {
         dealt = Math.ceil(hit.hp);
         state.events.push({ type: 'abilityTriggered', index: pr.owner, abilityId: 'sniper_execute', x: hit.x, y: hit.y });
       }
-      if (pr.crit) state.events.push({ type: 'critHit', index: pr.owner, x: hit.x, y: hit.y, damage: dealt });
+      if (pr.crit) state.events.push({ type: 'critHit', index: pr.owner, id: hit.id, x: hit.x, y: hit.y, damage: dealt });
       damageEnemy(state, hit, dealt, pr.owner);
       if (pr.owner >= 0 && hit.alive) {
         applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)

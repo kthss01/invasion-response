@@ -479,12 +479,12 @@ export const BALANCE = {
      */
     nest_controller: { hpMul: 2.8, contactMul: 1, radius: 36, speed: 30, linkInterval: 12, linkPairs: 2, linkedDamageMul: 0.3, pulseInterval: 7, pulseRadius: 240, pulseTelegraph: 1.2, pulseDamage: 16 },
     /** 주재체 (챕터 7 1부): wardInterval 초마다 wardTime 초 동안 흰빛 막(피해 무효). summonInterval 초마다 정예 추적체 summonCount */
-    overseer: { hpMul: 2.2, contactMul: 1, radius: 34, speed: 45, wardInterval: 10, wardTime: 3, summonInterval: 8, summonCount: 3 },
+    overseer: { hpMul: 2.2, contactMul: 1, radius: 34, speed: 45, wardInterval: 10, wardCharge: 0.5, wardTime: 3, summonInterval: 8, summonCount: 3 },
     /**
      * 근원체 (챕터 7 2부, 최종): 주재체가 쓰러지고 stageDelay 초 뒤 나온다. ringInterval 초마다 ringShots 발 방사 탄.
      * HP 2/3 아래: 포격(walker 수치) 추가, 1/3 아래: 연결체 호위(nest_controller 수치)와 방사 간격 ×0.7
      */
-    origin: { hpMul: 6, contactMul: 1.25, radius: 40, speed: 40, stageDelay: 4, ringInterval: 3, ringShots: 12, shotSpeed: 230, shotDamage: 12, shotRadius: 7, shotRange: 700, phases: [0.66, 0.33] as number[] },
+    origin: { hpMul: 6, contactMul: 1.25, radius: 40, speed: 40, stageDelay: 4, ringInterval: 3, ringCharge: 0.6, ringShots: 12, shotSpeed: 230, shotDamage: 12, shotRadius: 7, shotRange: 700, phases: [0.66, 0.33] as number[] },
   },
   /** 거점 구조물 (챕터 5 파괴 목표, 03 4.1) [잠정]: 움직이지 않고 spawnInterval 초마다 spawnCount 마리를 내보낸다. HP 는 미션 HP 배율을 따른다 */
   structure: { hp: 320, radius: 30, spawnInterval: 10, spawnCount: 3 },

@@ -236,3 +236,39 @@ describe('결정성', () => {
     }
   }, 30_000);
 });
+
+describe('표시용 이벤트 (combat-fx·sound·alien-art)', () => {
+  it('주재체는 흰빛 막 0.5초 전에 준비 동작(wardCharge), 막힌 사격은 shielded 피격 이벤트', () => {
+    const s = chapterRun('ch7-source');
+    placeSquad(s, -1500, 0);
+    const o = spawnChapterBoss(s, 'overseer', 0, 0);
+    const c = BALANCE.chapterBosses.overseer;
+    run(s, c.wardInterval - c.wardCharge + 0.05);
+    expect(o.ai!.charge).toBe('ward');
+    expect(o.ai!.wardLeft).toBe(0);
+    expect(s.events.some((e) => e.type === 'bossAction' && e.action === 'wardCharge')).toBe(true);
+    run(s, c.wardCharge);
+    expect(o.ai!.wardLeft).toBeGreaterThan(0);
+    s.events.length = 0;
+    damageEnemy(s, o, 50, 0);
+    expect(s.events).toContainEqual(expect.objectContaining({ type: 'enemyHit', id: o.id, amount: 0, shielded: true, stableId: 'overseer' }));
+  });
+
+  it('피격·처치 이벤트는 적 id·안정 ID·폭발 여부를 담는다', () => {
+    const s = chapterRun('ch4-night-of-fear');
+    const e = addEnemy(s, 'chaser', 500, 0);
+    damageEnemy(s, e, 1, 0);
+    expect(s.events).toContainEqual(expect.objectContaining({ type: 'enemyHit', id: e.id, kind: 'chaser', stableId: 'chaser' }));
+    damageEnemy(s, e, 1e6, 0, true);
+    expect(s.events).toContainEqual(expect.objectContaining({ type: 'enemyKilled', id: e.id, explosive: true }));
+  });
+
+  it('근원체 단계 전환은 bossPhase 이벤트', () => {
+    const s = chapterRun('ch7-source');
+    placeSquad(s, -1500, 0);
+    const b = spawnChapterBoss(s, 'origin', 0, 0);
+    b.hp = b.maxHp * 0.5;
+    step(s);
+    expect(s.events).toContainEqual(expect.objectContaining({ type: 'bossPhase', role: 'origin', phase: 1 }));
+  });
+});
