@@ -43,8 +43,21 @@ async function scene(name) {
       c.mind.timer = 0.05;
       s.moveX = 0;
       s.moveY = 0;
+      if (scene === 'mind-resist') for (const m of s.squad) m.will = 200; // 판정이 늘 성공하게 (촬영 전용)
       const want = scene === 'mind-aim' ? () => c.mind.phase === 'aim' && c.mind.timer < 0.5 : () => s.squad.some((m) => m.mindLeft > 0);
-      for (let i = 0; i < 300 && !want(); i++) sl.fastForward(1 / 60);
+      if (scene === 'mind-resist') {
+        // 빨리 감기(fastForward)는 이벤트를 그림 쪽에 넘기지 않으므로, 실제 게임 고리로 돌려 "저항!" 외침까지 확인한다
+        const seen = [];
+        const orig = sl.app.renderer.handleEvents.bind(sl.app.renderer);
+        sl.app.renderer.handleEvents = (evs, t) => {
+          for (const v of evs) if (v.type === 'mindStruck') seen.push({ resisted: v.resisted, t, now: s.time });
+          return orig(evs, t);
+        };
+        for (let i = 0; i < 100 && !want(); i++) await new Promise((r) => setTimeout(r, 50));
+        // 외침은 0.9초 동안 뜬다. 촬영 전 공통 대기(0.6초)가 있으므로 여기서는 더 기다리지 않는다
+        return { phase: c.mind.phase, seen, shouts: sl.app.renderer.aliens.mind.shouts, time: s.time, mind: s.squad.map((m) => +(m.mindLeft ?? 0).toFixed(2)).join(',') };
+      }
+      if (scene !== 'mind-resist') for (let i = 0; i < 300 && !want(); i++) sl.fastForward(1 / 60);
       return { phase: c.mind.phase, target: c.mind.target, mind: s.squad.map((m) => +(m.mindLeft ?? 0).toFixed(2)).join(',') };
     }
     if (scene.startsWith('glider')) {
