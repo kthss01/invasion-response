@@ -9,7 +9,6 @@ import type { SoldierDrawState } from '../presentation/squadView';
 import { audio } from '../audio';
 import { BALANCE } from '../content/balance';
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters';
-import { ENEMY_NAMES } from '../content/content';
 import { CampaignUi } from '../presentation/campaignUi';
 import { Renderer } from '../presentation/renderer';
 import { placeForMission } from '../presentation/terrain/places';
@@ -23,6 +22,7 @@ import { Input } from './input';
 import { SandboxFlow, type SandboxRunHook } from './sandboxFlow';
 import { attachSandbox } from '../sandbox/tools';
 import type { CrowdFamily } from '../content/visuals';
+import { bossName } from '../presentation/objectiveText';
 
 /** 성능 계측 기록 (검증 훅에서만 활성화). 단위 ms. */
 export interface FrameMetrics {
@@ -550,7 +550,7 @@ export class App {
 
   private afterSteps(state: RunState, real: number): void {
     for (const ev of state.events) {
-      if (ev.type === 'bossSpawned') this.ui.showBanner(`⚠ ${ENEMY_NAMES.boss} 출현!`, 3);
+      if (ev.type === 'bossSpawned') this.ui.showBanner(`⚠ ${bossName(state)} 출현!`, 3); // 챕터 보스 이름 (작업 04)
     }
     this.renderer.handleEvents(state.events);
     this.campaign.handleEvents(state.events);

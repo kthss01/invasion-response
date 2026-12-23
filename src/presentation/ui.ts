@@ -14,7 +14,7 @@ import {
 } from '../content/content';
 import type { RunState } from '../simulation/state';
 import { objectiveAchieved } from '../simulation/objectives';
-import { dropshipLine } from './objectiveText';
+import { bossName, dropshipLine } from './objectiveText';
 import { SquadBar } from './hud/squadBar';
 import { LOOT_KINDS, type LootKind } from '../content/visuals';
 import { LOOT_NAMES } from '../content/content';
@@ -78,6 +78,7 @@ export class Ui {
   private loadoutText: HTMLDivElement;
   private banner: HTMLDivElement;
   private bossBar: HTMLDivElement;
+  private bossBarName: HTMLDivElement;
   private bossFill: HTMLDivElement;
   private cards: HTMLDivElement;
   private levelTitle: HTMLHeadingElement;
@@ -132,7 +133,8 @@ export class Ui {
     const bossBarInner = el('div', 'bar');
     this.bossFill = el('div', 'fill');
     bossBarInner.append(this.bossFill);
-    this.bossBar.append(el('div', 'name', ENEMY_NAMES.boss), bossBarInner);
+    this.bossBarName = el('div', 'name', ENEMY_NAMES.boss);
+    this.bossBar.append(this.bossBarName, bossBarInner);
     const hint = el('div', 'pause-hint');
     const pauseBtn = el('button', 'pause-btn', '일시정지 (Esc)');
     pauseBtn.addEventListener('click', () => this.cb.onPause());
@@ -327,7 +329,7 @@ export class Ui {
     } else if (state.abortRequested) {
       setText(this.timerSub, `철수 중 · 후송 지점으로 (제한 ${formatTime(run.timeLimit - state.time)})`);
     } else if (state.chapter.boss.enabled && state.time < run.bossTime) {
-      setText(this.timerSub, `${ENEMY_NAMES.boss} 출현까지 ${formatTime(run.bossTime - state.time)}`);
+      setText(this.timerSub, `${bossName(state)} 출현까지 ${formatTime(run.bossTime - state.time)}`);
     } else {
       setText(this.timerSub, `제한 시간 ${formatTime(run.timeLimit - state.time)}`);
     }
@@ -354,6 +356,7 @@ export class Ui {
     const boss = state.boss;
     if (boss && boss.alive) {
       this.bossBar.classList.remove('hidden');
+      setText(this.bossBarName, bossName(state)); // 챕터 보스 이름 (2부 작전은 지금 보스)
       this.bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
     } else {
       this.bossBar.classList.add('hidden');
