@@ -2,11 +2,12 @@
 // 카메라는 요격기를 따라가고, 아래로 흐르는 지상과 구름층 시차로 속도감을 준다.
 // 화면 위 HUD(추격 거리·접촉 시간·보스 HP·내구·모듈)도 캔버스에 그린다.
 import { aimAssistActive, rollCooldown } from '../../air/craft';
+import { bossCrashView, CRASH, type BossCrashView } from '../../air/crash';
 import type { AirEvent, AirState, Craft } from '../../air/state';
 import { AIR_CONTROL, AIR_MODULES, WING_ORDERS } from '../../content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS } from '../../content/airWaves';
 import { hangarPos, turretAlive, turretPos } from '../../air/parts';
-import { visualSettings } from '../visualSettings';
+import { fxScale, shakeScale, visualSettings } from '../visualSettings';
 import { AirArt, craftDamage, bossDamage, type CraftLook, type SkyRegion } from './airSprites';
 import { AirTrails } from './airTrails';
 import { drawBossParts, drawEnemyMissiles, drawMissilePanel, drawMissileSeek, drawWingPanel, drawWingTags, slotColor, type HudKit } from './airWingHud';
@@ -122,6 +123,9 @@ export class AirRenderer {
   }
 
   private push(f: Omit<Fx, 'max' | 'seed'> & { seed?: number }): void {
+    // 화면 연출 설정(결정 52): 이펙트 낮음이면 작은 파편·불꽃을 덜 만든다. 글자·고리(정보)는 그대로
+    const k = fxScale();
+    if (k < 1 && (f.kind === 'spark' || (f.kind === 'boom' && f.size < 40)) && Math.random() > k) return;
     if (this.fx.length >= MAX_FX) this.fx.shift();
     this.fx.push({ ...f, max: f.life, seed: f.seed ?? Math.random() * 1000 });
   }
@@ -188,7 +192,17 @@ export class AirRenderer {
           this.banner('접촉 상실 — 비행체 이탈 중', 2.5, C.danger);
           break;
         case 'bossDestroyed':
-          this.banner('모선 격추!', 3, C.good);
+          this.banner('모선 격추 — 추락 중 (Space 건너뛰기)', 3.4, C.good);
+          break;
+        case 'bossCrashed':
+          // 지면 충돌 (결정 48): 섬광·먼지 고리·큰 흔들림
+          this.push({ kind: 'flash', x: 0, y: 0, life: 0.25, size: 1, color: '#fff6c8' });
+          this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.9, size: ev.radius * 1.6, color: '#c8b8a0' });
+          this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.6, size: ev.radius, color: '#ff9a3c' });
+          this.push({ kind: 'boom', x: ev.x, y: ev.y, life: 1.0, size: ev.radius });
+          this.trails.scatter('alien', ev.x, ev.y, Math.round(18 * fxScale()), 260);
+          this.shake = Math.max(this.shake, 0.9);
+          this.banner('추락 확인 — 지도에 추락지 표시', 2.2, C.good);
           break;
         case 'missileHit':
           this.push({ kind: 'boom', x: ev.x, y: ev.y, life: 0.3, size: 12 });
@@ -316,8 +330,9 @@ export class AirRenderer {
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#10181a';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    const sx = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
-    const sy = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
+    const shake = this.shake * shakeScale(); // 화면 흔들림 설정 (결정 52)
+    const sx = shake > 0 ? (Math.random() - 0.5) * 10 * shake : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * 10 * shake : 0;
     const ox = this.viewW / 2 - this.camX + sx;
     const oy = this.viewH / 2 - this.camY + sy;
     this.lastOx = this.viewW / 2 - this.camX;
@@ -355,7 +370,7 @@ export class AirRenderer {
     for (const f of this.fx) {
       if (f.kind === 'flash') {
         ctx.fillStyle = f.color ?? '#fff';
-        ctx.globalAlpha = (f.life / f.max) * 0.25;
+        ctx.globalAlpha = (f.life / f.max) * 0.25 * Math.min(1, fxScale()); // 움직임 줄이기면 번쩍임을 약하게 (결정 52)
         ctx.fillRect(0, 0, this.viewW, this.viewH);
         ctx.globalAlpha = 1;
       }
@@ -388,7 +403,12 @@ export class AirRenderer {
       if (c.alive && d > 0) this.trails.emit(`craft${c.slot}`, d * 9, dt, d > 1 ? 'dark' : 'smoke', c.x - Math.cos(c.heading) * 18, c.y - Math.sin(c.heading) * 18, 8);
     });
     const b = state.boss;
-    if (b && b.alive) {
+    const crash = b && b.alive ? bossCrashView(b) : null;
+    if (b && crash) {
+      // 추락 중: 짙은 연기를 끌고, 땅에 닿은 뒤에는 잔해에서 연기가 오른다 (결정 48)
+      if (!crash.impacted) this.trails.emit('boss', (10 + 30 * crash.smoke) * fxScale(), dt, 'dark', b.x, b.y, b.radius * crash.scale);
+      else this.trails.emit('boss', 12 * fxScale(), dt, 'smoke', b.x, b.y, b.radius);
+    } else if (b && b.alive) {
       const d = bossDamage(b.hp / b.maxHp);
       if (d > 0) this.trails.emit('boss', d * 8, dt, 'dark', b.x, b.y - b.radius * 0.2, b.radius * 1.3);
       const want = Math.max(-1, Math.min(1, b.vx / 90));
@@ -402,7 +422,15 @@ export class AirRenderer {
     if (!art) return;
     const ctx = this.ctx;
     const b = state.boss;
-    if (b && b.alive) {
+    const crash = b && b.alive ? bossCrashView(b) : null;
+    if (b && crash) {
+      // 추락: 고도가 낮아질수록 그림자가 선체 밑으로 다가오고 짙어진다
+      if (!crash.impacted) {
+        const k = 0.15 + 0.85 * crash.altitude;
+        ctx.globalAlpha = 0.34 + 0.3 * (1 - crash.altitude);
+        art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: this.crashTilt(crash), hpFrac: 0 }, b.x + 34 * k, b.y + 58 * k, 'shadow', crash.scale);
+      }
+    } else if (b && b.alive) {
       ctx.globalAlpha = 0.34;
       art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: this.bossLean, hpFrac: b.hp / b.maxHp }, b.x + 34, b.y + 58, 'shadow');
     }
@@ -467,6 +495,11 @@ export class AirRenderer {
     if (!b || !b.alive) return;
     const ctx = this.ctx;
     const dying = b.dyingLeft >= 0;
+    const crash = bossCrashView(b);
+    if (crash) {
+      this.drawCrashingBoss(state, b, crash, t);
+      return;
+    }
     if (this.art) {
       const o = { clock: t, tilt: dying ? 2 * (this.bossLean < 0 ? -1 : 1) : this.bossLean, hpFrac: b.hp / b.maxHp };
       this.art.boss(ctx, state.ufo.id, b.radius, o, b.x, b.y);
@@ -715,6 +748,47 @@ export class AirRenderer {
       const size = (bmp.width / 2) * pulse;
       ctx.drawImage(bmp, s.x - size / 2, s.y - size / 2, size, size);
     }
+  }
+
+  /** 추락 기울기 → 모선 그림의 기울기 칸 (−2~2): 기울던 쪽으로 점점 크게 */
+  private crashTilt(crash: BossCrashView): number {
+    return (this.bossLean < 0 ? -2 : 2) * (crash.tilt / CRASH.tiltMax);
+  }
+
+  /**
+   * 추락 중인 모선 (결정 48): 기울며 작아지고(고도 하강) 선체에 불길이 번진다. 연기는 emitTrails, 그림자는 drawShadows.
+   * 땅에 닿은 뒤에는 불탄 자국만 남는다. 모양 다듬기는 air-art 몫이며 같은 bossCrashView 값을 읽으면 된다.
+   */
+  private drawCrashingBoss(state: AirState, b: NonNullable<AirState['boss']>, crash: BossCrashView, t: number): void {
+    const ctx = this.ctx;
+    if (crash.impacted) {
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#1b1512';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, b.radius * 1.4, b.radius * 0.8, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      return;
+    }
+    if (this.art) {
+      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: this.crashTilt(crash), hpFrac: 0 }, b.x, b.y, 'normal', crash.scale);
+    } else {
+      ctx.fillStyle = '#6a3f8f';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, b.radius * 1.3 * crash.scale, b.radius * 0.7 * crash.scale, crash.tilt, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 선체 위 불길 (깜박이는 주황 점)
+    const fires = 3 + Math.round(crash.smoke * 3);
+    const r = b.radius * 0.6 * crash.scale;
+    for (let i = 0; i < fires; i++) {
+      const a = i * 2.1 + t * 0.7;
+      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 23 + i * 5);
+      ctx.fillStyle = i % 2 ? '#ffb84a' : '#ff5d3c';
+      const s = (4 + 3 * crash.smoke) * crash.scale;
+      ctx.fillRect(b.x + Math.cos(a) * r - s / 2, b.y + Math.sin(a) * r * 0.55 - s / 2, s, s);
+    }
+    ctx.globalAlpha = 1;
   }
 
   private drawFx(): void {

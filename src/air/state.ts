@@ -371,6 +371,10 @@ export type AirEvent =
   | { type: 'bossPhase'; phase: number }
   | { type: 'bossEscaping' }
   | { type: 'bossDestroyed'; x: number; y: number }
+  /** 추락한 모선이 지면에 닿음 (결정 48 추락 연출) */
+  | { type: 'bossCrashed'; x: number; y: number; radius: number }
+  /** 추락 연출 건너뜀 */
+  | { type: 'crashSkipped' }
   | { type: 'explosion'; x: number; y: number; radius: number; source: 'shell' | 'mine' | 'boss' | 'craft' | 'missile' }
   | { type: 'mineArmed'; x: number; y: number }
   | { type: 'moduleUsed'; module: string }

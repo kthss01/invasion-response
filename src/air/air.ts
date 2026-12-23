@@ -20,6 +20,7 @@ export { createAirRun, type AirState } from './state';
 export { useModule, airRoll } from './craft';
 export { fireMissile } from './missiles';
 export { setWingOrder } from './wing';
+export { skipAirCrash, bossCrashView } from './crash';
 
 /** 이동 입력 (대각선은 길이 1로 보정) */
 export function setAirInput(state: AirState, x: number, y: number): void {

@@ -7,6 +7,8 @@ import { updateMissileLaunch } from './enemyMissiles';
 import { createEscort, fireEnemyShot } from './escorts';
 import { hangarPos, liveHangars, turretAlive, turretPos } from './parts';
 import { makeMothership, phaseForHp, stageForHp, type AirState, type Boss, type Craft } from './state';
+import { updateCrash } from './crash';
+
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -283,10 +285,9 @@ export function updateBoss(state: AirState, dt: number): void {
   const c = state.craft[0];
   if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
   for (const p of b.parts) if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
-  // 격추 연출: 제자리에서 천천히 떨어진다
+  // 격추 추락 연출 (결정 48, src/air/crash.ts)
   if (b.dyingLeft >= 0) {
-    b.dyingLeft -= dt;
-    b.y += 40 * dt;
+    updateCrash(state, b, dt);
     return;
   }
   // 이탈: 요격기 반대쪽으로 가속해 빠져나간다

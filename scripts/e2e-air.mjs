@@ -126,7 +126,17 @@ await page.evaluate(() => {
   st.craft[0].x = st.boss.x;
   st.craft[0].y = st.boss.y + st.boss.radius + 180;
 });
-await page.waitForFunction(() => window.__air.handle?.screen === 'result', null, { timeout: 8000, polling: 200 }).catch(() => {});
+// 추락 연출 (결정 48): 격추 뒤 기울며 떨어지는 중간을 찍고, Space 로 건너뛴다
+await page.waitForFunction(() => (window.__air.handle?.state.boss?.dyingLeft ?? -1) >= 0, null, { timeout: 8000, polling: 50 }).catch(() => {});
+await wait(1400);
+const crashMid = await page.evaluate(() => ({ dying: window.__air.handle.state.boss?.dyingLeft ?? -1, escorts: window.__air.handle.state.escorts.filter((e) => e.alive).length, screen: window.__air.handle.screen }));
+check('격추 → 추락 연출 진행 중 (결과 화면 전, 통제 잃은 작은 비행체 정리 중)', crashMid.dying > 0.5 && crashMid.screen === 'run', JSON.stringify(crashMid));
+await shot('5a-crash');
+const skipAt = Date.now();
+await page.keyboard.press('Space');
+await page.waitForFunction(() => window.__air.handle?.screen === 'result', null, { timeout: 8000, polling: 50 }).catch(() => {});
+const skipMs = Date.now() - skipAt;
+check('Space → 추락 연출 건너뛰기 (충돌 이벤트 1회, 1.5초 안에 결과)', skipMs < 1500 && (await page.evaluate(() => (window.__air.eventCounts.crashSkipped ?? 0) === 1 && (window.__air.eventCounts.bossCrashed ?? 0) === 1)), `${skipMs}ms`);
 await page.waitForSelector('.air-result', { timeout: 2000 }).catch(async (e) => {
   console.log('결과 화면 대기 실패 상태:', JSON.stringify(await snap()), JSON.stringify(await page.evaluate(() => ({ aim: window.__air.handle.state.aimAngle, dying: window.__air.handle.state.boss?.dyingLeft }))));
   throw e;

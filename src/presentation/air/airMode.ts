@@ -3,7 +3,7 @@
 //   const run = startAirRun(launch, { onEnd: (report) => { ...메타 반영, run 은 이미 정리됨 } });
 //   run.stop(); // 강제 종료(보고 없음)
 // 화면이 떠 있는 동안 키 입력은 이 화면이 먼저 받고 아래 화면으로 전달하지 않는다.
-import { abortAir, airRoll, createAirRun, fireMissile, setAirAim, setAirBoost, setAirInput, setWingOrder, stepAir, useModule, type AirState } from '../../air/air';
+import { abortAir, airRoll, createAirRun, fireMissile, setAirAim, setAirBoost, setAirInput, setWingOrder, skipAirCrash, stepAir, useModule, type AirState } from '../../air/air';
 import { airBotInput } from '../../air/bot';
 import { applyBotInput } from '../../air/botRun';
 import type { AirEvent } from '../../air/state';
@@ -277,6 +277,8 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     if (e.repeat) return;
     switch (screen) {
       case 'run':
+        // 모선 추락 연출 중에는 Space·Enter 로 건너뛴다 (결정 48)
+        if ((e.code === 'Space' || e.code === 'Enter') && skipAirCrash(state)) break;
         if (e.code === 'Space') airRoll(state);
         else if (e.code === 'KeyQ') useModule(state, 0);
         else if (e.code === 'KeyE') useModule(state, 1);
@@ -317,6 +319,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
 
   function onMouseDown(e: MouseEvent): void {
     if (screen !== 'run') return;
+    if (e.button === 0 && skipAirCrash(state)) return; // 추락 연출 건너뛰기
     onMouseMove(e);
     if (e.button === 0) leftDown = true;
     else if (e.button === 2) {
