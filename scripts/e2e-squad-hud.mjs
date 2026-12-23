@@ -231,6 +231,17 @@ await page.evaluate(() => {
   Object.assign(st.squad[0], { ammo: 0, reloading: true, reloadLeft: 3, reloadTime: 3.5 });
   // 탄 1발: 주변에 적이 없으면 시뮬레이션이 전술 장전을 시작한다(분대 설계 3.5)
   Object.assign(st.squad[1], { ammo: 1, reloading: false, reloadLeft: 0 });
+  // 지금부터 매 프레임 기록한다. 아래 카드 검사가 느리면 그사이 장전이 끝나므로, 나중에 보기 시작하면 놓친다
+  const seen = (window.__reloadSeen = { sim: 0, hud: 0, both: 0 });
+  const watch = () => {
+    const sim = st.squad[1].reloading;
+    const hud = document.querySelectorAll('.squad-bar .sb-card')[1].classList.contains('reloading');
+    if (sim) seen.sim++;
+    if (hud) seen.hud++;
+    if (sim && hud) seen.both++;
+    if (window.__sl.app.state === st) requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
 });
 await page.waitForTimeout(300);
 check('쓰러짐 카드: 흑백 + 출혈 초', (await cards.nth(4).evaluate((n) => n.classList.contains('downed'))) && /^2[0-9]$/.test(await cards.nth(4).locator('.sb-bleed').textContent()));
@@ -238,13 +249,11 @@ check('업힘 카드: 업은 대원 이름', (await cards.nth(5).locator('.sb-ba
 check('업는 대원 카드: 업는 중 표시', (await cards.nth(3).locator('.sb-band').textContent()).includes('업는 중'));
 check('전사 카드: 검은 띠', (await cards.nth(2).evaluate((n) => n.classList.contains('dead'))) && (await cards.nth(2).locator('.sb-band').textContent()) === '전사');
 check('장전 띠 + 탄창 막대', (await cards.nth(0).evaluate((n) => n.classList.contains('reloading'))) && (await cards.nth(0).locator('.sb-ammo span').textContent()) === '장전');
-// 장전 시작은 시뮬레이션이 정한다(이어 쏘기나 장비 사용이 끝난 뒤). 시간이 아니라 장전 상태를 기다린 다음 HUD 를 본다
-const tactical = await page
-  .waitForFunction(() => window.__sl.app.state.squad[1].reloading && document.querySelectorAll('.squad-bar .sb-card')[1].classList.contains('reloading'), null, { timeout: 8000 })
-  .then(() => true, () => false);
+// 장전 시작은 시뮬레이션이 정한다(이어 쏘기나 장비 사용이 끝난 뒤). 시간이 아니라 기록된 상태를 기다린다
+const tactical = await page.waitForFunction(() => window.__reloadSeen.both > 0, null, { timeout: 8000 }).then(() => true, () => false);
 const s1 = await page.evaluate(() => {
   const { state, ammo, magazine, reloading, reloadLeft, burstLeft, itemBusy, carrying } = window.__sl.app.state.squad[1];
-  return { state, ammo, magazine, reloading, reloadLeft, burstLeft, itemBusy, carrying, mode: window.__sl.app.mode, enemies: window.__sl.app.state.enemies.filter((e) => e.alive).length, card: document.querySelectorAll('.squad-bar .sb-card')[1].className };
+  return { state, ammo, magazine, reloading, reloadLeft, burstLeft, itemBusy, carrying, seen: window.__reloadSeen, mode: window.__sl.app.mode, enemies: window.__sl.app.state.enemies.filter((e) => e.alive).length, card: document.querySelectorAll('.squad-bar .sb-card')[1].className };
 });
 check('탄 부족 → 전술 장전 (실제 시뮬레이션 장전이 HUD 에 보임)', tactical, JSON.stringify(s1));
 await shot('hud-states', BAR_CLIP);
