@@ -1,6 +1,6 @@
 // 요격 공중전(비행기 뱀서) 이벤트 → 소리. src/air/state.ts 의 AirEvent 를 구조적 타입으로 읽는다.
-// 공중전은 런 안 레벨업 카드를 유지하므로(분대 설계 4.1) 레벨업·카드 선택음도 여기서 낸다.
-import { PickupCombo, endSound, type AudioEventLike, type DirectorOutput, type SoundRequest } from './eventMap';
+// 런 안 레벨업·카드 선택은 결정 47(305c30d)로 없어졌다. 파일럿 숙련은 귀환 뒤에 오른다.
+import { endSound, type AudioEventLike, type DirectorOutput, type SoundRequest } from './eventMap';
 import type { SoundId } from './sounds';
 
 /** AirState 를 그대로 넘길 수 있는 읽기 전용 모양 */
@@ -39,7 +39,6 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   escortHit: 'hit_mech',
   craftHit: 'craft_hit',
   hullWarning: 'hull_warning',
-  levelUp: 'level_up',
   stageChanged: 'stage_change',
   swarmIncoming: 'swarm_warning',
   bossSpawned: 'boss_spawn',
@@ -56,8 +55,6 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   shieldDeployed: 'shield_deploy',
   mineArmed: 'mine_armed',
   moduleUsed: 'module_use',
-  chaff: 'chaff',
-  repair: 'squad_heal',
   craftLost: 'craft_crash',
   // 무장·편대 (결정 56): 전용 소리가 만들어질 때까지 비슷한 소리를 쓴다 [임시, sound 세션이 교체]
   missileLocked: 'mine_armed',
@@ -81,7 +78,6 @@ export const AIR_HANDLED_EVENTS: readonly string[] = [
   'missileFired',
   'missileHit',
   'escortKilled',
-  'shardPicked',
   'runEnded',
   'bossFire',
   'explosion',
@@ -101,14 +97,10 @@ const PAN_RANGE = 700;
 const PAN_MAX = 0.6;
 
 export class AirAudioDirector {
-  private lastPhase = '';
-  private readonly shards = new PickupCombo(0.35, 4);
   private lastBossFire = -1;
 
   reset(): void {
-    this.lastPhase = '';
     this.lastBossFire = -1;
-    this.shards.reset();
   }
 
   update(run: AirView): DirectorOutput {
@@ -159,9 +151,6 @@ export class AirAudioDirector {
         case 'hangarLaunch':
           out.push({ id: 'hangar_launch', rate: LAUNCH_RATE[ev.kind ?? ''] ?? 1, ...pan(ev.x) });
           break;
-        case 'shardPicked':
-          out.push({ id: 'xp_pickup', variant: this.shards.next(time) });
-          break;
         case 'runEnded':
           out.push({ id: endSound(ev.outcome) });
           break;
@@ -170,8 +159,6 @@ export class AirAudioDirector {
       }
     }
 
-    if (this.lastPhase === 'levelup' && run.phase === 'playing') out.push({ id: 'card_select' });
-    this.lastPhase = run.phase;
 
     if (run.phase === 'ended') return { sounds: out, music: null, intensity: 0 };
     // 부스트 중인 동안 연소음을 이어 낸다 (매 프레임 갱신, 멈추면 엔진이 꼬리를 남기고 끈다)

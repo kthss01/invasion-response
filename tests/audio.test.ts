@@ -714,10 +714,8 @@ describe('요격 공중전 소리', () => {
     expect(id({ type: 'runEnded', outcome: 'lost' })).toBe('defeat');
   });
 
-  it('런 안 레벨업 카드를 고르면 선택음, 보스가 있으면 보스 곡', () => {
+  it('보스가 있으면 보스 곡, 끝나면 음악 없음 (런 안 레벨업은 결정 47로 없어졌다)', () => {
     const d = new AirAudioDirector();
-    d.update(airView({ phase: 'levelup' }));
-    expect(d.update(airView()).sounds.map((s) => s.id)).toEqual(['card_select']);
     expect(d.update(airView({ boss: {} })).music).toBe('boss');
     expect(d.update(airView({ phase: 'ended' })).music).toBeNull();
   });
