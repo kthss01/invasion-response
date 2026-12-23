@@ -270,3 +270,5 @@ chapter-system 확인: 번식체·숙주·보수 드론·강하체는 코드에 
 ## 다음 작업
 
 1. 5.3 표의 나머지: 통제체 → 강습체 → 돌파체 → 전개 포대 → 포박체 순서. 강하체 2연사·사거리 300, 중강하체(챕터 6)도 남았다.
+   - 몸 그림은 alien-art가 이미 만들어 두었다. role 이름: 강습체 `trooper`, 돌파체 `breaker`, 전개 포대 `unfolder`, 통제체 `controller`, 포박체 `grappler`, 의태체 `mimic`, 중강하체 `heavy_glider`(같은 `Enemy.glide`를 쓰면 그림이 붙는다). 상태 필드를 정하면 alien-art에 알린다.
+   - 강하체 그림(8a05c8b)은 riseTime·landTime을 1초로 보고 움츠림·내리꽂기 시점을 정했다. 이 값을 크게 바꾸면 alien-art에 알린다.
