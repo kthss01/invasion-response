@@ -17,7 +17,7 @@ let pan = 0;
 let far = 0;
 let preview: { ctx: AudioContext; src: AudioBufferSourceNode } | null = null;
 
-const SITE_NAMES: Record<SiteId, string> = { city: '도시', wild: '숲·농지', crash: '추락지', alien: '외계 시설', base: '기지', command: '지휘소' };
+const SITE_NAMES: Record<SiteId, string> = { city: '도시', industrial: '산업·연구 단지', wild: '숲·농지', crash: '추락지', alien: '외계 시설', base: '기지', command: '지휘소' };
 const TRACK_NAMES: Record<TrackId, string> = { base: '지휘소·기지', combat: '작전', boss: '보스', air: '공중전' };
 
 /** 음향 실험실이 열려 있나 */
@@ -25,21 +25,34 @@ export function soundLabOpen(): boolean {
   return open;
 }
 
-/** 실험실 탭 줄에 붙는 탭. 다른 탭을 누르면 닫힌다 */
-export function soundLabTab(nav: HTMLElement, rerender: () => void): HTMLButtonElement {
-  // 포획 단계에서 먼저 닫는다: 지상·공중 탭 자신의 처리(설정 바꾸고 다시 그리기)보다 앞서야 하고,
-  // 이미 고른 탭을 누르면 설정이 그대로라 다시 그리지 않을 수 있어 직접 다시 그린다
-  nav.addEventListener(
+let rerenderLatest: (() => void) | null = null;
+let closerInstalled = false;
+
+/**
+ * 지상·공중 탭이나 빠른 프리셋을 누르면 실험실을 닫는다.
+ * 문서 포획 단계에서 먼저 닫아야 그 버튼 자신의 처리(설정 바꾸고 다시 그리기)가 지상·공중 본문을 그린다.
+ * 이미 고른 탭을 누르면 설정이 그대로라 다시 그리지 않을 수 있어 직접 다시 그린다.
+ */
+function installCloser(): void {
+  if (closerInstalled) return;
+  closerInstalled = true;
+  document.addEventListener(
     'click',
     (e) => {
-      if (open && (e.target as HTMLElement).closest('[data-lab]:not([data-lab="sound"])')) {
-        open = false;
-        stopPreview();
-        rerender();
-      }
+      if (!open || !(e.target instanceof Element)) return;
+      if (!e.target.closest('[data-lab]:not([data-lab="sound"]), [data-preset]')) return;
+      open = false;
+      stopPreview();
+      rerenderLatest?.();
     },
     true,
   );
+}
+
+/** 실험실 탭 줄에 붙는 탭. 다른 탭이나 프리셋을 누르면 닫힌다 */
+export function soundLabTab(nav: HTMLElement, rerender: () => void): HTMLButtonElement {
+  rerenderLatest = rerender;
+  installCloser();
   if (open) nav.querySelectorAll('.sbx-tab.active').forEach((t) => t.classList.remove('active'));
   return btn('음향 실험실', () => {
     open = true;

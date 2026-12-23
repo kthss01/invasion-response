@@ -1,13 +1,13 @@
 // 환경음 (결정 52): 장소마다 깔리는 배경 소리(바람·화재·기계 웅웅)와 가끔 들리는 먼 사건(사이렌·금속 삐걱·외계 맥동).
 // 모두 코드로 합성한다. 바닥 소리는 끊김 없이 도는 노드로, 먼 사건은 결정적인 난수로 시각을 정해 미리 예약한다.
 // 장소 ID 는 전장 지형(battlefield-art, terrain/places.ts)의 장소 이름을 받아 다섯 갈래로 묶는다 [잠정]:
-// suburb·downtown → city, crash → crash, forest·farmland → wild, outpost·nest·source → alien. 기지(base)·지휘소(command)는 화면 모드로 정한다.
+// suburb·downtown → city, industrial·research → industrial, crash → crash, forest·farmland → wild, outpost·nest·source → alien. 기지(base)·지휘소(command)는 화면 모드로 정한다.
 import { noiseBuffer, noise, tone } from './synth';
 
 type Ctx = BaseAudioContext;
 
-export type SiteId = 'city' | 'wild' | 'crash' | 'alien' | 'base' | 'command';
-export const SITES: readonly SiteId[] = ['city', 'wild', 'crash', 'alien', 'base', 'command'];
+export type SiteId = 'city' | 'industrial' | 'wild' | 'crash' | 'alien' | 'base' | 'command';
+export const SITES: readonly SiteId[] = ['city', 'industrial', 'wild', 'crash', 'alien', 'base', 'command'];
 
 /** 장소 이름 별칭 (전장 지형 쪽 ID 가 달라도 받는다) [잠정] */
 const ALIAS: Record<string, SiteId> = {
@@ -19,7 +19,9 @@ const ALIAS: Record<string, SiteId> = {
   forest: 'wild',
   farmland: 'wild',
   farm: 'wild',
-  landed: 'wild',
+  industrial: 'industrial',
+  factory: 'industrial',
+  research: 'industrial',
   wild: 'wild',
   outpost: 'alien',
   nest: 'alien',
@@ -98,6 +100,41 @@ export const SITE_DEFS: Record<SiteId, SiteDef> = {
           // 잔해가 무너지는 달그락
           for (let i = 0; i < 5; i++) noise(c, out, { t: t + i * (0.06 + r() * 0.1), dur: 0.08, gain: 0.03, filter: 'bandpass', f: 900 + r() * 1500, q: 2 });
           noise(c, out, { t, dur: 1.2, gain: 0.025, filter: 'lowpass', f: 300, f2: 90, attack: 0.1 });
+        },
+      },
+    ],
+  },
+  // 산업 구역·연구 단지: 멈추지 않은 기계의 낮은 웅웅, 증기 쉬익, 바람에 삐걱이는 금속, 먼 쇠 부딪힘
+  industrial: {
+    beds: [
+      { filter: 'lowpass', f: 260, gain: 0.04, lfo: [10, 0.3] },
+      { filter: 'bandpass', f: 2400, q: 1.5, gain: 0.004, lfo: [6, 0.8] },
+    ],
+    hums: [
+      { f: 50, gain: 0.016, type: 'triangle' },
+      { f: 100, gain: 0.006 },
+      { f: 151, gain: 0.003, detune: 8 },
+    ],
+    events: [
+      {
+        every: 8,
+        play: (c, out, t, r) => {
+          // 바람에 삐걱이는 철판
+          const f = 210 + r() * 90;
+          tone(c, out, { type: 'sawtooth', f, f2: f * 1.15, t, dur: 0.9, gain: 0.01, attack: 0.25, lp: 900 });
+          tone(c, out, { type: 'sine', f: f * 3.1, f2: f * 3.4, t, dur: 0.8, gain: 0.004, attack: 0.25 });
+        },
+      },
+      {
+        every: 13,
+        play: (c, out, t) => noise(c, out, { t, dur: 1.6, gain: 0.025, filter: 'highpass', f: 3000, f2: 5000, attack: 0.15 }), // 증기 쉬익
+      },
+      {
+        every: 10,
+        play: (c, out, t, r) => {
+          // 먼 쇠 부딪힘 (울림이 남는다)
+          noise(c, out, { t, dur: 0.05, gain: 0.04, filter: 'bandpass', f: 1300 + r() * 600, q: 6 });
+          tone(c, out, { f: 640 + r() * 200, t, dur: 0.7, gain: 0.006 });
         },
       },
     ],
