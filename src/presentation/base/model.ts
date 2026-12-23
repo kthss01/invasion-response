@@ -15,7 +15,6 @@ import type { CampaignState } from '../../meta/types';
 import { canDeploy } from '../../meta/enhance';
 import { gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { EnhanceView } from '../enhance/model';
-import { findGun, fitFireMode, gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { CombatClassId } from '../../content/classes';
 import {
   CLASS_DEFAULT_GUN,
