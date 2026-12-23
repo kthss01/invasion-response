@@ -128,8 +128,8 @@ function eliteKill(kit: FxKit, x: number, y: number, r: number, st: KillStyle): 
   });
 }
 
-/** 보스 몸이 흔들리며 버티는 시간 (초). 이 뒤에 크게 터진다 */
-export const BOSS_DEATH_SEC = 1;
+/** 작은 폭발이 이어지는 시간 (초). 이 뒤에 크게 터진다 */
+const BOSS_DEATH_SEC = 1;
 
 /** 보스 처치: 몸 곳곳의 작은 폭발 → 큰 섬광·이중 충격파·파편 → 연기와 그을음 */
 export function bossKill(kit: FxKit, x: number, y: number, r: number, role?: EnemyRole): void {

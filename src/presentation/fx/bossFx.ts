@@ -3,8 +3,8 @@
 import { COLORS } from '../../content/content';
 import type { Enemy, RunState } from '../../simulation/state';
 import { drawLabel } from './bake';
-import { BOSS_DEATH_SEC, bossKill, bossStyleFor } from './blastFx';
-import { snapPx, type FxKit } from './kit';
+import { bossKill, bossStyleFor } from './blastFx';
+import type { FxKit } from './kit';
 import { fxRand, fxRange } from './rand';
 import { fxLimits } from './settings';
 
@@ -17,7 +17,6 @@ export class BossFx {
   private boss: Enemy | null = null;
   private entered = false;
   private stage: 0 | 1 | 2 = 0;
-  private corpse: { e: Enemy; left: number } | null = null;
   private leak = 0;
   private dust = 0;
   /** 검증용 집계 */
@@ -26,16 +25,15 @@ export class BossFx {
   constructor(private readonly kit: FxKit) {}
 
   clear(): void {
-    this.boss = this.corpse = null;
+    this.boss = null;
     this.entered = false;
     this.stage = 0;
     this.leak = this.dust = 0;
   }
 
-  /** 처치 순간. 보스가 그려지던 개체를 넘겨받아 잠시 더 그린다 */
+  /** 처치 순간의 연쇄 폭발. 쓰러지는 몸은 aliens/alienView.ts 가 그린다 */
   died(e: Enemy): void {
     this.stats.deaths++;
-    this.corpse = { e, left: BOSS_DEATH_SEC };
     bossKill(this.kit, e.x, e.y, e.radius, e.role);
   }
 
@@ -45,7 +43,6 @@ export class BossFx {
   }
 
   update(dt: number): void {
-    if (this.corpse && (this.corpse.left -= dt) <= 0) this.corpse = null;
     const b = this.boss;
     if (!b || !b.alive) return;
     const kit = this.kit;
@@ -94,14 +91,6 @@ export class BossFx {
       kit.shake = Math.max(kit.shake, 0.16);
     }
     this.stage = s;
-  }
-
-  /** 처치 뒤 흔들리며 깜박이는 몸. 렌더러가 적과 같은 방법으로 그린다 */
-  corpseView(): Enemy | null {
-    const c = this.corpse;
-    if (!c) return null;
-    const j = 3 * (1 - c.left / BOSS_DEATH_SEC) + 1;
-    return { ...c.e, x: snapPx(c.e.x + fxRange(-j, j)), y: snapPx(c.e.y + fxRange(-j, j)), hitFlash: Math.floor(c.left * 14) % 2 ? 0.1 : 0 };
   }
 
   /** 돌진 예고의 윗부분. 모든 이펙트를 그린 뒤 마지막에 불러 항상 보이게 한다 (강도 설정과 무관) */
