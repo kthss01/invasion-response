@@ -40,6 +40,7 @@ function runJob(job: Job) {
   let hits = 0;
   let firstDown = -1;
   let firstHalf = -1;
+  const downAt = s.squad.map(() => -1);
   let objectiveAt = -1;
   let peakNear = 0;
   const fullHp = s.squad.reduce((a, m) => a + m.maxHp, 0);
@@ -54,6 +55,9 @@ function runJob(job: Job) {
       else if (ev.type === 'dropshipInbound' && ev.cause === 'objective') objectiveAt = s.time;
     }
     s.events.length = 0;
+    s.squad.forEach((m, i) => {
+      if (downAt[i] < 0 && m.downedCount > 0) downAt[i] = s.time;
+    });
     const b = (buckets[Math.floor(s.time / BUCKET)] ??= { alive: 0, near: 0, kills: 0, dmg: 0, ticks: 0 });
     let near = 0;
     let alive = 0;
@@ -104,7 +108,7 @@ function runJob(job: Job) {
     ...(job.mixAbilities ? { abilities: [...new Set(s.squad.flatMap((m) => m.abilities))] } : {}),
     /** 작전에서 실제로 가져온 자원 (성공 = 현장 전부, 철수 = 확보분) */
     materials: s.outcome ? buildMissionReport(s).materialsGained : {},
-    contrib: s.squad.map((m) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount]),
+    contrib: s.squad.map((m, i) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),
   };
 }
 
