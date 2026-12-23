@@ -40,8 +40,10 @@ export interface CraftLook {
   /** 미사일 칸 ID, 장전됐는가 (안 됐으면 빈 걸이) */
   missile?: string;
   missileReady?: boolean;
-  /** 편대 자리: 0 편대장, 1·2 동료 */
+  /** 출격 때 정한 편대 자리 0~2 (도색) */
   slot?: Craft.CraftSlot;
+  /** 지금 편대장인가 (금빛 표식). 자리와 따로 옮겨 간다 */
+  lead?: boolean;
   heading: number;
   /** 기울기(rad). CraftPoser 가 계산한 값이나 추락 연출 값. 한 바퀴 모두 그릴 수 있다 */
   roll?: number;
@@ -63,6 +65,7 @@ export class AirArt {
   private blasts = new Map<number, LazySheet>();
   private smokes: [LazySheet, LazySheet];
   private fires: LazySheet;
+  private decoys: LazySheet;
   private missiles = new Map<Craft.MissileKind, LazySheet>();
   private debrisSheets = new Map<Blast.DebrisKind, LazySheet>();
   private grounds = new Map<Sky.SkyRegion, HTMLCanvasElement>();
@@ -81,6 +84,7 @@ export class AirArt {
     this.hangar = new LazySheet(Ufo.HANGAR_CELL, Ufo.HANGAR_FRAMES + 1, 1, (c) => Ufo.renderHangar(c));
     const smoke = (dark: boolean) => new LazySheet(Blast.SMOKE_CELL, Blast.SMOKE_FRAMES, Blast.SMOKE_VARIANTS, (c, r) => Blast.renderSmoke(c, r, dark));
     this.smokes = [smoke(false), smoke(true)];
+    this.decoys = new LazySheet(Blast.DECOY_CELL, Blast.DECOY_FRAMES, 1, (c) => Blast.renderDecoy(c));
     this.fires = new LazySheet(Blast.FIRE_CELL, Blast.FIRE_FRAMES, 1, (c) => Blast.renderFire(c));
     Sky.CLOUD_SIZES.forEach((_, i) => this.cloudBmps.push(cloudCanvases(Sky.renderCloud(i))));
     // 작은 비행체는 떼로 나오므로 전투 중 조금씩 미리 굽는다
@@ -123,7 +127,7 @@ export class AirArt {
 
   private craftSet(c: CraftLook): CraftSet {
     const hull = Craft.hullKind(c.hullType);
-    const key = `${hull}:${c.weapon}:${c.slot ?? 0}:${c.missile ?? ''}:${c.missileReady === false ? 0 : 1}`;
+    const key = `${hull}:${c.weapon}:${c.slot ?? 0}:${c.missile ?? ''}:${c.missileReady === false ? 0 : 1}:${c.lead ? 1 : 0}`;
     let set = this.crafts.get(key);
     if (!set) {
       set = { sheets: [null, null, null], flame: new LazySheet(Craft.FLAME_CELL, Craft.FLAME_COLS, Craft.CRAFT_DIRS, (col, row) => Craft.renderFlame(hull, col, row)) };
@@ -134,7 +138,7 @@ export class AirArt {
 
   private craftSheet(set: CraftSet, c: CraftLook, damage: number): LazySheet {
     return (set.sheets[damage] ??= (() => {
-      const mesh = Craft.craftMesh(Craft.hullKind(c.hullType), c.weapon, c.slot ?? 0, damage, c.missile, c.missileReady !== false);
+      const mesh = Craft.craftMesh(Craft.hullKind(c.hullType), c.weapon, c.slot ?? 0, damage, c.missile, c.missileReady !== false, c.lead);
       return new LazySheet(Craft.CRAFT_CELL, Craft.CRAFT_ROLLS, Craft.CRAFT_DIRS, (col, row) => Craft.renderCraft(mesh, row, col, damage));
     })());
   }
@@ -193,6 +197,11 @@ export class AirArt {
       this.missiles.set(kind, sh);
     }
     sh.draw(ctx, Math.floor(clock * 20) % 2, dirIndex(angle, Craft.MISSILE_DIRS), x, y);
+  }
+
+  /** 유인탄: 미사일을 꾀는 불티. seed 로 반짝임이 서로 어긋난다 */
+  decoy(ctx: Ctx, x: number, y: number, clock: number, seed = 0): void {
+    this.decoys.draw(ctx, Math.floor(clock * 16 + Math.abs(seed)) % Blast.DECOY_FRAMES, 0, x, y);
   }
 
   // ─── 폭발·추락 재료 ───

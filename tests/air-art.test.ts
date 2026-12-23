@@ -5,7 +5,7 @@ import { AIR_WEAPONS, HULLS } from '../src/content/aircraft';
 import { ESCORTS, UFOS, UFO_ORDER, type EscortKind } from '../src/content/airWaves';
 import type { Boss } from '../src/air/state';
 import { AIR_WU, insetPolygon, triangulate, type PixelImage } from '../src/presentation/air/airPixels';
-import { BLAST_FRAMES, renderBlast } from '../src/presentation/air/blastArt';
+import { BLAST_FRAMES, DECOY_FRAMES, renderBlast, renderDecoy } from '../src/presentation/air/blastArt';
 import { CRAFT_DIRS, MISSILE_KINDS, craftMesh, renderCraft, renderMissile } from '../src/presentation/air/craftArt';
 import { CraftPoser } from '../src/presentation/air/craftPose';
 import { SKY_REGIONS, regionForSeed, renderCloud, renderGround } from '../src/presentation/air/skyArt';
@@ -72,6 +72,33 @@ describe('공중전 그림', () => {
       expect(colorDiff(img(h, 'air-cannon', 1), img(h, 'air-cannon', 2))).toBeGreaterThan(15);
       expect(shapeDiff(img(h, 'air-cannon', 0, 0), img(h, 'air-cannon', 0, 2))).toBeGreaterThan(0.05); // 날개가 부러진다
     }
+  });
+
+  it('편대장 표식은 자리 도색과 따로 붙고, 대형 미사일은 한쪽에만 달린다', () => {
+    for (const h of ['interceptor', 'interceptor-adv'] as const) {
+      const img = (slot: 0 | 1 | 2, lead: boolean, dmg = 0) => renderCraft(craftMesh(h, 'air-cannon', slot, dmg, '', true, lead), 24, 0, dmg);
+      for (const slot of [0, 1, 2] as const) expect(colorDiff(img(slot, true), img(slot, false)), `${h} ${slot}`).toBeGreaterThan(15);
+      expect(colorDiff(img(0, true), img(1, true)), h).toBeGreaterThan(15); // 표식이 자리 도색을 덮지 않는다
+      expect(colorDiff(img(0, true, 2), img(0, false, 2)), h).toBeGreaterThan(8);
+      // 매단 미사일이 바꾼 픽셀을 좌우로 나눠 센다 (기수가 위를 보는 24번 방향)
+      const sides = (id: string) => {
+        const a = renderCraft(craftMesh(h, 'air-cannon', 0, 0, id), 24, 0, 0);
+        const b = renderCraft(craftMesh(h, 'air-cannon', 0, 0), 24, 0, 0);
+        const n = [0, 0];
+        for (let i = 0; i < a.data.length; i += 4) if (a.data[i] !== b.data[i] || a.data[i + 3] !== b.data[i + 3]) n[(i / 4) % a.size < a.size / 2 ? 0 : 1]++;
+        return n.sort((x, y) => x - y);
+      };
+      const heavy = sides('air-missile-heavy');
+      expect(heavy[0], h).toBeLessThan(heavy[1] * 0.2);
+      const mid = sides('air-missile');
+      expect(mid[0], h).toBeGreaterThan(mid[1] * 0.4);
+    }
+  });
+
+  it('유인탄은 프레임마다 반짝이고 칸 안에 들어온다', () => {
+    const f = Array.from({ length: DECOY_FRAMES }, (_, i) => renderDecoy(i));
+    expect(colorDiff(f[0], f[2])).toBeGreaterThan(8);
+    for (const i of f) for (let y = 0; y < i.size; y++) expect(solid(i, 0, y) || solid(i, i.size - 1, y)).toBe(false); // 칸 밖으로 잘리지 않는다
   });
 
   it('작은 비행체와 모선은 등급마다 실루엣이 다르다', () => {

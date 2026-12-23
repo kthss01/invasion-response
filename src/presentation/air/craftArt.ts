@@ -10,7 +10,7 @@ export const CRAFT_ROLLS = 16;
 export const CRAFT_DAMAGES = 3;
 
 export type CraftHull = 'interceptor' | 'interceptor-adv';
-/** 편대 자리: 0 편대장, 1·2 동료. 날개 줄 수와 꼬리 색이 다르다 */
+/** 출격 때 정한 편대 자리(끝까지 바뀌지 않는다). 날개 줄 수와 꼬리 색이 다르다. 편대장 표식은 따로 붙인다 */
 export type CraftSlot = 0 | 1 | 2;
 
 const M = {
@@ -26,6 +26,7 @@ const M = {
   scorch: matte('#07080a', '#0f1013', '#1a1a1d', '#262425', '#353031'),
   alien: matte('#150f1f', '#2a1f3b', '#46355e', '#6d568a', '#a48fc0'),
   barb: matte('#3a1540', '#672a72', '#9c42a8', '#cc6ad4', '#f3b4f5'),
+  gold: matte('#5a3a0c', '#94661a', '#d99a2b', '#ffc94f', '#fff0b8'),
   ember: glow('#ff8a3c'),
   teal: glow('#3ff0d2'),
   cyan: glow('#9fe8ff'),
@@ -121,6 +122,19 @@ function advancedHull(slot: CraftSlot, broken: boolean): Mesh {
   return m;
 }
 
+/** 편대장 표식: 금빛 날개 끝과 기수 띠. 편대장이 바뀌면 다른 기체로 옮겨 간다 */
+function leadMark(m: Mesh, adv: boolean, broken: boolean): void {
+  const tip = new Mesh();
+  tip.plate(adv ? [10.5, 25, 14, 28, 6, 29, 2.6, 26] : [-5.6, 23.2, -7, 25, -15, 26, -15.1, 23.2], 1.3, 2.2, M.gold);
+  m.add(tip);
+  if (!broken) {
+    for (let i = 1; i < tip.pos.length; i += 3) tip.pos[i] = -tip.pos[i];
+    m.add(tip);
+  }
+  if (adv) m.body([[28, 2.4, 2, 0.6], [23, 3.4, 2.8, 0.7]], M.gold);
+  else m.body([[25, 2.4, 2.1, 0.6], [20, 3.6, 3, 0.8]], M.gold);
+}
+
 /** 미사일 부품 ID 인가 (미사일은 날개 바깥쪽, 주무장은 등과 날개 안쪽에 단다) */
 export function isMissile(id: string): boolean {
   return id.startsWith('air-missile');
@@ -128,27 +142,27 @@ export function isMissile(id: string): boolean {
 
 /** 날개 바깥쪽에 단 미사일. ready 가 아니면 빈 걸이만 보인다 */
 function mountMissile(m: Mesh, id: string, adv: boolean, ready: boolean): void {
-  // 기본 기체는 뒤로, 상위 기체는 앞으로 젖힌 날개라 걸이 위치가 다르다
-  const spots: [number, number][] = adv ? [[2, 15], [9, 21]] : [[4, 14], [-1, 20]];
-  both(m, (h) => {
+  // 매단 수는 무장 규칙과 같다: 다연장 발사관 한 쌍, 중형은 날개마다 1발, 대형은 오른쪽에 1발.
+  // 대형은 원래 동체 아래 무장이지만 위에서 보이지 않으므로 동체 옆으로 비켜 단다
+  const [x, y] = adv ? [7, 18] : [2, 17];
+  const heavy = id === 'air-missile-heavy';
+  const pod = (h: Mesh) => {
     if (id === 'air-missile-multi') {
       // 소형 다연장: 네모난 발사통에 탄두가 두 줄
-      const [x, y] = adv ? [5, 18] : [2, 17];
       h.plate([x - 13, y - 4, x, y - 4, x, y + 4, x - 13, y + 4], 0, 4.4, M.dark, 0.8);
       if (ready) for (const dy of [-2.4, 0.6]) h.plate([x - 1, y + dy, x + 2.4, y + dy, x + 2.4, y + dy + 2, x - 1, y + dy + 2], 2, 4.8, M.red);
       return;
     }
-    const heavy = id === 'air-missile-heavy';
-    for (const [x, y] of heavy ? [[adv ? 8 : 3, 17] as [number, number]] : spots) {
-      h.plate([x - 10, y - 0.8, x - 3, y - 0.8, x - 3, y + 0.8, x - 10, y + 0.8], 1, 2, M.dark);
-      if (!ready) continue;
-      const r = heavy ? 2.8 : 1.6;
-      const len = heavy ? 20 : 13;
-      h.body([[x - len, r, r, 2.6, y], [x, r, r, 2.6, y]], M.white, 6);
-      h.body([[x, r, r, 2.6, y], [x + r * 2.4, r * 0.4, r * 0.4, 2.6, y]], M.red, 6);
-      if (heavy) h.plate([x - len, y - 5, x - len + 5, y - 2, x - len + 5, y + 2, x - len, y + 5], 2, 3, M.dark, 0.3);
-    }
-  });
+    h.plate([x - 11, y - 1.2, x - 2, y - 1.2, x - 2, y + 1.2, x - 11, y + 1.2], 1, 2, M.dark);
+    if (!ready) return;
+    const r = heavy ? 3.2 : 1.9;
+    const len = heavy ? 21 : 14;
+    h.body([[x - len, r, r, 2.6, y], [x, r, r, 2.6, y]], M.white, 6);
+    h.body([[x, r, r, 2.6, y], [x + r * 2.4, r * 0.4, r * 0.4, 2.6, y]], M.red, 6);
+    if (heavy) h.plate([x - len, y - 5, x - len + 5, y - 2, x - len + 5, y + 2, x - len, y + 5], 2, 3, M.dark, 0.3);
+  };
+  if (heavy) pod(m);
+  else both(m, pod);
 }
 
 /** 주무장이 달린 모습. 모르는 ID 는 날개 안쪽 포드로 그린다 */
@@ -164,7 +178,7 @@ function mountWeapon(m: Mesh, weapon: string): void {
       // 몸통 옆으로 길게 뻗은 가는 발진관 두 개
       both(m, (h) => {
         h.body([[-12, 2, 2, 3.4, 10], [8, 2, 2, 3.4, 10]], M.dark, 6);
-        h.body([[8, 1.1, 1.1, 3.4, 10], [20, 1.1, 1.1, 3.4, 10]], M.white, 6);
+        h.plate([7, 8.8, 19, 8.8, 19, 11.2, 7, 11.2], 3, 4.4, M.white); // 두 픽셀보다 가늘면 다수결에서 사라진다
         h.plate([18, 8.6, 22, 8.6, 22, 11.4, 18, 11.4], 3, 4.8, M.lens);
       });
       break;
@@ -226,12 +240,13 @@ export function hullKind(hullType: string): CraftHull {
 }
 
 /** weapon 이 미사일 부품이면 미사일만 단 기체로 그린다 (주무장·미사일 칸이 나뉘기 전 저장 호환) */
-export function craftMesh(hull: CraftHull, weapon: string, slot: CraftSlot, damage: number, missile = '', missileReady = true): Mesh {
+export function craftMesh(hull: CraftHull, weapon: string, slot: CraftSlot, damage: number, missile = '', missileReady = true, lead = false): Mesh {
   const adv = hull === 'interceptor-adv';
   const m = adv ? advancedHull(slot, damage > 1) : basicHull(slot, damage > 1);
   const pod = missile || (isMissile(weapon) ? weapon : '');
   if (pod) mountMissile(m, pod, adv, missileReady);
   if (!isMissile(weapon)) mountWeapon(m, weapon);
+  if (lead) leadMark(m, adv, damage > 1);
   return m;
 }
 

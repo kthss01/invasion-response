@@ -112,6 +112,35 @@ export function renderFire(frame: number): PixelImage {
   return { size, data };
 }
 
+export const DECOY_FRAMES = 4;
+export const DECOY_CELL = 18;
+
+/** 유인탄: 흰 심과 십자로 뻗었다 줄어드는 불빛. 탄·미사일과 달리 방향이 없다 */
+export function renderDecoy(frame: number): PixelImage {
+  const size = DECOY_CELL;
+  const data = new Uint8ClampedArray(size * size * 4);
+  const c = size / 2 - 0.5;
+  const straight = [7, 5, 4, 5][frame % DECOY_FRAMES];
+  const diagonal = [2, 3, 4, 3][frame % DECOY_FRAMES];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = Math.abs(x - c);
+      const dy = Math.abs(y - c);
+      const d = Math.hypot(dx, dy);
+      const ray = (Math.min(dx, dy) < 1 && Math.max(dx, dy) < straight) || (Math.abs(dx - dy) < 0.5 && dx < diagonal);
+      if (d > 3 && !ray) continue;
+      const col = HEAT[d < 2 ? 0 : d < 3.4 ? 1 : 2];
+      const o = (y * size + x) * 4;
+      data[o] = col[0];
+      data[o + 1] = col[1];
+      data[o + 2] = col[2];
+      data[o + 3] = 255;
+    }
+  }
+  addOutline(data, size, 1, HEAT[4]);
+  return { size, data };
+}
+
 // ─── 파편 ───
 
 export const DEBRIS_SHAPES = 4;
