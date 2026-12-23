@@ -55,28 +55,32 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   shieldDeployed: 'shield_deploy',
   mineArmed: 'mine_armed',
   moduleUsed: 'module_use',
-  craftLost: 'craft_crash',
-  // 무장·편대 (결정 56): 전용 소리가 만들어질 때까지 비슷한 소리를 쓴다 [임시, sound 세션이 교체]
-  missileLocked: 'mine_armed',
-  partDestroyed: 'explosion',
-  enemyMissileWarn: 'hull_warning',
-  enemyMissileFired: 'air_missile',
-  enemyMissileDown: 'air_kill',
-  flare: 'chaff',
-  wingOrder: 'module_use',
-  leadChanged: 'stage_change',
+  // 무장·편대 (결정 56, 881d195)
+  missileLocked: 'missile_lock',
+  partDestroyed: 'part_destroyed',
+  enemyMissileWarn: 'enemy_missile_warn',
+  enemyMissileFired: 'enemy_missile_fired',
+  enemyMissileDown: 'enemy_missile_down',
+  leadChanged: 'lead_changed',
 };
 
 /** 동료 기체의 일이면 내지 않는 소리 (편대장 경고와 헷갈리지 않게) */
 const LEAD_ONLY = new Set(['hullWarning', 'enemyMissileWarn', 'craftHit', 'roll']);
 /** 미사일 종류별 발사음 높낮이 (소형은 높고 대형은 낮다) */
 const MISSILE_RATE: Record<string, number> = { 'air-missile-multi': 1.35, 'air-missile': 1, 'air-missile-heavy': 0.7 };
+/** 동료 기체의 일은 이만큼 작게 (편대장 자신의 일과 구별) */
+const WING_GAIN = 0.55;
+/** 편대 명령 → wing_order 변형 (명령마다 확인음이 다르다) */
+const WING_ORDER_VARIANT: Record<string, number> = { focus: 0, escort: 1, guard: 2 };
 
 export const AIR_HANDLED_EVENTS: readonly string[] = [
   ...Object.keys(AIR_SIMPLE),
   'weaponFired',
   'missileFired',
   'missileHit',
+  'craftLost',
+  'flare',
+  'wingOrder',
   'escortKilled',
   'runEnded',
   'bossFire',
@@ -89,6 +93,7 @@ export const AIR_HANDLED_EVENTS: readonly string[] = [
 export function airExplosionSound(source: string | undefined): SoundId | null {
   if (source === 'boss') return null;
   if (source === 'shell') return 'air_kill';
+  if (source === 'missile') return 'explosion_large'; // 대형 미사일 착탄 (결정 56)
   return 'explosion';
 }
 
@@ -124,10 +129,20 @@ export class AirAudioDirector {
           break;
         }
         case 'missileFired':
-          out.push({ id: 'air_missile', rate: MISSILE_RATE[ev.weapon ?? ''] ?? 1, ...(ev.wing ? { gain: 0.5 } : {}), ...pan(ev.x) });
+          out.push({ id: 'air_missile', rate: MISSILE_RATE[ev.weapon ?? ''] ?? 1, ...(ev.wing ? { gain: WING_GAIN } : {}), ...pan(ev.x) });
           break;
         case 'missileHit':
-          out.push({ id: 'air_kill', gain: 0.6, ...pan(ev.x) });
+          out.push({ id: 'missile_hit', rate: MISSILE_RATE[ev.weapon ?? ''] ?? 1, ...pan(ev.x) });
+          break;
+        case 'craftLost':
+          // 동료 격추는 같은 추락음을 작게 (편대장 격추는 lead_changed 가 뒤따른다)
+          out.push({ id: 'craft_crash', ...(ev.wing ? { gain: WING_GAIN } : {}), ...pan(ev.x) });
+          break;
+        case 'flare':
+          out.push({ id: 'flare', ...(ev.wing ? { gain: WING_GAIN } : {}), ...pan(ev.x) });
+          break;
+        case 'wingOrder':
+          out.push({ id: 'wing_order', variant: WING_ORDER_VARIANT[ev.order ?? ''] ?? 0 });
           break;
         case 'escortKilled':
           // 방패정은 크고 낮게 터진다

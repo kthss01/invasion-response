@@ -1347,6 +1347,121 @@ export const SOUNDS = {
     },
   },
 
+  // ─── 공중전 무장·편대 (결정 56, 881d195) ───
+  /** 미사일 고정: 빨라지는 탐색 삑삑이가 하나의 높은 음으로 붙는다 (편대장 기체의 계기 소리라 단말기 음색 계열) */
+  missile_lock: {
+    bus: 'sfx',
+    dur: 0.55,
+    gain: 0.34,
+    policy: { maxVoices: 1, minInterval: 0.3, priority: 2 },
+    render: (c, out) => {
+      [0, 0.1, 0.18, 0.24].forEach((t) => termTone(c, out, 93, t, 0.04, 0.3));
+      termTone(c, out, 98, 0.29, 0.22, 0.34);
+    },
+  },
+  /** 미사일 명중 (소형·중형): 날카로운 균열 + 작은 불덩이. 대형 착탄은 explosion(source: missile)이 따로 낸다 */
+  missile_hit: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.42,
+    jitter: { pitch: 0.05, gain: 0.12 },
+    policy: { maxVoices: 3, minInterval: 0.05, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.04, gain: 0.6, filter: 'highpass', f: 1800 });
+      noise(c, out, { t: 0.01, dur: 0.45, gain: 0.4, filter: 'lowpass', f: 2200, f2: 180 });
+      tone(c, out, { f: 140, f2: 45, dur: 0.25, gain: 0.4 });
+    },
+  },
+  /** 모선 부위 파괴 (포탑·출격구): 금속이 찢기는 신음 + 큰 폭발. 음악을 잠깐 누른다 */
+  part_destroyed: {
+    bus: 'sfx',
+    duck: 0.6,
+    dur: 2.4,
+    gain: 0.6,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      blast(c, out, 'large', 0);
+      tone(c, out, { type: 'sawtooth', f: 160, f2: 70, t: 0.15, dur: 1.2, gain: 0.08, lp: 900, attack: 0.1 });
+      noise(c, out, { t: 0.2, dur: 0.9, gain: 0.12, filter: 'bandpass', f: 1100, f2: 500, q: 3 });
+    },
+  },
+  /** 적 미사일 경보: 빠르고 높은 경고 삑삑이 (선체 경고보다 급하고 높게). 경보 경로 */
+  enemy_missile_warn: {
+    bus: 'sfx',
+    alert: true,
+    dur: 0.7,
+    gain: 0.55,
+    policy: { maxVoices: 1, minInterval: 0.6, priority: 3 },
+    render: (c, out) => {
+      for (let i = 0; i < 6; i++) tone(c, out, { type: 'square', f: i % 2 ? 1760 : 1320, t: i * 0.1, dur: 0.07, gain: 0.12, lp: 4500 });
+    },
+  },
+  /** 적 미사일 발사: 낮고 거친 점화 + 쉬익 (우리 미사일보다 낮고 더럽게) */
+  enemy_missile_fired: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.4,
+    jitter: { pitch: 0.04, gain: 0.1 },
+    policy: { maxVoices: 2, minInterval: 0.12, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.08, gain: 0.4, filter: 'lowpass', f: 900 });
+      noise(c, out, { t: 0.03, dur: 0.5, gain: 0.3, filter: 'bandpass', f: 380, f2: 1500, q: 1.2, attack: 0.04, crackle: 30 });
+      tone(c, out, { type: 'square', f: 196, f2: 233, dur: 0.3, gain: 0.04, lp: 1200 });
+    },
+  },
+  /** 적 미사일 격추: 공중에서 튀는 작은 퍽 + 파편 */
+  enemy_missile_down: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.36,
+    jitter: { pitch: 0.06, gain: 0.12 },
+    policy: { maxVoices: 2, minInterval: 0.05, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.05, gain: 0.5, filter: 'bandpass', f: 1400, q: 1 });
+      noise(c, out, { t: 0.03, dur: 0.3, gain: 0.15, filter: 'highpass', f: 3500, crackle: 30 });
+      tone(c, out, { f: 300, f2: 120, dur: 0.12, gain: 0.15 });
+    },
+  },
+  /** 유인탄: 퍽퍽퍽 세 번 + 타오르는 쉬익 */
+  flare: {
+    bus: 'sfx',
+    dur: 0.8,
+    gain: 0.4,
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 2 },
+    render: (c, out) => {
+      for (let i = 0; i < 3; i++) noise(c, out, { t: i * 0.07, dur: 0.05, gain: 0.35, filter: 'bandpass', f: 1100 + i * 250, q: 1.5 });
+      noise(c, out, { t: 0.1, dur: 0.65, gain: 0.12, filter: 'highpass', f: 3000, f2: 6000, attack: 0.05 });
+    },
+  },
+  /** 편대 명령: 무전 딸깍 + 단말기 확인 두 음 (명령마다 음이 다르다: variant 0 집중 · 1 호위 · 2 방어) */
+  wing_order: {
+    bus: 'sfx',
+    dur: 0.35,
+    gain: 0.4,
+    variants: 3,
+    policy: { maxVoices: 1, minInterval: 0.1, priority: 2 },
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.06, gain: 0.18, filter: 'bandpass', f: 1700, q: 1.4, crackle: 0.4 });
+      const [a, b] = [[86, 93], [81, 86], [77, 74]][v % 3];
+      termTone(c, out, a, 0.06, 0.07, 0.3);
+      termTone(c, out, b, 0.14, 0.12, 0.3);
+    },
+  },
+  /** 편대장 인계: 끊긴 무전 잡음 → 새 편대장 송신 시작 두 음 (경보 경로, 편대장 격추 뒤라 크게) */
+  lead_changed: {
+    bus: 'sfx',
+    alert: true,
+    dur: 1.0,
+    gain: 0.5,
+    policy: CRITICAL,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.35, gain: 0.25, filter: 'bandpass', f: 1500, q: 1, crackle: 0.6 });
+      tone(c, out, { type: 'square', f: 1600, t: 0.4, dur: 0.012, gain: 0.08, lp: 4000 });
+      termTone(c, out, 74, 0.45, 0.12, 0.34);
+      termTone(c, out, 81, 0.6, 0.25, 0.34);
+    },
+  },
+
   // ─── 화면(지휘 단말기) ───
   // 모선 (결정 41, 공중전 0d8d988)
   /** 기체 추락 (결정 47·48 추락 연출): 엔진 비명이 낮아지며 떨어지다 땅에 부딪혀 터진다 */

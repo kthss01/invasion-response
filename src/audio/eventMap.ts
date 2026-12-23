@@ -23,6 +23,8 @@ export interface AudioEventLike {
   readonly weapon?: string;
   /** 공중전 동료 기체의 일이면 true (결정 56) */
   readonly wing?: boolean;
+  /** 공중전 편대 명령 (wingOrder: focus·escort·guard) */
+  readonly order?: string;
   /** 장전 시간(초). 있으면 장전음 재생 배율을 맞춘다 */
   readonly duration?: number;
   /** 장전 이벤트의 대원 ID (index 가 없을 때 squad 에서 찾는다) */

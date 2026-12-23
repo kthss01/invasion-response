@@ -1,7 +1,8 @@
 // 사운드 3차 (결정 52): 타격감(재질·크기·흔들기)과 믹싱(경보 덕킹·거리감)
 import { describe, expect, it } from 'vitest';
 import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
-import { ABILITY_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type RunView } from '../src/audio/eventMap';
+import { ABILITY_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type AudioEventLike, type RunView } from '../src/audio/eventMap';
+import { AirAudioDirector, type AirView } from '../src/audio/airMap';
 import { MusicPlayer, TRACKS, cycleBars, gateOn, type TrackId } from '../src/audio/music';
 import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
 import { GameAudio } from '../src/audio/index';
@@ -372,5 +373,36 @@ describe('결정 54 병과 능력 소리', () => {
     const d = new RunAudioDirector();
     const out = d.update(view({ events: Array.from({ length: 5 }, () => ({ type: 'abilityTriggered', index: 0, abilityId: 'assault_grit', x: 0, y: 0 })) }));
     expect(out.sounds.filter((s) => s.id === 'ability_grit').length).toBeGreaterThan(0);
+  });
+});
+
+describe('공중전 무장·편대 소리 (결정 56)', () => {
+  const air = (events: AudioEventLike[]) => new AirAudioDirector().update({ phase: 'playing', events, craft: [{ x: 0, y: 0 }] } as AirView).sounds;
+
+  it('새 이벤트는 모두 전용 소리 (임시 연결을 교체)', () => {
+    const ids = (ev: AudioEventLike) => air([ev]).map((s) => s.id);
+    expect(ids({ type: 'missileLocked', x: 0, y: 0 })).toEqual(['missile_lock']);
+    expect(ids({ type: 'missileHit', weapon: 'air-missile', x: 0, y: 0 })).toEqual(['missile_hit']);
+    expect(ids({ type: 'partDestroyed', x: 0, y: 0 })).toEqual(['part_destroyed']);
+    expect(ids({ type: 'enemyMissileWarn', x: 0, y: 0 })).toEqual(['enemy_missile_warn']);
+    expect(ids({ type: 'enemyMissileFired', x: 0, y: 0 })).toEqual(['enemy_missile_fired']);
+    expect(ids({ type: 'enemyMissileDown', x: 0, y: 0 })).toEqual(['enemy_missile_down']);
+    expect(ids({ type: 'flare', x: 0, y: 0 })).toEqual(['flare']);
+    expect(ids({ type: 'leadChanged', x: 0, y: 0 })).toEqual(['lead_changed']);
+    expect(ids({ type: 'explosion', source: 'missile', x: 0, y: 0 })).toEqual(['explosion_large']);
+  });
+
+  it('편대 명령마다 확인음이 다르고, 동료 기체의 격추·유인탄은 작게, 동료 경보는 무음', () => {
+    const v = (order: string) => air([{ type: 'wingOrder', order }])[0];
+    expect(new Set(['focus', 'escort', 'guard'].map((o) => v(o).variant)).size).toBe(3);
+    expect(air([{ type: 'craftLost', x: 0, y: 0, wing: true }])[0].gain).toBeLessThan(1);
+    expect(air([{ type: 'craftLost', x: 0, y: 0 }])[0].gain).toBeUndefined();
+    expect(air([{ type: 'flare', x: 0, y: 0, wing: true }])[0].gain).toBeLessThan(1);
+    expect(air([{ type: 'enemyMissileWarn', x: 0, y: 0, wing: true }])).toEqual([]);
+  });
+
+  it('적 미사일 경보·편대장 인계는 경보 경로', () => {
+    expect((SOUNDS.enemy_missile_warn as SoundDef).alert).toBe(true);
+    expect((SOUNDS.lead_changed as SoundDef).alert).toBe(true);
   });
 });
