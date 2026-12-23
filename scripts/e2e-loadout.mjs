@@ -151,7 +151,11 @@ await page.locator('.mission-card').first().click();
 await page.getByRole('button', { name: '출격 준비로' }).last().click();
 const slot = await page.evaluate((id) => window.__sl.app.flow.base.uiState.slots.indexOf(id), sniper);
 const card = `.slot-card[data-slot="${slot}"]`;
-check('출격 칸에 병영에서 바꾼 장비', (await page.locator(`${card} .equip-weapon`).inputValue()) === 'sniperRifle:laser' && (await page.locator(`${card} .equip-armor`).inputValue()) === 'armor_alloy' && (await page.locator(`${card} .equip-item`).inputValue()) === 'scope');
+// 출격 칸 장비는 그림 칸 (data-value = 장착 선택지 키). 기본 선택 상자는 없다
+const gearOf = (sel) => page.locator(`${card} .gear-tile.equip-${sel}`).getAttribute('data-value');
+check('출격 칸에 병영에서 바꾼 장비 (그림 칸)', (await gearOf('weapon')) === 'sniperRifle:laser' && (await gearOf('armor')) === 'armor_alloy' && (await gearOf('item')) === 'scope' && (await page.locator(`${card} select`).count()) === 0);
+const gearPics = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .gear-tile canvas`)].length, card);
+check('출격 칸 장비 그림 3장 (주무기·방어구·소형 장비)', gearPics === 3, String(gearPics));
 const tall = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.slot-card')].map((c) => c.getBoundingClientRect().height)));
 check('출격 칸 높이 그대로 (≤ 92px)', tall <= 92, String(Math.round(tall)));
 await page.locator(`${card} .open-loadout`).click();
@@ -159,8 +163,16 @@ check('출격 준비의 장비 버튼 → 같은 창', await page.locator(win).i
 await page.keyboard.press('3');
 await page.locator(opt('grenade')).click();
 await page.keyboard.press('Escape');
-check('창에서 바꾼 장비가 출격 칸에 반영', (await page.locator(`${card} .equip-item`).inputValue()) === 'grenade');
-await page.locator(`${card} .equip-item`).selectOption('scope');
+check('창에서 바꾼 장비가 출격 칸에 반영', (await gearOf('item')) === 'grenade');
+// 소형 장비 그림 칸 → 그 칸이 열린 같은 창. 키보드(Enter)로 연다
+await page.locator(`${card} .gear-tile.equip-item`).focus();
+await page.keyboard.press('Enter');
+const itemOpen = await page.evaluate(() => document.querySelector('.loadout-overlay:not(.hidden) .lo-slot.on')?.dataset.loslot);
+check('소형 장비 그림 칸(Enter) → 소형 장비 칸이 열린 장비 창', itemOpen === 'item', String(itemOpen));
+await page.locator(opt('scope')).click();
+await page.keyboard.press('Escape');
+check('창을 닫으면 출격 칸으로 초점 복귀', await page.evaluate(() => !!document.activeElement?.closest('.slot-card')));
+check('조준경으로 되돌림', (await gearOf('item')) === 'scope');
 await shot('launch');
 await page.locator('.launch-go').click();
 await waitMode('run');

@@ -14,6 +14,8 @@ import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } fro
 import { RescueOverlay } from './rescue';
 import { SkillTreeOverlay } from '../skilltree/view';
 import { LoadoutOverlay } from '../loadout/view';
+import type { LoadoutSlot } from '../loadout/model';
+import { SquadPicker } from './squadPicker';
 
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
@@ -75,6 +77,7 @@ export class BaseScreen {
   private rescue: RescueOverlay | null = null;
   /** 대원 장비 창 (결정 67). 처음 열 때 만든다 */
   private loadout: LoadoutOverlay | null = null;
+  private squadPicker: SquadPicker | null = null;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -160,7 +163,7 @@ export class BaseScreen {
   }
 
   /** 대원 장비 창을 지금 화면(병영·출격 준비) 위에 연다 (결정 67) */
-  openLoadout(soldierId: string): void {
+  openLoadout(soldierId: string, slot?: LoadoutSlot): void {
     if (!this.vm) return;
     const a = this.actions;
     this.loadout ??= new LoadoutOverlay(
@@ -175,7 +178,19 @@ export class BaseScreen {
       },
       this.options,
     );
-    this.loadout.open(this.vm, soldierId);
+    this.loadout.open(this.vm, soldierId, slot);
+  }
+
+  /** 출격 칸 대원 고르기 창 (초상 명단). 고르면 그 칸에 놓고(다른 칸에 있던 대원이면 자리를 바꾼다), 닫으면 그 칸의 초상에 초점 */
+  openSquadPicker(slot: number): void {
+    if (!this.vm || !this.ui) return;
+    this.squadPicker ??= new SquadPicker(
+      this.host,
+      (c) => this.callbacks().onSlot(c.slot, c.soldierId),
+      this.options,
+      (at) => (this.root.querySelector(`[data-pick="${at}"]`) as HTMLElement | null)?.focus({ preventScroll: true }),
+    );
+    this.squadPicker.open(this.vm.roster, this.ui.slots, slot);
   }
 
   get rescueVisible(): boolean {
@@ -253,7 +268,8 @@ export class BaseScreen {
       onSelectSoldier: (id) => this.setUi({ soldierId: id, classPick: null }),
       onSlot: (index, soldierId) => this.ui && this.setUi({ slots: setSlot(this.ui.slots, index, soldierId) }),
       onEquip: (id, change) => a.equip(id, change),
-      onOpenLoadout: (id) => this.openLoadout(id),
+      onOpenLoadout: (id, slot) => this.openLoadout(id, slot),
+      onPickSoldier: (slot) => this.openSquadPicker(slot),
       onPromote: (id, ability) => a.promote(id, ability),
       onOpenSkillTree: (id, preview) => this.openSkillTree(id, preview),
       onPickClass: a.chooseClass ? (cls) => this.setUi({ classPick: cls }) : undefined,
@@ -316,7 +332,7 @@ export class BaseScreen {
 
   private handleKey(e: KeyboardEvent): void {
     // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
-    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible) return;
+    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible || this.squadPicker?.visible) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
     const n = Number(e.key);

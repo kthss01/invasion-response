@@ -1,0 +1,116 @@
+/* 출격 칸 대원 고르기 창 (그림 중심 개편) */
+.squad-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+  background: rgba(5, 9, 14, 0.78);
+  pointer-events: auto;
+}
+
+.squad-picker-overlay.hidden {
+  display: none;
+}
+
+.squad-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(1040px, 100%);
+  max-height: 100%;
+  padding: 16px 18px;
+  overflow: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+}
+
+.sp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.sp-head h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+}
+
+.sp-head .sp-close {
+  margin-left: auto;
+}
+
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.sp-soldier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+}
+
+.sp-soldier:hover:not(.blocked),
+.sp-soldier:focus-visible {
+  background: var(--surface-3);
+  border-color: var(--c-action);
+}
+
+.sp-soldier.current {
+  border-color: var(--c-action);
+  box-shadow: 0 0 0 2px rgba(255, 184, 74, 0.25);
+}
+
+.sp-soldier.blocked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sp-soldier .portrait,
+.sp-soldier canvas,
+.sp-soldier img {
+  width: 72px;
+  height: 72px;
+}
+
+.sp-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.sp-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-sub,
+.sp-state {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+
+.sp-empty {
+  justify-content: center;
+}
+
+.sp-empty-mark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  font-size: 28px;
+  color: var(--ink-3);
+  border: 1px dashed var(--edge-2);
+}

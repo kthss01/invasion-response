@@ -392,23 +392,64 @@ const portraits = await page.evaluate(() =>
 check('출격 칸 대원 초상(픽셀 스프라이트)', portraits.length === 5 && portraits.every((n) => n > 100), JSON.stringify(portraits));
 let ui = await base(() => window.__slBase.screen.uiState);
 check('빈 칸 자동 채움 (5명)', ui.slots.filter(Boolean).length === 5, JSON.stringify(ui.slots));
-await page.locator('.slot-card[data-slot="0"] .slot-select').selectOption('');
+// 대원 고르기: 초상을 누르면 명단 초상 창 (기본 선택 상자 없음)
+const picker = '.squad-picker-overlay:not(.hidden)';
+check('출격 칸에 기본 선택 상자 없음', (await page.locator('.launch select').count()) === 0);
+await page.locator('.slot-card[data-slot="0"] .slot-pick-btn').click();
+const pickerInfo = await page.evaluate((sel) => ({
+  n: document.querySelectorAll(`${sel} .sp-soldier[data-soldier]:not([data-soldier=""])`).length,
+  pics: [...document.querySelectorAll(`${sel} .sp-soldier canvas.portrait`)].length,
+  focus: document.activeElement?.dataset.soldier,
+}), picker);
+const rosterN = await base(() => window.__slBase.vm.roster.length);
+check('초상 → 대원 고르기 창 (명단 전원 초상·지금 대원에 초점)', pickerInfo.n === rosterN && pickerInfo.pics === rosterN && pickerInfo.focus === ui.slots[0], JSON.stringify(pickerInfo));
+await page.locator(`${picker} .sp-soldier[data-soldier=""]`).click();
 ui = await base(() => window.__slBase.screen.uiState);
-check('칸 비우기', ui.slots[0] === null);
+check('칸 비우기', ui.slots[0] === null && (await page.locator(picker).count()) === 0);
 const wounded = await base(() => window.__slBase.vm.roster.find((s) => s.status === 'wounded').id);
-check('부상 대원은 선택 불가', await page.locator(`.slot-card[data-slot="0"] option[value="${wounded}"]`).isDisabled());
-await page.locator('.slot-card[data-slot="0"] .slot-select').focus();
-await page.locator('.slot-card[data-slot="0"] .slot-select').selectOption('s1');
-check('대원 배치 후 초점 유지', await page.evaluate(() => document.activeElement?.classList.contains('slot-select')));
-check('레이저 단계는 연구 전 선택 불가', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value$=":laser"]').evaluateAll((os) => os.length > 0 && os.every((o) => o.disabled)));
-// 총기 선택 (결정 35·43): s1 돌격병은 산탄총만(잠긴 자동 산탄총은 비활성), 의무병 s4 → 전투소총(재고 1) 장착
-check('잠긴 총기 비활성 (연구 필요)', await page.locator('.slot-card[data-slot="0"] .equip-weapon option[value="autoShotgun:conventional"]').isDisabled());
-const assaultGuns = await page.locator('.slot-card[data-slot="0"] .equip-weapon option').evaluateAll((os) => [...new Set(os.map((o) => o.value.split(':')[0]))]);
+await page.locator('.slot-card[data-slot="0"] .slot-pick-btn').click();
+check('부상 대원은 선택 불가 (이유 표시)', (await page.locator(`${picker} .sp-soldier[data-soldier="${wounded}"]`).getAttribute('aria-disabled')) === 'true' && (await page.locator(`${picker} .sp-soldier[data-soldier="${wounded}"] .sp-state`).textContent()).includes('부상'));
+await page.locator(`${picker} .sp-soldier[data-soldier="${wounded}"]`).click({ force: true });
+check('부상 대원을 눌러도 배치 안 됨', (await base(() => window.__slBase.screen.uiState)).slots[0] === null && (await page.locator(picker).count()) === 1);
+// 키보드: 방향키로 s1 까지 옮겨 Enter
+await page.keyboard.press('Escape');
+await page.locator('.slot-card[data-slot="0"] .slot-pick-btn').focus();
+await page.keyboard.press('Enter');
+for (let i = 0; i < 12 && (await page.evaluate(() => document.activeElement?.dataset.soldier)) !== 's1'; i++) await page.keyboard.press('ArrowRight');
+await page.keyboard.press('Enter');
+ui = await base(() => window.__slBase.screen.uiState);
+check('키보드로 대원 배치 (방향키·Enter)', ui.slots[0] === 's1', JSON.stringify(ui.slots));
+check('대원 배치 후 초점 유지', await page.evaluate(() => document.activeElement?.classList.contains('slot-pick-btn') && document.activeElement.closest('.slot-card')?.dataset.slot === '0'));
+// 다른 칸 대원을 고르면 자리 교체 (기존 규칙 setSlot)
+const other1 = ui.slots[1];
+await page.locator('.slot-card[data-slot="0"] .slot-pick-btn').click();
+check('다른 칸 대원은 "교체" 표시', (await page.locator(`${picker} .sp-soldier[data-soldier="${other1}"] .sp-state`).textContent()).includes('2번 칸과 교체'));
+await page.locator(`${picker} .sp-soldier[data-soldier="${other1}"]`).click();
+let swapped = (await base(() => window.__slBase.screen.uiState)).slots;
+check('대원 교체 (1↔2번 칸)', swapped[0] === other1 && swapped[1] === 's1', JSON.stringify(swapped));
+await page.locator('.slot-card[data-slot="0"] .slot-pick-btn').click();
+await page.locator(`${picker} .sp-soldier[data-soldier="s1"]`).click();
+swapped = (await base(() => window.__slBase.screen.uiState)).slots;
+check('다시 교체해 원래대로', swapped[0] === 's1' && swapped[1] === other1, JSON.stringify(swapped));
+// 장비 그림 칸 → 같은 장비 창 (결정 67). 막힌 총·단계 판정은 창이 보인다
+const loWin = '.loadout-overlay:not(.hidden) .loadout-window';
+const loOpt = (key) => `${loWin} .lo-option[data-option="${key}"]`;
+const gearPics = await page.evaluate(() => [...document.querySelectorAll('.launch .slot-card .gear-tile canvas')].length);
+check('출격 칸 장비 그림 (주무기·방어구·소형 장비 칸)', gearPics >= 5 * 2, String(gearPics));
+await page.locator('.slot-card[data-slot="0"] .gear-tile.equip-weapon').click();
+check('주무기 그림 칸 → 주무기 칸이 열린 장비 창', (await page.evaluate(() => document.querySelector('.loadout-overlay:not(.hidden) .lo-slot.on')?.dataset.loslot)) === 'weapon');
+check('레이저 단계는 연구 전 선택 불가', await page.locator(`${loWin} .lo-option[data-option$=":laser"]`).evaluateAll((os) => os.length > 0 && os.every((o) => o.getAttribute('aria-disabled') === 'true')));
+// 총기 선택 (결정 35·43): s1 돌격병은 산탄총만(잠긴 자동 산탄총은 막힘), 의무병 s4 → 전투소총(재고 1) 장착
+check('잠긴 총기 막힘 (연구 필요)', (await page.locator(loOpt('autoShotgun:conventional')).getAttribute('aria-disabled')) === 'true');
+const assaultGuns = await page.locator(`${loWin} .lo-option`).evaluateAll((os) => [...new Set(os.map((o) => o.dataset.option.split(':')[0]))]);
 check('돌격병 총기는 산탄총만 (결정 43)', assaultGuns.join(',') === 'pumpShotgun,autoShotgun', assaultGuns.join(','));
+await page.keyboard.press('Escape');
 const medSlot = (await base(() => window.__slBase.screen.uiState)).slots.indexOf('s4');
 check('의무병 s4 가 출격 칸에 있다', medSlot >= 0, String(medSlot));
 const med = `.slot-card[data-slot="${medSlot}"]`;
-await page.locator(`${med} .equip-weapon`).selectOption('battleRifle:conventional');
+await page.locator(`${med} .gear-tile.equip-weapon`).click();
+await page.locator(loOpt('battleRifle:conventional')).click();
+await page.keyboard.press('Escape');
 const gunNow = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's4').loadout);
 const gunInfo = await page.locator(`${med} .gun-info`).textContent();
 check('총기 선택 → 장착·성격/수치 표시', gunNow.gun === 'battleRifle' && gunInfo.includes('반자동') && gunInfo.includes('탄창'), `${JSON.stringify(gunNow)} ${gunInfo}`);
@@ -427,11 +468,15 @@ const tacDesc = await page.locator(`${med} .target-desc`).textContent();
 check('사격 방식·표적 선택 반영과 설명', tac1.mode === 'burst' && tac1.target === 'dangerous' && tacDesc.startsWith('위험한 적'), `${JSON.stringify(tac1)} ${tacDesc}`);
 const firstName = await page.locator('.slot-card[data-slot="1"] strong').first().textContent();
 const sid1 = (await base(() => window.__slBase.screen.uiState)).slots[1];
-await page.locator('.slot-card[data-slot="1"] .equip-item').selectOption('scope');
+await page.locator('.slot-card[data-slot="1"] .gear-tile.equip-item').click();
+await page.locator(loOpt('scope')).click();
 const scopeOk = await base((sid) => window.__slBase.vm.roster.find((s) => s.id === sid).loadout.items[0] ?? null, sid1);
 // 조준경 1개는 s2 가 장착 중이라 다른 대원은 고를 수 없다 (s2 자신이면 이미 장착)
-check('장비 재고 제한 반영', sid1 === 's2' ? scopeOk === 'scope' : await page.locator('.slot-card[data-slot="1"] .equip-item option[value="scope"]').isDisabled(), `${firstName} ${scopeOk}`);
-await page.locator('.slot-card[data-slot="1"] .equip-armor').selectOption('armor_reinforced');
+check('장비 재고 제한 반영', sid1 === 's2' ? scopeOk === 'scope' : (await page.locator(loOpt('scope')).getAttribute('aria-disabled')) === 'true', `${firstName} ${scopeOk}`);
+await page.locator(`${loWin} [data-loslot="armor"]`).click();
+await page.locator(loOpt('armor_reinforced')).click();
+await page.keyboard.press('Escape');
+check('장비 그림 칸에 바꾼 방어구', (await page.locator('.slot-card[data-slot="1"] .gear-tile.equip-armor').getAttribute('data-value')) === 'armor_reinforced');
 await shot('7-launch');
 await page.locator('.launch-go').click();
 const launches = await base(() => window.__slBase.launches);

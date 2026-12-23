@@ -1,7 +1,7 @@
 // 기지 화면: "뷰 모델 + 화면 선택 상태 → DOM" 순수 렌더 함수. 상태를 바꾸지 않고, 사용자의 행동은 콜백으로만 알린다.
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 기지 전용 배치는 base.css 에 둔다.
 // 지휘실은 기지 단면도(장르 요소, 전략층 설계 04 1.2절 격자)로 그린다. 원작 아트·UI 배치·로고는 모사하지 않는다.
-import { CLASS_NAMES, CLASS_SHORT, DIFFICULTY_NAMES, MATERIAL_NAMES, MISSION_KIND_GOALS, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
+import { CLASS_NAMES, DIFFICULTY_NAMES, MATERIAL_NAMES, MISSION_KIND_GOALS, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { createHubGrid, type GroundRoomId, type HubRoom } from '../basebuild/hubGrid';
 import { CANVAS_W, HUB_H, HUB_TOP, SURFACE_TOP, cellRect } from '../basebuild/draw';
@@ -10,12 +10,13 @@ import { toBaseLayoutView } from '../basebuild/model';
 import { SQUAD_SIZE } from '../../squad/contract';
 import { findGun } from '../../content/guns';
 import { checkLaunch, launchSupport, BASE_GRID, isDeployable, layoutCell, squadLeaderId, type BaseTab, type BaseUiState, type BaseViewModel, type FacilityCellView, type LoadoutOption, gunStatsText, gunStatChips, weaponStatText, type GunOptionView } from './model';
-import { loadoutOf, optionLabel } from '../loadout/model';
+import { LOADOUT_SLOT_NAMES, equippedOption, loadoutOf, optionArtId, type LoadoutSlot } from '../loadout/model';
+import { itemPicture, researchPicture } from '../art/artView';
+import type { SoldierRecord } from '../../squad/contract';
 import { renderBarracks } from './barracksView';
 import { renderOps } from './opsView';
 import { renderEngineering } from './engineeringView';
 import { renderLab } from './labView';
-import { researchPicture } from '../art/artView';
 import { renderTraining } from './trainingView';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
@@ -371,29 +372,31 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
 
 // ---------- 출격 준비 ----------
 
-function option(value: string, label: string, selected: boolean, disabled = false): HTMLOptionElement {
-  const o = el('option', undefined, label);
-  o.value = value;
-  o.selected = selected;
-  o.disabled = disabled;
-  return o;
+/** 장비 그림 칸: 누르면 그 칸이 열린 장비 창 (병영과 같은 창, 결정 67). 막힌 이유와 바꾸기는 창이 맡는다 */
+function gearTile(s: SoldierRecord, slot: LoadoutSlot, o: LoadoutOption | undefined, cb: BaseCallbacks): HTMLElement {
+  const label = LOADOUT_SLOT_NAMES[slot];
+  const b = button('', () => cb.onOpenLoadout?.(s.id, slot), `gear-tile equip-${slot}`, !cb.onOpenLoadout);
+  b.dataset.equip = slot;
+  b.dataset.value = o?.key ?? '';
+  b.title = `${label} 바꾸기${o ? ` — ${o.desc}` : ''}`;
+  b.setAttribute('aria-label', `${s.name} ${label}: ${o?.name ?? '비움'} — 바꾸기`);
+  const art = el('span', `gear-art gear-art-${slot}`);
+  const id = o ? optionArtId(o) : null;
+  const pic = id ? itemPicture(id, { size: slot === 'weapon' ? 'wide' : 'icon' }) : null;
+  if (pic) art.append(pic);
+  const text = el('span', 'gear-text');
+  text.append(el('span', 'term-label', label), el('strong', undefined, o?.name ?? '비움'));
+  b.append(art, text);
+  return b;
 }
 
-function labeledSelect(label: string, sel: HTMLSelectElement): HTMLElement {
-  const l = el('label', 'field');
-  l.append(el('span', 'term-label', label), sel);
-  return l;
-}
-
-/** 출격 칸의 장비 선택 칸. 막힌 장비는 이유와 함께 비활성으로 보인다 */
-function equipSelect(className: string, options: readonly LoadoutOption[], pick: (o: LoadoutOption) => void): HTMLSelectElement {
-  const sel = el('select', className);
-  for (const o of options) sel.append(option(o.key, optionLabel(o), o.equipped, !o.equipped && o.block !== null));
-  sel.addEventListener('change', () => {
-    const o = options.find((x) => x.key === sel.value);
-    if (o) pick(o);
-  });
-  return sel;
+/** 대원 고르기 단추 (초상을 누르면 명단 초상 창, 출격 준비 그림 중심) */
+function pickButton(index: number, cb: BaseCallbacks, label: string): HTMLButtonElement {
+  const b = button('', () => cb.onPickSoldier?.(index), 'slot-pick-btn', !cb.onPickSoldier);
+  b.dataset.pick = String(index);
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  return b;
 }
 
 function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCallbacks, opts: BaseRenderOptions, leader: string | null): HTMLElement {
@@ -402,62 +405,59 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   const card = el('div', `slot-card${s ? '' : ' empty'}${s && s.id === leader ? ' leader' : ''}`);
   card.dataset.slot = String(index);
   card.append(el('span', 'slot-no', `${index + 1}`));
-  // 대원 선택: 출격 가능한 대원 + 비움
-  const who = el('select', 'slot-select ui-select');
-  who.setAttribute('aria-label', `${index + 1}번 칸 대원`);
-  who.append(option('', '— 비움 —', !s));
-  for (const r of vm.roster) {
-    const inOther = ui.slots.includes(r.id) && r.id !== id;
-    const label = `${r.name} · ${CLASS_SHORT[r.classId]} ${RANK_NAMES[r.rank]}${isDeployable(r) ? '' : ' (부상)'}${inOther ? ' (교체)' : ''}`;
-    who.append(option(r.id, label, r.id === id, !isDeployable(r)));
-  }
-  who.addEventListener('change', () => cb.onSlot(index, who.value || null));
   if (!s) {
+    const add = pickButton(index, cb, `${index + 1}번 칸에 대원 배치`);
+    add.classList.add('slot-add');
+    add.append(el('span', 'slot-add-mark', '+', { 'aria-hidden': 'true' }), el('span', undefined, '대원 배치'));
     const whoBox = el('div', 'slot-who');
-    whoBox.append(who, el('p', 'ui-text', '빈 칸 — 대원을 고르세요'));
+    whoBox.append(add, el('p', 'ui-text', '빈 칸 — 초상을 눌러 대원을 고르세요'));
     card.append(whoBox);
     return card;
   }
-  // 대원: 초상과 병과가 먼저 보이게 (결정 52). 이름 아래 병과·계급·핵심 수치, 그 아래 대원 바꾸기
+  // 대원: 초상을 누르면 대원 바꾸기 (결정 52의 초상 먼저). 이름 아래 병과·계급·핵심 수치
   const head = el('div', 'slot-head slot-who');
+  const swap = pickButton(index, cb, `${index + 1}번 칸 대원 바꾸기 (지금 ${s.name})`);
   const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
-  if (portrait) head.append(portrait);
+  if (portrait) swap.append(portrait);
+  else swap.append(classBadge(s.classId));
+  swap.append(el('span', 'slot-pick-hint', '바꾸기'));
+  head.append(swap);
   const t = el('div', 'slot-id');
   const nameLine = el('div', 'slot-name');
   nameLine.append(classBadge(s.classId), el('strong', undefined, s.name), rankBadge(s.rank));
   if (s.id === leader) nameLine.append(el('span', 'leader-mark chip goal', '분대장'));
-  // 이름 줄에는 분대장 표시가 붙으므로 장비 버튼은 대원 선택 칸 옆에 둔다
-  const pick = el('div', 'slot-pick');
-  pick.append(who);
-  if (cb.onOpenLoadout) {
-    const open = button('장비', () => cb.onOpenLoadout?.(s.id), 'ui-btn open-loadout');
-    open.dataset.loadout = s.id;
-    open.title = '장비 창 열기';
-    pick.append(open);
+  // 수치는 칸마다 따로 두어 좁아도 잘리지 않고 줄을 바꾼다
+  const stats = el('div', 'slot-stats ui-num', undefined, { title: `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}` });
+  for (const [k, v] of [['체력', s.maxHp], ['조준', s.aim], ['기동', s.mobility]] as const) {
+    const chip = el('span', 'slot-stat');
+    chip.append(el('i', undefined, k), ` ${v}`);
+    stats.append(chip);
   }
-  t.append(nameLine, el('span', 'slot-stats ui-num', `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`, { title: `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}` }), pick);
+  t.append(nameLine, stats);
+  if (cb.onOpenLoadout) {
+    const open = button('장비 창', () => cb.onOpenLoadout?.(s.id), 'ui-btn open-loadout');
+    open.dataset.loadout = s.id;
+    open.title = '장비 창 열기 (총·방어구·소형 장비·사격 방식·표적)';
+    t.append(open);
+  }
   head.append(t);
   card.append(head);
-  // 장비 교체: 선택지와 막힌 이유는 병영 장비 창과 같은 목록이다 (결정 67)
+  // 장비: 그림 칸을 누르면 그 칸이 열린 장비 창. 선택지와 막힌 이유는 병영 장비 창과 같은 목록이다 (결정 67)
   const gear = loadoutOf(vm, s);
   const guns = vm.gunOptions?.[s.id];
-  const weapon = equipSelect('equip-weapon', gear.weapon, (o) => cb.onEquip(s.id, o.change));
-  const armor = equipSelect('equip-armor', gear.armor, (o) => cb.onEquip(s.id, o.change));
-  const item = equipSelect('equip-item', gear.item, (o) => cb.onEquip(s.id, o.change));
   const wBox = el('div', 'slot-weapon');
-  wBox.append(labeledSelect('주무기', weapon));
+  wBox.append(gearTile(s, 'weapon', equippedOption(gear, 'weapon'), cb));
   const held = guns?.find((o) => o.equipped);
   if (held) {
     // 비교 기준: 같은 단계의 병과 기본 총 (지금 총이 기본 총이면 비교 없음)
     const base = guns?.find((o) => o.tier === held.tier && findGun(o.gun)?.standard && o.gun !== held.gun);
     wBox.append(gunInfo(held, base));
-    weapon.title = held.desc;
   } else {
     const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
     if (ws) wBox.append(el('span', 'term-label weapon-stat', ws));
   }
   const gBox = el('div', 'slot-gear');
-  gBox.append(labeledSelect('방어구', armor), labeledSelect('장비', item));
+  gBox.append(gearTile(s, 'armor', equippedOption(gear, 'armor'), cb), gearTile(s, 'item', equippedOption(gear, 'item'), cb));
   card.append(wBox, gBox, tacticsBlock(s, cb));
   return card;
 }

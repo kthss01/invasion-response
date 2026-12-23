@@ -16,8 +16,10 @@ export interface BaseCallbacks {
   onSelectSoldier(id: string): void;
   onSlot(index: number, soldierId: string | null): void;
   onEquip(soldierId: string, change: EquipChange): void;
-  /** 대원 장비 창 열기 (결정 67, presentation/loadout). 병영과 출격 준비가 같은 창을 쓴다 */
-  onOpenLoadout?(soldierId: string): void;
+  /** 대원 장비 창 열기 (결정 67, presentation/loadout). 병영과 출격 준비가 같은 창을 쓴다. slot 을 주면 그 칸이 열린다 */
+  onOpenLoadout?(soldierId: string, slot?: 'weapon' | 'armor' | 'item'): void;
+  /** 출격 칸의 대원 고르기 창 (초상 명단). 없으면 초상 단추가 막힌다 */
+  onPickSoldier?(slot: number): void;
   onPromote(soldierId: string, abilityId: string): void;
   /** 스킬 트리 열기 (결정 54). previewClass 가 있으면 병과 선택 전 미리보기. 없으면 버튼을 숨긴다 */
   onOpenSkillTree?(soldierId: string, previewClass?: CombatClassId): void;
