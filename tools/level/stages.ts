@@ -121,6 +121,10 @@ export interface LaunchOptions {
   mechs?: ClassId[];
   /** 슈트 능력 고정. 없으면 시드마다 섞는다 */
   mechPicks?: string[];
+  /** 전장의 일반인 (결정 85) */
+  bystanders?: boolean;
+  /** 현장 이름 (content/missions.ts REGIONS). 장소를 고정해 비교할 때 */
+  region?: string;
   /** 분대 전원에서 뺄 능력 id (예: 7계급 고정 능력을 하나씩 끄며 비교) */
   drop?: string[];
 }
@@ -147,6 +151,8 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   if (opt.hpCells) l.hpCells = true;
   if (general) delete l.mission.chapterId;
   l.mission.story = !general && st.id === 'A' && chapter.number <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
+  if (opt.region) l.mission.region = opt.region;
+  if (opt.bystanders) l.bystanders = true;
   if (st.mods) l.campaignMods = { bleedOutBonusSec: 10, salvage: true, reloadMul: 0.8, magazineMul: 1.25, commandBonusMul: 1.5, foundry: FOUNDRY_PROJECTS.map((p) => p.id) };
   return l;
 }

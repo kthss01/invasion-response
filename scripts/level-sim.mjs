@@ -18,6 +18,7 @@
 //   --drop sniper_chain_shot,heavy_firestorm   분대 전원에서 이 능력을 뺀다 (7계급 고정 능력 비교 등)
 //   --psi 1 [--psi-level 3] [--psi-picks psi_dread,psi_dominate]   뒤쪽 대원 n 명을 감응병으로 (09 6절)
 //   --mechs assault,heavy   이 병과 대원을 하나씩 기갑병으로 바꾼다 (슈트 단계는 무기 단계를 따른다). --mech-picks mech_flamer,mech_mines 로 능력 고정
+//   --bystanders   전장의 일반인을 켠다 (결정 85). --region "구시가지 시장" 처럼 현장을 고정하면 장소가 같은 판끼리 비교된다
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --hp-cells   체력 칸 규칙(설계 17)을 켠다. 부상·쓰러짐 비율은 끝의 "대원 피해" 표를 본다
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
@@ -66,6 +67,8 @@ const extra = {
   ...(args.psi ? { psi: { count: Number(args.psi), level: Number(args['psi-level'] ?? 3), picks: (args['psi-picks'] ?? 'psi_dread,psi_dominate').split(',') } } : {}),
   ...(args.mechs ? { mechs: args.mechs.split(',') } : {}),
   ...(args['mech-picks'] ? { mechPicks: args['mech-picks'].split(',') } : {}),
+  ...(args.bystanders ? { bystanders: true } : {}),
+  ...(args.region ? { region: args.region } : {}),
   ...(args.drop ? { drop: args.drop.split(',') } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
   ...(args['hp-cells'] ? { hpCells: true } : {}),
