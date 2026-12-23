@@ -40,6 +40,8 @@ export interface AudioEventLike {
   /** 장전 끝: 쓰러짐·업기 등으로 끊겼으면 true */
   readonly interrupted?: boolean;
   readonly cancelled?: boolean;
+  /** 한 발씩 넣는 총인가. false 면 산탄총 계열도 탄창 교체음을 낸다 (자동 산탄총) */
+  readonly perShell?: boolean;
   /** 산탄총: 넣을 탄 수 (duration 과 함께 오면 한 발 간격을 계산한다) */
   readonly shells?: number;
   /** 공중전 폭발 원인 (shell·mine·boss·craft) */
@@ -292,6 +294,8 @@ export const SHELL_INTERVAL = 0.4;
 const SHELL_FIRST_DELAY = 0.2;
 /** 끝 이벤트가 오지 않아도 이 시간이 지나면 장전 추적을 버린다 */
 const RELOAD_TIMEOUT = 8;
+/** 장전음을 빨리 감는 최대 배율. 카빈 직접 장전(약 1.7배)까지 그림과 맞는다 */
+const RELOAD_RATE_MAX = 2;
 /** 산탄 자동 박자 최대 수 (탄창 6발 + 확장 탄창 여유) */
 const SHELL_MAX = 9;
 
@@ -729,7 +733,7 @@ export class RunAudioDirector {
     if (!tactical) out.push({ id: dryFireSound(tier), ...at });
     // 장전 외침에 붙는 무전 잡음 (말풍선은 표현층)
     if (this.radioOk(index, time)) out.push({ id: 'reload_radio', ...at });
-    const shotgun = weapon === 'shotgun';
+    const shotgun = weapon === 'shotgun' && ev.perShell !== false; // 자동 산탄총은 상자 탄창을 통째로 간다
     const shells = ev.shells && ev.shells > 0 ? Math.min(SHELL_MAX, ev.shells) : SHELL_MAX;
     const interval = ev.shells && ev.duration ? Math.max(0.15, ev.duration / ev.shells) : SHELL_INTERVAL;
     this.reloads.set(key, {
@@ -744,11 +748,11 @@ export class RunAudioDirector {
       lastAmmo: s?.reloading !== undefined && s.ammo !== undefined ? s.ammo : -1,
     });
     if (shotgun) return; // 산탄총은 한 발씩 reloadTicks 가 낸다
-    const id = reloadSound(weapon, tier, false);
+    const id = reloadSound(weapon === 'shotgun' ? 'rifle' : weapon, tier, false);
     if (!id) return;
     const req: SoundRequest = { id, key, ...at };
     const duration = ev.duration ?? s?.reloadTime;
-    if (duration && duration > 0) req.rate = Math.min(1.6, Math.max(0.6, SOUNDS[id].dur / duration));
+    if (duration && duration > 0) req.rate = Math.min(RELOAD_RATE_MAX, Math.max(0.6, SOUNDS[id].dur / duration));
     out.push(req);
   }
 

@@ -172,6 +172,48 @@ await tick(14); // 튀어 오르는 연출이 끝난 뒤 문구가 읽히게
 await shot('5-reload-shout', { x: 440, y: 230, width: 400, height: 320 });
 await shot('5b-reload-chatter', { x: 900, y: 640, width: 380, height: 160 });
 
+// ---------- 직접 장전 (결정 73): R → 명령 → 장전, 버튼·카드·전장이 같은 상태를 보인다 ----------
+await tick(300); // 위에서 시작한 장전이 끝나게
+const calm = () => page.evaluate(() => {
+  const s = window.__sl.app.state;
+  s.enemies.length = 0;
+  for (const m of s.squad) Object.assign(m, { ammo: m.magazine, reloading: false, reloadQueued: false, burstLeft: 0, targetId: -1 });
+});
+await calm();
+await tick(1);
+const reloadUi = () => st(() => ({
+  mode: document.querySelector('.tac-reload').dataset.mode,
+  label: document.querySelector('.tac-reload-label').textContent,
+  cards: [...document.querySelectorAll('.squad-bar .sb-card')].map((c) => c.dataset.ammo),
+  on: [...document.querySelectorAll('.squad-bar .sb-card')].map((c) => c.querySelectorAll('.sb-ammo i.on').length),
+  sim: window.__sl.app.state.squad.map((m) => m.reloading),
+  log: window.__sl.app.state.commandLog.filter((c) => c.cmd.type === 'reload').length,
+  toast: document.querySelector('.tac-toast').textContent,
+}));
+await page.keyboard.press('KeyR');
+await tick(1);
+let rl = await reloadUi();
+check('R: 탄창이 넉넉하면 명령을 보내지 않고 까닭을 알린다', rl.log === 0 && rl.mode === 'full' && /넉넉/.test(rl.toast), JSON.stringify(rl));
+await page.evaluate(() => {
+  for (const m of window.__sl.app.state.squad) m.ammo = Math.ceil(m.magazine * 0.55);
+});
+await page.keyboard.press('KeyR');
+await tick(2);
+rl = await reloadUi();
+check('R: 분대가 장전하고 버튼이 장전 중으로 바뀐다', rl.log === 1 && rl.mode === 'busy' && /장전 중/.test(rl.label) && rl.sim.some(Boolean), JSON.stringify(rl));
+check('분대 카드가 장전 중인 대원과 같다', rl.sim.every((on, i) => (rl.cards[i] === 'reloading') === on), JSON.stringify(rl));
+await shot('5c-reload-order');
+await tick(400);
+rl = await reloadUi();
+check('장전이 끝나면 탄약 칸이 모두 켜진다', rl.cards.every((c) => c === 'ok') && rl.on.every((n) => n >= 2), JSON.stringify(rl));
+await page.evaluate(() => {
+  for (const m of window.__sl.app.state.squad) m.ammo = Math.ceil(m.magazine * 0.55);
+});
+await page.locator('.tac-reload').click();
+await tick(2);
+check('장전 버튼 클릭도 같은 명령을 보낸다', (await reloadUi()).log === 2);
+await calm();
+
 // ---------- 탈출 요청: X → 확인 → X → 수송기 ----------
 await tick(120);
 await page.keyboard.press('KeyX');

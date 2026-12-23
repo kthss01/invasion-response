@@ -4,6 +4,7 @@ import type { Balance } from '../content/balance';
 import { gunModeStats } from '../simulation/gunStats';
 import type { RunState, Soldier } from '../simulation/state';
 import { weaponRange } from '../simulation/weapons';
+import { filledPips, pipsOf, type AmmoState } from './ammoPips';
 import { POSE, type PoseInput } from './squadPose';
 import type { SoldierDrawState } from './squadView';
 
@@ -15,6 +16,12 @@ export interface AmmoView {
   reload: number | null;
   /** 한 발씩 장전하는 총기 (펌프 산탄총). 자동 산탄총처럼 상자 탄창이면 false */
   perShell: boolean;
+  /** 지금 동작 하나의 진행 0~1: 탄창 교체 전체, 한 발씩이면 넣고 있는 한 발. 장전 중이 아니면 null */
+  step: number | null;
+  /** 탄약 칸 (ammoPips.ts): 전체 칸 수와 켜진 칸 수. 장전 중에는 채워지는 만큼 켜진다 */
+  pips: number;
+  filled: number;
+  state: AmmoState;
 }
 
 /**
@@ -25,14 +32,21 @@ export interface AmmoView {
 export function readAmmo(s: Soldier, balance: Balance): AmmoView | null {
   if (!(s.magazine > 0)) return null;
   const ammo = Math.max(0, s.ammo);
-  const perShell = gunModeStats(balance, s.gun, s.fireMode).reloadPerRound;
+  const gun = gunModeStats(balance, s.gun, s.fireMode);
+  const perShell = gun.reloadPerRound;
   let reload: number | null = null;
+  let step: number | null = null;
   if (s.reloading) {
     const p = s.reloadTime > 0 ? Math.max(0, Math.min(1, 1 - s.reloadLeft / s.reloadTime)) : 0;
+    step = p;
     // 한 발씩 장전하면 실제 탄 수 + 지금 넣는 한 발의 진행으로 차오르고, 탄창 교체면 진행률 그대로
     reload = perShell ? Math.min(1, (ammo + p) / s.magazine) : p;
   }
-  return { ammo, magazine: s.magazine, reload, perShell };
+  const pips = pipsOf(s.magazine, gun.burst);
+  const filled = reload !== null && !perShell ? Math.floor(reload * pips.count) : filledPips(pips, ammo);
+  const state: AmmoState =
+    reload !== null ? 'reloading' : ammo <= 0 ? 'empty' : s.reloadQueued ? 'queued' : ammo / s.magazine < balance.squad.coverReloadBelow ? 'low' : 'ok';
+  return { ammo, magazine: s.magazine, reload, perShell, step, pips: pips.count, filled, state };
 }
 
 /** 대원 무기 사거리 (시뮬레이션 weaponRange 와 같은 식) */

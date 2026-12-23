@@ -1,9 +1,10 @@
 // 대원 짧은 동작 기록 (결정 57): 시뮬레이션 이벤트로 투척·치료·피격·로켓 발사·수송기 탑승 동작을 잠깐 보인다.
 // 표시 전용. 이벤트에는 시각이 없어, 처음 읽을 때의 시뮬레이션 시간(state.time)을 시작 시각으로 쓴다.
 // 일시정지 중에는 시간이 멈춰 동작도 멈추고, 새 런(시간 되감김)에서 기록을 비운다.
+import { PUMP_TIME } from '../../content/reloadCues';
 import type { GameEvent } from '../../simulation/state';
 
-export type SoldierActKind = 'throw' | 'heal' | 'hit' | 'rocket' | 'board';
+export type SoldierActKind = 'throw' | 'heal' | 'hit' | 'rocket' | 'board' | 'pump';
 
 /** 동작 길이 (초) [잠정] */
 export const ACT_DURATION: Readonly<Record<SoldierActKind, number>> = {
@@ -12,10 +13,11 @@ export const ACT_DURATION: Readonly<Record<SoldierActKind, number>> = {
   hit: 0.22,
   rocket: 0.35,
   board: 0.55,
+  pump: PUMP_TIME,
 };
 
 /** 동시에 들어오면 남길 동작 (큰 수가 이긴다) */
-const PRIORITY: Readonly<Record<SoldierActKind, number>> = { hit: 1, rocket: 2, heal: 3, throw: 4, board: 5 };
+const PRIORITY: Readonly<Record<SoldierActKind, number>> = { pump: 0, hit: 1, rocket: 2, heal: 3, throw: 4, board: 5 };
 
 export interface SoldierAct {
   kind: SoldierActKind;
@@ -67,9 +69,20 @@ export function noteSoldierActs(events: readonly GameEvent[]): void {
   }
 }
 
+const loadingShells = new Map<number, boolean>();
+
+/** 한 발씩 넣는 총이 탄창을 다 채운 순간 펌프를 당긴다 (끝 이벤트가 없어 상태 변화로 안다. 소리 reload_pump 와 같은 기준) */
+export function trackShellReload(index: number, loading: boolean, full: boolean): void {
+  if (loadingShells.get(index) && !loading && full && !acts.has(index)) acts.set(index, { kind: 'pump', t0: -1 });
+  loadingShells.set(index, loading);
+}
+
 /** 지금 보일 동작 (없으면 null). now = 시뮬레이션 시간 */
 export function soldierActOf(index: number, now: number): SoldierAct | null {
-  if (now < lastTime) acts.clear();
+  if (now < lastTime) {
+    acts.clear();
+    loadingShells.clear();
+  }
   lastTime = now;
   const e = acts.get(index);
   if (!e) return null;
@@ -85,6 +98,7 @@ export function soldierActOf(index: number, now: number): SoldierAct | null {
 /** 검증용: 기록 비우기 */
 export function clearSoldierActs(): void {
   acts.clear();
+  loadingShells.clear();
   lastTime = -1;
 }
 

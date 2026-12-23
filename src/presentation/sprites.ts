@@ -311,9 +311,10 @@ function buildSet(): SpriteSet {
     for (const tier of tiers) {
       // 카툰: 무기는 CARTOON.weaponScale 만큼 크게 굽는다 (그릴 때 비정수 배율로 픽셀이 깨지지 않도록)
       const wr = WEAPON_SPRITE.baseRadius * CARTOON.weaponScale;
-      weapons[kind][tier] = pixelGrid(1, dirs, WEAPON_SPRITE.cell * CARTOON.weaponScale, WEAPON_SPRITE.baseRadius, TIER_PALETTES[tier], (ctx, _c, d) => {
+      // 0열 = 온전한 총, 1열 = 탄창을 뺀 총 (장전 동작)
+      weapons[kind][tier] = pixelGrid(2, dirs, WEAPON_SPRITE.cell * CARTOON.weaponScale, WEAPON_SPRITE.baseRadius, TIER_PALETTES[tier], (ctx, c, d) => {
         ctx.rotate((d / dirs) * Math.PI * 2);
-        drawWeapon(ctx, kind, tier, wr);
+        drawWeapon(ctx, kind, tier, wr, c === 0);
       }, false).grid;
     }
   }

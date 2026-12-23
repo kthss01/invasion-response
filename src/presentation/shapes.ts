@@ -413,8 +413,9 @@ export function drawPulseRound(ctx: Ctx, r: number): void {
 /**
  * 손에 든 병과 무기 (+x 방향, 원점 = 대원 중심). 오른손 쪽(+y)으로 조금 비켜 든다.
  * 단계 색: [동체, 어두운 부분, 개머리·발광부, 밝은 점] (TIER_PALETTES)
+ * magazine 이 false 면 탄창·탄통을 뺀 총 (장전 동작, soldier/reloadMotion.ts)
  */
-export function drawWeapon(ctx: Ctx, kind: WeaponKind, tier: WeaponTier, r: number): void {
+export function drawWeapon(ctx: Ctx, kind: WeaponKind, tier: WeaponTier, r: number, magazine = true): void {
   const [body, dark, accent, hi] = TIER_PALETTES[tier];
   const y = r * 0.3;
   const rect = (x0: number, y0: number, w: number, h: number, c: string): void => {
@@ -426,7 +427,7 @@ export function drawWeapon(ctx: Ctx, kind: WeaponKind, tier: WeaponTier, r: numb
       rect(r * 0.1, y - r * 0.12, r * 0.5, r * 0.26, tier === 'conventional' ? accent : dark); // 개머리
       rect(r * 0.5, y - r * 0.14, r * 0.75, r * 0.28, body); // 기관부
       rect(r * 1.2, y - r * 0.08, r * 0.55, r * 0.16, dark); // 총열
-      rect(r * 0.75, y + r * 0.12, r * 0.16, r * 0.26, dark); // 탄창
+      if (magazine) rect(r * 0.75, y + r * 0.12, r * 0.16, r * 0.26, dark); // 탄창
       if (tier !== 'conventional') rect(r * 0.85, y - r * 0.1, r * 0.3, r * 0.12, accent);
       break;
     case 'shotgun':
@@ -439,7 +440,7 @@ export function drawWeapon(ctx: Ctx, kind: WeaponKind, tier: WeaponTier, r: numb
     case 'mg':
       rect(r * 0.0, y - r * 0.16, r * 0.4, r * 0.32, dark);
       rect(r * 0.35, y - r * 0.22, r * 0.85, r * 0.44, body); // 두꺼운 기관부
-      rect(r * 0.55, y + r * 0.2, r * 0.4, r * 0.32, tier === 'conventional' ? '#6e5a2e' : dark); // 탄통
+      if (magazine) rect(r * 0.55, y + r * 0.2, r * 0.4, r * 0.32, tier === 'conventional' ? '#6e5a2e' : dark); // 탄통
       rect(r * 1.15, y - r * 0.1, r * 0.75, r * 0.2, dark); // 굵은 총열
       rect(r * 1.75, y - r * 0.14, r * 0.12, r * 0.28, body); // 소염기
       if (tier !== 'conventional') {

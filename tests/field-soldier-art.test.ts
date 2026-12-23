@@ -103,13 +103,14 @@ describe('동작 프레임 고르기', () => {
     expect(fire.weaponBack).toBeGreaterThan(0);
   });
 
-  it('총기별 장전: 소총은 총구를 들고, 기관총은 내려 연다', () => {
+  it('총기별 장전: 소총은 총구를 들고, 기관총은 수평으로 받쳐 덮개를 연다', () => {
     const rifle = bodyFrameOf(draw({ reload: 0.2, gun: 'assaultRifle' }), false, 0, 0);
     expect(FIELD_FRAMES.reload).toContain(rifle.col);
     expect(rifle.weaponTilt).toBeGreaterThan(0);
     const mg = bodyFrameOf(draw({ classId: 'heavy', reload: 0.2, gun: 'hmg' }), false, 0, 0);
-    expect(mg.weaponTilt).toBeLessThan(0);
-    const sg = [0.05, 0.2].map((r) => bodyFrameOf(draw({ classId: 'assault', reload: r, gun: 'pumpShotgun' }), false, 0, 0).col);
+    expect(mg.weaponTilt).toBe(0);
+    expect(mg.reload?.lid).toBe(true);
+    const sg = [0.1, 0.6].map((reloadStep) => bodyFrameOf(draw({ classId: 'assault', reload: 0.2, perShell: true, reloadStep, gun: 'pumpShotgun' }), false, 0, 0).col);
     expect(new Set(sg).size).toBe(2); // 한 발씩: 손이 오간다
   });
 

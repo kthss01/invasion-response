@@ -181,14 +181,22 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   color: #ffd166;
 }
 
-.tac-extract {
+/* 분대 전체 명령(장전·탈출)은 한 칸에 위아래로 쌓는다 */
+.tac-orders {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tac-extract {
+  display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 6px;
   min-width: 104px;
-  padding: 4px 10px;
+  padding: 2px 8px;
   font-weight: 800;
   font-size: 12px;
   color: #ffe6e6;
@@ -208,6 +216,11 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   border-radius: 2px;
 }
 
+/* 확인·접근 중에는 글이 길거나 누를 수 없어 키 표시를 뺀다 */
+.tac-extract:not([data-mode='ready']) kbd {
+  display: none;
+}
+
 .tac-extract[data-mode='confirm'] {
   background: linear-gradient(#c2521c, #7a2c0a);
   outline-color: #ffd166;
@@ -219,6 +232,49 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   color: #d9ffe3;
   background: linear-gradient(#2f5a3c, #1a3322);
   outline-color: #6cf08a;
+}
+
+/* 분대 장전 버튼 (결정 73): 탄이 부족한 대원이 있으면 주황, 장전이 도는 동안 파랑 */
+.tac-reload {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
+  color: #dfe8ea;
+  background: linear-gradient(#26343b, #151e23);
+  border: 2px solid #0a0d0f;
+  outline: 1px solid #56707c;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tac-reload kbd {
+  font: 700 10px var(--mono, monospace);
+  padding: 0 4px;
+  color: #0b0f12;
+  background: #ffd166;
+  border-radius: 2px;
+}
+
+.tac-reload[data-mode='full'] {
+  opacity: 0.6;
+}
+
+.tac-reload[data-mode='low'] {
+  color: #ffe2b0;
+  background: linear-gradient(#6b4312, #3a2408);
+  outline-color: #ffb547;
+}
+
+.tac-reload[data-mode='busy'] {
+  color: #d6f1ff;
+  background: linear-gradient(#1f4a60, #112a37);
+  outline-color: #7fd4ff;
 }
 
 .tac-hint {

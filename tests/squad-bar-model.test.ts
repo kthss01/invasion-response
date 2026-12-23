@@ -85,7 +85,7 @@ describe('분대 HUD 뷰 모델', () => {
   it('탄창·장전: 탄창 교체는 진행률, 한 발씩 장전(펌프 산탄총)은 탄창이 차오르는 비율', () => {
     const st = squadRun(quietBalance(), [soldier({ id: 'h', classId: 'heavy' }), soldier({ id: 's', classId: 'assault' })]);
     const [mg, sg] = st.squad;
-    expect(readAmmo(mg, st.balance)).toEqual({ ammo: mg.magazine, magazine: mg.magazine, reload: null, perShell: false });
+    expect(readAmmo(mg, st.balance)).toEqual({ ammo: mg.magazine, magazine: mg.magazine, reload: null, perShell: false, step: null, pips: 7, filled: 7, state: 'ok' });
     Object.assign(mg, { ammo: 0, reloading: true, reloadLeft: 1, reloadTime: 4 });
     expect(readAmmo(mg, st.balance)?.reload).toBeCloseTo(0.75);
     sg.gun = 'pumpShotgun';

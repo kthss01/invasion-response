@@ -277,35 +277,50 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   color: var(--c-risk);
 }
 
+/* 탄약 칸 (결정 73): 칸 수·상태·색은 ../ammoPips.ts 가 정하고 전장 발밑 표시와 같다. 색은 --ammo-* 로 넘겨받는다 */
 .sb-ammo {
-  height: 7px;
-  background: #0f1416;
+  display: flex;
+  gap: 2px;
+  padding: 1px;
+  background: #0b0f11;
+  --ammo: var(--ammo-ok);
 }
 
 .sb-ammo.hidden {
   display: none;
 }
 
-/* 탄창: 탄 눈금 */
-.sb-ammo i {
-  background: repeating-linear-gradient(90deg, #e8d8a8 0 3px, #8f7a32 3px 4px);
+.sb-bar.sb-ammo i {
+  position: static;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  background: var(--ammo-off);
 }
 
-.sb-ammo i.empty {
-  background: repeating-linear-gradient(90deg, #ff8a5c 0 3px, #8f3a2a 3px 4px);
+.sb-bar.sb-ammo i.on {
+  background: var(--ammo);
 }
 
 .sb-ammo span {
-  color: #e8d8a8;
+  color: var(--ammo);
 }
 
-/* 장전 중: 호박색 사선 진행 */
-.sb-card.reloading .sb-ammo i {
-  background: repeating-linear-gradient(135deg, #ffb547 0 3px, #8f5a17 3px 6px);
+.sb-card[data-ammo='low'] .sb-ammo {
+  --ammo: var(--ammo-low);
 }
 
-.sb-card.reloading .sb-ammo span {
-  color: #ffb547;
+.sb-card[data-ammo='empty'] .sb-ammo {
+  --ammo: var(--ammo-empty);
+  border-color: var(--ammo-empty);
+}
+
+.sb-card[data-ammo='empty'] .sb-ammo i {
+  background: #4a1820;
+}
+
+.sb-card[data-ammo='reloading'] .sb-ammo {
+  --ammo: var(--ammo-reloading);
 }
 
 /* ---------- 능력·장비·처치 ---------- */
@@ -555,20 +570,46 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   background: #6cf08a;
 }
 
-/* 장전 띠 (탄창 막대 위) */
-.sb-card.reloading::after {
-  content: '장전';
+/* 탄약 꼬리표: 부족·비었음·대기·장전 (글자는 ../ammoPips.ts AMMO_TAGS) */
+.sb-card[data-ammo='low']::after,
+.sb-card[data-ammo='empty']::after,
+.sb-card[data-ammo='queued']::after,
+.sb-card[data-ammo='reloading']::after {
+  content: attr(data-ammo-tag);
   position: absolute;
   right: -2px;
   top: -9px;
   padding: 0 3px;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
-  line-height: 11px;
+  line-height: 12px;
   color: #000;
   text-shadow: none;
-  background: #ffb547;
+  background: var(--ammo-reloading);
   border: 1px solid #000;
+}
+
+.sb-card[data-ammo='low']::after {
+  background: var(--ammo-low);
+}
+
+.sb-card[data-ammo='empty']::after {
+  color: #fff;
+  background: #b3202f;
+}
+
+.sb-card[data-ammo='queued']::after {
+  color: var(--ammo-reloading);
+  background: #0b1a22;
+  border-color: var(--ammo-reloading);
+}
+
+/* 싸우지 못하는 대원에게는 탄약 꼬리표를 달지 않는다 */
+.sb-card.downed::after,
+.sb-card.carried::after,
+.sb-card.dead::after,
+.sb-card.extracted::after {
+  display: none;
 }
 
 /* ---------- 툴팁 ---------- */

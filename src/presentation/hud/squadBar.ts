@@ -10,6 +10,7 @@ import { soldierPortrait } from '../sprites';
 import { portraitKey } from '../portrait/portrait';
 import { BUFF_INFO } from '../squadBuffs';
 import { abilityIconCanvas } from './abilityIcons';
+import { AMMO_COLORS, AMMO_TAGS, PIP_OFF } from '../ammoPips';
 import { detectTrigger, snapshotOf, squadBarModel, type AbilityIcon, type AbilitySnapshot, type SquadBarMember } from './squadBarModel';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -58,7 +59,7 @@ interface CardRefs {
   hpFill: HTMLElement;
   hpText: HTMLElement;
   ammoBar: HTMLDivElement;
-  ammoFill: HTMLElement;
+  ammoPips: HTMLElement[];
   ammoText: HTMLElement;
   abilities: HTMLDivElement;
   abilityKey: string;
@@ -71,7 +72,7 @@ interface CardRefs {
   kills: HTMLSpanElement;
   band: HTMLDivElement;
   // 마지막 값 (변경분만 갱신)
-  last: { hp: number; hpW: { v: number }; ammoW: { v: number }; life: string; band: string; ammoKey: string; itemsKey: string };
+  last: { hp: number; hpW: { v: number }; life: string; band: string; ammoKey: string; itemsKey: string };
 }
 
 const STATE_CLASSES = ['downed', 'carried', 'dead', 'extracted'] as const;
@@ -90,6 +91,8 @@ export class SquadBar {
     this.root = el('div', 'squad-bar hidden');
     this.root.setAttribute('role', 'region');
     this.root.setAttribute('aria-label', '분대 상태');
+    for (const [k, v] of Object.entries(AMMO_COLORS)) this.root.style.setProperty(`--ammo-${k}`, v);
+    this.root.style.setProperty('--ammo-off', PIP_OFF);
     host.append(this.root);
     // 검증용 노출 (개발·E2E 빌드에서만)
     if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') (globalThis as unknown as { __slSquadBar: SquadBar }).__slSquadBar = this;
@@ -141,9 +144,9 @@ export class SquadBar {
     const hpText = el('span');
     hp.append(hpFill, hpText);
     const ammoBar = el('div', 'sb-bar sb-ammo');
-    const ammoFill = el('i');
+    const ammoPips = Array.from({ length: m.ammo?.pips ?? 0 }, () => el('i')); // 전장 발밑 표시와 같은 칸 수
     const ammoText = el('span');
-    ammoBar.append(ammoFill, ammoText);
+    ammoBar.append(...ammoPips, ammoText);
     main.append(nameRow, sub, hp, ammoBar);
 
     const foot = el('div', 'sb-foot');
@@ -171,7 +174,7 @@ export class SquadBar {
       hpFill,
       hpText,
       ammoBar,
-      ammoFill,
+      ammoPips,
       ammoText,
       abilities,
       abilityKey: '',
@@ -183,7 +186,7 @@ export class SquadBar {
       items,
       kills,
       band,
-      last: { hp: m.hp, hpW: { v: -1 }, ammoW: { v: -1 }, life: '', band: '', ammoKey: '', itemsKey: '' },
+      last: { hp: m.hp, hpW: { v: -1 }, life: '', band: '', ammoKey: '', itemsKey: '' },
     };
     return card;
   }
@@ -254,19 +257,27 @@ export class SquadBar {
 
     // 탄창: 시뮬레이션에 장전 필드가 없으면 막대를 숨긴다
     const a = m.ammo;
-    const ammoKey = a ? `${a.ammo}/${a.magazine}/${a.reload === null ? '' : Math.round(a.reload * 50)}` : 'none';
+    const ammoKey = a ? `${a.ammo}/${a.filled}/${a.pips}/${a.state}` : 'none';
     if (ammoKey !== c.last.ammoKey) {
       c.last.ammoKey = ammoKey;
       this.writes++;
       toggle(c.ammoBar, 'hidden', !a);
       if (a) {
-        const reloading = a.reload !== null;
+        const reloading = a.state === 'reloading';
         toggle(r, 'reloading', reloading);
-        setWidth(c.ammoFill, reloading ? (a.reload as number) : a.ammo / a.magazine, c.last.ammoW);
-        toggle(c.ammoFill, 'empty', !reloading && a.ammo / a.magazine <= 0.3);
+        r.dataset.ammo = a.state;
+        r.dataset.ammoTag = AMMO_TAGS[a.state];
+        // 총을 바꿔 탄창 크기가 달라지면 칸을 다시 만든다
+        if (c.ammoPips.length !== a.pips) {
+          c.ammoPips = Array.from({ length: a.pips }, () => el('i'));
+          c.ammoBar.replaceChildren(...c.ammoPips, c.ammoText);
+        }
+        c.ammoPips.forEach((n, i) => toggle(n, 'on', i < a.filled));
         setText(c.ammoText, reloading ? '장전' : `${a.ammo}`);
       } else {
         toggle(r, 'reloading', false);
+        delete r.dataset.ammo;
+        delete r.dataset.ammoTag;
       }
     }
 

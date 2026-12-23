@@ -13,6 +13,7 @@ import { DropshipView } from './dropshipView';
 import { itemIcon } from './itemIcons';
 import { hotkeySlot, itemBarModel, reasonText, type ItemBarMember } from './itemBarModel';
 import { ReloadShouts } from './reloadShout';
+import { reloadButtonModel } from './reloadOrder';
 import { audio } from '../../audio';
 
 export interface TacticalCallbacks {
@@ -61,6 +62,9 @@ export class TacticalControls {
   private members: HTMLDivElement;
   private extractBtn: HTMLButtonElement;
   private extractLabel: HTMLElement;
+  private reloadBtn: HTMLButtonElement;
+  private reloadLabel: HTMLElement;
+  private reloadSig = '';
   private hint: HTMLDivElement;
   private toast: HTMLDivElement;
   private chatter: HTMLDivElement;
@@ -89,7 +93,17 @@ export class TacticalControls {
     this.extractLabel = el('span', 'tac-extract-label', '탈출 요청');
     this.extractBtn.append(this.extractLabel, el('kbd', undefined, 'X'));
     this.extractBtn.addEventListener('click', () => this.pressExtract());
-    this.root.append(this.members, this.extractBtn);
+    // 분대 장전 (결정 73): 탄이 줄어든 대원이 차례차례 장전한다
+    this.reloadBtn = el('button', 'tac-reload');
+    this.reloadBtn.type = 'button';
+    this.reloadBtn.tabIndex = -1;
+    this.reloadLabel = el('span', 'tac-reload-label', '장전');
+    this.reloadBtn.append(this.reloadLabel, el('kbd', undefined, 'R'));
+    this.reloadBtn.addEventListener('click', () => this.pressReload());
+    // 두 버튼은 위아래로 쌓는다: 바 폭이 늘면 6명 분대에서 일시정지 버튼을 가린다
+    const orders = el('div', 'tac-orders');
+    orders.append(this.reloadBtn, this.extractBtn);
+    this.root.append(this.members, orders);
     this.hint = el('div', 'tac-hint hidden');
     this.toast = el('div', 'tac-toast hidden');
     this.chatter = el('div', 'tac-chatter');
@@ -163,6 +177,10 @@ export class TacticalControls {
       this.cancelAim();
       return true;
     }
+    if (code === 'KeyR') {
+      this.pressReload();
+      return true;
+    }
     if (code === 'KeyX') {
       this.pressExtract();
       return true;
@@ -233,6 +251,15 @@ export class TacticalControls {
     this.hint.classList.add('hidden');
   }
 
+  /** 분대 장전 명령. 받을 대원이 없으면 까닭을 알린다 */
+  private pressReload(): void {
+    const state = this.state;
+    if (!state || state.outcome) return;
+    const m = reloadButtonModel(state);
+    if (m.orderable > 0) this.cb.queue({ type: 'reload' });
+    else this.showToast(m.busy > 0 ? '이미 장전하는 중이다' : '장전할 대원이 없다: 탄창이 넉넉하다');
+  }
+
   /** 탈출 요청: 한 번 누르면 확인 대기, 다시 누르면(또는 Enter) 요청. 취소할 수 없다 */
   private pressExtract(): void {
     const state = this.state;
@@ -285,6 +312,7 @@ export class TacticalControls {
       if (!s || itemBlockReason(state, s, this.aim.slot, false)) this.cancelAim();
     }
     this.renderBar(itemBarModel(state));
+    this.renderReload(state);
     this.renderExtract(state);
     this.renderChatter(state);
   }
@@ -354,6 +382,16 @@ export class TacticalControls {
     root.append(portrait, el('div', 'tac-side'));
     (root.lastChild as HTMLElement).append(name, slotsBox);
     return { root, portrait, portraitReady: !!activeSpriteBank()?.soldiers, slots, sig: '' };
+  }
+
+  private renderReload(state: RunState): void {
+    const m = reloadButtonModel(state);
+    const sig = `${m.mode}|${m.label}`;
+    if (sig === this.reloadSig) return;
+    this.reloadSig = sig;
+    this.reloadBtn.dataset.mode = m.mode;
+    this.reloadLabel.textContent = m.label;
+    this.reloadBtn.title = m.title;
   }
 
   private renderExtract(state: RunState): void {

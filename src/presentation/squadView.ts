@@ -22,6 +22,8 @@ import type { ArmorTier } from './soldier/armorLook';
 import { fieldSheet } from './soldier/fieldSheets';
 import { FIELD_FRAMES, FIELD_ROWS } from './soldier/fieldSoldierArt';
 import type { SoldierAct } from './soldier/soldierActs';
+import { drawReload, pumpBack, reloadMotion, type ReloadMotion } from './soldier/reloadMotion';
+import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
 import { drawMuzzleFx } from './fx/weaponFx';
 import type { Grid, SpriteBank } from './sprites';
 
@@ -76,6 +78,12 @@ export interface SoldierDrawState {
   magazine?: number;
   reload?: number | null;
   perShell?: boolean;
+  /** 지금 장전 동작 하나의 진행 0~1 (한 발씩이면 그 한 발). 없으면 reload 에서 짐작한다 */
+  reloadStep?: number | null;
+  /** 탄약 칸 (ammoPips.ts, 분대 카드와 같은 값) */
+  pips?: number;
+  filled?: number;
+  ammoState?: AmmoState;
   /** 든 총 (결정 35·43). 있으면 손에 든 무기 모양을 총 계열로, 없으면 병과 대표 무기로 그린다 */
   gun?: GunId;
   /** 의무병 야전 지휘 오라 반경 (활동 중이고 능력이 있으면 > 0, 분대 설계 12.10) */
@@ -280,6 +288,8 @@ export interface BodyFrame {
   weaponBack: number;
   /** 무기를 아래로 내린 양 (wu) */
   weaponDrop: number;
+  /** 장전 동작 (있으면 총과 탄창을 soldier/reloadMotion.ts 가 그린다) */
+  reload?: ReloadMotion;
 }
 
 export function bodyFrameOf(s: SoldierDrawState, kneel: boolean, walkRate: number | null, time: number): BodyFrame {
@@ -315,27 +325,17 @@ export function bodyFrameOf(s: SoldierDrawState, kneel: boolean, walkRate: numbe
     return f;
   }
   if (s.reload !== null && s.reload !== undefined) {
-    const kind = weaponKindOf(s);
-    const r = s.reload;
-    switch (kind) {
-      case 'rifle': // 탄창 교체: 총구를 들고 허리 → 총
-        f.col = FIELD_FRAMES.reload[r < 0.45 ? 0 : 1];
-        f.weaponTilt = 0.5;
-        break;
-      case 'shotgun': // 한 발씩: 손이 허리와 총을 오간다
-        f.col = FIELD_FRAMES.reload[Math.floor(r * 8) % 2];
-        f.weaponTilt = 0.25;
-        break;
-      case 'sniper': // 노리쇠: 총은 수평, 손은 가슴
-        f.col = FIELD_FRAMES.reload[r < 0.3 || r > 0.8 ? 1 : 0];
-        break;
-      case 'mg': // 탄통 교체: 총을 내려 뚜껑을 연다
-        f.col = FIELD_FRAMES.reload[r < 0.5 ? 0 : 1];
-        f.weaponTilt = -0.35;
-        f.weaponDrop = PX;
-        break;
-    }
-    if (kneel) f.col = FIELD_FRAMES.reload[f.col === FIELD_FRAMES.reload[0] ? 0 : 1];
+    const shells = s.perShell ?? weaponKindOf(s) === 'shotgun';
+    const step = s.reloadStep ?? (shells ? (s.reload * (s.magazine ?? 6)) % 1 : s.reload);
+    const m = reloadMotion(weaponKindOf(s), s.tier, shells, step);
+    f.reload = m;
+    f.col = FIELD_FRAMES.reload[m.frame];
+    f.weaponTilt = m.tiltStep * (Math.PI / 8);
+    return f;
+  }
+  if (act?.kind === 'pump' && !s.firing) {
+    f.col = FIELD_FRAMES.reload[1];
+    f.weaponBack = pumpBack(act.k) * PX;
     return f;
   }
   if (kneel) {
@@ -386,6 +386,15 @@ function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s:
   const weapon = !body.hideWeapon ? bank?.set?.weapons[weaponKindOf(s)][s.tier] : undefined;
   // 위를 겨누면 무기가 몸 뒤로 간다
   const weaponBehind = aimY < -0.35;
+  // 장전: 총을 몸 옆으로 들어 탄창이 보이게 한다. 등을 보이던 대원도 옆으로 선다
+  if (body.reload && weapon) {
+    const side = faceX >= 0 ? 1 : -1;
+    const row = Math.abs(faceY) > Math.abs(faceX) && faceY > 0 ? FIELD_ROWS.down : side > 0 ? FIELD_ROWS.right : FIELD_ROWS.left;
+    if (sheet) drawCell(ctx, sheet, body.col, row, s.x, s.y, s.radius / sheet.baseRadius);
+    else drawFallbackSoldier(ctx, s, false);
+    drawReload(ctx, { kind: weaponKindOf(s), tier: s.tier, perShell: s.perShell ?? false, motion: body.reload, weapon, x: s.x, y: s.y, radius: s.radius, side, kneel: !!adj?.kneel });
+    return;
+  }
   // 무기 스프라이트는 이미 CARTOON.weaponScale 로 크게 구워져 있다
   const wScale = s.radius / WEAPON_SPRITE.baseRadius;
   const kneelDrop = body.col === FIELD_FRAMES.kneel || body.col === FIELD_FRAMES.heal[0] || body.col === FIELD_FRAMES.heal[1] ? PX * 2 : 0;
@@ -398,12 +407,12 @@ function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s:
     drawFallbackSoldier(ctx, adj ? { ...s, faceX, faceY } : s, false);
   }
   if (weapon && !weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), wx, wy, wScale);
-  drawActProps(ctx, s, body, faceX, time, scale);
+  drawActProps(ctx, s, faceX, time, scale);
   if (s.firing && !body.hideWeapon) drawMuzzle(ctx, { ...s, x: wx, y: wy - 2 }, angle, time);
 }
 
-/** 동작 소품: 장전 탄창·탄띠, 투척 수류탄, 치료 십자 반짝임 (모두 픽셀 몇 칸) */
-function drawActProps(ctx: CanvasRenderingContext2D, s: SoldierDrawState, body: BodyFrame, faceX: number, time: number, scale: number): void {
+/** 동작 소품: 투척 수류탄, 치료 십자 반짝임 (모두 픽셀 몇 칸) */
+function drawActProps(ctx: CanvasRenderingContext2D, s: SoldierDrawState, faceX: number, time: number, scale: number): void {
   const side = faceX >= 0 ? 1 : -1;
   const p = PX * Math.max(1, Math.round(scale));
   if (s.act?.kind === 'throw' && s.act.k < 0.5) {
@@ -423,28 +432,6 @@ function drawActProps(ctx: CanvasRenderingContext2D, s: SoldierDrawState, body: 
     ctx.fillStyle = AURA_COLOR;
     ctx.fillRect(x - p * 1.5, y - p / 2, p * 3, p);
     ctx.fillRect(x - p / 2, y - p * 1.5, p, p * 3);
-  }
-  if (s.reload !== null && s.reload !== undefined && body.col === FIELD_FRAMES.reload[0]) {
-    // 허리에서 꺼낸 탄창(소총·저격)·탄 한 발(산탄)·탄띠(기관총)
-    const kind = weaponKindOf(s);
-    const x = snap(s.x - side * p * 3);
-    const y = snap(s.y + p * 3);
-    ctx.fillStyle = '#000000';
-    if (kind === 'mg') {
-      ctx.fillRect(x - p * 2.5, y - p / 2, p * 5, p * 2);
-      ctx.fillStyle = '#d9b44a';
-      for (let i = -2; i < 2; i++) ctx.fillRect(x + i * p + p / 4, y, p / 2, p);
-    } else if (kind === 'shotgun') {
-      ctx.fillRect(x - p, y - p, p * 2, p * 3);
-      ctx.fillStyle = '#d8333d';
-      ctx.fillRect(x - p / 2, y - p / 2, p, p * 1.5);
-      ctx.fillStyle = '#d9b44a';
-      ctx.fillRect(x - p / 2, y + p, p, p / 2);
-    } else {
-      ctx.fillRect(x - p, y - p * 1.5, p * 2, p * 4);
-      ctx.fillStyle = '#3a4048';
-      ctx.fillRect(x - p / 2, y - p, p, p * 3);
-    }
   }
 }
 
@@ -469,7 +456,7 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
       if (!s.carrying) {
         drawAmmo(ctx, s);
         drawSpin(ctx, s);
-        drawReload(ctx, s);
+        drawAmmoWarning(ctx, s, time);
       }
       if (s.leader) {
         // 금색 갈매기 표식 (분대장)
@@ -514,32 +501,22 @@ function drawDogTag(ctx: CanvasRenderingContext2D, cx: number, cy: number): void
   ctx.fillRect(x - PX, y + PX * 2, PX * 2, PX);
 }
 
-/** 탄창: HP 막대 바로 아래. 탄창이 작으면(≤8) 탄 칸, 크면 막대. 30% 아래는 주황, 장전 중은 진행만큼 차오름 */
+/** 탄약 칸이 차지하는 높이 (테두리 포함) */
+const PIP_H = PX * 2;
+
+/** 탄약 칸: HP 막대 바로 아래. 분대 카드와 같은 칸 수·색 (ammoPips.ts). 장전 중에는 파란 칸이 차오르고, 비면 빨간 테두리 */
 function drawAmmo(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
-  if (s.magazine === undefined || s.ammo === undefined || s.magazine <= 0) return;
-  const f = SOLDIER_FX;
-  const w = f.hpBarW;
-  const x = snap(s.x - w / 2);
-  const y = snap(s.y + s.radius + 6) + f.hpBarH + PX;
-  const reloading = s.reload !== null && s.reload !== undefined;
-  // 한 발씩 장전은 실제 탄 수가 차오르고, 통째 장전은 진행률을 막대로 보여 준다
-  const ratio = reloading && !s.perShell ? s.reload! : s.ammo / s.magazine;
-  const low = !reloading && ratio < 0.3;
-  const color = reloading ? '#7fd4ff' : low ? '#ffb547' : '#e4ebe6';
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(x - PX / 2, y - PX / 2, w + PX, PX * 2);
-  if (s.magazine <= 8) {
-    const cell = w / s.magazine;
-    const filled = reloading && !s.perShell ? Math.floor(s.reload! * s.magazine) : s.ammo;
-    for (let i = 0; i < s.magazine; i++) {
-      ctx.fillStyle = i < filled ? color : '#2a2f33';
-      ctx.fillRect(snap(x + i * cell), y, Math.max(PX, snap(cell) - PX), PX);
-    }
-  } else {
-    ctx.fillStyle = '#2a2f33';
-    ctx.fillRect(x, y, w, PX);
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, snap(w * Math.max(0, Math.min(1, ratio))), PX);
+  if (!s.pips) return;
+  const state = s.ammoState ?? 'ok';
+  const w = pipWidth(s.pips) * PX;
+  const total = s.pips * w + (s.pips - 1) * PX;
+  const x = snap(s.x - total / 2);
+  const y = snap(s.y + s.radius + 6) + SOLDIER_FX.hpBarH + PX;
+  ctx.fillStyle = state === 'empty' ? AMMO_COLORS.empty : '#000000';
+  ctx.fillRect(x - PX / 2, y - PX / 2, total + PX, PIP_H + PX);
+  for (let i = 0; i < s.pips; i++) {
+    ctx.fillStyle = i < (s.filled ?? 0) ? AMMO_COLORS[state] : state === 'empty' ? '#4a1820' : PIP_OFF;
+    ctx.fillRect(x + i * (w + PX), y, w, PIP_H);
   }
 }
 
@@ -557,7 +534,7 @@ function drawSpin(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   const f = SOLDIER_FX;
   const w = f.hpBarW;
   const x = snap(s.x - w / 2);
-  const y = snap(s.y + s.radius + 6) + f.hpBarH + PX * 3;
+  const y = snap(s.y + s.radius + 6) + f.hpBarH + PX * 4;
   const n = 6;
   const cell = w / n;
   const on = Math.ceil(Math.min(1, spin) * n);
@@ -570,25 +547,32 @@ function drawSpin(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   }
 }
 
-/** 장전 중: 머리 위 원형 진행(픽셀 칸 12개) */
-function drawReload(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
-  if (s.reload === null || s.reload === undefined) return;
-  const n = 12;
-  // 머리 오른쪽 위 (분대장 표식과 겹치지 않게)
-  const cx = s.x + s.radius + 6;
-  const cy = s.y - s.radius - 2;
-  const r = 6;
-  const on = Math.floor(s.reload * n);
-  for (let i = 0; i < n; i++) {
-    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-    const px = snap(cx + Math.cos(a) * r);
-    const py = snap(cy + Math.sin(a) * r);
+/** 탄 경고: 머리 오른쪽 위 작은 기호. 부족 = 주황 느낌표, 비었음 = 빨간 가위표(깜박임), 대기 = 순번을 기다리는 점 셋 */
+function drawAmmoWarning(ctx: CanvasRenderingContext2D, s: SoldierDrawState, time: number): void {
+  const state = s.ammoState;
+  if (state !== 'low' && state !== 'empty' && state !== 'queued') return;
+  const x = snap(s.x + s.radius + 4);
+  const y = snap(s.y - s.radius - 8);
+  if (state === 'queued') {
     ctx.fillStyle = '#000000';
-    ctx.fillRect(px - PX, py - PX, PX * 2, PX * 2);
-    ctx.fillStyle = i < on ? '#7fd4ff' : '#2a3a42';
-    ctx.fillRect(px - PX / 2, py - PX / 2, PX, PX);
+    ctx.fillRect(x - PX, y + PX * 2, PX * 7, PX * 3);
+    ctx.fillStyle = AMMO_COLORS.reloading;
+    for (let i = 0; i < 3; i++) ctx.fillRect(x + i * PX * 2, y + PX * 3, PX, PX);
+    return;
   }
-  // 장전 외침 말풍선은 무기별 문구·반복 제한이 있는 tactical/reloadShout.ts 가 그린다 (분대 설계 12.2)
+  if (state === 'empty' && !reducedMotion() && Math.floor(time * 5) % 2 === 1) return;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(x - PX, y - PX, PX * 7, PX * 7);
+  ctx.fillStyle = AMMO_COLORS[state];
+  if (state === 'low') {
+    ctx.fillRect(x + PX * 2, y, PX, PX * 3);
+    ctx.fillRect(x + PX * 2, y + PX * 4, PX, PX);
+  } else {
+    for (let i = 0; i < 5; i++) {
+      ctx.fillRect(x + i * PX, y + i * PX, PX, PX);
+      ctx.fillRect(x + (4 - i) * PX, y + i * PX, PX, PX);
+    }
+  }
 }
 
 /**

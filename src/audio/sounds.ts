@@ -1,6 +1,7 @@
 // 효과음·UI음 정의. 모두 코드 합성이며 OfflineAudioContext 로 한 번 구워 버퍼로 재생한다.
 // 원작 효과음을 흉내 내지 않는다: 일반적인 합성 기법(잡음 폭발, 주파수 미끄러짐, 종소리 배음)만 쓴다.
 // 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
+import { BELT_FEED, RELOAD_CUES as CUE } from '../content/reloadCues';
 import type { VoicePolicy } from './limiter';
 import { bell, noise, noiseBuffer, saturator, tone } from './synth';
 import { BLAST_DUR, GUN_SHAPE, blast, gunShot, hitSound, killBig, killElite, killSmall, vp, type BlastSize, type GunClass, type HitMaterial, type Tier } from './impact';
@@ -1155,31 +1156,31 @@ export const SOUNDS = {
   /** 탄창 교체: 빼기 → 끼우기 → 노리쇠. 1.6초 장전에 맞춤 */
   reload_mag: {
     bus: 'sfx',
-    dur: 1.6,
+    dur: CUE.mag.dur,
     gain: 0.45,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: 0.15, dur: 0.04, gain: 0.3, filter: 'bandpass', f: 2600, q: 3 }); // 멈치 누름
-      noise(c, out, { t: 0.22, dur: 0.12, gain: 0.15, filter: 'bandpass', f: 1200, f2: 700, q: 2 }); // 탄창 빠짐
-      noise(c, out, { t: 0.95, dur: 0.05, gain: 0.4, filter: 'bandpass', f: 1800, q: 3 }); // 끼움
-      tone(c, out, { f: 220, t: 0.95, dur: 0.06, gain: 0.25 });
-      noise(c, out, { t: 1.32, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 3200, q: 3 }); // 노리쇠 당김
-      noise(c, out, { t: 1.42, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2200, q: 3 }); // 노리쇠 전진
+      noise(c, out, { t: CUE.mag.release, dur: 0.04, gain: 0.3, filter: 'bandpass', f: 2600, q: 3 }); // 멈치 누름
+      noise(c, out, { t: CUE.mag.out, dur: 0.12, gain: 0.15, filter: 'bandpass', f: 1200, f2: 700, q: 2 }); // 탄창 빠짐
+      noise(c, out, { t: CUE.mag.in, dur: 0.05, gain: 0.4, filter: 'bandpass', f: 1800, q: 3 }); // 끼움
+      tone(c, out, { f: 220, t: CUE.mag.in, dur: 0.06, gain: 0.25 });
+      noise(c, out, { t: CUE.mag.rack, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 3200, q: 3 }); // 노리쇠 당김
+      noise(c, out, { t: CUE.mag.ready, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2200, q: 3 }); // 노리쇠 전진
     },
   },
   /** 저격총: 무거운 탄창 + 볼트 조작. 2.2초 */
   reload_sniper: {
     bus: 'sfx',
-    dur: 2.2,
+    dur: CUE.sniper.dur,
     gain: 0.45,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: 0.2, dur: 0.14, gain: 0.18, filter: 'bandpass', f: 1000, f2: 600, q: 2 });
-      noise(c, out, { t: 1.2, dur: 0.06, gain: 0.4, filter: 'bandpass', f: 1600, q: 3 });
-      tone(c, out, { f: 190, t: 1.2, dur: 0.07, gain: 0.25 });
-      noise(c, out, { t: 1.7, dur: 0.05, gain: 0.35, filter: 'bandpass', f: 2800, q: 4 }); // 볼트 올림·당김
+      noise(c, out, { t: CUE.sniper.out, dur: 0.14, gain: 0.18, filter: 'bandpass', f: 1000, f2: 600, q: 2 });
+      noise(c, out, { t: CUE.sniper.in, dur: 0.06, gain: 0.4, filter: 'bandpass', f: 1600, q: 3 });
+      tone(c, out, { f: 190, t: CUE.sniper.in, dur: 0.07, gain: 0.25 });
+      noise(c, out, { t: CUE.sniper.rack, dur: 0.05, gain: 0.35, filter: 'bandpass', f: 2800, q: 4 }); // 볼트 올림·당김
       noise(c, out, { t: 1.82, dur: 0.08, gain: 0.25, filter: 'bandpass', f: 2000, f2: 1400, q: 3 });
-      noise(c, out, { t: 1.98, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2400, q: 3 }); // 밀고 내림
+      noise(c, out, { t: CUE.sniper.ready, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2400, q: 3 }); // 밀고 내림
     },
   },
   /** 산탄 한 발 밀어 넣기 (탄마다 한 번) */
@@ -1233,30 +1234,30 @@ export const SOUNDS = {
   /** 기관총 탄띠: 덮개 열기 → 탄띠 걸기(찰랑) → 덮개 닫기 → 장전 손잡이. 3.5초 */
   reload_belt: {
     bus: 'sfx',
-    dur: 3.5,
+    dur: CUE.belt.dur,
     gain: 0.45,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: 0.2, dur: 0.06, gain: 0.35, filter: 'bandpass', f: 1400, q: 3 });
-      for (let i = 0; i < 9; i++) noise(c, out, { t: 0.9 + i * 0.09 + (i % 2) * 0.02, dur: 0.03, gain: 0.15, filter: 'bandpass', f: 3400, q: 4 });
-      noise(c, out, { t: 2.3, dur: 0.07, gain: 0.5, filter: 'bandpass', f: 1100, q: 3 }); // 덮개 닫힘
-      tone(c, out, { f: 160, t: 2.3, dur: 0.1, gain: 0.3 });
-      noise(c, out, { t: 2.95, dur: 0.12, gain: 0.3, filter: 'bandpass', f: 2200, f2: 1500, q: 3 });
-      noise(c, out, { t: 3.12, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2600, q: 3 });
+      noise(c, out, { t: CUE.belt.release, dur: 0.06, gain: 0.35, filter: 'bandpass', f: 1400, q: 3 });
+      for (let i = 0; i < 9; i++) noise(c, out, { t: BELT_FEED.from + i * 0.09 + (i % 2) * 0.02, dur: 0.03, gain: 0.15, filter: 'bandpass', f: 3400, q: 4 });
+      noise(c, out, { t: CUE.belt.in, dur: 0.07, gain: 0.5, filter: 'bandpass', f: 1100, q: 3 }); // 덮개 닫힘
+      tone(c, out, { f: 160, t: CUE.belt.in, dur: 0.1, gain: 0.3 });
+      noise(c, out, { t: CUE.belt.rack, dur: 0.12, gain: 0.3, filter: 'bandpass', f: 2200, f2: 1500, q: 3 });
+      noise(c, out, { t: CUE.belt.ready, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2600, q: 3 });
     },
   },
   /** 에너지 무기(레이저·펄스): 전지 배출 → 끼움 → 충전 상승음. 재생 배율로 장전 시간에 맞춘다 */
   reload_cell: {
     bus: 'sfx',
-    dur: 1.6,
+    dur: CUE.cell.dur,
     gain: 0.4,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: 0.15, dur: 0.18, gain: 0.2, filter: 'bandpass', f: 3000, f2: 900, q: 1.5 }); // 배출 쉭
-      tone(c, out, { f: 900, f2: 300, t: 0.15, dur: 0.18, gain: 0.08 });
-      noise(c, out, { t: 0.9, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 2000, q: 3 });
-      tone(c, out, { f: 300, f2: 1500, t: 1.0, dur: 0.45, gain: 0.12, attack: 0.05 }); // 충전
-      tone(c, out, { f: 1500, t: 1.45, dur: 0.1, gain: 0.12 });
+      noise(c, out, { t: CUE.cell.out, dur: 0.18, gain: 0.2, filter: 'bandpass', f: 3000, f2: 900, q: 1.5 }); // 배출 쉭
+      tone(c, out, { f: 900, f2: 300, t: CUE.cell.out, dur: 0.18, gain: 0.08 });
+      noise(c, out, { t: CUE.cell.in, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 2000, q: 3 });
+      tone(c, out, { f: 300, f2: 1500, t: CUE.cell.rack, dur: 0.45, gain: 0.12, attack: 0.05 }); // 충전
+      tone(c, out, { f: 1500, t: CUE.cell.ready, dur: 0.1, gain: 0.12 });
     },
   },
   /** 에너지 산탄총의 한 발 충전 */
