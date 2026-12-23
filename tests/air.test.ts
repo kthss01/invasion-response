@@ -1125,6 +1125,29 @@ describe('편대 (결정 56)', () => {
     expect(play(5)).not.toBe(play(6));
   });
 
+  it('편대장이 오래 멈춰 있으면 동료 화력이 떨어지고, 움직이면 바로 돌아온다', () => {
+    const s = air({ wing: 1, park: true });
+    const [lead, wing] = s.craft;
+    const full = damageMul(s, wing);
+    const own = damageMul(s, lead);
+    steps(s, AIR_WING.idleAfter - 0.5);
+    expect(damageMul(s, wing)).toBeCloseTo(full);
+    steps(s, 1);
+    expect(damageMul(s, wing)).toBeCloseTo(full * AIR_WING.idleFireMul);
+    expect(damageMul(s, lead)).toBeCloseTo(own);
+    setAirInput(s, 1, 0);
+    steps(s, 0.5);
+    expect(damageMul(s, wing)).toBeCloseTo(full);
+  });
+
+  it('최고 장비 3기라도 편대장이 멈춰 있으면 지휘함을 못 잡는다', () => {
+    const skills = { aim: 3, maneuver: 3, composure: 3 };
+    for (const seed of [1, 2]) {
+      const { report } = runBot({ ufoClass: 'command', seed, hullType: 'interceptor-adv', weaponPart: 'air-pulse', wing: [{}, {}], skills, reaction: 0.35, idle: true });
+      expect(report.outcome).not.toBe('shotDown');
+    }
+  }, 20_000);
+
   it('동료가 대신 이기지 않는다: 편대장이 멈춰 있으면 큰 모선을 못 잡는다', () => {
     const wins = (idle: boolean) => [1, 2, 3].filter((seed) => runBot({ ufoClass: 'transport', seed, weaponPart: 'air-laser', wing: [{}], reaction: 0.2, idle }).report.outcome === 'shotDown').length;
     expect(wins(false)).toBe(3);

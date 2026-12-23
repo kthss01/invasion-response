@@ -4,7 +4,7 @@ import { AIR_CONTROL, AIR_MISSILE_FLIGHT, AIR_MODULES, AIR_WEAPONS, AIR_WING, PI
 import { AIR_RUN } from '../content/airWaves';
 import { aimAssistActive } from './craft';
 import { damageBoss, damageEscort } from './combat';
-import { leadMoving, orderDamageMul } from './orders';
+import { leadMoving, orderDamageMul, wingFireMul } from './orders';
 import { nearestPart, partPos } from './parts';
 import type { AirShot, AirShotKind, AirState, Craft, EnemyMissile, Escort } from './state';
 
@@ -15,7 +15,7 @@ const near: Escort[] = [];
 /** 무장·미사일 피해 배율 (파일럿 조준 숙련 × 조준 보정기 × 동료 화력 × 개량 공방) */
 export function damageMul(state: AirState, c: Craft = state.craft[0]): number {
   const aim = aimAssistActive(state, c) ? (AIR_MODULES['mod-aim'].damageMul ?? 1) : 1;
-  const wing = c === state.craft[0] ? 1 : AIR_WING.fireMul;
+  const wing = c === state.craft[0] ? 1 : wingFireMul(state);
   return (1 + PS.aimDamage * c.skills.aim) * aim * wing * state.foundryDamageMul;
 }
 

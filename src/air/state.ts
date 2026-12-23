@@ -442,6 +442,8 @@ export interface AirState {
   wingSize: number;
   /** 편대 명령 */
   wingOrder: WingOrder;
+  /** 편대장이 멈춰 있던 시간(초). 움직이면 0 */
+  leadIdle: number;
   /** 대형 기준 방향 (편대장 기수를 천천히 따라간다) */
   formAngle: number;
   /** 편대장의 대형 미사일도 스스로 쏜다 (측정·비교용, 기본 false) */
@@ -601,6 +603,7 @@ export function createAirRun(launch: AirLaunch): AirState {
     },
     wingSize,
     wingOrder: 'escort',
+    leadIdle: 0,
     formAngle: -Math.PI / 2,
     autoHeavy: false,
     stageMul,

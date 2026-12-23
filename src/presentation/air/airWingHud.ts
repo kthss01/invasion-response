@@ -4,7 +4,7 @@ import { targetPoint } from '../../air/missiles';
 import { leadCover, leadMoving } from '../../air/orders';
 import { partPos } from '../../air/parts';
 import type { AirState, Craft } from '../../air/state';
-import { AIR_FLARE, WING_ORDERS, wingOrderEffect, type WingOrder } from '../../content/aircraft';
+import { AIR_FLARE, AIR_WING, WING_ORDERS, wingOrderEffect, type WingOrder } from '../../content/aircraft';
 import { AIR_RUN, ENEMY_MISSILE } from '../../content/airWaves';
 import type { AirArt } from './airSprites';
 
@@ -207,7 +207,7 @@ export function drawWingPanel(kit: HudKit, state: AirState, bottom: number): voi
   ctx.fillStyle = PANEL;
   ctx.fillRect(x, y, w - 3, 20);
   const cover = leadCover(state);
-  const effect = cover > 0 ? `막는 중: 편대장 피해 −${Math.round(cover * 100)}%` : leadMoving(state) ? wingOrderEffect(state.wingOrder) : '멈춰 있음 — 움직여야 명령 효과가 난다';
+  const effect = cover > 0 ? `막는 중: 편대장 피해 −${Math.round(cover * 100)}%` : leadMoving(state) ? wingOrderEffect(state.wingOrder) : state.leadIdle > AIR_WING.idleAfter ? '멈춰 있음 — 동료 화력과 명령 효과가 준다' : '움직여야 명령 효과가 난다';
   kit.label(effect, x + (w - 3) / 2, y + 14, cover > 0 ? GOOD : TEXT, 11, 'center', kit.uiFont);
   y += 24;
   for (const c of others) {

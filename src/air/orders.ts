@@ -8,6 +8,16 @@ export function leadMoving(state: AirState): boolean {
   return Math.hypot(lead.vx, lead.vy) >= AIR_WING.orderMinSpeed;
 }
 
+/** 편대장이 멈춰 있던 시간을 센다 (매 틱) */
+export function updateLeadIdle(state: AirState, dt: number): void {
+  state.leadIdle = leadMoving(state) ? 0 : state.leadIdle + dt;
+}
+
+/** 동료 기체의 화력 배율: 기본 60%, 편대장이 오래 멈춰 있으면 더 낮다 (동료가 대신 이기지 않게) */
+export function wingFireMul(state: AirState): number {
+  return AIR_WING.fireMul * (state.leadIdle > AIR_WING.idleAfter ? AIR_WING.idleFireMul : 1);
+}
+
 /** 명령에 따른 동료의 피해 배율. 편대장과 주인 없는 피해는 1 이다. 편대장이 멈춰 있으면 손해만 남는다 */
 export function orderDamageMul(state: AirState, owner: Craft | null, target: 'boss' | 'escort'): number {
   if (!owner || owner === state.craft[0]) return 1;

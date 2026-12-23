@@ -2,6 +2,7 @@
 // 동료는 AIR_WING.react 초마다만 판단을 바꾼다. 화력은 편대장의 60%라 플레이어의 움직임이 승패를 가른다.
 import { AIR_WING, WING_ORDER_FX, type WingOrder } from '../content/aircraft';
 import { dropFlare, rollCraft } from './craft';
+import { updateLeadIdle } from './orders';
 import type { AirState, Craft, Escort } from './state';
 import { avoidance } from './steer';
 
@@ -109,6 +110,7 @@ function decide(state: AirState, c: Craft, side: number): void {
 }
 
 export function updateWing(state: AirState, dt: number): void {
+  updateLeadIdle(state, dt);
   const lead = state.craft[0];
   // 대형 방향은 편대장 기수를 천천히 따라간다 (편대장이 휙휙 돌아도 동료가 끌려다니지 않게)
   const diff = Math.atan2(Math.sin(lead.heading - state.formAngle), Math.cos(lead.heading - state.formAngle));
