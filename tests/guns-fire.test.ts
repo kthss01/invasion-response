@@ -308,7 +308,7 @@ describe('표적 우선순위 (결정 39, 12.6)', () => {
 });
 
 describe('07 개정 2 능력', () => {
-  it('대구경 산탄·넓은 살포: 산탄 사격은 산탄 +2·원뿔 ×1.4, 슬러그 사격은 한 발 피해 +15%·관통 +1 (07 개정 3)', () => {
+  it('대구경 산탄·넓은 살포: 산탄 사격은 산탄 +4·원뿔 ×1.25, 슬러그 사격은 한 발 피해 +15%·관통 +1 (07 개정 3, 2026-12-23 조정)', () => {
     const abilities = ['assault_buckshot', 'assault_wide_spread'];
     const s = squadRun(quietBalance(), [
       armed({ classId: 'assault', abilities, id: 'a' }),
@@ -316,14 +316,14 @@ describe('07 개정 2 능력', () => {
       armed({ classId: 'assault', gun: 'autoShotgun', mode: 'single', abilities, id: 'c' }),
     ]);
     const [shot, slug, auto] = s.squad;
-    expect(shot.mods.pellets).toBe(2);
-    expect(shot.mods.coneMul).toBeCloseTo(1.4, 9);
+    expect(shot.mods.pellets).toBe(4); // 대구경 +2, 넓은 살포 +2
+    expect(shot.mods.coneMul).toBeCloseTo(1.25, 9);
     expect(shot.mods.damageMul).toBe(1);
     expect(slug.mods.pellets).toBe(0);
     expect(slug.mods.coneMul).toBe(1);
     expect(slug.mods.damageMul).toBeCloseTo(BALANCE.abilityFx.slugShot.buckshotDamageMul, 9);
     expect(slug.mods.pierce).toBe(BALANCE.abilityFx.slugShot.wideSpreadPierce);
-    expect(auto.mods.pellets).toBe(2); // 자동 산탄총 단발도 산탄이다
+    expect(auto.mods.pellets).toBe(4); // 자동 산탄총 단발도 산탄이다
   });
 
   it('전력 질주: 돌입 중 이동 +15% 추가 (합 +30%)', () => {

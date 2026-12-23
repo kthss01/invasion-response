@@ -173,6 +173,8 @@ export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): Sta
   if (mods.pierce) out.push({ label: '관통', from: String(g.pierce), to: String(g.pierce + mods.pierce) });
   if (mods.pellets && g.pellets > 1) out.push({ label: '산탄 알 수', from: String(g.pellets), to: String(g.pellets + mods.pellets) });
   if (mods.shots) out.push({ label: '한 번에 쏘는 발', from: '1', to: String(1 + mods.shots) });
+  if (mods.damageMul) out.push({ label: '한 발 피해', from: '×1', to: `×${mods.damageMul}` });
+  if (mods.coneMul && mods.coneMul !== 1 && g.pellets > 1) out.push({ label: '산탄 원뿔', from: '×1', to: `×${mods.coneMul}` });
   if (mods.healMul) out.push({ label: '회복량', from: '×1', to: `×${mods.healMul}` });
   if (mods.healIntervalMul) out.push({ label: '회복 주기', from: `${BALANCE.classKits.heal.interval}초`, to: `${num(BALANCE.classKits.heal.interval * mods.healIntervalMul)}초` });
   if (mods.rocketRadiusMul) out.push({ label: '로켓 폭발 반경', from: String(BALANCE.classKits.rocket.radius), to: String(Math.round(BALANCE.classKits.rocket.radius * mods.rocketRadiusMul)) });

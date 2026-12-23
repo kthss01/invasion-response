@@ -247,3 +247,24 @@ describe('abilitiesForLines (측정용 갈래 지정)', () => {
   });
 });
 
+
+describe('2026-12-23 수치 조정 (level-design 능력별 측정)', () => {
+  it('쌍발: 두 발이고 한 발 피해 ×0.6 (발사당 ×1.2)', () => {
+    const s = one('sniper', ['sniper_marksman', 'sniper_twin_shot'], still(noFire), {
+      loadout: { weaponTier: 'conventional', gun: 'sniperRifle', armor: 'armor_basic', items: [] },
+    });
+    const m = s.squad[0].mods;
+    expect(m.shots).toBe(1);
+    expect(m.damageMul).toBeCloseTo(0.6, 9);
+    expect((1 + m.shots) * m.damageMul).toBeCloseTo(1.2, 9);
+  });
+
+  it('넓은 살포: 원뿔을 넓힌 비율만큼 알도 늘어 알 밀도가 줄지 않는다', () => {
+    const s = one('assault', ['assault_close_quarters', 'assault_wide_spread'], still(noFire), {
+      loadout: { weaponTier: 'conventional', gun: 'pumpShotgun', armor: 'armor_basic', items: [] },
+    });
+    const m = s.squad[0].mods;
+    const base = BALANCE.squadWeapons.shotgun.pellets;
+    expect((base + m.pellets) / m.coneMul).toBeGreaterThanOrEqual(base - 1e-9);
+  });
+});

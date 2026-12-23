@@ -625,7 +625,9 @@ export const BALANCE = {
     assault_quick_recover: { invulnMul: 2 },
     assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
     assault_buckshot: { pellets: 2 }, // 산탄 사격만. 슬러그 사격은 한 발 피해 +15% (abilityFx.slugShot, squad.ts)
-    assault_wide_spread: { coneMul: 1.4 }, // 산탄 사격만. 슬러그 사격은 관통 +1
+    // 산탄 사격만. 슬러그 사격은 관통 +1. 원뿔을 넓힌 만큼 알도 늘려 한 적에게 맞는 양을 유지한다
+    // (2026-12-23 level-design 측정: 원뿔만 ×1.4면 승률 −20%p) [잠정]
+    assault_wide_spread: { coneMul: 1.25, pellets: 2 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
     heavy_extra_rocket: { rockets: 1 },
     heavy_ammo_belt: { magazineMul: 1.2, reloadMul: 0.65 }, // 기관총 탄창 +20%, 장전 −35% (07 개정)
@@ -636,7 +638,8 @@ export const BALANCE = {
     sniper_far_sight: { rangeMul: 1.2 },
     sniper_steady_hand: { aim: 10 }, // 이동 중 퍼짐 증가 없음 (weapons.ts aimSpread)
     sniper_priority: { eliteDamageMul: 1.5 },
-    sniper_twin_shot: { shots: 1 },
+    // 두 발 × 한 발 피해 ×0.6 = 발사당 ×1.2 (2026-12-23 level-design 측정: 피해 그대로 두 발이면 승률 +26%p로 저격 쏠림) [잠정]
+    sniper_twin_shot: { shots: 1, damageMul: 0.6 },
     support_field_care: { healMul: 1.5 },
     support_quick_care: { healIntervalMul: 0.75 },
   } as Record<string, Partial<SoldierMods>>,

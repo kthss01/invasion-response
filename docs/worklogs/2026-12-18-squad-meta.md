@@ -272,6 +272,16 @@
       - 단위 테스트 `tests/meta-retrain.test.ts` 5개.
       - E2E `e2e-skilltree`에 재훈련 5항목을 더했다: 미이수 안내, 훈련소 이수, 확인 단계, Esc, 확정 뒤 비움·비용 50·상병 칸 다시 고르기.
       - e2e-base(86)와 e2e-campaign이 통과했다.
+36. **측정용 갈래 지정과 약한 능력 조정 (2026-12-23)**:
+    - cebc664: `abilitiesForLines(classId, rank, pick)`를 만들었다. level-design 측정 도구가 시드 홀짝으로만 능력을 골라 능력별 비교가 안 되던 문제를 풀려는 것이다.
+    - level-design 능력별 측정(소령 6인, 승률 차이, ±4%p)을 반영했다.
+      - 넓은 살포(−20%p): `{ coneMul: 1.25, pellets: 2 }`로 바꿨다.
+      - 쌍발(+26%p): `{ shots: 1, damageMul: 0.6 }`으로 바꿨다.
+      - 스킬 트리 "바뀌는 수치"에 한 발 피해·산탄 원뿔 줄을 더했다.
+      - 테스트 2개를 더했고(ability-lines), guns-fire 기대값을 고쳤다.
+    - 남은 일:
+      - 같은 시드로 재측정(level-design 요청).
+      - 돌파 사격·예비 로켓이 짝보다 크게 앞서는 문제는 재측정 결과를 보고 판단한다.
 
 ## 미완료 / 후속
 
