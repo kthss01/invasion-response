@@ -3,6 +3,7 @@
 // combat-fx·battlefield-art 세션이 이 위에 덧그리거나 바꿀 수 있다(같은 상태 필드를 쓰면 된다).
 import { CIVILIAN_NAME } from '../content/campaignText';
 import type { Enemy, RunState } from '../simulation/state';
+import { drawMarkedBar, drawModel } from './missionArt/view';
 
 const MAGENTA = '#e05cff';
 const CIVILIAN = '#f2f2e6';
@@ -21,7 +22,7 @@ function hpBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, f
   ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, frac)), 4);
 }
 
-/** 바닥: 예고 구역, 구조물 기단, 기다리는 시민의 신호 고리 */
+/** 바닥: 예고 구역, 부서진 구조물 잔해, 기다리는 시민의 신호 고리 */
 export function drawChapterUnder(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   for (const h of state.hazards) {
     const k = 1 - Math.max(0, h.delayLeft) / Math.max(1e-6, h.delayMax);
@@ -52,12 +53,8 @@ export function drawChapterUnder(ctx: CanvasRenderingContext2D, state: RunState,
     }
   }
   if (o.kind === 'destroy') {
-    for (const e of o.structures) {
-      if (!e.alive) continue;
-      ring(ctx, e.x, e.y, e.radius + 10);
-      ctx.fillStyle = 'rgba(255,140,60,0.10)';
-      ctx.fill();
-    }
+    // 몸은 alienView 가 그린다(outpost_spire). 부서진 자리에는 꺾인 기둥과 식어 가는 핵을 남긴다
+    for (const e of o.structures) if (!e.alive) drawModel(ctx, 'spireWreck', e.x, e.y);
   }
 }
 
@@ -158,7 +155,7 @@ export function drawChapterOver(ctx: CanvasRenderingContext2D, state: RunState, 
     }
   }
   if (o.kind === 'destroy') {
-    for (const e of o.structures) if (e.alive) hpBar(ctx, e.x, e.y - e.radius - 14, 56, e.hp / e.maxHp, '#ff8c3c');
+    for (const e of o.structures) if (e.alive) drawMarkedBar(ctx, 'target', e.x, e.y - e.radius - 40, 56, e.hp / e.maxHp, '#ff8c3c');
   }
   drawNight(ctx, state);
   const b = state.boss;
