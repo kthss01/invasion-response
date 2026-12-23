@@ -1,4 +1,4 @@
-// 소품과 지형물 그림. 모두 코드로 그리는 납작한 픽셀 그림이며 판정이 없다.
+// 소품과 지형물 그림. 모두 코드로 그리는 납작한 픽셀 그림이며 판정은 solids 로 낸 자리만 쓴다.
 // 규칙: 유닛 스프라이트와 구별되게 검은 외곽선을 쓰지 않고, 그림자는 1~2px 로 짧게, 색은 어둡고 탁하게 둔다.
 import { hash3, mod, rand3, Rand, vnoise } from './noise';
 import { SKIP } from './pixelBuf';
@@ -433,7 +433,7 @@ export function barrier(x: number, y: number, ang: number, striped: boolean): Fe
 
 /** 모래주머니 반원 */
 export function sandbags(x: number, y: number, ang: number, r: number, span = 2.6): Feature {
-  return mk('sandbags', x, y, r + 6, 2, (b) => {
+  return { ...mk('sandbags', x, y, r + 6, 2, (b) => {
     const n = Math.round((r * span) / 8);
     for (let i = 0; i < n; i++) {
       const a = ang - span / 2 + (span * i) / Math.max(1, n - 1);
@@ -442,7 +442,14 @@ export function sandbags(x: number, y: number, ang: number, r: number, span = 2.
       const py = y + Math.sin(a) * r;
       b.stamp(px, py, a + Math.PI / 2, 4.4, 2.8, (u, v) => (Math.abs(u) > 3.6 && Math.abs(v) > 1.8 ? SKIP : v > 1.6 || Math.abs(u) > 3.7 ? PROP.sandDark : i & 1 ? PROP.sand : tint(PROP.sand, 0.88)));
     }
-  });
+  }), solids: () => {
+    // 반원을 곧은 토막 셋으로 근사한다
+    const w = (r * span) / 3;
+    return [-1, 0, 1].map((k) => {
+      const a = ang + (k * span) / 3;
+      return { kind: 'sandbag' as const, x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, w, h: 5.6, angle: a + Math.PI / 2 };
+    });
+  } };
 }
 
 /** 무너진 담: 끊긴 낮은 벽 줄과 옆에 떨어진 벽돌 */
@@ -494,7 +501,7 @@ export function shrub(x: number, y: number, r: number, seed: number, color = PRO
 
 /** 쓰러진 통나무 */
 export function log(x: number, y: number, ang: number, len: number, seed: number): Feature {
-  return mk('log', x, y, len / 2 + 6, 2, (b) => {
+  return { ...mk('log', x, y, len / 2 + 6, 2, (b) => {
     b.shade(x + 1, y + 3, ang, len / 2, 4, () => 0.62);
     b.stamp(x, y, ang, len / 2, 4, (u, v) => {
       const w = 4 - ((u + len / 2) / len) * 1.6;
@@ -505,7 +512,7 @@ export function log(x: number, y: number, ang: number, len: number, seed: number
     });
     const k = ang + (seed & 1 ? 0.9 : -0.9);
     b.line(x + Math.cos(ang) * len * 0.15, y + Math.sin(ang) * len * 0.15, x + Math.cos(ang) * len * 0.15 + Math.cos(k) * 13, y + Math.sin(ang) * len * 0.15 + Math.sin(k) * 13, PROP.woodDark);
-  });
+  }), solids: () => [{ kind: 'log', x, y, w: len, h: 7, angle: ang }] };
 }
 
 export function stump(x: number, y: number, r: number, seed: number): Feature {

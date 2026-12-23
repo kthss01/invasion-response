@@ -1,7 +1,7 @@
 // 전장 장소(결정 24·52): 미션·챕터·지역 → 장소 ID. 순수 함수이며 시뮬레이션과 게임 난수를 쓰지 않는다.
-// 장소는 바닥 그림만 정한다. 충돌·적 이동에는 영향이 없다.
-import { REGIONS } from '../../content/missions';
-import type { MissionOffer } from '../../squad/contract';
+// 장소는 바닥 그림과 낮은 엄폐물 자리를 정한다(simulation/cover.ts). 이동에는 영향이 없다.
+import { REGIONS } from '../content/missions';
+import type { MissionOffer } from '../squad/contract';
 import { hash3 } from './noise';
 
 export type PlaceId =

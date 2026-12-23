@@ -349,6 +349,7 @@ export class ForestScene extends OpenScene<ForestKind> {
 function rock(x: number, y: number, r: number, seed: number): Feature {
   return {
     kind: 'rock', x, y, r: r + 3, z: 2,
+    solids: () => [{ kind: 'rock', x, y, w: r * 1.7, h: r * 1.3, angle: 0 }],
     draw: (b) => {
       const inside = (u: number, v: number): number => Math.hypot(u, v * 1.3) / r + (vnoise(Math.atan2(v, u) * 1.8 + 10, 0.5, seed) - 0.5) * 0.5;
       b.shade(x + 1, y + 2, 0, r, r, (u, v) => (inside(u, v) < 0.92 ? 0.66 : 1));
@@ -557,6 +558,7 @@ export class FarmScene extends OpenScene<FarmKind> {
 function bale(x: number, y: number, r: number, ang: number, seed: number): Feature {
   return {
     kind: 'bale', x, y, r: r + 4, z: 2,
+    solids: () => [{ kind: 'bale', x, y, w: r * 2, h: r * 1.44, angle: ang }],
     draw: (b) => {
       b.shade(x + 1, y + 2, ang, r, r * 0.72, () => 0.64);
       b.stamp(x, y, ang, r, r * 0.72, (u, v) => (Math.abs(u) > r - 1 || Math.abs(v) > r * 0.72 - 1 ? 0x3f3825 : mod(Math.floor(v), 3) === 0 ? 0x4a422c : rand3(Math.floor(u), Math.floor(v), seed) > 0.8 ? 0x625738 : 0x564c32));

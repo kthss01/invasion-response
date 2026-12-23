@@ -1,12 +1,12 @@
 // 전장 바닥(src/presentation/terrain): 결정적 배치, 구획 경계 연속성, 배경 밝기 상한, 장소 선택.
 import { describe, expect, it } from 'vitest';
 import { REGIONS, STORY_MISSIONS } from '../src/content/missions';
-import { NoiseField, vnoise } from '../src/presentation/terrain/noise';
-import { LIGHT_CAP, PixelBuf } from '../src/presentation/terrain/pixelBuf';
-import { CHAPTER_PLACES, PLACE_IDS, placeForMission, SITE_PLACES } from '../src/presentation/terrain/places';
-import { createScene } from '../src/presentation/terrain/scenes';
-import { StreetScene } from '../src/presentation/terrain/streets';
-import { STREET_STYLES } from '../src/presentation/terrain/styles';
+import { NoiseField, vnoise } from '../src/terrain/noise';
+import { LIGHT_CAP, PixelBuf } from '../src/terrain/pixelBuf';
+import { CHAPTER_PLACES, PLACE_IDS, placeForMission, SITE_PLACES } from '../src/terrain/places';
+import { createScene } from '../src/terrain/scenes';
+import { StreetScene } from '../src/terrain/streets';
+import { STREET_STYLES } from '../src/terrain/styles';
 
 const paint = (scene: ReturnType<typeof createScene>, x: number, y: number, size = 64): Uint8ClampedArray => {
   const b = new PixelBuf(size);
@@ -101,7 +101,7 @@ describe('전장 바닥 배치', () => {
   it('담·건물 외곽·폐차 자리를 월드 단위로 꺼낼 수 있고, 같은 시드면 같다', () => {
     const at = (seed: number) => createScene('suburb', seed).obstacles(-2000, -2000, 2000, 2000);
     const list = at(42);
-    expect(new Set(list.map((o) => o.kind))).toEqual(new Set(['building', 'wall', 'vehicle', 'barrier']));
+    expect(new Set(list.map((o) => o.kind))).toEqual(new Set(['building', 'wall', 'vehicle', 'barrier', 'sandbag']));
     expect(at(42)).toEqual(list);
     expect(at(43)).not.toEqual(list);
     // 차는 길이 40~50px = 80~100 월드 단위, 벽 토막은 짧은 부스러기를 뺀다

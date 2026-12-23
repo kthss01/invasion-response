@@ -58,6 +58,7 @@ export function updateEnemyShots(state: RunState, dt: number): void {
     const steps = Math.max(1, Math.ceil(dist / Math.max(1, s.radius)));
     const sx = speed > 0 ? (s.vx / speed) * (dist / steps) : 0;
     const sy = speed > 0 ? (s.vy / speed) * (dist / steps) : 0;
+    s.leavingCover ??= state.cover?.at(s.x, s.y) ?? false;
     for (let i = 0; i < steps && s.alive; i++) {
       s.x += sx;
       s.y += sy;
@@ -69,6 +70,15 @@ export function updateEnemyShots(state: RunState, dt: number): void {
           s.alive = false;
           break;
         }
+      }
+      // 대원 판정이 먼저다: 엄폐물에 붙어 있어도 이미 닿은 탄은 맞는다
+      if (!s.alive || !state.cover) continue;
+      const inside = state.cover.at(s.x, s.y);
+      if (!inside) s.leavingCover = false;
+      else if (!s.leavingCover) {
+        s.alive = false;
+        state.stats.coverBlocked += 1;
+        state.events.push({ type: 'coverHit', x: s.x, y: s.y });
       }
     }
     s.travelLeft -= dist;

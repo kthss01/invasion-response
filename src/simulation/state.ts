@@ -1,4 +1,5 @@
 // 런(한 판) 상태 정의. 시뮬레이션은 이 상태만 변경하며 DOM/Canvas 를 알지 못한다.
+import { createCover, type CoverField } from './cover';
 import {
   BALANCE,
   type Balance,
@@ -366,6 +367,8 @@ export interface EnemyShot {
   alive: boolean;
   /** 쏜 쪽 (표시 색 구분용). 없으면 외계인 */
   source?: 'rival';
+  /** 엄폐물 안에서 쏜 탄: 처음 빠져나올 때까지는 막히지 않는다. 첫 이동 때 정한다 */
+  leavingCover?: boolean;
 }
 
 /** 현장 전리품 (결정 27). key: 재료 키(sample, alloy, core, fragment, rare) 또는 specimen:<적 ID> */
@@ -450,6 +453,8 @@ export type GameEvent =
   | { type: 'radio'; text: string }
   | { type: 'enemyAim'; x: number; y: number }
   | { type: 'enemyShot'; x: number; y: number }
+  /** 적 탄이 낮은 엄폐물에 막힘 (결정 62) */
+  | { type: 'coverHit'; x: number; y: number }
   | { type: 'debrisCollected'; x: number; y: number; remaining: number }
   | { type: 'extractionOpen'; x: number; y: number }
   | { type: 'eliteSpawned'; x: number; y: number }
@@ -542,6 +547,8 @@ export interface RunState {
   enemies: Enemy[];
   projectiles: Projectile[];
   enemyShots: EnemyShot[];
+  /** 낮은 엄폐물 (결정 62). null 이면 엄폐물 없이 싸운다 (비교 측정·규칙 테스트) */
+  cover: CoverField | null;
   gems: XpGem[];
   weaponLevels: Record<WeaponId, number>; // 0 = 미보유
   weaponTimers: Record<WeaponId, number>; // 다음 발동까지 남은 시간
@@ -593,6 +600,7 @@ export interface RunState {
     peakEnemies: number;
     spawnSkipped: number;
     enemyShotsSkipped: number; // 적 탄 상한으로 건너뛴 발사 수
+    coverBlocked: number; // 낮은 엄폐물이 막은 적 탄 수
   };
 }
 
@@ -655,6 +663,7 @@ export function createRunState(
     enemies: [],
     projectiles: [],
     enemyShots: [],
+    cover: createCover(run.mission, seed),
     gems: [],
     weaponLevels: { projectile: 0, orbit: 0, pulse: 0 },
     weaponTimers: { projectile: 0, orbit: 0, pulse: 0 },
@@ -684,7 +693,7 @@ export function createRunState(
     events: [],
     nextId: 1,
     hash: new SpatialHash<Enemy>(64),
-    stats: { damageTaken: 0, peakEnemies: 0, spawnSkipped: 0, enemyShotsSkipped: 0 },
+    stats: { damageTaken: 0, peakEnemies: 0, spawnSkipped: 0, enemyShotsSkipped: 0, coverBlocked: 0 },
   };
   // '분대 화기' 단계(weaponLevels.projectile)는 1부터 시작한다. 실제 발사는 대원별 병과 무기가 한다.
   state.weaponLevels[p.startWeapon] = 1;

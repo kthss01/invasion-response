@@ -4,11 +4,11 @@
 import { PIXEL } from '../../content/visuals';
 import type { RunState } from '../../simulation/state';
 import { visualSettings } from '../visualSettings';
-import { mod, rand3 } from './noise';
-import { PixelBuf } from './pixelBuf';
-import { placeForMission, type PlaceId } from './places';
-import type { Glow, Scene } from './scene';
-import { createScene } from './scenes';
+import { mod, rand3 } from '../../terrain/noise';
+import { PixelBuf } from '../../terrain/pixelBuf';
+import { placeForMission, type PlaceId } from '../../terrain/places';
+import type { Glow, Scene } from '../../terrain/scene';
+import { createScene } from '../../terrain/scenes';
 
 /** 구획 한 변 (아트 픽셀). 128px = 256 월드 단위 = 64KB */
 export const CHUNK = 128;

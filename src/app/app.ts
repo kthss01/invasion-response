@@ -11,7 +11,7 @@ import { BALANCE } from '../content/balance';
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters';
 import { CampaignUi } from '../presentation/campaignUi';
 import { Renderer } from '../presentation/renderer';
-import { placeForMission } from '../presentation/terrain/places';
+import { placeForMission } from '../terrain/places';
 import { Ui } from '../presentation/ui';
 import { chooseUpgrade } from '../simulation/progression';
 import { setMoveInput, step } from '../simulation/simulation';

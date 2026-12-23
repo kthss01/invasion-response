@@ -142,6 +142,10 @@ export class CombatFx {
           kit.ring(ev.x, ev.y, 60, 0.35, '127, 212, 255', 7);
           kit.burst(ev.x, ev.y, { n: 14, colors: ['#7fd4ff', '#ffffff'], speed: [90, 230], life: [0.25, 0.5], size: [4, 2], important: true });
           break;
+        case 'coverHit': // 적 탄이 폐차·방호벽에 막힘: 탄 색 불티와 먼지
+          if (!kit.visible(ev.x, ev.y, 0)) break;
+          kit.burst(ev.x, ev.y, { n: 5, colors: ['#a6ff4d', '#b8b2a2', '#8d8878'], speed: [50, 150], life: [0.15, 0.3], size: [3, 2] });
+          break;
         case 'eliteSummon':
           kit.ring(ev.x, ev.y, 90, 0.45, '224, 112, 255', 6);
           break;

@@ -14,6 +14,7 @@ const HZ = 60;
 
 function setup(x: number, y = 0): { s: RunState; e: Enemy } {
   const s = quietRun(noFire); // 자동 공격이 개체를 처치하지 않도록
+  s.cover = null; // 엄폐물은 tests/cover.test.ts 에서 따로 본다
   s.squad[0].hp = s.squad[0].maxHp = 1e9;
   const e = createRangedEnemy(s, 'spitter', x, y);
   e.ranged!.timer = 0;
