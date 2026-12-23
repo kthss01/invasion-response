@@ -6,6 +6,11 @@ import type { RivalBranch } from './rival';
 export type CovertMode = 'extract' | 'defend' | 'base';
 
 export const COVERT = {
+  /**
+   * 외계 무리 비율 (평소 = 1, 테스트 모드에서 따로 고르면 그 값). 지키기와 본부는 자리를 지키며 쏘아야 하는데,
+   * 0.4 이면 무리를 피하느라 서서 쏘지 못해 중화기병만의 분대가 이기지 못했다
+   */
+  crowd: { extract: 0.4, defend: 0.2, base: 0.2 },
   /** 요원: 보통 대원과 같은 규칙으로 움직이고 쓰러진다. 소음 권총 대신 위력을 낮춘 카빈을 든다 */
   agent: { damageMul: 0.6, hideDist: 800, hideSec: 90, joinRadius: 110 },
   /** 자료 빼내기: 요원이 반경 안에 모두 sec 초 있으면 끝난다. 업힌 채로는 절반 속도. 계획의 6초·가까운 거리는 봇이 55초 만에 끝내 늘렸다 */
@@ -19,7 +24,8 @@ export const COVERT = {
     hallDist: 850,
     alertRadius: 520,
     room: ['leader', 'agent', 'shield', 'medic', 'agent'] as readonly RivalBranch[],
-    guard: ['agent', 'shield', 'gunner', 'medic'] as readonly RivalBranch[],
+    // 정예 둘. 넷(방패수·응급수 포함)이면 수석까지 다섯을 한꺼번에 상대해 화력이 고른 분대만 이겼다
+    guard: ['agent', 'gunner'] as readonly RivalBranch[],
   },
 } as const;
 
@@ -36,7 +42,7 @@ export const COVERT_AGENT_RESULT: Record<CovertAgentStatus, string> = {
   unknown: '작전 중단',
 };
 
-/** 응답회 신호기가 부르는 외계 무리. 실제 속도는 rivalCrowdMul(기본 40%)이 줄인다 */
+/** 응답회 신호기가 부르는 외계 무리. 실제 속도는 rivalCrowdMul(COVERT.crowd)이 줄인다 */
 const SCHEDULE: ChapterDef['spawn'] = {
   schedule: [
     { from: 0, to: 20, rate: 1.4, weights: { chaser: 1 } },

@@ -103,7 +103,7 @@ describe('비밀 작전: 공통', () => {
       run(s, 5);
       expect(s.objective.kind === 'covert' && s.objective.mode).toBe(mode);
       expect(objectiveLine(s).text).toContain('목표');
-      expect(rivalCrowdMul(s)).toBeCloseTo(0.4);
+      expect(rivalCrowdMul(s)).toBeCloseTo(COVERT.crowd[mode]);
     }
   });
   it('상황 카드로도 같은 작전과 응답회 설정이 시작된다', () => {
@@ -371,7 +371,7 @@ describe('본부 습격', () => {
     })).toBe(true);
     expect(shots).toBeGreaterThan(0);
     run(s, 0.1);
-    expect(rivalCrowdMul(s)).toBeCloseTo(0.4 * RIVAL.chief.crowdMul);
+    expect(rivalCrowdMul(s)).toBeCloseTo(COVERT.crowd.base * RIVAL.chief.crowdMul);
     const hp = chief.hp;
     damageEnemy(s, chief, 100);
     expect(hp - chief.hp).toBe(Math.round(100 * RIVAL.chief.channelDamageMul));

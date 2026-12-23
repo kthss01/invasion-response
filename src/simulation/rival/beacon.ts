@@ -1,4 +1,5 @@
 // 유인 신호기와 외계 무리 (계획 12 의 3.2). 켜진 신호기만큼 무리가 그 방향에서 온다. 신호기가 없는 런은 비율만 줄인다.
+import { COVERT } from '../../content/covertMissions';
 import { RIVAL } from '../../content/rival';
 import { createEnemy } from '../enemies';
 import type { RunState } from '../state';
@@ -22,13 +23,11 @@ export function rivalActive(state: RunState): boolean {
   return state.sandbox?.rivalCrowd !== undefined || state.objective.kind === 'covert';
 }
 
-/** 비밀 작전에서 비율을 따로 고르지 않았을 때의 외계 무리 [잠정] */
-const COVERT_CROWD = 0.4;
-
 /** 일반 적 생성 속도 배율. 응답회가 없는 런은 1 */
 export function rivalCrowdMul(state: RunState): number {
   if (!rivalActive(state)) return 1;
-  const base = state.sandbox?.rivalCrowd ?? COVERT_CROWD;
+  const o = state.objective;
+  const base = state.sandbox?.rivalCrowd ?? (o.kind === 'covert' ? COVERT.crowd[o.mode] : 1);
   const run = state.rival;
   if (!run) return base;
   if (run.hackLeft > 0) return 0;
