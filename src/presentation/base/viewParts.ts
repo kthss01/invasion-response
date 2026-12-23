@@ -56,6 +56,11 @@ export interface BaseCallbacks {
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;
+  /** 기갑병 개조 시작(1단계 능력)·취소, 슈트와 기관포 올리기 (vm.mech 가 있을 때) */
+  onMechConvert?(soldierId: string, pick: string): void;
+  onMechCancel?(soldierId: string): void;
+  onBuildSuit?(soldierId: string, pick?: string): void;
+  onUpgradeCannon?(soldierId: string): void;
   /** 사격 방식·표적 우선순위 (없으면 읽기 전용) */
   onFireMode?(soldierId: string, mode: FireMode): void;
   onTargetPriority?(soldierId: string, priority: TargetPriority): void;

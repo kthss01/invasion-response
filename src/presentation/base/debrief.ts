@@ -1,6 +1,7 @@
 // 디브리핑(작전 보고) 화면: 런 결과(MissionReport)와 작전 전·후 명단을 묶어 대원별 이번 작전 기록을 보여준다.
 // 처치 수, 명중률(명중 / 사격), 쓰러진 횟수, 받은 피해, 복귀·부상·전사, 진급(계급 상승·병과 배정).
 // buildDebrief 는 순수 함수(테스트 대상), renderDebrief 는 "보기 → DOM" 순수 렌더, DebriefScreen 은 표시·키 입력만 맡는다.
+import { MECH_NAME } from '../../content/mech';
 import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
 import { audio } from '../../audio';
 import { CLASS_NAMES, MISSION_KIND_NAMES, RANK_NAMES, itemName } from '../../content/content';
@@ -45,6 +46,8 @@ export interface DebriefSoldierView {
   /** 명중률 0~1, 사격이 없으면 null */
   accuracy: number | null;
   downedCount: number;
+  /** 기갑병이면 슈트를 지켰는가 (잃었으면 false). 기갑병이 아니면 없다 */
+  suitKept?: boolean;
   damageTaken: number;
   /** 이번 작전으로 얻은 경험치 (작전 후 명단이 있을 때) */
   xpGained: number | null;
@@ -120,6 +123,7 @@ export function buildDebrief(
       shotsHit: r.shotsHit,
       accuracy: r.shotsFired > 0 ? r.shotsHit / r.shotsFired : null,
       downedCount: r.downedCount,
+      ...(b.enhance?.mech ? { suitKept: !r.suitLost } : {}),
       damageTaken: r.damageTaken,
       xpGained: a ? Math.max(0, a.xp - b.xp) : null,
       promotedTo: promoted,
@@ -198,7 +202,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   const names = el('div');
   names.append(
     el('strong', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
-    el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`),
+    el('span', 'term-label', `${s.suitKept === undefined ? CLASS_NAMES[s.classId] : MECH_NAME} · ${RANK_NAMES[s.rank]}`),
   );
   const badges = el('div', 'debrief-badges');
   badges.append(classBadge(s.classId), rankBadge(s.rank));
@@ -227,6 +231,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   } else if (s.outcome === 'kia') {
     promo.append(el('span', 'term-label', '추모 명단에 기록됨'));
   }
+  if (s.suitKept === false && s.outcome !== 'kia') promo.append(el('span', 'chip debrief-wounded', '슈트를 잃었다 — 정비소에서 다시 만든다'));
   // 고를 능력이 남은 대원은 귀환 결과에서 바로 스킬 트리로 간다 (결정 54)
   if (s.abilityChoiceReady && onSkillTree) promo.append(button('능력 고르기 — 스킬 트리', () => onSkillTree(s.id), 'ui-btn debrief-skilltree'));
   row.append(promo);

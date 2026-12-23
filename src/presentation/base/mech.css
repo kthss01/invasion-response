@@ -1,0 +1,66 @@
+/* 기갑병 개조 칸(병영)과 기갑 작업대(정비소) — 강화 병사 09 4절 */
+.mech-panel,
+.mech-bench,
+.mech-unit,
+.mech-work {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mech-panel p {
+  margin: 0;
+}
+
+.mech-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.mech-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font-size: 14px;
+}
+
+.mech-option span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mech-option.picked {
+  outline: 2px solid var(--goal);
+  background: rgba(255, 209, 102, 0.1);
+}
+
+.mech-losses {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.mech-confirm,
+.mech-unit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mech-confirm > span {
+  flex: 1 1 100%;
+  font-size: 13px;
+}
+
+.mech-works {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.mech-work > button {
+  align-self: flex-start;
+}

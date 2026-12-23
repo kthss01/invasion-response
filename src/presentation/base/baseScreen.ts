@@ -47,6 +47,8 @@ export interface BaseActions {
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
+  /** 기갑병 (09 4절, 메타 convertToMech·cancelEnhance·buildSuit·upgradeCannon). 없으면 개조 칸을 그리지 않는다 */
+  mech?: { convert(soldierId: string, pick: string): void; cancel(soldierId: string): void; suit(soldierId: string, pick?: string): void; cannon(soldierId: string): void };
   /** 사격 방식·표적 우선순위 (결정 38·39, 메타 setFireMode·setTargetPriority). 없으면 읽기 전용으로 보인다 */
   fireMode?(soldierId: string, mode: FireMode): void;
   targetPriority?(soldierId: string, priority: TargetPriority): void;
@@ -322,6 +324,10 @@ export class BaseScreen {
       hangarPanel: () => this.hangarPanel(),
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
+      onMechConvert: a.mech ? (id, pick) => a.mech?.convert(id, pick) : undefined,
+      onMechCancel: a.mech ? (id) => a.mech?.cancel(id) : undefined,
+      onBuildSuit: a.mech ? (id, pick) => a.mech?.suit(id, pick) : undefined,
+      onUpgradeCannon: a.mech ? (id) => a.mech?.cannon(id) : undefined,
       onOrderSatellite: a.orderSatellites ? (q) => a.orderSatellites?.(q) : undefined,
       onFulfillRequest: a.fulfillRequest ? (id) => a.fulfillRequest?.(id) : undefined,
       onTraining: a.training ? (id) => a.training?.(id) : undefined,

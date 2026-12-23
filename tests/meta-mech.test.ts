@@ -1,9 +1,11 @@
 // 기갑병의 기지 규칙 (강화 병사 09 4절): 개조 조건과 잃는 것, 슈트·기관포 올리기, 슈트를 잃은 뒤, 저장 왕복
 import { describe, expect, it } from 'vitest';
-import { MECH_CONVERT, MECH_SEATS, MECH_SUIT_COST } from '../src/content/mech';
+import { TIER_UNLOCK } from '../src/content/guns';
+import { MECH_CANNON_COST, MECH_CONVERT, MECH_SEATS, MECH_SUIT_COST } from '../src/content/mech';
 import { findResearch, RESEARCH } from '../src/content/research';
 import { buildSuit, canDeploy, chooseMission, convertToMech, equip, mechConvertInfo, mechWorkshop, newCampaign, parseSave, passDays, serializeSave, squadSeats, toDeployed, upgradeCannon } from '../src/meta';
 import type { CampaignState } from '../src/meta';
+import { mechBayView } from '../src/presentation/base/mechView';
 import { err, ok, withFacilities } from './meta-helpers';
 
 /** 기갑 연구실과 재료가 있고, 첫 대원이 조준경을 낀 상병 돌격병인 캠페인 */
@@ -109,7 +111,26 @@ describe('정비소의 기갑 작업', () => {
   it('수송기 자리는 MECH_SEATS 를 따르고, 조건 연구가 실제로 있다', () => {
     const c = converted();
     expect(squadSeats(c.roster.slice(0, 3))).toBe(2 + MECH_SEATS);
+    expect([MECH_CANNON_COST.laser.unlock, MECH_CANNON_COST.pulse.unlock]).toEqual([TIER_UNLOCK.laser, TIER_UNLOCK.pulse]);
     expect(findResearch('analysis:mech-frame')!.unlocks).toContain('facility:mech-lab');
     for (const k of ['craft:armor_alloy', 'craft:armor_top', 'craft:weapon_laser', 'craft:weapon_pulse']) expect(RESEARCH.some((r) => (r.unlocks as readonly string[]).includes(k)), k).toBe(true);
+  });
+});
+
+describe('기갑 화면 데이터 (mechView)', () => {
+  it('개조 칸은 잃는 것과 막힌 이유를, 작업대는 다음 단계와 모자란 연구를 알려 준다', () => {
+    const c = lab();
+    const cand = mechBayView(c).candidates[id(c)];
+    expect(cand.block).toBeNull();
+    expect(cand.losses).toHaveLength(4); // 병과 능력, 장비, 유전자, 감응
+    expect(cand.options.map((o) => o.id)).toEqual(['mech_charge_punch', 'mech_flamer']);
+    expect(mechBayView({ ...c, stores: { gel: 5 } }).candidates[id(c)].block).toBe('재료 부족: 공생 겔 20');
+    const m = converted();
+    const u = mechBayView(m).units[0];
+    expect(u).toMatchObject({ suit: 1, cannon: '재래식 회전식 기관포', nextCannon: { name: '레이저 회전식 기관포' } });
+    expect(u.nextSuit!.block).toMatch(/^연구 필요: /);
+    rec(m).suit = 0;
+    expect(mechBayView(m).units[0]).toMatchObject({ suitName: '슈트 없음', nextSuit: { rebuild: true, block: null } });
+    expect(mechBayView(newCampaign(11)).open).toBe(false); // 연구 전에는 화면에 나오지 않는다
   });
 });

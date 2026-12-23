@@ -2,9 +2,10 @@
 // 출격할 수 없는 대원(부상 등)은 이유와 함께 막힌 채 보인다. 이미 다른 칸에 있는 대원을 고르면 서로 자리를 바꾼다(기존 규칙 그대로).
 // 키보드: 방향키·Home·End 로 초상 사이를 옮기고 Enter 로 고른다. Esc 는 닫기. 상태는 바꾸지 않고 콜백으로만 알린다.
 import './squadPicker.css';
-import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
+import { RANK_NAMES } from '../../content/content';
 import type { SoldierRecord } from '../../squad/contract';
 import { isDeployable } from './model';
+import { jobName, suitMissing } from './mechView';
 import { button, classBadge, el, rankBadge, rosterSubject, type BaseRenderOptions } from './viewParts';
 
 export interface SquadPickerChoice {
@@ -19,6 +20,7 @@ function blockText(s: SoldierRecord): string | null {
   if (isDeployable(s)) return null;
   if (s.status === 'wounded') return `부상 — ${s.woundMissions}작전 쉼`;
   if (s.status === 'enhancing') return '강화 작업 중';
+  if (suitMissing(s)) return '슈트 없음 — 정비소에서 다시 만든다';
   return '출격 불가';
 }
 
@@ -68,7 +70,7 @@ export class SquadPicker {
       const name = el('span', 'sp-name');
       name.append(classBadge(s.classId), el('strong', undefined, s.name), rankBadge(s.rank));
       const state = block ?? (s.id === current ? '지금 이 칸' : other >= 0 ? `${other + 1}번 칸과 교체` : '대기');
-      b.append(name, el('span', 'sp-sub', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`), el('span', 'sp-sub ui-num', `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`), el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
+      b.append(name, el('span', 'sp-sub', `${jobName(s)} · ${RANK_NAMES[s.rank]}`), el('span', 'sp-sub ui-num', `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`), el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
       grid.append(b);
     }
     const empty = button('', () => this.choose(null), `sp-soldier sp-empty${current === null ? ' current' : ''}`);

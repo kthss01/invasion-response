@@ -4,6 +4,7 @@ import { itemName } from '../../content/content';
 import type { FoundryView } from '../../meta/foundry';
 import { costChip, costChips, costTable, facilityHead, fold, groupHead, guideCard, meter, needList, picture, shortKeys, sourceList } from './facilityParts';
 import { canAfford, craftAtMax, foundryShortageText, gearAvailable, researchName, satelliteOrderBlocks, type BaseUiState, type BaseViewModel, type CouncilRequestRow, type CraftGroup, type CraftView, type EngTab, type SatelliteOrderView } from './model';
+import { renderMechBench } from './mechPanel';
 import { type BaseCallbacks, button, el } from './viewParts';
 
 const GROUP_NAMES: Record<CraftGroup, string> = { artifact: '스토리 제작품', weapon: '무기', armor: '방어구', item: '소형 장비' };
@@ -12,6 +13,7 @@ const GROUP_ORDER: readonly CraftGroup[] = ['artifact', 'armor', 'item', 'weapon
 /** 처음 들어온 사람을 위한 한 줄 (결정 68) */
 const BENCH_GUIDE: Record<EngTab, string> = {
   craft: '왼쪽에서 장비를 고르고 오른쪽에서 확인한 뒤 만든다. 만든 장비는 출격 준비에서 대원에게 끼운다. 대원이 전사하면 낀 장비도 잃는다.',
+  mech: '기갑병의 슈트와 회전식 기관포를 만든다. 슈트를 한 단계 올릴 때마다 능력을 하나 고른다. 만들면 바로 입는다.',
   foundry: '이미 쓰는 장비의 성능을 한꺼번에 올린다. 시작해 두면 시간이 흐르며 끝나고, 모든 대원에게 적용된다.',
   supply: '협약 나라가 부탁한 물건을 보내 보상을 받고, 지역을 지켜볼 위성을 주문한다.',
 };
@@ -43,6 +45,7 @@ export function renderEngineering(vm: BaseViewModel, ui: BaseUiState, cb: BaseCa
   const requests = vm.councilRequests?.length ?? 0;
   const tabs: { id: EngTab; name: string; note: string; show: boolean }[] = [
     { id: 'craft', name: '제작', note: `${ready}종 가능`, show: true },
+    { id: 'mech', name: '기갑', note: `기갑병 ${vm.mech?.units.length ?? 0}명`, show: vm.mech?.open ?? false },
     { id: 'foundry', name: '개량 공방', note: working > 0 ? `${working}건 진행` : `${canStart}건 가능`, show: vm.foundry !== undefined },
     { id: 'supply', name: '납품과 위성', note: requests > 0 ? `요청 ${requests}건` : '요청 없음', show: vm.councilRequests !== undefined || vm.satellites !== undefined },
   ];
@@ -63,6 +66,7 @@ export function renderEngineering(vm: BaseViewModel, ui: BaseUiState, cb: BaseCa
   sec.append(head, bar);
 
   if (tab === 'foundry' && vm.foundry) sec.append(renderFoundry(vm, vm.foundry, ui, cb, hasFoundry));
+  else if (tab === 'mech') sec.append(renderMechBench(vm, cb));
   else if (tab === 'supply') {
     const split = el('div', 'fac-split even');
     if (vm.councilRequests) split.append(renderCouncilRequests(vm.councilRequests, cb));

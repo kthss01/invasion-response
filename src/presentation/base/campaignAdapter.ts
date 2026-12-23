@@ -10,6 +10,8 @@ import { RESEARCH, RESEARCH_QUEUE_MAX, SQUAD_SIZE_UPGRADES, findResearch } from 
 import type { FacilityId } from '../../content/facilities';
 import type { WeaponKind } from '../../content/visuals';
 import { findFoundryProject } from '../../content/foundry';
+import { MECH_CONVERT, MECH_SUIT_NAMES } from '../../content/mech';
+import { mechBayView } from './mechView';
 import { facilityDef } from '../../content/facilities';
 import type { BaseEvent } from '../../meta/facilities';
 import {
@@ -17,8 +19,12 @@ import {
   META_ERROR_TEXT,
   buildContext,
   buildFacility,
+  buildSuit,
   cancelBaseJob,
+  cancelEnhance,
   cancelFoundry,
+  convertToMech,
+  upgradeCannon,
   chooseAbility,
   chooseMission,
   craft,
@@ -508,6 +514,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     hangar: { interceptors: c.interceptors.length, pilots: c.pilots.length },
     hangarCampaign: c,
     foundry: listFoundry(c),
+    mech: mechBayView(c),
     engineers: totalEngineers(c),
     weaponStats: weaponStats(),
   };
@@ -705,6 +712,20 @@ export const campaignActions = {
   foundryCancel(c: CampaignState, id: string): AdapterResult {
     return fromMeta(cancelFoundry(c, id));
   },
+  /** 기갑병 개조 시작 (09 4절). 확인 두 번은 화면(mechPanel.ts)이 한다 */
+  mechConvert(c: CampaignState, soldierId: string, pick: string): AdapterResult {
+    return fromMeta(convertToMech(c, soldierId, pick), [`기갑병 개조 시작 — ${MECH_CONVERT.days}일 뒤 완료`]);
+  },
+  mechCancel(c: CampaignState, soldierId: string): AdapterResult {
+    return fromMeta(cancelEnhance(c, soldierId), ['기갑병 개조 취소 — 재료 절반을 돌려받았다']);
+  },
+  mechSuit(c: CampaignState, soldierId: string, pick?: string): AdapterResult {
+    const r = buildSuit(c, soldierId, pick);
+    return fromMeta(r, r.ok ? [`${MECH_SUIT_NAMES[r.suit]} 완성`] : []);
+  },
+  mechCannon(c: CampaignState, soldierId: string): AdapterResult {
+    return fromMeta(upgradeCannon(c, soldierId), ['회전식 기관포를 올렸다']);
+  },
   /** 위성 제작 주문: 기술자 5+, 한 기당 자금 100, 12일 (04 3.4) */
   orderSatellites(c: CampaignState, quantity: number): AdapterResult<{ orderId: number }> {
     return fromMeta(orderSatellites(c, quantity), [`위성 ${quantity}기 제작 주문 — ${SATELLITE.buildDays}일 뒤 완성`]);
@@ -813,5 +834,11 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
     foundryStart: (id) => run(campaignActions.foundryStart(c(), id)),
     orderSatellites: (q) => run(campaignActions.orderSatellites(c(), q)),
     foundryCancel: (id) => run(campaignActions.foundryCancel(c(), id)),
+    mech: {
+      convert: (id, pick) => run(campaignActions.mechConvert(c(), id, pick)),
+      cancel: (id) => run(campaignActions.mechCancel(c(), id)),
+      suit: (id, pick) => run(campaignActions.mechSuit(c(), id, pick)),
+      cannon: (id) => run(campaignActions.mechCannon(c(), id)),
+    },
   };
 }

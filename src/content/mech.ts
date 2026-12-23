@@ -3,7 +3,6 @@
 // 이름과 수치는 모두 [잠정]이며 원작 명칭을 쓰지 않는다. 규칙은 src/simulation/mech.ts 가 읽는다.
 import type { CombatClassId, AbilityDef } from './classes';
 import type { MechBuild, RankIndex, ResourceBag, UnlockId, WeaponTier } from '../squad/contract';
-import { TIER_UNLOCK } from './guns';
 
 /** 슈트 단계 */
 export type MechSuitTier = MechBuild['suit'];
@@ -83,10 +82,10 @@ export const MECH_SUIT_COST: Readonly<Record<MechSuitTier, { cost: ResourceBag; 
 /** 잃은 슈트를 같은 단계로 다시 만들 때의 재료 비율 (올림) */
 export const MECH_REBUILD_RATE = 0.5;
 
-/** 기관포를 그 단계로 올리는 재료. 해금은 병과 무기와 같다 */
+/** 기관포를 그 단계로 올리는 재료. 해금은 병과 무기(guns.ts TIER_UNLOCK)와 같다. balance.ts 가 이 파일을 읽어 guns.ts 를 가져오면 순환하므로 직접 적는다 */
 export const MECH_CANNON_COST: Readonly<Record<Exclude<WeaponTier, 'conventional'>, { cost: ResourceBag; unlock?: UnlockId }>> = {
-  laser: { cost: { sample: 25, alloy: 20 }, unlock: TIER_UNLOCK.laser },
-  pulse: { cost: { sample: 35, alloy: 30, core: 1 }, unlock: TIER_UNLOCK.pulse },
+  laser: { cost: { sample: 25, alloy: 20 }, unlock: 'craft:weapon_laser' },
+  pulse: { cost: { sample: 35, alloy: 30, core: 1 }, unlock: 'craft:weapon_pulse' },
 };
 
 interface SuitStats {

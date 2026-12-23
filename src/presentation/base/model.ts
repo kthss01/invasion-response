@@ -4,6 +4,7 @@
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
 import type { HubAlert } from './hubSummary';
 import type { MissionIntelView } from './missionIntel';
+import type { MechBayView } from './mechView';
 import type { WeaponKind } from '../../content/visuals';
 import type { FacilityId } from '../../content/facilities';
 import { findResearch } from '../../content/research';
@@ -298,6 +299,8 @@ export interface BaseViewModel {
   researchQueueMax?: number;
   /** 개량 공방 과제 목록 (squad-meta listFoundry, 05 5.2 순서). 없으면 정비소에 공방 칸을 그리지 않는다 */
   foundry?: FoundryView[];
+  /** 기갑병 개조와 기갑 작업대 (mechView.ts). 없거나 open 이 false 면 그리지 않는다 */
+  mech?: MechBayView;
   /** 보유 기술자 총수 (totalEngineers) */
   engineers?: number;
   /** 기지 복귀 알림 (예: "개량 완료: 정밀 회수 기법", "연구 완료: …"). 지휘실 위에 띄운다 */
@@ -404,8 +407,8 @@ export interface BaseUiState {
   openFolds?: readonly string[];
 }
 
-/** 정비소 작업대: 제작 · 개량 공방 · 납품과 위성 */
-export type EngTab = 'craft' | 'foundry' | 'supply';
+/** 정비소 작업대: 제작 · 기갑 · 개량 공방 · 납품과 위성 */
+export type EngTab = 'craft' | 'mech' | 'foundry' | 'supply';
 
 export const MATERIAL_ORDER: readonly MaterialId[] = ['sample', 'alloy', 'core'];
 
@@ -505,7 +508,7 @@ export function checkLaunch(vm: BaseViewModel, ui: BaseUiState): LaunchCheck {
   for (const id of chosen) {
     const s = byId.get(id);
     if (!s) problems.push('명단에 없는 대원이 있습니다');
-    else if (!isDeployable(s)) problems.push(`${s.name}: ${s.status === 'enhancing' ? '강화 작업 중' : '부상 회복 중'}`);
+    else if (!isDeployable(s)) problems.push(`${s.name}: ${s.status === 'enhancing' ? '강화 작업 중' : s.enhance?.mech?.suit === 0 ? '슈트 없음' : '부상 회복 중'}`);
     else if (!vm.unlockedTiers.includes(s.loadout.weaponTier)) problems.push(`${s.name}: 해금되지 않은 무기 단계`);
   }
   return { ok: problems.length === 0, problems };
