@@ -29,6 +29,11 @@ export interface SpawnSegment {
   to: number; // 초 (미포함)
   rate: number; // 초당 생성 수
   weights: Partial<Record<SpawnKind, number>>;
+  /**
+   * 한쪽에서 몰려오는 물결 (08 3절): 이 구간의 적이 나오는 부채꼴의 전체 각도(라디안). 생략하면 사방에서 나온다.
+   * 방향은 시드와 구간 시작 시각으로 정해지고 구간 안에서 바뀌지 않는다. 반대쪽이 비므로 물러날 곳이 생긴다.
+   */
+  arc?: number;
 }
 
 /** 원거리 사격 개체 수치. 접근 → (사거리 안에서 주기마다) 조준 예고(정지, 방향 고정) → 발사 */
@@ -271,26 +276,27 @@ export const BALANCE = {
     // 한 발 피해는 장전으로 잃는 시간만큼 올려, 장전 포함 시간당 화력이 장전 도입 전과 비슷하게 맞췄다 [잠정].
     // 돌격소총: 3점사 반복, 퍼짐 중간(±8°), 30발(점사 10회)·장전 1.6초 — 장전 포함 초당 약 18
     rifle: { cooldown: 1.0, burst: 3, burstInterval: 0.09, damage: 7, range: 400, speed: 680, radius: 4, spread: 0.14, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.6, reloadPerRound: false },
-    // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프, 6발·한 발씩 0.4초 — 근접 전탄 시 초당 약 35
-    shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 6, range: 240, speed: 560, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 6, reloadTime: 0.4, reloadPerRound: true },
+    // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프, 6발·한 발씩 0.4초 — 근접 전탄 시 초당 약 47.
+    // 08 7절: 사거리 240 → 300·한 알 6 → 8. 적이 닿기 전에 쏠 거리가 짧아 피해 비중이 가장 낮았다 [잠정]
+    shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 8, range: 300, speed: 620, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 6, reloadTime: 0.4, reloadPerRound: true },
     // 기관총 = 경기관총 (결정 35·44, 12.3·12.8 "멈춰 서서 쏟아붓는 제압 화기"; 이동형 대안).
     // 기본 초당 5발 × 예열(1초에 ×0.5 → ×1.6), 관통 1, 맞으면 0.6초 20% 감속, 사거리 480(소총 ×1.2), 탄 70·장전 2.5초,
     // 사격 중 이동 −15%, 걸으며 쏘면 연사 ×0.55·퍼짐 ×1.15, 멈춘 지 0.8초 뒤 거치(퍼짐 ×0.5·피해 ×1.2).
     // 장전 포함 초당(전탄, 관통 제외): 예열 전 약 8, 걸으며 약 15 (돌격소총 18 보다 약함), 서서 예열 약 25, 거치 약 30
     mg: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 4, range: 480, speed: 760, radius: 3, spread: 0.24, pellets: 1, cone: 0, pierce: 1, heatTime: 3, heatSpreadMul: 1.8, magazine: 70, reloadTime: 2.5, reloadPerRound: false, moveSpreadMul: 1.15, moveRateMul: 0.55, firingMoveMul: 0.85, spinUp: { time: 1, from: 0.5, to: 1.6 }, brace: { delay: 0.8, spreadMul: 0.5, damageMul: 1.2 }, hitSlow: { sec: 0.6, mul: 0.8 }, tracerEvery: 3 },
-    // 저격총 (결정 44, 12.9 "한 발에 하나, 줄 세우면 여럿"): 조준 사격 70 — 같은 단계 군중 적 한 발 처치(펄스 위협도 8 추적체 125까지),
-    // 관통 3(관통마다 피해 −15%), 치명 확률 = 조준 × 0.25/70 (조준 70이면 25%)·피해 ×2, 정예·지휘 개체·보스 ×1.3,
+    // 저격총 (결정 44, 12.9 "한 발에 하나, 줄 세우면 여럿"): 조준 사격 50 — 같은 단계 군중 적 한 발 처치(펄스 위협도 10 추적체까지; 08 4절로 군중 HP 가 낮아져 70 → 50),
+    // 관통 3(관통마다 피해 −30%), 치명 확률 = 조준 × 0.25/70 (조준 70이면 25%)·피해 ×2, 정예·지휘 개체·보스 ×1.6,
     // 사거리 640(소총 ×1.6), 반경 120 안 피해 −30%, 5발·장전 2.2초, 새 표적 0.3초 조준, 이동 중 퍼짐 ×1.4
-    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 70, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 3, heatTime: 0, heatSpreadMul: 1, magazine: 5, reloadTime: 2.2, reloadPerRound: false, aimTime: 0.3, moveSpreadMul: 1.4, pierceFalloff: 0.15, critPerAim: 0.25 / 70, critMul: 2, highValueDamageMul: 1.3, closePenalty: { radius: 120, damageMul: 0.7 } },
+    sniperRifle: { cooldown: 1.2, burst: 1, burstInterval: 0, damage: 50, range: 640, speed: 1100, radius: 4, spread: 0.035, pellets: 1, cone: 0, pierce: 3, heatTime: 0, heatSpreadMul: 1, magazine: 5, reloadTime: 2.2, reloadPerRound: false, aimTime: 0.3, moveSpreadMul: 1.4, pierceFalloff: 0.3, critPerAim: 0.25 / 70, critMul: 2, highValueDamageMul: 1.6, closePenalty: { radius: 120, damageMul: 0.7 } },
     // ── 계열 기본이 아닌 총 (결정 35, 12.3) [잠정]. 기본 총(돌격소총·펌프 산탄총·경기관총·저격총)은 위 계열 키를 쓴다 ──
     // 전투소총: 반자동, 한 발 피해 높음, 퍼짐 작음, 탄창 20 — 장전 포함 초당 약 18.5
     battleRifle: { cooldown: 0.72, burst: 1, burstInterval: 0, damage: 15, range: 440, speed: 760, radius: 4, spread: 0.07, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 20, reloadTime: 1.8, reloadPerRound: false, moveSpreadMul: 1.15 },
     // 카빈: 짧은 사거리, 빠른 연사, 장전 빠름, 이동 중 퍼짐 작음 — 초당 약 19.4
     carbine: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 4.6, range: 300, speed: 660, radius: 3, spread: 0.16, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.1, reloadPerRound: false, moveSpreadMul: 0.7 },
-    // 자동 산탄총: 연사 빠름, 산탄 5알, 탄창 8, 장전 2.6초(탄창식) — 근접 전탄 시 장전 포함 초당 약 39
-    autoShotgun: { cooldown: 0.32, burst: 1, burstInterval: 0, damage: 5, range: 220, speed: 560, radius: 3, spread: 0.2, pellets: 5, cone: 0.5, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 8, reloadTime: 2.6, reloadPerRound: false },
-    // 지정사수 소총: 반자동 연사, 피해 중간, 사거리 김, 관통 없음, 10발 — 초당 약 32
-    dmr: { cooldown: 0.45, burst: 1, burstInterval: 0, damage: 21, range: 700, speed: 1150, radius: 4, spread: 0.05, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 10, reloadTime: 2.0, reloadPerRound: false, moveSpreadMul: 1.25 },
+    // 자동 산탄총: 연사 빠름, 산탄 5알, 탄창 8, 장전 2.6초(탄창식) — 근접 전탄 시 장전 포함 초당 약 50
+    autoShotgun: { cooldown: 0.32, burst: 1, burstInterval: 0, damage: 6.5, range: 275, speed: 620, radius: 3, spread: 0.2, pellets: 5, cone: 0.5, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 8, reloadTime: 2.6, reloadPerRound: false },
+    // 지정사수 소총: 반자동 연사, 피해 중간, 사거리 김, 관통 없음, 10발 — 초당 약 25
+    dmr: { cooldown: 0.45, burst: 1, burstInterval: 0, damage: 16, range: 700, speed: 1150, radius: 4, spread: 0.05, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 10, reloadTime: 2.0, reloadPerRound: false, moveSpreadMul: 1.25 },
     // 중기관총 (12.7 중화기병 대표 무기, 12.8): 한 발 5, 탄 150, 장전 4.5초, 멈춘 지 0.5초 뒤 거치, 걸으며 쏘면 연사 ×0.45·퍼짐 ×1.6, 가열 큼.
     // 장전 포함 초당(전탄, 관통 제외): 걸으며 약 16, 서서 예열 약 32, 거치 약 39 (가장 강함)
     hmg: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 5, range: 480, speed: 760, radius: 3, spread: 0.28, pellets: 1, cone: 0, pierce: 1, heatTime: 3, heatSpreadMul: 2.2, magazine: 150, reloadTime: 4.5, reloadPerRound: false, moveSpreadMul: 1.6, moveRateMul: 0.45, firingMoveMul: 0.85, spinUp: { time: 1, from: 0.5, to: 1.6 }, brace: { delay: 0.5, spreadMul: 0.5, damageMul: 1.2 }, hitSlow: { sec: 0.6, mul: 0.8 }, tracerEvery: 3 },
@@ -383,56 +389,65 @@ export const BALANCE = {
    * 낮췄다(결정 26, 봇 측정은 작업 일지). 출격 인원·위협도·난이도는 그 위에 곱한다.
    */
   missionScale: {
-    baseRate: 0.5,
+    baseRate: 0.48,
     perExtraSoldier: 0.25,
-    perThreat: 0.04, // [잠정] 2026-12-19 봇 측정 (작업 일지 6.10~6.13). 생성 상한(maxActive)에 닿지 않게 낮게
-    difficultyHp: [1, 1.15, 1.3],
+    perThreat: 0.36, // [잠정] 08 4절: 위협도는 적 한 마리의 체력보다 적 수로 올린다
+    difficultyHp: [1, 1.05, 1.1],
     /**
      * 위협도 곡선 [잠정]: 보정에 쓰는 실효 위협도 = 위협도^threatCurve / threatRef^(threatCurve−1).
      * 1 이면 직선. 1 보다 크면 낮은 위협도(초반)는 완만하고 threatRef 에서 직선과 만난다.
      */
-    threatCurve: 1.5,
+    threatCurve: 1.3,
     threatRef: 8,
     /** 위협도 1당 일반 적 HP 배율 가산 [잠정] */
-    hpPerThreat: 1.4,
+    hpPerThreat: 0.3,
     /** 위협도 1당 모든 생성 구간에 더하는 초당 생성 수 [잠정]. 곱셈(perThreat)과 달리 짧은 작전 초반도 압박한다 */
     flatRatePerThreat: 0,
-    /** 포획 목표 HP 에 거는 위협도 HP 가산의 몫 (0~1) [잠정]. 제압 유지 5초 동안 군중이 몰리므로 일반 적보다 덜 올린다 */
-    objectiveHpShare: 0.4,
-    /** 보스 HP 에 거는 위협도 HP 가산의 몫 (0~1) [잠정]. 긴 생존 작전 끝의 보스가 위협도로 지나치게 단단해지지 않게 */
-    bossHpShare: 0.4,
+    /** 포획 목표 HP 에 거는 위협도 HP 가산의 몫 [잠정]. 한 마리뿐인 목표라 분대 화력이 오르는 만큼 크게 올린다 (08 4절) */
+    objectiveHpShare: 5,
+    /** 보스 HP 에 거는 위협도 HP 가산의 몫 [잠정]. 보스전이 어느 시기에나 20~40초가 되게 (08 4절) */
+    bossHpShare: 2,
     /**
-     * 미션 종류별 위협도 가중 [잠정]: 실효 위협도에 곱한다. 작전 길이·목표가 달라 같은 위협도에서 난이도가 벌어지는 것을 줄인다.
-     * 없는 종류는 1. 포획 3.36 → 4.3 (결정 44 저격총 정예 ×1.3·치명타로 포획 대상 제압이 빨라져 후반 65 → 98% 로 오른 만큼, 6.15)
+     * 미션 종류별 위협도 가중 [잠정]: 실효 위협도에 곱한다. 없는 종류는 1.
+     * 08 4절: 종류마다 배율이 크게 달라(소탕 0.9 · 포획 4.3) 같은 위협도의 적 체력이 5배까지 벌어졌다. 비우고 kindRate 로 맞춘다.
      */
-    kindThreat: { eliminate: 0.9, recover: 2.52, capture: 4.3 } as Partial<Record<MissionKind, number>>,
+    kindThreat: {} as Partial<Record<MissionKind, number>>,
+    /** 미션 종류별 생성률 배율 [잠정] (08 5절): 작전 길이·목표 차이를 적 체력이 아니라 적 수로 맞춘다. 없는 종류는 1 */
+    kindRate: { recover: 1.18, capture: 1.2, rescue: 1, destroy: 0.77 } as Partial<Record<MissionKind, number>>,
     /** 미션 종류별 위협도 곡선 [잠정]: 있으면 threatCurve 대신 쓴다 (분대 장비가 강해질수록 난이도가 다르게 오르는 작전 보정) */
-    kindCurve: { eliminate: 1.6, recover: 1.7, capture: 2.37 } as Partial<Record<MissionKind, number>>,
+    kindCurve: {} as Partial<Record<MissionKind, number>>,
     /** 총공세 구간 [잠정]: 위협도가 surgeFrom 을 넘으면 넘은 만큼 × surgePerThreat 를 곡선 값에 더한다 (위협도 10 "거의 불가") */
     surgeFrom: 8,
-    surgePerThreat: 0.5,
+    surgePerThreat: 2.5,
     /**
      * 기본 군중(군중 종류) HP 는 실효 위협도가 아니라 **위협도 그대로**에 건다 [잠정] (총괄 2026-12-19, 다 절충):
      * 같은 단계 무기로 후반에도 10발 안팎(최대 15발)에 쓰러지게 한다. 단단함은 중장갑·정예·지휘 개체가 맡는다.
      */
     crowdKinds: ['chaser', 'runner'] as SpawnKind[],
-    crowdHpPerThreat: 0.5,
+    crowdHpPerThreat: 0.2,
     /** 동시 상한: 기본 maxActive + 위협도 × capPerThreat, 최대 capMax [잠정] (렌더·시뮬레이션 비용 측정은 작업 일지 6.13) */
     capPerThreat: 10,
     capMax: 350,
     /** 중장갑(brute)·원거리 적 생성 가중 × (1 + heavyWeightPerThreat × 실효 위협도) [잠정] */
     heavyKinds: ['brute', 'spitter'] as SpawnKind[],
-    heavyWeightPerThreat: 0.05,
+    heavyWeightPerThreat: 0.15,
     /** 생성 방향: 분대 이동 방향 앞쪽 부채꼴(±forwardCone 라디안)에서 나올 확률 = 실효 위협도 × forwardPerThreat (최대 forwardMax) [잠정] */
     forwardPerThreat: 0.02,
     forwardMax: 0.5,
     forwardCone: 1,
+    /**
+     * 처치 전리품 확률을 1/(1 + lootPerThreat × 실효 위협도)로 나눈다 [잠정] (08 4절). 적 수가 위협도로 크게 늘어도
+     * 작전 한 번의 전리품 기대량을 결정 53 이전과 비슷하게 지킨다. 확정 전리품(보스·지휘 개체)은 그대로다
+     */
+    lootPerThreat: 0.25,
     /** 위협도 1당 적 피해(접촉·탄) 배율 가산 [잠정] */
-    damagePerThreat: 0.12,
+    damagePerThreat: 0.2,
     /** 위협도 1당 정예 변형 확률 가산 [잠정] */
-    elitePerThreat: 0.04,
+    elitePerThreat: 0.05,
+    /** 정예 변형이 나오기 시작하는 실효 위협도 [잠정] (08 4절): 첫 작전에서는 일반 적만 배운다 */
+    eliteFromThreat: 1,
     /** 정예 변형 확률 상한 [잠정] */
-    eliteMax: 0.35,
+    eliteMax: 0.3,
   },
   /** 정예 변형 (적 설계 03 2.8) [잠정]: 어떤 일반 적에도 붙는 수식어. 같은 ID, 표시만 variant 'elite' */
   /** 정예 변형 (03 2.8) [잠정]: 전리품은 확률 ×dropChanceMul(최대 1), 수량 ×dropAmountMul */
@@ -457,7 +472,7 @@ export const BALANCE = {
     /** 번식 모체 (챕터 4): 제자리에서 spawnInterval 초마다 번식체(runner) spawnCount 마리를 낳는다 */
     brood_mother: { hpMul: 1.2, contactMul: 1, radius: 34, spawnInterval: 5, spawnCount: 2 },
     /** 중보행 포대 (챕터 5): 느리게 다가오며 volleyInterval 초마다 대원 자리에 포격 예고 → telegraph 초 뒤 폭발 */
-    walker: { hpMul: 2.4, contactMul: 1.25, radius: 36, speed: 32, volleyInterval: 4, volleyCount: 3, telegraph: 1.5, blastRadius: 70, blastDamage: 22, scatter: 60 },
+    walker: { hpMul: 1.8, contactMul: 1.25, radius: 36, speed: 32, volleyInterval: 4, volleyCount: 3, telegraph: 1.5, blastRadius: 70, blastDamage: 22, scatter: 60 },
     /**
      * 둥지 통제체 (챕터 6): linkInterval 초마다 연결체 linkPairs 쌍을 불러 자신에게 연결한다. 연결이 하나라도 있으면 받는 피해 ×linkedDamageMul.
      * pulseInterval 초마다 자기 둘레 pulseRadius 안에 정신 파동 예고 → pulseTelegraph 초 뒤 피해
@@ -469,10 +484,10 @@ export const BALANCE = {
      * 근원체 (챕터 7 2부, 최종): 주재체가 쓰러지고 stageDelay 초 뒤 나온다. ringInterval 초마다 ringShots 발 방사 탄.
      * HP 2/3 아래: 포격(walker 수치) 추가, 1/3 아래: 연결체 호위(nest_controller 수치)와 방사 간격 ×0.7
      */
-    origin: { hpMul: 4.5, contactMul: 1.25, radius: 40, speed: 40, stageDelay: 4, ringInterval: 3, ringShots: 12, shotSpeed: 230, shotDamage: 12, shotRadius: 7, shotRange: 700, phases: [0.66, 0.33] as number[] },
+    origin: { hpMul: 6, contactMul: 1.25, radius: 40, speed: 40, stageDelay: 4, ringInterval: 3, ringShots: 12, shotSpeed: 230, shotDamage: 12, shotRadius: 7, shotRange: 700, phases: [0.66, 0.33] as number[] },
   },
   /** 거점 구조물 (챕터 5 파괴 목표, 03 4.1) [잠정]: 움직이지 않고 spawnInterval 초마다 spawnCount 마리를 내보낸다. HP 는 미션 HP 배율을 따른다 */
-  structure: { hp: 900, radius: 30, spawnInterval: 6, spawnCount: 3 },
+  structure: { hp: 320, radius: 30, spawnInterval: 10, spawnCount: 3 },
   /**
    * 추락지 회수 작전의 비행체 등급별 승무원 (전략층 04 4.11) [잠정]. 추락으로 승무원이 줄고 생존자는 다친 상태라
    * 생성률·HP 가 등급 기준보다 낮다. 소형 정찰선 < … < 전투함 < 지휘함 순으로 적 수·정예 비율·지휘 개체가 는다.
@@ -616,7 +631,7 @@ export const BALANCE = {
     support_quick_care: { healIntervalMul: 0.75 },
   } as Record<string, Partial<SoldierMods>>,
   boss: {
-    hp: 900, // 런 안 카드 폐지(결정 26) 후 신병 4명 기준으로 1200 → 900 [잠정]
+    hp: 700, // 신병 4명 기준. 900 → 700: 위협도 가산을 크게 거는 대신 기본값을 낮췄다 (08 4절) [잠정]
     speed: 65,
     contactDamage: 20,
     radius: 40, // [보충]
@@ -648,13 +663,21 @@ export const BALANCE = {
     /** 분대 이동 방향 앞쪽에서 생성할 확률 (위협도가 정한다. 0 이면 난수를 더 굴리지 않는다) */
     forwardBias: 0,
     forwardCone: 1,
+    // 챕터 1·소탕 작전 (08 3절): 도입 → 물결 → 숨 고르기를 되풀이하며 오르고, 새 적은 혼자 먼저 나온다 [잠정]
     schedule: [
-      { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
-      { from: 60, to: 120, rate: 2, weights: { chaser: 3, runner: 1 } },
-      { from: 120, to: 180, rate: 3, weights: { chaser: 3, runner: 2, brute: 1 } },
-      { from: 180, to: 240, rate: 4, weights: { chaser: 3, runner: 2, brute: 1.5 } },
-      { from: 240, to: 300, rate: 5, weights: { chaser: 3, runner: 2, brute: 2 } },
-      { from: 300, to: 360, rate: 2, weights: { chaser: 3, runner: 2, brute: 2 } }, // 보스전 군중 3 → 2 [잠정]
+      { from: 0, to: 30, rate: 0.8, weights: { chaser: 1 } },
+      { from: 30, to: 60, rate: 1.3, weights: { chaser: 1 } },
+      { from: 60, to: 72, rate: 1, arc: 1.2, weights: { runner: 1 } }, // 새 적: 추진 척후체만 한쪽에서
+      { from: 72, to: 88, rate: 2.2, arc: 1.6, weights: { chaser: 3, runner: 1.5 } },
+      { from: 88, to: 108, rate: 0.7, weights: { chaser: 1 } }, // 숨 고르기
+      { from: 108, to: 120, rate: 0.4, arc: 0.8, weights: { brute: 1 } }, // 새 적: 갑주 돌격체만
+      { from: 120, to: 150, rate: 2, weights: { chaser: 3, runner: 1, brute: 0.4 } },
+      { from: 150, to: 175, rate: 3.2, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.4 } }, // 첫 절정
+      { from: 175, to: 195, rate: 0.8, weights: { chaser: 1 } }, // 숨 고르기
+      { from: 195, to: 240, rate: 2.3, weights: { chaser: 3, runner: 2, brute: 0.8 } },
+      { from: 240, to: 270, rate: 3.5, arc: 2.4, weights: { chaser: 3, runner: 2, brute: 1 } }, // 두 번째 절정
+      { from: 270, to: 300, rate: 1, weights: { chaser: 3, runner: 1 } }, // 보스 전 숨 고르기
+      { from: 300, to: 360, rate: 1.4, weights: { chaser: 3, runner: 2, brute: 0.6 } }, // 보스전
     ] as SpawnSegment[],
   },
   weapons: {

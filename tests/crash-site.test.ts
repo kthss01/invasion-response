@@ -37,6 +37,7 @@ function linearBalance(): Balance {
   m.flatRatePerThreat = 0;
   m.damagePerThreat = 0;
   m.elitePerThreat = 0;
+  m.eliteFromThreat = 0;
   m.objectiveHpShare = 1;
   m.bossHpShare = 1;
   m.kindThreat = {};

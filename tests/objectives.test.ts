@@ -149,9 +149,9 @@ describe('챕터 데이터', () => {
     expect(ch2.run.timeLimit).toBe(300);
     expect(ch2.spawn.schedule.some((seg) => (seg.weights.spitter ?? 0) > 0)).toBe(true);
     // 가중치 배율: runner 만 1.5배, 키 순서 유지
-    expect(scaled.spawn.schedule[1].weights).toEqual({ chaser: 3, runner: 1.5 });
-    expect(Object.keys(scaled.spawn.schedule[2].weights)).toEqual(['chaser', 'runner', 'brute']);
-    expect(ch3.spawn.schedule.length).toBe(3);
+    expect(scaled.spawn.schedule[3].weights).toEqual({ chaser: 3, runner: 2.25 });
+    expect(Object.keys(scaled.spawn.schedule[6].weights)).toEqual(['chaser', 'runner', 'brute']);
+    expect(ch3.spawn.schedule).toEqual(CHAPTERS[2].spawn!.schedule);
   });
 });
 
@@ -161,11 +161,12 @@ describe('분대 기준 상태 해시 (v0.1 동치성 폐기 후 새 기준)', (
   // 규칙·수치를 의도적으로 바꾸면 값이 바뀌므로, 그때는 근거를 일지에 남기고 갱신한다.
   const GOLDEN: [string, number, number, { tank?: boolean; strong?: boolean }, string, number][] = [
     // 2026-12-19 표적 재선택 0.25초(결정 39, 12.6)로 갱신: 재선택 간격을 0 으로 두면 이전 값과 같다 (작업 일지 6.14)
-    ['ch1', 1, 90, {}, 'f5bbdd4c:125', 5400],
+    // 2026-12-23 레벨 디자인(결정 53)으로 네 값 갱신: 생성 일정·물결·보스와 포획 대상 HP·병과 수치 (작업 일지 2026-12-23-level-design)
+    ['ch1', 1, 90, {}, 'a5018724:113', 5400],
     // 수송기 탈출(12.1): 목표 달성 뒤 수송기가 오지만 기준 플레이는 착륙 지점으로 가지 않아, 대기 15초 뒤 두고 떠난다(전멸 처리)
-    ['ch1', 5, 400, { tank: true, strong: true }, '1d53356c:190', 21497],
-    ['ch2', 7, 120, { tank: true }, '65d3c766:139', 7200],
-    ['ch3', 11, 200, { tank: true }, '36f0ab6d:228', 11030],
+    ['ch1', 5, 400, { tank: true, strong: true }, '3050d579:163', 21075],
+    ['ch2', 7, 120, { tank: true }, '344545f0:154', 7200],
+    ['ch3', 11, 200, { tank: true }, '79eeac1:218', 12000],
   ];
   const BY_ID: Record<string, ChapterDef> = { ch1: CHAPTERS[0], ch2: CHAPTERS[1], ch3: CHAPTERS[2] };
 
@@ -224,11 +225,12 @@ describe('무전', () => {
     step(s);
     expect(s.radio.log).toEqual([{ tick: 1, text: CHAPTERS[0].radio[0].text }]);
     expect(s.events.filter((e) => e.type === 'radio').length).toBe(1);
-    while (s.tick < 120 * HZ - 1) step(s);
+    const second = CHAPTERS[0].radio[1].time;
+    while (s.tick < second * HZ - 1) step(s);
     expect(s.radio.log.length).toBe(1);
     step(s);
     expect(s.radio.log.length).toBe(2);
-    expect(s.radio.log[1].tick).toBe(120 * HZ);
+    expect(s.radio.log[1].tick).toBe(second * HZ);
     while (s.tick < 300 * HZ) step(s);
     expect(s.radio.log.map((m) => m.text)).toEqual(CHAPTERS[0].radio.map((m) => m.text));
   });

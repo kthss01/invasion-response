@@ -131,6 +131,11 @@ export interface ChapterDef {
     schedule?: SpawnSegment[];
     weightScale?: Partial<Record<SpawnKind, number>>;
   };
+  /**
+   * 스토리 작전으로 처음 나갈 때만 거는 완화 [잠정] (08 3절): 신병뿐인 첫 두 작전은 배우면서 이길 만하게.
+   * 같은 작전 정의를 쓰는 일반 미션에는 걸리지 않는다.
+   */
+  storyEase?: { rateMul: number; damageMul: number };
   radio: readonly RadioMessage[];
 }
 
@@ -154,10 +159,14 @@ export const CHAPTERS: readonly ChapterDef[] = [
     },
     objective: { kind: 'survive' },
     boss: { enabled: true }, // 시각은 balance.run.bossTime (현행 300초)
+    storyEase: { rateMul: 0.66, damageMul: 0.5 }, // [잠정] 신병 첫 작전 (08 3절)
     radio: [
       // [잠정]
       { time: 0, text: '본부: 첫 접촉 확인. 교전을 허가한다.' },
-      { time: 120, text: '본부: 개체 수 증가. 대형 개체 반응도 포착된다.' },
+      { time: 56, text: '본부: 빠른 개체 접근. 한쪽에서 몰려온다. 반대쪽을 비워 둬라.' },
+      { time: 104, text: '본부: 갑주를 두른 대형 개체다. 느리지만 단단하다. 거리를 벌려라.' },
+      { time: 145, text: '본부: 큰 무리가 한 방향에서 온다. 대비하라.' },
+      { time: 235, text: '본부: 더 큰 무리다. 이번만 넘기면 숨 돌릴 틈이 있다.' },
       { time: 285, text: '본부: 거대 반응 접근 중. 대비하라.' },
     ],
   },
@@ -190,20 +199,27 @@ export const CHAPTERS: readonly ChapterDef[] = [
     },
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
+    storyEase: { rateMul: 0.72, damageMul: 0.6 }, // [잠정] 두 번째 작전 (08 3절)
     spawn: {
       // [잠정] 원거리 사격 개체(spitter) 첫 등장. 빠른 개체 비중도 약간 높다.
       schedule: [
-        { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
-        { from: 60, to: 120, rate: 2, weights: { chaser: 3, runner: 1.5, spitter: 0.6 } },
-        { from: 120, to: 180, rate: 2.5, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 1 } },
-        { from: 180, to: 240, rate: 3.5, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1.2 } },
-        { from: 240, to: 300, rate: 4, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.5 } },
+        { from: 0, to: 25, rate: 0.8, weights: { chaser: 1 } },
+        { from: 25, to: 50, rate: 1.5, weights: { chaser: 3, runner: 1 } },
+        { from: 50, to: 65, rate: 0.5, arc: 0.8, weights: { spitter: 1 } }, // 새 적: 사수만 한쪽에서
+        { from: 65, to: 95, rate: 2.3, arc: 1.8, weights: { chaser: 3, runner: 1.5, spitter: 0.6 } },
+        { from: 95, to: 115, rate: 0.8, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 115, to: 160, rate: 3.4, arc: 2.2, weights: { chaser: 3, runner: 2, brute: 0.5, spitter: 0.8 } }, // 착륙 앞뒤 절정
+        { from: 160, to: 180, rate: 2, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 0.8 } },
+        { from: 180, to: 200, rate: 1, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 200, to: 240, rate: 3.5, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
+        { from: 240, to: 300, rate: 4, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1.2 } },
       ],
     },
     radio: [
       // [잠정]
       { time: 0, text: '본부: 잔해 신호 5개 확인. 전부 회수하라.' },
-      { time: 150, text: '본부: 회수 지연. 적 증원이 늘고 있다.' },
+      { time: 46, text: '본부: 사격형 개체 확인. 쏘기 전에 멈춰 겨눈다. 그때 비켜라.' },
+      { time: 112, text: '본부: 수송기가 가까워지자 큰 무리가 움직인다.' },
       { time: 270, text: '본부: 후송 가능 시간이 얼마 남지 않았다.' },
     ],
   },
@@ -217,7 +233,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       '처치하지 말고 무력화한 뒤, 확보될 때까지 곁을 지켜라.',
       '놈이 사라지면 근거지의 단서도 사라진다.',
     ],
-    summary: '지휘 개체의 보호막을 벗기고 무력화한 뒤 곁에서 5초 확보 (5:00 제한)', // [잠정]
+    summary: '지휘 개체의 보호막을 벗기고 무력화한 뒤 곁에서 6초 확보 (5:00 제한)', // [잠정]
     debrief: {
       // [잠정]
       victory: ['확보한 개체를 기지로 이송해 심문했다.', '놈들의 지상 거점 좌표 일부를 알아냈다. 다음 작전은 역추적이다.'],
@@ -227,14 +243,14 @@ export const CHAPTERS: readonly ChapterDef[] = [
       kind: 'capture',
       spawnTime: 60, // [잠정]
       baseKind: 'brute', // [잠정] 전용 외형이 생기기 전까지 갑각형 외형을 빌린다
-      hp: 650, // [잠정] (900 → 650, 봇 측정 후: 자동 조준이 가까운 적을 우선해 엘리트에 피해가 잘 들어가지 않음)
+      hp: 420, // [잠정] 위협도 가산(objectiveHpShare 5)을 크게 거는 대신 기본값을 낮췄다 (08 4절)
       speed: 85, // [잠정]
       contactDamage: 18, // [잠정]
       radius: 24, // [잠정]
-      suppressHp: 130, // [잠정] 최대 HP의 20%
+      suppressHp: 85, // [잠정] 최대 HP의 20%
       holdRadius: 80, // [잠정]
-      holdTime: 5, // [잠정]
-      shield: { max: 150, regenDelay: 6, regenRate: 30 }, // [잠정] 집중 공격해야 벗겨진다 (240/4초/80 → 150/6초/30)
+      holdTime: 6, // [잠정]
+      shield: { max: 100, regenDelay: 6, regenRate: 30 }, // [잠정] 집중 공격해야 벗겨진다 (위협도 가산을 HP 와 같이 받는다)
       summon: { interval: 15, count: 2, kind: 'runner' }, // [잠정] 지휘 개체답게 호위를 부른다 (10초·3 → 15초·2)
     },
     timeLimit: 300, // [잠정]
@@ -242,15 +258,22 @@ export const CHAPTERS: readonly ChapterDef[] = [
     spawn: {
       // [잠정] 엘리트에 집중할 수 있도록 현행보다 완만한 일정
       schedule: [
-        { from: 0, to: 60, rate: 1, weights: { chaser: 1 } },
-        { from: 60, to: 180, rate: 2, weights: { chaser: 3, runner: 1 } },
-        { from: 180, to: 300, rate: 3, weights: { chaser: 3, runner: 2, brute: 1, spitter: 0.8 } },
+        { from: 0, to: 20, rate: 0.8, weights: { chaser: 1 } },
+        { from: 20, to: 45, rate: 1.8, arc: 1.8, weights: { chaser: 3, runner: 1 } }, // 첫 물결
+        { from: 45, to: 60, rate: 0.5, weights: { chaser: 1 } }, // 지휘 개체 전 숨 고르기
+        { from: 60, to: 90, rate: 1.6, weights: { chaser: 3, runner: 1 } },
+        { from: 90, to: 120, rate: 2.6, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.5, spitter: 0.5 } }, // 절정
+        { from: 120, to: 140, rate: 1, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 140, to: 180, rate: 2.8, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 0.8 } },
+        { from: 180, to: 200, rate: 1, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 200, to: 300, rate: 3.4, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
       ],
     },
     radio: [
       // [잠정]
       { time: 0, text: '본부: 목표 개체는 아직 나타나지 않았다. 주변을 정리하라.' },
       { time: 60, text: '본부: 지휘 신호 포착. 처치하지 말고 무력화하라.' },
+      { time: 87, text: '본부: 호위 무리가 한쪽에서 몰려온다. 목표에서 눈을 떼지 마라.' },
       { time: 240, text: '본부: 목표를 놓치면 작전 실패다.' },
     ],
   },
@@ -278,11 +301,19 @@ export const CHAPTERS: readonly ChapterDef[] = [
     linkers: { from: 90, interval: 30, pairs: 1 }, // [잠정]
     visibility: 360, // [잠정] 야간 시야
     spawn: {
+      // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
-        { from: 0, to: 60, rate: 1.5, weights: { chaser: 3, runner: 1 } },
-        { from: 60, to: 150, rate: 2.5, weights: { chaser: 3, runner: 2, spitter: 0.6 } },
-        { from: 150, to: 240, rate: 3, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 1 } },
-        { from: 240, to: 360, rate: 3.5, weights: { chaser: 3, runner: 2.5, brute: 1, spitter: 1.2 } },
+        { from: 0, to: 25, rate: 0.8, weights: { chaser: 1 } },
+        { from: 25, to: 60, rate: 1.4, weights: { chaser: 3, runner: 1 } },
+        { from: 60, to: 85, rate: 2.2, arc: 1.8, weights: { chaser: 3, runner: 2, spitter: 0.5 } }, // 첫 물결
+        { from: 85, to: 105, rate: 0.7, weights: { chaser: 1 } }, // 숨 고르기 — 연결체 첫 등장(1:30)
+        { from: 105, to: 135, rate: 2.2, weights: { chaser: 3, runner: 2, brute: 0.4, spitter: 0.6 } },
+        { from: 135, to: 150, rate: 0.6, weights: { chaser: 1 } }, // 보스 전 숨 고르기
+        { from: 150, to: 200, rate: 1.3, weights: { chaser: 3, runner: 2, spitter: 0.5 } }, // 번식 모체
+        { from: 200, to: 225, rate: 2.6, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 0.8 } }, // 절정
+        { from: 225, to: 245, rate: 0.8, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 245, to: 300, rate: 2.4, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 1 } },
+        { from: 300, to: 360, rate: 3, weights: { chaser: 3, runner: 2.5, brute: 1, spitter: 1.2 } },
       ],
     },
     radio: [
@@ -314,11 +345,19 @@ export const CHAPTERS: readonly ChapterDef[] = [
     boss: { enabled: true, time: 300, profile: 'walker', trigger: 'lastStructure' }, // [잠정] 마지막 구조물 곁 (늦어도 5:00)
     linkers: { from: 60, interval: 25, pairs: 1 }, // [잠정] 구조물에 연결해 지킨다
     spawn: {
+      // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
-        { from: 0, to: 60, rate: 1.5, weights: { chaser: 3, runner: 1 } },
-        { from: 60, to: 180, rate: 2.5, weights: { chaser: 3, runner: 1.5, brute: 1, spitter: 0.8 } },
-        { from: 180, to: 300, rate: 3, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1 } },
-        { from: 300, to: 420, rate: 3, weights: { chaser: 3, runner: 2, brute: 2, spitter: 1.2 } },
+        { from: 0, to: 30, rate: 0.8, weights: { chaser: 1 } },
+        { from: 30, to: 60, rate: 1.3, weights: { chaser: 3, runner: 1 } },
+        { from: 60, to: 75, rate: 0.5, weights: { brute: 1, chaser: 2 } }, // 연결체 첫 등장: 갑주 돌격체에 붙는다
+        { from: 75, to: 110, rate: 1.9, arc: 1.8, weights: { chaser: 3, runner: 2, brute: 0.5, spitter: 0.6 } }, // 첫 물결
+        { from: 110, to: 135, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 135, to: 180, rate: 1.9, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 0.8 } },
+        { from: 180, to: 210, rate: 2.6, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 1 } }, // 절정
+        { from: 210, to: 235, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 235, to: 290, rate: 2, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
+        { from: 290, to: 310, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 보행 포대 전 숨 고르기
+        { from: 310, to: 420, rate: 1.6, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
       ],
     },
     radio: [
@@ -349,11 +388,21 @@ export const CHAPTERS: readonly ChapterDef[] = [
     boss: { enabled: true, time: 240, profile: 'nest_controller' }, // [잠정]
     linkers: { from: 30, interval: 20, pairs: 2 }, // [잠정]
     spawn: {
+      // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
-        { from: 0, to: 60, rate: 2, weights: { chaser: 3, runner: 1.5, spitter: 0.5 } },
-        { from: 60, to: 180, rate: 3, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
-        { from: 180, to: 300, rate: 4, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } },
-        { from: 300, to: 420, rate: 2.5, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } },
+        { from: 0, to: 30, rate: 1, weights: { chaser: 3, runner: 1 } },
+        { from: 30, to: 60, rate: 1.6, weights: { chaser: 3, runner: 2, spitter: 0.5 } },
+        { from: 60, to: 90, rate: 2.4, arc: 1.8, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 0.8 } }, // 첫 물결
+        { from: 90, to: 110, rate: 0.9, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 110, to: 150, rate: 2.3, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
+        { from: 150, to: 180, rate: 3.2, arc: 2.2, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1 } }, // 절정
+        { from: 180, to: 200, rate: 0.9, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 200, to: 225, rate: 2.6, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } },
+        { from: 225, to: 240, rate: 0.8, weights: { chaser: 3, runner: 1 } }, // 보스 전 숨 고르기
+        { from: 240, to: 300, rate: 1.2, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 0.8 } }, // 둥지 통제체
+        { from: 300, to: 325, rate: 2.3, arc: 2, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1 } }, // 물결
+        { from: 325, to: 345, rate: 0.8, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 345, to: 420, rate: 1.7, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1 } },
       ],
     },
     radio: [
@@ -384,11 +433,22 @@ export const CHAPTERS: readonly ChapterDef[] = [
     boss: { enabled: true, time: 180, profile: 'overseer' }, // [잠정] 쓰러지면 4초 뒤 근원체 (balance.chapterBosses.origin.stageDelay)
     linkers: { from: 60, interval: 18, pairs: 2 }, // [잠정]
     spawn: {
+      // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
-        { from: 0, to: 60, rate: 2, weights: { chaser: 3, runner: 2, spitter: 0.8 } },
-        { from: 60, to: 180, rate: 3, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1.2 } },
-        { from: 180, to: 360, rate: 3, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } },
-        { from: 360, to: 600, rate: 3.5, weights: { chaser: 3, runner: 2.5, brute: 1.5, spitter: 1.5 } },
+        { from: 0, to: 30, rate: 1, weights: { chaser: 3, runner: 1 } },
+        { from: 30, to: 60, rate: 1.6, weights: { chaser: 3, runner: 2, spitter: 0.8 } },
+        { from: 60, to: 90, rate: 2.2, arc: 1.8, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } }, // 첫 물결
+        { from: 90, to: 110, rate: 0.8, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 110, to: 140, rate: 2.1, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1.2 } },
+        { from: 140, to: 165, rate: 2.8, arc: 2.2, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1 } }, // 절정
+        { from: 165, to: 180, rate: 0.8, weights: { chaser: 3, runner: 1 } }, // 보스 전 숨 고르기
+        { from: 180, to: 260, rate: 1, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 0.8 } }, // 주재체 → 근원체
+        { from: 260, to: 285, rate: 2.1, arc: 2, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1 } }, // 물결
+        { from: 285, to: 305, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 305, to: 360, rate: 1.3, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1 } },
+        { from: 360, to: 385, rate: 2.2, arc: 2, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } }, // 물결
+        { from: 385, to: 405, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 405, to: 600, rate: 1.4, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1.2 } },
       ],
     },
     radio: [

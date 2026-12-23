@@ -56,6 +56,7 @@ export function validateBalance(b: Balance): string[] {
     if (i > 0 && seg.from !== s[i - 1].to) errors.push(`spawn.schedule[${i}]: 이전 구간과 이어지지 않음`);
     if (seg.to <= seg.from) errors.push(`spawn.schedule[${i}]: to <= from`);
     num(`spawn.schedule[${i}].rate`, seg.rate, { min: 0 });
+    if (seg.arc !== undefined) num(`spawn.schedule[${i}].arc`, seg.arc, { gt: 0 });
     const ws = Object.entries(seg.weights);
     if (ws.length === 0 || ws.every(([, w]) => !w || w <= 0)) errors.push(`spawn.schedule[${i}].weights: 유효한 가중치 없음`);
     for (const [kind, w] of ws) {

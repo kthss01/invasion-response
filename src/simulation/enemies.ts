@@ -15,13 +15,23 @@ export function currentSegment(state: RunState): SpawnSegment | null {
   return null;
 }
 
-/** 분대 중심으로부터 화면 밖 거리의 무작위 위치 */
-export function spawnPoint(state: RunState): { x: number; y: number } {
+/** 물결 구간의 중심 방향: 시드와 구간 시작 시각의 해시. 난수를 굴리지 않아 다른 구간의 난수열이 그대로다 */
+export function waveAngle(state: RunState, seg: SpawnSegment): number {
+  let h = (state.seed ^ Math.imul(Math.round(seg.from) + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  h = (h ^ (h >>> 13)) >>> 0;
+  return (h / 4294967296) * Math.PI * 2;
+}
+
+/** 분대 중심으로부터 화면 밖 거리의 무작위 위치. 물결 구간(arc)이면 정해진 부채꼴 안에서 고른다 */
+export function spawnPoint(state: RunState, seg?: SpawnSegment): { x: number; y: number } {
   const w = state.balance.world;
   const sp = state.balance.spawn;
   let angle: number;
-  // 앞쪽 생성 (위협도 압박): 확률이 0 이면 난수를 더 굴리지 않는다 (기존 작전 결정성 유지)
-  if (sp.forwardBias > 0 && (state.moveX !== 0 || state.moveY !== 0) && state.rng.next() < sp.forwardBias) {
+  if (seg?.arc) {
+    angle = waveAngle(state, seg) + state.rng.range(-seg.arc / 2, seg.arc / 2);
+    // 앞쪽 생성 (위협도 압박): 확률이 0 이면 난수를 더 굴리지 않는다 (기존 작전 결정성 유지)
+  } else if (sp.forwardBias > 0 && (state.moveX !== 0 || state.moveY !== 0) && state.rng.next() < sp.forwardBias) {
     angle = Math.atan2(state.moveY, state.moveX) + state.rng.range(-sp.forwardCone, sp.forwardCone);
   } else {
     angle = state.rng.range(0, Math.PI * 2);
@@ -104,7 +114,7 @@ export function updateSpawning(state: RunState, dt: number): void {
       continue;
     }
     const kind = state.rng.weighted<SpawnKind>(seg.weights);
-    const pt = spawnPoint(state);
+    const pt = spawnPoint(state, seg);
     const e = createSpawn(state, kind, pt.x, pt.y);
     // 정예 변형: 확률이 0 이면 난수를 굴리지 않는다 (기존 작전의 결정성 유지)
     const chance = state.balance.spawn.eliteChance;

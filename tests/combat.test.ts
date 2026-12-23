@@ -26,14 +26,14 @@ describe('분대 이동 (QA-02)', () => {
 });
 
 describe('적 생성 (QA-03, QA-05)', () => {
-  it('첫 구간은 초당 1마리 추격형만 화면 밖에서 생성한다', () => {
+  it('첫 구간은 표의 속도(초당 0.8마리)로 추격형만 화면 밖에서 생성한다', () => {
     const b = structuredClone(BALANCE);
     noFire(b); // 처치로 수가 줄지 않게
     b.missionScale.baseRate = 1; // 지상 기본 생성률 배율을 빼고 표 그대로 본다
     const s = squadRun(b, [soldier()], 7); // 1인 분대 = 인원 보정 없음
     run(s, 10);
-    expect(s.enemies.length).toBeGreaterThanOrEqual(9);
-    expect(s.enemies.length).toBeLessThanOrEqual(10);
+    const want = BALANCE.spawn.schedule[0].rate * 10;
+    expect(Math.abs(s.enemies.length - want)).toBeLessThanOrEqual(1);
     for (const e of s.enemies) expect(e.kind).toBe('chaser');
   });
 

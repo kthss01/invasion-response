@@ -97,12 +97,14 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   const threat = curved * (m.kindThreat[launch.mission.kind] ?? 1);
   // 추락지 회수 작전: 비행체 등급별 승무원 (04 4.11)
   const crash = launch.mission.origin === 'crash' && launch.mission.ufoClass ? balance.crashSite[launch.mission.ufoClass] : undefined;
-  const rateMul = m.baseRate * (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * threat) * (crash?.rateMul ?? 1);
+  // 첫 스토리 작전 완화 (chapters.ts storyEase). 실제 출격은 위협도가 1 이상이다. 위협도 0(테스트·도구의 기준 출격)은 원본 수치를 지킨다
+  const ease = launch.mission.story && raw > 0 ? missionChapter(launch.mission).storyEase : undefined;
+  const rateMul = m.baseRate * (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * threat) * (m.kindRate[launch.mission.kind] ?? 1) * (crash?.rateMul ?? 1) * (ease?.rateMul ?? 1);
   const hpMul = m.difficultyHp[Math.min(3, Math.max(1, launch.mission.difficulty)) - 1] * (1 + m.hpPerThreat * threat) * (crash?.hpMul ?? 1);
   // 상한은 미션·위협도로 더해지는 몫에만 건다 (기본값이 이미 상한보다 높으면 그대로)
   const baseElite = balance.spawn.eliteChance;
-  const dmgMul = 1 + m.damagePerThreat * threat;
-  const eliteChance = Math.min(Math.max(m.eliteMax, baseElite), baseElite + m.elitePerThreat * threat + (crash?.eliteChance ?? 0));
+  const dmgMul = (1 + m.damagePerThreat * threat) * (ease?.damageMul ?? 1);
+  const eliteChance = Math.min(Math.max(m.eliteMax, baseElite), baseElite + m.elitePerThreat * Math.max(0, threat - m.eliteFromThreat) + (crash?.eliteChance ?? 0));
   const commanders = crash?.commanders ?? [];
   const flatRate = m.flatRatePerThreat * threat;
   // 기본 군중 HP 는 위협도 그대로에 건다 (같은 단계 무기로 쓰러뜨리는 발 수를 일정하게)
@@ -122,6 +124,13 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   b.spawn.objectiveHpMul = (hpMul / (1 + m.hpPerThreat * threat)) * (1 + m.hpPerThreat * threat * m.objectiveHpShare);
   b.spawn.eliteChance = eliteChance;
   b.spawn.threatDamageMul = dmgMul;
+  // 적 수가 느는 만큼 처치당 전리품 확률을 낮춘다 (작전당 기대량 유지)
+  const lootMul = 1 / (1 + m.lootPerThreat * threat);
+  if (lootMul !== 1) {
+    for (const row of Object.values(b.loot.table)) {
+      for (const [key, [chance, amount]] of Object.entries(row)) if (chance < 1) row[key as keyof typeof row] = [chance * lootMul, amount];
+    }
+  }
   if (dmgMul !== 1) {
     for (const e of Object.values(b.enemies)) e.contactDamage = Math.round(e.contactDamage * dmgMul);
     for (const r of Object.values(b.ranged)) {

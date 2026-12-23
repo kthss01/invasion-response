@@ -49,8 +49,8 @@ describe('목표 HUD 문구', () => {
     expect(objectiveLine(s).progress).toBeCloseTo(0.5, 6);
     damageEnemy(s, t, 1e9);
     step(s);
-    o.holdTicks = 150;
-    expect(objectiveLine(s)).toEqual({ text: expect.stringContaining('확보 2.5 / 5초'), progress: 0.5 });
+    o.holdTicks = 180;
+    expect(objectiveLine(s)).toEqual({ text: expect.stringContaining('확보 3.0 / 6초'), progress: 0.5 });
   });
 
   it('알림·사유 문구', () => {

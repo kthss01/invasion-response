@@ -421,6 +421,7 @@ describe('미션 규모 보정과 철수 문구 (작업 A-4)', () => {
     const m = BALANCE.missionScale;
     const launch = storyLaunch(CHAPTERS[0], 1, [soldier({ id: 'a' }), soldier({ id: 'b' }), soldier({ id: 'c' })], 5);
     launch.mission.difficulty = 3;
+    launch.mission.story = false; // 첫 작전 완화(storyEase)는 level-design.test.ts 에서 본다
     const b = resolveMissionBalance(BALANCE, launch);
     // 실효 위협도 (위협도 곡선, 6.10)
     const curve = m.kindCurve.eliminate ?? m.threatCurve;
@@ -432,7 +433,7 @@ describe('미션 규모 보정과 철수 문구 (작업 A-4)', () => {
     // 기본 군중은 위협도 그대로에 건다 (6.13)
     expect(b.enemies.chaser.hp).toBe(Math.round(BALANCE.enemies.chaser.hp * m.difficultyHp[2] * (1 + m.crowdHpPerThreat * 5)));
     expect(b.boss.hp).toBe(Math.round(BALANCE.boss.hp * m.difficultyHp[2] * (1 + m.hpPerThreat * t * m.bossHpShare)));
-    expect(BALANCE.spawn.schedule[0].rate).toBe(1); // 원본은 그대로
+    expect(BALANCE.spawn.schedule[0].rate).toBe(0.8); // 원본은 그대로
     const unit = structuredClone(BALANCE);
     unit.missionScale.baseRate = 1;
     expect(resolveMissionBalance(unit, storyLaunch(CHAPTERS[0], 1, [soldier()]))).toBe(unit); // 보정이 없으면 원본 그대로

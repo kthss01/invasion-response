@@ -480,20 +480,20 @@ describe('저격총 강점 (결정 44, 12.9)', () => {
     return { dmg: es.map((e) => 1e6 - e.hp), crits };
   }
 
-  it('관통 3, 관통할 때마다 피해 −15%', () => {
+  it('관통 3, 관통할 때마다 피해 −30%', () => {
     const { dmg, crits } = volley(100, [200, 240, 280, 320, 360]);
     if (crits.length > 0) return; // 치명이면 배율이 달라 다른 시험이 본다
     const d = sw.damage;
-    expect(dmg.slice(0, 4)).toEqual([d, d * 0.85, d * 0.85 ** 2, d * 0.85 ** 3].map((v) => Math.round(v)));
+    expect(dmg.slice(0, 4)).toEqual([d, d * 0.7, d * 0.7 ** 2, d * 0.7 ** 3].map((v) => Math.round(v)));
     expect(dmg[4]).toBe(0);
   });
 
-  it('반경 120 안 피해 −30%, 정예 ×1.3', () => {
+  it('반경 120 안 피해 −30%, 정예 ×1.6', () => {
     const close = volley(0, [100]);
     const elite = volley(0, [300], (es) => (es[0].variant = 'elite'));
     expect(close.crits).toHaveLength(0); // 조준 0 이면 치명 없음
     expect(close.dmg[0]).toBe(Math.round(sw.damage * 0.7));
-    expect(elite.dmg[0]).toBe(Math.round(sw.damage * 1.3));
+    expect(elite.dmg[0]).toBe(Math.round(sw.damage * 1.6));
   });
 
   it('치명 확률은 조준에 비례 (조준 70 → 25%), 치명 피해 ×2 와 critHit 이벤트', () => {
