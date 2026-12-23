@@ -98,9 +98,6 @@ export function drawDefendUnder(ctx: CanvasRenderingContext2D, state: RunState, 
 const MAP_W = 190;
 const MAP_H = 120;
 
-/** 구역 지도가 화면 끝에서 떨어진 거리 */
-export const PANEL_MARGIN = 14;
-
 /** 구역 지도의 축척과 크기 (화면 배율 1 기준). 방이 하나면 그리지 않으므로 null */
 export function defensePanelLayout(state: RunState, o: DefendObjectiveState): { x0: number; y0: number; k: number; mapH: number; w: number; h: number } | null {
   const plan = state.launch.defense;
@@ -114,8 +111,8 @@ export function defensePanelLayout(state: RunState, o: DefendObjectiveState): { 
   return { x0, y0, k, mapH, w: MAP_W + 20, h: mapH + 24 + o.devices.length * 20 };
 }
 
-/** 구역 지도와 장치 상태 (화면 좌표). (right, bottom) = 오른쪽 아래 모서리, scale = 화면 배율. 방이 하나면 지도 없이 그리지 않는다 */
-export function drawDefensePanel(ctx: CanvasRenderingContext2D, state: RunState, o: DefendObjectiveState, right: number, bottom: number, scale: number): void {
+/** 구역 지도와 장치 상태 (화면 좌표). (left, top) = 왼쪽 위 모서리 (자리는 defensePanelPlace.ts), scale = 배율. 방이 하나면 그리지 않는다 */
+export function drawDefensePanel(ctx: CanvasRenderingContext2D, state: RunState, o: DefendObjectiveState, left: number, top: number, scale: number): void {
   const plan = state.launch.defense;
   const layout = defensePanelLayout(state, o);
   if (!plan || !layout) return;
@@ -127,7 +124,7 @@ export function drawDefensePanel(ctx: CanvasRenderingContext2D, state: RunState,
     if (i >= 0) counts[i] += 1;
   }
   ctx.save();
-  ctx.translate(right - w * scale, bottom - h * scale);
+  ctx.translate(left, top);
   ctx.scale(scale, scale);
   ctx.fillStyle = 'rgba(8, 10, 14, 0.72)';
   ctx.fillRect(0, 0, w, h);

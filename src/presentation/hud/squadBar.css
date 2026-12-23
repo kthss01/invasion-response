@@ -345,7 +345,7 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   display: grid;
   place-items: center;
   border-radius: 2px;
-  /* 쿨다운: 준비된 만큼 병과 색 테두리가 시계 방향으로 찬다 */
+  /* 쿨다운: 준비된 만큼 병과 색 테두리가 시계 방향으로 찬다. 처음 그릴 때 끊기므로 shaderWarmup.ts 가 켤 때 준비한다 */
   background: conic-gradient(var(--cls) var(--cd), #2a3539 var(--cd));
   box-shadow: 0 0 0 1px #000;
 }

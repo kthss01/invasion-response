@@ -394,6 +394,55 @@ await wait(2500);
 await shot('15-indoor-run');
 await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 90000 });
 check('실내전: 모두 처치하면 결과로', (await page.locator('.sbx-outcome').textContent()).includes('모두 처치'), await page.locator('.sbx-outcome').textContent());
+
+// 기지 방어전 정보판은 캔버스 그림이라 HUD(DOM)와 저절로 비키지 않는다: 해상도마다 겹치는 조각을 찾는다.
+// 자리가 가장 모자란 경우로 본다: 두 줄 무전, 장전 외침 세 줄, 작은·큰 미니맵, 지도가 가장 높은 깊은 기지
+const heights = {};
+for (const card of ['defend-base', 'defend-deep']) {
+  let tall = 0;
+  await page.keyboard.press('Escape'); // 결과 → 설정
+  await page.locator('[data-view="cards"]').click();
+  await page.locator(`[data-scenario="${card}"]`).click();
+  await page.locator('.sbx-seed input').first().fill('1'); // 시드에 따라 노려지는 시설이 달라 지도 높이가 바뀐다. 1은 깊은 기지에서 가장 높다
+  await page.locator('.sbx-seed input').first().dispatchEvent('change');
+  await page.locator('[data-action="scenario-start"]').click();
+  await page.waitForFunction(() => window.__sl.app.mode === 'run' && window.__sl.app.state.objective.kind === 'defend');
+  await ev(() => window.__sl.tank());
+  for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    const seen = [];
+    for (const map of ['small', 'large']) {
+      for (let i = 0; i < 3 && (await ev(() => document.querySelector('.minimap').dataset.mode)) !== map; i++) {
+        await page.keyboard.press('KeyV');
+        await wait(150);
+      }
+      await wait(600); // 자리 재기(0.25초마다)와 미니맵 갱신
+      const r = await ev(() => {
+        const radio = document.querySelector('.op-radio');
+        radio.classList.remove('hidden');
+        radio.lastElementChild.textContent = '본부: 땅이 울린다. 놈들이 시설 아래로 굴을 판다. 다음 방으로 이동하라.';
+        const chat = document.querySelector('.tac-chatter');
+        chat.innerHTML = '<div class="tac-chat"><span class="tac-chat-name">시험 3 "망치"</span><span class="tac-chat-text">탄창 비었다! 벨트 갈아 끼운다, 엄호해!</span></div>'.repeat(3);
+        const p = window.__sl.guideInfo().panel;
+        const box = (n) => n.getBoundingClientRect();
+        const parts = ['.pause-btn', '.audio-ctl', '.tac-chatter', '.sbx-toolbar', '.minimap', '.op-radio', '.tac-bar', '.op-objective', '.bars', '.side', '.timer', '.sb-card'];
+        const missing = parts.filter((q) => ![...document.querySelectorAll(q)].some((n) => box(n).width > 0));
+        const hit = p ? parts.filter((q) => [...document.querySelectorAll(q)].some((n) => box(n).width > 0 && box(n).left < p.right && box(n).right > p.left && box(n).top < p.bottom && box(n).bottom > p.top)) : [];
+        const inside = !!p && p.left >= 0 && p.top >= 0 && p.right <= innerWidth && p.bottom <= innerHeight;
+        return { map: document.querySelector('.minimap').dataset.mode, panel: p && [p.left, p.top, p.right, p.bottom].map(Math.round), inside, hit, missing };
+      });
+      seen.push(r);
+      if (r.panel) tall = Math.max(tall, r.panel[3] - r.panel[1]);
+      await shot(`16-${card}-${width}-${map}`);
+    }
+    check(`${card} ${width}×${height}: 정보판이 화면 안에 있고 HUD 와 겹치지 않음`, seen.every((r, i) => r.map === ['small', 'large'][i] && r.inside && r.hit.length === 0 && r.missing.length === 0), JSON.stringify(seen));
+  }
+  heights[card] = tall;
+  await page.locator('[data-action="tb-end"]').click();
+  await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 8000 });
+}
+check('깊은 기지의 정보판이 보통 기지보다 높다 (자리가 가장 모자란 경우를 봤다)', heights['defend-deep'] > heights['defend-base'], JSON.stringify(heights));
+await ev(() => localStorage.removeItem('sl-minimap'));
 await page.setViewportSize({ width: 1440, height: 900 });
 
 // ---------- 6. 분리 원칙: 캠페인 저장 그대로 ----------

@@ -70,3 +70,19 @@ export function warmUpShader(ctx: CanvasRenderingContext2D, i: number): boolean 
   ctx.restore();
   return true;
 }
+
+/** HUD 준비 조각을 두는 시간(ms). 브라우저가 한 번 그리면 충분하다 */
+const DOM_WARM_MS = 500;
+
+/**
+ * HUD(DOM)도 같다: 대원 능력 아이콘의 쿨다운 테두리(squadBar.css .sb-ab)가 쓰는 원뿔 그라데이션이 출격 순간 0.2초를 멈추게 했다.
+ * 같은 모양을 화면 왼쪽 위에 잠깐 두었다 지운다. opacity 로 숨기거나 둥근 모서리·그림자를 빼면 다른 셰이더가 되어 소용이 없으므로,
+ * 색만 타이틀 배경과 비슷한 어두운 색으로 둔다.
+ */
+export function warmUpHudShader(root: HTMLElement): void {
+  const box = document.createElement('div');
+  box.setAttribute('aria-hidden', 'true');
+  box.style.cssText = 'position:fixed;left:2px;top:2px;width:16px;height:16px;border-radius:2px;pointer-events:none;z-index:999;background:conic-gradient(#05080b 200deg,#06090c 200deg);box-shadow:0 0 0 1px #05080b';
+  root.append(box);
+  setTimeout(() => box.remove(), DOM_WARM_MS);
+}

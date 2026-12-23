@@ -133,6 +133,8 @@ export function installDebugHooks(app: App): void {
     guideInfo() {
       return {
         minimap: app.minimap.info(),
+        /** 기지 방어전 구역 지도의 자리 (CSS 픽셀). 없으면 null */
+        panel: app.compass.panel,
         /** 미니맵에 그리는 벽 조각 수 (실내 맵이 아니면 0) */
         walls: app.state ? (minimapTerrain(app.state)?.walls.length ?? 0) : 0,
         arrows: app.compass.placed.map((g) => ({ kind: g.marker.kind, size: g.size, count: g.count, x: g.x, y: g.y, angle: g.angle, distance: g.distance })),

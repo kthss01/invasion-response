@@ -1,7 +1,8 @@
 // 목표 방향 화살표 (결정 66): 화면 층으로 등록해 전장과 야간 어둠 위, HUD 아래에 그린다.
 // 자리는 placeGuides.ts 가 정하고, 여기서는 HUD 가 차지한 자리를 재고 그림만 그린다.
-import { defensePanelLayout, PANEL_MARGIN } from '../arenaView';
-import type { ScreenLayer, ScreenView } from '../renderer';
+import { drawDefensePanel } from '../arenaView';
+import { defensePanelPlace } from '../defensePanelPlace';
+import type { ScreenLayer } from '../renderer';
 import type { RunState } from '../../simulation/state';
 import { routeAhead } from '../interiorView';
 import { visualSettings } from '../visualSettings';
@@ -22,6 +23,8 @@ export class Compass {
   private measuredAt = -Infinity;
   /** 마지막에 그린 화살표 (검증 훅이 읽는다) */
   placed: PlacedGuide[] = [];
+  /** 마지막에 그린 구역 지도의 자리 (검증 훅이 읽는다) */
+  panel: Rect | null = null;
 
   reset(): void {
     this.measuredAt = -Infinity;
@@ -31,11 +34,16 @@ export class Compass {
   readonly layer: ScreenLayer = (ctx, state, view) => {
     if (state.phase === 'ended') {
       this.placed = [];
+      this.panel = null;
       return;
     }
     this.measure();
+    // 기지 방어전의 구역 지도: 캔버스에 그려 DOM 으로 잴 수 없으므로 자리를 받아 직접 비킨다
+    const panel = defensePanelPlace(state, view.scale);
+    this.panel = panel;
+    if (panel && state.objective.kind === 'defend') drawDefensePanel(ctx, state, state.objective, panel.left, panel.top, panel.scale);
     const p = state.player;
-    this.placed = placeGuides(objectiveMarkers(state), p.x, p.y, { ...view, visibility: state.chapter.visibility }, [...this.hud, ...canvasPanels(state, view)], state.walls ? (m) => routeAhead(state, m.x, m.y) : undefined);
+    this.placed = placeGuides(objectiveMarkers(state), p.x, p.y, { ...view, visibility: state.chapter.visibility }, [...this.hud, ...(panel ? [{ left: 0, top: panel.top - 4, right: panel.right + 4, bottom: panel.bottom + 4 }] : [])], state.walls ? (m) => routeAhead(state, m.x, m.y) : undefined);
     // 덜 중요한 것부터 그려 큰 화살표가 위에 오게 한다
     for (let i = this.placed.length - 1; i >= 0; i--) drawGuide(ctx, this.placed[i], state);
   };
@@ -53,15 +61,6 @@ export class Compass {
       this.hud.push({ left: r.left - 4, top: upper ? 0 : r.top - 4, right: r.right + 4, bottom: upper ? r.bottom + 4 : window.innerHeight });
     }
   }
-}
-
-/** 캔버스에 그려 DOM 으로 잴 수 없는 조각: 기지 방어전의 구역 지도 (오른쪽 아래) */
-function canvasPanels(state: RunState, view: ScreenView): Rect[] {
-  const p = state.objective.kind === 'defend' ? defensePanelLayout(state, state.objective) : null;
-  if (!p) return [];
-  const right = view.cx + view.halfW;
-  const bottom = view.cy + view.halfH;
-  return [{ left: right - (PANEL_MARGIN + p.w) * view.scale - 4, top: bottom - (PANEL_MARGIN + p.h) * view.scale - 4, right, bottom }];
 }
 
 function text(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, color: string): void {
