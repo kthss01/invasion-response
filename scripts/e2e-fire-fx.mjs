@@ -71,19 +71,38 @@ for (let i = 0; i < 20 && linked < 2; i++) {
   linked = await page.evaluate(() => window.__slFireFx.stats.tracersLinked);
 }
 check('멀리 있는 적에게 쏘면 예광탄이 날아가는 탄에 붙는다', linked >= 2, `linked ${linked}`);
-// 날아가는 예광탄이 있는 순간 + "치명!" 하나를 띄우고 일시정지
+// "치명!"은 0.9초만 떠 있고, 기관총이 장전하는 동안에는 예광탄이 1초 넘게 없을 수 있다. 글자를 먼저 띄우고 예광탄을 기다리면 글자가 사라진다.
+// 그래서 예광탄이 날고 있을 때 글자를 띄우고, 둘 다 그려진 바로 그 프레임에서 일시정지한다
+const frozen = await page.evaluate(
+  () =>
+    new Promise((resolve) => {
+      const { app } = window.__sl;
+      const st = app.state;
+      const fx = window.__slFireFx;
+      const until = performance.now() + 15000;
+      const frame = () => {
+        const flying = fx.tracers.some((t) => t.pr && t.pr.alive);
+        const drawn = fx.crits.some((c) => c.t0 >= 0);
+        if (flying && drawn) {
+          app.pause();
+          resolve(app.mode === 'paused');
+          return;
+        }
+        if (performance.now() > until) {
+          resolve(false);
+          return;
+        }
+        if (flying && fx.crits.length === 0) {
+          const e = st.enemies[4];
+          st.events.push({ type: 'critHit', index: 1, x: e.x, y: e.y, damage: 140 });
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }),
+);
+check('예광탄과 "치명!"이 함께 보이는 순간에 일시정지', frozen);
 await page.evaluate(() => {
-  const st = window.__sl.app.state;
-  const e = st.enemies[4];
-  st.events.push({ type: 'critHit', index: 1, x: e.x, y: e.y, damage: 140 });
-});
-for (let i = 0; i < 40; i++) {
-  const flying = await page.evaluate(() => window.__slFireFx.tracers.some((t) => t.pr && t.pr.alive));
-  if (flying) break;
-  await page.waitForTimeout(25);
-}
-await page.evaluate(() => {
-  window.__sl.app.pause();
   const scr = document.querySelector('.pause-title-note')?.parentElement?.parentElement;
   if (scr) scr.style.visibility = 'hidden';
 });
