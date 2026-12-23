@@ -1631,11 +1631,17 @@
 
 .defeat-fallen {
   display: grid;
-  grid-template-columns: 30px 64px minmax(160px, 1fr) auto minmax(180px, auto);
+  /* 병과 표지(신병·저격 두 글자)가 두 줄로 꺾이지 않게 첫 칸은 내용 폭 (엔딩 화면 확인 중 발견) */
+  grid-template-columns: max-content 64px minmax(160px, 1fr) auto minmax(180px, auto);
   align-items: center;
   gap: 10px;
   padding: 5px 10px;
   border-bottom: 1px solid var(--line);
+}
+
+.defeat-fallen .class-badge {
+  justify-self: start; /* 좁은 화면에서 같은 칸의 기록 줄 폭으로 늘어나지 않게 */
+  white-space: nowrap;
 }
 
 .defeat-fallen-stat {
@@ -1671,7 +1677,12 @@
   justify-content: flex-end;
   gap: 10px;
   padding-top: 12px;
+  padding-right: 48px; /* 오른쪽 아래 고정 소리 버튼(audio.css .audio-ctl, 10 + 34)과 겹치지 않게 */
   border-top: 1px solid var(--panel-border);
+}
+
+.defeat-foot button {
+  white-space: nowrap; /* 좁은 화면에서 '타이틀 / 로'처럼 글자 중간에서 꺾이지 않게 */
 }
 
 @media (max-width: 860px) {
@@ -1680,7 +1691,15 @@
   }
 
   .defeat-fallen {
-    grid-template-columns: 30px 1fr auto;
+    grid-template-columns: max-content 1fr auto;
+  }
+
+  .defeat-foot {
+    flex-wrap: wrap;
+  }
+
+  .defeat-epitaph {
+    flex-basis: 100%; /* 좁은 화면: 맺음말은 한 줄 위로, 버튼은 그 아래 오른쪽 */
   }
 }
 
