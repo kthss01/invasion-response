@@ -141,7 +141,7 @@ export const SQUAD_SIZE = { initial: 4, max: 6 } as const;
 export type MissionKind = 'recover' | 'rescue' | 'destroy' | 'capture' | 'eliminate' | 'defend';
 
 /** 시뮬레이션이 현재 지원하는 미션 종류. 메타 쪽 일반 미션 생성은 이 목록 안에서만 고른다. 시뮬레이션이 종류를 추가하면 여기도 늘린다. */
-export const SUPPORTED_MISSION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate'];
+export const SUPPORTED_MISSION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate', 'destroy'];
 
 /** 작전실 미션 목록의 한 항목 */
 export interface MissionOffer {

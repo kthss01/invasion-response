@@ -61,7 +61,7 @@ export interface SandboxSoldierConfig {
  * - general:<kind> 일반 작전 (시뮬레이션이 지원하는 종류만)
  * - crash 추락지 회수 (비행체 등급별 승무원)
  */
-export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate'}` | 'crash';
+export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy'}` | 'crash';
 
 /** 적 계통 스킨. auto = 캠페인처럼 챕터 진행도(스토리 작전은 그 챕터)를 따른다 */
 export type SandboxSkin = 'auto' | CrowdFamily;
@@ -168,7 +168,7 @@ export function storyMissionIds(): SandboxMissionId[] {
   return CHAPTERS.map((c) => `story:${c.id}` as const);
 }
 
-export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recover', 'general:capture', 'general:eliminate'];
+export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recover', 'general:capture', 'general:eliminate', 'general:destroy'];
 
 export function missionIds(): SandboxMissionId[] {
   return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash'];

@@ -1,6 +1,7 @@
 // 기지 → 런 시작 입력(RunLaunch) 해석. 미션 → 작전(챕터) 정의, 기본 분대.
 // 공통 계약: src/squad/contract.ts. 모든 수치·명칭은 [잠정]이다.
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
+import { GENERAL_OPERATIONS } from '../content/operations';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
 import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
 
@@ -57,13 +58,15 @@ export function storyLaunch(chapter: ChapterDef, seed: number, squad: DeployedSo
 
 /**
  * 미션의 작전 정의. 스토리 미션은 chapterId 의 챕터를 쓰고, 일반 미션은 종류별 기본 작전을 쓴다.
- * 일반 미션 전용 작전(난이도별 배치·적 구성)은 미션 단계(작업 A-4)에서 채운다.
+ * 일반 미션은 전용 정의(content/operations.ts)를 먼저 쓰고, 없으면 같은 목표의 챕터를 빌린다.
  */
 export function missionChapter(mission: MissionOffer): ChapterDef {
   if (mission.chapterId) {
     const ch = CHAPTERS.find((c) => c.id === mission.chapterId);
     if (ch) return ch;
   }
+  const own = GENERAL_OPERATIONS[mission.kind];
+  if (own) return own;
   const byKind = CHAPTERS.find((c) => MISSION_KIND_OF[c.objective.kind] === mission.kind);
   return byKind ?? DEFAULT_CHAPTER;
 }

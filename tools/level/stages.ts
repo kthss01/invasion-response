@@ -5,8 +5,9 @@ import { CHAPTERS } from '../../src/content/chapters';
 import { ABILITIES, CLASS_RULES, FIXED_ABILITY_RANKS } from '../../src/content/classes';
 import { findItem } from '../../src/content/items';
 import { FOUNDRY_PROJECTS } from '../../src/content/foundry';
+import { GENERAL_OPERATIONS } from '../../src/content/operations';
 import { defaultSquad, storyLaunch } from '../../src/simulation/launch';
-import type { ClassId, DeployedSoldier, RankIndex, RunLaunch, WeaponTier } from '../../src/squad/contract';
+import type { ClassId, DeployedSoldier, MissionKind, RankIndex, RunLaunch, WeaponTier } from '../../src/squad/contract';
 
 export interface Stage {
   id: string;
@@ -89,15 +90,18 @@ export interface LaunchOptions {
   mixAbilities?: boolean;
 }
 
-export function stageLaunch(st0: Stage, chapterNumber: number, seed: number, opt: LaunchOptions = {}): RunLaunch {
+/** chapterNumber 자리에 임무 종류를 주면 그 종류의 일반 작전(content/operations.ts)을 만든다 */
+export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, seed: number, opt: LaunchOptions = {}): RunLaunch {
   const st: Stage = { ...st0, ...(opt.classes ? { classes: opt.classes } : {}), ...(opt.tier ? { tier: opt.tier } : {}), ...(opt.armor ? { armor: opt.armor } : {}), ...(opt.rank !== undefined ? { rank: opt.rank } : {}) };
-  const chapter = CHAPTERS.find((c) => c.number === chapterNumber);
-  if (!chapter) throw new Error(`없는 챕터: ${chapterNumber}`);
+  const general = typeof chapterNumber === 'string' ? chapterNumber : null;
+  const chapter = general ? GENERAL_OPERATIONS[general] : CHAPTERS.find((c) => c.number === chapterNumber);
+  if (!chapter) throw new Error(`없는 작전: ${chapterNumber}`);
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]]));
   const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
   l.mission.difficulty = st.difficulty;
-  l.mission.story = st.id === 'A' && chapterNumber <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
+  if (general) delete l.mission.chapterId;
+  l.mission.story = !general && st.id === 'A' && chapter.number <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
   if (st.mods) l.campaignMods = { bleedOutBonusSec: 10, salvage: true, reloadMul: 0.8, magazineMul: 1.25, commandBonusMul: 1.5, foundry: FOUNDRY_PROJECTS.map((p) => p.id) };
   return l;
 }

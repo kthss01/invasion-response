@@ -221,7 +221,7 @@ export const MISSION_KIND_NAMES: Record<MissionKind, string> = {
 export const MISSION_KIND_GOALS: Record<MissionKind, string> = {
   recover: '잔해를 회수한 뒤 후송 지점으로 탈출',
   rescue: '민간인을 찾아 호위한 뒤 후송 지점으로 탈출',
-  destroy: '적 생성 구조물을 파괴한 뒤 후송 지점으로 탈출',
+  destroy: '적을 내보내는 구조물 3곳을 파괴한 뒤 후송 지점으로 탈출',
   capture: '지휘 개체를 무력화·확보한 뒤 후송 지점으로 탈출',
   eliminate: '지휘체를 처치한 뒤 후송 지점으로 탈출',
   defend: '제한 시간 동안 지점을 지키면 자동 후송',

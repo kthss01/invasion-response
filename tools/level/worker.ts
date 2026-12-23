@@ -1,6 +1,8 @@
 // 레벨 디자인 측정 작업자: 부모(scripts/level-sim.mjs)가 보낸 (조건, 시드) 하나를 끝까지 돌리고 측정값을 돌려준다.
 import { BALANCE } from '../../src/content/balance';
 import { CHAPTERS } from '../../src/content/chapters';
+import { GENERAL_OPERATIONS } from '../../src/content/operations';
+import type { MissionKind } from '../../src/squad/contract';
 import { distSq } from '../../src/core/math';
 import { buildMissionReport } from '../../src/simulation/report';
 import { step } from '../../src/simulation/simulation';
@@ -11,9 +13,11 @@ import { findStage, stageLaunch, type LaunchOptions } from './stages';
 export interface Job extends LaunchOptions {
   key: string;
   stage: string;
-  chapter: number;
+  chapter: number | MissionKind;
   seed: number;
   bot: BotStyleId;
+  /** false 면 낮은 엄폐물 없이 잰다 (결정 62 전후 비교) */
+  cover?: boolean;
 }
 
 /** 시간 구간 길이(초)와 "가까운 적" 반경 */
@@ -34,6 +38,7 @@ function deepPatch(target: Json, patch: Json): void {
 
 function runJob(job: Job) {
   const s = createRunState(job.seed, structuredClone(BALANCE), stageLaunch(findStage(job.stage), job.chapter, job.seed, job));
+  if (job.cover === false) s.cover = null;
   const buckets: { alive: number; near: number; kills: number; dmg: number; ticks: number }[] = [];
   const firstHit = new Map<Enemy, number>();
   const ttk: Record<string, [number, number]> = {};
@@ -98,6 +103,7 @@ function runJob(job: Job) {
     fullHp,
     peak: s.stats.peakEnemies,
     peakNear,
+    coverBlocked: s.stats.coverBlocked,
     skipped: s.stats.spawnSkipped,
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     dead: s.squad.filter((m) => m.state === 'dead').length,
@@ -117,7 +123,7 @@ export type RunResult = ReturnType<typeof runJob>;
 if (process.env.LEVEL_PATCH) {
   const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json> };
   if (patch.balance) deepPatch(BALANCE as unknown as Json, patch.balance);
-  for (const [n, p] of Object.entries(patch.chapters ?? {})) deepPatch(CHAPTERS.find((c) => String(c.number) === n) as unknown as Json, p);
+  for (const [n, p] of Object.entries(patch.chapters ?? {})) deepPatch((GENERAL_OPERATIONS[n as MissionKind] ?? CHAPTERS.find((c) => String(c.number) === n)) as unknown as Json, p);
 }
 process.on('message', (job: Job) => process.send!(runJob(job)));
 process.send!('ready');
