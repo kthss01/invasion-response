@@ -7,7 +7,7 @@ import { SandboxScreen, type SandboxSummary } from '../presentation/sandbox/sand
 import { SandboxToolbar } from '../presentation/sandbox/toolbar';
 import { normalizeConfig, rivalCrowdFor, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
 import { buildAirLaunch, buildRunLaunch, crowdFamilyFor } from '../sandbox/launch';
-import { applyScene } from '../sandbox/scenes';
+import { applyScene, sceneEnemiesLeft } from '../sandbox/scenes';
 import { findScenario } from '../sandbox/scenarios';
 import { loadSandboxConfig, saveSandboxConfig } from '../sandbox/storage';
 import { airSummary, groundSummary, SandboxEventTally } from '../sandbox/stats';
@@ -157,11 +157,23 @@ export class SandboxFlow {
     this.assist = { ...c.assist };
     const tally = new SandboxEventTally();
     this.paused = false;
+    // "모두 처치하면 끝" (결정 70·75): 미리 놓은 적을 다 잡으면 결과로
+    let cleared = false;
+    const clearToWin = c.ground.scene.clearToWin;
     const hook: SandboxRunHook = {
       options: this.groundOptions(c),
       setup: (state) => void applyScene(state, c.ground.scene),
       timeScale: () => (this.paused ? 0 : (this.assist?.speed ?? 1)),
-      onEvents: (events) => tally.add(events),
+      onEvents: (events) => {
+        tally.add(events);
+        if (!clearToWin || cleared) return;
+        const s = this.app.runState();
+        if (s && s.phase === 'playing' && sceneEnemiesLeft(s) === 0) {
+          cleared = true;
+          // 프레임 처리 도중이라 다음 차례에 끝낸다
+          setTimeout(() => this.app.endSandboxRun(), 0);
+        }
+      },
       onEnd: (state) => {
         if (this.restarting) {
           this.restarting = false;
@@ -169,7 +181,8 @@ export class SandboxFlow {
           return;
         }
         const summary = groundSummary(state, tally);
-        this.finish(summary);
+        if (cleared && !state.outcome) this.finish({ ...summary, outcome: '모두 처치 — 시험 끝', tone: 'good' });
+        else this.finish(summary);
       },
     };
     this.screen?.hide();

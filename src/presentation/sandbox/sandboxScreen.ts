@@ -30,6 +30,8 @@ import {
   PILOT_SKILL_PRESETS,
   rankRange,
   SANDBOX_CLASSES,
+  INTERIOR_NAMES,
+  SANDBOX_INTERIORS,
   SANDBOX_ITEM_SLOTS,
   SANDBOX_RIVALS,
   SANDBOX_SKINS,
@@ -440,6 +442,7 @@ export class SandboxScreen {
       select('적 계통', g.skin, SANDBOX_SKINS.map((k) => [k, SKIN_NAMES[k]] as const), (v) => put({ skin: v }), 'skin'),
       select('추락 비행체', g.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'ufoClass', !crash),
       select('인간 적 (시험)', g.rival, SANDBOX_RIVALS.map((k) => [k, RIVAL_OPTION_NAMES[k]] as const), (v) => put({ rival: v }), 'rival'),
+      select('맵 (실내전 시험)', g.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'interior'),
       this.seedRow(g.seed, (v) => put({ seed: v }), 'seed'),
     );
     body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지 작전의 적 계통(자동)에 쓰인다. 시드가 같으면 같은 전개가 나온다.'));

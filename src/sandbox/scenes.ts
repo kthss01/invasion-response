@@ -8,6 +8,7 @@ import { countNormalAlive, createSpawn, makeElite } from '../simulation/enemies'
 import { damageSoldier } from '../simulation/squad';
 import { queueCommand } from '../simulation/commands';
 import { ticksPerSecond, type RunState } from '../simulation/state';
+import { clearSpot, pickSpawn } from '../simulation/walls';
 import { isSandboxRun, spawnBoss, spawnCommander } from './tools';
 
 /** 미리 놓을 수 있는 적 */
@@ -54,6 +55,8 @@ export interface SandboxScene {
   bossHp: number;
   /** 수송기를 불러 둔 채 시작 (오는 중) */
   extraction: boolean;
+  /** 적을 모두 처치하면 끝 (생성 표를 멈추고, 미리 놓은 적만 상대한다) */
+  clearToWin: boolean;
 }
 
 export const SCENE_START_MAX = 900;
@@ -61,12 +64,12 @@ export const SCENE_GROUPS_MAX = 6;
 export const SCENE_COUNT_MAX = 60;
 
 export function defaultScene(): SandboxScene {
-  return { startSec: 0, hp: 100, ammo: 100, downed: 0, enemies: [], bossHp: 0, extraction: false };
+  return { startSec: 0, hp: 100, ammo: 100, downed: 0, enemies: [], bossHp: 0, extraction: false, clearToWin: false };
 }
 
 /** 아무것도 바꾸지 않는 설정인가 (기본값이면 런을 처음부터 그대로 시작한다) */
 export function isNeutralScene(s: SandboxScene): boolean {
-  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction;
+  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction && !s.clearToWin;
 }
 
 function isObj(x: unknown): x is Record<string, unknown> {
@@ -100,14 +103,19 @@ export function normalizeScene(x: unknown): SandboxScene {
     enemies,
     bossHp: bossHp > 0 ? Math.max(5, bossHp) : 0,
     extraction: o.extraction === true,
+    clearToWin: o.clearToWin === true,
   };
 }
 
-/** 묶음 g 의 i 번째 자리: 묶음마다 각도를 비켜 둔다 (난수 없음) */
+/**
+ * 묶음 g 의 i 번째 자리: 묶음마다 각도를 비켜 둔다 (난수 없음).
+ * 실내 맵(결정 70)이면 벽 속에 놓지 않는다: 가까운 자리는 벽 밖 빈자리로 옮기고, 화면 밖은 실내 생성 지점을 쓴다
+ */
 function placeAt(state: RunState, gi: number, i: number, n: number, dist: SceneDistance): { x: number; y: number } {
+  if (state.walls && dist === 'far') return pickSpawn(state, state.walls);
   const a = (Math.PI * 2 * (i + 0.5)) / n + gi * 0.9;
   const d = DIST_PX[dist] + (i % 3) * 14;
-  return { x: state.player.x + Math.cos(a) * d, y: state.player.y + Math.sin(a) * d };
+  return clearSpot(state, state.player.x + Math.cos(a) * d, state.player.y + Math.sin(a) * d, 16);
 }
 
 /** 무리장 하나: 실제 생성 규칙(onCrowdSpawned)으로 무리장과 무리원을 세운다. 이 작전에서 무리장이 꺼져 있으면 0 */
@@ -152,13 +160,19 @@ function spawnGroup(state: RunState, g: SceneEnemy, gi: number): number {
 function placeBoss(state: RunState, hpPct: number): boolean {
   if (state.boss?.alive) return false;
   const p = state.player;
-  const x = p.x + 300;
-  const y = p.y - 120;
+  const { x, y } = clearSpot(state, p.x + 300, p.y - 120, 40);
   const profile = state.chapter.boss.enabled ? state.chapter.boss.profile : undefined;
   const boss = profile ? spawnChapterBoss(state, profile, x, y) : spawnBoss(state, x, y);
   if (!boss) return false;
   boss.hp = Math.max(1, Math.round((boss.maxHp * hpPct) / 100));
   return true;
+}
+
+/** "모두 처치하면 끝" 판정에 세는 적: 살아 있는 적 (구조물·응답회 제외) */
+export function sceneEnemiesLeft(state: RunState): number {
+  let n = 0;
+  for (const e of state.enemies) if (e.alive && !e.fixed && !e.rival) n++;
+  return n;
 }
 
 /** 적용 결과 (검사·화면 안내용) */
@@ -206,6 +220,7 @@ export function applyScene(state: RunState, scene: SandboxScene): SceneApplied {
   scene.enemies.forEach((g, gi) => (out.enemies += spawnGroup(state, g, gi)));
   if (scene.bossHp > 0) out.boss = placeBoss(state, scene.bossHp);
   if (scene.extraction && !state.dropship) queueCommand(state, { type: 'requestExtraction' });
+  if (scene.clearToWin) state.sandbox.spawnPaused = true;
   // 상황을 만들며 생긴 피격 알림은 버린다 (첫 화면에 피격 번쩍임이 남지 않게)
   state.events = state.events.filter((e) => e.type !== 'soldierHurt' && e.type !== 'playerHurt');
   return out;

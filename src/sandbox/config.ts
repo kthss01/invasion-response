@@ -10,6 +10,7 @@ import { CHAPTERS } from '../content/chapters';
 import { RIVAL_CROWD_RATIOS } from '../content/rival';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
+import { INTERIORS, type InteriorId } from '../content/interiors';
 import { defaultAirScene, defaultScene, normalizeAirScene, normalizeScene, type SandboxAirScene, type SandboxScene } from './scenes';
 import {
   CLASS_DEFAULT_GUN,
@@ -71,6 +72,11 @@ export type SandboxSkin = 'auto' | CrowdFamily;
 export type SandboxRival = 'off' | '0' | '40' | '70';
 export const SANDBOX_RIVALS: readonly SandboxRival[] = ['off', ...RIVAL_CROWD_RATIOS.map((r) => String(Math.round(r * 100)) as SandboxRival)];
 
+/** 실내전 시험 (결정 70): 평소 야외 맵(none) 또는 실내 맵 (content/interiors.ts) */
+export type SandboxInterior = 'none' | InteriorId;
+export const SANDBOX_INTERIORS: readonly SandboxInterior[] = ['none', ...(Object.keys(INTERIORS) as InteriorId[])];
+export const INTERIOR_NAMES: Record<SandboxInterior, string> = { none: '야외 (작전 맵 그대로)', ship: '내려앉은 비행체 내부' };
+
 /** 런에 넘길 무리 비율. 끔이면 undefined */
 export function rivalCrowdFor(r: SandboxRival): number | undefined {
   return r === 'off' ? undefined : Number(r) / 100;
@@ -93,6 +99,8 @@ export interface SandboxGroundConfig {
   rival: SandboxRival;
   /** 도중 시작 상황 (결정 75). 기본값이면 처음부터 */
   scene: SandboxScene;
+  /** 실내 맵 (결정 70). none 이면 작전 맵 그대로 */
+  interior: SandboxInterior;
   seed: number;
 }
 
@@ -277,6 +285,7 @@ export function defaultConfig(): SandboxConfig {
       foundry: [],
       rival: 'off',
       scene: defaultScene(),
+      interior: 'none',
       seed: 1,
     },
     air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, scene: defaultAirScene(), seed: 1 },
@@ -353,6 +362,7 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     foundry: strList(o.foundry).filter((id, i, a) => groundFoundryIds().includes(id) && a.indexOf(id) === i),
     rival: oneOf(o.rival, SANDBOX_RIVALS, d.rival),
     scene: normalizeScene(o.scene),
+    interior: oneOf(o.interior, SANDBOX_INTERIORS, d.interior),
     seed: normalizeSeed(o.seed, d.seed),
   };
 }

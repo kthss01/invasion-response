@@ -9,7 +9,7 @@ export interface SandboxScenario {
   id: string;
   lab: 'ground' | 'air';
   /** 묶음 (카드 줄 제목) */
-  group: 'pressure' | 'enemies' | 'missions' | 'air' | 'soon';
+  group: 'pressure' | 'enemies' | 'missions' | 'indoor' | 'air' | 'soon';
   name: string;
   /** 한 줄 설명 */
   line: string;
@@ -24,6 +24,7 @@ export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
   pressure: '위기 상황',
   enemies: '적 조합',
   missions: '새 임무',
+  indoor: '실내전 (결정 70)',
   air: '공중전',
   soon: '준비 중',
 };
@@ -63,6 +64,7 @@ interface GroundSpec {
   difficulty?: 1 | 2 | 3;
   threat?: number;
   rival?: SandboxConfig['ground']['rival'];
+  interior?: SandboxConfig['ground']['interior'];
   scene?: Partial<SandboxScene>;
 }
 
@@ -82,6 +84,7 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       difficulty: s.difficulty ?? 1,
       threat: s.threat ?? 0,
       rival: s.rival ?? 'off',
+      interior: s.interior ?? 'none',
       scene: { ...defaultScene(), ...s.scene },
     }),
   });
@@ -267,12 +270,12 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
   {
     id: 'indoor',
     lab: 'ground',
-    group: 'soon',
+    group: 'indoor',
     name: '실내전 (시험)',
-    line: '벽과 문이 있는 실내 맵에서 싸운다.',
-    watch: ['대원이 벽·문에 끼는지', '적이 길을 찾아오는지', '총알이 벽에 막히는지'],
-    pending: '실내 맵 기반(벽·문·길찾기)이 main 에 올라오면 연결한다 (결정 70)',
-    apply: (c) => c,
+    line: '내려앉은 비행체 안. 벽과 문 너머에서 적이 길을 찾아온다. 모두 잡으면 끝.',
+    watch: ['대원이 벽·문에 끼는지', '적이 길을 찾아오는지', '총알이 벽에 막히는지', '화면 밖으로 끊기지 않는지'],
+    apply: (c) =>
+      ground(c, 'indoor', { squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 2, interior: 'ship', scene: { enemies: [g('chaser', 14, 'far'), g('brute', 3, 'far'), g('spitter', 4, 'far')], clearToWin: true } }),
   },
 ];
 

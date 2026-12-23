@@ -5,6 +5,7 @@ import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { CRASH_SITES } from '../content/ufos';
 import { findFoundryProject } from '../content/foundry';
 import { makeInterceptor } from '../content/aircraft';
+import { INTERIORS } from '../content/interiors';
 import { PILOT_CALLSIGNS, PILOT_RANKS, STARTING_SKILL_POINTS } from '../content/pilots';
 import { findChapter } from '../content/chapters';
 import { crowdFamilyForChapter, type CrowdFamily } from '../content/visuals';
@@ -134,6 +135,8 @@ export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
   };
   const mods = sandboxCampaignMods(g.foundry);
   if (mods) launch.campaignMods = mods;
+  // 실내전 시험 (결정 70): 맵을 밖에서 지어 넘긴다 (기지 방어전과 같은 길, RunLaunch.interior)
+  if (g.interior !== 'none') launch.interior = INTERIORS[g.interior](g.seed);
   return launch;
 }
 

@@ -22,7 +22,8 @@ import {
 import { buildAirLaunch, buildRunLaunch, sandboxCampaignMods, soldierAbilities, toDeployedSoldier } from '../src/sandbox/launch';
 import { SANDBOX_PRESETS } from '../src/sandbox/presets';
 import { findScenario, SANDBOX_SCENARIOS } from '../src/sandbox/scenarios';
-import { applyScene, defaultAirScene, defaultScene, normalizeScene, SCENE_START_MAX } from '../src/sandbox/scenes';
+import { applyScene, defaultAirScene, defaultScene, normalizeScene, SCENE_START_MAX, sceneEnemiesLeft } from '../src/sandbox/scenes';
+import { hitsWall } from '../src/simulation/walls';
 import { loadSandboxConfig, loadSituations, saveSandboxConfig, saveSituations, SANDBOX_KEY, SANDBOX_SAVES_KEY, withSituation, type SandboxStorage } from '../src/sandbox/storage';
 import { compareRows, groundSummary, SandboxEventTally } from '../src/sandbox/stats';
 import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../src/sandbox/tools';
@@ -536,5 +537,46 @@ describe('저장한 상황·이전 판 비교 (결정 75)', () => {
     expect(rows.find((r) => r.label === '처치')).toMatchObject({ delta: 4, good: 'up' });
     expect(rows.find((r) => r.label === '받은 피해')).toMatchObject({ delta: -30, good: 'down' });
     expect(rows[0]).toMatchObject({ label: '결과', delta: null });
+  });
+});
+
+describe('실내전 시험 (결정 70)', () => {
+  const indoor = () => findScenario('indoor')!.apply(defaultConfig());
+
+  it('실내 맵을 골라 출격 입력에 실리고, 평소 설정(야외)은 그대로', () => {
+    expect(normalizeConfig({ ground: {} }).ground.interior).toBe('none');
+    expect(buildRunLaunch(defaultConfig().ground).interior).toBeUndefined();
+    const c = indoor();
+    expect(c.ground.interior).toBe('ship');
+    const l = buildRunLaunch(c.ground);
+    expect(l.interior?.cols).toBeGreaterThan(0);
+    expect(normalizeConfig({ ground: { interior: 'nope' } }).ground.interior).toBe('none');
+  });
+
+  it('벽에 끼지 않고, 적이 길을 찾아오고, 탄이 벽에 막히고, 모두 잡으면 끝난다', () => {
+    const c = indoor();
+    const s = groundState(c, { invincible: true, spawnPaused: false });
+    applyScene(s, c.ground.scene);
+    expect(s.walls).not.toBeNull();
+    expect(s.sandbox?.spawnPaused).toBe(true); // 모두 처치하면 끝 → 생성 표 멈춤
+    const placed = sceneEnemiesLeft(s);
+    expect(placed).toBeGreaterThanOrEqual(21);
+    expect(s.enemies.filter((e) => hitsWall(s, e.x, e.y))).toEqual([]);
+    const far0 = Math.min(...s.enemies.map((e) => Math.hypot(e.x - s.player.x, e.y - s.player.y)));
+    let wallHits = 0;
+    let stuck = 0;
+    let nearest = far0;
+    for (let i = 0; i < 60 * 90 && s.phase === 'playing' && sceneEnemiesLeft(s) > 0; i++) {
+      step(s);
+      for (const ev of s.events) if (ev.type === 'wallHit') wallHits++;
+      if (i % 30 === 0) {
+        stuck += s.squad.filter((m) => m.state === 'active' && hitsWall(s, m.x, m.y)).length;
+        for (const e of s.enemies) if (e.alive) nearest = Math.min(nearest, Math.hypot(e.x - s.player.x, e.y - s.player.y));
+      }
+    }
+    expect(stuck).toBe(0);
+    expect(nearest).toBeLessThan(far0); // 벽 너머에서 길을 따라 다가왔다
+    expect(wallHits).toBeGreaterThan(0);
+    expect(sceneEnemiesLeft(s)).toBe(0);
   });
 });

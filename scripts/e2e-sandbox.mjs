@@ -245,10 +245,10 @@ await page.keyboard.press('Escape'); // 결과 → 설정
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.locator('[data-view="cards"]').click();
 const cardInfo = await ev(() => ({ all: document.querySelectorAll('.sbx-card').length, pending: document.querySelectorAll('.sbx-card:disabled').length, groups: document.querySelectorAll('.sbx-card-group').length }));
-check('상황 카드: 묶음과 준비 중 카드', cardInfo.groups === 5 && cardInfo.pending === 1 && cardInfo.all - cardInfo.pending >= 17, JSON.stringify(cardInfo));
+check('상황 카드: 묶음 5개·카드 18장 (실내전 포함)', cardInfo.groups === 5 && cardInfo.pending === 0 && cardInfo.all >= 18, JSON.stringify(cardInfo));
 await page.waitForFunction(() => document.querySelectorAll('.sbx-card [data-thumb-ready]').length >= document.querySelectorAll('.sbx-card:not(:disabled)').length, null, { timeout: 60000 });
 const thumbs = await ev(() => [...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.naturalWidth));
-check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 17 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
+check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 18 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
 await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
 await shot('10-cards');
 await page.locator('[data-scenario="downed-rescue"]').click();
@@ -323,6 +323,24 @@ await page.waitForFunction(() => { const a = window.__sl.app.sandbox.air; return
 check('공중 처음부터 다시', (await ev(() => window.__sl.app.sandbox.air.timeScale)) === 1);
 await page.locator('[data-action="tb-end"]').click();
 await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="air"]', { timeout: 15000 });
+// 실내전 시험 (결정 70): 시작 → 벽 맵 → 미리 놓은 적을 모두 처치 → 결과
+await page.keyboard.press('Escape');
+await page.locator('[data-view="cards"]').click();
+await page.locator('[data-scenario="indoor"]').click();
+await page.waitForSelector('.sbx-detail[data-detail="indoor"] .sbx-thumb.big [data-thumb-ready]', { timeout: 20000 });
+check('실내전 카드: 맵·모두 처치 조건', (await page.locator('[data-field="q-interior"] option:checked').textContent()).includes('비행체') && (await page.locator('[data-field="q-clear"]').getAttribute('aria-pressed')) === 'true');
+await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
+await shot('14-indoor-detail');
+await page.locator('[data-action="scenario-start"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run');
+st = await ev(() => { const s = window.__sl.app.state; return { walls: !!s.walls, paused: s.sandbox.spawnPaused, left: s.enemies.filter((e) => e.alive).length, inv: s.sandbox.invincible }; });
+check('실내전 런: 벽 맵·생성 표 멈춤·미리 놓은 적', st.walls && st.paused && st.left >= 21, JSON.stringify(st));
+if (!st.inv) await page.locator('[data-field="tb-invincible"]').click();
+await page.locator('[data-speed="4"]').click();
+await wait(2500);
+await shot('15-indoor-run');
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 90000 });
+check('실내전: 모두 처치하면 결과로', (await page.locator('.sbx-outcome').textContent()).includes('모두 처치'), await page.locator('.sbx-outcome').textContent());
 await page.setViewportSize({ width: 1440, height: 900 });
 
 // ---------- 6. 분리 원칙: 캠페인 저장 그대로 ----------

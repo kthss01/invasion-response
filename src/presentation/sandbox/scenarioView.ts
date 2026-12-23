@@ -5,7 +5,7 @@ import { WEAPON_TIER_NAMES } from '../../content/content';
 import { TIER_ORDER } from '../../content/guns';
 import { AIR_WING } from '../../content/aircraft';
 import { ALIEN_STAGE_MAX, UFO_NAMES } from '../../content/ufos';
-import { missionIds, normalizeSoldier, SANDBOX_SQUAD_MAX, SANDBOX_THREAT_MAX, UFO_CLASSES, type SandboxConfig, type SandboxMissionId } from '../../sandbox/config';
+import { INTERIOR_NAMES, missionIds, normalizeSoldier, SANDBOX_INTERIORS, SANDBOX_SQUAD_MAX, SANDBOX_THREAT_MAX, UFO_CLASSES, type SandboxConfig, type SandboxMissionId } from '../../sandbox/config';
 import { findScenario, SANDBOX_SCENARIOS, SCENARIO_GROUP_NAMES, type SandboxScenario } from '../../sandbox/scenarios';
 import {
   SCENE_COUNT_MAX,
@@ -102,6 +102,7 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
   const tier = gr.squad[0]?.tier ?? 'conventional';
   op.body.append(
     select('작전', gr.mission, missionIds().map((m) => [m, h.missionName(m)] as const), (v) => put({ mission: v }), 'q-mission'),
+    select('맵', gr.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'q-interior'),
     range('위협도', gr.threat, 0, SANDBOX_THREAT_MAX, (v) => put({ threat: v }), 'q-threat'),
     range('분대 인원', gr.squad.length, 1, SANDBOX_SQUAD_MAX, (n) => {
       const squad = gr.squad.slice(0, n);
@@ -120,6 +121,7 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
     range('쓰러진 대원', sc.downed, 0, 3, (v) => putScene({ downed: v }), 'q-downed'),
     range('보스 남은 HP % (0 = 없음)', sc.bossHp, 0, 100, (v) => putScene({ bossHp: v }), 'q-boss'),
     toggle('수송기 불러 둔 채 시작', sc.extraction, (v) => putScene({ extraction: v }), 'q-extract'),
+    toggle('미리 놓은 적을 모두 처치하면 끝 (생성 표 멈춤)', sc.clearToWin, (v) => putScene({ clearToWin: v }), 'q-clear'),
   );
   if (sc.startSec > 0) mid.body.append(el('p', 'sbx-note', '경과 시간을 건너뛰면 생성 표·위협 상승·보스 시각이 그 시간부터 이어진다. 시간 제한이 있는 임무는 남은 시간도 줄어든다.'));
   // 적
