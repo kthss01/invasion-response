@@ -75,7 +75,8 @@
   --acid: #a6ff4d;
   --extract: #6cf08a;
   --shield: #7fd4ff;
-  --mono: 'Cascadia Mono', 'D2Coding', Consolas, 'SFMono-Regular', ui-monospace, monospace;
+  /* 고정폭 글꼴에 한글이 없으면 Windows는 비트맵 굴림체로 떨어진다 → 한글은 본문 글꼴로 (숫자·영문은 고정폭 유지) */
+  --mono: 'Cascadia Mono', 'D2Coding', Consolas, 'SFMono-Regular', ui-monospace, 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', monospace;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
