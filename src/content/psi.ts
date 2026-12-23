@@ -132,9 +132,9 @@ export const PSI_BALANCE = {
   /** 한 명이 분대 전체에 듣는 능력(정신 파열 말고 모두)을 쓰면, 다른 감응병의 같은 능력도 쿨다운의 이만큼은 쉰다. 여러 명이 돔이나 파동을 이어 붙이는 것을 막는다 */
   shareMul: 0.6,
   rupture: { range: 340, damage: 60, maxHpFrac: 0.12, bossHpFrac: 0.015, resistMul: 0.5, stunSec: 2.5 },
-  courage: { nearRadius: 45, nearCount: 4, push: 40, stunSec: 0.5, everySec: 0.9, reach: 6 },
+  courage: { nearRadius: 45, nearCount: 5, push: 32, stunSec: 0.3, everySec: 1.6, reach: 6 },
   dread: { checkRadius: 150, count: 7, radius: 190, sec: 2.5, speedMul: 1.15 },
-  ward: { radius: 150, strength: 14, dashCost: 5, dashStunSec: 1, shots: 4, shotRange: 320, aimers: 3, aimRange: 440, dashRange: 420 },
+  ward: { radius: 150, strength: 9, dashCost: 5, dashStunSec: 1, shots: 4, shotRange: 320, aimers: 3, aimRange: 440, dashRange: 420 },
   dominate: { range: 320, crowd: 4, crowdRadius: 280, resistCooldownMul: 0.5, speedMul: 1.15, seek: 420, meleeReach: 14, meleeMul: 4, shotRange: 260, shotMul: 4, everySec: 0.6, endStunSec: 1.5, hold: 90 },
   /** 균열: delay 초 뒤에 터진다 (그림의 터지는 순간과 같다). samples = 몰린 곳을 찾을 때 보는 적 수 상한 */
   rift: { range: 360, radius: 230, count: 10, damage: 140, maxHpFrac: 0.3, bossHpFrac: 0.05, delay: 0.55, samples: 12 },
