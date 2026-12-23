@@ -50,9 +50,9 @@ const [sniper, medic, hurt] = await page.evaluate(() => {
   const c = fl.campaign;
   const [a, b, d] = c.roster;
   Object.assign(a, { classId: 'sniper', rank: 1, xp: 110, abilities: ['sniper_marksman'] });
-  a.loadout = { weaponTier: 'conventional', gun: 'sniperRifle', fireMode: 'aimed', armor: 'armor_basic', items: [] };
+  a.loadout = { weaponTier: 'conventional', gun: 'sniperRifle', armor: 'armor_basic', items: [] };
   Object.assign(b, { classId: 'support', rank: 1, xp: 110 });
-  b.loadout = { weaponTier: 'conventional', gun: 'assaultRifle', fireMode: 'burst', armor: 'armor_basic', items: ['medkit'] };
+  b.loadout = { weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: ['medkit'] };
   Object.assign(d, { status: 'wounded', woundMissions: 2 });
   c.inventory = { grenade: 2, scope: 1, armor_alloy: 1, gun_sniper_rifle_laser: 1 };
   c.research.done.push('tier:laser', 'analysis:alloy', 'armor:alloy');
@@ -111,11 +111,11 @@ await shot('item');
 const drone = await page.locator(`${opt('repair_drone')} .lo-option-state`).textContent();
 check('잠긴 장비: 연구 필요', drone.startsWith('연구 필요'), drone);
 
-// 사격 방식·표적
-await page.locator(`${win} .fire-mode[data-mode="rapid"]`).click();
+// 표적 (사격 방식 칸은 결정 81로 없앴다)
+check('장비 창에 사격 방식 칸 없음', (await page.locator(`${win} .fire-mode`).count()) === 0);
 await page.locator(`${win} .tactic-btn.target[data-target="tough"]`).click();
 const tac = await soldier(sniper);
-check('사격 방식·표적 바꾸기', tac.loadout.fireMode === 'rapid' && tac.targetPriority === 'tough');
+check('표적 바꾸기', !('fireMode' in tac.loadout) && tac.targetPriority === 'tough');
 
 // 대원 바꾸기: 부상 대원도 장비는 바꿀 수 있다
 await page.keyboard.press('PageDown');
@@ -140,7 +140,7 @@ await page.waitForFunction(() => '__sl' in window);
 await page.evaluate(() => window.__sl.imagesSettled());
 await page.getByRole('button', { name: /이어하기/ }).click();
 await waitMode('base');
-const want = { weaponTier: 'laser', gun: 'sniperRifle', fireMode: 'rapid', armor: 'armor_alloy', items: ['scope'] };
+const want = { weaponTier: 'laser', gun: 'sniperRifle', armor: 'armor_alloy', items: ['scope'] };
 const saved = (await soldier(sniper)).loadout;
 const same = (a) => Object.keys(want).every((k) => JSON.stringify(a[k]) === JSON.stringify(want[k]));
 check('새로고침·이어하기 뒤에도 장비 유지', same(saved), JSON.stringify(saved));
@@ -180,7 +180,7 @@ const run = await page.evaluate((id) => {
   const s = window.__sl.app.state.squad.find((x) => x.id === id);
   return { loadout: s.loadout, target: s.targetPriority, tier: s.tier, gun: s.gun, uses: s.itemUses, maxHp: s.maxHp };
 }, sniper);
-check('실제 출격에 병영 장비가 들어감 (총·단계·사격 방식·방어구·소형 장비·표적)', same(run.loadout) && run.tier === 'laser' && run.gun === 'sniperRifle' && run.target === 'tough', JSON.stringify(run));
+check('실제 출격에 병영 장비가 들어감 (총·단계·방어구·소형 장비·표적)', same(run.loadout) && run.tier === 'laser' && run.gun === 'sniperRifle' && run.target === 'tough', JSON.stringify(run));
 check('방어구 체력이 작전에 반영 (+40)', run.maxHp >= (await soldier(sniper)).maxHp + 40, String(run.maxHp));
 
 console.log(errors.length ? errors.join('\n') : '오류 없음');

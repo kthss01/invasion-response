@@ -47,12 +47,10 @@ await page.evaluate(() => {
   const c = window.__slCamp.campaign;
   const [a, b, d] = c.roster;
   Object.assign(a, { classId: 'sniper', rank: 3, xp: 400, abilities: ['sniper_marksman', 'sniper_pierce'] });
-  a.loadout = { ...a.loadout, gun: 'sniperRifle', fireMode: undefined };
-  delete a.loadout.fireMode;
+  a.loadout = { ...a.loadout, gun: 'sniperRifle' };
   Object.assign(b, { classId: 'rookie', rank: 0, xp: 120, abilities: [] });
   Object.assign(d, { classId: 'assault', rank: 6, xp: 950, abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_grit', 'assault_buckshot', 'assault_counter', 'assault_frenzy'] });
   d.loadout = { ...d.loadout, gun: 'pumpShotgun' };
-  delete d.loadout.fireMode;
   c.materials.sample += 100;
 });
 // 꾸민 캠페인으로 화면을 다시 그린다

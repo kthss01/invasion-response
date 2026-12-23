@@ -30,16 +30,16 @@ await page.evaluate(() => {
   const st = sl.app.state;
   const base = st.squad[0];
   const specs = [
-    { name: '윤하린', classId: 'support', rank: 2, gun: 'assaultRifle', fireMode: 'burst', dx: 0, dy: 0 },
-    { name: '한서윤', classId: 'heavy', rank: 5, gun: 'hmg', fireMode: 'sustained', dx: -70, dy: -20 },
-    { name: '박도현', classId: 'assault', rank: 3, gun: 'pumpShotgun', fireMode: 'buckshot', dx: 70, dy: -20 },
-    { name: '이지안', classId: 'sniper', rank: 6, gun: 'sniperRifle', fireMode: 'aimed', dx: -40, dy: 60 },
-    { name: '정우진', classId: 'rookie', rank: 0, gun: 'assaultRifle', fireMode: 'burst', dx: 40, dy: 60 },
-    { name: '강민서', classId: 'assault', rank: 1, gun: 'autoShotgun', fireMode: 'auto', dx: 330, dy: 0 },
+    { name: '윤하린', classId: 'support', rank: 2, gun: 'assaultRifle', dx: 0, dy: 0 },
+    { name: '한서윤', classId: 'heavy', rank: 5, gun: 'hmg', dx: -70, dy: -20 },
+    { name: '박도현', classId: 'assault', rank: 3, gun: 'pumpShotgun', dx: 70, dy: -20 },
+    { name: '이지안', classId: 'sniper', rank: 6, gun: 'sniperRifle', dx: -40, dy: 60 },
+    { name: '정우진', classId: 'rookie', rank: 0, gun: 'assaultRifle', dx: 40, dy: 60 },
+    { name: '강민서', classId: 'assault', rank: 1, gun: 'autoShotgun', dx: 330, dy: 0 },
   ];
   st.squad = specs.map((sp, i) => {
     const s = structuredClone(base);
-    Object.assign(s, { name: sp.name, classId: sp.classId, rank: sp.rank, gun: sp.gun, fireMode: sp.fireMode }, { index: i, id: `por-${i}`, tier: i === 1 ? 'laser' : i === 3 ? 'pulse' : 'conventional' });
+    Object.assign(s, { name: sp.name, classId: sp.classId, rank: sp.rank, gun: sp.gun, }, { index: i, id: `por-${i}`, tier: i === 1 ? 'laser' : i === 3 ? 'pulse' : 'conventional' });
     s.x = st.player.x + sp.dx;
     s.y = st.player.y + 150 + sp.dy; // 수송 차량 아래쪽 빈 곳
     s.abilities = sp.classId === 'support' ? ['support_field_command'] : []; // 의무병 야전 지휘 (12.10)

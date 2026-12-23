@@ -360,8 +360,9 @@ describe('공통', () => {
 
   it('같은 시드면 결과가 같고, 보고에 쓴 횟수가 담긴다', () => {
     const go = () => {
-      const s = squadRun(structuredClone(BALANCE), [soldier({ id: 'p', will: 50, psi: { level: 3, picks: ['psi_dread', 'psi_dominate'] } }), soldier({ id: 'q' })], 11, CHAPTERS[1]);
-      run(s, 90);
+      // 결정 81(돌격소총 연발)로 분대 화력이 올라 무리가 늦게 모인다: 챕터 1 150초에서 여러 번 쓴다
+      const s = squadRun(structuredClone(BALANCE), [soldier({ id: 'p', will: 50, psi: { level: 3, picks: ['psi_dread', 'psi_dominate'] } }), soldier({ id: 'q' })], 11, CHAPTERS[0]);
+      run(s, 150);
       wipe(s);
       for (let i = 0; i < 60 * 60 && !s.outcome; i++) step(s);
       return s;

@@ -62,7 +62,7 @@ export function toDeployedSoldier(s: SandboxSoldierConfig, index: number): Deplo
     ...soldierStats(s.classId, s.rank),
     abilities: soldierAbilities(s),
     targetPriority: s.targetPriority,
-    loadout: { weaponTier: s.tier, gun: s.gun, fireMode: s.fireMode, armor: s.armor, items: s.items.slice() },
+    loadout: { weaponTier: s.tier, gun: s.gun, armor: s.armor, items: s.items.slice() },
     ...(psi ? { psi: { level: psi.tier as PsiLevel, picks: psi.picks.slice() } } : {}),
     ...(mech ? { mech: { suit: mech.tier as MechSuitTier, picks: mech.picks.slice() } } : {}),
   };

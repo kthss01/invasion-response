@@ -60,11 +60,11 @@ describe('모두 벗기기 unequipAll', () => {
     let c = withResearch(withClass('sniper', 'sniperRifle'), 'tier:laser');
     const id = c.roster[0].id;
     c.inventory = { gun_sniper_rifle_laser: 1, armor_alloy: 2, scope: 1 };
-    c.roster[0].loadout = { weaponTier: 'laser', gun: 'sniperRifle', fireMode: 'rapid', armor: 'armor_alloy', items: ['scope'] };
+    c.roster[0].loadout = { weaponTier: 'laser', gun: 'sniperRifle', armor: 'armor_alloy', items: ['scope'] };
     const r = ok(unequipAll(c, id));
     expect(r.returned).toEqual(['gun_sniper_rifle_laser', 'armor_alloy', 'scope']);
     c = r.campaign;
-    expect(c.roster[0].loadout).toEqual({ weaponTier: 'conventional', gun: 'sniperRifle', fireMode: 'rapid', armor: 'armor_basic', items: [] });
+    expect(c.roster[0].loadout).toEqual({ weaponTier: 'conventional', gun: 'sniperRifle', armor: 'armor_basic', items: [] });
     expect(c.inventory).toEqual({ gun_sniper_rifle_laser: 2, armor_alloy: 3, scope: 2 });
     expect(err(unequipAll(c, id))).toBe('nothing_equipped');
     expect(err(unequipAll(c, 'ghost'))).toBe('unknown_soldier');
@@ -129,24 +129,22 @@ describe('바꾸기 전후 수치', () => {
     }
   });
 
-  it('조준경·확장 탄창·방어구·무기 단계·사격 방식의 변화', () => {
+  it('조준경·확장 탄창·방어구·무기 단계의 변화', () => {
     const s = withClass('sniper', 'sniperRifle').roster[0];
     const diff = (change: Parameters<typeof previewSoldier>[1]) => Object.fromEntries(diffStats(s, previewSoldier(s, change)).filter((d) => d.next).map((d) => [d.key, d.delta]));
     expect(diff({ slot: 'item', index: 0, id: 'scope' })).toEqual({ spread: 'up', range: 'up', aim: 'up' });
     expect(diff({ slot: 'item', index: 0, id: 'extended_mag' })).toEqual({ magazine: 'up' });
     expect(diff({ slot: 'armor', id: 'armor_alloy' })).toEqual({ maxHp: 'up', defense: 'up', mobility: 'down' });
     expect(diff({ slot: 'weapon', gun: 'sniperRifle', tier: 'laser' })).toMatchObject({ damage: 'up', interval: 'up' });
-    expect(diff({ slot: 'fireMode', mode: 'rapid' })).toMatchObject({ damage: 'down', interval: 'up', spread: 'down', pierce: 'down' });
     expect(changeText(s, previewSoldier(s, { slot: 'item', index: 0, id: 'extended_mag' }))).toBe('탄창 5발 → 8발');
     expect(s.loadout.items).toEqual([]); // 원본은 그대로
   });
 
-  it('총을 바꾸면 못 쓰는 사격 방식은 메타와 같이 새 총의 기본 방식으로', () => {
+  it('총을 바꾼 미리보기는 메타가 실제로 바꾼 장비와 같다 (사격 방식은 결정 81로 없다)', () => {
     const c = withClass('support', 'assaultRifle');
-    c.roster[0].loadout.fireMode = 'burst';
     c.inventory.gun_carbine_conventional = 1;
     const change = { slot: 'weapon', gun: 'carbine', tier: 'conventional' } as const;
     const r = ok(equip(c, c.roster[0].id, 'weapon', 'gun_carbine_conventional'));
-    expect(previewSoldier(c.roster[0], change).loadout.fireMode).toBe(r.campaign.roster[0].loadout.fireMode);
+    expect(previewSoldier(c.roster[0], change).loadout).toEqual(r.campaign.roster[0].loadout);
   });
 });

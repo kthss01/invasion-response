@@ -228,9 +228,11 @@ describe('저장 형식', () => {
     const r = parseSave(JSON.stringify({ ...f, schemaVersion: 8 }));
     expect(r.status).toBe('success');
     if (r.status !== 'success') return;
-    expect(r.campaign.roster[0]).toMatchObject({ targetPriority: 'dangerous', loadout: { gun: 'dmr', fireMode: 'rapid' } });
-    expect(r.campaign.roster[1]).toMatchObject({ targetPriority: 'tough', loadout: { gun: 'hmg', fireMode: 'sustained' } });
-    expect(r.campaign.roster[2]).toMatchObject({ targetPriority: 'nearest', loadout: { gun: 'assaultRifle', fireMode: 'burst' } });
+    expect(r.campaign.roster[0]).toMatchObject({ targetPriority: 'dangerous', loadout: { gun: 'dmr' } });
+    expect(r.campaign.roster[1]).toMatchObject({ targetPriority: 'tough', loadout: { gun: 'hmg' } });
+    expect(r.campaign.roster[2]).toMatchObject({ targetPriority: 'nearest', loadout: { gun: 'assaultRifle' } });
+    // 사격 방식은 결정 81로 없앴다: 마이그레이션이 채운 값도 불러오며 버린다
+    for (const s of r.campaign.roster) expect('fireMode' in s.loadout).toBe(false);
     expect(r.repaired).toEqual([]);
   });
 
@@ -238,11 +240,11 @@ describe('저장 형식', () => {
     const c = newCampaign(6);
     const [a, b, h, m] = c.roster;
     Object.assign(a, { classId: 'assault', rank: 1, abilities: ['assault_close_quarters'] });
-    a.loadout = { ...a.loadout, gun: 'battleRifle', weaponTier: 'laser', fireMode: 'single' };
+    a.loadout = { ...a.loadout, gun: 'battleRifle', weaponTier: 'laser', ...{ fireMode: 'single' } }; // 옛 저장의 사격 방식 (결정 81로 버린다)
     Object.assign(b, { classId: 'assault', rank: 1, abilities: ['assault_close_quarters'] });
-    b.loadout = { ...b.loadout, gun: 'assaultRifle', weaponTier: 'conventional', fireMode: 'auto' };
+    b.loadout = { ...b.loadout, gun: 'assaultRifle', weaponTier: 'conventional', ...{ fireMode: 'auto' } };
     Object.assign(h, { classId: 'heavy', rank: 1, abilities: ['heavy_rocket_launcher'] });
-    h.loadout = { ...h.loadout, gun: 'lmg', weaponTier: 'pulse', fireMode: 'shortBurst' };
+    h.loadout = { ...h.loadout, gun: 'lmg', weaponTier: 'pulse', ...{ fireMode: 'shortBurst' } };
     Object.assign(m, { classId: 'support', rank: 3, abilities: ['support_medic_kit', 'support_long_smoke', 'support_stabilize_reach'] });
     m.loadout = { ...m.loadout, gun: 'assaultRifle' };
     c.inventory = { ...c.inventory, gun_hmg_conventional: 2, gun_battle_rifle_conventional: 1 };
@@ -250,9 +252,10 @@ describe('저장 형식', () => {
     expect(r.status).toBe('success');
     if (r.status !== 'success') return;
     const [ra, rb, rh, rm] = r.campaign.roster;
-    expect(ra.loadout).toMatchObject({ gun: 'pumpShotgun', weaponTier: 'conventional', fireMode: 'buckshot' });
-    expect(rb.loadout).toMatchObject({ gun: 'pumpShotgun', weaponTier: 'conventional', fireMode: 'buckshot' });
-    expect(rh.loadout).toMatchObject({ gun: 'hmg', weaponTier: 'pulse', fireMode: 'shortBurst' });
+    expect(ra.loadout).toMatchObject({ gun: 'pumpShotgun', weaponTier: 'conventional' });
+    expect(rb.loadout).toMatchObject({ gun: 'pumpShotgun', weaponTier: 'conventional' });
+    expect(rh.loadout).toMatchObject({ gun: 'hmg', weaponTier: 'pulse' });
+    for (const s of [ra, rb, rh]) expect('fireMode' in s.loadout).toBe(false);
     // 의무병: 선택 능력을 비우고 일병 고정 능력(야전 지휘)을 채운다 → 2·3계급을 다시 고른다
     expect(rm.abilities).toEqual(['support_medic_kit', 'support_field_command']);
     expect(r.campaign.inventory).toMatchObject({ gun_battle_rifle_laser: 1, gun_battle_rifle_conventional: 1 });
@@ -287,16 +290,20 @@ describe('저장 형식', () => {
     }
   });
 
-  it('총이 못 쓰는 사격 방식·모르는 표적 우선순위는 기본값으로 고친다', () => {
+  it('옛 저장의 사격 방식(결정 81로 없앰)은 문제없이 읽고 버린다. 모르는 표적 우선순위는 기본값으로 고친다', () => {
     const c = newCampaign(6);
     const f = fileOf(c);
     const roster = (f.campaign as { roster: Record<string, unknown>[] }).roster;
-    (roster[0].loadout as Record<string, unknown>).fireMode = 'slug';
+    (roster[0].loadout as Record<string, unknown>).fireMode = 'slug'; // 총에 안 맞는 옛 값
+    (roster[2].loadout as Record<string, unknown>).fireMode = 'auto'; // 맞는 옛 값
     roster[1].targetPriority = 'weakest';
     const r = parseSave(JSON.stringify(f));
-    expect(r.status === 'success' && r.campaign.roster[0].loadout.fireMode).toBe('burst');
-    expect(r.status === 'success' && r.campaign.roster[1].targetPriority).toBe('nearest');
-    expect(r.status === 'success' && r.repaired).toHaveLength(2);
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    expect('fireMode' in r.campaign.roster[0].loadout).toBe(false);
+    expect('fireMode' in r.campaign.roster[2].loadout).toBe(false);
+    expect(r.campaign.roster[1].targetPriority).toBe('nearest');
+    expect(r.repaired).toHaveLength(1); // 버리는 사격 방식은 수리로 세지 않는다
   });
 
   it('병과가 쓸 수 없는 총·모르는 총은 병과 기본 총으로 고친다', () => {
@@ -455,7 +462,7 @@ describe('저장 형식', () => {
     expect(r.status).toBe('success');
     if (r.status !== 'success') return;
     expect(r.campaign.inventory.old_gun).toBeUndefined();
-    expect(r.campaign.roster[0].loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', fireMode: 'burst', armor: 'armor_basic', items: [] });
+    expect(r.campaign.roster[0].loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: [] });
     expect(r.campaign.roster[1].abilities).toEqual([]);
     expect(r.campaign.research.done).toEqual(['tier:laser']);
     expect(r.campaign.quarantine).toEqual({

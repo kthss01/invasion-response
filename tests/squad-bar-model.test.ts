@@ -107,7 +107,6 @@ describe('분대 HUD 뷰 모델', () => {
     Object.assign(mg, { ammo: 0, reloading: true, reloadLeft: 1, reloadTime: 4 });
     expect(readAmmo(mg, st.balance)?.reload).toBeCloseTo(0.75);
     sg.gun = 'pumpShotgun';
-    sg.fireMode = 'buckshot';
     Object.assign(sg, { ammo: 3, magazine: 6, reloading: true, reloadLeft: 0.2, reloadTime: 0.4 });
     expect(readAmmo(sg, st.balance)?.perShell).toBe(true);
     expect(readAmmo(sg, st.balance)?.reload).toBeCloseTo(3.5 / 6);
@@ -117,7 +116,6 @@ describe('분대 HUD 뷰 모델', () => {
     const st = squadRun(quietBalance(), [soldier({ id: 'a', classId: 'assault' })]);
     const s = st.squad[0];
     s.gun = 'autoShotgun';
-    s.fireMode = 'auto';
     Object.assign(s, { ammo: 2, magazine: 8, reloading: true, reloadLeft: 1.3, reloadTime: 2.6 });
     const a = readAmmo(s, st.balance);
     expect(a?.perShell).toBe(false);
@@ -128,7 +126,6 @@ describe('분대 HUD 뷰 모델', () => {
     const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'support', rank: 2, abilities: ['support_field_command'] }), soldier({ id: 'h', classId: 'heavy', rank: 5 })]);
     const [med, hv] = st.squad;
     hv.gun = 'hmg';
-    hv.fireMode = 'sustained';
     hv.hp = hv.maxHp * 0.2;
     hv.x = med.x + 50;
     hv.y = med.y;

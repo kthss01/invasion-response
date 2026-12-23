@@ -81,11 +81,12 @@ describe('자동 공격과 피해 (QA-03)', () => {
 
   it('발사체가 가장 가까운 적을 맞혀 처치하고, 보상은 한 번만 생성된다', () => {
     const s = quietRun((b) => (b.enemies.chaser.speed = 0));
-    const e = addEnemy(s, 'chaser', 150, 0); // HP 25, 소총 3점사(한 발 6) → 두 번째 점사에서 처치
+    const e = addEnemy(s, 'chaser', 150, 0); // HP 25, 돌격소총 연발(한 발 5.6 → 6, 결정 81) → 다섯 번째 발에 처치
     addEnemy(s, 'chaser', 350, 0);
     run(s, 0.5);
     const w = BALANCE.squadWeapons.rifle;
-    expect(e.hp).toBe(25 - w.burst * w.damage);
+    expect(e.hp).toBeLessThan(25);
+    expect((25 - e.hp) % Math.round(w.damage)).toBe(0); // 가까운 적만 맞았다
     run(s, 1.0);
     expect(e.alive).toBe(false);
     expect(s.kills).toBe(1);

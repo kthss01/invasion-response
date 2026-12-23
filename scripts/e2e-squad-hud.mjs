@@ -276,8 +276,8 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
     const st = sl.app.state;
     const base = st.squad[0];
     st.squad = [
-      { classId: 'heavy', rank: 2, weapon: 'mg', gun: 'hmg', fireMode: 'sustained', abilities: ['heavy_rocket_launcher', 'heavy_spin_up'] },
-      { classId: 'assault', rank: 5, weapon: 'shotgun', gun: 'pumpShotgun', fireMode: 'buckshot', abilities: ['assault_counter', 'assault_hit_and_run', 'assault_quick_recover'] },
+      { classId: 'heavy', rank: 2, weapon: 'mg', gun: 'hmg', abilities: ['heavy_rocket_launcher', 'heavy_spin_up'] },
+      { classId: 'assault', rank: 5, weapon: 'shotgun', gun: 'pumpShotgun', abilities: ['assault_counter', 'assault_hit_and_run', 'assault_quick_recover'] },
     ].map((sp, i) => Object.assign(structuredClone(base), sp, { index: i, id: `ab54-${i}`, name: ['한서윤', '박도현'][i] }));
     sl.app.pause();
     const [h, a] = st.squad;

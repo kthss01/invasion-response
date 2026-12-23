@@ -32,7 +32,7 @@ import {
 } from './abilities';
 import { activeCommand } from './squad';
 import { mechSpreadMul } from './mech';
-import { gunModeStats } from './gunStats';
+import { squadGunStats } from './gunStats';
 import { nextManualReloads } from './reload';
 import type { SquadWeaponStats } from '../content/balance';
 import { RIVAL_STATS } from '../content/rival';
@@ -66,12 +66,12 @@ export function findNearestEnemy(state: RunState, range: number): Enemy | null {
   return findNearestEnemyFrom(state, state.player.x, state.player.y, range);
 }
 
-/** 대원 주무기 발사 수치: 총기(결정 35) × 사격 방식(결정 38). 무기 단계·능력 배율은 쓰는 쪽에서 곱한다 */
+/** 대원 주무기 발사 수치: 총기(결정 35). 무기 단계·능력 배율은 쓰는 쪽에서 곱한다 */
 export function soldierWeapon(state: RunState, s: Soldier): SquadWeaponStats {
-  return gunModeStats(state.balance, s.gun, s.fireMode);
+  return squadGunStats(state.balance, s.gun);
 }
 
-/** 대원 사거리 (무기 단계와 무관, 사격 방식·능력 반영) */
+/** 대원 사거리 (무기 단계와 무관, 총기·능력 반영) */
 export function weaponRange(state: RunState, s: Soldier): number {
   return soldierWeapon(state, s).range * s.mods.rangeMul;
 }
@@ -136,7 +136,7 @@ export function aimSpread(state: RunState, s: Soldier): number {
  * 한 발(산탄이면 한 번에 나가는 알 전부)을 쏜다. 점사·연사 간격은 호출하는 쪽이 정한다.
  * enhanced: 정밀 사수 강화 사격(퍼짐 0, 피해 배율)
  */
-function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, burstIndex = 0): void {
+function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false): void {
   const b = state.balance;
   const w = soldierWeapon(state, s);
   const tier = b.weaponTiers[s.tier];
@@ -150,8 +150,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
   const base = Math.atan2(target.y - s.y, target.x - s.x);
   const pellets = Math.max(1, w.pellets + m.pellets);
   const cone = pellets > 1 ? w.cone * m.coneMul : 0;
-  // 점사 반동 (12.5 전투소총 3점사): 묶음 뒤쪽 탄일수록 퍼진다
-  const sigma = enhanced ? 0 : aimSpread(state, s) * takeTrackingSpread(s) * (1 + burstIndex * (w.burstSpreadStep ?? 0)) * rivalSmokeSpread(state, target);
+  const sigma = enhanced ? 0 : aimSpread(state, s) * takeTrackingSpread(s) * rivalSmokeSpread(state, target);
   const shots = 1 + m.shots;
   // 치명타 (저격총, 12.9): 조준에 비례한 확률로 이 발사의 탄 피해 ×critMul. 치명 없는 총은 난수를 굴리지 않는다
   let crit = false;
@@ -390,10 +389,10 @@ function someoneElseReloading(state: RunState, s: Soldier): boolean {
 }
 
 /** 한 발 쏘고 탄을 쓴다. 정밀 사수가 준비됐으면 이 발이 강화 사격이다. 일반 사격은 연쇄 저격 수를 되돌린다 */
-function shoot(state: RunState, s: Soldier, t: Enemy, burstIndex = 0): void {
+function shoot(state: RunState, s: Soldier, t: Enemy): void {
   const enhanced = cooldownReady(s, 'sniper_marksman');
   if (enhanced) triggerAbility(state, s, 'sniper_marksman');
-  fireAt(state, s, t, enhanced, burstIndex);
+  fireAt(state, s, t, enhanced);
   s.ammo -= 1;
   s.fx.chainCount = 0;
 }
@@ -446,7 +445,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       if (s.burstTimer <= 0) {
         const t = s.ammo > 0 ? pickTarget(state, s) : null;
         if (t) {
-          shoot(state, s, t, w.burst - s.burstLeft);
+          shoot(state, s, t);
           firedNow = true;
           s.burstLeft -= 1;
           s.burstTimer += w.burstInterval;
@@ -483,7 +482,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
     if (w.heatTime > 0) {
       // 연사 중(발사 간격 안에 다시 쏜 상태)이면 달아오르고, 쉬면 식는다
       const firing = firedNow || state.tick - s.firedTick <= Math.ceil(w.cooldown / dt) + 1;
-      const rise = (foundryOn(state, 'foundry:heavy-barrel') ? state.balance.foundrySim.mgHeatRiseMul : 1) * (w.heatRiseMul ?? 1); // 개량 공방 냉각 총열 × 사격 방식
+      const rise = foundryOn(state, 'foundry:heavy-barrel') ? state.balance.foundrySim.mgHeatRiseMul : 1; // 개량 공방 냉각 총열
       s.heat = firing ? Math.min(1, s.heat + (dt * rise) / w.heatTime) : Math.max(0, s.heat - (dt * 2) / w.heatTime);
     }
     if (s.weapon === 'mg') updateSpinUp(state, s, dt, firedNow); // 가속 사격 (결정 54)

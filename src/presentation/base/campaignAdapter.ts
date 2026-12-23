@@ -51,7 +51,6 @@ import {
   purchaseTraining,
   retrainInfo,
   retrainAbilities,
-  setFireMode,
   setTargetPriority,
   trainingCost,
   gunOptions,
@@ -92,7 +91,7 @@ import { findAptitude, findBackground } from '../../content/rescue';
 import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
 import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type RescueView, type RetrainView, type TrainingRow } from './model';
 import { RANK_NAMES } from '../../content/content';
-import type { FireMode, MaterialId, RunLaunch, TargetPriority } from '../../squad/contract';
+import type { MaterialId, RunLaunch, TargetPriority } from '../../squad/contract';
 import { shortageText, type BaseActivity } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
 import type {
@@ -631,10 +630,6 @@ export const campaignActions = {
     const v = councilRequestViews(c).find((x) => x.id === requestId);
     return { ok: true, campaign: r.campaign, save: true, notices: [v ? `협약 요청 납품: ${v.regionName} — ${v.label} (${v.rewardText})` : '협약 요청 납품 완료'] };
   },
-  /** 사격 방식 (결정 38): 총이 허용하는 방식만 */
-  fireMode(c: CampaignState, soldierId: string, mode: FireMode): AdapterResult {
-    return fromMeta(setFireMode(c, soldierId, mode));
-  },
   /** 표적 우선순위 (결정 39) */
   targetPriority(c: CampaignState, soldierId: string, priority: TargetPriority): AdapterResult {
     return fromMeta(setTargetPriority(c, soldierId, priority));
@@ -808,7 +803,6 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
     fulfillRequest: (id) => run(campaignActions.fulfillRequest(c(), id)),
     training: (id) => run(campaignActions.training(c(), id)),
     retrain: (id) => run(campaignActions.retrain(c(), id)),
-    fireMode: (id, m) => run(campaignActions.fireMode(c(), id, m)),
     targetPriority: (id, p) => run(campaignActions.targetPriority(c(), id, p)),
     rescue: {
       enlist: (id) => run(campaignActions.enlist(c(), id)),

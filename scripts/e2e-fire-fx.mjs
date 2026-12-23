@@ -28,8 +28,8 @@ await page.evaluate(() => {
   sl.app.startRun(5);
   const st = sl.app.state;
   const [h, sn] = st.squad;
-  Object.assign(h, { name: '한서윤', classId: 'heavy', gun: 'hmg', fireMode: 'sustained', weapon: 'mg', magazine: 150, ammo: 150, reloading: false, spin: 0 });
-  Object.assign(sn, { name: '이지안', classId: 'sniper', gun: 'sniperRifle', fireMode: 'aimed', weapon: 'sniperRifle', magazine: 5, ammo: 5, reloading: false, aim: 100 });
+  Object.assign(h, { name: '한서윤', classId: 'heavy', gun: 'hmg', weapon: 'mg', magazine: 150, ammo: 150, reloading: false, spin: 0 });
+  Object.assign(sn, { name: '이지안', classId: 'sniper', gun: 'sniperRifle', weapon: 'sniperRifle', magazine: 5, ammo: 5, reloading: false, aim: 100 });
   sl.stressFixture(250, false);
 });
 // 실제 시간으로 4초 사격

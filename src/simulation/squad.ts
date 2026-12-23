@@ -8,8 +8,7 @@ import { shiftBleedMul, shiftMoveMul } from './shift';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
-import { fitFireMode } from '../content/guns';
-import { gunFamily, gunKind, gunModeStats } from './gunStats';
+import { gunFamily, gunKind, squadGunStats } from './gunStats';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
 import {
   abilityMobilityMul,
@@ -139,21 +138,14 @@ export function activeCommand(state: RunState): { aim: number; bleedOutSec: numb
 export function createSoldier(state: RunState, deployed: DeployedSoldier, index: number): Soldier {
   const b = state.balance;
   const d = mechDeployed(state, deployed); // 기갑병이면 슈트의 능력·체력으로 바꾼다
-  // 총기·사격 방식·표적 우선순위 (결정 35·38·39). 없으면 병과 기본값 (이전 데이터·테스트)
+  // 총기·표적 우선순위 (결정 35·39). 없으면 병과 기본값 (이전 데이터·테스트). 사격 방식은 총마다 하나다(결정 81)
   const gun = d.loadout.gun ?? CLASS_DEFAULT_GUN[d.classId];
-  const fireMode = fitFireMode(gun, d.loadout.fireMode);
   const family = gunFamily(gun);
   const mods = computeMods(state, d.abilities);
-  // 돌격 능력의 사격별 효과 (07 개정 3): 산탄 +알·원뿔은 산탄 사격만, 슬러그(한 알) 사격은 한 발 피해·관통으로 바뀐다
-  const slug = family === 'shotgun' && gunModeStats(b, gun, fireMode).pellets <= 1;
-  if (family !== 'shotgun' || slug) {
+  // 돌격 능력의 산탄 +알·원뿔은 산탄총만 (07 개정 3)
+  if (family !== 'shotgun') {
     mods.pellets = 0;
     mods.coneMul = 1;
-  }
-  if (slug) {
-    const sf = b.abilityFx.slugShot;
-    if (d.abilities.includes('assault_buckshot')) mods.damageMul *= sf.buckshotDamageMul;
-    if (d.abilities.includes('assault_wide_spread')) mods.pierce += sf.wideSpreadPierce;
   }
   // 거치 사격의 퍼짐 ×0.6 은 기관총만
   if (family !== 'mg' && d.abilities.includes('heavy_braced')) mods.spreadMul /= b.abilities.heavy_braced?.spreadMul ?? 1;
@@ -173,7 +165,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
   const bleedBonus = state.launch.campaignMods?.bleedOutBonusSec ?? 0;
   const bleedMax = b.squad.bleedTime * Math.max(0.5, 1 + (d.will - 50) * b.squad.bleedPerWill) + bleedBonus;
   const slot = formationOffset(state, index, state.launch.squad.length);
-  const magazine = Math.max(1, Math.round(gunModeStats(b, gun, fireMode).magazine * mods.magazineMul));
+  const magazine = Math.max(1, Math.round(squadGunStats(b, gun).magazine * mods.magazineMul));
   const soldier: Soldier = {
     index,
     id: d.id,
@@ -183,7 +175,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
     rank: d.rank,
     aim: clamp(d.aim + mods.aim + gear.aim, 0, 100),
     abilities: d.abilities.slice(),
-    loadout: { weaponTier: d.loadout.weaponTier, gun, fireMode, armor: d.loadout.armor, items: d.loadout.items.slice() },
+    loadout: { weaponTier: d.loadout.weaponTier, gun, armor: d.loadout.armor, items: d.loadout.items.slice() },
     x: state.player.x + slot.x,
     y: state.player.y + slot.y,
     radius: b.squad.soldierRadius,
@@ -203,7 +195,6 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
     carriedBy: -1,
     weapon: gunKind(gun),
     gun,
-    fireMode,
     targetPriority: d.targetPriority ?? CLASS_DEFAULT_TARGET[d.classId],
     targetId: -1,
     retargetLeft: 0,
@@ -306,7 +297,7 @@ export function squadSpeed(state: RunState): number {
 /** 사격 중 이동 배율 (기관총 −15%, 12.8): 최근 0.3초 안에 쏜 기관총 사수 */
 function firingMoveMul(state: RunState, s: Soldier): number {
   if (s.firedTick < 0 || state.tick - s.firedTick > Math.round(0.3 / state.balance.run.fixedDt)) return 1;
-  return gunModeStats(state.balance, s.gun, s.fireMode).firingMoveMul ?? 1;
+  return squadGunStats(state.balance, s.gun).firingMoveMul ?? 1;
 }
 
 /**

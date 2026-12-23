@@ -17,7 +17,6 @@ export function openSkillTreeDebriefPreview(host: HTMLElement, seed = 2026): Ski
   const s = c.roster[0];
   Object.assign(s, { classId: 'heavy', rank: 2, xp: 240, abilities: ['heavy_rocket_launcher'] });
   s.loadout = { ...s.loadout, gun: 'hmg' };
-  delete s.loadout.fireMode;
   const handle: SkillTreePreviewHandle = {
     campaign: c,
     debrief: new DebriefScreen(host, { portrait: soldierPortrait }),

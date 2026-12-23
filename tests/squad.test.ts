@@ -148,34 +148,37 @@ describe('병과 무기와 조준', () => {
   });
 
   it('무기 단계가 오르면 피해가 단계 배율만큼 늘어난다', () => {
+    /** 첫 명중 한 발의 피해 (연발 간격 0.22초라 한 틱에 두 발이 맞지 않는다) */
     const dmg = (tier: 'conventional' | 'laser' | 'pulse') => {
       const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ tier })]);
       const e = addEnemy(s, 'brute', 120, 0);
       e.hp = e.maxHp = 1e6;
-      run(s, 0.5);
+      for (let i = 0; i < 120 && e.hp === e.maxHp; i++) step(s);
       return 1e6 - e.hp;
     };
-    // 0.5초 안에 3점사 한 묶음이 모두 맞는다 (다음 묶음은 1초 뒤)
     const base = BALANCE.squadWeapons.rifle.damage;
-    const n = BALANCE.squadWeapons.rifle.burst;
-    expect(dmg('conventional')).toBe(base * n);
-    expect(dmg('laser')).toBe(n * Math.round(base * BALANCE.weaponTiers.laser.damageMul));
-    expect(dmg('pulse')).toBe(n * Math.round(base * BALANCE.weaponTiers.pulse.damageMul));
+    expect(dmg('conventional')).toBe(Math.round(base));
+    expect(dmg('laser')).toBe(Math.round(base * BALANCE.weaponTiers.laser.damageMul));
+    expect(dmg('pulse')).toBe(Math.round(base * BALANCE.weaponTiers.pulse.damageMul));
   });
 
-  it('소총은 점사: 한 번 당길 때 burst 발을 burstInterval 간격으로 쏜다 (설계 3.4)', () => {
+  it('돌격소총은 연발(결정 81): 방아쇠마다 한 발을 cooldown 간격으로 쏜다 (설계 3.4)', () => {
     const w = BALANCE.squadWeapons.rifle;
+    expect(w.burst).toBe(1);
     const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier()]);
     addEnemy(s, 'brute', 200, 0).hp = 1e9;
     const ticks: number[] = [];
-    for (let i = 0; i < Math.round(w.cooldown * HZ) - 1; i++) {
+    for (let i = 0; i < HZ; i++) {
       const n = s.squad[0].shotsFired;
       step(s);
       if (s.squad[0].shotsFired > n) ticks.push(s.tick);
     }
-    expect(ticks.length).toBe(w.burst);
-    // 남은 시간이 0 이하가 되는 틱에 쏜다 (간격 0.09초 → 6틱)
-    expect(ticks[1] - ticks[0]).toBe(Math.ceil(w.burstInterval * HZ));
+    expect(ticks.length).toBeGreaterThanOrEqual(4);
+    // 남은 시간이 0 이하가 되는 틱에 쏜다 (간격 0.22초 → 13~14틱)
+    for (let i = 1; i < ticks.length; i++) {
+      expect(ticks[i] - ticks[i - 1]).toBeGreaterThanOrEqual(Math.floor(w.cooldown * HZ));
+      expect(ticks[i] - ticks[i - 1]).toBeLessThanOrEqual(Math.ceil(w.cooldown * HZ));
+    }
   });
 
   it('기관총은 계속 쏘면 달아올라 퍼짐이 커지고, 쉬면 식는다', () => {

@@ -1,12 +1,12 @@
-// 기지 화면 공용 조각: 콜백·그리기 옵션 타입, DOM 도우미, 재료 비용·병과·계급 표식, 사격 방식·표적 칸.
+// 기지 화면 공용 조각: 콜백·그리기 옵션 타입, DOM 도우미, 재료 비용·병과·계급 표식, 표적 칸.
 // 지휘실·출격 준비(view.ts)와 시설 화면(정비소·연구실·훈련소·병영)이 함께 쓴다. 상태를 바꾸지 않는다.
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, MATERIAL_NAMES, RANK_NAMES } from '../../content/content';
 import type { CellStatus } from '../basebuild/model';
-import type { ClassId, FireMode, MissionOffer, RankIndex, SoldierRecord, TargetPriority, WeaponTier } from '../../squad/contract';
-import { FIRE_MODES, TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
-import { fireModeIcon, targetIcon } from './tacticIcons';
-import { costEntries, isOfficer, soldierFireMode, soldierFireModes, soldierTarget, type BaseTab, type BaseViewModel, type Cost, type EngTab, type EquipChange } from './model';
+import type { ClassId, MissionOffer, RankIndex, SoldierRecord, TargetPriority, WeaponTier } from '../../squad/contract';
+import { TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
+import { targetIcon } from './tacticIcons';
+import { costEntries, isOfficer, soldierTarget, type BaseTab, type BaseViewModel, type Cost, type EngTab, type EquipChange } from './model';
 import type { CombatClassId } from '../../content/classes';
 import type { PortraitSubject } from '../portrait/portrait';
 
@@ -61,8 +61,7 @@ export interface BaseCallbacks {
   onMechCancel?(soldierId: string): void;
   onBuildSuit?(soldierId: string, pick?: string): void;
   onUpgradeCannon?(soldierId: string): void;
-  /** 사격 방식·표적 우선순위 (없으면 읽기 전용) */
-  onFireMode?(soldierId: string, mode: FireMode): void;
+  /** 표적 우선순위 (없으면 읽기 전용) */
   onTargetPriority?(soldierId: string, priority: TargetPriority): void;
   /** 협약 요청 납품 */
   onFulfillRequest?(requestId: string): void;
@@ -139,24 +138,11 @@ export function sectionHead(title: string, sub?: string): HTMLElement {
 }
 
 /**
- * 사격 방식(결정 38, 총마다 2~3가지)과 표적 우선순위(결정 39, 6종). 출격 준비 칸과 병영 상세에 같은 모양으로 쓴다.
+ * 표적 우선순위(결정 39, 6종). 출격 준비 칸과 병영 상세에 같은 모양으로 쓴다. 사격 방식 선택은 결정 81로 없앴다(총마다 하나).
  * 고른 항목의 설명 한 줄을 아래에 적는다. 콜백이 없으면 버튼을 끈 채 현재 값만 보인다.
  */
-export function tacticsBlock(s: SoldierRecord, cb: Pick<BaseCallbacks, 'onFireMode' | 'onTargetPriority'>): HTMLElement {
+export function tacticsBlock(s: SoldierRecord, cb: Pick<BaseCallbacks, 'onTargetPriority'>): HTMLElement {
   const box = el('div', 'tactics');
-  const mode = soldierFireMode(s);
-  const fire = el('div', 'tactic-row fire-modes', undefined, { role: 'group', 'aria-label': '사격 방식' });
-  fire.append(el('span', 'term-label', '사격'));
-  for (const m of soldierFireModes(s)) {
-    const on = m === mode;
-    const b = button('', () => !on && cb.onFireMode?.(s.id, m), `tactic-btn fire-mode${on ? ' on' : ''}`, !cb.onFireMode && !on);
-    b.dataset.mode = m;
-    b.title = FIRE_MODES[m].description;
-    b.setAttribute('aria-pressed', String(on));
-    b.append(fireModeIcon(m), el('span', undefined, FIRE_MODES[m].name));
-    fire.append(b);
-  }
-  box.append(fire, el('span', 'tactic-desc fire-desc', FIRE_MODES[mode].description));
   const target = soldierTarget(s);
   const tgt = el('div', 'tactic-row targets', undefined, { role: 'group', 'aria-label': '표적 우선순위' });
   tgt.append(el('span', 'term-label', '표적'));

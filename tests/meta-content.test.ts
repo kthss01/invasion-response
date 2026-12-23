@@ -184,9 +184,8 @@ describe('장비', () => {
         }
       }
     }
-    // 사격 방식(12.5): 기본 방식은 고를 수 있는 방식 안, 돌격소총은 단발·3점사·연발
-    for (const g of GUNS) expect(g.fireModes).toContain(g.defaultFireMode);
-    expect(GUNS.find((g) => g.id === 'assaultRifle')!.fireModes).toEqual(['single', 'burst', 'auto']);
+    // 사격 방식(결정 81): 총 정의에 고르는 방식이 없다
+    for (const g of GUNS) expect('fireModes' in g, g.id).toBe(false);
     expect(Object.keys(TARGET_PRIORITIES)).toEqual(['nearest', 'dangerous', 'ranged', 'tough', 'finisher', 'cluster']);
     // 계열마다 기본 총이 하나, 병과마다 기본 총을 쓸 수 있다
     for (const f of ['rifle', 'shotgun', 'sniper', 'mg'] as const) expect(GUNS.filter((g) => g.family === f && g.standard)).toHaveLength(1);

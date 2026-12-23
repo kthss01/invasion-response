@@ -15,7 +15,7 @@ import type { AbilityDef, CombatClassId } from '../content/classes';
 import { findTraining } from '../content/research';
 import type { ClassId, RankIndex, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET } from '../squad/contract';
-import { findGun, fitFireMode, gunAllowed, gunStockItem } from '../content/guns';
+import { findGun, gunAllowed, gunStockItem } from '../content/guns';
 import { addStock, loadoutGun } from './campaign';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult, PromotionNotice } from './types';
@@ -83,14 +83,11 @@ export function adoptClassGun(c: CampaignState, s: SoldierRecord, classId: Class
   const keep = gunAllowed(gun, classId) && !(findGun(gun)?.standard && s.loadout.weaponTier === 'conventional');
   if (keep) {
     s.loadout.gun = gun;
-    s.loadout.fireMode = fitFireMode(gun, s.loadout.fireMode);
     return;
   }
   const stock = gunStockItem(gun, s.loadout.weaponTier);
   if (stock) addStock(c, stock);
   const next = CLASS_DEFAULT_GUN[classId];
-  // 사격 방식은 같은 방식을 쓸 수 있으면 유지, 아니면 새 총의 기본 방식 (결정 38)
-  s.loadout.fireMode = gun === next ? fitFireMode(next, s.loadout.fireMode) : fitFireMode(next, undefined);
   s.loadout.gun = next;
   s.loadout.weaponTier = 'conventional';
 }

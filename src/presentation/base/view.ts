@@ -441,7 +441,7 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   if (cb.onOpenLoadout) {
     const open = button('장비 창', () => cb.onOpenLoadout?.(s.id), 'ui-btn open-loadout');
     open.dataset.loadout = s.id;
-    open.title = '장비 창 열기 (총·방어구·소형 장비·사격 방식·표적)';
+    open.title = '장비 창 열기 (총·방어구·소형 장비·표적)';
     t.append(open);
   }
   head.append(t);

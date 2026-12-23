@@ -13,13 +13,12 @@ import type { FoundryShortage, FoundryView } from '../../meta/foundry';
 import type { ResourceShortage } from '../../meta/shortages';
 import type { CampaignState } from '../../meta/types';
 import { canDeploy } from '../../meta/enhance';
-import { findGun, fitFireMode, gunDisplayName, type GunStatsView } from '../../content/guns';
+import { gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { CombatClassId } from '../../content/classes';
 import {
   CLASS_DEFAULT_GUN,
   CLASS_DEFAULT_TARGET,
   OFFICER_MIN_RANK,
-  type FireMode,
   type GunId,
   type TargetPriority,
   SQUAD_SIZE,
@@ -805,17 +804,7 @@ export interface TrainingTarget {
   names: string[];
 }
 
-// ---------- 사격 방식·표적 우선순위 (결정 38·39) ----------
-
-/** 대원이 쓰는 사격 방식 (없거나 총에 안 맞으면 그 총의 기본 방식) */
-export function soldierFireMode(s: SoldierRecord): FireMode {
-  return fitFireMode(soldierGun(s), s.loadout.fireMode);
-}
-
-/** 대원의 총이 쓸 수 있는 사격 방식 (12.5 표 순서) */
-export function soldierFireModes(s: SoldierRecord): readonly FireMode[] {
-  return findGun(soldierGun(s))?.fireModes ?? [soldierFireMode(s)];
-}
+// ---------- 표적 우선순위 (결정 39) ----------
 
 /** 대원의 표적 우선순위 (없으면 병과 기본값) */
 export function soldierTarget(s: SoldierRecord): TargetPriority {

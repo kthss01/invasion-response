@@ -11,7 +11,7 @@ import { readAmmo } from '../src/presentation/squadPoseInput';
 import { reloadMotion } from '../src/presentation/soldier/reloadMotion';
 import { reloadButtonModel } from '../src/presentation/tactical/reloadOrder';
 import { queueCommand } from '../src/simulation/commands';
-import { gunModeStats } from '../src/simulation/gunStats';
+import { squadGunStats } from '../src/simulation/gunStats';
 import { manualReloadSlots } from '../src/simulation/reload';
 import { step } from '../src/simulation/simulation';
 import { GUNS } from '../src/content/guns';
@@ -154,8 +154,8 @@ describe('직접 장전 (결정 73)', () => {
 describe('탄약 칸', () => {
   it('모든 총이 전장 폭 안에 들어가고, 점사 총은 점사 단위로 묶인다', () => {
     for (const g of GUNS) {
-      for (const mode of g.fireModes) {
-        const w = gunModeStats(BALANCE, g.id, mode);
+      {
+        const w = squadGunStats(BALANCE, g.id);
         for (const mul of [1, 1.2, 1.5]) {
           const p = pipsOf(Math.round(w.magazine * mul), w.burst);
           expect(p.count).toBeGreaterThan(1);
@@ -184,7 +184,8 @@ describe('탄약 칸', () => {
     expect(at({ ammo: 8 }).state).toBe('low');
     expect(at({ ammo: 0 })).toMatchObject({ state: 'empty', filled: 0 });
     expect(at({ ammo: 15, reloadQueued: true }).state).toBe('queued');
-    expect(at({ ammo: 0, reloading: true, reloadLeft: 0.8, reloadTime: 1.6 })).toMatchObject({ state: 'reloading', step: 0.5, filled: 2 });
+    // 30발 연발(결정 81): 5발씩 6칸 → 장전 절반이면 3칸
+    expect(at({ ammo: 0, reloading: true, reloadLeft: 0.8, reloadTime: 1.6 })).toMatchObject({ state: 'reloading', step: 0.5, pips: 6, filled: 3 });
   });
 });
 
@@ -259,7 +260,7 @@ describe('장전 단계 이벤트 (12.12)', () => {
     return out;
   };
   const arm = (s: RunState, kind: 'mg' | 'sniperRifle'): void => {
-    const g = Object.values(GUNS).find((d) => d.family === (kind === 'mg' ? 'mg' : 'sniper') && !gunModeStats(s.balance, d.id, s.squad[0].fireMode).reloadPerRound)!;
+    const g = Object.values(GUNS).find((d) => d.family === (kind === 'mg' ? 'mg' : 'sniper') && !squadGunStats(s.balance, d.id).reloadPerRound)!;
     Object.assign(s.squad[0], { weapon: kind, gun: g.id });
   };
 
@@ -287,7 +288,7 @@ describe('장전 단계 이벤트 (12.12)', () => {
   });
 
   const pump = (s: RunState): void => {
-    const g = Object.values(GUNS).find((d) => gunModeStats(s.balance, d.id, s.squad[0].fireMode).reloadPerRound)!;
+    const g = Object.values(GUNS).find((d) => squadGunStats(s.balance, d.id).reloadPerRound)!;
     Object.assign(s.squad[0], { weapon: g.family, gun: g.id, magazine: 6 });
   };
 

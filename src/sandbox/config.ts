@@ -3,7 +3,7 @@
 // 모든 선택지는 콘텐츠 데이터(src/content)에서 읽는다. 연구 해금과 무관하게 "만들어진 것"을 모두 고를 수 있다.
 import { abilityOptions, COMBAT_CLASSES, MAX_RANK } from '../content/classes';
 import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, resolveLoadout, WING_ORDERS, type WingOrder } from '../content/aircraft';
-import { fitFireMode, gunAllowed, gunsForClass, isTargetPriority, TIER_ORDER } from '../content/guns';
+import { gunAllowed, gunsForClass, isTargetPriority, TIER_ORDER } from '../content/guns';
 import { DEFAULT_ARMOR, ITEMS } from '../content/items';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
 import { CHAPTERS } from '../content/chapters';
@@ -20,7 +20,6 @@ import {
   CLASS_DEFAULT_TARGET,
   SQUAD_SIZE,
   type ClassId,
-  type FireMode,
   type GunId,
   type PilotSkills,
   type RankIndex,
@@ -50,8 +49,6 @@ export interface SandboxSoldierConfig {
   /** 선택 계급(2~6)에서 고른 능력 ID. 고정 계급(1·7) 능력은 계급만으로 붙는다 */
   picks: string[];
   gun: GunId;
-  /** 사격 방식 (결정 38). 총이 쓸 수 있는 방식만 */
-  fireMode: FireMode;
   /** 표적 우선순위 (결정 39) */
   targetPriority: TargetPriority;
   tier: WeaponTier;
@@ -316,7 +313,6 @@ export function defaultSoldier(classId: ClassId = 'rookie', rank?: RankIndex): S
     rank: rank ?? r.min,
     picks: [],
     gun: CLASS_DEFAULT_GUN[classId],
-    fireMode: fitFireMode(CLASS_DEFAULT_GUN[classId], undefined),
     targetPriority: CLASS_DEFAULT_TARGET[classId],
     tier: 'conventional',
     armor: DEFAULT_ARMOR,
@@ -396,7 +392,7 @@ export function normalizeSoldier(x: unknown): SandboxSoldierConfig {
     if (hit) picks.push(hit.id);
   }
   const gun = typeof o.gun === 'string' && gunAllowed(o.gun as GunId, classId) ? (o.gun as GunId) : CLASS_DEFAULT_GUN[classId];
-  const fireMode = fitFireMode(gun, o.fireMode as FireMode | undefined);
+  // 옛 설정의 fireMode 는 결정 81로 쓰지 않는다 (읽지 않고 버린다)
   const targetPriority = isTargetPriority(o.targetPriority) ? o.targetPriority : CLASS_DEFAULT_TARGET[classId];
   const tier = oneOf<WeaponTier>(o.tier, TIER_ORDER, 'conventional');
   const armor = oneOf(o.armor, armorIds(), DEFAULT_ARMOR);
@@ -405,7 +401,7 @@ export function normalizeSoldier(x: unknown): SandboxSoldierConfig {
     .filter((id) => allowed.includes(id))
     .slice(0, SANDBOX_ITEM_SLOTS);
   const augments = normalizeAugments(o.augments, classId, rank);
-  return augments ? { classId, rank, picks, gun, fireMode, targetPriority, tier, armor, items, augments } : { classId, rank, picks, gun, fireMode, targetPriority, tier, armor, items };
+  return augments ? { classId, rank, picks, gun, targetPriority, tier, armor, items, augments } : { classId, rank, picks, gun, targetPriority, tier, armor, items };
 }
 
 export function normalizeGround(x: unknown): SandboxGroundConfig {

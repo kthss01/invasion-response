@@ -233,7 +233,7 @@ await page.locator('.class-card[data-class="sniper"]').click();
 await page.locator('.class-confirm-btn').click();
 const promoted = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8'));
 check('병과 확정 → 저격병 일병·저격총·첫 능력, 카드 사라짐', promoted.classId === 'sniper' && promoted.rank === 1 && promoted.loadout.gun === 'sniperRifle' && promoted.abilities.length === 1 && (await page.locator('.class-card').count()) === 0, JSON.stringify(promoted.loadout));
-check('병영 상세에 사격 방식(저격총 2종)·표적 6종', (await page.locator('.soldier-detail .fire-mode').count()) === 2 && (await page.locator('.soldier-detail .tactic-btn.target').count()) === 6 && (await page.locator('.soldier-detail .tactic-btn.target.on').getAttribute('data-target')) === 'dangerous');
+check('병영 상세에 사격 방식 칸 없음(결정 81)·표적 6종', (await page.locator('.soldier-detail .fire-mode').count()) === 0 && (await page.locator('.soldier-detail .tactic-btn.target').count()) === 6 && (await page.locator('.soldier-detail .tactic-btn.target.on').getAttribute('data-target')) === 'dangerous');
 const n0 = await page.locator('.soldier-row').count();
 check('모집 버튼 대신 구조한 사람들 버튼', (await page.locator('button.recruit').count()) === 0 && (await page.locator('.open-rescue').innerText()).includes('(2)'));
 await page.locator('.open-rescue').click();
@@ -455,19 +455,17 @@ await page.keyboard.press('Escape');
 const gunNow = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's4').loadout);
 const gunInfo = await page.locator(`${med} .gun-info`).textContent();
 check('총기 선택 → 장착·성격/수치 표시', gunNow.gun === 'battleRifle' && gunInfo.includes('반자동') && gunInfo.includes('탄창'), `${JSON.stringify(gunNow)} ${gunInfo}`);
-// 사격 방식·표적 우선순위 (결정 38·39): 전투소총은 단발·3점사, 표적 6종
+// 표적 우선순위 (결정 39): 표적 6종. 사격 방식 칸은 결정 81로 없앴다
 const tac0 = await page.evaluate((sel) => ({
-  modes: [...document.querySelectorAll(`${sel} .fire-mode`)].map((b) => b.dataset.mode),
-  on: document.querySelector(`${sel} .fire-mode.on`)?.dataset.mode,
+  modes: document.querySelectorAll(`${sel} .fire-mode`).length,
   targets: document.querySelectorAll(`${sel} .tactic-btn.target svg`).length,
   onTarget: document.querySelector(`${sel} .tactic-btn.target.on`)?.dataset.target,
 }), med);
-check('사격 방식 2종(전투소총)·표적 아이콘 6종', tac0.modes.join(',') === 'single,burst' && tac0.on === 'single' && tac0.targets === 6 && tac0.onTarget === 'ranged', JSON.stringify(tac0));
-await page.locator(`${med} .fire-mode[data-mode="burst"]`).click();
+check('사격 방식 칸 없음·표적 아이콘 6종', tac0.modes === 0 && tac0.targets === 6 && tac0.onTarget === 'ranged', JSON.stringify(tac0));
 await page.locator(`${med} .tactic-btn.target[data-target="dangerous"]`).click();
-const tac1 = await base(() => { const s = window.__slBase.vm.roster.find((x) => x.id === 's4'); return { mode: s.loadout.fireMode, target: s.targetPriority }; });
+const tac1 = await base(() => { const s = window.__slBase.vm.roster.find((x) => x.id === 's4'); return { mode: 'fireMode' in s.loadout, target: s.targetPriority }; });
 const tacDesc = await page.locator(`${med} .target-desc`).textContent();
-check('사격 방식·표적 선택 반영과 설명', tac1.mode === 'burst' && tac1.target === 'dangerous' && tacDesc.startsWith('위험한 적'), `${JSON.stringify(tac1)} ${tacDesc}`);
+check('표적 선택 반영과 설명 (장비에 사격 방식 없음)', tac1.mode === false && tac1.target === 'dangerous' && tacDesc.startsWith('위험한 적'), `${JSON.stringify(tac1)} ${tacDesc}`);
 const firstName = await page.locator('.slot-card[data-slot="1"] strong').first().textContent();
 const sid1 = (await base(() => window.__slBase.screen.uiState)).slots[1];
 await page.locator('.slot-card[data-slot="1"] .gear-tile.equip-item').click();

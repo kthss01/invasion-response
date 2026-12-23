@@ -1,21 +1,21 @@
-// 총기 종류(결정 35)·사격 방식(결정 38)·표적 우선순위(결정 39) 시뮬레이션 검증. 분대 설계 12.3·12.5·12.6
+// 총기 종류(결정 35)·총마다 하나인 사격 방식(결정 81)·표적 우선순위(결정 39) 시뮬레이션 검증. 분대 설계 12.3·12.5·12.6
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type SquadWeaponStats } from '../src/content/balance';
-import { GUNS, fireModeAllowed } from '../src/content/guns';
-import { gunKind, gunModeStats } from '../src/simulation/gunStats';
+import { GUNS } from '../src/content/guns';
+import { gunKind, squadGunStats } from '../src/simulation/gunStats';
 import { createEnemy } from '../src/simulation/enemies';
 import { step } from '../src/simulation/simulation';
 import { aimSpread, soldierWeapon } from '../src/simulation/weapons';
 import type { RunState } from '../src/simulation/state';
-import type { ClassId, DeployedSoldier, FireMode, GunId, TargetPriority } from '../src/squad/contract';
+import type { ClassId, DeployedSoldier, GunId, TargetPriority } from '../src/squad/contract';
 import { addEnemy, quietBalance, run, soldier, squadRun } from './helpers';
 
-/** 총기·사격 방식·표적 우선순위를 지정한 시험 대원 */
-function armed(opts: { classId?: ClassId; gun?: GunId; mode?: FireMode; priority?: TargetPriority; abilities?: string[]; aim?: number; id?: string }): DeployedSoldier {
+/** 총기·표적 우선순위를 지정한 시험 대원 */
+function armed(opts: { classId?: ClassId; gun?: GunId; priority?: TargetPriority; abilities?: string[]; aim?: number; id?: string }): DeployedSoldier {
   const base = soldier({ classId: opts.classId, abilities: opts.abilities, aim: opts.aim, id: opts.id });
   return {
     ...base,
-    loadout: { ...base.loadout, ...(opts.gun ? { gun: opts.gun } : {}), ...(opts.mode ? { fireMode: opts.mode } : {}) },
+    loadout: { ...base.loadout, ...(opts.gun ? { gun: opts.gun } : {}) },
     ...(opts.priority ? { targetPriority: opts.priority } : {}),
   };
 }
@@ -31,11 +31,11 @@ function sustainedDps(w: SquadWeaponStats): number {
 
 describe('총기 종류 (결정 35, 12.3)', () => {
   it('계열 기본 총은 계열 키 수치를 그대로 쓰고, 나머지 총은 자기 수치를 쓴다', () => {
-    expect(gunModeStats(BALANCE, 'assaultRifle', 'burst')).toBe(BALANCE.squadWeapons.rifle);
-    expect(gunModeStats(BALANCE, 'pumpShotgun', 'buckshot')).toBe(BALANCE.squadWeapons.shotgun);
-    expect(gunModeStats(BALANCE, 'lmg', 'sustained')).toBe(BALANCE.squadWeapons.mg);
-    expect(gunModeStats(BALANCE, 'sniperRifle', 'aimed')).toBe(BALANCE.squadWeapons.sniperRifle);
-    for (const g of ['battleRifle', 'carbine', 'autoShotgun', 'dmr', 'hmg'] as const) expect(gunModeStats(BALANCE, g, GUNS.find((d) => d.id === g)!.defaultFireMode)).toBe(BALANCE.squadWeapons[g]);
+    expect(squadGunStats(BALANCE, 'assaultRifle')).toBe(BALANCE.squadWeapons.rifle);
+    expect(squadGunStats(BALANCE, 'pumpShotgun')).toBe(BALANCE.squadWeapons.shotgun);
+    expect(squadGunStats(BALANCE, 'lmg')).toBe(BALANCE.squadWeapons.mg);
+    expect(squadGunStats(BALANCE, 'sniperRifle')).toBe(BALANCE.squadWeapons.sniperRifle);
+    for (const g of ['battleRifle', 'carbine', 'autoShotgun', 'dmr', 'hmg'] as const) expect(squadGunStats(BALANCE, g)).toBe(BALANCE.squadWeapons[g]);
     expect(gunKind('dmr')).toBe('sniperRifle');
     expect(gunKind('hmg')).toBe('mg');
     expect(gunKind('carbine')).toBe('rifle');
@@ -61,8 +61,8 @@ describe('총기 종류 (결정 35, 12.3)', () => {
   it('같은 계열 총의 장전 포함 시간당 화력은 기본 총의 ±35% 안이다 (중기관총이 가장 강하다, 12.8)', () => {
     const family: Record<string, GunId> = { rifle: 'assaultRifle', shotgun: 'pumpShotgun', sniper: 'sniperRifle', mg: 'lmg' };
     for (const g of GUNS) {
-      const ref = sustainedDps(gunModeStats(BALANCE, family[g.family], GUNS.find((d) => d.id === family[g.family])!.defaultFireMode));
-      const own = sustainedDps(gunModeStats(BALANCE, g.id, g.defaultFireMode));
+      const ref = sustainedDps(squadGunStats(BALANCE, family[g.family]));
+      const own = sustainedDps(squadGunStats(BALANCE, g.id));
       expect(own / ref, g.id).toBeGreaterThan(0.75);
       expect(own / ref, g.id).toBeLessThan(1.35);
     }
@@ -74,74 +74,36 @@ describe('총기 종류 (결정 35, 12.3)', () => {
     expect(s.squad[0].weapon).toBe('mg');
     expect(s.squad[0].magazine).toBe(150);
     expect(s.squad[1].gun).toBe('hmg'); // 결정 43: 중화기병 기본 총은 중기관총
-    expect(s.squad[1].fireMode).toBe('sustained');
     expect(s.squad[1].targetPriority).toBe('tough');
   });
 });
 
-describe('사격 방식 (결정 38, 12.5)', () => {
-  it('모든 방식 보정은 그 총이 고를 수 있는 기본 아닌 방식이다', () => {
-    for (const [gun, modes] of Object.entries(BALANCE.gunModes)) {
-      const def = GUNS.find((g) => g.id === gun)!;
-      for (const mode of Object.keys(modes!) as FireMode[]) {
-        expect(fireModeAllowed(def.id, mode), `${gun}.${mode}`).toBe(true);
-        expect(mode, gun).not.toBe(def.defaultFireMode);
-      }
-    }
+describe('사격 방식은 총마다 하나 (결정 81, 12.5)', () => {
+  it('돌격소총은 연발로 고정: 한 발씩 빠르게, 옛 연발 보정(연사 ×0.22·피해 ×0.8·퍼짐 ×1.6)을 접어 넣은 수치', () => {
+    const w = squadGunStats(BALANCE, 'assaultRifle');
+    expect(w.burst).toBe(1);
+    expect(w.cooldown).toBeCloseTo(0.22, 9);
+    expect(w.damage).toBeCloseTo(5.6, 9);
+    expect(w.spread).toBeCloseTo(0.224, 9);
+    expect(w.magazine).toBe(30);
   });
 
-  it('방식마다 장전 포함 시간당 화력은 그 총 기본 방식의 ±20% 안이다', () => {
-    for (const g of GUNS) {
-      const ref = sustainedDps(gunModeStats(BALANCE, g.id, g.defaultFireMode));
-      for (const mode of g.fireModes) {
-        const r = sustainedDps(gunModeStats(BALANCE, g.id, mode)) / ref;
-        expect(r, `${g.id}.${mode}`).toBeGreaterThan(0.8);
-        expect(r, `${g.id}.${mode}`).toBeLessThan(1.2);
-      }
-    }
+  it('모든 총이 방아쇠 한 번에 한 발 (점사 묶음 없음)', () => {
+    for (const g of GUNS) expect(squadGunStats(BALANCE, g.id).burst, g.id).toBe(1);
   });
 
-  it('장단점: 돌격소총 단발은 정확, 연발은 빠르고 퍼진다', () => {
-    const burst = gunModeStats(BALANCE, 'assaultRifle', 'burst');
-    const single = gunModeStats(BALANCE, 'assaultRifle', 'single');
-    const auto = gunModeStats(BALANCE, 'assaultRifle', 'auto');
-    expect(single.spread).toBeCloseTo(burst.spread * 0.5, 9);
-    expect(single.damage).toBeCloseTo(burst.damage * 1.3, 9);
-    expect(auto.spread).toBeCloseTo(burst.spread * 1.6, 9);
-    // 초당 발사 수: 연발 = 3점사 × 1.5 (장전 잦음)
-    expect(1 / auto.cooldown).toBeCloseTo((burst.burst / burst.cooldown) * 1.5, 1);
-    expect(single.burst).toBe(1);
+  it('옛 출격 데이터에 남은 fireMode 는 무시한다 (같은 총이면 같은 수치·같은 런)', () => {
+    const plain = armed({ gun: 'assaultRifle', id: 'a' });
+    const old = { ...plain, loadout: { ...plain.loadout, fireMode: 'single' } } as DeployedSoldier;
+    const a = squadRun(quietBalance(), [plain]);
+    const b = squadRun(quietBalance(), [old]);
+    expect(soldierWeapon(b, b.squad[0])).toEqual(soldierWeapon(a, a.squad[0]));
+    expect('fireMode' in b.squad[0].loadout).toBe(false);
   });
 
-  it('슬러그: 한 발·좁은 퍼짐·사거리 +40%·관통 1', () => {
-    const buck = BALANCE.squadWeapons.shotgun;
-    const slug = gunModeStats(BALANCE, 'pumpShotgun', 'slug');
-    expect(slug.pellets).toBe(1);
-    expect(slug.range).toBeCloseTo(buck.range * 1.4, 9);
-    expect(slug.pierce).toBe(1);
-    expect(slug.spread).toBeLessThan(buck.spread);
-  });
-
-  it('저격총 속사: 연사 ×1.6, 관통 1 (12.9), 조준 없음', () => {
-    const aimed = BALANCE.squadWeapons.sniperRifle;
-    const rapid = gunModeStats(BALANCE, 'sniperRifle', 'rapid');
-    expect(aimed.cooldown / rapid.cooldown).toBeCloseTo(1.6, 6);
-    expect(rapid.pierce).toBe(1);
-    expect(aimed.pierce).toBe(3);
-    expect(rapid.aimTime).toBe(0);
-    expect(rapid.spread).toBeGreaterThan(aimed.spread);
-  });
-
-  it('출격 데이터의 사격 방식을 쓰고, 그 총에 없는 방식이면 기본 방식으로 맞춘다', () => {
-    const s = squadRun(quietBalance(), [armed({ gun: 'assaultRifle', mode: 'auto', id: 'a' }), armed({ gun: 'assaultRifle', mode: 'slug', id: 'b' })]);
-    expect(s.squad[0].fireMode).toBe('auto');
-    expect(soldierWeapon(s, s.squad[0]).burst).toBe(1);
-    expect(s.squad[1].fireMode).toBe('burst');
-  });
-
-  it('조준 사격: 새 표적이면 0.3초 조준한 뒤 쏜다 (속사는 바로)', () => {
-    const firstShot = (mode: FireMode): number => {
-      const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [armed({ classId: 'sniper', mode })]);
+  it('조준 사격: 저격총은 새 표적이면 0.3초 조준한 뒤 쏜다 (지정사수 소총은 바로)', () => {
+    const firstShot = (gun: GunId): number => {
+      const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [armed({ classId: 'sniper', gun })]);
       const e = addEnemy(s, 'chaser', s.squad[0].x + 300, s.squad[0].y);
       e.hp = e.maxHp = 1e9;
       for (let i = 0; i < 120; i++) {
@@ -150,27 +112,9 @@ describe('사격 방식 (결정 38, 12.5)', () => {
       }
       return -1;
     };
-    const aimed = firstShot('aimed');
-    const rapid = firstShot('rapid');
-    expect(aimed - rapid).toBeGreaterThanOrEqual(Math.round(0.3 * 60) - 1);
-  });
-
-  it('전투소총 3점사: 묶음 뒤쪽 탄일수록 퍼진다 (반동)', () => {
-    const m = gunModeStats(BALANCE, 'battleRifle', 'burst');
-    expect(m.burst).toBe(3);
-    expect(m.burstSpreadStep).toBeGreaterThan(0);
-  });
-
-  it('짧은 점사는 가열이 거의 없다', () => {
-    const heatAfter = (mode: FireMode): number => {
-      const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [armed({ classId: 'heavy', mode })]);
-      s.squad[0].kitTimer = 1e9;
-      const e = addEnemy(s, 'chaser', s.squad[0].x + 200, s.squad[0].y);
-      e.hp = e.maxHp = 1e9;
-      run(s, 2);
-      return s.squad[0].heat;
-    };
-    expect(heatAfter('shortBurst')).toBeLessThan(heatAfter('sustained') * 0.3);
+    const aimed = firstShot('sniperRifle');
+    const quick = firstShot('dmr');
+    expect(aimed - quick).toBeGreaterThanOrEqual(Math.round(0.3 * 60) - 1);
   });
 });
 
@@ -216,7 +160,7 @@ describe('표적 우선순위 (결정 39, 12.6)', () => {
         for (const k of ['chaser', 'runner', 'brute'] as const) b.enemies[k].speed = 0;
         b.classKits.rocket.damage = 0;
       }),
-      [armed({ classId, priority, mode: classId === 'sniper' ? 'rapid' : undefined })],
+      [armed({ classId, priority, gun: classId === 'sniper' ? 'dmr' : undefined })],
     );
     s.squad[0].kitTimer = 1e9;
     setup(s);
@@ -308,22 +252,20 @@ describe('표적 우선순위 (결정 39, 12.6)', () => {
 });
 
 describe('07 개정 2 능력', () => {
-  it('대구경 산탄·넓은 살포: 산탄 사격은 산탄 +4·원뿔 ×1.25, 슬러그 사격은 한 발 피해 +15%·관통 +1 (07 개정 3, 2026-12-23 조정)', () => {
+  it('대구경 산탄·넓은 살포: 산탄총이면 산탄 +4·원뿔 ×1.25 (07 개정 3, 2026-12-23 조정), 산탄총이 아니면 붙지 않는다', () => {
     const abilities = ['assault_buckshot', 'assault_wide_spread'];
     const s = squadRun(quietBalance(), [
       armed({ classId: 'assault', abilities, id: 'a' }),
-      armed({ classId: 'assault', gun: 'pumpShotgun', mode: 'slug', abilities, id: 'b' }),
-      armed({ classId: 'assault', gun: 'autoShotgun', mode: 'single', abilities, id: 'c' }),
+      armed({ classId: 'assault', gun: 'autoShotgun', abilities, id: 'b' }),
+      armed({ classId: 'rookie', gun: 'assaultRifle', abilities, id: 'c' }),
     ]);
-    const [shot, slug, auto] = s.squad;
-    expect(shot.mods.pellets).toBe(4); // 대구경 +2, 넓은 살포 +2
-    expect(shot.mods.coneMul).toBeCloseTo(1.25, 9);
-    expect(shot.mods.damageMul).toBe(1);
-    expect(slug.mods.pellets).toBe(0);
-    expect(slug.mods.coneMul).toBe(1);
-    expect(slug.mods.damageMul).toBeCloseTo(BALANCE.abilityFx.slugShot.buckshotDamageMul, 9);
-    expect(slug.mods.pierce).toBe(BALANCE.abilityFx.slugShot.wideSpreadPierce);
-    expect(auto.mods.pellets).toBe(4); // 자동 산탄총 단발도 산탄이다
+    const [pump, auto, rifle] = s.squad;
+    expect(pump.mods.pellets).toBe(4); // 대구경 +2, 넓은 살포 +2
+    expect(pump.mods.coneMul).toBeCloseTo(1.25, 9);
+    expect(pump.mods.damageMul).toBe(1);
+    expect(auto.mods.pellets).toBe(4);
+    expect(rifle.mods.pellets).toBe(0);
+    expect(rifle.mods.coneMul).toBe(1);
   });
 
   it('전력 질주: 돌입 중 이동 +15% 추가 (합 +30%)', () => {
@@ -339,13 +281,13 @@ describe('07 개정 2 능력', () => {
 
 describe('기관총 제압 화기 (결정 44, 12.8)', () => {
   /** 서 있는 중화기병(중기관총 기본 아님 → gun 지정)과 멈춘 단단한 적 하나 */
-  function gunner(gun: GunId = 'hmg', mode?: FireMode) {
+  function gunner(gun: GunId = 'hmg') {
     const s = squadRun(
       quietBalance((b) => {
         b.enemies.brute.speed = 0;
         b.classKits.rocket.damage = 0;
       }),
-      [armed({ classId: 'heavy', gun, mode })],
+      [armed({ classId: 'heavy', gun })],
     );
     s.squad[0].kitTimer = 1e9;
     const e = addEnemy(s, 'brute', s.squad[0].x + 250, s.squad[0].y);
@@ -380,11 +322,6 @@ describe('기관총 제압 화기 (결정 44, 12.8)', () => {
     step(s);
     expect(s.squad[0].reloading).toBe(true);
     expect(s.squad[0].spin).toBe(0);
-  });
-
-  it('짧은 점사는 예열하지 않는다', () => {
-    expect(gunModeStats(BALANCE, 'hmg', 'shortBurst').spinUp).toBeUndefined();
-    expect(gunModeStats(BALANCE, 'hmg', 'sustained').spinUp).toBeDefined();
   });
 
   it('기본 관통 1, 맞은 적은 0.6초 20% 감속 (중첩 없음)', async () => {

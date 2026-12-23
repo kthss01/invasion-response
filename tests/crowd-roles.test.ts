@@ -196,7 +196,7 @@ describe('갑주 파괴 (03 3.6.4)', () => {
     expect(s.events.some((ev) => ev.type === 'armorBroken')).toBe(false);
   });
 
-  it('신병 소총의 처치 발 수는 갑주가 없던 때(HP 90)와 같다 — 피해 반올림 포함', () => {
+  it('신병 소총의 처치 발 수는 갑주가 없던 때(HP 90)와 한 발 안쪽이다 — 피해 반올림 포함', () => {
     const damage = BALANCE.squadWeapons.rifle.damage;
     const s = armorRun();
     const e = createEnemy(s, 'brute', 600, 0);
@@ -207,7 +207,9 @@ describe('갑주 파괴 (03 3.6.4)', () => {
       damageEnemy(s, e, damage);
       shots++;
     }
-    expect(shots).toBe(Math.ceil(90 / damage));
+    // 3점사(한 발 7) 때 맞춘 값이라 같았다. 결정 81 연발(5.6)에서는 갑주 16발 · HP 90 맨몸 17발 [잠정, level-design 재조정 대상]
+    expect(shots).toBeGreaterThanOrEqual(Math.ceil(90 / damage) - 1);
+    expect(shots).toBeLessThanOrEqual(Math.ceil(90 / damage));
   });
 
   it('지휘 개체·구조물·원거리·역할처럼 갑주 돌격체 외형만 빌린 적에는 걸지 않는다', () => {

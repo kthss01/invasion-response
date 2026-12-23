@@ -4,7 +4,7 @@
 // 수치만 수정해서 HP, 속도, 공격 주기, 생성 시간표, 레벨 요구 XP 등을 조정할 수 있어야 한다.
 // 분대 수치(squad·classes·squadWeapons·weaponTiers·abilities)는 분대 설계(docs/design/02-squad-system.md)의 [잠정] 값이다.
 import { MECH_BALANCE } from './mech';
-import type { ClassId, FireMode, GunId, MissionKind, WeaponTier } from '../squad/contract';
+import type { ClassId, GunId, MissionKind, WeaponTier } from '../squad/contract';
 import { PSI_BALANCE } from './psi';
 import { HP_CELLS_BALANCE } from './healthCells';
 
@@ -52,30 +52,6 @@ export interface RangedStats extends EnemyStats {
   shotRange: number; // 탄 최대 이동 거리
 }
 
-/**
- * 사격 방식 보정 (결정 38, 분대 설계 12.5) [잠정]. 총의 기본 방식이 기준(보정 없음)이고, 다른 방식은 그 총 수치에 곱하거나 덮어쓴다.
- * 시간당 화력은 크게 다르지 않게, 장단점(퍼짐·피해·연사·탄 소모·관통)은 분명하게.
- */
-export interface FireModeMods {
-  damageMul?: number;
-  /** 발사(묶음) 간격 배율 */
-  cooldownMul?: number;
-  spreadMul?: number;
-  rangeMul?: number;
-  /** 관통 가산 (음수면 감소, 0 아래로는 내려가지 않는다) */
-  pierce?: number;
-  /** 덮어쓰기 */
-  burst?: number;
-  burstInterval?: number;
-  pellets?: number;
-  cone?: number;
-  burstSpreadStep?: number;
-  heatRiseMul?: number;
-  /** 조준 시간 덮어쓰기 (0 이면 조준 없음) */
-  aimTime?: number;
-  /** 예열 없이 쏜다 (기관총 짧은 점사, 12.8) */
-  noSpin?: boolean;
-}
 
 /** 병과 주무기 종류 (표시·탄 종류. 총기 GunId 는 계열에 따라 이 넷 중 하나로 그려진다) */
 export type SquadWeaponKind = 'rifle' | 'shotgun' | 'mg' | 'sniperRifle';
@@ -116,10 +92,6 @@ export interface SquadWeaponStats {
   brace?: { delay: number; spreadMul: number; damageMul: number };
   /** 조준 사격 (저격총 조준, 12.5): 새 표적을 고르면 이만큼(초) 조준한 뒤 쏜다 */
   aimTime?: number;
-  /** 점사 반동 (12.5 전투소총 3점사): 묶음 안 n번째 탄(0부터) 퍼짐 × (1 + n × 이 값) */
-  burstSpreadStep?: number;
-  /** 가열 속도 배율 (12.5 짧은 점사는 가열이 거의 없다, 없으면 1) */
-  heatRiseMul?: number;
   /** 예열 (기관총, 12.8): 사격을 이어 가면 time 초에 걸쳐 연사 배율이 from → to. 쉬면 식고, 장전하면 처음부터 */
   spinUp?: { time: number; from: number; to: number };
   /** 이동 중 연사 배율 (기관총, 12.8: 걸으며 쏘면 약하다) */
@@ -205,7 +177,7 @@ export const BALANCE = {
   enemies: {
     chaser: { hp: 25, speed: 75, contactDamage: 8, xp: 1, radius: 12 },
     runner: { hp: 15, speed: 150, contactDamage: 6, xp: 1, radius: 10 },
-    brute: { hp: 72, speed: 50, contactDamage: 16, xp: 3, radius: 18 }, // 갑주 파괴(crowdRoles.armor)로 90 → 72: 피해 반올림까지 넣어 신병 소총(7)의 처치 발 수 13발을 유지 (level-design 측정) [잠정]
+    brute: { hp: 72, speed: 50, contactDamage: 16, xp: 3, radius: 18 }, // 갑주 파괴(crowdRoles.armor)로 90 → 72: 피해 반올림까지 넣어 신병 소총(3점사 7)의 처치 발 수 13발을 유지 (level-design 측정) [잠정]. 결정 81 연발(5.6)에서는 16발 — 재조정 후속
   } as Record<EnemyKind, EnemyStats>,
   // [잠정] 챕터 2부터 등장하는 원거리 사격 개체. 챕터 1 생성 일정에는 없다.
   ranged: {
@@ -287,8 +259,9 @@ export const BALANCE = {
   } as Record<ClassId, ClassStats>,
   squadWeapons: {
     // 한 발 피해는 장전으로 잃는 시간만큼 올려, 장전 포함 시간당 화력이 장전 도입 전과 비슷하게 맞췄다 [잠정].
-    // 돌격소총: 3점사 반복, 퍼짐 중간(±8°), 30발(점사 10회)·장전 1.6초 — 장전 포함 초당 약 18
-    rifle: { cooldown: 1.0, burst: 3, burstInterval: 0.09, damage: 7, range: 400, speed: 680, radius: 4, spread: 0.14, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.6, reloadPerRound: false },
+    // 돌격소총: 연발(결정 81: 사격 방식 선택을 없애며 3점사 → 연발로 고정 [잠정]). 옛 연발 보정(연사 ×0.22·피해 ×0.8·퍼짐 ×1.6)을 접어 넣었다.
+    // 30발·장전 1.6초. 3점사 시절(장전 포함 초당 약 18)보다 화력이 높다 — 같은 조건 분당 처치 128 → 187 (총괄 측정 2026-12-24)
+    rifle: { cooldown: 0.22, burst: 1, burstInterval: 0, damage: 5.6, range: 400, speed: 680, radius: 4, spread: 0.224, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 30, reloadTime: 1.6, reloadPerRound: false },
     // 산탄총: 7알 원뿔(고정 ±17°) + 알마다 퍼짐, 빠른 펌프, 6발·한 발씩 0.4초 — 근접 전탄 시 초당 약 47.
     // 08 7절: 사거리 240 → 300·한 알 6 → 8. 적이 닿기 전에 쏠 거리가 짧아 피해 비중이 가장 낮았다 [잠정]
     shotgun: { cooldown: 0.8, burst: 1, burstInterval: 0, damage: 8, range: 300, speed: 620, radius: 3, spread: 0.2, pellets: 7, cone: 0.6, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 6, reloadTime: 0.4, reloadPerRound: true },
@@ -320,34 +293,6 @@ export const BALANCE = {
   } as Record<SquadWeaponKind, SquadWeaponStats> & Partial<Record<GunId, SquadWeaponStats>>,
   /** 기갑병 (content/mech.ts) */
   mech: MECH_BALANCE,
-  /**
-   * 사격 방식 보정 (결정 38, 분대 설계 12.5) [잠정]. 총마다 기본 방식은 보정 없음(위 수치 그대로)이고, 여기에는 다른 방식만 적는다.
-   * 장전 포함 시간당 화력(전탄 명중 기준)은 기본 방식의 ±15% 안에 둔다.
-   */
-  gunModes: {
-    // 돌격소총 (기본 3점사: 초당 약 18). 단발: 정확·탄 절약. 연발: 퍼짐 ×1.6, 연사 ×1.5, 장전 잦음
-    assaultRifle: {
-      single: { burst: 1, burstInterval: 0, cooldownMul: 0.45, damageMul: 1.3, spreadMul: 0.5 },
-      auto: { burst: 1, burstInterval: 0, cooldownMul: 0.22, damageMul: 0.8, spreadMul: 1.6 },
-    },
-    // 전투소총 (기본 단발). 3점사: 반동으로 둘째·셋째 탄 퍼짐 증가
-    battleRifle: { burst: { burst: 3, burstInterval: 0.1, cooldownMul: 2.22, damageMul: 0.8, burstSpreadStep: 0.6 } },
-    // 카빈 (기본 연발). 단발: 퍼짐 절반, 연사 절반
-    carbine: { single: { cooldownMul: 2, damageMul: 1.7, spreadMul: 0.5 } },
-    // 펌프 산탄총 (기본 산탄). 슬러그: 한 발 고피해·좁은 퍼짐·사거리 +40%·관통 1
-    pumpShotgun: { slug: { pellets: 1, cone: 0, damageMul: 5.8, spreadMul: 0.25, rangeMul: 1.4, pierce: 1 } },
-    // 자동 산탄총 (기본 연발). 단발: 연사 느림·퍼짐 좁음·한 발 피해 높음 (탄창이 덜 빨리 빈다)
-    autoShotgun: { single: { cooldownMul: 1.9, damageMul: 1.3, spreadMul: 0.7, cone: 0.4 } },
-    // 저격총 (기본 조준 사격). 속사: 연사 ×1.6, 퍼짐 ×2, 관통 −1, 조준 없음
-    // 속사는 관통 1 (12.9)
-    sniperRifle: { rapid: { cooldownMul: 0.625, damageMul: 0.65, spreadMul: 2, pierce: -2, aimTime: 0 } },
-    // 지정사수 소총 (기본 속사). 단발: 퍼짐 거의 없음, 연사 느림
-    dmr: { single: { cooldownMul: 1.667, damageMul: 1.55, spreadMul: 0.15 } },
-    // 경·중기관총 (기본 지속 사격). 짧은 점사: 예열 없이 5발 묶음(0.12초 간격, 묶음 0.9초), 가열 거의 없음.
-    // 예열한 지속 사격보다 시간당 화력이 약 10% 낮지만 처음부터 제 화력이고 정확하다
-    lmg: { shortBurst: { burst: 5, burstInterval: 0.12, cooldownMul: 4.5, damageMul: 1.3, heatRiseMul: 0.15, noSpin: true } },
-    hmg: { shortBurst: { burst: 5, burstInterval: 0.12, cooldownMul: 4.5, damageMul: 1.3, heatRiseMul: 0.15, noSpin: true } },
-  } as Partial<Record<GunId, Partial<Record<FireMode, FireModeMods>>>>,
   /** 무기 단계 배율 (재래식 → 레이저 → 펄스) */
   weaponTiers: {
     conventional: { damageMul: 1, cooldownMul: 1, speedMul: 1 },
@@ -626,8 +571,6 @@ export const BALANCE = {
     closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15 },
     /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운 덮어쓰기와 돌입 중 이동 가산 */
     dash: { closeQuartersCooldown: 8, speedBonus: 0.15 },
-    /** 돌격 능력의 슬러그 사격 효과 (07 개정 3, 결정 43) [잠정]: 대구경 산탄 → 한 발 피해 ×, 넓은 살포 → 관통 + */
-    slugShot: { buckshotDamageMul: 1.15, wideSpreadPierce: 1 },
     /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
     spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
     /** 일제 포격: durationSec 동안 rockets 발 */
@@ -703,8 +646,8 @@ export const BALANCE = {
     assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },
     assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
-    assault_buckshot: { pellets: 2 }, // 산탄 사격만. 슬러그 사격은 한 발 피해 +15% (abilityFx.slugShot, squad.ts)
-    // 산탄 사격만. 슬러그 사격은 관통 +1. 원뿔을 넓힌 만큼 알도 늘려 한 적에게 맞는 양을 유지한다
+    assault_buckshot: { pellets: 2 }, // 산탄총만 (squad.ts)
+    // 산탄총만. 원뿔을 넓힌 만큼 알도 늘려 한 적에게 맞는 양을 유지한다
     // (2026-12-23 level-design 측정: 원뿔만 ×1.4면 승률 −20%p) [잠정]
     assault_wide_spread: { coneMul: 1.25, pellets: 2 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },

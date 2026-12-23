@@ -1,9 +1,5 @@
 // 밸런스 데이터 검증기. 잘못된 수치(음수, NaN, 레벨 배열 길이 불일치, 시간표 빈틈 등)를 빌드 전에 잡는다.
-import type { Balance, SquadWeaponKind } from './balance';
-import { GUNS } from './guns';
-import type { GunFamily } from '../squad/contract';
-
-const LEGACY_KIND: Readonly<Record<GunFamily, SquadWeaponKind>> = { rifle: 'rifle', shotgun: 'shotgun', sniper: 'sniperRifle', mg: 'mg' };
+import type { Balance } from './balance';
 
 export function validateBalance(b: Balance): string[] {
   const errors: string[] = [];
@@ -174,25 +170,6 @@ export function validateBalance(b: Balance): string[] {
     num(`squadWeapons.${id}.magazine`, sw.magazine, { gt: 0, int: true });
     num(`squadWeapons.${id}.reloadTime`, sw.reloadTime, { gt: 0 });
     if (sw.magazine < sw.burst) errors.push(`squadWeapons.${id}: 탄창이 점사 한 묶음보다 작다`);
-  }
-  // 사격 방식 보정 (결정 38): 그 총에 없는 방식·기본 방식은 오류, 보정 뒤에도 점사·탄창이 맞아야 한다
-  for (const [gun, modes] of Object.entries(b.gunModes)) {
-    const def = GUNS.find((g) => g.id === gun);
-    if (!def) {
-      errors.push(`gunModes.${gun}: 없는 총기`);
-      continue;
-    }
-    const base = b.squadWeapons[def.id] ?? b.squadWeapons[LEGACY_KIND[def.family]];
-    for (const [mode, m] of Object.entries(modes ?? {})) {
-      const path = `gunModes.${gun}.${mode}`;
-      if (!def.fireModes.includes(mode as never)) errors.push(`${path}: 이 총에 없는 사격 방식`);
-      if (mode === def.defaultFireMode) errors.push(`${path}: 기본 방식은 보정하지 않는다`);
-      if (!m) continue;
-      const burst = m.burst ?? base.burst;
-      const cooldown = base.cooldown * (m.cooldownMul ?? 1);
-      if (burst > 1 && (m.burstInterval ?? base.burstInterval) * (burst - 1) >= cooldown) errors.push(`${path}: 점사가 발사 간격보다 길다`);
-      if (base.magazine < burst) errors.push(`${path}: 탄창이 점사 한 묶음보다 작다`);
-    }
   }
   for (const [k, v] of Object.entries(b.grenade)) num(`grenade.${k}`, v, { gt: 0 });
   for (const [k, v] of Object.entries(b.extraction)) num(`extraction.${k}`, v, { gt: 0 });

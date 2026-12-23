@@ -2,8 +2,8 @@
 // 표시 모델은 model.ts, 장착 판정은 메타(equipBlock)이고 여기서는 행동을 콜백으로만 알린다. 공용 규칙(08)의 토큰과 부품을 쓴다.
 import './loadout.css';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
-import type { FireMode, SoldierRecord, TargetPriority } from '../../squad/contract';
-import { FIRE_MODES, TARGET_PRIORITIES } from '../../content/guns';
+import type { SoldierRecord, TargetPriority } from '../../squad/contract';
+import { TARGET_PRIORITIES } from '../../content/guns';
 import type { BaseViewModel, EquipChange, LoadoutOption } from '../base/model';
 import { button, classBadge, el, rankBadge, rosterSubject, tacticsBlock, type BaseRenderOptions } from '../base/viewParts';
 import { itemPicture, type ArtSize } from '../art/artView';
@@ -12,7 +12,6 @@ import { LOADOUT_SLOTS, LOADOUT_SLOT_NAMES, changeText, classNote, diffStats, eq
 
 export interface LoadoutActions {
   equip(soldierId: string, change: EquipChange): void;
-  fireMode?(soldierId: string, mode: FireMode): void;
   targetPriority?(soldierId: string, priority: TargetPriority): void;
   /** 모두 벗겨 창고로. 없으면 버튼을 그리지 않는다 */
   unequipAll?(soldierId: string): void;
@@ -31,7 +30,6 @@ export interface LoadoutUi {
 export interface LoadoutCallbacks {
   onSlot(slot: LoadoutSlot): void;
   onPick(option: LoadoutOption): void;
-  onFireMode?(soldierId: string, mode: FireMode): void;
   onTargetPriority?(soldierId: string, priority: TargetPriority): void;
   onUnequipAll?(): void;
   onMove(step: 1 | -1): void;
@@ -111,7 +109,7 @@ export function renderLoadout(vm: BaseViewModel, s: SoldierRecord, ui: LoadoutUi
     b.append(text, optionArt(cur, slot === 'weapon' ? 'wide' : 'thumb'));
     slots.append(b);
   });
-  slots.append(tacticsBlock(s, locked ? {} : { onFireMode: cb.onFireMode, onTargetPriority: cb.onTargetPriority }));
+  slots.append(tacticsBlock(s, locked ? {} : { onTargetPriority: cb.onTargetPriority }));
   if (cb.onUnequipAll) {
     const none = view.returnable.length === 0;
     const strip = el('div', 'lo-strip');
@@ -139,7 +137,7 @@ export function renderLoadout(vm: BaseViewModel, s: SoldierRecord, ui: LoadoutUi
 }
 
 /** 초점을 되찾을 때 쓰는 데이터 속성 */
-const FOCUS_ATTRS = ['option', 'loslot', 'mode', 'target'] as const;
+const FOCUS_ATTRS = ['option', 'loslot', 'target'] as const;
 
 /** 장비 창 오버레이. Esc 닫기, 1~3 칸, 방향키 선택지 이동, PageUp·PageDown 대원 바꾸기 */
 export class LoadoutOverlay {
@@ -160,7 +158,7 @@ export class LoadoutOverlay {
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root) this.close();
     });
-    // 선택지나 사격 방식에 올리면(마우스·초점) 바꾼 뒤 모습과 수치를 미리 보인다
+    // 선택지에 올리면(마우스·초점) 바꾼 뒤 모습과 수치를 미리 보인다
     for (const type of ['mouseover', 'focusin'] as const) this.root.addEventListener(type, (e) => this.showPreview(e.target));
     for (const type of ['mouseout', 'focusout'] as const) this.root.addEventListener(type, (e) => this.showPreview((e as MouseEvent | FocusEvent).relatedTarget));
     host.append(this.root);
@@ -248,12 +246,11 @@ export class LoadoutOverlay {
     const s = this.soldier();
     const old = this.root.querySelector('.lo-stats');
     if (!s || !old || !this.vm) return;
-    const at = target instanceof HTMLElement && this.root.contains(target) ? target.closest<HTMLElement>('[data-option], [data-mode]') : null;
+    const at = target instanceof HTMLElement && this.root.contains(target) ? target.closest<HTMLElement>('[data-option]') : null;
     const view = loadoutOf(this.vm, s);
     let to: SoldierRecord | null = null;
     let desc = equippedOption(view, this.ui.slot)?.desc ?? '';
-    if (at?.dataset.mode) to = previewSoldier(s, { slot: 'fireMode', mode: at.dataset.mode as FireMode });
-    else if (at) {
+    if (at) {
       const o = view[this.ui.slot].find((x) => x.key === at.dataset.option);
       if (o) desc = optionDetail(o);
       if (o && !o.equipped) to = previewSoldier(s, o.change);
@@ -315,7 +312,6 @@ export class LoadoutOverlay {
         {
           onSlot: (slot) => this.setUi({ slot }),
           onPick: (o) => this.pick(o),
-          onFireMode: a.fireMode ? (id, m) => this.send(`사격 방식: ${FIRE_MODES[m].name}`, () => a.fireMode?.(id, m)) : undefined,
           onTargetPriority: a.targetPriority ? (id, p) => this.send(`표적: ${TARGET_PRIORITIES[p].name}`, () => a.targetPriority?.(id, p)) : undefined,
           onUnequipAll: a.unequipAll ? () => this.send('장비를 모두 창고로 돌렸다', () => a.unequipAll?.(s.id)) : undefined,
           onMove: (step) => this.move(step),

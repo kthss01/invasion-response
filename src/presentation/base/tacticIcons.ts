@@ -1,52 +1,10 @@
-// 사격 방식(결정 38)·표적 우선순위(결정 39) 아이콘: 16×16 SVG 선 그림. 색은 currentColor 를 따른다.
+// 표적 우선순위(결정 39) 아이콘 (사격 방식 아이콘은 결정 81로 없앴다): 16×16 SVG 선 그림. 색은 currentColor 를 따른다.
 // 자체 도안이며 원작 아이콘을 옮기지 않는다.
-import type { FireMode, TargetPriority } from '../../squad/contract';
+import type { TargetPriority } from '../../squad/contract';
 
 const NS = 'http://www.w3.org/2000/svg';
 
 type Shape = ['circle', number, number, number, boolean?] | ['path', string, boolean?] | ['rect', number, number, number, number, boolean?];
-
-/** 사격 방식 도안: 탄 모양·개수로 구분 */
-const FIRE_SHAPES: Readonly<Record<FireMode, readonly Shape[]>> = {
-  // 단발: 탄 하나
-  single: [['circle', 8, 8, 2.2, true]],
-  // 3점사: 탄 셋 나란히
-  burst: [
-    ['circle', 3.5, 8, 1.6, true],
-    ['circle', 8, 8, 1.6, true],
-    ['circle', 12.5, 8, 1.6, true],
-  ],
-  // 연발: 점점 작아지는 탄 줄
-  auto: [
-    ['circle', 2.5, 8, 1.8, true],
-    ['circle', 6.5, 8, 1.5, true],
-    ['circle', 10, 8, 1.2, true],
-    ['circle', 13, 8, 0.9, true],
-  ],
-  // 산탄: 부채꼴로 퍼지는 알
-  buckshot: [
-    ['path', 'M2 8 L14 3 M2 8 L14 8 M2 8 L14 13'],
-    ['circle', 14, 3, 1.2, true],
-    ['circle', 14, 8, 1.2, true],
-    ['circle', 14, 13, 1.2, true],
-  ],
-  // 슬러그: 굵은 탄 하나와 긴 궤적
-  slug: [
-    ['rect', 9, 5.5, 5, 5, true],
-    ['path', 'M2 8 L9 8'],
-  ],
-  // 조준 사격: 조준선
-  aimed: [
-    ['circle', 8, 8, 5],
-    ['path', 'M8 1 L8 5 M8 11 L8 15 M1 8 L5 8 M11 8 L15 8'],
-  ],
-  // 속사: 겹친 화살 꺾쇠
-  rapid: [['path', 'M3 4 L7 8 L3 12 M8 4 L12 8 L8 12']],
-  // 짧은 점사: 끊긴 짧은 선 둘
-  shortBurst: [['path', 'M2 8 L6 8 M9 8 L13 8'], ['circle', 14.5, 8, 0.9, true]],
-  // 지속 사격: 끊김 없는 긴 선과 열기
-  sustained: [['path', 'M1 9 L15 9 M4 5 Q5 3 6 5 M8 5 Q9 3 10 5']],
-};
 
 /** 표적 우선순위 도안 */
 const TARGET_SHAPES: Readonly<Record<TargetPriority, readonly Shape[]>> = {
@@ -118,13 +76,9 @@ function svg(shapes: readonly Shape[], label: string): SVGSVGElement {
   return root;
 }
 
-export function fireModeIcon(mode: FireMode): SVGSVGElement {
-  return svg(FIRE_SHAPES[mode], mode);
-}
-
 export function targetIcon(p: TargetPriority): SVGSVGElement {
   return svg(TARGET_SHAPES[p], p);
 }
 
 /** 모든 도안이 있는가 (테스트용) */
-export const TACTIC_ICON_KEYS = { fire: Object.keys(FIRE_SHAPES) as FireMode[], target: Object.keys(TARGET_SHAPES) as TargetPriority[] };
+export const TACTIC_ICON_KEYS = { target: Object.keys(TARGET_SHAPES) as TargetPriority[] };

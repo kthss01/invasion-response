@@ -1,7 +1,7 @@
 // 런 상태 + 분대 표시 상태 → 사주경계 자세 입력(squadPose.ts). 읽기 전용이며 런 상태를 바꾸지 않는다.
 // 탄창·장전 표시값도 여기서 읽는다(readAmmo).
 import type { Balance } from '../content/balance';
-import { gunModeStats } from '../simulation/gunStats';
+import { squadGunStats } from '../simulation/gunStats';
 import type { RunState, Soldier } from '../simulation/state';
 import { weaponRange } from '../simulation/weapons';
 import { filledPips, pipsOf, type AmmoState } from './ammoPips';
@@ -26,13 +26,13 @@ export interface AmmoView {
 
 /**
  * 대원 런 상태에서 탄창·장전을 읽는다 (분대 설계 3.5). 탄창이 없는 무기면 null.
- * 한 발씩 장전 여부는 총기 계열이 아니라 대원 총기 × 사격 방식의 수치(gunModeStats.reloadPerRound)로 판단한다
+ * 한 발씩 장전 여부는 총기 계열이 아니라 대원 총기의 수치(squadGunStats.reloadPerRound)로 판단한다
  * — 시뮬레이션 장전(weapons.ts)과 같은 기준.
  */
 export function readAmmo(s: Soldier, balance: Balance): AmmoView | null {
   if (!(s.magazine > 0)) return null;
   const ammo = Math.max(0, s.ammo);
-  const gun = gunModeStats(balance, s.gun, s.fireMode);
+  const gun = squadGunStats(balance, s.gun);
   const perShell = gun.reloadPerRound;
   let reload: number | null = null;
   let step: number | null = null;
@@ -51,7 +51,7 @@ export function readAmmo(s: Soldier, balance: Balance): AmmoView | null {
 
 /** 대원 무기 사거리 (시뮬레이션 weaponRange 와 같은 식) */
 function rangeOf(state: RunState, s: Soldier): number {
-  return weaponRange(state, s); // 총기·사격 방식 반영 (결정 35·38)
+  return weaponRange(state, s); // 총기 반영 (결정 35)
 }
 
 /**

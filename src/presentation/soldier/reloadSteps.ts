@@ -2,7 +2,7 @@
 // 그림(reloadMotion.ts)과 같은 진행 비율·시간표를 쓰므로 이 이벤트에 소리를 붙이면 동작과 맞물린다.
 // 소형 장비를 쓰느라 장전이 멈추면 단계도 멈추고, 빨라지면 함께 빨라진다. 표시 전용: 런 상태를 읽기만 한다.
 import { RELOAD_CUES, SHELL_PUSH, SHELL_TIME, reloadCueOf, reloadStepsOf, type ReloadCueId, type ReloadStep } from '../../content/reloadCues';
-import { gunModeStats } from '../../simulation/gunStats';
+import { squadGunStats } from '../../simulation/gunStats';
 import type { RunState, Soldier } from '../../simulation/state';
 
 export interface ReloadStepEvent {
@@ -67,7 +67,7 @@ export class ReloadSteps {
         }
         continue;
       }
-      const perShell = gunModeStats(state.balance, s.gun, s.fireMode).reloadPerRound;
+      const perShell = squadGunStats(state.balance, s.gun).reloadPerRound;
       const p = s.reloadTime > 0 ? Math.max(0, Math.min(1, 1 - s.reloadLeft / s.reloadTime)) : 1;
       // 한 프레임 사이에 끝나고 다시 시작했으면 새 장전이다
       if (!t || (!perShell && p < t.p - EPS)) {

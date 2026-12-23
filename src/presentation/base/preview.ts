@@ -85,7 +85,6 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
       chooseClass: (id, cls) => (mockActions.chooseClass(vm, id, cls), refresh()),
       fulfillRequest: (id) => (mockActions.fulfillRequest(vm, id), refresh()),
       training: (id) => (mockActions.training(vm, id), refresh()),
-      fireMode: (id, m) => (mockActions.fireMode(vm, id, m), refresh()),
       targetPriority: (id, p) => (mockActions.targetPriority(vm, id, p), refresh()),
       rescue: {
         enlist: (id) => (mockActions.enlist(vm, id), refresh()),

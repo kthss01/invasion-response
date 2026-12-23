@@ -3,11 +3,11 @@
 import { CLASS_NAMES } from '../../content/content';
 import { BALANCE } from '../../content/balance';
 import { DEFAULT_ARMOR, findItem } from '../../content/items';
-import { fitFireMode, gunItemId } from '../../content/guns';
+import { gunItemId } from '../../content/guns';
 import { effectiveStats } from '../../meta';
-import { gunModeStats } from '../../simulation/gunStats';
-import type { FireMode, SoldierRecord } from '../../squad/contract';
-import { gearAvailable, gunOptionBlocked, soldierFireMode, soldierGun, type BaseViewModel, type EquipChange, type LoadoutOption, type SoldierLoadoutView } from '../base/model';
+import { squadGunStats } from '../../simulation/gunStats';
+import type { SoldierRecord } from '../../squad/contract';
+import { gearAvailable, gunOptionBlocked, soldierGun, type BaseViewModel, type EquipChange, type LoadoutOption, type SoldierLoadoutView } from '../base/model';
 
 export type LoadoutSlot = 'weapon' | 'armor' | 'item';
 export const LOADOUT_SLOTS: readonly LoadoutSlot[] = ['weapon', 'armor', 'item'];
@@ -78,14 +78,13 @@ export function equippedOption(view: SoldierLoadoutView, slot: LoadoutSlot): Loa
   return view[slot].find((o) => o.equipped);
 }
 
-/** 이 선택을 했을 때의 대원 (표시용 복사본). 총을 바꾸면 사격 방식도 메타와 같은 규칙으로 맞춘다 */
-export function previewSoldier(s: SoldierRecord, change: EquipChange | { slot: 'fireMode'; mode: FireMode }): SoldierRecord {
+/** 이 선택을 했을 때의 대원 (표시용 복사본) */
+export function previewSoldier(s: SoldierRecord, change: EquipChange): SoldierRecord {
   const loadout = { ...s.loadout, items: s.loadout.items.slice() };
   switch (change.slot) {
     case 'weapon':
       loadout.gun = change.gun ?? soldierGun(s);
       loadout.weaponTier = change.tier;
-      loadout.fireMode = fitFireMode(loadout.gun, loadout.fireMode);
       break;
     case 'armor':
       loadout.armor = change.id || DEFAULT_ARMOR;
@@ -93,9 +92,6 @@ export function previewSoldier(s: SoldierRecord, change: EquipChange | { slot: '
     case 'item':
       if (change.id === null) loadout.items.splice(change.index, 1);
       else loadout.items[change.index] = change.id;
-      break;
-    case 'fireMode':
-      loadout.fireMode = change.mode;
       break;
   }
   return { ...s, loadout };
@@ -117,11 +113,11 @@ export interface LoadoutStat {
 const round = (v: number, d = 0): number => Math.round(v * 10 ** d) / 10 ** d;
 
 /**
- * 장비로 정해지는 수치: 총기 × 단계 × 사격 방식, 방어구·소형 장비 효과. 작전 시뮬레이션(createSoldier·weapons)과 같은 표를 읽는다.
+ * 장비로 정해지는 수치: 총기 × 단계, 방어구·소형 장비 효과. 작전 시뮬레이션(createSoldier·weapons)과 같은 표를 읽는다.
  * 능력과 개량 공방 효과는 넣지 않는다(화면에 그렇게 적는다).
  */
 export function loadoutStats(s: SoldierRecord): LoadoutStat[] {
-  const w = gunModeStats(BALANCE, soldierGun(s), soldierFireMode(s));
+  const w = squadGunStats(BALANCE, soldierGun(s));
   const tier = BALANCE.weaponTiers[s.loadout.weaponTier];
   const eff = effectiveStats(s);
   let rangeMul = 1;

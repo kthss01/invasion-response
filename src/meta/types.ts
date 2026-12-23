@@ -288,8 +288,6 @@ export type MetaError =
   | 'class_restricted'
   /** 병과 선택 대기가 아니다 (신병이 아니거나 일병 경험치 전, 결정 37) */
   | 'no_class_choice'
-  /** 지금 든 총이 쓸 수 없는 사격 방식 (결정 38) */
-  | 'invalid_fire_mode'
   | 'invalid_target_priority'
   | 'invalid_class'
   | 'training_done'
@@ -371,7 +369,6 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   class_restricted: '이 병과는 장착할 수 없는 장비입니다.',
   no_class_choice: '병과를 고를 수 있는 대원이 아닙니다. 신병이 일병 경험치를 채우면 고를 수 있습니다.',
   invalid_class: '알 수 없는 병과입니다.',
-  invalid_fire_mode: '이 총으로는 쓸 수 없는 사격 방식입니다.',
   invalid_target_priority: '알 수 없는 표적 우선순위입니다.',
   training_done: '이미 이수한 훈련 과제입니다.',
   retrain_locked: '장교 훈련 시설에서 전술 재훈련 과정을 먼저 이수해야 합니다.',

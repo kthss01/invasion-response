@@ -3,7 +3,7 @@
 // 소유자(app.ts, 작업 A)가 메타 규칙(작업 B)을 적용한 뒤 update(vm) 으로 새 뷰 모델을 넣어 준다.
 import './base.css';
 import './facilities.css';
-import type { FireMode, RunLaunch, TargetPriority } from '../../squad/contract';
+import type { RunLaunch, TargetPriority } from '../../squad/contract';
 import type { FacilityId } from '../../content/facilities';
 import type { CombatClassId } from '../../content/classes';
 import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
@@ -49,8 +49,7 @@ export interface BaseActions {
   foundryCancel?(id: string): void;
   /** 기갑병 (09 4절, 메타 convertToMech·cancelEnhance·buildSuit·upgradeCannon). 없으면 개조 칸을 그리지 않는다 */
   mech?: { convert(soldierId: string, pick: string): void; cancel(soldierId: string): void; suit(soldierId: string, pick?: string): void; cannon(soldierId: string): void };
-  /** 사격 방식·표적 우선순위 (결정 38·39, 메타 setFireMode·setTargetPriority). 없으면 읽기 전용으로 보인다 */
-  fireMode?(soldierId: string, mode: FireMode): void;
+  /** 표적 우선순위 (결정 39, 메타 setTargetPriority). 없으면 읽기 전용으로 보인다 */
   targetPriority?(soldierId: string, priority: TargetPriority): void;
   /** 협약 요청 납품 (메타 fulfillCouncilRequest). 없으면 버튼을 숨긴다 */
   fulfillRequest?(requestId: string): void;
@@ -176,7 +175,6 @@ export class BaseScreen {
       this.host,
       {
         equip: (id, change) => a.equip(id, change),
-        ...(a.fireMode ? { fireMode: (id: string, m: FireMode) => a.fireMode?.(id, m) } : {}),
         ...(a.targetPriority ? { targetPriority: (id: string, p: TargetPriority) => a.targetPriority?.(id, p) } : {}),
         ...(a.unequipAll ? { unequipAll: (id: string) => a.unequipAll?.(id) } : {}),
         moved: (id) => this.setUi({ soldierId: id, classPick: null }),
@@ -331,7 +329,6 @@ export class BaseScreen {
       onOrderSatellite: a.orderSatellites ? (q) => a.orderSatellites?.(q) : undefined,
       onFulfillRequest: a.fulfillRequest ? (id) => a.fulfillRequest?.(id) : undefined,
       onTraining: a.training ? (id) => a.training?.(id) : undefined,
-      onFireMode: a.fireMode ? (id, m) => a.fireMode?.(id, m) : undefined,
       onTargetPriority: a.targetPriority ? (id, p) => a.targetPriority?.(id, p) : undefined,
     };
   }

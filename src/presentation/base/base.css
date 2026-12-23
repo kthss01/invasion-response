@@ -2122,7 +2122,7 @@
   font-size: 12px;
 }
 
-/* ---------- 사격 방식·표적 우선순위 (결정 38·39) ---------- */
+/* ---------- 표적 우선순위 (결정 39). 사격 방식 칸은 결정 81로 없앴다 ---------- */
 .tactics {
   display: flex;
   flex-direction: column;
@@ -2543,10 +2543,6 @@
   gap: 2px;
   padding: 0;
   border-top: 0;
-}
-
-.launch .fire-desc {
-  display: none; /* 출격 칸에서는 버튼 툴팁으로. 병영 상세에서는 보인다 */
 }
 
 .launch .tactic-desc {

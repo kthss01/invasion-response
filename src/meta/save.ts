@@ -9,7 +9,7 @@ import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { CAMPAIGN_START_HOUR, DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
 import type { ClassId, CreditCategory, InterceptorRecord, PilotRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, SQUAD_SIZE } from '../squad/contract';
-import { GUN_CRAFT_COST, findGun, fitFireMode, gunAllowed, gunItemId, isFireMode, isGunId, isTargetPriority } from '../content/guns';
+import { GUN_CRAFT_COST, findGun, gunAllowed, gunItemId, isGunId, isTargetPriority } from '../content/guns';
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { AIR_MISSILES, DEFAULT_AIR_MISSILE, DEFAULT_AIR_WEAPON, PILOT_SKILL_EFFECT } from '../content/aircraft';
@@ -179,10 +179,10 @@ function migrateClassWeaponsV10(c: Json): Json {
         if (s.classId === 'assault' && isGunId(lo.gun) && findGun(lo.gun)?.family === 'rifle') {
           // 결정 35 때 재래식 돌격소총만 무한 지급이었다. 나머지 소총은 재고로 돌려준다
           if (!(lo.gun === 'assaultRifle' && tier === 'conventional')) addInv(gunItemId(lo.gun, tier));
-          return { ...s, loadout: { ...lo, gun: 'pumpShotgun', weaponTier: 'conventional', fireMode: fitFireMode('pumpShotgun', undefined) } };
+          return { ...s, loadout: { ...lo, gun: 'pumpShotgun', weaponTier: 'conventional', fireMode: legacyFireMode('pumpShotgun') } };
         }
         if (s.classId === 'heavy' && (lo.gun === 'lmg' || lo.gun === undefined)) {
-          return { ...s, loadout: { ...lo, gun: 'hmg', fireMode: fitFireMode('hmg', isFireMode(lo.fireMode) ? lo.fireMode : undefined) } };
+          return { ...s, loadout: { ...lo, gun: 'hmg', fireMode: legacyFireMode('hmg', lo.fireMode) } };
         }
         if (s.classId === 'support' && Array.isArray(s.abilities)) {
           return { ...s, abilities: s.abilities.filter((a) => !(typeof a === 'string' && V9_SUPPORT_CHOICES.has(a))) };
@@ -193,13 +193,35 @@ function migrateClassWeaponsV10(c: Json): Json {
   return { ...c, inventory, materials, roster };
 }
 
+/**
+ * 옛 저장 변환(v9~v10)이 적던 사격 방식 (결정 38). 결정 81로 사격 방식 선택을 없애 지금 게임은 이 값을 읽지 않는다.
+ * 변환 단계의 결과 모양을 그대로 두려고 당시 총별 기본 방식과 허용 방식을 여기에 얼려 둔다.
+ */
+const LEGACY_FIRE_MODES: Readonly<Record<string, readonly string[]>> = {
+  assaultRifle: ['burst', 'single', 'auto'],
+  battleRifle: ['single', 'burst'],
+  carbine: ['auto', 'single'],
+  pumpShotgun: ['buckshot', 'slug'],
+  autoShotgun: ['auto', 'single'],
+  sniperRifle: ['aimed', 'rapid'],
+  dmr: ['rapid', 'single'],
+  lmg: ['sustained', 'shortBurst'],
+  hmg: ['sustained', 'shortBurst'],
+};
+
+/** 옛 변환용: 그 총에 맞는 방식이면 그대로, 아니면 당시 기본 방식(목록 첫째) */
+function legacyFireMode(gun: string, mode?: unknown): string {
+  const list = LEGACY_FIRE_MODES[gun] ?? ['single'];
+  return typeof mode === 'string' && list.includes(mode) ? mode : list[0];
+}
+
 function migrateFireModesV9(c: Json): Json {
   const roster = Array.isArray(c.roster)
     ? c.roster.map((s) => {
         if (!isObj(s) || !isObj(s.loadout) || typeof s.classId !== 'string') return s;
         const cls = s.classId as ClassId;
         const gun = isGunId(s.loadout.gun) ? s.loadout.gun : (CLASS_DEFAULT_GUN[cls] ?? CLASS_DEFAULT_GUN.rookie);
-        return { ...s, targetPriority: CLASS_DEFAULT_TARGET[cls] ?? CLASS_DEFAULT_TARGET.rookie, loadout: { ...s.loadout, fireMode: fitFireMode(gun, undefined) } };
+        return { ...s, targetPriority: CLASS_DEFAULT_TARGET[cls] ?? CLASS_DEFAULT_TARGET.rookie, loadout: { ...s.loadout, fireMode: legacyFireMode(gun) } };
       })
     : c.roster;
   return { ...c, roster };
@@ -786,10 +808,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
         repaired.push(`${soldier.name}의 총기 ${String(lo.gun)} → 병과 기본 총`);
       }
     }
-    // 사격 방식·표적 우선순위 (결정 38·39): 없거나 맞지 않으면 기본값으로 고친다
-    const mode = isFireMode(lo.fireMode) ? lo.fireMode : undefined;
-    soldier.loadout.fireMode = fitFireMode(soldier.loadout.gun!, mode);
-    if (lo.fireMode !== undefined && soldier.loadout.fireMode !== lo.fireMode) repaired.push(`${soldier.name}의 사격 방식 ${String(lo.fireMode)} → 총 기본 방식`);
+    // 옛 저장의 사격 방식(loadout.fireMode)은 결정 81로 쓰지 않는다: 읽지 않고 버린다 (고침 기록 없음)
+    // 표적 우선순위 (결정 39): 없거나 맞지 않으면 병과 기본값으로 고친다
     if (isTargetPriority(s.targetPriority)) soldier.targetPriority = s.targetPriority;
     else {
       soldier.targetPriority = CLASS_DEFAULT_TARGET[soldier.classId];

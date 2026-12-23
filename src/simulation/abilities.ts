@@ -8,7 +8,7 @@ import type { SoldierMods } from '../content/balance';
 import { distSq } from '../core/math';
 import type { AbilityHudState } from '../squad/contract';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
-import { gunModeStats } from './gunStats';
+import { squadGunStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
 import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
 import { shove } from './walls';
@@ -363,7 +363,7 @@ export function squadHpFrac(state: RunState): number {
 
 /** 대원 사거리 (주무기) */
 export function weaponRange(state: RunState, s: Soldier): number {
-  return gunModeStats(state.balance, s.gun, s.fireMode).range * s.mods.rangeMul;
+  return squadGunStats(state.balance, s.gun).range * s.mods.rangeMul;
 }
 
 function countEnemies(state: RunState, x: number, y: number, r: number, filter?: (e: Enemy) => boolean): number {

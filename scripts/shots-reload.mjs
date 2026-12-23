@@ -15,10 +15,10 @@ await page.waitForFunction(() => '__sl' in window);
 await page.evaluate(() => window.__sl.imagesSettled());
 
 const SPECS = [
-  { name: '정우진', classId: 'rookie', rank: 0, gun: 'assaultRifle', weapon: 'rifle', fireMode: 'burst', magazine: 30, time: 1.6 },
-  { name: '박도현', classId: 'assault', rank: 3, gun: 'pumpShotgun', weapon: 'shotgun', fireMode: 'buckshot', magazine: 6, time: 0.4 },
-  { name: '이지안', classId: 'sniper', rank: 4, gun: 'sniperRifle', weapon: 'sniperRifle', fireMode: 'aimed', magazine: 5, time: 2.2 },
-  { name: '한서윤', classId: 'heavy', rank: 5, gun: 'hmg', weapon: 'mg', fireMode: 'sustained', magazine: 150, time: 4.5 },
+  { name: '정우진', classId: 'rookie', rank: 0, gun: 'assaultRifle', weapon: 'rifle', magazine: 30, time: 1.6 },
+  { name: '박도현', classId: 'assault', rank: 3, gun: 'pumpShotgun', weapon: 'shotgun', magazine: 6, time: 0.4 },
+  { name: '이지안', classId: 'sniper', rank: 4, gun: 'sniperRifle', weapon: 'sniperRifle', magazine: 5, time: 2.2 },
+  { name: '한서윤', classId: 'heavy', rank: 5, gun: 'hmg', weapon: 'mg', magazine: 150, time: 4.5 },
 ];
 await page.evaluate((specs) => {
   const sl = window.__sl;

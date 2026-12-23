@@ -47,12 +47,12 @@ await page.evaluate(() => window.__sl.imagesSettled());
 
 // ---------- 장면: 병과 5종 + 방어구·무기 단계가 다른 6명, 적 없음 ----------
 const SPECS = [
-  { name: '정우진', classId: 'rookie', rank: 0, gun: 'assaultRifle', fireMode: 'burst', tier: 'conventional', armor: 'armor_basic' },
-  { name: '박도현', classId: 'assault', rank: 3, gun: 'pumpShotgun', fireMode: 'buckshot', tier: 'laser', armor: 'armor_reinforced' },
-  { name: '한서윤', classId: 'heavy', rank: 5, gun: 'hmg', fireMode: 'sustained', tier: 'pulse', armor: 'armor_alloy' },
-  { name: '이지안', classId: 'sniper', rank: 6, gun: 'sniperRifle', fireMode: 'aimed', tier: 'laser', armor: 'armor_reinforced' },
-  { name: '윤하린', classId: 'support', rank: 2, gun: 'assaultRifle', fireMode: 'burst', tier: 'conventional', armor: 'armor_top' },
-  { name: '강민서', classId: 'assault', rank: 1, gun: 'autoShotgun', fireMode: 'auto', tier: 'pulse', armor: 'armor_top' },
+  { name: '정우진', classId: 'rookie', rank: 0, gun: 'assaultRifle', tier: 'conventional', armor: 'armor_basic' },
+  { name: '박도현', classId: 'assault', rank: 3, gun: 'pumpShotgun', tier: 'laser', armor: 'armor_reinforced' },
+  { name: '한서윤', classId: 'heavy', rank: 5, gun: 'hmg', tier: 'pulse', armor: 'armor_alloy' },
+  { name: '이지안', classId: 'sniper', rank: 6, gun: 'sniperRifle', tier: 'laser', armor: 'armor_reinforced' },
+  { name: '윤하린', classId: 'support', rank: 2, gun: 'assaultRifle', tier: 'conventional', armor: 'armor_top' },
+  { name: '강민서', classId: 'assault', rank: 1, gun: 'autoShotgun', tier: 'pulse', armor: 'armor_top' },
 ];
 await page.evaluate((specs) => {
   const sl = window.__sl;
@@ -61,7 +61,7 @@ await page.evaluate((specs) => {
   const base = st.squad[0];
   st.squad = specs.map((sp, i) => {
     const s = structuredClone(base);
-    Object.assign(s, { name: sp.name, classId: sp.classId, rank: sp.rank, gun: sp.gun, fireMode: sp.fireMode, tier: sp.tier, index: i, id: `art-${i}` });
+    Object.assign(s, { name: sp.name, classId: sp.classId, rank: sp.rank, gun: sp.gun, tier: sp.tier, index: i, id: `art-${i}` });
     s.loadout = { ...s.loadout, armor: sp.armor, weaponTier: sp.tier, gun: sp.gun };
     s.x = st.player.x - 125 + i * 50;
     s.y = st.player.y + 150;
@@ -131,7 +131,6 @@ await page.evaluate(() => {
     const [cls, armor, tier] = ladder[i];
     s.classId = cls;
     s.gun = cls === 'heavy' ? 'hmg' : 'assaultRifle';
-    s.fireMode = cls === 'heavy' ? 'sustained' : 'burst';
     s.weapon = cls === 'heavy' ? 'mg' : 'rifle';
     s.tier = tier;
     s.loadout = { ...s.loadout, armor, weaponTier: tier, gun: s.gun };
@@ -153,18 +152,18 @@ if (hasArt) {
     const st = window.__sl.app.state;
     const base = st.squad[0];
     const specs = [
-      ['rookie', 'assaultRifle', 'burst', 'rifle'],
-      ['assault', 'pumpShotgun', 'buckshot', 'shotgun'],
-      ['heavy', 'hmg', 'sustained', 'mg'],
-      ['sniper', 'sniperRifle', 'aimed', 'sniperRifle'],
-      ['support', 'assaultRifle', 'burst', 'rifle'],
-      ['assault', 'autoShotgun', 'auto', 'shotgun'],
-      ['rookie', 'assaultRifle', 'burst', 'rifle'],
-      ['support', 'assaultRifle', 'burst', 'rifle'],
+      ['rookie', 'assaultRifle', 'rifle'],
+      ['assault', 'pumpShotgun', 'shotgun'],
+      ['heavy', 'hmg', 'mg'],
+      ['sniper', 'sniperRifle', 'sniperRifle'],
+      ['support', 'assaultRifle', 'rifle'],
+      ['assault', 'autoShotgun', 'shotgun'],
+      ['rookie', 'assaultRifle', 'rifle'],
+      ['support', 'assaultRifle', 'rifle'],
     ];
-    st.squad = specs.map(([cls, gun, mode, weapon], i) => {
+    st.squad = specs.map(([cls, gun, weapon], i) => {
       const s = structuredClone(base);
-      Object.assign(s, { classId: cls, gun, fireMode: mode, weapon, index: i, id: `act-${i}`, tier: 'conventional' });
+      Object.assign(s, { classId: cls, gun, weapon, index: i, id: `act-${i}`, tier: 'conventional' });
       s.loadout = { ...s.loadout, armor: i % 2 ? 'armor_reinforced' : 'armor_basic', gun };
       s.x = st.player.x - 175 + i * 50;
       s.y = st.player.y + 150;

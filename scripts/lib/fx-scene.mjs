@@ -16,7 +16,7 @@ export function fxScene({ enemies = 350, boss = true, explosions = false, hp = n
   ];
   launch.squad = spec.map(([classId, gun, weaponTier], i) => ({
     ...structuredClone(base), id: `fx${i}`, name: `대원${i + 1}`, classId, aim: 85, abilities: [],
-    loadout: { ...base.loadout, gun, weaponTier, fireMode: undefined, items: [] },
+    loadout: { ...base.loadout, gun, weaponTier, items: [] },
   }));
   sl.app.startCampaignRun(launch, 42);
   sl.stressFixture(0, boss);

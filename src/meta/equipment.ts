@@ -1,13 +1,13 @@
 // 장비 장착·해제, 제작, 분대 확장·장교 훈련 과제(훈련 시설). 연구 규칙은 research.ts.
 import { FIXED_ABILITY_RANKS, findAbility, rankName } from '../content/classes';
 import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem } from '../content/items';
-import { GUNS, TIER_UNLOCK, findGun, fitFireMode, fireModeAllowed, gunAllowed, gunStockItem, gunItemId, gunsForClass, isFireMode, isTargetPriority, parseGunItemId } from '../content/guns';
+import { GUNS, TIER_UNLOCK, findGun, gunAllowed, gunStockItem, gunItemId, gunsForClass, isTargetPriority, parseGunItemId } from '../content/guns';
 import type { GunDef } from '../content/guns';
 import type { Cost, ItemDef } from '../content/items';
 import { RETRAIN_COST_PER_CHOICE, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findTraining } from '../content/research';
 import type { SquadSizeUpgradeDef, TrainingProjectDef } from '../content/research';
 import type { RankIndex } from '../squad/contract';
-import type { ClassId, FireMode, GunId, SoldierRecord, TargetPriority, WeaponTier } from '../squad/contract';
+import type { ClassId, GunId, SoldierRecord, TargetPriority, WeaponTier } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS, addStock, canAfford, countedLoadoutItems, loadoutGun, pay, trainingEffects } from './campaign';
 import { hasFacility, isUnlocked } from './research';
@@ -108,7 +108,7 @@ export function equipBlock(c: CampaignState, soldierId: string, slot: EquipSlot,
   return slot === 'weapon' ? weaponBlock(c, s, value) : slot === 'armor' ? armorBlock(c, s, value) : itemBlock(c, s, value, itemSlot);
 }
 
-/** 출격 중이라 장비·사격 방식·표적을 바꿀 수 없는가 */
+/** 출격 중이라 장비·표적을 바꿀 수 없는가 */
 export function onMission(c: CampaignState, soldierId: string): boolean {
   return c.activeMission?.squadIds.includes(soldierId) ?? false;
 }
@@ -191,8 +191,6 @@ function applyEquip(c: CampaignState, s: SoldierRecord, slot: EquipSlot, value: 
     }
     loadout.gun = gun;
     loadout.weaponTier = tier;
-    // 새 총이 못 쓰는 사격 방식이면 그 총의 기본 방식으로 (결정 38)
-    loadout.fireMode = fitFireMode(gun, loadout.fireMode);
   } else if (slot === 'armor') {
     const id = value ?? DEFAULT_ARMOR;
     if (id === loadout.armor) return;
@@ -211,20 +209,7 @@ function applyEquip(c: CampaignState, s: SoldierRecord, slot: EquipSlot, value: 
   }
 }
 
-// ─── 사격 방식·표적 우선순위 (결정 38·39) ─────────────────
-
-/** 사격 방식을 고른다. 지금 든 총이 쓸 수 있는 방식만. 출격 중에는 바꿀 수 없다 */
-export function setFireMode(campaign: CampaignState, soldierId: string, mode: FireMode): MetaResult {
-  const src = campaign.roster.find((s) => s.id === soldierId);
-  if (!src) return { ok: false, error: 'unknown_soldier' };
-  if (onMission(campaign, soldierId)) return { ok: false, error: 'mission_in_progress' };
-  if (!isFireMode(mode) || !fireModeAllowed(loadoutGun(src), mode)) return { ok: false, error: 'invalid_fire_mode' };
-  const c = structuredClone(campaign);
-  const s = c.roster.find((x) => x.id === soldierId)!;
-  s.loadout.gun = loadoutGun(s);
-  s.loadout.fireMode = mode;
-  return { ok: true, campaign: c };
-}
+// ─── 표적 우선순위 (결정 39). 사격 방식 선택은 결정 81로 없앴다 ─────────────────
 
 /** 표적 우선순위를 고른다. 출격 중에는 바꿀 수 없다 */
 export function setTargetPriority(campaign: CampaignState, soldierId: string, priority: TargetPriority): MetaResult {

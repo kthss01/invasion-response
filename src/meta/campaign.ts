@@ -5,13 +5,13 @@ import { startingPilots } from './pilots';
 import { newBaseLayout } from './facilities';
 import { RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem } from '../content/items';
-import { fitFireMode, gunStockItem } from '../content/guns';
+import { gunStockItem } from '../content/guns';
 import type { Cost } from '../content/items';
 import { RESCUE_MISSION } from '../content/rescue';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
 import { CAMPAIGN_START_HOUR, STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
 import type { TrainingEffect } from '../content/research';
-import type { DeployedSoldier, FireMode, GunId, MaterialId, MechBuild, PsiLevel, TargetPriority, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
+import type { DeployedSoldier, GunId, MaterialId, MechBuild, PsiLevel, TargetPriority, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
 import type { StrategyDifficulty } from '../content/strategy';
@@ -114,7 +114,7 @@ export function rookieRecord(id: string, name: string, stats: { aim: number; max
     shotsHit: 0,
     status: 'ready',
     woundMissions: 0,
-    loadout: { weaponTier: 'conventional', gun: CLASS_DEFAULT_GUN.rookie, fireMode: fitFireMode(CLASS_DEFAULT_GUN.rookie, undefined), armor: DEFAULT_ARMOR, items: [] },
+    loadout: { weaponTier: 'conventional', gun: CLASS_DEFAULT_GUN.rookie, armor: DEFAULT_ARMOR, items: [] },
     targetPriority: CLASS_DEFAULT_TARGET.rookie,
   };
 }
@@ -148,7 +148,7 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
     will: s.will,
     defense: s.defense,
     abilities: s.abilities.slice(),
-    loadout: { weaponTier: s.loadout.weaponTier, gun: loadoutGun(s), fireMode: loadoutFireMode(s), armor: s.loadout.armor, items: s.loadout.items.slice() },
+    loadout: { weaponTier: s.loadout.weaponTier, gun: loadoutGun(s), armor: s.loadout.armor, items: s.loadout.items.slice() },
     targetPriority: soldierTargetPriority(s),
   };
   if (s.nickname !== undefined) d.nickname = s.nickname;
@@ -247,11 +247,6 @@ export function returnLoadoutToStock(c: CampaignState, s: SoldierRecord): void {
 /** 대원이 든 총기 (결정 35). 이전 데이터처럼 비어 있으면 병과 기본 총 */
 export function loadoutGun(s: Pick<SoldierRecord, 'classId' | 'loadout'>): GunId {
   return s.loadout.gun ?? CLASS_DEFAULT_GUN[s.classId];
-}
-
-/** 대원의 사격 방식 (결정 38). 비었거나 지금 총이 못 쓰는 방식이면 그 총의 기본 방식 */
-export function loadoutFireMode(s: Pick<SoldierRecord, 'classId' | 'loadout'>): FireMode {
-  return fitFireMode(loadoutGun(s), s.loadout.fireMode);
 }
 
 /** 대원의 표적 우선순위 (결정 39). 비었으면 병과 기본값 */
