@@ -548,6 +548,8 @@ export class CampaignFlow {
       secured,
       recovered: report.outcome === 'success' ? fieldLoot(state) : {},
     });
+    const flown = r.ok ? r.campaign.squads.find((q) => q.id === r.debrief.squad.squadId) : undefined;
+    if (r.ok && flown) view.squad = { name: flown.name, sorties: flown.sorties, successes: flown.successes, kills: flown.kills, benefit: r.debrief.squad.status === 'active' };
     this.enter('debrief');
     this.debrief ??= new DebriefScreen(this.host, { portrait: soldierPortrait });
     // 이 작전으로 캠페인을 끝냈으면 디브리핑 다음에 엔딩

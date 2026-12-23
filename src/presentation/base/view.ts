@@ -20,13 +20,15 @@ import { renderLab } from './labView';
 import { renderTraining } from './trainingView';
 import { hangarSummary } from '../hangar/model';
 import { pilotsWaiting } from './pilotBarracks';
-import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
+import { renderSquads } from '../squads/view';
+import { benefitText, deployBlockText, fillCandidates, slotBenefit, slotsUntouched, squadMembers } from '../squads/model';
+import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
 // 다른 화면(디브리핑·패배·엔딩)이 view 에서 가져가던 이름은 그대로 둔다
 export { button, classBadge, el, rankBadge } from './viewParts';
 export type { BaseCallbacks, BaseRenderOptions } from './viewParts';
 
-export const TAB_ORDER: readonly BaseTab[] = ['hub', 'ops', 'barracks', 'engineering', 'lab', 'training', 'hangar', 'launch'];
+export const TAB_ORDER: readonly BaseTab[] = ['hub', 'ops', 'barracks', 'engineering', 'lab', 'training', 'hangar', 'squads', 'launch'];
 
 export const TAB_NAMES: Record<BaseTab, string> = {
   hub: '지휘실',
@@ -36,6 +38,7 @@ export const TAB_NAMES: Record<BaseTab, string> = {
   lab: '연구실',
   training: '장교 훈련소',
   hangar: '격납고',
+  squads: '분대',
   launch: '출격 준비',
 };
 
@@ -132,6 +135,8 @@ function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: 
       return renderTraining(vm, ui, cb);
     case 'hangar':
       return renderHangarTab(vm, cb);
+    case 'squads':
+      return renderSquads(vm, ui, cb, opts);
     case 'launch':
       return renderLaunch(vm, ui, cb, opts);
   }
@@ -442,12 +447,17 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
     stats.append(chip);
   }
   t.append(nameLine, stats);
+  // 피로는 장비 단추와 한 줄에 두어 칸 높이를 늘리지 않는다 (결정 52: 6명 한 화면)
+  const tools = el('div', 'slot-tools');
   if (cb.onOpenLoadout) {
     const open = button('장비 창', () => cb.onOpenLoadout?.(s.id), 'ui-btn open-loadout');
     open.dataset.loadout = s.id;
     open.title = '장비 창 열기 (총·방어구·소형 장비·표적)';
-    t.append(open);
+    tools.append(open);
   }
+  const tired = fatigueTag(s);
+  if (tired) tools.append(tired);
+  if (tools.childElementCount > 0) t.append(tools);
   head.append(t);
   card.append(head);
   // 장비: 그림 칸을 누르면 그 칸이 열린 장비 창. 선택지와 막힌 이유는 병영 장비 창과 같은 목록이다 (결정 67)
@@ -485,21 +495,59 @@ function gunInfo(o: GunOptionView, base?: GunOptionView): HTMLElement {
   return box;
 }
 
+/** 분대 고르기 줄: 분대, 혜택을 받는지와 이유, 자리를 비운 대원, 빈칸 채우기 */
+function squadRow(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement | null {
+  const squad = vm.squads?.find((q) => q.id === ui.squadId);
+  if (!vm.squads || !squad) return null;
+  const row = el('div', 'launch-squad');
+  const tabs = el('div', 'sq-tabs', undefined, { role: 'group', 'aria-label': '출격할 분대' });
+  for (const q of vm.squads) {
+    const members = squadMembers(vm, q);
+    const b = button('', () => cb.onPickSquad?.(q.id), `sq-tab${q.id === squad.id ? ' on' : ''}`, !cb.onPickSquad);
+    b.dataset.squad = q.id;
+    b.setAttribute('aria-pressed', String(q.id === squad.id));
+    b.append(el('strong', undefined, q.name), el('span', 'ui-num', `출격 가능 ${members.filter(isDeployable).length} / ${members.length}`));
+    tabs.append(b);
+  }
+  const t = benefitText(vm, slotBenefit(vm, ui.slots));
+  const benefit = el('p', `launch-leader sq-benefit ${t.on ? 'is-on' : 'is-off'}`);
+  benefit.append(el('strong', undefined, t.title), el('span', undefined, t.detail));
+  const fill = el('div', 'sq-fill');
+  const open = ui.slots.filter((id) => id === null).length;
+  if (open > 0 && fillCandidates(vm, squad.id, ui.slots).length > 0) {
+    const b = button(`빈칸 ${open}개 채우기`, () => cb.onFillVacancies?.(), 'ui-btn sq-fill-btn');
+    b.title = '예비 인원, 다른 분대 순으로 채운다. 다른 대원이 섞이면 분대 혜택이 꺼진다';
+    fill.append(b);
+  }
+  if (!slotsUntouched(vm, squad.id, ui.slots)) fill.append(button('분대원으로 되돌리기', () => cb.onPickSquad?.(squad.id), 'ui-btn ghost sq-reset-btn'));
+  row.append(tabs, benefit, fill);
+  const out = squadMembers(vm, squad).filter((s) => !isDeployable(s));
+  if (open > 0 || out.length > 0) {
+    const why = out.length > 0 ? `쉬는 분대원: ${out.map((s) => `${s.name}(${deployBlockText(s)})`).join(', ')}` : `${squad.name}에 더 나갈 대원이 없다`;
+    row.append(el('p', 'sq-absent', open > 0 ? `빈자리 ${open}칸 — ${why}.${t.on ? ' 비운 채로 나가도 분대 혜택은 그대로다' : ''}` : why));
+  }
+  return row;
+}
+
 function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const sec = el('section', 'base-section launch');
   const mission = vm.missions.find((m) => m.id === ui.missionId);
   // 머리줄 오른쪽에 출격 버튼과 문제 목록 (결정 52: 아래 고정 바를 없애 6명 칸이 한 화면에 들어오게)
   const head = sectionHead('출격 준비', mission ? `${mission.title} · ${MISSION_KIND_NAMES[mission.kind]} · ${mission.region}` : '작전이 선택되지 않았습니다');
   head.classList.add('launch-head');
+  // 분대 줄이 들어가면 작전 이름과 목표를 제목 옆에 모아 6명 칸이 한 화면에 들어오게 한다
+  if (vm.squads) head.classList.add('is-compact');
   sec.append(head);
-  const leader = squadLeaderId(vm.roster, ui.slots);
+  // 다른 분대가 섞이면 분대장 보너스가 없으므로 분대장 표시도 하지 않는다 (결정 80)
+  const leader = vm.squads ? slotBenefit(vm, ui.slots).leaderId : squadLeaderId(vm.roster, ui.slots);
   const info = el('div', 'launch-info');
   if (mission) {
     const brief = el('div', 'launch-brief');
     brief.append(el('span', 'ui-label', '목표'), el('span', undefined, MISSION_KIND_GOALS[mission.kind]), difficultyPips(mission.difficulty));
-    info.append(brief);
+    if (vm.squads) head.append(brief);
+    else info.append(brief);
   }
-  info.append(
+  if (!vm.squads) info.append(
     el(
       'p',
       `launch-leader ${leader ? 'tone-goal' : 'subtitle'}`,
@@ -510,7 +558,9 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
   );
   const support = launchSupport(vm, mission);
   if (support > 0) info.append(el('p', 'launch-support tone-ally', `협약 지원 대원 ${support}명이 함께 간다 — 명단에는 남지 않는다. 우리 대원 없이도 출격할 수 있다`));
-  sec.append(info);
+  if (info.childElementCount > 0) sec.append(info);
+  const picker = squadRow(vm, ui, cb);
+  if (picker) sec.append(picker);
   const slots = el('div', 'slot-grid');
   for (let i = 0; i < SQUAD_SIZE.max; i++) {
     if (i < vm.squadSize) slots.append(slotCard(vm, ui, i, cb, opts, leader));

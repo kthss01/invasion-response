@@ -1,0 +1,141 @@
+// 분대 화면과 출격 준비가 함께 쓰는 순수 함수 (결정 80·90, 16 문서). DOM 을 쓰지 않는다.
+// 혜택 판정은 메타 squadBenefit 을 그대로 불러 화면과 실제 출격이 어긋나지 않게 한다.
+// base/model.ts 가 이 파일을 쓰므로 여기서는 그쪽의 타입만 가져온다.
+import { suitMissing } from '../base/mechView';
+import { commandBonus } from '../../content/classes';
+import { RANK_NAMES } from '../../content/content';
+import { fatigueStage } from '../../content/fatigue';
+import { SQUAD_ROSTER } from '../../content/squads';
+import { canDeploy } from '../../meta/enhance';
+import { cleanSquadName, squadBenefit, squadOf, type SquadBenefit } from '../../meta/squads';
+import { SQUAD_SIZE, type SoldierRecord } from '../../squad/contract';
+import type { BaseUiState, BaseViewModel, SquadView } from '../base/model';
+
+type SquadVm = Pick<BaseViewModel, 'squads' | 'roster' | 'squadSize'>;
+type Slots = readonly (string | null)[];
+
+export const RESERVE_NAME = '예비 인원';
+
+/** 대원이 출격할 수 없는 까닭 (나갈 수 있으면 null) */
+export function deployBlockText(s: SoldierRecord): string | null {
+  if (canDeploy(s)) return null;
+  if (s.status === 'wounded') return `부상 — ${s.woundMissions}작전 쉼`;
+  if (s.status === 'enhancing') return '강화 작업 중';
+  if (suitMissing(s)) return '슈트 없음 — 정비소에서 다시 만든다';
+  return '출격 불가';
+}
+
+/** 소속 이름. 분대 정보가 없으면(목업) null */
+export function squadNameOf(vm: Pick<BaseViewModel, 'squads'>, soldierId: string): string | null {
+  if (!vm.squads) return null;
+  return squadOf(vm.squads, soldierId)?.name ?? RESERVE_NAME;
+}
+
+export function squadMembers(vm: SquadVm, squad: SquadView): SoldierRecord[] {
+  return squad.memberIds.flatMap((id) => vm.roster.find((s) => s.id === id) ?? []);
+}
+
+/** 처음 고를 분대: 이전 선택이 남아 있으면 그대로, 아니면 출격할 수 있는 대원이 가장 많은 분대 */
+export function defaultSquadId(vm: SquadVm, previous?: string | null): string | null {
+  if (!vm.squads || vm.squads.length === 0) return null;
+  if (previous && vm.squads.some((q) => q.id === previous)) return previous;
+  const ready = (q: SquadView): number => squadMembers(vm, q).filter(canDeploy).length;
+  return vm.squads.reduce((best, q) => (ready(q) > ready(best) ? q : best)).id;
+}
+
+const slotCount = (vm: SquadVm): number => Math.max(0, Math.min(vm.squadSize, SQUAD_SIZE.max));
+const exhausted = (s: SoldierRecord): boolean => fatigueStage(s.fatigue).id === 'exhausted';
+
+/** 출격 우선순위: 탈진한 대원을 뒤로, 그다음 계급 높은 순 (같으면 명단 순) */
+function byReadiness(a: SoldierRecord, b: SoldierRecord): number {
+  return Number(exhausted(a)) - Number(exhausted(b)) || b.rank - a.rank;
+}
+
+/** 고른 분대로 출격 칸을 채운다. 다른 분대나 예비 인원으로는 채우지 않는다 */
+export function squadSlots(vm: SquadVm, squadId: string): (string | null)[] {
+  const squad = vm.squads?.find((q) => q.id === squadId);
+  const ready = squad ? vm.roster.filter((s) => squad.memberIds.includes(s.id) && canDeploy(s)).sort(byReadiness) : [];
+  return Array.from({ length: slotCount(vm) }, (_, i) => ready[i]?.id ?? null);
+}
+
+/** 빈칸에 넣을 수 있는 대원: 같은 분대 → 예비 인원 → 다른 분대 */
+export function fillCandidates(vm: SquadVm, squadId: string, slots: Slots): SoldierRecord[] {
+  const group = (s: SoldierRecord): number => {
+    const own = squadOf(vm.squads ?? [], s.id);
+    return own?.id === squadId ? 0 : own ? 2 : 1;
+  };
+  return vm.roster.filter((s) => canDeploy(s) && !slots.includes(s.id)).sort((a, b) => group(a) - group(b) || byReadiness(a, b));
+}
+
+export function fillVacancies(vm: SquadVm, squadId: string, slots: Slots): (string | null)[] {
+  const pool = fillCandidates(vm, squadId, slots);
+  return slots.map((id) => id ?? pool.shift()?.id ?? null);
+}
+
+const same = (a: Slots, b: Slots): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** 플레이어가 칸을 손대지 않았는가 */
+export function slotsUntouched(vm: SquadVm, squadId: string, slots: Slots): boolean {
+  return same(slots, squadSlots(vm, squadId));
+}
+
+/**
+ * 캠페인이 바뀐 뒤의 출격 칸. 손대지 않은 칸은 분대로 다시 채우고, 손댄 칸은 고른 대원을 지킨다.
+ * 예비 인원을 말없이 끼워 넣으면 분대 혜택이 꺼지므로 빈칸은 비워 둔다.
+ */
+export function keepSlots(before: SquadVm, after: SquadVm, ui: Pick<BaseUiState, 'squadId' | 'slots'>): (string | null)[] {
+  const squadId = defaultSquadId(after, ui.squadId);
+  if (!squadId) return ui.slots.slice();
+  if (squadId !== ui.squadId || slotsUntouched(before, squadId, ui.slots)) return squadSlots(after, squadId);
+  const ready = new Set(after.roster.filter(canDeploy).map((s) => s.id));
+  return Array.from({ length: slotCount(after) }, (_, i) => {
+    const id = ui.slots[i] ?? null;
+    return id && ready.has(id) ? id : null;
+  });
+}
+
+/** 이 칸 배치로 나가면 분대 혜택을 받는가 (메타 출격 규칙과 같은 함수) */
+export function slotBenefit(vm: SquadVm, slots: Slots): SquadBenefit {
+  const members = slots.flatMap((id) => vm.roster.find((s) => s.id === id) ?? []);
+  return squadBenefit(vm.squads ?? [], members);
+}
+
+/** 분대장 계급 보너스 설명 (장교 계급마다 다르다) */
+export function bonusText(rank: SoldierRecord['rank']): string {
+  const b = commandBonus(rank);
+  return b ? `조준 +${b.aim}, 출혈 시간 +${b.bleedOutSec}초, 의지 +${b.will}` : '';
+}
+
+export interface BenefitText {
+  on: boolean;
+  title: string;
+  detail: string;
+}
+
+export function benefitText(vm: SquadVm, b: SquadBenefit): BenefitText {
+  const nameOf = (id: string): string => vm.roster.find((s) => s.id === id)?.name ?? id;
+  const squad = vm.squads?.find((q) => q.id === b.squadId)?.name ?? '';
+  switch (b.status) {
+    case 'active': {
+      const leader = vm.roster.find((s) => s.id === b.leaderId)!;
+      return { on: true, title: '분대 혜택 받음', detail: `분대장 ${leader.name} ${RANK_NAMES[leader.rank]} — ${bonusText(leader.rank)}` };
+    }
+    case 'no_officer':
+      return { on: false, title: '분대 혜택 없음', detail: `${squad}에서 나가는 장교가 없다. 소위 이상이 함께 가면 받는다` };
+    case 'mixed':
+      return { on: false, title: '분대 혜택 없음', detail: `${squad} 소속이 아닌 대원: ${b.outsiders.map((id) => `${nameOf(id)}(${squadNameOf(vm, id)})`).join(', ')}` };
+    case 'reserve':
+      return { on: false, title: '분대 혜택 없음', detail: '예비 인원만 출격한다. 출격 기록도 분대에 남지 않는다' };
+    case 'empty':
+      return { on: false, title: '분대 혜택 없음', detail: '출격할 대원이 없다' };
+  }
+}
+
+/** 이름을 바꿀 수 없는 까닭 (메타 renameSquad 와 같은 조건). 바꿀 수 있으면 null */
+export function squadNameBlock(squads: readonly Pick<SquadView, 'id' | 'name'>[], squadId: string, raw: string): string | null {
+  const name = cleanSquadName(raw);
+  if (name.length === 0) return '이름을 적어야 한다';
+  if ([...name].length > SQUAD_ROSTER.nameMax) return `이름은 ${SQUAD_ROSTER.nameMax}자까지 쓸 수 있다`;
+  if (squads.some((q) => q.id !== squadId && q.name === name)) return '다른 분대가 쓰는 이름이다';
+  return null;
+}

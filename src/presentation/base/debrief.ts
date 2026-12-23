@@ -21,6 +21,8 @@ import type {
   WeaponTier,
 } from '../../squad/contract';
 import { button, classBadge, el, rankBadge, type BaseRenderOptions } from './view';
+import { fatigueStage } from '../../content/fatigue';
+import { fatigueTag } from './viewParts';
 import { RANK_XP, findAbility } from '../../content/classes';
 import { pendingAbilityRanks } from '../../meta/promotion';
 
@@ -52,6 +54,8 @@ export interface DebriefSoldierView {
   /** 기갑병이면 슈트를 지켰는가 (잃었으면 false). 기갑병이 아니면 없다 */
   suitKept?: boolean;
   damageTaken: number;
+  /** 작전 뒤 피로 (결정 80) */
+  fatigue?: number;
   /** 이번 작전으로 얻은 경험치 (작전 후 명단이 있을 때) */
   xpGained: number | null;
   /** 진급했으면 새 계급 */
@@ -77,6 +81,8 @@ export interface DebriefView {
   /** 회수 전리품 (결정 27): 대원이 확보한 것 / 성공 시 회수반이 수거한 현장 잔여분 */
   loot: { secured: [string, number][]; recovered: [string, number][] };
   soldiers: DebriefSoldierView[];
+  /** 출격한 분대의 누적 기록과 이번 혜택 (결정 80). 예비 인원만 나갔으면 없다 */
+  squad?: { name: string; sorties: number; successes: number; kills: number; benefit: boolean };
   /** 일반 구조 작전: 현장 인원과 수송기에 탄 사람 (결정 50) */
   rescue?: { total: number; saved: number };
   /** 분대 합계 */
@@ -131,6 +137,7 @@ export function buildDebrief(
       downedCount: r.downedCount,
       ...(b.enhance?.mech ? { suitKept: !r.suitLost } : {}),
       damageTaken: r.damageTaken,
+      ...(a?.fatigue ? { fatigue: a.fatigue } : {}),
       xpGained: a ? Math.max(0, a.xp - b.xp) : null,
       promotedTo: promoted,
       newClass: a && a.classId !== b.classId ? a.classId : null,
@@ -204,7 +211,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   // 생사가 먼저 보이게 (결정 52): 줄 왼쪽 띠 색 = 귀환 초록 · 부상 노랑 · 전사 빨강
   const row = el('div', `debrief-row fate-${s.outcome}${s.outcome === 'kia' ? ' kia' : ''}`, undefined, { 'data-soldier': s.id });
   const who = el('div', 'debrief-who');
-  const portrait = opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, marks: s.marks, condition: s.outcome === 'kia' ? 'dead' : s.outcome === 'wounded' ? 'wounded' : 'fit' });
+  const portrait = opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, marks: s.marks, tired: s.outcome !== 'kia' && fatigueStage(s.fatigue).id !== 'fresh', condition: s.outcome === 'kia' ? 'dead' : s.outcome === 'wounded' ? 'wounded' : 'fit' });
   if (portrait) who.append(portrait);
   const names = el('div');
   names.append(
@@ -240,6 +247,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   }
   if (s.suitKept === false && s.outcome !== 'kia') promo.append(el('span', 'chip debrief-wounded', '슈트를 잃었다 — 정비소에서 다시 만든다'));
   if (s.psiLevelUp) promo.append(el('span', 'chip goal psi-level-up', `감응 ${s.psiLevelUp}단계 — 능력 선택은 병영에서`));
+  if (fatigueStage(s.fatigue).id !== 'fresh') promo.append(fatigueTag(s)!);
   // 고를 능력이 남은 대원은 귀환 결과에서 바로 스킬 트리로 간다 (결정 54)
   if (s.abilityChoiceReady && onSkillTree) promo.append(button('능력 고르기 — 스킬 트리', () => onSkillTree(s.id), 'ui-btn debrief-skilltree'));
   row.append(promo);
@@ -313,6 +321,12 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
   item('분대 명중률', formatAccuracy(view.totals.accuracy));
   item('작전 시간', formatTime(view.timeSec));
   root.append(sum);
+  if (view.squad) {
+    const q = view.squad;
+    const line = el('p', 'debrief-squad');
+    line.append(el('strong', undefined, q.name), el('span', undefined, `${q.sorties}번째 출격 · 성공 ${q.successes}회 · 누적 처치 ${q.kills}`), el('span', q.benefit ? 'tone-safe' : 'subtitle', q.benefit ? '분대 혜택을 받았다' : '분대 혜택 없이 출격했다'));
+    root.append(line);
+  }
 
   const list = el('div', 'debrief-list');
   for (const s of view.soldiers) list.append(soldierRow(s, opts, onSkillTree));

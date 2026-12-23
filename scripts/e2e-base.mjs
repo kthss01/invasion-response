@@ -112,7 +112,7 @@ await page.waitForSelector('.base-screen:not(.hidden)');
 check('기지 화면 표시 (지휘실)', await heading('지휘실'));
 check('본부 알림 (개량·연구 완료)', (await page.locator('.base-notices .chip').count()) === 2 && (await page.locator('.base-notices', { hasText: '개량 완료: 정밀 회수 기법' }).count()) === 1);
 check('자원·위협도 표시', (await page.locator('.base-mats .mat').count()) === 3 && (await page.locator('.threat-meter i.on').count()) === 3);
-check('시설 탭 8개', (await page.locator('.nav-item').count()) === 8);
+check('시설 탭 9개 (격납고·분대 메뉴 포함)', (await page.locator('.nav-item').count()) === 9);
 await shot('1-hub');
 const xs = await page.evaluate(() => ({
   ground: [...document.querySelectorAll('.xs-ground [data-room]')].map((b) => b.dataset.room),
@@ -563,7 +563,7 @@ await page.keyboard.press('Escape');
 await page.keyboard.press('Escape');
 await page.keyboard.press('2');
 await page.locator('.base-screen:not(.hidden) .mission-card').first().click();
-await page.keyboard.press('8');
+await page.locator('.base-screen:not(.hidden) .nav-item[data-tab="launch"]').click();
 await page.locator('.base-screen:not(.hidden) .launch-actions button.primary, .base-screen:not(.hidden) button.primary', { hasText: '출격' }).last().click();
 const camp1 = await page.evaluate(() => ({
   launches: window.__slCamp.launches.length,

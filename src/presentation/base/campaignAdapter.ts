@@ -54,6 +54,10 @@ import {
   purchaseTraining,
   retrainInfo,
   retrainAbilities,
+  createSquad,
+  renameSquad,
+  disbandSquad,
+  assignToSquad,
   setTargetPriority,
   trainingCost,
   gunOptions,
@@ -87,6 +91,7 @@ import {
 } from '../../meta';
 import { enhanceView } from '../enhance/model';
 import { currentMonth, regionsLeft, satelliteCapacity, satellitesInUse } from '../../meta/strategy';
+import { SQUAD_ROSTER } from '../../content/squads';
 import { DEFECTION, SATELLITE, STRATEGY_REGIONS, findStrategyArea } from '../../content/strategy';
 import type { DefeatView } from './defeat';
 import { gunDisplayName, gunStats, gunItemId, findGun } from '../../content/guns';
@@ -109,6 +114,7 @@ import type {
   PromotionView,
   ResearchView,
   SquadUpgradeView,
+  SquadView,
   WeaponStatView,
 } from './model';
 import { MATERIAL_ORDER, type LoadoutOption, type SoldierLoadoutView } from './model';
@@ -513,6 +519,8 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     },
     unlockedTiers: WEAPON_TIERS.map((t) => t.tier).filter((t) => weaponTierUnlocked(c, t)),
     squadSize: c.squadSize,
+    squads: squadViews(c),
+    maxSquads: SQUAD_ROSTER.maxSquads,
     squadUpgrades,
     rescue: rescueView(c),
     rankXp: RANK_XP.slice(1),
@@ -527,6 +535,20 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
   if (options.notices && options.notices.length > 0) vm.notices = options.notices.slice();
   if (options.finishedResearch && options.finishedResearch.length > 0) vm.finishedResearch = options.finishedResearch.slice();
   return vm;
+}
+
+/** 분대 편성과 출격 기록 (결정 80). 전사자는 추모 명단에서 이름을 찾는다 */
+function squadViews(c: CampaignState): SquadView[] {
+  return c.squads.map((q) => ({
+    id: q.id,
+    name: q.name,
+    memberIds: q.memberIds.slice(),
+    capacity: SQUAD_ROSTER.capacity,
+    sorties: q.sorties,
+    successes: q.successes,
+    kills: q.kills,
+    fallen: q.fallenIds.map((id) => c.memorial.find((m) => m.id === id)?.name ?? '이름을 알 수 없는 대원'),
+  }));
 }
 
 function returnRewardText(r: ReturnReward): string {
@@ -687,12 +709,25 @@ export const campaignActions = {
   /** 구조한 사람을 대원으로 영입 (결정 50) */
   enlist(c: CampaignState, candidateId: string): AdapterResult {
     const r = enlistCandidate(c, candidateId);
-    return fromMeta(r, r.ok ? [`${r.soldier.name}: 신병으로 입대했다`] : []);
+    return fromMeta(r, r.ok ? [`${r.soldier.name}: 신병으로 입대했다. 지금은 예비 인원이다 — 분대 화면에서 배속한다`] : []);
   },
   /** 구조한 사람을 시민으로 돌려보내기 (결정 50) */
   returnHome(c: CampaignState, candidateId: string): AdapterResult {
     const r = returnCandidate(c, candidateId);
     return fromMeta(r, r.ok ? [`${r.name}: 집으로 돌아갔다 — ${returnRewardText(r.reward)}`] : []);
+  },
+  /** 분대 편성 (결정 80·90) */
+  squadCreate(c: CampaignState): AdapterResult<{ squadId: string }> {
+    return fromMeta(createSquad(c));
+  },
+  squadRename(c: CampaignState, squadId: string, name: string): AdapterResult {
+    return fromMeta(renameSquad(c, squadId, name));
+  },
+  squadDisband(c: CampaignState, squadId: string): AdapterResult {
+    return fromMeta(disbandSquad(c, squadId));
+  },
+  squadAssign(c: CampaignState, soldierId: string, squadId: string | null): AdapterResult {
+    return fromMeta(assignToSquad(c, soldierId, squadId));
   },
   craft(c: CampaignState, itemId: string): AdapterResult {
     const max = CRAFT_MAX[itemId];
@@ -836,6 +871,12 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
     rescue: {
       enlist: (id) => run(campaignActions.enlist(c(), id)),
       returnHome: (id) => run(campaignActions.returnHome(c(), id)),
+    },
+    squads: {
+      create: () => run(campaignActions.squadCreate(c())),
+      rename: (id, name) => run(campaignActions.squadRename(c(), id, name)),
+      disband: (id) => run(campaignActions.squadDisband(c(), id)),
+      assign: (id, squadId) => run(campaignActions.squadAssign(c(), id, squadId)),
     },
     craft: (id) => run(campaignActions.craft(c(), id)),
     research: (id) => run(campaignActions.research(c(), id)),

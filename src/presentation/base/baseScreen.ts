@@ -19,6 +19,7 @@ import { EnhanceOverlay, type EnhanceActions } from '../enhance/view';
 import { SquadPicker } from './squadPicker';
 import type { CampaignState } from '../../meta/types';
 import { HangarView } from '../hangar/hangarView';
+import { defaultSquadId, fillVacancies, keepSlots, squadNameOf, squadSlots } from '../squads/model';
 
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
@@ -60,6 +61,13 @@ export interface BaseActions {
   training?(trainingId: string): void;
   /** 능력 재훈련 (결정 54, 메타 retrainAbilities). 없으면 스킬 트리에 재훈련 칸을 그리지 않는다 */
   retrain?(soldierId: string): void;
+  /** 분대 편성 (결정 80·90, 메타 createSquad·renameSquad·disbandSquad·assignToSquad). 없으면 분대 메뉴가 읽기 전용이다 */
+  squads?: {
+    create(): void;
+    rename(squadId: string, name: string): void;
+    disband(squadId: string): void;
+    assign(soldierId: string, squadId: string | null): void;
+  };
   /** 위성 제작 주문 (메타 orderSatellites) */
   orderSatellites?(quantity: number): void;
 }
@@ -222,7 +230,8 @@ export class BaseScreen {
       this.options,
       (at) => (this.root.querySelector(`[data-pick="${at}"]`) as HTMLElement | null)?.focus({ preventScroll: true }),
     );
-    this.squadPicker.open(this.vm.roster, this.ui.slots, slot);
+    const vm = this.vm;
+    this.squadPicker.open(vm.roster, this.ui.slots, slot, (id) => squadNameOf(vm, id));
   }
 
   private hangarPanel(): HTMLElement | null {
@@ -260,9 +269,12 @@ export class BaseScreen {
 
   show(vm: BaseViewModel, tab: BaseTab = 'hub', missionId?: string): void {
     this.vm = vm;
-    this.ui = { ...initialUiState(vm), ...(this.ui ? { missionId: this.ui.missionId, soldierId: this.ui.soldierId } : {}), tab };
+    const old = this.ui;
+    this.ui = { ...initialUiState(vm), ...(old ? { missionId: old.missionId, soldierId: old.soldierId, viewSquadId: old.viewSquadId } : {}), tab };
+    const squadId = defaultSquadId(vm, old?.squadId);
+    if (squadId) Object.assign(this.ui, { squadId, slots: squadSlots(vm, squadId) });
+    else this.ui.slots = fillSlots(vm.roster, vm.squadSize, this.ui.slots);
     if (missionId !== undefined) this.ui.missionId = missionId; // 지휘소 브리핑 "출격 준비로" (결정 49)
-    this.ui.slots = fillSlots(vm.roster, vm.squadSize, this.ui.slots);
     if (this.ui.missionId && !vm.missions.some((m) => m.id === this.ui!.missionId)) this.ui.missionId = null;
     this.root.classList.remove('hidden');
     document.addEventListener('keydown', this.onKey);
@@ -282,9 +294,16 @@ export class BaseScreen {
 
   /** 캠페인 상태가 바뀐 뒤 새 뷰 모델로 다시 그린다 (선택 상태는 유지·보정) */
   update(vm: BaseViewModel): void {
+    const before = this.vm;
     this.vm = vm;
     if (!this.ui) this.ui = initialUiState(vm);
-    this.ui.slots = fillSlots(vm.roster, vm.squadSize, this.ui.slots);
+    if (vm.squads) {
+      this.ui.slots = keepSlots(before ?? vm, vm, this.ui);
+      this.ui.squadId = defaultSquadId(vm, this.ui.squadId);
+      // 방금 만든 분대를 바로 보여 준다
+      const made = before?.squads && vm.squads.find((q) => !before.squads!.some((o) => o.id === q.id));
+      if (made) this.ui.viewSquadId = made.id;
+    } else this.ui.slots = fillSlots(vm.roster, vm.squadSize, this.ui.slots);
     if (this.ui.missionId && !vm.missions.some((m) => m.id === this.ui!.missionId)) this.ui.missionId = null;
     if (this.ui.soldierId && !vm.roster.some((s) => s.id === this.ui!.soldierId)) this.ui.soldierId = vm.roster[0]?.id ?? null;
     if (this.build?.visible && vm.base) this.build.update(vm.base);
@@ -303,8 +322,14 @@ export class BaseScreen {
     this.render();
   }
 
+  /** 분대를 골라 출격 칸을 그 분대로 채운다 */
+  private pickSquad(squadId: string, patch: Partial<BaseUiState> = {}): void {
+    if (this.vm) this.setUi({ ...patch, squadId, slots: squadSlots(this.vm, squadId) });
+  }
+
   private callbacks(): BaseCallbacks {
     const a = this.actions;
+    const sq = a.squads;
     return {
       onTab: (tab) => this.setUi({ tab, showMemorial: false }),
       onSelectMission: (id) => this.setUi({ missionId: this.ui?.missionId === id ? null : id }),
@@ -342,6 +367,13 @@ export class BaseScreen {
         const launch = buildLaunch(this.vm, this.ui);
         if (launch) a.launch(launch);
       },
+      onPickSquad: (id) => this.pickSquad(id),
+      onFillVacancies: () => {
+        if (this.vm && this.ui?.squadId) this.setUi({ slots: fillVacancies(this.vm, this.ui.squadId, this.ui.slots) });
+      },
+      onViewSquad: (viewSquadId) => this.setUi({ viewSquadId }),
+      onSquadLaunch: (id) => this.pickSquad(id, { tab: 'launch' }),
+      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadAssign: sq.assign } : {}),
       onExit: () => a.exit(),
       onBaseCell: (floor, col, st: CellStatus) => {
         const tab = st.phase === 'built' && st.facility ? FACILITY_TABS[st.facility] : undefined;
@@ -419,7 +451,7 @@ export class BaseScreen {
 /** 초점 복원용 선택자: 데이터 속성과 클래스가 같은 요소를 다시 찾는다 */
 function focusKeyOf(node: Element | null): string | null {
   if (!(node instanceof HTMLElement) || !node.closest('.base-screen')) return null;
-  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-craft],[data-research],[data-size],[data-ability],[data-eng],[data-fold],[data-bay],[data-pilot],[data-barracks]') as HTMLElement | null;
+  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-squad],[data-craft],[data-research],[data-size],[data-ability],[data-eng],[data-fold],[data-bay],[data-pilot],[data-barracks]') as HTMLElement | null;
   if (!owner) return null;
   const attr = Object.keys(owner.dataset)[0];
   const sel = `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${owner.dataset[attr]}"]`;

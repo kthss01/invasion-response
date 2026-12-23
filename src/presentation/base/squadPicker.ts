@@ -3,25 +3,17 @@
 // 키보드: 방향키·Home·End 로 초상 사이를 옮기고 Enter 로 고른다. Esc 는 닫기. 상태는 바꾸지 않고 콜백으로만 알린다.
 import './squadPicker.css';
 import { RANK_NAMES } from '../../content/content';
+import { deployBlockText } from '../squads/model';
 import type { SoldierRecord } from '../../squad/contract';
 import { isDeployable } from './model';
-import { jobName, suitMissing } from './mechView';
-import { button, classBadge, el, rankBadge, rosterSubject, type BaseRenderOptions } from './viewParts';
+import { jobName } from './mechView';
+import { button, classBadge, el, fatigueTag, rankBadge, rosterSubject, type BaseRenderOptions } from './viewParts';
 
 export interface SquadPickerChoice {
   /** 고른 칸 (0부터) */
   slot: number;
   /** 고른 대원. null = 칸 비우기 */
   soldierId: string | null;
-}
-
-/** 대원이 출격할 수 없는 까닭 (고를 수 있으면 null) */
-function blockText(s: SoldierRecord): string | null {
-  if (isDeployable(s)) return null;
-  if (s.status === 'wounded') return `부상 — ${s.woundMissions}작전 쉼`;
-  if (s.status === 'enhancing') return '강화 작업 중';
-  if (suitMissing(s)) return '슈트 없음 — 정비소에서 다시 만든다';
-  return '출격 불가';
 }
 
 export class SquadPicker {
@@ -47,8 +39,8 @@ export class SquadPicker {
     return !this.root.classList.contains('hidden');
   }
 
-  /** slot 칸의 대원을 고른다. slots = 지금 칸 배치 (같은 대원이 다른 칸에 있으면 "교체") */
-  open(roster: readonly SoldierRecord[], slots: readonly (string | null)[], slot: number): void {
+  /** slot 칸의 대원을 고른다. slots = 지금 칸 배치 (같은 대원이 다른 칸에 있으면 "교체"). squadOf = 소속 분대 이름 */
+  open(roster: readonly SoldierRecord[], slots: readonly (string | null)[], slot: number, squadOf?: (id: string) => string | null): void {
     this.slot = slot;
     const current = slots[slot] ?? null;
     const win = el('section', 'squad-picker ui-modal', undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${slot + 1}번 칸 대원 고르기` });
@@ -58,7 +50,7 @@ export class SquadPicker {
     // 출격 가능한 대원을 앞에
     const order = [...roster].sort((a, b) => Number(!isDeployable(a)) - Number(!isDeployable(b)));
     for (const s of order) {
-      const block = blockText(s);
+      const block = deployBlockText(s);
       const other = slots.indexOf(s.id);
       const b = button('', () => (block ? undefined : this.choose(s.id)), `sp-soldier${s.id === current ? ' current' : ''}${block ? ' blocked' : ''}`);
       b.dataset.soldier = s.id;
@@ -70,7 +62,10 @@ export class SquadPicker {
       const name = el('span', 'sp-name');
       name.append(classBadge(s.classId), el('strong', undefined, s.name), rankBadge(s.rank));
       const state = block ?? (s.id === current ? '지금 이 칸' : other >= 0 ? `${other + 1}번 칸과 교체` : '대기');
-      b.append(name, el('span', 'sp-sub', `${jobName(s)} · ${RANK_NAMES[s.rank]}`), el('span', 'sp-sub ui-num', `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`), el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
+      const own = squadOf?.(s.id);
+      const tired = fatigueTag(s);
+      b.append(name, el('span', 'sp-sub', `${jobName(s)} · ${RANK_NAMES[s.rank]}`), ...(own ? [el('span', 'sp-sub sp-squad', own)] : []), el('span', 'sp-sub ui-num', `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`), el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
+      if (tired) b.append(tired);
       grid.append(b);
     }
     const empty = button('', () => this.choose(null), `sp-soldier sp-empty${current === null ? ' current' : ''}`);

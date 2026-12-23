@@ -4,8 +4,10 @@ import { CLASS_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
 import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView } from './model';
-import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, tacticsBlock } from './viewParts';
 import { barracksSwitch, renderPilotBarracks } from './pilotBarracks';
+import { fatigueStage } from '../../content/fatigue';
+import { squadNameOf } from '../squads/model';
+import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, tacticsBlock } from './viewParts';
 import { facilityHead, groupHead, meter } from './facilityParts';
 import { mechPanel } from './mechPanel';
 import { jobName, suitMissing } from './mechView';
@@ -70,7 +72,13 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
   else if (promo) name.append(el('span', 'ui-tag tone-caution promo-pending', '진급'));
   const job = el('span', 'soldier-line soldier-job');
   job.append(classBadge(s.classId), el('span', undefined, `${jobName(s)} · ${RANK_NAMES[s.rank]}`), el('span', 'soldier-aim', `조준 ${s.aim}`));
-  text.append(name, job, statusTag(vm, s));
+  const state = el('span', 'soldier-line soldier-state');
+  state.append(statusTag(vm, s));
+  const squad = squadNameOf(vm, s.id);
+  if (squad) state.append(el('span', 'soldier-squad', squad));
+  const tired = fatigueTag(s);
+  if (tired) state.append(tired);
+  text.append(name, job, state);
   row.append(face ?? el('span', 'row-portrait'), text);
   return row;
 }
@@ -108,6 +116,7 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
     el('h3', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
     job,
     statusTag(vm, s),
+    ...(vm.squads ? [el('span', 'detail-squad', `소속 ${squadNameOf(vm, s.id)} · 피로 ${s.fatigue ?? 0} (${fatigueStage(s.fatigue).name} — ${fatigueStage(s.fatigue).text})`)] : []),
     el('span', 'detail-xp', prog.next === null ? '최고 계급' : s.xp >= prog.next ? `진급 경험치를 채웠다 (${s.xp} / ${prog.next})` : `다음 계급까지 경험치 ${Math.max(0, prog.next - s.xp)} (${s.xp} / ${prog.next})`),
     meter(prog.ratio),
   );

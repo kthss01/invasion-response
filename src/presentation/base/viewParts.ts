@@ -1,6 +1,7 @@
 // 기지 화면 공용 조각: 콜백·그리기 옵션 타입, DOM 도우미, 재료 비용·병과·계급 표식, 표적 칸.
 // 지휘실·출격 준비(view.ts)와 시설 화면(정비소·연구실·훈련소·병영)이 함께 쓴다. 상태를 바꾸지 않는다.
 import { recordMarks } from '../enhanced/marks';
+import { fatigueStage } from '../../content/fatigue';
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, MATERIAL_NAMES, RANK_NAMES } from '../../content/content';
 import type { CellStatus } from '../basebuild/model';
@@ -47,6 +48,17 @@ export interface BaseCallbacks {
   /** 지휘실 지하 격자 모든 층 펼치기·접기 */
   onToggleHubFloors?(): void;
   onLaunch(): void;
+  /** 출격 준비에서 분대 고르기: 그 분대로 칸을 다시 채운다 (결정 80) */
+  onPickSquad?(squadId: string): void;
+  /** 남은 빈칸을 예비 인원·다른 분대로 채운다 (분대 혜택은 꺼진다) */
+  onFillVacancies?(): void;
+  /** 분대 메뉴 (결정 90). viewSquad 는 화면 상태만, 나머지는 메타 규칙을 부른다 */
+  onViewSquad?(squadId: string): void;
+  onSquadLaunch?(squadId: string): void;
+  onSquadCreate?(): void;
+  onSquadRename?(squadId: string, name: string): void;
+  onSquadDisband?(squadId: string): void;
+  onSquadAssign?(soldierId: string, squadId: string | null): void;
   onExit(): void;
   /** 지휘실 지하 격자 칸 (vm.base 가 있을 때). 없으면 칸 클릭은 무시 */
   onBaseCell?(floor: number, col: number, status: CellStatus): void;
@@ -86,7 +98,15 @@ export interface BaseRenderOptions {
 
 /** 명단 대원 → 초상 대상 (얼굴 시드·계급장·부상 붕대) */
 export function rosterSubject(s: SoldierRecord): PortraitSubject {
-  return { id: s.id, rank: s.rank, condition: s.status === 'wounded' ? 'wounded' : 'fit', armor: armorTierOf(s.loadout.armor), marks: recordMarks(s.enhance) }; // 같은 방어구 겉모습 (결정 57)
+  return { id: s.id, rank: s.rank, condition: s.status === 'wounded' ? 'wounded' : 'fit', armor: armorTierOf(s.loadout.armor), marks: recordMarks(s.enhance), tired: fatigueStage(s.fatigue).id !== 'fresh' }; // 같은 방어구 겉모습 (결정 57)
+}
+
+/** 피로 표시 (결정 80). 피로가 없으면 null. 정상 단계는 수치만 흐리게 보인다 */
+export function fatigueTag(s: Pick<SoldierRecord, 'fatigue'>): HTMLElement | null {
+  if (!s.fatigue) return null;
+  const stage = fatigueStage(s.fatigue);
+  const text = stage.id === 'fresh' ? `피로 ${s.fatigue}` : `${stage.name} · 피로 ${s.fatigue}`;
+  return el('span', `fatigue-tag is-${stage.id}`, text, { title: stage.text });
 }
 
 export type Attrs = Record<string, string>;

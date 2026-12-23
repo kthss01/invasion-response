@@ -22,7 +22,7 @@ export function foundingSquads(roster: readonly Ranked[]): Pick<CampaignState, '
   return { squads: [first], nextSquadSerial: 2 };
 }
 
-export function squadOf(squads: readonly SquadRecord[], soldierId: string): SquadRecord | undefined {
+export function squadOf<T extends Pick<SquadRecord, 'memberIds'>>(squads: readonly T[], soldierId: string): T | undefined {
   return squads.find((q) => q.memberIds.includes(soldierId));
 }
 
@@ -102,9 +102,9 @@ export interface SquadBenefit {
 }
 
 /** 이 인원으로 나가면 분대 혜택을 받는가. 출격 준비 화면과 출격 규칙이 같은 함수를 쓴다 */
-export function squadBenefit(squads: readonly SquadRecord[], members: readonly Ranked[]): SquadBenefit {
+export function squadBenefit(squads: readonly Pick<SquadRecord, 'id' | 'memberIds'>[], members: readonly Ranked[]): SquadBenefit {
   if (members.length === 0) return { status: 'empty', squadId: null, leaderId: null, outsiders: [] };
-  let main: SquadRecord | null = null;
+  let main: Pick<SquadRecord, 'id' | 'memberIds'> | null = null;
   let most = 0;
   for (const q of squads) {
     const n = members.filter((s) => q.memberIds.includes(s.id)).length;

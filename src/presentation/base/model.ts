@@ -13,6 +13,7 @@ import type { FoundryShortage, FoundryView } from '../../meta/foundry';
 import type { ResourceShortage } from '../../meta/shortages';
 import type { CampaignState } from '../../meta/types';
 import { canDeploy } from '../../meta/enhance';
+import { defaultSquadId, squadSlots } from '../squads/model';
 import { gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { EnhanceView } from '../enhance/model';
 import type { CombatClassId } from '../../content/classes';
@@ -33,7 +34,7 @@ import {
   type WeaponTier,
 } from '../../squad/contract';
 
-export type BaseTab = 'hub' | 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar' | 'launch';
+export type BaseTab = 'hub' | 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar' | 'squads' | 'launch';
 
 export type Cost = Partial<Record<MaterialId, number>>;
 
@@ -259,7 +260,24 @@ export interface RescueView {
   support: number;
 }
 
+/** 분대 하나 (16 문서, 메타 SquadRecord → 표시) */
+export interface SquadView {
+  id: string;
+  name: string;
+  memberIds: string[];
+  capacity: number;
+  sorties: number;
+  successes: number;
+  kills: number;
+  /** 전사자 이름 */
+  fallen: string[];
+}
+
 export interface BaseViewModel {
+  /** 분대 배속 (결정 80·90). 없으면(목업) 출격 칸을 명단 전체에서 채운다 */
+  squads?: SquadView[];
+  /** 만들 수 있는 최대 분대 수 */
+  maxSquads?: number;
   /** 격납고 요약 (요격기·파일럿 수). 목업에는 없을 수 있다 */
   hangar?: { interceptors: number; pilots: number };
   /** 격납고 메뉴가 그릴 캠페인 (결정 89). 기체·파일럿 규칙을 그대로 쓰므로 통째로 넘긴다. 목업에는 없다 */
@@ -399,6 +417,10 @@ export interface BaseUiState {
   showMemorial: boolean;
   /** 병영 구역 (결정 89). 없으면 지상 대원 */
   barracksView?: 'soldiers' | 'pilots';
+  /** 출격 준비에서 고른 분대 */
+  squadId?: string | null;
+  /** 분대 메뉴에서 보고 있는 분대. 출격할 분대와 따로 둔다 */
+  viewSquadId?: string | null;
   /** 병과 선택 확인 대기 (선택한 대원에게 고른 병과). 확인을 누르면 chooseClass */
   classPick?: CombatClassId | null;
   /** 지휘실 지하 격자의 모든 층 펼치기 (기본은 파낸 층 + 1층만) */
@@ -584,12 +606,14 @@ export function isOfficer(rank: RankIndex): boolean {
 }
 
 export function initialUiState(vm: BaseViewModel): BaseUiState {
+  const squadId = defaultSquadId(vm);
   return {
     tab: 'hub',
     missionId: null,
     soldierId: vm.roster[0]?.id ?? null,
-    slots: fillSlots(vm.roster, vm.squadSize),
+    slots: squadId ? squadSlots(vm, squadId) : fillSlots(vm.roster, vm.squadSize),
     showMemorial: false,
+    squadId,
   };
 }
 
