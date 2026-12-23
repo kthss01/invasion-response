@@ -291,8 +291,7 @@ chapter-system 확인: 번식체·숙주·보수 드론·강하체는 코드에 
 | ![예고](img/2026-12-23-crowd-roles/mind-aim-1x.png) | ![교란](img/2026-12-23-crowd-roles/mind-struck-1x.png) |
 
 - 촬영: `... mind-aim,mind-struck`. 챕터 6 시드 42, 자동 생성·연결체·보스 끔, 분대 오른쪽 위에 통제체 1기를 세웠다(움직이지 않게). 교란이 걸린 대원은 `mindLeft` 4초(판정 실패)였다.
-- 그림(alien-art 6196678): 통제체 몸·예고 자세, 교란된 대원 투구 둘레의 자홍 고리(`mindLeft`)가 붙었다. 머리 위 "저항!"은 `renderer.handleEvents`가 `mindStruck.resisted`일 때 `aliens.mind.noteResist(대원, state.time)`을 부른다(그래서 `handleEvents`에 시각 인자를 더했고 `app.ts`가 `state.time`을 넘긴다).
-- 브라우저 확인(`... mind-resist`, 의지 200): 실제 게임 고리에서 `mindStruck { resisted: true }`가 9.3초에 그림 쪽으로 넘어가 외침 목록에 `t0 = 9.3`으로 들어갔다. 외침은 0.9초라 촬영 대기(0.6초) 뒤의 스크린샷에는 사라지는 중이어서 그림은 남기지 않았다.
+- 그림(alien-art 6196678·7d70a50): 통제체 몸·예고 자세, 교란된 대원 투구 둘레의 자홍 고리(`mindLeft`), 의지로 버틴 대원 머리 위 "저항!"(`mindStruck.resisted`, 0.9초)이 붙었다. 같은 연결을 이쪽(1bb8ea8)에서도 넣어 `case 'mindStruck'`이 겹쳤으므로, alien-art 쪽 한 줄만 남기고 이쪽 것(시각 인자 포함)은 걷어 냈다.
 
 ### 검사
 
