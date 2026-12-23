@@ -44,7 +44,13 @@ const [id, rookie] = await page.evaluate(() => {
   return [a.id, b.id];
 });
 await page.locator(`.soldier-row[data-soldier="${id}"]`).click();
-const panel = page.locator(`[data-mech-panel="${id}"]`);
+// 개조 칸은 병영의 강화 창(R) 기갑 탭에 있다
+const openMech = async () => {
+  await page.keyboard.press('r');
+  await page.locator('[data-entab="mech"]').click();
+};
+await openMech();
+const panel = page.locator(`.enhance-window [data-mech-panel="${id}"]`);
 check('기갑 연구실이 없으면 까닭을 보이고 막는다', (await panel.locator('.mech-block').textContent()) === '기갑 연구실을 먼저 짓는다' && (await panel.locator('.mech-convert').isDisabled()));
 // 기갑 연구실을 놓는다 (건설 자체는 basebuild 검사가 본다)
 await page.evaluate(() => {
@@ -54,6 +60,7 @@ await page.evaluate(() => {
   fl.toBase('barracks');
 });
 await page.locator(`.soldier-row[data-soldier="${id}"]`).click();
+await openMech();
 const losses = await panel.locator('.mech-losses li').allTextContents();
 check('잃는 것: 병과 능력과 장비를 이름으로 보인다', losses.length === 2 && losses[0].includes('로켓'), losses.join(' / '));
 await panel.locator('[data-mech-pick="mech_charge_punch"]').click();
@@ -66,8 +73,12 @@ await panel.locator('.mech-confirm-2').click();
 const after = await camp((c, a) => ({ s: c.roster.find((x) => x.id === a).status, gel: c.stores.gel, grenade: c.inventory.grenade ?? 0 }), id);
 check('두 번 확인하면 개조가 시작되고 공생 겔을 낸다', after.s === 'enhancing' && after.gel === 75, JSON.stringify(after));
 check('개조 중에는 남은 날과 취소를 보인다', (await panel.textContent()).includes('3일 남음') && (await panel.locator('.mech-cancel').isVisible()));
+await page.keyboard.press('Escape');
+check('명단에 남은 날', (await page.locator(`.soldier-row[data-soldier="${id}"]`).textContent()).includes('강화 중 · 3일'));
 await page.locator(`.soldier-row[data-soldier="${rookie}"]`).click();
+await openMech();
 check('신병에게는 개조 칸이 없다', (await page.locator('.mech-panel').count()) === 0);
+await page.keyboard.press('Escape');
 
 // ---------- 저장하고 다시 열기, 정비소 ----------
 await page.reload({ waitUntil: 'load' });

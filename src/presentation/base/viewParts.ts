@@ -18,6 +18,8 @@ export interface BaseCallbacks {
   onEquip(soldierId: string, change: EquipChange): void;
   /** 대원 장비 창 열기 (결정 67, presentation/loadout). 병영과 출격 준비가 같은 창을 쓴다. slot 을 주면 그 칸이 열린다 */
   onOpenLoadout?(soldierId: string, slot?: 'weapon' | 'armor' | 'item'): void;
+  /** 대원 강화 창 열기 (강화 병사 09, presentation/enhance). vm.enhance 가 있을 때만 버튼이 보인다 */
+  onOpenEnhance?(soldierId: string): void;
   /** 출격 칸의 대원 고르기 창 (초상 명단). 없으면 초상 단추가 막힌다 */
   onPickSoldier?(slot: number): void;
   onPromote(soldierId: string, abilityId: string): void;

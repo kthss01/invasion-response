@@ -3,6 +3,7 @@
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
 import { CLASS_DEFAULT_GUN, type ClassId, type RankIndex, type WeaponTier } from '../squad/contract';
 import { defaultConfig, defaultSoldier, normalizeAir, normalizeConfig, normalizeGround, normalizeSoldier, type SandboxConfig, type SandboxSoldierConfig } from './config';
+import { geneConfig } from './augments';
 import { SANDBOX_PRESETS } from './presets';
 import { defaultAirScene, defaultScene, type SandboxScene, type SceneEnemy } from './scenes';
 
@@ -223,6 +224,32 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     line: '사수가 여러 방향에서 쏘고 척후체가 곁에 붙었다. 용기의 파동과 방어 구역을 고른 구성이다.',
     watch: ['돔이 밖에서 온 탄을 막는지', '돔 안에서 버틸지 옮길지', '붙은 적이 용기의 파동에 밀려나는지'],
     apply: (c) => ground(c, 'psi-shelter', { place: 'farmland', squad: psiSquad(['psi_courage', 'psi_ward']), mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('spitter', 10), g('chaser', 14, 'near'), g('brute', 2)] } }),
+  },
+  {
+    id: 'gene-endure',
+    lab: 'ground',
+    group: 'enemies',
+    name: '유전자 강화: 버티는 몸',
+    line: '네 명 모두 예비 심장과 재생 골수를 가졌다. 체력이 낮은 채 무리 한가운데서 시작한다.',
+    watch: ['쓰러진 대원이 8초 뒤 스스로 일어나는지', '맞지 않는 동안 체력이 천천히 차는지', '두 번째로 쓰러지면 일어나지 않는지'],
+    apply: (c) => ground(c, 'gene-endure', {
+      place: 'suburb',
+      squad: midSquad().map((s) => normalizeSoldier({ ...s, augments: geneConfig('second_heart', 'marrow_legs', 'sensing_skin') })),
+      mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, hp: 35, enemies: [g('chaser', 24, 'near'), g('spitter', 5), g('brute', 2)] },
+    }),
+  },
+  {
+    id: 'gene-hunt',
+    lab: 'ground',
+    group: 'enemies',
+    name: '유전자 강화: 사냥하는 눈',
+    line: '원시 망막과 투쟁 분비샘, 보호색 피부를 가진 분대가 멀리서 오는 무리를 맞는다.',
+    watch: ['먼 적에게 네 번째 탄마다 큰 피해가 나는지', '15명을 처치할 때마다 주변 대원의 피해가 오르는지', '멈춰 선 대원 대신 움직이는 대원을 노리는지'],
+    apply: (c) => ground(c, 'gene-hunt', {
+      place: 'farmland',
+      squad: midSquad('laser').map((s) => normalizeSoldier({ ...s, augments: geneConfig('far_eye', 'battle_rush', 'camo_skin') })),
+      mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('chaser', 30, 'far'), g('spitter', 4, 'far'), g('brute', 3, 'far')] },
+    }),
   },
   {
     id: 'rival-cell',

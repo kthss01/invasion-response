@@ -15,6 +15,7 @@ import { RescueOverlay } from './rescue';
 import { SkillTreeOverlay } from '../skilltree/view';
 import { LoadoutOverlay } from '../loadout/view';
 import type { LoadoutSlot } from '../loadout/model';
+import { EnhanceOverlay, type EnhanceActions } from '../enhance/view';
 import { SquadPicker } from './squadPicker';
 import type { CampaignState } from '../../meta/types';
 import { HangarView } from '../hangar/hangarView';
@@ -24,6 +25,8 @@ export interface BaseActions {
   /** 장비를 모두 벗겨 창고로 (결정 67, 메타 unequipAll). 없으면 장비 창에 버튼을 그리지 않는다 */
   unequipAll?(soldierId: string): void;
   promote(soldierId: string, abilityId: string): void;
+  /** 유전자 시술과 강화 취소 (강화 병사 09, 메타 beginGene·cancelEnhance). 없으면 강화 버튼을 그리지 않는다 */
+  enhance?: Pick<EnhanceActions, 'gene' | 'cancel'>;
   /** 일병 진급 병과 선택 (결정 37, 메타 chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
   chooseClass?(soldierId: string, classId: CombatClassId): void;
   /** 구조한 사람 영입·귀향 (결정 50, 메타 enlistCandidate·returnCandidate) */
@@ -80,6 +83,8 @@ export class BaseScreen {
   private rescue: RescueOverlay | null = null;
   /** 대원 장비 창 (결정 67). 처음 열 때 만든다 */
   private loadout: LoadoutOverlay | null = null;
+  /** 대원 강화 창 (강화 병사 09). 처음 열 때 만든다 */
+  private enhance: EnhanceOverlay | null = null;
   private squadPicker: SquadPicker | null = null;
   /** 격납고 메뉴 (결정 89). 처음 열 때 만들고 다시 그려도 이어 쓴다 */
   private hangar: HangarView | null = null;
@@ -185,6 +190,28 @@ export class BaseScreen {
     this.loadout.open(this.vm, soldierId, slot);
   }
 
+  get enhanceVisible(): boolean {
+    return this.enhance?.visible ?? false;
+  }
+
+  /** 대원 강화 창을 병영 위에 연다 (강화 병사 09) */
+  openEnhance(soldierId: string): void {
+    const a = this.actions.enhance;
+    if (!this.vm?.enhance || !a) return;
+    this.enhance ??= new EnhanceOverlay(
+      this.host,
+      {
+        gene: (id, gene) => a.gene(id, gene),
+        cancel: (id) => a.cancel(id),
+        base: () => this.callbacks(),
+        moved: (id) => this.setUi({ soldierId: id, classPick: null }),
+        closed: () => (this.root.querySelector('.open-enhance') as HTMLElement | null)?.focus({ preventScroll: true }),
+      },
+      this.options,
+    );
+    this.enhance.open(this.vm, soldierId);
+  }
+
   /** 출격 칸 대원 고르기 창 (초상 명단). 고르면 그 칸에 놓고(다른 칸에 있던 대원이면 자리를 바꾼다), 닫으면 그 칸의 초상에 초점 */
   openSquadPicker(slot: number): void {
     if (!this.vm || !this.ui) return;
@@ -247,6 +274,7 @@ export class BaseScreen {
     this.rescue?.close();
     this.loadout?.close();
     this.hangar?.dismiss();
+    this.enhance?.close();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
   }
@@ -262,6 +290,7 @@ export class BaseScreen {
     if (this.visible) this.render();
     this.rescue?.update(vm.rescue);
     this.loadout?.update(vm);
+    this.enhance?.update(vm);
     // 스킬 트리에서 능력을 고른 뒤 새 대원 상태로 다시 그린다
     const treeSoldier = this.tree?.soldierId ? vm.roster.find((s) => s.id === this.tree!.soldierId) : undefined;
     if (treeSoldier) this.tree!.update(treeSoldier);
@@ -282,6 +311,7 @@ export class BaseScreen {
       onSlot: (index, soldierId) => this.ui && this.setUi({ slots: setSlot(this.ui.slots, index, soldierId) }),
       onEquip: (id, change) => a.equip(id, change),
       onOpenLoadout: (id, slot) => this.openLoadout(id, slot),
+      onOpenEnhance: a.enhance ? (id) => this.openEnhance(id) : undefined,
       onPickSoldier: (slot) => this.openSquadPicker(slot),
       onPromote: (id, ability) => a.promote(id, ability),
       onOpenSkillTree: (id, preview) => this.openSkillTree(id, preview),
@@ -348,7 +378,7 @@ export class BaseScreen {
 
   private handleKey(e: KeyboardEvent): void {
     // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
-    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible || this.squadPicker?.visible || this.hangar?.modalOpen) return;
+    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible || this.enhanceVisible || this.squadPicker?.visible || this.hangar?.modalOpen) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
     const n = Number(e.key);
@@ -363,6 +393,12 @@ export class BaseScreen {
       if (id) {
         e.preventDefault();
         this.openLoadout(id);
+      }
+    } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && this.ui?.tab === 'barracks' && !this.ui.showMemorial && this.vm?.enhance && this.actions.enhance) {
+      const id = this.ui.soldierId ?? this.vm.roster[0]?.id;
+      if (id) {
+        e.preventDefault();
+        this.openEnhance(id);
       }
     } else if ((e.key === 'g' || e.key === 'G') && this.ui?.tab === 'hub' && this.actions.openCommand) {
       e.preventDefault();

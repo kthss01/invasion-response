@@ -35,6 +35,8 @@ import {
   equippedBy,
   onMission,
   unequipAll,
+  beginGene,
+  cancelEnhance,
   countedLoadoutItems,
   researchVisible,
   isUnlocked,
@@ -82,6 +84,7 @@ import {
   type MetaResult,
   type ResearchView as MetaResearchView,
 } from '../../meta';
+import { enhanceView } from '../enhance/model';
 import { currentMonth, regionsLeft, satelliteCapacity, satellitesInUse } from '../../meta/strategy';
 import { DEFECTION, SATELLITE, STRATEGY_REGIONS, findStrategyArea } from '../../content/strategy';
 import type { DefeatView } from './defeat';
@@ -465,6 +468,8 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     needs: upgradeNeeds(c, u),
   }));
   const gate = storyGateView(c);
+  const mech = mechBayView(c);
+  const enhance = enhanceView(c, { mech: mech.open });
   const story = storyResearch(c);
   const vm: BaseViewModel = {
     baseName: BASE_NAME,
@@ -489,6 +494,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     gunOptions: Object.fromEntries(c.roster.map((s) => [s.id, soldierGunOptions(c, s)])),
     loadouts: Object.fromEntries(c.roster.map((s) => [s.id, soldierLoadout(c, s)])),
     classChoice: classChoiceView(c),
+    ...(enhance ? { enhance } : {}),
     councilRequests: councilRequestRows(c),
     trainings: trainingRows(c),
     retrain: retrainViews(c),
@@ -513,7 +519,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     hangar: { interceptors: c.interceptors.length, pilots: c.pilots.length },
     hangarCampaign: c,
     foundry: listFoundry(c),
-    mech: mechBayView(c),
+    mech,
     engineers: totalEngineers(c),
     weaponStats: weaponStats(),
   };
@@ -622,6 +628,14 @@ export const campaignActions = {
   /** 장비를 모두 벗겨 창고로 (결정 67) */
   unequipAll(c: CampaignState, soldierId: string): AdapterResult {
     return fromMeta(unequipAll(c, soldierId));
+  },
+  /** 유전자 시술 시작 (강화 병사 09) */
+  gene(c: CampaignState, soldierId: string, geneId: string): AdapterResult {
+    return fromMeta(beginGene(c, soldierId, geneId));
+  },
+  /** 진행 중인 강화 취소: 재료 절반을 돌려받는다 */
+  cancelEnhance(c: CampaignState, soldierId: string): AdapterResult {
+    return fromMeta(cancelEnhance(c, soldierId));
   },
   /** 협약 요청 납품 (04 3.6): 보상 자금·인력·공포 −1 */
   fulfillRequest(c: CampaignState, requestId: string): AdapterResult {
@@ -798,6 +812,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
   return {
     equip: (id, change) => run(campaignActions.equip(c(), id, change)),
     unequipAll: (id) => run(campaignActions.unequipAll(c(), id)),
+    enhance: { gene: (id, gene) => run(campaignActions.gene(c(), id, gene)), cancel: (id) => run(campaignActions.cancelEnhance(c(), id)) },
     promote: (id, ability) => run(campaignActions.promote(c(), id, ability)),
     chooseClass: (id, cls) => run(campaignActions.chooseClass(c(), id, cls)),
     fulfillRequest: (id) => run(campaignActions.fulfillRequest(c(), id)),

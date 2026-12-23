@@ -44,6 +44,11 @@ const BASES: Record<string, string[]> = {
   syringe: ['..........', '#.######..', '###yyyy#..', '###yyyy###', '###yyyy#..', '#.######..', '..........', '..........', '..........', '..........'],
   broadcast: ['......bb..', '........b.', '.....bb..b', '.......b.b', '..rr...b.b', '.r..r.....', 'rr.#.rr...', '.r..r.....', '..rr......', '..........'],
   fist: ['..........', '.#d#d#d#..', '.#######..', '##d#####..', '########..', '.#######..', '..#####...', '..#####...', '..ddddd...', '..ddddd...'],
+  // 유전자 강화 (강화 병사 09): 뇌 / 눈 / 손(피부) / 다리. 심장은 위의 heart 를 쓴다
+  brain: ['..........', '..bbb.bb..', '.bb#bb#bb.', 'bb#bbb#bbb', 'b##b#bb##b', 'bbb#b#bbbb', '.bb##b#bb.', '..bbb#bb..', '....#d....', '....dd....'],
+  eye: ['..........', '..........', '...####...', '.##bbbb##.', '##bbddbb##', '##bbddbb##', '.##bbbb##.', '...####...', '..........', '..........'],
+  hand: ['...#.#....', '.#.#.#.#..', '.#.#.#.#..', '.#.#.#.#..', '.#######.#', '.#######.#', '.########.', '.#######..', '..#####...', '..#####...'],
+  leg: ['..####....', '..####....', '..#####...', '...####...', '...###....', '...###....', '...###....', '...####...', '...######.', '...ddddddd'],
   // 돌격 반격 충격 (결정 54): 몸을 중심으로 퍼지는 충격 고리
   ring: ['..........', '...####...', '..#....#..', '.#..aa..#.', '.#.aaaa.#.', '.#.aaaa.#.', '.#..aa..#.', '..#....#..', '...####...', '..........'],
 };
@@ -65,6 +70,21 @@ interface IconSpec {
 /** 아이콘 ID → 도안 (07 문서 4절 표의 아이콘 열) */
 const ICONS: Record<string, IconSpec> = {
   acid: { base: 'drop' },
+  'gene-brain': { base: 'brain' },
+  'gene-eyes': { base: 'eye' },
+  'gene-heart': { base: 'heart' },
+  'gene-skin': { base: 'hand' },
+  'gene-legs': { base: 'leg' },
+  'gene-mind_wall': { base: 'brain', tint: ['#', 'd'] },
+  'gene-mind_recoil': { base: 'brain', tint: ['#', 'r'] },
+  'gene-tracking_eye': { base: 'eye', tint: ['b', 'g'] },
+  'gene-far_eye': { base: 'eye', tint: ['b', 'y'] },
+  'gene-second_heart': { base: 'heart', badge: 'plus' },
+  'gene-battle_rush': { base: 'heart', tint: ['r', 'a'] },
+  'gene-sensing_skin': { base: 'hand', badge: 'fast' },
+  'gene-camo_skin': { base: 'hand', tint: ['#', 'd'] },
+  'gene-spring_legs': { base: 'leg', badge: 'fast' },
+  'gene-marrow_legs': { base: 'leg', badge: 'plus' },
   adrenaline: { base: 'bolt', tint: ['y', 'r'] },
   ammo: { base: 'ammo' },
   barrage: { base: 'rocket', badge: 'two' },

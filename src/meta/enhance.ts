@@ -108,7 +108,7 @@ export function enhanceResultText(c: CampaignState, job: EnhanceJob): { name: st
   const gene = job.gene ? findGene(job.gene.id) : undefined;
   if (gene) return { name: s.name, result: `유전자 강화: ${gene.name}`, detail: gene.description };
   if (job.mech) return { name: s.name, result: `기갑 개조: ${job.mech.suit}단계`, detail: '' };
-  return { name: s.name, result: '감응 시험을 마쳤다', detail: '' };
+  return s.enhance?.psi?.gifted ? { name: s.name, result: '감응 시험: 재능 확인', detail: '다음 작전부터 감응을 쓴다' } : { name: s.name, result: '감응 시험: 재능 없음', detail: '다시 시험할 수 있다' };
 }
 
 /** 하루 진행 (복사본에만 호출). 끝난 작업을 돌려준다 */

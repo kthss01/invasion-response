@@ -12,8 +12,9 @@ import { jobName, suitMissing } from './mechView';
 const needsClass = (vm: BaseViewModel, s: SoldierRecord): boolean => vm.classChoice?.pending.includes(s.id) ?? false;
 const promotionOf = (vm: BaseViewModel, s: SoldierRecord): PromotionView | undefined => vm.promotions.find((p) => p.soldierId === s.id);
 
-function statusTag(s: SoldierRecord): HTMLElement {
-  if (s.status === 'enhancing') return el('span', 'soldier-status tone-caution', '강화 작업 중');
+function statusTag(vm: BaseViewModel, s: SoldierRecord): HTMLElement {
+  const job = vm.enhance?.soldiers[s.id]?.job;
+  if (s.status === 'enhancing') return el('span', 'soldier-status tone-caution', job ? `강화 중 · ${job.paused ? '시설이 없어 멈춤' : `${job.daysLeft}일 남음`}` : '강화 작업 중');
   if (s.status === 'ready' && suitMissing(s)) return el('span', 'soldier-status tone-risk', '슈트 없음');
   return isDeployable(s) ? el('span', 'soldier-status tone-safe', '출격 가능') : el('span', 'soldier-status tone-risk', `부상 · ${s.woundMissions}작전 뒤 복귀`);
 }
@@ -56,7 +57,7 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
   else if (promo) name.append(el('span', 'ui-tag tone-caution promo-pending', '진급'));
   const job = el('span', 'soldier-line soldier-job');
   job.append(classBadge(s.classId), el('span', undefined, `${jobName(s)} · ${RANK_NAMES[s.rank]}`), el('span', 'soldier-aim', `조준 ${s.aim}`));
-  text.append(name, job, statusTag(s));
+  text.append(name, job, statusTag(vm, s));
   row.append(face ?? el('span', 'row-portrait'), text);
   return row;
 }
@@ -93,7 +94,7 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   title.append(
     el('h3', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
     job,
-    statusTag(s),
+    statusTag(vm, s),
     el('span', 'detail-xp', prog.next === null ? '최고 계급' : s.xp >= prog.next ? `진급 경험치를 채웠다 (${s.xp} / ${prog.next})` : `다음 계급까지 경험치 ${Math.max(0, prog.next - s.xp)} (${s.xp} / ${prog.next})`),
     meter(prog.ratio),
   );
@@ -105,6 +106,12 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
     const open = button('장비 바꾸기 (E)', () => cb.onOpenLoadout?.(s.id), 'ui-btn open-loadout');
     open.dataset.loadout = s.id;
     d.append(open);
+  }
+  // 강화 창 (강화 병사 09): 강화를 알게 된 뒤에만 보인다
+  if (cb.onOpenEnhance && vm.enhance) {
+    const enhance = button('강화 (R)', () => cb.onOpenEnhance?.(s.id), 'ui-btn open-enhance');
+    enhance.dataset.enhance = s.id;
+    d.append(enhance);
   }
   const p = promotionOf(vm, s);
   const treeButton = (): HTMLElement | null =>
@@ -135,8 +142,9 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
     stats.append(cell);
   }
   d.append(stats);
-  const mech = mechPanel(vm, s.id, cb); // 기갑병 개조와 슈트 (강화 틀이 들어오면 그 안으로 옮긴다)
+  // 기갑병의 슈트와 능력. 개조하기 전의 화면은 강화 창(presentation/enhance)의 기갑 탭에 있다
   if (isMech) {
+    const mech = mechPanel(vm, s.id, cb);
     if (mech) d.append(mech);
     return d;
   }
@@ -163,7 +171,6 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   lo.append(el('div', undefined, `소형 장비: ${s.loadout.items.length ? s.loadout.items.map((i) => gearName(vm, i)).join(', ') : '없음'}`));
   d.append(lo);
   d.append(tacticsBlock(s, cb));
-  if (mech) d.append(mech);
   return d;
 }
 

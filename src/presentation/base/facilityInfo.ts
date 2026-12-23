@@ -13,6 +13,8 @@ import type { GunId, RankIndex, SoldierRecord, WeaponTier } from '../../squad/co
 import { alienLook } from '../art/alienModel';
 import { hasItemArt } from '../art/itemArt';
 import { researchArt, researchEnemy } from '../art/researchArt';
+import { GENE_SLOT_NAMES, GENES } from '../../content/genes';
+import { geneKnown } from '../enhance/model';
 import { gunStatChips, isDeployable, soldierGun, type CraftView, type RequirementView, type ResearchPrereqView, type ResearchView, type StoryGateView, type TrainingTarget, type UnlockItemView } from './model';
 
 const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);
@@ -260,6 +262,8 @@ export function researchDetail(c: CampaignState, v: MetaResearchView, story: Rea
   const unlocks = v.def.unlocks.map(unlockText).filter((t): t is string => t !== null);
   if (unlocks.length > 0) out.unlocks = [...new Set(unlocks)];
   const items = v.def.unlocks.map(unlockItem).filter((u): u is UnlockItemView => u !== null);
+  // 이 해부가 여는 유전자 강화 (강화 병사 09). 강화를 아직 모르면 알리지 않는다
+  if (geneKnown(c)) for (const g of GENES) if (g.autopsy === v.def.id) items.push({ text: `유전자 강화: ${g.name}`, use: `${GENE_SLOT_NAMES[g.slot]} · ${g.short}`, icon: `gene-${g.id}` });
   if (items.length > 0) out.unlockItems = items.filter((u, i) => items.findIndex((x) => x.text === u.text) === i);
   out.kindName = researchKindName(v.def);
   if (researchMasked(c, v.def.id)) out.masked = true;

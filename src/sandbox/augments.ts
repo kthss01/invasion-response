@@ -5,7 +5,8 @@
 // 기본값(강화 없음)이면 설정에 augments 가 생기지 않아 예전 저장·결과가 그대로다.
 import { psiOptions, type PsiAbilityLevel } from '../content/psi';
 import { MECH_NAME, mechOptions, type MechSuitTier } from '../content/mech';
-import type { ClassId, RankIndex } from '../squad/contract';
+import { findGene, GENE_SLOTS, GENE_SLOT_NAMES, genesOf } from '../content/genes';
+import type { ClassId, GeneSlot, RankIndex } from '../squad/contract';
 
 /** 대원 한 명의 강화 하나: 단계와 단계마다 고른 능력 ID */
 export interface SandboxAugmentPick {
@@ -37,6 +38,29 @@ export interface SandboxAugmentDef {
   group?: string;
 }
 
+/** 유전자 강화의 설정 키: geneBrain, geneEyes, geneHeart, geneSkin, geneLegs */
+export const geneAugmentKey = (slot: GeneSlot): string => `gene${slot[0].toUpperCase()}${slot.slice(1)}`;
+
+/**
+ * 테스트 대원이 켠 유전자 → 출격 대원의 genes (없으면 undefined). 부위마다 줄 하나이고 "단계"가 그 부위의 첫째·둘째 유전자다.
+ */
+export function geneAugments(augments: Record<string, SandboxAugmentPick> | undefined): Partial<Record<GeneSlot, string>> | undefined {
+  const out: Partial<Record<GeneSlot, string>> = {};
+  for (const slot of GENE_SLOTS) {
+    const g = genesOf(slot)[(augments?.[geneAugmentKey(slot)]?.tier ?? 0) - 1];
+    if (g) out[slot] = g.id;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** 유전자 ID 목록 → 테스트 대원의 augments (상황 카드용) */
+export function geneConfig(...ids: string[]): Record<string, SandboxAugmentPick> {
+  return Object.fromEntries(ids.flatMap((id) => {
+    const g = findGene(id);
+    return g ? [[geneAugmentKey(g.slot), { tier: genesOf(g.slot).indexOf(g) + 1, picks: [] }]] : [];
+  }));
+}
+
 /**
  * 등록된 강화. 세션마다 정의를 하나씩 더한다 (콘텐츠 데이터에서 이름·능력을 읽는 것을 권한다).
  * 순서가 대원 칸의 줄 순서다.
@@ -45,6 +69,8 @@ export const SANDBOX_AUGMENTS: SandboxAugmentDef[] = [
   // 감응 (09 6절): 1단계 고정, 2·3단계 둘 중 하나. 기갑병은 감응을 쓸 수 없어 같은 묶음이다
   { key: 'psi', label: '감응', tierNames: ['1단계', '2단계', '3단계'], group: 'body', options: (t) => psiOptions(t as PsiAbilityLevel) },
   { key: 'mech', label: MECH_NAME, tierNames: ['1단계', '2단계', '3단계'], group: 'body', options: (t) => mechOptions(t as MechSuitTier), allowed: (classId) => classId !== 'rookie' },
+  // 유전자 (09 5절): 부위마다 한 줄에 "없음 / 첫째 / 둘째". 감응과는 함께 쓰고, 기갑병이면 런에서 무시된다
+  ...GENE_SLOTS.map((slot): SandboxAugmentDef => ({ key: geneAugmentKey(slot), label: `유전자 · ${GENE_SLOT_NAMES[slot]}`, tierNames: genesOf(slot).map((g) => g.name), options: () => [] })),
 ];
 
 export function findAugment(key: string): SandboxAugmentDef | undefined {

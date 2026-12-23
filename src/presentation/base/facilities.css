@@ -1403,3 +1403,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 연구가 여는 유전자 강화의 아이콘 */
+.fac-ability-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}

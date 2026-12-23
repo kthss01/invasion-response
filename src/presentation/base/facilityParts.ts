@@ -5,6 +5,7 @@ import { MATERIAL_NAMES, itemName } from '../../content/content';
 import { facilityScene, type SceneRoom } from './facilityScene';
 import { MATERIAL_ORDER, costEntries, costShort, sourceTexts, type BaseUiState, type BaseViewModel, type Cost, type RequirementView, type UnlockItemView } from './model';
 import { button, el, type BaseCallbacks } from './viewParts';
+import { abilityIconCanvas } from '../hud/abilityIcons';
 
 export interface HeadStat {
   label: string;
@@ -164,13 +165,20 @@ export function picLine(pic: HTMLElement | null, text: HTMLElement, className = 
   return li;
 }
 
+/** 능력 아이콘을 품목 그림 자리에 */
+function iconPic(id: string): HTMLElement | null {
+  const c = abilityIconCanvas(id);
+  c?.classList.add('fac-ability-icon');
+  return c;
+}
+
 /** 연구가 여는 것 목록 (연구실 상세와 연구 완료 카드가 함께 쓴다). 없으면 null */
 export function opensList(title: string, items: readonly UnlockItemView[]): HTMLElement | null {
   if (items.length === 0) return null;
   const box = el('div', 'research-sec research-opens');
   const ul = el('ul');
   for (const u of items) {
-    const pic = u.item ? itemPicture(u.item, { size: 'icon' }) : u.facility ? facilityPicture(u.facility, { className: 'is-crop' }) : null;
+    const pic = u.item ? itemPicture(u.item, { size: 'icon' }) : u.facility ? facilityPicture(u.facility, { className: 'is-crop' }) : u.icon ? iconPic(u.icon) : null;
     const text = el('span', undefined, u.text);
     if (u.use) text.append(el('small', undefined, u.use));
     ul.append(picLine(pic, text));

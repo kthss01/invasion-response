@@ -14,6 +14,8 @@ import type { ResourceShortage } from '../../meta/shortages';
 import type { CampaignState } from '../../meta/types';
 import { canDeploy } from '../../meta/enhance';
 import { gunDisplayName, type GunStatsView } from '../../content/guns';
+import type { EnhanceView } from '../enhance/model';
+import { findGun, fitFireMode, gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { CombatClassId } from '../../content/classes';
 import {
   CLASS_DEFAULT_GUN,
@@ -158,6 +160,8 @@ export interface UnlockItemView {
   use?: string;
   item?: string;
   facility?: FacilityId;
+  /** 능력 아이콘 ID (유전자 강화) */
+  icon?: string;
 }
 
 export interface AbilityView {
@@ -318,6 +322,8 @@ export interface BaseViewModel {
   gunOptions?: Record<string, GunOptionView[]>;
   /** 대원별 장비 선택지와 막힌 이유 (결정 67, 메타 equipBlock). 없으면 재고 표시로 만든다(목업) */
   loadouts?: Record<string, SoldierLoadoutView>;
+  /** 대원 강화 (강화 병사 09, presentation/enhance/model). 아직 강화를 모르면 없음: 병영에 버튼을 그리지 않는다 */
+  enhance?: EnhanceView;
   /** 병과 선택 (결정 37, 메타 pendingClassChoices·chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
   classChoice?: ClassChoiceView;
   /** 협약 요청 납품 (04 3.6, 메타 councilRequestViews). 없으면 정비소에 요청 칸을 그리지 않는다 */

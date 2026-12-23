@@ -1,0 +1,256 @@
+/* 대원 강화 창 (강화 병사 09). 뼈대와 머리는 장비 창(loadout.css)과 같고 여기에는 부위 칸과 카드만 둔다. 1366×768 에서 스크롤 없이 들어온다 */
+
+.en-body {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-height: 0;
+}
+
+.en-tabs {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.en-tabs .on {
+  border-color: var(--c-action);
+  color: var(--c-action);
+}
+
+.en-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+.en-icon canvas {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.en-icon.large {
+  width: 80px;
+  height: 80px;
+}
+
+.en-icon.large canvas {
+  width: 72px;
+  height: 72px;
+}
+
+.en-slot.filled strong {
+  color: var(--c-tech);
+}
+
+.en-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.en-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+.en-card.is-current {
+  border-color: var(--c-safe);
+  box-shadow: inset 0 4px 0 0 var(--c-safe);
+}
+
+.en-card.is-working {
+  border-color: var(--c-caution);
+  box-shadow: inset 0 4px 0 0 var(--c-caution);
+}
+
+.en-card.is-locked .en-icon {
+  opacity: 0.5;
+}
+
+.en-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.en-card-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.en-card-name h3 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-strong);
+}
+
+.en-source {
+  flex: none;
+}
+
+.en-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.en-changes > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--sp-2);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--edge-1);
+}
+
+.en-changes dt {
+  color: var(--ink-2);
+}
+
+.en-changes dd {
+  margin: 0;
+  margin-left: auto;
+  color: var(--ink-3);
+  text-align: right;
+  word-break: keep-all;
+}
+
+.en-changes i {
+  font-style: normal;
+}
+
+.en-changes b {
+  color: var(--ink-1);
+}
+
+.en-card-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+.en-cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.en-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px 8px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+}
+
+.en-chip.short {
+  border-color: var(--c-risk);
+  color: var(--c-risk);
+}
+
+.en-days {
+  color: var(--c-caution);
+}
+
+.en-pick {
+  width: 100%;
+}
+
+.en-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
+.en-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.en-confirm .en-start {
+  flex: 1;
+}
+
+.en-reason {
+  margin: 0;
+  color: var(--c-caution);
+  font-size: var(--fs-small);
+}
+
+.en-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.en-left {
+  color: var(--c-caution);
+  font-size: var(--fs-small);
+}
+
+.en-bar {
+  flex: 1;
+  min-width: 120px;
+  height: 8px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-1);
+}
+
+.en-bar i {
+  display: block;
+  height: 100%;
+  background: var(--c-caution);
+}
+
+.en-steps ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-5);
+  margin: var(--sp-1) 0 0;
+  padding-left: 1.2em;
+  font-size: var(--fs-small);
+}
+
+.en-steps .done {
+  color: var(--c-safe);
+}
+
+@media (max-width: 1180px) {
+  .en-body {
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+
+  .en-source {
+    display: none;
+  }
+}
