@@ -5,9 +5,11 @@ import { isAirborne } from '../../simulation/gliders';
 import { isGrabbing } from '../../simulation/infestation';
 import type { Enemy, RunState } from '../../simulation/state';
 import { visualSettings } from '../visualSettings';
+import { drawVanish, VANISH } from '../rivals/vanish';
+import { hackersOf, rivalAngle, rivalColumn, rivalStage } from '../rivals/choose';
 import { DIRS, type AlienVariant } from './bake';
 import { LOOKS } from './catalog';
-import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift, mindAim } from './choose';
+import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift, mindAim, rivalVariant } from './choose';
 import { MindView } from './mindView';
 import { AlienSheets } from './sheets';
 
@@ -124,8 +126,15 @@ export class AlienView {
     // 공중에 뜬 강하체는 땅의 적보다 앞에 그린다
     list.sort((a, b) => Number(a.glide !== undefined && isAirborne(a)) - Number(b.glide !== undefined && isAirborne(b)) || a.y - b.y || a.id - b.id);
     const breathe = !visualSettings().reduceMotion;
+    const hackers = hackersOf(state);
     for (const e of list) {
-      const v = chooseVariant(e, family, state.balance.infestation.host.warnTime, breathe);
+      const goal = hackers.get(e.id);
+      const beacon = e.role === 'rival_beacon';
+      const v = e.rival
+        ? rivalVariant(e, rivalStage(e, goal !== undefined))
+        : beacon
+          ? rivalVariant(e, (state.rival?.hackLeft ?? 0) > 0 ? 1 : 0)
+          : chooseVariant(e, family, state.balance.infestation.host.warnTime, breathe);
       // 가장 가까운 활동 중 대원 (이동 규칙과 같은 대상, 표시용)
       let tx = state.player.x;
       let ty = state.player.y;
@@ -163,19 +172,24 @@ export class AlienView {
         if (!isGrabbing(e) && Math.abs(mx) + Math.abs(my) > 0.4) angle = Math.atan2(my, mx);
         else if (m.row >= 0) angle = (m.row / DIRS) * Math.PI * 2;
       }
+      if (e.rival) angle = rivalAngle(e, tx, ty, e.x - m.x, e.y - m.y, e.rival.healId >= 0 ? this.memory.get(e.rival.healId) : undefined, goal) ?? (m.row >= 0 ? (m.row / DIRS) * Math.PI * 2 : angle);
       if (advanced && m.seen > 0) m.moving = Math.abs(e.x - m.x) + Math.abs(e.y - m.y) > 0.05;
       if (v.look === 'brute' && v.trim.stage && !m.v.trim.stage && m.v.look === 'brute' && m.seen === this.frame - 1) this.breakArmor(m, e, time);
       m.v = v;
       m.x = e.x;
       m.y = e.y;
-      if (e.fixed) m.row = FRONT; // 땅에 박힌 것은 돌아서지 않는다
+      if (e.fixed) m.row = beacon ? 0 : FRONT; // 신호기는 0번이 앞이다 (rivals/devices.ts). 땅에 박힌 것은 돌아서지 않는다
       else if (!v.trim.frozen || m.row < 0) m.row = chooseRow(angle, m.row); // 굳은 것은 보던 쪽에 멈춘다
       m.scale = drawScale(e.radius, v.look);
       m.seen = this.frame;
       const tele = e.ranged ? state.balance.ranged[e.ranged.kind].telegraphTime : state.balance.boss.telegraphTime;
       const special = chapterBossColumn(e, v.look, state.balance);
       // 움직이지 않는 개체는 이동 동작 자리에 그려 둔 맥동을 되풀이한다
-      const col = special >= 0 ? special : chooseColumn(e, v.look, time, near - e.radius, m.moving || e.fixed === true, tele);
+      const col = e.rival
+        ? rivalColumn(e, LOOKS[v.look].frames, LOOKS[v.look].rate, time, m.moving, goal !== undefined)
+        : special >= 0
+          ? special
+          : chooseColumn(e, v.look, time, near - e.radius, m.moving || e.fixed === true, tele);
       // 서 있을 때는 1px 오르내리며 숨 쉰다
       const air = isAirborne(e);
       let dy = !m.moving && !e.fixed && !air && breathe && col === 0 && Math.sin(time * 3.2 + e.id) > 0.2 ? -PIXEL.wuPerPx : 0;
@@ -251,6 +265,17 @@ export class AlienView {
     let keep = 0;
     for (const c of this.corpses) {
       if (c.t0 < 0) c.t0 = time;
+      if (c.v.look.startsWith('rival_') && c.v.look !== 'rival_beacon') {
+        // 응답회는 시신을 남기지 않는다: 무릎을 꿇고 연막과 함께 사라진다 (계획 12 의 2.2)
+        const t = time - c.t0;
+        if (t >= VANISH.end) continue;
+        this.corpses[keep++] = c;
+        ctx.globalAlpha = Math.max(0, Math.min(1, (VANISH.gone - t) / VANISH.fade));
+        if (ctx.globalAlpha > 0) this.cell(ctx, c.v, LOOKS[c.v.look].frames + 4 + Math.min(2, Math.floor(t / VANISH.frame)), c.row, c.x, c.y, c.scale, t < 0.03);
+        ctx.globalAlpha = 1;
+        drawVanish(ctx, c.x, c.y, LOOKS[c.v.look].radius, t);
+        continue;
+      }
       const k = c.big ? FALL.bigSlow : 1;
       const t = (time - c.t0) / k;
       const left = FALL.hold + FALL.fade - t;

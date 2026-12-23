@@ -24,7 +24,7 @@ import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGrenade, drawGroundTi
 import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { AlienView } from './aliens/alienView';
-import { drawRivalAims, drawRivals } from './rivalView';
+import { drawRivalAims, drawRivalGround, drawRivals } from './rivalView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 import { FirstSightTracker, sightKey, type FirstSight } from './firstSight';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
@@ -287,7 +287,7 @@ export class Renderer {
           this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 });
           break;
         case 'enemyKilled':
-          if (!ev.stableId?.startsWith('rival_')) this.aliens.noteKill(ev.kind, ev.x, ev.y); // 응답회는 시신을 남기지 않는다. 쓰러지는 동작 (파편·얼룩은 fx/)
+          this.aliens.noteKill(ev.kind, ev.x, ev.y); // 쓰러지는 동작 (파편·얼룩은 fx/). 응답회는 무릎을 꿇고 연막 속으로 사라진다
           break;
         case 'mindStruck':
           if (ev.resisted) this.aliens.mind.noteResist(ev.target); // "저항!" (aliens/mindView.ts)
@@ -406,8 +406,9 @@ export class Renderer {
       drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);
+      drawRivalGround(ctx, state, at, inView); // 신호기의 신호 고리와 꺼진 신호기
       this.drawEnemies(state, at);
-      drawRivals(ctx, state, at, inView); // 응답회 조원 (테스트 모드, rivalView.ts)
+      drawRivals(ctx, state, at, inView); // 응답회의 덧그림: 회복선, 방패가 막는 쪽, 체력, 연막 (rivalView.ts). 몸은 drawEnemies 가 그린다
       drawEnemyStatusFx(ctx, state, at, inView); // 감속·부식·표적 지정
       drawCrowdRoles(ctx, state, at, inView); // 무리장 띠·연결선, 굳은 무리 (03 3.6.4)
       this.drawRings();
@@ -543,8 +544,9 @@ export class Renderer {
     const p = state.player;
     const family = this.crowdOverride ?? crowdFamilyForChapter(state.chapter.number);
     this.sights.begin(state);
-    const visible = (e: Enemy): boolean => !e.rival && e.role !== 'rival_beacon' && this.inView(state, e.x, e.y, e.radius * 1.8 + 16); // 응답회는 rivalView 가 그린다
+    const visible = (e: Enemy): boolean => this.inView(state, e.x, e.y, e.radius * 1.8 + (e.rival ? 28 : 16));
     const drawn = (e: Enemy): void => {
+      if (e.rival || e.role === 'rival_beacon') return; // 첫 조우 안내는 외계인만 센다
       const look = lookOf(e);
       // 첫 조우는 몸 전체가 화면 안에 들어왔을 때만 센다
       if (this.inView(state, e.x, e.y, -e.radius - 8)) {

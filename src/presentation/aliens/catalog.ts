@@ -3,6 +3,8 @@ import type { Draw, Pose } from './body';
 import { breaker, glider, grappler, heavyGlider, mimic, trooper, vanguardBreaker } from './assault';
 import { broodMother, broodling, hardened, host, infector, larva } from './infested';
 import { dart, drone, heavyWalker, miniWalker, repairDrone, spire, unfolder } from './machine';
+import { beacon } from '../rivals/devices';
+import * as rival from '../rivals/people';
 import { nestController, origin, overseer } from './overmind';
 import { bruiser, controller, gunner, jumper, linker, scout, warden } from './vanguard';
 
@@ -66,6 +68,15 @@ export const LOOKS = {
   unfolder: look(unfolder, 24, 58, 4, 0.6, { stages: 3 }),
   /** 거점 구조물 (챕터 5 파괴 목표). 걷지 않는다 */
   outpost_spire: look(spire, 30, 100, 4, 0.7, { stages: 3 }),
+  // 응답회 (사람, rivals/people.ts). 이름은 Enemy.role 과 같고 반지름은 content/rival.ts 의 판정과 같다
+  rival_agent: look(rival.agent, 12, 44, 6, 1.5, { stages: 3 }),
+  rival_shield: look(rival.shield, 14, 50, 6, 1.5, { stages: 3 }),
+  rival_gunner: look(rival.gunner, 14, 52, 6, 1.2, { stages: 2 }),
+  rival_marksman: look(rival.marksman, 12, 60, 6, 1.5, { stages: 2 }),
+  rival_medic: look(rival.medic, 12, 44, 6, 1.5, { stages: 3 }),
+  rival_leader: look(rival.leader, 13, 58, 6, 1.5, { stages: 2 }),
+  rival_chief: look(rival.chief, 20, 76, 6, 1.0, { stages: 2 }),
+  rival_beacon: look(beacon, 20, 62, 6, 0.35, { stages: 3 }),
   // 보스 (겉모습 단계 셋)
   boss: look(vanguardBreaker, 40, 104, 8, 0.6, { stages: 3 }),
   brood_mother: look(broodMother, 34, 92, 4, 0.5, { stages: 3 }),

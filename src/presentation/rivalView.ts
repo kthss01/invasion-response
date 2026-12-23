@@ -1,210 +1,112 @@
-// 응답회 표시 (계획 12). 임시 도형이다: 상아색 외투, 먹색 두건, 구리색 띠 (어두운 전장에서 외투가 먼저 보이게).
-// 병과는 색이 아니라 윤곽으로 구분한다: 방패판, 굵은 총과 등짐, 긴 총, 구급 가방, 안테나, 등에 진 큰 신호기.
-// 시뮬레이션 상태를 읽기만 하고, 난수를 쓰지 않는다. 정식 그림은 채택이 정해진 뒤 만든다.
+// 응답회의 덧그림 (계획 12). 몸과 켜진 신호기는 외계인과 같은 순서로 aliens/alienView.ts 가 그린다 (그림은 rivals/people.ts·devices.ts).
+// 여기서는 신호 고리, 꺼진 신호기, 회복선, 방패가 막는 쪽, 체력, 연막, 조준 예고, 탄을 그린다.
+// 시뮬레이션 상태를 읽기만 하고, 난수를 쓰지 않는다.
 import { RIVAL } from '../content/rival';
+import { PIXEL } from '../content/visuals';
 import { TELEGRAPH } from '../simulation/rival/fire';
 import type { Enemy, EnemyShot, RunState } from '../simulation/state';
+import { drawStill } from './rivals/stills';
 
+const P = PIXEL.wuPerPx;
+const snap = (v: number): number => Math.round(v / P) * P;
 const IVORY = '#efe6cf';
-const INK = '#1d2230';
-const IVORY_SHADE = '#b9b3a4';
+const INK = '#07070c';
 const COPPER = '#c98550';
-/** 치료선·구급 표시 */
-const MEDIC = '#7fd6c2';
-/** 판정 반지름보다 크게 그리는 배율 (대원과 비슷한 키) */
-const SCALE = 1.35;
-/** 큰 예고(집중 사격·저격·제압): 진홍 (일반 사격의 상아색과 구분) */
+/** 큰 예고(집중 사격·저격·제압)와 켜진 신호기: 진홍 (일반 사격의 상아색과 구분) */
 const CRIMSON = '255, 72, 88';
+type InView = (x: number, y: number, m: number) => boolean;
 
-function bar(ctx: CanvasRenderingContext2D, y: number, frac: number, color: string, w = 28): void {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-  ctx.fillRect(-w / 2, y, w, 4);
-  ctx.fillStyle = color;
-  ctx.fillRect(-w / 2 + 1, y + 1, (w - 2) * Math.max(0, Math.min(1, frac)), 2);
-}
-
-/** 총: 병과마다 길이와 굵기가 다르다 */
-const GUN: Record<string, readonly [length: number, width: number]> = { gunner: [1.75, 6], marksman: [2.3, 2.5], shield: [1.1, 5], leader: [1.4, 3], chief: [1.5, 6] };
-
-/** 등에 진 것 (몸보다 먼저 그린다) */
-function drawBack(ctx: CanvasRenderingContext2D, e: Enemy, r: number, side: number, time: number): void {
-  const a = e.rival!;
-  ctx.strokeStyle = COPPER;
+function bar(ctx: CanvasRenderingContext2D, x: number, y: number, frac: number, color: string, w = 28): void {
   ctx.fillStyle = INK;
-  ctx.lineWidth = 2;
-  if (a.branch === 'gunner') {
-    ctx.fillRect(-side * r * 1.15 - r * 0.3, -r * 0.7, r * 0.6, r * 1.2);
-    ctx.strokeRect(-side * r * 1.15 - r * 0.3, -r * 0.7, r * 0.6, r * 1.2);
-  } else if (a.branch === 'leader' || a.branch === 'chief') {
-    const h = a.branch === 'chief' ? 2.7 : 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-side * r * 0.6, 0);
-    ctx.lineTo(-side * r * 0.75, -r * h);
-    ctx.stroke();
-    ctx.fillStyle = a.channel ? `rgba(${CRIMSON}, ${0.6 + 0.4 * Math.sin(time * 14)})` : COPPER;
-    ctx.beginPath();
-    ctx.arc(-side * r * 0.75, -r * h, a.branch === 'chief' ? 5 : 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.fillRect(snap(x - w / 2) - P, snap(y) - P, w + P * 2, P * 4);
+  ctx.fillStyle = '#39332a';
+  ctx.fillRect(snap(x - w / 2), snap(y), w, P * 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(snap(x - w / 2), snap(y), snap(w * Math.max(0, Math.min(1, frac))), P * 2);
 }
 
-function drawAgent(ctx: CanvasRenderingContext2D, e: Enemy, faceX: number, faceY: number, time: number): void {
-  const a = e.rival!;
-  const r = e.radius * SCALE;
-  const side = faceX < 0 ? -1 : 1;
-  const step = a.mode === 'move' && !a.channel ? Math.sin(time * 9 + e.id) * 1.5 : 0;
-  ctx.save();
-  ctx.translate(e.x, e.y);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.beginPath();
-  ctx.ellipse(0, r * 0.95, r * 0.95, r * 0.35, 0, 0, Math.PI * 2);
-  ctx.fill();
-  const flash = e.hitFlash > 0;
-  drawBack(ctx, e, r, side, time);
-  // 무릎까지 오는 외투
-  ctx.fillStyle = flash ? '#ffffff' : IVORY;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.55, -r * 0.6);
-  ctx.lineTo(r * 0.55, -r * 0.6);
-  ctx.lineTo(r * 0.85 + step * 0.4, r * 0.95);
-  ctx.lineTo(-r * 0.85 + step * 0.4, r * 0.95);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  if (!flash) {
-    ctx.fillStyle = IVORY_SHADE;
-    ctx.fillRect(-r * 0.12, -r * 0.5, r * 0.24, r * 1.4);
-    ctx.fillStyle = COPPER;
-    ctx.fillRect(-r * 0.62, r * 0.05, r * 1.24, r * 0.2);
-    if (a.branch === 'medic') {
-      // 허리에 멘 구급 가방
-      ctx.fillStyle = INK;
-      ctx.fillRect(-side * r * 0.95 - r * 0.35, r * 0.1, r * 0.7, r * 0.6);
-      ctx.fillStyle = MEDIC;
-      ctx.fillRect(-side * r * 0.95 - r * 0.22, r * 0.34, r * 0.44, r * 0.12);
-      ctx.fillRect(-side * r * 0.95 - r * 0.06, r * 0.18, r * 0.12, r * 0.44);
+/** 작은 더하기 표시 (검은 테) */
+function plus(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  const cx = snap(x);
+  const cy = snap(y);
+  ctx.fillStyle = INK;
+  ctx.fillRect(cx - r * P - P, cy - P, (r * 2 + 3) * P, P * 3);
+  ctx.fillRect(cx - P, cy - r * P - P, P * 3, (r * 2 + 3) * P);
+  ctx.fillStyle = color;
+  ctx.fillRect(cx - r * P, cy, (r * 2 + 1) * P, P);
+  ctx.fillRect(cx, cy - r * P, P, (r * 2 + 1) * P);
+}
+
+/** 켜진 신호기에서 바닥으로 퍼지는 끊긴 고리 */
+function signalRings(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, reach = 64): void {
+  for (let i = 0; i < 2; i++) {
+    const v = (time * 0.6 + i * 0.5) % 1;
+    const r = 14 + v * reach;
+    const n = Math.max(12, Math.round((Math.PI * 2 * r) / 9));
+    ctx.fillStyle = `rgba(${CRIMSON}, ${0.7 * (1 - v)})`;
+    for (let j = 0; j < n; j++) {
+      const a = (j / n) * Math.PI * 2;
+      ctx.fillRect(snap(x + Math.cos(a) * r), snap(y + Math.sin(a) * r * 0.6), P * 2, P);
     }
   }
-  // 두건과 얼굴 가리개
-  ctx.fillStyle = flash ? '#ffffff' : INK;
-  ctx.strokeStyle = IVORY_SHADE;
-  ctx.beginPath();
-  ctx.arc(0, -r * 0.95, r * 0.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = COPPER;
-  ctx.fillRect(side > 0 ? -r * 0.05 : -r * 0.4, -r * 1.05, r * 0.45, r * 0.2);
-  // 총: 쏠 때는 조준 방향. 후퇴하거나 신호기를 켠 동안과 응급수는 들지 않는다
-  if (!a.fleeing && !a.channel && a.branch !== 'medic') {
-    const [len, w] = GUN[a.branch] ?? [1.5, 3];
-    ctx.strokeStyle = COPPER;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    ctx.moveTo(faceX * r * 0.2, -r * 0.2 + faceY * r * 0.2);
-    ctx.lineTo(faceX * r * len, -r * 0.2 + faceY * r * len);
-    ctx.stroke();
-  }
-  // 방패: 막는 각도만큼의 호. 닳으면 얇아진다
-  if (a.shieldHp > 0) {
-    const half = RIVAL.shield.arc / 2;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.45, a.guard - half, a.guard + half);
-    ctx.stroke();
-    ctx.strokeStyle = IVORY;
-    ctx.lineWidth = 2 + 3 * Math.min(1, a.shieldHp / RIVAL.shield.hp);
-    ctx.stroke();
-  }
-  // 체력: 다친 사람만. 수석 응답자는 늘 보인다
-  if (e.hp < e.maxHp || a.branch === 'chief') bar(ctx, -r * 1.9, e.hp / e.maxHp, a.fleeing ? COPPER : IVORY, a.branch === 'chief' ? 64 : 28);
-  if (a.branch === 'medic' && !a.fleeing) {
-    ctx.fillStyle = MEDIC;
-    ctx.fillRect(-5, -r * 2.25 - 1.5, 10, 3);
-    ctx.fillRect(-1.5, -r * 2.25 - 5, 3, 10);
-  }
-  ctx.restore();
 }
 
-/** 유인 신호기: 삼각 다리 위의 접시와 깜빡이는 등. 꺼지면 어둡다 */
-export function drawBeacon(ctx: CanvasRenderingContext2D, x: number, y: number, on: boolean, time: number, hpFrac = 1, hit = false): void {
-  ctx.save();
-  ctx.translate(x, y);
-  if (on) {
-    // 부르는 신호: 바깥으로 퍼지는 고리
-    for (let i = 0; i < 2; i++) {
-      const v = (time * 0.6 + i * 0.5) % 1;
-      ctx.strokeStyle = `rgba(${CRIMSON}, ${0.5 * (1 - v)})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, -26, 12 + v * 60, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.beginPath();
-  ctx.ellipse(0, 16, 22, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = hit ? '#ffffff' : on ? COPPER : '#5b5349';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  for (const dx of [-18, 0, 18]) {
-    ctx.moveTo(0, -20);
-    ctx.lineTo(dx, dx === 0 ? 20 : 14);
-  }
-  ctx.stroke();
-  ctx.fillStyle = hit ? '#ffffff' : on ? IVORY : '#6f6a5f';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(0, -28, 17, 11, -0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = on ? `rgba(${CRIMSON}, ${0.55 + 0.45 * Math.sin(time * 6)})` : INK;
-  ctx.beginPath();
-  ctx.arc(0, -28, 4.5, 0, Math.PI * 2);
-  ctx.fill();
-  if (hpFrac < 1) bar(ctx, -52, hpFrac, IVORY, 40);
-  ctx.restore();
-}
-
-/** 조원 몸과 신호기 (외계인 그림과 같은 층) */
-export function drawRivals(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: (x: number, y: number, m: number) => boolean): void {
+/** 몸보다 아래: 신호 고리, 꺼졌거나 부술 수 없는 신호기 */
+export function drawRivalGround(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: InView): void {
   const run = state.rival;
   if (!run) return;
   for (const b of run.beacons) {
     if (!inView(b.x, b.y, 80)) continue;
-    const e = b.enemyId >= 0 ? state.enemies.find((q) => q.id === b.enemyId && q.alive) : undefined;
-    drawBeacon(ctx, b.x, b.y, b.on && run.hackLeft <= 0, time, e ? e.hp / e.maxHp : 1, (e?.hitFlash ?? 0) > 0);
+    const calling = b.on && run.hackLeft <= 0;
+    if (calling) signalRings(ctx, b.x, b.y + 14, time);
+    // 부술 수 있는 신호기는 켜져 있는 동안 적으로 그려진다
+    if (b.enemyId < 0) drawStill(ctx, 'beacon', b.x, b.y + 14, calling ? 0 : 1, time, calling ? 0.35 : 0);
+    else if (!b.on) drawStill(ctx, 'beacon', b.x, b.y + 14, 2);
   }
+  for (const e of state.enemies) if (e.alive && e.rival?.channel && inView(e.x, e.y, 120)) signalRings(ctx, e.x, e.y + 12, time * 1.4, 110);
+}
+
+/** 회복선: 가는 상아색 줄 위로 더하기 표시가 동료 쪽으로 흐른다 (점선인 사격 예고와 구분) */
+function healLine(ctx: CanvasRenderingContext2D, e: Enemy, to: Enemy, time: number): void {
+  const dx = to.x - e.x;
+  const dy = to.y - e.y;
+  const d = Math.hypot(dx, dy) || 1;
+  ctx.strokeStyle = 'rgba(239, 230, 207, 0.45)';
+  ctx.lineWidth = P;
+  ctx.beginPath();
+  ctx.moveTo(e.x + (dx / d) * 12, e.y - 8 + (dy / d) * 12);
+  ctx.lineTo(to.x, to.y - 8);
+  ctx.stroke();
+  for (let s = 16 + ((time * 70) % 30); s < d - 8; s += 30) plus(ctx, e.x + (dx / d) * s, e.y - 8 + (dy / d) * s, 1, '#ffffff');
+}
+
+/** 몸 위의 덧그림. */
+export function drawRivals(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: InView): void {
+  const run = state.rival;
+  if (!run) return;
   for (const e of state.enemies) {
+    if (!e.alive || !inView(e.x, e.y, 60)) continue;
+    if (e.role === 'rival_beacon' && e.hp < e.maxHp) bar(ctx, e.x, e.y - 48, e.hp / e.maxHp, IVORY, 40);
     const a = e.rival;
-    if (!e.alive || !a || !inView(e.x, e.y, 60)) continue;
-    let fx = a.dirX;
-    let fy = a.dirY;
-    if (a.mode === 'move') {
-      const k = a.fleeing ? -1 : 1;
-      const d = Math.hypot(state.player.x - e.x, state.player.y - e.y) || 1;
-      fx = (k * (state.player.x - e.x)) / d;
-      fy = (k * (state.player.y - e.y)) / d;
-    }
-    // 회복선
+    if (!a) continue;
     const m = a.healId >= 0 ? state.enemies.find((q) => q.id === a.healId && q.alive) : undefined;
-    if (m) {
-      ctx.save();
-      ctx.strokeStyle = MEDIC;
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([8, 6]);
-      ctx.lineDashOffset = -time * 40;
-      ctx.beginPath();
-      ctx.moveTo(e.x, e.y - 6);
-      ctx.lineTo(m.x, m.y - 6);
-      ctx.stroke();
-      ctx.restore();
+    if (m) healLine(ctx, e, m, time);
+    if (a.shieldHp > 0) {
+      // 방패가 막는 각도만큼의 호. 닳으면 짧은 토막이 된다
+      const half = RIVAL.shield.arc / 2;
+      const r = e.radius * 2;
+      const left = Math.min(1, a.shieldHp / RIVAL.shield.hp);
+      for (let i = -9; i <= 9; i++) {
+        const q = a.guard + (i / 9) * half;
+        ctx.fillStyle = Math.abs(i) / 9 <= left ? IVORY : 'rgba(239, 230, 207, 0.25)';
+        ctx.fillRect(snap(e.x + Math.cos(q) * r), snap(e.y + Math.sin(q) * r), P, P);
+      }
     }
-    drawAgent(ctx, e, fx, fy, time);
+    const chief = a.branch === 'chief';
+    const top = e.y - (chief ? 66 : 42);
+    // 체력: 다친 사람만. 수석 응답자는 늘 보인다
+    if (e.hp < e.maxHp || chief) bar(ctx, e.x, top, e.hp / e.maxHp, a.fleeing ? COPPER : IVORY, chief ? 64 : 28);
+    if (a.branch === 'medic' && !a.fleeing) plus(ctx, e.x, top - 10, 2, IVORY); // 먼저 쏠 사람
   }
   // 연막은 사람 위에: 안에 있으면 잘 보이지 않는다
   for (const z of run.smokes) {

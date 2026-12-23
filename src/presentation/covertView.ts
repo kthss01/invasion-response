@@ -1,10 +1,11 @@
-// 비밀 작전 표시 (계획 12 의 4절) [잠정, 벡터 임시 그림]: 숨은 요원, 자료를 빼는 구역, 중계 장치, 본부의 방, 요원 표식.
-// objectiveView.ts 가 카메라 변환이 걸린 상태에서 부른다. 상태를 읽기만 한다. 신호기 자체는 rivalView.ts 가 그린다.
+// 비밀 작전 표시 (계획 12 의 4절) [잠정]: 숨은 요원, 자료를 빼는 구역, 중계 장치, 본부의 방, 요원 표식.
+// objectiveView.ts 가 카메라 변환이 걸린 상태에서 부른다. 상태를 읽기만 한다. 신호기 자체는 rivalView.ts 가 그린다. 장치 그림은 rivals/devices.ts.
 import { COVERT, COVERT_AGENT_NAME } from '../content/covertMissions';
 import { OBJECTIVE_COLORS } from '../content/visuals';
 import { activeRelay } from '../simulation/covert/defend';
 import { covertAgent, type Relay } from '../simulation/covert';
 import { ticksPerSecond, type RunState } from '../simulation/state';
+import { drawRoomFloor, drawStill, type RoomKind, type RoomState } from './rivals/stills';
 
 const GOAL = OBJECTIVE_COLORS.goal;
 const DONE = OBJECTIVE_COLORS.extract;
@@ -45,47 +46,29 @@ function zone(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
   ctx.stroke();
 }
 
-/** 중계 장치: 상자와 접시. 넘어가면 어둡다 */
+/** 중계 장치. 지금 지키는 것만 화면과 접시가 움직인다. 넘어가면 어둡게 식는다 */
 function drawRelay(ctx: CanvasRenderingContext2D, r: Relay, active: boolean, time: number): void {
   if (active) zone(ctx, r.x, r.y, COVERT.defend.radius, r.ticks > 0 ? DANGER : GOAL, r.ticks / r.need, time);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.fillRect(r.x - 22, r.y + 8, 44, 10);
-  ctx.fillStyle = r.lost ? '#33363c' : '#4b5a66';
-  ctx.fillRect(r.x - 20, r.y - 12, 40, 24);
-  ctx.strokeStyle = r.lost ? '#4a4f58' : AGENT;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(r.x, r.y - 26, 14, Math.PI * 0.15, Math.PI * 0.85);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(r.x, r.y - 12);
-  ctx.lineTo(r.x, r.y - 20);
-  ctx.stroke();
-  if (!r.lost && active && Math.floor(time * 3) % 2 === 0) {
-    ctx.fillStyle = AGENT;
-    ctx.fillRect(r.x - 3, r.y - 34, 6, 6);
-  }
+  drawStill(ctx, 'relay', r.x, r.y + 10, r.lost ? 2 : active ? 1 : 0, time, active ? 0.8 : 0);
 }
 
-/** 본부의 방: 기둥 네 개로 둘러싼 바닥 */
-function drawRoom(ctx: CanvasRenderingContext2D, x: number, y: number, name: string, state: 'locked' | 'open' | 'done', time: number): void {
+/** 본부의 방: 타일 바닥과 모서리 기둥, 위쪽 벽에 기댄 선반(기록실)이나 큰 수신기(수신실) */
+function drawRoom(ctx: CanvasRenderingContext2D, kind: RoomKind, x: number, y: number, name: string, state: RoomState, time: number): void {
   const r = 230;
   const color = state === 'done' ? DONE : state === 'open' ? GOAL : 'rgba(150, 160, 175, 0.5)';
-  ctx.fillStyle = 'rgba(20, 24, 32, 0.35)';
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  drawRoomFloor(ctx, kind, state, x, y, r);
+  const off = state === 'open' ? 0 : 1;
+  const top = y - r + 26;
+  if (kind === 'archive') for (let i = 0; i < 6; i++) drawStill(ctx, 'archive', x - 170 + i * 68, top, off, time + i * 0.4, off ? 0 : 0.5);
+  else drawStill(ctx, 'receiver', x, top + 6, off, time, off ? 0 : 0.4);
   ctx.setLineDash([16, 12]);
   ctx.lineDashOffset = state === 'open' ? -time * 20 : 0;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
   ctx.strokeStyle = color;
   ctx.strokeRect(x - r, y - r, r * 2, r * 2);
   ctx.setLineDash([]);
-  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-    ctx.fillStyle = '#3b3f48';
-    ctx.fillRect(x + sx * r - 14, y + sy * r - 26, 28, 40);
-    ctx.fillStyle = '#c98550';
-    ctx.fillRect(x + sx * r - 14, y + sy * r - 26, 28, 5);
-  }
-  text(ctx, name, x, y - r - 34, color);
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) drawStill(ctx, 'pillar', x + sx * r, y + sy * r + 8, off);
+  text(ctx, name, x, y - r - 40, color);
 }
 
 export function drawCovertUnder(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
@@ -102,8 +85,8 @@ export function drawCovertUnder(ctx: CanvasRenderingContext2D, state: RunState, 
     const now = activeRelay(o);
     for (const r of o.relays) drawRelay(ctx, r, r === now && !o.done && !o.failed, time);
   } else {
-    drawRoom(ctx, o.room.x, o.room.y, '기록실', o.stage === 0 ? 'locked' : o.stage <= 2 ? 'open' : 'done', time);
-    drawRoom(ctx, o.hall.x, o.hall.y, '수신실', o.stage < 3 ? 'locked' : o.stage < 5 ? 'open' : 'done', time);
+    drawRoom(ctx, 'archive', o.room.x, o.room.y, '기록실', o.stage === 0 ? 'locked' : o.stage <= 2 ? 'open' : 'done', time);
+    drawRoom(ctx, 'receiver', o.hall.x, o.hall.y, '수신실', o.stage < 3 ? 'locked' : o.stage < 5 ? 'open' : 'done', time);
   }
   // 요원 발밑 고리: 활동 중이거나 쓰러졌거나 업혀 있어도 어디 있는지 보인다
   const a = covertAgent(state, o);
@@ -117,21 +100,13 @@ export function drawCovertUnder(ctx: CanvasRenderingContext2D, state: RunState, 
   ctx.restore();
 }
 
-/** 숨은 요원: 상자 뒤에 웅크린 모습과 남은 시간 */
+/** 숨은 요원: 상자와 위장막 뒤에 웅크린 모습과 남은 시간 */
 function drawHideout(ctx: CanvasRenderingContext2D, x: number, y: number, left: number, time: number): void {
   const v = (time * 0.7) % 1;
-  circle(ctx, x, y, 16 + v * 60);
+  circle(ctx, x, y, 20 + v * 60);
   ctx.lineWidth = 2;
   ctx.strokeStyle = `rgba(143, 227, 255, ${0.6 * (1 - v)})`;
   ctx.stroke();
-  ctx.fillStyle = '#3a4450';
-  circle(ctx, x, y, 11);
-  ctx.fill();
-  ctx.fillStyle = AGENT;
-  circle(ctx, x, y - 8, 6);
-  ctx.fill();
-  ctx.fillStyle = '#5b5349';
-  ctx.fillRect(x - 26, y + 2, 34, 20);
-  ctx.fillRect(x + 4, y + 8, 22, 14);
-  text(ctx, `${COVERT_AGENT_NAME} · ${Math.ceil(left)}초 뒤 들킴`, x, y - 26, left < 20 ? DANGER : AGENT);
+  drawStill(ctx, 'hideout', x, y + 6, 0, time, 0.3);
+  text(ctx, `${COVERT_AGENT_NAME} · ${Math.ceil(left)}초 뒤 들킴`, x, y - 38, left < 20 ? DANGER : AGENT);
 }

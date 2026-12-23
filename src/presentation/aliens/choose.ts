@@ -24,6 +24,9 @@ export const mindAim = (e: Enemy): NonNullable<Enemy['mind']> | null => (e.mind?
 /** 숙주 부화·드론 자폭 직전의 깜빡임: 초당 3번 (빛 과민을 피해 더 빠르게 하지 않는다). 남은 시간으로 정하므로 터지는 순간은 늘 붉은 쪽이다 */
 const blinkStage = (left: number, blink: boolean): number => (blink && Math.floor(left * 6) % 2 ? 0 : 1);
 
+/** 응답회 사람과 신호기의 외형 (단계는 rivals/choose.ts 가 정한다) */
+export const rivalVariant = (e: Enemy, stage: number): AlienVariant => cached(e.role as LookId, stage, false, e.variant === 'elite', false);
+
 /** 외형 → 변형 표. 적마다 매 프레임 부르므로 문자열과 객체를 새로 만들지 않는다 */
 const cache = new Map<LookId, AlienVariant[]>();
 function cached(look: LookId, stage: number, leader: boolean, elite: boolean, nest: boolean, frozen = false): AlienVariant {
