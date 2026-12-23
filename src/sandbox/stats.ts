@@ -90,6 +90,8 @@ export interface GroundSummary {
   revives: number;
   /** 뱀서 전환 (켜지 않은 런은 없음): 도달한 분대 레벨과 고른 전술 이름·단계 */
   shift?: { level: number; tactics: { name: string; rank: number }[] };
+  /** 전장의 일반인 (결정 85): 빠져나간 사람과 쓰러진 사람. 켜지 않은 런은 없음 */
+  bystanders?: { escaped: number; lost: number };
   /** 응답회 시험 결과 (켜지 않은 런은 없음) */
   /** 기지 방어전: 장치별 남은 내구 % */
   devices?: { name: string; left: number }[];
@@ -171,6 +173,7 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
     revives: tally.revives,
     ...(state.objective.kind === 'defend' ? { devices: state.objective.devices.map((d) => ({ name: d.name, left: Math.ceil((d.hp / d.maxHp) * 100) })) } : {}),
     ...(state.objective.kind === 'covert' ? { covert: covertSummary(state, state.objective) } : {}),
+    ...(state.bystanders ? { bystanders: { escaped: state.bystanders.escaped, lost: state.bystanders.lost } } : {}),
     ...(state.rival ? { rival: rivalSummary(state.rival, sumRivalKills(state.killLog.killsByEnemy)) } : {}),
   };
 }

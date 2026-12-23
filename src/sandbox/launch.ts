@@ -170,6 +170,7 @@ export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
   const mods = sandboxCampaignMods(g.foundry);
   if (mods) launch.campaignMods = mods;
   if (g.hpCells) launch.hpCells = true; // 체력 칸 규칙 시험 (설계 17)
+  if (g.bystanders) launch.bystanders = true; // 전장의 일반인 (결정 85)
   // 실내전 시험 (결정 70): 맵을 밖에서 지어 넘긴다 (기지 방어전과 같은 길, RunLaunch.interior)
   if (defend) Object.assign(launch, sandboxArena(defend, g.seed)); // 기지 방어전은 자기 전장(interior)과 방어 배치(defense)를 쓴다
   else if (g.interior !== 'none') launch.interior = INTERIORS[g.interior](g.seed);

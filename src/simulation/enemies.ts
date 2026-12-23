@@ -3,6 +3,7 @@ import { enemySpeedMul } from './abilities';
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
 import { breachPoint, defendSpawnMul } from './defend';
+import { bystanderTarget } from './bystanders';
 import { vehicleTarget } from './escort';
 import { rivalActive, rivalCrowdMul, rivalSpawnPoint } from './rival/beacon';
 import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
@@ -208,7 +209,7 @@ export function moveEnemies(state: RunState, dt: number): void {
       e.y = pt.y;
       continue;
     }
-    const t = pathGoalOf(state, e) ?? (e.role === 'infector' ? infectorTarget(state, e) : e.breach ? breakerTarget(state, e) : enemyTarget(state, e)); // 번식체는 시민을, 돌파체는 고정한 대원을 먼저 노린다
+    const t = pathGoalOf(state, e) ?? bystanderTarget(state, e) ?? (e.role === 'infector' ? infectorTarget(state, e) : e.breach ? breakerTarget(state, e) : enemyTarget(state, e)); // 번식체는 시민을, 돌파체는 고정한 대원을 먼저 노린다
     const dx = t.x - e.x;
     const dy = t.y - e.y;
     const d = Math.hypot(dx, dy);

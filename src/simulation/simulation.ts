@@ -15,6 +15,7 @@ import { updateGenes } from './genes';
 import { updateLoot } from './loot';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
+import { updateBystanders } from './bystanders';
 import { applyCommands } from './commands';
 import { updateDropship } from './dropship';
 import { updateCells } from './healthCells';
@@ -84,6 +85,7 @@ export function step(state: RunState): void {
   rebuildHash(state);
   separateEnemies(state);
   rebuildHash(state);
+  updateBystanders(state, dt); // 전장의 일반인 (켠 런만, 결정 85)
   updateAbilities(state, dt);
   updateCells(state, dt); // 체력 칸 규칙 (켜진 런만)
   updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)

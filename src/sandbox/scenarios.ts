@@ -79,6 +79,8 @@ interface GroundSpec {
   interior?: SandboxConfig['ground']['interior'];
   /** 야외 전장 장소 (그림과 런이 같은 곳). 없으면 시드 */
   place?: SandboxConfig['ground']['place'];
+  /** 전장의 일반인 (결정 85) */
+  bystanders?: boolean;
   scene?: Partial<SandboxScene>;
 }
 
@@ -102,6 +104,7 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       rivalBeacons: s.rivalBeacons ?? d.rivalBeacons,
       interior: s.interior ?? 'none',
       place: s.place ?? 'auto',
+      bystanders: s.bystanders ?? false,
       scene: { ...defaultScene(), ...s.scene },
     }),
   });
@@ -329,6 +332,15 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     line: '흩어진 잔해를 모아 후송기 도착을 기다린다.',
     watch: ['잔해 방향 안내', '모으는 동안의 적 압박', '후송기 도착 시각'],
     apply: (c) => ground(c, 'mission-recover', { place: 'industrial', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),
+  },
+  {
+    id: 'bystander-street',
+    lab: 'ground',
+    group: 'missions',
+    name: '일반인이 있는 거리',
+    line: '도심에서 사람들이 외계인에게 쫓겨 달아난다. 구해도 보상이 없고 잃어도 불이익이 없다.',
+    watch: ['달리고, 웅크리고, 넘어지는 사람이 구별되는지', '곁에 가면 용기를 얻어 빠져나가는지', '전장이 살아 있는 느낌인지, 싸움에 방해가 되는지'],
+    apply: (c) => ground(c, 'bystander-street', { place: 'downtown', bystanders: true, squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 3, scene: { startSec: 20, enemies: [g('chaser', 14), g('runner', 6)] } }),
   },
   {
     id: 'mission-raid',

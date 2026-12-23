@@ -32,6 +32,7 @@ import { shiftBalance } from './shiftHorde';
 import type { TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import type { CellEvent, SoldierCells } from './healthCells';
+import { createBystanders, type BystanderRun } from './bystanders';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -743,6 +744,8 @@ export interface RunState {
   shift?: ShiftRun;
   /** 기갑병의 기뢰·수리 안개·앞 방향 (mech.ts). 기갑병이 출격한 작전에만 있다 */
   mechFx?: MechFx;
+  /** 전장의 일반인 (RunLaunch.bystanders 를 켠 런에만, bystanders.ts 결정 85) */
+  bystanders?: BystanderRun;
   /** 응답회 진행 상태 (sandbox.rivalCrowd 가 있을 때만 생긴다) */
   rival?: RivalRun;
   stats: {
@@ -859,5 +862,7 @@ export function createRunState(
   if (psi) state.psi = psi;
   if (shiftOn) state.shift = createShift(run, balance, seed);
   syncAnchor(state);
+  const bystanders = createBystanders(state);
+  if (bystanders) state.bystanders = bystanders;
   return state;
 }

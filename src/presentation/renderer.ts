@@ -36,6 +36,7 @@ import { TerrainGround } from './terrain/ground';
 import { drawDoors, drawPlainWalls } from './interiorView';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
 import { drawCrowdRoles } from './crowdRolesView';
+import { drawBystanders } from './bystanderView';
 import { CombatFx, drawHurtEdge } from './fx/combatFx';
 import { warmUpShader } from './shaderWarmup';
 
@@ -417,6 +418,7 @@ export class Renderer {
       this.drawTelegraph(state, at);
       drawBreakerGround(ctx, state, at, inView); // 돌파체의 돌진 예고와 노리는 대원 표시 (aliens/breakerView.ts)
       drawRivalGround(ctx, state, at, inView); // 신호기의 신호 고리와 꺼진 신호기
+      drawBystanders(ctx, state, inView); // 전장의 일반인 (bystanderView.ts, 결정 85)
       this.drawEnemies(state, at);
       drawRivals(ctx, state, at, inView); // 응답회의 덧그림: 회복선, 방패가 막는 쪽, 체력, 연막 (rivalView.ts). 몸은 drawEnemies 가 그린다
       drawEnemyStatusFx(ctx, state, at, inView); // 감속·부식·표적 지정

@@ -147,6 +147,8 @@ export interface SandboxGroundConfig {
   survivorShift: boolean;
   /** 체력 칸 규칙 시험 (설계 17). 다른 설정과 따로 켠다 */
   hpCells: boolean;
+  /** 전장의 일반인 (결정 85). 사람이 있을 만한 야외 장소에서만 나온다 (content/bystanders.ts) */
+  bystanders: boolean;
   seed: number;
 }
 
@@ -345,6 +347,7 @@ export function defaultConfig(): SandboxConfig {
       place: 'auto',
       survivorShift: false,
       hpCells: false,
+      bystanders: false,
       seed: 1,
     },
     air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, scene: defaultAirScene(), seed: 1 },
@@ -428,6 +431,7 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     place: oneOf(o.place, SANDBOX_PLACES, d.place),
     survivorShift: o.survivorShift === true,
     hpCells: o.hpCells === true,
+    bystanders: o.bystanders === true,
     seed: normalizeSeed(o.seed, d.seed),
   };
 }
