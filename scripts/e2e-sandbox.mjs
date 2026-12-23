@@ -93,10 +93,37 @@ await page.locator('[data-field="tb-invincible"]').click();
 await page.locator('[data-speed="4"]').click();
 st = await ev(() => ({ inv: window.__sl.app.state.sandbox.invincible, scale: window.__sl.app.sandboxRun.timeScale() }));
 check('도구 막대: 무적·4배속', st.inv === true && st.scale === 4, JSON.stringify(st));
-const t0 = await ev(() => window.__sl.app.state.time);
-await wait(1000);
-const t1 = await ev(() => window.__sl.app.state.time);
-check('4배속: 실제 1초에 시뮬레이션 3초 이상', t1 - t0 > 2.6, `${(t1 - t0).toFixed(2)}초`);
+// 고정 1초를 재면 컴퓨터가 느릴 때 프레임당 스텝 한도에 걸려 덜 나간다(CI 2.30초). 프레임을 하나씩 따라가며
+// '그 프레임에 나가야 할 스텝 수'(실제 간격 × 4, 게임 루프의 한도까지)와 실제로 나간 스텝 수를 맞춰 본다
+const speed4 = await ev(
+  () =>
+    new Promise((resolve) => {
+      const st = window.__sl.app.state;
+      const dt = st.balance.run.fixedDt;
+      const MAX_STEPS = 5; // app.ts 의 프레임당 스텝 한도
+      let last = null;
+      let tick = st.tick;
+      let real = 0;
+      let frames = 0;
+      let expected = 0;
+      let actual = 0;
+      const frame = (now) => {
+        if (last !== null) {
+          const gap = (now - last) / 1000;
+          real += gap;
+          frames++;
+          expected += Math.min((Math.min(gap, 0.1) * 4) / dt, MAX_STEPS);
+          actual += st.tick - tick;
+        }
+        last = now;
+        tick = st.tick;
+        if (frames < 60) requestAnimationFrame(frame);
+        else resolve({ frames, real: +real.toFixed(2), expected: Math.round(expected), actual, ratio: +(actual / expected).toFixed(3) });
+      };
+      requestAnimationFrame(frame);
+    }),
+);
+check('4배속: 프레임마다 실제 시간의 4배만큼 진행 (한도까지, 오차 10%)', speed4.ratio > 0.9 && speed4.ratio < 1.1, JSON.stringify(speed4));
 await page.locator('[data-speed="1"]').click();
 await page.locator('[data-field="tb-spawnPaused"]').click();
 // 총수는 분대가 기존 적을 잡으면 줄어들므로, 생성 전에 없던 정예(id 기준)와 보스 등장으로 확인한다

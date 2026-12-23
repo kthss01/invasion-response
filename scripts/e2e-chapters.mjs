@@ -58,22 +58,25 @@ check('무전 배너 표시', await page.locator('.op-radio:not(.hidden)').isVis
 check('기본 배너·화면과 겹치지 않음', (await page.locator('.banner:not(.hidden)').count()) === 0 && (await page.locator('.screen:not(.hidden)').count()) === 0);
 check('보스 없는 작전의 타이머 문구', /제한 시간/.test(await page.locator('.timer .sub').textContent()));
 
-// 원거리 개체 등장 구간까지 진행 후 적 탄·조준 확인
+// 원거리 개체 등장 구간까지 진행하며 조준·발사를 모두 센다.
+// 마지막 몇 초만 보면 막 나온 사수가 아직 사거리(420) 밖이라 0발일 수 있다(시드 200개 중 5개). 처음부터 세면 모든 시드에서 18발 이상이다
 const ranged = await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;
-  window.__sl.tank();
-  sl.fastForwardAuto(120);
-  // 마지막 10초 동안 한 틱이라도 날아가는 적 탄이 있었는지 본다 (한 순간만 보면 분대 화력에 따라 우연히 0일 수 있다)
-  let maxShots = 0;
-  for (let i = 0; i < 600; i++) {
+  sl.tank();
+  const aimed = new Set();
+  const shots = new Set();
+  let firstShot = null;
+  for (let i = 0; i < 130 * 60 && st.phase !== 'ended'; i++) {
     sl.fastForwardAuto(1 / 60);
-    maxShots = Math.max(maxShots, st.enemyShots.length);
+    for (const e of st.enemies) if (e.ranged?.mode === 'aim') aimed.add(e.id);
+    for (const shot of st.enemyShots) shots.add(shot);
+    if (firstShot === null && shots.size > 0) firstShot = Math.round(st.time * 10) / 10;
   }
-  return { ranged: st.enemies.filter((e) => e.ranged).length, shots: maxShots + st.stats.enemyShotsSkipped };
+  return { time: Math.round(st.time), aimed: aimed.size, shots: shots.size, firstShot };
 });
 await page.waitForTimeout(300);
-check('원거리 사격 개체·적 탄', ranged.ranged > 0 && ranged.shots > 0, JSON.stringify(ranged));
+check('원거리 사격 개체가 조준 후 적 탄을 쏜다 (130초 동안 10발 이상)', ranged.aimed > 0 && ranged.shots >= 10, JSON.stringify(ranged));
 await shot('3-recover');
 
 // 잔해 회수 → 후송

@@ -39,10 +39,6 @@ function objectiveSummary(s: RunState) {
       return { kind: o.kind, collected: o.collected, total: o.debris.length, extractionOpen: o.extractionOpen, extracted: o.extracted };
     case 'capture':
       return { kind: o.kind, spawned: o.target !== null, targetHp: o.target?.hp ?? null, suppressed: o.suppressed, holdTicks: o.holdTicks, holdTicksRequired: o.holdTicksRequired, captured: o.captured };
-    case 'rescue':
-      return { kind: o.kind, civilians: o.civilians.length, alive: o.civilians.filter((c) => c.state !== 'dead').length, following: o.following, achieved: o.achieved, failed: o.failed };
-    case 'destroy':
-      return { kind: o.kind, structures: o.sites.length, destroyed: o.destroyed };
   }
 }
 
