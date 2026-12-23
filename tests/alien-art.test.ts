@@ -1,5 +1,6 @@
 // 외계인 그림(결정 57·58): 뼈대 → 픽셀 굽기, 종류별 실루엣 구별, 동작·단계 차이, 외형·자세 고르기
 import { describe, expect, it } from 'vitest';
+import { Renderer } from '../src/presentation/renderer';
 import { BALANCE } from '../src/content/balance';
 import { bakeCell, variant, type AlienVariant, type LookId } from '../src/presentation/aliens/bake';
 import type { Pose } from '../src/presentation/aliens/body';
@@ -172,6 +173,14 @@ describe('외형·자세 고르기', () => {
     const aim = c({ phase: 'aim', timer: 1, target: 2, hpAtAim: 10 });
     expect(chooseVariant(aim, 'mixed').key).toBe('controller#1');
     expect(chooseColumn(aim, 'controller', 0, 300, true, 1)).toBe(LOOKS.controller.frames + 1);
+  });
+
+  it('정신 교란에 버틴 이벤트만 "저항!" 외침으로 이어진다 (renderer 연결)', () => {
+    const shouted: number[] = [];
+    const host = { fx: { handle: () => {} }, aliens: { mind: { noteResist: (i: number) => shouted.push(i) } } };
+    const struck = (target: number, resisted: boolean) => ({ type: 'mindStruck', id: 1, target, duration: 2, resisted }) as const;
+    Renderer.prototype.handleEvents.call(host as unknown as Renderer, [struck(2, true), struck(1, false)]);
+    expect(shouted).toEqual([2]);
   });
 
   it('시민을 붙잡은 번식체는 대원과 멀어도 갈고리를 벌렸다 죈다', () => {
