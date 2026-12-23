@@ -12,7 +12,9 @@ if (!canvas.getContext('2d')) {
 // 예전 타이틀·작전 선택 흐름은 런 규칙 검증 스크립트용으로 E2E 빌드의 기본(?campaign 이면 캠페인 흐름), 개발 서버의 ?legacy 에서만 쓴다.
 const flowParams = new URLSearchParams(location.search);
 const legacy = (import.meta.env.MODE === 'e2e' && !flowParams.has('campaign')) || (import.meta.env.DEV && flowParams.has('legacy'));
-const app = new App(canvas, uiRoot, { legacy });
+// E2E 빌드의 다른 검사들은 새 캠페인이 바로 기지로 간다고 본다. 프롤로그는 ?prologue 를 붙인 검사(e2e-prologue)에서만 켠다.
+const prologue = import.meta.env.MODE !== 'e2e' || flowParams.has('prologue');
+const app = new App(canvas, uiRoot, { legacy, prologue });
 audio.install(document.body); // 첫 입력 잠금 해제·UI 클릭음·M 음소거·소리 설정 버튼
 
 // 개발 서버와 E2E 전용 빌드(--mode e2e)에서만 검증 훅을 노출한다. 배포 빌드에는 포함되지 않는다.

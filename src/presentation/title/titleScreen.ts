@@ -18,6 +18,8 @@ export interface TitleActions {
   changeSettings(settings: TitleSettings): void;
   /** 테스트 모드 (결정 40). 없으면 메뉴 항목을 눌러도 아무 일도 없다 */
   openSandbox?(): void;
+  /** 프롤로그 다시 보기 (결정 69) */
+  openPrologue?(): void;
 }
 
 export class TitleScreen {
@@ -116,6 +118,7 @@ export class TitleScreen {
           else if (this.vm.save) this.setPanel('confirmNew');
           else this.actions.newCampaign();
         } else if (id === 'sandbox') this.actions.openSandbox?.();
+        else if (id === 'prologue') this.actions.openPrologue?.();
         else if (id === 'settings') this.setPanel('settings');
         else if (id === 'credits') this.setPanel('credits');
       },

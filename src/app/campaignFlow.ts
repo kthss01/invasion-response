@@ -40,6 +40,7 @@ import { buildMissionReport } from '../simulation/report';
 import type { RunState } from '../simulation/state';
 import type { MissionOffer, RunLaunch } from '../squad/contract';
 import type { AirRunHandle } from '../presentation/air/airMode';
+import type { PrologueScreen } from '../presentation/prologue/prologueScreen';
 import { InterceptPicker } from './interceptPicker';
 import { HangarOverlay } from '../presentation/air/hangar';
 import {
@@ -58,7 +59,7 @@ import {
 } from './commandAdapter';
 
 /** 캠페인 흐름의 화면 */
-export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'ending' | 'air';
+export type CampaignScreen = 'title' | 'prologue' | 'base' | 'command' | 'debrief' | 'defeat' | 'ending' | 'air';
 
 /** app.ts 가 제공하는 것 */
 export interface CampaignFlowHost {
@@ -70,6 +71,8 @@ export interface CampaignFlowHost {
   onScreen(screen: CampaignScreen): void;
   /** 타이틀의 "테스트 모드" (결정 40, 캠페인 저장과 분리된 별도 흐름) */
   openSandbox(): void;
+  /** 새 캠페인을 시작할 때 프롤로그를 보일지 (결정 69). 타이틀의 "프롤로그 보기"는 이 값과 상관없이 된다 */
+  readonly prologueOnStart: boolean;
 }
 
 /** 캠페인 "조우함" 기록에 이번 런의 첫 조우를 더한다 (03 4.2). 새것이 없으면 그대로 */
@@ -109,6 +112,10 @@ export class CampaignFlow {
   private debrief: DebriefScreen | null = null;
   private defeat: DefeatScreen | null = null;
   private ending: EndingScreen | null = null;
+  /** 프롤로그 화면 (검증 훅이 읽는다). 처음 볼 때 불러온다 */
+  prologue: PrologueScreen | null = null;
+  /** 화면을 숨길 때마다 바뀐다. 프롤로그를 불러오는 사이 다른 화면으로 갔는지 확인한다 */
+  private hides = 0;
   private settings: TitleSettings = settingsFromAudio(DEFAULT_SETTINGS);
   private offAudio: (() => void) | null = null;
   /** 진행 중인 공중전 (검증 훅이 읽는다) */
@@ -141,6 +148,8 @@ export class CampaignFlow {
 
   /** 캠페인 화면을 모두 숨긴다 (런으로 갈 때) */
   hideAll(): void {
+    this.hides++;
+    this.prologue?.hide();
     this.picker?.close();
     this.title?.hide();
     this.base?.hide();
@@ -166,6 +175,7 @@ export class CampaignFlow {
       newCampaign: (choice) => this.startNew(undefined, choice),
       continueCampaign: () => this.continueSaved(),
       openSandbox: () => this.app.openSandbox(),
+      openPrologue: () => void this.showPrologue('타이틀로', () => this.showTitle()),
       changeSettings: (s) => {
         this.settings = s;
         applyAudioSettings(s);
@@ -180,6 +190,7 @@ export class CampaignFlow {
       settings: this.settings,
       credits: MOCK_CREDITS,
       setup: campaignSetupView(),
+      prologue: true,
     });
     this.title.show(vm());
     // 구석 소리 버튼·M 키로 음량이 바뀌면 설정 표시를 맞춘다 (저장은 사운드 엔진 한 곳)
@@ -196,8 +207,26 @@ export class CampaignFlow {
     // 시작 설정 화면(결정 49)에서 고른 본부 지역·난이도. 없으면 기본(동아시아·보통)
     this.campaign = newCampaign(seed, choice ? { hqRegion: choice.hqRegion, difficulty: choice.difficulty } : {});
     this.clock = createCommandClock();
-    this.persist();
-    this.toBase('hub', ['새 캠페인을 시작했습니다. 지구 상황판에서 시간을 흘리거나 작전실에서 출격하세요.']);
+    this.persist(); // 프롤로그보다 먼저 저장한다: 보다가 닫아도 이어하기로 기지부터 시작한다
+    const begin = (): void => this.toBase('hub', ['새 캠페인을 시작했습니다. 지구 상황판에서 시간을 흘리거나 작전실에서 출격하세요.']);
+    if (this.app.prologueOnStart) void this.showPrologue('본부로', begin);
+    else begin();
+  }
+
+  /** 프롤로그 (결정 69). 불러오지 못하면(배포가 바뀐 직후·연결 끊김) 건너뛰고 바로 then 으로 간다 */
+  async showPrologue(doneLabel: string, then: () => void): Promise<void> {
+    const ticket = this.hides;
+    try {
+      const { PrologueScreen } = await import('../presentation/prologue/prologueScreen');
+      if (ticket !== this.hides) return; // 불러오는 사이 다른 화면으로 갔다
+      this.enter('prologue');
+      this.prologue ??= new PrologueScreen(this.host);
+      this.prologue.play({ doneLabel, onDone: then });
+    } catch (e) {
+      console.warn(`[prologue] 프롤로그를 보이지 못해 건너뜁니다: ${e instanceof Error ? e.message : String(e)}`);
+      this.prologue?.hide();
+      if (this.screen === 'prologue' || ticket === this.hides) then();
+    }
   }
 
   continueSaved(): void {

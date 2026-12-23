@@ -37,15 +37,17 @@ export interface FrameMetrics {
 
 /**
  * 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다.
- * - 캠페인 흐름(기본): title(새 타이틀) → base(기지) ↔ command(지구 상황판) → run → debrief → base, command → air(요격) → command
+ * - 캠페인 흐름(기본): title(새 타이틀) → prologue(새 캠페인만) → base(기지) ↔ command(지구 상황판) → run → debrief → base, command → air(요격) → command
  * - 예전 흐름(개발·E2E 빌드의 ?legacy): title(예전 타이틀) → select·briefing(작전 선택) 또는 바로 run → result
  * - 테스트 모드(결정 40): title → sandbox(설정) → run(테스트 런) → sandbox(결과). 캠페인 저장·메타와 분리
  */
-export type AppMode = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'ending' | 'air' | 'sandbox' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
+export type AppMode = 'title' | 'prologue' | 'base' | 'command' | 'debrief' | 'defeat' | 'ending' | 'air' | 'sandbox' | 'select' | 'briefing' | 'run' | 'paused' | 'result';
 
 export interface AppOptions {
   /** 예전 타이틀·작전 선택 흐름 (개발·E2E 빌드의 ?legacy 에서만 켠다. 런 규칙 검증 스크립트용) */
   legacy?: boolean;
+  /** 새 캠페인을 시작할 때 프롤로그를 보인다 (결정 69). 기본 켜짐 */
+  prologue?: boolean;
 }
 
 const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
@@ -132,6 +134,7 @@ export class App {
       startCampaignRun: (launch, known, storyChapter) => this.startCampaignRun(launch, launch.mission.seed, known, storyChapter),
       runSights: () => [...this.runSights],
       openSandbox: () => this.sandbox.open(),
+      prologueOnStart: options.prologue ?? true,
       onScreen: (screen) => {
         this.sandboxRun = null;
         this.sandbox.hide();
@@ -418,6 +421,7 @@ export class App {
   private handleKey(code: string, e?: KeyboardEvent): boolean {
     const isPauseKey = code === 'Escape' || code === 'KeyP';
     switch (this.mode) {
+      case 'prologue':
       case 'base':
       case 'command':
       case 'debrief':

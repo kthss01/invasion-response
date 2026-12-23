@@ -1,0 +1,165 @@
+/* ---------- 프롤로그 (결정 69) ----------
+   위 = 가로로 긴 그림(64:27), 아래 = 글과 조작. 1366×768 에서 그림 576px + 글 192px 이 꼭 맞는다 */
+.prologue-screen {
+  --pro-caption: 192px;
+  z-index: 8;
+  flex-direction: column;
+  background: #04060a;
+  cursor: pointer;
+}
+
+.pro-stage {
+  position: relative;
+  flex: none;
+  width: min(100vw, calc((100vh - var(--pro-caption)) * 64 / 27));
+  aspect-ratio: 64 / 27;
+  overflow: hidden;
+  background: #000;
+}
+
+.pro-view,
+.pro-prev,
+.pro-veil {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 겹침·가림막은 전환하는 동안에만 보인다 (Web Animations 가 opacity 를 올렸다 내린다) */
+.pro-prev,
+.pro-veil {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 그림 아래 가장자리를 글 쪽으로 자연스럽게 가라앉힌다 */
+.pro-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(4, 6, 10, 0.35), transparent 10%, transparent 86%, #04060a);
+  pointer-events: none;
+}
+
+.pro-caption {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  width: min(1100px, calc(100vw - 2 * var(--sp-5)));
+  min-height: 0;
+  padding: var(--sp-3) 0 var(--sp-4);
+}
+
+.pro-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1;
+  gap: 4px;
+  text-align: center;
+}
+
+.pro-text p {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: clamp(18px, 1.55vw, 27px);
+  line-height: 1.5;
+  word-break: keep-all;
+  text-wrap: balance;
+  animation: pro-line 0.7s ease-out both;
+  animation-delay: calc(0.35s + var(--i) * 0.55s);
+}
+
+@keyframes pro-line {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.prologue-screen.still .pro-text p {
+  animation: none;
+}
+
+.pro-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.pro-pips {
+  display: flex;
+  gap: 6px;
+}
+
+.pro-pips i {
+  width: 18px;
+  height: 4px;
+  background: var(--edge-2);
+}
+
+.pro-pips i.seen {
+  background: var(--ink-3);
+}
+
+.pro-pips i.on {
+  background: var(--c-action);
+}
+
+.pro-keys {
+  margin-right: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.pro-skip {
+  position: relative;
+  overflow: hidden;
+}
+
+.pro-skip > span:not(.pro-skip-fill),
+.pro-skip > kbd {
+  position: relative;
+}
+
+.pro-skip kbd {
+  margin-left: var(--sp-2);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-small);
+}
+
+/* Esc 를 누르고 있는 동안 버튼이 차오른다 */
+.pro-skip-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-3);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.15s ease-out;
+}
+
+.prologue-screen.holding .pro-skip-fill {
+  transform: scaleX(1);
+  transition: transform var(--pro-hold) linear;
+}
+
+.pro-next {
+  min-width: 120px;
+}
+
+@media (max-width: 1200px) {
+  /* 오른쪽 아래 소리 버튼 자리를 비운다 */
+  .pro-caption {
+    width: calc(100vw - 2 * var(--dock-right));
+  }
+}
+
+@media (max-width: 760px) {
+  .pro-keys {
+    display: none;
+  }
+}

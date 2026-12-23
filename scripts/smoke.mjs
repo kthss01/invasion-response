@@ -46,6 +46,11 @@ await page.getByRole('button', { name: /새 캠페인/ }).click();
 await page.waitForTimeout(200);
 // 새 캠페인 시작 설정 (결정 49): 기본값으로 작전 개시 (설정 화면이 없는 배포본에서도 돈다)
 if ((await page.locator('.setup-start').count()) > 0) await page.locator('.setup-start').click();
+// 프롤로그 (결정 69): 배포 빌드에서 실제로 나오는지 보고 버튼으로 건너뛴다
+await page.waitForSelector('.prologue-screen:not(.hidden)', { timeout: 15000 }).catch(() => {});
+check('새 캠페인 → 프롤로그', (await page.locator('.prologue-screen:not(.hidden) .pro-text p').count()) > 0);
+await shot('prologue');
+await page.locator('.pro-skip').click();
 await page.waitForTimeout(300);
 check('새 캠페인 → 기지 지휘실', await page.getByRole('heading', { name: /지휘실/ }).isVisible());
 check('디버그 승리 조작 미노출', (await page.locator('button', { hasText: /디버그|강제 승리|즉시 승리/ }).count()) === 0);

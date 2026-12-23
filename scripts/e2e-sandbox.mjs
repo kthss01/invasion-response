@@ -42,7 +42,7 @@ check('캠페인 저장 생성', typeof before[SAVE_KEY] === 'string' && before[
 
 // ---------- 1. 타이틀 메뉴 ----------
 const menu = await page.locator('.title-screen:not(.hidden) .menu-btn').evaluateAll((bs) => bs.map((b) => b.dataset.menu));
-check('타이틀: 테스트 모드 항목', JSON.stringify(menu) === '["continue","new","sandbox","settings","credits"]', JSON.stringify(menu));
+check('타이틀: 테스트 모드 항목', JSON.stringify(menu) === '["continue","new","prologue","sandbox","settings","credits"]', JSON.stringify(menu));
 const sbBtn = page.locator('[data-menu="sandbox"]');
 check('테스트 모드 항목이 캠페인과 구분 표시', (await sbBtn.getAttribute('class')).includes('separate') && /반영되지 않음/.test(await sbBtn.textContent()));
 await shot('0-title');

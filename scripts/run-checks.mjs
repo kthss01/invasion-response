@@ -22,6 +22,7 @@ export const CHECKS = {
   base: { file: 'e2e-base.mjs', build: 'e2e', group: 'screens' },
   basebuild: { file: 'e2e-basebuild.mjs', build: 'e2e', group: 'screens' },
   command: { file: 'e2e-command.mjs', build: 'e2e', group: 'screens' },
+  prologue: { file: 'e2e-prologue.mjs', build: 'e2e', group: 'screens' },
   portraits: { file: 'e2e-portraits.mjs', build: 'e2e', group: 'screens' },
   skilltree: { file: 'e2e-skilltree.mjs', build: 'e2e', group: 'screens' },
   'soldier-art': { file: 'e2e-soldier-art.mjs', build: 'e2e', group: 'screens' },

@@ -48,9 +48,11 @@ export interface TitleViewModel {
   credits: CreditSection[];
   /** 새 캠페인 시작 설정 (결정 49). 있으면 "새 캠페인"이 시작 권역·난이도 화면을 연다 */
   setup?: CampaignSetupView;
+  /** 프롤로그를 다시 볼 수 있는가 (결정 69). 있으면 메뉴에 "프롤로그 보기"가 나온다 */
+  prologue?: boolean;
 }
 
-export type TitleMenuId = 'new' | 'continue' | 'sandbox' | 'settings' | 'credits';
+export type TitleMenuId = 'new' | 'continue' | 'prologue' | 'sandbox' | 'settings' | 'credits';
 export type TitlePanel = 'menu' | 'settings' | 'credits' | 'confirmNew' | 'setup';
 
 export interface TitleUiState {
@@ -74,6 +76,7 @@ export function titleMenu(vm: TitleViewModel): TitleMenuItem[] {
   const items: TitleMenuItem[] = [];
   if (vm.save) items.push({ id: 'continue', label: '이어하기', desc: `${vm.save.when} 기록에서 계속`, primary: true });
   items.push({ id: 'new', label: '새 캠페인', desc: '본부 권역을 고르고 침공 대응을 시작', primary: !vm.save });
+  if (vm.prologue) items.push({ id: 'prologue', label: '프롤로그 보기', desc: '침공이 시작된 밤' });
   // 테스트 모드 (결정 40): 캠페인과 분리된 시험장. 결과는 캠페인에 반영되지 않는다
   items.push({ id: 'sandbox', label: '테스트 모드', desc: '결과는 캠페인에 반영되지 않음', separate: true });
   items.push({ id: 'settings', label: '설정', desc: '소리·화면 효과' });

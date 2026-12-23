@@ -250,7 +250,7 @@ export class GameAudio {
   private updateAmbience(runSite: string | null | undefined): void {
     const mode = this.mode;
     let site: SiteId | null = null;
-    if (/paused|result|air|title|defeat|sandbox/i.test(mode)) site = null;
+    if (/paused|result|air|title|prologue|defeat|sandbox/i.test(mode)) site = null;
     else if (sceneMusic(mode) === 'run') site = siteOf(runSite ?? this.site) ?? 'city';
     else if (/command/i.test(mode)) site = 'command';
     else if (mode) site = 'base';
