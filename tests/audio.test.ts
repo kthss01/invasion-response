@@ -665,6 +665,8 @@ const AIR_EVENTS: AirEvent[] = [
   { type: 'bossPhase', phase: 1 },
   { type: 'bossEscaping' },
   { type: 'bossDestroyed', x: 0, y: 0 },
+  { type: 'bossCrashed', x: 0, y: 0, radius: 300 },
+  { type: 'crashSkipped' },
   { type: 'explosion', x: 0, y: 0, radius: 10, source: 'shell' },
   { type: 'mineArmed', x: 0, y: 0 },
   { type: 'moduleUsed', module: 'chaff' },
@@ -691,8 +693,10 @@ describe('요격 공중전 소리', () => {
     for (const ev of AIR_EVENTS) {
       expect(AIR_HANDLED_EVENTS, ev.type).toContain(ev.type);
       const out = new AirAudioDirector().update(airView({ events: [ev] }));
-      expect(out.sounds.length, ev.type).toBe(1);
-      expect(isSoundId(out.sounds[0].id)).toBe(true);
+      // 모선 격추는 격추음 + 추락음 2개, 추락 건너뛰기는 소리 없이 추락음만 끊는다 (결정 48)
+      expect(out.sounds.length + (out.stops?.length ?? 0), ev.type).toBeGreaterThan(0);
+      expect(out.sounds.length, ev.type).toBeLessThanOrEqual(2);
+      for (const s of out.sounds) expect(isSoundId(s.id), ev.type).toBe(true);
     }
   });
 

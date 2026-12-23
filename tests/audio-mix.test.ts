@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
 import { ABILITY_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type AudioEventLike, type RunView } from '../src/audio/eventMap';
-import { AirAudioDirector, type AirView } from '../src/audio/airMap';
+import { AirAudioDirector, FALL_KEY, type AirView } from '../src/audio/airMap';
 import { MusicPlayer, TRACKS, cycleBars, gateOn, type TrackId } from '../src/audio/music';
 import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
 import { GameAudio } from '../src/audio/index';
@@ -404,5 +404,46 @@ describe('공중전 무장·편대 소리 (결정 56)', () => {
   it('적 미사일 경보·편대장 인계는 경보 경로', () => {
     expect((SOUNDS.enemy_missile_warn as SoundDef).alert).toBe(true);
     expect((SOUNDS.lead_changed as SoundDef).alert).toBe(true);
+  });
+});
+
+describe('모선 추락 소리 (결정 48)', () => {
+  const frame = (d: AirAudioDirector, time: number, events: AudioEventLike[]) =>
+    d.update({ phase: 'playing', time, events, craft: [{ x: 0, y: 0 }], stage: 'final' } as AirView);
+
+  it('격추 → 격추음 + 추락음(key), 지면 충돌에 추락음을 끊고 충돌음, 건너뛰기는 추락음만 끊는다', () => {
+    const d = new AirAudioDirector();
+    const a = frame(d, 10, [{ type: 'bossDestroyed', x: 0, y: 0 }]);
+    expect(a.sounds.map((s) => s.id)).toEqual(['boss_death', 'mothership_fall']);
+    expect(a.sounds[1].key).toBe(FALL_KEY);
+    const skip = frame(d, 11, [{ type: 'crashSkipped' }]);
+    expect(skip.sounds).toEqual([]);
+    expect(skip.stops).toContain(FALL_KEY);
+    const hit = frame(d, 11.02, [{ type: 'bossCrashed', x: 0, y: 0, radius: 300 }]);
+    expect(hit.sounds.map((s) => s.id)).toEqual(['mothership_impact']);
+    expect(hit.stops).toContain(FALL_KEY);
+  });
+
+  it('추락 중 남은 비행체 폭발 수십 개는 솎아서 작게 낸다', () => {
+    const d = new AirAudioDirector();
+    frame(d, 0, [{ type: 'bossDestroyed', x: 0, y: 0 }]);
+    let n = 0;
+    // 2.7초 동안 40개가 흩어짐, 프레임 60Hz
+    for (let f = 1; f <= 162; f++) {
+      const evs = f % 4 === 0 ? [{ type: 'escortKilled', x: 0, y: 0 }] : [];
+      const out = frame(d, f / 60, evs);
+      for (const s of out.sounds) {
+        expect(s.gain).toBeLessThan(1);
+        n++;
+      }
+    }
+    expect(n).toBeLessThanOrEqual(Math.ceil(2.7 / 0.12) + 1);
+    expect(n).toBeGreaterThan(5);
+    // 추락이 끝난 뒤에는 원래대로
+    expect(frame(d, 20, [{ type: 'escortKilled', x: 0, y: 0 }]).sounds[0].gain).toBeUndefined();
+  });
+
+  it('지면 충돌은 음악을 크게 누른다', () => {
+    expect((SOUNDS.mothership_impact as SoundDef).duck).toBe(1);
   });
 });

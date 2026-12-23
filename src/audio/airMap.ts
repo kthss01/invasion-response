@@ -48,7 +48,6 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   bossShieldDown: 'shield_break',
   bossPhase: 'elite_summon',
   bossEscaping: 'swarm_warning',
-  bossDestroyed: 'boss_death',
   roll: 'air_roll',
   hangarOpen: 'hangar_open',
   turretFire: 'turret_fire',
@@ -68,6 +67,13 @@ const AIR_SIMPLE: Record<string, SoundId> = {
 const LEAD_ONLY = new Set(['hullWarning', 'enemyMissileWarn', 'craftHit', 'roll']);
 /** 미사일 종류별 발사음 높낮이 (소형은 높고 대형은 낮다) */
 const MISSILE_RATE: Record<string, number> = { 'air-missile-multi': 1.35, 'air-missile': 1, 'air-missile-heavy': 0.7 };
+/** 모선 추락음 key: 지면 충돌·건너뛰기에서 끊는다 */
+export const FALL_KEY = 'air:mothershipFall';
+/** 모선 추락 중(격추 뒤 이 시간 [잠정, 공중전 3.8초])에는 남은 비행체 폭발을 솎는다 */
+const CRASH_WINDOW = 4;
+/** 추락 중 비행체 폭발 최소 간격(초)·음량 */
+const CRASH_KILL_GAP = 0.12;
+const CRASH_KILL_GAIN = 0.6;
 /** 동료 기체의 일은 이만큼 작게 (편대장 자신의 일과 구별) */
 const WING_GAIN = 0.55;
 /** 편대 명령 → wing_order 변형 (명령마다 확인음이 다르다) */
@@ -82,6 +88,9 @@ export const AIR_HANDLED_EVENTS: readonly string[] = [
   'flare',
   'wingOrder',
   'escortKilled',
+  'bossDestroyed',
+  'bossCrashed',
+  'crashSkipped',
   'runEnded',
   'bossFire',
   'explosion',
@@ -103,13 +112,19 @@ const PAN_MAX = 0.6;
 
 export class AirAudioDirector {
   private lastBossFire = -1;
+  /** 모선 격추 시각 (추락 중 판단). 없으면 -1 */
+  private crashStart = -1;
+  private lastCrashKill = -Infinity;
 
   reset(): void {
     this.lastBossFire = -1;
+    this.crashStart = -1;
+    this.lastCrashKill = -Infinity;
   }
 
   update(run: AirView): DirectorOutput {
     const out: SoundRequest[] = [];
+    const stops: string[] = [];
     const ear = run.craft?.[0] ?? { x: 0, y: 0 };
     const pan = (x: number | undefined): { pan?: number } =>
       x === undefined ? {} : { pan: Math.max(-PAN_MAX, Math.min(PAN_MAX, ((x - ear.x) / PAN_RANGE) * PAN_MAX)) };
@@ -144,7 +159,30 @@ export class AirAudioDirector {
         case 'wingOrder':
           out.push({ id: 'wing_order', variant: WING_ORDER_VARIANT[ev.order ?? ''] ?? 0 });
           break;
+        case 'bossDestroyed':
+          // 격추 순간 + 추락이 이어지는 동안 낮아지는 엔진 신음·작은 연쇄 폭발 (결정 48, 2c9799d)
+          this.crashStart = time;
+          out.push({ id: 'boss_death', ...pan(ev.x) });
+          out.push({ id: 'mothership_fall', key: FALL_KEY, ...pan(ev.x) });
+          break;
+        case 'bossCrashed':
+          // 지면 충돌: 추락음을 끊고 큰 충돌·땅울림
+          stops.push(FALL_KEY);
+          out.push({ id: 'mothership_impact', ...pan(ev.x) });
+          this.crashStart = -1;
+          break;
+        case 'crashSkipped':
+          // 바로 다음 틱에 bossCrashed 가 온다: 추락음만 끊는다
+          stops.push(FALL_KEY);
+          break;
         case 'escortKilled':
+          // 추락 중 흩어지는 남은 비행체: 솎아서 작게
+          if (this.crashStart >= 0 && time - this.crashStart < CRASH_WINDOW) {
+            if (time - this.lastCrashKill < CRASH_KILL_GAP) break;
+            this.lastCrashKill = time;
+            out.push({ id: 'air_kill', gain: CRASH_KILL_GAIN, ...pan(ev.x) });
+            break;
+          }
           // 방패정은 크고 낮게 터진다
           if (ev.kind === 'shield') out.push({ id: 'air_kill', gain: 1.3, rate: 0.8, ...pan(ev.x) });
           else out.push({ id: 'air_kill', ...pan(ev.x) });
@@ -175,16 +213,16 @@ export class AirAudioDirector {
     }
 
 
-    if (run.phase === 'ended') return { sounds: out, music: null, intensity: 0 };
+    if (run.phase === 'ended') return { sounds: out, stops, music: null, intensity: 0 };
     // 부스트 중인 동안 연소음을 이어 낸다 (매 프레임 갱신, 멈추면 엔진이 꼬리를 남기고 끈다)
     const lead = run.craft?.[0];
     if (lead?.boosting && lead.alive !== false) out.push({ id: 'boost_burn', sustain: 'air:boost' });
     const stage = run.stage ?? '';
     const mothership = MOTHERSHIP_STAGES.has(stage);
     // 모선 구조: 교전·격화는 공중전 곡(단계로 강도), 최후 단계만 보스 곡. 예전 구조: 보스가 나오면 보스 곡
-    if (mothership ? stage === 'final' : run.boss) return { sounds: out, music: 'boss', intensity: 1 };
+    if (mothership ? stage === 'final' : run.boss) return { sounds: out, stops, music: 'boss', intensity: 1 };
     const escorts = run.escorts?.length ?? 0;
     const base = STAGE_INTENSITY[stage] ?? 0.35;
-    return { sounds: out, music: 'air', intensity: Math.min(1, base + escorts / 60) };
+    return { sounds: out, stops, music: 'air', intensity: Math.min(1, base + escorts / 60) };
   }
 }

@@ -1347,6 +1347,40 @@ export const SOUNDS = {
     },
   },
 
+  // ─── 모선 추락 (결정 48, 공중전 2c9799d) ───
+  /** 추락: 거대한 선체가 낮아지며 신음하고, 바람이 거세지며, 작은 폭발이 이어진다. 지면 충돌(약 3.1초)에서 끊긴다 */
+  mothership_fall: {
+    bus: 'sfx',
+    duck: 0.4,
+    dur: 3.6,
+    gain: 0.6,
+    policy: CRITICAL,
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 150, f2: 38, dur: 3.5, gain: 0.12, lp: 700, attack: 0.2 });
+      tone(c, out, { type: 'sawtooth', f: 152, f2: 39, dur: 3.5, gain: 0.1, lp: 700, attack: 0.2 });
+      noise(c, out, { dur: 3.5, gain: 0.3, filter: 'bandpass', f: 400, f2: 1800, q: 0.9, attack: 2.4 });
+      [0.5, 1.1, 1.6, 2.2, 2.7].forEach((t, i) => {
+        noise(c, out, { t, dur: 0.3, gain: 0.35, filter: 'lowpass', f: 1600 - i * 150, f2: 150 });
+        tone(c, out, { t, f: 110 - i * 8, f2: 40, dur: 0.25, gain: 0.3 });
+      });
+    },
+  },
+  /** 지면 충돌: 가장 큰 폭발 + 길게 남는 땅울림 + 쏟아지는 파편. 음악을 크게 누른다 */
+  mothership_impact: {
+    bus: 'sfx',
+    duck: 1,
+    dur: 4.5,
+    gain: 0.9,
+    policy: CRITICAL,
+    render: (c, out) => {
+      blast(c, out, 'large', 0);
+      blast(c, out, 'large', 2, 0.25);
+      tone(c, out, { f: 48, f2: 24, dur: 3.2, gain: 0.7, attack: 0.02 });
+      noise(c, out, { dur: 4.2, gain: 0.45, filter: 'lowpass', f: 260, f2: 50, attack: 0.05 });
+      noise(c, out, { t: 0.4, dur: 2.2, gain: 0.1, filter: 'bandpass', f: 2200, q: 0.8, crackle: 25 });
+    },
+  },
+
   // ─── 공중전 무장·편대 (결정 56, 881d195) ───
   /** 미사일 고정: 빨라지는 탐색 삑삑이가 하나의 높은 음으로 붙는다 (편대장 기체의 계기 소리라 단말기 음색 계열) */
   missile_lock: {
