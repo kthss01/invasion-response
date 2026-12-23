@@ -27,12 +27,19 @@ export function soundLabOpen(): boolean {
 
 /** 실험실 탭 줄에 붙는 탭. 다른 탭을 누르면 닫힌다 */
 export function soundLabTab(nav: HTMLElement, rerender: () => void): HTMLButtonElement {
-  nav.addEventListener('click', (e) => {
-    if (open && (e.target as HTMLElement).closest('[data-lab]:not([data-lab="sound"])')) {
-      open = false;
-      stopPreview();
-    }
-  });
+  // 포획 단계에서 먼저 닫는다: 지상·공중 탭 자신의 처리(설정 바꾸고 다시 그리기)보다 앞서야 하고,
+  // 이미 고른 탭을 누르면 설정이 그대로라 다시 그리지 않을 수 있어 직접 다시 그린다
+  nav.addEventListener(
+    'click',
+    (e) => {
+      if (open && (e.target as HTMLElement).closest('[data-lab]:not([data-lab="sound"])')) {
+        open = false;
+        stopPreview();
+        rerender();
+      }
+    },
+    true,
+  );
   if (open) nav.querySelectorAll('.sbx-tab.active').forEach((t) => t.classList.remove('active'));
   return btn('음향 실험실', () => {
     open = true;
@@ -67,6 +74,9 @@ function musicSection(): HTMLElement {
     selectRow('곡', tracks.map((t) => [t, t ? TRACK_NAMES[t] : '없음'] as const), track, (t) => {
       track = t;
       audio.engine.setMusic(t);
+      // 슬라이더에 보이는 값을 그대로 적용한다
+      audio.engine.setIntensity(intensity);
+      audio.engine.setUrgency(urgency);
     }, 'labTrack'),
     rangeRow('강도', intensity, (v) => {
       intensity = v;
