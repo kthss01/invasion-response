@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { ABILITIES, CLASS_LINES, COMBAT_CLASSES, abilitiesForLines, abilityOptions } from '../src/content/classes';
-import { abilityCooldownMul, abilityMobilityMul, abilityState, enemySpeedMul } from '../src/simulation/abilities';
+import { abilityCooldownMul, abilityMobilityMul, abilityState, enemySpeedMul, quickRecoverDamageMul } from '../src/simulation/abilities';
 import { damageEnemy } from '../src/simulation/combat';
 import { createRangedEnemy } from '../src/simulation/enemies';
 import { step } from '../src/simulation/simulation';
@@ -112,6 +112,28 @@ describe('돌격병 갈래', () => {
     n.invuln = 0;
     damageSoldier(t, n, 100);
     expect(n.hp).toBe(900);
+  });
+
+  it('재빠른 몸놀림: 반경 150 안 동료도 받는 피해 −15%, 멀리 있는 동료는 그대로, 겹쳐도 한 번 (2026-12-24)', () => {
+    const s = squadRun(still(noFire), [
+      soldier({ id: 'a', classId: 'assault', rank: 7, abilities: ['assault_quick_recover'] }),
+      soldier({ id: 'b', classId: 'assault', rank: 7, abilities: ['assault_quick_recover'] }),
+      soldier({ id: 'h', classId: 'heavy', rank: 7, abilities: [] }),
+      soldier({ id: 'f', classId: 'sniper', rank: 7, abilities: [] }),
+    ]);
+    const [a, b, h, f] = s.squad;
+    a.x = 0; a.y = 0; b.x = 50; b.y = 0; h.x = 100; h.y = 0; f.x = 600; f.y = 0;
+    const e = addEnemy(s, 'brute', -80, 0);
+    e.hp = e.maxHp = 1e6;
+    step(s);
+    for (const m of [a, b, h, f]) {
+      m.x = m === a ? 0 : m === b ? 50 : m === h ? 100 : 600;
+      m.y = 0;
+    }
+    const cut = 1 - FX.quickRecover.closeCut;
+    expect(quickRecoverDamageMul(s, h)).toBeCloseTo(cut, 9); // 두 돌격병 곁이지만 한 번만
+    expect(quickRecoverDamageMul(s, f)).toBe(1);
+    expect(quickRecoverDamageMul(s, a)).toBeCloseTo(cut, 9);
   });
 
   it('제압 사격: 기관총 기본 제압(×0.8)보다 강하게 묶는다', () => {

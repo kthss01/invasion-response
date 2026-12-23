@@ -272,15 +272,23 @@ function refreshActive(state: RunState, s: Soldier, id: string, sec: number): vo
 
 /** 피격 직후 (결정 54): 재빠른 몸놀림 이동. 반격 충격은 피해를 줘야 해서 squad.ts damageSoldier 가 맡는다 */
 /**
- * 재빠른 몸놀림 (결정 54) 받는 피해 배율: 적이 반경 closeRadius 안에 있으면 ×(1−closeCut),
- * 피격 뒤 빠져나오는 동안(activeLeft) ×(1−damageCut). 둘 다면 곱한다. 능력이 없으면 1
+ * 재빠른 몸놀림 (결정 54) 받는 피해 배율 (s 는 피해를 받는 대원):
+ * - 근접 엄호: 이 능력을 가진 활동 대원의 반경 closeRadius 안에 적이 있으면, 그 대원과 그 대원 반경 closeRadius 안의 동료가
+ *   ×(1−closeCut). 여러 명이 겹쳐도 한 번만 (2026-12-24: 분대를 지키는 밀어내기와 맞서게 동료로 넓힘)
+ * - 피격 뒤 빠져나오는 동안(자신의 activeLeft) ×(1−damageCut). 둘 다면 곱한다
  */
 export function quickRecoverDamageMul(state: RunState, s: Soldier): number {
-  const qr = abilityState(s, 'assault_quick_recover');
-  if (!qr) return 1;
   const fx = state.balance.abilityFx.quickRecover;
-  let mul = qr.activeLeft > 0 ? 1 - fx.damageCut : 1;
-  if (countEnemies(state, s.x, s.y, fx.closeRadius) > 0) mul *= 1 - fx.closeCut;
+  const qr = abilityState(s, 'assault_quick_recover');
+  let mul = qr && qr.activeLeft > 0 ? 1 - fx.damageCut : 1;
+  const r2 = fx.closeRadius * fx.closeRadius;
+  for (const o of state.squad) {
+    if (o.state !== 'active' || !hasAbility(o, 'assault_quick_recover')) continue;
+    if (o !== s && distSq(o.x, o.y, s.x, s.y) > r2) continue;
+    if (countEnemies(state, o.x, o.y, fx.closeRadius) === 0) continue;
+    mul *= 1 - fx.closeCut;
+    break;
+  }
   return mul;
 }
 

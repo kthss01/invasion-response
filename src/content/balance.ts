@@ -637,7 +637,8 @@ export const BALANCE = {
     /** 결정 54 돌격: 돌파 사격 밀어내기(반경 150 안 명중), 재빠른 몸놀림 피격 뒤 이동, 투지 근접 처치 회복, 치고 빠지기, 반격 충격, 광란 돌격 [잠정] */
     breachPush: { push: 14 },
     // 재빠른 몸놀림: 피격 뒤 sec 동안 이동 +speedBonus, 받는 피해 −damageCut.
-    // 반경 closeRadius 안에 적이 있는 동안 늘 받는 피해 −closeCut (돌파 사격과 같은 거리에서 공격 대 방어의 선택)
+    // 반경 closeRadius 안에 적이 있는 동안 자신과 반경 closeRadius 안 동료가 받는 피해 −closeCut
+    // (돌파 사격 밀어내기가 분대 전체를 지키는 것과 맞서게 2026-12-24 동료까지 넓힘)
     // (damageCut 2026-12-23, closeCut 2026-12-24 추가: level-design 측정에서 소탕 승률이 돌파 사격보다 21%p 낮음) [잠정]
     quickRecover: { sec: 1.5, speedBonus: 0.25, damageCut: 0.3, closeRadius: 150, closeCut: 0.15 },
     grit: { heal: 2, radius: 150 },
