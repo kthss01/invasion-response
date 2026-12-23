@@ -1,86 +1,111 @@
 # Survivors Lab
 
-뱀서류(survivors-like) 웹게임 연구 및 개발 프로젝트.
+외계 침공에 맞서 특수부대를 지휘하는 2D 탑다운 뱀서류 웹게임이다. 기지를 운영하며 분대를 키우고, 지상 작전과 요격 공중전을 오가며 7챕터 캠페인을 진행한다. 설치 없이 브라우저에서 실행한다.
 
-## 목표
+- **플레이**: https://kthss01.github.io/survivors-lab/ (main에 푸시할 때마다 자동 배포)
+- 저장소 이름과 게임 이름은 작업용 가칭이다. 확정된 적이 없다.
+- XCOM: Enemy Unknown의 시스템을 참고한 비공식 팬 프로젝트다. 이름·그림·음악은 직접 만들거나 사용 권한을 확인한 것만 쓴다([에셋 출처](public/assets/ATTRIBUTION.md)).
 
-- 최근 뱀서류 팬게임의 핵심 재미와 기술 구조를 분석한다.
-- 장르의 공통 시스템을 이해하고 독자적인 게임을 설계한다.
-- 테마와 콘텐츠를 나중에 교체하거나 확장할 수 있는 웹게임 기반을 구현한다.
-- GitHub에서 기획, 설계, 구현, 검토, 배포 이력을 관리한다.
+## 지금 할 수 있는 것
 
-## 확정 게임 주제 (2026-12-18)
+2026-12-23 기준이다. "자동 검사"는 CI의 브라우저 검사나 단위 테스트가 확인한다는 뜻이다. **사람이 캠페인을 처음부터 끝까지 직접 플레이해 확인한 기록은 아직 없다.** 수치와 이름은 대부분 [잠정]이다.
 
-- **인류 특수부대 대 외계 침공 군집, 2D 탑다운 뱀서류 웹게임**. 엑스컴의 SF 전쟁·연구 분위기를 참고하되 독자적인 캐릭터와 에셋을 사용한다.
-- 기존 TypeScript + Canvas 2D + Vite 기반을 활용한다. 3D 게임이나 턴제 전략 게임으로 전환하지 않는다.
-- [사용자 결정](docs/decisions/2026-12-18-alien-invasion-2d.md) · [테마 기획](docs/design/01-alien-invasion-2d.md) · [2D 에셋 조사](docs/research/alien-invasion-2d-assets.md) · [Claude Code 다음 작업](docs/tasks/02-alien-invasion-2d-theme.md)
-- 현재 실행 중인 v0.1 프로토타입에는 아직 새 테마가 적용되지 않았다. 테마 적용 명세의 상세 명칭/아트/후속 콘텐츠는 제안이며 밸런스 승인과 수동 QA는 별도 진행한다.
+| 영역 | 내용 | 확인 |
+| --- | --- | --- |
+| 지상 작전 | 4~6명 분대가 자동으로 사격한다. 병과 4종과 총기 9종, 장전, 부상과 업기, 전리품, 수송기 탈출 | 자동 검사 |
+| 대원 | 진급, 병과·능력 선택, 장비, 부상 회복, 영구 사망 | 자동 검사 |
+| 기지 | 단면도에서 굴착·건설, 연구, 제작, 개량 공방, 훈련, 병영 | 자동 검사 |
+| 지휘소 | 지구 상황판에서 시간 진행, 지역 공포와 협약 이탈, 위성, 사건 카드, 지도 핀의 작전 브리핑, 월간 보고 | 자동 검사 |
+| 공중전 | 비행체 요격, 기체와 무장, 모선 격추, 추락지 작전으로 연결 | 자동 검사 |
+| 테스트 모드 | 캠페인 저장과 분리된 실험실. 분대·적·공중전 조건을 골라 바로 시작 | 자동 검사 |
+| 캠페인 | 스토리 챕터 1~7과 엔딩. 상황판에서 관문 조건을 채워도 스토리 작전이 바로 나오지 않고, 다른 작전을 한 번 다녀와야 나오는 문제가 있다([QA 일지](docs/worklogs/2026-12-23-qa-ci.md) 5절) | 새 캠페인 → 엔딩 자동 검사. 난이도는 검사하지 않는다 |
 
-## 첫 번째 마일스톤: v0.1.0 (기존 프로토타입)
+다음에 할 일과 진행 상태는 [로드맵](docs/planning/ROADMAP.md)에 있다.
 
-2026-12-18 기준 초기 목표는 **주제 미정 상태에서도 시작부터 승리 또는 패배, 결과 확인, 재도전까지 가능한 기본 뱀서류 웹게임**을 완성하는 것이다.
+## 게임 흐름
 
-- 분석 → 설계 → 개발 → 배포 → 검토
-- 개발 주체: Claude Code
-- 분석·기획·설계·검토 및 프로젝트 총괄: ChatGPT / Codex
-- 필수 범위와 완료 조건: [프로젝트 로드맵](docs/planning/ROADMAP.md)
+1. **기지**에서 연구와 제작을 걸고 대원 장비를 고른다.
+2. **지구 상황판**에서 시간을 흘린다. 납치, 비행체, 연구 완료 같은 사건이 오면 시간이 멈춘다.
+3. 지도의 핀이나 작전실에서 작전을 골라 **출격**하거나, 탐지한 비행체를 **요격**한다.
+4. 목표를 달성하고 **수송기에 타면** 귀환한다. 못 탄 대원은 잃는다.
+5. 디브리핑 뒤 전리품과 경험치를 받고 기지로 돌아온다.
 
-## 배포
+스토리 작전은 연구·시설 같은 관문을 채우면 작전실에 나온다. 챕터 7을 이기면 엔딩이 나오고, 그 뒤에도 기지에서 일반 작전을 계속할 수 있다. 너무 많은 지역이 협약에서 이탈하면 캠페인에서 패배한다.
 
-- 목표: GitHub Pages
-- 예정 주소: https://kthss01.github.io/survivors-lab/
-- Pages 배포 소스: GitHub Actions (2026-12-18 사용자 설정 완료 통보).
-- 현재 상태: v0.1.0 기본 게임(시작→전투→성장→보스→승패→재도전) 구현, Actions 배포 및 실제 주소 자동 검증 완료(Claude Code, 2026-12-18). 수치는 기획 승인 전 임시값이며 사람의 수동 플레이 QA는 미실시. 상세는 [개발 작업 기록](docs/worklogs/2026-12-18-claude-dev.md) 참고.
+## 조작
 
-## 플레이 방법 (v0.1.0, 주제 미정 프로토타입)
+| 화면 | 키 | 동작 |
+| --- | --- | --- |
+| 지상 작전 | `W` `A` `S` `D` / 방향키 | 분대 이동 (사격은 자동) |
+| | `1`~`6`, `Shift`+`1`~`6` | 대원의 소형 장비 사용 (첫째 칸, 둘째 칸) |
+| | 클릭 / 우클릭·`Esc` | 투척 지점 지정 / 조준 취소. 같은 숫자를 다시 누르면 자동 투척 |
+| | `X` (두 번 또는 `Enter`로 확인) | 탈출 요청 (수송기 호출) |
+| | `Esc` / `P` | 일시정지. 일시정지 중 `X`는 철수 |
+| 공중전 | `W` `A` `S` `D` / 방향키 | 이동 |
+| | 마우스 | 조준 (멈추면 자동 조준) |
+| | `Space` / 우클릭 | 회피 기동 |
+| | `Shift` | 부스트 (누르고 있기) |
+| | `Q` `E` | 능동 모듈 |
+| | `Esc` 길게 / `P` | 철수 / 일시정지 |
+| 기지 | `1` 등 숫자 | 탭 이동 |
+| | `B` / `G` | 기지 건설 / 지구 상황판 (지휘실에서) |
+| 지구 상황판 | `Space` | 감시 진행·중지 |
+| 공통 | `M` | 소리 켬·끔 |
 
-- 이동: `W` `A` `S` `D` 또는 방향키. 공격은 자동이다.
-- 레벨업: `1` `2` `3` 또는 클릭으로 강화 하나 선택
-- 일시정지: `Esc` / `P`. 창이 포커스를 잃으면 자동으로 일시정지된다.
-- 목표: 5:00에 나타나는 보스를 6:00 전에 쓰러뜨리면 승리. HP가 0이 되거나 6:00이 지나면 패배.
-- 수치와 이름은 모두 기획 초안의 임시값이다([기획 초안](docs/design/00-design-brief.md)).
+## 저장
+
+- 브라우저의 localStorage에 캠페인 하나를 자동 저장한다. 출격, 귀환, 하루 경과, 기지 행동 때 저장된다.
+- 작전 도중에 창을 닫으면, 다음에 이어할 때 그 작전은 철수로 처리된다.
+- 브라우저의 사이트 데이터를 지우면 저장도 지워진다. 서버 저장과 계정은 없다.
+- 저장 형식이 바뀌면 이전 저장을 자동으로 옮긴다(`src/meta/save.ts`의 마이그레이션).
+- 테스트 모드의 결과는 캠페인 저장에 반영되지 않는다.
 
 ## 개발
 
-Node 24(`.nvmrc`)와 npm을 사용한다. 기술 구조는 [기술 설계](docs/architecture/README.md)를 따른다.
+Node 24(`.nvmrc`)와 npm, 브라우저 검사에는 Chrome이 필요하다.
 
 | 명령 | 설명 |
 | --- | --- |
 | `npm ci` | 의존성 설치 |
-| `npm run dev` | 개발 서버 (검증 훅 `window.__sl` 포함) |
-| `npm test` | 단위·통합 테스트 (Vitest) |
-| `npm run validate:content` | 밸런스 데이터 검증 |
-| `npm run build` | 타입 검사 + 배포 빌드 (`dist/`) |
-| `npm run build:e2e` | 검증 훅 포함 E2E 전용 빌드 (`dist-e2e/`, 배포하지 않음) |
-| `node scripts/serve.mjs dist 4173` | 빌드를 `/survivors-lab/` 하위 경로로 서빙 |
-| `npm run smoke -- <URL>` | 배포 빌드 또는 실제 주소 브라우저 스모크 테스트 (Chrome 필요) |
-| `npm run test:e2e -- <URL>` | E2E 빌드 전체 흐름 테스트 |
-| `npm run perf -- <URL>` | E2E 빌드 성능 측정 (적 250/500/1000) |
+| `npm run dev` | 개발 서버 |
+| `npm run check` | 린트 + 단위 테스트 + 배포 빌드. **커밋 전에 실행한다** |
+| `npm run build` / `npm run build:e2e` | 배포 빌드(`dist/`) / 검증 훅이 든 E2E 빌드(`dist-e2e/`, 배포하지 않음) |
+| `npm run test:browser` | 브라우저 검사 전부 (두 빌드를 먼저 만든다) |
+| `npm run test:browser -- --list` | 검사와 묶음 목록 |
+| `npm run test:browser -- campaign air --jobs 2 --port 4481` | 고른 검사만, 동시 실행 수와 포트 지정 |
+| `npm run test:browser -- campaign --repeat 5` | 간헐 실패 확인용 반복 |
+| `npm run test:browser -- core --cpu 4` | CPU를 4배 느리게 해서 느린 컴퓨터를 흉내 |
+| `npm run sim:balance` / `npm run sim:air` | 지상 / 공중전 밸런스 측정 |
+| `npm run perf -- <URL>` | 성능 측정 (E2E 빌드를 `node scripts/serve.mjs dist-e2e 4174`로 띄운 뒤) |
 
-소스 구조: `src/content`(수치·문자열 데이터) → `src/simulation`(순수 게임 규칙, 고정 60Hz) → `src/presentation`(Canvas 렌더러·DOM UI), `src/app`(루프·입력·화면 전환), `src/core`(RNG·공간 해시).
+### 자동 검사와 배포
 
-## 작업 시작 전 읽을 문서
+main에 푸시하면 [deploy.yml](.github/workflows/deploy.yml)이 돈다. 린트·단위 테스트와 빌드를 동시에 시작하고, 한 번 만든 빌드를 브라우저 검사 묶음 5개가 나눠 받아 병렬로 돌린다. **모든 검사가 통과해야 배포**되고, 배포 뒤에는 실제 주소를 다시 확인한다. 실패한 검사를 자동으로 다시 돌리지 않는다. 성능 측정은 [perf.yml](.github/workflows/perf.yml)로 따로 수동 실행한다.
 
-1. [WORKFLOW.md](WORKFLOW.md): 공통 협업 및 커밋 규칙
-2. [AGENTS.md](AGENTS.md): Codex 작업 지침
-3. [CLAUDE.md](CLAUDE.md): Claude Code 작업 지침
-4. [docs/planning/ROADMAP.md](docs/planning/ROADMAP.md): 목표, 범위, 진행 순서
+새 브라우저 검사는 `scripts/run-checks.mjs`의 목록에 한 줄 추가하면 CI에도 들어간다.
 
-## 문서 구성
+### 소스 구조
 
-아래는 프로젝트 진행에 따라 생성할 문서 경로다.
-
-| 경로 | 담당 |
+| 폴더 | 역할 |
 | --- | --- |
-| `docs/planning/` | 총괄, 범위 및 진행 계획 |
-| `docs/research/` | 레퍼런스 분석 |
-| `docs/architecture/` | 기술 설계 |
-| `docs/design/` | 게임 기획과 밸런스 |
-| `docs/tasks/` | 개발 작업 명세 |
-| `docs/decisions/` | 주요 의사결정 및 변경 근거 |
-| `docs/reviews/` | 개발 검토 및 테스트 |
-| `docs/worklogs/` | 작업 일지와 인수인계 |
+| `src/content` | 수치와 문구 데이터 |
+| `src/simulation`, `src/air` | 지상·공중전 규칙. 고정 60Hz, 결정적, 화면과 분리 |
+| `src/meta` | 캠페인 규칙: 기지, 연구, 전략층, 저장 |
+| `src/presentation`, `src/audio` | Canvas 그리기, DOM 화면, 합성 사운드 |
+| `src/sandbox` | 테스트 모드 규칙 |
+| `src/app` | 루프, 입력, 화면 전환 |
+| `src/debug` | 검증 훅. 개발 서버와 E2E 빌드에만 들어간다 |
+
+계층 규칙은 ESLint가 검사한다. 자세한 구조는 [기술 설계](docs/architecture/README.md)를 본다.
+
+## 문서
+
+- 작업 전에 읽을 것: [WORKFLOW](WORKFLOW.md) · [CLAUDE](CLAUDE.md) · [AGENTS](AGENTS.md) · [로드맵](docs/planning/ROADMAP.md)
+- 확정된 결정: [분대·캠페인 결정 목록](docs/decisions/2026-12-18-squad-system.md) · [주제](docs/decisions/2026-12-18-alien-invasion-2d.md) · [7챕터](docs/decisions/2026-12-18-campaign-7-chapters.md) · [기술 결정](docs/decisions/README.md)
+- 설계: [분대](docs/design/02-squad-system.md) · [적](docs/design/03-enemies.md) · [전략층·기지·공중전](docs/design/04-strategy-layer.md) · [연구](docs/design/05-research.md) · [제작](docs/design/06-engineering.md)
+- 진행 기록: [작업 명세](docs/tasks/) · [작업 일지](docs/worklogs/) · [검토](docs/reviews/)
+- 지난 안내: [v0.1 시기 README](docs/planning/archive/README-v0.1.md) · [초기 로드맵](docs/planning/archive/ROADMAP-v0.1.md)
 
 ## 콘텐츠 원칙
 
-기존 게임은 참고 대상으로 분석하되, 특정 게임의 캐릭터, 스프라이트, 음원, 맵 등 고유 콘텐츠를 그대로 복제하지 않는다. 직접 제작하거나 사용 권한이 확인된 에셋만 사용한다. 공개 저장소에 비밀키, 인증 정보 또는 권한이 확인되지 않은 리소스를 커밋하지 않는다.
+기존 게임은 참고 대상으로만 분석한다. 특정 게임의 캐릭터, 스프라이트, 음원, 맵을 복제하지 않는다. 직접 만들거나 사용 권한을 확인한 에셋만 쓰며, 비밀키와 인증 정보, 권한이 확인되지 않은 리소스는 커밋하지 않는다.
