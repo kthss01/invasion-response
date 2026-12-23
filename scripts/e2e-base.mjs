@@ -228,8 +228,12 @@ const promoted = await base(() => window.__slBase.vm.roster.find((s) => s.id ===
 check('병과 확정 → 저격병 일병·저격총·첫 능력, 카드 사라짐', promoted.classId === 'sniper' && promoted.rank === 1 && promoted.loadout.gun === 'sniperRifle' && promoted.abilities.length === 1 && (await page.locator('.class-card').count()) === 0, JSON.stringify(promoted.loadout));
 check('병영 상세에 사격 방식(저격총 2종)·표적 6종', (await page.locator('.soldier-detail .fire-mode').count()) === 2 && (await page.locator('.soldier-detail .tactic-btn.target').count()) === 6 && (await page.locator('.soldier-detail .tactic-btn.target.on').getAttribute('data-target')) === 'dangerous');
 const n0 = await page.locator('.soldier-row').count();
-await page.locator('button.recruit').click();
-check('신병 모집 (목업)', (await page.locator('.soldier-row').count()) === n0 + 1);
+check('모집 버튼 대신 구조한 사람들 버튼', (await page.locator('button.recruit').count()) === 0 && (await page.locator('.open-rescue').innerText()).includes('(2)'));
+await page.locator('.open-rescue').click();
+check('입대를 원하지 않는 사람은 영입 버튼이 꺼진다', await page.locator('[data-candidate="c2"] .rescue-enlist').isDisabled());
+await page.locator('[data-candidate="c1"] .rescue-enlist').click();
+check('구조한 사람 영입 (목업)', (await page.locator('.soldier-row').count()) === n0 + 1);
+await page.keyboard.press('Escape');
 await page.locator('.memorial-toggle').click();
 check('추모 명단 (장교 표시)', (await page.locator('.memorial-row').count()) === 2 && (await page.locator('.memorial-row.officer').count()) === 1);
 await page.keyboard.press('Escape');
@@ -457,8 +461,16 @@ const camp0 = await page.evaluate(() => ({
 }));
 check('실제 캠페인 기지 화면 (지휘실 기지 건설 위젯)', camp0.rows === 28, JSON.stringify(camp0));
 await page.keyboard.press('3');
-await page.locator('.base-screen:not(.hidden) button', { hasText: '신병 모집' }).click();
-check('실제 캠페인: 모집 → 명단 +1', (await page.evaluate(() => window.__slCamp.campaign.roster.length)) === camp0.roster + 1);
+// 후보 한 명을 꾸며 넣고 영입한다 (구조 → 귀환 → 선택 전체 흐름은 e2e-rescue)
+await page.evaluate(() => {
+  const h = window.__slCamp;
+  h.campaign.rescue.candidates.push({ id: 's900', name: '시험 후보', background: 'nurse', aptitude: 'steady', willing: true, aim: 65, maxHp: 100, mobility: 220, will: 44, missionId: 'm', missionTitle: '시험', regionId: h.campaign.strategy.regions[0].id, rescuedDay: 0, calmed: false });
+  h.refresh();
+});
+await page.locator('.base-screen:not(.hidden) .open-rescue').click();
+await page.locator('[data-candidate="s900"] .rescue-enlist').click();
+await page.keyboard.press('Escape');
+check('실제 캠페인: 영입 → 명단 +1', (await page.evaluate(() => window.__slCamp.campaign.roster.length)) === camp0.roster + 1);
 await page.keyboard.press('1');
 await page.locator('.base-screen:not(.hidden) .bb-hubgrid [data-cell="1-4"]').click();
 await page.locator('.basebuild-screen:not(.hidden) button', { hasText: '굴착 시작' }).click();

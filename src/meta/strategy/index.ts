@@ -43,4 +43,5 @@ export { strategyOverview, panicIfIgnored, councilRequestViews, satelliteOrderVi
 export { facilityFundsMul, instantResearch, trainingCostMul, trainingCost, airCostMul, scaleCost } from './bonuses';
 export type { StrategyOverview, StrategyAreaOverview, StrategyRegionOverview, CouncilRequestView, SatelliteOrderView } from './overview';
 export { createResourceMission, advanceResourceMissions, isResourceOrigin, resourceMissionKind } from './resources';
+export { createRescueMission, advanceRescueMissions, ensureRescueMission, readySoldiers } from './rescues';
 export { ensureFirstScout } from './firstScout';

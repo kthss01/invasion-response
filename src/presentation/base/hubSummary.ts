@@ -68,6 +68,8 @@ export function hubTodos(vm: BaseViewModel, ui: Pick<BaseUiState, 'missionId'>, 
   const classWait = vm.classChoice?.pending.length ?? 0;
   if (classWait > 0) out.push({ id: 'class', text: `병과를 고를 신병 ${classWait}명`, detail: '병과를 정하면 일병으로 진급한다', go: 'barracks', button: '병영으로' });
   if (vm.promotions.length > 0) out.push({ id: 'promotion', text: `능력 선택 대기 ${vm.promotions.length}명`, detail: '진급한 대원의 새 능력을 고른다', go: 'barracks', button: '병영으로' });
+  const rescued = vm.rescue.candidates.length;
+  if (rescued > 0) out.push({ id: 'rescue', text: `구조한 사람 ${rescued}명이 답을 기다린다`, detail: '대원으로 영입하거나 집으로 돌려보낸다', go: 'barracks', button: '병영으로' });
   const researching = vm.research.some((r) => r.state === 'active');
   const canResearch = vm.research.some((r) => r.state === 'available' && !r.blocked);
   if (!researching && canResearch) out.push({ id: 'research', text: '연구가 멈춰 있다', detail: '시작할 수 있는 연구가 있다', go: 'lab', button: '연구 고르기' });

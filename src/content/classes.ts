@@ -2,7 +2,7 @@
 // XCOM: Enemy Unknown 의 구조(신병 → 첫 진급 때 병과 배정, 계급마다 능력 선택, 진급 때 능력치 상승, 사병 4 + 장교 4 계급,
 // 병장이 되면 별명)만 참고했다. 병과·능력·별명은 자체 가안이며 원작 명칭을 쓰지 않는다. 모든 명칭과 수치는 [잠정]이다.
 // 화면 표시명(병과·계급 이름)은 src/content/content.ts 가 원본이고, 여기서는 규칙 데이터만 둔다.
-import type { ClassId, GunFamily, MaterialId, RankIndex, WeaponTier } from '../squad/contract';
+import type { ClassId, GunFamily, RankIndex, WeaponTier } from '../squad/contract';
 import { OFFICER_MIN_RANK } from '../squad/contract';
 import { BALANCE } from './balance';
 import type { SquadWeaponKind } from './balance';
@@ -202,7 +202,6 @@ export const NICKNAMES: Readonly<Record<CombatClassId, readonly string[]>> = {
 
 /** 신병 모집 [잠정] */
 export const RECRUIT = {
-  cost: { sample: 25 } as Partial<Record<MaterialId, number>>,
   /** 명단 최대 인원 */
   rosterMax: 20,
   /** 새 캠페인 시작 신병 수 [최소, 최대] */

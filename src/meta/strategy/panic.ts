@@ -25,7 +25,9 @@ export type PanicEvent =
   | { kind: 'landedLost'; regionId: string }
   /** 착륙지 강습 성공 = 격추와 같다 (−1·방치 해제) */
   | { kind: 'landedCleared'; regionId: string }
-  | { kind: 'requestFulfilled'; regionId: string };
+  | { kind: 'requestFulfilled'; regionId: string }
+  /** 구조한 시민이 집으로 돌아갔다 (결정 50) */
+  | { kind: 'civilianReturned'; regionId: string };
 
 interface PanicEffect {
   deltas: Record<string, number>;
@@ -83,6 +85,8 @@ function effectOf(s: StrategyState, e: PanicEvent): PanicEffect {
       return { deltas: regional(s, e.regionId, PANIC.ufoShotDown, 0), neglect: 'clear' };
     case 'requestFulfilled':
       return { deltas: regional(s, e.regionId, PANIC.requestFulfilled, 0) };
+    case 'civilianReturned':
+      return { deltas: regional(s, e.regionId, PANIC.civilianReturned, 0) };
     case 'alienBaseCleared': {
       const deltas: Record<string, number> = {};
       for (const r of s.regions) if (!r.left) deltas[r.id] = PANIC.alienBaseCleared;

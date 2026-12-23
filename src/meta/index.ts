@@ -19,6 +19,8 @@ export type {
   MissionDebrief,
   MissionLogEntry,
   PromotionNotice,
+  RescueCandidate,
+  RescueState,
   ResearchProgress,
 } from './types';
 export { META_ERROR_TEXT } from './types';
@@ -26,7 +28,6 @@ export { META_ERROR_TEXT } from './types';
 // 캠페인·명단
 export {
   newCampaign,
-  recruit,
   dismissSoldier,
   findSoldier,
   toDeployed,
@@ -42,6 +43,10 @@ export {
   MATERIAL_IDS,
 } from './campaign';
 export type { EffectiveStats, NewCampaignOptions } from './campaign';
+
+// 구조 후보·영입·귀향, 협약 지원 대원 (결정 50)
+export { enlistCandidate, returnCandidate, returnReward, candidateRegionName, supportCount, isSupportSoldier } from './rescue';
+export type { ReturnReward } from './rescue';
 
 // 진급
 export {

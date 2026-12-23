@@ -10,6 +10,7 @@ import type { CellStatus } from '../basebuild/model';
 import { MATERIAL_NAMES } from '../../content/content';
 import { buildLaunch, costEntries, fillSlots, initialUiState, setSlot, type BaseTab, type BaseUiState, type BaseViewModel, type EquipChange } from './model';
 import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } from './view';
+import { RescueOverlay } from './rescue';
 import { SkillTreeOverlay } from '../skilltree/view';
 
 export interface BaseActions {
@@ -17,7 +18,8 @@ export interface BaseActions {
   promote(soldierId: string, abilityId: string): void;
   /** 일병 진급 병과 선택 (결정 37, 메타 chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
   chooseClass?(soldierId: string, classId: CombatClassId): void;
-  recruit(): void;
+  /** 구조한 사람 영입·귀향 (결정 50, 메타 enlistCandidate·returnCandidate) */
+  rescue: { enlist(candidateId: string): void; returnHome(candidateId: string): void };
   craft(id: string): void;
   research(id: string): void;
   squadUpgrade(size: number): void;
@@ -65,6 +67,8 @@ export class BaseScreen {
   private build: BaseBuildScreen | null = null;
   /** 스킬 트리 (결정 54). 처음 열 때 만든다 */
   private tree: SkillTreeOverlay | null = null;
+  /** 구조한 사람 창 (결정 50). 처음 열 때 만든다 */
+  private rescue: RescueOverlay | null = null;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -145,6 +149,26 @@ export class BaseScreen {
     this.tree.open(s, previewClass);
   }
 
+  get rescueVisible(): boolean {
+    return this.rescue?.visible ?? false;
+  }
+
+  /** 구조한 사람의 영입·귀향 창을 병영 위에 연다 (결정 50) */
+  openRescue(): void {
+    if (!this.vm) return;
+    if (this.ui && this.ui.tab !== 'barracks') this.setUi({ tab: 'barracks', showMemorial: false });
+    this.rescue ??= new RescueOverlay(
+      this.host,
+      {
+        enlist: (id) => this.actions.rescue.enlist(id),
+        returnHome: (id) => this.actions.rescue.returnHome(id),
+        closed: () => (this.root.querySelector('.open-rescue') as HTMLElement | null)?.focus({ preventScroll: true }),
+      },
+      this.options,
+    );
+    this.rescue.open(this.vm.rescue);
+  }
+
   /** 현재 화면 선택 상태 (검증용 복사본) */
   get uiState(): BaseUiState | null {
     return this.ui ? { ...this.ui, slots: this.ui.slots.slice() } : null;
@@ -164,6 +188,7 @@ export class BaseScreen {
   hide(): void {
     this.build?.hide();
     this.tree?.close();
+    this.rescue?.close();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
   }
@@ -177,6 +202,7 @@ export class BaseScreen {
     if (this.ui.soldierId && !vm.roster.some((s) => s.id === this.ui!.soldierId)) this.ui.soldierId = vm.roster[0]?.id ?? null;
     if (this.build?.visible && vm.base) this.build.update(vm.base);
     if (this.visible) this.render();
+    this.rescue?.update(vm.rescue);
     // 스킬 트리에서 능력을 고른 뒤 새 대원 상태로 다시 그린다
     const treeSoldier = this.tree?.soldierId ? vm.roster.find((s) => s.id === this.tree!.soldierId) : undefined;
     if (treeSoldier) this.tree!.update(treeSoldier);
@@ -205,7 +231,8 @@ export class BaseScreen {
             a.chooseClass?.(id, cls);
           }
         : undefined,
-      onRecruit: () => a.recruit(),
+      onOpenRescue: () => this.openRescue(),
+      onPrepareMission: (id) => this.setUi({ tab: 'launch', missionId: id }),
       onCraft: (id) => a.craft(id),
       onResearch: (id) => a.research(id),
       onSquadUpgrade: (size) => a.squadUpgrade(size),
@@ -245,7 +272,7 @@ export class BaseScreen {
 
   private handleKey(e: KeyboardEvent): void {
     // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
-    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible) return;
+    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
     const n = Number(e.key);

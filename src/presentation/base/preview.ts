@@ -89,7 +89,10 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
       training: (id) => (mockActions.training(vm, id), refresh()),
       fireMode: (id, m) => (mockActions.fireMode(vm, id, m), refresh()),
       targetPriority: (id, p) => (mockActions.targetPriority(vm, id, p), refresh()),
-      recruit: () => (mockActions.recruit(vm), refresh()),
+      rescue: {
+        enlist: (id) => (mockActions.enlist(vm, id), refresh()),
+        returnHome: (id) => (mockActions.returnHome(vm, id), refresh()),
+      },
       craft: (id) => (mockActions.craft(vm, id), refresh()),
       research: (id) => (mockActions.research(vm, id), refresh()),
       squadUpgrade: (size) => (mockActions.squadUpgrade(vm, size), refresh()),
@@ -129,6 +132,8 @@ export interface BaseCampaignHandle {
   errors: string[];
   launches: RunLaunch[];
   notices: string[];
+  /** 검사가 캠페인을 직접 꾸민 뒤 화면을 다시 그린다 */
+  refresh(): void;
   close(): void;
 }
 
@@ -139,6 +144,7 @@ export function openBaseCampaign(host: HTMLElement, seed = 2026): BaseCampaignHa
     errors: [],
     launches: [],
     notices: [],
+    refresh: () => handle.screen.update(campaignToBaseVm(handle.campaign)),
     close: () => handle.screen.hide(),
   };
   const actions = bindBaseActions({

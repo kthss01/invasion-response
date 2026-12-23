@@ -144,6 +144,33 @@ export interface BaseLayoutView {
   power?: { used: number; supply: number };
 }
 
+/** 구조한 사람 한 명 (결정 50, 메타 RescueCandidate → 표시 문구) */
+export interface RescueRow {
+  id: string;
+  name: string;
+  background: string;
+  region: string;
+  aptitude: string;
+  aptitudeText: string;
+  /** 어울리는 병과 이름 */
+  suggests?: string;
+  willing: boolean;
+  stats: [string, number][];
+  /** 영입할 수 없는 사유. 없으면 null */
+  enlistBlock: string | null;
+  /** 귀향 보상 문구 */
+  returnText: string;
+}
+
+export interface RescueView {
+  candidates: RescueRow[];
+  roster: { count: number; max: number };
+  /** 지금 목록에 있는 구조 요청 */
+  request: { id: string; title: string } | null;
+  /** 구조 요청에 나가면 함께 가는 협약 지원 대원 수 (출격 가능한 대원이 모자랄 때) */
+  support: number;
+}
+
 export interface BaseViewModel {
   /** 격납고 요약 (요격기·파일럿 수). 목업에는 없을 수 있다 */
   hangar?: { interceptors: number; pilots: number };
@@ -167,7 +194,8 @@ export interface BaseViewModel {
   unlockedTiers: WeaponTier[];
   squadSize: number;
   squadUpgrades: SquadUpgradeView[];
-  recruitCost: Cost;
+  /** 구조 후보와 구조 요청 (결정 50). 신병은 여기서 뽑는다 */
+  rescue: RescueView;
   /** 다음 계급까지 필요한 누적 경험치 (계급 i → i+1). 마지막 계급은 없음 */
   rankXp: number[];
   /** 기지 단면도 격자(단순 DOM 격자). base 가 없을 때만 쓴다. 둘 다 없으면 1층 승강 통로만 그린다 */
@@ -324,15 +352,21 @@ export interface LaunchCheck {
   problems: string[];
 }
 
+/** 이 작전에 함께 가는 협약 지원 대원 수 (메타 supportCount 와 같은 조건) */
+export function launchSupport(vm: BaseViewModel, mission: MissionOffer | undefined): number {
+  return mission?.origin === 'rescue' ? vm.rescue.support : 0;
+}
+
 export function checkLaunch(vm: BaseViewModel, ui: BaseUiState): LaunchCheck {
   const problems: string[] = [];
   const mission = vm.missions.find((m) => m.id === ui.missionId);
   if (!mission) problems.push('작전실에서 작전을 고르세요');
   const byId = new Map(vm.roster.map((s) => [s.id, s]));
   const chosen = ui.slots.filter((id): id is string => id !== null);
-  if (chosen.length === 0) problems.push('대원을 한 명 이상 배치하세요');
+  const support = launchSupport(vm, mission);
+  if (chosen.length + support === 0) problems.push('대원을 한 명 이상 배치하세요');
   if (new Set(chosen).size !== chosen.length) problems.push('같은 대원이 두 칸에 있습니다');
-  if (chosen.length > vm.squadSize) problems.push(`분대 최대 ${vm.squadSize}명`);
+  if (chosen.length + support > vm.squadSize) problems.push(`분대 최대 ${vm.squadSize}명${support > 0 ? ` (지원 대원 ${support}명 포함)` : ''}`);
   for (const id of chosen) {
     const s = byId.get(id);
     if (!s) problems.push('명단에 없는 대원이 있습니다');

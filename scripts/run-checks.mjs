@@ -32,6 +32,7 @@ export const CHECKS = {
   air: { file: 'e2e-air.mjs', build: 'e2e', group: 'air' },
   sandbox: { file: 'e2e-sandbox.mjs', build: 'e2e', group: 'air' },
   campaign: { file: 'e2e-campaign.mjs', build: 'e2e', group: 'campaign' },
+  rescue: { file: 'e2e-rescue.mjs', build: 'e2e', group: 'campaign' },
   'full-campaign': { file: 'e2e-full-campaign.mjs', build: 'e2e', group: 'campaign' },
   'map-click': { file: 'e2e-map-click.mjs', build: 'e2e', group: 'combat' },
 };

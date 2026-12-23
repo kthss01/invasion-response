@@ -24,7 +24,7 @@ import {
   squadLeader,
   newCampaign,
   pendingAbilityChoices,
-  recruit,
+  enlistCandidate,
   toDeployed,
   upgradeSquadSize,
   type CampaignState,
@@ -88,25 +88,8 @@ describe('새 캠페인', () => {
   });
 });
 
-describe('병영: 신병 모집·해고', () => {
-  it('모집은 자원을 쓰고 신병을 더한다. 입력은 바뀌지 않는다', () => {
-    const c = newCampaign(5);
-    const before = JSON.stringify(c);
-    const r = ok(recruit(c));
-    expect(JSON.stringify(c)).toBe(before);
-    expect(r.campaign.roster).toHaveLength(c.roster.length + 1);
-    expect(r.soldier.classId).toBe('rookie');
-    expect(r.campaign.materials.sample).toBe(c.materials.sample - (RECRUIT.cost.sample ?? 0));
-  });
-
-  it('자원 부족·명단 가득', () => {
-    const c = newCampaign(5);
-    c.materials.sample = 0;
-    expect(err(recruit(c))).toBe('not_enough_materials');
-    const full = rich(newCampaign(5, { rosterSize: RECRUIT.rosterMax }));
-    expect(err(recruit(full))).toBe('roster_full');
-  });
-
+// 영입(구조 후보)은 meta-rescue.test.ts
+describe('병영: 해고', () => {
   it('해고하면 장비가 재고로 돌아온다', () => {
     let c = newCampaign(5);
     const id = c.roster[0].id;
@@ -487,7 +470,8 @@ describe('장교: 분대장·훈련 과제', () => {
     let c = withFacilities(rich(newCampaign(2)), 'officer-school');
     c.roster[0].rank = 4;
     c = ok(purchaseTraining(c, 'training_veteran_intake')).campaign;
-    const r = ok(recruit(c));
+    c.rescue.candidates.push({ id: 's900', name: '시험 후보', background: 'nurse', aptitude: 'steady', willing: true, aim: 65, maxHp: 100, mobility: 220, will: 44, missionId: 'm', missionTitle: '시험', rescuedDay: 0, calmed: false });
+    const r = ok(enlistCandidate(c, 's900'));
     expect(classChoicePending(r.soldier)).toBe(true);
     const s = ok(chooseClass(r.campaign, r.soldier.id, 'support')).campaign.roster.find((x) => x.id === r.soldier.id)!;
     expect(s).toMatchObject({ rank: 1, classId: 'support' });

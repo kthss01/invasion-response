@@ -458,6 +458,22 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
         });
         break;
       }
+      case 'rescueMission': {
+        const m = c.missions.find((x) => x.id === e.missionId);
+        out.push({
+          id: id(),
+          type: 'rescueMission',
+          title: `구조 요청 — ${regionName(e.regionId)}`,
+          body: [m?.region ?? '생존자 구조', e.urgent ? '출격할 대원이 모자란다. 협약 지원 대원이 함께 간다.' : '수송기에 태운 사람 가운데 새 대원을 뽑을 수 있다. 놓쳐도 공포는 오르지 않는다.'],
+          regionId: e.regionId,
+          targetId: e.missionId,
+          actions: [
+            { id: 'openMission', label: '작전실로' },
+            { id: 'dismiss', label: '나중에' },
+          ],
+        });
+        break;
+      }
       case 'councilRequest': {
         const v = councilRequestViews(c).find((x) => x.id === e.request.id);
         out.push({

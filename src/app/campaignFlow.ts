@@ -461,7 +461,13 @@ export class CampaignFlow {
     const ending = r.ok && !wasComplete && campaignComplete(r.campaign);
     this.debrief.show(
       view,
-      () => (ending && this.campaign ? this.showEnding(this.campaign, notices) : this.toBase('hub', notices)),
+      () => {
+        if (ending && this.campaign) return this.showEnding(this.campaign, notices);
+        // 이번에 구한 사람이 있으면 병영에서 바로 고르게 한다 (결정 50). 닫으면 나중에 병영에서 이어서 고른다
+        const rescued = r.ok && (r.debrief.rescue?.candidates.length ?? 0) > 0;
+        this.toBase(rescued ? 'barracks' : 'hub', notices);
+        if (rescued) this.base?.openRescue();
+      },
       // 귀환 결과 → 스킬 트리 (결정 54). 엔딩으로 가는 귀환에서는 버튼을 두지 않는다
       ending
         ? undefined

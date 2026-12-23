@@ -138,7 +138,7 @@ describe('저장 형식', () => {
     return { ...f, schemaVersion: 2, campaign: camp };
   }
 
-  it('마이그레이션 1 → … → 14: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위, 병과 대표 무기, 능력 두 갈래, 캠페인 시각, 요격기 파일럿, 미사일 칸을 차례로 반영한다', () => {
+  it('마이그레이션 1 → … → 15: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위, 병과 대표 무기, 능력 두 갈래, 캠페인 시각, 요격기 파일럿, 미사일 칸, 구조 후보를 차례로 반영한다', () => {
     const c = newCampaign(5);
     const v2 = asV2(c);
     const v1: Record<string, unknown> = { ...v2, schemaVersion: 1, campaign: { ...(v2.campaign as object) } };
@@ -152,7 +152,7 @@ describe('저장 형식', () => {
       // 6 → 7 은 새 전략층 상태로 시작한다 (납치 묶음 일련번호만 새 캠페인과 다르다)
       expect(r.campaign).toEqual({ ...c, strategy: { ...c.strategy, abductionSerial: 1 } });
     }
-    expect(SCHEMA_VERSION).toBe(14);
+    expect(SCHEMA_VERSION).toBe(15);
   });
 
   it('마이그레이션 13 → 14 (결정 56): 주무장 칸의 유도 미사일은 미사일 칸으로, 다른 무장은 그대로 두고 기본 미사일을 더한다. 내구·모듈·전적은 유지', () => {

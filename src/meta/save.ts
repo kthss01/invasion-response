@@ -22,9 +22,10 @@ import { refreshMissions } from './missions';
 import { parseBaseLayout } from './facilities';
 import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
-import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
+import { RESCUE_MISSION, findAptitude } from '../content/rescue';
+import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, RescueCandidate, RescueState, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
@@ -33,7 +34,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 15: 구조 후보와 구조 요청 일정 rescue (결정 50). 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -96,6 +97,12 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   // 13 → 14: 요격기 미사일 칸 (결정 56, 04 4.14.2). 주무장 칸의 유도 미사일 포드는 미사일 칸으로 옮기고 기본 기관포를 단다.
   // 다른 무장은 그대로 두고 기본 지급 미사일을 더한다. 내구·전적·모듈은 그대로이고 없어지는 부품은 없다.
   13: (v13) => ({ ...v13, schemaVersion: 14, campaign: migrateAirMissilesV14(v13.campaign as Json) }),
+  // 14 → 15: 구조 후보와 구조 요청 일정 (결정 50). 이미 모집한 대원은 그대로 두고, 다음 날부터 구조 요청이 생길 수 있다
+  14: (v14) => {
+    const c = v14.campaign as Json;
+    const day = typeof c.day === 'number' ? c.day : 0;
+    return { ...v14, schemaVersion: 15, campaign: { ...c, rescue: { candidates: [], nextMissionDay: Math.max(day + 1, RESCUE_MISSION.firstDay), enlisted: 0, returned: 0 } } };
+  },
 };
 
 function migrateAirMissilesV14(c: Json): Json {
@@ -407,7 +414,7 @@ function validateOffer(v: unknown, path: string): MissionOffer {
     seed: count(o.seed, `${path}.seed`),
   };
   if (o.chapterId !== undefined) offer.chapterId = str(o.chapterId, `${path}.chapterId`);
-  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror', 'council', 'landed', 'supply', 'salvage'] as const, `${path}.origin`);
+  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror', 'council', 'landed', 'supply', 'salvage', 'rescue'] as const, `${path}.origin`);
   if (o.regionId !== undefined) {
     offer.regionId = str(o.regionId, `${path}.regionId`);
     if (!findStrategyRegion(offer.regionId)) fail(`${path}.regionId`);
@@ -612,6 +619,38 @@ function validateFoundry(c: CampaignState, v: unknown, repaired: string[]): void
 }
 
 /** 저장된 캠페인을 검증하고, 알 수 없는 콘텐츠 ID 는 격리해 고친 복사본을 돌려준다. 고친 내용은 repaired 에 적는다. */
+/** 구조 후보와 일정 (결정 50). 콘텐츠에서 사라진 배경은 화면이 기본 문구로 보이고, 모르는 적성은 평범함으로 읽는다 */
+function validateRescue(v: unknown): RescueState {
+  const o = obj(v, 'rescue');
+  return {
+    candidates: arr(o.candidates, 'rescue.candidates').map((raw, i): RescueCandidate => {
+      const p = `rescue.candidates[${i}]`;
+      const r = obj(raw, p);
+      const candidate: RescueCandidate = {
+        id: str(r.id, `${p}.id`),
+        name: str(r.name, `${p}.name`),
+        background: str(r.background, `${p}.background`),
+        aptitude: findAptitude(str(r.aptitude, `${p}.aptitude`))?.id ?? 'none',
+        willing: bool(r.willing, `${p}.willing`),
+        aim: num(r.aim, `${p}.aim`),
+        maxHp: num(r.maxHp, `${p}.maxHp`),
+        mobility: num(r.mobility, `${p}.mobility`),
+        will: num(r.will, `${p}.will`),
+        missionId: str(r.missionId, `${p}.missionId`),
+        missionTitle: str(r.missionTitle, `${p}.missionTitle`),
+        rescuedDay: count(r.rescuedDay, `${p}.rescuedDay`),
+        calmed: bool(r.calmed, `${p}.calmed`),
+      };
+      if (candidate.maxHp <= 0) fail(`${p}.maxHp`);
+      if (typeof r.regionId === 'string' && findStrategyRegion(r.regionId)) candidate.regionId = r.regionId;
+      return candidate;
+    }),
+    nextMissionDay: count(o.nextMissionDay, 'rescue.nextMissionDay'),
+    enlisted: count(o.enlisted, 'rescue.enlisted'),
+    returned: count(o.returned, 'rescue.returned'),
+  };
+}
+
 export function validateCampaign(v: unknown, repaired: string[] = []): CampaignState {
   const o = obj(v, 'campaign');
   const q = obj(o.quarantine, 'campaign.quarantine');
@@ -655,6 +694,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     strategy: parseStrategy(o.strategy, repaired, typeof o.day === 'number' ? o.day : 0) ?? fail('strategy'),
     // 첫 조우 기록 (선택, 03 4.2): 문자열이 아닌 항목은 버린다
     ...(Array.isArray(o.encountered) ? { encountered: o.encountered.filter((k): k is string => typeof k === 'string') } : {}),
+    rescue: validateRescue(o.rescue),
     threat: count(o.threat, 'threat'),
     storyProgress: count(o.storyProgress, 'storyProgress'),
     missions: [],
@@ -769,6 +809,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     c.roster.push(soldier);
   });
 
+  if (new Set(c.rescue.candidates.map((x) => x.id)).size !== c.rescue.candidates.length || c.rescue.candidates.some((x) => seen.has(x.id))) fail('rescue.candidates 중복');
+
   arr(o.memorial, 'memorial').forEach((raw, i) => {
     const p = `memorial[${i}]`;
     const m = obj(raw, p);
@@ -793,8 +835,10 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
   if (o.activeMission !== null) {
     const a = obj(o.activeMission, 'activeMission');
     const squadIds = strArr(a.squadIds, 'activeMission.squadIds');
-    if (squadIds.length === 0 || !squadIds.every((id) => seen.has(id))) fail('activeMission.squadIds');
-    c.activeMission = { offer: validateOffer(a.offer, 'activeMission.offer'), squadIds };
+    const offer = validateOffer(a.offer, 'activeMission.offer');
+    // 구조 요청은 협약 지원 대원만으로도 나갈 수 있다 (결정 50 막힘 방지)
+    if ((squadIds.length === 0 && offer.origin !== 'rescue') || !squadIds.every((id) => seen.has(id))) fail('activeMission.squadIds');
+    c.activeMission = { offer, squadIds };
   }
 
   for (const id of strArr(o.training, 'training')) {

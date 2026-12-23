@@ -1,6 +1,7 @@
 // 캠페인(기지) 상태 타입. 저장 대상이므로 JSON 으로 직렬화할 수 있는 값만 둔다.
 // 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
 import type { BaseEvent, BaseLayout, BaseShortage } from './facilities';
+import type { AptitudeId } from '../content/rescue';
 import type { StrategyEvent, StrategyState } from './strategy/types';
 import type {
   ClassId,
@@ -54,6 +55,39 @@ export interface ResearchProgress {
 export interface ActiveMission {
   offer: MissionOffer;
   squadIds: string[];
+}
+
+/** 구조한 사람. 영입하거나 귀향시킬 때까지 남는다 (결정 50, 규칙은 src/meta/rescue.ts) */
+export interface RescueCandidate {
+  /** 영입하면 그대로 대원 ID 가 된다. 초상은 ID 로 그리므로 얼굴이 바뀌지 않는다 */
+  id: string;
+  name: string;
+  /** 배경·적성 ID (src/content/rescue.ts) */
+  background: string;
+  aptitude: AptitudeId;
+  /** 입대 의사. false 면 영입할 수 없다 */
+  willing: boolean;
+  /** 적성 보정을 더한 신병 능력치 */
+  aim: number;
+  maxHp: number;
+  mobility: number;
+  will: number;
+  missionId: string;
+  missionTitle: string;
+  /** 구조한 협약 지역 */
+  regionId?: string;
+  rescuedDay: number;
+  /** 같은 작전의 다른 사람이 돌아가 지역 공포를 이미 낮췄는가 */
+  calmed: boolean;
+}
+
+export interface RescueState {
+  candidates: RescueCandidate[];
+  /** 다음 구조 요청이 생길 수 있는 날 */
+  nextMissionDay: number;
+  /** 지금까지 영입한 사람, 귀향한 사람 */
+  enlisted: number;
+  returned: number;
 }
 
 export interface MissionLogEntry {
@@ -113,6 +147,8 @@ export interface CampaignState {
    * 요격 공중전·격납고 규칙은 전략층 설계(docs/design/04-strategy-layer.md) 이후에 채운다. 지금은 항상 빈 배열이다.
    */
   interceptors: InterceptorRecord[];
+  /** 구조한 사람과 구조 요청 일정 (결정 50, 저장 형식 15) */
+  rescue: RescueState;
   /** 제작 중인 요격기 (06 5.3, 결정 56). 선택 — 없으면 주문 없음. 규칙은 src/meta/interceptorOrders.ts */
   interceptorOrders?: InterceptorOrder[];
   /**
@@ -256,7 +292,10 @@ export type MetaError =
   /** 능력 재훈련: 전술 재훈련 과정을 이수하지 않았다 (결정 54) */
   | 'retrain_locked'
   /** 능력 재훈련: 비울 2~6계급 선택이 없다 */
-  | 'nothing_to_retrain';
+  | 'nothing_to_retrain'
+  | 'unknown_candidate'
+  /** 입대 의사가 없는 시민 (결정 50: 강제로 영입하지 않는다) */
+  | 'candidate_unwilling';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -267,6 +306,8 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   unknown_soldier: '대원을 찾을 수 없습니다.',
   not_enough_materials: '자원이 부족합니다.',
   roster_full: '명단이 가득 찼습니다.',
+  unknown_candidate: '구조한 사람을 찾을 수 없습니다.',
+  candidate_unwilling: '입대를 원하지 않는 시민입니다.',
   no_pending_ability: '고를 능력이 없습니다.',
   invalid_ability: '이 계급에서 고를 수 없는 능력입니다.',
   unknown_item: '알 수 없는 장비입니다.',
@@ -365,6 +406,8 @@ export interface MissionDebrief {
   foundryCompleted: string[];
   /** 같은 기간 새로 탐지된 비행체 */
   newContacts: UfoContactState[];
+  /** 구조 작전 결과 (일반 구조 작전만): 현장 인원, 후보가 된 사람 */
+  rescue?: { total: number; lost: number; candidates: RescueCandidate[] };
   /** 같은 기간·작전 결과로 생긴 전략층 사건 (공포 이탈·월간 보고·새 납치 등) */
   strategyEvents: StrategyEvent[];
   /** 단일 위협도 호환 값의 변화 (공포 체계에서 다시 계산한 값의 차) */

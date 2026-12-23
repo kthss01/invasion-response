@@ -467,7 +467,8 @@
   margin-top: 4px;
 }
 
-.mission-warn {
+.mission-warn,
+.mission-note {
   font-size: 12px;
 }
 

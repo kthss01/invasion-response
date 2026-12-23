@@ -9,7 +9,7 @@ import { hubKindName, hubSummary, hubVisibleFloors, type HubGo } from './hubSumm
 import { toBaseLayoutView } from '../basebuild/model';
 import { SQUAD_SIZE, type MissionOffer, type WeaponTier } from '../../squad/contract';
 import { findGun } from '../../content/guns';
-import { checkLaunch, gearAvailable, BASE_GRID, isDeployable, layoutCell, squadLeaderId, type BaseTab, type BaseUiState, type BaseViewModel, type FacilityCellView, gunOptionLabel, gunOptionBlocked, gunStatsText, gunStatChips, weaponStatText, type GunOptionView } from './model';
+import { checkLaunch, launchSupport, gearAvailable, BASE_GRID, isDeployable, layoutCell, squadLeaderId, type BaseTab, type BaseUiState, type BaseViewModel, type FacilityCellView, gunOptionLabel, gunOptionBlocked, gunStatsText, gunStatChips, weaponStatText, type GunOptionView } from './model';
 import { renderBarracks } from './barracksView';
 import { renderEngineering } from './engineeringView';
 import { renderLab } from './labView';
@@ -371,6 +371,7 @@ function missionCard(m: MissionOffer, selected: boolean, cb: BaseCallbacks): HTM
   const foot = el('div', 'mission-foot');
   foot.append(el('span', 'term-label', '보상'), costView(m.rewards));
   card.append(foot);
+  if (!m.story && m.kind === 'rescue') card.append(el('span', 'mission-note tone-ally', '태운 사람 가운데 새 대원을 뽑는다'));
   if (!m.story && m.threatOnIgnore > 0) card.append(el('span', 'mission-warn tone-danger', `고르지 않으면 위협도 +${m.threatOnIgnore}`));
   return card;
 }
@@ -523,6 +524,8 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
         : '분대장 없음 — 장교(소위 이상)를 배치하면 지휘 보너스를 받는다',
     ),
   );
+  const support = launchSupport(vm, mission);
+  if (support > 0) info.append(el('p', 'launch-support tone-ally', `협약 지원 대원 ${support}명이 함께 간다 — 명단에는 남지 않는다. 우리 대원 없이도 출격할 수 있다`));
   sec.append(info);
   const slots = el('div', 'slot-grid');
   for (let i = 0; i < SQUAD_SIZE.max; i++) {

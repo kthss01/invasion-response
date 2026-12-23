@@ -3,6 +3,7 @@ import { isOfficerRank } from '../content/classes';
 import { GENERAL_EXTRA_REWARDS, STORY_CHAPTER_COUNT, STORY_MISSIONS, storyMissionPlayable } from '../content/missions';
 import type { StoryMissionDef } from '../content/missions';
 import { MISSION_HOURS, findEnemyResearch, isStoreKey } from '../content/research';
+import { RESCUE_SUPPORT } from '../content/rescue';
 import { RESOURCE_MISSION } from '../content/strategy';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
@@ -13,7 +14,8 @@ import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
 import { nextRng } from './random';
 import type { Rng } from '../core/rng';
-import { createAbductionGroup, ignoreAbductionGroup, missionResultPanic, missionRewards, syncThreat } from './strategy';
+import { addCandidates, isSupportSoldier, supportCount, supportSquad } from './rescue';
+import { createAbductionGroup, ensureRescueMission, ignoreAbductionGroup, missionResultPanic, missionRewards, syncThreat } from './strategy';
 import type { StrategyEvent } from './strategy';
 import type { CampaignState, MemorialEntry, MetaResult, MissionDebrief } from './types';
 
@@ -151,6 +153,7 @@ export function missionExtraRewards(offer: MissionOffer): ResourceBag {
  * 반영된다(04 3.3). 전략층 이전의 일반 미션이면 나머지 일반 미션은 그냥 사라진다. threatDelta 는 위협도 호환 값의 변화다.
  * 고른 미션은 목록에서 빠지고 activeMission 에 저장된다. 결과는 applyMissionReport 로 반영한다.
  * 분대: 1명 이상 squadSize 이하, 중복 없음, 모두 명단에 있고 출격 가능(ready).
+ * 구조 요청에서 출격 가능한 대원이 모자라면 협약 지원 대원이 함께 간다(supportCount). 그때는 자기 대원 없이도 나갈 수 있다 (막힘 방지).
  */
 export function chooseMission(
   campaign: CampaignState,
@@ -160,7 +163,8 @@ export function chooseMission(
   if (campaign.activeMission) return { ok: false, error: 'mission_in_progress' };
   const offer = campaign.missions.find((m) => m.id === missionId);
   if (!offer) return { ok: false, error: 'unknown_mission' };
-  if (squadIds.length < 1 || squadIds.length > campaign.squadSize || new Set(squadIds).size !== squadIds.length) {
+  const support = supportCount(campaign, offer);
+  if (squadIds.length + support < 1 || squadIds.length + support > campaign.squadSize || new Set(squadIds).size !== squadIds.length) {
     return { ok: false, error: 'invalid_squad' };
   }
   for (const id of squadIds) {
@@ -182,8 +186,8 @@ export function chooseMission(
   c.activeMission = { offer: structuredClone(offer), squadIds: squadIds.slice() };
   const launch: RunLaunch = {
     mission: structuredClone(offer),
-    squad: squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)),
-    threat: launchThreat(c, offer),
+    squad: [...squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)), ...supportSquad(support)],
+    threat: support > 0 ? Math.min(RESCUE_SUPPORT.threatCap, launchThreat(c, offer)) : launchThreat(c, offer),
   };
   // 훈련 과제·개량 공방 보정은 값이 있을 때만 넣는다 (선택 필드)
   const mods = foundryMods(c);
@@ -226,12 +230,15 @@ export function woundDuration(r: SoldierRunResult, reduction = 0): number {
  * - 전사(kia): 명단에서 삭제(경험치·계급·능력 소실), 추모 명단 등록(장교 표시), 장착 장비 분실.
  * - 생존: 출격 수·처치 수·사격·명중 수, 경험치(처치 상한 + 결과 보너스), 부상 기간, 진급(작전당 1계급).
  * - 자원: 성공이면 미션 보상 + 수거 자원, 철수면 수거 자원만, 전멸이면 없음.
+ * - 구조(결정 50): 수송기에 실제로 탄 생존자가 영입 후보가 된다. 철수해도 탄 사람은 남고, 전멸이면 없다.
  * - 연구 재료(applyLoot): 전멸이 아니면 런 노획 보고(유해·포로·노획 무기·맵 재료), 성공이면 확장 재료 보상과 스토리 보장 노획물.
  * - 공포(전략층): 납치·테러 결과와 외계 거점 습격 성공을 지역 공포에 반영한다. 위협도는 공포에서 다시 계산한 호환 값이다.
  * - 스토리 미션 성공이면 스토리 진행.
  * - 시간: MISSION_HOURS 시간 진행(자정을 넘으면 연구·제작·사건). 미션 목록 갱신(관문 판정).
  */
-export function applyMissionReport(campaign: CampaignState, report: MissionReport): MetaResult<{ debrief: MissionDebrief }> {
+export function applyMissionReport(campaign: CampaignState, raw: MissionReport): MetaResult<{ debrief: MissionDebrief }> {
+  // 협약 지원 대원은 명단에 없다. 결과를 남기지 않고 돌아간다
+  const report: MissionReport = { ...raw, soldiers: raw.soldiers.filter((r) => !isSupportSoldier(r.id)) };
   const active = campaign.activeMission;
   if (!active) return { ok: false, error: 'no_active_mission' };
   if (report.missionId !== active.offer.id) return { ok: false, error: 'mission_mismatch' };
@@ -349,6 +356,10 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   gain(c, income);
   debrief.materials = income;
   applyLoot(c, report, offer, debrief);
+  if (!offer.story && offer.kind === 'rescue' && report.rescue) {
+    const candidates = addCandidates(c, offer, report);
+    debrief.rescue = { total: cleanCount(report.rescue.total), lost: cleanCount(report.rescue.lost), candidates: structuredClone(candidates) };
+  }
 
   // 5) 스토리
   const threatBefore = c.threat;
@@ -374,6 +385,7 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   if (c.log.length > LOG_LIMIT) c.log.splice(0, c.log.length - LOG_LIMIT);
   c.activeMission = null;
   refreshMissions(c, false);
+  ensureRescueMission(c, debrief.strategyEvents);
   syncThreat(c);
   debrief.threatDelta = c.threat - threatBefore;
   debrief.campaignComplete = campaignComplete(c);

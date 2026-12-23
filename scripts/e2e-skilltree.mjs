@@ -55,9 +55,9 @@ await page.evaluate(() => {
   delete d.loadout.fireMode;
   c.materials.sample += 100;
 });
-// 모집으로 캠페인을 한 번 반영해 화면을 다시 그린다
+// 꾸민 캠페인으로 화면을 다시 그린다
 await page.keyboard.press('3');
-await page.locator('.base-screen:not(.hidden) button', { hasText: '신병 모집' }).click();
+await page.evaluate(() => window.__slCamp.refresh());
 check('꾸민 명단 반영', (await page.evaluate(() => window.__slCamp.errors.length)) === 0, JSON.stringify(await page.evaluate(() => window.__slCamp.errors)));
 const sniperId = await page.evaluate(() => window.__slCamp.campaign.roster[0].id);
 const rookieId = await page.evaluate(() => window.__slCamp.campaign.roster[1].id);
@@ -146,9 +146,9 @@ await page.evaluate(() => {
   c.materials.sample += 300;
   c.materials.alloy += 100;
 });
-// 화면 갱신: 모집 한 번으로 캠페인을 다시 반영한다
+// 꾸민 캠페인으로 화면을 다시 그린다
 await page.keyboard.press('3');
-await page.locator('.base-screen:not(.hidden) button', { hasText: '신병 모집' }).click();
+await page.evaluate(() => window.__slCamp.refresh());
 await page.keyboard.press('6');
 await page.locator('.base-screen:not(.hidden) [data-training="training_retrain"] .training-buy').click();
 check('훈련소: 전술 재훈련 과정 이수', await page.evaluate(() => window.__slCamp.campaign.training.includes('training_retrain')), JSON.stringify(await page.evaluate(() => window.__slCamp.errors)));

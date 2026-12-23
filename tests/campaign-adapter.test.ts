@@ -78,11 +78,38 @@ describe('캠페인 → 기지 화면 뷰 모델', () => {
   });
 });
 
-describe('화면 행동 → 메타 규칙', () => {
-  it('모집: 새 캠페인 + 저장 필요, 입력 캠페인은 그대로', () => {
+const candidate = (): CampaignState['rescue']['candidates'][number] => ({ id: 's900', name: '시험 후보', background: 'nurse', aptitude: 'steady', willing: true, aim: 65, maxHp: 100, mobility: 220, will: 44, missionId: 'm', missionTitle: '시험', rescuedDay: 0, calmed: false });
+
+describe('구조 후보 표시 (결정 50)', () => {
+  it('입대 의사가 없거나 명단이 가득 차면 영입을 막는 사유를 보인다', () => {
     const c = fresh();
+    c.rescue.candidates.push(candidate(), { ...candidate(), id: 's901', willing: false });
+    const rows = campaignToBaseVm(c).rescue.candidates;
+    expect(rows[0]).toMatchObject({ background: '간호사', aptitude: '침착함', enlistBlock: null });
+    expect(rows[1].enlistBlock).toContain('원하지 않아');
+    while (c.roster.length < 20) c.roster.push({ ...structuredClone(c.roster[0]), id: `f${c.roster.length}` });
+    expect(campaignToBaseVm(c).rescue.candidates[0].enlistBlock).toContain('가득');
+  });
+
+  it('출격할 대원이 없어도 구조 요청에는 지원 대원과 함께 나갈 수 있다', () => {
+    const c = fresh();
+    c.missions.push({ id: 'rescue_x', kind: 'rescue', title: '구조 요청', region: '', difficulty: 1, story: false, rewards: {}, threatOnIgnore: 0, seed: 1, origin: 'rescue' });
+    for (const s of c.roster) s.status = 'wounded';
+    const vm = campaignToBaseVm(c);
+    expect(vm.rescue.support).toBe(4);
+    const launch = buildLaunch(vm, { ...initialUiState(vm), missionId: 'rescue_x' })!;
+    const r = campaignActions.launch(c, launch);
+    expect(r.ok && r.launch.squad.length).toBe(4);
+    expect(buildLaunch(vm, { ...initialUiState(vm), missionId: c.missions[0].id })).toBeNull();
+  });
+});
+
+describe('화면 행동 → 메타 규칙', () => {
+  it('영입: 새 캠페인 + 저장 필요, 입력 캠페인은 그대로', () => {
+    const c = fresh();
+    c.rescue.candidates.push(candidate());
     const n = c.roster.length;
-    const r = campaignActions.recruit(c);
+    const r = campaignActions.enlist(c, 's900');
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.save).toBe(true);
@@ -221,6 +248,7 @@ describe('화면 행동 → 메타 규칙', () => {
 describe('BaseScreen 행동 묶음', () => {
   it('성공은 commit, 실패는 onError, 출격은 onLaunch', () => {
     let c = fresh();
+    c.rescue.candidates.push(candidate());
     const commit = vi.fn((r: { campaign: CampaignState }) => {
       c = r.campaign;
     });
@@ -228,7 +256,7 @@ describe('BaseScreen 행동 묶음', () => {
     const onLaunch = vi.fn();
     const actions = bindBaseActions({ getCampaign: () => c, commit, onError, onLaunch, onExit: () => {} });
     const n = c.roster.length;
-    actions.recruit();
+    actions.rescue.enlist('s900');
     expect(commit).toHaveBeenCalledTimes(1);
     expect(c.roster.length).toBe(n + 1);
     actions.foundryStart?.('foundry:salvage');

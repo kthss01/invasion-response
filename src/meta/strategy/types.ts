@@ -124,6 +124,8 @@ export type StrategyEvent =
   | { kind: 'landed'; missionId: string; regionId: string; contactId: string }
   | { kind: 'councilRequest'; request: CouncilRequest }
   | { kind: 'resourceMission'; missionId: string; origin: 'supply' | 'salvage'; regionId: string }
+  /** 구조 요청. urgent = 출격 가능한 대원이 모자라 바로 생겼다 (결정 50) */
+  | { kind: 'rescueMission'; missionId: string; regionId: string; urgent: boolean }
   | { kind: 'requestExpired'; requestId: string; regionId: string }
   | { kind: 'requestFulfilled'; requestId: string; regionId: string }
   /** 작전·요청 보상으로 받은 인력 */

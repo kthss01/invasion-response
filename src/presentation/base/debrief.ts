@@ -69,6 +69,8 @@ export interface DebriefView {
   /** 회수 전리품 (결정 27): 대원이 확보한 것 / 성공 시 회수반이 수거한 현장 잔여분 */
   loot: { secured: [string, number][]; recovered: [string, number][] };
   soldiers: DebriefSoldierView[];
+  /** 일반 구조 작전: 현장 인원과 수송기에 탄 사람 (결정 50) */
+  rescue?: { total: number; saved: number };
   /** 분대 합계 */
   totals: { kills: number; accuracy: number | null; kia: number; wounded: number; promoted: number };
 }
@@ -149,6 +151,7 @@ export function buildDebrief(
           recovered: [],
         },
     soldiers,
+    ...(report.rescue ? { rescue: { total: report.rescue.total, saved: report.outcome === 'failed' ? 0 : report.rescue.boarded.length } } : {}),
     totals: {
       kills: soldiers.reduce((n, s) => n + s.kills, 0),
       accuracy: fired > 0 ? hit / fired : null,
@@ -291,6 +294,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
   );
   fate.append(el('span', 'term-label', `분대 ${view.soldiers.length}명`), nums);
   sum.append(fate);
+  if (view.rescue) item('구조', `${view.rescue.saved} / ${view.rescue.total}명`);
   item('진급', `${view.totals.promoted}명`);
   item('분대 처치', String(view.totals.kills));
   item('분대 명중률', formatAccuracy(view.totals.accuracy));
@@ -304,7 +308,8 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
   root.append(lootSection(view));
 
   const foot = el('footer', 'debrief-foot');
-  foot.append(button('기지로 복귀', onContinue, 'primary debrief-continue'));
+  const saved = view.rescue?.saved ?? 0;
+  foot.append(button(saved > 0 ? `기지로 복귀 — 구조한 ${saved}명 만나기` : '기지로 복귀', onContinue, 'primary debrief-continue'));
   root.append(foot);
   return root;
 }

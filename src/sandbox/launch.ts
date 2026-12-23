@@ -84,13 +84,14 @@ export function sandboxCampaignMods(foundryIds: readonly string[]): CampaignMods
   return out;
 }
 
-const GENERAL_TITLE: Record<'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort', string> = {
+const GENERAL_TITLE: Record<'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue', string> = {
   recover: '시험 작전 · 회수',
   capture: '시험 작전 · 포획',
   eliminate: '시험 작전 · 섬멸',
   destroy: '시험 작전 · 거점 파괴',
   defuse: '시험 작전 · 확산 저지',
   escort: '시험 작전 · 호송',
+  rescue: '시험 작전 · 구조',
 };
 
 /** 작전 항목 (MissionOffer). 보상은 없다 (결과는 어디에도 반영하지 않는다) */

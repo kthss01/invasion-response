@@ -1,0 +1,176 @@
+/* 구조한 사람의 영입·귀향 창 (결정 50). 공용 규칙 docs/design/08-ui-design-system.md 의 토큰과 부품을 쓴다 */
+
+.rescue-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+  background: rgba(5, 9, 14, 0.78);
+  pointer-events: auto;
+}
+
+.rescue-overlay.hidden {
+  display: none;
+}
+
+.rescue-window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: min(980px, calc(100vw - 2 * var(--sp-5)));
+  max-height: calc(100vh - 2 * var(--sp-5));
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+  text-align: left;
+}
+
+.rescue-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.rescue-title h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+}
+
+.rescue-title .ui-btn {
+  flex: none;
+}
+
+.rescue-sub {
+  margin: var(--sp-1) 0 var(--sp-2);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.rescue-last {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.rescue-last.is-enlist {
+  color: var(--c-ally);
+}
+
+.rescue-last.is-return {
+  color: var(--c-safe);
+}
+
+.rescue-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: var(--sp-3);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.rescue-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  background: var(--surface-2);
+}
+
+.rescue-head {
+  display: flex;
+  gap: var(--sp-3);
+}
+
+.rescue-head canvas {
+  flex: none;
+  width: 72px;
+  height: 72px;
+}
+
+.rescue-who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+
+.rescue-who h3 {
+  margin: 0;
+  font-size: var(--fs-strong);
+}
+
+.rescue-from,
+.rescue-aptitude,
+.rescue-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.rescue-aptitude strong {
+  color: var(--ink-1);
+}
+
+.rescue-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.rescue-stats div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2px var(--sp-2);
+  background: var(--surface-1);
+  font-size: var(--fs-small);
+}
+
+.rescue-stats dt {
+  color: var(--ink-3);
+}
+
+.rescue-stats dd {
+  margin: 0;
+}
+
+.rescue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+.rescue-note {
+  flex: 1 1 100%;
+  min-height: 1.4em;
+}
+
+.rescue-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-5) 0;
+}
+
+.rescue-last:empty {
+  min-height: 0;
+}
+
+/* 병영 도구 줄의 안내문, 구조 작전의 귀환 결과(칸 6개) */
+.barracks-tools .barracks-recruit-hint {
+  align-self: center;
+  margin: 0;
+}
+
+.debrief-screen .debrief-summary:has(> :nth-child(6)) {
+  grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr));
+}

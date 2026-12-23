@@ -16,6 +16,7 @@ import { createAbductionGroup, createCouncilMission, createLandedMission, create
 import { runMonthlyReport } from './report';
 import { advanceRequests, grantStaff } from './requests';
 import { advanceResourceMissions } from './resources';
+import { advanceRescueMissions } from './rescues';
 import { advanceSatellites, destroySatellite } from './satellites';
 import { areaOf, currentMonth, isCovered, isDetected, syncThreat } from './state';
 import type { StrategyEvent } from './types';
@@ -94,6 +95,8 @@ export function advanceStrategyDay(c: CampaignState): StrategyEvent[] {
   }
   // 5) 자원 미션 (결정 51: 한 번에 하나, 주기 제한, 방치해도 공포 없음)
   advanceResourceMissions(c, events);
+  // 5b) 구조 요청 (결정 50: 한 번에 하나, 대원이 모자라면 늘 하나)
+  advanceRescueMissions(c, events);
   // 6) 협약 요청 (기한 정리는 패배 뒤에도 한다)
   advanceRequests(c, events);
   syncThreat(c);

@@ -208,7 +208,15 @@ export function createMockBase(): BaseViewModel {
       { size: 5, name: '분대 확장 I', cost: { sample: 200, alloy: 20 }, requirement: '소위 이상 보유', requirementMet: true, done: false },
       { size: 6, name: '분대 확장 II', cost: { sample: 400, alloy: 60, core: 2 }, requirement: '대위 이상 보유', requirementMet: false, done: false },
     ],
-    recruitCost: { sample: 50 },
+    rescue: {
+      candidates: [
+        { id: 'c1', name: '한새봄', background: '간호사', region: '동유럽', aptitude: '침착함', aptitudeText: '의지 +8', suggests: '의무병', willing: true, stats: [['조준', 64], ['체력', 98], ['기동', 221], ['의지', 47]], enlistBlock: null, returnText: '동유럽 공포 −1' },
+        { id: 'c2', name: '문가람', background: '요리사', region: '동유럽', aptitude: '평범함', aptitudeText: '두드러진 적성은 없다', willing: false, stats: [['조준', 61], ['체력', 104], ['기동', 214], ['의지', 33]], enlistBlock: '입대를 원하지 않아 영입할 수 없다', returnText: '동유럽 공포 −1' },
+      ],
+      roster: { count: 8, max: 20 },
+      request: null,
+      support: 0,
+    },
     rankXp: [90, 260, 520, 900, 1400, 2000, 2800],
     foundry: mockFoundry(),
     engineers: 13,
@@ -297,10 +305,14 @@ export const mockActions = {
     s.funds = vm.materials.sample;
     s.orders.push({ id: s.orders.length + 1, quantity, daysLeft: s.days, days: s.days });
   },
-  recruit(vm: BaseViewModel): void {
-    if (!pay(vm, vm.recruitCost)) return;
-    const i = vm.roster.length + vm.memorial.length;
-    vm.roster.push(soldier(i, 'rookie', 0));
+  enlist(vm: BaseViewModel, id: string): void {
+    const row = vm.rescue.candidates.find((x) => x.id === id);
+    if (!row || row.enlistBlock) return;
+    vm.roster.push({ ...soldier(vm.roster.length + vm.memorial.length, 'rookie', 0), id: row.id, name: row.name });
+    mockActions.returnHome(vm, id);
+  },
+  returnHome(vm: BaseViewModel, id: string): void {
+    vm.rescue = { ...vm.rescue, candidates: vm.rescue.candidates.filter((x) => x.id !== id), roster: { ...vm.rescue.roster, count: vm.roster.length } };
   },
   craft(vm: BaseViewModel, id: string): void {
     const c = vm.crafts.find((x) => x.id === id);

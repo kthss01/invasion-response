@@ -2,8 +2,8 @@
 import { CLASS_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
-import { canAfford, gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView } from './model';
-import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, costView, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
+import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView } from './model';
+import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
 function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: BaseCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
   const row = button('', () => cb.onSelectSoldier(s.id), `soldier-row${selected ? ' selected' : ''}${isDeployable(s) ? '' : ' wounded'}`);
@@ -160,9 +160,15 @@ export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallb
   const sec = el('section', 'base-section barracks');
   sec.append(sectionHead('병영', `명단 ${vm.roster.length}명 · 전사한 대원은 경험치와 계급을 모두 잃는다`));
   const tools = el('div', 'barracks-tools');
-  const recruit = button('', () => cb.onRecruit(), 'recruit', !canAfford(vm.materials, vm.recruitCost));
-  recruit.append(el('span', undefined, '신병 모집 '), costView(vm.recruitCost, vm.materials));
-  tools.append(recruit, button(ui.showMemorial ? '명단 보기' : `추모 명단 (${vm.memorial.length})`, () => cb.onToggleMemorial(), 'memorial-toggle'));
+  // 신병은 구조 작전에서 구한 사람 가운데 뽑는다 (결정 50). 창 자체는 rescue.ts
+  const waiting = vm.rescue.candidates.length;
+  const request = vm.rescue.request;
+  tools.append(button(`구조한 사람들 (${waiting})`, () => cb.onOpenRescue(), `ui-btn open-rescue${waiting > 0 ? ' primary' : ''}`));
+  if (request) tools.append(button('구조 요청 출격 준비', () => cb.onPrepareMission(request.id), 'ui-btn rescue-request'));
+  tools.append(button(ui.showMemorial ? '명단 보기' : `추모 명단 (${vm.memorial.length})`, () => cb.onToggleMemorial(), 'memorial-toggle'));
+  tools.append(
+    el('span', 'subtitle barracks-recruit-hint', request ? `「${request.title}」 — 신병은 구조 작전에서 구한 사람 가운데 뽑는다` : '신병은 구조 작전에서 구한 사람 가운데 뽑는다. 다음 구조 요청을 기다리는 중'),
+  );
   sec.append(tools);
   if (ui.showMemorial) {
     const wall = el('div', 'memorial');

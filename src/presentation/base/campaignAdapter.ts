@@ -49,7 +49,12 @@ import {
   passDays,
   pendingAbilityChoices,
   pendingAbilityRanks,
-  recruit,
+  candidateRegionName,
+  enlistCandidate,
+  returnCandidate,
+  returnReward,
+  supportCount,
+  type ReturnReward,
   squadUpgradeRankMet,
   squadUpgradeRankName,
   startFoundry,
@@ -66,9 +71,10 @@ import { currentMonth, regionsLeft, satelliteCapacity, satellitesInUse } from '.
 import { DEFECTION, SATELLITE, STRATEGY_REGIONS, findStrategyArea } from '../../content/strategy';
 import type { DefeatView } from './defeat';
 import { gunDisplayName, gunStats, gunItemId, findGun } from '../../content/guns';
-import { CLASS_NAMES } from '../../content/content';
+import { CLASS_NAMES, MATERIAL_NAMES } from '../../content/content';
+import { findAptitude, findBackground } from '../../content/rescue';
 import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
-import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type RetrainView, type TrainingRow } from './model';
+import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type RescueView, type RetrainView, type TrainingRow } from './model';
 import { RANK_NAMES } from '../../content/content';
 import type { FireMode, MaterialId, RunLaunch, TargetPriority } from '../../squad/contract';
 import { shortageText, type BaseActivity } from '../basebuild/model';
@@ -404,7 +410,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     unlockedTiers: WEAPON_TIERS.map((t) => t.tier).filter((t) => weaponTierUnlocked(c, t)),
     squadSize: c.squadSize,
     squadUpgrades,
-    recruitCost: RECRUIT.cost,
+    rescue: rescueView(c),
     rankXp: RANK_XP.slice(1),
     base: { layout: c.base, ctx: buildContext(c), activity: baseActivity(c) },
     hangar: { interceptors: c.interceptors.length, pilots: c.pilots.length },
@@ -414,6 +420,37 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
   };
   if (options.notices && options.notices.length > 0) vm.notices = options.notices.slice();
   return vm;
+}
+
+function returnRewardText(r: ReturnReward): string {
+  return r.kind === 'panic' ? `${STRATEGY_REGIONS.find((x) => x.id === r.regionId)?.name ?? r.regionId} 공포 −1` : `${MATERIAL_NAMES.sample} +${r.amount}`;
+}
+
+/** 구조한 사람 목록 (결정 50) */
+export function rescueView(c: CampaignState): RescueView {
+  const full = c.roster.length >= RECRUIT.rosterMax;
+  const request = c.missions.find((m) => m.origin === 'rescue');
+  return {
+    candidates: c.rescue.candidates.map((x) => {
+      const apt = findAptitude(x.aptitude)!;
+      return {
+        id: x.id,
+        name: x.name,
+        background: findBackground(x.background)?.name ?? '시민',
+        region: candidateRegionName(x),
+        aptitude: apt.name,
+        aptitudeText: apt.text,
+        ...(apt.suggests ? { suggests: CLASS_NAMES[apt.suggests] } : {}),
+        willing: x.willing,
+        stats: [['조준', x.aim], ['체력', x.maxHp], ['기동', x.mobility], ['의지', x.will]],
+        enlistBlock: !x.willing ? '입대를 원하지 않아 영입할 수 없다' : full ? `명단이 가득 찼다 (${RECRUIT.rosterMax}명). 자리가 나면 영입할 수 있다` : null,
+        returnText: returnRewardText(returnReward(c, x)),
+      };
+    }),
+    roster: { count: c.roster.length, max: RECRUIT.rosterMax },
+    request: request ? { id: request.id, title: request.title } : null,
+    support: supportCount(c, { origin: 'rescue' }),
+  };
 }
 
 /** 디브리핑·시간 경과 뒤 지휘실 알림 문구 (연구 완료, 개량 완료, 시설 완공) */
@@ -518,8 +555,15 @@ export const campaignActions = {
   promote(c: CampaignState, soldierId: string, abilityId: string): AdapterResult {
     return fromMeta(chooseAbility(c, soldierId, abilityId));
   },
-  recruit(c: CampaignState): AdapterResult {
-    return fromMeta(recruit(c));
+  /** 구조한 사람을 대원으로 영입 (결정 50) */
+  enlist(c: CampaignState, candidateId: string): AdapterResult {
+    const r = enlistCandidate(c, candidateId);
+    return fromMeta(r, r.ok ? [`${r.soldier.name}: 신병으로 입대했다`] : []);
+  },
+  /** 구조한 사람을 시민으로 돌려보내기 (결정 50) */
+  returnHome(c: CampaignState, candidateId: string): AdapterResult {
+    const r = returnCandidate(c, candidateId);
+    return fromMeta(r, r.ok ? [`${r.name}: 집으로 돌아갔다 — ${returnRewardText(r.reward)}`] : []);
   },
   craft(c: CampaignState, itemId: string): AdapterResult {
     const max = CRAFT_MAX[itemId];
@@ -641,7 +685,10 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
     retrain: (id) => run(campaignActions.retrain(c(), id)),
     fireMode: (id, m) => run(campaignActions.fireMode(c(), id, m)),
     targetPriority: (id, p) => run(campaignActions.targetPriority(c(), id, p)),
-    recruit: () => run(campaignActions.recruit(c())),
+    rescue: {
+      enlist: (id) => run(campaignActions.enlist(c(), id)),
+      returnHome: (id) => run(campaignActions.returnHome(c(), id)),
+    },
     craft: (id) => run(campaignActions.craft(c(), id)),
     research: (id) => run(campaignActions.research(c(), id)),
     squadUpgrade: (size) => run(campaignActions.squadUpgrade(c(), size)),

@@ -5,7 +5,7 @@
 //   바탕으로 한 고정 가정이다: 성공 = 시료 8·합금 1·파편 1·유해 2구, 철수 = 절반, 전멸 = 없음.
 // - 공중전도 돌리지 않는다: 탐지 접촉은 출격 가능한 요격기가 있으면 요격하고, 시드·ID 해시로 70% 격추로 정한다.
 // - 정책(사람 대신 고르는 규칙): 연구는 늘 하나 진행(스토리 → 분석 → 그 밖), 장비는 분대원마다 방어구 → 조끼 → 조준경 순으로
-//   살 수 있을 때 산다(신병 모집비 25 와 다음 연구 재료는 남긴다), 출격 가능 인원이 분대 정원보다 적으면 모집,
+//   살 수 있을 때 산다(다음 연구 재료는 남긴다), 구조 작전에서 셋을 태워 원하는 사람은 명단 10명까지 영입한다(결정 50),
 //   다음 스토리 관문에 필요한 시설과 전력이 모자라면 짓고(굴착 포함), 위성은 용량이 비면 주문·발사.
 //   작전은 스토리 → 착륙지·추락지 → 테러 → 협약 특수 임무 → 자원 미션 → 납치 순으로 고른다.
 // 결과는 상대 비교(수치 변경 전/후)용이다. 사람이 직접 한 판을 대신하지 않는다.
@@ -14,7 +14,6 @@ import { it } from 'vitest';
 import { GRID_COLS, GRID_FLOORS, SHAFT_COL, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
 import { RESEARCH, findResearch } from '../src/content/research';
-import { RECRUIT } from '../src/content/classes';
 import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport } from '../src/squad/contract';
 import {
   airLaunchFor,
@@ -32,7 +31,8 @@ import {
   newCampaign,
   orderSatellites,
   passDays,
-  recruit,
+  enlistCandidate,
+  returnCandidate,
   startResearch,
   type CampaignState,
 } from '../src/meta';
@@ -223,12 +223,12 @@ function basePhase(r: Run): void {
       }
     }
   }
-  // 모집: 출격 가능 인원이 정원보다 적으면
-  while (c.roster.filter((s) => s.status === 'ready').length < c.squadSize) {
+  // 구조한 사람 (결정 50): 입대를 원하면 명단 10명까지 영입하고, 나머지는 돌려보낸다
+  for (const x of c.rescue.candidates) {
     const before = have(c);
-    const res = recruit(c);
-    if (!res.ok) break;
-    book(r.ledger, '모집', before, have(res.campaign));
+    const res = x.willing && c.roster.length < 10 ? enlistCandidate(c, x.id) : returnCandidate(c, x.id);
+    if (!res.ok) continue;
+    book(r.ledger, '시민 귀향', before, have(res.campaign));
     c = res.campaign;
   }
   // 시설: 다음 스토리 관문이 요구하는 시설 (전력이 모자라면 발전실 먼저)
@@ -240,8 +240,8 @@ function basePhase(r: Run): void {
     else tryBuild(r, f);
   }
   c = r.c;
-  // 장비: 분대원마다 방어구 → 소형 장비. 모집비와 다음 연구(대기 중인 첫 연구)의 재료는 남긴다
-  const reserve = RECRUIT.cost.sample ?? 0;
+  // 장비: 분대원마다 방어구 → 소형 장비. 다음 연구(대기 중인 첫 연구)의 재료는 남긴다. 영입은 무료라 모집비는 남기지 않는다
+  const reserve = 0;
   const nextResearch = listResearch(c).find((v) => v.status === 'blocked' && (v.def.kind === 'story' || v.def.kind === 'analysis'));
   const alloyReserve = Number((nextResearch?.def.cost as Record<string, number> | undefined)?.alloy ?? 0);
   const craftable = new Set(craftableItems(c).map((i) => i.id));
@@ -291,7 +291,7 @@ function basePhase(r: Run): void {
   r.c = c;
 }
 
-const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, terror: 2, council: 3, supply: 4, salvage: 4, abduction: 5 };
+const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
 
 function pickMission(c: CampaignState): MissionOffer | null {
   const sorted = c.missions.slice().sort((a, b) => (PRIORITY[a.story ? 'story' : (a.origin ?? 'abduction')] ?? 9) - (PRIORITY[b.story ? 'story' : (b.origin ?? 'abduction')] ?? 9));
@@ -347,6 +347,7 @@ function fakeReport(c: CampaignState, offer: MissionOffer, ids: string[], outcom
     materialsGained: { sample: Math.round(8 * half), alloy: Math.round(1 * half) },
     timeSec: 300,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
+    ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2] : [], lost: 0 } } : {}),
   };
 }
 
@@ -400,7 +401,7 @@ function runCampaign(seed: number): Snapshot[] {
     // 작전이 있으면 출격, 없으면 하루 감시
     const offer = pickMission(r.c);
     const ids = squadIds(r.c);
-    if (offer && ids.length > 0 && (SQUAD_SIZE.initial > 0)) {
+    if (offer && (ids.length > 0 || offer.origin === 'rescue') && (SQUAD_SIZE.initial > 0)) {
       const ch = chooseMission(r.c, offer.id, ids);
       if (ch.ok) {
         r.lastThreat = ch.launch.threat;

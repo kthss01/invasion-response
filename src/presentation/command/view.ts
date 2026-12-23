@@ -157,6 +157,7 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   councilMission: { term: '■ 방위 협약 · 특수 임무', icon: 'ops' },
   storyMission: { term: '■ 작전 지시', icon: 'ops' },
   resourceMission: { term: '■ 지상 상황 · 자원 수급', icon: 'ops' },
+  rescueMission: { term: '■ 지상 상황 · 구조 요청', icon: 'barracks' },
   missionLost: { term: '■ 지상 상황 · 대응 실패', icon: 'report' },
   councilRequest: { term: '■ 방위 협약 · 요청', icon: 'report' },
   researchDone: { term: '■ 연구동 보고', icon: 'lab' },

@@ -23,7 +23,10 @@ export interface BaseCallbacks {
   onPickClass?(classId: CombatClassId | null): void;
   /** 병과 선택 2단계: 확인 → chooseClass (되돌릴 수 없음) */
   onChooseClass?(soldierId: string, classId: CombatClassId): void;
-  onRecruit(): void;
+  /** 구조한 사람의 영입·귀향 창 (결정 50) */
+  onOpenRescue(): void;
+  /** 작전을 고르고 출격 준비로 */
+  onPrepareMission(missionId: string): void;
   onCraft(id: string): void;
   onResearch(id: string): void;
   onSquadUpgrade(size: number): void;

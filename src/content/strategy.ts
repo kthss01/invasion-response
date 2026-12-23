@@ -94,6 +94,8 @@ export const PANIC = {
   councilSuccess: -2,
   /** 협약 요청 납품 (04 2.5) */
   requestFulfilled: -1,
+  /** 구조한 시민의 귀향 (작전마다 한 번, 결정 50) [잠정] */
+  civilianReturned: -1,
   /** 어려움 난이도: 시작 공포 2 인 지역 수 (04 3.3 "절반 지역 2", 본부 제외) */
   hardStartHighRegions: 7,
   hardStartHigh: 2,

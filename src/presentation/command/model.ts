@@ -169,6 +169,7 @@ export type CommandAlertType =
   | 'councilMission'
   | 'storyMission'
   | 'resourceMission'
+  | 'rescueMission'
   | 'missionLost'
   | 'councilRequest'
   | 'researchDone'

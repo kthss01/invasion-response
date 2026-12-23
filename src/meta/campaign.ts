@@ -1,12 +1,13 @@
-// 캠페인 생성, 자원, 명단(신병 모집·해고), 출격 대원 변환.
+// 캠페인 생성, 자원, 명단(시작 신병·해고, 영입은 rescue.ts), 출격 대원 변환.
 // 규칙 함수는 입력 캠페인을 바꾸지 않고 복사본을 돌려준다(MetaResult).
 import { startingInterceptors } from './air';
 import { startingPilots } from './pilots';
 import { newBaseLayout } from './facilities';
-import { RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
+import { RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem } from '../content/items';
 import { fitFireMode, gunStockItem } from '../content/guns';
 import type { Cost } from '../content/items';
+import { RESCUE_MISSION } from '../content/rescue';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
 import { CAMPAIGN_START_HOUR, STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
 import type { TrainingEffect } from '../content/research';
@@ -55,6 +56,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     interceptors: startingInterceptors(seed >>> 0),
     pilots: startingPilots(seed >>> 0, startingInterceptors(seed >>> 0)),
     strategy: newStrategyState(options.hqRegion, { seed, difficulty: options.difficulty }),
+    rescue: { candidates: [], nextMissionDay: RESCUE_MISSION.firstDay, enlisted: 0, returned: 0 },
     threat: 0,
     storyProgress: 0,
     missions: [],
@@ -83,15 +85,25 @@ export function createRecruit(c: CampaignState): SoldierRecord {
   }
   const id = `s${c.nextSoldierSerial}`;
   c.nextSoldierSerial += 1;
+  // 능력치를 굴리는 순서를 바꾸지 않는다 (같은 시드 = 같은 명단)
+  const aim = randInt(rng, RECRUIT_STATS.aim[0], RECRUIT_STATS.aim[1]);
+  const maxHp = randInt(rng, RECRUIT_STATS.maxHp[0], RECRUIT_STATS.maxHp[1]);
+  const mobility = randInt(rng, RECRUIT_STATS.mobility[0], RECRUIT_STATS.mobility[1]);
+  const will = randInt(rng, RECRUIT_STATS.will[0], RECRUIT_STATS.will[1]);
+  return rookieRecord(id, name, { aim, maxHp, mobility, will });
+}
+
+/** 기본 장비를 든 신병 기록 (시작 명단·구조 영입·지원 대원 공용) */
+export function rookieRecord(id: string, name: string, stats: { aim: number; maxHp: number; mobility: number; will: number }): SoldierRecord {
   return {
     id,
     name,
     classId: 'rookie',
     rank: 0,
-    aim: randInt(rng, RECRUIT_STATS.aim[0], RECRUIT_STATS.aim[1]),
-    maxHp: randInt(rng, RECRUIT_STATS.maxHp[0], RECRUIT_STATS.maxHp[1]),
-    mobility: randInt(rng, RECRUIT_STATS.mobility[0], RECRUIT_STATS.mobility[1]),
-    will: randInt(rng, RECRUIT_STATS.will[0], RECRUIT_STATS.will[1]),
+    aim: stats.aim,
+    maxHp: stats.maxHp,
+    mobility: stats.mobility,
+    will: stats.will,
     defense: RECRUIT_STATS.defense,
     xp: 0,
     abilities: [],
@@ -104,21 +116,6 @@ export function createRecruit(c: CampaignState): SoldierRecord {
     loadout: { weaponTier: 'conventional', gun: CLASS_DEFAULT_GUN.rookie, fireMode: fitFireMode(CLASS_DEFAULT_GUN.rookie, undefined), armor: DEFAULT_ARMOR, items: [] },
     targetPriority: CLASS_DEFAULT_TARGET.rookie,
   };
-}
-
-/** 신병 모집: 자원을 내고 명단에 신병 1명을 더한다. */
-export function recruit(campaign: CampaignState): MetaResult<{ soldier: SoldierRecord }> {
-  if (campaign.roster.length >= RECRUIT.rosterMax) return { ok: false, error: 'roster_full' };
-  if (!canAfford(campaign, RECRUIT.cost)) return { ok: false, error: 'not_enough_materials' };
-  const c = structuredClone(campaign);
-  pay(c, RECRUIT.cost);
-  const soldier = createRecruit(c);
-  if (trainingEffects(c).recruitRank1) {
-    // 선발 입대 과정: 일병 경험치로 입대한다. 병영에서 바로 병과를 골라 일병이 된다 (결정 37)
-    soldier.xp = RANK_XP[1];
-  }
-  c.roster.push(soldier);
-  return { ok: true, campaign: c, soldier: structuredClone(soldier) };
 }
 
 /** 해고: 명단에서 빼고 장비를 재고로 돌린다(추모 명단에는 남지 않는다). 출격 중인 대원은 해고할 수 없다. */
