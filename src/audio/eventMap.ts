@@ -148,10 +148,11 @@ export const BLEED_INTERVAL = { normal: 1.5, urgent: 0.6 } as const;
 const XP_COMBO_GAP = 0.35;
 /** 전리품 연속 줍기 간격(초) [잠정] */
 const LOOT_COMBO_GAP = 0.6;
-/** 뱀서 전환 [잠정]: 조각 줍기와 연쇄 폭발 소리의 최소 간격(초), 연쇄 폭발의 크기 (로켓·수류탄보다 작게) */
+/** 뱀서 전환 [잠정]: 조각 줍기와 연쇄 폭발 소리의 최소 간격(초) */
 const SHARD_GAP = 0.06;
 const TACTIC_BLAST_GAP = 0.12;
-const TACTIC_BLAST_GAIN = 0.5;
+/** 조각을 이어 주울 때 xp_pickup 변형의 순서. 끝없이 주워도 최고음에 붙지 않게 음계를 오르내린다 */
+const SHARD_RUN = [0, 1, 2, 3, 4, 3, 2, 1] as const;
 
 const TIERS = new Set(['conventional', 'laser', 'pulse']);
 
@@ -168,8 +169,6 @@ const SIMPLE: Record<string, SoundId> = {
   fallbackHeal: 'squad_heal',
   pulse: 'pulse_wave',
   levelUp: 'level_up',
-  // 뱀서 전환: 분대 레벨 상승. 고른 순간은 card_select 가 낸다
-  squadLevelUp: 'level_up',
   bossSpawned: 'boss_spawn',
   bossTelegraph: 'boss_telegraph',
   // 챕터 7 1부 → 2부 (chapter-system 054be3a)
@@ -354,6 +353,9 @@ export const HANDLED_EVENTS: readonly string[] = [
   'soldierFired',
   'xpPicked',
   'shardPicked',
+  'squadLevelUp',
+  'tacticOffered',
+  'tacticPicked',
   'tacticBlast',
   'runEnded',
   'abilityTriggered',
@@ -584,6 +586,7 @@ export class RunAudioDirector {
   private bleedMark = new Map<number, number>();
   private readonly reloads = new Map<string, ReloadTrack>();
   private readonly xp = new PickupCombo(XP_COMBO_GAP, 4);
+  private readonly shards = new PickupCombo(XP_COMBO_GAP, Infinity);
   private shardAt = -1;
   private tacticBlastAt = -1;
   private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
@@ -605,6 +608,7 @@ export class RunAudioDirector {
     this.bleedMark.clear();
     this.reloads.clear();
     this.xp.reset();
+    this.shards.reset();
     this.shardAt = this.tacticBlastAt = -1;
     this.loot.reset();
     this.chain.reset();
@@ -726,15 +730,21 @@ export class RunAudioDirector {
         case 'shardPicked':
           if (time - this.shardAt < SHARD_GAP && time >= this.shardAt) break;
           this.shardAt = time;
-          out.push({ id: 'xp_pickup', variant: this.xp.next(time) });
+          out.push({ id: 'xp_pickup', variant: SHARD_RUN[this.shards.next(time) % SHARD_RUN.length] });
           break;
-        case 'tacticBlast': {
+        // 분대 레벨 상승. 같은 프레임에 전술 고르기가 열리면 더 큰 전용 소리 하나로 바꾼다
+        case 'squadLevelUp':
+          out.push({ id: run.events.some((e) => e.type === 'tacticOffered') ? 'level_up_tactic' : 'level_up' });
+          break;
+        // 고른 순간의 소리는 아래 phase 전환이 낸다. 이어서 또 고르느라 phase 가 'levelup' 에 머물 때만 여기서 낸다
+        case 'tacticPicked':
+          if (run.phase === 'levelup') out.push({ id: 'card_select' });
+          break;
+        case 'tacticBlast':
           if (time - this.tacticBlastAt < TACTIC_BLAST_GAP && time >= this.tacticBlastAt) break;
           this.tacticBlastAt = time;
-          const at = place(ev.x, ev.y);
-          out.push({ id: 'explosion_small', ...at, gain: (at.gain ?? 1) * TACTIC_BLAST_GAIN });
+          out.push({ id: 'chain_pop', ...place(ev.x, ev.y) });
           break;
-        }
         case 'runEnded':
           out.push({ id: endSound(ev.outcome) });
           break;

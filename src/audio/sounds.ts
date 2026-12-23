@@ -293,6 +293,19 @@ export const SOUNDS = {
   },
   /** 폭발 크기 3단 (결정 52): 반경으로 고른다 (impact.ts blastSize) */
   explosion_small: blastDef('small', 0.45, 1),
+  /** 뱀서 전환: 연쇄 폭발 (결정 79). 쉴 새 없이 터지므로 폭발음이 아니라 작은 '퍽'으로, 덕킹 없이 [잠정] */
+  chain_pop: {
+    bus: 'sfx',
+    dur: 0.18,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.1, priority: 0 },
+    variants: 3,
+    jitter: { pitch: 0.06, gain: 0.12 },
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.12, gain: 0.4, filter: 'lowpass', f: 1900 * vp(v), f2: 260 });
+      tone(c, out, { f: 190 * vp(v), f2: 62, dur: 0.14, gain: 0.45 });
+    },
+  },
   explosion: blastDef('medium', 0.55, 2),
   explosion_large: blastDef('large', 0.65, 2),
 
@@ -959,6 +972,21 @@ export const SOUNDS = {
     render: (c, out) => {
       [523, 659, 784, 1046].forEach((f, i) => tone(c, out, { type: 'square', f, t: i * 0.07, dur: 0.22, gain: 0.16, lp: 3200 }));
       tone(c, out, { f: 2093, t: 0.28, dur: 0.4, gain: 0.08 });
+    },
+  },
+  /** 뱀서 전환: 전술을 고르는 레벨 (결정 79). level_up 보다 한 단계 크게, 낮은 받침음 위로 화음이 쌓여 머문다 [잠정] */
+  level_up_tactic: {
+    bus: 'sfx',
+    dur: 1.2,
+    gain: 0.5,
+    duck: 0.3,
+    policy: CRITICAL,
+    render: (c, out) => {
+      tone(c, out, { type: 'triangle', f: 131, dur: 0.9, gain: 0.3, attack: 0.01 });
+      tone(c, out, { f: 98, f2: 65, dur: 0.3, gain: 0.35, attack: 0.004 });
+      [392, 523, 659, 784].forEach((f, i) => tone(c, out, { type: 'square', f, t: i * 0.08, dur: 0.24, gain: 0.16, lp: 3200 }));
+      for (const f of [523, 784, 1046]) tone(c, out, { type: 'triangle', f, t: 0.32, dur: 0.8, gain: 0.16, attack: 0.015 });
+      tone(c, out, { f: 2093, t: 0.34, dur: 0.6, gain: 0.06 });
     },
   },
   card_select: {
