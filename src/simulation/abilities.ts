@@ -271,6 +271,19 @@ function refreshActive(state: RunState, s: Soldier, id: string, sec: number): vo
 }
 
 /** 피격 직후 (결정 54): 재빠른 몸놀림 이동. 반격 충격은 피해를 줘야 해서 squad.ts damageSoldier 가 맡는다 */
+/**
+ * 재빠른 몸놀림 (결정 54) 받는 피해 배율: 적이 반경 closeRadius 안에 있으면 ×(1−closeCut),
+ * 피격 뒤 빠져나오는 동안(activeLeft) ×(1−damageCut). 둘 다면 곱한다. 능력이 없으면 1
+ */
+export function quickRecoverDamageMul(state: RunState, s: Soldier): number {
+  const qr = abilityState(s, 'assault_quick_recover');
+  if (!qr) return 1;
+  const fx = state.balance.abilityFx.quickRecover;
+  let mul = qr.activeLeft > 0 ? 1 - fx.damageCut : 1;
+  if (countEnemies(state, s.x, s.y, fx.closeRadius) > 0) mul *= 1 - fx.closeCut;
+  return mul;
+}
+
 export function onSoldierHit(state: RunState, s: Soldier): void {
   if (hasAbility(s, 'assault_quick_recover')) refreshActive(state, s, 'assault_quick_recover', state.balance.abilityFx.quickRecover.sec);
 }

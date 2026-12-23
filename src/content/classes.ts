@@ -140,7 +140,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   // 돌격병 — 근접 돌파 (산탄총). 갈래: 0 돌파 / 1 생존 (결정 54)
   { id: 'assault_close_quarters', classId: 'assault', rank: 1, name: '돌입', description: '4초 동안 연사 속도 +40%, 이동 +15% (반경 150 안에 적 3 이상일 때, 12초마다)', trigger: { kind: 'cooldown', cooldownSec: 12, condition: 'enemiesNear', durationSec: 4 }, icon: 'breach' },
   { id: 'assault_breach_fire', classId: 'assault', rank: 2, line: 0, name: '돌파 사격', description: '반경 150 안의 적에게 피해 +20%, 맞은 적을 뒤로 밀어낸다', trigger: { kind: 'passive' }, icon: 'close-fire' },
-  { id: 'assault_quick_recover', classId: 'assault', rank: 2, line: 1, name: '재빠른 몸놀림', description: '피격 후 무적 시간 2배, 맞으면 1.5초 동안 이동 +25%·받는 피해 −30%로 빠져나온다', trigger: { kind: 'passive', condition: 'onHit' }, icon: 'dodge' },
+  { id: 'assault_quick_recover', classId: 'assault', rank: 2, line: 1, name: '재빠른 몸놀림', description: '반경 150 안에 적이 있는 동안 받는 피해 −15%. 피격 후 무적 시간 2배, 맞으면 1.5초 동안 이동 +25%·받는 피해 −30%로 빠져나온다', trigger: { kind: 'passive', condition: 'onHit' }, icon: 'dodge' },
   { id: 'assault_dash', classId: 'assault', rank: 3, line: 0, name: '전력 질주', description: '돌입 쿨다운 12초 → 8초, 돌입 중 이동 +15% 추가', trigger: { kind: 'passive' }, icon: 'sprint' },
   { id: 'assault_grit', classId: 'assault', rank: 3, line: 1, name: '투지', description: '반경 150 안의 적을 처치할 때마다 HP 2 회복', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'heart' },
   { id: 'assault_buckshot', classId: 'assault', rank: 4, line: 0, name: '대구경 산탄', description: '산탄: 산탄 +2알 / 슬러그: 한 발 피해 +15%', trigger: { kind: 'passive' }, icon: 'pellets', gunFit: { families: ['shotgun'], note: '산탄 사격일 때 산탄·원뿔, 슬러그 사격일 때 한 발 피해·관통' } },

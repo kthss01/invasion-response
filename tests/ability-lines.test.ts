@@ -91,6 +91,29 @@ describe('돌격병 갈래', () => {
     expect(m.hp).toBe(900 - Math.round(100 * (1 - FX.quickRecover.damageCut)));
   });
 
+  it('재빠른 몸놀림: 반경 150 안에 적이 있는 동안 받는 피해 −15% (2026-12-24)', () => {
+    const s = one('assault', ['assault_quick_recover']);
+    const m = s.squad[0];
+    m.hp = m.maxHp = 1000;
+    const e = addEnemy(s, 'brute', m.x + 100, m.y);
+    e.hp = e.maxHp = 1e6;
+    step(s); // 공간 해시에 적을 넣는다
+    m.hp = 1000;
+    m.invuln = 0;
+    damageSoldier(s, m, 100);
+    expect(m.hp).toBe(1000 - Math.round(100 * (1 - FX.quickRecover.closeCut)));
+    // 다른 능력이면 감소 없음
+    const t = one('assault', ['assault_breach_fire']);
+    const n = t.squad[0];
+    n.hp = n.maxHp = 1000;
+    addEnemy(t, 'brute', n.x + 100, n.y).hp = 1e6;
+    step(t);
+    n.hp = 1000;
+    n.invuln = 0;
+    damageSoldier(t, n, 100);
+    expect(n.hp).toBe(900);
+  });
+
   it('제압 사격: 기관총 기본 제압(×0.8)보다 강하게 묶는다', () => {
     expect(FX.pinning.slowMul).toBeLessThan(BALANCE.squadWeapons.mg.hitSlow!.mul);
     expect(FX.pinning.sec).toBeGreaterThan(BALANCE.squadWeapons.mg.hitSlow!.sec);
