@@ -2,6 +2,7 @@
 // XCOM 식 시험장 단말기 분위기. 설정 편집은 이 화면이 하고, 저장·출격은 소유자(src/app/sandboxFlow.ts)가 TestActions 로 받는다.
 // 결과는 캠페인에 반영되지 않는다. 원작 UI·문구는 쓰지 않는다.
 import './sandbox.css';
+import { findScenario } from '../../sandbox/scenarios';
 import { abilityOptions } from '../../content/classes';
 import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';
@@ -280,7 +281,7 @@ export class SandboxScreen {
     const prev = this.root.querySelector('.sbx-body');
     const scroll = keepScroll && prev ? prev.scrollTop : 0;
     const frame = el('div', 'sbx');
-    frame.append(this.header());
+    frame.append(this.header(c));
     const body = el('div', 'sbx-body');
     if (this.result) body.append(this.resultView(c, this.result));
     else {
@@ -294,7 +295,7 @@ export class SandboxScreen {
     body.scrollTop = scroll;
   }
 
-  private header(): HTMLElement {
+  private header(c: SandboxConfig): HTMLElement {
     const h = el('header', 'sbx-head');
     const title = el('div', 'sbx-title');
     title.append(el('span', 'sbx-kicker', '■ 시험장 단말기 · 모의 전투 회선'), el('h1', undefined, '테스트 모드'));
@@ -302,7 +303,37 @@ export class SandboxScreen {
     badge.setAttribute('role', 'note');
     const back = button('타이틀로 (Esc)', () => this.actions.back(), 'sbx-btn sbx-back', { 'data-action': 'back' });
     h.append(title, badge, back);
+    const quick = this.headStart(c);
+    if (quick) h.insertBefore(quick, back);
     return h;
+  }
+
+  /**
+   * 머리의 바로 시작 (사용자 요청): 카드를 내려 보는 동안에도 늘 보이는 자리에서, 아래 "이 상황 시작"·"지상 작전 시작"과 같은 동작.
+   * 상황 카드 탭은 카드를 고르기 전엔 막고, 고른 카드 이름을 함께 보인다. 결과 화면·음향 실험실에서는 그리지 않는다.
+   */
+  private headStart(c: SandboxConfig): HTMLElement | null {
+    if (this.result || soundLabOpen()) return null;
+    const ground = c.lab === 'ground';
+    const launch = (): void => (ground ? this.actions.launchGround() : this.actions.launchAir());
+    const wrap = el('div', 'sbx-head-start');
+    let label: string;
+    let note: string;
+    let ready = true;
+    if (c.view === 'cards') {
+      const sc = findScenario(c.scenario);
+      ready = !!sc && !sc.pending;
+      label = ready ? (ground ? '▶ 이 상황 시작' : '▶ 이 상황으로 출격') : '▶ 상황 시작';
+      note = ready && sc ? sc.name : '카드를 고르면 시작할 수 있다';
+    } else {
+      label = ground ? '▶ 지상 작전 시작' : '▶ 공중전 시작';
+      note = ground ? '지상 작전 실험실 설정' : '공중전 실험실 설정';
+    }
+    const b = button(label, launch, 'sbx-btn sbx-head-go', { 'data-action': 'head-start' });
+    b.disabled = !ready;
+    b.title = ready ? `지금 조정한 값으로 시작 — ${note}` : note;
+    wrap.append(el('span', `sbx-head-pick${ready ? '' : ' off'}`, note), b);
+    return wrap;
   }
 
   private tabs(c: SandboxConfig): HTMLElement {

@@ -207,7 +207,9 @@ check('일시정지 → 타이틀로 = 실험 중단 결과', /중단/.test(awai
 // ---------- 4b. 기지 방어전 (계획 13) ----------
 await page.keyboard.press('Escape'); // 결과 → 설정
 await page.locator('[data-preset="defend-base"]').click();
-await page.locator('[data-action="launch-ground"]').click();
+// 머리의 바로 시작 (지상 실험실 탭): "타이틀로" 옆, 아래 "지상 작전 시작"과 같은 동작
+check('지상 실험실: 머리에 바로 시작', (await page.locator('.sbx-head [data-action="head-start"]').textContent()).includes('지상 작전 시작') && (await page.locator('.sbx-head [data-action="head-start"]').isEnabled()));
+await page.locator('.sbx-head [data-action="head-start"]').click();
 await page.waitForFunction(() => window.__sl.app.mode === 'run' && window.__sl.app.state.objective.kind === 'defend');
 st = await ev(() => { const s = window.__sl.app.state; return { rooms: s.walls ? s.launch.defense.rooms.length : 0, devices: s.objective.devices.length, inv: s.sandbox.invincible }; });
 check('기지 방어전: 기지를 눕힌 전장, 장치 4곳, 무적 꺼짐', st.rooms >= 5 && st.devices === 4 && st.inv === false, JSON.stringify(st));
@@ -360,11 +362,39 @@ check('결과를 이전 판과 나란히', cmp.length >= 8 && cmp[0].includes('�
 await shot('12-compare');
 // 공중 카드: 모선 HP 25%·기체 내구 50%부터
 await page.locator('[data-action="to-cards"]').click();
+// 머리의 바로 시작 (사용자 요청): 카드를 고르기 전에는 막혀 있다
+const headGo = '.sbx-head [data-action="head-start"]';
+check('결과 → 카드로: 앞서 고른 카드로 머리 시작 가능', (await page.locator(headGo).isEnabled()) && (await page.locator('.sbx-head-pick').textContent()) === '쓰러진 대원 구하기', await page.locator('.sbx-head-pick').textContent());
+await page.locator('[data-action="scenario-close"]').click();
+check('상황 카드: 고르기 전 머리 시작 버튼은 막힘', (await page.locator(headGo).isDisabled()) && (await page.locator('.sbx-head-pick').textContent()).includes('카드를 고르면'));
 await page.locator('[data-scenario="air-warship-final"]').click();
 await page.waitForSelector('.sbx-detail[data-detail="air-warship-final"] .sbx-thumb.big [data-thumb-ready]', { timeout: 30000 });
+const pickName = await page.locator('.sbx-detail h2').textContent();
+check('고른 카드 이름이 머리 시작 버튼 옆에', (await page.locator(headGo).isEnabled()) && (await page.locator('.sbx-head-pick').textContent()) === pickName, pickName);
+// 1280·1366·1920 에서 머리 글자(제목·배지·이름·버튼)가 서로 겹치지 않고, 카드를 내려 봐도 버튼이 보인다
+const headFit = {};
+for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) {
+  await page.setViewportSize({ width, height });
+  await ev(() => (document.querySelector('.sbx-body').scrollTop = 99999));
+  headFit[width] = await ev(() => {
+    const parts = ['.sbx-title', '.sbx-head > .sbx-badge', '.sbx-head-pick', '.sbx-head [data-action="head-start"]', '.sbx-head [data-action="back"]'].map((q) => document.querySelector(q).getBoundingClientRect());
+    let overlap = 0;
+    for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+      const [p, q] = [parts[i], parts[j]];
+      if (p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5) overlap++;
+    }
+    const go = parts[3];
+    const hit = document.elementFromPoint(go.left + go.width / 2, go.top + go.height / 2);
+    const pick = document.querySelector('.sbx-head-pick');
+    return { overlap, visible: !!hit?.closest('[data-action="head-start"]'), inView: go.top >= 0 && go.right <= innerWidth, cut: pick.scrollWidth > pick.clientWidth + 1, scrolled: document.querySelector('.sbx-body').scrollTop > 0 };
+  });
+}
+check('머리 바로 시작: 1280·1366·1920 겹침 없음·내려 봐도 보임', Object.values(headFit).every((r) => r.overlap === 0 && r.visible && r.inView && r.scrolled), JSON.stringify(headFit));
+await page.setViewportSize({ width: 1366, height: 768 });
 await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
 await shot('13-air-detail');
-await page.locator('[data-action="scenario-start"]').click();
+// 아래 "이 상황으로 출격" 대신 머리 버튼으로 시작한다 (같은 동작)
+await page.locator(headGo).click();
 await page.waitForFunction(() => window.__sl.app.sandbox.air?.screen === 'run', null, { timeout: 8000 });
 st = await ev(() => { const s = window.__sl.app.sandbox.air.state; return { boss: s.boss.hp / s.boss.maxHp, hull: s.craft[0].hull / s.craft[0].hullMax, ufo: s.launch.contact.ufoClass }; });
 check('공중 도중 시작: 전투함 HP 25%·내구 50%', st.ufo === 'warship' && Math.abs(st.boss - 0.25) < 0.02 && Math.abs(st.hull - 0.5) < 0.02, JSON.stringify(st));
