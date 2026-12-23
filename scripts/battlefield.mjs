@@ -70,7 +70,7 @@ if (mode === 'shots') {
           // 촬영용: 피격 섬광·출현 배너가 화면을 덮지 않게 한다
           Object.defineProperty(sl.app.renderer, 'hurtFlash', { get: () => 0, set: () => {} });
           document.querySelectorAll('.banner').forEach((e) => { e.style.visibility = 'hidden'; });
-          Object.assign(boss.brain, { mode: 'telegraph', timer: 0.2, dirX: -0.965, dirY: 0.263 });
+          if (boss.brain) Object.assign(boss.brain, { mode: 'telegraph', timer: 0.2, dirX: -0.965, dirY: 0.263 });
         });
         await page.waitForTimeout(150);
       } else if (!flags.includes('--clean')) await page.evaluate(() => window.__sl.fastForwardAuto(55));

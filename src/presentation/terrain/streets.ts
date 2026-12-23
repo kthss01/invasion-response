@@ -1,9 +1,9 @@
 // 도로망이 있는 장소: 도시 외곽·도심 주거 구역·산업 구역·연구 단지.
 // 불규칙한 간격의 도로가 이어지고, 일부 구간은 끊겨 T자·막다른 길이 된다. 도로 사이 구획마다 쓰임새가 하나씩 있다.
 import { hash3, mod, Rand, rand3, vnoise } from './noise';
-import { SKIP, type PixelBuf } from './pixelBuf';
+import { SKIP, type Grade, type PixelBuf } from './pixelBuf';
 import {
-  arrow, barrier, basin, car, court, crack, crater, fence, fire, helipad, lamp, manhole, patch, plaza, pothole, PROP, rubble, ruin, sandbags, scorch, shrub, skid, slab, specks, stain, stump, tankBase, tint, wallRun,
+  arrow, barrier, basin, car, court, crack, crater, fence, fire, helipad, lamp, litRuin, manhole, patch, plaza, pothole, PROP, rubble, ruin, sandbags, scorch, shrub, skid, slab, specks, stain, stump, tankBase, tint, wallRun,
 } from './props';
 import { Scene, type Ambience, type Feature } from './scene';
 
@@ -27,6 +27,7 @@ export interface StreetStyle {
   /** 구획 쓰임새 (같은 값을 여러 번 넣어 비중을 준다) */
   lots: readonly Lot[];
   ambience: Ambience;
+  night: Grade;
 }
 
 const LOT_SOIL: Record<Lot, Soil> = {
@@ -49,7 +50,7 @@ interface Rect {
 
 export class StreetScene extends Scene {
   constructor(seed: number, private readonly style: StreetStyle) {
-    super(seed, style.ambience);
+    super(seed, style.ambience, style.night);
   }
 
   private jitter(k: number, salt: number): number {
@@ -379,7 +380,7 @@ export class StreetScene extends Scene {
               continue;
             }
             out.push(patch(hx + hw * 0.28, row === 0 ? r.y0 + 10 : r.y1 - 10, 16, 21, s.walk[1])); // 현관 앞 포장
-            out.push(ruin(hx, hy, hw, hh, rnd.seed(), s.wall, s.floors), rubble(hx + rnd.range(-20, 20), hy + rnd.range(-12, 12), 20, 14, rnd.seed(), debris));
+            out.push(...litRuin(hx, hy, hw, hh, rnd.seed(), s.wall, s.floors, s.light), rubble(hx + rnd.range(-20, 20), hy + rnd.range(-12, 12), 20, 14, rnd.seed(), debris));
           }
           if (k > 0) out.push(fence(r.x0 + (w * k) / n, r.y0 + 6, r.x0 + (w * k) / n, r.y1 - 6, rnd.seed(), PROP.wood));
         }
@@ -419,7 +420,7 @@ export class StreetScene extends Scene {
         const a = rnd.range(-0.09, 0.09);
         out.push(slab(cx - 30, cy + 8, 124, 66, a, rnd.seed(), 0x3f4548, 0x5c4a34));
         for (const k of [-1, 1]) out.push(barrier(cx - 30 + k * 34, cy + 62, 0, false));
-        out.push(ruin(Math.min(r.x1 - 48, cx + 104), r.y0 + 46, 84, 56, rnd.seed(), s.wall, s.floors));
+        out.push(...litRuin(Math.min(r.x1 - 48, cx + 104), r.y0 + 46, 84, 56, rnd.seed(), s.wall, s.floors, s.light));
         out.push(car(cx - 74, cy + 74, 0.2, rnd.seed(), true), scorch(cx - 40, cy + 60, 52, rnd.seed()), ...fire(cx - 52, cy + 62, 50, rnd.seed()));
         break;
       }
@@ -443,7 +444,7 @@ export class StreetScene extends Scene {
         // 공동주택 바닥 평면과 안뜰
         const bw = Math.min(150, w * 0.42);
         const bh = Math.min(200, h - 34);
-        out.push(ruin(r.x0 + 14 + bw / 2, cy, bw, bh, rnd.seed(), s.wall, s.floors), ruin(r.x1 - 14 - bw / 2, cy - 14, bw, bh - 28, rnd.seed(), s.wall, s.floors));
+        out.push(...litRuin(r.x0 + 14 + bw / 2, cy, bw, bh, rnd.seed(), s.wall, s.floors, s.light), ...litRuin(r.x1 - 14 - bw / 2, cy - 14, bw, bh - 28, rnd.seed(), s.wall, s.floors, s.light));
         for (let k = 0; k < 3; k++) out.push(rubble(inX(40), inY(30), 34, 34, rnd.seed(), debris));
         shrubs(5, cx, cy, 22);
         if (rnd.chance(0.5)) out.push(...fire(cx, r.y1 - 26, 50, rnd.seed()));
@@ -479,7 +480,7 @@ export class StreetScene extends Scene {
         break;
       }
       case 'depot':
-        out.push(ruin(cx, cy - 10, Math.min(280, w - 44), Math.min(150, h - 62), rnd.seed(), PROP.metal, [0x33383b, 0x383b3a, 0x303437]));
+        out.push(...litRuin(cx, cy - 10, Math.min(280, w - 44), Math.min(150, h - 62), rnd.seed(), PROP.metal, [0x33383b, 0x383b3a, 0x303437], s.light));
         out.push(slab(cx + 40, cy, 110, 58, 0.12, rnd.seed(), 0x3d4447), rubble(cx - 40, cy, 52, 40, rnd.seed(), [PROP.metal, PROP.rust, PROP.concrete]));
         for (let k = 0; k < 3; k++) out.push(barrier(r.x0 + 50 + k * 60, r.y1 - 14, 0, true));
         break;
@@ -491,7 +492,7 @@ export class StreetScene extends Scene {
         }
         break;
       case 'lab':
-        out.push(ruin(cx, cy, Math.min(230, w - 60), Math.min(140, h - 60), rnd.seed(), 0x50575b, [0x343b40, 0x3a4043, 0x2f373b]));
+        out.push(...litRuin(cx, cy, Math.min(230, w - 60), Math.min(140, h - 60), rnd.seed(), 0x50575b, [0x343b40, 0x3a4043, 0x2f373b], s.light));
         out.push(patch(cx, r.y1 - 12, 26, 30, s.walk[1]), rubble(cx, cy, 60, 34, rnd.seed(), [0x50575b, PROP.glass, 0x46525a]));
         shrubs(4, r.x0 + 26, r.y1 - 26, 14);
         shrubs(4, r.x1 - 26, r.y1 - 26, 14);

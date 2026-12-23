@@ -1,10 +1,11 @@
 // 외계 장소: 지상 거점(지구 토양을 덮어 가는 구조물)·거점 내부(유기 조직)·근원(어두운 판과 고리).
-// 빛은 보라·남색 계열만 쓴다. 연두(적 탄)·붉은색(공격 예고)·청록(시료)과 겹치지 않게 하려는 것이다.
+// 빛은 보라(정신 능력)와 연두(체액·기계)를 쓴다(docs/design/10-art-direction.md). 연두는 적 탄과 헷갈리지 않게 크고 어둡게만 두고,
+// 붉은색(공격 예고)과 청록(시료)은 쓰지 않는다.
 import { hash3, mod, Rand, rand3, vnoise } from './noise';
-import { SKIP, type PixelBuf } from './pixelBuf';
+import { SKIP, type Grade, type PixelBuf } from './pixelBuf';
 import { car, crack, crater, PROP, rubble, ruin, slab, specks, tint } from './props';
 import type { Ambience, Feature } from './scene';
-import { OpenScene, plants } from './wilds';
+import { ooze, OpenScene, plants } from './wilds';
 
 type Tones = readonly [number, number, number];
 type AlienKind = 'platform' | 'pods' | 'growth' | 'earth' | 'pit' | 'ribs' | 'quiet';
@@ -50,6 +51,9 @@ const STYLES: Record<AlienVariant, AlienStyle> = {
   },
 };
 
+/** 거점의 밤 색조: 바탕은 차갑게, 보라 기운은 남긴다 [잠정] */
+const NIGHT: Grade = { desat: 0.12, r: 0.82, g: 0.9, b: 1.14 };
+
 /** 육각 칸: [열, 행, 가장자리까지 거리] */
 function hexCell(x: number, y: number, s: number): [number, number, number] {
   const q = (x * 0.57735 - y / 3) / s;
@@ -74,7 +78,7 @@ export class AlienScene extends OpenScene<AlienKind> {
   private readonly st: AlienStyle;
 
   constructor(seed: number, readonly variant: AlienVariant) {
-    super(seed, STYLES[variant].ambience);
+    super(seed, STYLES[variant].ambience, NIGHT);
     this.st = STYLES[variant];
     this.kinds = this.st.kinds;
   }
@@ -161,18 +165,18 @@ export class AlienScene extends OpenScene<AlienKind> {
     const near = (d: number): number => rnd.range(-d, d);
     switch (kind) {
       case 'platform':
-        out.push(platform(x, y, rnd.range(66, 92), s, rnd.seed()));
+        out.push(platform(x, y, rnd.range(66, 92), s, rnd.seed()), ooze(x, y, 100, 'plant', rnd.seed()));
         break;
       case 'pods':
         for (let k = 0; k < 9; k++) out.push(pod(x + near(62), y + near(44), rnd.range(6, 13), s, rnd.seed()));
-        out.push(...plants(x, y, 2, 40, rnd));
+        out.push(ooze(x + near(20), y + near(14), 84, 'bio', rnd.seed()), ...plants(x, y, 2, 40, rnd));
         break;
       case 'growth':
         out.push(...plants(x, y, 7, 62, rnd));
         if (this.variant === 'source') out.push(crack(x, y, 60, rnd.seed(), 0x0e1018));
         break;
       case 'pit':
-        out.push(crater(x, y, rnd.range(34, 50), rnd.seed(), this.variant === 'outpost' ? s.base[1] : s.plate[0]), ...plants(x, y, 3, 26, rnd));
+        out.push(crater(x, y, rnd.range(34, 50), rnd.seed(), this.variant === 'outpost' ? s.base[1] : s.plate[0]), ooze(x, y, 76, rnd.chance(0.5) ? 'bio' : 'plant', rnd.seed()), ...plants(x, y, 3, 26, rnd));
         break;
       case 'ribs':
         out.push(ribs(x, y, rnd.range(70, 100), near(1.5), s, rnd.seed()));
@@ -227,7 +231,7 @@ function pod(x: number, y: number, r: number, s: AlienStyle, seed: number): Feat
         const vein = Math.abs(vnoise((u + 90) / 5, (v + 90) / 5, seed) * 2 - 1) < 0.12;
         if (d > 0.82) return s.seam;
         if (vein) return tint(s.growth[2], 1.35);
-        return v < -r * 0.25 ? tint(s.plate[2], 1.12) : d < 0.35 ? tint(s.glow, 0.3) : s.plate[1];
+        return v < -r * 0.25 ? tint(s.plate[2], 1.12) : d < 0.4 ? tint(PROP.bio, 0.36) : s.plate[1];
       });
     },
   };

@@ -90,6 +90,29 @@ describe('전장 바닥 배치', () => {
     }
   });
 
+  it('바탕은 차갑고 빛이 닿은 곳만 따뜻하다 (도시 외곽)', () => {
+    const s = createScene('suburb', 42);
+    const lamp = s.features(-600, -600, 600, 600).find((f) => f.kind === 'lamplight')!;
+    const mean = (d: Uint8ClampedArray): number => { let r = 0; for (let o = 0; o < d.length; o += 4) r += d[o] - d[o + 2]; return (r * 4) / d.length; };
+    expect(mean(paint(s, Math.round(lamp.x) - 16, Math.round(lamp.y) - 16, 32))).toBeGreaterThan(0); // 빨강 > 파랑
+    expect(mean(paint(s, -128, -128, 256))).toBeLessThan(0);
+  });
+
+  it('담·건물 외곽·폐차 자리를 월드 단위로 꺼낼 수 있고, 같은 시드면 같다', () => {
+    const at = (seed: number) => createScene('suburb', seed).obstacles(-2000, -2000, 2000, 2000);
+    const list = at(42);
+    expect(new Set(list.map((o) => o.kind))).toEqual(new Set(['building', 'wall', 'vehicle', 'barrier']));
+    expect(at(42)).toEqual(list);
+    expect(at(43)).not.toEqual(list);
+    // 차는 길이 40~50px = 80~100 월드 단위, 벽 토막은 짧은 부스러기를 뺀다
+    for (const o of list) {
+      if (o.kind === 'vehicle') expect(o.w === 80 || o.w === 100).toBe(true);
+      if (o.kind === 'wall') expect(o.w).toBeGreaterThanOrEqual(16);
+    }
+    // 요청한 사각형 근처의 것만 나온다
+    expect(createScene('suburb', 42).obstacles(0, 0, 400, 400).length).toBeLessThan(list.length / 4);
+  });
+
   it('NoiseField 는 vnoise 와 같은 값을 준다', () => {
     const f = new NoiseField(16);
     const d = f.fill(-23, 57, 9, 4);

@@ -8,6 +8,14 @@ export const LIGHT_CAP = 96;
 /** 셰이더가 "그리지 않음"을 뜻하는 값 */
 export const SKIP = -1;
 
+/** 밤 색조: 채도를 desat 만큼 빼고 r·g·b 배를 곱한다 */
+export interface Grade {
+  desat: number;
+  r: number;
+  g: number;
+  b: number;
+}
+
 export class PixelBuf {
   readonly data: Uint8ClampedArray<ArrayBuffer>;
   x0 = 0;
@@ -77,7 +85,18 @@ export class PixelBuf {
     });
   }
 
-  /** 바닥에 떨어지는 빛 웅덩이. 세 단으로 끊고 경계만 흩뜨려 픽셀 그림처럼 보이게 한다 */
+  /** 구획 전체에 색조를 입힌다. 빛보다 먼저 불러, 빛이 닿은 곳만 따뜻하게 남긴다 */
+  grade(k: Grade): void {
+    const d = this.data;
+    for (let o = 0; o < d.length; o += 4) {
+      const l = (d[o] * 0.3 + d[o + 1] * 0.59 + d[o + 2] * 0.11) * k.desat;
+      d[o] = (d[o] * (1 - k.desat) + l) * k.r;
+      d[o + 1] = (d[o + 1] * (1 - k.desat) + l) * k.g;
+      d[o + 2] = (d[o + 2] * (1 - k.desat) + l) * k.b;
+    }
+  }
+
+  /** 바닥에 떨어지는 빛 웅덩이. 세 단으로 끊고 경계만 흩뜨려 픽셀 그림처럼 보이게 한다. 빛에 없는 색은 눌러 색조를 뚜렷하게 한다 */
   light(cx: number, cy: number, r: number, c: number, power: number, squash = 0.82): void {
     const lr = (c >> 16) / 255;
     const lg = ((c >> 8) & 255) / 255;
@@ -90,7 +109,7 @@ export class PixelBuf {
       if (k === 0) return;
       const o = ((y - this.y0) * this.size + (x - this.x0)) * 4;
       const p = this.data;
-      const lift = (v: number, l: number): number => (v >= LIGHT_CAP ? v : Math.min(LIGHT_CAP, v * (1 + 0.5 * k * l) + 13 * k * l * l));
+      const lift = (v: number, l: number): number => (v >= LIGHT_CAP ? v : Math.min(LIGHT_CAP, v * (1 + 0.5 * k * l - 0.42 * k * (1 - l)) + 26 * k * l * l));
       p[o] = lift(p[o], lr);
       p[o + 1] = lift(p[o + 1], lg);
       p[o + 2] = lift(p[o + 2], lb);

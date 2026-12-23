@@ -1,6 +1,7 @@
 // 장소 하나의 배치와 그리기 틀. 배치는 칸(cell) 단위로 만들어 캐시하고, 구획을 그릴 때 겹치는 것만 꺼내 쓴다.
 // 같은 시드·같은 칸이면 항상 같은 배치가 나오므로 구획을 어떤 순서로 그려도 경계가 이어진다.
-import { PixelBuf } from './pixelBuf';
+import { PIXEL } from '../../content/visuals';
+import type { Grade, PixelBuf } from './pixelBuf';
 
 /** 움직이는 약한 빛 (매 프레임 그린다) */
 export interface Glow {
@@ -13,6 +14,18 @@ export interface Glow {
   phase: number;
 }
 
+/** 나중에 벽·엄폐물이 될 수 있는 물체의 자리 (회전 사각형). 지금은 판정에 쓰지 않는다 */
+export interface Solid {
+  /** building 은 건물 전체 넓이, wall 은 그 외곽이나 담에서 실제로 남은 벽 토막 */
+  kind: 'wall' | 'building' | 'vehicle' | 'barrier';
+  /** 중심 좌표, 길이(angle 방향), 폭, 기울기(라디안) */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  angle: number;
+}
+
 export interface Feature {
   kind: string;
   /** 아트 픽셀 중심 좌표와 둘러싸는 반지름 */
@@ -23,6 +36,8 @@ export interface Feature {
   z: number;
   draw: (b: PixelBuf) => void;
   glow?: Glow;
+  /** 막힌 것처럼 보이는 부분 (아트 픽셀) */
+  solids?: () => Solid[];
 }
 
 /** 공기 중에 떠다니는 것과 안개 */
@@ -49,6 +64,8 @@ export abstract class Scene {
   constructor(
     readonly seed: number,
     readonly ambience: Ambience,
+    /** 빛을 얹기 전에 입히는 밤 색조 */
+    readonly night: Grade | null = null,
   ) {}
 
   /** 바닥 재질로 구획 전체를 채운다 */
@@ -81,12 +98,30 @@ export abstract class Scene {
 
   paint(b: PixelBuf): void {
     this.ground(b);
-    for (const f of this.features(b.x0, b.y0, b.x0 + b.size, b.y0 + b.size)) f.draw(b);
+    let graded = false;
+    for (const f of this.features(b.x0, b.y0, b.x0 + b.size, b.y0 + b.size)) {
+      if (!graded && f.z >= 3) {
+        if (this.night) b.grade(this.night);
+        graded = true;
+      }
+      f.draw(b);
+    }
+    if (!graded && this.night) b.grade(this.night);
   }
 
   glows(x0: number, y0: number, x1: number, y1: number): Glow[] {
     const out: Glow[] = [];
     for (const f of this.features(x0, y0, x1, y1)) if (f.glow) out.push(f.glow);
+    return out;
+  }
+
+  /** 사각형에 걸리는 담·건물 외곽·폐차·방호벽. 입력과 출력 모두 월드 단위다. 같은 시드면 같은 목록이 나온다 */
+  obstacles(x0: number, y0: number, x1: number, y1: number): Solid[] {
+    const k = PIXEL.wuPerPx;
+    const out: Solid[] = [];
+    for (const f of this.features(x0 / k, y0 / k, x1 / k, y1 / k)) {
+      for (const s of f.solids?.() ?? []) out.push({ ...s, x: s.x * k, y: s.y * k, w: s.w * k, h: s.h * k });
+    }
     return out;
   }
 }

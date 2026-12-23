@@ -1,14 +1,17 @@
 // 도로망이 없는 야외 장소: 추락 현장·산간 숲·농지.
 // 느슨한 칸마다 장면 묶음 하나를 놓고, 굽은 길·개울·파인 자국처럼 길게 이어지는 것으로 방향을 알려 준다.
 import { hash3, mod, Rand, rand3, vnoise } from './noise';
-import { SKIP, type PixelBuf } from './pixelBuf';
+import { SKIP, type Grade, type PixelBuf } from './pixelBuf';
 import {
-  barrier, basin, car, crack, crater, fence, fire, lamp, log, PROP, rubble, ruin, sandbags, scorch, shrub, slab, specks, stain, stump, tankBase, tint, wallRun,
+  barrier, basin, car, crack, crater, fence, fire, lamp, litRuin, log, PROP, rubble, ruin, sandbags, scorch, shrub, slab, specks, stain, stump, tankBase, tint, wallRun,
 } from './props';
 import { Scene, type Ambience, type Feature } from './scene';
 
 type Tones = readonly [number, number, number];
 const TAU = Math.PI * 2;
+
+/** 야외의 밤 색조 [잠정] */
+const NIGHT: Grade = { desat: 0.32, r: 0.76, g: 0.92, b: 1.22 };
 
 /** 칸 크기 (아트 픽셀) */
 const CX = 330;
@@ -18,8 +21,8 @@ export abstract class OpenScene<K extends string> extends Scene {
   /** 묶음 종류 목록 (같은 값을 여러 번 넣어 비중을 준다) */
   protected abstract readonly kinds: readonly K[];
 
-  constructor(seed: number, ambience: Ambience) {
-    super(seed, ambience);
+  constructor(seed: number, ambience: Ambience, night: Grade | null = null) {
+    super(seed, ambience, night);
   }
 
   protected cellsIn(x0: number, y0: number, x1: number, y1: number): [number, number][] {
@@ -93,7 +96,7 @@ export class CrashScene extends OpenScene<CrashKind> {
   private readonly sin: number;
 
   constructor(seed: number) {
-    super(seed, { fog: 0x9a9088, fogAlpha: 0.14, mote: 0x9a948c, moteAlpha: 0.5, motes: 44, windX: 16, windY: 8 });
+    super(seed, { fog: 0x9a9088, fogAlpha: 0.14, mote: 0x9a948c, moteAlpha: 0.5, motes: 44, windX: 16, windY: 8 }, NIGHT);
     this.heading = (rand3(1, 2, seed) - 0.5) * 1.1 + (rand3(3, 4, seed) < 0.5 ? 0 : Math.PI);
     this.cos = Math.cos(this.heading);
     this.sin = Math.sin(this.heading);
@@ -149,7 +152,7 @@ export class CrashScene extends OpenScene<CrashKind> {
     const [wx, wy] = this.wreck();
     if (Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) {
       const rnd = new Rand(this.seed ^ 0x99);
-      out.push(scorch(wx, wy, 180, rnd.seed(), 0.6), hull(wx, wy, 104, this.heading, rnd.seed()));
+      out.push(scorch(wx, wy, 180, rnd.seed(), 0.6), hull(wx, wy, 104, this.heading, rnd.seed()), ooze(wx, wy, 90, 'plant', 1), ooze(wx - this.cos * 96, wy - this.sin * 96, 78, 'bio', 3));
       for (let k = 0; k < 4; k++) out.push(...fire(wx + rnd.range(-110, 110), wy + rnd.range(-80, 80), 52, rnd.seed()));
       out.push(rubble(wx, wy, 150, 90, rnd.seed(), [PROP.hull, PROP.hullLight, PROP.hullDark, CRASH.dirt[2]]));
     }
@@ -167,6 +170,7 @@ export class CrashScene extends OpenScene<CrashKind> {
         out.push(shard(x, y, rnd.range(24, 38), h + near(0.7), rnd.seed()), shard(x + near(50), y + near(36), rnd.range(10, 18), h + near(1.4), rnd.seed()));
         out.push(rubble(x, y, 44, 30, rnd.seed(), [PROP.hull, PROP.hullLight, CRASH.dirt[2]]), scorch(x, y, 50, rnd.seed(), 0.62));
         if (rnd.chance(0.4)) out.push(...fire(x + near(24), y + near(18), 44, rnd.seed()));
+        else out.push(ooze(x + near(16), y + near(12), 58, rnd.chance(0.6) ? 'bio' : 'plant', rnd.seed()));
         break;
       }
       case 'burnt':
@@ -177,10 +181,10 @@ export class CrashScene extends OpenScene<CrashKind> {
       case 'cordon':
         // 통제선: 방호벽 줄, 투광등, 천막
         for (let k = -2; k <= 2; k++) if (!rnd.chance(0.2)) out.push(barrier(x + k * 30, y + Math.abs(k) * 6, k * 0.12, true));
-        out.push(...lamp(x - 80, y - 10, 0.4, 'on', 0xd8e4ff, 1), slab(x + 20, y + 44, 62, 38, near(0.1), rnd.seed(), 0x3a4236, 0x50553f), sandbags(x - 30, y + 30, 1.2, 18), car(x - 70, y + 46, near(0.3), rnd.seed()));
+        out.push(...lamp(x - 80, y - 10, 0.4, 'on', 0xffd094, 1), slab(x + 20, y + 44, 62, 38, near(0.1), rnd.seed(), 0x3a4236, 0x50553f), sandbags(x - 30, y + 30, 1.2, 18), car(x - 70, y + 46, near(0.3), rnd.seed()));
         break;
       case 'farm':
-        out.push(ruin(x, y, 96, 66, rnd.seed(), 0x4b443b, [0x352d25, 0x302b26, 0x33302a]), rubble(x + 34, y + 20, 40, 34, rnd.seed(), [0x4b443b, PROP.wood]), fence(x - 90, y + 58, x + 90, y + 58, rnd.seed(), PROP.wood));
+        out.push(...litRuin(x, y, 96, 66, rnd.seed(), 0x4b443b, [0x352d25, 0x302b26, 0x33302a], 0xffbc70), rubble(x + 34, y + 20, 40, 34, rnd.seed(), [0x4b443b, PROP.wood]), fence(x - 90, y + 58, x + 90, y + 58, rnd.seed(), PROP.wood));
         break;
       case 'hole':
         out.push(crater(x, y, rnd.range(34, 52), rnd.seed(), CRASH.dirt[1]), crater(x + near(90), y + near(60), rnd.range(12, 20), rnd.seed(), CRASH.dirt[1]), rubble(x, y, 70, 36, rnd.seed(), [CRASH.dirt[2], PROP.hull]));
@@ -240,7 +244,7 @@ export class ForestScene extends OpenScene<ForestKind> {
   protected readonly kinds: readonly ForestKind[] = ['logs', 'relay', 'thicket', 'clearing', 'rocks', 'camp', 'thicket', 'cabin', 'logs', 'scar'];
 
   constructor(seed: number) {
-    super(seed, { fog: 0x8fa39a, fogAlpha: 0.15, mote: 0x8c8a5c, moteAlpha: 0.45, motes: 26, windX: 11, windY: 9 });
+    super(seed, { fog: 0x8fa39a, fogAlpha: 0.15, mote: 0x8c8a5c, moteAlpha: 0.45, motes: 26, windX: 11, windY: 9 }, NIGHT);
   }
 
   private streamAt(x: number, y: number): number {
@@ -319,7 +323,7 @@ export class ForestScene extends OpenScene<ForestKind> {
         // 송신소: 콘크리트 기초, 쓰러진 철탑, 끊긴 전선
         const a = wind0 * 0.4 - 0.5;
         out.push(basin(x - 40, y, 62, 46, rnd.seed(), PROP.concrete, 0x2f3331), mast(x + 46, y + 8, 150, a, rnd.seed()));
-        out.push(ruin(x - 46, y - 62, 58, 38, rnd.seed(), 0x4b4d4a, [0x30342f, 0x34362f]), ...lamp(x - 84, y + 20, 0, 'on', 0xffc47c, 4));
+        out.push(ruin(x - 46, y - 62, 58, 38, rnd.seed(), 0x4b4d4a, [0x30342f, 0x34362f]), ...lamp(x - 84, y + 20, 0, 'on', 0xffb866, 4));
         out.push(fence(x - 96, y + 46, x + 40, y + 46, rnd.seed()), fence(x - 96, y - 88, x - 96, y + 46, rnd.seed()));
         break;
       }
@@ -331,7 +335,7 @@ export class ForestScene extends OpenScene<ForestKind> {
         out.push(stump(x + near(40), y + near(30), 7, rnd.seed()));
         break;
       case 'cabin':
-        out.push(ruin(x, y, 84, 58, rnd.seed(), PROP.wood, [0x352b20, 0x30281f, 0x382e23]), rubble(x + 20, y + 26, 38, 26, rnd.seed(), [PROP.wood, PROP.woodDark]), fence(x - 78, y + 48, x + 74, y + 52, rnd.seed(), PROP.wood));
+        out.push(...litRuin(x, y, 84, 58, rnd.seed(), PROP.wood, [0x352b20, 0x30281f, 0x382e23], 0xffbc70), rubble(x + 20, y + 26, 38, 26, rnd.seed(), [PROP.wood, PROP.woodDark]), fence(x - 78, y + 48, x + 74, y + 52, rnd.seed(), PROP.wood));
         for (let k = 0; k < 3; k++) out.push(log(x + 72, y - 14 + k * 7, near(0.05), 34, rnd.seed()));
         break;
       case 'scar':
@@ -375,9 +379,27 @@ function mast(x: number, y: number, len: number, ang: number, seed: number): Fea
   };
 }
 
-/** 외계 식물: 낮은 줄기와 은은한 보랏빛 */
+/** 외계 빛 웅덩이: 새어 나온 체액(연두)이나 정신 능력의 잔광(보라). 적 탄보다 크고 흐려서 헷갈리지 않는다 */
+export function ooze(x: number, y: number, r: number, color: 'bio' | 'plant', seed: number): Feature {
+  const c = PROP[color];
+  return {
+    kind: 'ooze', x, y, r, z: 3,
+    glow: { kind: 'plant', x, y, r: r * 0.7, color: c, phase: (seed % 628) / 100 },
+    draw: (b) => {
+      b.light(x, y, r, c, 0.85);
+      b.stamp(x, y, 0, r * 0.3, r * 0.22, (u, v) => {
+        const d = Math.hypot(u / 0.3, v / 0.22) / r + (vnoise((u + 200) / 6, (v + 200) / 6, seed) - 0.5) * 0.9;
+        return d > 0.75 ? SKIP : tint(c, d > 0.55 ? 0.24 : 0.34);
+      }, 0.7);
+    },
+  };
+}
+
+/** 외계 식물: 낮은 줄기와 은은한 빛. 묶음마다 보라나 연두 하나를 띤다 */
 export function plants(x: number, y: number, n: number, spread: number, rnd: Rand): Feature[] {
   const out: Feature[] = [];
+  const bio = (hash3(x, y, 0x6b) & 1) === 1;
+  const color = bio ? PROP.bio : PROP.plant;
   for (let k = 0; k < n; k++) {
     const px = x + rnd.range(-spread, spread);
     const py = y + rnd.range(-spread, spread) * 0.7;
@@ -389,15 +411,15 @@ export function plants(x: number, y: number, n: number, spread: number, rnd: Ran
         const arms = 5 + (seed % 3);
         for (let a = 0; a < arms; a++) {
           const t = (a / arms) * TAU + (seed % 7);
-          b.line(px, py, px + Math.cos(t) * r, py + Math.sin(t) * r * 0.8, a & 1 ? 0x3c3358 : 0x2e2844);
-          b.rect(Math.round(px + Math.cos(t) * r) - 1, Math.round(py + Math.sin(t) * r * 0.8) - 1, 2, 2, 0x5d529a);
+          b.line(px, py, px + Math.cos(t) * r, py + Math.sin(t) * r * 0.8, a & 1 ? (bio ? 0x33442f : 0x3c3358) : bio ? 0x26342a : 0x2e2844);
+          b.rect(Math.round(px + Math.cos(t) * r) - 1, Math.round(py + Math.sin(t) * r * 0.8) - 1, 2, 2, bio ? 0x55783a : 0x5d529a);
         }
-        b.rect(px - 1, py - 1, 3, 3, 0x6a5fae);
+        b.rect(px - 1, py - 1, 3, 3, bio ? 0x64893f : 0x6a5fae);
       },
     });
   }
   const seed = rnd.seed();
-  out.push({ kind: 'plantlight', x, y, r: spread + 20, z: 3, draw: (b) => b.light(x, y, spread + 20, PROP.plant, 0.6), glow: { kind: 'plant', x, y, r: spread, color: PROP.plant, phase: (seed % 628) / 100 } });
+  out.push({ kind: 'plantlight', x, y, r: spread + 20, z: 3, draw: (b) => b.light(x, y, spread + 20, color, 0.7), glow: { kind: 'plant', x, y, r: spread, color, phase: (seed % 628) / 100 } });
   return out;
 }
 
@@ -420,7 +442,7 @@ export class FarmScene extends OpenScene<FarmKind> {
   protected readonly kinds: readonly FarmKind[] = ['barn', 'none', 'ring', 'bales', 'tractor', 'turbine', 'none', 'silo', 'bales', 'shed'];
 
   constructor(seed: number) {
-    super(seed, { fog: 0xa3a08c, fogAlpha: 0.12, mote: 0xa89c70, moteAlpha: 0.4, motes: 28, windX: 20, windY: 4 });
+    super(seed, { fog: 0xa3a08c, fogAlpha: 0.12, mote: 0xa89c70, moteAlpha: 0.4, motes: 28, windX: 20, windY: 4 }, NIGHT);
   }
 
   private laneX(k: number): number {
@@ -510,11 +532,11 @@ export class FarmScene extends OpenScene<FarmKind> {
         for (let k = 0; k < 7; k++) out.push(bale(x + near(80), y + near(54), rnd.range(8, 11), near(1.6), rnd.seed()));
         break;
       case 'barn':
-        out.push(ruin(x, y, 150, 92, rnd.seed(), 0x4b3d32, [0x342b22, 0x382f26, 0x302a23]), slab(x + 24, y - 6, 78, 50, 0.14, rnd.seed(), 0x453a35));
+        out.push(...litRuin(x, y, 150, 92, rnd.seed(), 0x4b3d32, [0x342b22, 0x382f26, 0x302a23], 0xffbc70), slab(x + 24, y - 6, 78, 50, 0.14, rnd.seed(), 0x453a35));
         out.push(rubble(x - 30, y + 20, 60, 44, rnd.seed(), [PROP.wood, PROP.woodDark, 0x4b3d32]), fence(x - 120, y + 70, x + 110, y + 70, rnd.seed(), PROP.wood));
         break;
       case 'shed':
-        out.push(ruin(x, y, 60, 44, rnd.seed(), PROP.wood, [0x342b22]), basin(x + 66, y + 8, 40, 26, rnd.seed(), PROP.concrete, 0x22333b), stain(x + 66, y + 30, 30, rnd.seed()));
+        out.push(...litRuin(x, y, 60, 44, rnd.seed(), PROP.wood, [0x342b22], 0xffbc70), basin(x + 66, y + 8, 40, 26, rnd.seed(), PROP.concrete, 0x22333b), stain(x + 66, y + 30, 30, rnd.seed()));
         break;
       case 'silo':
         out.push(tankBase(x - 34, y, 34, rnd.seed()), tankBase(x + 40, y + 6, 28, rnd.seed()), slab(x + 6, y - 50, 96, 22, near(0.2), rnd.seed(), 0x464b4d), rubble(x, y + 30, 46, 40, rnd.seed(), [FARM.straw[2], PROP.sand]));
