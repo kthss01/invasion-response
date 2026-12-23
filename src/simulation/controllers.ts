@@ -3,6 +3,7 @@
 // 끝나면 의지 판정(03 2.6: 성공 확률 = clamp(의지 − 세기 + 50, 5, 95)%, 시드 난수)에 따라 failTime / resistTime 초 동안 교란한다.
 // 교란된 대원은 조준이 0 으로 취급되고 기동이 moveMul 배다. 예고 중 통제체가 최대 HP × cancelDamage 이상 피해를 받거나,
 // 대상이 연막 안이거나 활동 중이 아니게 되면 예고가 취소된다.
+// oneAtATime 이면 한 번에 한 명만 교란한다: 이미 교란된 대원이 있거나 다른 통제체가 예고 중이면 기다린다(여러 기가 번갈아 걸어 분대가 오래 느려지지 않게).
 // enemies.ts 는 이 파일의 함수만 부르고, 대원 쪽 효과는 mindAimZero·mindMoveMul 로 읽는다.
 import { clamp, distSq } from '../core/math';
 import { activeCommand } from './squad';
@@ -34,7 +35,8 @@ export function mindMoveMul(state: RunState, s: Soldier): number {
   return (s.mindLeft ?? 0) > 0 ? state.balance.controller.moveMul : 1;
 }
 
-function inSmoke(state: RunState, s: Soldier): boolean {
+/** 대원이 연막 안인가 (돌파체 고정 해제에도 쓴다) */
+export function inSmoke(state: RunState, s: Soldier): boolean {
   for (const z of state.squadFx.smokes) if (z.left > 0 && distSq(z.x, z.y, s.x, s.y) <= z.radius * z.radius) return true;
   return false;
 }
@@ -49,6 +51,12 @@ function lowestWill(state: RunState, e: Enemy): number {
     if (best < 0 || s.will < state.squad[best].will) best = i;
   }
   return best;
+}
+
+/** 한 번에 한 명: 교란이 걸려 있는 대원이 있거나, 다른 통제체가 예고 중인가 */
+function busy(state: RunState, self: Enemy): boolean {
+  if (state.squad.some((s) => s.state === 'active' && (s.mindLeft ?? 0) > 0)) return true;
+  return state.enemies.some((o) => o !== self && o.alive && o.mind?.phase === 'aim');
 }
 
 /** 매 틱 이동 전에 부른다: 통제체 보충, 교란 예고·판정, 대원 교란 시간 */
@@ -73,6 +81,10 @@ export function updateControllers(state: RunState, dt: number): void {
     m.timer -= dt;
     if (m.phase === 'idle') {
       if (m.timer > 0) continue;
+      if (c.oneAtATime && busy(state, e)) {
+        m.timer = 0.5; // 다른 교란이 끝나기를 기다린다
+        continue;
+      }
       const t = lowestWill(state, e);
       if (t < 0) {
         m.timer = 0.5; // 노릴 대원이 없으면 조금 뒤 다시 본다

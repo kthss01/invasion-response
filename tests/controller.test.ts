@@ -118,6 +118,36 @@ describe('통제체 (03 3.6.4)', () => {
     expect(e.mind!.phase).toBe('idle'); // 연막 안 대원뿐이라 노릴 대상이 없다
   });
 
+  it('한 번에 한 명: 교란이 걸려 있거나 다른 통제체가 예고 중이면 기다린다 (oneAtATime)', () => {
+    const s = ctrlRun();
+    placeSquad(s, 0, 0);
+    const a = createController(s, 300, 0);
+    const b = createController(s, -300, 0);
+    a.mind!.timer = 0.1;
+    b.mind!.timer = 0.2;
+    let maxAim = 0;
+    let overlap = 0;
+    for (let t = 0; t < 30; t += dt) {
+      run(s, dt);
+      maxAim = Math.max(maxAim, [a, b].filter((e) => e.mind!.phase === 'aim').length);
+      const struckNow = s.squad.filter((m) => (m.mindLeft ?? 0) > 0).length;
+      if (struckNow > 0 && [a, b].some((e) => e.mind!.phase === 'aim')) overlap++;
+    }
+    expect(maxAim).toBe(1);
+    expect(overlap).toBe(0);
+    expect(a.mind!.phase === 'idle' || b.mind!.phase === 'idle').toBe(true);
+    // 끄면 두 기가 함께 예고할 수 있다
+    const s2 = ctrlRun();
+    s2.balance.controller.oneAtATime = false;
+    placeSquad(s2, 0, 0);
+    const a2 = createController(s2, 300, 0);
+    const b2 = createController(s2, -300, 0);
+    a2.mind!.timer = 0.1;
+    b2.mind!.timer = 0.2;
+    run(s2, 0.3);
+    expect([a2, b2].filter((e) => e.mind!.phase === 'aim')).toHaveLength(2);
+  });
+
   it('테스트 모드에서 통제체·강하체를 바로 불러올 수 있다', () => {
     const s = ctrlRun();
     attachSandbox(s, { invincible: true } as never);
