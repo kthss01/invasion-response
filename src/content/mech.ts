@@ -2,7 +2,8 @@
 // 역할: 앞에서 무리를 받아 내는 중장갑. 중화기병(멀리서 넓게 묶는 제압 사격·로켓)과 겹치지 않게 사거리가 짧고, 감속·거치가 없다.
 // 이름과 수치는 모두 [잠정]이며 원작 명칭을 쓰지 않는다. 규칙은 src/simulation/mech.ts 가 읽는다.
 import type { CombatClassId, AbilityDef } from './classes';
-import type { MechBuild } from '../squad/contract';
+import type { MechBuild, RankIndex, ResourceBag, UnlockId, WeaponTier } from '../squad/contract';
+import { TIER_UNLOCK } from './guns';
 
 /** 슈트 단계 */
 export type MechSuitTier = MechBuild['suit'];
@@ -66,6 +67,27 @@ const AS_ABILITY = new Map<string, AbilityDef>(MECH_ABILITIES.map((a) => [a.id, 
 export function findMechAbility(id: string): AbilityDef | undefined {
   return AS_ABILITY.get(id);
 }
+
+// ─── 기지: 개조와 제작 (메타 규칙은 src/meta/mech.ts) [잠정] ───
+
+/** 개조 조건 계급과 기간. 기갑 연구실에서 한다 */
+export const MECH_CONVERT = { minRank: 1 as RankIndex, days: 3 } as const;
+
+/** 슈트 단계별 재료와 열려 있어야 하는 해금. 1단계는 개조할 때 함께 만든다 */
+export const MECH_SUIT_COST: Readonly<Record<MechSuitTier, { cost: ResourceBag; unlock?: UnlockId }>> = {
+  1: { cost: { gel: 25, alloy: 30, core: 1 } },
+  2: { cost: { gel: 15, alloy: 35, core: 1 }, unlock: 'craft:armor_alloy' },
+  3: { cost: { gel: 20, alloy: 50, core: 2 }, unlock: 'craft:armor_top' },
+};
+
+/** 잃은 슈트를 같은 단계로 다시 만들 때의 재료 비율 (올림) */
+export const MECH_REBUILD_RATE = 0.5;
+
+/** 기관포를 그 단계로 올리는 재료. 해금은 병과 무기와 같다 */
+export const MECH_CANNON_COST: Readonly<Record<Exclude<WeaponTier, 'conventional'>, { cost: ResourceBag; unlock?: UnlockId }>> = {
+  laser: { cost: { sample: 25, alloy: 20 }, unlock: TIER_UNLOCK.laser },
+  pulse: { cost: { sample: 35, alloy: 30, core: 1 }, unlock: TIER_UNLOCK.pulse },
+};
 
 interface SuitStats {
   /** 대원 체력에 더하는 슈트 체력 */

@@ -337,7 +337,13 @@ export type MetaError =
   | 'psi_gifted'
   | 'psi_slots_full'
   /** 지금 고를 수 있는 감응 능력이 아니다 */
-  | 'invalid_psi_choice';
+  | 'invalid_psi_choice'
+  /** 이미 기갑병이다 / 기갑병이 아니다 / 슈트나 기관포가 최고 단계다 */
+  | 'mech_already'
+  | 'not_mech'
+  | 'mech_max'
+  /** 기갑병은 병과 총·방어구·소형 장비를 끼지 않는다 */
+  | 'mech_gear';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -404,6 +410,10 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   psi_gifted: '이미 감응 재능이 확인된 대원입니다.',
   psi_slots_full: '감응 시험실에 빈자리가 없습니다.',
   invalid_psi_choice: '지금 고를 수 있는 감응 능력이 아닙니다.',
+  mech_already: '이미 기갑병입니다.',
+  not_mech: '기갑병이 아닌 대원입니다.',
+  mech_max: '이미 가장 높은 단계입니다.',
+  mech_gear: '기갑병은 전용 슈트와 회전식 기관포만 씁니다. 정비소의 기갑 작업대에서 올립니다.',
 };
 
 /** 진급 알림 (디브리핑용) */

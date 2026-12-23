@@ -14,6 +14,7 @@ import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, 
 import { alienStage, crashSalvage } from './air';
 import { advanceCampaignHours } from './base';
 import { canDeploy } from './enhance';
+import { squadSeats } from './mech';
 import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
@@ -176,7 +177,8 @@ export function chooseMission(
   const offer = campaign.missions.find((m) => m.id === missionId);
   if (!offer) return { ok: false, error: 'unknown_mission' };
   const support = supportCount(campaign, offer);
-  if (squadIds.length + support < 1 || squadIds.length + support > campaign.squadSize || new Set(squadIds).size !== squadIds.length) {
+  const seats = squadSeats(campaign.roster.filter((s) => squadIds.includes(s.id))); // 기갑병이 쓰는 자리 (09 4절)
+  if (squadIds.length + support < 1 || Math.max(squadIds.length, seats) + support > campaign.squadSize || new Set(squadIds).size !== squadIds.length) {
     return { ok: false, error: 'invalid_squad' };
   }
   for (const id of squadIds) {

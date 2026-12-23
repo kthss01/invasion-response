@@ -103,6 +103,7 @@ export function equipBlock(c: CampaignState, soldierId: string, slot: EquipSlot,
   const s = c.roster.find((x) => x.id === soldierId);
   if (!s) return 'unknown_soldier';
   if (onMission(c, soldierId)) return 'mission_in_progress';
+  if (s.enhance?.mech) return 'mech_gear';
   return slot === 'weapon' ? weaponBlock(c, s, value) : slot === 'armor' ? armorBlock(c, s, value) : itemBlock(c, s, value, itemSlot);
 }
 

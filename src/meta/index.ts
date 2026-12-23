@@ -160,6 +160,8 @@ export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
 export { ENHANCE_FACILITY, enhanceJobOf, enhanceBlock, beginEnhance, cancelEnhance, canDeploy, geneBlock, beginGene, advanceEnhanceDay, enhanceResultText } from './enhance';
 export { gainPsi, isPsiSoldier, nextPsiXp, pendingPsiLevels, psiChance } from './psiTalent';
 export { beginPsiTests, choosePsiAbility, psiBlock, psiSlotsLeft } from './psiLab';
+export { mechConvertInfo, convertToMech, mechWorkshop, buildSuit, upgradeCannon, squadSeats } from './mech';
+export type { MechConvertInfo, MechLoss, MechWork, MechWorkshop } from './mech';
 
 // 요격기·비행체 접촉·공중전 결과 (04 4절)
 export {
