@@ -126,6 +126,34 @@ describe('고르지 않은 곳에서 벌어진 일', () => {
   });
 });
 
+describe('납치 세 곳의 보상', () => {
+  it('세 곳의 보상 성격이 서로 다르고, 같은 시드면 같다', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const group = createAbductionGroup(newCampaign(seed));
+      expect(group.length).toBe(3);
+      const kind = (m: (typeof group)[number]): string => m.staffReward?.kind ?? (m.rewards.alloy ? 'materials' : 'sampleOnly');
+      const staff = group.map(kind).filter((k) => k === 'scientists' || k === 'engineers');
+      expect(staff.length).toBeGreaterThanOrEqual(1);
+      expect(new Set(staff).size).toBe(staff.length);
+      for (const m of group) expect(Object.values(m.rewards).every((n) => Number.isInteger(n) && n! > 0)).toBe(true);
+      expect(createAbductionGroup(newCampaign(seed))).toEqual(group);
+    }
+  });
+
+  it('인력 보상이 걸린 납치에 성공하면 인력을 받는다', () => {
+    const c = newCampaign(5);
+    c.missions.push(...createAbductionGroup(c));
+    const m = c.missions.find((x) => x.staffReward)!;
+    const go = chooseMission(c, m.id, c.roster.slice(0, 2).map((s) => s.id));
+    if (!go.ok) throw new Error(go.error);
+    const people = (x: CampaignState): number => x.staffing.scientists + x.strategy.engineersGained;
+    const win = applyMissionReport(go.campaign, report(go.campaign));
+    const lose = applyMissionReport(go.campaign, report(go.campaign, 'failed'));
+    expect(win.ok && people(win.campaign)).toBe(people(c) + 1);
+    expect(lose.ok && people(lose.campaign)).toBe(people(c));
+  });
+});
+
 describe('월말 평가', () => {
   it('그달의 일을 세어 보고에 담고 비운다', () => {
     const c = newCampaign(2);

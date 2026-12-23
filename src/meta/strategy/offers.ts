@@ -33,6 +33,24 @@ export function missionRewards(kind: MissionKind, difficulty: 1 | 2 | 3): Partia
   return out;
 }
 
+type AbductionTheme = 'materials' | 'funds' | 'scientists' | 'engineers';
+const THEMES: readonly AbductionTheme[] = ['materials', 'funds', 'scientists', 'engineers'];
+const THEME_SALT = 0x5ac1d;
+
+/** 납치 한 곳의 보상을 성격에 맞게 바꾼다 (결정 74). 핵심 부품은 어느 성격이든 그대로 둔다 */
+function themedRewards(base: Partial<Record<MaterialId, number>>, theme: AbductionTheme): Pick<MissionOffer, 'rewards' | 'staffReward'> {
+  if (theme === 'materials') return { rewards: base };
+  const core = base.core ? { core: base.core } : {};
+  if (theme === 'funds') {
+    return { rewards: { sample: Math.round(((base.sample ?? 0) + (base.alloy ?? 0) * STRATEGY_EVENTS.abductionAlloyValue) * STRATEGY_EVENTS.abductionFundsMul), ...core } };
+  }
+  const part = (n: number | undefined): number => Math.round((n ?? 0) * STRATEGY_EVENTS.abductionStaffMaterialMul);
+  const rewards: Partial<Record<MaterialId, number>> = { ...core };
+  if (base.sample) rewards.sample = part(base.sample);
+  if (base.alloy) rewards.alloy = part(base.alloy);
+  return { rewards, staffReward: { kind: theme, count: STRATEGY_EVENTS.abductionStaff } };
+}
+
 /** 지상 미션 난이도 [잠정]: 스토리 3챕터마다 +1, 30% 확률 +1, 외계 진척 4단계 이상 +1 (1~3) */
 export function missionDifficulty(c: CampaignState, rng: Rng): 1 | 2 | 3 {
   let d = 1 + Math.floor(c.storyProgress / 3);
@@ -75,6 +93,8 @@ export function createAbductionGroup(c: CampaignState, deadlineHours: number = S
     picked.push(id);
     if (picked.length >= STRATEGY_EVENTS.abductionSites) break;
   }
+  // 보상 성격은 다른 무작위를 흔들지 않게 따로 뽑는다
+  const themes = new Rng(mixSeed(mixSeed(c.seed, THEME_SALT), c.strategy.abductionSerial)).shuffle(THEMES.slice());
   const groupId = `abd_${c.strategy.abductionSerial++}`;
   const kinds = rng.shuffle(supportedOf(ABDUCTION_KINDS));
   const used = new Set<string>();
@@ -88,7 +108,7 @@ export function createAbductionGroup(c: CampaignState, deadlineHours: number = S
       region: `${findStrategyRegion(regionId)?.name ?? regionId} · ${siteName(rng, used)}`,
       difficulty,
       story: false,
-      rewards: missionRewards(kind, difficulty),
+      ...themedRewards(missionRewards(kind, difficulty), themes[i % themes.length]),
       threatOnIgnore: PANIC.abductionIgnored,
       seed: randSeed(rng),
       origin: 'abduction',

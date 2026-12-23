@@ -165,6 +165,14 @@ export const STRATEGY_EVENTS = {
    * (예전 과도기 값: 작전 1회 = 3일이라 모두 4일)
    */
   abductionDeadlineHours: 36,
+  /**
+   * 납치 세 곳의 보상을 서로 다르게 (04 3.6, 결정 74) [잠정]: 재료 = 기본 보상 그대로, 자금 = 기본 보상의 값을 모두 시료로 바꾸고 조금 더,
+   * 인력 = 과학자나 기술자 1명과 기본 보상의 4분의 3. 네 가지 가운데 세 곳에 하나씩 놓는다.
+   */
+  abductionFundsMul: 1.25,
+  abductionAlloyValue: 1.5,
+  abductionStaff: 1,
+  abductionStaffMaterialMul: 0.75,
   terrorDeadlineHours: 24,
   /** 테러 날짜 범위 (달 안의 날) */
   terrorDays: [8, 25] as const,
