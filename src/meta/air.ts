@@ -4,7 +4,7 @@
 // - 추락지 미션은 접촉 하나에 한 번만 생긴다: 격추 보고를 반영하면 접촉이 사라져 같은 보고를 다시 반영하면 unknown_contact 로 거절된다.
 // - 시간: 하루마다 요격기 수리, 접촉 만료(놓치면 그 지역 공포 +2), 새 접촉(지역·탐지는 전략층 placeContact), 추락지 미션 만료
 //   (advanceAirDay, src/meta/base.ts 가 부른다). 공포는 전략층(src/meta/strategy)이 정하고 위협도는 그 호환 값이다.
-import { HULLS, airRepairAfter } from '../content/aircraft';
+import { AIR_WING, airRepairAfter } from '../content/aircraft';
 import {
   AIR_REPAIR_FOUNDRY_MUL,
   ALIEN_STAGE_MAX,
@@ -17,12 +17,13 @@ import {
   UFO_NAMES,
 } from '../content/ufos';
 import { Rng } from '../core/rng';
-import type { AirLaunch, AirReport, InterceptorRecord, MissionOffer, ResourceBag, UfoClass } from '../squad/contract';
+import type { AirLaunch, AirReport, InterceptorRecord, MissionOffer, PilotRecord, ResourceBag, UfoClass } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
+import { advanceInterceptorOrders, rollInterceptor } from './interceptorOrders';
 import { mixSeed, nextRng, randInt } from './random';
 import { contactExpired, contactResult, ensureFirstScout, placeContact, strategyAlienStage, syncThreat } from './strategy';
 import { nowHour } from './clock';
-import { advancePilotDay, applyPilotReport, canLaunch, pilotOf, type PilotDebrief } from './pilots';
+import { advancePilotDay, applyPilotReport, canLaunch, crewOf, pilotOf, type PilotDebrief } from './pilots';
 import type { StrategyEvent } from './strategy';
 import type { CampaignState, InterceptorLoss, MetaResult, UfoContactState } from './types';
 
@@ -31,37 +32,12 @@ const CONTACT_SALT = 0xc0a7;
 
 // ─── 요격기 ─────────────────────────────────────────────
 
-function vary(rng: Rng, base: number, variance: number): number {
-  return Math.round(base * (1 + (rng.next() * 2 - 1) * variance));
-}
-
 /** 시작 요격기 (캠페인 시드로 편차·호출명을 정한다. 기존 저장 마이그레이션도 같은 결과를 쓴다) */
 export function startingInterceptors(seed: number): InterceptorRecord[] {
   const rng = new Rng(mixSeed(seed, INTERCEPTOR_SALT));
-  const hull = HULLS[STARTING_INTERCEPTORS.hullType];
   const names = rng.shuffle(CALLSIGNS);
   const out: InterceptorRecord[] = [];
-  for (let i = 0; i < STARTING_INTERCEPTORS.count; i++) {
-    const hullMax = vary(rng, hull.hullMax, STARTING_INTERCEPTORS.variance);
-    out.push({
-      id: `icpt_${i + 1}`,
-      name: `${names[i % names.length]} ${randInt(rng, 1, 9)}`,
-      hullType: hull.id,
-      hull: hullMax,
-      hullMax,
-      speed: vary(rng, hull.speed, STARTING_INTERCEPTORS.variance),
-      agility: Math.min(100, vary(rng, hull.agility, STARTING_INTERCEPTORS.variance)),
-      weaponPart: STARTING_INTERCEPTORS.weaponPart,
-      missilePart: STARTING_INTERCEPTORS.missilePart,
-      moduleParts: [],
-      kills: 0,
-      sorties: 0,
-      status: 'ready',
-      repairDays: 0,
-      escortKills: 0,
-      damageTaken: 0,
-    });
-  }
+  for (let i = 0; i < STARTING_INTERCEPTORS.count; i++) out.push(rollInterceptor(rng, i + 1, names[i % names.length], STARTING_INTERCEPTORS.hullType));
   return out;
 }
 
@@ -101,28 +77,65 @@ export function activeContacts(c: CampaignState): UfoContactState[] {
 
 // ─── 출격과 결과 ───────────────────────────────────────────
 
-/** 공중전 출격 입력을 만든다. 런 시드를 굴리므로 캠페인이 바뀐다(rngCounter) */
-export function airLaunchFor(campaign: CampaignState, contactId: string, interceptorId: string): MetaResult<{ launch: AirLaunch }> {
+/**
+ * 한 번에 출격할 수 있는 기체 수 (04 4.15) [잠정]: 처음 1기, 첫 모선 격추 뒤 2기, 비행체 기술 분석 뒤 3기.
+ * 기체와 파일럿이 실제로 있어야 하는 것은 airLaunchFor 가 따로 확인한다.
+ */
+export function squadronLimit(c: CampaignState): number {
+  if (c.research.done.includes('analysis:craft')) return AIR_WING.maxCraft;
+  return c.ufosShotDown > 0 ? 2 : 1;
+}
+
+/** 다음 편대 자리를 여는 조건 문구 (출격 창 안내). 모두 열렸으면 null */
+export function nextSquadronSlotText(c: CampaignState): string | null {
+  const n = squadronLimit(c);
+  if (n >= AIR_WING.maxCraft) return null;
+  return n === 1 ? '모선을 처음 격추하면 2기까지 출격한다' : '비행체 기술 분석을 마치면 3기까지 출격한다';
+}
+
+/**
+ * 공중전 출격 입력을 만든다. 런 시드를 굴리므로 캠페인이 바뀐다(rngCounter).
+ * interceptorId 가 편대장기, wingIds 가 동료 기체다 (편대 한도 안, 저마다 정비 끝·파일럿 대기).
+ */
+export function airLaunchFor(campaign: CampaignState, contactId: string, interceptorId: string, wingIds: readonly string[] = []): MetaResult<{ launch: AirLaunch }> {
   const contact = activeContacts(campaign).find((k) => k.id === contactId);
   if (!contact) return { ok: false, error: 'unknown_contact' };
-  const icpt = campaign.interceptors.find((i) => i.id === interceptorId);
-  if (!icpt) return { ok: false, error: 'unknown_interceptor' };
-  if (icpt.status !== 'ready') return { ok: false, error: 'interceptor_unavailable' };
-  if (!canLaunch(campaign, icpt)) return { ok: false, error: 'pilot_unavailable' };
-  const pilot = pilotOf(campaign, icpt.id);
+  const ids = [interceptorId, ...wingIds];
+  if (ids.length > squadronLimit(campaign) || new Set(ids).size !== ids.length) return { ok: false, error: 'squadron_limit' };
+  const crew: { interceptor: InterceptorRecord; pilot: PilotRecord | null }[] = [];
+  for (const id of ids) {
+    const icpt = campaign.interceptors.find((i) => i.id === id);
+    if (!icpt) return { ok: false, error: 'unknown_interceptor' };
+    if (icpt.status !== 'ready') return { ok: false, error: 'interceptor_unavailable' };
+    if (!canLaunch(campaign, icpt)) return { ok: false, error: 'pilot_unavailable' };
+    crew.push(structuredClone({ interceptor: icpt, pilot: pilotOf(campaign, id) }));
+  }
   const c = structuredClone(campaign);
   const seed = Math.floor(nextRng(c).next() * 4294967296) >>> 0;
   const launch: AirLaunch = {
     contact: { id: contact.id, ufoClass: contact.ufoClass, bossHpFrac: contact.bossHpFrac },
-    interceptor: structuredClone(icpt),
-    pilot: pilot ? structuredClone(pilot) : null,
+    interceptor: crew[0].interceptor,
+    pilot: crew[0].pilot,
+    ...(crew.length > 1 ? { wing: crew.slice(1) } : {}),
     alienStage: alienStage(c),
     seed,
   };
   return { ok: true, campaign: c, launch };
 }
 
-/** 공중전 결과 요약 (지휘소 화면 알림용) */
+/** 기체 한 대의 귀환 결과 (지휘소 화면 알림용) */
+export interface AirCraftDebrief {
+  interceptorId: string;
+  name: string;
+  lost: boolean;
+  /** 귀환한 기체의 정비 일수 (손실이면 0) */
+  repairDays: number;
+  escortKills: number;
+  /** 모선 피해 중 이 기체의 몫 0~1 */
+  bossShare: number;
+}
+
+/** 공중전 결과 요약 (지휘소 화면 알림용). interceptor* · repairDays · lost 는 출격 때의 편대장기 */
 export interface AirDebrief {
   outcome: AirReport['outcome'];
   interceptorId: string;
@@ -133,61 +146,80 @@ export interface AirDebrief {
   /** 격추로 생긴 추락지 회수 미션 */
   crashMission: MissionOffer | null;
   threatDelta: number;
+  /** 기체별 결과, 출격 자리 순서 (한 대면 한 줄) */
+  craft: AirCraftDebrief[];
   /** 파일럿 귀환 결과 (경험·계급·숙련·부상) */
   pilots: PilotDebrief[];
 }
 
 /**
  * 공중전 결과를 반영한다.
- * - 귀환: 내구 = hullAfter, 정비는 airRepairAfter(격납고 정비 교범이 켜져 있으면 ×0.7, 올림, 최소 1일).
- * - 손실: 명단에서 빼고 격납고 추모 기록에 남긴다. 접촉은 이탈처럼 남는다.
- * - 격추: 격추 수 +1, 접촉 제거, 그 지역 공포 −1·방치 해제, 추락지 회수 미션 추가(대응 시한·부품 보존 비율).
- * - 이탈·철수·손실: 그 지역 공포 +1. 접촉의 보스 남은 HP 비율을 저장한다(접촉 창이 남아 있으면 다른 요격기로 재교전).
+ * - 기체마다(report.crew, 없으면 한 대로 해석): 출격 +1, 처치·피해 누계, 모선 격추에 참여했으면 격추 +1.
+ * - 귀환한 기체: 내구 = hullAfter, 정비는 airRepairAfter(격납고 정비 교범이 켜져 있으면 ×0.7, 올림, 최소 1일).
+ * - 잃은 기체: 명단에서 빼고 격납고 추모 기록에 남긴다. 모선을 격추했어도 잃은 기체는 돌아오지 않는다.
+ * - 격추: 캠페인 격추 수는 편대 전체에 +1, 접촉 제거, 그 지역 공포 −1·방치 해제, 추락지 회수 미션 추가(대응 시한·부품 보존 비율).
+ * - 이탈·철수·손실(모두 잃음): 그 지역 공포 +1. 접촉의 보스 남은 HP 비율을 저장한다(접촉 창이 남아 있으면 다른 요격기로 재교전).
  * - threatDelta 는 위협도 호환 값(공포에서 다시 계산)의 변화다.
  */
 export function applyAirReport(campaign: CampaignState, report: AirReport): MetaResult<{ debrief: AirDebrief }> {
-  const ci = campaign.interceptors.findIndex((i) => i.id === report.interceptorId);
-  if (ci < 0) return { ok: false, error: 'unknown_interceptor' };
+  const crew = crewOf(report);
+  if (crew.some((r) => !campaign.interceptors.some((i) => i.id === r.interceptorId))) return { ok: false, error: 'unknown_interceptor' };
   const ki = campaign.contacts.findIndex((k) => k.id === report.contactId);
   if (ki < 0) return { ok: false, error: 'unknown_contact' };
   const c = structuredClone(campaign);
-  const icpt = c.interceptors[ci];
   const contact = c.contacts[ki];
-  icpt.sorties += 1;
-  icpt.escortKills = (icpt.escortKills ?? 0) + count(report.escortKills);
-  icpt.damageTaken = (icpt.damageTaken ?? 0) + count(report.damageTaken);
+  const shotDown = report.outcome === 'shotDown';
+  const mul = foundryEffectOn(c, 'foundry:air-repair') ? AIR_REPAIR_FOUNDRY_MUL : 1;
+  const bossTotal = crew.reduce((n, r) => n + count(r.bossDamage ?? 0), 0);
+
+  const craft = crew.map((r): AirCraftDebrief => {
+    const idx = c.interceptors.findIndex((i) => i.id === r.interceptorId);
+    const icpt = c.interceptors[idx];
+    icpt.sorties += 1;
+    icpt.escortKills = (icpt.escortKills ?? 0) + count(r.escortKills);
+    icpt.damageTaken = (icpt.damageTaken ?? 0) + count(r.damageTaken);
+    if (shotDown) icpt.kills += 1;
+    const out: AirCraftDebrief = {
+      interceptorId: icpt.id,
+      name: icpt.name,
+      lost: !r.survived,
+      repairDays: 0,
+      escortKills: count(r.escortKills),
+      bossShare: bossTotal > 0 ? count(r.bossDamage ?? 0) / bossTotal : crew.length === 1 ? 1 : 0,
+    };
+    if (!r.survived) {
+      c.interceptors.splice(idx, 1);
+      const loss: InterceptorLoss = { id: icpt.id, name: icpt.name, hullType: icpt.hullType, sorties: icpt.sorties, kills: icpt.kills, lostDay: c.day, ufoClass: contact.ufoClass };
+      c.interceptorMemorial.push(loss);
+    } else {
+      icpt.hull = Math.max(0, Math.min(icpt.hullMax, Math.round(r.hullAfter)));
+      const repair = airRepairAfter(icpt.hull, icpt.hullMax);
+      icpt.status = repair.status;
+      icpt.repairDays = Math.max(1, Math.ceil(repair.days * mul));
+      out.repairDays = icpt.repairDays;
+    }
+    return out;
+  });
+
   const debrief: AirDebrief = {
     outcome: report.outcome,
-    interceptorId: icpt.id,
-    interceptorName: icpt.name,
-    repairDays: 0,
-    lost: report.outcome === 'lost',
+    interceptorId: craft[0].interceptorId,
+    interceptorName: craft[0].name,
+    repairDays: craft[0].repairDays,
+    lost: craft[0].lost,
     crashMission: null,
     threatDelta: 0,
+    craft,
     pilots: [],
   };
-
-  if (report.outcome === 'lost') {
-    c.interceptors.splice(ci, 1);
-    const loss: InterceptorLoss = { id: icpt.id, name: icpt.name, hullType: icpt.hullType, sorties: icpt.sorties, kills: icpt.kills, lostDay: c.day, ufoClass: contact.ufoClass };
-    c.interceptorMemorial.push(loss);
-  } else {
-    icpt.hull = Math.max(0, Math.min(icpt.hullMax, Math.round(report.hullAfter)));
-    const repair = airRepairAfter(icpt.hull, icpt.hullMax);
-    const mul = foundryEffectOn(c, 'foundry:air-repair') ? AIR_REPAIR_FOUNDRY_MUL : 1;
-    icpt.status = repair.status;
-    icpt.repairDays = Math.max(1, Math.ceil(repair.days * mul));
-    debrief.repairDays = icpt.repairDays;
-  }
 
   debrief.pilots = applyPilotReport(c, report);
 
   const threatBefore = c.threat;
-  contactResult(c, contact, report.outcome === 'shotDown');
+  contactResult(c, contact, shotDown);
   syncThreat(c);
   debrief.threatDelta = c.threat - threatBefore;
-  if (report.outcome === 'shotDown') {
-    icpt.kills += 1;
+  if (shotDown) {
     c.contacts.splice(ki, 1);
     c.ufosShotDown += 1;
     if (report.crashSite) {
@@ -258,6 +290,7 @@ export function advanceAirDay(c: CampaignState, events: StrategyEvent[] = []): U
       i.hull = i.hullMax;
     }
   }
+  advanceInterceptorOrders(c);
   const expired = c.contacts.filter((k) => k.endsDay < c.day);
   if (expired.length > 0) {
     c.contacts = c.contacts.filter((k) => k.endsDay >= c.day);

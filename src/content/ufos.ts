@@ -63,6 +63,25 @@ export const CRASH_SITES: Readonly<Record<UfoClass, CrashSiteDef>> = {
 /** 시작 요격기 (04 4.3: 본부 격납고에 기본 요격기 2기, 4.6: 개체 편차 ±5%) */
 export const STARTING_INTERCEPTORS = { count: 2, hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', variance: 0.05 } as const;
 
+/** 요격기 제작 (06 5.3). 자금은 에너지 시료로 낸다. unlock 이 없으면 처음부터 주문할 수 있다 */
+export interface InterceptorOrderDef {
+  hullType: string;
+  unlock: string | null;
+  minEngineers: number;
+  funds: number;
+  /** 자금을 뺀 재료 */
+  cost: Readonly<Record<string, number>>;
+  days: number;
+}
+
+export const INTERCEPTOR_ORDERS: Readonly<Record<string, InterceptorOrderDef>> = {
+  interceptor: { hullType: 'interceptor', unlock: null, minEngineers: 5, funds: 60, cost: {}, days: 7 },
+  'interceptor-adv': { hullType: 'interceptor-adv', unlock: 'part:interceptor-adv', minEngineers: 20, funds: 200, cost: { alloy: 40, rare: 20, 'craft:ufo-power': 1, 'craft:ufo-nav': 2 }, days: 10 },
+};
+
+/** 본부 격납고 최대 기체 수, 주문 중 포함 (04 4.3) */
+export const INTERCEPTOR_HANGAR_MAX = 4;
+
 /** 개량 공방 "격납고 정비 교범"(foundry:air-repair) 수리 기간 배율 (05 5.2: −30%) */
 export const AIR_REPAIR_FOUNDRY_MUL = 0.7;
 

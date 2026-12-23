@@ -8,6 +8,7 @@ import { CAMPAIGN_START_HOUR, findResearch } from '../content/research';
 import { facilityDef } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { STORY_MISSIONS, findRegionByName } from '../content/missions';
+import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
 import {
@@ -20,6 +21,7 @@ import {
   type MonthlyReport,
   type StrategyEvent,
   listFoundry,
+  pilotOf,
   readyInterceptors,
   listResearch,
   nowHour,
@@ -137,6 +139,7 @@ function scheduled(c: CampaignState, hourOfDay: number): ScheduledView[] {
   }
   // 전략층: 위성 제작·궤도 진입, 월간 보고
   for (const o of c.strategy.satelliteOrders) out.push({ id: `sat-order-${o.id}`, kind: 'manufacture', label: `정찰 위성 ×${o.quantity}`, hoursLeft: hours(o.daysLeft) });
+  for (const o of c.interceptorOrders ?? []) out.push({ id: `icpt-order-${o.id}`, kind: 'manufacture', label: `${HULLS[o.hullType]?.name ?? o.hullType} 제작`, hoursLeft: hours(o.daysLeft) });
   for (const r of c.strategy.regions) {
     if (r.satellite === 'launching' && !r.left && r.onlineDay !== undefined) {
       out.push({ id: `sat-${r.id}`, kind: 'satellite', label: `${regionName(r.id)} 위성 궤도 진입`, hoursLeft: hours(r.onlineDay - c.day) });
@@ -242,10 +245,32 @@ export function repairAlert(clock: CommandClock, name: string): AlertView {
   };
 }
 
+/** 새 요격기 도착 카드 (제작 주문 완료) */
+export function craftArrivedAlert(clock: CommandClock, name: string, pilot: string | null): AlertView {
+  return {
+    id: `alert-${clock.nextAlertId++}`,
+    type: 'interceptorReady',
+    title: '새 요격기 도착',
+    body: [name, pilot ? `조종 ${pilot}. 격납고에서 장비와 배치를 바꿀 수 있다.` : '격납고에서 조종사를 배치한다.'],
+    actions: [{ id: 'dismiss', label: '확인' }],
+  };
+}
+
 /** 접촉이 사라진(시한 초과·격추) 비행체 탐지 카드를 지운다. 출격·기지에 있는 동안 날이 지나면 생긴다 */
 export function pruneAlerts(c: CampaignState, clock: CommandClock): void {
   const live = new Set(activeContacts(c).map((k) => k.id));
   clock.alerts = clock.alerts.filter((a) => a.type !== 'ufoDetected' || (a.targetId !== undefined && live.has(a.targetId)));
+}
+
+/** 기체별 귀환 문구 (순수 함수, 테스트용): 편대면 처치와 모선 피해 몫도 붙인다 (결정 56) */
+export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
+  const wing = d.craft.length > 1;
+  const lines = d.craft.map((k) => {
+    const share = wing ? ` · 처치 ${k.escortKills} · 모선 피해 ${Math.round(k.bossShare * 100)}%` : '';
+    return k.lost ? `${k.name} 손실${share}` : `${k.name} 귀환 · 정비 ${k.repairDays}일${share}`;
+  });
+  if (d.craft.some((k) => k.lost)) lines.push('조종사는 비상 탈출했다. 격납고 기체가 줄었다.');
+  return lines;
 }
 
 /** 공중전 결과 → 사건 카드 */
@@ -256,7 +281,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
       id,
       type: 'crashSite',
       title: '비행체 격추 — 추락지 확인',
-      body: [d.crashMission.title, `${d.interceptorName} 귀환 · 정비 ${d.repairDays}일. 회수 작전을 작전실에서 고를 수 있다.`, ...(d.pilots ?? []).map(pilotDebriefText)],
+      body: [d.crashMission.title, '회수 작전을 작전실에서 고를 수 있다.', ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
       actions: [
         { id: 'openMission', label: '작전실로' },
         { id: 'dismiss', label: '확인' },
@@ -273,7 +298,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
     id,
     type: 'interceptorReady',
     title: text[d.outcome],
-    body: [...(d.lost ? [`${d.interceptorName} 손실`, '조종사는 비상 탈출했다. 격납고 기체가 줄었다.'] : [`${d.interceptorName} 귀환`, `정비 ${d.repairDays}일`]), ...(d.pilots ?? []).map(pilotDebriefText)],
+    body: [...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
     actions: [{ id: 'dismiss', label: '확인' }],
   };
 }
@@ -604,6 +629,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     for (const m of campaign.missions) if (m.expiresAtHour !== undefined && m.expiresAtHour > now) step = Math.min(step, m.expiresAtHour - now);
     left -= step;
     const repairing = new Set(campaign.interceptors.filter((i) => i.status !== 'ready').map((i) => i.id));
+    const owned = new Set(campaign.interceptors.map((i) => i.id));
     const r = passHours(campaign, step);
     if (!r.ok) break;
     campaign = r.campaign;
@@ -613,6 +639,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
       ...strategyAlerts(clock, campaign, r.strategyEvents),
       ...dayAlerts(clock, r),
       ...repaired.map((i) => repairAlert(clock, i.name)),
+      ...campaign.interceptors.filter((i) => !owned.has(i.id)).map((i) => craftArrivedAlert(clock, i.name, pilotOf(campaign, i.id)?.callsign ?? null)),
       ...r.newContacts.map((k) => contactAlert(clock, campaign, k)),
     ];
     if (alerts.length > 0) {

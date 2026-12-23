@@ -18,6 +18,8 @@ import {
   newCampaign,
   pilotOf,
   readyInterceptors,
+  squadronLimit,
+  nextSquadronSlotText,
   save,
   type CampaignState,
 } from '../meta';
@@ -342,8 +344,10 @@ export class CampaignFlow {
         bossHpFrac: k.bossHpFrac,
         interceptors: c.interceptors,
         crew: Object.fromEntries(c.interceptors.map((i) => [i.id, { pilot: pilotOf(c, i.id), blocker: launchBlocker(c, i) }])),
+        limit: squadronLimit(c),
+        limitHint: nextSquadronSlotText(c),
       },
-      (interceptorId) => void this.intercept(contactId, interceptorId),
+      (interceptorId, wingIds) => void this.intercept(contactId, interceptorId, wingIds),
       () => this.openHangar(() => this.openPicker(contactId)),
     );
     return true;
@@ -369,14 +373,14 @@ export class CampaignFlow {
   }
 
   /** 비행체 요격: airLaunchFor → 공중전 런 → applyAirReport → 지휘소 결과 카드 */
-  async intercept(contactId: string, interceptorId?: string): Promise<boolean> {
+  async intercept(contactId: string, interceptorId?: string, wingIds: readonly string[] = []): Promise<boolean> {
     const c = this.campaign;
     const icpt = c ? (interceptorId ? c.interceptors.find((i) => i.id === interceptorId) : readyInterceptors(c)[0]) : undefined;
     if (!c || !icpt) {
       this.refreshCommand();
       return false;
     }
-    const r = airLaunchFor(c, contactId, icpt.id);
+    const r = airLaunchFor(c, contactId, icpt.id, wingIds);
     if (!r.ok) {
       this.refreshCommand();
       return false;

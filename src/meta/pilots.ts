@@ -27,34 +27,33 @@ export function startingPilots(seed: number, interceptors: readonly InterceptorR
   const calls = rng.shuffle(PILOT_CALLSIGNS);
   const used = new Set<string>();
   const out: PilotRecord[] = [];
-  for (let i = 0; i < STARTING_PILOTS; i++) {
-    let name = '';
-    for (let t = 0; t < 8; t++) {
-      name = FAMILY_NAMES[Math.floor(rng.next() * FAMILY_NAMES.length)] + GIVEN_NAMES[Math.floor(rng.next() * GIVEN_NAMES.length)];
-      if (!used.has(name)) break;
-    }
-    used.add(name);
-    const skills: PilotSkills = { aim: 0, maneuver: 0, composure: 0 };
-    for (let p = 0; p < STARTING_SKILL_POINTS; p++) {
-      const open = PILOT_SKILL_ORDER.filter((k) => skills[k] < 2);
-      skills[open[Math.floor(rng.next() * open.length)]] += 1;
-    }
-    out.push({
-      id: `pilot_${i + 1}`,
-      name,
-      callsign: calls[i % calls.length],
-      rank: 0,
-      xp: 0,
-      skills,
-      sorties: 0,
-      kills: 0,
-      escortKills: 0,
-      status: 'ready',
-      restDays: 0,
-      interceptorId: interceptors[i]?.id ?? null,
-    });
-  }
+  for (let i = 0; i < STARTING_PILOTS; i++) out.push(rollPilot(rng, i + 1, calls[i % calls.length], used, interceptors[i]?.id ?? null));
   return out;
+}
+
+/** 파일럿 한 명을 굴린다 (이름은 used 와 겹치지 않게 하고 넣어 둔다) */
+function rollPilot(rng: Rng, serial: number, callsign: string, used: Set<string>, interceptorId: string | null): PilotRecord {
+  let name = '';
+  for (let t = 0; t < 8; t++) {
+    name = FAMILY_NAMES[Math.floor(rng.next() * FAMILY_NAMES.length)] + GIVEN_NAMES[Math.floor(rng.next() * GIVEN_NAMES.length)];
+    if (!used.has(name)) break;
+  }
+  used.add(name);
+  const skills: PilotSkills = { aim: 0, maneuver: 0, composure: 0 };
+  for (let p = 0; p < STARTING_SKILL_POINTS; p++) {
+    const open = PILOT_SKILL_ORDER.filter((k) => skills[k] < 2);
+    skills[open[Math.floor(rng.next() * open.length)]] += 1;
+  }
+  return { id: `pilot_${serial}`, name, callsign, rank: 0, xp: 0, skills, sorties: 0, kills: 0, escortKills: 0, status: 'ready', restDays: 0, interceptorId };
+}
+
+/** 새 기체와 함께 오는 조종사 (결정 56 [잠정]). 이름·호출부호는 지금 명단과 겹치지 않게 한다 */
+export function newPilot(c: CampaignState, interceptorId: string | null): PilotRecord {
+  const serial = 1 + Math.max(0, ...c.pilots.map((p) => Number(p.id.split('_')[1]) || 0));
+  const rng = new Rng(mixSeed(c.seed, PILOT_SALT + serial));
+  const calls = rng.shuffle(PILOT_CALLSIGNS);
+  const free = calls.find((k) => !c.pilots.some((p) => p.callsign === k)) ?? calls[0];
+  return rollPilot(rng, serial, free, new Set(c.pilots.map((p) => p.name)), interceptorId);
 }
 
 /** 요격기에 배치된 파일럿 */

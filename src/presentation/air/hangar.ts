@@ -2,17 +2,22 @@
 // 화면 위에 덮는 독립 창이다. 캠페인을 직접 바꾸지 않고, 규칙(src/meta/hangar·pilots)의 결과를 onChange 로 넘긴다.
 // 디자인 공통 규칙(docs/design/08): ui-modal·ui-card·ui-btn·ui-tag, 색은 뜻으로만.
 import './hangar.css';
+import { itemName } from '../../content/content';
+import { INTERCEPTOR_HANGAR_MAX, INTERCEPTOR_ORDERS } from '../../content/ufos';
 import { AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, HULLS, resolveLoadout } from '../../content/aircraft';
 import {
   assignPilot,
   equipMissile,
   equipModules,
   equipWeapon,
+  interceptorOrderBlock,
+  interceptorOrderCost,
   interceptorStats,
   launchBlocker,
   META_ERROR_TEXT,
   missileOptions,
   moduleOptions,
+  orderInterceptor,
   pilotOf,
   rushRepair,
   rushRepairCost,
@@ -182,7 +187,26 @@ export class HangarOverlay {
       });
       col.append(card);
     }
+    col.append(this.orderBox(c));
     return col;
+  }
+
+  /** 새 요격기 제작 주문 (06 5.3): 진행 중인 주문과 주문 버튼. 연구하지 않은 기체는 숨긴다 */
+  private orderBox(c: CampaignState): HTMLElement {
+    const box = el('div', 'hangar-orders');
+    const orders = c.interceptorOrders ?? [];
+    box.append(el('h3', 'ui-label', `제작 (격납고 ${c.interceptors.length + orders.length} / ${INTERCEPTOR_HANGAR_MAX})`));
+    for (const o of orders) box.append(el('p', 'ui-card is-quiet ui-num hangar-order', `${HULLS[o.hullType]?.name ?? o.hullType} · ${o.daysLeft}일 뒤 도착`));
+    for (const def of Object.values(INTERCEPTOR_ORDERS)) {
+      const block = interceptorOrderBlock(c, def.hullType);
+      if (block === 'unknown_part') continue;
+      const name = HULLS[def.hullType].name;
+      const cost = Object.entries(interceptorOrderCost(c, def)).map(([k, n]) => `${k === 'sample' ? '자금' : itemName(k)} ${n}`).join(' · ');
+      box.append(btn(`${name} 주문`, 'hangar-buy', () => this.apply(orderInterceptor(c, def.hullType), `${name} 주문 — ${def.days}일 뒤 도착`), block !== null));
+      const why = block === 'not_enough_engineers' ? `기술자 ${def.minEngineers}명 필요` : block ? META_ERROR_TEXT[block] : '';
+      box.append(el('small', 'hangar-note', `${cost} · ${def.days}일${why ? ` — ${why}` : ''}`));
+    }
+    return box;
   }
 
   private craftDetail(c: CampaignState): HTMLElement {

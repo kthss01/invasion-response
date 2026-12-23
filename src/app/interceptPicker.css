@@ -17,3 +17,27 @@
 .intercept-picker .intercept-opt[disabled] {
   opacity: 0.45;
 }
+
+/* 편대 편성 (결정 56): 넣은 기체는 왼쪽 띠와 역할 표시로 구분한다 */
+.intercept-picker .intercept-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+.intercept-picker .intercept-opt.is-on {
+  box-shadow: inset 5px 0 0 var(--accent);
+}
+.intercept-picker .intercept-role {
+  font-size: 13px;
+  color: var(--accent);
+}
+.intercept-picker .intercept-opt:not(.is-on) .intercept-role {
+  color: var(--muted);
+}
+.intercept-picker .intercept-lead[disabled] {
+  opacity: 0.45;
+}
+.intercept-picker .intercept-hint {
+  color: var(--muted);
+  text-align: center;
+}

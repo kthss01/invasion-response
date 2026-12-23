@@ -249,6 +249,66 @@ const repairCard = (await scanUntilCard(page, '요격기 정비 완료')).title;
 const allReady = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.every((i) => i.status === 'ready'));
 check('정비 끝 → "요격기 정비 완료" 카드', repairCard === '요격기 정비 완료' && allReady, repairCard);
 await clearCards(page); // 정비 완료와 같은 날 온 카드(비행체 탐지 등)가 남으면 아래 바로가기 버튼을 가린다
+
+// ---------- 편대 출격 (결정 56): 첫 격추 뒤 2기 편성 → 2기 공중전 → 기체별 결과 반영, 격납고 제작 주문 ----------
+const ids = await page.evaluate(() => {
+  const fl = window.__sl.app.flow;
+  const c = structuredClone(fl.campaign);
+  c.contacts = [{ id: 'ufo_e2e', ufoClass: 'scoutLarge', bossHpFrac: 1, detectedDay: c.day, endsDay: c.day + 1, engaged: false, regionId: 'eu-west', detected: true, purpose: 'scout' }];
+  c.pilots.forEach((p) => { p.status = 'ready'; p.restDays = 0; });
+  c.materials.sample += 100;
+  fl.campaign = c;
+  fl.openPicker('ufo_e2e');
+  return c.interceptors.map((i) => i.id);
+});
+await page.waitForSelector('.intercept-picker', { timeout: 3000 });
+const wingUi = () => page.evaluate(() => ({
+  title: document.querySelector('.intercept-picker h2')?.textContent,
+  on: [...document.querySelectorAll('.intercept-picker .intercept-opt.is-on')].map((e) => e.dataset.interceptor),
+  roles: [...document.querySelectorAll('.intercept-picker .intercept-role')].map((e) => e.textContent),
+  go: document.querySelector('.intercept-picker .intercept-go')?.textContent,
+}));
+let w = await wingUi();
+check('첫 격추 뒤 → 편대 편성 창, 2기 자동 편성', w.title === '편대 편성' && w.on.length === 2 && /2 \/ 2기/.test(w.go), JSON.stringify(w));
+await page.locator('.intercept-picker .intercept-lead').nth(1).click();
+w = await wingUi();
+check('두 번째 기체를 편대장으로', /편대장/.test(w.roles[1]) && /동료/.test(w.roles[0]), JSON.stringify(w.roles));
+await page.waitForTimeout(300);
+await shot('7b-squadron');
+await page.keyboard.press('KeyH');
+await page.waitForSelector('.hangar-overlay .hangar-buy', { timeout: 3000 });
+const fundsBefore = await page.evaluate(() => window.__sl.app.flow.campaign.materials.sample);
+await page.locator('.hangar-overlay .hangar-buy').first().click();
+await page.waitForTimeout(100);
+const order = await page.evaluate(() => ({ n: window.__sl.app.flow.campaign.interceptorOrders?.length ?? 0, funds: window.__sl.app.flow.campaign.materials.sample }));
+check('격납고 → 요격기 주문 (자금 지불, 주문 표시)', order.n === 1 && order.funds < fundsBefore && (await page.locator('.hangar-overlay .hangar-order').count()) === 1, JSON.stringify({ fundsBefore, ...order }));
+await shot('7c-hangar-order');
+await page.keyboard.press('Escape');
+await page.waitForSelector('.intercept-picker', { timeout: 3000 });
+await page.locator('.intercept-picker .intercept-lead').nth(1).click();
+await page.keyboard.press('Enter');
+await waitMode('air');
+await page.waitForFunction(() => window.__sl.app.flow.air?.state, null, { timeout: 10000 });
+const craft = await page.evaluate(() => window.__sl.app.flow.air.state.craft.map((k) => k.id));
+check('편대 출격 → 2기 공중전, 고른 편대장이 조종 기체', craft.length === 2 && craft[0] === ids[1] && craft[1] === ids[0], craft.join(','));
+await page.waitForTimeout(3000);
+await shot('7d-squadron-air');
+const sortiesBefore = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.map((i) => i.sorties));
+await page.evaluate(() => window.__sl.airBoss());
+await page.waitForTimeout(300);
+await page.evaluate(() => {
+  const st = window.__sl.app.flow.air.state;
+  if (st.boss) st.boss.hp = 1;
+});
+await page.waitForSelector('.air-result', { timeout: 15000 });
+await page.locator('.air-result .air-primary').click();
+await waitMode('command');
+await page.waitForSelector('.event-card', { timeout: 5000 });
+const wingCard = (await page.locator('.event-card').first().textContent()) ?? '';
+const wingAfter = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.map((i) => ({ name: i.name, sorties: i.sorties, status: i.status })));
+check('편대 결과: 두 기체 모두 출격·정비 반영, 카드에 기체별 결과', wingAfter.every((i, n) => i.sorties === sortiesBefore[n] + 1 && i.status !== 'ready' && wingCard.includes(i.name)), JSON.stringify(wingAfter));
+await shot('7e-squadron-result');
+await clearCards(page);
 await page.keyboard.press('Escape');
 await page.locator('.sc-btn[data-shortcut="ops"]').click();
 await waitMode('base');

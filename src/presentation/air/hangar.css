@@ -6,11 +6,14 @@
   display: grid;
   place-items: center;
   background: rgba(2, 4, 6, 0.7);
+  pointer-events: auto; /* #ui 는 포인터를 통과시키므로 오버레이가 받는다 */
 }
 
 .hangar-overlay .hangar-panel {
   width: min(1180px, calc(100vw - 48px));
   max-width: min(1180px, calc(100vw - 48px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto; /* 기체 4대와 제작 주문까지 차면 화면보다 길어진다 */
   padding: var(--sp-4);
   display: flex;
   flex-direction: column;
@@ -155,4 +158,11 @@
   margin: 0;
   color: var(--c-ally);
   font-size: var(--fs-small);
+}
+
+.hangar-orders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
 }

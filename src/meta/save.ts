@@ -14,6 +14,7 @@ import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { AIR_MISSILES, DEFAULT_AIR_MISSILE, DEFAULT_AIR_WEAPON, PILOT_SKILL_EFFECT } from '../content/aircraft';
 import { startingInterceptors } from './air';
+import { INTERCEPTOR_ORDERS } from '../content/ufos';
 import { startingPilots } from './pilots';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
@@ -31,7 +32,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -636,6 +637,17 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
+    ...(o.interceptorOrders !== undefined
+      ? {
+          interceptorOrders: arr(o.interceptorOrders, 'interceptorOrders').map((x, i) => {
+            const p = `interceptorOrders[${i}]`;
+            const r = obj(x, p);
+            const hullType = str(r.hullType, `${p}.hullType`);
+            if (!INTERCEPTOR_ORDERS[hullType]) fail(`${p}.hullType`);
+            return { id: count(r.id, `${p}.id`), hullType, days: count(r.days, `${p}.days`), daysLeft: count(r.daysLeft, `${p}.daysLeft`) };
+          }),
+        }
+      : {}),
     pilots: arr(o.pilots, 'pilots').map((x, i) => validatePilot(x, `pilots[${i}]`)),
     strategy: parseStrategy(o.strategy, repaired, typeof o.day === 'number' ? o.day : 0) ?? fail('strategy'),
     // 첫 조우 기록 (선택, 03 4.2): 문자열이 아닌 항목은 버린다

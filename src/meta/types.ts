@@ -113,6 +113,8 @@ export interface CampaignState {
    * 요격 공중전·격납고 규칙은 전략층 설계(docs/design/04-strategy-layer.md) 이후에 채운다. 지금은 항상 빈 배열이다.
    */
   interceptors: InterceptorRecord[];
+  /** 제작 중인 요격기 (06 5.3, 결정 56). 선택 — 없으면 주문 없음. 규칙은 src/meta/interceptorOrders.ts */
+  interceptorOrders?: InterceptorOrder[];
   /**
    * 요격기 파일럿 (결정 47·48, 저장 형식 11): 기체와 따로 있는 인물. 배치는 PilotRecord.interceptorId.
    * 규칙은 src/meta/pilots.ts. 기체를 잃어도 파일럿은 탈출해 부상으로 남는다.
@@ -194,6 +196,14 @@ export interface FoundryState {
 }
 
 /** 규칙 위반 코드. 화면은 META_ERROR_TEXT 로 한국어 문구를 보여준다. */
+/** 요격기 제작 주문 한 건 */
+export interface InterceptorOrder {
+  id: number;
+  hullType: string;
+  days: number;
+  daysLeft: number;
+}
+
 export type MetaError =
   | 'unknown_soldier'
   | 'not_enough_materials'
@@ -236,6 +246,8 @@ export type MetaError =
   | 'unknown_pilot'
   | 'pilot_unavailable'
   | 'unknown_part'
+  | 'squadron_limit'
+  | 'hangar_full'
   | 'invalid_quantity'
   | 'unknown_region'
   | 'region_unavailable'
@@ -292,6 +304,8 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   interceptor_unavailable: '정비 중인 요격기입니다.',
   unknown_pilot: '파일럿을 찾을 수 없습니다.',
   pilot_unavailable: '출격할 수 있는 조종사가 없습니다 (배치 없음·휴식·부상).',
+  hangar_full: '격납고에 자리가 없습니다 (주문 중인 기체 포함).',
+  squadron_limit: '지금 편대에 넣을 수 있는 기체 수를 넘었거나 같은 기체를 두 번 골랐습니다.',
   unknown_part: '쓸 수 없는 부품입니다 (연구 미완료·알 수 없음·장착 불가).',
   invalid_quantity: '수량이 올바르지 않습니다.',
   unknown_region: '알 수 없는 협약 지역입니다.',

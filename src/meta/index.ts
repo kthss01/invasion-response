@@ -152,6 +152,8 @@ export {
   contactSchedule,
   activeContacts,
   airLaunchFor,
+  squadronLimit,
+  nextSquadronSlotText,
   applyAirReport,
   crashSalvage,
 } from './air';
@@ -160,6 +162,7 @@ export type { AirDebrief } from './air';
 export { startingPilots, pilotOf, canLaunch, launchBlocker, assignPilot, rankForXp, skillToRaise, crewOf, applyPilotReport, advancePilotDay } from './pilots';
 export type { PilotDebrief } from './pilots';
 // 요격기 격납고 (결정 47·48)
+export { interceptorOrderCost, interceptorOrderBlock, orderInterceptor } from './interceptorOrders';
 export { partUnlocked, weaponOptions, missileOptions, moduleOptions, equipWeapon, equipMissile, equipModules, rushRepairCost, rushRepair, interceptorStats, RUSH_REPAIR_ALLOY_PER_DAY } from './hangar';
 export type { PartOption, InterceptorStats } from './hangar';
 export type { ResearchStatus, ResearchView } from './research';
