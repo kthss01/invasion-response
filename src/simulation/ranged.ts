@@ -5,6 +5,7 @@ import { enemyTarget } from './enemies';
 import { shotHitsVehicle } from './escort';
 import { damageSoldier } from './squad';
 import type { RunState } from './state';
+import { hitsWall, sees } from './walls';
 
 /** 조준 시작·발사. 적 이동 직후에 호출한다. */
 export function updateRangedEnemies(state: RunState, dt: number): void {
@@ -22,6 +23,7 @@ export function updateRangedEnemies(state: RunState, dt: number): void {
       const dy = p.y - e.y;
       const d = Math.hypot(dx, dy);
       if (d > cfg.fireRange) continue; // 사거리 밖이면 다가올 때까지 대기 (타이머는 계속 쌓여 사거리 진입 즉시 조준)
+      if (!sees(state, e, p)) continue; // 벽에 가렸다
       r.dirX = d > 1e-6 ? dx / d : 1;
       r.dirY = d > 1e-6 ? dy / d : 0;
       r.mode = 'aim';
@@ -63,6 +65,11 @@ export function updateEnemyShots(state: RunState, dt: number): void {
     for (let i = 0; i < steps && s.alive; i++) {
       s.x += sx;
       s.y += sy;
+      if (hitsWall(state, s.x, s.y)) {
+        s.alive = false;
+        state.events.push({ type: 'wallHit', x: s.x - sx, y: s.y - sy, friendly: false });
+        break;
+      }
       for (const p of state.squad) {
         if (p.state !== 'active') continue;
         const rr = p.radius + s.radius;

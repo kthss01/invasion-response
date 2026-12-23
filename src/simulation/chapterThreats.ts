@@ -7,6 +7,7 @@ import { damageEnemy } from './combat';
 import { countNormalAlive, createEnemy, enemyTarget, makeElite, spawnPoint } from './enemies';
 import { damageSoldier } from './squad';
 import type { Enemy, EnemyRole, Hazard, RunState } from './state';
+import { pathDirection, shove } from './walls';
 
 /** 연결을 받으면 즉사 대신 피해만 입는 대형 개체 (갑주 돌격체·보스·구조물) */
 function isLarge(e: Enemy): boolean {
@@ -235,8 +236,8 @@ function chase(state: RunState, boss: Enemy, dt: number): void {
   const d = Math.hypot(dx, dy);
   if (d <= 1e-6) return;
   const step = Math.min(boss.speed * linkSpeedMul(state, boss) * dt, d);
-  boss.x += (dx / d) * step;
-  boss.y += (dy / d) * step;
+  const way = pathDirection(state, boss, p);
+  shove(state, boss, (way ? way.x : dx / d) * step, (way ? way.y : dy / d) * step);
 }
 
 function action(state: RunState, boss: Enemy, a: Extract<import('./state').GameEvent, { type: 'bossAction' }>['action']): void {

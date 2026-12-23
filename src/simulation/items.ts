@@ -7,6 +7,7 @@ import { distSq } from '../core/math';
 import { foundryOn, reviveSoldier } from './abilities';
 import { scaledDamage } from './combat';
 import type { Enemy, RunState, Soldier } from './state';
+import { sees } from './walls';
 
 /** 장비 사용 방식. unsupported = 횟수는 있으나 작전 중 사용이 아직 연결되지 않은 장비 [후속] */
 export type ItemUseKind = 'throw' | 'medkit' | 'self' | 'unsupported';
@@ -105,7 +106,7 @@ export function densestEnemy(state: RunState, s: Soldier): Enemy | null {
     const c = near[i];
     if (!c.alive || c.suppressed) continue;
     const dc = distSq(s.x, s.y, c.x, c.y);
-    if (dc > rangeSq) continue;
+    if (dc > rangeSq || !sees(state, s, c)) continue;
     let n = 0;
     for (const o of near) if (o.alive && distSq(c.x, c.y, o.x, o.y) <= g.radius * g.radius) n++;
     // 너무 가까운 지점(minDistance 안)은 한 칸 낮게 본다 (발밑 투척을 피한다)

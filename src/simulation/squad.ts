@@ -28,6 +28,7 @@ import { damageEnemy } from './combat';
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
 const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
 import type { RunState, Soldier } from './state';
+import { pullSlot, regroupDirection, shove } from './walls';
 
 const BASE_MODS: SoldierMods = {
   damageMul: 1,
@@ -296,10 +297,12 @@ function firingMoveMul(state: RunState, s: Soldier): number {
  */
 export function updateSquadMovement(state: RunState, dt: number): void {
   const p = state.player;
+  const walls = state.walls;
   const speed = squadSpeed(state);
   if (state.moveX !== 0 || state.moveY !== 0) {
     p.x += state.moveX * speed * dt;
     p.y += state.moveY * speed * dt;
+    walls?.grid.pushOut(p, state.balance.squad.soldierRadius); // 벽을 따라 미끄러진다
     p.faceX = state.moveX;
     p.faceY = state.moveY;
   }
@@ -312,16 +315,20 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     const off = formationOffset(state, slot++, n);
     // 구급 키트를 쓰러 가는 대원은 대형 대신 대상에게 간다 (items.ts, 분대 설계 12.4)
     const goal = s.itemAction;
-    const tx = goal ? goal.goalX : p.x + off.x;
-    const ty = goal ? goal.goalY : p.y + off.y;
+    const slotAt = goal ? { x: goal.goalX, y: goal.goalY } : { x: p.x + off.x, y: p.y + off.y };
+    if (walls && !goal) pullSlot(walls, p, slotAt, s.radius * 0.6);
+    const tx = slotAt.x;
+    const ty = slotAt.y;
     const dx = tx - s.x;
     const dy = ty - s.y;
     const d = Math.hypot(dx, dy);
     if (d > 1e-6) {
       const stepLen = Math.min(d, follow);
-      s.x += (dx / d) * stepLen;
-      s.y += (dy / d) * stepLen;
+      const way = walls && d > 40 && !goal ? regroupDirection(walls, s, tx, ty, s.radius * 0.6) : null;
+      s.x += (way ? way.x : dx / d) * stepLen;
+      s.y += (way ? way.y : dy / d) * stepLen;
     }
+    walls?.grid.pushOut(s, s.radius);
   }
   for (const s of state.squad) {
     if (s.state !== 'carried') continue;
@@ -377,8 +384,7 @@ function counterShock(state: RunState, s: Soldier): void {
     if (d2 > rr * rr) continue;
     if (e.kind !== 'boss') {
       const d = Math.sqrt(d2);
-      e.x += d > 1e-6 ? ((e.x - s.x) / d) * fx.push : fx.push;
-      e.y += d > 1e-6 ? ((e.y - s.y) / d) * fx.push : 0;
+      shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * fx.push : fx.push, d > 1e-6 ? ((e.y - s.y) / d) * fx.push : 0);
     }
     damageEnemy(state, e, fx.damage, s.index);
   }

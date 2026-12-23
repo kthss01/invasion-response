@@ -8,6 +8,7 @@ import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCr
 import { infectorTarget, updateInfestation } from './infestation';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
+import { pathDirection, pathGoalOf, pickSpawn, sees, settle, tooFar } from './walls';
 
 const scratch: Enemy[] = [];
 
@@ -27,8 +28,9 @@ export function waveAngle(state: RunState, seg: SpawnSegment): number {
   return (h / 4294967296) * Math.PI * 2;
 }
 
-/** 분대 중심으로부터 화면 밖 거리의 무작위 위치. 물결 구간(arc)이면 정해진 부채꼴 안에서 고른다 */
+/** 분대 중심으로부터 화면 밖 거리의 무작위 위치. 물결 구간(arc)이면 정해진 부채꼴 안에서 고른다. 실내 맵이면 정해진 생성 지점에서 나온다 */
 export function spawnPoint(state: RunState, seg?: SpawnSegment): { x: number; y: number } {
+  if (state.walls) return pickSpawn(state, state.walls);
   const w = state.balance.world;
   const sp = state.balance.spawn;
   let angle: number;
@@ -166,7 +168,6 @@ export function enemyTarget(state: RunState, e: { x: number; y: number }): { x: 
 
 /** 일반 적 추적 이동(가장 가까운 활동 중 대원). 보스는 boss.ts 에서 이동한다. 재배치 거리는 분대 중심 기준 */
 export function moveEnemies(state: RunState, dt: number): void {
-  const anchor = state.player;
   const far = state.balance.world.despawnDistance;
   const farSq = far * far;
   updateCrowdRoles(state, dt); // 굳음·무리장 곁 가속 (03 3.6.4)
@@ -178,13 +179,13 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival) continue; // 응답회는 rival/cell.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
     if (isCrowdFrozen(e)) continue; // 무리장을 잃고 굳은 무리원
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
-    if (distSq(anchor.x, anchor.y, e.x, e.y) > farSq) {
+    if (tooFar(state, e, farSq)) {
       const pt = spawnPoint(state);
       e.x = pt.x;
       e.y = pt.y;
       continue;
     }
-    const t = e.role === 'infector' ? infectorTarget(state, e) : enemyTarget(state, e); // 번식체는 시민을 먼저 노린다
+    const t = pathGoalOf(state, e) ?? (e.role === 'infector' ? infectorTarget(state, e) : enemyTarget(state, e)); // 번식체는 시민을 먼저 노린다
     const dx = t.x - e.x;
     const dy = t.y - e.y;
     const d = Math.hypot(dx, dy);
@@ -193,12 +194,19 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (e.ranged) {
       if (e.ranged.mode === 'aim') continue;
       limit = d - state.balance.ranged[e.ranged.kind].holdDistance;
-      if (limit <= 0) continue;
+      if (limit <= 0) {
+        if (sees(state, e, t)) continue;
+        limit = d; // 벽에 가려 쏠 수 없으면 계속 다가간다
+      }
     }
     if (d > 1e-6) {
       const step = Math.min(e.speed * enemySpeedMul(state, e) * crowdSpeedMul(state, e) * dt, limit); // 제압 사격 감속·무리장 곁 가속
-      const turn = crowdSteerAngle(state, e, d); // 측면 우회
-      if (turn === 0) {
+      const way = pathDirection(state, e, t); // 실내 맵에서 가려 있으면 길을 따라간다
+      const turn = way ? 0 : crowdSteerAngle(state, e, d); // 측면 우회는 곧장 보일 때만
+      if (way) {
+        e.x += way.x * step;
+        e.y += way.y * step;
+      } else if (turn === 0) {
         e.x += (dx / d) * step;
         e.y += (dy / d) * step;
       } else {
@@ -207,7 +215,8 @@ export function moveEnemies(state: RunState, dt: number): void {
         e.x += ((dx * c - dy * sn) / d) * step;
         e.y += ((dx * sn + dy * c) / d) * step;
       }
-      if (e.flankSide) e.moveAngle = Math.atan2(dy, dx) + turn; // 몸 방향 (표시용)
+      if (e.flankSide) e.moveAngle = way ? Math.atan2(way.y, way.x) : Math.atan2(dy, dx) + turn; // 몸 방향 (표시용)
+      settle(state, e, dt);
     }
   }
 }
@@ -265,6 +274,8 @@ export function separateEnemies(state: RunState): void {
       }
     }
   }
+  if (!state.walls) return;
+  for (const e of state.enemies) if (e.alive && !e.fixed) state.walls.grid.pushOut(e, e.radius); // 밀려서 벽에 박힌 몸을 뺀다
 }
 
 /** 활동 중인 대원마다, 닿은 적 중 가장 높은 접촉 피해를 1회 적용한다(대원별 무적). */

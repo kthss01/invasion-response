@@ -164,6 +164,16 @@ export class CombatFx {
           if (!kit.visible(ev.x, ev.y, 0)) break;
           kit.burst(ev.x, ev.y, { n: 5, colors: ['#a6ff4d', '#b8b2a2', '#8d8878'], speed: [50, 150], life: [0.15, 0.3], size: [3, 2] });
           break;
+        case 'wallHit': // 실내 벽에 막힌 탄: 쇳조각 불티 (적 탄은 탄 색)
+          if (!kit.visible(ev.x, ev.y, 0)) break;
+          kit.burst(ev.x, ev.y, { n: 3, colors: ev.friendly ? ['#ffd9a0', '#9aa0b8'] : ['#a6ff4d', '#9aa0b8'], speed: [40, 130], life: [0.1, 0.25], size: [3, 2] });
+          break;
+        case 'doorMoved':
+          kit.ring(ev.x, ev.y, 70, 0.35, '139, 144, 180', 4);
+          break;
+        case 'doorBroken':
+          kit.burst(ev.x, ev.y, { n: 18, colors: ['#4a4f6b', '#8b90b4', '#ff9a4a'], speed: [80, 260], life: [0.25, 0.6], size: [6, 3], important: true });
+          break;
         case 'eliteSummon':
           kit.ring(ev.x, ev.y, 90, 0.45, '224, 112, 255', 6);
           break;

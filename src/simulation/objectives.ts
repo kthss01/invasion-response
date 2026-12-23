@@ -476,6 +476,7 @@ export function pickLandingZone(state: RunState): { x: number; y: number; radius
   const e = state.balance.extraction;
   // 호송은 차량이 닿은 곳이 후송 지점이다
   if (obj.kind === 'escort' && obj.arrived) return { ...escortGoal(obj), radius: e.radius };
+  if (state.walls) return { ...(state.walls.layout.landing ?? { x: 0, y: 0 }), radius: e.radius }; // 실내 맵은 정해진 착륙장
   const off = polar(state.objectiveRng, e.distMin, e.distMax);
   return { x: state.player.x + off.x, y: state.player.y + off.y, radius: e.radius };
 }

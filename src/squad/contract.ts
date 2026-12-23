@@ -2,6 +2,7 @@
 // 설계: docs/design/02-squad-system.md · 구현 명세: docs/tasks/03-squad-system.md
 // 이 파일을 바꾸려면 세 작업(시뮬레이션·메타·기지 UI)에 모두 영향이 가므로 작업 일지에 근거를 남긴다.
 // 모든 명칭과 수치는 [잠정]이다.
+import type { InteriorLayout } from '../interior/layout';
 
 /** 병과. 신병은 첫 진급 때 네 병과 중 하나로 배정된다. */
 export type ClassId = 'rookie' | 'assault' | 'heavy' | 'sniper' | 'support';
@@ -211,6 +212,8 @@ export interface RunLaunch {
   threat: number;
   /** 캠페인 보정 (선택 필드라 기존 코드는 그대로 동작한다) */
   campaignMods?: CampaignMods;
+  /** 실내 맵 (결정 61). 상황마다 다른 맵을 밖에서 지어 넘길 때 쓴다(기지 방어전). 없으면 작전 정의(ChapterDef.interior)를 따른다 */
+  interior?: InteriorLayout;
 }
 
 /** 대원별 작전 결과. 남겨진 쓰러진 대원과 전멸 시 쓰러진 대원은 kia 다. */

@@ -21,6 +21,7 @@ import { updateChapterThreats } from './chapterThreats';
 import { updateRival } from './rival/cell';
 import { squadSpeed, syncAnchor, updateSquadMovement, updateSquadStatus } from './squad';
 import { ticksPerSecond, type RunState } from './state';
+import { updatePaths } from './walls';
 import { updateWeapons } from './weapons';
 
 /** 이동 입력 설정 (대각선은 길이 1로 보정) */
@@ -46,7 +47,7 @@ function compact(state: RunState): void {
  * 시뮬레이션을 고정 1틱(1/60초) 진행한다. 'playing' 단계에서만 진행되며,
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
  *
- * 처리 순서: 시간 → 무전 → 명령 적용 → 소형 장비 진행 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → 적·보스 이동
+ * 처리 순서: 시간 → 무전 → 명령 적용 → 소형 장비 진행 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → (실내) 길 → 적·보스 이동
  * → 원거리 조준·발사 → 연결체·구역 피해 → 공간 해시 → 겹침 해소 → 능력 발동(07) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
  * → 쓰러짐·업기·출혈 → 전리품 줍기 → 목표 진행 → 수송기(호출·착륙·탑승·이륙) → 정리 → 승패 판정
  */
@@ -65,6 +66,7 @@ export function step(state: RunState): void {
   updateCommanders(state);
   updateBossSpawn(state);
   updateObjectiveSpawn(state);
+  updatePaths(state); // 실내 맵의 길 (분대가 다른 칸으로 갔거나 문이 바뀌었을 때만 계산)
   moveEnemies(state, dt);
   updateRival(state, dt); // 응답회 조 행동 (테스트 모드 전용)
   updateBoss(state, dt);

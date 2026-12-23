@@ -9,6 +9,7 @@ import { distSq } from '../core/math';
 import type { AbilityHudState } from '../squad/contract';
 import { gunModeStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
+import { shove } from './walls';
 
 const SCRATCH: Enemy[] = [];
 
@@ -407,8 +408,8 @@ export function onProjectileHit(state: RunState, owner: number, e: Enemy, kind: 
     const d2 = distSq(s.x, s.y, e.x, e.y);
     if (d2 <= r * r) {
       const d = Math.sqrt(d2);
-      e.x += d > 1e-6 ? ((e.x - s.x) / d) * fx.breachPush.push : fx.breachPush.push;
-      e.y += d > 1e-6 ? ((e.y - s.y) / d) * fx.breachPush.push : 0;
+      const p = fx.breachPush.push;
+      shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * p : p, d > 1e-6 ? ((e.y - s.y) / d) * p : 0);
     }
   }
   if (kind === 'mg' && (e.ranged || e.rival) && hasAbility(s, 'heavy_suppress')) {

@@ -4,6 +4,7 @@
 // 챕터 1은 현행 v0.1 규칙과 완전히 같아야 한다(덮어쓰기 없음 → 밸런스 객체를 그대로 사용).
 import type { Balance, EnemyKind, SpawnKind, SpawnSegment } from './balance';
 import { validateBalance } from './validate';
+import type { InteriorId } from './interiors';
 
 /** 생존: 보스 처치 시 승리, 제한 시간 초과 시 패배 (현행 v0.1 규칙) */
 export interface SurviveObjectiveDef {
@@ -177,6 +178,8 @@ export interface ChapterDef {
   linkers?: { from: number; interval: number; pairs: number };
   /** 야간 시야 반경(월드 단위) [잠정]. 표시층이 이 밖을 어둡게 그린다. 시뮬레이션 규칙에는 영향이 없다 */
   visibility?: number;
+  /** 실내 맵 (content/interiors.ts, 결정 61). 있으면 벽과 통로가 있는 맵에서 싸운다 */
+  interior?: InteriorId;
   /** 생성 일정 덮어쓰기. schedule 은 통째로 교체, weightScale 은 종류별 가중치 배율 */
   spawn?: {
     schedule?: SpawnSegment[];

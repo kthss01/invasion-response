@@ -4,6 +4,7 @@ import { updateChapterBossIfAny, updateChapterBossSpawn } from './chapterThreats
 import { activeCount, finalizeSquad } from './squad';
 import { objectiveAchieved } from './objectives';
 import { ticksPerSecond, type Enemy, type RunState, type VictoryReason } from './state';
+import { pathDirection, shove } from './walls';
 import type { ObjectiveKind } from '../content/chapters';
 
 export function updateBossSpawn(state: RunState): void {
@@ -55,8 +56,8 @@ export function updateBoss(state: RunState, dt: number): void {
       const d = Math.hypot(dx, dy);
       if (d > 1e-6) {
         const stepLen = Math.min(boss.speed * dt, d);
-        boss.x += (dx / d) * stepLen;
-        boss.y += (dy / d) * stepLen;
+        const way = pathDirection(state, boss, p);
+        shove(state, boss, (way ? way.x : dx / d) * stepLen, (way ? way.y : dy / d) * stepLen);
       }
       if (brain.timer >= cfg.dashInterval) {
         // 예고 시작 시점의 대상 방향으로 고정한다. 예고 중 조준 변경 없음.
@@ -80,8 +81,7 @@ export function updateBoss(state: RunState, dt: number): void {
       break;
     case 'dash': {
       const stepLen = Math.min(cfg.dashSpeed * dt, brain.dashLeft);
-      boss.x += brain.dirX * stepLen;
-      boss.y += brain.dirY * stepLen;
+      shove(state, boss, brain.dirX * stepLen, brain.dirY * stepLen);
       brain.dashLeft -= stepLen;
       if (brain.dashLeft <= 1e-6) {
         brain.mode = 'chase';

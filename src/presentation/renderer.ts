@@ -32,6 +32,7 @@ import { updateSquadPoses } from './squadPoseDraw';
 import { drawSquadFireFx, noteSquadFireEvents } from './squadFireFx';
 import { drawLootDrops, type LootDropView } from './lootView';
 import { TerrainGround } from './terrain/ground';
+import { drawDoors, drawPlainWalls } from './interiorView';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
 import { drawCrowdRoles } from './crowdRolesView';
 import { CombatFx, drawHurtEdge } from './fx/combatFx';
@@ -359,7 +360,10 @@ export class Renderer {
 
     // objectiveView 등 다른 표시 모듈이 drawExtraSprite 로 같은 저장소를 쓰도록 알린다
     setActiveSpriteBank(this.spritesEnabled ? this.sprites : null);
-    if (!this.set || !this.terrain.draw(ctx, state, camX, camY, this.viewW, this.viewH, st)) this.drawGround(camX, camY); // 실패 시 예전 타일 바닥
+    if (!this.set || !this.terrain.draw(ctx, state, camX, camY, this.viewW, this.viewH, st)) {
+      this.drawGround(camX, camY); // 실패 시 예전 타일 바닥
+      if (state) drawPlainWalls(ctx, state, this.viewW / 2 + 40, this.viewH / 2 + 40);
+    }
     if (state) {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
       const at = state.time;
@@ -370,6 +374,7 @@ export class Renderer {
       drawObjectiveUnder(ctx, state, at); // 작전 목표 바닥 표시 (objectiveView.ts)
       for (const layer of this.worldLayers.under) layer(ctx, state, at);
       const inView = (x: number, y: number, m: number): boolean => this.inView(state, x, y, m);
+      drawDoors(ctx, state, inView); // 실내 맵의 문 (interiorView.ts)
       drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);

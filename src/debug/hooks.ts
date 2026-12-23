@@ -5,6 +5,7 @@ import { createEnemy } from '../simulation/enemies';
 import { chooseUpgrade } from '../simulation/progression';
 import type { EnemyKind } from '../content/balance';
 import { CHAPTERS, findChapter } from '../content/chapters';
+import { INTERIORS, type InteriorId } from '../content/interiors';
 import { findResearch } from '../content/research';
 import { nextStoryMission } from '../meta';
 import { objectiveAchieved } from '../simulation/objectives';
@@ -51,6 +52,8 @@ function objectiveSummary(s: RunState) {
 export function installDebugHooks(app: App): void {
   const hooks = {
     app,
+    /** 실내 맵 데이터. startCampaignRun 에 넘기는 출격 입력의 interior 로 쓴다 */
+    interior: (id: InteriorId, seed: number) => INTERIORS[id](seed),
     /** 캠페인 요격 공중전(app.flow.air): 기체를 무적으로, 모선 보호막(방패정)을 걷는다. 공중전이 없으면 false */
     airBoss(): boolean {
       const s = app.flow.air?.state;

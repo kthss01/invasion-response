@@ -1,5 +1,5 @@
 // 런(한 판) 상태 정의. 시뮬레이션은 이 상태만 변경하며 DOM/Canvas 를 알지 못한다.
-import { createCover, type CoverField } from './cover';
+import { CoverField, createCover } from './cover';
 import {
   BALANCE,
   type Balance,
@@ -23,6 +23,7 @@ import type { ItemAction, ItemBlockReason } from './items';
 import type { RunCommand } from './commands';
 import type { RivalAgent, RivalRun } from './rival/cell';
 import { createLootRng } from './loot';
+import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
 export type RunPhase = 'playing' | 'levelup' | 'ended';
@@ -295,6 +296,10 @@ export interface Enemy {
   moveAngle?: number;
   /** 숙주 부화까지 남은 시간(초, infestation.ts). 0 이 되면 터져 번식 유충이 나온다. 표시층은 warnTime 안에서 깜빡인다 */
   hatchLeft?: number;
+  /** 분대 대신 향하는 목적지 이름 (실내 맵, walls.ts setPathGoal). 없으면 분대를 노린다 */
+  goal?: string;
+  /** 실내 맵: 표적까지 곧장 갈 수 없어 길을 따라가는 중 (몇 틱마다 다시 본다) */
+  blockedView?: boolean;
 }
 
 export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent' | 'host';
@@ -463,6 +468,11 @@ export type GameEvent =
   | { type: 'enemyShot'; x: number; y: number }
   /** 적 탄이 낮은 엄폐물에 막힘 (결정 62) */
   | { type: 'coverHit'; x: number; y: number }
+  /** 탄이 실내 벽이나 닫힌 문에 막힘 (결정 61). friendly = 아군 탄 */
+  | { type: 'wallHit'; x: number; y: number; friendly: boolean }
+  /** 실내 문이 열리거나 닫힘 / 적이 두드려 부숨 */
+  | { type: 'doorMoved'; id: string; open: boolean; x: number; y: number }
+  | { type: 'doorBroken'; id: string; x: number; y: number }
   | { type: 'debrisCollected'; x: number; y: number; remaining: number }
   | { type: 'extractionOpen'; x: number; y: number }
   | { type: 'eliteSpawned'; x: number; y: number }
@@ -575,6 +585,8 @@ export interface RunState {
   enemyShots: EnemyShot[];
   /** 낮은 엄폐물 (결정 62). null 이면 엄폐물 없이 싸운다 (비교 측정·규칙 테스트) */
   cover: CoverField | null;
+  /** 실내 맵의 벽·문·길 (결정 61). null 이면 벽 없는 평소 작전 */
+  walls: WallsState | null;
   gems: XpGem[];
   weaponLevels: Record<WeaponId, number>; // 0 = 미보유
   weaponTimers: Record<WeaponId, number>; // 다음 발동까지 남은 시간
@@ -658,7 +670,8 @@ export function createRunState(
   const balance = resolveMissionBalance(resolveChapterBalance(baseBalance, chapter), run);
   const p = balance.player;
   const objectiveRng = createObjectiveRng(seed);
-  const cover = createCover(run.mission, seed);
+  const interior = resolveInterior(run, chapter, seed);
+  const cover = interior ? new CoverField({ obstacles: () => interior.covers }) : createCover(run.mission, seed);
   const state: RunState = {
     balance,
     rng: new Rng(seed),
@@ -691,6 +704,7 @@ export function createRunState(
     projectiles: [],
     enemyShots: [],
     cover,
+    walls: interior ? createWalls(interior) : null,
     gems: [],
     weaponLevels: { projectile: 0, orbit: 0, pulse: 0 },
     weaponTimers: { projectile: 0, orbit: 0, pulse: 0 },

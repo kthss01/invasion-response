@@ -32,6 +32,7 @@ import { activeCommand } from './squad';
 import { gunModeStats } from './gunStats';
 import type { SquadWeaponStats } from '../content/balance';
 import type { Enemy, RocketFx, RunState, Soldier } from './state';
+import { hitsWall, sees, shove } from './walls';
 
 const scratch: Enemy[] = [];
 
@@ -44,7 +45,7 @@ export function findNearestEnemyFrom(state: RunState, x: number, y: number, rang
     if (!e.alive || e.suppressed) continue;
     const d = distSq(x, y, e.x, e.y);
     // 거리 동률이면 ID 가 작은 적 (해시 순서와 무관하게 결정적)
-    if (d < bestSq || (d === bestSq && (best === null || e.id < best.id))) {
+    if ((d < bestSq || (d === bestSq && (best === null || e.id < best.id))) && sees(state, { x, y }, e)) {
       bestSq = d;
       best = e;
     }
@@ -203,7 +204,7 @@ function nearestCrowdWithin(state: RunState, s: Soldier, radius: number): Enemy 
     const rr = radius + e.radius;
     const d = distSq(s.x, s.y, e.x, e.y);
     if (d > rr * rr) continue;
-    if (d < bestSq || (d === bestSq && best !== null && e.id < best.id)) {
+    if ((d < bestSq || (d === bestSq && best !== null && e.id < best.id)) && sees(state, s, e)) {
       bestSq = d;
       best = e;
     }
@@ -215,7 +216,7 @@ function nearestCrowdWithin(state: RunState, s: Soldier, radius: number): Enemy 
 function bossPriorityTarget(state: RunState, s: Soldier, range: number): Enemy | null {
   const q = state.balance.squad;
   const boss = state.boss;
-  if (!q.bossPriority || !boss || !boss.alive || !within(s, boss, range)) return null;
+  if (!q.bossPriority || !boss || !boss.alive || !within(s, boss, range) || !sees(state, s, boss)) return null;
   if (s.classId === 'heavy') return boss; // 중화기병은 항상
   return nearestCrowdWithin(state, s, q.bossCloseThreatRadius) ? null : boss; // 근접 위협이 있으면 그쪽 먼저
 }
@@ -251,7 +252,7 @@ function priorityTarget(state: RunState, s: Soldier, range: number): Enemy | nul
   state.hash.query(s.x, s.y, range, scratch, state.balance.boss.radius);
   candidates.length = 0;
   const rangeSq = range * range;
-  for (const e of scratch) if (e.alive && !e.suppressed && distSq(s.x, s.y, e.x, e.y) < rangeSq) candidates.push(e);
+  for (const e of scratch) if (e.alive && !e.suppressed && distSq(s.x, s.y, e.x, e.y) < rangeSq && sees(state, s, e)) candidates.push(e);
   if (candidates.length === 0) return null;
   // 밀집 지역은 가까운 후보 일부만 본다 (성능)
   if (p === 'cluster') {
@@ -292,7 +293,7 @@ function chooseTarget(state: RunState, s: Soldier, range: number): Enemy | null 
   const t = priorityTarget(state, s, range);
   if (t) return t;
   const boss = state.boss;
-  if (q.bossPriority && boss && boss.alive && within(s, boss, range)) return boss;
+  if (q.bossPriority && boss && boss.alive && within(s, boss, range) && sees(state, s, boss)) return boss;
   return findNearestEnemyFrom(state, s.x, s.y, range);
 }
 
@@ -315,7 +316,7 @@ function pickTarget(state: RunState, s: Soldier): Enemy | null {
   const range = weaponRange(state, s);
   if (s.retargetLeft > 0) {
     const cur = currentTarget(state, s);
-    if (cur && cur.alive && !cur.suppressed && within(s, cur, range)) return cur;
+    if (cur && cur.alive && !cur.suppressed && within(s, cur, range) && sees(state, s, cur)) return cur;
   }
   const t = chooseTarget(state, s, range);
   s.targetId = t ? t.id : -1;
@@ -497,7 +498,7 @@ function bestCluster(state: RunState, s: Soldier, range: number, minDistance: nu
     const c = near[i];
     if (!c.alive || c.suppressed) continue;
     const dc = distSq(s.x, s.y, c.x, c.y);
-    if (dc < minSq || dc > rangeSq) continue;
+    if (dc < minSq || dc > rangeSq || !sees(state, s, c)) continue;
     let n = 0;
     for (const o of near) if (o.alive && !o.suppressed && distSq(c.x, c.y, o.x, o.y) <= radius * radius) n++;
     if (n > bestCount) {
@@ -712,7 +713,7 @@ function explode(state: RunState, x: number, y: number, radius: number, damage: 
     if (!e.alive) continue;
     const rr = radius + e.radius;
     const d2 = distSq(x, y, e.x, e.y);
-    if (d2 >= rr * rr) continue;
+    if (d2 >= rr * rr || !sees(state, { x, y }, e)) continue; // 벽 너머로는 폭발이 닿지 않는다
     damageEnemy(state, e, damage, owner, true);
     if (!rocket || !e.alive) continue;
     if (rocket.corrode) applyCorrode(state, e);
@@ -720,8 +721,7 @@ function explode(state: RunState, x: number, y: number, radius: number, damage: 
       const d = Math.sqrt(d2);
       const ux = d > 1e-6 ? (e.x - x) / d : 1;
       const uy = d > 1e-6 ? (e.y - y) / d : 0;
-      e.x += ux * rocket.push;
-      e.y += uy * rocket.push;
+      shove(state, e, ux * rocket.push, uy * rocket.push);
     }
   }
   if (rocket?.fire) {
@@ -744,6 +744,13 @@ function updateProjectiles(state: RunState, dt: number): void {
     for (let i = 0; i < steps && pr.alive; i++) {
       pr.x += sx;
       pr.y += sy;
+      if (hitsWall(state, pr.x, pr.y)) {
+        // 벽에 닿은 탄은 멈추고, 폭발하는 탄은 벽 앞에서 터진다
+        pr.alive = false;
+        if (pr.explode) explode(state, pr.x - sx, pr.y - sy, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
+        else state.events.push({ type: 'wallHit', x: pr.x - sx, y: pr.y - sy, friendly: true });
+        break;
+      }
       if (pr.kind === 'grenade') continue; // 수류탄은 날아가는 동안 적에게 막히지 않고 떨어진 지점에서 터진다
       state.hash.query(pr.x, pr.y, pr.radius, scratch, maxR);
       let hit: Enemy | null = null;
