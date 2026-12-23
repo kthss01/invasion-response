@@ -20,7 +20,7 @@ import {
   type MetaResult,
 } from '../../meta';
 import type { InterceptorRecord, PilotRecord } from '../../squad/contract';
-import { portraitCanvas } from '../portrait/portrait';
+import { pilotPortraitCanvas } from '../portrait/portrait';
 import { pilotSkillsText, pilotStatusText, pilotTitle, rankName } from './pilotText';
 
 export interface HangarCallbacks {
@@ -294,7 +294,7 @@ export class HangarOverlay {
   private pilotCard(c: CampaignState, p: PilotRecord): HTMLElement {
     const card = el('div', `ui-card hangar-pilot${p.status === 'wounded' ? ' is-alert' : ''}`);
     card.dataset.pilot = p.id;
-    const face = portraitCanvas('rookie', 'conventional', { id: p.id, condition: p.status === 'wounded' ? 'wounded' : undefined });
+    const face = pilotPortraitCanvas({ id: p.id, rank: p.rank, status: p.status });
     const info = el('div', 'hangar-pilot-info');
     info.append(
       el('b', undefined, pilotTitle(p)),
