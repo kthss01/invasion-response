@@ -35,6 +35,8 @@ import {
   fulfillCouncilRequest,
   listTraining,
   purchaseTraining,
+  retrainInfo,
+  retrainAbilities,
   setFireMode,
   setTargetPriority,
   trainingCost,
@@ -65,7 +67,7 @@ import type { DefeatView } from './defeat';
 import { gunDisplayName, gunStats, gunItemId, findGun } from '../../content/guns';
 import { CLASS_NAMES } from '../../content/content';
 import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
-import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type TrainingRow } from './model';
+import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type RetrainView, type TrainingRow } from './model';
 import { RANK_NAMES } from '../../content/content';
 import type { FireMode, MaterialId, RunLaunch, TargetPriority } from '../../squad/contract';
 import { shortageText } from '../basebuild/model';
@@ -260,6 +262,18 @@ function trainingRows(c: CampaignState): TrainingRow[] {
   });
 }
 
+/** 대원별 능력 재훈련 (결정 54): 병과가 있는 대원만 */
+function retrainViews(c: CampaignState): Record<string, RetrainView> {
+  const out: Record<string, RetrainView> = {};
+  for (const s of c.roster) {
+    if (s.classId === 'rookie') continue;
+    const r = retrainInfo(c, s.id);
+    if (!r) continue;
+    out[s.id] = { count: r.cleared.length, cost: r.cost, block: r.block ? META_ERROR_TEXT[r.block] : null, unlocked: r.block !== 'retrain_locked' };
+  }
+  return out;
+}
+
 /** 메타 gunOptions → 출격 준비 화면 총기 선택지 (결정 35) */
 function soldierGunOptions(c: CampaignState, s: CampaignState['roster'][number]): GunOptionView[] {
   const mags = weaponStats();
@@ -349,6 +363,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     classChoice: classChoiceView(c),
     councilRequests: councilRequestRows(c),
     trainings: trainingRows(c),
+    retrain: retrainViews(c),
     alerts: strategyAlerts(c),
     satellites: {
       stock: c.strategy.satelliteStock,
@@ -441,6 +456,12 @@ export const campaignActions = {
   /** 장교 훈련 과제 이수 (비용은 메타가 권역 할인을 적용) */
   training(c: CampaignState, trainingId: string): AdapterResult {
     return fromMeta(purchaseTraining(c, trainingId));
+  },
+  /** 능력 재훈련 (결정 54): 2~6계급 선택을 비운다 */
+  retrain(c: CampaignState, soldierId: string): AdapterResult {
+    const s = c.roster.find((x) => x.id === soldierId);
+    const r = retrainAbilities(c, soldierId);
+    return fromMeta(r, r.ok ? [`${s?.name ?? '대원'}: 전술 재훈련 — 능력 선택 ${r.cleared.length}개를 비웠다. 스킬 트리에서 다시 고른다`] : []);
   },
   /** 일병 진급 병과 선택 (결정 37). 알림은 기존 진급 알림 형식 */
   chooseClass(c: CampaignState, soldierId: string, classId: CombatClassId): AdapterResult {
@@ -578,6 +599,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
     chooseClass: (id, cls) => run(campaignActions.chooseClass(c(), id, cls)),
     fulfillRequest: (id) => run(campaignActions.fulfillRequest(c(), id)),
     training: (id) => run(campaignActions.training(c(), id)),
+    retrain: (id) => run(campaignActions.retrain(c(), id)),
     fireMode: (id, m) => run(campaignActions.fireMode(c(), id, m)),
     targetPriority: (id, p) => run(campaignActions.targetPriority(c(), id, p)),
     recruit: () => run(campaignActions.recruit(c())),

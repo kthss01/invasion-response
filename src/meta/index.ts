@@ -78,8 +78,11 @@ export {
   listTraining,
   purchaseTraining,
   hasRank,
+  retrainableAbilities,
+  retrainInfo,
+  retrainAbilities,
 } from './equipment';
-export type { EquipSlot, GunOption, TrainingState } from './equipment';
+export type { EquipSlot, GunOption, RetrainInfo, TrainingState } from './equipment';
 
 // 연구 (docs/design/05-research.md)
 export {

@@ -256,6 +256,22 @@
       - 전후 스크린샷: `docs/reviews/img/2026-12-23-skilltree/` (before-*, after-*).
     - 오버레이가 `#ui`(pointer-events: none) 아래에 붙어 클릭이 병영으로 새던 문제를 `pointer-events: auto`로 고쳤다.
     - 확인하지 못한 것: 실제 작전을 마친 뒤 귀환 결과 버튼 흐름의 수동 플레이(디브리핑은 미리보기 훅으로만 확인), 키보드만으로 칸 고르기(칸은 버튼이라 Tab으로 가능하나 별도 검사는 안 함).
+35. **능력 재훈련 (결정 54, 07 11절 4 → 7.1, 2026-12-23, 사용자 요청)**:
+    - 새 훈련 과제 `training_retrain` 전술 재훈련 과정을 만들었다(`TrainingEffect.abilityRetrain`).
+      - 이수하면 대원마다 `retrainAbilities`로 2~6계급 선택을 비운다.
+      - 비용은 선택 하나에 시료 10이고, 권역 훈련 할인을 받는다(`RETRAIN_COST_PER_CHOICE`) [잠정].
+    - 메타 API: `retrainableAbilities`, `retrainInfo`, `retrainAbilities`.
+      - 오류 `retrain_locked`·`nothing_to_retrain`를 더했다.
+      - 출격 중인 대원은 `soldier_unavailable`로 막는다.
+      - 저장 형식은 그대로다.
+    - 화면:
+      - 기지 뷰 모델 `retrain`(대원별)과 `BaseActions.retrain`, 어댑터 `campaignActions.retrain`(알림 문구)을 더했다.
+      - 스킬 트리 아래 줄에 재훈련 칸을 넣었다. 과정 미이수면 안내만 보인다. 이수했으면 비용, 버튼, 확인 단계를 보인다. Esc는 확인만 취소한다.
+    - 재훈련 기간(대원이 며칠 빠지는 규칙)은 넣지 않았다. 전략층 시계와 함께 볼 일이다.
+    - 검증:
+      - 단위 테스트 `tests/meta-retrain.test.ts` 5개.
+      - E2E `e2e-skilltree`에 재훈련 5항목을 더했다: 미이수 안내, 훈련소 이수, 확인 단계, Esc, 확정 뒤 비움·비용 50·상병 칸 다시 고르기.
+      - e2e-base(86)와 e2e-campaign이 통과했다.
 
 ## 미완료 / 후속
 

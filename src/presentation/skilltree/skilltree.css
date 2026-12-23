@@ -275,6 +275,34 @@
   gap: var(--sp-2);
 }
 
+/* 아래 줄: 범례(왼쪽)와 능력 재훈련(오른쪽, 결정 54) */
+.st-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.st-retrain {
+  display: flex;
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.st-retrain-note {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.st-retrain-block {
+  color: var(--c-caution);
+  font-size: var(--fs-small);
+}
+
 /* 좁은 창: 상세 글을 줄이고 칸 높이를 낮춘다 (가로 스크롤 없음) */
 @media (max-width: 1100px) {
   .st-cell {

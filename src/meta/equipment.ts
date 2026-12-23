@@ -1,15 +1,15 @@
 // 장비 장착·해제, 제작, 분대 확장·장교 훈련 과제(훈련 시설). 연구 규칙은 research.ts.
-import { rankName } from '../content/classes';
+import { FIXED_ABILITY_RANKS, findAbility, rankName } from '../content/classes';
 import { DEFAULT_ARMOR, ITEMS, ITEM_SLOTS, findItem } from '../content/items';
 import { GUNS, TIER_UNLOCK, findGun, fitFireMode, fireModeAllowed, gunAllowed, gunStockItem, gunsForClass, isFireMode, isTargetPriority, parseGunItemId } from '../content/guns';
 import type { GunDef } from '../content/guns';
 import type { Cost, ItemDef } from '../content/items';
-import { SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findTraining } from '../content/research';
+import { RETRAIN_COST_PER_CHOICE, SQUAD_SIZE_UPGRADES, TRAINING_PROJECTS, findTraining } from '../content/research';
 import type { SquadSizeUpgradeDef, TrainingProjectDef } from '../content/research';
 import type { RankIndex } from '../squad/contract';
 import type { ClassId, FireMode, GunId, SoldierRecord, TargetPriority, WeaponTier } from '../squad/contract';
 import { SQUAD_SIZE } from '../squad/contract';
-import { MATERIAL_IDS, addStock, canAfford, loadoutGun, pay } from './campaign';
+import { MATERIAL_IDS, addStock, canAfford, loadoutGun, pay, trainingEffects } from './campaign';
 import { hasFacility, isUnlocked } from './research';
 import { trainingCost } from './strategy/bonuses';
 import type { CampaignState, MetaError, MetaResult } from './types';
@@ -300,6 +300,55 @@ export function purchaseTraining(campaign: CampaignState, trainingId: string): M
   pay(c, cost);
   c.training.push(def.id);
   return { ok: true, campaign: c };
+}
+
+// ─── 능력 재훈련 (결정 54, 07 11절 4) ───────────────────────
+
+/** 재훈련으로 비울 능력: 2~6계급에서 고른 능력 (고정 계급 1·7 능력은 남는다) */
+export function retrainableAbilities(s: SoldierRecord): string[] {
+  return s.abilities.filter((id) => {
+    const a = findAbility(id);
+    return !!a && !FIXED_ABILITY_RANKS.includes(a.rank);
+  });
+}
+
+export interface RetrainInfo {
+  /** 비울 능력 ID */
+  cleared: string[];
+  /** 권역 할인을 반영한 비용 */
+  cost: Cost;
+  /** 지금 할 수 없으면 사유 (자원 부족 포함) */
+  block: MetaError | null;
+}
+
+/** 표시용: 이 대원을 지금 재훈련할 수 있는가와 비용 */
+export function retrainInfo(c: CampaignState, soldierId: string): RetrainInfo | null {
+  const s = c.roster.find((x) => x.id === soldierId);
+  if (!s) return null;
+  const cleared = retrainableAbilities(s);
+  const cost = trainingCost(c, { sample: RETRAIN_COST_PER_CHOICE.sample * cleared.length });
+  let block: MetaError | null = null;
+  if (!trainingEffects(c).abilityRetrain) block = 'retrain_locked';
+  else if (!hasOfficerSchool(c)) block = 'no_facility';
+  else if (c.activeMission?.squadIds.includes(s.id)) block = 'soldier_unavailable';
+  else if (cleared.length === 0) block = 'nothing_to_retrain';
+  else if (!canAfford(c, cost)) block = 'not_enough_materials';
+  return { cleared, cost, block };
+}
+
+/**
+ * 능력 재훈련: 2~6계급 선택을 모두 비운다. 비운 계급은 진급 대기와 같아져 가장 낮은 계급부터 다시 고른다(chooseAbility).
+ * 계급·경험치·병과·고정 능력은 그대로다. 비용은 비우는 선택 수만큼 든다
+ */
+export function retrainAbilities(campaign: CampaignState, soldierId: string): MetaResult<{ cleared: string[] }> {
+  const info = retrainInfo(campaign, soldierId);
+  if (!info) return { ok: false, error: 'unknown_soldier' };
+  if (info.block) return { ok: false, error: info.block };
+  const c = structuredClone(campaign);
+  pay(c, info.cost);
+  const s = c.roster.find((x) => x.id === soldierId)!;
+  s.abilities = s.abilities.filter((id) => !info.cleared.includes(id));
+  return { ok: true, campaign: c, cleared: info.cleared };
 }
 
 /** 표시용: 분대 확장 조건 계급 이름 */

@@ -7,7 +7,8 @@ import type { FacilityId } from '../../content/facilities';
 import type { CombatClassId } from '../../content/classes';
 import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
 import type { CellStatus } from '../basebuild/model';
-import { buildLaunch, fillSlots, initialUiState, setSlot, type BaseTab, type BaseUiState, type BaseViewModel, type EquipChange } from './model';
+import { MATERIAL_NAMES } from '../../content/content';
+import { buildLaunch, costEntries, fillSlots, initialUiState, setSlot, type BaseTab, type BaseUiState, type BaseViewModel, type EquipChange } from './model';
 import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } from './view';
 import { SkillTreeOverlay } from '../skilltree/view';
 
@@ -41,6 +42,8 @@ export interface BaseActions {
   fulfillRequest?(requestId: string): void;
   /** 장교 훈련 과제 이수 (메타 purchaseTraining). 없으면 버튼을 숨긴다 */
   training?(trainingId: string): void;
+  /** 능력 재훈련 (결정 54, 메타 retrainAbilities). 없으면 스킬 트리에 재훈련 칸을 그리지 않는다 */
+  retrain?(soldierId: string): void;
   /** 위성 제작 주문 (메타 orderSatellites) */
   orderSatellites?(quantity: number): void;
 }
@@ -126,6 +129,15 @@ export class BaseScreen {
     if (this.ui && (this.ui.tab !== 'barracks' || this.ui.soldierId !== soldierId)) this.setUi({ tab: 'barracks', soldierId, showMemorial: false });
     this.tree ??= new SkillTreeOverlay(this.host, {
       choose: (id, ability) => this.actions.promote(id, ability),
+      ...(this.actions.retrain
+        ? {
+            retrain: (id: string) => this.actions.retrain?.(id),
+            retrainInfo: (id: string) => {
+              const r = this.vm?.retrain?.[id];
+              return r ? { ...r, costText: costEntries(r.cost).map(([m, n]) => `${MATERIAL_NAMES[m]} ${n}`).join(' · ') } : null;
+            },
+          }
+        : {}),
       closed: () => (this.root.querySelector('.open-skilltree') as HTMLElement | null)?.focus({ preventScroll: true }),
     });
     this.tree.open(s, previewClass);

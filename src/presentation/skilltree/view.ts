@@ -9,6 +9,18 @@ export interface SkillTreeUi {
   selected: string;
   /** 고르기 확인 단계 */
   confirming: boolean;
+  /** 재훈련 확인 단계 (결정 54) */
+  retrainConfirming?: boolean;
+}
+
+/** 능력 재훈련 표시 (결정 54). 호출한 쪽(기지 화면)이 메타 retrainInfo 에서 만든다 */
+export interface SkillTreeRetrainView {
+  count: number;
+  costText: string;
+  /** 지금 할 수 없는 사유 (없으면 null) */
+  block: string | null;
+  /** 전술 재훈련 과정을 이수했는가 */
+  unlocked: boolean;
 }
 
 export interface SkillTreeCallbacks {
@@ -17,6 +29,8 @@ export interface SkillTreeCallbacks {
   onCancelConfirm(): void;
   onChoose(abilityId: string): void;
   onClose(): void;
+  onAskRetrain?(): void;
+  onRetrain?(): void;
 }
 
 const STATE_TEXT: Record<SkillCellState, string> = {
@@ -143,7 +157,34 @@ function renderDetail(model: SkillTreeModel, subject: SkillTreeSubject, ui: Skil
 }
 
 /** 스킬 트리 DOM (모달 본문). model 이 없으면(신병, 미리보기 병과 없음) 안내만 */
-export function renderSkillTree(model: SkillTreeModel, subject: SkillTreeSubject, ui: SkillTreeUi, cb: SkillTreeCallbacks): HTMLElement {
+/** 재훈련 칸: 과정 미이수면 안내만, 이수했으면 비용과 버튼(확인 단계 포함) */
+function renderRetrain(r: SkillTreeRetrainView, ui: SkillTreeUi, cb: SkillTreeCallbacks): HTMLElement | null {
+  if (r.unlocked && r.count === 0) return null;
+  const box = el('div', 'st-retrain');
+  if (!r.unlocked) {
+    box.append(el('span', 'st-retrain-note', '장교 훈련 시설에서 전술 재훈련 과정을 이수하면 2~6계급 능력을 다시 고를 수 있다.'));
+    return box;
+  }
+  if (!ui.retrainConfirming) {
+    box.append(el('span', 'st-retrain-note', `전술 재훈련: 2~6계급 선택 ${r.count}개를 비우고 다시 고른다 · ${r.costText}`));
+    const b = btn('재훈련', () => cb.onAskRetrain?.(), 'ui-btn ghost st-retrain-ask');
+    if (r.block) {
+      b.disabled = true;
+      b.title = r.block;
+      box.append(el('span', 'st-retrain-block', r.block));
+    }
+    box.append(b);
+  } else {
+    box.append(
+      el('p', 'st-warn', `고른 능력 ${r.count}개를 비웁니다. 자원(${r.costText})은 돌려받지 못합니다. 비운 계급은 가장 낮은 계급부터 다시 고릅니다.`),
+      btn('취소', () => cb.onCancelConfirm(), 'ui-btn ghost st-cancel'),
+      btn('재훈련 확정', () => cb.onRetrain?.(), 'ui-btn danger st-retrain-confirm'),
+    );
+  }
+  return box;
+}
+
+export function renderSkillTree(model: SkillTreeModel, subject: SkillTreeSubject, ui: SkillTreeUi, cb: SkillTreeCallbacks, retrain?: SkillTreeRetrainView | null): HTMLElement {
   const root = el('div', 'skilltree ui-modal');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
@@ -161,7 +202,11 @@ export function renderSkillTree(model: SkillTreeModel, subject: SkillTreeSubject
   root.append(head, renderGrid(model, ui, cb), renderDetail(model, subject, ui, cb));
   const legend = el('div', 'st-legend');
   for (const s of ['chosen', 'available', 'skipped', 'locked'] as SkillCellState[]) legend.append(el('span', `ui-tag st-tag st-tag-${s}`, STATE_TEXT[s]));
-  root.append(legend);
+  const foot = el('div', 'st-foot');
+  foot.append(legend);
+  const rt = !model.preview && retrain ? renderRetrain(retrain, ui, cb) : null;
+  if (rt) foot.append(rt);
+  root.append(foot);
   return root;
 }
 
@@ -170,6 +215,9 @@ export interface SkillTreeActions {
   choose(soldierId: string, abilityId: string): void;
   /** 닫힐 때 (선택) */
   closed?(): void;
+  /** 능력 재훈련 (결정 54, 메타 retrainAbilities). 호출한 쪽이 캠페인을 바꾼 뒤 update(subject) 한다. 없으면 재훈련 칸이 없다 */
+  retrain?(soldierId: string): void;
+  retrainInfo?(soldierId: string): SkillTreeRetrainView | null;
 }
 
 /** 스킬 트리 오버레이: 병영·귀환 결과·병과 선택에서 연다. Esc 로 닫고, 확인 단계에서는 Esc 가 확인만 취소한다 */
@@ -182,7 +230,7 @@ export class SkillTreeOverlay {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    if (this.ui.confirming) this.setUi({ confirming: false });
+    if (this.ui.confirming || this.ui.retrainConfirming) this.setUi({ confirming: false, retrainConfirming: false });
     else this.close();
   };
 
@@ -226,7 +274,7 @@ export class SkillTreeOverlay {
     const model = skillTreeModel(subject);
     if (!model) return this.close();
     // 고른 칸을 그대로 보이되, 다음 고를 계급이 있으면 그쪽으로 옮긴다
-    this.ui = { selected: model.available[0] ?? this.ui.selected, confirming: false };
+    this.ui = { selected: model.available[0] ?? this.ui.selected, confirming: false, retrainConfirming: false };
     this.render();
   }
 
@@ -250,16 +298,22 @@ export class SkillTreeOverlay {
     const subject = this.subject;
     this.root.replaceChildren(
       renderSkillTree(model, subject, this.ui, {
-        onSelect: (id) => this.setUi({ selected: id, confirming: false }),
-        onAskConfirm: () => this.setUi({ confirming: true }),
-        onCancelConfirm: () => this.setUi({ confirming: false }),
+        onSelect: (id) => this.setUi({ selected: id, confirming: false, retrainConfirming: false }),
+        onAskConfirm: () => this.setUi({ confirming: true, retrainConfirming: false }),
+        onCancelConfirm: () => this.setUi({ confirming: false, retrainConfirming: false }),
+        onAskRetrain: () => this.setUi({ retrainConfirming: true, confirming: false }),
+        onRetrain: () => {
+          this.ui.retrainConfirming = false;
+          if (model.soldierId) this.actions.retrain?.(model.soldierId);
+        },
         onChoose: (id) => {
           this.ui.confirming = false;
           if (model.soldierId && model.available.includes(id)) this.actions.choose(model.soldierId, id);
         },
         onClose: () => this.close(),
-      }),
+      }, model.soldierId ? (this.actions.retrainInfo?.(model.soldierId) ?? null) : null),
     );
     if (this.ui.confirming) (this.root.querySelector('.st-confirm') as HTMLElement | null)?.focus({ preventScroll: true });
+    if (this.ui.retrainConfirming) (this.root.querySelector('.st-retrain-confirm') as HTMLElement | null)?.focus({ preventScroll: true });
   }
 }

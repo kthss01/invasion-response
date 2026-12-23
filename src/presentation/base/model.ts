@@ -193,6 +193,8 @@ export interface BaseViewModel {
   councilRequests?: CouncilRequestRow[];
   /** 장교 훈련 과제 (메타 listTraining, 비용은 trainingCost 로 권역 할인 반영). 없으면 훈련소에 과제 칸을 그리지 않는다 */
   trainings?: TrainingRow[];
+  /** 대원별 능력 재훈련 (결정 54, 메타 retrainInfo). 스킬 트리가 쓴다. 없으면 재훈련 칸을 그리지 않는다 */
+  retrain?: Record<string, RetrainView>;
   /** 지휘실 위기·주의 (결정 52): 전략층 공포·협약 이탈 등 어댑터가 채운다. 위협도·출격 인원은 화면이 더한다 */
   alerts?: HubAlert[];
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
@@ -244,6 +246,18 @@ export const MATERIAL_ORDER: readonly MaterialId[] = ['sample', 'alloy', 'core']
 
 export function canAfford(materials: Record<MaterialId, number>, cost: Cost): boolean {
   return MATERIAL_ORDER.every((m) => materials[m] >= (cost[m] ?? 0));
+}
+
+/** 능력 재훈련 표시 (결정 54) */
+export interface RetrainView {
+  /** 비울 2~6계급 선택 수 */
+  count: number;
+  /** 권역 할인을 반영한 비용 */
+  cost: Cost;
+  /** 지금 할 수 없는 사유 문구 (자원 부족 포함). 없으면 null */
+  block: string | null;
+  /** 전술 재훈련 과정을 이수했는가 */
+  unlocked: boolean;
 }
 
 /** 빈 비용이면 '무료' */

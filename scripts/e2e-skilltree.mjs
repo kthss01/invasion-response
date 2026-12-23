@@ -132,6 +132,51 @@ check('병과 선택 미리보기: 중화기병 트리, 모두 잠김, 고르기
 await shots('skilltree-preview');
 await page.keyboard.press('Escape');
 
+// ---------- 능력 재훈련 (결정 54, 07 11절 4) ----------
+// 과정 미이수: 안내만 보인다
+await page.locator(`.base-screen:not(.hidden) .soldier-row[data-soldier="${assaultId}"]`).click();
+await page.locator('.base-screen:not(.hidden) .open-skilltree').click();
+check('재훈련 과정 미이수: 안내만, 버튼 없음', (await page.locator(`${tree} .st-retrain-note`).isVisible()) && (await page.locator(`${tree} .st-retrain-ask`).count()) === 0);
+await page.keyboard.press('Escape');
+// 장교 훈련 시설을 꾸며 넣고 훈련소에서 과정 이수
+await page.evaluate(() => {
+  const c = window.__slCamp.campaign;
+  const cell = c.base.cells.find((x) => x.facility && x.facility !== 'lift');
+  cell.facility = 'officer-school';
+  c.materials.sample += 300;
+  c.materials.alloy += 100;
+});
+// 화면 갱신: 모집 한 번으로 캠페인을 다시 반영한다
+await page.keyboard.press('3');
+await page.locator('.base-screen:not(.hidden) button', { hasText: '신병 모집' }).click();
+await page.keyboard.press('6');
+await page.locator('.base-screen:not(.hidden) [data-training="training_retrain"] .training-buy').click();
+check('훈련소: 전술 재훈련 과정 이수', await page.evaluate(() => window.__slCamp.campaign.training.includes('training_retrain')), JSON.stringify(await page.evaluate(() => window.__slCamp.errors)));
+await page.keyboard.press('3');
+await page.locator(`.base-screen:not(.hidden) .soldier-row[data-soldier="${assaultId}"]`).click();
+await page.locator('.base-screen:not(.hidden) .open-skilltree').click();
+await shots('skilltree-retrain');
+const sample0 = await page.evaluate(() => window.__slCamp.campaign.materials.sample);
+await page.locator(`${tree} .st-retrain-ask`).click();
+check('재훈련 확인 단계', await page.locator(`${tree} .st-retrain-confirm`).isVisible());
+await shots('skilltree-retrain-confirm');
+await page.keyboard.press('Escape');
+check('Esc 는 재훈련 확인만 취소', (await page.locator(tree).isVisible()) && !(await page.locator(`${tree} .st-retrain-confirm`).isVisible()));
+await page.locator(`${tree} .st-retrain-ask`).click();
+await page.locator(`${tree} .st-retrain-confirm`).click();
+const rt = await page.evaluate((id) => {
+  const c = window.__slCamp.campaign;
+  return { abilities: c.roster.find((s) => s.id === id).abilities, sample: c.materials.sample };
+}, assaultId);
+const rtTree = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .st-available`)].map((c) => c.dataset.ability), tree);
+check(
+  '재훈련 → 2~6계급 비움(일병 능력만 남음), 비용 50, 상병 칸 다시 고를 수 있음',
+  rt.abilities.join() === 'assault_close_quarters' && sample0 - rt.sample === 50 && rtTree.join() === 'assault_breach_fire,assault_quick_recover',
+  JSON.stringify({ rt, rtTree, sample0 }),
+);
+await shots('skilltree-after-retrain');
+await page.keyboard.press('Escape');
+
 // ---------- 귀환 결과 → 스킬 트리 ----------
 await page.evaluate(() => window.__slCamp.close());
 await page.evaluate(() => window.__sl.skillTreeDebriefPreview());

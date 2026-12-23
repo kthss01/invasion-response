@@ -435,6 +435,8 @@ export interface TrainingEffect {
   bleedOutBonusSec?: number;
   /** 진급할 때마다 의지 추가 상승 (육성 설계 07 7절) */
   willGrowthBonus?: number;
+  /** 능력 재훈련을 연다: 대원마다 비용을 내고 2~6계급 선택을 비워 다시 고른다 (결정 54, 07 11절 4) */
+  abilityRetrain?: boolean;
 }
 
 export interface TrainingProjectDef {
@@ -472,7 +474,15 @@ export const TRAINING_PROJECTS: readonly TrainingProjectDef[] = [
     id: 'training_iron_resolve', name: '의지 단련 과정', description: '진급할 때마다 의지 +2 추가',
     cost: { sample: 60, alloy: 10 }, minRank: 4, effect: { willGrowthBonus: 2 },
   },
+  {
+    // 결정 54 (07 11절 4): 과정을 이수하면 대원마다 비용(RETRAIN_COST_PER_CHOICE × 비울 선택 수)을 내고 재훈련한다
+    id: 'training_retrain', name: '전술 재훈련 과정', description: '대원의 2~6계급 능력 선택을 비우고 다시 고를 수 있다 (대원마다 비용)',
+    cost: { sample: 60, alloy: 15 }, minRank: 4, effect: { abilityRetrain: true },
+  },
 ];
+
+/** 능력 재훈련 비용: 비우는 선택 하나마다 [잠정]. 권역 훈련 할인(trainingCost)도 받는다 */
+export const RETRAIN_COST_PER_CHOICE: Readonly<Record<'sample', number>> = { sample: 10 };
 
 export function findTraining(id: string): TrainingProjectDef | undefined {
   return TRAINING_PROJECTS.find((t) => t.id === id);

@@ -240,7 +240,11 @@ export type MetaError =
   | 'unknown_region'
   | 'region_unavailable'
   | 'no_satellite'
-  | 'satellite_capacity';
+  | 'satellite_capacity'
+  /** 능력 재훈련: 전술 재훈련 과정을 이수하지 않았다 (결정 54) */
+  | 'retrain_locked'
+  /** 능력 재훈련: 비울 2~6계급 선택이 없다 */
+  | 'nothing_to_retrain';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -268,6 +272,8 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   invalid_fire_mode: '이 총으로는 쓸 수 없는 사격 방식입니다.',
   invalid_target_priority: '알 수 없는 표적 우선순위입니다.',
   training_done: '이미 이수한 훈련 과제입니다.',
+  retrain_locked: '장교 훈련 시설에서 전술 재훈련 과정을 먼저 이수해야 합니다.',
+  nothing_to_retrain: '비울 능력 선택이 없습니다 (2~6계급).',
   squad_size_max: '분대가 이미 최대 인원입니다.',
   rank_requirement: '필요한 계급의 대원이 없습니다.',
   unknown_mission: '미션을 찾을 수 없습니다.',
