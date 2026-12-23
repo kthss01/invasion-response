@@ -1,18 +1,21 @@
 // 자원 경제 측정 도구 (결정 51, 리뷰 2026-12-19 7.4). 고정 시드 캠페인을 메타 규칙으로 자동 진행하며
 // 3·5·10번째 작전과 한 달(30일) 시점의 자원 수입·지출, 자원이 모자라 못 한 연구·제작을 장부로 남긴다.
 // 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=10 SCENARIO=base|fail2|noair OUT=결과 파일. 시드 10개 약 4초)
-// - 지상 런은 돌리지 않는다(1분 안팎 제한). 런 결과는 봇 실측(tools/balance.sim.ts, 2026-12-23, 챕터 1~3 각 4시드)을
-//   바탕으로 한 고정 가정이다: 성공 = 시료 8·합금 1·파편 1·유해 2구, 철수 = 절반, 전멸 = 없음.
+// - 지상 런은 돌리지 않는다(1분 안팎 제한). 현장 획득(materialsGained)은 레벨 디자인 측정 도구(scripts/level-sim.mjs, 표준 봇,
+//   결정 53)로 잰 작전 종류 × 경과 개월 표(FIELD_LOOT)를 선형 보간한다. 파편 1·유해 2구는 고정. 철수 = 절반, 전멸 = 없음.
 // - 공중전도 돌리지 않는다: 탐지 접촉은 출격 가능한 요격기가 있으면 요격하고, 시드·ID 해시로 70% 격추로 정한다.
-// - 정책(사람 대신 고르는 규칙): 연구는 늘 하나 진행(스토리 → 분석 → 그 밖), 장비는 분대원마다 방어구 → 조끼 → 조준경 순으로
+// - 정책(사람 대신 고르는 규칙): 연구는 늘 하나 진행(스토리 → 분석 → 그 밖), 장비는 분대원마다 해금된 가장 높은 무기 단계 →
+//   방어구 → 조끼 → 조준경 순으로
 //   살 수 있을 때 산다(다음 연구 재료는 남긴다), 구조 작전에서 셋을 태워 원하는 사람은 명단 10명까지 영입한다(결정 50),
 //   다음 스토리 관문에 필요한 시설과 전력이 모자라면 짓고(굴착 포함), 위성은 용량이 비면 주문·발사.
+//   분대 확장은 계급 조건을 채우면 장교 훈련 시설을 짓고 산다. 부상은 없다고 본다(표준 봇은 거의 쓰러지지 않는다).
 //   작전은 스토리 → 착륙지·추락지 → 테러 → 협약 특수 임무 → 자원 미션 → 납치 순으로 고른다.
 // 결과는 상대 비교(수치 변경 전/후)용이다. 사람이 직접 한 판을 대신하지 않는다.
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { GRID_COLS, GRID_FLOORS, SHAFT_COL, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
+import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
 import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport } from '../src/squad/contract';
 import {
@@ -34,6 +37,12 @@ import {
   enlistCandidate,
   returnCandidate,
   startResearch,
+  hasOfficerSchool,
+  hasRank,
+  loadoutGun,
+  nextSquadUpgrade,
+  upgradeSquadSize,
+  weaponTierUnlocked,
   type CampaignState,
 } from '../src/meta';
 import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
@@ -117,6 +126,44 @@ interface Snapshot {
   stage: number;
   threat: number;
   panic: number;
+  /** 마지막 출격 분대 (인원·평균 계급·무기 단계)와 지금까지 작전 종류별·출처별 횟수 */
+  squadSize: number;
+  squadRank: number;
+  tiers: Record<string, number>;
+  kinds: Record<string, number>;
+  origins: Record<string, number>;
+}
+
+/**
+ * 성공한 작전 하나에서 실제로 가져오는 자원 (임무 보상 제외). 키는 경과 개월(0 = 첫 작전), 값은 [시료, 합금, 핵].
+ * 소탕·회수: level-design 실측(표준 봇, 3~6시드, 2026-12-23). 파괴·해제·호송·구조: 이 도구용 실측(같은 도구, 3시드).
+ * 포획은 따로 재지 않아 회수 표를 쓴다 [가정]. 방어는 소탕 표를 쓴다 [가정].
+ */
+type LootRow = readonly [month: number, sample: number, alloy: number, core: number];
+const SWEEP: readonly LootRow[] = [[0, 29, 7, 1], [1, 35, 9, 1], [2, 42, 12, 1], [3, 43, 12, 0.8], [4, 64, 14, 1], [5, 48, 17, 0.8], [7, 85, 36, 1]];
+const RECOVER: readonly LootRow[] = [[0, 9, 1, 0], [1, 12, 1, 0], [2, 13, 0, 0], [3, 17, 0, 0], [4, 19, 2, 0], [5, 24, 1, 0]];
+const FIELD_LOOT: Readonly<Record<MissionOffer['kind'], readonly LootRow[]>> = {
+  eliminate: SWEEP,
+  defend: SWEEP,
+  recover: RECOVER,
+  capture: RECOVER,
+  // 파괴는 후반일수록 빨리 끝나 처치가 줄어든다 (A 121초 → G 63초)
+  destroy: [[0, 5.7, 0, 0], [2, 9, 0, 0], [4, 3, 0, 0], [7, 0.7, 0, 0]],
+  defuse: [[0, 5.7, 0, 0], [2, 6.7, 0, 0], [4, 7, 0, 0], [7, 13, 0.7, 0]],
+  escort: [[0, 6.3, 0, 0], [2, 8, 0, 0], [4, 8, 0, 0], [7, 16.3, 0, 0]],
+  rescue: [[0, 4, 0, 0], [2, 4, 0, 0], [4, 5, 0.3, 0], [7, 9.3, 2.3, 0]],
+};
+
+/** 경과 개월에서 표를 선형 보간한다 (끝 밖은 끝값) */
+export function fieldLoot(kind: MissionOffer['kind'], month: number): { sample: number; alloy: number; core: number } {
+  const rows = FIELD_LOOT[kind];
+  let i = 0;
+  while (i + 1 < rows.length && rows[i + 1][0] <= month) i++;
+  const a = rows[i];
+  const b = rows[Math.min(i + 1, rows.length - 1)];
+  const t = b[0] > a[0] ? Math.max(0, Math.min(1, (month - a[0]) / (b[0] - a[0]))) : 0;
+  const lerp = (k: 1 | 2 | 3): number => a[k] + (b[k] - a[k]) * t;
+  return { sample: lerp(1), alloy: lerp(2), core: lerp(3) };
 }
 
 interface Run {
@@ -129,7 +176,16 @@ interface Run {
   outcomes: Record<string, number>;
   /** 마지막으로 출격한 작전의 RunLaunch.threat */
   lastThreat: number;
+  /** 마지막 출격 분대: 인원(지원 대원 포함), 평균 계급, 무기 단계별 인원 */
+  lastSquad: { size: number; rank: number; tiers: Record<string, number> };
+  /** 지금까지 출격한 작전 종류별·출처별 횟수 */
+  kinds: Record<string, number>;
+  origins: Record<string, number>;
+  /** 핵 소수 몫을 결정적으로 반올림하기 위한 누적 */
+  coreCarry: number;
 }
+
+const TIER_RANK = { conventional: 0, laser: 1, pulse: 2 } as const;
 
 function squadIds(c: CampaignState): string[] {
   return c.roster.filter((s) => s.status === 'ready').slice(0, c.squadSize).map((s) => s.id);
@@ -174,6 +230,34 @@ function tryBuild(r: Run, id: FacilityId): boolean {
     const before = have(c);
     const res = excavateCell(c, digAt[0], digAt[1]);
     if (res.ok) {
+      r.c = res.campaign;
+      book(r.ledger, '건설·굴착', before, have(r.c));
+      return true;
+    }
+  }
+  // 이 층에 자리가 없으면 아래층을 연다: 승강 통로 칸에 승강기를 짓고, 아래층 통로 칸을 굴착한다
+  if (!digAt && !c.base.jobs.length) return openNextFloor(r);
+  return false;
+}
+
+function openNextFloor(r: Run): boolean {
+  const c = r.c;
+  for (let floor = 1; floor < GRID_FLOORS; floor++) {
+    const shaft = c.base.cells.find((x) => x.floor === floor && x.col === SHAFT_COL);
+    if (!shaft?.excavated) return false;
+    if (shaft.facility !== 'lift') {
+      const before = have(c);
+      const res = buildFacility(c, floor, SHAFT_COL, 'lift');
+      if (!res.ok) return false;
+      r.c = res.campaign;
+      book(r.ledger, '건설·굴착', before, have(r.c));
+      return true;
+    }
+    const below = c.base.cells.find((x) => x.floor === floor + 1 && x.col === SHAFT_COL);
+    if (below && !below.excavated) {
+      const before = have(c);
+      const res = excavateCell(c, floor + 1, SHAFT_COL);
+      if (!res.ok) return false;
       r.c = res.campaign;
       book(r.ledger, '건설·굴착', before, have(r.c));
       return true;
@@ -239,6 +323,22 @@ function basePhase(r: Run): void {
     if (q.shortages.some((x) => x.kind === 'power')) tryBuild(r, 'power');
     else tryBuild(r, f);
   }
+  // 분대 확장: 계급 조건을 채우면 장교 훈련 시설을 짓고(전력이 모자라면 발전실 먼저), 다 지으면 산다
+  const up = nextSquadUpgrade(r.c);
+  if (up && hasRank(r.c, up.minRank)) {
+    if (!hasOfficerSchool(r.c)) {
+      const q = quoteBuildFacility(r.c, 1, 0, 'officer-school');
+      if (q.shortages.some((x) => x.kind === 'power')) tryBuild(r, 'power');
+      else tryBuild(r, 'officer-school');
+    } else {
+      const before = have(r.c);
+      const res = upgradeSquadSize(r.c);
+      if (res.ok) {
+        book(r.ledger, '분대 확장', before, have(res.campaign));
+        r.c = res.campaign;
+      } else if (res.error === 'not_enough_materials') r.blockedCraft.add(`squad-size-${up.size}`);
+    }
+  }
   c = r.c;
   // 장비: 분대원마다 방어구 → 소형 장비. 다음 연구(대기 중인 첫 연구)의 재료는 남긴다. 영입은 무료라 모집비는 남기지 않는다
   const reserve = 0;
@@ -248,7 +348,10 @@ function basePhase(r: Run): void {
   for (const id of squadIds(c)) {
     const s = c.roster.find((x) => x.id === id)!;
     const armor = WANT_ARMOR.find((a) => craftable.has(a));
-    const wants: { slot: 'armor' | 'item'; item: string }[] = [];
+    const wants: { slot: 'weapon' | 'armor' | 'item'; item: string }[] = [];
+    // 무기: 해금된 가장 높은 단계로 지금 총을 바꾼다 (펄스 → 레이저 순으로 본다)
+    const tier = (['pulse', 'laser'] as const).find((t) => weaponTierUnlocked(c, t));
+    if (tier && TIER_RANK[tier] > TIER_RANK[s.loadout.weaponTier]) wants.push({ slot: 'weapon', item: gunItemId(loadoutGun(s), tier) });
     if (armor && s.loadout.armor !== armor && WANT_ARMOR.indexOf(s.loadout.armor) < 0) wants.push({ slot: 'armor', item: armor });
     for (const it of WANT_ITEMS) if (!s.loadout.items.includes(it)) wants.push({ slot: 'item', item: it });
     for (const w of wants) {
@@ -329,8 +432,13 @@ function handleContacts(r: Run): void {
 }
 
 /** 지상 런 가정으로 보고를 만든다 */
-function fakeReport(c: CampaignState, offer: MissionOffer, ids: string[], outcome: MissionReport['outcome']): MissionReport {
+function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[], outcome: MissionReport['outcome']): MissionReport {
   const half = outcome === 'aborted' ? 0.5 : outcome === 'failed' ? 0 : 1;
+  // 첫 작전은 0개월, 그 뒤는 날짜 기준 경과 개월 (level-design 측정 단계와 같은 뜻)
+  const loot = fieldLoot(offer.kind, r.missions <= 1 ? 0 : c.day / 30);
+  r.coreCarry += loot.core * half;
+  const core = Math.floor(r.coreCarry);
+  r.coreCarry -= core;
   const specimens = ['chaser', 'runner', 'brute', 'spitter'];
   const sp1 = specimens[hash(offer.id) % specimens.length];
   const sp2 = specimens[(hash(offer.id) >> 3) % specimens.length];
@@ -344,7 +452,7 @@ function fakeReport(c: CampaignState, offer: MissionOffer, ids: string[], outcom
     missionId: offer.id,
     outcome,
     soldiers: ids.map((id) => ({ id, outcome: outcome === 'failed' ? 'kia' : 'ok', kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220 })),
-    materialsGained: { sample: Math.round(8 * half), alloy: Math.round(1 * half) },
+    materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round(loot.alloy * half), ...(core > 0 ? { core } : {}) },
     timeSec: 300,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
     ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2] : [], lost: 0 } } : {}),
@@ -366,6 +474,11 @@ function snapshot(r: Run, label: string): Snapshot {
     blockedNow: listResearch(r.c).filter((v) => v.status === 'blocked').map((v) => v.def.id),
     gateMissing: gateMissing(r.c),
     ignored: r.ignored,
+    squadSize: r.lastSquad.size,
+    squadRank: r.lastSquad.rank,
+    tiers: { ...r.lastSquad.tiers },
+    kinds: { ...r.kinds },
+    origins: { ...r.origins },
     stage: alienStage(r.c),
     threat: r.lastThreat,
     panic: r.c.strategy.regions.reduce((a, x) => a + x.panic, 0) / r.c.strategy.regions.length,
@@ -385,6 +498,10 @@ function runCampaign(seed: number): Snapshot[] {
     ignored: 0,
     outcomes: {},
     lastThreat: 0,
+    lastSquad: { size: 0, rank: 0, tiers: {} },
+    kinds: {},
+    origins: {},
+    coreCarry: 0,
   };
   const snaps: Snapshot[] = [];
   const dayTaken = new Set<number>();
@@ -405,11 +522,18 @@ function runCampaign(seed: number): Snapshot[] {
       const ch = chooseMission(r.c, offer.id, ids);
       if (ch.ok) {
         r.lastThreat = ch.launch.threat;
+        const squad = ch.launch.squad;
+        const tiers: Record<string, number> = {};
+        for (const m of squad) tiers[m.loadout.weaponTier] = (tiers[m.loadout.weaponTier] ?? 0) + 1;
+        r.lastSquad = { size: squad.length, rank: squad.reduce((a, m) => a + m.rank, 0) / Math.max(1, squad.length), tiers };
+        r.kinds[offer.kind] = (r.kinds[offer.kind] ?? 0) + 1;
+        const originKey = offer.story ? 'story' : (offer.origin ?? 'general');
+        r.origins[originKey] = (r.origins[originKey] ?? 0) + 1;
         trackEvents(r, ch.strategyEvents);
         r.missions += 1;
         const outcome: MissionReport['outcome'] = SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : 'success';
         const before = have(ch.campaign);
-        const res = applyMissionReport(ch.campaign, fakeReport(ch.campaign, offer, ids, outcome));
+        const res = applyMissionReport(ch.campaign, fakeReport(r, ch.campaign, offer, ids, outcome));
         if (res.ok) {
           const d = res.debrief;
           // 성공 기본 보상 / 현장 회수·노획 / 그 사이 흐른 3일의 월간 보고를 나눠 적는다
@@ -477,6 +601,12 @@ it('자원 경제 측정', () => {
     rows.push(`- 날짜 ${(snaps.reduce((a, x) => a + x.day, 0) / n).toFixed(1)}일, 작전 ${(snaps.reduce((a, x) => a + x.missions, 0) / n).toFixed(1)}회, 스토리 ${(snaps.reduce((a, x) => a + x.story, 0) / n).toFixed(1)}`);
     rows.push(`- 보유: ${bagText(avgBag(snaps.map((x) => x.have), n))}`);
     rows.push(`- 외계 진척 단계 ${(snaps.reduce((a, x) => a + x.stage, 0) / n).toFixed(1)}, 마지막 작전 위협도(RunLaunch.threat) 평균 ${(snaps.reduce((a, x) => a + x.threat, 0) / n).toFixed(2)} (${snaps.map((x) => x.threat).join(' ')}), 지역 공포 평균 ${(snaps.reduce((a, x) => a + x.panic, 0) / n).toFixed(2)}`);
+    const avgRec = (pick: (x: Snapshot) => Record<string, number>): string => {
+      const keys = [...new Set(snaps.flatMap((x) => Object.keys(pick(x))))].sort();
+      return keys.map((k) => `${k} ${(snaps.reduce((a, x) => a + (pick(x)[k] ?? 0), 0) / n).toFixed(1)}`).join(', ');
+    };
+    rows.push(`- 마지막 출격 분대: 인원 평균 ${(snaps.reduce((a, x) => a + x.squadSize, 0) / n).toFixed(1)}, 평균 계급 ${(snaps.reduce((a, x) => a + x.squadRank, 0) / n).toFixed(2)} (${snaps.map((x) => x.squadRank.toFixed(1)).join(' ')}), 무기 단계별 인원 ${avgRec((x) => x.tiers)}`);
+    rows.push(`- 지금까지 작전 종류별 횟수: ${avgRec((x) => x.kinds)} / 출처별: ${avgRec((x) => x.origins)}`);
     rows.push(`- 쓸 만한 장비(방어구·상위 총·조끼·조준경·확장 탄창)를 하나 이상 든 분대원: ${snaps.map((x) => x.upgraded).join(' ')} (장비 수 평균 ${(snaps.reduce((a, x) => a + x.gear, 0) / n).toFixed(1)})`);
     rows.push(`- 미대응으로 사라진 작전(평균): ${(snaps.reduce((a, x) => a + x.ignored, 0) / n).toFixed(1)}`);
     const keys = new Set<string>();
