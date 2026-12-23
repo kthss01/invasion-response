@@ -1,0 +1,86 @@
+// 챕터 4~7 전투 신호의 순간 연출: 보스 행동, 연결선 이어짐·끊김, 시민 발견·사망, 2부 전환.
+// 계속 보이는 그림(연결선, 시민, 흰빛 막)은 chapterThreatsView.ts 가, 예고 구역은 hazardFx.ts 가 맡는다.
+import type { Enemy, GameEvent, RunState } from '../../simulation/state';
+import type { FxKit } from './kit';
+
+/** 연결선 색 (chapterThreatsView 의 자홍과 같다) */
+const LINK = '224, 92, 255';
+const LINK_HEX = '#e05cff';
+const PSI = '201, 139, 255';
+
+type BossActionEvent = Extract<GameEvent, { type: 'bossAction' }>;
+
+export function bossAction(kit: FxKit, ev: BossActionEvent, r: number): void {
+  const { x, y } = ev;
+  switch (ev.action) {
+    case 'brood':
+      // 감염체 체액을 터뜨리며 쏟아 낸다
+      kit.ring(x, y, r * 1.8, 0.3, '217, 207, 174', 6);
+      kit.burst(x, y, { n: 14, colors: ['#b8323c', '#d9cfae', '#7a2430'], speed: [90, 230], life: [0.3, 0.55], size: [4, 2], drag: 4, important: true });
+      break;
+    case 'volley':
+      // 포격 발사: 등 위의 포구 화염과 연기
+      kit.flash(x, y - r * 0.7, r * 0.5, 0.1, '#fff0c2');
+      kit.burst(x, y - r * 0.7, { n: 10, colors: ['#ffb870', '#ffffff'], speed: [120, 280], life: [0.18, 0.34], angle: -Math.PI / 2, spread: 0.9, streak: 2, important: true });
+      for (const dx of [-10, 10]) kit.smoke(x + dx, y - r * 0.8, 13, 0.7, '#6a6458', 0.4, dx * 2, -30);
+      break;
+    case 'link':
+    case 'summon':
+      kit.ring(x, y, r * 2.4, 0.4, LINK, 7);
+      kit.later(0.1, () => kit.ring(x, y, r * 1.6, 0.32, '245, 220, 255', 3));
+      break;
+    case 'pulse':
+    case 'ring':
+      kit.flash(x, y, r * 0.6, 0.1, '#f0e1ff');
+      kit.ring(x, y, r * 1.6, 0.3, PSI, 5);
+      break;
+    case 'ward':
+      kit.flash(x, y, r * 1.2, 0.1, '#ffffff');
+      kit.ring(x, y, r * 2, 0.35, '255, 255, 255', 7);
+      break;
+    case 'phase':
+      kit.flash(x, y, r * 1.6, 0.14, '#ffffff');
+      kit.ring(x, y, r * 5, 0.6, PSI, 11);
+      kit.later(0.12, () => kit.ring(x, y, r * 3.4, 0.45, '255, 255, 255', 5));
+      kit.burst(x, y, { n: 20, colors: ['#ffffff', '#c98bff', '#b4c0d0'], speed: [120, 320], life: [0.35, 0.65], size: [4, 2], streak: 1, important: true });
+      kit.shake = Math.max(kit.shake, 0.2);
+      break;
+  }
+}
+
+function find(enemies: readonly Enemy[], id: number): Enemy | undefined {
+  return enemies.find((e) => e.id === id);
+}
+
+export function linkFormed(kit: FxKit, enemies: readonly Enemy[], targetId: number): void {
+  const t = find(enemies, targetId);
+  if (t) kit.ring(t.x, t.y, t.radius * 2, 0.25, LINK, 4);
+}
+
+/** 연결이 끊김: 선이 있던 자리에 짧은 방전, 원천을 잡았으면 받던 적에서 크게 튄다 */
+export function linkBroken(kit: FxKit, enemies: readonly Enemy[], ev: Extract<GameEvent, { type: 'linkBroken' }>): void {
+  const s = find(enemies, ev.sourceId);
+  const t = find(enemies, ev.targetId);
+  if (s && t) kit.arc(s.x, s.y, t.x, t.y, 0.16, LINK_HEX);
+  const at = t ?? s;
+  if (!at) return;
+  const strong = ev.cause === 'source';
+  kit.burst(at.x, at.y, { n: strong ? 12 : 5, colors: [LINK_HEX, '#ffffff'], speed: [80, strong ? 260 : 140], life: [0.16, 0.36], streak: 2, important: strong });
+  if (strong) kit.ring(at.x, at.y, at.radius * 2.4, 0.28, LINK, 6);
+}
+
+/** 시민: 발견은 초록 고리(아군이 됨), 사망은 낮은 먼지. 피를 그리지 않는다 */
+export function civilianFx(kit: FxKit, x: number, y: number, found: boolean): void {
+  if (found) kit.ring(x, y, 34, 0.35, '108, 240, 138', 5);
+  else {
+    kit.ring(x, y, 26, 0.4, '242, 242, 230', 3);
+    kit.smoke(x, y, 14, 0.8, '#8c877e', 0.35);
+  }
+}
+
+/** 2부 전환: 주재체가 쓰러진 자리에서 땅이 울린다 */
+export function stageCleared(kit: FxKit, state: RunState | null): void {
+  const b = state?.boss;
+  kit.shake = Math.max(kit.shake, 0.25);
+  if (b) for (const [t, r] of [[0.3, 6], [0.7, 9]] as const) kit.later(t, () => kit.ring(b.x, b.y, b.radius * r, 0.7, '180, 172, 158', 8));
+}

@@ -6,6 +6,7 @@ import type { Enemy, GameEvent, RunState } from '../../simulation/state';
 import { AbilityPulse } from './abilityPulse';
 import { blast, kill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
+import { bossAction, civilianFx, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { DamageNumbers } from './damageNumbers';
 import { drawHazardEdges, hazardBlast, structureBlast } from './hazardFx';
 import { FxKit } from './kit';
@@ -100,6 +101,22 @@ export class CombatFx {
         case 'abilityTriggered':
           this.ability.triggered(ev, this.state);
           break;
+        case 'bossAction':
+          bossAction(kit, ev, this.state?.boss?.radius ?? 40);
+          break;
+        case 'linkFormed':
+          linkFormed(kit, this.enemies, ev.targetId);
+          break;
+        case 'linkBroken':
+          linkBroken(kit, this.enemies, ev);
+          break;
+        case 'civilianFound':
+        case 'civilianLost':
+          civilianFx(kit, ev.x, ev.y, ev.type === 'civilianFound');
+          break;
+        case 'stageCleared':
+          stageCleared(kit, this.state);
+          break;
         case 'hazardBlast':
           hazardBlast(kit, ev.x, ev.y, ev.radius, ev.kind);
           break;
@@ -136,6 +153,7 @@ export class CombatFx {
     const look: AlienKind = e?.ranged ? 'spitter' : e?.elite ? 'warden' : ev.kind;
     return {
       look,
+      role: e?.role,
       skin: e && isCrowdKind(look) ? skinForEnemy(this.family, e.id) : 'vanguard',
       radius: e?.radius ?? 12,
       elite: e?.variant === 'elite' || e?.commander === true,

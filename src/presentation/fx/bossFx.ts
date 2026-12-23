@@ -3,7 +3,7 @@
 import { COLORS } from '../../content/content';
 import type { Enemy, RunState } from '../../simulation/state';
 import { drawLabel } from './bake';
-import { BOSS_DEATH_SEC, bossKill } from './blastFx';
+import { BOSS_DEATH_SEC, bossKill, bossStyleFor } from './blastFx';
 import { snapPx, type FxKit } from './kit';
 import { fxRand, fxRange } from './rand';
 import { fxLimits } from './settings';
@@ -36,7 +36,7 @@ export class BossFx {
   died(e: Enemy): void {
     this.stats.deaths++;
     this.corpse = { e, left: BOSS_DEATH_SEC };
-    bossKill(this.kit, e.x, e.y, e.radius);
+    bossKill(this.kit, e.x, e.y, e.radius, e.role);
   }
 
   dashed(): void {
@@ -60,7 +60,7 @@ export class BossFx {
       const x = b.x + Math.cos(a) * b.radius * 0.6;
       const y = b.y + Math.sin(a) * b.radius * 0.6;
       kit.smoke(x, y, 9, 0.6, '#3a2430', 0.35);
-      kit.burst(x, y, { n: this.stage * 2, colors: ['#ff3d6e', '#ffd27a'], speed: [40, 120], life: [0.2, 0.4], streak: 1 });
+      kit.burst(x, y, { n: this.stage * 2, colors: [bossStyleFor(b.role).fluid[0], '#ffd27a'], speed: [40, 120], life: [0.2, 0.4], streak: 1 });
     }
   }
 
@@ -85,11 +85,12 @@ export class BossFx {
       kit.shake = Math.max(kit.shake, 0.22);
     }
     const s = damageStage(b.hp / b.maxHp);
-    if (s > this.stage) {
+    // 근원체는 실제 단계 신호(bossAction phase)가 있어 chapterFx 가 그린다
+    if (s > this.stage && b.role !== 'origin') {
       this.stats.stages++;
       kit.flash(b.x, b.y, b.radius * 1.3, 0.1, '#ffffff');
       kit.ring(b.x, b.y, b.radius * 3.4, 0.4, s === 2 ? '255, 154, 58' : '255, 240, 220', 9);
-      kit.burst(b.x, b.y, { n: 18, colors: ['#ff3d6e', '#a3214f', '#fff0c2'], speed: [110, 300], life: [0.3, 0.6], size: [4, 2], streak: 1, important: true });
+      kit.burst(b.x, b.y, { n: 18, colors: [...bossStyleFor(b.role).fluid.slice(0, 2), '#fff0c2'], speed: [110, 300], life: [0.3, 0.6], size: [4, 2], streak: 1, important: true });
       kit.shake = Math.max(kit.shake, 0.16);
     }
     this.stage = s;

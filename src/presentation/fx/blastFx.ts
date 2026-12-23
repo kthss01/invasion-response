@@ -1,8 +1,9 @@
 // 폭발과 처치 연출.
 //  - 로켓·수류탄: 섬광 → 충격파 → 불덩이 → 연기 → 그을음
-//  - 처치: 계통별(선발대 껍질·잿빛 체액 / 감염체 탁한 올리브 체액 / 기계 금속 파편·불꽃), 정예·지휘 개체는 두 단계, 보스는 연쇄 폭발
+//  - 처치: 계통별(선발대 껍질·잿빛 체액 / 감염체 상아색 껍질·핏빛 체액 / 기계 금속 파편·불꽃), 정예·지휘 개체는 두 단계, 보스는 연쇄 폭발
 // 색의 뜻(docs/design/10-art-direction.md 3절)을 지킨다: 보라 = 정신 능력, 연두 = 외계 무기, 노랑 = 선택, 빨강 = 위험은 처치 색으로 쓰지 않는다.
 import { BLAST_FX, type AlienKind, type AlienSkin } from '../../content/visuals';
+import type { EnemyRole } from '../../simulation/state';
 import type { FxKit } from './kit';
 import { fxRand, fxRange } from './rand';
 
@@ -51,11 +52,34 @@ interface KillStyle {
 
 export const KILL_STYLES: Record<AlienSkin, KillStyle> = {
   vanguard: { chunk: ['#a7a3b8', '#6f6a85', '#45405a'], fluid: ['#eef2f7', '#b4c0d0', '#7d8ca4'], stain: '#3f4a5c', ring: '196, 204, 216' },
-  infested: { chunk: ['#5a6b3a', '#3a4a26'], fluid: ['#a09a5c', '#c8c08a', '#6b6a34'], stain: '#4a4a24', ring: '200, 192, 138' },
+  infested: { chunk: ['#d9cfae', '#a89c7a'], fluid: ['#b8323c', '#7a2430', '#d9cfae'], stain: '#5a1c28', ring: '217, 207, 174' },
   machine: { chunk: ['#c9ced6', '#7d858f', '#454c55'], fluid: ['#ffb870', '#ffffff', '#9fc4d8'], stain: BLAST_FX.scorch, ring: '255, 184, 112', machine: true },
 };
 
+/** 역할이 있는 적(챕터 4~7)의 처치 색. 외형 색은 alien-art 의 그림에 맞춘다. 없는 역할은 계통 색을 쓴다 */
+const ROLE_STYLES: Partial<Record<EnemyRole, KillStyle>> = {
+  linker: { ...KILL_STYLES.vanguard, fluid: ['#e070ff', '#b4c0d0', '#eef2f7'], ring: '224, 112, 255' },
+  infector: KILL_STYLES.infested,
+  brood_mother: KILL_STYLES.infested,
+  walker: KILL_STYLES.machine,
+  outpost_spire: { ...KILL_STYLES.machine, chunk: ['#9aa3ad', '#8a7350', '#484e58'] },
+  nest_controller: { ...KILL_STYLES.vanguard, chunk: ['#a7a3b8', '#6b3a86', '#45405a'], fluid: ['#e070ff', '#b4c0d0', '#eef2f7'], ring: '224, 112, 255' },
+  // 체액이 없는 개체: 백금 파편과 자홍 빛만 튄다
+  overseer: { chunk: ['#f0e6d0', '#b8ab90'], fluid: ['#f0e6d0', '#e070ff', '#ffffff'], stain: BLAST_FX.scorch, ring: '240, 230, 208' },
+  origin: { chunk: ['#f0e6d0', '#2a2433', '#b8ab90'], fluid: ['#f0e6d0', '#e070ff', '#ffffff'], stain: BLAST_FX.scorch, ring: '240, 230, 208' },
+};
+/** 돌파체(역할 없는 보스): 진홍 */
+const BOSS_STYLE: KillStyle = { chunk: ['#8a1638', '#5c1230', '#a3214f'], fluid: ['#ff3d6e', '#a3214f', '#ffd27a'], stain: '#8a1638', ring: BLAST_FX.ring };
+
+export function killStyleFor(skin: AlienSkin, role?: EnemyRole): KillStyle {
+  return (role && ROLE_STYLES[role]) ?? KILL_STYLES[skin];
+}
+export function bossStyleFor(role?: EnemyRole): KillStyle {
+  return (role && ROLE_STYLES[role]) ?? BOSS_STYLE;
+}
+
 export interface KillInfo {
+  role?: EnemyRole;
   look: AlienKind;
   skin: AlienSkin;
   radius: number;
@@ -66,7 +90,7 @@ export interface KillInfo {
 }
 
 export function kill(kit: FxKit, x: number, y: number, k: KillInfo): void {
-  const st = KILL_STYLES[k.skin];
+  const st = killStyleFor(k.skin, k.role);
   const big = k.radius / 12;
   kit.decal(x, y, k.radius * (st.machine ? 1.2 : 1.5), st.stain, st.machine ? 0.42 : 0.3);
   if (!kit.visible(x, y)) return;
@@ -108,7 +132,8 @@ function eliteKill(kit: FxKit, x: number, y: number, r: number, st: KillStyle): 
 export const BOSS_DEATH_SEC = 1;
 
 /** 보스 처치: 몸 곳곳의 작은 폭발 → 큰 섬광·이중 충격파·파편 → 연기와 그을음 */
-export function bossKill(kit: FxKit, x: number, y: number, r: number): void {
+export function bossKill(kit: FxKit, x: number, y: number, r: number, role?: EnemyRole): void {
+  const st = bossStyleFor(role);
   for (let i = 0; i < 6; i++) {
     const a = fxRand() * Math.PI * 2;
     const d = r * fxRange(0.3, 0.9);
@@ -117,7 +142,7 @@ export function bossKill(kit: FxKit, x: number, y: number, r: number): void {
     kit.later((i / 6) * BOSS_DEATH_SEC, () => {
       kit.flash(bx, by, r * 0.35, 0.09, '#fff3c4');
       kit.flash(bx, by, r * 0.28, 0.2, '#ff9a3a');
-      kit.burst(bx, by, { n: 7, colors: ['#ff3d6e', '#ffd27a', '#ffffff'], speed: [80, 220], life: [0.2, 0.4], streak: 1, important: true });
+      kit.burst(bx, by, { n: 7, colors: [st.fluid[0], '#ffd27a', '#ffffff'], speed: [80, 220], life: [0.2, 0.4], streak: 1, important: true });
       kit.shake = Math.max(kit.shake, 0.06);
     });
   }
@@ -125,10 +150,10 @@ export function bossKill(kit: FxKit, x: number, y: number, r: number): void {
     kit.flash(x, y, r * 2, 0.12, '#ffffff');
     kit.ring(x, y, r * 5, 0.5, '255, 240, 210', 12);
     kit.ring(x, y, r * 3.6, 0.42, BLAST_FX.ring, 8); // 빨강은 공격 예고 전용
-    kit.burst(x, y, { n: 40, colors: ['#ffffff', '#ffd27a', '#ff3d6e', '#a3214f'], speed: [140, 460], life: [0.3, 0.75], size: [4, 2], streak: 2, important: true });
-    kit.burst(x, y, { n: 16, colors: ['#8a1638', '#5c1230', '#a3214f'], speed: [60, 210], life: [1.4, 2.6], size: [6, 4], hop: 210, layer: 'ground', important: true });
+    kit.burst(x, y, { n: 40, colors: ['#ffffff', '#ffd27a', st.fluid[0], st.fluid[1]], speed: [140, 460], life: [0.3, 0.75], size: [4, 2], streak: 2, important: true });
+    kit.burst(x, y, { n: 16, colors: st.chunk, speed: [60, 210], life: [1.4, 2.6], size: [6, 4], hop: 210, layer: 'ground', important: true });
     kit.decal(x, y, r * 2, BLAST_FX.scorch, 0.55, 14);
-    kit.decal(x, y, r * 1.5, '#8a1638', 0.4, 14);
+    kit.decal(x, y, r * 1.5, st.stain, 0.4, 14);
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2;
       kit.smoke(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, r * 0.7, fxRange(0.8, 1.4), k % 2 ? '#57524b' : '#3a342e', 0.4, Math.cos(a) * 24, Math.sin(a) * 24 - 16);

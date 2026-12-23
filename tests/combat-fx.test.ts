@@ -1,7 +1,7 @@
 // 지상 전투 이펙트 (작업 04 combat-fx): 강도별 상한, 입자 풀 상한, 피해 숫자 합치기·상한, 상태 판별, 시뮬레이션 불변
 import { describe, expect, it } from 'vitest';
 import { dashColor, spunUp } from '../src/presentation/fx/abilityPulse';
-import { KILL_STYLES } from '../src/presentation/fx/blastFx';
+import { bossStyleFor, KILL_STYLES, killStyleFor } from '../src/presentation/fx/blastFx';
 import { damageStage } from '../src/presentation/fx/bossFx';
 import { CombatFx } from '../src/presentation/fx/combatFx';
 import { BIG_DAMAGE, DamageNumbers, MERGE_WINDOW, numberStyle } from '../src/presentation/fx/damageNumbers';
@@ -106,6 +106,28 @@ describe('무기·처치·보스·상태 구분', () => {
   it('계통마다 체액·얼룩 색이 다르다', () => {
     expect(new Set(Object.values(KILL_STYLES).map((s) => s.stain)).size).toBe(3);
     expect(KILL_STYLES.machine.machine).toBe(true);
+  });
+
+  it('역할이 있는 적은 계통 대신 역할의 색으로 부서진다', () => {
+    expect(killStyleFor('vanguard')).toBe(KILL_STYLES.vanguard);
+    expect(killStyleFor('vanguard', 'infector')).toBe(KILL_STYLES.infested);
+    expect(killStyleFor('infested', 'outpost_spire').machine).toBe(true);
+    expect(bossStyleFor('origin').fluid).not.toEqual(bossStyleFor().fluid);
+  });
+
+  it('챕터 4~7 신호마다 연출이 나오고, 모르는 연결 대상은 조용히 넘긴다', () => {
+    const fx = new CombatFx();
+    fx.kit.view.hw = fx.kit.view.hh = 500;
+    for (const action of ['brood', 'volley', 'link', 'pulse', 'ward', 'summon', 'ring', 'phase'] as const) {
+      fx.kit.clear();
+      fx.handle([{ type: 'bossAction', role: 'origin', action, x: 0, y: 0 }]);
+      expect(fx.counts().rings + fx.counts().particles, action).toBeGreaterThan(0);
+    }
+    fx.kit.clear();
+    fx.handle([{ type: 'civilianFound', x: 0, y: 0 }, { type: 'civilianLost', x: 0, y: 0, alive: 1 }]);
+    expect(fx.counts().rings).toBe(2);
+    fx.handle([{ type: 'linkBroken', sourceId: 1, targetId: 2, cause: 'source' }, { type: 'stageCleared', stage: 1 }]);
+    expect(fx.counts().rings).toBe(2);
   });
 
   it('예고 구역: 포격은 폭발과 그을음, 정신 파동은 고리만 남긴다', () => {

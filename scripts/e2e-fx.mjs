@@ -45,7 +45,8 @@ await page.evaluate(() => {
     for (const r of [150, 260]) window.__sl.spawnEnemy(i % 2 ? 'brute' : 'chaser', st.player.x + Math.cos(a) * r, st.player.y + Math.sin(a) * r * 0.75);
   }
 });
-await page.waitForTimeout(2600);
+// 컴퓨터가 바쁘면 게임이 느리게 돌므로 실제 시간이 아니라 게임 시간으로 기다린다
+await page.waitForFunction(() => window.__sl.app.state.time > 2.6, null, { timeout: 20000 });
 const w = await page.evaluate(() => ({ ...window.__slFx.weapon.stats }));
 check('명중 불꽃이 탄이 사라진 자리에 생긴다', w.impacts > 20, JSON.stringify(w));
 check('재래식 총은 탄피를 떨군다', w.casings > 2, `casings ${w.casings}`);
@@ -157,6 +158,21 @@ await pause();
 await shot('dash', 420, 260);
 await resume();
 await page.keyboard.up('KeyD');
+// 챕터 4~7 보스 행동과 연결선 끊김
+await page.evaluate(() => {
+  const sl = window.__sl;
+  const st = sl.app.state;
+  const p = st.player;
+  st.enemies.length = 0;
+  for (const dx of [-60, 60]) sl.spawnEnemy('chaser', p.x + dx, p.y - 170);
+  const [a, b] = st.enemies;
+  st.events.push({ type: 'linkBroken', sourceId: a.id, targetId: b.id, cause: 'source' });
+  ['brood', 'volley', 'summon', 'ward', 'phase'].forEach((action, i) => st.events.push({ type: 'bossAction', role: 'origin', action, x: p.x - 300 + i * 150, y: p.y + 110 }));
+});
+await page.waitForTimeout(100);
+await pause();
+await shot('boss-actions', 760, 440);
+await resume();
 
 // ── 5. 보스: 등장 → 예고(폭발 위에서도 보임) → 손상 단계 → 처치 ──
 await page.evaluate(fxScene, { enemies: 40, boss: true });
