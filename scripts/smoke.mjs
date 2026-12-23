@@ -43,6 +43,9 @@ check('테스트 모드 → Esc → 타이틀', await page.getByRole('heading', 
 
 // ---------- 캠페인 흐름: 새 캠페인 → 기지 → 지구 상황판 → 작전실 → 출격 ----------
 await page.getByRole('button', { name: /새 캠페인/ }).click();
+await page.waitForTimeout(200);
+// 새 캠페인 시작 설정 (결정 49): 기본값으로 작전 개시 (설정 화면이 없는 배포본에서도 돈다)
+if ((await page.locator('.setup-start').count()) > 0) await page.locator('.setup-start').click();
 await page.waitForTimeout(300);
 check('새 캠페인 → 기지 지휘실', await page.getByRole('heading', { name: /지휘실/ }).isVisible());
 check('디버그 승리 조작 미노출', (await page.locator('button', { hasText: /디버그|강제 승리|즉시 승리/ }).count()) === 0);

@@ -550,7 +550,8 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   if (p.rewardsText.length === 0) chips.append(el('span', 'muted', '없음'));
   rw.append(chips);
   body.append(rw);
-  const ig = el('div', 'brief-ignore');
+  // 공포가 오르거나 사라지는 작전만 위기 색 (스토리는 기다려도 사라지지 않는다)
+  const ig = el('div', `brief-ignore${p.origin !== 'story' ? ' has-cost' : ''}`);
   ig.append(el('small', undefined, '방치하면'), el('span', undefined, ignoreText(vm, p)));
   body.append(ig);
   if (p.groupId) body.append(el('p', 'brief-note', '같은 납치 묶음에서 한 곳만 대응할 수 있다. 나머지는 미대응으로 처리된다.'));

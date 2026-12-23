@@ -60,12 +60,24 @@ await page.keyboard.press('ArrowUp');
 check('타이틀: ↑ 는 맨 위에서 맨 아래로 돈다', (await ev(() => document.activeElement?.dataset.menu)) === 'credits');
 
 await page.locator('[data-menu="new"]').click();
-check('새 캠페인(저장 있음) → 덮어쓰기 확인', await page.locator('.title-confirm').isVisible());
+check('새 캠페인 → 시작 설정(권역 5·난이도 2, 기본 아시아·태평양·보통) + 덮어쓰기 경고', (await page.locator('.title-setup').isVisible()) && (await page.locator('.setup-area').count()) === 5 && (await page.locator('.setup-diff').count()) === 2 && (await page.locator('.setup-area.selected').getAttribute('data-area')) === 'area_apac' && (await page.locator('.setup-diff.selected').getAttribute('data-difficulty')) === 'normal' && (await page.locator('.setup-warn').isVisible()));
+const setupLit = await ev(() => {
+  const c = document.querySelector('.setup-map');
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let gold = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i] === 0xff && d[i + 1] === 0xd1 && d[i + 2] === 0x66) gold++;
+  return gold;
+});
+check('시작 설정: 작은 지도에 고른 권역 강조', setupLit > 200, `강조 픽셀 ${setupLit}`);
 await page.keyboard.press('Escape');
 check('Esc → 메뉴로, 새 캠페인 미시작', (await page.locator('.title-sub').count()) === 0 && (await ev(() => window.__slTitle.log.length)) === 0);
 await page.locator('[data-menu="new"]').click();
-await page.locator('.confirm-new').click();
-check('덮어쓰기 확인 → 새 캠페인', JSON.stringify(await ev(() => window.__slTitle.log)) === '["new"]');
+await page.locator('.setup-area[data-area="area_eu"]').click();
+await page.locator('.setup-diff[data-difficulty="hard"]').click();
+check('권역·난이도 고르면 본부·보너스 표시가 바뀐다', (await page.locator('.setup-hq').textContent()).includes('서유럽') && (await page.locator('.setup-info').textContent()).includes('장교 교류 협정') && (await page.locator('.setup-start').textContent()).includes('유럽 · 어려움'));
+await shot('1c-title-setup');
+await page.locator('.setup-start').click();
+check('작전 개시 → newCampaign(유럽·서유럽 본부·어려움)', JSON.stringify(await ev(() => window.__slTitle.log)) === '["new:area_eu:eu-west:hard"]', JSON.stringify(await ev(() => window.__slTitle.log)));
 
 await page.locator('[data-menu="settings"]').click();
 check('설정 패널 열림', await page.locator('.title-settings').isVisible());
@@ -97,7 +109,9 @@ await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
 const fresh = await page.locator('.title-screen:not(.hidden) .menu-btn').evaluateAll((bs) => bs.map((b) => b.dataset.menu));
 check('저장 없음 → 이어하기 없음, 새 캠페인이 맨 위', JSON.stringify(fresh) === '["new","sandbox","settings","credits"]' && (await page.locator('.title-screen:not(.hidden) .title-save').count()) === 0, JSON.stringify(fresh));
 await page.locator('.title-screen:not(.hidden) [data-menu="new"]').click();
-check('저장 없음 → 확인 없이 새 캠페인', (await ev(() => window.__slTitle.log.at(-1))) === 'new');
+check('저장 없음 → 덮어쓰기 경고 없는 시작 설정', (await page.locator('.title-setup').isVisible()) && (await page.locator('.setup-warn').count()) === 0);
+await page.keyboard.press('Enter');
+check('시작 설정 Enter(작전 개시에 초점) → 기본값으로 새 캠페인', (await ev(() => window.__slTitle.log.at(-1))) === 'new:area_apac:asia-east:normal', await ev(() => window.__slTitle.log.at(-1)));
 await shot('1b-title-nosave');
 await ev(() => window.__slTitle.close());
 

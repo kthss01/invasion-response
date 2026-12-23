@@ -50,7 +50,13 @@ await page.waitForFunction(() => '__sl' in window);
 check('새 타이틀 화면 (캠페인 흐름)', (await page.locator('.title-screen:not(.hidden)').count()) === 1 && (await flow()).mode === 'title');
 check('예전 타이틀(작전 선택 버튼) 숨김', (await page.getByRole('button', { name: /작전 선택/ }).count()) === 0);
 await page.getByRole('button', { name: /새 캠페인/ }).click();
+// 시작 설정 (결정 49): 북미·어려움을 골라 시작 → 메타 본부·난이도에 반영
+await page.locator('.setup-area[data-area="area_na"]').click();
+await page.locator('.setup-diff[data-difficulty="hard"]').click();
+await page.locator('.setup-start').click();
 await waitMode('base');
+const started = await page.evaluate(() => ({ hq: window.__sl.app.flow.campaign.strategy.hqRegion, diff: window.__sl.app.flow.campaign.strategy.difficulty }));
+check('시작 설정 → 본부 북미 동부·어려움', started.hq === 'na-east' && started.diff === 'hard', JSON.stringify(started));
 let f = await flow();
 check('새 캠페인 → 기지, 저장됨', f.screen === 'base' && f.day === 0 && f.saveError === null && (await page.evaluate(() => localStorage.length > 0)), JSON.stringify(f));
 await shot('1-base');
@@ -89,9 +95,9 @@ check('진행 중 과제가 예정 목록에', /외계 합금 분석/.test(await
 // 전략층(04 3절): 본부 위성·공포가 실제 메타에서 오고, 지도 지역 → 위성 발사가 메타에 반영된다
 check('전략층: 위성 1/2 +재고 1, 지역 15곳', (await page.locator('.res-sat b').textContent()) === '1/2 +1' && (await page.locator('.geo-label[data-region]').count()) === 15, await page.locator('.res-sat b').textContent());
 // 시드에 따라 작전 핀이 지역 표지를 가릴 수 있어 클릭 이벤트를 직접 보낸다
-await page.locator('.geo-label[data-region="na-east"]').dispatchEvent('click');
+await page.locator('.geo-label[data-region="eu-west"]').dispatchEvent('click');
 await page.locator('.sat-btn').click();
-const satState = await page.evaluate(() => window.__sl.app.flow.campaign.strategy.regions.find((r) => r.id === 'na-east').satellite);
+const satState = await page.evaluate(() => window.__sl.app.flow.campaign.strategy.regions.find((r) => r.id === 'eu-west').satellite);
 check('지도 지역 → 위성 발사 → 메타 궤도 진입·저장', satState === 'launching' && (await page.locator('.res-sat b').textContent()) === '2/2', satState);
 await page.locator('.speed-btn[data-speed="2"]').click();
 // 캠페인 시드는 무작위라 비행체 탐지 카드가 먼저 올 수 있다: 연구 완료가 나올 때까지 다른 카드는 넘긴다
@@ -120,14 +126,13 @@ await page.waitForTimeout(100);
 await page.keyboard.press('KeyG');
 await waitMode('command');
 const storyPin = await page.evaluate(() => {
-  const vm = window.__sl.app.flow.command;
   const c = window.__sl.app.flow.campaign;
   const pin = document.querySelector('.command-screen .geo-pin[data-cat="story"]');
-  return { pin: pin?.dataset.pin ?? null, hq: c.strategy.hqRegion, seed: c.seed, has: !!vm };
+  return { pin: pin?.dataset.pin ?? null, hq: c.strategy.hqRegion, seed: c.seed };
 });
 await page.locator('.command-screen .geo-pin[data-cat="story"]').first().dispatchEvent('click');
 const storyBrief = await page.locator('.command-screen .focus-card.brief').textContent();
-check('스토리 핀 → 브리핑 (1장, 본부가 아닌 지역)', /1장/.test(storyBrief) && !/동아시아 ·/.test(storyBrief), JSON.stringify(storyPin));
+check('스토리 핀 → 브리핑 (1장, 본부가 아닌 지역)', /1장/.test(storyBrief) && !/북미 동부 ·/.test(storyBrief), JSON.stringify(storyPin));
 await page.locator('.command-screen .brief-go[data-brief-action="launch"]').click();
 await waitMode('base');
 check('브리핑 출격 준비로 → 기지 출격 준비 탭(작전 선택됨)', (await baseHeading('출격 준비')) && (await page.evaluate(() => window.__sl.app.flow.base.uiState?.missionId)) === storyPin.pin, storyPin.pin);

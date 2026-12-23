@@ -31,6 +31,7 @@ import { CommandScreen } from '../presentation/command/commandScreen';
 import { TitleScreen } from '../presentation/title/titleScreen';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from '../presentation/title/model';
 import { applyAudioSettings, MOCK_CREDITS, settingsFromAudio } from '../presentation/title/preview';
+import { campaignSetupView, type CampaignSetupChoice } from '../presentation/title/setup';
 import { soldierPortrait } from '../presentation/sprites';
 import { fieldLoot } from '../simulation/loot';
 import { buildMissionReport } from '../simulation/report';
@@ -154,9 +155,10 @@ export class CampaignFlow {
 
   showTitle(): void {
     this.enter('title');
+    this.settings = settingsFromAudio(this.settings); // 일시정지 창에서 바꾼 음량·화면 설정을 다시 읽는다
     const saved = this.loadSaved();
     this.title ??= new TitleScreen(this.host, {
-      newCampaign: () => this.startNew(),
+      newCampaign: (choice) => this.startNew(undefined, choice),
       continueCampaign: () => this.continueSaved(),
       openSandbox: () => this.app.openSandbox(),
       changeSettings: (s) => {
@@ -172,6 +174,7 @@ export class CampaignFlow {
       save: saved ? saveSummary(saved) : null,
       settings: this.settings,
       credits: MOCK_CREDITS,
+      setup: campaignSetupView(),
     });
     this.title.show(vm());
     // 구석 소리 버튼·M 키로 음량이 바뀌면 설정 표시를 맞춘다 (저장은 사운드 엔진 한 곳)
@@ -184,8 +187,9 @@ export class CampaignFlow {
   }
 
   /** 새 캠페인 (저장이 있으면 타이틀이 덮어쓰기 확인을 받은 뒤 부른다) */
-  startNew(seed = randomSeed()): void {
-    this.campaign = newCampaign(seed);
+  startNew(seed = randomSeed(), choice?: CampaignSetupChoice): void {
+    // 시작 설정 화면(결정 49)에서 고른 본부 지역·난이도. 없으면 기본(동아시아·보통)
+    this.campaign = newCampaign(seed, choice ? { hqRegion: choice.hqRegion, difficulty: choice.difficulty } : {});
     this.clock = createCommandClock();
     this.persist();
     this.toBase('hub', ['새 캠페인을 시작했습니다. 지구 상황판에서 시간을 흘리거나 작전실에서 출격하세요.']);

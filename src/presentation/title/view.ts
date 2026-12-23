@@ -1,8 +1,10 @@
 // 타이틀 화면: "뷰 모델 + 화면 선택 상태 → DOM" 순수 렌더 함수. 행동은 콜백으로만 알린다.
 // 구성: 어두운 상황판 배경(캔버스, 주입) + 조직 표장 + 게임 이름(카툰식 굵은 외곽선 글자) + 지휘 단말기 메뉴.
 // 원작 타이틀·로고·글꼴·메뉴 배치는 쓰지 않는다.
+import { GRID_COLS, GRID_ROWS, landGrid, regionGrid } from '../command/geo';
 import { EMBLEM } from '../command/icons';
 import { pixelImg } from '../command/pixel';
+import type { CampaignSetupView } from './setup';
 import { titleMenu, type TitleMenuId, type TitleSettings, type TitleUiState, type TitleViewModel } from './model';
 
 export interface TitleCallbacks {
@@ -11,6 +13,10 @@ export interface TitleCallbacks {
   onConfirmNew(): void;
   onBack(): void;
   onSettings(patch: Partial<TitleSettings>): void;
+  /** 시작 설정 (결정 49) */
+  onSetupArea?(areaId: string): void;
+  onSetupDifficulty?(difficulty: 'normal' | 'hard'): void;
+  onStartCampaign?(): void;
 }
 
 type Attrs = Record<string, string>;
@@ -113,7 +119,7 @@ function settingsPanel(vm: TitleViewModel, cb: TitleCallbacks): HTMLElement {
     slider('효과음', s.sfxVolume, (v) => cb.onSettings({ sfxVolume: v }), 'sfxVolume'),
     toggle('화면 흔들림', s.screenShake, (v) => cb.onSettings({ screenShake: v }), 'screenShake'),
     toggle('움직임 줄이기', s.reducedMotion, (v) => cb.onSettings({ reducedMotion: v }), 'reducedMotion'),
-    el('p', 'sub-note', '음량은 사운드 설정과 같다(오른쪽 아래 소리 버튼, M 키 전체 음소거). 화면 흔들림·움직임 줄이기 저장은 통합 단계에서 연결한다.'),
+    el('p', 'sub-note', '음량은 사운드 설정과 같다(오른쪽 아래 소리 버튼, M 키 전체 음소거). 화면 흔들림·움직임 줄이기는 작전 일시정지 창의 화면 설정과 같은 값이다.'),
   );
   return panel;
 }
@@ -133,6 +139,81 @@ function confirmNewPanel(vm: TitleViewModel, cb: TitleCallbacks): HTMLElement {
   const { panel, body } = subPanel('■ 경고 · 기록 덮어쓰기', '새 캠페인을 시작할까요?', cb, 'title-confirm');
   body.append(el('p', undefined, `${vm.save?.when ?? ''} 기록이 새 캠페인으로 바뀝니다. 되돌릴 수 없습니다.`));
   const go = button('새 캠페인 시작', () => cb.onConfirmNew(), 'confirm-new danger');
+  body.append(go);
+  return panel;
+}
+
+/** 시작 설정의 작은 지도: 고른 권역은 밝게, 본부 자리에 표장 점 */
+function setupMap(setup: CampaignSetupView, areaId: string, hqRegionId: string): HTMLCanvasElement {
+  const P = 2;
+  const c = el('canvas', 'setup-map', undefined, { 'aria-hidden': 'true' });
+  c.width = GRID_COLS * P;
+  c.height = GRID_ROWS * P;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  g.fillStyle = '#071017';
+  g.fillRect(0, 0, c.width, c.height);
+  const land = landGrid();
+  const cells = regionGrid(setup.regions);
+  for (let i = 0; i < land.length; i++) {
+    if (!land[i]) continue;
+    const r = setup.regions[cells[i]];
+    g.fillStyle = r && r.area === areaId ? '#ffd166' : r ? '#2f6d55' : '#24453a';
+    g.fillRect((i % GRID_COLS) * P, Math.floor(i / GRID_COLS) * P, P, P);
+  }
+  const hq = setup.regions.find((r) => r.id === hqRegionId);
+  if (hq) {
+    const x = Math.round(hq.mapX * c.width);
+    const y = Math.round(hq.mapY * c.height);
+    g.fillStyle = '#05080a';
+    g.fillRect(x - 6, y - 6, 13, 13);
+    g.fillStyle = '#ff5d6c';
+    g.fillRect(x - 4, y - 4, 9, 9);
+    g.fillStyle = '#f4f1e6';
+    g.fillRect(x - 1, y - 1, 3, 3);
+  }
+  return c;
+}
+
+/** 새 캠페인 시작 설정 (결정 49): 시작 권역(본부 위치)·난이도 */
+function setupPanel(vm: TitleViewModel, ui: TitleUiState, cb: TitleCallbacks): HTMLElement {
+  const setup = vm.setup!;
+  const areaId = ui.setupArea ?? setup.defaultArea;
+  const difficulty = ui.setupDifficulty ?? setup.defaultDifficulty;
+  const area = setup.areas.find((a) => a.id === areaId) ?? setup.areas[0];
+  const { panel, body } = subPanel('■ 작전 개시 · 새 캠페인', '본부를 세울 권역', cb, 'title-setup');
+  const top = el('div', 'setup-top');
+  const mapBox = el('div', 'setup-map-box');
+  mapBox.append(setupMap(setup, area.id, area.hqRegionId), el('span', 'setup-hq', `본부: ${area.hqRegionName}`));
+  const info = el('div', 'setup-info');
+  info.append(el('span', 'term-label', `■ 권역 보너스 · ${area.bonusName}`), el('b', undefined, area.bonusDesc), el('small', undefined, `협약 지역: ${area.regionNames.join(' · ')}`));
+  top.append(mapBox, info);
+  body.append(top);
+  const grid = el('div', 'setup-areas', undefined, { role: 'radiogroup', 'aria-label': '시작 권역' });
+  for (const a of setup.areas) {
+    const on = a.id === area.id;
+    const b = button('', () => cb.onSetupArea?.(a.id), `setup-area${on ? ' selected' : ''}`);
+    b.dataset.area = a.id;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(on));
+    b.append(el('b', undefined, a.name), el('small', undefined, a.bonusName));
+    grid.append(b);
+  }
+  body.append(grid);
+  const diffs = el('div', 'setup-diffs', undefined, { role: 'radiogroup', 'aria-label': '난이도' });
+  for (const d of setup.difficulties) {
+    const on = d.id === difficulty;
+    const b = button('', () => cb.onSetupDifficulty?.(d.id), `setup-diff diff-${d.id}${on ? ' selected' : ''}`);
+    b.dataset.difficulty = d.id;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(on));
+    b.append(el('b', undefined, d.label), el('small', undefined, d.desc));
+    diffs.append(b);
+  }
+  body.append(el('span', 'term-label setup-sub', '■ 난이도'), diffs);
+  if (vm.save) body.append(el('p', 'setup-warn', `${vm.save.when} 기록이 새 캠페인으로 바뀝니다. 되돌릴 수 없습니다.`));
+  const go = button('', () => cb.onStartCampaign?.(), `setup-start${vm.save ? ' danger' : ''}`);
+  go.append(el('span', undefined, vm.save ? '기록을 덮어쓰고 작전 개시' : '작전 개시'), el('small', undefined, `${area.name} · ${setup.difficulties.find((d) => d.id === difficulty)?.label ?? ''}`));
   body.append(go);
   return panel;
 }
@@ -172,7 +253,15 @@ export function renderTitle(vm: TitleViewModel, ui: TitleUiState, cb: TitleCallb
   root.append(backdrop, el('div', 'title-vignette'), corners, band('top'), boot, main, foot);
   if (ui.panel !== 'menu') {
     const shade = el('div', 'title-shade');
-    shade.append(ui.panel === 'settings' ? settingsPanel(vm, cb) : ui.panel === 'credits' ? creditsPanel(vm, cb) : confirmNewPanel(vm, cb));
+    shade.append(
+      ui.panel === 'settings'
+        ? settingsPanel(vm, cb)
+        : ui.panel === 'credits'
+          ? creditsPanel(vm, cb)
+          : ui.panel === 'setup' && vm.setup
+            ? setupPanel(vm, ui, cb)
+            : confirmNewPanel(vm, cb),
+    );
     root.append(shade);
   }
   return root;

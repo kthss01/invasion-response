@@ -1,5 +1,7 @@
 // 개발·E2E 전용: 목업 데이터로 타이틀 화면을 띄운다 (검증 훅 __sl.titleMock 에서만 불러온다).
 // 새 캠페인·이어하기는 기록만 한다(실제 화면 흐름 연결은 chapter-system 세션이 app.ts 통합 때 한다).
+import { campaignSetupView } from './setup';
+import { visualSettings } from '../visualSettings';
 import { audio } from '../../audio';
 import { GAME_TITLE } from '../../content/content';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from './model';
@@ -21,7 +23,16 @@ export const MOCK_CREDITS: TitleViewModel['credits'] = [
 /** 사운드 설정(0~1) → 타이틀 설정 음량(0~100). 통합 때도 이 대응을 쓰면 된다 */
 export function settingsFromAudio(base: TitleSettings = DEFAULT_SETTINGS): TitleSettings {
   const v = audio.engine.settings.volume;
-  return { ...base, masterVolume: Math.round(v.master * 100), musicVolume: Math.round(v.music * 100), sfxVolume: Math.round(v.sfx * 100) };
+  // 화면 흔들림·움직임 줄이기는 공용 화면 연출 설정(visualSettings)이 원본이다
+  const vis = visualSettings();
+  return {
+    ...base,
+    masterVolume: Math.round(v.master * 100),
+    musicVolume: Math.round(v.music * 100),
+    sfxVolume: Math.round(v.sfx * 100),
+    screenShake: vis.shake !== 'off',
+    reducedMotion: vis.reduceMotion,
+  };
 }
 
 /** 타이틀 설정 음량 → 사운드 엔진 (엔진이 저장소에 보관한다) */
@@ -40,6 +51,7 @@ export function createMockTitle(hasSave: boolean): TitleViewModel {
     save: hasSave ? { when: '침공 2개월 차 · 14일', detail: '대원 9명 · 스토리 2 / 7 · 위성 4기', status: '협약 이탈 1 / 7' } : null,
     settings: settingsFromAudio(),
     credits: MOCK_CREDITS,
+    setup: campaignSetupView(),
   };
 }
 
@@ -64,7 +76,7 @@ export function openTitleMock(host: HTMLElement, hasSave = true): TitleMockHandl
     },
   };
   handle.screen = new TitleScreen(host, {
-    newCampaign: () => handle.log.push('new'),
+    newCampaign: (choice) => handle.log.push(choice ? `new:${choice.areaId}:${choice.hqRegion}:${choice.difficulty}` : 'new'),
     continueCampaign: () => handle.log.push('continue'),
     changeSettings: (s) => {
       handle.settings.push(s);

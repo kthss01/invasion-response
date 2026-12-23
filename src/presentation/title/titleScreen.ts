@@ -3,12 +3,15 @@
 import '../command/command.css';
 import './title.css';
 import { audio } from '../../audio';
+import { setVisualSettings, visualSettings } from '../visualSettings';
 import { patchSettings, type TitleMenuId, type TitleSettings, type TitleUiState, type TitleViewModel } from './model';
 import { TitleBackdrop } from './backdrop';
+import { setupChoice, type CampaignSetupChoice } from './setup';
 import { BOOT_LINES, bootLineDelay, renderTitle, type TitleCallbacks } from './view';
 
 export interface TitleActions {
-  newCampaign(): void;
+  /** 새 캠페인. 시작 설정 화면(vm.setup)이 있으면 고른 권역·난이도가 온다 (결정 49) */
+  newCampaign(choice?: CampaignSetupChoice): void;
   /** 저장이 있을 때만 불린다 */
   continueCampaign(): void;
   /** 바뀐 설정 전체 (저장·적용은 소유자) */
@@ -90,14 +93,15 @@ export class TitleScreen {
 
   private setPanel(panel: TitleUiState['panel']): void {
     const from = this.ui.panel;
-    this.ui = { panel };
+    this.ui = { panel, setupArea: this.ui.setupArea, setupDifficulty: this.ui.setupDifficulty };
     this.render();
     if (panel === 'menu') {
       // 하위 패널에서 돌아오면 그 패널을 연 메뉴 항목에 초점을 돌려준다
       const id: TitleMenuId = from === 'settings' ? 'settings' : from === 'credits' ? 'credits' : 'new';
       (this.root.querySelector(`[data-menu="${id}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
     } else {
-      (this.root.querySelector('.title-sub button, .title-sub input') as HTMLElement | null)?.focus({ preventScroll: true });
+      const first = panel === 'setup' ? '.setup-start' : '.title-sub button, .title-sub input';
+      (this.root.querySelector(first) as HTMLElement | null)?.focus({ preventScroll: true });
     }
   }
 
@@ -107,7 +111,9 @@ export class TitleScreen {
         if (!this.vm) return;
         if (id === 'continue' && this.vm.save) this.actions.continueCampaign();
         else if (id === 'new') {
-          if (this.vm.save) this.setPanel('confirmNew');
+          // 시작 설정 화면이 있으면 그 안에서 덮어쓰기 경고도 함께 보인다
+          if (this.vm.setup) this.setPanel('setup');
+          else if (this.vm.save) this.setPanel('confirmNew');
           else this.actions.newCampaign();
         } else if (id === 'sandbox') this.actions.openSandbox?.();
         else if (id === 'settings') this.setPanel('settings');
@@ -118,16 +124,37 @@ export class TitleScreen {
         this.actions.newCampaign();
       },
       onBack: () => this.setPanel('menu'),
+      onSetupArea: (areaId) => this.setSetup({ setupArea: areaId }, `[data-area="${areaId}"]`),
+      onSetupDifficulty: (difficulty) => this.setSetup({ setupDifficulty: difficulty }, `[data-difficulty="${difficulty}"]`),
+      onStartCampaign: () => {
+        const setup = this.vm?.setup;
+        if (!setup) return;
+        const area = (this.ui.setupArea ?? setup.defaultArea) as CampaignSetupChoice['areaId'];
+        const choice = setupChoice(setup, area, this.ui.setupDifficulty ?? setup.defaultDifficulty);
+        this.setPanel('menu');
+        this.actions.newCampaign(choice);
+      },
       onSettings: (patch) => {
         if (!this.vm) return;
         const settings = patchSettings(this.vm.settings, patch);
         this.vm = { ...this.vm, settings };
+        // 화면 흔들림·움직임 줄이기는 공용 화면 연출 설정(결정 52, visualSettings) 한 곳에 저장한다 — 작전 일시정지 창과 같은 값
+        if (patch.screenShake !== undefined) setVisualSettings({ shake: patch.screenShake ? (visualSettings().shake === 'off' ? 'normal' : visualSettings().shake) : 'off' });
+        if (patch.reducedMotion !== undefined) setVisualSettings({ reduceMotion: patch.reducedMotion });
         this.actions.changeSettings(settings);
         const key = Object.keys(patch)[0];
         this.render();
         (this.root.querySelector(`[data-setting="${key}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
       },
     };
+  }
+
+  /** 시작 설정 선택을 바꾸고, 누른 버튼에 초점을 돌려준다 (방향키·Tab 으로 계속 고를 수 있게) */
+  private setSetup(patch: Pick<TitleUiState, 'setupArea' | 'setupDifficulty'>, focusSel: string): void {
+    this.ui = { ...this.ui, ...patch };
+    audio.ui('tab');
+    this.render();
+    (this.root.querySelector(focusSel) as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
   private render(): void {

@@ -32,6 +32,8 @@ await ev(() => localStorage.clear());
 await page.reload({ waitUntil: 'load' });
 await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
 await page.locator('[data-menu="new"]').click();
+// 새 캠페인 시작 설정 (결정 49): 기본값으로 작전 개시
+if ((await page.locator('.setup-start').count()) > 0) await page.locator('.setup-start').click();
 await wait(300);
 await ev(() => window.__sl.app.toTitle());
 await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');

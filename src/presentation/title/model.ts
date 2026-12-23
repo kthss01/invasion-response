@@ -1,6 +1,7 @@
 // 게임 시작(타이틀) 화면이 읽는 표시용 상태와 순수 함수. DOM 을 쓰지 않는다.
 // 결정 23: "게임 시작화면도 XCOM 느낌" — 군사 지휘 단말기 분위기, 어두운 상황판 배경, 자체 조직 표장.
 // 원작 타이틀·로고·글꼴은 쓰지 않는다. 이어하기는 저장이 있을 때만 보인다.
+import type { CampaignSetupView } from './setup';
 
 /** 저장 요약 (이어하기 카드). 저장 형식은 src/meta 담당이고, 여기서는 표시 문자열만 받는다 */
 export interface SaveSummary {
@@ -45,13 +46,18 @@ export interface TitleViewModel {
   save: SaveSummary | null;
   settings: TitleSettings;
   credits: CreditSection[];
+  /** 새 캠페인 시작 설정 (결정 49). 있으면 "새 캠페인"이 시작 권역·난이도 화면을 연다 */
+  setup?: CampaignSetupView;
 }
 
 export type TitleMenuId = 'new' | 'continue' | 'sandbox' | 'settings' | 'credits';
-export type TitlePanel = 'menu' | 'settings' | 'credits' | 'confirmNew';
+export type TitlePanel = 'menu' | 'settings' | 'credits' | 'confirmNew' | 'setup';
 
 export interface TitleUiState {
   panel: TitlePanel;
+  /** 시작 설정 화면에서 고른 권역·난이도 */
+  setupArea?: string;
+  setupDifficulty?: 'normal' | 'hard';
 }
 
 export interface TitleMenuItem {
