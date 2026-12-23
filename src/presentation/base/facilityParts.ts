@@ -1,8 +1,9 @@
 // 시설 네 화면(정비소·연구실·훈련소·병영)이 함께 쓰는 조각 (결정 57): 방 그림이 있는 머리, 비용과 부족, 조건 목록, 접힘 칸.
+import { facilityPicture, itemPicture } from '../art/artView';
 import type { BaseActivity } from '../basebuild/model';
 import { MATERIAL_NAMES, itemName } from '../../content/content';
 import { facilityScene, type SceneRoom } from './facilityScene';
-import { MATERIAL_ORDER, costEntries, costShort, sourceTexts, type BaseUiState, type BaseViewModel, type Cost, type RequirementView } from './model';
+import { MATERIAL_ORDER, costEntries, costShort, sourceTexts, type BaseUiState, type BaseViewModel, type Cost, type RequirementView, type UnlockItemView } from './model';
 import { button, el, type BaseCallbacks } from './viewParts';
 
 export interface HeadStat {
@@ -132,4 +133,24 @@ export function guideCard(tone: 'key' | 'alert', title: string, text: string, ac
   c.append(t);
   if (action) c.append(button(action.label, action.run, `ui-btn primary ${action.className ?? ''}`.trim()));
   return c;
+}
+
+/** 그림 한 칸 + 글. 그림이 없으면 점으로 자리를 지킨다 */
+export function picLine(pic: HTMLElement | null, text: HTMLElement, className = ''): HTMLElement {
+  const li = el('li', className || undefined);
+  li.append(pic ?? el('span', 'research-dot'), text);
+  return li;
+}
+
+/** 연구가 여는 것 목록 (연구실 상세와 연구 완료 카드가 함께 쓴다). 없으면 null */
+export function opensList(title: string, items: readonly UnlockItemView[]): HTMLElement | null {
+  if (items.length === 0) return null;
+  const box = el('div', 'research-sec research-opens');
+  const ul = el('ul');
+  for (const u of items) {
+    const pic = u.item ? itemPicture(u.item, { size: 'icon' }) : u.facility ? facilityPicture(u.facility, { className: 'is-crop' }) : null;
+    ul.append(picLine(pic, el('span', undefined, u.text)));
+  }
+  box.append(el('b', undefined, title), ul);
+  return box;
 }

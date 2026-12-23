@@ -462,6 +462,7 @@ function toAlert(s: CommandMockState, e: MockEvent): AlertView {
         type: 'researchDone',
         title: '연구 완료',
         body: [e.name, e.unlocks],
+        targetId: 'analysis:alloy',
         actions: [
           { id: 'openResearch', label: '연구실로 이동' },
           { id: 'dismiss', label: '확인' },

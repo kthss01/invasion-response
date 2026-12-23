@@ -181,6 +181,15 @@ export const LOOT_NAMES: Record<LootKind, string> = {
 };
 
 /** 재료 키(ItemKey) 표시명: 기본·확장 재료, specimen:<적>, captive:<적>, weapon:<적>, craft:<부품>, artifact:<id>. 모르는 키는 그대로 */
+/** 스토리 노획물 이름 [잠정]: 연구·미션 설명에 쓰인 말과 같다 */
+const ARTIFACT_NAMES: Readonly<Record<string, string>> = {
+  'energy-sample': '에너지 표본',
+  'crash-core': '추락선 핵심 잔해',
+  'comm-device': '외계 통신 장치',
+  'nest-core': '거점 핵',
+  'nest-device': '둥지 통제 장치',
+};
+
 export function itemName(key: string): string {
   const base = (LOOT_NAMES as Record<string, string>)[key];
   if (base && key !== 'specimen') return base;
@@ -193,11 +202,11 @@ export function itemName(key: string): string {
     case 'captive':
       return `${enemy} 포로`;
     case 'weapon':
-      return `${enemy} 무기`;
+      return id === '*' ? '노획 무기' : `${enemy} 무기`;
     case 'craft':
       return id === 'ufo-power' ? '비행체 동력 장치' : id === 'ufo-nav' ? '비행체 항법 장치' : `비행체 부품(${id})`;
     case 'artifact':
-      return id === 'energy-sample' ? '에너지 표본' : id === 'nest-device' ? '둥지 통제 장치' : `노획물(${id})`;
+      return ARTIFACT_NAMES[id] ?? `노획물(${id})`;
     default:
       return key;
   }

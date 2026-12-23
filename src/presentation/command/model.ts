@@ -209,7 +209,7 @@ export interface AlertView {
   /** 맨 앞 행동이 기본(Enter) 행동이다 */
   actions: { id: CommandActionId; label: string }[];
   // ---- 확장 ----
-  /** 행동 대상: openIntercept 면 contactId, openAbduction 이면 groupId, openMission 이면 missionId */
+  /** 행동 대상: openIntercept 면 contactId, openAbduction 이면 groupId, openMission 이면 missionId, researchDone 이면 연구 ID(그림·보고서) */
   targetId?: string;
 }
 

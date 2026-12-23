@@ -2,15 +2,18 @@
 // 캠페인과 콘텐츠 표를 읽기만 하는 순수 함수다. 규칙과 수치는 메타·콘텐츠가 정한다.
 import { AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, HULLS } from '../../content/aircraft';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
-import { findFacility } from '../../content/facilities';
+import { findFacility, type FacilityId } from '../../content/facilities';
 import { findFoundryProject } from '../../content/foundry';
-import { GUNS, TIER_UNLOCK, findGun, gunDisplayName, gunStats } from '../../content/guns';
+import { GUNS, TIER_UNLOCK, findGun, gunDisplayName, gunItemId, gunStats } from '../../content/guns';
 import { ITEMS, findItem, type ItemDef, type ItemEffect } from '../../content/items';
 import { STORY_MISSIONS } from '../../content/missions';
-import { RESEARCH, findResearch, type SquadSizeUpgradeDef, type TrainingEffect } from '../../content/research';
-import { hasOfficerSchool, nextStoryMission, type CampaignState, type ResearchView as MetaResearchView } from '../../meta';
+import { RESEARCH, findResearch, type ResearchDef, type SquadSizeUpgradeDef, type TrainingEffect } from '../../content/research';
+import { bagCount, hasOfficerSchool, nextStoryMission, type CampaignState, type ResearchView as MetaResearchView } from '../../meta';
 import type { RankIndex, SoldierRecord } from '../../squad/contract';
-import { gunStatChips, isDeployable, type CraftView, type RequirementView, type ResearchView, type StoryGateView, type TrainingTarget } from './model';
+import { alienLook } from '../art/alienModel';
+import { hasItemArt } from '../art/itemArt';
+import { researchArt, researchEnemy } from '../art/researchArt';
+import { gunStatChips, isDeployable, type CraftView, type RequirementView, type ResearchPrereqView, type ResearchView, type StoryGateView, type TrainingTarget, type UnlockItemView } from './model';
 
 const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);
 const percent = (n: number): number => Math.round(n * 100);
@@ -93,6 +96,68 @@ export function unlockText(key: string): string | null {
   }
 }
 
+/** 연구 완료 효과 키 → 이름과 그림. 보일 뜻이 없는 키는 null */
+export function unlockItem(key: string): UnlockItemView | null {
+  const text = unlockText(key);
+  if (text === null) return null;
+  const [kind, id] = key.split(/:(.*)/);
+  if (kind === 'facility') return { text, facility: id as FacilityId };
+  let item: string | undefined;
+  if (kind === 'tier') {
+    const tier = (Object.keys(TIER_UNLOCK) as (keyof typeof TIER_UNLOCK)[]).find((t) => TIER_UNLOCK[t] === key);
+    const gun = GUNS.find((g) => g.standard);
+    if (tier && gun) item = gunItemId(gun.id, tier);
+  } else if (kind === 'gun') {
+    const gun = GUNS.find((g) => g.unlock === key);
+    if (gun) item = gunItemId(gun.id, 'conventional');
+  } else if (kind === 'craft') item = ITEMS.find((i) => i.unlock === key && i.slot !== 'weapon')?.id;
+  else if (kind === 'foundry' || kind === 'part') item = key;
+  return item !== undefined && hasItemArt(item) ? { text, item } : { text };
+}
+
+/** 연구 종류 이름. 기계는 해부가 아니라 분해라고 부른다 */
+export function researchKindName(def: ResearchDef): string {
+  switch (def.kind) {
+    case 'autopsy':
+      return researchArt(def.id)?.scene === 'bench' ? '분해' : '해부';
+    case 'interrogation':
+      return '심문';
+    case 'equipment':
+      return '장비';
+    case 'facility':
+      return '시설';
+    case 'story':
+      return '침공 추적';
+    default:
+      return '기술 분석';
+  }
+}
+
+/** 만난 적이 있는 적인가: 해부·심문을 했거나, 유해·포로·무기가 창고에 있거나, 작전에서 조우했다 */
+export function enemyKnown(c: CampaignState, enemyId: string): boolean {
+  const studied = [`autopsy:${enemyId}`, `interrogate:${enemyId}`];
+  if (studied.some((id) => c.research.done.includes(id) || c.research.started[id] !== undefined)) return true;
+  if (['specimen', 'captive', 'weapon'].some((k) => (c.stores[`${k}:${enemyId}`] ?? 0) > 0)) return true;
+  const look = alienLook(enemyId)?.look;
+  return look !== undefined && (c.encountered ?? []).includes(look);
+}
+
+/** 이 연구의 그림을 실루엣으로 가려야 하는가 */
+export function researchMasked(c: CampaignState, id: string): boolean {
+  const enemy = researchEnemy(id);
+  return enemy !== null && !enemyKnown(c, enemy);
+}
+
+function prereqViews(c: CampaignState, def: ResearchDef): ResearchPrereqView[] {
+  const view = (id: string, any: boolean): ResearchPrereqView => {
+    const p: ResearchPrereqView = { id, name: findResearch(id)?.name ?? id, done: c.research.done.includes(id) };
+    if (any) p.any = true;
+    if (researchMasked(c, id)) p.masked = true;
+    return p;
+  };
+  return [...def.prereqs.map((id) => view(id, false)), ...(def.prereqsAny ?? []).flatMap((g) => g.map((id) => view(id, true)))];
+}
+
 /** 다음 스토리 작전에 필요한 연구: 직접 조건(gate)과 그 선행(path) 중 아직 끝나지 않은 것 */
 export function storyResearch(c: CampaignState): Map<string, 'gate' | 'path'> {
   const out = new Map<string, 'gate' | 'path'>();
@@ -111,10 +176,26 @@ export function storyResearch(c: CampaignState): Map<string, 'gate' | 'path'> {
 }
 
 /** 연구 한 줄에 붙일 설명 */
-export function researchDetail(v: MetaResearchView, story: ReadonlyMap<string, 'gate' | 'path'>): Partial<ResearchView> {
+export function researchDetail(c: CampaignState, v: MetaResearchView, story: ReadonlyMap<string, 'gate' | 'path'>): Partial<ResearchView> {
   const out: Partial<ResearchView> = {};
   const unlocks = v.def.unlocks.map(unlockText).filter((t): t is string => t !== null);
   if (unlocks.length > 0) out.unlocks = [...new Set(unlocks)];
+  const items = v.def.unlocks.map(unlockItem).filter((u): u is UnlockItemView => u !== null);
+  if (items.length > 0) out.unlockItems = items.filter((u, i) => items.findIndex((x) => x.text === u.text) === i);
+  out.kindName = researchKindName(v.def);
+  if (researchMasked(c, v.def.id)) out.masked = true;
+  if (v.status === 'done') out.report = [...v.def.report];
+  else {
+    const prereqs = prereqViews(c, v.def);
+    if (prereqs.length > 0) out.prereqs = prereqs;
+    const have: Record<string, number> = {};
+    for (const k of Object.keys(v.def.cost)) {
+      // 'weapon:*' = 그 종류 아무거나
+      const sum = Object.entries(c.stores).reduce((n, [s, x]) => (s.startsWith(k.slice(0, -1)) ? n + x : n), 0);
+      have[k] = k.endsWith(':*') ? sum : bagCount(c, k);
+    }
+    out.itemHave = have;
+  }
   const s = story.get(v.def.id);
   if (s) out.story = s;
   if (v.status !== 'done') out.days = v.daysLeft;

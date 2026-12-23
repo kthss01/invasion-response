@@ -555,11 +555,29 @@
 
 .lab .research-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--sp-2) var(--sp-4);
-  padding: 10px 12px;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: 6px 12px 6px 8px;
   border-left: 3px solid var(--edge-2);
   background: var(--surface-2);
+  cursor: pointer;
+}
+
+.lab .research-row:hover {
+  background: var(--surface-3);
+}
+
+.lab .research-row.picked {
+  outline: 1px solid var(--c-action);
+  background: var(--surface-3);
+}
+
+/* base.css 의 .research-row > div:first-of-type(세로 flex)보다 앞서야 진행 막대 높이가 남는다 */
+.lab .research-row > .research-body {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
 }
 
 .lab .research-row.story {
@@ -573,13 +591,13 @@
 }
 
 .lab .research-row.state-active {
-  grid-template-columns: minmax(0, 1fr);
-  padding: 14px 16px;
+  grid-template-columns: 74px minmax(0, 1fr);
+  padding: 12px 16px 12px 12px;
   border: 1px solid var(--c-tech);
   border-left-width: 4px;
 }
 
-.lab .research-row > .research-now {
+.lab .research-row .research-now {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
@@ -689,6 +707,142 @@
 .research-path > div {
   display: grid;
   font-size: var(--fs-small);
+}
+
+/* 고른 연구 (결정 68): 큰 그림이 먼저, 글은 짧게 */
+.research-detail,
+.research-sec,
+.research-info,
+.lab-guide {
+  word-break: keep-all;
+}
+
+.research-detail {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.research-detail > .art-hero {
+  justify-self: center;
+}
+
+.research-detail .ui-label,
+.research-detail .ui-title,
+.research-detail p {
+  margin: 0;
+}
+
+.research-report {
+  display: grid;
+  gap: 4px;
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--c-tech);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+
+.research-sec {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-small);
+}
+
+.research-sec > b {
+  color: var(--ink-2);
+}
+
+.research-sec > ul:not(.fac-sources) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.research-prereqs > ul:not(.fac-sources) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.research-sec li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.research-costs li b {
+  white-space: nowrap;
+  color: var(--ink-1);
+}
+
+.research-costs li.short b,
+.research-prereqs li.unmet {
+  color: var(--c-risk);
+}
+
+.research-prereqs li.met {
+  color: var(--ink-2);
+}
+
+.research-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 16px;
+  background: var(--c-tech);
+}
+
+/* 시설 방 그림을 물건 그림 크기로: 줄이지 않고 가운데만 보인다 */
+.art-facility.is-crop {
+  width: 40px;
+  height: 40px;
+  object-fit: none;
+}
+
+.lab-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  list-style: none;
+}
+
+.lab-guide li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 4px 10px;
+  background: var(--surface-1);
+}
+
+.lab-guide li > div {
+  display: grid;
+  font-size: var(--fs-small);
+}
+
+.lab-guide li span {
+  color: var(--ink-2);
+}
+
+.lab > .fac-fold {
+  margin: 0 0 var(--sp-3);
+}
+
+@media (max-width: 760px) {
+  .lab-guide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lab .research-row {
+    grid-template-columns: 74px minmax(0, 1fr);
+  }
+
+  .lab .research-row > .research-go,
+  .lab .research-row > .research-note {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---------- 장교 훈련소 ---------- */

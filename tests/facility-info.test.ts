@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { itemName } from '../src/content/content';
 import { ITEMS } from '../src/content/items';
 import { RESEARCH, SQUAD_SIZE_UPGRADES } from '../src/content/research';
 import { STORY_MISSIONS } from '../src/content/missions';
 import { listResearch, newCampaign, nextStoryMission, type CampaignState } from '../src/meta';
-import { craftDetail, effectTexts, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, unlockText, upgradeNeeds } from '../src/presentation/base/facilityInfo';
+import { craftDetail, effectTexts, researchDetail, researchMasked, storyGateView, storyResearch, trainingNeeds, trainingTarget, unlockItem, unlockText, upgradeNeeds } from '../src/presentation/base/facilityInfo';
 import { costShort, sourceTexts } from '../src/presentation/base/model';
 
 const fresh = (): CampaignState => newCampaign(2026);
@@ -46,6 +47,40 @@ describe('연구실 설명 (결정 57)', () => {
     expect(unlockText('unknown:thing')).toBeNull();
   });
 
+  it('끝나면 열리는 것에는 모두 그림이 있다 (스토리 작전 조건만 글)', () => {
+    for (const r of RESEARCH) {
+      for (const k of r.unlocks) {
+        const u = unlockItem(k);
+        if (u && !k.startsWith('chapter:')) expect(u.item ?? u.facility, `${r.id} ${k}`).toBeDefined();
+      }
+    }
+    expect(unlockItem('unknown:thing')).toBeNull();
+  });
+
+  it('연구에 드는 재료는 모두 읽을 수 있는 이름이다', () => {
+    for (const r of RESEARCH) for (const k of Object.keys(r.cost)) expect(itemName(k), `${r.id} ${k}`).not.toMatch(/[a-z*()]/);
+  });
+
+  it('만나지 못한 적은 가리고, 조우하거나 유해를 얻으면 드러낸다', () => {
+    const c = fresh();
+    expect(researchMasked(c, 'autopsy:warden')).toBe(true);
+    expect(researchMasked({ ...c, encountered: ['warden'] }, 'autopsy:warden')).toBe(false);
+    expect(researchMasked({ ...c, stores: { 'specimen:warden': 1 } }, 'autopsy:warden')).toBe(false);
+    expect(researchMasked({ ...c, research: { ...c.research, done: ['autopsy:warden'] } }, 'interrogate:warden')).toBe(false);
+    expect(researchMasked(c, 'analysis:alloy')).toBe(false);
+  });
+
+  it('잠긴 연구는 먼저 끝낼 연구를, 끝난 연구는 보고서를 보인다', () => {
+    const c = fresh();
+    const rows = (x: CampaignState) => new Map(listResearch(x).map((v) => [v.def.id, researchDetail(x, v, new Map())]));
+    const shield = rows(c).get('equipment:personal-shield');
+    expect(shield?.prereqs?.map((p) => [p.id, p.done, p.masked ?? false])).toEqual([['autopsy:warden', false, true], ['analysis:core', false, false]]);
+    expect(shield?.report).toBeUndefined();
+    const done = rows({ ...c, research: { ...c.research, done: ['analysis:alloy'] } }).get('analysis:alloy');
+    expect(done?.report?.length).toBeGreaterThan(0);
+    expect(done?.prereqs).toBeUndefined();
+  });
+
   it('스토리 관문 연구는 gate, 그 앞 연구는 path', () => {
     const c = afterChapter(2);
     expect(nextStoryMission(c)?.def.number).toBe(3);
@@ -56,7 +91,7 @@ describe('연구실 설명 (결정 57)', () => {
       if (kind === 'path') expect(nextStoryMission(c)?.gate.missingResearch).not.toContain(id);
     }
     const row = listResearch(c).find((v) => v.def.id === 'autopsy:chaser');
-    if (row) expect(researchDetail(row, s).story).toBe('gate');
+    if (row) expect(researchDetail(c, row, s).story).toBe('gate');
   });
 
   it('관문 조건의 충족 여부가 메타 판정과 같다', () => {

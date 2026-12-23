@@ -1103,6 +1103,13 @@
   background: rgba(5, 9, 11, 0.6);
 }
 
+.notice-research {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px 2px 2px;
+}
+
 /* 개량 공방 (정비소) */
 .foundry {
   display: flex;

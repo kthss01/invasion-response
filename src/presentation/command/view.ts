@@ -2,6 +2,11 @@
 // 시각과 남은 시간만 바뀌면 updateLive 로 그 글자만 고친다(전체 다시 그리기 없음, model.structureKey 참고).
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 카툰 느낌(굵은 외곽선·통통한 버튼·밝은 색)은 command.css 에 둔다.
 // 원작 지휘 화면의 배치·배색·아이콘은 모사하지 않는다(04 문서 7.1).
+import { findResearch } from '../../content/research';
+import { researchPicture } from '../art/artView';
+import { unlockItem } from '../base/facilityInfo';
+import { opensList } from '../base/facilityParts';
+import type { UnlockItemView } from '../base/model';
 import { EMBLEM, ICONS, type IconId } from './icons';
 import { regionAnchor } from './map';
 import {
@@ -811,10 +816,25 @@ function reportPaper(r: MonthlyReportView, vm: CommandViewModel): HTMLElement {
   return paper;
 }
 
+/** 연구 완료: 큰 그림 옆에 보고서와 열린 것 (결정 68) */
+function researchResult(id: string): HTMLElement | null {
+  const def = findResearch(id);
+  const pic = researchPicture(id, { size: 'hero', label: true });
+  if (!def || !pic) return null;
+  const box = el('div', 'ev-research');
+  const text = el('div', 'ev-research-text');
+  for (const t of def.report) text.append(el('p', undefined, t));
+  const opens = opensList('이 연구로 열린 것', def.unlocks.map(unlockItem).filter((u): u is UnlockItemView => u !== null));
+  if (opens) text.append(opens);
+  box.append(pic, text);
+  return box;
+}
+
 /** 사건 종류별 덧붙임 (확장: 7.7은 납치 선택·월간 보고를 별도 화면으로 두지만, 카드 안에서 바로 보여 준다) */
 function alertExtra(alert: AlertView, vm: CommandViewModel): HTMLElement | null {
   if ((alert.type === 'ufoDetected' || alert.type === 'ufoLanded') && alert.targetId) return contactFacts(alert, vm);
   if (alert.type === 'abduction' && alert.targetId) return missionCards(alert, vm);
+  if (alert.type === 'researchDone' && alert.targetId) return researchResult(alert.targetId);
   if (alert.type === 'monthlyReport' && vm.report) return reportPaper(vm.report, vm);
   return null;
 }

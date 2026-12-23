@@ -269,7 +269,7 @@ export class CampaignFlow {
     this.ending.show(campaignToEndingView(c), { toBase: () => this.toBase('hub', notices), toTitle: () => this.showTitle() });
   }
 
-  toBase(tab: BaseTab = 'hub', notices: string[] = [], missionId?: string): void {
+  toBase(tab: BaseTab = 'hub', notices: string[] = [], missionId?: string, finishedResearch: readonly string[] = []): void {
     const c = this.campaign;
     if (!c) return this.showTitle();
     this.enter('base');
@@ -293,7 +293,7 @@ export class CampaignFlow {
     );
     if (campaignComplete(c)) notices = [...notices, '모든 스토리 작전을 마쳤습니다. 캠페인 승리! (이어서 일반 작전을 할 수 있습니다)'];
     if (campaignLost(c)) notices = [...notices, '협약 지역이 너무 많이 이탈해 방위 협약이 무너졌습니다. 캠페인 패배 — 지구 상황판의 시간은 더 흐르지 않습니다.'];
-    this.base.show(campaignToBaseVm(c, { notices }), tab, missionId);
+    this.base.show(campaignToBaseVm(c, { notices, finishedResearch }), tab, missionId);
   }
 
   toCommand(): void {
@@ -480,6 +480,7 @@ export class CampaignFlow {
     } else {
       notices.push('작전 결과를 반영하지 못했습니다.');
     }
+    const finished = r.ok ? r.debrief.researchCompleted : [];
     const secured: Record<string, number> = { ...state.loot.secured };
     const view = buildDebrief(report, run.offer, run.before, this.campaign?.roster, {
       secured,
@@ -495,14 +496,14 @@ export class CampaignFlow {
         if (ending && this.campaign) return this.showEnding(this.campaign, notices);
         // 이번에 구한 사람이 있으면 병영에서 바로 고르게 한다 (결정 50). 닫으면 나중에 병영에서 이어서 고른다
         const rescued = r.ok && (r.debrief.rescue?.candidates.length ?? 0) > 0;
-        this.toBase(rescued ? 'barracks' : 'hub', notices);
+        this.toBase(rescued ? 'barracks' : 'hub', notices, undefined, finished);
         if (rescued) this.base?.openRescue();
       },
       // 귀환 결과 → 스킬 트리 (결정 54). 엔딩으로 가는 귀환에서는 버튼을 두지 않는다
       ending
         ? undefined
         : (id) => {
-            this.toBase('barracks', notices);
+            this.toBase('barracks', notices, undefined, finished);
             this.base?.openSkillTree(id);
           },
     );

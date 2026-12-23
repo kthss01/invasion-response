@@ -178,7 +178,91 @@ const airGun = (barrels: number, body: Parameters<Rig['box']>[2], light: Paramet
   });
 
 /** 요격기 무장 (연구가 여는 부품) */
+/** 요격기 모듈: 같은 받침판 위에 하는 일을 나타내는 물건을 얹는다 */
+const airModule = (top: Model): Model => (g) =>
+  g.at([0, 0, 0], { yaw: 0.35 }, () => {
+    g.box([0, 0, -6], [8, 5, 1.4], CLOTH);
+    for (const x of [-6, 6]) g.ball([x, 4.4, -4.6], [0.9, 0.9, 0.5], BRASS);
+    g.part().box([0, 0, -4], [5.4, 3.4, 0.8], DARK);
+    g.part();
+    top(g);
+  });
+
+/** 대함 미사일: 굵기와 탄두 색이 종류를 가른다 */
+const airMissile = (r: number, head: Parameters<Rig['ball']>[2]): Model => (g) =>
+  g.at([0, 0, 0], { pitch: -0.4, roll: -0.2 }, () => {
+    g.limb([-10, 0, 0], r, [6, 0, 0], r, WHITE);
+    g.part().limb([7, 0, 0], r, [12, 0, 0], r * 0.3, head);
+    g.part().box([-3, 0, 0], [0.6, r + 0.25, r + 0.25], ORANGE);
+    for (const k of [-1, 1]) {
+      g.part().box([-9, 0, k * (r + 1.5)], [2.2, 0.5, 1.9], METAL);
+      g.box([2, 0, k * (r + 0.9)], [1.6, 0.4, 1.2], METAL);
+    }
+    g.part().limb([-12, 0, 0], r * 0.7, [-15, 0, 0], 0.5, G_FIRE);
+  });
+
 export const AIR_MODELS: Readonly<Record<string, Model>> = {
+  'air-missile': airMissile(1.8, REDCROSS),
+  'air-missile-heavy': airMissile(3.6, DARK),
+  // 다연장: 작은 미사일 세 발 묶음
+  'air-missile-multi': (g) =>
+    g.at([0, 0, 0], { pitch: -0.35, roll: -0.25 }, () => {
+      for (const z of [-5, 0, 5]) {
+        g.part().limb([-8, 0, z], 1.5, [5, 0, z], 1.5, WHITE);
+        g.limb([6, 0, z], 1.5, [10, 0, z], 0.5, REDCROSS);
+      }
+      for (const x of [-5, 1]) g.part().box([x, 0, 0], [1, 2.2, 7.4], METAL);
+    }),
+  // 상위 요격기: 위에서 비스듬히 본 삼각 날개
+  'interceptor-adv': (g) =>
+    g.at([0, 0, 0], { pitch: -0.35, yaw: 0.5, roll: 0.5 }, () => {
+      g.limb([-9, 0, 0], 2.4, [6, 0, 0], 2.2, WHITE);
+      g.limb([6, 0, 0], 2.2, [14, 0, 0], 0.5, WHITE);
+      g.part().ball([5, 0, 1.9], [2.6, 1.3, 1.2], GLASS);
+      for (const k of [-1, 1]) {
+        g.part();
+        for (let i = 0; i <= 6; i++) g.box([-3 - i * 0.9, k * (2.5 + i * 1.5), 0], [4.6 - i * 0.55, 0.9, 0.5], i > 4 ? ORANGE : CLOTH);
+        g.part().box([-8.6, k * 2, 2.6], [1.8, 0.4, 2.2], CLOTH);
+        g.part().limb([-10, k * 1.4, 0], 1.3, [-14, k * 1.4, 0], 0.5, G_BLUE);
+      }
+    }),
+  'mod-aim': airModule((g) => {
+    // 세워 둔 조준 고리와 십자선
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      g.ball([Math.cos(a) * 5.6, 1, 4 + Math.sin(a) * 5.6], 0.8, CHROME);
+    }
+    g.part().box([0, 1.6, 4], [7, 0.3, 0.4], G_RED);
+    g.box([0, 1.6, 4], [0.4, 0.3, 7], G_RED);
+  }),
+  'mod-dodge': airModule((g) => {
+    for (const k of [-1, 1]) g.part().at([k * 3.2, 0, 3], { pitch: k * 0.6 }, () => g.box([0, 0, 0], [1.1, 2.4, 6], CHROME));
+    g.part().ball([0, 1.5, -1], [2, 2, 2], G_GREEN);
+  }),
+  'mod-track': airModule((g) => {
+    g.limb([0, 0, -3], 1, [0, 0, 3], 1, METAL);
+    g.part().at([0, 0, 4], { pitch: -0.5 }, () => {
+      g.ball([0, 0, 0], [6, 5, 1.6], WHITE);
+      g.part().limb([0, 0, 1], 0.6, [0, 0, 5], 0.6, DARK);
+      g.ball([0, 0, 6], 1.3, G_WARM);
+    });
+  }),
+  'mod-plating': airModule((g) => {
+    for (const [x, z] of [[-3, 0], [3, 1.5], [0, 5]] as const) {
+      g.part().box([x, 1, z], [3.6, 1, 2.6], ALLOY);
+      g.ball([x, 2.3, z], [0.7, 0.5, 0.7], CHROME);
+    }
+  }),
+  'mod-thruster': airModule((g) => {
+    g.limb([-3, 0, 1], 3.8, [4, 0, 1], 2.8, METAL);
+    g.part().limb([-4, 0, 1], 3, [-9, 0, 1], 0.8, G_BLUE);
+    g.part().box([1, 0, 1], [0.7, 3.8, 3.8], ORANGE);
+  }),
+  'mod-fcs': airModule((g) => {
+    g.box([0, 0, 1.5], [6, 2.4, 4.4], METAL);
+    g.box([0, 2.5, 1.8], [4.8, 0.3, 3], DARK);
+    for (const [x, h] of [[-3, 1], [-1, 2], [1, 1.4], [3, 2.5]] as const) g.box([x, 2.9, h - 0.6], [0.6, 0.2, h], G_GREEN);
+  }),
   'air-cannon': airGun(3, OLIVE, BRASS),
   'air-laser': airGun(1, WHITE, G_RED, 15),
   'air-pulse': airGun(2, CLOTH, G_BLUE),

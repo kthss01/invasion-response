@@ -614,6 +614,7 @@ export function dayAlerts(
       type: 'researchDone',
       title: '연구 완료',
       body: [findResearch(rid)?.name ?? rid, '연구실에서 다음 과제를 고르세요.'],
+      targetId: rid,
       actions: [
         { id: 'openResearch', label: '연구실로' },
         { id: 'dismiss', label: '확인' },

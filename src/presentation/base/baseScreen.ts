@@ -271,6 +271,7 @@ export class BaseScreen {
       onToggleMemorial: () => this.setUi({ showMemorial: !this.ui?.showMemorial }),
       onEngTab: (engTab) => this.setUi({ engTab }),
       onPickCraft: (craftId) => this.setUi({ craftId }),
+      onPickResearch: (researchId) => this.setUi({ tab: 'lab', researchId, showMemorial: false }),
       onFold: (key) => {
         const open = this.ui?.openFolds ?? [];
         this.setUi({ openFolds: open.includes(key) ? open.filter((k) => k !== key) : [...open, key] });

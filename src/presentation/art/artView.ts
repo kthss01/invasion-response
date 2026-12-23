@@ -3,7 +3,10 @@
 // 한 화면에 수십 장이 들어가므로 처음 보는 그림은 프레임마다 조금씩 굽는다(BUDGET_MS). 그동안은 빈 칸이 자리를 지켜 배치가 흔들리지 않는다.
 import './art.css';
 import { itemName } from '../../content/content';
+import { findFacility, type FacilityId } from '../../content/facilities';
 import { findItem } from '../../content/items';
+import { CELL_H, CELL_W, Pen, U } from '../basebuild/pixel';
+import { PALETTE, drawFacilityInterior, liftShaft, roomShell } from '../basebuild/rooms';
 import { hasItemArt, renderItem } from './itemArt';
 import type { Plate } from './paint';
 import { renderResearch, researchArt, researchArtAlt } from './researchArt';
@@ -132,4 +135,45 @@ export function researchPicture(id: string, o: PictureOptions = {}): HTMLCanvasE
   const [w, h] = ART_SIZE[size];
   const masked = o.masked ?? false;
   return picture(`research|${id}|${w}x${h}${masked ? '|masked' : ''}`, w, h, `art-research art-${size} ${o.className ?? ''}`.trim(), o.label ? researchArtAlt(id, masked) : '', () => renderResearch(id, w, h, { masked }));
+}
+
+export function hasFacilityArt(id: string): id is FacilityId {
+  return Object.hasOwn(PALETTE, id);
+}
+
+/**
+ * 시설 그림: 기지 단면도의 방을 이름표 없이 그대로 그린다 (90×66, 멈춘 그림). 모르는 시설이면 null.
+ * 단면도도 픽셀 하나를 2px 로 그리므로 옆의 물건 그림과 픽셀 크기가 같다.
+ */
+export function facilityPicture(id: string, o: Pick<PictureOptions, 'className' | 'label'> = {}): HTMLCanvasElement | null {
+  if (!hasFacilityArt(id)) return null;
+  const key = `facility|${id}`;
+  let src = cache.get(key);
+  if (!src) {
+    src = document.createElement('canvas');
+    src.width = CELL_W * U;
+    src.height = CELL_H * U;
+    const g = src.getContext('2d');
+    if (g) {
+      const p = new Pen(g);
+      if (id === 'lift') liftShaft(p, 1, true, 1);
+      else {
+        roomShell(p, PALETTE[id], 1);
+        // 가동 중인 모습으로 그려야 무슨 방인지 알아보기 쉽다
+        drawFacilityInterior(p, id, { t: 1, seed: 7, thermal: false, activity: { research: true, engineering: true, foundry: true, captives: 1 } });
+      }
+    }
+    cache.set(key, src);
+  }
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  c.className = `art-pic art-facility ${o.className ?? ''}`.trim();
+  c.dataset.art = key;
+  if (o.label) {
+    c.setAttribute('role', 'img');
+    c.setAttribute('aria-label', findFacility(id)?.name ?? id);
+  } else c.setAttribute('aria-hidden', 'true');
+  paint(c, src);
+  return c;
 }

@@ -4,6 +4,7 @@
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
 import type { HubAlert } from './hubSummary';
 import type { WeaponKind } from '../../content/visuals';
+import type { FacilityId } from '../../content/facilities';
 import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
 import type { FoundryShortage, FoundryView } from '../../meta/foundry';
@@ -117,6 +118,35 @@ export interface ResearchView {
   days?: number | null;
   /** 대기열 위치 (1부터) */
   queuePos?: number;
+  /** 그림으로 쓸 연구 ID (없으면 id). 목업처럼 id 가 실제 연구가 아닐 때만 넣는다 */
+  art?: string;
+  /** 아직 만나지 못한 적의 연구: 그림을 실루엣으로 가린다 */
+  masked?: boolean;
+  /** 연구 종류 이름 (해부, 심문, 기술 분석 …) */
+  kindName?: string;
+  /** 먼저 끝내야 할 연구. any = 묶음 가운데 하나면 된다 */
+  prereqs?: ResearchPrereqView[];
+  /** 끝나면 열리는 것과 그 그림 (unlocks 와 같은 순서) */
+  unlockItems?: UnlockItemView[];
+  /** 기본 3종 밖 재료의 보유량 (costItems 의 키) */
+  itemHave?: Record<string, number>;
+  /** 끝난 연구의 보고서 */
+  report?: string[];
+}
+
+export interface ResearchPrereqView {
+  id: string;
+  name: string;
+  done: boolean;
+  any?: boolean;
+  masked?: boolean;
+}
+
+/** 연구가 여는 것 하나: 품목 그림(item) 또는 시설 그림(facility). 둘 다 없으면 글만 */
+export interface UnlockItemView {
+  text: string;
+  item?: string;
+  facility?: FacilityId;
 }
 
 export interface AbilityView {
@@ -257,6 +287,8 @@ export interface BaseViewModel {
   engineers?: number;
   /** 기지 복귀 알림 (예: "개량 완료: 정밀 회수 기법", "연구 완료: …"). 지휘실 위에 띄운다 */
   notices?: string[];
+  /** 방금 끝난 연구: 지휘실 알림에서 그림을 눌러 보고서를 연다 */
+  finishedResearch?: string[];
   /** 부족한 재료와 얻는 곳 (결정 51, 메타 resourceShortages). 없으면 얻는 곳을 적지 않는다 */
   shortages?: ResourceShortage[];
   /** 다음 스토리 작전의 관문 (메타 nextStoryMission). 캠페인을 끝냈으면 없음 */
@@ -351,6 +383,8 @@ export interface BaseUiState {
   engTab?: EngTab;
   /** 정비소에서 고른 제작품 */
   craftId?: string | null;
+  /** 연구실에서 고른 연구 */
+  researchId?: string | null;
   /** 펼친 접힘 칸 (예: 잠긴 제작품, 끝난 연구) */
   openFolds?: readonly string[];
 }

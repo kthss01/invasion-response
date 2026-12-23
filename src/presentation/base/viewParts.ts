@@ -36,6 +36,8 @@ export interface BaseCallbacks {
   /** 정비소 작업대 바꾸기 · 제작품 고르기 · 접힘 칸 펼치기 (화면 상태만 바꾼다, 결정 57) */
   onEngTab?(tab: EngTab): void;
   onPickCraft?(id: string): void;
+  /** 연구 고르기 (오른쪽 큰 그림·설명). 다른 탭에서 부르면 연구실로 옮긴다 */
+  onPickResearch?(id: string): void;
   onFold?(key: string): void;
   /** 지휘실 지하 격자 모든 층 펼치기·접기 */
   onToggleHubFloors?(): void;

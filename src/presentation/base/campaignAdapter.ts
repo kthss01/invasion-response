@@ -119,6 +119,8 @@ export type AdapterResult<T extends object = object> =
 export interface BaseVmOptions {
   /** 지휘실 위 알림 (예: 디브리핑 뒤 debriefNotices(debrief)) */
   notices?: string[];
+  /** 방금 끝난 연구 ID: 지휘실 알림에 그림과 함께 보인다 */
+  finishedResearch?: readonly string[];
 }
 
 // ─── 캠페인 → 뷰 모델 ─────────────────────────────────────
@@ -180,7 +182,7 @@ function researchRow(c: CampaignState, v: MetaResearchView, story: ReadonlyMap<s
     const missing = v.def.prereqs.filter((p) => !c.research.done.includes(p)).map((p) => findResearch(p)?.name ?? p);
     row.note = missing.length > 0 ? `선행 연구: ${missing.join(', ')}` : v.def.requiresFacility ? '필요한 시설이 없다' : '조건 미충족';
   }
-  Object.assign(row, researchDetail(v, story));
+  Object.assign(row, researchDetail(c, v, story));
   if (v.paid && v.status === 'available' && v.progress > 0) row.note = `착수함 · ${Math.round((v.progress / Math.max(1, v.required)) * 100)}%`;
   return row;
 }
@@ -504,6 +506,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     weaponStats: weaponStats(),
   };
   if (options.notices && options.notices.length > 0) vm.notices = options.notices.slice();
+  if (options.finishedResearch && options.finishedResearch.length > 0) vm.finishedResearch = options.finishedResearch.slice();
   return vm;
 }
 

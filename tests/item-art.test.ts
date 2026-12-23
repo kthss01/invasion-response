@@ -1,11 +1,13 @@
 // 품목 그림 (결정 68): 새 품목을 더하고 그림을 잊으면 여기서 알려 준다. 그림은 src/presentation/art/ 에 더한다.
 import { describe, expect, it } from 'vitest';
+import { AIR_MISSILES, AIR_MODULES, AIR_WEAPONS } from '../src/content/aircraft';
 import { FACILITIES } from '../src/content/facilities';
 import { FOUNDRY_PROJECTS } from '../src/content/foundry';
 import { GUN_IDS } from '../src/content/guns';
 import { ITEMS } from '../src/content/items';
 import { ENEMY_RESEARCH, RESEARCH, STARTING_MATERIALS, UFO_PARTS } from '../src/content/research';
 import { hasItemArt, renderItem } from '../src/presentation/art/itemArt';
+import { hasFacilityArt } from '../src/presentation/art/artView';
 import { GUN_SHAPES } from '../src/presentation/art/gunModels';
 
 /** 창고·비용·제작·개량에 나올 수 있는 모든 키 */
@@ -17,8 +19,9 @@ function allKeys(): string[] {
     if (e.capturable) keys.add(`captive:${e.id}`);
     if (e.armed) keys.add(`weapon:${e.id}`);
   }
+  for (const id of [...Object.keys(AIR_WEAPONS), ...Object.keys(AIR_MISSILES), ...Object.keys(AIR_MODULES), 'interceptor-adv']) keys.add(`part:${id}`);
   const costs = [...RESEARCH.map((r) => r.cost), ...FOUNDRY_PROJECTS.map((f) => f.cost), ...FACILITIES.map((f) => f.items ?? {})];
-  for (const c of costs) for (const k of Object.keys(c)) if (!k.endsWith(':*')) keys.add(k);
+  for (const c of costs) for (const k of Object.keys(c)) if (!k.endsWith(':*') || k === 'weapon:*') keys.add(k);
   return [...keys];
 }
 
@@ -31,6 +34,11 @@ const hash = (d: Uint8ClampedArray): string => {
 describe('품목 그림', () => {
   it('모든 장비·재료·노획물·유해·포로·개량 과제에 그림이 있다', () => {
     expect(allKeys().filter((k) => !hasItemArt(k)), '그림이 없는 품목 — src/presentation/art/ 에 모형을 더한다').toEqual([]);
+  });
+
+  it('모든 시설에 그림이 있다', () => {
+    expect(FACILITIES.map((f) => f.id).filter((id) => !hasFacilityArt(id))).toEqual([]);
+    expect(hasFacilityArt('nope')).toBe(false);
   });
 
   it('모르는 품목은 그림이 없다고 답한다', () => {

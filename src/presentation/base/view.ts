@@ -14,6 +14,7 @@ import { loadoutOf, optionLabel } from '../loadout/model';
 import { renderBarracks } from './barracksView';
 import { renderEngineering } from './engineeringView';
 import { renderLab } from './labView';
+import { researchPicture } from '../art/artView';
 import { renderTraining } from './trainingView';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, costView, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
@@ -50,6 +51,15 @@ export function renderBase(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks
     const n = el('div', 'base-notices', undefined, { role: 'status' });
     n.append(el('span', 'term-label', '■ 본부 알림'));
     for (const t of vm.notices) n.append(el('span', 'chip extract', t));
+    // 방금 끝난 연구는 그림으로도 알리고, 누르면 연구실에서 보고서를 연다
+    for (const id of vm.finishedResearch ?? []) {
+      const pic = researchPicture(id, { label: true });
+      if (!pic || !cb.onPickResearch) continue;
+      const b = button('', () => cb.onPickResearch?.(id), 'ui-btn notice-research');
+      b.dataset.finished = id;
+      b.append(pic, el('span', undefined, '보고서 보기'));
+      n.append(b);
+    }
     main.append(n);
   }
   main.append(renderTab(vm, ui, cb, opts));
