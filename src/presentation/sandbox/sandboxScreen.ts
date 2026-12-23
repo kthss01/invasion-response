@@ -3,6 +3,7 @@
 // 결과는 캠페인에 반영되지 않는다. 원작 UI·문구는 쓰지 않는다.
 import './sandbox.css';
 import { findScenario } from '../../sandbox/scenarios';
+import { SANDBOX_AUGMENTS, normalizeAugments } from '../../sandbox/augments';
 import { abilityOptions } from '../../content/classes';
 import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';
@@ -474,6 +475,8 @@ export class SandboxScreen {
       }
       card.append(abil);
     }
+    const aug = augmentRows(s, put);
+    if (aug) card.append(aug);
     const st = soldierStats(s.classId, s.rank);
     card.append(el('div', 'sbx-stats', `조준 ${st.aim} · HP ${st.maxHp} · 기동 ${st.mobility} · 의지 ${st.will} · 방어 ${st.defense}`));
     return card;
@@ -814,4 +817,49 @@ export function pilotEffectText(s: PilotSkills): string {
     `받는 피해 −${pct(e.composureReduction * s.composure)}`,
     `회피 무적 +${Math.round(e.composureInvuln * s.composure * 100) / 100}초`,
   ].join(' · ');
+}
+
+/**
+ * 대원 칸의 강화 줄 (감응·기갑 등, src/sandbox/augments.ts 에 등록된 것). 줄마다 단계 버튼(없음·1단계…)과,
+ * 켠 단계까지 단계마다 능력(고정이면 표시만, 2택이면 하나 고르기). 등록된 것이 없거나 이 병과가 못 쓰면 그리지 않는다.
+ */
+function augmentRows(s: SandboxSoldierConfig, put: (s: SandboxSoldierConfig) => void): HTMLElement | null {
+  const defs = SANDBOX_AUGMENTS.filter((d) => !d.allowed || d.allowed(s.classId, s.rank));
+  if (defs.length === 0) return null;
+  const box = el('div', 'sbx-augments');
+  for (const def of defs) {
+    const cur = s.augments?.[def.key] ?? { tier: 0, picks: [] };
+    const set = (tier: number, picks: string[]): void => {
+      const next = { ...(s.augments ?? {}), [def.key]: { tier, picks } };
+      const augments = normalizeAugments(next, s.classId, s.rank, def.key);
+      const rest = { ...s };
+      delete rest.augments;
+      put(augments ? { ...rest, augments } : rest);
+    };
+    const row = el('div', 'sbx-aug-row', undefined, { 'data-augment': def.key });
+    row.append(el('span', 'sbx-ab-rank sbx-aug-label', def.label));
+    const tiers = el('div', 'sbx-aug-tiers');
+    ['없음', ...def.tierNames].forEach((name, t) => {
+      const on = cur.tier === t;
+      tiers.append(button(name, () => !on && set(t, cur.picks), `sbx-ab${on ? ' on' : ''}`, { 'data-augment-tier': String(t), 'aria-pressed': String(on) }));
+    });
+    row.append(tiers);
+    box.append(row);
+    for (let k = 1; k <= cur.tier; k++) {
+      const opts = def.options(k);
+      if (opts.length === 0) continue;
+      const sub = el('div', 'sbx-ab-row sbx-aug-picks', undefined, { 'data-augment-level': String(k) });
+      sub.append(el('span', 'sbx-ab-rank', def.tierNames[k - 1] ?? `${k}단계`));
+      for (const a of opts) {
+        const fixed = opts.length === 1;
+        const on = fixed || cur.picks.includes(a.id);
+        sub.append(button(a.name, () => {
+          if (fixed || on) return;
+          set(cur.tier, [...cur.picks.filter((p) => !opts.some((o) => o.id === p)), a.id]);
+        }, `sbx-ab${on ? ' on' : ''}${fixed ? ' fixed' : ''}`, { 'data-augment-pick': a.id, 'aria-pressed': String(on), ...(a.description ? { title: a.description } : {}) }));
+      }
+      box.append(sub);
+    }
+  }
+  return box;
 }

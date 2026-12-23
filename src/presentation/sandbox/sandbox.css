@@ -1001,3 +1001,35 @@
   border-color: var(--sbx-line);
   cursor: not-allowed;
 }
+
+/* 강화 줄 (감응·기갑 등, sandbox/augments.ts): 능력 줄과 같은 모양, 위에 얇은 구분선 */
+.sbx-augments {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--sbx-line);
+}
+
+.sbx-aug-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sbx-aug-label {
+  color: var(--sbx);
+  font-weight: 700;
+}
+
+.sbx-aug-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sbx-aug-picks {
+  padding-left: 12px;
+}

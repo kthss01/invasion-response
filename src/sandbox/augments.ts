@@ -1,0 +1,86 @@
+// 테스트 모드 대원의 "강화" 줄 등록 틀 (감응병·기갑병 등 강화 병사 세션이 함께 쓴다).
+// 강화 하나 = 단계(0 없음 ~ N) + 단계마다 고른 능력. 세션은 아래 SANDBOX_AUGMENTS 에 정의를 하나 더하고,
+// 런으로 옮기는 일(src/sandbox/launch.ts 의 toDeployedSoldier 에서 s.augments?.<key> 읽기)만 따로 넣는다.
+// 화면(대원 칸의 줄)과 정규화(깨진 값·없는 능력 정리)는 이 틀이 맡는다. DOM·저장소를 쓰지 않는 순수 모듈이다.
+// 기본값(강화 없음)이면 설정에 augments 가 생기지 않아 예전 저장·결과가 그대로다.
+import type { ClassId, RankIndex } from '../squad/contract';
+
+/** 대원 한 명의 강화 하나: 단계와 단계마다 고른 능력 ID */
+export interface SandboxAugmentPick {
+  /** 0 = 없음, 1~tierNames.length */
+  tier: number;
+  /** 고를 수 있는(선택지 2개 이상) 단계마다 하나, 낮은 단계부터 */
+  picks: string[];
+}
+
+export interface SandboxAugmentOption {
+  id: string;
+  name: string;
+  /** 버튼 툴팁 */
+  description?: string;
+}
+
+export interface SandboxAugmentDef {
+  /** 설정 키 (augments.<key>). 영문 소문자, 예: 'psi', 'mech' */
+  key: string;
+  /** 줄 이름, 예: '감응', '기갑병' */
+  label: string;
+  /** 단계 이름 (1단계부터). 길이가 최고 단계다 */
+  tierNames: readonly string[];
+  /** 그 단계에서 얻는 능력. 1개면 고정, 2개 이상이면 하나를 고른다. 0개면 그 단계는 능력 줄이 없다 */
+  options(tier: number): readonly SandboxAugmentOption[];
+  /** 이 병과·계급이 쓸 수 있는가. 없으면 모두. 못 쓰면 줄을 그리지 않고 설정에서도 지운다 */
+  allowed?(classId: ClassId, rank: RankIndex): boolean;
+  /** 같은 묶음의 강화는 한 대원에 하나만 (예: 'body'). 새로 켠 쪽이 남는다. 없으면 겹쳐도 된다 */
+  group?: string;
+}
+
+/**
+ * 등록된 강화. 세션마다 정의를 하나씩 더한다 (콘텐츠 데이터에서 이름·능력을 읽는 것을 권한다).
+ * 순서가 대원 칸의 줄 순서다.
+ */
+export const SANDBOX_AUGMENTS: SandboxAugmentDef[] = [];
+
+export function findAugment(key: string): SandboxAugmentDef | undefined {
+  return SANDBOX_AUGMENTS.find((d) => d.key === key);
+}
+
+/** 한 강화의 값 정리: 단계를 범위 안으로, 고른 능력은 그 단계 이하 각 단계의 선택지 중 하나만 (없으면 첫 선택지) */
+export function normalizeAugmentPick(def: SandboxAugmentDef, x: unknown): SandboxAugmentPick {
+  const o = typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : {};
+  const raw = typeof o.tier === 'number' && Number.isFinite(o.tier) ? Math.round(o.tier) : 0;
+  const tier = Math.min(def.tierNames.length, Math.max(0, raw));
+  const wanted = Array.isArray(o.picks) ? o.picks.filter((v): v is string => typeof v === 'string') : [];
+  const picks: string[] = [];
+  for (let k = 1; k <= tier; k++) {
+    const opts = def.options(k);
+    if (opts.length < 2) continue;
+    picks.push((opts.find((a) => wanted.includes(a.id)) ?? opts[0]).id);
+  }
+  return { tier, picks };
+}
+
+/**
+ * 대원의 강화 전체 정리. 등록되지 않은 키·못 쓰는 병과·단계 0 은 지운다.
+ * 같은 group 이 둘 이상 켜져 있으면 prefer(방금 켠 것), 없으면 등록 순서의 마지막 것만 남긴다.
+ * 남는 것이 없으면 undefined (설정에 키를 만들지 않는다)
+ */
+export function normalizeAugments(x: unknown, classId: ClassId, rank: RankIndex, prefer?: string): Record<string, SandboxAugmentPick> | undefined {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined;
+  const src = x as Record<string, unknown>;
+  const out: Record<string, SandboxAugmentPick> = {};
+  const groupOwner = new Map<string, string>();
+  for (const def of SANDBOX_AUGMENTS) {
+    if (!(def.key in src) || (def.allowed && !def.allowed(classId, rank))) continue;
+    const v = normalizeAugmentPick(def, src[def.key]);
+    if (v.tier === 0) continue;
+    if (def.group) {
+      const owner = groupOwner.get(def.group);
+      if (owner && owner === prefer) continue;
+      if (owner) delete out[owner];
+      groupOwner.set(def.group, def.key);
+    }
+    out[def.key] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}

@@ -13,6 +13,7 @@ import { SANDBOX_DEFENDS, type SandboxDefendId } from './bases';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
 import { INTERIORS, type InteriorId } from '../content/interiors';
+import { normalizeAugments, type SandboxAugmentPick } from './augments';
 import { defaultAirScene, defaultScene, normalizeAirScene, normalizeScene, type SandboxAirScene, type SandboxScene } from './scenes';
 import {
   CLASS_DEFAULT_GUN,
@@ -57,6 +58,8 @@ export interface SandboxSoldierConfig {
   armor: string;
   /** 소형 장비 ID (최대 SANDBOX_ITEM_SLOTS) */
   items: string[];
+  /** 강화(감응·기갑 등, augments.ts 에 등록된 것). 없으면 키 자체가 없다 */
+  augments?: Record<string, SandboxAugmentPick>;
 }
 
 /**
@@ -387,7 +390,8 @@ export function normalizeSoldier(x: unknown): SandboxSoldierConfig {
   const items = strList(o.items)
     .filter((id) => allowed.includes(id))
     .slice(0, SANDBOX_ITEM_SLOTS);
-  return { classId, rank, picks, gun, fireMode, targetPriority, tier, armor, items };
+  const augments = normalizeAugments(o.augments, classId, rank);
+  return augments ? { classId, rank, picks, gun, fireMode, targetPriority, tier, armor, items, augments } : { classId, rank, picks, gun, fireMode, targetPriority, tier, armor, items };
 }
 
 export function normalizeGround(x: unknown): SandboxGroundConfig {
