@@ -56,6 +56,8 @@ function setText(node: HTMLElement, text: string): void {
 export class Ui {
   private screens: Record<Exclude<ScreenId, null>, HTMLDivElement>;
   private hud: HTMLDivElement;
+  /** 미니맵이 들어갈 자리 */
+  readonly mapSlot: HTMLDivElement;
   /** 상단 분대 초상화 HUD (결정 29, hud/squadBar.ts). HUD 와 함께 보이고 숨는다 */
   private squadBar: SquadBar;
   private hpFill: HTMLDivElement;
@@ -127,7 +129,10 @@ export class Ui {
     this.killsText = el('div');
     this.loadoutText = el('div', 'loadout');
     side.append(this.killsText, this.loadoutText);
-    top.append(bars, timer, side);
+    // 미니맵은 처치 수 상자 아래에 매달린다 (minimap/, 결정 66)
+    this.mapSlot = el('div', 'hud-map-slot');
+    this.mapSlot.append(side);
+    top.append(bars, timer, this.mapSlot);
     this.banner = el('div', 'banner hidden');
     this.bossBar = el('div', 'boss-bar hidden');
     const bossBarInner = el('div', 'bar');

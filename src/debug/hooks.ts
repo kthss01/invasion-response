@@ -101,6 +101,13 @@ export function installDebugHooks(app: App): void {
       const s = app.state;
       return { bubbles: s ? app.tactical.shouts.active(s.time).length : 0, aiming: app.tactical.aiming };
     },
+    /** 미니맵과 목표 화살표에 지금 나오는 것 (결정 66 검증용). 화살표 좌표는 CSS 픽셀 */
+    guideInfo() {
+      return {
+        minimap: app.minimap.info(),
+        arrows: app.compass.placed.map((g) => ({ kind: g.marker.kind, size: g.size, count: g.count, x: g.x, y: g.y, angle: g.angle, distance: g.distance })),
+      };
+    },
     /** 오고 있는 수송기를 다음 틱에 착륙시킨다 (검증용, 12.1). 수송기가 없거나 이미 내렸으면 false */
     hurryDropship(): boolean {
       const s = app.state;

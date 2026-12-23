@@ -1,0 +1,187 @@
+// 전장 표식 (결정 66): 미니맵과 화면 가장자리 화살표가 함께 쓰는 "어디에 무엇이 있나" 목록.
+// 상태를 읽기만 하는 순수 함수다. 그리는 쪽(minimap/, compass.ts)은 작전 종류를 몰라도 되고,
+// 새 목표가 생기면 objectiveMarkers 에만 더하면 미니맵과 화살표에 함께 나온다.
+import { assertNever } from '../../content/chapters';
+import { CIVILIAN_NAME, ELITE_NAME } from '../../content/campaignText';
+import { LOOT_COLORS, OBJECTIVE_COLORS, lootKindOf } from '../../content/visuals';
+import { coreExposed } from '../../simulation/defuse';
+import { escortGoal } from '../../simulation/escort';
+import type { RunState } from '../../simulation/state';
+import { bossName } from '../objectiveText';
+
+export type MarkerKind =
+  | 'debris'
+  | 'capture'
+  | 'civilian'
+  | 'structure'
+  | 'node'
+  | 'core'
+  | 'vehicle'
+  | 'block'
+  | 'goal'
+  | 'evac'
+  | 'boss'
+  | 'commander'
+  | 'downed'
+  | 'loot';
+
+/**
+ * 화살표에서의 역할. target = 지금 갈 곳 후보(가장 가까운 것이 큰 화살표), side = 작은 화살표,
+ * none = 미니맵에만 나온다
+ */
+export type GuideRole = 'target' | 'side' | 'none';
+
+export interface MapMarker {
+  kind: MarkerKind;
+  x: number;
+  y: number;
+  label: string;
+  guide: GuideRole;
+  /** 아직 쓸 수 없는 곳 (닫힌 후송 지점, 보호막에 덮인 본체) */
+  dim?: boolean;
+  /** 서둘러야 하는 것 (쓰러진 대원, 멈춘 차량): 깜빡인다 */
+  urgent?: boolean;
+  /** 종류 색 대신 쓸 색 (전리품) */
+  color?: string;
+}
+
+/** 종류별 색. 뜻은 docs/design/08-ui-design-system.md 1절. 색만으로 나누지 않고 그림(markerIcons.ts)도 다르다 */
+export const MARKER_COLORS: Record<MarkerKind, string> = {
+  debris: OBJECTIVE_COLORS.goal,
+  capture: OBJECTIVE_COLORS.goal,
+  civilian: '#f2f2e6',
+  structure: '#ff8c3c',
+  node: OBJECTIVE_COLORS.goal,
+  core: '#c98bff',
+  vehicle: '#5aa8ff',
+  block: '#c9b27a',
+  goal: OBJECTIVE_COLORS.extract,
+  evac: OBJECTIVE_COLORS.extract,
+  boss: '#ff3d6e',
+  commander: '#ff6668',
+  downed: '#ff6668',
+  loot: LOOT_COLORS.sample,
+};
+
+/** 미니맵 범례 이름 */
+export const MARKER_NAMES: Record<MarkerKind, string> = {
+  debris: '잔해',
+  capture: '포획 대상',
+  civilian: CIVILIAN_NAME,
+  structure: '구조물',
+  node: '전원 장치',
+  core: '본체',
+  vehicle: '호송 차량',
+  block: '막힌 길',
+  goal: '도착 지점',
+  evac: '후송 지점',
+  boss: '보스',
+  commander: '지휘 개체',
+  downed: '쓰러진 대원',
+  loot: '전리품',
+};
+
+/** 작전 목표·후송 지점·보스·쓰러진 대원. 매 프레임 불러도 될 만큼 가볍다 (적 목록을 훑지 않는다) */
+export function objectiveMarkers(state: RunState): MapMarker[] {
+  const out: MapMarker[] = [];
+  const o = state.objective;
+  const ex = state.extraction;
+  // 후송 지점이 열리면 갈 곳은 후송 지점 하나다. 남은 목표는 미니맵에만 둔다
+  const target: GuideRole = ex ? 'none' : 'target';
+  let bossRole: GuideRole = 'side';
+  switch (o.kind) {
+    case 'survive':
+      bossRole = target === 'target' ? 'target' : 'side';
+      break;
+    case 'recover':
+      for (const d of o.debris) if (!d.collected) out.push({ kind: 'debris', x: d.x, y: d.y, label: '잔해', guide: target });
+      if (!ex) {
+        const done = o.collected >= o.debris.length;
+        out.push({ kind: 'evac', x: o.extraction.x, y: o.extraction.y, label: '후송', guide: done ? 'target' : 'none', dim: !done });
+      }
+      break;
+    case 'capture':
+      if (o.target?.alive && !o.captured) out.push({ kind: 'capture', x: o.target.x, y: o.target.y, label: ELITE_NAME, guide: target });
+      break;
+    case 'rescue': {
+      // 필요한 인원을 다 데려왔는데 보스가 남았으면 보스가 갈 곳이다 (챕터 4)
+      const bossFirst = !o.def.evac && o.following >= o.def.required && state.boss?.alive === true;
+      if (bossFirst && !ex) bossRole = 'target';
+      const role: GuideRole = ex ? (o.def.evac ? 'side' : 'none') : bossFirst ? 'side' : 'target';
+      for (const c of o.civilians) if (c.state === 'waiting') out.push({ kind: 'civilian', x: c.x, y: c.y, label: CIVILIAN_NAME, guide: role });
+      break;
+    }
+    case 'destroy':
+      // 구조물은 첫 틱에 선다. 그 전에는 자리만 정해져 있다
+      if (o.structures.length === 0) for (const s of o.sites) out.push({ kind: 'structure', x: s.x, y: s.y, label: '구조물', guide: target });
+      for (const e of o.structures) if (e.alive) out.push({ kind: 'structure', x: e.x, y: e.y, label: '구조물', guide: target });
+      break;
+    case 'defuse': {
+      if (o.failed || o.core.done) break;
+      const exposed = coreExposed(o);
+      if (!exposed) for (const n of o.nodes) if (!n.done) out.push({ kind: 'node', x: n.x, y: n.y, label: '전원 장치', guide: target });
+      out.push({ kind: 'core', x: o.core.x, y: o.core.y, label: '본체', guide: exposed ? target : 'none', dim: !exposed });
+      break;
+    }
+    case 'escort': {
+      if (o.failed || o.arrived) break;
+      const v = o.vehicle;
+      out.push({ kind: 'vehicle', x: v.x, y: v.y, label: v.halt ? '차량 멈춤' : '차량', guide: target, urgent: v.halt !== null });
+      let next = true;
+      for (const b of o.blocks) {
+        if (b.done) continue;
+        out.push({ kind: 'block', x: b.x, y: b.y, label: '막힌 길', guide: next && !ex ? 'side' : 'none' });
+        next = false;
+      }
+      const g = escortGoal(o);
+      out.push({ kind: 'goal', x: g.x, y: g.y, label: '도착 지점', guide: 'none' });
+      break;
+    }
+    default:
+      assertNever(o);
+  }
+  if (ex) out.push({ kind: 'evac', x: ex.x, y: ex.y, label: ex.cause === 'abort' ? '철수' : '후송', guide: 'target' });
+  const boss = state.boss;
+  if (boss?.alive) out.push({ kind: 'boss', x: boss.x, y: boss.y, label: bossName(state), guide: bossRole });
+  for (const s of state.squad) if (s.state === 'downed') out.push({ kind: 'downed', x: s.x, y: s.y, label: s.nickname ?? s.name, guide: 'side', urgent: !s.stabilized });
+  return out;
+}
+
+/**
+ * 미니맵에만 나오는 것: 지휘 개체와 바닥의 전리품. 적 목록을 훑으므로 미니맵 주기로만 부른다.
+ * 야간 작전에서는 시야 안의 것만 준다 (어둠 속을 미니맵으로 들여다보지 못하게)
+ */
+export function fieldMarkers(state: RunState): MapMarker[] {
+  const out: MapMarker[] = [];
+  const p = state.player;
+  const v = state.chapter.visibility;
+  const seen = (x: number, y: number): boolean => v === undefined || (x - p.x) ** 2 + (y - p.y) ** 2 <= v * v;
+  for (const d of state.loot.drops) {
+    const kind = d.alive && seen(d.x, d.y) ? lootKindOf(d.key) : null;
+    if (kind) out.push({ kind: 'loot', x: d.x, y: d.y, label: MARKER_NAMES.loot, guide: 'none', color: LOOT_COLORS[kind] });
+  }
+  for (const e of state.enemies) {
+    if (e.alive && e.commander && seen(e.x, e.y)) out.push({ kind: 'commander', x: e.x, y: e.y, label: MARKER_NAMES.commander, guide: 'none' });
+  }
+  return out;
+}
+
+/** 지금 갈 곳: target 가운데 분대 중심에서 가장 가까운 것 */
+export function nearestTarget(markers: readonly MapMarker[], x: number, y: number): MapMarker | null {
+  let best: MapMarker | null = null;
+  let bd = Infinity;
+  for (const m of markers) {
+    if (m.guide !== 'target') continue;
+    const d = (m.x - x) ** 2 + (m.y - y) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = m;
+    }
+  }
+  return best;
+}
+
+/** 월드 단위 → 화면에 적는 미터 [잠정]: 10 단위 = 1m, 5m 단위로 반올림해 숫자가 떨리지 않게 한다 */
+export function metersText(worldDist: number): string {
+  return `${Math.max(5, Math.round(worldDist / 50) * 5)}m`;
+}

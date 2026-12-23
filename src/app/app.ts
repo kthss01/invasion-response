@@ -13,6 +13,8 @@ import { CampaignUi } from '../presentation/campaignUi';
 import { Renderer } from '../presentation/renderer';
 import { placeForMission } from '../terrain/places';
 import { Ui } from '../presentation/ui';
+import { Compass } from '../presentation/guide/compass';
+import { Minimap } from '../presentation/minimap/minimap';
 import { chooseUpgrade } from '../simulation/progression';
 import { setMoveInput, step } from '../simulation/simulation';
 import { createRunState, type RunState } from '../simulation/state';
@@ -87,6 +89,9 @@ export class App {
   private ui: Ui;
   /** 화면 아래 아이템 바·투척 조준·탈출 요청·수송기 연출·장전 외침 (분대 설계 12.1·12.2·12.4) */
   readonly tactical: TacticalControls;
+  /** 목표 방향 화살표와 미니맵 (결정 66, 표시 전용) */
+  readonly compass = new Compass();
+  readonly minimap: Minimap;
   private input: Input;
   private accumulator = 0;
   /** 첫 조우 감속이 남은 실제 시간(초) */
@@ -112,6 +117,8 @@ export class App {
       onCampaign: () => this.toChapters(),
       onAbort: () => this.requestAbort(),
     });
+    this.minimap = new Minimap(this.ui.mapSlot);
+    this.renderer.addScreenLayer(this.compass.layer);
     this.campaign = new CampaignUi(uiRoot, {
       onPick: (c) => this.toBriefing(c),
       onLaunch: () => this.launchChapter(),
@@ -252,6 +259,8 @@ export class App {
     this.ui.setHudVisible(true);
     this.campaign.setHudVisible(true);
     this.tactical.reset(state);
+    this.compass.reset();
+    this.minimap.reset();
     this.ui.updateHud(this.state);
     this.campaign.updateHud(this.state);
   }
@@ -477,6 +486,7 @@ export class App {
         }
         // 아이템 바 단축키(1~6, Shift+1~6), 탈출 요청(X), 조준 취소(Esc) — 조준 중 Esc 는 일시정지보다 먼저
         if (this.tactical.handleKey(code, e?.shiftKey ?? false)) return true;
+        if (this.minimap.handleKey(code)) return true; // V: 미니맵 작게 → 크게 → 숨김
         if (isPauseKey) {
           this.pause();
           return true;
@@ -572,6 +582,7 @@ export class App {
     }
     this.ui.updateBanner(real);
     this.tactical.update(state, real);
+    this.minimap.update(state, real);
     this.ui.updateHud(state);
     this.campaign.updateHud(state);
     this.syncPhase(state);

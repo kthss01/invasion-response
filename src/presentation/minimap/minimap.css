@@ -1,0 +1,86 @@
+/* 미니맵 (결정 66). 처치 수 상자(.side) 바로 아래에 매달린다. 자리를 차지하지 않으므로 상단 줄의 배치는 그대로다.
+   클릭은 통과시킨다: 수류탄을 지도 뒤의 전장으로 던질 수 있어야 한다. */
+.hud-map-slot {
+  position: relative;
+}
+
+.minimap {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.minimap > canvas {
+  display: block;
+  border: 1px solid var(--edge-2);
+  border-right: 2px solid var(--c-ally);
+}
+
+.minimap[data-mode='hidden'] > canvas,
+.minimap:not([data-mode='large']) > .minimap-legend {
+  display: none;
+}
+
+.minimap-foot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px 2px;
+  font-size: var(--fs-label);
+  line-height: 16px;
+  color: var(--ink-2);
+  background: rgba(8, 13, 19, 0.8);
+}
+
+.minimap-foot kbd {
+  padding: 0 5px;
+  font: 700 11px/14px var(--mono);
+  color: #0b0f12;
+  background: var(--c-action);
+  border: 0;
+  border-radius: 2px;
+}
+
+.minimap-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 1px 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  font-size: var(--fs-label);
+  color: var(--ink-1);
+  background: rgba(8, 13, 19, 0.8);
+}
+
+.minimap-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.minimap-legend canvas {
+  width: 16px;
+  height: 16px;
+}
+
+.minimap-legend .crowd {
+  width: 10px;
+  height: 10px;
+  margin: 3px;
+  background: rgba(255, 102, 104, 0.6);
+}
+
+/* 테스트 모드의 도구 막대가 오른쪽 위를 쓰므로 왼쪽 전리품 줄 아래로 옮긴다 */
+body:has(.sbx-toolbar) .minimap {
+  position: fixed;
+  top: 166px;
+  left: 12px;
+  right: auto;
+  align-items: flex-start;
+}

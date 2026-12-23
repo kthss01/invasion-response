@@ -145,22 +145,3 @@ export function drawFieldObjectiveUnder(ctx: CanvasRenderingContext2D, state: Ru
   }
   drawCore(ctx, o, ticksPerSecond(state.balance), time);
 }
-
-/** 화면 밖 화살표 대상: 확산 저지는 가장 가까운 전원 장치나 본체, 호송은 차량 */
-export function fieldObjectivePointer(state: RunState): { x: number; y: number; text: string } | null {
-  const o = state.objective;
-  if (o.kind === 'escort' && !o.arrived && !o.failed) return { x: o.vehicle.x, y: o.vehicle.y, text: '차량' };
-  if (o.kind !== 'defuse' || o.failed || o.core.done) return null;
-  if (coreExposed(o)) return { x: o.core.x, y: o.core.y, text: '본체' };
-  const p = state.player;
-  let best: HoldPoint | null = null;
-  let bd = Infinity;
-  for (const n of o.nodes) {
-    const d = (n.x - p.x) ** 2 + (n.y - p.y) ** 2;
-    if (!n.done && d < bd) {
-      bd = d;
-      best = n;
-    }
-  }
-  return best ? { x: best.x, y: best.y, text: '전원 장치' } : null;
-}

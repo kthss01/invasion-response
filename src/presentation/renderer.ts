@@ -93,6 +93,18 @@ function snap(v: number): number {
 /** 월드 좌표(카메라 변환 적용됨)로 그리는 표시 층. at = 시뮬레이션 시간(초) */
 export type WorldLayer = (ctx: CanvasRenderingContext2D, state: RunState, at: number) => void;
 
+/** 화면 층의 좌표계 (CSS 픽셀). (cx, cy) = 분대 중심의 자리, scale = 월드 단위당 픽셀, halfW·halfH = 전장이 보이는 절반 크기 */
+export interface ScreenView {
+  cx: number;
+  cy: number;
+  halfW: number;
+  halfH: number;
+  scale: number;
+}
+
+/** 화면 좌표로 그리는 표시 층: 야간 어둠·비네트보다 위에 그린다 (목표 화살표, guide/compass.ts) */
+export type ScreenLayer = (ctx: CanvasRenderingContext2D, state: RunState, view: ScreenView) => void;
+
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private rings: Ring[] = [];
@@ -124,6 +136,8 @@ export class Renderer {
   private lootDrops: readonly LootDropView[] | null = null;
   /** 다른 표시 모듈이 월드 좌표로 그리는 층 (수송기·투척 조준·장전 외침, presentation/tactical) */
   private worldLayers: { under: WorldLayer[]; over: WorldLayer[] } = { under: [], over: [] };
+
+  private screenLayers: ScreenLayer[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -210,6 +224,11 @@ export class Renderer {
   /** 월드 좌표 층 등록: under = 작전 목표 바닥 표시 위, over = 모든 월드 표시 위 */
   addWorldLayer(where: 'under' | 'over', layer: WorldLayer): void {
     this.worldLayers[where].push(layer);
+  }
+
+  /** 화면 좌표 층 등록 */
+  addScreenLayer(layer: ScreenLayer): void {
+    this.screenLayers.push(layer);
   }
 
   /** 화면(클라이언트) 좌표 → 월드 좌표 (카메라 = 분대 중심, 흔들림 제외). 마우스 조준용 */
@@ -359,7 +378,7 @@ export class Renderer {
       this.drawProjectiles(state);
       this.fx.drawMid(ctx, state); // 이펙트는 적 탄·조준 예고보다 아래
       drawRivalAims(ctx, state);
-      drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트·목표 화살표 (objectiveView.ts)
+      drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트 (objectiveView.ts)
       this.drawOrbit(state, at);
       if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
@@ -374,7 +393,14 @@ export class Renderer {
 
     this.drawVignette(ox, oy, vw, vh);
     if (state) {
-      this.drawBossPointer(state, ox, oy, vw, vh);
+      if (this.screenLayers.length > 0) {
+        const k = cw / Math.max(1, window.innerWidth); // CSS 픽셀 → 캔버스 픽셀
+        const view: ScreenView = { cx: cw / 2 / k, cy: ch / 2 / k, halfW: vw / 2 / k, halfH: vh / 2 / k, scale: this.scale / k };
+        ctx.save();
+        ctx.scale(k, k);
+        for (const layer of this.screenLayers) layer(ctx, state, view);
+        ctx.restore();
+      }
       if (this.hurtFlash > 0) drawHurtEdge(ctx, ox, oy, vw, vh, this.hurtFlash);
     }
   }
@@ -808,32 +834,5 @@ export class Renderer {
       ctx.fillText('LEVEL UP', p.x, ly);
       ctx.globalAlpha = 1;
     }
-  }
-
-  /** 화면 밖 보스 방향 표시 */
-  private drawBossPointer(state: RunState, ox: number, oy: number, vw: number, vh: number): void {
-    const boss = state.boss;
-    if (!boss || !boss.alive) return;
-    const dx = boss.x - state.player.x;
-    const dy = boss.y - state.player.y;
-    if (Math.abs(dx) < this.viewW / 2 && Math.abs(dy) < this.viewH / 2) return;
-    const ctx = this.ctx;
-    const a = Math.atan2(dy, dx);
-    const cx = ox + vw / 2;
-    const cy = oy + vh / 2;
-    const k = Math.min((vw / 2 - 30) / Math.abs(Math.cos(a) || 1e-6), (vh / 2 - 30) / Math.abs(Math.sin(a) || 1e-6));
-    const x = cx + Math.cos(a) * k;
-    const y = cy + Math.sin(a) * k;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(a);
-    ctx.fillStyle = COLORS.boss;
-    ctx.beginPath();
-    ctx.moveTo(18, 0);
-    ctx.lineTo(-10, -12);
-    ctx.lineTo(-10, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
   }
 }

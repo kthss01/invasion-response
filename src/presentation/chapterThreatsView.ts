@@ -168,27 +168,3 @@ export function drawChapterOver(ctx: CanvasRenderingContext2D, state: RunState, 
     ctx.stroke();
   }
 }
-
-/** 화면 밖 목표 화살표 대상: 구조는 가장 가까운 기다리는 시민, 파괴는 가장 가까운 구조물 */
-export function chapterPointer(state: RunState): { x: number; y: number; text: string } | null {
-  const o = state.objective;
-  const p = state.player;
-  let best: { x: number; y: number } | null = null;
-  let bd = Infinity;
-  const consider = (x: number, y: number) => {
-    const d = (x - p.x) ** 2 + (y - p.y) ** 2;
-    if (d < bd) {
-      bd = d;
-      best = { x, y };
-    }
-  };
-  if (o.kind === 'rescue') {
-    for (const c of o.civilians) if (c.state === 'waiting') consider(c.x, c.y);
-    return best ? { ...(best as { x: number; y: number }), text: CIVILIAN_NAME } : null;
-  }
-  if (o.kind === 'destroy') {
-    for (const e of o.structures) if (e.alive) consider(e.x, e.y);
-    return best ? { ...(best as { x: number; y: number }), text: '구조물' } : null;
-  }
-  return null;
-}

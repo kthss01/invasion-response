@@ -1,6 +1,7 @@
 // 작전 목표·원거리 개체 표시 (Canvas 2D). renderer.ts 가 카메라 변환이 걸린 상태에서 두 번 호출한다.
 //  - drawObjectiveUnder: 바닥 표시물(후송 지점, 잔해, 확보 반경). 적보다 먼저 그린다.
-//  - drawObjectiveOver: 적 탄, 원거리 조준 예고, 엘리트 보호막·게이지, 화면 밖 목표 화살표. 적·탄 다음에 그린다.
+//  - drawObjectiveOver: 적 탄, 원거리 조준 예고, 엘리트 보호막·게이지. 적·탄 다음에 그린다.
+// 화면 밖 목표를 가리키는 화살표는 guide/compass.ts 가 화면 층에 그린다 (결정 66).
 // 상태를 읽기만 하며, 애니메이션은 시뮬레이션 시간(time)을 쓴다.
 // 표시물(적 탄·잔해·후송 표지·바닥 판·제압 고리)은 테마의 픽셀 스프라이트(drawExtraSprite)를 먼저 쓰고,
 // 스프라이트를 끄거나 생성에 실패하면(false) 아래 벡터 그림으로 대신한다.
@@ -11,8 +12,8 @@ import type { Enemy, RunState } from '../simulation/state';
 import { capturePriorityTarget } from '../simulation/weapons';
 import { drawRivalShot } from './rivalView';
 import { drawEnemyShotSprite, drawExtraSprite } from './sprites';
-import { drawFieldObjectiveUnder, fieldObjectivePointer } from './fieldObjectiveView';
-import { chapterPointer, drawChapterOver, drawChapterUnder } from './chapterThreatsView';
+import { drawFieldObjectiveUnder } from './fieldObjectiveView';
+import { drawChapterOver, drawChapterUnder } from './chapterThreatsView';
 
 const ACID = OBJECTIVE_COLORS.acid;
 const ACID_CORE = OBJECTIVE_COLORS.acidCore;
@@ -251,70 +252,12 @@ function drawElite(ctx: CanvasRenderingContext2D, state: RunState, t: Enemy, tim
   label(ctx, o.captured ? '확보 완료' : `무력화 — 확보 ${Math.floor(k * 100)}%`, t.x, top - 26, GOAL);
 }
 
-/** 화면 밖 목표를 가리키는 가장자리 화살표 (카메라가 플레이어 중심이라는 전제) */
-function drawPointer(ctx: CanvasRenderingContext2D, state: RunState, tx: number, ty: number, color: string, text: string): void {
-  const p = state.player;
-  const halfW = state.balance.world.viewWidth / 2 - 36;
-  const halfH = state.balance.world.viewHeight / 2 - 36;
-  const dx = tx - p.x;
-  const dy = ty - p.y;
-  if (Math.abs(dx) <= halfW && Math.abs(dy) <= halfH) return;
-  const s = Math.min(halfW / Math.max(1e-6, Math.abs(dx)), halfH / Math.max(1e-6, Math.abs(dy)));
-  const x = p.x + dx * s;
-  const y = p.y + dy * s;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.fillStyle = color;
-  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(16, 0);
-  ctx.lineTo(-8, -11);
-  ctx.lineTo(-3, 0);
-  ctx.lineTo(-8, 11);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.fill();
-  ctx.restore();
-  const back = 26;
-  const d = Math.hypot(dx, dy) || 1;
-  label(ctx, text, x - (dx / d) * back, y - (dy / d) * back, color, 12);
-}
-
 export function drawObjectiveOver(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   ctx.save();
   drawRangedMarks(ctx, state, time);
   drawEnemyShots(ctx, state, time);
   const o = state.objective;
-  const p = state.player;
   if (o.kind === 'capture' && o.target?.alive) drawElite(ctx, state, o.target, time);
   drawChapterOver(ctx, state, time); // 챕터 4~7: 연결선·시민·구조물 체력·흰빛 막
-  const ex = state.extraction;
-  const cp = ex ? null : (chapterPointer(state) ?? fieldObjectivePointer(state));
-  if (cp) drawPointer(ctx, state, cp.x, cp.y, GOAL, cp.text);
-  if (ex) {
-    // 후송 지점이 열리면 화살표는 후송 지점 하나만 가리킨다
-    drawPointer(ctx, state, ex.x, ex.y, EXTRACT, ex.cause === 'abort' ? '철수' : '후송');
-  } else if (o.kind === 'capture' && o.target?.alive) {
-    drawPointer(ctx, state, o.target.x, o.target.y, GOAL, ELITE_NAME);
-  } else if (o.kind === 'recover') {
-    if (o.collected >= o.debris.length) {
-      drawPointer(ctx, state, o.extraction.x, o.extraction.y, EXTRACT, '후송');
-    } else {
-      // 가장 가까운 미회수 잔해 하나만 가리킨다.
-      let best: { x: number; y: number } | null = null;
-      let bd = Infinity;
-      for (const d of o.debris) {
-        if (d.collected) continue;
-        const dd = (d.x - p.x) ** 2 + (d.y - p.y) ** 2;
-        if (dd < bd) {
-          bd = dd;
-          best = d;
-        }
-      }
-      if (best) drawPointer(ctx, state, best.x, best.y, GOAL, '잔해');
-    }
-  }
   ctx.restore();
 }

@@ -28,6 +28,7 @@ export const CHECKS = {
   'squad-hud': { file: 'e2e-squad-hud.mjs', build: 'e2e', group: 'combat' },
   tactical: { file: 'e2e-tactical.mjs', build: 'e2e', group: 'combat' },
   'fire-fx': { file: 'e2e-fire-fx.mjs', build: 'e2e', group: 'combat' },
+  minimap: { file: 'e2e-minimap.mjs', build: 'e2e', group: 'combat' },
   fx: { file: 'e2e-fx.mjs', build: 'e2e', group: 'core' },
   air: { file: 'e2e-air.mjs', build: 'e2e', group: 'air' },
   sandbox: { file: 'e2e-sandbox.mjs', build: 'e2e', group: 'air' },
