@@ -64,3 +64,19 @@ describe('테스트 모드 강화 줄 등록 틀', () => {
     expect(toDeployedSoldier(withAug, 0)).toEqual(toDeployedSoldier(plain, 0));
   });
 });
+
+describe('실제 등록된 강화 (감응·기갑·유전자)', () => {
+  it('세 종류가 모두 등록되어 있고, 유전자 다섯 부위는 한 칸으로 접는다', () => {
+    const keys = SANDBOX_AUGMENTS.map((d) => d.key);
+    expect(keys).toEqual(expect.arrayContaining(['psi', 'mech', 'geneBrain', 'geneEyes', 'geneHeart', 'geneSkin', 'geneLegs']));
+    const genes = SANDBOX_AUGMENTS.filter((d) => d.key.startsWith('gene'));
+    expect(genes).toHaveLength(5);
+    expect(new Set(genes.map((d) => d.fold))).toEqual(new Set(['유전자 강화']));
+  });
+
+  it('유전자는 기갑병과 함께 쓸 수 없다: 기갑이 켜지면 유전자를 지운다. 감응과는 함께 쓴다', () => {
+    const genes = { geneBrain: { tier: 1, picks: [] }, geneLegs: { tier: 2, picks: [] } };
+    expect(Object.keys(normalizeAugments({ ...genes, mech: { tier: 1, picks: [] } }, 'heavy', 3, 'mech') ?? {})).toEqual(['mech']);
+    expect(Object.keys(normalizeAugments({ ...genes, psi: { tier: 1, picks: [] } }, 'heavy', 3) ?? {}).sort()).toEqual(['geneBrain', 'geneLegs', 'psi']);
+  });
+});

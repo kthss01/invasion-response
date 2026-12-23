@@ -3,7 +3,7 @@
 // 결과는 캠페인에 반영되지 않는다. 원작 UI·문구는 쓰지 않는다.
 import './sandbox.css';
 import { findScenario } from '../../sandbox/scenarios';
-import { SANDBOX_AUGMENTS, normalizeAugments } from '../../sandbox/augments';
+import { findAugment, SANDBOX_AUGMENTS, normalizeAugments } from '../../sandbox/augments';
 import { abilityOptions } from '../../content/classes';
 import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';
@@ -59,7 +59,7 @@ import { sandboxPilot, soldierAbilities, soldierStats } from '../../sandbox/laun
 import { SANDBOX_PRESETS } from '../../sandbox/presets';
 import type { AirSummary, GroundSummary } from '../../sandbox/stats';
 import { button, el, numberInput, range, section, select, toggle } from './dom';
-import { savedSituations, scenarioCards, scenarioDetail, type ScenarioViewHost } from './scenarioView';
+import { ruleToggles, savedSituations, scenarioCards, scenarioDetail, type ScenarioViewHost } from './scenarioView';
 import { loadSituations, saveSituations, withSituation, type SavedSituation } from '../../sandbox/storage';
 import { compareRows } from '../../sandbox/stats';
 import { soundLabOpen, soundLabPanel, soundLabTab } from '../../audio/lab/soundLab';
@@ -501,6 +501,7 @@ export class SandboxScreen {
       select('맵 (실내전 시험)', g.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'interior', defend !== null),
       this.seedRow(g.seed, (v) => put({ seed: v }), 'seed'),
     );
+    body.append(...ruleToggles(g, put, ''));
     body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지 작전의 적 계통(자동)에 쓰인다. 비밀 작전은 인간 적을 끔으로 두어도 응답회가 나온다(외계 무리 40%). 시드가 같으면 같은 전개가 나온다.'));
     if (defend) {
       const text =
@@ -736,6 +737,8 @@ export class SandboxScreen {
       if (v.beacons) rows.push(['끈 신호기', v.beacons]);
     }
     for (const d of r.devices ?? []) rows.push([d.name, d.left > 0 ? `남은 내구 ${d.left}%` : '파괴됨']);
+    if (r.shift) rows.push(['분대 레벨 (뱀서 전환)', String(r.shift.level)], ['고른 전술', r.shift.tactics.length ? r.shift.tactics.map((t) => `${t.name} ${t.rank}단계`).join(', ') : '없음']);
+    if (r.bystanders) rows.push(['일반인', `대피 ${r.bystanders.escaped}명, 희생 ${r.bystanders.lost}명`]);
     stats.append(...rows.map(([k, v]) => statPair(k, v)));
     const table = el('table', 'sbx-table');
     const head = el('tr');
@@ -826,8 +829,26 @@ function augmentRows(s: SandboxSoldierConfig, put: (s: SandboxSoldierConfig) => 
   const defs = SANDBOX_AUGMENTS.filter((d) => !d.allowed || d.allowed(s.classId, s.rank));
   if (defs.length === 0) return null;
   const box = el('div', 'sbx-augments');
+  // fold 가 같은 줄은 접는 칸 하나에 모은다 (유전자 다섯 부위 등). 켠 것이 있으면 펼친다
+  const folds = new Map<string, { root: HTMLDetailsElement; body: HTMLElement; on: number; blocked: string | null }>();
   for (const def of defs) {
     const cur = s.augments?.[def.key] ?? { tier: 0, picks: [] };
+    const blocker = def.conflicts?.map((k) => (s.augments?.[k] ? findAugment(k) : undefined)).find((d) => d !== undefined);
+    let host: HTMLElement = box;
+    if (def.fold) {
+      let f = folds.get(def.fold);
+      if (!f) {
+        const root = el('details', 'sbx-aug-fold', undefined, { 'data-augment-fold': def.fold });
+        const body = el('div', 'sbx-aug-fold-body');
+        root.append(el('summary', undefined, def.fold), body);
+        box.append(root);
+        f = { root, body, on: 0, blocked: null };
+        folds.set(def.fold, f);
+      }
+      if (cur.tier > 0) f.on++;
+      if (blocker) f.blocked = blocker.label;
+      host = f.body;
+    }
     const set = (tier: number, picks: string[]): void => {
       const next = { ...(s.augments ?? {}), [def.key]: { tier, picks } };
       const augments = normalizeAugments(next, s.classId, s.rank, def.key);
@@ -836,14 +857,16 @@ function augmentRows(s: SandboxSoldierConfig, put: (s: SandboxSoldierConfig) => 
       put(augments ? { ...rest, augments } : rest);
     };
     const row = el('div', 'sbx-aug-row', undefined, { 'data-augment': def.key });
-    row.append(el('span', 'sbx-ab-rank sbx-aug-label', def.label));
+    row.append(el('span', 'sbx-ab-rank sbx-aug-label', def.fold && def.label.includes(' · ') ? def.label.split(' · ').slice(1).join(' · ') : def.label));
     const tiers = el('div', 'sbx-aug-tiers');
     ['없음', ...def.tierNames].forEach((name, t) => {
       const on = cur.tier === t;
-      tiers.append(button(name, () => !on && set(t, cur.picks), `sbx-ab${on ? ' on' : ''}`, { 'data-augment-tier': String(t), 'aria-pressed': String(on) }));
+      const b = button(name, () => !on && set(t, cur.picks), `sbx-ab${on ? ' on' : ''}`, { 'data-augment-tier': String(t), 'aria-pressed': String(on) });
+      b.disabled = blocker !== undefined && t > 0;
+      tiers.append(b);
     });
     row.append(tiers);
-    box.append(row);
+    host.append(row);
     for (let k = 1; k <= cur.tier; k++) {
       const opts = def.options(k);
       if (opts.length === 0) continue;
@@ -857,8 +880,13 @@ function augmentRows(s: SandboxSoldierConfig, put: (s: SandboxSoldierConfig) => 
           set(cur.tier, [...cur.picks.filter((p) => !opts.some((o) => o.id === p)), a.id]);
         }, `sbx-ab${on ? ' on' : ''}${fixed ? ' fixed' : ''}`, { 'data-augment-pick': a.id, 'aria-pressed': String(on), ...(a.description ? { title: a.description } : {}) }));
       }
-      box.append(sub);
+      host.append(sub);
     }
+  }
+  for (const [name, f] of folds) {
+    const summary = f.root.querySelector('summary')!;
+    summary.textContent = f.blocked ? `${name} · ${f.blocked}이면 쓸 수 없다` : f.on > 0 ? `${name} · ${f.on}개 켬` : `${name} · 없음`;
+    f.root.open = f.on > 0;
   }
   return box;
 }

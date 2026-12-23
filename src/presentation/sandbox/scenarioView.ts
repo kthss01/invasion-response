@@ -5,7 +5,7 @@ import { WEAPON_TIER_NAMES } from '../../content/content';
 import { TIER_ORDER } from '../../content/guns';
 import { AIR_WING } from '../../content/aircraft';
 import { ALIEN_STAGE_MAX, UFO_NAMES } from '../../content/ufos';
-import { defendIdOf, INTERIOR_NAMES, missionIds, normalizeSoldier, SANDBOX_INTERIORS, SANDBOX_PLACE_NAMES, SANDBOX_PLACES, SANDBOX_SQUAD_MAX, SANDBOX_THREAT_MAX, UFO_CLASSES, type SandboxConfig, type SandboxMissionId } from '../../sandbox/config';
+import { defendIdOf, INTERIOR_NAMES, missionIds, normalizeSoldier, shiftAvailable, SANDBOX_INTERIORS, SANDBOX_PLACE_NAMES, SANDBOX_PLACES, SANDBOX_SQUAD_MAX, SANDBOX_THREAT_MAX, UFO_CLASSES, type SandboxConfig, type SandboxMissionId } from '../../sandbox/config';
 import { findScenario, SANDBOX_SCENARIOS, SCENARIO_GROUP_NAMES, type SandboxScenario } from '../../sandbox/scenarios';
 import {
   SCENE_COUNT_MAX,
@@ -18,6 +18,7 @@ import {
   type SceneEnemy,
 } from '../../sandbox/scenes';
 import type { SavedSituation } from '../../sandbox/storage';
+import { BYSTANDER_PLACES } from '../../content/bystanders';
 import { button, el, range, section, select, toggle } from './dom';
 
 export interface ScenarioViewHost {
@@ -140,8 +141,33 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
   const add = button('+ 적 묶음 추가', () => putScene({ enemies: [...sc.enemies, { kind: 'chaser', count: 10, elite: false, dist: 'mid' }] }), 'sbx-mini wide', { 'data-action': 'q-enemy-add' });
   add.disabled = sc.enemies.length >= SCENE_GROUPS_MAX;
   foes.body.append(add, el('p', 'sbx-note', '런을 시작하는 순간 분대 둘레에 놓인다. 그 뒤로는 평소 생성 표대로 더 나온다 (보조 기능의 "적 생성 정지"로 멈출 수 있다).'));
-  box.append(op.root, mid.root, foes.root);
+  const rules = section('■ 시험 규칙', 'sbx-tweak sbx-rules');
+  rules.body.append(...ruleToggles(gr, put, 'q-'));
+  box.append(op.root, rules.root, mid.root, foes.root);
   return box;
+}
+
+/**
+ * 지상 시험 규칙 켜고 끄기: 뱀서 전환(결정 79)·체력 칸(설계 17)·전장의 일반인(결정 85). 서로 따로도 함께도 켠다.
+ * 카드 상세(prefix 'q-')와 지상 실험실(prefix '')이 같이 쓴다. 고른 작전에서 효과가 없으면 이유를 적는다.
+ */
+export function ruleToggles(g: SandboxConfig['ground'], put: (patch: Partial<SandboxConfig['ground']>) => void, prefix: string): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const shiftOk = shiftAvailable(g);
+  const shift = toggle('뱀서 전환 — 많은 적·분대 레벨·전술', g.survivorShift && shiftOk, (v) => put({ survivorShift: v }), `${prefix}survivorShift`);
+  shift.disabled = !shiftOk;
+  shift.title = shiftOk ? '경험치 조각으로 분대 레벨이 오르고, 레벨마다 전술을 고른다' : '응답회 시험·비밀 작전·기지 방어전에는 넣지 않는다';
+  const cells = toggle('체력 칸 [시험]', g.hpCells, (v) => put({ hpCells: v }), `${prefix}hpCells`);
+  cells.title = '대원 체력이 3칸이 되고, 한 번 맞으면 1칸이 닳는다. 뱀서 전환과 함께 켤 수 있다';
+  const people = toggle('일반인이 함께 나온다', g.bystanders, (v) => put({ bystanders: v }), `${prefix}bystanders`);
+  out.push(shift, cells, people);
+  if (!shiftOk) out.push(el('p', 'sbx-note', '뱀서 전환: 응답회 시험·비밀 작전·기지 방어전에는 넣지 않는다.'));
+  if (g.hpCells) out.push(el('p', 'sbx-note', '체력 칸: 분대 HP %는 칸으로 반올림되고, 결과의 "받은 피해"는 잃은 칸 수다.'));
+  if (g.bystanders) {
+    const none = g.interior !== 'none' || defendIdOf(g.mission) !== null || g.mission.startsWith('covert:') || (g.place !== 'auto' && BYSTANDER_PLACES[g.place] === 'none');
+    out.push(el('p', 'sbx-note', none ? '일반인: 지금 설정(숲·실내 맵·비밀 작전·기지 방어전)에서는 켜도 나오지 않는다.' : '일반인: 도심·도시 외곽·산업 구역·연구 단지·농지에 나온다. 장소가 자동이면 챕터 장소를 따른다.'));
+  }
+  return out;
 }
 
 function airTweaks(h: ScenarioViewHost): HTMLElement {

@@ -81,6 +81,24 @@ let saved = JSON.parse(await ev((k) => localStorage.getItem(k), SANDBOX_KEY));
 check('설정은 테스트 모드 키에 저장', saved.ground.squad[0].classId === 'sniper' && saved.ground.squad[0].gun === 'dmr' && !('fireMode' in saved.ground.squad[0]) && saved.ground.squad[0].targetPriority === 'finisher' && saved.ground.mission === 'crash' && saved.ground.seed === 4242 && saved.ground.foundry.includes('foundry:rocket-plus'), JSON.stringify(saved.ground.squad[0]));
 await shot('1-ground-lab');
 
+// 시험 규칙 켜고 끄기 (뱀서 전환·체력 칸·일반인)와 유전자 접는 칸
+const ruleOn = async (f) => (await page.locator(`[data-field="${f}"]`).first().getAttribute('aria-pressed')) === 'true';
+check('시험 규칙 세 칸 (기본 끔)', !(await ruleOn('survivorShift')) && !(await ruleOn('hpCells')) && !(await ruleOn('bystanders')));
+await page.locator('[data-field="hpCells"]').first().click();
+await page.locator('[data-field="bystanders"]').first().click();
+saved = JSON.parse(await ev((k) => localStorage.getItem(k), SANDBOX_KEY));
+check('체력 칸·일반인 켜기 저장', saved.ground.hpCells === true && saved.ground.bystanders === true && saved.ground.survivorShift === false);
+await page.locator('[data-field="hpCells"]').first().click();
+await page.locator('[data-field="bystanders"]').first().click();
+await page.locator('[data-field="rival"]').selectOption({ index: 1 });
+check('응답회 시험이면 뱀서 전환 칸이 막힌다', await page.locator('[data-field="survivorShift"]').first().isDisabled());
+await page.locator('[data-field="rival"]').selectOption({ index: 0 });
+check('평소 작전이면 뱀서 전환 칸을 켤 수 있다', !(await page.locator('[data-field="survivorShift"]').first().isDisabled()));
+const geneFold = card0.locator('[data-augment-fold="유전자 강화"]');
+check('유전자 다섯 부위는 접는 칸 하나', (await geneFold.count()) === 1 && (await geneFold.locator('[data-augment]').count()) === 5 && (await geneFold.locator('summary').textContent()).includes('없음'));
+saved = JSON.parse(await ev((k) => localStorage.getItem(k), SANDBOX_KEY));
+check('규칙 칸을 다시 끄면 설정이 처음 그대로', saved.ground.hpCells === false && saved.ground.bystanders === false && saved.ground.rival === 'off');
+
 // ---------- 3. 지상 런 + 도구 막대 ----------
 await page.locator('[data-action="launch-ground"]').click();
 await page.waitForFunction(() => window.__sl.app.mode === 'run');
@@ -310,6 +328,10 @@ await page.waitForSelector('.sbx-detail[data-detail="downed-rescue"] .sbx-thumb.
 check('고른 상황: 장면 그림·볼 것·조정', (await page.locator('.sbx-detail .sbx-watch li').count()) === 3 && (await page.locator('[data-field="q-downed"]').inputValue()) === '2' && (await page.locator('.sbx-more').getAttribute('open')) === null);
 // 세부 조정: 분대 HP 50%, 갑주 돌격체 묶음 추가 → 그림이 새로 그려진다
 const thumbBefore = await page.locator('.sbx-detail .sbx-thumb.big').getAttribute('data-thumb');
+check('카드 상세에도 시험 규칙 세 칸', (await page.locator('[data-field="q-survivorShift"]').count()) === 1 && (await page.locator('[data-field="q-hpCells"]').count()) === 1 && (await page.locator('[data-field="q-bystanders"]').count()) === 1);
+await page.locator('[data-field="q-hpCells"]').click();
+check('카드 상세에서 체력 칸 켜기', (await page.locator('[data-field="q-hpCells"]').getAttribute('aria-pressed')) === 'true' && (await page.locator('.sbx-rules .sbx-note').first().textContent()).includes('칸'));
+await page.locator('[data-field="q-hpCells"]').click();
 await page.locator('[data-field="q-hp"]').fill('50');
 await page.locator('[data-action="q-enemy-add"]').click();
 await page.locator('[data-field="q-enemy-2-kind"]').selectOption({ label: '갑주 돌격체' });

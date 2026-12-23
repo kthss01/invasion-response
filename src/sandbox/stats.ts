@@ -310,6 +310,9 @@ export function compareRows(now: GroundSummary | AirSummary, prev: GroundSummary
       num('최다 동시 적', now.peakEnemies, prev.peakEnemies, null),
     );
     if (now.accuracy !== null && prev.accuracy !== null) rows.push(num('분대 명중률', now.accuracy, prev.accuracy, 'up', '%'));
+    // 뱀서 전환·일반인: 켠 판에만 있다. 한쪽만 켰으면 다른 쪽은 "—"
+    if (now.shift || prev.shift) rows.push(now.shift && prev.shift ? num('분대 레벨', now.shift.level, prev.shift.level, 'up') : { label: '분대 레벨', now: now.shift ? String(now.shift.level) : '—', prev: prev.shift ? String(prev.shift.level) : '—', delta: null, good: null });
+    if (now.bystanders && prev.bystanders) rows.push(num('일반인 대피', now.bystanders.escaped, prev.bystanders.escaped, 'up'), num('일반인 희생', now.bystanders.lost, prev.bystanders.lost, 'down'));
   } else if (now.kind === 'air' && prev.kind === 'air') {
     rows.push(
       num('교전 시간', now.timeSec, prev.timeSec, null, '초'),

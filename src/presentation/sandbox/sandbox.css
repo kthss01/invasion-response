@@ -1033,3 +1033,18 @@
 .sbx-aug-picks {
   padding-left: 12px;
 }
+
+/* 접는 강화 칸 (유전자 다섯 부위 등) */
+.sbx-aug-fold > summary {
+  cursor: pointer;
+  color: var(--sbx);
+  font-weight: 700;
+}
+
+.sbx-aug-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-left: 12px;
+}

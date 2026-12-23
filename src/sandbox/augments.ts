@@ -36,6 +36,10 @@ export interface SandboxAugmentDef {
   allowed?(classId: ClassId, rank: RankIndex): boolean;
   /** 같은 묶음의 강화는 한 대원에 하나만 (예: 'body'). 새로 켠 쪽이 남는다. 없으면 겹쳐도 된다 */
   group?: string;
+  /** 이 강화들 중 하나가 켜져 있으면 쓸 수 없다 (예: 유전자는 기갑병과 함께 못 씀). 화면은 줄을 끄고, 정리할 때 지운다 */
+  conflicts?: readonly string[];
+  /** 같은 이름끼리 대원 칸에서 접는 칸 하나로 모은다 (예: '유전자 강화'). 켠 것이 있으면 펼친 채 보인다 */
+  fold?: string;
 }
 
 /** 유전자 강화의 설정 키: geneBrain, geneEyes, geneHeart, geneSkin, geneLegs */
@@ -70,7 +74,7 @@ export const SANDBOX_AUGMENTS: SandboxAugmentDef[] = [
   { key: 'psi', label: '감응', tierNames: ['1단계', '2단계', '3단계'], group: 'body', options: (t) => psiOptions(t as PsiAbilityLevel) },
   { key: 'mech', label: MECH_NAME, tierNames: ['1단계', '2단계', '3단계'], group: 'body', options: (t) => mechOptions(t as MechSuitTier), allowed: (classId) => classId !== 'rookie' },
   // 유전자 (09 5절): 부위마다 한 줄에 "없음 / 첫째 / 둘째". 감응과는 함께 쓰고, 기갑병이면 런에서 무시된다
-  ...GENE_SLOTS.map((slot): SandboxAugmentDef => ({ key: geneAugmentKey(slot), label: `유전자 · ${GENE_SLOT_NAMES[slot]}`, tierNames: genesOf(slot).map((g) => g.name), options: () => [] })),
+  ...GENE_SLOTS.map((slot): SandboxAugmentDef => ({ key: geneAugmentKey(slot), label: `유전자 · ${GENE_SLOT_NAMES[slot]}`, tierNames: genesOf(slot).map((g) => g.name), options: () => [], conflicts: ['mech'], fold: '유전자 강화' })),
 ];
 
 export function findAugment(key: string): SandboxAugmentDef | undefined {
@@ -95,6 +99,7 @@ export function normalizeAugmentPick(def: SandboxAugmentDef, x: unknown): Sandbo
 /**
  * 대원의 강화 전체 정리. 등록되지 않은 키·못 쓰는 병과·단계 0 은 지운다.
  * 같은 group 이 둘 이상 켜져 있으면 prefer(방금 켠 것), 없으면 등록 순서의 마지막 것만 남긴다.
+ * conflicts 에 적은 강화가 함께 켜져 있으면 그 줄은 지운다 (기갑병이면 유전자를 지운다).
  * 남는 것이 없으면 undefined (설정에 키를 만들지 않는다)
  */
 export function normalizeAugments(x: unknown, classId: ClassId, rank: RankIndex, prefer?: string): Record<string, SandboxAugmentPick> | undefined {
@@ -114,5 +119,6 @@ export function normalizeAugments(x: unknown, classId: ClassId, rank: RankIndex,
     }
     out[def.key] = v;
   }
+  for (const def of SANDBOX_AUGMENTS) if (out[def.key] && def.conflicts?.some((k) => out[k])) delete out[def.key];
   return Object.keys(out).length ? out : undefined;
 }
