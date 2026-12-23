@@ -56,8 +56,9 @@ function compact(state: AirState): void {
 
 /** 종료 연출: 결과가 정해진 뒤 잠깐 세계를 움직이고 끝낸다 (피해·생성 없음) */
 function updateEnding(state: AirState, dt: number): void {
-  // 결과가 정해지면 미사일을 더 쏘지 않는다. 고정도 풀어 떨어지는 모선에 고정 표시가 남지 않게 한다
+  // 결과가 정해지면 더 쏘지 않는다. 주무장 표적 표시(lock)와 미사일 고정을 지워 떨어지는 모선에 표시가 남지 않게 한다
   for (const c of state.craft) {
+    c.lock = null;
     c.seek = null;
     c.fireQueued = 0;
   }

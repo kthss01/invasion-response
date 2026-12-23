@@ -94,8 +94,10 @@ describe('추락 연출', () => {
     const c = s.craft[0];
     c.missileCooldown = 0;
     c.seek = { targets: [{ escort: null, boss: true, part: -1 }], left: 0.1, total: 0.6 };
+    c.lock = { x: s.boss!.x, y: s.boss!.y, boss: true, age: 0 };
     run(s, events, 1);
     expect(c.seek).toBeNull();
+    expect(c.lock).toBeNull();
     expect(events.some((e) => e.type === 'missileFired' || e.type === 'missileLocked')).toBe(false);
   });
 

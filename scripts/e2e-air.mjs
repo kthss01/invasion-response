@@ -131,6 +131,7 @@ await page.waitForFunction(() => (window.__air.handle?.state.boss?.dyingLeft ?? 
 await wait(1400);
 const crashMid = await page.evaluate(() => ({ dying: window.__air.handle.state.boss?.dyingLeft ?? -1, escorts: window.__air.handle.state.escorts.filter((e) => e.alive).length, screen: window.__air.handle.screen }));
 check('격추 → 추락 연출 진행 중 (결과 화면 전, 통제 잃은 작은 비행체 정리 중)', crashMid.dying > 0.5 && crashMid.screen === 'run', JSON.stringify(crashMid));
+check('추락 중에는 조준 표시가 남지 않는다', await page.evaluate(() => { const s = window.__air.handle.state; return s.craft.every((c) => c.lock === null && c.seek === null); }));
 await shot('5a-crash');
 const skipAt = Date.now();
 await page.keyboard.press('Space');
