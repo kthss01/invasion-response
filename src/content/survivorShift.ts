@@ -37,7 +37,7 @@ export interface HordeStep {
 export const SHIFT = {
   horde: {
     steps: [
-      { threat: 1, rateMul: 6.5, hpMul: 0.23, damageMul: 0.3 },
+      { threat: 1, rateMul: 5.5, hpMul: 0.23, damageMul: 0.3 },
       { threat: 4, rateMul: 4, hpMul: 0.42, damageMul: 0.8 },
       { threat: 8, rateMul: 3.6, hpMul: 0.65, damageMul: 1 },
     ] as HordeStep[],
@@ -70,8 +70,8 @@ export const SHIFT = {
     pierce: { extra: [1, 2, 3] },
     chainBlast: { chance: [0.12, 0.12, 0.2], radius: [60, 90, 90], damage: 14, maxPerTick: 6, maxDepth: 2 },
     escortDrone: { count: [1, 2, 3], orbitRadius: 95, bladeRadius: 14, damage: 12, rehit: 0.5, angularSpeed: 3.2 },
-    shockwave: { cooldown: 6, radius: [130, 190, 190], damage: 6, push: 70, stunSec: [0, 0, 0.8] },
-    rapidReload: { reloadMul: [0.8, 0.8, 0.8], refundChance: [0, 0.25, 0.25], surgeSec: 2, surgeRate: [0, 0, 0.3] },
+    shockwave: { cooldown: 5, radius: [130, 190, 190], damage: 6, push: 70, stunSec: [0, 0, 0.8] },
+    rapidReload: { reloadMul: [0.7, 0.7, 0.7], refundChance: [0, 0.4, 0.4], surgeSec: 3, surgeRate: [0, 0, 0.5] },
     fieldAid: { healFrac: [0.06, 0.1, 0.1], bleedMul: [1, 1, 0.5] },
   },
 };
