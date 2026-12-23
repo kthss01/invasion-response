@@ -478,6 +478,13 @@ export const BALANCE = {
    * 살아 있는 시민을 먼저 노리고, 닿으면(infectReach) 시민이 숙주가 된다. 숙주는 hatchTime 초 뒤 터져 번식 유충(larvaKind) larvae 기를 낸다.
    * 그 전에 잡으면 유충이 나오지 않는다. warnTime 은 터지기 전 깜빡임 예고(표시층). enabled false 면 번식체는 추진 척후체처럼 대원만 쫓는다
    */
+  /**
+   * 보수 드론 (03 3.6.4 E, 챕터 5) [잠정]. 작전 데이터 ChapterDef.repairDrones 가 있으면 기계(거점 구조물·중보행 포대)마다
+   * 드론을 perMachine 기까지 interval 초마다 하나씩 붙인다. 드론은 집 기계 둘레(orbit)를 돌며 반경 range 안에서 가장 많이 다친 기계를
+   * 초당 최대 HP × repairFrac 만큼 고친다. 고칠 기계가 하나도 없으면 가장 가까운 대원에게 날아가 armReach 안에서
+   * armTime 초 예고(구역 예고) 뒤 반경 blastRadius 피해 blastDamage 로 자폭한다(위협도 피해 배율 적용). 예고가 시작되면 드론을 잡아도 터진다
+   */
+  repairDrone: { hp: 20, speed: 110, radius: 9, range: 220, repairFrac: 0.01, orbit: 60, armReach: 50, armTime: 0.8, blastRadius: 60, blastDamage: 18 },
   infestation: {
     enabled: true,
     seekRadius: 450,

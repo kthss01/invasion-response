@@ -303,9 +303,14 @@ export interface Enemy {
   goal?: string;
   /** 실내 맵: 표적까지 곧장 갈 수 없어 길을 따라가는 중 (몇 틱마다 다시 본다) */
   blockedView?: boolean;
+  /**
+   * 보수 드론 (machineSupport.ts): 집 기계 id, 상태(repair = 기계 곁 수리·대기, hunt = 대원에게 돌진, arming = 자폭 예고),
+   * 자폭까지 남은 시간(초, arming 일 때), 지금 고치는 기계 id(-1 이면 없음, 수리 빔 표시용)
+   */
+  drone?: { homeId: number; mode: 'repair' | 'hunt' | 'arming'; armLeft: number; repairingId: number };
 }
 
-export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent' | 'host';
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent' | 'host' | 'repair_drone';
 
 /** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
 export interface BossAi {
@@ -332,7 +337,7 @@ export interface Hazard {
   delayLeft: number;
   delayMax: number;
   damage: number;
-  kind: 'artillery' | 'pulse';
+  kind: 'artillery' | 'pulse' | 'selfDestruct';
 }
 
 /** 아군 탄 종류 (표시 구분용) */

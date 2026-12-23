@@ -37,6 +37,10 @@ export function validateBalance(b: Balance): string[] {
     if (r.radius > b.boss.radius) errors.push(`ranged.${kind}.radius: 보스 반경(공간 해시 질의 여유)보다 큼`);
   }
   num('enemyShots.maxActive', b.enemyShots.maxActive, { min: 0, int: true });
+  // 보수 드론 (03 3.6.4 E)
+  const rd = b.repairDrone;
+  for (const k of ['hp', 'speed', 'radius', 'range', 'repairFrac', 'orbit', 'armReach', 'armTime', 'blastRadius'] as const) num(`repairDrone.${k}`, rd[k], { gt: 0 });
+  num('repairDrone.blastDamage', rd.blastDamage, { min: 0 });
   // 번식체·숙주 (03 3.6.4 D)
   const inf = b.infestation;
   num('infestation.seekRadius', inf.seekRadius, { min: 0 });

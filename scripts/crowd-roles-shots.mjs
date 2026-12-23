@@ -23,9 +23,29 @@ async function scene(name) {
     const sl = window.__sl;
     await sl.imagesSettled();
     if (scene.startsWith('infest')) sl.startChapter(4, 42);
+    else if (scene.startsWith('drone')) sl.startChapter(5, 42);
     else sl.app.startRun(42);
     const s = sl.app.state;
     s.balance = structuredClone(s.balance);
+    if (scene.startsWith('drone')) {
+      // 챕터 5: 구조물 곁 보수 드론 (drone-off = 드론 없음 = 개정 전, drone = 반쯤 부서진 구조물을 고치는 중)
+      for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+      s.balance.structure.spawnInterval = 1e6;
+      s.balance.run.bossTime = 1e9;
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      if (scene === 'drone-off') s.chapter = { ...s.chapter, repairDrones: undefined };
+      sl.fastForward(31);
+      const st = s.objective.structures[0];
+      st.hp = st.maxHp * 0.5;
+      const dx = st.x - 170 - s.player.x;
+      const dy = st.y + 30 - s.player.y;
+      s.player.x += dx; s.player.y += dy;
+      for (const m of s.squad) { m.x += dx; m.y += dy; }
+      sl.fastForward(0.6);
+      return { drones: s.enemies.filter((e) => e.alive && e.role === 'repair_drone').length, hp: Math.round(st.hp) };
+    }
     if (scene.startsWith('infest')) {
       // 챕터 4: 시민 곁에 번식체 3기 (infest-approach = 붙잡기 직전, infest-host = 숙주가 된 뒤 부화 1.5초 전)
       for (const seg of s.balance.spawn.schedule) seg.rate = 0;
