@@ -27,6 +27,7 @@ const SPAWN_NAMES: Record<SandboxSpawnKind, string> = {
   spitter: alienDisplayName('spitter'),
   glider: '강하체',
   controller: '통제체',
+  trooper: '강습체',
   commander: '지휘 개체',
   boss: alienDisplayName('boss'),
 };

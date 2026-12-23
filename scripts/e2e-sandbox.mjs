@@ -139,11 +139,11 @@ await page.locator('[data-spawn-kind="boss"]').click();
 await page.locator('[data-spawn="1"]').click();
 st = await ev((before) => ({ newElite: window.__sl.app.state.enemies.filter((e) => e.variant === 'elite' && e.kind === 'brute' && !before.includes(e.id)).length, boss: !!window.__sl.app.state.boss, paused: window.__sl.app.state.sandbox.spawnPaused }), e0);
 check('즉시 생성: 정예 돌격체 5 + 보스', st.newElite >= 5 && st.boss && st.paused, JSON.stringify(st));
-// 행동이 붙은 새 적 (03 3.6.4): 통제체 1 + 강하체 1 (정예 끔).
+// 행동이 붙은 새 적 (03 3.6.4): 통제체·강하체·강습체 1기씩 (정예 끔).
 // HP 가 낮아 1~2초면 분대가 잡으므로, 생성 버튼을 누른 그 순간(버튼 처리 직후, 다음 프레임 전)에 읽는다
 await page.locator('[data-action="tb-elite"]').click();
 await ev((before) => {
-  window.__spawned = { controller: 0, glider: 0 };
+  window.__spawned = { controller: 0, glider: 0, trooper: 0 };
   const known = new Set([...before, ...window.__sl.app.state.enemies.map((e) => e.id)]);
   window.__onSpawnClick = () => {
     for (const e of window.__sl.app.state.enemies) {
@@ -151,6 +151,7 @@ await ev((before) => {
       known.add(e.id);
       if (e.role === 'controller' && e.mind) window.__spawned.controller++;
       if (e.role === 'glider' && e.glide) window.__spawned.glider++;
+      if (e.role === 'trooper' && e.assault) window.__spawned.trooper++;
     }
   };
   window.addEventListener('click', window.__onSpawnClick);
@@ -159,9 +160,11 @@ await page.locator('[data-spawn-kind="controller"]').click();
 await page.locator('[data-spawn="1"]').click();
 await page.locator('[data-spawn-kind="glider"]').click();
 await page.locator('[data-spawn="1"]').click();
+await page.locator('[data-spawn-kind="trooper"]').click();
+await page.locator('[data-spawn="1"]').click();
 await page.locator('[data-action="tb-elite"]').click();
 st = await ev(() => (window.removeEventListener('click', window.__onSpawnClick), window.__spawned));
-check('즉시 생성: 통제체·강하체 각 1기 (행동 상태 포함)', st.controller === 1 && st.glider === 1, JSON.stringify(st));
+check('즉시 생성: 통제체·강하체·강습체 각 1기 (행동 상태 포함)', st.controller === 1 && st.glider === 1 && st.trooper === 1, JSON.stringify(st));
 // 약한 적을 둘러 세워 처치·전리품이 생기게 한다 (정예 끔)
 await page.locator('[data-action="tb-elite"]').click();
 await page.locator('[data-spawn-kind="chaser"]').click();

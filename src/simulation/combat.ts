@@ -2,6 +2,7 @@
 import { enemyDamageTakenMul, onSoldierKill } from './abilities';
 import { chapterDamageMul, onChapterEnemyKilled } from './chapterThreats';
 import { crowdDamageMul, onCrowdDamaged, onCrowdEnemyKilled } from './crowdRoles';
+import { onAssaultAllyKilled } from './troopers';
 import { dropLoot } from './loot';
 import { rivalDamageTakenMul } from './rival/chief';
 import type { Enemy, RunState } from './state';
@@ -107,6 +108,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (enemy.kind === 'boss' && enemy.role !== 'overseer') state.bossDefeated = true;
   if (enemy.role || enemy.link) onChapterEnemyKilled(state, enemy, owner);
   if (enemy.pack) onCrowdEnemyKilled(state, enemy); // 무리장 처치 → 무리가 굳음
+  onAssaultAllyKilled(state, enemy); // 곁의 동료가 죽으면 강습체가 포효 (03 3.6.4)
   // 경험치 보석 대신 처치 전리품 (결정 26·27). 경험치는 미션 후 메타가 대원별 처치 수로 계산한다.
   dropLoot(state, enemy, explosive);
   return true;

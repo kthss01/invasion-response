@@ -8,6 +8,7 @@ import { rivalActive, rivalCrowdMul, rivalSpawnPoint } from './rival/beacon';
 import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { infectorTarget, isGrabbing, updateInfestation } from './infestation';
 import { updateControllers } from './controllers';
+import { assaultSpeedMul, updateTroopers } from './troopers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
 import { damageSoldier, nearestActiveSoldier } from './squad';
@@ -183,6 +184,7 @@ export function moveEnemies(state: RunState, dt: number): void {
   updateRepairDrones(state, dt); // 보수 드론 수리·자폭 (03 3.6.4 E, 드론은 여기서 움직인다)
   updateGliders(state, dt); // 강하체 보충·강하 (03 3.6.4, 상승·비행·멈춤 동안은 여기서 움직인다)
   updateControllers(state, dt); // 통제체 보충·정신 교란 (03 3.6.4)
+  updateTroopers(state, dt); // 강습체 투척·포효 (03 3.6.4)
   for (const e of state.enemies) {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
@@ -211,7 +213,7 @@ export function moveEnemies(state: RunState, dt: number): void {
       }
     }
     if (d > 1e-6) {
-      const step = Math.min(e.speed * enemySpeedMul(state, e) * crowdSpeedMul(state, e) * dt, limit); // 제압 사격 감속·무리장 곁 가속
+      const step = Math.min(e.speed * enemySpeedMul(state, e) * crowdSpeedMul(state, e) * assaultSpeedMul(state, e) * dt, limit); // 제압 사격 감속·무리장 곁 가속
       const way = pathDirection(state, e, t); // 실내 맵에서 가려 있으면 길을 따라간다
       const turn = way ? 0 : crowdSteerAngle(state, e, d); // 측면 우회는 곧장 보일 때만
       if (way) {

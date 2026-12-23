@@ -231,6 +231,8 @@ export interface ChapterDef {
   gliders?: { from: number; interval: number; count: number };
   /** 통제체 (03 3.6.4) [잠정]: from 초부터 interval 초마다 count 기씩. 한 기마다 일반 생성 replaces 기를 건너뛴다(기존 적을 대신한다) */
   controllers?: { from: number; interval: number; count: number; replaces: number };
+  /** 강습체 (03 3.6.4) [잠정]: controllers 와 같은 꼴. 아직 어느 작전에도 넣지 않았다(level-design 측정 뒤) */
+  troopers?: { from: number; interval: number; count: number; replaces: number };
   /** 야간 시야 반경(월드 단위) [잠정]. 표시층이 이 밖을 어둡게 그린다. 시뮬레이션 규칙에는 영향이 없다 */
   visibility?: number;
   /** 실내 맵 (content/interiors.ts, 결정 61). 있으면 벽과 통로가 있는 맵에서 싸운다 */
@@ -710,12 +712,14 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
     if (!(c.gliders.from >= 0)) errors.push(`${c.id}.gliders.from: 음수`);
     if (!Number.isInteger(c.gliders.count) || c.gliders.count < 1) errors.push(`${c.id}.gliders.count: 1 이상 정수가 아님`);
   }
-  if (c.controllers) {
-    pos('controllers.interval', c.controllers.interval);
-    if (!(c.controllers.from >= 0)) errors.push(`${c.id}.controllers.from: 음수`);
-    if (!(c.controllers.replaces >= 0)) errors.push(`${c.id}.controllers.replaces: 음수`);
-    if (!Number.isInteger(c.controllers.count) || c.controllers.count < 1) errors.push(`${c.id}.controllers.count: 1 이상 정수가 아님`);
+  for (const [key, p] of [['controllers', c.controllers], ['troopers', c.troopers]] as const) {
+    if (!p) continue;
+    pos(`${key}.interval`, p.interval);
+    if (!(p.from >= 0)) errors.push(`${c.id}.${key}.from: 음수`);
+    if (!(p.replaces >= 0)) errors.push(`${c.id}.${key}.replaces: 음수`);
+    if (!Number.isInteger(p.count) || p.count < 1) errors.push(`${c.id}.${key}.count: 1 이상 정수가 아님`);
   }
+
   if (c.packs && !(c.packs.from >= 0)) errors.push(`${c.id}.packs.from: 음수`);
   if (c.linkers) {
     pos('linkers.interval', c.linkers.interval);

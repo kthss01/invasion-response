@@ -315,11 +315,13 @@ export interface Enemy {
   /** 강하체 (gliders.ts): 단계(ground 땅·rise 상승·air 비행·stall 착지 뒤 멈춤), 단계 남은 시간(초, ground 면 다음 강하까지), 착지 지점 */
   glide?: { phase: 'ground' | 'rise' | 'air' | 'stall'; timer: number; tx: number; ty: number };
   /** 통제체 (controllers.ts): 단계(idle 대기·aim 정신 교란 예고), 단계 남은 시간(초), 노리는 대원 index(-1 없음), 예고 시작 때 HP(취소 판정) */
+  /** 강습체 (troopers.ts): 다음 투척까지(초), 투척 자세 남은 시간, 포효 남은 시간, 다시 포효할 수 있을 때까지(초) */
+  assault?: { throwCd: number; poseLeft: number; roarLeft: number; roarCd: number };
   mind?: { phase: 'idle' | 'aim'; timer: number; target: number; hpAtAim: number };
   drone?: { homeId: number; mode: 'repair' | 'hunt' | 'arming'; armLeft: number; repairingId: number };
 }
 
-export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'host' | 'repair_drone' | 'glider' | 'controller' | RivalRole;
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'host' | 'repair_drone' | 'glider' | 'controller' | 'trooper' | RivalRole;
 
 /** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
 export interface BossAi {
@@ -346,7 +348,7 @@ export interface Hazard {
   delayLeft: number;
   delayMax: number;
   damage: number;
-  kind: 'artillery' | 'pulse' | 'selfDestruct' | 'landing';
+  kind: 'artillery' | 'pulse' | 'selfDestruct' | 'landing' | 'grenade';
 }
 
 /** 아군 탄 종류 (표시 구분용) */
@@ -506,6 +508,8 @@ export type GameEvent =
   | { type: 'linkFormed'; sourceId: number; targetId: number }
   | { type: 'linkBroken'; sourceId: number; targetId: number; cause: 'source' | 'smoke' | 'target' }
   /** 구역 피해 예고 시작 / 폭발 */
+  | { type: 'grenadeThrown'; id: number; x: number; y: number; tx: number; ty: number }
+  | { type: 'trooperRoar'; id: number; x: number; y: number }
   | { type: 'mindAim'; id: number; x: number; y: number; target: number }
   | { type: 'mindCancelled'; id: number; reason: 'damage' | 'smoke' | 'target' }
   | { type: 'mindStruck'; id: number; target: number; duration: number; resisted: boolean }

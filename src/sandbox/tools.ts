@@ -4,6 +4,7 @@
 import { createController } from '../simulation/controllers';
 import { giveCrowdRoles } from '../simulation/crowdRoles';
 import { createGlider } from '../simulation/gliders';
+import { createTrooper } from '../simulation/troopers';
 import { createEnemy, createSpawn, makeElite } from '../simulation/enemies';
 import { queueCommand } from '../simulation/commands';
 import type { Enemy, RunState, SandboxRunOptions } from '../simulation/state';
@@ -11,9 +12,9 @@ import type { SpawnKind } from '../content/balance';
 import { clearSpot } from '../simulation/walls';
 
 /** 즉시 생성할 수 있는 적 종류 */
-export type SandboxSpawnKind = SpawnKind | 'commander' | 'boss' | 'glider' | 'controller';
+export type SandboxSpawnKind = SpawnKind | 'commander' | 'boss' | 'glider' | 'controller' | 'trooper';
 
-export const SANDBOX_SPAWN_KINDS: readonly SandboxSpawnKind[] = ['chaser', 'runner', 'brute', 'spitter', 'glider', 'controller', 'commander', 'boss'];
+export const SANDBOX_SPAWN_KINDS: readonly SandboxSpawnKind[] = ['chaser', 'runner', 'brute', 'spitter', 'glider', 'controller', 'trooper', 'commander', 'boss'];
 
 /** 테스트 모드 런인가 */
 export function isSandboxRun(state: RunState | null | undefined): state is RunState & { sandbox: SandboxRunOptions } {
@@ -96,9 +97,9 @@ export function sandboxSpawn(state: RunState | null, kind: SandboxSpawnKind, cou
       n++;
       continue;
     }
-    if (kind === 'glider' || kind === 'controller') {
+    if (kind === 'glider' || kind === 'controller' || kind === 'trooper') {
       // 행동이 붙은 새 적 (03 3.6.4): 작전 데이터 없이도 바로 불러 본다
-      const e = kind === 'glider' ? createGlider(state, p.x, p.y) : createController(state, p.x, p.y);
+      const e = kind === 'glider' ? createGlider(state, p.x, p.y) : kind === 'trooper' ? createTrooper(state, p.x, p.y) : createController(state, p.x, p.y);
       if (elite) makeElite(state, e);
       n++;
       continue;

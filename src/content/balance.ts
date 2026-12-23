@@ -497,6 +497,13 @@ export const BALANCE = {
    * interval 초마다 range 안 의지가 가장 낮은 대원에게 aimTime 예고 → 의지 판정(세기 strength) 실패 failTime, 성공 resistTime 초 교란.
    * 교란: 조준 0 취급, 기동 × moveMul. 예고 중 최대 HP × cancelDamage 피해나 대상의 연막 진입으로 취소
    */
+  /**
+   * 강습체 (03 3.6.4, 5.3 7번) [잠정]. 지금은 테스트 모드에서만 부른다(캠페인 등장표는 level-design 측정 뒤). ChapterDef.troopers 로 넣는다.
+   * 땅에서는 잿빛 사수 사격을 빌린다(3연발 퍼짐·받는 피해 −10% 는 후속). 활동 대원 clumpMin 명 이상이 반경 clumpRadius 안에 뭉쳐 있고
+   * 그 중심이 throwRange 안이면 throwInterval 초마다 투척탄: fuse 초 예고 뒤 반경 blastRadius, 피해 blastDamage(위협도 배율).
+   * 반경 roarRadius 안의 다른 적이 죽으면 포효: roarTime 초 동안 이동·사격 × roarMul, 끝난 뒤 roarCooldown 초 동안 다시 하지 않는다
+   */
+  trooper: { hp: 160, speed: 60, contactDamage: 14, xp: 5, radius: 17, throwInterval: 10, throwRange: 450, clumpMin: 3, clumpRadius: 80, fuse: 1.2, blastRadius: 90, blastDamage: 20, poseTime: 0.3, roarRadius: 250, roarTime: 4, roarMul: 1.15, roarCooldown: 8 },
   controller: { hp: 220, speed: 65, contactDamage: 8, xp: 12, radius: 15, interval: 8, range: 520, aimTime: 1.2, strength: 60, failTime: 4, resistTime: 2, moveMul: 0.7, cancelDamage: 0.15 },
   glider: { hp: 30, speed: 120, contactDamage: 6, xp: 3, radius: 12, interval: 5, jumpRange: 700, riseTime: 1, landTime: 1, landMin: 120, landMax: 200, landRadius: 40, landDamage: 8, stallTime: 1 },
   infestation: {
