@@ -25,6 +25,7 @@ export const CHECKS = {
   prologue: { file: 'e2e-prologue.mjs', build: 'e2e', group: 'screens' },
   portraits: { file: 'e2e-portraits.mjs', build: 'e2e', group: 'screens' },
   skilltree: { file: 'e2e-skilltree.mjs', build: 'e2e', group: 'screens' },
+  loadout: { file: 'e2e-loadout.mjs', build: 'e2e', group: 'screens' },
   'soldier-art': { file: 'e2e-soldier-art.mjs', build: 'e2e', group: 'screens' },
   'squad-hud': { file: 'e2e-squad-hud.mjs', build: 'e2e', group: 'combat' },
   tactical: { file: 'e2e-tactical.mjs', build: 'e2e', group: 'combat' },

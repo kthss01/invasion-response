@@ -36,6 +36,7 @@ export {
   soldierTargetPriority,
   canAfford,
   effectiveStats,
+  countedLoadoutItems,
   squadLeader,
   trainingEffects,
   bagCount,
@@ -66,6 +67,10 @@ export {
 // 장비·제작·분대 확장·훈련 과제
 export {
   equip,
+  equipBlock,
+  equippedBy,
+  onMission,
+  unequipAll,
   craft,
   craftableItems,
   itemUnlocked,

@@ -249,6 +249,8 @@ export type MetaError =
   | 'unknown_item'
   | 'wrong_slot'
   | 'out_of_stock'
+  /** 모두 벗기기: 창고로 돌릴 장비가 없다 (결정 67) */
+  | 'nothing_equipped'
   | 'locked'
   | 'invalid_slot_index'
   | 'research_done'
@@ -313,6 +315,7 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   unknown_item: '알 수 없는 장비입니다.',
   wrong_slot: '이 칸에 장착할 수 없는 장비입니다.',
   out_of_stock: '재고가 없습니다.',
+  nothing_equipped: '창고로 돌릴 장비가 없습니다. 모두 기본 지급 장비입니다.',
   locked: '아직 연구하지 않았거나 조건을 갖추지 못했습니다.',
   invalid_slot_index: '없는 장비 칸입니다.',
   research_done: '이미 완료한 연구입니다.',

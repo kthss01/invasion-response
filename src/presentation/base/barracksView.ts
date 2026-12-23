@@ -95,6 +95,12 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   );
   head.append(title);
   d.append(head);
+  // 장비 창 (결정 67): 얼굴 바로 아래에 두어 스크롤하지 않고 찾는다. 출격 준비의 "장비" 버튼과 같은 창이다
+  if (cb.onOpenLoadout) {
+    const open = button('장비 바꾸기 (E)', () => cb.onOpenLoadout?.(s.id), 'ui-btn open-loadout');
+    open.dataset.loadout = s.id;
+    d.append(open);
+  }
   const p = promotionOf(vm, s);
   const treeButton = (): HTMLElement | null =>
     cb.onOpenSkillTree && s.classId !== 'rookie' ? button(p ? '능력 고르기 — 스킬 트리' : '스킬 트리 보기', () => cb.onOpenSkillTree?.(s.id), `ui-btn ${p ? 'primary ' : ''}open-skilltree`) : null;

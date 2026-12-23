@@ -267,6 +267,8 @@ export interface BaseViewModel {
   satellites?: SatelliteOrderView;
   /** 대원별 총기 선택지 (결정 35, 메타 gunOptions). 없으면 출격 준비 화면이 예전 무기 단계 선택을 그린다 */
   gunOptions?: Record<string, GunOptionView[]>;
+  /** 대원별 장비 선택지와 막힌 이유 (결정 67, 메타 equipBlock). 없으면 재고 표시로 만든다(목업) */
+  loadouts?: Record<string, SoldierLoadoutView>;
   /** 병과 선택 (결정 37, 메타 pendingClassChoices·chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
   classChoice?: ClassChoiceView;
   /** 협약 요청 납품 (04 3.6, 메타 councilRequestViews). 없으면 정비소에 요청 칸을 그리지 않는다 */
@@ -307,6 +309,31 @@ export type EquipChange =
   | { slot: 'weapon'; tier: WeaponTier; /** 총기 (결정 35). 없으면 지금 총의 단계만 바꾼다 */ gun?: GunId }
   | { slot: 'armor'; id: string }
   | { slot: 'item'; index: number; id: string | null };
+
+/** 장비 선택지 하나 (결정 67). 병영 장비 창과 출격 준비 칸이 같은 목록을 쓴다 */
+export interface LoadoutOption {
+  /** 총기는 "총기:단계", 방어구·소형 장비는 장비 ID, 비움은 빈 문자열 */
+  key: string;
+  name: string;
+  desc: string;
+  /** 창고에 남은 수 (장착한 것은 빼고). 무한 지급이면 null */
+  stock: number | null;
+  equipped: boolean;
+  /** 지금 장착할 수 없는 이유 (메타 equipBlock). 장착할 수 있으면 null */
+  block: string | null;
+  change: EquipChange;
+}
+
+/** 대원 한 명의 장비 선택지 (결정 67) */
+export interface SoldierLoadoutView {
+  /** 아무것도 바꿀 수 없는 이유 (출격 중). 없으면 null */
+  locked: string | null;
+  weapon: LoadoutOption[];
+  armor: LoadoutOption[];
+  item: LoadoutOption[];
+  /** 모두 벗기면 창고로 돌아갈 장비 이름. 비어 있으면 벗길 것이 없다 */
+  returnable: string[];
+}
 
 /** 화면 자체의 선택 상태 (저장하지 않음) */
 export interface BaseUiState {

@@ -16,6 +16,7 @@ import { findGun } from '../content/guns';
 import type { ClassId, GunId, WeaponTier } from '../squad/contract';
 import { BUFF_INFO, type BuffKind } from './squadBuffs';
 import { weaponMuzzle } from './shapes';
+import type { SoldierPose } from './squadPose';
 import { drawGuardFans, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
 import type { ArmorTier } from './soldier/armorLook';
 import { fieldSheet } from './soldier/fieldSheets';
@@ -241,7 +242,7 @@ export function drawSquadBodies(
   const standing = members.filter((s) => s.life === 'active').sort((a, b) => a.y - b.y);
   for (const s of standing) {
     if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = 0.45;
-    drawStanding(ctx, bank, s, time);
+    drawStanding(ctx, bank, s, time, poseOf(s));
     ctx.globalAlpha = 1;
     // 업힌 대원: 업은 대원 어깨 위에 가로로 눕혀 그린다 (업은 대원은 두 팔을 어깨 위로 올린 자세)
     if (s.carrying) {
@@ -366,10 +367,15 @@ function reducedMotion(): boolean {
   return reduced;
 }
 
-function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState, time: number): void {
+/** 기지 화면의 큰 대원 그림 (결정 67): 작전의 자세 추적기와 무관하게 정면으로 선 모습 한 장 */
+export function drawSoldierFigure(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState): void {
+  drawStanding(ctx, bank, s, 0, undefined);
+}
+
+function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState, time: number, pose: SoldierPose | undefined): void {
   const sheet = sheetOf(bank, s, s.hitFlash);
   // 사주경계 자세 (결정 30, squadPoseDraw.ts): 몸·총은 경계 구역을 보고, 조준 중에는 시뮬레이션 방향 그대로
-  const adj = standingAdjust(s, poseOf(s));
+  const adj = standingAdjust(s, pose);
   const faceX = adj ? adj.faceX : s.faceX;
   const faceY = adj ? adj.faceY : s.faceY;
   const body = bodyFrameOf(s, !!adj?.kneel, adj ? adj.walkRate : null, time);

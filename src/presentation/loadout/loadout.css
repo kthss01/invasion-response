@@ -1,0 +1,327 @@
+/* 대원 장비 창 (결정 67). 공용 규칙 docs/design/08-ui-design-system.md 의 토큰과 부품을 쓴다. 1366×768 에서 스크롤 없이 들어온다 */
+
+.loadout-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+  background: rgba(5, 9, 14, 0.78);
+  pointer-events: auto;
+}
+
+.loadout-overlay.hidden {
+  display: none;
+}
+
+.loadout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: min(1240px, calc(100vw - 2 * var(--sp-5)));
+  max-width: none;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+  text-align: left;
+}
+
+.lo-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.lo-head .portrait {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+
+.lo-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.lo-who h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-title);
+}
+
+.lo-status,
+.lo-note,
+.lo-desc,
+.lo-last {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.lo-nav {
+  display: flex;
+  flex: none;
+  gap: var(--sp-2);
+}
+
+.lo-body {
+  display: grid;
+  grid-template-columns: 300px 290px minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-height: 0;
+}
+
+.lo-person,
+.lo-slots,
+.lo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.lo-figure-box {
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(180deg, var(--surface-0), var(--surface-2));
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+.lo-figure {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.lo-stats {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.lo-stat {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 1px 6px;
+  border-bottom: 1px solid var(--edge-1);
+}
+
+.lo-stat dt {
+  color: var(--ink-2);
+}
+
+.lo-stat dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.lo-stat i {
+  color: var(--ink-3);
+  font-style: normal;
+}
+
+.lo-stat.changed {
+  background: var(--surface-3);
+}
+
+.lo-stat.up b {
+  color: var(--c-safe);
+}
+
+.lo-stat.down b {
+  color: var(--c-risk);
+}
+
+.lo-slot,
+.lo-option {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  text-align: left;
+}
+
+.lo-slot {
+  padding: 3px var(--sp-3);
+}
+
+.lo-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* 품목 그림 자리. 그림 크기는 artView.ts 의 ART_SIZE 두 배 */
+.lo-art {
+  display: flex;
+  flex: none;
+  width: 56px;
+  min-height: 56px;
+}
+
+.lo-art-wide {
+  width: 96px;
+}
+
+.lo-art-icon {
+  width: 40px;
+  min-height: 40px;
+}
+
+.lo-option.blocked .lo-art {
+  opacity: 0.45;
+}
+
+.lo-slot .ui-label {
+  margin: 0;
+}
+
+.lo-slot strong {
+  font-size: var(--fs-strong);
+}
+
+.lo-slot:hover,
+.lo-option:hover {
+  background: var(--surface-3);
+}
+
+.lo-slot.on {
+  background: var(--surface-3);
+  border-color: var(--c-action);
+  box-shadow: inset 4px 0 0 var(--c-action);
+}
+
+.lo-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.lo-panel-head h3 {
+  margin: 0;
+  font-size: var(--fs-strong);
+}
+
+.lo-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px var(--sp-2);
+}
+
+.lo-options.many {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lo-option strong,
+.lo-option-state {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lo-option-state {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.lo-option.equipped {
+  border-color: var(--c-action);
+  box-shadow: inset 4px 0 0 var(--c-action);
+}
+
+.lo-option.equipped .lo-option-state {
+  color: var(--c-action);
+}
+
+.lo-option.blocked {
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.lo-option.blocked strong {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.lo-option.blocked .lo-option-state {
+  color: var(--c-caution);
+}
+
+.lo-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+}
+
+.loadout .tactics {
+  padding-top: var(--sp-2);
+}
+
+.loadout .tactic-desc {
+  padding-left: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.lo-desc,
+.lo-last {
+  min-height: 1.4em;
+}
+
+.lo-last.tone-safe {
+  color: var(--c-safe);
+}
+
+.lo-last.tone-risk {
+  color: var(--c-risk);
+}
+
+/* 출격 준비 칸의 장비 창 버튼 */
+.slot-pick {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.slot-pick .slot-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.slot-pick .open-loadout {
+  flex: none;
+  min-height: 0;
+  padding: 0 8px;
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 1180px) {
+  .lo-body {
+    grid-template-columns: 270px 240px minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+
+  .lo-options.many {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

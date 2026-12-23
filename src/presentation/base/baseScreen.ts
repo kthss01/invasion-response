@@ -13,9 +13,12 @@ import { buildLaunch, costEntries, fillSlots, initialUiState, setSlot, type Base
 import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } from './view';
 import { RescueOverlay } from './rescue';
 import { SkillTreeOverlay } from '../skilltree/view';
+import { LoadoutOverlay } from '../loadout/view';
 
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
+  /** 장비를 모두 벗겨 창고로 (결정 67, 메타 unequipAll). 없으면 장비 창에 버튼을 그리지 않는다 */
+  unequipAll?(soldierId: string): void;
   promote(soldierId: string, abilityId: string): void;
   /** 일병 진급 병과 선택 (결정 37, 메타 chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
   chooseClass?(soldierId: string, classId: CombatClassId): void;
@@ -70,6 +73,8 @@ export class BaseScreen {
   private tree: SkillTreeOverlay | null = null;
   /** 구조한 사람 창 (결정 50). 처음 열 때 만든다 */
   private rescue: RescueOverlay | null = null;
+  /** 대원 장비 창 (결정 67). 처음 열 때 만든다 */
+  private loadout: LoadoutOverlay | null = null;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -150,6 +155,29 @@ export class BaseScreen {
     this.tree.open(s, previewClass);
   }
 
+  get loadoutVisible(): boolean {
+    return this.loadout?.visible ?? false;
+  }
+
+  /** 대원 장비 창을 지금 화면(병영·출격 준비) 위에 연다 (결정 67) */
+  openLoadout(soldierId: string): void {
+    if (!this.vm) return;
+    const a = this.actions;
+    this.loadout ??= new LoadoutOverlay(
+      this.host,
+      {
+        equip: (id, change) => a.equip(id, change),
+        ...(a.fireMode ? { fireMode: (id: string, m: FireMode) => a.fireMode?.(id, m) } : {}),
+        ...(a.targetPriority ? { targetPriority: (id: string, p: TargetPriority) => a.targetPriority?.(id, p) } : {}),
+        ...(a.unequipAll ? { unequipAll: (id: string) => a.unequipAll?.(id) } : {}),
+        moved: (id) => this.setUi({ soldierId: id, classPick: null }),
+        closed: (id) => ((this.root.querySelector(`[data-loadout="${id}"]`) ?? this.root.querySelector('.open-loadout')) as HTMLElement | null)?.focus({ preventScroll: true }),
+      },
+      this.options,
+    );
+    this.loadout.open(this.vm, soldierId);
+  }
+
   get rescueVisible(): boolean {
     return this.rescue?.visible ?? false;
   }
@@ -190,6 +218,7 @@ export class BaseScreen {
     this.build?.hide();
     this.tree?.close();
     this.rescue?.close();
+    this.loadout?.close();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
   }
@@ -204,6 +233,7 @@ export class BaseScreen {
     if (this.build?.visible && vm.base) this.build.update(vm.base);
     if (this.visible) this.render();
     this.rescue?.update(vm.rescue);
+    this.loadout?.update(vm);
     // 스킬 트리에서 능력을 고른 뒤 새 대원 상태로 다시 그린다
     const treeSoldier = this.tree?.soldierId ? vm.roster.find((s) => s.id === this.tree!.soldierId) : undefined;
     if (treeSoldier) this.tree!.update(treeSoldier);
@@ -223,6 +253,7 @@ export class BaseScreen {
       onSelectSoldier: (id) => this.setUi({ soldierId: id, classPick: null }),
       onSlot: (index, soldierId) => this.ui && this.setUi({ slots: setSlot(this.ui.slots, index, soldierId) }),
       onEquip: (id, change) => a.equip(id, change),
+      onOpenLoadout: (id) => this.openLoadout(id),
       onPromote: (id, ability) => a.promote(id, ability),
       onOpenSkillTree: (id, preview) => this.openSkillTree(id, preview),
       onPickClass: a.chooseClass ? (cls) => this.setUi({ classPick: cls }) : undefined,
@@ -279,7 +310,7 @@ export class BaseScreen {
 
   private handleKey(e: KeyboardEvent): void {
     // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
-    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible) return;
+    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
     const n = Number(e.key);
@@ -289,6 +320,12 @@ export class BaseScreen {
     } else if ((e.key === 'b' || e.key === 'B') && this.ui?.tab === 'hub' && this.vm?.base && this.actions.baseBuild) {
       e.preventDefault();
       this.openBuild();
+    } else if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && this.ui?.tab === 'barracks' && !this.ui.showMemorial) {
+      const id = this.ui.soldierId ?? this.vm?.roster[0]?.id;
+      if (id) {
+        e.preventDefault();
+        this.openLoadout(id);
+      }
     } else if ((e.key === 'g' || e.key === 'G') && this.ui?.tab === 'hub' && this.actions.openCommand) {
       e.preventDefault();
       this.actions.openCommand();

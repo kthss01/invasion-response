@@ -16,6 +16,8 @@ export interface BaseCallbacks {
   onSelectSoldier(id: string): void;
   onSlot(index: number, soldierId: string | null): void;
   onEquip(soldierId: string, change: EquipChange): void;
+  /** 대원 장비 창 열기 (결정 67, presentation/loadout). 병영과 출격 준비가 같은 창을 쓴다 */
+  onOpenLoadout?(soldierId: string): void;
   onPromote(soldierId: string, abilityId: string): void;
   /** 스킬 트리 열기 (결정 54). previewClass 가 있으면 병과 선택 전 미리보기. 없으면 버튼을 숨긴다 */
   onOpenSkillTree?(soldierId: string, previewClass?: CombatClassId): void;
@@ -129,7 +131,7 @@ export function sectionHead(title: string, sub?: string): HTMLElement {
  * 사격 방식(결정 38, 총마다 2~3가지)과 표적 우선순위(결정 39, 6종). 출격 준비 칸과 병영 상세에 같은 모양으로 쓴다.
  * 고른 항목의 설명 한 줄을 아래에 적는다. 콜백이 없으면 버튼을 끈 채 현재 값만 보인다.
  */
-export function tacticsBlock(s: SoldierRecord, cb: BaseCallbacks): HTMLElement {
+export function tacticsBlock(s: SoldierRecord, cb: Pick<BaseCallbacks, 'onFireMode' | 'onTargetPriority'>): HTMLElement {
   const box = el('div', 'tactics');
   const mode = soldierFireMode(s);
   const fire = el('div', 'tactic-row fire-modes', undefined, { role: 'group', 'aria-label': '사격 방식' });

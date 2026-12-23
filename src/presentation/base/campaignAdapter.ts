@@ -4,9 +4,9 @@
 // - bindBaseActions(): BaseScreen 에 넘길 BaseActions 를 만든다. 저장·화면 갱신·출격은 소유자(app.ts)가 콜백으로 처리한다
 // 메타 함수 이름은 src/meta/index.ts 공개 API 를 그대로 쓴다.
 import { ABILITIES, RANK_XP, RECRUIT, WEAPON_MAGAZINES, findAbility } from '../../content/classes';
-import { DEFAULT_ARMOR, ITEMS, WEAPON_TIERS, type ItemDef } from '../../content/items';
+import { DEFAULT_ARMOR, ITEMS, WEAPON_TIERS, findItem, type ItemDef } from '../../content/items';
 import { STORY_CHAPTER_COUNT, THREAT } from '../../content/missions';
-import { RESEARCH_QUEUE_MAX, SQUAD_SIZE_UPGRADES, findResearch } from '../../content/research';
+import { RESEARCH, RESEARCH_QUEUE_MAX, SQUAD_SIZE_UPGRADES, findResearch } from '../../content/research';
 import type { FacilityId } from '../../content/facilities';
 import type { WeaponKind } from '../../content/visuals';
 import { findFoundryProject } from '../../content/foundry';
@@ -25,6 +25,13 @@ import {
   dismantleFacility,
   enqueueResearch,
   equip,
+  equipBlock,
+  equippedBy,
+  onMission,
+  unequipAll,
+  countedLoadoutItems,
+  researchVisible,
+  isUnlocked,
   hasOfficerSchool,
   excavateCell,
   itemUnlocked,
@@ -64,6 +71,7 @@ import {
   weaponTierUnlocked,
   type BaseActionResult,
   type CampaignState,
+  type MetaError,
   type MetaResult,
   type ResearchView as MetaResearchView,
 } from '../../meta';
@@ -92,7 +100,8 @@ import type {
   SquadUpgradeView,
   WeaponStatView,
 } from './model';
-import { MATERIAL_ORDER } from './model';
+import { MATERIAL_ORDER, type LoadoutOption, type SoldierLoadoutView } from './model';
+import { emptyItemOption } from '../loadout/model';
 import type { HubAlert } from './hubSummary';
 import { craftDetail, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, upgradeNeeds } from './facilityInfo';
 
@@ -326,6 +335,69 @@ function soldierGunOptions(c: CampaignState, s: CampaignState['roster'][number])
   }));
 }
 
+/** 장비 해금에 필요한데 아직 끝내지 않은 연구 이름. 아직 목록에 보이지 않는 연구(해부·심문)는 이름을 밝히지 않는다 */
+function missingResearch(c: CampaignState, item: ItemDef): string | null {
+  for (const key of [item.unlock, ...(item.requires ?? [])]) {
+    if (key === undefined || isUnlocked(c, key)) continue;
+    const def = RESEARCH.find((r) => r.unlocks.includes(key) && researchVisible(c, r));
+    if (def) return def.name;
+  }
+  return null;
+}
+
+/** 장착할 수 없는 이유 문구 (결정 67). 판정은 메타 equipBlock, 여기서는 누가 쓰는지·무엇을 연구할지만 덧붙인다 */
+function equipBlockText(c: CampaignState, err: MetaError, item: ItemDef): string {
+  switch (err) {
+    case 'locked': {
+      const name = missingResearch(c, item);
+      return name ? `연구 필요: ${name}` : '연구 필요';
+    }
+    case 'class_restricted':
+      return `${(item.classes ?? []).map((k) => CLASS_NAMES[k]).join('·')} 전용`;
+    case 'out_of_stock': {
+      const users = equippedBy(c, item.id).map((s) => s.name);
+      if (users.length === 0) return '재고 없음 · 정비소에서 제작';
+      return `${users[0]}${users.length > 1 ? ` 외 ${users.length - 1}명` : ''} 사용 중`;
+    }
+    case 'mission_in_progress':
+      return '출격 중';
+    default:
+      return META_ERROR_TEXT[err];
+  }
+}
+
+/** 대원의 장비 선택지: 병영 장비 창과 출격 준비 칸이 함께 쓴다 (결정 67) */
+export function soldierLoadout(c: CampaignState, s: CampaignState['roster'][number]): SoldierLoadoutView {
+  const block = (slot: 'weapon' | 'armor' | 'item', id: string): string | null => {
+    const err = equipBlock(c, s.id, slot, id);
+    return err ? equipBlockText(c, err, findItem(id)!) : null;
+  };
+  const gear = (slot: 'armor' | 'item', d: ItemDef): LoadoutOption => ({
+    key: d.id,
+    name: d.name,
+    desc: d.description,
+    stock: d.standard ? null : (c.inventory[d.id] ?? 0),
+    equipped: slot === 'armor' ? s.loadout.armor === d.id : s.loadout.items[0] === d.id,
+    block: block(slot, d.id),
+    change: slot === 'armor' ? { slot, id: d.id } : { slot, index: 0, id: d.id },
+  });
+  return {
+    locked: onMission(c, s.id) ? '출격 중 — 돌아온 뒤에 장비를 바꿀 수 있다' : null,
+    weapon: gunOptions(c, s).map((o) => ({
+      key: `${o.gun.id}:${o.tier}`,
+      name: gunDisplayName(o.gun.id, o.tier),
+      desc: o.gun.description,
+      stock: Number.isFinite(o.stock) ? o.stock : null,
+      equipped: o.equipped,
+      block: block('weapon', gunItemId(o.gun.id, o.tier)),
+      change: { slot: 'weapon', gun: o.gun.id, tier: o.tier },
+    })),
+    armor: ITEMS.filter((d) => d.slot === 'armor').map((d) => gear('armor', d)),
+    item: [emptyItemOption(s.loadout.items.length === 0), ...ITEMS.filter((d) => d.slot === 'item').map((d) => gear('item', d))],
+    returnable: countedLoadoutItems(s).map((id) => findItem(id)?.name ?? id),
+  };
+}
+
 /** 병과 선택 (결정 37): 대기 대원과 네 병과의 특성·일병 능력·총기·추천 */
 function classChoiceView(c: CampaignState): ClassChoiceView {
   const rec = recommendedClasses(classAssignmentWeights(c.roster));
@@ -403,6 +475,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     officerSchool: hasOfficerSchool(c),
     researchQueueMax: RESEARCH_QUEUE_MAX,
     gunOptions: Object.fromEntries(c.roster.map((s) => [s.id, soldierGunOptions(c, s)])),
+    loadouts: Object.fromEntries(c.roster.map((s) => [s.id, soldierLoadout(c, s)])),
     classChoice: classChoiceView(c),
     councilRequests: councilRequestRows(c),
     trainings: trainingRows(c),
@@ -525,6 +598,10 @@ export const campaignActions = {
       case 'item':
         return fromMeta(equip(c, soldierId, 'item', change.id, change.index));
     }
+  },
+  /** 장비를 모두 벗겨 창고로 (결정 67) */
+  unequipAll(c: CampaignState, soldierId: string): AdapterResult {
+    return fromMeta(unequipAll(c, soldierId));
   },
   /** 협약 요청 납품 (04 3.6): 보상 자금·인력·공포 −1 */
   fulfillRequest(c: CampaignState, requestId: string): AdapterResult {
@@ -690,6 +767,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
   const c = (): CampaignState => o.getCampaign();
   return {
     equip: (id, change) => run(campaignActions.equip(c(), id, change)),
+    unequipAll: (id) => run(campaignActions.unequipAll(c(), id)),
     promote: (id, ability) => run(campaignActions.promote(c(), id, ability)),
     chooseClass: (id, cls) => run(campaignActions.chooseClass(c(), id, cls)),
     fulfillRequest: (id) => run(campaignActions.fulfillRequest(c(), id)),
