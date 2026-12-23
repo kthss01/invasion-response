@@ -29,7 +29,8 @@ function ringPoint(state: RunState, i: number, n: number): { x: number; y: numbe
   return { x: state.player.x + Math.cos(a) * d, y: state.player.y + Math.sin(a) * d };
 }
 
-function spawnCommander(state: RunState, x: number, y: number): Enemy {
+/** 지휘 개체 (enemies.ts 의 지휘 개체 생성과 같은 값). 상황 카드 배치(scenes.ts)도 쓴다 */
+export function spawnCommander(state: RunState, x: number, y: number): Enemy {
   const c = state.balance.commander;
   const e = createEnemy(state, c.baseKind, x, y);
   e.hp = e.maxHp = c.hp;
@@ -43,7 +44,7 @@ function spawnCommander(state: RunState, x: number, y: number): Enemy {
 }
 
 /** 보스 (boss.ts updateBossSpawn 과 같은 값). 한 런에 하나만 있다 */
-function spawnBoss(state: RunState, x: number, y: number): Enemy | null {
+export function spawnBoss(state: RunState, x: number, y: number): Enemy | null {
   if (state.boss && state.boss.alive) return null;
   const b = state.balance.boss;
   const boss: Enemy = {

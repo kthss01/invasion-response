@@ -21,6 +21,8 @@ import {
 } from '../src/sandbox/config';
 import { buildAirLaunch, buildRunLaunch, sandboxCampaignMods, soldierAbilities, toDeployedSoldier } from '../src/sandbox/launch';
 import { SANDBOX_PRESETS } from '../src/sandbox/presets';
+import { findScenario, SANDBOX_SCENARIOS } from '../src/sandbox/scenarios';
+import { applyScene, defaultAirScene, defaultScene, normalizeScene, SCENE_START_MAX } from '../src/sandbox/scenes';
 import { loadSandboxConfig, saveSandboxConfig, SANDBOX_KEY, type SandboxStorage } from '../src/sandbox/storage';
 import { groundSummary, SandboxEventTally } from '../src/sandbox/stats';
 import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../src/sandbox/tools';
@@ -375,5 +377,136 @@ describe('분리 원칙 (결정 40)', () => {
     store.data.set(SANDBOX_KEY, '{깨짐');
     expect(loadSandboxConfig(store)).toEqual(defaultConfig());
     expect(loadSandboxConfig(null)).toEqual(defaultConfig());
+  });
+});
+
+describe('상황 카드와 도중 시작 (결정 75)', () => {
+  const ready = SANDBOX_SCENARIOS.filter((s) => !s.pending);
+
+  function sceneState(c: SandboxConfig): RunState {
+    const s = groundState(c, { invincible: true, spawnPaused: false });
+    applyScene(s, c.ground.scene);
+    return s;
+  }
+
+  it('도중 시작 설정은 범위 안으로 정리하고, 기본값이면 런을 그대로 둔다', () => {
+    const n = normalizeScene({ startSec: 99999, hp: 0, ammo: 300, downed: 9, bossHp: 2, enemies: [{ kind: 'nope' }, { kind: 'brute', count: 500, dist: 'x' }] });
+    expect(n).toMatchObject({ startSec: SCENE_START_MAX, hp: 5, ammo: 100, downed: 3, bossHp: 5 });
+    expect(n.enemies).toEqual([{ kind: 'brute', count: 60, elite: false, dist: 'mid' }]);
+    expect(normalizeConfig({ ground: {} }).ground.scene).toEqual(defaultScene());
+    const a = groundState();
+    const b = groundState();
+    applyScene(b, defaultScene());
+    runFor(a, 3);
+    runFor(b, 3);
+    expect(b.enemies.length).toBe(a.enemies.length);
+    expect(b.squad.map((m) => m.hp)).toEqual(a.squad.map((m) => m.hp));
+  });
+
+  it('테스트 모드 런이 아니면 도중 시작이 아무것도 하지 않는다 (캠페인 런 조작 불가)', () => {
+    const c = findScenario('surrounded')!.apply(defaultConfig());
+    const launch = buildRunLaunch(c.ground);
+    const s = createRunState(launch.mission.seed, BALANCE, launch);
+    const before = s.enemies.length;
+    expect(applyScene(s, c.ground.scene)).toEqual({ enemies: 0, boss: false, downed: 0 });
+    expect(s.enemies.length).toBe(before);
+    expect(s.tick).toBe(0);
+  });
+
+  it('카드마다 실제로 시작되고, 몇 초 진행해도 오류 없이 돌아간다', () => {
+    for (const sc of ready.filter((s) => s.lab === 'ground')) {
+      const c = sc.apply(defaultConfig());
+      expect(c.lab).toBe('ground');
+      expect(c.scenario).toBe(sc.id);
+      const s = sceneState(c);
+      runFor(s, 2);
+      expect(s.phase, sc.id).toBe('playing');
+    }
+    for (const sc of ready.filter((s) => s.lab === 'air')) {
+      const c = sc.apply(defaultConfig());
+      const a = createAirRun(buildAirLaunch(c.air));
+      for (let i = 0; i < 120; i++) stepAir(a);
+      expect(a.phase, sc.id).toBe('playing');
+    }
+  });
+
+  it('포위당한 분대: 3분째, 분대 곁에 적이 둘러싼다', () => {
+    const s = sceneState(findScenario('surrounded')!.apply(defaultConfig()));
+    expect(s.time).toBe(180);
+    const near = s.enemies.filter((e) => e.alive && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 260);
+    expect(near.length).toBeGreaterThanOrEqual(30);
+    expect(s.enemies.filter((e) => e.kind === 'brute').length).toBeGreaterThanOrEqual(4);
+    expect(s.enemies.some((e) => e.ranged)).toBe(true);
+  });
+
+  it('보스전 마지막 국면: 챕터 보스가 HP 20%로 나와 있고 분대 HP 60%', () => {
+    const s = sceneState(findScenario('boss-final')!.apply(defaultConfig()));
+    expect(s.boss?.alive).toBe(true);
+    expect(s.boss!.role).toBe('brood_mother');
+    expect(s.boss!.hp / s.boss!.maxHp).toBeCloseTo(0.2, 2);
+    expect(s.squad.every((m) => m.hp === Math.round(m.maxHp * 0.6))).toBe(true);
+    const id = s.boss!.id;
+    runFor(s, 1);
+    // 보스 시각(2:30)이 지났어도 두 번 나오지 않는다 (HP 20%라 1초 안에 쓰러질 수도 있다)
+    expect(s.boss!.id).toBe(id);
+    expect(s.enemies.filter((e) => e.role === 'brood_mother').length).toBeLessThanOrEqual(1);
+  });
+
+  it('탈출 직전: 수송기를 부른 상태, HP 40%·탄약 30%', () => {
+    const s = sceneState(findScenario('extraction-edge')!.apply(defaultConfig()));
+    expect(s.squad.every((m) => m.ammo === Math.floor(m.magazine * 0.3))).toBe(true);
+    runFor(s, 0.5);
+    expect(s.dropship).not.toBeNull();
+  });
+
+  it('쓰러진 대원 구하기: 둘이 쓰러져 출혈 중이고, 그 피해는 결과 통계에 들어가지 않는다', () => {
+    const s = sceneState(findScenario('downed-rescue')!.apply(defaultConfig()));
+    const down = s.squad.filter((m) => m.state === 'downed');
+    expect(down.length).toBe(2);
+    expect(down.every((m) => m.bleed > 0)).toBe(true);
+    expect(s.squad[0].state).toBe('active');
+    expect(s.stats.damageTaken).toBe(0);
+    expect(s.sandbox?.invincible).toBe(true); // 무적은 원래대로
+  });
+
+  it('탄약 부족: 탄창이 비어 있다', () => {
+    const s = sceneState(findScenario('low-ammo')!.apply(defaultConfig()));
+    expect(s.squad.every((m) => m.ammo === 0)).toBe(true);
+  });
+
+  it('무리장과 갑주 돌격체 · 지휘 개체와 연결체: 고른 적이 실제 규칙대로 나와 있다', () => {
+    const p = sceneState(findScenario('packs-armor')!.apply(defaultConfig()));
+    expect(p.enemies.filter((e) => e.pack && e.pack.leaderId === e.id).length).toBe(2);
+    expect(p.enemies.filter((e) => e.kind === 'brute' && e.armorBroken === false).length).toBe(5);
+    const l = sceneState(findScenario('commander-linker')!.apply(defaultConfig()));
+    expect(l.enemies.filter((e) => e.commander).length).toBe(1);
+    expect(l.enemies.filter((e) => e.role === 'linker').length).toBe(4);
+  });
+
+  it('같은 카드·같은 시드면 같은 상황이 나온다', () => {
+    const c = findScenario('surrounded')!.apply(defaultConfig());
+    const sig = (s: RunState) => JSON.stringify([s.tick, s.enemies.map((e) => [e.kind, Math.round(e.x), Math.round(e.y), e.hp]), s.squad.map((m) => [m.hp, m.ammo, m.state])]);
+    const a = sceneState(c);
+    const b = sceneState(c);
+    expect(sig(a)).toBe(sig(b));
+    runFor(a, 3);
+    runFor(b, 3);
+    expect(sig(a)).toBe(sig(b));
+  });
+
+  it('공중전 도중 시작: 모선 남은 HP·기체 내구가 출격 입력과 런에 들어간다', () => {
+    const c = findScenario('air-warship-final')!.apply(defaultConfig());
+    const l = buildAirLaunch(c.air);
+    expect(l.contact.bossHpFrac).toBe(0.25);
+    expect(l.interceptor.hull).toBe(Math.round(l.interceptor.hullMax * 0.5));
+    const a = createAirRun(l);
+    expect(a.boss!.hp / a.boss!.maxHp).toBeCloseTo(0.25, 2);
+    expect(a.craft[0].hull).toBe(l.interceptor.hull);
+    expect(normalizeConfig({ air: {} }).air.scene).toEqual(defaultAirScene());
+  });
+
+  it('준비 중 카드는 설정을 바꾸지 않는다', () => {
+    const c = defaultConfig();
+    for (const sc of SANDBOX_SCENARIOS.filter((s) => s.pending)) expect(sc.apply(c)).toBe(c);
   });
 });

@@ -9,7 +9,7 @@ import { PILOT_CALLSIGNS, PILOT_RANKS, STARTING_SKILL_POINTS } from '../content/
 import { findChapter } from '../content/chapters';
 import { crowdFamilyForChapter, type CrowdFamily } from '../content/visuals';
 import { storyOffer } from '../simulation/launch';
-import type { AirLaunch, CampaignMods, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, RankIndex, RunLaunch } from '../squad/contract';
+import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, RankIndex, RunLaunch } from '../squad/contract';
 import type { SandboxAirConfig, SandboxGroundConfig, SandboxSoldierConfig } from './config';
 
 const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
@@ -170,12 +170,14 @@ export function sandboxPilot(skills: PilotSkills, index: number, interceptorId: 
 
 export function buildAirLaunch(a: SandboxAirConfig): AirLaunch {
   const missile = (id: string) => (id === 'none' ? null : id);
+  // 도중 시작 (결정 75): 기체 내구 비율
+  const worn = (r: InterceptorRecord): InterceptorRecord => (a.scene.hull >= 100 ? r : { ...r, hull: Math.max(1, Math.round((r.hullMax * a.scene.hull) / 100)) });
   return {
-    contact: { id: 'sandbox-contact', ufoClass: a.ufoClass, bossHpFrac: 1 },
-    interceptor: makeInterceptor('sandbox-interceptor', '시험기 1', a.hullType, a.weaponPart, a.moduleParts, missile(a.missilePart)),
+    contact: { id: 'sandbox-contact', ufoClass: a.ufoClass, bossHpFrac: a.scene.bossHp / 100 },
+    interceptor: worn(makeInterceptor('sandbox-interceptor', '시험기 1', a.hullType, a.weaponPart, a.moduleParts, missile(a.missilePart))),
     pilot: sandboxPilot(a.skills, 0, 'sandbox-interceptor'),
     wing: a.wing.map((w, i) => ({
-      interceptor: makeInterceptor(`sandbox-wing-${i + 1}`, `시험기 ${i + 2}`, a.hullType, w.weaponPart, a.moduleParts, missile(w.missilePart)),
+      interceptor: worn(makeInterceptor(`sandbox-wing-${i + 1}`, `시험기 ${i + 2}`, a.hullType, w.weaponPart, a.moduleParts, missile(w.missilePart))),
       pilot: sandboxPilot(w.skills, i + 1, `sandbox-wing-${i + 1}`),
     })),
     alienStage: a.alienStage,

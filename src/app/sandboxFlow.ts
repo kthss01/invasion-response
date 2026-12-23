@@ -7,6 +7,7 @@ import { SandboxScreen, type SandboxSummary } from '../presentation/sandbox/sand
 import { SandboxToolbar } from '../presentation/sandbox/toolbar';
 import { normalizeConfig, rivalCrowdFor, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
 import { buildAirLaunch, buildRunLaunch, crowdFamilyFor } from '../sandbox/launch';
+import { applyScene } from '../sandbox/scenes';
 import { loadSandboxConfig, saveSandboxConfig } from '../sandbox/storage';
 import { airSummary, groundSummary, SandboxEventTally } from '../sandbox/stats';
 import { sandboxHurryDropship, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../sandbox/tools';
@@ -17,6 +18,8 @@ import type { RunLaunch } from '../squad/contract';
 export interface SandboxRunHook {
   /** 런 시작 때 state.sandbox 로 넣을 보조 기능 */
   readonly options: SandboxRunOptions;
+  /** 런을 만든 직후·첫 틱 전에 한 번: 도중 시작 상황 적용 (결정 75) */
+  setup?(state: RunState): void;
   /** 게임 속도 배율 (매 프레임 읽는다) */
   timeScale(): number;
   /** 그 프레임의 이벤트 (비우기 전) */
@@ -111,6 +114,7 @@ export class SandboxFlow {
     const tally = new SandboxEventTally();
     const hook: SandboxRunHook = {
       options: { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...(c.ground.rival === 'off' ? {} : { rivalCrowd: rivalCrowdFor(c.ground.rival) }) },
+      setup: (state) => void applyScene(state, c.ground.scene),
       timeScale: () => this.assist?.speed ?? 1,
       onEvents: (events) => tally.add(events),
       onEnd: (state) => {

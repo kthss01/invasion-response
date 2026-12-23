@@ -207,6 +207,7 @@ export class App {
     this.flowRun = false;
     const state = createRunState(launch.mission.seed, BALANCE, launch);
     attachSandbox(state, hook.options);
+    hook.setup?.(state); // 도중 시작 상황 (결정 75)
     this.chapter = state.chapter;
     this.beginRun(state);
     this.sandboxRun = hook;

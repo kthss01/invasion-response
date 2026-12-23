@@ -10,6 +10,7 @@ import { CHAPTERS } from '../content/chapters';
 import { RIVAL_CROWD_RATIOS } from '../content/rival';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
+import { defaultAirScene, defaultScene, normalizeAirScene, normalizeScene, type SandboxAirScene, type SandboxScene } from './scenes';
 import {
   CLASS_DEFAULT_GUN,
   CLASS_DEFAULT_TARGET,
@@ -90,6 +91,8 @@ export interface SandboxGroundConfig {
   foundry: string[];
   /** 인간 적 응답회 시험 (결정 58) */
   rival: SandboxRival;
+  /** 도중 시작 상황 (결정 75). 기본값이면 처음부터 */
+  scene: SandboxScene;
   seed: number;
 }
 
@@ -124,6 +127,8 @@ export interface SandboxAirConfig {
   ufoClass: UfoClass;
   /** 외계 진척 단계 0~ALIEN_STAGE_MAX */
   alienStage: number;
+  /** 도중 시작: 모선 남은 HP·기체 내구 (결정 75) */
+  scene: SandboxAirScene;
   seed: number;
 }
 
@@ -140,6 +145,10 @@ export interface SandboxConfig {
   version: typeof SANDBOX_CONFIG_VERSION;
   /** 마지막으로 연 실험실 */
   lab: 'ground' | 'air';
+  /** 첫 화면: 상황 카드(cards) 또는 직접 설정(lab) (결정 75) */
+  view: 'cards' | 'lab';
+  /** 고른 상황 카드 ID (없으면 null). 고른 뒤 바꿔도 남아 "어느 상황에서 왔는지"를 보여 준다 */
+  scenario: string | null;
   ground: SandboxGroundConfig;
   air: SandboxAirConfig;
   assist: SandboxAssist;
@@ -255,6 +264,8 @@ export function defaultConfig(): SandboxConfig {
   return {
     version: SANDBOX_CONFIG_VERSION,
     lab: 'ground',
+    view: 'cards',
+    scenario: null,
     ground: {
       squad: [defaultSoldier(), defaultSoldier(), defaultSoldier(), defaultSoldier()],
       mission: storyMissionIds()[0] ?? 'general:eliminate',
@@ -265,9 +276,10 @@ export function defaultConfig(): SandboxConfig {
       ufoClass: 'scoutSmall',
       foundry: [],
       rival: 'off',
+      scene: defaultScene(),
       seed: 1,
     },
-    air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
+    air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, scene: defaultAirScene(), seed: 1 },
     assist: { invincible: false, speed: 1, spawnPaused: false },
   };
 }
@@ -340,6 +352,7 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
     foundry: strList(o.foundry).filter((id, i, a) => groundFoundryIds().includes(id) && a.indexOf(id) === i),
     rival: oneOf(o.rival, SANDBOX_RIVALS, d.rival),
+    scene: normalizeScene(o.scene),
     seed: normalizeSeed(o.seed, d.seed),
   };
 }
@@ -367,6 +380,7 @@ export function normalizeAir(x: unknown): SandboxAirConfig {
     foundry: strList(o.foundry).filter((id, i, l) => airFoundryIds().includes(id) && l.indexOf(id) === i),
     ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
     alienStage: intIn(o.alienStage, 0, ALIEN_STAGE_MAX, d.alienStage),
+    scene: normalizeAirScene(o.scene),
     seed: normalizeSeed(o.seed, d.seed),
   };
 }
@@ -386,6 +400,8 @@ export function normalizeConfig(x: unknown): SandboxConfig {
   return {
     version: SANDBOX_CONFIG_VERSION,
     lab: o.lab === 'air' ? 'air' : 'ground',
+    view: o.view === 'lab' ? 'lab' : 'cards',
+    scenario: typeof o.scenario === 'string' ? o.scenario : null,
     ground: normalizeGround(o.ground),
     air: normalizeAir(o.air),
     assist: normalizeAssist(o.assist),
