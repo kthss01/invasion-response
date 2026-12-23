@@ -9,6 +9,7 @@ import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCr
 import { infectorTarget, isGrabbing, updateInfestation } from './infestation';
 import { updateControllers } from './controllers';
 import { assaultSpeedMul, updateTroopers } from './troopers';
+import { breakerTarget, isBreaching, updateBreakers } from './breakers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
 import { damageSoldier, nearestActiveSoldier } from './squad';
@@ -185,12 +186,13 @@ export function moveEnemies(state: RunState, dt: number): void {
   updateGliders(state, dt); // 강하체 보충·강하 (03 3.6.4, 상승·비행·멈춤 동안은 여기서 움직인다)
   updateControllers(state, dt); // 통제체 보충·정신 교란 (03 3.6.4)
   updateTroopers(state, dt); // 강습체 투척·포효 (03 3.6.4)
+  updateBreakers(state, dt); // 돌파체 표적 고정·돌진 (03 5.3, 예고·돌진 동안은 여기서 움직인다)
   for (const e of state.enemies) {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
     if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival || e.drone) continue; // 응답회는 rival/cell.ts, 보수 드론은 machineSupport.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
-    if (isCrowdFrozen(e) || !glidesOnGround(e) || isGrabbing(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체, 시민을 붙잡은 번식체
+    if (isCrowdFrozen(e) || !glidesOnGround(e) || isGrabbing(e) || isBreaching(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체, 시민을 붙잡은 번식체
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
     if (state.objective.kind !== 'defend' && tooFar(state, e, farSq)) {
       const pt = spawnPoint(state);
@@ -198,7 +200,7 @@ export function moveEnemies(state: RunState, dt: number): void {
       e.y = pt.y;
       continue;
     }
-    const t = pathGoalOf(state, e) ?? (e.role === 'infector' ? infectorTarget(state, e) : enemyTarget(state, e)); // 번식체는 시민을 먼저 노린다
+    const t = pathGoalOf(state, e) ?? (e.role === 'infector' ? infectorTarget(state, e) : e.breach ? breakerTarget(state, e) : enemyTarget(state, e)); // 번식체는 시민을, 돌파체는 고정한 대원을 먼저 노린다
     const dx = t.x - e.x;
     const dy = t.y - e.y;
     const d = Math.hypot(dx, dy);

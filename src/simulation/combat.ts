@@ -3,6 +3,7 @@ import { enemyDamageTakenMul, onSoldierKill } from './abilities';
 import { chapterDamageMul, onChapterEnemyKilled } from './chapterThreats';
 import { crowdDamageMul, onCrowdDamaged, onCrowdEnemyKilled } from './crowdRoles';
 import { onAssaultAllyKilled } from './troopers';
+import { breakerDamageMul, onBreakerDamaged } from './breakers';
 import { dropLoot } from './loot';
 import { rivalDamageTakenMul } from './rival/chief';
 import type { Enemy, RunState } from './state';
@@ -46,6 +47,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (enemy.rival) amount = Math.max(1, Math.round(amount * rivalDamageTakenMul(enemy))); // 신호기를 켠 수석 응답자
   // 갑주 파괴 전 피해 감소 (03 3.6.4)
   if (enemy.armorBroken === false) amount = Math.max(1, Math.round(amount * crowdDamageMul(state, enemy)));
+  if (enemy.breach) amount = Math.max(1, Math.round(amount * breakerDamageMul(state, enemy))); // 돌파체 받는 피해 감소 (03 5.3)
   // 기여 기록: 남은 보호막 + HP 를 넘는 몫은 세지 않는다
   const dealer = owner >= 0 ? state.squad[owner] : undefined;
   if (dealer) dealer.damageDealt += Math.min(amount, Math.max(0, enemy.hp) + (enemy.elite?.shield ?? 0));
@@ -64,6 +66,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   enemy.hp -= hpDamage;
   enemy.hitFlash = 0.1;
   if (enemy.armorBroken === false && hpDamage > 0) onCrowdDamaged(state, enemy); // 갑주가 깨지는가
+  if (enemy.breach) onBreakerDamaged(state, enemy, owner); // 맞힌 대원으로 표적 고정 (lastAttacker)
   state.events.push({
     type: 'enemyHit',
     id: enemy.id,

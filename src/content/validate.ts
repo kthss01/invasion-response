@@ -38,6 +38,9 @@ export function validateBalance(b: Balance): string[] {
   }
   num('enemyShots.maxActive', b.enemyShots.maxActive, { min: 0, int: true });
   // 강습체 (03 3.6.4)
+  const br = b.breaker;
+  for (const k of ['hp', 'speed', 'radius', 'damageMul', 'interval', 'dashRange', 'aimTime', 'dashSpeed', 'dashDistance'] as const) num(`breaker.${k}`, br[k], { gt: 0 });
+  for (const k of ['dashDamage', 'knockback'] as const) num(`breaker.${k}`, br[k], { min: 0 });
   const tr = b.trooper;
   for (const k of ['hp', 'speed', 'radius', 'throwInterval', 'throwRange', 'clumpRadius', 'fuse', 'blastRadius', 'poseTime', 'roarRadius', 'roarTime', 'roarMul'] as const) num(`trooper.${k}`, tr[k], { gt: 0 });
   num('trooper.blastDamage', tr.blastDamage, { min: 0 });

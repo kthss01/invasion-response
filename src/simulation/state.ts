@@ -317,11 +317,13 @@ export interface Enemy {
   /** 통제체 (controllers.ts): 단계(idle 대기·aim 정신 교란 예고), 단계 남은 시간(초), 노리는 대원 index(-1 없음), 예고 시작 때 HP(취소 판정) */
   /** 강습체 (troopers.ts): 다음 투척까지(초), 투척 자세 남은 시간, 포효 남은 시간, 다시 포효할 수 있을 때까지(초) */
   assault?: { throwCd: number; poseLeft: number; roarLeft: number; roarCd: number };
+  /** 돌파체 (breakers.ts): 걷기·돌진 예고·돌진, 단계 남은 시간, 잠근 방향, 남은 돌진 거리, 고정한 대원 index(-1 없음 = 광분 아님), 이번 돌진에 맞은 대원 비트 */
+  breach?: { phase: 'walk' | 'aim' | 'dash'; timer: number; dirX: number; dirY: number; left: number; target: number; hit: number };
   mind?: { phase: 'idle' | 'aim'; timer: number; target: number; hpAtAim: number };
   drone?: { homeId: number; mode: 'repair' | 'hunt' | 'arming'; armLeft: number; repairingId: number };
 }
 
-export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'host' | 'repair_drone' | 'glider' | 'controller' | 'trooper' | RivalRole;
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'host' | 'repair_drone' | 'glider' | 'controller' | 'trooper' | 'breaker' | RivalRole;
 
 /** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
 export interface BossAi {
@@ -510,6 +512,10 @@ export type GameEvent =
   /** 구역 피해 예고 시작 / 폭발 */
   | { type: 'grenadeThrown'; id: number; x: number; y: number; tx: number; ty: number }
   | { type: 'trooperRoar'; id: number; x: number; y: number }
+  | { type: 'breakerLock'; id: number; target: number }
+  | { type: 'breakerAim'; id: number; x: number; y: number; dirX: number; dirY: number; length: number }
+  | { type: 'breakerDash'; id: number }
+  | { type: 'breakerHit'; id: number; target: number; x: number; y: number }
   | { type: 'mindAim'; id: number; x: number; y: number; target: number }
   | { type: 'mindCancelled'; id: number; reason: 'damage' | 'smoke' | 'target' }
   | { type: 'mindStruck'; id: number; target: number; duration: number; resisted: boolean }

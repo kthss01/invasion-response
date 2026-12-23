@@ -504,8 +504,14 @@ export const BALANCE = {
    * 그 중심이 throwRange 안이면 throwInterval 초마다 투척탄: fuse 초 예고 뒤 반경 blastRadius, 피해 blastDamage(위협도 배율).
    * 반경 roarRadius 안의 다른 적이 죽으면 포효: roarTime 초 동안 이동·사격 × roarMul, 끝난 뒤 roarCooldown 초 동안 다시 하지 않는다
    */
+  /**
+   * 돌파체 (03 5.3 8번, R7) [잠정]. 지금은 테스트 모드에서만 부른다(캠페인 등장표는 level-design 측정 뒤). ChapterDef.breakers 로 넣는다.
+   * 맞힌 대원에게 표적 고정(lastAttacker), interval 초마다 dashRange 안이면 aimTime 예고 뒤 dashSpeed 로 dashDistance 돌진.
+   * 닿은 대원은 dashDamage(위협도 배율) + knockback. 받는 피해 × damageMul
+   */
+  breaker: { hp: 300, speed: 70, contactDamage: 25, xp: 8, radius: 20, damageMul: 0.8, interval: 4, dashRange: 400, aimTime: 0.7, dashSpeed: 600, dashDistance: 380, dashDamage: 30, knockback: 60 },
   trooper: { hp: 160, speed: 60, contactDamage: 14, xp: 5, radius: 17, throwInterval: 10, throwRange: 450, clumpMin: 3, clumpRadius: 80, fuse: 1.2, blastRadius: 90, blastDamage: 20, poseTime: 0.3, roarRadius: 250, roarTime: 4, roarMul: 1.15, roarCooldown: 8 },
-  controller: { hp: 220, speed: 65, contactDamage: 8, xp: 12, radius: 15, interval: 8, range: 520, aimTime: 1.2, strength: 60, failTime: 4, resistTime: 2, moveMul: 0.7, cancelDamage: 0.15 },
+  controller: { hp: 220, speed: 65, contactDamage: 8, xp: 12, radius: 15, interval: 8, range: 520, aimTime: 1.2, strength: 60, failTime: 4, resistTime: 2, moveMul: 0.7, cancelDamage: 0.15, oneAtATime: true }, // oneAtATime: 이미 교란된 대원이 있거나 다른 통제체가 예고 중이면 기다린다 — 120일 분대의 최장 연속 감속 16.8 → 5.2초 (level-design 측정) [잠정]
   glider: { hp: 30, speed: 120, contactDamage: 6, xp: 3, radius: 12, interval: 5, jumpRange: 700, riseTime: 1, landTime: 1, landMin: 120, landMax: 200, landRadius: 40, landDamage: 8, stallTime: 1 },
   infestation: {
     enabled: true,

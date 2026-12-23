@@ -22,6 +22,35 @@ async function scene(name) {
   const info = await page.evaluate(async (scene) => {
     const sl = window.__sl;
     await sl.imagesSettled();
+    if (scene.startsWith('breaker')) {
+      // 돌파체 (breaker-aim = 고정한 대원을 향한 돌진 예고, breaker-dash = 돌진 중). 실제 게임 고리로 돌려 이벤트 그림까지 나오게 한다
+      sl.startChapter(5, 42);
+      const s = sl.app.state;
+      s.balance = structuredClone(s.balance);
+      for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+      s.balance.run.bossTime = 1e9;
+      s.balance.structure.spawnInterval = 1e6;
+      s.chapter = { ...s.chapter, linkers: undefined, repairDrones: undefined, troopers: undefined };
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      sl.fastForward(8);
+      s.chapter = { ...s.chapter, breakers: { from: s.time + 1 / 60, interval: 1000, count: 1, replaces: 0 } };
+      sl.fastForward(2 / 60);
+      const e = s.enemies.find((x) => x.alive && x.role === 'breaker');
+      e.x = s.player.x + 260;
+      e.y = s.player.y - 40;
+      e.breach.target = s.squad.length - 1; // 맨 끝 대원에게 고정 (광분)
+      e.breach.timer = 0.5;
+      s.moveX = 0; s.moveY = 0;
+      const want = scene === 'breaker-dash' ? 'dash' : 'aim';
+      for (let i = 0; i < 120 && e.breach.phase !== want; i++) await new Promise((r) => setTimeout(r, 25));
+      if (want === 'dash') await new Promise((r) => setTimeout(r, 120));
+      else await new Promise((r) => setTimeout(r, 200));
+      s.balance.breaker.aimTime = 1e6; // 공통 대기 0.6초 동안 그 상태로 둔다
+      s.balance.breaker.dashSpeed = want === 'dash' ? 1e-3 : s.balance.breaker.dashSpeed;
+      return { phase: e.breach.phase, target: e.breach.target };
+    }
     if (scene.startsWith('trooper')) {
       // 강습체 2기가 뭉친 분대에 투척탄 (trooper-throw = 착탄 원 예고 중, trooper-roar = 곁 동료가 죽어 포효한 직후). 테스트 모드와 같은 생성 함수
       sl.startChapter(5, 42);
