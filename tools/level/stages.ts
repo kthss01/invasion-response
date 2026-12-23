@@ -1,0 +1,87 @@
+// 캠페인 진행 순서대로 놓은 측정 조건 (결정 53, docs/design/08-level-design.md).
+// 위협도는 실제 출격과 같게 "외계 진척 단계(개월) + 미션 난이도"로 둔다(src/meta/missions.ts launchThreat).
+// 대원 능력치는 병과 특성 + 진급 상승 평균(classes.ts CLASS_RULES)을 더해 실제 명단에 가깝게 만든다.
+import { CHAPTERS } from '../../src/content/chapters';
+import { ABILITIES, CLASS_RULES, FIXED_ABILITY_RANKS } from '../../src/content/classes';
+import { findItem } from '../../src/content/items';
+import { FOUNDRY_PROJECTS } from '../../src/content/foundry';
+import { defaultSquad, storyLaunch } from '../../src/simulation/launch';
+import type { ClassId, DeployedSoldier, RankIndex, RunLaunch, WeaponTier } from '../../src/squad/contract';
+
+export interface Stage {
+  id: string;
+  label: string;
+  classes: ClassId[];
+  rank: RankIndex;
+  tier: WeaponTier;
+  armor: string;
+  items: string[];
+  mods?: boolean;
+  threat: number;
+  difficulty: 1 | 2 | 3;
+}
+
+const MIX4: ClassId[] = ['assault', 'heavy', 'sniper', 'support'];
+const MIX5: ClassId[] = [...MIX4, 'assault'];
+const MIX6: ClassId[] = [...MIX5, 'heavy'];
+
+export const STAGES: readonly Stage[] = [
+  { id: 'A', label: '첫 작전 (신병)', classes: ['rookie', 'rookie', 'rookie', 'rookie'], rank: 0, tier: 'conventional', armor: 'armor_basic', items: [], threat: 1, difficulty: 1 },
+  { id: 'B', label: '1개월 (일병)', classes: MIX4, rank: 1, tier: 'conventional', armor: 'armor_basic', items: ['grenade'], threat: 1, difficulty: 1 },
+  { id: 'C', label: '2개월 (상병)', classes: MIX4, rank: 2, tier: 'conventional', armor: 'armor_reinforced', items: ['medkit'], threat: 3, difficulty: 2 },
+  { id: 'D', label: '3개월 (병장·레이저)', classes: MIX4, rank: 3, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 4, difficulty: 2 },
+  { id: 'E', label: '4개월 (소위·레이저 5인)', classes: MIX5, rank: 4, tier: 'laser', armor: 'armor_alloy', items: ['medkit'], threat: 6, difficulty: 3 },
+  { id: 'F', label: '5개월 (중위·펄스 5인)', classes: MIX5, rank: 5, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], threat: 7, difficulty: 3 },
+  { id: 'G', label: '7개월 (소령·펄스 6인)', classes: MIX6, rank: 7, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], mods: true, threat: 9, difficulty: 3 },
+];
+
+export function findStage(id: string): Stage {
+  const st = STAGES.find((s) => s.id === id);
+  if (!st) throw new Error(`없는 측정 단계: ${id}`);
+  return st;
+}
+
+const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
+
+function member(st: Stage, base: DeployedSoldier, classId: ClassId, i: number, seed: number): DeployedSoldier {
+  const rule = CLASS_RULES.find((c) => c.id === classId)!;
+  const abilities: string[] = [];
+  for (let r = 1; r <= st.rank; r++) {
+    const opts = ABILITIES.filter((a) => a.classId === classId && a.rank === r);
+    if (opts.length === 0) continue;
+    if (FIXED_ABILITY_RANKS.includes(r as RankIndex)) abilities.push(...opts.map((a) => a.id));
+    else abilities.push(opts[((seed * 2654435761 + i * 97 + r * 13) >>> 0) % opts.length].id); // 시드별로 섞어 고르기 (결정적)
+  }
+  return {
+    ...base,
+    classId,
+    rank: st.rank,
+    aim: Math.min(100, Math.round(base.aim + mid(rule.growth.aim) * st.rank)),
+    maxHp: Math.round(base.maxHp + rule.trait.maxHp + mid(rule.growth.maxHp) * st.rank),
+    mobility: Math.round(base.mobility + rule.trait.mobility + mid(rule.growth.mobility) * st.rank),
+    will: Math.min(100, Math.round(base.will + mid(rule.growth.will) * st.rank)),
+    defense: base.defense + rule.trait.defense,
+    abilities,
+    loadout: { weaponTier: st.tier, armor: st.armor, items: st.items.slice() },
+  };
+}
+
+export interface LaunchOptions {
+  classes?: ClassId[];
+  threat?: number;
+  tier?: WeaponTier;
+  armor?: string;
+}
+
+export function stageLaunch(st0: Stage, chapterNumber: number, seed: number, opt: LaunchOptions = {}): RunLaunch {
+  const st: Stage = { ...st0, ...(opt.classes ? { classes: opt.classes } : {}), ...(opt.tier ? { tier: opt.tier } : {}), ...(opt.armor ? { armor: opt.armor } : {}) };
+  const chapter = CHAPTERS.find((c) => c.number === chapterNumber);
+  if (!chapter) throw new Error(`없는 챕터: ${chapterNumber}`);
+  for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
+  const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed));
+  const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
+  l.mission.difficulty = st.difficulty;
+  l.mission.story = st.id === 'A' && chapterNumber <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
+  if (st.mods) l.campaignMods = { bleedOutBonusSec: 10, salvage: true, reloadMul: 0.8, magazineMul: 1.25, commandBonusMul: 1.5, foundry: FOUNDRY_PROJECTS.map((p) => p.id) };
+  return l;
+}

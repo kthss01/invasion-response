@@ -1,0 +1,130 @@
+// 레벨 디자인 측정 (결정 53, docs/design/08-level-design.md). 캠페인 단계 × 작전을 여러 시드로 돌려 난이도 지표를 표로 낸다.
+// 실행: node scripts/level-sim.mjs --cells A1,B2 --seeds 12 --workers 3 [--bot novice] [--classes assault,sniper] [--threat 3]
+//   --cells   단계 글자 + 챕터 번호 (tools/level/stages.ts). all 이면 전체
+//   --from    첫 시드 (기본 1). 후보 고르기와 최종 확인에 다른 시드 묶음을 쓸 때
+//   --patch   수치 실험용 JSON 또는 JSON 파일: {"balance":{...},"chapters":{"1":{...}}}
+//   --curve   10초 구간별 곡선(동시 적/가까운 적/처치/받은 피해)도 출력
+//   --build-only DIR / --bundle DIR   지금 코드를 묶어 보관 / 보관한 묶음으로 측정 (같은 시드 전후 비교)
+//   --json FILE   원자료를 한 판마다 한 줄씩 덧붙인다. 이미 있는 (칸, 시드)는 건너뛰므로 멈췄다가 이어서 잴 수 있다
+//   --limit 55    이 시간(초)이 지나면 새 판을 시작하지 않는다. --json 과 함께 쓰면 같은 명령으로 이어서 잰다
+//   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
+// 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
+import { fork } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const args = {};
+for (let i = 2; i < process.argv.length; i++) {
+  const k = process.argv[i].replace(/^--/, '');
+  const next = process.argv[i + 1];
+  args[k] = next === undefined || next.startsWith('--') ? true : process.argv[++i];
+}
+const dir = args.bundle ? resolve(args.bundle) : args['build-only'] ? resolve(args['build-only']) : join(root, 'node_modules/.cache/level-sim', String(process.pid));
+if (!args.bundle && !args.merge) {
+  await build({
+    root,
+    configFile: false,
+    logLevel: 'error',
+    build: { ssr: join(root, 'tools/level/worker.ts'), outDir: dir, emptyOutDir: false, minify: false, target: 'node22', rollupOptions: { output: { entryFileNames: 'worker.mjs' } } },
+  });
+}
+if (args['build-only']) {
+  console.log(`묶음 저장: ${dir}`);
+  process.exit(0);
+}
+
+const seeds = Number(args.seeds ?? 12);
+const from = Number(args.from ?? 1);
+const bot = args.bot ?? 'standard';
+const cells = !args.cells || args.cells === 'all' ? 'ABCDEFG'.split('').flatMap((s) => [1, 2, 3].map((c) => `${s}${c}`)) : args.cells.split(',');
+const extra = {
+  ...(args.classes ? { classes: args.classes.split(',') } : {}),
+  ...(args.threat ? { threat: Number(args.threat) } : {}),
+  ...(args.tier ? { tier: args.tier } : {}),
+  ...(args.armor ? { armor: args.armor } : {}),
+};
+const jobs = [];
+const load = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+const wanted = (r) => cells.includes(r.key) && r.seed >= from && r.seed < from + seeds;
+const results = args.merge ? args.merge.split(',').flatMap(load) : args.json ? load(args.json).filter(wanted) : [];
+const done0 = new Set(results.map((r) => `${r.key}:${r.seed}`));
+if (!args.merge) for (let seed = from; seed < from + seeds; seed++) for (const key of cells) if (!done0.has(`${key}:${seed}`)) jobs.push({ key, stage: key[0], chapter: Number(key.slice(1)), seed, bot, ...extra });
+const patch = args.patch ? (existsSync(args.patch) ? readFileSync(args.patch, 'utf8') : args.patch) : undefined;
+if (patch) JSON.parse(patch);
+
+const started = Date.now();
+const limit = Number(args.limit ?? Infinity) * 1000;
+await new Promise((done, fail) => {
+  if (jobs.length === 0) return done();
+  let live = Math.min(Number(args.workers ?? 3), jobs.length);
+  for (let w = live; w > 0; w--) {
+    const child = fork(join(dir, 'worker.mjs'), [], { env: { ...process.env, ...(patch ? { LEVEL_PATCH: patch } : {}) } });
+    child.on('message', (m) => {
+      if (m !== 'ready') {
+        results.push(m);
+        if (args.json) appendFileSync(args.json, `${JSON.stringify(m)}\n`);
+      }
+      const job = Date.now() - started < limit ? jobs.shift() : undefined;
+      if (job) child.send(job);
+      else child.disconnect();
+    });
+    child.on('exit', (code) => (code ? fail(new Error(`작업자 종료 코드 ${code}`)) : --live === 0 && done()));
+  }
+});
+results.sort((a, b) => a.seed - b.seed);
+if (jobs.length > 0) console.log(`시간 제한으로 ${jobs.length}판이 남았다. 같은 명령으로 이어서 잰다.`);
+
+const avg = (xs) => (xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : NaN);
+const f = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '-');
+const seedSet = results.map((r) => r.seed);
+console.log(`시드 ${Math.min(...seedSet)}~${Math.max(...seedSet)}, 봇 ${bot}${args.classes ? `, 분대 ${args.classes}` : ''}${args.threat ? `, 위협도 ${args.threat}` : ''}, 작업 ${results.length}개 ${((Date.now() - started) / 1000).toFixed(0)}초\n`);
+console.log('| 칸 | 승률 | 시간 | 처치/분 | 군중 TTK | 갑주 TTK | 정예 TTK | 처치당 명중 | 동시 최대 | 근접 최대 | 피해/분대HP | 첫 쓰러짐(초/비율) | 쓰러짐 | 전사 | 승리 중 전사 |');
+console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+for (const key of cells) {
+  const rs = results.filter((r) => r.key === key);
+  // 한 번에 죽은 적은 0초로 센다. 정예는 처치 기록에 구분이 없어 맞은 적만 평균낸다
+  const ttk = (ids, elite) => {
+    let sum = 0;
+    let n = 0;
+    let kills = 0;
+    for (const r of rs) for (const id of ids) {
+      const t = r.ttk[(elite ? 'elite:' : '') + id];
+      if (t) [sum, n] = [sum + t[0], n + t[1]];
+      kills += elite ? 0 : (r.killsBy[id] ?? 0) - (r.ttk[`elite:${id}`]?.[1] ?? 0);
+    }
+    return sum / (elite ? n : Math.max(n, kills));
+  };
+  const down = rs.filter((r) => r.firstDown >= 0);
+  const wins = rs.filter((r) => r.win);
+  const reasons = {};
+  for (const r of rs) if (!r.win) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
+  console.log(
+    `| ${key} | ${f((100 * wins.length) / rs.length)}% ${Object.entries(reasons).map(([k, v]) => `${k}${v}`).join(' ')} | ${f(avg(rs.map((r) => r.time)))} | ${f(avg(rs.map((r) => (r.kills * 60) / r.time)))} | ${f(ttk(['chaser', 'runner'], false), 2)} | ${f(ttk(['brute'], false), 1)} | ${f(ttk(['chaser', 'runner', 'brute', 'spitter'], true), 1)} | ${f(avg(rs.map((r) => r.hits / Math.max(1, r.kills))), 1)} | ${f(avg(rs.map((r) => r.peak)))} | ${f(avg(rs.map((r) => r.peakNear)))} | ${f(avg(rs.map((r) => r.dmg / r.fullHp)), 2)} | ${f(avg(down.map((r) => r.firstDown)))} / ${f((100 * down.length) / rs.length)}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 1)} | ${f((100 * wins.filter((r) => r.dead > 0).length) / Math.max(1, wins.length))}% |`,
+  );
+}
+console.log('\n병과별 피해% / 처치% / 받은 피해%');
+for (const key of cells) {
+  const by = {};
+  const tot = [0, 0, 0];
+  for (const r of results) if (r.key === key) for (const [c, d, k, t] of r.contrib) {
+    const o = (by[c] ??= [0, 0, 0]);
+    [d, k, t].forEach((v, i) => {
+      o[i] += v;
+      tot[i] += v;
+    });
+  }
+  console.log(`${key}: ${Object.entries(by).map(([c, v]) => `${c} ${v.map((x, i) => f((100 * x) / (tot[i] || 1))).join('/')}`).join(', ')}`);
+}
+if (args.curve) for (const key of cells) {
+  const rs = results.filter((r) => r.key === key);
+  console.log(`\n${key} 10초 구간 [남은 판] 동시 적 / 가까운 적 / 처치 / 받은 피해(분대HP%)`);
+  for (let i = 0; i < Math.max(...rs.map((r) => r.buckets.length)); i++) {
+    const bs = rs.filter((r) => r.buckets[i]);
+    const hp = avg(rs.map((r) => r.fullHp));
+    const dmg = (100 * avg(bs.map((r) => r.buckets[i][3]))) / hp;
+    console.log(`${String(i * 10).padStart(3)}s [${bs.length}] ${f(avg(bs.map((r) => r.buckets[i][0]))).padStart(3)} / ${f(avg(bs.map((r) => r.buckets[i][1])), 1).padStart(5)} / ${f(avg(bs.map((r) => r.buckets[i][2])), 1).padStart(5)} / ${f(dmg, 1).padStart(5)} ${'█'.repeat(Math.round(dmg))}`);
+  }
+}

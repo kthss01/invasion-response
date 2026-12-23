@@ -1,0 +1,210 @@
+// 레벨 디자인 측정용 봇 (결정 53). tools/balance.sim.ts 의 봇과 같은 판단을 하되 환경 변수 대신 성향(BotStyle)을 받는다.
+// - standard: 기존 봇과 같은 수치. 매 틱 판단하므로 회피가 사람보다 빠르다.
+// - novice: 처음 하는 사람에 가까운 하한. 0.4초마다만 판단을 바꾸고, 적이 더 가까이 와야 피하고, 소형 장비를 쓰지 않는다.
+import { distSq } from '../../src/core/math';
+import { queueCommand } from '../../src/simulation/commands';
+import { densestEnemy, itemBlockReason, itemSlots, medkitPatient } from '../../src/simulation/items';
+import { setMoveInput } from '../../src/simulation/simulation';
+import type { RunState } from '../../src/simulation/state';
+
+export type BotStyleId = 'standard' | 'novice';
+
+interface BotStyle {
+  reactTicks: number; // 이동 판단을 바꾸는 간격
+  avoid: number; // 적을 피하기 시작하는 거리
+  useItems: boolean;
+}
+
+export const BOT_STYLES: Record<BotStyleId, BotStyle> = {
+  standard: { reactTicks: 1, avoid: 100, useItems: true },
+  novice: { reactTicks: 24, avoid: 70, useItems: false },
+};
+
+const AVOID_WEIGHT = 60;
+const BOSS_RING = 260; // 보스와 유지하는 거리
+const LZ_ORBIT = 160; // 수송기 비행 중 착륙 구역 둘레 선회 반경
+const LZ_NEAR = 220; // 착륙 뒤 이 거리 안이면 회피 없이 한가운데로
+const EXTRACT_AVOID = 0.25;
+const ELITE_RING = 80; // 포획 대상 선회 거리
+const HOLD_AVOID = 0.1; // 확보 중 회피 배율
+const STRUCTURE_RING = 200; // 구조물을 쏘며 도는 거리
+const BOSS_CLEAR = 110; // 목표로 가는 동안 보스 몸과 두는 거리
+const HAZARD_MARGIN = 40;
+const HAZARD_PUSH = 0.05;
+const LOOT_REACH = 400;
+const ITEM_CLUSTER = 6;
+
+function move(s: RunState, x: number, y: number): void {
+  const l = Math.hypot(x, y);
+  setMoveInput(s, l > 0 ? x / l : 0, l > 0 ? y / l : 0);
+}
+
+/** 적·적 탄 회피 벡터 (가까울수록 강하게) */
+function avoidVector(s: RunState, avoid: number): { x: number; y: number } {
+  let ax = 0;
+  let ay = 0;
+  const push = (x: number, y: number, r: number, w: number): void => {
+    const dx = s.player.x - x;
+    const dy = s.player.y - y;
+    const d2 = dx * dx + dy * dy;
+    const rr = avoid + r;
+    if (d2 < rr * rr && d2 > 0) {
+      ax += (dx / d2) * w;
+      ay += (dy / d2) * w;
+    }
+  };
+  for (const e of s.enemies) if (e.alive && !e.suppressed && e.kind !== 'boss') push(e.x, e.y, e.radius, 1);
+  for (const sh of s.enemyShots) push(sh.x, sh.y, sh.radius, 1.5);
+  // 예고된 구역 피해(포격·정신 파동): 안에 있으면 중심에서 멀어진다
+  for (const h of s.hazards) {
+    const dx = s.player.x - h.x;
+    const dy = s.player.y - h.y;
+    const d = Math.hypot(dx, dy);
+    if (d < h.radius + HAZARD_MARGIN && d > 0) {
+      ax += (dx / d) * HAZARD_PUSH;
+      ay += (dy / d) * HAZARD_PUSH;
+    }
+  }
+  return { x: ax, y: ay };
+}
+
+/** 목표가 없을 때: 가까운 적을 피하고, 보스가 있으면 거리를 두고 돌고, 안전하면 전리품을 줍는다 */
+function freeBot(s: RunState, style: BotStyle): void {
+  const av = avoidVector(s, style.avoid);
+  if (av.x !== 0 || av.y !== 0) return move(s, av.x, av.y);
+  const boss = s.boss && s.boss.alive ? s.boss : null;
+  if (boss) {
+    const dx = s.player.x - boss.x;
+    const dy = s.player.y - boss.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const radial = (BOSS_RING - d) / BOSS_RING;
+    return move(s, (dx / d) * radial * 3 - dy / d, (dy / d) * radial * 3 + dx / d);
+  }
+  let best: { x: number; y: number } | null = null;
+  let bd = LOOT_REACH * LOOT_REACH;
+  for (const g of s.loot.drops) {
+    if (!g.alive) continue;
+    const d = distSq(g.x, g.y, s.player.x, s.player.y);
+    if (d < bd) {
+      bd = d;
+      best = g;
+    }
+  }
+  move(s, best ? best.x - s.player.x : 0, best ? best.y - s.player.y : 0);
+}
+
+function moveBot(s: RunState, style: BotStyle): void {
+  const p = s.player;
+  const o = s.objective;
+  let goal: { x: number; y: number; stopAt: number; orbit?: number } | null = null;
+  let avoidWeight = AVOID_WEIGHT;
+  const freeHands = s.squad.some((m) => m.state === 'active' && m.carrying < 0);
+  const downed = freeHands ? s.squad.find((m) => m.state === 'downed') : undefined;
+  // 보스가 남은 채 시간 초과 수송기가 오는 중이면 착륙 전까지 보스전을 잇는다
+  const holdBoss = o.kind === 'survive' && s.dropship?.phase === 'inbound' && !s.bossDefeated;
+  if (downed) {
+    goal = { x: downed.x, y: downed.y, stopAt: 0 };
+    avoidWeight *= 0.3;
+  } else if (s.extraction && !holdBoss) {
+    const landed = !s.dropship || s.dropship.phase !== 'inbound';
+    goal = { x: s.extraction.x, y: s.extraction.y, stopAt: 0, ...(landed ? {} : { orbit: LZ_ORBIT }) };
+    if (landed) avoidWeight *= Math.hypot(p.x - s.extraction.x, p.y - s.extraction.y) <= LZ_NEAR ? 0 : EXTRACT_AVOID;
+  } else if (o.kind === 'recover') {
+    let bd = Infinity;
+    for (const d of o.debris) {
+      const dd = distSq(d.x, d.y, p.x, p.y);
+      if (!d.collected && dd < bd) {
+        bd = dd;
+        goal = { x: d.x, y: d.y, stopAt: 0 };
+      }
+    }
+  } else if (o.kind === 'capture' && o.target?.alive) {
+    const t = o.target;
+    goal = t.suppressed ? { x: t.x, y: t.y, stopAt: o.def.holdRadius * 0.5 } : { x: t.x, y: t.y, stopAt: 0, orbit: ELITE_RING };
+    if (t.suppressed) avoidWeight *= HOLD_AVOID;
+  } else if (o.kind === 'rescue' && o.following < o.def.required) {
+    // 가까운 시민부터 데려온다. 필요한 인원을 채우면 보스전으로 넘어간다
+    let bd = Infinity;
+    for (const c of o.civilians) {
+      const dd = distSq(c.x, c.y, p.x, p.y);
+      if (c.state === 'waiting' && dd < bd) {
+        bd = dd;
+        goal = { x: c.x, y: c.y, stopAt: 0 };
+      }
+    }
+  } else if (o.kind === 'destroy') {
+    let bd = Infinity;
+    for (const e of o.structures) {
+      const dd = distSq(e.x, e.y, p.x, p.y);
+      if (e.alive && dd < bd) {
+        bd = dd;
+        goal = { x: e.x, y: e.y, stopAt: 0, orbit: STRUCTURE_RING };
+      }
+    }
+  }
+  if (!goal) return freeBot(s, style);
+  const av = avoidVector(s, style.avoid);
+  // 목표로 가는 길에 보스가 있으면 몸으로 부딪히지 않게 비켜 간다 (목표가 없을 때는 freeBot 이 거리를 둔다)
+  if (s.boss?.alive) {
+    const bx = p.x - s.boss.x;
+    const by = p.y - s.boss.y;
+    const bd = Math.hypot(bx, by);
+    if (bd > 0 && bd < s.boss.radius + BOSS_CLEAR) {
+      av.x += (bx / bd) * HAZARD_PUSH;
+      av.y += (by / bd) * HAZARD_PUSH;
+    }
+  }
+  const dx = goal.x - p.x;
+  const dy = goal.y - p.y;
+  const d = Math.hypot(dx, dy) || 1;
+  let gx = 0;
+  let gy = 0;
+  if (goal.orbit) {
+    const radial = (d - goal.orbit) / goal.orbit;
+    gx = (dx / d) * radial * 3 - dy / d;
+    gy = (dy / d) * radial * 3 + dx / d;
+  } else if (d > goal.stopAt) {
+    gx = dx / d;
+    gy = dy / d;
+  }
+  const gl = Math.hypot(gx, gy) || 1;
+  move(s, gx / gl + av.x * avoidWeight, gy / gl + av.y * avoidWeight);
+}
+
+/** 소형 장비: 밀집 지점 투척, 위급한 대원에게 구급 키트, 포위되면 자극제 (0.5초마다) */
+function itemBot(s: RunState): void {
+  if (s.tick % 30 !== 0) return;
+  const r = s.balance.grenade.radius;
+  for (const m of s.squad) {
+    if (m.state !== 'active') continue;
+    for (const slot of itemSlots(m)) {
+      if (slot.itemId === 'stealth_smoke' || itemBlockReason(s, m, slot.slot, true) !== null) continue;
+      let use = false;
+      if (slot.kind === 'throw') {
+        const c = densestEnemy(s, m);
+        if (c) use = c.kind === 'boss' || s.enemies.filter((e) => e.alive && distSq(c.x, c.y, e.x, e.y) <= r * r).length >= ITEM_CLUSTER;
+      } else if (slot.kind === 'medkit') {
+        const t = medkitPatient(s, m);
+        use = !!t && (t.state !== 'active' ? !t.stabilized : t.hp < t.maxHp * 0.5);
+      } else if (slot.kind === 'self') {
+        use = s.enemies.filter((e) => e.alive && distSq(m.x, m.y, e.x, e.y) <= 200 * 200).length >= 15;
+      }
+      if (use) {
+        queueCommand(s, { type: 'useItem', soldier: m.id, slot: slot.slot, target: null });
+        break;
+      }
+    }
+  }
+}
+
+/** 한 틱의 봇 판단. step() 앞에 부른다 */
+export function levelBot(s: RunState, id: BotStyleId): void {
+  const style = BOT_STYLES[id];
+  if (s.tick % style.reactTicks === 0) moveBot(s, style);
+  if (style.useItems) itemBot(s);
+  // 서 있는 대원이 모두 누군가를 업고 있으면 싸울 수 없으니 탈출을 요청한다
+  if (!s.dropship && !s.extraction) {
+    const active = s.squad.filter((m) => m.state === 'active');
+    if (active.length > 0 && active.every((m) => m.carrying >= 0)) queueCommand(s, { type: 'requestExtraction' });
+  }
+}

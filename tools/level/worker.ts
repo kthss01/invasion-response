@@ -1,0 +1,115 @@
+// 레벨 디자인 측정 작업자: 부모(scripts/level-sim.mjs)가 보낸 (조건, 시드) 하나를 끝까지 돌리고 측정값을 돌려준다.
+import { BALANCE } from '../../src/content/balance';
+import { CHAPTERS } from '../../src/content/chapters';
+import { distSq } from '../../src/core/math';
+import { step } from '../../src/simulation/simulation';
+import { createRunState, type Enemy } from '../../src/simulation/state';
+import { levelBot, type BotStyleId } from './bot';
+import { findStage, stageLaunch, type LaunchOptions } from './stages';
+
+export interface Job extends LaunchOptions {
+  key: string;
+  stage: string;
+  chapter: number;
+  seed: number;
+  bot: BotStyleId;
+}
+
+/** 시간 구간 길이(초)와 "가까운 적" 반경 */
+const BUCKET = 10;
+const NEAR = 250;
+const MAX_SEC = 900;
+
+type Json = Record<string, unknown>;
+
+/** 실험용 덮어쓰기: { balance: {...}, chapters: { "1": {...} } } 를 깊게 합친다 (배열은 통째로 교체) */
+function deepPatch(target: Json, patch: Json): void {
+  for (const [k, v] of Object.entries(patch)) {
+    const t = target[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && t && typeof t === 'object') deepPatch(t as Json, v as Json);
+    else target[k] = v;
+  }
+}
+
+function runJob(job: Job) {
+  const s = createRunState(job.seed, structuredClone(BALANCE), stageLaunch(findStage(job.stage), job.chapter, job.seed, job));
+  const buckets: { alive: number; near: number; kills: number; dmg: number; ticks: number }[] = [];
+  const firstHit = new Map<Enemy, number>();
+  const ttk: Record<string, [number, number]> = {};
+  let hits = 0;
+  let firstDown = -1;
+  let firstHalf = -1;
+  let objectiveAt = -1;
+  let peakNear = 0;
+  const fullHp = s.squad.reduce((a, m) => a + m.maxHp, 0);
+  while (s.phase !== 'ended' && s.time < MAX_SEC) {
+    const kills = s.kills;
+    const dmg = s.stats.damageTaken;
+    levelBot(s, job.bot);
+    step(s);
+    for (const ev of s.events) {
+      if (ev.type === 'enemyHit') hits++;
+      else if (ev.type === 'soldierDowned' && firstDown < 0) firstDown = s.time;
+      else if (ev.type === 'dropshipInbound' && ev.cause === 'objective') objectiveAt = s.time;
+    }
+    s.events.length = 0;
+    const b = (buckets[Math.floor(s.time / BUCKET)] ??= { alive: 0, near: 0, kills: 0, dmg: 0, ticks: 0 });
+    let near = 0;
+    let alive = 0;
+    for (const e of s.enemies) {
+      if (!e.alive) continue;
+      alive++;
+      if (distSq(e.x, e.y, s.player.x, s.player.y) <= NEAR * NEAR) near++;
+      if (!firstHit.has(e) && (e.hp < e.maxHp || (e.elite && e.elite.shield < e.elite.shieldMax))) firstHit.set(e, s.time);
+    }
+    b.alive += alive;
+    b.near += near;
+    b.kills += s.kills - kills;
+    b.dmg += s.stats.damageTaken - dmg;
+    b.ticks++;
+    peakNear = Math.max(peakNear, near);
+    // 맞은 적의 처치까지 걸린 시간. 한 번에 죽은 적은 firstHit 에 없으므로 부모가 0초로 채운다
+    for (const [e, t] of firstHit) {
+      if (e.alive) continue;
+      const id = (e.variant === 'elite' ? 'elite:' : '') + (e.kind === 'boss' ? 'boss' : e.commander ? 'commander' : e.ranged ? e.ranged.kind : e.kind);
+      const r = (ttk[id] ??= [0, 0]);
+      r[0] += s.time - t;
+      r[1]++;
+      firstHit.delete(e);
+    }
+    if (firstHalf < 0 && s.squad.reduce((a, m) => a + (m.state === 'active' || m.state === 'extracted' ? m.hp : 0), 0) < fullHp * 0.5) firstHalf = s.time;
+  }
+  return {
+    key: job.key,
+    seed: job.seed,
+    win: s.outcome?.result === 'victory',
+    reason: s.outcome?.reason ?? 'unfinished',
+    time: s.time,
+    objectiveAt,
+    kills: s.kills,
+    killsBy: { ...s.killLog.killsByEnemy },
+    hits,
+    dmg: s.stats.damageTaken,
+    fullHp,
+    peak: s.stats.peakEnemies,
+    peakNear,
+    skipped: s.stats.spawnSkipped,
+    downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
+    dead: s.squad.filter((m) => m.state === 'dead').length,
+    firstDown,
+    firstHalf,
+    buckets: buckets.map((b) => [b.alive / b.ticks, b.near / b.ticks, b.kills, b.dmg]),
+    ttk,
+    contrib: s.squad.map((m) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount]),
+  };
+}
+
+export type RunResult = ReturnType<typeof runJob>;
+
+if (process.env.LEVEL_PATCH) {
+  const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json> };
+  if (patch.balance) deepPatch(BALANCE as unknown as Json, patch.balance);
+  for (const [n, p] of Object.entries(patch.chapters ?? {})) deepPatch(CHAPTERS.find((c) => String(c.number) === n) as unknown as Json, p);
+}
+process.on('message', (job: Job) => process.send!(runJob(job)));
+process.send!('ready');
