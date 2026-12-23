@@ -4,6 +4,7 @@ import { mindMoveMul } from './controllers';
 import { isAirborne } from './gliders';
 import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
+import { shiftBleedMul, shiftMoveMul } from './shift';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
@@ -293,7 +294,7 @@ export function squadSpeed(state: RunState): number {
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
   const mul = Math.max(b.squad.minSpeedMul, 1 - slow);
-  return base * passive * mul * squadFxSpeedMul(state) * rivalSlowMul(state);
+  return base * passive * mul * squadFxSpeedMul(state) * rivalSlowMul(state) * shiftMoveMul(state);
 }
 
 /** 사격 중 이동 배율 (기관총 −15%, 12.8): 최근 0.3초 안에 쏜 기관총 사수 */
@@ -474,7 +475,7 @@ export function updateSquadStatus(state: RunState, dt: number): void {
       continue;
     }
     if (d.stabilized) continue;
-    d.bleed = Math.max(0, d.bleed - dt);
+    d.bleed = Math.max(0, d.bleed - dt * shiftBleedMul(state));
     if (d.bleed <= 0) {
       d.state = 'dead';
       state.events.push({ type: 'soldierKilled', index: d.index, x: d.x, y: d.y });

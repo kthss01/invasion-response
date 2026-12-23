@@ -6,12 +6,13 @@ import { onAssaultAllyKilled } from './troopers';
 import { breakerDamageMul, onBreakerDamaged } from './breakers';
 import { dropLoot } from './loot';
 import { rivalDamageTakenMul } from './rival/chief';
+import { onShiftKill, shiftDamageMul } from './shift';
 import type { Enemy, RunState } from './state';
 
 /** 공격력 패시브를 반영한 피해량(정수 반올림) */
 export function scaledDamage(state: RunState, base: number): number {
   const bonus = state.balance.passives.might.perLevel * state.passiveLevels.might;
-  return Math.round(base * (1 + bonus));
+  return Math.round(base * (1 + bonus) * shiftDamageMul(state));
 }
 
 /**
@@ -114,5 +115,6 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   onAssaultAllyKilled(state, enemy); // 곁의 동료가 죽으면 강습체가 포효 (03 3.6.4)
   // 경험치 보석 대신 처치 전리품 (결정 26·27). 경험치는 미션 후 메타가 대원별 처치 수로 계산한다.
   dropLoot(state, enemy, explosive);
+  if (state.shift) onShiftKill(state, enemy, owner); // 뱀서 전환: 경험치 조각·전술
   return true;
 }

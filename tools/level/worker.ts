@@ -10,6 +10,9 @@ import { step } from '../../src/simulation/simulation';
 import { enemyTarget } from '../../src/simulation/enemies';
 import { createRunState, type Enemy, type RunState } from '../../src/simulation/state';
 import { levelBot, type BotStyleId } from './bot';
+import { SHIFT, TACTIC_MAX_RANK, type TacticId } from '../../src/content/survivorShift';
+import { chooseTactic } from '../../src/simulation/shift';
+import type { SurvivorShiftOptions } from '../../src/squad/contract';
 import { findStage, stageLaunch, type LaunchOptions } from './stages';
 
 export interface Job extends LaunchOptions {
@@ -22,6 +25,29 @@ export interface Job extends LaunchOptions {
   cover?: boolean;
   /** 직접 장전 (결정 73): smart = 가까이 적이 없을 때만, spam = 1초마다. 없으면 자동 장전만 */
   reload?: 'smart' | 'spam';
+  /** 뱀서 전환 (결정 79). 없으면 평소 규칙 */
+  shift?: SurvivorShiftOptions;
+  /** 전술 고르기: mix(기본) = 후보에서 시드로, none = 고르지 않음, 전술 ID = 그 전술만 (전술 하나의 세기 비교용) */
+  tactic?: 'mix' | 'none' | TacticId;
+}
+
+/** 전술 고르기 창이 열렸으면 정책대로 고르고 이어 간다 */
+function pickTactic(s: RunState, job: Job): void {
+  const shift = s.shift;
+  if (!shift || s.phase !== 'levelup') return;
+  const policy = job.tactic ?? 'mix';
+  if (policy === 'mix') {
+    chooseTactic(s, ((job.seed * 2654435761 + shift.picks.length * 97) >>> 0) % shift.choices.length);
+    return;
+  }
+  if (policy !== 'none' && shift.tactics[policy] < TACTIC_MAX_RANK) {
+    shift.choices = [policy];
+    chooseTactic(s, 0);
+    return;
+  }
+  shift.pendingPicks = 0;
+  shift.choices = [];
+  s.phase = 'playing';
 }
 
 /** 시간 구간 길이(초)와 "가까운 적" 반경 */
@@ -43,7 +69,7 @@ function deepPatch(target: Json, patch: Json): void {
 }
 
 function runJob(job: Job) {
-  const s = createRunState(job.seed, structuredClone(BALANCE), stageLaunch(findStage(job.stage), job.chapter, job.seed, job));
+  const s = createRunState(job.seed, structuredClone(BALANCE), { ...stageLaunch(findStage(job.stage), job.chapter, job.seed, job), ...(job.shift ? { survivorShift: job.shift } : {}) });
   if (job.cover === false) s.cover = null;
   const buckets: { alive: number; near: number; kills: number; dmg: number; ticks: number }[] = [];
   const firstHit = new Map<Enemy, number>();
@@ -62,6 +88,7 @@ function runJob(job: Job) {
   let peakNear = 0;
   const fullHp = s.squad.reduce((a, m) => a + m.maxHp, 0);
   while (s.phase !== 'ended' && s.time < MAX_SEC) {
+    pickTactic(s, job);
     const kills = s.kills;
     const dmg = s.stats.damageTaken;
     levelBot(s, job.bot);
@@ -126,6 +153,7 @@ function runJob(job: Job) {
     packs,
     civiliansLost,
     infectedAt,
+    ...(s.shift ? { level: s.shift.level, picks: s.shift.picks.map((p) => [Math.round((p.tick * s.balance.run.fixedDt)), p.id]) } : {}),
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),
     dead: s.squad.filter((m) => m.state === 'dead').length,
@@ -174,7 +202,8 @@ function watchWalls(s: RunState, w: WallWatch): void {
 export type RunResult = ReturnType<typeof runJob>;
 
 if (process.env.LEVEL_PATCH) {
-  const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json> };
+  const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json>; shift?: Json };
+  if (patch.shift) deepPatch(SHIFT as unknown as Json, patch.shift); // 뱀서 전환 수치 (content/survivorShift.ts)
   if (patch.balance) deepPatch(BALANCE as unknown as Json, patch.balance);
   for (const [n, p] of Object.entries(patch.chapters ?? {})) deepPatch((GENERAL_OPERATIONS[n as MissionKind] ?? CHAPTERS.find((c) => String(c.number) === n)) as unknown as Json, p);
 }

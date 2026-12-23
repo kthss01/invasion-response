@@ -26,6 +26,7 @@ import { squadSpeed, syncAnchor, updateSquadMovement, updateSquadStatus } from '
 import { ticksPerSecond, type RunState } from './state';
 import { updatePaths } from './walls';
 import { updateDefendSpawn } from './defend';
+import { openTacticChoice, updateShift } from './shift';
 import { updateWeapons } from './weapons';
 
 /** 이동 입력 설정 (대각선은 길이 1로 보정) */
@@ -90,6 +91,7 @@ export function step(state: RunState): void {
   updateSquadStatus(state, dt);
   updateLoot(state, dt, lootAtStart);
   updateGel(state); // 공생 겔 통 (launch.gelCans 가 있을 때만)
+  updateShift(state, dt); // 뱀서 전환: 연쇄 폭발·조각 줍기·분대 레벨
   updateObjective(state);
   updateDropship(state);
   compact(state);
@@ -100,4 +102,5 @@ export function step(state: RunState): void {
 
   // 지상 작전에는 런 안 레벨업·카드가 없다(결정 26). 진급은 미션 후 메타가 한다.
   checkOutcome(state);
+  openTacticChoice(state); // 뱀서 전환: 전술 고르기 (고를 때까지 멈춘다)
 }

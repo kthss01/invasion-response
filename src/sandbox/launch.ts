@@ -17,7 +17,7 @@ import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, Missi
 import { sandboxArena, SANDBOX_DEFEND_NAMES } from './bases';
 import { REGIONS } from '../content/missions';
 import { placeForMission, SITE_PLACES } from '../terrain/places';
-import { defendIdOf, type SandboxAirConfig, type SandboxPlace, type SandboxGroundConfig, type SandboxSoldierConfig } from './config';
+import { defendIdOf, shiftAvailable, type SandboxAirConfig, type SandboxPlace, type SandboxGroundConfig, type SandboxSoldierConfig } from './config';
 
 const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
 
@@ -172,6 +172,7 @@ export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
   // 실내전 시험 (결정 70): 맵을 밖에서 지어 넘긴다 (기지 방어전과 같은 길, RunLaunch.interior)
   if (defend) Object.assign(launch, sandboxArena(defend, g.seed)); // 기지 방어전은 자기 전장(interior)과 방어 배치(defense)를 쓴다
   else if (g.interior !== 'none') launch.interior = INTERIORS[g.interior](g.seed);
+  if (g.survivorShift && shiftAvailable(g)) launch.survivorShift = {}; // 뱀서 전환 (결정 79)
   return launch;
 }
 

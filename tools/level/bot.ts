@@ -138,7 +138,7 @@ function freeBot(s: RunState, style: BotStyle): void {
   }
   let best: { x: number; y: number } | null = null;
   let bd = LOOT_REACH * LOOT_REACH;
-  for (const g of s.loot.drops) {
+  for (const g of [...s.loot.drops, ...(s.shift?.shards ?? [])]) {
     if (!g.alive) continue;
     const d = distSq(g.x, g.y, s.player.x, s.player.y);
     if (d < bd) {

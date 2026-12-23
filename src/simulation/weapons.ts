@@ -37,6 +37,7 @@ import type { SquadWeaponStats } from '../content/balance';
 import { RIVAL_STATS } from '../content/rival';
 import { rivalSmokeSpread, shieldBlocks } from './rival/branches';
 import type { Enemy, RocketFx, RunState, Soldier } from './state';
+import { onShiftPulse, onShiftReloaded, shiftCooldownMul, shiftPierce, shiftReloadMul } from './shift';
 import { hitsWall, sees, shove } from './walls';
 
 const scratch: Enemy[] = [];
@@ -173,7 +174,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
         kind: s.weapon,
         tier: s.tier,
         owner: s.index,
-        pierceLeft: w.pierce + m.pierce,
+        pierceLeft: w.pierce + m.pierce + shiftPierce(state),
         hitIds: [],
         explode: null,
         eliteMul,
@@ -347,7 +348,7 @@ function startReload(state: RunState, s: Soldier): void {
 
 /** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 의무병이 있으면) × 전투 자극제(12.10) */
 function reloadMul(state: RunState, s: Soldier): number {
-  let mul = s.mods.reloadMul;
+  let mul = s.mods.reloadMul * shiftReloadMul(state);
   if (s.reloadManual && s.ammo > 0) mul *= state.balance.squad.manualReload.timeMul; // 약실에 한 발이 남은 직접 장전
   if (inCombatStim(state, s)) mul *= state.balance.abilityFx.combatStim.reloadMul;
   const r = state.balance.squad.ammoShareRadius;
@@ -376,6 +377,7 @@ function updateReload(state: RunState, s: Soldier, dt: number): void {
   } else s.ammo = s.magazine;
   s.reloading = false;
   s.reloadLeft = 0;
+  onShiftReloaded(state, s);
   if (w.heatTime > 0) s.heat = 0;
 }
 
@@ -471,7 +473,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
         s.burstTimer = w.burstInterval;
         // 기관총: 예열 배율, 걸으며 쏘면 moveRateMul (12.8)
         const rate = spinRateMul(w, s) * (isMoving(s) ? (w.moveRateMul ?? 1) : 1);
-        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s)) / rate;
+        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s) * shiftCooldownMul(state, s)) / rate;
         if (s.fireTimer < 0) s.fireTimer = 0;
       }
     }
@@ -880,7 +882,9 @@ function updatePulse(state: RunState, dt: number): void {
   for (const e of targets) {
     if (!e.alive) continue;
     const rr = radius + e.radius;
-    if (distSq(p.x, p.y, e.x, e.y) < rr * rr) damageEnemy(state, e, damage);
+    if (distSq(p.x, p.y, e.x, e.y) >= rr * rr) continue;
+    damageEnemy(state, e, damage);
+    onShiftPulse(state, e);
   }
 }
 

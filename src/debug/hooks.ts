@@ -3,6 +3,7 @@
 import type { App } from '../app/app';
 import { createEnemy } from '../simulation/enemies';
 import { chooseUpgrade } from '../simulation/progression';
+import { chooseTactic } from '../simulation/shift';
 import type { EnemyKind } from '../content/balance';
 import { CHAPTERS, findChapter } from '../content/chapters';
 import { INTERIORS, type InteriorId } from '../content/interiors';
@@ -312,7 +313,7 @@ export function installDebugHooks(app: App): void {
       const n = Math.round(seconds / s.balance.run.fixedDt);
       let i = 0;
       for (; i < n && s.phase !== 'ended'; i++) {
-        if (s.phase === 'levelup') chooseUpgrade(s, 0);
+        if (s.phase === 'levelup' && !chooseTactic(s, 0)) chooseUpgrade(s, 0);
         step(s);
       }
       return i * s.balance.run.fixedDt;

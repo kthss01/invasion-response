@@ -13,6 +13,7 @@ import { breakerTarget, isBreaching, updateBreakers } from './breakers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
 import { isPsiHeld } from './psi';
+import { hordeEliteMul, weakenHorde } from './shiftHorde';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import { mechTaunt } from './mech';
 import type { Enemy, RunState } from './state';
@@ -131,13 +132,15 @@ export function updateSpawning(state: RunState, dt: number): void {
     }
     let kind = state.rng.weighted<SpawnKind>(seg.weights);
     if (rivalActive(state) && isRangedKind(state, kind)) kind = 'chaser'; // 응답회 작전의 외계 무리는 기본 군중만 (계획 12 의 3.2)
+    const from = state.enemies.length;
     const pt = rivalSpawnPoint(state) ?? spawnPoint(state, seg); // 유인 신호기가 있으면 그쪽에서
     const e = createSpawn(state, kind, pt.x, pt.y);
     // 정예 변형: 확률이 0 이면 난수를 굴리지 않는다 (기존 작전의 결정성 유지)
-    const chance = state.balance.spawn.eliteChance;
+    const chance = state.balance.spawn.eliteChance * hordeEliteMul(state, e);
     if (chance > 0 && state.rng.next() < chance) makeElite(state, e);
     alive++;
     alive += onCrowdSpawned(state, e, max - alive); // 무리장과 무리원 (03 3.6.4)
+    if (state.shift) weakenHorde(state, from); // 뱀서 전환: 무리 체력을 낮춘다
   }
 }
 

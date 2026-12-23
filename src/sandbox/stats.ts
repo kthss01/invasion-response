@@ -3,6 +3,7 @@ import { findAbility } from '../content/classes';
 import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { findItem } from '../content/items';
 import { findPsiAbility } from '../content/psi';
+import { TACTIC_IDS, TACTICS } from '../content/survivorShift';
 import { fieldLoot } from '../simulation/loot';
 import type { GameEvent, RunState } from '../simulation/state';
 import { COVERT_AGENT_RESULT } from '../content/covertMissions';
@@ -87,6 +88,8 @@ export interface GroundSummary {
   loot: { key: string; count: number }[];
   downs: number;
   revives: number;
+  /** 뱀서 전환 (켜지 않은 런은 없음): 도달한 분대 레벨과 고른 전술 이름·단계 */
+  shift?: { level: number; tactics: { name: string; rank: number }[] };
   /** 응답회 시험 결과 (켜지 않은 런은 없음) */
   /** 기지 방어전: 장치별 남은 내구 % */
   devices?: { name: string; left: number }[];
@@ -163,6 +166,7 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
     soldiers,
     killsByEnemy: sortedEntries(state.killLog.killsByEnemy).map(({ key, count }) => ({ id: key, count })),
     loot: sortedEntries(loot),
+    ...(state.shift ? { shift: { level: state.shift.level, tactics: TACTIC_IDS.filter((id) => state.shift!.tactics[id] > 0).map((id) => ({ name: TACTICS[id].name, rank: state.shift!.tactics[id] })) } } : {}),
     downs: tally.downs,
     revives: tally.revives,
     ...(state.objective.kind === 'defend' ? { devices: state.objective.devices.map((d) => ({ name: d.name, left: Math.ceil((d.hp / d.maxHp) * 100) })) } : {}),

@@ -27,6 +27,7 @@ import { createGelRun, type GelRun } from './gel';
 import { createLootRng } from './loot';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import { createShift, shiftEnabled, type ShiftRun } from './shift';
+import { shiftBalance } from './shiftHorde';
 import type { TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import { createWalls, resolveInterior, type WallsState } from './walls';
@@ -318,6 +319,8 @@ export interface Enemy {
   hatchLeft?: number;
   /** 번식체가 시민을 붙잡은 뒤 멈춘 남은 시간(초, infestation.ts). 이 동안 움직이지도 감염시키지도 않는다 */
   grabLeft?: number;
+  /** 뱀서 전환으로 늘어난 무리 (shiftHorde.ts): 체력이 낮고 전리품 확률이 낮다 */
+  horde?: true;
   /** 분대 대신 향하는 목적지 이름 (실내 맵, walls.ts setPathGoal). 없으면 분대를 노린다 */
   goal?: string;
   /** 실내 맵: 표적까지 곧장 갈 수 없어 길을 따라가는 중 (몇 틱마다 다시 본다) */
@@ -763,7 +766,9 @@ export function createRunState(
   const resolved = resolveLaunch(launch, seed);
   const run = resolved.launch;
   const chapter = chapterOverride ?? resolved.chapter;
-  const balance = resolveMissionBalance(resolveChapterBalance(baseBalance, chapter), run);
+  const shiftOn = shiftEnabled(run, chapter.objective.kind); // 뱀서 전환 (결정 79)
+  const missionBalance = resolveMissionBalance(resolveChapterBalance(baseBalance, chapter), run);
+  const balance = shiftOn ? shiftBalance(missionBalance, run, chapter) : missionBalance;
   const p = balance.player;
   const objectiveRng = createObjectiveRng(seed);
   const interior = resolveInterior(run, chapter, seed);
@@ -839,7 +844,7 @@ export function createRunState(
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
   const psi = createPsiRun(seed, state.squad);
   if (psi) state.psi = psi;
-  if (shiftEnabled(run)) state.shift = createShift();
+  if (shiftOn) state.shift = createShift(run, balance, seed);
   syncAnchor(state);
   return state;
 }

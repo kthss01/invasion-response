@@ -79,6 +79,11 @@ export type SandboxSkin = 'auto' | CrowdFamily;
 export type SandboxRival = 'off' | '0' | '40' | '70';
 export const SANDBOX_RIVALS: readonly SandboxRival[] = ['off', ...RIVAL_CROWD_RATIOS.map((r) => String(Math.round(r * 100)) as SandboxRival)];
 
+/** 뱀서 전환을 적용할 수 있는 작전인가: 인간 적(응답회 시험·비밀 작전)과 기지 방어전은 빼고. 화면은 아니면 항목을 막는다 */
+export function shiftAvailable(g: Pick<SandboxGroundConfig, 'mission' | 'rival'>): boolean {
+  return g.rival === 'off' && !g.mission.startsWith('covert:') && !g.mission.startsWith('defend:');
+}
+
 /** 고를 수 있는 조 편성과 유인 신호기 수 (계획 12 의 2단계) */
 export const SANDBOX_RIVAL_TEAMS = Object.keys(RIVAL_TEAMS) as RivalTeam[];
 export const SANDBOX_BEACON_COUNTS: readonly number[] = [0, 2, 3];
@@ -138,6 +143,8 @@ export interface SandboxGroundConfig {
   interior: SandboxInterior;
   /** 야외 전장 장소 (auto = 시드) */
   place: SandboxPlace;
+  /** 뱀서 전환 (결정 79): 많은 적·분대 레벨·전술. 끄면 지금 방식 */
+  survivorShift: boolean;
   seed: number;
 }
 
@@ -334,6 +341,7 @@ export function defaultConfig(): SandboxConfig {
       scene: defaultScene(),
       interior: 'none',
       place: 'auto',
+      survivorShift: false,
       seed: 1,
     },
     air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, scene: defaultAirScene(), seed: 1 },
@@ -415,6 +423,7 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     scene: normalizeScene(o.scene),
     interior: oneOf(o.interior, SANDBOX_INTERIORS, d.interior),
     place: oneOf(o.place, SANDBOX_PLACES, d.place),
+    survivorShift: o.survivorShift === true,
     seed: normalizeSeed(o.seed, d.seed),
   };
 }

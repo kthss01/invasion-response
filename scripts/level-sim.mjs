@@ -6,6 +6,7 @@
 //   --patch   수치 실험용 JSON 또는 JSON 파일: {"balance":{...},"chapters":{"1":{...}}}
 //   --no-cover   낮은 엄폐물 없이 잰다 (결정 62 비교용)
 //   --reload smart|spam   봇이 직접 장전(R)을 쓴다: 적이 멀 때만 / 1초마다 (결정 73 비교용)
+//   --shift on|horde|levels   뱀서 전환으로 잰다 (결정 79): 모두 / 많은 적만 / 분대 레벨만. --tactic mix|none|전술ID 로 전술 고르기를 정한다
 //   --curve   10초 구간별 곡선(동시 적/가까운 적/처치/받은 피해)도 출력
 //   --build-only DIR / --bundle DIR   지금 코드를 묶어 보관 / 보관한 묶음으로 측정 (같은 시드 전후 비교)
 //   --json FILE   원자료를 한 판마다 한 줄씩 덧붙인다. 이미 있는 (칸, 시드)는 건너뛰므로 멈췄다가 이어서 잴 수 있다
@@ -67,6 +68,8 @@ const extra = {
   ...(args.drop ? { drop: args.drop.split(',') } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
   ...(args.reload ? { reload: args.reload } : {}),
+  ...(args.shift && args.shift !== 'off' ? { shift: args.shift === 'horde' ? { levels: false } : args.shift === 'levels' ? { horde: false } : {} } : {}),
+  ...(args.tactic ? { tactic: args.tactic } : {}),
 };
 const jobs = [];
 const load = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -129,6 +132,13 @@ for (const key of cells) {
   console.log(
     `| ${key} | ${f((100 * wins.length) / rs.length)}% ${Object.entries(reasons).map(([k, v]) => `${k}${v}`).join(' ')} | ${f(avg(rs.map((r) => r.time)))} | ${f(avg(rs.map((r) => (r.kills * 60) / r.time)))} | ${f(ttk(['chaser', 'runner'], false), 2)} | ${f(ttk(['brute'], false), 1)} | ${f(ttk(['chaser', 'runner', 'brute', 'spitter'], true), 1)} | ${f(avg(rs.map((r) => r.hits / Math.max(1, r.kills))), 1)} | ${f(avg(rs.map((r) => r.peak)))} | ${f(avg(rs.map((r) => r.peakNear)))} | ${f(avg(rs.map((r) => r.dmg / r.fullHp)), 2)} | ${f(avg(down.map((r) => r.firstDown)))} / ${f((100 * down.length) / rs.length)}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 1)} | ${f((100 * wins.filter((r) => r.dead > 0).length) / Math.max(1, wins.length))}% |`,
   );
+}
+if (results.some((r) => r.level)) {
+  console.log('\n뱀서 전환: 평균 동시 적 / 도달 레벨 / 고른 횟수');
+  for (const key of cells) {
+    const rs = results.filter((r) => r.key === key && r.level);
+    if (rs.length) console.log(`${key}: ${f(avg(rs.map((r) => avg(r.buckets.map((b) => b[0])))))} / ${f(avg(rs.map((r) => r.level)), 1)} / ${f(avg(rs.map((r) => r.picks.length)), 1)}`);
+  }
 }
 console.log('\n작전당 가져온 자원 (평균)');
 for (const key of cells) {
