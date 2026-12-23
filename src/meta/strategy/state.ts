@@ -14,6 +14,7 @@ import { DAYS_PER_MONTH, ALIEN_STAGE_MAX } from '../../content/ufos';
 import { Rng } from '../../core/rng';
 import { mixSeed } from '../random';
 import { facilityEffects } from '../facilities';
+import { newIncidentState, parseIncidents } from './incidents';
 import type { CampaignState } from '../types';
 import type { CouncilRequest, MonthlyReport, RegionState, SatelliteOrder, StrategyState } from './types';
 
@@ -53,6 +54,7 @@ export function newStrategyState(hqRegion: string = DEFAULT_HQ_REGION, options: 
     nextOrderId: 1,
     negatives: 0,
     monthEvents: {},
+    incidents: newIncidentState(),
     undetected: {},
     missedStreak: 0,
     engineersGained: 0,
@@ -252,7 +254,7 @@ export function parseStrategy(v: unknown, repaired: string[] = [], day = 0): Str
     }
   }
   const nums = ['satelliteStock', 'nextOrderId', 'negatives', 'missedStreak', 'engineersGained', 'abductionSerial'] as const;
-  const out = { ...fresh, regions, satelliteOrders: orders, undetected, monthEvents } as StrategyState;
+  const out = { ...fresh, regions, satelliteOrders: orders, undetected, monthEvents, incidents: parseIncidents(v.incidents) } as StrategyState;
   for (const k of nums) {
     const n = int(v[k]);
     if (n === null) return null;

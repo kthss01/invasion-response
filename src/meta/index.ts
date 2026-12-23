@@ -185,6 +185,9 @@ export {
   satelliteOrderCost,
   strategyOverview,
   previewPanic,
+  resolveIncident,
+  nextIncidentHour,
+  canPayIncident,
   panicIfIgnored,
   activeAreaBonuses,
   areaBonusActive,
@@ -213,6 +216,7 @@ export type {
   CouncilRequestView,
   SatelliteOrderView,
   RequestBlock,
+  IncidentResult,
 } from './strategy';
 
 // 미션

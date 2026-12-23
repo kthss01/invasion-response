@@ -177,6 +177,9 @@ export type CommandAlertType =
   | 'storyBrief'
   /** 월말 평가 전 이탈 위험 경고 (결정 74) */
   | 'panicWarning'
+  /** 선택을 묻는 상황 사건과 그 결과 (결정 74) */
+  | 'incident'
+  | 'incidentResult'
   | 'councilRequest'
   | 'researchDone'
   | 'manufactureDone'
@@ -206,6 +209,8 @@ export type CommandActionId =
   | 'launchMission'
   /** 카드에서 바로 다음 연구를 시작 (targetId = 연구 ID, 결정 74) */
   | 'startResearch'
+  /** 상황 사건의 선택 (targetId = 선택지 ID, 결정 74) */
+  | 'chooseIncident'
   | 'dismiss';
 
 /** 카드에 그리는 지역 공포 변화 한 줄 (결정 74) */

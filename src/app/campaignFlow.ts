@@ -20,6 +20,7 @@ import {
   nowHour,
   readyInterceptors,
   startResearch,
+  resolveIncident,
   squadronLimit,
   nextSquadronSlotText,
   save,
@@ -51,6 +52,7 @@ import {
   SHORTCUT_TABS,
   advanceCommand,
   airResultAlert,
+  incidentResultAlert,
   newStoryAlerts,
   campaignToCommandVm,
   createCommandClock,
@@ -335,6 +337,18 @@ export class CampaignFlow {
       },
       act: (alertId, actionId, targetId) => {
         const alert = this.clock.alerts.find((a) => a.id === alertId);
+        // 상황 사건의 선택: 카드를 그 결과 카드로 바꾼다 (결정 74)
+        if (actionId === 'chooseIncident' && targetId && this.campaign) {
+          const r = resolveIncident(this.campaign, targetId);
+          if (r.ok) {
+            this.campaign = r.campaign;
+            this.persist();
+            const result = incidentResultAlert(this.clock, r.campaign, r.result);
+            this.clock.alerts = this.clock.alerts.map((a) => (a.id === alertId ? result : a));
+          }
+          this.refreshCommand();
+          return;
+        }
         // 연구 완료 카드에서 다음 연구를 바로 시작한다 (결정 74). 카드는 남아 "지금 연구"를 보여 준다
         if (actionId === 'startResearch' && targetId && this.campaign) {
           const r = startResearch(this.campaign, targetId);

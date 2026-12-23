@@ -26,6 +26,8 @@ export type PanicEvent =
   /** 착륙지 강습 성공 = 격추와 같다 (−1·방치 해제) */
   | { kind: 'landedCleared'; regionId: string }
   | { kind: 'requestFulfilled'; regionId: string }
+  /** 상황 사건의 선택 (결정 74): 데이터가 정한 만큼 그 지역만 */
+  | { kind: 'incident'; regionId: string; delta: number }
   /** 구조한 시민이 집으로 돌아갔다 (결정 50) */
   | { kind: 'civilianReturned'; regionId: string };
 
@@ -85,6 +87,8 @@ function effectOf(s: StrategyState, e: PanicEvent): PanicEffect {
       return { deltas: regional(s, e.regionId, PANIC.ufoShotDown, 0), neglect: 'clear' };
     case 'requestFulfilled':
       return { deltas: regional(s, e.regionId, PANIC.requestFulfilled, 0) };
+    case 'incident':
+      return { deltas: regional(s, e.regionId, e.delta, 0) };
     case 'civilianReturned':
       return { deltas: regional(s, e.regionId, PANIC.civilianReturned, 0) };
     case 'alienBaseCleared': {

@@ -44,6 +44,8 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   missionAftermath: { term: '■ 작전 결과 · 현지 소식', icon: 'report' },
   storyBrief: { term: '■ 상황 보고', icon: 'report' },
   panicWarning: { term: '■ 방위 협약 · 이탈 경고', icon: 'report', danger: true },
+  incident: { term: '■ 상황 보고 · 결정 필요', icon: 'report' },
+  incidentResult: { term: '■ 상황 보고 · 결과', icon: 'report' },
   missionLost: { term: '■ 지상 상황 · 대응 실패', icon: 'report' },
   councilRequest: { term: '■ 방위 협약 · 요청', icon: 'report' },
   researchDone: { term: '■ 연구동 보고', icon: 'lab' },
@@ -315,11 +317,13 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
   const picks = picksBox(alert, act);
   if (picks) body.append(picks);
   if (alert.status) body.append(el('p', 'ev-status', alert.status));
-  const opts = el('div', 'buttons ev-options');
+  // 상황 사건은 무엇을 고르든 대가가 있으므로 기본(Enter) 선택을 두지 않고, 선택지를 세로로 늘어놓는다
+  const choosing = alert.type === 'incident';
+  const opts = el('div', `buttons ev-options${choosing ? ' choices' : ''}`);
   const target = vm.contacts.find((c) => c.id === alert.targetId);
   alert.actions.forEach((a, i) => {
     const blocked = a.disabled === true || (a.id === 'openIntercept' && target !== undefined && !target.interceptable);
-    const b = button(a.label, () => act(alert.id, a.id, a.targetId), `ev-opt${i === 0 ? ' primary' : ''}`, blocked);
+    const b = button(a.label, () => act(alert.id, a.id, a.targetId), `ev-opt${i === 0 && !choosing ? ' primary' : ''}`, blocked);
     b.dataset.action = a.id;
     if (!a.hint) {
       opts.append(b);

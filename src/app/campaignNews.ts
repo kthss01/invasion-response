@@ -10,9 +10,10 @@ import {
   SPEAKERS,
   pickLine,
 } from '../content/commandLines';
+import { findIncident, type IncidentEffect, type IncidentOption } from '../content/incidents';
 import { findResearch } from '../content/research';
 import { MONTHLY_REPORT, findStrategyRegion } from '../content/strategy';
-import { canAffordBag, listResearch, previewPanic, type CampaignState, type LeftBehind, type MonthlyReport, type StrategyEvent } from '../meta';
+import { canAffordBag, canPayIncident, listResearch, previewPanic, type CampaignState, type IncidentResult, type LeftBehind, type MonthlyReport, type StrategyEvent } from '../meta';
 import { unlockText } from '../presentation/base/facilityInfo';
 import { clampPanic, type AlertNewsView, type AlertPickView, type AlertView, type MonthlyReportView, type PanicShiftView } from '../presentation/command/model';
 
@@ -130,6 +131,88 @@ export function reportStory(r: MonthlyReport): Pick<MonthlyReportView, 'deeds' |
 export function gradeRuleText(): string {
   const [a, b, c, d] = MONTHLY_REPORT.gradeThresholds;
   return `평가를 깎은 일 A ${a} · B ${b} · C ${c} · D ${d}건까지`;
+}
+
+// ─── 상황 사건 ───────────────────────────────────────────
+
+const MATERIAL_NAMES = { sample: '시료', alloy: '합금', fragment: '무기 파편' } as const;
+const STAFF_NAMES = { scientists: '과학자', engineers: '기술자' } as const;
+const signed = (n: number): string => (n > 0 ? `+${n}` : `−${-n}`);
+
+/** 효과를 짧은 글로. 예: "합금 +12 · 공포 −1" */
+export function effectText(e: IncidentEffect | undefined): string {
+  if (!e) return '';
+  const out: string[] = [];
+  for (const k of ['sample', 'alloy', 'fragment'] as const) if (e[k]) out.push(`${MATERIAL_NAMES[k]} ${signed(e[k]!)}`);
+  for (const k of ['scientists', 'engineers'] as const) if (e[k]) out.push(`${STAFF_NAMES[k]} ${signed(e[k]!)}`);
+  if (e.panic) out.push(`공포 ${signed(e.panic)}`);
+  return out.join(' · ');
+}
+
+/** 고르기 전에 보여 주는 대가와 기대: 비용, 있을 수 있는 결과, 후속 소식 */
+export function incidentHint(o: IncidentOption): string {
+  const parts: string[] = [];
+  const cost = effectText(Object.fromEntries(Object.entries(o.cost ?? {}).map(([k, n]) => [k, -(n ?? 0)])));
+  if (cost) parts.push(cost);
+  const total = o.outcomes.reduce((n, x) => n + x.weight, 0);
+  if (o.outcomes.length === 1) {
+    const t = effectText(o.outcomes[0].effect);
+    if (t) parts.push(t);
+  } else {
+    parts.push(o.outcomes.map((x) => `${Math.round((x.weight / total) * 10) * 10}% ${effectText(x.effect) || '얻는 것 없음'}`).join(' / '));
+  }
+  if (o.later) parts.push(`${o.later.days}일 뒤 소식`);
+  return parts.length > 0 ? parts.join(' → ') : '아무 일도 일어나지 않는다';
+}
+
+/** 답을 기다리는 상황 사건의 카드 내용 */
+export function incidentAlertParts(c: CampaignState): Omit<AlertView, 'id' | 'type'> | null {
+  const p = c.strategy.incidents.pending;
+  const def = p && findIncident(p.incidentId);
+  if (!p || !def) return null;
+  return {
+    title: def.title,
+    body: def.body.map((t) => fill(t, p.regionId ?? '')),
+    voice: { who: SPEAKERS[def.who], line: def.line },
+    targetId: String(p.serial),
+    ...(p.regionId ? { regionId: p.regionId } : {}),
+    actions: def.options.map((o) => {
+      const pay = canPayIncident(c, o);
+      return { id: 'chooseIncident' as const, label: o.label, targetId: o.id, hint: pay ? incidentHint(o) : `${incidentHint(o)} (재료 부족)`, ...(pay ? {} : { disabled: true, tone: 'bad' as const }) };
+    }),
+  };
+}
+
+function incidentNews(c: CampaignState, text: string, regionId: string | undefined, effect: IncidentEffect, panic: Record<string, number>): AlertNewsView[] {
+  const good = (effect.panic ?? 0) < 0 || (effect.sample ?? 0) + (effect.alloy ?? 0) + (effect.fragment ?? 0) + (effect.scientists ?? 0) + (effect.engineers ?? 0) > 0;
+  const tone = (effect.panic ?? 0) > 0 ? 'bad' : good ? 'good' : 'note';
+  return [{ tone, text: fill(text, regionId ?? ''), shifts: regionId && Object.keys(panic).length > 0 ? panicShifts(c, [{ regionId, panic }])[0] : [] }];
+}
+
+/** 답한 결과 */
+export function incidentResultParts(c: CampaignState, r: IncidentResult): Omit<AlertView, 'id' | 'type' | 'actions'> {
+  const def = findIncident(r.incidentId);
+  const gained = effectText(r.effect);
+  return {
+    title: def?.title ?? '상황 보고',
+    body: [`「${def?.options.find((o) => o.id === r.optionId)?.label ?? ''}」`, r.laterDays ? `${r.laterDays}일 뒤에 소식이 더 들어온다.` : ''].filter((t) => t !== ''),
+    news: incidentNews(c, r.text, r.regionId, r.effect, r.panic),
+    ...(gained ? { tags: { title: '결과', items: gained.split(' · ') } } : {}),
+    ...(r.regionId ? { regionId: r.regionId } : {}),
+  };
+}
+
+/** 며칠 전 선택의 후속 소식 */
+export function incidentLaterParts(c: CampaignState, e: Extract<StrategyEvent, { kind: 'incidentLater' }>): Omit<AlertView, 'id' | 'type' | 'actions'> {
+  const def = findIncident(e.incidentId);
+  const gained = effectText(e.effect);
+  return {
+    title: `그 뒤의 소식 — ${def?.title ?? ''}`,
+    body: [`며칠 전 우리는 「${def?.options.find((o) => o.id === e.optionId)?.label ?? ''}」를 골랐다.`],
+    news: incidentNews(c, e.text, e.regionId, e.effect, e.panic),
+    ...(gained ? { tags: { title: '결과', items: gained.split(' · ') } } : {}),
+    ...(e.regionId ? { regionId: e.regionId } : {}),
+  };
 }
 
 /** 연구가 열어 준 것 (화면에 보일 이름) */

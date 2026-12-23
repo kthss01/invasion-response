@@ -249,3 +249,40 @@
     animation: none;
   }
 }
+
+/* 상황 사건: 선택지를 세로로, 대가를 옆에 */
+.ev-options.choices {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.ev-options.choices .ev-opt-wrap {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.ev-options.choices .ev-opt {
+  flex: none;
+  min-width: 240px;
+  text-align: left;
+}
+
+.ev-options.choices .ev-opt-note {
+  max-width: none;
+  text-align: left;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .ev-options.choices .ev-opt-wrap {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+
+  .ev-missions {
+    grid-template-columns: 1fr;
+  }
+}

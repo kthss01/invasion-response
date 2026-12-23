@@ -8,11 +8,12 @@ import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { advanceCommand, createCommandClock, pruneAlerts, airResultAlert, newStoryAlerts, regionName, returnAlerts } from '../src/app/commandAdapter';
 import {
-  activeContacts, airLaunchFor, applyAirReport, applyMissionReport, chooseMission, listResearch, newCampaign, nowHour, startResearch, buildFacility, excavateCell, quoteExcavateCell,
+  activeContacts, airLaunchFor, applyAirReport, applyMissionReport, chooseMission, listResearch, newCampaign, nowHour, startResearch, buildFacility, excavateCell, quoteExcavateCell, resolveIncident,
   type CampaignState, type StrategyEvent,
 } from '../src/meta';
 import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
 import { nextStoryMission } from '../src/meta/missions';
+import { findIncident } from '../src/content/incidents';
 import type { AlertView } from '../src/presentation/command/model';
 import type { MissionOffer, MissionReport } from '../src/squad/contract';
 
@@ -63,6 +64,17 @@ function basePhase(c: CampaignState, say: (s: string) => void): CampaignState {
   for (const id of pendingClassChoices(c)) {
     const r = chooseClass(c, id, (['assault', 'heavy', 'sniper', 'support'] as const)[hash(id) % 4]);
     if (r.ok) c = r.campaign;
+  }
+  // 상황 사건: 낼 수 있으면 첫 선택지, 아니면 넘긴다
+  const p = c.strategy.incidents.pending;
+  if (p) {
+    for (const o of findIncident(p.incidentId)?.options ?? []) {
+      const r = resolveIncident(c, o.id);
+      if (!r.ok) continue;
+      c = r.campaign;
+      say(`상황 사건 → 「${o.label}」 ${r.result.text}`);
+      break;
+    }
   }
   if (!c.research.active) {
     const v = listResearch(c).filter((x) => x.status === 'available').sort((a, b) => (a.def.kind === 'story' ? 0 : 1) - (b.def.kind === 'story' ? 0 : 1))[0];

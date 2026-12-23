@@ -12,7 +12,7 @@ import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
 import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
-import { contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
+import { incidentAlertParts, incidentLaterParts, incidentResultParts, contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
 import {
   activeContacts,
   campaignFunds,
@@ -22,6 +22,8 @@ import {
   strategyOverview,
   type MonthlyReport,
   type StrategyEvent,
+  type IncidentResult,
+  nextIncidentHour,
   listFoundry,
   missionResourceHints,
   pilotOf,
@@ -272,15 +274,31 @@ export function craftArrivedAlert(clock: CommandClock, name: string, pilot: stri
   };
 }
 
-/** 이미 끝난 일의 카드를 지운다: 사라진 비행체, 시한이 지났거나 다녀온 작전. 출격·기지에 있는 동안 시간이 지나면 생긴다 */
+/** 답을 기다리는 상황 사건의 카드 (없으면 빈 배열). 같은 사건의 카드가 이미 있으면 만들지 않는다 */
+export function incidentAlerts(clock: CommandClock, c: CampaignState): AlertView[] {
+  const parts = incidentAlertParts(c);
+  if (!parts || clock.alerts.some((a) => a.type === 'incident' && a.targetId === parts.targetId)) return [];
+  return [{ id: `alert-${clock.nextAlertId++}`, type: 'incident', ...parts }];
+}
+
+/** 상황 사건에 답한 결과 카드 */
+export function incidentResultAlert(clock: CommandClock, c: CampaignState, r: IncidentResult): AlertView {
+  return { id: `alert-${clock.nextAlertId++}`, type: 'incidentResult', ...incidentResultParts(c, r), actions: [{ id: 'dismiss', label: '확인' }] };
+}
+
+/** 이미 끝난 일의 카드를 지운다: 사라진 비행체, 시한이 지났거나 다녀온 작전, 답할 때가 지난 상황 사건. 출격·기지에 있는 동안 시간이 지나면 생긴다 */
 export function pruneAlerts(c: CampaignState, clock: CommandClock): void {
   const live = new Set(activeContacts(c).map((k) => k.id));
   const missions = new Set(c.missions.flatMap((m) => (m.groupId ? [m.id, m.groupId] : [m.id])));
+  const incident = c.strategy.incidents.pending ? String(c.strategy.incidents.pending.serial) : null;
   clock.alerts = clock.alerts.filter((a) => {
     if (a.type === 'ufoDetected') return a.targetId !== undefined && live.has(a.targetId);
+    if (a.type === 'incident') return a.targetId === incident;
     if (MISSION_CARDS.has(a.type)) return a.targetId === undefined || missions.has(a.targetId);
     return true;
   });
+  // 저장을 이어 하거나 기지에서 시간이 흘러 카드 없이 남은 상황 사건은 카드를 다시 만든다
+  clock.alerts.push(...incidentAlerts(clock, c));
 }
 
 /** 작전(또는 납치 묶음) 하나가 걸린 카드 종류. 그 작전이 사라지면 카드도 지운다 */
@@ -397,6 +415,8 @@ function alertView(c: CampaignState, a: AlertView): AlertView {
     const status = researchStatusText(c);
     if (status) out.status = status;
   }
+  // 상황 사건의 선택지는 지금 가진 재료로 다시 판단한다 (기지에 다녀오면 달라질 수 있다)
+  if (a.type === 'incident') out.actions = incidentAlertParts(c)?.actions ?? out.actions;
   return out;
 }
 
@@ -517,6 +537,12 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
       case 'requestFulfilled':
       case 'staffGained':
         // 요청 만료·납품과 인력 보상은 카드 없이 지나간다 (정비소·디브리핑이 보여 준다)
+        break;
+      case 'incident':
+        out.push(...incidentAlerts(clock, c));
+        break;
+      case 'incidentLater':
+        out.push({ id: id(), type: 'incidentResult', ...incidentLaterParts(c, e), actions: [{ id: 'dismiss', label: '확인' }] });
         break;
       case 'missionAftermath':
         // 귀환 보고 카드가 보여 준다 (returnAlerts)
@@ -821,6 +847,8 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     // 다음 끊는 시각: 자정 또는 가장 가까운 미션 시한
     const now = nowHour(campaign);
     let step = Math.min(left, HOURS_PER_DAY - campaign.hour);
+    const incident = nextIncidentHour(campaign);
+    if (incident !== null && incident > now) step = Math.min(step, incident - now);
     for (const m of campaign.missions) if (m.expiresAtHour !== undefined && m.expiresAtHour > now) step = Math.min(step, m.expiresAtHour - now);
     left -= step;
     const r = passHours(campaign, step);

@@ -1,5 +1,7 @@
 // 전략층 상태 타입 (docs/design/04-strategy-layer.md 3절, 8.3). 저장 대상이므로 JSON 으로 직렬화할 수 있는 값만 둔다.
 
+import type { IncidentEffect } from '../../content/incidents';
+
 export type SatelliteStatus = 'none' | 'launching' | 'active';
 
 /** 협약 지역 상태 (04 8.3 RegionState) */
@@ -91,6 +93,8 @@ export interface StrategyState {
   nextOrderId: number;
   /** 이번 달 부정 사건 수 (평가 등급) */
   negatives: number;
+  /** 상황 사건 (결정 74) */
+  incidents: IncidentState;
   /** 이번 달 공포 사건 횟수 (종류 → 횟수). 월말 평가의 근거로 보여 준다 (결정 74) */
   monthEvents: Record<string, number>;
   /** 이번 달 탐지하지 못한 비행체 활동 (지역 → 횟수), 월말 공포 +1 */
@@ -120,7 +124,38 @@ export interface StrategyState {
 }
 
 /** 하루 진행·행동이 만든 전략층 사건 (지휘소 사건 카드의 재료) */
+/** 답을 기다리는 상황 사건 (결정 74, 데이터 src/content/incidents.ts) */
+export interface IncidentPending {
+  incidentId: string;
+  serial: number;
+  /** 일어난 시각 (캠페인 시작부터 센 시간) */
+  hour: number;
+  regionId?: string;
+}
+
+/** 며칠 뒤 들어올 후속 소식 */
+export interface IncidentLater {
+  hour: number;
+  incidentId: string;
+  optionId: string;
+  serial: number;
+  regionId?: string;
+}
+
+export interface IncidentState {
+  /** 다음 사건 시각. 0 = 아직 정하지 않음(처음 시간이 흐를 때 정한다) */
+  nextHour: number;
+  serial: number;
+  pending: IncidentPending | null;
+  later: IncidentLater[];
+  /** 나온 사건 ID (차례대로) */
+  seen: string[];
+}
+
 export type StrategyEvent =
+  | { kind: 'incident'; incidentId: string; serial: number; regionId?: string }
+  /** 며칠 전 선택의 후속 소식 */
+  | { kind: 'incidentLater'; incidentId: string; optionId: string; regionId?: string; text: string; effect: IncidentEffect; panic: Record<string, number> }
   | { kind: 'abduction'; groupId: string; missionIds: string[] }
   | { kind: 'terror'; missionId: string; regionId: string }
   /** panic = 실제로 바뀐 공포 (지역 → 변화). 화면의 "고르지 않은 곳에서 벌어진 일" 재료 (결정 74) */

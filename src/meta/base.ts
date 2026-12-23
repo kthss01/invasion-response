@@ -21,7 +21,8 @@ import {
 } from './facilities';
 import type { BaseEvent, BaseLayout, BaseQuote, BaseResult, BuildContext } from './facilities';
 import { advanceAirDay } from './air';
-import { advanceStrategyDay, expireOffers, facilityFundsMul } from './strategy';
+import { advanceIncidents, advanceStrategyDay, expireOffers, facilityFundsMul, nextIncidentHour } from './strategy';
+import { nowHour } from './clock';
 import type { StrategyEvent } from './strategy';
 import { advanceFoundryDay, totalEngineers } from './foundry';
 import { advanceDays as advanceResearchDays, unlockedSet } from './research';
@@ -202,12 +203,17 @@ export type CampaignAdvance = ReturnType<typeof advanceCampaignDays> & { daysPas
 export function advanceCampaignHours(c: CampaignState, hours: number): CampaignAdvance {
   const out: CampaignAdvance = { researchCompleted: [], baseEvents: [], foundryCompleted: [], newContacts: [], strategyEvents: [], daysPassed: 0 };
   let left = Number.isFinite(hours) ? Math.max(0, Math.floor(hours)) : 0;
+  if (left > 0) out.strategyEvents.push(...advanceIncidents(c));
   while (left > 0) {
     const toMidnight = 24 - c.hour;
-    if (left < toMidnight) {
-      c.hour += left;
-      out.strategyEvents.push(...expireOffers(c));
-      break;
+    // 상황 사건은 그 시각에 일어난다 (결정 74): 자정 전이면 거기서 한 번 끊는다
+    const next = nextIncidentHour(c);
+    const step = Math.min(left, next === null ? left : Math.max(1, next - nowHour(c)));
+    if (step < toMidnight) {
+      c.hour += step;
+      left -= step;
+      out.strategyEvents.push(...expireOffers(c), ...advanceIncidents(c));
+      continue;
     }
     left -= toMidnight;
     c.hour = 0;
@@ -217,7 +223,7 @@ export function advanceCampaignHours(c: CampaignState, hours: number): CampaignA
     out.baseEvents.push(...r.baseEvents);
     out.foundryCompleted.push(...r.foundryCompleted);
     out.newContacts.push(...r.newContacts);
-    out.strategyEvents.push(...r.strategyEvents);
+    out.strategyEvents.push(...r.strategyEvents, ...advanceIncidents(c));
   }
   return out;
 }

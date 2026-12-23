@@ -44,4 +44,7 @@ export { facilityFundsMul, instantResearch, trainingCostMul, trainingCost, airCo
 export type { StrategyOverview, StrategyAreaOverview, StrategyRegionOverview, CouncilRequestView, SatelliteOrderView } from './overview';
 export { createResourceMission, advanceResourceMissions, isResourceOrigin, resourceMissionKind } from './resources';
 export { createRescueMission, advanceRescueMissions, ensureRescueMission, readySoldiers } from './rescues';
+export { advanceIncidents, resolveIncident, nextIncidentHour, canPayIncident } from './incidents';
+export type { IncidentResult } from './incidents';
+export type { IncidentLater, IncidentPending, IncidentState } from './types';
 export { ensureFirstScout } from './firstScout';
