@@ -29,18 +29,11 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
   return ok;
 }
-/** 담당 세션에 알린 버그를 우회할 때 남긴다. 통과로 숨기지 않고 CI 화면에도 경고로 띄운다 */
-const known = [];
-function knownIssue(text) {
-  known.push(text);
-  console.log(`알려진 문제  ${text}`);
-  if (process.env.GITHUB_ACTIONS) console.log(`::warning title=완주 검사가 우회한 버그::${text}`);
-}
 /** 진행이 막히면 뒤 단계는 의미가 없으므로 여기서 끝낸다 */
 async function finish() {
   check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
   await browser.close();
-  console.log(failed ? `\n실패 ${failed}건` : `\n모두 통과${known.length ? ` (알려진 문제 ${known.length}건을 우회함)` : ''}`);
+  console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
   process.exit(failed ? 1 : 0);
 }
 const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/full-${n}.png` });
@@ -206,25 +199,6 @@ async function openGate(maxDays = 200) {
 
 // ───────── 작전 ─────────
 
-/** 스토리가 아닌 작전을 하나 골라 출격했다가 일시정지 메뉴로 철수한다 (플레이어가 할 수 있는 조작만) */
-async function flyOtherMission() {
-  for (let i = 0; i < 20; i++) {
-    await page.evaluate(() => window.__sl.app.flow.toBase('ops'));
-    if ((await page.locator('.mission-card:not(.story)').count()) > 0) break;
-    await passDays(5);
-  }
-  await page.locator('.mission-card:not(.story)').first().click();
-  await page.getByRole('button', { name: '출격 준비로' }).last().click();
-  await page.locator('.launch-go').click();
-  await waitMode('run');
-  await page.keyboard.press('Escape');
-  await waitMode('paused');
-  await page.getByRole('button', { name: '타이틀로' }).first().click();
-  await waitMode('title');
-  await page.getByRole('button', { name: /이어하기/ }).click();
-  await waitMode('base');
-}
-
 /** 검증 훅으로 목표를 달성하고(판정은 실제 시뮬레이션) 수송기로 귀환한다 */
 async function completeObjective() {
   const r = await page.evaluate(() => window.__sl.completeObjective());
@@ -265,12 +239,7 @@ for (;;) {
 
   await page.evaluate(() => window.__sl.app.flow.toBase('ops'));
   const story = page.locator('.mission-card.story');
-  if ((await story.count()) === 0) {
-    knownIssue(`${label}: 관문이 열렸는데 스토리 작전이 작전실에 없음 → 다른 작전을 다녀온 뒤 다시 확인 (refreshMissions 가 날짜 진행 뒤에 불리지 않음)`);
-    await flyOtherMission();
-    await page.evaluate(() => window.__sl.app.flow.toBase('ops'));
-  }
-  if (!check(`${label} 작전실에 스토리 작전`, (await story.count()) === 1)) await finish();
+  if (!check(`${label} 관문이 열리면 작전실에 바로 스토리 작전`, (await story.count()) === 1)) await finish();
   await story.click();
   await page.getByRole('button', { name: '출격 준비로' }).last().click();
   await page.locator('.launch-go').click();
