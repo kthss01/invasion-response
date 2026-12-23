@@ -1,5 +1,6 @@
 // 작전 중 분대 초상화 HUD(결정 29, 02-squad-system.md 11.1)의 뷰 모델: 런 상태 → 카드 표시 값.
 // 읽기 전용. DOM 을 모르므로 단위 테스트할 수 있다. 작전 중 레벨업은 없으므로(결정 26) "레벨" = 계급.
+import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, CLASS_WEAPON_NAMES, RANK_NAMES } from '../../content/content';
 import { HUD_ABILITY_SLOTS, commandBonus, hudAbilities, type AbilityDef } from '../../content/classes';
 import { findItem } from '../../content/items';
@@ -207,7 +208,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       abilities: abilityIcons(state, s),
       items: itemCounts(s),
       kills: s.kills,
-      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed: buffs.length > 0 },
+      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed: buffs.length > 0, armor: armorTierOf(s.loadout.armor) },
       buffs,
     };
   });

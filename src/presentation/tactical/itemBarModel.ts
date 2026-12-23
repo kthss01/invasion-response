@@ -1,8 +1,9 @@
 // 아이템 바 표시 모델 (분대 설계 12.4). 시뮬레이션 상태 → 대원별 소형 장비 칸. DOM 을 쓰지 않는 순수 함수라 테스트할 수 있다.
+import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
 import { findItem } from '../../content/items';
 import { itemBlockReason, itemSlots, type ItemBlockReason, type ItemUseKind } from '../../simulation/items';
 import type { RunState } from '../../simulation/state';
-import type { ClassId, WeaponTier } from '../../squad/contract';
+import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import type { SoldierLife } from '../squadView';
 
 /** 대원당 바에 보이는 최대 칸 수 (단축키: 1~6 첫 칸, Shift+1~6 둘째 칸) */
@@ -33,6 +34,9 @@ export interface ItemBarMember {
   name: string;
   classId: ClassId;
   tier: WeaponTier;
+  /** 초상용 계급·방어구 (HUD·병영과 같은 사람으로 보이게, 결정 57) */
+  rank: RankIndex;
+  armor: ArmorTier;
   life: SoldierLife;
   /** 단축키 번호 1~6 (없으면 0) */
   hotkey: number;
@@ -87,7 +91,7 @@ export function itemBarModel(state: RunState): ItemBarMember[] {
           inUse,
         };
       });
-    return { index: s.index, id: s.id, name: s.name, classId: s.classId, tier: s.tier, life: s.state, hotkey, slots };
+    return { index: s.index, id: s.id, name: s.name, classId: s.classId, tier: s.tier, rank: s.rank, armor: armorTierOf(s.loadout.armor), life: s.state, hotkey, slots };
   });
 }
 

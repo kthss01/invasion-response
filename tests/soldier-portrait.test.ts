@@ -1,8 +1,8 @@
 // 절차 생성 대원 초상·필드 병과 장비·손에 든 무기 (표현층 순수 함수)
 import { describe, expect, it } from 'vitest';
 import { lookKey, lookSeed, soldierLook, EYE_COLORS, HAIR_COLORS, SKIN_TONES } from '../src/presentation/portrait/soldierLook';
-import { PORTRAIT_PX, renderPortrait, type PortraitSpec } from '../src/presentation/portrait/portraitArt';
-import { conditionOf, portraitKey } from '../src/presentation/portrait/portrait';
+import { PORTRAIT_PX, classBackdrop, expressionOf, renderPortrait, type PortraitSpec } from '../src/presentation/portrait/portraitArt';
+import { conditionOf, pilotPortraitKey, pilotPortraitSpec, portraitKey, portraitSpec } from '../src/presentation/portrait/portrait';
 import { gearTemplateIssues, stampSoldierGear } from '../src/presentation/soldierGear';
 import { weaponKindOf } from '../src/presentation/squadView';
 
@@ -46,14 +46,16 @@ describe('초상 그림 (renderPortrait)', () => {
     for (let i = 3; i < p.length; i += 4) expect(p[i]).toBe(255);
   });
 
-  it('대원(얼굴)·병과(장비)·단계(방어구 색)·계급장·상태가 그림을 바꾼다', () => {
+  it('대원(얼굴)·병과(장비)·방어구·무기 단계·계급장·상태가 그림을 바꾼다', () => {
     const base = renderPortrait(spec());
     expect(differs(base, renderPortrait(spec()))).toBe(0);
     expect(differs(base, renderPortrait(spec({ look: soldierLook('s2') })))).toBeGreaterThan(10);
     for (const classId of ['rookie', 'heavy', 'sniper', 'support'] as const) {
       expect(differs(base, renderPortrait(spec({ classId })))).toBeGreaterThan(40);
     }
-    expect(differs(base, renderPortrait(spec({ tier: 'laser' })))).toBeGreaterThan(80);
+    // 결정 57: 방어구 색은 장착 방어구 단계, 무기 단계는 발광 장식만
+    expect(differs(base, renderPortrait(spec({ tier: 'laser' })))).toBeGreaterThan(1);
+    for (const armor of [1, 2, 3] as const) expect(differs(base, renderPortrait(spec({ armor })))).toBeGreaterThan(80);
     expect(differs(base, renderPortrait(spec({ rank: 6 })))).toBeGreaterThan(3);
     for (const condition of ['hurt', 'critical', 'wounded', 'down', 'dead'] as const) {
       expect(differs(base, renderPortrait(spec({ condition })))).toBeGreaterThan(3);
@@ -133,5 +135,62 @@ describe('손에 든 무기 = 총 계열 (결정 43)', () => {
     expect(weaponKindOf({ classId: 'support', gun: 'carbine' })).toBe('rifle');
     expect(weaponKindOf({ classId: 'sniper', gun: 'dmr' })).toBe('sniper');
     expect(weaponKindOf({ classId: 'assault' })).toBe('shotgun');
+  });
+});
+
+describe('초상 정비 (결정 57): 표정·계급 장비·병과 배경·파일럿', () => {
+  it('표정: 보통 → 부상(찡그림) → 위급(벌린 입), 쓰러짐·전사는 눈 감음', () => {
+    expect(expressionOf('fit')).toBe('calm');
+    expect(expressionOf('wounded')).toBe('calm');
+    expect(expressionOf('hurt')).toBe('pain');
+    expect(expressionOf('critical')).toBe('agony');
+    // 얼굴 칸(눈썹·눈·입 줄)이 상태마다 다르다
+    const face = (c: 'fit' | 'hurt' | 'critical'): string => {
+      const p = renderPortrait(spec({ condition: c }));
+      let out = '';
+      for (let y = 11; y <= 19; y++) for (let x = 11; x <= 20; x++) out += p.slice((y * PORTRAIT_PX + x) * 4, (y * PORTRAIT_PX + x) * 4 + 3).join(',') + ';';
+      return out;
+    };
+    expect(new Set([face('fit'), face('hurt'), face('critical')]).size).toBe(3);
+  });
+
+  it('계급이 오를수록 머리 장비가 늘어난다 (계급장 칸 밖에서도 달라짐)', () => {
+    const outsidePatch = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => {
+      let n = 0;
+      for (let y = 0; y < PORTRAIT_PX; y++) {
+        for (let x = 0; x < PORTRAIT_PX; x++) {
+          if (x >= 20 && y >= 22) continue; // 오른쪽 어깨 계급장 영역 제외
+          const o = (y * PORTRAIT_PX + x) * 4;
+          if (a[o] !== b[o] || a[o + 1] !== b[o + 1] || a[o + 2] !== b[o + 2]) n++;
+        }
+      }
+      return n;
+    };
+    const r = [0, 2, 3, 4, 6].map((rank) => renderPortrait(spec({ rank: rank as 0 | 2 | 3 | 4 | 6 })));
+    for (let i = 1; i < r.length; i++) expect(outsidePatch(r[i - 1], r[i])).toBeGreaterThan(2);
+  });
+
+  it('병과 배경 무늬가 모두 다르다', () => {
+    const pat = (c: 'rookie' | 'assault' | 'heavy' | 'sniper' | 'support'): string => {
+      let out = '';
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) out += classBackdrop(c, x, y) ? '1' : '0';
+      return out;
+    };
+    expect(new Set((['rookie', 'assault', 'heavy', 'sniper', 'support'] as const).map(pat)).size).toBe(5);
+  });
+
+  it('파일럿 초상: 결정적, 대원 초상과 다른 복장, 상태 → 피로·부상', () => {
+    const a = renderPortrait(pilotPortraitSpec({ id: 'pl-1', rank: 2 }));
+    expect(differs(a, renderPortrait(pilotPortraitSpec({ id: 'pl-1', rank: 2 })))).toBe(0);
+    expect(differs(a, renderPortrait(pilotPortraitSpec({ id: 'pl-2', rank: 2 })))).toBeGreaterThan(10);
+    expect(differs(a, renderPortrait(portraitSpec('rookie', 'conventional', { id: 'pl-1', rank: 2 })))).toBeGreaterThan(200);
+    expect(pilotPortraitSpec({ id: 'x', status: 'resting' }).tired).toBe(true);
+    expect(pilotPortraitSpec({ id: 'x', status: 'wounded' }).condition).toBe('wounded');
+    expect(pilotPortraitSpec({ id: 'x', rank: 99 }).rank).toBe(7);
+    expect(pilotPortraitKey({ id: 'x', rank: 1 })).not.toBe(pilotPortraitKey({ id: 'x', rank: 2 }));
+  });
+
+  it('초상 키에 방어구 단계가 들어간다 (병영·출격·HUD 가 같은 그림)', () => {
+    expect(portraitKey('heavy', 'pulse', { id: 'a', armor: 2 })).not.toBe(portraitKey('heavy', 'pulse', { id: 'a', armor: 0 }));
   });
 });

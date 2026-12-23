@@ -5,6 +5,7 @@
 //             저격병 = 두건·위장 망토·조준 단안경, 의무병 = 적십자 철모·적십자 완장·무전 헤드셋.
 // 방향: XCOM 분위기의 2D 픽셀 + 살짝 카툰(결정 24). 원작 초상·아트를 보고 그리지 않은 자체 도안이며 색·비율은 [잠정].
 import { CLASS_COLORS } from '../../content/visuals';
+import { ARMOR_PALETTES, type ArmorTier } from '../soldier/armorLook';
 import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { EYE_COLORS, HAIR_COLORS, SKIN_TONES, type SoldierLook } from './soldierLook';
 
@@ -27,9 +28,19 @@ export interface PortraitSpec {
   tired?: boolean;
   /** 의무병 강화(분대 설계 12.10)를 받는 중: 배경 테두리에 초록 십자 빛 */
   buffed?: boolean;
+  /** 장착 방어구 겉모습 단계 (결정 57, 필드 대원과 같은 색표). 없으면 기본 */
+  armor?: ArmorTier;
+  /** 복장: 대원(기본) 또는 파일럿(비행복·비행 헬멧·하늘 배경, 공중전) */
+  outfit?: 'soldier' | 'pilot';
 }
 
-/** 무기 단계별 방어구 색: 기본·그늘·밝은 쪽·발광 장식 */
+/** 방어구 색 = 장착 방어구 단계(armorLook), 발광 장식 = 무기 단계 */
+function armorOf(s: PortraitSpec): { main: string; shade: string; hi: string; glow: string; seam: string | null } {
+  const a = ARMOR_PALETTES[s.armor ?? 0];
+  return { main: a.main, shade: a.shade, hi: a.hi, glow: TIER_ARMOR[s.tier].glow, seam: a.glow };
+}
+
+/** 무기 단계별 색: 기본·그늘·밝은 쪽·발광 장식. 초상의 방어구 색은 결정 57부터 장착 방어구(armorOf)를 쓰고 여기서는 발광만 쓴다 */
 export const TIER_ARMOR: Record<WeaponTier, { main: string; shade: string; hi: string; glow: string }> = {
   conventional: { main: '#5d6b4a', shade: '#3e4832', hi: '#7f8c63', glow: '#d9c36a' },
   laser: { main: '#c4cad3', shade: '#8a93a0', hi: '#eceff3', glow: '#ff5a4a' },
@@ -119,9 +130,9 @@ function faceSpan(face: SoldierLook['face'], y: number): [number, number] | null
 
 // ---------- 층별 그리기 ----------
 
-function drawRocketTube(p: Canvas32, tier: WeaponTier): void {
+function drawRocketTube(p: Canvas32, s: PortraitSpec): void {
   // 중화기병 대표 장비(결정 43: 중기관총 + 로켓): 왼쪽 어깨 너머로 비스듬히 솟은 로켓 통
-  const a = TIER_ARMOR[tier];
+  const a = armorOf(s);
   for (let i = 0; i < 12; i++) {
     const x = 2 + Math.floor(i / 2);
     const y = 9 + i;
@@ -138,7 +149,7 @@ function drawRocketTube(p: Canvas32, tier: WeaponTier): void {
 }
 
 function drawBody(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, string]): void {
-  const a = TIER_ARMOR[s.tier];
+  const a = armorOf(s);
   const cls = CLASS_COLORS[s.classId];
   const heavy = s.classId === 'heavy';
   // 목
@@ -231,6 +242,23 @@ function drawBody(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
     // 의료 가방 끈
     for (let i = 0; i < 7; i++) p.set(20 - i, 25 + i, cls.shade);
   }
+  // 방어구 단계 모양 (결정 57): 강화 이상 가슴판 이음매, 합금 이상 목 보호대, 최상위 결정 이음매 발광
+  const armor = s.armor ?? 0;
+  if (armor >= 1 && s.classId !== 'sniper') {
+    p.row(28, 12, 19, a.main);
+    p.set(12, 26, METAL);
+    p.set(19, 26, METAL);
+  }
+  if (armor >= 2) {
+    p.row(21, 12, 19, a.main);
+    p.row(22, 11, 20, a.shade);
+    p.set(12, 21, a.hi);
+  }
+  if (a.seam) {
+    p.row(27, 13, 18, a.seam);
+    p.set(15, 29, a.seam);
+    p.set(16, 29, a.seam);
+  }
   // 단계 발광 장식 (레이저·펄스: 가슴 등)
   if (s.tier !== 'conventional') {
     p.set(15, 26, a.glow);
@@ -261,6 +289,7 @@ function drawFace(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
   p.row(last[0], last[1], last[2], skin[1]);
 
   const closed = s.condition === 'down' || s.condition === 'dead';
+  const expr = expressionOf(s.condition);
   const iris = EYE_COLORS[l.eye];
   const lookRight = (l.seed & 1) === 1;
   // 눈두덩 그늘
@@ -278,15 +307,35 @@ function drawFace(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
     p.set(19, 14, lookRight ? iris : SCLERA);
     p.set(lookRight ? 13 : 12, 15, OUTLINE);
     p.set(lookRight ? 19 : 18, 15, OUTLINE);
+    if (expr === 'pain') {
+      // 부상: 한쪽 눈을 찡그린다
+      p.set(12, 14, skin[1]);
+      p.set(13, 14, skin[1]);
+      p.set(12, 15, OUTLINE);
+      p.set(13, 15, OUTLINE);
+    } else if (expr === 'agony') {
+      // 위급: 눈을 크게 뜬다 (아래 흰자)
+      p.set(lookRight ? 12 : 13, 15, SCLERA);
+      p.set(lookRight ? 18 : 19, 15, SCLERA);
+    }
   }
   // 코
   p.set(16, 15, skin[1]);
   p.set(16, 16, skin[1]);
   p.set(15, 17, skin[1]);
   p.set(16, 17, skin[1]);
-  // 입
+  // 입 (표정: 보통 = 외모의 입, 부상 = 꽉 다문 입꼬리 내림, 위급 = 이를 악물고 벌린 입)
   const mouthY = 18;
-  if (l.mouth === 'smirk') {
+  if (expr === 'pain') {
+    p.row(mouthY, 14, 17, MOUTH);
+    p.set(13, mouthY + 1, MOUTH);
+    p.set(18, mouthY + 1, MOUTH);
+  } else if (expr === 'agony') {
+    p.rect(14, mouthY, 4, 2, '#3a1414');
+    p.row(mouthY, 14, 17, SCLERA);
+    p.set(13, mouthY + 1, MOUTH);
+    p.set(18, mouthY + 1, MOUTH);
+  } else if (l.mouth === 'smirk') {
     p.row(mouthY, 14, 16, MOUTH);
     p.set(17, mouthY - 1, MOUTH);
   } else if (l.mouth === 'frown') {
@@ -299,7 +348,22 @@ function drawFace(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
   // 눈썹
   const [hair, hairShade] = HAIR_COLORS[l.hair];
   const browColor = l.hairStyle === 'bald' ? hairShade : hair;
-  if (l.brow === 'flat') {
+  if (expr === 'pain') {
+    // 찌푸림: 안쪽 끝이 내려간 V
+    p.row(11, 11, 12, browColor);
+    p.row(12, 13, 14, browColor);
+    p.row(12, 17, 18, browColor);
+    p.row(11, 19, 20, browColor);
+    p.set(15, 12, skin[1]); // 미간 주름
+  } else if (expr === 'agony') {
+    // 고통: 안쪽 끝이 올라간 ㅅ
+    p.row(12, 11, 12, browColor);
+    p.row(11, 13, 14, browColor);
+    p.row(11, 17, 18, browColor);
+    p.row(12, 19, 20, browColor);
+    p.set(15, 12, skin[1]);
+    p.set(16, 12, skin[1]);
+  } else if (l.brow === 'flat') {
     p.row(12, 11, 14, browColor);
     p.row(12, 17, 20, browColor);
   } else if (l.brow === 'angled') {
@@ -379,6 +443,12 @@ function drawFace(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
   }
 }
 
+/** 표정: 보통(fit·부상 회복 중) · 부상(hurt) · 위급(critical). 쓰러짐·전사는 눈을 감는다 */
+export type Expression = 'calm' | 'pain' | 'agony';
+export function expressionOf(c: PortraitCondition): Expression {
+  return c === 'hurt' ? 'pain' : c === 'critical' ? 'agony' : 'calm';
+}
+
 /** 철모 아래로 보이는 머리카락 (구레나룻·긴 머리). 두건이면 앞머리 */
 function drawHair(p: Canvas32, s: PortraitSpec, hooded: boolean): void {
   const l = s.look;
@@ -420,7 +490,7 @@ function drawHair(p: Canvas32, s: PortraitSpec, hooded: boolean): void {
 }
 
 function drawHelmet(p: Canvas32, s: PortraitSpec): void {
-  const a = TIER_ARMOR[s.tier];
+  const a = armorOf(s);
   const cls = CLASS_COLORS[s.classId];
   const heavy = s.classId === 'heavy';
   const medic = s.classId === 'support';
@@ -576,11 +646,140 @@ function drawHood(p: Canvas32, s: PortraitSpec): void {
     p.set(x, y, CLOAK.hi);
   }
   // 조준 단안경 (오른쪽 눈): 금속 고리 + 단계 색 렌즈
-  const glow = TIER_ARMOR[s.tier].glow;
+  const glow = armorOf(s).glow;
   p.rect(17, 13, 4, 3, METAL);
   p.set(18, 14, glow);
   p.set(19, 14, s.tier === 'conventional' ? '#ff7a5c' : glow);
   p.row(13, 21, 23, METAL);
+}
+
+/**
+ * 계급이 오를수록 달라지는 머리·목 장비 (결정 57): 하사(2)부터 철모 옆 야간 투시 장치, 중사(3)부터 왼쪽 무전 마이크,
+ * 장교(4~)는 금빛 철모 테, 대위(6~)부터 병과 색 지휘관 목도리. 두건(저격병)은 두건 걸쇠·마이크로 대신한다
+ */
+function drawRankGear(p: Canvas32, s: PortraitSpec, hooded: boolean): void {
+  const r = s.rank;
+  const cls = CLASS_COLORS[s.classId];
+  if (r >= 2 && !hooded) {
+    p.rect(8, 6, 3, 3, METAL);
+    p.set(9, 7, '#9fe3ff');
+    p.set(10, 5, METAL);
+  }
+  if (r >= 3) {
+    p.rect(8, 13, 1, 4, METAL);
+    p.set(9, 17, METAL);
+    p.set(10, 18, '#59626e');
+  }
+  if (r >= 4) {
+    if (hooded) {
+      p.set(15, 22, GOLD);
+      p.set(16, 22, GOLD);
+    } else {
+      const rimX = s.classId === 'heavy' ? 5 : 7;
+      for (let x = rimX + 1; x < PORTRAIT_PX - 1 - rimX; x += 2) p.set(x, 11, '#c9a640');
+    }
+  }
+  if (r >= 6) {
+    p.row(21, 11, 20, cls.main);
+    p.row(22, 10, 21, cls.shade);
+    p.set(19, 23, cls.main);
+    p.set(19, 24, cls.shade);
+  }
+}
+
+// ---------- 파일럿 복장 (공중전, 결정 47·48 의 파일럿 초상) ----------
+const FLIGHT_SUIT = { main: '#6f7d6a', shade: '#4c5849', hi: '#8e9c88' };
+const HARNESS = '#3b3228';
+const LIFE_VEST = '#d9a23a';
+const PILOT_HELMET = { main: '#d9dde2', shade: '#a9b0b8', hi: '#f4f6f8' };
+const VISOR = '#2b3a52';
+/** 헬멧 줄무늬 색 (파일럿마다 다름, 외모 시드) */
+const HELMET_STRIPES = ['#d8333d', '#3f7fd6', '#e0a030', '#3fae6a', '#8a5ad6', '#e06a2a'];
+
+function drawPilotBody(p: Canvas32, skin: readonly [string, string, string]): void {
+  const a = FLIGHT_SUIT;
+  p.rect(13, 19, 6, 5, skin[0]);
+  p.row(19, 13, 18, skin[1]);
+  const spans: [number, number][] = [
+    [23, 7],
+    [24, 5],
+    [25, 4],
+    [26, 3],
+    [27, 3],
+    [28, 3],
+    [29, 3],
+    [30, 3],
+    [31, 3],
+  ];
+  for (const [y, x0] of spans) {
+    p.row(y, x0, PORTRAIT_PX - 1 - x0, a.main);
+    p.set(PORTRAIT_PX - 1 - x0, y, a.shade);
+  }
+  p.row(23, 8, 23, a.hi);
+  // 세운 깃과 지퍼
+  p.row(22, 12, 19, a.shade);
+  p.rect(12, 23, 2, 2, a.hi);
+  p.rect(18, 23, 2, 2, a.hi);
+  for (let y = 24; y < 32; y++) p.set(16, y, METAL);
+  // 구명조끼 띠와 낙하산 멜빵
+  p.rect(9, 25, 3, 7, LIFE_VEST);
+  p.rect(20, 25, 3, 7, LIFE_VEST);
+  for (let i = 0; i < 6; i++) {
+    p.set(12 + i, 26 + i, HARNESS);
+    p.set(19 - i, 26 + i, HARNESS);
+  }
+  // 왼쪽 가슴 조종사 날개 휘장
+  p.row(28, 4, 8, SILVER);
+  p.row(27, 5, 7, SILVER);
+  p.set(6, 29, GOLD);
+}
+
+function drawPilotHelmet(p: Canvas32, s: PortraitSpec): void {
+  const h = PILOT_HELMET;
+  const dome: [number, number][] = [
+    [2, 11],
+    [3, 9],
+    [4, 8],
+    [5, 7],
+    [6, 7],
+    [7, 7],
+    [8, 7],
+    [9, 7],
+    [10, 7],
+    [11, 7],
+    [12, 7],
+  ];
+  for (const [y, x0] of dome) {
+    p.row(y, x0, PORTRAIT_PX - 1 - x0, h.main);
+    p.set(PORTRAIT_PX - 1 - x0, y, h.shade);
+  }
+  // 귀 덮개 (얼굴 양옆)
+  for (let y = 12; y <= 17; y++) {
+    p.set(7, y, h.main);
+    p.set(8, y, h.shade);
+    p.set(23, y, h.shade);
+    p.set(24, y, h.main);
+  }
+  p.row(3, 12, 15, h.hi);
+  // 가운데 줄무늬 (파일럿마다 색)
+  const stripe = HELMET_STRIPES[s.look.seed % HELMET_STRIPES.length];
+  for (let y = 2; y <= 9; y++) {
+    p.set(15, y, stripe);
+    p.set(16, y, stripe);
+  }
+  // 올려 둔 차양 (어두운 유리 + 반사)
+  p.row(8, 8, 23, VISOR);
+  p.row(9, 8, 23, VISOR);
+  p.row(10, 9, 22, '#1b2536');
+  p.set(10, 8, '#9fe3ff');
+  p.set(11, 8, '#9fe3ff');
+  // 한쪽에 걸어 둔 산소 마스크와 호스
+  p.rect(4, 15, 3, 4, METAL);
+  p.set(5, 16, '#59626e');
+  p.set(5, 19, METAL);
+  p.set(6, 20, METAL);
+  p.set(7, 21, METAL);
+  // 단계 발광은 없다 (무기 단계 무관)
 }
 
 function drawRank(p: Canvas32, rank: RankIndex): void {
@@ -663,12 +862,39 @@ function outline(p: Canvas32): void {
   for (const i of marks) p.px[i] = OUTLINE;
 }
 
+/** 병과 배경 무늬 (결정 57): 색이 아니라 무늬로도 병과를 알 수 있게 아주 옅게 */
+export function classBackdrop(classId: ClassId, x: number, y: number): number {
+  switch (classId) {
+    case 'rookie': // 훈련장 격자
+      return x % 5 === 2 || y % 5 === 2 ? 7 : 0;
+    case 'assault': // 돌진 사선
+      return (x - y + 64) % 7 === 0 || (x - y + 64) % 7 === 1 ? 9 : 0;
+    case 'heavy': // 아래쪽 경고 띠
+      return y >= 26 && Math.floor((x + y) / 2) % 2 === 0 ? 12 : y % 8 === 0 ? 5 : 0;
+    case 'sniper': {
+      // 조준경 고리와 십자선
+      const d = Math.hypot(x - 15.5, y - 14);
+      return Math.abs(d - 13) < 0.6 || x === 15 || y === 14 ? 9 : 0;
+    }
+    case 'support': // 작은 십자
+      return (x % 8 === 4 && y % 8 >= 3 && y % 8 <= 5) || (y % 8 === 4 && x % 8 >= 3 && x % 8 <= 5) ? 9 : 0;
+  }
+}
+
 function background(s: PortraitSpec, x: number, y: number): Rgb {
+  if (s.outfit === 'pilot') {
+    // 하늘: 위는 짙은 남색, 아래로 갈수록 청록, 옅은 구름 띠
+    const k = y / 31;
+    const cloud = (y === 20 || y === 21) && (x * 7 + y * 3) % 11 < 6 ? 14 : 0;
+    const base: Rgb = s.condition === 'dead' ? [18, 18, 20] : [Math.round(16 + 20 * k + cloud), Math.round(28 + 44 * k + cloud), Math.round(52 + 40 * k + cloud)];
+    if (s.buffed && (x === 0 || y === 0 || x === PORTRAIT_PX - 1 || y === PORTRAIT_PX - 1)) return [108, 240, 138];
+    return base;
+  }
   const base: Rgb = s.condition === 'critical' ? [58, 18, 24] : s.condition === 'dead' ? [18, 18, 20] : [14, 21, 25];
   const cls = rgb(CLASS_COLORS[s.classId].shade);
-  // 아래로 갈수록 병과 색이 비친다 + 옅은 사선 줄무늬
+  // 아래로 갈수록 병과 색이 비친다 + 병과 무늬
   const k = Math.max(0, (y - 12) / 20) * 0.38;
-  const stripe = (x + y) % 6 === 0 ? 8 : 0;
+  const stripe = classBackdrop(s.classId, x, y);
   const out: Rgb = [0, 0, 0];
   for (let i = 0; i < 3; i++) out[i] = Math.round(base[i] * (1 - k) + cls[i] * k + stripe);
   if (s.buffed && (x === 0 || y === 0 || x === PORTRAIT_PX - 1 || y === PORTRAIT_PX - 1)) return [108, 240, 138];
@@ -679,19 +905,28 @@ function background(s: PortraitSpec, x: number, y: number): Rgb {
 export function renderPortrait(s: PortraitSpec): Uint8ClampedArray<ArrayBuffer> {
   const p = new Canvas32();
   const skin = SKIN_TONES[s.look.skin];
-  const hooded = s.classId === 'sniper';
-  if (s.classId === 'heavy') drawRocketTube(p, s.tier);
-  drawBody(p, s, skin);
-  if (hooded) drawHood(p, s);
-  drawFace(p, s, skin);
-  drawHair(p, s, hooded);
-  if (hooded) {
-    // 두건 테두리를 머리카락 위에 다시 (앞머리가 두건 밖으로 나오지 않게)
-    p.row(8, 11, 20, CLOAK.shade);
+  if (s.outfit === 'pilot') {
+    drawPilotBody(p, skin);
+    drawFace(p, s, skin);
+    drawHair(p, s, false);
+    drawPilotHelmet(p, s);
+    drawRank(p, s.rank);
   } else {
-    drawHelmet(p, s);
+    const hooded = s.classId === 'sniper';
+    if (s.classId === 'heavy') drawRocketTube(p, s);
+    drawBody(p, s, skin);
+    if (hooded) drawHood(p, s);
+    drawFace(p, s, skin);
+    drawHair(p, s, hooded);
+    if (hooded) {
+      // 두건 테두리를 머리카락 위에 다시 (앞머리가 두건 밖으로 나오지 않게)
+      p.row(8, 11, 20, CLOAK.shade);
+    } else {
+      drawHelmet(p, s);
+    }
+    drawRankGear(p, s, hooded);
+    drawRank(p, s.rank);
   }
-  drawRank(p, s.rank);
   drawCondition(p, s, skin);
   outline(p);
 

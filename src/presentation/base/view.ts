@@ -1,6 +1,7 @@
 // 기지 화면: "뷰 모델 + 화면 선택 상태 → DOM" 순수 렌더 함수. 상태를 바꾸지 않고, 사용자의 행동은 콜백으로만 알린다.
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 기지 전용 배치는 base.css 에 둔다.
 // 지휘실은 기지 단면도(장르 요소, 전략층 설계 04 1.2절 격자)로 그린다. 원작 아트·UI 배치·로고는 모사하지 않는다.
+import { armorTierOf } from '../soldier/armorLook';
 import {
   CLASS_NAMES,
   CLASS_SHORT,
@@ -109,7 +110,7 @@ export interface BaseRenderOptions {
 
 /** 명단 대원 → 초상 대상 (얼굴 시드·계급장·부상 붕대) */
 function rosterSubject(s: SoldierRecord): PortraitSubject {
-  return { id: s.id, rank: s.rank, condition: s.status === 'wounded' ? 'wounded' : 'fit' };
+  return { id: s.id, rank: s.rank, condition: s.status === 'wounded' ? 'wounded' : 'fit', armor: armorTierOf(s.loadout.armor) }; // 같은 방어구 겉모습 (결정 57)
 }
 
 export const TAB_ORDER: readonly BaseTab[] = ['hub', 'ops', 'barracks', 'engineering', 'lab', 'training', 'launch'];

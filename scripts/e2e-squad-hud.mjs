@@ -41,7 +41,7 @@ await page.evaluate(() => {
   const st = sl.app.state;
   const base = st.squad[0];
   const specs = [
-    { name: '한서윤', nickname: '망치', classId: 'heavy', rank: 5, weapon: 'mg', abilities: ['heavy_wide_blast', 'heavy_extra_rocket', 'heavy_bulwark'], items: { grenade: 2 } },
+    { name: '한서윤', nickname: '망치', classId: 'heavy', rank: 5, weapon: 'mg', abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_extra_rocket', 'heavy_spin_up'], items: { grenade: 2 } },
     { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_breach_fire', 'assault_dash', 'assault_hold_on'], items: {} },
     { name: '이지안', nickname: '매눈', classId: 'sniper', rank: 4, weapon: 'sniperRifle', abilities: ['sniper_pierce', 'sniper_far_sight', 'sniper_priority'], items: {} },
     { name: '최하린', classId: 'support', rank: 2, weapon: 'rifle', abilities: ['support_field_care'], items: { medkit: 1 } },
@@ -77,7 +77,11 @@ check('분대장 표식은 최고 계급 1명', (await page.locator('.sb-card.le
 check('계급장: 장교 금색 사각 2개(중위), 사병 갈매기 2줄(상병)', (await cards.nth(0).locator('.sb-rank.officer i').count()) === 2 && (await cards.nth(3).locator('.sb-rank:not(.officer) i').count()) === 2);
 check('초상 캔버스', (await page.locator('.sb-card .sb-por canvas').count()) === 6);
 check('병과 표식', (await cards.nth(2).locator('.sb-cls').textContent()) === '저격');
-check('능력 아이콘: 중화기 로켓 쿨다운 + 능력 (최대 4)', (await cards.nth(0).locator('.sb-ab').count()) === 4 && (await cards.nth(0).locator('.sb-ab:not(.passive)').count()) === 1);
+{
+  // 결정 54(병과 능력 두 갈래 재설계): 로켓은 heavy_rocket_launcher 능력(쿨다운). 없어진 heavy_bulwark 대신 갈래 능력
+  const ab = { all: await cards.nth(0).locator('.sb-ab').count(), active: await cards.nth(0).locator('.sb-ab:not(.passive)').count() };
+  check('능력 아이콘: 중화기 로켓 쿨다운 + 능력 (최대 4)', ab.all === 4 && ab.active === 1, JSON.stringify(ab));
+}
 check('소형 장비 남은 횟수', (await cards.nth(0).locator('.sb-item.it-grenade').textContent()) === '2' && (await cards.nth(3).locator('.sb-item.it-medkit').count()) === 1);
 check('처치 수', (await cards.nth(0).locator('.sb-kills').textContent()) === '0');
 check('작전 목표·타이머와 겹치지 않음', await page.evaluate(() => {

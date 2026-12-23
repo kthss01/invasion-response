@@ -4,6 +4,7 @@
 import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { PORTRAIT_PX, renderPortrait, type PortraitCondition, type PortraitSpec } from './portraitArt';
 import { soldierLook } from './soldierLook';
+import type { ArmorTier } from '../soldier/armorLook';
 
 export type { PortraitCondition } from './portraitArt';
 
@@ -16,6 +17,8 @@ export interface PortraitSubject {
   tired?: boolean;
   /** 의무병 강화를 받는 중 (분대 설계 12.10) */
   buffed?: boolean;
+  /** 장착 방어구 겉모습 단계 (결정 57: 필드 대원과 같은 색·모양). 없으면 기본 */
+  armor?: ArmorTier;
 }
 
 /** 캔버스 한 변 (실제 픽셀). CSS 가 표시 크기를 정한다 */
@@ -33,43 +36,83 @@ export function portraitSpec(classId: ClassId, tier: WeaponTier, who?: PortraitS
     condition: who?.condition ?? 'fit',
     tired: who?.tired ?? false,
     buffed: who?.buffed ?? false,
+    armor: who?.armor ?? 0,
   };
 }
 
 /** 같은 그림인지 비교하는 키 (HUD 가 바뀐 경우에만 다시 그리도록) */
 export function portraitKey(classId: ClassId, tier: WeaponTier, who?: PortraitSubject): string {
   const s = portraitSpec(classId, tier, who);
-  return `${who?.id ?? ''}|${s.look.seed}|${classId}|${tier}|${s.rank}|${s.condition}|${s.tired ? 1 : 0}|${s.buffed ? 1 : 0}`;
+  return `${who?.id ?? ''}|${s.look.seed}|${classId}|${tier}|${s.rank}|${s.condition}|${s.tired ? 1 : 0}|${s.buffed ? 1 : 0}|a${s.armor ?? 0}`;
 }
 
-function baked(classId: ClassId, tier: WeaponTier, who?: PortraitSubject): HTMLCanvasElement {
-  const key = portraitKey(classId, tier, who);
+function baked(key: string, spec: () => PortraitSpec): HTMLCanvasElement {
   const hit = cache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas');
   c.width = PORTRAIT_PX;
   c.height = PORTRAIT_PX;
   const ctx = c.getContext('2d');
-  if (ctx) ctx.putImageData(new ImageData(renderPortrait(portraitSpec(classId, tier, who)), PORTRAIT_PX, PORTRAIT_PX), 0, 0);
+  if (ctx) ctx.putImageData(new ImageData(renderPortrait(spec()), PORTRAIT_PX, PORTRAIT_PX), 0, 0);
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
   cache.set(key, c);
   return c;
 }
 
-/** 새 초상 캔버스 (DOM 에 붙일 때마다 새로 만든다. 원본 그림은 캐시) */
-export function portraitCanvas(classId: ClassId, tier: WeaponTier, who?: PortraitSubject): HTMLCanvasElement {
+function canvasOf(key: string, spec: () => PortraitSpec): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = PORTRAIT_CANVAS;
   canvas.height = PORTRAIT_CANVAS;
   canvas.className = 'portrait';
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.dataset.portrait = portraitKey(classId, tier, who);
+  canvas.dataset.portrait = key;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(baked(classId, tier, who), 0, 0, PORTRAIT_CANVAS, PORTRAIT_CANVAS);
+    ctx.drawImage(baked(key, spec), 0, 0, PORTRAIT_CANVAS, PORTRAIT_CANVAS);
   }
   return canvas;
+}
+
+/** 새 초상 캔버스 (DOM 에 붙일 때마다 새로 만든다. 원본 그림은 캐시) */
+export function portraitCanvas(classId: ClassId, tier: WeaponTier, who?: PortraitSubject): HTMLCanvasElement {
+  return canvasOf(portraitKey(classId, tier, who), () => portraitSpec(classId, tier, who));
+}
+
+// ---------- 파일럿 초상 (공중전, 결정 47·48). 대원과 같은 얼굴 조합 + 비행복·비행 헬멧·하늘 배경 ----------
+
+/** 파일럿 초상 대상: PilotRecord 의 일부만 넘기면 된다 */
+export interface PilotSubject {
+  /** 파일럿 id: 얼굴 생김새의 시드 (대원 id 와 겹치지 않게 'pilot:' 접두어를 붙여 시드로 쓴다) */
+  id: string;
+  rank?: number;
+  /** 대기 · 휴식(피로) · 부상 */
+  status?: 'ready' | 'resting' | 'wounded';
+  /** 공중전 중 기체 상태로 표정을 바꿀 때 (선택) */
+  condition?: PortraitCondition;
+}
+
+export function pilotPortraitSpec(p: PilotSubject): PortraitSpec {
+  const rank = Math.max(0, Math.min(7, Math.floor(p.rank ?? 0))) as RankIndex;
+  return {
+    look: soldierLook(`pilot:${p.id}`),
+    classId: 'rookie',
+    tier: 'conventional',
+    rank,
+    condition: p.condition ?? (p.status === 'wounded' ? 'wounded' : 'fit'),
+    tired: p.status === 'resting',
+    outfit: 'pilot',
+  };
+}
+
+export function pilotPortraitKey(p: PilotSubject): string {
+  const s = pilotPortraitSpec(p);
+  return `pilot|${p.id}|${s.look.seed}|${s.rank}|${s.condition}|${s.tired ? 1 : 0}`;
+}
+
+/** 파일럿 초상 캔버스 (64px, CSS 로 표시 크기). 같은 id 는 언제나 같은 얼굴 */
+export function pilotPortraitCanvas(p: PilotSubject): HTMLCanvasElement {
+  return canvasOf(pilotPortraitKey(p), () => pilotPortraitSpec(p));
 }
 
 /** 체력 비율·생사 → 초상 상태 */

@@ -115,7 +115,7 @@ describe('분대 HUD 뷰 모델', () => {
     hv.x = med.x + 50;
     hv.y = med.y;
     const [a, b] = squadBarModel(st);
-    expect(a.portrait).toEqual({ id: 'm', rank: 2, condition: 'fit', buffed: true });
+    expect(a.portrait).toEqual({ id: 'm', rank: 2, condition: 'fit', buffed: true, armor: 0 });
     expect(b.portrait.condition).toBe('critical');
     expect(b.weaponName).toBe('중기관총');
     expect([a.buffs, b.buffs]).toEqual([['command'], ['command']]);
