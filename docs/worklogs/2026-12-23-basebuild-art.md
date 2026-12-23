@@ -162,16 +162,33 @@
   - `prefers-reduced-motion` 실제 화면. 코드 경로만 있고 캡처는 하지 않았다.
   - 저사양 기기의 프레임 비용. 지층과 어둠은 캐시했고, 칸마다 그리는 양은 늘었다.
 
+## 추가: 지휘실 위젯 지상 줄 (alien-theme-dev 합의)
+
+- `fit` 옵션은 두지 않는다. 지휘실이 `.hub-grid-crop`으로 감싸 폭 100%로 쓰고 높이를 잘라 보여 준다.
+  - 그쪽은 `HUB_TOP`, `HUB_H`, `cellRect`, `CANVAS_W`를 import한다.
+  - 이 값이 바뀌면 그쪽에 알린다. 단위 테스트로 고정했다.
+- `createHubGrid(layout, { surface: true, rooms, onRoom })`
+  - 지면 위 위장 시설과 지상 방 5개(지휘실·격납고·병영·연구 본부·정비 본부)를 함께 그린다.
+  - 방마다 `button.bb-hubroom[data-room=command|hangar|barracks|lab|engineering]`을 겹친다.
+  - `rooms`(`{ id, title, lines }`)를 주면 캔버스 방 이름 대신 DOM 글자를 방 왼쪽 위에 겹친다. 넘치는 글자는 말줄임표로 줄이고, 전체 글자는 title·aria-label에 넣는다.
+- 지상 줄을 켜면 위젯 높이가 `SURFACE_H`(92 캔버스 픽셀)만큼 늘어난다. 위젯 전체 비율은 726 : (312 + 92)다.
+- e2e 2건 추가: 지상 방 5개·글자·칸보다 위, 방·칸 클릭 콜백.
+- activity는 alien-theme-dev가 campaignAdapter의 `vm.base`에서 채운다.
+  - research: 연구 진행 중
+  - engineering: 개량 공방 진행 중
+  - foundry: 제작 주문(위성 주문 포함) 진행 중
+  - captives: 수용 포로 수
+
 ## 연결 필요 (다른 세션)
 
 - **alien-theme-dev(지휘실)**
   - `createHubGrid(layout, { onCell, activity })`에 캠페인의 연구 진행 여부, 제작·개량 주문 여부, 수용 포로 수를 넘기면 지휘실 단면도의 연구동·공작동·격리실이 움직인다.
   - 위젯을 상태가 바뀔 때마다 새로 만들면 착공·완공 순간 연출이 이어진다. 모듈이 이전 배치를 기억한다.
-  - 크기·지상 줄 옵션 제안(`fit`, `surface`)은 답을 기다리는 중이라 위젯 API는 바꾸지 않았다.
+  - 크기·지상 줄 옵션은 위 "추가" 절에서 합의하고 넣었다. 그쪽이 지상 DOM 줄을 걷어 내고 위젯 지상 줄로 바꾼다.
 - **app.ts 통합(chapter-system 목록)**: 기지 건설 화면을 열 때 `vm.activity`를 같은 값으로 채운다.
 
 ## 다음 작업
 
 - 활동 연결이 들어오면 지휘실 캡처를 다시 찍어 확인한다.
-- 위젯 크기와 지상 줄 옵션을 합의한다(alien-theme-dev).
+- 기지 방어전의 시설 손상·수리 그림을 그린다(docs/design/13-base-defense.md 4.2·7.2절, 작업 06 순서).
 - 필요하면 시설별 소리(작업 04 사운드 담당)와 순간 연출을 맞춘다.

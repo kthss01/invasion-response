@@ -71,8 +71,10 @@ export function drawSky(p: Pen, t: number): void {
 }
 
 /** 지상 고정 방 (04 1.2절): 승강 통로 왼쪽 2개, 오른쪽 3개 */
-interface GroundRoom {
-  id: 'command' | 'hangar' | 'barracks' | 'lab' | 'engineering';
+export type GroundRoomId = 'command' | 'hangar' | 'barracks' | 'lab' | 'engineering';
+
+export interface GroundRoom {
+  id: GroundRoomId;
   name: string;
   x: number;
   w: number;
@@ -117,7 +119,12 @@ function roomShellSized(p: Pen, w: number, h: number, wall: string, lower: strin
   }
 }
 
-export function drawGroundRooms(root: Pen, t: number): void {
+/** 지상 방의 캔버스 픽셀 사각형 */
+export function groundRoomRect(room: GroundRoom): { x: number; y: number; w: number; h: number } {
+  return { x: room.x * U, y: (SKY_H + 1) * U, w: room.w * U, h: ROOM_H * U };
+}
+
+export function drawGroundRooms(root: Pen, t: number, labels = true): void {
   for (const room of groundRooms()) {
     const p = root.at(room.x, SKY_H + 1);
     roomShellSized(p, room.w, ROOM_H, '#1f2c33', '#18232a', '#2a3439');
@@ -140,7 +147,7 @@ export function drawGroundRooms(root: Pen, t: number): void {
         hqEngRoom(p, fy, t, seed);
         break;
     }
-    label(p, room.name, TOKEN.ink1, 2, 2, 10);
+    if (labels) label(p, room.name, TOKEN.ink1, 2, 2, 10);
   }
 }
 

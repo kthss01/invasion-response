@@ -49,6 +49,10 @@ export { CANVAS_H, CANVAS_W, U, cellRect, hitCell } from './pixel';
 /** 지휘실 위젯용 그림의 위쪽 경계(캔버스 픽셀)와 높이: 지하 격자만 그린다 */
 export const HUB_TOP = (GRID_TOP - GAP) * U;
 export const HUB_H = CANVAS_H - HUB_TOP;
+/** 위젯에 지상 줄을 켰을 때(surface)의 위쪽 경계: 지면 바로 위 위장 시설까지 보인다 */
+export const SURFACE_TOP = (SKY_H - 16) * U;
+/** 지상 줄을 켜면 HUB_TOP 위로 늘어나는 높이 (캔버스 픽셀). 위젯 전체 높이 = HUB_H + SURFACE_H */
+export const SURFACE_H = HUB_TOP - SURFACE_TOP;
 
 /** 그리기 추가 입력 */
 export interface DrawExtras {
@@ -56,6 +60,10 @@ export interface DrawExtras {
   activity?: BaseActivity;
   /** 진행 중인 건설·완공 순간 연출 */
   fx?: BaseFx[];
+  /** 위젯에 지상 위장 시설과 고정 방 줄도 그린다 (SURFACE_TOP 부터) */
+  surface?: boolean;
+  /** 지상 방 이름을 캔버스에 쓴다 (기본 true. 위젯이 DOM 글자를 겹칠 때 끈다) */
+  roomLabels?: boolean;
 }
 
 const GROUP_COLOR: Record<string, string> = { lab: '#7fd4ff', workshop: TOKEN.action, uplink: TOKEN.safe, power: TOKEN.caution };
@@ -349,7 +357,7 @@ function drawUnderground(g: CanvasRenderingContext2D, layout: BaseLayout, t: num
   drawDarkness(g, key, lights, SKY_H);
   drawStrataGlints(root, t);
   drawWarmSpill(g, layout, t);
-  if (surface) drawGroundRooms(root, t);
+  if (surface) drawGroundRooms(root, t, extras.roomLabels !== false);
   drawShaftLinks(root, layout, surface);
   drawCells(g, layout, t, extras);
   drawCorridors(root, layout, t);
@@ -369,13 +377,19 @@ function drawUnderground(g: CanvasRenderingContext2D, layout: BaseLayout, t: num
   return tags;
 }
 
-/** 지휘실 위젯용: 지상·고정 방 없이 지하 격자만 (0, 0)부터 CANVAS_W × HUB_H 로 그린다 */
+/**
+ * 지휘실 위젯용: 지하 격자만 (0, 0)부터 CANVAS_W × HUB_H 로 그린다.
+ * extras.surface 면 지상 위장 시설·고정 방 줄까지 CANVAS_W × (SURFACE_H + HUB_H) 로 그린다.
+ */
 export function drawBaseGrid(g: CanvasRenderingContext2D, layout: BaseLayout, t: number, extras: DrawExtras = {}): void {
+  const surface = extras.surface === true;
+  const top = surface ? SURFACE_TOP : HUB_TOP;
   g.imageSmoothingEnabled = false;
   g.save();
-  g.clearRect(0, 0, CANVAS_W, HUB_H);
-  g.translate(0, -HUB_TOP);
-  const tags = drawUnderground(g, layout, t, extras, false);
+  g.clearRect(0, 0, CANVAS_W, CANVAS_H - top);
+  g.translate(0, -top);
+  if (surface) drawSky(new Pen(g), t);
+  const tags = drawUnderground(g, layout, t, extras, surface);
   drawTags(g, tags);
   g.restore();
 }

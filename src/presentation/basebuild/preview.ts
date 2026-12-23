@@ -18,7 +18,7 @@ import {
 } from '../../meta/facilities';
 import type { ResourceBag } from '../../squad/contract';
 import type { BaseBuildViewModel } from './model';
-import { createHubGrid } from './hubGrid';
+import { createHubGrid, type HubRoom } from './hubGrid';
 import { BaseBuildScreen } from './screen';
 
 export interface BaseBuildMockHandle {
@@ -30,7 +30,9 @@ export interface BaseBuildMockHandle {
   closes: number;
   close(): void;
   /** 지휘실 격자 위젯을 화면 위 고정 상자에 띄운다 (누른 칸은 hubClicks 에 "층-열"로 쌓인다). 다시 부르면 새로 만든다 */
-  mountHubGrid(): void;
+  mountHubGrid(opts?: { surface?: boolean; rooms?: HubRoom[] }): void;
+  /** 위젯 지상 방을 누른 기록 */
+  roomClicks: string[];
   hubClicks: string[];
   /** 모든 시설 종류가 한 화면에 보이는 전시용 배치로 바꾼다 (그림 확인 전용, 규칙을 거치지 않는다) */
   showcase(): void;
@@ -150,7 +152,8 @@ export function openBaseBuildMock(host: HTMLElement): BaseBuildMockHandle {
     closes: 0,
     close: () => handle.screen.hide(),
     hubClicks: [],
-    mountHubGrid: () => {
+    roomClicks: [],
+    mountHubGrid: (opts = {}) => {
       let box = document.getElementById('bb-hubgrid-preview');
       if (!box) {
         box = document.createElement('div');
@@ -158,7 +161,15 @@ export function openBaseBuildMock(host: HTMLElement): BaseBuildMockHandle {
         box.style.cssText = 'position:fixed;left:20px;top:20px;width:720px;z-index:20;pointer-events:auto;background:#06090b;padding:8px';
         host.append(box);
       }
-      box.replaceChildren(createHubGrid(vm.layout, { onCell: (f, c) => handle.hubClicks.push(`${f}-${c}`), activity: vm.activity }));
+      box.replaceChildren(
+        createHubGrid(vm.layout, {
+          onCell: (f, c) => handle.hubClicks.push(`${f}-${c}`),
+          activity: vm.activity,
+          surface: opts.surface,
+          rooms: opts.rooms,
+          onRoom: (id) => handle.roomClicks.push(id),
+        }),
+      );
     },
     showcase: () => {
       vm.layout = createShowcaseLayout(vm.layout);

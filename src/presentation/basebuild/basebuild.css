@@ -400,6 +400,47 @@
   background: transparent;
 }
 
+.bb-hubroom {
+  position: absolute;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  text-align: left;
+  overflow: hidden;
+}
+
+/* 지상 방 요약 글자: 방 그림 왼쪽 위에 어두운 받침과 함께 */
+.bb-hubroom-text {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  max-width: calc(100% - 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 6px 3px;
+  background: rgba(6, 8, 11, 0.78);
+  font-size: var(--fs-label);
+  line-height: 1.25;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.bb-hubroom-text b {
+  color: var(--c-action);
+  font-weight: 700;
+}
+
+.bb-hubroom-text b,
+.bb-hubroom-text span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bb-hubroom:hover,
+.bb-hubroom:focus-visible,
 .bb-hubcell:hover,
 .bb-hubcell:focus-visible {
   border-color: var(--c-action);

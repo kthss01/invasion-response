@@ -199,6 +199,41 @@ await h(() => window.__slBaseBuild.mountHubGrid());
 await page.waitForTimeout(100);
 check('지휘실 격자 위젯: 다시 그리면 하나만 남는다', (await page.locator('.bb-hubgrid').count()) === 1);
 
+// 지상 줄 (surface): 위장 시설·고정 방 5개 + 방 버튼·글자
+await h(() =>
+  window.__slBaseBuild.mountHubGrid({
+    surface: true,
+    rooms: [
+      { id: 'command', title: '작전실 · 지구 상황판', lines: ['작전 3건 대기'] },
+      { id: 'hangar', title: '격납고', lines: ['수송기 대기'] },
+    ],
+  }),
+);
+await page.waitForTimeout(150);
+const surf = await h(() => {
+  const root = document.querySelector('#bb-hubgrid-preview .bb-hubgrid');
+  const c = root.querySelector('canvas');
+  const rooms = [...root.querySelectorAll('[data-room]')].map((b) => b.dataset.room);
+  const cmd = root.querySelector('[data-room="command"]').getBoundingClientRect();
+  const cell = root.querySelector('[data-cell="1-0"]').getBoundingClientRect();
+  return {
+    rooms,
+    ratio: +(c.width / c.height).toFixed(3),
+    text: root.querySelector('[data-room="command"] .bb-hubroom-text')?.textContent,
+    roomAboveCell: cmd.bottom <= cell.top + 1,
+    frames: Number(root.dataset.frames),
+  };
+});
+check(
+  '지휘실 격자 위젯 surface: 지상 방 5개·글자·칸보다 위',
+  surf.rooms.join() === 'command,hangar,barracks,lab,engineering' && surf.ratio === +(726 / 404).toFixed(3) && surf.text === '작전실 · 지구 상황판작전 3건 대기' && surf.roomAboveCell,
+  JSON.stringify(surf),
+);
+await page.locator('#bb-hubgrid-preview [data-room="hangar"]').click();
+await page.locator('#bb-hubgrid-preview [data-cell="1-4"]').click();
+check('지휘실 격자 위젯 surface: 방·칸 클릭 → 콜백', (await h(() => window.__slBaseBuild.roomClicks)).join() === 'hangar' && (await h(() => window.__slBaseBuild.hubClicks)).at(-1) === '1-4');
+await shot('6b-hubgrid-surface');
+
 // ---------- 전시 배치 (14종 시설 그림) ----------
 await h(() => {
   document.getElementById('bb-hubgrid-preview')?.remove();

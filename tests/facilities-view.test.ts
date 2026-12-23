@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { SHAFT_COL } from '../src/content/facilities';
 import { advanceDays, build, excavate, newBaseLayout, type BaseLayout, type BaseResult, type BuildContext } from '../src/meta/facilities';
-import { CANVAS_H, CANVAS_W, cellRect, hitCell } from '../src/presentation/basebuild/draw';
+import { CANVAS_H, CANVAS_W, HUB_H, HUB_TOP, SURFACE_H, SURFACE_TOP, cellRect, hitCell } from '../src/presentation/basebuild/draw';
 import { canDigCell, cellStatus, dayLabel, shortageText, toBaseLayoutView } from '../src/presentation/basebuild/model';
 import { diffLayouts, lightUp, liveFx } from '../src/presentation/basebuild/fx';
 import { roomBusy } from '../src/presentation/basebuild/rooms';
@@ -68,6 +68,8 @@ describe('캔버스 좌표', () => {
     expect([CANVAS_W, CANVAS_H]).toEqual([726, 438]);
     expect(cellRect(1, 0)).toEqual({ x: 42, y: 132, w: 90, h: 66 });
     expect(cellRect(4, 6)).toEqual({ x: 618, y: 348, w: 90, h: 66 });
+    // 지휘실 위젯 자르기 계산에 쓰는 값 (alien-theme-dev 가 import 한다)
+    expect([HUB_TOP, HUB_H, SURFACE_TOP, SURFACE_H]).toEqual([126, 312, 34, 92]);
   });
 });
 
