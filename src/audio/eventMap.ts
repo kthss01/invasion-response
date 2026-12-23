@@ -2,6 +2,7 @@
 // 시뮬레이션 타입에 직접 묶이지 않도록 구조적 타입(RunView)으로 읽는다. 현재 main 의 단일 요원 런과
 // 분대 시뮬레이션(soldierFired·soldierDowned 등)을 모두 받는다.
 // Web Audio 를 모르는 순수 로직이라 단위 테스트로 검증한다.
+import { blastSize, type HitMaterial } from './impact';
 import type { TrackId } from './music';
 import { SOUNDS, WEAPON_SOUND, isSoundId, type SoundId } from './sounds';
 import { SHOUT_LIFE, SHOUT_MAX_ON_SCREEN, SHOUT_REPEAT_GAP } from '../presentation/tactical/reloadShout';
@@ -37,6 +38,12 @@ export interface AudioEventLike {
   readonly source?: string;
   /** 기관총 예광탄 발 (결정 44) */
   readonly tracer?: boolean;
+  /** 폭발 반경 */
+  readonly radius?: number;
+  /** 정예 적 (착탄·처치음, 결정 52) */
+  readonly elite?: boolean;
+  /** 보호막에 막힌 착탄 */
+  readonly shielded?: boolean;
   /** 공중전 부스트 켜짐·꺼짐 (결정 42) */
   readonly on?: boolean;
   /** 능력 발동 이벤트의 능력 ID (결정 31) */
@@ -78,10 +85,15 @@ export interface RunView {
   readonly player?: { readonly x: number; readonly y: number };
   readonly squad?: readonly SoldierView[];
   readonly enemies?: { readonly length: number };
-  readonly boss?: { readonly alive: boolean } | null;
-  readonly balance?: { readonly run?: { readonly bossTime?: number } };
-  /** 수송기 탈출 (결정 33): 접근·착륙 대기 중이면 음악을 긴급하게 */
-  readonly dropship?: { readonly phase: string } | null;
+  /** 보스 체력으로 단계(1·2·3)를 나눠 음악 층과 전환음을 낸다 (결정 52) */
+  readonly boss?: { readonly alive: boolean; readonly hp?: number; readonly maxHp?: number } | null;
+  readonly balance?: { readonly run?: { readonly bossTime?: number; readonly fixedDt?: number } };
+  /** 수송기 탈출 (결정 33): 접근·착륙 대기 중이면 음악을 긴급하게, 탑승 마감(waitUntilTick)이 가까우면 더 (결정 52) */
+  readonly dropship?: { readonly phase: string; readonly waitUntilTick?: number } | null;
+  /** 시뮬레이션 틱 (탑승 마감까지 남은 시간) */
+  readonly tick?: number;
+  /** 작전 장소 ID (전장 지형과 같은 이름, 환경음) */
+  readonly site?: string;
 }
 
 export interface SoundRequest {
@@ -95,12 +107,16 @@ export interface SoundRequest {
   key?: string;
   /** 지정 시 반복음 유지 키 (기관총) */
   sustain?: string;
+  /** 거리 0~1 (멀수록 고역을 깎는다) */
+  far?: number;
 }
 
 export interface DirectorOutput {
   sounds: SoundRequest[];
   music: TrackId | null;
   intensity: number;
+  /** 긴급도 0~1 (탈출 시계 층). 없으면 0 */
+  urgency?: number;
   /** 끊을 소리의 key (장전 중단) */
   stops?: string[];
 }
@@ -127,7 +143,6 @@ const TIERS = new Set(['conventional', 'laser', 'pulse']);
 
 /** 이벤트 종류 → 고정 소리 (위치만 반영) */
 const SIMPLE: Record<string, SoundId> = {
-  enemyHit: 'hit',
   playerHurt: 'soldier_hurt',
   soldierHurt: 'soldier_hurt',
   soldierDowned: 'soldier_downed',
@@ -135,7 +150,6 @@ const SIMPLE: Record<string, SoundId> = {
   soldierDropped: 'drop',
   soldierStabilized: 'stabilized',
   soldierKilled: 'kia',
-  explosion: 'explosion',
   squadHeal: 'squad_heal',
   fallbackHeal: 'squad_heal',
   pulse: 'pulse_wave',
@@ -158,7 +172,6 @@ const SIMPLE: Record<string, SoundId> = {
   // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
   dropshipInbound: 'dropship_inbound',
   dropshipLanded: 'dropship_land',
-  dropshipTakeoff: 'extraction_complete',
 };
 
 /** 알지만 소리를 내지 않는 이벤트: 같은 틱의 다른 이벤트가 소리를 낸다 */
@@ -267,6 +280,9 @@ interface ReloadTrack {
 export const HANDLED_EVENTS: readonly string[] = [
   ...Object.keys(SIMPLE),
   'enemyKilled',
+  'enemyHit',
+  'explosion',
+  'dropshipTakeoff',
   'soldierFired',
   'xpPicked',
   'runEnded',
@@ -360,6 +376,46 @@ export function fireSound(kind: string | undefined, tier: string | undefined): {
   return isSoundId(id) ? { id, loop: false } : null;
 }
 
+/** 맞은 대상 → 착탄음 (결정 52) */
+const HIT_SOUND: Record<HitMaterial, SoundId> = { flesh: 'hit', armor: 'hit_armor', mech: 'hit_mech', shield: 'hit_shield' };
+/** 적 종류 → 재질 [잠정]. 표에 없는 종류는 이름으로 기계형을 고르고, 나머지는 살 */
+const ENEMY_MATERIAL: Record<string, HitMaterial> = { chaser: 'flesh', runner: 'flesh', spitter: 'flesh', brute: 'armor', boss: 'armor' };
+
+export function hitMaterial(ev: AudioEventLike): HitMaterial {
+  if (ev.shielded) return 'shield';
+  const kind = ev.kind ?? '';
+  const m = ENEMY_MATERIAL[kind];
+  if (m) return ev.elite && m === 'flesh' ? 'armor' : m;
+  if (/drone|mech|sentry|walker|turret|machine/i.test(kind)) return 'mech';
+  return ev.elite ? 'armor' : 'flesh';
+}
+
+/** 보스 단계 경계 (체력 비율) [잠정]: 66% 이하 2단계, 33% 이하 3단계 */
+export const BOSS_PHASE_EDGES = [0.66, 0.33] as const;
+/** 보스 단계별 음악 강도: 단계마다 층이 더해진다 (보스 곡 문턱 0.45·0.7·0.92) */
+export const BOSS_PHASE_INTENSITY = [0.5, 0.78, 1] as const;
+
+export function bossPhaseOf(boss: RunView['boss']): number {
+  if (!boss || !boss.alive) return 0;
+  if (!boss.maxHp || boss.hp === undefined) return 1;
+  const f = boss.hp / boss.maxHp;
+  return f <= BOSS_PHASE_EDGES[1] ? 3 : f <= BOSS_PHASE_EDGES[0] ? 2 : 1;
+}
+
+/** 탈출 긴급도 [잠정]: 접근 0.4 · 착륙 대기 0.7 · 탑승 마감 DEADLINE_SEC 초 전부터 1 */
+export const URGENCY = { inbound: 0.4, landed: 0.7, deadline: 1 } as const;
+export const DEADLINE_SEC = 6;
+
+export function extractionUrgency(run: RunView): number {
+  const d = run.dropship;
+  if (!d) return 0;
+  if (d.phase === 'inbound') return URGENCY.inbound;
+  if (d.phase !== 'landed') return 0;
+  const dt = run.balance?.run?.fixedDt ?? 1 / 60;
+  if (d.waitUntilTick !== undefined && run.tick !== undefined && (d.waitUntilTick - run.tick) * dt <= DEADLINE_SEC) return URGENCY.deadline;
+  return URGENCY.landed;
+}
+
 export function killSound(kind: string | undefined): SoundId {
   if (kind === 'boss') return 'boss_death';
   if (kind === 'brute') return 'enemy_death_big';
@@ -387,9 +443,12 @@ export class RunAudioDirector {
   /** 장전 무전: 대원 index → 마지막 시각, 최근 시작 시각들 */
   private readonly radioLast = new Map<number, number>();
   private radioRecent: number[] = [];
+  /** 지난 프레임의 보스 단계 (0 = 보스 없음) */
+  private bossPhase = 0;
 
   reset(): void {
     this.lastPhase = '';
+    this.bossPhase = 0;
     this.bleedMark.clear();
     this.reloads.clear();
     this.xp.reset();
@@ -433,7 +492,7 @@ export class RunAudioDirector {
     const out: SoundRequest[] = [];
     const stops: string[] = [];
     const ear = this.listener(run);
-    const place = (x: number | undefined, y: number | undefined): { pan?: number; gain?: number } => {
+    const place = (x: number | undefined, y: number | undefined): { pan?: number; gain?: number; far?: number } => {
       if (x === undefined || y === undefined) return {};
       const dx = x - ear.x;
       const dy = y - ear.y;
@@ -441,6 +500,8 @@ export class RunAudioDirector {
       return {
         pan: Math.max(-PAN_MAX, Math.min(PAN_MAX, (dx / PAN_RANGE) * PAN_MAX)),
         gain: Math.max(FAR_MIN_GAIN, 1 - d / FAR),
+        // 거리감 (결정 52): 멀수록 고역이 깎인다
+        far: Math.min(1, d / FAR),
       };
     };
     const soldierAt = (i: number | undefined): SoldierView | undefined => (i === undefined ? undefined : run.squad?.[i]);
@@ -456,8 +517,21 @@ export class RunAudioDirector {
       }
       switch (ev.type) {
         case 'enemyKilled':
-          out.push({ id: killSound(ev.kind), ...place(ev.x, ev.y) });
+          out.push({ id: ev.elite && ev.kind !== 'boss' ? 'enemy_death_elite' : killSound(ev.kind), ...place(ev.x, ev.y) });
           break;
+        case 'dropshipTakeoff':
+          // 엔진 상승음 + 긴장을 푸는 짧은 테마 (결정 52)
+          out.push({ id: 'extraction_complete', ...place(ev.x, ev.y) });
+          out.push({ id: 'theme_takeoff' });
+          break;
+        case 'enemyHit':
+          out.push({ id: HIT_SOUND[hitMaterial(ev)], ...place(ev.x, ev.y) });
+          break;
+        case 'explosion': {
+          const size = blastSize(ev.radius);
+          out.push({ id: size === 'small' ? 'explosion_small' : size === 'large' ? 'explosion_large' : 'explosion', ...place(ev.x, ev.y) });
+          break;
+        }
         case 'soldierFired': {
           const s = soldierAt(ev.index);
           const f = fireSound(ev.kind, s?.tier);
@@ -535,6 +609,10 @@ export class RunAudioDirector {
       this.reloadTicks(run, out, stops, place, time);
     }
 
+    // 보스 단계가 오르면 전환음 (결정 52)
+    const phase = bossPhaseOf(run.boss);
+    if (phase > this.bossPhase && this.bossPhase > 0) out.push({ id: 'boss_phase' });
+    this.bossPhase = phase;
     return { sounds: out, stops, ...this.musicFor(run) };
   }
 
@@ -654,9 +732,9 @@ export class RunAudioDirector {
     if (pick) out.push({ id: pick.bleed <= BLEED_URGENT ? 'bleed_tick_urgent' : 'bleed_tick', ...place(pick.x, pick.y) });
   }
 
-  private musicFor(run: RunView): { music: TrackId | null; intensity: number } {
-    if (run.phase === 'ended') return { music: null, intensity: 0 };
-    if (run.boss && run.boss.alive) return { music: 'boss', intensity: 1 };
+  private musicFor(run: RunView): { music: TrackId | null; intensity: number; urgency: number } {
+    if (run.phase === 'ended') return { music: null, intensity: 0, urgency: 0 };
+    if (run.boss && run.boss.alive) return { music: 'boss', intensity: BOSS_PHASE_INTENSITY[bossPhaseOf(run.boss) - 1], urgency: 0 };
     const enemies = run.enemies?.length ?? 0;
     const bossTime = run.balance?.run?.bossTime ?? 600;
     const t = Math.min(1, (run.time ?? 0) / bossTime);
@@ -668,8 +746,10 @@ export class RunAudioDirector {
     const crisis = Math.min(CRISIS_MAX, downed * CRISIS_PER_DOWNED);
     // 탈출: 수송기가 오는 중이거나 착륙해 기다리는 동안은 긴급 층(북 연타·금속 타격)까지 켠다
     const phase = run.dropship?.phase;
+    // 이륙하면 긴장을 푼다 (결정 52): 지휘소 곡으로 넘어가며 해소 테마가 겹친다
+    if (phase === 'departing' || phase === 'gone') return { music: 'base', intensity: 0, urgency: 0 };
     const floor = phase === 'inbound' || phase === 'landed' ? EXTRACTION_INTENSITY : 0;
-    return { music: 'combat', intensity: Math.min(1, Math.max(density + crisis, floor)) };
+    return { music: 'combat', intensity: Math.min(1, Math.max(density + crisis, floor)), urgency: extractionUrgency(run) };
   }
 }
 

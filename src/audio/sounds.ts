@@ -2,8 +2,9 @@
 // 원작 효과음을 흉내 내지 않는다: 일반적인 합성 기법(잡음 폭발, 주파수 미끄러짐, 종소리 배음)만 쓴다.
 // 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
 import type { VoicePolicy } from './limiter';
-import { bell, echo, noise, noiseBuffer, saturator, tone } from './synth';
-import { bigDrum, blip, brass, drone, pad, reverb, stab, timpani } from './instruments';
+import { bell, noise, noiseBuffer, saturator, tone } from './synth';
+import { BLAST_DUR, GUN_SHAPE, blast, gunShot, hitSound, killBig, killElite, killSmall, vp, type BlastSize, type GunClass, type HitMaterial, type Tier } from './impact';
+import { bigDrum, blip, brass, drone, midiToHz, pad, reverb, stab, termChord, termTone, timpani } from './instruments';
 
 type Ctx = BaseAudioContext;
 
@@ -23,6 +24,15 @@ export interface SoundDef {
   loop?: boolean;
   /** 반복음이 갱신 없이 끝날 때 남길 꼬리 소리 ID (없으면 꼬리 없음) */
   tail?: string;
+  /** 되풀이할 때마다 흔드는 폭 (재생 배율 ±pitch, 음량 ±gain 비율) */
+  jitter?: { readonly pitch: number; readonly gain: number };
+  /** 울릴 때 음악을 잠깐 낮추는 깊이 0~1 (1 = 약 −6dB). 큰 폭발·무전·경보. 총소리에는 쓰지 않는다 */
+  duck?: number;
+  /**
+   * 경보(결정 52 믹싱): 전투 효과음 묶음을 거치지 않고 효과음 음량으로 곧장 나가며,
+   * 울리는 동안 전투 효과음(사격·착탄·폭발)과 음악을 잠깐 낮춰 많은 소리 속에서도 들리게 한다.
+   */
+  alert?: boolean;
   /** v = 변형 번호. out 은 t=0 부터 그린다 */
   render: (c: Ctx, out: AudioNode, v: number) => void;
 }
@@ -43,11 +53,11 @@ const RELOAD: VoicePolicy = { maxVoices: 2, minInterval: 0.1, priority: 1, group
 const SHELL: VoicePolicy = { maxVoices: 2, minInterval: 0.08, priority: 1, group: 'reload', groupMax: RELOAD_GROUP_MAX + 1 };
 
 /** 변형 번호 → 음높이 배율 (±5% 안쪽) */
-const vp = (v: number): number => 1 + (v - 1) * 0.045;
+// vp(변형 → 음높이 배율)는 impact.ts 에서 가져온다
 
 // ─── 무기 단계별 사격음 ───
 
-type Tier = 'conventional' | 'laser' | 'pulse';
+// Tier 는 impact.ts
 
 /** 화약: 날카로운 파열 + 몸통 잡음 + 저역 충격 */
 function gunpowder(c: Ctx, out: AudioNode, t: number, k: { crack: number; body: number; thump: number; low: number; p: number }): void {
@@ -56,113 +66,6 @@ function gunpowder(c: Ctx, out: AudioNode, t: number, k: { crack: number; body: 
   noise(c, sat, { t, dur: k.crack, gain: 0.9, filter: 'bandpass', f: 2600 * k.p, q: 0.7 });
   noise(c, sat, { t, dur: k.body, gain: 0.7, filter: 'lowpass', f: 2200 * k.p, f2: 300 });
   tone(c, out, { t, f: k.low * k.p, f2: 40, dur: k.thump, gain: 0.8 });
-}
-
-/** 레이저: 높은 음에서 빠르게 떨어지는 광선음 */
-function beam(c: Ctx, out: AudioNode, t: number, k: { f: number; f2: number; dur: number; p: number; gain?: number }): void {
-  const g = k.gain ?? 1;
-  tone(c, out, { t, type: 'sawtooth', f: k.f * k.p, f2: k.f2 * k.p, dur: k.dur, gain: 0.32 * g, lp: 5000 });
-  tone(c, out, { t, type: 'sine', f: k.f * 2 * k.p, f2: k.f2 * 1.5 * k.p, dur: k.dur * 0.7, gain: 0.16 * g });
-  noise(c, out, { t, dur: k.dur * 0.4, gain: 0.08 * g, filter: 'highpass', f: 6000 });
-}
-
-/** 펄스(전기): 윙윙거리는 사각파 + 지직거리는 잡음 + 저역 */
-function zap(c: Ctx, out: AudioNode, t: number, k: { f: number; f2: number; dur: number; p: number; gain?: number }): void {
-  const g = k.gain ?? 1;
-  tone(c, out, { t, type: 'square', f: k.f * k.p, f2: k.f2 * k.p, dur: k.dur, gain: 0.22 * g, lp: 2400 });
-  noise(c, out, { t, dur: k.dur * 0.9, gain: 0.45 * g, filter: 'bandpass', f: 3200, q: 1.2, crackle: 55 * k.p });
-  tone(c, out, { t, f: 90 * k.p, f2: 38, dur: k.dur * 0.9, gain: 0.55 * g });
-}
-
-function rifle(tier: Tier): SoundDef {
-  return {
-    bus: 'sfx',
-    dur: tier === 'conventional' ? 0.3 : 0.2,
-    gain: 0.45,
-    policy: REPEAT,
-    variants: 3,
-    render: (c, out, v) => {
-      const p = vp(v);
-      if (tier === 'conventional') {
-        gunpowder(c, out, 0, { crack: 0.05, body: 0.12, thump: 0.09, low: 170, p });
-        noise(c, out, { t: 0.02, dur: 0.25, gain: 0.08, filter: 'bandpass', f: 700 }); // 잔향
-      } else if (tier === 'laser') beam(c, out, 0, { f: 1900, f2: 420, dur: 0.13, p });
-      else zap(c, out, 0, { f: 240, f2: 95, dur: 0.15, p });
-    },
-  };
-}
-
-function shotgun(tier: Tier): SoundDef {
-  return {
-    bus: 'sfx',
-    dur: 0.48,
-    gain: 0.55,
-    policy: BUSY,
-    variants: 2,
-    render: (c, out, v) => {
-      const p = vp(v);
-      if (tier === 'conventional') {
-        gunpowder(c, out, 0, { crack: 0.07, body: 0.3, thump: 0.2, low: 120, p });
-        // 펌프 장전음
-        noise(c, out, { t: 0.28, dur: 0.025, gain: 0.25, filter: 'bandpass', f: 3200, q: 2 });
-        noise(c, out, { t: 0.36, dur: 0.03, gain: 0.3, filter: 'bandpass', f: 2400, q: 2 });
-      } else if (tier === 'laser') {
-        beam(c, out, 0, { f: 1400, f2: 250, dur: 0.22, p, gain: 1.1 });
-        beam(c, out, 0.01, { f: 950, f2: 180, dur: 0.24, p, gain: 0.8 });
-        noise(c, out, { dur: 0.3, gain: 0.2, filter: 'bandpass', f: 1600, f2: 300 });
-      } else {
-        zap(c, out, 0, { f: 170, f2: 60, dur: 0.28, p, gain: 1.2 });
-        noise(c, out, { dur: 0.35, gain: 0.25, filter: 'lowpass', f: 1800, f2: 200 });
-      }
-    },
-  };
-}
-
-function sniper(tier: Tier): SoundDef {
-  return {
-    bus: 'sfx',
-    dur: 1.0,
-    gain: 0.6,
-    policy: IMPORTANT,
-    variants: 2,
-    render: (c, out, v) => {
-      const p = vp(v);
-      const room = echo(c, out, 0.16, 0.35, 0.35);
-      if (tier === 'conventional') {
-        noise(c, room, { dur: 0.035, gain: 1, filter: 'highpass', f: 2800 }); // 초음속 파열
-        gunpowder(c, room, 0, { crack: 0.04, body: 0.2, thump: 0.16, low: 150, p });
-      } else if (tier === 'laser') {
-        tone(c, room, { type: 'sine', f: 2700 * p, f2: 1500 * p, dur: 0.38, gain: 0.3, attack: 0.01 });
-        tone(c, room, { type: 'sawtooth', f: 1300 * p, f2: 700 * p, dur: 0.34, gain: 0.25, lp: 3500 });
-        noise(c, room, { dur: 0.05, gain: 0.5, filter: 'highpass', f: 4000 });
-      } else {
-        tone(c, room, { type: 'sine', f: 950 * p, f2: 55, dur: 0.45, gain: 0.5 });
-        zap(c, room, 0, { f: 120, f2: 70, dur: 0.38, p, gain: 1.1 });
-      }
-    },
-  };
-}
-
-/**
- * 기관총 한 발 (결정 44 이후): 예열로 연사 간격이 0.4초 → 0.125초로 빨라지므로, 고정 박자 반복 버퍼 대신
- * 실제 사격 이벤트마다 한 발씩 낸다. 소총보다 낮고 묵직하게(저역 쿵 + 긴 몸통).
- */
-function mgShot(tier: Tier): SoundDef {
-  return {
-    bus: 'sfx',
-    dur: 0.32,
-    gain: 0.42,
-    variants: 3,
-    policy: { maxVoices: 4, minInterval: 0.035, priority: 1 },
-    render: (c, out, v) => {
-      const p = vp(v);
-      if (tier === 'conventional') gunpowder(c, out, 0, { crack: 0.045, body: 0.11, thump: 0.13, low: 125, p });
-      else if (tier === 'laser') {
-        beam(c, out, 0, { f: 1300, f2: 420, dur: 0.09, p, gain: 1 });
-        tone(c, out, { f: 95 * p, f2: 45, dur: 0.12, gain: 0.35 });
-      } else zap(c, out, 0, { f: 230, f2: 100, dur: 0.1, p, gain: 1 });
-    },
-  };
 }
 
 /**
@@ -198,6 +101,57 @@ function boostBurn(c: Ctx, out: AudioNode, dur: number): void {
     o.start(0);
     o.stop(dur);
   }
+}
+
+/** 같은 소리를 되풀이할 때 흔드는 폭: 높낮이 ±3%, 세기 ±12% (약 ±1dB) [잠정] */
+const SHOT_JITTER = { pitch: 0.03, gain: 0.12 } as const;
+const HIT_JITTER = { pitch: 0.05, gain: 0.15 } as const;
+
+/** 사격음 (결정 52): 어택·몸통·저역·잔향 층 (impact.ts gunShot) */
+function gun(cls: GunClass, tier: Tier, gain: number, policy: VoicePolicy, variants: number): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: GUN_SHAPE[cls].dur,
+    gain,
+    policy,
+    variants,
+    jitter: SHOT_JITTER,
+    render: (c, out, v) => gunShot(c, out, cls, tier, v),
+  };
+}
+const rifle = (tier: Tier): SoundDef => gun('rifle', tier, 0.3, REPEAT, 3);
+const shotgun = (tier: Tier): SoundDef => gun('shotgun', tier, 0.38, BUSY, 2);
+const sniper = (tier: Tier): SoundDef => gun('sniper', tier, 0.45, IMPORTANT, 2);
+/**
+ * 기관총 한 발 (결정 44 이후): 예열로 연사 간격이 0.4초 → 0.125초로 빨라지므로 사격 이벤트마다 한 발씩 낸다.
+ * 소총보다 낮고 묵직하게, 잔향은 짧게(연사가 뭉개지지 않게).
+ */
+const mgShot = (tier: Tier): SoundDef => gun('mg', tier, 0.28, { maxVoices: 4, minInterval: 0.035, priority: 1 }, 3);
+
+/** 착탄 (결정 52): 맞은 대상의 재질 */
+function hitDef(m: HitMaterial, gain: number): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: m === 'shield' ? 0.16 : 0.13,
+    gain,
+    policy: { maxVoices: 4, minInterval: 0.03, priority: 0 },
+    variants: 3,
+    jitter: HIT_JITTER,
+    render: (c, out, v) => hitSound(c, out, m, v),
+  };
+}
+
+function blastDef(size: BlastSize, gain: number, priority: VoicePolicy['priority']): SoundDef {
+  return {
+    bus: 'sfx',
+    dur: BLAST_DUR[size],
+    gain,
+    policy: { maxVoices: size === 'small' ? 3 : 2, minInterval: size === 'small' ? 0.05 : 0.08, priority },
+    variants: 2,
+    jitter: { pitch: 0.04, gain: 0.1 },
+    duck: size === 'small' ? 0 : size === 'medium' ? 0.35 : 0.6,
+    render: (c, out, v) => blast(c, out, size, v),
+  };
 }
 
 /** 사격 소리 ID 접두어별 무기 */
@@ -243,59 +197,44 @@ export const SOUNDS = {
       tone(c, out, { f: 120, f2: 45, dur: 0.18, gain: 0.7 });
     },
   },
-  explosion: {
-    bus: 'sfx',
-    dur: 1.3,
-    gain: 0.75,
-    policy: { maxVoices: 3, minInterval: 0.06, priority: 2 },
-    variants: 2,
-    render: (c, out, v) => {
-      const p = vp(v);
-      const sat = saturator(c, 3);
-      sat.connect(out);
-      noise(c, sat, { dur: 1.1, gain: 1, filter: 'lowpass', f: 2400 * p, f2: 120 });
-      tone(c, out, { f: 95 * p, f2: 28, dur: 0.7, gain: 1 });
-      noise(c, out, { t: 0.05, dur: 0.5, gain: 0.2, filter: 'highpass', f: 2500, crackle: 23 }); // 파편 튀는 소리
-    },
-  },
+  /** 폭발 크기 3단 (결정 52): 반경으로 고른다 (impact.ts blastSize) */
+  explosion_small: blastDef('small', 0.45, 1),
+  explosion: blastDef('medium', 0.55, 2),
+  explosion_large: blastDef('large', 0.65, 2),
 
   // 피격·처치
-  hit: {
-    bus: 'sfx',
-    dur: 0.08,
-    gain: 0.3,
-    policy: { maxVoices: 4, minInterval: 0.03, priority: 0 },
-    variants: 3,
-    render: (c, out, v) => {
-      const p = vp(v);
-      noise(c, out, { dur: 0.045, gain: 0.5, filter: 'bandpass', f: 1900 * p, q: 1.4 });
-      tone(c, out, { type: 'triangle', f: 340 * p, f2: 150, dur: 0.05, gain: 0.4 });
-    },
-  },
+  /** 착탄: 기본(살). 재질별은 hit_* (결정 52) */
+  hit: hitDef('flesh', 0.32),
+  hit_armor: hitDef('armor', 0.3),
+  hit_mech: hitDef('mech', 0.3),
+  hit_shield: hitDef('shield', 0.28),
   enemy_death: {
     bus: 'sfx',
-    dur: 0.25,
+    dur: 0.28,
     gain: 0.4,
     policy: { maxVoices: 4, minInterval: 0.04, priority: 0 },
     variants: 3,
-    render: (c, out, v) => {
-      const p = vp(v);
-      tone(c, out, { type: 'sawtooth', f: 420 * p, f2: 70, dur: 0.2, gain: 0.35, lp: 1300 });
-      noise(c, out, { dur: 0.14, gain: 0.35, filter: 'bandpass', f: 900 * p, f2: 300, q: 2 });
-    },
+    jitter: HIT_JITTER,
+    render: (c, out, v) => killSmall(c, out, v),
   },
   enemy_death_big: {
     bus: 'sfx',
-    dur: 0.5,
+    dur: 0.6,
     gain: 0.55,
     policy: NORMAL,
     variants: 2,
-    render: (c, out, v) => {
-      const p = vp(v);
-      tone(c, out, { type: 'sawtooth', f: 260 * p, f2: 38, dur: 0.42, gain: 0.45, lp: 900 });
-      tone(c, out, { f: 110 * p, f2: 35, dur: 0.3, gain: 0.7 });
-      noise(c, out, { dur: 0.3, gain: 0.35, filter: 'lowpass', f: 1200, f2: 200 });
-    },
+    jitter: SHOT_JITTER,
+    render: (c, out, v) => killBig(c, out, v),
+  },
+  /** 정예 처치 (결정 52): 대형 처치 + 금속 울림 + 낮은 폭음 */
+  enemy_death_elite: {
+    bus: 'sfx',
+    dur: 0.9,
+    gain: 0.62,
+    policy: IMPORTANT,
+    variants: 2,
+    duck: 0.25,
+    render: (c, out, v) => killElite(c, out, v),
   },
   boss_death: {
     bus: 'sfx',
@@ -349,8 +288,9 @@ export const SOUNDS = {
   },
   boss_spawn: {
     bus: 'sfx',
+    alert: true,
     dur: 2.6,
-    gain: 0.75,
+    gain: 0.9,
     policy: CRITICAL,
     render: (c, out) => {
       // 반음 부딪히는 낮은 경적 + 먼 굉음
@@ -369,8 +309,9 @@ export const SOUNDS = {
   },
   boss_telegraph: {
     bus: 'sfx',
+    alert: true,
     dur: 0.9,
-    gain: 0.45,
+    gain: 0.9,
     policy: IMPORTANT,
     render: (c, out) => {
       for (let i = 0; i < 2; i++) tone(c, out, { type: 'square', f: 420, f2: 950, t: i * 0.4, dur: 0.34, gain: 0.25, lp: 2600, attack: 0.03 });
@@ -388,8 +329,9 @@ export const SOUNDS = {
   },
   elite_spawn: {
     bus: 'sfx',
+    alert: true,
     dur: 0.8,
-    gain: 0.45,
+    gain: 0.85,
     policy: IMPORTANT,
     render: (c, out) => {
       for (let i = 0; i < 3; i++) {
@@ -435,8 +377,9 @@ export const SOUNDS = {
   },
   soldier_downed: {
     bus: 'sfx',
+    alert: true,
     dur: 0.75,
-    gain: 0.6,
+    gain: 0.75,
     policy: CRITICAL,
     render: (c, out) => {
       tone(c, out, { f: 105, f2: 38, dur: 0.3, gain: 0.8 });
@@ -516,6 +459,7 @@ export const SOUNDS = {
   },
   kia: {
     bus: 'sfx',
+    alert: true,
     dur: 2.2,
     gain: 0.6,
     policy: CRITICAL,
@@ -668,8 +612,9 @@ export const SOUNDS = {
   /** 수송기 출발: 멀리서 다가오는 엔진 소리 */
   dropship_inbound: {
     bus: 'sfx',
+    alert: true,
     dur: 2.6,
-    gain: 0.4,
+    gain: 0.6,
     policy: IMPORTANT,
     render: (c, out) => {
       noise(c, out, { dur: 2.5, gain: 0.45, filter: 'bandpass', f: 180, f2: 500, q: 1.2, attack: 1.6 });
@@ -679,8 +624,9 @@ export const SOUNDS = {
   /** 착륙: 엔진이 내려앉고 착지 충격, 램프가 유압으로 열린다 */
   dropship_land: {
     bus: 'sfx',
+    alert: true,
     dur: 2.4,
-    gain: 0.55,
+    gain: 0.7,
     policy: CRITICAL,
     render: (c, out) => {
       noise(c, out, { dur: 1.0, gain: 0.35, filter: 'bandpass', f: 900, f2: 250, q: 1.2, attack: 0.1 });
@@ -737,8 +683,9 @@ export const SOUNDS = {
   /** 장전 외침에 붙는 짧은 무전 잡음 (말은 표현층 말풍선) */
   reload_radio: {
     bus: 'sfx',
+    alert: true,
     dur: 0.32,
-    gain: 0.22,
+    gain: 0.5,
     variants: 3,
     policy: { maxVoices: 2, minInterval: 0.12, priority: 0 },
     render: (c, out, v) => {
@@ -751,8 +698,9 @@ export const SOUNDS = {
   /** 대원 음성 앞: 송신 버튼 딸깍 + 짧은 잡음 */
   radio_open: {
     bus: 'sfx',
+    alert: true,
     dur: 0.16,
-    gain: 0.28,
+    gain: 0.4,
     policy: { maxVoices: 1, minInterval: 0.1, priority: 1 },
     render: (c, out) => {
       tone(c, out, { type: 'square', f: 1600, dur: 0.012, gain: 0.08, lp: 4000 });
@@ -763,7 +711,7 @@ export const SOUNDS = {
   radio_close: {
     bus: 'sfx',
     dur: 0.24,
-    gain: 0.26,
+    gain: 0.36,
     policy: { maxVoices: 1, minInterval: 0.1, priority: 1 },
     render: (c, out) => {
       noise(c, out, { dur: 0.16, gain: 0.25, filter: 'bandpass', f: 2200, f2: 900, q: 1.2 });
@@ -774,8 +722,9 @@ export const SOUNDS = {
   // 작전 목표·후송
   extraction_open: {
     bus: 'sfx',
+    alert: true,
     dur: 1.0,
-    gain: 0.5,
+    gain: 0.8,
     policy: CRITICAL,
     render: (c, out) => {
       noise(c, out, { dur: 0.06, gain: 0.3, filter: 'bandpass', f: 2000 });
@@ -809,8 +758,9 @@ export const SOUNDS = {
   },
   radio: {
     bus: 'sfx',
+    alert: true,
     dur: 0.2,
-    gain: 0.35,
+    gain: 0.6,
     policy: { maxVoices: 1, minInterval: 0.3, priority: 2 },
     render: (c, out) => {
       noise(c, out, { dur: 0.06, gain: 0.35, filter: 'bandpass', f: 1800, q: 1 });
@@ -946,6 +896,45 @@ export const SOUNDS = {
       brass(c, hall, 74, 0.95, 0.45, 0.09, 0.3);
       brass(c, hall, 73, 1.45, 1.6, 0.09, 0.3);
       timpani(c, hall, 38, 0.45, 0.12);
+    },
+  },
+
+  /**
+   * 이륙 해소 테마 (결정 52): 탑승 마감의 긴장을 풀어 준다. C단조 작전 곡 위에서 C장조로 끝나는 금관 + 팀파니 한 번.
+   */
+  theme_takeoff: {
+    bus: 'music',
+    dur: 4.4,
+    gain: 0.75,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      const hall = c.createGain();
+      hall.connect(out);
+      hall.connect(reverb(c, out, 2.6, 0.45));
+      timpani(c, hall, 36, 0, 0.14);
+      pad(c, hall, [48, 55, 60, 64], 0.05, 4, 0.05, 1400);
+      brass(c, hall, 67, 0.1, 0.5, 0.08, 0.5);
+      brass(c, hall, 72, 0.6, 0.5, 0.09, 0.55);
+      brass(c, hall, 76, 1.1, 2.4, 0.1, 0.6);
+      brass(c, hall, 60, 1.1, 2.4, 0.06, 0.3);
+    },
+  },
+  /** 보스 단계 전환 (결정 52): 거꾸로 빨려 드는 상승 + 낮은 금관 일격 + 팀파니 */
+  boss_phase: {
+    bus: 'sfx',
+    alert: true,
+    duck: 0.7,
+    dur: 2.0,
+    gain: 0.6,
+    policy: CRITICAL,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.7, gain: 0.35, filter: 'bandpass', f: 300, f2: 3500, q: 1.4, attack: 0.65 });
+      const hall = c.createGain();
+      hall.connect(out);
+      hall.connect(reverb(c, out, 1.6, 0.35));
+      stab(c, hall, [40, 47, 52, 53], 0.7, 0.9, 0.16, 0.7);
+      timpani(c, hall, 40, 0.7, 0.2);
+      tone(c, out, { t: 0.7, f: 82, f2: 30, dur: 0.8, gain: 0.7 });
     },
   },
 
@@ -1209,8 +1198,9 @@ export const SOUNDS = {
   },
   hull_warning: {
     bus: 'sfx',
+    alert: true,
     dur: 0.8,
-    gain: 0.45,
+    gain: 0.85,
     policy: CRITICAL,
     render: (c, out) => {
       for (let i = 0; i < 3; i++) tone(c, out, { type: 'square', f: 1050, t: i * 0.22, dur: 0.12, gain: 0.16, lp: 3000 });
@@ -1228,8 +1218,9 @@ export const SOUNDS = {
   },
   swarm_warning: {
     bus: 'sfx',
+    alert: true,
     dur: 0.9,
-    gain: 0.45,
+    gain: 0.85,
     policy: IMPORTANT,
     render: (c, out) => {
       for (let i = 0; i < 2; i++) {
@@ -1281,6 +1272,21 @@ export const SOUNDS = {
 
   // ─── 화면(지휘 단말기) ───
   // 모선 (결정 41, 공중전 0d8d988)
+  /** 기체 추락 (결정 47·48 추락 연출): 엔진 비명이 낮아지며 떨어지다 땅에 부딪혀 터진다 */
+  craft_crash: {
+    bus: 'sfx',
+    alert: true,
+    duck: 0.7,
+    dur: 3.7,
+    gain: 0.7,
+    policy: CRITICAL,
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 900, f2: 180, dur: 1.4, gain: 0.12, lp: 2500, attack: 0.05 });
+      noise(c, out, { dur: 1.4, gain: 0.25, filter: 'bandpass', f: 2400, f2: 500, q: 1.2, attack: 0.3 });
+      blast(c, out, 'large', 1, 1.3);
+    },
+  },
+
   // 조종 (결정 42, 공중전 51423f0)
   /** 회피 기동: 짧은 휙 (바람이 높게 쓸고 지나간다). 재사용 2.6초라 자주 나므로 작고 짧게 */
   air_roll: {
@@ -1374,26 +1380,27 @@ export const SOUNDS = {
     },
   },
 
+  // ─── 단말기 계열 (결정 52): 기지·지휘소·격납고의 버튼·완료·진급·구조를 한 음색(termTone)으로 묶는다 ───
+  // 음은 D 단조 5음 (D5=74 F5=77 G5=79 A5=81 C6=84 D6=86 F6=89 A6=93). 지휘소 곡(D 단조)과 어울린다.
   ui_click: {
     bus: 'ui',
-    dur: 0.05,
+    dur: 0.06,
     gain: 0.5,
     policy: UI,
     variants: 2,
     render: (c, out, v) => {
-      tone(c, out, { type: 'square', f: 1800 * vp(v), dur: 0.025, gain: 0.15, lp: 5000 });
-      noise(c, out, { dur: 0.012, gain: 0.15, filter: 'highpass', f: 3500 });
+      termTone(c, out, v === 0 ? 86 : 84, 0, 0.028, 0.32);
+      noise(c, out, { dur: 0.008, gain: 0.12, filter: 'highpass', f: 4000 });
     },
   },
   ui_tab: {
     bus: 'ui',
-    dur: 0.12,
+    dur: 0.14,
     gain: 0.5,
     policy: UI,
     render: (c, out) => {
-      tone(c, out, { f: 1200, dur: 0.03, gain: 0.18 });
-      tone(c, out, { f: 1600, t: 0.045, dur: 0.05, gain: 0.18 });
-      noise(c, out, { dur: 0.015, gain: 0.1, filter: 'highpass', f: 3000 });
+      termTone(c, out, 81, 0, 0.035, 0.3);
+      termTone(c, out, 86, 0.05, 0.06, 0.3);
     },
   },
   ui_type: {
@@ -1403,114 +1410,134 @@ export const SOUNDS = {
     policy: { maxVoices: 3, minInterval: 0.025, priority: 1 },
     variants: 4,
     render: (c, out, v) => {
-      noise(c, out, { dur: 0.012, gain: 0.25, filter: 'highpass', f: 2800 + v * 400 });
-      tone(c, out, { type: 'square', f: 2200 + v * 180, dur: 0.008, gain: 0.05, lp: 6000 });
+      noise(c, out, { dur: 0.01, gain: 0.2, filter: 'highpass', f: 2800 + v * 400 });
+      termTone(c, out, [93, 91, 89, 96][v % 4], 0, 0.01, 0.12);
     },
   },
   ui_confirm: {
     bus: 'ui',
-    dur: 0.2,
+    dur: 0.24,
     gain: 0.5,
     policy: UI,
     render: (c, out) => {
-      tone(c, out, { f: 880, dur: 0.06, gain: 0.2 });
-      tone(c, out, { f: 1320, t: 0.06, dur: 0.12, gain: 0.2 });
+      termTone(c, out, 86, 0, 0.06, 0.32);
+      termTone(c, out, 93, 0.065, 0.14, 0.32);
     },
   },
   ui_back: {
     bus: 'ui',
-    dur: 0.2,
+    dur: 0.22,
     gain: 0.5,
     policy: UI,
     render: (c, out) => {
-      tone(c, out, { f: 1320, dur: 0.06, gain: 0.18 });
-      tone(c, out, { f: 880, t: 0.06, dur: 0.1, gain: 0.18 });
+      termTone(c, out, 93, 0, 0.06, 0.28);
+      termTone(c, out, 86, 0.065, 0.11, 0.28);
     },
   },
   ui_error: {
     bus: 'ui',
-    dur: 0.35,
+    dur: 0.36,
     gain: 0.5,
     policy: UI,
     render: (c, out) => {
-      tone(c, out, { type: 'square', f: 180, dur: 0.12, gain: 0.15, lp: 1500 });
-      tone(c, out, { type: 'square', f: 170, t: 0.16, dur: 0.15, gain: 0.15, lp: 1500 });
+      // 같은 단말기 목소리를 낮게, 반음 부딪힘으로
+      termTone(c, out, 62, 0, 0.12, 0.4);
+      termTone(c, out, 61, 0.16, 0.15, 0.4);
     },
   },
-  /** 외계 비행체 탐지 경보 */
+  /** 외계 비행체 탐지 경보: 단말기 목소리로 오르내리는 경보 + 낮은 맥박 (전투음이 없는 지휘소에서도 앞에 나오게) */
   alarm_ufo: {
     bus: 'ui',
-    dur: 1.6,
-    gain: 0.55,
+    alert: true,
+    dur: 1.7,
+    gain: 0.7,
     policy: CRITICAL,
     render: (c, out) => {
       for (let i = 0; i < 4; i++) {
-        const t = i * 0.36;
-        tone(c, out, { type: 'sawtooth', f: 440, t, dur: 0.17, gain: 0.2, lp: 1800, attack: 0.01 });
-        tone(c, out, { type: 'sawtooth', f: 554, t: t + 0.18, dur: 0.17, gain: 0.2, lp: 1800, attack: 0.01 });
+        const t = i * 0.38;
+        termTone(c, out, 81, t, 0.17, 0.42);
+        termTone(c, out, 84, t + 0.19, 0.17, 0.42);
+        tone(c, out, { f: 73, f2: 55, t, dur: 0.3, gain: 0.25 });
       }
     },
   },
   /** 미션 발생 알림 */
   alarm_mission: {
     bus: 'ui',
-    dur: 0.7,
-    gain: 0.5,
+    alert: true,
+    dur: 0.8,
+    gain: 0.6,
     policy: CRITICAL,
     render: (c, out) => {
-      for (let i = 0; i < 3; i++) tone(c, out, { f: 1250, t: i * 0.12, dur: 0.08, gain: 0.2 });
-      tone(c, out, { f: 1600, t: 0.38, dur: 0.25, gain: 0.2 });
+      for (let i = 0; i < 3; i++) termTone(c, out, 86, i * 0.12, 0.07, 0.36);
+      termTone(c, out, 93, 0.38, 0.3, 0.36);
     },
   },
-  /** 월말 보고 수신 (전신 인자음 + 화음) */
+  /** 월말 보고 수신 (전신 인자음 + 단말기 화음) */
   alarm_report: {
     bus: 'ui',
-    dur: 1.2,
-    gain: 0.5,
+    alert: true,
+    dur: 1.3,
+    gain: 0.55,
     policy: CRITICAL,
     render: (c, out) => {
       for (let i = 0; i < 12; i++) noise(c, out, { t: i * 0.04 + (i % 3) * 0.006, dur: 0.015, gain: 0.2, filter: 'highpass', f: 2500 });
-      tone(c, out, { f: 784, t: 0.55, dur: 0.5, gain: 0.18 });
-      tone(c, out, { f: 1046, t: 0.65, dur: 0.5, gain: 0.16 });
+      termTone(c, out, 81, 0.55, 0.12, 0.3);
+      termChord(c, out, [74, 81, 86], 0.68, 0.55, 0.12);
     },
   },
+  /** 연구 완료: 단말기 4음 오름 + 맑은 끝 울림 */
   research_done: {
     bus: 'ui',
+    alert: true,
     dur: 1.4,
-    gain: 0.5,
+    gain: 0.6,
     policy: CRITICAL,
     render: (c, out) => {
-      bell(c, out, 659.25, 0, 1.0, 0.16);
-      bell(c, out, 880, 0.14, 1.0, 0.15);
-      bell(c, out, 1174.66, 0.28, 1.1, 0.14);
+      [74, 77, 81, 86].forEach((m, i) => termTone(c, out, m, i * 0.09, 0.1, 0.3));
+      termChord(c, out, [81, 86], 0.36, 0.9, 0.12);
+      bell(c, out, midiToHz(98), 0.36, 0.8, 0.05);
     },
   },
+  /** 건설·제작 완료: 쇠붙이 부딪힘 + 단말기 두 음 + 끝 울림 */
   build_done: {
     bus: 'ui',
-    dur: 1.2,
-    gain: 0.5,
+    alert: true,
+    dur: 1.3,
+    gain: 0.6,
     policy: CRITICAL,
     render: (c, out) => {
-      noise(c, out, { dur: 0.08, gain: 0.4, filter: 'bandpass', f: 900, q: 5 }); // 쇠붙이 부딪힘
-      tone(c, out, { f: 420, dur: 0.4, gain: 0.15 });
-      tone(c, out, { f: 1130, dur: 0.3, gain: 0.1 });
-      bell(c, out, 880, 0.32, 0.8, 0.14);
-      bell(c, out, 1174.66, 0.44, 0.8, 0.13);
+      noise(c, out, { dur: 0.08, gain: 0.4, filter: 'bandpass', f: 900, q: 5 });
+      tone(c, out, { f: 140, f2: 70, dur: 0.2, gain: 0.25 });
+      termTone(c, out, 81, 0.25, 0.09, 0.3);
+      termTone(c, out, 86, 0.35, 0.12, 0.3);
+      termChord(c, out, [74, 81, 86], 0.47, 0.75, 0.11);
     },
   },
+  /** 진급: 단말기 5음 오름 + 따뜻한 금관 화음 */
   promotion: {
     bus: 'ui',
-    dur: 1.4,
-    gain: 0.5,
+    alert: true,
+    dur: 1.8,
+    gain: 0.6,
     policy: CRITICAL,
     render: (c, out) => {
-      const lp = c.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(900, 0);
-      lp.frequency.linearRampToValueAtTime(3500, 0.5);
-      lp.connect(out);
-      [392, 493.88, 587.33].forEach((f) => tone(c, lp, { type: 'sawtooth', f, dur: 0.25, gain: 0.11, attack: 0.02 }));
-      [523.25, 659.25, 783.99].forEach((f) => tone(c, lp, { type: 'sawtooth', f, t: 0.24, dur: 1.0, gain: 0.11, attack: 0.03 }));
+      [74, 77, 81, 84, 86].forEach((m, i) => termTone(c, out, m, i * 0.08, 0.09, 0.28));
+      stab(c, out, [62, 69, 74, 77], 0.42, 1.2, 0.11, 0.55);
+      termChord(c, out, [86, 93], 0.42, 1.1, 0.1);
+    },
+  },
+  /** 구조 성공 (결정 50 대비): 단말기 계열의 밝은 장조 끝 (D 장조 3화음) */
+  rescue: {
+    bus: 'ui',
+    alert: true,
+    dur: 1.6,
+    gain: 0.6,
+    policy: CRITICAL,
+    render: (c, out) => {
+      [74, 78, 81].forEach((m, i) => termTone(c, out, m, i * 0.11, 0.12, 0.3));
+      termChord(c, out, [74, 78, 81, 86], 0.36, 1.1, 0.12);
+      bell(c, out, midiToHz(90), 0.36, 0.9, 0.05);
     },
   },
   /** 전사자 추모: 낮은 종 한 번과 단조 울림 */

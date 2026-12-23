@@ -1,0 +1,345 @@
+// 사운드 3차 (결정 52): 타격감(재질·크기·흔들기)과 믹싱(경보 덕킹·거리감)
+import { describe, expect, it } from 'vitest';
+import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
+import { BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type RunView } from '../src/audio/eventMap';
+import { MusicPlayer, TRACKS, cycleBars, gateOn, type TrackId } from '../src/audio/music';
+import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
+import { GameAudio } from '../src/audio/index';
+import { BLAST_EDGES, GUN_SHAPE, blastSize } from '../src/audio/impact';
+import { SOUNDS, type SoundDef, type SoundId } from '../src/audio/sounds';
+import { seeded } from '../src/audio/lab/scenes';
+
+class Param {
+  value = 1;
+  events: [string, number, number][] = [];
+  setValueAtTime(v: number, t: number) {
+    this.value = v;
+    this.events.push(['set', v, t]);
+    return this;
+  }
+  setTargetAtTime(v: number, t: number) {
+    this.value = v;
+    this.events.push(['target', v, t]);
+    return this;
+  }
+  linearRampToValueAtTime(v: number) {
+    this.value = v;
+    return this;
+  }
+  exponentialRampToValueAtTime(v: number) {
+    this.value = v;
+    return this;
+  }
+  cancelScheduledValues() {
+    return this;
+  }
+}
+class Node {
+  connected: unknown[] = [];
+  connect<T>(n: T): T {
+    this.connected.push(n);
+    return n;
+  }
+  disconnect() {}
+}
+class Source extends Node {
+  buffer: unknown = null;
+  loop = false;
+  playbackRate = new Param();
+  start() {}
+  stop() {}
+}
+class Ctx {
+  currentTime = 0;
+  state: AudioContextState = 'running';
+  sampleRate = 32000;
+  destination = new Node();
+  sources: Source[] = [];
+  gains: (Node & { gain: Param })[] = [];
+  filters: (Node & { frequency: Param })[] = [];
+  createGain() {
+    const g = Object.assign(new Node(), { gain: new Param() });
+    this.gains.push(g);
+    return g;
+  }
+  createBiquadFilter() {
+    const f = Object.assign(new Node(), { type: 'lowpass', frequency: new Param(), Q: new Param() });
+    this.filters.push(f);
+    return f;
+  }
+  createDynamicsCompressor() {
+    const p = () => new Param();
+    return Object.assign(new Node(), { threshold: p(), knee: p(), ratio: p(), attack: p(), release: p() });
+  }
+  createStereoPanner() {
+    return Object.assign(new Node(), { pan: new Param() });
+  }
+  createBufferSource() {
+    const s = new Source();
+    this.sources.push(s);
+    return s;
+  }
+  resume() {
+    return Promise.resolve();
+  }
+}
+
+async function engine() {
+  const ctx = new Ctx();
+  const deps: EngineDeps = {
+    createContext: () => ctx as unknown as AudioContext,
+    renderer: () => async (def) => ({ duration: def.dur }) as AudioBuffer,
+    store: null,
+    limiter: { frameBudget: 40, totalVoices: 40 },
+    music: false,
+    random: seeded(5),
+  };
+  const e = new AudioEngine(deps);
+  e.unlock();
+  await e.whenReady();
+  return { e, ctx };
+}
+
+const view = (p: Partial<RunView> = {}): RunView => ({ events: [], phase: 'playing', time: 0, player: { x: 0, y: 0 }, enemies: [], boss: null, ...p });
+const ids = (r: RunView): SoundId[] => new RunAudioDirector().update(r).sounds.map((s) => s.id);
+
+describe('타격감 (결정 52)', () => {
+  it('맞은 대상의 재질로 착탄음을 고른다: 살·장갑·기계·보호막, 정예는 장갑', () => {
+    expect(hitMaterial({ type: 'enemyHit', kind: 'chaser' })).toBe('flesh');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'brute' })).toBe('armor');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'chaser', elite: true })).toBe('armor');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'sentryDrone' })).toBe('mech');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'brute', shielded: true })).toBe('shield');
+    expect(hitMaterial({ type: 'enemyHit' })).toBe('flesh');
+    expect(ids(view({ events: [{ type: 'enemyHit', kind: 'brute', x: 0, y: 0 }] }))).toEqual(['hit_armor']);
+    expect(ids(view({ events: [{ type: 'enemyHit', x: 0, y: 0, shielded: true }] }))).toEqual(['hit_shield']);
+  });
+
+  it('처치: 일반·대형·정예·보스가 다르다', () => {
+    expect(ids(view({ events: [{ type: 'enemyKilled', kind: 'chaser', x: 0, y: 0 }] }))).toEqual(['enemy_death']);
+    expect(ids(view({ events: [{ type: 'enemyKilled', kind: 'brute', x: 0, y: 0 }] }))).toEqual(['enemy_death_big']);
+    expect(ids(view({ events: [{ type: 'enemyKilled', kind: 'chaser', elite: true, x: 0, y: 0 }] }))).toEqual(['enemy_death_elite']);
+    expect(ids(view({ events: [{ type: 'enemyKilled', kind: 'boss', x: 0, y: 0 }] }))).toEqual(['boss_death']);
+  });
+
+  it('폭발 크기: 로켓 85 소, 수류탄 90 중, 개량 로켓 110 대', () => {
+    expect(blastSize(85)).toBe('small');
+    expect(blastSize(90)).toBe('medium');
+    expect(blastSize(BLAST_EDGES.large)).toBe('large');
+    const boom = (radius: number) => ids(view({ events: [{ type: 'explosion', x: 0, y: 0, radius }] }))[0];
+    expect([boom(85), boom(90), boom(110)]).toEqual(['explosion_small', 'explosion', 'explosion_large']);
+    expect(SOUNDS.explosion_large.dur).toBeGreaterThan(SOUNDS.explosion.dur);
+    expect(SOUNDS.explosion.dur).toBeGreaterThan(SOUNDS.explosion_small.dur);
+  });
+
+  it('총기 계열: 저격 잔향이 가장 길고, 산탄 몸통이 가장 두껍고, 기관총 잔향은 소총보다 짧다', () => {
+    expect(GUN_SHAPE.sniper.tail).toBeGreaterThan(GUN_SHAPE.shotgun.tail);
+    expect(GUN_SHAPE.shotgun.body).toBeGreaterThan(GUN_SHAPE.rifle.body);
+    expect(GUN_SHAPE.mg.tail).toBeLessThan(GUN_SHAPE.rifle.tail);
+    expect(GUN_SHAPE.mg.subHz).toBeLessThan(GUN_SHAPE.rifle.subHz);
+    for (const t of ['conventional', 'laser', 'pulse']) expect(SOUNDS[`fire_rifle_${t}` as SoundId].dur).toBe(GUN_SHAPE.rifle.dur);
+  });
+
+  it('같은 소리를 되풀이하면 높낮이·세기가 조금씩 다르다 (흔들기 폭 안)', async () => {
+    const { e, ctx } = await engine();
+    for (let i = 0; i < 12; i++) {
+      ctx.currentTime = i * 0.2;
+      e.beginFrame();
+      e.play('fire_rifle_conventional', { variant: 0 });
+    }
+    const rates = ctx.sources.map((s) => s.playbackRate.value);
+    expect(new Set(rates.map((r) => r.toFixed(4))).size).toBeGreaterThan(6);
+    const j = SOUNDS.fire_rifle_conventional.jitter!;
+    for (const r of rates) expect(Math.abs(r - 1)).toBeLessThanOrEqual(j.pitch + 1e-9);
+  });
+});
+
+describe('믹싱 (결정 52)', () => {
+  it('경보는 전투 효과음과 음악을 잠깐 낮추고, 총소리는 아무것도 낮추지 않는다', async () => {
+    const { e, ctx } = await engine();
+    e.play('fire_mg_conventional');
+    e.play('hit');
+    expect(e.duckState).toEqual({ musicDb: 0, sfxDb: 0 });
+    ctx.currentTime = 1;
+    e.beginFrame();
+    e.play('boss_telegraph');
+    expect(e.duckState.sfxDb).toBe(-MIX.alertBodyDb);
+    expect(e.duckState.musicDb).toBeLessThan(0);
+    // 다 울리고 나면 풀린다
+    ctx.currentTime = 3;
+    expect(e.duckState).toEqual({ musicDb: 0, sfxDb: 0 });
+  });
+
+  it('큰 폭발은 음악만 낮춘다 (작은 폭발은 낮추지 않는다)', async () => {
+    const { e, ctx } = await engine();
+    e.play('explosion_small');
+    expect(e.duckState.musicDb).toBe(0);
+    ctx.currentTime = 2;
+    e.beginFrame();
+    e.play('explosion_large');
+    expect(e.duckState.musicDb).toBeLessThan(-2);
+    expect(e.duckState.sfxDb).toBe(0);
+  });
+
+  it('경보 소리는 전투 효과음 묶음(덕킹 대상)을 거치지 않는다', async () => {
+    const { e, ctx } = await engine();
+    e.play('fire_rifle_conventional');
+    e.play('elite_spawn');
+    const [gun, alert] = ctx.sources.map((s) => s.connected[0] as Node);
+    // 소스 → 음량 → (버스). 사격음은 sfxBody 로, 경보는 sfx 볼륨 노드로 곧장
+    expect(gun.connected[0]).not.toBe(alert.connected[0]);
+  });
+
+  it('먼 소리는 고역 차단 필터를 거치고, 가까운 소리는 거치지 않는다', async () => {
+    const { e, ctx } = await engine();
+    const before = ctx.filters.length;
+    e.play('hit', { far: 0.05 });
+    expect(ctx.filters.length).toBe(before);
+    e.play('hit_armor', { far: 0.9 });
+    expect(ctx.filters.length).toBe(before + 1);
+    expect(ctx.filters.at(-1)!.frequency.value).toBeLessThan(5000);
+  });
+
+  it('연출은 위치에 따라 좌우·거리를 붙인다', () => {
+    const s = new RunAudioDirector().update(view({ events: [{ type: 'enemyKilled', kind: 'chaser', x: 900, y: 0 }] })).sounds[0];
+    expect(s.pan).toBeGreaterThan(0.5);
+    expect(s.far).toBeGreaterThan(0.5);
+  });
+
+  it('경보 지정: 보스 예고·정예·쓰러짐·무전은 경보, 사격·착탄은 아니다', () => {
+    for (const id of ['boss_telegraph', 'elite_spawn', 'soldier_downed', 'reload_radio', 'radio_open', 'hull_warning'] as SoundId[]) expect((SOUNDS[id] as SoundDef).alert, id).toBe(true);
+    for (const id of ['fire_rifle_conventional', 'fire_mg_pulse', 'hit', 'explosion'] as SoundId[]) expect((SOUNDS[id] as SoundDef).alert, id).toBeFalsy();
+  });
+});
+
+describe('장면 음악 (결정 52)', () => {
+  const music = (p: Partial<RunView>) => new RunAudioDirector().update(view(p));
+
+  it('탈출: 접근 0.4 → 착륙 대기 0.7 → 탑승 마감 6초 전부터 1, 이륙하면 지휘소 곡으로 풀어 준다', () => {
+    expect(music({ dropship: { phase: 'inbound' } }).urgency).toBe(URGENCY.inbound);
+    expect(music({ dropship: { phase: 'landed', waitUntilTick: 1000 }, tick: 400 }).urgency).toBe(URGENCY.landed);
+    const near = 1000 - Math.floor((DEADLINE_SEC - 1) * 60);
+    expect(music({ dropship: { phase: 'landed', waitUntilTick: 1000 }, tick: near }).urgency).toBe(URGENCY.deadline);
+    const off = music({ dropship: { phase: 'departing' } });
+    expect(off.music).toBe('base');
+    expect(off.urgency).toBe(0);
+    const d = new RunAudioDirector();
+    expect(d.update(view({ events: [{ type: 'dropshipTakeoff', x: 0, y: 0 }] })).sounds.map((s) => s.id)).toContain('theme_takeoff');
+  });
+
+  it('보스 단계: 체력 66%·33% 에서 단계가 오르고, 오를 때마다 전환음, 강도가 단계별로 오른다', () => {
+    expect(bossPhaseOf({ alive: true, hp: 900, maxHp: 1000 })).toBe(1);
+    expect(bossPhaseOf({ alive: true, hp: 500, maxHp: 1000 })).toBe(2);
+    expect(bossPhaseOf({ alive: true, hp: 200, maxHp: 1000 })).toBe(3);
+    const d = new RunAudioDirector();
+    const at = (hp: number) => d.update(view({ boss: { alive: true, hp, maxHp: 1000 } }));
+    const p1 = at(950);
+    expect(p1.sounds.map((s) => s.id)).not.toContain('boss_phase');
+    const p2 = at(600);
+    expect(p2.sounds.map((s) => s.id)).toContain('boss_phase');
+    expect(at(590).sounds.map((s) => s.id)).not.toContain('boss_phase');
+    const p3 = at(300);
+    expect(p3.sounds.map((s) => s.id)).toContain('boss_phase');
+    expect(p2.intensity).toBeGreaterThan(p1.intensity);
+    expect(p3.intensity).toBeGreaterThan(p2.intensity);
+    expect([p1, p2, p3].every((o) => o.music === 'boss')).toBe(true);
+  });
+
+  it('보스 곡은 단계마다 켜지는 층 수가 늘고, 작전 곡에는 긴급도로만 켜지는 시계 층이 있다', () => {
+    const on = (lv: number) => TRACKS.boss.layers.filter((l) => gateOn(false, lv, l.min) && !l.urgent).length;
+    expect(on(BOSS_PHASE_INTENSITY[1])).toBeGreaterThan(on(BOSS_PHASE_INTENSITY[0]));
+    expect(on(BOSS_PHASE_INTENSITY[2])).toBeGreaterThan(on(BOSS_PHASE_INTENSITY[1]));
+    const urgentLayers = TRACKS.combat.layers.filter((l) => l.urgent !== undefined);
+    expect(urgentLayers.length).toBeGreaterThanOrEqual(3);
+    expect(Math.min(...urgentLayers.map((l) => l.urgent!))).toBeLessThanOrEqual(URGENCY.inbound);
+    expect(Math.max(...urgentLayers.map((l) => l.urgent!))).toBeGreaterThan(URGENCY.landed);
+  });
+
+  it('반복 길이: 작전 곡 55초 이상, 보스 40초 이상, 공중전 38초 이상', () => {
+    const sec = (id: TrackId) => (cycleBars(TRACKS[id]) * 240) / TRACKS[id].bpm;
+    expect(sec('combat')).toBeGreaterThan(55);
+    expect(sec('boss')).toBeGreaterThan(40);
+    expect(sec('air')).toBeGreaterThan(38);
+  });
+
+  it('긴급도 층은 긴급도가 문턱을 넘을 때만 연주한다 (수동 예약)', () => {
+    const osc = { n: 0 };
+    const p = new MusicPlayer(musicCtx(osc) as unknown as AudioContext, musicCtx(osc).createGain() as unknown as AudioNode, true);
+    const run = p as unknown as { c: { currentTime: number } };
+    const play = (u: number) => {
+      p.setUrgency(u);
+      const before = osc.n;
+      for (let i = 0; i < 200; i++) {
+        run.c.currentTime += 0.025;
+        p.tick();
+      }
+      return osc.n - before;
+    };
+    p.setIntensity(0);
+    p.play('combat');
+    const calm = play(0);
+    const urgent = play(1);
+    expect(urgent).toBeGreaterThan(calm);
+  });
+});
+
+describe('환경음·단말기 음색 (결정 52)', () => {
+  it('장소 이름 별칭을 받는다', () => {
+    expect(siteOf('city')).toBe('city');
+    expect(siteOf('crash_site')).toBe('crash');
+    expect(siteOf('Alien-Facility')).toBe('alien');
+    expect(siteOf('unknown')).toBeNull();
+    expect(siteOf('downtown')).toBe('city');
+    expect(siteOf('forest')).toBe('wild');
+    expect(siteOf('nest')).toBe('alien');
+    expect(siteOf(null)).toBeNull();
+    for (const s of SITES) expect(SITE_DEFS[s].beds.length + SITE_DEFS[s].hums.length).toBeGreaterThan(0);
+  });
+
+  it('화면 모드로 환경음 장소가 정해진다: 기지·지휘소·작전, 일시정지·결과·타이틀은 없음', () => {
+    const a = new GameAudio({ store: null, music: false, createContext: () => new Ctx() as unknown as AudioContext, renderer: () => async (def) => ({ duration: def.dur }) as AudioBuffer }, { synth: null, makeUtterance: null });
+    a.setMode('base');
+    expect(a.engine.ambienceSite).toBe('base');
+    a.setMode('command');
+    expect(a.engine.ambienceSite).toBe('command');
+    a.setMode('run');
+    expect(a.engine.ambienceSite).toBe('city');
+    a.onRun(view({ site: 'alien_facility' }));
+    expect(a.engine.ambienceSite).toBe('alien');
+    a.setMode('paused');
+    expect(a.engine.ambienceSite).toBeNull();
+    a.setMode('title');
+    expect(a.engine.ambienceSite).toBeNull();
+  });
+
+  it('기지·지휘소 UI 소리는 모두 단말기 음색 계열 (ui 버스)', () => {
+    for (const id of ['ui_click', 'ui_tab', 'ui_confirm', 'ui_back', 'ui_error', 'research_done', 'build_done', 'promotion', 'rescue', 'alarm_mission', 'alarm_report', 'alarm_ufo'] as SoundId[]) {
+      expect(SOUNDS[id].bus, id).toBe('ui');
+      expect(SOUNDS[id].render.toString(), id).toMatch(/termTone|termChord/);
+    }
+  });
+});
+
+/** 발진기 수만 세는 가짜 음악 컨텍스트 */
+function musicCtx(osc: { n: number }) {
+  const param = () => new Param();
+  const node = () => Object.assign(new Node(), { gain: param(), frequency: param(), detune: param(), Q: param(), type: '', start() {}, stop() {}, buffer: null, loop: false, playbackRate: param() });
+  return {
+    currentTime: 0,
+    sampleRate: 32000,
+    createGain: node,
+    createBiquadFilter: node,
+    createDelay: node,
+    createConvolver: node,
+    createWaveShaper: node,
+    createOscillator: () => {
+      osc.n++;
+      return node();
+    },
+    createBufferSource: node,
+    createBuffer: (ch: number, len: number) => {
+      const data = Array.from({ length: ch }, () => new Float32Array(len));
+      return { length: len, getChannelData: (i: number) => data[i] };
+    },
+  };
+}

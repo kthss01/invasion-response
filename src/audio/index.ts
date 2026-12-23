@@ -11,6 +11,7 @@
 //             버튼에 data-sfx="research_done" 속성을 달면 클릭 때 그 소리가 난다(data-sfx="none" 이면 무음).
 import { AudioEngine, offlineRenderer, type EngineDeps } from './engine';
 import { AirAudioDirector, type AirView } from './airMap';
+import { siteOf, type SiteId } from './ambience';
 import { RunAudioDirector, sceneMusic, type DirectorOutput, type RunView } from './eventMap';
 import { DEFAULT_LIMITER } from './limiter';
 import { audioStorage, effectiveGain } from './settings';
@@ -48,6 +49,9 @@ function isTextField(t: EventTarget | null): boolean {
   return t instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'submit'].includes(t.type);
 }
 
+/** 대원 음성 외침 길이 (대략, 초): 이동안 덕킹 */
+const VOICE_DUCK_SEC = 1.3;
+
 export class GameAudio {
   readonly engine: AudioEngine;
   readonly director = new RunAudioDirector();
@@ -60,6 +64,7 @@ export class GameAudio {
   private overrideMode: string | null = null;
   private panel: AudioSettingsPanel | null = null;
   private installed = false;
+  private site: string | null = null;
   /** 검증용: onRun 1회 처리 시간(ms). null 이면 계측하지 않는다 */
   metrics: number[] | null = null;
 
@@ -96,7 +101,8 @@ export class GameAudio {
    * 음성이 꺼졌거나 지원하지 않으면 아무것도 하지 않는다 — 그때는 장전 이벤트의 무전 잡음(reload_radio)이 대신한다.
    */
   shout(index: number, text: string): void {
-    this.voice.say(index, text);
+    // 음성이 말하는 동안 음악·전투음을 살짝 낮춰 외침이 묻히지 않게 한다 (결정 52)
+    if (this.voice.say(index, text) === 'spoken') this.engine.duckFor(VOICE_DUCK_SEC);
   }
 
   /** 입력 리스너와 설정 버튼을 단다. 여러 번 불러도 한 번만 적용된다. */
@@ -176,6 +182,7 @@ export class GameAudio {
     const m = sceneMusic(mode);
     if (m !== 'run' || /paused/i.test(mode)) this.voice.silence();
     if (m !== 'run') this.engine.setMusic(m);
+    this.updateAmbience(null);
     // 새 런 시작 시 연출 상태를 비운다 (일시정지에서 돌아온 것은 제외)
     if (m === 'run' && !/paused/i.test(prev) && !/paused/i.test(mode)) {
       this.director.reset();
@@ -187,6 +194,7 @@ export class GameAudio {
   /** 런 한 프레임: 이벤트 → 소리, 출혈 박동, 음악 곡·강도. events 를 비우기 전에 부른다. */
   onRun(run: RunView): void {
     this.apply(() => this.director.update(run));
+    if (run.site) this.updateAmbience(run.site);
   }
 
   /** 요격 공중전 한 프레임: 무장 발사음·격추·경보·카드 선택, 보스 곡 */
@@ -228,7 +236,34 @@ export class GameAudio {
     }
     if (sceneMusic(this.mode) === 'run' || this.mode === '') e.setMusic(out.music);
     e.setIntensity(out.intensity);
+    e.setUrgency(out.urgency ?? 0);
     if (this.metrics) this.metrics.push(performance.now() - t0);
+  }
+
+  /** 작전 장소 (환경음). 기지·지휘소는 화면 모드로 정한다. RunView.site 가 있으면 그쪽이 앞선다 */
+  setSite(site: string | null): void {
+    this.site = site;
+    this.updateAmbience(null);
+  }
+
+  /** 화면 모드·작전 장소 → 환경음 장소 (결정 52) */
+  private updateAmbience(runSite: string | null | undefined): void {
+    const mode = this.mode;
+    let site: SiteId | null = null;
+    if (/paused|result|air|title|defeat|sandbox/i.test(mode)) site = null;
+    else if (sceneMusic(mode) === 'run') site = siteOf(runSite ?? this.site) ?? 'city';
+    else if (/command/i.test(mode)) site = 'command';
+    else if (mode) site = 'base';
+    this.engine.setAmbience(site);
+  }
+
+  get currentSite(): string | null {
+    return this.site;
+  }
+
+  /** 측정·미리 듣기 도구 (개발용, 동적 import 로 본편 번들에 넣지 않는다) */
+  lab(): Promise<typeof import('./lab/render')> {
+    return import('./lab/render');
   }
 
   get settingsPanel(): AudioSettingsPanel | null {

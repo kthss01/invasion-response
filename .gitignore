@@ -7,3 +7,5 @@ coverage/
 .claude/
 dist-e2e/
 balance-sim-result*.md
+dist-audio/
+audio-measure*.json

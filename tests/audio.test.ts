@@ -995,7 +995,7 @@ describe('수송기 탈출 (결정 33)', () => {
     expect(called('abort').rate).toBeLessThan(1);
     expect(ids([{ type: 'dropshipInbound', x: 0, y: 0 }]).map((x) => x.id)).toEqual(['dropship_inbound']);
     expect(ids([{ type: 'dropshipLanded', x: 0, y: 0 }]).map((x) => x.id)).toEqual(['dropship_land']);
-    expect(ids([{ type: 'dropshipTakeoff', x: 0, y: 0 }]).map((x) => x.id)).toEqual(['extraction_complete']);
+    expect(ids([{ type: 'dropshipTakeoff', x: 0, y: 0 }]).map((x) => x.id)).toEqual(['extraction_complete', 'theme_takeoff']);
     const board = (carried: number) => ids([{ type: 'soldierBoarded', index: 0, x: 0, y: 0, carried }])[0];
     expect(board(-1).id).toBe('board_step');
     expect(board(-1).rate).toBeUndefined();
@@ -1236,15 +1236,14 @@ describe('배경음 2차 (작업 일지 14차)', () => {
   it('모든 곡을 90초씩 예약해도 오류가 없고, 초당 발진기 수가 적당하다', () => {
     for (const id of ids) {
       const { ctx, counts } = musicContext();
-      const p = new MusicPlayer(ctx as unknown as AudioContext, ctx.createGain() as unknown as AudioNode);
+      // 수동 예약(오프라인 렌더와 같은 방식)으로 직접 돌린다
+      const p = new MusicPlayer(ctx as unknown as AudioContext, ctx.createGain() as unknown as AudioNode, true);
       p.setIntensity(1);
       p.play(id);
-      const run = p as unknown as { schedule(): void; stopTimer(): void };
-      run.stopTimer(); // 실제 타이머 대신 직접 돌린다
       const before = counts.osc;
       for (let t = 0; t < 90; t += 0.025) {
         ctx.currentTime = t;
-        run.schedule();
+        p.tick();
       }
       const perSec = (counts.osc - before) / 90;
       expect(perSec, id).toBeGreaterThan(1);
@@ -1254,17 +1253,15 @@ describe('배경음 2차 (작업 일지 14차)', () => {
 
   it('곡 전환은 마디 경계에서, null 이면 멈춘다. 강도는 마디마다 부드럽게 따라간다', () => {
     const { ctx } = musicContext();
-    const p = new MusicPlayer(ctx as unknown as AudioContext, ctx.createGain() as unknown as AudioNode);
-    const run = p as unknown as { schedule(): void; stopTimer(): void; track: TrackId | null; timer: unknown };
+    const p = new MusicPlayer(ctx as unknown as AudioContext, ctx.createGain() as unknown as AudioNode, true);
+    const run = p as unknown as { track: TrackId | null };
     p.play('combat');
-    run.stopTimer();
-    run.timer = -1; // 실제 타이머 대신 직접 돌리되, '연주 중' 상태는 유지한다
     p.setIntensity(1);
     const tick = (sec: number) => {
       const end = ctx.currentTime + sec;
       while (ctx.currentTime < end) {
         ctx.currentTime += 0.025;
-        run.schedule();
+        p.tick();
       }
     };
     tick(0.5);

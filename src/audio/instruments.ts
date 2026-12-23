@@ -215,6 +215,25 @@ export function blip(c: Ctx, out: AudioNode, m: number, t: number, gain: number)
 }
 
 /** 낮은 심장 박동 같은 맥박 (기지의 '낮은 펄스') */
+/**
+ * 시계 똑딱 (탈출 카운트다운, 결정 52): 나무토막 같은 짧은 공명 + 딸깍. semis 로 높낮이를 올린다
+ * (같은 박자 위에서 마감이 가까울수록 높고 촘촘해진다).
+ */
+export function clockTick(c: Ctx, out: AudioNode, t: number, gain: number, semis = 0): void {
+  const f = 1250 * Math.pow(2, semis / 12);
+  tone(c, out, { type: 'triangle', f, f2: f * 0.94, t, dur: 0.05, gain, attack: 0.001 });
+  tone(c, out, { type: 'sine', f: f * 2.4, t, dur: 0.025, gain: gain * 0.35, attack: 0.001 });
+  noise(c, out, { t, dur: 0.012, gain: gain * 0.6, filter: 'bandpass', f: f * 1.6, q: 3 });
+}
+
+/** 상승음 (긴장 고조): 열리는 잡음 + 위로 미끄러지는 톱니. len 초 동안 커지다 끝에서 끊긴다 */
+export function riser(c: Ctx, out: AudioNode, m: number, t: number, len: number, gain: number): void {
+  const f = midiToHz(m);
+  noise(c, out, { t, dur: len, gain: gain * 0.7, filter: 'bandpass', f: 400, f2: 5000, q: 1.2, attack: len * 0.92 });
+  tone(c, out, { type: 'sawtooth', f, f2: f * 2, t, dur: len, gain: gain * 0.5, lp: 3000, attack: len * 0.9 });
+  tone(c, out, { type: 'sawtooth', f: f * 1.5, f2: f * 3, t, dur: len, gain: gain * 0.3, lp: 3000, attack: len * 0.9, detune: 8 });
+}
+
 export function pulse(c: Ctx, out: AudioNode, t: number, gain: number): void {
   tone(c, out, { f: 58, f2: 44, t, dur: 0.32, gain, attack: 0.02 });
 }
@@ -251,4 +270,23 @@ export function reverb(c: Ctx, out: AudioNode, seconds = 2.6, wet = 0.3): AudioN
   g.gain.value = wet;
   conv.connect(g).connect(out);
   return conv;
+}
+
+/**
+ * 단말기 음색 (결정 52): 기지·지휘소·격납고의 버튼·완료·진급·구조 소리를 한 계열로 묶는 목소리.
+ * 부드러운 사각파 + 한 옥타브 위 삼각파 + 짧게 사라지는 맑은 배음(유리 같은 끝). 음은 D 단조 5음(D F G A C) 안에서 고른다.
+ */
+export function termTone(c: Ctx, out: AudioNode, m: number, t: number, dur: number, gain: number): void {
+  const f = midiToHz(m);
+  tone(c, out, { type: 'square', f, t, dur, gain: gain * 0.45, lp: 3800, attack: 0.002 });
+  tone(c, out, { type: 'triangle', f: f * 2, t, dur: dur * 0.8, gain: gain * 0.35, attack: 0.002 });
+  tone(c, out, { type: 'sine', f: f * 3, t, dur: Math.min(dur, 0.05), gain: gain * 0.25, attack: 0.001 });
+}
+
+/** 단말기 계열의 화음 끝 울림 (완료·진급·구조): 음들을 겹쳐 길게 */
+export function termChord(c: Ctx, out: AudioNode, notes: readonly number[], t: number, dur: number, gain: number): void {
+  for (const m of notes) {
+    tone(c, out, { type: 'triangle', f: midiToHz(m), t, dur, gain: gain * 0.5, attack: 0.01 });
+    tone(c, out, { type: 'sine', f: midiToHz(m) * 2, t, dur: dur * 0.6, gain: gain * 0.2, attack: 0.01 });
+  }
 }

@@ -5,7 +5,7 @@
 // 곡 구조: 곡 = 구간(A·B·C …) 목록, 구간 = 마디별 화음 이름 + 금관 선율. 구간을 차례로 돌아 반복 길이가 40~75초다.
 // 층(layer): 악기 하나 + 16칸 패턴 + 강도 문턱(min). 문턱을 넘은 층만 들리고, 켜고 끌 때 음량을 천천히 올리고 내린다.
 // 강도는 마디마다 부드럽게 따라가고(평활), 문턱 근처에서 깜박이지 않게 끌 때는 조금 더 내려가야 끈다(히스테리시스).
-import { arpNote, bigDrum, blip, brass, drone, hat, kick, metal, midiToHz, ostinato, pad, pulse, reverb, snare, stab, subBass, timpani } from './instruments';
+import { arpNote, bigDrum, blip, brass, clockTick, drone, hat, kick, metal, midiToHz, ostinato, pad, pulse, reverb, riser, snare, stab, subBass, timpani } from './instruments';
 
 export { midiToHz };
 
@@ -26,7 +26,9 @@ export type Inst =
   | 'timpani'
   | 'pulse'
   | 'blip'
-  | 'arp';
+  | 'arp'
+  | 'tick'
+  | 'riser';
 
 export interface LayerDef {
   inst: Inst;
@@ -53,6 +55,13 @@ export interface LayerDef {
   chance?: number;
   /** pad: 필터가 가장 열렸을 때 주파수 */
   cutoff?: number;
+  /**
+   * 긴급도 문턱 (결정 52): 긴급도(탈출 접근·탑승 마감)가 이 값 이상일 때만 연주한다.
+   * 강도(min)와 따로 본다. 없으면 긴급도와 무관하다.
+   */
+  urgent?: number;
+  /** 긴급도가 이 값 이상이면 쉰다 (마감 직전에 선율을 비워 시계 소리를 앞세운다) */
+  calm?: number;
 }
 
 /** 금관 선율 음: [구간 안 마디, 칸(0~15), MIDI, 길이(칸)] */
@@ -211,26 +220,55 @@ export const TRACKS: Record<TrackId, TrackDef> = {
         ],
       },
       { name: 'C', chords: ['Ab', 'Fm', 'Db', 'G'] },
+      // D (결정 52): 반복이 덜 느껴지도록 늘린 변주 구간. 버금딸림(Fm)에서 출발해 다른 선율로 돌아온다
+      {
+        name: 'D',
+        chords: ['Fm', 'Fm', 'Db', 'Db', 'Bbm', 'Bbm', 'Gsus4', 'G'],
+        melody: [
+          [0, 0, 65, 4],
+          [0, 4, 68, 4],
+          [0, 8, 72, 8],
+          [1, 0, 70, 12],
+          [1, 12, 68, 4],
+          [2, 0, 68, 8],
+          [2, 8, 65, 8],
+          [3, 0, 65, 16],
+          [4, 0, 70, 6],
+          [4, 6, 73, 2],
+          [4, 8, 77, 8],
+          [5, 0, 75, 12],
+          [5, 12, 73, 4],
+          [6, 0, 72, 8],
+          [6, 8, 74, 8],
+          [7, 0, 71, 16],
+        ],
+      },
     ],
     layers: [
       { inst: 'pad', min: 0, gain: 0.03, cutoff: 1000, send: 0.5 },
-      { inst: 'ostinato', min: 0, gain: 0.08, octave: -12, pattern: { A: '0.002.003.002.1.', B: '0.0.2.0.3.0.2.1.', C: '0-..0-..0-..2-..' }, bright: 0.8 },
-      { inst: 'bass', min: 0, gain: 0.13, octave: 0, pattern: { A: '0-------0---0---', B: '0-------0-0-0---', C: '0---------------' } },
-      { inst: 'drum', min: 0, gain: 0.32, pattern: { A: 'X.......x.x.....', B: 'X.....x.X.......', C: 'X...............' }, fill: 'X.......x.x.xXXX', send: 0.25 },
-      { inst: 'snare', min: 0.3, gain: 0.08, pattern: { A: '....X..g....X.g.', B: 'g.g.X.ggr.g.X.gg', C: '........r.r.rrrr' }, fill: '....X..g..r.rrrr', send: 0.2 },
+      { inst: 'ostinato', min: 0, gain: 0.08, octave: -12, pattern: { A: '0.002.003.002.1.', B: '0.0.2.0.3.0.2.1.', C: '0-..0-..0-..2-..', D: '0.0.2.0.3.0.4.2.' }, bright: 0.8 },
+      { inst: 'bass', min: 0, gain: 0.13, octave: 0, pattern: { A: '0-------0---0---', B: '0-------0-0-0---', C: '0---------------', D: '0-------0---2---' } },
+      { inst: 'drum', min: 0, gain: 0.32, pattern: { A: 'X.......x.x.....', B: 'X.....x.X.......', C: 'X...............', D: 'X.......X.....x.' }, fill: 'X.......x.x.xXXX', send: 0.25 },
+      { inst: 'snare', min: 0.3, gain: 0.08, pattern: { A: '....X..g....X.g.', B: 'g.g.X.ggr.g.X.gg', C: '........r.r.rrrr', D: '....X...g...X...' }, fill: '....X..g..r.rrrr', send: 0.2 },
       { inst: 'kick', min: 0.3, gain: 0.22, pattern: { '*': 'x.....x.x.......' } },
-      { inst: 'hat', min: 0.45, gain: 0.025, pattern: { A: 'x.x.x.x.x.x.x.x.', B: 'xxx.xxx.xxx.xxxo', C: 'x...x...x...x...' } },
-      { inst: 'stab', min: 0.55, gain: 0.07, octave: 0, bright: 0.75, pattern: { A: 'X...........x...', B: 'X.....x...x.....', C: 'X...............' }, send: 0.35 },
-      { inst: 'brass', min: 0.72, gain: 0.08, bright: 0.65, send: 0.45 },
+      { inst: 'hat', min: 0.45, gain: 0.025, pattern: { A: 'x.x.x.x.x.x.x.x.', B: 'xxx.xxx.xxx.xxxo', C: 'x...x...x...x...', D: 'x.xxx.x.x.xxx.x.' } },
+      { inst: 'stab', min: 0.55, gain: 0.07, octave: 0, bright: 0.75, pattern: { A: 'X...........x...', B: 'X.....x...x.....', C: 'X...............', D: 'X.......X.......' }, send: 0.35 },
+      { inst: 'brass', min: 0.72, gain: 0.08, bright: 0.65, send: 0.45, calm: 0.95 },
       { inst: 'drum', min: 0.8, gain: 0.18, pattern: { '*': '..x...x...x...xx' }, send: 0.2 },
       { inst: 'metal', min: 0.88, gain: 0.05, pattern: { '*': 'x...............' }, send: 0.6 },
+      // 탈출 긴급 층 (결정 52): 접근(0.4)부터 시계 8분, 착륙 대기(0.7)부터 16분과 구절 끝 상승음, 마감 임박(1)에 높은 시계 강세
+      { inst: 'tick', min: 0, urgent: 0.35, gain: 0.05, pattern: { '*': 'x.x.x.x.x.x.x.x.' }, send: 0.15 },
+      { inst: 'tick', min: 0, urgent: 0.65, gain: 0.03, octave: -5, pattern: { '*': '.x.x.x.x.x.x.x.x' }, send: 0.15 },
+      { inst: 'riser', min: 0, urgent: 0.65, gain: 0.06, pattern: { '*': '................' }, fill: 'x...............', send: 0.5 },
+      { inst: 'tick', min: 0, urgent: 0.95, gain: 0.06, octave: 7, pattern: { '*': 'X...X...X...X...' }, send: 0.2 },
     ],
   },
 
   // 보스 (E프리지안, 128bpm, 16마디 ≈ 30초): 쉬지 않는 북·작은북, 낮은 금관이 반음(E-F)으로 부딪히고 높은 금관 선율이 울린다.
   boss: {
     bpm: 128,
-    adaptive: false,
+    // 결정 52: 보스 체력 단계(1·2·3)를 강도 0.5·0.75·1 로 받아 층을 더한다
+    adaptive: true,
     sections: [
       { name: 'A', chords: ['Em', 'F', 'Em', 'F', 'Em', 'G', 'F', 'Bb'] },
       {
@@ -256,19 +294,23 @@ export const TRACKS: Record<TrackId, TrackDef> = {
           [7, 0, 75, 16],
         ],
       },
+      // C (결정 52): 북을 걷어 내는 쉼 구간. 마지막 마디의 상승음으로 다시 몰아친다
+      { name: 'C', chords: ['Em', 'Em', 'F', 'F', 'Em', 'Em', 'F', 'B7b9'] },
     ],
     layers: [
       { inst: 'pad', min: 0, gain: 0.03, cutoff: 1300, send: 0.4 },
-      { inst: 'bass', min: 0, gain: 0.15, pattern: { '*': '0.0.0.0.0.0.0.0.' } },
+      { inst: 'bass', min: 0, gain: 0.15, pattern: { '*': '0.0.0.0.0.0.0.0.', C: '0-------0-------' } },
       { inst: 'ostinato', min: 0, gain: 0.07, octave: -12, pattern: { '*': '0.0.1.0.0.0.2.0.' }, bright: 1 },
-      { inst: 'drum', min: 0, gain: 0.34, pattern: { '*': 'X..x..x.X..x..x.' }, fill: 'X..x..x.X.xxXXXX', send: 0.25 },
-      { inst: 'snare', min: 0, gain: 0.09, pattern: { '*': '....X......gX..g' }, fill: '....X...r.r.rrrr', send: 0.2 },
-      { inst: 'kick', min: 0, gain: 0.24, pattern: { '*': 'x...x...x...x...' } },
-      { inst: 'hat', min: 0, gain: 0.02, pattern: { '*': 'x.xxx.xxx.xxx.xo' } },
-      { inst: 'stab', min: 0, gain: 0.08, octave: -12, bright: 0.6, pattern: { A: 'X.....x...x.x...', B: 'X...............' }, send: 0.3 },
-      { inst: 'brass', min: 0, gain: 0.08, bright: 0.85, send: 0.4 },
-      { inst: 'metal', min: 0, gain: 0.05, pattern: { '*': 'x.......x.......' }, send: 0.6 },
-      { inst: 'timpani', min: 0, gain: 0.12, pattern: { '*': '................' }, fill: '........R.......', send: 0.4 },
+      { inst: 'drum', min: 0, gain: 0.34, pattern: { '*': 'X..x..x.X..x..x.', C: 'X...............' }, fill: 'X..x..x.X.xxXXXX', send: 0.25 },
+      { inst: 'snare', min: 0.45, gain: 0.09, pattern: { '*': '....X......gX..g', C: '................' }, fill: '....X...r.r.rrrr', send: 0.2 },
+      { inst: 'kick', min: 0, gain: 0.24, pattern: { '*': 'x...x...x...x...', C: 'x.......x.......' } },
+      { inst: 'hat', min: 0.45, gain: 0.02, pattern: { '*': 'x.xxx.xxx.xxx.xo', C: '................' } },
+      { inst: 'stab', min: 0, gain: 0.08, octave: -12, bright: 0.6, pattern: { A: 'X.....x...x.x...', B: 'X...............', C: 'X...............' }, send: 0.3 },
+      { inst: 'brass', min: 0.7, gain: 0.08, bright: 0.85, send: 0.4 },
+      { inst: 'metal', min: 0.7, gain: 0.05, pattern: { '*': 'x.......x.......', C: 'x...............' }, send: 0.6 },
+      { inst: 'timpani', min: 0.45, gain: 0.12, pattern: { '*': '................' }, fill: '........R.......', send: 0.4 },
+      { inst: 'drum', min: 0.92, gain: 0.2, pattern: { '*': '..x...x...x...xx', C: '................' }, send: 0.2 },
+      { inst: 'riser', min: 0, gain: 0.06, pattern: { '*': '................' }, fill: 'x...............', sections: ['C'], send: 0.5 },
     ],
   },
 
@@ -279,6 +321,8 @@ export const TRACKS: Record<TrackId, TrackDef> = {
     sections: [
       { name: 'A', chords: ['Am', 'F', 'C', 'G', 'Am', 'F', 'C', 'Esus4'] },
       { name: 'B', chords: ['Am', 'F', 'Dm', 'E', 'Am', 'F', 'Dm', 'E7b9'] },
+      // C (결정 52): 반복을 늘리는 변주 구간
+      { name: 'C', chords: ['Dm', 'Am', 'Bb', 'F', 'Dm', 'Am', 'Bb', 'Esus4'] },
     ],
     layers: [
       { inst: 'pad', min: 0, gain: 0.035, cutoff: 1400, send: 0.4 },
@@ -357,10 +401,16 @@ export class MusicPlayer {
   private padUntil = -1;
   /** 결정적인 의사 난수 (blip) */
   private seed = 0x2f6e2b1;
+  private urgency = 0;
+
+  /** 예약이 돌고 있는가 (타이머 또는 수동 tick) */
+  private running = false;
 
   constructor(
-    private readonly c: AudioContext,
+    private readonly c: BaseAudioContext,
     out: AudioNode,
+    /** true 면 타이머 없이 tick() 으로만 예약한다 (오프라인 렌더) */
+    private readonly manual = false,
   ) {
     // 출력: 곡 페이더 → 고역을 조금 다듬는 필터 → 음악 버스
     const tame = c.createBiquadFilter();
@@ -386,11 +436,20 @@ export class MusicPlayer {
     this.target = Math.min(1, Math.max(0, v));
   }
 
+  /** 긴급도 0~1 (탈출 접근 0.4 · 착륙 대기 0.7 · 마감 임박 1). 다음 마디부터 반영한다 */
+  setUrgency(v: number): void {
+    this.urgency = Math.min(1, Math.max(0, v));
+  }
+
+  get currentUrgency(): number {
+    return this.urgency;
+  }
+
   /** 곡 지정. 연주 중이면 다음 마디 경계에서 바꾸고, null 이면 서서히 멈춘다. */
   play(id: TrackId | null): void {
     if (this.current === id) return;
     const now = this.c.currentTime;
-    if (this.track === null || this.timer === null) {
+    if (this.track === null || !this.running) {
       this.pending = undefined;
       this.begin(id, now);
       return;
@@ -443,13 +502,20 @@ export class MusicPlayer {
   }
 
   private startTimer(): void {
-    if (this.timer !== null || this.paused) return;
-    this.timer = setInterval(() => this.schedule(), INTERVAL_MS);
+    if (this.running || this.paused) return;
+    this.running = true;
+    if (!this.manual) this.timer = setInterval(() => this.schedule(), INTERVAL_MS);
   }
 
   private stopTimer(): void {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
+    this.running = false;
+  }
+
+  /** 수동 예약 (오프라인 렌더): 지금 시각 + 미리 보기 구간까지 예약한다 */
+  tick(): void {
+    if (this.running) this.schedule();
   }
 
   dispose(): void {
@@ -518,7 +584,9 @@ export class MusicPlayer {
     const ramp = stepDur * 4; // 한 박에 걸쳐 오르내림
     def.layers.forEach((layer, i) => {
       const b = this.bus(id, i, layer);
-      const on = !def.adaptive || gateOn(b.on, this.level, layer.min);
+      const urgentOk = layer.urgent === undefined || this.urgency >= layer.urgent;
+      const calmOk = layer.calm === undefined || this.urgency < layer.calm;
+      const on = (!def.adaptive || gateOn(b.on, this.level, layer.min)) && urgentOk && calmOk;
       if (on !== b.on || (on && b.gate.gain.value === 0)) {
         b.gate.gain.setTargetAtTime(on ? 1 : 0, t, on ? ramp * 0.5 : ramp);
       }
@@ -601,6 +669,12 @@ export class MusicPlayer {
           break;
         case 'pulse':
           pulse(c, out, t, g * acc);
+          break;
+        case 'tick':
+          clockTick(c, out, t, g * acc, oct);
+          break;
+        case 'riser':
+          riser(c, out, chord.root + 24 + oct, t, stepDur * (16 - s), g * acc);
           break;
         case 'timpani':
           if (ch === 'R') timpani(c, out, chord.root + oct, t, g, stepDur * (16 - s));

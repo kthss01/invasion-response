@@ -36,7 +36,7 @@ const AIR_WEAPON: Record<string, SoundId> = {
 };
 
 const AIR_SIMPLE: Record<string, SoundId> = {
-  escortHit: 'hit',
+  escortHit: 'hit_mech',
   craftHit: 'craft_hit',
   hullWarning: 'hull_warning',
   levelUp: 'level_up',
@@ -44,7 +44,7 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   swarmIncoming: 'swarm_warning',
   bossSpawned: 'boss_spawn',
   bossTelegraph: 'boss_telegraph',
-  bossHit: 'hit',
+  bossHit: 'hit_armor',
   bossShieldBlocked: 'shield_block',
   bossShieldDown: 'shield_break',
   bossPhase: 'elite_summon',
@@ -58,7 +58,7 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   moduleUsed: 'module_use',
   chaff: 'chaff',
   repair: 'squad_heal',
-  craftLost: 'explosion',
+  craftLost: 'craft_crash',
 };
 
 export const AIR_HANDLED_EVENTS: readonly string[] = [
