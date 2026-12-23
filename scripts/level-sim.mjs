@@ -9,6 +9,7 @@
 //   --build-only DIR / --bundle DIR   지금 코드를 묶어 보관 / 보관한 묶음으로 측정 (같은 시드 전후 비교)
 //   --json FILE   원자료를 한 판마다 한 줄씩 덧붙인다. 이미 있는 (칸, 시드)는 건너뛰므로 멈췄다가 이어서 잴 수 있다
 //   --limit 55    이 시간(초)이 지나면 새 판을 시작하지 않는다. --json 과 함께 쓰면 같은 명령으로 이어서 잰다
+//   --difficulty 3   미션 난이도 덮어쓰기 (스토리 챕터 5~7 은 3, content/missions.ts)
 //   --rank 5   분대 계급 덮어쓰기 (0~7). 단계의 장비·위협도는 그대로 둔다
 //   --lines assault=0,sniper=none   병과의 2~6계급 능력을 한 갈래(0·1)나 없음으로 고정
 //   --pick assault2=0,heavy3=1      병과·계급 하나의 갈래만 고정하고 나머지는 그대로 (--mix-abilities 와 같이 쓴다)
@@ -49,6 +50,7 @@ const cells = !args.cells || args.cells === 'all' ? 'ABCDEFG'.split('').flatMap(
 const extra = {
   ...(args.classes ? { classes: args.classes.split(',') } : {}),
   ...(args.threat ? { threat: Number(args.threat) } : {}),
+  ...(args.difficulty ? { difficulty: Number(args.difficulty) } : {}),
   ...(args.tier ? { tier: args.tier } : {}),
   ...(args.armor ? { armor: args.armor } : {}),
   ...(args.pick ? { picks: Object.fromEntries(args.pick.split(',').map((x) => x.split('=')).map(([c, v]) => [c, Number(v)])) } : {}),

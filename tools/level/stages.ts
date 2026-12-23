@@ -98,6 +98,8 @@ function member(st: Stage, base: DeployedSoldier, classId: ClassId, i: number, s
 export interface LaunchOptions {
   classes?: ClassId[];
   threat?: number;
+  /** 미션 난이도 덮어쓰기. 스토리 작전은 content/missions.ts 의 난이도가 정해져 있다 (챕터 5~7 은 3) */
+  difficulty?: 1 | 2 | 3;
   tier?: WeaponTier;
   armor?: string;
   /** 분대 계급 덮어쓰기 (실제 캠페인의 진급 속도에 맞춰 볼 때) */
@@ -119,7 +121,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
   const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
-  l.mission.difficulty = st.difficulty;
+  l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (general) delete l.mission.chapterId;
   l.mission.story = !general && st.id === 'A' && chapter.number <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
   if (st.mods) l.campaignMods = { bleedOutBonusSec: 10, salvage: true, reloadMul: 0.8, magazineMul: 1.25, commandBonusMul: 1.5, foundry: FOUNDRY_PROJECTS.map((p) => p.id) };

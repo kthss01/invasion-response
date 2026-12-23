@@ -176,4 +176,13 @@ describe('능력 비교 측정 (tools/level)', () => {
       expect(hi.classes.length).toBeGreaterThanOrEqual(lo.classes.length);
     }
   });
+
+  it('미션 난이도를 덮어쓰면 분대와 위협도는 그대로다 (--difficulty)', () => {
+    const base = stageLaunch(findStage('q'), 5, 3);
+    const hard = stageLaunch(findStage('q'), 5, 3, { difficulty: 3 });
+    expect(base.mission.difficulty).toBe(findStage('q').difficulty);
+    expect(hard.mission.difficulty).toBe(3);
+    expect(hard.squad).toEqual(base.squad);
+    expect(hard.threat).toBe(base.threat);
+  });
 });
