@@ -56,7 +56,7 @@ export const LOOKS = {
   heavy_glider: look(heavyGlider, 16, 50, 4, 1.6, { stages: 3 }),
   mimic: look(mimic, 12, 38, 4, 1.8),
   grappler: look(grappler, 12, 40, 4, 1.2, { stages: 2 }),
-  infector: look(infector, 13, 44, 4, 2.4),
+  infector: look(infector, 10, 44, 4, 2.4),
   host: look(host, 14, 40, 4, 0.8, { stages: 2 }),
   repair_drone: look(repairDrone, 9, 30, 4, 3.0, { stages: 2 }),
   unfolder: look(unfolder, 24, 58, 4, 0.6, { stages: 3 }),

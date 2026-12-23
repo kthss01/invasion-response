@@ -106,6 +106,7 @@ describe('외계인 그림 굽기', () => {
     expect(LOOKS.boss.radius).toBe(BALANCE.boss.radius);
     expect(LOOKS.spitter.radius).toBe(BALANCE.ranged.spitter.radius);
     expect(LOOKS.warden.radius).toBe(BALANCE.commander.radius);
+    expect(LOOKS.infector.radius).toBe(BALANCE.enemies.runner.radius); // 번식 모체가 runner 로 낳는다
     expect(LOOKS.linker.radius).toBe(BALANCE.linker.radius);
     expect(LOOKS.outpost_spire.radius).toBe(BALANCE.structure.radius);
     for (const k of ['brood_mother', 'walker', 'nest_controller', 'overseer', 'origin'] as const) expect(LOOKS[k].radius).toBe(BALANCE.chapterBosses[k].radius);
@@ -175,6 +176,7 @@ describe('외형·자세 고르기', () => {
     expect(col('overseer', { wardLeft: 1 })).toBe(1);
     expect(col('overseer', { timerA: BALANCE.chapterBosses.overseer.wardInterval - 0.2 })).toBe(1); // 막이 켜지기 전 예고
     expect(col('overseer', {})).toBeLessThan(0);
+    expect(col('overseer', { charge: 'ward', chargeLeft: 0.3 })).toBe(1);
     expect(chapterBossColumn(enemy(), 'chaser', BALANCE)).toBe(-1);
     // 근원체 겉모습은 HP 가 아니라 행동 단계를 따른다
     expect(chooseVariant(enemy({ kind: 'boss', role: 'origin', hp: 10, ai: ai({ phase: 2 }) }), 'mixed').key).toBe('origin#2');
