@@ -31,8 +31,8 @@ import {
   type ShortcutId,
 } from './model';
 import { WorldMap, contactLonLat, radarSources, regionLonLat, type FlightView, type Leader } from './map';
-import type { DetectLine, LockView, LonLat, Ping } from './globeFx';
-import { HANGAR_SEC, LaunchStage, type StageCraft } from './launchStage';
+import { RADAR_TURN_SEC, type DetectLine, type LockView, type LonLat, type Ping } from './globeFx';
+import { HANGAR_SEC, LaunchStage, type HangarArtKit, type StageCraft } from './launchStage';
 import { isSoundId } from '../../audio/sounds';
 import { resolveLoadout } from '../../content/aircraft';
 import type { AirLaunch } from '../../squad/contract';
@@ -99,11 +99,18 @@ const ALERT_SOUND: Partial<Record<CommandAlertType, string>> = {
   excavationDone: 'build_done',
 };
 
-/** 새 소리가 아직 없으면 대체 소리로 (결정 88: sound 세션에 요청한 이름) */
-function cue(id: string, fallback?: string): void {
-  if (isSoundId(id)) audio.cue(id);
-  else if (fallback) audio.cue(fallback);
+/** 새 소리가 아직 없으면 대체 소리로 (결정 88: sound 세션에 요청한 이름). key 를 주면 건너뛸 때 stopCue 로 끊는다 */
+function cue(id: string, fallback?: string, key?: string): void {
+  if (isSoundId(id)) audio.cue(id, key);
+  else if (fallback) audio.cue(fallback, key);
 }
+
+/** 출격 연출 소리 key (건너뛰면 끊는다) */
+const SORTIE_SOUND_KEYS = ['sortie-scramble', 'sortie-approach'] as const;
+/** intercept_engage 가 '고정'되는 순간(소리 시작 기준, 초) */
+const ENGAGE_LOCK_AT = 0.22;
+/** contact_blip 뒤 alarm_ufo 를 부르는 간격(초) */
+const BLIP_TO_ALARM_MS = 500;
 
 /** 요격 출격 연출 시간(초) [잠정]: 격납고 발진 → 지구본 접근 → 조준 고정 → 섬광. 합 약 6초 */
 const SORTIE = { hangar: HANGAR_SEC, approach: 2.4, lock: 1.1, flash: 0.35 };
@@ -205,8 +212,12 @@ export class CommandScreen {
   // ---- 스캔·발견·출격 연출 (결정 88) ----
   private pings: (Ping & { t0: number })[] = [];
   private detect: (DetectLine & { t0: number }) | null = null;
-  private lock: (LockView & { t0: number }) | null = null;
+  private lock: (LockView & { t0: number; cued?: boolean }) | null = null;
   private sortie: Sortie | null = null;
+  /** 신호 포착음 뒤에 경보를 늦게 울린다 */
+  private alarmAfterBlip = false;
+  /** 스캔 레이더가 한 바퀴 돈 횟수 (scan_sweep 소리) */
+  private sweepTurns = -1;
   /** 지구본 위 이름표 (신호 포착·조준 고정). 표지보다 위에 보이도록 DOM 으로 붙인다 */
   private readonly callout = makeCallout();
   /** 마지막 출격: 공중전에서 돌아오면 귀환을 보여 준다 */
@@ -467,6 +478,11 @@ export class CommandScreen {
       if (k >= 1) this.tween = null;
     }
     this.stepSortie();
+    if (this.vm?.running && !reducedMotion()) {
+      const turns = Math.floor(this.animT / RADAR_TURN_SEC);
+      if (this.sweepTurns >= 0 && turns !== this.sweepTurns) cue('scan_sweep');
+      this.sweepTurns = turns;
+    } else this.sweepTurns = -1;
     this.pings = this.pings.filter((p) => this.animT - p.t0 < 9);
     if (this.flight) {
       const fl = this.flight;
@@ -519,24 +535,28 @@ export class CommandScreen {
     const to = contactLonLat(vm, c, this.animT) ?? from;
     this.lastSortie = { at: to, from, count };
     if (reducedMotion() || !this.visible) return;
-    // 기체 그림은 공중전 모듈에서 빌려 온다 (곧 공중전으로 넘어가므로 어차피 불러온다)
-    let art: import('../air/airSprites').AirArt | null = null;
+    // 격납고 그림은 격납고 화면(결정 89)과 같은 것을 처음 출격할 때 불러온다
+    let kit: HangarArtKit | null = null;
     try {
-      const mod = await import('../air/airSprites');
-      art = new mod.AirArt();
+      const [art, view] = await Promise.all([import('../hangar/hangarArt'), import('../hangar/craftView')]);
+      kit = { art, view };
     } catch {
-      art = null;
+      kit = null;
     }
     if (!this.visible || this.sortie) return;
     const label = `접촉 · ${c.ufoName} · 교전 개시`;
     return new Promise((resolve) => {
-      const stage = new LaunchStage(crafts.length ? crafts : [{ look: { hullType: 'interceptor', weapon: 'air-cannon', heading: 0 }, name: '요격기', pilot: null }], art);
+      const stage = new LaunchStage(crafts.length ? crafts : [{ look: { hullType: 'interceptor', weapon: 'air-cannon' }, name: '요격기', pilot: null }], kit);
       const geo = this.root.querySelector('.geo-map');
       geo?.append(stage.root);
+      // 문 닫힌·열린 격납고와 기체를 미리 굽는다 (한 번, 연출 시작 전)
+      stage.prepare(this.map.canvas.width || 960);
+      // 굽는 데 걸린 시간을 다음 프레임의 dt 로 넘기지 않는다
+      this.lastTs = 0;
       geo?.classList.add('sortie-on');
       this.sortie = { t0: this.animT, phase: 'hangar', from, to, count, label, stage, flash: null, done: resolve };
       this.lastInputT = this.animT;
-      cue('scramble', 'boost_ignite');
+      cue('scramble', 'boost_ignite', SORTIE_SOUND_KEYS[0]);
       // 발진하는 동안 지구본은 본부를 비춘다
       this.lookAt({ ...from, zoom: 1.4 }, 0);
       this.syncMoving();
@@ -557,7 +577,7 @@ export class CommandScreen {
       this.lookAt(fitView([s.from, s.to], 1.6), 0);
       const dur = SORTIE.approach;
       this.flight = { view: { kind: 'interceptor', from: s.from, to: s.to, progress: 0, count: s.count }, t0: this.animT + 0.25, dur: dur - 0.25, done: () => undefined };
-      cue('intercept_approach');
+      cue('intercept_approach', undefined, SORTIE_SOUND_KEYS[1]);
       return;
     }
     if (s.phase === 'approach') {
@@ -571,9 +591,14 @@ export class CommandScreen {
     if (s.phase === 'lock') {
       const k = (t - SORTIE.hangar - SORTIE.approach) / (SORTIE.lock * 0.7);
       if (this.lock) {
-        const was = this.lock.k;
+          // 소리의 '고정'(0.22초)이 꺾쇠가 다 좁혀지는 순간과 맞도록 그만큼 먼저 부른다
+        const lockAt = SORTIE.lock * 0.7;
+        const since = this.animT - this.lock.t0;
+        if (!this.lock.cued && since >= lockAt - ENGAGE_LOCK_AT) {
+          this.lock.cued = true;
+          cue('intercept_engage', 'missile_lock');
+        }
         this.lock.k = Math.min(1, k);
-        if (was < 1 && this.lock.k >= 1) cue('intercept_engage', 'missile_lock');
       }
       if (t < SORTIE.hangar + SORTIE.approach + SORTIE.lock) return;
       s.phase = 'flash';
@@ -591,6 +616,8 @@ export class CommandScreen {
     const s = this.sortie;
     if (!s) return;
     this.sortie = null;
+    // 건너뛰면 발진·접근 소리를 끊는다
+    for (const key of SORTIE_SOUND_KEYS) audio.stopCue(key);
     this.root.querySelector('.geo-map')?.classList.remove('sortie-on');
     s.stage?.root.remove();
     s.flash?.remove();
@@ -614,7 +641,9 @@ export class CommandScreen {
     const [label, rgb] = text[outcome];
     this.pings.push({ ...s.at, age: 0, rgb, label, t0: this.animT });
     this.lookAt(fitView([s.at, s.from], 1.5), 0);
-    cue(outcome === 'shotDown' ? 'air_kill' : outcome === 'lost' ? 'craft_crash' : 'radio_close');
+    if (outcome === 'shotDown') cue('air_kill');
+    else if (outcome === 'lost') cue('signal_lost', 'radio_close');
+    else cue('radio_close');
     if (outcome !== 'lost' && !reducedMotion()) {
       this.flight = {
         view: { kind: 'interceptor', from: s.at, to: s.from, progress: 0, count: s.count },
@@ -780,7 +809,10 @@ export class CommandScreen {
     this.shownAlertId = alert?.id ?? null;
     if (isNewAlert) {
       const sound = ALERT_SOUND[alert.type];
-      if (sound) audio.cue(sound);
+      const late = this.alarmAfterBlip;
+      this.alarmAfterBlip = false;
+      if (sound && late) setTimeout(() => this.visible && audio.cue(sound), BLIP_TO_ALARM_MS);
+      else if (sound) audio.cue(sound);
       else audio.ui('confirm');
       (this.root.querySelector('.ev-opt.primary:not(:disabled)') as HTMLElement | null)?.focus({ preventScroll: true });
     }
@@ -877,6 +909,7 @@ export class CommandScreen {
       const src = radarSources(this.vm).sort((a, b) => angularDistance(a, at) - angularDistance(b, at))[0];
       if (src && angularDistance(src, at) < 60) this.detect = { from: src, to: at, k: 0, t0: this.animT };
       cue('contact_blip', 'missile_lock');
+      this.alarmAfterBlip = true;
       return LEAD_SEC.ufo;
     }
     const title = alert.title.length > 18 ? `${alert.title.slice(0, 17)}…` : alert.title;
@@ -954,11 +987,10 @@ export class CommandScreen {
 /** 출격 편대 → 발진 장면의 기체들 (편대장 먼저) */
 function stageCrafts(launch: AirLaunch): StageCraft[] {
   const entries = [{ interceptor: launch.interceptor, pilot: launch.pilot ?? null }, ...(launch.wing ?? []).map((w) => ({ interceptor: w.interceptor, pilot: w.pilot ?? null }))];
-  const many = entries.length > 1;
   return entries.slice(0, 3).map((e, i) => {
     const lo = resolveLoadout(e.interceptor);
     return {
-      look: { hullType: e.interceptor.hullType, weapon: lo.weaponPart, missile: lo.missilePart ?? undefined, slot: i as 0 | 1 | 2, lead: many && i === 0, heading: -Math.PI / 2 },
+      look: { hullType: e.interceptor.hullType, weapon: lo.weaponPart, missile: lo.missilePart, modules: e.interceptor.moduleParts, slot: i as 0 | 1 | 2 },
       name: e.interceptor.name,
       pilot: e.pilot ? e.pilot.callsign : null,
     };

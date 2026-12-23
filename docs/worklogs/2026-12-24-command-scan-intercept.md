@@ -31,10 +31,12 @@
 
 ### 요격기 출격 (약 6초, 아무 키나 클릭으로 건너뜀)
 
-1. **격납고 발진 1.9초**: 지도 위에 출격구를 위에서 내려다본 장면을 덮는다.
-   - 출격구 문이 좌우로 열리고, 경광등이 돌고, 엔진이 점화되면 유도등이 문 쪽으로 달려가며 편대가 활주해 빠져나간다.
-   - 기체 그림은 공중전과 같은 `AirArt`(`src/presentation/air/airSprites.ts`)를 쓰고, 외형과 도색 자리는 출격 편대(`AirLaunch`)에서 가져온다.
-   - 왼쪽 아래에 편대장, 2번기, 3번기의 기체 이름과 파일럿 호출부호를 적는다.
+1. **격납고 발진 1.9초**: 지도 위에 격납고 안 장면을 덮는다. 격납고 메뉴(결정 89)와 같은 곳으로 보이도록 air-combat 의 격납고 그림을 그대로 쓴다.
+   - `src/presentation/hangar/hangarArt.ts` 의 `renderHangarBackground`, `bayCenters`, `src/presentation/hangar/craftView.ts` 의 `renderCraftPicture`, `renderCraftShadow` 를 쓴다.
+   - 출격 기체 수만큼 칸을 두고, 문이 열린 그림과 닫힌 그림 두 장을 출격할 때 한 번 굽는다(브라우저에서 기체 3대 기준 약 120ms).
+   - 칸마다 발진문이 위로 말려 올라가면 밤하늘이 보이고, 경광등이 깜박인다. 0.8초에 엔진이 점화되면(scramble 소리의 굉음에 맞춤) 기체가 문 안으로 달려가며 작아진다. 편대장은 가운데 칸에서 나간다.
+   - 기체는 뒤에서 본 모습(heading 270)으로 굽고, 외형(무장, 미사일, 모듈, 도색 자리)은 출격 편대(`AirLaunch`)에서 가져온다.
+   - 왼쪽 위에 편대장, 2번기, 3번기의 기체 이름과 파일럿 호출부호를 적는다.
 2. **지구본 접근 2.4초**: 본부에서 비행체까지 대권 궤적을 따라 편대(기체 수대로 V자)가 날아간다. 이 동안 지도 표지는 흐려진다.
 3. **조준 고정 1.1초**: 지구본이 비행체로 2.2배 확대되고, 네 꺾쇠가 좁혀져 깜박인다. "접촉 · ○○ · 교전 개시" 이름표가 붙는다.
 4. **섬광 0.35초** 뒤 공중전이 시작된다.
@@ -62,7 +64,7 @@
 
 - 새로 만든 파일:
   - `src/presentation/command/globeFx.ts`: 레이더, 신호 고리, 탐지선, 비행체 점, 조준 꺾쇠를 그리는 함수와 비행체 도는 자리 계산.
-  - `src/presentation/command/launchStage.ts`: 격납고 발진 장면.
+  - `src/presentation/command/launchStage.ts`: 격납고 발진 장면(air-combat 격납고 그림 사용).
   - `scripts/shots-intercept.mjs`: 실제 캠페인 흐름 캡처.
 - 고친 파일:
   - `map.ts`: 그리기 선택지 `scan`, `pings`, `detect`, `lock`, 편대 `count`, `radarSources`, `contactLonLat`.
@@ -74,16 +76,19 @@
   - `src/app/campaignFlow.ts` 1줄.
   - `src/app/commandAdapter.ts` 2줄.
 
-## 소리 (sound 세션에 요청)
+## 소리 (sound 세션, d422dab)
 
-새 이름 `scan_sweep`, `contact_blip`, `scramble`, `intercept_approach`, `intercept_engage`를 요청했다. 지금은 없는 이름이면 대체 소리를 쓴다.
-
-| 새 이름 | 지금 쓰는 대체 소리 |
+| 소리 | 언제 |
 | --- | --- |
-| `contact_blip` | `missile_lock` |
-| `scramble` | `boost_ignite` |
-| `intercept_engage` | `missile_lock` |
-| `scan_sweep`, `intercept_approach` | 없음(무음) |
+| `scan_sweep` | 스캔 중 레이더 빔이 한 바퀴(2.4초) 돌 때마다 |
+| `contact_blip` | 비행체 신호 포착. 0.5초 뒤 `alarm_ufo` |
+| `scramble` | 발진 장면 시작. 0.8초 굉음에 기체 점화를 맞춤 |
+| `intercept_approach` | 지구본 접근 시작 |
+| `intercept_engage` | 꺾쇠가 다 좁혀지기 0.22초 전(소리의 '고정' 순간과 맞춤) |
+
+- `scramble`·`intercept_approach` 는 key 를 줘서 건너뛰거나 화면을 닫으면 `audio.stopCue` 로 끊는다.
+- 이름이 없으면 대체 소리를 쓴다(빌드가 섞일 때 대비).
+- 요격기를 잃은 귀환에는 작은 손실음 `signal_lost` 를 요청했고, 없으면 `radio_close` 를 쓴다. `craft_crash` 는 공중전용이라 지구본 장면에는 너무 커서 쓰지 않는다.
 
 ## 검사
 
@@ -97,7 +102,7 @@
 - e2e-campaign에 더한 검사: 공중전 뒤 "격추 확인" 이름표가 뜨고 카드는 2.6초 늦게 뜬다.
 - 실제 화면은 `scripts/shots-intercept.mjs`(시드 7, 1366×768)로 새 캠페인부터 공중전과 귀환까지 확인했다.
   - 날짜 4에 첫 "외계 비행체 탐지"(남아시아 소형 정찰선)가 떴다.
-  - 출격 클릭부터 공중전 화면까지 5.9초 걸렸다.
+  - 출격 클릭부터 공중전 화면까지 5.8초 걸렸다.
   - 페이지 오류는 없었다.
 
 ## 캡처 (`img/2026-12-24-command-scan-intercept/`)
@@ -117,7 +122,20 @@
 
 ## 확인하지 못한 것과 남은 일
 
-- 격납고 장면의 색, 바닥, 문 모양은 air-combat의 새 격납고 메뉴(결정 89)가 아직 없어서 임시로 그렸다. 그쪽 화면이 나오면 맞춘다.
-- 새 소리 5개는 sound 세션 답을 기다린다.
+- 소리는 귀로 들어 보지 못했다(sound 세션도 아직).
+- `signal_lost` 는 sound 세션 답을 기다린다.
 - 사람이 직접 본 느낌은 확인하지 못했다. 늦게 뜨는 카드와 6초 연출이 답답하지 않은지 보지 않았다.
-- 지구본 그리기 시간은 아래에 따로 잰다.
+
+## 프레임 시간 (1366×768, 목업, 헤드리스 Chrome, drawMap 200번)
+
+| 상태 | 가운데값 | 95% | 최대 |
+| --- | --- | --- | --- |
+| 스캔 꺼짐 | 1.9~2.1ms | 2.4~2.8ms | 5.2~6.6ms |
+| 스캔 켜짐(레이더 3곳) | 2.0~2.1ms | 2.4~2.6ms | 3.3~4.3ms |
+
+레이더 빔이 그리기 시간을 거의 늘리지 않는다. 출격할 때 격납고 그림을 한 번 굽는 시간은 약 120ms 다(그동안 한 프레임이 멈춘다).
+
+## 전체 검사
+
+- `npm run check`: 단위 테스트에서 다른 세션의 `tests/gel.test.ts`, `tests/cover.test.ts` 가 e2e 와 함께 돌 때 시간 초과(5초)로 한 번씩 실패했다. 따로 돌리면 모두 통과한다. lint 와 build 는 통과했다.
+- e2e-command, e2e-campaign, e2e-map-click 은 모두 통과했다.
