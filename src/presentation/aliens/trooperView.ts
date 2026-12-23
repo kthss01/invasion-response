@@ -1,4 +1,4 @@
-// 강습체 덧그림 (03 3.6.4): 손을 떠나 착탄 원까지 포물선으로 나는 투척탄, 포효하는 동안의 붉은 소리 결.
+// 강습체 덧그림 (03 3.6.4): 손을 떠나 착탄 원까지 포물선으로 나는 투척탄, 포효 시작에 몸 둘레로 퍼지는 붉은 원 둘과 이어지는 소리 결.
 // 투척은 grenadeThrown 이벤트, 포효는 Enemy.assault.roarLeft 를 읽기만 한다.
 import { PIXEL } from '../../content/visuals';
 import type { RunState } from '../../simulation/state';
@@ -7,10 +7,19 @@ import { visualSettings } from '../visualSettings';
 const P = PIXEL.wuPerPx;
 /** 던진 손의 높이와 가장 높이 뜨는 정도 (월드 단위) */
 const LOB = { hand: 30, rise: 70 };
+/** 포효 시작의 원 (03 3.5 B3): 0.6초 동안 둘이 잇따라 퍼진다. from·to = 판정 반지름 배수 */
+const ROAR = { time: 0.6, lag: 0.3, from: 1.2, to: 3.4 };
 const snap = (v: number): number => Math.round(v / P) * P;
 
 /** 투척탄의 높이. k = 0 손, 1 땅 */
 export const lobHeight = (k: number): number => LOB.hand * (1 - k) + LOB.rise * 4 * k * (1 - k);
+
+/** 포효를 시작한 뒤 지난 시간에 보이는 원의 진행도(0~1) 목록 */
+export function roarRings(since: number): number[] {
+  if (since < 0 || since >= ROAR.time) return [];
+  const k = since / ROAR.time;
+  return [k / (1 - ROAR.lag), (k - ROAR.lag) / (1 - ROAR.lag)].filter((v) => v >= 0 && v < 1);
+}
 
 export class TrooperView {
   private lobs: { x: number; y: number; tx: number; ty: number; t0: number }[] = [];
@@ -28,7 +37,15 @@ export class TrooperView {
     for (const e of state.enemies) {
       const left = e.assault?.roarLeft ?? 0;
       if (left <= 0 || !e.alive) continue;
-      // 머리에서 양옆으로 퍼지는 끊긴 호. 끝나기 직전에는 옅어진다
+      const rings = roarRings(state.balance.trooper.roarTime - left);
+      for (const k of rings) {
+        const r = e.radius * (ROAR.from + (ROAR.to - ROAR.from) * k);
+        ctx.fillStyle = `rgba(255, 58, 74, ${1 - k * 0.7})`;
+        const n = Math.round((Math.PI * 2 * r) / (P * 2));
+        for (let i = 0; i < n; i++) ctx.fillRect(snap(e.x + Math.cos((i / n) * Math.PI * 2) * r), snap(e.y + Math.sin((i / n) * Math.PI * 2) * r), P * 2, P * 2);
+      }
+      if (rings.length > 0) continue;
+      // 원이 걷힌 뒤에는 머리에서 양옆으로 퍼지는 끊긴 호. 끝나기 직전에는 옅어진다
       const v = visualSettings().reduceMotion ? 0.5 : (time * 1.6 + e.id * 0.31) % 1;
       ctx.fillStyle = `rgba(255, 72, 88, ${0.85 * (1 - v) * Math.min(1, left * 2)})`;
       const r = e.radius * (1.3 + v * 1.1);

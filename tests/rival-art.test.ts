@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { RIVAL, RIVAL_STATS } from '../src/content/rival';
 import type { LookId } from '../src/presentation/aliens/bake';
 import { EXTRA_POSES, LOOKS } from '../src/presentation/aliens/catalog';
-import { hackersOf, rivalAngle, rivalColumn, rivalStage } from '../src/presentation/rivals/choose';
+import { hackersOf, healTarget, rivalAngle, rivalColumn, rivalStage } from '../src/presentation/rivals/choose';
 import { bakeStill, STILLS, type StillId } from '../src/presentation/rivals/stills';
 import { TELEGRAPH } from '../src/simulation/rival/fire';
 import type { Enemy, RunState } from '../src/simulation/state';
@@ -43,6 +43,14 @@ describe('응답회 외형', () => {
     expect(rivalStage(man('medic', { healId: 3, fleeing: true }))).toBe(2);
     expect(rivalStage(man('agent'), true)).toBe(2);
     expect(rivalStage(man('chief', { channel: true }))).toBe(1);
+  });
+
+  it('침투를 맡은 응급수의 남은 치료 값은 치지 않는다', () => {
+    const medic = man('medic', { healId: 3 });
+    const cells = (hackerId: number): RunState => ({ rival: { cells: [{ hackerId }] } }) as unknown as RunState;
+    expect(healTarget(cells(-1), medic)).toBe(3);
+    expect(healTarget(cells(medic.id), medic)).toBe(-1);
+    expect(rivalStage(medic, false, false)).toBe(0);
   });
 
   it('조준 예고 → 발사 → 피격 자세가 차례로 다르다', () => {

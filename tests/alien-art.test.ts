@@ -5,7 +5,7 @@ import { BALANCE } from '../src/content/balance';
 import { bakeCell, variant, type AlienVariant, type LookId } from '../src/presentation/aliens/bake';
 import type { Pose } from '../src/presentation/aliens/body';
 import { EXTRA_POSES, LOOKS } from '../src/presentation/aliens/catalog';
-import { lobHeight } from '../src/presentation/aliens/trooperView';
+import { lobHeight, roarRings } from '../src/presentation/aliens/trooperView';
 import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift } from '../src/presentation/aliens/choose';
 import { poseAt } from '../src/presentation/aliens/sheets';
 import type { Enemy } from '../src/simulation/state';
@@ -192,6 +192,7 @@ describe('외형·자세 고르기', () => {
     expect([c(0.29, 0), c(0.1, 0)].map((e) => chooseColumn(e, 'trooper', 0, 300, true, 1))).toEqual([f + 1, f + 2]);
     expect(lobHeight(0)).toBeGreaterThan(20);
     expect(lobHeight(1)).toBe(0);
+    expect([0, 0.3, 0.55, 0.6, 2].map((t) => roarRings(t).length)).toEqual([1, 2, 1, 0, 0]); // 포효 원 둘이 0.6초 안에 걷힌다
     const thrown: number[][] = [];
     const host = { fx: { handle: () => {} }, aliens: { troopers: { noteThrow: (...a: number[]) => thrown.push(a) } } };
     Renderer.prototype.handleEvents.call(host as unknown as Renderer, [{ type: 'grenadeThrown', id: 1, x: 1, y: 2, tx: 3, ty: 4 }]);

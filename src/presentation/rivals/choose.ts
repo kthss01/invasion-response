@@ -18,8 +18,17 @@ export function hackersOf(state: RunState): Hackers {
   return out ?? NONE;
 }
 
-/** 겉모습 단계 (people.ts 의 병과별 단계 번호) */
-export function rivalStage(e: Enemy, hacking = false): number {
+/** 치료받는 동료의 적 id, 없으면 -1. 침투를 맡은 응급수는 치료를 멈춘 채 예전 값이 남을 수 있어 치지 않는다 */
+export function healTarget(state: RunState, e: Enemy): number {
+  const id = e.rival?.healId ?? -1;
+  return id >= 0 && !state.rival?.cells.some((c) => c.hackerId === e.id) ? id : -1;
+}
+
+/** 신호기가 우리 손에 잠시 멈췄는가. 멈춘 동안에는 무리가 오지 않으므로 신호기는 꺼지고 바닥 고리도 없다 */
+export const signalJammed = (state: RunState): boolean => (state.rival?.hackLeft ?? 0) > 0;
+
+/** 겉모습 단계 (people.ts 의 병과별 단계 번호). healing = 실제로 치료 중 */
+export function rivalStage(e: Enemy, hacking = false, healing = e.rival!.healId >= 0): number {
   const a = e.rival!;
   switch (a.branch) {
     case 'agent':
@@ -27,9 +36,9 @@ export function rivalStage(e: Enemy, hacking = false): number {
     case 'shield':
       return a.shieldHp <= 0 ? 2 : a.shieldHp < RIVAL.shield.hp / 2 ? 1 : 0;
     case 'medic':
-      return a.fleeing ? 2 : a.healId >= 0 ? 1 : 0;
+      return a.fleeing ? 2 : healing ? 1 : 0;
     case 'chief':
-      return a.channel ? 1 : 0;
+      return a.channel ? 1 : 0; // 신호가 멈춰도 접시를 세운 동안은 단단하다(channelDamageMul). 자세는 그대로 둔다
     default:
       return a.fleeing ? 1 : 0;
   }

@@ -5,6 +5,7 @@ import { RIVAL } from '../content/rival';
 import { PIXEL } from '../content/visuals';
 import { TELEGRAPH } from '../simulation/rival/fire';
 import type { Enemy, EnemyShot, RunState } from '../simulation/state';
+import { healTarget, signalJammed } from './rivals/choose';
 import { drawStill } from './rivals/stills';
 
 const P = PIXEL.wuPerPx;
@@ -57,12 +58,13 @@ export function drawRivalGround(ctx: CanvasRenderingContext2D, state: RunState, 
   if (!run) return;
   for (const b of run.beacons) {
     if (!inView(b.x, b.y, 80)) continue;
-    const calling = b.on && run.hackLeft <= 0;
+    const calling = b.on && !signalJammed(state);
     if (calling) signalRings(ctx, b.x, b.y + 14, time);
     // 부술 수 있는 신호기는 켜져 있는 동안 적으로 그려진다
     if (b.enemyId < 0) drawStill(ctx, 'beacon', b.x, b.y + 14, calling ? 0 : 1, time, calling ? 0.35 : 0);
     else if (!b.on) drawStill(ctx, 'beacon', b.x, b.y + 14, 2);
   }
+  if (signalJammed(state)) return;
   for (const e of state.enemies) if (e.alive && e.rival?.channel && inView(e.x, e.y, 120)) signalRings(ctx, e.x, e.y + 12, time * 1.4, 110);
 }
 
@@ -89,7 +91,8 @@ export function drawRivals(ctx: CanvasRenderingContext2D, state: RunState, time:
     if (e.role === 'rival_beacon' && e.hp < e.maxHp) bar(ctx, e.x, e.y - 48, e.hp / e.maxHp, IVORY, 40);
     const a = e.rival;
     if (!a) continue;
-    const m = a.healId >= 0 ? state.enemies.find((q) => q.id === a.healId && q.alive) : undefined;
+    const healId = healTarget(state, e);
+    const m = healId >= 0 ? state.enemies.find((q) => q.id === healId && q.alive) : undefined;
     if (m) healLine(ctx, e, m, time);
     if (a.shieldHp > 0) {
       // 방패가 막는 각도만큼의 호. 닳으면 짧은 토막이 된다

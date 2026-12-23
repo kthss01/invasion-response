@@ -6,7 +6,7 @@ import { isGrabbing } from '../../simulation/infestation';
 import type { Enemy, RunState } from '../../simulation/state';
 import { visualSettings } from '../visualSettings';
 import { drawVanish, VANISH } from '../rivals/vanish';
-import { hackersOf, rivalAngle, rivalColumn, rivalStage } from '../rivals/choose';
+import { hackersOf, healTarget, rivalAngle, rivalColumn, rivalStage, signalJammed } from '../rivals/choose';
 import { DIRS, type AlienVariant } from './bake';
 import { LOOKS } from './catalog';
 import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift, mindAim, rivalVariant } from './choose';
@@ -130,13 +130,15 @@ export class AlienView {
     list.sort((a, b) => Number(a.glide !== undefined && isAirborne(a)) - Number(b.glide !== undefined && isAirborne(b)) || a.y - b.y || a.id - b.id);
     const breathe = !visualSettings().reduceMotion;
     const hackers = hackersOf(state);
+    const jammed = signalJammed(state);
     for (const e of list) {
       const goal = hackers.get(e.id);
       const beacon = e.role === 'rival_beacon';
+      const healId = e.rival ? healTarget(state, e) : -1;
       const v = e.rival
-        ? rivalVariant(e, rivalStage(e, goal !== undefined))
+        ? rivalVariant(e, rivalStage(e, goal !== undefined, healId >= 0))
         : beacon
-          ? rivalVariant(e, (state.rival?.hackLeft ?? 0) > 0 ? 1 : 0)
+          ? rivalVariant(e, jammed ? 1 : 0)
           : chooseVariant(e, family, state.balance.infestation.host.warnTime, breathe);
       // 가장 가까운 활동 중 대원 (이동 규칙과 같은 대상, 표시용)
       let tx = state.player.x;
@@ -175,7 +177,7 @@ export class AlienView {
         if (!isGrabbing(e) && Math.abs(mx) + Math.abs(my) > 0.4) angle = Math.atan2(my, mx);
         else if (m.row >= 0) angle = (m.row / DIRS) * Math.PI * 2;
       }
-      if (e.rival) angle = rivalAngle(e, tx, ty, e.x - m.x, e.y - m.y, e.rival.healId >= 0 ? this.memory.get(e.rival.healId) : undefined, goal) ?? (m.row >= 0 ? (m.row / DIRS) * Math.PI * 2 : angle);
+      if (e.rival) angle = rivalAngle(e, tx, ty, e.x - m.x, e.y - m.y, healId >= 0 ? this.memory.get(healId) : undefined, goal) ?? (m.row >= 0 ? (m.row / DIRS) * Math.PI * 2 : angle);
       if (advanced && m.seen > 0) m.moving = Math.abs(e.x - m.x) + Math.abs(e.y - m.y) > 0.05;
       if (v.look === 'brute' && v.trim.stage && !m.v.trim.stage && m.v.look === 'brute' && m.seen === this.frame - 1) this.breakArmor(m, e, time);
       m.v = v;
