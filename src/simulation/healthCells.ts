@@ -111,8 +111,7 @@ function cellInvuln(state: RunState, s: Soldier): number {
 }
 
 /** 맞은 대원 둘레의 적을 밀어낸다 (보스·고정 개체·공중 강하체는 그대로) */
-function pushAway(state: RunState, s: Soldier, mul = 1): void {
-  const p = state.balance.hpCells.push;
+function pushAway(state: RunState, s: Soldier, mul = 1, p: { radius: number; dist: number } = state.balance.hpCells.push): void {
   for (const e of state.enemies) {
     if (!e.alive || e.suppressed || e.fixed || e.kind === 'boss' || isAirborne(e)) continue;
     const rr = p.radius + e.radius;
@@ -162,8 +161,17 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   const lost = before - s.hp;
   k.mend = 0;
   if (lost > 0) state.events.push({ type: 'cellLost', index: s.index, x: s.x, y: s.y, cost: lost, left: s.hp, heavy });
-  pushAway(state, s);
-  return { hit: held ? 'held' : s.hp <= 0 ? 'down' : 'hurt', lost };
+  if (s.hp > 0) {
+    pushAway(state, s);
+    return { hit: held ? 'held' : 'hurt', lost };
+  }
+  pushAway(state, s, 1, c.downPush);
+  for (const o of state.squad) {
+    if (o === s || o.state !== 'active' || o.invuln >= c.downPush.squadInvuln) continue;
+    o.invuln = c.downPush.squadInvuln;
+    o.cells!.invulnFull = 99; // 맞은 것이 아니므로 피격 번쩍임이 나지 않게 한다
+  }
+  return { hit: 'down', lost };
 }
 
 /** 몸으로 부딪치는 공격이 큰 공격인가: 예고 뒤의 보스 돌진 */
