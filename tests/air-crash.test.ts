@@ -89,6 +89,16 @@ describe('추락 연출', () => {
     expect(skipAirCrash(fresh)).toBe(false);
   });
 
+  it('추락이 시작되면 조준 고정이 풀리고 미사일을 더 쏘지 않는다', () => {
+    const { s, events } = shotDown();
+    const c = s.craft[0];
+    c.missileCooldown = 0;
+    c.seek = { targets: [{ escort: null, boss: true, part: -1 }], left: 0.1, total: 0.6 };
+    run(s, events, 1);
+    expect(c.seek).toBeNull();
+    expect(events.some((e) => e.type === 'missileFired' || e.type === 'missileLocked')).toBe(false);
+  });
+
   it('결정적: 같은 시드·같은 입력이면 추락 중 상태가 같다', () => {
     const a = shotDown(9);
     const b = shotDown(9);
