@@ -37,20 +37,21 @@ export const STAGES: readonly Stage[] = [
 ];
 
 /**
- * 자원 측정 도구의 210일 캠페인에서 옮긴 날짜별 단계 (docs/worklogs/2026-12-23-resource-economy.md 9절, 시드 10개 평균을 반올림).
- * 대문자 = 기본(아무도 다치지 않는 상한), 소문자 = 부상(성공마다 1명 부상, 8작전마다 전사하는 하한). 방어구·소형 장비는 A~G 에서 옮긴 가정이다
+ * 자원 측정 도구의 210일 캠페인에서 옮긴 날짜별 단계 (docs/worklogs/2026-12-23-resource-economy.md 9절, 시드 10개 평균을 반올림. 2026-12-24 다시 잰 값은 레벨 디자인 일지 3.15).
+ * 대문자 = 기본(아무도 다치지 않는 상한), 소문자 = 부상(성공마다 1명 부상, 8작전마다 전사하는 하한). 방어구·소형 장비는 A~G 에서 옮긴 가정이다.
+ * 위협도·난이도는 그 시기의 일반 작전(납치·협약 임무) 값이다. 난이도 1 로 고정된 구조·잔해 수집은 이보다 쉽다
  */
 export const CAMPAIGN_STAGES: readonly Stage[] = [
-  { id: 'P', label: '60일 상한', classes: MIX6, rank: 5, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 2, difficulty: 1 },
-  { id: 'Q', label: '90일 상한', classes: MIX6, rank: 6, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 3.9, difficulty: 2 },
-  { id: 'R', label: '120일 상한', classes: MIX6, rank: 7, tier: 'laser', armor: 'armor_alloy', items: ['medkit'], threat: 5.7, difficulty: 2 },
-  { id: 'S', label: '150일 상한', classes: MIX6, rank: 7, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], threat: 6.3, difficulty: 2 },
-  { id: 'T', label: '210일 상한', classes: MIX6, rank: 7, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], mods: true, threat: 8.6, difficulty: 3 },
-  { id: 'p', label: '60일 하한', classes: MIX5, rank: 3, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 2, difficulty: 1 },
-  { id: 'q', label: '90일 하한', classes: MIX6, rank: 4, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 3.9, difficulty: 2 },
-  { id: 'r', label: '120일 하한', classes: MIX6, rank: 5, tier: 'laser', armor: 'armor_alloy', items: ['medkit'], threat: 5.7, difficulty: 2 },
-  { id: 's', label: '150일 하한', classes: MIX6, rank: 5, tier: 'laser', armor: 'armor_alloy', items: ['medkit', 'grenade'], threat: 6.3, difficulty: 2 },
-  { id: 't', label: '210일 하한', classes: MIX6, rank: 5, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], mods: true, threat: 8.6, difficulty: 3 },
+  { id: 'P', label: '60일 상한', classes: MIX6, rank: 5, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 4, difficulty: 2 },
+  { id: 'Q', label: '90일 상한', classes: MIX6, rank: 6, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 5, difficulty: 2 },
+  { id: 'R', label: '120일 상한', classes: MIX6, rank: 7, tier: 'laser', armor: 'armor_alloy', items: ['medkit'], threat: 7, difficulty: 3 },
+  { id: 'S', label: '150일 상한', classes: MIX6, rank: 7, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], threat: 7.5, difficulty: 3 },
+  { id: 'T', label: '210일 상한', classes: MIX6, rank: 7, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], mods: true, threat: 8.5, difficulty: 3 },
+  { id: 'p', label: '60일 하한', classes: MIX5, rank: 3, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 4, difficulty: 2 },
+  { id: 'q', label: '90일 하한', classes: MIX6, rank: 4, tier: 'laser', armor: 'armor_reinforced', items: ['medkit'], threat: 5, difficulty: 2 },
+  { id: 'r', label: '120일 하한', classes: MIX6, rank: 5, tier: 'laser', armor: 'armor_alloy', items: ['medkit'], threat: 7, difficulty: 3 },
+  { id: 's', label: '150일 하한', classes: MIX6, rank: 5, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], threat: 7.5, difficulty: 3 },
+  { id: 't', label: '210일 하한', classes: MIX6, rank: 5, tier: 'pulse', armor: 'armor_alloy', items: ['medkit', 'grenade'], mods: true, threat: 8.5, difficulty: 3 },
 ];
 
 export function findStage(id: string): Stage {
