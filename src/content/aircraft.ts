@@ -470,7 +470,7 @@ export const AIR_WING = {
   /** 편대장이 격추돼 조종이 넘어갈 때 새 편대장의 무적(초) */
   successionInvuln: 1.2,
   /** 기체 1대가 늘 때마다: 모선 HP, 발진 수 */
-  bossHpPer: 0.15,
+  bossHpPer: 0.1,
   launchPer: 0.35,
   /** 대형: 명령별 옆 간격·뒤 간격 */
   formation: { focus: [130, -20], escort: [100, 55], guard: [58, 34] } as Record<WingOrder, [number, number]>,
