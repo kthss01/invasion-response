@@ -48,6 +48,9 @@ import { sandboxPilot, soldierAbilities, soldierStats } from '../../sandbox/laun
 import { SANDBOX_PRESETS } from '../../sandbox/presets';
 import type { AirSummary, GroundSummary } from '../../sandbox/stats';
 import { button, el, numberInput, range, section, select, toggle } from './dom';
+import { savedSituations, scenarioCards, scenarioDetail, type ScenarioViewHost } from './scenarioView';
+import { loadSituations, saveSituations, withSituation, type SavedSituation } from '../../sandbox/storage';
+import { compareRows } from '../../sandbox/stats';
 import { soundLabOpen, soundLabPanel, soundLabTab } from '../../audio/lab/soundLab';
 
 export interface SandboxActions {
@@ -59,7 +62,19 @@ export interface SandboxActions {
   back(): void;
   /** 결과 화면의 "같은 설정으로 다시" */
   retry(): void;
+  /** 상황 장면 그림 (data URL). 그릴 수 없으면 null */
+  thumbnail(config: SandboxConfig): Promise<string | null>;
 }
+
+/** 장면 그림 대기열 키: 실험실 + 그 실험실 설정 (같은 설정이면 같은 그림) */
+function thumbKey(c: SandboxConfig): string {
+  const text = c.lab + JSON.stringify(c.lab === 'ground' ? c.ground : c.air);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return `${c.lab}-${h.toString(16)}`;
+}
+
+const THUMB_CACHE_MAX = 80;
 
 export type SandboxSummary = GroundSummary | AirSummary;
 
@@ -103,6 +118,15 @@ export class SandboxScreen {
   private readonly root: HTMLDivElement;
   private config: SandboxConfig | null = null;
   private result: SandboxSummary | null = null;
+  /** 이전 판 결과와 이름 (같은 종류) */
+  private prev: { summary: SandboxSummary; label: string } | null = null;
+  private resultLabel = '';
+  /** 장면 그림 (키 → data URL) */
+  private readonly thumbs = new Map<string, string>();
+  private readonly thumbFailed = new Set<string>();
+  private thumbQueue: { key: string; config: SandboxConfig }[] = [];
+  private pumping = false;
+  private saves: SavedSituation[] = loadSituations();
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -130,11 +154,67 @@ export class SandboxScreen {
     this.open();
   }
 
-  /** 결과 요약 화면 */
-  showResult(config: SandboxConfig, summary: SandboxSummary): void {
+  /** 결과 요약 화면 (prev: 같은 종류의 이전 판) */
+  showResult(config: SandboxConfig, summary: SandboxSummary, prev: { summary: SandboxSummary; label: string } | null = null, label = ''): void {
     this.config = config;
     this.result = summary;
+    this.prev = prev;
+    this.resultLabel = label;
     this.open();
+  }
+
+  // ─── 장면 그림 대기열 (결정 75) ───
+
+  /** 그림 칸. 준비된 그림이 있으면 바로, 없으면 대기열에 넣고 준비되는 대로 채운다 */
+  private thumb(config: SandboxConfig, big: boolean): HTMLElement {
+    const key = thumbKey(config);
+    const box = el('div', `sbx-thumb${big ? ' big' : ''}`, undefined, { 'data-thumb': key });
+    if (!this.fillThumb(box, key)) {
+      box.classList.add('loading');
+      box.append(el('span', 'sbx-thumb-wait', this.thumbFailed.has(key) ? '그림 없음' : '장면 그리는 중…'));
+      if (!this.thumbFailed.has(key) && !this.thumbQueue.some((q) => q.key === key)) {
+        const item = { key, config: normalizeConfig(config) };
+        if (big) this.thumbQueue.unshift(item);
+        else this.thumbQueue.push(item);
+      }
+      queueMicrotask(() => void this.pumpThumbs());
+    }
+    return box;
+  }
+
+  private fillThumb(box: HTMLElement, key: string): boolean {
+    const url = this.thumbs.get(key);
+    if (!url) return false;
+    const img = el('img', undefined, undefined, { src: url, alt: '', 'data-thumb-ready': '1' });
+    box.classList.remove('loading');
+    box.replaceChildren(img);
+    return true;
+  }
+
+  private async pumpThumbs(): Promise<void> {
+    if (this.pumping) return;
+    this.pumping = true;
+    try {
+      while (this.visible && !this.result && this.thumbQueue.length > 0) {
+        const { key, config } = this.thumbQueue.shift()!;
+        if (this.thumbs.has(key)) continue;
+        // 지금 화면에 없는 그림은 건너뛴다 (값을 여러 번 바꿔 쌓인 옛 그림)
+        if (!this.root.querySelector(`[data-thumb="${key}"]`)) continue;
+        const url = await this.actions.thumbnail(config).catch(() => null);
+        if (url) {
+          this.thumbs.set(key, url);
+          if (this.thumbs.size > THUMB_CACHE_MAX) this.thumbs.delete(this.thumbs.keys().next().value!);
+          this.root.querySelectorAll<HTMLElement>(`[data-thumb="${key}"]`).forEach((b) => this.fillThumb(b, key));
+        } else {
+          this.thumbFailed.add(key);
+          this.root.querySelectorAll<HTMLElement>(`[data-thumb="${key}"] .sbx-thumb-wait`).forEach((b) => (b.textContent = '그림 없음'));
+        }
+        // 한 장씩 숨을 돌려 화면이 굳지 않게
+        await new Promise((r) => setTimeout(r, 16));
+      }
+    } finally {
+      this.pumping = false;
+    }
   }
 
   hide(): void {
@@ -183,8 +263,10 @@ export class SandboxScreen {
     const body = el('div', 'sbx-body');
     if (this.result) body.append(this.resultView(c, this.result));
     else {
-      body.append(this.tabs(c), this.presets(c));
-      body.append(soundLabOpen() ? soundLabPanel() : c.lab === 'ground' ? this.groundLab(c) : this.airLab(c));
+      body.append(this.tabs(c));
+      if (soundLabOpen()) body.append(soundLabPanel());
+      else if (c.view === 'cards') body.append(...this.cardsView(c));
+      else body.append(this.presets(c), c.lab === 'ground' ? this.groundLab(c) : this.airLab(c));
     }
     frame.append(body);
     this.root.replaceChildren(frame);
@@ -204,15 +286,49 @@ export class SandboxScreen {
 
   private tabs(c: SandboxConfig): HTMLElement {
     const t = el('nav', 'sbx-tabs', undefined, { 'aria-label': '실험실' });
+    const cards = c.view === 'cards';
+    t.append(button('상황 카드', () => this.set({ ...c, view: 'cards' }), `sbx-tab${cards ? ' active' : ''}`, { 'data-view': 'cards', 'aria-pressed': String(cards) }));
     for (const [lab, label] of [
       ['ground', '지상 작전 실험실'],
       ['air', '공중전 실험실'],
     ] as const) {
-      const b = button(label, () => this.set({ ...c, lab }), `sbx-tab${c.lab === lab ? ' active' : ''}`, { 'data-lab': lab, 'aria-pressed': String(c.lab === lab) });
+      const on = !cards && c.lab === lab;
+      const b = button(label, () => this.set({ ...c, lab, view: 'lab' }), `sbx-tab${on ? ' active' : ''}`, { 'data-lab': lab, 'aria-pressed': String(on) });
       t.append(b);
     }
     t.append(soundLabTab(t, () => this.render(true))); // 음향 실험실 (결정 52, 소리 세션)
     return t;
+  }
+
+  /** 상황 카드 화면 (결정 75): 고른 상황 → 카드 묶음 → 저장한 상황 */
+  private cardsView(c: SandboxConfig): HTMLElement[] {
+    const host: ScenarioViewHost = {
+      config: c,
+      set: (next) => this.set(next),
+      launch: () => (c.lab === 'ground' ? this.actions.launchGround() : this.actions.launchAir()),
+      thumb: (cfg, big) => this.thumb(cfg, big),
+      missionName,
+      seedRow: (seed, put, field) => this.seedRow(seed, put, field),
+      fullLab: () => (c.lab === 'ground' ? this.groundLab(c) : this.airLab(c)),
+      saves: this.saves,
+      save: (name) => {
+        this.saves = withSituation(this.saves, name, c);
+        saveSituations(this.saves);
+        this.render(true);
+      },
+      load: (s) => this.set({ ...s.config, view: s.config.scenario ? 'cards' : 'lab' }),
+      remove: (s) => {
+        this.saves = this.saves.filter((x) => x.id !== s.id);
+        saveSituations(this.saves);
+        this.render(true);
+      },
+    };
+    const out: HTMLElement[] = [];
+    const detail = scenarioDetail(host);
+    if (detail) out.push(detail);
+    else out.push(el('p', 'sbx-intro', '해 볼 상황을 고르면 장면 그림과 볼 것, 자주 쓰는 조정이 위에 열린다. 직접 처음부터 짜려면 위의 지상·공중 실험실 탭을 쓴다.'));
+    out.push(scenarioCards(host), savedSituations(host));
+    return out;
   }
 
   private presets(c: SandboxConfig): HTMLElement {
@@ -490,11 +606,18 @@ export class SandboxScreen {
     const wrap = el('div', `sbx-result tone-${r.tone}`, undefined, { 'data-result': r.kind });
     wrap.append(el('span', 'sbx-kicker', r.kind === 'ground' ? '■ 모의 지상 작전 보고' : '■ 모의 요격 보고'), el('h2', 'sbx-outcome', r.outcome));
     wrap.append(el('p', 'sbx-badge inline', '결과는 캠페인에 반영되지 않음 · 경험치·진급·보상 없음'));
+    if (this.resultLabel) wrap.append(el('p', 'sbx-result-label', `상황: ${this.resultLabel}`));
+    const cmp = this.compareView(r);
+    if (cmp) wrap.append(cmp);
     if (r.kind === 'ground') wrap.append(...this.groundResult(r));
     else wrap.append(this.airResult(r));
     const row = el('div', 'sbx-actions');
     row.append(
       button('같은 설정으로 다시 (Enter)', () => this.actions.retry(), 'sbx-btn sbx-go', { 'data-action': 'retry' }),
+      button('상황 카드로', () => {
+        this.result = null;
+        this.set({ ...c, view: 'cards' });
+      }, 'sbx-btn', { 'data-action': 'to-cards' }),
       button('설정 바꾸기 (Esc)', () => {
         this.result = null;
         this.config = c;
@@ -504,6 +627,27 @@ export class SandboxScreen {
     );
     wrap.append(row);
     return wrap;
+  }
+
+  /** 이전 판과 나란히 (결정 75). 같은 종류의 이전 판이 없으면 그리지 않는다 */
+  private compareView(r: SandboxSummary): HTMLElement | null {
+    const p = this.prev;
+    if (!p || p.summary.kind !== r.kind) return null;
+    const { root, body } = section('■ 이전 판과 비교', 'sbx-compare');
+    const table = el('table', 'sbx-table sbx-compare-table');
+    const head = el('tr');
+    head.append(el('th', undefined, '항목'), el('th', undefined, `이번 판 · ${this.resultLabel || '—'}`), el('th', undefined, `이전 판 · ${p.label}`), el('th', undefined, '차이'));
+    table.append(head);
+    for (const row of compareRows(r, p.summary)) {
+      const tr = el('tr');
+      let cls = '';
+      if (row.delta !== null && row.delta !== 0 && row.good) cls = (row.delta > 0) === (row.good === 'up') ? 'better' : 'worse';
+      const d = row.delta === null ? '' : row.delta === 0 ? '같음' : `${row.delta > 0 ? '+' : ''}${row.delta}`;
+      tr.append(el('td', undefined, row.label), el('td', undefined, row.now), el('td', undefined, row.prev), el('td', `sbx-delta ${cls}`.trim(), d));
+      table.append(tr);
+    }
+    body.append(table);
+    return root;
   }
 
   private groundResult(r: GroundSummary): HTMLElement[] {

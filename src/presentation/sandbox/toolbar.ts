@@ -1,4 +1,4 @@
-// 테스트 모드 런 도구 막대 (결정 40): 무적·게임 속도·적 생성 정지·적 즉시 생성·즉시 탈출·실험 종료.
+// 테스트 모드 런 도구 막대 (결정 40·75): 멈춤·처음부터 다시·무적·게임 속도·적 생성 정지·적 즉시 생성·즉시 탈출·실험 종료.
 // 테스트 모드 런에서만 뜬다. 캠페인 런에는 만들지 않는다. 동작은 소유자(src/app/sandboxFlow.ts)가 받는다.
 import { alienDisplayName } from '../../content/content';
 import { SANDBOX_SPEEDS, type SandboxAssist } from '../../sandbox/config';
@@ -13,6 +13,10 @@ export interface ToolbarActions {
   hurry?(): void;
   /** 실험 종료 (지상: 결과 요약, 공중: 철수) */
   end(): void;
+  /** 멈춤·계속 (결정 75) */
+  setPaused(paused: boolean): void;
+  /** 같은 설정·같은 시드로 처음부터 다시 (결과 화면을 거치지 않는다) */
+  restart(): void;
 }
 
 const SPAWN_NAMES: Record<SandboxSpawnKind, string> = {
@@ -30,6 +34,7 @@ export class SandboxToolbar {
   private kind: SandboxSpawnKind = 'chaser';
   private elite = false;
   private collapsed = false;
+  private paused = false;
 
   constructor(
     host: HTMLElement,
@@ -66,6 +71,16 @@ export class SandboxToolbar {
     const parts: HTMLElement[] = [head];
     if (!this.collapsed) {
       parts.push(el('small', 'sbx-tb-note', '결과는 캠페인에 반영되지 않음'));
+      const run = el('div', 'sbx-tb-run');
+      run.append(
+        button(this.paused ? '▶ 계속' : '❚❚ 멈춤', () => {
+          this.paused = !this.paused;
+          this.actions.setPaused(this.paused);
+          this.render();
+        }, `sbx-mini${this.paused ? ' on' : ''}`, { 'data-action': 'tb-pause', 'aria-pressed': String(this.paused) }),
+        button('↺ 처음부터 다시', () => this.actions.restart(), 'sbx-mini', { 'data-action': 'tb-restart' }),
+      );
+      parts.push(run);
       parts.push(toggle('무적', a.invincible, (v) => this.set({ invincible: v }), 'tb-invincible'));
       const speeds = el('div', 'sbx-tb-speeds', undefined, { role: 'group', 'aria-label': '게임 속도' });
       for (const n of SANDBOX_SPEEDS) speeds.append(button(`${n}×`, () => this.set({ speed: n }), `sbx-mini${a.speed === n ? ' on' : ''}`, { 'data-speed': String(n), 'aria-pressed': String(a.speed === n) }));
@@ -95,6 +110,7 @@ export class SandboxToolbar {
       parts.push(button(this.lab === 'ground' ? '실험 종료 → 결과' : '철수 → 결과', () => this.actions.end(), 'sbx-mini wide danger', { 'data-action': 'tb-end' }));
     }
     this.root.classList.toggle('collapsed', this.collapsed);
+    this.root.classList.toggle('paused', this.paused);
     this.root.replaceChildren(...parts);
   }
 }

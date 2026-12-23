@@ -52,7 +52,11 @@ check('테스트 모드 화면 진입', (await ev(() => window.__sl.app.mode)) =
 check('"결과는 캠페인에 반영되지 않음" 표시', await page.locator('.sbx-head .sbx-badge').isVisible());
 check('타이틀 숨김', (await page.locator('.title-screen:not(.hidden)').count()) === 0);
 
+// 첫 화면은 상황 카드 (결정 75)
+check('첫 화면: 상황 카드', (await page.locator('[data-view="cards"]').getAttribute('aria-pressed')) === 'true' && (await page.locator('.sbx-card').count()) >= 17);
+
 // ---------- 2. 지상 작전 실험실 편집 ----------
+await page.locator('[data-lab="ground"]').click();
 await page.locator('[data-preset="veterans-threat8"]').click();
 check('프리셋 "후반 분대 위협도 8" → 대원 6명', (await page.locator('.sbx-soldier').count()) === 6);
 check('프리셋 위협도 8', (await page.locator('[data-field="threat"]').inputValue()) === '8');
@@ -236,13 +240,98 @@ const wingSum = await ev(() => window.__sl.app.sandbox.lastSummary);
 check('편대 결과: 기체별 기여 표', wingSum.crew.length === 2 && (await page.locator('.sbx-air-result .sbx-table').count()) === 2, JSON.stringify(wingSum.crew));
 await shot('9-air-squadron-result');
 
+// ---------- 5-3. 상황 카드 (결정 75): 장면 그림·도중 시작·세부 조정·저장·멈춤·처음부터 다시·이전 판 비교 ----------
+await page.keyboard.press('Escape'); // 결과 → 설정
+await page.setViewportSize({ width: 1366, height: 768 });
+await page.locator('[data-view="cards"]').click();
+const cardInfo = await ev(() => ({ all: document.querySelectorAll('.sbx-card').length, pending: document.querySelectorAll('.sbx-card:disabled').length, groups: document.querySelectorAll('.sbx-card-group').length }));
+check('상황 카드: 묶음과 준비 중 카드', cardInfo.groups === 5 && cardInfo.pending === 1 && cardInfo.all - cardInfo.pending >= 17, JSON.stringify(cardInfo));
+await page.waitForFunction(() => document.querySelectorAll('.sbx-card [data-thumb-ready]').length >= document.querySelectorAll('.sbx-card:not(:disabled)').length, null, { timeout: 60000 });
+const thumbs = await ev(() => [...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.naturalWidth));
+check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 17 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
+await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
+await shot('10-cards');
+await page.locator('[data-scenario="downed-rescue"]').click();
+await page.waitForSelector('.sbx-detail[data-detail="downed-rescue"] .sbx-thumb.big [data-thumb-ready]', { timeout: 20000 });
+check('고른 상황: 장면 그림·볼 것·조정', (await page.locator('.sbx-detail .sbx-watch li').count()) === 3 && (await page.locator('[data-field="q-downed"]').inputValue()) === '2' && (await page.locator('.sbx-more').getAttribute('open')) === null);
+// 세부 조정: 분대 HP 50%, 갑주 돌격체 묶음 추가 → 그림이 새로 그려진다
+const thumbBefore = await page.locator('.sbx-detail .sbx-thumb.big').getAttribute('data-thumb');
+await page.locator('[data-field="q-hp"]').fill('50');
+await page.locator('[data-action="q-enemy-add"]').click();
+await page.locator('[data-field="q-enemy-2-kind"]').selectOption({ label: '갑주 돌격체' });
+await page.locator('[data-field="q-enemy-2-count"]').fill('3');
+await page.waitForSelector('.sbx-detail .sbx-thumb.big [data-thumb-ready]', { timeout: 20000 });
+const thumbAfter = await page.locator('.sbx-detail .sbx-thumb.big').getAttribute('data-thumb');
+check('세부 조정을 바꾸면 장면 그림도 바뀐다', thumbBefore !== thumbAfter);
+await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
+await shot('11-detail');
+// 저장 → 카드 값으로 되돌리기 → 불러오기
+await page.locator('[data-field="save-name"]').fill('e2e 구조 연습');
+await page.locator('[data-action="save-situation"]').click();
+check('상황 저장', (await page.locator('.sbx-save-row').count()) === 1 && (await page.locator('.sbx-save-row').textContent()).includes('e2e 구조 연습'));
+await page.locator('[data-action="scenario-reset"]').click();
+check('카드 값으로 되돌리기', (await page.locator('[data-field="q-hp"]').inputValue()) === '70' && (await page.locator('.sbx-enemy-row').count()) === 2);
+await page.locator('.sbx-save-load').first().click();
+check('저장한 상황 불러오기', (await page.locator('[data-field="q-hp"]').inputValue()) === '50' && (await page.locator('.sbx-enemy-row').count()) === 3);
+// 시작: 도중 상황 그대로
+await page.locator('[data-action="scenario-start"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run');
+const mid = () => ev(() => {
+  const s = window.__sl.app.state;
+  return { t: s.time, down: s.squad.filter((m) => m.state !== 'active').length, hp: s.squad.filter((m) => m.state === 'active').map((m) => m.hp / m.maxHp), brutes: s.enemies.filter((e) => e.kind === 'brute').length, tick: s.tick };
+});
+st = await mid();
+check('도중 시작: 1분째·둘 쓰러짐·HP 50%·갑주 돌격체', st.t < 61 && st.t >= 60 && st.down === 2 && st.hp.every((r) => r <= 0.51) && st.brutes >= 3, JSON.stringify(st));
+await page.locator('[data-action="tb-pause"]').click();
+const p1 = (await mid()).tick;
+await wait(500);
+const p2 = (await mid()).tick;
+check('도구 막대: 멈춤', p1 === p2 && (await page.locator('.sbx-toolbar.paused').count()) === 1, `${p1} ${p2}`);
+await page.locator('[data-action="tb-pause"]').click();
+await wait(800);
+check('도구 막대: 계속', (await mid()).tick > p2);
+await page.locator('[data-action="tb-restart"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run' && window.__sl.app.state.time < 61);
+st = await mid();
+check('도구 막대: 처음부터 다시 (같은 도중 상황)', st.t < 61 && st.down === 2 && st.brutes >= 3 && (await page.locator('[data-result]').count()) === 0, JSON.stringify(st));
+await page.locator('[data-action="tb-end"]').click();
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 15000 });
+check('결과: 상황 이름', (await page.locator('.sbx-result-label').textContent()).includes('쓰러진 대원 구하기'));
+await page.locator('[data-action="retry"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run');
+await wait(1500);
+await page.locator('[data-action="tb-end"]').click();
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 15000 });
+const cmp = await ev(() => [...document.querySelectorAll('.sbx-compare-table tr')].map((r) => r.textContent));
+check('결과를 이전 판과 나란히', cmp.length >= 8 && cmp[0].includes('이번 판') && cmp[0].includes('이전 판'), JSON.stringify(cmp.slice(0, 3)));
+await shot('12-compare');
+// 공중 카드: 모선 HP 25%·기체 내구 50%부터
+await page.locator('[data-action="to-cards"]').click();
+await page.locator('[data-scenario="air-warship-final"]').click();
+await page.waitForSelector('.sbx-detail[data-detail="air-warship-final"] .sbx-thumb.big [data-thumb-ready]', { timeout: 30000 });
+await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
+await shot('13-air-detail');
+await page.locator('[data-action="scenario-start"]').click();
+await page.waitForFunction(() => window.__sl.app.sandbox.air?.screen === 'run', null, { timeout: 8000 });
+st = await ev(() => { const s = window.__sl.app.sandbox.air.state; return { boss: s.boss.hp / s.boss.maxHp, hull: s.craft[0].hull / s.craft[0].hullMax, ufo: s.launch.contact.ufoClass }; });
+check('공중 도중 시작: 전투함 HP 25%·내구 50%', st.ufo === 'warship' && Math.abs(st.boss - 0.25) < 0.02 && Math.abs(st.hull - 0.5) < 0.02, JSON.stringify(st));
+await page.locator('[data-action="tb-pause"]').click();
+check('공중 멈춤', (await ev(() => window.__sl.app.sandbox.air.timeScale)) === 0);
+await ev(() => (window.__sl.app.sandbox.air.__old = true)); // 철수 연출 중인 옛 런과 새 런을 구분한다
+await page.locator('[data-action="tb-restart"]').click();
+await page.waitForFunction(() => { const a = window.__sl.app.sandbox.air; return a && !a.__old && a.screen === 'run' && a.state.time < 1; }, null, { timeout: 8000 });
+check('공중 처음부터 다시', (await ev(() => window.__sl.app.sandbox.air.timeScale)) === 1);
+await page.locator('[data-action="tb-end"]').click();
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="air"]', { timeout: 15000 });
+await page.setViewportSize({ width: 1440, height: 900 });
+
 // ---------- 6. 분리 원칙: 캠페인 저장 그대로 ----------
 await page.locator('.sbx-head [data-action="back"]').click();
 await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
 const after = await storageDump();
 check('분리: 캠페인 저장 바이트 동일', after[SAVE_KEY] === before[SAVE_KEY]);
 const changed = Object.keys(after).filter((k) => after[k] !== before[k]);
-check('분리: 바뀐 저장 키는 테스트 모드 키뿐', JSON.stringify(changed) === JSON.stringify([SANDBOX_KEY]), JSON.stringify(changed));
+check('분리: 바뀐 저장 키는 테스트 모드 키뿐 (설정·저장한 상황)', JSON.stringify(changed) === JSON.stringify([SANDBOX_KEY, 'survivors-lab:sandbox:saves']), JSON.stringify(changed));
 
 // ---------- 7. 캠페인 런에는 도구 막대·보조 기능 없음 ----------
 await page.locator('[data-menu="continue"]').click();

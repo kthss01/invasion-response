@@ -8,6 +8,7 @@ import { SandboxToolbar } from '../presentation/sandbox/toolbar';
 import { normalizeConfig, rivalCrowdFor, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
 import { buildAirLaunch, buildRunLaunch, crowdFamilyFor } from '../sandbox/launch';
 import { applyScene } from '../sandbox/scenes';
+import { findScenario } from '../sandbox/scenarios';
 import { loadSandboxConfig, saveSandboxConfig } from '../sandbox/storage';
 import { airSummary, groundSummary, SandboxEventTally } from '../sandbox/stats';
 import { sandboxHurryDropship, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../sandbox/tools';
@@ -31,6 +32,8 @@ export interface SandboxRunHook {
 /** app.ts 가 제공하는 것 */
 export interface SandboxFlowHost {
   startSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook): void;
+  /** 상황 카드 장면 그림: 그 런의 첫 순간을 실제 렌더러로 그려 w×h 캔버스로 (런 중이면 null) */
+  previewSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook, w: number, h: number): HTMLCanvasElement | null;
   /** 진행 중인 지상 런 상태 */
   runState(): RunState | null;
   /** 앱을 테스트 모드 화면 상태로 (런·HUD·캠페인 화면을 내린다) */
@@ -51,6 +54,11 @@ export class SandboxFlow {
   private toolbar: SandboxToolbar | null = null;
   private assist: SandboxAssist | null = null;
   private lastLab: 'ground' | 'air' = 'ground';
+  /** 지난 결과 (이번 판과 나란히 보여 준다, 메모리에만) */
+  private history: { summary: SandboxSummary; label: string }[] = [];
+  /** 처음부터 다시: 끝난 런의 결과를 건너뛰고 바로 다시 시작한다 */
+  private restarting = false;
+  private paused = false;
 
   constructor(
     private readonly hostEl: HTMLElement,
@@ -90,8 +98,44 @@ export class SandboxFlow {
         this.app.toTitle();
       },
       retry: () => (this.lastLab === 'air' ? void this.launchAir() : this.launchGround()),
+      thumbnail: (c) => this.thumbnail(c),
     });
     return this.screen;
+  }
+
+  /** 지상 런 보조 기능 (설정 그대로) */
+  private groundOptions(c: SandboxConfig): SandboxRunOptions {
+    return { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...(c.ground.rival === 'off' ? {} : { rivalCrowd: rivalCrowdFor(c.ground.rival) }) };
+  }
+
+  /** 상황 카드 장면 그림 (결정 75): 실제 렌더러로 그 상황의 첫 순간을 그린다 */
+  private async thumbnail(c: SandboxConfig): Promise<string | null> {
+    const w = 640;
+    const h = 360;
+    if (c.lab === 'ground') {
+      const hook: SandboxRunHook = { options: this.groundOptions(c), setup: (state) => void applyScene(state, c.ground.scene), timeScale: () => 1, onEvents: () => undefined, onEnd: () => undefined };
+      const cv = this.app.previewSandboxRun(buildRunLaunch(c.ground), crowdFamilyFor(c.ground), hook, w, h);
+      return cv ? cv.toDataURL('image/jpeg', 0.82) : null;
+    }
+    if (this.air) return null;
+    const { previewAir } = await import('../presentation/sandbox/airPreview');
+    return previewAir(buildAirLaunch(c.air), c.air.order, w, h).toDataURL('image/jpeg', 0.82);
+  }
+
+  /** 처음부터 다시 (도구 막대) */
+  private restart(): void {
+    this.restarting = true;
+    if (this.lastLab === 'air') this.endAir();
+    else this.app.endSandboxRun();
+  }
+
+  /** 공중전 철수. 멈춘 채면 철수 처리가 돌지 않으므로 먼저 푼다 */
+  private endAir(): void {
+    const h = this.air;
+    if (!h) return;
+    this.paused = false;
+    h.timeScale = this.assist?.speed ?? 1;
+    h.abort();
   }
 
   private currentConfig(): SandboxConfig {
@@ -112,12 +156,18 @@ export class SandboxFlow {
     this.lastLab = 'ground';
     this.assist = { ...c.assist };
     const tally = new SandboxEventTally();
+    this.paused = false;
     const hook: SandboxRunHook = {
-      options: { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...(c.ground.rival === 'off' ? {} : { rivalCrowd: rivalCrowdFor(c.ground.rival) }) },
+      options: this.groundOptions(c),
       setup: (state) => void applyScene(state, c.ground.scene),
-      timeScale: () => this.assist?.speed ?? 1,
+      timeScale: () => (this.paused ? 0 : (this.assist?.speed ?? 1)),
       onEvents: (events) => tally.add(events),
       onEnd: (state) => {
+        if (this.restarting) {
+          this.restarting = false;
+          this.launchGround();
+          return;
+        }
         const summary = groundSummary(state, tally);
         this.finish(summary);
       },
@@ -138,6 +188,8 @@ export class SandboxFlow {
       extract: () => void sandboxRequestExtraction(this.app.runState()),
       hurry: () => void sandboxHurryDropship(this.app.runState()),
       end: () => this.app.endSandboxRun(),
+      setPaused: (p) => (this.paused = p),
+      restart: () => this.restart(),
     });
   }
 
@@ -148,6 +200,7 @@ export class SandboxFlow {
     saveSandboxConfig(c);
     this.lastLab = 'air';
     this.assist = { ...c.assist };
+    this.paused = false;
     this.screen?.hide();
     this.app.enterSandbox();
     // 공중전 모듈은 처음 쓸 때 불러온다 (캠페인 흐름과 같은 방식)
@@ -157,6 +210,12 @@ export class SandboxFlow {
       skipResult: true,
       onEnd: (report) => {
         this.air = null;
+        if (this.restarting) {
+          this.restarting = false;
+          this.removeToolbar();
+          void this.launchAir();
+          return;
+        }
         this.finish(airSummary(handle.state, report));
       },
     });
@@ -171,9 +230,14 @@ export class SandboxFlow {
       setAssist: (patch) => {
         this.assist = { ...this.assist!, ...patch };
         if (patch.invincible !== undefined) handle.state.sandbox = { invincible: patch.invincible };
-        if (patch.speed !== undefined) handle.timeScale = patch.speed;
+        if (patch.speed !== undefined && !this.paused) handle.timeScale = patch.speed;
       },
-      end: () => handle.abort(),
+      end: () => this.endAir(),
+      setPaused: (p) => {
+        this.paused = p;
+        handle.timeScale = p ? 0 : (this.assist?.speed ?? 1);
+      },
+      restart: () => this.restart(),
     });
   }
 
@@ -183,6 +247,11 @@ export class SandboxFlow {
     this.removeToolbar();
     this.lastSummary = summary;
     this.app.enterSandbox();
-    this.ensureScreen().showResult(this.currentConfig(), summary);
+    const c = this.currentConfig();
+    const label = findScenario(c.scenario)?.name ?? (summary.kind === 'ground' ? '직접 설정 (지상)' : '직접 설정 (공중)');
+    // 이전 판: 같은 종류(지상·공중)의 바로 앞 결과
+    const prev = this.history.find((h) => h.summary.kind === summary.kind) ?? null;
+    this.history = [{ summary, label }, ...this.history].slice(0, 6);
+    this.ensureScreen().showResult(c, summary, prev, label);
   }
 }

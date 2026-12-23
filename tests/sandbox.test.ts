@@ -23,8 +23,8 @@ import { buildAirLaunch, buildRunLaunch, sandboxCampaignMods, soldierAbilities, 
 import { SANDBOX_PRESETS } from '../src/sandbox/presets';
 import { findScenario, SANDBOX_SCENARIOS } from '../src/sandbox/scenarios';
 import { applyScene, defaultAirScene, defaultScene, normalizeScene, SCENE_START_MAX } from '../src/sandbox/scenes';
-import { loadSandboxConfig, saveSandboxConfig, SANDBOX_KEY, type SandboxStorage } from '../src/sandbox/storage';
-import { groundSummary, SandboxEventTally } from '../src/sandbox/stats';
+import { loadSandboxConfig, loadSituations, saveSandboxConfig, saveSituations, SANDBOX_KEY, SANDBOX_SAVES_KEY, withSituation, type SandboxStorage } from '../src/sandbox/storage';
+import { compareRows, groundSummary, SandboxEventTally } from '../src/sandbox/stats';
 import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../src/sandbox/tools';
 import { step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -508,5 +508,33 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
   it('준비 중 카드는 설정을 바꾸지 않는다', () => {
     const c = defaultConfig();
     for (const sc of SANDBOX_SCENARIOS.filter((s) => s.pending)) expect(sc.apply(c)).toBe(c);
+  });
+});
+
+describe('저장한 상황·이전 판 비교 (결정 75)', () => {
+  it('상황을 이름 붙여 저장·덮어쓰기·불러오기 (테스트 모드 키에만)', () => {
+    const mem = new Map<string, string>();
+    const st: SandboxStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
+    const c = findScenario('low-ammo')!.apply(defaultConfig());
+    let list = withSituation([], '  탄약 연습 ', c);
+    list = withSituation(list, '둘째', defaultConfig());
+    list = withSituation(list, '탄약 연습', { ...c, ground: { ...c.ground, threat: 9 } });
+    expect(list.map((s) => s.name)).toEqual(['탄약 연습', '둘째']);
+    expect(list[0].config.ground.threat).toBe(9);
+    expect(saveSituations(list, st)).toBe(true);
+    expect([...mem.keys()]).toEqual([SANDBOX_SAVES_KEY]);
+    const back = loadSituations(st);
+    expect(back[0].config.ground.scene.ammo).toBe(0);
+    expect(back[0].config.scenario).toBe('low-ammo');
+    mem.set(SANDBOX_SAVES_KEY, '{깨짐');
+    expect(loadSituations(st)).toEqual([]);
+  });
+
+  it('이전 판과 나란히: 같은 종류면 수치와 차이, 좋은 쪽 방향', () => {
+    const base = { kind: 'ground' as const, outcome: 'a', tone: 'good' as const, timeSec: 60, kills: 10, damageTaken: 50, peakEnemies: 30, accuracy: 50, soldiers: [], killsByEnemy: [], loot: [], downs: 1, revives: 0 };
+    const rows = compareRows({ ...base, kills: 14, damageTaken: 20 }, base);
+    expect(rows.find((r) => r.label === '처치')).toMatchObject({ delta: 4, good: 'up' });
+    expect(rows.find((r) => r.label === '받은 피해')).toMatchObject({ delta: -30, good: 'down' });
+    expect(rows[0]).toMatchObject({ label: '결과', delta: null });
   });
 });

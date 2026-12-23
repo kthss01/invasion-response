@@ -104,8 +104,11 @@ export class App {
   private shownChoicesFor: readonly string[] | null = null;
   private lastTime = 0;
   private clock = 0;
+  /** 게임 화면 캔버스 (상황 카드 장면 그림을 떠 올 때 읽는다) */
+  private readonly canvas: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, options: AppOptions = {}) {
+    this.canvas = canvas;
     this.legacy = options.legacy ?? false;
     this.renderer = new Renderer(canvas);
     this.input = new Input(window);
@@ -149,6 +152,7 @@ export class App {
     });
     this.sandbox = new SandboxFlow(uiRoot, {
       startSandboxRun: (launch, crowd, hook) => this.startSandboxRun(launch, crowd, hook),
+      previewSandboxRun: (launch, crowd, hook, w, h) => this.previewSandboxRun(launch, crowd, hook, w, h),
       runState: () => (this.sandboxRun ? this.state : null),
       enterSandbox: () => {
         this.flow.hideAll();
@@ -212,6 +216,37 @@ export class App {
     this.beginRun(state);
     this.sandboxRun = hook;
     this.renderer.setCrowdFamily(crowd);
+  }
+
+  /**
+   * 상황 카드 장면 그림 (결정 75): 그 상황의 런을 따로 만들어 잠깐(0.6초) 진행한 뒤, 실제 렌더러로 한 장 그려 w×h 그림으로 떠 온다.
+   * 진행 중인 런이 있으면 그리지 않는다(null). 그린 뒤 렌더러 연출 상태를 비운다.
+   */
+  previewSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook, w: number, h: number): HTMLCanvasElement | null {
+    if (this.state) return null;
+    const state = createRunState(launch.mission.seed, BALANCE, launch);
+    attachSandbox(state, { ...hook.options, invincible: true });
+    hook.setup?.(state);
+    for (let i = 0; i < 36 && state.phase === 'playing'; i++) step(state);
+    this.renderer.reset();
+    this.renderer.setCrowdFamily(crowd);
+    this.renderer.setSquad(squadDrawStates(state));
+    this.renderer.setLoot(lootDrawStates(state));
+    this.renderer.render(state, state.time);
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const src = this.canvas;
+    // 화면 가운데를 w:h 비율로 잘라 담는다
+    const scale = Math.min(src.width / w, src.height / h);
+    const sw = w * scale;
+    const sh = h * scale;
+    out.getContext('2d')?.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, w, h);
+    this.renderer.setSquad(null);
+    this.renderer.setLoot(null);
+    this.renderer.takeFirstSights();
+    this.renderer.reset();
+    return out;
   }
 
   /** 테스트 모드 지상 런을 끝낸다 (끝난 런이면 결과, 진행 중이면 중단 결과) */

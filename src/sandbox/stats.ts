@@ -248,3 +248,45 @@ export function airSummary(state: AirState, report: AirReport): AirSummary {
       })),
   };
 }
+
+// ─── 이전 판과 비교 (결정 75) ───
+
+export interface CompareRow {
+  label: string;
+  now: string;
+  prev: string;
+  /** 이번 판 − 이전 판 (숫자 항목만) */
+  delta: number | null;
+  /** 늘어나면 좋은 항목(up)·줄어들면 좋은 항목(down)·판단 없음(null) */
+  good: 'up' | 'down' | null;
+}
+
+function num(label: string, now: number, prev: number, good: CompareRow['good'], unit = ''): CompareRow {
+  return { label, now: `${now}${unit}`, prev: `${prev}${unit}`, delta: Math.round((now - prev) * 10) / 10, good };
+}
+
+/** 같은 종류 두 결과의 주요 수치를 나란히 (종류가 다르면 결과 한 줄만) */
+export function compareRows(now: GroundSummary | AirSummary, prev: GroundSummary | AirSummary): CompareRow[] {
+  const rows: CompareRow[] = [{ label: '결과', now: now.outcome, prev: prev.outcome, delta: null, good: null }];
+  if (now.kind === 'ground' && prev.kind === 'ground') {
+    rows.push(
+      num('작전 시간', now.timeSec, prev.timeSec, null, '초'),
+      num('처치', now.kills, prev.kills, 'up'),
+      num('받은 피해', now.damageTaken, prev.damageTaken, 'down'),
+      num('쓰러짐', now.downs, prev.downs, 'down'),
+      num('재기', now.revives, prev.revives, 'up'),
+      num('최다 동시 적', now.peakEnemies, prev.peakEnemies, null),
+    );
+    if (now.accuracy !== null && prev.accuracy !== null) rows.push(num('분대 명중률', now.accuracy, prev.accuracy, 'up', '%'));
+  } else if (now.kind === 'air' && prev.kind === 'air') {
+    rows.push(
+      num('교전 시간', now.timeSec, prev.timeSec, null, '초'),
+      num('요격정 처치', now.escortKills, prev.escortKills, 'up'),
+      num('받은 피해', now.damageTaken, prev.damageTaken, 'down'),
+      num('모선 남은 HP', now.bossHpLeft, prev.bossHpLeft, 'down', '%'),
+      num('부순 모선 부위', now.partsDestroyed, prev.partsDestroyed, 'up'),
+      num('발사 수', now.shotsFired, prev.shotsFired, null),
+    );
+  }
+  return rows;
+}
