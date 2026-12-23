@@ -18,13 +18,15 @@ export const COVER_LINE = '엄호한다!';
 export const SHOUT_REPEAT_GAP = 3;
 /** 화면에 동시에 띄우는 말풍선 수 */
 export const SHOUT_MAX_ON_SCREEN = 2;
-/** 말풍선 표시 시간(초) */
-export const SHOUT_LIFE = 1.4;
+/** 말풍선 표시 시간(초). 음성 없이 글자만으로도 읽을 수 있는 길이 (결정 73) [잠정] */
+export const SHOUT_LIFE = 1.8;
+/** 말풍선 글자 크기: 공용 규칙의 본문 최소 크기 */
+const SHOUT_FONT = 14;
 /** 엄호 외침 확률 (낮게) */
 const COVER_CHANCE = 0.25;
 /** 무전 줄 최대 수와 표시 시간(초) */
 const CHATTER_MAX = 3;
-const CHATTER_LIFE = 2.6;
+const CHATTER_LIFE = 3.4;
 
 export interface Shout {
   /** 대원 index */
@@ -47,6 +49,28 @@ function hash01(a: number, b: number, c: number): number {
   h = Math.imul(h, 0x2c1b3c6d) >>> 0;
   h ^= h >>> 12;
   return (h >>> 0) / 0x100000000;
+}
+
+/** 말풍선 상자 (가운데 좌표) */
+export interface BubbleBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 말풍선 사이 틈: 테두리 2 + 꼬리 5 */
+const BUBBLE_GAP = 8;
+
+/** 이미 놓인 말풍선과 겹치지 않는 높이. 겹치면 그 위로 올린다 */
+export function clearBubble(b: BubbleBox, placed: readonly BubbleBox[]): number {
+  let y = b.y;
+  // 아래에 있는 것부터 보면 한 번 훑어 끝난다
+  for (const o of [...placed].sort((p, q) => q.y - p.y)) {
+    const apart = Math.abs(b.x - o.x) >= (b.w + o.w) / 2 + 4 || Math.abs(y - o.y) >= (b.h + o.h) / 2 + BUBBLE_GAP;
+    if (!apart) y = o.y - (b.h + o.h) / 2 - BUBBLE_GAP;
+  }
+  return y;
 }
 
 export class ReloadShouts {
@@ -132,20 +156,23 @@ export class ReloadShouts {
     const list = this.active(at);
     if (list.length === 0) return;
     ctx.save();
-    ctx.font = "bold 11px 'Pretendard', 'Malgun Gothic', system-ui, sans-serif";
+    ctx.font = `bold ${SHOUT_FONT}px 'Pretendard', 'Malgun Gothic', system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const placed: BubbleBox[] = [];
     for (const s of list) {
       const m = state.squad[s.index];
       if (!m || m.state === 'dead' || m.state === 'extracted') continue;
       const k = (at - s.born) / SHOUT_LIFE;
       const pop = k < 0.12 ? 0.7 + (k / 0.12) * 0.3 : 1;
       const x = Math.round(m.x);
-      const y = Math.round(m.y - m.radius - 26 - k * 10);
       const tw = ctx.measureText(s.text).width;
-      const w = Math.round((tw + 10) * pop);
-      const h = Math.round(16 * pop);
-      ctx.globalAlpha = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+      const w = Math.round((tw + 12) * pop);
+      const h = Math.round((SHOUT_FONT + 6) * pop);
+      // 붙어 선 대원의 말풍선이 서로 덮지 않게 위로 비킨다
+      const y = clearBubble({ x, y: Math.round(m.y - m.radius - 28 - k * 8), w: tw + 12, h: SHOUT_FONT + 6 }, placed);
+      placed.push({ x, y, w: tw + 12, h: SHOUT_FONT + 6 });
+      ctx.globalAlpha = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
       const cover = s.text === COVER_LINE;
       ctx.fillStyle = '#0b0f12';
       ctx.fillRect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4);

@@ -3,6 +3,7 @@
 // 일시정지 중에는 시간이 멈춰 동작도 멈추고, 새 런(시간 되감김)에서 기록을 비운다.
 import { PUMP_TIME } from '../../content/reloadCues';
 import type { GameEvent } from '../../simulation/state';
+import type { ReloadStepEvent } from './reloadSteps';
 
 export type SoldierActKind = 'throw' | 'heal' | 'hit' | 'rocket' | 'board' | 'pump';
 
@@ -69,20 +70,14 @@ export function noteSoldierActs(events: readonly GameEvent[]): void {
   }
 }
 
-const loadingShells = new Map<number, boolean>();
-
-/** 한 발씩 넣는 총이 탄창을 다 채운 순간 펌프를 당긴다 (끝 이벤트가 없어 상태 변화로 안다. 소리 reload_pump 와 같은 기준) */
-export function trackShellReload(index: number, loading: boolean, full: boolean): void {
-  if (loadingShells.get(index) && !loading && full && !acts.has(index)) acts.set(index, { kind: 'pump', t0: -1 });
-  loadingShells.set(index, loading);
+/** 한 발씩 넣는 총을 다 채우면 펌프를 당긴다 (장전 단계 이벤트, reloadSteps.ts) */
+export function noteReloadSteps(steps: readonly ReloadStepEvent[]): void {
+  for (const e of steps) if (e.step === 'pump' && !acts.has(e.index)) acts.set(e.index, { kind: 'pump', t0: -1 });
 }
 
 /** 지금 보일 동작 (없으면 null). now = 시뮬레이션 시간 */
 export function soldierActOf(index: number, now: number): SoldierAct | null {
-  if (now < lastTime) {
-    acts.clear();
-    loadingShells.clear();
-  }
+  if (now < lastTime) acts.clear();
   lastTime = now;
   const e = acts.get(index);
   if (!e) return null;
@@ -98,7 +93,6 @@ export function soldierActOf(index: number, now: number): SoldierAct | null {
 /** 검증용: 기록 비우기 */
 export function clearSoldierActs(): void {
   acts.clear();
-  loadingShells.clear();
   lastTime = -1;
 }
 

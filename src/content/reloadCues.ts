@@ -42,3 +42,27 @@ export function reloadCueOf(weapon: string | undefined, tier: WeaponTier | strin
   if (weapon === 'sniper' || weapon === 'sniperRifle') return 'sniper';
   return 'mag';
 }
+
+/** 한 발씩 넣는 총의 한 발 기준 길이 (초, balance 의 펌프 산탄총 reloadTime 과 같다) */
+export const SHELL_TIME = 0.4;
+
+/**
+ * 장전 단계. 그림이 바뀌는 순간과 같고, 소리는 이 순간에 맞춘다 (분대 설계 12.12).
+ * - 탄창·탄띠·전지: release → out → (feed) → in → rack → ready
+ * - 한 발씩: 발마다 push → shell, 끝까지 채우면 pump
+ * - stop: 쓰러짐·업기·소형 장비 사용·사격 재개로 멈춤. 이어지던 소리를 끊는다
+ */
+export type ReloadStep = 'release' | 'out' | 'feed' | 'in' | 'rack' | 'ready' | 'push' | 'shell' | 'pump' | 'stop';
+
+/** 탄창을 통째로 가는 총의 단계와 시점 (기준 길이 안의 초, 앞선 것부터) */
+export function reloadStepsOf(id: ReloadCueId): readonly { step: ReloadStep; at: number }[] {
+  const c = RELOAD_CUES[id];
+  return [
+    { step: 'release', at: c.release },
+    { step: 'out', at: c.out },
+    ...(id === 'belt' ? [{ step: 'feed' as const, at: BELT_FEED.from }] : []),
+    { step: 'in', at: c.in },
+    { step: 'rack', at: c.rack },
+    { step: 'ready', at: c.ready },
+  ];
+}

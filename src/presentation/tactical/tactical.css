@@ -348,8 +348,8 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
 
 .tac-chat {
   padding: 2px 8px;
-  font-size: 12px;
-  background: rgba(10, 22, 16, 0.78);
+  font-size: 14px; /* 음성 없이 글자만으로 읽는다 (결정 73) */
+  background: rgba(10, 22, 16, 0.9);
   border-left: 3px solid var(--good, #6cf08a);
   border-radius: 3px;
   animation: tac-chat-in 0.18s ease-out;

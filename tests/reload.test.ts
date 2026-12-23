@@ -1,7 +1,9 @@
 // 장전 개편 (결정 73, 분대 설계 12.12): 직접 장전 명령의 순번·속도·결정성, 탄약 칸, 소리와 그림이 함께 쓰는 시간표.
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
-import { BELT_FEED, RELOAD_CUES, SHELL_PUSH, reloadCueOf, type ReloadCueId } from '../src/content/reloadCues';
+import { BELT_FEED, RELOAD_CUES, SHELL_PUSH, reloadCueOf, reloadStepsOf, type ReloadCueId } from '../src/content/reloadCues';
+import { ReloadSteps, type ReloadStepEvent } from '../src/presentation/soldier/reloadSteps';
+import { clearBubble, type BubbleBox } from '../src/presentation/tactical/reloadShout';
 import { RunAudioDirector } from '../src/audio/eventMap';
 import { SOUNDS } from '../src/audio/sounds';
 import { PIP_MAX, filledPips, pipWidth, pipsOf } from '../src/presentation/ammoPips';
@@ -237,3 +239,112 @@ describe('장전 시간표: 소리와 그림', () => {
   });
 });
 
+
+describe('장전 단계 이벤트 (12.12)', () => {
+  const GUN_CASES: [ReloadCueId, string[]][] = [
+    ['mag', ['release', 'out', 'in', 'rack', 'ready']],
+    ['sniper', ['release', 'out', 'in', 'rack', 'ready']],
+    ['belt', ['release', 'out', 'feed', 'in', 'rack', 'ready']],
+  ];
+  /** 소총수 하나를 장전시키고 단계를 시각과 함께 모은다. every = 몇 틱마다 한 프레임인가 */
+  const collect = (s: RunState, sec: number, every = 1, each?: (tick: number) => void): (ReloadStepEvent & { t: number })[] => {
+    const tracker = new ReloadSteps();
+    const out: (ReloadStepEvent & { t: number })[] = [];
+    tracker.update(s);
+    for (let i = 1; i <= sec * 60; i++) {
+      each?.(i);
+      step(s);
+      if (i % every === 0) for (const e of tracker.update(s)) out.push({ ...e, t: s.time });
+    }
+    return out;
+  };
+  const arm = (s: RunState, kind: 'mg' | 'sniperRifle'): void => {
+    const g = Object.values(GUNS).find((d) => d.family === (kind === 'mg' ? 'mg' : 'sniper') && !gunModeStats(s.balance, d.id, s.squad[0].fireMode).reloadPerRound)!;
+    Object.assign(s.squad[0], { weapon: kind, gun: g.id });
+  };
+
+  it('탄창 총: 단계가 순서대로 한 번씩, 그림이 바뀌는 시점에 나온다', () => {
+    for (const [cue, steps] of GUN_CASES) {
+      const s = rifles(1);
+      if (cue !== 'mag') arm(s, cue === 'belt' ? 'mg' : 'sniperRifle');
+      s.squad[0].ammo = 0;
+      const ev = collect(s, 6);
+      expect(ev.map((e) => e.step)).toEqual(steps);
+      expect(ev.every((e) => e.cue === cue)).toBe(true);
+      const from = ev[0].t - RELOAD_CUES[cue].release / ev[0].speed;
+      for (const [i, c] of reloadStepsOf(cue).entries()) expect(Math.abs(ev[i].t - from - c.at / ev[i].speed)).toBeLessThan(0.035);
+    }
+  });
+
+  it('프레임이 느려도 빠지거나 겹치지 않는다', () => {
+    const at = (every: number): string[] => {
+      const s = rifles(1);
+      s.squad[0].ammo = 0;
+      return collect(s, 3, every).map((e) => e.step);
+    };
+    expect(at(12)).toEqual(at(1));
+    expect(at(45)).toEqual(at(1));
+  });
+
+  const pump = (s: RunState): void => {
+    const g = Object.values(GUNS).find((d) => gunModeStats(s.balance, d.id, s.squad[0].fireMode).reloadPerRound)!;
+    Object.assign(s.squad[0], { weapon: g.family, gun: g.id, magazine: 6 });
+  };
+
+  it('산탄총: 발마다 밀어 넣기 → 들어감, 다 채우면 펌프', () => {
+    for (const every of [1, 2, 10]) {
+      const s = rifles(1);
+      pump(s);
+      s.squad[0].ammo = 2;
+      expect(collect(s, 4, every).map((e) => e.step)).toEqual([...Array.from({ length: 4 }, () => ['push', 'shell']).flat(), 'pump']);
+    }
+  });
+
+  it('다 채우자마자 쏘아 탄이 줄어도 펌프를 알린다', () => {
+    const s = rifles(1);
+    pump(s);
+    Object.assign(s.squad[0], { ammo: 5, reloading: true, reloadTime: 0.4, reloadLeft: 0.02 });
+    const tracker = new ReloadSteps();
+    tracker.update(s);
+    s.time += 1 / 30;
+    Object.assign(s.squad[0], { ammo: 5, reloading: false, reloadLeft: 0 });
+    expect(tracker.update(s).map((e) => e.step)).toEqual(['shell', 'pump']);
+  });
+
+  it('쓰러지면 멈춤을 한 번 알리고, 소형 장비를 쓰는 동안은 멈췄다가 남은 단계를 잇는다', () => {
+    const down = rifles(2);
+    down.squad[0].ammo = 0;
+    const a = collect(down, 3, 1, (i) => {
+      if (i === 30) down.squad[0].state = 'downed';
+    }).filter((e) => e.index === 0);
+    expect(a.map((e) => e.step)).toEqual(['release', 'out', 'stop']);
+
+    const busy = rifles(1);
+    busy.squad[0].ammo = 0;
+    const b = collect(busy, 4, 1, (i) => {
+      if (i >= 30 && i <= 60) busy.squad[0].itemBusy = i < 60 ? 1 : 0;
+    });
+    expect(b.map((e) => e.step)).toEqual(['release', 'out', 'stop', 'in', 'rack', 'ready']);
+  });
+
+  it('직접 장전은 빠른 만큼 speed 가 크다', () => {
+    const s = rifles(1);
+    s.squad[0].ammo = 20;
+    order(s);
+    const ev = collect(s, 3);
+    expect(ev.every((e) => e.manual)).toBe(true);
+    const auto = rifles(1);
+    auto.squad[0].ammo = 0;
+    expect(ev[0].speed / collect(auto, 3)[0].speed).toBeCloseTo(1 / M.timeMul, 3);
+  });
+});
+
+describe('글자로 읽는 외침', () => {
+  it('붙어 선 대원의 말풍선은 서로 겹치지 않는다', () => {
+    const box = { w: 120, h: 20 };
+    const placed: BubbleBox[] = [];
+    for (const [x, y] of [[0, 0], [40, -5], [20, 8]]) placed.push({ ...box, x, y: clearBubble({ ...box, x, y }, placed) });
+    for (const [i, a] of placed.entries()) for (const b of placed.slice(i + 1)) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(20);
+    expect(clearBubble({ ...box, x: 300, y: 0 }, placed)).toBe(0); // 멀면 그대로
+  });
+});

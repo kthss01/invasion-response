@@ -6,6 +6,8 @@ import type { LootDropView, LootHudView } from '../presentation/lootView';
 import { queueCommand } from '../simulation/commands';
 import { TacticalControls } from '../presentation/tactical/tacticalControls';
 import type { SoldierDrawState } from '../presentation/squadView';
+import { ReloadSteps } from '../presentation/soldier/reloadSteps';
+import { noteReloadSteps } from '../presentation/soldier/soldierActs';
 import { audio } from '../audio';
 import { BALANCE } from '../content/balance';
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters';
@@ -100,6 +102,8 @@ export class App {
   private slowLeft = 0;
   /** 이번 런에서 새로 조우한 키 (캠페인 "조우함" 기록, 03 4.2) */
   private runSights = new Set<string>();
+  /** 장전 단계 이벤트: 그림과 소리가 같은 순간에 맞춘다 (결정 73) */
+  private readonly reloadSteps = new ReloadSteps();
   private levelUpOpenedAt = 0;
   private shownChoicesFor: readonly string[] | null = null;
   private lastTime = 0;
@@ -613,6 +617,7 @@ export class App {
       for (const s of sights) this.runSights.add(s.key);
     }
     this.campaign.handleEvents(sights.map((s) => ({ type: 'radio' as const, text: s.radio })));
+    noteReloadSteps(this.reloadSteps.update(state));
     audio.onRun(state); // 이벤트 → 효과음·출혈 박동·전투 음악 (src/audio)
     this.sandboxRun?.onEvents(state.events); // 테스트 모드 결과 통계 (능력 발동 등)
     state.events.length = 0;

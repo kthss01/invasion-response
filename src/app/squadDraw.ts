@@ -5,7 +5,7 @@ import { readAmmo } from '../presentation/squadPoseInput';
 import { hasAbility } from '../simulation/abilities';
 import { soldierBuffs } from '../presentation/squadBuffs';
 import { armorTierOf } from '../presentation/soldier/armorLook';
-import { soldierActOf, trackShellReload } from '../presentation/soldier/soldierActs';
+import { soldierActOf } from '../presentation/soldier/soldierActs';
 
 /** 발사 후 총구 섬광을 보이는 틱 수 */
 const FIRE_FLASH_TICKS = 4;
@@ -20,7 +20,6 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
   const auraRadius = state.balance.squad.fieldCommand.radius; // 야전 지휘 반경 (12.10)
   for (const m of state.squad) {
     const ammo = readAmmo(m, state.balance); // 발밑 탄약 칸·장전 표시 (분대 설계 3.5)
-    if (ammo?.perShell) trackShellReload(m.index, m.reloading, m.ammo >= m.magazine);
     const act = soldierActOf(m.index, state.time); // 투척·치료·피격·탑승 동작 (결정 57)
     // 탈출한 대원은 그리지 않는다(막 탑승한 대원만 오르는 모습). 전사자는 시신·인식표로 그린다(작업 C)
     if (m.state === 'extracted' && act?.kind !== 'board') continue;
