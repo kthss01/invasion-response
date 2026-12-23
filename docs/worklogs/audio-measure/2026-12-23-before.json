@@ -1,0 +1,1100 @@
+{
+ "scenes": [
+  {
+   "id": "title",
+   "label": "타이틀",
+   "seconds": 40,
+   "m": {
+    "lufs": -24.2,
+    "maxMomentary": -21.4,
+    "rms": -26,
+    "peak": -12.4,
+    "bands": {
+     "sub": 0.33087731801055453,
+     "low": 0.4621981147425049,
+     "mid": 0.2053819664129872,
+     "presence": 0.0015393206822439222,
+     "high": 0.000003280151709649221
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.361
+    }
+   },
+   "alerts": [],
+   "renderMs": 8106
+  },
+  {
+   "id": "base",
+   "label": "기지 (버튼·완료음)",
+   "seconds": 40,
+   "m": {
+    "lufs": -24.3,
+    "maxMomentary": -21,
+    "rms": -26.1,
+    "peak": -12.1,
+    "bands": {
+     "sub": 0.3210644740070056,
+     "low": 0.47296591568702895,
+     "mid": 0.2032428403116685,
+     "presence": 0.0026501231549697466,
+     "high": 0.00007664683932712524
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.376
+    }
+   },
+   "alerts": [
+    [
+     "연구 완료",
+     -7.8
+    ]
+   ],
+   "renderMs": 4815
+  },
+  {
+   "id": "command",
+   "label": "지휘소 (경보·보고)",
+   "seconds": 40,
+   "m": {
+    "lufs": -24,
+    "maxMomentary": -19.8,
+    "rms": -25.8,
+    "peak": -10.8,
+    "bands": {
+     "sub": 0.3229765257953711,
+     "low": 0.4632864997627677,
+     "mid": 0.21112957880790842,
+     "presence": 0.002580407715485058,
+     "high": 0.00002698791846778079
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.37
+    }
+   },
+   "alerts": [
+    [
+     "비행체 탐지",
+     -12.5
+    ],
+    [
+     "월간 보고",
+     -7.1
+    ]
+   ],
+   "renderMs": 8117
+  },
+  {
+   "id": "ground-early",
+   "label": "지상 초반 (4명·적 20)",
+   "seconds": 40,
+   "m": {
+    "lufs": -21.8,
+    "maxMomentary": -17.1,
+    "rms": -23.8,
+    "peak": -3,
+    "bands": {
+     "sub": 0.43918436866865795,
+     "low": 0.3786907294344624,
+     "mid": 0.07845298829765174,
+     "presence": 0.08876013321666455,
+     "high": 0.014911780382563314
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.33
+    }
+   },
+   "alerts": [
+    [
+     "정예 출현",
+     -3
+    ],
+    [
+     "장전 무전",
+     -3.7
+    ]
+   ],
+   "renderMs": 11315
+  },
+  {
+   "id": "ground-heavy",
+   "label": "지상 격전 (6명·적 300)",
+   "seconds": 45,
+   "m": {
+    "lufs": -18.7,
+    "maxMomentary": -13.1,
+    "rms": -20.7,
+    "peak": -2.2,
+    "bands": {
+     "sub": 0.41069932078845955,
+     "low": 0.3222817234114857,
+     "mid": 0.180927235370694,
+     "presence": 0.07737805987867138,
+     "high": 0.008713660550689334
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.317
+    }
+   },
+   "alerts": [
+    [
+     "정예 출현",
+     -6.6
+    ],
+    [
+     "장전 무전",
+     -7.1
+    ],
+    [
+     "대원 쓰러짐",
+     -3.4
+    ],
+    [
+     "무전",
+     -1.4
+    ]
+   ],
+   "renderMs": 16663
+  },
+  {
+   "id": "boss",
+   "label": "보스전 (HP 100→10%)",
+   "seconds": 60,
+   "m": {
+    "lufs": -18.3,
+    "maxMomentary": -13.1,
+    "rms": -20.1,
+    "peak": -1.3,
+    "bands": {
+     "sub": 0.45648988631742615,
+     "low": 0.329860269929491,
+     "mid": 0.14120505338969255,
+     "presence": 0.06505230818636476,
+     "high": 0.007392482177025416
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.595
+    }
+   },
+   "alerts": [
+    [
+     "보스 예고 1",
+     -2.9
+    ],
+    [
+     "보스 예고 2",
+     -3.9
+    ],
+    [
+     "보스 예고 3",
+     -5.3
+    ]
+   ],
+   "renderMs": 33182
+  },
+  {
+   "id": "extraction",
+   "label": "탈출 (요청→접근→착륙·마감→이륙)",
+   "seconds": 60,
+   "m": {
+    "lufs": -19.3,
+    "maxMomentary": -13.8,
+    "rms": -21.3,
+    "peak": -2,
+    "bands": {
+     "sub": 0.40283244797231393,
+     "low": 0.3258423698105538,
+     "mid": 0.18182711432775187,
+     "presence": 0.07960072021512965,
+     "high": 0.009897347674250786
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.387
+    }
+   },
+   "alerts": [
+    [
+     "탈출 요청",
+     -2.7
+    ],
+    [
+     "착륙",
+     -8.5
+    ]
+   ],
+   "renderMs": 29357
+  },
+  {
+   "id": "air",
+   "label": "공중전 (교전→격화→최후)",
+   "seconds": 45,
+   "m": {
+    "lufs": -21.2,
+    "maxMomentary": -15.3,
+    "rms": -23.4,
+    "peak": -3.8,
+    "bands": {
+     "sub": 0.34155506648011624,
+     "low": 0.4255959275006555,
+     "mid": 0.12861314952842656,
+     "presence": 0.08914255278880108,
+     "high": 0.01509330370200064
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.318
+    }
+   },
+   "alerts": [
+    [
+     "선체 경고",
+     0.3
+    ],
+    [
+     "군집 접근",
+     -4.6
+    ],
+    [
+     "보스 예고",
+     -3
+    ]
+   ],
+   "renderMs": 9756
+  }
+ ],
+ "cycles": {
+  "base": 75,
+  "combat": 42.9,
+  "boss": 30,
+  "air": 27.4
+ },
+ "sfx": [
+  {
+   "id": "card_select",
+   "maxMomentary": -120,
+   "peak": -19.4,
+   "centroid": 922,
+   "tail": 0.12
+  },
+  {
+   "id": "ui_click",
+   "maxMomentary": -120,
+   "peak": -20.2,
+   "centroid": 2867,
+   "tail": 0.02
+  },
+  {
+   "id": "ui_tab",
+   "maxMomentary": -120,
+   "peak": -20.7,
+   "centroid": 1470,
+   "tail": 0.08
+  },
+  {
+   "id": "ui_type",
+   "maxMomentary": -120,
+   "peak": -20.7,
+   "centroid": 5667,
+   "tail": 0.01
+  },
+  {
+   "id": "ui_confirm",
+   "maxMomentary": -120,
+   "peak": -20,
+   "centroid": 947,
+   "tail": 0.13
+  },
+  {
+   "id": "ui_back",
+   "maxMomentary": -120,
+   "peak": -20.9,
+   "centroid": 865,
+   "tail": 0.12
+  },
+  {
+   "id": "ui_error",
+   "maxMomentary": -120,
+   "peak": -21.4,
+   "centroid": 251,
+   "tail": 0.25
+  },
+  {
+   "id": "alarm_ufo",
+   "maxMomentary": -36,
+   "peak": -19.1,
+   "centroid": 755,
+   "tail": 1.37
+  },
+  {
+   "id": "alarm_mission",
+   "maxMomentary": -33.5,
+   "peak": -20,
+   "centroid": 1288,
+   "tail": 0.53
+  },
+  {
+   "id": "alarm_report",
+   "maxMomentary": -32,
+   "peak": -6.9,
+   "centroid": 1150,
+   "tail": 0.86
+  },
+  {
+   "id": "research_done",
+   "maxMomentary": -26.9,
+   "peak": -16.3,
+   "centroid": 983,
+   "tail": 0.9
+  },
+  {
+   "id": "build_done",
+   "maxMomentary": -30.1,
+   "peak": -17.4,
+   "centroid": 934,
+   "tail": 0.91
+  },
+  {
+   "id": "promotion",
+   "maxMomentary": -33.6,
+   "peak": -19.9,
+   "centroid": 872,
+   "tail": 0.95
+  },
+  {
+   "id": "memorial",
+   "maxMomentary": -24.3,
+   "peak": -13.1,
+   "centroid": 198,
+   "tail": 1.85
+  },
+  {
+   "id": "fire_rifle_conventional",
+   "maxMomentary": -120,
+   "peak": -5.2,
+   "centroid": 598,
+   "tail": 0.07
+  },
+  {
+   "id": "fire_rifle_laser",
+   "maxMomentary": -120,
+   "peak": -16.2,
+   "centroid": 2478,
+   "tail": 0.08
+  },
+  {
+   "id": "fire_rifle_pulse",
+   "maxMomentary": -120,
+   "peak": -8.7,
+   "centroid": 124,
+   "tail": 0.08
+  },
+  {
+   "id": "fire_shotgun_conventional",
+   "maxMomentary": -22.7,
+   "peak": -1.5,
+   "centroid": 424,
+   "tail": 0.37
+  },
+  {
+   "id": "fire_shotgun_laser",
+   "maxMomentary": -30.1,
+   "peak": -12,
+   "centroid": 1547,
+   "tail": 0.15
+  },
+  {
+   "id": "fire_shotgun_pulse",
+   "maxMomentary": -26.6,
+   "peak": -5.2,
+   "centroid": 125,
+   "tail": 0.14
+  },
+  {
+   "id": "fire_sniper_conventional",
+   "maxMomentary": -21.8,
+   "peak": 0.7,
+   "centroid": 591,
+   "tail": 0.66
+  },
+  {
+   "id": "fire_sniper_laser",
+   "maxMomentary": -25.4,
+   "peak": -9.1,
+   "centroid": 2707,
+   "tail": 0.54
+  },
+  {
+   "id": "fire_sniper_pulse",
+   "maxMomentary": -21.8,
+   "peak": -1.4,
+   "centroid": 265,
+   "tail": 0.67
+  },
+  {
+   "id": "fire_mg_conventional",
+   "maxMomentary": -120,
+   "peak": -3.5,
+   "centroid": 407,
+   "tail": 0.06
+  },
+  {
+   "id": "fire_mg_laser",
+   "maxMomentary": -120,
+   "peak": -12.6,
+   "centroid": 195,
+   "tail": 0.06
+  },
+  {
+   "id": "fire_mg_pulse",
+   "maxMomentary": -120,
+   "peak": -8.5,
+   "centroid": 133,
+   "tail": 0.05
+  },
+  {
+   "id": "mg_tail",
+   "maxMomentary": -50.3,
+   "peak": -30.9,
+   "centroid": 1066,
+   "tail": 0.22
+  },
+  {
+   "id": "rocket_launch",
+   "maxMomentary": -29.2,
+   "peak": -9.1,
+   "centroid": 153,
+   "tail": 0.25
+  },
+  {
+   "id": "explosion",
+   "maxMomentary": -11.9,
+   "peak": 3,
+   "centroid": 379,
+   "tail": 0.49
+  },
+  {
+   "id": "hit",
+   "maxMomentary": -120,
+   "peak": -18.6,
+   "centroid": 305,
+   "tail": 0.03
+  },
+  {
+   "id": "enemy_death",
+   "maxMomentary": -120,
+   "peak": -18.2,
+   "centroid": 473,
+   "tail": 0.12
+  },
+  {
+   "id": "enemy_death_big",
+   "maxMomentary": -25.6,
+   "peak": -5.5,
+   "centroid": 144,
+   "tail": 0.2
+  },
+  {
+   "id": "boss_death",
+   "maxMomentary": -9.5,
+   "peak": 4,
+   "centroid": 200,
+   "tail": 0.91
+  },
+  {
+   "id": "shield_break",
+   "maxMomentary": -26.5,
+   "peak": -6.8,
+   "centroid": 4471,
+   "tail": 0.16
+  },
+  {
+   "id": "enemy_aim",
+   "maxMomentary": -37.6,
+   "peak": -20.1,
+   "centroid": 733,
+   "tail": 0.25
+  },
+  {
+   "id": "enemy_shot",
+   "maxMomentary": -120,
+   "peak": -16.6,
+   "centroid": 898,
+   "tail": 0.09
+  },
+  {
+   "id": "boss_spawn",
+   "maxMomentary": -17.6,
+   "peak": -3.4,
+   "centroid": 74,
+   "tail": 1.52
+  },
+  {
+   "id": "boss_telegraph",
+   "maxMomentary": -33.1,
+   "peak": -17.4,
+   "centroid": 704,
+   "tail": 0.61
+  },
+  {
+   "id": "boss_dash",
+   "maxMomentary": -32.6,
+   "peak": -14.3,
+   "centroid": 132,
+   "tail": 0.31
+  },
+  {
+   "id": "elite_spawn",
+   "maxMomentary": -34.1,
+   "peak": -19.2,
+   "centroid": 709,
+   "tail": 0.67
+  },
+  {
+   "id": "elite_suppressed",
+   "maxMomentary": -32.3,
+   "peak": -14.5,
+   "centroid": 1017,
+   "tail": 0.31
+  },
+  {
+   "id": "elite_summon",
+   "maxMomentary": -35.4,
+   "peak": -16.8,
+   "centroid": 268,
+   "tail": 0.31
+  },
+  {
+   "id": "soldier_hurt",
+   "maxMomentary": -120,
+   "peak": -7.9,
+   "centroid": 185,
+   "tail": 0.06
+  },
+  {
+   "id": "soldier_downed",
+   "maxMomentary": -24.2,
+   "peak": -6.2,
+   "centroid": 151,
+   "tail": 0.46
+  },
+  {
+   "id": "bleed_tick",
+   "maxMomentary": -120,
+   "peak": -11.1,
+   "centroid": 73,
+   "tail": 0.19
+  },
+  {
+   "id": "bleed_tick_urgent",
+   "maxMomentary": -120,
+   "peak": -7.6,
+   "centroid": 79,
+   "tail": 0.14
+  },
+  {
+   "id": "carry",
+   "maxMomentary": -120,
+   "peak": -15.8,
+   "centroid": 1213,
+   "tail": 0.29
+  },
+  {
+   "id": "drop",
+   "maxMomentary": -120,
+   "peak": -8.3,
+   "centroid": 154,
+   "tail": 0.22
+  },
+  {
+   "id": "stabilized",
+   "maxMomentary": -33.7,
+   "peak": -20,
+   "centroid": 970,
+   "tail": 0.32
+  },
+  {
+   "id": "squad_heal",
+   "maxMomentary": -34.3,
+   "peak": -22.9,
+   "centroid": 831,
+   "tail": 0.47
+  },
+  {
+   "id": "kia",
+   "maxMomentary": -24.3,
+   "peak": -12.6,
+   "centroid": 185,
+   "tail": 1.56
+  },
+  {
+   "id": "ability_focus",
+   "maxMomentary": -37.6,
+   "peak": -18.2,
+   "centroid": 195,
+   "tail": 0.16
+  },
+  {
+   "id": "ability_snap",
+   "maxMomentary": -120,
+   "peak": -27.2,
+   "centroid": 2767,
+   "tail": 0.08
+  },
+  {
+   "id": "ability_chain",
+   "maxMomentary": -120,
+   "peak": -26.2,
+   "centroid": 2436,
+   "tail": 0.08
+  },
+  {
+   "id": "ability_mark",
+   "maxMomentary": -37.5,
+   "peak": -25.4,
+   "centroid": 2383,
+   "tail": 0.36
+  },
+  {
+   "id": "ability_surge",
+   "maxMomentary": -39.3,
+   "peak": -24.2,
+   "centroid": 679,
+   "tail": 0.42
+  },
+  {
+   "id": "ability_hold",
+   "maxMomentary": -28.9,
+   "peak": -13.9,
+   "centroid": 127,
+   "tail": 0.93
+  },
+  {
+   "id": "ability_barrage",
+   "maxMomentary": -41,
+   "peak": -22.3,
+   "centroid": 499,
+   "tail": 0.61
+  },
+  {
+   "id": "ability_shelter",
+   "maxMomentary": -31.1,
+   "peak": -19.8,
+   "centroid": 940,
+   "tail": 0.97
+  },
+  {
+   "id": "ability_generic",
+   "maxMomentary": -44.8,
+   "peak": -28.5,
+   "centroid": 930,
+   "tail": 0.26
+  },
+  {
+   "id": "revive",
+   "maxMomentary": -30.3,
+   "peak": -19.5,
+   "centroid": 620,
+   "tail": 0.72
+  },
+  {
+   "id": "smoke_pop",
+   "maxMomentary": -33,
+   "peak": -17,
+   "centroid": 1161,
+   "tail": 0.84
+  },
+  {
+   "id": "dropship_inbound",
+   "maxMomentary": -36.4,
+   "peak": -23.4,
+   "centroid": 98,
+   "tail": 2.15
+  },
+  {
+   "id": "dropship_land",
+   "maxMomentary": -28.8,
+   "peak": -10.8,
+   "centroid": 131,
+   "tail": 2.18
+  },
+  {
+   "id": "board_step",
+   "maxMomentary": -120,
+   "peak": -22.6,
+   "centroid": 297,
+   "tail": 0.2
+  },
+  {
+   "id": "item_throw",
+   "maxMomentary": -48,
+   "peak": -25.8,
+   "centroid": 2250,
+   "tail": 0.26
+  },
+  {
+   "id": "item_stim",
+   "maxMomentary": -37,
+   "peak": -17.8,
+   "centroid": 89,
+   "tail": 0.67
+  },
+  {
+   "id": "reload_radio",
+   "maxMomentary": -120,
+   "peak": -30.9,
+   "centroid": 2318,
+   "tail": 0.28
+  },
+  {
+   "id": "radio_open",
+   "maxMomentary": -120,
+   "peak": -31.6,
+   "centroid": 2119,
+   "tail": 0.08
+  },
+  {
+   "id": "radio_close",
+   "maxMomentary": -120,
+   "peak": -30.4,
+   "centroid": 2214,
+   "tail": 0.18
+  },
+  {
+   "id": "extraction_open",
+   "maxMomentary": -34,
+   "peak": -18.1,
+   "centroid": 780,
+   "tail": 0.89
+  },
+  {
+   "id": "extraction_complete",
+   "maxMomentary": -32.8,
+   "peak": -18.9,
+   "centroid": 289,
+   "tail": 1.62
+  },
+  {
+   "id": "debris",
+   "maxMomentary": -120,
+   "peak": -22.9,
+   "centroid": 2638,
+   "tail": 0.13
+  },
+  {
+   "id": "radio",
+   "maxMomentary": -120,
+   "peak": -23.5,
+   "centroid": 2039,
+   "tail": 0.1
+  },
+  {
+   "id": "xp_pickup",
+   "maxMomentary": -120,
+   "peak": -25.9,
+   "centroid": 857,
+   "tail": 0.04
+  },
+  {
+   "id": "level_up",
+   "maxMomentary": -31.6,
+   "peak": -20.9,
+   "centroid": 978,
+   "tail": 0.5
+  },
+  {
+   "id": "pulse_wave",
+   "maxMomentary": -27.8,
+   "peak": -9.8,
+   "centroid": 159,
+   "tail": 0.16
+  },
+  {
+   "id": "crit_hit",
+   "maxMomentary": -29.1,
+   "peak": -9.1,
+   "centroid": 383,
+   "tail": 0.21
+  },
+  {
+   "id": "victory",
+   "maxMomentary": -18.4,
+   "peak": -5.8,
+   "centroid": 404,
+   "tail": 4.6
+  },
+  {
+   "id": "defeat",
+   "maxMomentary": -20.8,
+   "peak": -8.7,
+   "centroid": 195,
+   "tail": 6.17
+  },
+  {
+   "id": "theme_report",
+   "maxMomentary": -22.4,
+   "peak": -12.5,
+   "centroid": 462,
+   "tail": 3.6
+  },
+  {
+   "id": "loot_sample",
+   "maxMomentary": -120,
+   "peak": -22.8,
+   "centroid": 721,
+   "tail": 0.13
+  },
+  {
+   "id": "loot_alloy",
+   "maxMomentary": -120,
+   "peak": -20.9,
+   "centroid": 2441,
+   "tail": 0.12
+  },
+  {
+   "id": "loot_fragment",
+   "maxMomentary": -120,
+   "peak": -25.4,
+   "centroid": 2766,
+   "tail": 0.09
+  },
+  {
+   "id": "loot_core",
+   "maxMomentary": -120,
+   "peak": -27.5,
+   "centroid": 1388,
+   "tail": 0.19
+  },
+  {
+   "id": "loot_rare",
+   "maxMomentary": -35.3,
+   "peak": -22.8,
+   "centroid": 2390,
+   "tail": 0.4
+  },
+  {
+   "id": "loot_specimen",
+   "maxMomentary": -120,
+   "peak": -18.1,
+   "centroid": 217,
+   "tail": 0.18
+  },
+  {
+   "id": "loot_heavy",
+   "maxMomentary": -36.2,
+   "peak": -19.9,
+   "centroid": 641,
+   "tail": 0.37
+  },
+  {
+   "id": "reload_mag",
+   "maxMomentary": -42.8,
+   "peak": -19,
+   "centroid": 405,
+   "tail": 1.44
+  },
+  {
+   "id": "reload_sniper",
+   "maxMomentary": -42.3,
+   "peak": -18.6,
+   "centroid": 358,
+   "tail": 2.01
+  },
+  {
+   "id": "reload_shell",
+   "maxMomentary": -120,
+   "peak": -30.1,
+   "centroid": 2142,
+   "tail": 0.07
+  },
+  {
+   "id": "reload_pump",
+   "maxMomentary": -120,
+   "peak": -18.3,
+   "centroid": 385,
+   "tail": 0.17
+  },
+  {
+   "id": "dry_fire",
+   "maxMomentary": -120,
+   "peak": -13.1,
+   "centroid": 7037,
+   "tail": 0.03
+  },
+  {
+   "id": "dry_fire_cell",
+   "maxMomentary": -120,
+   "peak": -19.5,
+   "centroid": 1105,
+   "tail": 0.06
+  },
+  {
+   "id": "reload_belt",
+   "maxMomentary": -39.5,
+   "peak": -16.4,
+   "centroid": 280,
+   "tail": 3.14
+  },
+  {
+   "id": "reload_cell",
+   "maxMomentary": -40.7,
+   "peak": -24.3,
+   "centroid": 632,
+   "tail": 1.51
+  },
+  {
+   "id": "reload_cell_shell",
+   "maxMomentary": -120,
+   "peak": -29.1,
+   "centroid": 814,
+   "tail": 0.1
+  },
+  {
+   "id": "air_missile",
+   "maxMomentary": -37.6,
+   "peak": -18.1,
+   "centroid": 252,
+   "tail": 0.2
+  },
+  {
+   "id": "air_cannon",
+   "maxMomentary": -120,
+   "peak": -6.4,
+   "centroid": 494,
+   "tail": 0.03
+  },
+  {
+   "id": "air_disruptor",
+   "maxMomentary": -120,
+   "peak": -21.8,
+   "centroid": 257,
+   "tail": 0.19
+  },
+  {
+   "id": "air_kill",
+   "maxMomentary": -23.2,
+   "peak": -4.5,
+   "centroid": 469,
+   "tail": 0.19
+  },
+  {
+   "id": "craft_hit",
+   "maxMomentary": -120,
+   "peak": -19.4,
+   "centroid": 697,
+   "tail": 0.15
+  },
+  {
+   "id": "hull_warning",
+   "maxMomentary": -37.5,
+   "peak": -21.2,
+   "centroid": 953,
+   "tail": 0.52
+  },
+  {
+   "id": "stage_change",
+   "maxMomentary": -39,
+   "peak": -22.1,
+   "centroid": 392,
+   "tail": 0.55
+  },
+  {
+   "id": "swarm_warning",
+   "maxMomentary": -36.8,
+   "peak": -21.5,
+   "centroid": 321,
+   "tail": 0.7
+  },
+  {
+   "id": "shield_block",
+   "maxMomentary": -120,
+   "peak": -23.9,
+   "centroid": 2254,
+   "tail": 0.09
+  },
+  {
+   "id": "mine_armed",
+   "maxMomentary": -120,
+   "peak": -27.7,
+   "centroid": 2434,
+   "tail": 0.15
+  },
+  {
+   "id": "module_use",
+   "maxMomentary": -41.2,
+   "peak": -20.8,
+   "centroid": 989,
+   "tail": 0.2
+  },
+  {
+   "id": "chaff",
+   "maxMomentary": -40.3,
+   "peak": -23,
+   "centroid": 3680,
+   "tail": 0.3
+  },
+  {
+   "id": "air_roll",
+   "maxMomentary": -44.5,
+   "peak": -25.1,
+   "centroid": 1552,
+   "tail": 0.23
+  },
+  {
+   "id": "boost_ignite",
+   "maxMomentary": -34,
+   "peak": -15.3,
+   "centroid": 72,
+   "tail": 0.25
+  },
+  {
+   "id": "boost_burn",
+   "maxMomentary": -35.2,
+   "peak": -22.3,
+   "centroid": 100,
+   "tail": 1.2
+  },
+  {
+   "id": "boost_off",
+   "maxMomentary": -51.8,
+   "peak": -31.1,
+   "centroid": 484,
+   "tail": 0.24
+  },
+  {
+   "id": "hangar_open",
+   "maxMomentary": -37.9,
+   "peak": -22.4,
+   "centroid": 531,
+   "tail": 0.57
+  },
+  {
+   "id": "hangar_launch",
+   "maxMomentary": -44.9,
+   "peak": -27.2,
+   "centroid": 537,
+   "tail": 0.31
+  },
+  {
+   "id": "turret_fire",
+   "maxMomentary": -120,
+   "peak": -16.8,
+   "centroid": 172,
+   "tail": 0.1
+  },
+  {
+   "id": "shield_deploy",
+   "maxMomentary": -36.4,
+   "peak": -21.3,
+   "centroid": 558,
+   "tail": 0.64
+  }
+ ],
+ "ms": 246322,
+ "errors": []
+}
