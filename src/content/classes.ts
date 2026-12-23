@@ -224,6 +224,25 @@ export function abilityOptions(classId: ClassId, rank: RankIndex): AbilityDef[] 
   return ABILITIES.filter((a) => a.classId === classId && a.rank === rank);
 }
 
+/**
+ * 계급까지의 능력 목록을 갈래 지정으로 만든다 (측정·테스트용, 결정 54).
+ * 고정 계급(1·7)은 모두 넣고, 2~6계급은 pick(계급)이 돌려준 갈래(0·1)를 넣는다.
+ * 예: 돌파 갈래만 = abilitiesForLines('assault', 7, () => 0), 6계급만 생존 = (r) => (r === 6 ? 1 : 0)
+ */
+export function abilitiesForLines(classId: CombatClassId, rank: RankIndex, pick: (rank: RankIndex) => 0 | 1): string[] {
+  const out: string[] = [];
+  for (let r = 1; r <= rank; r++) {
+    const opts = abilityOptions(classId, r as RankIndex);
+    if (FIXED_ABILITY_RANKS.includes(r as RankIndex)) out.push(...opts.map((a) => a.id));
+    else {
+      const line = pick(r as RankIndex);
+      const a = opts.find((x) => x.line === line);
+      if (a) out.push(a.id);
+    }
+  }
+  return out;
+}
+
 export function rankName(rank: RankIndex): string {
   return RANK_NAMES[rank];
 }

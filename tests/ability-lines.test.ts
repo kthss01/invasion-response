@@ -1,7 +1,7 @@
 // 병과 능력 두 갈래 재설계 (결정 54, 07 개정 4): 데이터 구조와 새 행동형 능력의 시뮬레이션 효과.
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
-import { ABILITIES, CLASS_LINES, COMBAT_CLASSES, abilityOptions } from '../src/content/classes';
+import { ABILITIES, CLASS_LINES, COMBAT_CLASSES, abilitiesForLines, abilityOptions } from '../src/content/classes';
 import { abilityCooldownMul, abilityMobilityMul, abilityState, enemySpeedMul } from '../src/simulation/abilities';
 import { damageEnemy } from '../src/simulation/combat';
 import { createRangedEnemy } from '../src/simulation/enemies';
@@ -231,3 +231,19 @@ describe('저격병 갈래', () => {
     expect(triggered(s, 'sniper_close_guard')).toHaveLength(1);
   });
 });
+
+describe('abilitiesForLines (측정용 갈래 지정)', () => {
+  it('고정 계급은 모두, 2~6계급은 지정한 갈래', () => {
+    const all0 = abilitiesForLines('assault', 7, () => 0);
+    expect(all0).toHaveLength(7);
+    expect(all0[0]).toBe('assault_close_quarters');
+    expect(all0.at(-1)).toBe('assault_spearhead');
+    for (const id of all0.slice(1, 6)) expect(ABILITIES.find((a) => a.id === id)!.line).toBe(0);
+    const mixed = abilitiesForLines('assault', 6, (r) => (r === 3 ? 1 : 0));
+    expect(mixed).toContain('assault_grit');
+    expect(mixed).toHaveLength(6);
+    // 의무병 일병은 고정 능력이 둘이다
+    expect(abilitiesForLines('support', 1, () => 0)).toHaveLength(2);
+  });
+});
+
