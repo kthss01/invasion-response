@@ -74,12 +74,13 @@ await shot('1-base');
   const has = (await page.locator('.hg-bay.is-craft').count()) === 2 && (await page.locator('.hg-bay.is-empty').count()) === 2 && (await page.locator('.hg-pilot').count()) === 2;
   if (has) {
     await page.locator('.hg-bay.is-craft').first().click();
-    await page.waitForSelector('.hangar-overlay', { timeout: 3000 }).catch(() => {});
+    await page.waitForSelector('.craft-window', { timeout: 3000 }).catch(() => {});
+    await shot('1c-craft');
   }
-  const opened = (await page.locator('.hangar-overlay').count()) === 1;
+  const opened = (await page.locator('.craft-window').count()) === 1;
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('.hangar-overlay'), null, { timeout: 3000 }).catch(() => {});
-  const closed = (await page.locator('.hangar-overlay').count()) === 0;
+  await page.waitForFunction(() => !document.querySelector('.craft-window'), null, { timeout: 3000 }).catch(() => {});
+  const closed = (await page.locator('.craft-window').count()) === 0;
   const back = (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hangar' && (await page.evaluate(() => !!document.activeElement?.dataset.bay));
   await page.keyboard.press('Escape');
   const hub = (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hub';
@@ -217,14 +218,15 @@ await page.waitForSelector('.hg-screen .hg-bay.is-craft', { timeout: 3000 });
 await page.waitForTimeout(600);
 await shot('5c-hangar-screen');
 await page.locator('.hg-screen .hg-bay.is-craft').first().click();
-await page.waitForSelector('.hangar-overlay', { timeout: 3000 });
+await page.waitForSelector('.craft-window', { timeout: 3000 });
 const hangarInfo = await page.evaluate(() => ({
-  crafts: document.querySelectorAll('.hangar-overlay .hangar-craft').length,
-  pilots: document.querySelectorAll('.hangar-overlay .hangar-pilot').length,
-  faces: document.querySelectorAll('.hangar-overlay .hangar-pilot canvas.portrait').length,
-  compare: document.querySelectorAll('.hangar-overlay .hangar-compare li').length,
+  marks: [...document.querySelectorAll('.craft-window .cw-mark')].map((b) => b.dataset.mark).join(),
+  options: document.querySelectorAll('.craft-window .lo-option').length,
+  pics: document.querySelectorAll('.craft-window .lo-option canvas').length,
+  selects: document.querySelectorAll('.craft-window select').length,
+  stats: document.querySelectorAll('.craft-window .cw-stats .lo-stat').length,
 }));
-check('격납고: 기체 2·파일럿 2(초상)·성능 비교 표', hangarInfo.crafts === 2 && hangarInfo.pilots === 2 && hangarInfo.faces === 2 && hangarInfo.compare >= 6, JSON.stringify(hangarInfo));
+check('기체 창: 기체 위 칸 표시, 부품은 그림 목록(선택 상자 없음), 수치 표', hangarInfo.marks === 'weapon,missile,module0,pilot' && hangarInfo.options >= 4 && hangarInfo.pics === hangarInfo.options && hangarInfo.selects === 0 && hangarInfo.stats === 7, JSON.stringify(hangarInfo));
 await shot('5c-hangar');
 // 디자인 공통 규칙(08): 1366×768에서 격납고 창이 스크롤 없이 들어간다
 {
@@ -232,19 +234,30 @@ await shot('5c-hangar');
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.waitForTimeout(150);
   const fit = await page.evaluate(() => {
-    const p = document.querySelector('.hangar-overlay .hangar-panel');
+    const p = document.querySelector('.craft-window');
     return p ? { scroll: p.scrollHeight, client: p.clientHeight } : null;
   });
-  check('격납고 창: 1366×768에서 스크롤 없음', fit !== null && fit.scroll <= fit.client + 1, JSON.stringify(fit));
+  check('기체 창: 1366×768에서 스크롤 없음', fit !== null && fit.scroll <= fit.client + 1, JSON.stringify(fit));
   if (vp) await page.setViewportSize(vp);
 }
 const before = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.interceptorId));
-await page.locator('.hangar-overlay .hangar-assign').first().selectOption(before[1]);
+// 미사일을 올려 보면 바뀐 수치와 모습이 보이고, 한 번 눌러서는 아직 바뀌지 않는다 (재무장 1일)
+await page.locator('.craft-window .cw-mark[data-mark="missile"]').click();
+const look0 = await page.locator('.cw-figure').getAttribute('data-look');
+await page.locator('.craft-window .lo-option[data-option="air-missile-multi"]').hover();
+const pre = await page.evaluate(() => ({ look: document.querySelector('.cw-figure').dataset.look, changed: document.querySelectorAll('.cw-stats .changed').length }));
+await page.locator('.craft-window .lo-option[data-option="air-missile-multi"]').click();
+const kept = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors[0].status);
+check('기체 창: 부품에 올리면 그림·수치 미리 보기, 재무장이 드는 교체는 한 번 더 눌러야 한다', pre.look !== look0 && pre.changed > 0 && kept === 'ready' && (await page.locator('.lo-option.armed').count()) === 1, JSON.stringify({ ...pre, kept }));
+await shot('5d-craft-preview');
+// 조종사 칸(4번 키) → 다른 기체의 파일럿을 고르면 서로 교대
+await page.keyboard.press('4');
+await page.locator('.craft-window .lo-option:not(.equipped)').first().click();
 await page.waitForTimeout(100);
 const after = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.interceptorId));
 check('격납고: 파일럿을 다른 기체로 옮기면 서로 교대 (저장됨)', after[0] === before[1] && after[1] === before[0], JSON.stringify({ before, after }));
 await page.keyboard.press('Escape');
-check('기체 창을 닫으면 격납고 화면이 남는다', (await page.locator('.hangar-overlay').count()) === 0 && (await page.locator('.hg-screen').count()) === 1);
+check('기체 창을 닫으면 격납고 화면이 남는다', (await page.locator('.craft-window').count()) === 0 && (await page.locator('.hg-screen').count()) === 1);
 await page.keyboard.press('Escape');
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
 check('격납고 닫기 → 요격기 선택 창으로 돌아온다', (await page.locator('.hg-screen').count()) === 0);

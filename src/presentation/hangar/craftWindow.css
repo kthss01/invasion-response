@@ -1,0 +1,151 @@
+/* 기체 창 (결정 89). 칸·선택지·수치 줄의 모양은 loadout.css 의 lo- 부품을 그대로 쓰고, 여기는 배치와 기체 위 표시만 둔다 */
+
+.cw-body {
+  display: grid;
+  grid-template-columns: 572px minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-height: 0;
+}
+
+.cw-left,
+.cw-right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.cw-figure {
+  display: grid;
+  height: 380px;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 58%, rgba(255, 217, 160, 0.13), transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 39px, rgba(120, 160, 190, 0.07) 39px 40px),
+    repeating-linear-gradient(90deg, transparent 0 39px, rgba(120, 160, 190, 0.07) 39px 40px),
+    var(--surface-0);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+.cw-craft {
+  position: relative;
+  line-height: 0;
+}
+
+/* 기체 위 칸 표시: 이름표에서 선이 내려와 실제 자리를 가리킨다 */
+.cw-mark {
+  position: absolute;
+  min-height: 0;
+  padding: 0 0 22px;
+  transform: translate(-50%, -100%);
+  background: none;
+  border: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.cw-mark span {
+  display: block;
+  padding: 2px 8px;
+  background: rgba(8, 13, 19, 0.88);
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cw-mark::before {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 1px;
+  height: 18px;
+  background: var(--ink-1);
+  content: '';
+}
+
+.cw-mark::after {
+  position: absolute;
+  bottom: -4px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  background: var(--surface-0);
+  border: 2px solid var(--ink-1);
+  border-radius: 50%;
+  content: '';
+}
+
+.cw-mark:hover,
+.cw-mark:focus-visible {
+  background: none;
+}
+
+.cw-mark:hover span,
+.cw-mark.on span {
+  border-color: var(--c-action);
+  color: var(--c-action);
+}
+
+.cw-mark.on::before {
+  background: var(--c-action);
+}
+
+.cw-mark.on::after {
+  background: var(--c-action);
+  border-color: var(--c-action);
+}
+
+.cw-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--sp-4);
+}
+
+.cw-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--control-h);
+}
+
+.cw-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 4px var(--sp-2);
+}
+
+.craft-window .lo-art .portrait {
+  width: 56px;
+  height: 56px;
+  image-rendering: pixelated;
+}
+
+.craft-window .lo-option.armed {
+  background: var(--surface-3);
+  border-color: var(--c-caution);
+}
+
+.craft-window .lo-option.armed .lo-option-state {
+  color: var(--c-caution);
+}
+
+.craft-window .lo-desc,
+.craft-window .lo-last {
+  min-height: 2.8em;
+}
+
+@media (max-width: 1180px) {
+  .cw-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.loadout-window .lo-last.tone-caution {
+  color: var(--c-caution);
+}

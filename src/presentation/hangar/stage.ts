@@ -23,6 +23,15 @@ function sizeTo(canvas: HTMLCanvasElement, w: number, h: number, scale: number):
   canvas.style.height = `${h * scale}px`;
 }
 
+/** 구운 판을 캔버스로 (그림 1px = 화면 scale px) */
+export function plateCanvas(p: Pick<CraftPicture, 'w' | 'h' | 'data'>, scale: number, className: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.className = className;
+  put(c, p);
+  sizeTo(c, p.w, p.h, scale);
+  return c;
+}
+
 const crafts = new Map<string, CraftPicture>();
 
 /** 기체 그림. 같은 겉모습은 한 번만 굽는다 */
@@ -39,12 +48,8 @@ export function craftPicture(look: CraftPictureLook, cam: keyof typeof CRAFT_CAM
 
 /** 기체 그림 캔버스 */
 export function craftCanvas(look: CraftPictureLook, cam: keyof typeof CRAFT_CAMERAS, scale: number, className: string): HTMLCanvasElement {
-  const p = craftPicture(look, cam);
-  const c = document.createElement('canvas');
-  c.className = className;
+  const c = plateCanvas(craftPicture(look, cam), scale, className);
   c.setAttribute('aria-hidden', 'true');
-  put(c, p);
-  sizeTo(c, p.w, p.h, scale);
   return c;
 }
 

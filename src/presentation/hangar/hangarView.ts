@@ -6,13 +6,15 @@ import { HULLS } from '../../content/aircraft';
 import { MATERIAL_NAMES } from '../../content/content';
 import { META_ERROR_TEXT, orderInterceptor, type CampaignState, type MetaResult } from '../../meta';
 import type { PilotRecord } from '../../squad/contract';
-import { HangarOverlay } from '../air/hangar';
 import { pilotStatusText, rankName } from '../air/pilotText';
 import { button, el } from '../base/viewParts';
 import { pilotPortraitCanvas } from '../portrait/portrait';
+import { CraftWindow } from './craftWindow';
 import { HANGAR_H, bayCenters, bayPitch } from './hangarArt';
 import { bayStatus, damageLevel, hangarBays, hangarSummary, orderChoices, type HangarBay } from './model';
+import type { CraftSlotId } from './model';
 import { HangarStage, craftCanvas } from './stage';
+import { wrapTab } from './wrapTab';
 
 export interface HangarHooks {
   /** 규칙이 받아들인 새 캠페인 (저장은 앱이 한다) */
@@ -31,7 +33,7 @@ export class HangarView {
   private readonly message = el('p', 'hg-msg', '', { role: 'status' });
   private c: CampaignState | null = null;
   private width = 0;
-  private craft: HangarOverlay | null = null;
+  private craft: CraftWindow | null = null;
   private order: HTMLElement | null = null;
   private readonly onOrderKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') this.closeOrder();
@@ -69,7 +71,7 @@ export class HangarView {
     if (c === this.c) return;
     this.c = c;
     this.render();
-    if (this.craft?.visible) this.craft.update(c);
+    this.craft?.update(c);
     if (this.order) this.openOrder();
   }
 
@@ -80,10 +82,11 @@ export class HangarView {
     this.message.textContent = '';
   }
 
-  openCraft(interceptorId: string): void {
+  /** 기체 창을 연다 (slot 을 주면 그 칸이 열린다) */
+  openCraft(interceptorId: string, slot?: CraftSlotId): void {
     if (!this.c) return;
-    this.craft ??= new HangarOverlay(this.host);
-    this.craft.open(this.c, { onChange: (c) => this.commit(c), onClose: () => this.focus(`[data-bay="${interceptorId}"]`) }, interceptorId);
+    this.craft ??= new CraftWindow(this.host, { onChange: (c) => this.commit(c), closed: (id) => this.focus(`[data-bay="${id}"]`) });
+    this.craft.open(this.c, interceptorId, slot);
   }
 
   private commit(c: CampaignState): void {
@@ -167,7 +170,7 @@ export class HangarView {
 
   private pilotCard(c: CampaignState, p: PilotRecord): HTMLElement {
     const craft = c.interceptors.find((i) => i.id === p.interceptorId);
-    const b = button('', () => craft && this.openCraft(craft.id), 'hg-pilot');
+    const b = button('', () => craft && this.openCraft(craft.id, 'pilot'), 'hg-pilot');
     b.dataset.pilot = p.id;
     if (!craft) b.setAttribute('aria-disabled', 'true');
     const text = el('span', 'hg-pilot-text');
@@ -230,16 +233,6 @@ export class HangarView {
     this.message.textContent = r.ok ? `${name} 주문 — ${days}일 뒤 도착` : META_ERROR_TEXT[r.error];
     if (r.ok) this.commit(r.campaign);
   }
-}
-
-/** 초점이 창 밖으로 나가지 않게 처음과 끝을 잇는다. 옮겼으면 true */
-export function wrapTab(box: HTMLElement, back: boolean): boolean {
-  const all = [...box.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-  const at = document.activeElement;
-  const edge = back ? all[0] : all[all.length - 1];
-  if (at && at !== edge && box.contains(at)) return false;
-  (back ? all[all.length - 1] : all[0])?.focus();
-  return true;
 }
 
 export function materialsText(c: CampaignState): string {

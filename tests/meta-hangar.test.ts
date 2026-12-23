@@ -15,7 +15,6 @@ import {
   rushRepairCost,
   weaponOptions,
 } from '../src/meta';
-import { statDelta } from '../src/presentation/air/hangar';
 import { err, ok } from './meta-helpers';
 
 describe('부품 해금', () => {
@@ -126,14 +125,10 @@ describe('성능 비교', () => {
     expect(interceptorStats(i, null, 'air-cannon', [], null).bossDps).toBe(Math.round(gun));
   });
 
-  it('바꿔 볼 장비로 계산하고, 비교 문구는 좋아지면 ▲', () => {
+  it('바꿔 볼 장비로 계산한다', () => {
     const c = newCampaign(8);
     const i = c.interceptors[0];
     const cannon = interceptorStats(i, null, 'air-cannon');
     expect(cannon.range).toBe(AIR_WEAPONS['air-cannon'].range);
-    expect(statDelta('속도', 300, 345, true)).toEqual({ text: '속도 300 → 345 ▲', tone: 'up' });
-    expect(statDelta('회피 재사용(초)', 3, 2.5, false).tone).toBe('up');
-    expect(statDelta('사거리', 500, 260, true).tone).toBe('down');
-    expect(statDelta('내구', 100, 100, true)).toEqual({ text: '내구 100', tone: 'same' });
   });
 });

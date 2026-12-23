@@ -165,15 +165,15 @@ export function partChoices(c: CampaignState, i: InterceptorRecord, slot: CraftS
 
 // ─── 성능 비교 ───
 
-/** [항목, 이름, 단위, 클수록 좋은가, 막대가 꽉 차는 값] */
-export const STAT_ROWS: readonly (readonly [keyof InterceptorStats, string, string, boolean, number])[] = [
-  ['bossDps', '모선 화력', '/초', true, 260],
-  ['range', '주무장 사거리', '', true, 800],
-  ['hullMax', '내구', '', true, 200],
-  ['armorPct', '피해 감소', '%', true, 60],
-  ['speed', '속도', '', true, 450],
-  ['agility', '기동', '', true, 100],
-  ['rollCooldown', '회피 재사용', '초', false, 2.6],
+/** [항목, 이름, 단위, 클수록 좋은가] */
+const STAT_ROWS: readonly (readonly [keyof InterceptorStats, string, string, boolean])[] = [
+  ['bossDps', '모선 화력', '/초', true],
+  ['range', '주무장 사거리', '', true],
+  ['hullMax', '내구', '', true],
+  ['armorPct', '피해 감소', '%', true],
+  ['speed', '속도', '', true],
+  ['agility', '기동', '', true],
+  ['rollCooldown', '회피 재사용', '초', false],
 ];
 
 export interface StatRow {
@@ -183,9 +183,6 @@ export interface StatRow {
   /** 바뀌면 새 값, 아니면 null */
   to: string | null;
   tone: 'up' | 'down' | null;
-  /** 막대 0~1 */
-  bar: number;
-  barTo: number;
 }
 
 /** 지금 → 바꾼 뒤 성능 줄 */
@@ -193,14 +190,12 @@ export function statRows(i: InterceptorRecord, pilot: PilotRecord | null, draft:
   const cur = resolveLoadout(i);
   const a = interceptorStats(i, pilot);
   const b = draft || nextPilot !== pilot ? interceptorStats(i, nextPilot, draft?.weapon ?? cur.weaponPart, draft?.modules ?? i.moduleParts, draft?.missile === undefined ? cur.missilePart : draft.missile) : a;
-  return STAT_ROWS.map(([key, label, unit, higher, full]) => ({
+  return STAT_ROWS.map(([key, label, unit, higher]) => ({
     key,
     label,
     from: `${a[key]}${unit}`,
     to: a[key] === b[key] ? null : `${b[key]}${unit}`,
     tone: a[key] === b[key] ? null : b[key] > a[key] === higher ? 'up' : 'down',
-    bar: Math.min(1, a[key] / full),
-    barTo: Math.min(1, b[key] / full),
   }));
 }
 

@@ -2,6 +2,7 @@
 // 장착한 주무장·미사일·손상이 모형 그대로 보인다. 가까이서 보는 그림에는 착륙 다리·판 이음매 같은 잔손질을 더한다.
 // 순수 계산이며 DOM 을 쓰지 않는다. 좌표: +x 기수, +y 오른쪽 날개, +z 위 (모형 단위). 자체 제작 외형이다.
 import { AIR_WU, Mesh, glow, matte, renderMesh, type PixelImage, type Pose } from '../air/airPixels';
+export { hullKind } from '../air/craftArt';
 import { craftMesh, hullKind, scorchPaint, type CraftHull, type CraftSlot } from '../air/craftArt';
 
 export interface CraftPictureLook {
@@ -34,7 +35,7 @@ export const CRAFT_CAMERAS = {
   /** 격납고 칸에 선 모습 (기수가 왼쪽 앞) */
   bay: { heading: 118, elevation: 42, zoom: 2 },
   /** 기체 창의 큰 그림 */
-  large: { heading: 208, elevation: 52, zoom: 4 },
+  large: { heading: 208, elevation: 52, zoom: 3.5 },
   /** 목록의 작은 그림 */
   small: { heading: 208, elevation: 52, zoom: 1 },
   /** 발진 장면용 옆모습 (기수가 오른쪽) */
@@ -132,6 +133,9 @@ function details(m: Mesh, hull: CraftHull, look: CraftPictureLook, gear: boolean
   m.plate(tip, 1, 1.9, D.green);
   if (!broken) m.plate(tip.map((v, i) => (i % 2 ? -v : v)), 1, 1.9, D.red);
 }
+
+/** 조종석 자리 (조종사 칸 표시용) */
+export const PILOT_SPOT: Record<CraftHull, readonly [number, number, number]> = { interceptor: [16, 0, 5], 'interceptor-adv': [17, 0, 5] };
 
 /** 모듈이 겉으로 보이는 자리. 기체 창의 모듈 칸 표시도 이 자리를 가리킨다 */
 export const MODULE_SPOTS: Record<CraftHull, readonly (readonly [number, number, number])[]> = {
