@@ -289,6 +289,8 @@ export interface Enemy {
   pack?: { leaderId: number; frozen: number; boosted: boolean };
   /** 갑주 파괴 (crowdRoles.ts, 03 3.6.4): 없음 = 갑주 없음, false = 갑주(피해 감소), true = 깨짐(빨라짐) */
   armorBroken?: boolean;
+  /** 측면 우회 (crowdRoles.ts, 03 3.6.4): 돌아 들어오는 쪽(1 = 반시계, -1 = 시계). 없으면 곧장 쫓는다 */
+  flankSide?: 1 | -1;
 }
 
 export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent';

@@ -1,7 +1,8 @@
 // 군중 역할 행동 확인용 촬영 (03 3.6.4, E2E 빌드의 검증 훅 사용). 같은 시드·같은 진행이라 전후를 나란히 비교할 수 있다.
 // 사용법: node scripts/crowd-roles-shots.mjs <e2e 빌드 URL> <저장 폴더> [장면,장면...]
 // 장면: off(무리장 끔 = 개정 전), pack(무리장과 무리원), frozen(무리장 처치 직후 굳은 무리),
-//       armor-intact(갑주 돌격체 5기, 깨지기 전), armor-broken(같은 배치에서 3기가 깨짐)
+//       armor-intact(갑주 돌격체 5기, 깨지기 전), armor-broken(같은 배치에서 3기가 깨짐),
+//       flank-off(추진 척후체 곧장 = 개정 전), flank(측면 우회) — 3.5초 동안 지나간 길을 선으로 덧그린다
 // 컴퓨터 부하를 줄이려고 장면을 한 탭씩 차례로 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -37,6 +38,38 @@ async function scene(name) {
       if (scene === 'armor-broken') for (const e of brutes.slice(0, 3)) e.armorBroken = true;
       sl.fastForward(1 / 60);
       return { brutes: brutes.length, broken: brutes.filter((e) => e.armorBroken).length };
+    }
+    if (scene.startsWith('flank')) {
+      // 추진 척후체 한 무리를 생성 표로 내보내고 3.5초 동안 지나간 길을 선으로 덧그린다 (flank-off = 우회 각도 0 = 개정 전)
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      s.balance.spawn.schedule = [{ from: 0, to: 1000, rate: 0, weights: { runner: 1 } }];
+      sl.fastForward(8); // 투입 수송기가 떠난 뒤
+      if (scene === 'flank-off') s.balance.crowdRoles.flank.angleDeg = 0;
+      s.balance.spawn.schedule = [
+        { from: 0, to: s.time, rate: 0, weights: { runner: 1 } },
+        { from: s.time, to: s.time + 1.2, rate: 10, weights: { runner: 1 } },
+        { from: s.time + 1.2, to: 1000, rate: 0, weights: { runner: 1 } },
+      ];
+      const trails = new Map();
+      for (let i = 0; i < 210; i++) {
+        sl.fastForward(1 / 60);
+        for (const e of s.enemies) if (e.alive && e.kind === 'runner') (trails.get(e) ?? trails.set(e, []).get(e)).push([e.x, e.y]);
+      }
+      sl.app.renderer.addWorldLayer('under', (ctx) => {
+        ctx.save();
+        ctx.lineWidth = 2;
+        for (const [e, pts] of trails) {
+          ctx.strokeStyle = e.flankSide === 1 ? 'rgba(255,214,90,0.8)' : e.flankSide === -1 ? 'rgba(90,200,255,0.8)' : 'rgba(255,255,255,0.7)';
+          ctx.beginPath();
+          pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+      sl.fastForward(1 / 60);
+      return { runners: trails.size, flank: [...trails.keys()].filter((e) => e.flankSide).length, angle: s.balance.crowdRoles.flank.angleDeg };
     }
     // 잿빛 척후체만, 무리장 0초부터 (off 장면은 끈다). 대원은 죽지 않고 쏘지 않는다
     s.balance.spawn.schedule = [{ from: 0, to: 1000, rate: 6, weights: { chaser: 1 } }];

@@ -1,10 +1,10 @@
-// 군중 역할 행동 (03 3.6.4): 무리장과 굳음, 갑주 파괴.
+// 군중 역할 행동 (03 3.6.4): 무리장과 굳음, 갑주 파괴, 측면 우회.
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
 import { validateBalance } from '../src/content/validate';
 import { damageEnemy } from '../src/simulation/combat';
-import { giveCrowdArmor, hasCrowdArmor, isPackLeader } from '../src/simulation/crowdRoles';
+import { giveCrowdRoles, hasCrowdArmor, isPackLeader } from '../src/simulation/crowdRoles';
 import { createEnemy } from '../src/simulation/enemies';
 import { step } from '../src/simulation/simulation';
 import type { Enemy, RunState } from '../src/simulation/state';
@@ -155,7 +155,7 @@ describe('갑주 파괴 (03 3.6.4)', () => {
   /** 생성 표에서 나온 것처럼 갑주를 입힌 갑주 돌격체 */
   const armored = (s: RunState, x = 600, y = 0) => {
     const e = createEnemy(s, 'brute', x, y);
-    giveCrowdArmor(e);
+    giveCrowdRoles(e);
     return e;
   };
 
@@ -208,7 +208,7 @@ describe('갑주 파괴 (03 3.6.4)', () => {
     const make = (f: (e: Enemy) => void) => {
       const e = createEnemy(s, 'brute', 600, 0);
       f(e);
-      giveCrowdArmor(e);
+      giveCrowdRoles(e);
       return e;
     };
     expect(hasCrowdArmor(make((e) => (e.commander = true)))).toBe(false);
@@ -216,7 +216,7 @@ describe('갑주 파괴 (03 3.6.4)', () => {
     expect(hasCrowdArmor(make((e) => (e.role = 'outpost_spire')))).toBe(false);
     expect(hasCrowdArmor(make((e) => (e.captureHp = 10)))).toBe(false);
     const chaser = createEnemy(s, 'chaser', 0, 600);
-    giveCrowdArmor(chaser);
+    giveCrowdRoles(chaser);
     expect(hasCrowdArmor(chaser)).toBe(false);
     // 직접 만든 갑주 돌격체(시험용 표적·구조물 등)에는 갑주가 없다
     expect(hasCrowdArmor(createEnemy(s, 'brute', 0, -600))).toBe(false);
@@ -228,5 +228,77 @@ describe('갑주 파괴 (03 3.6.4)', () => {
     const brutes = s.enemies.filter((e) => e.kind === 'brute');
     expect(brutes.length).toBeGreaterThan(0);
     expect(brutes.every(hasCrowdArmor)).toBe(true);
+  });
+});
+
+describe('측면 우회 (03 3.6.4)', () => {
+  const flankRun = () => {
+    const s = squadRun(quietBalance(noFire));
+    placeSquad(s, 0, 0);
+    return s;
+  };
+  /** 생성 표에서 나온 것처럼 역할을 단 추진 척후체 */
+  const runner = (s: RunState, x: number, y: number) => {
+    const e = createEnemy(s, 'runner', x, y);
+    giveCrowdRoles(e);
+    return e;
+  };
+  /** 적 → 가장 가까운 대원 방향과 실제 이동 방향 사이 각도(도, 부호 있음) */
+  const turnOf = (s: RunState, e: Enemy): number => {
+    const t = s.squad.reduce((a, m) => (Math.hypot(m.x - e.x, m.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? m : a));
+    const want = Math.atan2(t.y - e.y, t.x - e.x);
+    const x0 = e.x;
+    const y0 = e.y;
+    step(s);
+    const got = Math.atan2(e.y - y0, e.x - x0);
+    let d = ((got - want) * 180) / Math.PI;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    return d;
+  };
+
+  it('멀리서는 표적 방향에서 angleDeg 만큼 벗어나 돌아 들어오고, 좌우는 id 짝홀로 갈린다', () => {
+    const s = flankRun();
+    const a = runner(s, 900, 0);
+    const b = runner(s, 0, 900);
+    expect(a.flankSide).toBe(-b.flankSide!);
+    const ta = turnOf(s, a);
+    const tb = turnOf(s, b);
+    expect(Math.abs(Math.abs(ta) - s.balance.crowdRoles.flank.angleDeg)).toBeLessThan(2);
+    expect(Math.abs(Math.abs(tb) - s.balance.crowdRoles.flank.angleDeg)).toBeLessThan(2);
+    expect(Math.sign(ta)).toBe(-Math.sign(tb));
+  });
+
+  it('straightDistance 안에서는 곧장 달려든다', () => {
+    const s = flankRun();
+    const e = runner(s, 100, 0);
+    expect(Math.abs(turnOf(s, e))).toBeLessThan(2);
+  });
+
+  it('돌아 들어와도 결국 분대에 닿는다 (나선이 멀어지지 않는다)', () => {
+    const s = flankRun();
+    s.squad[0].hp = s.squad[0].maxHp = 1e9;
+    const e = runner(s, 800, 300);
+    run(s, 15);
+    expect(Math.hypot(e.x - s.squad[0].x, e.y - s.squad[0].y)).toBeLessThan(60);
+  });
+
+  it('직접 만든 추진 척후체와 원거리·역할 적은 곧장 쫓는다', () => {
+    const s = flankRun();
+    const plain = createEnemy(s, 'runner', 900, 0);
+    expect(plain.flankSide).toBeUndefined();
+    const linker = createEnemy(s, 'runner', 0, 900);
+    linker.role = 'linker';
+    giveCrowdRoles(linker);
+    expect(linker.flankSide).toBeUndefined();
+    expect(Math.abs(turnOf(s, plain))).toBeLessThan(2);
+  });
+
+  it('생성 표에서 나온 추진 척후체는 측면 우회를 단다', () => {
+    const s = squadRun(quietBalance((b) => (b.spawn.schedule = [{ from: 0, to: 1000, rate: 4, weights: { runner: 1 } }])));
+    run(s, 2);
+    const rs = s.enemies.filter((e) => e.kind === 'runner');
+    expect(rs.length).toBeGreaterThan(0);
+    expect(rs.every((e) => e.flankSide === 1 || e.flankSide === -1)).toBe(true);
   });
 });

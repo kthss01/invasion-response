@@ -460,8 +460,11 @@ export const BALANCE = {
    * 무리장이 죽으면 무리원은 freezeTime 초 굳는다(이동·접촉 피해 0). 작전별 시작 시각·끄기는 ChapterDef.packs
    * armor (갑주 파괴): 일반 갑주 돌격체는 HP 가 threshold 비율 아래가 되기 전까지 받는 피해 ×damageMul, 깨진 뒤 이동 ×brokenSpeedMul.
    * damageMul 1 이면 끈 것과 같다
+   * flank (측면 우회): 일반 추진 척후체는 표적 대원을 향한 직선에서 angleDeg 도 벗어나 돌아 들어오다가 straightDistance 안에서 곧장 달려든다.
+   * 좌우는 적 id 의 짝홀. angleDeg 0 이면 끈 것과 같다
    */
   crowdRoles: {
+    flank: { angleDeg: 50, straightDistance: 150 },
     armor: { threshold: 0.5, damageMul: 0.75, brokenSpeedMul: 1.2 },
     packs: { from: 175, every: 8, sizeMin: 4, sizeMax: 6, maxLeaders: 3, leaderHpMul: 3, leaderRadiusMul: 1.2, auraRadius: 90, auraSpeedMul: 1.1, freezeTime: 1, spacing: 26 },
   },

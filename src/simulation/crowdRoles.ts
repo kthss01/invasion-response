@@ -1,6 +1,7 @@
 // 군중 역할 행동 (docs/design/03-enemies.md 3.6.4, 개정 3·결정 58) [잠정].
 // 무리장과 굳음: 잿빛 척후체가 무리로 나오고, 무리장을 잡으면 무리가 잠깐 굳는다.
 // 갑주 파괴: 갑주 돌격체는 HP 절반까지 피해를 덜 받고, 등껍질이 깨지면 맨몸으로 빨라진다.
+// 측면 우회: 추진 척후체는 비스듬히 돌아 들어오다가 가까워지면 곧장 달려든다.
 // enemies.ts·combat.ts·weapons.ts 는 이 파일의 함수만 부른다. 난수를 쓰지 않는다(같은 시드 결정성, 기존 난수열 유지).
 import { distSq } from '../core/math';
 import { createEnemy } from './enemies';
@@ -36,7 +37,7 @@ function aliveLeaders(state: RunState): number {
  * @returns 더 만든 무리원 수
  */
 export function onCrowdSpawned(state: RunState, e: Enemy, room: number): number {
-  giveCrowdArmor(e);
+  giveCrowdRoles(e);
   if (e.kind !== 'chaser' || e.ranged || e.role || e.variant === 'elite') return 0;
   const from = packStartTime(state);
   if (from === null || state.time < from) return 0;
@@ -115,11 +116,14 @@ export function onCrowdEnemyKilled(state: RunState, e: Enemy): void {
 }
 
 /**
- * 갑주를 입힌다: 생성 표(updateSpawning)·테스트 모드 생성으로 나온 일반 갑주 돌격체만.
+ * 군중 역할을 단다: 생성 표(updateSpawning)·테스트 모드 생성으로 나온 일반 적만.
+ * 갑주 돌격체 → 갑주, 추진 척후체 → 측면 우회(좌우는 id 짝홀).
  * 지휘 개체·포획 대상·원거리·역할·구조물·응답회처럼 외형만 빌린 적과 직접 만든 적(createEnemy)에는 걸지 않는다
  */
-export function giveCrowdArmor(e: Enemy): void {
-  if (e.kind === 'brute' && !e.ranged && !e.role && !e.commander && e.captureHp === 0 && !e.fixed && !e.rival) e.armorBroken = false;
+export function giveCrowdRoles(e: Enemy): void {
+  if (e.ranged || e.role || e.commander || e.captureHp > 0 || e.fixed || e.rival) return;
+  if (e.kind === 'brute') e.armorBroken = false;
+  else if (e.kind === 'runner') e.flankSide = e.id % 2 === 0 ? 1 : -1;
 }
 
 /** 갑주가 있는가 (깨졌어도 true) */
@@ -140,4 +144,14 @@ export function onCrowdDamaged(state: RunState, e: Enemy): void {
   e.armorBroken = true;
   e.speed *= a.brokenSpeedMul;
   state.events.push({ type: 'armorBroken', id: e.id, x: e.x, y: e.y });
+}
+
+/**
+ * 측면 우회 (moveEnemies 가 부른다): 표적까지 거리 d 에서 이동 방향을 돌릴 각도(라디안). 0 이면 곧장 간다.
+ * 거리 straightDistance 안에서는 곧장 달려든다
+ */
+export function crowdSteerAngle(state: RunState, e: Enemy, d: number): number {
+  if (!e.flankSide) return 0;
+  const f = state.balance.crowdRoles.flank;
+  return d > f.straightDistance ? (e.flankSide * f.angleDeg * Math.PI) / 180 : 0;
 }

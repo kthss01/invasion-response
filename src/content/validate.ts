@@ -38,6 +38,10 @@ export function validateBalance(b: Balance): string[] {
   }
   num('enemyShots.maxActive', b.enemyShots.maxActive, { min: 0, int: true });
   // 군중 역할 (03 3.6.4)
+  const fl = b.crowdRoles.flank;
+  num('crowdRoles.flank.angleDeg', fl.angleDeg, { min: 0 });
+  if (fl.angleDeg >= 90) errors.push('crowdRoles.flank.angleDeg: 90 미만이어야 표적에 다가간다');
+  num('crowdRoles.flank.straightDistance', fl.straightDistance, { min: 0 });
   const ar = b.crowdRoles.armor;
   num('crowdRoles.armor.threshold', ar.threshold, { gt: 0 });
   if (ar.threshold >= 1) errors.push('crowdRoles.armor.threshold: 1 미만이어야 한다');

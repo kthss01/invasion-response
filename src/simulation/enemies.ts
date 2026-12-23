@@ -4,7 +4,7 @@ import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/
 import { distSq } from '../core/math';
 import { vehicleTarget } from './escort';
 import { rivalCrowdMul } from './rival/cell';
-import { crowdSpeedMul, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
+import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 
@@ -195,8 +195,16 @@ export function moveEnemies(state: RunState, dt: number): void {
     }
     if (d > 1e-6) {
       const step = Math.min(e.speed * enemySpeedMul(state, e) * crowdSpeedMul(state, e) * dt, limit); // 제압 사격 감속·무리장 곁 가속
-      e.x += (dx / d) * step;
-      e.y += (dy / d) * step;
+      const turn = crowdSteerAngle(state, e, d); // 측면 우회
+      if (turn === 0) {
+        e.x += (dx / d) * step;
+        e.y += (dy / d) * step;
+      } else {
+        const c = Math.cos(turn);
+        const sn = Math.sin(turn);
+        e.x += ((dx * c - dy * sn) / d) * step;
+        e.y += ((dx * sn + dy * c) / d) * step;
+      }
     }
   }
 }
