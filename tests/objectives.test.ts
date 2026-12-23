@@ -122,11 +122,11 @@ function spawnTarget(s: RunState, obj: CaptureObjectiveState): Enemy {
 }
 
 describe('챕터 데이터', () => {
-  it('챕터 1~3이 검증을 통과하고 id·번호가 고유하다', () => {
-    expect(CHAPTERS.map((c) => c.number)).toEqual([1, 2, 3]);
+  it('챕터 1~7이 검증을 통과하고 id·번호가 고유하다', () => {
+    expect(CHAPTERS.map((c) => c.number)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(new Set(CHAPTERS.map((c) => c.id)).size).toBe(CHAPTERS.length);
     for (const c of CHAPTERS) expect(validateChapter(c, BALANCE)).toEqual([]);
-    expect(CHAPTERS.map((c) => c.objective.kind)).toEqual(['survive', 'recover', 'capture']);
+    expect(CHAPTERS.map((c) => c.objective.kind)).toEqual(['survive', 'recover', 'capture', 'rescue', 'destroy', 'survive', 'survive']);
     expect(DEFAULT_CHAPTER).toBe(CHAPTERS[0]);
     expect(findChapter('ch3-hunt')).toBe(CHAPTERS[2]);
   });

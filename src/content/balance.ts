@@ -443,6 +443,37 @@ export const BALANCE = {
    */
   commander: { baseKind: 'brute' as EnemyKind, hp: 520, speed: 80, contactDamage: 16, radius: 24, shield: { max: 80, regenDelay: 3, regenRate: 20 } },
   /**
+   * 연결체 (03 3.2 `linker`) [잠정]. 둘씩 짝으로 나와, linkDelay 초 뒤 원천(짝의 첫째)이 반경 linkRange 안의
+   * 대형 개체(갑주 돌격체·보스·구조물)나 짝에게 연결선을 잇는다. 받는 쪽: 받는 피해 ×damageTakenMul, 이동 ×speedMul, 초당 regen 회복.
+   * 원천이 죽으면 일반 받는 쪽은 즉사, 대형은 연결이 끊기고 최대 HP 의 largeBreakFrac 피해. 연결선이 연막을 지나면 끊긴다.
+   * HP·접촉은 군중 추적체(chaser) 대비 배율이라 위협도 HP·피해 보정을 그대로 따른다
+   */
+  linker: { hpMul: 0.8, speed: 80, contactMul: 0.75, radius: 11, xp: 2, linkDelay: 3, linkRange: 200, damageTakenMul: 0.7, speedMul: 1.15, regen: 2, largeBreakFrac: 0.1 },
+  /**
+   * 챕터 4~7 보스 행동 (03 4.1, 작업 04) [잠정]. HP·접촉은 위협도 보정이 걸린 기본 보스(boss) 대비 배율.
+   * 구역 피해(blast·pulse)와 탄 피해는 spawn.threatDamageMul 을 곱한다
+   */
+  chapterBosses: {
+    /** 번식 모체 (챕터 4): 제자리에서 spawnInterval 초마다 번식체(runner) spawnCount 마리를 낳는다 */
+    brood_mother: { hpMul: 1.6, contactMul: 1, radius: 34, spawnInterval: 5, spawnCount: 2 },
+    /** 중보행 포대 (챕터 5): 느리게 다가오며 volleyInterval 초마다 대원 자리에 포격 예고 → telegraph 초 뒤 폭발 */
+    walker: { hpMul: 2.4, contactMul: 1.25, radius: 36, speed: 32, volleyInterval: 4, volleyCount: 3, telegraph: 1.5, blastRadius: 70, blastDamage: 22, scatter: 60 },
+    /**
+     * 둥지 통제체 (챕터 6): linkInterval 초마다 연결체 linkPairs 쌍을 불러 자신에게 연결한다. 연결이 하나라도 있으면 받는 피해 ×linkedDamageMul.
+     * pulseInterval 초마다 자기 둘레 pulseRadius 안에 정신 파동 예고 → pulseTelegraph 초 뒤 피해
+     */
+    nest_controller: { hpMul: 2.8, contactMul: 1, radius: 36, speed: 30, linkInterval: 12, linkPairs: 2, linkedDamageMul: 0.3, pulseInterval: 7, pulseRadius: 240, pulseTelegraph: 1.2, pulseDamage: 16 },
+    /** 주재체 (챕터 7 1부): wardInterval 초마다 wardTime 초 동안 흰빛 막(피해 무효). summonInterval 초마다 정예 추적체 summonCount */
+    overseer: { hpMul: 2.2, contactMul: 1, radius: 34, speed: 45, wardInterval: 10, wardTime: 3, summonInterval: 8, summonCount: 3 },
+    /**
+     * 근원체 (챕터 7 2부, 최종): 주재체가 쓰러지고 stageDelay 초 뒤 나온다. ringInterval 초마다 ringShots 발 방사 탄.
+     * HP 2/3 아래: 포격(walker 수치) 추가, 1/3 아래: 연결체 호위(nest_controller 수치)와 방사 간격 ×0.7
+     */
+    origin: { hpMul: 4.5, contactMul: 1.25, radius: 40, speed: 40, stageDelay: 4, ringInterval: 3, ringShots: 12, shotSpeed: 230, shotDamage: 12, shotRadius: 7, shotRange: 700, phases: [0.66, 0.33] as number[] },
+  },
+  /** 거점 구조물 (챕터 5 파괴 목표, 03 4.1) [잠정]: 움직이지 않고 spawnInterval 초마다 spawnCount 마리를 내보낸다. HP 는 미션 HP 배율을 따른다 */
+  structure: { hp: 900, radius: 30, spawnInterval: 6, spawnCount: 3 },
+  /**
    * 추락지 회수 작전의 비행체 등급별 승무원 (전략층 04 4.11) [잠정]. 추락으로 승무원이 줄고 생존자는 다친 상태라
    * 생성률·HP 가 등급 기준보다 낮다. 소형 정찰선 < … < 전투함 < 지휘함 순으로 적 수·정예 비율·지휘 개체가 는다.
    * commanders: 지휘 개체 등장 시각(초)
@@ -606,6 +637,8 @@ export const BALANCE = {
     eliteChance: 0,
     /** 포획 목표(지휘 개체) HP·보호막 배율 (미션 HP 배율과 같게 resolveMissionBalance 가 정한다) */
     objectiveHpMul: 1,
+    /** 위협도 피해 배율 (launch 가 정한다). 챕터 4~7 보스의 구역 피해·탄 피해에 곱한다 */
+    threatDamageMul: 1,
     /** 지휘 개체 등장 시각(초) (추락지 작전이 정한다) */
     commanderTimes: [] as number[],
     /** 분대 이동 방향 앞쪽에서 생성할 확률 (위협도가 정한다. 0 이면 난수를 더 굴리지 않는다) */

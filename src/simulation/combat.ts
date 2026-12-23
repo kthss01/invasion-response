@@ -1,5 +1,6 @@
 // 피해 계산, 적 사망 처리, 보상 생성. 사망과 보상은 이 파일 한 곳에서만 처리한다.
 import { enemyDamageTakenMul, onSoldierKill } from './abilities';
+import { chapterDamageMul, onChapterEnemyKilled } from './chapterThreats';
 import { dropLoot } from './loot';
 import type { Enemy, RunState } from './state';
 
@@ -14,6 +15,7 @@ export function scaledDamage(state: RunState, base: number): number {
  * 보스 → invasion_leader, 포획 대상(지휘 개체) → warden, 원거리 개체 → 원거리 종류(spitter 등).
  */
 export function enemyStableId(e: Enemy): string {
+  if (e.role) return e.role; // 챕터 4~7 역할 (03 안정 ID)
   if (e.kind === 'boss') return 'invasion_leader';
   if (e.captureHp > 0) return 'warden';
   if (e.ranged) return e.ranged.kind;
@@ -29,6 +31,11 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
   // 부식 탄두·표적 지정 (abilities.ts)
   if (enemy.fx) amount = Math.round(amount * enemyDamageTakenMul(state, enemy, owner));
+  // 연결받는 중·흰빛 막 (챕터 4~7)
+  if (enemy.ai || enemy.linkCount) {
+    amount = Math.round(amount * chapterDamageMul(state, enemy));
+    if (amount <= 0) return false;
+  }
   // 기여 기록: 남은 보호막 + HP 를 넘는 몫은 세지 않는다
   const dealer = owner >= 0 ? state.squad[owner] : undefined;
   if (dealer) dealer.damageDealt += Math.min(amount, Math.max(0, enemy.hp) + (enemy.elite?.shield ?? 0));
@@ -76,7 +83,9 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
     onSoldierKill(state, killer);
   }
   state.events.push({ type: 'enemyKilled', kind: enemy.kind, x: enemy.x, y: enemy.y });
-  if (enemy.kind === 'boss') state.bossDefeated = true;
+  // 주재체(2부 연속의 1부)는 작전 보스가 아니다. 근원체가 이어 나온다
+  if (enemy.kind === 'boss' && enemy.role !== 'overseer') state.bossDefeated = true;
+  if (enemy.role || enemy.link) onChapterEnemyKilled(state, enemy, owner);
   // 경험치 보석 대신 처치 전리품 (결정 26·27). 경험치는 미션 후 메타가 대원별 처치 수로 계산한다.
   dropLoot(state, enemy, explosive);
   return true;

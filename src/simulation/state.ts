@@ -260,6 +260,46 @@ export interface Enemy {
   variant?: 'elite';
   /** 지휘 개체 (추락지 승무원 지휘관). elite 보호막 상태를 함께 쓴다 */
   commander?: boolean;
+  /**
+   * 챕터 4~7 역할 (03 의 안정 ID). 외형은 kind 를 빌리고, 연구·노획 보고·표시는 이 ID 를 쓴다.
+   * linker·infector·outpost_spire 와 챕터 보스(brood_mother·walker·nest_controller·overseer·origin)
+   */
+  role?: EnemyRole;
+  /** 움직이지 않는 개체 (구조물·번식 모체): 추적·재배치·밀어내기에서 빠진다 */
+  fixed?: boolean;
+  /** 연결체 연결 상태: 짝 id, 연결 대상 id(-1 이면 아직 없음), 연결까지 남은 시간, 원천 여부, 고정 대상 id(-1 이면 없음) */
+  link?: { partnerId: number; targetId: number; delayLeft: number; source: boolean; prefer: number };
+  /** 이 적에게 걸린 연결 수 (0 보다 크면 연결받는 중) */
+  linkCount?: number;
+  /** 챕터 보스 행동 상태 (chapterThreats.ts) */
+  ai?: BossAi;
+}
+
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin';
+
+/** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
+export interface BossAi {
+  timerA: number;
+  timerB: number;
+  timerC: number;
+  /** 흰빛 막 남은 시간 (주재체) */
+  wardLeft: number;
+  phase: number;
+}
+
+/**
+ * 예고 뒤 터지는 구역 피해 (포격·정신 파동, 03 2.7 예고 원칙). delay 동안 표시만 하고, 0 이 되는 틱에
+ * 반경 안 활동 대원에게 피해를 준 뒤 사라진다. 고리형(inner > 0)은 inner 밖·radius 안만 맞는다
+ */
+export interface Hazard {
+  x: number;
+  y: number;
+  radius: number;
+  inner: number;
+  delayLeft: number;
+  delayMax: number;
+  damage: number;
+  kind: 'artillery' | 'pulse';
 }
 
 /** 아군 탄 종류 (표시 구분용) */
@@ -338,7 +378,7 @@ export interface XpGem {
 }
 
 /** 승리 사유: boss(생존 목표), extracted(회수 후 후송), captured(포획 확보) */
-export type VictoryReason = 'boss' | 'extracted' | 'captured';
+export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed';
 
 /** 패배 사유: death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
 export type DefeatReason = 'death' | 'timeout' | 'aborted';
@@ -390,6 +430,20 @@ export type GameEvent =
   | { type: 'eliteSuppressed'; x: number; y: number }
   | { type: 'shieldBroken'; x: number; y: number }
   | { type: 'eliteSummon'; x: number; y: number; count: number }
+  /** 연결체 연결선이 이어짐 / 끊김(원천 사망·연막·대상 사망) */
+  | { type: 'linkFormed'; sourceId: number; targetId: number }
+  | { type: 'linkBroken'; sourceId: number; targetId: number; cause: 'source' | 'smoke' | 'target' }
+  /** 구역 피해 예고 시작 / 폭발 */
+  | { type: 'hazardArmed'; x: number; y: number; radius: number; kind: Hazard['kind'] }
+  | { type: 'hazardBlast'; x: number; y: number; radius: number; kind: Hazard['kind'] }
+  /** 챕터 보스 행동: 번식·포격·연결체 호출·정신 파동·흰빛 막·소환·근원체 단계 */
+  | { type: 'bossAction'; role: EnemyRole; action: 'brood' | 'volley' | 'link' | 'pulse' | 'ward' | 'summon' | 'ring' | 'phase'; x: number; y: number }
+  /** 2부 연속 작전: 주재체가 쓰러짐 → 근원체 등장 예고 */
+  | { type: 'stageCleared'; stage: number }
+  /** 구조 목표: 시민 발견(따라오기 시작)·사망 / 파괴 목표: 구조물 파괴 */
+  | { type: 'civilianFound'; x: number; y: number }
+  | { type: 'civilianLost'; x: number; y: number; alive: number }
+  | { type: 'structureDestroyed'; x: number; y: number; remaining: number }
   | { type: 'runEnded'; outcome: Outcome }
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */
@@ -469,6 +523,10 @@ export interface RunState {
   /** 등장한 지휘 개체 수 (balance.spawn.commanderTimes 순서) */
   commandersSpawned: number;
   bossSpawned: boolean;
+  /** 예고 구역 피해 (챕터 5~7 보스) */
+  hazards: Hazard[];
+  /** 챕터 4~7 진행: 연결체 다음 생성 틱, 2부 근원체 등장 틱(-1 이면 없음) */
+  chapterRun: { linkerTick: number; stageTick: number };
   bossDefeated: boolean;
   boss: Enemy | null;
   outcome: Outcome | null;
@@ -573,6 +631,8 @@ export function createRunState(
     spawnBudget: 0,
     commandersSpawned: 0,
     bossSpawned: false,
+    hazards: [],
+    chapterRun: { linkerTick: -1, stageTick: -1 },
     bossDefeated: false,
     boss: null,
     outcome: null,

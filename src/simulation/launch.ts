@@ -9,6 +9,8 @@ export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
   survive: 'eliminate',
   recover: 'recover',
   capture: 'capture',
+  rescue: 'rescue',
+  destroy: 'destroy',
 };
 
 /** 기본 분대 (기지 연동 전 테스트·도구·현재 앱 흐름용): 재래식 장비의 신병 4명 [잠정] */
@@ -119,6 +121,7 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   }
   b.spawn.objectiveHpMul = (hpMul / (1 + m.hpPerThreat * threat)) * (1 + m.hpPerThreat * threat * m.objectiveHpShare);
   b.spawn.eliteChance = eliteChance;
+  b.spawn.threatDamageMul = dmgMul;
   if (dmgMul !== 1) {
     for (const e of Object.values(b.enemies)) e.contactDamage = Math.round(e.contactDamage * dmgMul);
     for (const r of Object.values(b.ranged)) {

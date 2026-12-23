@@ -1,11 +1,13 @@
 // 보스: 300초에 1회 등장, 추적 → 예고(방향 고정) → 돌진 → 추적 FSM.
 import { enemyTarget, spawnPoint } from './enemies';
+import { updateChapterBossIfAny, updateChapterBossSpawn } from './chapterThreats';
 import { activeCount, finalizeSquad } from './squad';
 import { objectiveAchieved } from './objectives';
 import { ticksPerSecond, type Enemy, type RunState, type VictoryReason } from './state';
 import type { ObjectiveKind } from '../content/chapters';
 
 export function updateBossSpawn(state: RunState): void {
+  if (updateChapterBossSpawn(state)) return; // 챕터 4~7 보스 행동·2부 근원체
   if (!state.chapter.boss.enabled) return;
   if (state.bossSpawned || state.tick < Math.round(state.balance.run.bossTime * ticksPerSecond(state.balance))) return;
   const b = state.balance.boss;
@@ -38,6 +40,7 @@ export function updateBossSpawn(state: RunState): void {
 }
 
 export function updateBoss(state: RunState, dt: number): void {
+  if (updateChapterBossIfAny(state, dt)) return;
   const boss = state.boss;
   if (!boss || !boss.alive || !boss.brain) return;
   const cfg = state.balance.boss;
@@ -90,7 +93,7 @@ export function updateBoss(state: RunState, dt: number): void {
 }
 
 /** 목표 종류별 승리 사유. 새 목표 종류를 추가하면 여기서 컴파일 오류로 누락을 알 수 있다. */
-const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured' };
+const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured', rescue: 'rescued', destroy: 'destroyed' };
 
 /**
  * 승패 판정 (설계 6·8·12.1절). 탈출은 수송기(dropship.ts)가 떠난 뒤(phase 'gone') 정한다.

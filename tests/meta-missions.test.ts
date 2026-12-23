@@ -334,15 +334,14 @@ describe('작전 결과 반영', () => {
     expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: true, pendingStrategy: '첫 비행체 격추 (요격 공중전)' });
   });
 
-  it('챕터 데이터가 없는 스토리 미션은 목록에 없고 "준비 중"으로 알린다', () => {
+  it('스토리 미션 1~7 은 모두 시뮬레이션 챕터가 있다 (작업 04: 캠페인 완주)', () => {
     const c = newCampaign(91);
-    c.storyProgress = 3; // 챕터 4는 아직 시뮬레이션에 없다
-    refreshMissions(c, false);
-    const next = nextStoryMission(c)!;
-    expect(next.def.number).toBe(4);
-    expect(next.playable).toBe(false);
-    expect(c.missions.some((m) => m.story)).toBe(false);
-    expect(c.missions.length).toBeGreaterThanOrEqual(2);
+    for (let p = 0; p < 7; p++) {
+      c.storyProgress = p;
+      const next = nextStoryMission(c)!;
+      expect(next.def.number).toBe(p + 1);
+      expect(next.playable).toBe(true);
+    }
   });
 
   it('출격 중 새로고침: abandonActiveMission 은 전원 무사 철수로 처리', () => {

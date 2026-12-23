@@ -43,6 +43,34 @@ export interface CaptureObjectiveDef {
 }
 
 /**
+ * 구조 (챕터 4, 03 4.1): 흩어진 시민에게 대원이 다가가면 분대를 따라온다. 따라오는 시민이 required 명 이상이고
+ * (보스가 있으면) 보스를 처치하면 수송기가 온다. 수송기가 떠날 때 따라오는 시민이 required 명 미만이면 실패다.
+ * 시민은 적에 닿으면 다친다. 살아 있는 시민이 required 명 아래로 줄면 구조가 불가능해 자동 철수한다.
+ */
+export interface RescueObjectiveDef {
+  kind: 'rescue';
+  civilians: number; // 시민 수 (정수)
+  required: number; // 구조해야 하는 최소 인원 (정수, ≤ civilians)
+  distMin: number; // 시작 지점(원점)으로부터 배치 거리 범위
+  distMax: number;
+  findRadius: number; // 활동 대원 ↔ 시민 거리가 이 값 이하이면 따라오기 시작
+  hp: number; // 시민 HP
+}
+
+/**
+ * 파괴 (챕터 5, 03 4.1): 거점 구조물 structures 곳을 모두 부수면 수송기가 온다. 구조물은 움직이지 않고 적을 내보낸다
+ * (수치는 balance.structure). 보스(trigger 'lastStructure')는 마지막 구조물 곁에 나타난다.
+ */
+export interface DestroyObjectiveDef {
+  kind: 'destroy';
+  structures: number; // 구조물 수 (정수)
+  distMin: number;
+  distMax: number;
+  /** 구조물이 내보내는 적 */
+  spawnKind: EnemyKind;
+}
+
+/**
  * 작전 목표 정의. `kind` 로 구분하는 판별 유니온이다.
  *
  * 챕터 4~7 목표(예: 구조 rescue, 파괴 destroy)를 추가하는 절차:
@@ -56,7 +84,14 @@ export interface CaptureObjectiveDef {
  * 2부 연속 최종 작전처럼 한 런 안에서 목표가 바뀌는 구성은 목표 종류가 아니라 챕터 쪽의 단계(stage)
  * 목록으로 표현하는 편이 자연스럽다고 본다(미구현, 제안). 그때도 각 단계는 이 유니온의 목표를 쓴다.
  */
-export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef;
+export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef;
+
+/**
+ * 챕터 보스 행동 (balance.chapterBosses, 03 4.1) [잠정]. 생략하면 챕터 1 의 선봉 돌파체(돌진).
+ * - brood_mother: 제자리 번식 / walker: 포격 / nest_controller: 연결체 보호막·정신 파동
+ * - overseer: 흰빛 막·정예 소환, 쓰러지면 근원체(origin)가 이어 나온다 (2부 연속, 챕터 7)
+ */
+export type BossProfileId = 'brood_mother' | 'walker' | 'nest_controller' | 'overseer';
 export type ObjectiveKind = ObjectiveDef['kind'];
 
 /** 판별 유니온 전수 검사용. 새 목표 종류를 분기에서 빠뜨리면 여기서 컴파일 오류가 난다. */
@@ -82,8 +117,15 @@ export interface ChapterDef {
   objective: ObjectiveDef;
   /** 제한 시간(초). 생략하면 balance.run.timeLimit */
   timeLimit?: number;
-  /** 보스 사용 여부와 등장 시각(초). time 을 생략하면 balance.run.bossTime */
-  boss: { enabled: boolean; time?: number };
+  /**
+   * 보스 사용 여부와 등장 시각(초). time 을 생략하면 balance.run.bossTime.
+   * profile 은 보스 행동(생략하면 돌진형). trigger 'lastStructure' 면 파괴 목표의 구조물이 하나 남았을 때(또는 time) 그 곁에 나온다
+   */
+  boss: { enabled: boolean; time?: number; profile?: BossProfileId; trigger?: 'time' | 'lastStructure' };
+  /** 연결체 짝 생성 (03 3.2) [잠정]: from 초부터 interval 초마다 pairs 쌍. 일반 적 상한을 지킨다 */
+  linkers?: { from: number; interval: number; pairs: number };
+  /** 야간 시야 반경(월드 단위) [잠정]. 표시층이 이 밖을 어둡게 그린다. 시뮬레이션 규칙에는 영향이 없다 */
+  visibility?: number;
   /** 생성 일정 덮어쓰기. schedule 은 통째로 교체, weightScale 은 종류별 가중치 배율 */
   spawn?: {
     schedule?: SpawnSegment[];
@@ -92,7 +134,7 @@ export interface ChapterDef {
   radio: readonly RadioMessage[];
 }
 
-// [잠정] 챕터 1~3. 문구는 원작 고유 명칭을 쓰지 않는 자체 가안이다.
+// [잠정] 챕터 1~7. 문구는 원작 고유 명칭을 쓰지 않는 자체 가안이다.
 export const CHAPTERS: readonly ChapterDef[] = [
   {
     id: 'ch1-first-signal',
@@ -212,6 +254,150 @@ export const CHAPTERS: readonly ChapterDef[] = [
       { time: 240, text: '본부: 목표를 놓치면 작전 실패다.' },
     ],
   },
+  // [잠정] 챕터 4~7 (작업 04, 03 4.1). 챕터마다 목표나 보스 행동이 앞 챕터와 다르다:
+  // 4 구조 + 번식 모체(처치해야 수송기), 5 구조물 파괴 + 포격 보행 포대, 6 생존 + 연결 보호막 둥지 통제체, 7 2부 연속(주재체 → 근원체).
+  {
+    id: 'ch4-night-of-fear',
+    number: 4,
+    title: '공포의 밤', // [잠정]
+    briefing: [
+      // [잠정]
+      '도심 주거 구역이 습격당했다. 고립된 시민 신호가 다섯.',
+      '시민을 찾아 데려오고, 놈들의 번식 개체를 처치해 후송로를 열어라.',
+      '밤이다. 시야가 좁다. 대열을 유지하라.',
+    ],
+    summary: '시민 5명 중 3명 이상을 데리고, 번식 모체를 처치한 뒤 수송기로 탈출 (6:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['구조한 시민들이 놈들의 통신 장치를 봤다고 증언했다.', '회수한 장치에서 신호를 해독하면 지상 거점을 찾을 수 있다.'],
+      defeat: ['시민을 지키지 못했다. 주거 구역은 놈들의 번식지가 됐다.', '다음 습격 지점에 다시 투입한다.'],
+    },
+    objective: { kind: 'rescue', civilians: 5, required: 3, distMin: 500, distMax: 1400, findRadius: 60, hp: 40 }, // [잠정]
+    timeLimit: 360, // [잠정]
+    boss: { enabled: true, time: 150, profile: 'brood_mother' }, // [잠정] 2:30 번식 모체 — 제자리에서 번식체를 낳는다
+    linkers: { from: 90, interval: 30, pairs: 1 }, // [잠정]
+    visibility: 360, // [잠정] 야간 시야
+    spawn: {
+      schedule: [
+        { from: 0, to: 60, rate: 1.5, weights: { chaser: 3, runner: 1 } },
+        { from: 60, to: 150, rate: 2.5, weights: { chaser: 3, runner: 2, spitter: 0.6 } },
+        { from: 150, to: 240, rate: 3, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 1 } },
+        { from: 240, to: 360, rate: 3.5, weights: { chaser: 3, runner: 2.5, brute: 1, spitter: 1.2 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 시민 신호 다섯. 찾아서 데려와라.' },
+      { time: 90, text: '본부: 개체 둘이 같은 신호를 낸다. 연결을 거는 쪽을 먼저 쏴라.' },
+      { time: 150, text: '본부: 바닥에… 작은 것들이 쏟아진다. 낳는 놈이 있다.' },
+      { time: 300, text: '본부: 후송 가능 시간이 얼마 남지 않았다.' },
+    ],
+  },
+  {
+    id: 'ch5-backtrace',
+    number: 5,
+    title: '역추적', // [잠정]
+    briefing: [
+      // [잠정]
+      '해독한 신호가 지상 거점 세 곳을 가리킨다.',
+      '구조물이 놈들을 계속 내보낸다. 세 곳을 모두 부숴라.',
+      '마지막 구조물에서 대형 보행 반응이 잡힌다.',
+    ],
+    summary: '거점 구조물 3곳을 모두 파괴한 뒤 수송기로 탈출 (7:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['구조물 핵에서 거점 내부로 이어지는 신호를 찾았다.', '놈들의 둥지가 멀지 않다.'],
+      defeat: ['구조물을 다 부수지 못했다. 거점은 다시 세워질 것이다.', '전력을 정비해 다시 투입한다.'],
+    },
+    objective: { kind: 'destroy', structures: 3, distMin: 700, distMax: 1500, spawnKind: 'chaser' }, // [잠정]
+    timeLimit: 420, // [잠정]
+    boss: { enabled: true, time: 300, profile: 'walker', trigger: 'lastStructure' }, // [잠정] 마지막 구조물 곁 (늦어도 5:00)
+    linkers: { from: 60, interval: 25, pairs: 1 }, // [잠정] 구조물에 연결해 지킨다
+    spawn: {
+      schedule: [
+        { from: 0, to: 60, rate: 1.5, weights: { chaser: 3, runner: 1 } },
+        { from: 60, to: 180, rate: 2.5, weights: { chaser: 3, runner: 1.5, brute: 1, spitter: 0.8 } },
+        { from: 180, to: 300, rate: 3, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1 } },
+        { from: 300, to: 420, rate: 3, weights: { chaser: 3, runner: 2, brute: 2, spitter: 1.2 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 구조물 신호 셋. 가까운 곳부터 부숴라.' },
+      { time: 60, text: '본부: 연결체가 구조물에 붙는다. 원천을 끊어라.' },
+      { time: 240, text: '본부: 지면 진동. 보행 병기가 움직인다.' },
+    ],
+  },
+  {
+    id: 'ch6-nest',
+    number: 6,
+    title: '둥지', // [잠정]
+    briefing: [
+      // [잠정]
+      '외계 거점 안으로 들어간다. 놈들의 수가 가장 많은 곳이다.',
+      '거점을 지키는 통제 개체를 처치하라.',
+      '연결된 동안 놈은 거의 다치지 않는다. 연결체부터 끊어라.',
+    ],
+    summary: '버티다가 4:00에 나타나는 둥지 통제체를 처치 (7:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['통제체의 장치에서 근원으로 가는 좌표를 얻었다.', '마지막 작전을 준비한다.'],
+      defeat: ['둥지에서 밀려났다. 놈들은 더 단단해질 것이다.', '다시 투입한다.'],
+    },
+    objective: { kind: 'survive' },
+    timeLimit: 420, // [잠정]
+    boss: { enabled: true, time: 240, profile: 'nest_controller' }, // [잠정]
+    linkers: { from: 30, interval: 20, pairs: 2 }, // [잠정]
+    spawn: {
+      schedule: [
+        { from: 0, to: 60, rate: 2, weights: { chaser: 3, runner: 1.5, spitter: 0.5 } },
+        { from: 60, to: 180, rate: 3, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
+        { from: 180, to: 300, rate: 4, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } },
+        { from: 300, to: 420, rate: 2.5, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 거점 진입. 신호가 사방에서 온다.' },
+      { time: 200, text: '본부: 강한 정신 신호. 대원들의 뇌파가 흔들린다.' },
+      { time: 240, text: '본부: 통제 개체 확인. 연결이 걸린 동안은 쏴도 소용없다.' },
+    ],
+  },
+  {
+    id: 'ch7-source',
+    number: 7,
+    title: '근원', // [잠정]
+    briefing: [
+      // [잠정]
+      '침공의 근원을 친다. 돌아올 길은 없다.',
+      '1부: 근원을 지키는 주재체를 쓰러뜨려라. 흰빛 막이 켜지면 쏘지 마라.',
+      '2부: 회복 없이 곧바로 근원체와 싸운다.',
+    ],
+    summary: '3:00에 나타나는 주재체를 쓰러뜨리고, 이어 나오는 근원체를 처치 (10:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['근원체가 쓰러졌다. 하늘의 신호가 하나씩 꺼진다.', '침공은 끝났다.'],
+      defeat: ['근원을 무너뜨리지 못했다.', '남은 전력을 모아 다시 간다.'],
+    },
+    objective: { kind: 'survive' },
+    timeLimit: 600, // [잠정]
+    boss: { enabled: true, time: 180, profile: 'overseer' }, // [잠정] 쓰러지면 4초 뒤 근원체 (balance.chapterBosses.origin.stageDelay)
+    linkers: { from: 60, interval: 18, pairs: 2 }, // [잠정]
+    spawn: {
+      schedule: [
+        { from: 0, to: 60, rate: 2, weights: { chaser: 3, runner: 2, spitter: 0.8 } },
+        { from: 60, to: 180, rate: 3, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1.2 } },
+        { from: 180, to: 360, rate: 3, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.2 } },
+        { from: 360, to: 600, rate: 3.5, weights: { chaser: 3, runner: 2.5, brute: 1.5, spitter: 1.5 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 근원 진입. 모든 개체가 이쪽을 본다.' },
+      { time: 170, text: '본부: …이게 지휘하는 쪽이다.' },
+      { time: 420, text: '본부: 버텨라. 근원이 약해지고 있다.' },
+    ],
+  },
 ];
 
 export const DEFAULT_CHAPTER: ChapterDef = CHAPTERS[0];
@@ -285,9 +471,30 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
     case 'capture':
       validateCapture(o);
       break;
+    case 'rescue':
+      for (const k of ['distMin', 'distMax', 'findRadius', 'hp'] as const) pos(k, o[k]);
+      if (!Number.isInteger(o.civilians) || o.civilians < 1) errors.push(`${c.id}.civilians: 1 이상 정수가 아님`);
+      if (!Number.isInteger(o.required) || o.required < 1 || o.required > o.civilians) errors.push(`${c.id}.required: 1 이상 civilians 이하 정수가 아님`);
+      if (o.distMin > o.distMax) errors.push(`${c.id}: distMin > distMax`);
+      break;
+    case 'destroy':
+      pos('distMin', o.distMin);
+      pos('distMax', o.distMax);
+      if (!Number.isInteger(o.structures) || o.structures < 1) errors.push(`${c.id}.structures: 1 이상 정수가 아님`);
+      if (o.distMin > o.distMax) errors.push(`${c.id}: distMin > distMax`);
+      if (!(o.spawnKind in balance.enemies)) errors.push(`${c.id}.spawnKind: 없는 적 ID ${o.spawnKind}`);
+      break;
     default:
       assertNever(o);
   }
+  if (c.boss.trigger === 'lastStructure' && o.kind !== 'destroy') errors.push(`${c.id}.boss.trigger: lastStructure 는 파괴 목표에만`);
+  if (c.boss.profile && !(c.boss.profile in balance.chapterBosses)) errors.push(`${c.id}.boss.profile: 없는 보스 행동 ${c.boss.profile}`);
+  if (c.linkers) {
+    pos('linkers.interval', c.linkers.interval);
+    if (!(c.linkers.from >= 0)) errors.push(`${c.id}.linkers.from: 음수`);
+    if (!Number.isInteger(c.linkers.pairs) || c.linkers.pairs < 1) errors.push(`${c.id}.linkers.pairs: 1 이상 정수가 아님`);
+  }
+  if (c.visibility !== undefined) pos('visibility', c.visibility);
   return errors;
 
   function validateRecover(o: RecoverObjectiveDef): void {

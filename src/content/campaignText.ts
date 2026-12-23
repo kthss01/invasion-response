@@ -16,4 +16,21 @@ export const OBJECTIVE_NAMES: Record<ObjectiveKind, string> = {
   survive: '생존',
   recover: '회수',
   capture: '포획',
+  rescue: '구조',
+  destroy: '파괴',
 };
+
+/** 챕터 4~7 적·보스·목표물 표시명 [잠정] (03 3.0 의 임시 이름, 안정 ID → 이름) */
+export const CHAPTER_ENEMY_NAMES: Record<string, string> = {
+  linker: '연결체',
+  infector: '번식체',
+  brood_mother: '번식 모체',
+  walker: '중보행 포대',
+  nest_controller: '둥지 통제체',
+  overseer: '주재체',
+  origin: '근원체',
+  outpost_spire: '거점 구조물',
+};
+
+/** 구조 목표의 시민 표시명 [잠정] */
+export const CIVILIAN_NAME = '시민';

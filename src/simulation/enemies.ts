@@ -155,7 +155,7 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
-    if (e.kind === 'boss' || e.suppressed) continue; // 제압된 포획 대상은 제자리에 남는다(재배치도 하지 않음)
+    if (e.kind === 'boss' || e.suppressed || e.fixed) continue; // 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
     if (distSq(anchor.x, anchor.y, e.x, e.y) > farSq) {
       const pt = spawnPoint(state);
@@ -217,8 +217,8 @@ export function separateEnemies(state: RunState): void {
       }
       const push = (rr - d) * strength;
       // 보스와 제압된 포획 대상은 밀리지 않는다.
-      const aFixed = a.kind === 'boss' || a.suppressed;
-      const bFixed = b.kind === 'boss' || b.suppressed;
+      const aFixed = a.kind === 'boss' || a.suppressed || a.fixed === true;
+      const bFixed = b.kind === 'boss' || b.suppressed || b.fixed === true;
       if (aFixed && bFixed) {
         continue;
       } else if (aFixed) {

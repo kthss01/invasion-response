@@ -1,5 +1,5 @@
 // 작전 목표의 HUD·디브리핑 문구를 상태에서 계산한다. DOM·Canvas 를 쓰지 않는 순수 함수라 테스트할 수 있다.
-import { ELITE_NAME } from '../content/campaignText';
+import { CHAPTER_ENEMY_NAMES, CIVILIAN_NAME, ELITE_NAME } from '../content/campaignText';
 import { ENEMY_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
@@ -7,6 +7,12 @@ import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** 작전 보스 이름: 챕터 보스 행동이 있으면 그 이름(2부 작전은 지금 보스), 없으면 선봉 돌파체 */
+export function bossName(state: RunState): string {
+  const role = state.boss?.role ?? state.chapter.boss.profile;
+  return (role && CHAPTER_ENEMY_NAMES[role]) || ENEMY_NAMES.boss;
 }
 
 /** HUD 목표 한 줄. progress 는 0~1 (없으면 막대를 숨긴다). */
@@ -39,9 +45,29 @@ export function objectiveLine(state: RunState): ObjectiveLine {
   switch (o.kind) {
     case 'survive': {
       const boss = state.boss;
-      if (!boss) return { text: `목표: ${ENEMY_NAMES.boss} 제거 — ${formatClock(state.balance.run.bossTime)} 출현 예상`, progress: null };
-      if (boss.alive) return { text: `목표: ${ENEMY_NAMES.boss} 제거`, progress: 1 - boss.hp / boss.maxHp };
-      return { text: `목표 달성: ${ENEMY_NAMES.boss} 제거 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
+      const name = bossName(state);
+      if (!boss) return { text: `목표: ${name} 제거 — ${formatClock(state.balance.run.bossTime)} 출현 예상`, progress: null };
+      if (boss.alive) {
+        const ward = boss.ai && boss.ai.wardLeft > 0 ? ' · 흰빛 막 — 사격 무효' : '';
+        const link = (boss.linkCount ?? 0) > 0 ? ` · 연결 ${boss.linkCount} — 연결체를 끊어라` : '';
+        return { text: `목표: ${name} 제거${ward}${link}`, progress: 1 - boss.hp / boss.maxHp };
+      }
+      // 2부 연속 작전: 주재체가 쓰러지고 근원체가 오는 중
+      if (state.chapterRun.stageTick >= 0) return { text: '1부 돌파 — 근원 반응 급증. 대비하라', progress: null };
+      return { text: `목표 달성: ${name} 제거 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
+    }
+    case 'rescue': {
+      const d = o.def;
+      const alive = o.civilians.filter((c) => c.state !== 'dead').length;
+      if (o.failed) return { text: `구조 실패: ${CIVILIAN_NAME} 생존 ${alive} / 필요 ${d.required}`, progress: null };
+      const boss = state.chapter.boss.enabled && !state.bossDefeated ? ` · ${bossName(state)} 제거` : '';
+      if (!o.achieved) return { text: `목표: ${CIVILIAN_NAME} 구조 ${o.following} / ${d.required} (생존 ${alive})${boss}`, progress: Math.min(1, o.following / d.required) };
+      return { text: `목표 달성: ${CIVILIAN_NAME} ${o.following}명 호위 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
+    }
+    case 'destroy': {
+      const total = o.structures.length || o.def.structures;
+      if (o.destroyed < total) return { text: `목표: 거점 구조물 파괴 ${o.destroyed} / ${total}`, progress: o.destroyed / total };
+      return { text: `목표 달성: 거점 구조물 파괴 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
     }
     case 'recover': {
       const total = o.debris.length;
@@ -115,7 +141,11 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
   if (outcome.result === 'victory') {
     switch (outcome.reason) {
       case 'boss':
-        return `${ENEMY_NAMES.boss}를 제거했다.`;
+        return `${bossName(state)}를 제거했다.`;
+      case 'rescued':
+        return `${CIVILIAN_NAME}을 구해 후송했다.`;
+      case 'destroyed':
+        return '거점 구조물을 모두 파괴했다.';
       case 'extracted':
         return '잔해를 모두 회수해 후송했다.';
       case 'captured':

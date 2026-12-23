@@ -1,13 +1,15 @@
-// 작전 목표(생존·회수·포획)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
+// 작전 목표(생존·회수·포획·구조·파괴)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
 // 목표 배치는 전투용 RNG(state.rng)와 분리된 목표 전용 시드 RNG를 쓴다. 그래야 목표가 생겨도
 // 적 생성 순서가 흔들리지 않고, 챕터 1(목표 배치 없음)은 현행 v0.1과 같은 난수열을 유지한다.
 import type { Balance } from '../content/balance';
-import { assertNever, type CaptureObjectiveDef, type ChapterDef, type RecoverObjectiveDef } from '../content/chapters';
+import { assertNever, type CaptureObjectiveDef, type ChapterDef, type DestroyObjectiveDef, type RecoverObjectiveDef, type RescueObjectiveDef } from '../content/chapters';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import { countNormalAlive, createEnemy } from './enemies';
 import type { Enemy, RunState } from './state';
 import { callDropship } from './dropship';
+import { updateStructureSpawns } from './chapterThreats';
+import { squadSpeed } from './squad';
 
 /** 활동 중인 대원 중 하나라도 (x, y)에서 반경 r 안(경계 포함)에 있는가 */
 function anyActiveWithin(state: RunState, x: number, y: number, r: number): boolean {
@@ -47,8 +49,42 @@ export interface CaptureObjectiveState {
   captured: boolean; // 승리 조건 충족
 }
 
+/** 구조 목표의 시민. 대원이 다가가면 following 이 되어 분대를 따라온다 */
+export interface Civilian {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  state: 'waiting' | 'following' | 'dead';
+  /** 접촉 피해 뒤 무적 남은 시간(초) */
+  invuln: number;
+  /** 따라올 때 분대 뒤 자리 번호 */
+  slot: number;
+}
+
+export interface RescueObjectiveState {
+  kind: 'rescue';
+  def: RescueObjectiveDef;
+  civilians: Civilian[];
+  /** 따라오는(살아 있는) 시민 수 */
+  following: number;
+  /** 한 번이라도 목표 조건(따라오는 인원 + 보스)을 채웠는가 — 수송기 호출 */
+  achieved: boolean;
+  /** 구조 불가(살아 있는 시민 < required)로 자동 철수했는가 */
+  failed: boolean;
+}
+
+export interface DestroyObjectiveState {
+  kind: 'destroy';
+  def: DestroyObjectiveDef;
+  /** 구조물 자리 (목표 RNG 로 정한다). 첫 틱에 구조물을 세운다 */
+  sites: { x: number; y: number }[];
+  structures: Enemy[];
+  destroyed: number;
+}
+
 /** 목표별 런 상태. ObjectiveDef 와 같은 kind 로 구분하는 판별 유니온이다(추가 절차는 chapters.ts 의 ObjectiveDef 주석). */
-export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState;
+export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState;
 
 /** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
 export interface RadioState {
@@ -108,8 +144,38 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
         holdTicksRequired: Math.max(1, toTicks(balance, o.holdTime)),
         captured: false,
       };
+    case 'rescue': {
+      const civilians: Civilian[] = [];
+      for (let i = 0; i < o.civilians; i++) {
+        const p = polar(rng, o.distMin, o.distMax);
+        civilians.push({ x: p.x, y: p.y, hp: o.hp, maxHp: o.hp, state: 'waiting', invuln: 0, slot: 0 });
+      }
+      return { kind: 'rescue', def: o, civilians, following: 0, achieved: false, failed: false };
+    }
+    case 'destroy': {
+      const sites: { x: number; y: number }[] = [];
+      for (let i = 0; i < o.structures; i++) sites.push(polar(rng, o.distMin, o.distMax));
+      return { kind: 'destroy', def: o, sites, structures: [], destroyed: 0 };
+    }
     default:
       return assertNever(o);
+  }
+}
+
+/** 파괴 목표 구조물 세우기 (첫 틱). HP 는 미션 HP 배율을 따른다 */
+function placeStructures(state: RunState, obj: DestroyObjectiveState): void {
+  const c = state.balance.structure;
+  const hp = Math.round(c.hp * state.balance.spawn.objectiveHpMul);
+  for (const p of obj.sites) {
+    const e = createEnemy(state, 'brute', p.x, p.y);
+    e.role = 'outpost_spire';
+    e.fixed = true;
+    e.hp = e.maxHp = hp;
+    e.speed = 0;
+    e.contactDamage = 0;
+    e.radius = c.radius;
+    e.xp = 0;
+    obj.structures.push(e);
   }
 }
 
@@ -128,6 +194,11 @@ export function updateRadio(state: RunState): void {
 /** 포획 목표의 엘리트 등장. 보스 생성 직후에 호출한다. */
 export function updateObjectiveSpawn(state: RunState): void {
   const obj = state.objective;
+  if (obj.kind === 'destroy') {
+    if (obj.structures.length === 0) placeStructures(state, obj);
+    else if (!state.sandbox?.spawnPaused) updateStructureSpawns(state, obj.structures, obj.def.spawnKind);
+    return;
+  }
   if (obj.kind !== 'capture' || obj.target || state.tick < obj.spawnTick) return;
   const d = obj.def;
   const w = state.balance.world;
@@ -185,7 +256,79 @@ export function updateObjective(state: RunState): void {
     // 누적 방식: 반경을 벗어나도 쌓인 시간은 유지된다.
     if (anyActiveWithin(state, t.x, t.y, r)) obj.holdTicks += 1;
     if (obj.holdTicks >= obj.holdTicksRequired) obj.captured = true;
+  } else if (obj.kind === 'rescue') {
+    updateRescue(state, obj);
   }
+}
+
+const CIVILIAN_RADIUS = 10;
+const CIVILIAN_INVULN = 1;
+const scratchEnemies: Enemy[] = [];
+
+/** 구조 목표: 발견, 따라오기, 접촉 피해, 구조 불가 판정, 달성 표시 */
+function updateRescue(state: RunState, obj: RescueObjectiveState): void {
+  const dt = state.balance.run.fixedDt;
+  const d = obj.def;
+  const anchor = state.player;
+  const speed = Math.max(120, squadSpeed(state) * 1.2);
+  let following = 0;
+  let alive = 0;
+  for (const c of obj.civilians) {
+    if (c.state === 'dead') continue;
+    if (c.state === 'waiting' && anyActiveWithin(state, c.x, c.y, d.findRadius)) {
+      c.state = 'following';
+      c.slot = obj.civilians.filter((o) => o.state === 'following').length - 1;
+      state.events.push({ type: 'civilianFound', x: c.x, y: c.y });
+    }
+    if (c.state === 'following') {
+      // 분대 중심 둘레의 자리로 간다 (자리 번호로 각도를 나눈다)
+      const a = c.slot * 2.399963;
+      const tx = anchor.x + Math.cos(a) * 34;
+      const ty = anchor.y + Math.sin(a) * 34;
+      const dx = tx - c.x;
+      const dy = ty - c.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1e-6) {
+        const step = Math.min(speed * dt, dist);
+        c.x += (dx / dist) * step;
+        c.y += (dy / dist) * step;
+      }
+    }
+    // 적 접촉 피해 (대원처럼 맞은 뒤 잠시 무적)
+    if (c.invuln > 0) c.invuln -= dt;
+    else {
+      state.hash.query(c.x, c.y, CIVILIAN_RADIUS, scratchEnemies, state.balance.boss.radius);
+      let hit = 0;
+      for (const e of scratchEnemies) {
+        if (!e.alive || e.suppressed) continue;
+        const rr = CIVILIAN_RADIUS + e.radius;
+        if (distSq(c.x, c.y, e.x, e.y) < rr * rr) hit = Math.max(hit, e.contactDamage);
+      }
+      if (hit > 0) {
+        c.hp -= hit;
+        c.invuln = CIVILIAN_INVULN;
+        if (c.hp <= 0) {
+          c.hp = 0;
+          c.state = 'dead';
+        }
+      }
+    }
+    if (c.state === 'dead') {
+      state.events.push({ type: 'civilianLost', x: c.x, y: c.y, alive: obj.civilians.filter((o) => o.state !== 'dead').length });
+      continue;
+    }
+    alive++;
+    if (c.state === 'following') following++;
+  }
+  obj.following = following;
+  // 살아 있는 시민이 필요 인원보다 적으면 구조 불가 → 자동 철수 (작전 실패, 진행이 막히지 않게)
+  if (!obj.failed && alive < d.required) {
+    obj.failed = true;
+    state.events.push({ type: 'radio', text: '본부: 구조 대상을 너무 많이 잃었다. 철수하라.' });
+    requestAbort(state);
+  }
+  const bossOk = !state.chapter.boss.enabled || state.bossDefeated;
+  if (!obj.achieved && !obj.failed && following >= d.required && bossOk) obj.achieved = true;
 }
 
 /** 제압 전 엘리트: 보호막 재생, 호위 소환 */
@@ -227,6 +370,11 @@ export function objectiveAchieved(state: RunState): boolean {
       return obj.extractionOpen;
     case 'capture':
       return obj.captured;
+    case 'rescue':
+      // 한 번 조건을 채우면 수송기가 오고, 떠날 때도 따라오는 시민이 required 명 이상이어야 한다
+      return obj.achieved && obj.following >= obj.def.required;
+    case 'destroy':
+      return obj.structures.length > 0 && obj.destroyed >= obj.structures.length;
     default:
       return assertNever(obj);
   }

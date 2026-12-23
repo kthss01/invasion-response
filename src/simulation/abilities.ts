@@ -105,10 +105,11 @@ export function applyCorrode(state: RunState, e: Enemy): void {
 
 /** 적 이동 속도 배율 (제압 사격 감속) */
 export function enemySpeedMul(state: RunState, e: Enemy): number {
-  if (!e.fx) return 1;
+  const link = (e.linkCount ?? 0) > 0 ? state.balance.linker.speedMul : 1; // 연결받는 중 (챕터 4~7)
+  if (!e.fx) return link;
   const pin = e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
   const mg = (e.fx.mgSlowLeft ?? 0) > 0 ? (e.fx.mgSlowMul ?? 1) : 1;
-  return Math.min(pin, mg); // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
+  return Math.min(pin, mg) * link; // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
 }
 
 /** 기관총 제압 (12.8): 맞은 적 감속, 중첩 없이 시간만 다시 건다 */
