@@ -409,7 +409,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     boss: { enabled: true, time: 150, profile: 'brood_mother' }, // [잠정] 2:30 번식 모체 — 제자리에서 번식체를 낳는다
     linkers: { from: 90, interval: 30, pairs: 1 }, // [잠정]
     visibility: 360, // [잠정] 야간 시야
-    gliders: { from: 40, interval: 20, count: 1 }, // [잠정] 분대 뒤로 내려앉는 공중 기동 (03 3.6.4)
+    gliders: { from: 40, interval: 20, count: 2 }, // [잠정] 1기는 봇 측정에서 차이가 없었다(일지 3.16). 분대 뒤로 내려앉는 공중 기동 (03 3.6.4)
     spawn: {
       // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
