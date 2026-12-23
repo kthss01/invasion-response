@@ -5,6 +5,7 @@ import { GENERAL_OPERATIONS } from '../../src/content/operations';
 import type { MissionKind } from '../../src/squad/contract';
 import { distSq } from '../../src/core/math';
 import { buildMissionReport } from '../../src/simulation/report';
+import { queueCommand } from '../../src/simulation/commands';
 import { step } from '../../src/simulation/simulation';
 import { createRunState, type Enemy } from '../../src/simulation/state';
 import { levelBot, type BotStyleId } from './bot';
@@ -18,11 +19,15 @@ export interface Job extends LaunchOptions {
   bot: BotStyleId;
   /** false 면 낮은 엄폐물 없이 잰다 (결정 62 전후 비교) */
   cover?: boolean;
+  /** 직접 장전 (결정 73): smart = 가까이 적이 없을 때만, spam = 1초마다. 없으면 자동 장전만 */
+  reload?: 'smart' | 'spam';
 }
 
 /** 시간 구간 길이(초)와 "가까운 적" 반경 */
 const BUCKET = 10;
 const NEAR = 250;
+/** 이 거리 안에 적이 없으면 한숨 돌리는 순간으로 보고 직접 장전한다 */
+const LULL = 380;
 const MAX_SEC = 900;
 
 type Json = Record<string, unknown>;
@@ -55,6 +60,7 @@ function runJob(job: Job) {
     const kills = s.kills;
     const dmg = s.stats.damageTaken;
     levelBot(s, job.bot);
+    if (job.reload && s.tick % 60 === 0 && (job.reload === 'spam' || !s.enemies.some((e) => e.alive && distSq(e.x, e.y, s.player.x, s.player.y) <= LULL * LULL))) queueCommand(s, { type: 'reload' });
     step(s);
     for (const ev of s.events) {
       if (ev.type === 'enemyHit') hits++;

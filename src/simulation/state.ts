@@ -108,6 +108,9 @@ export interface Soldier {
   reloading: boolean; // 장전 중
   reloadLeft: number; // 장전 완료(한 발씩이면 다음 한 발)까지 남은 시간
   reloadTime: number; // 이번 장전(한 발씩이면 한 발)의 전체 시간. 표시용 진행률 = 1 − reloadLeft / reloadTime
+  /** 직접 장전 (결정 73): 명령을 받고 차례를 기다리는 중 / 지금 장전이 명령으로 시작됐는가 */
+  reloadQueued: boolean;
+  reloadManual: boolean;
   burstLeft: number; // 점사에서 남은 발 수
   burstTimer: number; // 점사 다음 발까지 남은 시간
   heat: number; // 연사 과열 0~1 (기관총 퍼짐 증가)
@@ -450,7 +453,8 @@ export type GameEvent =
   | { type: 'soldierStabilized'; index: number }
   | { type: 'soldierKilled'; index: number; x: number; y: number }
   | { type: 'lootPicked'; item: string; amount: number; x: number; y: number; index: number }
-  | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind; duration: number }
+  /** perShell = 한 발씩 넣는 총(펌프 산탄총), manual = 플레이어가 명령한 장전 (결정 73) */
+  | { type: 'soldierReload'; index: number; x: number; y: number; kind: SquadWeaponKind; duration: number; perShell?: boolean; manual?: boolean }
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind; tracer?: boolean }
   /** 저격총 치명타 명중 ("치명!" 표시·전용 소리, 12.9) */
   | { type: 'critHit'; index: number; id?: number; x: number; y: number; damage: number }

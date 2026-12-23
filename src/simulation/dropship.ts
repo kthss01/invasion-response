@@ -144,6 +144,7 @@ function board(state: RunState, ship: DropshipState, s: Soldier): void {
   s.state = 'extracted';
   s.itemAction = null;
   s.reloading = false;
+  s.reloadQueued = false;
   s.burstLeft = 0;
   ship.boarded.push(s.index);
   if (carried) {

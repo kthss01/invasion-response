@@ -30,6 +30,7 @@ import {
 } from './abilities';
 import { activeCommand } from './squad';
 import { gunModeStats } from './gunStats';
+import { nextManualReloads } from './reload';
 import type { SquadWeaponStats } from '../content/balance';
 import type { Enemy, RocketFx, RunState, Soldier } from './state';
 import { hitsWall, sees, shove } from './walls';
@@ -328,17 +329,20 @@ function pickTarget(state: RunState, s: Soldier): Enemy | null {
 function startReload(state: RunState, s: Soldier): void {
   const w = soldierWeapon(state, s);
   s.reloading = true;
+  s.reloadManual = s.reloadQueued; // 명령을 받은 대원이면 직접 장전 (결정 73)
+  s.reloadQueued = false;
   s.burstLeft = 0;
   s.spin = 0; // 탄띠 교체: 예열을 처음부터
   s.reloadLeft = w.reloadTime * reloadMul(state, s);
   s.reloadTime = s.reloadLeft;
   const total = w.reloadPerRound ? s.reloadLeft * (s.magazine - s.ammo) : s.reloadLeft;
-  state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon, duration: total });
+  state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon, duration: total, perShell: w.reloadPerRound, manual: s.reloadManual });
 }
 
 /** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 의무병이 있으면) × 전투 자극제(12.10) */
 function reloadMul(state: RunState, s: Soldier): number {
   let mul = s.mods.reloadMul;
+  if (s.reloadManual && s.ammo > 0) mul *= state.balance.squad.manualReload.timeMul; // 약실에 한 발이 남은 직접 장전
   if (inCombatStim(state, s)) mul *= state.balance.abilityFx.combatStim.reloadMul;
   const r = state.balance.squad.ammoShareRadius;
   for (const o of state.squad) {
@@ -394,6 +398,7 @@ function shoot(state: RunState, s: Soldier, t: Enemy, burstIndex = 0): void {
 function updateSoldierWeapons(state: RunState, dt: number): void {
   const b = state.balance;
   const q = b.squad;
+  for (const s of nextManualReloads(state)) startReload(state, s); // 직접 장전 순번 (결정 73)
   for (const s of state.squad) {
     const w = soldierWeapon(state, s);
     // 멈춰 선 시간 (이동 중 퍼짐·거치 사격, 12.3)
@@ -414,7 +419,8 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       const t = pickTarget(state, s);
       if (t) face(s, t);
       // 한 발씩 장전: 표적이 있고 들어간 탄이 있으면 장전을 멈추고 쏜다
-      if (w.reloadPerRound && t && s.ammo > 0 && s.fireTimer <= 0) {
+      // (직접 장전은 적이 가까이 붙었을 때만 멈춘다: 멀리 적이 보일 때마다 끊기면 명령이 소용없다)
+      if (w.reloadPerRound && t && s.ammo > 0 && s.fireTimer <= 0 && (!s.reloadManual || within(s, t, q.manualReload.breakRadius))) {
         s.reloading = false;
         s.reloadLeft = 0;
       } else {

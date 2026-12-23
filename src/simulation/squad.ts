@@ -210,6 +210,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     reloading: false,
     reloadLeft: 0,
     reloadTime: 0,
+    reloadQueued: false,
+    reloadManual: false,
     burstLeft: 0,
     burstTimer: 0,
     heat: 0,

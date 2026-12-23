@@ -115,6 +115,11 @@ export function validateBalance(b: Balance): string[] {
   for (const k of ['invulnTime', 'carryReach', 'stabilizeReach', 'bleedPerWill', 'defaultWill'] as const) num(`squad.${k}`, q[k], { min: 0 });
   num('squad.carrySlow', q.carrySlow, { min: 0 });
   num('squad.tacticalReloadBelow', q.tacticalReloadBelow, { min: 0 });
+  num('squad.manualReload.below', q.manualReload.below, { gt: 0 });
+  num('squad.manualReload.belowEngaged', q.manualReload.belowEngaged, { gt: 0 });
+  num('squad.manualReload.perSoldiers', q.manualReload.perSoldiers, { gt: 0, int: true });
+  num('squad.manualReload.timeMul', q.manualReload.timeMul, { gt: 0 });
+  num('squad.manualReload.breakRadius', q.manualReload.breakRadius, { min: 0 });
   num('squad.closeFireRadius', q.closeFireRadius, { gt: 0 });
   num('squad.bossCloseThreatRadius', q.bossCloseThreatRadius, { min: 0 });
   num('squad.ammoShareRadius', q.ammoShareRadius, { gt: 0 });

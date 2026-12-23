@@ -3,11 +3,14 @@
 // 이동 입력(moveX·moveY)은 누름 상태라 여기 넣지 않는다(setMoveInput).
 import { requestAbort } from './objectives';
 import { useItem } from './items';
+import { orderReload } from './reload';
 import type { RunState } from './state';
 
 export type RunCommand =
   /** 탈출(철수) 요청: 수송기 호출 (분대 설계 12.1) */
   | { type: 'requestExtraction' }
+  /** 분대 장전 (결정 73, 12.13): 탄이 줄어든 대원이 적은 순서로 차례차례 장전한다 */
+  | { type: 'reload' }
   /**
    * 소형 장비 사용 (12.4). soldier = 대원 id, slot = 소형 장비 칸(0부터).
    * target = 투척 지점(월드 좌표). null 이면 자동(투척형은 가장 밀집한 적, 구급 키트는 가장 위급한 아군).
@@ -30,6 +33,9 @@ export function applyCommands(state: RunState): void {
     switch (cmd.type) {
       case 'requestExtraction':
         requestAbort(state);
+        break;
+      case 'reload':
+        orderReload(state);
         break;
       case 'useItem': {
         const s = state.squad.find((m) => m.id === cmd.soldier);

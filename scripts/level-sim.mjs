@@ -4,6 +4,7 @@
 //   --from    첫 시드 (기본 1). 후보 고르기와 최종 확인에 다른 시드 묶음을 쓸 때
 //   --patch   수치 실험용 JSON 또는 JSON 파일: {"balance":{...},"chapters":{"1":{...}}}
 //   --no-cover   낮은 엄폐물 없이 잰다 (결정 62 비교용)
+//   --reload smart|spam   봇이 직접 장전(R)을 쓴다: 적이 멀 때만 / 1초마다 (결정 73 비교용)
 //   --curve   10초 구간별 곡선(동시 적/가까운 적/처치/받은 피해)도 출력
 //   --build-only DIR / --bundle DIR   지금 코드를 묶어 보관 / 보관한 묶음으로 측정 (같은 시드 전후 비교)
 //   --json FILE   원자료를 한 판마다 한 줄씩 덧붙인다. 이미 있는 (칸, 시드)는 건너뛰므로 멈췄다가 이어서 잴 수 있다
@@ -55,6 +56,7 @@ const extra = {
   ...(args.rank ? { rank: Number(args.rank) } : {}),
   ...(args['mix-abilities'] ? { mixAbilities: true } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
+  ...(args.reload ? { reload: args.reload } : {}),
 };
 const jobs = [];
 const load = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
