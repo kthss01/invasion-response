@@ -120,7 +120,7 @@ export function conditionOf(life: 'active' | 'downed' | 'carried' | 'dead' | 'ex
   if (life === 'dead') return 'dead';
   if (life === 'downed' || life === 'carried') return 'down';
   const r = maxHp > 0 ? hp / maxHp : 1;
-  if (r <= 0.25) return 'critical';
+  if (r < 0.3) return 'critical'; // HUD 체력 막대 위급(--c-risk)과 같은 기준
   if (r <= 0.5) return 'hurt';
   return 'fit';
 }

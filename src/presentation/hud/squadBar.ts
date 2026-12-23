@@ -247,8 +247,9 @@ export class SquadBar {
 
     setWidth(c.hpFill, m.hp / Math.max(1, m.maxHp), c.last.hpW);
     const hpRatio = m.hp / Math.max(1, m.maxHp);
-    toggle(c.hpFill, 'mid', hpRatio <= 0.5 && hpRatio > 0.25);
-    toggle(c.hpFill, 'low', hpRatio <= 0.25);
+    // 위급(30% 미만)은 공용 위기 색 --c-risk (결정 52), 초상 위급 표정과 같은 기준
+    toggle(c.hpFill, 'mid', hpRatio <= 0.5 && hpRatio >= 0.3);
+    toggle(c.hpFill, 'low', hpRatio < 0.3);
     setText(c.hpText, `${Math.ceil(m.hp)}`);
 
     // 탄창: 시뮬레이션에 장전 필드가 없으면 막대를 숨긴다

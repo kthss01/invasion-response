@@ -1,6 +1,8 @@
 /* 작전 중 분대 초상화 HUD (결정 29). 군 지휘 단말기 분위기 + 굵은 외곽선의 살짝 카툰 느낌.
    화면 맨 위 한 줄 전체를 쓴다. 분대 HUD 가 보이는 동안에는 기존 상단 줄(HP·타이머·처치)과
-   작전 목표를 한 줄(카드 높이만큼) 아래로 내린다 — 다른 화면 요소의 위치는 여기서만 덮어쓴다. */
+   작전 목표를 한 줄(카드 높이만큼) 아래로 내린다 — 다른 화면 요소의 위치는 여기서만 덮어쓴다.
+   글자 크기는 공용 규칙(docs/design/08-ui-design-system.md): 이름 --fs-small 굵게, 숫자·머리표 --fs-label 이상 (결정 52).
+   카드 높이(약 83px, 아래 상태 띠 11px)가 바뀌면 아래 두 top 값(카드 아래 + 9px, 목표는 그 + 66px)을 같이 바꾼다. */
 .squad-bar {
   position: absolute;
   top: 6px;
@@ -20,20 +22,20 @@
 }
 
 .hud:has(> .squad-bar:not(.hidden)) > .hud-top {
-  top: 82px;
+  top: 98px;
 }
 
 body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
-  top: 148px;
+  top: 164px;
 }
 
 .sb-card {
   --cls: #b8c0c8;
   position: relative;
-  flex: 0 1 150px;
-  min-width: 96px;
+  flex: 0 1 180px;
+  min-width: 124px;
   display: grid;
-  grid-template-columns: 40px 1fr;
+  grid-template-columns: 44px 1fr;
   grid-template-rows: auto auto;
   column-gap: 4px;
   row-gap: 2px;
@@ -45,7 +47,7 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   border-radius: 3px;
   box-shadow: 0 2px 0 #000;
   pointer-events: auto;
-  font-size: 11px;
+  font-size: var(--fs-label);
   line-height: 1.15;
 }
 
@@ -64,8 +66,8 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
 .sb-por {
   position: relative;
   grid-row: 1;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border: 2px solid var(--cls);
   outline: 1px solid #000;
   background: radial-gradient(circle at 50% 35%, #26363c, #0b1215 75%);
@@ -84,9 +86,9 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   left: 0;
   bottom: 0;
   padding: 0 2px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
-  line-height: 11px;
+  line-height: 12px;
   color: #000;
   background: var(--cls);
   text-shadow: none;
@@ -173,7 +175,7 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .sb-name {
@@ -187,15 +189,17 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: var(--fs-small);
   font-weight: 800;
+  line-height: 16px;
 }
 
 .sb-sub {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 9px;
+  font-size: var(--fs-label);
+  line-height: 13px;
   color: var(--muted);
 }
 
@@ -231,12 +235,13 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   background: var(--goal);
 }
 
+/* 막대 오른쪽 밖에 숫자 칸(30px)을 둔다: 숫자가 막대에 겹치지 않고 --fs-label 크기로 읽힌다 */
 .sb-bar {
   position: relative;
-  height: 7px;
+  height: 9px;
+  margin-right: 31px;
   background: #1a0e11;
   border: 1px solid #000;
-  overflow: hidden;
 }
 
 .sb-bar i {
@@ -251,22 +256,29 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
 }
 
 .sb-bar i.low {
-  background: #ff5d6c;
+  background: var(--c-risk);
 }
 
 .sb-bar span {
   position: absolute;
-  right: 2px;
-  top: -3px;
+  right: -32px;
+  top: 50%;
+  width: 30px;
+  transform: translateY(-50%);
+  text-align: right;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--fs-label);
   font-weight: 800;
   line-height: 12px;
   text-shadow: 0 0 2px #000, 0 1px 0 #000;
 }
 
+.sb-hp:has(i.low) span {
+  color: var(--c-risk);
+}
+
 .sb-ammo {
-  height: 5px;
+  height: 7px;
   background: #0f1416;
 }
 
@@ -284,7 +296,7 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
 }
 
 .sb-ammo span {
-  top: -4px;
+  color: #e8d8a8;
 }
 
 /* 장전 중: 호박색 사선 진행 */
@@ -365,9 +377,9 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   right: -2px;
   bottom: -3px;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 800;
-  line-height: 8px;
+  line-height: 10px;
   color: #ffd166;
   text-shadow: 0 0 2px #000, 1px 1px 0 #000;
 }
@@ -388,9 +400,10 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
 
 .sb-item {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--fs-label);
   font-weight: 800;
-  padding-left: 9px;
+  line-height: 16px;
+  padding-left: 10px;
   position: relative;
 }
 
@@ -399,9 +412,9 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   content: '';
   position: absolute;
   left: 0;
-  top: 2px;
-  width: 7px;
-  height: 7px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
   background: #8a9a9c;
   border: 1px solid #000;
   box-sizing: border-box;
@@ -423,10 +436,11 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
 .sb-kills {
   margin-left: auto;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--fs-label);
   font-weight: 800;
+  line-height: 16px;
   color: #ffd166;
-  padding-left: 8px;
+  padding-left: 10px;
   position: relative;
 }
 
@@ -435,9 +449,9 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   content: '';
   position: absolute;
   left: 0;
-  top: 2px;
-  width: 6px;
-  height: 6px;
+  top: 4px;
+  width: 7px;
+  height: 7px;
   border: 1px solid #ffd166;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px #000;
@@ -449,11 +463,11 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   position: absolute;
   left: -2px;
   right: -2px;
-  bottom: -9px;
+  bottom: -11px;
   padding: 0 4px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
-  line-height: 12px;
+  line-height: 14px;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
