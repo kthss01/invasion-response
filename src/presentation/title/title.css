@@ -1,7 +1,7 @@
 /*
  * 게임 시작(타이틀) 화면. 군사 지휘 단말기 + 어두운 상황판 배경 + 자체 조직 표장.
  * 카툰 느낌 살짝: 굵은 외곽선 글자, 통통한 메뉴 버튼, 표장의 굵은 픽셀 외곽선.
- * 카툰 변수(--ink, --chunk)는 command.css 의 .title-screen 규칙에 있다. 원작 타이틀·로고·글꼴은 쓰지 않는다.
+ * 카툰 변수(--cc-ink, --chunk)는 command.css 의 .title-screen 규칙에 있다. 원작 타이틀·로고·글꼴은 쓰지 않는다.
  */
 .screen.title-screen {
   z-index: 7;
@@ -108,7 +108,7 @@
   color: #ffd166;
   background: rgba(20, 8, 6, 0.86);
   border-block: 3px solid transparent;
-  border-image: repeating-linear-gradient(-45deg, #ffb547 0 8px, var(--ink) 8px 16px) 3;
+  border-image: repeating-linear-gradient(-45deg, #ffb547 0 8px, var(--cc-ink) 8px 16px) 3;
   white-space: nowrap;
   overflow: hidden;
   pointer-events: none;
@@ -170,8 +170,8 @@
   border: 3px solid #ff5d6c;
   border-radius: 4px;
   box-shadow:
-    0 0 0 2px var(--ink),
-    0 4px 0 2px var(--ink);
+    0 0 0 2px var(--cc-ink),
+    0 4px 0 2px var(--cc-ink);
   transform: rotate(-12deg);
   animation: stamp-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) 1.6s backwards;
 }
@@ -211,7 +211,7 @@
 .title-emblem {
   image-rendering: pixelated;
   flex: none;
-  filter: drop-shadow(0 6px 0 var(--ink)) drop-shadow(0 0 18px rgba(255, 181, 71, 0.25));
+  filter: drop-shadow(0 6px 0 var(--cc-ink)) drop-shadow(0 0 18px rgba(255, 181, 71, 0.25));
   animation: emblem-float 4s ease-in-out infinite;
 }
 
@@ -244,9 +244,9 @@
   line-height: 1;
   letter-spacing: 0.02em;
   color: var(--goal);
-  -webkit-text-stroke: 9px var(--ink);
+  -webkit-text-stroke: 9px var(--cc-ink);
   paint-order: stroke fill;
-  text-shadow: 0 7px 0 var(--ink);
+  text-shadow: 0 7px 0 var(--cc-ink);
   transform: rotate(-2deg);
   transform-origin: left center;
   white-space: nowrap;
@@ -258,7 +258,7 @@
   font-weight: 800;
   color: var(--text);
   letter-spacing: 0.12em;
-  text-shadow: 0 2px 0 var(--ink);
+  text-shadow: 0 2px 0 var(--cc-ink);
 }
 
 .title-menu {
@@ -267,14 +267,14 @@
   flex-direction: column;
   gap: 10px;
   padding: 30px 18px 18px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--cc-ink);
   border-radius: 10px;
   background:
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.016) 0 1px, transparent 1px 3px),
     rgba(9, 16, 20, 0.92);
   box-shadow:
     inset 0 0 0 1px var(--edge-1),
-    0 6px 0 var(--ink);
+    0 6px 0 var(--cc-ink);
 }
 
 .title-menu::after,
@@ -330,7 +330,7 @@
 }
 
 .menu-btn.primary {
-  color: var(--ink);
+  color: var(--cc-ink);
   background: var(--accent);
 }
 
@@ -344,7 +344,7 @@
 }
 
 .menu-btn.primary .menu-caret {
-  color: var(--ink) !important;
+  color: var(--cc-ink) !important;
 }
 
 .title-save {
@@ -352,11 +352,11 @@
   flex-direction: column;
   gap: 2px;
   padding: 10px 14px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--cc-ink);
   border-left: 6px solid var(--c-ally);
   border-radius: 8px;
   background: rgba(11, 17, 25, 0.9);
-  box-shadow: 0 4px 0 var(--ink);
+  box-shadow: 0 4px 0 var(--cc-ink);
   font-size: 13px;
 }
 
@@ -408,14 +408,14 @@
   max-height: 86vh;
   overflow-y: auto;
   padding: 32px 22px 18px;
-  border: 4px solid var(--ink);
+  border: 4px solid var(--cc-ink);
   border-radius: 10px;
   background:
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.016) 0 1px, transparent 1px 3px),
     var(--surface-0);
   box-shadow:
     inset 0 0 0 2px var(--edge-1),
-    0 8px 0 var(--ink);
+    0 8px 0 var(--cc-ink);
   animation: card-pop 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
@@ -423,7 +423,7 @@
   margin: 0 0 14px;
   font-size: 24px;
   font-weight: 900;
-  text-shadow: 0 3px 0 var(--ink);
+  text-shadow: 0 3px 0 var(--cc-ink);
 }
 
 .sub-body {
@@ -474,7 +474,7 @@
   position: relative;
   width: 40px;
   height: 20px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--cc-ink);
   border-radius: 12px;
   background: var(--edge-2);
 }
@@ -557,7 +557,7 @@
 
 .setup-map-box {
   position: relative;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--cc-ink);
   border-radius: 6px;
   overflow: hidden;
   box-shadow: var(--chunk);
@@ -574,11 +574,11 @@
   left: 8px;
   bottom: 6px;
   padding: 1px 6px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--cc-ink);
   border-radius: 4px;
   font-size: 12px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--cc-ink);
   background: #ffd166;
 }
 
@@ -587,7 +587,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--cc-ink);
   border-radius: 6px;
   background: var(--surface-1);
 }
