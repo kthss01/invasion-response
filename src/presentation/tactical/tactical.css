@@ -31,6 +31,23 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   bottom: 96px;
 }
 
+/* 좁은 화면(결정 57 검토): 대원 6명이 아이템을 여럿 들면 바가 ~980px 로 길어져, 가운데 두면 오른쪽 아래
+   일시정지 버튼·장전 외침 줄을 덮는다. 오른쪽 구석(일시정지·외침·소리 버튼, 약 240px)을 비우고 남은 폭의 가운데에 둔다 */
+@media (max-width: 1500px) {
+  .tac-bar {
+    left: 12px;
+    right: 240px;
+    width: fit-content;
+    max-width: none;
+    margin-inline: auto;
+    transform: none;
+  }
+
+  .tac-bar .tac-name {
+    max-width: 64px;
+  }
+}
+
 .tac-members {
   display: flex;
   gap: 4px;
@@ -323,6 +340,8 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
+  /* 아이템 바(좁은 화면에서 오른쪽 240px 를 비움)와 겹치지 않게 폭을 묶고 긴 외침은 줄바꿈 */
+  max-width: 220px;
   pointer-events: none;
   font-family: 'Pretendard', 'Malgun Gothic', system-ui, sans-serif;
 }
