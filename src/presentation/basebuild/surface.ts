@@ -125,30 +125,45 @@ export function groundRoomRect(room: GroundRoom): { x: number; y: number; w: num
 }
 
 export function drawGroundRooms(root: Pen, t: number, labels = true): void {
-  for (const room of groundRooms()) {
-    const p = root.at(room.x, SKY_H + 1);
-    roomShellSized(p, room.w, ROOM_H, '#1f2c33', '#18232a', '#2a3439');
-    const fy = ROOM_H - 4;
-    const seed = hash(room.x, 77);
-    switch (room.id) {
-      case 'command':
-        commandRoom(p, room.w, fy, t, seed);
-        break;
-      case 'hangar':
-        hangarRoom(p, room.w, fy, t, seed);
-        break;
-      case 'barracks':
-        barracksRoom(p, fy, t, seed);
-        break;
-      case 'lab':
-        hqLabRoom(p, fy, t, seed);
-        break;
-      case 'engineering':
-        hqEngRoom(p, fy, t, seed);
-        break;
-    }
-    if (labels) label(p, room.name, TOKEN.ink1, 2, 2, 10);
+  for (const room of groundRooms()) drawGroundRoomAt(root.at(room.x, SKY_H + 1), room, t, labels);
+}
+
+/** 지상 방 하나의 크기 (픽셀 단위 U = 2 CSS 픽셀). 지휘실·격납고는 넓고 나머지는 시설 칸과 같은 폭이다 */
+export function groundRoomSize(id: GroundRoomId): { w: number; h: number } {
+  const room = groundRooms().find((r) => r.id === id)!;
+  return { w: room.w, h: ROOM_H };
+}
+
+/**
+ * 지상 방 하나만 그린다 (시설 화면 머리 그림 재사용용). p 는 방 왼쪽 위 원점 펜이다.
+ * 캔버스 변환이 정수배(예: setTransform(k, 0, 0, k, 0, 0))면 픽셀이 고르게 커진다. 크기는 groundRoomSize(id) × U.
+ */
+export function drawGroundRoom(p: Pen, id: GroundRoomId, t: number, labels = false): void {
+  drawGroundRoomAt(p, groundRooms().find((r) => r.id === id)!, t, labels);
+}
+
+function drawGroundRoomAt(p: Pen, room: GroundRoom, t: number, labels: boolean): void {
+  roomShellSized(p, room.w, ROOM_H, '#1f2c33', '#18232a', '#2a3439');
+  const fy = ROOM_H - 4;
+  const seed = hash(room.x, 77);
+  switch (room.id) {
+    case 'command':
+      commandRoom(p, room.w, fy, t, seed);
+      break;
+    case 'hangar':
+      hangarRoom(p, room.w, fy, t, seed);
+      break;
+    case 'barracks':
+      barracksRoom(p, fy, t, seed);
+      break;
+    case 'lab':
+      hqLabRoom(p, fy, t, seed);
+      break;
+    case 'engineering':
+      hqEngRoom(p, fy, t, seed);
+      break;
   }
+  if (labels) label(p, room.name, TOKEN.ink1, 2, 2, 10);
 }
 
 function commandRoom(p: Pen, w: number, fy: number, t: number, seed: number): void {

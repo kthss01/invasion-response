@@ -6,6 +6,7 @@ import { CANVAS_H, CANVAS_W, HUB_H, HUB_TOP, SURFACE_H, SURFACE_TOP, cellRect, h
 import { canDigCell, cellStatus, dayLabel, shortageText, toBaseLayoutView } from '../src/presentation/basebuild/model';
 import { diffLayouts, lightUp, liveFx } from '../src/presentation/basebuild/fx';
 import { roomBusy } from '../src/presentation/basebuild/rooms';
+import { groundRoomRect, groundRoomSize, groundRooms } from '../src/presentation/basebuild/surface';
 
 const CTX: BuildContext = { funds: 5000, items: {}, scientists: 20, engineers: 20, unlocks: [], hasSergeant: true };
 const ok = (r: BaseResult): BaseLayout => {
@@ -70,6 +71,15 @@ describe('캔버스 좌표', () => {
     expect(cellRect(4, 6)).toEqual({ x: 618, y: 348, w: 90, h: 66 });
     // 지휘실 위젯 자르기 계산에 쓰는 값 (alien-theme-dev 가 import 한다)
     expect([HUB_TOP, HUB_H, SURFACE_TOP, SURFACE_H]).toEqual([126, 312, 34, 92]);
+    // 지상 방: 왼쪽 2개(넓음)·오른쪽 3개, 승강 통로를 피하고 격자 위에 있다 (시설 화면이 groundRoomSize 로 재사용)
+    expect(groundRooms().map((r) => [r.id, groundRoomSize(r.id).w, groundRoomSize(r.id).h])).toEqual([
+      ['command', 69, 24],
+      ['hangar', 69, 24],
+      ['barracks', 45, 24],
+      ['lab', 45, 24],
+      ['engineering', 45, 24],
+    ]);
+    for (const r of groundRooms()) expect(groundRoomRect(r).y + groundRoomRect(r).h).toBeLessThanOrEqual(HUB_TOP);
   });
 });
 
