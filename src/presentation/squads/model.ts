@@ -127,6 +127,9 @@ export interface BenefitText {
   detail: string;
 }
 
+/** 두 명까지 적고 나머지는 인원만 (안내가 두 줄을 넘지 않게) */
+const listed = (names: string[]): string => (names.length > 2 ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}명` : names.join(', '));
+
 export function benefitText(vm: SquadVm, b: SquadBenefit): BenefitText {
   const nameOf = (id: string): string => vm.roster.find((s) => s.id === id)?.name ?? id;
   const squad = vm.squads?.find((q) => q.id === b.squadId)?.name ?? '';
@@ -138,7 +141,7 @@ export function benefitText(vm: SquadVm, b: SquadBenefit): BenefitText {
     case 'no_officer':
       return { on: false, title: '분대 혜택 없음', detail: `${squad}에서 나가는 장교가 없다. 소위 이상이 함께 가면 받는다` };
     case 'mixed':
-      return { on: false, title: '분대 혜택 없음', detail: `${squad} 소속이 아닌 대원: ${b.outsiders.map((id) => `${nameOf(id)}(${squadNameOf(vm, id)})`).join(', ')}` };
+      return { on: false, title: '분대 혜택 없음', detail: `${squad} 소속이 아닌 대원: ${listed(b.outsiders.map((id) => `${nameOf(id)}(${squadNameOf(vm, id)})`))}` };
     case 'reserve':
       return { on: false, title: '분대 혜택 없음', detail: '예비 인원만 출격한다. 출격 기록도 분대에 남지 않는다' };
     case 'empty':
