@@ -21,7 +21,8 @@ import {
 } from '../src/meta';
 import { ALIEN_STAGE_MAX, GROUND_THREAT } from '../src/content/ufos';
 import { generateGeneralMissions, groundStage, launchThreat, refreshMissions } from '../src/meta/missions';
-import { legacyThreat, regionState } from '../src/meta/strategy';
+import { legacyThreat, missionDifficulty, regionState } from '../src/meta/strategy';
+import { Rng } from '../src/core/rng';
 import { err, ok, rich, withFacilities } from './meta-helpers';
 
 function squadOf(c: CampaignState, n = 4): string[] {
@@ -135,6 +136,16 @@ describe('지상 작전 위협도 (04 5.3, 08 2절)', () => {
     expect(after - before).toBeGreaterThan(0);
     expect(after - before).toBeLessThanOrEqual(1);
     expect(launchThreat({ ...c, day: 400, storyProgress: 6 }, offer)).toBeLessThan(10);
+  });
+});
+
+describe('일반 미션 난이도', () => {
+  it('스토리 진행으로만 오르고, 스토리가 늦은 채 달만 지나면 오르지 않는다', () => {
+    const c = newCampaign(3);
+    const at = (day: number, storyProgress: number) => Array.from({ length: 40 }, (_, i) => missionDifficulty({ ...c, day, storyProgress }, new Rng(i + 1)));
+    expect(at(150, 2)).toEqual(at(30, 2));
+    expect(Math.max(...at(150, 2))).toBeLessThan(3);
+    expect(at(150, 6).every((d) => d === 3)).toBe(true);
   });
 });
 

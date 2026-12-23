@@ -13,7 +13,7 @@ import type { MaterialId, MissionKind, MissionOffer } from '../../squad/contract
 import { SUPPORTED_MISSION_KINDS } from '../../squad/contract';
 import { mixSeed, nextRng, pick, randInt } from '../random';
 import type { CampaignState, UfoContactState } from '../types';
-import { areaOf, currentMonth, strategyAlienStage } from './state';
+import { areaOf, currentMonth } from './state';
 import { nowHour } from '../clock';
 
 const MATERIALS: readonly MaterialId[] = ['sample', 'alloy', 'core'];
@@ -51,11 +51,13 @@ function themedRewards(base: Partial<Record<MaterialId, number>>, theme: Abducti
   return { rewards, staffReward: { kind: theme, count: STRATEGY_EVENTS.abductionStaff } };
 }
 
-/** 지상 미션 난이도 [잠정]: 스토리 3챕터마다 +1, 30% 확률 +1, 외계 진척 4단계 이상 +1 (1~3) */
+/**
+ * 지상 미션 난이도 [잠정]: 스토리 3챕터마다 +1, 30% 확률 +1 (1~3).
+ * 외계 진척으로는 올리지 않는다 — 진척은 위협도에 이미 들어가고, 스토리 6장을 마치면 어차피 3이라 스토리가 늦은 사람만 더 어려워졌다 (08 2절)
+ */
 export function missionDifficulty(c: CampaignState, rng: Rng): 1 | 2 | 3 {
   let d = 1 + Math.floor(c.storyProgress / 3);
   if (rng.next() < 0.3) d += 1;
-  if (strategyAlienStage(c) >= 4) d += 1;
   return Math.min(3, Math.max(1, d)) as 1 | 2 | 3;
 }
 
