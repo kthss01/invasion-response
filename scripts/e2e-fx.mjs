@@ -311,6 +311,7 @@ check('움직임 줄이기 칸이 켜져 있다', await calm.locator('.visual-se
 await calm.close();
 
 check('페이지 오류 없음', errors.length === 0, errors.join(' | '));
-await browser.close();
+// 컴퓨터가 바쁘면 닫기가 끝나지 않을 때가 있어 5초까지만 기다린다 (process.exit 이 브라우저를 함께 끝낸다)
+await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);
 console.log(failed === 0 ? '\n모든 항목 통과' : `\n실패 ${failed}개`);
 process.exit(failed === 0 ? 0 : 1);
