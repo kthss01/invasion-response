@@ -6,7 +6,8 @@ import { drawCoilArc, drawMechAir, drawMechGround, grenadeLaunch, mineLaid, punc
 import type { MechLook } from './mechBody';
 import { drawMechDown, noteMechAct } from './mechView';
 import { PsiFx } from './psiFx';
-import { asEnhanced, mechLookOf, mechOf } from './sources';
+import { drawGelCan } from './gelCan';
+import { asEnhanced, gelCansOf, mechLookOf, mechOf } from './sources';
 
 type InView = (x: number, y: number, m: number) => boolean;
 const MAX_WRECKS = 4;
@@ -93,6 +94,7 @@ export class EnhancedView {
     for (const w of this.wrecks) if (inView(w.x, w.y, 70)) drawMechDown(ctx, { id: w.id, x: w.x, y: w.y, hitFlash: false }, w.look, time, true);
     drawMechGround(ctx, state, time, inView);
     this.psi.drawGround(ctx, state, time, inView);
+    for (const c of gelCansOf(state) ?? []) if (inView(c.x, c.y, 40)) drawGelCan(ctx, c, time);
   }
 
   drawOver(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: InView): void {

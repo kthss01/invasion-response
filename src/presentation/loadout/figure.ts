@@ -2,6 +2,7 @@
 // 방어구 단계는 몸 색과 모양으로, 총 계열과 무기 단계는 손에 든 총으로 보인다. 자세 추적기(사주경계)는 쓰지 않는다.
 import { CLASS_COLORS } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
+import { marksKey, recordMarks } from '../enhanced/marks';
 import { armorTierOf } from '../soldier/armorLook';
 import { activeSpriteBank } from '../sprites';
 import { drawSoldierFigure } from '../squadView';
@@ -14,7 +15,7 @@ const SCALE = 3;
 
 /** 겉모습이 같은지 비교하는 키 */
 export function figureKey(s: SoldierRecord): string {
-  return `${s.id}|${s.classId}|${soldierGun(s)}|${s.loadout.weaponTier}|${armorTierOf(s.loadout.armor)}`;
+  return `${s.id}|${s.classId}|${soldierGun(s)}|${s.loadout.weaponTier}|${armorTierOf(s.loadout.armor)}${marksKey({ gene: recordMarks(s.enhance)?.gene })}`;
 }
 
 export function soldierFigure(s: SoldierRecord): HTMLCanvasElement {
@@ -43,6 +44,7 @@ export function soldierFigure(s: SoldierRecord): HTMLCanvasElement {
     classId: s.classId,
     tier: s.loadout.weaponTier,
     armor: armorTierOf(s.loadout.armor),
+    gene: recordMarks(s.enhance)?.gene,
     gun: soldierGun(s),
     x,
     y,

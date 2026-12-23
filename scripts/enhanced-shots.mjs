@@ -1,7 +1,7 @@
 // 강화 병사 전투 장면 촬영 (E2E 빌드의 검증 훅 사용): 1366×768 1배 전체 화면과 가운데 3배 확대.
 // 사용법: node scripts/enhanced-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
 // 장면: mech(기갑병 셋이 주먹·화염·유탄·기뢰·안개를 쓰는 전투), shock(충격파와 슈트 잔해·쓰러진 기갑병 수리),
-//       psi(파열·지배·공포·방어 구역·저항), wave(용기의 파동), rift(균열), mind(적 통제체의 교란과 아군 감응을 나란히)
+//       psi(파열·지배·공포·방어 구역·저항), wave(용기의 파동), rift(균열), mind(적 통제체의 교란과 아군 감응을 나란히), gel(겔 통 세 상태와 유전자 강화 대원)
 // 상태와 이벤트를 흉내 내 넣으므로 그림만 확인한다 (규칙은 규칙 세션의 검사가 본다). 같은 시드·같은 배치라 전후를 비교할 수 있다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core';
 const url = process.argv[2] ?? 'http://localhost:4701/survivors-lab/';
 const dir = process.argv[3] ?? 'shots';
 const prefix = process.argv[4] ?? 'after';
-const want = (process.argv[5] ?? 'mech,shock,psi,wave,rift,mind').split(',');
+const want = (process.argv[5] ?? 'mech,shock,psi,wave,rift,mind,gel').split(',');
 mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const errors = [];
@@ -29,7 +29,10 @@ async function scene(name) {
     for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
     const classes = ['assault', 'heavy', 'support', 'sniper'];
     s.squad.forEach((m, i) => { m.hp = m.maxHp = 1e9; m.classId = classes[i]; });
-    sl.fastForward(0.2);
+    s.balance.squad.formationSpacing = scene === 'mech' || scene === 'shock' ? 78 : 50;
+    for (const m of s.squad) m.hp = m.maxHp = 1e9;
+    sl.fastForward(8); // 도입부 수송기와 포격 고리가 걷힌 뒤
+    for (const e of s.enemies) e.alive = false;
     const p = s.player;
     const kinds = ['chaser', 'chaser', 'runner', 'chaser', 'brute', 'runner'];
     const n = 44;
@@ -48,6 +51,11 @@ async function scene(name) {
       return m;
     };
     const near = (k) => s.enemies.filter((e) => e.alive).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[k];
+    if (scene === 'gel') {
+      s.gelCans = [{ x: p.x - 110, y: p.y - 60, state: 'ready', left: 0.7, take: 0 }, { x: p.x + 90, y: p.y - 60, state: 'taking', left: 0.5, take: 0.55 }, { x: p.x + 95, y: p.y + 70, state: 'broken', left: 0, take: 0 }];
+      s.launch.squad[0].genes = { eyes: 'far_eye', heart: 'second_heart' };
+      return;
+    }
     if (scene === 'mech' || scene === 'shock') {
       suit(0, 1, ['mech_charge_punch']);
       suit(1, 2, ['mech_flamer', 'mech_grenade'], scene === 'mech' ? { flameLeft: 9, flameX: 0.97, flameY: 0.24 } : {});

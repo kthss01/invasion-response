@@ -1,8 +1,8 @@
 // 재료·노획물·위성·항공 부품·개량 과제 모형. 재료 색은 전리품 표시(LOOT_COLORS)와 같은 뜻을 쓴다:
-// 시료 청록 · 합금 옅은 보라 · 파편 주황 · 핵심 부품 초록 · 공명 결정 자홍.
+// 시료 청록 · 합금 옅은 보라 · 파편 주황 · 핵심 부품 초록 · 공명 결정 자홍 · 공생 겔 코발트.
 import { mat, type Rig } from '../aliens/raster';
 import {
-  ALLOY, BONE, BRASS, CHITIN, CHROME, CLOTH, DARK, GLASS, G_ACID, G_BLUE, G_FIRE, G_GREEN, G_PSI, G_RED, G_SAMPLE, G_TECH, G_WARM,
+  ALLOY, BONE, BRASS, CHITIN, CHROME, CLOTH, DARK, GLASS, G_ACID, G_BLUE, G_FIRE, G_GEL, G_GREEN, G_PEARL, G_PSI, G_RED, G_SAMPLE, G_TECH, G_WARM,
   KHAKI, METAL, OLIVE, ORANGE, REDCROSS, RUBBER, SOOT, WHITE,
 } from './materials';
 import type { Model } from './paint';
@@ -27,9 +27,10 @@ export const MATERIAL_MODELS: Readonly<Record<string, Model>> = {
     for (const k of [-1, 1]) g.part().box([k * 3.7, 1.6, 0], [0.5, 0.7, 6], METAL);
     g.part().box([0, 0, 9], [1.6, 1.6, 0.9], DARK);
   },
-  // 공생 겔 [잠정]: 호박색 겔이 든 넓은 통. 시료 통보다 낮고 굵다
+  // 공생 겔 [잠정]: 코발트빛 겔 속에 진주빛 덩이가 뜬 넓은 통. 시료 통보다 낮고 굵다
   gel: (g) => {
-    g.limb([0, 0, -4], 5.2, [0, 0, 3.4], 5.2, G_WARM);
+    g.limb([0, 0, -4], 5.2, [0, 0, 3.4], 5.2, G_GEL);
+    for (const [x, z, r] of [[-1.8, -2.6, 1.5], [1.9, 0.6, 1.9], [-1.2, 3, 1]] as const) g.part().ball([x, 4.4, z], [r, 0.9, r], G_PEARL);
     g.part().box([0, 0, -6.6], [6.4, 6.4, 1.3], DARK);
     g.box([0, 0, 6.2], [6.2, 6.2, 1.2], METAL);
     for (const k of [-1, 1]) g.part().box([k * 5.6, 1.8, 0], [0.6, 0.9, 5.4], METAL);

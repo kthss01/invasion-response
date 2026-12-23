@@ -95,7 +95,7 @@ export function itemBarModel(state: RunState): ItemBarMember[] {
           inUse,
         };
       });
-    return { index: s.index, id: s.id, name: s.name, classId: s.classId, tier: s.tier, rank: s.rank, armor: armorTierOf(s.loadout.armor), marks: marksOf(s), life: s.state, hotkey, slots };
+    return { index: s.index, id: s.id, name: s.name, classId: s.classId, tier: s.tier, rank: s.rank, armor: armorTierOf(s.loadout.armor), marks: marksOf(s, state), life: s.state, hotkey, slots };
   });
 }
 

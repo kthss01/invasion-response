@@ -41,7 +41,7 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     buildRefusal: null,
     enableBaseBuild: () => {
       // 단면도 연출 확인용: 연구·제작 진행 중, 포로 1 (결정 57)
-      vm.base = { ...createMockBaseBuild(), activity: { research: true, engineering: true, foundry: true, captives: 1 } };
+      vm.base = { ...createMockBaseBuild(), activity: { research: true, engineering: true, foundry: true, captives: 1, enhancing: ['gene', 'mech'] } };
       refresh();
     },
     debrief: () => {

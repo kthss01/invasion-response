@@ -8,6 +8,7 @@ import { STORY_CHAPTER_COUNT } from '../../content/missions';
 import type { CampaignState } from '../../meta/types';
 import { currentMonth } from '../../meta/strategy/state';
 import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
+import { recordMarks, type EnhancedMarks } from '../enhanced/marks';
 import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
 import { soldierPortrait } from '../sprites';
 import './ending.css';
@@ -18,6 +19,8 @@ export interface EndingSoldierView {
   id?: string;
   tier?: WeaponTier;
   armor?: ArmorTier;
+  /** 강화 표시 (초상) */
+  marks?: EnhancedMarks;
   name: string;
   nickname?: string;
   classId: ClassId;
@@ -71,6 +74,7 @@ export function campaignToEndingView(c: CampaignState): EndingView {
       id: s.id,
       tier: s.loadout.weaponTier,
       armor: armorTierOf(s.loadout.armor),
+      marks: recordMarks(s.enhance),
       name: s.name,
       ...(s.nickname ? { nickname: s.nickname } : {}),
       classId: s.classId,
@@ -152,7 +156,7 @@ export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRende
   const cards = el('div', 'ending-cards');
   for (const s of v.survivors) {
     const r = el('div', `ending-soldier${s.officer ? ' officer' : ''}${s.wounded ? ' wounded' : ''}`);
-    const face = s.id && s.tier ? opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, condition: s.wounded ? 'wounded' : 'fit' }) : undefined;
+    const face = s.id && s.tier ? opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, marks: s.marks, condition: s.wounded ? 'wounded' : 'fit' }) : undefined;
     const who = el('div', 'ending-soldier-id');
     const line = el('div', 'ending-soldier-name');
     line.append(classBadge(s.classId), el('strong', undefined, displayName(s)));

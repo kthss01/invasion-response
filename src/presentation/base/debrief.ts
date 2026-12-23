@@ -2,6 +2,7 @@
 // 처치 수, 명중률(명중 / 사격), 쓰러진 횟수, 받은 피해, 복귀·부상·전사, 진급(계급 상승·병과 배정).
 // buildDebrief 는 순수 함수(테스트 대상), renderDebrief 는 "보기 → DOM" 순수 렌더, DebriefScreen 은 표시·키 입력만 맡는다.
 import { MECH_NAME } from '../../content/mech';
+import { recordMarks, type EnhancedMarks } from '../enhanced/marks';
 import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
 import { audio } from '../../audio';
 import { CLASS_NAMES, MISSION_KIND_NAMES, RANK_NAMES, itemName } from '../../content/content';
@@ -37,6 +38,8 @@ export interface DebriefSoldierView {
   rank: RankIndex;
   /** 방어구 겉모습 단계 (결정 57, 초상이 병영·HUD 와 같게) */
   armor?: ArmorTier;
+  /** 강화 표시 (초상) */
+  marks?: EnhancedMarks;
   outcome: SoldierRunOutcome;
   /** 부상이면 회복까지 남은 작전 수 */
   woundMissions: number;
@@ -118,6 +121,7 @@ export function buildDebrief(
       tier: b.loadout.weaponTier,
       rank: b.rank,
       armor: armorTierOf(b.loadout.armor),
+      marks: recordMarks(b.enhance),
       outcome: r.outcome,
       woundMissions: a?.woundMissions ?? 0,
       kills: r.kills,
@@ -200,7 +204,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   // 생사가 먼저 보이게 (결정 52): 줄 왼쪽 띠 색 = 귀환 초록 · 부상 노랑 · 전사 빨강
   const row = el('div', `debrief-row fate-${s.outcome}${s.outcome === 'kia' ? ' kia' : ''}`, undefined, { 'data-soldier': s.id });
   const who = el('div', 'debrief-who');
-  const portrait = opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, condition: s.outcome === 'kia' ? 'dead' : s.outcome === 'wounded' ? 'wounded' : 'fit' });
+  const portrait = opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, marks: s.marks, condition: s.outcome === 'kia' ? 'dead' : s.outcome === 'wounded' ? 'wounded' : 'fit' });
   if (portrait) who.append(portrait);
   const names = el('div');
   names.append(

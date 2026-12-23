@@ -589,6 +589,7 @@ export function baseActivity(c: CampaignState): BaseActivity {
     engineering: foundry || c.strategy.satelliteOrders.length > 0,
     foundry,
     captives,
+    enhancing: c.enhanceJobs.map((j) => j.kind),
   };
 }
 

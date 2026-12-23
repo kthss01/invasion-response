@@ -2,6 +2,7 @@
 // 화면 소유자는 BaseLayout 과 BuildContext 를 넘기고, 행동 콜백을 받아 규칙을 적용한 뒤 update 한다.
 import { FACILITY_ITEM_NAMES, SHAFT_COL, facilityDef, type FacilityId } from '../../content/facilities';
 import { cellAt, facilityEffects, jobsAt, quoteExcavate, type BaseJob, type BaseLayout, type BaseShortage, type BuildContext } from '../../meta/facilities';
+import type { EnhanceKind } from '../../squad/contract';
 import type { BaseLayoutView, FacilityCellView } from '../base/model';
 
 export interface BaseBuildViewModel {
@@ -25,6 +26,8 @@ export interface BaseActivity {
   foundry?: boolean;
   /** 격리실에 수용한 포로 수 → 0보다 크면 외계인 실루엣을 그린다 */
   captives?: number;
+  /** 진행 중인 강화 작업 종류 → 유전자 연구실·기갑 연구실·정신 연구실이 움직인다 */
+  enhancing?: readonly EnhanceKind[];
 }
 
 export interface BaseBuildUiState {

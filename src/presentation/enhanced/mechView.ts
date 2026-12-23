@@ -12,6 +12,10 @@ const SIZE = MECH_CELL * PX;
 const snap = (v: number): number => Math.round(v / PX) * PX;
 /** 머리 꼭대기의 높이 (중심에서 위로, 월드 단위). 분대장 표식·교란 고리를 이 위에 올린다 */
 export const MECH_HEAD = 52;
+/** 머리 위 표시(말풍선·탄약 표지)를 올릴 높이: 보병은 몸 반지름, 기갑병은 머리 꼭대기 */
+export const headRise = (s: { radius: number; mech?: MechDraw }): number => (s.mech ? MECH_HEAD - 6 : s.radius);
+/** 발밑 막대까지의 거리: 기갑병은 발이 더 아래에 있다 */
+export const barDrop = (s: { radius: number; mech?: MechDraw }): number => (s.mech ? 30 : s.radius + 6);
 /** 걷기: 초당 반복 수 */
 const WALK_RATE = 1.15;
 

@@ -4,7 +4,14 @@ import { bakeCell, variant } from '../src/presentation/aliens/bake';
 import { LOOKS } from '../src/presentation/aliens/catalog';
 import { MECH_CELL, MECH_DIRS, MECH_POSES, bakeMech, type MechGear, type MechLook, type MechStage } from '../src/presentation/enhanced/mechBody';
 import { mechPoseOf, type MechDraw } from '../src/presentation/enhanced/mechView';
-import { marksKey } from '../src/presentation/enhanced/marks';
+import { drawGelCan, type GelCanView } from '../src/presentation/enhanced/gelCan';
+import { ENHANCED_MODELS } from '../src/presentation/enhanced/itemModels';
+import { geneLookOf, marksKey, recordMarks } from '../src/presentation/enhanced/marks';
+import { renderItem } from '../src/presentation/art/itemArt';
+import type { BaseActivity } from '../src/presentation/basebuild/model';
+import { Pen } from '../src/presentation/basebuild/pixel';
+import { drawFacilityInterior, roomBusy } from '../src/presentation/basebuild/rooms';
+import type { FacilityId } from '../src/content/facilities';
 import { gearOf, marksOf, mechDrawOf } from '../src/presentation/enhanced/sources';
 import { portraitKey } from '../src/presentation/portrait/portrait';
 import { renderPortrait, type PortraitSpec } from '../src/presentation/portrait/portraitArt';
@@ -133,5 +140,42 @@ describe('초상과 유전자 표시', () => {
       expect(changed(a, b)).toBeGreaterThan(10);
       expect(changed(a, b)).toBeLessThan(20 * 4 * 6);
     }
+  });
+});
+
+describe('유전자·공생 겔·시설', () => {
+  it('유전자 부위가 눈빛과 혈관으로, 저장 기록이 초상 표시로 이어진다', () => {
+    expect(geneLookOf(undefined)).toBeUndefined();
+    expect(geneLookOf({})).toBeUndefined();
+    expect(geneLookOf({ brain: 'mind_wall' })).toEqual({ eyes: true, veins: false });
+    expect(geneLookOf({ eyes: 'far_eye', legs: 'spring_legs' })).toEqual({ eyes: true, veins: true });
+    expect(recordMarks(undefined)).toBeUndefined();
+    expect(recordMarks({ mech: { suit: 0, picks: [], weaponTier: 'laser' } })).toBeUndefined();
+    expect(recordMarks({ mech: { suit: 2, picks: [], weaponTier: 'laser' } })).toEqual({ mech: 2 });
+    expect(recordMarks({ psi: { gifted: false, tests: 1, level: 0, xp: 0, picks: [] } })).toBeUndefined();
+    expect(recordMarks({ genes: { heart: 'second_heart' }, psi: { gifted: true, tests: 1, level: 1, xp: 0, picks: [] } })).toEqual({ psi: true, gene: { eyes: false, veins: true } });
+  });
+
+  it('겔 통 세 상태는 서로 다른 그림이고 강화 연구실 두 곳은 연구동·공작동과 다르다', () => {
+    const rec = (draw: (ctx: CanvasRenderingContext2D) => void): string => {
+      const calls: string[] = [];
+      const ctx = { fillStyle: '', globalAlpha: 1, fillRect(...a: number[]) { calls.push(`${this.fillStyle}|${a.join()}`); }, fillText() {} };
+      draw(ctx as unknown as CanvasRenderingContext2D);
+      return calls.join('\n');
+    };
+    const can = (state: GelCanView['state'], take = 0): string => rec((c) => drawGelCan(c, { x: 0, y: 0, state, left: 0.5, take }, 1));
+    expect(new Set([can('ready'), can('taking', 0.2), can('taking', 0.8), can('broken')]).size).toBe(4);
+    const activity = { research: true, engineering: true, enhancing: ['gene', 'mech'] as const };
+    const room = (id: FacilityId, a: BaseActivity = activity): string => rec((c) => drawFacilityInterior(new Pen(c, 0, 0), id, { t: 1, seed: 2, activity: a, thermal: false }));
+    expect(new Set([room('lab'), room('workshop'), room('gene-lab'), room('mech-lab')]).size).toBe(4);
+    expect(room('gene-lab')).not.toBe(room('gene-lab', {}));
+    expect(roomBusy('gene-lab', { research: true })).toBe(false);
+    expect(roomBusy('mech-lab', activity)).toBe(true);
+  });
+
+  it('슈트와 기관포 품목 그림이 모두 있고 서로 다르다', () => {
+    const ids = Object.keys(ENHANCED_MODELS);
+    const px = ids.map((id) => renderItem(id, 40, 40)!.data);
+    for (let i = 0; i < px.length; i++) for (let j = 0; j < i; j++) expect(changed(px[i], px[j]), `${ids[i]} ${ids[j]}`).toBeGreaterThan(30);
   });
 });

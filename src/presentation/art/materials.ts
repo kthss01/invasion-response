@@ -30,6 +30,8 @@ export const G_RED = glow('#ff5a4a', '#ffd0c8');
 export const G_BLUE = glow('#5fb8ff', '#e2f4ff');
 export const G_GREEN = glow('#6cf08a', '#e2ffe8');
 export const G_WARM = glow('#ffd166', '#fff6d8');
+export const G_GEL = glow('#5a8cff', '#b9d0ff');
+export const G_PEARL = glow('#e6f0ff', '#ffffff');
 
 /** 무기 단계: 몸체·덮개·빛 (초상 TIER_ARMOR 와 같은 계열: 올리브 + 노랑 → 흰 몸체 + 빨강 → 남색 + 하늘) */
 export const TIER_LOOK: Readonly<Record<WeaponTier, { body: Material; grip: Material; light: Material }>> = {

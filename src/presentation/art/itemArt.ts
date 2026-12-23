@@ -3,6 +3,7 @@
 import { parseGunItemId } from '../../content/guns';
 import { armorTierOf } from '../soldier/armorLook';
 import { alienModel, alienLook, type AlienPose } from './alienModel';
+import { ENHANCED_MODELS } from '../enhanced/itemModels';
 import { GEAR_MODELS, armorModel } from './gearModels';
 import { gunModel } from './gunModels';
 import { AIR_MODELS, ALIEN_GUN, MATERIAL_MODELS, PROJECT_MODELS, UPGRADE_MARK } from './thingModels';
@@ -35,7 +36,7 @@ export function itemModel(id: string): Model | null {
   const gun = parseGunItemId(id);
   if (gun) return gunModel(gun.gun, gun.tier);
   if (id.startsWith('armor_') && (id === 'armor_basic' || armorTierOf(id) > 0)) return armorModel(armorTierOf(id));
-  for (const [table, key] of [[GEAR_MODELS, id], [MATERIAL_MODELS, id], [FOUNDRY_SUBJECT, id], [AIR_MODELS, id.replace(/^part:/, '')]] as const) if (Object.hasOwn(table, key)) return table[key];
+  for (const [table, key] of [[ENHANCED_MODELS, id], [GEAR_MODELS, id], [MATERIAL_MODELS, id], [FOUNDRY_SUBJECT, id], [AIR_MODELS, id.replace(/^part:/, '')]] as const) if (Object.hasOwn(table, key)) return table[key];
   const [prefix, enemy] = id.split(':');
   // 'weapon:*' = 노획 무기 아무거나 (연구 비용 표기)
   if (id === 'weapon:*') return ALIEN_GUN;

@@ -1,5 +1,6 @@
 // 기지 화면 공용 조각: 콜백·그리기 옵션 타입, DOM 도우미, 재료 비용·병과·계급 표식, 표적 칸.
 // 지휘실·출격 준비(view.ts)와 시설 화면(정비소·연구실·훈련소·병영)이 함께 쓴다. 상태를 바꾸지 않는다.
+import { recordMarks } from '../enhanced/marks';
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, MATERIAL_NAMES, RANK_NAMES } from '../../content/content';
 import type { CellStatus } from '../basebuild/model';
@@ -82,7 +83,7 @@ export interface BaseRenderOptions {
 
 /** 명단 대원 → 초상 대상 (얼굴 시드·계급장·부상 붕대) */
 export function rosterSubject(s: SoldierRecord): PortraitSubject {
-  return { id: s.id, rank: s.rank, condition: s.status === 'wounded' ? 'wounded' : 'fit', armor: armorTierOf(s.loadout.armor) }; // 같은 방어구 겉모습 (결정 57)
+  return { id: s.id, rank: s.rank, condition: s.status === 'wounded' ? 'wounded' : 'fit', armor: armorTierOf(s.loadout.armor), marks: recordMarks(s.enhance) }; // 같은 방어구 겉모습 (결정 57)
 }
 
 export type Attrs = Record<string, string>;

@@ -2,6 +2,7 @@
 // 자세 계산은 squadPose.ts(순수 함수), 런 상태 읽기는 squadPoseInput.ts. 여기서는 추적기를 들고
 // 몸 방향·걸음·무릎 쏴·총 자세 보정값을 내고, 경계 부채꼴·"접촉!" 말풍선·분대장 수신호를 그린다.
 // 모든 표시는 장식이며 판정과 무관하다.
+import { headRise } from './enhanced/mechView';
 import { AGENT_SHEET, CLASS_COLORS, PIXEL } from '../content/visuals';
 import type { RunState } from '../simulation/state';
 import { SquadPoseTracker, wrapAngle, POSE, type SoldierPose } from './squadPose';
@@ -173,7 +174,7 @@ export function drawPoseOverlay(ctx: CanvasRenderingContext2D, members: readonly
   for (const s of members) {
     const pose = poseOf(s);
     if (!pose) continue;
-    if (pose.handSignal) drawHandSignal(ctx, s, pose);
+    if (pose.handSignal && !s.mech) drawHandSignal(ctx, s, pose);
     if (pose.contact > 0) drawContactBubble(ctx, s, pose.contact);
   }
 }
@@ -204,7 +205,7 @@ function drawContactBubble(ctx: CanvasRenderingContext2D, s: SoldierDrawState, l
   const bx = s.x;
   // 장전 중이면 장전 외침(tactical/reloadShout.ts, 같은 높이)과 겹치지 않게 한 칸 위로
   const lift = s.reload !== null && s.reload !== undefined ? 20 : 0;
-  const by = s.y - s.radius - 26 - lift - age * 6;
+  const by = s.y - headRise(s) - 26 - lift - age * 6;
   const text = '접촉!';
   ctx.save();
   ctx.globalAlpha *= alpha;

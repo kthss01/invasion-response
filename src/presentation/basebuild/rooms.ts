@@ -29,7 +29,6 @@ export const PALETTE: Record<FacilityId, RoomPalette> = {
   foundry: { wall: '#3d211a', lower: '#301912', floor: '#3a302c', accent: '#ff7a4a' },
   containment: { wall: '#16303a', lower: '#11262e', floor: '#263238', accent: TOKEN.ally },
   'psi-lab': { wall: '#2b1c40', lower: '#221532', floor: '#2c2838', accent: '#c58bff' },
-  // 유전자 연구실·기갑 연구실의 방 그림은 enhanced-art 가 맡는다. 그때까지 연구동·공작동 그림을 색만 바꿔 쓴다
   'gene-lab': { wall: '#16382c', lower: '#112c23', floor: '#b9cfc4', accent: '#6dffb0' },
   'mech-lab': { wall: '#2c3238', lower: '#22272c', floor: '#3f454a', accent: '#ffb14a' },
   'signal-decoder': { wall: '#19223f', lower: '#131a33', floor: '#252a3a', accent: TOKEN.ally },
@@ -244,11 +243,14 @@ export interface RoomContext {
 export function roomBusy(id: FacilityId, a: BaseActivity | undefined): boolean {
   switch (id) {
     case 'lab':
-    case 'psi-lab':
-    case 'gene-lab':
       return !!a?.research;
-    case 'workshop':
+    case 'psi-lab':
+      return !!a?.research || !!a?.enhancing?.includes('psi');
+    case 'gene-lab':
+      return !!a?.enhancing?.includes('gene');
     case 'mech-lab':
+      return !!a?.enhancing?.includes('mech');
+    case 'workshop':
       return !!a?.engineering;
     case 'foundry':
       return !!(a?.foundry ?? a?.engineering);
@@ -267,11 +269,15 @@ export function drawFacilityRoom(p: Pen, id: FacilityId, rc: RoomContext): void 
   if (rc.thermal && id !== 'power-thermal') thermalVent(p, rc.t, 20);
   switch (id) {
     case 'lab':
-    case 'gene-lab':
       labRoom(p, pal, rc, busy);
       break;
-    case 'workshop':
+    case 'gene-lab':
+      geneRoom(p, pal, rc, busy);
+      break;
     case 'mech-lab':
+      mechRoom(p, pal, rc, busy);
+      break;
+    case 'workshop':
       workshopRoom(p, pal, rc, busy);
       break;
     case 'uplink':
@@ -611,6 +617,104 @@ function psiRoom(p: Pen, pal: RoomPalette, rc: RoomContext, busy: boolean): void
   person(p, 34, FY, 'work', -1, SCIENTIST, t, seed, busy);
 }
 
+/** 유전자 연구실 (09 강화 병사): 가운데 겔 수조에 뜬 대원, 왼쪽 이중 나선 투영, 오른쪽 다섯 부위 인체도 */
+function geneRoom(p: Pen, pal: RoomPalette, rc: RoomContext, busy: boolean): void {
+  const { t, seed } = rc;
+  const gel = '#5a8cff';
+  // 이중 나선 투영기
+  p.box(4, FY - 4, 10, 4, '#24443a');
+  p.px(6, FY - 5, 6, 1, busy ? pal.accent : '#3a6a56');
+  const turn = busy ? t * 1.8 : 0.6;
+  for (let i = 0; i < 14; i++) {
+    const y = FY - 7 - i;
+    const c = Math.cos(turn + i * 0.5);
+    if (i % 3 === 1) p.alpha(9 - Math.round(Math.abs(c) * 3), y, Math.round(Math.abs(c) * 6) + 1, 1, '#d9ffe9', busy ? 0.4 : 0.15);
+    p.px(9 + Math.round(c * 4), y, 1, 1, busy ? pal.accent : '#3a6a56');
+    p.px(9 - Math.round(c * 4), y, 1, 1, busy ? gel : '#2f4470');
+  }
+  // 겔 수조
+  p.box(18, 6, 11, FY - 7, '#12265c');
+  p.px(18, 5, 11, 3, '#7b8d94');
+  p.px(18, FY - 3, 11, 3, '#7b8d94');
+  p.px(19, 5, 9, 1, '#c4d2d6');
+  p.alpha(19, 8, 9, FY - 11, gel, 0.35 + (busy ? 0.2 * wave(t, 1.4, seed) : 0));
+  if (busy) {
+    // 떠 있는 대원: 눈과 혈관이 차례로 빛난다
+    const y = 9 + (Math.sin(t * 0.9) > 0 ? 1 : 0);
+    const body = '#0a1430';
+    p.px(22, y, 3, 3, body);
+    p.px(21, y + 4, 5, 5, body);
+    p.px(20, y + 4, 1, 4, body);
+    p.px(26, y + 4, 1, 4, body);
+    p.px(21, y + 9, 2, 5, body);
+    p.px(24, y + 9, 2, 5, body);
+    const lit = step(t, 3, 5);
+    const spots: readonly [number, number, number, number][] = [[22, 0, 3, 1], [22, 1, 3, 1], [23, 5, 1, 2], [20, 6, 7, 1], [21, 10, 5, 1]];
+    spots.forEach(([x, dy, w, h], i) => p.alpha(x, y + dy, w, h, '#e6f0ff', i === lit ? 0.95 : 0.3));
+    for (let i = 0; i < 4; i++) p.px(19 + ((i * 3 + 1) % 9), Math.round(FY - 4 - ((t * 0.7 + i / 4) % 1) * (FY - 13)), 1, 1, '#e6f0ff');
+  }
+  p.alpha(19, 8, 1, FY - 11, '#ffffff', 0.35);
+  // 부위 인체도
+  p.box(33, 7, 9, 12, '#0d241c');
+  p.px(36, 8, 3, 2, '#3f8f6c');
+  p.px(35, 11, 5, 3, '#3f8f6c');
+  p.px(36, 14, 1, 4, '#3f8f6c');
+  p.px(38, 14, 1, 4, '#3f8f6c');
+  const on = busy ? step(t, 1, 5) : -1;
+  ([[37, 8], [38, 9], [37, 12], [35, 13], [36, 16]] as const).forEach(([x, y], i) => p.px(x, y, 1, 1, i === on ? '#ffffff' : pal.accent));
+  person(p, 35, FY, 'work', -1, SCIENTIST, t, seed, busy);
+}
+
+/** 기갑 연구실 (09 강화 병사): 천장에 매단 슈트가 방 가운데를 채우고, 한 팔은 기중기에 걸려 있다. 왼쪽 용접공, 오른쪽 충전 선반 */
+function mechRoom(p: Pen, pal: RoomPalette, rc: RoomContext, busy: boolean): void {
+  const { t, seed } = rc;
+  const [dark, mid, light] = ['#4d5964', '#8d9aa6', '#c4ced7'];
+  // 정비 틀: 경고 줄무늬 기둥과 천장 들보, 사슬
+  for (const x of [13, 33]) for (let y = 4; y < FY; y++) p.px(x, y, 2, 1, Math.floor((y + x) / 2) % 2 ? '#d9a528' : '#23272b');
+  p.px(12, 4, 24, 2, '#59636c');
+  for (const x of [20, 27]) for (let y = 6; y < 11; y++) p.px(x, y, 1, 1, y % 2 ? '#a7b6bd' : '#3a4248');
+  // 다리와 발
+  for (const x of [19, 25]) {
+    p.box(x, FY - 8, 4, 7, dark);
+    p.px(x, FY - 8, 3, 3, mid);
+    p.px(x - 1, FY - 2, 6, 2, OUTLINE);
+    p.px(x, FY - 2, 4, 1, mid);
+  }
+  // 몸통과 열린 조종칸
+  p.box(19, 10, 10, 10, mid);
+  p.px(19, 10, 10, 1, light);
+  p.px(21, 12, 6, 6, '#11171c');
+  p.px(22, 13, 4, 1, busy ? '#5aa8ff' : '#2b4a66');
+  p.px(23, 15, 2, 1, busy && step(t, 2, 2) ? '#e2f2ff' : '#2b4a66');
+  // 어깨 상자
+  p.box(15, 9, 4, 6, mid);
+  p.px(15, 9, 4, 1, light);
+  p.box(29, 9, 4, 6, mid);
+  p.px(29, 9, 4, 1, light);
+  p.px(15, 11, 4, 1, pal.accent);
+  // 왼팔은 달려 있고, 기관포가 달린 오른팔은 기중기가 올리고 내린다
+  p.box(16, 16, 2, 6, dark);
+  const lift = busy ? Math.round(wave(t, 0.6, seed) * 3) : 3;
+  p.px(31, 6, 1, 9 + lift, '#3a4248');
+  p.box(29, 15 + lift, 5, 4, dark);
+  p.px(29, 15 + lift, 5, 1, mid);
+  p.box(34, 16 + lift, 6, 2, '#343a42');
+  p.px(34, 16 + lift, 6, 1, '#98a3ae');
+  // 충전 선반
+  p.box(38, 7, 4, 7, '#1a2026');
+  for (let i = 0; i < 3; i++) p.px(39, 8 + i * 2, busy ? 1 + ((step(t, 2, 3) + i) % 3 > 0 ? 1 : 0) : 1, 1, '#5aa8ff');
+  // 용접공과 불꽃
+  person(p, 6, FY, 'work', 1, WELDER, t, seed, busy);
+  if (busy && step(t, 12, 3, seed) !== 0) {
+    for (let i = 0; i < 4; i++) {
+      const h = hash(Math.floor(t * 12), i, seed);
+      p.px(13 + (h % 4), FY - 9 - ((h >>> 4) % 4), 1, 1, i % 2 ? '#ffffff' : TOKEN.caution);
+    }
+    p.alpha(12, FY - 12, 6, 6, '#bfe9ff', 0.25);
+  }
+  person(p, 38, FY, 'stand', -1, ENGINEER, t, seed + 5);
+}
+
 function decoderRoom(p: Pen, pal: RoomPalette, rc: RoomContext): void {
   const { t, seed } = rc;
   p.box(4, 5, 30, 10, '#081028');
@@ -893,10 +997,12 @@ export function drawFacilityInterior(p: Pen, id: FacilityId, rc: RoomContext): v
   const busy = roomBusy(id, rc.activity);
   switch (id) {
     case 'lab':
-    case 'gene-lab':
       return labRoom(p, pal, rc, busy);
-    case 'workshop':
+    case 'gene-lab':
+      return geneRoom(p, pal, rc, busy);
     case 'mech-lab':
+      return mechRoom(p, pal, rc, busy);
+    case 'workshop':
       return workshopRoom(p, pal, rc, busy);
     case 'uplink':
     case 'uplink-large':

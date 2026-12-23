@@ -242,7 +242,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       abilities: abilityIcons(state, s),
       items: itemCounts(s),
       kills: s.kills,
-      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed: buffs.length > 0, armor: armorTierOf(s.loadout.armor), marks: marksOf(s) },
+      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed: buffs.length > 0, armor: armorTierOf(s.loadout.armor), marks: marksOf(s, state) },
       buffs,
     };
   });

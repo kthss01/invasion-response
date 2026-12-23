@@ -27,7 +27,7 @@ import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
 import { drawCells, type CellView } from './cellsView';
 import { drawMuzzleFx } from './fx/weaponFx';
 import type { GeneLook } from './enhanced/marks';
-import { MECH_HEAD, drawMech, drawMechDown, drawMechWork, type MechDraw } from './enhanced/mechView';
+import { MECH_HEAD, barDrop, drawMech, drawMechDown, drawMechWork, headRise, type MechDraw } from './enhanced/mechView';
 import type { Grid, SpriteBank } from './sprites';
 
 /**
@@ -208,7 +208,7 @@ function hexAlpha(hex: string, a: number): string {
 /** 대원 시트: 절차 생성 필드 시트(결정 57, soldier/fieldSheets.ts). 스프라이트를 못 쓰면 null → 도형 폴백 */
 function sheetOf(bank: SpriteBank | null, s: SoldierDrawState, flash: boolean): Grid | null {
   if (!bank?.set) return null;
-  return fieldSheet({ id: s.id, classId: s.classId, tier: s.tier, armor: s.armor }, flash);
+  return fieldSheet({ id: s.id, classId: s.classId, tier: s.tier, armor: s.armor, gene: s.gene }, flash);
 }
 
 /** 누운 몸 (쓰러짐·전사·업힘): 누움 프레임을 90° 돌려 그린다 (90° 회전은 픽셀이 깨지지 않는다) */
@@ -547,7 +547,7 @@ function drawAmmo(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   const w = pipWidth(s.pips) * PX;
   const total = s.pips * w + (s.pips - 1) * PX;
   const x = snap(s.x - total / 2);
-  const y = snap(s.y + s.radius + 6) + SOLDIER_FX.hpBarH + PX;
+  const y = snap(s.y + barDrop(s)) + SOLDIER_FX.hpBarH + PX;
   ctx.fillStyle = state === 'empty' ? AMMO_COLORS.empty : '#000000';
   ctx.fillRect(x - PX / 2, y - PX / 2, total + PX, PIP_H + PX);
   for (let i = 0; i < s.pips; i++) {
@@ -570,7 +570,7 @@ function drawSpin(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   const f = SOLDIER_FX;
   const w = f.hpBarW;
   const x = snap(s.x - w / 2);
-  const y = snap(s.y + s.radius + 6) + f.hpBarH + PX * 4;
+  const y = snap(s.y + barDrop(s)) + f.hpBarH + PX * 4;
   const n = 6;
   const cell = w / n;
   const on = Math.ceil(Math.min(1, spin) * n);
@@ -587,8 +587,8 @@ function drawSpin(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
 function drawAmmoWarning(ctx: CanvasRenderingContext2D, s: SoldierDrawState, time: number): void {
   const state = s.ammoState;
   if (state !== 'low' && state !== 'empty' && state !== 'queued') return;
-  const x = snap(s.x + s.radius + 4);
-  const y = snap(s.y - s.radius - 8);
+  const x = snap(s.x + (s.mech ? 26 : s.radius + 4));
+  const y = snap(s.y - headRise(s) - 8);
   if (state === 'queued') {
     ctx.fillStyle = '#000000';
     ctx.fillRect(x - PX, y + PX * 2, PX * 7, PX * 3);
@@ -616,7 +616,7 @@ function drawAmmoWarning(ctx: CanvasRenderingContext2D, s: SoldierDrawState, tim
  * 야전 지휘 = 초록 십자, 전투 자극제 = 주황 위 화살표, 사기 진작 = 금색 갈매기
  */
 function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs: readonly BuffKind[], right: number): void {
-  const y = snap(s.y + s.radius + 6) + PX;
+  const y = snap(s.y + barDrop(s)) + PX;
   buffs.forEach((b, i) => {
     const x = snap(right + 4 + i * PX * 4);
     ctx.fillStyle = '#000000';
@@ -642,7 +642,7 @@ function drawHpBar(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   const ratio = Math.max(0, Math.min(1, s.hp / Math.max(1, s.maxHp)));
   const w = s.mech ? f.hpBarW * 1.5 : f.hpBarW; // 기갑병은 막대도 길다
   const x = snap(s.x - w / 2);
-  const y = snap(s.y + s.radius + 6);
+  const y = snap(s.y + barDrop(s));
   ctx.fillStyle = '#000000';
   ctx.fillRect(x - PX / 2, y - PX / 2, w + PX, f.hpBarH + PX);
   ctx.fillStyle = '#2a1418';

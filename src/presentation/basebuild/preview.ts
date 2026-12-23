@@ -17,7 +17,7 @@ import {
   type BuildContext,
 } from '../../meta/facilities';
 import type { ResourceBag } from '../../squad/contract';
-import type { BaseBuildViewModel } from './model';
+import type { BaseActivity, BaseBuildViewModel } from './model';
 import { createHubGrid, type HubRoom } from './hubGrid';
 import { BaseBuildScreen } from './screen';
 
@@ -41,16 +41,16 @@ export interface BaseBuildMockHandle {
 }
 
 /** 목업 활동: 연구·제작 진행 중, 포로 1명 */
-const MOCK_ACTIVITY = { research: true, engineering: true, captives: 1 };
+const MOCK_ACTIVITY: BaseActivity = { research: true, engineering: true, captives: 1, enhancing: ['gene', 'mech'] };
 
-/** 그림 확인용 전시 배치: 14종 시설과 공사·굴착·대기·지열 칸을 한 화면에 둔다 (규칙 검사 없이 칸을 직접 채운다) */
+/** 그림 확인용 전시 배치: 16종 시설과 공사·굴착·대기·지열 칸을 한 화면에 둔다 (규칙 검사 없이 칸을 직접 채운다) */
 export function createShowcaseLayout(base: BaseLayout): BaseLayout {
   const l = cloneLayout(base);
   const plan: (FacilityId | 'empty' | 'rock' | null)[][] = [
     ['power', 'power', 'uplink', 'lift', 'lab', 'lab', 'workshop'],
     ['officer-school', 'power-thermal', 'uplink-large', 'lift', 'workshop', 'foundry', 'empty'],
-    ['rock', 'containment', 'psi-lab', 'lift', 'signal-decoder', 'empty', 'empty'],
-    ['rock', 'rock', 'power-crystal', 'lift', 'gate-chamber', 'rock', 'rock'],
+    ['gene-lab', 'containment', 'psi-lab', 'lift', 'signal-decoder', 'empty', 'empty'],
+    ['rock', 'mech-lab', 'power-crystal', 'lift', 'gate-chamber', 'rock', 'rock'],
   ];
   for (const c of l.cells) {
     const want = plan[c.floor - 1][c.col];

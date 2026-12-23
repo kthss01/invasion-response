@@ -2,6 +2,7 @@
 import { FOUNDRY_PROJECTS } from '../../content/foundry';
 import { ITEMS } from '../../content/items';
 import { RESEARCH } from '../../content/research';
+import { ENHANCED_MODELS } from '../enhanced/itemModels';
 import { AIR_MODELS, MATERIAL_MODELS } from './thingModels';
 import { renderItem } from './itemArt';
 import { Plate } from './paint';
@@ -13,6 +14,7 @@ const gear = ITEMS.filter((i) => i.slot !== 'weapon').map((i) => i.id);
 export const SETS: Readonly<Record<string, readonly string[]>> = {
   guns,
   gear,
+  enhanced: [...Object.keys(ENHANCED_MODELS), 'gel', 'sample'],
   things: [...Object.keys(MATERIAL_MODELS), ...Object.keys(AIR_MODELS), ...FOUNDRY_PROJECTS.map((f) => f.id), 'specimen:brute', 'specimen:spitter', 'captive:warden', 'captive:trooper', 'weapon:trooper'],
 };
 

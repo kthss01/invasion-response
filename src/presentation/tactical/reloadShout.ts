@@ -2,6 +2,8 @@
 // 무기별 문구 묶음에서 시드 순환으로 고른다(Math.random 없음). 같은 대원은 3초 안에 반복하지 않고,
 // 화면에 동시에 2개까지만 띄운다. 엄호 규칙(3.5)으로 장전을 미루는 대원은 낮은 확률로 "엄호한다!"를 외친다.
 // 표현 전용: 시뮬레이션 상태를 읽기만 하며 결정성과 무관하다.
+import { MECH_HEAD } from '../enhanced/mechView';
+import { inSuit } from '../enhanced/sources';
 import type { GameEvent, RunState } from '../../simulation/state';
 
 /** 무기별 장전 문구 (새 무기 종류는 DEFAULT_LINES 로 떨어진다) */
@@ -170,7 +172,7 @@ export class ReloadShouts {
       const w = Math.round((tw + 12) * pop);
       const h = Math.round((SHOUT_FONT + 6) * pop);
       // 붙어 선 대원의 말풍선이 서로 덮지 않게 위로 비킨다
-      const y = clearBubble({ x, y: Math.round(m.y - m.radius - 28 - k * 8), w: tw + 12, h: SHOUT_FONT + 6 }, placed);
+      const y = clearBubble({ x, y: Math.round(m.y - (inSuit(m) ? MECH_HEAD - 6 : m.radius) - 28 - k * 8), w: tw + 12, h: SHOUT_FONT + 6 }, placed);
       placed.push({ x, y, w: tw + 12, h: SHOUT_FONT + 6 });
       ctx.globalAlpha = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
       const cover = s.text === COVER_LINE;

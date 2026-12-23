@@ -3,7 +3,8 @@
 import type { WeaponTier } from '../../squad/contract';
 import type { Enemy, GameEvent, RunState, Soldier } from '../../simulation/state';
 import type { MechGear, MechLook, MechStage } from './mechBody';
-import type { EnhancedMarks } from './marks';
+import type { GelCanView } from './gelCan';
+import { geneLookOf, type EnhancedMarks } from './marks';
 import type { MechDraw } from './mechView';
 
 export interface MechState {
@@ -30,6 +31,8 @@ export const inSuit = (s: Soldier): boolean => {
 };
 export const mechFieldOf = (state: RunState): { mines: readonly MineState[]; mists: readonly MistState[] } | undefined => (state as { mechFx?: { mines: MineState[]; mists: MistState[] } }).mechFx;
 export const wardsOf = (state: RunState): readonly WardState[] | undefined => (state as { psi?: { wards: WardState[] } }).psi?.wards;
+/** 작전에 놓인 공생 겔 통. 규칙이 이 모양으로 state.gelCans 를 넣으면 바로 그려진다 (분담 노트의 제안) [잠정] */
+export const gelCansOf = (state: RunState): readonly GelCanView[] | undefined => (state as { gelCans?: GelCanView[] }).gelCans;
 export const enemyPsiOf = (e: Enemy): EnemyPsi | undefined => (e as { psi?: EnemyPsi }).psi;
 export const isPsi = (s: Soldier): boolean => (s as { psi?: unknown }).psi !== undefined;
 export const steadyOf = (s: Soldier): number => (s as { steadyLeft?: number }).steadyLeft ?? 0;
@@ -51,10 +54,13 @@ export function mechLookOf(s: Soldier): MechLook | null {
 }
 
 /** 필드 대원과 HUD 초상의 강화 표시. 강화가 없으면 undefined (그림이 지금과 똑같다) */
-export function marksOf(s: Soldier): EnhancedMarks | undefined {
+export function marksOf(s: Soldier, state?: RunState): EnhancedMarks | undefined {
+  const genes = state?.launch.squad[s.index]?.genes;
   const m = mechOf(s);
   if (m && !m.lost) return { mech: m.suit };
-  return isPsi(s) ? { psi: true } : undefined;
+  const gene = geneLookOf(genes);
+  const psi = isPsi(s);
+  return psi || gene ? { ...(psi ? { psi } : {}), ...(gene ? { gene } : {}) } : undefined;
 }
 
 /** 렌더러에 넘길 기갑병 표시 상태. 슈트가 없으면 undefined */

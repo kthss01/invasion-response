@@ -432,7 +432,7 @@ export function drawBaseCrossSection(
     const p = cellPen(g, ui.selected.floor, ui.selected.col);
     g.save();
     g.globalAlpha = 0.7;
-    drawFacilityRoom(p, ui.preview, { t, seed: hash(ui.selected.floor, ui.selected.col, 11), activity: { research: true, engineering: true }, thermal: false });
+    drawFacilityRoom(p, ui.preview, { t, seed: hash(ui.selected.floor, ui.selected.col, 11), activity: { research: true, engineering: true, enhancing: ['gene', 'mech', 'psi'] }, thermal: false });
     g.restore();
     label(p, '미리보기', TOKEN.ink1, 2, CELL_H - 9);
   }

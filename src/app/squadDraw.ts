@@ -62,7 +62,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? auraRadius : 0,
       buffs: soldierBuffs(state, m), // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
       ...(mech ? { mech } : {}),
-      gene: marksOf(m)?.gene,
+      gene: marksOf(m, state)?.gene,
       ...(ammo ? { ammo: ammo.ammo, magazine: ammo.magazine, reload: ammo.reload, perShell: ammo.perShell, reloadStep: ammo.step, pips: ammo.pips, filled: ammo.filled, ammoState: ammo.state } : {}),
     });
   }

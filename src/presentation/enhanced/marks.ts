@@ -2,7 +2,7 @@
 // 기갑병 = 판금 상반신과 열린 투구, 감응병 = 청보라 눈과 구석의 마름모, 유전자 강화 = 푸른 눈과 혈관 몇 칸.
 // 기갑병은 유전자 강화·감응과 함께 있을 수 없고(09 문서 2절), 유전자 강화와 감응은 함께 있을 수 있다.
 import { CLASS_COLORS } from '../../content/visuals';
-import type { ClassId } from '../../squad/contract';
+import type { ClassId, GeneSlot, SoldierEnhance } from '../../squad/contract';
 import type { MechStage } from './mechBody';
 
 /** 유전자 강화의 겉모습: 눈(뇌·눈 부위)과 혈관(심장·피부·다리 부위) */
@@ -26,6 +26,23 @@ export function marksKey(m: EnhancedMarks): string {
 
 /** 유전자 강화 빛깔: 공생 겔과 같은 푸른빛 */
 export const GENE_INK = { eye: '#9fd0ff', vein: '#4f86d8' } as const;
+/** 가진 유전자 → 겉모습. 뇌·눈은 눈빛, 심장·피부·다리는 혈관. 없으면 undefined */
+export function geneLookOf(genes: Partial<Record<GeneSlot, string>> | undefined): GeneLook | undefined {
+  if (!genes) return undefined;
+  const eyes = !!(genes.brain ?? genes.eyes);
+  const veins = !!(genes.heart ?? genes.skin ?? genes.legs);
+  return eyes || veins ? { eyes, veins } : undefined;
+}
+
+/** 저장 기록(병영·출격 준비·디브리핑) → 강화 표시. 슈트를 잃은 기갑병은 표시가 없다 */
+export function recordMarks(e: SoldierEnhance | undefined): EnhancedMarks | undefined {
+  if (!e) return undefined;
+  if (e.mech) return e.mech.suit > 0 ? { mech: e.mech.suit as MechStage } : undefined;
+  const gene = geneLookOf(e.genes);
+  const psi = !!e.psi && e.psi.level > 0;
+  return gene || psi ? { ...(psi ? { psi } : {}), ...(gene ? { gene } : {}) } : undefined;
+}
+
 /** 감응 빛깔 (psiFx.ts PSI_INK 와 같은 계열) */
 export const PSI_MARK = { eye: '#8f7bff', core: '#e9e5ff', deep: '#3a2f8f' } as const;
 
