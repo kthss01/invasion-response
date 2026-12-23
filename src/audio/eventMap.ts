@@ -148,6 +148,10 @@ export const BLEED_INTERVAL = { normal: 1.5, urgent: 0.6 } as const;
 const XP_COMBO_GAP = 0.35;
 /** 전리품 연속 줍기 간격(초) [잠정] */
 const LOOT_COMBO_GAP = 0.6;
+/** 뱀서 전환 [잠정]: 조각 줍기와 연쇄 폭발 소리의 최소 간격(초), 연쇄 폭발의 크기 (로켓·수류탄보다 작게) */
+const SHARD_GAP = 0.06;
+const TACTIC_BLAST_GAP = 0.12;
+const TACTIC_BLAST_GAIN = 0.5;
 
 const TIERS = new Set(['conventional', 'laser', 'pulse']);
 
@@ -164,6 +168,8 @@ const SIMPLE: Record<string, SoundId> = {
   fallbackHeal: 'squad_heal',
   pulse: 'pulse_wave',
   levelUp: 'level_up',
+  // 뱀서 전환: 분대 레벨 상승. 고른 순간은 card_select 가 낸다
+  squadLevelUp: 'level_up',
   bossSpawned: 'boss_spawn',
   bossTelegraph: 'boss_telegraph',
   // 챕터 7 1부 → 2부 (chapter-system 054be3a)
@@ -347,6 +353,8 @@ export const HANDLED_EVENTS: readonly string[] = [
   'linkBroken',
   'soldierFired',
   'xpPicked',
+  'shardPicked',
+  'tacticBlast',
   'runEnded',
   'abilityTriggered',
   'extractionCalled',
@@ -576,6 +584,8 @@ export class RunAudioDirector {
   private bleedMark = new Map<number, number>();
   private readonly reloads = new Map<string, ReloadTrack>();
   private readonly xp = new PickupCombo(XP_COMBO_GAP, 4);
+  private shardAt = -1;
+  private tacticBlastAt = -1;
   private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
   private readonly chain = new PickupCombo(CHAIN_COMBO_GAP, 3);
   /** 장전 무전: 대원 index → 마지막 시각, 최근 시작 시각들 */
@@ -595,6 +605,7 @@ export class RunAudioDirector {
     this.bleedMark.clear();
     this.reloads.clear();
     this.xp.reset();
+    this.shardAt = this.tacticBlastAt = -1;
     this.loot.reset();
     this.chain.reset();
     this.radioLast.clear();
@@ -709,6 +720,19 @@ export class RunAudioDirector {
         case 'xpPicked': {
           // 연속 수집이면 음계를 한 칸씩 올린다
           out.push({ id: 'xp_pickup', variant: this.xp.next(time) });
+          break;
+        }
+        // 뱀서 전환: 조각은 한 틱에 여러 개를 줍고 폭발도 여럿이 겹치므로 시간 간격으로 솎는다
+        case 'shardPicked':
+          if (time - this.shardAt < SHARD_GAP && time >= this.shardAt) break;
+          this.shardAt = time;
+          out.push({ id: 'xp_pickup', variant: this.xp.next(time) });
+          break;
+        case 'tacticBlast': {
+          if (time - this.tacticBlastAt < TACTIC_BLAST_GAP && time >= this.tacticBlastAt) break;
+          this.tacticBlastAt = time;
+          const at = place(ev.x, ev.y);
+          out.push({ id: 'explosion_small', ...at, gain: (at.gain ?? 1) * TACTIC_BLAST_GAIN });
           break;
         }
         case 'runEnded':

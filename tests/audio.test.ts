@@ -322,6 +322,20 @@ describe('이벤트 → 소리 매핑', () => {
     expect(out.sounds).toEqual([]);
   });
 
+  it('뱀서 전환: 조각과 연쇄 폭발은 한꺼번에 쏟아져도 간격을 두고 하나씩 낸다', () => {
+    const d = new RunAudioDirector();
+    const events: AudioEventLike[] = [];
+    for (let i = 0; i < 20; i++) events.push({ type: 'shardPicked', x: i, y: 0 }, { type: 'tacticBlast', x: i, y: 0, radius: 90 });
+    const count = { xp_pickup: 0, explosion_small: 0 };
+    // 1초 동안 매 틱 20개씩
+    for (let t = 0; t < 60; t++) for (const s of d.update(view({ events, time: 10 + t / 60 })).sounds) if (s.id in count) count[s.id as keyof typeof count]++;
+    expect(count.xp_pickup).toBeGreaterThan(8);
+    expect(count.xp_pickup).toBeLessThanOrEqual(17);
+    expect(count.explosion_small).toBeGreaterThan(4);
+    expect(count.explosion_small).toBeLessThanOrEqual(9);
+    expect(d.update(view({ events: [{ type: 'squadLevelUp', x: 0, y: 0 }], time: 12 })).sounds.map((s) => s.id)).toContain('level_up');
+  });
+
   it('무기 종류와 단계에 따라 사격음이 갈린다', () => {
     expect(fireSound('rifle', 'conventional')?.id).toBe('fire_rifle_conventional');
     expect(fireSound('shotgun', 'laser')?.id).toBe('fire_shotgun_laser');
