@@ -108,6 +108,20 @@ describe('화면 행동 → 메타 규칙', () => {
     expect(row?.note).toBe('대기열 1번');
   });
 
+  it('진입 열쇠(관문 4 조건)는 연구 뒤 제작 목록에 나오고 재고는 1개까지', () => {
+    const c = fresh();
+    expect(campaignToBaseVm(c).crafts.find((x) => x.id === 'nest_key')).toMatchObject({ unlocked: false, max: 1, owned: 0 });
+    const done = { ...c, research: { ...c.research, done: [...c.research.done, 'story:nest-key'] }, materials: { ...c.materials, sample: 100, alloy: 50 } };
+    expect(campaignToBaseVm(done).crafts.find((x) => x.id === 'nest_key')?.unlocked).toBe(true);
+    const r = campaignActions.craft(done, 'nest_key');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.campaign.inventory.nest_key).toBe(1);
+    expect(campaignToBaseVm(r.campaign).crafts.find((x) => x.id === 'nest_key')).toMatchObject({ owned: 1, max: 1 });
+    const again = campaignActions.craft(r.campaign, 'nest_key');
+    expect(again.ok).toBe(false);
+  });
+
   it('실패는 한국어 사유', () => {
     const c = fresh();
     const r = campaignActions.foundryStart(c, 'foundry:salvage');

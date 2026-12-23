@@ -50,6 +50,7 @@ import {
   gunOptionLabel,
   gunOptionBlocked,
   gunStatsText,
+  craftAtMax,
   weaponStatText,
   type PromotionView,
   type SatelliteOrderView,
@@ -720,8 +721,9 @@ function renderEngineering(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
   for (const c of vm.crafts) {
     const r = el('div', `craft-row${c.unlocked ? '' : ' locked'}`);
     r.dataset.craft = c.id;
-    r.append(el('strong', undefined, c.name), el('span', 'subtitle', c.unlocked ? c.desc : '연구 필요'), costView(c.cost, vm.materials));
-    r.append(button('제작', () => cb.onCraft(c.id), '', !c.unlocked || !canAfford(vm.materials, c.cost)));
+    const full = craftAtMax(c);
+    r.append(el('strong', undefined, c.name), el('span', 'subtitle', !c.unlocked ? '연구 필요' : full ? `보유 ${c.owned} / ${c.max} — 더 만들 수 없다` : c.desc), costView(c.cost, vm.materials));
+    r.append(button(full ? '보유 중' : '제작', () => cb.onCraft(c.id), '', !c.unlocked || full || !canAfford(vm.materials, c.cost)));
     craft.append(r);
   }
   const split = el('div', 'eng-split');

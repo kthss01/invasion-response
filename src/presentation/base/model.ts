@@ -48,6 +48,15 @@ export interface CraftView {
   cost: Cost;
   /** 연구로 해금되었는가 */
   unlocked: boolean;
+  /** 재고 상한 (진입 열쇠처럼 1개만 들고 있는 제작품). 없으면 제한 없음 */
+  max?: number;
+  /** 지금 재고 (max 가 있을 때만) */
+  owned?: number;
+}
+
+/** 재고 상한에 닿은 제작품 */
+export function craftAtMax(c: CraftView): boolean {
+  return c.max !== undefined && (c.owned ?? 0) >= c.max;
 }
 
 export type ResearchState = 'locked' | 'available' | 'active' | 'done';

@@ -90,6 +90,9 @@ import type { HubAlert } from './hubSummary';
 export const BASE_NAME = '전진 작전 기지';
 
 /** 어댑터 행동 결과: 성공이면 새 캠페인(저장 필요), 실패면 한국어 사유 */
+/** 재고 상한이 있는 제작품 (items.ts 설명 "재고 최대 1"). 규칙 층에 상한이 생기면 그쪽으로 옮긴다 */
+export const CRAFT_MAX: Readonly<Record<string, number>> = { nest_key: 1 };
+
 export type AdapterResult<T extends object = object> =
   | ({ ok: true; campaign: CampaignState; save: boolean; notices: string[] } & T)
   | { ok: false; message: string };
@@ -309,12 +312,14 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     kills: m.kills,
     lostIn: m.missionTitle,
   }));
-  const crafts: CraftView[] = ITEMS.filter((d) => !d.standard && d.craftCost && d.slot !== 'artifact').map((d) => ({
+  // 장착하지 않는 제작품(진입 열쇠, slot 'artifact')도 정비소에서 만든다. 관문 조건이라 빠지면 챕터 6에 갈 수 없다
+  const crafts: CraftView[] = ITEMS.filter((d) => !d.standard && d.craftCost).map((d) => ({
     id: d.id,
     name: d.name,
     desc: d.description,
     cost: d.craftCost!,
     unlocked: itemUnlocked(c, d),
+    ...(CRAFT_MAX[d.id] !== undefined ? { max: CRAFT_MAX[d.id], owned: c.inventory[d.id] ?? 0 } : {}),
   }));
   const squadUpgrades: SquadUpgradeView[] = SQUAD_SIZE_UPGRADES.map((u) => ({
     size: u.size,
@@ -457,6 +462,8 @@ export const campaignActions = {
     return fromMeta(recruit(c));
   },
   craft(c: CampaignState, itemId: string): AdapterResult {
+    const max = CRAFT_MAX[itemId];
+    if (max !== undefined && (c.inventory[itemId] ?? 0) >= max) return { ok: false, message: `이미 ${max}개 보유 — 더 만들 수 없다` };
     return fromMeta(craft(c, itemId));
   },
   /** 진행 중 연구가 없거나 대기열에 있는 연구면 시작(전환), 진행 중이면 대기열에 추가 */
