@@ -64,6 +64,7 @@ export class AirArt {
   private turret: LazySheet;
   private hangar: LazySheet;
   private blasts = new Map<number, LazySheet>();
+  private craters = new Map<string, LazySheet>();
   private smokes: [LazySheet, LazySheet];
   private fires: LazySheet;
   private decoys: LazySheet;
@@ -228,6 +229,16 @@ export class AirArt {
     this.smokes[dark ? 1 : 0].draw(ctx, Math.min(Blast.SMOKE_FRAMES - 1, Math.floor(k * Blast.SMOKE_FRAMES)), Math.floor(Math.abs(seed)) % Blast.SMOKE_VARIANTS, x, y);
   }
 
+  /** 추락 자국. radius 는 월드 단위, k 는 충돌 뒤 진행 0~1 (바다 거품이 퍼진다), clock 은 불씨 깜박임 */
+  crater(ctx: Ctx, region: Sky.SkyRegion, radius: number, k: number, clock: number, x: number, y: number): void {
+    const kind = region === 'sea' ? 'sea' : 'land';
+    const r = Math.max(6, Math.round(radius / AIR_WU));
+    const key = `${kind}:${r}`;
+    let s = this.craters.get(key);
+    if (!s) this.craters.set(key, (s = new LazySheet(Math.ceil(r * 2.9) + 4, Blast.CRATER_FRAMES, 1, (c) => Blast.renderCrater(kind, r, c))));
+    s.draw(ctx, kind === 'sea' ? Math.min(Blast.CRATER_FRAMES - 1, Math.floor(k * Blast.CRATER_FRAMES)) : Math.floor(clock * 6) % Blast.CRATER_FRAMES, 0, x, y);
+  }
+
   /** 기체에 붙은 불 (반복 애니메이션) */
   fire(ctx: Ctx, x: number, y: number, clock: number, seed = 0): void {
     this.fires.draw(ctx, Math.floor(clock * 14 + seed) % Blast.FIRE_FRAMES, 0, x, y);
@@ -263,7 +274,7 @@ export class AirArt {
     const tw = g.width * AIR_WU;
     const th = g.height * AIR_WU;
     const gx = snap(mod(-camX * 0.4, tw)) - tw;
-    const gy = snap(mod(-camY * 0.4 + scroll * 0.55, th)) - th;
+    const gy = snap(mod(-camY * 0.4 + scroll * Sky.GROUND_SCROLL, th)) - th;
     for (let y = gy; y < viewH; y += th) {
       if (y + th <= 0) continue;
       for (let x = gx; x < viewW; x += tw) if (x + tw > 0) ctx.drawImage(g, x, y, tw, th);

@@ -9,6 +9,8 @@ export const SKY_REGIONS: readonly SkyRegion[] = ['city', 'sea', 'mountain', 'de
 /** 지형 타일 크기 (아트 픽셀) */
 export const GROUND_W = 512;
 export const GROUND_H = 640;
+/** 지상이 흐르는 비율 (연출 스크롤 1 당) */
+export const GROUND_SCROLL = 0.55;
 
 export interface Bitmap {
   w: number;

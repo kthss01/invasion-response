@@ -97,7 +97,7 @@ export function renderFire(frame: number): PixelImage {
       const up = (size - 2 - y) / (size - 3); // 0 아래 → 1 위
       if (up < 0) continue;
       const sway = Math.sin(ph + up * 4) * up * 2;
-      const wide = (1 - up) * 4.6 * (0.75 + 0.25 * Math.sin(ph * 2 + up * 7));
+      const wide = (1 - up) * Math.min(1, 0.4 + up * 3) * 4.8 * (0.75 + 0.25 * Math.sin(ph * 2 + up * 7));
       const d = Math.abs(x + 0.5 - size / 2 - sway) / Math.max(0.3, wide);
       if (d > 1) continue;
       const c = HEAT[Math.min(3, Math.floor(d * 2 + up * 2.4))];
@@ -138,6 +138,88 @@ export function renderDecoy(frame: number): PixelImage {
     }
   }
   addOutline(data, size, 1, HEAT[4]);
+  return { size, data };
+}
+
+// ─── 추락 자국 ───
+
+export const CRATER_FRAMES = 4;
+/** land: 파인 흙과 그을음, 박힌 잔해, 식어 가는 불씨 / sea: 흰 거품 고리와 떠오른 잔해 */
+export type CraterKind = 'land' | 'sea';
+
+const LAND: Rgb[] = ['#0d0a0b', '#1a1314', '#2b2120', '#453631', '#6b5548'].map(hex);
+const SEA: Rgb[] = ['#0b1f2c', '#17455a', '#4f93a8', '#a9d8e0', '#f2fbfc'].map(hex);
+const HULL: Rgb[] = ['#2a1f3b', '#6d568a', '#b79ad6'].map(hex);
+
+/** 추락 자국 한 프레임. radius 는 아트 픽셀. land 의 프레임은 불씨 깜박임, sea 는 거품이 퍼지는 순서다 */
+export function renderCrater(kind: CraterKind, radius: number, frame: number): PixelImage {
+  const size = Math.ceil(radius * 2.9) + 4;
+  const data = new Uint8ClampedArray(size * size * 4);
+  const put = (x: number, y: number, c: Rgb, a = 255) => {
+    const o = (y * size + x) * 4;
+    data[o] = c[0];
+    data[o + 1] = c[1];
+    data[o + 2] = c[2];
+    data[o + 3] = a;
+  };
+  const grow = kind === 'sea' ? 0.72 + (0.28 * frame) / (CRATER_FRAMES - 1) : 1;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x + 0.5 - size / 2;
+      const dy = (y + 0.5 - size / 2) / 0.72; // 비스듬히 미끄러져 박힌 납작한 자국
+      const ang = Math.atan2(dy, dx);
+      const n = blob(dx * 0.32 + 30, dy * 0.32 + 30, 41);
+      const d = Math.hypot(dx, dy) / (radius * grow) + (n - 0.5) * 0.34;
+      if (kind === 'sea') {
+        if (d > 1.12) continue;
+        // 바깥 거품 고리와 안쪽에서 솟는 거품, 그 사이는 어두운 물
+        if (d > 0.84) { if (n > 0.3 + frame * 0.07) put(x, y, SEA[d > 0.97 ? 3 : 4]); }
+        else if (d < 0.36 - frame * 0.05) put(x, y, SEA[n > 0.5 ? 4 : 3]);
+        else put(x, y, SEA[n > 0.66 ? 2 : d < 0.6 ? 0 : 1], 235);
+        continue;
+      }
+      // 사방으로 튄 그을음 줄기 (길이가 제각각)
+      const ray = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * 26);
+      const reach = 1 + hash(ray, 7) * 0.42;
+      if (d > reach) continue;
+      if (d > 1) {
+        if ((x + y) % 2 === 0) put(x, y, LAND[1], 200);
+        continue;
+      }
+      // 둔덕: 빛을 받는 왼쪽 위가 어둡고(안쪽 벽) 오른쪽 아래가 밝다
+      const lit = (dx + dy) / radius;
+      let c = d > 0.8 ? LAND[lit > 0.2 ? 4 : 3] : d > 0.6 ? LAND[lit > 0.3 ? 3 : 2] : LAND[n > 0.55 ? 1 : 0];
+      // 바닥에 남은 불씨가 번갈아 밝아진다
+      const e = hash(Math.floor(x / 2) + 11, Math.floor(y / 2) + 5);
+      if (d < 0.72 && e > 0.86) c = HEAT[2 + ((Math.floor(e * 1000) + frame) % 3)];
+      put(x, y, c);
+    }
+  }
+  // 박힌 선체 조각: 삐죽한 삼각 판. 같은 모양을 아래로 겹쳐 두께(어두운 옆면)를 만든다
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + hash(i, 3) * 0.8;
+    const r = radius * grow * (i === 0 ? 0.08 : 0.42 + hash(i, 9) * 0.2);
+    const cx = size / 2 + Math.cos(a) * r;
+    const cy = size / 2 + Math.sin(a) * r * 0.72;
+    const len = radius * (i === 0 ? 0.34 : 0.17 + hash(i, 13) * 0.08);
+    const turn = hash(i, 17) * Math.PI * 2;
+    const tri = [0, 2.3, 3.7].map((o, k) => [cx + Math.cos(turn + o) * len * (k ? 0.7 : 1.3), cy + Math.sin(turn + o) * len * (k ? 0.6 : 1)]);
+    const inside = (x: number, y: number) => {
+      let sign = 0;
+      for (let k = 0; k < 3; k++) {
+        const [ax, ay] = tri[k];
+        const [bx, by] = tri[(k + 1) % 3];
+        const c = Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax));
+        if (c && sign && c !== sign) return false;
+        sign ||= c;
+      }
+      return true;
+    };
+    const thick = Math.max(1, Math.round(radius / 14));
+    for (const [drop, c] of [[thick + 1, LAND[0]], [thick, HULL[0]], [0, HULL[1]]] as const) {
+      for (let y = 1; y < size - 1; y++) for (let x = 1; x < size - 1; x++) if (inside(x + 0.5, y + 0.5 - drop)) put(x, y, c === HULL[1] && !inside(x + 0.5, y - 0.5) ? HULL[2] : c);
+    }
+  }
   return { size, data };
 }
 

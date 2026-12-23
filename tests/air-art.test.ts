@@ -5,7 +5,7 @@ import { AIR_WEAPONS, HULLS } from '../src/content/aircraft';
 import { ESCORTS, UFOS, UFO_ORDER, type EscortKind } from '../src/content/airWaves';
 import type { Boss } from '../src/air/state';
 import { AIR_WU, insetPolygon, triangulate, type PixelImage } from '../src/presentation/air/airPixels';
-import { BLAST_FRAMES, DECOY_FRAMES, renderBlast, renderDecoy } from '../src/presentation/air/blastArt';
+import { BLAST_FRAMES, CRATER_FRAMES, DECOY_FRAMES, renderBlast, renderCrater, renderDecoy } from '../src/presentation/air/blastArt';
 import { CRAFT_DIRS, MISSILE_KINDS, craftMesh, renderCraft, renderMissile } from '../src/presentation/air/craftArt';
 import { CraftPoser } from '../src/presentation/air/craftPose';
 import { SKY_REGIONS, regionForSeed, renderCloud, renderGround } from '../src/presentation/air/skyArt';
@@ -93,6 +93,16 @@ describe('공중전 그림', () => {
       const mid = sides('air-missile');
       expect(mid[0], h).toBeGreaterThan(mid[1] * 0.4);
     }
+  });
+
+  it('추락 자국은 땅과 바다가 다르고 칸 안에 들어온다', () => {
+    for (const kind of ['land', 'sea'] as const) {
+      const f = Array.from({ length: CRATER_FRAMES }, (_, i) => renderCrater(kind, 24, i));
+      for (let i = 1; i < f.length; i++) expect(colorDiff(f[i - 1], f[i]), `${kind} ${i}`).toBeGreaterThan(8);
+      for (const i of f) for (let k = 0; k < i.size; k++) expect(solid(i, 0, k) || solid(i, i.size - 1, k) || solid(i, k, 0) || solid(i, k, i.size - 1), kind).toBe(false);
+    }
+    const mean = (i: PixelImage) => { let s = 0; let n = 0; for (let o = 0; o < i.data.length; o += 4) if (i.data[o + 3]) { s += luma(i.data, o); n++; } return s / n; };
+    expect(mean(renderCrater('sea', 24, 0))).toBeGreaterThan(mean(renderCrater('land', 24, 0)) * 1.4); // 거품은 밝고 그을음은 어둡다
   });
 
   it('유인탄은 프레임마다 반짝이고 칸 안에 들어온다', () => {

@@ -17,7 +17,11 @@ const SCENES = [
   { name: 'warship', ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', seed: 5, ff: 20 },
   { name: 'command', ufo: 'command', hull: 'interceptor-adv', weapon: 'air-lance', seed: 6, ff: 22 },
   { name: 'command-hurt', ufo: 'command', hull: 'interceptor-adv', weapon: 'air-disruptor', seed: 7, ff: 12, bossHp: 0.25, hull01: 0.3 },
-  { name: 'crash', ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', seed: 7, ff: 12, dying: true },
+  { name: 'crash', ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', seed: 7, ff: 12, dying: 0.12 },
+  // 추락 연출(결정 48)의 단계: dying 은 멈출 진행 비율. 지역은 시드로 갈린다 (바다·땅 비교)
+  { name: 'crash-fall', ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', seed: 7, ff: 12, dying: 0.6 },
+  { name: 'crash-ground', ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', seed: 7, ff: 12, dying: 0.975 },
+  { name: 'crash-sea', ufo: 'transport', hull: 'interceptor', weapon: 'air-laser', seed: 2, ff: 12, dying: 0.975 },
   { name: 'hunter', ufo: 'hunter', hull: 'interceptor-adv', weapon: 'air-disruptor', seed: 8, ff: 10 },
   // 편대 3기, 부서진 포탑·출격구, 적 유도 미사일과 유인탄 (결정 56)
   { name: 'wing', ufo: 'warship', hull: 'interceptor', weapon: 'air-laser', missile: 'air-missile-heavy', wing: ['air-cannon+air-missile-multi', 'air-laser+air-missile'], seed: 6, ff: 6, parts: true },
@@ -75,10 +79,19 @@ async function capture(sc) {
       h.timeScale = 1;
     });
     await page.waitForFunction(() => window.__air.handle.state.boss.dyingLeft >= 0, null, { timeout: 15000 });
-    await page.waitForTimeout(450);
-    await page.evaluate(() => {
-      window.__air.handle.timeScale = 0;
-    });
+    // 정한 진행 비율까지 화면을 그리며 진행한 뒤 멈춘다 (연기와 파편이 쌓이도록 실시간으로)
+    await page.evaluate((at) => {
+      const h = window.__air.handle;
+      const total = h.state.boss.dyingLeft;
+      return new Promise((done) => {
+        const step = () => {
+          if (1 - h.state.boss.dyingLeft / total < at) return requestAnimationFrame(step);
+          h.timeScale = 0;
+          done(null);
+        };
+        step();
+      });
+    }, sc.dying);
   } else await page.waitForTimeout(1600);
   const png = await page.screenshot({ path: `${dir}/${prefix}-${sc.name}.png` });
   // 3배 확대: 요격기, 모선, 가장 가까운 작은 비행체

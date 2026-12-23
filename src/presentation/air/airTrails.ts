@@ -29,7 +29,7 @@ export class AirTrails {
   }
 
   /** key 가 초당 rate 개씩 연기를 흘린다 */
-  emit(key: string, rate: number, dt: number, kind: 'smoke' | 'dark', x: number, y: number, spread: number): void {
+  emit(key: string, rate: number, dt: number, kind: 'smoke' | 'dark' | 'fire', x: number, y: number, spread: number): void {
     let n = (this.carry.get(key) ?? 0) + rate * dt;
     for (; n >= 1; n--) this.add(kind, x + (Math.random() - 0.5) * spread, y + (Math.random() - 0.5) * spread, (Math.random() - 0.5) * 24, 46 + Math.random() * 30, 0.7 + Math.random() * 0.5);
     this.carry.set(key, n);
