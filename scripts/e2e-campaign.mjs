@@ -65,6 +65,20 @@ check('시작 설정 → 본부 북미 동부·어려움', started.hq === 'na-ea
 let f = await flow();
 check('새 캠페인 → 기지, 저장됨', f.screen === 'base' && f.day === 0 && f.saveError === null && (await page.evaluate(() => localStorage.length > 0)), JSON.stringify(f));
 await shot('1-base');
+// 기지 격납고 방 "요격기 정비" → 격납고 창 (결정 47·48), Esc 로 닫으면 기지로
+{
+  const btnSel = '.hub-hangar-open';
+  const has = (await page.locator(btnSel).count()) > 0;
+  if (has) {
+    await page.locator(btnSel).first().click();
+    await page.waitForSelector('.hangar-overlay', { timeout: 3000 }).catch(() => {});
+  }
+  const opened = (await page.locator('.hangar-overlay').count()) === 1;
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.hangar-overlay'), null, { timeout: 3000 }).catch(() => {});
+  const closed = (await page.locator('.hangar-overlay').count()) === 0;
+  check('기지 "요격기 정비" → 격납고 창, Esc 로 닫힘', has && opened && closed, JSON.stringify({ has, opened, closed }));
+}
 // 지휘실 첫 화면 (결정 52): 할 일이 맨 위, 지하는 B1 + 한 층만 보이고 "아래 층 펼치기"로 전부
 const hub0 = await page.evaluate(() => ({
   todo: !!document.querySelector('.hub-todo .hub-todo-go'),
