@@ -5,6 +5,7 @@ import type { StoryMissionDef } from '../content/missions';
 import { MISSION_HOURS, findEnemyResearch, isStoreKey } from '../content/research';
 import { RESCUE_SUPPORT } from '../content/rescue';
 import { RESOURCE_MISSION } from '../content/strategy';
+import { GROUND_THREAT } from '../content/ufos';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
 import { alienStage, crashSalvage } from './air';
@@ -129,9 +130,15 @@ export function generalRewards(kind: MissionKind, difficulty: 1 | 2 | 3): Partia
   return missionRewards(kind, difficulty);
 }
 
-/** RunLaunch.threat (스폰 강도) = 외계 진척 단계 + 미션 난이도 (04 5.3) */
+/** 지상 작전에 넣는 진척: GROUND_THREAT.fullUntil 단계를 넘으면 완만하게 오른다 (소수가 될 수 있다) */
+export function groundStage(stage: number): number {
+  const g = GROUND_THREAT;
+  return Math.min(stage, g.fullUntil) + Math.max(0, stage - g.fullUntil) * g.slopeAfter;
+}
+
+/** RunLaunch.threat (스폰 강도) = 지상 작전 진척 + 미션 난이도 (04 5.3) */
 export function launchThreat(c: CampaignState, offer: MissionOffer): number {
-  return alienStage(c) + offer.difficulty;
+  return groundStage(alienStage(c)) + offer.difficulty;
 }
 
 /** 미션 성공 시 더 받는 확장 재료 (일반 미션: 종류별 기본값 × 난이도). 스토리 미션의 보장 노획물은 StoryMissionDef.storyLoot */

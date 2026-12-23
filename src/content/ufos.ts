@@ -9,6 +9,12 @@ export const DAYS_PER_MONTH = 30;
 /** 외계 진척 단계 상한 (04 5.3: 0~8) */
 export const ALIEN_STAGE_MAX = 8;
 
+/**
+ * 지상 작전 위협도에 넣는 외계 진척 [잠정]: fullUntil 단계까지는 그대로, 넘은 만큼은 × slopeAfter (04 5.3, 08 2절).
+ * 4개월째에 새 달·스토리 6장 가산·난이도 3이 겹쳐 위협도가 5~6 → 8 로 뛰던 것을 편다. 공중전은 진척 단계를 그대로 쓴다
+ */
+export const GROUND_THREAT = { fullUntil: 3, slopeAfter: 0.5 } as const;
+
 /** 비행체 등장 시작 단계 (04 4.5 "등장" 열: 1개월~ = 단계 0). 지휘함(스토리)·위성 사냥선(조건부)은 일반 접촉으로 생기지 않는다 */
 export const UFO_FIRST_STAGE: Readonly<Partial<Record<UfoClass, number>>> = {
   scoutSmall: 0,

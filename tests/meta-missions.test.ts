@@ -19,7 +19,8 @@ import {
   woundDuration,
   type CampaignState,
 } from '../src/meta';
-import { generateGeneralMissions, refreshMissions } from '../src/meta/missions';
+import { ALIEN_STAGE_MAX, GROUND_THREAT } from '../src/content/ufos';
+import { generateGeneralMissions, groundStage, launchThreat, refreshMissions } from '../src/meta/missions';
 import { legacyThreat, regionState } from '../src/meta/strategy';
 import { err, ok, rich, withFacilities } from './meta-helpers';
 
@@ -117,6 +118,23 @@ describe('작전실: 미션 선택', () => {
     expect(err(chooseMission(one.campaign, one.campaign.missions[0].id, all.slice(1, 2)))).toBe('mission_in_progress');
     // 출격 중인 대원은 장비를 바꿀 수 없다
     expect(err(equip(one.campaign, all[0], 'item', 'medkit'))).toBe('mission_in_progress');
+  });
+});
+
+describe('지상 작전 위협도 (04 5.3, 08 2절)', () => {
+  it('진척 fullUntil 단계까지는 그대로, 그 뒤로는 완만하게 오르고 줄어들지 않는다', () => {
+    for (let s = 0; s <= GROUND_THREAT.fullUntil; s++) expect(groundStage(s)).toBe(s);
+    for (let s = GROUND_THREAT.fullUntil; s < ALIEN_STAGE_MAX; s++) expect(groundStage(s + 1) - groundStage(s)).toBeCloseTo(GROUND_THREAT.slopeAfter);
+  });
+
+  it('새 달과 스토리 6장 가산이 겹쳐도 같은 난이도의 위협도는 한 번에 1 넘게 오르지 않고, 끝까지 거의 불가(10)에 닿지 않는다', () => {
+    const c = newCampaign(3);
+    const offer = { ...c.missions[0], difficulty: 3 as const };
+    const before = launchThreat({ ...c, day: 119, storyProgress: 5 }, offer);
+    const after = launchThreat({ ...c, day: 120, storyProgress: 6 }, offer);
+    expect(after - before).toBeGreaterThan(0);
+    expect(after - before).toBeLessThanOrEqual(1);
+    expect(launchThreat({ ...c, day: 400, storyProgress: 6 }, offer)).toBeLessThan(10);
   });
 });
 
