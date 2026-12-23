@@ -135,7 +135,7 @@ describe('분대 HUD 뷰 모델', () => {
   });
 
   it('발동 감지: 쿨다운 재시작·횟수 감소·지속 시작·최대 중첩, 첫 프레임과 변화 없음은 아님', () => {
-    const base: AbilityIcon = { id: 'x', icon: 'rocket', glyph: '로', name: '로켓', description: '', kind: 'cooldown', ready: 1, uses: null, activeLeft: 0, stacks: 0 };
+    const base: AbilityIcon = { id: 'x', icon: 'rocket', glyph: '로', name: '로켓', description: '', kind: 'cooldown', ready: 1, uses: null, activeLeft: 0, stacks: 0, stackMax: 0 };
     const snap = (o: Partial<AbilityIcon>) => ({ ready: base.ready, uses: base.uses, activeLeft: 0, stacks: 0, ...o });
     expect(detectTrigger(undefined, base)).toBe(false);
     expect(detectTrigger(snap({}), base)).toBe(false);
@@ -145,6 +145,37 @@ describe('분대 HUD 뷰 모델', () => {
     expect(detectTrigger(snap({ activeLeft: 0 }), { ...base, activeLeft: 4 })).toBe(true);
     expect(detectTrigger(snap({ stacks: 9 }), { ...base, stacks: 10 })).toBe(true);
     expect(detectTrigger(snap({ stacks: 10 }), { ...base, stacks: 10 })).toBe(false);
+  });
+
+  it('결정 54 능력: 반격 충격 쿨다운·새 아이콘, 지속 효과(치고 빠지기·재빠른 몸놀림), 가속 사격 3단계, 없어진 능력은 빠진다', () => {
+    const st = squadRun(quietBalance(), [
+      soldier({ id: 'a', classId: 'assault', rank: 5, abilities: ['assault_counter', 'assault_hit_and_run', 'assault_quick_recover', 'assault_tough'] }),
+      soldier({ id: 'h', classId: 'heavy', rank: 2, abilities: ['heavy_rocket_launcher', 'heavy_spin_up', 'heavy_bulwark'] }),
+    ]);
+    const [a, h] = st.squad;
+    const set = (s: typeof a, id: string, o: Record<string, number>): void => {
+      const live = s.abilityStates.find((x) => x.id === id);
+      if (live) Object.assign(live, o);
+      else s.abilityStates.push({ id, cooldownLeft: 0, cooldownMax: 0, activeLeft: 0, ...o });
+    };
+    set(a, 'assault_counter', { cooldownLeft: 2.5, cooldownMax: 5 });
+    set(a, 'assault_hit_and_run', { activeLeft: 0.6 });
+    set(h, 'heavy_spin_up', { stacks: 3 });
+    const [ma, mh] = squadBarModel(st);
+    expect(ma.abilities.map((x) => x.id)).toEqual(['assault_counter', 'assault_hit_and_run', 'assault_quick_recover']);
+    const counter = ma.abilities[0];
+    expect(counter.kind).toBe('cooldown');
+    expect(counter.icon).toBe('counter');
+    expect(counter.ready).toBeCloseTo(0.5);
+    expect(ma.abilities[1].icon).toBe('sprint-fire');
+    expect(ma.abilities[1].activeLeft).toBeGreaterThan(0);
+    const spin = mh.abilities.find((x) => x.id === 'heavy_spin_up');
+    expect(spin?.stackMax).toBe(3);
+    expect(spin?.stacks).toBe(3);
+    expect(mh.abilities.some((x) => x.id === 'heavy_bulwark')).toBe(false);
+    // 가속 사격은 3단계에서 최대 (선봉 기본값 10 이 아니라)
+    const snap = { ready: null, uses: null, activeLeft: 0, stacks: 2 };
+    expect(detectTrigger(snap, spin!)).toBe(true);
   });
 
   it('시뮬레이션이 채운 abilityStates 를 그대로 읽는다 (07 능력 발동, 310c45b)', () => {

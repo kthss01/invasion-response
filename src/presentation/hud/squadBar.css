@@ -372,6 +372,15 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   text-shadow: 0 0 2px #000, 1px 1px 0 #000;
 }
 
+/* 최대 중첩 (선봉 10, 가속 사격 3단계, 결정 54): 금빛 테두리 + 흰 숫자 */
+.sb-ab.maxed {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #ffd166, 0 0 6px 1px #ffd166;
+}
+
+.sb-ab.maxed small {
+  color: #ffffff;
+}
+
 .sb-items {
   display: flex;
   gap: 2px;

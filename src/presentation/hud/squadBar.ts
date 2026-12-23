@@ -347,12 +347,16 @@ export class SquadBar {
       }
       // 작전당 횟수·쌓임 숫자, 지속 효과 빛남
       const num = a.uses !== null ? `${a.uses}` : a.stacks > 0 ? `${a.stacks}` : '';
-      const extra = `${num}|${a.activeLeft > 0 ? 1 : 0}|${a.uses === 0 ? 1 : 0}`;
+      // 최대 중첩(선봉 10, 가속 사격 3단계)이면 숫자를 금색으로, 중첩 중이면 지속 효과처럼 빛남 (결정 54)
+      const maxed = a.stackMax > 0 && a.stacks >= a.stackMax;
+      const lit = a.activeLeft > 0 || (a.stackMax > 0 && a.stacks > 0);
+      const extra = `${num}|${lit ? 1 : 0}|${a.uses === 0 ? 1 : 0}|${maxed ? 1 : 0}`;
       if (extra !== c.abilityExtra[i]) {
         c.abilityExtra[i] = extra;
         setText(n.lastElementChild as HTMLElement, num);
-        toggle(n, 'active', a.activeLeft > 0);
+        toggle(n, 'active', lit);
         toggle(n, 'spent', a.uses === 0);
+        toggle(n, 'maxed', maxed);
         this.writes++;
       }
     }

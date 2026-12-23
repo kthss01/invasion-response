@@ -251,6 +251,49 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
   return off;
 }));
 
+// ---------- 결정 54 능력 표시: 반격 충격 쿨다운, 치고 빠지기 지속 효과, 가속 사격 3단계 최대 ----------
+{
+  const r = await page.evaluate(() => {
+    const sl = window.__sl;
+    sl.app.startRun(9);
+    const st = sl.app.state;
+    const base = st.squad[0];
+    st.squad = [
+      { classId: 'heavy', rank: 2, weapon: 'mg', gun: 'hmg', fireMode: 'sustained', abilities: ['heavy_rocket_launcher', 'heavy_spin_up'] },
+      { classId: 'assault', rank: 5, weapon: 'shotgun', gun: 'pumpShotgun', fireMode: 'buckshot', abilities: ['assault_counter', 'assault_hit_and_run', 'assault_quick_recover'] },
+    ].map((sp, i) => Object.assign(structuredClone(base), sp, { index: i, id: `ab54-${i}`, name: ['한서윤', '박도현'][i] }));
+    sl.app.pause();
+    const [h, a] = st.squad;
+    const put = (s, id, o) => {
+      const live = s.abilityStates.find((x) => x.id === id);
+      if (live) Object.assign(live, o);
+      else s.abilityStates.push({ id, cooldownLeft: 0, cooldownMax: 0, activeLeft: 0, ...o });
+    };
+    put(h, 'heavy_spin_up', { stacks: 3 });
+    put(a, 'assault_counter', { cooldownLeft: 2.5, cooldownMax: 5 });
+    put(a, 'assault_hit_and_run', { activeLeft: 0.8 });
+    window.__slSquadBar.update(st);
+    const cards = [...document.querySelectorAll('.squad-bar .sb-card')];
+    return {
+      cards: cards.length,
+      maxed: cards[0]?.querySelectorAll('.sb-ab.maxed').length ?? 0,
+      heavyNum: cards[0]?.querySelector('.sb-ab.maxed small')?.textContent ?? '',
+      assault: [...(cards[1]?.querySelectorAll('.sb-ab') ?? [])].map((n) => n.className),
+    };
+  });
+  check(
+    '결정 54 능력: 가속 사격 3단계 최대 표시, 반격 충격 쿨다운, 치고 빠지기 지속 빛남',
+    r.cards === 2 && r.maxed === 1 && r.heavyNum === '3' && /cooldown/.test(r.assault[0]) && !/ready/.test(r.assault[0]) && /active/.test(r.assault[1]),
+    JSON.stringify(r),
+  );
+  await page.evaluate(() => {
+    const scr = document.querySelector('.pause-title-note')?.parentElement?.parentElement;
+    if (scr) scr.style.visibility = 'hidden';
+  });
+  await page.waitForTimeout(150);
+  await shot('hud-abilities-54', { x: 0, y: 0, width: 1280, height: 130 });
+}
+
 // ---------- 성능: 적 250 + 보스 ----------
 await page.evaluate(() => {
   const sl = window.__sl;

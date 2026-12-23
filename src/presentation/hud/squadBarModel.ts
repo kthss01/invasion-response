@@ -31,6 +31,8 @@ export interface AbilityIcon {
   activeLeft: number;
   /** 쌓이는 능력의 중첩 수 (없으면 0) */
   stacks: number;
+  /** 쌓이는 능력의 최대 중첩 (쌓이지 않으면 0). 선봉 10, 가속 사격 3단계 (결정 54) */
+  stackMax: number;
 }
 
 export interface ItemCount {
@@ -124,10 +126,18 @@ function kitIcon(state: RunState, s: Soldier): AbilityIcon | null {
     uses: null,
     activeLeft: 0,
     stacks: 0,
+    stackMax: 0,
   };
 }
 
 const KIT_ABILITY: Partial<Record<ClassId, string>> = { heavy: 'heavy_rocket_launcher', support: 'support_medic_kit' };
+
+/** 쌓이는 능력의 최대 중첩 (시뮬레이션 abilities.ts 와 같은 값) */
+export function stackMaxOf(state: RunState, id: string): number {
+  if (id === 'assault_spearhead') return state.balance.abilityFx.spearhead.maxStacks;
+  if (id === 'heavy_spin_up') return 3; // 가속 사격 단계 0~3 (abilities.ts: floor(sustain × 3))
+  return 0;
+}
 
 function iconOf(state: RunState, s: Soldier, a: AbilityDef, live: AbilityHudState | undefined): AbilityIcon {
   const t = a.trigger;
@@ -151,6 +161,7 @@ function iconOf(state: RunState, s: Soldier, a: AbilityDef, live: AbilityHudStat
     uses,
     activeLeft: live?.activeLeft ?? 0,
     stacks: live?.stacks ?? 0,
+    stackMax: stackMaxOf(state, a.id),
   };
 }
 
@@ -226,7 +237,7 @@ export function snapshotOf(a: AbilityIcon): AbilitySnapshot {
   return { ready: a.ready, uses: a.uses, activeLeft: a.activeLeft, stacks: a.stacks };
 }
 
-/** 선봉 등 쌓이는 능력이 최대 중첩에 이르면 발동으로 본다 */
+/** 최대 중첩을 모를 때의 기본값 (선봉) */
 const STACK_MAX = 10;
 
 /**
@@ -238,6 +249,8 @@ export function detectTrigger(prev: AbilitySnapshot | undefined, cur: AbilityIco
   if (prev.ready !== null && cur.ready !== null && prev.ready >= 0.95 && cur.ready < 0.5) return true;
   if (prev.uses !== null && cur.uses !== null && cur.uses < prev.uses) return true;
   if (prev.activeLeft <= 0 && cur.activeLeft > 0) return true;
-  if (prev.stacks < STACK_MAX && cur.stacks >= STACK_MAX) return true;
+  // 쌓이는 능력이 최대 중첩에 이르면 발동으로 본다 (선봉 10, 가속 사격 3단계)
+  const max = cur.stackMax > 0 ? cur.stackMax : STACK_MAX;
+  if (prev.stacks < max && cur.stacks >= max) return true;
   return false;
 }
