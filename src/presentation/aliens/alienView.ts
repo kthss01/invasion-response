@@ -7,7 +7,8 @@ import type { Enemy, RunState } from '../../simulation/state';
 import { visualSettings } from '../visualSettings';
 import { DIRS, type AlienVariant } from './bake';
 import { LOOKS } from './catalog';
-import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift } from './choose';
+import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift, mindAim } from './choose';
+import { MindView } from './mindView';
 import { AlienSheets } from './sheets';
 
 /** 개체마다 앞 프레임에서 기억하는 것 */
@@ -58,6 +59,8 @@ const FALL = { frame: 0.09, hold: 0.75, fade: 0.35, bigSlow: 2.6 };
 
 export class AlienView {
   readonly sheets = new AlienSheets();
+  /** 교란된 대원 표시 (대원 몸을 그린 뒤 renderer 가 부른다) */
+  readonly mind = new MindView();
   private memory = new Map<number, Memory>();
   private corpses: Corpse[] = [];
   private shards: Shard[] = [];
@@ -70,6 +73,7 @@ export class AlienView {
     this.memory.clear();
     this.corpses.length = 0;
     this.shards.length = 0;
+    this.mind.reset();
     this.lastTime = -1;
   }
 
@@ -146,6 +150,9 @@ export class AlienView {
       if (e.glide?.phase === 'air' && Math.abs(e.glide.tx - e.x) + Math.abs(e.glide.ty - e.y) > 4) angle = Math.atan2(e.glide.ty - e.y, e.glide.tx - e.x); // 내려앉을 곳을 본다
       if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
       else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
+      const aim = mindAim(e);
+      const victim = aim ? state.squad[aim.target] : undefined;
+      if (victim) angle = Math.atan2(victim.y - e.y, victim.x - e.x); // 교란할 대원을 본다
       let m = this.memory.get(e.id);
       if (!m) {
         m = { kind: e.kind, v, x: e.x, y: e.y, row: -1, scale: 1, moving: e.speed > 0, seen: 0, flashUntil: -1 };

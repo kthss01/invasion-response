@@ -1,6 +1,6 @@
 // 외계인 그림 확인용 촬영 (E2E 빌드의 검증 훅 사용): 전투 장면 1배·3배, 보스 예고.
 // 사용법: node scripts/alien-art-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
-// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), drone(보수 드론: 위는 수리, 아래는 자폭 예고), flank(옆으로 도는 척후체), glider(강하체: 땅·상승·비행·착지 뒤 멈춤), grab(번식체: 왼쪽은 붙잡음, 오른쪽은 쫓는 중), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
+// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), drone(보수 드론: 위는 수리, 아래는 자폭 예고), flank(옆으로 도는 척후체), glider(강하체: 땅·상승·비행·착지 뒤 멈춤), grab(번식체: 왼쪽은 붙잡음, 오른쪽은 쫓는 중), mind(통제체: 왼쪽은 평소, 오른쪽은 교란 예고, 교란된 대원과 저항), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
@@ -106,7 +106,7 @@ async function scene(name) {
       });
       return;
     }
-    if (['drone', 'flank', 'glider'].includes(scene)) {
+    if (['drone', 'flank', 'glider', 'mind'].includes(scene)) {
       for (const e of s.enemies) e.alive = false;
       for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
       const p = s.player;
@@ -117,6 +117,14 @@ async function scene(name) {
         for (const [x, y] of [[60, -60], [190, -70], [190, 60]]) add('runner', x, y, drone('repair', 0));
         // 남은 시간을 길게 잡아 깜빡임의 붉은 쪽·평소 쪽을 한 장에 담는다 (촬영 전용)
         [6, 6.17, 6.33].forEach((t, i) => add('runner', -160 + i * 45, 80, drone('arming', t)));
+      } else if (scene === 'mind') {
+        // 규칙이 도는 빌드에서도 같은 장면이 나오게 상태를 길게 고정한다 (촬영 전용)
+        const c = (mind) => ({ role: 'controller', radius: 15, speed: 0, hp: 1e6, maxHp: 1e6, mind });
+        add('chaser', -150, -10, c({ phase: 'idle', timer: 99, target: -1, hpAtAim: 1e6 }));
+        add('chaser', 150, 30, c({ phase: 'aim', timer: 99, target: 1, hpAtAim: 1e6 }));
+        s.squad[1].mindLeft = 99;
+        s.squad[2].mindLeft = 99;
+        setTimeout(() => sl.app.renderer.aliens.mind.noteResist(2, s.time), 4200);
       } else if (scene === 'glider') {
         // 단계 시간을 늘려 네 상태를 한 장에 담는다 (촬영 전용)
         Object.assign(s.balance.glider, { riseTime: 1.6, landTime: 20, stallTime: 20 });
@@ -148,7 +156,7 @@ async function scene(name) {
       b.x = s.player.x + 210; b.y = s.player.y + 20;
     }
   }, name);
-  await page.waitForTimeout(late ? 700 : name === 'armor' ? 880 : 900);
+  await page.waitForTimeout(late ? 700 : name === 'armor' ? 880 : name === 'mind' ? 4500 /* 수송기가 떠난 뒤 */ : 900);
   const clip = { x: 640 - 210, y: 360 - 118, width: 420, height: 236 };
   await page.screenshot({ path: `${dir}/${prefix}-${name}-1x.png` });
   // 3배 확대: 브라우저 배율이 아니라 화면 픽셀을 최근접으로 키운다

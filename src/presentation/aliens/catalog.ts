@@ -52,7 +52,7 @@ export const LOOKS = {
   // 특수
   spitter: look(gunner, 12, 36, 4, 1.6),
   linker: look(linker, 11, 34, 4, 1.2, { stages: 2 }),
-  controller: look(controller, 15, 42, 4, 0.8),
+  controller: look(controller, 15, 46, 4, 0.8, { stages: 2 }),
   warden: look(warden, 24, 76, 4, 0.9),
   trooper: look(trooper, 17, 48, 4, 1.1),
   breaker: look(breaker, 20, 54, 4, 1.1, { stages: 2 }),

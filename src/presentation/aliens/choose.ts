@@ -18,7 +18,13 @@ const ROLE_LOOK: Record<string, { look: LookId; elite?: boolean }> = {
 const WOUNDED: ReadonlySet<LookId> = new Set<LookId>(['boss', 'brood_mother', 'walker', 'nest_controller', 'overseer', 'origin', 'outpost_spire']);
 
 /** 새 적은 기존 kind 를 빌리고 role 로 구분한다. 아직 시뮬레이션에 없는 역할·변형 이름도 받도록 넓게 읽는다 */
-type Extra = { role?: string; variant?: string };
+type Extra = { role?: string; variant?: string; mind?: MindState };
+/** 통제체의 정신 교란 상태 (enemy-design 이 넣는 Enemy.mind). target = 노리는 대원 index */
+export type MindState = { phase: 'idle' | 'aim'; timer: number; target: number };
+export const mindAim = (e: Enemy): MindState | null => {
+  const m = (e as Extra).mind;
+  return m?.phase === 'aim' ? m : null;
+};
 /** 숙주 부화·드론 자폭 직전의 깜빡임: 초당 3번 (빛 과민을 피해 더 빠르게 하지 않는다). 남은 시간으로 정하므로 터지는 순간은 늘 붉은 쪽이다 */
 const blinkStage = (left: number, blink: boolean): number => (blink && Math.floor(left * 6) % 2 ? 0 : 1);
 
@@ -51,6 +57,7 @@ export function chooseVariant(e: Enemy, family: CrowdFamily, hatchWarn = 2, blin
     if (special === 'origin' && e.ai) stage = Math.min(2, e.ai.phase); // 행동 단계와 겉모습을 맞춘다
     if (special === 'linker' && ((e.link?.targetId ?? -1) >= 0 || (e.linkCount ?? 0) > 0)) stage = 1; // 연결 중
     if (special === 'host' && e.hatchLeft !== undefined && e.hatchLeft <= hatchWarn) stage = blinkStage(e.hatchLeft, blink); // 부화 예고
+    if (special === 'controller' && mindAim(e)) stage = 1; // 정신 교란 예고 (보통 사격과 다른 모습)
     if (e.glide) stage = isAirborne(e) ? 1 : e.glide.phase === 'stall' ? 2 : 0; // 강하체: 땅·공중·날개 접음
     if (e.drone?.mode === 'arming') stage = blinkStage(e.drone.armLeft, blink); // 자폭 예고
     return cached(special, stage, false, elite, false);
@@ -79,6 +86,7 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   if (e.suppressed || isCrowdFrozen(e)) return hurt;
   if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
   if (e.drone?.mode === 'arming') return wind + 1;
+  if (mindAim(e)) return wind + 1;
   if (isGrabbing(e)) return Math.floor(e.grabLeft! * 4) % 2 ? strike : wind + 1; // 시민을 붙잡은 번식체: 갈고리를 벌렸다 죈다
   if (e.glide && e.glide.phase !== 'ground') {
     // 날아오르기 직전 움츠렸다가 날갯짓한다. 착지한 뒤에는 멈춰 있다

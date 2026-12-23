@@ -165,7 +165,8 @@ export const linker: Draw = (g, p, t) => {
 /** 통제체: 발이 땅에 닿지 않는 마른 몸과 둘레를 도는 두 고리. 정신 교란을 걸 때 팔을 벌리고 고리가 기운다 */
 export const controller: Draw = (g, p, t) => {
   const a = gait(p);
-  const cast = p.name === 'wind' || p.name === 'strike';
+  const mind = (t.stage ?? 0) > 0; // 정신 교란 예고: 고리가 커지며 앞으로 기울고 머리가 달아오른다
+  const cast = mind || p.name === 'wind' || p.name === 'strike';
   stance(g, p, 3 + (isMove(p) ? Math.sin(a) * 0.6 : 0), () => {
     // 늘어진 다리와 옷자락 대신 덮개판
     for (const s of [-1, 1]) g.part().joint([-0.4, s * 1.2, 5], [0.2, s * 1.4, 3], [-1.2, s * 1.2, 0.6], [1.0, 0.8, 0.5], SUIT);
@@ -176,7 +177,8 @@ export const controller: Draw = (g, p, t) => {
       else g.part().joint([0.2, s * 2.6, 10.8], [0.8, s * 4.2, 8.4], [3.0, s * 3.2, 7.4], [0.95, 0.8, 0.7], SKIN);
     }
     helm(g, 1.0, 15.2, 1.0, 2);
-    rings(g, 9.5, [8.4, 6.6], a, cast ? 0.7 : 0.25, PSI);
+    rings(g, mind ? 12 : 9.5, mind ? [10, 8, 5.4] : [8.4, 6.6], a, mind ? 0.85 : 0.25, PSI, mind ? 0.75 : 0.6);
+    if (mind) g.part().ball([3.6, 0, 16.6], [1.4, 2.6, 1.7], PSI);
     if (t.elite) for (const s of [-1, 1]) g.part().ball([0, s * 3.4, 11.8], [1.8, 1.7, 1.3], VETERAN);
   });
 };

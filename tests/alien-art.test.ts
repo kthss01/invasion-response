@@ -164,6 +164,15 @@ describe('외형·자세 고르기', () => {
     }
   });
 
+  it('통제체는 정신 교란 예고 때 보통 사격과 다른 모습이 된다', () => {
+    const c = (mind: object | undefined, mode: 'move' | 'aim' = 'move') => enemy({ role: 'controller', mind, ranged: { kind: 'spitter', mode, timer: 0.5, dirX: 1, dirY: 0 } } as unknown as Partial<Enemy>);
+    expect(chooseVariant(c(undefined, 'aim'), 'mixed').key).toBe('controller');
+    expect(chooseVariant(c({ phase: 'idle', timer: 3, target: -1 }), 'mixed').key).toBe('controller');
+    const aim = c({ phase: 'aim', timer: 1, target: 2 });
+    expect(chooseVariant(aim, 'mixed').key).toBe('controller#1');
+    expect(chooseColumn(aim, 'controller', 0, 300, true, 1)).toBe(LOOKS.controller.frames + 1);
+  });
+
   it('시민을 붙잡은 번식체는 대원과 멀어도 갈고리를 벌렸다 죈다', () => {
     const cols = [1.4, 1.2, 0.9, 0.7].map((grabLeft) => chooseColumn(enemy({ role: 'infector', grabLeft }), 'infector', 0, 300, false, 1) - LOOKS.infector.frames);
     expect(new Set(cols)).toEqual(new Set([1, 2]));

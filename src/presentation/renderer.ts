@@ -395,6 +395,7 @@ export class Renderer {
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
       if (this.heals.length > 0) this.drawHeals();
       if (this.squad) drawSquadOverlay(ctx, this.squad, at);
+      this.aliens.mind.draw(ctx, state, at); // 정신 교란된 대원 (aliens/mindView.ts)
       for (const layer of this.worldLayers.over) layer(ctx, state, at);
       this.fx.drawTop(ctx, state); // 피해 숫자, 보스 공격 예고는 맨 위
     }
