@@ -103,6 +103,7 @@ import type {
 import { MATERIAL_ORDER, type LoadoutOption, type SoldierLoadoutView } from './model';
 import { emptyItemOption } from '../loadout/model';
 import type { HubAlert } from './hubSummary';
+import { missionIntel } from './missionIntel';
 import { craftDetail, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, upgradeNeeds } from './facilityInfo';
 
 /** 기지 이름 [잠정] */
@@ -465,6 +466,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     threatMax: THREAT.display,
     storyProgress: `스토리 ${c.storyProgress} / 7`,
     missions: listMissions(c),
+    missionIntel: Object.fromEntries(listMissions(c).map((m) => [m.id, missionIntel(c, m)])),
     roster: c.roster.map((s) => structuredClone(s)),
     abilities,
     promotions: promotions(c),

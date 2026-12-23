@@ -4,6 +4,7 @@
 // 전략층 공통 계약(8.3)에 아직 없는 ID·종류 타입은 여기서 정의한다. 계약에 생기면 그쪽에서 가져온다(UfoClass·AirContact 는 이미 squad/contract).
 // 수치·명칭은 모두 [잠정]이다.
 import type { AirContact, MissionKind, UfoClass } from '../../squad/contract';
+import type { MissionIntelView } from '../base/missionIntel';
 
 /** 1일 = 24시간, 1개월 = 30일 (04 문서 0.5) */
 export const HOURS_PER_DAY = 24;
@@ -151,6 +152,8 @@ export interface MissionPinView {
   gains?: MissionGainView[];
   /** 인력 보상 문구 (예: "과학자 +2") */
   staffText?: string;
+  /** 예상되는 적·보상 재료 그림·현지 시각 (작전실과 같은 정보). 있으면 브리핑에 그림으로 보인다 */
+  intel?: MissionIntelView;
 }
 
 /** 브리핑 보상 한 줄: 재료 이름·양, 모자란가·받으면 막힌 것이 열리는가·스토리 관문인가 */

@@ -3,6 +3,7 @@
 // 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
 import type { HubAlert } from './hubSummary';
+import type { MissionIntelView } from './missionIntel';
 import type { WeaponKind } from '../../content/visuals';
 import type { FacilityId } from '../../content/facilities';
 import { findResearch } from '../../content/research';
@@ -263,6 +264,8 @@ export interface BaseViewModel {
   /** 예: "스토리 2 / 7" */
   storyProgress: string;
   missions: MissionOffer[];
+  /** 작전마다 예상 적·보상 재료·고르지 않으면 생기는 일·현지 시각 (작전실 그림 중심). 없으면 글 카드만 */
+  missionIntel?: Record<string, MissionIntelView>;
   roster: SoldierRecord[];
   /** 이름 조회용 능력 사전 (대원 상세에 표시) */
   abilities: Record<string, AbilityView>;

@@ -48,6 +48,7 @@ import type { PrologueScreen } from '../presentation/prologue/prologueScreen';
 import { deliver } from './alertDesk';
 import { InterceptPicker } from './interceptPicker';
 import { HangarOverlay } from '../presentation/air/hangar';
+import { MissionScenes, type MissionSceneHost } from './missionScenes';
 import {
   ACTION_TABS,
   SHORTCUT_TABS,
@@ -74,6 +75,8 @@ export interface CampaignFlowHost {
   startCampaignRun(launch: RunLaunch, known?: Iterable<string>, storyChapter?: number): void;
   /** 이번 런에서 새로 조우한 적 키 (03 4.2 "조우함" 기록) */
   runSights(): string[];
+  /** 작전 장면 그림 (작전실·지구본 브리핑). 없으면 그림 칸이 빈 채로 남는다 */
+  previewMissionRun?: MissionSceneHost['previewMissionRun'];
   /** 화면 전환 알림 (app.mode·음악) */
   onScreen(screen: CampaignScreen): void;
   /** 타이틀의 "테스트 모드" (결정 40, 캠페인 저장과 분리된 별도 흐름) */
@@ -131,6 +134,8 @@ export class CampaignFlow {
   private hangar: HangarOverlay | null = null;
   /** 진행 중인 런의 출격 정보 (디브리핑용: 작전·출격 전 명단) */
   private running: { offer: MissionOffer; before: CampaignState['roster'] } | null = null;
+  /** 작전 장면 그림 (작전실·지구본 브리핑이 함께 쓴다) */
+  private readonly scenes = new MissionScenes({ previewMissionRun: (...a) => this.app.previewMissionRun?.(...a) ?? null }, () => this.campaign);
 
   constructor(
     private readonly host: HTMLElement,
@@ -299,7 +304,7 @@ export class CampaignFlow {
         openCommand: () => this.toCommand(),
         openHangar: () => void this.openHangar(),
       },
-      { portrait: soldierPortrait },
+      { portrait: soldierPortrait, missionScene: (m, cls) => this.scenes.picture(m, cls) },
     );
     if (campaignComplete(c)) notices = [...notices, '모든 스토리 작전을 마쳤습니다. 캠페인 승리! (이어서 일반 작전을 할 수 있습니다)'];
     if (campaignLost(c)) notices = [...notices, '협약 지역이 너무 많이 이탈해 방위 협약이 무너졌습니다. 캠페인 패배 — 지구 상황판의 시간은 더 흐르지 않습니다.'];
@@ -326,6 +331,10 @@ export class CampaignFlow {
       },
       contact: (contactId) => this.openPicker(contactId),
       openMission: (missionId) => this.toBase('launch', [], missionId),
+      missionScene: (missionId, cls) => {
+        const m = this.campaign?.missions.find((x) => x.id === missionId);
+        return m ? this.scenes.picture(m, cls) : null;
+      },
       launchSatellite: (regionId) => {
         // 위성 발사 (04 3.4): 재고·관제 용량·지역 상태는 메타가 검사한다. 화면은 canLaunchSatellite 로 버튼을 막는다
         if (!this.campaign) return;

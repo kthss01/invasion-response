@@ -414,21 +414,35 @@
   margin: 0;
 }
 
-/* 작전실 */
-.mission-list {
+/* 작전실 (그림 중심): 왼쪽 목록 + 오른쪽 브리핑 */
+.base-section.ops {
+  max-width: 1680px;
+}
+
+.ops-board {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(300px, 30%) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.mission-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 190px);
+  overflow-y: auto;
+  padding: 2px;
 }
 
 .mission-card {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px;
+  gap: 10px;
+  padding: 8px;
   text-align: left;
   background: var(--panel-raised);
   border-left: 3px solid var(--panel-border);
+  align-items: stretch;
 }
 
 .mission-card.story {
@@ -442,6 +456,14 @@
   box-shadow: 0 0 0 2px rgba(255, 181, 71, 0.25);
 }
 
+.mission-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
 .mission-head {
   display: flex;
   gap: 6px;
@@ -449,14 +471,19 @@
 }
 
 .mission-title {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 800;
+  line-height: 1.2;
 }
 
 .mission-region,
-.mission-goal {
+.mission-goal,
+.mission-clock {
   color: var(--muted);
   font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mission-foot {
@@ -470,6 +497,205 @@
 .mission-warn,
 .mission-note {
   font-size: 12px;
+}
+
+/* 현장 그림 칸: 그림이 오기 전에는 어두운 칸이 자리를 지킨다 */
+.scene-pic {
+  position: relative;
+  overflow: hidden;
+  background: #0d151c;
+  border: 1px solid var(--edge-1);
+}
+
+.scene-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.scene-pic[data-ready='1'] img {
+  opacity: 1;
+}
+
+.mission-thumb {
+  flex: 0 0 auto;
+  width: clamp(120px, 9vw, 176px);
+  aspect-ratio: 16 / 9;
+  align-self: center;
+}
+
+.ops-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ops-hero {
+  position: relative;
+}
+
+.ops-scene {
+  width: 100%;
+  height: clamp(200px, calc(100vh - 470px), 640px);
+}
+
+.ops-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 28px 16px 12px;
+  background: linear-gradient(to top, rgba(6, 10, 14, 0.92), rgba(6, 10, 14, 0));
+}
+
+.ops-caption .mission-head .pips {
+  margin-left: 6px;
+}
+
+.ops-title {
+  font-size: var(--fs-display);
+  font-weight: 800;
+  line-height: 1.1;
+  text-shadow: 0 2px 6px #000;
+}
+
+.ops-where {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.ops-picked {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.ops-goal {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ops-goal p {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.ops-goal .buttons {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.ops-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ops-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--panel-raised);
+  border: 1px solid var(--edge-1);
+  min-width: 0;
+}
+
+.ops-threat-row,
+.ops-reward-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ops-threat,
+.ops-reward {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(50% - 3px);
+  min-width: 120px;
+  padding: 2px 6px 2px 2px;
+  background: #0f1820;
+  border: 1px solid var(--edge-1);
+}
+
+.ops-threat.boss {
+  border-color: var(--c-risk);
+}
+
+.ops-threat.unknown,
+.ops-reward.unknown {
+  border-style: dashed;
+}
+
+.ops-threat .art-pic,
+.ops-reward .art-pic {
+  flex: 0 0 auto;
+}
+
+.ops-threat-q {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--c-tech);
+}
+
+.ops-threat-name,
+.ops-reward-name {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--ink-2);
+  word-break: keep-all;
+  min-width: 0;
+}
+
+.ops-threat.unknown .ops-threat-name,
+.ops-reward.unknown .ops-reward-name {
+  color: var(--c-tech);
+}
+
+.ops-reward-name {
+  display: flex;
+  flex-direction: column;
+}
+
+.ops-reward-name b {
+  color: var(--ink-1);
+  font-size: 13px;
+}
+
+.ops-threat-more {
+  align-self: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ops-ignore > span:not(.term-label) {
+  font-size: 13px;
+}
+
+@media (min-height: 1000px) {
+  .ops-threat-name,
+  .ops-reward-name {
+    font-size: 14px;
+  }
 }
 
 .cost {

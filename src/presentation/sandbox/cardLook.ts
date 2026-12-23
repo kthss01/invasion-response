@@ -2,9 +2,10 @@
 // 그림에만 쓰고 실제 런 화면·전투 규칙은 그대로다. 장소(맵)는 설정의 ground.place 로 런과 함께 바뀐다 (scenarios.ts).
 import type { AirState } from '../../air/state';
 import type { RunState } from '../../simulation/state';
+import type { MissionKind } from '../../squad/contract';
 
 /** 그림 가운데에 둘 것 */
-export type CardFocus = 'squad' | 'downed' | 'boss' | 'dropship' | 'objective' | 'breach' | 'enemies' | 'rival' | `kind:${string}`;
+export type CardFocus = 'squad' | 'downed' | 'boss' | 'elite' | 'dropship' | 'objective' | 'breach' | 'enemies' | 'rival' | `kind:${string}`;
 /** 그림 빛 (시간대·장소 분위기) */
 export type CardTime = 'day' | 'dusk' | 'night' | 'dawn' | 'interior' | 'alarm' | 'sky' | 'storm';
 
@@ -17,6 +18,8 @@ export interface CardLook {
   settle: number;
   /** 대상이 분대 곁에 나타날 때까지 더 진행할 수 있는 시간(초). 0 이면 기다리지 않는다 (응답회 도착 등) */
   wait: number;
+  /** 그림 전용: 이 시각(초)으로 건너뛰고 진행한다 (늦게 나오는 지휘체·포획 대상을 담을 때). 없으면 0 초부터 */
+  startSec?: number;
 }
 
 const DEFAULT_LOOK: CardLook = { focus: 'squad', zoom: 2.4, time: 'day', settle: 0.6, wait: 0 };
@@ -60,6 +63,30 @@ export function cardLook(scenario: string | null): CardLook {
   return { ...DEFAULT_LOOK, ...(scenario ? LOOKS[scenario] : undefined) };
 }
 
+/** 캠페인 작전 그림의 구도: 작전 종류마다 목표 물체를 가운데에 (작전실·지구본 브리핑) */
+const MISSION_LOOKS: Record<MissionKind, Partial<CardLook>> = {
+  recover: { focus: 'objective', zoom: 2.2 },
+  rescue: { focus: 'objective', zoom: 2.4 },
+  destroy: { focus: 'objective', zoom: 1.8 },
+  defuse: { focus: 'objective', zoom: 2 },
+  escort: { focus: 'objective', zoom: 2.2 },
+  raid: { focus: 'objective', zoom: 1.8 },
+  defend: { focus: 'objective', zoom: 2.2 },
+  capture: { focus: 'elite', zoom: 2.2, wait: 6 },
+  eliminate: { focus: 'boss', zoom: 1.8, wait: 6 },
+};
+
+/**
+ * 작전 그림 구도. time = 현지 시각 빛. target = 늦게 나오는 지휘체·포획 대상의 등장 시각(초)이며,
+ * 아직 만나지 못한 대상이면 null 을 넘긴다(모습을 드러내지 않고 분대와 현장만 그린다)
+ */
+export function missionLook(kind: MissionKind, time: CardTime, target: number | null): CardLook {
+  const base: CardLook = { ...DEFAULT_LOOK, ...MISSION_LOOKS[kind], time };
+  if (base.focus !== 'elite' && base.focus !== 'boss') return base;
+  if (target === null) return { ...base, focus: 'squad', zoom: 2.2, wait: 0 };
+  return { ...base, startSec: Math.max(0, target - 1) };
+}
+
 interface Pt {
   x: number;
   y: number;
@@ -88,11 +115,15 @@ function objectivePoints(state: RunState, only?: string): Pt[] {
   // 분대 화면 밖이면 그리지 않는 목표 그림 (fieldObjectiveView: 호송·확산 저지·돌입)
   const culled = o.kind === 'escort' || o.kind === 'defuse' || o.kind === 'raid';
   const near = (q: Pt): boolean => !culled || (Math.abs(q.x - p.x) < viewWidth / 2 + 120 && Math.abs(q.y - p.y) < viewHeight / 2 + 120);
+  const all: Pt[] = [];
   for (const [k, v] of Object.entries(o)) {
     if (k === 'def' || (only && k !== only)) continue;
-    if (isPt(v) && live(v) && near(v)) out.push(v);
-    else if (Array.isArray(v)) for (const q of v) if (isPt(q) && live(q) && near(q)) out.push(q);
+    if (isPt(v) && live(v)) all.push(v);
+    else if (Array.isArray(v)) for (const q of v) if (isPt(q) && live(q)) all.push(q);
   }
+  // 곁에 없으면 먼 것도 고른다: 그릴 때 화면 기준을 그림 가운데로 옮기므로 그려진다 (app previewState)
+  const nearOnes = all.filter(near);
+  out.push(...(nearOnes.length > 0 ? nearOnes : all));
   // 분대 발밑의 지점(탈출 지점·출발점)은 분대 그림과 같으므로 그 너머의 것을 고른다. 기지 방어전의 장치·호송 차량은 곁에 있는 것이 대상이다
   if (o.kind === 'defend' || o.kind === 'escort') return out;
   const away = out.filter((q) => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 > 140 ** 2);
@@ -145,6 +176,8 @@ export function focusPoint(state: RunState, focus: CardFocus): Pt | null {
       return state.squad.find((m) => m.state === 'downed') ?? null;
     case 'boss':
       return state.boss?.alive ? state.boss : null;
+    case 'elite':
+      return nearest(p, state.enemies.filter((e) => e.alive && e.elite && !e.rival)) ?? null;
     case 'dropship':
       return state.dropship ?? null;
     case 'objective':

@@ -46,6 +46,8 @@ import {
   type ShortcutId,
 } from './model';
 import { pixelImg } from './pixel';
+import { alienPicture, itemPicture } from '../art/artView';
+import type { MissionIntelView } from '../base/missionIntel';
 import { alarmActive, alertModal, ICONS_BY_NEWS } from './eventCard';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
 
@@ -59,6 +61,8 @@ export interface CommandCallbacks {
   onFocus(focus: { type: 'mission' | 'contact'; id: string } | null): void;
   /** 브리핑의 "출격 준비로" (결정 49). 없으면 작전실 바로가기로 대신한다 */
   onLaunchMission?(missionId: string): void;
+  /** 작전 브리핑의 현장 그림 칸 (작전실과 같은 그림). 없으면 그림 없이 글만 */
+  missionScene?(missionId: string, className?: string): HTMLElement | null;
   onFilter(filter: MissionFilter): void;
   onListTab(tab: ListTab): void;
   /** 소식을 누름: 갈 곳이 있으면 그 화면, 없으면 그 지역 */
@@ -433,6 +437,25 @@ function cardShell(kind: string, side: 'left' | 'right', term: string, cb: Comma
   return { card, body };
 }
 
+/** 예상되는 적 (작전실과 같은 정보): 아는 적은 그림, 모르는 적은 "?" — 이름·모습을 드러내지 않는다 */
+function briefThreats(intel: MissionIntelView): HTMLElement {
+  const box = el('div', 'brief-threats');
+  box.append(el('small', undefined, '예상되는 적'));
+  const row = el('div', 'brief-threat-row');
+  for (const t of intel.threats.slice(0, 7)) {
+    const tile = el('span', `brief-threat${t.look ? '' : ' unknown'}${t.boss ? ' boss' : ''}`, undefined, { title: t.name ?? (t.boss ? '미확인 대형 신호' : '미확인 신호') });
+    tile.dataset.threat = t.look ?? 'unknown';
+    const pic = t.look ? alienPicture(t.look, { size: 'icon' }) : null;
+    if (pic) tile.append(pic);
+    else tile.append(el('b', undefined, '?'));
+    row.append(tile);
+  }
+  const known = intel.threats.filter((t) => t.name).map((t) => t.name);
+  const unknown = intel.threats.length - known.length;
+  box.append(row, el('span', 'brief-threat-names', [...known.slice(0, 4), ...(known.length > 4 ? [`외 ${known.length - 4}종`] : []), ...(unknown > 0 ? [`미확인 ${unknown}종`] : [])].join(' · ') || '알려진 정보 없음'));
+  return box;
+}
+
 function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallbacks): HTMLElement {
   const r = regionById(vm, p.regionId);
   const a = r ? areaById(vm, r.area) : null;
@@ -443,6 +466,12 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   const titles = el('div');
   titles.append(el('small', 'brief-origin', `${ORIGIN_NAMES[p.origin]}${p.chapter !== undefined ? ` · ${p.chapter}장` : ''}`), el('h2', undefined, p.title));
   head.append(pinMark(cat, pinGlyph(p), p.origin, 'pin-mark brief-mark'), titles);
+  // 현장 그림 (작전실과 같은 그림): 제목 위에 띠로
+  const scene = cb.missionScene?.(p.id, 'brief-banner');
+  if (scene) {
+    card.classList.add('has-scene');
+    body.append(scene);
+  }
   body.append(head);
   const where = `${r?.name ?? p.regionId}${a ? ` · ${a.name} 권역` : ''}`;
   body.append(
@@ -459,7 +488,11 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   if (p.gains) {
     // 모자란 재료를 채우는 보상을 앞에, 받으면 막힌 것이 열리면 "해금", 스토리 관문이면 "스토리"를 붙인다 (결정 51)
     for (const g of p.gains) {
-      const chip = el('span', `chip reward${g.short ? ' need' : ''}`, `${g.name} +${g.amount}`);
+      const chip = el('span', `chip reward${g.short ? ' need' : ''}`);
+      const item = p.intel?.rewards.find((r) => r.name === g.name && !r.masked);
+      const pic = item ? itemPicture(item.key, { size: 'icon', className: 'reward-pic' }) : null;
+      if (pic) chip.append(pic);
+      chip.append(`${g.name} +${g.amount}`);
       const tag = g.story && g.short ? '스토리' : g.unlocks ? '해금' : g.short ? '부족' : '';
       if (tag) chip.append(el('b', 'gain-tag', tag));
       chips.append(chip);
@@ -472,6 +505,7 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   }
   rw.append(chips);
   body.append(rw);
+  if (p.intel) body.append(briefThreats(p.intel));
   // 공포가 오르거나 사라지는 작전만 위기 색 (스토리는 기다려도 사라지지 않는다)
   const ig = el('div', `brief-ignore${p.origin !== 'story' ? ' has-cost' : ''}`);
   ig.append(el('small', undefined, '방치하면'), el('span', undefined, ignoreText(vm, p)));

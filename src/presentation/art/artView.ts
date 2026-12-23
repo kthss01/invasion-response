@@ -8,7 +8,8 @@ import { findItem } from '../../content/items';
 import { CELL_H, CELL_W, Pen, U } from '../basebuild/pixel';
 import { PALETTE, drawFacilityInterior, liftShaft, roomShell } from '../basebuild/rooms';
 import { hasItemArt, renderItem } from './itemArt';
-import type { Plate } from './paint';
+import { Plate, bake } from './paint';
+import { alienLook, alienModel } from './alienModel';
 import { renderResearch, researchArt, researchArtAlt } from './researchArt';
 
 /** 그림 1px 이 차지하는 화면 픽셀 */
@@ -135,6 +136,21 @@ export function researchPicture(id: string, o: PictureOptions = {}): HTMLCanvasE
   const [w, h] = ART_SIZE[size];
   const masked = o.masked ?? false;
   return picture(`research|${id}|${w}x${h}${masked ? '|masked' : ''}`, w, h, `art-research art-${size} ${o.className ?? ''}`.trim(), o.label ? researchArtAlt(id, masked) : '', () => renderResearch(id, w, h, { masked }));
+}
+
+/**
+ * 외계체 그림 (작전실 예상 적): 작전에서 만나는 것과 같은 몸을 선 자세로. look 은 외형 ID ('chaser', 'chaser@infested', 'warden', 'brood_mother' 등).
+ * 모르는 외형이면 null. 아직 만나지 못한 적에는 부르지 않는다(모습을 드러내지 않는다)
+ */
+export function alienPicture(look: string, o: Pick<PictureOptions, 'size' | 'className'> = {}): HTMLCanvasElement | null {
+  if (!alienLook(look)) return null;
+  const size = o.size ?? 'thumb';
+  const [w, h] = ART_SIZE[size];
+  return picture(`alien|${look}|${w}x${h}`, w, h, `art-alien art-${size} ${o.className ?? ''}`.trim(), '', () => {
+    const out = new Plate(w, h);
+    out.blit(bake(alienModel(look, 'stand'), w, h, { pad: 2, body: true }), 0, 0);
+    return out;
+  });
 }
 
 export function hasFacilityArt(id: string): id is FacilityId {

@@ -20,7 +20,7 @@ import { Compass } from '../presentation/guide/compass';
 import { Minimap } from '../presentation/minimap/minimap';
 import { chooseUpgrade } from '../simulation/progression';
 import { setMoveInput, step } from '../simulation/simulation';
-import { createRunState, type RunState } from '../simulation/state';
+import { createRunState, type Enemy, type RunState } from '../simulation/state';
 import type { RunLaunch } from '../squad/contract';
 import { CampaignFlow } from './campaignFlow';
 import { Input } from './input';
@@ -141,6 +141,7 @@ export class App {
     this.flow = new CampaignFlow(uiRoot, {
       startCampaignRun: (launch, known, storyChapter) => this.startCampaignRun(launch, launch.mission.seed, known, storyChapter),
       runSights: () => [...this.runSights],
+      previewMissionRun: (launch, crowd, w, h, look, hide) => this.previewMissionRun(launch, crowd, w, h, look, hide),
       openSandbox: () => this.sandbox.open(),
       prologueOnStart: options.prologue ?? true,
       onScreen: (screen) => {
@@ -233,8 +234,27 @@ export class App {
     const state = createRunState(launch.mission.seed, BALANCE, launch);
     attachSandbox(state, { ...hook.options, invincible: true });
     hook.setup?.(state);
+    return this.previewState(state, crowd, w, h, look);
+  }
+
+  /**
+   * 캠페인 작전 장면 그림 (작전실·지구본 브리핑): 그 작전의 런을 따로 만들어 잠깐 진행해 그린다. 캠페인 상태는 건드리지 않는다.
+   * hide 로 아직 만나지 못한 적을 그림에서 뺀다. 진행 중인 런이 있으면 null
+   */
+  previewMissionRun(launch: RunLaunch, crowd: CrowdFamily | null, w: number, h: number, look: CardLook, hide?: (e: Enemy) => boolean): HTMLCanvasElement | null {
+    if (this.state) return null;
+    return this.previewState(createRunState(launch.mission.seed, BALANCE, launch), crowd, w, h, look, hide);
+  }
+
+  /** 미리보기 런을 진행하고 그린다 (상황 카드·작전 그림 공통) */
+  private previewState(state: RunState, crowd: CrowdFamily | null, w: number, h: number, look: CardLook, hide?: (e: Enemy) => boolean): HTMLCanvasElement {
     // 잠깐 진행한다. 처음부터 시작하면 분대를 내려 준 수송기가 떠날 때까지 (그림마다 같은 수송기가 가운데를 차지하지 않게)
     const hz = 1 / BALANCE.run.fixedDt;
+    if (look.startSec && look.startSec > state.time) {
+      // 늦게 나오는 대상(지휘체·포획 대상)을 담는 그림: 그 시각 바로 앞으로 건너뛴다 (그림 전용 런)
+      state.tick = Math.round(look.startSec * hz);
+      state.time = state.tick / hz;
+    }
     const settle = Math.round(look.settle * hz);
     for (let i = 0; i < 600 && state.phase === 'playing' && (i < settle || state.time < PREVIEW_INTRO_SEC); i++) step(state);
     // 대상(응답회·표적 등)이 늦게 오는 카드는 화면 안에 들 때까지 조금 더 (최대 look.wait 초, 30틱마다 본다)
@@ -244,7 +264,11 @@ export class App {
     this.renderer.setCrowdFamily(crowd);
     this.renderer.setSquad(squadDrawStates(state));
     this.renderer.setLoot(lootDrawStates(state));
-    this.renderer.setPreview(frameOn(state.player, focusPoint(state, look.focus), look, BALANCE.world.viewWidth, BALANCE.world.viewHeight));
+    const frame = frameOn(state.player, focusPoint(state, look.focus), look, BALANCE.world.viewWidth, BALANCE.world.viewHeight);
+    // 분대 화면 안의 것만 그리는 목표 그림(호송·확산 저지·돌입)이 그림 가운데의 것을 그리도록, 버리는 미리보기 런의 기준점을 옮긴다
+    state.player.x = frame.x;
+    state.player.y = frame.y;
+    this.renderer.setPreview({ ...frame, hide });
     try {
       this.renderer.render(state, state.time);
     } finally {

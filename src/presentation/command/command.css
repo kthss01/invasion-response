@@ -2206,3 +2206,78 @@
     flex-wrap: wrap;
   }
 }
+
+/* 작전 브리핑의 현장 그림과 예상되는 적 (작전실과 같은 그림) */
+.focus-card.brief.has-scene {
+  width: min(360px, 46%);
+}
+
+.brief-banner {
+  flex: 0 0 auto;
+  height: 124px;
+  margin: -2px -2px 0;
+  border-radius: 4px;
+}
+
+.brief-banner + .brief-head {
+  position: relative;
+  margin-top: -28px;
+  padding: 0 6px;
+  text-shadow: 0 1px 4px #000;
+}
+
+.brief-threats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-small);
+}
+
+.brief-threats small {
+  font-family: var(--mono);
+  color: var(--ink-3);
+}
+
+.brief-threat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.brief-threat {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: #0f1820;
+  border: 1px solid var(--edge-1);
+  border-radius: 4px;
+}
+
+.brief-threat.boss {
+  border-color: var(--c-risk);
+}
+
+.brief-threat.unknown {
+  border-style: dashed;
+  color: var(--c-tech);
+  font-size: 20px;
+}
+
+.brief-threat-names {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.brief-rewards .chip.reward:has(.reward-pic) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chip.reward .reward-pic {
+  flex: 0 0 auto;
+  width: 20px !important;
+  height: 20px;
+  margin: -3px 0;
+}

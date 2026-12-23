@@ -3,7 +3,7 @@
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, MATERIAL_NAMES, RANK_NAMES } from '../../content/content';
 import type { CellStatus } from '../basebuild/model';
-import type { ClassId, FireMode, RankIndex, SoldierRecord, TargetPriority, WeaponTier } from '../../squad/contract';
+import type { ClassId, FireMode, MissionOffer, RankIndex, SoldierRecord, TargetPriority, WeaponTier } from '../../squad/contract';
 import { FIRE_MODES, TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
 import { fireModeIcon, targetIcon } from './tacticIcons';
 import { costEntries, isOfficer, soldierFireMode, soldierFireModes, soldierTarget, type BaseTab, type BaseViewModel, type Cost, type EngTab, type EquipChange } from './model';
@@ -68,6 +68,8 @@ export interface BaseCallbacks {
 export interface BaseRenderOptions {
   /** 대원 초상(절차 생성 흉상, sprites.ts soldierPortrait)을 만드는 함수. who 로 대원마다 얼굴·계급장·부상 표시. 없으면 병과 표식만 표시 */
   portrait?: (classId: ClassId, tier: WeaponTier, who?: PortraitSubject) => HTMLElement | null;
+  /** 작전 장면 그림 칸 (작전실 카드·큰 그림). 없으면 그림 없이 글만 */
+  missionScene?: (m: MissionOffer, className?: string) => HTMLElement;
 }
 
 /** 명단 대원 → 초상 대상 (얼굴 시드·계급장·부상 붕대) */

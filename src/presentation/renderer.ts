@@ -114,6 +114,8 @@ export interface RenderPreview {
   y: number;
   /** 평소 화면보다 몇 배 가까이 */
   zoom: number;
+  /** 그림에서 뺄 적 (캠페인 작전 그림: 아직 만나지 못한 적은 모습을 드러내지 않는다) */
+  hide?: (e: Enemy) => boolean;
 }
 
 export class Renderer {
@@ -554,7 +556,8 @@ export class Renderer {
     const p = state.player;
     const family = this.crowdOverride ?? crowdFamilyForChapter(state.chapter.number);
     this.sights.begin(state);
-    const visible = (e: Enemy): boolean => this.inView(state, e.x, e.y, e.radius * 1.8 + (e.rival ? 28 : 16));
+    const hide = this.preview?.hide;
+    const visible = (e: Enemy): boolean => this.inView(state, e.x, e.y, e.radius * 1.8 + (e.rival ? 28 : 16)) && !hide?.(e);
     const drawn = (e: Enemy): void => {
       if (e.rival || e.role === 'rival_beacon') return; // 첫 조우 안내는 외계인만 센다
       const look = lookOf(e);
@@ -576,7 +579,7 @@ export class Renderer {
     if (!this.preview) this.sights.draw(ctx, time); // 첫 조우 흰 고리는 카드 그림에 넣지 않는다
     // 보스 HP 링
     const boss = state.boss;
-    if (boss && boss.alive) {
+    if (boss && boss.alive && !this.preview) {
       ctx.strokeStyle = 'rgba(255,255,255,0.8)';
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -729,12 +732,14 @@ export class Renderer {
   private drawPlayer(state: RunState, time: number): void {
     const ctx = this.ctx;
     const p = state.player;
-    // 수거 범위 표시
-    ctx.strokeStyle = 'rgba(63, 240, 210, 0.12)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, state.balance.player.magnetRadius || state.balance.player.pickupRadius, 0, Math.PI * 2);
-    ctx.stroke();
+    // 수거 범위 표시 (카드 그림에는 넣지 않는다)
+    if (!this.preview) {
+      ctx.strokeStyle = 'rgba(63, 240, 210, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, state.balance.player.magnetRadius || state.balance.player.pickupRadius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // 발밑 식별 표시 (적 무리 속에서도 요원 위치가 보이도록)
     ctx.fillStyle = 'rgba(79, 157, 255, 0.08)';
     ctx.strokeStyle = 'rgba(79, 157, 255, 0.55)';

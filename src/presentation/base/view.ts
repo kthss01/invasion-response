@@ -7,16 +7,17 @@ import { createHubGrid, type GroundRoomId, type HubRoom } from '../basebuild/hub
 import { CANVAS_W, HUB_H, HUB_TOP, SURFACE_TOP, cellRect } from '../basebuild/draw';
 import { hubKindName, hubSummary, hubVisibleFloors, type HubGo } from './hubSummary';
 import { toBaseLayoutView } from '../basebuild/model';
-import { SQUAD_SIZE, type MissionOffer } from '../../squad/contract';
+import { SQUAD_SIZE } from '../../squad/contract';
 import { findGun } from '../../content/guns';
 import { checkLaunch, launchSupport, BASE_GRID, isDeployable, layoutCell, squadLeaderId, type BaseTab, type BaseUiState, type BaseViewModel, type FacilityCellView, type LoadoutOption, gunStatsText, gunStatChips, weaponStatText, type GunOptionView } from './model';
 import { loadoutOf, optionLabel } from '../loadout/model';
 import { renderBarracks } from './barracksView';
+import { renderOps } from './opsView';
 import { renderEngineering } from './engineeringView';
 import { renderLab } from './labView';
 import { researchPicture } from '../art/artView';
 import { renderTraining } from './trainingView';
-import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, costView, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
+import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
 // 다른 화면(디브리핑·패배·엔딩)이 view 에서 가져가던 이름은 그대로 둔다
 export { button, classBadge, el, rankBadge } from './viewParts';
@@ -113,7 +114,7 @@ function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: 
     case 'hub':
       return renderHub(vm, ui, cb);
     case 'ops':
-      return renderOps(vm, ui, cb);
+      return renderOps(vm, ui, cb, opts);
     case 'barracks':
       return renderBarracks(vm, ui, cb, opts);
     case 'engineering':
@@ -366,39 +367,7 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
   return sec;
 }
 
-// ---------- 작전실 ----------
-
-function missionCard(m: MissionOffer, selected: boolean, cb: BaseCallbacks): HTMLElement {
-  const card = button('', () => cb.onSelectMission(m.id), `mission-card${selected ? ' selected' : ''}${m.story ? ' story' : ''}`);
-  card.dataset.mission = m.id;
-  const head = el('div', 'mission-head');
-  head.append(
-    el('span', `chip ${m.story ? 'goal' : ''}`.trim(), m.story ? '스토리' : '일반'),
-    el('span', 'chip', MISSION_KIND_NAMES[m.kind]),
-    difficultyPips(m.difficulty),
-  );
-  card.append(head, el('span', 'mission-title', m.title), el('span', 'mission-region', m.region));
-  card.append(el('span', 'mission-goal', MISSION_KIND_GOALS[m.kind]));
-  const foot = el('div', 'mission-foot');
-  foot.append(el('span', 'term-label', '보상'), costView(m.rewards));
-  card.append(foot);
-  if (!m.story && m.kind === 'rescue') card.append(el('span', 'mission-note tone-ally', '태운 사람 가운데 새 대원을 뽑는다'));
-  if (!m.story && m.threatOnIgnore > 0) card.append(el('span', 'mission-warn tone-danger', `고르지 않으면 위협도 +${m.threatOnIgnore}`));
-  return card;
-}
-
-function renderOps(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
-  const sec = el('section', 'base-section ops');
-  sec.append(sectionHead('작전실', '일반 작전은 하나만 고를 수 있다. 나머지 지역은 위협도가 오른다.'));
-  const list = el('div', 'mission-list');
-  for (const m of vm.missions) list.append(missionCard(m, m.id === ui.missionId, cb));
-  if (vm.missions.length === 0) list.append(el('p', 'subtitle', '현재 투입 가능한 작전이 없습니다.'));
-  sec.append(list);
-  const go = el('div', 'buttons');
-  go.append(button('출격 준비로', () => cb.onTab('launch'), 'primary', ui.missionId === null));
-  sec.append(go);
-  return sec;
-}
+// ---------- 작전실: opsView.ts ----------
 
 // ---------- 출격 준비 ----------
 

@@ -366,14 +366,44 @@ check('격납고 창 닫기 → 지휘소 유지', (await page.locator('.hangar-
 await page.locator('.sc-btn[data-shortcut="ops"]').click();
 await waitMode('base');
 
-// ---------- 두 번째 출격 → 일시정지 타이틀로 (철수 처리) ----------
+// ---------- 작전실 그림 중심: 장면 그림·브리핑·예상 적·키보드 ----------
 await page.keyboard.press('Digit2');
 await page.waitForTimeout(100);
+const scenesReady = await page
+  .waitForFunction(() => { const ps = [...document.querySelectorAll('.ops .scene-pic')]; return ps.length > 0 && ps.every((p) => p.dataset.ready === '1'); }, null, { timeout: 15000 })
+  .then(() => true, () => false);
+const sceneSrc = await page.evaluate(() => [...document.querySelectorAll('.ops .mission-card .scene-pic img')].map((i) => i.src));
+check('작전실: 작전마다 현장 그림, 서로 다르다', scenesReady && sceneSrc.length >= 2 && new Set(sceneSrc).size === sceneSrc.length, `${sceneSrc.length}장`);
+const opsBrief = await page.evaluate(() => {
+  const b = document.querySelector('.ops-brief');
+  const tiles = [...b.querySelectorAll('.ops-threat')];
+  return {
+    id: b.dataset.brief,
+    hero: b.querySelector('.ops-hero .scene-pic')?.dataset.ready === '1',
+    threats: tiles.length,
+    // 모르는 적: 그림 없이 "?" 와 미확인 문구만
+    unknownClean: tiles.filter((t) => t.classList.contains('unknown')).every((t) => !t.querySelector('canvas') && /미확인/.test(t.textContent)),
+    rewards: b.querySelectorAll('.ops-reward').length,
+    ignore: b.querySelector('.ops-ignore')?.textContent ?? '',
+  };
+});
+check('작전실 브리핑: 큰 그림·예상 적·보상 그림·고르지 않으면', opsBrief.hero && opsBrief.threats > 0 && opsBrief.unknownClean && opsBrief.rewards > 0 && opsBrief.ignore.length > 6, JSON.stringify(opsBrief));
+await page.locator('.mission-card').first().focus();
+await page.keyboard.press('ArrowDown');
+const kb = await page.evaluate(() => ({ focus: document.activeElement?.dataset.mission, brief: document.querySelector('.ops-brief')?.dataset.brief, second: document.querySelectorAll('.mission-card')[1]?.dataset.mission }));
+check('작전실: 아래 방향키 → 다음 작전, 브리핑이 그 작전', kb.focus === kb.second && kb.brief === kb.second, JSON.stringify(kb));
+await page.keyboard.press('Enter');
+check('작전실: Enter → 그 작전을 고름', (await page.locator(`.mission-card.selected[data-mission="${kb.second}"]`).count()) === 1 && (await flow()).active === false);
+await page.locator(`.mission-card.selected[data-mission="${kb.second}"]`).click(); // 풀기
+await shot('ops-pictures');
+
+// ---------- 두 번째 출격 → 일시정지 타이틀로 (철수 처리) ----------
 await page.locator('.mission-card').first().click();
 await page.getByRole('button', { name: '출격 준비로' }).last().click();
 await page.waitForTimeout(100);
 await page.locator('.launch-go').click();
 await waitMode('run');
+check('출격한 런 화면은 그림용 카메라를 쓰지 않는다', await page.evaluate(() => window.__sl.app.renderer.preview === null));
 const dayBefore = (await flow()).day;
 await page.keyboard.press('Escape');
 await page.waitForTimeout(150);
