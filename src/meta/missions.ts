@@ -17,7 +17,7 @@ import type { Rng } from '../core/rng';
 import { addCandidates, isSupportSoldier, supportCount, supportSquad } from './rescue';
 import { createAbductionGroup, ensureRescueMission, ignoreAbductionGroup, missionResultPanic, missionRewards, syncThreat } from './strategy';
 import type { StrategyEvent } from './strategy';
-import type { CampaignState, MemorialEntry, MetaResult, MissionDebrief } from './types';
+import type { CampaignState, LeftBehind, MemorialEntry, MetaResult, MissionDebrief } from './types';
 
 
 /** 부상 기간(작전 수) [잠정] = 1 + 쓰러진 횟수 + 받은 피해 / damagePerMission, 범위 [min, max] */
@@ -184,6 +184,9 @@ export function chooseMission(
   syncThreat(c);
   const threatDelta = c.threat - threatBefore;
   c.activeMission = { offer: structuredClone(offer), squadIds: squadIds.slice() };
+  // 고르지 않아 미대응이 된 곳: 돌아왔을 때 무슨 일이 벌어졌는지 보여 준다 (결정 74)
+  const leftBehind = leftBehindOf(strategyEvents);
+  if (leftBehind.length > 0) c.activeMission.leftBehind = leftBehind;
   const launch: RunLaunch = {
     mission: structuredClone(offer),
     squad: [...squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)), ...supportSquad(support)],
@@ -210,6 +213,11 @@ export function abandonActiveMission(campaign: CampaignState): MetaResult<{ debr
     materialsGained: {},
     timeSec: 0,
   });
+}
+
+/** 출격하며 포기한 곳 (missionIgnored 사건에서) */
+function leftBehindOf(events: readonly StrategyEvent[]): LeftBehind[] {
+  return events.flatMap((e) => (e.kind === 'missionIgnored' ? [{ missionId: e.missionId, origin: e.origin, regionId: e.regionId, panic: { ...e.panic } }] : []));
 }
 
 // ─── 결과 반영 ───────────────────────────────────────────
@@ -276,6 +284,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     foundryCompleted: [],
     newContacts: [],
     strategyEvents: [],
+    leftBehind: structuredClone(active.leftBehind ?? []),
     threatDelta: 0,
     storyAdvanced: false,
     campaignComplete: false,

@@ -23,7 +23,7 @@ import { parseBaseLayout } from './facilities';
 import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import { RESCUE_MISSION, findAptitude } from '../content/rescue';
-import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, RescueCandidate, RescueState, UfoContactState } from './types';
+import type { CampaignState, InterceptorLoss, LeftBehind, MemorialEntry, MissionLogEntry, RescueCandidate, RescueState, UfoContactState } from './types';
 
 export const SCHEMA_VERSION = 15;
 const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
@@ -436,6 +436,21 @@ function validateOffer(v: unknown, path: string): MissionOffer {
   return offer;
 }
 
+const LEFT_ORIGINS = ['abduction', 'terror', 'council', 'landed'] as const;
+
+/** 포기한 곳의 기록 (표시용): 모양이 틀린 항목은 버린다 */
+function parseLeftBehind(v: unknown): LeftBehind[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((x): LeftBehind[] => {
+    if (!isObj(x) || typeof x.missionId !== 'string' || typeof x.regionId !== 'string' || !findStrategyRegion(x.regionId) || !isObj(x.panic)) return [];
+    const origin = LEFT_ORIGINS.find((o) => o === x.origin);
+    if (!origin) return [];
+    const panic: Record<string, number> = {};
+    for (const [k, n] of Object.entries(x.panic)) if (findStrategyRegion(k) && isInt(n)) panic[k] = n;
+    return [{ missionId: x.missionId, origin, regionId: x.regionId, panic }];
+  });
+}
+
 const CREDITS: readonly CreditCategory[] = ['laser', 'pulse', 'armor', 'aero', 'bio', 'all'];
 
 function validateStaffing(v: unknown): CampaignState['staffing'] {
@@ -839,6 +854,9 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     // 구조 요청은 협약 지원 대원만으로도 나갈 수 있다 (결정 50 막힘 방지)
     if ((squadIds.length === 0 && offer.origin !== 'rescue') || !squadIds.every((id) => seen.has(id))) fail('activeMission.squadIds');
     c.activeMission = { offer, squadIds };
+    // 포기한 곳의 기록은 표시용이라 모양이 맞는 것만 남긴다 (없는 옛 저장도 그대로 읽는다)
+    const left = parseLeftBehind(a.leftBehind);
+    if (left.length > 0) c.activeMission.leftBehind = left;
   }
 
   for (const id of strArr(o.training, 'training')) {

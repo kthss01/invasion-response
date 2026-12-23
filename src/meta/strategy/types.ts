@@ -75,6 +75,8 @@ export interface MonthlyReport {
   rows: MonthlyReportRow[];
   leftRegions: string[];
   warnings: string[];
+  /** 그달 공포 사건 횟수 (PanicEvent.kind → 횟수, 결정 74). 옛 보고에는 없다 */
+  events?: Record<string, number>;
 }
 
 /** 캠페인 전략층 상태 (CampaignState.strategy, 저장 형식 7) */
@@ -89,6 +91,8 @@ export interface StrategyState {
   nextOrderId: number;
   /** 이번 달 부정 사건 수 (평가 등급) */
   negatives: number;
+  /** 이번 달 공포 사건 횟수 (종류 → 횟수). 월말 평가의 근거로 보여 준다 (결정 74) */
+  monthEvents: Record<string, number>;
   /** 이번 달 탐지하지 못한 비행체 활동 (지역 → 횟수), 월말 공포 +1 */
   undetected: Record<string, number>;
   /** 연속으로 요격하지 않은 탐지 접촉 수 (위성 사냥선 조건) */
@@ -119,7 +123,12 @@ export interface StrategyState {
 export type StrategyEvent =
   | { kind: 'abduction'; groupId: string; missionIds: string[] }
   | { kind: 'terror'; missionId: string; regionId: string }
-  | { kind: 'missionIgnored'; missionId: string; origin: 'abduction' | 'terror' | 'council' | 'landed'; regionId: string }
+  /** panic = 실제로 바뀐 공포 (지역 → 변화). 화면의 "고르지 않은 곳에서 벌어진 일" 재료 (결정 74) */
+  | { kind: 'missionIgnored'; missionId: string; origin: 'abduction' | 'terror' | 'council' | 'landed'; regionId: string; panic?: Record<string, number> }
+  /** 다녀온 지상 작전이 그 지역에 남긴 결과 (결정 74) */
+  | { kind: 'missionAftermath'; missionId: string; origin: 'abduction' | 'terror' | 'council' | 'landed'; regionId: string; outcome: 'success' | 'failed' | 'aborted'; panic: Record<string, number> }
+  /** 요격하지 않은 비행체가 할 일을 마치고 사라졌다 (결정 74) */
+  | { kind: 'contactLost'; contactId: string; regionId: string; panic: Record<string, number> }
   | { kind: 'council'; missionId: string; regionId: string }
   | { kind: 'landed'; missionId: string; regionId: string; contactId: string }
   | { kind: 'councilRequest'; request: CouncilRequest }
@@ -129,7 +138,7 @@ export type StrategyEvent =
   | { kind: 'requestExpired'; requestId: string; regionId: string }
   | { kind: 'requestFulfilled'; requestId: string; regionId: string }
   /** 작전·요청 보상으로 받은 인력 */
-  | { kind: 'staffGained'; source: 'council' | 'request'; scientists: number; engineers: number }
+  | { kind: 'staffGained'; source: 'council' | 'request' | 'mission' | 'incident'; scientists: number; engineers: number }
   | { kind: 'satelliteBuilt'; quantity: number }
   | { kind: 'satelliteOnline'; regionId: string }
   | { kind: 'satelliteLost'; regionId: string }

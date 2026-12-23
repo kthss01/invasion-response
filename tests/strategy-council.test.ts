@@ -60,7 +60,7 @@ describe('착륙지 강습 (04 4.11)', () => {
     c.missions = [m]; // 첫 납치 묶음의 시한(같은 날)과 섞이지 않게
     c.day = m.expiresAtHour! / 24;
     const events = advanceStrategyDay(c);
-    expect(events).toContainEqual({ kind: 'missionIgnored', missionId: m.id, origin: 'landed', regionId: 'eu-west' });
+    expect(events).toContainEqual({ kind: 'missionIgnored', missionId: m.id, origin: 'landed', regionId: 'eu-west', panic: { 'eu-west': PANIC.ufoMissed } });
     expect(region(c, 'eu-west')).toMatchObject({ panic: PANIC.start + PANIC.ufoMissed, neglected: true });
     missionResultPanic(c, m, 'success', null, []);
     expect(region(c, 'eu-west')).toMatchObject({ panic: PANIC.start + PANIC.ufoMissed + PANIC.ufoShotDown, neglected: false });

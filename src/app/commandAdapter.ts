@@ -11,6 +11,8 @@ import { STORY_MISSIONS, findRegionByName } from '../content/missions';
 import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
+import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
+import { contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
 import {
   activeContacts,
   campaignFunds,
@@ -32,6 +34,7 @@ import {
   totalEngineers,
   type AirDebrief,
   type CampaignState,
+  type MissionDebrief,
   type UfoContactState,
 } from '../meta';
 import type { BaseEvent } from '../meta/facilities/types';
@@ -55,6 +58,16 @@ import {
   type ShortcutView,
 } from '../presentation/command/model';
 import type { BaseTab } from '../presentation/base/model';
+import type { MissionOffer } from '../squad/contract';
+
+/** 작전 카드의 버튼: 작전실에서 견주기(기본) · 바로 출격 준비 · 나중에 (결정 74) */
+function missionActions(missionId: string | undefined): AlertView['actions'] {
+  return [
+    { id: 'openMission', label: '작전실로' },
+    ...(missionId ? [{ id: 'launchMission' as const, label: '출격 준비', targetId: missionId }] : []),
+    { id: 'dismiss', label: '나중에' },
+  ];
+}
 
 /** 본부 지역 기본값 [잠정]. 캠페인의 실제 본부는 c.strategy.hqRegion */
 export const HQ_REGION: RegionId = 'asia-east';
@@ -218,7 +231,8 @@ export function contactAlert(clock: CommandClock, c: CampaignState, k: UfoContac
   const region = regionName(contactRegion(k));
   const hunter = k.purpose === 'huntSatellite';
   const landing = k.purpose === 'land';
-  return {
+  const miss = contactMissText(c, contactRegion(k));
+  return withVoice({
     id: `alert-${clock.nextAlertId++}`,
     type: 'ufoDetected',
     title: hunter ? '위성 사냥선 탐지' : landing ? '외계 비행체 탐지 — 하강 중' : '외계 비행체 탐지',
@@ -231,9 +245,9 @@ export function contactAlert(clock: CommandClock, c: CampaignState, k: UfoContac
     targetId: k.id,
     actions: [
       { id: 'openIntercept', label: ready ? '요격기 선택' : '출격 가능한 요격기 없음' },
-      { id: 'dismiss', label: '추적만 한다' },
+      { id: 'dismiss', label: '추적만 한다', hint: hunter ? '위성을 잃을 수 있다' : landing ? '착륙하면 지상군을 보내야 한다' : miss, tone: 'bad' },
     ],
-  };
+  });
 }
 
 /** 요격기 정비·재무장 완료 카드 */
@@ -258,11 +272,19 @@ export function craftArrivedAlert(clock: CommandClock, name: string, pilot: stri
   };
 }
 
-/** 접촉이 사라진(시한 초과·격추) 비행체 탐지 카드를 지운다. 출격·기지에 있는 동안 날이 지나면 생긴다 */
+/** 이미 끝난 일의 카드를 지운다: 사라진 비행체, 시한이 지났거나 다녀온 작전. 출격·기지에 있는 동안 시간이 지나면 생긴다 */
 export function pruneAlerts(c: CampaignState, clock: CommandClock): void {
   const live = new Set(activeContacts(c).map((k) => k.id));
-  clock.alerts = clock.alerts.filter((a) => a.type !== 'ufoDetected' || (a.targetId !== undefined && live.has(a.targetId)));
+  const missions = new Set(c.missions.flatMap((m) => (m.groupId ? [m.id, m.groupId] : [m.id])));
+  clock.alerts = clock.alerts.filter((a) => {
+    if (a.type === 'ufoDetected') return a.targetId !== undefined && live.has(a.targetId);
+    if (MISSION_CARDS.has(a.type)) return a.targetId === undefined || missions.has(a.targetId);
+    return true;
+  });
 }
+
+/** 작전(또는 납치 묶음) 하나가 걸린 카드 종류. 그 작전이 사라지면 카드도 지운다 */
+const MISSION_CARDS: ReadonlySet<AlertView['type']> = new Set(['abduction', 'terror', 'councilMission', 'ufoLanded', 'resourceMission', 'rescueMission', 'storyMission', 'crashSite']);
 
 /** 기체별 귀환 문구 (순수 함수, 테스트용): 편대면 처치와 모선 피해 몫도 붙인다 (결정 56) */
 export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
@@ -284,10 +306,9 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
       type: 'crashSite',
       title: '비행체 격추 — 추락지 확인',
       body: [d.crashMission.title, '회수 작전을 작전실에서 고를 수 있다.', ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
-      actions: [
-        { id: 'openMission', label: '작전실로' },
-        { id: 'dismiss', label: '확인' },
-      ],
+      targetId: d.crashMission.id,
+      ...(d.crashMission.regionId ? { regionId: d.crashMission.regionId } : {}),
+      actions: missionActions(d.crashMission.id),
     };
   }
   const text: Record<AirDebrief['outcome'], string> = {
@@ -356,7 +377,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     regions,
     contacts: activeContacts(c).map((k) => contactView(c, k, hour)),
     missions,
-    alerts: clock.alerts.map((a) => ({ ...a, body: a.body.slice(), actions: a.actions.slice() })),
+    alerts: clock.alerts.map((a) => alertView(c, a)),
     scheduled: scheduled(c, c.hour),
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     baseName: '전진 작전 기지',
@@ -365,6 +386,18 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     shortcuts: shortcuts(c),
     report: s.lastReport ? reportView(s.lastReport) : null,
   };
+}
+
+/** 카드 원본 → 화면: 지금 상태에 따라 달라지는 것(다음 연구 고르기)을 채운다 */
+function alertView(c: CampaignState, a: AlertView): AlertView {
+  const out: AlertView = { ...a, body: a.body.slice(), actions: a.actions.slice() };
+  if (a.type === 'researchDone') {
+    const picks = researchPicks(c);
+    if (picks.length > 0) out.picks = picks;
+    const status = researchStatusText(c);
+    if (status) out.status = status;
+  }
+  return out;
 }
 
 /** 메타 월간 보고 → 화면 보고서. 권역 보너스·A 등급 배수 몫은 기본 지원금에 합쳐 보여 준다 */
@@ -378,6 +411,7 @@ export function reportView(r: MonthlyReport): MonthlyReportView {
     engineersGained: r.engineersGained,
     rows: r.rows.map((x) => ({ ...x, panicBefore: clampPanic(x.panicBefore), panicAfter: clampPanic(x.panicAfter) })),
     warnings: r.warnings.slice(),
+    ...reportStory(r),
   };
 }
 
@@ -391,8 +425,8 @@ const PANIC_TEXT = (d: Record<string, number>): string =>
 export function strategyAlerts(clock: CommandClock, c: CampaignState, events: readonly StrategyEvent[]): AlertView[] {
   const out: AlertView[] = [];
   const id = (): string => `alert-${clock.nextAlertId++}`;
-  const lost: Extract<StrategyEvent, { kind: 'missionIgnored' }>[] = [];
-  for (const e of events) {
+  const lost: Extract<StrategyEvent, { kind: 'missionIgnored' | 'contactLost' }>[] = [];
+  for (const e of reportFirst(events)) {
     switch (e.kind) {
       case 'abduction': {
         const group = c.missions.filter((m) => m.groupId === e.groupId);
@@ -402,6 +436,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
           title: '납치 사건 — 세 곳 동시 발생',
           body: [group.map((m) => regionName(m.regionId)).join(' · '), '한 곳에만 출격할 수 있다. 나머지 지역은 공포 +2, 같은 권역 +1.'],
           regionId: group[0]?.regionId,
+          regionIds: group.flatMap((m) => (m.regionId ? [m.regionId] : [])),
           targetId: e.groupId,
           actions: [
             { id: 'openAbduction', label: '작전실로' },
@@ -419,10 +454,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
           body: [m?.title ?? '도심 테러', '대응하지 않거나 실패하면 이 지역은 협약에서 즉시 이탈한다.'],
           regionId: e.regionId,
           targetId: e.missionId,
-          actions: [
-            { id: 'openMission', label: '작전실로' },
-            { id: 'dismiss', label: '나중에' },
-          ],
+          actions: missionActions(e.missionId),
         });
         break;
       }
@@ -435,10 +467,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
           body: [m ? `${m.title} · ${[...materialText(m.rewards), ...(m.staffReward ? [`${m.staffReward.kind === 'scientists' ? '과학자' : '기술자'} +${m.staffReward.count}`] : [])].join(', ')}` : '협약이 특수 임무를 요청했다', '성공하면 이 지역 공포 −2. 대응하지 않으면 +2.'],
           regionId: e.regionId,
           targetId: e.missionId,
-          actions: [
-            { id: 'openMission', label: '작전실로' },
-            { id: 'dismiss', label: '나중에' },
-          ],
+          actions: missionActions(e.missionId),
         });
         break;
       }
@@ -451,10 +480,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
           body: [m?.title ?? '착륙지 강습', '승무원이 모두 살아 있다. 진압하면 비행체 부품을 온전히 회수한다. 대응하지 않으면 공포 +2.'],
           regionId: e.regionId,
           targetId: e.missionId,
-          actions: [
-            { id: 'openMission', label: '작전실로' },
-            { id: 'dismiss', label: '나중에' },
-          ],
+          actions: missionActions(e.missionId),
         });
         break;
       }
@@ -467,10 +493,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
           body: [m?.region ?? '생존자 구조', e.urgent ? '출격할 대원이 모자란다. 협약 지원 대원이 함께 간다.' : '수송기에 태운 사람 가운데 새 대원을 뽑을 수 있다. 놓쳐도 공포는 오르지 않는다.'],
           regionId: e.regionId,
           targetId: e.missionId,
-          actions: [
-            { id: 'openMission', label: '작전실로' },
-            { id: 'dismiss', label: '나중에' },
-          ],
+          actions: missionActions(e.missionId),
         });
         break;
       }
@@ -495,6 +518,10 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
       case 'staffGained':
         // 요청 만료·납품과 인력 보상은 카드 없이 지나간다 (정비소·디브리핑이 보여 준다)
         break;
+      case 'missionAftermath':
+        // 귀환 보고 카드가 보여 준다 (returnAlerts)
+        break;
+      case 'contactLost':
       case 'missionIgnored':
         // 한 번에 놓친 작전은 카드 하나로 묶는다 (아래 lost)
         lost.push(e);
@@ -513,10 +540,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
           ],
           regionId: e.regionId,
           targetId: e.missionId,
-          actions: [
-            { id: 'openMission', label: '작전실로' },
-            { id: 'dismiss', label: '나중에' },
-          ],
+          actions: missionActions(e.missionId),
         });
         break;
       }
@@ -584,16 +608,19 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
   }
   if (lost.length > 0) {
     const what: Record<string, string> = { abduction: '납치', terror: '테러', council: '협약 특수 임무', landed: '착륙지' };
+    const onlyContacts = lost.every((e) => e.kind === 'contactLost');
     out.push({
       id: id(),
       type: 'missionLost',
-      title: lost.length === 1 ? `작전 기회 상실 — ${regionName(lost[0].regionId)}` : `작전 기회 상실 ${lost.length}건`,
-      body: [lost.map((e) => `${what[e.origin] ?? '작전'} · ${regionName(e.regionId)}`).join(', '), '시한 안에 대응하지 못해 그 지역 공포가 올랐다.'],
+      title: onlyContacts ? `놓친 비행체 — ${lost.map((e) => regionName(e.regionId)).join(', ')}` : lost.length === 1 ? `작전 기회 상실 — ${regionName(lost[0].regionId)}` : `작전 기회 상실 ${lost.length}건`,
+      body: [lost.map((e) => `${e.kind === 'contactLost' ? '비행체' : (what[e.origin] ?? '작전')} · ${regionName(e.regionId)}`).join(', '), '대응하지 못한 곳에서 이런 일이 있었다.'],
+      news: eventNews(c, events).lost,
       regionId: lost[0].regionId,
+      regionIds: lost.map((e) => e.regionId),
       actions: [{ id: 'dismiss', label: '확인' }],
     });
   }
-  return out;
+  return out.map((a) => withVoice(a));
 }
 
 /** 공포 변화 텍스트. 예: "북미 동부 −2" */
@@ -609,11 +636,13 @@ export function dayAlerts(
   const out: AlertView[] = [];
   const id = (): string => `alert-${clock.nextAlertId++}`;
   for (const rid of r.completed) {
+    const def = findResearch(rid);
     out.push({
       id: id(),
       type: 'researchDone',
       title: '연구 완료',
-      body: [findResearch(rid)?.name ?? rid, '연구실에서 다음 과제를 고르세요.'],
+      body: [def?.name ?? rid, ...(def?.report ?? [])],
+      voice: voiceFor(def?.kind === 'autopsy' ? 'autopsyDone' : def?.kind === 'interrogation' ? 'interrogationDone' : 'researchDone', rid),
       targetId: rid,
       actions: [
         { id: 'openResearch', label: '연구실로' },
@@ -626,7 +655,8 @@ export function dayAlerts(
       id: id(),
       type: 'manufactureDone',
       title: '개량 완료',
-      body: [findFoundryProject(fid)?.name ?? fid, '효과가 다음 작전부터 적용된다.'],
+      body: [findFoundryProject(fid)?.name ?? fid, findFoundryProject(fid)?.description ?? '', '효과가 다음 작전부터 적용된다.'].filter((t) => t !== ''),
+      voice: voiceFor('foundryDone', fid),
       actions: [
         { id: 'openEngineering', label: '정비소로' },
         { id: 'dismiss', label: '확인' },
@@ -676,19 +706,102 @@ export function newStoryAlerts(clock: CommandClock, before: CampaignState, after
     .map((m) => {
       const chapter = storyChapter(m);
       const regionId = missionPinRegion(after, m);
-      return {
+      return withVoice({
         id: `alert-${clock.nextAlertId++}`,
         type: 'storyMission' as const,
         title: `스토리 작전${chapter !== undefined ? ` ${chapter}장` : ''} — ${m.title}`,
         body: [`${regionName(regionId)} · ${m.region}`, '시한은 없다. 준비가 되면 지도에서 브리핑을 열고 출격한다.'],
         regionId,
         targetId: m.id,
-        actions: [
-          { id: 'openMission' as const, label: '작전실로' },
-          { id: 'dismiss' as const, label: '나중에' },
-        ],
-      };
+        actions: missionActions(m.id),
+      });
     });
+}
+
+/** 월말 평가 며칠 전에 이탈 위험을 알리는가 [잠정] */
+export const PANIC_WARNING_DAYS = 5;
+
+/** 월말 평가 전 이탈 경고 (결정 74): 달마다 한 번, 공포 4 이상인 지역이 있을 때. 대응할 시간이 남은 때 알려 준다 */
+export function panicWarningAlerts(clock: CommandClock, before: CampaignState, after: CampaignState): AlertView[] {
+  const mark = 30 - PANIC_WARNING_DAYS;
+  const passed = (day: number): number => Math.floor((day - mark) / 30);
+  if (passed(after.day) === passed(before.day) || campaignLost(after)) return [];
+  const risky = after.strategy.regions.filter((r) => !r.left && r.panic >= 4).sort((a, b) => b.panic - a.panic || Number(b.neglected) - Number(a.neglected));
+  if (risky.length === 0) return [];
+  const days = 30 - (after.day % 30);
+  return [
+    withVoice({
+      id: `alert-${clock.nextAlertId++}`,
+      type: 'panicWarning',
+      title: `이탈 위험 — 월말 평가까지 ${days}일`,
+      body: [risky.map((r) => regionName(r.id)).join(' · '), '공포 5에서 평가를 맞은 지역은 협약을 떠날 수 있다. 위성을 올리거나 그 지역의 작전에 성공하면 공포가 내려간다.'],
+      news: risky.map((r) => ({
+        tone: 'bad' as const,
+        text: r.panic >= 5 ? (r.neglected ? `${regionName(r.id)}: 우리가 돌보지 않았다. 이대로면 반드시 떠난다.` : `${regionName(r.id)}: 떠날지 남을지 반반이다.`) : `${regionName(r.id)}: 아직 남아 있다. 한 번 더 흔들리면 위험하다.`,
+        shifts: [{ regionId: r.id, name: regionName(r.id), before: clampPanic(r.panic), after: clampPanic(r.panic) }],
+      })),
+      regionId: risky[0].id,
+      regionIds: risky.map((r) => r.id),
+      actions: [
+        { id: 'openMission', label: '작전실로' },
+        { id: 'dismiss', label: '확인' },
+      ],
+    }),
+  ];
+}
+
+/** 시간이 흐른 뒤 요격기 쪽 카드: 정비 완료·새 기체 도착 */
+function craftAlerts(clock: CommandClock, before: CampaignState, after: CampaignState): AlertView[] {
+  const repairing = new Set(before.interceptors.filter((i) => i.status !== 'ready').map((i) => i.id));
+  const owned = new Set(before.interceptors.map((i) => i.id));
+  return [
+    ...after.interceptors.filter((i) => repairing.has(i.id) && i.status === 'ready').map((i) => repairAlert(clock, i.name)),
+    ...after.interceptors.filter((i) => !owned.has(i.id)).map((i) => craftArrivedAlert(clock, i.name, pilotOf(after, i.id)?.callsign ?? null)),
+  ];
+}
+
+/**
+ * 귀환 보고 (결정 74): 작전에 나간 동안(12시간) 벌어진 일을 지휘소 카드로 만든다. 예전에는 이 사건들이 화면에 나오지 않았다.
+ * 순서: 스토리 상황 글 → 다녀온 곳과 고르지 않은 곳 → 그동안 생긴 전략 사건 → 기지 완료 보고 → 새 비행체 → 새 스토리 작전 → 이탈 경고.
+ */
+export function returnAlerts(clock: CommandClock, before: CampaignState, after: CampaignState, d: MissionDebrief, offer: MissionOffer): AlertView[] {
+  const out: AlertView[] = [];
+  const brief = d.storyAdvanced ? STORY_BRIEFS[after.storyProgress] : undefined;
+  if (brief) {
+    out.push({
+      id: `alert-${clock.nextAlertId++}`,
+      type: 'storyBrief',
+      title: brief.title,
+      body: brief.body.slice(),
+      voice: { who: SPEAKERS[brief.who], line: brief.line },
+      tags: { title: '다음 할 일', items: [brief.next] },
+      actions: [{ id: 'dismiss', label: '확인' }],
+    });
+  }
+  const news = eventNews(after, d.strategyEvents, d.leftBehind);
+  if (news.visited.length + news.left.length > 0) {
+    const won = d.outcome === 'success';
+    out.push({
+      id: `alert-${clock.nextAlertId++}`,
+      type: 'missionAftermath',
+      title: news.left.length > 0 ? '한 곳을 고른 결과' : `작전 이후 — ${regionName(offer.regionId)}`,
+      body: [`「${offer.title}」 ${won ? '성공' : d.outcome === 'aborted' ? '철수' : '실패'}`, news.left.length > 0 ? `부대가 한 곳에 있는 동안 나머지 ${news.left.length}곳은 스스로 버텨야 했다.` : '현지에서 들어온 소식이다.'],
+      news: [...news.visited, ...news.left],
+      ...(offer.regionId ? { regionId: offer.regionId } : {}),
+      regionIds: [offer.regionId, ...d.leftBehind.map((l) => l.regionId)].filter((x): x is string => x !== undefined),
+      actions: [{ id: 'dismiss', label: '확인' }],
+    });
+  }
+  out.push(
+    ...strategyAlerts(clock, after, d.strategyEvents),
+    ...dayAlerts(clock, { completed: d.researchCompleted, foundryCompleted: d.foundryCompleted, baseEvents: d.baseEvents }),
+    ...craftAlerts(clock, before, after),
+    ...d.newContacts.map((k) => contactAlert(clock, after, k)),
+    // 실패·철수로 다시 목록에 오른 같은 스토리 작전은 새 소식이 아니다
+    ...newStoryAlerts(clock, before, after).filter((a) => !offer.story || after.missions.find((m) => m.id === a.targetId)?.chapterId !== offer.chapterId),
+    ...panicWarningAlerts(clock, before, after),
+  );
+  return out;
 }
 
 export function advanceCommand(c: CampaignState, clock: CommandClock, hours: number): { campaign: CampaignState; daysPassed: number } {
@@ -710,21 +823,18 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     let step = Math.min(left, HOURS_PER_DAY - campaign.hour);
     for (const m of campaign.missions) if (m.expiresAtHour !== undefined && m.expiresAtHour > now) step = Math.min(step, m.expiresAtHour - now);
     left -= step;
-    const repairing = new Set(campaign.interceptors.filter((i) => i.status !== 'ready').map((i) => i.id));
-    const owned = new Set(campaign.interceptors.map((i) => i.id));
     const r = passHours(campaign, step);
     if (!r.ok) break;
     const prev = campaign;
     campaign = r.campaign;
     daysPassed += r.daysPassed;
-    const repaired = campaign.interceptors.filter((i) => repairing.has(i.id) && i.status === 'ready');
     const alerts = [
       ...strategyAlerts(clock, campaign, r.strategyEvents),
       ...dayAlerts(clock, r),
-      ...repaired.map((i) => repairAlert(clock, i.name)),
-      ...campaign.interceptors.filter((i) => !owned.has(i.id)).map((i) => craftArrivedAlert(clock, i.name, pilotOf(campaign, i.id)?.callsign ?? null)),
+      ...craftAlerts(clock, prev, campaign),
       ...r.newContacts.map((k) => contactAlert(clock, campaign, k)),
       ...newStoryAlerts(clock, prev, campaign),
+      ...panicWarningAlerts(clock, prev, campaign),
     ];
     if (alerts.length > 0) {
       clock.alerts.push(...alerts);

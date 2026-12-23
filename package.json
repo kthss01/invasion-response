@@ -27,6 +27,7 @@
     "lint": "eslint .",
     "sim:balance": "node scripts/run-sim.mjs",
     "sim:economy": "node scripts/run-sim.mjs tools/economy.sim.ts",
+    "sim:flow": "node scripts/run-sim.mjs tools/campaign-flow.sim.ts",
     "sim:air": "node scripts/air-sim.mjs",
     "check": "npm run lint && npm test && npm run build",
     "fullrun": "node scripts/fullrun.mjs"

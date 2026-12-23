@@ -2,12 +2,7 @@
 // 시각과 남은 시간만 바뀌면 updateLive 로 그 글자만 고친다(전체 다시 그리기 없음, model.structureKey 참고).
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 카툰 느낌(굵은 외곽선·통통한 버튼·밝은 색)은 command.css 에 둔다.
 // 원작 지휘 화면의 배치·배색·아이콘은 모사하지 않는다(04 문서 7.1).
-import { findResearch } from '../../content/research';
-import { researchPicture } from '../art/artView';
-import { unlockItem } from '../base/facilityInfo';
-import { opensList } from '../base/facilityParts';
-import type { UnlockItemView } from '../base/model';
-import { EMBLEM, ICONS, type IconId } from './icons';
+import { EMBLEM, type IconId } from './icons';
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
@@ -28,32 +23,27 @@ import {
   missionCategory,
   monthProgress,
   panicLabel,
-  panicPreviewText,
   regionById,
   regionsOfArea,
-  reportFunding,
   riskLabel,
   satelliteBlockReason,
   sortMissions,
   timeOfDay,
-  type AlertView,
   type CommandActionId,
-  type CommandAlertType,
   type CommandUiState,
   type CommandViewModel,
   type ContactView,
   type ListTab,
-  type MissionCategory,
   type MissionFilter,
-  type MissionOrigin,
   type MissionPinView,
-  type MonthlyReportView,
   type PanicLevel,
   type ScanSpeedIndex,
   type ScheduledKind,
   type ShortcutId,
 } from './model';
 import { pixelImg } from './pixel';
+import { alarmActive, alertModal } from './eventCard';
+import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
 
 export interface CommandCallbacks {
   onToggleScan(): void;
@@ -68,39 +58,12 @@ export interface CommandCallbacks {
   onFilter(filter: MissionFilter): void;
   onListTab(tab: ListTab): void;
   onShortcut(id: ShortcutId): void;
-  onAct(alertId: string, actionId: CommandActionId): void;
+  onAct(alertId: string, actionId: CommandActionId, targetId?: string): void;
   onLaunchSatellite(regionId: string): void;
   onExit(): void;
 }
 
-type Attrs = Record<string, string>;
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string, attrs?: Attrs): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-  return node;
-}
-
-function button(label: string, onClick: () => void, className = '', disabled = false): HTMLButtonElement {
-  const b = el('button', className || undefined, label);
-  b.type = 'button';
-  b.disabled = disabled;
-  b.addEventListener('click', onClick);
-  return b;
-}
-
-function icon(id: IconId, scale = 2, className = 'px-icon'): HTMLImageElement {
-  return pixelImg(id, ICONS[id], scale, className);
-}
-
-/** 공포 6칸 막대 (0~5). 4는 주황, 5는 빨강 점멸(04 문서 3.3) */
-export function panicBar(panic: PanicLevel, className = 'panic-bar'): HTMLElement {
-  const bar = el('span', `${className} p${panic}`, undefined, { 'aria-label': `공포 ${panic} / ${PANIC_MAX}`, title: `공포 ${panic} · ${panicLabel(panic)}` });
-  for (let i = 0; i <= PANIC_MAX; i++) bar.append(el('i', i <= panic && panic > 0 ? 'on' : i === 0 && panic === 0 ? 'calm' : undefined));
-  return bar;
-}
+export { alarmActive } from './eventCard';
 
 /** 남은 시간 글자. key 는 updateLive 가 새 값을 찾는 열쇠 ("c:id" 비행체, "m:id" 미션, "s:id" 대기열) */
 function leftSpan(hours: number, key: string, className = 'until'): HTMLElement {
@@ -120,67 +83,6 @@ const SCHEDULED_ICONS: Record<ScheduledKind, IconId> = {
   recruit: 'barracks',
   report: 'report',
 };
-
-/** 핀 머리 글자 (한 글자 표식). 스토리는 장 번호를 쓴다 */
-const PIN_GLYPH: Record<MissionOrigin, string> = {
-  story: '★',
-  abduction: '납',
-  terror: '테',
-  crash: '추',
-  landed: '착',
-  council: '협',
-  alienBase: '거',
-  general: '!',
-  rescue: '',
-  supply: '자',
-};
-
-function pinGlyph(p: MissionPinView): string {
-  return p.origin === 'story' && p.chapter !== undefined ? String(p.chapter) : PIN_GLYPH[p.origin];
-}
-
-/** 모양 표식 (지도 핀·목록·범례가 같은 모양을 쓴다). cat = 분류(모양·기본 색), origin = 세부 색 */
-function pinMark(cat: MissionCategory, glyph: string | HTMLElement, origin?: MissionOrigin, className = 'pin-mark'): HTMLElement {
-  const m = el('span', `${className} shape-${CATEGORY_META[cat].shape} cat-${cat}${origin ? ` pin-${origin}` : ''}`, undefined, { 'aria-hidden': 'true' });
-  if (typeof glyph === 'string') {
-    if (glyph) m.append(el('b', undefined, glyph));
-  } else m.append(glyph);
-  return m;
-}
-
-/** 사건 카드 머리표·아이콘 */
-const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?: boolean }> = {
-  ufoDetected: { term: '■ 경보 · 대공 감시망', icon: 'ufo', danger: true },
-  ufoLanded: { term: '■ 경보 · 대공 감시망', icon: 'ufo', danger: true },
-  crashSite: { term: '■ 지상 상황 · 추락 확인', icon: 'ufo' },
-  abduction: { term: '■ 경보 · 지상 상황', icon: 'ops', danger: true },
-  terror: { term: '■ 긴급 · 테러 발생', icon: 'ops', danger: true },
-  councilMission: { term: '■ 방위 협약 · 특수 임무', icon: 'ops' },
-  storyMission: { term: '■ 작전 지시', icon: 'ops' },
-  resourceMission: { term: '■ 지상 상황 · 자원 수급', icon: 'ops' },
-  rescueMission: { term: '■ 지상 상황 · 구조 요청', icon: 'barracks' },
-  missionLost: { term: '■ 지상 상황 · 대응 실패', icon: 'report' },
-  councilRequest: { term: '■ 방위 협약 · 요청', icon: 'report' },
-  researchDone: { term: '■ 연구동 보고', icon: 'lab' },
-  manufactureDone: { term: '■ 공작동 보고', icon: 'engineering' },
-  facilityDone: { term: '■ 기지 시설 보고', icon: 'engineering' },
-  excavationDone: { term: '■ 기지 시설 보고', icon: 'engineering' },
-  satelliteOnline: { term: '■ 위성 관제', icon: 'satellite' },
-  satelliteLost: { term: '■ 위성 관제 · 신호 끊김', icon: 'satellite', danger: true },
-  interceptorReady: { term: '■ 격납고 보고', icon: 'hangar' },
-  interceptorArrived: { term: '■ 격납고 보고', icon: 'hangar' },
-  recruitsArrived: { term: '■ 인사 보고', icon: 'barracks' },
-  woundHealed: { term: '■ 의무실 보고', icon: 'medic' },
-  monthlyReport: { term: '■ 방위 협약 월간 평가', icon: 'report' },
-  regionLeft: { term: '■ 경보 · 협약 이탈', icon: 'report', danger: true },
-  campaignLost: { term: '■ 작전 종료', icon: 'report', danger: true },
-};
-
-/** 위험한 경보 카드가 맨 앞에 떠 있는가: 이때만 지도가 붉은 배색으로 바뀐다 (결정 57) */
-export function alarmActive(vm: CommandViewModel): boolean {
-  const a = vm.alerts[0];
-  return a !== undefined && ALERT_META[a.type].danger === true;
-}
 
 // ---------- 상단 띠 ----------
 
@@ -682,165 +584,6 @@ function bottomBar(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
   return bottom;
 }
 
-// ---------- 사건 카드 ----------
-
-function contactFacts(alert: AlertView, vm: CommandViewModel): HTMLElement | null {
-  const c = vm.contacts.find((x) => x.id === alert.targetId);
-  if (!c) return null;
-  const dl = el('dl', 'ev-facts');
-  const add = (k: string, v: string): void => {
-    dl.append(el('dt', undefined, k), el('dd', undefined, v));
-  };
-  add('위치', `${regionById(vm, c.regionId)?.name ?? c.regionId} 상공`);
-  add('비행체', c.ufoName);
-  add('비행 목적', PURPOSE_NAMES[c.purpose]);
-  add('접촉 가능', formatRemaining(c.hoursLeft));
-  if (c.bossHpFrac < 1) add('남은 내구', `${Math.round(c.bossHpFrac * 100)}%`);
-  if (!c.interceptable) add('요격', '그 권역에 출격 가능한 요격기 없음');
-  return dl;
-}
-
-function missionCards(alert: AlertView, vm: CommandViewModel): HTMLElement | null {
-  const pins = vm.missions.filter((m) => m.groupId !== undefined && m.groupId === alert.targetId);
-  if (pins.length === 0) return null;
-  const cards = el('div', 'ev-missions');
-  for (const p of pins) {
-    const r = regionById(vm, p.regionId);
-    const a = r ? areaById(vm, r.area) : null;
-    const card = el('div', `ev-mission pin-${p.origin}`, undefined, { 'data-pin': p.id });
-    const head = el('div', 'ev-mission-head');
-    head.append(pinMark(missionCategory(p), pinGlyph(p), p.origin, 'pin-mark list-mark'), el('b', undefined, r?.name ?? p.regionId));
-    card.append(head, el('small', 'muted', a ? `${a.name} 권역` : ''), el('p', undefined, p.title));
-    const rw = el('div', 'rewards');
-    for (const t of p.rewardsText) rw.append(el('span', 'chip reward', t));
-    card.append(rw);
-    if (r) {
-      const pr = el('div', 'ev-panic');
-      pr.append(el('small', undefined, '현재 공포'), panicBar(r.panic, 'mini-panic'));
-      card.append(pr);
-    }
-    if (p.hoursLeft !== null) card.append(el('small', 'deadline', `대응 시한 ${formatRemaining(p.hoursLeft)}`));
-    const pen = panicPreviewText(vm, p.panicIfIgnored);
-    if (pen) card.append(el('small', 'penalty', `미대응 공포: ${pen}`));
-    cards.append(card);
-  }
-  return cards;
-}
-
-function reportPaper(r: MonthlyReportView, vm: CommandViewModel): HTMLElement {
-  const paper = el('div', 'report-paper');
-  const head = el('div', 'report-head');
-  head.append(el('div', 'report-title', `방위 협약 월간 평가 · ${r.month}개월 차`), el('div', `grade-stamp grade-${r.grade}`, r.grade, { 'aria-label': `평가 등급 ${r.grade}` }));
-  paper.append(head);
-  const table = el('table', 'report-table');
-  const thead = el('thead');
-  const hr = el('tr');
-  for (const h of ['지역', '공포', '위성', '지원금']) hr.append(el('th', undefined, h));
-  thead.append(hr);
-  table.append(thead);
-  const tbody = el('tbody');
-  for (const a of vm.areas) {
-    const rows = r.rows.filter((row) => regionById(vm, row.regionId)?.area === a.id);
-    if (rows.length === 0) continue;
-    const zr = el('tr', 'zone-line');
-    zr.append(el('td', undefined, `${a.name} 권역`, { colspan: '4' }));
-    tbody.append(zr);
-    for (const row of rows) {
-      const tr = el('tr', row.left ? 'left' : undefined);
-      const delta = row.panicAfter - row.panicBefore;
-      tr.append(
-        el('td', undefined, regionById(vm, row.regionId)?.name ?? row.regionId),
-        el('td', delta < 0 ? 'good' : delta > 0 ? 'bad' : undefined, `${row.panicBefore} → ${row.panicAfter}`),
-        el('td', undefined, row.satellite ? '●' : '—'),
-        el('td', undefined, row.left ? '이탈' : row.funding > 0 ? `+${row.funding}` : '0'),
-      );
-      tbody.append(tr);
-    }
-  }
-  table.append(tbody);
-  const cols = el('div', 'report-cols');
-  const side = el('div', 'report-side');
-  cols.append(table, side);
-  paper.append(cols);
-  const total = reportFunding(r);
-  const net = total - r.upkeep;
-  const sum = el('dl', 'report-sum');
-  sum.append(
-    el('dt', undefined, '기본 지원금'),
-    el('dd', undefined, `+${r.baseFunding}`),
-    el('dt', undefined, '지역 지원금'),
-    el('dd', undefined, `+${total - r.baseFunding}`),
-    el('dt', undefined, '시설·기체 유지비'),
-    el('dd', 'bad', `−${r.upkeep}`),
-    el('dt', 'total', '순수입'),
-    el('dd', 'total', `${net >= 0 ? '+' : ''}${net}`),
-    el('dt', undefined, '인력 보충'),
-    el('dd', undefined, `과학자 +${r.scientistsGained} · 기술자 +${r.engineersGained}`),
-  );
-  side.append(el('b', 'report-sub', '정산'), sum, el('b', 'report-sub', '다음 달 경고'));
-  if (r.warnings.length > 0) {
-    const w = el('ul', 'report-warn');
-    for (const t of r.warnings) w.append(el('li', undefined, t));
-    side.append(w);
-  } else {
-    side.append(el('p', 'report-ok', '이탈 위험 지역 없음'));
-  }
-  return paper;
-}
-
-/** 연구 완료: 큰 그림 옆에 보고서와 열린 것 (결정 68) */
-function researchResult(id: string): HTMLElement | null {
-  const def = findResearch(id);
-  const pic = researchPicture(id, { size: 'hero', label: true });
-  if (!def || !pic) return null;
-  const box = el('div', 'ev-research');
-  const text = el('div', 'ev-research-text');
-  for (const t of def.report) text.append(el('p', undefined, t));
-  const opens = opensList('이 연구로 열린 것', def.unlocks.map(unlockItem).filter((u): u is UnlockItemView => u !== null));
-  if (opens) text.append(opens);
-  box.append(pic, text);
-  return box;
-}
-
-/** 사건 종류별 덧붙임 (확장: 7.7은 납치 선택·월간 보고를 별도 화면으로 두지만, 카드 안에서 바로 보여 준다) */
-function alertExtra(alert: AlertView, vm: CommandViewModel): HTMLElement | null {
-  if ((alert.type === 'ufoDetected' || alert.type === 'ufoLanded') && alert.targetId) return contactFacts(alert, vm);
-  if (alert.type === 'abduction' && alert.targetId) return missionCards(alert, vm);
-  if (alert.type === 'researchDone' && alert.targetId) return researchResult(alert.targetId);
-  if (alert.type === 'monthlyReport' && vm.report) return reportPaper(vm.report, vm);
-  return null;
-}
-
-function alertModal(alert: AlertView, vm: CommandViewModel, cb: CommandCallbacks): HTMLElement {
-  const meta = ALERT_META[alert.type];
-  const queued = vm.alerts.length - 1;
-  const back = el('div', 'cmd-modal', undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': alert.title });
-  const card = el('div', `panel event-card ev-${alert.type}${meta.danger ? ' danger' : ''}`);
-  card.dataset.term = meta.term;
-  card.dataset.alert = alert.id;
-  const head = el('div', 'ev-head');
-  head.append(icon(meta.icon, 4, 'px-icon ev-icon'));
-  const titles = el('div');
-  titles.append(el('h2', undefined, alert.title), el('span', 'ev-time', `${dateText(vm.clock)} ${timeOfDay(vm.clock.hour)}${queued > 0 ? ` · 대기 보고 ${queued}건` : ''}`));
-  head.append(titles);
-  const body = el('div', 'ev-body');
-  // 여러 줄이면 첫 줄을 크게(핵심), 나머지는 설명으로
-  alert.body.forEach((line, i) => body.append(el('p', i === 0 && alert.body.length > 1 ? 'ev-big' : 'ev-lead', line)));
-  const extra = alertExtra(alert, vm);
-  if (extra) body.append(extra);
-  const opts = el('div', 'buttons ev-options');
-  const target = vm.contacts.find((c) => c.id === alert.targetId);
-  alert.actions.forEach((a, i) => {
-    const blocked = a.id === 'openIntercept' && target !== undefined && !target.interceptable;
-    const b = button(a.label, () => cb.onAct(alert.id, a.id), `ev-opt${i === 0 ? ' primary' : ''}`, blocked);
-    b.dataset.action = a.id;
-    opts.append(b);
-  });
-  card.append(head, body, opts);
-  back.append(card);
-  return back;
-}
-
 // ---------- 전체 ----------
 
 export function renderCommand(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks, mapCanvas: HTMLCanvasElement): HTMLElement {
@@ -848,7 +591,7 @@ export function renderCommand(vm: CommandViewModel, ui: CommandUiState, cb: Comm
   const center = el('main', 'cmd-center');
   center.append(mapView(vm, ui, cb, mapCanvas), mapFooter(vm, ui, cb));
   root.append(topBar(vm, cb), leftPanel(vm, ui, cb), center, bottomBar(vm, ui, cb));
-  if (vm.alerts.length > 0) root.append(alertModal(vm.alerts[0], vm, cb));
+  if (vm.alerts.length > 0) root.append(alertModal(vm.alerts[0], vm, cb.onAct));
   return root;
 }
 

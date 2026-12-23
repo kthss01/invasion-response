@@ -33,11 +33,12 @@ export function isStrategyOffer(m: MissionOffer): m is StrategyOffer {
 
 /** 미대응 처리 (시한 초과): 납치 = 지역 +2·권역 +1·방치, 테러 = 지역 이탈·권역 +2, 협약 특수 임무 +2, 착륙지 = 미요격과 같다 */
 function ignoreOffer(c: CampaignState, m: StrategyOffer, events: StrategyEvent[], answeredArea = false): void {
-  events.push({ kind: 'missionIgnored', missionId: m.id, origin: m.origin, regionId: m.regionId });
-  if (m.origin === 'abduction') applyPanic(c, { kind: 'abductionIgnored', regionId: m.regionId, answeredArea }, events);
-  else if (m.origin === 'terror') applyPanic(c, { kind: 'terrorLost', regionId: m.regionId }, events);
-  else if (m.origin === 'council') applyPanic(c, { kind: 'councilIgnored', regionId: m.regionId }, events);
-  else applyPanic(c, { kind: 'landedLost', regionId: m.regionId }, events);
+  const e: Extract<StrategyEvent, { kind: 'missionIgnored' }> = { kind: 'missionIgnored', missionId: m.id, origin: m.origin, regionId: m.regionId };
+  events.push(e);
+  if (m.origin === 'abduction') e.panic = applyPanic(c, { kind: 'abductionIgnored', regionId: m.regionId, answeredArea }, events);
+  else if (m.origin === 'terror') e.panic = applyPanic(c, { kind: 'terrorLost', regionId: m.regionId }, events);
+  else if (m.origin === 'council') e.panic = applyPanic(c, { kind: 'councilIgnored', regionId: m.regionId }, events);
+  else e.panic = applyPanic(c, { kind: 'landedLost', regionId: m.regionId }, events);
 }
 
 /**
@@ -159,7 +160,7 @@ export function contactExpired(c: CampaignState, contact: UfoContactState, event
       return;
     }
   }
-  applyPanic(c, { kind: 'ufoMissed', regionId }, events);
+  events.push({ kind: 'contactLost', contactId: contact.id, regionId, panic: applyPanic(c, { kind: 'ufoMissed', regionId }, events) });
 }
 
 /** 공중전 결과 (복사본에만): 격추 −1·방치 해제, 이탈·철수·손실 = 비행체 이탈 +1 */
@@ -183,15 +184,15 @@ export function ignoreAbductionGroup(c: CampaignState, chosen: MissionOffer, eve
 /** 작전 결과에 따른 공포 (복사본에만). 스토리 챕터 6(외계 거점 습격) 성공은 전 지역 −2 */
 export function missionResultPanic(c: CampaignState, offer: MissionOffer, outcome: MissionReport['outcome'], storyChapter: number | null, events: StrategyEvent[]): void {
   const success = outcome === 'success';
-  if (offer.origin === 'abduction' && offer.regionId) {
-    applyPanic(c, { kind: success ? 'abductionSuccess' : 'abductionFailed', regionId: offer.regionId }, events);
-  } else if (offer.origin === 'terror' && offer.regionId) {
-    applyPanic(c, { kind: success ? 'terrorSuccess' : 'terrorLost', regionId: offer.regionId }, events);
-  } else if (offer.origin === 'council' && offer.regionId) {
-    applyPanic(c, { kind: success ? 'councilSuccess' : 'councilFailed', regionId: offer.regionId }, events);
-    if (success && offer.staffReward) grantStaff(c, offer.staffReward, 'council', events);
-  } else if (offer.origin === 'landed' && offer.regionId) {
-    applyPanic(c, { kind: success ? 'landedCleared' : 'landedLost', regionId: offer.regionId }, events);
+  if (isStrategyOffer(offer)) {
+    const { origin, regionId } = offer;
+    const e: Extract<StrategyEvent, { kind: 'missionAftermath' }> = { kind: 'missionAftermath', missionId: offer.id, origin, regionId, outcome, panic: {} };
+    events.push(e);
+    if (origin === 'abduction') e.panic = applyPanic(c, { kind: success ? 'abductionSuccess' : 'abductionFailed', regionId }, events);
+    else if (origin === 'terror') e.panic = applyPanic(c, { kind: success ? 'terrorSuccess' : 'terrorLost', regionId }, events);
+    else if (origin === 'council') e.panic = applyPanic(c, { kind: success ? 'councilSuccess' : 'councilFailed', regionId }, events);
+    else e.panic = applyPanic(c, { kind: success ? 'landedCleared' : 'landedLost', regionId }, events);
+    if (success && offer.staffReward) grantStaff(c, offer.staffReward, origin === 'council' ? 'council' : 'mission', events);
   } else if (offer.story && success && storyChapter === 6) {
     applyPanic(c, { kind: 'alienBaseCleared' }, events);
   }

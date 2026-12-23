@@ -52,6 +52,7 @@ export function newStrategyState(hqRegion: string = DEFAULT_HQ_REGION, options: 
     satelliteOrders: [],
     nextOrderId: 1,
     negatives: 0,
+    monthEvents: {},
     undetected: {},
     missedStreak: 0,
     engineersGained: 0,
@@ -242,8 +243,16 @@ export function parseStrategy(v: unknown, repaired: string[] = [], day = 0): Str
       if (c !== null && c > 0 && findStrategyRegion(k)) undetected[k] = c;
     }
   }
+  // 형식 7 이후 추가한 필드라 없으면 빈 기록
+  const monthEvents: Record<string, number> = {};
+  if (isObj(v.monthEvents)) {
+    for (const [k, n] of Object.entries(v.monthEvents)) {
+      const count = int(n);
+      if (count !== null && count > 0) monthEvents[k] = count;
+    }
+  }
   const nums = ['satelliteStock', 'nextOrderId', 'negatives', 'missedStreak', 'engineersGained', 'abductionSerial'] as const;
-  const out = { ...fresh, regions, satelliteOrders: orders, undetected } as StrategyState;
+  const out = { ...fresh, regions, satelliteOrders: orders, undetected, monthEvents } as StrategyState;
   for (const k of nums) {
     const n = int(v[k]);
     if (n === null) return null;

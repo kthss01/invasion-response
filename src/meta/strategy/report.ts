@@ -116,8 +116,10 @@ export function runMonthlyReport(c: CampaignState, month: number, events: Strate
     rows,
     leftRegions,
     warnings,
+    events: { ...s.monthEvents },
   };
   s.negatives = 0;
+  s.monthEvents = {};
   s.gradeBonus = grade === 'A';
   s.lastReport = report;
   events.push({ kind: 'monthlyReport', report: structuredClone(report) });

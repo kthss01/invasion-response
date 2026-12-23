@@ -47,7 +47,7 @@ export interface CommandActions {
    * 요격: actionId 'openIntercept' → model.airContactOf(vm, alert.targetId) 로 AirLaunch.contact 를 만들어
    * 공중전 런(air-combat 세션 startAirRun)을 시작하고, 결과(onAirEnd → AirReport)를 메타가 반영한 뒤 update(vm) 한다.
    */
-  act(alertId: string, actionId: CommandActionId): void;
+  act(alertId: string, actionId: CommandActionId, targetId?: string): void;
   /** 비행체 브리핑의 "요격 준비" (앱 통합, 선택): 요격기 선택 창을 연다 */
   contact?(contactId: string): void;
   /**
@@ -354,7 +354,7 @@ export class CommandScreen {
         if (this.vm?.running) this.actions.toggleScan();
         this.actions.openFacility(id);
       },
-      onAct: (alertId, actionId) => this.actions.act(alertId, actionId),
+      onAct: (alertId, actionId, targetId) => this.actions.act(alertId, actionId, targetId),
       onLaunchSatellite: (id) => this.actions.launchSatellite(id),
       onExit: () => {
         if (this.vm?.running) this.actions.toggleScan();

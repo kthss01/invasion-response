@@ -80,7 +80,7 @@ export function fulfillCouncilRequest(campaign: CampaignState, requestId: string
 }
 
 /** 인력 보상 (복사본에만) */
-export function grantStaff(c: CampaignState, staff: { kind: 'scientists' | 'engineers'; count: number }, source: 'council' | 'request', events: StrategyEvent[]): void {
+export function grantStaff(c: CampaignState, staff: { kind: 'scientists' | 'engineers'; count: number }, source: 'council' | 'request' | 'mission' | 'incident', events: StrategyEvent[]): void {
   const n = Math.max(0, Math.floor(staff.count));
   if (n === 0) return;
   if (staff.kind === 'scientists') c.staffing.scientists += n;

@@ -171,6 +171,12 @@ export type CommandAlertType =
   | 'resourceMission'
   | 'rescueMission'
   | 'missionLost'
+  /** 다녀온 작전과 고르지 않은 곳의 결과 (결정 74) */
+  | 'missionAftermath'
+  /** 스토리 작전 뒤의 상황 글 (결정 74) */
+  | 'storyBrief'
+  /** 월말 평가 전 이탈 위험 경고 (결정 74) */
+  | 'panicWarning'
   | 'councilRequest'
   | 'researchDone'
   | 'manufactureDone'
@@ -196,7 +202,46 @@ export type CommandActionId =
   | 'openBarracks'
   | 'openBase'
   | 'openReport'
+  /** 카드에서 고른 작전의 출격 준비로 (targetId = missionId, 결정 74) */
+  | 'launchMission'
+  /** 카드에서 바로 다음 연구를 시작 (targetId = 연구 ID, 결정 74) */
+  | 'startResearch'
   | 'dismiss';
+
+/** 카드에 그리는 지역 공포 변화 한 줄 (결정 74) */
+export interface PanicShiftView {
+  regionId: RegionId;
+  name: string;
+  before: PanicLevel;
+  after: PanicLevel;
+  /** 이 변화로(또는 이미) 협약을 떠났다 */
+  left?: boolean;
+}
+
+/** 카드 안의 소식 한 덩이: 글 + 공포 변화 (결정 74) */
+export interface AlertNewsView {
+  tone: 'good' | 'bad' | 'note';
+  text: string;
+  shifts: PanicShiftView[];
+}
+
+/** 카드에서 바로 고를 수 있는 다음 일 (연구 등) */
+export interface AlertPickView {
+  actionId: CommandActionId;
+  targetId: string;
+  label: string;
+  note: string;
+}
+
+/** 카드 아래 버튼. hint = 고르면 생기는 일(대가), targetId = 고른 대상 */
+export interface AlertActionView {
+  id: CommandActionId;
+  label: string;
+  hint?: string;
+  tone?: 'good' | 'bad';
+  targetId?: string;
+  disabled?: boolean;
+}
 
 export interface AlertView {
   id: string;
@@ -207,10 +252,22 @@ export interface AlertView {
   /** 있으면 지도에서 그 지역을 강조 */
   regionId?: RegionId;
   /** 맨 앞 행동이 기본(Enter) 행동이다 */
-  actions: { id: CommandActionId; label: string }[];
+  actions: AlertActionView[];
   // ---- 확장 ----
   /** 행동 대상: openIntercept 면 contactId, openAbduction 이면 groupId, openMission 이면 missionId, researchDone 이면 연구 ID(그림·보고서) */
   targetId?: string;
+  /** 여러 지역이 걸린 사건: 걸린 지역 모두 (맨 앞 = regionId, 결정 74) */
+  regionIds?: RegionId[];
+  /** 기지 사람의 한마디 (직책 + 말, 결정 74) */
+  voice?: { who: string; line: string };
+  /** 소식과 공포 변화 (결정 74) */
+  news?: AlertNewsView[];
+  /** 짧은 꼬리표 목록 (열린 것 등) */
+  tags?: { title: string; items: string[] };
+  /** 카드에서 바로 고르는 다음 일. 화면을 그릴 때의 상태로 채운다 */
+  picks?: AlertPickView[];
+  /** 지금 상태 한 줄 (예: 진행 중인 연구). 화면을 그릴 때 채운다 */
+  status?: string;
 }
 
 export type ScheduledKind = 'research' | 'manufacture' | 'facility' | 'excavation' | 'satellite' | 'transfer' | 'repair' | 'recruit' | 'report';
@@ -269,6 +326,10 @@ export interface MonthlyReportView {
   rows: MonthlyReportRow[];
   /** 다음 달 경고 (공포 4 이상 지역 등) */
   warnings: string[];
+  /** 그달의 일 (결정 74): 잘한 일, 평가를 깎은 일, 평가와 무관한 일 */
+  deeds?: { tone: 'good' | 'bad' | 'note'; label: string; count: number }[];
+  /** 협약 연락관의 말 */
+  comment?: string;
 }
 
 /** 브리핑 대상: 작전 핀 또는 비행체 신호 */

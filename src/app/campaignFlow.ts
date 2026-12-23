@@ -17,11 +17,14 @@ import {
   load,
   newCampaign,
   pilotOf,
+  nowHour,
   readyInterceptors,
+  startResearch,
   squadronLimit,
   nextSquadronSlotText,
   save,
   type CampaignState,
+  type MissionDebrief,
 } from '../meta';
 import { BaseScreen } from '../presentation/base/baseScreen';
 import { bindBaseActions, campaignToBaseVm, campaignToDefeatView, completionNotices } from '../presentation/base/campaignAdapter';
@@ -54,6 +57,7 @@ import {
   contactRegion,
   pruneAlerts,
   regionName,
+  returnAlerts,
   ufoName,
   type CommandClock,
 } from './commandAdapter';
@@ -235,8 +239,10 @@ export class CampaignFlow {
       this.showTitle();
       return;
     }
+    // 타이틀에 다녀온 것뿐이면(같은 캠페인·같은 시각) 아직 읽지 않은 보고를 남겨 둔다
+    const same = this.campaign !== null && this.campaign.seed === c.seed && nowHour(this.campaign) === nowHour(c);
     this.campaign = c;
-    this.clock = createCommandClock();
+    if (!same) this.clock = createCommandClock();
     // 패배한 캠페인은 패배 화면으로 (시간이 더 흐르지 않으므로 기지로 가지 않는다)
     if (campaignLost(c)) {
       this.showDefeat(c);
@@ -245,10 +251,11 @@ export class CampaignFlow {
     const notices: string[] = [];
     // 런 도중 새로고침·이탈로 남은 작전은 철수로 처리한다 (메타 규칙: 대원은 살아 돌아오고 보상은 없다)
     if (c.activeMission) {
+      const { offer } = c.activeMission;
       const r = abandonActiveMission(c);
       if (r.ok) {
         this.campaign = r.campaign;
-        notices.push(`중단된 작전 「${r.debrief.title}」은 철수로 처리했습니다.`);
+        notices.push(`중단된 작전 「${r.debrief.title}」은 철수로 처리했습니다.`, ...this.reportReturn(c, r.campaign, r.debrief, offer));
         this.persist();
       }
     }
@@ -326,8 +333,18 @@ export class CampaignFlow {
         }
         this.refreshCommand();
       },
-      act: (alertId, actionId) => {
+      act: (alertId, actionId, targetId) => {
         const alert = this.clock.alerts.find((a) => a.id === alertId);
+        // 연구 완료 카드에서 다음 연구를 바로 시작한다 (결정 74). 카드는 남아 "지금 연구"를 보여 준다
+        if (actionId === 'startResearch' && targetId && this.campaign) {
+          const r = startResearch(this.campaign, targetId);
+          if (r.ok) {
+            this.campaign = r.campaign;
+            this.persist();
+          }
+          this.refreshCommand();
+          return;
+        }
         this.clock.alerts = this.clock.alerts.filter((a) => a.id !== alertId);
         // 캠페인 패배 카드: 확인하면 패배 화면 (저장은 남아 있어 이어하기로 다시 볼 수 있다)
         if (alert?.type === 'campaignLost' && this.campaign) {
@@ -341,6 +358,11 @@ export class CampaignFlow {
         }
         // 격납고 보고 카드 → 요격기 격납고 창 (결정 47·48)
         if (actionId === 'openHangar' && this.openHangar()) return;
+        // 카드에서 고른 작전의 출격 준비로 바로 간다 (결정 74)
+        if (actionId === 'launchMission' && targetId) {
+          this.toBase('launch', [], targetId);
+          return;
+        }
         const tab = ACTION_TABS[actionId];
         if (tab) this.toBase(tab);
         else this.refreshCommand();
@@ -464,6 +486,15 @@ export class CampaignFlow {
     return this.running !== null;
   }
 
+  /** 작전에 나간 동안 벌어진 일을 지휘소 카드로 쌓고(결정 74), 기지에 띄울 안내 한 줄을 돌려준다 */
+  private reportReturn(before: CampaignState, after: CampaignState, debrief: MissionDebrief, offer: MissionOffer): string[] {
+    const alerts = returnAlerts(this.clock, before, after, debrief, offer);
+    this.clock.alerts.push(...alerts);
+    pruneAlerts(after, this.clock);
+    const n = this.clock.alerts.length;
+    return n > 0 ? [`지구 상황판에 읽지 않은 보고 ${n}건: ${this.clock.alerts[0].title}${n > 1 ? ` 외 ${n - 1}건` : ''}`] : [];
+  }
+
   /** 런이 끝났다: 보고 → 메타 반영 → 저장 → 디브리핑 */
   finishRun(state: RunState): void {
     const run = this.running;
@@ -477,7 +508,7 @@ export class CampaignFlow {
     if (r.ok) {
       this.campaign = withEncountered(r.campaign, this.app.runSights());
       this.persist();
-      notices.push(...completionNotices(r.debrief));
+      notices.push(...completionNotices(r.debrief), ...this.reportReturn(c, r.campaign, r.debrief, run.offer));
     } else {
       notices.push('작전 결과를 반영하지 못했습니다.');
     }
@@ -515,8 +546,10 @@ export class CampaignFlow {
     const c = this.campaign;
     this.running = null;
     if (c?.activeMission) {
+      const { offer } = c.activeMission;
       const r = abandonActiveMission(c);
       if (r.ok) {
+        this.reportReturn(c, r.campaign, r.debrief, offer);
         this.campaign = r.campaign;
         this.persist();
       }

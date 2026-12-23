@@ -55,6 +55,16 @@ export interface ResearchProgress {
 export interface ActiveMission {
   offer: MissionOffer;
   squadIds: string[];
+  /** 이 작전을 고르느라 포기한 곳 (결정 74). 귀환 결과로 넘긴다 */
+  leftBehind?: LeftBehind[];
+}
+
+/** 고르지 않아 미대응이 된 곳과 그때 실제로 오른 공포 (지역 → 변화) */
+export interface LeftBehind {
+  missionId: string;
+  origin: 'abduction' | 'terror' | 'council' | 'landed';
+  regionId: string;
+  panic: Record<string, number>;
 }
 
 /** 구조한 사람. 영입하거나 귀향시킬 때까지 남는다 (결정 50, 규칙은 src/meta/rescue.ts) */
@@ -413,6 +423,8 @@ export interface MissionDebrief {
   rescue?: { total: number; lost: number; candidates: RescueCandidate[] };
   /** 같은 기간·작전 결과로 생긴 전략층 사건 (공포 이탈·월간 보고·새 납치 등) */
   strategyEvents: StrategyEvent[];
+  /** 이 작전에 나가느라 포기한 곳과 그때 오른 공포 (결정 74). 없으면 빈 배열 */
+  leftBehind: LeftBehind[];
   /** 단일 위협도 호환 값의 변화 (공포 체계에서 다시 계산한 값의 차) */
   threatDelta: number;
   storyAdvanced: boolean;

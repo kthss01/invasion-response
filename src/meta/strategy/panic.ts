@@ -129,6 +129,7 @@ export function leaveRegion(c: CampaignState, regionId: string, cause: 'terror' 
 export function applyPanic(c: CampaignState, e: PanicEvent, events: StrategyEvent[] = []): Record<string, number> {
   const s = c.strategy;
   const eff = effectOf(s, e);
+  s.monthEvents[e.kind] = (s.monthEvents[e.kind] ?? 0) + 1;
   const changed: Record<string, number> = {};
   for (const [id, d] of Object.entries(eff.deltas)) {
     const r = regionState(s, id);
