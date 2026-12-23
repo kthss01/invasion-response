@@ -280,14 +280,22 @@
 
 .bb-build-btn {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   text-align: left;
   border: 0;
   background: transparent;
 }
+
+.bb-build-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
 
 .bb-panel .bb-build-btn {
   padding: 6px 9px;

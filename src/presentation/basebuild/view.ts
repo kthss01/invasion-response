@@ -11,6 +11,7 @@ import {
   type BaseJob,
   type BaseQuote,
 } from '../../meta/facilities';
+import { facilityPicture } from '../art/artView';
 import { cellStatus, dayLabel, facilityName, itemName, shortageText, type BaseBuildUiState, type BaseBuildViewModel } from './model';
 
 export interface BaseBuildCallbacks {
@@ -215,7 +216,8 @@ function renderPanel(vm: BaseBuildViewModel, ui: BaseBuildUiState, cb: BaseBuild
       const item = el('div', `bb-build${blocked ? ' blocked' : ''}`);
       item.dataset.facility = def.id;
       const main = button('', () => !blocked && cb.onBuild(floor, col, def.id), 'bb-build-btn', blocked);
-      main.append(el('span', 'bb-build-name', def.name));
+      const text = el('span', 'bb-build-text');
+      text.append(el('span', 'bb-build-name', def.name));
       const meta = el('span', 'bb-build-meta');
       meta.append(
         el('span', quote.powerDelta >= 0 ? 'tone-extract' : 'tone-danger', `전력 ${quote.powerDelta >= 0 ? '+' : ''}${quote.powerDelta}`),
@@ -223,7 +225,10 @@ function renderPanel(vm: BaseBuildViewModel, ui: BaseBuildUiState, cb: BaseBuild
         el('span', undefined, `유지 ${quote.upkeepDelta}`),
       );
       if (quote.newPairs > 0) meta.append(el('span', 'tone-goal', `인접 +${quote.newPairs}`));
-      main.append(meta, costLine(quote, vm.ctx));
+      text.append(meta, costLine(quote, vm.ctx));
+      const pic = facilityPicture(def.id);
+      if (pic) main.append(pic);
+      main.append(text);
       item.append(main);
       if (blocked) item.append(shortageList(quote.shortages.map(shortageText)));
       item.addEventListener('mouseenter', () => cb.onPreview(def.id));
