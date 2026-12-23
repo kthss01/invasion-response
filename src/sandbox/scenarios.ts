@@ -9,7 +9,7 @@ export interface SandboxScenario {
   id: string;
   lab: 'ground' | 'air';
   /** 묶음 (카드 줄 제목) */
-  group: 'pressure' | 'enemies' | 'missions' | 'indoor' | 'air' | 'soon';
+  group: 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'air' | 'soon';
   name: string;
   /** 한 줄 설명 */
   line: string;
@@ -23,6 +23,7 @@ export interface SandboxScenario {
 export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
   pressure: '위기 상황',
   enemies: '적 조합',
+  rival: '응답회와 비밀 작전',
   missions: '새 임무',
   indoor: '실내전 (결정 70)',
   air: '공중전',
@@ -64,6 +65,9 @@ interface GroundSpec {
   difficulty?: 1 | 2 | 3;
   threat?: number;
   rival?: SandboxConfig['ground']['rival'];
+  /** 응답회 조 편성과 유인 신호기 수 (계획 12) */
+  rivalTeam?: SandboxConfig['ground']['rivalTeam'];
+  rivalBeacons?: number;
   interior?: SandboxConfig['ground']['interior'];
   scene?: Partial<SandboxScene>;
 }
@@ -84,6 +88,8 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       difficulty: s.difficulty ?? 1,
       threat: s.threat ?? 0,
       rival: s.rival ?? 'off',
+      rivalTeam: s.rivalTeam ?? d.rivalTeam,
+      rivalBeacons: s.rivalBeacons ?? d.rivalBeacons,
       interior: s.interior ?? 'none',
       scene: { ...defaultScene(), ...s.scene },
     }),
@@ -165,11 +171,56 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
   {
     id: 'rival-cell',
     lab: 'ground',
-    group: 'enemies',
+    group: 'rival',
     name: '응답회 한 조',
-    line: '외계 무리 없이 인간 적 응답회 한 조와 맞선다.',
-    watch: ['응답회가 엄폐하며 쏘는지', '인간 적 명중·피해 판정', '분대가 엄폐물을 쓰는지'],
-    apply: (c) => ground(c, 'rival-cell', { squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 2, rival: '0' }),
+    line: '외계 무리 없이 인간 적 응답회의 침투원 네 명과 맞선다.',
+    watch: ['둘이 쏘는 동안 나머지가 자리를 옮기는지', '한 대원에게 모이는 집중 사격을 보고 피할 수 있는지', '절반이 쓰러지면 달아나는지'],
+    apply: (c) => ground(c, 'rival-cell', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '0', rivalTeam: 'agents' }),
+  },
+  {
+    id: 'rival-mixed',
+    lab: 'ground',
+    group: 'rival',
+    name: '응답회 섞인 조',
+    line: '조장이 방패수, 제압수, 관측 사수, 응급수를 이끌고 외계 무리와 함께 온다.',
+    watch: ['방패수 앞쪽에서 총알이 막히는지', '제압수의 부채꼴과 관측 사수의 조준선을 피할 수 있는지', '응급수를 먼저 쓰러뜨리면 치료가 끊기는지'],
+    apply: (c) => ground(c, 'rival-mixed', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '40', rivalTeam: 'mixed' }),
+  },
+  {
+    id: 'rival-beacons',
+    lab: 'ground',
+    group: 'rival',
+    name: '유인 신호기 부수기',
+    line: '신호기 세 개가 외계 무리를 부른다. 부순 쪽의 무리는 끊긴다.',
+    watch: ['신호기를 부수면 그쪽 무리가 끊기는지', '신호기부터 부술지 사람부터 잡을지 고민되는지', '모두 끄면 전장이 조용해지는지'],
+    apply: (c) => ground(c, 'rival-beacons', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '40', rivalTeam: 'mixed', rivalBeacons: 3 }),
+  },
+  {
+    id: 'covert-extract',
+    lab: 'ground',
+    group: 'rival',
+    name: '비밀 작전: 자료 빼내기',
+    line: '숨은 요원과 만나 신호기 두 곳에서 자료를 빼고 함께 탈출한다.',
+    watch: ['90초 안에 요원에게 닿는지', '요원이 신호기 곁에 있을 때만 진행되는지', '탈출할 때 마지막 조가 요원을 노리는지'],
+    apply: (c) => ground(c, 'covert-extract', { squad: midSquad(), mission: 'covert:extract', chapter: 2, threat: 2 }),
+  },
+  {
+    id: 'covert-defend',
+    lab: 'ground',
+    group: 'rival',
+    name: '비밀 작전: 자료 지키기',
+    line: '중계 장치를 되찾으러 오는 응답회 세 조를 막는다.',
+    watch: ['장치 곁을 비우면 빼앗기는지', '첫 장치를 잃으면 예비 장치로 옮겨 가는지', '요원이 쓰러져도 전송이 이어지는지'],
+    apply: (c) => ground(c, 'covert-defend', { squad: midSquad(), mission: 'covert:defend', chapter: 2, threat: 2 }),
+  },
+  {
+    id: 'covert-base',
+    lab: 'ground',
+    group: 'rival',
+    name: '비밀 작전: 본부 습격',
+    line: '신호기 둘을 끄고 기록실을 지나 수신실의 수석 응답자를 제압한다.',
+    watch: ['바깥 신호기부터 끄게 되는지', '수석 응답자가 신호기를 켰을 때와 껐을 때의 차이', '정예 조가 물러나지 않고 버티는지'],
+    apply: (c) => ground(c, 'covert-base', { squad: midSquad(), mission: 'covert:base', chapter: 3, threat: 3 }),
   },
   // ─── 새 임무 ───
   {

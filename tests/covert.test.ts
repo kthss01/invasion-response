@@ -7,6 +7,7 @@ import { RIVAL } from '../src/content/rival';
 import { defaultConfig, missionIds, rivalRunOptions } from '../src/sandbox/config';
 import { buildRunLaunch } from '../src/sandbox/launch';
 import { findPreset } from '../src/sandbox/presets';
+import { findScenario } from '../src/sandbox/scenarios';
 import { groundSummary, SandboxEventTally } from '../src/sandbox/stats';
 import { attachSandbox } from '../src/sandbox/tools';
 import { damageEnemy } from '../src/simulation/combat';
@@ -104,6 +105,20 @@ describe('비밀 작전: 공통', () => {
       expect(objectiveLine(s).text).toContain('목표');
       expect(rivalCrowdMul(s)).toBeCloseTo(0.4);
     }
+  });
+  it('상황 카드로도 같은 작전과 응답회 설정이 시작된다', () => {
+    for (const mode of ['extract', 'defend', 'base'] as const) {
+      const g = findScenario(`covert-${mode}`)!.apply(defaultConfig()).ground;
+      const o = createRunState(g.seed, BALANCE, buildRunLaunch(g)).objective;
+      expect(o.kind === 'covert' && o.mode).toBe(mode);
+    }
+    const team = (id: string): unknown => {
+      const g = findScenario(id)!.apply(defaultConfig()).ground;
+      return [g.rival, g.rivalTeam, g.rivalBeacons];
+    };
+    expect(team('rival-cell')).toEqual(['0', 'agents', 0]);
+    expect(team('rival-mixed')).toEqual(['40', 'mixed', 0]);
+    expect(team('rival-beacons')).toEqual(['40', 'mixed', 3]);
   });
   it('같은 시드면 같은 결과가 나온다', () => {
     for (const mode of ['extract', 'defend', 'base'] as const) {
