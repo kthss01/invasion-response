@@ -475,6 +475,9 @@ function toAlert(s: CommandMockState, e: MockEvent): AlertView {
         title: `납치 동시 발생 ${e.pins.length}곳`,
         body: ['서로 다른 권역의 세 곳에서 동시에 신고가 들어왔다. 수송기는 한 곳에만 보낼 수 있다.'],
         targetId: e.groupId,
+        // 여러 지역이 걸린 사건 (결정 74): 지구본이 세 곳을 한 화면에 담는다
+        regionId: e.pins[0].regionId,
+        regionIds: e.pins.map((p) => p.regionId),
         actions: [
           { id: 'openAbduction', label: '작전실로 이동' },
           { id: 'dismiss', label: '상황판으로' },

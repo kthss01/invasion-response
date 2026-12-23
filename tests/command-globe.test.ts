@@ -6,6 +6,7 @@ import {
   destination,
   dragView,
   edgePoint,
+  fitView,
   greatCirclePoint,
   headingToBearing,
   lerpView,
@@ -172,5 +173,39 @@ describe('지구본 화면 점 → 지역 판정 (지도 클릭)', () => {
     const v: GlobeView = { lon: -150, lat: 0, zoom: 1 }; // 태평양 한가운데
     expect(regionIndexAtScreen(cells, f.cx, f.cy, v, f)).toBe(-1);
     expect(regionIndexAtScreen(cells, f.cx + f.r + 5, f.cy, v, f)).toBe(-1);
+  });
+});
+
+describe('여러 지점 한 화면에 (여러 지역 사건)', () => {
+  const f: GlobeFrame = { cx: 400, cy: 200, r: 180 };
+  it('한 지점이면 그 지점을 가운데, 최대 배율', () => {
+    const v = fitView([{ lon: 30, lat: 10 }], 1.6);
+    expect(v.lon).toBeCloseTo(30);
+    expect(v.lat).toBeCloseTo(10);
+    expect(v.zoom).toBeCloseTo(1.6);
+  });
+  it('세 지점이 모두 앞면, 지구본 반지름의 85% 안에 든다', () => {
+    const pts = [
+      { lon: -40, lat: -15 },
+      { lon: 25, lat: 50 },
+      { lon: 15, lat: 25 },
+    ];
+    const v = fitView(pts, 1.6);
+    const fr = { ...f, r: f.r * v.zoom };
+    for (const p of pts) {
+      const q = project(p.lon, p.lat, v, fr);
+      expect(q.z).toBeGreaterThan(0.12);
+      expect(Math.hypot(q.x - fr.cx, q.y - fr.cy)).toBeLessThanOrEqual(f.r * 0.85 + 1e-6);
+    }
+    expect(v.zoom).toBeLessThan(1.6);
+  });
+  it('날짜 변경선 양쪽 지점의 가운데는 변경선 근처', () => {
+    const v = fitView([{ lon: 170, lat: 0 }, { lon: -170, lat: 0 }], 1.6);
+    expect(Math.abs(wrapLon(v.lon - 180))).toBeLessThan(1e-6 + 1);
+  });
+  it('정반대 두 지점도 오류 없이 첫 지점을 가운데로', () => {
+    const v = fitView([{ lon: 0, lat: 0 }, { lon: 180, lat: 0 }], 1.6);
+    expect(v.lon).toBeCloseTo(0);
+    expect(v.zoom).toBeGreaterThanOrEqual(0.85);
   });
 });

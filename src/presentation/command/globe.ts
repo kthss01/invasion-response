@@ -192,3 +192,31 @@ export function dragView(v: GlobeView, dx: number, dy: number, radius: number): 
   const k = 57.3 / Math.max(40, radius);
   return clampView({ lon: v.lon - dx * k, lat: v.lat + dy * k, zoom: v.zoom });
 }
+
+/**
+ * 여러 지점을 한 화면에 담는 보기 (결정 74, 여러 지역이 걸린 사건).
+ * 가운데 = 단위 벡터 평균의 방향. 배율 = 가장 먼 지점이 지구본 반지름의 fill 비율 안에 들도록, maxZoom 이하.
+ * 90도 넘게 떨어진 지점은 한 면에 담을 수 없어 뒷면에 남는다(가장자리 표시로 알린다).
+ */
+export function fitView(points: readonly { lon: number; lat: number }[], maxZoom: number, fill = 0.85): GlobeView {
+  if (points.length === 0) return clampView({ lon: 0, lat: 20, zoom: 1 });
+  let sx = 0;
+  let sy = 0;
+  let sz = 0;
+  for (const p of points) {
+    const [x, y, z] = toVec(p.lon, p.lat);
+    sx += x;
+    sy += y;
+    sz += z;
+  }
+  const n = Math.hypot(sx, sy, sz);
+  // 정반대 지점끼리면 평균이 0 이 된다: 첫 지점을 가운데로
+  const center =
+    n < 1e-6
+      ? { lon: points[0].lon, lat: points[0].lat }
+      : { lon: (Math.atan2(sy, sx) * 180) / Math.PI, lat: (Math.asin(Math.max(-1, Math.min(1, sz / n))) * 180) / Math.PI };
+  const far = Math.max(...points.map((p) => angularDistance(center, p)));
+  const s = Math.sin((Math.min(far, 90) * Math.PI) / 180);
+  const zoom = s < 1e-6 ? maxZoom : Math.min(maxZoom, fill / s);
+  return clampView({ ...center, zoom });
+}

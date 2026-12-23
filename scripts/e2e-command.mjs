@@ -24,7 +24,8 @@ function check(name, ok, detail = '') {
 // 등장 애니메이션(카드 튀어나옴 등)이 끝난 뒤 찍는다
 const shot = async (n) => {
   if (!shotDir) return;
-  await page.waitForTimeout(450);
+  // 새 사건 카드는 지구본이 돈 뒤 1초 늦게 뜬다 (결정 74)
+  await page.waitForTimeout((await page.locator('.cmd-modal.globe-lead').count()) ? 1500 : 450);
   await page.screenshot({ path: `${shotDir}/${n}.png` });
 };
 const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -300,6 +301,7 @@ check('Enter → 맨 앞 행동(확인)으로 카드 닫힘', (await page.locato
 await page.locator('.scan-btn').click();
 await page.waitForSelector('.ev-ufoDetected', { timeout: 5000 });
 check('비행체 탐지 카드: 요격기 출격(기본)·추적만', (await page.locator('.ev-opt.primary[data-action="openIntercept"]').isEnabled()) && (await page.locator('.ev-opt[data-action="dismiss"]').isVisible()));
+check('새 사건 카드는 지구본이 돈 뒤 늦게 뜬다(.globe-lead)', (await page.locator('.cmd-modal.globe-lead').count()) === 1);
 check('비행체 카드에 비행체 정보(위치·접촉 가능 시간)', (await page.locator('.ev-facts').textContent()).includes('서유럽'));
 check('비행체 신호가 지도에 표시', (await page.locator('.geo-ufo[data-contact="ufo-1"]').count()) === 1);
 // 홀로그램 상황판(결정 57): 평소 푸른빛, 위험 경보 카드가 떠 있는 동안만 붉은빛
@@ -342,6 +344,17 @@ await page.locator('.ev-opt[data-action="openResearch"]').click();
 check('연구실로 이동 → lab', (await cmd(() => window.__slCommand.state.opened.at(-1))) === 'lab');
 
 check('납치 3곳 동시 발생 카드', (await next()) === 'abduction');
+await settle();
+const abdFit = await cmd(() => {
+  const s = window.__slCommand.screen;
+  const m = document.querySelector('.geo-map').getBoundingClientRect();
+  return ['sa-east', 'af-north', 'eu-east'].map((id) => {
+    const r = window.__slCommand.vm().regions.find((x) => x.id === id);
+    const p = s.clientPointOf(-180 + r.mapX * 360, 80 - r.mapY * 138);
+    return { id, front: p.front, inside: p.x > m.left && p.x < m.right && p.y > m.top && p.y < m.bottom };
+  });
+});
+check('여러 지역 사건(납치 세 곳) → 세 지역이 모두 지구본 앞면·지도 안에', abdFit.every((a) => a.front && a.inside), JSON.stringify(abdFit));
 check('납치 카드 3장(보상·시한·미대응 공포 예고)', (await page.locator('.ev-mission').count()) === 3 && (await page.locator('.ev-mission .penalty').count()) === 3);
 await shot('6-missions');
 await page.locator('.ev-opt[data-action="openAbduction"]').click();

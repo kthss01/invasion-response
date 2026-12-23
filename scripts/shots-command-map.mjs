@@ -74,7 +74,7 @@ for (const [w, h] of [
     await page.keyboard.press('Enter');
     await page.locator('.scan-btn').click();
     await page.waitForSelector('.ev-ufoDetected');
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(1700); // 지구본이 돌고 카드가 뜬 뒤 (결정 74)
     await page.screenshot({ path: `${dir}/${tag}-alarm-${w}.png` });
   }
   await page.close();

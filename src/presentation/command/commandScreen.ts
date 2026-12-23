@@ -20,12 +20,14 @@ import {
   type CommandViewModel,
   type ListTab,
   type MissionFilter,
+  type AlertView,
   type RegionId,
+  type RegionView,
   type ScanSpeedIndex,
   type ShortcutId,
 } from './model';
 import { WorldMap, regionLonLat, type FlightView, type Leader } from './map';
-import { angularDistance, clampView, dragView, ease, greatCirclePoint, lerpView, projectVec, toVec, viewBasis, type GlobeFrame, type GlobeView } from './globe';
+import { angularDistance, clampView, dragView, ease, fitView, greatCirclePoint, lerpView, projectVec, toVec, viewBasis, type GlobeFrame, type GlobeView } from './globe';
 import { layoutOverlay, measureOverlay, type OverlayCache } from './globeOverlay';
 import { visualSettings } from '../visualSettings';
 import { alarmActive, renderCommand, updateLive, type CommandCallbacks } from './view';
@@ -268,6 +270,17 @@ export class CommandScreen {
     const dur = Math.min(1.2, 0.35 + (dist / 180) * 0.9 + Math.abs(to.zoom - this.view.zoom) * 0.15);
     this.tween = { from: { ...this.view }, to, offFrom: this.offX, offTo, t0: this.animT, dur };
     this.syncMoving();
+  }
+
+  /** 사건 카드에 걸린 지역 (regionIds, 없으면 regionId 하나). 모르는 지역은 뺀다 */
+  private alertRegions(alert: AlertView): RegionView[] {
+    const ids = alert.regionIds?.length ? alert.regionIds : alert.regionId ? [alert.regionId] : [];
+    const out: RegionView[] = [];
+    for (const id of new Set(ids)) {
+      const r = this.vm?.regions.find((x) => x.id === id);
+      if (r) out.push(r);
+    }
+    return out;
   }
 
   /** 브리핑이 열려 있으면 지구본을 오른쪽으로 비킨다 */
@@ -532,13 +545,24 @@ export class CommandScreen {
       this.pendingInitOffset = false;
       this.offX = this.briefOffset();
     }
-    // 사건이 생기면 그 지점으로 돌아가며 확대하고, 카드를 닫으면 원래 크기로
-    if (isNewAlert && alert.regionId && this.viewInit) {
+    // 사건이 생기면 그 지점으로 돌아가며 확대하고, 카드를 닫으면 원래 크기로.
+    // 여러 지역이 걸린 사건(납치 세 곳 등)은 걸린 지역이 한 화면에 들도록 가운데·배율을 맞춘다 (반대편이면 가장자리 표시)
+    const alertRegions = alert ? this.alertRegions(alert) : [];
+    if (isNewAlert && alertRegions.length > 1 && this.viewInit) {
+      this.lookAt(fitView(alertRegions.map((r) => regionLonLat(r)), GLOBE.alertZoom), this.briefOffset());
+      this.zoomedForAlert = true;
+    } else if (isNewAlert && alert.regionId && this.viewInit) {
       this.lookAtRegion(alert.regionId, { zoom: GLOBE.alertZoom });
       this.zoomedForAlert = true;
     } else if (!alert && this.zoomedForAlert) {
       this.zoomedForAlert = false;
-      this.lookAt({ ...(this.tween?.to ?? this.view), zoom: 1.1 }, this.briefOffset());
+      // 여러 지역을 담느라 작게 본 경우는 그 배율을 지켜 걸린 지역이 계속 보이게
+      const cur = this.tween?.to ?? this.view;
+      this.lookAt({ ...cur, zoom: Math.min(1.1, cur.zoom) }, this.briefOffset());
+    }
+    // 새 사건: 지구본이 그 지점으로 도는 것을 먼저 보여 주고 카드는 조금 뒤에 뜬다 (움직임 줄이기면 바로)
+    if (isNewAlert && alertRegions.length > 0 && this.viewInit && !reducedMotion()) {
+      this.root.querySelector('.cmd-modal')?.classList.add('globe-lead');
     }
     this.drawMap();
     const mapEl = this.root.querySelector('.geo-map');
@@ -564,6 +588,7 @@ export class CommandScreen {
       alarm: alarmActive(this.vm),
       still: reducedMotion(),
       selectedRegionId: this.ui?.selectedRegionId ?? null,
+      alertRegionIds: this.vm.alerts[0] ? this.alertRegions(this.vm.alerts[0]).map((r) => r.id) : undefined,
       flight: this.flight?.view ?? null,
       leaders: this.leaders,
     });

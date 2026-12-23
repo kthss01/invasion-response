@@ -102,6 +102,8 @@ export interface GlobeDrawOptions {
   /** 움직임 줄이기: 주사선·깜빡임·궤도 애니메이션 없이 */
   still?: boolean;
   selectedRegionId?: string | null;
+  /** 떠 있는 사건 카드에 걸린 지역들: 윤곽을 깜박여 한눈에 보이게 */
+  alertRegionIds?: readonly string[];
   flight?: FlightView | null;
   leaders?: readonly Leader[];
 }
@@ -344,6 +346,7 @@ export class WorldMap {
     g.stroke();
 
     this.drawSatellites(g, vm, b, f, T);
+    for (const id of opts.alertRegionIds ?? []) if (id !== opts.selectedRegionId) this.drawSelection(g, id, b, f, T, '255, 140, 90');
     if (opts.selectedRegionId) this.drawSelection(g, opts.selectedRegionId, b, f, T);
     this.drawContactRoutes(g, vm, b, f, T);
     if (opts.leaders) this.drawLeaders(g, opts.leaders);
@@ -484,12 +487,12 @@ export class WorldMap {
     });
   }
 
-  private drawSelection(g: CanvasRenderingContext2D, regionId: string, b: ViewBasis, f: GlobeFrame, t: number): void {
+  private drawSelection(g: CanvasRenderingContext2D, regionId: string, b: ViewBasis, f: GlobeFrame, t: number, rgb = '255, 209, 102'): void {
     const idx = this.regionIds.indexOf(regionId);
     if (idx < 0) return;
     const L = buildLand();
     const pulse = 0.45 + 0.25 * Math.sin(t * 4);
-    g.fillStyle = `rgba(255, 209, 102, ${pulse.toFixed(3)})`;
+    g.fillStyle = `rgba(${rgb}, ${pulse.toFixed(3)})`;
     const size = Math.max(2, Math.round(f.r * 0.019)) + 1;
     for (const k of this.regionEdge[idx]) {
       const p = projectVec(L.vx[k], L.vy[k], L.vz[k], b, f);

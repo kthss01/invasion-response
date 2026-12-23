@@ -26,6 +26,9 @@
 
 .command {
   position: relative;
+  /* 한글은 낱말(띄어쓰기) 단위로 줄을 나눈다. 한 낱말이 칸보다 길 때만 낱말 안에서 나눈다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: clamp(264px, 21vw, 340px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -1774,6 +1777,17 @@
 @keyframes modal-in {
   from {
     opacity: 0;
+  }
+}
+
+/* 새 사건 (결정 74): 지구본이 사건 지점으로 돌며 확대하는 것을 먼저 보이고 카드는 1초 뒤에 [잠정] */
+.cmd-modal.globe-lead {
+  animation: modal-in 220ms ease-out 1s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmd-modal.globe-lead {
+    animation: none;
   }
 }
 
