@@ -5,6 +5,7 @@ import { BALANCE } from '../src/content/balance';
 import { bakeCell, variant, type AlienVariant, type LookId } from '../src/presentation/aliens/bake';
 import type { Pose } from '../src/presentation/aliens/body';
 import { EXTRA_POSES, LOOKS } from '../src/presentation/aliens/catalog';
+import { lobHeight } from '../src/presentation/aliens/trooperView';
 import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift } from '../src/presentation/aliens/choose';
 import { poseAt } from '../src/presentation/aliens/sheets';
 import type { Enemy } from '../src/simulation/state';
@@ -181,6 +182,20 @@ describe('외형·자세 고르기', () => {
     const struck = (target: number, resisted: boolean) => ({ type: 'mindStruck', id: 1, target, duration: 2, resisted }) as const;
     Renderer.prototype.handleEvents.call(host as unknown as Renderer, [struck(2, true), struck(1, false)]);
     expect(shouted).toEqual([2]);
+  });
+
+  it('강습체는 사격·투척·포효가 서로 다른 모습이고, 투척탄은 손에서 떠나 땅에 닿는다', () => {
+    const c = (poseLeft: number, roarLeft: number, mode: 'move' | 'aim' = 'move') =>
+      enemy({ role: 'trooper', assault: { throwCd: 5, poseLeft, roarLeft, roarCd: 0 }, ranged: { kind: 'spitter', mode, timer: 0.5, dirX: 1, dirY: 0 } });
+    expect([c(0, 0, 'aim'), c(0.3, 0), c(0.3, 2), c(0, 2)].map((e) => chooseVariant(e, 'mixed').key)).toEqual(['trooper', 'trooper#1', 'trooper#1', 'trooper#2']);
+    const f = LOOKS.trooper.frames;
+    expect([c(0.29, 0), c(0.1, 0)].map((e) => chooseColumn(e, 'trooper', 0, 300, true, 1))).toEqual([f + 1, f + 2]);
+    expect(lobHeight(0)).toBeGreaterThan(20);
+    expect(lobHeight(1)).toBe(0);
+    const thrown: number[][] = [];
+    const host = { fx: { handle: () => {} }, aliens: { troopers: { noteThrow: (...a: number[]) => thrown.push(a) } } };
+    Renderer.prototype.handleEvents.call(host as unknown as Renderer, [{ type: 'grenadeThrown', id: 1, x: 1, y: 2, tx: 3, ty: 4 }]);
+    expect(thrown).toEqual([[1, 2, 3, 4]]);
   });
 
   it('시민을 붙잡은 번식체는 대원과 멀어도 갈고리를 벌렸다 죈다', () => {

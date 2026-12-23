@@ -16,11 +16,13 @@ const BEAST = mat('#3c342b', '#5e5244', '#8a7a66', '#b8a78e');
 const MANTA = mat('#3a243e', '#5a3a5e', '#8a6a8e', '#b898bc');
 const EYE = glow('#ffb3ff', '#ffffff');
 
-/** 강습체: 앞으로 숙인 두꺼운 몸, 등의 관 모양 탄창 둘, 오른팔의 굵은 3구 화기. 준비 때 왼팔로 투척탄을 치켜든다 */
+/** 강습체: 앞으로 숙인 두꺼운 몸, 등의 관 모양 탄창 둘, 오른팔의 굵은 3구 화기. 단계 1 = 투척(왼팔로 투척탄을 치켜들었다 던짐), 2 = 포효(두 팔을 벌리고 얼굴판과 관이 붉게 달아오름) */
 export const trooper: Draw = (g, p, t) => {
   const a = gait(p);
-  const lob = p.name === 'wind';
-  const thrown = p.name === 'strike';
+  const lob = t.stage === 1 && p.name === 'wind';
+  const thrown = t.stage === 1 && p.name === 'strike';
+  const roar = t.stage === 2 && isMove(p);
+  const aim = !lob && !thrown && (p.name === 'wind' || p.name === 'strike');
   const bob = isMove(p) ? Math.abs(Math.sin(a)) * 0.9 : 0;
   stance(g, p, 0, () => {
     legs(g, p, { hip: 7, width: 2.6, stride: 2.9, lift: 1.9, r: 1.7, knee: 1.2, foot: 1.8 }, HIDE, GUNMETAL);
@@ -29,22 +31,22 @@ export const trooper: Draw = (g, p, t) => {
       g.part().ball([1.8, 0, 11.6], [2.9, 4.0, 3.0], t.elite ? VETERAN : GUNMETAL);
       for (const s of [-1, 1]) {
         g.part().limb([-2.6, s * 2.2, 11], 1.5, [-4.6, s * 3.0, 18], 1.2, GUNMETAL);
-        g.ball([-4.7, s * 3.05, 18.6], 1.1, PLASMA);
+        g.ball([-4.7, s * 3.05, 18.6], t.stage === 2 ? 1.6 : 1.1, t.stage === 2 ? RED : PLASMA);
         g.part().ball([0.2, s * 5.0, 13.4], [2.5, 2.2, 2.2], t.elite ? VETERAN : HIDE);
       }
       // 왼팔
-      const hand: Vec = lob ? [-1.6 + p.k, -6.4, 19 + p.k] : thrown ? [7.6, -4.4, 12] : [4.4, -4.0, 8 + (isMove(p) ? Math.sin(a) : 0)];
-      g.part().joint([0.4, -5, 13], [lob ? -0.4 : 2.4, -6.6, lob ? 15.4 : 10], hand, [1.5, 1.3, 1.2], HIDE);
-      if (lob) g.ball([hand[0], hand[1], hand[2] + 2.2], 1.9, PLASMA);
+      const hand: Vec = t.stage === 1 && isMove(p) ? [2.4, -6.6, 14] : lob ? [-1.6 + p.k, -6.4, 19 + p.k] : thrown ? [7.6, -4.4, 12] : roar ? [2.6, -9.6, 15 + Math.sin(a)] : aim ? [7.4, 2.4, 10.6] : [4.4, -4.0, 8 + (isMove(p) ? Math.sin(a) : 0)];
+      g.part().joint([0.4, -5, 13], [lob ? -0.4 : 2.4, roar ? -8 : -6.6, lob ? 15.4 : roar ? 11.4 : 10], hand, [1.5, 1.3, 1.2], HIDE);
+      if (lob || (t.stage === 1 && isMove(p))) g.ball([hand[0], hand[1], hand[2] + 2.2], 1.9, PLASMA);
       // 오른팔 화기
-      const kick = p.name === 'hurt' ? 2 : 0;
+      const kick = p.name === 'hurt' ? 2 : aim ? 1.4 : 0;
       g.part().joint([0.4, 5, 13], [2.4, 6.4, 10], [4.6, 5.2, 9.6 + kick], [1.5, 1.4, 1.5], HIDE);
       g.part().limb([4.4, 5.0, 9.8 + kick], 2.1, [9.0, 4.6, 9.8 + kick], 1.6, GUNMETAL);
       const n = t.elite ? 5 : 3;
       for (let i = 0; i < n; i++) g.ball([10.4, 4.6 + Math.cos((i / n) * TAU) * 1.3, 9.8 + kick + Math.sin((i / n) * TAU) * 1.3], 0.65, PLASMA);
       // 목 없이 파묻힌 얼굴판
       g.part().ball([3.0, 0, 15.4], [2.4, 2.7, 2.0], HIDE);
-      g.limb([5.0, -1.7, 15.6], 0.7, [5.0, 1.7, 15.6], 0.7, RED);
+      g.limb([5.0, -1.7, 15.6], roar ? 1.1 : 0.7, [5.0, 1.7, 15.6], roar ? 1.1 : 0.7, RED);
       if (t.nest) vines(g, 13, 3.6, 3);
     });
   });

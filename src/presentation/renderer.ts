@@ -292,6 +292,9 @@ export class Renderer {
         case 'mindStruck':
           if (ev.resisted) this.aliens.mind.noteResist(ev.target); // "저항!" (aliens/mindView.ts)
           break;
+        case 'grenadeThrown':
+          this.aliens.troopers.noteThrow(ev.x, ev.y, ev.tx, ev.ty); // 강습체가 던진 투척탄 (aliens/trooperView.ts)
+          break;
         case 'hostHatched':
           this.aliens.noteHatch(ev.id, ev.x, ev.y);
           break;
@@ -423,6 +426,7 @@ export class Renderer {
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
       if (this.heals.length > 0) this.drawHeals();
       if (this.squad && !pv) drawSquadOverlay(ctx, this.squad, at); // 카드 그림에는 HP 띠·이름표를 넣지 않는다
+      this.aliens.troopers.draw(ctx, state, at); // 강습체의 투척탄과 포효 (aliens/trooperView.ts)
       this.aliens.mind.draw(ctx, state, at); // 정신 교란된 대원 (aliens/mindView.ts)
       for (const layer of this.worldLayers.over) layer(ctx, state, at);
       this.fx.drawTop(ctx, state); // 피해 숫자, 보스 공격 예고는 맨 위

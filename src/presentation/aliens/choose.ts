@@ -57,6 +57,7 @@ export function chooseVariant(e: Enemy, family: CrowdFamily, hatchWarn = 2, blin
     if (special === 'linker' && ((e.link?.targetId ?? -1) >= 0 || (e.linkCount ?? 0) > 0)) stage = 1; // 연결 중
     if (special === 'host' && e.hatchLeft !== undefined && e.hatchLeft <= hatchWarn) stage = blinkStage(e.hatchLeft, blink); // 부화 예고
     if (special === 'controller' && mindAim(e)) stage = 1; // 정신 교란 예고 (보통 사격과 다른 모습)
+    if (e.assault) stage = e.assault.poseLeft > 0 ? 1 : e.assault.roarLeft > 0 ? 2 : 0; // 강습체: 투척·포효
     if (e.glide) stage = isAirborne(e) ? 1 : e.glide.phase === 'stall' ? 2 : 0; // 강하체: 땅·공중·날개 접음
     if (e.drone?.mode === 'arming') stage = blinkStage(e.drone.armLeft, blink); // 자폭 예고
     return cached(special, stage, false, elite, false);
@@ -86,6 +87,7 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
   if (e.drone?.mode === 'arming') return wind + 1;
   if (mindAim(e)) return wind + 1;
+  if (e.assault && e.assault.poseLeft > 0) return e.assault.poseLeft > 0.2 ? wind + 1 : strike; // 치켜들었다가 던진다
   if (isGrabbing(e)) return Math.floor(e.grabLeft! * 4) % 2 ? strike : wind + 1; // 시민을 붙잡은 번식체: 갈고리를 벌렸다 죈다
   if (e.glide && e.glide.phase !== 'ground') {
     // 날아오르기 직전 움츠렸다가 날갯짓한다. 착지한 뒤에는 멈춰 있다

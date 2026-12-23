@@ -56,7 +56,7 @@ export const LOOKS = {
   linker: look(linker, 11, 34, 4, 1.2, { stages: 2 }),
   controller: look(controller, 15, 46, 4, 0.8, { stages: 2 }),
   warden: look(warden, 24, 76, 4, 0.9),
-  trooper: look(trooper, 17, 48, 4, 1.1),
+  trooper: look(trooper, 17, 52, 4, 1.1, { stages: 3 }),
   breaker: look(breaker, 20, 54, 4, 1.1, { stages: 2 }),
   glider: look(glider, 12, 46, 4, 2.0, { stages: 3, aloft: 1 }),
   heavy_glider: look(heavyGlider, 16, 50, 4, 1.6, { stages: 3, aloft: 1 }),

@@ -11,6 +11,7 @@ import { DIRS, type AlienVariant } from './bake';
 import { LOOKS } from './catalog';
 import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift, mindAim, rivalVariant } from './choose';
 import { MindView } from './mindView';
+import { TrooperView } from './trooperView';
 import { AlienSheets } from './sheets';
 
 /** 개체마다 앞 프레임에서 기억하는 것 */
@@ -63,6 +64,7 @@ export class AlienView {
   readonly sheets = new AlienSheets();
   /** 교란된 대원 표시 (대원 몸을 그린 뒤 renderer 가 부른다) */
   readonly mind = new MindView();
+  readonly troopers = new TrooperView();
   private memory = new Map<number, Memory>();
   private corpses: Corpse[] = [];
   private shards: Shard[] = [];
@@ -76,6 +78,7 @@ export class AlienView {
     this.corpses.length = 0;
     this.shards.length = 0;
     this.mind.reset();
+    this.troopers.reset();
     this.lastTime = -1;
   }
 
