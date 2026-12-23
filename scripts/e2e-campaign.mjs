@@ -284,6 +284,14 @@ await page.waitForSelector('.air-result', { timeout: 15000 });
 await page.locator('.air-result .air-primary').click();
 await waitMode('command');
 await page.waitForSelector('.event-card', { timeout: 5000 });
+// 결정 88: 결과 카드보다 먼저 지구본 그 자리에 격추 표시, 편대가 본부로 돌아온다 (이름표는 한 자씩 찍힌다)
+await page.waitForFunction(() => document.querySelector('.geo-callout:not([hidden]) b')?.textContent === '격추 확인', null, { timeout: 3000 }).catch(() => {});
+const airBack = await page.evaluate(() => ({
+  callout: document.querySelector('.geo-callout:not([hidden]) b')?.textContent ?? null,
+  lead: document.querySelector('.cmd-modal')?.style.getPropertyValue('--lead') ?? '',
+  back: !!window.__sl.app.flow.command.flight,
+}));
+check('공중전 뒤 지구본: "격추 확인" 표시·귀환 비행·카드는 늦게(결정 88)', airBack.callout === '격추 확인' && airBack.lead === '2.6s', JSON.stringify(airBack));
 const airCard = await page.locator('.event-card h2').first().textContent();
 const air = await page.evaluate(() => {
   const c = window.__sl.app.flow.campaign;

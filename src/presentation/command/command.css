@@ -1780,9 +1780,9 @@
   }
 }
 
-/* 새 사건 (결정 74): 지구본이 사건 지점으로 돌며 확대하는 것을 먼저 보이고 카드는 1초 뒤에 [잠정] */
+/* 새 사건 (결정 74·88): 지구본의 그 자리에서 상황(신호 고리·탐지선)을 먼저 보이고 카드는 --lead 초 뒤에 [잠정] */
 .cmd-modal.globe-lead {
-  animation: modal-in 220ms ease-out 1s both;
+  animation: modal-in 220ms ease-out var(--lead, 1s) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2280,4 +2280,160 @@
   width: 20px !important;
   height: 20px;
   margin: -3px 0;
+}
+
+/* ---------- 스캔·출격 연출 (결정 88) ---------- */
+
+/* 스캔 중 표시: 지도 왼쪽 위 */
+.scan-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 8px;
+  border: 2px solid var(--cc-ink);
+  background: rgba(3, 12, 8, 0.86);
+  box-shadow: 0 0 0 1px rgba(108, 240, 138, 0.5);
+  pointer-events: none;
+}
+
+.scan-hud .scan-radar i {
+  animation: radar-spin 2.4s linear infinite;
+}
+
+.scan-hud-text {
+  display: grid;
+  line-height: 1.25;
+}
+
+.scan-hud-text b {
+  color: #6cf08a;
+  font-size: var(--fs-small);
+  letter-spacing: 0.08em;
+}
+
+.scan-hud-time {
+  font-family: var(--mono);
+  font-size: var(--fs-body);
+  color: #e8f4ff;
+}
+
+.scan-hud-text small {
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+/* 격납고 발진 장면: 지도 전체를 덮는다 */
+.launch-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  overflow: hidden;
+  background: #0a0e11;
+  pointer-events: none;
+}
+
+.launch-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.launch-cap {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 2px solid var(--cc-ink);
+  border-left: 5px solid #e8c35a;
+  background: rgba(3, 6, 7, 0.85);
+  font-size: var(--fs-small);
+  color: #e8f4ff;
+}
+
+.launch-cap b {
+  color: #ffd166;
+  letter-spacing: 0.04em;
+}
+
+.launch-skip {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  padding: 4px 8px;
+  background: rgba(3, 6, 7, 0.7);
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+/* 조준 고정 뒤 공중전으로 넘어가는 섬광 */
+.sortie-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  background: #fff6d8;
+  pointer-events: none;
+  animation: sortie-flash 350ms ease-in both;
+}
+
+@keyframes sortie-flash {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 지구본 이름표 (신호 포착·상황 발생·조준 고정): 표지보다 위 */
+.geo-callout {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  display: grid;
+  gap: 1px;
+  min-width: 120px;
+  max-width: 250px;
+  padding: 5px 10px 5px 8px;
+  border: 2px solid var(--cc-ink);
+  border-left: 4px solid rgb(var(--callout-rgb, 255, 170, 80));
+  background: rgba(3, 6, 7, 0.88);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.geo-callout[hidden] {
+  display: none;
+}
+
+.geo-callout b {
+  color: rgb(var(--callout-rgb, 255, 170, 80));
+  font-size: var(--fs-small);
+  letter-spacing: 0.04em;
+  min-height: 1.2em;
+}
+
+.geo-callout small {
+  color: #e8f4ff;
+  font-size: var(--fs-label);
+}
+
+.geo-callout small:empty {
+  display: none;
+}
+
+/* 출격 연출 중에는 지도 표지를 흐려 궤적·조준이 잘 보이게 */
+.geo-map.sortie-on .geo-overlay,
+.geo-map.sortie-on .focus-card,
+.geo-map.sortie-on .scan-hud {
+  opacity: 0.25;
+  transition: opacity 200ms;
 }

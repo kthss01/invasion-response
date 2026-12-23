@@ -469,7 +469,7 @@ export class CampaignFlow {
     this.campaign = r.campaign; // 런 시드를 굴린 캠페인
     this.persist();
     this.clock.running = false;
-    if (this.screen === 'command') await this.command?.flyIntercept(contactId); // 결정 74: 기지 → 비행체 요격기 궤적
+    if (this.screen === 'command') await this.command?.flyIntercept(contactId, r.launch); // 결정 74·88: 격납고 발진 → 비행체 접근 → 조준 고정
     this.enter('air');
     // 공중전 모듈은 처음 요격할 때 불러온다 (첫 화면 번들을 가볍게)
     const { startAirRun } = await import('../presentation/air/airMode');

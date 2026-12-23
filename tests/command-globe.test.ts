@@ -1,7 +1,9 @@
 // 지휘소 지구본(결정 74): 정사영 투영·역투영(선택 판정)·가장자리 표시·항로·밤낮·끌기 계산.
+import { CONTACT_LOOP_DEG, contactPosition, drawPings } from '../src/presentation/command/globeFx';
 import { describe, expect, it } from 'vitest';
 import {
   angularDistance,
+  viewBasis,
   clampView,
   destination,
   dragView,
@@ -207,5 +209,30 @@ describe('여러 지점 한 화면에 (여러 지역 사건)', () => {
     const v = fitView([{ lon: 0, lat: 0 }, { lon: 180, lat: 0 }], 1.6);
     expect(v.lon).toBeCloseTo(0);
     expect(v.zoom).toBeGreaterThanOrEqual(0.85);
+  });
+});
+
+describe('지구본 연출 (결정 88)', () => {
+  it('비행체 표시 자리는 지역 기준점 둘레 고리 위에 있고 시간에 따라 움직인다', () => {
+    const at = { lon: 10, lat: 45 };
+    const a = contactPosition(at, 1, 0);
+    const b = contactPosition(at, 1, 5);
+    expect(angularDistance(at, a)).toBeCloseTo(CONTACT_LOOP_DEG, 3);
+    expect(angularDistance(at, b)).toBeCloseTo(CONTACT_LOOP_DEG, 3);
+    expect(angularDistance(a, b)).toBeGreaterThan(0.1);
+  });
+  it('시작 전(나이 음수) 신호 고리는 그리지 않는다 (음수 반지름 오류 없음)', () => {
+    const calls: number[] = [];
+    const g = new Proxy(
+      {},
+      {
+        get: (_t, k) => (k === 'arc' ? (_x: number, _y: number, r: number) => calls.push(r) : () => undefined),
+        set: () => true,
+      },
+    ) as unknown as CanvasRenderingContext2D;
+    const v = { lon: 0, lat: 0, zoom: 1 };
+    drawPings(g, [{ lon: 0, lat: 0, age: -0.3, rgb: '1, 2, 3' }, { lon: 0, lat: 0, age: 0.5, rgb: '1, 2, 3' }], viewBasis(v), { cx: 100, cy: 100, r: 80 }, false);
+    expect(calls.length).toBe(3);
+    expect(calls.every((r) => r > 0)).toBe(true);
   });
 });

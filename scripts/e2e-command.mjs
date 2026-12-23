@@ -284,7 +284,8 @@ check('위성 가동 지역 → 발사 버튼 없음', (await page.locator('.sat
 await page.locator('[data-speed="2"]').click();
 check('속도 ×3 선택', await page.locator('[data-speed="2"].active').isVisible());
 await page.keyboard.press('Space');
-check('Space → toggleScan → running', (await vmOf()).running === true && (await page.locator('.scan-text').textContent()) === '감시 중지');
+check('Space → toggleScan → running', (await vmOf()).running === true && (await page.locator('.scan-text').textContent()) === '스캔 중지');
+check('스캔 중 표시(결정 88): 지도 위 "스캔 중"·흐르는 시각', /스캔 중/.test((await page.locator('.scan-hud').textContent()) ?? '') && (await page.locator('.scan-hud [data-live="scan-time"]').count()) === 1);
 await page.waitForSelector('[data-alert]', { timeout: 5000 });
 const afterSat = await vmOf();
 check('사건 시각에서 정지·카드(위성 가동, 3일 14:00)', afterSat.running === false && afterSat.alert === 'satelliteOnline' && afterSat.hour === 62, JSON.stringify(afterSat));
@@ -293,7 +294,8 @@ await settle();
 const va = await view();
 check('사건 → 지구본이 그 지점(북미 동부)으로 돌며 확대', angDeg(va, await regionLL('na-east')) < 2 && va.zoom > 1.4, JSON.stringify(va));
 check('위험하지 않은 카드(위성 가동)는 경보 배색 아님', (await page.locator('.command.alarm').count()) === 0);
-check('카드가 떠 있으면 감시 진행 버튼 잠김', await page.locator('.scan-btn').isDisabled());
+check('카드가 떠 있으면 스캔 버튼 잠김', await page.locator('.scan-btn').isDisabled());
+check('스캔이 멈추면 버튼 이름 "스캔", 스캔 중 표시 사라짐', (await page.locator('.scan-text').textContent()) === '스캔' && (await page.locator('.scan-hud').count()) === 0);
 check('감시 중 키가 아래 화면으로 새지 않음', (await appMode()) === modeBefore);
 await page.keyboard.press('Enter');
 check('Enter → 맨 앞 행동(확인)으로 카드 닫힘', (await page.locator('.cmd-modal').count()) === 0 && (await vmOf()).alerts === 0);
@@ -304,6 +306,12 @@ check('비행체 탐지 카드: 요격기 출격(기본)·추적만', (await pag
 check('새 사건 카드는 지구본이 돈 뒤 늦게 뜬다(.globe-lead)', (await page.locator('.cmd-modal.globe-lead').count()) === 1);
 check('비행체 카드에 비행체 정보(위치·접촉 가능 시간)', (await page.locator('.ev-facts').textContent()).includes('서유럽'));
 check('비행체 신호가 지도에 표시', (await page.locator('.geo-ufo[data-contact="ufo-1"]').count()) === 1);
+const callout = await page
+  .waitForFunction(() => document.querySelector('.geo-callout:not([hidden]) b')?.textContent === '신호 포착', null, { timeout: 3000 })
+  .then(() => page.locator('.geo-callout').textContent())
+  .catch(() => null);
+check('비행체 탐지 → 지구본 그 자리에 "신호 포착" 이름표(결정 88)', callout !== null && callout.includes('서유럽'), String(callout));
+check('비행체 탐지 카드는 1.8초 늦게 뜬다', (await ev(() => document.querySelector('.cmd-modal')?.style.getPropertyValue('--lead'))) === '1.8s');
 // 홀로그램 상황판(결정 57): 평소 푸른빛, 위험 경보 카드가 떠 있는 동안만 붉은빛
 const mapTint = () =>
   ev(() => {
@@ -328,6 +336,48 @@ check('경보 창이 지역 상세 카드 위에 덮임', modalOnTop === 'modal'
 const redTint = await mapTint();
 check('비행체 경보 → 지도 붉은 배색(.alarm)', (await page.locator('.command.alarm').count()) === 1 && redTint.r > redTint.b, JSON.stringify(redTint));
 await shot('5-ufo-detected');
+
+// 요격기 출격 연출 (결정 88): 격납고 발진 → 지구본 접근(편대) → 조준 고정 → 섬광. 아무 키나 누르면 건너뛴다
+const sortieLaunch = {
+  contact: { id: 'ufo-1', ufoClass: 'scout', bossHpFrac: 1 },
+  interceptor: { id: 'i1', name: '매-1', hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile' },
+  wing: [
+    { interceptor: { id: 'i2', name: '매-2', hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: null }, pilot: { callsign: '번개' } },
+    { interceptor: { id: 'i3', name: '매-3', hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: null }, pilot: null },
+  ],
+  pilot: { callsign: '송골매' },
+  alienStage: 0,
+  seed: 1,
+};
+const startSortie = () =>
+  cmd((l) => {
+    window.__sortieDone = null;
+    const t0 = performance.now();
+    window.__slCommand.screen.flyIntercept('ufo-1', l).then(() => (window.__sortieDone = performance.now() - t0));
+  }, sortieLaunch);
+await startSortie();
+await page.waitForSelector('.launch-stage', { timeout: 3000 }).catch(() => {});
+const stageText = await page.locator('.launch-stage').textContent().catch(() => '');
+check('출격 → 격납고 발진 장면(편대 3기·파일럿)', /긴급 발진/.test(stageText) && /송골매/.test(stageText) && /번개/.test(stageText), stageText);
+check('출격 연출 중 지도 움직임 표시', (await page.locator('.geo-map[data-moving]').count()) === 1);
+await page.waitForFunction(() => window.__slCommand.screen.flight?.view.count === 3, null, { timeout: 5000 }).catch(() => {});
+check('발진 뒤 지구본 위 편대(3기) 접근', (await cmd(() => window.__slCommand.screen.flight?.view.count ?? 0)) === 3);
+await page.waitForFunction(() => window.__slCommand.screen.lock?.k >= 1, null, { timeout: 6000 }).catch(() => {});
+check('접근 끝 → 조준 고정 꺾쇠·이름표', (await page.locator('.geo-callout:not([hidden])').textContent()).includes('교전 개시'));
+await page.waitForFunction(() => window.__sortieDone !== null, null, { timeout: 8000 }).catch(() => {});
+const sortieMs = await ev(() => window.__sortieDone);
+check('출격 연출 5~7초 뒤 끝남(덮개 정리)', sortieMs !== null && sortieMs > 4500 && sortieMs < 7500 && (await page.locator('.launch-stage, .sortie-flash').count()) === 0, String(sortieMs));
+await startSortie();
+await page.waitForSelector('.launch-stage', { timeout: 3000 }).catch(() => {});
+await page.waitForTimeout(300);
+await page.keyboard.press('x');
+await page.waitForFunction(() => window.__sortieDone !== null, null, { timeout: 3000 }).catch(() => {});
+check('출격 연출: 아무 키나 누르면 건너뜀', ((await ev(() => window.__sortieDone)) ?? 9999) < 2000 && (await page.locator('.launch-stage').count()) === 0);
+await page.emulateMedia({ reducedMotion: 'reduce' });
+await startSortie();
+await frames();
+check('움직임 줄이기: 출격 연출 없이 바로 공중전으로', ((await ev(() => window.__sortieDone)) ?? 9999) < 300 && (await page.locator('.launch-stage').count()) === 0);
+await page.emulateMedia({ reducedMotion: 'no-preference' });
 await page.locator('.ev-opt[data-action="openIntercept"]').click();
 await settle();
 check('경보 카드 닫힘 → 배율이 돌아옴', (await view()).zoom < 1.3, String((await view()).zoom));

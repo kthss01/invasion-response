@@ -1,6 +1,8 @@
 // 지휘소 화면 컨트롤러: 화면 선택 상태(속도·선택 지역)와 지구본 보기(결정 74)를 들고, 그리기는 view.ts·map.ts 에 맡긴다.
 // 지구본: 끌어서 돌리고(휠·키보드로 확대·회전), 가만히 두면 천천히 돈다. 사건이 생기면 그 지점으로 돌아가며 확대하고,
 // 작전·지역을 고르면 그쪽으로 돈다. 출격하면 기지에서 목적지로 나는 궤적을 보여 준 뒤 넘어간다.
+// 결정 88: 스캔 중에는 본부·위성 레이더 빔이 돌고, 새 상황은 지구본의 그 자리(신호 고리·이름표)에서 먼저 벌어진 뒤 카드가 뜬다.
+// 요격 출격은 격납고 발진 → 지구본 접근(편대) → 조준 고정 → 섬광으로 공중전에 이어지고, 돌아오면 격추·귀환을 보여 준다.
 // 움직임 줄이기 설정이면 회전 연출 없이 바로 그 자리로 간다.
 // 캠페인 시간을 흘리고 사건을 만드는 것은 소유자(app.ts 통합, 메타 규칙)의 일이다. 계약은 04 문서 7.7절 콜백을 따른다.
 //   - 감시 진행 중(vm.running && 사건 카드 없음)에는 매 프레임 actions.advance(실시간 × 속도)를 부른다.
@@ -28,7 +30,12 @@ import {
   type ScanSpeedIndex,
   type ShortcutId,
 } from './model';
-import { WorldMap, regionLonLat, type FlightView, type Leader } from './map';
+import { WorldMap, contactLonLat, radarSources, regionLonLat, type FlightView, type Leader } from './map';
+import type { DetectLine, LockView, LonLat, Ping } from './globeFx';
+import { HANGAR_SEC, LaunchStage, type StageCraft } from './launchStage';
+import { isSoundId } from '../../audio/sounds';
+import { resolveLoadout } from '../../content/aircraft';
+import type { AirLaunch } from '../../squad/contract';
 import { angularDistance, clampView, dragView, ease, fitView, greatCirclePoint, lerpView, projectVec, toVec, viewBasis, type GlobeFrame, type GlobeView } from './globe';
 import { layoutOverlay, measureOverlay, type OverlayCache } from './globeOverlay';
 import { visualSettings } from '../visualSettings';
@@ -91,6 +98,35 @@ const ALERT_SOUND: Partial<Record<CommandAlertType, string>> = {
   facilityDone: 'build_done',
   excavationDone: 'build_done',
 };
+
+/** 새 소리가 아직 없으면 대체 소리로 (결정 88: sound 세션에 요청한 이름) */
+function cue(id: string, fallback?: string): void {
+  if (isSoundId(id)) audio.cue(id);
+  else if (fallback) audio.cue(fallback);
+}
+
+/** 요격 출격 연출 시간(초) [잠정]: 격납고 발진 → 지구본 접근 → 조준 고정 → 섬광. 합 약 6초 */
+const SORTIE = { hangar: HANGAR_SEC, approach: 2.4, lock: 1.1, flash: 0.35 };
+/** 공중전 뒤 귀환 연출(초) [잠정] */
+const RETURN_SEC = { mark: 0.7, fly: 1.5 };
+/** 새 사건 카드가 늦게 뜨는 시간(초) [잠정]: 지구본에서 상황을 먼저 보여 준다 */
+const LEAD_SEC = { default: 1, ufo: 1.8, airReturn: 2.6 };
+
+/** 상황 고리 색 */
+const PING_RGB = { ufo: '255, 93, 108', mission: '255, 170, 80', good: '120, 230, 160' };
+
+/** 출격 연출 진행 상태 */
+interface Sortie {
+  t0: number;
+  phase: 'hangar' | 'approach' | 'lock' | 'flash';
+  from: LonLat;
+  to: LonLat;
+  count: number;
+  label: string;
+  stage: LaunchStage | null;
+  flash: HTMLDivElement | null;
+  done: () => void;
+}
 
 /** 한 프레임에 흘릴 수 있는 실시간 상한 (탭 전환 뒤 큰 dt 로 사건을 건너뛰지 않게) */
 const MAX_FRAME_SEC = 0.1;
@@ -166,6 +202,16 @@ export class CommandScreen {
   /** 첫 그림에서 캔버스 크기를 안 뒤 지구본 자리를 잡는다 */
   private pendingInitOffset = false;
 
+  // ---- 스캔·발견·출격 연출 (결정 88) ----
+  private pings: (Ping & { t0: number })[] = [];
+  private detect: (DetectLine & { t0: number }) | null = null;
+  private lock: (LockView & { t0: number }) | null = null;
+  private sortie: Sortie | null = null;
+  /** 지구본 위 이름표 (신호 포착·조준 고정). 표지보다 위에 보이도록 DOM 으로 붙인다 */
+  private readonly callout = makeCallout();
+  /** 마지막 출격: 공중전에서 돌아오면 귀환을 보여 준다 */
+  private lastSortie: { at: LonLat; from: LonLat; count: number } | null = null;
+
   constructor(
     host: HTMLElement,
     private readonly actions: CommandActions,
@@ -226,6 +272,7 @@ export class CommandScreen {
     const fl = this.flight;
     this.flight = null;
     if (fl) fl.done();
+    this.finishSortie();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
     cancelAnimationFrame(this.raf);
@@ -305,7 +352,7 @@ export class CommandScreen {
   }
 
   private isMoving(): boolean {
-    return this.tween !== null || this.flight !== null || (this.drag !== null && this.drag.moved >= GLOBE.dragPx) || this.spin > 0;
+    return this.tween !== null || this.flight !== null || this.sortie !== null || (this.drag !== null && this.drag.moved >= GLOBE.dragPx) || this.spin > 0;
   }
 
   /** 작전·비행체 브리핑 열기/닫기 (핀·목록이 같은 브리핑을 연다, 결정 49) */
@@ -419,6 +466,8 @@ export class CommandScreen {
       this.offX = tw.offFrom + (tw.offTo - tw.offFrom) * k;
       if (k >= 1) this.tween = null;
     }
+    this.stepSortie();
+    this.pings = this.pings.filter((p) => this.animT - p.t0 < 9);
     if (this.flight) {
       const fl = this.flight;
       fl.view.progress = Math.min(1, Math.max(0, (this.animT - fl.t0) / fl.dur));
@@ -430,7 +479,7 @@ export class CommandScreen {
     // 마우스가 지도 위에 있으면 저절로 돌지 않는다 (겨냥하는 동안 표지가 움직이지 않게)
     const hover = this.root.querySelector('.geo-map')?.matches(':hover') ?? false;
     const idle =
-      !reducedMotion() && !hover && !this.drag && !this.tween && !this.flight && !this.ui?.focus && (this.vm?.alerts.length ?? 0) === 0 && this.animT - this.lastInputT > GLOBE.idleSec;
+      !reducedMotion() && !hover && !this.drag && !this.tween && !this.flight && !this.sortie && !this.ui?.focus && (this.vm?.alerts.length ?? 0) === 0 && this.animT - this.lastInputT > GLOBE.idleSec;
     // 천천히 돌기 시작하고 천천히 멈춘다
     this.spin = idle ? Math.min(1, this.spin + dt * 0.6) : Math.max(0, this.spin - dt * 3);
     if (this.spin > 0) this.view = clampView({ ...this.view, lon: this.view.lon - GLOBE.spinDegPerSec * this.spin * dt });
@@ -455,16 +504,127 @@ export class CommandScreen {
   }
 
   /**
-   * 요격기 출격 궤적 (앱 통합, 결정 74): 기지 → 비행체 지역. 궤적이 끝나면 resolve.
-   * 지휘소가 보이지 않거나 움직임 줄이기면 바로 resolve 한다.
+   * 요격기 출격 연출 (결정 74·88): 격납고 발진 → 지구본에서 비행체로 접근 → 조준 고정 → 섬광. 끝나면 resolve.
+   * 아무 키·클릭이면 건너뛴다. 지휘소가 보이지 않거나 움직임 줄이기면 바로 resolve 한다.
+   * launch 가 있으면 편대(기체 수·외형·파일럿)를 그린다.
    */
-  flyIntercept(contactId: string, fromRegion?: RegionId): Promise<void> {
-    const c = this.vm?.contacts.find((x) => x.id === contactId);
-    const from = fromRegion ?? this.vm?.hqRegionId;
+  async flyIntercept(contactId: string, launch?: AirLaunch): Promise<void> {
+    const vm = this.vm;
+    const c = vm?.contacts.find((x) => x.id === contactId);
+    const hq = vm?.regions.find((r) => r.id === vm.hqRegionId);
+    if (!vm || !c || !hq || this.flight || this.sortie) return;
+    const crafts = launch ? stageCrafts(launch) : [];
+    const count = Math.max(1, crafts.length);
+    const from = regionLonLat(hq);
+    const to = contactLonLat(vm, c, this.animT) ?? from;
+    this.lastSortie = { at: to, from, count };
+    if (reducedMotion() || !this.visible) return;
+    // 기체 그림은 공중전 모듈에서 빌려 온다 (곧 공중전으로 넘어가므로 어차피 불러온다)
+    let art: import('../air/airSprites').AirArt | null = null;
+    try {
+      const mod = await import('../air/airSprites');
+      art = new mod.AirArt();
+    } catch {
+      art = null;
+    }
+    if (!this.visible || this.sortie) return;
+    const label = `접촉 · ${c.ufoName} · 교전 개시`;
     return new Promise((resolve) => {
-      if (!c || !from || this.flight) resolve();
-      else this.fly('interceptor', from, c.regionId, resolve);
+      const stage = new LaunchStage(crafts.length ? crafts : [{ look: { hullType: 'interceptor', weapon: 'air-cannon', heading: 0 }, name: '요격기', pilot: null }], art);
+      const geo = this.root.querySelector('.geo-map');
+      geo?.append(stage.root);
+      geo?.classList.add('sortie-on');
+      this.sortie = { t0: this.animT, phase: 'hangar', from, to, count, label, stage, flash: null, done: resolve };
+      this.lastInputT = this.animT;
+      cue('scramble', 'boost_ignite');
+      // 발진하는 동안 지구본은 본부를 비춘다
+      this.lookAt({ ...from, zoom: 1.4 }, 0);
+      this.syncMoving();
     });
+  }
+
+  /** 출격 연출 한 걸음: 단계가 바뀌는 순간에 지구본을 옮기고 소리를 낸다 */
+  private stepSortie(): void {
+    const s = this.sortie;
+    if (!s) return;
+    const t = this.animT - s.t0;
+    if (s.phase === 'hangar') {
+      s.stage?.draw(t);
+      if (t < SORTIE.hangar) return;
+      s.stage?.root.remove();
+      s.stage = null;
+      s.phase = 'approach';
+      this.lookAt(fitView([s.from, s.to], 1.6), 0);
+      const dur = SORTIE.approach;
+      this.flight = { view: { kind: 'interceptor', from: s.from, to: s.to, progress: 0, count: s.count }, t0: this.animT + 0.25, dur: dur - 0.25, done: () => undefined };
+      cue('intercept_approach');
+      return;
+    }
+    if (s.phase === 'approach') {
+      if (t < SORTIE.hangar + SORTIE.approach) return;
+      s.phase = 'lock';
+      this.flight = null;
+      this.lookAt({ ...s.to, zoom: 2.2 }, 0);
+      this.lock = { ...s.to, k: 0, label: s.label, t0: this.animT };
+      return;
+    }
+    if (s.phase === 'lock') {
+      const k = (t - SORTIE.hangar - SORTIE.approach) / (SORTIE.lock * 0.7);
+      if (this.lock) {
+        const was = this.lock.k;
+        this.lock.k = Math.min(1, k);
+        if (was < 1 && this.lock.k >= 1) cue('intercept_engage', 'missile_lock');
+      }
+      if (t < SORTIE.hangar + SORTIE.approach + SORTIE.lock) return;
+      s.phase = 'flash';
+      const flash = document.createElement('div');
+      flash.className = 'sortie-flash';
+      this.root.querySelector('.geo-map')?.append(flash);
+      s.flash = flash;
+      return;
+    }
+    if (t >= SORTIE.hangar + SORTIE.approach + SORTIE.lock + SORTIE.flash) this.finishSortie();
+  }
+
+  /** 출격 연출을 끝낸다 (끝까지 갔거나 건너뜀) */
+  private finishSortie(): void {
+    const s = this.sortie;
+    if (!s) return;
+    this.sortie = null;
+    this.root.querySelector('.geo-map')?.classList.remove('sortie-on');
+    s.stage?.root.remove();
+    s.flash?.remove();
+    this.flight = null;
+    this.lock = null;
+    this.syncMoving();
+    s.done();
+  }
+
+  /** 공중전에서 돌아온 결과 카드: 격추·이탈·잃음을 그 자리에 보이고 편대가 본부로 돌아온다 (결정 88) */
+  private playAirReturn(outcome: NonNullable<AlertView['airOutcome']>): boolean {
+    const s = this.lastSortie;
+    this.lastSortie = null;
+    if (!s || !this.viewInit) return false;
+    const text: Record<typeof outcome, [string, string]> = {
+      shotDown: ['격추 확인', PING_RGB.good],
+      escaped: ['비행체 이탈 · 접촉 상실', PING_RGB.ufo],
+      aborted: ['요격 중단 · 귀환', PING_RGB.mission],
+      lost: ['요격기 신호 끊김', PING_RGB.ufo],
+    };
+    const [label, rgb] = text[outcome];
+    this.pings.push({ ...s.at, age: 0, rgb, label, t0: this.animT });
+    this.lookAt(fitView([s.at, s.from], 1.5), 0);
+    cue(outcome === 'shotDown' ? 'air_kill' : outcome === 'lost' ? 'craft_crash' : 'radio_close');
+    if (outcome !== 'lost' && !reducedMotion()) {
+      this.flight = {
+        view: { kind: 'interceptor', from: s.at, to: s.from, progress: 0, count: s.count },
+        t0: this.animT + RETURN_SEC.mark,
+        dur: RETURN_SEC.fly,
+        done: () => undefined,
+      };
+    }
+    this.syncMoving();
+    return true;
   }
 
   /** 지구본 입력: 끌기·클릭(지역 선택)·휠(확대)·조작 단추. 캔버스와 화면 뿌리는 다시 그려도 그대로라 한 번만 붙인다 */
@@ -515,7 +675,10 @@ export class CommandScreen {
       },
       { passive: false },
     );
-    this.root.addEventListener('pointerdown', () => (this.lastInputT = this.animT));
+    this.root.addEventListener('pointerdown', () => {
+      this.lastInputT = this.animT;
+      if (this.sortie) this.finishSortie();
+    });
     this.root.addEventListener('click', (e) => {
       const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-globe]') : null;
       if (b?.dataset.globe) this.globeStep(b.dataset.globe);
@@ -571,6 +734,12 @@ export class CommandScreen {
       else audio.ui('confirm');
     }
     this.movingShown = false;
+    // 다시 그려도 출격 연출 덮개는 지도 위에 남긴다
+    const geo = this.root.querySelector('.geo-map');
+    geo?.append(this.callout.root);
+    geo?.classList.toggle('sortie-on', this.sortie !== null);
+    if (geo && this.sortie?.stage) geo.append(this.sortie.stage.root);
+    if (geo && this.sortie?.flash) geo.append(this.sortie.flash);
     this.measure();
     if (this.pendingInitOffset) {
       this.pendingInitOffset = false;
@@ -579,7 +748,10 @@ export class CommandScreen {
     // 사건이 생기면 그 지점으로 돌아가며 확대하고, 카드를 닫으면 원래 크기로.
     // 여러 지역이 걸린 사건(납치 세 곳 등)은 걸린 지역이 한 화면에 들도록 가운데·배율을 맞춘다 (반대편이면 가장자리 표시)
     const alertRegions = alert ? this.alertRegions(alert) : [];
-    if (isNewAlert && alertRegions.length > 1 && this.viewInit) {
+    if (isNewAlert && alert.airOutcome && this.lastSortie) {
+      // 공중전 귀환 연출이 지구본을 맡는다 (stageAlert)
+      this.zoomedForAlert = true;
+    } else if (isNewAlert && alertRegions.length > 1 && this.viewInit) {
       this.lookAt(fitView(alertRegions.map((r) => regionLonLat(r)), GLOBE.alertZoom), this.briefOffset());
       this.zoomedForAlert = true;
     } else if (isNewAlert && alert.regionId && this.viewInit) {
@@ -587,13 +759,17 @@ export class CommandScreen {
       this.zoomedForAlert = true;
     } else if (!alert && this.zoomedForAlert) {
       this.zoomedForAlert = false;
+      this.detect = null;
       // 여러 지역을 담느라 작게 본 경우는 그 배율을 지켜 걸린 지역이 계속 보이게
       const cur = this.tween?.to ?? this.view;
       this.lookAt({ ...cur, zoom: Math.min(1.1, cur.zoom) }, this.briefOffset());
     }
-    // 새 사건: 지구본이 그 지점으로 도는 것을 먼저 보여 주고 카드는 조금 뒤에 뜬다 (움직임 줄이기면 바로)
-    if (isNewAlert && alertRegions.length > 0 && this.viewInit && !reducedMotion()) {
-      this.root.querySelector('.cmd-modal')?.classList.add('globe-lead');
+    // 새 사건: 지구본의 그 자리에서 상황이 먼저 벌어지고(신호 고리·탐지선) 카드는 조금 뒤에 뜬다 (결정 88, 움직임 줄이기면 바로)
+    const lead = isNewAlert ? this.stageAlert(alert, alertRegions) : 0;
+    if (lead > 0 && !reducedMotion()) {
+      const modal = this.root.querySelector<HTMLElement>('.cmd-modal');
+      modal?.classList.add('globe-lead');
+      modal?.style.setProperty('--lead', `${lead}s`);
     }
     this.drawMap();
     const mapEl = this.root.querySelector('.geo-map');
@@ -614,8 +790,19 @@ export class CommandScreen {
   private drawMap(): void {
     if (!this.vm) return;
     const f = this.globeFrame();
-    if (this.overlay) this.leaders = layoutOverlay(this.overlay, this.vm, this.view, f);
+    const still = reducedMotion();
+    const t = still ? 0 : this.animT;
+    const anchors = new Map<string, LonLat>();
+    for (const c of this.vm.contacts) {
+      const p = contactLonLat(this.vm, c, t);
+      if (p) anchors.set(`contact:${c.id}`, p);
+    }
+    if (this.overlay) this.leaders = layoutOverlay(this.overlay, this.vm, this.view, f, anchors);
     this.map.draw(this.vm, this.view, f, this.animT, {
+      scan: this.vm.running,
+      pings: this.pings.map((p) => ({ ...p, age: this.animT - p.t0 })),
+      detect: this.detect ? { ...this.detect, k: (this.animT - this.detect.t0) / 0.6 } : null,
+      lock: this.lock,
       alarm: alarmActive(this.vm),
       still: reducedMotion(),
       selectedRegionId: this.ui?.selectedRegionId ?? null,
@@ -623,7 +810,80 @@ export class CommandScreen {
       flight: this.flight?.view ?? null,
       leaders: this.leaders,
     });
+    this.placeCallout(f, still);
     this.syncMoving();
+  }
+
+  /** 이름표: 조준 고정이 끝났으면 그 이름, 아니면 막 생긴 신호 고리의 이름 (글자가 한 자씩 찍힌다) */
+  private placeCallout(f: GlobeFrame, still: boolean): void {
+    const c = this.callout;
+    let at: LonLat | null = null;
+    let label = '';
+    let sub = '';
+    let rgb = PING_RGB.mission;
+    let age = 99;
+    if (this.lock && this.lock.k >= 1) {
+      at = this.lock;
+      label = this.lock.label;
+      rgb = '255, 209, 102';
+    } else {
+      const p = this.pings.find((x) => x.label && this.animT - x.t0 >= 0 && this.animT - x.t0 < 4.5);
+      if (p) {
+        at = p;
+        label = p.label ?? '';
+        sub = p.sub ?? '';
+        rgb = p.rgb;
+        age = this.animT - p.t0;
+      }
+    }
+    if (!at) {
+      if (!c.root.hidden) c.root.hidden = true;
+      return;
+    }
+    const [x, y, z] = toVec(at.lon, at.lat);
+    const q = projectVec(x, y, z, viewBasis(this.view), f);
+    if (q.z <= 0.1) {
+      c.root.hidden = true;
+      return;
+    }
+    const n = still ? label.length : Math.min(label.length, Math.floor(age * 24));
+    const text = label.slice(0, n);
+    if (c.label.textContent !== text) c.label.textContent = text;
+    const subText = n >= label.length ? sub : '';
+    if (c.sub.textContent !== subText) c.sub.textContent = subText;
+    c.root.style.setProperty('--callout-rgb', rgb);
+    c.root.hidden = false;
+    const W = this.map.canvas.width;
+    const left = Math.min(Math.max(4, q.x + 26), W - 260);
+    const top = Math.max(4, q.y - 64);
+    c.root.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+  }
+
+  /**
+   * 새 사건 카드의 지구본 연출: 걸린 지역마다 신호 고리, 비행체면 레이더 → 비행체 탐지선, 공중전 결과면 귀환.
+   * 카드를 늦게 띄울 시간(초)을 돌려준다. 지역이 없는 카드(보고·연구 완료)는 0.
+   */
+  private stageAlert(alert: AlertView, regions: readonly RegionView[]): number {
+    if (!this.vm || !this.viewInit) return 0;
+    this.pings = [];
+    this.detect = null;
+    if (alert.airOutcome) return this.playAirReturn(alert.airOutcome) ? LEAD_SEC.airReturn : 0;
+    if (regions.length === 0) return 0;
+    if (alert.type === 'ufoDetected' || alert.type === 'ufoLanded') {
+      const c = this.vm.contacts.find((x) => x.id === alert.targetId);
+      const at = (c && contactLonLat(this.vm, c, this.animT)) || regionLonLat(regions[0]);
+      this.pings.push({ ...at, age: 0, rgb: PING_RGB.ufo, label: '신호 포착', sub: c ? `${c.ufoName} · ${regions[0].name}` : regions[0].name, t0: this.animT });
+      // 가장 가까운 레이더(위성·본부)에서 비행체로 탐지선
+      const src = radarSources(this.vm).sort((a, b) => angularDistance(a, at) - angularDistance(b, at))[0];
+      if (src && angularDistance(src, at) < 60) this.detect = { from: src, to: at, k: 0, t0: this.animT };
+      cue('contact_blip', 'missile_lock');
+      return LEAD_SEC.ufo;
+    }
+    const title = alert.title.length > 18 ? `${alert.title.slice(0, 17)}…` : alert.title;
+    regions.forEach((r, i) =>
+      this.pings.push({ ...regionLonLat(r), age: 0, rgb: PING_RGB.mission, label: i === 0 ? title : undefined, sub: i === 0 ? r.name : undefined, t0: this.animT + i * 0.15 }),
+    );
+    return LEAD_SEC.default;
   }
 
   /** 검증이 연출이 끝나기를 기다릴 수 있게 지도에 움직이는 중 표시 (연출을 시작하는 순간에도 바로 붙인다) */
@@ -639,6 +899,12 @@ export class CommandScreen {
     if (!this.visible || !this.vm) return;
     // 이 화면이 떠 있는 동안 아래 화면(app.ts 의 window 키 입력)으로 키가 새지 않게 한다
     e.stopPropagation();
+    if (this.sortie) {
+      // 출격 연출: 아무 키나 누르면 건너뛴다 (결정 88)
+      e.preventDefault();
+      this.finishSortie();
+      return;
+    }
     if (e.repeat) return;
     if (this.vm.alerts.length > 0) {
       if (e.key === 'Enter') {
@@ -683,4 +949,30 @@ export class CommandScreen {
       this.globeStep(d);
     }
   }
+}
+
+/** 출격 편대 → 발진 장면의 기체들 (편대장 먼저) */
+function stageCrafts(launch: AirLaunch): StageCraft[] {
+  const entries = [{ interceptor: launch.interceptor, pilot: launch.pilot ?? null }, ...(launch.wing ?? []).map((w) => ({ interceptor: w.interceptor, pilot: w.pilot ?? null }))];
+  const many = entries.length > 1;
+  return entries.slice(0, 3).map((e, i) => {
+    const lo = resolveLoadout(e.interceptor);
+    return {
+      look: { hullType: e.interceptor.hullType, weapon: lo.weaponPart, missile: lo.missilePart ?? undefined, slot: i as 0 | 1 | 2, lead: many && i === 0, heading: -Math.PI / 2 },
+      name: e.interceptor.name,
+      pilot: e.pilot ? e.pilot.callsign : null,
+    };
+  });
+}
+
+/** 지구본 이름표 DOM */
+function makeCallout(): { root: HTMLDivElement; label: HTMLElement; sub: HTMLElement } {
+  const root = document.createElement('div');
+  root.className = 'geo-callout';
+  root.hidden = true;
+  root.setAttribute('role', 'status');
+  const label = document.createElement('b');
+  const sub = document.createElement('small');
+  root.append(label, sub);
+  return { root, label, sub };
 }

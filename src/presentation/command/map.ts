@@ -7,7 +7,6 @@ import { CELL_DEG, CELL_LAT_DEG, GRID_COLS, GRID_ROWS, MAP_LAT_TOP, landGrid, lo
 import {
   destination,
   greatCirclePoint,
-  headingToBearing,
   mapToLonLat,
   projectVec,
   sunLon,
@@ -18,7 +17,20 @@ import {
   type GlobeView,
   type ViewBasis,
 } from './globe';
-import type { CommandViewModel, PanicLevel, RegionView } from './model';
+import type { CommandViewModel, ContactView, PanicLevel, RegionView } from './model';
+import {
+  HQ_RADAR_DEG,
+  contactPosition,
+  drawContactBlip,
+  drawDetectLine,
+  drawLock,
+  drawPings,
+  drawRadar,
+  type DetectLine,
+  type LockView,
+  type Ping,
+  type RadarSource,
+} from './globeFx';
 
 /** 공포 단계별 색 (범례·이름표 막대와 같다) [잠정] */
 export const PANIC_COLORS: Record<PanicLevel, string> = {
@@ -87,6 +99,8 @@ export interface FlightView {
   from: { lon: number; lat: number };
   to: { lon: number; lat: number };
   progress: number;
+  /** 편대 기체 수 (결정 88, 기본 1) */
+  count?: number;
 }
 
 /** 핀 연결선: 지역 기준점 → 핀 상자 가장자리 (화면 px) */
@@ -106,6 +120,31 @@ export interface GlobeDrawOptions {
   alertRegionIds?: readonly string[];
   flight?: FlightView | null;
   leaders?: readonly Leader[];
+  /** 스캔 중: 본부·위성 레이더 빔이 돈다 (결정 88) */
+  scan?: boolean;
+  /** 새 상황이 벌어진 자리의 신호 고리 */
+  pings?: readonly Ping[];
+  /** 레이더 → 비행체 탐지선 */
+  detect?: DetectLine | null;
+  /** 요격기가 비행체를 조준 고정하는 꺾쇠 */
+  lock?: LockView | null;
+}
+
+/** 레이더 자리: 본부 + 작동 중인 위성 (표시용, 탐지 규칙은 메타가 정한다) */
+export function radarSources(vm: CommandViewModel): RadarSource[] {
+  const out: RadarSource[] = [];
+  for (const r of vm.regions) {
+    if (r.left) continue;
+    if (r.id === vm.hqRegionId) out.push({ ...regionLonLat(r), radiusDeg: HQ_RADAR_DEG, kind: 'hq' });
+    if (r.satellite === 'active') out.push({ ...regionLonLat(r), radiusDeg: SAT_RADIUS_DEG, kind: 'satellite' });
+  }
+  return out;
+}
+
+/** 비행체의 지금 자리 (지역 둘레를 맴도는 표시 위치). 지역을 모르면 null */
+export function contactLonLat(vm: CommandViewModel, c: ContactView, t: number): ({ lon: number; lat: number } & { bearing: number }) | null {
+  const r = vm.regions.find((x) => x.id === c.regionId);
+  return r ? contactPosition(regionLonLat(r), c.heading, t) : null;
 }
 
 /** 지역 기준점 경위도 */
@@ -337,7 +376,8 @@ export class WorldMap {
     this.drawNightShade(g, b, f, vm.clock.hour);
     this.drawGraticule(g, b, f, pal);
     this.drawLand(g, vm, b, f, pal, vm.clock.hour);
-    if (!still) this.drawSweep(g, f, pal, t);
+    if (!still && !opts.scan) this.drawSweep(g, f, pal, t);
+    if (opts.scan) drawRadar(g, radarSources(vm), b, f, t, still);
     // 테두리 발광선
     g.strokeStyle = `rgba(${pal.glow}, 0.8)`;
     g.lineWidth = 1.5;
@@ -350,7 +390,10 @@ export class WorldMap {
     if (opts.selectedRegionId) this.drawSelection(g, opts.selectedRegionId, b, f, T);
     this.drawContactRoutes(g, vm, b, f, T);
     if (opts.leaders) this.drawLeaders(g, opts.leaders);
+    if (opts.detect) drawDetectLine(g, opts.detect, b, f);
+    if (opts.pings?.length) drawPings(g, opts.pings, b, f, still);
     if (opts.flight) this.drawFlight(g, opts.flight, b, f);
+    if (opts.lock) drawLock(g, opts.lock, b, f, T);
   }
 
   /** 밤 쪽 바다를 어둡게: 태양 방향의 반대쪽으로 짙어지는 선형 그늘 (땅 점은 점마다 따로 판정한다) */
@@ -503,10 +546,10 @@ export class WorldMap {
   /** 비행체 항로: 진행 방향 앞으로 점선(움직이는 점), 뒤로 짧은 꼬리 */
   private drawContactRoutes(g: CanvasRenderingContext2D, vm: CommandViewModel, b: ViewBasis, f: GlobeFrame, t: number): void {
     for (const c of vm.contacts) {
-      const r = vm.regions.find((x) => x.id === c.regionId);
-      if (!r) continue;
-      const at = regionLonLat(r);
-      const bearing = headingToBearing(c.heading);
+      const pos = contactLonLat(vm, c, t);
+      if (!pos) continue;
+      const at = pos;
+      const bearing = pos.bearing;
       const phase = (t * 1.5) % 1;
       for (let i = 0; i < 14; i++) {
         const d = destination(at, bearing, (i + phase) * 2.2);
@@ -524,6 +567,8 @@ export class WorldMap {
         g.fillStyle = `rgba(255, 160, 170, ${(0.45 - i * 0.07).toFixed(3)})`;
         g.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
       }
+      // 실제 자리: 지역 둘레를 맴도는 붉은 점 (결정 88)
+      drawContactBlip(g, at, b, f, t);
     }
   }
 
@@ -590,6 +635,20 @@ export class WorldMap {
     const x = a.x + (c.x - a.x) * k;
     const y = a.y + (c.y - a.y) * k;
     const ang = Math.atan2(c.y - a.y, c.x - a.x);
+    // 편대 (결정 88): 편대장 뒤로 좌우 비스듬히
+    const n = Math.max(1, Math.min(3, fl.count ?? 1));
+    for (let s = n - 1; s >= 0; s--) {
+      const side = s === 0 ? 0 : s === 1 ? -1 : 1;
+      const back = s === 0 ? 0 : 14;
+      const ox = -Math.cos(ang) * back - Math.sin(ang) * side * 13;
+      const oy = -Math.sin(ang) * back + Math.cos(ang) * side * 13;
+      this.drawCraftIcon(g, fl.kind, x + ox, y + oy, ang);
+    }
+  }
+
+  /** 지구본 위 기체 표식 (요격기·수송기) */
+  private drawCraftIcon(g: CanvasRenderingContext2D, kind: FlightView['kind'], x: number, y: number, ang: number): void {
+    const fl = { kind };
     g.save();
     g.translate(Math.round(x), Math.round(y));
     g.rotate(ang);

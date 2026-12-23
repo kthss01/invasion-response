@@ -286,6 +286,22 @@ function contactPin(c: ContactView, vm: CommandViewModel, ui: CommandUiState, cb
   return place(m, vm, c.regionId, 0, -30) ? m : null;
 }
 
+/** 스캔 중 표시 (결정 88): 레이더 수, 흐르는 시각, 속도 */
+function scanHud(vm: CommandViewModel, ui: CommandUiState): HTMLElement {
+  const hud = el('div', 'scan-hud', undefined, { role: 'status' });
+  const radar = el('span', 'scan-radar', undefined, { 'aria-hidden': 'true' });
+  radar.append(el('i'));
+  const sats = vm.regions.filter((r) => !r.left && r.satellite === 'active').length;
+  const text = el('div', 'scan-hud-text');
+  text.append(
+    el('b', undefined, '스캔 중'),
+    el('span', 'scan-hud-time', `${dateText(vm.clock)} ${timeOfDay(vm.clock.hour)}`, { 'data-live': 'scan-time' }),
+    el('small', undefined, `레이더 ${1 + sats}곳(본부·위성 ${sats}) · 1초에 ${SCAN_SPEEDS[ui.speed]}시간`),
+  );
+  hud.append(radar, text);
+  return hud;
+}
+
 /** 뒷면에 있는 작전·비행체를 알리는 가장자리 표시 (누르면 그쪽으로 돌린다) */
 function edgeMark(kind: 'pin' | 'contact', id: string, cat: MissionCategory, glyph: string | HTMLElement, title: string, origin: MissionOrigin | undefined, cb: CommandCallbacks): HTMLElement {
   const b = el('button', `geo-edge cat-${cat}`, undefined, { type: 'button', title: `지구 반대편 — ${title}`, 'aria-label': `지구 반대편: ${title}` });
@@ -297,9 +313,10 @@ function edgeMark(kind: 'pin' | 'contact', id: string, cat: MissionCategory, gly
 
 function mapView(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks, canvas: HTMLCanvasElement): HTMLElement {
   const frame = el('div', 'geo-frame');
-  frame.dataset.term = '■ 지구 작전 상황판 · 끌어서 돌리기 · 휠 확대 · 실시간 감시';
+  frame.dataset.term = vm.running ? '■ 지구 작전 상황판 · 스캔 중 — 레이더가 하늘을 훑는다' : '■ 지구 작전 상황판 · 끌어서 돌리기 · 휠 확대 · 실시간 감시';
   const map = el('div', 'geo-map');
   map.append(canvas);
+  if (vm.running) map.append(scanHud(vm, ui));
 
   const overlay = el('div', 'geo-overlay');
   for (const r of vm.regions) {
@@ -624,7 +641,7 @@ function bottomBar(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
   }
 
   const scan = el('div', `scan-box${vm.running ? ' scanning' : ''}`);
-  const speeds = el('div', 'scan-speeds', undefined, { role: 'group', 'aria-label': '감시 속도' });
+  const speeds = el('div', 'scan-speeds', undefined, { role: 'group', 'aria-label': '스캔 속도' });
   SCAN_SPEEDS.forEach((h, i) => {
     const b = button(`×${i + 1}`, () => cb.onSpeed(i as ScanSpeedIndex), `speed-btn${ui.speed === i ? ' active' : ''}`);
     b.title = `실시간 1초에 ${h}시간`;
@@ -634,7 +651,7 @@ function bottomBar(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
   const btn = button('', () => cb.onToggleScan(), 'scan-btn', vm.alerts.length > 0);
   const radar = el('span', 'scan-radar', undefined, { 'aria-hidden': 'true' });
   radar.append(el('i'));
-  btn.append(radar, el('span', 'scan-text', vm.running ? '감시 중지' : '감시 진행'), el('small', undefined, 'Space'));
+  btn.append(radar, el('span', 'scan-text', vm.running ? '스캔 중지' : '스캔'), el('small', undefined, 'Space'));
   scan.append(speeds, btn);
   bottom.append(nav, scan);
   return bottom;
@@ -659,6 +676,7 @@ export function updateLive(root: HTMLElement, vm: CommandViewModel): void {
   };
   set('[data-live="date"]', dateText(vm.clock));
   set('[data-live="time"]', timeOfDay(vm.clock.hour));
+  set('[data-live="scan-time"]', `${dateText(vm.clock)} ${timeOfDay(vm.clock.hour)}`);
   set('[data-live="report"]', reportLeftText(vm));
   const fill = root.querySelector<HTMLElement>('[data-live="month"]');
   if (fill) fill.style.width = `${(monthProgress(vm.clock) * 100).toFixed(1)}%`;

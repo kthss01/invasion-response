@@ -52,7 +52,7 @@ export function measureOverlay(root: HTMLElement, prefer: Map<string, number>): 
   const fixed: Rect[] = [];
   const b = overlay.getBoundingClientRect();
   const sx = b.width / W || 1;
-  root.querySelectorAll<HTMLElement>('.focus-card.region-box, .globe-ctl').forEach((n) => {
+  root.querySelectorAll<HTMLElement>('.focus-card.region-box, .globe-ctl, .scan-hud').forEach((n) => {
     const r = n.getBoundingClientRect();
     fixed.push({ x: (r.left - b.left) / sx, y: (r.top - b.top) / sx, w: r.width / sx, h: r.height / sx });
   });
@@ -75,7 +75,14 @@ function fade(z: number): string {
 /**
  * 한 프레임 배치. 앞면/뒷면 판정, 이름표·본부 자리, 핀 배치(겹침 피하기), 가장자리 표시 자리를 정하고 연결선을 돌려준다.
  */
-export function layoutOverlay(cache: OverlayCache, vm: CommandViewModel, view: GlobeView, f: GlobeFrame): Leader[] {
+export function layoutOverlay(
+  cache: OverlayCache,
+  vm: CommandViewModel,
+  view: GlobeView,
+  f: GlobeFrame,
+  /** 핀 열쇠(contact:<id>)별 기준점: 움직이는 비행체는 지역 대신 지금 자리를 가리킨다 (결정 88) */
+  anchors?: ReadonlyMap<string, { lon: number; lat: number }>,
+): Leader[] {
   const b = viewBasis(view);
   const at = new Map<string, Projected>();
   for (const r of vm.regions) {
@@ -125,7 +132,8 @@ export function layoutOverlay(cache: OverlayCache, vm: CommandViewModel, view: G
   const frontPins: typeof cache.pins = [];
   const backs: { edge: Sized; angle: number }[] = [];
   for (const pin of cache.pins) {
-    const p = at.get(pin.region);
+    const own = anchors?.get(pin.key);
+    const p = own ? projectVec(...toVec(own.lon, own.lat), b, f) : at.get(pin.region);
     const front = !!p && p.z > FRONT_Z;
     show(pin.node, front);
     const edge = cache.edges.get(pin.key);

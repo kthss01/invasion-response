@@ -284,6 +284,8 @@ export interface AlertView {
   targetId?: string;
   /** 여러 지역이 걸린 사건: 걸린 지역 모두 (맨 앞 = regionId, 결정 74) */
   regionIds?: RegionId[];
+  /** 공중전 결과 카드: 지구본이 격추·이탈·귀환을 먼저 짧게 보여 준다 (결정 88) */
+  airOutcome?: 'shotDown' | 'escaped' | 'aborted' | 'lost';
   /** 기지 사람의 한마디 (직책 + 말, 결정 74) */
   voice?: { who: string; line: string };
   /** 소식과 공포 변화 (결정 74) */

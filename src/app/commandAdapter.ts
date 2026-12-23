@@ -334,6 +334,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
       body: [d.crashMission.title, '회수 작전을 작전실에서 고를 수 있다.', ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
       targetId: d.crashMission.id,
       ...(d.crashMission.regionId ? { regionId: d.crashMission.regionId } : {}),
+      airOutcome: d.outcome, // 결정 88: 지구본이 격추·귀환을 먼저 보여 준다
       actions: missionActions(d.crashMission.id),
     };
   }
@@ -348,6 +349,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
     type: 'interceptorReady',
     title: text[d.outcome],
     body: [...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
+    airOutcome: d.outcome, // 결정 88
     actions: [{ id: 'dismiss', label: '확인' }],
   };
 }
