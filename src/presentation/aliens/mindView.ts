@@ -17,9 +17,9 @@ export class MindView {
   }
 
   /** 의지 판정에 성공한 대원이 외친다 */
-  noteResist(index: number): void {
+  noteResist(index: number, time: number): void {
     this.shouts = this.shouts.filter((s) => s.index !== index);
-    this.shouts.push({ index, t0: -1 }); // 시작 시간은 다음에 그릴 때 정한다
+    this.shouts.push({ index, t0: time });
   }
 
   /** 대원 몸 위에 그린다 (카메라 변환이 걸린 상태) */
@@ -46,7 +46,6 @@ export class MindView {
       }
     }
     if (this.shouts.length === 0) return;
-    for (const s of this.shouts) if (s.t0 < 0) s.t0 = time;
     this.shouts = this.shouts.filter((s) => time >= s.t0 && time - s.t0 < SHOUT.life);
     for (const shout of this.shouts) {
       const s = state.squad[shout.index];
