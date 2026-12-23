@@ -149,7 +149,7 @@ function gearView(c: CampaignState, def: ItemDef): GearView {
   };
 }
 
-function researchRow(v: MetaResearchView, story: ReadonlyMap<string, 'gate' | 'path'>): ResearchView {
+function researchRow(c: CampaignState, v: MetaResearchView, story: ReadonlyMap<string, 'gate' | 'path'>): ResearchView {
   const { cost, items } = splitCost(v.paid ? {} : v.def.cost);
   const row: ResearchView = {
     id: v.def.id,
@@ -168,7 +168,7 @@ function researchRow(v: MetaResearchView, story: ReadonlyMap<string, 'gate' | 'p
     row.blocked = true;
     row.note = '재료 부족';
   } else if (v.status === 'locked') {
-    const missing = [...v.def.prereqs].map((p) => findResearch(p)?.name ?? p);
+    const missing = v.def.prereqs.filter((p) => !c.research.done.includes(p)).map((p) => findResearch(p)?.name ?? p);
     row.note = missing.length > 0 ? `선행 연구: ${missing.join(', ')}` : v.def.requiresFacility ? '필요한 시설이 없다' : '조건 미충족';
   }
   Object.assign(row, researchDetail(v, story));
@@ -397,7 +397,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     armors: ITEMS.filter((d) => d.slot === 'armor').map((d) => gearView(c, d)),
     items: ITEMS.filter((d) => d.slot === 'item').map((d) => gearView(c, d)),
     crafts,
-    research: listResearch(c).map((v) => researchRow(v, story)),
+    research: listResearch(c).map((v) => researchRow(c, v, story)),
     shortages: resourceShortages(c),
     ...(gate ? { storyGate: gate } : {}),
     officerSchool: hasOfficerSchool(c),

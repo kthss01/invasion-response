@@ -3,11 +3,13 @@
 import type { ClassId, MissionOffer, MissionReport, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import type { BaseViewModel, Cost, EquipChange } from './model';
 import { gunStatChips, soldierFireModes } from './model';
+import { trainingTarget } from './facilityInfo';
 import { canAfford, gunOptionBlocked, recommendedClasses, classTraitText, soldierGun, type GunOptionView } from './model';
 import { CLASS_DEFAULT_GUN, type FireMode, type TargetPriority } from '../../squad/contract';
 import { COMBAT_CLASSES, RANK_XP, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
 import { TRAINING_PROJECTS } from '../../content/research';
 import { RANK_NAMES } from '../../content/content';
+import { STORY_MISSIONS } from '../../content/missions';
 import { GUNS, TIER_ORDER, fitFireMode, gunDisplayName, gunStats, gunStockItem, gunsForClass } from '../../content/guns';
 import { FOUNDRY_PROJECTS, foundryFunds } from '../../content/foundry';
 import type { FoundryShortage, FoundryStatus, FoundryView } from '../../meta/foundry';
@@ -191,8 +193,8 @@ export function createMockBase(): BaseViewModel {
       { id: 'alloy-armor', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', cost: { alloy: 60, core: 1 }, unlocked: false, group: 'armor', effects: ['최대 HP +50', '받는 피해 −20%'], research: ['외계 합금 가공'], owned: 0 },
     ],
     research: [
-      { id: 'laser', name: '레이저 무기', desc: '모든 병과 무기 2단계 해금', cost: { sample: 150, alloy: 30 }, state: 'active', progress: 0.4 },
-      { id: 'alloy-armor', name: '외계 합금 가공', desc: '외계 합금 장갑 제작 해금', cost: { alloy: 40 }, state: 'available' },
+      { id: 'laser', name: '레이저 무기', desc: '모든 병과 무기 2단계 해금', cost: { sample: 150, alloy: 30 }, state: 'active', progress: 0.4, days: 6, unlocks: ['레이저 무기 제작'], story: 'path' },
+      { id: 'alloy-armor', name: '외계 합금 가공', desc: '외계 합금 장갑 제작 해금', cost: { alloy: 40 }, state: 'available', days: 5, unlocks: ['외계 합금 장갑 제작'], story: 'gate' },
       {
         id: 'pulse',
         name: '펄스 무기',
@@ -200,14 +202,26 @@ export function createMockBase(): BaseViewModel {
         cost: { sample: 300, core: 3 },
         state: 'locked',
         note: '선행: 레이저 무기',
+        unlocks: ['펄스 무기 제작'],
+        story: 'gate',
       },
     ],
     unlockedTiers: ['conventional'],
+    storyGate: {
+      chapter: 3,
+      title: STORY_MISSIONS[2].title,
+      needs: [
+        { kind: 'research', id: 'alloy-armor', text: '연구 「외계 합금 가공」', met: false },
+        { kind: 'research', id: 'pulse', text: '연구 「펄스 무기」', met: false },
+        { kind: 'facility', id: 'containment', text: '시설 「격리실」', met: true },
+      ],
+    },
+    officerSchool: true,
     squadSize: 4,
     hangar: { interceptors: 2, pilots: 3 },
     squadUpgrades: [
-      { size: 5, name: '분대 확장 I', cost: { sample: 200, alloy: 20 }, requirement: '소위 이상 보유', requirementMet: true, done: false },
-      { size: 6, name: '분대 확장 II', cost: { sample: 400, alloy: 60, core: 2 }, requirement: '대위 이상 보유', requirementMet: false, done: false },
+      { size: 5, name: '분대 확장 I', cost: { sample: 200, alloy: 20 }, requirement: '소위 이상 보유', requirementMet: true, done: false, needs: [{ text: '소위 이상 1명', met: true }, { text: '장교 훈련 시설', met: true }] },
+      { size: 6, name: '분대 확장 II', cost: { sample: 400, alloy: 60, core: 2 }, requirement: '대위 이상 보유', requirementMet: false, done: false, needs: [{ text: '대위 이상 1명', met: false, detail: '지금 가장 높은 계급은 소위' }, { text: '장교 훈련 시설', met: true }] },
     ],
     rescue: {
       candidates: [
@@ -288,6 +302,11 @@ export function createMockBase(): BaseViewModel {
     cost: Object.fromEntries(Object.entries(d.cost).map(([k, v]) => [k, Math.ceil((v ?? 0) / 2)])),
     baseCost: d.cost,
     requirement: `${RANK_NAMES[d.minRank]} 이상 장교 1명 · 장교 훈련 시설`,
+    needs: [
+      { text: `${RANK_NAMES[d.minRank]} 이상 1명`, met: i === 0 || d.minRank <= 4 },
+      { text: '장교 훈련 시설', met: true },
+    ],
+    target: trainingTarget(d.effect, vm.roster),
   }));
   return vm;
 }

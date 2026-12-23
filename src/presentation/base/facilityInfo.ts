@@ -147,7 +147,9 @@ function rankNeed(c: CampaignState, minRank: RankIndex): RequirementView {
   return { text: `${RANK_NAMES[minRank]} 이상 1명`, met, detail };
 }
 
-const schoolNeed = (c: CampaignState): RequirementView => ({ text: '장교 훈련 시설', met: hasOfficerSchool(c) });
+/** 훈련소 전체에 걸리는 조건. 화면이 안내 카드 하나로 모아 보인다 */
+export const SCHOOL_NEED = '장교 훈련 시설';
+const schoolNeed = (c: CampaignState): RequirementView => ({ text: SCHOOL_NEED, met: hasOfficerSchool(c) });
 
 /** 훈련 과정의 조건 */
 export function trainingNeeds(c: CampaignState, minRank: RankIndex): RequirementView[] {

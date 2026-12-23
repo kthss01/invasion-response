@@ -543,3 +543,266 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ---------- 연구실: 진행 중 연구는 보라(외계 기술) ---------- */
+.fac-split.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fac-fold .research-row {
+  margin-bottom: 4px;
+}
+
+.lab .research-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-2) var(--sp-4);
+  padding: 10px 12px;
+  border-left: 3px solid var(--edge-2);
+  background: var(--surface-2);
+}
+
+.lab .research-row.story {
+  border-left-color: var(--c-caution);
+}
+
+.lab .research-row.state-locked,
+.lab .research-row.state-done {
+  opacity: 1;
+  background: var(--surface-1);
+}
+
+.lab .research-row.state-active {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px 16px;
+  border: 1px solid var(--c-tech);
+  border-left-width: 4px;
+}
+
+.lab .research-row > .research-now {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.research-left {
+  flex: none;
+  color: var(--c-tech);
+  font-size: var(--fs-title);
+}
+
+.lab .state-active .mini-bar.wide {
+  width: 100%;
+  max-width: none;
+  height: 8px;
+}
+
+.research-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.research-info strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-body);
+}
+
+.state-active .research-info strong {
+  font-size: var(--fs-strong);
+}
+
+.lab .research-row .subtitle,
+.lab .research-note,
+.research-unlocks {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.lab .research-note.tone-risk {
+  color: var(--c-risk);
+}
+
+.research-unlocks {
+  color: var(--ink-1);
+}
+
+.research-unlocks b {
+  color: var(--c-tech);
+}
+
+.research-info .fac-sources {
+  margin-top: 2px;
+}
+
+.research-info .fac-sources b {
+  display: inline;
+  margin-right: 6px;
+}
+
+.research-days {
+  min-width: 40px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  text-align: right;
+}
+
+.lab .research-go .ui-btn {
+  min-width: 112px;
+  min-height: 34px;
+  font-size: var(--fs-small);
+}
+
+.lab .state-locked > .research-note,
+.lab .state-done > .research-note {
+  align-self: center;
+  max-width: 300px;
+  text-align: right;
+}
+
+.research-gate,
+.research-path {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.research-gate.is-safe {
+  box-shadow: none;
+}
+
+.research-gate {
+  border-left: 3px solid var(--c-caution);
+}
+
+.research-gate .ui-label,
+.research-gate .ui-title,
+.research-gate p {
+  margin: 0;
+}
+
+.research-path > div {
+  display: grid;
+  font-size: var(--fs-small);
+}
+
+/* ---------- 장교 훈련소 ---------- */
+.training .squad-size {
+  gap: 4px;
+  margin-bottom: var(--sp-2);
+}
+
+.training .squad-size i {
+  flex: 1;
+  max-width: 120px;
+  height: 10px;
+}
+
+.training .upgrade-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.training .upgrade-row,
+.training .training-row {
+  padding: 12px 14px;
+  border-left: 3px solid var(--edge-2);
+  background: var(--surface-2);
+}
+
+.training .upgrade-row {
+  align-items: flex-start;
+}
+
+.training .upgrade-row .cost {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.training .upgrade-row.ready,
+.training .training-row.ready {
+  border-left-color: var(--c-safe);
+}
+
+.training .upgrade-row.done,
+.training .training-row.state-done {
+  opacity: 1;
+  background: var(--surface-1);
+}
+
+.training-info,
+.training .training-row {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.training .training-projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: var(--sp-2);
+  margin-top: 0;
+}
+
+.training .training-row {
+  grid-template-rows: auto auto auto auto 1fr;
+  align-content: start;
+}
+
+.training .training-row > .training-name {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.training-info strong,
+.training-name strong {
+  font-size: var(--fs-body);
+}
+
+.training-effect {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+
+.training-target {
+  display: grid;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.training-target b {
+  color: var(--c-ally);
+  font-weight: 700;
+}
+
+.training-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  align-self: end;
+}
+
+.training .training-cost {
+  flex-wrap: wrap;
+}
+
+.training .training-cost .cost {
+  justify-content: flex-start;
+}
+
+.training .upgrade-row button,
+.training .training-buy {
+  flex: none;
+  min-width: 72px;
+  min-height: 34px;
+  font-size: var(--fs-small);
+}

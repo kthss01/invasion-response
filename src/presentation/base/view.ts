@@ -108,9 +108,9 @@ function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: 
     case 'engineering':
       return renderEngineering(vm, ui, cb);
     case 'lab':
-      return renderLab(vm, cb);
+      return renderLab(vm, ui, cb);
     case 'training':
-      return renderTraining(vm, cb);
+      return renderTraining(vm, ui, cb);
     case 'launch':
       return renderLaunch(vm, ui, cb, opts);
   }

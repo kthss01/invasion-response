@@ -317,6 +317,17 @@ await page.locator('.request-row[data-request="req-1"] .request-fulfill').click(
 check('납품 → 요청 사라짐·재료 차감', (await page.locator('.request-row').count()) === 1 && (await base(() => window.__slBase.vm.materials.alloy)) === alloy0 - 20);
 await tab('연구실');
 check('진행 중 연구 막대, 동시 연구 금지', (await page.locator('.research-row.state-active .mini-fill').count()) === 1 && (await page.locator('.research-row[data-research="alloy-armor"] button').isDisabled()));
+// 결정 57: 끝나면 열리는 것, 스토리 필수 표식과 관문, 잠긴 연구는 접힘 칸
+const lab = await page.evaluate(() => ({
+  unlock: document.querySelector('.research-row.state-active .research-unlocks')?.textContent ?? '',
+  tag: document.querySelector('.research-row[data-research="alloy-armor"] .ui-tag')?.textContent ?? '',
+  met: document.querySelectorAll('.research-gate .met').length,
+  unmet: document.querySelectorAll('.research-gate .unmet').length,
+  open: document.querySelector('[data-fold="lab-locked"]')?.open,
+}));
+check('연구실: 끝나면 열리는 것·스토리 필수·관문 ✓/✗', lab.unlock.includes('레이저 무기 제작') && lab.tag === '스토리 필수' && lab.met === 1 && lab.unmet === 2 && lab.open === false, JSON.stringify(lab));
+await page.locator('[data-fold="lab-locked"] summary').click();
+check('잠긴 연구 접힘 칸이 펼쳐진다', await page.locator('.research-row[data-research="pulse"]').isVisible());
 await shot('5-lab');
 await tab('장교 훈련소');
 await page.locator('.upgrade-row[data-size="5"] button').click();
@@ -330,6 +341,7 @@ const tr = await page.evaluate(() => ({
   was: document.querySelectorAll('.training-row .cost.was').length,
 }));
 check('훈련 과제: 이수 1·할인 표시·조건 부족 비활성', tr.rows >= 3 && tr.done === 1 && tr.locked && tr.was === tr.rows - 1, JSON.stringify(tr));
+check('훈련 과정마다 효과를 받는 대원', (await page.locator('.training-row .training-target').count()) === tr.rows);
 const trId = await page.evaluate(() => document.querySelector('.training-row.state-available')?.dataset.training);
 const matTr = await base(() => ({ ...window.__slBase.vm.materials }));
 await base(() => { window.__slBase.vm.materials.sample = 500; window.__slBase.vm.materials.alloy = 100; window.__slBase.screen.update(window.__slBase.vm); });

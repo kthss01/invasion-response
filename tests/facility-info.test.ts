@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { ITEMS } from '../src/content/items';
+import { RESEARCH, SQUAD_SIZE_UPGRADES } from '../src/content/research';
+import { STORY_MISSIONS } from '../src/content/missions';
+import { listResearch, newCampaign, nextStoryMission, type CampaignState } from '../src/meta';
+import { craftDetail, effectTexts, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, unlockText, upgradeNeeds } from '../src/presentation/base/facilityInfo';
+import { costShort, sourceTexts } from '../src/presentation/base/model';
+
+const fresh = (): CampaignState => newCampaign(2026);
+/** 스토리 장을 끝낸 것으로 친 캠페인 (n 장까지) */
+function afterChapter(n: number): CampaignState {
+  const c = fresh();
+  c.storyProgress = n;
+  return c;
+}
+
+describe('정비소 설명 (결정 57)', () => {
+  it('장비 효과를 수치로 적고, 수치가 없으면 비운다', () => {
+    expect(effectTexts({ aim: 10, rangeMul: 1.15 })).toEqual(['조준 +10', '사거리 +15%']);
+    expect(effectTexts({ maxHp: 50, damageReduction: 0.2, mobility: -10 })).toEqual(['최대 HP +50', '받는 피해 −20%', '기동 −10']);
+    expect(effectTexts({})).toEqual([]);
+  });
+
+  it('총은 같은 계열 기본 총과 비교하고, 잠긴 장비는 필요한 연구를 알린다', () => {
+    const c = fresh();
+    const gun = ITEMS.find((i) => i.gun && i.weaponTier === 'laser');
+    expect(gun).toBeDefined();
+    const d = craftDetail(c, gun!);
+    expect(d.group).toBe('weapon');
+    expect(d.chips?.some((x) => x.delta === 'up')).toBe(true);
+    expect(d.versus).toContain('재래식');
+    expect(d.research?.length).toBeGreaterThan(0);
+  });
+
+  it('부족한 재료만 고르고 얻는 곳을 문장으로 만든다', () => {
+    expect(costShort({ sample: 5, alloy: 0, core: 2 }, { sample: 10, core: 1 })).toEqual([['sample', 5]]);
+    const vm = { shortages: [{ key: 'alloy' as const, name: '외계 합금', have: 0, shortBy: 5, shortTotal: 5, story: false, blocking: [], sources: [{ kind: 'mission' as const, label: '붉은 둥지', missionId: 'm', amount: 40, hoursLeft: 19.2 }] }] };
+    expect(sourceTexts(vm, 'alloy')).toEqual(['작전 「붉은 둥지」 (+40, 20시간 남음)']);
+    expect(sourceTexts(vm, 'core')).toEqual([]);
+  });
+});
+
+describe('연구실 설명 (결정 57)', () => {
+  it('해금 키는 모두 읽을 수 있는 이름이 되거나 뜻이 없으면 null 이다 (날 키가 화면에 새지 않는다)', () => {
+    for (const r of RESEARCH) for (const k of r.unlocks) expect(unlockText(k) ?? '', `${r.id} ${k}`).not.toContain(k);
+    expect(unlockText('unknown:thing')).toBeNull();
+  });
+
+  it('스토리 관문 연구는 gate, 그 앞 연구는 path', () => {
+    const c = afterChapter(2);
+    expect(nextStoryMission(c)?.def.number).toBe(3);
+    const s = storyResearch(c);
+    expect(s.get('equipment:stun-device')).toBe('gate');
+    for (const [id, kind] of s) {
+      expect(c.research.done).not.toContain(id);
+      if (kind === 'path') expect(nextStoryMission(c)?.gate.missingResearch).not.toContain(id);
+    }
+    const row = listResearch(c).find((v) => v.def.id === 'autopsy:chaser');
+    if (row) expect(researchDetail(row, s).story).toBe('gate');
+  });
+
+  it('관문 조건의 충족 여부가 메타 판정과 같다', () => {
+    for (let n = 0; n < STORY_MISSIONS.length; n++) {
+      const c = afterChapter(n);
+      const gate = nextStoryMission(c)!.gate;
+      const missing = gate.missingResearch.length + gate.missingFacilities.length + Object.keys(gate.missingItems).length + gate.missingStrategy.length;
+      expect(storyGateView(c)!.needs.filter((x) => !x.met), `${n + 1}장`).toHaveLength(missing);
+    }
+    expect(storyGateView(afterChapter(STORY_MISSIONS.length))).toBeNull();
+  });
+});
+
+describe('훈련소 설명 (결정 57)', () => {
+  it('계급과 시설 조건을 하나씩 판정한다', () => {
+    const c = fresh();
+    expect(trainingNeeds(c, 4).map((n) => n.met)).toEqual([false, false]);
+    c.roster[1].rank = 4;
+    expect(trainingNeeds(c, 4)[0]).toMatchObject({ met: true, detail: expect.stringContaining(c.roster[1].name) });
+    const last = SQUAD_SIZE_UPGRADES[SQUAD_SIZE_UPGRADES.length - 1];
+    expect(upgradeNeeds(c, last).some((n) => n.text.includes('먼저'))).toBe(true);
+  });
+
+  it('대상 대원: 지금 출격할 수 있는 대원, 또는 앞으로 생길 대원', () => {
+    const c = fresh();
+    c.roster[0].status = 'wounded';
+    c.roster[0].woundMissions = 2;
+    expect(trainingTarget({ bleedOutBonusSec: 10 }, c.roster).names).not.toContain(c.roster[0].name);
+    expect(trainingTarget({ recruitRank1: true }, c.roster).names).toEqual([]);
+  });
+});
