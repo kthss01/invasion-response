@@ -60,7 +60,9 @@
 - 그림 네 장을 모두 굽는 데 0.6~0.8초(1366×768, headless). 한 장 70~200ms이고 프레임마다 한 장이라 화면이 멈추지 않는다.
 - `tests/mission-intel.test.ts` 8개: 챕터별 예상 적, 새 캠페인은 모두 미확인, 조우·연구로 알게 됨, 그림에서 모르는 적 빼기, 보상 가림, 현지 시각, 고르지 않으면, 그림 구도.
 - `scripts/e2e-campaign.mjs`에 더함: 작전마다 그림이 서로 다르다, 브리핑의 큰 그림·예상 적("?"에는 그림이 없다)·보상 그림·고르지 않으면, 아래 방향키 → 다음 작전과 브리핑, Enter → 고름, 출격한 런은 그림 카메라를 쓰지 않는다.
-- 다른 검사(e2e-base·loadout·rescue·command·campaign-flow·sandbox·smoke·full-campaign)는 카드 선택자(`.mission-card`, `.ops .buttons button.primary`)를 그대로 써서 고칠 것이 없었다. 결과는 아래 "검사 결과"에 적는다.
+- 다른 검사는 카드 선택자(`.mission-card`, `.ops .buttons button.primary`)를 그대로 써서 고칠 것이 없었다.
+  통과: e2e-campaign(56), e2e-base, e2e-loadout, e2e-rescue, e2e-command, e2e-campaign-flow, e2e-sandbox, e2e-full-campaign, smoke(배포 빌드).
+- `npm run check`: 린트, 단위 시험 108파일 1620개, 빌드 통과.
 
 ### 남은 것
 
