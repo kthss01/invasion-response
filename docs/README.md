@@ -30,7 +30,7 @@
 | [12-rival-faction-and-covert-ops](design/12-rival-faction-and-covert-ops.md) | 인간 적 조직, 비밀 작전 |
 | [13-base-defense](design/13-base-defense.md) | 기지 방어전 (계획만) |
 | [14-prologue](design/14-prologue.md) | 새 캠페인 프롤로그 |
-| [15-survivor-shift](design/15-survivor-shift.md) | 뱀서 전환: 전투 중 분대 레벨과 많은 적 (계획만) |
+| [15-survivor-shift](design/15-survivor-shift.md) | 뱀서 전환: 전투 중 분대 레벨과 많은 적 (테스트 모드용 첫 버전 구현 중) |
 
 ## 작업 (`tasks/`)
 
