@@ -10,6 +10,7 @@ import { visualSettings } from '../visualSettings';
 import { AirArt, craftDamage, bossDamage, type CraftLook, type SkyRegion } from './airSprites';
 import { AirTrails } from './airTrails';
 import { drawBossParts, drawEnemyMissiles, drawMissilePanel, drawMissileSeek, drawWingPanel, drawWingTags, slotColor, type HudKit } from './airWingHud';
+import { missileKind } from './craftArt';
 import { CraftPoser } from './craftPose';
 import { regionForSeed } from './skyArt';
 
@@ -247,14 +248,25 @@ export class AirRenderer {
   private prepare(state: AirState): void {
     this.prepared = true;
     this.region = regionForSeed(state.launch.seed);
-    this.art?.prepare({ region: this.region, crafts: state.craft.map((c) => this.look(state, c)), ufo: state.ufo.id, bossRadius: state.ufo.bossRadius });
+    this.art?.prepare({ region: this.region, crafts: this.looksToBake(state), ufo: state.ufo.id, bossRadius: state.ufo.bossRadius });
   }
 
-  /** 기체 상태 → 그림 값. 자리 번호로 도색이 갈린다 */
+  /** 미리 구울 외형. 앞에 있는 것이 급하다: 지금 모습 → 미사일을 쏜 뒤 → 편대장을 넘겨받은 모습 */
+  private looksToBake(state: AirState): CraftLook[] {
+    const now = state.craft.map((c) => ({ ...this.look(state, c), missileReady: true }));
+    const fired = now.filter((l) => l.missile).map((l) => ({ ...l, missileReady: false }));
+    const heirs = now.slice(1).map((l) => ({ ...l, lead: true }));
+    return [...heirs, ...fired, ...now.reverse()]; // prepare 는 뒤에 넣은 것을 먼저 굽는다
+  }
+
+  /** 기체 상태 → 그림 값. 도색은 출격 때 자리, 편대장 표식은 지금 조종하는 기체를 따른다 */
   private look(state: AirState, c: Craft): CraftLook {
     return {
       hullType: c.hullType,
       weapon: c.weapon.id,
+      missile: c.missile?.id,
+      missileReady: c.missileCooldown <= 0,
+      lead: state.wingSize > 1 && c === state.craft[0],
       slot: Math.min(2, c.slot) as 0 | 1 | 2,
       heading: c.heading,
       roll: this.poser.roll(c, state.time),
@@ -327,7 +339,7 @@ export class AirRenderer {
     // 동료를 먼저 그려 편대장기가 늘 위에 보이게 한다
     for (let i = state.craft.length - 1; i >= 0; i--) this.drawCraft(state, state.craft[i], t);
     this.drawEnemyShots(state, t);
-    drawEnemyMissiles(ctx, state, t);
+    drawEnemyMissiles(ctx, state, t, this.art);
     this.drawFx();
     this.drawLock(state);
     drawMissileSeek(ctx, state);
@@ -472,7 +484,7 @@ export class AirRenderer {
     }
     if (!dying) {
       this.drawHangars(state, b);
-      drawBossParts(ctx, state, t);
+      drawBossParts(ctx, state, t, this.art !== null);
     }
     if (b.shielded) {
       ctx.strokeStyle = `rgba(127, 212, 255, ${0.55 + 0.2 * Math.sin(t * 6)})`;
@@ -493,7 +505,8 @@ export class AirRenderer {
       const h = hangarPos(b, i);
       const open = b.launchOpen >= 0 && b.launchHangars.includes(i);
       const k = open ? 1 - b.launchOpen / tel : 0;
-      if (this.art) this.art.bossHangar(ctx, open ? 0.25 + k * 0.75 : 0, h.x, h.y);
+      const broken = !b.parts.some((p) => p.kind === 'hangar' && p.index === i && p.alive);
+      if (this.art) this.art.bossHangar(ctx, broken ? 'broken' : open ? 0.25 + k * 0.75 : 0, h.x, h.y);
       if (open) {
         ctx.strokeStyle = `rgba(255, 210, 122, ${0.8 - k * 0.5})`;
         ctx.lineWidth = 2;
@@ -504,10 +517,10 @@ export class AirRenderer {
     }
     const tc = state.ufo.turrets.count;
     for (let i = 0; i < tc; i++) {
-      if (!turretAlive(b, i)) continue;
       const p = turretPos(b, i, tc);
       const c = state.craft[0];
-      if (this.art) this.art.bossTurret(ctx, Math.atan2(c.y - p.y, c.x - p.x), b.turretBurstLeft > 0 ? 'hot' : 'idle', p.x, p.y);
+      const look = !turretAlive(b, i) ? 'broken' : b.turretBurstLeft > 0 ? 'hot' : 'idle';
+      if (this.art) this.art.bossTurret(ctx, look === 'broken' ? i * 1.9 : Math.atan2(c.y - p.y, c.x - p.x), look, p.x, p.y);
     }
   }
 
@@ -567,7 +580,7 @@ export class AirRenderer {
       switch (s.kind) {
         case 'missile':
           ctx.rotate(-ang);
-          if (this.art) this.art.missile(ctx, 'air-missile', ang, state.time, 0, 0);
+          if (this.art) this.art.missile(ctx, missileKind(s.weapon), ang, state.time, 0, 0);
           break;
         case 'cannon':
         case 'rear':

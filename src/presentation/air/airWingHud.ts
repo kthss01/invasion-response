@@ -5,6 +5,7 @@ import { partPos } from '../../air/parts';
 import type { AirState, Craft } from '../../air/state';
 import { AIR_FLARE, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { AIR_RUN, ENEMY_MISSILE } from '../../content/airWaves';
+import type { AirArt } from './airSprites';
 
 export interface HudKit {
   ctx: CanvasRenderingContext2D;
@@ -67,13 +68,14 @@ export function drawMissileSeek(ctx: CanvasRenderingContext2D, state: AirState):
   }
 }
 
-/** 모선 부위: 살아 있으면 얇은 테두리(다치면 내구 막대), 부서지면 그을린 자리 */
-export function drawBossParts(ctx: CanvasRenderingContext2D, state: AirState, t: number): void {
+/** 모선 부위: 살아 있으면 얇은 테두리(다치면 내구 막대), 부서지면 그을린 자리(hasArt 면 부서진 그림이 따로 있어 생략) */
+export function drawBossParts(ctx: CanvasRenderingContext2D, state: AirState, t: number, hasArt = false): void {
   const b = state.boss;
   if (!b || !b.alive) return;
   b.parts.forEach((p, i) => {
     const at = partPos(state, b, i);
     if (!p.alive) {
+      if (hasArt) return;
       ctx.fillStyle = 'rgba(10, 8, 10, 0.85)';
       ctx.beginPath();
       ctx.arc(at.x, at.y, p.radius * 0.7, 0, Math.PI * 2);
@@ -102,9 +104,13 @@ export function drawBossParts(ctx: CanvasRenderingContext2D, state: AirState, t:
   });
 }
 
-/** 적 유도 미사일(붉은 탄체와 표적 연결선)과 유인탄 */
-export function drawEnemyMissiles(ctx: CanvasRenderingContext2D, state: AirState, t: number): void {
+/** 적 유도 미사일과 유인탄. art 가 없으면 단순 도형으로 그린다 */
+export function drawEnemyMissiles(ctx: CanvasRenderingContext2D, state: AirState, t: number, art: AirArt | null = null): void {
   for (const f of state.flares) {
+    if (art) {
+      art.decoy(ctx, f.x, f.y, t, f.x);
+      continue;
+    }
     ctx.fillStyle = `rgba(255, 246, 200, ${0.6 + 0.4 * Math.sin(t * 40 + f.x)})`;
     ctx.beginPath();
     ctx.arc(f.x, f.y, 4, 0, Math.PI * 2);
@@ -116,20 +122,23 @@ export function drawEnemyMissiles(ctx: CanvasRenderingContext2D, state: AirState
   }
   for (const m of state.enemyMissiles) {
     if (!m.alive) continue;
-    ctx.save();
-    ctx.translate(m.x, m.y);
-    ctx.rotate(m.heading);
-    ctx.fillStyle = 'rgba(255, 93, 108, 0.35)';
-    ctx.fillRect(-34, -2, 26, 4);
-    ctx.fillStyle = '#ffe27a';
-    ctx.fillRect(-13, -2, 5, 4);
-    ctx.fillStyle = '#1a0a18';
-    ctx.fillRect(-9, -5, 19, 10);
-    ctx.fillStyle = DANGER;
-    ctx.fillRect(-7, -3, 15, 6);
-    ctx.fillStyle = '#fff0fb';
-    ctx.fillRect(5, -2, 3, 4);
-    ctx.restore();
+    if (art) art.missile(ctx, 'enemy', m.heading, t, m.x, m.y);
+    else {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.heading);
+      ctx.fillStyle = 'rgba(255, 93, 108, 0.35)';
+      ctx.fillRect(-34, -2, 26, 4);
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillRect(-13, -2, 5, 4);
+      ctx.fillStyle = '#1a0a18';
+      ctx.fillRect(-9, -5, 19, 10);
+      ctx.fillStyle = DANGER;
+      ctx.fillRect(-7, -3, 15, 6);
+      ctx.fillStyle = '#fff0fb';
+      ctx.fillRect(5, -2, 3, 4);
+      ctx.restore();
+    }
     // 요격할 수 있다는 표시: 옅은 고리
     ctx.strokeStyle = `rgba(255, 93, 108, ${0.45 + 0.3 * Math.sin(t * 14)})`;
     ctx.lineWidth = 1.5;

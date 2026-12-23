@@ -26,7 +26,7 @@ const M = {
   scorch: matte('#07080a', '#0f1013', '#1a1a1d', '#262425', '#353031'),
   alien: matte('#150f1f', '#2a1f3b', '#46355e', '#6d568a', '#a48fc0'),
   barb: matte('#3a1540', '#672a72', '#9c42a8', '#cc6ad4', '#f3b4f5'),
-  gold: matte('#5a3a0c', '#94661a', '#d99a2b', '#ffc94f', '#fff0b8'),
+  lead: matte('#c9d4da', '#e6edf0', '#ffffff', '#ffffff', '#ffffff'),
   ember: glow('#ff8a3c'),
   teal: glow('#3ff0d2'),
   cyan: glow('#9fe8ff'),
@@ -34,11 +34,11 @@ const M = {
   violet: glow('#c38bff'),
 };
 
-/** 편대 자리별 표식 색 (줄 수도 함께 달라 색 없이도 구분된다) */
+/** 편대 자리별 표식 색. 편대 상태판(airWingHud 의 SLOT_COLORS)과 같은 계열이고, 줄 수도 달라 색 없이도 구분된다 */
 const SLOT_MARK: Record<CraftSlot, Material> = {
   0: matte('#173a66', '#2459a0', '#3f8be8', '#6db6ff', '#cfe8ff'),
-  1: matte('#0c4a45', '#13776c', '#22b8a2', '#4fe6cd', '#c8fff4'),
-  2: matte('#5b6169', '#8a929a', '#bcc4ca', '#e2e8eb', '#ffffff'),
+  1: matte('#0f4a2c', '#1b7a45', '#36b868', '#6cf08a', '#d2ffdf'),
+  2: matte('#5c4213', '#946d22', '#d6a43c', '#ffd27a', '#fff2cc'),
 };
 
 /** 좌우 대칭으로 붙인다 */
@@ -122,17 +122,17 @@ function advancedHull(slot: CraftSlot, broken: boolean): Mesh {
   return m;
 }
 
-/** 편대장 표식: 금빛 날개 끝과 기수 띠. 편대장이 바뀌면 다른 기체로 옮겨 간다 */
+/** 편대장 표식: 흰 날개 끝과 기수 띠. 편대장이 바뀌면 다른 기체로 옮겨 간다 */
 function leadMark(m: Mesh, adv: boolean, broken: boolean): void {
   const tip = new Mesh();
-  tip.plate(adv ? [10.5, 25, 14, 28, 6, 29, 2.6, 26] : [-5.6, 23.2, -7, 25, -15, 26, -15.1, 23.2], 1.3, 2.2, M.gold);
+  tip.plate(adv ? [9.4, 24, 14, 28, 6, 29, 1.4, 25] : [-4.4, 21.8, -7, 25, -15, 26, -15.2, 21.8], 1.3, 2.2, M.lead);
   m.add(tip);
   if (!broken) {
     for (let i = 1; i < tip.pos.length; i += 3) tip.pos[i] = -tip.pos[i];
     m.add(tip);
   }
-  if (adv) m.body([[28, 2.4, 2, 0.6], [23, 3.4, 2.8, 0.7]], M.gold);
-  else m.body([[25, 2.4, 2.1, 0.6], [20, 3.6, 3, 0.8]], M.gold);
+  if (adv) m.body([[28, 2.4, 2, 0.6], [23, 3.4, 2.8, 0.7]], M.lead);
+  else m.body([[25, 2.4, 2.1, 0.6], [20, 3.6, 3, 0.8]], M.lead);
 }
 
 /** 미사일 부품 ID 인가 (미사일은 날개 바깥쪽, 주무장은 등과 날개 안쪽에 단다) */
@@ -287,6 +287,11 @@ export const MISSILE_DIRS = 32;
 export const MISSILE_CELL = cellFor(44);
 export const MISSILE_KINDS = ['air-missile-multi', 'air-missile', 'air-missile-heavy', 'enemy'] as const;
 export type MissileKind = (typeof MISSILE_KINDS)[number];
+
+/** 아군 미사일 부품 ID → 날아가는 그림 종류 (모르는 ID 는 중형) */
+export function missileKind(id: string): MissileKind {
+  return id === 'air-missile-multi' || id === 'air-missile-heavy' ? id : 'air-missile';
+}
 
 /** 미사일 한 발. 적 미사일은 갈고리 지느러미와 연두 불꽃으로 모양과 색이 모두 다르다 */
 export function renderMissile(kind: MissileKind, flick: number, dir: number): PixelImage {

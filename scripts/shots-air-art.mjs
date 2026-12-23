@@ -19,6 +19,9 @@ const SCENES = [
   { name: 'command-hurt', ufo: 'command', hull: 'interceptor-adv', weapon: 'air-disruptor', seed: 7, ff: 12, bossHp: 0.25, hull01: 0.3 },
   { name: 'crash', ufo: 'warship', hull: 'interceptor-adv', weapon: 'air-pulse', seed: 7, ff: 12, dying: true },
   { name: 'hunter', ufo: 'hunter', hull: 'interceptor-adv', weapon: 'air-disruptor', seed: 8, ff: 10 },
+  // 편대 3기, 부서진 포탑·출격구, 적 유도 미사일과 유인탄 (결정 56)
+  { name: 'wing', ufo: 'warship', hull: 'interceptor', weapon: 'air-laser', missile: 'air-missile-heavy', wing: ['air-cannon+air-missile-multi', 'air-laser+air-missile'], seed: 6, ff: 6, parts: true },
+  { name: 'wing-adv', ufo: 'command', hull: 'interceptor-adv', weapon: 'air-lance', missile: 'air-missile', wing: ['air-pulse+air-missile-heavy', 'air-disruptor+air-missile-multi'], seed: 3, ff: 5, parts: true },
 ];
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -36,6 +39,24 @@ async function capture(sc) {
     const h = window.__air.handle;
     if (o.hull01) h.state.craft[0].hull = h.state.craft[0].hullMax * o.hull01;
     h.state.craft[0].invuln = 0;
+    if (o.parts) {
+      const s = h.state;
+      const b = s.boss;
+      for (const kind of ['turret', 'hangar']) {
+        const p = b.parts.find((q) => q.kind === kind);
+        if (p) p.alive = false;
+      }
+      // HUD 에 가리지 않게 모선과 편대를 화면 가운데로 모으고, 첫 안내와 배너를 치운다
+      const c = s.craft[0];
+      s.time = Math.max(s.time, 11);
+      s.enemyShots.length = 0;
+      s.enemyMissiles.length = 0;
+      Object.assign(b, { x: c.x, y: c.y - 300, vx: 0, vy: 0, shielded: false, shieldPending: 0, attack: null, hitFlash: 0 });
+      s.craft.forEach((w, i) => Object.assign(w, { x: c.x + [0, -85, 85][i], y: c.y + [0, 45, 45][i], vx: 0, vy: 0, heading: -Math.PI / 2, missileCooldown: 0, missileWarn: 0, dashLeft: 0, invuln: 0 }));
+      h.renderer.banner('', 0);
+      s.flares.push({ x: c.x - 45, y: c.y + 85, vx: 0, vy: 0, life: 2 }, { x: c.x + 30, y: c.y + 95, vx: 0, vy: 0, life: 2 });
+      s.enemyMissiles.push({ id: 9001, x: c.x + 130, y: c.y - 70, vx: 0, vy: 0, heading: 2.5, speed: 0, radius: 8, hp: 9, damage: 1, life: 5, target: c, flare: null, alive: true });
+    }
     h.timeScale = 0; // 장면을 멈추고 카메라만 따라오게 한다
   }, sc);
   if (sc.dying) {
@@ -70,6 +91,7 @@ async function capture(sc) {
     const onScreen = (p) => p.x > 60 && p.x < 1220 && p.y > 100 && p.y < 660;
     const near = esc.filter(onScreen).sort((a, b) => Math.hypot(a.x - 640, a.y - 360) - Math.hypot(b.x - 640, b.y - 360))[0];
     const targets = [{ n: 'craft', x: c.x - o.x, y: c.y - o.y, r: 60 }];
+    for (const w of s.craft.slice(1)) if (w.alive) targets.push({ n: 'wing', x: w.x - o.x, y: w.y - o.y, r: 60 });
     if (s.boss) targets.push({ n: 'boss', x: s.boss.x - o.x, y: s.boss.y - o.y, r: 120 });
     if (near) targets.push({ n: 'escort', x: near.x, y: near.y, r: 60 });
     const img = new Image();

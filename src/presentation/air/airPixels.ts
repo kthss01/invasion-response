@@ -453,9 +453,10 @@ export function hash(a: number, b: number): number {
 
 /** 칸을 처음 쓸 때 굽는 스프라이트 시트. 피격 섬광(흰색)과 그림자(검은색)는 같은 칸에서 만든다 */
 export class LazySheet {
-  private readonly base: Layer;
-  private flash: Layer | null = null;
-  private dark: Layer | null = null;
+  // 세로 한 줄(칸 열)마다 캔버스를 따로, 처음 쓸 때 만든다. 쓰지 않는 자세가 메모리를 차지하지 않는다
+  private readonly base: Layer[] = [];
+  private readonly flash: Layer[] = [];
+  private readonly dark: Layer[] = [];
   baked = 0;
 
   constructor(
@@ -463,17 +464,20 @@ export class LazySheet {
     readonly cols: number,
     readonly rows: number,
     private readonly bake: (col: number, row: number) => PixelImage,
-  ) {
-    this.base = makeLayer(cell * cols, cell * rows, cols * rows);
+  ) {}
+
+  private column(set: Layer[], col: number): Layer {
+    return (set[col] ??= makeLayer(this.cell, this.cell * this.rows, this.rows));
   }
 
-  private ensure(col: number, row: number): void {
-    const i = row * this.cols + col;
-    if (this.base.done[i]) return;
-    this.base.done[i] = 1;
+  private ensure(col: number, row: number): Layer {
+    const layer = this.column(this.base, col);
+    if (layer.done[row]) return layer;
+    layer.done[row] = 1;
     this.baked++;
     const img = this.bake(col, row);
-    this.base.ctx.putImageData(new ImageData(img.data as Uint8ClampedArray<ArrayBuffer>, img.size, img.size), col * this.cell, row * this.cell);
+    layer.ctx.putImageData(new ImageData(img.data as Uint8ClampedArray<ArrayBuffer>, img.size, img.size), 0, row * this.cell);
+    return layer;
   }
 
   /** 미리 구워 둔다 (전투 중 끊김 방지) */
@@ -482,33 +486,28 @@ export class LazySheet {
     return this;
   }
 
-  private tinted(layer: Layer, col: number, row: number, v: number): void {
-    const i = row * this.cols + col;
-    if (layer.done[i]) return;
-    layer.done[i] = 1;
+  private tinted(base: Layer, set: Layer[], col: number, row: number, v: number): Layer {
+    const layer = this.column(set, col);
+    if (layer.done[row]) return layer;
+    layer.done[row] = 1;
     const c = this.cell;
-    const img = this.base.ctx.getImageData(col * c, row * c, c, c);
+    const img = base.ctx.getImageData(0, row * c, c, c);
     for (let o = 0; o < img.data.length; o += 4) {
       // 섬광은 어두운 외곽선을 남겨 모양이 뭉개지지 않게 한다
       if (v > 0 && img.data[o] + img.data[o + 1] + img.data[o + 2] < 48) continue;
       img.data[o] = img.data[o + 1] = img.data[o + 2] = v;
     }
-    layer.ctx.putImageData(img, col * c, row * c);
+    layer.ctx.putImageData(img, 0, row * c);
+    return layer;
   }
 
   draw(ctx: CanvasRenderingContext2D, col: number, row: number, x: number, y: number, mode: 'normal' | 'flash' | 'shadow' = 'normal', scale = 1): void {
-    this.ensure(col, row);
-    let layer = this.base;
-    if (mode === 'flash') {
-      layer = this.flash ??= makeLayer(this.cell * this.cols, this.cell * this.rows, this.cols * this.rows);
-      this.tinted(layer, col, row, 255);
-    } else if (mode === 'shadow') {
-      layer = this.dark ??= makeLayer(this.cell * this.cols, this.cell * this.rows, this.cols * this.rows);
-      this.tinted(layer, col, row, 0);
-    }
+    let layer = this.ensure(col, row);
+    if (mode === 'flash') layer = this.tinted(layer, this.flash, col, row, 255);
+    else if (mode === 'shadow') layer = this.tinted(layer, this.dark, col, row, 0);
     const c = this.cell;
     const size = c * AIR_WU * scale;
-    ctx.drawImage(layer.canvas, col * c, row * c, c, c, x - size / 2, y - size / 2, size, size);
+    ctx.drawImage(layer.canvas, 0, row * c, c, c, x - size / 2, y - size / 2, size, size);
   }
 }
 

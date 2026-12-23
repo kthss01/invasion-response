@@ -42,7 +42,7 @@ export interface CraftLook {
   missileReady?: boolean;
   /** 출격 때 정한 편대 자리 0~2 (도색) */
   slot?: Craft.CraftSlot;
-  /** 지금 편대장인가 (금빛 표식). 자리와 따로 옮겨 간다 */
+  /** 지금 편대장인가 (흰 표식). 자리와 따로 옮겨 간다 */
   lead?: boolean;
   heading: number;
   /** 기울기(rad). CraftPoser 가 계산한 값이나 추락 연출 값. 한 바퀴 모두 그릴 수 있다 */
@@ -58,6 +58,7 @@ interface CraftSet {
 
 export class AirArt {
   private crafts = new Map<string, CraftSet>();
+  private readonly flames = new Map<Craft.CraftHull, LazySheet>();
   private escorts = new Map<EscortKind, LazySheet>();
   private bosses = new Map<string, LazySheet>();
   private turret: LazySheet;
@@ -130,7 +131,9 @@ export class AirArt {
     const key = `${hull}:${c.weapon}:${c.slot ?? 0}:${c.missile ?? ''}:${c.missileReady === false ? 0 : 1}:${c.lead ? 1 : 0}`;
     let set = this.crafts.get(key);
     if (!set) {
-      set = { sheets: [null, null, null], flame: new LazySheet(Craft.FLAME_CELL, Craft.FLAME_COLS, Craft.CRAFT_DIRS, (col, row) => Craft.renderFlame(hull, col, row)) };
+      let flame = this.flames.get(hull);
+      if (!flame) this.flames.set(hull, (flame = new LazySheet(Craft.FLAME_CELL, Craft.FLAME_COLS, Craft.CRAFT_DIRS, (col, row) => Craft.renderFlame(hull, col, row))));
+      set = { sheets: [null, null, null], flame };
       this.crafts.set(key, set);
     }
     return set;
@@ -144,6 +147,8 @@ export class AirArt {
   }
 
   craft(ctx: Ctx, c: CraftLook, x: number, y: number, mode: Mode = 'normal', scale = 1): void {
+    // 그림자는 장전 여부를 가리지 않는다 (굽는 칸을 줄인다)
+    if (mode === 'shadow') c = { ...c, missileReady: true };
     const set = this.craftSet(c);
     this.craftSheet(set, c, craftDamage(c.hullFrac ?? 1)).draw(ctx, dirIndex(c.roll ?? 0, Craft.CRAFT_ROLLS), dirIndex(c.heading, Craft.CRAFT_DIRS), x, y, mode, scale);
   }
