@@ -25,6 +25,8 @@ import type { RivalRole, RivalTeam } from '../content/rival';
 import type { RivalAgent, RivalRun } from './rival/cell';
 import { createLootRng } from './loot';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
+import { createShift, shiftEnabled, type ShiftRun } from './shift';
+import type { TacticId } from '../content/survivorShift';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -599,7 +601,16 @@ export type GameEvent =
   /** 재기·생명선으로 쓰러진 대원이 일어남 */
   | { type: 'soldierRevived'; index: number; x: number; y: number }
   /** 연막 전개 (표시용) */
-  | { type: 'smokeDeployed'; x: number; y: number; radius: number; duration: number };
+  | { type: 'smokeDeployed'; x: number; y: number; radius: number; duration: number }
+  /** 뱀서 전환 (결정 79, shift.ts): 조각을 주움 / 분대 레벨이 오름 (x, y = 분대 중심) */
+  | { type: 'shardPicked'; x: number; y: number; value: number; index: number }
+  | { type: 'squadLevelUp'; level: number; x: number; y: number }
+  /** 전술 고르기 시작 (이때부터 고를 때까지 phase 는 'levelup') / 고름 (rank = 새 단계) */
+  | { type: 'tacticOffered'; level: number; choices: TacticId[] }
+  | { type: 'tacticPicked'; id: TacticId; rank: number }
+  /** 연쇄 폭발이 터짐 / 전장 응급 회복 (amount = 분대가 실제로 회복한 HP 합). 충격파는 기존 'pulse', 드론은 weapons.ts orbitBladePositions */
+  | { type: 'tacticBlast'; x: number; y: number; radius: number }
+  | { type: 'tacticHeal'; x: number; y: number; amount: number };
 
 /**
  * 테스트 모드(결정 40) 보조 기능. 테스트 모드 런에서만 넣는다. 캠페인·예전 흐름 런에는 없어서 기존 동작·결정성이 그대로다.
@@ -700,6 +711,8 @@ export interface RunState {
   hash: SpatialHash<Enemy>;
   /** 테스트 모드 보조 기능 (테스트 모드 런에서만 있다) */
   sandbox?: SandboxRunOptions;
+  /** 뱀서 전환 진행 (RunLaunch.survivorShift 가 있을 때만 생긴다) */
+  shift?: ShiftRun;
   /** 응답회 진행 상태 (sandbox.rivalCrowd 가 있을 때만 생긴다) */
   rival?: RivalRun;
   stats: {
@@ -810,6 +823,7 @@ export function createRunState(
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
   const psi = createPsiRun(seed, state.squad);
   if (psi) state.psi = psi;
+  if (shiftEnabled(run)) state.shift = createShift();
   syncAnchor(state);
   return state;
 }

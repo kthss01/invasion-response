@@ -280,6 +280,16 @@ export interface RunLaunch {
   interior?: InteriorLayout;
   /** 기지 방어전의 장치와 침입 지점. interior 와 함께 넘기며, 있으면 방어 목표로 싸운다. 지금은 테스트 모드만 쓴다 */
   defense?: DefensePlan;
+  /** 뱀서 전환 (결정 79): 많은 적, 분대 레벨, 전술. 없으면 평소 규칙 그대로다. 지금은 테스트 모드만 넣고 캠페인 출격에는 넣지 않는다 */
+  survivorShift?: SurvivorShiftOptions;
+}
+
+/** 뱀서 전환에서 켤 것. 빈 객체면 모두 켠다 (하나씩 끄는 것은 비교 측정용) */
+export interface SurvivorShiftOptions {
+  /** false 면 적 수와 체력을 평소대로 둔다 */
+  horde?: boolean;
+  /** false 면 분대 레벨·조각·전술이 없다 */
+  levels?: boolean;
 }
 
 /** 대원별 작전 결과. 남겨진 쓰러진 대원과 전멸 시 쓰러진 대원은 kia 다. */
