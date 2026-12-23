@@ -123,3 +123,12 @@ describe('테스트 모드의 유전자', () => {
     expect(d.genes).toBeUndefined();
   });
 });
+
+describe('강화 창의 탭', () => {
+  it('기갑 연구를 마치면 기갑 탭이 더해지고, 유전자만 알면 유전자뿐이다', () => {
+    const c = lab();
+    expect(campaignToBaseVm(c).enhance!.tabs).toEqual(['gene']);
+    c.research.done.push('analysis:mech-frame');
+    expect(campaignToBaseVm(c).enhance!.tabs).toEqual(['gene', 'mech']);
+  });
+});

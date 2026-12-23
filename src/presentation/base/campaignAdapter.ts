@@ -36,7 +36,6 @@ import {
   onMission,
   unequipAll,
   beginGene,
-  cancelEnhance,
   countedLoadoutItems,
   researchVisible,
   isUnlocked,
