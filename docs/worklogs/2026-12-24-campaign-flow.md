@@ -85,14 +85,17 @@
 
 ## 5. 검증
 
+지구본이 들어온 main 위에 합친 뒤의 결과다.
+
 | 검사 | 결과 |
 |---|---|
 | 린트, 타입 검사, 빌드 | 통과 |
-| 단위 테스트 전체 | 1385개 통과. 새 파일 `campaign-news.test.ts`, `incidents.test.ts` |
-| 캠페인 완주 `full-campaign` | 54개 항목 통과 |
+| 단위 테스트 전체 | 1443개 통과. 새 파일 `campaign-news.test.ts`, `incidents.test.ts` |
+| 캠페인 완주 `full-campaign`, `campaign` | 통과 |
 | 새 흐름 검사 `campaign-flow` | 23개 항목 통과. 납치 카드에서 출격 준비, 귀환 보고, 상황 사건, 이어하기, 다음 연구 고르기, 월말 평가, 1024×640 배치 |
-| `command`, `campaign` | 78개, 51개 항목 통과 |
-| `rescue`, `map-click` | 통과. 최신 main에 합치기 전에 돌렸다 |
+| `research-art` | 25개 항목 통과 |
+| `command` | 두 번 가운데 한 번은 "H → 본부로 돌아옴" 하나가 실패했다. 검사가 지구본이 돌기 전에 각도를 재는 문제이고, command-center가 고치고 있다 |
+| `rescue`, `map-click` | 통과. 지구본을 합치기 전에 돌렸다 |
 
 `npm run check`를 이루는 린트·단위 테스트·빌드는 컴퓨터가 느려 나눠서 돌렸다.
 
