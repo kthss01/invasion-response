@@ -495,6 +495,7 @@ export const BALANCE = {
   infestation: {
     enabled: true,
     seekRadius: 450,
+    grabTime: 1.5, // 시민 하나를 숙주로 만든 뒤 멈추는 시간 — 뭉친 시민을 0.2초 안에 잇달아 잃지 않게 (level-design 측정) [잠정]
     infectReach: 4,
     host: { hp: 40, speed: 30, contactDamage: 6, radius: 14, hatchTime: 8, warnTime: 2, larvae: 3, larvaKind: 'chaser' as EnemyKind },
   },

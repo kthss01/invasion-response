@@ -67,6 +67,23 @@ describe('번식체·숙주 (03 3.6.4 D)', () => {
     expect(s.events.some((e) => e.type === 'civilianInfected')).toBe(true);
   });
 
+  it('한 명을 붙잡은 번식체는 grabTime 동안 멈추고 곁의 다른 시민을 감염시키지 않는다', () => {
+    const { s, o } = rescueRun();
+    const [c1, c2] = o.civilians;
+    placeSquad(s, c1.x + 600, c1.y);
+    c2.x = c1.x + 12; // 뭉쳐 있는 시민
+    c2.y = c1.y;
+    const e = infector(s, c1.x + 20, c1.y);
+    step(s);
+    expect([c1.state, c2.state].filter((x) => x === 'dead')).toHaveLength(1);
+    const x = e.x;
+    run(s, BALANCE.infestation.grabTime - 0.1);
+    expect([c1.state, c2.state].filter((x) => x === 'dead')).toHaveLength(1);
+    expect(Math.abs(e.x - x)).toBeLessThan(e.speed * 0.25); // 스스로 움직이지 않는다 (곁에 생긴 숙주에 조금 밀릴 뿐)
+    run(s, 0.3);
+    expect([c1.state, c2.state].filter((x) => x === 'dead')).toHaveLength(2);
+  });
+
   it('숙주는 hatchTime 초 뒤 터져 번식 유충 larvae 기를 낸다 (처치로 세지 않는다)', () => {
     const { s } = rescueRun();
     placeSquad(s, 0, 0);

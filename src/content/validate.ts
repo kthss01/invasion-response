@@ -49,6 +49,7 @@ export function validateBalance(b: Balance): string[] {
   // 번식체·숙주 (03 3.6.4 D)
   const inf = b.infestation;
   num('infestation.seekRadius', inf.seekRadius, { min: 0 });
+  num('infestation.grabTime', inf.grabTime, { min: 0 });
   num('infestation.infectReach', inf.infectReach, { min: 0 });
   for (const k of ['hp', 'speed', 'radius', 'hatchTime'] as const) num(`infestation.host.${k}`, inf.host[k], { gt: 0 });
   num('infestation.host.contactDamage', inf.host.contactDamage, { min: 0 });

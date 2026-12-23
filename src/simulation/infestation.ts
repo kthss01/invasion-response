@@ -44,6 +44,11 @@ export function createHost(state: RunState, x: number, y: number): Enemy {
 }
 
 /** 매 틱 이동 전에 부른다: 번식체가 닿은 시민을 숙주로 바꾸고, 숙주 부화 시간을 줄여 터뜨린다 */
+/** 시민을 붙잡은 뒤 멈춘 번식체인가 (enemies.ts 가 이동을 건너뛴다) */
+export function isGrabbing(e: Enemy): boolean {
+  return (e.grabLeft ?? 0) > 0;
+}
+
 export function updateInfestation(state: RunState, dt: number): void {
   const cfg = state.balance.infestation;
   let civilians: Civilian[] | null = null;
@@ -53,6 +58,10 @@ export function updateInfestation(state: RunState, dt: number): void {
     const e = state.enemies[i];
     if (!e.alive) continue;
     if (e.role === 'infector' && cfg.enabled) {
+      if ((e.grabLeft ?? 0) > 0) {
+        e.grabLeft = Math.max(0, e.grabLeft! - dt); // 붙잡은 뒤 멈춤: 움직이지도 감염시키지도 않는다
+        continue;
+      }
       civilians ??= livingCivilians(state);
       for (const c of civilians) {
         if (c.state === 'dead') continue;
@@ -61,6 +70,7 @@ export function updateInfestation(state: RunState, dt: number): void {
         c.state = 'dead';
         c.hp = 0;
         const host = createHost(state, c.x, c.y);
+        e.grabLeft = cfg.grabTime; // 뭉친 시민을 잇달아 감염시키지 않게 잠깐 멈춘다 (level-design 측정)
         const o = state.objective;
         const alive = o.kind === 'rescue' ? o.civilians.filter((x) => x.state !== 'dead').length : 0;
         state.events.push({ type: 'civilianInfected', id: host.id, x: c.x, y: c.y });

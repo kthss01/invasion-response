@@ -299,6 +299,8 @@ export interface Enemy {
   moveAngle?: number;
   /** 숙주 부화까지 남은 시간(초, infestation.ts). 0 이 되면 터져 번식 유충이 나온다. 표시층은 warnTime 안에서 깜빡인다 */
   hatchLeft?: number;
+  /** 번식체가 시민을 붙잡은 뒤 멈춘 남은 시간(초, infestation.ts). 이 동안 움직이지도 감염시키지도 않는다 */
+  grabLeft?: number;
   /** 분대 대신 향하는 목적지 이름 (실내 맵, walls.ts setPathGoal). 없으면 분대를 노린다 */
   goal?: string;
   /** 실내 맵: 표적까지 곧장 갈 수 없어 길을 따라가는 중 (몇 틱마다 다시 본다) */
