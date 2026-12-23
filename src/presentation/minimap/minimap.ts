@@ -99,7 +99,8 @@ export class Minimap {
   }
 
   private draw(state: RunState, mode: 'small' | 'large'): void {
-    const size = minimapSize(mode, window.innerWidth, window.innerHeight);
+    // 테스트 모드의 뱀서 전환 작전: 왼쪽에서 분대 레벨 칸 아래로 내려가므로 그만큼 낮춘다 (minimap.css)
+    const size = minimapSize(mode, window.innerWidth, window.innerHeight, state.shift && state.sandbox ? 84 : 0);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.round(size.w * dpr);
     const h = Math.round(size.h * dpr);

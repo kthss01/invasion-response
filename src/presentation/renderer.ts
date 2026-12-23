@@ -38,6 +38,7 @@ import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityF
 import { drawCrowdRoles } from './crowdRolesView';
 import { drawBystanders } from './bystanderView';
 import { CombatFx, drawHurtEdge } from './fx/combatFx';
+import { ShiftFx } from './shift/shiftFx';
 import { warmUpShader } from './shaderWarmup';
 
 const TILE = GROUND.tile;
@@ -125,6 +126,8 @@ export class Renderer {
   private heals: Heal[] = [];
   /** 지상 전투 이펙트 (fx/): 탄 궤적·명중·처치·폭발·피해 숫자·보스 연출 */
   private readonly fx = new CombatFx();
+  /** 뱀서 전환: 조각·분대 레벨·전술 효과 (shift/). state.shift 가 없으면 그리지 않는다 */
+  readonly shift = new ShiftFx();
   private vignette: CanvasGradient | null = null;
   private vignetteKey = '';
   private hurtFlash = 0;
@@ -279,6 +282,7 @@ export class Renderer {
     this.rings.length = 0;
     this.heals.length = 0;
     this.fx.reset();
+    this.shift.reset();
     this.hurtFlash = 0;
     this.shake = 0;
     this.levelPop = 0;
@@ -287,6 +291,7 @@ export class Renderer {
 
   handleEvents(events: readonly GameEvent[]): void {
     noteSquadFireEvents(events); // 예광탄·치명타 연출 (squadFireFx.ts)
+    this.shift.handle(events);
     this.fx.handle(events); // 총구·명중·처치·폭발·피해 숫자 (fx/)
     for (const ev of events) {
       switch (ev.type) {
@@ -349,6 +354,7 @@ export class Renderer {
     for (const h of this.heals) h.life -= dt;
     if (this.heals.length > 0) this.heals = this.heals.filter((h) => h.life > 0);
     this.shake = Math.max(this.shake, this.fx.update(dt));
+    this.shift.update(dt);
     this.rings = this.rings.filter((r) => r.life > 0);
     if (this.hurtFlash > 0) this.hurtFlash -= dt;
     if (this.shake > 0) this.shake -= dt;
@@ -415,6 +421,7 @@ export class Renderer {
       drawDoors(ctx, state, inView); // 실내 맵의 문 (interiorView.ts)
       drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
       this.drawGems(state, at);
+      this.shift.drawUnder(ctx, state, at, inView);
       this.drawTelegraph(state, at);
       drawBreakerGround(ctx, state, at, inView); // 돌파체의 돌진 예고와 노리는 대원 표시 (aliens/breakerView.ts)
       drawRivalGround(ctx, state, at, inView); // 신호기의 신호 고리와 꺼진 신호기
@@ -426,6 +433,7 @@ export class Renderer {
       this.drawRings();
       this.drawProjectiles(state);
       this.fx.drawMid(ctx, state); // 이펙트는 적 탄·조준 예고보다 아래
+      this.shift.drawMid(ctx, state, at, inView);
       drawRivalAims(ctx, state);
       drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트 (objectiveView.ts)
       this.drawOrbit(state, at);
@@ -438,6 +446,7 @@ export class Renderer {
       this.aliens.troopers.draw(ctx, state, at); // 강습체의 투척탄과 포효 (aliens/trooperView.ts)
       this.aliens.mind.draw(ctx, state, at); // 정신 교란된 대원 (aliens/mindView.ts)
       for (const layer of this.worldLayers.over) layer(ctx, state, at);
+      if (!pv) this.shift.drawTop(ctx, state, at);
       this.fx.drawTop(ctx, state); // 피해 숫자, 보스 공격 예고는 맨 위
     }
     ctx.restore();

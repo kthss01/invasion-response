@@ -46,8 +46,8 @@ const HALF_RANGE = { small: 1700, large: 2300 } as const;
 const GOAL_LINE = 600;
 const GOAL_GAP = 20;
 
-/** 창 크기별 미니맵 크기. 가운데 목표 줄과 아래 무전·일시정지 버튼 자리를 침범하지 않게 줄인다 */
-export function minimapSize(mode: 'small' | 'large', winW: number, winH: number): { w: number; h: number } {
+/** 창 크기별 미니맵 크기. 가운데 목표 줄과 아래 무전·일시정지 버튼 자리를 침범하지 않게 줄인다. taken = 위쪽에 다른 칸이 더 차지한 높이 */
+export function minimapSize(mode: 'small' | 'large', winW: number, winH: number, taken = 0): { w: number; h: number } {
   const wide = winW >= 1600;
   const room = Math.max(160, Math.floor((winW - GOAL_LINE) / 2) - GOAL_GAP);
   if (mode === 'small') {
@@ -55,7 +55,7 @@ export function minimapSize(mode: 'small' | 'large', winW: number, winH: number)
     return { w, h: Math.round(w * 0.75) };
   }
   const w = Math.min(wide ? 480 : 336, room);
-  return { w, h: Math.max(150, Math.min(Math.round(w * 0.85), winH - 440)) };
+  return { w, h: Math.max(150, Math.min(Math.round(w * 0.85), winH - 440 - taken)) };
 }
 
 export function mapView(mode: 'small' | 'large', size: { w: number; h: number }, px: number, py: number): MapView {

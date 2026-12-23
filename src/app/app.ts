@@ -19,6 +19,8 @@ import { Ui } from '../presentation/ui';
 import { Compass } from '../presentation/guide/compass';
 import { Minimap } from '../presentation/minimap/minimap';
 import { chooseUpgrade } from '../simulation/progression';
+import { chooseTactic } from '../simulation/shift';
+import { PICK_GUARD_SEC } from '../presentation/shift/tacticPicker';
 import { setMoveInput, step } from '../simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../simulation/state';
 import type { RunLaunch } from '../squad/contract';
@@ -423,10 +425,20 @@ export class App {
   choose(index: number): void {
     const state = this.state;
     if (this.mode !== 'run' || !state || state.phase !== 'levelup') return;
-    if (this.clock - this.levelUpOpenedAt < state.balance.levelUp.inputGuard) return;
-    if (!chooseUpgrade(state, index)) return;
-    this.input.clear();
+    if (this.clock - this.levelUpOpenedAt < this.pickGuard(state)) return;
+    if (state.shift) {
+      // 뱀서 전환: 누르고 있던 이동 키는 지우지 않는다. 고른 뒤 그대로 이어서 움직인다
+      if (!chooseTactic(state, index)) return;
+    } else {
+      if (!chooseUpgrade(state, index)) return;
+      this.input.clear();
+    }
     this.syncPhase(state);
+  }
+
+  /** 선택 창이 뜬 직후 입력을 무시하는 시간(초) */
+  private pickGuard(state: RunState): number {
+    return state.shift ? PICK_GUARD_SEC : state.balance.levelUp.inputGuard;
   }
 
   /** 시뮬레이션 단계 변화에 맞춰 화면을 전환한다. */
@@ -461,13 +473,16 @@ export class App {
       return;
     }
     if (state.phase === 'levelup') {
-      if (this.ui.screen !== 'levelup' || this.shownChoicesFor !== state.levelUpChoices) {
-        this.shownChoicesFor = state.levelUpChoices;
+      const choices = state.shift?.choices ?? state.levelUpChoices;
+      if (this.ui.screen !== 'levelup' || this.shownChoicesFor !== choices) {
+        this.shownChoicesFor = choices;
         this.levelUpOpenedAt = this.clock;
         this.accumulator = 0;
-        this.input.clear();
+        if (state.shift) this.tactical.suspend(); // 던지려던 조준을 거둔다: 카드를 누른 클릭이 투척이 되지 않게
+        else this.input.clear();
         this.ui.renderChoices(state);
         this.ui.show('levelup');
+        if (state.shift) this.ui.openTactics(state);
       }
     } else if (state.phase === 'playing' && this.ui.screen === 'levelup') {
       this.ui.show(null);
@@ -554,7 +569,7 @@ export class App {
           }
           // 선택 창에서 Enter/Space 는 포커스된 카드 클릭으로 처리되며, 진입 직후 입력 보호가 적용된다.
           if (code === 'Enter' || code === 'Space') {
-            if (this.clock - this.levelUpOpenedAt < (this.state?.balance.levelUp.inputGuard ?? 0)) return true;
+            if (this.clock - this.levelUpOpenedAt < this.pickGuard(this.state)) return true;
           }
           return false;
         }

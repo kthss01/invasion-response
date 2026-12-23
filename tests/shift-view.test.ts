@@ -1,0 +1,105 @@
+// 뱀서 전환 화면 (결정 79): 전술 그림이 단계마다 다른지, 조각 크기, 무리 가독성 상한, 그리기가 런을 바꾸지 않는지
+import { afterEach, describe, expect, it } from 'vitest';
+import { TACTIC_IDS, TACTIC_MAX_RANK } from '../src/content/survivorShift';
+import { CombatFx } from '../src/presentation/fx/combatFx';
+import { fxLimits } from '../src/presentation/fx/settings';
+import { CROWD_FROM, CROWD_FULL, crowdLevel, fullKills, hideSmallNumbers, maxStunMarks, setCrowd } from '../src/presentation/shift/crowd';
+import { shardPixels, shardSize } from '../src/presentation/shift/shardView';
+import { ShiftFx } from '../src/presentation/shift/shiftFx';
+import { TACTIC_ART } from '../src/presentation/shift/tacticArt';
+import { drawTacticScene, SCENE_H, SCENE_LOOP, SCENE_W } from '../src/presentation/shift/tacticScenes';
+import type { GameEvent } from '../src/simulation/state';
+
+/** 그린 사각형을 문자열로 모은다. 화면 밖으로 나간 칸은 따로 센다 */
+function record(id: keyof typeof TACTIC_ART, level: number, time: number): string {
+  let out = '';
+  const pen = {
+    fillStyle: '',
+    fillRect(x: number, y: number, w: number, h: number) {
+      for (const v of [x, y, w, h]) expect(Number.isFinite(v)).toBe(true);
+      out += `${this.fillStyle}:${x},${y},${w},${h};`;
+    },
+  };
+  drawTacticScene(pen, TACTIC_ART[id].scene, level, time);
+  return out;
+}
+
+afterEach(() => setCrowd(0));
+
+describe('전술 그림', () => {
+  it('여섯 전술 모두 단계마다 그림이 다르고, 한 바퀴 돌면 처음으로 돌아온다', () => {
+    expect(SCENE_W * 2).toBeLessThan(234); // 카드 폭(shift.css) 안에 2배로 들어간다
+    expect(SCENE_H).toBeGreaterThan(0);
+    for (const id of TACTIC_IDS) {
+      const seen = new Set<string>();
+      for (let rank = 1; rank <= TACTIC_MAX_RANK; rank++) {
+        let all = '';
+        for (let t = 0; t < SCENE_LOOP; t += 0.25) all += record(id, rank, t);
+        seen.add(all);
+        expect(record(id, rank, 0.5 + SCENE_LOOP)).toBe(record(id, rank, 0.5));
+      }
+      expect(seen.size, id).toBe(TACTIC_MAX_RANK);
+    }
+  });
+});
+
+describe('경험치 조각', () => {
+  it('담긴 경험치가 많을수록 크다', () => {
+    expect([1, 2, 3, 7, 8, 40].map(shardSize)).toEqual([0, 0, 1, 1, 2, 2]);
+    const area = (s: 0 | 1 | 2) => shardPixels(s, 0).flat().filter(Boolean).length;
+    expect(area(0)).toBeLessThan(area(1));
+    expect(area(1)).toBeLessThan(area(2));
+  });
+
+  it('어느 크기·동작도 그림 칸 밖으로 잘리지 않는다', () => {
+    for (const s of [0, 1, 2] as const) {
+      for (let f = 0; f < 4; f++) {
+        const g = shardPixels(s, f);
+        const edge = [...g[0], ...g[g.length - 1], ...g.map((r) => r[0]), ...g.map((r) => r[r.length - 1])];
+        expect(edge.every((c) => c === null)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('무리 가독성', () => {
+  it('평소(0)에는 상한과 처치 효과를 하나도 줄이지 않는다', () => {
+    setCrowd(0);
+    const base = { ...fxLimits() };
+    expect([fullKills(), maxStunMarks(), hideSmallNumbers()]).toEqual([Infinity, Infinity, false]);
+    setCrowd(1);
+    const full = { ...fxLimits() };
+    for (const k of ['particles', 'texts', 'decals', 'smoke', 'density', 'flash'] as const) {
+      expect(full[k], k).toBeLessThan(base[k]);
+      expect(full[k], k).toBeGreaterThan(0);
+    }
+    expect(fullKills()).toBeGreaterThan(0);
+    expect(hideSmallNumbers()).toBe(true);
+    setCrowd(0);
+    expect(fxLimits()).toEqual(base);
+  });
+
+  it('적 수에 따라 끊기지 않고 오른다', () => {
+    expect([0, CROWD_FROM, CROWD_FULL, 600].map(crowdLevel)).toEqual([0, 0, 1, 1]);
+    expect(crowdLevel((CROWD_FROM + CROWD_FULL) / 2)).toBeCloseTo(0.5);
+  });
+
+  it('런을 정리하면 줄이기가 남지 않는다', () => {
+    setCrowd(1);
+    new CombatFx().reset();
+    expect(fullKills()).toBe(Infinity);
+  });
+});
+
+describe('전장 효과', () => {
+  it('한꺼번에 많이 터지고 주워도 동시 연출 수가 상한을 넘지 않고, 시간이 지나면 비워진다', () => {
+    const fx = new ShiftFx();
+    const ev: GameEvent[] = [{ type: 'squadLevelUp', level: 3, x: 0, y: 0 }];
+    for (let i = 0; i < 200; i++) ev.push({ type: 'tacticBlast', x: i, y: 0, radius: 90 }, { type: 'shardPicked', x: i, y: 0, value: 1, index: 0 });
+    fx.handle(ev);
+    expect(fx.counts()).toMatchObject({ level: 1, blasts: 24 });
+    expect(fx.counts().motes).toBeLessThanOrEqual(60);
+    for (let i = 0; i < 120; i++) fx.update(1 / 60);
+    expect(fx.counts()).toEqual({ level: 0, blasts: 0, waves: 0, motes: 0 });
+  });
+});

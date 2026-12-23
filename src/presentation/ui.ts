@@ -20,6 +20,8 @@ import { LOOT_KINDS, type LootKind } from '../content/visuals';
 import { LOOT_NAMES } from '../content/content';
 import { lootIcon, type LootHudView } from './lootView';
 import { activeSpriteBank } from './sprites';
+import { ShiftHud } from './shift/shiftHud';
+import { TacticPicker } from './shift/tacticPicker';
 
 export interface UiCallbacks {
   onStart(): void;
@@ -60,6 +62,9 @@ export class Ui {
   readonly mapSlot: HTMLDivElement;
   /** 상단 분대 초상화 HUD (결정 29, hud/squadBar.ts). HUD 와 함께 보이고 숨는다 */
   private squadBar: SquadBar;
+  /** 뱀서 전환 런에서만 보인다: 분대 레벨 표시와 전술 고르기 (shift/) */
+  private shiftHud = new ShiftHud();
+  private tactics = new TacticPicker((i) => this.cb.onChoose(i));
   private hpFill: HTMLDivElement;
   private hpLabel: HTMLDivElement;
   private xpFill: HTMLDivElement;
@@ -132,7 +137,9 @@ export class Ui {
     // 미니맵은 처치 수 상자 아래에 매달린다 (minimap/, 결정 66)
     this.mapSlot = el('div', 'hud-map-slot');
     this.mapSlot.append(side);
-    top.append(bars, timer, this.mapSlot);
+    const left = el('div', 'hud-left');
+    left.append(bars, this.shiftHud.root);
+    top.append(left, timer, this.mapSlot);
     this.banner = el('div', 'banner hidden');
     this.bossBar = el('div', 'boss-bar hidden');
     const bossBarInner = el('div', 'bar');
@@ -181,7 +188,10 @@ export class Ui {
     this.levelTitle = el('h2', undefined, '레벨 업!');
     this.cards = el('div', 'cards');
     lp.append(this.levelTitle, el('p', 'subtitle', '강화할 장비를 하나 선택하세요'), this.cards);
-    levelup.append(lp);
+    const tp2 = el('div', 'panel hidden');
+    tp2.dataset.term = '■ 전술 지원 · 이번 전투 한정';
+    tp2.append(this.tactics.root);
+    levelup.append(lp, tp2);
 
     // ---------- 일시정지 ----------
     const pause = this.makeScreen();
@@ -234,6 +244,7 @@ export class Ui {
 
   show(id: ScreenId): void {
     this.current = id;
+    if (id !== 'levelup') this.tactics.close();
     for (const [key, node] of Object.entries(this.screens)) {
       node.classList.toggle('hidden', key !== id);
     }
@@ -313,6 +324,7 @@ export class Ui {
 
   updateHud(state: RunState): void {
     this.squadBar.update(state);
+    this.shiftHud.update(state);
     const p = state.player;
     this.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
     setText(this.hpLabel, `HP ${Math.ceil(p.hp)} / ${p.maxHp}`);
@@ -357,6 +369,7 @@ export class Ui {
 
     const parts: string[] = [];
     for (const id of ['projectile', 'orbit', 'pulse'] as const) {
+      if (state.shift && id !== 'projectile') continue; // 드론·충격파는 분대 레벨 칸의 전술로 보인다
       const lv = state.weaponLevels[id];
       if (lv > 0) parts.push(`${UPGRADE_NAMES[id]} ${lv >= state.balance.weapons[id].maxLevel ? 'MAX' : `Lv${lv}`}`);
     }
@@ -379,6 +392,11 @@ export class Ui {
 
   /** 현재 레벨업 선택지로 카드를 만든다. */
   renderChoices(state: RunState): void {
+    const [cards, tactics] = this.screens.levelup.children;
+    cards.classList.toggle('hidden', !!state.shift);
+    tactics.classList.toggle('hidden', !state.shift);
+    this.screens.levelup.classList.toggle('shift-picking', !!state.shift);
+    if (state.shift) return; // 전술 고르기는 화면이 보인 뒤에 연다 (openTactics)
     this.cards.innerHTML = '';
     const pending = state.pendingLevelUps;
     setText(this.levelTitle, pending > 1 ? `레벨 업! (남은 선택 ${pending})` : '레벨 업!');
@@ -397,6 +415,11 @@ export class Ui {
     });
     const first = this.cards.querySelector('button');
     first?.focus({ preventScroll: true });
+  }
+
+  /** 뱀서 전환: 전술 고르기 창을 채운다. show('levelup') 다음에 부른다 (초점을 창에 둔다) */
+  openTactics(state: RunState): void {
+    this.tactics.open(state);
   }
 
   renderResult(state: RunState): void {

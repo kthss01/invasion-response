@@ -84,3 +84,8 @@ body:has(.sbx-toolbar) .minimap {
   right: auto;
   align-items: flex-start;
 }
+
+/* 뱀서 전환 작전은 그 자리에 분대 레벨 칸(shift/shift.css)이 있어 더 아래로 내린다 */
+body:has(.sbx-toolbar):has(.shift-hud:not(.hidden)) .minimap {
+  top: 250px;
+}

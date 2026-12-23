@@ -121,6 +121,12 @@ export function kill(kit: FxKit, x: number, y: number, k: KillInfo): void {
   if (k.elite || k.look === 'warden') eliteKill(kit, x, y, k.radius, st);
 }
 
+/** 무리가 수백일 때의 처치 (shift/crowd.ts): 얼룩·연기·섬광 없이 계통 색 조각 몇 개만 튄다 */
+export function smallKill(kit: FxKit, x: number, y: number, k: KillInfo): void {
+  const st = killStyleFor(k.skin, k.role);
+  kit.burst(x, y, { n: 4, colors: [st.fluid[0], st.chunk[0]], speed: [50, 150], life: [0.16, 0.3], size: [4, 2] });
+}
+
 /** 정예·지휘 개체: 균열 섬광 → 잠시 뒤 흰 파편이 한 번 더 터진다 */
 function eliteKill(kit: FxKit, x: number, y: number, r: number, st: KillStyle): void {
   kit.ring(x, y, r * 2.2, 0.22, st.ring, 5);

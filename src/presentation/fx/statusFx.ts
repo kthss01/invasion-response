@@ -2,6 +2,7 @@
 // 감속(제압 사격)·부식·표적 지정·불길·연막·장막의 기본 그림은 abilityFxView.ts 가 그린다.
 import { ABILITY_FX, PIXEL } from '../../content/visuals';
 import type { Enemy, RunState } from '../../simulation/state';
+import { maxStunMarks } from '../shift/crowd';
 import { snapPx, type FxKit } from './kit';
 import { fxRand } from './rand';
 import { fxLimits } from './settings';
@@ -104,9 +105,10 @@ export class StatusFx {
         ctx.fillRect(side < 0 ? x : x - PX, snapPx(e.y) + PX * 2, PX * 2, PX);
       }
     }
+    let stuns = maxStunMarks();
     for (const e of state.enemies) {
       if (!e.alive || !e.fx || !this.kit.visible(e.x, e.y, 0)) continue;
-      if ((e.fx.stunLeft ?? 0) > 0) drawStun(ctx, e, at);
+      if ((e.fx.stunLeft ?? 0) > 0 && stuns-- > 0) drawStun(ctx, e, at);
       if ((e.fx.jamLeft ?? 0) > 0) drawJam(ctx, e, at);
     }
   }

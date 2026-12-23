@@ -11,7 +11,7 @@ import { MARKER_COLORS, metersText, objectiveMarkers } from './markers';
 import { placeGuides, type PlacedGuide, type Rect } from './placeGuides';
 
 /** 화살표가 피해야 하는 HUD 조각. 자리가 바뀌거나 새로 생겨도 여기 선택자만 맞으면 따라간다 */
-const HUD_PARTS = ['.sb-card', '.bars', '.timer', '.side', '.op-objective', '.op-radio', '.boss-bar', '.tac-bar', '.tac-chatter', '.pause-hint', '.audio-ctl', '.minimap', '.sbx-toolbar'].join(',');
+const HUD_PARTS = ['.sb-card', '.bars', '.shift-hud', '.timer', '.side', '.op-objective', '.op-radio', '.boss-bar', '.tac-bar', '.tac-chatter', '.pause-hint', '.audio-ctl', '.minimap', '.sbx-toolbar'].join(',');
 /** HUD 자리를 다시 재는 간격(ms). 매 프레임 재면 레이아웃 계산이 는다 */
 const MEASURE_MS = 250;
 const FONT = "'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif";

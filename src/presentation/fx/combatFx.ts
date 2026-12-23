@@ -4,12 +4,13 @@
 import { isCrowdKind, skinForEnemy, type AlienKind, type CrowdFamily } from '../../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../../simulation/state';
 import { AbilityPulse } from './abilityPulse';
-import { blast, kill, type KillInfo } from './blastFx';
+import { blast, kill, smallKill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
 import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
-import { DamageNumbers } from './damageNumbers';
+import { BIG_DAMAGE, DamageNumbers } from './damageNumbers';
 import { drawHazardEdges, hazardBlast, structureBlast } from './hazardFx';
 import { FxKit } from './kit';
+import { crowdLevel, fullKills, hideSmallNumbers, setCrowd } from '../shift/crowd';
 import { visualSettings } from '../visualSettings';
 import { fxLimits } from './settings';
 import { StatusFx } from './statusFx';
@@ -48,6 +49,7 @@ export class CombatFx {
     this.state = null;
     this.enemies = [];
     this.crit = false;
+    setCrowd(0);
   }
 
   private nearest(ev: { x: number; y: number; id?: number }, deadOnly: boolean): Enemy | null {
@@ -72,6 +74,7 @@ export class CombatFx {
     const kit = this.kit;
     const p = this.state?.player;
     let sparks = 0;
+    let kills = 0;
     for (const ev of events) {
       switch (ev.type) {
         case 'critHit':
@@ -90,7 +93,7 @@ export class CombatFx {
             }
             if (ev.amount <= 0) break;
           }
-          this.numbers.add(this.nearest(ev, false)?.id ?? -1, ev.x, ev.y, ev.amount, crit, p?.x ?? ev.x, p?.y ?? ev.y + 1, fxLimits().texts);
+          if (crit || ev.amount >= BIG_DAMAGE || !hideSmallNumbers()) this.numbers.add(this.nearest(ev, false)?.id ?? -1, ev.x, ev.y, ev.amount, crit, p?.x ?? ev.x, p?.y ?? ev.y + 1, fxLimits().texts);
           if (sparks++ < MAX_GENERIC_SPARKS) kit.burst(ev.x, ev.y, { n: 1, colors: ['#ffffff'], speed: [60, 120], life: [0.08, 0.14] });
           break;
         }
@@ -101,7 +104,9 @@ export class CombatFx {
             if (b) this.boss.died(b);
             break;
           }
-          kill(kit, ev.x, ev.y, this.killInfo(ev, e));
+          const info = this.killInfo(ev, e);
+          if (++kills <= fullKills() || info.elite || info.look === 'warden' || info.look === 'spitter') kill(kit, ev.x, ev.y, info);
+          else smallKill(kit, ev.x, ev.y, info);
           break;
         }
         case 'explosion':
@@ -240,6 +245,7 @@ export class CombatFx {
     this.state = state;
     this.family = family;
     this.enemies = state.enemies;
+    setCrowd(state.shift ? crowdLevel(state.enemies.length) : 0); // 뱀서 전환: 적이 많을수록 자잘한 효과를 줄인다
     this.weapon.track(state);
     this.boss.track(state);
     this.status.track(state);

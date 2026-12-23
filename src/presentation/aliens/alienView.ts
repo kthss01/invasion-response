@@ -4,6 +4,7 @@ import { PIXEL, type CrowdFamily } from '../../content/visuals';
 import { isAirborne } from '../../simulation/gliders';
 import { isGrabbing } from '../../simulation/infestation';
 import type { Enemy, RunState } from '../../simulation/state';
+import { flashes } from '../shift/crowd';
 import { visualSettings } from '../visualSettings';
 import { drawVanish, VANISH } from '../rivals/vanish';
 import { hackersOf, healTarget, rivalAngle, rivalColumn, rivalStage, signalJammed } from '../rivals/choose';
@@ -207,7 +208,7 @@ export class AlienView {
         this.airShadow(ctx, v, e.x, e.y, m.scale, lift);
         dy = -Math.round((lift * GLIDE_HEIGHT) / PIXEL.wuPerPx) * PIXEL.wuPerPx;
       }
-      this.cell(ctx, v, col, m.row, e.x, e.y + dy, m.scale, e.hitFlash > 0 || time < m.flashUntil);
+      this.cell(ctx, v, col, m.row, e.x, e.y + dy, m.scale, (e.hitFlash > 0 || time < m.flashUntil) && (e.kind === 'boss' || !!e.elite || flashes(e.id)));
       drawn(e);
     }
     this.drawShards(ctx, time);

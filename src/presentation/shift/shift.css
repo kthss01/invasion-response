@@ -1,0 +1,255 @@
+/* 뱀서 전환: 분대 레벨 표시와 전술 고르기 창 (docs/design/08-ui-design-system.md 6.2절).
+   파랑(--c-ally)은 아군·정보의 색이고, 바닥의 경험치 조각(shardView.ts)과 같은 색이다. */
+
+/* ---------- 분대 레벨 (왼쪽 위 HP·전리품 상자 아래) ---------- */
+.hud-left {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.shift-hud {
+  /* 가운데 목표 줄(약 600px)과 겹치지 않는 폭 */
+  width: min(340px, max(190px, calc(50vw - 320px)));
+  box-sizing: border-box;
+  padding: 5px 8px 6px;
+  background: rgba(5, 9, 11, 0.72);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--c-ally);
+}
+
+.shift-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-1);
+  white-space: nowrap;
+}
+
+.shift-head b {
+  min-width: 26px;
+  font: 800 24px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: #d6ebff;
+}
+
+.shift-bar {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  background: #0a121c;
+  border: 1px solid #2c5a92;
+}
+
+.shift-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--c-ally);
+  box-shadow: inset 0 3px 0 #a9d2ff;
+}
+
+.shift-tactics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.shift-tactics.hidden {
+  display: none;
+}
+
+.shift-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 3px;
+  background: #0d1620;
+  border: 1px solid #2c4a66;
+}
+
+.shift-icon {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.shift-pips,
+.shift-step {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.shift-pips i {
+  width: 7px;
+  height: 4px;
+  background: #22303d;
+}
+
+.shift-pips i.on {
+  background: var(--c-ally);
+}
+
+/* 레벨이 오른 순간 */
+.shift-hud.up {
+  border-color: #a9d2ff;
+  background: #1d4a80;
+}
+
+.shift-hud.up .shift-head b {
+  color: #ffffff;
+}
+
+/* ---------- 전술 고르기 ---------- */
+/* 목표 줄·무전·분대 카드보다 위에 깐다 (테스트 모드 도구 막대는 60 이라 그대로 쓸 수 있다) */
+.screen.shift-picking {
+  z-index: 4;
+  /* 전투 중에 처음 뜨는 창이라 그라데이션을 쓰지 않는다 (04-performance "첫 사용 끊김") */
+  background: rgba(3, 5, 7, 0.72);
+}
+
+.shift-picking .panel {
+  background: var(--panel);
+  box-shadow: 0 0 0 1px #000;
+}
+
+.shift-picking .panel::before {
+  background: none;
+  border: 1px solid var(--accent);
+  opacity: 0.45;
+}
+
+.shift-pick {
+  outline: none;
+  text-align: center;
+}
+
+.panel .shift-pick h2 {
+  margin: 0 0 14px;
+  font-size: var(--fs-title);
+}
+
+.shift-cards {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.shift-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 234px;
+  height: auto;
+  padding: 10px 12px 14px;
+  overflow: hidden;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-2);
+  border-top: 3px solid var(--c-ally);
+}
+
+.shift-card:hover,
+.shift-card:focus-visible {
+  background: var(--surface-3);
+  border-color: var(--c-action);
+}
+
+.shift-card canvas {
+  width: 208px;
+  height: 112px;
+  image-rendering: pixelated;
+  border: 1px solid #0a0f15;
+}
+
+.shift-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+}
+
+.shift-name kbd,
+.shift-keys kbd {
+  padding: 1px 8px;
+  font: 700 15px/20px var(--mono);
+  color: #0b0f12;
+  background: var(--c-action);
+  border: 0;
+  border-radius: 2px;
+}
+
+.shift-step i {
+  width: 22px;
+  height: 6px;
+  background: #0d1620;
+}
+
+.shift-step i.on {
+  background: var(--c-ally);
+}
+
+.shift-step i.next {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--c-ally);
+}
+
+.shift-step em {
+  margin-left: 6px;
+  font-size: var(--fs-small);
+  font-style: normal;
+  font-weight: 700;
+  color: #a9d2ff;
+}
+
+.shift-desc {
+  min-height: 2.8em;
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  color: var(--ink-1);
+}
+
+.shift-keys {
+  margin: 14px 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.shift-keys kbd {
+  margin-right: 4px;
+}
+
+/* 잠깐 고를 수 없는 동안: 카드가 흐리고 아래 띠가 찬다. 띠가 다 차면 고를 수 있다 */
+.shift-card::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  background: var(--c-action);
+  transform-origin: left;
+  animation: shift-guard var(--guard, 0.6s) linear both;
+}
+
+.shift-card > * {
+  animation: shift-ready var(--guard, 0.6s) steps(1, end) both;
+}
+
+@keyframes shift-guard {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes shift-ready {
+  from { opacity: 0.6; }
+  to { opacity: 1; }
+}
