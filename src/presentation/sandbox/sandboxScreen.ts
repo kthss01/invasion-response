@@ -399,6 +399,7 @@ export class SandboxScreen {
     if (a.wing.length > 0) {
       const orders = Object.entries(WING_ORDERS) as [WingOrder, (typeof WING_ORDERS)[WingOrder]][];
       wing.body.append(select('시작 명령', a.order, orders.map(([id, o]) => [id, `${o.key}. ${o.name}`] as const), (v) => put({ order: v }), 'wingOrder'));
+      wing.body.append(el('p', 'sbx-note', `${WING_ORDERS[a.order].name}: ${WING_ORDERS[a.order].desc}.`));
       wing.body.append(el('p', 'sbx-note', `동료의 기체 등급과 모듈은 편대장과 같다. 화력은 편대장의 ${Math.round(AIR_WING.fireMul * 100)}%다.`));
     }
     const slots = moduleSlotsFor(a.hullType);

@@ -206,9 +206,15 @@ check('3기 편대: 기체마다 주무장과 미사일', s.craft.length === 3 &
 await page.keyboard.press('Digit1');
 await wait(80);
 check('1 → 모선 집중 명령', (await snap()).order === 'focus');
+await shot('9b-order-focus');
 await page.keyboard.press('Digit3');
 await wait(80);
 check('3 → 모여서 방어 명령', (await snap()).order === 'guard');
+// 동료가 편대장 곁(190 안)으로 모인다
+await page
+  .waitForFunction(() => { const [a, ...w] = window.__air.handle.state.craft; return w.every((c) => Math.hypot(c.x - a.x, c.y - a.y) <= 190); }, null, { timeout: 6000 })
+  .then(() => check('모여서 방어: 동료가 편대장 곁에 붙는다', true), () => check('모여서 방어: 동료가 편대장 곁에 붙는다', false));
+await shot('9c-order-guard');
 await page.keyboard.press('Digit2');
 await wait(80);
 check('2 → 호위기 처리 명령', (await snap()).order === 'escort');

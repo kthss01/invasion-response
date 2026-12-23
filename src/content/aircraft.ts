@@ -474,10 +474,42 @@ export function airFoundryDamageMul(ids: readonly string[] | undefined): number 
 export type WingOrder = 'focus' | 'escort' | 'guard';
 
 export const WING_ORDERS: Record<WingOrder, { key: number; name: string; desc: string }> = {
-  focus: { key: 1, name: '모선 집중', desc: '모선과 포탑·출격구를 먼저 쏜다' },
-  escort: { key: 2, name: '호위기 처리', desc: '가까운 작은 비행체를 나눠 맡는다' },
-  guard: { key: 3, name: '모여서 방어', desc: '편대장 곁에서 편대장을 노리는 적을 막는다' },
+  focus: { key: 1, name: '모선 집중', desc: '모선만 노린다. 모선 피해가 크지만 작은 비행체는 못 막는다' },
+  escort: { key: 2, name: '호위기 처리', desc: '멀리까지 나가 작은 비행체를 잡는다. 모선 피해는 작다' },
+  guard: { key: 3, name: '모여서 방어', desc: '앞을 막아서서 움직이는 편대장의 피해와 미사일을 막는다. 화력이 준다' },
 };
+
+export interface WingOrderFx {
+  /** 동료의 모선·작은 비행체 피해 배율 */
+  boss: number;
+  escort: number;
+  /** 곁에 붙은 동료 1기마다 편대장이 받는 피해 감소 비율 */
+  cover: number;
+  /** 동료 자신이 받는 피해 감소 비율 */
+  armor: number;
+  /** 회피에 쓰는 힘. 낮으면 피격을 무릅쓰고 자리를 지킨다 */
+  dodge: number;
+  /** 편대장에게서 이 거리 안의 작은 비행체를 쫓는다 (0 = 쫓지 않는다) */
+  hunt: number;
+  /** 동료가 기총으로 편대를 쫓는 적 미사일을 떨어뜨린다 */
+  pointDefense: boolean;
+}
+
+/** 명령의 효과 [잠정]: 명령마다 얻는 것과 내주는 것이 다르다. 동료에게만 걸린다 */
+export const WING_ORDER_FX: Record<WingOrder, WingOrderFx> = {
+  focus: { boss: 1.3, escort: 0.5, cover: 0, armor: 0, dodge: 0.55, hunt: 0, pointDefense: false },
+  escort: { boss: 1, escort: 1.6, cover: 0, armor: 0, dodge: 1, hunt: 480, pointDefense: true },
+  guard: { boss: 0.6, escort: 0.8, cover: 0.4, armor: 0.5, dodge: 0.35, hunt: 0, pointDefense: false },
+};
+
+/** 명령 효과를 한 줄로 (HUD·안내용). 수치에서 만들어 규칙과 어긋나지 않는다 */
+export function wingOrderEffect(order: WingOrder): string {
+  const fx = WING_ORDER_FX[order];
+  const pct = (v: number) => `${v >= 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
+  if (order === 'focus') return `모선 피해 ${pct(fx.boss - 1)} · 소형기 ${pct(fx.escort - 1)} · 잘 맞음`;
+  if (order === 'escort') return `소형기 피해 ${pct(fx.escort - 1)} · 적 미사일 요격`;
+  return `편대장 피해 1기당 ${pct(-fx.cover)} · 모선 피해 ${pct(fx.boss - 1)}`;
+}
 
 /** 편대 규칙 [잠정] */
 export const AIR_WING = {
@@ -495,7 +527,15 @@ export const AIR_WING = {
   /** 대형: 명령별 옆 간격·뒤 간격 */
   formation: { focus: [130, -20], escort: [100, 55], guard: [58, 34] } as Record<WingOrder, [number, number]>,
   /** 편대장에게서 이 거리보다 멀어지지 않는다 */
-  leash: { focus: 430, escort: 300, guard: 130 } as Record<WingOrder, number>,
+  leash: { focus: 430, escort: 420, guard: 130 } as Record<WingOrder, number>,
+  /** 모여서 방어: 이 거리 안에 붙은 동료만 편대장을 막아 준다 */
+  coverRange: 190,
+  /** 모여서 방어: 편대장이 이 속력보다 느리면 막아 주지 못한다 (가만히 서서 이기지 않게) */
+  coverMinSpeed: 60,
+  /** 모여서 방어: 편대장에게서 모선 쪽으로 이만큼 앞, 이 각도(라디안)만큼 벌려 선다 */
+  screen: { dist: 62, angle: 0.4 },
+  /** 호위기 처리: 동료의 미사일 요격 기총 (사거리, 간격, 탄속). 한 발이 적 미사일 하나를 떨어뜨린다 */
+  pointDefense: { range: 330, interval: 0.45, speed: 900 },
 } as const;
 
 // ─── 수리 규칙 (4.9) ───

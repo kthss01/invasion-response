@@ -8,11 +8,11 @@ import { aimAssistDeg, damageMul } from '../src/air/weapons';
 import { runBot } from '../src/air/botRun';
 import { hangarPos, launchInterval, spawnBoss } from '../src/air/boss';
 import { createEscort } from '../src/air/escorts';
-import { damageBoss } from '../src/air/combat';
+import { damageBoss, damageEscort } from '../src/air/combat';
 import { damageCraft } from '../src/air/craft';
 import { liveHangars, partPos, turretAlive } from '../src/air/parts';
 import { assignTargets } from '../src/air/missiles';
-import { AIR_CONTROL, AIR_FLARE, AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, AIR_WING, HULLS, PILOT_SKILL_EFFECT, airRepairAfter, makeInterceptor, resolveLoadout } from '../src/content/aircraft';
+import { AIR_CONTROL, AIR_FLARE, AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, AIR_WING, HULLS, PILOT_SKILL_EFFECT, WING_ORDER_FX, airRepairAfter, makeInterceptor, resolveLoadout } from '../src/content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS, ENEMY_MISSILE, ESCORTS, UFO_ORDER, UFOS } from '../src/content/airWaves';
 import type { PilotRecord, PilotSkills, UfoClass } from '../src/squad/contract';
 
@@ -1013,6 +1013,90 @@ describe('편대 (결정 56)', () => {
     expect(setWingOrder(s, 'guard')).toBe(true);
     expect(setWingOrder(s, 'guard')).toBe(false);
     expect(s.events.some((e) => e.type === 'wingOrder' && e.order === 'guard')).toBe(true);
+  });
+
+  it('명령마다 동료의 피해가 다르고, 편대장의 피해는 명령과 상관없이 같다', () => {
+    for (const order of ['focus', 'escort', 'guard'] as const) {
+      const s = air({ wing: 1, quiet: true });
+      s.wingOrder = order;
+      s.boss!.shielded = false;
+      const hurt = (c: AirState['craft'][number]) => {
+        const hp = s.boss!.hp;
+        damageBoss(s, 100, 'air-laser', c);
+        return hp - s.boss!.hp;
+      };
+      const lead = hurt(s.craft[0]);
+      expect(hurt(s.craft[1]) / lead).toBeCloseTo(WING_ORDER_FX[order].boss, 1);
+      const e = createEscort(s, 'gunship', 0, 0)!;
+      e.hp = 1e6;
+      damageEscort(s, e, 100, s.craft[0]);
+      expect(1e6 - e.hp).toBe(100);
+      damageEscort(s, e, 100, s.craft[1]);
+      expect(1e6 - e.hp - 100).toBe(Math.round(100 * WING_ORDER_FX[order].escort));
+    }
+  });
+
+  it('모여서 방어: 움직이는 편대장의 피해가 곁에 붙은 동료 수만큼 준다. 멀거나 멈춰 있으면 줄지 않는다', () => {
+    const s = air({ wing: 2, quiet: true });
+    const lead = s.craft[0];
+    const hit = () => {
+      lead.invuln = 0;
+      lead.hull = lead.hullMax;
+      damageCraft(s, lead, 40);
+      return lead.hullMax - lead.hull;
+    };
+    for (const c of s.craft) Object.assign(c, { x: lead.x + c.slot * 50, y: lead.y });
+    lead.vx = 200;
+    s.wingOrder = 'escort';
+    const plain = hit();
+    s.wingOrder = 'guard';
+    expect(hit()).toBe(Math.round(plain * (1 - WING_ORDER_FX.guard.cover * 2)));
+    lead.vx = 0;
+    expect(hit()).toBe(plain);
+    lead.vx = 200;
+    s.craft[2].x = lead.x + AIR_WING.coverRange + 50;
+    expect(hit()).toBe(Math.round(plain * (1 - WING_ORDER_FX.guard.cover)));
+    s.craft[1].alive = false;
+    expect(hit()).toBe(plain);
+  });
+
+  it('호위기 처리: 동료가 무장과 상관없이 적 미사일을 떨어뜨린다. 모선 집중이면 쏘지 않는다', () => {
+    const downed = (order: 'focus' | 'escort') => {
+      const s = air({ wing: 1, quiet: true, weapon: 'air-laser' });
+      s.wingOrder = order;
+      const [lead, wing] = s.craft;
+      Object.assign(wing, { x: lead.x + 60, y: lead.y });
+      s.enemyMissiles.push({ id: 9001, x: lead.x, y: lead.y - 300, vx: 0, vy: 200, heading: Math.PI / 2, speed: 200, radius: 7, hp: 10, damage: 15, life: 5, target: lead, flare: null, alive: true });
+      let shots = 0;
+      steps(s, 1, () => {
+        shots += s.events.filter((e) => e.type === 'enemyMissileDown').length;
+        s.events.length = 0;
+      });
+      return shots;
+    };
+    expect(downed('escort')).toBe(1);
+    expect(downed('focus')).toBe(0);
+  });
+
+  it('명령의 차이가 전투 결과로 나온다: 집중은 빠르고, 처리는 많이 잡고, 방어는 편대장이 덜 맞는다', () => {
+    const run = (order: 'focus' | 'escort' | 'guard') => {
+      let time = 0;
+      let kills = 0;
+      let hurt = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const { state, report } = runBot({ ufoClass: 'warship', seed, weaponPart: 'air-laser', wing: [{}, {}], order, reaction: 0.5, skills: { aim: 2, maneuver: 2, composure: 2 } });
+        time += report.timeSec;
+        kills += report.escortKills;
+        hurt += state.craft.find((c) => c.slot === 0)!.stats.damageTaken;
+      }
+      return { time, kills, hurt };
+    };
+    const [focus, escort, guard] = [run('focus'), run('escort'), run('guard')];
+    expect(focus.time).toBeLessThan(guard.time * 0.85);
+    expect(focus.time).toBeLessThan(escort.time * 0.8);
+    expect(escort.kills).toBeGreaterThan(focus.kills * 1.3);
+    expect(guard.hurt).toBeLessThan(focus.hurt * 0.6);
+    expect(guard.hurt).toBeLessThan(escort.hurt);
   });
 
   it('기체가 늘면 모선 HP 는 조금만 오르고, 여러 출격구가 함께 열리며 적이 나눠 쫓는다', () => {

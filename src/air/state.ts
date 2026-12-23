@@ -120,6 +120,8 @@ export interface Craft {
   wantBoost: boolean;
   /** 동료: 다음 판단까지 남은 시간 (반응 지연) */
   think: number;
+  /** 미사일 요격 기총의 다음 발사까지 (호위기 처리 명령의 동료만 쓴다) */
+  pointTimer: number;
   /** 마지막으로 주무장이 노린 대상 위치 (표시 전용) */
   lock: { x: number; y: number; boss: boolean; age: number } | null;
   stats: CraftStats;
@@ -569,6 +571,7 @@ function createCraft(rec: InterceptorRecord, pilot: PilotRecord | null | undefin
     moveY: 0,
     wantBoost: false,
     think: slot * 0.08,
+    pointTimer: 0,
     lock: null,
     stats: { escortKills: 0, escortDamage: 0, bossDamage: 0, damageTaken: 0 },
     alive: true,

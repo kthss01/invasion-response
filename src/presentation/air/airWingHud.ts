@@ -1,9 +1,10 @@
 // 무장·편대 표시 (결정 56): 미사일 고정 꺾쇠, 모선 부위, 적 유도 미사일·유인탄, 편대원 이름표·상태판, 미사일 칸, 편대 명령.
 // 상태를 읽어 그리기만 한다. 글자·막대 그리기는 AirRenderer 가 넘기는 도구(HudKit)를 쓴다.
 import { targetPoint } from '../../air/missiles';
+import { leadCover } from '../../air/orders';
 import { partPos } from '../../air/parts';
 import type { AirState, Craft } from '../../air/state';
-import { AIR_FLARE, WING_ORDERS, type WingOrder } from '../../content/aircraft';
+import { AIR_FLARE, WING_ORDERS, wingOrderEffect, type WingOrder } from '../../content/aircraft';
 import { AIR_RUN, ENEMY_MISSILE } from '../../content/airWaves';
 import type { AirArt } from './airSprites';
 
@@ -20,6 +21,7 @@ export interface HudKit {
 export const SLOT_COLORS = ['#5aa8ff', '#6cf08a', '#ffd27a'] as const;
 const DANGER = '#ff5d6c';
 const AMBER = '#ffb547';
+const GOOD = '#6cf08a';
 const MUTED = '#8a9a9c';
 const TEXT = '#e4ebe6';
 const PANEL = 'rgba(8, 13, 16, 0.82)';
@@ -187,7 +189,7 @@ export function drawWingPanel(kit: HudKit, state: AirState, bottom: number): voi
   const w = 300;
   const rowH = 32;
   const others = state.craft.slice(1).sort((a, b) => a.slot - b.slot);
-  let y = bottom - others.length * (rowH + 4) - 28;
+  let y = bottom - others.length * (rowH + 4) - 48;
   // 명령 1·2·3
   const orders = Object.entries(WING_ORDERS) as [WingOrder, (typeof WING_ORDERS)[WingOrder]][];
   const ow = w / orders.length;
@@ -200,7 +202,14 @@ export function drawWingPanel(kit: HudKit, state: AirState, bottom: number): voi
     ctx.fillStyle = on ? '#14100a' : MUTED;
     ctx.fillText(`${o.key} ${o.name}`, x + i * ow + (ow - 3) / 2, y + 15);
   });
-  y += 28;
+  // 지금 명령의 효과. 모여서 방어는 실제로 곁에 붙어 막고 있는 만큼을 보여 준다
+  y += 24;
+  ctx.fillStyle = PANEL;
+  ctx.fillRect(x, y, w - 3, 20);
+  const cover = leadCover(state);
+  const effect = cover > 0 ? `막는 중: 편대장 피해 −${Math.round(cover * 100)}%` : state.wingOrder === 'guard' ? '움직여야 동료가 막아 준다' : wingOrderEffect(state.wingOrder);
+  kit.label(effect, x + (w - 3) / 2, y + 14, cover > 0 ? GOOD : TEXT, 11, 'center', kit.uiFont);
+  y += 24;
   for (const c of others) {
     const st = craftStateText(c);
     ctx.globalAlpha = c.alive ? 1 : 0.6;

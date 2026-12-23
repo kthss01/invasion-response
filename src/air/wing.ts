@@ -1,7 +1,7 @@
 // 편대 동료 조종 (결정 56, 04 문서 4.15): 대형 유지, 명령별 위치, 회피. 발사는 weapons.ts·missiles.ts 가 함께 처리한다.
 // 동료는 AIR_WING.react 초마다만 판단을 바꾼다. 화력은 편대장의 60%라 플레이어의 움직임이 승패를 가른다.
-import { AIR_WING, type WingOrder } from '../content/aircraft';
-import { rollCraft } from './craft';
+import { AIR_WING, WING_ORDER_FX, type WingOrder } from '../content/aircraft';
+import { dropFlare, rollCraft } from './craft';
 import type { AirState, Craft, Escort } from './state';
 import { avoidance } from './steer';
 
@@ -16,13 +16,14 @@ export function setWingOrder(state: AirState, order: WingOrder): boolean {
   return true;
 }
 
-/** 편대를 위협하는 가장 가까운 작은 비행체 (편대장 기준 거리 제한) */
+/** 호위기 처리: 편대장 둘레(hunt 거리)에서 이 동료와 가장 가까운 작은 비행체 */
 function nearestThreat(state: AirState, c: Craft, lead: Craft): Escort | null {
   let best: Escort | null = null;
-  let bestD = 380;
+  const hunt = WING_ORDER_FX[state.wingOrder].hunt;
+  let bestD = hunt * 1.25;
   for (const e of state.escorts) {
     if (!e.alive || e.kind === 'mine' || e.guarding) continue;
-    if (Math.hypot(e.x - lead.x, e.y - lead.y) > 300) continue;
+    if (Math.hypot(e.x - lead.x, e.y - lead.y) > hunt) continue;
     const d = Math.hypot(e.x - c.x, e.y - c.y);
     if (d < bestD) {
       bestD = d;
@@ -50,14 +51,19 @@ function station(state: AirState, c: Craft, side: number): { x: number; y: numbe
     const a = Math.atan2(lead.y - b.y, lead.x - b.x) + side * 0.75;
     x = b.x + Math.cos(a) * hold;
     y = b.y + Math.sin(a) * hold;
+  } else if (order === 'guard' && b && b.alive && b.dyingLeft < 0) {
+    // 편대장과 모선 사이에 비스듬히 서서 탄막과 미사일을 먼저 받는다
+    const a = Math.atan2(b.y - lead.y, b.x - lead.x) + side * AIR_WING.screen.angle;
+    x = lead.x + Math.cos(a) * AIR_WING.screen.dist;
+    y = lead.y + Math.sin(a) * AIR_WING.screen.dist;
   } else if (order === 'escort') {
     const e = nearestThreat(state, c, lead);
     if (e) {
-      // 대형 자리와 사격 위치의 중간
+      // 대형을 떠나 사격 위치까지 나간다
       const hold = Math.min(c.weapon.range * 0.6, 240);
       const a = Math.atan2(c.y - e.y, c.x - e.x);
-      x = (x + e.x + Math.cos(a) * hold) / 2;
-      y = (y + e.y + Math.sin(a) * hold) / 2;
+      x = e.x + Math.cos(a) * hold;
+      y = e.y + Math.sin(a) * hold;
     }
   }
   // 편대장에게서 너무 멀어지지 않는다
@@ -78,8 +84,9 @@ function decide(state: AirState, c: Craft, side: number): void {
   const av = avoidance(state, c);
   // 자리에 가까울수록 살살 움직인다 (떨림 방지)
   const pull = d < 14 ? 0 : Math.min(1, d / 110) * (d > 260 ? 1.6 : 1.1);
-  let x = av.x + (d > 0 ? (dx / d) * pull : 0);
-  let y = av.y + (d > 0 ? (dy / d) * pull : 0);
+  const dodge = WING_ORDER_FX[state.wingOrder].dodge; // 모선 집중은 피격을 무릅쓰고 밀어붙인다
+  let x = av.x * dodge + (d > 0 ? (dx / d) * pull : 0);
+  let y = av.y * dodge + (d > 0 ? (dy / d) * pull : 0);
   // 서로 겹치지 않게 벌린다
   for (const o of state.craft) {
     if (o === c || !o.alive) continue;
@@ -97,6 +104,8 @@ function decide(state: AirState, c: Craft, side: number): void {
   c.moveY = y * k;
   c.wantBoost = d > 340 && c.boost > 0.3;
   if ((av.threat >= 2 || av.missile < 95) && c.rollCharges > 0 && c.dashLeft <= 0) rollCraft(state, c, c.moveX, c.moveY);
+  // 모여서 방어: 편대장을 쫓는 미사일이 가까우면 자기 유인탄으로 대신 속인다
+  if (state.wingOrder === 'guard') dropFlare(state, c, true, state.craft[0]);
 }
 
 export function updateWing(state: AirState, dt: number): void {

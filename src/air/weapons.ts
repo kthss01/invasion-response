@@ -1,9 +1,10 @@
 // 요격기 주무장: 장착 부품별 발사 방식, 탄·광선 이동과 명중. 미사일의 표적 배분·조준 고정은 missiles.ts 가 맡는다.
 // 파일럿 조준 숙련이 피해·조준 보조에 더해진다(결정 47). 모든 함수는 기체 하나를 기준으로 계산한다(결정 56 편대).
-import { AIR_CONTROL, AIR_MISSILE_FLIGHT, AIR_MODULES, AIR_WEAPONS, AIR_WING, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
+import { AIR_CONTROL, AIR_MISSILE_FLIGHT, AIR_MODULES, AIR_WEAPONS, AIR_WING, PILOT_SKILL_EFFECT as PS, WING_ORDER_FX } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import { aimAssistActive } from './craft';
 import { damageBoss, damageEscort } from './combat';
+import { orderDamageMul } from './orders';
 import { nearestPart, partPos } from './parts';
 import type { AirShot, AirShotKind, AirState, Craft, EnemyMissile, Escort } from './state';
 
@@ -44,7 +45,7 @@ export function aimOf(state: AirState, c: Craft): number | null {
  */
 export function plannedDamage(state: AirState): Map<Escort, number> {
   const m = new Map<Escort, number>();
-  for (const s of state.shots) if (s.alive && s.target && s.target.alive) m.set(s.target, (m.get(s.target) ?? 0) + s.damage);
+  for (const s of state.shots) if (s.alive && s.target && s.target.alive) m.set(s.target, (m.get(s.target) ?? 0) + s.damage * orderDamageMul(state, s.owner, 'escort'));
   return m;
 }
 
@@ -270,6 +271,25 @@ function assistHoming(state: AirState, c: Craft, s: AirShot, t: Target | null): 
 function interceptAngle(c: Craft, m: EnemyMissile, speed: number): number {
   const t = Math.hypot(m.x - c.x, m.y - c.y) / speed;
   return Math.atan2(m.y + m.vy * t - c.y, m.x + m.vx * t - c.x);
+}
+
+/** 호위기 처리: 동료가 주무장과 따로 기총을 쏘아 편대를 쫓는 미사일을 떨어뜨린다 (무장과 상관없이 같다) */
+export function updatePointDefense(state: AirState, dt: number): void {
+  if (state.outcome || !WING_ORDER_FX[state.wingOrder].pointDefense) return;
+  const pd = AIR_WING.pointDefense;
+  for (let i = 1; i < state.craft.length; i++) {
+    const c = state.craft[i];
+    if (!c.alive) continue;
+    c.pointTimer = Math.max(0, c.pointTimer - dt);
+    if (c.pointTimer > 0) continue;
+    const m = interceptTarget(state, c, pd.range);
+    if (!m) continue;
+    c.pointTimer = pd.interval;
+    const w = AIR_WEAPONS['air-cannon'];
+    const angle = interceptAngle(c, m, pd.speed);
+    spawnShot(state, c, w.id, 'cannon', c.x, c.y, angle, pd.speed, w.shotRadius, m.hp, pd.range);
+    state.events.push({ type: 'weaponFired', weapon: w.id, x: c.x, y: c.y, angle });
+  }
 }
 
 function fireWeapon(state: AirState, c: Craft): boolean {

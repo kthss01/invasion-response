@@ -24,8 +24,8 @@ const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` :
 
 test('공중전 무장·편대 측정 표', () => {
   const rows = [
-    '| 주무장 + 미사일 | 모선 | 기체 | 격추 | 전멸 | 잃은 기체 | 격추 시간(제한) | 남은 내구 | 모선 피해 몫 주무장/미사일 | 소형기 처치 | 초과 피해 주무장/미사일 | 부순 부위 | 기체별 모선 피해 | 기체별 처치 |',
-    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    '| 주무장 + 미사일 | 모선 | 기체 | 격추 | 전멸 | 잃은 기체 | 격추 시간(제한) | 남은 내구 | 편대장 받은 피해 | 모선 피해 몫 주무장/미사일 | 소형기 처치 | 초과 피해 주무장/미사일 | 부순 부위 | 기체별 모선 피해 | 기체별 처치 |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
   ];
   for (const load of LOADS) {
     const [weapon, mis] = load.split('+');
@@ -38,6 +38,7 @@ test('공중전 무장·편대 측정 표', () => {
         let lostCraft = 0;
         let win = 0;
         let hull = 0;
+        let leadHurt = 0;
         let parts = 0;
         let kills = 0;
         const gun = { escort: 0, boss: 0, overkill: 0 };
@@ -69,6 +70,7 @@ test('공중전 무장·편대 측정 표', () => {
           for (const c of state.craft) {
             if (!c.alive) lostCraft++;
             hull += c.alive ? c.hull / c.hullMax / n : 0;
+            if (c.slot === 0) leadHurt += c.stats.damageTaken;
             bossBy[c.slot] += c.stats.bossDamage;
             killBy[c.slot] += c.stats.escortKills;
           }
@@ -84,7 +86,7 @@ test('공중전 무장·편대 측정 표', () => {
         const sumK = killBy.reduce((a, b) => a + b, 0);
         const share = (xs: number[], sum: number) => xs.slice(0, n).map((x) => pct(x, sum)).join(' / ');
         rows.push(
-          `| ${AIR_WEAPONS[weapon].name} + ${missile ? AIR_MISSILES[missile].name : '없음'} | ${UFOS[u].name} | ${n} | ${pct(shot, SEEDS)} | ${pct(lost, SEEDS)} | ${(lostCraft / SEEDS).toFixed(1)} | ${shot ? (win / shot).toFixed(0) : '-'}초 (${UFOS[u].timeSec}) | ${(hull / SEEDS).toFixed(2)} | ${pct(gun.boss, all)} / ${pct(msl.boss, all)} | ${(kills / SEEDS).toFixed(0)} | ${pct(gun.overkill, gun.escort + gun.overkill)} / ${pct(msl.overkill, msl.escort + msl.overkill)} | ${(parts / SEEDS).toFixed(1)} | ${share(bossBy, sumB)} | ${share(killBy, sumK)} |`,
+          `| ${AIR_WEAPONS[weapon].name} + ${missile ? AIR_MISSILES[missile].name : '없음'} | ${UFOS[u].name} | ${n} | ${pct(shot, SEEDS)} | ${pct(lost, SEEDS)} | ${(lostCraft / SEEDS).toFixed(1)} | ${shot ? (win / shot).toFixed(0) : '-'}초 (${UFOS[u].timeSec}) | ${(hull / SEEDS).toFixed(2)} | ${(leadHurt / SEEDS).toFixed(0)} | ${pct(gun.boss, all)} / ${pct(msl.boss, all)} | ${(kills / SEEDS).toFixed(0)} | ${pct(gun.overkill, gun.escort + gun.overkill)} / ${pct(msl.overkill, msl.escort + msl.overkill)} | ${(parts / SEEDS).toFixed(1)} | ${share(bossBy, sumB)} | ${share(killBy, sumK)} |`,
         );
       }
     }

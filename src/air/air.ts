@@ -13,7 +13,7 @@ import { applyContactDamage, moveEscorts, rebuildHash, updateEnemyShots } from '
 import { updateEnemyMissiles } from './enemyMissiles';
 import { updateMissiles } from './missiles';
 import { type AirState, type Craft } from './state';
-import { updateGuns, updateProjectiles } from './weapons';
+import { updateGuns, updatePointDefense, updateProjectiles } from './weapons';
 import { updateWing } from './wing';
 
 export { createAirRun, type AirState } from './state';
@@ -109,6 +109,7 @@ export function stepAir(state: AirState): void {
   moveEscorts(state, dt);
   rebuildHash(state);
   updateGuns(state, dt);
+  updatePointDefense(state, dt);
   updateMissiles(state, dt);
   updateProjectiles(state, dt);
   applyContactDamage(state);

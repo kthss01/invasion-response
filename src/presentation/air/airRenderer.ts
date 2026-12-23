@@ -4,7 +4,7 @@
 import { aimAssistActive, rollCooldown } from '../../air/craft';
 import { bossCrashView, CRASH, type BossCrashView } from '../../air/crash';
 import type { AirEvent, AirState, Craft } from '../../air/state';
-import { AIR_CONTROL, AIR_MODULES, WING_ORDERS } from '../../content/aircraft';
+import { AIR_CONTROL, AIR_MODULES, WING_ORDERS, wingOrderEffect } from '../../content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS } from '../../content/airWaves';
 import { hangarPos, turretAlive, turretPos } from '../../air/parts';
 import { fxScale, shakeScale, visualSettings } from '../visualSettings';
@@ -226,7 +226,7 @@ export class AirRenderer {
           this.push({ kind: 'boom', x: ev.x, y: ev.y, life: 0.35, size: 16 });
           break;
         case 'wingOrder':
-          this.banner(`편대 명령: ${WING_ORDERS[ev.order].name}`, 1.4, C.friendly);
+          this.banner(`편대 명령: ${WING_ORDERS[ev.order].name} — ${wingOrderEffect(ev.order)}`, 1.8, C.friendly);
           break;
         case 'leadChanged':
           this.banner(`편대장기 격추 — ${ev.name} 조종 인계`, 3, C.danger);

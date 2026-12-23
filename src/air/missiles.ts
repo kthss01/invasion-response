@@ -1,6 +1,7 @@
 // 요격기 미사일 (결정 56, 04 문서 4.14.3·4.14.4): 표적 배분 → 조준 고정 → 발사.
 // 소형·중형은 스스로 쏘고, 편대장의 대형은 고정된 뒤 발사 키(R)를 기다린다. 날아가는 탄은 weapons.ts 가 움직인다.
 import { AIR_CONTROL, AIR_MISSILE_FLIGHT as FLIGHT, type AirMissileDef } from '../content/aircraft';
+import { orderDamageMul } from './orders';
 import { partPos, partTargetable } from './parts';
 import type { AirState, AirTarget, Craft, Escort } from './state';
 import { aimOf, angDiff, bossTargetable, damageMul, plannedDamage, reloadMul, spawnShot } from './weapons';
@@ -26,7 +27,7 @@ function assigned(state: AirState, self: Craft): Map<Escort, number> {
   const m = plannedDamage(state);
   for (const c of state.craft) {
     if (c === self || !c.alive || !c.seek || !c.missile) continue;
-    for (const t of c.seek.targets) if (t.escort) m.set(t.escort, (m.get(t.escort) ?? 0) + c.missile.damage * damageMul(state, c));
+    for (const t of c.seek.targets) if (t.escort) m.set(t.escort, (m.get(t.escort) ?? 0) + c.missile.damage * damageMul(state, c) * orderDamageMul(state, c, 'escort'));
   }
   return m;
 }
@@ -52,7 +53,8 @@ export function assignTargets(state: AirState, c: Craft, m: AirMissileDef, auto:
   const bossOpen = b !== null && bossTargetable(state) && !b.shielded && distTo(c, b) <= m.range;
   if (m.mode === 'heavy') return pickHeavy(state, c, m, auto, bossOpen, inAim);
 
-  const dmg = m.damage * damageMul(state, c);
+  const dmg = m.damage * damageMul(state, c) * orderDamageMul(state, c, 'escort');
+  const partDmg = m.damage * damageMul(state, c) * orderDamageMul(state, c, 'boss');
   const taken = assigned(state, c);
   const order = c === state.craft[0] ? null : state.wingOrder;
   const list: Candidate[] = [];
@@ -64,9 +66,9 @@ export function assignTargets(state: AirState, c: Craft, m: AirMissileDef, auto:
     if (rest <= 0) continue;
     const need = Math.max(1, Math.ceil(rest / dmg - FLIGHT.finishFrac));
     let rank: number;
-    if (m.mode === 'spread') rank = e.kind === 'shield' ? 3 : e.kind === 'mine' ? 4 : 1;
-    // 중형: 방패정 → (부위 → 모선) → 사격정 → 나머지. 호위기 처리 명령이면 사격정이 부위보다 먼저다
-    else rank = e.guarding ? 0 : e.kind === 'gunship' ? (order === 'escort' ? 1 : 4) : e.kind === 'shield' ? 1 : 5;
+    if (m.mode === 'spread') rank = order === 'focus' && bossOpen ? 6 : e.kind === 'shield' ? 3 : e.kind === 'mine' ? 4 : 1;
+    // 중형: 방패정 → (부위 → 모선) → 사격정 → 나머지. 호위기 처리 명령이면 작은 비행체가 모두 부위보다 먼저다
+    else rank = e.guarding ? 0 : e.kind === 'gunship' ? (order === 'escort' ? 1 : 4) : e.kind === 'shield' ? 1 : order === 'escort' ? 1.5 : 5;
     if (!inAim(e.x, e.y)) rank += 10;
     list.push({ t: esc(e), rank, dist, need });
   }
@@ -76,7 +78,7 @@ export function assignTargets(state: AirState, c: Craft, m: AirMissileDef, auto:
       const p = partPos(state, b, i);
       // 포탑을 먼저, 그다음 출격구
       const rank = (b.parts[i].kind === 'turret' ? 2 : 2.5) + (inAim(b.x, b.y) ? 0 : 10);
-      list.push({ t: { escort: null, boss: true, part: i }, rank, dist: distTo(c, { ...p, radius: 0 }), need: Math.max(1, Math.ceil(b.parts[i].hp / dmg)) });
+      list.push({ t: { escort: null, boss: true, part: i }, rank, dist: distTo(c, { ...p, radius: 0 }), need: Math.max(1, Math.ceil(b.parts[i].hp / partDmg)) });
     }
     list.push({ t: core, rank: 3 + (inAim(b.x, b.y) ? 0 : 10), dist: 0, need: m.count });
   }

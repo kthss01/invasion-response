@@ -153,7 +153,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       el('div', 'air-hint', '이동 WASD·방향키 · 회피 기동 Space·우클릭 · 부스트 Shift(누르고 있기) · 능동 모듈 Q / E'),
       el('div', 'air-hint', '무장은 자동 사격 · 마우스를 움직이면 그 방향으로 조준(좌클릭 유지 = 조준 고정, 2.5초 멈추면 자동 조준) · 철수 Esc 길게'),
       el('div', 'air-hint', '미사일은 스스로 고정해 쏜다 · 대형 미사일만 고정된 뒤 R · 적 미사일은 회피 기동으로 떨치거나 기관포로 격추 · 유인탄은 자동'),
-      ...(state.wingSize > 1 ? [el('div', 'air-hint', `편대 명령 ${Object.values(WING_ORDERS).map((o) => `${o.key} ${o.name}`).join(' · ')}`)] : []),
+      ...(state.wingSize > 1 ? (Object.keys(WING_ORDERS) as WingOrder[]).map((id) => el('div', 'air-hint', `편대 명령 ${WING_ORDERS[id].key} ${WING_ORDERS[id].name}: ${WING_ORDERS[id].desc}`)) : []),
     );
     showPanel(panel);
   }

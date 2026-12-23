@@ -1,6 +1,7 @@
 // 요격기: 파생 능력치, 관성 이동·회피 기동·부스트(결정 42), 보조 모듈 사용, 피격 처리.
 import { AIR_CONTROL, AIR_FLARE, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
+import { orderCover } from './orders';
 import type { AirState, Craft } from './state';
 
 function moduleOf(c: Craft, id: string) {
@@ -170,15 +171,18 @@ export function rollCraft(state: AirState, c: Craft, dx: number, dy: number): bo
   c.rollCharges -= 1;
   const wing = c !== state.craft[0];
   state.events.push(wing ? { type: 'roll', x: c.x, y: c.y, wing } : { type: 'roll', x: c.x, y: c.y });
-  dropFlare(state, c, wing);
+  dropFlare(state, c, wing, c);
   return true;
 }
 
-/** 유인탄: 가까이에서 이 기체를 쫓는 적 미사일이 있을 때만 하나 쓰고, 그 미사일들을 모두 속인다 */
-function dropFlare(state: AirState, c: Craft, wing: boolean): void {
+/**
+ * 유인탄: 가까이에서 ward 를 쫓는 적 미사일이 있을 때만 하나 쓰고, 그 미사일들을 모두 속인다.
+ * ward 는 보통 자기 자신이고, 모여서 방어 중인 동료는 편대장이다.
+ */
+export function dropFlare(state: AirState, c: Craft, wing: boolean, ward: Craft): void {
   if (c.flares <= 0) return;
   const r2 = AIR_FLARE.triggerRange * AIR_FLARE.triggerRange;
-  const chasing = state.enemyMissiles.filter((m) => m.alive && m.target === c && (m.x - c.x) ** 2 + (m.y - c.y) ** 2 <= r2);
+  const chasing = state.enemyMissiles.filter((m) => m.alive && m.target === ward && (m.x - c.x) ** 2 + (m.y - c.y) ** 2 <= r2);
   if (chasing.length === 0) return;
   if (c.flares === AIR_FLARE.max) c.flareTimer = AIR_FLARE.recharge;
   c.flares -= 1;
@@ -220,7 +224,9 @@ export function useModule(state: AirState, key: number): boolean {
 export function damageCraft(state: AirState, c: Craft, amount: number): boolean {
   if (!c.alive || c.invuln > 0 || state.outcome) return false;
   if (state.sandbox?.invincible) return false; // 테스트 모드 무적 (결정 40)
-  const dmg = Math.max(1, Math.round(amount * (1 - damageReduction(state, c))));
+  // 모여서 방어: 곁에 붙은 동료가 편대장의 피해를 덜고, 동료 자신도 덜 받는다
+  const cover = orderCover(state, c);
+  const dmg = Math.max(1, Math.round(amount * (1 - damageReduction(state, c)) * (1 - cover)));
   c.hull = Math.max(0, c.hull - dmg);
   c.invuln = AIR_RUN.craftInvuln;
   state.stats.damageTaken += dmg;
