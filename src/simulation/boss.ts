@@ -93,7 +93,7 @@ export function updateBoss(state: RunState, dt: number): void {
 }
 
 /** 목표 종류별 승리 사유. 새 목표 종류를 추가하면 여기서 컴파일 오류로 누락을 알 수 있다. */
-const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured', rescue: 'rescued', destroy: 'destroyed' };
+const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured', rescue: 'rescued', destroy: 'destroyed', defuse: 'defused' };
 
 /**
  * 승패 판정 (설계 6·8·12.1절). 탈출은 수송기(dropship.ts)가 떠난 뒤(phase 'gone') 정한다.

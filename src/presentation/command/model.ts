@@ -499,6 +499,7 @@ export const KIND_OBJECTIVES: Record<MissionKind, string> = {
   capture: '포획 — 표적 개체를 생포',
   eliminate: '섬멸 — 현장의 적을 소탕',
   defend: '방어 — 정해진 시간 동안 거점을 지킨다',
+  defuse: '확산 저지 — 전원 장치를 끄고 확산기 본체를 멈춘다',
 };
 
 /** 위험도 문구 */

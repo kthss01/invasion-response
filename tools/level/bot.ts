@@ -1,6 +1,7 @@
 // 레벨 디자인 측정용 봇 (결정 53). tools/balance.sim.ts 의 봇과 같은 판단을 하되 환경 변수 대신 성향(BotStyle)을 받는다.
 // - standard: 기존 봇과 같은 수치. 매 틱 판단하므로 회피가 사람보다 빠르다.
 // - novice: 처음 하는 사람에 가까운 하한. 0.4초마다만 판단을 바꾸고, 적이 더 가까이 와야 피하고, 소형 장비를 쓰지 않는다.
+import { coreExposed } from '../../src/simulation/defuse';
 import { distSq } from '../../src/core/math';
 import { queueCommand } from '../../src/simulation/commands';
 import { densestEnemy, itemBlockReason, itemSlots, medkitPatient } from '../../src/simulation/items';
@@ -28,6 +29,7 @@ const EXTRACT_AVOID = 0.25;
 const ELITE_RING = 80; // 포획 대상 선회 거리
 const HOLD_AVOID = 0.1; // 확보 중 회피 배율
 const STRUCTURE_RING = 200; // 구조물을 쏘며 도는 거리
+const HOLD_ORBIT = 0.55; // 머무는 구역 안에서 도는 반경 (구역 반경에 대한 비율)
 const BOSS_CLEAR = 110; // 목표로 가는 동안 보스 몸과 두는 거리
 const HAZARD_MARGIN = 40;
 const HAZARD_PUSH = 0.05;
@@ -141,6 +143,12 @@ function moveBot(s: RunState, style: BotStyle): void {
         goal = { x: e.x, y: e.y, stopAt: 0, orbit: STRUCTURE_RING };
       }
     }
+  }
+  if (!goal && o.kind === 'defuse' && !o.failed && !o.core.done) {
+    // 가장 가까운 전원 장치부터, 다 껐으면 본체. 구역 안에서는 가장자리를 돌며 버틴다
+    let best = coreExposed(o) ? o.core : null;
+    if (!best) for (const n of o.nodes) if (!n.done && (!best || distSq(n.x, n.y, p.x, p.y) < distSq(best.x, best.y, p.x, p.y))) best = n;
+    if (best) goal = { x: best.x, y: best.y, stopAt: 0, orbit: o.def.holdRadius * HOLD_ORBIT };
   }
   if (!goal) return freeBot(s, style);
   const av = avoidVector(s, style.avoid);

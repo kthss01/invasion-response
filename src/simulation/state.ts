@@ -401,7 +401,7 @@ export interface XpGem {
 }
 
 /** 승리 사유: boss(생존 목표), extracted(회수 후 후송), captured(포획 확보) */
-export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed';
+export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused';
 
 /** 패배 사유: death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
 export type DefeatReason = 'death' | 'timeout' | 'aborted';
@@ -480,6 +480,10 @@ export type GameEvent =
   | { type: 'civilianFound'; x: number; y: number }
   | { type: 'civilianLost'; x: number; y: number; alive: number }
   | { type: 'structureDestroyed'; x: number; y: number; remaining: number }
+  /** 확산 저지: 전원 장치를 끔(남은 수, 늘어난 초) / 본체 정지 / 시간 초과로 확산 */
+  | { type: 'nodeCut'; x: number; y: number; remaining: number; addSec: number }
+  | { type: 'coreStopped'; x: number; y: number }
+  | { type: 'defuseFailed'; x: number; y: number }
   | { type: 'runEnded'; outcome: Outcome }
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */

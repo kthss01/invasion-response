@@ -110,6 +110,7 @@ export const GENERAL_MISSIONS = {
     capture: { sample: 10, alloy: 5 },
     eliminate: { sample: 10, alloy: 10 },
     defend: { sample: 15 },
+    defuse: { sample: 20 },
   } as Readonly<Record<MissionKind, Partial<Record<MaterialId, number>>>>,
   /** 난이도 3 포획·섬멸에는 핵심 부품 1개를 더한다 */
   coreAtDifficulty: 3,
@@ -128,6 +129,7 @@ export const GENERAL_EXTRA_REWARDS: Readonly<Record<MissionKind, ResourceBag>> =
   capture: { fragment: 2 },
   eliminate: { fragment: 3 },
   defend: { fragment: 3 },
+  defuse: { rare: 1 },
 };
 
 /**

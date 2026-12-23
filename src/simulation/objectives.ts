@@ -1,4 +1,4 @@
-// 작전 목표(생존·회수·포획·구조·파괴)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
+// 작전 목표(생존·회수·포획·구조·파괴·확산 저지)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
 // 목표 배치는 전투용 RNG(state.rng)와 분리된 목표 전용 시드 RNG를 쓴다. 그래야 목표가 생겨도
 // 적 생성 순서가 흔들리지 않고, 챕터 1(목표 배치 없음)은 현행 v0.1과 같은 난수열을 유지한다.
 import type { Balance } from '../content/balance';
@@ -10,12 +10,8 @@ import type { Enemy, RunState } from './state';
 import { callDropship } from './dropship';
 import { updateStructureSpawns } from './chapterThreats';
 import { squadSpeed } from './squad';
-
-/** 활동 중인 대원 중 하나라도 (x, y)에서 반경 r 안(경계 포함)에 있는가 */
-function anyActiveWithin(state: RunState, x: number, y: number, r: number): boolean {
-  for (const s of state.squad) if (s.state === 'active' && distSq(s.x, s.y, x, y) <= r * r) return true;
-  return false;
-}
+import { anyActiveWithin } from './holdPoint';
+import { createDefuseState, updateDefuse, type DefuseObjectiveState } from './defuse';
 
 export interface Debris {
   x: number;
@@ -84,7 +80,7 @@ export interface DestroyObjectiveState {
 }
 
 /** 목표별 런 상태. ObjectiveDef 와 같은 kind 로 구분하는 판별 유니온이다(추가 절차는 chapters.ts 의 ObjectiveDef 주석). */
-export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState;
+export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState;
 
 /** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
 export interface RadioState {
@@ -157,6 +153,8 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
       for (let i = 0; i < o.structures; i++) sites.push(polar(rng, o.distMin, o.distMax));
       return { kind: 'destroy', def: o, sites, structures: [], destroyed: 0 };
     }
+    case 'defuse':
+      return createDefuseState(o, (sec) => toTicks(balance, sec), rng);
     default:
       return assertNever(o);
   }
@@ -258,6 +256,8 @@ export function updateObjective(state: RunState): void {
     if (obj.holdTicks >= obj.holdTicksRequired) obj.captured = true;
   } else if (obj.kind === 'rescue') {
     updateRescue(state, obj);
+  } else if (obj.kind === 'defuse') {
+    updateDefuse(state, obj, (sec) => toTicks(state.balance, sec));
   }
 }
 
@@ -376,6 +376,8 @@ export function objectiveAchieved(state: RunState): boolean {
       return obj.achieved && obj.following > 0;
     case 'destroy':
       return obj.structures.length > 0 && obj.destroyed >= obj.structures.length;
+    case 'defuse':
+      return obj.core.done;
     default:
       return assertNever(obj);
   }

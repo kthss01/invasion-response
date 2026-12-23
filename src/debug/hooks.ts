@@ -36,6 +36,8 @@ function objectiveSummary(s: RunState) {
     case 'destroy':
       // 검증: structures 의 hp 를 낮추거나 근처로 moveSquad 해서 부순다. 첫 틱에 세워지므로 그 전에는 빈 목록
       return { kind: o.kind, destroyed: o.destroyed, total: o.structures.length || o.def.structures, structures: o.structures.map((e) => ({ id: e.id, x: e.x, y: e.y, hp: e.hp, alive: e.alive })) };
+    case 'defuse':
+      return { kind: o.kind, cut: o.cut, required: o.def.required, left: o.leftTicks, failed: o.failed, stopped: o.core.done, nodes: o.nodes.map((n) => ({ x: n.x, y: n.y, done: n.done })), core: { x: o.core.x, y: o.core.y } };
     case 'recover':
       return { kind: o.kind, collected: o.collected, total: o.debris.length, extractionOpen: o.extractionOpen, extracted: o.extracted };
     case 'capture':
@@ -140,6 +142,13 @@ export function installDebugHooks(app: App): void {
         for (const c of o.civilians) c.hp = c.maxHp = 1e9;
         for (const c of o.civilians) {
           hooks.moveSquad(c.x, c.y);
+          hooks.fastForwardAuto(1 / 60);
+        }
+      } else if (o.kind === 'defuse') {
+        // 필요한 전원 장치와 본체를 차례로: 마지막 한 틱만 실제로 머문다
+        for (const n of [...o.nodes.slice(0, o.def.required), o.core]) {
+          n.ticks = n.need - 1;
+          hooks.moveSquad(n.x, n.y);
           hooks.fastForwardAuto(1 / 60);
         }
       } else if (o.kind === 'recover') {

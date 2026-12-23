@@ -173,6 +173,10 @@ const SIMPLE: Record<string, SoundId> = {
   enemyAim: 'enemy_aim',
   enemyShot: 'enemy_shot',
   debrisCollected: 'debris',
+  // 확산 저지: 전용 소리가 생기기 전까지 비슷한 소리를 빌린다 [잠정]
+  nodeCut: 'debris',
+  coreStopped: 'elite_suppressed',
+  defuseFailed: 'shield_break',
   extractionOpen: 'extraction_open',
   eliteSpawned: 'elite_spawn',
   eliteSuppressed: 'elite_suppressed',

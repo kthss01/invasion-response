@@ -11,6 +11,7 @@ import type { Enemy, RunState } from '../simulation/state';
 import { capturePriorityTarget } from '../simulation/weapons';
 import { drawRivalShot } from './rivalView';
 import { drawEnemyShotSprite, drawExtraSprite } from './sprites';
+import { drawFieldObjectiveUnder, fieldObjectivePointer } from './fieldObjectiveView';
 import { chapterPointer, drawChapterOver, drawChapterUnder } from './chapterThreatsView';
 
 const ACID = OBJECTIVE_COLORS.acid;
@@ -62,6 +63,7 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
   const o = state.objective;
   ctx.save();
   drawChapterUnder(ctx, state, time); // 챕터 4~7: 예고 구역·시민 신호·구조물 기단
+  drawFieldObjectiveUnder(ctx, state, time); // 일반 작전: 확산 저지
   // 후송 지점: 회수 목표는 처음부터 보이고(닫힘), 다른 목표는 열린 뒤(목표 달성·철수)에 나타난다
   const open = state.extraction;
   if (o.kind === 'recover') {
@@ -289,7 +291,7 @@ export function drawObjectiveOver(ctx: CanvasRenderingContext2D, state: RunState
   if (o.kind === 'capture' && o.target?.alive) drawElite(ctx, state, o.target, time);
   drawChapterOver(ctx, state, time); // 챕터 4~7: 연결선·시민·구조물 체력·흰빛 막
   const ex = state.extraction;
-  const cp = ex ? null : chapterPointer(state);
+  const cp = ex ? null : (chapterPointer(state) ?? fieldObjectivePointer(state));
   if (cp) drawPointer(ctx, state, cp.x, cp.y, GOAL, cp.text);
   if (ex) {
     // 후송 지점이 열리면 화살표는 후송 지점 하나만 가리킨다

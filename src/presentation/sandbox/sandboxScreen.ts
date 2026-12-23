@@ -83,7 +83,7 @@ function missionName(id: SandboxMissionId): string {
     return ch ? `스토리 ${ch.number} · ${ch.title}` : id;
   }
   if (id === 'crash') return '추락지 회수';
-  const general: Record<string, string> = { 'general:recover': '일반 · 회수', 'general:capture': '일반 · 포획', 'general:eliminate': '일반 · 섬멸', 'general:destroy': '일반 · 거점 파괴' };
+  const general: Record<string, string> = { 'general:recover': '일반 · 회수', 'general:capture': '일반 · 포획', 'general:eliminate': '일반 · 섬멸', 'general:destroy': '일반 · 거점 파괴', 'general:defuse': '일반 · 확산 저지' };
   return general[id] ?? id;
 }
 

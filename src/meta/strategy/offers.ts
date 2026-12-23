@@ -136,7 +136,7 @@ export function createTerrorMission(c: CampaignState): MissionOffer | null {
   return offer;
 }
 
-const COUNCIL_KINDS: readonly MissionKind[] = ['rescue', 'destroy', 'defend', 'recover'];
+const COUNCIL_KINDS: readonly MissionKind[] = ['rescue', 'destroy', 'defuse', 'defend', 'recover'];
 const LANDED_KINDS: readonly MissionKind[] = ['eliminate', 'capture'];
 
 /** 시뮬레이션이 지원하는 종류만 남긴다. 하나도 없으면 지원 목록 전체 (04 3.6 대체 종류) */

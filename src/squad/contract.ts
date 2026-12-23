@@ -138,10 +138,10 @@ export interface DeployedSoldier {
 export const SQUAD_SIZE = { initial: 4, max: 6 } as const;
 
 /** 미션 종류. 방어 외에는 모두 "목표 → 후송 지점 탈출"로 끝난다. */
-export type MissionKind = 'recover' | 'rescue' | 'destroy' | 'capture' | 'eliminate' | 'defend';
+export type MissionKind = 'recover' | 'rescue' | 'destroy' | 'capture' | 'eliminate' | 'defend' | 'defuse';
 
 /** 시뮬레이션이 현재 지원하는 미션 종류. 메타 쪽 일반 미션 생성은 이 목록 안에서만 고른다. 시뮬레이션이 종류를 추가하면 여기도 늘린다. */
-export const SUPPORTED_MISSION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate', 'destroy'];
+export const SUPPORTED_MISSION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate', 'destroy', 'defuse'];
 
 /** 작전실 미션 목록의 한 항목 */
 export interface MissionOffer {

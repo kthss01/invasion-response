@@ -2,6 +2,8 @@
 import { CHAPTER_ENEMY_NAMES, CIVILIAN_NAME, ELITE_NAME } from '../content/campaignText';
 import { ENEMY_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
+import { coreExposed } from '../simulation/defuse';
+import { holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
 
 export function formatClock(seconds: number): string {
@@ -69,6 +71,12 @@ export function objectiveLine(state: RunState): ObjectiveLine {
       if (o.destroyed < total) return { text: `목표: 거점 구조물 파괴 ${o.destroyed} / ${total}`, progress: o.destroyed / total };
       return { text: `목표 달성: 거점 구조물 파괴 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
     }
+    case 'defuse': {
+      if (o.core.done) return { text: `목표 달성: 확산기 정지 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
+      const left = `확산까지 ${formatClock(Math.ceil(o.leftTicks * state.balance.run.fixedDt))}`;
+      if (coreExposed(o)) return { text: `목표: 확산기 본체 곁에서 정지 — ${left}`, progress: holdFrac(o.core) };
+      return { text: `목표: 전원 장치 차단 ${o.cut} / ${o.def.required} — ${left}`, progress: o.cut / o.def.required };
+    }
     case 'recover': {
       const total = o.debris.length;
       if (o.collected < total) return { text: `목표: 잔해 회수 ${o.collected} / ${total}`, progress: o.collected / total };
@@ -131,6 +139,10 @@ export function eventNotice(ev: GameEvent): string | null {
       return `${ELITE_NAME}의 보호막 붕괴. 지금이다.`;
     case 'eliteSuppressed':
       return `${ELITE_NAME} 무력화. 확보될 때까지 곁을 지켜라.`;
+    case 'nodeCut':
+      return ev.remaining > 0 ? `전원 장치 차단. ${ev.addSec}초를 벌었다. ${ev.remaining}곳 남았다.` : '본체의 보호막이 사라졌다. 본체를 멈춰라.';
+    case 'coreStopped':
+      return '확산기 정지.';
     default:
       return null;
   }
@@ -146,6 +158,8 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return `${CIVILIAN_NAME}을 구해 후송했다.`;
       case 'destroyed':
         return '거점 구조물을 모두 파괴했다.';
+      case 'defused':
+        return '확산기를 멈췄다.';
       case 'extracted':
         return '잔해를 모두 회수해 후송했다.';
       case 'captured':

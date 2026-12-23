@@ -44,4 +44,39 @@ export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
       { time: 240, text: '본부: 후송 가능 시간이 얼마 남지 않았다.' },
     ],
   },
+
+  /** 확산 저지 (결정 62): 줄어드는 시간 안에 가까운 곳과 안전한 곳 중 골라 달린다. 짧고 빡빡해서 처음부터 적이 많다 */
+  defuse: {
+    id: 'op-defuse',
+    number: 1,
+    title: '확산 저지', // [잠정]
+    briefing: [
+      // [잠정]
+      '놈들이 이 일대에 확산기를 가동했다. 다 차오르면 도시 하나가 사라진다.',
+      '전원 장치 다섯 곳 중 세 곳을 끄면 본체가 드러난다. 장치를 끌 때마다 시간을 번다.',
+    ],
+    summary: '전원 장치 3곳을 끄고 본체를 멈춘 뒤 탈출 (남은 시간이 0이 되면 실패)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['확산기가 멈췄다. 잔류물은 연구진이 수거한다.'],
+      defeat: ['확산을 막지 못했다. 이 일대는 한동안 사람이 살 수 없다.'],
+    },
+    objective: { kind: 'defuse', nodes: 5, required: 3, distMin: 900, distMax: 1500, coreDist: 500, holdRadius: 140, holdTime: 8, coreHoldTime: 10, startTime: 60, addTime: 20 }, // [잠정]
+    timeLimit: 300, // [잠정] 확산 시간이 먼저 끝난다. 봇·표시용 상한
+    boss: { enabled: false },
+    spawn: {
+      schedule: [
+        // [잠정]
+        { from: 0, to: 15, rate: 1.4, weights: { chaser: 1 } },
+        { from: 15, to: 60, rate: 2.2, weights: { chaser: 3, runner: 2 } },
+        { from: 60, to: 75, rate: 1, weights: { chaser: 3, spitter: 1 } },
+        { from: 75, to: 300, rate: 2.8, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 1 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 확산까지 1분. 가까운 전원 장치부터 꺼라.' },
+      { time: 20, text: '본부: 장치 곁에 머물러야 꺼진다. 안에서는 움직여도 된다.' },
+    ],
+  },
 };

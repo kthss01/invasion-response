@@ -12,6 +12,7 @@ export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
   capture: 'capture',
   rescue: 'rescue',
   destroy: 'destroy',
+  defuse: 'defuse',
 };
 
 /** 기본 분대 (기지 연동 전 테스트·도구·현재 앱 흐름용): 재래식 장비의 신병 4명 [잠정] */

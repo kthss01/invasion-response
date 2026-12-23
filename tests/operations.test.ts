@@ -7,9 +7,11 @@ import { newCampaign } from '../src/meta/campaign';
 import { createCouncilMission } from '../src/meta/strategy/offers';
 import { damageEnemy } from '../src/simulation/combat';
 import { defaultSquad, missionChapter, MISSION_KIND_OF } from '../src/simulation/launch';
+import { coreExposed, type DefuseObjectiveState } from '../src/simulation/defuse';
 import { objectiveAchieved } from '../src/simulation/objectives';
-import { step } from '../src/simulation/simulation';
-import { createRunState } from '../src/simulation/state';
+import { setMoveInput, step } from '../src/simulation/simulation';
+import { createRunState, type RunState } from '../src/simulation/state';
+import { placeSquad, wipe } from './helpers';
 import { SUPPORTED_MISSION_KINDS, type MissionKind, type MissionOffer } from '../src/squad/contract';
 
 function offer(kind: MissionKind): MissionOffer {
@@ -54,5 +56,87 @@ describe('거점 파괴 (일반 작전)', () => {
     for (let i = 0; i < 5; i++) step(s);
     expect(s.dropship).not.toBeNull();
     expect(s.boss).toBeNull();
+  });
+});
+
+describe('확산 저지', () => {
+  const defuse = (): { s: RunState; o: DefuseObjectiveState } => {
+    const s = launch('defuse');
+    s.sandbox = { ...(s.sandbox ?? {}), spawnPaused: true } as RunState['sandbox'];
+    if (s.objective.kind !== 'defuse') throw new Error('확산 저지 목표가 아님');
+    return { s, o: s.objective };
+  };
+  const ticks = (s: RunState, n: number) => {
+    for (let i = 0; i < n; i++) step(s);
+  };
+
+  it('구역 안에 머문 시간만 쌓이고, 벗어나도 남는다', () => {
+    const { s, o } = defuse();
+    const n = o.nodes[0];
+    placeSquad(s, n.x, n.y);
+    ticks(s, 60);
+    expect(n.ticks).toBe(60);
+    placeSquad(s, n.x + 600, n.y);
+    ticks(s, 30);
+    expect(n.ticks).toBe(60);
+    expect(n.done).toBe(false);
+  });
+
+  it('장치를 끌 때마다 시간이 늘고, 셋을 꺼야 본체를 멈출 수 있다', () => {
+    const { s, o } = defuse();
+    placeSquad(s, o.core.x, o.core.y);
+    ticks(s, 30);
+    expect(o.core.ticks).toBe(0); // 전원이 남아 있으면 본체는 그대로
+    for (let i = 0; i < o.def.required; i++) {
+      const before = o.leftTicks;
+      o.nodes[i].ticks = o.nodes[i].need - 1;
+      placeSquad(s, o.nodes[i].x, o.nodes[i].y);
+      step(s);
+      expect(o.nodes[i].done).toBe(true);
+      expect(o.leftTicks).toBe(before + o.def.addTime * 60 - 1);
+    }
+    expect(coreExposed(o)).toBe(true);
+    placeSquad(s, o.core.x, o.core.y);
+    ticks(s, o.def.coreHoldTime * 60);
+    expect(objectiveAchieved(s)).toBe(true);
+    expect(s.dropship?.cause).toBe('objective');
+    const left = o.leftTicks;
+    ticks(s, 60);
+    expect(o.leftTicks).toBe(left); // 멈춘 뒤에는 줄지 않는다
+  });
+
+  it('시간이 0 이 되면 실패하고 철수 수송기가 온다', () => {
+    const { s, o } = defuse();
+    o.leftTicks = 2;
+    placeSquad(s, 0, 0);
+    ticks(s, 2);
+    expect(o.failed).toBe(true);
+    expect(s.dropship?.cause).toBe('abort');
+    // 실패한 뒤에는 장치를 꺼도 되돌릴 수 없다
+    o.nodes[0].ticks = o.nodes[0].need - 1;
+    placeSquad(s, o.nodes[0].x, o.nodes[0].y);
+    step(s);
+    expect(o.cut).toBe(0);
+    expect(objectiveAchieved(s)).toBe(false);
+  });
+
+  it('전멸한 분대는 진행시키지 못한다', () => {
+    const { s, o } = defuse();
+    placeSquad(s, o.nodes[0].x, o.nodes[0].y);
+    wipe(s);
+    ticks(s, 5);
+    expect(o.nodes[0].ticks).toBe(0);
+  });
+
+  it('같은 시드와 입력이면 같은 결과', () => {
+    const run = () => {
+      const s = launch('defuse');
+      for (let i = 0; i < 900; i++) {
+        setMoveInput(s, Math.cos(i / 90), Math.sin(i / 90));
+        step(s);
+      }
+      return JSON.stringify([s.objective, s.enemies.map((e) => [e.x, e.y, e.hp])]);
+    };
+    expect(run()).toBe(run());
   });
 });

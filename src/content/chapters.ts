@@ -71,6 +71,25 @@ export interface DestroyObjectiveDef {
 }
 
 /**
+ * 확산 저지 (일반 작전, 11 문서 3.1): 전원 장치 nodes 곳 중 required 곳을 끄면 본체를 멈출 수 있다. 끄기와 멈추기는
+ * 대원이 holdRadius 안에 정해진 시간만큼 머물면 된다(누적). 남은 시간은 startTime 에서 줄고 장치를 끌 때마다 addTime 늘며,
+ * 0 이 되면 실패해 자동 철수한다.
+ */
+export interface DefuseObjectiveDef {
+  kind: 'defuse';
+  nodes: number; // 전원 장치 수 (정수)
+  required: number; // 꺼야 하는 수 (정수, ≤ nodes)
+  distMin: number; // 시작 지점(원점)으로부터 전원 장치 거리 범위
+  distMax: number;
+  coreDist: number; // 시작 지점 ↔ 본체 거리
+  holdRadius: number;
+  holdTime: number; // 전원 장치 하나에 머무는 시간(초)
+  coreHoldTime: number; // 본체에 머무는 시간(초)
+  startTime: number; // 처음 남은 시간(초)
+  addTime: number; // 장치 하나를 끌 때마다 늘어나는 시간(초)
+}
+
+/**
  * 작전 목표 정의. `kind` 로 구분하는 판별 유니온이다.
  *
  * 챕터 4~7 목표(예: 구조 rescue, 파괴 destroy)를 추가하는 절차:
@@ -84,7 +103,7 @@ export interface DestroyObjectiveDef {
  * 2부 연속 최종 작전처럼 한 런 안에서 목표가 바뀌는 구성은 목표 종류가 아니라 챕터 쪽의 단계(stage)
  * 목록으로 표현하는 편이 자연스럽다고 본다(미구현, 제안). 그때도 각 단계는 이 유니온의 목표를 쓴다.
  */
-export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef;
+export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef;
 
 /**
  * 챕터 보스 행동 (balance.chapterBosses, 03 4.1) [잠정]. 생략하면 챕터 1 의 선봉 돌파체(돌진).
@@ -548,6 +567,13 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       if (!Number.isInteger(o.structures) || o.structures < 1) errors.push(`${c.id}.structures: 1 이상 정수가 아님`);
       if (o.distMin > o.distMax) errors.push(`${c.id}: distMin > distMax`);
       if (!(o.spawnKind in balance.enemies)) errors.push(`${c.id}.spawnKind: 없는 적 ID ${o.spawnKind}`);
+      break;
+    case 'defuse':
+      for (const k of ['distMin', 'distMax', 'coreDist', 'holdRadius', 'holdTime', 'coreHoldTime', 'startTime', 'addTime'] as const) pos(k, o[k]);
+      if (!Number.isInteger(o.nodes) || o.nodes < 1) errors.push(`${c.id}.nodes: 1 이상 정수가 아님`);
+      if (!Number.isInteger(o.required) || o.required < 1 || o.required > o.nodes) errors.push(`${c.id}.required: 1 이상 nodes 이하 정수가 아님`);
+      if (o.distMin > o.distMax) errors.push(`${c.id}: distMin > distMax`);
+      if (o.startTime + o.addTime * o.required > limit) errors.push(`${c.id}: 확산까지의 시간이 제한 시간보다 김`);
       break;
     default:
       assertNever(o);
