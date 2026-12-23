@@ -1,7 +1,7 @@
 // 사운드 3차 (결정 52): 타격감(재질·크기·흔들기)과 믹싱(경보 덕킹·거리감)
 import { describe, expect, it } from 'vitest';
 import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
-import { ABILITY_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type AudioEventLike, type RunView } from '../src/audio/eventMap';
+import { ABILITY_SOUND, BOSS_ACTION_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type AudioEventLike, type RunView } from '../src/audio/eventMap';
 import { AirAudioDirector, FALL_KEY, type AirView } from '../src/audio/airMap';
 import { MusicPlayer, TRACKS, cycleBars, gateOn, type TrackId } from '../src/audio/music';
 import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
@@ -445,5 +445,39 @@ describe('모선 추락 소리 (결정 48)', () => {
 
   it('지면 충돌은 음악을 크게 누른다', () => {
     expect((SOUNDS.mothership_impact as SoundDef).duck).toBe(1);
+  });
+});
+
+describe('챕터 보스·재질 필드 (chapter-system 054be3a)', () => {
+  it('재질은 03 안정 ID 를 먼저 본다', () => {
+    expect(hitMaterial({ type: 'enemyHit', kind: 'chaser', stableId: 'walker' })).toBe('mech');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'chaser', stableId: 'overseer' })).toBe('armor');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'brute', stableId: 'brute' })).toBe('armor');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'chaser', stableId: 'infector' })).toBe('flesh');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'boss', stableId: 'origin', shielded: true })).toBe('shield');
+  });
+
+  it('bossPhase 이벤트가 오면 전환음을 내고, 체력 추정 전환음과 겹치지 않는다', () => {
+    const d = new RunAudioDirector();
+    d.update(view({ boss: { alive: true, hp: 900, maxHp: 1000 } }));
+    const o = d.update(view({ boss: { alive: true, hp: 650, maxHp: 1000 }, events: [{ type: 'bossPhase', x: 0, y: 0 }] }));
+    expect(o.sounds.filter((s) => s.id === 'boss_phase').length).toBe(1);
+    // 다음 단계도 이벤트로만
+    expect(d.update(view({ boss: { alive: true, hp: 300, maxHp: 1000 } })).sounds.map((s) => s.id)).not.toContain('boss_phase');
+  });
+
+  it('보스 행동: 준비 자세는 보스 예고, phase 는 소리 없음', () => {
+    const ids = (action: string) => new RunAudioDirector().update(view({ events: [{ type: 'bossAction', action, x: 0, y: 0 }] })).sounds.map((s) => s.id);
+    expect(ids('ringCharge')).toEqual(['boss_telegraph']);
+    expect(ids('wardCharge')).toEqual(['boss_telegraph']);
+    expect(ids('link')).toEqual(['boss_link']);
+    expect(ids('pulse')).toEqual(['boss_pulse']);
+    expect(ids('phase')).toEqual([]);
+    for (const a of Object.values(BOSS_ACTION_SOUND)) expect(SOUNDS[a.id]).toBeDefined();
+  });
+
+  it('탑승 마감 틱이 -1(착륙 전)이면 마감 긴급도로 오르지 않는다', () => {
+    const d = new RunAudioDirector();
+    expect(d.update(view({ dropship: { phase: 'landed', waitUntilTick: -1 }, tick: 100 })).urgency).toBe(URGENCY.landed);
   });
 });

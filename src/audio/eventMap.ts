@@ -23,6 +23,10 @@ export interface AudioEventLike {
   readonly weapon?: string;
   /** 공중전 동료 기체의 일이면 true (결정 56) */
   readonly wing?: boolean;
+  /** 적 03 안정 ID (원거리·역할 포함, chapter-system 054be3a). 재질은 이것을 먼저 본다 */
+  readonly stableId?: string;
+  /** 챕터 보스 행동 (bossAction: brood·volley·link·pulse·wardCharge·ward·summon·ringCharge·ring·phase) */
+  readonly action?: string;
   /** 공중전 편대 명령 (wingOrder: focus·escort·guard) */
   readonly order?: string;
   /** 장전 시간(초). 있으면 장전음 재생 배율을 맞춘다 */
@@ -160,6 +164,8 @@ const SIMPLE: Record<string, SoundId> = {
   levelUp: 'level_up',
   bossSpawned: 'boss_spawn',
   bossTelegraph: 'boss_telegraph',
+  // 챕터 7 1부 → 2부 (chapter-system 054be3a)
+  stageCleared: 'stage_change',
   bossDash: 'boss_dash',
   radio: 'radio',
   enemyAim: 'enemy_aim',
@@ -297,6 +303,8 @@ export const HANDLED_EVENTS: readonly string[] = [
   'enemyHit',
   'explosion',
   'dropshipTakeoff',
+  'bossPhase',
+  'bossAction',
   'soldierFired',
   'xpPicked',
   'runEnded',
@@ -393,16 +401,51 @@ export function fireSound(kind: string | undefined, tier: string | undefined): {
 /** 맞은 대상 → 착탄음 (결정 52) */
 const HIT_SOUND: Record<HitMaterial, SoundId> = { flesh: 'hit', armor: 'hit_armor', mech: 'hit_mech', shield: 'hit_shield' };
 /** 적 종류 → 재질 [잠정]. 표에 없는 종류는 이름으로 기계형을 고르고, 나머지는 살 */
-const ENEMY_MATERIAL: Record<string, HitMaterial> = { chaser: 'flesh', runner: 'flesh', spitter: 'flesh', brute: 'armor', boss: 'armor' };
+/**
+ * 적 재질 [잠정]. 03 안정 ID(stableId)와 표시 외형(kind)을 함께 받는다.
+ * 살: 추격·질주·산성 원거리·감염체·번식 모체 / 장갑: 거구·간수·침공 지휘관·감시자·근원체 / 기계: 첨탑·보행 병기·연결체·둥지 제어체
+ */
+const ENEMY_MATERIAL: Record<string, HitMaterial> = {
+  chaser: 'flesh',
+  runner: 'flesh',
+  spitter: 'flesh',
+  infector: 'flesh',
+  brood_mother: 'flesh',
+  brute: 'armor',
+  boss: 'armor',
+  warden: 'armor',
+  invasion_leader: 'armor',
+  overseer: 'armor',
+  origin: 'armor',
+  outpost_spire: 'mech',
+  walker: 'mech',
+  linker: 'mech',
+  nest_controller: 'mech',
+};
 
 export function hitMaterial(ev: AudioEventLike): HitMaterial {
   if (ev.shielded) return 'shield';
   const kind = ev.kind ?? '';
-  const m = ENEMY_MATERIAL[kind];
+  const m = ENEMY_MATERIAL[ev.stableId ?? ''] ?? ENEMY_MATERIAL[kind];
   if (m) return ev.elite && m === 'flesh' ? 'armor' : m;
   if (/drone|mech|sentry|walker|turret|machine/i.test(kind)) return 'mech';
   return ev.elite ? 'armor' : 'flesh';
 }
+
+/**
+ * 챕터 보스 행동 → 소리 [잠정]. 준비 자세(…Charge)는 보스 예고(경보 경로), 'phase' 는 bossPhase 가 따로 낸다.
+ */
+export const BOSS_ACTION_SOUND: Readonly<Record<string, { id: SoundId; rate?: number }>> = {
+  brood: { id: 'elite_summon', rate: 0.85 },
+  summon: { id: 'elite_summon' },
+  volley: { id: 'enemy_shot', rate: 0.8 },
+  link: { id: 'boss_link' },
+  pulse: { id: 'boss_pulse' },
+  wardCharge: { id: 'boss_telegraph' },
+  ringCharge: { id: 'boss_telegraph', rate: 0.9 },
+  ward: { id: 'shield_deploy' },
+  ring: { id: 'boss_pulse', rate: 0.75 },
+};
 
 /** 보스 단계 경계 (체력 비율) [잠정]: 66% 이하 2단계, 33% 이하 3단계 */
 export const BOSS_PHASE_EDGES = [0.66, 0.33] as const;
@@ -426,7 +469,8 @@ export function extractionUrgency(run: RunView): number {
   if (d.phase === 'inbound') return URGENCY.inbound;
   if (d.phase !== 'landed') return 0;
   const dt = run.balance?.run?.fixedDt ?? 1 / 60;
-  if (d.waitUntilTick !== undefined && run.tick !== undefined && (d.waitUntilTick - run.tick) * dt <= DEADLINE_SEC) return URGENCY.deadline;
+  // 착륙 전 waitUntilTick 은 -1 (chapter-system 054be3a)
+  if (d.waitUntilTick !== undefined && d.waitUntilTick >= 0 && run.tick !== undefined && (d.waitUntilTick - run.tick) * dt <= DEADLINE_SEC) return URGENCY.deadline;
   return URGENCY.landed;
 }
 
@@ -459,10 +503,13 @@ export class RunAudioDirector {
   private radioRecent: number[] = [];
   /** 지난 프레임의 보스 단계 (0 = 보스 없음) */
   private bossPhase = 0;
+  /** 시뮬레이션이 bossPhase 이벤트를 낸 적이 있으면 체력으로 추정한 전환음은 끈다 (겹치지 않게) */
+  private phaseEvents = false;
 
   reset(): void {
     this.lastPhase = '';
     this.bossPhase = 0;
+    this.phaseEvents = false;
     this.bleedMark.clear();
     this.reloads.clear();
     this.xp.reset();
@@ -533,6 +580,16 @@ export class RunAudioDirector {
         case 'enemyKilled':
           out.push({ id: ev.elite && ev.kind !== 'boss' ? 'enemy_death_elite' : killSound(ev.kind), ...place(ev.x, ev.y) });
           break;
+        case 'bossPhase':
+          // 근원체 66%·33% (chapter-system 054be3a)
+          this.phaseEvents = true;
+          out.push({ id: 'boss_phase', ...place(ev.x, ev.y) });
+          break;
+        case 'bossAction': {
+          const a = BOSS_ACTION_SOUND[ev.action ?? ''];
+          if (a) out.push({ id: a.id, ...(a.rate ? { rate: a.rate } : {}), ...place(ev.x, ev.y) });
+          break;
+        }
         case 'dropshipTakeoff':
           // 엔진 상승음 + 긴장을 푸는 짧은 테마 (결정 52)
           out.push({ id: 'extraction_complete', ...place(ev.x, ev.y) });
@@ -626,7 +683,7 @@ export class RunAudioDirector {
 
     // 보스 단계가 오르면 전환음 (결정 52)
     const phase = bossPhaseOf(run.boss);
-    if (phase > this.bossPhase && this.bossPhase > 0) out.push({ id: 'boss_phase' });
+    if (!this.phaseEvents && phase > this.bossPhase && this.bossPhase > 0) out.push({ id: 'boss_phase' });
     this.bossPhase = phase;
     return { sounds: out, stops, ...this.musicFor(run) };
   }

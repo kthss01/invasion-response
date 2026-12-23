@@ -996,6 +996,33 @@ export const SOUNDS = {
       brass(c, hall, 60, 1.1, 2.4, 0.06, 0.3);
     },
   },
+  /** 챕터 보스 연결 (linker 등): 전기 아크가 이어지는 지직임 + 위로 떠는 음 */
+  boss_link: {
+    bus: 'sfx',
+    dur: 0.8,
+    gain: 0.4,
+    jitter: { pitch: 0.04, gain: 0.1 },
+    policy: { maxVoices: 2, minInterval: 0.25, priority: 2 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.7, gain: 0.2, filter: 'bandpass', f: 2600, q: 3, crackle: 60, attack: 0.05 });
+      tone(c, out, { type: 'square', f: 220, f2: 440, dur: 0.6, gain: 0.05, lp: 2000, attack: 0.1 });
+      tone(c, out, { f: 880, f2: 1320, dur: 0.5, gain: 0.04, attack: 0.1, detune: 14 });
+    },
+  },
+  /** 챕터 보스 파동 (pulse·ring): 낮은 쿵 + 퍼져 나가는 쓸림 */
+  boss_pulse: {
+    bus: 'sfx',
+    duck: 0.3,
+    dur: 1.0,
+    gain: 0.5,
+    jitter: { pitch: 0.03, gain: 0.08 },
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { f: 90, f2: 35, dur: 0.5, gain: 0.5, attack: 0.005 });
+      noise(c, out, { dur: 0.9, gain: 0.25, filter: 'bandpass', f: 300, f2: 2400, q: 1.2, attack: 0.02 });
+      tone(c, out, { type: 'triangle', f: 330, f2: 165, dur: 0.6, gain: 0.08 });
+    },
+  },
   /** 보스 단계 전환 (결정 52): 거꾸로 빨려 드는 상승 + 낮은 금관 일격 + 팀파니 */
   boss_phase: {
     bus: 'sfx',
