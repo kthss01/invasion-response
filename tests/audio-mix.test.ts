@@ -454,6 +454,8 @@ describe('챕터 보스·재질 필드 (chapter-system 054be3a)', () => {
     expect(hitMaterial({ type: 'enemyHit', kind: 'chaser', stableId: 'overseer' })).toBe('armor');
     expect(hitMaterial({ type: 'enemyHit', kind: 'brute', stableId: 'brute' })).toBe('armor');
     expect(hitMaterial({ type: 'enemyHit', kind: 'chaser', stableId: 'infector' })).toBe('flesh');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'chaser', stableId: 'linker' })).toBe('flesh');
+    expect(hitMaterial({ type: 'enemyHit', kind: 'brute', stableId: 'outpost_spire' })).toBe('mech');
     expect(hitMaterial({ type: 'enemyHit', kind: 'boss', stableId: 'origin', shielded: true })).toBe('shield');
   });
 
@@ -474,6 +476,13 @@ describe('챕터 보스·재질 필드 (chapter-system 054be3a)', () => {
     expect(ids('pulse')).toEqual(['boss_pulse']);
     expect(ids('phase')).toEqual([]);
     for (const a of Object.values(BOSS_ACTION_SOUND)) expect(SOUNDS[a.id]).toBeDefined();
+  });
+
+  it('연결선 생김·끊김 소리, 연막으로 끊기면 부드럽게', () => {
+    const ids = (ev: AudioEventLike) => new RunAudioDirector().update(view({ events: [ev] })).sounds;
+    expect(ids({ type: 'linkFormed' }).map((s) => s.id)).toEqual(['link_formed']);
+    expect(ids({ type: 'linkBroken', cause: 'target' })[0]).toMatchObject({ id: 'link_broken' });
+    expect(ids({ type: 'linkBroken', cause: 'smoke' })[0].gain).toBeLessThan(1);
   });
 
   it('탑승 마감 틱이 -1(착륙 전)이면 마감 긴급도로 오르지 않는다', () => {

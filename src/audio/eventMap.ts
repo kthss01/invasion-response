@@ -58,7 +58,7 @@ export interface AudioEventLike {
   readonly abilityId?: string;
   /** 소형 장비 사용 이벤트의 장비 ID (결정 36) */
   readonly itemId?: string;
-  /** 후송 호출 사유 (objective·abort·timeout) */
+  /** 후송 호출 사유 (objective·abort·timeout), 연결선 끊긴 까닭 (linkBroken: source·smoke·target) */
   readonly cause?: string;
   /** 탑승 때 업고 탄 대원 index, 없으면 -1 */
   readonly carried?: number;
@@ -166,6 +166,8 @@ const SIMPLE: Record<string, SoundId> = {
   bossTelegraph: 'boss_telegraph',
   // 챕터 7 1부 → 2부 (chapter-system 054be3a)
   stageCleared: 'stage_change',
+  // 연결선 (연결체 → 대상). 위치가 없어 화면 중앙에서 작게 낸다
+  linkFormed: 'link_formed',
   bossDash: 'boss_dash',
   radio: 'radio',
   enemyAim: 'enemy_aim',
@@ -305,6 +307,7 @@ export const HANDLED_EVENTS: readonly string[] = [
   'dropshipTakeoff',
   'bossPhase',
   'bossAction',
+  'linkBroken',
   'soldierFired',
   'xpPicked',
   'runEnded',
@@ -402,8 +405,10 @@ export function fireSound(kind: string | undefined, tier: string | undefined): {
 const HIT_SOUND: Record<HitMaterial, SoundId> = { flesh: 'hit', armor: 'hit_armor', mech: 'hit_mech', shield: 'hit_shield' };
 /** 적 종류 → 재질 [잠정]. 표에 없는 종류는 이름으로 기계형을 고르고, 나머지는 살 */
 /**
- * 적 재질 [잠정]. 03 안정 ID(stableId)와 표시 외형(kind)을 함께 받는다.
- * 살: 추격·질주·산성 원거리·감염체·번식 모체 / 장갑: 거구·간수·침공 지휘관·감시자·근원체 / 기계: 첨탑·보행 병기·연결체·둥지 제어체
+ * 적 재질 [잠정]. 03 안정 ID(stableId)와 표시 외형(kind)을 함께 받는다 (03 문서 기준, chapter-system 확인).
+ * 살: 추격·질주·산성 원거리·번식체·번식 모체·연결체(정신 연결 보병)·둥지 통제체(정신 생체)
+ * 장갑: 거구·간수·침공 지휘관. 주재체·근원체는 정신 생체지만 보스라 맞는 무게를 위해 장갑으로 둔다(판단)
+ * 기계: 거점 구조물·중보행 포대
  */
 const ENEMY_MATERIAL: Record<string, HitMaterial> = {
   chaser: 'flesh',
@@ -419,8 +424,8 @@ const ENEMY_MATERIAL: Record<string, HitMaterial> = {
   origin: 'armor',
   outpost_spire: 'mech',
   walker: 'mech',
-  linker: 'mech',
-  nest_controller: 'mech',
+  linker: 'flesh',
+  nest_controller: 'flesh',
 };
 
 export function hitMaterial(ev: AudioEventLike): HitMaterial {
@@ -579,6 +584,10 @@ export class RunAudioDirector {
       switch (ev.type) {
         case 'enemyKilled':
           out.push({ id: ev.elite && ev.kind !== 'boss' ? 'enemy_death_elite' : killSound(ev.kind), ...place(ev.x, ev.y) });
+          break;
+        case 'linkBroken':
+          // 연막으로 끊기면 부드럽게, 연결체·대상이 죽어 끊기면 날카롭게
+          out.push({ id: 'link_broken', ...(ev.cause === 'smoke' ? { rate: 0.85, gain: 0.7 } : {}) });
           break;
         case 'bossPhase':
           // 근원체 66%·33% (chapter-system 054be3a)

@@ -1009,6 +1009,32 @@ export const SOUNDS = {
       tone(c, out, { f: 880, f2: 1320, dur: 0.5, gain: 0.04, attack: 0.1, detune: 14 });
     },
   },
+  /** 연결선 생김: 낮게 이어지는 웅 + 위로 붙는 가는 음 (연결체가 자주 걸므로 작고 드물게) */
+  link_formed: {
+    bus: 'sfx',
+    dur: 0.45,
+    gain: 0.22,
+    jitter: { pitch: 0.04, gain: 0.1 },
+    policy: { maxVoices: 1, minInterval: 0.4, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 180, f2: 270, dur: 0.35, gain: 0.04, lp: 1500, attack: 0.08 });
+      tone(c, out, { f: 1100, f2: 1650, dur: 0.3, gain: 0.03, attack: 0.1, detune: 10 });
+      noise(c, out, { dur: 0.3, gain: 0.06, filter: 'bandpass', f: 2400, q: 4, crackle: 50, attack: 0.05 });
+    },
+  },
+  /** 연결선 끊김: 튀는 전기 + 내려가는 음 (분대가 끊어 낸 보상 소리) */
+  link_broken: {
+    bus: 'sfx',
+    dur: 0.4,
+    gain: 0.34,
+    jitter: { pitch: 0.05, gain: 0.1 },
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.06, gain: 0.4, filter: 'bandpass', f: 3000, q: 2, crackle: 80 });
+      tone(c, out, { type: 'square', f: 900, f2: 220, dur: 0.25, gain: 0.05, lp: 2500 });
+      tone(c, out, { f: 1650, f2: 600, dur: 0.2, gain: 0.03 });
+    },
+  },
   /** 챕터 보스 파동 (pulse·ring): 낮은 쿵 + 퍼져 나가는 쓸림 */
   boss_pulse: {
     bus: 'sfx',
