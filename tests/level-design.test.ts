@@ -151,4 +151,18 @@ describe('능력 비교 측정 (tools/level)', () => {
       expect(new Set(m.abilities).size).toBe(m.abilities.length);
     }
   });
+
+  it('계급 하나의 갈래만 고정하면 나머지 능력은 같은 시드에서 그대로다 (--pick)', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const at = (line: 0 | 1) => stageLaunch(findStage('G'), 1, seed, { mixAbilities: true, picks: { assault2: line } }).squad;
+      const [a, b] = [at(0), at(1)];
+      a.forEach((m, i) => {
+        const isAssault = m.classId === 'assault';
+        expect(m.abilities.includes('assault_breach_fire')).toBe(isAssault);
+        expect(b[i].abilities.includes('assault_quick_recover')).toBe(isAssault);
+        const rest = (x: typeof m) => x.abilities.filter((id) => id !== 'assault_breach_fire' && id !== 'assault_quick_recover');
+        expect(rest(m)).toEqual(rest(b[i]));
+      });
+    }
+  });
 });

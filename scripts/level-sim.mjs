@@ -10,6 +10,7 @@
 //   --limit 55    이 시간(초)이 지나면 새 판을 시작하지 않는다. --json 과 함께 쓰면 같은 명령으로 이어서 잰다
 //   --rank 5   분대 계급 덮어쓰기 (0~7). 단계의 장비·위협도는 그대로 둔다
 //   --lines assault=0,sniper=none   병과의 2~6계급 능력을 한 갈래(0·1)나 없음으로 고정
+//   --pick assault2=0,heavy3=1      병과·계급 하나의 갈래만 고정하고 나머지는 그대로 (--mix-abilities 와 같이 쓴다)
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
 // 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
@@ -49,6 +50,7 @@ const extra = {
   ...(args.threat ? { threat: Number(args.threat) } : {}),
   ...(args.tier ? { tier: args.tier } : {}),
   ...(args.armor ? { armor: args.armor } : {}),
+  ...(args.pick ? { picks: Object.fromEntries(args.pick.split(',').map((x) => x.split('=')).map(([c, v]) => [c, Number(v)])) } : {}),
   ...(args.lines ? { lines: Object.fromEntries(args.lines.split(',').map((x) => x.split('=')).map(([c, v]) => [c, v === 'none' ? v : Number(v)])) } : {}),
   ...(args.rank ? { rank: Number(args.rank) } : {}),
   ...(args['mix-abilities'] ? { mixAbilities: true } : {}),

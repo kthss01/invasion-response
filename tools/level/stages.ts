@@ -52,13 +52,14 @@ export function abilityMix(classId: ClassId, rank: number, seed: number): -1 | 0
   return ((((h ^ (h >>> 16)) >>> 0) % 3) - 1) as -1 | 0 | 1;
 }
 
-function member(st: Stage, base: DeployedSoldier, classId: ClassId, i: number, seed: number, mix = false, line?: 0 | 1 | 'none'): DeployedSoldier {
+function member(st: Stage, base: DeployedSoldier, classId: ClassId, i: number, seed: number, mix = false, line?: 0 | 1 | 'none', picks: Record<string, 0 | 1> = {}): DeployedSoldier {
   const rule = CLASS_RULES.find((c) => c.id === classId)!;
   const abilities: string[] = [];
   for (let r = 1; r <= st.rank; r++) {
     const opts = ABILITIES.filter((a) => a.classId === classId && a.rank === r);
     if (opts.length === 0) continue;
     if (FIXED_ABILITY_RANKS.includes(r as RankIndex)) abilities.push(...opts.map((a) => a.id));
+    else if (picks[classId + r] !== undefined) abilities.push(...opts.filter((a) => a.line === picks[classId + r]).map((a) => a.id));
     else if (line !== undefined) abilities.push(...opts.filter((a) => a.line === line).map((a) => a.id));
     else if (mix) abilities.push(...opts.filter((a) => a.line === abilityMix(classId, r, seed)).map((a) => a.id));
     else abilities.push(opts[((seed * 2654435761 + i * 97 + r * 13) >>> 0) % opts.length].id); // 결정적. 시드 홀짝으로만 갈려 대원마다 조합이 두 가지뿐이다 — 능력별 비교에는 쓸 수 없다
@@ -86,6 +87,8 @@ export interface LaunchOptions {
   rank?: RankIndex;
   /** 병과별 2~6계급 갈래 고정: 0·1 = 그 갈래만, none = 1·7계급 고정 능력만. 지정하지 않은 병과는 기본 선택 */
   lines?: Partial<Record<ClassId, 0 | 1 | 'none'>>;
+  /** 병과·계급 하나의 갈래 고정 (예: { assault2: 0 }). lines·mixAbilities 보다 먼저 적용한다. 같은 시드에서 능력 하나만 바꿔 비교할 때 쓴다 */
+  picks?: Record<string, 0 | 1>;
   /** 능력을 시드마다 독립으로 섞는다 (scripts/level-abilities.mjs) */
   mixAbilities?: boolean;
 }
@@ -97,7 +100,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   const chapter = general ? GENERAL_OPERATIONS[general] : CHAPTERS.find((c) => c.number === chapterNumber);
   if (!chapter) throw new Error(`없는 작전: ${chapterNumber}`);
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
-  const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]]));
+  const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
   const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
   l.mission.difficulty = st.difficulty;
   if (general) delete l.mission.chapterId;
