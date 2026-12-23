@@ -12,7 +12,7 @@ import {
 } from '../content/commandLines';
 import { findIncident, type IncidentEffect, type IncidentOption } from '../content/incidents';
 import { findResearch } from '../content/research';
-import { MONTHLY_REPORT, findStrategyRegion } from '../content/strategy';
+import { findStrategyRegion } from '../content/strategy';
 import { canAffordBag, canPayIncident, listResearch, previewPanic, type CampaignState, type IncidentResult, type LeftBehind, type MonthlyReport, type StrategyEvent } from '../meta';
 import { unlockText } from '../presentation/base/facilityInfo';
 import { clampPanic, type AlertNewsView, type AlertPickView, type AlertView, type MonthlyReportView, type PanicShiftView } from '../presentation/command/model';
@@ -125,12 +125,6 @@ export function reportStory(r: MonthlyReport): Pick<MonthlyReportView, 'deeds' |
   if (r.deficit) deeds.push({ tone: 'bad', label: '유지비를 다 내지 못한 달', count: 1 });
   if (r.leftRegions.length > 0) deeds.push({ tone: 'bad', label: '협약을 떠난 지역', count: r.leftRegions.length });
   return { deeds, comment: pickLine(GRADE_LINES[r.grade], `${r.month}:${r.grade}`) };
-}
-
-/** 등급 기준 안내 (평가를 깎은 일의 수) */
-export function gradeRuleText(): string {
-  const [a, b, c, d] = MONTHLY_REPORT.gradeThresholds;
-  return `평가를 깎은 일 A ${a} · B ${b} · C ${c} · D ${d}건까지`;
 }
 
 // ─── 상황 사건 ───────────────────────────────────────────
