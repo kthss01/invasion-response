@@ -57,8 +57,8 @@ check('프리셋 위협도 8', (await page.locator('[data-field="threat"]').inpu
 const card0 = page.locator('.sbx-soldier[data-soldier="0"]');
 await card0.locator('[data-field="classId"]').selectOption({ label: '저격병' });
 await card0.locator('[data-field="rank"]').selectOption({ label: '7 · 소령' });
-await card0.locator('[data-ability="sniper_swift_reload"]').click();
-check('능력 선택(2택 1)', (await card0.locator('[data-ability="sniper_swift_reload"]').getAttribute('aria-pressed')) === 'true' && (await card0.locator('[data-ability="sniper_pierce"]').getAttribute('aria-pressed')) === 'false');
+await card0.locator('[data-ability="sniper_stagger"]').click();
+check('능력 선택(2택 1)', (await card0.locator('[data-ability="sniper_stagger"]').getAttribute('aria-pressed')) === 'true' && (await card0.locator('[data-ability="sniper_pierce"]').getAttribute('aria-pressed')) === 'false');
 check('고정 계급 능력(연쇄 저격) 표시', (await card0.locator('[data-ability="sniper_chain_shot"]').getAttribute('aria-pressed')) === 'true');
 await card0.locator('[data-field="gun"]').selectOption({ label: '지정사수 소총' });
 await card0.locator('[data-field="fireMode"]').selectOption({ label: '단발' });
