@@ -1,11 +1,12 @@
 // 외계인 표시: 외형·자세를 골라 미리 구운 칸을 한 번씩 그린다. 화면 아래쪽 개체가 앞에 오도록 y 순서로 그리고,
 // 처치된 자리에는 쓰러지는 동작을 잠깐 남긴다. 시뮬레이션 상태와 난수는 건드리지 않는다.
 import { PIXEL, type CrowdFamily } from '../../content/visuals';
+import { isAirborne } from '../../simulation/gliders';
 import type { Enemy, RunState } from '../../simulation/state';
 import { visualSettings } from '../visualSettings';
 import type { AlienVariant } from './bake';
 import { LOOKS } from './catalog';
-import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale } from './choose';
+import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift } from './choose';
 import { AlienSheets } from './sheets';
 
 /** 개체마다 앞 프레임에서 기억하는 것 */
@@ -45,6 +46,8 @@ interface Corpse {
 }
 
 const MAX_CORPSES = 70;
+/** 강하체가 가장 높이 떴을 때 그림이 올라가는 높이 (월드 단위) */
+const GLIDE_HEIGHT = 56;
 /** 조각: 날아가는 시간(초), 동시 상한, 색(개수만큼 튄다) */
 const SHARD = { life: 0.45, max: 48, armor: ['#8674a0', '#d6d2e4', '#5b4a6e', '#8674a0'], hatch: ['#d9cfae', '#ff8a8a', '#b8323c', '#d9cfae', '#ff8a8a', '#6b5f55'] };
 /** 정면(화면 아래)을 보는 행 */
@@ -113,7 +116,8 @@ export class AlienView {
     const list = this.order;
     list.length = 0;
     for (const e of state.enemies) if (e.alive && visible(e)) list.push(e);
-    list.sort((a, b) => a.y - b.y || a.id - b.id);
+    // 공중에 뜬 강하체는 땅의 적보다 앞에 그린다
+    list.sort((a, b) => Number(a.glide !== undefined && isAirborne(a)) - Number(b.glide !== undefined && isAirborne(b)) || a.y - b.y || a.id - b.id);
     const breathe = !visualSettings().reduceMotion;
     for (const e of list) {
       const v = chooseVariant(e, family, state.balance.infestation.host.warnTime, breathe);
@@ -138,6 +142,7 @@ export class AlienView {
         const fix = this.memory.get(e.drone.repairingId);
         if (fix) angle = Math.atan2(fix.y - e.y, fix.x - e.x);
       }
+      if (e.glide?.phase === 'air' && Math.abs(e.glide.tx - e.x) + Math.abs(e.glide.ty - e.y) > 4) angle = Math.atan2(e.glide.ty - e.y, e.glide.tx - e.x); // 내려앉을 곳을 본다
       if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
       else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
       let m = this.memory.get(e.id);
@@ -158,12 +163,33 @@ export class AlienView {
       // 움직이지 않는 개체는 이동 동작 자리에 그려 둔 맥동을 되풀이한다
       const col = special >= 0 ? special : chooseColumn(e, v.look, time, near - e.radius, m.moving || e.fixed === true, tele);
       // 서 있을 때는 1px 오르내리며 숨 쉰다
-      const dy = !m.moving && !e.fixed && breathe && col === 0 && Math.sin(time * 3.2 + e.id) > 0.2 ? -PIXEL.wuPerPx : 0;
+      const air = isAirborne(e);
+      let dy = !m.moving && !e.fixed && !air && breathe && col === 0 && Math.sin(time * 3.2 + e.id) > 0.2 ? -PIXEL.wuPerPx : 0;
+      if (air) {
+        const lift = glideLift(e, state.balance.glider.riseTime);
+        this.airShadow(ctx, v, e.x, e.y, m.scale, lift);
+        dy = -Math.round((lift * GLIDE_HEIGHT) / PIXEL.wuPerPx) * PIXEL.wuPerPx;
+      }
       this.cell(ctx, v, col, m.row, e.x, e.y + dy, m.scale, e.hitFlash > 0 || time < m.flashUntil);
       drawn(e);
     }
     this.drawShards(ctx, time);
     if (this.memory.size > list.length * 2 + 64) for (const [id, m] of this.memory) if (m.seen !== this.frame) this.memory.delete(id);
+  }
+
+  /** 공중에 뜬 몸의 그림자: 땅에 남아 있고 높이 뜰수록 커지며 옅어진다 */
+  private airShadow(ctx: CanvasRenderingContext2D, v: AlienVariant, x: number, y: number, scale: number, lift: number): void {
+    const l = LOOKS[v.look];
+    const p = PIXEL.wuPerPx;
+    const rx = l.shadow[0] * scale * (1 + lift * 0.7);
+    const ry = l.shadow[1] * scale * (1 + lift * 0.7);
+    const cx = Math.round(x / p);
+    const cy = Math.round(y / p + l.ground * scale);
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.46 - lift * 0.14})`;
+    for (let j = -Math.floor(ry); j <= ry; j++) {
+      const w = Math.round(rx * Math.sqrt(1 - (j / (ry + 0.5)) ** 2));
+      ctx.fillRect((cx - w) * p, (cy + j) * p, (w * 2 + 1) * p, p);
+    }
   }
 
   private breakArmor(m: Memory, e: Enemy, time: number): void {

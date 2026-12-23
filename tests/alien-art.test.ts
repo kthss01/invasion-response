@@ -4,7 +4,7 @@ import { BALANCE } from '../src/content/balance';
 import { bakeCell, variant, type AlienVariant, type LookId } from '../src/presentation/aliens/bake';
 import type { Pose } from '../src/presentation/aliens/body';
 import { EXTRA_POSES, LOOKS } from '../src/presentation/aliens/catalog';
-import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale } from '../src/presentation/aliens/choose';
+import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift } from '../src/presentation/aliens/choose';
 import { poseAt } from '../src/presentation/aliens/sheets';
 import type { Enemy } from '../src/simulation/state';
 
@@ -109,6 +109,7 @@ describe('외계인 그림 굽기', () => {
     expect(LOOKS.infector.radius).toBe(BALANCE.enemies.runner.radius); // 번식 모체가 runner 로 낳는다
     expect(LOOKS.host.radius).toBe(BALANCE.infestation.host.radius);
     expect(LOOKS.repair_drone.radius).toBe(BALANCE.repairDrone.radius);
+    expect(LOOKS.glider.radius).toBe(BALANCE.glider.radius);
     expect(LOOKS.linker.radius).toBe(BALANCE.linker.radius);
     expect(LOOKS.outpost_spire.radius).toBe(BALANCE.structure.radius);
     for (const k of ['brood_mother', 'walker', 'nest_controller', 'overseer', 'origin'] as const) expect(LOOKS[k].radius).toBe(BALANCE.chapterBosses[k].radius);
@@ -161,6 +162,21 @@ describe('외형·자세 고르기', () => {
       for (const dir of [0, 1, 2]) expect(magenta(bakeCell(variant(id, { leader: true }), STAND, dir)), `${id} 띠 ${dir}`).toBeGreaterThan(magenta(bakeCell(variant(id), STAND, dir)) + 3);
       expect(magenta(bakeCell(variant(id, { frozen: true }), STAND, 2)), `${id} 굳음`).toBe(0);
     }
+  });
+
+  it('강하체는 땅·상승·비행·멈춤이 서로 다르게 보인다', () => {
+    const g = (phase: 'ground' | 'rise' | 'air' | 'stall', timer: number) =>
+      enemy({ role: 'glider', glide: { phase, timer, tx: 100, ty: 0 }, ranged: { kind: 'spitter', mode: 'move', timer: 0, dirX: 1, dirY: 0 } });
+    const key = (e: Enemy) => chooseVariant(e, 'infested').key;
+    expect([key(g('ground', 3)), key(g('rise', 0.5)), key(g('air', 0.5)), key(g('stall', 0.5))]).toEqual(['glider', 'glider#1', 'glider#1', 'glider#2']);
+    const lift = (e: Enemy) => glideLift(e, 1);
+    expect([lift(g('ground', 3)), lift(g('rise', 1)), lift(g('rise', 0)), lift(g('air', 1)), lift(g('air', 0)), lift(g('stall', 1))]).toEqual([0, 0, 1, 1, 0, 0]);
+    // 사격 타이머가 0 에 멈춰 있어도 쏘는 자세로 굳지 않는다
+    const strike = LOOKS.glider.frames + 2;
+    for (const e of [g('rise', 0.5), g('air', 0.5), g('stall', 0.5)]) expect(chooseColumn(e, 'glider', 0.3, 0, false, 1)).toBeLessThan(strike);
+    // 공중 그림에는 그림자가 구워져 있지 않다 (화면에서 땅에 따로 그린다)
+    const px = bakeCell(variant('glider', { stage: 1 }), STAND, 2);
+    expect(px.some((a, i) => i % 4 === 3 && a > 0 && a < 255)).toBe(false);
   });
 
   it('사수·보스는 시뮬레이션 예고를, 근접은 거리로 준비·공격 자세를 보인다', () => {

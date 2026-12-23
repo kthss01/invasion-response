@@ -1,6 +1,6 @@
 // 외계인 그림 확인용 촬영 (E2E 빌드의 검증 훅 사용): 전투 장면 1배·3배, 보스 예고.
 // 사용법: node scripts/alien-art-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
-// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), drone(보수 드론: 위는 수리, 아래는 자폭 예고), flank(옆으로 도는 척후체), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
+// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), drone(보수 드론: 위는 수리, 아래는 자폭 예고), flank(옆으로 도는 척후체), glider(강하체: 땅·상승·비행·착지 뒤 멈춤), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
@@ -88,7 +88,7 @@ async function scene(name) {
       });
       return;
     }
-    if (scene === 'drone' || scene === 'flank') {
+    if (['drone', 'flank', 'glider'].includes(scene)) {
       for (const e of s.enemies) e.alive = false;
       for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
       const p = s.player;
@@ -99,6 +99,14 @@ async function scene(name) {
         for (const [x, y] of [[60, -60], [190, -70], [190, 60]]) add('runner', x, y, drone('repair', 0));
         // 남은 시간을 길게 잡아 깜빡임의 붉은 쪽·평소 쪽을 한 장에 담는다 (촬영 전용)
         [6, 6.17, 6.33].forEach((t, i) => add('runner', -160 + i * 45, 80, drone('arming', t)));
+      } else if (scene === 'glider') {
+        // 단계 시간을 늘려 네 상태를 한 장에 담는다 (촬영 전용)
+        Object.assign(s.balance.glider, { riseTime: 1.6, landTime: 20, stallTime: 20 });
+        const g = (phase, timer, tx = 0, ty = 0) => ({ role: 'glider', radius: 12, speed: 0, hp: 1e6, maxHp: 1e6, glide: { phase, timer, tx: p.x + tx, ty: p.y + ty } });
+        [['ground', 99], ['rise', 1.3], ['air', 19, 400, -30], ['stall', 19]].forEach(([phase, t, tx, ty], i) => {
+          add('chaser', -165 + i * 110, i % 3 ? 85 : 40, g(phase, t, tx, ty));
+          add('runner', -165 + i * 110, i % 3 ? -80 : -40, { ...g(phase, t, tx, ty), role: 'heavy_glider', radius: 16 });
+        });
       } else {
         s.balance.crowdRoles.flank.straightDistance = 0;
         for (const x of [-150, 150]) for (const side of [1, -1]) add('runner', x, side * 30, { flankSide: side, speed: 24, hp: 1e6, maxHp: 1e6 });

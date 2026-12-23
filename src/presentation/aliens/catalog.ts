@@ -23,6 +23,8 @@ export interface Look {
   stages?: number;
   /** 무리장 크기 배율. 판정이 커지는 만큼 굽는 단계에서 키워 픽셀이 뭉개지지 않는다 */
   leader?: number;
+  /** 공중에 뜬 단계 번호. 이 단계는 그림자를 굽지 않고, 높이에 맞춰 화면에서 따로 그린다 */
+  aloft?: number;
 }
 
 const look = (draw: Draw, radius: number, cell: number, frames: number, rate: number, extra: Partial<Look> = {}): Look => ({
@@ -54,8 +56,8 @@ export const LOOKS = {
   warden: look(warden, 24, 76, 4, 0.9),
   trooper: look(trooper, 17, 48, 4, 1.1),
   breaker: look(breaker, 20, 54, 4, 1.1, { stages: 2 }),
-  glider: look(glider, 12, 46, 4, 2.0, { stages: 3 }),
-  heavy_glider: look(heavyGlider, 16, 50, 4, 1.6, { stages: 3 }),
+  glider: look(glider, 12, 46, 4, 2.0, { stages: 3, aloft: 1 }),
+  heavy_glider: look(heavyGlider, 16, 50, 4, 1.6, { stages: 3, aloft: 1 }),
   mimic: look(mimic, 12, 38, 4, 1.8),
   grappler: look(grappler, 12, 40, 4, 1.2, { stages: 2 }),
   infector: look(infector, 10, 44, 4, 2.4),

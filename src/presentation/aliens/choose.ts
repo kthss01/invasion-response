@@ -2,6 +2,7 @@
 import { ALIEN_SKINS, skinForEnemy, type CrowdFamily } from '../../content/visuals';
 import type { Balance } from '../../content/balance';
 import { isCrowdFrozen, isPackLeader } from '../../simulation/crowdRoles';
+import { isAirborne } from '../../simulation/gliders';
 import type { Enemy } from '../../simulation/state';
 import type { Trim } from './body';
 import { DIRS, variant, type AlienVariant, type LookId } from './bake';
@@ -49,6 +50,7 @@ export function chooseVariant(e: Enemy, family: CrowdFamily, hatchWarn = 2, blin
     if (special === 'origin' && e.ai) stage = Math.min(2, e.ai.phase); // 행동 단계와 겉모습을 맞춘다
     if (special === 'linker' && ((e.link?.targetId ?? -1) >= 0 || (e.linkCount ?? 0) > 0)) stage = 1; // 연결 중
     if (special === 'host' && e.hatchLeft !== undefined && e.hatchLeft <= hatchWarn) stage = blinkStage(e.hatchLeft, blink); // 부화 예고
+    if (e.glide) stage = isAirborne(e) ? 1 : e.glide.phase === 'stall' ? 2 : 0; // 강하체: 땅·공중·날개 접음
     if (e.drone?.mode === 'arming') stage = blinkStage(e.drone.armLeft, blink); // 자폭 예고
     return cached(special, stage, false, elite, false);
   }
@@ -76,6 +78,12 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   if (e.suppressed || isCrowdFrozen(e)) return hurt;
   if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
   if (e.drone?.mode === 'arming') return wind + 1;
+  if (e.glide && e.glide.phase !== 'ground') {
+    // 날아오르기 직전 움츠렸다가 날갯짓한다. 착지한 뒤에는 멈춰 있다
+    if (e.glide.phase === 'stall') return e.hitFlash > 0 ? hurt : 0;
+    if (e.glide.phase === 'rise' && e.glide.timer > 0.8) return wind + 1;
+    return Math.floor((time * l.rate + e.id * 0.137) * l.frames) % l.frames;
+  }
   if (e.ranged) {
     if (e.ranged.mode === 'aim') return e.ranged.timer < telegraphTime * 0.5 ? wind : wind + 1;
     if (e.ranged.timer >= 0 && e.ranged.timer < 0.14) return strike;
@@ -92,6 +100,15 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   if (!moving) return 0;
   const g = time * l.rate + e.id * 0.137;
   return Math.floor((g - Math.floor(g)) * l.frames) % l.frames;
+}
+
+/** 강하체가 떠 있는 정도 (0 = 땅, 1 = 가장 높음). 천천히 떠올라 날다가 마지막 0.3초에 내리꽂는다 */
+export function glideLift(e: Enemy, riseTime: number): number {
+  const g = e.glide;
+  if (!g || !isAirborne(e)) return 0;
+  if (g.phase === 'air') return Math.min(1, Math.max(0, g.timer / 0.3));
+  const k = Math.min(1, Math.max(0, 1 - g.timer / riseTime));
+  return k * k * (3 - 2 * k);
 }
 
 /** 챕터 보스가 큰 행동 앞에 몸을 준비하는 시간과, 행동 직후 공격 자세를 보이는 시간(초) */

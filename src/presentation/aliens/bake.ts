@@ -63,7 +63,7 @@ export function bakeCell(v: AlienVariant, pose: Pose, dir: number): Pixels {
   const px = rasterize(g, (dir / DIRS) * Math.PI * 2, {
     cell: l.cell,
     ground: l.ground,
-    shadow: [l.shadow[0] * k, l.shadow[1] * k],
+    shadow: l.aloft && v.trim.stage === l.aloft ? undefined : [l.shadow[0] * k, l.shadow[1] * k],
     outline: OUTLINE,
     outlinePx: 1,
     rim: v.trim.elite ? ELITE_RIM : undefined,
