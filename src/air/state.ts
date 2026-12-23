@@ -1,10 +1,10 @@
 // 공중전 런 상태 정의. 지상 RunState 와 섞지 않는 별도 시뮬레이션이다 (04 문서 4.12).
 // 이 폴더는 DOM·Canvas·실시간 시계·Math.random 을 쓰지 않는다. 같은 시드 + 같은 입력 → 같은 상태.
-import { AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, type AirCardId, type AirWeaponDef } from '../content/aircraft';
+import { AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, PILOT_SKILL_EFFECT, type AirWeaponDef } from '../content/aircraft';
 import { AIR_RUN, UFOS, type BossPatternId, type EscortKind, type UfoDef } from '../content/airWaves';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
-import type { AirLaunch, AirOutcome, AirReport } from '../squad/contract';
+import type { AirLaunch, AirOutcome, AirReport, PilotSkills } from '../squad/contract';
 
 /**
  * 위협 단계 (결정 41): 모선 HP 로 정한다. 교전(HP 66% 초과) → 격화 → 최후(33% 이하).
@@ -12,8 +12,11 @@ import type { AirLaunch, AirOutcome, AirReport } from '../squad/contract';
  */
 export type AirStage = 'engage' | 'escalate' | 'final';
 
-/** 시뮬레이션 진행 단계. 일시정지는 앱 계층이 스텝을 멈추는 방식으로 처리한다 */
-export type AirPhase = 'playing' | 'levelup' | 'ended';
+/**
+ * 시뮬레이션 진행 단계. 일시정지는 앱 계층이 스텝을 멈추는 방식으로 처리한다.
+ * 런 안 레벨업(결정 41까지의 'levelup' 단계)은 결정 47로 없어졌다: 출격 전 장비·파일럿 숙련만으로 싸운다.
+ */
+export type AirPhase = 'playing' | 'ended';
 
 /** 요격기 (편대 확장을 위해 배열로 다룬다. 지금은 길이 1) */
 export interface Craft {
@@ -190,13 +193,6 @@ export interface EnemyShot {
   boss: boolean;
 }
 
-export interface EnergyShard {
-  x: number;
-  y: number;
-  value: number;
-  life: number;
-  alive: boolean;
-}
 
 export interface ModuleState {
   id: string;
@@ -215,8 +211,6 @@ export type AirEvent =
   | { type: 'escortKilled'; kind: EscortKind; x: number; y: number }
   | { type: 'craftHit'; x: number; y: number; amount: number }
   | { type: 'hullWarning' }
-  | { type: 'shardPicked' }
-  | { type: 'levelUp'; level: number }
   | { type: 'stageChanged'; stage: AirStage }
   | { type: 'swarmIncoming' }
   | { type: 'bossSpawned'; x: number; y: number }
@@ -239,8 +233,6 @@ export type AirEvent =
   | { type: 'explosion'; x: number; y: number; radius: number; source: 'shell' | 'mine' | 'boss' | 'craft' }
   | { type: 'mineArmed'; x: number; y: number }
   | { type: 'moduleUsed'; module: string }
-  | { type: 'chaff'; x: number; y: number; radius: number }
-  | { type: 'repair'; amount: number }
   | { type: 'craftLost'; x: number; y: number }
   /** 회피 기동 (결정 42) */
   | { type: 'roll'; x: number; y: number }
@@ -258,9 +250,6 @@ export interface AirStats {
   /** 보스에게 마지막으로 피해를 준 무장 ID */
   lastBossHitBy: string | null;
 }
-
-/** 런 안 카드 레벨 */
-export type CardLevels = Partial<Record<AirCardId, number>>;
 
 export interface AirState {
   launch: AirLaunch;
@@ -284,27 +273,17 @@ export interface AirState {
   shots: AirShot[];
   beams: Beam[];
   enemyShots: EnemyShot[];
-  shards: EnergyShard[];
   modules: ModuleState[];
-  cards: CardLevels;
-  /** 레벨업 대기 중 선택지 */
-  levelUpChoices: AirCardId[];
-  pendingLevelUps: number;
-  level: number;
-  xp: number;
-  xpToNext: number;
+  /** 조종 파일럿 숙련 (결정 47). 파일럿이 없으면 모두 0 */
+  skills: PilotSkills;
+  /** 조종 파일럿 표시 정보 (HUD). 없으면 null */
+  pilot: { id: string; name: string; callsign: string; rank: number } | null;
   /** 남은 교전 시간(초). 0 이 되면 모선이 이탈한다 */
   contactLeft: number;
   /** 아직 발동하지 않은 이벤트 웨이브 (교전 진행도 기준) */
   pendingSwarms: number[];
   pendingFormations: number[];
   pendingMines: number[];
-  /** 보조 화기 상태 */
-  rearTimer: number;
-  droneAngle: number;
-  chaffTimer: number;
-  /** 긴급 수리 사용 횟수 */
-  repairsUsed: number;
   /** 내구 경고를 이미 보냈는가 */
   warned: boolean;
   /** 입력 */
@@ -333,9 +312,10 @@ export function ticksPerSecond(): number {
   return Math.round(1 / AIR_RUN.fixedDt);
 }
 
-/** 레벨 n → n+1 필요 에너지 */
-export function xpForLevel(level: number): number {
-  return AIR_RUN.xpBase + AIR_RUN.xpPerLevel * level;
+/** 파일럿 숙련을 0~상한으로 자른다 (알 수 없는 값은 0) */
+export function clampSkills(s: Partial<PilotSkills> | null | undefined): PilotSkills {
+  const f = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(PILOT_SKILL_EFFECT.max, Math.floor(v))) : 0);
+  return { aim: f(s?.aim), maneuver: f(s?.maneuver), composure: f(s?.composure) };
 }
 
 /** 출격 입력으로 런 상태를 만든다. 알 수 없는 부품 ID 는 기본값(미사일, 모듈 없음)으로 대체한다 */
@@ -408,22 +388,13 @@ export function createAirRun(launch: AirLaunch): AirState {
     shots: [],
     beams: [],
     enemyShots: [],
-    shards: [],
     modules,
-    cards: {},
-    levelUpChoices: [],
-    pendingLevelUps: 0,
-    level: 1,
-    xp: 0,
-    xpToNext: xpForLevel(1),
+    skills: clampSkills(launch.pilot?.skills),
+    pilot: launch.pilot ? { id: launch.pilot.id, name: launch.pilot.name, callsign: launch.pilot.callsign, rank: launch.pilot.rank } : null,
     contactLeft: ufo.timeSec,
     pendingSwarms: ufo.swarms.slice(),
     pendingFormations: ufo.formations.slice(),
     pendingMines: ufo.mineFields.slice(),
-    rearTimer: 0,
-    droneAngle: 0,
-    chaffTimer: 0,
-    repairsUsed: 0,
     warned: false,
     moveX: 0,
     moveY: 0,

@@ -1,15 +1,16 @@
-// 공중전 시뮬레이션 단위 테스트: 결정성, 모선(출격 시점부터 상주·발진·포탑·위협 단계), 승패 4종, 부품별 발사, 모듈, 레벨업, 보고, 콘텐츠 검증.
+// 공중전 시뮬레이션 단위 테스트: 결정성, 모선(출격 시점부터 상주·발진·포탑·위협 단계), 승패 4종, 부품별 발사, 모듈, 파일럿 숙련(결정 47), 보고, 콘텐츠 검증.
 import { describe, expect, it } from 'vitest';
-import { abortAir, airRoll, airStateHash, buildAirReport, chooseAirCard, createAirRun, setAirAim, setAirBoost, setAirInput, stepAir, useModule, type AirState } from '../src/air/air';
+import { abortAir, airRoll, airStateHash, buildAirReport, createAirRun, setAirAim, setAirBoost, setAirInput, stepAir, useModule, type AirState } from '../src/air/air';
 import { airBotInput } from '../src/air/bot';
 import { applyBotInput } from '../src/air/botRun';
-import { craftMaxSpeed } from '../src/air/craft';
+import { craftAgility, craftMaxSpeed, damageReduction, rollCooldown, rollInvuln } from '../src/air/craft';
+import { aimAssistDeg, damageMul } from '../src/air/weapons';
 import { runBot } from '../src/air/botRun';
 import { hangarPos, launchInterval, spawnBoss } from '../src/air/boss';
 import { createEscort } from '../src/air/escorts';
-import { AIR_CARDS, AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, airRepairAfter, makeInterceptor } from '../src/content/aircraft';
+import { AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, PILOT_SKILL_EFFECT, airRepairAfter, makeInterceptor } from '../src/content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS, ESCORTS, UFO_ORDER, UFOS } from '../src/content/airWaves';
-import type { UfoClass } from '../src/squad/contract';
+import type { PilotRecord, PilotSkills, UfoClass } from '../src/squad/contract';
 
 interface RunOpts {
   ufo?: UfoClass;
@@ -22,12 +23,32 @@ interface RunOpts {
   quiet?: boolean;
   /** 모선을 멀리 치우고 탄막도 멈춘다 (무장 검증) */
   park?: boolean;
+  /** 파일럿 숙련 (없으면 파일럿 없음) */
+  skills?: Partial<PilotSkills>;
+}
+
+function pilot(sk: Partial<PilotSkills>): PilotRecord {
+  return {
+    id: 'p1',
+    name: '한서윤',
+    callsign: '서리',
+    rank: 0,
+    xp: 0,
+    skills: { aim: sk.aim ?? 0, maneuver: sk.maneuver ?? 0, composure: sk.composure ?? 0 },
+    sorties: 0,
+    kills: 0,
+    escortKills: 0,
+    status: 'ready',
+    restDays: 0,
+    interceptorId: 'i1',
+  };
 }
 
 function air(o: RunOpts = {}): AirState {
   const s = createAirRun({
     contact: { id: 'c1', ufoClass: o.ufo ?? 'scoutSmall', bossHpFrac: o.bossHpFrac ?? 1 },
     interceptor: makeInterceptor('i1', '까마귀 1', o.hullType ?? 'interceptor', o.weapon ?? 'air-missile', o.modules ?? []),
+    pilot: o.skills ? pilot(o.skills) : null,
     alienStage: 0,
     seed: o.seed ?? 7,
   });
@@ -54,7 +75,6 @@ function air(o: RunOpts = {}): AirState {
 function steps(s: AirState, seconds: number, onTick?: () => void): void {
   const n = Math.round(seconds / AIR_RUN.fixedDt);
   for (let i = 0; i < n && s.phase !== 'ended'; i++) {
-    if (s.phase === 'levelup') chooseAirCard(s, 0);
     onTick?.();
     stepAir(s);
   }
@@ -93,9 +113,6 @@ describe('콘텐츠 데이터', () => {
     const ms = Object.values(AIR_MODULES);
     expect(ms.filter((m) => m.kind === 'active')).toHaveLength(2);
     expect(ms.filter((m) => m.kind === 'passive')).toHaveLength(4);
-    for (const id of Object.keys(AIR_CARDS)) {
-      if (AIR_CARDS[id as keyof typeof AIR_CARDS].group === 'module') expect(AIR_MODULES[id]?.card).toBeDefined();
-    }
   });
 
   it('수리 규칙: 무피해 재무장 1일, 피해 비례 수리 1~7일', () => {
@@ -228,15 +245,20 @@ describe('모선 (결정 41)', () => {
     for (const d of drones) expect(Math.hypot(d.x - b.x, d.y - b.y)).toBeLessThan(b.radius + 40);
   });
 
-  it('페이즈가 오르면 모선이 에너지 파편을 흘린다', () => {
-    const s = air({ quiet: true, ufo: 'warship', hullType: 'interceptor-adv' });
+  it('페이즈가 오르면 페이즈 이벤트가 나가고, 지휘함은 방패정을 다시 편다', () => {
+    const s = air({ quiet: true, ufo: 'command', hullType: 'interceptor-adv' });
     invulnerable(s);
     for (const e of s.escorts) e.alive = false;
     s.boss!.shieldPending = 0;
-    s.boss!.hp = Math.round(s.boss!.maxHp * 0.4);
-    steps(s, 0.05);
-    expect(s.boss!.phase).toBe(1);
-    expect(s.shards.length).toBe(AIR_RUN.phaseShards);
+    s.boss!.shielded = false;
+    s.boss!.hp = Math.round(s.boss!.maxHp * 0.5);
+    let phased = false;
+    steps(s, 0.05, () => {
+      if (s.events.some((e) => e.type === 'bossPhase')) phased = true;
+    });
+    expect(s.boss!.phase).toBeGreaterThan(0);
+    expect(phased || s.events.some((e) => e.type === 'bossPhase')).toBe(true);
+    expect(s.boss!.shieldPending + s.escorts.filter((e) => e.guarding && e.alive).length).toBeGreaterThan(0);
   });
 
   it('재교전이면 모선 HP 비율을 이어받고, spawnBoss 는 이미 있으면 아무것도 안 한다', () => {
@@ -325,12 +347,10 @@ describe('결과 4종과 보고', () => {
     expect(s.report!.damageTaken).toBeGreaterThan(0);
   });
 
-  it('철수: abortAir → aborted, 내구 보존, 레벨업 중에도 가능', () => {
+  it('철수: abortAir → aborted, 내구 보존', () => {
     const s = air({ quiet: true });
     s.craft[0].hull = 70;
-    s.xp = 1000;
     steps(s, 0.1);
-    expect(s.phase).toBe('levelup');
     expect(abortAir(s)).toBe(true);
     steps(s, 2);
     expect(s.outcome).toBe('aborted');
@@ -604,37 +624,57 @@ describe('보조 모듈', () => {
   });
 });
 
-describe('런 안 성장', () => {
-  it('에너지를 모으면 레벨업, 서로 다른 3장 중 고르고 효과가 적용된다', () => {
+describe('런 안 성장 없음과 파일럿 숙련 (결정 47)', () => {
+  it('작은 비행체를 아무리 잡아도 레벨업·카드·일시정지가 없다', () => {
     const s = air({ quiet: true });
-    s.craft[0].hull = 40;
-    s.xp = s.xpToNext;
-    stepAir(s);
-    expect(s.phase).toBe('levelup');
-    expect(new Set(s.levelUpChoices).size).toBe(s.levelUpChoices.length);
-    expect(s.levelUpChoices.length).toBe(3);
-    s.levelUpChoices = ['repair'];
-    expect(chooseAirCard(s, 0)).toBe(true);
-    expect(s.craft[0].hull).toBe(40 + 25);
+    invulnerable(s);
+    const c = s.craft[0];
+    for (let i = 0; i < 40; i++) {
+      const e = createEscort(s, 'rusher', c.x + 150 + i, c.y)!;
+      e.speed = 0;
+    }
+    steps(s, 8);
+    expect(s.stats.escortKills).toBeGreaterThan(3);
     expect(s.phase).toBe('playing');
+    expect('levelUpChoices' in s || 'xp' in s || 'shards' in s || 'cards' in s).toBe(false);
   });
 
-  it('보조 화기는 서로 다른 종류 2개까지만 나온다', () => {
-    const s = air({ quiet: true });
-    s.cards.rearGun = 1;
-    s.cards.orbitDrone = 1;
-    s.xp = s.xpToNext;
-    stepAir(s);
-    expect(s.levelUpChoices).not.toContain('chaff');
+  it('파일럿이 없으면 숙련 0, 숙련은 상한 10으로 자른다', () => {
+    expect(air().skills).toEqual({ aim: 0, maneuver: 0, composure: 0 });
+    expect(air().pilot).toBeNull();
+    const s = air({ skills: { aim: 99, maneuver: -3, composure: 2.7 } });
+    expect(s.skills).toEqual({ aim: PILOT_SKILL_EFFECT.max, maneuver: 0, composure: 2 });
+    expect(s.pilot?.callsign).toBe('서리');
   });
 
-  it('레벨업 선택 중에는 시뮬레이션이 멈춘다', () => {
-    const s = air({ quiet: true });
-    s.xp = s.xpToNext;
-    stepAir(s);
-    const t = s.tick;
-    stepAir(s);
-    expect(s.tick).toBe(t);
+  it('조준 숙련: 무장 피해·조준 보조 각이 오른다', () => {
+    const base = air();
+    const ace = air({ skills: { aim: 5 } });
+    expect(damageMul(ace)).toBeCloseTo(damageMul(base) * (1 + PILOT_SKILL_EFFECT.aimDamage * 5));
+    expect(aimAssistDeg(ace)).toBe(AIR_CONTROL.aimAssistDeg + 5 * PILOT_SKILL_EFFECT.aimAssistDeg);
+  });
+
+  it('기동 숙련: 기동이 오르고 회피 재사용이 짧아진다', () => {
+    const base = air();
+    const ace = air({ skills: { maneuver: 5 } });
+    expect(craftAgility(ace, ace.craft[0])).toBe(Math.min(100, craftAgility(base, base.craft[0]) + 5 * PILOT_SKILL_EFFECT.maneuverAgility));
+    expect(rollCooldown(ace)).toBeLessThan(rollCooldown(base));
+  });
+
+  it('침착 숙련: 받는 피해가 줄고 회피 무적이 길어진다', () => {
+    const base = air();
+    const ace = air({ skills: { composure: 4 } });
+    expect(damageReduction(ace)).toBeCloseTo(4 * PILOT_SKILL_EFFECT.composureReduction);
+    expect(rollInvuln(ace)).toBeCloseTo(rollInvuln(base) + 4 * PILOT_SKILL_EFFECT.composureInvuln);
+  });
+
+  it('보고에 파일럿 id 와 기체별 결과(crew)를 싣는다', () => {
+    const s = air({ quiet: true, skills: { aim: 1 } });
+    steps(s, 0.5);
+    abortAir(s);
+    steps(s, 2);
+    expect(s.report!.pilotId).toBe('p1');
+    expect(s.report!.crew).toEqual([{ interceptorId: 'i1', pilotId: 'p1', survived: true, hullAfter: s.report!.hullAfter, escortKills: s.report!.escortKills, damageTaken: s.report!.damageTaken }]);
   });
 });
 
@@ -642,7 +682,6 @@ describe('성능 상한과 봇 완주', () => {
   it('적 탄·아군 탄·요격정 수는 상한을 넘지 않는다', () => {
     const s = air({ ufo: 'command', hullType: 'interceptor-adv', weapon: 'air-cannon' });
     invulnerable(s);
-    s.cards.weapon = 4;
     s.boss!.hp = s.boss!.maxHp = 1e9;
     s.contactLeft = 1e9;
     const u = structuredClone(s.ufo);

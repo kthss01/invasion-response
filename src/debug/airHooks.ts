@@ -2,14 +2,14 @@
 // 진입: 주소에 ?air=scoutSmall (등급 생략 시 소형 정찰선) &weapon=air-laser &modules=mod-dodge,mod-aim
 //       &hull=interceptor-adv &seed=3 &stage=0 &bot=1
 // 콘솔: window.__air.start({ ufo: 'warship', weapon: 'air-pulse' }), __air.snapshot(), __air.fastForwardAuto(30)
-import { chooseAirCard, stepAir } from '../air/air';
+import { stepAir } from '../air/air';
 import { airBotInput } from '../air/bot';
-import { applyBotInput, pickCard } from '../air/botRun';
+import { applyBotInput } from '../air/botRun';
 import { createEscort } from '../air/escorts';
 import { spawnBoss } from '../air/boss';
 import { makeInterceptor } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
-import type { AirReport, UfoClass } from '../squad/contract';
+import type { AirReport, PilotRecord, PilotSkills, UfoClass } from '../squad/contract';
 import type { AirRunHandle } from '../presentation/air/airMode';
 
 export interface AirStartOptions {
@@ -22,6 +22,26 @@ export interface AirStartOptions {
   bossHpFrac?: number;
   bot?: boolean;
   skipResult?: boolean;
+  /** 파일럿 숙련 (기본: 개발용 파일럿 조준 2·기동 2·침착 1). false 면 파일럿 없음 */
+  pilot?: Partial<PilotSkills> | false;
+}
+
+/** 개발 미리보기용 파일럿 */
+function devPilot(sk: Partial<PilotSkills>): PilotRecord {
+  return {
+    id: 'dev-pilot',
+    name: '한서윤',
+    callsign: '서리',
+    rank: 1,
+    xp: 0,
+    skills: { aim: sk.aim ?? 2, maneuver: sk.maneuver ?? 2, composure: sk.composure ?? 1 },
+    sorties: 0,
+    kills: 0,
+    escortKills: 0,
+    status: 'ready',
+    restDays: 0,
+    interceptorId: 'dev-1',
+  };
 }
 
 export function installAirHooks(): void {
@@ -43,7 +63,13 @@ export function installAirHooks(): void {
       const rec = makeInterceptor('dev-1', '까마귀 1', o.hull ?? 'interceptor', o.weapon ?? 'air-missile', o.modules ?? []);
       for (const k of Object.keys(eventCounts)) delete eventCounts[k];
       handle = startAirRun(
-        { contact: { id: `dev-${ufo}`, ufoClass: ufo, bossHpFrac: o.bossHpFrac ?? 1 }, interceptor: rec, alienStage: o.stage ?? 0, seed: o.seed ?? 1 },
+        {
+          contact: { id: `dev-${ufo}`, ufoClass: ufo, bossHpFrac: o.bossHpFrac ?? 1 },
+          interceptor: rec,
+          pilot: o.pilot === false ? null : devPilot(o.pilot ?? {}),
+          alienStage: o.stage ?? 0,
+          seed: o.seed ?? 1,
+        },
         {
           bot: o.bot,
           skipResult: o.skipResult,
@@ -62,7 +88,7 @@ export function installAirHooks(): void {
       handle?.stop();
       handle = null;
     },
-    /** 시뮬레이션을 seconds 만큼 즉시 진행 (입력 없음). 레벨업·종료에서 멈춘다 */
+    /** 시뮬레이션을 seconds 만큼 즉시 진행 (입력 없음). 종료에서 멈춘다 */
     fastForward(seconds: number): number {
       const s = handle?.state;
       if (!s) return 0;
@@ -71,17 +97,13 @@ export function installAirHooks(): void {
       for (; i < n && s.phase === 'playing'; i++) stepAir(s);
       return i / 60;
     },
-    /** 봇 조종 + 카드 자동 선택으로 즉시 진행. 종료되면 멈춘다 */
+    /** 봇 조종으로 즉시 진행. 종료되면 멈춘다 */
     fastForwardAuto(seconds: number): number {
       const s = handle?.state;
       if (!s) return 0;
       const n = Math.round(seconds * 60);
       let i = 0;
       for (; i < n && s.phase !== 'ended'; i++) {
-        if (s.phase === 'levelup') {
-          chooseAirCard(s, pickCard(s));
-          continue;
-        }
         s.aimAngle = null; // 빨리 감기는 자동 조준 (마우스 조준이 남아 있지 않게)
         applyBotInput(s, airBotInput(s));
         stepAir(s);
@@ -120,9 +142,6 @@ export function installAirHooks(): void {
       spawnBoss(s);
       if (s.boss) s.boss.hp = s.boss.maxHp = 1e9;
       s.contactLeft = 1e9;
-      s.cards.weapon = 4;
-      s.cards.orbitDrone = 3;
-      s.cards.rearGun = 3;
       // 화면 주위를 천천히 도는 적 탄 (기체에 닿으면 사라지므로 바깥 고리에 둔다)
       for (let i = 0; i < shots && s.enemyShots.length < 500; i++) {
         const a = (i / Math.max(1, shots)) * Math.PI * 2 * 7;
@@ -176,7 +195,8 @@ export function installAirHooks(): void {
         boost: +c.boost.toFixed(2),
         boosting: c.boosting,
         aim: s.aimAngle === null ? null : +s.aimAngle.toFixed(2),
-        level: s.level,
+        pilot: s.pilot,
+        skills: { ...s.skills },
         escorts: s.escorts.length,
         enemyShots: s.enemyShots.length,
         playerShots: s.shots.length,
@@ -184,7 +204,6 @@ export function installAirHooks(): void {
         boss: s.boss ? { hp: s.boss.hp, maxHp: s.boss.maxHp, shielded: s.boss.shielded, phase: s.boss.phase } : null,
         contactLeft: +s.contactLeft.toFixed(2),
         outcome: s.outcome,
-        choices: s.levelUpChoices.slice(),
         modules: s.modules.map((m) => ({ id: m.id, charges: m.charges, cooldown: +m.cooldown.toFixed(2) })),
         sprites: h.renderer.spriteInfo(),
       };

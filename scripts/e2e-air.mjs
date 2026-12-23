@@ -83,25 +83,10 @@ const launched = await page.evaluate(() => window.__air.eventCounts.hangarLaunch
 check('모선이 내보낸 작은 비행체가 몰려오고 처치된다', launched > 0 && s.kills > 0, `launches ${launched}, escorts ${s.escorts}, kills ${s.kills}`);
 await shot('1-approach');
 
-// ---------- 3. 레벨업 카드 ----------
-await page.evaluate(() => {
-  const st = window.__air.handle.state;
-  // 카드 하나만 확인하도록 주변 에너지 조각·대기 레벨업을 비운다
-  for (const g of st.shards) g.alive = false;
-  st.pendingLevelUps = 0;
-  st.xp = st.xpToNext;
-});
-await page.waitForSelector('.air-levelup', { timeout: 3000 });
+// ---------- 3. 런 안 성장 없음 (결정 47) ----------
 s = await snap();
-check('레벨업 3택 카드 표시, 시뮬레이션 정지', s.screen === 'levelup' && (await page.locator('.air-card').count()) === s.choices.length && s.choices.length >= 2);
-await shot('2-levelup');
-const t0 = s.time;
-await wait(450); // 입력 보호 시간
-await page.keyboard.press('Digit1');
-await wait(150);
-s = await snap();
-check('1 키로 카드 선택 후 재개', s.screen === 'run' && (await page.locator('.air-levelup').count()) === 0, `screen ${s.screen}`);
-check('선택 창 동안 시간이 멈춰 있었다', s.time - t0 < 0.4, `${t0} → ${s.time}`);
+check('처치해도 레벨업 창·카드가 없고 진행이 멈추지 않는다', s.screen === 'run' && (await page.locator('.air-levelup, .air-card').count()) === 0 && (await page.evaluate(() => window.__air.eventCounts.levelUp ?? 0)) === 0, `screen ${s.screen}`);
+check('조종 파일럿 숙련이 상태에 실린다 (개발용 파일럿)', s.pilot?.callsign === '서리' && s.skills?.aim === 2, JSON.stringify({ pilot: s.pilot, skills: s.skills }));
 
 // ---------- 4. 일시정지 ----------
 await page.keyboard.press('Escape');
@@ -119,18 +104,6 @@ s = await snap();
 const launches = await page.evaluate(() => ({ open: window.__air.eventCounts.hangarOpen ?? 0, launch: window.__air.eventCounts.hangarLaunch ?? 0 }));
 check('모선 출격구가 열리고 작은 비행체 발진', launches.open > 0 && launches.launch > 0, JSON.stringify(launches));
 check('교전 시간 감소', s.boss !== null && s.contactLeft < 60, JSON.stringify({ boss: s.boss, contactLeft: s.contactLeft }));
-// 스크린샷이 레벨업 카드에 가리지 않게 대기 레벨업을 비우고 떠 있는 카드는 고른다
-await page.evaluate(() => {
-  const st = window.__air.handle.state;
-  st.pendingLevelUps = 0;
-  st.xp = 0;
-  for (const g of st.shards) g.alive = false;
-});
-await page.waitForFunction(() => {
-  const h = window.__air.handle;
-  if (h.screen === 'levelup') h.choose(0);
-  return h.screen === 'run';
-}, null, { timeout: 3000, polling: 200 }).catch(() => {});
 // 예고 표시가 잡히도록 다음 예고 시점에 맞춰 찍는다
 await page.waitForFunction(() => window.__air.handle.state.boss?.attack && window.__air.handle.state.boss.attack.t < 0.5, null, { timeout: 5000 }).catch(() => {});
 await wait(250);
@@ -150,18 +123,10 @@ await page.evaluate(() => {
   st.pendingFormations = [];
   st.pendingMines = [];
   for (const e of st.escorts) e.alive = false;
-  for (const g of st.shards) g.alive = false;
-  st.pendingLevelUps = 0;
-  st.xp = 0;
   st.craft[0].x = st.boss.x;
   st.craft[0].y = st.boss.y + st.boss.radius + 180;
 });
-// 이미 떠 있던 레벨업 카드가 있으면 고르고 진행한다
-await page.waitForFunction(() => {
-  const h = window.__air.handle;
-  if (h.screen === 'levelup') h.choose(0);
-  return h.screen === 'result';
-}, null, { timeout: 8000, polling: 200 }).catch(() => {});
+await page.waitForFunction(() => window.__air.handle?.screen === 'result', null, { timeout: 8000, polling: 200 }).catch(() => {});
 await page.waitForSelector('.air-result', { timeout: 2000 }).catch(async (e) => {
   console.log('결과 화면 대기 실패 상태:', JSON.stringify(await snap()), JSON.stringify(await page.evaluate(() => ({ aim: window.__air.handle.state.aimAngle, dying: window.__air.handle.state.boss?.dyingLeft }))));
   throw e;

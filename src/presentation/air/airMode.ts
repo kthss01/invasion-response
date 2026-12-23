@@ -3,11 +3,11 @@
 //   const run = startAirRun(launch, { onEnd: (report) => { ...메타 반영, run 은 이미 정리됨 } });
 //   run.stop(); // 강제 종료(보고 없음)
 // 화면이 떠 있는 동안 키 입력은 이 화면이 먼저 받고 아래 화면으로 전달하지 않는다.
-import { abortAir, airRoll, chooseAirCard, createAirRun, setAirAim, setAirBoost, setAirInput, stepAir, useModule, cardText, type AirState } from '../../air/air';
+import { abortAir, airRoll, createAirRun, setAirAim, setAirBoost, setAirInput, stepAir, useModule, type AirState } from '../../air/air';
 import { airBotInput } from '../../air/bot';
 import { applyBotInput } from '../../air/botRun';
 import type { AirEvent } from '../../air/state';
-import { airRepairAfter, AIR_CARDS } from '../../content/aircraft';
+import { airRepairAfter } from '../../content/aircraft';
 import { AIR_RUN } from '../../content/airWaves';
 import { audio } from '../../audio';
 import type { AirLaunch, AirReport } from '../../squad/contract';
@@ -37,13 +37,12 @@ export interface AirFrameMetrics {
 export interface AirRunHandle {
   readonly state: AirState;
   readonly renderer: AirRenderer;
-  /** 현재 화면: run | levelup | paused | result | closed */
+  /** 현재 화면: run | paused | result | closed (런 안 레벨업은 없다, 결정 47) */
   readonly screen: string;
   pause(): void;
   resume(): void;
   /** 철수 (Esc 길게 누르기와 같다) */
   abort(): void;
-  choose(index: number): void;
   setBot(on: boolean): void;
   /** 강제 정리 (onEnd 호출 없음) */
   stop(): void;
@@ -67,7 +66,6 @@ const AIM_IDLE = 2.5;
 const MAX_FRAME = 0.1;
 const MAX_STEPS = 5;
 const ABORT_HOLD = 1;
-const INPUT_GUARD = 0.35;
 
 const OUTCOME_TEXT: Record<AirReport['outcome'], { title: string; tone: string; desc: string }> = {
   shotDown: { title: '모선 격추', tone: 'good', desc: '추락 지점이 확인되었습니다. 회수 작전을 준비하십시오.' },
@@ -97,14 +95,12 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   renderer.resize();
 
   const held = new Set<string>();
-  let screen: 'run' | 'levelup' | 'paused' | 'result' | 'closed' = 'run';
+  let screen: 'run' | 'paused' | 'result' | 'closed' = 'run';
   let bot = opts.bot ?? false;
   let accumulator = 0;
   let last = 0;
   let clock = 0;
   let escDownAt = -1;
-  let levelUpAt = 0;
-  let shownChoices: readonly string[] | null = null;
   let raf = 0;
   // 마우스 조준 (결정 42)
   let mouseX = 0;
@@ -121,7 +117,6 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     pause,
     resume,
     abort,
-    choose,
     setBot: (on: boolean) => {
       bot = on;
     },
@@ -135,22 +130,6 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     overlay.replaceChildren();
     overlay.classList.toggle('active', panel !== null);
     if (panel) overlay.append(panel);
-  }
-
-  function renderLevelUp(): void {
-    const panel = el('div', 'air-panel air-levelup');
-    panel.append(el('div', 'air-kicker', `레벨 ${state.level} — 기체 강화`), el('h2', undefined, '강화 하나를 고르십시오'));
-    const list = el('div', 'air-cards');
-    state.levelUpChoices.forEach((id, i) => {
-      const t = cardText(state, id);
-      const card = el('button', `air-card group-${AIR_CARDS[id].group}`);
-      card.type = 'button';
-      card.append(el('span', 'air-card-key', String(i + 1)), el('strong', undefined, t.name), el('span', 'air-card-desc', t.desc), el('span', 'air-card-lv', `${t.level} → ${t.level + 1} / ${t.maxLevel}`));
-      card.addEventListener('click', () => choose(i));
-      list.append(card);
-    });
-    panel.append(list, el('div', 'air-hint', '1·2·3 또는 클릭'));
-    showPanel(panel);
   }
 
   function renderPause(): void {
@@ -220,17 +199,10 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   function abort(): void {
     if (screen === 'result' || screen === 'closed') return;
     if (abortAir(state)) {
-      if (screen === 'levelup' || screen === 'paused') screen = 'run';
+      if (screen === 'paused') screen = 'run';
       showPanel(null);
       renderer.banner('철수 — 귀환 경로로 이탈', 2);
     }
-  }
-
-  function choose(i: number): void {
-    if (screen !== 'levelup' || clock - levelUpAt < INPUT_GUARD) return;
-    if (!chooseAirCard(state, i)) return;
-    held.clear();
-    syncPhase();
   }
 
   function syncPhase(): void {
@@ -241,27 +213,6 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
         if (opts.skipResult) finish(state.report!);
         else renderResult(state.report!);
       }
-      return;
-    }
-    if (state.phase === 'levelup') {
-      if (screen !== 'levelup' || shownChoices !== state.levelUpChoices) {
-        screen = 'levelup';
-        shownChoices = state.levelUpChoices;
-        levelUpAt = clock;
-        accumulator = 0;
-        if (bot) {
-          // 검증용 봇은 첫 카드를 바로 고른다
-          chooseAirCard(state, 0);
-          screen = 'run';
-          syncPhase();
-          return;
-        }
-        renderLevelUp();
-      }
-    } else if (screen === 'levelup') {
-      screen = 'run';
-      accumulator = 0;
-      showPanel(null);
     }
   }
 
@@ -300,14 +251,6 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
         else if (e.code === 'Escape') escDownAt = clock;
         else if (e.code === 'KeyP') pause();
         break;
-      case 'levelup': {
-        const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
-        const j = ['Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
-        if (i >= 0 || j >= 0) choose(Math.max(i, j));
-        else if (e.code === 'Escape') escDownAt = clock;
-        if (e.code === 'Enter' || e.code === 'Space') e.preventDefault(); // 포커스된 카드의 의도치 않은 클릭 방지
-        break;
-      }
       case 'paused':
         if (e.code === 'Escape' || e.code === 'KeyP') resume();
         break;

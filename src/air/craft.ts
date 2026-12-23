@@ -1,5 +1,5 @@
 // 요격기: 파생 능력치, 관성 이동·회피 기동·부스트(결정 42), 보조 모듈 사용, 피격 처리.
-import { AIR_CARD_VALUES as CV, AIR_CONTROL, AIR_MODULES } from '../content/aircraft';
+import { AIR_CONTROL, AIR_MODULES, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import type { AirState, Craft } from './state';
 
@@ -7,31 +7,22 @@ function moduleOf(state: AirState, id: string) {
   return state.modules.find((m) => m.id === id) ?? null;
 }
 
-function lvl(state: AirState, id: keyof AirState['cards']): number {
-  return state.cards[id] ?? 0;
-}
-
-/** 최고 속도 (기체 기록 × 카드 × 증강 추진기) */
+/** 최고 속도 (기체 기록 × 증강 추진기) */
 export function craftMaxSpeed(state: AirState, c: Craft): number {
   const thruster = moduleOf(state, 'mod-thruster') ? (AIR_MODULES['mod-thruster'].speedMul ?? 1) : 1;
-  return c.baseSpeed * (1 + CV.speedPerLevel * lvl(state, 'speed')) * thruster;
+  return c.baseSpeed * thruster;
 }
 
-/** 기동 0~100 */
+/** 기동 0~100 (기체 + 증강 추진기 + 파일럿 기동 숙련) */
 export function craftAgility(state: AirState, c: Craft): number {
   const thruster = moduleOf(state, 'mod-thruster') ? (AIR_MODULES['mod-thruster'].agilityAdd ?? 0) : 0;
-  return Math.min(100, c.baseAgility + CV.agilityPerLevel * lvl(state, 'agility') + thruster);
+  return Math.min(100, c.baseAgility + thruster + PS.maneuverAgility * state.skills.maneuver);
 }
 
-export function magnetRadius(state: AirState): number {
-  return AIR_RUN.magnetRadius * (1 + CV.magnetPerLevel * lvl(state, 'magnet'));
-}
-
-/** 받는 피해 감소 비율 (장갑판 + 카드), 상한 60% */
+/** 받는 피해 감소 비율 (장갑판 + 파일럿 침착 숙련), 상한 60% */
 export function damageReduction(state: AirState): number {
-  if (!moduleOf(state, 'mod-plating')) return 0;
-  const base = AIR_MODULES['mod-plating'].damageReduction ?? 0;
-  return Math.min(0.6, base + CV.module.platingReduction * lvl(state, 'mod-plating'));
+  const plating = moduleOf(state, 'mod-plating') ? (AIR_MODULES['mod-plating'].damageReduction ?? 0) : 0;
+  return Math.min(0.6, plating + PS.composureReduction * state.skills.composure);
 }
 
 /** 조준 보정기 효과 중인가 */
@@ -40,15 +31,16 @@ export function aimAssistActive(state: AirState): boolean {
   return m !== null && m.activeLeft > 0;
 }
 
-/** 회피 기동 재사용 대기 (회피 장치·카드 반영) */
+/** 회피 기동 재사용 대기 (회피 장치·파일럿 기동 숙련 반영) */
 export function rollCooldown(state: AirState): number {
   const dodge = moduleOf(state, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollCooldownMul ?? 1) : 1;
-  return AIR_CONTROL.rollCooldown * dodge * Math.max(0.4, 1 - CV.module.dodgeCooldown * lvl(state, 'mod-dodge'));
+  return AIR_CONTROL.rollCooldown * dodge * Math.max(0.4, 1 - PS.maneuverRoll * state.skills.maneuver);
 }
 
-/** 회피 기동 무적 시간 */
-function rollInvuln(state: AirState): number {
-  return AIR_CONTROL.rollInvuln + (moduleOf(state, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollInvulnAdd ?? 0) : 0);
+/** 회피 기동 무적 시간 (회피 장치·파일럿 침착 숙련 반영) */
+export function rollInvuln(state: AirState): number {
+  const dodge = moduleOf(state, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollInvulnAdd ?? 0) : 0;
+  return AIR_CONTROL.rollInvuln + dodge + PS.composureInvuln * state.skills.composure;
 }
 
 /**
@@ -167,7 +159,7 @@ export function airRoll(state: AirState): boolean {
 
 /**
  * 능동 모듈 사용. key 0 = Q, 1 = E (Space 는 회피 기동). 사용했으면 true.
- * 종료 연출 중이거나 레벨업 선택 중에는 쓸 수 없다.
+ * 종료 연출 중에는 쓸 수 없다.
  */
 export function useModule(state: AirState, key: number): boolean {
   if (state.phase !== 'playing' || state.outcome) return false;
@@ -179,7 +171,7 @@ export function useModule(state: AirState, key: number): boolean {
   if (m.id === 'mod-track') {
     const b = state.boss;
     if (!b || !b.alive || b.escapeLeft >= 0 || b.dyingLeft >= 0) return false;
-    state.contactLeft += (def.contactBonus ?? 0) + CV.module.trackBonus * lvl(state, 'mod-track');
+    state.contactLeft += def.contactBonus ?? 0;
   } else if (m.id === 'mod-aim') {
     m.activeLeft = def.duration ?? 6;
   }
@@ -198,16 +190,6 @@ export function damageCraft(state: AirState, c: Craft, amount: number): boolean 
   c.invuln = AIR_RUN.craftInvuln;
   state.stats.damageTaken += dmg;
   state.events.push({ type: 'craftHit', x: c.x, y: c.y, amount: dmg });
-  // 채프: 피격 시 주변 적 탄 제거
-  const chaff = lvl(state, 'chaff');
-  if (chaff > 0 && state.chaffTimer <= 0) {
-    const r = CV.chaff.radius;
-    for (const s of state.enemyShots) {
-      if (s.alive && (s.x - c.x) ** 2 + (s.y - c.y) ** 2 <= r * r) s.alive = false;
-    }
-    state.chaffTimer = CV.chaff.cooldown - CV.chaff.perLevelCooldown * (chaff - 1);
-    state.events.push({ type: 'chaff', x: c.x, y: c.y, radius: r });
-  }
   if (!state.warned && c.hull > 0 && c.hull <= c.hullMax * AIR_RUN.hullWarningFrac) {
     state.warned = true;
     state.events.push({ type: 'hullWarning' });

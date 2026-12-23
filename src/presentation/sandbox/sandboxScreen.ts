@@ -462,7 +462,7 @@ export class SandboxScreen {
       ['남은 내구', `${r.hullAfter} / ${r.hullMax}`],
       ['메인 우주선 HP', r.bossHpLeft === 0 ? '격추' : `${r.bossHpLeft}% 남음`],
       ['발사 수', String(r.shotsFired)],
-      ['도달 레벨', String(r.level)],
+      ['파일럿', r.pilot],
       ['교란포 마무리', r.disruptorKill ? '예' : '아니오'],
     ];
     stats.append(...rows.map(([k, v]) => statPair(k, v)));

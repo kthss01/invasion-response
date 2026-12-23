@@ -167,7 +167,8 @@ export interface AirSummary {
   hullMax: number;
   bossHpLeft: number;
   shotsFired: number;
-  level: number;
+  /** 조종 파일럿 (결정 47: 런 안 레벨업이 없어져 도달 레벨 대신 표시) */
+  pilot: string;
   disruptorKill: boolean;
 }
 
@@ -195,7 +196,7 @@ export function airSummary(state: AirState, report: AirReport): AirSummary {
     hullMax: state.launch.interceptor.hullMax,
     bossHpLeft: Math.round(report.bossHpFracAfter * 100),
     shotsFired: state.stats.shotsFired,
-    level: state.level,
+    pilot: state.pilot ? `${state.pilot.callsign} · ${state.pilot.name}` : '없음',
     disruptorKill: report.disruptorKill,
   };
 }

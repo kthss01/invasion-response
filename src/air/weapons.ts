@@ -1,29 +1,31 @@
-// 요격기 무장: 장착 부품별 발사 방식, 탄·광선 이동과 명중, 보조 화기(후방 기관총·궤도 드론).
-import { AIR_CARD_VALUES as CV, AIR_CONTROL, AIR_MODULES } from '../content/aircraft';
+// 요격기 무장: 장착 부품별 발사 방식, 탄·광선 이동과 명중. 파일럿 조준 숙련이 피해·조준 보조에 더해진다(결정 47).
+import { AIR_CONTROL, AIR_MODULES, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import { aimAssistActive } from './craft';
 import { damageBoss, damageEscort } from './combat';
 import type { AirShot, AirShotKind, AirState, Craft, Escort } from './state';
 
 const DEG = Math.PI / 180;
+/** 공간 해시 조회 결과 재사용 버퍼 */
+const near: Escort[] = [];
 
-function lvl(state: AirState, id: keyof AirState['cards']): number {
-  return state.cards[id] ?? 0;
-}
-
-/** 무장 피해 배율 (화력 카드 × 조준 보정기) */
+/** 무장 피해 배율 (파일럿 조준 숙련 × 조준 보정기) */
 export function damageMul(state: AirState): number {
   const aim = aimAssistActive(state) ? (AIR_MODULES['mod-aim'].damageMul ?? 1) : 1;
-  return (1 + CV.firepowerPerLevel * lvl(state, 'firepower')) * aim;
+  return (1 + PS.aimDamage * state.skills.aim) * aim;
 }
 
-/** 무장 발사 간격 (사격 통제기, 융합 창 충전 카드 반영) */
+/** 무장 발사 간격 (사격 통제기 반영) */
 export function weaponInterval(state: AirState): number {
   const w = state.weapon;
   let t = w.interval;
   if (state.modules.some((m) => m.id === 'mod-fcs')) t *= AIR_MODULES['mod-fcs'].intervalMul ?? 1;
-  if (w.mode === 'lance') t *= 1 - CV.weapon.lanceCharge * lvl(state, 'weapon');
   return t;
+}
+
+/** 수동 조준 보조 각(도): 기본 + 파일럿 조준 숙련 */
+export function aimAssistDeg(state: AirState): number {
+  return AIR_CONTROL.aimAssistDeg + PS.aimAssistDeg * state.skills.aim;
 }
 
 interface Target {
@@ -189,7 +191,7 @@ function aimFor(state: AirState, c: Craft, range: number, bossFirst: boolean, sh
   const aim = state.aimAngle;
   if (aim !== null) {
     if (candidates(state, c, range).length === 0) return null; // 사거리 안에 아무것도 없으면 아끼고 기다린다
-    const t = manualTarget(state, c, range, aim, AIR_CONTROL.aimAssistDeg);
+    const t = manualTarget(state, c, range, aim, aimAssistDeg(state));
     return { t, angle: t ? leadAngle(state, c, t, shotSpeed) : aim };
   }
   const t = findTarget(state, c, range, bossFirst);
@@ -253,12 +255,11 @@ function assistHoming(state: AirState, s: AirShot, t: Target | null): void {
 function fireWeapon(state: AirState, c: Craft): boolean {
   const w = state.weapon;
   const mul = damageMul(state);
-  const wl = lvl(state, 'weapon');
   const muzzleX = c.x + Math.cos(c.heading) * c.radius;
   const muzzleY = c.y + Math.sin(c.heading) * c.radius;
   switch (w.mode) {
     case 'homing': {
-      const n = w.count + CV.weapon.missileExtra * wl;
+      const n = w.count;
       let targets = findTargets(state, c, w.range, n);
       if (targets.length === 0) return false;
       const aimA = state.aimAngle;
@@ -294,7 +295,7 @@ function fireWeapon(state: AirState, c: Craft): boolean {
       if (!p) return false;
       const t = p.t;
       setLock(state, t);
-      const lines = 1 + CV.weapon.cannonLines * wl;
+      const lines = Math.max(1, w.count); // 포신 수 (결정 47 이후 기본 2줄, 런 안 카드 대신)
       const spread = (w.spreadDeg ?? 15) * DEG;
       const aim = p.angle;
       for (let i = 0; i < lines; i++) {
@@ -310,9 +311,8 @@ function fireWeapon(state: AirState, c: Craft): boolean {
       const p = aimFor(state, c, w.range, false, 1e9);
       if (!p) return false;
       setLock(state, p.t);
-      const scale = 1 + CV.weapon.laserDuration * wl;
-      const ticks = Math.round((w.beamTicks ?? 4) * scale);
-      const dur = (w.beamDuration ?? 0.4) * scale;
+      const ticks = w.beamTicks ?? 4;
+      const dur = w.beamDuration ?? 0.4;
       const angle = p.t ? Math.atan2(p.t.y - c.y, p.t.x - c.x) : p.angle;
       state.beams.push({
         angle,
@@ -337,8 +337,8 @@ function fireWeapon(state: AirState, c: Craft): boolean {
       const angle = p.angle;
       const shell = w.mode === 'shell';
       const s = spawnShot(state, shell ? 'shell' : 'disruptor', muzzleX, muzzleY, angle, w.shotSpeed, w.shotRadius, w.damage * mul, w.range, {
-        blastRadius: shell ? (w.blastRadius ?? 40) * (1 + CV.weapon.pulseBlast * wl) : 0,
-        bossMul: shell ? 1 : (w.bossMul ?? 1) * (1 + CV.weapon.disruptorBoss * wl),
+        blastRadius: shell ? (w.blastRadius ?? 40) : 0,
+        bossMul: shell ? 1 : (w.bossMul ?? 1),
         target: t ? t.escort : null,
         targetBoss: t ? t.boss : false,
         turnRate: t ? (shell ? 0.8 : 1.5) : 0, // 펄스탄·교란포는 약하게 따라간다 (대상 없이 쏘면 직진)
@@ -362,56 +362,6 @@ function fireWeapon(state: AirState, c: Craft): boolean {
   }
 }
 
-/** 보조 화기: 후방 기관총 */
-function updateRearGun(state: AirState, c: Craft, dt: number): void {
-  const l = lvl(state, 'rearGun');
-  if (l <= 0) return;
-  state.rearTimer -= dt;
-  if (state.rearTimer > 0) return;
-  const g = CV.rearGun;
-  const back = c.heading + Math.PI;
-  const t = findTarget(state, c, g.range, false, (a) => Math.abs(Math.atan2(Math.sin(a - back), Math.cos(a - back))) <= Math.PI / 2);
-  if (!t) {
-    state.rearTimer = 0.1;
-    return;
-  }
-  const angle = leadAngle(state, c, t, g.shotSpeed);
-  const s = spawnShot(state, 'rear', c.x, c.y, angle, g.shotSpeed, 3, g.damage * damageMul(state), g.range);
-  if (s) s.weapon = 'rearGun';
-  state.rearTimer = g.interval * (1 - g.perLevelInterval * (l - 1));
-}
-
-/** 궤도 드론 위치 (렌더러도 같은 함수를 쓴다) */
-export function droneSlots(state: AirState): { x: number; y: number }[] {
-  const l = lvl(state, 'orbitDrone');
-  const c = state.craft[0];
-  const out: { x: number; y: number }[] = [];
-  for (let i = 0; i < l; i++) {
-    const a = state.droneAngle + (i / l) * Math.PI * 2;
-    out.push({ x: c.x + Math.cos(a) * CV.orbitDrone.radius, y: c.y + Math.sin(a) * CV.orbitDrone.radius });
-  }
-  return out;
-}
-
-const near: Escort[] = [];
-
-function updateOrbitDrones(state: AirState, dt: number): void {
-  const l = lvl(state, 'orbitDrone');
-  if (l <= 0) return;
-  const g = CV.orbitDrone;
-  state.droneAngle += g.angularSpeed * dt;
-  const dmg = g.damage * (1 + g.perLevelDamage * (l - 1)) * damageMul(state);
-  for (const p of droneSlots(state)) {
-    state.hash.query(p.x, p.y, g.droneRadius, near, 20);
-    for (const e of near) {
-      if (!e.alive || e.droneReady > 0) continue;
-      const r = g.droneRadius + e.radius;
-      if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 > r * r) continue;
-      e.droneReady = g.hitCooldown;
-      damageEscort(state, e, dmg);
-    }
-  }
-}
 
 function explode(state: AirState, s: AirShot): void {
   if (s.exploded) return;
@@ -522,10 +472,9 @@ function updateBeams(state: AirState, c: Craft, dt: number): void {
   state.beams = state.beams.filter((bm) => bm.life > 0);
 }
 
-/** 무장·보조 화기·탄·광선 갱신 */
+/** 무장·탄·광선 갱신 */
 export function updateWeapons(state: AirState, dt: number): void {
   const c = state.craft[0];
-  if (state.chaffTimer > 0) state.chaffTimer = Math.max(0, state.chaffTimer - dt);
   if (state.lock) {
     state.lock.age += dt;
     if (state.lock.age > 0.6) state.lock = null;
@@ -536,8 +485,6 @@ export function updateWeapons(state: AirState, dt: number): void {
       // 대상이 없으면 짧게 기다렸다 다시 찾는다 (발사 간격을 소모하지 않음)
       c.weaponCooldown = fireWeapon(state, c) ? weaponInterval(state) : 0.1;
     }
-    updateRearGun(state, c, dt);
-    updateOrbitDrones(state, dt);
   }
   updateShots(state, dt);
   updateBeams(state, c, dt);

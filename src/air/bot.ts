@@ -1,6 +1,6 @@
 // 공중전 자동 조종 봇 (밸런스 측정·테스트·E2E 용). 시뮬레이션 상태만 읽고 입력 벡터를 돌려준다.
 // 규칙: 가까운 적 탄·작은 비행체·기뢰는 피하고, 모선과 무장 사거리 안쪽 거리를 유지하며,
-// 위협이 없으면 가까운 에너지 조각을 줍는다. 탄이 몰리면 회피 기동, 멀면 부스트를 쓴다.
+// 탄이 몰리면 회피 기동, 모선에서 멀면 부스트를 쓴다.
 import { AIR_MODULES } from '../content/aircraft';
 import type { AirState } from './state';
 
@@ -47,22 +47,6 @@ export function airBotInput(state: AirState): AirBotInput {
   }
   const b = state.boss;
   const range = state.weapon.range;
-  // 가까운 에너지 조각 (위협이 적을 때만 주우러 간다)
-  let gBest = Infinity;
-  let gx = 0;
-  let gy = 0;
-  for (const g of state.shards) {
-    const d = Math.hypot(g.x - c.x, g.y - c.y);
-    if (d < gBest && d < 300) {
-      gBest = d;
-      gx = g.x;
-      gy = g.y;
-    }
-  }
-  if (gBest !== Infinity && threat === 0) {
-    fx += ((gx - c.x) / gBest) * 0.9;
-    fy += ((gy - c.y) / gBest) * 0.9;
-  }
   let far = false;
   if (b && b.alive && b.dyingLeft < 0) {
     // 모선 쪽, 무장 사거리 안쪽 거리를 유지 (모선 기준 요격기 방향으로 hold 만큼 떨어진 지점)

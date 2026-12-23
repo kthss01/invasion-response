@@ -3,9 +3,8 @@
 import { test } from 'vitest';
 import { AIR_RUN } from '../src/content/airWaves';
 import { makeInterceptor } from '../src/content/aircraft';
-import { createAirRun, setAirInput, stepAir, chooseAirCard, useModule, type AirState } from '../src/air/air';
+import { createAirRun, setAirInput, stepAir, useModule, type AirState } from '../src/air/air';
 import { airBotInput } from '../src/air/bot';
-import { pickCard } from '../src/air/botRun';
 import { craftMaxSpeed } from '../src/air/craft';
 import type { UfoClass } from '../src/squad/contract';
 
@@ -106,10 +105,6 @@ function playStats(ufoClass: UfoClass, weaponPart: string, seed: number) {
   const offOrigin = new WeakSet<object>();
   const weapon = s.weapon;
   for (let i = 0; i < 400 * 60 && s.phase !== 'ended'; i++) {
-    if (s.phase === 'levelup') {
-      chooseAirCard(s, pickCard(s));
-      continue;
-    }
     const inp = airBotInput(s);
     setAirInput(s, inp.x, inp.y);
     if (inp.module !== null) useModule(s, inp.module);

@@ -654,8 +654,6 @@ const AIR_EVENTS: AirEvent[] = [
   { type: 'escortKilled', kind: 'rusher', x: 0, y: 0 },
   { type: 'craftHit', x: 0, y: 0, amount: 1 },
   { type: 'hullWarning' },
-  { type: 'shardPicked' },
-  { type: 'levelUp', level: 2 },
   { type: 'stageChanged', stage: 'escalate' },
   { type: 'swarmIncoming' },
   { type: 'bossSpawned', x: 0, y: 0 },
@@ -670,8 +668,6 @@ const AIR_EVENTS: AirEvent[] = [
   { type: 'explosion', x: 0, y: 0, radius: 10, source: 'shell' },
   { type: 'mineArmed', x: 0, y: 0 },
   { type: 'moduleUsed', module: 'chaff' },
-  { type: 'chaff', x: 0, y: 0, radius: 10 },
-  { type: 'repair', amount: 5 },
   { type: 'craftLost', x: 0, y: 0 },
   { type: 'runEnded', outcome: 'shotDown' },
 ];

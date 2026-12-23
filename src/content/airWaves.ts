@@ -21,7 +21,7 @@ export interface EscortDef {
   speed: number;
   radius: number;
   contactDamage: number;
-  /** 처치 시 떨어뜨리는 에너지 */
+  /** 처치 전공 (귀환 후 파일럿 경험 계산, 결정 47) */
   xp: number;
   /** 선회 속도(rad/s). 돌격정은 낮아서 지나쳐 간다 */
   turnRate: number;
@@ -160,7 +160,7 @@ export interface UfoDef {
   swarms: number[];
   formations: number[];
   mineFields: number[];
-  /** 에너지 배율 (긴 교전은 낮춰 레벨업 횟수를 3~6회로 맞춘다) */
+  /** 작은 비행체 전공 배율 (귀환 후 파일럿 경험 계산, 결정 47. 런 안 레벨업은 없다) */
   xpScale: number;
 }
 
@@ -171,7 +171,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'scoutSmall',
     name: '소형 정찰선',
     timeSec: 60,
-    bossHp: 1000,
+    // 런 안 레벨업이 없어진 뒤(결정 47) 시작 장비·신참 파일럿으로 이기도록 1000 → 760 [잠정]
+    bossHp: 760,
     bossRadius: 34,
     bossDamageReduction: 0,
     bossAgility: 1,
@@ -191,7 +192,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'scoutLarge',
     name: '대형 정찰선',
     timeSec: 75,
-    bossHp: 1700,
+    // 결정 47 재조정 1700 → 1250 [잠정]
+    bossHp: 1250,
     bossRadius: 40,
     bossDamageReduction: 0,
     bossAgility: 1,
@@ -324,19 +326,10 @@ export const AIR_RUN = {
   fixedDt: 1 / 60,
   viewWidth: 1280,
   viewHeight: 720,
-  /** 레벨 n → n+1 에 필요한 에너지 = base + perLevel × n */
-  xpBase: 1,
-  xpPerLevel: 3,
-  /** 기본 에너지 수집 반경 */
-  magnetRadius: 160,
-  gemSpeed: 520,
-  /** 에너지가 사라지기까지(초) */
-  gemLife: 14,
   /** 동시 개체 상한 (성능, docs/architecture/04) */
   maxEscorts: 160,
   maxPlayerShots: 400,
   maxEnemyShots: 500,
-  maxGems: 300,
   /** 화면 대각선 반 + 이 거리 밖 적은 정리 (기뢰 제외) */
   despawnDistance: 1400,
   /** 군집 드론 떼 크기 */
@@ -368,9 +361,6 @@ export const AIR_RUN = {
   firstPatternAt: 3.0,
   /** 방패정 전개 시각(초) */
   shieldDeployAt: 0.6,
-  /** 페이즈가 바뀔 때 모선이 흘리는 에너지 조각 수·값 */
-  phaseShards: 6,
-  phaseShardValue: 2,
   /** 접촉 시간이 끝난 뒤 이탈 연출 시간 */
   bossEscapeTime: 2.5,
   /** 격추 연출 시간 (그 뒤 런 종료) */

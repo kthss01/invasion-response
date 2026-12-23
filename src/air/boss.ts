@@ -234,12 +234,8 @@ function updateWaveEvents(state: AirState, b: Boss): void {
   }
 }
 
-/** 페이즈가 오르면 파편(에너지)을 흘리고, 설정이면 방패정을 다시 전개한다 */
+/** 페이즈가 오르면 설정에 따라 방패정을 다시 전개한다 */
 function onPhaseUp(state: AirState, b: Boss): void {
-  for (let i = 0; i < AIR_RUN.phaseShards && state.shards.length < AIR_RUN.maxGems; i++) {
-    const a = (i / AIR_RUN.phaseShards) * TAU;
-    state.shards.push({ x: b.x + Math.cos(a) * b.radius, y: b.y + Math.sin(a) * b.radius, value: AIR_RUN.phaseShardValue, life: AIR_RUN.gemLife, alive: true });
-  }
   if (state.ufo.shieldRedeploy && state.ufo.shieldCraft > 0) b.shieldPending = state.ufo.shieldCraft;
 }
 

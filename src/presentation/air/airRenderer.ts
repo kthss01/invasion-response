@@ -1,7 +1,6 @@
 // 공중전 Canvas 2D 렌더러. 공중전 상태를 읽어 그리기만 하며 상태를 바꾸지 않는다.
 // 카메라는 요격기를 따라가고, 아래로 흐르는 지상과 구름층 시차로 속도감을 준다.
 // 화면 위 HUD(추격 거리·접촉 시간·보스 HP·내구·모듈)도 캔버스에 그린다.
-import { droneSlots } from '../../air/weapons';
 import { aimAssistActive, rollCooldown } from '../../air/craft';
 import type { AirEvent, AirState } from '../../air/state';
 import { AIR_CONTROL, AIR_MODULES } from '../../content/aircraft';
@@ -140,12 +139,6 @@ export class AirRenderer {
           this.shake = Math.max(this.shake, 0.18);
           this.push({ kind: 'text', x: ev.x, y: ev.y - 20, life: 0.7, size: 15, text: `-${ev.amount}`, color: C.danger });
           break;
-        case 'chaff':
-          this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.4, size: ev.radius, color: '#d8e6ee' });
-          break;
-        case 'levelUp':
-          this.banner(`레벨 ${ev.level}`, 1.2, C.xp);
-          break;
         case 'stageChanged':
           if (ev.stage === 'escalate') this.banner('모선 손상 — 발진이 거세진다', 2.5);
           else if (ev.stage === 'final') this.banner('⚠ 모선 최후 발악 — 총발진', 2.5, C.danger);
@@ -188,9 +181,6 @@ export class AirRenderer {
           break;
         case 'roll':
           this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.25, size: 30, color: '#d8f4ff' });
-          break;
-        case 'repair':
-          this.banner(`긴급 수리 +${ev.amount}`, 1.5, C.good);
           break;
       }
     }
@@ -264,7 +254,6 @@ export class AirRenderer {
     ctx.save();
     ctx.translate(ox, oy);
 
-    this.drawShards(state, t);
     this.drawTelegraphs(state);
     this.drawEscorts(state, t);
     this.drawBoss(state, t);
@@ -344,25 +333,6 @@ export class AirRenderer {
       }
     }
     ctx.globalAlpha = 1;
-  }
-
-  private drawShards(state: AirState, t: number): void {
-    const ctx = this.ctx;
-    for (const g of state.shards) {
-      const blink = g.life < 3 && Math.floor(t * 8) % 2 === 0;
-      if (blink) continue;
-      const s = 4 + Math.min(3, g.value);
-      ctx.fillStyle = '#0b2a26';
-      ctx.fillRect(g.x - s / 2 - 1, g.y - s - 1, s + 2, s * 2 + 2);
-      ctx.fillStyle = C.xp;
-      ctx.beginPath();
-      ctx.moveTo(g.x, g.y - s);
-      ctx.lineTo(g.x + s / 2, g.y);
-      ctx.lineTo(g.x, g.y + s);
-      ctx.lineTo(g.x - s / 2, g.y);
-      ctx.closePath();
-      ctx.fill();
-    }
   }
 
   private drawEscorts(state: AirState, t: number): void {
@@ -641,15 +611,6 @@ export class AirRenderer {
       ctx.beginPath();
       ctx.arc(c.x, c.y, 30 + Math.sin(t * 10) * 3, 0, Math.PI * 2);
       ctx.stroke();
-    }
-    // 궤도 드론
-    for (const p of droneSlots(state)) {
-      ctx.fillStyle = '#0a0c12';
-      ctx.fillRect(p.x - 6, p.y - 6, 12, 12);
-      ctx.fillStyle = '#5aa8ff';
-      ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
-      ctx.fillStyle = '#e8fbff';
-      ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
     }
   }
 
@@ -936,8 +897,9 @@ export class AirRenderer {
     const hullFrac = c.hull / c.hullMax;
     this.bar(lx + 40, ly + 5, 200, 11, hullFrac, hullFrac <= AIR_RUN.hullWarningFrac ? C.danger : C.good);
     this.label(`${Math.ceil(c.hull)}`, lx + 248, ly + 15, C.text, 12);
-    this.label(`Lv ${state.level}`, lx, ly + 36, C.xp, 12);
-    this.bar(lx + 40, ly + 28, 200, 6, state.xp / state.xpToNext, C.xp);
+    // 조종 파일럿 (결정 47): 계급·숙련은 귀환 후에만 오른다
+    const p = state.pilot;
+    this.label(p ? `조종 ${p.callsign} · ${p.name}` : '조종사 없음', lx, ly + 36, p ? C.xp : C.muted, 12, 'left', UI_FONT);
     this.label(`${state.weapon.name} · 격추 ${state.stats.escortKills}`, lx, ly + 54, C.muted, 11, 'left', UI_FONT);
     // 오른쪽 아래: 모듈 칸
     const mods = state.modules;

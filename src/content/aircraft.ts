@@ -71,8 +71,6 @@ export interface AirWeaponDef {
   pierce?: boolean;
   /** 상위 요격기 전용 */
   advOnly?: boolean;
-  /** 이 무장 전용 레벨업 카드 */
-  card: { name: string; desc: string };
   /** 격납고·HUD 설명 */
   desc: string;
 }
@@ -90,7 +88,6 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     shotSpeed: 430,
     shotRadius: 5,
     turnRate: 6.5,
-    card: { name: '미사일 증설', desc: '한 번에 나가는 유도탄 +1발' },
     desc: '가장 가까운 적에게 유도탄 2발. 사거리가 길고 느리다.',
   },
   'air-cannon': {
@@ -99,15 +96,15 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     tier: 'conventional',
     mode: 'cone',
     damage: 5,
-    count: 1,
+    // 쌍열 포신 [잠정]: 런 안 카드(포신 추가)가 없어진 뒤 모선 상대 화력 보전 (결정 47)
+    count: 2,
     interval: 0.12,
     range: 260,
     shotSpeed: 900,
     shotRadius: 3,
     spreadDeg: 15,
     frontDeg: 70,
-    card: { name: '총열 추가', desc: '확산 사격 +2줄' },
-    desc: '회전 포탑에서 15° 원뿔로 고속 연사. 사거리가 짧아 가까이 붙어야 한다.',
+    desc: '회전 포탑 쌍열 포신에서 15° 원뿔로 고속 연사. 사거리가 짧아 가까이 붙어야 한다.',
   },
   'air-laser': {
     id: 'air-laser',
@@ -123,7 +120,6 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     beamTicks: 4,
     beamDuration: 0.4,
     beamWidth: 10,
-    card: { name: '광선 유지', desc: '광선 지속 +30% (틱 수 증가)' },
     desc: '가장 가까운 적 쪽으로 관통 광선 0.4초. 줄지어 오는 웨이브에 강하다.',
   },
   'air-pulse': {
@@ -138,7 +134,6 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     shotSpeed: 520,
     shotRadius: 7,
     blastRadius: 40,
-    card: { name: '플라스마 압축', desc: '폭발 반경 +30%' },
     desc: '장거리 고피해 탄. 착탄하면 주변이 함께 폭발한다.',
   },
   'air-disruptor': {
@@ -153,7 +148,6 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     shotSpeed: 600,
     shotRadius: 6,
     bossMul: 1.5,
-    card: { name: '교란 주파수 조정', desc: '보스 피해 +15%' },
     desc: '보스를 우선 조준한다. 이 무장으로 격추하면 추락지 자원이 모두 보존된다.',
   },
   'air-lance': {
@@ -169,7 +163,6 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     shotRadius: 9,
     pierce: true,
     advOnly: true,
-    card: { name: '충전 가속', desc: '충전 시간 −15%' },
     desc: '충전 후 직선 관통 일격. 상위 요격기 전용.',
   },
 };
@@ -204,8 +197,6 @@ export interface AirModuleDef {
   agilityAdd?: number;
   /** 무장 간격 배율 (사격 통제기) */
   intervalMul?: number;
-  /** 이 모듈 전용 레벨업 카드 (없으면 카드 없음) */
-  card?: { name: string; desc: string };
   desc: string;
 }
 
@@ -218,7 +209,6 @@ export const AIR_MODULES: Record<string, AirModuleDef> = {
     duration: 6,
     homingAll: true,
     damageMul: 1.2,
-    card: { name: '보정기 예비 전지', desc: '조준 보정기 사용 +1회' },
     desc: '6초 동안 모든 탄이 유도되고 피해 +20%. 출격당 2회.',
   },
   'mod-dodge': {
@@ -228,7 +218,6 @@ export const AIR_MODULES: Record<string, AirModuleDef> = {
     rollCooldownMul: 0.65,
     rollCharges: 2,
     rollInvulnAdd: 0.25,
-    card: { name: '회피 회로 냉각', desc: '회피 기동 재사용 −15%' },
     desc: '회피 기동(Space) 2회 연속, 재사용 −35%, 무적 +0.25초.',
   },
   'mod-track': {
@@ -237,7 +226,6 @@ export const AIR_MODULES: Record<string, AirModuleDef> = {
     kind: 'active',
     charges: 1,
     contactBonus: 10,
-    card: { name: '추적 신호 증폭', desc: '추적 장치 접촉 시간 +5초' },
     desc: '모선 교전 시간 +10초. 출격당 1회.',
   },
   'mod-plating': {
@@ -245,7 +233,6 @@ export const AIR_MODULES: Record<string, AirModuleDef> = {
     name: '장갑판',
     kind: 'passive',
     damageReduction: 0.15,
-    card: { name: '장갑 보강', desc: '장갑판 피해 감소 +10%p' },
     desc: '받는 피해 −15%.',
   },
   'mod-thruster': {
@@ -299,76 +286,24 @@ export const AIR_CONTROL = {
   aimMissileDeg: 50,
 } as const;
 
-// ─── 런 안 레벨업 카드 (4.8) ───
+// ─── 파일럿 숙련 (결정 47) ───
 
-export type AirCardId =
-  | 'speed'
-  | 'agility'
-  | 'magnet'
-  | 'repair'
-  | 'firepower'
-  | 'weapon'
-  | 'mod-aim'
-  | 'mod-dodge'
-  | 'mod-track'
-  | 'mod-plating'
-  | 'rearGun'
-  | 'orbitDrone'
-  | 'chaff';
-
-export interface AirCardDef {
-  id: AirCardId;
-  /** weapon·모듈 카드는 부품 데이터의 card 문구를 쓴다 */
-  name: string;
-  desc: string;
-  maxLevel: number;
-  /** 등장 조건: weapon = 항상(장착 무장 전용 문구), module = 해당 모듈 장착 시 */
-  group: 'common' | 'weapon' | 'module' | 'secondary';
-}
-
-export const AIR_CARDS: Record<AirCardId, AirCardDef> = {
-  speed: { id: 'speed', name: '추력 조정', desc: '최고 속도 +8%', maxLevel: 4, group: 'common' },
-  agility: { id: 'agility', name: '선회 향상', desc: '기동 +8 (가속·선회)', maxLevel: 4, group: 'common' },
-  magnet: { id: 'magnet', name: '수집 장치', desc: '에너지 수집 반경 +25%', maxLevel: 3, group: 'common' },
-  repair: { id: 'repair', name: '긴급 수리', desc: '내구 25% 회복 (런당 2회)', maxLevel: 2, group: 'common' },
-  firepower: { id: 'firepower', name: '화력 강화', desc: '무장 피해 +15%', maxLevel: 5, group: 'common' },
-  weapon: { id: 'weapon', name: '(무장 전용)', desc: '', maxLevel: 4, group: 'weapon' },
-  'mod-aim': { id: 'mod-aim', name: '(모듈 전용)', desc: '', maxLevel: 2, group: 'module' },
-  'mod-dodge': { id: 'mod-dodge', name: '(모듈 전용)', desc: '', maxLevel: 2, group: 'module' },
-  'mod-track': { id: 'mod-track', name: '(모듈 전용)', desc: '', maxLevel: 2, group: 'module' },
-  'mod-plating': { id: 'mod-plating', name: '(모듈 전용)', desc: '', maxLevel: 2, group: 'module' },
-  rearGun: { id: 'rearGun', name: '후방 기관총', desc: '뒤쪽 가까운 적을 자동 사격', maxLevel: 3, group: 'secondary' },
-  orbitDrone: { id: 'orbitDrone', name: '궤도 드론', desc: '기체 주위를 도는 드론이 닿는 적에게 피해', maxLevel: 3, group: 'secondary' },
-  chaff: { id: 'chaff', name: '채프', desc: '피격 시 주변 적 탄 제거 (재사용 대기)', maxLevel: 3, group: 'secondary' },
-};
-
-/** 보조 화기는 런당 서로 다른 종류 2개까지 */
-export const AIR_MAX_SECONDARIES = 2;
-
-/** 카드 수치 [잠정] */
-export const AIR_CARD_VALUES = {
-  speedPerLevel: 0.08,
-  agilityPerLevel: 8,
-  magnetPerLevel: 0.25,
-  repairFrac: 0.25,
-  firepowerPerLevel: 0.15,
-  weapon: {
-    missileExtra: 1, // 레벨당 유도탄 +1
-    cannonLines: 2, // 레벨당 확산 +2줄
-    laserDuration: 0.3, // 레벨당 지속(틱 수) +30%
-    pulseBlast: 0.3, // 레벨당 폭발 반경 +30%
-    disruptorBoss: 0.15, // 레벨당 보스 피해 +15%
-    lanceCharge: 0.15, // 레벨당 충전 −15%
-  },
-  module: {
-    aimCharges: 1,
-    dodgeCooldown: 0.15, // 레벨당 회피 기동 재사용 −15%
-    trackBonus: 5,
-    platingReduction: 0.1,
-  },
-  rearGun: { damage: 8, interval: 0.45, range: 320, shotSpeed: 760, perLevelInterval: 0.2 },
-  orbitDrone: { damage: 12, radius: 62, angularSpeed: 3.2, hitCooldown: 0.5, droneRadius: 8, perLevelDamage: 0.35 },
-  chaff: { radius: 170, cooldown: 6, perLevelCooldown: 1.5 },
+/**
+ * 파일럿 숙련이 공중전 능력치에 주는 효과 (숙련 1점당) [잠정].
+ * 런 안 레벨업 카드(결정 41까지)를 대신한다. 숙련은 귀환 후 계급이 오를 때만 늘어난다(src/meta/pilots.ts).
+ */
+export const PILOT_SKILL_EFFECT = {
+  /** 조준: 무장 피해 +4%, 수동 조준 보조 각 +1° */
+  aimDamage: 0.04,
+  aimAssistDeg: 1,
+  /** 기동: 기동 +3, 회피 기동 재사용 −4% */
+  maneuverAgility: 3,
+  maneuverRoll: 0.04,
+  /** 침착: 받는 피해 −2.5%, 회피 무적 +0.02초 */
+  composureReduction: 0.025,
+  composureInvuln: 0.02,
+  /** 숙련 상한 */
+  max: 10,
 } as const;
 
 // ─── 수리 규칙 (4.9) ───

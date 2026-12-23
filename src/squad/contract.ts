@@ -335,6 +335,8 @@ export interface AirLaunch {
   contact: AirContact;
   /** 출격 기체 1대 (편대는 후속 범위, 결정 16. 늘릴 때 배열로 넓힌다) */
   interceptor: InterceptorRecord;
+  /** 조종 파일럿 (결정 47). 없으면 숙련 0 (개발 미리보기·옛 호출) */
+  pilot?: PilotRecord | null;
   /** 외계 진척 단계 (0부터, 04 문서 5.3). HP·탄속·웨이브를 올린다 */
   alienStage: number;
   seed: number;
@@ -378,6 +380,10 @@ export interface AirReport {
   /** 격추 시 생성할 추락지 회수 미션, 그 외 null */
   crashSite: CrashSiteInfo | null;
   timeSec: number;
+  /** 조종한 파일럿 id (결정 47, 없으면 null). 편대가 되면 crew 를 쓴다 */
+  pilotId?: string | null;
+  /** 기체별 결과 (결정 47, 편대 확장용. 지금은 길이 1) */
+  crew?: AirCrewResult[];
 }
 
 // ─── 능력 HUD 상태 (docs/design/07-soldier-progression.md 9.2, 추가만 한다) ───
@@ -398,4 +404,52 @@ export interface AbilityHudState {
   activeLeft: number;
   /** 쌓이는 능력(선봉 등)의 현재 중첩 수 */
   stacks?: number;
+}
+
+// ─── 파일럿 (결정 47·48, 전략층 설계 04 4.13, 추가만 한다) ───
+
+/** 파일럿 상태: 대기 · 휴식(출격 뒤 하루) · 부상(기체 손실 뒤 비상 탈출) */
+export type PilotStatus = 'ready' | 'resting' | 'wounded';
+
+/** 파일럿 숙련 (각 0~10). 귀환 후 계급이 오를 때만 늘어난다 [잠정] */
+export interface PilotSkills {
+  /** 조준: 무장 피해·조준 보조 각 */
+  aim: number;
+  /** 기동: 기동(가속·선회)·회피 기동 재사용 */
+  maneuver: number;
+  /** 침착: 받는 피해 감소·회피 무적 시간 */
+  composure: number;
+}
+
+/** 파일럿 (기체와 별개의 인물). 초상은 id 를 시드로 대원 초상 생성 코드를 쓴다 */
+export interface PilotRecord {
+  id: string;
+  name: string;
+  /** 호출부호 */
+  callsign: string;
+  /** 계급 0~ (귀환 후 경험으로만 오른다) */
+  rank: number;
+  /** 누적 경험 */
+  xp: number;
+  skills: PilotSkills;
+  sorties: number;
+  /** 모선 격추 수 */
+  kills: number;
+  escortKills: number;
+  status: PilotStatus;
+  /** 대기로 돌아오기까지 남은 일수 */
+  restDays: number;
+  /** 배치된 기체 id (없으면 미배치) */
+  interceptorId: string | null;
+}
+
+/** 공중전 기체 한 대의 결과 (편대 확장용) */
+export interface AirCrewResult {
+  interceptorId: string;
+  pilotId: string | null;
+  /** 기체가 살아 돌아왔는가 */
+  survived: boolean;
+  hullAfter: number;
+  escortKills: number;
+  damageTaken: number;
 }

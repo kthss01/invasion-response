@@ -2,7 +2,7 @@
 import { AIR_RUN } from '../content/airWaves';
 import type { AirState, Escort } from './state';
 
-/** 작은 비행체 피해. 처치하면 에너지를 떨어뜨린다 */
+/** 작은 비행체 피해 */
 export function damageEscort(state: AirState, e: Escort, amount: number): void {
   if (!e.alive || state.outcome) return;
   const dmg = Math.max(1, Math.round(amount));
@@ -12,19 +12,13 @@ export function damageEscort(state: AirState, e: Escort, amount: number): void {
   if (e.hp <= 0) killEscort(state, e, true);
 }
 
-/** 작은 비행체 제거. reward 면 처치 보상(에너지·처치 수)을 준다 */
+/** 작은 비행체 제거. reward 면 처치 수에 센다 (귀환 후 파일럿 경험이 된다, 결정 47) */
 export function killEscort(state: AirState, e: Escort, reward: boolean): void {
   if (!e.alive) return;
   e.alive = false;
   state.events.push({ type: 'escortKilled', kind: e.kind, x: e.x, y: e.y });
   if (!reward) return;
   state.stats.escortKills += 1;
-  if (state.shards.length < AIR_RUN.maxGems) {
-    state.shards.push({ x: e.x, y: e.y, value: e.xp * state.ufo.xpScale, life: AIR_RUN.gemLife, alive: true });
-  } else {
-    // 상한이면 가장 오래된 조각에 값을 더한다 (에너지 손실 없음)
-    state.shards[0].value += e.xp * state.ufo.xpScale;
-  }
 }
 
 /** 보스 피해. 방패정이 살아 있으면 막힌다. weapon 은 마지막 일격 판정용 */
