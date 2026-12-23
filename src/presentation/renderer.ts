@@ -38,6 +38,7 @@ import { drawDoors, drawPlainWalls } from './interiorView';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
 import { drawCrowdRoles } from './crowdRolesView';
 import { CombatFx, drawHurtEdge } from './fx/combatFx';
+import { warmUpShader } from './shaderWarmup';
 
 const TILE = GROUND.tile;
 
@@ -156,6 +157,9 @@ export class Renderer {
   private viewCy = 0;
   private viewHalfW = 640;
   private viewHalfH = 360;
+
+  /** 다음에 준비할 그리기 방식 번호. 다 끝나면 -1 (shaderWarmup.ts) */
+  private warmStep = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -448,6 +452,8 @@ export class Renderer {
       if (state.objective.kind === 'defend') drawDefensePanel(ctx, state, state.objective, ox + vw - PANEL_MARGIN * this.scale, oy + vh - PANEL_MARGIN * this.scale, this.scale);
       if (this.hurtFlash > 0) drawHurtEdge(ctx, ox, oy, vw, vh, this.hurtFlash);
     }
+    // 켠 직후 몇 프레임: 처음 쓰면 끊기는 그리기 방식을 미리 준비한다 (전투 중에 멈추지 않게)
+    if (this.warmStep >= 0) this.warmStep = warmUpShader(ctx, this.warmStep) ? this.warmStep + 1 : -1;
   }
 
   /** 폴백 바닥 (스프라이트를 못 쓸 때). 도시 외곽 개방 공간: 아스팔트 타일(오염 흔적·균열·파편), 바랜 차선, 포장 이음매 (장식 전용) */
