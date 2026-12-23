@@ -38,6 +38,28 @@ await page.keyboard.press('KeyC');
 await page.waitForTimeout(150);
 check('작전 선택 화면', (await snap()).mode === 'select' && (await heading('작전 선택')) && (await page.locator('.op-card').count()) === OPERATIONS); // 챕터 1~7 (작업 04)
 await shot('1-select');
+// 화면이 작아도 '뒤로' 버튼이 스크롤 없이 온전히 보인다
+const backCut = [];
+for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 800], [1024, 600], [390, 700]]) {
+  await page.setViewportSize({ width, height });
+  await page.waitForTimeout(80);
+  const cut = await page.evaluate(() => {
+    const panel = document.querySelector('.op-select');
+    const btn = [...panel.querySelectorAll('.buttons button')].at(-1).getBoundingClientRect();
+    const box = panel.getBoundingClientRect();
+    const top = document.elementFromPoint(btn.x + btn.width / 2, btn.y + btn.height / 2);
+    const bar = panel.querySelector('.buttons').getBoundingClientRect();
+    const lastCard = [...panel.querySelectorAll('.op-card')].at(-1).getBoundingClientRect();
+    // 스크롤이 없는 화면에서는 카드도 가리지 않아야 하고, 버튼 줄은 창 바닥에 붙어야 한다
+    if (panel.scrollHeight <= panel.clientHeight && lastCard.bottom > bar.top) return true;
+    if (box.bottom - bar.bottom > 3) return true;
+    return btn.top < box.top || btn.bottom > Math.min(box.bottom, innerHeight) || !top?.closest('.op-select .buttons');
+  });
+  if (cut) backCut.push(`${width}x${height}`);
+  await shot(`1-select-${width}`);
+}
+await page.setViewportSize({ width: 1280, height: 800 });
+check('작전 선택: 화면 크기 5종에서 뒤로 버튼이 잘리거나 카드를 가리지 않음', backCut.length === 0, backCut.join(', '));
 await page.keyboard.press('Escape');
 await page.waitForTimeout(100);
 check('작전 선택 → Esc → 타이틀', (await snap()).mode === 'title');

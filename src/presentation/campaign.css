@@ -1,6 +1,29 @@
 /* 작전(챕터) 화면과 런 중 목표 HUD·무전. 공용 변수·.screen/.panel/.buttons 는 style.css 것을 쓴다. */
 
 /* ---------- 작전 선택 ---------- */
+/* 작전 7개: 넓은 화면은 네 장씩 두 줄로 한눈에 보인다 */
+.screen.campaign .op-select {
+  max-width: min(1080px, calc(100vw - 2 * var(--sp-5)));
+  /* 키보드로 고른 카드가 아래 고정 버튼 줄에 가리지 않게 한다 */
+  scroll-padding-bottom: 84px;
+}
+
+/* 모서리 괄호 장식이 고정 버튼 줄에 덮이지 않게 한다 */
+.op-select::before {
+  z-index: 2;
+}
+
+/* 작은 화면에서 카드 목록이 넘쳐도 '뒤로' 버튼은 창 아래에 늘 보인다 */
+.op-select .buttons {
+  position: sticky;
+  bottom: -28px; /* 고정 위치는 패널 안쪽 여백(28px)을 뺀 곳이 기준이라 그만큼 내린다 */
+  z-index: 1;
+  margin: 0 -34px -28px;
+  padding: 12px 34px 16px;
+  /* 뒤로 지나가는 카드 글자가 비치지 않게 불투명하게 */
+  background: rgb(17, 26, 35);
+}
+
 .op-list {
   display: flex;
   gap: 14px;

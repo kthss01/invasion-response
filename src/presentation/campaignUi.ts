@@ -64,7 +64,7 @@ export class CampaignUi {
   constructor(root: HTMLElement, private cb: CampaignCallbacks) {
     // ---------- 작전 선택 ----------
     const select = el('div', 'screen hidden campaign');
-    const sp = el('div', 'panel');
+    const sp = el('div', 'panel op-select');
     const list = el('div', 'op-list');
     CHAPTERS.forEach((c, i) => {
       const card = el('button', 'op-card');
