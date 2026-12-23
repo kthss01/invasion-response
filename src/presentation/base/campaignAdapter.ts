@@ -70,7 +70,7 @@ import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '.
 import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type RetrainView, type TrainingRow } from './model';
 import { RANK_NAMES } from '../../content/content';
 import type { FireMode, MaterialId, RunLaunch, TargetPriority } from '../../squad/contract';
-import { shortageText } from '../basebuild/model';
+import { shortageText, type BaseActivity } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
 import type {
   AbilityView,
@@ -381,7 +381,8 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     squadUpgrades,
     recruitCost: RECRUIT.cost,
     rankXp: RANK_XP.slice(1),
-    base: { layout: c.base, ctx: buildContext(c) },
+    base: { layout: c.base, ctx: buildContext(c), activity: baseActivity(c) },
+    hangar: { interceptors: c.interceptors.length, pilots: c.pilots.length },
     foundry: listFoundry(c),
     engineers: totalEngineers(c),
     weaponStats: weaponStats(),
@@ -402,6 +403,19 @@ export function completionNotices(r: {
   for (const id of [...(r.researchCompleted ?? []), ...(r.completed ?? [])]) out.push(`연구 완료: ${findResearch(id)?.name ?? id}`);
   for (const id of r.foundryCompleted ?? []) out.push(`개량 완료: ${listFoundryName(id)}`);
   return out;
+}
+
+/** 단면도 연출 입력 (결정 57, basebuild BaseActivity): 연구·개량·제작 주문·포로 */
+export function baseActivity(c: CampaignState): BaseActivity {
+  let captives = 0;
+  for (const [k, n] of Object.entries(c.inventory)) if (k.startsWith('captive:')) captives += n;
+  const foundry = c.foundry.active.length > 0;
+  return {
+    research: c.research.active !== null,
+    engineering: foundry || c.strategy.satelliteOrders.length > 0,
+    foundry,
+    captives,
+  };
 }
 
 function listFoundryName(id: string): string {

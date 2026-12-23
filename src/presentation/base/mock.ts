@@ -203,6 +203,7 @@ export function createMockBase(): BaseViewModel {
     ],
     unlockedTiers: ['conventional'],
     squadSize: 4,
+    hangar: { interceptors: 2, pilots: 3 },
     squadUpgrades: [
       { size: 5, name: '분대 확장 I', cost: { sample: 200, alloy: 20 }, requirement: '소위 이상 보유', requirementMet: true, done: false },
       { size: 6, name: '분대 확장 II', cost: { sample: 400, alloy: 60, core: 2 }, requirement: '대위 이상 보유', requirementMet: false, done: false },

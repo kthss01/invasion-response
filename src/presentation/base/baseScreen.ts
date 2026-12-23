@@ -32,6 +32,8 @@ export interface BaseActions {
   baseBuild?: Omit<BaseBuildActions, 'close'>;
   /** 지구 상황판(지휘소)으로 (앱 통합). 없으면 버튼을 숨긴다 */
   openCommand?(): void;
+  /** 요격기 격납고 창 (결정 47·48, air-combat 의 HangarOverlay) */
+  openHangar?(): void;
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
@@ -222,6 +224,7 @@ export class BaseScreen {
       },
       onOpenBuild: a.baseBuild ? () => this.openBuild() : undefined,
       onOpenCommand: a.openCommand ? () => a.openCommand?.() : undefined,
+      onOpenHangar: a.openHangar ? () => a.openHangar?.() : undefined,
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
       onOrderSatellite: a.orderSatellites ? (q) => a.orderSatellites?.(q) : undefined,

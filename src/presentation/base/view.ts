@@ -91,6 +91,8 @@ export interface BaseCallbacks {
   onOpenBuild?(): void;
   /** 지구 상황판(지휘소) 열기 (앱 통합, 작업 A). 없으면 버튼을 숨긴다 */
   onOpenCommand?(): void;
+  /** 격납고 요격기 정비 창 (air-combat). 없으면 버튼을 그리지 않는다 */
+  onOpenHangar?(): void;
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;
@@ -288,7 +290,7 @@ const GROUND_ROOMS: readonly GroundRoom[] = [
     tab: 'launch',
     lines: (vm, ui) => [
       ui.missionId ? '수송기 출격 대기' : '수송기 대기',
-      `분대 ${vm.squadSize}명 편성 · 요격기 정비는 후속`,
+      vm.hangar ? `분대 ${vm.squadSize}명 · 요격기 ${vm.hangar.interceptors}기 · 파일럿 ${vm.hangar.pilots}명` : `분대 ${vm.squadSize}명 편성`,
     ],
   },
   {
@@ -323,6 +325,12 @@ function groundRoom(room: GroundRoom, vm: BaseViewModel, ui: BaseUiState, cb: Ba
   const b = button('', () => room.tab && cb.onTab(room.tab), `xs-room ground room-${room.id}`, room.tab === null);
   b.dataset.room = room.id;
   b.append(el('span', 'term-label', room.name), el('strong', undefined, value), el('span', 'hub-sub', sub));
+  // 격납고: 요격기 정비 창 (air-combat 의 격납고 창, 결정 47·48). 방 버튼 안에 버튼을 넣을 수 없어 겹쳐 둔다
+  if (room.id === 'hangar' && cb.onOpenHangar) {
+    const wrap = el('div', 'xs-room-wrap');
+    wrap.append(b, button('요격기 정비', () => cb.onOpenHangar?.(), 'ui-btn hub-hangar-open'));
+    return wrap;
+  }
   return b;
 }
 
@@ -454,7 +462,7 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
     const r = cellRect(shown, 0);
     const visibleH = Math.min(HUB_H, r.y + r.h - HUB_TOP + 6 * 3);
     crop.style.aspectRatio = `${CANVAS_W} / ${visibleH}`;
-    crop.append(createHubGrid(vm.base.layout, { onCell: (f, c, st) => cb.onBaseCell?.(f, c, st) }));
+    crop.append(createHubGrid(vm.base.layout, { onCell: (f, c, st) => cb.onBaseCell?.(f, c, st), activity: vm.base.activity }));
     xs.append(crop);
   } else {
     const grid = el('div', 'xs-grid');

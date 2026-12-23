@@ -19,6 +19,7 @@ import {
   campaignActions,
   campaignToBaseVm,
   campaignToDefeatView,
+  baseActivity,
   completionNotices,
   splitCost,
 } from '../src/presentation/base/campaignAdapter';
@@ -120,6 +121,15 @@ describe('화면 행동 → 메타 규칙', () => {
     expect(campaignToBaseVm(r.campaign).crafts.find((x) => x.id === 'nest_key')).toMatchObject({ owned: 1, max: 1 });
     const again = campaignActions.craft(r.campaign, 'nest_key');
     expect(again.ok).toBe(false);
+  });
+
+  it('단면도 연출 입력과 격납고 요약 (결정 57·47)', () => {
+    const c = fresh();
+    const vm = campaignToBaseVm(c);
+    expect(vm.hangar).toEqual({ interceptors: c.interceptors.length, pilots: c.pilots.length });
+    expect(vm.base?.activity).toMatchObject({ research: c.research.active !== null, captives: 0 });
+    const busy = { ...c, inventory: { ...c.inventory, 'captive:sectoid': 2 }, research: { ...c.research, active: 'x' } };
+    expect(baseActivity(busy)).toMatchObject({ research: true, captives: 2 });
   });
 
   it('실패는 한국어 사유', () => {

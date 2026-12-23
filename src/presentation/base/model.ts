@@ -145,6 +145,8 @@ export interface BaseLayoutView {
 }
 
 export interface BaseViewModel {
+  /** 격납고 요약 (요격기·파일럿 수). 목업에는 없을 수 있다 */
+  hangar?: { interceptors: number; pilots: number };
   baseName: string;
   materials: Record<MaterialId, number>;
   threat: number;

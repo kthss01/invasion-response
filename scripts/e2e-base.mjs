@@ -163,6 +163,10 @@ const hubSum = await page.evaluate(() => ({
   risk: document.querySelector('.hub-alerts')?.classList.contains('is-alert'),
 }));
 check('지휘실 요약: 할 일·진행 중(연구 먼저, 최대 5)·위기(빨강 먼저)', !!hubSum.todo && hubSum.progress[0] === 'research' && hubSum.progress.length === 5 && hubSum.alerts[0] === 'panic:eu-west' && hubSum.risk, JSON.stringify(hubSum));
+// 격납고 방 "요격기 정비" (air-combat 격납고 창 진입점) — 요격기·파일럿 수 문구와 버튼
+const hangarText = await page.locator('.xs-ground [data-room="hangar"]').textContent();
+await page.locator('.hub-hangar-open').click();
+check('격납고: 요격기·파일럿 수와 정비 버튼', hangarText.includes('요격기 2기') && hangarText.includes('파일럿 3명') && (await base(() => window.__slBase.hangarOpens)) === 1, hangarText);
 const cropH = () => page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
 const h0 = await cropH();
 if (await page.locator('.hub-floors-toggle').count()) await page.locator('.hub-floors-toggle').click();
