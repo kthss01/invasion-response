@@ -6,6 +6,7 @@ import { findResearch } from '../../content/research';
 import { META_ERROR_TEXT, ENHANCE_CANCEL_REFUND, ENHANCE_FACILITY, enhanceJobOf, geneBlock, type CampaignState } from '../../meta';
 import { hasFacility } from '../../meta/research';
 import type { EnhanceKind, GeneSlot, ResourceBag, SoldierRecord } from '../../squad/contract';
+import { buildPsiLab, psiKnown, type PsiLabView } from '../base/psiLabModel';
 
 /** 전후 비교 한 줄. from 이 없으면 새로 얻는 것이다 */
 export interface EnhanceChange {
@@ -73,6 +74,8 @@ export interface EnhanceView {
   /** 유전자 연구실이 없을 때 할 일. 있으면 빈 배열 */
   geneSteps: EnhanceStepView[];
   soldiers: Record<string, SoldierEnhanceView>;
+  /** 감응 탭 (감응 시험·성장·능력 2택). 감응을 아직 모르면 없다 */
+  psi?: PsiLabView;
 }
 
 export const ENHANCE_TAB_NAMES: Readonly<Record<EnhanceKind, string>> = { gene: '유전자 강화', mech: '기갑 개조', psi: '감응' };
@@ -191,6 +194,8 @@ export function geneKnown(c: CampaignState): boolean {
 export function enhanceView(c: CampaignState, open: { mech?: boolean } = {}): EnhanceView | undefined {
   // 새 탭은 여기와 view.ts 의 PANELS 에 짝으로 더한다. open 은 그 강화의 화면 데이터가 정한 "보일 때가 됐는가"다
   const tabs: EnhanceKind[] = [...(geneKnown(c) ? (['gene'] as const) : []), ...(open.mech ? (['mech'] as const) : [])];
+  const psi = psiKnown(c) ? buildPsiLab(c) : undefined;
+  if (psi) tabs.push('psi');
   if (tabs.length === 0) return undefined;
   const lab = hasFacility(c, 'gene-lab');
   return {
@@ -203,5 +208,6 @@ export function enhanceView(c: CampaignState, open: { mech?: boolean } = {}): En
           { text: '부위에 맞는 외계체 해부', done: c.roster.length > 0 && GENE_SLOTS.some((x) => genesOf(x).some((g) => c.research.done.includes(g.autopsy))) },
         ],
     soldiers: Object.fromEntries(c.roster.map((s) => [s.id, soldierEnhanceView(c, s)])),
+    ...(psi ? { psi } : {}),
   };
 }

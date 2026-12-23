@@ -7,6 +7,7 @@ import type { EnhanceKind, GeneSlot, SoldierRecord } from '../../squad/contract'
 import { itemPicture, researchPicture } from '../art/artView';
 import { mechPanel } from '../base/mechPanel';
 import type { BaseViewModel } from '../base/model';
+import { psiLabPanel, type PsiLabCallbacks } from '../base/psiLabView';
 import { button, classBadge, el, rankBadge, rosterSubject, type BaseCallbacks, type BaseRenderOptions } from '../base/viewParts';
 import { abilityIconCanvas } from '../hud/abilityIcons';
 import { soldierFigure } from '../loadout/figure';
@@ -19,6 +20,8 @@ export interface EnhanceActions {
   cancel(soldierId: string): void;
   /** 기지 화면의 콜백. 기갑처럼 기지 화면용 칸을 탭에 그대로 넣을 때 쓴다 */
   base(): BaseCallbacks;
+  /** 감응 시험 시작과 능력 고르기 (메타 beginPsiTests·choosePsiAbility) */
+  psi?: PsiLabCallbacks;
   moved?(soldierId: string): void;
   closed?(soldierId: string): void;
 }
@@ -44,6 +47,7 @@ export interface EnhanceCallbacks {
   onClose(): void;
   /** 기지 화면의 콜백. 다른 탭으로 옮기면 창을 닫는다 */
   base: BaseCallbacks;
+  psi?: PsiLabCallbacks;
 }
 
 /** 탭 하나가 그리는 데 쓰는 것. 새 탭은 PANELS 에 그리기 함수를 더하고 model.ts 의 tabs 에 종류를 넣는다 */
@@ -165,7 +169,11 @@ function mechTab(x: EnhancePanelContext): HTMLElement[] {
   return [el('p', 'subtitle', x.soldier.classId === 'rookie' ? '신병은 기갑병이 될 수 없다. 병과를 고른 일병부터 개조할 수 있다.' : '다른 강화 작업이 끝난 뒤에 개조할 수 있다.')];
 }
 
-const PANELS: Partial<Record<EnhanceKind, (x: EnhancePanelContext) => HTMLElement[]>> = { gene: genePanel, mech: mechTab };
+const PANELS: Partial<Record<EnhanceKind, (x: EnhancePanelContext) => HTMLElement[]>> = {
+  gene: genePanel,
+  mech: mechTab,
+  psi: (x) => (x.view.psi && x.cb.psi ? [psiLabPanel(x.view.psi, x.cb.psi, x.opts, x.soldier.id)] : []),
+};
 
 function jobBox(state: SoldierEnhanceView, ui: EnhanceUi, cb: EnhanceCallbacks): HTMLElement | null {
   const j = state.job;
@@ -368,6 +376,7 @@ export class EnhanceOverlay {
           onMove: (step) => this.move(step),
           onClose: () => this.close(),
           base: this.baseCallbacks(),
+          psi: this.actions.psi,
         },
         this.options,
       ),

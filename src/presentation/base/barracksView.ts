@@ -22,9 +22,21 @@ function statusTag(vm: BaseViewModel, s: SoldierRecord): HTMLElement {
 /** 선택을 기다리는 대원 띠: 병과 선택 먼저, 그다음 진급 */
 function pendingStrip(vm: BaseViewModel, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement | null {
   const list = vm.roster.filter((s) => needsClass(vm, s) || promotionOf(vm, s)).sort((a, b) => Number(needsClass(vm, b)) - Number(needsClass(vm, a)));
-  if (list.length === 0) return null;
+  // 감응 단계가 올라 능력을 고를 대원 (강화 병사 09 6절): 강화 창의 감응 탭으로 바로 간다
+  const psi = cb.onOpenEnhance ? (vm.enhance?.psi?.gifted.filter((g) => g.choices.length > 0) ?? []) : [];
+  if (list.length + psi.length === 0) return null;
   const box = el('div', 'pending-strip');
-  box.append(el('strong', 'pending-title', `선택을 기다리는 대원 ${list.length}명`));
+  box.append(el('strong', 'pending-title', `선택을 기다리는 대원 ${new Set([...list, ...psi.map((g) => g.soldier)].map((s) => s.id)).size}명`));
+  for (const g of psi) {
+    const go = button('', () => cb.onOpenEnhance?.(g.soldier.id, 'psi'), 'pending-go');
+    go.dataset.pendingPsi = g.soldier.id;
+    const face = opts.portrait?.(g.soldier.classId, g.soldier.loadout.weaponTier, rosterSubject(g.soldier));
+    if (face) go.append(face);
+    const t = el('span', 'pending-text');
+    t.append(el('b', undefined, g.soldier.name), el('span', undefined, `감응 ${g.choices[0].level}단계 — 능력을 고른다`));
+    go.append(t);
+    box.append(go);
+  }
   for (const s of list) {
     const promo = promotionOf(vm, s);
     const cls = needsClass(vm, s);

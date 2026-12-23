@@ -92,7 +92,8 @@ function renderTopBar(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
 }
 
 function navBadge(vm: BaseViewModel, tab: BaseTab): string | null {
-  const waiting = vm.promotions.length + (vm.classChoice?.pending.length ?? 0);
+  const psi = vm.enhance?.psi?.gifted.filter((g) => g.choices.length > 0).length ?? 0;
+  const waiting = vm.promotions.length + (vm.classChoice?.pending.length ?? 0) + psi;
   if (tab === 'barracks' && waiting > 0) return String(waiting);
   if (tab === 'ops' && vm.missions.length > 0) return String(vm.missions.length);
   return null;

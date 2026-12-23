@@ -11,15 +11,18 @@ export interface PsiLabCallbacks {
   onChoose(soldierId: string, abilityId: string): void;
 }
 
-export function psiLabPanel(v: PsiLabView, cb: PsiLabCallbacks, opts: BaseRenderOptions): HTMLElement {
+/** focusId: 강화 창에서 보고 있는 대원. 시험할 수 있으면 미리 골라 두고, 감응병이면 먼저 보여 준다 */
+export function psiLabPanel(v: PsiLabView, cb: PsiLabCallbacks, opts: BaseRenderOptions, focusId?: string): HTMLElement {
   const box = el('div', 'psi-lab');
   if (!v.built) box.append(el('p', 'subtitle', '감응 시험실이 없다. 연구 "감응 신호 분석"을 마치면 지을 수 있다.'));
-  const waiting = v.gifted.filter((g) => g.choices.length > 0);
+  const first = (a: { soldier: SoldierRecord }, b: { soldier: SoldierRecord }): number => Number(b.soldier.id === focusId) - Number(a.soldier.id === focusId);
+  const gifted = [...v.gifted].sort(first);
+  const waiting = gifted.filter((g) => g.choices.length > 0);
   for (const g of waiting) box.append(choicePanel(g, cb, opts));
   if (v.gifted.length > 0) {
     box.append(groupHead('감응병', `${v.gifted.length}명`));
     const list = el('div', 'psi-cards');
-    for (const g of v.gifted) list.append(giftedCard(g, opts));
+    for (const g of gifted) list.append(giftedCard(g, opts));
     box.append(list);
   }
   if (v.running.length > 0) {
@@ -32,7 +35,7 @@ export function psiLabPanel(v: PsiLabView, cb: PsiLabCallbacks, opts: BaseRender
     }
     box.append(list);
   }
-  if (v.built) box.append(...testPanel(v, cb, opts));
+  if (v.built) box.append(...testPanel(v, cb, opts, focusId));
   return box;
 }
 
@@ -46,8 +49,10 @@ function face(s: SoldierRecord, opts: BaseRenderOptions, cls: string, tag: 'div'
 }
 
 /** 시험할 대원 고르기: 카드를 누르면 고르고, 한 번 더 누르면 뺀다 */
-function testPanel(v: PsiLabView, cb: PsiLabCallbacks, opts: BaseRenderOptions): HTMLElement[] {
+function testPanel(v: PsiLabView, cb: PsiLabCallbacks, opts: BaseRenderOptions, focusId?: string): HTMLElement[] {
   const picked = new Map<string, number>();
+  const now = v.candidates.find((c) => c.soldier.id === focusId && c.block === null);
+  if (now && v.slotsLeft > 0) picked.set(now.soldier.id, now.chance);
   const list = el('div', 'psi-cards');
   const start = button('', () => cb.onTest([...picked.keys()]), 'primary psi-start');
   const sum = el('p', 'subtitle psi-sum');

@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { PSI_LEVEL_XP, PSI_TEST } from '../src/content/psi';
 import { beginPsiTests, newCampaign, psiChance } from '../src/meta';
+import { campaignActions } from '../src/presentation/base/campaignAdapter';
 import { anyChance, buildPsiLab } from '../src/presentation/base/psiLabModel';
+import { enhanceView } from '../src/presentation/enhance/model';
 import { ok, withFacilities } from './meta-helpers';
 
 describe('감응 시험 화면', () => {
@@ -36,5 +38,27 @@ describe('감응 시험 화면', () => {
     expect(v.running.map((r) => [r.soldier.id, r.daysLeft])).toEqual([[c.roster[0].id, PSI_TEST.days], [c.roster[1].id, PSI_TEST.days]]);
     expect(v.slotsLeft).toBe(1);
     expect(v.candidates.some((x) => x.soldier.id === c.roster[0].id)).toBe(false);
+  });
+
+  it('강화 창: 감응을 알기 전에는 탭이 없고, 감응 신호 분석을 시작하면 생긴다', () => {
+    const c = newCampaign(11);
+    expect(enhanceView(c)).toBeUndefined();
+    c.research.started['analysis:psi'] = 1;
+    expect(enhanceView(c)?.tabs).toEqual(['psi']);
+    c.stores.gel = 3;
+    expect(enhanceView(c)?.tabs).toEqual(['gene', 'psi']);
+  });
+
+  it('화면 행동이 기지 규칙으로 이어진다: 시험 시작, 능력 고르기', () => {
+    const c = withFacilities(newCampaign(11), 'psi-lab');
+    const [a, b] = c.roster;
+    const tested = campaignActions.psiTest(c, [a.id, b.id]);
+    if (!tested.ok) return expect.fail(tested.message);
+    expect(tested.campaign.enhanceJobs.map((j) => j.soldierId)).toEqual([a.id, b.id]);
+    a.enhance = { psi: { gifted: true, tests: 1, level: 2, xp: PSI_LEVEL_XP[2], picks: [] } };
+    expect(enhanceView(c)?.psi?.gifted[0].choices).toHaveLength(1);
+    const chosen = campaignActions.psiChoose(c, a.id, 'psi_courage');
+    if (!chosen.ok) return expect.fail(chosen.message);
+    expect(enhanceView(chosen.campaign)?.psi?.gifted[0].choices).toHaveLength(0);
   });
 });

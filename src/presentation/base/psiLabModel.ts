@@ -61,6 +61,11 @@ export function buildPsiLab(c: CampaignState): PsiLabView {
   };
 }
 
+/** 감응을 알고 있는가: 감응 신호 분석을 시작했거나, 시험실이 있거나, 시험을 받아 본 대원이 있다 */
+export function psiKnown(c: CampaignState): boolean {
+  return c.research.done.includes('analysis:psi') || c.research.started['analysis:psi'] !== undefined || hasFacility(c, 'psi-lab') || c.roster.some((s) => s.enhance?.psi !== undefined);
+}
+
 /** 고른 대원 가운데 한 명이라도 재능이 나올 확률(%) */
 export function anyChance(chances: readonly number[]): number {
   return Math.round((1 - chances.reduce((a, p) => a * (1 - p / 100), 1)) * 100);

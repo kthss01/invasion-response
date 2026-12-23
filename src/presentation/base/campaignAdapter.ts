@@ -36,6 +36,8 @@ import {
   onMission,
   unequipAll,
   beginGene,
+  beginPsiTests,
+  choosePsiAbility,
   countedLoadoutItems,
   researchVisible,
   isUnlocked,
@@ -636,6 +638,14 @@ export const campaignActions = {
   cancelEnhance(c: CampaignState, soldierId: string): AdapterResult {
     return fromMeta(cancelEnhance(c, soldierId));
   },
+  /** 감응 시험: 고른 대원을 함께 시작한다 */
+  psiTest(c: CampaignState, soldierIds: string[]): AdapterResult {
+    return fromMeta(beginPsiTests(c, soldierIds));
+  },
+  /** 감응병의 단계 상승 능력 2택 */
+  psiChoose(c: CampaignState, soldierId: string, abilityId: string): AdapterResult {
+    return fromMeta(choosePsiAbility(c, soldierId, abilityId));
+  },
   /** 협약 요청 납품 (04 3.6): 보상 자금·인력·공포 −1 */
   fulfillRequest(c: CampaignState, requestId: string): AdapterResult {
     const r = fulfillCouncilRequest(c, requestId);
@@ -811,7 +821,11 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
   return {
     equip: (id, change) => run(campaignActions.equip(c(), id, change)),
     unequipAll: (id) => run(campaignActions.unequipAll(c(), id)),
-    enhance: { gene: (id, gene) => run(campaignActions.gene(c(), id, gene)), cancel: (id) => run(campaignActions.cancelEnhance(c(), id)) },
+    enhance: {
+      gene: (id, gene) => run(campaignActions.gene(c(), id, gene)),
+      cancel: (id) => run(campaignActions.cancelEnhance(c(), id)),
+      psi: { onTest: (ids) => run(campaignActions.psiTest(c(), ids)), onChoose: (id, ability) => run(campaignActions.psiChoose(c(), id, ability)) },
+    },
     promote: (id, ability) => run(campaignActions.promote(c(), id, ability)),
     chooseClass: (id, cls) => run(campaignActions.chooseClass(c(), id, cls)),
     fulfillRequest: (id) => run(campaignActions.fulfillRequest(c(), id)),

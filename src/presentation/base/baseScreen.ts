@@ -3,7 +3,7 @@
 // 소유자(app.ts, 작업 A)가 메타 규칙(작업 B)을 적용한 뒤 update(vm) 으로 새 뷰 모델을 넣어 준다.
 import './base.css';
 import './facilities.css';
-import type { RunLaunch, TargetPriority } from '../../squad/contract';
+import type { EnhanceKind, RunLaunch, TargetPriority } from '../../squad/contract';
 import type { FacilityId } from '../../content/facilities';
 import type { CombatClassId } from '../../content/classes';
 import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
@@ -26,7 +26,7 @@ export interface BaseActions {
   unequipAll?(soldierId: string): void;
   promote(soldierId: string, abilityId: string): void;
   /** 유전자 시술과 강화 취소 (강화 병사 09, 메타 beginGene·cancelEnhance). 없으면 강화 버튼을 그리지 않는다 */
-  enhance?: Pick<EnhanceActions, 'gene' | 'cancel'>;
+  enhance?: Pick<EnhanceActions, 'gene' | 'cancel' | 'psi'>;
   /** 일병 진급 병과 선택 (결정 37, 메타 chooseClass). 없으면 병과 선택 칸을 그리지 않는다 */
   chooseClass?(soldierId: string, classId: CombatClassId): void;
   /** 구조한 사람 영입·귀향 (결정 50, 메타 enlistCandidate·returnCandidate) */
@@ -195,7 +195,7 @@ export class BaseScreen {
   }
 
   /** 대원 강화 창을 병영 위에 연다 (강화 병사 09) */
-  openEnhance(soldierId: string): void {
+  openEnhance(soldierId: string, tab?: EnhanceKind): void {
     const a = this.actions.enhance;
     if (!this.vm?.enhance || !a) return;
     this.enhance ??= new EnhanceOverlay(
@@ -204,12 +204,13 @@ export class BaseScreen {
         gene: (id, gene) => a.gene(id, gene),
         cancel: (id) => a.cancel(id),
         base: () => this.callbacks(),
+        psi: a.psi,
         moved: (id) => this.setUi({ soldierId: id, classPick: null }),
         closed: () => (this.root.querySelector('.open-enhance') as HTMLElement | null)?.focus({ preventScroll: true }),
       },
       this.options,
     );
-    this.enhance.open(this.vm, soldierId);
+    this.enhance.open(this.vm, soldierId, tab);
   }
 
   /** 출격 칸 대원 고르기 창 (초상 명단). 고르면 그 칸에 놓고(다른 칸에 있던 대원이면 자리를 바꾼다), 닫으면 그 칸의 초상에 초점 */
@@ -311,7 +312,7 @@ export class BaseScreen {
       onSlot: (index, soldierId) => this.ui && this.setUi({ slots: setSlot(this.ui.slots, index, soldierId) }),
       onEquip: (id, change) => a.equip(id, change),
       onOpenLoadout: (id, slot) => this.openLoadout(id, slot),
-      onOpenEnhance: a.enhance ? (id) => this.openEnhance(id) : undefined,
+      onOpenEnhance: a.enhance ? (id, tab) => this.openEnhance(id, tab) : undefined,
       onPickSoldier: (slot) => this.openSquadPicker(slot),
       onPromote: (id, ability) => a.promote(id, ability),
       onOpenSkillTree: (id, preview) => this.openSkillTree(id, preview),

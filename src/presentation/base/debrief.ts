@@ -61,6 +61,8 @@ export interface DebriefSoldierView {
   classChoiceReady?: boolean;
   /** 작전 뒤 고를 능력이 남았다 (결정 54: 귀환 결과에서 바로 스킬 트리로) */
   abilityChoiceReady?: boolean;
+  /** 이번 작전으로 오른 감응 단계 (강화 병사 09 6절, 능력은 병영의 강화 창에서 고른다) */
+  psiLevelUp?: number;
 }
 
 export interface DebriefView {
@@ -132,6 +134,7 @@ export function buildDebrief(
       grantedAbilities: a ? a.abilities.filter((id) => !b.abilities.includes(id)).map((id) => findAbility(id)?.name ?? id) : [],
       classChoiceReady: !!a && classChoiceWaiting(a) && !classChoiceWaiting(b),
       abilityChoiceReady: !!a && pendingAbilityRanks(a).length > 0,
+      ...((a?.enhance?.psi?.level ?? 0) > (b.enhance?.psi?.level ?? 0) ? { psiLevelUp: a!.enhance!.psi!.level } : {}),
     });
   }
   const fired = soldiers.reduce((n, s) => n + s.shotsFired, 0);
@@ -232,6 +235,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
     promo.append(el('span', 'term-label', '추모 명단에 기록됨'));
   }
   if (s.suitKept === false && s.outcome !== 'kia') promo.append(el('span', 'chip debrief-wounded', '슈트를 잃었다 — 정비소에서 다시 만든다'));
+  if (s.psiLevelUp) promo.append(el('span', 'chip goal psi-level-up', `감응 ${s.psiLevelUp}단계 — 능력 선택은 병영에서`));
   // 고를 능력이 남은 대원은 귀환 결과에서 바로 스킬 트리로 간다 (결정 54)
   if (s.abilityChoiceReady && onSkillTree) promo.append(button('능력 고르기 — 스킬 트리', () => onSkillTree(s.id), 'ui-btn debrief-skilltree'));
   row.append(promo);
