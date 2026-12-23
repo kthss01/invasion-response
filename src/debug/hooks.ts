@@ -27,6 +27,7 @@ function objectiveSummary(s: RunState) {
         kind: o.kind,
         required: o.def.required,
         following: o.following,
+        alive: o.civilians.filter((c) => c.state !== 'dead').length,
         achieved: o.achieved,
         failed: o.failed,
         civilians: o.civilians.map((c) => ({ x: c.x, y: c.y, state: c.state, hp: c.hp })),
