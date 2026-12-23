@@ -423,9 +423,11 @@ function hubStatus(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
     alerts.append(el('p', 'ui-text hub-empty', '보고된 위기 없음'));
   } else {
     const list = el('ul', 'hub-alert-list');
-    for (const a of sum.alerts.slice(0, 4)) {
-      const li = el('li', `tone-${a.tone === 'risk' ? 'risk' : 'caution'}`, undefined, { 'data-alert': a.id });
-      li.append(el('span', 'hub-alert-mark', a.tone === 'risk' ? '▲ 위기' : '● 주의'), el('span', 'hub-alert-text', a.text));
+    for (const a of sum.alerts.slice(0, 5)) {
+      const li = el('li', `tone-${a.tone === 'risk' ? 'risk' : 'caution'}${a.kind ? ` is-${a.kind}` : ''}`, undefined, { 'data-alert': a.id });
+      const text = el('span', 'hub-alert-text', a.text);
+      if (a.sub) text.append(el('span', 'hub-alert-sub', a.sub));
+      li.append(el('span', 'hub-alert-mark', a.kind === 'shortage' ? '■ 부족' : a.tone === 'risk' ? '▲ 위기' : '● 주의'), text);
       if (a.go) {
         const go = a.go;
         li.append(button('보기', () => hubGo(go, cb), 'ui-btn ghost hub-alert-go'));
@@ -909,7 +911,8 @@ function renderLab(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
       const canQueue = vm.researchQueueMax !== undefined;
       const label = !busy || isQueued ? '연구 시작' : canQueue ? '대기열에 추가' : '연구 시작';
       const disabled = (busy && !canQueue && !isQueued) || (busy && canQueue && !isQueued && queueFull) || r.blocked === true || !canAfford(vm.materials, r.cost);
-      go.append(button(label, () => cb.onResearch(r.id), '', disabled));
+      // 연구가 비어 있을 때 시작할 수 있는 연구는 지금 할 일 (주 버튼)
+      go.append(button(label, () => cb.onResearch(r.id), !busy && !disabled ? 'primary' : '', disabled));
       row.append(go);
     }
     list.append(row);

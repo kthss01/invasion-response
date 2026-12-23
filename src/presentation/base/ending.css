@@ -1,10 +1,11 @@
 /* ---------- 캠페인 엔딩 (작업 04, 챕터 7 승리) ----------
-   패배 화면(.defeat-*)의 배치를 그대로 쓰고 색만 승리 쪽으로 덮는다. */
+   패배 화면(.defeat-*)의 배치를 그대로 쓰고 색만 승리 쪽으로 덮는다.
+   결정 52·57 정리: 공용 토큰(초록 = 귀환·안전, 노랑 = 목표·주의), 살아남은 대원은 초상 카드 */
 .ending-screen {
   background:
     repeating-linear-gradient(0deg, rgba(108, 240, 138, 0.03) 0 1px, transparent 1px 3px),
     radial-gradient(ellipse at 50% 0%, rgba(255, 209, 102, 0.16), transparent 60%),
-    var(--bg);
+    var(--surface-0);
 }
 
 .ending .defeat-head {
@@ -13,32 +14,96 @@
 
 .ending .defeat-kicker,
 .ending .defeat-cursor {
-  color: var(--good);
+  color: var(--c-safe);
 }
 
 .ending .defeat-head h2 {
-  color: var(--goal);
+  color: var(--c-caution);
   text-shadow: 0 0 14px rgba(255, 209, 102, 0.45);
 }
 
 .ending .defeat-stamp {
-  border-color: var(--good);
-  color: var(--good);
+  border-color: var(--c-safe);
+  color: var(--c-safe);
 }
 
 .ending .defeat-brief {
-  border-left-color: var(--good);
+  border-left-color: var(--c-safe);
 }
-
-.ending-status {
-  font-size: 12px;
-  color: var(--good);
-  text-align: right;
-}
-
 
 .ending-ace {
   margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--goal);
+  font-size: var(--fs-small);
+  color: var(--c-caution);
+}
+
+/* 살아남은 대원 초상 카드 */
+.ending-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--sp-2);
+}
+
+.ending-soldier {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  column-gap: var(--sp-3);
+  padding: var(--sp-2);
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-left: 3px solid var(--c-safe);
+}
+
+.ending-soldier.wounded {
+  border-left-color: var(--c-caution);
+}
+
+.ending-soldier.officer {
+  box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.25);
+}
+
+.ending-soldier > .portrait {
+  grid-row: 1 / span 2;
+}
+
+.ending-soldier-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ending-soldier-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ending-soldier-name strong {
+  overflow: hidden;
+  font-size: var(--fs-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ending-soldier.officer strong {
+  color: var(--c-caution);
+}
+
+.ending-soldier .defeat-fallen-stat {
+  font-size: var(--fs-label);
+}
+
+.ending-status {
+  justify-self: start;
+  align-self: end;
+  font-size: var(--fs-label);
+}
+
+.ending-noface {
+  display: block;
+  width: 64px;
+  height: 64px;
 }

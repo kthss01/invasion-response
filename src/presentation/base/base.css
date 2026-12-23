@@ -2537,3 +2537,45 @@
 .hub-prog .ui-tag {
   padding: 0 5px;
 }
+
+/* ---------- 결정 57 검토 정리 ---------- */
+/* 지휘실 위기 칸: 부족 자원 (무엇이 / 얼마나 / 어디서) */
+.hub-alert-list li.is-shortage .hub-alert-mark {
+  color: var(--c-caution);
+}
+
+.hub-alert-list li.is-shortage.tone-risk .hub-alert-mark {
+  color: var(--c-risk);
+}
+
+.hub-alert-sub {
+  display: block;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+/* 연구실: 연구는 외계 기술(보라) — 진행 막대·진행 중 표식·왼쪽 띠 */
+.research-row.state-active {
+  border-left-color: var(--c-tech);
+  background: linear-gradient(90deg, var(--c-tech-bg), transparent 60%), var(--surface-2);
+}
+
+.research-row.state-active > .chip {
+  border-color: var(--c-tech);
+  color: var(--c-tech);
+}
+
+.research-row.state-active .mini-fill {
+  background: var(--c-tech);
+}
+
+.research-note {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+
+/* 장교 훈련소: 할인 전 비용은 "협정 할인" 표식으로 대신하고 숨긴다 (비용 줄이 세 겹이던 것) */
+.training-row .cost.was {
+  display: none;
+}

@@ -7,11 +7,17 @@ import { RANK_NAMES } from '../../content/content';
 import { STORY_CHAPTER_COUNT } from '../../content/missions';
 import type { CampaignState } from '../../meta/types';
 import { currentMonth } from '../../meta/strategy/state';
-import type { ClassId, RankIndex } from '../../squad/contract';
+import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
+import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
+import { soldierPortrait } from '../sprites';
 import './ending.css';
-import { button, classBadge, el } from './view';
+import { button, classBadge, el, type BaseRenderOptions } from './view';
 
 export interface EndingSoldierView {
+  /** 초상 고정용 (결정 52: 살아남은 대원은 초상과 함께) */
+  id?: string;
+  tier?: WeaponTier;
+  armor?: ArmorTier;
   name: string;
   nickname?: string;
   classId: ClassId;
@@ -62,6 +68,9 @@ const displayName = (s: { name: string; nickname?: string }): string => (s.nickn
 export function campaignToEndingView(c: CampaignState): EndingView {
   const survivors: EndingSoldierView[] = c.roster
     .map((s) => ({
+      id: s.id,
+      tier: s.loadout.weaponTier,
+      armor: armorTierOf(s.loadout.armor),
       name: s.name,
       ...(s.nickname ? { nickname: s.nickname } : {}),
       classId: s.classId,
@@ -113,7 +122,7 @@ export function endingBriefing(v: Pick<EndingView, 'day' | 'fallen'>): string[] 
   ];
 }
 
-export function renderEnding(v: EndingView, cb: EndingCallbacks): HTMLElement {
+export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
   const root = el('div', 'defeat ending');
 
   const head = el('header', 'defeat-head');
@@ -139,17 +148,19 @@ export function renderEnding(v: EndingView, cb: EndingCallbacks): HTMLElement {
   const alive = el('section', 'defeat-board ending-survivors');
   alive.append(el('span', 'term-label', `■ 살아남은 대원 ${v.survivors.length}명`));
   if (v.survivors.length === 0) alive.append(el('p', 'subtitle', '기지에 남은 대원이 없다.'));
+  // 살아남은 대원 = 초상 카드 (사람 먼저, 결정 52·57). 초상 함수가 없으면 병과 표식만
+  const cards = el('div', 'ending-cards');
   for (const s of v.survivors) {
-    const r = el('div', `defeat-fallen ending-soldier${s.officer ? ' officer' : ''}`);
-    r.append(
-      classBadge(s.classId),
-      el('span', 'defeat-fallen-rank', RANK_NAMES[s.rank]),
-      el('strong', undefined, displayName(s)),
-      el('span', 'defeat-fallen-stat', `작전 ${s.missions} · 처치 ${s.kills}`),
-      el('span', 'ending-status', s.wounded ? '부상 회복 중' : '귀환'),
-    );
-    alive.append(r);
+    const r = el('div', `ending-soldier${s.officer ? ' officer' : ''}${s.wounded ? ' wounded' : ''}`);
+    const face = s.id && s.tier ? opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, condition: s.wounded ? 'wounded' : 'fit' }) : undefined;
+    const who = el('div', 'ending-soldier-id');
+    const line = el('div', 'ending-soldier-name');
+    line.append(classBadge(s.classId), el('strong', undefined, displayName(s)));
+    who.append(line, el('span', 'defeat-fallen-rank', RANK_NAMES[s.rank]), el('span', 'defeat-fallen-stat', `작전 ${s.missions} · 처치 ${s.kills}`));
+    r.append(face ?? el('span', 'portrait ending-noface'), who, el('span', `ending-status ui-tag ${s.wounded ? 'tone-caution' : 'tone-safe'}`, s.wounded ? '부상 회복 중' : '귀환'));
+    cards.append(r);
   }
+  alive.append(cards);
   grid.append(alive);
 
   // 작전 기록
@@ -215,7 +226,10 @@ export class EndingScreen {
     }
   };
 
-  constructor(host: HTMLElement) {
+  constructor(
+    host: HTMLElement,
+    private readonly options: BaseRenderOptions = { portrait: soldierPortrait },
+  ) {
     this.root = document.createElement('div');
     this.root.className = 'screen base-screen defeat-screen ending-screen hidden';
     host.append(this.root);
@@ -227,7 +241,7 @@ export class EndingScreen {
 
   show(view: EndingView, cb: EndingCallbacks): void {
     this.cb = cb;
-    this.root.replaceChildren(renderEnding(view, { toBase: () => this.finish('toBase'), toTitle: () => this.finish('toTitle') }));
+    this.root.replaceChildren(renderEnding(view, { toBase: () => this.finish('toBase'), toTitle: () => this.finish('toTitle') }, this.options));
     this.root.classList.remove('hidden');
     audio.debrief({ kia: 0 }); // 승리 음 (전용 엔딩 곡이 생기기 전 과도기 — sound 세션 몫)
     document.addEventListener('keydown', this.onKey);

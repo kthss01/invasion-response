@@ -1,5 +1,6 @@
 // 개발·E2E 전용: 목업 캠페인으로 기지 화면을 띄운다 (검증 훅 __sl.baseMock 에서만 불러온다).
 // 출격하면 RunLaunch 를 기록만 하고 런은 시작하지 않는다(런 연결은 작업 A가 app.ts 에서 한다).
+import { campaignToEndingView, EndingScreen } from './ending';
 import type { ResourceBag, RunLaunch } from '../../squad/contract';
 import { advanceDays, build, cancelJob, dismantle, excavate, type BaseResult } from '../../meta/facilities';
 import { createMockBaseBuild } from '../basebuild/preview';
@@ -208,5 +209,36 @@ export function openDefeatPreview(host: HTMLElement, seed = 2026): DefeatPreview
   const vm = campaignToDefeatView(c);
   vm.interceptorsLost = [{ name: '매-02', kills: 2 }];
   handle.screen.show(vm, { restart: () => handle.picks.push('restart'), toTitle: () => handle.picks.push('toTitle') });
+  return handle;
+}
+
+/** 캠페인 엔딩 미리보기 (작업 C 검증용, __sl.endingPreview → window.__slEnding) */
+export function openEndingPreview(host: HTMLElement, seed = 2026): { screen: EndingScreen; picks: string[] } {
+  const c = newCampaign(seed);
+  c.day = 164;
+  c.missionsFlown = 31;
+  c.storyProgress = 7;
+  c.ufosShotDown = 9;
+  c.roster.forEach((s, i) => {
+    s.kills = 12 + ((i * 11) % 37);
+    s.missions = 6 + (i % 9);
+    s.rank = Math.min(6, 2 + (i % 5)) as typeof s.rank;
+    if (i === 2) s.status = 'wounded';
+  });
+  c.memorial = c.roster.splice(0, 2).map((s, i) => ({
+    id: s.id,
+    name: s.name,
+    ...(s.nickname ? { nickname: s.nickname } : {}),
+    classId: s.classId,
+    rank: s.rank,
+    officer: s.rank >= 4,
+    kills: s.kills,
+    missions: s.missions,
+    missionId: `m${i}`,
+    missionTitle: ['작전 「검은 비늘」', '둥지 돌입 「마지막 불」'][i],
+    missionNumber: 12 + i * 15,
+  }));
+  const handle = { screen: new EndingScreen(host), picks: [] as string[] };
+  handle.screen.show(campaignToEndingView(c), { toBase: () => handle.picks.push('toBase'), toTitle: () => handle.picks.push('toTitle') });
   return handle;
 }

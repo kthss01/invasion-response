@@ -13,6 +13,7 @@ import { findFoundryProject } from '../../content/foundry';
 import { facilityDef } from '../../content/facilities';
 import type { BaseEvent } from '../../meta/facilities';
 import {
+  resourceShortages,
   META_ERROR_TEXT,
   buildContext,
   buildFacility,
@@ -219,6 +220,30 @@ export function strategyAlerts(c: CampaignState): HubAlert[] {
   return out;
 }
 
+/**
+ * 부족 자원 (결정 51, strategy-layer resourceShortages): 무엇이 얼마나 모자라고 어디서 얻는지.
+ * 지휘실 위기 칸에 최대 3개. 스토리 관문이 걸린 것은 빨강, 나머지 노랑. 지도에 얻을 작전이 있으면 작전실로
+ */
+export function shortageAlerts(c: CampaignState, max = 3): HubAlert[] {
+  return resourceShortages(c)
+    .slice(0, max)
+    .map((s) => {
+      const what = s.blocking[0];
+      const src = s.sources
+        .slice(0, 2)
+        .map((x) => `${x.label}${x.amount ? ` +${x.amount}` : ''}`)
+        .join(' · ');
+      return {
+        id: `short:${s.key}`,
+        kind: 'shortage' as const,
+        tone: s.story ? ('risk' as const) : ('caution' as const),
+        text: `${s.name} ${s.shortBy} 부족 (보유 ${s.have})${what ? ` — ${s.story ? '스토리: ' : ''}${what.name}` : ''}`,
+        ...(src ? { sub: `얻는 곳: ${src}` } : {}),
+        ...(s.sources[0]?.kind === 'mission' ? { go: 'ops' as const } : {}),
+      };
+    });
+}
+
 /** 능력 ID 목록 → "의무 장비, 야전 지휘" (모르는 ID 는 그대로) */
 function abilityNames(ids: readonly string[]): string {
   return ids.map((id) => findAbility(id)?.name ?? id).join(', ');
@@ -364,7 +389,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     councilRequests: councilRequestRows(c),
     trainings: trainingRows(c),
     retrain: retrainViews(c),
-    alerts: strategyAlerts(c),
+    alerts: [...strategyAlerts(c), ...shortageAlerts(c)],
     satellites: {
       stock: c.strategy.satelliteStock,
       inUse: satellitesInUse(c.strategy),

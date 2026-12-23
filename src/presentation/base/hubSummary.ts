@@ -32,6 +32,10 @@ export interface HubAlert {
   tone: 'risk' | 'caution';
   text: string;
   go?: HubGo;
+  /** shortage: 부족 자원 (결정 51 — 무엇이 / 얼마나 / 어디서). 없으면 위기·주의 */
+  kind?: 'shortage';
+  /** 둘째 줄 (부족 자원의 "얻는 곳") */
+  sub?: string;
 }
 
 export interface HubSummary {
