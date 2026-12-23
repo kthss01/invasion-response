@@ -17,6 +17,7 @@
 //   --pick assault2=0,heavy3=1      병과·계급 하나의 갈래만 고정하고 나머지는 그대로 (--mix-abilities 와 같이 쓴다)
 //   --drop sniper_chain_shot,heavy_firestorm   분대 전원에서 이 능력을 뺀다 (7계급 고정 능력 비교 등)
 //   --psi 1 [--psi-level 3] [--psi-picks psi_dread,psi_dominate]   뒤쪽 대원 n 명을 감응병으로 (09 6절)
+//   --genes 2 [--gene-ids second_heart,marrow_legs]   앞쪽 대원 n 명에게 유전자 강화를 준다 (09 5절). 기본은 부위마다 하나씩 다섯
 //   --mechs assault,heavy   이 병과 대원을 하나씩 기갑병으로 바꾼다 (슈트 단계는 무기 단계를 따른다). --mech-picks mech_flamer,mech_mines 로 능력 고정
 //   --bystanders   전장의 일반인을 켠다 (결정 85). --region "구시가지 시장" 처럼 현장을 고정하면 장소가 같은 판끼리 비교된다
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
@@ -65,6 +66,7 @@ const extra = {
   ...(args.rank ? { rank: Number(args.rank) } : {}),
   ...(args['mix-abilities'] ? { mixAbilities: true } : {}),
   ...(args.psi ? { psi: { count: Number(args.psi), level: Number(args['psi-level'] ?? 3), picks: (args['psi-picks'] ?? 'psi_dread,psi_dominate').split(',') } } : {}),
+  ...(args.genes ? { genes: { count: Number(args.genes), ids: (args['gene-ids'] ?? 'mind_wall,far_eye,second_heart,sensing_skin,marrow_legs').split(',') } } : {}),
   ...(args.mechs ? { mechs: args.mechs.split(',') } : {}),
   ...(args['mech-picks'] ? { mechPicks: args['mech-picks'].split(',') } : {}),
   ...(args.bystanders ? { bystanders: true } : {}),

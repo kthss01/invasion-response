@@ -5,6 +5,7 @@ import { CHAPTERS } from '../../src/content/chapters';
 import { grantFinalPsi } from '../../src/content/psi';
 import { ABILITIES, CLASS_RULES, FIXED_ABILITY_RANKS } from '../../src/content/classes';
 import { findItem } from '../../src/content/items';
+import { findGene } from '../../src/content/genes';
 import { mechOptions } from '../../src/content/mech';
 import { FOUNDRY_PROJECTS } from '../../src/content/foundry';
 import { GENERAL_OPERATIONS } from '../../src/content/operations';
@@ -117,6 +118,8 @@ export interface LaunchOptions {
   mixAbilities?: boolean;
   /** 감응병 (09 6절): 뒤쪽 대원부터 n 명에게 이 단계와 능력을 준다 */
   psi?: { count: number; level: PsiLevel; picks: string[] };
+  /** 유전자 강화 (09 5절): 앞쪽 대원부터 n 명에게 이 유전자들을 준다 (부위마다 하나) */
+  genes?: { count: number; ids: string[] };
   /** 기갑병으로 바꿀 대원 (병과 순서대로 앞에서부터 하나씩). 슈트 단계는 무기 단계를 따른다 (재래식 1·레이저 2·펄스 3) */
   mechs?: ClassId[];
   /** 슈트 능력 고정. 없으면 시드마다 섞는다 */
@@ -139,6 +142,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
   if (opt.drop) for (const m of squad) m.abilities = m.abilities.filter((a) => !opt.drop!.includes(a));
   if (opt.psi) for (const m of squad.slice(-opt.psi.count)) m.psi = { level: opt.psi.level, picks: opt.psi.picks.slice() };
+  if (opt.genes) for (const m of squad.slice(0, opt.genes.count)) m.genes = Object.fromEntries(opt.genes.ids.map((id) => [findGene(id)!.slot, id]));
   for (const c of opt.mechs ?? []) {
     const m = squad.find((d) => d.classId === c && !d.mech);
     if (!m) throw new Error(`기갑병으로 바꿀 ${c} 대원이 없다`);
