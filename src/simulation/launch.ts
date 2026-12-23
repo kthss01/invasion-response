@@ -6,6 +6,7 @@ import { BASE_DEFENSE } from '../content/baseDefense';
 import { GENERAL_OPERATIONS } from '../content/operations';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
 import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
+import { resolveHorde } from './horde';
 
 /** 작전 목표 종류 → 미션 종류 */
 export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
@@ -119,12 +120,14 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   const flatRate = m.flatRatePerThreat * threat;
   // 기본 군중 HP 는 위협도 그대로에 건다 (같은 단계 무기로 쓰러뜨리는 발 수를 일정하게)
   const crowdHpMul = (hpMul / (1 + m.hpPerThreat * threat)) * (1 + m.crowdHpPerThreat * raw);
+  const horde = resolveHorde(balance, launch, missionChapter(launch.mission)); // 많은 적 (결정 82)
   const cap = Math.min(m.capMax, balance.spawn.maxActive + m.capPerThreat * raw);
   const heavyMul = 1 + m.heavyWeightPerThreat * threat;
   const forward = Math.min(m.forwardMax, m.forwardPerThreat * threat);
-  if (rateMul === 1 && flatRate === 0 && hpMul === 1 && crowdHpMul === 1 && dmgMul === 1 && eliteChance === balance.spawn.eliteChance && commanders.length === 0 && cap === balance.spawn.maxActive) return balance;
+  if (rateMul === 1 && flatRate === 0 && hpMul === 1 && crowdHpMul === 1 && dmgMul === 1 && eliteChance === balance.spawn.eliteChance && commanders.length === 0 && cap === balance.spawn.maxActive && !horde) return balance;
   const b = structuredClone(balance);
-  b.spawn.maxActive = Math.max(balance.spawn.maxActive, cap);
+  b.spawn.maxActive = Math.max(balance.spawn.maxActive, cap, horde?.maxActive ?? 0);
+  if (horde) b.spawn.horde = { count: horde.count, hp: horde.hp, damage: horde.damage };
   b.spawn.forwardBias = forward;
   b.spawn.forwardCone = m.forwardCone;
   for (const seg of b.spawn.schedule) {

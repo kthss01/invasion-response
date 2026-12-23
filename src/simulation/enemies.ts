@@ -6,7 +6,7 @@ import { breachPoint, defendSpawnMul } from './defend';
 import { bystanderTarget } from './bystanders';
 import { vehicleTarget } from './escort';
 import { rivalActive, rivalCrowdMul, rivalSpawnPoint } from './rival/beacon';
-import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
+import { crowdSpeedMul, crowdSteerAngle, giveCrowdRoles, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { infectorTarget, isGrabbing, updateInfestation } from './infestation';
 import { updateControllers } from './controllers';
 import { assaultSpeedMul, updateTroopers } from './troopers';
@@ -14,6 +14,7 @@ import { breakerTarget, isBreaching, updateBreakers } from './breakers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
 import { targetSoldier } from './genes';
+import { hordeCopies, weakenCrowd } from './horde';
 import { isPsiHeld } from './psi';
 import { hordeEliteMul, weakenHorde } from './shiftHorde';
 import { damageSoldier } from './squad';
@@ -144,6 +145,19 @@ export function updateSpawning(state: RunState, dt: number): void {
     alive++;
     alive += onCrowdSpawned(state, e, max - alive); // 무리장과 무리원 (03 3.6.4)
     if (state.shift) weakenHorde(state, from); // 뱀서 전환: 무리 체력을 낮춘다
+    weakenCrowd(state, e);
+    // 많은 적 (결정 82): 무리 적은 하나 뽑힐 때 여러 기가 나온다. 정예·무리장은 첫 기만 될 수 있다
+    for (let n = hordeCopies(state, kind); n > 1; n--) {
+      if (alive >= max) {
+        state.stats.spawnSkipped += 1;
+        continue;
+      }
+      const at = spawnPoint(state, seg);
+      const h = createSpawn(state, kind, at.x, at.y);
+      giveCrowdRoles(h);
+      weakenCrowd(state, h);
+      alive++;
+    }
   }
 }
 

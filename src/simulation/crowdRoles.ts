@@ -5,6 +5,7 @@
 // enemies.ts·combat.ts·weapons.ts 는 이 파일의 함수만 부른다. 난수를 쓰지 않는다(같은 시드 결정성, 기존 난수열 유지).
 import { distSq } from '../core/math';
 import { createEnemy } from './enemies';
+import { hordeUnitCost, weakenCrowd } from './horde';
 import type { Enemy, RunState } from './state';
 
 /** 무리장인가 (저격 우선 조준·표시) */
@@ -58,8 +59,9 @@ export function onCrowdSpawned(state: RunState, e: Enemy, room: number): number 
     const a = base + (i * Math.PI * 2) / members;
     const m = createEnemy(state, 'chaser', e.x + Math.cos(a) * cfg.spacing, e.y + Math.sin(a) * cfg.spacing);
     m.pack = { leaderId: e.id, frozen: 0, boosted: false };
+    weakenCrowd(state, m);
   }
-  state.spawnBudget -= members;
+  state.spawnBudget -= members * hordeUnitCost(state);
   state.events.push({ type: 'packSpawned', id: e.id, x: e.x, y: e.y, members });
   return members;
 }

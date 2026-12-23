@@ -6,6 +6,7 @@ import { Rng } from '../core/rng';
 import { distSq } from '../core/math';
 import type { MissionReport } from '../squad/contract';
 import { hordeLootMul } from './shiftHorde';
+import { crowdLootMul } from './horde';
 import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 import { enemyStableId } from './combat';
@@ -57,7 +58,7 @@ export function dropLoot(state: RunState, e: Enemy, explosive: boolean): void {
       const amount = elite ? Math.round(baseAmount * elite.dropAmountMul) : baseAmount;
       // 개량 공방 "정밀 회수 기법"을 마쳤으면 폭발 손실이 줄어든다 (RunLaunch.campaignMods.salvage, 메타가 채움)
       const salvage = state.launch.campaignMods?.salvage ?? false;
-      const p = chance * (explosive ? explosiveDropMultiplier(key, { salvage }) : 1) * hordeLootMul(state, e);
+      const p = chance * (explosive ? explosiveDropMultiplier(key, { salvage }) : 1) * hordeLootMul(state, e) * crowdLootMul(state, e);
       if (p <= 0) continue;
       if (p < 1 && state.lootRng.next() >= p) continue;
       const [x, y] = at();

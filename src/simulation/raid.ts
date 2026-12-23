@@ -4,6 +4,7 @@ import type { RaidObjectiveDef } from '../content/chapters';
 import { distSq } from '../core/math';
 import { CELL, cellCenter, zoneCenter, type InteriorLayout } from '../interior/layout';
 import { countNormalAlive, createEnemy, createSpawn } from './enemies';
+import { hordeBatch, weakenCrowd } from './horde';
 import { createHoldPoint, tickHold, type HoldPoint } from './holdPoint';
 import { tickEliteGuard } from './objectives';
 import type { Enemy, RunState } from './state';
@@ -58,10 +59,10 @@ function updateAlarm(state: RunState, o: RaidObjectiveState, i: number): void {
     .map((s) => cellCenter(layout, s.cx, s.cy))
     .filter((c) => distSq(c.x, c.y, p.x, p.y) >= VENT_GAP * VENT_GAP);
   const room = state.balance.spawn.maxActive - countNormalAlive(state);
-  const n = vents.length > 0 ? Math.min(a.count * state.launch.mission.difficulty, room) : 0;
+  const n = vents.length > 0 ? Math.min(hordeBatch(state, a.kind, a.count * state.launch.mission.difficulty), room) : 0;
   for (let k = 0; k < n; k++) {
     const c = vents[((t - 1) / every + k) % vents.length];
-    createSpawn(state, a.kind, c.x, c.y);
+    weakenCrowd(state, createSpawn(state, a.kind, c.x, c.y));
   }
 }
 

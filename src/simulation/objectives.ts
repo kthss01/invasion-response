@@ -6,6 +6,7 @@ import { assertNever, type CaptureObjectiveDef, type ChapterDef, type DestroyObj
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import { countNormalAlive, createEnemy } from './enemies';
+import { hordeBatch, weakenCrowd } from './horde';
 import type { Enemy, RunState } from './state';
 import { callDropship } from './dropship';
 import { updateStructureSpawns } from './chapterThreats';
@@ -420,12 +421,13 @@ export function tickEliteGuard(state: RunState, t: Enemy, sm: { kind: EnemyKind;
   if (since <= 0 || since % Math.max(1, toTicks(state.balance, sm.interval)) !== 0) return;
   // 일반 적 상한을 지킨다. 위치는 난수 없이 틱 기반 각도로 엘리트 둘레에 놓는다.
   const room = Math.max(0, state.balance.spawn.maxActive - countNormalAlive(state));
-  const n = Math.min(sm.count, room);
+  const batch = hordeBatch(state, sm.kind, sm.count);
+  const n = Math.min(batch, room);
   const base = (state.tick * 0.618) % (Math.PI * 2);
   const ring = t.radius + state.balance.enemies[sm.kind].radius + 12;
   for (let i = 0; i < n; i++) {
-    const a = base + (i * Math.PI * 2) / sm.count;
-    createEnemy(state, sm.kind, t.x + Math.cos(a) * ring, t.y + Math.sin(a) * ring);
+    const a = base + (i * Math.PI * 2) / batch;
+    weakenCrowd(state, createEnemy(state, sm.kind, t.x + Math.cos(a) * ring, t.y + Math.sin(a) * ring));
   }
   if (n > 0) state.events.push({ type: 'eliteSummon', x: t.x, y: t.y, count: n });
 }

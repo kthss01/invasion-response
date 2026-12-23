@@ -327,7 +327,7 @@ export interface Enemy {
   hatchLeft?: number;
   /** 번식체가 시민을 붙잡은 뒤 멈춘 남은 시간(초, infestation.ts). 이 동안 움직이지도 감염시키지도 않는다 */
   grabLeft?: number;
-  /** 뱀서 전환으로 늘어난 무리 (shiftHorde.ts): 체력이 낮고 전리품 확률이 낮다 */
+  /** 많은 적 배율로 늘어난 무리 (캠페인 horde.ts, 뱀서 전환 shiftHorde.ts): 체력이 낮고 전리품 확률이 낮다 */
   horde?: true;
   /** 분대 대신 향하는 목적지 이름 (실내 맵, walls.ts setPathGoal). 없으면 분대를 노린다 */
   goal?: string;
@@ -710,6 +710,8 @@ export interface RunState {
   commandersSpawned: number;
   /** 군중 역할 진행 (crowdRoles.ts): 무리장 시작 뒤 일반 생성된 잿빛 척후체 수. 처음 쓸 때 만든다 */
   crowd?: { chaserSpawns: number };
+  /** 많은 적 배율의 남은 소수 몫 (horde.ts) */
+  hordeCarry?: number;
   bossSpawned: boolean;
   /** 예고 구역 피해 (챕터 5~7 보스) */
   hazards: Hazard[];

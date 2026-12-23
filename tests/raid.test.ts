@@ -90,7 +90,8 @@ describe('비행체 돌입', () => {
     expect(s.enemies).toHaveLength(o.def.alarm.count);
     for (const e of s.enemies) expect(Math.hypot(e.x - s.player.x, e.y - s.player.y)).toBeGreaterThan(250);
     ticks(s, Math.round(o.def.alarm.interval * 60));
-    expect(s.enemies.length + s.kills).toBe(o.def.alarm.count * 2);
+    // 실내 무리 배율 (결정 82): 소수 몫은 모아 두었다가 다음 경비에 더한다
+    expect(s.enemies.length + s.kills).toBe(Math.floor(o.def.alarm.count * 2 * s.balance.spawn.horde.count));
   });
 
   it('지휘 개체는 분대가 조종실에 들어오기 전에는 자리를 지킨다', () => {

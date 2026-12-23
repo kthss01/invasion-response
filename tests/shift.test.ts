@@ -57,7 +57,7 @@ describe('스위치', () => {
     play(neutral, 100);
     expect(off.kills).toBeGreaterThan(20);
     expect(print(neutral)).toBe(print(off));
-  });
+  }, 20_000); // 캠페인 기본 적 수가 늘어(결정 82) 100초를 두 번 도는 데 오래 걸린다
 
   it('켠 런도 같은 시드면 같은 결과다', () => {
     const a = createRunState(7, BALANCE, launch({}));

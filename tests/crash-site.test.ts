@@ -44,6 +44,7 @@ function linearBalance(): Balance {
   m.kindCurve = {};
   m.surgePerThreat = 0;
   m.crowdKinds = [];
+  m.horde.maxActive = 0; // 많은 적의 동시 상한 (결정 82)
   m.capPerThreat = 0;
   m.heavyWeightPerThreat = 0;
   m.forwardPerThreat = 0;

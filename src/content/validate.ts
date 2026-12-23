@@ -194,6 +194,16 @@ export function validateBalance(b: Balance): string[] {
   num('missionScale.baseRate', b.missionScale.baseRate, { gt: 0 });
   num('missionScale.perExtraSoldier', b.missionScale.perExtraSoldier, { min: 0 });
   num('missionScale.perThreat', b.missionScale.perThreat, { min: 0 });
+  const horde = b.missionScale.horde;
+  if (horde.byThreat.length === 0) errors.push('missionScale.horde.byThreat: 비어 있음');
+  [...horde.byThreat, horde.indoor].forEach((h, i) => {
+    num(`missionScale.horde[${i}].count`, h.count, { min: 1 });
+    num(`missionScale.horde[${i}].hp`, h.hp, { gt: 0 });
+    num(`missionScale.horde[${i}].damage`, h.damage, { gt: 0 });
+  });
+  horde.byThreat.forEach((h, i) => {
+    if (i > 0 && h.threat <= horde.byThreat[i - 1].threat) errors.push(`missionScale.horde.byThreat[${i}].threat: 오름차순이 아님`);
+  });
   if (b.missionScale.difficultyHp.length !== 3) errors.push('missionScale.difficultyHp: 난이도 1~3 세 값이 아님');
   b.missionScale.difficultyHp.forEach((v, i) => num(`missionScale.difficultyHp[${i}]`, v, { gt: 0 }));
   for (const [id, t] of Object.entries(b.weaponTiers)) {

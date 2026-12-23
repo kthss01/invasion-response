@@ -5,6 +5,7 @@ import type { BossProfileId } from '../content/chapters';
 import { distSq } from '../core/math';
 import { damageEnemy } from './combat';
 import { countNormalAlive, createEnemy, enemyTarget, makeElite, spawnPoint } from './enemies';
+import { hordeBatch, weakenCrowd } from './horde';
 import { damageSoldier } from './squad';
 import type { Enemy, EnemyRole, Hazard, RunState } from './state';
 import { pathDirection, shove } from './walls';
@@ -471,11 +472,12 @@ export function updateStructureSpawns(state: RunState, structures: readonly Enem
   for (const s of structures) {
     if (!s.alive) continue;
     const room = Math.max(0, state.balance.spawn.maxActive - countNormalAlive(state));
-    const n = Math.min(c.spawnCount, room);
+    const batch = hordeBatch(state, kind, c.spawnCount);
+    const n = Math.min(batch, room);
     for (let i = 0; i < n; i++) {
-      const a = (state.tick * 0.618 + s.id + (i * Math.PI * 2) / c.spawnCount) % (Math.PI * 2);
+      const a = (state.tick * 0.618 + s.id + (i * Math.PI * 2) / batch) % (Math.PI * 2);
       const r = s.radius + 24;
-      createEnemy(state, kind, s.x + Math.cos(a) * r, s.y + Math.sin(a) * r);
+      weakenCrowd(state, createEnemy(state, kind, s.x + Math.cos(a) * r, s.y + Math.sin(a) * r));
     }
   }
 }

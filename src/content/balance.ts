@@ -389,6 +389,21 @@ export const BALANCE = {
      */
     crowdKinds: ['chaser', 'runner'] as SpawnKind[],
     crowdHpPerThreat: 0.2,
+    /**
+     * 많은 적 [잠정] (결정 82, horde.ts): 무리 적 하나가 뽑힐 때 count 기를 내보내고 HP·접촉 피해를 낮춘다.
+     * byThreat 는 출격 위협도 사이를 직선으로 잇는다. indoor 는 실내 맵과 비행체 (문에서 막히므로 적게). maxActive 는 이 배율이 걸린 작전의 동시 상한
+     */
+    horde: {
+      maxActive: 600,
+      byThreat: [
+        { threat: 1, count: 5, hp: 0.2, damage: 0.3 },
+        { threat: 4, count: 3, hp: 0.35, damage: 0.4 },
+        { threat: 8, count: 1.9, hp: 0.35, damage: 0.4 },
+      ],
+      /** 작전 종류별로 늘리는 몫 (count − 1 에 곱한다). 처음부터 적이 많은 작전은 덜 늘린다. 없는 종류는 1 */
+      kindShare: { recover: 0.5, capture: 0.7, defuse: 0.5, rescue: 0.2 } as Partial<Record<MissionKind, number>>,
+      indoor: { count: 1.5, hp: 0.6, damage: 0.6, maxActive: 250 },
+    },
     /** 동시 상한: 기본 maxActive + 위협도 × capPerThreat, 최대 capMax [잠정] (렌더·시뮬레이션 비용 측정은 작업 일지 6.13) */
     capPerThreat: 10,
     capMax: 350,
@@ -691,6 +706,8 @@ export const BALANCE = {
   },
   spawn: {
     maxActive: 250, // 일반 적 동시 활성 상한 (보스 별도)
+    /** 많은 적 배율 (결정 82): 출격 때 missionScale.horde 에서 정한다. count 1 이면 꺼짐 */
+    horde: { count: 1, hp: 1, damage: 1 },
     /** 일반 생성 적이 정예 변형으로 나올 확률 (미션·위협도가 정한다. 0 이면 난수를 굴리지 않는다) */
     eliteChance: 0,
     /** 포획 목표(지휘 개체) HP·보호막 배율 (미션 HP 배율과 같게 resolveMissionBalance 가 정한다) */
