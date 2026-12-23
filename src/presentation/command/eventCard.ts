@@ -83,7 +83,7 @@ function shiftRow(s: PanicShiftView): HTMLElement {
 function newsList(news: readonly AlertNewsView[]): HTMLElement {
   const list = el('div', 'ev-news');
   for (const n of news) {
-    const item = el('div', `ev-news-item ${n.tone}`);
+    const item = el('div', `ev-news-item tone-${n.tone}`);
     item.append(el('p', undefined, n.text));
     if (n.shifts.length > 0) {
       const rows = el('div', 'ev-shifts');
@@ -175,7 +175,7 @@ function deedColumns(deeds: NonNullable<MonthlyReportView['deeds']>): HTMLElemen
   for (const tone of ['good', 'bad', 'note'] as const) {
     const rows = deeds.filter((d) => d.tone === tone);
     if (rows.length === 0 && tone === 'note') continue;
-    const col = el('div', `deeds ${tone}`);
+    const col = el('div', `deeds tone-${tone}`);
     col.append(el('b', undefined, DEED_TITLES[tone]));
     if (rows.length === 0) col.append(el('span', 'none', '없음'));
     for (const d of rows) col.append(el('span', undefined, `${d.label} ${d.count}`));
@@ -297,9 +297,10 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
   const body = el('div', 'ev-body');
   // 연구 완료는 그림 옆에 보고서를 두므로 이름만 위에 쓴다
   const research = alert.type === 'researchDone' && alert.targetId ? researchResult(alert.targetId) : null;
+  // 여러 줄이면 첫 줄을 크게(핵심), 나머지는 설명으로. 이야기로 읽는 카드는 모두 같은 크기로
+  const story = alert.type === 'incident' || alert.type === 'storyBrief';
   if (research) body.append(el('p', 'ev-big', alert.body[0]), research);
-  // 여러 줄이면 첫 줄을 크게(핵심), 나머지는 설명으로
-  else alert.body.forEach((line, i) => body.append(el('p', i === 0 && alert.body.length > 1 ? 'ev-big' : 'ev-lead', line)));
+  else alert.body.forEach((line, i) => body.append(el('p', story ? 'ev-lead ev-story' : i === 0 && alert.body.length > 1 ? 'ev-big' : 'ev-lead', line)));
   if (alert.news && alert.news.length > 0) body.append(newsList(alert.news));
   if (alert.voice) {
     const q = el('div', 'ev-voice');
@@ -330,7 +331,7 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
       return;
     }
     const wrap = el('div', 'ev-opt-wrap');
-    wrap.append(b, el('small', `ev-opt-note${a.tone ? ` ${a.tone}` : ''}`, a.hint));
+    wrap.append(b, el('small', `ev-opt-note${a.tone ? ` tone-${a.tone}` : ''}`, a.hint));
     opts.append(wrap);
   });
   card.append(head, body, opts);

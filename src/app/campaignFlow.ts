@@ -503,7 +503,8 @@ export class CampaignFlow {
   /** 작전에 나간 동안 벌어진 일을 지휘소 카드로 쌓고(결정 74), 기지에 띄울 안내 한 줄을 돌려준다 */
   private reportReturn(before: CampaignState, after: CampaignState, debrief: MissionDebrief, offer: MissionOffer): string[] {
     const alerts = returnAlerts(this.clock, before, after, debrief, offer);
-    this.clock.alerts.push(...alerts);
+    // 방금 다녀온 일이 먼저, 떠나기 전에 읽지 않은 보고는 그 뒤에
+    this.clock.alerts.unshift(...alerts);
     pruneAlerts(after, this.clock);
     const n = this.clock.alerts.length;
     return n > 0 ? [`지구 상황판에 읽지 않은 보고 ${n}건: ${this.clock.alerts[0].title}${n > 1 ? ` 외 ${n - 1}건` : ''}`] : [];

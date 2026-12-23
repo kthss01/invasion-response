@@ -54,11 +54,11 @@
   animation-delay: 480ms;
 }
 
-.ev-news-item.good {
+.ev-news-item.tone-good {
   border-left-color: var(--goal);
 }
 
-.ev-news-item.bad {
+.ev-news-item.tone-bad {
   border-left-color: var(--danger);
 }
 
@@ -183,11 +183,11 @@
   line-height: 1.35;
 }
 
-.ev-opt-note.bad {
+.ev-opt-note.tone-bad {
   color: var(--danger);
 }
 
-.ev-opt-note.good {
+.ev-opt-note.tone-good {
   color: var(--goal);
 }
 
@@ -215,11 +215,11 @@
   gap: 2px;
 }
 
-.report-deeds .good b {
+.report-deeds .tone-good b {
   color: #2f7d3b;
 }
 
-.report-deeds .bad b {
+.report-deeds .tone-bad b {
   color: #b3242f;
 }
 
@@ -285,4 +285,11 @@
   .ev-missions {
     grid-template-columns: 1fr;
   }
+}
+
+/* 이야기로 읽는 카드 */
+.ev-lead.ev-story {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: inherit;
 }

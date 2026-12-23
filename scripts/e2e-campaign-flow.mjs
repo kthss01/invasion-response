@@ -1,0 +1,174 @@
+// 캠페인 흐름 검사 (결정 74): 상황 사건 선택 → 결과, 납치 카드에서 바로 출격 준비, 귀환 보고(고르지 않은 곳), 연구 완료 카드에서 다음 연구, 월말 평가 근거.
+// 실제 캠페인 흐름(?campaign)을 화면으로 조작한다. 전투는 검증 훅(completeObjective)으로 끝낸다.
+// 사용법: node scripts/e2e-campaign-flow.mjs <E2E 빌드 URL> [스크린샷 폴더]
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+import { cardTitle, clearCards, dismissCard, pinCampaignSeed, startNewCampaign } from './lib/campaign.mjs';
+
+const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const shotDir = process.argv[3];
+const seed = Number(process.env.SL_SEED ?? 20261224);
+if (shotDir) mkdirSync(shotDir, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+  return ok;
+}
+async function finish() {
+  check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
+  await browser.close();
+  console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');
+  process.exit(failed ? 1 : 0);
+}
+/** 등장 애니메이션이 끝난 모습을 찍는다 */
+const shot = async (n) => {
+  if (!shotDir) return;
+  await page.waitForTimeout(1100);
+  await page.screenshot({ path: `${shotDir}/flow-${n}.png` });
+};
+const waitMode = (mode, timeout = 20000) => page.waitForFunction((m) => window.__sl.app.mode === m, mode, { timeout });
+const front = () => page.evaluate(() => window.__sl.app.flow.clock.alerts[0]?.type ?? null);
+
+/** 원하는 종류의 카드가 맨 앞에 올 때까지 시간을 흘리고, 그 전에 온 카드는 넘긴다. 넘긴 카드의 종류를 돌려준다 */
+async function scanTo(type, maxDays) {
+  const from = await page.evaluate(() => window.__sl.app.flow.campaign.day);
+  const seen = [];
+  for (;;) {
+    const t = await front();
+    if (t === type) return { found: true, seen };
+    if (t !== null) {
+      seen.push(t);
+      await dismissCard(page);
+      continue;
+    }
+    if ((await page.evaluate(() => window.__sl.app.flow.campaign.day)) - from >= maxDays) return { found: false, seen };
+    await page.evaluate(() => {
+      const f = window.__sl.app.flow;
+      for (let i = 0; i < 10 && f.clock.alerts.length === 0; i++) f.command.advanceBy(24);
+    });
+  }
+}
+
+const sep = url.includes('?') ? '&' : '?';
+await page.goto(`${url}${sep}campaign`, { waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+await page.evaluate(() => localStorage.clear());
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+await pinCampaignSeed(page, seed);
+await startNewCampaign(page);
+await page.keyboard.press('KeyG');
+await waitMode('command');
+
+// ---------- 납치: 카드에서 바로 출격 준비 → 귀환 보고 ----------
+const abd = await scanTo('abduction', 12);
+if (!check('납치 사건 카드', abd.found, abd.seen.join(' '))) await finish();
+const picks = page.locator('.event-card .ev-mission .ev-pick');
+check('납치 카드: 지역 세 곳에 출격 준비 버튼, 기지 사람의 말', (await picks.count()) === 3 && (await page.locator('.event-card .ev-voice').count()) === 1);
+const rewards = await page.locator('.event-card .ev-mission .rewards').allTextContents();
+check('세 곳의 보상이 서로 다르다', new Set(rewards).size === 3, rewards.join(' / '));
+await shot('1-abduction');
+const chosen = await picks.first().getAttribute('data-pick');
+await picks.first().click();
+await waitMode('base');
+check('카드에서 고른 작전으로 출격 준비', (await page.evaluate(() => window.__sl.app.flow.base.uiState?.missionId)) === chosen, chosen);
+await page.locator('.launch-go').click();
+await waitMode('run');
+const left = await page.evaluate(() => window.__sl.app.flow.campaign.activeMission.leftBehind?.length ?? 0);
+check('포기한 두 곳을 기록', left === 2, String(left));
+const done = await page.evaluate(() => {
+  const r = window.__sl.completeObjective();
+  if (r.ok) {
+    window.__sl.tank();
+    window.__sl.toExtraction();
+  }
+  return r;
+});
+if (!check('작전 목표 달성', done.ok, JSON.stringify(done.objective))) await finish();
+await waitMode('debrief');
+await page.getByRole('button', { name: '기지로 복귀' }).click();
+await waitMode('base');
+check('기지에 읽지 않은 보고 안내', /읽지 않은 보고 \d+건/.test(await page.locator('.base-screen:not(.debrief-screen)').innerText()));
+await shot('2-base-notice');
+await page.keyboard.press('KeyG');
+await waitMode('command');
+const back = await scanTo('missionAftermath', 0);
+if (!check('지휘소에 귀환 보고 카드', back.found, back.seen.join(' '))) await finish();
+const news = await page.locator('.event-card .ev-news-item').count();
+const rises = await page.locator('.event-card .ev-news-item.tone-bad .ev-shift.up').count();
+check('다녀온 곳 1 + 고르지 않은 곳 2, 오른 공포가 보인다', news === 3 && rises >= 2, `${news} ${rises}`);
+await shot('3-aftermath');
+await clearCards(page);
+
+// ---------- 상황 사건 ----------
+const inc = await scanTo('incident', 20);
+if (!check('상황 사건 카드', inc.found, inc.seen.join(' '))) await finish();
+const title = await cardTitle(page);
+const opts = page.locator('.event-card .ev-opt');
+const hints = await page.locator('.event-card .ev-opt-note').allTextContents();
+check('선택마다 대가 안내, 기본(Enter) 선택 없음', (await opts.count()) >= 2 && hints.length === (await opts.count()) && (await page.locator('.event-card .ev-opt.primary').count()) === 0, `${title}: ${hints.join(' | ')}`);
+await shot('4-incident');
+await page.keyboard.press('Enter');
+check('Enter 로는 정해지지 않는다', (await front()) === 'incident');
+// 답하지 않은 채 새로고침해도 이어하기에서 다시 묻는다
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
+await page.getByRole('button', { name: /이어하기/ }).click();
+await waitMode('base');
+await page.keyboard.press('KeyG');
+await waitMode('command');
+const again = await scanTo('incident', 0);
+check('새로고침 → 이어하기에도 같은 사건이 기다린다', again.found && (await cardTitle(page)) === title, String(await cardTitle(page)));
+const enabled = page.locator('.event-card .ev-opt:enabled').first();
+const label = await enabled.textContent();
+await enabled.click();
+await page.waitForFunction(() => window.__sl.app.flow.clock.alerts[0]?.type === 'incidentResult');
+check('고르면 결과 카드로 바뀐다', (await page.locator('.event-card .ev-news-item').count()) === 1 && (await page.locator('.event-card').innerText()).includes(label), label);
+check('사건이 끝났다 (저장 상태)', await page.evaluate(() => window.__sl.app.flow.campaign.strategy.incidents.pending === null));
+await shot('5-incident-result');
+await clearCards(page);
+
+// ---------- 연구 완료 → 카드에서 다음 연구 ----------
+const started = await page.evaluate(() => {
+  const f = window.__sl.app.flow;
+  const c = f.campaign;
+  for (const k of Object.keys(c.materials)) c.materials[k] = Math.max(c.materials[k], 500);
+  c.stores.fragment = Math.max(c.stores.fragment ?? 0, 50);
+  c.stores['artifact:energy-sample'] = Math.max(c.stores['artifact:energy-sample'] ?? 0, 1);
+  for (const r of c.strategy.regions) r.panic = Math.min(r.panic, 2); // 월말까지 협약이 무너지지 않게
+  f.toBase('lab');
+  return true;
+});
+await page.locator('.research-row .research-go button:enabled').first().click();
+await page.evaluate(() => (window.__sl.app.flow.campaign.research.queue = []));
+await page.evaluate(() => window.__sl.app.flow.toCommand());
+const res = await scanTo('researchDone', 25);
+if (!check('연구 완료 카드', started && res.found, res.seen.join(' '))) await finish();
+check('보고 글과 연구 책임의 말', (await page.locator('.event-card .ev-research-text p').count()) >= 1 && /연구 책임/.test(await page.locator('.event-card .ev-voice').innerText()));
+const next = page.locator('.event-card .ev-picks .ev-pick');
+check('다음 연구를 바로 고를 수 있다', (await next.count()) >= 1);
+await shot('6-research');
+const nextId = await next.first().getAttribute('data-pick');
+await next.first().click();
+await page.waitForFunction((id) => window.__sl.app.flow.campaign.research.active === id, nextId);
+check('카드에서 연구 시작 → 지금 연구 표시', /지금 연구/.test(await page.locator('.event-card .ev-status').innerText()) && (await next.count()) === 0, nextId);
+await clearCards(page);
+
+// ---------- 월말 평가 ----------
+const rep = await scanTo('monthlyReport', 40);
+if (!check('월말 평가 카드', rep.found, rep.seen.join(' '))) await finish();
+check('평가 근거(막아 낸 일·깎은 일)와 연락관의 말', (await page.locator('.report-deeds .deeds').count()) >= 2 && (await page.locator('.report-comment').count()) === 1, (await page.locator('.report-deeds').innerText()).replace(/\s+/g, ' '));
+await shot('7-report');
+
+// 작은 화면에서 카드가 화면을 벗어나지 않는다
+await page.setViewportSize({ width: 1024, height: 640 });
+const box = await page.locator('.event-card').boundingBox();
+check('1024×640 에서도 카드가 화면 안', box !== null && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1024 && box.y + box.height <= 640, JSON.stringify(box));
+await finish();
