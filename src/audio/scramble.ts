@@ -20,19 +20,19 @@ function curve(p: AudioParam, points: readonly Point[]): void {
  * 길게 이어지는 제트 배기: 저역 통과 잡음의 밝기와 크기를 따로 움직인다.
  * synth 의 noise 는 1초짜리 잡음을 한 번만 틀어 긴 소리가 중간에 끊기므로 여기서는 되풀이해 튼다.
  */
-function exhaust(c: Ctx, out: AudioNode, amp: readonly Point[], cutoff: readonly Point[]): void {
+function exhaust(c: Ctx, out: AudioNode, amp: readonly Point[], cutoff: readonly Point[], type: BiquadFilterType = 'lowpass'): void {
   const start = amp[0][0];
   const end = amp[amp.length - 1][0];
   const src = c.createBufferSource();
   src.buffer = noiseBuffer(c);
   src.loop = true;
-  const lp = c.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.Q.value = 0.7;
-  curve(lp.frequency, cutoff);
+  const filter = c.createBiquadFilter();
+  filter.type = type;
+  filter.Q.value = 0.7;
+  curve(filter.frequency, cutoff);
   const g = c.createGain();
   curve(g.gain, amp);
-  src.connect(lp).connect(g).connect(out);
+  src.connect(filter).connect(g).connect(out);
   src.start(start);
   src.stop(end + 0.02);
 }
@@ -94,4 +94,19 @@ export function interceptEngage(c: Ctx, out: AudioNode): void {
   termTone(c, out, 74, t, 0.4, 0.34);
   tone(c, out, { f: 1175, t, dur: 0.34, gain: 0.07, attack: 0.004 });
   tone(c, out, { f: 98, f2: 58, t, dur: 0.55, gain: 0.6, attack: 0.004 });
+}
+
+/** 요격기 손실: 무전 신호가 흔들리며 지직거리다 0.34초에 끊기고, 낮은 음이 떨어진다 */
+export function signalLost(c: Ctx, out: AudioNode): void {
+  // 끊겨 가는 신호음: 토막이 점점 짧고 낮아진다
+  for (const [t, f, d] of [[0, 740, 0.1], [0.13, 700, 0.06], [0.23, 640, 0.04]] as const) {
+    tone(c, out, { type: 'square', f, f2: f * 0.92, t, dur: d, gain: 0.14, attack: 0.004, lp: 2400 });
+  }
+  // 지직거림 → 툭 끊김
+  const amp: Point[] = [[0, 0.02], [0.01, 0.3], [0.09, 0.26], [0.1, 0.03], [0.125, 0.03], [0.135, 0.32], [0.19, 0.28], [0.2, 0.03], [0.22, 0.03], [0.23, 0.36], [0.33, 0.4], [0.345, 0]];
+  exhaust(c, out, amp, [[0, 2200], [0.345, 1300]], 'bandpass');
+  noise(c, out, { t: 0.33, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 1500, q: 1.5 });
+  // 낮게 떨어지는 울림
+  tone(c, out, { f: 196, f2: 58, t: 0.32, dur: 0.42, gain: 0.5, attack: 0.012 });
+  tone(c, out, { type: 'triangle', f: 392, f2: 116, t: 0.32, dur: 0.34, gain: 0.16, attack: 0.012, lp: 1200 });
 }

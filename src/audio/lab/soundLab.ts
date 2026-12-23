@@ -131,7 +131,7 @@ function ambienceSection(): HTMLElement {
 const GROUPS: readonly [string, RegExp][] = [
   ['총성', /^fire_/],
   ['명중·처치·폭발', /^(hit|enemy_death|explosion|crit|kill)/],
-  ['경보·무전', /^(alarm|scan_|contact_|scramble|intercept_|boss_|elite|hull|swarm|radio|reload|soldier|kia|dropship|extraction)/],
+  ['경보·무전', /^(alarm|scan_|contact_|scramble|intercept_|signal_|boss_|elite|hull|swarm|radio|reload|soldier|kia|dropship|extraction)/],
   ['공중전', /^(air_|boost|hangar|turret|shield|craft|missile|lock|part_|enemy_missile|flare|wing_|lead_|mothership)/],
   ['단말기 UI', /^(ui_|research|build|promotion|rescue|memorial)/],
   ['음악 소절', /^theme_/],
