@@ -50,7 +50,7 @@ function member(st: Stage, base: DeployedSoldier, classId: ClassId, i: number, s
     const opts = ABILITIES.filter((a) => a.classId === classId && a.rank === r);
     if (opts.length === 0) continue;
     if (FIXED_ABILITY_RANKS.includes(r as RankIndex)) abilities.push(...opts.map((a) => a.id));
-    else abilities.push(opts[((seed * 2654435761 + i * 97 + r * 13) >>> 0) % opts.length].id); // 시드별로 섞어 고르기 (결정적)
+    else abilities.push(opts[((seed * 2654435761 + i * 97 + r * 13) >>> 0) % opts.length].id); // 결정적. 시드 홀짝으로만 갈려 대원마다 조합이 두 가지뿐이다 — 능력별 비교에는 쓸 수 없다
   }
   return {
     ...base,
