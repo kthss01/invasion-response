@@ -163,7 +163,7 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
 /** 파괴 목표 구조물 세우기 (첫 틱). HP 는 미션 HP 배율을 따른다 */
 function placeStructures(state: RunState, obj: DestroyObjectiveState): void {
   const c = state.balance.structure;
-  const hp = Math.round(c.hp * state.balance.spawn.objectiveHpMul);
+  const hp = Math.round((obj.def.structureHp ?? c.hp) * (1 + (state.balance.spawn.objectiveHpMul - 1) * (obj.def.hpShare ?? 1)));
   for (const p of obj.sites) {
     const e = createEnemy(state, 'brute', p.x, p.y);
     e.role = 'outpost_spire';

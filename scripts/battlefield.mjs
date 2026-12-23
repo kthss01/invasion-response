@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-/** 장소를 고르는 미션 입력 (src/presentation/terrain/places.ts 와 같은 규칙) */
+/** 장소를 고르는 미션 입력 (src/terrain/places.ts 와 같은 규칙) */
 const MISSIONS = {
   suburb: { story: true, chapterId: 'ch1-first-signal' },
   crash: { story: true, chapterId: 'ch2-crash-site', kind: 'recover' },

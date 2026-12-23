@@ -68,6 +68,10 @@ export interface DestroyObjectiveDef {
   distMax: number;
   /** 구조물이 내보내는 적 */
   spawnKind: EnemyKind;
+  /** 구조물 HP. 생략하면 balance.structure.hp */
+  structureHp?: number;
+  /** 목표 개체 HP 배율(위협도) 가운데 구조물에 거는 몫 0~1. 생략하면 1. 포획 대상 하나에 맞춘 배율이라 셋에는 크다 */
+  hpShare?: number;
 }
 
 /**
@@ -566,6 +570,8 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       pos('distMax', o.distMax);
       if (!Number.isInteger(o.structures) || o.structures < 1) errors.push(`${c.id}.structures: 1 이상 정수가 아님`);
       if (o.distMin > o.distMax) errors.push(`${c.id}: distMin > distMax`);
+      if (o.structureHp !== undefined) pos('structureHp', o.structureHp);
+      if (o.hpShare !== undefined && !(o.hpShare >= 0 && o.hpShare <= 1)) errors.push(`${c.id}.hpShare: 0~1 이 아님`);
       if (!(o.spawnKind in balance.enemies)) errors.push(`${c.id}.spawnKind: 없는 적 ID ${o.spawnKind}`);
       break;
     case 'defuse':

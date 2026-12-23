@@ -21,7 +21,7 @@ export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
       victory: ['구조물이 모두 무너졌다. 이 일대의 외계 활동이 멎었다.'],
       defeat: ['구조물이 남았다. 놈들이 이곳을 발판으로 삼을 것이다.'],
     },
-    objective: { kind: 'destroy', structures: 3, distMin: 700, distMax: 1500, spawnKind: 'chaser' }, // [잠정]
+    objective: { kind: 'destroy', structures: 3, distMin: 800, distMax: 1600, spawnKind: 'chaser', structureHp: 480, hpShare: 0.3 }, // [잠정]
     timeLimit: 300, // [잠정]
     boss: { enabled: false },
     spawn: {
@@ -61,7 +61,7 @@ export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
       victory: ['확산기가 멈췄다. 잔류물은 연구진이 수거한다.'],
       defeat: ['확산을 막지 못했다. 이 일대는 한동안 사람이 살 수 없다.'],
     },
-    objective: { kind: 'defuse', nodes: 5, required: 3, distMin: 900, distMax: 1500, coreDist: 500, holdRadius: 140, holdTime: 8, coreHoldTime: 10, startTime: 60, addTime: 20 }, // [잠정]
+    objective: { kind: 'defuse', nodes: 5, required: 3, distMin: 1200, distMax: 1900, coreDist: 600, holdRadius: 140, holdTime: 8, coreHoldTime: 10, startTime: 50, addTime: 15 }, // [잠정]
     timeLimit: 300, // [잠정] 확산 시간이 먼저 끝난다. 봇·표시용 상한
     boss: { enabled: false },
     spawn: {
@@ -75,7 +75,7 @@ export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
     },
     radio: [
       // [잠정]
-      { time: 0, text: '본부: 확산까지 1분. 가까운 전원 장치부터 꺼라.' },
+      { time: 0, text: '본부: 확산까지 1분도 남지 않았다. 가까운 전원 장치부터 꺼라.' },
       { time: 20, text: '본부: 장치 곁에 머물러야 꺼진다. 안에서는 움직여도 된다.' },
     ],
   },

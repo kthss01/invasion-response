@@ -328,6 +328,9 @@ export class Ui {
       setText(this.timerSub, '목표 달성 · 후송 지점으로 이동');
     } else if (state.abortRequested) {
       setText(this.timerSub, `철수 중 · 후송 지점으로 (제한 ${formatTime(run.timeLimit - state.time)})`);
+    } else if (state.objective.kind === 'defuse') {
+      // 확산 저지는 제한 시간보다 확산이 먼저 온다: 시계 둘이 서로 다른 시간을 보이지 않게 한다
+      setText(this.timerSub, `확산까지 ${formatTime(state.objective.leftTicks * run.fixedDt)}`);
     } else if (state.chapter.boss.enabled && state.time < run.bossTime) {
       setText(this.timerSub, `${bossName(state)} 출현까지 ${formatTime(run.bossTime - state.time)}`);
     } else {
