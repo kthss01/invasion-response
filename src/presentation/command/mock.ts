@@ -76,6 +76,10 @@ interface MockPin {
   expiresAt: number | null;
   rewardsText: string[];
   groupId?: string;
+  /** 브리핑 (결정 49) */
+  difficulty?: 1 | 2 | 3;
+  chapter?: number;
+  site?: string;
 }
 
 interface MockScheduled {
@@ -228,8 +232,9 @@ export function createMockCommand(): CommandMockState {
     })),
     contacts: [],
     pins: [
-      { id: 'pin-story-2', origin: 'story', kind: 'recover', regionId: MOCK_HQ, title: '추락 지점 (스토리 2)', rewardsText: ['외계 합금 +30'], expiresAt: null },
-      { id: 'pin-crash-0', origin: 'crash', kind: 'recover', regionId: 'oceania', title: '정찰선 추락지', rewardsText: ['비행체 핵심 부품 +1'], expiresAt: H(4, 20) },
+      // 스토리 작전은 본부가 아닌 지역에 뜬다 (결정 49). 북쪽 끝(북유럽) 핀이 잘리지 않는지도 이 핀으로 본다
+      { id: 'pin-story-2', origin: 'story', kind: 'recover', regionId: 'eu-north', title: '추락 지점', rewardsText: ['외계 합금 +30'], expiresAt: null, difficulty: 1, chapter: 2, site: '추락 현장' },
+      { id: 'pin-crash-0', origin: 'crash', kind: 'recover', regionId: 'oceania', title: '정찰선 추락지', rewardsText: ['비행체 핵심 부품 +1'], expiresAt: H(4, 20), difficulty: 2 },
     ],
     scheduled: scheduledFrom(timeline, MOCK_START_HOUR),
     alerts: [],
@@ -305,6 +310,9 @@ export function buildVm(s: CommandMockState): CommandViewModel {
       rewardsText: p.rewardsText.slice(),
       groupId: p.groupId,
       panicIfIgnored: p.origin === 'abduction' ? abductionPenalty(s, p.regionId) : {},
+      ...(p.difficulty ? { difficulty: p.difficulty } : {}),
+      ...(p.chapter ? { chapter: p.chapter } : {}),
+      ...(p.site ? { site: p.site } : {}),
     })),
     alerts: s.alerts.map((a) => ({ ...a, body: a.body.slice(), actions: a.actions.slice() })),
     scheduled: s.scheduled

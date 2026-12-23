@@ -103,12 +103,23 @@ await page.locator('.event-card .ev-opt', { hasText: '연구실로' }).click();
 await waitMode('base');
 check('사건 카드 → 연구실', await baseHeading('연구실'));
 
-// ---------- 작전실 → 출격 ----------
-await page.keyboard.press('Digit2');
+// ---------- 지구 작전지도 → 스토리 브리핑 → 출격 준비 → 출격 (결정 49) ----------
+await page.keyboard.press('Digit1');
 await page.waitForTimeout(100);
-await page.locator('.mission-card.story').first().click();
-await page.getByRole('button', { name: '출격 준비로' }).last().click();
-await page.waitForTimeout(100);
+await page.keyboard.press('KeyG');
+await waitMode('command');
+const storyPin = await page.evaluate(() => {
+  const vm = window.__sl.app.flow.command;
+  const c = window.__sl.app.flow.campaign;
+  const pin = document.querySelector('.command-screen .geo-pin[data-cat="story"]');
+  return { pin: pin?.dataset.pin ?? null, hq: c.strategy.hqRegion, seed: c.seed, has: !!vm };
+});
+await page.locator('.command-screen .geo-pin[data-cat="story"]').first().dispatchEvent('click');
+const storyBrief = await page.locator('.command-screen .focus-card.brief').textContent();
+check('스토리 핀 → 브리핑 (1장, 본부가 아닌 지역)', /1장/.test(storyBrief) && !/동아시아 ·/.test(storyBrief), JSON.stringify(storyPin));
+await page.locator('.command-screen .brief-go[data-brief-action="launch"]').click();
+await waitMode('base');
+check('브리핑 출격 준비로 → 기지 출격 준비 탭(작전 선택됨)', (await baseHeading('출격 준비')) && (await page.evaluate(() => window.__sl.app.flow.base.uiState?.missionId)) === storyPin.pin, storyPin.pin);
 await page.locator('.launch-go').click();
 await waitMode('run');
 f = await flow();
@@ -160,10 +171,11 @@ check('감시 진행 → 비행체 탐지 카드 (메타 접촉)', ufoCard && co
 check('지도에 비행체 표시', (await page.locator('.command-screen .geo-ufo[data-contact]').count()) >= 1);
 await shot('5-ufo');
 const interceptorsBefore = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.map((i) => i.status).join(','));
-// 탐지 카드에서 "추적만 한다" → 지도 비행체를 눌러 다시 요격 (재요격 경로) → 요격기 선택 창
+// 탐지 카드에서 "추적만 한다" → 지도 비행체를 눌러 브리핑 → 요격 준비 (재요격 경로, 결정 49) → 요격기 선택 창
 await page.locator('.event-card .ev-opt[data-action="dismiss"]').click();
 await page.waitForTimeout(150);
-await page.locator('.command-screen .geo-ufo[data-contact]').first().click();
+await page.locator('.command-screen .geo-ufo[data-contact]').first().dispatchEvent('click');
+await page.locator('.command-screen .brief-go[data-brief-action="intercept"]').click();
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
 const picks = await page.locator('.intercept-picker .intercept-opt').count();
 check('추적만 한 뒤 지도 비행체 → 요격기 선택 창 (기체 목록)', picks === 2 && /출격 가능/.test(await page.locator('.intercept-picker').textContent()), `기체 ${picks}`);
@@ -172,6 +184,7 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(100);
 check('Esc → 선택 창 닫힘, 지휘소 유지', (await page.locator('.intercept-picker').count()) === 0 && (await flow()).mode === 'command');
 await page.locator('.command-screen .alert-btn[data-contact]').first().click();
+await page.locator('.command-screen .brief-go[data-brief-action="intercept"]').click();
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
 const chosen = await page.locator('.intercept-picker .intercept-opt').nth(1).getAttribute('data-interceptor');
 await page.locator('.intercept-picker .intercept-opt').nth(1).click();

@@ -19,7 +19,11 @@ export type AreaId = string;
 export type RegionId = string;
 /** 캠페인 시각: 1개월 차 1일 0시부터 센 누적 시간 */
 export type CampaignHour = number;
-export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'landed' | 'council' | 'alienBase';
+/**
+ * 미션 출처. 7.7의 7종 + 결정 49 확장: 'general'(지역 없는 일반 작전), 'rescue'(구조, 결정 50), 'supply'(자원 수급, 결정 51).
+ * 구조·자원 미션은 다른 세션이 만드는 중이라 표시만 준비해 둔다.
+ */
+export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'landed' | 'council' | 'alienBase' | 'general' | 'rescue' | 'supply';
 export type { UfoClass };
 export type PanicLevel = 0 | 1 | 2 | 3 | 4 | 5;
 export const PANIC_MAX = 5;
@@ -132,6 +136,15 @@ export interface MissionPinView {
   groupId?: string;
   /** 대응하지 않을 때의 공포 변화 미리보기 (3.3) */
   panicIfIgnored: Partial<Record<RegionId, number>>;
+  // ---- 확장 (결정 49 브리핑, 선택) ----
+  /** 작전 현장 이름 (예: "도시 외곽") */
+  site?: string;
+  /** 위험도 1~3 */
+  difficulty?: 1 | 2 | 3;
+  /** 스토리 장 번호 (1~7) */
+  chapter?: number;
+  /** 브리핑에 덧붙일 줄 (관문 조건 등) */
+  notes?: string[];
 }
 
 export type CommandAlertType =
@@ -242,14 +255,36 @@ export interface MonthlyReportView {
   warnings: string[];
 }
 
+/** 브리핑 대상: 작전 핀 또는 비행체 신호 */
+export interface CommandFocus {
+  type: 'mission' | 'contact';
+  id: string;
+}
+
+/** 작전 목록 거르개: 전체 / 스토리 / 그 밖(랜덤) */
+export type MissionFilter = 'all' | 'story' | 'other';
+
+/** 왼쪽 목록 탭 */
+export type ListTab = 'ops' | 'queue';
+
 /** 화면 선택 상태 (캠페인 상태가 아니다) */
 export interface CommandUiState {
   speed: ScanSpeedIndex;
   selectedRegionId: RegionId | null;
+  /** 열린 브리핑 (없으면 지역 상세) */
+  focus: CommandFocus | null;
+  filter: MissionFilter;
+  listTab: ListTab;
 }
 
 export function initialCommandUi(vm: CommandViewModel): CommandUiState {
-  return { speed: 1, selectedRegionId: vm.hqRegionId ?? vm.regions[0]?.id ?? null };
+  return { speed: 1, selectedRegionId: vm.hqRegionId ?? vm.regions[0]?.id ?? null, focus: null, filter: 'all', listTab: 'ops' };
+}
+
+/** 브리핑 대상이 아직 있는가 (작전이 끝나거나 접촉이 사라지면 닫는다) */
+export function focusAlive(vm: CommandViewModel, f: CommandFocus | null): boolean {
+  if (!f) return false;
+  return f.type === 'mission' ? vm.missions.some((m) => m.id === f.id) : vm.contacts.some((c) => c.id === f.id);
 }
 
 // ---------- 시계 ----------
@@ -374,6 +409,9 @@ export function panicPreviewText(vm: CommandViewModel, p: Partial<Record<RegionI
 // ---------- 표시 이름 ----------
 
 export const ORIGIN_NAMES: Record<MissionOrigin, string> = {
+  general: '일반 작전',
+  rescue: '구조 작전',
+  supply: '자원 수급',
   story: '스토리 작전',
   abduction: '납치',
   terror: '테러',
@@ -409,6 +447,100 @@ export const SCHEDULED_KIND_NAMES: Record<ScheduledKind, string> = {
 export function airContactOf(vm: CommandViewModel, contactId: string | undefined): AirContact | null {
   const c = vm.contacts.find((x) => x.id === contactId);
   return c ? { id: c.id, ufoClass: c.ufoClass, bossHpFrac: c.bossHpFrac } : null;
+}
+
+// ---------- 작전 종류 표시 (결정 49: 모양 + 색으로 구분) ----------
+
+/** 지도·목록의 작전 분류 */
+export type MissionCategory = 'story' | 'general' | 'ufo' | 'crash' | 'rescue' | 'supply';
+
+/** 분류별 표시: 이름, 핀 모양, 한 글자 표식. 색은 CSS(.cat-<분류>) */
+export const CATEGORY_META: Record<MissionCategory, { label: string; shape: 'star' | 'circle' | 'diamond' | 'triangle' | 'cross' | 'square'; glyph: string }> = {
+  story: { label: '스토리', shape: 'star', glyph: '★' },
+  general: { label: '일반', shape: 'circle', glyph: '!' },
+  ufo: { label: '비행체', shape: 'diamond', glyph: '◆' },
+  crash: { label: '추락지', shape: 'triangle', glyph: '▲' },
+  rescue: { label: '구조', shape: 'cross', glyph: '+' },
+  supply: { label: '자원', shape: 'square', glyph: '■' },
+};
+
+/** 범례 순서 */
+export const CATEGORY_ORDER: readonly MissionCategory[] = ['story', 'general', 'ufo', 'crash', 'rescue', 'supply'];
+
+/** 작전 핀 → 분류. 스토리가 먼저다(4장 구조 작전도 스토리) */
+export function missionCategory(p: Pick<MissionPinView, 'origin' | 'kind'>): MissionCategory {
+  if (p.origin === 'story') return 'story';
+  if (p.origin === 'crash' || p.origin === 'landed') return 'crash';
+  if (p.origin === 'rescue' || p.kind === 'rescue') return 'rescue';
+  if (p.origin === 'supply') return 'supply';
+  return 'general';
+}
+
+/** 목표 문구 [잠정] */
+export const KIND_OBJECTIVES: Record<MissionKind, string> = {
+  recover: '회수 — 현장의 물자를 확보하고 수송기로 후송',
+  rescue: '구조 — 민간인을 찾아 수송기까지 호위',
+  destroy: '파괴 — 표적 시설을 무력화',
+  capture: '포획 — 표적 개체를 생포',
+  eliminate: '섬멸 — 현장의 적을 소탕',
+  defend: '방어 — 정해진 시간 동안 거점을 지킨다',
+};
+
+/** 위험도 문구 */
+export function riskLabel(d: 1 | 2 | 3 | undefined): string {
+  return d === 3 ? '높음' : d === 2 ? '보통' : d === 1 ? '낮음' : '알 수 없음';
+}
+
+/** 방치하면 생기는 일 (브리핑 한 줄) */
+export function ignoreText(vm: CommandViewModel, p: MissionPinView): string {
+  if (p.origin === 'story') return '시한 없음 — 기다려도 사라지지 않지만 침공은 계속 진행된다';
+  const panic = panicPreviewText(vm, p.panicIfIgnored);
+  const gone = p.hoursLeft === null ? '기다려도 사라지지 않는다' : '시한이 지나면 사라진다';
+  return panic ? `${gone} · 공포 ${panic}` : gone;
+}
+
+/** 작전 정렬: 스토리 → 남은 시간이 짧은 순 → 시한 없음 */
+export function sortMissions(ms: readonly MissionPinView[]): MissionPinView[] {
+  return ms.slice().sort((a, b) => {
+    const sa = a.origin === 'story' ? 0 : 1;
+    const sb = b.origin === 'story' ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    return (a.hoursLeft ?? Infinity) - (b.hoursLeft ?? Infinity);
+  });
+}
+
+/** 거르개 적용 */
+export function filterMissions(ms: readonly MissionPinView[], f: MissionFilter): MissionPinView[] {
+  if (f === 'all') return ms.slice();
+  return ms.filter((m) => (f === 'story') === (m.origin === 'story'));
+}
+
+// ---------- 스토리 작전 지역 배정 (결정 49) ----------
+
+/** 문자열 → 0 이상 정수 (FNV-1a). Math.random 을 쓰지 않는다 */
+function hash32(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/**
+ * 스토리 장마다 작전 지역을 정한다 (결정 49: 스토리 핀이 모두 본부에 뜨지 않게).
+ * 캠페인 시드·본부만으로 정하므로 저장된 시드를 다시 불러오면 언제나 같은 배정이 나온다(저장 형식 변경 없음).
+ * 1장(첫 신호)은 본부와 같은 권역의 다른 지역, 2장부터는 본부가 아닌 지역을 겹치지 않게 시드 순서로 고른다.
+ * @returns 길이 count, [i] = (i+1)장의 지역 ID
+ */
+export function assignStoryRegions(seed: number, hqRegionId: string, regions: readonly { id: string; area: string }[], count: number): string[] {
+  const hq = regions.find((r) => r.id === hqRegionId);
+  const others = regions.filter((r) => r.id !== hqRegionId);
+  if (others.length === 0) return Array.from({ length: count }, () => hqRegionId);
+  const key = (r: { id: string }): number => hash32(`${seed >>> 0}:story:${r.id}`);
+  const order = others.slice().sort((a, b) => key(a) - key(b) || (a.id < b.id ? -1 : 1));
+  const first = order.find((r) => hq && r.area === hq.area) ?? order[0];
+  const rest = order.filter((r) => r !== first);
+  const out = [first.id];
+  for (let i = 1; i < count; i++) out.push(rest.length > 0 ? rest[(i - 1) % rest.length].id : first.id);
+  return out;
 }
 
 /** 보고 총 지원금 */

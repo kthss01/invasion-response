@@ -113,9 +113,10 @@ export class BaseScreen {
     return this.ui ? { ...this.ui, slots: this.ui.slots.slice() } : null;
   }
 
-  show(vm: BaseViewModel, tab: BaseTab = 'hub'): void {
+  show(vm: BaseViewModel, tab: BaseTab = 'hub', missionId?: string): void {
     this.vm = vm;
     this.ui = { ...initialUiState(vm), ...(this.ui ? { missionId: this.ui.missionId, soldierId: this.ui.soldierId } : {}), tab };
+    if (missionId !== undefined) this.ui.missionId = missionId; // 지휘소 브리핑 "출격 준비로" (결정 49)
     this.ui.slots = fillSlots(vm.roster, vm.squadSize, this.ui.slots);
     if (this.ui.missionId && !vm.missions.some((m) => m.id === this.ui!.missionId)) this.ui.missionId = null;
     this.root.classList.remove('hidden');

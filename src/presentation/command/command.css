@@ -27,7 +27,7 @@
 .command {
   position: relative;
   display: grid;
-  grid-template-columns: 252px minmax(0, 1fr) 268px;
+  grid-template-columns: clamp(264px, 21vw, 340px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: 100%;
   height: 100%;
@@ -386,51 +386,168 @@
   }
 }
 
-.pin-glyph {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  font-size: 12px;
-  font-weight: 900;
-  color: var(--ink);
-  background: var(--accent);
-  box-shadow: 0 2px 0 var(--ink);
-}
-
-.pin-abduction {
-  --pin: #ffb547;
-}
-
-.pin-terror {
-  --pin: #ff5d6c;
-}
-
-.pin-council {
-  --pin: #c86bff;
-}
-
-.pin-crash {
-  --pin: #3ff0d2;
-}
-
-.pin-landed {
-  --pin: #ff8a3d;
-}
-
-.pin-story {
+/* ---------- 작전 종류 표식 (결정 49): 모양 = 분류, 색 = 분류(일반 작전은 출처별 색) ---------- */
+.cat-story {
   --pin: #ffd166;
 }
 
-.pin-alienBase {
+.cat-general {
+  --pin: #ffb547;
+}
+
+.cat-ufo {
+  --pin: #ff5d6c;
+}
+
+.cat-crash {
+  --pin: #3ff0d2;
+}
+
+.cat-rescue {
+  --pin: #7be07b;
+}
+
+.cat-supply {
+  --pin: #6cb8ff;
+}
+
+.cat-general.pin-terror {
+  --pin: #ff7a59;
+}
+
+.cat-general.pin-council {
+  --pin: #c86bff;
+}
+
+.cat-general.pin-alienBase {
   --pin: #ff4fa3;
 }
 
-.pin-glyph[class*='pin-'] {
-  background: var(--pin);
+.cat-crash.pin-landed {
+  --pin: #ff8a3d;
+}
+
+/* 모양은 ::before 에 잘라 그리고, 카툰 외곽선은 부모의 drop-shadow 로 두른다(잘라낸 모양에도 선이 따라간다) */
+.pin-mark {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(1.5px 0 0 var(--ink)) drop-shadow(-1.5px 0 0 var(--ink)) drop-shadow(0 -1.5px 0 var(--ink)) drop-shadow(0 2.5px 0 var(--ink));
+}
+
+.pin-mark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--pin, var(--accent));
+}
+
+.pin-mark > * {
+  position: relative;
+}
+
+.pin-mark b {
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.shape-circle::before {
+  border-radius: 50%;
+}
+
+.shape-star {
+  width: 34px;
+  height: 34px;
+}
+
+.shape-star::before {
+  clip-path: polygon(50% 0, 62% 34%, 98% 35%, 69% 57%, 80% 93%, 50% 72%, 20% 93%, 31% 57%, 2% 35%, 38% 34%);
+}
+
+.shape-star b {
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+.shape-diamond::before {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.shape-triangle::before {
+  clip-path: polygon(50% 2%, 100% 94%, 0 94%);
+}
+
+.shape-triangle b {
+  margin-top: 8px;
+  font-size: 10px;
+}
+
+.shape-cross::before {
+  clip-path: polygon(34% 0, 66% 0, 66% 34%, 100% 34%, 100% 66%, 66% 66%, 66% 100%, 34% 100%, 34% 66%, 0 66%, 0 34%, 34% 34%);
+}
+
+.shape-square::before {
+  inset: 3px;
+  border-radius: 3px;
+}
+
+.cat-ufo.pin-mark::before {
+  background: #3a1820;
+  box-shadow: inset 0 0 0 3px var(--pin);
+}
+
+.cat-ufo.shape-diamond {
+  width: 36px;
+  height: 36px;
+}
+
+.list-mark {
+  width: 24px;
+  height: 24px;
+}
+
+.list-mark.shape-star {
+  width: 26px;
+  height: 26px;
+}
+
+.list-mark b {
+  font-size: 10px;
+}
+
+.lg-mark {
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(1px 0 0 var(--ink)) drop-shadow(-1px 0 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink)) drop-shadow(0 1.5px 0 var(--ink));
+}
+
+.lg-mark b {
+  font-size: 9px;
+}
+
+.lg-mark.shape-star b,
+.lg-mark.shape-triangle b {
+  margin-top: 3px;
+  font-size: 7px;
+}
+
+.lg-mark.shape-star {
+  width: 20px;
+  height: 20px;
+}
+
+.lg-mark.cat-ufo {
+  width: 20px;
+  height: 20px;
+}
+
+.lg-mark .px-icon {
+  transform: scale(0.8);
 }
 
 /* ---------- 지도 ---------- */
@@ -474,8 +591,8 @@
 
 .geo-map {
   position: relative;
-  width: min(100cqw, calc(100cqh * 720 / 276));
-  aspect-ratio: 720 / 276;
+  width: min(100cqw, calc(100cqh * 720 / 345));
+  aspect-ratio: 720 / 345;
   border: 3px solid var(--ink);
   border-radius: 4px;
   overflow: hidden;
@@ -626,42 +743,46 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   padding: 0 !important;
-  /* 머리(26px) 가운데를 기준점에 두고, 남은 시간은 머리 오른쪽에 붙인다 */
-  transform: translate(-16px, -50%);
+  /* 배치 전(첫 그림)에는 기준점 위에 가운데 맞춤. arrangePins 가 자리를 잡으면 .placed 로 변환을 푼다 */
+  transform: translate(-50%, -50%);
   background: none !important;
   border: none !important;
   box-shadow: none !important;
+  z-index: 2;
 }
 
-.pin-head {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 3px solid var(--ink);
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  background: var(--pin);
-  box-shadow: 2px 2px 0 var(--ink);
-  /* 버튼 자체는 고정하고 머리만 통통 튄다 (클릭 대상이 흔들리지 않게) */
+.geo-pin.placed {
+  transform: none;
+}
+
+.geo-pin .pin-mark {
   animation: pin-bob 1.6s ease-in-out infinite;
 }
 
-.pin-head b {
-  /* 물방울 모양은 돌려 두고 글자는 바로 세운다 */
-  transform: rotate(45deg);
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--ink);
+.geo-pin:hover .pin-mark,
+.geo-pin:focus-visible .pin-mark {
+  scale: 1.12;
+}
+
+.geo-pin.focused {
+  z-index: 4;
+}
+
+.geo-pin.focused .pin-mark {
+  animation: pin-focus 0.9s ease-in-out infinite;
 }
 
 @keyframes pin-bob {
   50% {
-    translate: 0 -3px;
+    translate: 0 -2px;
+  }
+}
+
+@keyframes pin-focus {
+  50% {
+    scale: 1.18;
   }
 }
 
@@ -670,40 +791,295 @@
   border: 2px solid var(--ink);
   border-radius: 4px;
   font-size: 10px;
-  background: rgba(5, 8, 10, 0.85);
+  background: rgba(5, 8, 10, 0.88);
 }
 
-.geo-ufo {
+.geo-pin.focused .geo-until {
+  border-color: var(--goal);
+}
+
+.geo-leaders {
   position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 0 !important;
-  transform: translate(-50%, -50%);
-  background: none !important;
-  border: none !important;
-  box-shadow: none !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none !important;
+}
+
+.geo-leaders .leader {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.geo-leaders .leader-dot {
+  fill: #f4f1e6;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.geo-leaders .leader + .leader-dot {
+  fill: var(--goal);
 }
 
 .ufo-icon {
   animation: ufo-wobble 0.6s steps(2) infinite;
-  filter: drop-shadow(0 0 6px rgba(255, 93, 108, 0.8));
+  filter: drop-shadow(0 0 4px rgba(255, 93, 108, 0.8));
 }
 
 @keyframes ufo-wobble {
   50% {
-    translate: 0 -2px;
-    filter: drop-shadow(0 0 2px rgba(255, 93, 108, 0.4));
+    translate: 0 -1px;
   }
+}
+
+/* ---------- 지도 위 카드: 작전 브리핑·지역 상세 (대상 반대편에 붙는다) ---------- */
+.focus-card {
+  position: absolute;
+  top: 10px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 42%);
+  max-height: calc(100% - 20px);
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: rgba(10, 19, 24, 0.96);
+  box-shadow:
+    inset 0 0 0 1px #2c4550,
+    var(--chunk-lg);
+  animation: card-pop 0.18s ease-out;
+}
+
+.focus-card.dock-right {
+  right: 10px;
+}
+
+.focus-card.dock-left {
+  left: 10px;
+}
+
+.focus-term {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 4px 12px;
+  border-bottom: 2px solid #1d2f37;
+  font-size: 11px;
+}
+
+.focus-close {
+  width: 24px;
+  height: 24px;
+  padding: 0 !important;
+  font-size: 12px !important;
+  line-height: 1;
+}
+
+.focus-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow-y: auto;
+}
+
+.brief {
+  border-color: var(--ink);
+  box-shadow:
+    inset 0 0 0 2px var(--pin),
+    var(--chunk-lg);
+}
+
+.brief-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brief-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.brief-origin {
+  font-size: 11px;
+  color: var(--pin);
+}
+
+.brief-mark {
+  width: 38px;
+  height: 38px;
+}
+
+.brief-mark b {
+  font-size: 15px;
+}
+
+.brief-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 10px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.brief-facts dt {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.brief-facts dd {
+  margin: 0;
+}
+
+.risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.risk i {
+  width: 12px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  background: #24343b;
+}
+
+.risk i.on {
+  background: var(--p3);
+}
+
+.risk-3 i.on {
+  background: var(--p5);
+}
+
+.risk-1 i.on {
+  background: var(--p1);
+}
+
+.risk > span {
+  margin-left: 6px;
+}
+
+.brief-rewards,
+.brief-ignore {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.brief-rewards small,
+.brief-ignore small {
+  color: var(--muted);
+}
+
+.brief-ignore span {
+  color: var(--warn, #ffb547);
+}
+
+.brief-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.brief-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.brief-go {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px !important;
+  font-weight: 900;
+}
+
+.brief-go small {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+/* 지역 상세: 작게, 왼쪽 아래 (남태평양 바다 위) */
+.focus-card.region-box {
+  top: auto;
+  bottom: 8px;
+  left: 8px;
+  width: min(258px, 30%);
+  background: rgba(10, 19, 24, 0.9);
+  animation: none;
+}
+
+.region-box .focus-body {
+  gap: 4px;
+  padding: 6px 10px 8px;
+}
+
+.region-box .region-head {
+  margin: 0;
+}
+
+.region-box .region-head h2 {
+  font-size: 17px;
+}
+
+.region-box .region-panic {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.region-box .panic-bar.big i {
+  width: 14px;
+  height: 9px;
+}
+
+.region-box .region-facts {
+  margin: 0;
+  gap: 1px 8px;
+  font-size: 12px;
+}
+
+.region-box .sat-launch {
+  margin: 2px 0 0;
+}
+
+.region-box .zone-bonus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 3px 6px;
+}
+
+/* ---------- 지도 아래: 범례·권역 위성·전 지구 요약 ---------- */
+.map-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding: 0 4px;
 }
 
 .geo-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 4px 12px;
   align-items: center;
-  justify-content: center;
   font-size: 12px;
   color: var(--muted);
 }
@@ -744,47 +1120,41 @@
   background: var(--p5);
 }
 
-.lg-item .pin-glyph {
-  width: 18px;
-  height: 18px;
-  font-size: 10px;
+.zone-strip {
+  display: flex;
+  gap: 6px;
 }
 
-.zone-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.zone-card {
-  padding: 6px 8px 8px;
-  border: 3px solid var(--ink);
-  border-radius: 6px;
-  background: #0d171c;
-  box-shadow:
-    inset 0 0 0 1px #24363e,
-    var(--chunk);
-}
-
-.zone-card.full {
-  box-shadow:
-    inset 0 0 0 1px var(--xp),
-    var(--chunk);
-}
-
-.zone-head {
+.zone-chip {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 4px;
+  gap: 6px;
+  padding: 3px 8px !important;
+  font-size: 12px !important;
+  border-width: 2px !important;
+  box-shadow: 0 2px 0 var(--ink) !important;
+  background: #0d171c;
 }
 
-.zone-head b {
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.zone-chip.full {
+  box-shadow:
+    inset 0 0 0 1px var(--xp),
+    0 2px 0 var(--ink) !important;
+}
+
+.zone-chip.selected {
+  color: var(--goal);
+  background: #2d2a14;
+}
+
+.world-sum {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.world-sum.warn {
+  color: var(--warn, #ffb547);
 }
 
 .cov-pips i {
@@ -799,44 +1169,96 @@
   background: var(--xp);
 }
 
-.zone-regions {
+/* ---------- 왼쪽 작전 목록 ---------- */
+.list-box {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
-.zone-region {
+.list-box .alerts,
+.list-box .queue {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.list-tabs {
   display: flex;
+  gap: 6px;
+}
+
+.list-tab {
+  display: flex;
+  flex: 1;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px !important;
+  font-size: 14px !important;
+  font-weight: 800;
+  background: #13212a;
+}
+
+.list-tab.active {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.list-tab .count {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  color: #f4f1e6;
+  background: var(--ink);
+}
+
+.list-filters {
+  display: flex;
   gap: 4px;
-  padding: 2px 5px !important;
-  font-size: 12px;
-  letter-spacing: 0;
-  white-space: nowrap;
+}
+
+.chip-btn {
+  flex: 1;
+  padding: 3px 6px !important;
+  font-size: 12px !important;
   border-width: 2px !important;
-  border-radius: 4px !important;
-  box-shadow: none !important;
-  background: #14222a;
+  box-shadow: 0 2px 0 var(--ink) !important;
+  background: #101b21;
 }
 
-.zone-region > span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.zone-region .mini-panic {
-  flex: none;
-}
-
-.zone-region.selected {
-  background: #2d2a14;
+.chip-btn.active {
   color: var(--goal);
+  background: #2d2a14;
 }
 
-.zone-region .bad {
-  color: var(--danger);
+.list-head {
+  margin: 4px 0 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  list-style: none;
+}
+
+.alert-item.focused .alert-btn {
+  outline: 2px solid var(--goal);
+  outline-offset: 1px;
+  background: #2d2a14;
+}
+
+.alert-pin .alert-btn {
+  box-shadow:
+    inset 3px 0 0 var(--pin),
+    0 2px 0 var(--ink) !important;
+}
+
+.until.calm {
+  color: var(--muted);
+  font-size: 11px;
 }
 
 /* ---------- 지역 상세 ---------- */
@@ -1018,7 +1440,8 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 10px 16px 14px;
+  /* 오른쪽 아래 구석의 소리 버튼(audio.css, 34px)과 감시 진행 버튼이 겹치지 않게 비워 둔다 */
+  padding: 10px 60px 14px 16px;
   border-top: 3px solid var(--ink);
   background: linear-gradient(#0b141a, #0f1b22);
   box-shadow: 0 -2px 0 #1f3440;
@@ -1557,17 +1980,8 @@
     height: calc(46vw + 30px);
   }
 
-  .zone-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .cmd-left {
-    grid-column: 1;
-    grid-row: 3;
-  }
-
-  .cmd-right {
-    grid-column: 2;
+    grid-column: 1 / -1;
     grid-row: 3;
   }
 

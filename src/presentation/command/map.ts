@@ -1,7 +1,7 @@
 // 지구 상황판 지도 캔버스: 픽셀 점 지도(평면 도법) + 공포 색 + 지역 경계 + 굵은 해안 외곽선 + 밤낮 그늘 + 위성 탐지 원.
 // 글자·핀·비행체 표지처럼 눌러야 하는 것은 DOM(view.ts)에 두고, 캔버스는 지형과 움직이는 장식만 그린다.
 // 원작의 3D 지구본·홀로그램 배색은 쓰지 않는다(04 문서 7.1).
-import { CELL_DEG, GRID_COLS, GRID_ROWS, MAP_LAT_TOP, landGrid, regionGrid } from './geo';
+import { CELL_DEG, CELL_LAT_DEG, GRID_COLS, GRID_ROWS, MAP_LAT_TOP, landGrid, regionGrid } from './geo';
 import { HOURS_PER_DAY, type CommandViewModel, type PanicLevel, type RegionView } from './model';
 
 /** 격자 한 칸의 캔버스 픽셀 수 */
@@ -22,6 +22,8 @@ const LEFT_COLOR = '#4a5358';
 const OCEAN = '#0b1a22';
 const OCEAN_GRID = '#12303b';
 const COAST = '#030607';
+/** 위성 탐지 원의 세로 비율 (지도가 남북으로 1.25배 늘어난 만큼 덜 납작하게) */
+const SAT_RING_Y = 0.78;
 
 /** 지역 표지 위치 (0~1 비율 좌표). DOM 표지 배치에 쓴다 */
 export function regionAnchor(vm: CommandViewModel, regionId: string): { x: number; y: number } | null {
@@ -99,7 +101,7 @@ export class WorldMap {
       for (let y = 0; y < MAP_H; y += 6) g.fillRect(x, y, 1, 3);
     }
     for (let lat = 60; lat > -60; lat -= 30) {
-      const y = Math.round(((MAP_LAT_TOP - lat) / CELL_DEG) * P);
+      const y = Math.round(((MAP_LAT_TOP - lat) / CELL_LAT_DEG) * P);
       for (let x = 0; x < MAP_W; x += 6) g.fillRect(x, y, 3, 1);
     }
     // 굵은 해안 외곽선: 땅 칸을 사방으로 한 칸 반 키워 진한 색으로 먼저 깐다
@@ -178,18 +180,18 @@ export class WorldMap {
       for (let i = 0; i < 40; i++) {
         if (i % 2 === 1) continue;
         const ang = (i / 40) * Math.PI * 2 + t * 0.15;
-        g.fillRect(Math.round(x + Math.cos(ang) * radius) - 1, Math.round(y + Math.sin(ang) * radius * 0.62) - 1, 3, 3);
+        g.fillRect(Math.round(x + Math.cos(ang) * radius) - 1, Math.round(y + Math.sin(ang) * radius * SAT_RING_Y) - 1, 3, 3);
       }
       if (launching) continue;
       // 옅은 탐지 영역
       g.fillStyle = 'rgba(63, 240, 210, 0.06)';
       g.beginPath();
-      g.ellipse(x, y, radius, radius * 0.62, 0, 0, Math.PI * 2);
+      g.ellipse(x, y, radius, radius * SAT_RING_Y, 0, 0, Math.PI * 2);
       g.fill();
       // 궤도를 도는 위성 점 (외곽선 + 몸체)
       const ang = t * 0.9 + x * 0.01;
       const sx = Math.round(x + Math.cos(ang) * radius);
-      const sy = Math.round(y + Math.sin(ang) * radius * 0.62);
+      const sy = Math.round(y + Math.sin(ang) * radius * SAT_RING_Y);
       g.fillStyle = COAST;
       g.fillRect(sx - 5, sy - 3, 11, 7);
       g.fillStyle = '#3ff0d2';

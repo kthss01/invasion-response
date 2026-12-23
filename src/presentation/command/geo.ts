@@ -5,10 +5,15 @@
 /** 지도 범위: 경도 -180~180, 위도 MAP_LAT_TOP~MAP_LAT_BOTTOM (남극은 생략) */
 export const MAP_LAT_TOP = 80;
 export const MAP_LAT_BOTTOM = -58;
-/** 격자 한 칸 = 1.5도 */
+/** 격자 한 칸 = 경도 1.5도 */
 export const CELL_DEG = 1.5;
+/**
+ * 격자 한 칸 = 위도 1.2도. 칸은 정사각형으로 그리므로 남북이 1.25배 늘어난다(결정 49 [잠정]):
+ * 가로로 아주 긴 지도를 화면 높이까지 크게 쓰고, 중위도 지역 이름표가 덜 겹치게 한다.
+ */
+export const CELL_LAT_DEG = 1.2;
 export const GRID_COLS = Math.round(360 / CELL_DEG);
-export const GRID_ROWS = Math.round((MAP_LAT_TOP - MAP_LAT_BOTTOM) / CELL_DEG);
+export const GRID_ROWS = Math.round((MAP_LAT_TOP - MAP_LAT_BOTTOM) / CELL_LAT_DEG);
 
 /** 땅덩이 구분. 지역 배정은 같은 땅덩이 안에서만 한다(바다 건너 엉뚱한 지역으로 칠해지지 않게) */
 export type LandId = 'na' | 'sa' | 'eurasia' | 'africa' | 'oceania';
@@ -86,7 +91,7 @@ export function lonLatToMap(lon: number, lat: number): { mapX: number; mapY: num
 
 /** 경위도 → 격자 좌표 (소수) */
 export function lonLatToGrid(lon: number, lat: number): { x: number; y: number } {
-  return { x: (lon + 180) / CELL_DEG, y: (MAP_LAT_TOP - lat) / CELL_DEG };
+  return { x: (lon + 180) / CELL_DEG, y: (MAP_LAT_TOP - lat) / CELL_LAT_DEG };
 }
 
 function inside(lon: number, lat: number, pts: LandShape['pts']): boolean {
@@ -106,7 +111,7 @@ export function landGrid(): readonly (LandId | null)[] {
   if (landCache) return landCache;
   const grid: (LandId | null)[] = new Array(GRID_COLS * GRID_ROWS).fill(null);
   for (let y = 0; y < GRID_ROWS; y++) {
-    const lat = MAP_LAT_TOP - (y + 0.5) * CELL_DEG;
+    const lat = MAP_LAT_TOP - (y + 0.5) * CELL_LAT_DEG;
     for (let x = 0; x < GRID_COLS; x++) {
       const lon = -180 + (x + 0.5) * CELL_DEG;
       for (const s of SHAPES) {

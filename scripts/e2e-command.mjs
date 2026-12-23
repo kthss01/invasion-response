@@ -110,7 +110,24 @@ const vmOf = () => cmd(() => {
   return { hour: vm.clock.hour, running: vm.running, alert: vm.alerts[0]?.type ?? null, alerts: vm.alerts.length, sat: vm.satellites, left: vm.regionsLeft };
 });
 const regionName = () => page.locator('.region-box h2').textContent();
-check('지휘소: 지역 15·권역 5·바로가기 6', (await page.locator('.geo-label').count()) === 15 && (await page.locator('.zone-card').count()) === 5 && (await page.locator('.sc-btn').count()) === 6);
+check('지휘소: 지역 15·권역 5·바로가기 6', (await page.locator('.geo-label').count()) === 15 && (await page.locator('.zone-chip').count()) === 5 && (await page.locator('.sc-btn').count()) === 6);
+// 결정 49: 지도가 가운데 패널 높이를 대부분 쓰고, 핀은 지도 안·서로 겹치지 않게 놓인다
+const mapBox = await ev(() => {
+  const m = document.querySelector('.geo-map').getBoundingClientRect();
+  const f = document.querySelector('.geo-frame').getBoundingClientRect();
+  const pins = [...document.querySelectorAll('.geo-pin')].map((n) => n.getBoundingClientRect());
+  const inside = pins.every((r) => r.left >= m.left - 1 && r.top >= m.top - 1 && r.right <= m.right + 1 && r.bottom <= m.bottom + 1);
+  let overlaps = 0;
+  for (let i = 0; i < pins.length; i++)
+    for (let j = i + 1; j < pins.length; j++) {
+      const a = pins[i];
+      const b = pins[j];
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) overlaps++;
+    }
+  return { fill: m.height / f.height, inside, overlaps, pins: pins.length };
+});
+check('지도: 패널 높이 85% 이상·핀이 지도 안·겹침 없음', mapBox.fill > 0.85 && mapBox.inside && mapBox.overlaps === 0 && mapBox.pins >= 2, JSON.stringify(mapBox));
+check('작전 종류 표식: 스토리 별·추락지 세모 (범례 6종)', (await page.locator('.geo-pin[data-cat="story"] .shape-star').count()) === 1 && (await page.locator('.geo-pin[data-cat="crash"] .shape-triangle').count()) === 1 && (await page.locator('.lg-cat').count()) === 6);
 check('지휘소: 시계 1개월 차 3일 08:00', (await page.locator('[data-live="date"]').textContent()).includes('1개월 차 · 3일') && (await page.locator('[data-live="time"]').textContent()) === '08:00');
 const mapLit = await ev(() => {
   const c = document.querySelector('.geo-canvas');
@@ -134,8 +151,8 @@ const pt = await ev(() => {
 });
 await page.mouse.click(pt.x, pt.y);
 check('지도 캔버스 클릭 → 그 지역 선택(오세아니아)', (await regionName()) === '오세아니아');
-await page.locator('.zone-region', { hasText: '서유럽' }).click();
-check('권역 카드 지역 클릭 → 선택(서유럽)', (await regionName()) === '서유럽');
+await page.locator('.zone-chip[data-area="area_eu"]').click();
+check('권역 칩 클릭 → 그 권역 첫 지역 선택(서유럽)', (await regionName()) === '서유럽');
 check('위성 가동 지역 → 발사 버튼 없음', (await page.locator('.sat-btn').count()) === 0);
 
 await page.locator('[data-speed="2"]').click();
@@ -180,8 +197,26 @@ const clock1 = await page.locator('[data-live="time"]').textContent();
 const pinLeft = await page.locator('.geo-pin.pin-abduction .until').first().textContent();
 check('시간 진행 → 시계·남은 시간 글자만 갱신', clock0 !== clock1 && pinLeft.includes('19시간'), `${clock0} → ${clock1}, ${pinLeft}`);
 await page.locator('.geo-pin[data-pin="pin-abd-2"]').click();
-check('핀 클릭 → 그 지역 선택(북아프리카)', (await regionName()) === '북아프리카');
+const brief = page.locator('.focus-card.brief[data-brief="pin-abd-2"]');
+const briefText = (await brief.count()) ? await brief.textContent() : '';
+check('핀 클릭 → 작전 브리핑(지역·목표·위험도·남은 시간·보상·방치)', ['북아프리카', '목표', '위험도', '남은 시간', '예상 보상', '방치하면', '공포'].every((t) => briefText.includes(t)), briefText.slice(0, 120));
 await shot('7-map-pins');
+await page.keyboard.press('Escape');
+check('Esc → 브리핑 닫힘, 지역 상세(북아프리카)', (await page.locator('.focus-card.brief').count()) === 0 && (await regionName()) === '북아프리카');
+await page.locator('.alert-btn[data-mission="pin-abd-2"]').click();
+check('목록에서 고르면 같은 브리핑', (await page.locator('.focus-card.brief[data-brief="pin-abd-2"]').count()) === 1 && (await page.locator('.alert-item.focused').count()) === 1 && (await page.locator('.geo-pin.focused[data-pin="pin-abd-2"]').count()) === 1);
+await page.keyboard.press('Enter');
+check('브리핑 Enter → 출격 준비로 (openMission)', (await cmd(() => window.__slCommand.state.opened.at(-1))) === 'launch:pin-abd-2' && (await page.locator('.focus-card.brief').count()) === 0);
+await page.locator('[data-filter="story"]').click();
+const storyOnly = await page.locator('.cmd-left .alert-btn').evaluateAll((ns) => ns.map((n) => n.dataset.mission ?? n.dataset.contact));
+check('거르개 "스토리" → 스토리 작전만', JSON.stringify(storyOnly) === '["pin-story-2"]', JSON.stringify(storyOnly));
+await page.locator('[data-filter="all"]').click();
+await page.locator('.geo-pin[data-pin="pin-story-2"]').click();
+check('스토리 브리핑: 장 번호·시한 없음·본부 아닌 지역(북유럽)', /2장/.test(await page.locator('.focus-card.brief').textContent()) && /시한 없음/.test(await page.locator('.focus-card.brief').textContent()) && /북유럽/.test(await page.locator('.focus-card.brief').textContent()));
+await page.locator('.focus-close').click();
+await page.locator('[data-list-tab="queue"]').click();
+check('예정 탭 → 예정 사건 목록', (await page.locator('.cmd-left .q-item').count()) >= 1);
+await page.locator('[data-list-tab="ops"]').click();
 
 await page.locator('.sc-btn[data-shortcut="barracks"]').click();
 check('바로가기(병영) → openFacility(barracks)', (await cmd(() => window.__slCommand.state.opened.at(-1))) === 'barracks');
@@ -206,7 +241,9 @@ await page.locator('.geo-label[data-region="mideast"]').click();
 await page.locator('.sat-btn').click();
 const launched = await vmOf();
 check('위성 발사 → launchSatellite, 재고 0·발사 중 +1', JSON.stringify(await cmd(() => window.__slCommand.state.launches)) === '["mideast"]' && launched.sat.inStock === 0 && launched.sat.launching === 1, JSON.stringify(launched.sat));
+await page.locator('[data-list-tab="queue"]').click();
 check('대기열에 위성 궤도 진입(2일)', (await page.locator('.q-satellite .until').textContent()) === '2일');
+await page.locator('[data-list-tab="ops"]').click();
 await page.locator('.geo-label[data-region="af-south"]').click();
 check('재고 없음 → 다른 지역 발사 버튼 잠김·이유 표시', (await page.locator('.sat-btn').isDisabled()) && (await page.locator('.sat-launch > small').textContent()).includes('재고 없음'));
 await shot('9-after-report');

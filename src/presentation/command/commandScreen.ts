@@ -5,9 +5,24 @@
 //   - 사건이 생기면 소유자가 running=false 로 멈추고 alerts 에 카드를 넣는다. 맨 앞 카드를 띄우고 행동을 act 로 알린다.
 import './command.css';
 import { audio } from '../../audio';
-import { SCAN_SPEEDS, initialCommandUi, structureKey, type CommandActionId, type CommandAlertType, type CommandUiState, type CommandViewModel, type RegionId, type ScanSpeedIndex, type ShortcutId } from './model';
+import {
+  SCAN_SPEEDS,
+  focusAlive,
+  initialCommandUi,
+  structureKey,
+  type CommandActionId,
+  type CommandAlertType,
+  type CommandFocus,
+  type CommandUiState,
+  type CommandViewModel,
+  type ListTab,
+  type MissionFilter,
+  type RegionId,
+  type ScanSpeedIndex,
+  type ShortcutId,
+} from './model';
 import { WorldMap } from './map';
-import { renderCommand, updateLive, type CommandCallbacks } from './view';
+import { arrangePins, renderCommand, updateLive, type CommandCallbacks } from './view';
 
 export interface CommandActions {
   /** 감시 진행/중지 (7.7). 소유자가 running 을 바꾸고 update 한다 */
@@ -22,8 +37,13 @@ export interface CommandActions {
    * 공중전 런(air-combat 세션 startAirRun)을 시작하고, 결과(onAirEnd → AirReport)를 메타가 반영한 뒤 update(vm) 한다.
    */
   act(alertId: string, actionId: CommandActionId): void;
-  /** 비행체 클릭 (앱 통합, 선택): 요격기 선택 창을 연다. 없으면 그 지역을 선택한다 */
+  /** 비행체 브리핑의 "요격 준비" (앱 통합, 선택): 요격기 선택 창을 연다 */
   contact?(contactId: string): void;
+  /**
+   * 작전 브리핑의 "출격 준비로" (결정 49, 선택): 그 작전을 고른 채 기지 출격 준비 화면으로 간다.
+   * 없으면 작전실 바로가기(openFacility('ops'))로 대신한다
+   */
+  openMission?(missionId: string): void;
   /** 지역 선택 알림 (7.7, 선택). 화면은 스스로 선택을 그린다 */
   selectRegion?(regionId: RegionId): void;
   /** 기지 시설 바로가기 (확장) */
@@ -65,6 +85,8 @@ export class CommandScreen {
   private lastTs = 0;
   private animT = 0;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
+  /** 지도 크기가 바뀌면 핀 자리를 다시 잡는다 */
+  private readonly resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => arrangePins(this.root));
 
   constructor(
     host: HTMLElement,
@@ -96,6 +118,7 @@ export class CommandScreen {
   }
 
   hide(): void {
+    this.resize?.disconnect();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
     cancelAnimationFrame(this.raf);
@@ -106,6 +129,8 @@ export class CommandScreen {
     this.vm = vm;
     if (!this.ui) this.ui = initialCommandUi(vm);
     if (this.ui.selectedRegionId && !vm.regions.some((r) => r.id === this.ui!.selectedRegionId)) this.ui.selectedRegionId = vm.hqRegionId ?? null;
+    // 브리핑 대상이 사라지면(작전 만료·비행체 이탈) 닫는다. 다시 그리기는 구조 변경이 맡는다
+    if (this.ui.focus && !focusAlive(vm, this.ui.focus)) this.ui.focus = null;
     if (!this.visible) return;
     if (structureKey(vm) === this.key) updateLive(this.root, vm);
     else this.render();
@@ -120,8 +145,34 @@ export class CommandScreen {
   selectRegion(id: RegionId): void {
     if (!this.ui) return;
     this.ui.selectedRegionId = id;
+    this.ui.focus = null;
     this.render();
     this.actions.selectRegion?.(id);
+  }
+
+  /** 작전·비행체 브리핑 열기/닫기 (핀·목록이 같은 브리핑을 연다, 결정 49) */
+  focus(f: CommandFocus | null): void {
+    if (!this.ui || !this.vm) return;
+    if (f && !focusAlive(this.vm, f)) return;
+    const same = f !== null && this.ui.focus?.type === f.type && this.ui.focus.id === f.id;
+    this.ui.focus = f;
+    if (f) {
+      const regionId = f.type === 'mission' ? this.vm.missions.find((m) => m.id === f.id)?.regionId : this.vm.contacts.find((c) => c.id === f.id)?.regionId;
+      if (regionId) this.ui.selectedRegionId = regionId;
+      if (!same) audio.ui('type');
+    }
+    this.render();
+  }
+
+  private setList(patch: { filter?: MissionFilter; listTab?: ListTab }): void {
+    if (!this.ui) return;
+    Object.assign(this.ui, patch);
+    this.render();
+  }
+
+  /** 화면을 떠나는 행동 전에 감시를 멈춘다 */
+  private pauseScan(): void {
+    if (this.vm?.running) this.actions.toggleScan();
   }
 
   /** 시간을 hours 만큼 즉시 진행한다 (검증·디버그용, 감시 진행과 같은 경로) */
@@ -137,10 +188,20 @@ export class CommandScreen {
       onSelectRegion: (id) => this.selectRegion(id),
       onContact: this.actions.contact
         ? (id) => {
-            if (this.vm?.running) this.actions.toggleScan();
+            this.pauseScan();
             this.actions.contact?.(id);
           }
         : undefined,
+      onFocus: (f) => this.focus(f),
+      onLaunchMission: (id) => {
+        this.pauseScan();
+        if (this.ui) this.ui.focus = null;
+        this.render();
+        if (this.actions.openMission) this.actions.openMission(id);
+        else this.actions.openFacility('ops');
+      },
+      onFilter: (filter) => this.setList({ filter }),
+      onListTab: (listTab) => this.setList({ listTab }),
       onMapClick: (x, y) => {
         const id = this.map.regionAt(x, y);
         if (id) this.selectRegion(id);
@@ -179,6 +240,12 @@ export class CommandScreen {
     this.key = structureKey(this.vm);
     this.root.replaceChildren(renderCommand(this.vm, this.ui, this.callbacks(), this.map.canvas));
     this.map.draw(this.vm, this.ui.selectedRegionId, this.animT);
+    arrangePins(this.root);
+    const mapEl = this.root.querySelector('.geo-map');
+    if (this.resize && mapEl) {
+      this.resize.disconnect();
+      this.resize.observe(mapEl);
+    }
     this.shownAlertId = alert?.id ?? null;
     if (isNewAlert) {
       const sound = ALERT_SOUND[alert.type];
@@ -202,6 +269,22 @@ export class CommandScreen {
           e.preventDefault();
           primary.click();
         }
+      }
+      return;
+    }
+    const focus = this.ui?.focus ?? null;
+    if (focus && e.key === 'Escape') {
+      e.preventDefault();
+      audio.ui('back');
+      this.focus(null);
+      return;
+    }
+    if (focus && e.key === 'Enter') {
+      if (document.activeElement instanceof HTMLButtonElement && this.root.contains(document.activeElement)) return;
+      const go = this.root.querySelector('.brief-go:not(:disabled)') as HTMLButtonElement | null;
+      if (go) {
+        e.preventDefault();
+        go.click();
       }
       return;
     }

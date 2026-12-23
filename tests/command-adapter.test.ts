@@ -39,7 +39,12 @@ describe('지휘소 뷰 모델 (실제 전략층)', () => {
       expect(p.panicIfIgnored[p.regionId]).toBe(PANIC.abductionIgnored);
       expect(p.hoursLeft).toBe(offer.expiresAtHour! - 8); // 08:00 시작
     }
-    expect(vm.missions.find((m) => m.origin === 'story')?.regionId).toBe(c.strategy.hqRegion);
+    // 결정 49: 스토리 핀은 본부가 아니라 시드로 정한 지역 (1장은 본부와 같은 권역)
+    const story = vm.missions.find((m) => m.origin === 'story')!;
+    expect(story.regionId).not.toBe(c.strategy.hqRegion);
+    expect(regionById(vm, story.regionId)?.area).toBe(regionById(vm, c.strategy.hqRegion)?.area);
+    expect(story.chapter).toBe(1);
+    expect(campaignToCommandVm(c, createCommandClock()).missions.find((m) => m.origin === 'story')?.regionId).toBe(story.regionId);
   });
 
   it('궤도 진입 위성·월간 보고가 예정 목록에, 지난 보고가 보고서로', () => {

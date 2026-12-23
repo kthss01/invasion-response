@@ -219,7 +219,7 @@ export class CampaignFlow {
     this.defeat.show(campaignToDefeatView(c), { restart: () => this.startNew(), toTitle: () => this.showTitle() });
   }
 
-  toBase(tab: BaseTab = 'hub', notices: string[] = []): void {
+  toBase(tab: BaseTab = 'hub', notices: string[] = [], missionId?: string): void {
     const c = this.campaign;
     if (!c) return this.showTitle();
     this.enter('base');
@@ -242,7 +242,7 @@ export class CampaignFlow {
     );
     if (campaignComplete(c)) notices = [...notices, '모든 스토리 작전을 마쳤습니다. 캠페인 승리! (이어서 일반 작전을 할 수 있습니다)'];
     if (campaignLost(c)) notices = [...notices, '협약 지역이 너무 많이 이탈해 방위 협약이 무너졌습니다. 캠페인 패배 — 지구 상황판의 시간은 더 흐르지 않습니다.'];
-    this.base.show(campaignToBaseVm(c, { notices }), tab);
+    this.base.show(campaignToBaseVm(c, { notices }), tab, missionId);
   }
 
   toCommand(): void {
@@ -263,6 +263,7 @@ export class CampaignFlow {
         this.refreshCommand();
       },
       contact: (contactId) => this.openPicker(contactId),
+      openMission: (missionId) => this.toBase('launch', [], missionId),
       launchSatellite: (regionId) => {
         // 위성 발사 (04 3.4): 재고·관제 용량·지역 상태는 메타가 검사한다. 화면은 canLaunchSatellite 로 버튼을 막는다
         if (!this.campaign) return;

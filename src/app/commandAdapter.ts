@@ -6,7 +6,7 @@
 import { findResearch } from '../content/research';
 import { facilityDef } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
-import { findRegionByName } from '../content/missions';
+import { STORY_MISSIONS, findRegionByName } from '../content/missions';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
 import {
@@ -32,6 +32,7 @@ import type { BaseEvent } from '../meta/facilities/types';
 import { lonLatToMap } from '../presentation/command/geo';
 import {
   DEFAULT_SHORTCUTS,
+  assignStoryRegions,
   HOURS_PER_DAY,
   makeClock,
   clampPanic,
@@ -164,11 +165,22 @@ export function contactRegion(k: Pick<UfoContactState, 'id' | 'regionId'>): Regi
   return k.regionId ?? STRATEGY_REGIONS[hashOf(k.id) % STRATEGY_REGIONS.length].id;
 }
 
-/** 작전 핀의 지역: 전략층 regionId (납치·테러·추락지). 없으면 옛 규칙(스토리 = 본부, 일반 = 메타 권역 대응) */
+/** 스토리 장 번호 (chapterId → 1~7). 모르면 undefined */
+function storyChapter(m: CampaignState['missions'][number]): number | undefined {
+  return m.story ? STORY_MISSIONS.find((d) => d.chapterId === m.chapterId)?.number : undefined;
+}
+
+/**
+ * 작전 핀의 지역: 전략층 regionId (납치·테러·추락지). 없으면
+ * 스토리 = 캠페인 시드로 정한 장별 지역(결정 49, model.assignStoryRegions — 저장된 시드로 늘 같은 배정), 일반 = 메타 권역 대응
+ */
 function missionPinRegion(c: CampaignState, m: CampaignState['missions'][number]): RegionId {
   if (m.regionId) return m.regionId;
   if (m.origin === 'crash') return STRATEGY_REGIONS[hashOf(m.id) % STRATEGY_REGIONS.length].id;
-  if (m.story) return c.strategy.hqRegion;
+  if (m.story) {
+    const plan = assignStoryRegions(c.seed, c.strategy.hqRegion, STRATEGY_REGIONS, STORY_MISSIONS.length);
+    return plan[(storyChapter(m) ?? 1) - 1] ?? c.strategy.hqRegion;
+  }
   return missionRegion(m.region, false);
 }
 
@@ -279,15 +291,19 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
   const missions: MissionPinView[] = c.missions.map((m) => {
     const pin: MissionPinView = {
       id: m.id,
-      origin: m.origin ?? (m.story ? 'story' : 'council'),
+      origin: m.origin ?? (m.story ? 'story' : 'general'),
       kind: m.kind,
       title: m.title,
       regionId: missionPinRegion(c, m),
       hoursLeft: m.expiresAtHour === undefined ? null : Math.max(0, m.expiresAtHour - hour),
       rewardsText: [...materialText(m.rewards), ...(m.staffReward ? [`${m.staffReward.kind === 'scientists' ? '과학자' : '기술자'} +${m.staffReward.count}`] : [])],
       panicIfIgnored: panicIfIgnored(c, m),
+      site: m.region,
+      difficulty: m.difficulty,
     };
     if (m.groupId) pin.groupId = m.groupId;
+    const chapter = storyChapter(m);
+    if (chapter !== undefined) pin.chapter = chapter;
     return pin;
   });
   return {

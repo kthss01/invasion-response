@@ -44,6 +44,15 @@ export function openCommandMock(host: HTMLElement): CommandMockHandle {
       state.opened.push(id);
       refresh();
     },
+    // 브리핑 "출격 준비로" (결정 49): 기록만 한다
+    openMission: (id) => {
+      state.opened.push(`launch:${id}`);
+      refresh();
+    },
+    contact: (id) => {
+      state.opened.push(`intercept:${id}`);
+      refresh();
+    },
     exit: () => {
       state.exits++;
       handle.screen.hide();
