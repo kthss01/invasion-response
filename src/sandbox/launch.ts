@@ -11,7 +11,7 @@ import { findChapter } from '../content/chapters';
 import { crowdFamilyForChapter, type CrowdFamily } from '../content/visuals';
 import { COVERT_OPERATIONS, type CovertMode } from '../content/covertMissions';
 import { MISSION_KIND_OF, storyOffer } from '../simulation/launch';
-import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, RankIndex, RunLaunch } from '../squad/contract';
+import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, PsiLevel, RankIndex, RunLaunch } from '../squad/contract';
 import { sandboxArena, SANDBOX_DEFEND_NAMES } from './bases';
 import { REGIONS } from '../content/missions';
 import { placeForMission, SITE_PLACES } from '../terrain/places';
@@ -50,6 +50,7 @@ export function soldierAbilities(s: SandboxSoldierConfig): string[] {
 
 /** 테스트 대원 → 출격 대원 */
 export function toDeployedSoldier(s: SandboxSoldierConfig, index: number): DeployedSoldier {
+  const psi = s.augments?.psi;
   return {
     id: `sandbox-${index + 1}`,
     name: `시험 ${index + 1} · ${CLASS_NAMES[s.classId]} ${RANK_NAMES[s.rank]}`,
@@ -59,6 +60,7 @@ export function toDeployedSoldier(s: SandboxSoldierConfig, index: number): Deplo
     abilities: soldierAbilities(s),
     targetPriority: s.targetPriority,
     loadout: { weaponTier: s.tier, gun: s.gun, fireMode: s.fireMode, armor: s.armor, items: s.items.slice() },
+    ...(psi ? { psi: { level: psi.tier as PsiLevel, picks: psi.picks.slice() } } : {}),
   };
 }
 

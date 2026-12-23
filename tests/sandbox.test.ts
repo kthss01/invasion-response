@@ -443,6 +443,27 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     expect(s.enemies.some((e) => e.ranged)).toBe(true);
   });
 
+  it('감응병 카드 둘: 고른 감응 능력이 런에 들어가고 20초 안에 실제로 쓰인다', () => {
+    const cards: [string, string[]][] = [
+      ['psi-scatter', ['psi_dread', 'psi_dominate']],
+      ['psi-shelter', ['psi_courage', 'psi_ward']],
+    ];
+    for (const [id, picks] of cards) {
+      const s = sceneState(findScenario(id)!.apply(defaultConfig()));
+      const psi = s.squad.filter((m) => m.psi);
+      expect(psi.length, id).toBe(1);
+      expect(psi[0].psi!.abilities).toEqual(['psi_rupture', ...picks]);
+      const used = new Set<string>();
+      for (let i = 0; i < 20 * 60; i++) {
+        runFor(s, 1 / 60);
+        for (const e of s.events) if (e.type === 'psiCast') used.add(e.abilityId);
+        s.events.length = 0;
+      }
+      for (const p of picks) expect([...used], id).toContain(p);
+    }
+    expect(sceneState(findScenario('surrounded')!.apply(defaultConfig())).psi).toBeUndefined();
+  });
+
   it('보스전 마지막 국면: 챕터 보스가 HP 20%로 나와 있고 분대 HP 60%', () => {
     const s = sceneState(findScenario('boss-final')!.apply(defaultConfig()));
     expect(s.boss?.alive).toBe(true);

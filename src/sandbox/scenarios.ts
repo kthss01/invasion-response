@@ -46,6 +46,12 @@ function midSquad(tier: WeaponTier = 'conventional'): SandboxSoldierConfig[] {
   ];
 }
 
+/** 감응병 분대 4명 (09 6절): 돌격병이 3단계 감응병이고 2·3단계 능력은 카드가 정한다 */
+function psiSquad(picks: string[]): SandboxSoldierConfig[] {
+  const [assault, ...rest] = midSquad();
+  return [...rest, normalizeSoldier({ ...assault, augments: { psi: { tier: 3, picks } } })];
+}
+
 /** 후반 분대 6명 (계급 5, 레이저) */
 function lateSquad(): SandboxSoldierConfig[] {
   return [
@@ -178,6 +184,24 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     line: '지휘 개체 곁에 연결체 두 쌍이 붙어 갑주 돌격체를 강화한다.',
     watch: ['연결선이 큰 적을 강화하는지', '연결체를 먼저 끊으면 약해지는지', '지휘 개체 보호막이 다시 차는지'],
     apply: (c) => ground(c, 'commander-linker', { place: 'research', squad: lateSquad(), mission: 'general:eliminate', chapter: 5, threat: 4, scene: { startSec: 120, enemies: [g('commander', 1), g('linker', 2), g('brute', 3)] } }),
+  },
+  {
+    id: 'psi-scatter',
+    lab: 'ground',
+    group: 'enemies',
+    name: '감응병: 흩고 지배한다',
+    line: '감응병 하나가 낀 분대에 무리와 정예가 함께 몰려온다. 공포의 파동과 지배를 고른 구성이다.',
+    watch: ['무리가 가까이 오면 공포의 파동으로 흩어지는지', '정예 하나가 아군이 되어 싸우는지', '적이 의지로 버티면 "저항!"이 뜨는지'],
+    apply: (c) => ground(c, 'psi-scatter', { place: 'suburb', squad: psiSquad(['psi_dread', 'psi_dominate']), mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('brute', 2, 'mid', true), g('chaser', 26), g('spitter', 3)] } }),
+  },
+  {
+    id: 'psi-shelter',
+    lab: 'ground',
+    group: 'enemies',
+    name: '감응병: 버티고 막는다',
+    line: '사수가 여러 방향에서 쏘고 척후체가 곁에 붙었다. 용기의 파동과 방어 구역을 고른 구성이다.',
+    watch: ['돔이 밖에서 온 탄을 막는지', '돔 안에서 버틸지 옮길지', '붙은 적이 용기의 파동에 밀려나는지'],
+    apply: (c) => ground(c, 'psi-shelter', { place: 'farmland', squad: psiSquad(['psi_courage', 'psi_ward']), mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('spitter', 10), g('chaser', 14, 'near'), g('brute', 2)] } }),
   },
   {
     id: 'rival-cell',
