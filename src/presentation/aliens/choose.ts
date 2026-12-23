@@ -109,7 +109,8 @@ export function chapterBossColumn(e: Enemy, look: LookId, balance: Balance): num
     case 'nest_controller':
       return Math.max(after(ai.timerB, B.nest_controller.pulseTelegraph), before(ai.timerA, B.nest_controller.linkInterval));
     case 'overseer':
-      return ai.wardLeft > 0 ? wind + 1 : before(ai.timerB, B.overseer.summonInterval);
+      // 흰빛 막은 시뮬레이션 예고가 없으므로, 켜지기 직전부터 준비 자세로 알린다
+      return ai.wardLeft > 0 ? wind + 1 : Math.max(before(ai.timerB, B.overseer.summonInterval), before(ai.timerA, B.overseer.wardInterval));
     case 'origin':
       return before(ai.timerA, B.origin.ringInterval * (ai.phase >= 2 ? 0.7 : 1));
     default:

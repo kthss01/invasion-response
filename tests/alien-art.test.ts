@@ -173,6 +173,8 @@ describe('외형·자세 고르기', () => {
     expect(col('walker', { timerA: w.volleyInterval - 0.1 })).toBeLessThan(0);
     expect(col('brood_mother', { timerA: BALANCE.chapterBosses.brood_mother.spawnInterval - 0.1 })).toBe(1);
     expect(col('overseer', { wardLeft: 1 })).toBe(1);
+    expect(col('overseer', { timerA: BALANCE.chapterBosses.overseer.wardInterval - 0.2 })).toBe(1); // 막이 켜지기 전 예고
+    expect(col('overseer', {})).toBeLessThan(0);
     expect(chapterBossColumn(enemy(), 'chaser', BALANCE)).toBe(-1);
     // 근원체 겉모습은 HP 가 아니라 행동 단계를 따른다
     expect(chooseVariant(enemy({ kind: 'boss', role: 'origin', hp: 10, ai: ai({ phase: 2 }) }), 'mixed').key).toBe('origin#2');

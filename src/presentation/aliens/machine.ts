@@ -217,6 +217,6 @@ export const spire: Draw = (g, p, t) => {
     }
     g.part().limb([0, 0, 6], 2.2, [0, 0, 12], 1.5, IRON);
     g.part().ball([0, 0, 17], [4.6 + beat * 1.1, 4.6 + beat * 1.1, 6.0 + beat * 1.3 + (open ? 1.2 : 0)], core);
-    if (stage > 0) for (const y of [-1, 1]) g.part().limb([3, y * 3, 20], 0.6, [6.5 + beat, y * 6.5, 23], 0.4, PLASMA);
+    if (stage > 0) for (const y of [-1, 1]) g.part().limb([3, y * 3, 20], 0.6, [6.5 + beat, y * 6.5, 23], 0.4, WHITE);
   });
 };
