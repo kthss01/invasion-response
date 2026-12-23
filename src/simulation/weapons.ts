@@ -40,6 +40,7 @@ import { rivalSmokeSpread, shieldBlocks } from './rival/branches';
 import type { Enemy, RocketFx, RunState, Soldier } from './state';
 import { onShiftPulse, onShiftReloaded, shiftCooldownMul, shiftPierce, shiftReloadMul } from './shift';
 import { hitsWall, sees, shove } from './walls';
+import { cellsOn, healSoldier, medicCells } from './healthCells';
 
 const scratch: Enemy[] = [];
 
@@ -591,7 +592,7 @@ function medicHeal(state: RunState, s: Soldier): void {
   const amount = h.amount * s.mods.healMul;
   for (const o of state.squad) {
     if (distSq(s.x, s.y, o.x, o.y) > h.radius * h.radius) continue;
-    if (o.state === 'active') o.hp = Math.min(o.maxHp, o.hp + amount);
+    if (o.state === 'active') healSoldier(state, o, amount);
     else if (o.state === 'downed' || o.state === 'carried') {
       if (!o.stabilized) {
         o.stabilized = true;
@@ -631,6 +632,10 @@ function updateClassKits(state: RunState, dt: number): void {
       s.kitTimer = rocketInterval(state, s);
       if (hasAbility(s, 'heavy_rocket_launcher')) triggerAbility(state, s, 'heavy_rocket_launcher', s.kitTimer);
     } else {
+      if (cellsOn(state)) {
+        if (medicCells(state, s)) s.kitTimer = healInterval(state, s);
+        continue;
+      }
       if (!woundedAllyNear(state, s, k.heal.radius)) continue;
       s.kitTimer = healInterval(state, s);
       medicHeal(state, s);

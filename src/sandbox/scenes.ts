@@ -5,6 +5,7 @@
 import { packStartTime, giveCrowdRoles, onCrowdSpawned } from '../simulation/crowdRoles';
 import { spawnChapterBoss, spawnLinkerPair } from '../simulation/chapterThreats';
 import { countNormalAlive, createSpawn, makeElite } from '../simulation/enemies';
+import { exposeSoldier } from '../simulation/healthCells';
 import { damageSoldier } from '../simulation/squad';
 import { queueCommand } from '../simulation/commands';
 import { ticksPerSecond, type RunState } from '../simulation/state';
@@ -208,6 +209,7 @@ export function applyScene(state: RunState, scene: SandboxScene): SceneApplied {
     const s = state.squad[state.squad.length - 1 - k];
     for (let tries = 0; tries < 4 && s.state === 'active'; tries++) {
       s.invuln = 0;
+      exposeSoldier(s); // 체력 칸 규칙이면 1칸만 남긴다
       damageSoldier(state, s, s.maxHp * 100 + 1000);
     }
     if (s.state === 'downed') out.downed++;

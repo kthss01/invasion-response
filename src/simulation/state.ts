@@ -31,6 +31,7 @@ import { createShift, shiftEnabled, type ShiftRun } from './shift';
 import { shiftBalance } from './shiftHorde';
 import type { TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
+import type { CellEvent, SoldierCells } from './healthCells';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -88,6 +89,8 @@ export interface Soldier {
   /** 용기의 파동을 받는 남은 시간(초)과 다시 밀어낼 때까지(초): 정신 교란에 걸리지 않고, 닿은 적을 밀어낸다 */
   steadyLeft?: number;
   steadyPushLeft?: number;
+  /** 체력 칸 상태 (healthCells.ts). 있으면 hp·maxHp 는 칸 수다 */
+  cells?: SoldierCells;
   invuln: number;
   faceX: number;
   faceY: number;
@@ -431,6 +434,8 @@ export interface EnemyShot {
   source?: 'rival';
   /** 엄폐물 안에서 쏜 탄: 처음 빠져나올 때까지는 막히지 않는다. 첫 이동 때 정한다 */
   leavingCover?: boolean;
+  /** 예고가 있는 큰 한 발 (체력 칸 규칙에서 2칸) */
+  heavy?: true;
 }
 
 /** 현장 전리품 (결정 27). key: 재료 키(sample, alloy, core, fragment, rare) 또는 specimen:<적 ID> */
@@ -488,6 +493,7 @@ export type GameEvent =
   | MechEvent
   /** 유전자 강화가 발동 (genes.ts): mind_recoil 은 되받은 적의 자리, second_heart 는 쓰러진 자리, battle_rush 는 북돋운 대원의 자리 */
   | { type: 'geneTriggered'; index: number; geneId: string; x: number; y: number }
+  | CellEvent // 체력 칸 (healthCells.ts)
   /**
    * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
    * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).

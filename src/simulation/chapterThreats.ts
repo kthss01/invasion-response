@@ -8,6 +8,7 @@ import { countNormalAlive, createEnemy, enemyTarget, makeElite, spawnPoint } fro
 import { damageSoldier } from './squad';
 import type { Enemy, EnemyRole, Hazard, RunState } from './state';
 import { pathDirection, shove } from './walls';
+import { isHeavyHazard } from './healthCells';
 
 /** 연결을 받으면 즉사 대신 피해만 입는 대형 개체 (갑주 돌격체·보스·구조물) */
 function isLarge(e: Enemy): boolean {
@@ -184,7 +185,7 @@ function updateHazards(state: RunState, dt: number): void {
     for (const s of state.squad) {
       if (s.state !== 'active') continue;
       const d = distSq(s.x, s.y, h.x, h.y);
-      if (d <= h.radius * h.radius && d >= h.inner * h.inner) damageSoldier(state, s, h.damage);
+      if (d <= h.radius * h.radius && d >= h.inner * h.inner) damageSoldier(state, s, h.damage, false, isHeavyHazard(h));
     }
     state.events.push({ type: 'hazardBlast', x: h.x, y: h.y, radius: h.radius, kind: h.kind });
   }

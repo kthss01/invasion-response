@@ -17,6 +17,7 @@ import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
 import { applyCommands } from './commands';
 import { updateDropship } from './dropship';
+import { updateCells } from './healthCells';
 import { updateItems } from './items';
 import { updateMechs } from './mech';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
@@ -84,6 +85,7 @@ export function step(state: RunState): void {
   separateEnemies(state);
   rebuildHash(state);
   updateAbilities(state, dt);
+  updateCells(state, dt); // 체력 칸 규칙 (켜진 런만)
   updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)
   updateMechs(state, dt); // 기갑병 슈트 능력 (기갑병이 있을 때만)
   updateWeapons(state, dt);

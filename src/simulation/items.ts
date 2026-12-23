@@ -9,6 +9,7 @@ import { scaledDamage } from './combat';
 import { canRepair, repairMech } from './mech';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees } from './walls';
+import { cellsOn, healCells, healSoldier } from './healthCells';
 
 /** 장비 사용 방식. unsupported = 횟수는 있으나 작전 중 사용이 아직 연결되지 않은 장비 [후속] */
 export type ItemUseKind = 'throw' | 'medkit' | 'self' | 'unsupported';
@@ -294,7 +295,8 @@ function updateMedkit(state: RunState, s: Soldier, dt: number): void {
   s.itemAction = null;
   s.itemUses[a.itemId] = Math.max(0, (s.itemUses[a.itemId] ?? 0) - 1);
   if (t.state === 'active') {
-    t.hp = Math.min(t.maxHp, t.hp + t.maxHp * it.medkitHealFrac);
+    if (cellsOn(state)) healCells(state, t, state.balance.hpCells.medkitCells);
+    else healSoldier(state, t, t.maxHp * it.medkitHealFrac);
     state.events.push({ type: 'squadHeal', index: t.index, x: t.x, y: t.y, radius: t.radius * 2 });
   } else {
     if (!t.stabilized) {

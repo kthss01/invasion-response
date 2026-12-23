@@ -8,6 +8,7 @@ import { distSq } from '../core/math';
 import type { DeployedSoldier, MechBuild } from '../squad/contract';
 import { cooldownReady, durationOf, enemyFx, hasAbility, reviveSoldier, triggerAbility } from './abilities';
 import { damageEnemy, scaledDamage } from './combat';
+import { bodyCells, cellsOn, healSoldier } from './healthCells';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
 
@@ -371,8 +372,10 @@ function updateMists(state: RunState, f: MechFx, dt: number): void {
     z.left -= dt;
     for (const s of state.squad) {
       if (distSq(z.x, z.y, s.x, s.y) > z.radius * z.radius) continue;
-      if (s.state === 'active') s.hp = Math.min(s.maxHp, s.hp + (inSuit(s) ? s.maxHp * c.suitFracPerSec : c.hpPerSec) * dt);
-      else if (s.state === 'downed' && canRepair(s)) advanceRepair(state, s, dt / c.reviveSec);
+      if (s.state === 'active') {
+        const cell = cellsOn(state) ? state.balance.hpCells.hpPerCell : 1; // 칸 규칙이면 최대 칸을 체력 수치로 되돌려 비율을 잰다
+        healSoldier(state, s, (inSuit(s) ? s.maxHp * cell * c.suitFracPerSec : c.hpPerSec) * dt);
+      } else if (s.state === 'downed' && canRepair(s)) advanceRepair(state, s, dt / c.reviveSec);
     }
   }
   f.mists = f.mists.filter((z) => z.left > 0);
@@ -477,7 +480,7 @@ function eject(state: RunState, d: Soldier, by: Soldier): void {
   m.lost = true;
   m.hatch = 1;
   d.radius = state.balance.squad.soldierRadius;
-  d.maxHp = m.pilotHp;
+  d.maxHp = cellsOn(state) ? bodyCells(state, m.pilotHp) : m.pilotHp;
   d.abilityStates = [];
   d.abilities = [];
   state.events.push({ type: 'mechEjected', index: d.index, by: by.index, x: d.x, y: d.y });

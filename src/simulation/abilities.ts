@@ -10,6 +10,7 @@ import type { AbilityHudState } from '../squad/contract';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { gunModeStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
+import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
 import { shove } from './walls';
 
 const SCRATCH: Enemy[] = [];
@@ -33,7 +34,7 @@ export function rocketInterval(state: RunState, s: Soldier): number {
 }
 
 export function healInterval(state: RunState, s: Soldier): number {
-  return state.balance.classKits.heal.interval * s.mods.healIntervalMul;
+  return (cellsOn(state) ? state.balance.hpCells.medic.interval : state.balance.classKits.heal.interval) * s.mods.healIntervalMul;
 }
 
 /** 런 시작 때 능력 상태 (hudAbilities 순서, 모르는 ID 는 뺀다). 쿨다운 능력은 준비된 상태로 시작한다 */
@@ -175,6 +176,7 @@ export function onSoldierDowned(state: RunState): void {
     triggerAbility(state, m, 'support_morale');
     const a = abilityState(m, 'support_morale');
     if (a) a.activeLeft = sec;
+    wardSquad(state); // 체력 칸 규칙: 보호막
     return;
   }
 }
@@ -302,8 +304,8 @@ export function onSoldierKill(state: RunState, s: Soldier, e?: Enemy): void {
   const fx = state.balance.abilityFx;
   if (s.state === 'active') {
     if (e && hasAbility(s, 'assault_grit') && s.hp < s.maxHp && distSq(s.x, s.y, e.x, e.y) <= fx.grit.radius * fx.grit.radius) {
-      s.hp = Math.min(s.maxHp, s.hp + fx.grit.heal);
-      state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: 'assault_grit', x: s.x, y: s.y });
+      const healed = cellsOn(state) ? gritKill(state, s) : healSoldier(state, s, fx.grit.heal) >= 0;
+      if (healed) state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: 'assault_grit', x: s.x, y: s.y });
     }
     if (hasAbility(s, 'assault_hit_and_run')) refreshActive(state, s, 'assault_hit_and_run', fx.hitAndRun.sec);
     const cq = abilityState(s, 'assault_close_quarters');
@@ -517,6 +519,7 @@ export function updateAbilities(state: RunState, dt: number): void {
     // 전투 자극제: 반경 안 적 3 이상 (07 10절 enemiesNear, 12.10)
     if (cooldownReady(s, 'support_combat_stim') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
       triggerAbility(state, s, 'support_combat_stim');
+      castWard(state, s); // 체력 칸 규칙: 보호막
     }
     // 일제 포격: 사거리 안 적 25 이상 또는 보스
     if (usesLeft(s, 'heavy_barrage') > 0 && s.fx.barrageLeft <= 0) {
@@ -550,12 +553,14 @@ export function updateAbilities(state: RunState, dt: number): void {
         if ((d.state !== 'downed' && d.state !== 'carried') || !d.stabilized || d.mech?.lost) continue;
         if (distSq(s.x, s.y, d.x, d.y) > r * r) continue;
         triggerAbility(state, s, 'support_rally');
-        reviveSoldier(state, d, d.maxHp * fx.rally.hpFrac);
+        reviveSoldier(state, d, cellsOn(state) ? state.balance.hpCells.medic.rallyCells : d.maxHp * fx.rally.hpFrac);
         break;
       }
     }
-    // 보호 장막: 분대 HP 35% 이하
-    if (usesLeft(s, 'support_shelter') > 0 && state.squadFx.shelterLeft <= 0 && squadHpFrac(state) <= fx.shelter.hpBelow) {
+    // 보호 장막: 분대 HP 35% 이하 (체력 칸 규칙이면 일제 처치)
+    const mass = usesLeft(s, 'support_shelter') > 0 ? massHeal(state, squadHpFrac(state)) : false;
+    if (mass) triggerAbility(state, s, 'support_shelter');
+    if (mass === null && state.squadFx.shelterLeft <= 0 && squadHpFrac(state) <= fx.shelter.hpBelow) {
       triggerAbility(state, s, 'support_shelter');
       state.squadFx.shelterLeft = durationOf('support_shelter', 4);
     }
@@ -569,6 +574,7 @@ function deploySmoke(state: RunState, s: Soldier): void {
   s.fx.smokeUses -= 1;
   state.squadFx.smokes.push({ x: p.x, y: p.y, radius: fx.radius, left: duration, reduction: fx.reduction });
   triggerAbility(state, s, 'support_long_smoke');
+  mendInSmoke(state, p.x, p.y, fx.radius); // 체력 칸 규칙: 마지막 칸 회복
   state.events.push({ type: 'smokeDeployed', x: p.x, y: p.y, radius: fx.radius, duration });
 }
 

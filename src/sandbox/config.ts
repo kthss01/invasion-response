@@ -145,6 +145,8 @@ export interface SandboxGroundConfig {
   place: SandboxPlace;
   /** 뱀서 전환 (결정 79): 많은 적·분대 레벨·전술. 끄면 지금 방식 */
   survivorShift: boolean;
+  /** 체력 칸 규칙 시험 (설계 17). 다른 설정과 따로 켠다 */
+  hpCells: boolean;
   seed: number;
 }
 
@@ -342,6 +344,7 @@ export function defaultConfig(): SandboxConfig {
       interior: 'none',
       place: 'auto',
       survivorShift: false,
+      hpCells: false,
       seed: 1,
     },
     air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, scene: defaultAirScene(), seed: 1 },
@@ -424,6 +427,7 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     interior: oneOf(o.interior, SANDBOX_INTERIORS, d.interior),
     place: oneOf(o.place, SANDBOX_PLACES, d.place),
     survivorShift: o.survivorShift === true,
+    hpCells: o.hpCells === true,
     seed: normalizeSeed(o.seed, d.seed),
   };
 }

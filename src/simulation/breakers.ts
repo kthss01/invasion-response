@@ -165,7 +165,7 @@ function hitSoldiers(state: RunState, e: Enemy): void {
     const rr = e.radius + s.radius;
     if (distSq(s.x, s.y, e.x, e.y) > rr * rr) return;
     b.hit |= 1 << i;
-    damageSoldier(state, s, Math.round(c.dashDamage * state.balance.spawn.threatDamageMul));
+    damageSoldier(state, s, Math.round(c.dashDamage * state.balance.spawn.threatDamageMul), false, true);
     shove(state, s, b.dirX * c.knockback, b.dirY * c.knockback);
     state.events.push({ type: 'breakerHit', id: e.id, target: i, x: s.x, y: s.y });
   });

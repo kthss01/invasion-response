@@ -19,6 +19,7 @@ import { damageSoldier } from './squad';
 import { mechTaunt } from './mech';
 import type { Enemy, RunState } from './state';
 import { pathDirection, pathGoalOf, pickSpawn, sees, settle, tooFar } from './walls';
+import { isHeavyContact } from './healthCells';
 
 const scratch: Enemy[] = [];
 
@@ -306,13 +307,15 @@ export function applyContactDamage(state: RunState): void {
     if (p.state !== 'active' || p.invuln > 0) continue;
     state.hash.query(p.x, p.y, p.radius, scratch, state.balance.boss.radius);
     let maxDamage = 0;
+    let heavy = false;
     for (const e of scratch) {
       if (!e.alive || isCrowdFrozen(e) || isPsiHeld(e)) continue; // 굳은 무리원, 공포·지배에 걸린 적은 접촉 피해가 없다
       const rr = p.radius + e.radius;
       if (distSq(p.x, p.y, e.x, e.y) < rr * rr && e.contactDamage > maxDamage) {
         maxDamage = e.contactDamage;
+        heavy = isHeavyContact(e);
       }
     }
-    if (maxDamage > 0) damageSoldier(state, p, maxDamage);
+    if (maxDamage > 0) damageSoldier(state, p, maxDamage, false, heavy);
   }
 }

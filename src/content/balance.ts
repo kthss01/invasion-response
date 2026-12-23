@@ -6,6 +6,7 @@
 import { MECH_BALANCE } from './mech';
 import type { ClassId, FireMode, GunId, MissionKind, WeaponTier } from '../squad/contract';
 import { PSI_BALANCE } from './psi';
+import { HP_CELLS_BALANCE } from './healthCells';
 
 export type EnemyKind = 'chaser' | 'runner' | 'brute';
 /**
@@ -723,6 +724,8 @@ export const BALANCE = {
   } as Record<string, Partial<SoldierMods>>,
   /** 감응병 (09 6절, src/content/psi.ts) [잠정] */
   psi: PSI_BALANCE,
+  /** 체력 칸 규칙 (설계 17, src/content/healthCells.ts). RunLaunch.hpCells 가 켜진 런만 쓴다 [잠정] */
+  hpCells: HP_CELLS_BALANCE,
   boss: {
     hp: 700, // 신병 4명 기준. 900 → 700: 위협도 가산을 크게 거는 대신 기본값을 낮췄다 (08 4절) [잠정]
     speed: 65,

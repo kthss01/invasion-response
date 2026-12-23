@@ -157,6 +157,10 @@ function runJob(job: Job) {
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),
     dead: s.squad.filter((m) => m.state === 'dead').length,
+    size: s.squad.length,
+    wounded: s.outcome ? buildMissionReport(s).soldiers.filter((r) => r.outcome === 'wounded').length : 0,
+    /** 살아 돌아온 대원 가운데 조금이라도 다친 수 */
+    scratched: s.squad.filter((m) => m.state !== 'dead' && m.hp < m.maxHp).length,
     firstDown,
     firstHalf,
     buckets: buckets.map((b) => [b.alive / b.ticks, b.near / b.ticks, b.kills, b.dmg]),

@@ -99,6 +99,8 @@ function member(st: Stage, base: DeployedSoldier, classId: ClassId, i: number, s
 }
 
 export interface LaunchOptions {
+  /** 체력 칸 규칙 (설계 17) */
+  hpCells?: boolean;
   classes?: ClassId[];
   threat?: number;
   /** 미션 난이도 덮어쓰기. 스토리 작전은 content/missions.ts 의 난이도가 정해져 있다 (챕터 5~7 은 3) */
@@ -142,6 +144,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   }
   const l = storyLaunch(chapter, seed, general ? squad : grantFinalPsi(squad, chapter.id), opt.threat ?? st.threat);
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
+  if (opt.hpCells) l.hpCells = true;
   if (general) delete l.mission.chapterId;
   l.mission.story = !general && st.id === 'A' && chapter.number <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
   if (st.mods) l.campaignMods = { bleedOutBonusSec: 10, salvage: true, reloadMul: 0.8, magazineMul: 1.25, commandBonusMul: 1.5, foundry: FOUNDRY_PROJECTS.map((p) => p.id) };

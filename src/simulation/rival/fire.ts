@@ -64,7 +64,7 @@ export function cancelAim(e: Enemy): void {
 }
 
 /** 탄 하나. angle = 고정한 방향에서 벗어난 각도 */
-function push(state: RunState, e: Enemy, angle: number, damage: number, speed: number, range: number): boolean {
+function push(state: RunState, e: Enemy, angle: number, damage: number, speed: number, range: number, heavy = false): boolean {
   if (state.enemyShots.length >= state.balance.enemyShots.maxActive) {
     state.stats.enemyShotsSkipped += 1;
     return false;
@@ -84,6 +84,7 @@ function push(state: RunState, e: Enemy, angle: number, damage: number, speed: n
     travelLeft: range,
     alive: true,
     source: 'rival',
+    ...(heavy ? { heavy: true as const } : {}), // 체력 칸 규칙에서 2칸
   });
   return true;
 }
@@ -106,7 +107,7 @@ export function release(state: RunState, e: Enemy): void {
     const g = RIVAL.shotgun;
     for (let i = 0; i < g.pellets; i++) fired = push(state, e, g.cone * (i / (g.pellets - 1) - 0.5), g.damage, g.speed, g.range) || fired;
   } else if (attack === 'snipe') {
-    fired = push(state, e, 0, RIVAL.snipe.damage, RIVAL.snipe.speed, RIVAL.snipe.range);
+    fired = push(state, e, 0, RIVAL.snipe.damage, RIVAL.snipe.speed, RIVAL.snipe.range, true);
   } else {
     const g = attack === 'volley' ? RIVAL.volley : RIVAL.fire;
     fired = push(state, e, 0, g.damage, g.speed, RIVAL.fire.range);

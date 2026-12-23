@@ -285,6 +285,8 @@ export interface RunLaunch {
   survivorShift?: SurvivorShiftOptions;
   /** 공생 겔 통 수 (강화 병사 09 3절, meta/gel.ts 가 정한다). 없으면 놓이지 않는다 */
   gelCans?: number;
+  /** 체력 칸 규칙 (설계 17). 없으면 지금까지의 체력 수치 그대로다. 지금은 테스트 모드만 켠다 */
+  hpCells?: true;
 }
 
 /** 뱀서 전환에서 켤 것. 빈 객체면 모두 켠다 (하나씩 끄는 것은 비교 측정용) */
@@ -311,6 +313,8 @@ export interface SoldierRunResult {
   suitLost?: boolean;
   /** 이번 작전에서 감응을 쓴 횟수 */
   psiUses?: number;
+  /** 체력 칸 규칙: 부상이면 쉬는 작전 수. 있으면 받은 피해로 계산하지 않는다 */
+  woundMissions?: number;
 }
 
 /** 런 → 기지 결과 보고 */

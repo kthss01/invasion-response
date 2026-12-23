@@ -242,7 +242,8 @@ function cleanCount(n: number): number {
 
 /** 부상 기간. reduction 은 훈련 과제(야전 재활)의 단축량, mul 은 재생 골수(유전자 강화)의 배율(올림)이며 최소 WOUND.min 은 남는다 */
 export function woundDuration(r: SoldierRunResult, reduction = 0, mul = 1): number {
-  const raw = 1 + cleanCount(r.downedCount) + Math.floor(cleanCount(r.damageTaken) / WOUND.damagePerMission) - reduction;
+  // 체력 칸 규칙(설계 17)에서는 시뮬레이션이 잃은 칸으로 정한 기간을 쓴다
+  const raw = (r.woundMissions !== undefined ? cleanCount(r.woundMissions) : 1 + cleanCount(r.downedCount) + Math.floor(cleanCount(r.damageTaken) / WOUND.damagePerMission)) - reduction;
   return Math.max(WOUND.min, Math.ceil(Math.min(WOUND.max, Math.max(WOUND.min, raw)) * mul));
 }
 

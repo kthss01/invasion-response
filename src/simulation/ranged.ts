@@ -81,7 +81,7 @@ export function updateEnemyShots(state: RunState, dt: number): void {
         if (p.state !== 'active') continue;
         const rr = p.radius + s.radius;
         if (distSq(s.x, s.y, p.x, p.y) < rr * rr) {
-          damageSoldier(state, p, s.damage, true); // 무적 중이면 피해 없이 탄만 사라진다. 원거리 피해(연막 감소)
+          damageSoldier(state, p, s.damage, true, s.heavy === true); // 무적 중이면 피해 없이 탄만 사라진다. 원거리 피해(연막 감소)
           s.alive = false;
           break;
         }

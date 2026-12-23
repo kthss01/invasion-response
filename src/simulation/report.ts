@@ -2,6 +2,7 @@
 // 설계: docs/design/02-squad-system.md 6절(생존·부상·전사), 4.2(전리품), 8절(성공·철수·실패).
 import type { MissionReport, RunLoot, SoldierRunOutcome, SoldierRunResult } from '../squad/contract';
 import { findEnemyResearch } from '../content/research';
+import { cellsOn, cellWoundMissions } from './healthCells';
 import { recoveredLoot } from './loot';
 import { evacRescue } from './objectives';
 import type { RunState } from './state';
@@ -21,6 +22,7 @@ export function reportOutcome(state: RunState): MissionReport['outcome'] {
 function soldierOutcome(state: RunState, i: number): SoldierRunOutcome {
   const s = state.squad[i];
   if (s.state === 'dead') return 'kia';
+  if (cellsOn(state)) return cellWoundMissions(state, s) > 0 ? 'wounded' : 'ok';
   return s.downedCount > 0 ? 'wounded' : 'ok';
 }
 
@@ -39,6 +41,7 @@ export function buildMissionReport(state: RunState): MissionReport {
     downedCount: s.downedCount,
     shotsFired: s.shotsFired,
     shotsHit: s.shotsHit,
+    ...(cellsOn(state) && s.state !== 'dead' ? { woundMissions: cellWoundMissions(state, s) } : {}),
     ...(s.psi ? { psiUses: s.psi.uses } : {}),
     ...(s.mech && (s.mech.lost || s.state === 'dead') ? { suitLost: true as const } : {}),
   }));

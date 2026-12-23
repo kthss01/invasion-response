@@ -5,6 +5,7 @@ import { findGene, GENE_FX, GENES } from '../content/genes';
 import { clamp, distSq } from '../core/math';
 import type { GeneSlot } from '../squad/contract';
 import { enemyFx, reviveSoldier } from './abilities';
+import { cellsOn, healSoldier } from './healthCells';
 import { damageEnemy } from './combat';
 import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
@@ -182,7 +183,8 @@ export function updateGenes(state: RunState, dt: number): void {
     g.regen += m.hpPerSec * dt;
     if (g.regen < 1) continue;
     g.regen -= 1;
-    s.hp = Math.min(cap, s.hp + 1);
+    if (cellsOn(state)) healSoldier(state, s, 1); // 체력 칸 규칙: 모아서 1칸
+    else s.hp = Math.min(cap, s.hp + 1);
   }
 }
 

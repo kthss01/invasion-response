@@ -3,6 +3,7 @@ import { xpToNext, type UpgradeId, type WeaponId, type PassiveId } from '../cont
 import { distSq } from '../core/math';
 import { nearestActiveSoldier } from './squad';
 import type { RunState } from './state';
+import { cellsOn, giveShield, healSoldier } from './healthCells';
 
 export const ALL_UPGRADES: readonly UpgradeId[] = ['projectile', 'orbit', 'pulse', 'speed', 'maxHp', 'might'];
 
@@ -91,9 +92,7 @@ export function openLevelUpIfPending(state: RunState): void {
       let total = 0;
       for (const s of state.squad) {
         if (s.state !== 'active') continue;
-        const before = s.hp;
-        s.hp = Math.min(s.maxHp, s.hp + heal);
-        total += s.hp - before;
+        total += healSoldier(state, s, heal);
       }
       state.events.push({ type: 'fallbackHeal', amount: total });
       state.pendingLevelUps -= 1;
@@ -118,6 +117,10 @@ export function applyUpgrade(state: RunState, id: UpgradeId): void {
     const add = state.balance.passives.maxHp.perLevel;
     for (const s of state.squad) {
       if (s.state === 'dead') continue;
+      if (cellsOn(state)) {
+        giveShield(state, s); // 체력 칸 규칙: 최대 체력 대신 보호막
+        continue;
+      }
       s.maxHp += add;
       if (s.state === 'active') s.hp = Math.min(s.maxHp, s.hp + add);
     }

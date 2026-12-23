@@ -19,6 +19,7 @@
 //   --psi 1 [--psi-level 3] [--psi-picks psi_dread,psi_dominate]   뒤쪽 대원 n 명을 감응병으로 (09 6절)
 //   --mechs assault,heavy   이 병과 대원을 하나씩 기갑병으로 바꾼다 (슈트 단계는 무기 단계를 따른다). --mech-picks mech_flamer,mech_mines 로 능력 고정
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
+//   --hp-cells   체력 칸 규칙(설계 17)을 켠다. 부상·쓰러짐 비율은 끝의 "대원 피해" 표를 본다
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
 // 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
 import { fork } from 'node:child_process';
@@ -67,6 +68,7 @@ const extra = {
   ...(args['mech-picks'] ? { mechPicks: args['mech-picks'].split(',') } : {}),
   ...(args.drop ? { drop: args.drop.split(',') } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
+  ...(args['hp-cells'] ? { hpCells: true } : {}),
   ...(args.reload ? { reload: args.reload } : {}),
   ...(args.shift && args.shift !== 'off' ? { shift: args.shift === 'horde' ? { levels: false } : args.shift === 'levels' ? { horde: false } : {} } : {}),
   ...(args.tactic ? { tactic: args.tactic } : {}),
@@ -138,6 +140,17 @@ if (results.some((r) => r.level)) {
   for (const key of cells) {
     const rs = results.filter((r) => r.key === key && r.level);
     if (rs.length) console.log(`${key}: ${f(avg(rs.map((r) => avg(r.buckets.map((b) => b[0])))))} / ${f(avg(rs.map((r) => r.level)), 1)} / ${f(avg(rs.map((r) => r.picks.length)), 1)}`);
+  }
+}
+if (results.some((r) => r.size)) {
+  console.log('\n대원 피해 (한 판 평균)\n| 칸 | 승률 | 쓰러짐 나온 판 | 쓰러짐 | 전사 | 전사 나온 판 | 부상 대원% | 덜 다친 대원% | 전사 대원% |\n|---|---|---|---|---|---|---|---|---|');
+  for (const key of cells) {
+    const rs = results.filter((r) => r.key === key && r.size);
+    if (!rs.length) continue;
+    const men = rs.reduce((a, r) => a + r.size, 0);
+    const pct = (k) => f((100 * rs.reduce((a, r) => a + r[k], 0)) / men);
+    const has = (k) => f((100 * rs.filter((r) => r[k] > 0).length) / rs.length);
+    console.log(`| ${key} | ${f((100 * rs.filter((r) => r.win).length) / rs.length)}% | ${has('downs')}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 2)} | ${has('dead')}% | ${pct('wounded')} | ${pct('scratched')} | ${pct('dead')} |`);
   }
 }
 console.log('\n작전당 가져온 자원 (평균)');

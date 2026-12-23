@@ -9,6 +9,7 @@ import { Rng } from '../core/rng';
 import type { RunLaunch } from '../squad/contract';
 import { enemyFx } from './abilities';
 import { damageEnemy } from './combat';
+import { healShare } from './healthCells';
 import { hordeScale } from './shiftHorde';
 import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
@@ -269,9 +270,7 @@ function healSquad(state: RunState, frac: number): void {
   let total = 0;
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
-    const before = s.hp;
-    s.hp = Math.min(s.maxHp, s.hp + s.maxHp * frac);
-    total += s.hp - before;
+    total += healShare(state, s, frac);
   }
   if (total > 0) state.events.push({ type: 'tacticHeal', x: state.player.x, y: state.player.y, amount: Math.round(total) });
 }
