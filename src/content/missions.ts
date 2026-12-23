@@ -78,7 +78,8 @@ export const STORY_MISSIONS: readonly StoryMissionDef[] = [
   {
     number: 6, chapterId: 'ch6-nest', title: '둥지', kind: 'eliminate', region: '외계 거점 내부', difficulty: 3, rewards: { alloy: 30, core: 3 },
     gate: { gate: 5, research: ['story:nest-key'], facilities: [], items: { nest_key: 1 } },
-    storyLoot: { 'artifact:nest-device': 1 },
+    // 둥지 통제 장치는 근원 좌표 계산(연구 비용 1)과 진입 관문실(시설 비용 1)에 하나씩 쓰인다 → 2개 (작업 04 관문 검사)
+    storyLoot: { 'artifact:nest-device': 2 },
   },
   {
     number: 7, chapterId: 'ch7-source', title: '근원', kind: 'eliminate', region: '근원', difficulty: 3, rewards: {},

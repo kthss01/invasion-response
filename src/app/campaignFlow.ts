@@ -22,6 +22,7 @@ import {
 import { BaseScreen } from '../presentation/base/baseScreen';
 import { bindBaseActions, campaignToBaseVm, campaignToDefeatView, completionNotices } from '../presentation/base/campaignAdapter';
 import { DefeatScreen } from '../presentation/base/defeat';
+import { campaignToEndingView, EndingScreen } from '../presentation/base/ending';
 import { buildDebrief, DebriefScreen } from '../presentation/base/debrief';
 import type { BaseTab } from '../presentation/base/model';
 import { CommandScreen } from '../presentation/command/commandScreen';
@@ -50,7 +51,7 @@ import {
 } from './commandAdapter';
 
 /** 캠페인 흐름의 화면 */
-export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'air';
+export type CampaignScreen = 'title' | 'base' | 'command' | 'debrief' | 'defeat' | 'ending' | 'air';
 
 /** app.ts 가 제공하는 것 */
 export interface CampaignFlowHost {
@@ -100,6 +101,7 @@ export class CampaignFlow {
   private command: CommandScreen | null = null;
   private debrief: DebriefScreen | null = null;
   private defeat: DefeatScreen | null = null;
+  private ending: EndingScreen | null = null;
   private settings: TitleSettings = settingsFromAudio(DEFAULT_SETTINGS);
   private offAudio: (() => void) | null = null;
   /** 진행 중인 공중전 (검증 훅이 읽는다) */
@@ -137,6 +139,7 @@ export class CampaignFlow {
     this.command?.hide();
     this.debrief?.hide();
     this.defeat?.hide();
+    this.ending?.hide();
     this.offAudio?.();
     this.offAudio = null;
   }
@@ -217,6 +220,13 @@ export class CampaignFlow {
     this.enter('defeat');
     this.defeat ??= new DefeatScreen(this.host);
     this.defeat.show(campaignToDefeatView(c), { restart: () => this.startNew(), toTitle: () => this.showTitle() });
+  }
+
+  /** 캠페인 엔딩 (작업 04): 챕터 7 승리 디브리핑 뒤 한 번. 닫으면 기지(일반 작전 계속) 또는 타이틀 */
+  showEnding(c: CampaignState, notices: string[] = []): void {
+    this.enter('ending');
+    this.ending ??= new EndingScreen(this.host);
+    this.ending.show(campaignToEndingView(c), { toBase: () => this.toBase('hub', notices), toTitle: () => this.showTitle() });
   }
 
   toBase(tab: BaseTab = 'hub', notices: string[] = [], missionId?: string): void {
@@ -391,6 +401,7 @@ export class CampaignFlow {
     this.running = null;
     if (!run || !c) return this.showTitle();
     const report = buildMissionReport(state);
+    const wasComplete = campaignComplete(c);
     const r = applyMissionReport(c, report);
     const notices: string[] = [];
     if (r.ok) {
@@ -407,7 +418,9 @@ export class CampaignFlow {
     });
     this.enter('debrief');
     this.debrief ??= new DebriefScreen(this.host, { portrait: soldierPortrait });
-    this.debrief.show(view, () => this.toBase('hub', notices));
+    // 이 작전으로 캠페인을 끝냈으면 디브리핑 다음에 엔딩
+    const ending = r.ok && !wasComplete && campaignComplete(r.campaign);
+    this.debrief.show(view, () => (ending && this.campaign ? this.showEnding(this.campaign, notices) : this.toBase('hub', notices)));
   }
 
   /** 런 도중 포기 (일시정지 메뉴의 타이틀로): 철수로 처리하고 저장한 뒤 타이틀 */
