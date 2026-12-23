@@ -6,6 +6,9 @@ import { GENERAL_OPERATIONS } from '../src/content/operations';
 import { newCampaign } from '../src/meta/campaign';
 import { createCouncilMission } from '../src/meta/strategy/offers';
 import { damageEnemy } from '../src/simulation/combat';
+import { createEnemy, enemyTarget } from '../src/simulation/enemies';
+import { escortGoal, pickRoute, type EscortObjectiveState } from '../src/simulation/escort';
+import { Rng } from '../src/core/rng';
 import { defaultSquad, missionChapter, MISSION_KIND_OF } from '../src/simulation/launch';
 import { coreExposed, type DefuseObjectiveState } from '../src/simulation/defuse';
 import { objectiveAchieved } from '../src/simulation/objectives';
@@ -28,6 +31,7 @@ describe('일반 작전 정의', () => {
   });
 
   it('지원하는 종류는 모두 같은 종류의 목표로 출격한다', () => {
+    expect(SUPPORTED_MISSION_KINDS).toContain('escort');
     for (const kind of SUPPORTED_MISSION_KINDS) expect(MISSION_KIND_OF[missionChapter(offer(kind)).objective.kind], kind).toBe(kind);
   });
 
@@ -138,5 +142,104 @@ describe('확산 저지', () => {
       return JSON.stringify([s.objective, s.enemies.map((e) => [e.x, e.y, e.hp])]);
     };
     expect(run()).toBe(run());
+  });
+});
+
+describe('호송', () => {
+  const escort = (): { s: RunState; o: EscortObjectiveState } => {
+    const s = launch('escort');
+    s.sandbox = { ...(s.sandbox ?? {}), spawnPaused: true } as RunState['sandbox'];
+    if (s.objective.kind !== 'escort') throw new Error('호송 목표가 아님');
+    placeSquad(s, s.objective.vehicle.x, s.objective.vehicle.y);
+    return { s, o: s.objective };
+  };
+  const ticks = (s: RunState, n: number) => {
+    for (let i = 0; i < n; i++) step(s);
+  };
+
+  it('분대가 곁에 있을 때만 나아간다', () => {
+    const { s, o } = escort();
+    ticks(s, 60);
+    expect(o.vehicle.traveled).toBeCloseTo(o.def.speed, 5);
+    placeSquad(s, o.vehicle.x - o.dirX * 600, o.vehicle.y - o.dirY * 600);
+    ticks(s, 60);
+    expect(o.vehicle.traveled).toBeCloseTo(o.def.speed, 5);
+    expect(o.vehicle.halt).toBe('squad');
+  });
+
+  it('막힌 곳 앞에서 멈추고, 대원이 머물면 치워져 다시 간다', () => {
+    const { s, o } = escort();
+    const b = o.blocks[0];
+    o.vehicle.traveled = b.at - 80;
+    placeSquad(s, o.startX + o.dirX * (b.at - 200), o.startY + o.dirY * (b.at - 200)); // 호위 범위 안, 치우는 범위 밖
+    ticks(s, 120);
+    expect(o.vehicle.halt).toBe('block');
+    const stopped = o.vehicle.traveled;
+    expect(stopped).toBeLessThan(b.at);
+    placeSquad(s, b.x, b.y);
+    ticks(s, o.def.clearTime * 60 + 1);
+    expect(b.done).toBe(true);
+    ticks(s, 30);
+    expect(o.vehicle.traveled).toBeGreaterThan(stopped);
+  });
+
+  it('도착하면 목표 달성이고, 수송기는 도착 지점으로 온다', () => {
+    const { s, o } = escort();
+    for (const b of o.blocks) b.done = true;
+    o.vehicle.traveled = o.def.distance - 0.1;
+    const goal = escortGoal(o);
+    placeSquad(s, goal.x, goal.y);
+    ticks(s, 2);
+    expect(objectiveAchieved(s)).toBe(true);
+    expect(s.dropship).toMatchObject({ cause: 'objective', x: goal.x, y: goal.y });
+  });
+
+  it('적은 더 가까운 쪽을 노리고, 차량에 닿으면 부순다. 부서지면 실패다', () => {
+    const { s, o } = escort();
+    const v = o.vehicle;
+    placeSquad(s, v.x + o.dirX * 250, v.y + o.dirY * 250);
+    const e = createEnemy(s, 'brute', v.x - o.dirX * 100, v.y - o.dirY * 100);
+    const t = enemyTarget(s, e);
+    expect(Math.hypot(t.x - v.x, t.y - v.y)).toBeCloseTo(o.def.radius, 5);
+    const far = createEnemy(s, 'brute', v.x + o.dirX * 400, v.y + o.dirY * 400);
+    expect(s.squad.some((m) => m.x === enemyTarget(s, far).x)).toBe(true);
+    far.alive = false;
+    e.x = v.x - o.dirX * 35;
+    e.y = v.y - o.dirY * 35;
+    e.hp = e.maxHp = 1e9;
+    v.hp = 20;
+    ticks(s, 120);
+    expect(o.failed).toBe(true);
+    expect(s.dropship?.cause).toBe('abort');
+    expect(objectiveAchieved(s)).toBe(false);
+  });
+
+  it('적 탄은 차량에 막히고 차량이 다친다', () => {
+    const { s, o } = escort();
+    const v = o.vehicle;
+    placeSquad(s, v.x + o.dirX * 200, v.y + o.dirY * 200);
+    s.enemyShots.push({ x: v.x - o.dirX * 90, y: v.y - o.dirY * 90, vx: o.dirX * 300, vy: o.dirY * 300, radius: 5, damage: 12, travelLeft: 800, alive: true });
+    s.cover = null;
+    ticks(s, 40);
+    expect(s.enemyShots).toHaveLength(0);
+    expect(v.hp).toBe(v.maxHp - 12);
+  });
+
+  it('건물을 비켜 가는 길을 고르고, 같은 시드면 같은 길이다', () => {
+    // 가운데 길은 어느 방향이든 큰 건물이 막고 있다
+    const wall = [0, 1, 2, 3].map((k) => ({ kind: 'building' as const, x: Math.round(Math.cos((k * Math.PI) / 2)) * 1000, y: Math.round(Math.sin((k * Math.PI) / 2)) * 1000, w: 300, h: 300, angle: 0 }));
+    const r = pickRoute(3000, new Rng(7), () => wall);
+    expect(Math.hypot(r.x, r.y)).toBeGreaterThan(150);
+    expect(pickRoute(3000, new Rng(7), () => wall)).toEqual(r);
+  });
+
+  it('납치 현장에는 나오지 않고 협약 특수 임무에 나온다', () => {
+    const council = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const c = newCampaign(seed);
+      expect(c.missions.filter((m) => m.origin === 'abduction').map((m) => m.kind)).not.toContain('escort');
+      council.add(createCouncilMission(c)!.kind);
+    }
+    expect(council).toContain('escort');
   });
 });

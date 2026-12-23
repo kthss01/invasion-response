@@ -177,6 +177,10 @@ const SIMPLE: Record<string, SoundId> = {
   nodeCut: 'debris',
   coreStopped: 'elite_suppressed',
   defuseFailed: 'shield_break',
+  // 호송 [잠정]: 차량 피격은 자주 일어나 소리를 내지 않는다
+  blockCleared: 'debris',
+  vehicleArrived: 'elite_suppressed',
+  vehicleDestroyed: 'shield_break',
   extractionOpen: 'extraction_open',
   eliteSpawned: 'elite_spawn',
   eliteSuppressed: 'elite_suppressed',
@@ -192,6 +196,7 @@ const SIMPLE: Record<string, SoundId> = {
 
 /** 알지만 소리를 내지 않는 이벤트: 같은 틱의 다른 이벤트가 소리를 낸다 */
 const SILENT_EVENTS = new Set([
+  'vehicleHurt', // 호송 차량 피격: 0.5초마다 날 수 있다
   'soldierLeftBehind', // 같은 틱에 soldierKilled → kia
 ]);
 

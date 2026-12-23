@@ -94,6 +94,22 @@ export interface DefuseObjectiveDef {
 }
 
 /**
+ * 호송 (일반 작전, 11 문서 3.1): 차량이 곧은 길 distance 를 초당 speed 로 나아간다. 활동 대원이 escortRadius 안에 없거나
+ * 길이 막히면 멈춘다. 막힌 곳(blocks)은 대원이 clearRadius 안에 clearTime 만큼 머물면 치워진다. 차량이 부서지면 자동 철수한다.
+ */
+export interface EscortObjectiveDef {
+  kind: 'escort';
+  distance: number;
+  speed: number;
+  hp: number; // 차량 HP
+  radius: number; // 차량 판정 반경
+  escortRadius: number;
+  blocks: number; // 길을 막은 곳 수 (정수, 0 가능)
+  clearRadius: number;
+  clearTime: number; // 초
+}
+
+/**
  * 작전 목표 정의. `kind` 로 구분하는 판별 유니온이다.
  *
  * 챕터 4~7 목표(예: 구조 rescue, 파괴 destroy)를 추가하는 절차:
@@ -107,7 +123,7 @@ export interface DefuseObjectiveDef {
  * 2부 연속 최종 작전처럼 한 런 안에서 목표가 바뀌는 구성은 목표 종류가 아니라 챕터 쪽의 단계(stage)
  * 목록으로 표현하는 편이 자연스럽다고 본다(미구현, 제안). 그때도 각 단계는 이 유니온의 목표를 쓴다.
  */
-export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef;
+export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef | EscortObjectiveDef;
 
 /**
  * 챕터 보스 행동 (balance.chapterBosses, 03 4.1) [잠정]. 생략하면 챕터 1 의 선봉 돌파체(돌진).
@@ -580,6 +596,11 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       if (!Number.isInteger(o.required) || o.required < 1 || o.required > o.nodes) errors.push(`${c.id}.required: 1 이상 nodes 이하 정수가 아님`);
       if (o.distMin > o.distMax) errors.push(`${c.id}: distMin > distMax`);
       if (o.startTime + o.addTime * o.required > limit) errors.push(`${c.id}: 확산까지의 시간이 제한 시간보다 김`);
+      break;
+    case 'escort':
+      for (const k of ['distance', 'speed', 'hp', 'radius', 'escortRadius', 'clearRadius', 'clearTime'] as const) pos(k, o[k]);
+      if (!Number.isInteger(o.blocks) || o.blocks < 0) errors.push(`${c.id}.blocks: 0 이상 정수가 아님`);
+      if (o.distance / o.speed + o.blocks * o.clearTime > limit) errors.push(`${c.id}: 제한 시간 안에 도착할 수 없음`);
       break;
     default:
       assertNever(o);

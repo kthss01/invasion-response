@@ -63,7 +63,7 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
   const o = state.objective;
   ctx.save();
   drawChapterUnder(ctx, state, time); // 챕터 4~7: 예고 구역·시민 신호·구조물 기단
-  drawFieldObjectiveUnder(ctx, state, time); // 일반 작전: 확산 저지
+  drawFieldObjectiveUnder(ctx, state, time); // 일반 작전: 확산 저지·호송
   // 후송 지점: 회수 목표는 처음부터 보이고(닫힘), 다른 목표는 열린 뒤(목표 달성·철수)에 나타난다
   const open = state.extraction;
   if (o.kind === 'recover') {

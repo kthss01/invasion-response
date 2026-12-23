@@ -2,6 +2,7 @@
 import { enemySpeedMul } from './abilities';
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
+import { vehicleTarget } from './escort';
 import { rivalCrowdMul } from './rival/cell';
 import { crowdSpeedMul, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { damageSoldier, nearestActiveSoldier } from './squad';
@@ -157,7 +158,9 @@ export function updateCommanders(state: RunState): void {
 
 /** 적이 노리는 지점: 가장 가까운 활동 중 대원, 없으면 분대 중심 */
 export function enemyTarget(state: RunState, e: { x: number; y: number }): { x: number; y: number } {
-  return nearestActiveSoldier(state, e.x, e.y) ?? state.player;
+  const s = nearestActiveSoldier(state, e.x, e.y);
+  const v = vehicleTarget(state, e.x, e.y, s ? distSq(e.x, e.y, s.x, s.y) : Infinity); // 호송 차량이 더 가까우면 차량
+  return v ?? s ?? state.player;
 }
 
 /** 일반 적 추적 이동(가장 가까운 활동 중 대원). 보스는 boss.ts 에서 이동한다. 재배치 거리는 분대 중심 기준 */

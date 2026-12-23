@@ -144,6 +144,13 @@ function moveBot(s: RunState, style: BotStyle): void {
       }
     }
   }
+  if (!goal && o.kind === 'escort' && !o.arrived && !o.failed) {
+    // 차량 둘레를 돌다가, 막힌 곳이 가까워지면 먼저 가서 치운다 (차량이 멈추지 않게 호위 범위 안에서)
+    const v = o.vehicle;
+    const b = o.blocks.find((n) => !n.done);
+    const near = b && b.at - v.traveled < o.def.escortRadius;
+    goal = near ? { x: b.x, y: b.y, stopAt: 0, orbit: o.def.clearRadius * HOLD_ORBIT } : { x: v.x + o.dirX * 40, y: v.y + o.dirY * 40, stopAt: 0, orbit: 110 };
+  }
   if (!goal && o.kind === 'defuse' && !o.failed && !o.core.done) {
     // 가장 가까운 전원 장치부터, 다 껐으면 본체. 구역 안에서는 가장자리를 돌며 버틴다
     let best = coreExposed(o) ? o.core : null;

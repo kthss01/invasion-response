@@ -22,7 +22,7 @@ interface Piece {
 export class CoverField {
   private readonly tiles = new Map<string, readonly Piece[]>();
 
-  constructor(private readonly scene: Pick<Scene, 'obstacles'>) {}
+  constructor(readonly scene: Pick<Scene, 'obstacles'>) {}
 
   /** (x, y) 가 엄폐물 안인가 */
   at(x: number, y: number): boolean {

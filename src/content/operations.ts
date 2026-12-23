@@ -79,4 +79,41 @@ export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
       { time: 20, text: '본부: 장치 곁에 머물러야 꺼진다. 안에서는 움직여도 된다.' },
     ],
   },
+
+  /** 호송 (결정 62): 차량 둘레를 돌며 앞길을 연다. 앞질러 가 막힌 길을 치울지, 붙어서 지킬지 고른다 */
+  escort: {
+    id: 'op-escort',
+    number: 1,
+    title: '호송', // [잠정]
+    briefing: [
+      // [잠정]
+      '협약국의 물자 차량이 고립됐다. 도착 지점까지 데려와라.',
+      '분대가 곁에 없으면 차는 멈춘다. 길이 막힌 곳은 곁에 머물러 치워야 한다.',
+    ],
+    summary: '차량이 도착 지점에 닿을 때까지 지킨 뒤 탈출 (차량이 부서지면 실패)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['차량이 도착했다. 협약국이 물자를 넘겨받았다.'],
+      defeat: ['차량을 잃었다. 협약국은 다른 길을 찾아야 한다.'],
+    },
+    objective: { kind: 'escort', distance: 3000, speed: 36, hp: 900, radius: 30, escortRadius: 260, blocks: 3, clearRadius: 140, clearTime: 6 }, // [잠정]
+    timeLimit: 300, // [잠정]
+    boss: { enabled: false },
+    spawn: {
+      schedule: [
+        // [잠정]
+        { from: 0, to: 20, rate: 0.9, weights: { chaser: 1 } },
+        { from: 20, to: 50, rate: 1.7, weights: { chaser: 3, runner: 1 } },
+        { from: 50, to: 65, rate: 0.7, weights: { chaser: 3, spitter: 1 } }, // 숨 고르기
+        { from: 65, to: 105, rate: 2.4, arc: 1.8, weights: { chaser: 3, runner: 2, spitter: 0.8 } },
+        { from: 105, to: 120, rate: 0.8, weights: { chaser: 3, runner: 1 } },
+        { from: 120, to: 300, rate: 2.6, weights: { chaser: 3, runner: 2, brute: 0.7, spitter: 1 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 차량 출발. 곁에서 떨어지지 마라.' },
+      { time: 15, text: '본부: 앞쪽 길이 막혀 있다. 먼저 가서 치우면 차가 서지 않는다.' },
+    ],
+  },
 };

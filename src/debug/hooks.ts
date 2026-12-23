@@ -36,6 +36,8 @@ function objectiveSummary(s: RunState) {
     case 'destroy':
       // 검증: structures 의 hp 를 낮추거나 근처로 moveSquad 해서 부순다. 첫 틱에 세워지므로 그 전에는 빈 목록
       return { kind: o.kind, destroyed: o.destroyed, total: o.structures.length || o.def.structures, structures: o.structures.map((e) => ({ id: e.id, x: e.x, y: e.y, hp: e.hp, alive: e.alive })) };
+    case 'escort':
+      return { kind: o.kind, traveled: o.vehicle.traveled, distance: o.def.distance, hp: o.vehicle.hp, halt: o.vehicle.halt, arrived: o.arrived, failed: o.failed, vehicle: { x: o.vehicle.x, y: o.vehicle.y }, blocks: o.blocks.map((b) => ({ x: b.x, y: b.y, done: b.done })) };
     case 'defuse':
       return { kind: o.kind, cut: o.cut, required: o.def.required, left: o.leftTicks, failed: o.failed, stopped: o.core.done, nodes: o.nodes.map((n) => ({ x: n.x, y: n.y, done: n.done })), core: { x: o.core.x, y: o.core.y } };
     case 'recover':
@@ -144,6 +146,12 @@ export function installDebugHooks(app: App): void {
           hooks.moveSquad(c.x, c.y);
           hooks.fastForwardAuto(1 / 60);
         }
+      } else if (o.kind === 'escort') {
+        // 막힌 곳을 치우고 도착 직전까지 옮긴다: 마지막 구간은 실제로 달린다
+        o.vehicle.hp = o.vehicle.maxHp = 1e9;
+        for (const b of o.blocks) b.done = true;
+        o.vehicle.traveled = Math.max(o.vehicle.traveled, o.def.distance - 1);
+        hooks.moveSquad(o.startX + o.dirX * o.def.distance, o.startY + o.dirY * o.def.distance);
       } else if (o.kind === 'defuse') {
         // 필요한 전원 장치와 본체를 차례로: 마지막 한 틱만 실제로 머문다
         for (const n of [...o.nodes.slice(0, o.def.required), o.core]) {

@@ -1,4 +1,4 @@
-// 작전 목표(생존·회수·포획·구조·파괴·확산 저지)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
+// 작전 목표(생존·회수·포획·구조·파괴·확산 저지·호송)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
 // 목표 배치는 전투용 RNG(state.rng)와 분리된 목표 전용 시드 RNG를 쓴다. 그래야 목표가 생겨도
 // 적 생성 순서가 흔들리지 않고, 챕터 1(목표 배치 없음)은 현행 v0.1과 같은 난수열을 유지한다.
 import type { Balance } from '../content/balance';
@@ -11,6 +11,7 @@ import { callDropship } from './dropship';
 import { updateStructureSpawns } from './chapterThreats';
 import { squadSpeed } from './squad';
 import { anyActiveWithin } from './holdPoint';
+import { createEscortState, escortGoal, updateEscort, type EscortObjectiveState, type ObstacleSource } from './escort';
 import { createDefuseState, updateDefuse, type DefuseObjectiveState } from './defuse';
 
 export interface Debris {
@@ -80,7 +81,7 @@ export interface DestroyObjectiveState {
 }
 
 /** 목표별 런 상태. ObjectiveDef 와 같은 kind 로 구분하는 판별 유니온이다(추가 절차는 chapters.ts 의 ObjectiveDef 주석). */
-export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState;
+export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState | EscortObjectiveState;
 
 /** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
 export interface RadioState {
@@ -106,7 +107,7 @@ export function createObjectiveRng(seed: number): Rng {
 }
 
 /** 챕터의 목표 정의로 초기 목표 상태를 만든다. 회수 목표의 잔해·후송 지점은 여기서 배치한다. */
-export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng): ObjectiveState {
+export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng, obstacles?: ObstacleSource): ObjectiveState {
   const o = chapter.objective;
   switch (o.kind) {
     case 'survive':
@@ -155,6 +156,8 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
     }
     case 'defuse':
       return createDefuseState(o, (sec) => toTicks(balance, sec), rng);
+    case 'escort':
+      return createEscortState(o, (sec) => toTicks(balance, sec), rng, obstacles, balance.spawn.threatDamageMul);
     default:
       return assertNever(o);
   }
@@ -258,6 +261,8 @@ export function updateObjective(state: RunState): void {
     updateRescue(state, obj);
   } else if (obj.kind === 'defuse') {
     updateDefuse(state, obj, (sec) => toTicks(state.balance, sec));
+  } else if (obj.kind === 'escort') {
+    updateEscort(state, obj);
   }
 }
 
@@ -378,6 +383,8 @@ export function objectiveAchieved(state: RunState): boolean {
       return obj.structures.length > 0 && obj.destroyed >= obj.structures.length;
     case 'defuse':
       return obj.core.done;
+    case 'escort':
+      return obj.arrived;
     default:
       return assertNever(obj);
   }
@@ -406,6 +413,8 @@ export function pickLandingZone(state: RunState): { x: number; y: number; radius
   const obj = state.objective;
   if (obj.kind === 'recover') return obj.extraction;
   const e = state.balance.extraction;
+  // 호송은 차량이 닿은 곳이 후송 지점이다
+  if (obj.kind === 'escort' && obj.arrived) return { ...escortGoal(obj), radius: e.radius };
   const off = polar(state.objectiveRng, e.distMin, e.distMax);
   return { x: state.player.x + off.x, y: state.player.y + off.y, radius: e.radius };
 }

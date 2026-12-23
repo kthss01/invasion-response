@@ -77,6 +77,13 @@ export function objectiveLine(state: RunState): ObjectiveLine {
       if (coreExposed(o)) return { text: `목표: 확산기 본체 곁에서 정지 — ${left}`, progress: holdFrac(o.core) };
       return { text: `목표: 전원 장치 차단 ${o.cut} / ${o.def.required} — ${left}`, progress: o.cut / o.def.required };
     }
+    case 'escort': {
+      const v = o.vehicle;
+      if (o.arrived) return { text: `목표 달성: 차량 도착 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
+      const hp = `차량 ${Math.ceil((v.hp / v.maxHp) * 100)}%`;
+      const why = v.halt === 'squad' ? ' · 멈춤: 차량 곁으로' : v.halt === 'block' ? ' · 멈춤: 막힌 길을 치워라' : '';
+      return { text: `목표: 차량 호송 — ${hp}${why}`, progress: v.traveled / o.def.distance };
+    }
     case 'recover': {
       const total = o.debris.length;
       if (o.collected < total) return { text: `목표: 잔해 회수 ${o.collected} / ${total}`, progress: o.collected / total };
@@ -141,6 +148,10 @@ export function eventNotice(ev: GameEvent): string | null {
       return `${ELITE_NAME} 무력화. 확보될 때까지 곁을 지켜라.`;
     case 'nodeCut':
       return ev.remaining > 0 ? `전원 장치 차단. ${ev.addSec}초를 벌었다. ${ev.remaining}곳 남았다.` : '본체의 보호막이 사라졌다. 본체를 멈춰라.';
+    case 'blockCleared':
+      return ev.remaining > 0 ? `길을 치웠다. 막힌 곳 ${ev.remaining}곳.` : '길이 모두 열렸다.';
+    case 'vehicleArrived':
+      return '차량이 도착했다.';
     case 'coreStopped':
       return '확산기 정지.';
     default:
@@ -158,6 +169,8 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return `${CIVILIAN_NAME}을 구해 후송했다.`;
       case 'destroyed':
         return '거점 구조물을 모두 파괴했다.';
+      case 'delivered':
+        return '차량을 도착 지점까지 지켰다.';
       case 'defused':
         return '확산기를 멈췄다.';
       case 'extracted':

@@ -401,7 +401,7 @@ export interface XpGem {
 }
 
 /** 승리 사유: boss(생존 목표), extracted(회수 후 후송), captured(포획 확보) */
-export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused';
+export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused' | 'delivered';
 
 /** 패배 사유: death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
 export type DefeatReason = 'death' | 'timeout' | 'aborted';
@@ -484,6 +484,11 @@ export type GameEvent =
   | { type: 'nodeCut'; x: number; y: number; remaining: number; addSec: number }
   | { type: 'coreStopped'; x: number; y: number }
   | { type: 'defuseFailed'; x: number; y: number }
+  /** 호송: 차량 피격·파괴·도착, 막힌 길을 치움(남은 곳 수) */
+  | { type: 'vehicleHurt'; x: number; y: number; amount: number }
+  | { type: 'vehicleDestroyed'; x: number; y: number }
+  | { type: 'vehicleArrived'; x: number; y: number }
+  | { type: 'blockCleared'; x: number; y: number; remaining: number }
   | { type: 'runEnded'; outcome: Outcome }
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */
@@ -636,12 +641,13 @@ export function createRunState(
   const balance = resolveMissionBalance(resolveChapterBalance(baseBalance, chapter), run);
   const p = balance.player;
   const objectiveRng = createObjectiveRng(seed);
+  const cover = createCover(run.mission, seed);
   const state: RunState = {
     balance,
     rng: new Rng(seed),
     seed,
     chapter,
-    objective: createObjectiveState(chapter, balance, objectiveRng),
+    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1)),
     objectiveRng,
     aimRng: new Rng((seed ^ AIM_SEED_SALT) >>> 0),
     lootRng: createLootRng(seed),
@@ -667,7 +673,7 @@ export function createRunState(
     enemies: [],
     projectiles: [],
     enemyShots: [],
-    cover: createCover(run.mission, seed),
+    cover,
     gems: [],
     weaponLevels: { projectile: 0, orbit: 0, pulse: 0 },
     weaponTimers: { projectile: 0, orbit: 0, pulse: 0 },

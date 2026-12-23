@@ -217,6 +217,7 @@ export const MISSION_KIND_NAMES: Record<MissionKind, string> = {
   eliminate: '섬멸',
   defend: '방어',
   defuse: '확산 저지', // [잠정]
+  escort: '호송', // [잠정]
 };
 
 export const MISSION_KIND_GOALS: Record<MissionKind, string> = {
@@ -226,6 +227,7 @@ export const MISSION_KIND_GOALS: Record<MissionKind, string> = {
   capture: '지휘 개체를 무력화·확보한 뒤 후송 지점으로 탈출',
   eliminate: '지휘체를 처치한 뒤 후송 지점으로 탈출',
   defend: '제한 시간 동안 지점을 지키면 자동 후송',
+  escort: '차량이 도착 지점에 닿을 때까지 지킨 뒤 탈출',
   defuse: '전원 장치 5곳 중 3곳을 끄고 본체를 멈춘 뒤 탈출',
 };
 

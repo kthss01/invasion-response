@@ -76,7 +76,7 @@ export function createAbductionGroup(c: CampaignState, deadlineHours: number = S
     if (picked.length >= STRATEGY_EVENTS.abductionSites) break;
   }
   const groupId = `abd_${c.strategy.abductionSerial++}`;
-  const kinds = rng.shuffle(SUPPORTED_MISSION_KINDS);
+  const kinds = rng.shuffle(supportedOf(ABDUCTION_KINDS));
   const used = new Set<string>();
   return picked.map((regionId, i) => {
     const kind = kinds[i % kinds.length];
@@ -136,7 +136,9 @@ export function createTerrorMission(c: CampaignState): MissionOffer | null {
   return offer;
 }
 
-const COUNCIL_KINDS: readonly MissionKind[] = ['rescue', 'destroy', 'defuse', 'defend', 'recover'];
+const COUNCIL_KINDS: readonly MissionKind[] = ['rescue', 'destroy', 'defuse', 'escort', 'defend', 'recover'];
+/** 납치 현장에 나오는 종류. 호송은 협약이 따로 맡기는 일이라 뺀다 (11 문서 3.1) */
+const ABDUCTION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate', 'destroy', 'defuse'];
 const LANDED_KINDS: readonly MissionKind[] = ['eliminate', 'capture'];
 
 /** 시뮬레이션이 지원하는 종류만 남긴다. 하나도 없으면 지원 목록 전체 (04 3.6 대체 종류) */
