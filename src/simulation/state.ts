@@ -317,7 +317,13 @@ export interface Enemy {
   /** 통제체 (controllers.ts): 단계(idle 대기·aim 정신 교란 예고), 단계 남은 시간(초), 노리는 대원 index(-1 없음), 예고 시작 때 HP(취소 판정) */
   /** 강습체 (troopers.ts): 다음 투척까지(초), 투척 자세 남은 시간, 포효 남은 시간, 다시 포효할 수 있을 때까지(초) */
   assault?: { throwCd: number; poseLeft: number; roarLeft: number; roarCd: number };
-  /** 돌파체 (breakers.ts): 걷기·돌진 예고·돌진, 단계 남은 시간, 잠근 방향, 남은 돌진 거리, 고정한 대원 index(-1 없음 = 광분 아님), 이번 돌진에 맞은 대원 비트 */
+  /**
+   * 돌파체 (breakers.ts).
+   * - phase: 'walk' 걷기 / 'aim' 돌진 예고(멈춤) / 'dash' 돌진
+   * - timer: **남은** 초(줄어든다). walk = 다음 돌진 시도까지, aim = 예고 끝까지(시작 때 balance.breaker.aimTime). dash 에서는 쓰지 않는다
+   * - dirX, dirY: aim 시작 때 잠근 돌진 방향(단위 벡터), aim·dash 동안 그대로. left: dash 의 남은 거리(시작 때 dashDistance)
+   * - target: 고정한 대원 index, -1 이면 없음(광분 아님). hit: 이번 돌진에 맞은 대원 비트
+   */
   breach?: { phase: 'walk' | 'aim' | 'dash'; timer: number; dirX: number; dirY: number; left: number; target: number; hit: number };
   mind?: { phase: 'idle' | 'aim'; timer: number; target: number; hpAtAim: number };
   drone?: { homeId: number; mode: 'repair' | 'hunt' | 'arming'; armLeft: number; repairingId: number };
