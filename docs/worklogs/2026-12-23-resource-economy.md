@@ -220,8 +220,10 @@
 ## 7. 후속 (같은 날)
 
 - qa-ci 버그 2 수정: 상황판에서 시간을 흘려 관문이 열려도 다른 작전을 다녀와야 스토리 작전이 나왔다.
-  - 공개 `passHours`·`passDays`(`src/meta/time.ts`)가 진행 뒤 `refreshMissions`를 부른다. `base ↔ missions` 순환을 피하려고 파일을 따로 두었다.
+  - 공개 `passHours`·`passDays`(`src/meta/flow.ts`)가 진행 뒤 `refreshMissions`를 부른다. `base ↔ missions` 순환을 피하려고 파일을 따로 두었다.
   - 정비소 `craft`도 제작 뒤 목록을 갱신한다.
+  - 두 번째 수정에서 요격 공중전 귀환(`applyAirReport`, 첫 격추로 G1 충족)과 저장 불러오기(`parseSave`)도 목록을 갱신하게 했다. 감싸는 파일 이름은 `src/meta/flow.ts`로 바꿨다.
+  - 회귀 테스트: 첫 격추, 진입 열쇠 제작, 스토리 작전이 빠진 저장 불러오기(다시 저장·불러와도 같음), 여러 번 갱신해도 중복·seed 변화 없음.
   - 회귀 테스트: `tests/mission-clock.test.ts`.
 - qa-ci 버그 1(둥지 통제 장치 1개를 두 번 소모): chapter-system이 2506033에서 챕터 6 노획을 2개로 고쳤다.
 - 레벨 디자인(결정 53)에 넘길 측정

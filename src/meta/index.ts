@@ -120,7 +120,7 @@ export {
   advanceCampaignHours,
 } from './base';
 // 공개 시간 진행은 끝나면 작전 목록을 갱신한다 (스토리 관문이 열리면 바로 스토리 작전)
-export { passDays, passHours } from './time';
+export { applyAirReport, passDays, passHours } from './flow';
 export type { CampaignAdvance } from './base';
 export { nowHour } from './clock';
 export { resourceShortages, missionResourceHints, missionGains } from './shortages';
@@ -154,7 +154,6 @@ export {
   airLaunchFor,
   squadronLimit,
   nextSquadronSlotText,
-  applyAirReport,
   crashSalvage,
 } from './air';
 export type { AirDebrief } from './air';

@@ -18,6 +18,7 @@ import { INTERCEPTOR_ORDERS } from '../content/ufos';
 import { startingPilots } from './pilots';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
+import { refreshMissions } from './missions';
 import { parseBaseLayout } from './facilities';
 import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
@@ -318,6 +319,8 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
   let campaign: CampaignState;
   try {
     campaign = validateCampaign(migrated.campaign, repaired);
+    // 관문이 이미 채워졌는데 스토리 작전이 없는 저장(갱신 누락 시절의 저장 포함)을 불러오면 바로 스토리 작전을 만든다
+    refreshMissions(campaign, false);
   } catch (e) {
     return { status: 'invalid', reason: e instanceof SaveFormatError ? e.message : '캠페인 데이터 검증 실패' };
   }

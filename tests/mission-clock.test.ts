@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_START_HOUR, MISSION_HOURS } from '../src/content/research';
 import { STRATEGY_EVENTS } from '../src/content/strategy';
-import { applyAirReport, applyMissionReport, chooseMission, newCampaign, nowHour, parseSave, passDays, passHours, serializeSave, startResearch } from '../src/meta';
+import { applyAirReport, applyMissionReport, chooseMission, newCampaign, nowHour, parseSave, passDays, passHours, serializeSave, startResearch, craft } from '../src/meta';
 import type { CampaignState } from '../src/meta';
 import type { AirReport, MissionReport } from '../src/squad/contract';
 import { ok } from './meta-helpers';
@@ -174,5 +174,61 @@ describe('시간 진행 뒤 스토리 작전 갱신 (qa-ci 버그 보고 2)', ()
     for (let d = 0; d < 20 && !c.research.done.includes('story:signal-analysis'); d++) c = ok(passDays(c, 1)).campaign;
     expect(c.research.done).toContain('story:signal-analysis');
     expect(c.missions.find((m) => m.story)?.chapterId).toBe('ch2-crash-site');
+  });
+});
+
+describe('관문이 채워지는 순간 스토리 작전 (첫 격추·제작·불러오기·중복 없음)', () => {
+  const storyCount = (c: CampaignState): number => c.missions.filter((m) => m.story).length;
+  /** 1장을 끝내고 침공 신호 분석까지 마친 캠페인 (격추만 남음) */
+  function afterSignalAnalysis(): CampaignState {
+    const c = newCampaign(41);
+    c.storyProgress = 1;
+    c.missions = c.missions.filter((m) => !m.story);
+    c.research.done.push('story:signal-analysis');
+    return c;
+  }
+
+  it('첫 격추로 G1 이 채워지면 공중전 귀환 즉시 2장 작전이 하나 생긴다', () => {
+    const before = ok(passHours(afterSignalAnalysis(), 1)).campaign;
+    expect(storyCount(before)).toBe(0);
+    const r = ok(applyAirReport(withContact(before), shotDown(withContact(before)))).campaign;
+    expect(r.ufosShotDown).toBe(1);
+    expect(r.missions.filter((m) => m.story).map((m) => m.chapterId)).toEqual(['ch2-crash-site']);
+  });
+
+  it('진입 열쇠를 만들면 바로 6장 작전이 생긴다', () => {
+    let c = newCampaign(42);
+    c.storyProgress = 5;
+    c.ufosShotDown = 1;
+    c.missions = c.missions.filter((m) => !m.story);
+    c.research.done.push('story:nest-key');
+    c.materials.sample = 100;
+    c.materials.alloy = 100;
+    c = ok(passHours(c, 1)).campaign;
+    expect(storyCount(c)).toBe(0);
+    c = ok(craft(c, 'nest_key')).campaign;
+    expect(c.missions.filter((m) => m.story).map((m) => m.chapterId)).toEqual(['ch6-nest']);
+  });
+
+  it('관문이 채워졌는데 스토리 작전이 빠진 저장을 불러오면 하나 생기고, 다시 저장·불러와도 그대로다', () => {
+    const c = afterSignalAnalysis();
+    c.ufosShotDown = 1;
+    const first = parseSave(serializeSave(c, 'now'));
+    if (first.status !== 'success') throw new Error(first.status);
+    expect(storyCount(first.campaign)).toBe(1);
+    const again = parseSave(serializeSave(first.campaign, 'now'));
+    if (again.status !== 'success') throw new Error(again.status);
+    expect(again.campaign.missions).toEqual(first.campaign.missions);
+    expect(again.campaign.rngCounter).toBe(first.campaign.rngCounter);
+  });
+
+  it('갱신을 여러 번 거쳐도 스토리 작전은 하나뿐이고 seed 도 바뀌지 않는다', () => {
+    let c = afterSignalAnalysis();
+    c.ufosShotDown = 1;
+    c = ok(passHours(c, 1)).campaign;
+    const story = c.missions.find((m) => m.story)!;
+    for (let i = 0; i < 5; i++) c = ok(passDays(c, 1)).campaign;
+    c = ok(applyAirReport(withContact(c), shotDown(withContact(c)))).campaign;
+    expect(c.missions.filter((m) => m.story)).toEqual([story]);
   });
 });
