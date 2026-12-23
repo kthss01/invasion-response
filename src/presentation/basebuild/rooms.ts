@@ -29,6 +29,9 @@ export const PALETTE: Record<FacilityId, RoomPalette> = {
   foundry: { wall: '#3d211a', lower: '#301912', floor: '#3a302c', accent: '#ff7a4a' },
   containment: { wall: '#16303a', lower: '#11262e', floor: '#263238', accent: TOKEN.ally },
   'psi-lab': { wall: '#2b1c40', lower: '#221532', floor: '#2c2838', accent: '#c58bff' },
+  // 유전자 연구실·기갑 연구실의 방 그림은 enhanced-art 가 맡는다. 그때까지 연구동·공작동 그림을 색만 바꿔 쓴다
+  'gene-lab': { wall: '#16382c', lower: '#112c23', floor: '#b9cfc4', accent: '#6dffb0' },
+  'mech-lab': { wall: '#2c3238', lower: '#22272c', floor: '#3f454a', accent: '#ffb14a' },
   'signal-decoder': { wall: '#19223f', lower: '#131a33', floor: '#252a3a', accent: TOKEN.ally },
   'gate-chamber': { wall: '#3a1622', lower: '#2e111b', floor: '#2e2428', accent: TOKEN.risk },
 };
@@ -242,8 +245,10 @@ export function roomBusy(id: FacilityId, a: BaseActivity | undefined): boolean {
   switch (id) {
     case 'lab':
     case 'psi-lab':
+    case 'gene-lab':
       return !!a?.research;
     case 'workshop':
+    case 'mech-lab':
       return !!a?.engineering;
     case 'foundry':
       return !!(a?.foundry ?? a?.engineering);
@@ -262,9 +267,11 @@ export function drawFacilityRoom(p: Pen, id: FacilityId, rc: RoomContext): void 
   if (rc.thermal && id !== 'power-thermal') thermalVent(p, rc.t, 20);
   switch (id) {
     case 'lab':
+    case 'gene-lab':
       labRoom(p, pal, rc, busy);
       break;
     case 'workshop':
+    case 'mech-lab':
       workshopRoom(p, pal, rc, busy);
       break;
     case 'uplink':
@@ -886,8 +893,10 @@ export function drawFacilityInterior(p: Pen, id: FacilityId, rc: RoomContext): v
   const busy = roomBusy(id, rc.activity);
   switch (id) {
     case 'lab':
+    case 'gene-lab':
       return labRoom(p, pal, rc, busy);
     case 'workshop':
+    case 'mech-lab':
       return workshopRoom(p, pal, rc, busy);
     case 'uplink':
     case 'uplink-large':

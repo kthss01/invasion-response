@@ -11,6 +11,7 @@ const needsClass = (vm: BaseViewModel, s: SoldierRecord): boolean => vm.classCho
 const promotionOf = (vm: BaseViewModel, s: SoldierRecord): PromotionView | undefined => vm.promotions.find((p) => p.soldierId === s.id);
 
 function statusTag(s: SoldierRecord): HTMLElement {
+  if (s.status === 'enhancing') return el('span', 'soldier-status tone-caution', '강화 작업 중');
   return isDeployable(s) ? el('span', 'soldier-status tone-safe', '출격 가능') : el('span', 'soldier-status tone-risk', `부상 · ${s.woundMissions}작전 뒤 복귀`);
 }
 
@@ -202,7 +203,7 @@ function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiSta
 export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const sec = el('section', 'base-section barracks');
   const ready = vm.roster.filter(isDeployable).length;
-  const wounded = vm.roster.length - ready;
+  const wounded = vm.roster.filter((s) => s.status === 'wounded').length;
   const waiting = vm.roster.filter((s) => needsClass(vm, s) || promotionOf(vm, s)).length;
   sec.append(
     facilityHead(

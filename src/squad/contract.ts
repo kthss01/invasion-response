@@ -70,8 +70,63 @@ export type RankIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** 이 계급 이상이 장교다 */
 export const OFFICER_MIN_RANK = 4;
 
-/** 명단 상태. 전사자는 명단에서 빠지고 추모 명단으로 옮겨진다. */
-export type SoldierStatus = 'ready' | 'wounded';
+/** 명단 상태. 전사자는 명단에서 빠지고 추모 명단으로 옮겨진다. enhancing = 강화 시술·개조·시험 중이라 출격할 수 없다 */
+export type SoldierStatus = 'ready' | 'wounded' | 'enhancing';
+
+// ─── 강화 병사 (docs/design/09-enhanced-soldiers.md) [잠정] ───
+
+/** 강화 종류: 유전자 강화 · 기갑병 개조 · 감응 시험 */
+export type EnhanceKind = 'gene' | 'mech' | 'psi';
+
+/** 유전자 강화 부위. 부위마다 하나만 고른다 (src/content/genes.ts) */
+export type GeneSlot = 'brain' | 'eyes' | 'heart' | 'skin' | 'legs';
+
+/** 기갑병. 병과(classId)는 개조 전 병과 그대로이고 병과 능력만 쓰지 않는다. 유전자 강화·감응과 함께 가질 수 없다 */
+export interface MechRecord {
+  /** 슈트 단계. 0 = 슈트를 잃어 다시 만들어야 한다 */
+  suit: 0 | 1 | 2 | 3;
+  /** 단계마다 고른 능력 ID (앞에서부터 1·2·3단계) */
+  picks: string[];
+  /** 전용 기관포 단계. 병과 총(loadout.weaponTier)과 재고 단위가 달라 따로 둔다 */
+  weaponTier: WeaponTier;
+}
+
+/** 출격하는 기갑병의 슈트 (런에 넘기는 값). 기관포 단계는 출격 데이터의 loadout.weaponTier 로 간다 */
+export interface MechBuild {
+  suit: 1 | 2 | 3;
+  picks: string[];
+}
+
+export type PsiLevel = 1 | 2 | 3;
+
+/** 출격하는 감응병의 감응 (런에 넘기는 값) */
+export interface PsiLoadout {
+  level: PsiLevel;
+  /** 2·3단계에서 고른 능력 ID. 아직 고르지 않은 단계의 능력은 없다 */
+  picks: string[];
+}
+
+/** 감응. 시험을 받았으면 결과와 관계없이 있다 */
+export interface PsiRecord {
+  /** 재능이 있는가. false 면 시험에서 재능이 나오지 않은 대원 */
+  gifted: boolean;
+  /** 시험을 받은 횟수 */
+  tests: number;
+  /** 성장 단계. 재능이 없으면 0 */
+  level: 0 | PsiLevel;
+  /** 감응을 쓴 횟수 누계 (병과 경험치와 따로) */
+  xp: number;
+  /** 2·3단계에서 고른 능력 ID */
+  picks: string[];
+}
+
+/** 대원의 강화 상태. 없는 필드는 그 강화를 받지 않은 것이다 */
+export interface SoldierEnhance {
+  /** 부위 → 유전자 ID */
+  genes?: Partial<Record<GeneSlot, string>>;
+  mech?: MechRecord;
+  psi?: PsiRecord;
+}
 
 export interface Loadout {
   weaponTier: WeaponTier;
@@ -117,6 +172,8 @@ export interface SoldierRecord {
   loadout: Loadout;
   /** 표적 우선순위 (결정 39). 없으면 CLASS_DEFAULT_TARGET[병과]. 메타는 항상 채운다 */
   targetPriority?: TargetPriority;
+  /** 강화 상태 (저장 형식 16). 없으면 강화 없음 */
+  enhance?: SoldierEnhance;
 }
 
 /** 출격하는 대원 (런에 넘기는 값, 저장 기록의 부분 집합) */
@@ -135,6 +192,12 @@ export interface DeployedSoldier {
   loadout: Loadout;
   /** 표적 우선순위 (결정 39). 메타가 만드는 출격 데이터에는 항상 들어 있다. 없으면 CLASS_DEFAULT_TARGET[병과] */
   targetPriority?: TargetPriority;
+  /** 유전자 강화 (부위 → 유전자 ID). 강화 필드가 모두 없으면 기존 런과 똑같이 돈다 */
+  genes?: Partial<Record<GeneSlot, string>>;
+  /** 기갑병. 있으면 abilities 는 비어 있고 병과(classId)는 개조 전 병과다 */
+  mech?: MechBuild;
+  /** 감응병 */
+  psi?: PsiLoadout;
 }
 
 export const SQUAD_SIZE = { initial: 4, max: 6 } as const;
@@ -231,6 +294,10 @@ export interface SoldierRunResult {
   downedCount: number;
   shotsFired: number;
   shotsHit: number;
+  /** 기갑병이 슈트를 잃었다 (대원만 빼냈다) */
+  suitLost?: boolean;
+  /** 이번 작전에서 감응을 쓴 횟수 */
+  psiUses?: number;
 }
 
 /** 런 → 기지 결과 보고 */
@@ -269,8 +336,8 @@ export type ResearchId = string;
 /** 연구 크레딧 분야 (심문으로 얻음, 관련 연구 50% 단축) */
 export type CreditCategory = 'laser' | 'pulse' | 'armor' | 'aero' | 'bio' | 'all';
 
-/** 기본 3종 외 확장 재료 */
-export type ExtraMaterialId = 'fragment' | 'rare';
+/** 기본 3종 외 확장 재료. gel = 공생 겔 (강화 병사 09 3절) [잠정] */
+export type ExtraMaterialId = 'fragment' | 'rare' | 'gel';
 
 /** 재료 키: 기본·확장 재료, 또는 적·노획물별 키 (specimen:<enemyId> 유해, captive:<enemyId> 포로, weapon:<enemyId> 노획 무기, craft:<partId> 비행체 부품 ufo-power·ufo-nav, artifact:<id> 스토리 노획물). enemyId 는 03 문서의 안정 ID */
 export type ItemKey = MaterialId | ExtraMaterialId | `${'specimen' | 'captive' | 'weapon' | 'craft' | 'artifact'}:${string}`;

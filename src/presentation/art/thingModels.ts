@@ -27,6 +27,14 @@ export const MATERIAL_MODELS: Readonly<Record<string, Model>> = {
     for (const k of [-1, 1]) g.part().box([k * 3.7, 1.6, 0], [0.5, 0.7, 6], METAL);
     g.part().box([0, 0, 9], [1.6, 1.6, 0.9], DARK);
   },
+  // 공생 겔 [잠정]: 호박색 겔이 든 넓은 통. 시료 통보다 낮고 굵다
+  gel: (g) => {
+    g.limb([0, 0, -4], 5.2, [0, 0, 3.4], 5.2, G_WARM);
+    g.part().box([0, 0, -6.6], [6.4, 6.4, 1.3], DARK);
+    g.box([0, 0, 6.2], [6.2, 6.2, 1.2], METAL);
+    for (const k of [-1, 1]) g.part().box([k * 5.6, 1.8, 0], [0.6, 0.9, 5.4], METAL);
+    g.part().limb([-2.4, 0, 8.4], 0.8, [2.4, 0, 8.4], 0.8, DARK);
+  },
   alloy: (g) =>
     g.at([0, 0, 0], { yaw: 0.35 }, () => {
       for (const [x, y, z] of [[-4.6, 0, 0], [4.6, 0, 0], [0, 0, 4.4]] as const) {

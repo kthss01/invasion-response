@@ -107,6 +107,8 @@ function generalSources(c: CampaignState, key: string): ResourceSource[] {
         { kind: 'field', label: '현장에서 무기로 처치 (폭발 처치는 파편을 남기지 않는다)' },
         { kind: 'missionType', label: '회수·섬멸 작전 추가 보상, 자원 미션' },
       ];
+    case 'gel':
+      return [{ kind: 'field', label: '챕터 3 이후 일부 작전에 놓이는 겔 통 (시간 안에 확보)' }];
     case 'rare':
       return [
         { kind: 'crash', label: '추락지·착륙지 회수 (비행체 크기별 공명 결정 1~3, 부품 보존율에 따라)' },

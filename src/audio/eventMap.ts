@@ -361,6 +361,7 @@ export function lootSound(item: string | undefined): SoundId {
   const key = (item ?? '').split(':')[0];
   switch (key) {
     case 'sample':
+    case 'gel':
       return 'loot_sample';
     case 'fragment':
       return 'loot_fragment';

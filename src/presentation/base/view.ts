@@ -161,7 +161,7 @@ const GROUND_ROOMS: readonly GroundRoom[] = [
     tab: 'barracks',
     lines: (vm) => {
       const ready = vm.roster.filter(isDeployable).length;
-      const wounded = vm.roster.length - ready;
+      const wounded = vm.roster.filter((s) => s.status === 'wounded').length;
       return [`출격 가능 ${ready}명`, `${wounded > 0 ? `부상 ${wounded}` : '부상 없음'} · 진급 ${vm.promotions.length} · 추모 ${vm.memorial.length}`];
     },
   },

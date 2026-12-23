@@ -10,6 +10,7 @@ import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
 import type { FoundryShortage, FoundryView } from '../../meta/foundry';
 import type { ResourceShortage } from '../../meta/shortages';
+import { canDeploy } from '../../meta/enhance';
 import { findGun, fitFireMode, gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { CombatClassId } from '../../content/classes';
 import {
@@ -428,7 +429,7 @@ export function costEntries(cost: Cost): [MaterialId, number][] {
 
 /** 출격 가능한 대원 (부상자 제외) */
 export function isDeployable(s: SoldierRecord): boolean {
-  return s.status === 'ready';
+  return canDeploy(s);
 }
 
 /**
@@ -501,7 +502,7 @@ export function checkLaunch(vm: BaseViewModel, ui: BaseUiState): LaunchCheck {
   for (const id of chosen) {
     const s = byId.get(id);
     if (!s) problems.push('명단에 없는 대원이 있습니다');
-    else if (!isDeployable(s)) problems.push(`${s.name}: 부상 회복 중`);
+    else if (!isDeployable(s)) problems.push(`${s.name}: ${s.status === 'enhancing' ? '강화 작업 중' : '부상 회복 중'}`);
     else if (!vm.unlockedTiers.includes(s.loadout.weaponTier)) problems.push(`${s.name}: 해금되지 않은 무기 단계`);
   }
   return { ok: problems.length === 0, problems };

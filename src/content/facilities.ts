@@ -17,6 +17,8 @@ export type FacilityId =
   | 'foundry'
   | 'containment'
   | 'psi-lab'
+  | 'gene-lab'
+  | 'mech-lab'
   | 'signal-decoder'
   | 'gate-chamber';
 
@@ -249,6 +251,32 @@ export const FACILITIES: readonly FacilityDef[] = [
     later: true,
   },
   {
+    id: 'gene-lab',
+    name: '유전자 연구실',
+    short: '유전자실',
+    blurb: '공생 겔로 대원의 뇌·눈·심장·피부·다리를 강화한다.',
+    funds: 150,
+    items: { alloy: 15 },
+    days: 10,
+    upkeep: 20,
+    power: -3,
+    unique: true,
+    unlock: 'facility:gene-lab',
+  },
+  {
+    id: 'mech-lab',
+    name: '기갑 연구실',
+    short: '기갑실',
+    blurb: '공생 겔로 대원을 기갑병으로 개조하고 슈트를 만든다.',
+    funds: 200,
+    items: { alloy: 30, core: 1 },
+    days: 12,
+    upkeep: 25,
+    power: -4,
+    unique: true,
+    unlock: 'facility:mech-lab',
+  },
+  {
     id: 'signal-decoder',
     name: '통신 해독실',
     short: '해독실',
@@ -296,6 +324,7 @@ export const FACILITY_ITEM_NAMES: Readonly<Record<string, string>> = {
   core: '핵심 부품',
   fragment: '무기 파편',
   rare: '공명 결정',
+  gel: '공생 겔',
   'craft:ufo-power': '비행체 동력 장치',
   'craft:ufo-nav': '비행체 항법 장치',
   'artifact:nest-device': '둥지 통제 장치',

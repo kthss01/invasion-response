@@ -606,6 +606,19 @@ export function drawLoot(ctx: Ctx, kind: LootKind, r: number, glint: boolean): v
       ctx.fillStyle = '#e8f6ff';
       ctx.fillRect(-r * 0.45, -r * 0.55, r * 0.14, r * 0.9);
       break;
+    case 'gel':
+      // 공생 겔 [잠정]: 눕지 않는 넓은 통 + 호박색 겔과 기포
+      poly([[-0.8, -0.6], [0.8, -0.6], [0.95, 0.85], [-0.95, 0.85]], '#c9842a');
+      poly([[-0.62, -0.4], [0.62, -0.4], [0.75, 0.68], [-0.75, 0.68]], '#ffd166');
+      ctx.fillStyle = '#fff2c4';
+      circle(ctx, -r * 0.25, r * 0.3, r * 0.18);
+      ctx.fill();
+      circle(ctx, r * 0.3, -r * 0.05, r * 0.12);
+      ctx.fill();
+      ctx.fillStyle = '#2c3a44';
+      ctx.fillRect(-r * 0.95, -r * 0.9, r * 1.9, r * 0.34);
+      ctx.fillRect(-r * 1.0, r * 0.72, r * 2.0, r * 0.22);
+      break;
   }
   if (glint) {
     ctx.fillStyle = '#ffffff';

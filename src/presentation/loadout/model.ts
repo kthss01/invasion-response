@@ -181,6 +181,7 @@ export function changeText(from: SoldierRecord, to: SoldierRecord): string {
 export function statusNote(s: SoldierRecord, view: SoldierLoadoutView): { tone: 'risk' | 'caution' | 'safe'; text: string } {
   if (view.locked) return { tone: 'risk', text: view.locked };
   if (s.status === 'wounded') return { tone: 'caution', text: `부상 — ${s.woundMissions}작전 뒤 복귀. 장비는 지금 바꿀 수 있다` };
+  if (s.status === 'enhancing') return { tone: 'caution', text: '강화 작업 중 — 끝나야 출격한다. 장비는 지금 바꿀 수 있다' };
   return { tone: 'safe', text: '출격 가능' };
 }
 

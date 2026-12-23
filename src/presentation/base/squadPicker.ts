@@ -18,6 +18,7 @@ export interface SquadPickerChoice {
 function blockText(s: SoldierRecord): string | null {
   if (isDeployable(s)) return null;
   if (s.status === 'wounded') return `부상 — ${s.woundMissions}작전 쉼`;
+  if (s.status === 'enhancing') return '강화 작업 중';
   return '출격 불가';
 }
 

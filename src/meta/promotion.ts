@@ -47,6 +47,7 @@ export function nextRankXp(s: SoldierRecord): number | null {
 /** 아직 고르지 않은 2택 계급 목록 (낮은 계급부터). 고정 능력 계급은 진급 때 자동으로 얻으므로 들어가지 않는다. */
 export function pendingAbilityRanks(s: SoldierRecord): RankIndex[] {
   const out: RankIndex[] = [];
+  if (s.enhance?.mech) return out; // 기갑병은 병과 능력을 쓰지 않는다 (09 4절)
   for (let r = 1; r <= s.rank; r++) {
     const options = abilityOptions(s.classId, r as RankIndex);
     if (FIXED_ABILITY_RANKS.includes(r as RankIndex)) continue;
@@ -195,7 +196,7 @@ function promoteOneRank(c: CampaignState, s: SoldierRecord, notice: PromotionNot
     s.mobility += randInt(rng, g.mobility[0], g.mobility[1]);
     s.rank = (s.rank + 1) as RankIndex;
     // 고정 계급(일병·소령)의 능력은 모두 얻는다 (의무병 일병은 의무 장비 + 야전 지휘, 결정 45)
-    if (FIXED_ABILITY_RANKS.includes(s.rank)) {
+    if (FIXED_ABILITY_RANKS.includes(s.rank) && !s.enhance?.mech) {
       for (const a of abilityOptions(s.classId, s.rank)) {
         if (s.abilities.includes(a.id)) continue;
         s.abilities.push(a.id);

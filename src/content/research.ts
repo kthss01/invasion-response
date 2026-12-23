@@ -177,11 +177,11 @@ export function findEnemyResearch(enemyId: string): EnemyResearchDef | undefined
 }
 
 /**
- * 연구 재료 창고(campaign.stores)에 둘 수 있는 키인가: fragment, rare, craft:ufo-*, artifact:*,
+ * 연구 재료 창고(campaign.stores)에 둘 수 있는 키인가: fragment, rare, gel(공생 겔), craft:ufo-*, artifact:*,
  * 해부가 있는 적의 specimen:*, 생포 가능한 적의 captive:*, 무장한 적의 weapon:*
  */
 export function isStoreKey(key: string): boolean {
-  if (key === 'fragment' || key === 'rare' || isUfoPartKey(key)) return true;
+  if (key === 'fragment' || key === 'rare' || key === 'gel' || isUfoPartKey(key)) return true;
   const [prefix, id] = key.split(':', 2);
   if (!id) return false;
   if (prefix === 'artifact') return true;
@@ -289,6 +289,18 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
     id: 'analysis:rare', name: '공명 결정 분석', kind: 'analysis', description: '공명 결정의 성질',
     prereqs: ['analysis:core'], cost: { rare: 5 }, baseRp: 50, creditTags: ['pulse'], unlocks: ['facility:power-crystal'],
     report: ['결정은 핵심 부품의 출력을 일정하게 붙잡아 둔다. 빠진 조각이 맞춰졌다.'],
+  },
+  {
+    // 강화 병사 (09 3절): 통을 하나라도 확보하면 보인다
+    id: 'analysis:gel', name: '공생 겔 분석', kind: 'analysis', description: '외계체의 몸과 기계를 잇는 겔을 사람 몸에 쓰는 방법',
+    prereqs: ['autopsy:chaser'], cost: { gel: 5 }, baseRp: 40, creditTags: ['bio'], unlocks: ['facility:gene-lab'],
+    visibleWhen: { has: { gel: 1 } },
+    report: ['겔은 살과 금속을 가리지 않고 붙어 서로를 제 몸으로 여기게 만든다.', '유전자 연구실을 지으면 대원의 몸 한 부위씩 바꿀 수 있다. 부위마다 맞는 외계체 해부가 먼저다.'],
+  },
+  {
+    id: 'analysis:mech-frame', name: '기갑 골격', kind: 'analysis', description: '겔로 사람과 이어지는 전투용 기갑 골격',
+    prereqs: ['analysis:gel', 'armor:alloy'], cost: { gel: 10, alloy: 20 }, baseRp: 70, creditTags: ['armor'], unlocks: ['facility:mech-lab'],
+    report: ['합금 골격에 겔을 채우자 조종하는 사람의 움직임을 그대로 따라왔다.', '기갑 연구실을 지으면 대원을 기갑병으로 개조할 수 있다. 한 번 바꾸면 되돌릴 수 없다.'],
   },
   {
     id: 'story:signal-decode', name: '외계 통신 해독', kind: 'story', description: '공포의 밤에서 회수한 외계 통신 장치를 해독한다',

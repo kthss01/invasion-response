@@ -178,6 +178,7 @@ export const LOOT_NAMES: Record<LootKind, string> = {
   core: '핵심 부품',
   rare: '공명 결정',
   specimen: '외계체 유해',
+  gel: '공생 겔',
 };
 
 /** 재료 키(ItemKey) 표시명: 기본·확장 재료, specimen:<적>, captive:<적>, weapon:<적>, craft:<부품>, artifact:<id>. 모르는 키는 그대로 */

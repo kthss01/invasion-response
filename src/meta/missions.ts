@@ -10,6 +10,7 @@ import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag,
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
 import { alienStage, crashSalvage } from './air';
 import { advanceCampaignHours } from './base';
+import { canDeploy } from './enhance';
 import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
@@ -177,7 +178,7 @@ export function chooseMission(
   for (const id of squadIds) {
     const s = campaign.roster.find((x) => x.id === id);
     if (!s) return { ok: false, error: 'unknown_soldier' };
-    if (s.status !== 'ready') return { ok: false, error: 'soldier_unavailable' };
+    if (!canDeploy(s)) return { ok: false, error: 'soldier_unavailable' };
   }
   const c = structuredClone(campaign);
   const threatBefore = c.threat;
@@ -289,6 +290,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     researchCompleted: [],
     baseEvents: [],
     foundryCompleted: [],
+    enhanceCompleted: [],
     newContacts: [],
     strategyEvents: [],
     leftBehind: structuredClone(active.leftBehind ?? []),
@@ -341,6 +343,8 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     const fired = cleanCount(r.shotsFired);
     s.shotsFired += fired;
     s.shotsHit += Math.min(cleanCount(r.shotsHit), fired);
+    if (r.suitLost && s.enhance?.mech) s.enhance.mech.suit = 0; // 슈트를 잃어도 기갑병인 것은 남는다
+    if (r.psiUses && s.enhance?.psi?.gifted) s.enhance.psi.xp += cleanCount(r.psiUses);
     const xp =
       Math.min(kills, MISSION_XP.killCap + training.killXpCapBonus) * MISSION_XP.perKill +
       MISSION_XP.bonus[report.outcome] +
@@ -395,6 +399,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
   debrief.researchCompleted = days.researchCompleted;
   debrief.baseEvents = days.baseEvents;
   debrief.foundryCompleted = days.foundryCompleted;
+  debrief.enhanceCompleted = days.enhanceCompleted;
   debrief.newContacts = days.newContacts;
   debrief.strategyEvents.push(...days.strategyEvents);
   c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });

@@ -282,8 +282,8 @@ export const BLAST_FX = {
  * 처치 전리품 드롭 (결정 27, 분대 설계 4.2): 연구·제작 재료 6종. 작고 읽기 쉬운 카툰 픽셀.
  * 표시 전용 종류이며, 재료 키(ItemKey)와는 lootKindOf 로 잇는다. frames 2 = 반짝임.
  */
-export type LootKind = 'sample' | 'alloy' | 'fragment' | 'core' | 'rare' | 'specimen';
-export const LOOT_KINDS: readonly LootKind[] = ['sample', 'alloy', 'fragment', 'core', 'rare', 'specimen'];
+export type LootKind = 'sample' | 'alloy' | 'fragment' | 'core' | 'rare' | 'specimen' | 'gel';
+export const LOOT_KINDS: readonly LootKind[] = ['sample', 'alloy', 'fragment', 'core', 'rare', 'specimen', 'gel'];
 export const LOOT_SPRITE = { cell: 36, baseRadius: 9, frames: 2 };
 export const LOOT_PALETTES: Record<LootKind, string[]> = {
   sample: ['#3ff0d2', '#d8fff7', '#1f8f80'],
@@ -292,6 +292,7 @@ export const LOOT_PALETTES: Record<LootKind, string[]> = {
   core: ['#2b3442', '#6cf08a', '#d8ffe0', '#1a202a'],
   rare: ['#e070ff', '#8a2fb8', '#ffd8ff', '#4a1866'],
   specimen: ['#9fd0e8', '#5a2f78', '#b36bdc', '#e8f6ff', '#2c3a44'],
+  gel: ['#ffd166', '#c9842a', '#fff2c4', '#2c3a44'],
 };
 /** HUD·바닥 고리에 쓰는 대표 색 */
 export const LOOT_COLORS: Record<LootKind, string> = {
@@ -301,6 +302,7 @@ export const LOOT_COLORS: Record<LootKind, string> = {
   core: '#6cf08a',
   rare: '#e070ff',
   specimen: '#b36bdc',
+  gel: '#ffd166',
 };
 
 /** 재료 키(ItemKey) → 드롭 표시 종류. 모르는 키는 null (그리지 않음) */

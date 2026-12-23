@@ -11,7 +11,7 @@ import { RESCUE_MISSION } from '../content/rescue';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
 import { CAMPAIGN_START_HOUR, STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
 import type { TrainingEffect } from '../content/research';
-import type { DeployedSoldier, FireMode, GunId, MaterialId, TargetPriority, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
+import type { DeployedSoldier, FireMode, GunId, MaterialId, MechBuild, PsiLevel, TargetPriority, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
 import { refreshMissions } from './missions';
 import type { StrategyDifficulty } from '../content/strategy';
@@ -57,6 +57,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     pilots: startingPilots(seed >>> 0, startingInterceptors(seed >>> 0)),
     strategy: newStrategyState(options.hqRegion, { seed, difficulty: options.difficulty }),
     rescue: { candidates: [], nextMissionDay: RESCUE_MISSION.firstDay, enlisted: 0, returned: 0 },
+    enhanceJobs: [],
     threat: 0,
     storyProgress: 0,
     missions: [],
@@ -123,6 +124,7 @@ export function dismissSoldier(campaign: CampaignState, soldierId: string): Meta
   const idx = campaign.roster.findIndex((s) => s.id === soldierId);
   if (idx < 0) return { ok: false, error: 'unknown_soldier' };
   if (campaign.activeMission?.squadIds.includes(soldierId)) return { ok: false, error: 'mission_in_progress' };
+  if (campaign.roster[idx].status === 'enhancing') return { ok: false, error: 'soldier_enhancing' };
   const c = structuredClone(campaign);
   const [s] = c.roster.splice(idx, 1);
   returnLoadoutToStock(c, s);
@@ -150,6 +152,15 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
     targetPriority: soldierTargetPriority(s),
   };
   if (s.nickname !== undefined) d.nickname = s.nickname;
+  const e = s.enhance;
+  if (e?.genes) d.genes = { ...e.genes };
+  if (e?.psi?.gifted && e.psi.level > 0) d.psi = { level: e.psi.level as PsiLevel, picks: e.psi.picks.slice() };
+  if (e?.mech && e.mech.suit > 0) {
+    // 기갑병은 병과 능력을 쓰지 않고 전용 기관포를 쓴다 (09 4절)
+    d.mech = { suit: e.mech.suit as MechBuild['suit'], picks: e.mech.picks.slice() };
+    d.abilities = [];
+    d.loadout.weaponTier = e.mech.weaponTier;
+  }
   return d;
 }
 

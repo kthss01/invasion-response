@@ -6,6 +6,8 @@ import type { StrategyEvent, StrategyState } from './strategy/types';
 import type {
   ClassId,
   CreditCategory,
+  EnhanceKind,
+  GeneSlot,
   InterceptorRecord,
   MaterialId,
   MissionOffer,
@@ -100,6 +102,20 @@ export interface RescueState {
   returned: number;
 }
 
+/** 진행 중인 강화 작업 한 건 (유전자 시술·기갑 개조·감응 시험). 끝날 때까지 대원은 'enhancing' 이다. 규칙은 src/meta/enhance.ts */
+export interface EnhanceJob {
+  soldierId: string;
+  kind: EnhanceKind;
+  days: number;
+  daysLeft: number;
+  /** 낸 재료 (취소 환불용, 자금 = 시료) */
+  paid: Record<string, number>;
+  /** kind 'gene': 넣을 유전자 */
+  gene?: { slot: GeneSlot; id: string };
+  /** kind 'mech': 끝나면 되는 슈트 단계와 그 단계에서 고른 장비 */
+  mech?: { suit: 1 | 2 | 3; pick?: string };
+}
+
 export interface MissionLogEntry {
   missionNumber: number;
   missionId: string;
@@ -159,6 +175,8 @@ export interface CampaignState {
   interceptors: InterceptorRecord[];
   /** 구조한 사람과 구조 요청 일정 (결정 50, 저장 형식 15) */
   rescue: RescueState;
+  /** 진행 중인 강화 작업 (강화 병사 09, 저장 형식 16) */
+  enhanceJobs: EnhanceJob[];
   /** 제작 중인 요격기 (06 5.3, 결정 56). 선택 — 없으면 주문 없음. 규칙은 src/meta/interceptorOrders.ts */
   interceptorOrders?: InterceptorOrder[];
   /**
@@ -307,7 +325,14 @@ export type MetaError =
   | 'nothing_to_retrain'
   | 'unknown_candidate'
   /** 입대 의사가 없는 시민 (결정 50: 강제로 영입하지 않는다) */
-  | 'candidate_unwilling';
+  | 'candidate_unwilling'
+  /** 강화 작업 중인 대원 (강화 병사 09) */
+  | 'soldier_enhancing'
+  | 'enhance_job_missing'
+  | 'unknown_gene'
+  | 'gene_active'
+  /** 기갑병은 유전자 강화·감응을 가질 수 없다 */
+  | 'mech_exclusive';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -366,6 +391,11 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   region_unavailable: '위성을 올릴 수 없는 지역입니다 (이탈 또는 이미 위성 있음).',
   no_satellite: '위성 재고가 없습니다.',
   satellite_capacity: '위성 관제 용량이 부족합니다.',
+  soldier_enhancing: '강화 작업을 받는 중인 대원입니다.',
+  enhance_job_missing: '진행 중인 강화 작업이 없습니다.',
+  unknown_gene: '알 수 없는 유전자 강화입니다.',
+  gene_active: '이미 가진 유전자 강화입니다.',
+  mech_exclusive: '기갑병은 유전자 강화와 감응을 받을 수 없습니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -417,6 +447,8 @@ export interface MissionDebrief {
   baseEvents: BaseEvent[];
   /** 같은 기간 끝난 개량 공방 과제 */
   foundryCompleted: string[];
+  /** 같은 기간 끝난 강화 작업 */
+  enhanceCompleted: EnhanceJob[];
   /** 같은 기간 새로 탐지된 비행체 */
   newContacts: UfoContactState[];
   /** 구조 작전 결과 (일반 구조 작전만): 현장 인원, 후보가 된 사람 */

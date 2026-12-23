@@ -12,6 +12,7 @@ export type {
   MetaError,
   MetaResult,
   BaseActionResult,
+  EnhanceJob,
   FoundryJob,
   UfoContactState,
   InterceptorLoss,
@@ -153,6 +154,9 @@ export {
   activeFoundryJobs,
 } from './foundry';
 export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
+
+// 강화 작업 틀 (강화 병사 09): 유전자 시술·기갑 개조·감응 시험
+export { ENHANCE_FACILITY, enhanceJobOf, enhanceBlock, beginEnhance, cancelEnhance, canDeploy } from './enhance';
 
 // 요격기·비행체 접촉·공중전 결과 (04 4절)
 export {
