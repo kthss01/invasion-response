@@ -4,7 +4,7 @@ import { AIR_CONTROL, AIR_MISSILE_FLIGHT, AIR_MODULES, AIR_WEAPONS, AIR_WING, PI
 import { AIR_RUN } from '../content/airWaves';
 import { aimAssistActive } from './craft';
 import { damageBoss, damageEscort } from './combat';
-import { orderDamageMul } from './orders';
+import { leadMoving, orderDamageMul } from './orders';
 import { nearestPart, partPos } from './parts';
 import type { AirShot, AirShotKind, AirState, Craft, EnemyMissile, Escort } from './state';
 
@@ -275,7 +275,7 @@ function interceptAngle(c: Craft, m: EnemyMissile, speed: number): number {
 
 /** 호위기 처리: 동료가 주무장과 따로 기총을 쏘아 편대를 쫓는 미사일을 떨어뜨린다 (무장과 상관없이 같다) */
 export function updatePointDefense(state: AirState, dt: number): void {
-  if (state.outcome || !WING_ORDER_FX[state.wingOrder].pointDefense) return;
+  if (state.outcome || !WING_ORDER_FX[state.wingOrder].pointDefense || !leadMoving(state)) return;
   const pd = AIR_WING.pointDefense;
   for (let i = 1; i < state.craft.length; i++) {
     const c = state.craft[i];

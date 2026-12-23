@@ -1,7 +1,7 @@
 // 무장·편대 표시 (결정 56): 미사일 고정 꺾쇠, 모선 부위, 적 유도 미사일·유인탄, 편대원 이름표·상태판, 미사일 칸, 편대 명령.
 // 상태를 읽어 그리기만 한다. 글자·막대 그리기는 AirRenderer 가 넘기는 도구(HudKit)를 쓴다.
 import { targetPoint } from '../../air/missiles';
-import { leadCover } from '../../air/orders';
+import { leadCover, leadMoving } from '../../air/orders';
 import { partPos } from '../../air/parts';
 import type { AirState, Craft } from '../../air/state';
 import { AIR_FLARE, WING_ORDERS, wingOrderEffect, type WingOrder } from '../../content/aircraft';
@@ -207,7 +207,7 @@ export function drawWingPanel(kit: HudKit, state: AirState, bottom: number): voi
   ctx.fillStyle = PANEL;
   ctx.fillRect(x, y, w - 3, 20);
   const cover = leadCover(state);
-  const effect = cover > 0 ? `막는 중: 편대장 피해 −${Math.round(cover * 100)}%` : state.wingOrder === 'guard' ? '움직여야 동료가 막아 준다' : wingOrderEffect(state.wingOrder);
+  const effect = cover > 0 ? `막는 중: 편대장 피해 −${Math.round(cover * 100)}%` : leadMoving(state) ? wingOrderEffect(state.wingOrder) : '멈춰 있음 — 움직여야 명령 효과가 난다';
   kit.label(effect, x + (w - 3) / 2, y + 14, cover > 0 ? GOOD : TEXT, 11, 'center', kit.uiFont);
   y += 24;
   for (const c of others) {

@@ -1020,6 +1020,7 @@ describe('편대 (결정 56)', () => {
       const s = air({ wing: 1, quiet: true });
       s.wingOrder = order;
       s.boss!.shielded = false;
+      s.craft[0].vx = 200; // 명령의 이득은 편대장이 움직일 때만 생긴다
       const hurt = (c: AirState['craft'][number]) => {
         const hp = s.boss!.hp;
         damageBoss(s, 100, 'air-laser', c);
@@ -1033,6 +1034,8 @@ describe('편대 (결정 56)', () => {
       expect(1e6 - e.hp).toBe(100);
       damageEscort(s, e, 100, s.craft[1]);
       expect(1e6 - e.hp - 100).toBe(Math.round(100 * WING_ORDER_FX[order].escort));
+      s.craft[0].vx = 0;
+      expect(hurt(s.craft[1]) / lead).toBeCloseTo(Math.min(1, WING_ORDER_FX[order].boss), 1);
     }
   });
 
@@ -1066,6 +1069,8 @@ describe('편대 (결정 56)', () => {
       s.wingOrder = order;
       const [lead, wing] = s.craft;
       Object.assign(wing, { x: lead.x + 60, y: lead.y });
+      setAirInput(s, 1, 0);
+      lead.vx = 200;
       s.enemyMissiles.push({ id: 9001, x: lead.x, y: lead.y - 300, vx: 0, vy: 200, heading: Math.PI / 2, speed: 200, radius: 7, hp: 10, damage: 15, life: 5, target: lead, flare: null, alive: true });
       let shots = 0;
       steps(s, 1, () => {
