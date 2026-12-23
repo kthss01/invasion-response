@@ -30,6 +30,9 @@
 | combat-fx (신규) | 지상 전투 이펙트 | `src/presentation/fx/*` (신규) | 4461~4469 |
 | battlefield-art (신규) | 전장 지형과 장소감 | `src/presentation/terrain/*` (신규) | 4471~4479 |
 | qa-ci (신규) | E2E의 CI 편입, README·ROADMAP 갱신, 완주 회귀 검사 | `.github/workflows/*`, `scripts/*`, `README.md` | 4481~4489 |
+| level-design (신규) | 결정 53: 캠페인 전체 난이도 곡선, 몬스터 난이도, 작전 안의 흐름 | `src/content/balance.ts`의 난이도·생성 수치, `docs/design/08-level-design.md`(신규) | 4491~4499 |
+
+난이도 역할 나눔: 챕터 4~7의 작전·적 행동은 chapter-system이 만들고, 그 난이도 수치와 병과 균형 조정은 level-design이 맡는다. 자원 보상은 strategy-layer, 공중전 난이도는 air-combat이 맡고 level-design은 전체 곡선에 맞는지 검토한다.
 
 ## 3. 2차 작업 (1차 결과가 필요한 것)
 
