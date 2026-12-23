@@ -43,6 +43,7 @@ describe('기갑병 개조', () => {
     expect(r.stores.gel).toBe(200 - MECH_SUIT_COST[1].cost.gel!);
     expect(r.inventory.scope).toBe(scopes + 1);
     expect(r.roster[0].status).toBe('enhancing');
+    expect(err(equip(r, id(r), 'item', 'scope'))).toBe('mech_gear'); // 개조 중에 끼운 장비가 묶이지 않게
     r = ok(passDays(r, MECH_CONVERT.days - 1)).campaign;
     expect(r.roster[0].enhance?.mech).toBeUndefined();
     r = ok(passDays(r, 1)).campaign;

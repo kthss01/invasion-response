@@ -103,7 +103,8 @@ export function equipBlock(c: CampaignState, soldierId: string, slot: EquipSlot,
   const s = c.roster.find((x) => x.id === soldierId);
   if (!s) return 'unknown_soldier';
   if (onMission(c, soldierId)) return 'mission_in_progress';
-  if (s.enhance?.mech) return 'mech_gear';
+  // 개조 중에 끼우면 개조가 끝난 뒤 그 장비가 묶이므로 그때도 막는다
+  if (s.enhance?.mech || c.enhanceJobs.some((j) => j.soldierId === s.id && j.kind === 'mech')) return 'mech_gear';
   return slot === 'weapon' ? weaponBlock(c, s, value) : slot === 'armor' ? armorBlock(c, s, value) : itemBlock(c, s, value, itemSlot);
 }
 
