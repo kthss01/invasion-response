@@ -205,7 +205,7 @@ export function airSummary(state: AirState, report: AirReport): AirSummary {
     hullMax: state.launch.interceptor.hullMax,
     bossHpLeft: Math.round(report.bossHpFracAfter * 100),
     shotsFired: state.stats.shotsFired,
-    pilot: state.pilot ? `${state.pilot.callsign} · ${state.pilot.name}` : '없음',
+    pilot: state.pilot ? `${state.pilot.callsign} · ${state.pilot.name} (조준 ${crew[0].skills.aim} · 기동 ${crew[0].skills.maneuver} · 침착 ${crew[0].skills.composure})` : '없음',
     disruptorKill: report.disruptorKill,
     partsDestroyed: state.stats.partsDestroyed,
     crew: crew.map((c) => ({

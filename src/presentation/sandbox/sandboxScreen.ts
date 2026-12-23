@@ -3,7 +3,8 @@
 // 결과는 캠페인에 반영되지 않는다. 원작 UI·문구는 쓰지 않는다.
 import './sandbox.css';
 import { abilityOptions } from '../../content/classes';
-import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, WING_ORDERS, type WingOrder } from '../../content/aircraft';
+import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
+import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';
 import { CHAPTERS } from '../../content/chapters';
 import { CLASS_NAMES, itemName, RANK_NAMES, WEAPON_TIER_NAMES } from '../../content/content';
 import { findFoundryProject } from '../../content/foundry';
@@ -11,7 +12,7 @@ import { FIRE_MODES, findGun, gunsForClass, TARGET_PRIORITIES, TARGET_PRIORITY_I
 import { findItem } from '../../content/items';
 import { findEnemyResearch } from '../../content/research';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../../content/ufos';
-import type { RankIndex } from '../../squad/contract';
+import type { PilotSkills, RankIndex } from '../../squad/contract';
 import {
   armorIds,
   airMissileIds,
@@ -23,6 +24,8 @@ import {
   moduleSlotsFor,
   normalizeConfig,
   normalizeSoldier,
+  PILOT_SKILL_MAX,
+  PILOT_SKILL_PRESETS,
   rankRange,
   SANDBOX_CLASSES,
   SANDBOX_ITEM_SLOTS,
@@ -37,7 +40,7 @@ import {
   type SandboxSkin,
   type SandboxSoldierConfig,
 } from '../../sandbox/config';
-import { soldierAbilities, soldierStats } from '../../sandbox/launch';
+import { sandboxPilot, soldierAbilities, soldierStats } from '../../sandbox/launch';
 import { SANDBOX_PRESETS } from '../../sandbox/presets';
 import type { AirSummary, GroundSummary } from '../../sandbox/stats';
 import { button, el, numberInput, range, section, select, toggle } from './dom';
@@ -371,7 +374,7 @@ export class SandboxScreen {
     wing.body.append(
       select('기체 수', a.wing.length + 1, Array.from({ length: AIR_WING.maxCraft }, (_, i) => [i + 1, `${i + 1}기`] as const), (v) => {
         const n = Number(v) - 1;
-        put({ wing: Array.from({ length: n }, (_, i) => a.wing[i] ?? { weaponPart: a.weaponPart, missilePart: a.missilePart }) });
+        put({ wing: Array.from({ length: n }, (_, i) => a.wing[i] ?? { weaponPart: a.weaponPart, missilePart: a.missilePart, skills: { ...a.skills } }) });
       }, 'wingCount'),
     );
     a.wing.forEach((w, i) => {
@@ -397,7 +400,7 @@ export class SandboxScreen {
       mods.body.append(b);
     }
     mods.body.append(el('p', 'sbx-note', '능동 모듈은 Q/E 로 쓰고, 수동 모듈은 늘 켜져 있다 (결정 42).'));
-    left.append(craft.root, wing.root, mods.root);
+    left.append(craft.root, wing.root, this.pilotPanel(c), mods.root);
     const target = section('■ 표적 비행체', 'sbx-target');
     target.body.append(
       select('비행체 등급', a.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'airUfoClass'),
@@ -408,6 +411,38 @@ export class SandboxScreen {
     right.append(target.root, this.airControlsNote(), this.assistPanel(c, 'air'), button('공중전 시작', () => this.actions.launchAir(), 'sbx-btn sbx-go', { 'data-action': 'launch-air' }));
     lab.append(left, right);
     return lab;
+  }
+
+  /** 파일럿 숙련 (결정 47): 편대장과 동료마다 조준·기동·침착 0~10, 빠른 선택, 효과 요약 */
+  private pilotPanel(c: SandboxConfig): HTMLElement {
+    const a = c.air;
+    const put = (patch: Partial<SandboxConfig['air']>): void => this.set({ ...c, air: { ...a, ...patch } });
+    const { root, body } = section('■ 파일럿 숙련', 'sbx-pilots');
+    const crafts: { name: string; skills: PilotSkills; set: (s: PilotSkills) => void; prefix: string }[] = [
+      { name: '편대장', skills: a.skills, set: (skills) => put({ skills }), prefix: 'skill' },
+      ...a.wing.map((w, i) => ({
+        name: `동료 ${i + 1}`,
+        skills: w.skills,
+        set: (skills: PilotSkills) => put({ wing: a.wing.map((x, j) => (j === i ? { ...x, skills } : x)) }),
+        prefix: `wing-${i}-skill`,
+      })),
+    ];
+    crafts.forEach((cr, i) => {
+      const box = el('div', 'sbx-pilot', undefined, { 'data-pilot': String(i) });
+      const p = sandboxPilot(cr.skills, i, '');
+      const head = el('div', 'sbx-pilot-head');
+      head.append(el('b', undefined, `${cr.name} · ${p.callsign}`));
+      for (const pr of PILOT_SKILL_PRESETS) {
+        head.append(button(pr.name, () => cr.set({ aim: pr.value, maneuver: pr.value, composure: pr.value }), 'sbx-mini', { 'data-skill-preset': `${i}:${pr.id}` }));
+      }
+      box.append(head);
+      for (const k of PILOT_SKILL_ORDER) {
+        box.append(range(PILOT_SKILL_NAMES[k], cr.skills[k], 0, PILOT_SKILL_MAX, (v) => cr.set({ ...cr.skills, [k]: v }), `${cr.prefix}-${k}`));
+      }
+      box.append(el('p', 'sbx-note', pilotEffectText(cr.skills)));
+      body.append(box);
+    });
+    return root;
   }
 
   /** 공중전 조작 안내 (결정 42, airMode.ts 화면 안내와 같은 내용) */
@@ -515,4 +550,18 @@ export class SandboxScreen {
     );
     return wrap;
   }
+}
+
+/** 숙련 효과 요약 (공중전 PILOT_SKILL_EFFECT 와 같은 식): "피해 +8% · 조준 보조 +2° · …" */
+export function pilotEffectText(s: PilotSkills): string {
+  const e = PILOT_SKILL_EFFECT;
+  const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
+  return [
+    `피해 +${pct(e.aimDamage * s.aim)}`,
+    `조준 보조 +${e.aimAssistDeg * s.aim}°`,
+    `기동 +${e.maneuverAgility * s.maneuver}`,
+    `회피 재사용 −${pct(Math.min(0.6, e.maneuverRoll * s.maneuver))}`,
+    `받는 피해 −${pct(e.composureReduction * s.composure)}`,
+    `회피 무적 +${Math.round(e.composureInvuln * s.composure * 100) / 100}초`,
+  ].join(' · ');
 }

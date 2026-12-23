@@ -4,7 +4,8 @@ import { BALANCE } from '../src/content/balance';
 import { abilityOptions, ABILITIES } from '../src/content/classes';
 import { foundryMods, newCampaign, SAVE_KEY, serializeSave } from '../src/meta';
 import { createAirRun } from '../src/air/state';
-import { damageCraft } from '../src/air/craft';
+import { stepAir } from '../src/air/air';
+import { craftAgility, damageCraft, damageReduction, rollCooldown, rollInvuln } from '../src/air/craft';
 import {
   defaultConfig,
   groundFoundryIds,
@@ -176,11 +177,52 @@ describe('테스트 설정 → 런 입력', () => {
     const old = normalizeConfig({ air: { weaponPart: 'air-missile' } }).air;
     expect([old.weaponPart, old.missilePart, old.wing.length]).toEqual(['air-cannon', 'air-missile', 0]);
     const c = normalizeConfig({ air: { weaponPart: 'air-laser', missilePart: 'none', wing: [{ weaponPart: 'air-pulse', missilePart: 'air-missile-multi' }, { weaponPart: '없는 무장' }, {}], order: 'focus' } });
-    expect(c.air.wing).toEqual([{ weaponPart: 'air-pulse', missilePart: 'air-missile-multi' }, { weaponPart: 'air-laser', missilePart: 'none' }]);
+    const zero = { aim: 0, maneuver: 0, composure: 0 };
+    expect(c.air.wing).toEqual([{ weaponPart: 'air-pulse', missilePart: 'air-missile-multi', skills: zero }, { weaponPart: 'air-laser', missilePart: 'none', skills: zero }]);
     const l = buildAirLaunch(c.air);
     expect(l.interceptor.missilePart).toBeNull();
     const s = createAirRun(l);
     expect(s.craft.map((x) => [x.weapon.id, x.missile?.id ?? null])).toEqual([['air-laser', null], ['air-pulse', 'air-missile-multi'], ['air-laser', null]]);
+  });
+});
+
+describe('파일럿 숙련 (결정 47)', () => {
+  it('숙련은 0~10 정수로 정리하고, 예전 설정(숙련 없음)은 0으로 읽는다', () => {
+    const old = normalizeConfig({ air: { hullType: 'interceptor', wing: [{}] } }).air;
+    expect(old.skills).toEqual({ aim: 0, maneuver: 0, composure: 0 });
+    expect(old.wing[0].skills).toEqual({ aim: 0, maneuver: 0, composure: 0 });
+    const c = normalizeConfig({ air: { skills: { aim: 14, maneuver: 3.7, composure: -2 }, wing: [{ skills: { aim: 'x', maneuver: 10 } }] } }).air;
+    expect(c.skills).toEqual({ aim: 10, maneuver: 3, composure: 0 });
+    expect(c.wing[0].skills).toEqual({ aim: 0, maneuver: 10, composure: 0 });
+  });
+
+  it('기체마다 고른 숙련이 공중전 기체에 들어가고 효과가 난다', () => {
+    const ace = { aim: 10, maneuver: 10, composure: 10 };
+    const c = normalizeConfig({ air: { skills: ace, wing: [{ skills: { aim: 5, maneuver: 0, composure: 2 } }] } }).air;
+    const l = buildAirLaunch(c);
+    expect(l.pilot?.skills).toEqual(ace);
+    expect(l.wing?.[0].pilot?.skills).toEqual({ aim: 5, maneuver: 0, composure: 2 });
+    expect(l.pilot?.id).not.toBe(l.wing?.[0].pilot?.id);
+    const s = createAirRun(l);
+    expect(s.craft.map((x) => x.skills)).toEqual([ace, { aim: 5, maneuver: 0, composure: 2 }]);
+    const rookie = createAirRun(buildAirLaunch(normalizeConfig({ air: {} }).air));
+    expect(craftAgility(s, s.craft[0])).toBeGreaterThan(craftAgility(rookie, rookie.craft[0]));
+    expect(damageReduction(s)).toBeGreaterThan(damageReduction(rookie));
+    expect(rollCooldown(s)).toBeLessThan(rollCooldown(rookie));
+    expect(rollInvuln(s)).toBeGreaterThan(rollInvuln(rookie));
+  });
+
+  it('숙련 0인 시험 파일럿은 파일럿 없이 낸 출격과 같은 결과를 낸다 (규칙 불변)', () => {
+    const l = buildAirLaunch(normalizeConfig({ air: { seed: 7 } }).air);
+    const a = createAirRun(l);
+    const b = createAirRun({ ...l, pilot: null });
+    for (let i = 0; i < 60 * 20; i++) {
+      stepAir(a);
+      stepAir(b);
+    }
+    expect(a.craft[0].hull).toBe(b.craft[0].hull);
+    expect(a.boss?.hp).toBe(b.boss?.hp);
+    expect(a.stats.shotsFired).toBe(b.stats.shotsFired);
   });
 });
 

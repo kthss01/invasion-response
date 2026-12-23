@@ -2,7 +2,7 @@
 // 테스트 모드는 캠페인 저장을 읽거나 쓰지 않는다. 설정은 src/sandbox/storage.ts 가 별도 키에만 남긴다.
 // 모든 선택지는 콘텐츠 데이터(src/content)에서 읽는다. 연구 해금과 무관하게 "만들어진 것"을 모두 고를 수 있다.
 import { abilityOptions, COMBAT_CLASSES, MAX_RANK } from '../content/classes';
-import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, resolveLoadout, WING_ORDERS, type WingOrder } from '../content/aircraft';
+import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, resolveLoadout, WING_ORDERS, type WingOrder } from '../content/aircraft';
 import { fitFireMode, gunAllowed, gunsForClass, isTargetPriority, TIER_ORDER } from '../content/guns';
 import { DEFAULT_ARMOR, ITEMS } from '../content/items';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
@@ -16,6 +16,7 @@ import {
   type ClassId,
   type FireMode,
   type GunId,
+  type PilotSkills,
   type RankIndex,
   type TargetPriority,
   type UfoClass,
@@ -80,9 +81,15 @@ export interface SandboxGroundConfig {
   seed: number;
 }
 
-export interface SandboxWingConfig {
+/** 한 기체의 주무장·미사일 */
+export interface SandboxArms {
   weaponPart: string;
   missilePart: string;
+}
+
+/** 동료 기체: 무장과 조종 파일럿 숙련 (결정 47·56) */
+export interface SandboxWingConfig extends SandboxArms {
+  skills: PilotSkills;
 }
 
 export interface SandboxAirConfig {
@@ -92,6 +99,8 @@ export interface SandboxAirConfig {
   /** 미사일 ('none' = 비움) */
   missilePart: string;
   moduleParts: string[];
+  /** 편대장 파일럿 숙련 (결정 47, 조준·기동·침착 각 0~PILOT_SKILL_MAX) */
+  skills: PilotSkills;
   /** 동료 기체 (0~2대). 기체 등급·모듈은 편대장과 같다 (결정 56) */
   wing: SandboxWingConfig[];
   /** 시작할 때의 편대 명령 */
@@ -176,13 +185,30 @@ export function airMissileIds(): string[] {
 }
 
 /** 주무장·미사일 정리. 예전 설정의 주무장 'air-missile' 은 기관포 + 중형으로 푼다 (게임 저장과 같은 규칙) */
-function normalizeArms(x: Record<string, unknown>, hullType: string, d: SandboxWingConfig): SandboxWingConfig {
+function normalizeArms(x: Record<string, unknown>, hullType: string, d: SandboxArms): SandboxArms {
   const old = typeof x.weaponPart === 'string' && x.weaponPart in AIR_MISSILES;
   const load = old ? resolveLoadout({ hullType, weaponPart: x.weaponPart as string }) : null;
   return {
     weaponPart: oneOf(load?.weaponPart ?? x.weaponPart, airWeaponIdsFor(hullType), d.weaponPart),
     missilePart: oneOf(x.missilePart ?? load?.missilePart, airMissileIds(), d.missilePart),
   };
+}
+
+/** 파일럿 숙련 상한 (공중전 PILOT_SKILL_EFFECT.max) */
+export const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
+
+/** 파일럿 숙련 빠른 선택: 신임·중견·에이스 [잠정, 실험용] */
+export const PILOT_SKILL_PRESETS: readonly { id: string; name: string; value: number }[] = [
+  { id: 'rookie', name: '신임 0', value: 0 },
+  { id: 'veteran', name: '중견 5', value: 5 },
+  { id: 'ace', name: '에이스 10', value: PILOT_SKILL_EFFECT.max },
+];
+
+/** 숙련 정리: 각 0~상한 정수, 알 수 없는 값은 0 (공중전 clampSkills 와 같은 규칙) */
+export function normalizeSkills(x: unknown): PilotSkills {
+  const o = isObj(x) ? x : {};
+  const f = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(PILOT_SKILL_MAX, Math.floor(v))) : 0);
+  return { aim: f(o.aim), maneuver: f(o.maneuver), composure: f(o.composure) };
 }
 
 export function moduleSlotsFor(hullType: string): number {
@@ -221,7 +247,7 @@ export function defaultConfig(): SandboxConfig {
       foundry: [],
       seed: 1,
     },
-    air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], wing: [], order: 'escort', autoHeavy: false, ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
+    air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
     assist: { invincible: false, speed: 1, spawnPaused: false },
   };
 }
@@ -304,7 +330,7 @@ export function normalizeAir(x: unknown): SandboxAirConfig {
   const { weaponPart, missilePart } = normalizeArms(o, hullType, d);
   const wing = (Array.isArray(o.wing) ? o.wing : [])
     .slice(0, AIR_WING.maxCraft - 1)
-    .map((w) => normalizeArms(isObj(w) ? w : {}, hullType, { weaponPart, missilePart }));
+    .map((w) => ({ ...normalizeArms(isObj(w) ? w : {}, hullType, { weaponPart, missilePart }), skills: normalizeSkills(isObj(w) ? w.skills : null) }));
   const moduleParts = strList(o.moduleParts)
     .filter((id, i, a) => id in AIR_MODULES && a.indexOf(id) === i)
     .slice(0, moduleSlotsFor(hullType));
@@ -313,6 +339,7 @@ export function normalizeAir(x: unknown): SandboxAirConfig {
     weaponPart,
     missilePart,
     moduleParts,
+    skills: normalizeSkills(o.skills),
     wing,
     order: oneOf(o.order, Object.keys(WING_ORDERS) as WingOrder[], d.order),
     autoHeavy: o.autoHeavy === true,

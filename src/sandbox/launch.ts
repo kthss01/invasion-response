@@ -5,10 +5,11 @@ import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { CRASH_SITES } from '../content/ufos';
 import { findFoundryProject } from '../content/foundry';
 import { makeInterceptor } from '../content/aircraft';
+import { PILOT_CALLSIGNS, PILOT_RANKS, STARTING_SKILL_POINTS } from '../content/pilots';
 import { findChapter } from '../content/chapters';
 import { crowdFamilyForChapter, type CrowdFamily } from '../content/visuals';
 import { storyOffer } from '../simulation/launch';
-import type { AirLaunch, CampaignMods, DeployedSoldier, MissionKind, MissionOffer, RankIndex, RunLaunch } from '../squad/contract';
+import type { AirLaunch, CampaignMods, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, RankIndex, RunLaunch } from '../squad/contract';
 import type { SandboxAirConfig, SandboxGroundConfig, SandboxSoldierConfig } from './config';
 
 const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
@@ -141,12 +142,38 @@ export function crowdFamilyFor(g: SandboxGroundConfig): CrowdFamily | null {
 }
 
 /** 테스트 공중전 → AirLaunch (기존 startAirRun 경로로 넘긴다) */
+/**
+ * 시험 파일럿 (결정 47). 숙련만 의미가 있고, 계급은 표시용으로 숙련 합에서 정한다
+ * (시작 숙련 합 + 진급마다 1점, content/pilots.ts 규칙의 역산).
+ */
+export function sandboxPilot(skills: PilotSkills, index: number, interceptorId: string): PilotRecord {
+  const total = skills.aim + skills.maneuver + skills.composure;
+  return {
+    id: `sandbox-pilot-${index + 1}`,
+    name: `시험 조종사 ${index + 1}`,
+    callsign: PILOT_CALLSIGNS[index % PILOT_CALLSIGNS.length],
+    rank: Math.max(0, Math.min(PILOT_RANKS.length - 1, total - STARTING_SKILL_POINTS)),
+    xp: 0,
+    skills: { ...skills },
+    sorties: 0,
+    kills: 0,
+    escortKills: 0,
+    status: 'ready',
+    restDays: 0,
+    interceptorId,
+  };
+}
+
 export function buildAirLaunch(a: SandboxAirConfig): AirLaunch {
   const missile = (id: string) => (id === 'none' ? null : id);
   return {
     contact: { id: 'sandbox-contact', ufoClass: a.ufoClass, bossHpFrac: 1 },
     interceptor: makeInterceptor('sandbox-interceptor', '시험기 1', a.hullType, a.weaponPart, a.moduleParts, missile(a.missilePart)),
-    wing: a.wing.map((w, i) => ({ interceptor: makeInterceptor(`sandbox-wing-${i + 1}`, `시험기 ${i + 2}`, a.hullType, w.weaponPart, a.moduleParts, missile(w.missilePart)) })),
+    pilot: sandboxPilot(a.skills, 0, 'sandbox-interceptor'),
+    wing: a.wing.map((w, i) => ({
+      interceptor: makeInterceptor(`sandbox-wing-${i + 1}`, `시험기 ${i + 2}`, a.hullType, w.weaponPart, a.moduleParts, missile(w.missilePart)),
+      pilot: sandboxPilot(w.skills, i + 1, `sandbox-wing-${i + 1}`),
+    })),
     alienStage: a.alienStage,
     seed: a.seed,
   };

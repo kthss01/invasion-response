@@ -600,3 +600,23 @@
   flex-basis: 100%;
   margin: 4px 0 0;
 }
+
+/* 파일럿 숙련 (결정 47): 기체마다 한 묶음 */
+.sbx-pilot {
+  padding: 6px 0;
+  border-top: 1px dashed rgba(79, 224, 208, 0.25);
+}
+.sbx-pilot:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.sbx-pilot-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.sbx-pilot-head b {
+  margin-right: auto;
+  color: var(--sbx, #4fe0d0);
+}
