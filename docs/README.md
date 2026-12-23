@@ -29,6 +29,7 @@
 | [11-missions-and-maps](design/11-missions-and-maps.md) | 임무 종류, 엄폐물, 실내 맵 |
 | [12-rival-faction-and-covert-ops](design/12-rival-faction-and-covert-ops.md) | 인간 적 조직, 비밀 작전 |
 | [13-base-defense](design/13-base-defense.md) | 기지 방어전 (계획만) |
+| [14-prologue](design/14-prologue.md) | 새 캠페인 프롤로그 |
 
 ## 작업 (`tasks/`)
 

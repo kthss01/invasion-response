@@ -32,13 +32,14 @@ async function newCampaign() {
 
 // ---------- 1. 첫 화면은 프롤로그를 기다리지 않는다 ----------
 const early = [];
-page.on('request', (r) => /prologue/i.test(r.url()) && early.push(r.url()));
+page.on('request', (r) => /assets\/prologue/i.test(r.url()) && early.push(r.url()));
 await open();
 await page.evaluate(() => localStorage.clear());
 check('첫 화면에서 프롤로그 파일을 받지 않는다', early.length === 0, early.join(', '));
 
 // ---------- 2. 새 캠페인 → 처음부터 끝까지 (키·클릭·버튼) ----------
 await newCampaign();
+check('프롤로그 파일은 처음 볼 때 받는다', early.length > 0);
 check('시작 설정 뒤에 프롤로그가 나오고 캠페인은 이미 저장됐다', (await scene()) === 'signal' && (await day()));
 check('첫 장: 글과 그림 설명이 있다', (await page.locator('.pro-text p').count()) >= 1 && ((await page.locator('.pro-view').getAttribute('aria-label')) ?? '').length > 5);
 const painted = () =>
