@@ -6,6 +6,7 @@ import { MISSION_HOURS, findEnemyResearch, isStoreKey } from '../content/researc
 import { RESCUE_SUPPORT } from '../content/rescue';
 import { RESOURCE_MISSION } from '../content/strategy';
 import { GROUND_THREAT } from '../content/ufos';
+import { gelCansFor } from './gel';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
 import { alienStage, crashSalvage } from './air';
@@ -200,6 +201,8 @@ export function chooseMission(
     squad: [...squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)), ...supportSquad(support)],
     threat: support > 0 ? Math.min(RESCUE_SUPPORT.threatCap, launchThreat(c, offer)) : launchThreat(c, offer),
   };
+  const gelCans = gelCansFor(campaign, offer);
+  if (gelCans > 0) launch.gelCans = gelCans;
   // 훈련 과제·개량 공방 보정은 값이 있을 때만 넣는다 (선택 필드)
   const mods = foundryMods(c);
   const bleed = trainingEffects(c).bleedOutBonusSec + (mods.bleedOutBonusSec ?? 0);

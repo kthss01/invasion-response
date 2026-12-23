@@ -135,6 +135,7 @@ export {
 export { applyAirReport, passDays, passHours } from './flow';
 export type { CampaignAdvance } from './base';
 export { nowHour } from './clock';
+export { gelCansFor } from './gel';
 export { resourceShortages, missionResourceHints, missionGains } from './shortages';
 export type { ResourceShortage, ResourceSource, ShortageNeed, MissionResourceHint } from './shortages';
 

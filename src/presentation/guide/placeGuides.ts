@@ -95,7 +95,7 @@ export function placeGuides(markers: readonly MapMarker[], px: number, py: numbe
     if (!turn && markerVisible(m, px, py, view, hud)) continue;
     const to = turn ?? m;
     const reach = Math.hypot(to.x - px, to.y - py);
-    const size: GuideSize = m === main ? 'main' : m.kind === 'downed' || m.kind === 'boss' ? 'mid' : 'small';
+    const size: GuideSize = m === main ? 'main' : m.kind === 'downed' || m.kind === 'boss' || m.kind === 'gel' ? 'mid' : 'small';
     list.push({ marker: m, size, angle: Math.atan2(to.y - py, to.x - px), distance: turn?.length ?? reach, reach, count: 1 });
   }
   const order: Record<GuideSize, number> = { main: 0, mid: 1, small: 2 };

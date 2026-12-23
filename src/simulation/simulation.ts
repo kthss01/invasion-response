@@ -10,6 +10,7 @@ import {
   updateSpawning,
 } from './enemies';
 import { updateAbilities } from './abilities';
+import { updateGel } from './gel';
 import { updateLoot } from './loot';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
@@ -51,7 +52,7 @@ function compact(state: RunState): void {
  *
  * 처리 순서: 시간 → 무전 → 명령 적용 → 소형 장비 진행 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → (실내) 길 → 적·보스 이동
  * → 원거리 조준·발사 → 연결체·구역 피해 → 공간 해시 → 겹침 해소 → 능력 발동(07) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
- * → 쓰러짐·업기·출혈 → 전리품 줍기 → 목표 진행 → 수송기(호출·착륙·탑승·이륙) → 정리 → 승패 판정
+ * → 쓰러짐·업기·출혈 → 전리품 줍기 → 공생 겔 통 → 목표 진행 → 수송기(호출·착륙·탑승·이륙) → 정리 → 승패 판정
  */
 export function step(state: RunState): void {
   if (state.phase !== 'playing') return;
@@ -86,6 +87,7 @@ export function step(state: RunState): void {
   updateEnemyShots(state, dt);
   updateSquadStatus(state, dt);
   updateLoot(state, dt, lootAtStart);
+  updateGel(state); // 공생 겔 통 (launch.gelCans 가 있을 때만)
   updateObjective(state);
   updateDropship(state);
   compact(state);

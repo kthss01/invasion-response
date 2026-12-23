@@ -14,6 +14,7 @@ import { drawRivalShot } from './rivalView';
 import { drawEnemyShotSprite, drawExtraSprite } from './sprites';
 import { drawCovertUnder } from './covertView';
 import { drawFieldObjectiveUnder } from './fieldObjectiveView';
+import { drawGelUnder } from './gelView';
 import { drawChapterOver, drawChapterUnder } from './chapterThreatsView';
 
 const ACID = OBJECTIVE_COLORS.acid;
@@ -67,6 +68,7 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
   drawChapterUnder(ctx, state, time); // 챕터 4~7: 예고 구역·시민 신호·구조물 기단
   drawFieldObjectiveUnder(ctx, state, time); // 일반 작전: 확산 저지·호송
   drawCovertUnder(ctx, state, time); // 비밀 작전
+  drawGelUnder(ctx, state, time); // 공생 겔 통
   // 후송 지점: 회수 목표는 처음부터 보이고(닫힘), 다른 목표는 열린 뒤(목표 달성·철수)에 나타난다
   const open = state.extraction;
   if (o.kind === 'recover') {

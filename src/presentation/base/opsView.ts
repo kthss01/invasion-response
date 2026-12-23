@@ -85,7 +85,8 @@ function rewardList(m: MissionOffer, intel: MissionIntelView | undefined): HTMLE
     if (pic) tile.append(pic);
     else tile.append(el('span', 'ops-threat-q', r.masked ? '?' : '■', { 'aria-hidden': 'true' }));
     const label = el('span', 'ops-reward-name');
-    label.append(el('span', undefined, r.name), el('b', 'ui-num', `×${r.amount}`));
+    label.append(el('span', undefined, r.name), el('b', 'ui-num', r.field ? `최대 ${r.amount}` : `×${r.amount}`));
+    if (r.field) tile.title = '작전 중에 통이 나타난다. 시간 안에 곁에 머물러야 얻는다';
     tile.append(label);
     row.append(tile);
   }

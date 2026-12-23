@@ -20,7 +20,7 @@ function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number):
 }
 
 /** 머무는 구역: 점선 원과, 머문 만큼 차오르는 호 */
-function drawHoldZone(ctx: CanvasRenderingContext2D, p: HoldPoint, radius: number, color: string, time: number): void {
+export function drawHoldZone(ctx: CanvasRenderingContext2D, p: HoldPoint, radius: number, color: string, time: number): void {
   circle(ctx, p.x, p.y, radius);
   ctx.fillStyle = 'rgba(255, 209, 102, 0.07)';
   ctx.fill();

@@ -23,6 +23,7 @@ import type { ItemAction, ItemBlockReason } from './items';
 import type { RunCommand } from './commands';
 import type { RivalRole, RivalTeam } from '../content/rival';
 import type { RivalAgent, RivalRun } from './rival/cell';
+import { createGelRun, type GelRun } from './gel';
 import { createLootRng } from './loot';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import { createShift, shiftEnabled, type ShiftRun } from './shift';
@@ -496,6 +497,10 @@ export type GameEvent =
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }
   | { type: 'xpPicked'; value: number }
+  /** 공생 겔 통이 나타남 / 확보됨(lootPicked 도 함께 나온다) / 시간이 다 되어 부서짐 (simulation/gel.ts) */
+  | { type: 'gelAppeared'; x: number; y: number; amount: number }
+  | { type: 'gelSecured'; x: number; y: number; amount: number }
+  | { type: 'gelBroken'; x: number; y: number }
   | { type: 'levelUp'; level: number }
   | { type: 'pulse'; x: number; y: number; radius: number }
   | { type: 'bossSpawned' }
@@ -648,6 +653,8 @@ export interface RunState {
   lootRng: Rng;
   /** 처치 전리품 (결정 27) */
   loot: LootState;
+  /** 공생 겔 통 (launch.gelCans 가 있을 때만 생긴다) */
+  gel?: GelRun;
   /** 출격 정보 (미션, 분대, 위협도) */
   launch: RunLaunch;
   /** 분대원. 순서는 출격 순서 */
@@ -820,6 +827,7 @@ export function createRunState(
   };
   // '분대 화기' 단계(weaponLevels.projectile)는 1부터 시작한다. 실제 발사는 대원별 병과 무기가 한다.
   state.weaponLevels[p.startWeapon] = 1;
+  if (run.gelCans) state.gel = createGelRun(seed);
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
   const psi = createPsiRun(seed, state.squad);
   if (psi) state.psi = psi;

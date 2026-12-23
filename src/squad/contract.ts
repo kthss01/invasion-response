@@ -282,6 +282,8 @@ export interface RunLaunch {
   defense?: DefensePlan;
   /** 뱀서 전환 (결정 79): 많은 적, 분대 레벨, 전술. 없으면 평소 규칙 그대로다. 지금은 테스트 모드만 넣고 캠페인 출격에는 넣지 않는다 */
   survivorShift?: SurvivorShiftOptions;
+  /** 공생 겔 통 수 (강화 병사 09 3절, meta/gel.ts 가 정한다). 없으면 놓이지 않는다 */
+  gelCans?: number;
 }
 
 /** 뱀서 전환에서 켤 것. 빈 객체면 모두 켠다 (하나씩 끄는 것은 비교 측정용) */

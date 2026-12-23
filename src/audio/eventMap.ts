@@ -215,6 +215,9 @@ const SIMPLE: Record<string, SoundId> = {
 const SILENT_EVENTS = new Set([
   'vehicleHurt', // 호송 차량 피격: 0.5초마다 날 수 있다
   'soldierLeftBehind', // 같은 틱에 soldierKilled → kia
+  'gelAppeared', // 같은 틱의 radio 가 소리를 낸다
+  'gelSecured', // 같은 틱의 lootPicked 가 소리를 낸다
+  'gelBroken', // 전용 소리는 아직 없다
 ]);
 
 /**

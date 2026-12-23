@@ -10,6 +10,7 @@ import { activeRelay } from '../../simulation/covert/defend';
 import { coreExposed } from '../../simulation/defuse';
 import { urgentDevice } from '../../simulation/defend';
 import { escortGoal } from '../../simulation/escort';
+import { gelWaiting } from '../../simulation/gel';
 import type { RunState } from '../../simulation/state';
 import { bossName } from '../objectiveText';
 
@@ -32,6 +33,7 @@ export type MarkerKind =
   | 'boss'
   | 'commander'
   | 'downed'
+  | 'gel'
   | 'loot';
 
 /**
@@ -74,6 +76,7 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
   boss: '#ff3d6e',
   commander: '#ff6668',
   downed: '#ff6668',
+  gel: LOOT_COLORS.gel,
   loot: LOOT_COLORS.sample,
 };
 
@@ -97,6 +100,7 @@ export const MARKER_NAMES: Record<MarkerKind, string> = {
   boss: '보스',
   commander: '지휘 개체',
   downed: '쓰러진 대원',
+  gel: '공생 겔 통',
   loot: '전리품',
 };
 
@@ -183,6 +187,12 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
   if (ex) out.push({ kind: 'evac', x: ex.x, y: ex.y, label: ex.cause === 'abort' ? '철수' : '후송', guide: 'target' });
   const boss = state.boss;
   if (boss?.alive) out.push({ kind: 'boss', x: boss.x, y: boss.y, label: bossName(state), guide: bossRole });
+  // 공생 겔 통: 목표가 아니라 고르는 것이므로 큰 화살표를 차지하지 않는다. 이름표에 남은 시간이 함께 나온다
+  for (const c of state.gel?.cans ?? []) {
+    if (!gelWaiting(c)) continue;
+    const sec = Math.ceil(c.left * state.balance.run.fixedDt);
+    out.push({ kind: 'gel', x: c.x, y: c.y, label: `겔 ${sec}초`, guide: 'side', urgent: sec <= 10 });
+  }
   for (const s of state.squad) if (s.state === 'downed') out.push({ kind: 'downed', x: s.x, y: s.y, label: s.nickname ?? s.name, guide: 'side', urgent: !s.stabilized });
   return out;
 }

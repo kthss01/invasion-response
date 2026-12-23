@@ -4,11 +4,13 @@
 import { BALANCE } from '../../content/balance';
 import { ALIEN_SKIN_NAMES, MATERIAL_NAMES, itemName } from '../../content/content';
 import { CHAPTERS } from '../../content/chapters';
+import { GEL_MAX } from '../../content/gel';
 import { STORY_MISSIONS } from '../../content/missions';
 import { ENEMY_RESEARCH } from '../../content/research';
 import { STRATEGY_REGIONS } from '../../content/strategy';
 import { ALIEN_SKINS, crowdFamilyForChapter, skinForEnemy, type AlienSkin, type CrowdFamily } from '../../content/visuals';
 import { nowHour } from '../../meta/clock';
+import { gelCansFor } from '../../meta/gel';
 import { missionExtraRewards } from '../../meta/missions';
 import type { CampaignState } from '../../meta/types';
 import { defaultSquad, missionChapter, resolveMissionBalance } from '../../simulation/launch';
@@ -31,6 +33,8 @@ export interface RewardView {
   amount: number;
   name: string;
   masked: boolean;
+  /** 작전 중에 확보해야 얻는 것 (공생 겔 통). 양은 최대치다 */
+  field?: boolean;
 }
 
 /** 그림 빛: 작전 지역의 현지 시각 (실내 작전은 실내 빛) */
@@ -165,12 +169,14 @@ export function missionRewards(c: CampaignState, offer: MissionOffer): RewardVie
     const def = STORY_MISSIONS.find((s) => s.chapterId === offer.chapterId);
     for (const [k, n] of Object.entries(def?.storyLoot ?? {})) put(k, n);
   }
-  return Object.entries(bag).map(([key, amount]) => {
+  const views: RewardView[] = Object.entries(bag).map(([key, amount]) => {
     const enemy = enemyOfKey(key);
     const masked = enemy !== null && !enemyKnown(c, enemy);
     const name = masked ? '미확인 표본' : key === 'sample' || key === 'alloy' || key === 'core' ? MATERIAL_NAMES[key] : itemName(key);
     return { key, amount, name, masked };
   });
+  if (gelCansFor(c, offer) > 0) views.push({ key: 'gel', amount: GEL_MAX, name: itemName('gel'), masked: false, field: true });
+  return views;
 }
 
 /** 현지 시각: 캠페인 시각(협약 본부 기준 = 경도 0)에 지역 경도를 더한다 */
