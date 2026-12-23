@@ -745,9 +745,9 @@ export const BALANCE = {
       { from: 150, to: 175, rate: 3.2, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.4 } }, // 첫 절정
       { from: 175, to: 195, rate: 0.8, weights: { chaser: 1 } }, // 숨 고르기
       { from: 195, to: 240, rate: 2.3, weights: { chaser: 3, runner: 2, brute: 0.8 } },
-      { from: 240, to: 270, rate: 3.5, arc: 2.4, weights: { chaser: 3, runner: 2, brute: 1 } }, // 두 번째 절정
-      { from: 270, to: 300, rate: 1, weights: { chaser: 3, runner: 1 } }, // 보스 전 숨 고르기
-      { from: 300, to: 360, rate: 1.4, weights: { chaser: 3, runner: 2, brute: 0.6 } }, // 보스전
+      { from: 240, to: 260, rate: 3.5, arc: 2.4, weights: { chaser: 3, runner: 2, brute: 1 } }, // 두 번째 절정
+      { from: 260, to: 300, rate: 0.5, weights: { chaser: 3, runner: 1 } }, // 보스 전 숨 고르기: 절정에서 남은 적을 치울 시간 (일지 3.18)
+      { from: 300, to: 360, rate: 0.8, weights: { chaser: 3, runner: 2, brute: 0.6 } }, // 보스전
     ] as SpawnSegment[],
   },
   weapons: {
