@@ -32,10 +32,10 @@ export function isStrategyOffer(m: MissionOffer): m is StrategyOffer {
 }
 
 /** 미대응 처리 (시한 초과): 납치 = 지역 +2·권역 +1·방치, 테러 = 지역 이탈·권역 +2, 협약 특수 임무 +2, 착륙지 = 미요격과 같다 */
-function ignoreOffer(c: CampaignState, m: StrategyOffer, events: StrategyEvent[], answeredArea = false): void {
+function ignoreOffer(c: CampaignState, m: StrategyOffer, events: StrategyEvent[], answeredArea = false, uncounted = false): void {
   const e: Extract<StrategyEvent, { kind: 'missionIgnored' }> = { kind: 'missionIgnored', missionId: m.id, origin: m.origin, regionId: m.regionId };
   events.push(e);
-  if (m.origin === 'abduction') e.panic = applyPanic(c, { kind: 'abductionIgnored', regionId: m.regionId, answeredArea }, events);
+  if (m.origin === 'abduction') e.panic = applyPanic(c, { kind: 'abductionIgnored', regionId: m.regionId, answeredArea, uncounted }, events);
   else if (m.origin === 'terror') e.panic = applyPanic(c, { kind: 'terrorLost', regionId: m.regionId }, events);
   else if (m.origin === 'council') e.panic = applyPanic(c, { kind: 'councilIgnored', regionId: m.regionId }, events);
   else e.panic = applyPanic(c, { kind: 'landedLost', regionId: m.regionId }, events);
@@ -51,7 +51,14 @@ export function expireOffers(c: CampaignState): StrategyEvent[] {
   const expired = c.missions.filter((m) => m.expiresAtHour !== undefined && m.expiresAtHour <= now);
   if (expired.length === 0) return events;
   c.missions = c.missions.filter((m) => !expired.includes(m));
-  for (const m of expired) if (isStrategyOffer(m)) ignoreOffer(c, m, events);
+  // 납치는 묶음 단위로 센다: 묶음의 마지막 미대응(남은 같은 묶음 미션이 없을 때)만 1건, 나머지는 공포만
+  const counted = new Set<MissionOffer>();
+  for (let i = expired.length - 1; i >= 0; i--) {
+    const m = expired[i];
+    if (m.origin !== 'abduction' || !m.groupId) counted.add(m);
+    else if (!c.missions.some((x) => x.groupId === m.groupId) && ![...counted].some((x) => x.groupId === m.groupId)) counted.add(m);
+  }
+  for (const m of expired) if (isStrategyOffer(m)) ignoreOffer(c, m, events, false, !counted.has(m));
   return events;
 }
 
@@ -178,7 +185,8 @@ export function ignoreAbductionGroup(c: CampaignState, chosen: MissionOffer, eve
   const others = c.missions.filter((m) => m.id !== chosen.id && m.groupId === chosen.groupId);
   c.missions = c.missions.filter((m) => !others.includes(m));
   const answered = chosen.regionId ? areaOf(chosen.regionId) : undefined;
-  for (const m of others) if (isStrategyOffer(m)) ignoreOffer(c, m, events, answered !== undefined && areaOf(m.regionId) === answered);
+  // 묶음 하나에 대응했으니 나머지 미대응은 월말 등급에 세지 않는다 (공포는 오른다)
+  for (const m of others) if (isStrategyOffer(m)) ignoreOffer(c, m, events, answered !== undefined && areaOf(m.regionId) === answered, true);
 }
 
 /** 작전 결과에 따른 공포 (복사본에만). 스토리 챕터 6(외계 거점 습격) 성공은 전 지역 −2 */

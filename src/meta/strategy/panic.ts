@@ -5,8 +5,12 @@ import { areaOf, regionState, regionsInArea, regionsLeft, syncThreat } from './s
 import type { StrategyEvent, StrategyState } from './types';
 
 export type PanicEvent =
-  /** answeredArea: 같은 권역의 다른 납치에 대응했다 */
-  | { kind: 'abductionIgnored'; regionId: string; answeredArea?: boolean }
+  /**
+   * answeredArea: 같은 권역의 다른 납치에 대응했다.
+   * uncounted: 월말 등급의 부정 사건·월간 사건 수에 세지 않는다. 납치는 묶음 단위로 센다(결정 51 후속, level-design·campaign-flow 동의):
+   * 묶음에서 하나라도 대응하면 0건, 셋 다 놓치면 1건. 지역 공포는 그대로 오른다.
+   */
+  | { kind: 'abductionIgnored'; regionId: string; answeredArea?: boolean; uncounted?: boolean }
   | { kind: 'abductionSuccess'; regionId: string }
   | { kind: 'abductionFailed'; regionId: string }
   /** 테러 미대응·실패: 지역은 즉시 이탈, 같은 권역 +2 */
@@ -133,7 +137,8 @@ export function leaveRegion(c: CampaignState, regionId: string, cause: 'terror' 
 export function applyPanic(c: CampaignState, e: PanicEvent, events: StrategyEvent[] = []): Record<string, number> {
   const s = c.strategy;
   const eff = effectOf(s, e);
-  s.monthEvents[e.kind] = (s.monthEvents[e.kind] ?? 0) + 1;
+  const counted = !('uncounted' in e && e.uncounted);
+  if (counted) s.monthEvents[e.kind] = (s.monthEvents[e.kind] ?? 0) + 1;
   const changed: Record<string, number> = {};
   for (const [id, d] of Object.entries(eff.deltas)) {
     const r = regionState(s, id);
@@ -148,7 +153,7 @@ export function applyPanic(c: CampaignState, e: PanicEvent, events: StrategyEven
       if (eff.neglect === 'set') r.neglected = true;
       else if (eff.neglect === 'clear') r.neglected = false;
     }
-    if (eff.negative) s.negatives += 1;
+    if (eff.negative && counted) s.negatives += 1;
     if (eff.leave) leaveRegion(c, e.regionId, 'terror', events);
   }
   syncThreat(c);

@@ -163,7 +163,7 @@ describe('월말 평가', () => {
     expect(r.events).toEqual({ abductionIgnored: 2, ufoShotDown: 3 });
     expect(c.strategy.monthEvents).toEqual({});
     const s = reportStory(r);
-    expect(s.deeds).toEqual(expect.arrayContaining([{ tone: 'bad', label: '막지 못한 납치', count: 2 }, { tone: 'good', label: '비행체 격추', count: 3 }]));
+    expect(s.deeds).toEqual(expect.arrayContaining([{ tone: 'bad', label: '모두 놓친 납치 묶음', count: 2 }, { tone: 'good', label: '비행체 격추', count: 3 }]));
     expect(s.comment!.length).toBeGreaterThan(0);
   });
 

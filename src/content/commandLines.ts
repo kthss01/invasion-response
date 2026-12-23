@@ -127,7 +127,7 @@ export const MONTH_EVENT_LABELS: Readonly<Record<string, { label: string; tone: 
   satelliteLaunched: { label: '위성 발사', tone: 'good' },
   alienBaseCleared: { label: '외계 거점 습격 성공', tone: 'good' },
   civilianReturned: { label: '구조한 시민 귀향', tone: 'good' },
-  abductionIgnored: { label: '막지 못한 납치', tone: 'bad' },
+  abductionIgnored: { label: '모두 놓친 납치 묶음', tone: 'bad' },
   terrorLost: { label: '막지 못한 테러', tone: 'bad' },
   ufoMissed: { label: '놓친 비행체', tone: 'bad' },
   landedLost: { label: '방치한 착륙지', tone: 'bad' },
