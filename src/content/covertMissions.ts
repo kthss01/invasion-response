@@ -1,4 +1,4 @@
-// 비밀 작전 (계획 12 의 4절, 결정 65) [잠정]: 자료 빼내기, 자료 지키기, 본부 습격. 지금은 테스트 모드에서만 고를 수 있다.
+// 비밀 작전 (계획 12 의 4절, 결정 76) [잠정]: 자료 빼내기, 자료 지키기, 본부 습격. 지금은 테스트 모드에서만 고를 수 있다.
 // 캠페인 작전 목록(meta/strategy/offers.ts)과 저장에는 넣지 않는다. 이름·문구·수치는 모두 잠정이다.
 import type { ChapterDef } from './chapters';
 import type { RivalBranch } from './rival';
