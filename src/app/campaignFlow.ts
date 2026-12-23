@@ -257,6 +257,7 @@ export class CampaignFlow {
           onExit: () => this.showTitle(),
         }),
         openCommand: () => this.toCommand(),
+        openHangar: () => void this.openHangar(),
       },
       { portrait: soldierPortrait },
     );

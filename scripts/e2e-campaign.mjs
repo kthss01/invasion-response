@@ -76,6 +76,13 @@ await page.waitForTimeout(100);
 const hub1 = await page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
 check('지휘실: 할 일 주 버튼, 지하 2층만 → 펼치면 4층', hub0.todo && hub0.toggle.includes('암반 2층') && hub1 > hub0.h * 1.5, `${JSON.stringify(hub0)} → ${Math.round(hub1)}`);
 await page.locator('.hub-floors-toggle').click();
+// 격납고 방 "요격기 정비" → 요격기 격납고 창 (air-combat HangarOverlay), Esc 로 닫으면 지휘실 그대로
+await page.locator('.hub-hangar-open').click();
+await page.waitForTimeout(150);
+const hangarOpen = await page.locator('.hangar-overlay').count();
+await page.locator('.hangar-close').click();
+await page.waitForTimeout(150);
+check('지휘실 격납고 → 요격기 격납고 창 열고 닫기', hangarOpen === 1 && (await page.locator('.hangar-overlay').count()) === 0 && (await page.locator('.hub-status').count()) === 1, `열림 ${hangarOpen}`);
 
 // ---------- 기지: 연구 시작 (재료는 시험용으로 넣는다) ----------
 await page.evaluate(() => {
