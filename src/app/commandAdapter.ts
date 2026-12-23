@@ -1,9 +1,10 @@
 // 지휘소 어댑터: 캠페인(src/meta) → 지구 상황판 뷰 모델(04 7.7), 감시 진행 → 메타 날짜 경과.
 // - 지역 공포·위성·이탈·권역 보너스·월간 보고·납치·테러는 전략층(src/meta/strategy, strategyOverview)의 실제 상태를 옮긴다.
-// - 시계: 캠페인 날짜(c.day) + 앱이 들고 있는 그날의 시각(저장하지 않음, 이어하기는 08:00 부터) [과도기: 메타 시계는 일 단위]
-// - 날이 바뀔 때마다 메타 passDays(c, 1) (연구·공사·개량·공중전·전략층) → 사건이 있으면 그 자정에서 멈추고 사건 카드
+// - 시계: 캠페인 날짜(c.day) + 그날의 시각(c.hour). 둘 다 메타가 들고 저장한다(결정 51의 5)
+// - 감시 진행은 메타 passHours 로 흐른다. 자정마다 하루 진행(연구·공사·개량·공중전·전략층), 미션 시한은 그 시각에 끝난다.
+//   사건이 있으면 그 시각(자정 또는 시한)에서 멈추고 사건 카드
 // - 지역이 없는 옛 접촉·작전(저장 형식 6 이전)만 ID 해시·본부 지역으로 놓는다.
-import { findResearch } from '../content/research';
+import { CAMPAIGN_START_HOUR, findResearch } from '../content/research';
 import { facilityDef } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { STORY_MISSIONS, findRegionByName } from '../content/missions';
@@ -21,7 +22,8 @@ import {
   listFoundry,
   readyInterceptors,
   listResearch,
-  passDays,
+  nowHour,
+  passHours,
   pendingAbilityRanks,
   totalEngineers,
   type AirDebrief,
@@ -65,20 +67,22 @@ const AREA_TO_REGION: Record<string, RegionId> = {
   area_inland: 'mideast',
 };
 
-/** 새 캠페인·이어하기 첫 시각 */
-export const START_HOUR_OF_DAY = 8;
+/** 새 캠페인 첫 시각 (메타 CAMPAIGN_START_HOUR 와 같다. 이어하기는 저장된 시각) */
+export const START_HOUR_OF_DAY = CAMPAIGN_START_HOUR;
 
 /** 지휘소 화면 상태 (앱이 들고, 저장하지 않는다) */
 export interface CommandClock {
-  /** 그날의 시각 0~24 */
+  /** 그날의 시각 0~23. 원본은 캠페인(c.hour)이고 감시 진행 뒤 맞춰 둔다(표시 호환용 사본) */
   hourOfDay: number;
+  /** 아직 캠페인에 넘기지 않은 1시간 미만의 감시 진행 (매 프레임 실시간 × 속도로 들어오는 소수 시간을 모은다) */
+  carry: number;
   running: boolean;
   alerts: AlertView[];
   nextAlertId: number;
 }
 
 export function createCommandClock(): CommandClock {
-  return { hourOfDay: START_HOUR_OF_DAY, running: false, alerts: [], nextAlertId: 1 };
+  return { hourOfDay: START_HOUR_OF_DAY, carry: 0, running: false, alerts: [], nextAlertId: 1 };
 }
 
 /** 사건 카드 행동 → 기지 화면 탭 */
@@ -275,7 +279,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
 
 /** 캠페인 + 지휘소 시계 → 7.7 뷰 모델 */
 export function campaignToCommandVm(c: CampaignState, clock: CommandClock): CommandViewModel {
-  const hour = c.day * HOURS_PER_DAY + clock.hourOfDay;
+  const hour = nowHour(c) + clock.carry;
   const s = strategyOverview(c);
   const regions = s.regions.map((r) => ({
     id: r.id,
@@ -321,7 +325,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     contacts: activeContacts(c).map((k) => contactView(c, k, hour)),
     missions,
     alerts: clock.alerts.map((a) => ({ ...a, body: a.body.slice(), actions: a.actions.slice() })),
-    scheduled: scheduled(c, clock.hourOfDay),
+    scheduled: scheduled(c, c.hour),
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     baseName: '전진 작전 기지',
     hqRegionId: s.hqRegion,
@@ -575,31 +579,33 @@ export function dayAlerts(
 }
 
 /**
- * 감시 진행: hours 만큼 시각을 흘린다. 자정을 넘을 때마다 메타 passDays(c, 1)을 부르고, 사건(완료)이 나오면
- * 그 자정에서 멈춘다(running = false, alerts 추가). 바뀐 캠페인을 돌려준다(저장은 소유자).
+ * 감시 진행: hours 만큼 캠페인 시계(메타 c.hour)를 흘린다. 자정이나 미션 시한마다 메타 passHours 로 끊어 진행하고,
+ * 사건(완료·시한 초과)이 나오면 그 시각에서 멈춘다(running = false, alerts 추가). 바뀐 캠페인을 돌려준다(저장은 소유자).
  */
 export function advanceCommand(c: CampaignState, clock: CommandClock, hours: number): { campaign: CampaignState; daysPassed: number } {
-  let left = Math.max(0, hours);
+  const total = clock.carry + Math.max(0, Number.isFinite(hours) ? hours : 0);
+  let left = Math.floor(total);
+  clock.carry = total - left;
   let campaign = c;
   let daysPassed = 0;
   // 패배한 캠페인은 시간이 흐르지 않는다
   if (campaignLost(c)) {
     clock.running = false;
+    clock.carry = 0;
+    clock.hourOfDay = c.hour;
     return { campaign, daysPassed };
   }
   while (left > 0) {
-    const toMidnight = HOURS_PER_DAY - clock.hourOfDay;
-    if (left < toMidnight) {
-      clock.hourOfDay += left;
-      break;
-    }
-    left -= toMidnight;
-    clock.hourOfDay = 0;
+    // 다음 끊는 시각: 자정 또는 가장 가까운 미션 시한
+    const now = nowHour(campaign);
+    let step = Math.min(left, HOURS_PER_DAY - campaign.hour);
+    for (const m of campaign.missions) if (m.expiresAtHour !== undefined && m.expiresAtHour > now) step = Math.min(step, m.expiresAtHour - now);
+    left -= step;
     const repairing = new Set(campaign.interceptors.filter((i) => i.status !== 'ready').map((i) => i.id));
-    const r = passDays(campaign, 1);
+    const r = passHours(campaign, step);
     if (!r.ok) break;
     campaign = r.campaign;
-    daysPassed += 1;
+    daysPassed += r.daysPassed;
     const repaired = campaign.interceptors.filter((i) => repairing.has(i.id) && i.status === 'ready');
     const alerts = [
       ...strategyAlerts(clock, campaign, r.strategyEvents),
@@ -610,8 +616,10 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     if (alerts.length > 0) {
       clock.alerts.push(...alerts);
       clock.running = false;
+      clock.carry = 0;
       break;
     }
   }
+  clock.hourOfDay = campaign.hour + clock.carry;
   return { campaign, daysPassed };
 }

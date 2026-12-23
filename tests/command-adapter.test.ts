@@ -83,7 +83,7 @@ describe('지휘소 뷰 모델 (실제 전략층)', () => {
   it('달이 바뀌면 월간 보고 카드, 패배한 캠페인은 시간이 흐르지 않는다', () => {
     const c = ok(passDays(newCampaign(9), 29)).campaign;
     const clock = createCommandClock();
-    clock.hourOfDay = 0;
+    c.hour = 0;
     advanceCommand(c, clock, 24);
     expect(clock.alerts.some((a) => a.type === 'monthlyReport')).toBe(true);
     const lost = structuredClone(c);
@@ -92,6 +92,29 @@ describe('지휘소 뷰 모델 (실제 전략층)', () => {
     const r = advanceCommand(lost, createCommandClock(), 240);
     expect(r.daysPassed).toBe(0);
     expect(r.campaign.day).toBe(before);
+  });
+
+  it('감시 진행 시각은 캠페인(c.hour)에 있고, 프레임마다 들어오는 소수 시간을 모아 1시간씩 넘긴다', () => {
+    const c = newCampaign(8);
+    c.missions = [];
+    const clock = createCommandClock();
+    let cur = c;
+    for (let i = 0; i < 10; i++) cur = advanceCommand(cur, clock, 0.25).campaign;
+    expect(cur.hour).toBe(c.hour + 2);
+    expect(clock.carry).toBeCloseTo(0.5);
+    expect(clock.hourOfDay).toBeCloseTo(c.hour + 2.5);
+  });
+
+  it('미션 시한은 자정이 아니라 그 시각에 끝난다 (미대응은 사건 카드 없이 지도에서 사라진다)', () => {
+    const c = newCampaign(8);
+    const g = c.missions.find((m) => m.origin === 'abduction')!;
+    for (const m of c.missions) if (m.groupId === g.groupId) m.expiresAtHour = c.day * 24 + c.hour + 3;
+    const clock = createCommandClock();
+    const two = advanceCommand(c, clock, 2).campaign;
+    expect(two.missions.some((m) => m.groupId === g.groupId)).toBe(true);
+    const three = advanceCommand(two, clock, 1).campaign;
+    expect(three.day).toBe(c.day);
+    expect(three.missions.some((m) => m.groupId === g.groupId)).toBe(false);
   });
 
   it('협약 특수 임무·착륙지·협약 요청 카드와 작전 핀', () => {

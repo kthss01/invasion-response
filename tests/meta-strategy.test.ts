@@ -1,6 +1,6 @@
 // 전략층 (04 3절): 지역 공포, 납치·테러, 위성 커버·권역 보너스, 월간 보고, 이탈·패배, 결정성.
 import { describe, expect, it } from 'vitest';
-import { STRATEGY_AREAS, STRATEGY_REGIONS } from '../src/content/strategy';
+import { STRATEGY_AREAS, STRATEGY_EVENTS, STRATEGY_REGIONS } from '../src/content/strategy';
 import { DAYS_PER_MONTH } from '../src/content/ufos';
 import { applyMissionReport, chooseMission, newCampaign, parseSave, passDays, serializeSave, type CampaignState, type UfoContactState } from '../src/meta';
 import {
@@ -359,7 +359,7 @@ describe('사건 일정 (04 3.6)', () => {
     expect(ev).toBeDefined();
     const group = r.campaign.missions.filter((m) => m.origin === 'abduction');
     expect(group).toHaveLength(3);
-    expect(group.every((m) => m.expiresAtHour === (day + 4) * 24)).toBe(true);
+    expect(group.every((m) => m.expiresAtHour === day * 24 + STRATEGY_EVENTS.abductionDeadlineHours)).toBe(true);
     const after = ok(passDays(r.campaign, 4));
     expect(after.campaign.missions.some((m) => group.some((g) => g.id === m.id))).toBe(false);
     expect(after.strategyEvents.filter((e) => e.kind === 'missionIgnored')).toHaveLength(3);

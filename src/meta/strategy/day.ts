@@ -8,6 +8,7 @@ import { SATELLITE, STRATEGY_EVENTS, STRATEGY_REGIONS } from '../../content/stra
 import { DAYS_PER_MONTH } from '../../content/ufos';
 import { Rng } from '../../core/rng';
 import type { MissionOffer, MissionReport } from '../../squad/contract';
+import { nowHour } from '../clock';
 import { mixSeed } from '../random';
 import type { CampaignState, UfoContactState } from '../types';
 import { applyPanic } from './panic';
@@ -38,18 +39,27 @@ function ignoreOffer(c: CampaignState, m: StrategyOffer, events: StrategyEvent[]
 }
 
 /**
+ * 시한이 지난 미션을 지운다 (복사본에만, 지금 시각 nowHour 기준). 납치·테러·협약 특수 임무·착륙지는 미대응 처리(공포)를 하고,
+ * 추락지처럼 공포가 걸리지 않은 미션은 조용히 지운다. 하루 진행과 시간 진행(passHours) 모두 부른다.
+ */
+export function expireOffers(c: CampaignState): StrategyEvent[] {
+  const events: StrategyEvent[] = [];
+  const now = nowHour(c);
+  const expired = c.missions.filter((m) => m.expiresAtHour !== undefined && m.expiresAtHour <= now);
+  if (expired.length === 0) return events;
+  c.missions = c.missions.filter((m) => !expired.includes(m));
+  for (const m of expired) if (isStrategyOffer(m)) ignoreOffer(c, m, events);
+  return events;
+}
+
+/**
  * 하루 진행 (복사본에만, c.day 는 이미 오늘). 공중전 하루 진행(advanceAirDay) 다음에 부른다.
  * 패배한 캠페인은 새 사건을 만들지 않는다.
  */
 export function advanceStrategyDay(c: CampaignState): StrategyEvent[] {
   const events: StrategyEvent[] = [];
-  const now = c.day * 24;
   // 1) 시한 지난 납치·테러·협약 특수 임무·착륙지
-  const expired = c.missions.filter((m) => isStrategyOffer(m) && m.expiresAtHour !== undefined && m.expiresAtHour <= now);
-  if (expired.length > 0) {
-    c.missions = c.missions.filter((m) => !expired.includes(m));
-    for (const m of expired) if (isStrategyOffer(m)) ignoreOffer(c, m, events);
-  }
+  events.push(...expireOffers(c));
   // 2) 위성
   advanceSatellites(c, events);
   // 3) 월간 보고 (30일 24시 = 다음 달 0시)

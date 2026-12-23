@@ -122,7 +122,7 @@ describe('공중전 출격과 결과 (applyAirReport)', () => {
     expect(regionState(r.campaign.strategy, 'eu-west')).toMatchObject({ panic: 3 + PANIC.ufoShotDown, neglected: false });
     expect(r.campaign.threat).toBe(legacyThreat(r.campaign.strategy));
     const crash = r.debrief.crashMission!;
-    expect(crash).toMatchObject({ kind: 'recover', origin: 'crash', ufoClass: 'scoutSmall', story: false, expiresAtHour: c.day * 24 + 48, salvageFrac: 0.5, rewards: { alloy: CRASH_SITES.scoutSmall.alloy } });
+    expect(crash).toMatchObject({ kind: 'recover', origin: 'crash', ufoClass: 'scoutSmall', story: false, expiresAtHour: c.day * 24 + c.hour + 48, salvageFrac: 0.5, rewards: { alloy: CRASH_SITES.scoutSmall.alloy } });
     expect(r.campaign.missions.some((m) => m.id === crash.id)).toBe(true);
     // 납치를 골라도 추락지는 남는다 (미대응 공포에도 들어가지 않는다)
     const g = r.campaign.missions.find((m) => m.origin === 'abduction')!;

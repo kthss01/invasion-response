@@ -148,7 +148,7 @@ export const MONTHLY_REPORT = {
   gradeDropLeft: 2,
 } as const;
 
-/** 사건 일정 (04 3.6) [잠정]. 시간 모델은 일 단위이고 사건은 그날 0시에 생긴다 */
+/** 사건 일정 (04 3.6) [잠정]. 사건은 하루 진행(그날 0시)에서 생기고, 시한은 시간 단위로 센다 */
 export const STRATEGY_EVENTS = {
   /** 월 2회 납치: 전반·후반 날짜 범위 (달 안의 날, 0부터) */
   abductionDays: [
@@ -158,12 +158,12 @@ export const STRATEGY_EVENTS = {
   /** 납치 동시 발생 지역 수 (서로 다른 권역) */
   abductionSites: 3,
   /**
-   * 대응 시한(일). 사건이 생긴 날 0시부터 센다. 04 3.6 은 납치 24시간·테러 12시간이지만, 과도기 규칙 "작전 1회 = 3일"
-   * (DAYS_PER_MISSION) 때문에 그대로 쓰면 작전 중에 생긴 사건이 보기도 전에 사라진다. 그래서 작전 1회 + 1일로 둔다 [과도기].
-   * 전략층 시계가 시간 단위가 되고 작전이 시간을 덜 쓰게 되면 1일(24시간)·0.5일로 되돌린다.
+   * 대응 시한(시간). 사건이 생긴 시각부터 센다(하루 진행에서 생기면 그날 0시). 04 3.6 은 납치 24시간·테러 12시간이지만,
+   * 지상 작전 1회가 MISSION_HOURS(12시간)를 쓰므로 다른 작전을 하나 다녀와도 대응할 수 있게 작전 1회 + 12시간 이상으로 둔다 [잠정].
+   * (예전 과도기 값: 작전 1회 = 3일이라 모두 4일)
    */
-  abductionDeadlineDays: 4,
-  terrorDeadlineDays: 4,
+  abductionDeadlineHours: 36,
+  terrorDeadlineHours: 24,
   /** 테러 날짜 범위 (달 안의 날) */
   terrorDays: [8, 25] as const,
   /** 협약 특수 임무 날짜 범위 (04 3.6: 13~27일) */
@@ -173,16 +173,16 @@ export const STRATEGY_EVENTS = {
   councilPerMonthAfterBase: 2,
   /** 첫 협약 특수 임무 달 (첫 달은 납치·튜토리얼로 바빠서 1개월 차부터 [잠정]) */
   councilFirstMonth: 1,
-  /** 협약 특수 임무 대응 시한 (04 48시간 → 과도기 4일, abductionDeadlineDays 와 같은 이유) */
-  councilDeadlineDays: 4,
+  /** 협약 특수 임무 대응 시한(시간, 04 48시간) */
+  councilDeadlineHours: 48,
   /** 이 공포 이상인 지역을 우선 고른다 */
   councilPreferPanic: 2,
   /** 성공 보상 인력 (과학자 또는 기술자) */
   councilStaffReward: 2,
   /** 착륙: 탐지된 비행체 중 착륙 목적의 비율 [잠정]. 요격하지 않으면 사라질 때 착륙지 작전이 생긴다 */
   landingChance: 0.3,
-  /** 착륙지 대응 시한 (04 24시간 → 과도기 4일) */
-  landedDeadlineDays: 4,
+  /** 착륙지 대응 시한(시간). 04 24시간 → 작전 1회 + 12시간 [잠정] */
+  landedDeadlineHours: 36,
   /** 테러 시작 달 (0부터: 2개월 차) */
   terrorFirstMonth: 1,
 } as const;

@@ -84,8 +84,10 @@ export interface CampaignState {
    */
   stores: Record<string, number>;
   research: ResearchProgress;
-  /** 캠페인 날짜 (0부터). 전략층 시계 전까지는 작전 1회 = DAYS_PER_MISSION 일씩 흐른다 */
+  /** 캠페인 날짜 (0부터) */
   day: number;
+  /** 그날의 시각 0~23 (04 0.5 시간 단위 시계). 지상 작전 1회는 MISSION_HOURS 시간을 쓴다 */
+  hour: number;
   /** 연구 인력. 전략층(04)이 들어오기 전까지 STARTING_STAFFING 으로 고정 */
   staffing: ResearchStaffing;
   /**

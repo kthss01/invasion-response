@@ -1,0 +1,479 @@
+// 자원 경제 측정 도구 (결정 51, 리뷰 2026-12-19 7.4). 고정 시드 캠페인을 메타 규칙으로 자동 진행하며
+// 3·5·10번째 작전과 한 달(30일) 시점의 자원 수입·지출, 자원이 모자라 못 한 연구·제작을 장부로 남긴다.
+// 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=10 SCENARIO=base|fail2|noair OUT=결과 파일. 시드 10개 약 4초)
+// - 지상 런은 돌리지 않는다(1분 안팎 제한). 런 결과는 봇 실측(tools/balance.sim.ts, 2026-12-23, 챕터 1~3 각 4시드)을
+//   바탕으로 한 고정 가정이다: 성공 = 시료 8·합금 1·파편 1·유해 2구, 철수 = 절반, 전멸 = 없음.
+// - 공중전도 돌리지 않는다: 탐지 접촉은 출격 가능한 요격기가 있으면 요격하고, 시드·ID 해시로 70% 격추로 정한다.
+// - 정책(사람 대신 고르는 규칙): 연구는 늘 하나 진행(스토리 → 분석 → 그 밖), 장비는 분대원마다 방어구 → 조끼 → 조준경 순으로
+//   살 수 있을 때 산다(신병 모집비 25 와 다음 연구 재료는 남긴다), 출격 가능 인원이 분대 정원보다 적으면 모집,
+//   다음 스토리 관문에 필요한 시설과 전력이 모자라면 짓고(굴착 포함), 위성은 용량이 비면 주문·발사.
+//   작전은 스토리 → 착륙지·추락지 → 테러 → 협약 특수 임무 → 자원 미션 → 납치 순으로 고른다.
+// 결과는 상대 비교(수치 변경 전/후)용이다. 사람이 직접 한 판을 대신하지 않는다.
+import { writeFileSync } from 'node:fs';
+import { it } from 'vitest';
+import { GRID_COLS, GRID_FLOORS, SHAFT_COL, type FacilityId } from '../src/content/facilities';
+import { findItem } from '../src/content/items';
+import { findResearch } from '../src/content/research';
+import { RECRUIT } from '../src/content/classes';
+import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport } from '../src/squad/contract';
+import {
+  airLaunchFor,
+  applyAirReport,
+  buildFacility,
+  excavateCell,
+  quoteBuildFacility,
+  quoteExcavateCell,
+  applyMissionReport,
+  chooseMission,
+  craft,
+  equip,
+  launchSatellite,
+  listResearch,
+  newCampaign,
+  orderSatellites,
+  passDays,
+  recruit,
+  startResearch,
+  type CampaignState,
+} from '../src/meta';
+import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
+import { craftableItems } from '../src/meta/equipment';
+import { nextStoryMission } from '../src/meta/missions';
+import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/meta/strategy';
+
+const SEEDS = Number(process.env.SEEDS ?? 10);
+const SEED0 = Number(process.env.SEED0 ?? 1);
+const MISSIONS = Number(process.env.MISSIONS ?? 10);
+/** base = 기본, fail2 = 두 번째 작전 전멸, noair = 요격하지 않음 */
+const SCENARIO = process.env.SCENARIO ?? 'base';
+const SNAP_AT = [3, 5, 10];
+const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
+type Res = (typeof RES)[number];
+type Bag = Partial<Record<Res, number>>;
+
+const CLASSES: CombatClassId[] = ['assault', 'heavy', 'sniper', 'support'];
+/** 분대원 장비 목표 (앞부터 산다) */
+const WANT_ARMOR = ['armor_alloy', 'armor_reinforced'];
+const WANT_ITEMS = ['vest', 'scope'];
+
+interface Ledger {
+  income: Record<string, Bag>;
+  spend: Record<string, Bag>;
+}
+
+function have(c: CampaignState): Record<Res, number> {
+  return {
+    sample: c.materials.sample,
+    alloy: c.materials.alloy,
+    core: c.materials.core,
+    fragment: c.stores.fragment ?? 0,
+    rare: c.stores.rare ?? 0,
+  };
+}
+
+/** before → after 차이를 장부 항목에 더한다 (늘면 수입, 줄면 지출) */
+function book(l: Ledger, key: string, before: Record<Res, number>, after: Record<Res, number>): void {
+  for (const r of RES) {
+    const d = after[r] - before[r];
+    if (d > 0) (l.income[key] ??= {})[r] = ((l.income[key] ??= {})[r] ?? 0) + d;
+    if (d < 0) (l.spend[key] ??= {})[r] = ((l.spend[key] ??= {})[r] ?? 0) - d;
+  }
+}
+
+function bagText(b: Bag | undefined): string {
+  if (!b) return '-';
+  const parts = RES.filter((r) => (b[r] ?? 0) > 0).map((r) => `${r} ${b[r]}`);
+  return parts.length ? parts.join(', ') : '-';
+}
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+interface Snapshot {
+  label: string;
+  day: number;
+  missions: number;
+  story: number;
+  have: Record<Res, number>;
+  ledger: Ledger;
+  /** 비기본 방어구·추가 소형 장비를 든 분대원 수 / 분대 정원 */
+  upgraded: string;
+  blockedResearch: string[];
+  blockedCraft: string[];
+  /** 스냅샷 시점에 재료가 모자라 시작할 수 없는 연구 */
+  blockedNow: string[];
+  /** 다음 스토리 관문에서 모자란 것 */
+  gateMissing: string;
+  ignored: number;
+  outcomes: string;
+}
+
+interface Run {
+  c: CampaignState;
+  ledger: Ledger;
+  missions: number;
+  blockedResearch: Set<string>;
+  blockedCraft: Set<string>;
+  ignored: number;
+  outcomes: Record<string, number>;
+}
+
+function squadIds(c: CampaignState): string[] {
+  return c.roster.filter((s) => s.status === 'ready').slice(0, c.squadSize).map((s) => s.id);
+}
+
+function upgradedCount(c: CampaignState): number {
+  const start = new Set(['medkit', 'grenade']);
+  return c.roster
+    .filter((s) => s.status !== 'kia')
+    .slice(0, c.squadSize)
+    .filter((s) => s.loadout.armor !== 'armor_basic' || s.loadout.items.some((i) => !start.has(i)) || s.loadout.weaponTier !== 'conventional').length;
+}
+
+/** 시설 하나를 지을 자리를 찾아 착공한다. 굴착이 먼저 필요하면 굴착만 한다. 착공·굴착하면 true */
+function tryBuild(r: Run, id: FacilityId): boolean {
+  const c = r.c;
+  if (c.base.jobs.some((j) => j.kind === 'build' && j.facility === id)) return false;
+  let digAt: [number, number] | null = null;
+  for (let floor = 1; floor <= GRID_FLOORS; floor++) {
+    for (let col = 0; col < GRID_COLS; col++) {
+      if (col === SHAFT_COL) continue;
+      const q = quoteBuildFacility(c, floor, col, id);
+      if (q.shortages.length === 0) {
+        const before = have(c);
+        const res = buildFacility(c, floor, col, id);
+        if (res.ok) {
+          r.c = res.campaign;
+          book(r.ledger, '건설·굴착', before, have(r.c));
+          return true;
+        }
+      }
+      const kinds = q.shortages.map((x) => x.kind);
+      if (!digAt && kinds.length === 1 && kinds[0] === 'notExcavated' && quoteExcavateCell(c, floor, col).shortages.length === 0) digAt = [floor, col];
+      if (q.shortages.some((x) => x.kind === 'funds')) r.blockedCraft.add(`시설:${id}`);
+    }
+  }
+  if (digAt && !c.base.jobs.some((j) => j.kind === 'excavate')) {
+    const before = have(c);
+    const res = excavateCell(c, digAt[0], digAt[1]);
+    if (res.ok) {
+      r.c = res.campaign;
+      book(r.ledger, '건설·굴착', before, have(r.c));
+      return true;
+    }
+  }
+  return false;
+}
+
+function gateMissing(c: CampaignState): string {
+  const n = nextStoryMission(c);
+  if (!n) return '완료';
+  const g = n.gate;
+  const parts = [...g.missingResearch, ...g.missingFacilities.map((f) => `시설:${f}`), ...Object.keys(g.missingItems).map((i) => `물품:${i}`)];
+  return `${n.def.number}장 ${parts.join(' ') || '충족'}`;
+}
+
+/** 기지 정책: 병과 선택 → 연구 → 모집 → 시설 → 장비 → 위성 */
+function basePhase(r: Run): void {
+  let c = r.c;
+  for (const id of pendingClassChoices(c)) {
+    const res = chooseClass(c, id, CLASSES[hash(id) % CLASSES.length]);
+    if (res.ok) c = res.campaign;
+  }
+  // 연구: 진행 중이 없으면 우선순위대로 시작. 재료 부족(blocked)은 기록
+  if (!c.research.active) {
+    const views = listResearch(c);
+    // 다음 스토리 관문의 연구와 그 선행 연구를 먼저, 그다음 스토리 → 분석 → 해부 → 그 밖
+    const wanted = new Set<string>();
+    const add = (id: string): void => {
+      if (wanted.has(id) || c.research.done.includes(id)) return;
+      wanted.add(id);
+      for (const p of findResearch(id)?.prereqs ?? []) add(p);
+    };
+    for (const id of nextStoryMission(c)?.gate.missingResearch ?? []) add(id);
+    const order = (id: string, k: string): number => (wanted.has(id) ? -1 : k === 'story' ? 0 : k === 'analysis' ? 1 : k === 'autopsy' ? 2 : 3);
+    const avail = views.filter((v) => v.status === 'available').sort((a, b) => order(a.def.id, a.def.kind) - order(b.def.id, b.def.kind));
+    for (const v of views) if (v.status === 'blocked') r.blockedResearch.add(v.def.id);
+    if (avail[0]) {
+      const before = have(c);
+      const res = startResearch(c, avail[0].def.id);
+      if (res.ok) {
+        book(r.ledger, '연구', before, have(res.campaign));
+        c = res.campaign;
+      }
+    }
+  }
+  // 모집: 출격 가능 인원이 정원보다 적으면
+  while (c.roster.filter((s) => s.status === 'ready').length < c.squadSize) {
+    const before = have(c);
+    const res = recruit(c);
+    if (!res.ok) break;
+    book(r.ledger, '모집', before, have(res.campaign));
+    c = res.campaign;
+  }
+  // 시설: 다음 스토리 관문이 요구하는 시설 (전력이 모자라면 발전실 먼저)
+  r.c = c;
+  const story = nextStoryMission(c);
+  for (const f of story?.gate.missingFacilities ?? []) {
+    const q = quoteBuildFacility(r.c, 1, 0, f);
+    if (q.shortages.some((x) => x.kind === 'power')) tryBuild(r, 'power');
+    else tryBuild(r, f);
+  }
+  c = r.c;
+  // 장비: 분대원마다 방어구 → 소형 장비. 모집비와 다음 연구(대기 중인 첫 연구)의 재료는 남긴다
+  const reserve = RECRUIT.cost.sample ?? 0;
+  const nextResearch = listResearch(c).find((v) => v.status === 'blocked' && (v.def.kind === 'story' || v.def.kind === 'analysis'));
+  const alloyReserve = Number((nextResearch?.def.cost as Record<string, number> | undefined)?.alloy ?? 0);
+  const craftable = new Set(craftableItems(c).map((i) => i.id));
+  for (const id of squadIds(c)) {
+    const s = c.roster.find((x) => x.id === id)!;
+    const armor = WANT_ARMOR.find((a) => craftable.has(a));
+    const wants: { slot: 'armor' | 'item'; item: string }[] = [];
+    if (armor && s.loadout.armor !== armor && WANT_ARMOR.indexOf(s.loadout.armor) < 0) wants.push({ slot: 'armor', item: armor });
+    for (const it of WANT_ITEMS) if (!s.loadout.items.includes(it)) wants.push({ slot: 'item', item: it });
+    for (const w of wants) {
+      const cost = findItem(w.item)?.craftCost ?? {};
+      if ((c.inventory[w.item] ?? 0) < 1) {
+        if (c.materials.sample - (cost.sample ?? 0) < reserve || c.materials.alloy - (cost.alloy ?? 0) < alloyReserve) {
+          r.blockedCraft.add(w.item);
+          continue;
+        }
+        const before = have(c);
+        const res = craft(c, w.item);
+        if (!res.ok) {
+          r.blockedCraft.add(w.item);
+          continue;
+        }
+        book(r.ledger, '제작', before, have(res.campaign));
+        c = res.campaign;
+      }
+      const slot = w.slot === 'item' ? Math.min(s.loadout.items.length, 1) : 0;
+      const e = equip(c, id, w.slot, w.item, slot);
+      if (e.ok) c = e.campaign;
+    }
+  }
+  // 위성: 용량이 비면 재고를 발사하고, 재고가 없으면 주문 (모집비 + 100 이상일 때)
+  const free = satelliteCapacity(c) - satellitesInUse(c.strategy);
+  if (free > 0 && c.strategy.satelliteStock > 0) {
+    const target = c.strategy.regions.filter((x) => !x.left && x.satellite === 'none').sort((a, b) => b.panic - a.panic)[0];
+    if (target) {
+      const res = launchSatellite(c, target.id);
+      if (res.ok) c = res.campaign;
+    }
+  } else if (free > 0 && c.strategy.satelliteOrders.length === 0 && c.materials.sample >= 100 + reserve) {
+    const before = have(c);
+    const res = orderSatellites(c, 1);
+    if (res.ok) {
+      book(r.ledger, '위성', before, have(res.campaign));
+      c = res.campaign;
+    }
+  }
+  r.c = c;
+}
+
+const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, terror: 2, council: 3, supply: 4, salvage: 4, abduction: 5 };
+
+function pickMission(c: CampaignState): MissionOffer | null {
+  const sorted = c.missions.slice().sort((a, b) => (PRIORITY[a.story ? 'story' : (a.origin ?? 'abduction')] ?? 9) - (PRIORITY[b.story ? 'story' : (b.origin ?? 'abduction')] ?? 9));
+  return sorted[0] ?? null;
+}
+
+function trackEvents(r: Run, events: readonly StrategyEvent[]): void {
+  for (const e of events) if (e.kind === 'missionIgnored') r.ignored += 1;
+}
+
+/** 공중전 가정: 요격기가 있으면 요격, 70% 격추 */
+function handleContacts(r: Run): void {
+  if (SCENARIO === 'noair') return;
+  for (const k of r.c.contacts) {
+    if (k.detected === false || k.engaged) continue;
+    const icpt = r.c.interceptors.find((i) => i.status === 'ready');
+    if (!icpt) return;
+    const l = airLaunchFor(r.c, k.id, icpt.id);
+    if (!l.ok) continue;
+    const down = hash(`${r.c.seed}:${k.id}`) % 100 < 70;
+    const res = applyAirReport(l.campaign, {
+      contactId: k.id,
+      interceptorId: icpt.id,
+      outcome: down ? 'shotDown' : 'escaped',
+      hullAfter: Math.round(icpt.hullMax * 0.6),
+      bossHpFracAfter: down ? 0 : 0.4,
+      escortKills: 6,
+      damageTaken: Math.round(icpt.hullMax * 0.4),
+      disruptorKill: false,
+      crashSite: down ? { ufoClass: k.ufoClass, missionKind: 'recover', expiresInHours: 48, salvageFrac: 0.5 } : null,
+      timeSec: 120,
+    });
+    if (res.ok) r.c = res.campaign;
+  }
+}
+
+/** 지상 런 가정으로 보고를 만든다 */
+function fakeReport(c: CampaignState, offer: MissionOffer, ids: string[], outcome: MissionReport['outcome']): MissionReport {
+  const half = outcome === 'aborted' ? 0.5 : outcome === 'failed' ? 0 : 1;
+  const specimens = ['chaser', 'runner', 'brute', 'spitter'];
+  const sp1 = specimens[hash(offer.id) % specimens.length];
+  const sp2 = specimens[(hash(offer.id) >> 3) % specimens.length];
+  const items: Record<string, number> = {};
+  if (half > 0) {
+    items.fragment = 1;
+    items[`specimen:${sp1}`] = 1;
+    if (half === 1) items[`specimen:${sp2}`] = (items[`specimen:${sp2}`] ?? 0) + 1;
+  }
+  return {
+    missionId: offer.id,
+    outcome,
+    soldiers: ids.map((id) => ({ id, outcome: outcome === 'failed' ? 'kia' : 'ok', kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220 })),
+    materialsGained: { sample: Math.round(8 * half), alloy: Math.round(1 * half) },
+    timeSec: 300,
+    loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
+  };
+}
+
+function snapshot(r: Run, label: string): Snapshot {
+  return {
+    label,
+    day: r.c.day,
+    missions: r.missions,
+    story: r.c.storyProgress,
+    have: have(r.c),
+    ledger: structuredClone(r.ledger),
+    upgraded: `${upgradedCount(r.c)}/${r.c.squadSize}`,
+    blockedResearch: [...r.blockedResearch],
+    blockedCraft: [...r.blockedCraft],
+    blockedNow: listResearch(r.c).filter((v) => v.status === 'blocked').map((v) => v.def.id),
+    gateMissing: gateMissing(r.c),
+    ignored: r.ignored,
+    outcomes: Object.entries(r.outcomes)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(', '),
+  };
+}
+
+function runCampaign(seed: number): Snapshot[] {
+  const r: Run = {
+    c: newCampaign(seed),
+    ledger: { income: {}, spend: {} },
+    missions: 0,
+    blockedResearch: new Set(),
+    blockedCraft: new Set(),
+    ignored: 0,
+    outcomes: {},
+  };
+  const snaps: Snapshot[] = [];
+  let monthTaken = false;
+  let guard = 0;
+  basePhase(r);
+  while (r.missions < MISSIONS && guard++ < 400) {
+    // 작전이 있으면 출격, 없으면 하루 감시
+    const offer = pickMission(r.c);
+    const ids = squadIds(r.c);
+    if (offer && ids.length > 0 && (SQUAD_SIZE.initial > 0)) {
+      const ch = chooseMission(r.c, offer.id, ids);
+      if (ch.ok) {
+        trackEvents(r, ch.strategyEvents);
+        r.missions += 1;
+        const outcome: MissionReport['outcome'] = SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : 'success';
+        const before = have(ch.campaign);
+        const res = applyMissionReport(ch.campaign, fakeReport(ch.campaign, offer, ids, outcome));
+        if (res.ok) {
+          const d = res.debrief;
+          // 성공 기본 보상 / 현장 회수·노획 / 그 사이 흐른 3일의 월간 보고를 나눠 적는다
+          const after = have(res.campaign);
+          const reward: Record<Res, number> = { ...before };
+          if (outcome === 'success') for (const [k, v] of Object.entries(offer.rewards)) reward[k as Res] += v ?? 0;
+          book(r.ledger, offer.story ? '스토리 보상' : `작전 보상(${offer.origin ?? '일반'})`, before, reward);
+          const monthly = d.strategyEvents.find((e) => e.kind === 'monthlyReport');
+          const field = { ...after };
+          if (monthly && monthly.kind === 'monthlyReport') field.sample -= monthly.report.net;
+          book(r.ledger, '현장 회수·노획', reward, field);
+          if (monthly && monthly.kind === 'monthlyReport') book(r.ledger, '월간 보고(순)', field, after);
+          trackEvents(r, d.strategyEvents);
+          r.outcomes[outcome] = (r.outcomes[outcome] ?? 0) + 1;
+          r.c = res.campaign;
+        } else {
+          r.c = ch.campaign;
+        }
+        handleContacts(r);
+        basePhase(r);
+        if (SNAP_AT.includes(r.missions)) snaps.push(snapshot(r, `작전 ${r.missions}`));
+        if (!monthTaken && r.c.day >= 30) {
+          monthTaken = true;
+          snaps.push(snapshot(r, '30일'));
+        }
+        continue;
+      }
+    }
+    const before = have(r.c);
+    const p = passDays(r.c, 1);
+    if (!p.ok) break;
+    book(r.ledger, '감시 중(월간 보고 등)', before, have(p.campaign));
+    trackEvents(r, p.strategyEvents);
+    r.c = p.campaign;
+    handleContacts(r);
+    basePhase(r);
+    if (!monthTaken && r.c.day >= 30) {
+      monthTaken = true;
+      snaps.push(snapshot(r, '30일'));
+    }
+  }
+  return snaps;
+}
+
+function sum(bags: (Bag | undefined)[]): Bag {
+  const out: Bag = {};
+  for (const b of bags) for (const r of RES) if (b?.[r]) out[r] = (out[r] ?? 0) + b[r]!;
+  return out;
+}
+
+function avgBag(bags: Bag[], n: number): Bag {
+  const s = sum(bags);
+  const out: Bag = {};
+  for (const r of RES) if (s[r]) out[r] = Math.round((s[r]! / n) * 10) / 10;
+  return out;
+}
+
+it('자원 경제 측정', () => {
+  const all: Snapshot[][] = [];
+  for (let s = SEED0; s < SEED0 + SEEDS; s++) all.push(runCampaign(s));
+  const rows: string[] = [
+    `# 자원 경제 측정 — SCENARIO=${SCENARIO}, 시드 ${SEED0}~${SEED0 + SEEDS - 1}, 작전 ${MISSIONS}회`,
+    '',
+    '런 결과는 봇 실측 기반 고정 가정(성공: 시료 8·합금 1·파편 1·유해 2), 공중전은 70% 격추 가정이다. 상대 비교용.',
+  ];
+  for (const label of [...SNAP_AT.map((n) => `작전 ${n}`), '30일']) {
+    const snaps = all.map((a) => a.find((x) => x.label === label)).filter((x): x is Snapshot => !!x);
+    if (snaps.length === 0) continue;
+    const n = snaps.length;
+    rows.push('', `## ${label} (${n}개 캠페인 평균)`, '');
+    rows.push(`- 날짜 ${(snaps.reduce((a, x) => a + x.day, 0) / n).toFixed(1)}일, 작전 ${(snaps.reduce((a, x) => a + x.missions, 0) / n).toFixed(1)}회, 스토리 ${(snaps.reduce((a, x) => a + x.story, 0) / n).toFixed(1)}`);
+    rows.push(`- 보유: ${bagText(avgBag(snaps.map((x) => x.have), n))}`);
+    rows.push(`- 장비가 나아진 분대원: ${snaps.map((x) => x.upgraded).join(' ')}`);
+    rows.push(`- 미대응으로 사라진 작전(평균): ${(snaps.reduce((a, x) => a + x.ignored, 0) / n).toFixed(1)}`);
+    const keys = new Set<string>();
+    for (const x of snaps) for (const k of [...Object.keys(x.ledger.income), ...Object.keys(x.ledger.spend)]) keys.add(k);
+    rows.push('', '| 항목 | 수입(평균 누계) | 지출(평균 누계) |', '| --- | --- | --- |');
+    for (const k of [...keys].sort()) {
+      rows.push(`| ${k} | ${bagText(avgBag(snaps.map((x) => x.ledger.income[k] ?? {}), n))} | ${bagText(avgBag(snaps.map((x) => x.ledger.spend[k] ?? {}), n))} |`);
+    }
+    const br = new Map<string, number>();
+    const bc = new Map<string, number>();
+    for (const x of snaps) {
+      for (const id of x.blockedResearch) br.set(id, (br.get(id) ?? 0) + 1);
+      for (const id of x.blockedCraft) bc.set(id, (bc.get(id) ?? 0) + 1);
+    }
+    rows.push('', `- 재료 부족으로 막힌 연구(캠페인 수): ${[...br].map(([k, v]) => `${k} ${v}`).join(', ') || '없음'}`);
+    rows.push(`- 자원 부족으로 못 산 장비(캠페인 수): ${[...bc].map(([k, v]) => `${k} ${v}`).join(', ') || '없음'}`);
+    const bn = new Map<string, number>();
+    for (const x of snaps) for (const id of x.blockedNow) bn.set(id, (bn.get(id) ?? 0) + 1);
+    rows.push(`- 그 시점에 재료가 모자라 시작할 수 없는 연구(캠페인 수): ${[...bn].map(([k, v]) => `${k} ${v}`).join(', ') || '없음'}`);
+    rows.push(`- 다음 스토리 관문: ${snaps.map((x) => x.gateMissing).join(' / ')}`);
+    rows.push(`- 결과: ${snaps.map((x) => x.outcomes).join(' / ')}`);
+  }
+  const out = rows.join('\n');
+  console.log(out);
+  if (process.env.OUT) writeFileSync(process.env.OUT, out);
+}, 120000);

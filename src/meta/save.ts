@@ -6,7 +6,7 @@
 import { ABILITIES, FIXED_ABILITY_RANKS, MAX_RANK, abilityOptions } from '../content/classes';
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
-import { DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
+import { CAMPAIGN_START_HOUR, DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
 import type { ClassId, CreditCategory, InterceptorRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, SQUAD_SIZE } from '../squad/contract';
 import { GUN_CRAFT_COST, findGun, fitFireMode, gunAllowed, gunItemId, isFireMode, isGunId, isTargetPriority } from '../content/guns';
@@ -20,7 +20,7 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -28,7 +28,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -78,6 +78,8 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   9: (v9) => ({ ...v9, schemaVersion: 10, campaign: migrateClassWeaponsV10(v9.campaign as Json) }),
   // 10 → 11: 병과 능력 두 갈래 재설계 (결정 54, 07 개정 4). 바뀐 능력은 같은 계급·같은 갈래의 새 능력으로 옮긴다
   10: (v10) => ({ ...v10, schemaVersion: 11, campaign: migrateAbilitiesV11(v10.campaign as Json) }),
+  // 11 → 12: 캠페인 시계의 그날 시각 hour (결정 51의 5). 예전 저장은 그날 8시(새 캠페인 시작 시각)로 둔다
+  11: (v11) => ({ ...v11, schemaVersion: 12, campaign: { ...(v11.campaign as Json), hour: CAMPAIGN_START_HOUR } }),
 };
 
 /**
@@ -325,6 +327,10 @@ function arr(v: unknown, path: string): unknown[] {
 function str(v: unknown, path: string): string {
   return typeof v === 'string' ? v : fail(path);
 }
+/** 그날 시각 0~23 */
+function hourOfDay(v: unknown): number {
+  return isInt(v) && v >= 0 && v < 24 ? v : fail('hour');
+}
 function count(v: unknown, path: string): number {
   return isInt(v) && v >= 0 ? v : fail(path);
 }
@@ -559,6 +565,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     stores: {},
     research: { active: null, queue: [], started: {}, done: [], credits: [] },
     day: count(o.day, 'day'),
+    hour: hourOfDay(o.hour),
     staffing: validateStaffing(o.staffing),
     base: validBase,
     foundry: { active: [], done: [] },

@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { RANK_XP } from '../src/content/classes';
 import { STORY_MISSIONS } from '../src/content/missions';
+import { CAMPAIGN_START_HOUR, MISSION_HOURS } from '../src/content/research';
+import { STRATEGY_EVENTS } from '../src/content/strategy';
 import { PANIC, areaOfRegion } from './strategy-helpers';
 import type { MissionReport, SoldierRunResult } from '../src/squad/contract';
 import {
@@ -76,12 +78,12 @@ describe('작전실: 미션 선택', () => {
     expect(r.launch.squad.map((s) => s.id)).toEqual(squadOf(c));
   });
 
-  it('납치는 3곳, 서로 다른 권역, 위성 없는 지역, 같은 묶음, 시한 4일', () => {
+  it('납치는 3곳, 서로 다른 권역, 위성 없는 지역, 같은 묶음, 시한은 생긴 시각 + 36시간', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const c = newCampaign(seed);
       const group = c.missions.filter((m) => !m.story);
       expect(group).toHaveLength(3);
-      expect(group.every((m) => m.origin === 'abduction' && m.groupId === group[0].groupId && m.expiresAtHour === 4 * 24)).toBe(true);
+      expect(group.every((m) => m.origin === 'abduction' && m.groupId === group[0].groupId && m.expiresAtHour === CAMPAIGN_START_HOUR + STRATEGY_EVENTS.abductionDeadlineHours)).toBe(true);
       const areas = group.map((m) => areaOfRegion(m.regionId!));
       expect(areas.every((x) => x !== undefined)).toBe(true);
       expect(new Set(areas).size).toBe(3);
@@ -286,22 +288,24 @@ describe('작전 결과 반영', () => {
     const reg = regionState(r.campaign.strategy, g.regionId)!;
     expect(reg.panic).toBe(PANIC.start + PANIC.abductionFailed);
     expect(reg.neglected).toBe(true);
-    // 작전 기간(3일) 안에 일정 납치가 없었다면 새 납치는 없다
+    // 작전 시간 안에 일정 납치가 없었다면 새 납치는 없다
     const scheduled = r.debrief.strategyEvents.some((e) => e.kind === 'abduction');
     expect(r.campaign.missions.some((m) => m.origin === 'abduction')).toBe(scheduled);
     expect(r.debrief.storyAdvanced).toBe(false);
   });
 
-  it('작전 1회 = 3일만큼 연구가 진행되어 디브리핑에 완료가 뜬다', () => {
+  it('작전 1회 = MISSION_HOURS 시간: 그사이 자정을 넘으면 연구가 진행되어 디브리핑에 완료가 뜬다', () => {
     let c = newCampaign(81);
+    c.hour = 20; // 20시 출격 → 12시간 작전 중 자정을 한 번 넘는다
     c.stores['specimen:chaser'] = 1;
-    c.staffing.scientists = 10; // 하루 10 RP → 외계 생체 기초(20 RP)는 둘째 날 완료
+    c.staffing.scientists = 20; // 하루 20 RP → 외계 생체 기초(20 RP)는 하루 만에 완료
     c = ok(startResearch(c, 'autopsy:chaser')).campaign;
     c = launchStory(c).campaign;
     const r = ok(applyMissionReport(c, report(c, 'success')));
     expect(r.debrief.researchCompleted).toEqual(['autopsy:chaser']);
     expect(r.campaign.research.done).toContain('autopsy:chaser');
-    expect(r.campaign.day).toBe(3);
+    expect(r.campaign.day).toBe(1);
+    expect(r.campaign.hour).toBe((20 + MISSION_HOURS) % 24);
   });
 
   it('스토리 관문: 조건을 채워야 다음 스토리 미션이 나온다 (G2 = 추락선 잔해 분석 + 외계 생체 기초 + 제압 충격기 + 격리 수용실)', () => {

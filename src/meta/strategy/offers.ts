@@ -14,6 +14,7 @@ import { SUPPORTED_MISSION_KINDS } from '../../squad/contract';
 import { mixSeed, nextRng, pick, randInt } from '../random';
 import type { CampaignState, UfoContactState } from '../types';
 import { areaOf, currentMonth, strategyAlienStage } from './state';
+import { nowHour } from '../clock';
 
 const MATERIALS: readonly MaterialId[] = ['sample', 'alloy', 'core'];
 const SCHEDULE_SALT = 0x57a7e;
@@ -58,10 +59,10 @@ export function abductionCandidates(c: CampaignState): string[] {
 }
 
 /**
- * 납치 3곳 묶음을 만든다(복사본에만). 대응 시한은 deadlineDays 일 뒤 0시. 만들 수 없으면 빈 배열.
+ * 납치 3곳 묶음을 만든다(복사본에만). 대응 시한은 지금 시각 + deadlineHours 시간. 만들 수 없으면 빈 배열.
  * threatOnIgnore 에는 미대응 시 그 지역 공포 상승량을 넣는다(계약 호환).
  */
-export function createAbductionGroup(c: CampaignState, deadlineDays: number = STRATEGY_EVENTS.abductionDeadlineDays): MissionOffer[] {
+export function createAbductionGroup(c: CampaignState, deadlineHours: number = STRATEGY_EVENTS.abductionDeadlineHours): MissionOffer[] {
   const candidates = abductionCandidates(c);
   if (candidates.length <= 1) return [];
   const rng = nextRng(c);
@@ -93,7 +94,7 @@ export function createAbductionGroup(c: CampaignState, deadlineDays: number = ST
       origin: 'abduction',
       regionId,
       groupId,
-      expiresAtHour: (c.day + Math.max(1, deadlineDays)) * 24,
+      expiresAtHour: nowHour(c) + Math.max(1, deadlineHours),
     };
     c.nextMissionSerial += 1;
     return offer;
@@ -129,7 +130,7 @@ export function createTerrorMission(c: CampaignState): MissionOffer | null {
     seed: randSeed(rng),
     origin: 'terror',
     regionId: region.id,
-    expiresAtHour: (c.day + STRATEGY_EVENTS.terrorDeadlineDays) * 24,
+    expiresAtHour: nowHour(c) + STRATEGY_EVENTS.terrorDeadlineHours,
   };
   c.nextMissionSerial += 1;
   return offer;
@@ -166,7 +167,7 @@ export function createCouncilMission(c: CampaignState): MissionOffer | null {
     seed: randSeed(rng),
     origin: 'council',
     regionId: region.id,
-    expiresAtHour: (c.day + STRATEGY_EVENTS.councilDeadlineDays) * 24,
+    expiresAtHour: nowHour(c) + STRATEGY_EVENTS.councilDeadlineHours,
     staffReward: { kind: rng.next() < 0.5 ? 'scientists' : 'engineers', count: STRATEGY_EVENTS.councilStaffReward },
   };
   c.nextMissionSerial += 1;
@@ -194,7 +195,7 @@ export function createLandedMission(c: CampaignState, contact: UfoContactState):
     origin: 'landed',
     regionId: contact.regionId,
     ufoClass: contact.ufoClass,
-    expiresAtHour: (c.day + STRATEGY_EVENTS.landedDeadlineDays) * 24,
+    expiresAtHour: nowHour(c) + STRATEGY_EVENTS.landedDeadlineHours,
     salvageFrac: 1,
   };
   c.nextMissionSerial += 1;

@@ -266,9 +266,10 @@ export class CampaignFlow {
       advance: (hours) => {
         if (!this.campaign) return;
         const r = advanceCommand(this.campaign, this.clock, hours);
-        if (r.daysPassed > 0) {
+        if (r.campaign !== this.campaign) {
+          // 시각은 캠페인에 있다(결정 51의 5). 저장은 날이 바뀌거나 사건이 생겼을 때만 한다
           this.campaign = r.campaign;
-          this.persist();
+          if (r.daysPassed > 0 || this.clock.alerts.length > 0) this.persist();
         }
         this.refreshCommand();
       },
@@ -329,7 +330,7 @@ export class CampaignFlow {
         contactId,
         ufoName: ufoName(k),
         regionName: regionName(contactRegion(k)),
-        hoursLeft: Math.max(0, (k.endsDay + 1) * 24 - (c.day * 24 + this.clock.hourOfDay)),
+        hoursLeft: Math.max(0, (k.endsDay + 1) * 24 - (c.day * 24 + c.hour)),
         bossHpFrac: k.bossHpFrac,
         interceptors: c.interceptors,
       },

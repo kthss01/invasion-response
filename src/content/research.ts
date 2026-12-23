@@ -30,8 +30,17 @@ export const RESEARCH_CREDIT = { factor: 0.5, floor: 0.25 } as const;
 /** 예약 대기열 칸 수 [제안] */
 export const RESEARCH_QUEUE_MAX = 3;
 
-/** 전략층 캠페인 시계가 들어오기 전 과도기 규칙: 작전 1회 = 3일 (05 3.3) [잠정] */
+/** 옛 과도기 규칙: 작전 1회 = 3일 (05 3.3). 지금은 저장 형식 3 이전 데이터를 옮길 때만 쓴다 */
 export const DAYS_PER_MISSION = 3;
+
+/**
+ * 지상 작전 1회가 쓰는 캠페인 시간(시간 단위) [잠정]. 수송기 왕복·작전·귀환을 한데 친 값이다(04 3.6 수송기 12시간 정비는 따로 두지 않는다).
+ * 결정 51의 5: 예전 "작전 1회 = 3일"은 48시간 추락지를 작전 한 번에 지워 버렸다.
+ */
+export const MISSION_HOURS = 12;
+
+/** 새 캠페인의 첫 시각 (그날 8시) */
+export const CAMPAIGN_START_HOUR = 8;
 
 /** 새 캠페인 연구 인력 (04: 시작 과학자 5, 연구동 0). 전략층이 들어오면 거기서 관리한다 */
 export const STARTING_STAFFING: Readonly<ResearchStaffing> = { scientists: 5, labs: 0, labAdjacency: 0 };

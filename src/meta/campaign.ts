@@ -7,7 +7,7 @@ import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem } from '../content/items';
 import { fitFireMode, gunStockItem } from '../content/guns';
 import type { Cost } from '../content/items';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
-import { STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
+import { CAMPAIGN_START_HOUR, STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
 import type { TrainingEffect } from '../content/research';
 import type { DeployedSoldier, FireMode, GunId, MaterialId, TargetPriority, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
@@ -42,6 +42,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     stores: {},
     research: { active: null, queue: [], started: {}, done: [], credits: [] },
     day: 0,
+    hour: CAMPAIGN_START_HOUR,
     staffing: { ...STARTING_STAFFING },
     base: newBaseLayout(seed >>> 0),
     foundry: { active: [], done: [] },

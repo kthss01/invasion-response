@@ -19,7 +19,8 @@ import { Rng } from '../core/rng';
 import type { AirLaunch, AirReport, InterceptorRecord, MissionOffer, ResourceBag, UfoClass } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
 import { mixSeed, nextRng, randInt } from './random';
-import { contactExpired, contactResult, isStrategyOffer, placeContact, strategyAlienStage, syncThreat } from './strategy';
+import { contactExpired, contactResult, placeContact, strategyAlienStage, syncThreat } from './strategy';
+import { nowHour } from './clock';
 import type { StrategyEvent } from './strategy';
 import type { CampaignState, InterceptorLoss, MetaResult, UfoContactState } from './types';
 
@@ -212,7 +213,7 @@ function crashOffer(c: CampaignState, ufoClass: UfoClass, kind: MissionOffer['ki
     seed: Math.floor(rng.next() * 4294967296) >>> 0,
     origin: 'crash',
     ufoClass,
-    expiresAtHour: c.day * 24 + Math.max(0, Math.round(expiresInHours)),
+    expiresAtHour: nowHour(c) + Math.max(0, Math.round(expiresInHours)),
     salvageFrac: Math.max(0, Math.min(1, salvageFrac)),
   };
 }
@@ -259,8 +260,7 @@ export function advanceAirDay(c: CampaignState, events: StrategyEvent[] = []): U
     c.contacts.push(contact);
     if (contact.detected !== false) appeared.push(contact);
   });
-  // 공포가 걸린 미션(납치·테러·협약 특수 임무·착륙지)의 시한은 전략층 하루 진행이 처리한다. 여기서는 추락지 등만 지운다
-  c.missions = c.missions.filter((m) => isStrategyOffer(m) || m.expiresAtHour === undefined || m.expiresAtHour > c.day * 24);
+  // 미션 시한(추락지 포함)은 전략층 expireOffers 가 지금 시각으로 처리한다
   syncThreat(c);
   return appeared;
 }

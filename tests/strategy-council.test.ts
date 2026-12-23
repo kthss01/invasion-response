@@ -37,7 +37,7 @@ describe('착륙지 강습 (04 4.11)', () => {
     contactExpired(c, landingContact(), events);
     const m = c.missions.find((x) => x.origin === 'landed')!;
     expect(m).toMatchObject({ regionId: 'eu-west', ufoClass: 'abductor', salvageFrac: 1 });
-    expect(m.expiresAtHour).toBe((c.day + STRATEGY_EVENTS.landedDeadlineDays) * 24);
+    expect(m.expiresAtHour).toBe(c.day * 24 + c.hour + STRATEGY_EVENTS.landedDeadlineHours);
     expect(events).toContainEqual({ kind: 'landed', missionId: m.id, regionId: 'eu-west', contactId: 'ufo_0_0' });
     expect(region(c, 'eu-west').panic).toBe(PANIC.start);
     expect(c.strategy.missedStreak).toBe(1);
@@ -215,6 +215,7 @@ describe('협약 요청 (04 2.5, 06 7.3)', () => {
   it('기한이 지나면 벌칙 없이 사라진다', () => {
     const c = newCampaign(12);
     withRequest(c, { expiresDay: 3 });
+    c.missions = []; // 첫 납치 묶음의 시한(36시간)이 같이 지나 공포가 섞이지 않게
     c.day = 3;
     const events = advanceStrategyDay(c);
     expect(c.strategy.requests).toHaveLength(0);

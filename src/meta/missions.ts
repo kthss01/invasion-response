@@ -2,11 +2,11 @@
 import { isOfficerRank } from '../content/classes';
 import { GENERAL_EXTRA_REWARDS, STORY_CHAPTER_COUNT, STORY_MISSIONS, storyMissionPlayable } from '../content/missions';
 import type { StoryMissionDef } from '../content/missions';
-import { DAYS_PER_MISSION, findEnemyResearch, isStoreKey } from '../content/research';
+import { MISSION_HOURS, findEnemyResearch, isStoreKey } from '../content/research';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
 import { alienStage, crashSalvage } from './air';
-import { advanceCampaignDays } from './base';
+import { advanceCampaignHours } from './base';
 import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
@@ -223,7 +223,7 @@ export function woundDuration(r: SoldierRunResult, reduction = 0): number {
  * - 연구 재료(applyLoot): 전멸이 아니면 런 노획 보고(유해·포로·노획 무기·맵 재료), 성공이면 확장 재료 보상과 스토리 보장 노획물.
  * - 공포(전략층): 납치·테러 결과와 외계 거점 습격 성공을 지역 공포에 반영한다. 위협도는 공포에서 다시 계산한 호환 값이다.
  * - 스토리 미션 성공이면 스토리 진행.
- * - 연구: DAYS_PER_MISSION 일 진행. 미션 목록 갱신(관문 판정).
+ * - 시간: MISSION_HOURS 시간 진행(자정을 넘으면 연구·제작·사건). 미션 목록 갱신(관문 판정).
  */
 export function applyMissionReport(campaign: CampaignState, report: MissionReport): MetaResult<{ debrief: MissionDebrief }> {
   const active = campaign.activeMission;
@@ -357,8 +357,8 @@ export function applyMissionReport(campaign: CampaignState, report: MissionRepor
   // 6) 공포 (04 3.3): 납치 성공 −2 / 실패 +1, 테러 성공 −2·권역 −1 / 실패 지역 이탈, 외계 거점 습격(챕터 6) 성공 전 지역 −2
   missionResultPanic(c, offer, report.outcome, storyDef?.number ?? null, debrief.strategyEvents);
 
-  // 7) 연구(작전 1회 = DAYS_PER_MISSION 일), 기록, 목록
-  const days = advanceCampaignDays(c, DAYS_PER_MISSION);
+  // 7) 시간(작전 1회 = MISSION_HOURS 시간: 그사이 자정을 넘으면 연구·제작·사건이 진행), 기록, 목록
+  const days = advanceCampaignHours(c, MISSION_HOURS);
   debrief.researchCompleted = days.researchCompleted;
   debrief.baseEvents = days.baseEvents;
   debrief.foundryCompleted = days.foundryCompleted;
