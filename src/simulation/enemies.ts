@@ -2,6 +2,7 @@
 import { enemySpeedMul } from './abilities';
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
+import { rivalCrowdMul } from './rival/cell';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 
@@ -103,7 +104,7 @@ export function updateSpawning(state: RunState, dt: number): void {
   if (state.sandbox?.spawnPaused) return; // 테스트 모드 적 생성 정지 (결정 40)
   const seg = currentSegment(state);
   if (!seg) return;
-  state.spawnBudget += seg.rate * dt;
+  state.spawnBudget += seg.rate * dt * rivalCrowdMul(state);
   if (state.spawnBudget < 1) return;
   let alive = countNormalAlive(state);
   const max = state.balance.spawn.maxActive;
@@ -113,7 +114,8 @@ export function updateSpawning(state: RunState, dt: number): void {
       state.stats.spawnSkipped += 1;
       continue;
     }
-    const kind = state.rng.weighted<SpawnKind>(seg.weights);
+    let kind = state.rng.weighted<SpawnKind>(seg.weights);
+    if (state.sandbox?.rivalCrowd !== undefined && isRangedKind(state, kind)) kind = 'chaser'; // 응답회 작전의 외계 무리는 기본 군중만 (계획 12 의 3.2)
     const pt = spawnPoint(state, seg);
     const e = createSpawn(state, kind, pt.x, pt.y);
     // 정예 변형: 확률이 0 이면 난수를 굴리지 않는다 (기존 작전의 결정성 유지)
@@ -165,7 +167,7 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
-    if (e.kind === 'boss' || e.suppressed || e.fixed) continue; // 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
+    if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival) continue; // 응답회는 rival/cell.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
     if (distSq(anchor.x, anchor.y, e.x, e.y) > farSq) {
       const pt = spawnPoint(state);

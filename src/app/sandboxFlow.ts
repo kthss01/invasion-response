@@ -5,7 +5,7 @@ import type { CrowdFamily } from '../content/visuals';
 import type { AirRunHandle } from '../presentation/air/airMode';
 import { SandboxScreen, type SandboxSummary } from '../presentation/sandbox/sandboxScreen';
 import { SandboxToolbar } from '../presentation/sandbox/toolbar';
-import { normalizeConfig, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
+import { normalizeConfig, rivalCrowdFor, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
 import { buildAirLaunch, buildRunLaunch, crowdFamilyFor } from '../sandbox/launch';
 import { loadSandboxConfig, saveSandboxConfig } from '../sandbox/storage';
 import { airSummary, groundSummary, SandboxEventTally } from '../sandbox/stats';
@@ -110,7 +110,7 @@ export class SandboxFlow {
     this.assist = { ...c.assist };
     const tally = new SandboxEventTally();
     const hook: SandboxRunHook = {
-      options: { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused },
+      options: { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...(c.ground.rival === 'off' ? {} : { rivalCrowd: rivalCrowdFor(c.ground.rival) }) },
       timeScale: () => this.assist?.speed ?? 1,
       onEvents: (events) => tally.add(events),
       onEnd: (state) => {

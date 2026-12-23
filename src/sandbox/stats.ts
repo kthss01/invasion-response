@@ -4,6 +4,7 @@ import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { findItem } from '../content/items';
 import { fieldLoot } from '../simulation/loot';
 import type { GameEvent, RunState } from '../simulation/state';
+import type { RivalRun } from '../simulation/rival/cell';
 import type { AirState } from '../air/state';
 import { AIR_MISSILES, AIR_WEAPONS } from '../content/aircraft';
 import type { AirReport } from '../squad/contract';
@@ -81,6 +82,8 @@ export interface GroundSummary {
   loot: { key: string; count: number }[];
   downs: number;
   revives: number;
+  /** 응답회 시험 결과 (켜지 않은 런은 없음) */
+  rival?: { cells: number; arrived: number; killed: number; escaped: number; volleys: number; avgFightSec: number | null };
 }
 
 const SOLDIER_STATE: Record<string, string> = {
@@ -151,6 +154,19 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
     loot: sortedEntries(loot),
     downs: tally.downs,
     revives: tally.revives,
+    ...(state.rival ? { rival: rivalSummary(state.rival, state.killLog.killsByEnemy.rival_agent ?? 0) } : {}),
+  };
+}
+
+function rivalSummary(r: RivalRun, killed: number): NonNullable<GroundSummary['rival']> {
+  const f = r.stats.fightSec;
+  return {
+    cells: r.stats.cells,
+    arrived: r.stats.arrived,
+    killed,
+    escaped: r.stats.escaped,
+    volleys: r.stats.volleys,
+    avgFightSec: f.length ? Math.round((f.reduce((a, b) => a + b, 0) / f.length) * 10) / 10 : null,
   };
 }
 

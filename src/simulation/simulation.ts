@@ -18,6 +18,7 @@ import { updateDropship } from './dropship';
 import { updateItems } from './items';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
 import { updateChapterThreats } from './chapterThreats';
+import { updateRival } from './rival/cell';
 import { squadSpeed, syncAnchor, updateSquadMovement, updateSquadStatus } from './squad';
 import { ticksPerSecond, type RunState } from './state';
 import { updateWeapons } from './weapons';
@@ -65,6 +66,7 @@ export function step(state: RunState): void {
   updateBossSpawn(state);
   updateObjectiveSpawn(state);
   moveEnemies(state, dt);
+  updateRival(state, dt); // 응답회 조 행동 (테스트 모드 전용)
   updateBoss(state, dt);
   updateRangedEnemies(state, dt);
   updateChapterThreats(state, dt); // 연결체·예고 구역 피해 (챕터 4~7)

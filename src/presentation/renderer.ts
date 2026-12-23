@@ -24,6 +24,7 @@ import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGrenade, drawGroundTi
 import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { AlienView } from './aliens/alienView';
+import { drawRivalAims, drawRivals } from './rivalView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 import { FirstSightTracker, sightKey, type FirstSight } from './firstSight';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
@@ -249,7 +250,7 @@ export class Renderer {
           this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 });
           break;
         case 'enemyKilled':
-          this.aliens.noteKill(ev.kind, ev.x, ev.y); // 쓰러지는 동작 (파편·얼룩은 fx/)
+          if (ev.stableId !== 'rival_agent') this.aliens.noteKill(ev.kind, ev.x, ev.y); // 응답회는 시신을 남기지 않는다. 쓰러지는 동작 (파편·얼룩은 fx/)
           break;
         case 'playerHurt':
           this.hurtFlash = 0.25;
@@ -350,10 +351,12 @@ export class Renderer {
       this.drawGems(state, at);
       this.drawTelegraph(state, at);
       this.drawEnemies(state, at);
+      drawRivals(ctx, state, at, inView); // 응답회 조원 (테스트 모드, rivalView.ts)
       drawEnemyStatusFx(ctx, state, at, inView); // 감속·부식·표적 지정
       this.drawRings();
       this.drawProjectiles(state);
       this.fx.drawMid(ctx, state); // 이펙트는 적 탄·조준 예고보다 아래
+      drawRivalAims(ctx, state);
       drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트·목표 화살표 (objectiveView.ts)
       this.drawOrbit(state, at);
       if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
@@ -467,7 +470,7 @@ export class Renderer {
     const p = state.player;
     const family = this.crowdOverride ?? crowdFamilyForChapter(state.chapter.number);
     this.sights.begin(state);
-    const visible = (e: Enemy): boolean => this.inView(state, e.x, e.y, e.radius * 1.8 + 16);
+    const visible = (e: Enemy): boolean => !e.rival && this.inView(state, e.x, e.y, e.radius * 1.8 + 16); // 응답회는 rivalView 가 그린다
     const drawn = (e: Enemy): void => {
       const look = lookOf(e);
       // 첫 조우는 몸 전체가 화면 안에 들어왔을 때만 센다

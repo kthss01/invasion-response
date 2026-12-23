@@ -20,6 +20,7 @@ import { createSoldier, findCommandLeader, syncAnchor } from './squad';
 import type { DropshipCause, DropshipState } from './dropship';
 import type { ItemAction, ItemBlockReason } from './items';
 import type { RunCommand } from './commands';
+import type { RivalAgent, RivalRun } from './rival/cell';
 import { createLootRng } from './loot';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -281,9 +282,11 @@ export interface Enemy {
   linkCount?: number;
   /** 챕터 보스 행동 상태 (chapterThreats.ts) */
   ai?: BossAi;
+  /** 응답회 조원 상태 (rival/cell.ts, 계획 12 의 1단계). 테스트 모드에서만 있다 */
+  rival?: RivalAgent;
 }
 
-export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin';
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent';
 
 /** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
 export interface BossAi {
@@ -359,6 +362,8 @@ export interface EnemyShot {
   damage: number;
   travelLeft: number;
   alive: boolean;
+  /** 쏜 쪽 (표시 색 구분용). 없으면 외계인 */
+  source?: 'rival';
 }
 
 /** 현장 전리품 (결정 27). key: 재료 키(sample, alloy, core, fragment, rare) 또는 specimen:<적 ID> */
@@ -498,6 +503,8 @@ export interface SandboxRunOptions {
   invincible: boolean;
   /** 시간표에 따른 일반 적 생성을 멈춘다 (updateSpawning). 지휘 개체·보스·목표 개체는 그대로 */
   spawnPaused: boolean;
+  /** 응답회 한 조를 내보낸다. 값은 함께 나오는 외계 무리 비율 (계획 12 의 1단계). 없으면 응답회가 나오지 않는다 */
+  rivalCrowd?: number;
 }
 
 export interface RunState {
@@ -572,6 +579,8 @@ export interface RunState {
   hash: SpatialHash<Enemy>;
   /** 테스트 모드 보조 기능 (테스트 모드 런에서만 있다) */
   sandbox?: SandboxRunOptions;
+  /** 응답회 진행 상태 (sandbox.rivalCrowd 가 있을 때만 생긴다) */
+  rival?: RivalRun;
   stats: {
     damageTaken: number;
     peakEnemies: number;

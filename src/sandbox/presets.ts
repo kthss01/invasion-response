@@ -95,6 +95,27 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
     }),
   },
   {
+    id: 'rival-cell',
+    name: '응답회 한 조 (시험)',
+    desc: '병과별 상병 4명 · 회수 작전 · 인간 적 한 조 + 외계 무리 40%',
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [soldier('assault', 2, 'conventional'), soldier('heavy', 2, 'conventional'), soldier('sniper', 2, 'conventional'), soldier('support', 2, 'conventional', { items: ['medkit'] })],
+        mission: 'general:recover',
+        chapter: 3,
+        difficulty: 2,
+        threat: 3,
+        skin: 'auto',
+        foundry: [],
+        rival: '40',
+      }),
+    }),
+  },
+  {
     id: 'crash-warship',
     name: '전투함 추락지',
     desc: '중견 분대 · 추락지 회수 (전투함 승무원)',

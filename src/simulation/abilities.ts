@@ -411,9 +411,9 @@ export function onProjectileHit(state: RunState, owner: number, e: Enemy, kind: 
       e.y += d > 1e-6 ? ((e.y - s.y) / d) * fx.breachPush.push : 0;
     }
   }
-  if (kind === 'mg' && e.ranged && hasAbility(s, 'heavy_suppress')) {
-    enemyFx(e).jamLeft = fx.suppress.sec;
-    if (e.ranged.mode === 'aim') {
+  if (kind === 'mg' && (e.ranged || e.rival) && hasAbility(s, 'heavy_suppress')) {
+    enemyFx(e).jamLeft = fx.suppress.sec; // 응답회의 예고는 rival/cell.ts 가 끊는다
+    if (e.ranged?.mode === 'aim') {
       e.ranged.mode = 'move'; // 조준 예고를 끊는다
       e.ranged.timer = 0;
     }
@@ -515,7 +515,7 @@ export function updateAbilities(state: RunState, dt: number): void {
     // 연막: 분대 HP 50% 이하 또는 사거리 안 원거리 적 3 이상 (연막이 깔려 있으면 기다린다)
     if (s.fx.smokeUses > 0 && state.squadFx.smokes.length === 0) {
       const threat =
-        squadHpFrac(state) <= fx.smoke.hpBelow || countEnemies(state, s.x, s.y, weaponRange(state, s), (e) => e.ranged !== null) >= fx.rangedThreatCount;
+        squadHpFrac(state) <= fx.smoke.hpBelow || countEnemies(state, s.x, s.y, weaponRange(state, s), (e) => e.ranged !== null || e.rival !== undefined) >= fx.rangedThreatCount;
       if (threat) deploySmoke(state, s);
     }
     // 재기: 반경 안 안정화된 쓰러진 대원

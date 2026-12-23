@@ -64,6 +64,8 @@ const ROLE_STYLES: Partial<Record<EnemyRole, KillStyle>> = {
   walker: KILL_STYLES.machine,
   outpost_spire: { ...KILL_STYLES.machine, chunk: ['#9aa3ad', '#8a7350', '#484e58'] },
   nest_controller: { ...KILL_STYLES.vanguard, chunk: ['#a7a3b8', '#6b3a86', '#45405a'], fluid: ['#e070ff', '#b4c0d0', '#eef2f7'], ring: '224, 112, 255' },
+  // 응답회 (사람): 피를 그리지 않는다. 옷감 조각과 상아색 먼지만 날린다
+  rival_agent: { chunk: ['#39415a', '#c98550'], fluid: ['#efe6cf', '#b9b3a4'], stain: '#2a2c33', ring: '239, 230, 207' },
   // 체액이 없는 개체: 백금 파편과 자홍 빛만 튄다
   overseer: { chunk: ['#f0e6d0', '#b8ab90'], fluid: ['#f0e6d0', '#e070ff', '#ffffff'], stain: BLAST_FX.scorch, ring: '240, 230, 208' },
   origin: { chunk: ['#f0e6d0', '#2a2433', '#b8ab90'], fluid: ['#f0e6d0', '#e070ff', '#ffffff'], stain: BLAST_FX.scorch, ring: '240, 230, 208' },

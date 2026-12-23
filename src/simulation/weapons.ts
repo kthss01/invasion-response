@@ -228,7 +228,7 @@ function dangerScore(state: RunState, e: Enemy): number {
   if (e.commander || (o.kind === 'capture' && o.target === e)) return 4;
   if (e.kind === 'boss') return 3;
   if (e.variant === 'elite') return 2;
-  return e.ranged ? 1 : 0;
+  return e.ranged || e.rival ? 1 : 0;
 }
 
 /** 밀집 점수: 반경 안 다른 적 수 */
@@ -263,7 +263,7 @@ function priorityTarget(state: RunState, s: Soldier, range: number): Enemy | nul
   for (const e of candidates) {
     let score: number;
     if (p === 'dangerous') score = dangerScore(state, e);
-    else if (p === 'ranged') score = e.ranged ? 1 : 0;
+    else if (p === 'ranged') score = e.ranged || e.rival ? 1 : 0;
     else if (p === 'tough') score = e.maxHp;
     else if (p === 'finisher') score = -e.hp;
     else score = clusterScore(state, e);

@@ -7,6 +7,7 @@ import { fitFireMode, gunAllowed, gunsForClass, isTargetPriority, TIER_ORDER } f
 import { DEFAULT_ARMOR, ITEMS } from '../content/items';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
 import { CHAPTERS } from '../content/chapters';
+import { RIVAL_CROWD_RATIOS } from '../content/rival';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
 import {
@@ -65,6 +66,15 @@ export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'captu
 /** 적 계통 스킨. auto = 캠페인처럼 챕터 진행도(스토리 작전은 그 챕터)를 따른다 */
 export type SandboxSkin = 'auto' | CrowdFamily;
 
+/** 응답회 시험 (계획 12 의 1단계): 끔, 또는 함께 나오는 외계 무리 비율(%) */
+export type SandboxRival = 'off' | '0' | '40' | '70';
+export const SANDBOX_RIVALS: readonly SandboxRival[] = ['off', ...RIVAL_CROWD_RATIOS.map((r) => String(Math.round(r * 100)) as SandboxRival)];
+
+/** 런에 넘길 무리 비율. 끔이면 undefined */
+export function rivalCrowdFor(r: SandboxRival): number | undefined {
+  return r === 'off' ? undefined : Number(r) / 100;
+}
+
 export interface SandboxGroundConfig {
   squad: SandboxSoldierConfig[];
   mission: SandboxMissionId;
@@ -78,6 +88,8 @@ export interface SandboxGroundConfig {
   ufoClass: UfoClass;
   /** 켤 개량 공방 과제 ID (campaignMods) */
   foundry: string[];
+  /** 인간 적 응답회 시험 (결정 58) */
+  rival: SandboxRival;
   seed: number;
 }
 
@@ -245,6 +257,7 @@ export function defaultConfig(): SandboxConfig {
       skin: 'auto',
       ufoClass: 'scoutSmall',
       foundry: [],
+      rival: 'off',
       seed: 1,
     },
     air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
@@ -319,6 +332,7 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     skin: oneOf(o.skin, SANDBOX_SKINS, d.skin),
     ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
     foundry: strList(o.foundry).filter((id, i, a) => groundFoundryIds().includes(id) && a.indexOf(id) === i),
+    rival: oneOf(o.rival, SANDBOX_RIVALS, d.rival),
     seed: normalizeSeed(o.seed, d.seed),
   };
 }

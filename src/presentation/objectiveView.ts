@@ -9,6 +9,7 @@ import { ELITE_NAME } from '../content/campaignText';
 import { OBJECTIVE_COLORS } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
 import { capturePriorityTarget } from '../simulation/weapons';
+import { drawRivalShot } from './rivalView';
 import { drawEnemyShotSprite, drawExtraSprite } from './sprites';
 import { chapterPointer, drawChapterOver, drawChapterUnder } from './chapterThreatsView';
 
@@ -142,6 +143,10 @@ function drawRangedMarks(ctx: CanvasRenderingContext2D, state: RunState, time: n
 function drawEnemyShots(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   for (let i = 0; i < state.enemyShots.length; i++) {
     const s = state.enemyShots[i];
+    if (s.source === 'rival') {
+      drawRivalShot(ctx, s);
+      continue;
+    }
     const sp = Math.hypot(s.vx, s.vy) || 1;
     // 짧은 꼬리
     ctx.strokeStyle = 'rgba(166, 255, 77, 0.35)';
