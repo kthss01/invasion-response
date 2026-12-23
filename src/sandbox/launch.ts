@@ -87,13 +87,14 @@ export function sandboxCampaignMods(foundryIds: readonly string[]): CampaignMods
   return out;
 }
 
-const GENERAL_TITLE: Record<'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue', string> = {
+const GENERAL_TITLE: Record<'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue' | 'raid', string> = {
   recover: '시험 작전 · 회수',
   capture: '시험 작전 · 포획',
   eliminate: '시험 작전 · 섬멸',
   destroy: '시험 작전 · 거점 파괴',
   defuse: '시험 작전 · 확산 저지',
   escort: '시험 작전 · 호송',
+  raid: '시험 작전 · 비행체 돌입',
   rescue: '시험 작전 · 구조',
 };
 

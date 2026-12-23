@@ -3,6 +3,7 @@
 import { defensePanelLayout, PANEL_MARGIN } from '../arenaView';
 import type { ScreenLayer, ScreenView } from '../renderer';
 import type { RunState } from '../../simulation/state';
+import { routeAhead } from '../interiorView';
 import { visualSettings } from '../visualSettings';
 import { drawMarkerIcon } from './markerIcons';
 import { MARKER_COLORS, metersText, objectiveMarkers } from './markers';
@@ -34,7 +35,7 @@ export class Compass {
     }
     this.measure();
     const p = state.player;
-    this.placed = placeGuides(objectiveMarkers(state), p.x, p.y, { ...view, visibility: state.chapter.visibility }, [...this.hud, ...canvasPanels(state, view)]);
+    this.placed = placeGuides(objectiveMarkers(state), p.x, p.y, { ...view, visibility: state.chapter.visibility }, [...this.hud, ...canvasPanels(state, view)], state.walls ? (m) => routeAhead(state, m.x, m.y) : undefined);
     // 덜 중요한 것부터 그려 큰 화살표가 위에 오게 한다
     for (let i = this.placed.length - 1; i >= 0; i--) drawGuide(ctx, this.placed[i], state);
   };

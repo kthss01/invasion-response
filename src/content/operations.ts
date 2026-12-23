@@ -119,4 +119,56 @@ export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
       { time: 15, text: '본부: 앞쪽 길이 막혀 있다. 먼저 가서 치우면 차가 서지 않는다.' },
     ],
   },
+
+  /** 비행체 돌입 (결정 62): 실내 맵. 두 방을 어느 순서로 돌지 고르고, 조종실을 연 뒤 들어온 길로 빠져나온다 */
+  raid: {
+    id: 'op-raid',
+    number: 1,
+    title: '비행체 돌입', // [잠정]
+    briefing: [
+      // [잠정]
+      '놈들의 비행체가 멀쩡한 채로 땅에 앉아 있다. 선체에 들어갈 만한 틈이 있다.',
+      '조종실 격문은 안쪽 두 방의 제어반이 잠그고 있다. 둘 다 끄고 지휘 개체를 쓰러뜨려라.',
+    ],
+    summary: '제어반 2곳을 끄고 조종실의 지휘 개체를 쓰러뜨린 뒤 착륙장으로 탈출 (6:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['비행체는 이제 우리 것이다. 연구진이 통째로 뜯어볼 수 있게 됐다.'],
+      defeat: ['비행체가 다시 떠올랐다. 다음에는 준비하고 있을 것이다.'],
+    },
+    interior: 'ship',
+    objective: {
+      kind: 'raid',
+      consoles: [
+        { zone: 'engine-console', vents: ['engine-a', 'engine-b', 'engine-c', 'engine-d'] },
+        { zone: 'lab-console', vents: ['lab-a', 'lab-b', 'lab-c', 'lab-d'] },
+      ],
+      alarm: { kind: 'chaser', count: 1, interval: 2 },
+      holdRadius: 140,
+      holdTime: 12,
+      door: 'bulkhead',
+      leaderZone: 'command-seat',
+      guardZone: 'bridge',
+      leader: { baseKind: 'brute', hp: 500, speed: 85, contactDamage: 16, radius: 24, shield: { max: 60, regenDelay: 5, regenRate: 12 }, summon: { kind: 'chaser', count: 2, interval: 10 } },
+    }, // [잠정]
+    timeLimit: 360, // [잠정]
+    boss: { enabled: false },
+    spawn: {
+      schedule: [
+        // [잠정] 문과 통로에 몰리므로 열린 전장보다 성기게 시작한다
+        { from: 0, to: 20, rate: 0.7, weights: { chaser: 1 } },
+        { from: 20, to: 60, rate: 1.3, weights: { chaser: 3, runner: 1 } },
+        { from: 60, to: 80, rate: 0.6, weights: { chaser: 3, spitter: 1 } },
+        { from: 80, to: 130, rate: 1.8, weights: { chaser: 3, runner: 1.5, spitter: 0.7 } },
+        { from: 130, to: 150, rate: 0.8, weights: { chaser: 3, runner: 1 } },
+        { from: 150, to: 360, rate: 2.2, weights: { chaser: 3, runner: 1.5, brute: 0.6, spitter: 0.8 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 선체 틈으로 들어가라. 안은 좁다. 문 앞에서 멈춰 서지 마라.' },
+      { time: 90, text: '본부: 환기구마다 놈들이 나온다. 뒤도 살펴라.' },
+      { time: 300, text: '본부: 후송 가능 시간이 얼마 남지 않았다.' },
+    ],
+  },
 };

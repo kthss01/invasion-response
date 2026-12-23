@@ -197,7 +197,8 @@ export function clearSpot(state: RunState, x: number, y: number, r: number): { x
   return state.walls ? state.walls.grid.findClear(x, y, r) : { x, y };
 }
 
-/** 재배치 거리를 넘은 적인가. 다른 목적지로 가는 적은 옮기지 않는다 */
+/** 재배치 거리를 넘은 적인가. 다른 목적지로 가는 적과, 실내의 지휘 개체는 옮기지 않는다 (방을 지키던 개체가 분대 곁으로 순간 이동한다) */
 export function tooFar(state: RunState, e: Enemy, farSq: number): boolean {
+  if (state.walls && e.elite) return false;
   return e.goal === undefined && distSq(state.player.x, state.player.y, e.x, e.y) > farSq;
 }

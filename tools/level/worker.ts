@@ -7,7 +7,8 @@ import { distSq } from '../../src/core/math';
 import { buildMissionReport } from '../../src/simulation/report';
 import { queueCommand } from '../../src/simulation/commands';
 import { step } from '../../src/simulation/simulation';
-import { createRunState, type Enemy } from '../../src/simulation/state';
+import { enemyTarget } from '../../src/simulation/enemies';
+import { createRunState, type Enemy, type RunState } from '../../src/simulation/state';
 import { levelBot, type BotStyleId } from './bot';
 import { findStage, stageLaunch, type LaunchOptions } from './stages';
 
@@ -53,6 +54,7 @@ function runJob(job: Job) {
   /** 구조 작전: 잃은 시민 수(감염 포함)와 감염된 시각들 */
   let civiliansLost = 0;
   const infectedAt: number[] = [];
+  const wall: WallWatch = { n: [0, 0, 0, 0], last: new Map() };
   let firstDown = -1;
   let firstHalf = -1;
   const downAt = s.squad.map(() => -1);
@@ -75,6 +77,7 @@ function runJob(job: Job) {
       else if (ev.type === 'dropshipInbound' && ev.cause === 'objective') objectiveAt = s.time;
     }
     s.events.length = 0;
+    if (s.walls && s.tick % 60 === 0) watchWalls(s, wall);
     s.squad.forEach((m, i) => {
       if (downAt[i] < 0 && m.downedCount > 0) downAt[i] = s.time;
     });
@@ -130,12 +133,41 @@ function runJob(job: Job) {
     buckets: buckets.map((b) => [b.alive / b.ticks, b.near / b.ticks, b.kills, b.dmg]),
     ttk,
     ...(job.mixAbilities ? { abilities: [...new Set(s.squad.flatMap((m) => m.abilities))] } : {}),
+    // 실내 맵 (11 문서 7절): [본 적 수, 끼인 수, 본 대원 수, 떨어진 수] (1초마다)
+    ...(s.walls ? { wall: wall.n } : {}),
     /** 작전에서 실제로 가져온 자원 (성공 = 현장 전부, 철수 = 확보분) */
     materials: s.outcome ? buildMissionReport(s).materialsGained : {},
     // 일반 구조 작전 (결정 50): 수송기에 탄 시민 / 잃은 시민
     ...(s.objective.kind === 'rescue' && s.objective.def.evac ? { boarded: s.objective.boarded.length, civDead: s.objective.civilians.filter((c) => c.state === 'dead').length } : {}),
     contrib: s.squad.map((m, i) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),
   };
+}
+
+/** 실내 맵 끼임 측정: 3초 동안 한 칸도 못 나아간 적(표적 곁·조준 중 제외), 분대 중심에서 길로 400 넘게 떨어진 대원 */
+interface WallWatch {
+  n: [number, number, number, number];
+  last: Map<Enemy, { x: number; y: number; at: number }>;
+}
+function watchWalls(s: RunState, w: WallWatch): void {
+  const field = s.walls!.squadField;
+  for (const e of s.enemies) {
+    if (!e.alive || e.kind === 'boss' || e.fixed || e.suppressed) continue;
+    const p = w.last.get(e);
+    if (!p || distSq(p.x, p.y, e.x, e.y) > 40 * 40) {
+      w.last.set(e, { x: e.x, y: e.y, at: s.tick });
+      w.n[0]++;
+      continue;
+    }
+    const t = enemyTarget(s, e);
+    const reach = e.ranged ? s.balance.ranged[e.ranged.kind].holdDistance + 20 : 110; // 표적 곁에 몰려 선 적은 끼인 것이 아니다
+    w.n[0]++;
+    if (s.tick - p.at >= 180 && (distSq(e.x, e.y, t.x, t.y) > reach * reach || !s.walls!.grid.clear(e.x, e.y, t.x, t.y))) w.n[1]++;
+  }
+  for (const m of s.squad) {
+    if (m.state !== 'active') continue;
+    w.n[2]++;
+    if (field.lengthFrom(m.x, m.y) > 400) w.n[3]++;
+  }
 }
 
 export type RunResult = ReturnType<typeof runJob>;

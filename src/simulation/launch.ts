@@ -18,6 +18,7 @@ export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
   escort: 'escort',
   covert: 'defend', // 캠페인에 아직 없는 종류라 미션 종류를 늘리지 않는다 (계획 12 의 4단계에서 정한다)
   defend: 'defend',
+  raid: 'raid',
 };
 
 /** 기본 분대 (기지 연동 전 테스트·도구·현재 앱 흐름용): 재래식 장비의 신병 4명 [잠정] */

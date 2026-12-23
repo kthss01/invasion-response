@@ -112,6 +112,7 @@ export const GENERAL_MISSIONS = {
     defend: { sample: 15 },
     defuse: { sample: 20 },
     escort: { alloy: 10 },
+    raid: { alloy: 10 },
   } as Readonly<Record<MissionKind, Partial<Record<MaterialId, number>>>>,
   /** 난이도 3 포획·섬멸에는 핵심 부품 1개를 더한다 */
   coreAtDifficulty: 3,
@@ -132,6 +133,7 @@ export const GENERAL_EXTRA_REWARDS: Readonly<Record<MissionKind, ResourceBag>> =
   defend: { fragment: 3 },
   defuse: { rare: 1 },
   escort: { fragment: 3 },
+  raid: { fragment: 3, rare: 1 },
 };
 
 /**

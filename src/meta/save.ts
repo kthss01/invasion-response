@@ -393,7 +393,7 @@ function materials(v: unknown, path: string): Partial<Record<(typeof MATERIAL_ID
 const CLASS_IDS: readonly ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
 const RANK_IDS: readonly RankIndex[] = [0, 1, 2, 3, 4, 5, 6, 7];
 const TIERS: readonly WeaponTier[] = ['conventional', 'laser', 'pulse'];
-const KINDS: readonly MissionKind[] = ['recover', 'rescue', 'destroy', 'capture', 'eliminate', 'defend', 'defuse', 'escort'];
+const KINDS: readonly MissionKind[] = ['recover', 'rescue', 'destroy', 'capture', 'eliminate', 'defend', 'defuse', 'escort', 'raid'];
 const OUTCOMES = ['success', 'aborted', 'failed'] as const;
 
 function quarantine(c: { quarantine: Record<string, number> }, key: string, n = 1): void {

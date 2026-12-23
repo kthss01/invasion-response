@@ -10,6 +10,8 @@ import { setMoveInput } from '../../src/simulation/simulation';
 import type { CovertObjectiveState } from '../../src/simulation/covert';
 import { urgentDevice } from '../../src/simulation/defend';
 import type { RunState } from '../../src/simulation/state';
+import type { WallsState } from '../../src/simulation/walls';
+import { PathField } from '../../src/interior/field';
 
 export type BotStyleId = 'standard' | 'novice';
 
@@ -30,6 +32,7 @@ const LZ_ORBIT = 160; // 수송기 비행 중 착륙 구역 둘레 선회 반경
 const LZ_NEAR = 220; // 착륙 뒤 이 거리 안이면 회피 없이 한가운데로
 const EXTRACT_AVOID = 0.25;
 const ELITE_RING = 80; // 포획 대상 선회 거리
+const LEADER_RING = 200; // 비행체의 지휘 개체와 두는 거리
 const HOLD_AVOID = 0.1; // 확보 중 회피 배율
 const STRUCTURE_RING = 200; // 구조물을 쏘며 도는 거리
 const HOLD_ORBIT = 0.55; // 머무는 구역 안에서 도는 반경 (구역 반경에 대한 비율)
@@ -40,6 +43,51 @@ const LOOT_REACH = 400;
 const ITEM_CLUSTER = 6;
 const DEVICE_ORBIT = 120; // 기지 방어전: 장치 둘레를 도는 반경
 const INDOOR_AVOID = 0.5; // 좁아서 덜 피한다
+
+const routes = new WeakMap<WallsState, PathField>();
+const step = { x: 0, y: 0 };
+
+/** 실내 이동 판단을 쓰는가. 기지 방어전은 따로 맞춘 판단(moveBot 의 defend)을 쓴다 */
+const usesInsideMove = (s: RunState): boolean => s.walls !== null && s.objective.kind !== 'defend';
+
+/** 실내 맵에서 목표가 벽에 가려 있으면 그리로 가는 길 방향, 곧장 갈 수 있거나 벽이 없으면 null */
+function routeTo(s: RunState, x: number, y: number): { x: number; y: number } | null {
+  if (!s.walls || !usesInsideMove(s) || s.walls.grid.clearWide(s.player.x, s.player.y, x, y, 14)) return null;
+  let field = routes.get(s.walls);
+  if (!field) routes.set(s.walls, (field = new PathField(s.walls.grid)));
+  field.update(x, y);
+  return field.direction(s.player.x, s.player.y, step) ? step : null;
+}
+
+const DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 8), y: Math.sin((i * Math.PI) / 8) }));
+const LOOK = 110; // 한 번에 내다보는 거리
+/**
+ * 실내 맵의 이동: 막히지 않은 16방향 가운데, 가고 싶은 쪽이면서 적과 먼 쪽을 고른다.
+ * 열린 전장의 회피 벡터를 그대로 쓰면 벽 구석으로 물러나 갇힌다
+ */
+function moveInside(s: RunState, wantX: number, wantY: number, avoid: number, weight: number): void {
+  const p = s.player;
+  const grid = s.walls!.grid;
+  const near = s.enemies.filter((e) => e.alive && !e.suppressed && distSq(e.x, e.y, p.x, p.y) < 360 * 360);
+  let best = { x: 0, y: 0 };
+  let top = -Infinity;
+  for (const d of DIRS) {
+    let reach = LOOK;
+    while (reach > 20 && !grid.clearWide(p.x, p.y, p.x + d.x * reach, p.y + d.y * reach, 14)) reach -= 30;
+    if (reach <= 20) continue;
+    const x = p.x + d.x * reach;
+    const y = p.y + d.y * reach;
+    let danger = 0;
+    for (const e of near) danger += (e.elite ? 3 : 1) * Math.max(0, 1 - (Math.hypot(e.x - x, e.y - y) - e.radius) / (avoid * (e.elite ? 2 : 1.4)));
+    for (const sh of s.enemyShots) danger += Math.max(0, 1 - Math.hypot(sh.x - x, sh.y - y) / avoid);
+    const score = d.x * wantX + d.y * wantY - danger * weight + (reach / LOOK) * 0.3;
+    if (score > top) {
+      top = score;
+      best = d;
+    }
+  }
+  move(s, best.x, best.y);
+}
 
 function move(s: RunState, x: number, y: number): void {
   const l = Math.hypot(x, y);
@@ -77,6 +125,7 @@ function avoidVector(s: RunState, avoid: number): { x: number; y: number } {
 
 /** 목표가 없을 때: 가까운 적을 피하고, 보스가 있으면 거리를 두고 돌고, 안전하면 전리품을 줍는다 */
 function freeBot(s: RunState, style: BotStyle): void {
+  if (usesInsideMove(s)) return moveInside(s, 0, 0, style.avoid, 1);
   const av = avoidVector(s, style.avoid);
   if (av.x !== 0 || av.y !== 0) return move(s, av.x, av.y);
   const boss = s.boss && s.boss.alive ? s.boss : null;
@@ -198,6 +247,14 @@ function moveBot(s: RunState, style: BotStyle): void {
     const way = { x: 0, y: 0 };
     if (!s.walls.grid.clearWide(p.x, p.y, t.x, t.y, 24) && s.walls.goals.get(t.id)?.field.direction(p.x, p.y, way)) goal = { x: p.x + way.x * 100, y: p.y + way.y * 100, stopAt: 0 };
   }
+  if (!goal && o.kind === 'raid' && !o.leaderDown) {
+    if (o.leader) goal = { x: o.leader.x, y: o.leader.y, stopAt: 0, orbit: LEADER_RING };
+    else {
+      let best = null;
+      for (const n of o.consoles) if (!n.done && (!best || distSq(n.x, n.y, p.x, p.y) < distSq(best.x, best.y, p.x, p.y))) best = n;
+      if (best) goal = { x: best.x, y: best.y, stopAt: 0, orbit: o.def.holdRadius * HOLD_ORBIT };
+    }
+  }
   if (!goal) return freeBot(s, style);
   const av = avoidVector(s, style.avoid);
   // 목표로 가는 길에 보스가 있으면 몸으로 부딪히지 않게 비켜 간다 (목표가 없을 때는 freeBot 이 거리를 둔다)
@@ -215,7 +272,11 @@ function moveBot(s: RunState, style: BotStyle): void {
   const d = Math.hypot(dx, dy) || 1;
   let gx = 0;
   let gy = 0;
-  if (goal.orbit) {
+  const way = routeTo(s, goal.x, goal.y);
+  if (way) {
+    gx = way.x;
+    gy = way.y;
+  } else if (goal.orbit) {
     const radial = (d - goal.orbit) / goal.orbit;
     gx = (dx / d) * radial * 3 - dy / d;
     gy = (dy / d) * radial * 3 + dx / d;
@@ -224,6 +285,7 @@ function moveBot(s: RunState, style: BotStyle): void {
     gy = dy / d;
   }
   const gl = Math.hypot(gx, gy) || 1;
+  if (usesInsideMove(s)) return moveInside(s, gx / gl, gy / gl, style.avoid, Math.min(1, avoidWeight / AVOID_WEIGHT));
   move(s, gx / gl + av.x * avoidWeight, gy / gl + av.y * avoidWeight);
 }
 

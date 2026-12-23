@@ -32,7 +32,7 @@ export interface PlacedGuide {
   x: number;
   y: number;
   angle: number;
-  /** 분대 중심에서 목표까지 월드 거리 */
+  /** 분대 중심에서 목표까지 월드 거리 (벽에 가렸으면 길의 길이) */
   distance: number;
 }
 
@@ -59,6 +59,12 @@ function boxAt(x: number, y: number, size: GuideSize): Rect {
   return { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 };
 }
 
+/**
+ * 실내 맵: 목표가 벽에 가렸을 때 가는 길에서 지금 보이는 가장 먼 지점과 길의 길이. 곧장 갈 수 있으면 null.
+ * 화살표는 벽 너머가 아니라 이 지점을 가리킨다 (interiorView.ts routeAhead)
+ */
+export type RouteOf = (m: MapMarker) => { x: number; y: number; length: number } | null;
+
 /** 목표가 지금 화면에서 눈에 보이는가 */
 export function markerVisible(m: { x: number; y: number }, px: number, py: number, view: GuideView, hud: readonly Rect[]): boolean {
   const dx = m.x - px;
@@ -80,13 +86,17 @@ function angleGap(a: number, b: number): number {
  * 화살표 자리. 순서: 지금 갈 곳(큰 것) → 쓰러진 대원·보스(중간) → 나머지 목표(작은 것, 가까운 순).
  * 큰 것과 중간 것은 자리가 없어도 HUD 만 피해서 놓고, 작은 것은 자리가 없으면 뺀다(미니맵에는 있다)
  */
-export function placeGuides(markers: readonly MapMarker[], px: number, py: number, view: GuideView, hud: readonly Rect[]): PlacedGuide[] {
+export function placeGuides(markers: readonly MapMarker[], px: number, py: number, view: GuideView, hud: readonly Rect[], routeOf?: RouteOf): PlacedGuide[] {
   const main = nearestTarget(markers, px, py);
-  const list: { marker: MapMarker; size: GuideSize; angle: number; distance: number; count: number }[] = [];
+  const list: { marker: MapMarker; size: GuideSize; angle: number; distance: number; reach: number; count: number }[] = [];
   for (const m of markers) {
-    if (m.guide === 'none' || markerVisible(m, px, py, view, hud)) continue;
+    if (m.guide === 'none') continue;
+    const turn = routeOf?.(m) ?? null;
+    if (!turn && markerVisible(m, px, py, view, hud)) continue;
+    const to = turn ?? m;
+    const reach = Math.hypot(to.x - px, to.y - py);
     const size: GuideSize = m === main ? 'main' : m.kind === 'downed' || m.kind === 'boss' ? 'mid' : 'small';
-    list.push({ marker: m, size, angle: Math.atan2(m.y - py, m.x - px), distance: Math.hypot(m.x - px, m.y - py), count: 1 });
+    list.push({ marker: m, size, angle: Math.atan2(to.y - py, to.x - px), distance: turn?.length ?? reach, reach, count: 1 });
   }
   const order: Record<GuideSize, number> = { main: 0, mid: 1, small: 2 };
   list.sort((a, b) => order[a.size] - order[b.size] || a.distance - b.distance);
@@ -105,7 +115,7 @@ export function placeGuides(markers: readonly MapMarker[], px: number, py: numbe
     const sin = Math.sin(g.angle);
     const edge = Math.min((view.halfW - w / 2 - EDGE) / Math.max(1e-6, Math.abs(cos)), (view.halfH - h / 2 - EDGE) / Math.max(1e-6, Math.abs(sin)));
     // 화면 안에서 가려진 목표는 지나쳐 가리키지 않는다
-    const start = Math.max(MIN_DIST, Math.min(edge, g.distance * view.scale - TARGET_GAP));
+    const start = Math.max(MIN_DIST, Math.min(edge, g.reach * view.scale - TARGET_GAP));
     const find = (blocked: readonly Rect[]): number | null => {
       for (let t = start; t >= MIN_DIST; t -= STEP) {
         const b = boxAt(view.cx + cos * t, view.cy + sin * t, g.size);

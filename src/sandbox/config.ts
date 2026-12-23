@@ -67,7 +67,7 @@ export interface SandboxSoldierConfig {
  * - defend:<표본 기지> 기지 방어전 (결정 65, 테스트 모드 전용)
  * - crash 추락지 회수 (비행체 등급별 승무원)
  */
-export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue'}` | `covert:${CovertMode}` | `defend:${SandboxDefendId}` | 'crash';
+export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue' | 'raid'}` | `covert:${CovertMode}` | `defend:${SandboxDefendId}` | 'crash';
 
 /** 적 계통 스킨. auto = 캠페인처럼 챕터 진행도(스토리 작전은 그 챕터)를 따른다 */
 export type SandboxSkin = 'auto' | CrowdFamily;
@@ -203,7 +203,7 @@ export function storyMissionIds(): SandboxMissionId[] {
   return CHAPTERS.map((c) => `story:${c.id}` as const);
 }
 
-export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recover', 'general:capture', 'general:eliminate', 'general:destroy', 'general:defuse', 'general:escort', 'general:rescue'];
+export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recover', 'general:capture', 'general:eliminate', 'general:destroy', 'general:defuse', 'general:escort', 'general:rescue', 'general:raid'];
 
 /** 비밀 작전 (계획 12 의 3·5단계) */
 export const COVERT_MISSION_IDS: readonly SandboxMissionId[] = (Object.keys(COVERT_OPERATIONS) as CovertMode[]).map((m) => `covert:${m}` as const);

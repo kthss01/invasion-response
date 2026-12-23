@@ -140,6 +140,15 @@ export function objectiveLine(state: RunState): ObjectiveLine {
     }
     case 'covert':
       return covertLine(state, o, ship);
+    case 'raid': {
+      if (o.leaderDown) return { text: `목표 달성: ${ELITE_NAME} 제거 — ${ship ?? '착륙장으로 이동'}`, progress: 1 };
+      if (o.leader) {
+        const e = o.leader;
+        const shield = e.elite && e.elite.shield > 0 ? ` · 보호막 ${Math.ceil(e.elite.shield)}` : '';
+        return { text: `목표: 조종실의 ${ELITE_NAME} 제거${shield}`, progress: 1 - e.hp / e.maxHp };
+      }
+      return { text: `목표: 제어반을 꺼 조종실 격문 열기 ${o.cut} / ${o.consoles.length}`, progress: o.consoles.reduce((n, c) => n + holdFrac(c), 0) / o.consoles.length };
+    }
     case 'recover': {
       const total = o.debris.length;
       if (o.collected < total) return { text: `목표: 잔해 회수 ${o.collected} / ${total}`, progress: o.collected / total };
@@ -208,6 +217,12 @@ export function eventNotice(ev: GameEvent): string | null {
       return `${ELITE_NAME} 무력화. 확보될 때까지 곁을 지켜라.`;
     case 'nodeCut':
       return ev.remaining > 0 ? `전원 장치 차단. ${ev.addSec}초를 벌었다. ${ev.remaining}곳 남았다.` : '본체의 보호막이 사라졌다. 본체를 멈춰라.';
+    case 'consoleCut':
+      return ev.remaining > 0 ? `제어반 정지. ${ev.remaining}곳 남았다.` : '제어반이 모두 꺼졌다. 조종실 격문이 열린다.';
+    case 'leaderSpawned':
+      return `조종실에 ${ELITE_NAME}가 기다린다. 들어가서 쓰러뜨려라.`;
+    case 'leaderDown':
+      return `${ELITE_NAME} 제거. 들어온 길로 착륙장까지 빠져나가라.`;
     case 'blockCleared':
       return ev.remaining > 0 ? `길을 치웠다. 막힌 곳 ${ev.remaining}곳.` : '길이 모두 열렸다.';
     case 'vehicleArrived':
@@ -240,6 +255,8 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return '거점 구조물을 모두 파괴했다.';
       case 'held':
         return state.objective.kind === 'defend' && state.objective.def.leader ? '침공 대장을 쓰러뜨리고 기지를 지켰다.' : '지휘실을 끝까지 지켰다.';
+      case 'raided':
+        return `비행체의 ${ELITE_NAME}를 쓰러뜨렸다.`;
       case 'delivered':
         return '차량을 도착 지점까지 지켰다.';
       case 'covert':

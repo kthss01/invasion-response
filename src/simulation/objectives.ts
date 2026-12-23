@@ -1,7 +1,7 @@
 // 작전 목표(생존·회수·포획·구조·파괴·확산 저지·호송)와 무전 일정. 챕터 데이터(content/chapters.ts)를 런 상태로 옮기고 매 틱 진행한다.
 // 목표 배치는 전투용 RNG(state.rng)와 분리된 목표 전용 시드 RNG를 쓴다. 그래야 목표가 생겨도
 // 적 생성 순서가 흔들리지 않고, 챕터 1(목표 배치 없음)은 현행 v0.1과 같은 난수열을 유지한다.
-import type { Balance } from '../content/balance';
+import type { Balance, EnemyKind } from '../content/balance';
 import { assertNever, type CaptureObjectiveDef, type ChapterDef, type DestroyObjectiveDef, type RecoverObjectiveDef, type RescueObjectiveDef } from '../content/chapters';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
@@ -16,6 +16,8 @@ import { covertAchieved, createCovertState, updateCovert, type CovertObjectiveSt
 import type { DefensePlan } from '../arena/plan';
 import { createDefendState, updateDefend, type DefendObjectiveState } from './defend';
 import { createDefuseState, updateDefuse, type DefuseObjectiveState } from './defuse';
+import { createRaidState, updateRaid, type RaidObjectiveState } from './raid';
+import type { InteriorLayout } from '../interior/layout';
 
 export interface Debris {
   x: number;
@@ -89,7 +91,7 @@ export interface DestroyObjectiveState {
 }
 
 /** 목표별 런 상태. ObjectiveDef 와 같은 kind 로 구분하는 판별 유니온이다(추가 절차는 chapters.ts 의 ObjectiveDef 주석). */
-export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState | EscortObjectiveState | CovertObjectiveState | DefendObjectiveState;
+export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState | EscortObjectiveState | CovertObjectiveState | DefendObjectiveState | RaidObjectiveState;
 
 /** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
 export interface RadioState {
@@ -122,7 +124,7 @@ export function createObjectiveRng(seed: number): Rng {
 }
 
 /** 챕터의 목표 정의로 초기 목표 상태를 만든다. 회수 목표의 잔해·후송 지점은 여기서 배치한다. */
-export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng, obstacles?: ObstacleSource, defense?: DefensePlan): ObjectiveState {
+export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng, obstacles?: ObstacleSource, defense?: DefensePlan, interior: InteriorLayout | null = null): ObjectiveState {
   const o = chapter.objective;
   switch (o.kind) {
     case 'survive':
@@ -178,6 +180,8 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
       return createCovertState(o, (sec) => toTicks(balance, sec), rng);
     case 'defend':
       return createDefendState(o, defense, (sec) => toTicks(balance, sec), balance.spawn.threatDamageMul);
+    case 'raid':
+      return createRaidState(o, (sec) => toTicks(balance, sec), interior);
     default:
       return assertNever(o);
   }
@@ -287,6 +291,8 @@ export function updateObjective(state: RunState): void {
     updateCovert(state, obj, (sec) => toTicks(state.balance, sec));
   } else if (obj.kind === 'defend') {
     updateDefend(state, obj, toTicks(state.balance, state.balance.run.timeLimit));
+  } else if (obj.kind === 'raid') {
+    updateRaid(state, obj);
   }
 }
 
@@ -397,6 +403,11 @@ export function evacAllFound(obj: RescueObjectiveState): boolean {
 
 /** 제압 전 엘리트: 보호막 재생, 호위 소환 */
 function updateElite(state: RunState, obj: CaptureObjectiveState, t: Enemy): void {
+  tickEliteGuard(state, t, obj.def.summon, state.tick - obj.spawnTick);
+}
+
+/** 보호막 재생과 호위 소환 (포획 대상, 비행체의 지휘 개체). since = 등장 뒤 지난 틱 */
+export function tickEliteGuard(state: RunState, t: Enemy, sm: { kind: EnemyKind; count: number; interval: number } | undefined, since: number): void {
   const el = t.elite;
   if (!el) return;
   const dt = state.balance.run.fixedDt;
@@ -404,10 +415,8 @@ function updateElite(state: RunState, obj: CaptureObjectiveState, t: Enemy): voi
   if (el.shieldMax > 0 && el.shield < el.shieldMax && el.sinceHit >= el.regenDelay) {
     el.shield = Math.min(el.shieldMax, el.shield + el.regenRate * dt);
   }
-  const sm = obj.def.summon;
   if (!sm) return;
   // 등장 틱 기준 정수 틱 주기 (부동소수 누적 오차 없음). 대상은 정확히 spawnTick 에 등장한다.
-  const since = state.tick - obj.spawnTick;
   if (since <= 0 || since % Math.max(1, toTicks(state.balance, sm.interval)) !== 0) return;
   // 일반 적 상한을 지킨다. 위치는 난수 없이 틱 기반 각도로 엘리트 둘레에 놓는다.
   const room = Math.max(0, state.balance.spawn.maxActive - countNormalAlive(state));
@@ -455,6 +464,8 @@ export function objectiveAchieved(state: RunState): boolean {
       return covertAchieved(state, obj);
     case 'defend':
       return obj.held;
+    case 'raid':
+      return obj.leaderDown;
     default:
       return assertNever(obj);
   }

@@ -568,6 +568,7 @@ export const KIND_OBJECTIVES: Record<MissionKind, string> = {
   defend: '방어 — 정해진 시간 동안 거점을 지킨다',
   defuse: '확산 저지 — 전원 장치를 끄고 확산기 본체를 멈춘다',
   escort: '호송 — 차량을 도착 지점까지 지킨다',
+  raid: '비행체 돌입 — 조종실의 지휘 개체를 쓰러뜨린다',
 };
 
 /** 위험도 문구 */

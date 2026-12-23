@@ -22,6 +22,7 @@ export const OBJECTIVE_NAMES: Record<ObjectiveKind, string> = {
   escort: '호송',
   covert: '비밀 작전',
   defend: '방어',
+  raid: '비행체 돌입',
 };
 
 /** 챕터 4~7 적·보스·목표물 표시명 [잠정] (03 3.0 의 임시 이름, 안정 ID → 이름) */

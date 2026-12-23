@@ -38,6 +38,7 @@ export const CHECKS = {
   campaign: { file: 'e2e-campaign.mjs', build: 'e2e', group: 'campaign' },
   'campaign-flow': { file: 'e2e-campaign-flow.mjs', build: 'e2e', group: 'campaign' },
   rescue: { file: 'e2e-rescue.mjs', build: 'e2e', group: 'campaign' },
+  raid: { file: 'e2e-raid.mjs', build: 'e2e', group: 'combat' },
   'full-campaign': { file: 'e2e-full-campaign.mjs', build: 'e2e', group: 'campaign' },
   'map-click': { file: 'e2e-map-click.mjs', build: 'e2e', group: 'combat' },
 };

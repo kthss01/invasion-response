@@ -43,6 +43,11 @@ function ship(seed: number): InteriorLayout {
   b.door({ id: 'bulkhead', cx: 59, cy: fy(24, 6), w: 2, h: 6, open: false }); // 잠긴 격문
   room('bridge', 61, 16, 24, 22);
 
+  // 임무 자리: 제어반은 방 안쪽 깊은 곳, 지휘 개체는 조종실 안쪽
+  b.room('engine-console', 41, fy(11), 1, 1);
+  b.room('lab-console', 41, fy(49), 1, 1);
+  b.room('command-seat', 79, fy(26), 1, 1);
+
   // 기계와 기둥: 방마다 정해진 후보 자리 가운데서 고른다. 벽·문에서 4칸 넘게 띄워 길이 막히지 않는다
   const spots = (cy: number): [number, number][] => rng.shuffle([[27, cy], [33, cy + 2], [39, cy]]) as [number, number][];
   for (const [x, y] of spots(6).slice(0, 2)) block(x, y, 3, 2);

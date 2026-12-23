@@ -140,6 +140,33 @@ export interface DefendObjectiveDef {
 }
 
 /**
+ * 비행체 돌입 (일반 작전, 11 문서 3.4): 실내 맵(ChapterDef.interior)의 제어반마다 holdRadius 안에 holdTime 만큼 머물면
+ * door 문이 열리고 leaderZone 에 지휘 개체가 나온다. 쓰러뜨리면 달성이다. 이름은 모두 맵의 구역·문·생성 지점 이름이다.
+ */
+export interface RaidObjectiveDef {
+  kind: 'raid';
+  /** 제어반 구역과, 머무는 동안 경비가 나오는 생성 지점 */
+  consoles: readonly { zone: string; vents: readonly string[] }[];
+  /** 제어반에 머무는 동안 interval 초마다 count × 난이도 마리씩 나오는 경비 */
+  alarm: { kind: EnemyKind; count: number; interval: number };
+  holdRadius: number;
+  holdTime: number; // 초
+  door: string;
+  leaderZone: string;
+  /** 분대가 이 구역에 들어오거나 맞기 전에는 지휘 개체가 자리를 지킨다 */
+  guardZone: string;
+  leader: {
+    baseKind: EnemyKind;
+    hp: number;
+    speed: number;
+    contactDamage: number;
+    radius: number;
+    shield: { max: number; regenDelay: number; regenRate: number };
+    summon?: { kind: EnemyKind; count: number; interval: number };
+  };
+}
+
+/**
  * 작전 목표 정의. `kind` 로 구분하는 판별 유니온이다.
  *
  * 챕터 4~7 목표(예: 구조 rescue, 파괴 destroy)를 추가하는 절차:
@@ -153,7 +180,7 @@ export interface DefendObjectiveDef {
  * 2부 연속 최종 작전처럼 한 런 안에서 목표가 바뀌는 구성은 목표 종류가 아니라 챕터 쪽의 단계(stage)
  * 목록으로 표현하는 편이 자연스럽다고 본다(미구현, 제안). 그때도 각 단계는 이 유니온의 목표를 쓴다.
  */
-export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef | EscortObjectiveDef | CovertObjectiveDef | DefendObjectiveDef;
+export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef | EscortObjectiveDef | CovertObjectiveDef | DefendObjectiveDef | RaidObjectiveDef;
 
 /**
  * 챕터 보스 행동 (balance.chapterBosses, 03 4.1) [잠정]. 생략하면 챕터 1 의 선봉 돌파체(돌진).
@@ -655,6 +682,16 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       });
       if (!(o.siegeShare >= 0 && o.siegeShare <= 1)) errors.push(`${c.id}.siegeShare: 0~1 이 아님`);
       if (o.leader && !(o.leader.time < limit)) errors.push(`${c.id}.leader.time: 제한 시간 이상`);
+      break;
+    case 'raid':
+      for (const k of ['holdRadius', 'holdTime'] as const) pos(k, o[k]);
+      for (const k of ['hp', 'speed', 'contactDamage', 'radius'] as const) pos(`leader.${k}`, o.leader[k]);
+      pos('alarm.interval', o.alarm.interval);
+      if (!Number.isInteger(o.alarm.count) || o.alarm.count < 0) errors.push(`${c.id}.alarm.count: 0 이상 정수가 아님`);
+      if (!(o.alarm.kind in balance.enemies)) errors.push(`${c.id}.alarm.kind: 없는 적 ID ${o.alarm.kind}`);
+      if (o.consoles.length < 1) errors.push(`${c.id}.consoles: 하나 이상 필요`);
+      if (!(o.leader.baseKind in balance.enemies)) errors.push(`${c.id}.leader.baseKind: 없는 적 ID ${o.leader.baseKind}`);
+      if (!c.interior) errors.push(`${c.id}.interior: 비행체 돌입에는 실내 맵이 필요`);
       break;
     default:
       assertNever(o);

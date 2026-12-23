@@ -9,7 +9,11 @@ import { INTERIORS, type InteriorId } from '../content/interiors';
 import { findResearch } from '../content/research';
 import { nextStoryMission } from '../meta';
 import { objectiveAchieved } from '../simulation/objectives';
-import { step } from '../simulation/simulation';
+import { setMoveInput, step } from '../simulation/simulation';
+import { defaultSquad } from '../simulation/launch';
+import { routeAhead } from '../presentation/interiorView';
+import { minimapTerrain } from '../presentation/minimap/minimapModel';
+import type { MissionOffer } from '../squad/contract';
 import { buildMissionReport } from '../simulation/report';
 import { damageSoldier, syncAnchor } from '../simulation/squad';
 import { spawnBoss as spawnAirBoss } from '../air/boss';
@@ -42,6 +46,8 @@ function objectiveSummary(s: RunState) {
       return { kind: o.kind, destroyed: o.destroyed, total: o.structures.length || o.def.structures, structures: o.structures.map((e) => ({ id: e.id, x: e.x, y: e.y, hp: e.hp, alive: e.alive })) };
     case 'escort':
       return { kind: o.kind, traveled: o.vehicle.traveled, distance: o.def.distance, hp: o.vehicle.hp, halt: o.vehicle.halt, arrived: o.arrived, failed: o.failed, vehicle: { x: o.vehicle.x, y: o.vehicle.y }, blocks: o.blocks.map((b) => ({ x: b.x, y: b.y, done: b.done })) };
+    case 'raid':
+      return { kind: o.kind, cut: o.cut, opened: o.openedTick >= 0, consoles: o.consoles.map((c) => ({ x: c.x, y: c.y, done: c.done })), leader: o.leader ? { x: o.leader.x, y: o.leader.y, hp: o.leader.hp, alive: o.leader.alive } : null, leaderDown: o.leaderDown };
     case 'defuse':
       return { kind: o.kind, cut: o.cut, required: o.def.required, left: o.leftTicks, failed: o.failed, stopped: o.core.done, nodes: o.nodes.map((n) => ({ x: n.x, y: n.y, done: n.done })), core: { x: o.core.x, y: o.core.y } };
     case 'covert':
@@ -127,6 +133,8 @@ export function installDebugHooks(app: App): void {
     guideInfo() {
       return {
         minimap: app.minimap.info(),
+        /** 미니맵에 그리는 벽 조각 수 (실내 맵이 아니면 0) */
+        walls: app.state ? (minimapTerrain(app.state)?.walls.length ?? 0) : 0,
         arrows: app.compass.placed.map((g) => ({ kind: g.marker.kind, size: g.size, count: g.count, x: g.x, y: g.y, angle: g.angle, distance: g.distance })),
       };
     },
@@ -167,7 +175,9 @@ export function installDebugHooks(app: App): void {
           t.elite.regenDelay = 1e9;
         }
         t.hp = Math.min(t.hp, (t.captureHp ?? 0) + 1);
-        if (Math.hypot(t.x - s.player.x, t.y - s.player.y) > 200) hooks.moveSquad(t.x - 120, t.y);
+        // 실내 맵에서는 벽에 가리지 않는 쪽에 선다
+        const seen = (x: number, y: number): boolean => !s.walls || s.walls.grid.clear(x, y, t.x, t.y);
+        if (Math.hypot(t.x - s.player.x, t.y - s.player.y) > 200 || !seen(s.player.x, s.player.y)) hooks.moveSquad(t.x + (seen(t.x - 120, t.y) ? -120 : 120), t.y);
       };
       hooks.tank();
       if (o.kind === 'rescue') {
@@ -194,6 +204,12 @@ export function installDebugHooks(app: App): void {
           hooks.moveSquad(n.x, n.y);
           hooks.fastForwardAuto(1 / 60);
         }
+      } else if (o.kind === 'raid') {
+        for (const n of o.consoles) {
+          n.ticks = Math.max(n.ticks, n.need - 1);
+          hooks.moveSquad(n.x, n.y);
+          hooks.fastForwardAuto(1 / 60);
+        }
       } else if (o.kind === 'recover') {
         for (const d of o.debris) {
           hooks.moveSquad(d.x, d.y);
@@ -206,11 +222,45 @@ export function installDebugHooks(app: App): void {
         const boss = s.enemies.find((e) => e.alive && e.kind === 'boss');
         const structure = o.kind === 'destroy' ? o.structures.find((e) => e.alive) : undefined;
         if (o.kind === 'capture' && o.target?.suppressed) hooks.moveSquad(o.target.x + 20, o.target.y);
-        const target = o.kind === 'capture' ? (o.target?.suppressed ? null : o.target) : (structure ?? boss);
+        const target = o.kind === 'raid' ? (o.leader?.alive ? o.leader : null) : o.kind === 'capture' ? (o.target?.suppressed ? null : o.target) : (structure ?? boss);
         if (target) finishOff(target);
         hooks.fastForwardAuto(target ? 0.1 : 0.5);
       }
       return { ok: s.extraction !== null && s.extraction.cause !== 'abort' && objectiveAchieved(s), time: s.time, objective: objectiveSummary(s) };
+    },
+    /** 캠페인 없이 작전 하나를 기본 분대로 바로 시작한다 (일반 작전 검사) */
+    startMission(mission: MissionOffer, size = 4): void {
+      app.startCampaignRun({ mission, squad: defaultSquad(size), threat: 1 });
+    },
+    objective() {
+      return app.state ? objectiveSummary(app.state) : null;
+    },
+    /** 한 방향으로 seconds 만큼 계속 걷는다 (빨리 감기) */
+    pushMove(x: number, y: number, seconds: number): void {
+      const s = app.state;
+      if (!s) return;
+      for (let i = 0; i < seconds * 60 && s.phase === 'playing'; i++) {
+        setMoveInput(s, x, y);
+        step(s);
+      }
+      setMoveInput(s, 0, 0);
+    },
+    /** 화살표가 가리키는 길을 따라 (x, y)에서 near 안까지 걷는다 (빨리 감기). 순간 이동하지 않는다 */
+    walkTo(x: number, y: number, near: number, limit: number): { arrived: boolean; time: number } {
+      const s = app.state;
+      if (!s) return { arrived: false, time: 0 };
+      const from = s.time;
+      let left = Infinity;
+      while (s.phase === 'playing' && s.time - from < limit) {
+        left = Math.hypot(x - s.player.x, y - s.player.y);
+        if (left <= near) break;
+        const at = routeAhead(s, x, y) ?? { x, y };
+        const d = Math.hypot(at.x - s.player.x, at.y - s.player.y) || 1;
+        setMoveInput(s, (at.x - s.player.x) / d, (at.y - s.player.y) / d);
+        step(s);
+      }
+      setMoveInput(s, 0, 0);
+      return { arrived: left <= near, time: s.time - from };
     },
     /** 분대 중심과 대원들을 (x, y) 대형 위치로 즉시 옮긴다 */
     moveSquad(x: number, y: number): void {

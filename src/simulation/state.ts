@@ -427,7 +427,7 @@ export interface XpGem {
 }
 
 /** 승리 사유: boss(생존 목표), extracted(회수 후 후송), captured(포획 확보) */
-export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused' | 'delivered' | 'covert' | 'held';
+export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused' | 'delivered' | 'covert' | 'held' | 'raided';
 
 /** 패배 사유: overrun(지휘실 함락), death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
 export type DefeatReason = 'death' | 'timeout' | 'aborted' | 'overrun';
@@ -540,6 +540,11 @@ export type GameEvent =
   | { type: 'breachWarning'; x: number; y: number }
   | { type: 'breachOpened'; x: number; y: number }
   | { type: 'deviceLost'; x: number; y: number; name: string; key: boolean }
+  /** 비행체 돌입: 제어반을 끔(남은 수) / 조종실에 지휘 개체 등장 / 자리를 떠나 싸우기 시작 / 처치 */
+  | { type: 'consoleCut'; x: number; y: number; remaining: number }
+  | { type: 'leaderSpawned'; x: number; y: number }
+  | { type: 'leaderEngaged'; x: number; y: number }
+  | { type: 'leaderDown'; x: number; y: number }
   | { type: 'runEnded'; outcome: Outcome }
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */
@@ -705,7 +710,7 @@ export function createRunState(
     rng: new Rng(seed),
     seed,
     chapter,
-    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1), run.defense),
+    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1), run.defense, interior),
     objectiveRng,
     aimRng: new Rng((seed ^ AIM_SEED_SALT) >>> 0),
     lootRng: createLootRng(seed),

@@ -159,7 +159,8 @@ export function createTerrorMission(c: CampaignState): MissionOffer | null {
 const COUNCIL_KINDS: readonly MissionKind[] = ['rescue', 'destroy', 'defuse', 'escort', 'defend', 'recover'];
 /** 납치 현장에 나오는 종류. 호송은 협약이 따로 맡기는 일이라 뺀다 (11 문서 3.1) */
 const ABDUCTION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate', 'destroy', 'defuse'];
-const LANDED_KINDS: readonly MissionKind[] = ['eliminate', 'capture'];
+/** 착륙지: 온전한 비행체가 있으므로 돌입이 절반이다. 소형 정찰선은 안에 들어갈 만한 크기가 아니라 뺀다 (11 문서 3.4) [잠정] */
+const LANDED_KINDS: readonly MissionKind[] = ['raid', 'raid', 'eliminate', 'capture'];
 
 /** 시뮬레이션이 지원하는 종류만 남긴다. 하나도 없으면 지원 목록 전체 (04 3.6 대체 종류) */
 function supportedOf(kinds: readonly MissionKind[]): readonly MissionKind[] {
@@ -201,7 +202,7 @@ export function createLandedMission(c: CampaignState, contact: UfoContactState):
   if (!contact.regionId) return null;
   const rng = nextRng(c);
   const def = CRASH_SITES[contact.ufoClass];
-  const kind = pick(rng, supportedOf(LANDED_KINDS));
+  const kind = pick(rng, supportedOf(contact.ufoClass === 'scoutSmall' ? LANDED_KINDS.filter((k) => k !== 'raid') : LANDED_KINDS));
   const name = findStrategyRegion(contact.regionId)?.name ?? contact.regionId;
   const offer: MissionOffer = {
     id: `landed_${c.nextMissionSerial}`,

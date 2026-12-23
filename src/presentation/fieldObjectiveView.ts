@@ -6,6 +6,7 @@ import { drawDefendUnder } from './arenaView';
 import { coreExposed, type DefuseObjectiveState } from '../simulation/defuse';
 import { escortGoal, type EscortObjectiveState } from '../simulation/escort';
 import { holdFrac, type HoldPoint } from '../simulation/holdPoint';
+import type { RaidObjectiveState } from '../simulation/raid';
 import { ticksPerSecond, type RunState } from '../simulation/state';
 import { drawBeam, drawIcon, drawMarkedBar, drawModel, drawShield, drawSmoke, quarterOf } from './missionArt/view';
 
@@ -122,6 +123,15 @@ function drawEscortUnder(ctx: CanvasRenderingContext2D, o: EscortObjectiveState,
   if (v.halt !== null) drawIcon(ctx, 'halt', v.x + 46, v.y - 55);
 }
 
+/** 비행체 돌입: 제어반과 머무는 구역 */
+function drawRaidUnder(ctx: CanvasRenderingContext2D, o: RaidObjectiveState, time: number, inView: (p: { x: number; y: number }) => boolean): void {
+  for (const c of o.consoles) {
+    if (!inView(c)) continue;
+    if (!c.done) drawHoldZone(ctx, c, o.def.holdRadius, GOAL, time);
+    drawNode(ctx, c, !c.done, false, time);
+  }
+}
+
 export function drawFieldObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   const o = state.objective;
   if (o.kind === 'defend') drawDefendUnder(ctx, state, o, time);
@@ -129,6 +139,7 @@ export function drawFieldObjectiveUnder(ctx: CanvasRenderingContext2D, state: Ru
   const { viewWidth, viewHeight } = state.balance.world;
   const inView = (p: { x: number; y: number }): boolean => Math.abs(p.x - state.player.x) < viewWidth / 2 + 180 && Math.abs(p.y - state.player.y) < viewHeight / 2 + 180;
   if (o.kind === 'escort') drawEscortUnder(ctx, o, time, inView);
+  if (o.kind === 'raid') drawRaidUnder(ctx, o, time, inView);
   if (o.kind !== 'defuse') return;
   const exposed = coreExposed(o);
   for (const n of o.nodes) {

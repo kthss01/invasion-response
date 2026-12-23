@@ -1,6 +1,8 @@
 // 미니맵 자료 (결정 66): 좌표 변환, 적 밀도, 지형 층. DOM·캔버스를 모르는 순수 함수다.
 // 층 순서는 지형 → 적 밀도 → 전리품 → 표식이고 서로를 모른다. 실내 맵은 minimapTerrain 만 채우면 벽이 그려진다.
+import { CELL } from '../../interior/layout';
 import type { RunState } from '../../simulation/state';
+import { wallBoxes } from '../interiorView';
 
 export type MinimapMode = 'small' | 'large' | 'hidden';
 
@@ -19,13 +21,12 @@ export interface MinimapTerrain {
   walls: readonly Box[];
 }
 
-/**
- * 이번 작전의 지형. 지금은 모든 작전이 끝없는 열린 전장이라 늘 null 이다.
- * 실내 맵(11 문서 7절 4단계)이 들어오면 여기서 벽과 경계를 돌려준다. 그리기는 이미 되어 있다
- */
+/** 이번 작전의 지형. 실내 맵(결정 61)이면 벽과 맵 경계, 끝없는 열린 전장은 null */
 export function minimapTerrain(state: RunState): MinimapTerrain | null {
-  void state; // 실내 맵이 생기면 여기서 읽는다
-  return null;
+  const w = state.walls;
+  if (!w) return null;
+  const { originX, originY, cols, rows } = w.layout;
+  return { bounds: { x0: originX, y0: originY, x1: originX + cols * CELL, y1: originY + rows * CELL }, walls: wallBoxes(w) };
 }
 
 /** 미니맵 투영: 분대가 늘 가운데다. 크기는 CSS 픽셀 */

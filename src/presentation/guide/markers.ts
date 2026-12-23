@@ -171,6 +171,12 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
       if (o.leader?.alive) out.push({ kind: 'boss', x: o.leader.x, y: o.leader.y, label: '침공 대장', guide: 'side' });
       break;
     }
+    case 'raid':
+      if (o.leader) {
+        // 미니맵의 지휘 개체 표식(fieldMarkers)과 겹치지 않게 여기서만 낸다
+        if (!o.leaderDown) out.push({ kind: 'commander', x: o.leader.x, y: o.leader.y, label: ELITE_NAME, guide: target });
+      } else for (const c of o.consoles) if (!c.done) out.push({ kind: 'node', x: c.x, y: c.y, label: '제어반', guide: target });
+      break;
     default:
       assertNever(o);
   }
@@ -211,8 +217,9 @@ export function fieldMarkers(state: RunState): MapMarker[] {
     const kind = d.alive && seen(d.x, d.y) ? lootKindOf(d.key) : null;
     if (kind) out.push({ kind: 'loot', x: d.x, y: d.y, label: MARKER_NAMES.loot, guide: 'none', color: LOOT_COLORS[kind] });
   }
+  const leader = state.objective.kind === 'raid' ? state.objective.leader : null;
   for (const e of state.enemies) {
-    if (e.alive && e.commander && seen(e.x, e.y)) out.push({ kind: 'commander', x: e.x, y: e.y, label: MARKER_NAMES.commander, guide: 'none' });
+    if (e.alive && e.commander && e !== leader && seen(e.x, e.y)) out.push({ kind: 'commander', x: e.x, y: e.y, label: MARKER_NAMES.commander, guide: 'none' });
   }
   return out;
 }

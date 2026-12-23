@@ -118,7 +118,7 @@ function missionName(id: SandboxMissionId): string {
   if (id.startsWith('covert:')) return COVERT_OPERATIONS[id.slice('covert:'.length) as CovertMode].title;
   const defend = defendIdOf(id);
   if (defend) return SANDBOX_DEFEND_NAMES[defend];
-  const general: Record<string, string> = { 'general:recover': '일반 · 회수', 'general:capture': '일반 · 포획', 'general:eliminate': '일반 · 섬멸', 'general:destroy': '일반 · 거점 파괴', 'general:defuse': '일반 · 확산 저지', 'general:escort': '일반 · 호송', 'general:rescue': '일반 · 구조' };
+  const general: Record<string, string> = { 'general:recover': '일반 · 회수', 'general:capture': '일반 · 포획', 'general:eliminate': '일반 · 섬멸', 'general:destroy': '일반 · 거점 파괴', 'general:defuse': '일반 · 확산 저지', 'general:escort': '일반 · 호송', 'general:rescue': '일반 · 구조', 'general:raid': '일반 · 비행체 돌입' };
   return general[id] ?? id;
 }
 
