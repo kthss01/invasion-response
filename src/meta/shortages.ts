@@ -1,6 +1,7 @@
 // 부족 자원 안내 데이터 (결정 51의 4): 기지와 브리핑이 "무엇이 얼마나 모자라고 어디서 얻는지"를 보여 줄 재료.
 // 화면은 alien-theme-dev(기지)·command-center(브리핑)가 붙인다. 순수 함수이고 캠페인을 바꾸지 않는다.
 import { itemName } from '../content/content';
+import { findFacility } from '../content/facilities';
 import { findItem } from '../content/items';
 import { RESOURCE_MISSION } from '../content/strategy';
 import { CRASH_SITES } from '../content/ufos';
@@ -15,8 +16,8 @@ import type { CampaignState } from './types';
 
 /** 이 재료를 기다리는 것 */
 export interface ShortageNeed {
-  kind: 'research' | 'craft';
-  /** 연구 ID 또는 장비 ID */
+  kind: 'research' | 'craft' | 'facility';
+  /** 연구 ID, 장비 ID 또는 시설 ID (facility: 다음 스토리 관문이 요구하는 시설의 건설 재료·자금) */
   id: string;
   name: string;
   /** 이 재료가 얼마나 필요한가 */
@@ -160,6 +161,16 @@ export function resourceShortages(c: CampaignState): ResourceShortage[] {
     for (const [key, n] of Object.entries(item.craftCost ?? {})) {
       if (!n || bagCount(c, key) >= n) continue;
       add(key, { kind: 'craft', id: item.id, name: findItem(item.id)?.name ?? item.id, need: n, story: storyItems.has(item.id) });
+    }
+  }
+  // 다음 스토리 관문의 시설 (예: 7장 관문실의 희귀 10·둥지 통제 장치). 자금은 시료로 센다
+  for (const id of gate?.missingFacilities ?? []) {
+    const def = findFacility(id);
+    if (!def) continue;
+    const cost: Record<string, number> = { sample: def.funds, ...(def.items as Record<string, number>) };
+    for (const [key, n] of Object.entries(cost)) {
+      if (!n || haveOf(c, key) >= n) continue;
+      add(key, { kind: 'facility', id, name: def.name, need: n, story: true });
     }
   }
   const out: ResourceShortage[] = [];

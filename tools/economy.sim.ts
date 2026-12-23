@@ -14,7 +14,7 @@
 // 결과는 상대 비교(수치 변경 전/후)용이다. 사람이 직접 한 판을 대신하지 않는다.
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
-import { GRID_COLS, GRID_FLOORS, SHAFT_COL, type FacilityId } from '../src/content/facilities';
+import { GRID_COLS, GRID_FLOORS, SHAFT_COL, findFacility, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
@@ -220,6 +220,16 @@ function gearTotal(c: CampaignState): number {
 }
 
 /** 시설 하나를 지을 자리를 찾아 착공한다. 굴착이 먼저 필요하면 굴착만 한다. 착공·굴착하면 true */
+/** 시설 건설에 드는 재료(자금 제외) */
+function facilityItems(id: FacilityId): Record<string, number> {
+  return { ...(findFacility(id)?.items ?? {}) } as Record<string, number>;
+}
+
+/** 재료 키의 지금 보유량 (재료·재고 모두) */
+function stockOf(c: CampaignState, key: string): number {
+  return (c.materials as Record<string, number>)[key] ?? c.stores[key] ?? 0;
+}
+
 function tryBuild(r: Run, id: FacilityId): boolean {
   const c = r.c;
   if (c.base.jobs.some((j) => j.kind === 'build' && j.facility === id)) return false;
@@ -238,7 +248,9 @@ function tryBuild(r: Run, id: FacilityId): boolean {
         }
       }
       const kinds = q.shortages.map((x) => x.kind);
-      if (!digAt && kinds.length === 1 && kinds[0] === 'notExcavated' && quoteExcavateCell(c, floor, col).shortages.length === 0) digAt = [floor, col];
+      // 굴착 말고는 재료·자금만 모자라면 굴착은 미리 해 둔다 (재료가 모이는 동안 자리를 만든다)
+      const placeOnly = kinds.filter((k) => k !== 'material' && k !== 'funds');
+      if (!digAt && placeOnly.length === 1 && placeOnly[0] === 'notExcavated' && quoteExcavateCell(c, floor, col).shortages.length === 0) digAt = [floor, col];
       if (q.shortages.some((x) => x.kind === 'funds')) r.blockedCraft.add(`시설:${id}`);
     }
   }
@@ -312,7 +324,14 @@ function basePhase(r: Run): void {
     // 관문 시설을 여는 연구 (예: 격리 수용실 = 외계 생체 기초)
     for (const f of gate?.missingFacilities ?? []) for (const d of RESEARCH) if (d.unlocks.includes(`facility:${f}`)) add(d.id);
     const order = (id: string, k: string): number => (wanted.has(id) ? -1 : k === 'story' ? 0 : k === 'analysis' ? 1 : k === 'autopsy' ? 2 : 3);
-    const avail = views.filter((v) => v.status === 'available').sort((a, b) => order(a.def.id, a.def.kind) - order(b.def.id, b.def.kind));
+    // 관문 시설 재료(예: 관문실의 희귀 10)는 남긴다: 관문과 상관없는 연구가 그 재료를 써서 모자라게 만들면 미룬다
+    const reserve: Record<string, number> = {};
+    for (const f of gate?.missingFacilities ?? []) for (const [k, v] of Object.entries(facilityItems(f))) reserve[k] = (reserve[k] ?? 0) + v;
+    const keepsReserve = (id: string): boolean =>
+      wanted.has(id) || Object.entries(findResearch(id)?.cost ?? {}).every(([k, v]) => !reserve[k] || stockOf(c, k) - Number(v ?? 0) >= reserve[k]);
+    const avail = views
+      .filter((v) => v.status === 'available' && keepsReserve(v.def.id))
+      .sort((a, b) => order(a.def.id, a.def.kind) - order(b.def.id, b.def.kind));
     for (const v of views) if (v.status === 'blocked') r.blockedResearch.add(v.def.id);
     if (avail[0]) {
       const before = have(c);

@@ -56,4 +56,22 @@ describe('부족 자원 안내', () => {
     missionResourceHints(c, c.missions[0]);
     expect(JSON.stringify(c)).toBe(before);
   });
+
+  it('다음 관문 시설의 건설 재료도 스토리 부족으로 나온다 (7장 관문실의 희귀 10)', () => {
+    const c = newCampaign(7);
+    c.storyProgress = 6;
+    c.ufosShotDown = 1;
+    c.research.done.push('story:source-coordinates');
+    c.stores['rare'] = 4;
+    c.stores['artifact:nest-device'] = 1;
+    c.materials.alloy = 100;
+    c.materials.sample = 500;
+    const rare = resourceShortages(c).find((s) => s.key === 'rare')!;
+    expect(rare).toBeDefined();
+    expect(rare.story).toBe(true);
+    expect(rare.blocking.find((n) => n.kind === 'facility')).toMatchObject({ id: 'gate-chamber', need: 10, story: true });
+    expect(rare.shortBy).toBeLessThanOrEqual(6);
+    // 있는 재료(합금·자금·둥지 통제 장치)는 부족으로 나오지 않는다
+    expect(resourceShortages(c).some((s) => s.blocking.some((n) => n.kind === 'facility') && s.key !== 'rare')).toBe(false);
+  });
 });
