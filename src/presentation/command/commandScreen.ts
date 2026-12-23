@@ -267,6 +267,7 @@ export class CommandScreen {
     const dist = angularDistance(this.view, to);
     const dur = Math.min(1.2, 0.35 + (dist / 180) * 0.9 + Math.abs(to.zoom - this.view.zoom) * 0.15);
     this.tween = { from: { ...this.view }, to, offFrom: this.offX, offTo, t0: this.animT, dur };
+    this.syncMoving();
   }
 
   /** 브리핑이 열려 있으면 지구본을 오른쪽으로 비킨다 */
@@ -417,6 +418,7 @@ export class CommandScreen {
     this.lookAt({ ...mid, zoom: Math.min(1.5, Math.max(0.9, 1.55 - dist / 110)) }, 0);
     const dur = 1.1 + (dist / 180) * 0.9;
     this.flight = { view: { kind, from, to, progress: 0 }, t0: this.animT + (this.tween?.dur ?? 0) * 0.6, dur, done };
+    this.syncMoving();
   }
 
   /**
@@ -565,7 +567,11 @@ export class CommandScreen {
       flight: this.flight?.view ?? null,
       leaders: this.leaders,
     });
-    // 검증이 연출이 끝나기를 기다릴 수 있게 지도에 움직이는 중 표시
+    this.syncMoving();
+  }
+
+  /** 검증이 연출이 끝나기를 기다릴 수 있게 지도에 움직이는 중 표시 (연출을 시작하는 순간에도 바로 붙인다) */
+  private syncMoving(): void {
     const moving = this.isMoving();
     if (moving !== this.movingShown) {
       this.movingShown = moving;

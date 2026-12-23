@@ -137,7 +137,6 @@ export function layoutOverlay(cache: OverlayCache, vm: CommandViewModel, view: G
     frontPins.push(pin);
     boxes.push({ id: pin.key, ax: p.x, ay: p.y, w: pin.w, h: pin.h, prefer: cache.prefer.get(pin.key) });
   }
-  placeEdges(backs, f, cache.W, cache.H);
   const placed = layoutPins(boxes, obstacles, cache.W, cache.H);
   const leaders: Leader[] = [];
   placed.forEach((q, i) => {
@@ -148,12 +147,15 @@ export function layoutOverlay(cache: OverlayCache, vm: CommandViewModel, view: G
     const end = nearestEdgePoint(q, boxes[i].ax, boxes[i].ay);
     leaders.push({ ax: boxes[i].ax, ay: boxes[i].ay, bx: end.x, by: end.y });
   });
+  // 가장자리 표시는 앞면 이름표·본부·핀을 피한다
+  placeEdges(backs, f, cache.W, cache.H, [...obstacles, ...placed]);
   return leaders;
 }
 
 /** 뒷면 표시를 지구본 테두리 바깥에 놓는다. 겹치면 테두리를 따라 조금씩 비킨다 (지도 밖이면 안쪽으로 붙인다) */
-function placeEdges(backs: { edge: Sized; angle: number }[], f: GlobeFrame, W: number, H: number): void {
+function placeEdges(backs: { edge: Sized; angle: number }[], f: GlobeFrame, W: number, H: number, avoid: readonly Rect[]): void {
   const taken: Rect[] = [];
+  const blocked = (r: Rect): boolean => taken.some((o) => overlap(o, r)) || avoid.some((o) => overlap(o, r));
   const rr = f.r + 16;
   for (const { edge, angle } of backs) {
     const at = (a: number): Rect => {
@@ -163,7 +165,7 @@ function placeEdges(backs: { edge: Sized; angle: number }[], f: GlobeFrame, W: n
     };
     const step = (edge.w + 4) / rr;
     let best = at(angle);
-    for (let k = 1; k <= 12 && taken.some((o) => overlap(o, best)); k++) {
+    for (let k = 1; k <= 16 && blocked(best); k++) {
       const a = angle + (k % 2 === 1 ? 1 : -1) * Math.ceil(k / 2) * step;
       best = at(a);
     }
