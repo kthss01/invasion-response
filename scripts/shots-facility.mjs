@@ -57,6 +57,8 @@ for (const [w, h] of [
     await page.waitForSelector('.base-screen:not(.hidden)');
     const snap = async (name) => {
       await page.waitForTimeout(200);
+      // 품목 그림은 프레임마다 조금씩 구워진다 (art/artView.ts)
+      await page.waitForFunction(() => [...document.querySelectorAll('.base-screen:not(.hidden) .art-pic')].every((c) => c.getClientRects().length === 0 || c.dataset.ready === '1'), null, { timeout: 15000 });
       await page.screenshot({ path: `${dir}/${prefix}-${name}-${source}-${w}.png` });
       const a = await page.evaluate(audit);
       if (!a) {

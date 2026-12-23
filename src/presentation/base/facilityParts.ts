@@ -1,5 +1,5 @@
 // 시설 네 화면(정비소·연구실·훈련소·병영)이 함께 쓰는 조각 (결정 57): 방 그림이 있는 머리, 비용과 부족, 조건 목록, 접힘 칸.
-import { facilityPicture, itemPicture } from '../art/artView';
+import { facilityPicture, itemPicture, type ArtSize } from '../art/artView';
 import type { BaseActivity } from '../basebuild/model';
 import { MATERIAL_NAMES, itemName } from '../../content/content';
 import { facilityScene, type SceneRoom } from './facilityScene';
@@ -27,6 +27,19 @@ export function facilityHead(room: 'engineering' | 'lab' | 'training' | 'barrack
   return head;
 }
 
+export type PictureSize = 'row' | 'large' | 'cell' | 'mini';
+/** 화면 크기마다 원본: 그림 1px 이 화면 2·3·1·1px 이 되게 맞춘다 (facilities.css 의 .fac-pic 과 짝) */
+const PICTURE_ART: Record<PictureSize, ArtSize> = { row: 'wide', large: 'large', cell: 'thumb', mini: 'icon' };
+
+/** 품목 그림 칸 (결정 68). 이름은 늘 옆에 글자로 두므로 그림은 읽어 주지 않는다. 그림이 없으면 빈 칸이 배치를 지킨다 */
+export function picture(key: string, size: PictureSize): HTMLElement {
+  const box = el('span', `fac-pic ${size}`, undefined, { 'aria-hidden': 'true' });
+  box.dataset.pic = key;
+  const art = itemPicture(key, { size: PICTURE_ART[size] });
+  if (art) box.append(art);
+  return box;
+}
+
 /** 묶음 제목. count 는 오른쪽에 작은 수치로 */
 export function groupHead(title: string, count?: string): HTMLElement {
   const h = el('div', 'fac-group');
@@ -35,18 +48,25 @@ export function groupHead(title: string, count?: string): HTMLElement {
   return h;
 }
 
+/** 재료 그림이 붙은 칩 */
+export function costChip(key: string, className: string, text: string): HTMLElement {
+  const chip = el('span', `${className} with-pic`);
+  chip.append(picture(key, 'mini'), text);
+  return chip;
+}
+
 /** 비용 칩. 모자라면 "보유 / 필요"로 적는다 */
 export function costChips(cost: Cost, have: BaseViewModel['materials'], items: readonly [string, number][] = [], shortages?: BaseViewModel['shortages']): HTMLElement {
   const wrap = el('span', 'cost');
   const short = new Map(costShort(have, cost));
   for (const [m, n] of costEntries(cost)) {
     const lack = short.get(m);
-    wrap.append(el('span', `chip mat-${m}${lack ? ' short' : ''}`, `${MATERIAL_NAMES[m]} ${lack ? `${n - lack} / ${n}` : n}`));
+    wrap.append(costChip(m, `chip mat-${m}${lack ? ' short' : ''}`, `${MATERIAL_NAMES[m]} ${lack ? `${n - lack} / ${n}` : n}`));
   }
   for (const [k, n] of items) {
     const s = shortages?.find((x) => x.key === k);
     const lack = s ? Math.max(0, n - s.have) : 0;
-    wrap.append(el('span', `chip${lack ? ' short' : ''}`, `${itemName(k)} ${lack ? `${n - lack} / ${n}` : n}`));
+    wrap.append(costChip(k, `chip${lack ? ' short' : ''}`, `${itemName(k)} ${lack ? `${n - lack} / ${n}` : n}`));
   }
   if (!wrap.childElementCount) wrap.append(el('span', 'chip', '무료'));
   return wrap;
@@ -83,7 +103,9 @@ export function costTable(cost: Cost, have: BaseViewModel['materials']): HTMLEle
     if (n <= 0) continue;
     const lack = Math.max(0, n - have[m]);
     const tr = el('tr', lack ? 'short' : undefined);
-    tr.append(el('td', undefined, MATERIAL_NAMES[m]), el('td', undefined, String(n)), el('td', undefined, String(have[m])), el('td', undefined, lack ? String(lack) : '없음'));
+    const mat = el('td');
+    mat.append(picture(m, 'cell'), MATERIAL_NAMES[m]);
+    tr.append(mat, el('td', undefined, String(n)), el('td', undefined, String(have[m])), el('td', undefined, lack ? String(lack) : '없음'));
     t.append(tr);
   }
   return t;

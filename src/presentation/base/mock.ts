@@ -89,7 +89,7 @@ function soldier(
     missions: opts.missions ?? rank * 2,
     status: opts.status ?? 'ready',
     woundMissions: opts.woundMissions ?? 0,
-    loadout: { weaponTier: opts.tier ?? 'conventional', armor: opts.armor ?? 'vest', items: opts.items ?? [] },
+    loadout: { weaponTier: opts.tier ?? 'conventional', armor: opts.armor ?? 'armor_basic', items: opts.items ?? [] },
   };
 }
 
@@ -140,7 +140,7 @@ export function createMockBase(): BaseViewModel {
     roster: [
       soldier(0, 'assault', 4, { abilities: ['close-burst', 'adrenaline'], items: ['medkit'] }),
       soldier(1, 'sniper', 2, { abilities: ['pierce'], items: ['scope'] }),
-      soldier(2, 'heavy', 2, { abilities: ['wide-rocket'], armor: 'plated' }),
+      soldier(2, 'heavy', 2, { abilities: ['wide-rocket'], armor: 'armor_reinforced' }),
       soldier(3, 'support', 1, { abilities: [], items: ['grenade'] }),
       soldier(4, 'rookie', 0),
       soldier(5, 'rookie', 0),
@@ -174,23 +174,23 @@ export function createMockBase(): BaseViewModel {
       { name: '선우진', classId: 'support', rank: 4, missions: 9, kills: 120, lostIn: '붉은 둥지' },
     ],
     armors: [
-      { id: 'vest', name: '기본 방탄복', desc: '최대 HP +0', owned: null },
-      { id: 'plated', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', owned: 2 },
-      { id: 'alloy-armor', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', owned: 0 },
+      { id: 'armor_basic', name: '기본 방탄복', desc: '최대 HP +0', owned: null },
+      { id: 'armor_reinforced', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', owned: 2 },
+      { id: 'armor_alloy', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', owned: 0 },
     ],
     items: [
       { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', owned: 2 },
       { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', owned: 3 },
       { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', owned: 1 },
-      { id: 'kevlar', name: '방탄 조끼', desc: '최대 HP +15', owned: 0 },
+      { id: 'vest', name: '방탄 조끼', desc: '최대 HP +15', owned: 0 },
     ],
     crafts: [
-      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', cost: { sample: 40 }, unlocked: true, group: 'item', effects: ['작전당 1회'], owned: 1 },
-      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', cost: { sample: 30, alloy: 5 }, unlocked: true, group: 'item', effects: ['작전당 2회'], owned: 2 },
-      { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', cost: { sample: 60, alloy: 10 }, unlocked: true, group: 'item', effects: ['조준 +10', '사거리 +15%'], owned: 0 },
-      { id: 'plated', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', cost: { sample: 80, alloy: 20 }, unlocked: true, group: 'armor', effects: ['최대 HP +25', '받는 피해 −10%'], owned: 1 },
-      { id: 'gun_dmr', name: '재래식 지정사수 소총', desc: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', cost: { sample: 380, alloy: 60 }, unlocked: true, group: 'weapon', classes: ['저격병'], owned: 1, versus: gunDisplayName('sniperRifle', 'conventional'), chips: gunStatChips(gunStats('dmr', 'conventional'), false, gunStats('sniperRifle', 'conventional')) },
-      { id: 'alloy-armor', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', cost: { alloy: 60, core: 1 }, unlocked: false, group: 'armor', effects: ['최대 HP +50', '받는 피해 −20%'], research: ['외계 합금 가공'], owned: 0 },
+      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', cost: { sample: 40 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['작전당 1회'], owned: 1 },
+      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', cost: { sample: 30, alloy: 5 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['작전당 2회'], owned: 2 },
+      { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', cost: { sample: 60, alloy: 10 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['조준 +10', '사거리 +15%'], owned: 0 },
+      { id: 'armor_reinforced', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', cost: { sample: 80, alloy: 20 }, unlocked: true, group: 'armor', use: '출격 준비에서 방어구 칸에 장착', now: '기본 방탄복 7명 · 강화 방호복 1명', effects: ['최대 HP +25', '받는 피해 −10%'], owned: 1 },
+      { id: 'gun_dmr_conventional', name: '재래식 지정사수 소총', desc: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', cost: { sample: 380, alloy: 60 }, unlocked: true, group: 'weapon', classes: ['저격병'], owned: 1, versus: `저격병이 지금 쓰는 ${gunDisplayName('sniperRifle', 'conventional')}`, use: '출격 준비에서 주무기로 장착', chips: gunStatChips(gunStats('dmr', 'conventional'), false, gunStats('sniperRifle', 'conventional')) },
+      { id: 'armor_alloy', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', cost: { alloy: 60, core: 1 }, unlocked: false, group: 'armor', use: '출격 준비에서 방어구 칸에 장착', now: '기본 방탄복 7명 · 강화 방호복 1명', effects: ['최대 HP +50', '받는 피해 −20%'], research: ['외계 합금 가공'], owned: 0 },
     ],
     research: [
       { id: 'laser', name: '레이저 무기', desc: '모든 병과 무기 2단계 해금', cost: { sample: 150, alloy: 30 }, state: 'active', progress: 0.4, days: 6, unlocks: ['레이저 무기 제작'], story: 'path', art: 'tier:laser', kindName: '기술 분석', unlockItems: [{ text: '레이저 무기 제작', item: 'gun_assault_rifle_laser' }] },
@@ -248,7 +248,7 @@ export function createMockBase(): BaseViewModel {
     shortages: [
       {
         key: 'sample', name: '에너지 시료', have: 340, shortBy: 40, shortTotal: 40, story: false,
-        blocking: [{ kind: 'craft', id: 'gun_dmr', name: '재래식 지정사수 소총', need: 380, story: false }],
+        blocking: [{ kind: 'craft', id: 'gun_dmr_conventional', name: '재래식 지정사수 소총', need: 380, story: false }],
         sources: [
           { kind: 'mission', label: '침묵하는 송신탑', missionId: 'm-gen-a', amount: 120, hoursLeft: 38 },
           { kind: 'monthly', label: '월간 보고 지원금 (12일 뒤, 약 180)', amount: 180 },
@@ -256,7 +256,7 @@ export function createMockBase(): BaseViewModel {
       },
       {
         key: 'alloy', name: '외계 합금', have: 45, shortBy: 15, shortTotal: 15, story: false,
-        blocking: [{ kind: 'craft', id: 'gun_dmr', name: '재래식 지정사수 소총', need: 60, story: false }],
+        blocking: [{ kind: 'craft', id: 'gun_dmr_conventional', name: '재래식 지정사수 소총', need: 60, story: false }],
         sources: [
           { kind: 'mission', label: '붉은 둥지', missionId: 'm-gen-b', amount: 40, hoursLeft: 20 },
           { kind: 'crash', label: '추락지·착륙지 회수' },
@@ -297,8 +297,8 @@ export function createMockBase(): BaseViewModel {
   refreshMockChoices(vm);
   // 협약 요청 (04 3.6 목업): 납품 가능 1건 + 재료 부족 1건
   vm.councilRequests = [
-    { id: 'req-1', regionName: '서유럽', label: '외계 합금 20', quantity: 20, have: vm.materials.alloy, rewardText: '자금 +56 · 기술자 +1 · 공포 −1', daysLeft: 9, block: null },
-    { id: 'req-2', regionName: '동아시아', label: '핵심 부품 3', quantity: 3, have: vm.materials.core, rewardText: '자금 +80 · 과학자 +2 · 공포 −1', daysLeft: 2, block: `보유 ${vm.materials.core}/3` },
+    { id: 'req-1', regionName: '서유럽', label: '외계 합금 20', item: 'alloy', quantity: 20, have: vm.materials.alloy, rewardText: '자금 +56 · 기술자 +1 · 공포 −1', daysLeft: 9, block: null },
+    { id: 'req-2', regionName: '동아시아', label: '핵심 부품 3', item: 'core', quantity: 3, have: vm.materials.core, rewardText: '자금 +80 · 과학자 +2 · 공포 −1', daysLeft: 2, block: `보유 ${vm.materials.core}/3` },
   ];
   // 장교 훈련 과제 (목업: 유럽 권역 보너스로 50% 할인, 첫 과제 이수, 소위 4 이상만 있음)
   vm.trainings = TRAINING_PROJECTS.map((d, i) => ({

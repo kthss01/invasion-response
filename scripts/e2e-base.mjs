@@ -249,20 +249,28 @@ await tab('정비소');
 const owned0 = await base(() => window.__slBase.vm.items.find((i) => i.id === 'grenade').owned);
 await page.locator('.craft-row[data-craft="grenade"] button').click();
 check('제작 → 재고 증가', (await base(() => window.__slBase.vm.items.find((i) => i.id === 'grenade').owned)) === owned0 + 1);
-check('잠긴 제작 항목은 비활성', await page.locator('.craft-row[data-craft="alloy-armor"] button').isDisabled());
+check('잠긴 제작 항목은 비활성', await page.locator('.craft-row[data-craft="armor_alloy"] button').isDisabled());
 await shot('4-engineering');
 // 결정 57: 고른 장비 상세에 비교 수치·재료 표·얻는 곳, 잠긴 장비에는 필요한 연구
-await page.locator('.craft-row[data-craft="gun_dmr"] .craft-info').click();
+await page.locator('.craft-row[data-craft="gun_dmr_conventional"] .craft-info').click();
 const cd = await page.evaluate(() => ({
   id: document.querySelector('.craft-detail')?.dataset.detail,
   delta: document.querySelectorAll('.craft-detail .gun-stat.up, .craft-detail .gun-stat.down').length,
   short: document.querySelectorAll('.craft-detail .fac-cost tr.short').length,
   src: document.querySelector('.craft-detail .fac-sources')?.textContent ?? '',
   make: document.querySelector('.craft-detail .craft-make')?.disabled,
-  why: document.querySelector('.craft-row[data-craft="alloy-armor"] .craft-why')?.textContent ?? '',
+  why: document.querySelector('.craft-row[data-craft="armor_alloy"] .craft-why')?.textContent ?? '',
 }));
-check('제작 상세: 수치 비교·부족한 재료 2줄·얻는 곳, 잠긴 장비는 필요한 연구', cd.id === 'gun_dmr' && cd.delta >= 2 && cd.short === 2 && cd.src.includes('침묵하는 송신탑') && cd.make === true && cd.why === '연구 필요: 외계 합금 가공', JSON.stringify(cd));
+check('제작 상세: 수치 비교·부족한 재료 2줄·얻는 곳, 잠긴 장비는 필요한 연구', cd.id === 'gun_dmr_conventional' && cd.delta >= 2 && cd.short === 2 && cd.src.includes('침묵하는 송신탑') && cd.make === true && cd.why === '연구 필요: 외계 합금 가공', JSON.stringify(cd));
+// 결정 68: 목록·상세·재료·창고의 그림이 모두 그려지고, 창고 그림을 누르면 그 장비의 상세
+const blankPics = () => page.evaluate(() => [...document.querySelectorAll('.engineering .fac-pic')].filter((p) => !p.querySelector('canvas')).map((p) => p.dataset.pic));
+const picsReady = () => page.waitForFunction(() => { const c = [...document.querySelectorAll('.engineering .fac-pic canvas')]; return c.length > 0 && c.every((x) => x.dataset.ready === '1'); }, null, { timeout: 15000 }).then(() => true, () => false);
+check('제작 작업대: 모든 품목에 그림', (await blankPics()).length === 0 && (await picsReady()), (await blankPics()).join(','));
+check('작업대마다 "여기서 하는 일" 안내', (await page.locator('.eng-guide').innerText()).includes('여기서 하는 일'));
+await page.locator('.inv-row', { hasText: '강화 방호복' }).click();
+check('창고 그림 → 그 장비 상세', (await page.locator('.craft-detail').getAttribute('data-detail')) === 'armor_reinforced');
 await page.locator('.eng-tab[data-eng="foundry"]').click();
+check('개량 공방: 모든 과제에 그림', (await blankPics()).length === 0 && (await picsReady()), (await blankPics()).join(','));
 // 개량 공방 (squad-meta listFoundry 형식): 16과제, 상태별 표시, 시작·취소
 const fd = await page.evaluate(() => ({
   rows: document.querySelectorAll('.foundry-row').length,
@@ -289,6 +297,7 @@ check('개량 취소 → 시작 가능', await page.evaluate(() => !!document.qu
 const sampleBeforeSat = await base(() => window.__slBase.vm.materials.sample);
 await base(() => { window.__slBase.vm.materials.sample = 150; });
 await page.locator('.eng-tab[data-eng="supply"]').click();
+check('납품과 위성: 모든 품목에 그림', (await blankPics()).length === 0 && (await picsReady()), (await blankPics()).join(','));
 await page.locator('.satellite-order-btn[data-qty="1"]').scrollIntoViewIfNeeded();
 const sat0 = await page.evaluate(() => ({
   head: [...document.querySelectorAll('.satellite-head .chip')].map((e) => e.textContent).join('|'),
@@ -422,7 +431,7 @@ await page.locator('.slot-card[data-slot="1"] .equip-item').selectOption('scope'
 const scopeOk = await base((sid) => window.__slBase.vm.roster.find((s) => s.id === sid).loadout.items[0] ?? null, sid1);
 // 조준경 1개는 s2 가 장착 중이라 다른 대원은 고를 수 없다 (s2 자신이면 이미 장착)
 check('장비 재고 제한 반영', sid1 === 's2' ? scopeOk === 'scope' : await page.locator('.slot-card[data-slot="1"] .equip-item option[value="scope"]').isDisabled(), `${firstName} ${scopeOk}`);
-await page.locator('.slot-card[data-slot="1"] .equip-armor').selectOption('plated');
+await page.locator('.slot-card[data-slot="1"] .equip-armor').selectOption('armor_reinforced');
 await shot('7-launch');
 await page.locator('.launch-go').click();
 const launches = await base(() => window.__slBase.launches);

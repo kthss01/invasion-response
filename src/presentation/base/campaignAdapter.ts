@@ -281,6 +281,7 @@ function councilRequestRows(c: CampaignState): CouncilRequestRow[] {
     id: r.id,
     regionName: r.regionName,
     label: r.label,
+    item: r.kind === 'item' ? r.key : 'satellite',
     quantity: r.quantity,
     have: r.have,
     rewardText: r.rewardText,

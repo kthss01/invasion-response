@@ -58,10 +58,14 @@ export interface CraftView {
   group?: CraftGroup;
   /** 만들면 좋아지는 수치. 예: ["최대 HP +20", "받는 피해 −10%"] */
   effects?: string[];
-  /** 총기 수치 칸: 병과 기본 총(재래식)과 비교한 ▲▼ */
+  /** 총기 수치 칸: 그 병과가 지금 쓰는 총(없으면 기본 총)과 비교한 ▲▼ */
   chips?: GunStatChip[];
-  /** chips 의 비교 기준 이름. 예: "재래식 돌격소총" */
+  /** chips 의 비교 기준. 예: "저격병이 지금 쓰는 재래식 저격총" */
   versus?: string;
+  /** 어디에 쓰는가 (결정 68). 예: "출격 준비에서 주무기로 장착" */
+  use?: string;
+  /** 같은 칸에 지금 끼고 있는 것. 예: "기본 방탄복 4명 · 강화 방호복 2명" */
+  now?: string;
   /** 쓸 수 있는 병과 이름. 모두 쓸 수 있으면 없음 */
   classes?: string[];
   /** 잠겨 있을 때 끝내야 할 연구 이름 */
@@ -756,6 +760,8 @@ export interface CouncilRequestRow {
   /** 예: "자금 +56 · 기술자 +1 · 공포 −1" */
   rewardText: string;
   daysLeft: number;
+  /** 그림 키: 재료·노획물 ItemKey 또는 'satellite' (결정 68) */
+  item?: string;
   /** 납품할 수 없는 이유 문구 (가능하면 null) */
   block: string | null;
 }

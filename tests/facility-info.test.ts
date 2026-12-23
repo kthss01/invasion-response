@@ -5,6 +5,9 @@ import { RESEARCH, SQUAD_SIZE_UPGRADES } from '../src/content/research';
 import { STORY_MISSIONS } from '../src/content/missions';
 import { listResearch, newCampaign, nextStoryMission, type CampaignState } from '../src/meta';
 import { craftDetail, effectTexts, researchDetail, researchMasked, storyGateView, storyResearch, trainingNeeds, trainingTarget, unlockItem, unlockText, upgradeNeeds } from '../src/presentation/base/facilityInfo';
+import { hasItemArt } from '../src/presentation/art/itemArt';
+import { campaignToBaseVm } from '../src/presentation/base/campaignAdapter';
+import { createMockBase } from '../src/presentation/base/mock';
 import { costShort, sourceTexts } from '../src/presentation/base/model';
 
 const fresh = (): CampaignState => newCampaign(2026);
@@ -38,6 +41,31 @@ describe('정비소 설명 (결정 57)', () => {
     const vm = { shortages: [{ key: 'alloy' as const, name: '외계 합금', have: 0, shortBy: 5, shortTotal: 5, story: false, blocking: [], sources: [{ kind: 'mission' as const, label: '붉은 둥지', missionId: 'm', amount: 40, hoursLeft: 19.2 }] }] };
     expect(sourceTexts(vm, 'alloy')).toEqual(['작전 「붉은 둥지」 (+40, 20시간 남음)']);
     expect(sourceTexts(vm, 'core')).toEqual([]);
+  });
+});
+
+describe('정비소 그림 (결정 68)', () => {
+  it('정비소에 나오는 장비·재료·개량 과제·납품 품목에 모두 그림이 있다', () => {
+    for (const [name, vm] of [['캠페인', campaignToBaseVm(fresh())], ['목업', createMockBase()]] as const) {
+      const keys = [
+        ...vm.crafts.flatMap((c) => [c.id, ...Object.keys(c.cost)]),
+        ...[...vm.armors, ...vm.items].filter((g) => g.owned !== null).map((g) => g.id),
+        ...(vm.foundry ?? []).flatMap((f) => [f.def.id, ...Object.keys(f.items)]),
+        ...(vm.councilRequests ?? []).map((r) => r.item ?? '없음'),
+        'satellite',
+      ];
+      expect([...new Set(keys)].filter((k) => !hasItemArt(k)), name).toEqual([]);
+    }
+  });
+
+  it('쓰는 곳을 알리고, 대원이 쓰는 총이 있으면 그 총과 비교한다', () => {
+    const c = fresh();
+    const gun = ITEMS.find((i) => i.gun === 'dmr' && i.weaponTier === 'laser')!;
+    expect(craftDetail(c, gun).versus).toMatch(/^기본 재래식/);
+    Object.assign(c.roster[0], { classId: 'sniper' });
+    c.roster[0].loadout.gun = 'sniperRifle';
+    expect(craftDetail(c, gun).versus).toBe('저격병이 지금 쓰는 재래식 저격총');
+    expect(craftDetail(c, ITEMS.find((i) => i.id === 'armor_alloy')!)).toMatchObject({ use: expect.stringContaining('방어구'), now: expect.stringContaining('기본 방탄복') });
   });
 });
 

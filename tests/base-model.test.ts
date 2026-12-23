@@ -79,7 +79,7 @@ describe('기지 화면 모델', () => {
     // 구급 키트 2개 중 s1 이 하나 장착
     expect(gearAvailable(vm, 'medkit', null)).toBe(1);
     expect(gearAvailable(vm, 'medkit', 's1')).toBe(2);
-    expect(gearAvailable(vm, 'vest', null)).toBe(Infinity);
+    expect(gearAvailable(vm, 'armor_basic', null)).toBe(Infinity);
   });
 
   it('경험치 막대 비율과 비용 판정', () => {

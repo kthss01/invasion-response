@@ -9,11 +9,11 @@ import { ITEMS, findItem, type ItemDef, type ItemEffect } from '../../content/it
 import { STORY_MISSIONS } from '../../content/missions';
 import { RESEARCH, findResearch, type ResearchDef, type SquadSizeUpgradeDef, type TrainingEffect } from '../../content/research';
 import { bagCount, hasOfficerSchool, nextStoryMission, type CampaignState, type ResearchView as MetaResearchView } from '../../meta';
-import type { RankIndex, SoldierRecord } from '../../squad/contract';
+import type { GunId, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import { alienLook } from '../art/alienModel';
 import { hasItemArt } from '../art/itemArt';
 import { researchArt, researchEnemy } from '../art/researchArt';
-import { gunStatChips, isDeployable, type CraftView, type RequirementView, type ResearchPrereqView, type ResearchView, type StoryGateView, type TrainingTarget, type UnlockItemView } from './model';
+import { gunStatChips, isDeployable, soldierGun, type CraftView, type RequirementView, type ResearchPrereqView, type ResearchView, type StoryGateView, type TrainingTarget, type UnlockItemView } from './model';
 
 const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);
 const percent = (n: number): number => Math.round(n * 100);
@@ -37,19 +37,54 @@ function researchFor(c: CampaignState, key: string): string[] {
   return RESEARCH.filter((r) => r.unlocks.includes(key) && !c.research.done.includes(r.id)).map((r) => r.name);
 }
 
+const GEAR_USE: Record<ItemDef['slot'], string> = {
+  weapon: '출격 준비에서 주무기로 장착',
+  armor: '출격 준비에서 방어구 칸에 장착',
+  item: '출격 준비에서 소형 장비 칸에 장착',
+  artifact: '스토리 작전에 쓴다. 대원은 장착하지 않는다',
+};
+
+/** 많은 것부터 "이름 N명". 셋까지만 */
+function countNames(names: readonly string[]): string {
+  const n = new Map<string, number>();
+  for (const x of names) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v}명`).join(' · ');
+}
+
+/** 그 병과 대원이 지금 가장 많이 쓰는 총. 이 총(같은 단계)만 쓰거나 대원이 없으면 null */
+function carriedGun(c: CampaignState, d: ItemDef): { gun: GunId; tier: WeaponTier; cls: string } | null {
+  const n = new Map<string, { gun: GunId; tier: WeaponTier; cls: string; n: number }>();
+  for (const s of c.roster) {
+    if (s.classId === 'rookie' || !d.classes?.includes(s.classId)) continue;
+    const gun = soldierGun(s);
+    const tier = s.loadout.weaponTier;
+    if (gun === d.gun && tier === d.weaponTier) continue;
+    const e = n.get(`${gun}/${tier}`) ?? { gun, tier, cls: CLASS_NAMES[s.classId], n: 0 };
+    e.n++;
+    n.set(`${gun}/${tier}`, e);
+  }
+  return [...n.values()].sort((a, b) => b.n - a.n)[0] ?? null;
+}
+
 /** 제작품 한 줄에 붙일 설명 */
 export function craftDetail(c: CampaignState, d: ItemDef): Partial<CraftView> {
-  const out: Partial<CraftView> = { group: d.slot };
+  const out: Partial<CraftView> = { group: d.slot, use: GEAR_USE[d.slot] };
   if (d.gun && d.weaponTier) {
     const def = findGun(d.gun);
     const base = GUNS.find((g) => g.family === def?.family && g.standard);
-    if (base) {
-      out.chips = gunStatChips(gunStats(d.gun, d.weaponTier), false, gunStats(base.id, 'conventional'));
-      out.versus = gunDisplayName(base.id, 'conventional');
+    // 지금 대원이 쓰는 총과 비교한다. 쓸 대원이 아직 없으면 같은 계열의 기본 총과 (결정 68)
+    const now = carriedGun(c, d);
+    const ref = now ?? (base ? { gun: base.id, tier: 'conventional' as const } : null);
+    if (ref) {
+      out.chips = gunStatChips(gunStats(d.gun, d.weaponTier), false, gunStats(ref.gun, ref.tier));
+      out.versus = now ? `${now.cls}이 지금 쓰는 ${gunDisplayName(now.gun, now.tier)}` : `기본 ${gunDisplayName(ref.gun, ref.tier)}`;
     }
   } else {
     const effects = effectTexts(d.effect);
     if (effects.length > 0) out.effects = effects;
+    const worn = c.roster.flatMap((s) => (d.slot === 'armor' ? [s.loadout.armor] : d.slot === 'item' ? s.loadout.items : []));
+    if (worn.length > 0) out.now = countNames(worn.map((id) => findItem(id)?.name ?? id));
+    else if (d.slot === 'item') out.now = '아무도 끼지 않음';
   }
   if (d.classes) out.classes = d.classes.filter((k) => k !== 'rookie').map((k) => CLASS_NAMES[k]);
   const keys = [d.unlock, ...(d.requires ?? [])].filter((k): k is string => k !== undefined);

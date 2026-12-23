@@ -2,12 +2,19 @@
 // 결정 57: 무엇을 왜 만드는지(좋아지는 수치), 무엇이 모자라고 어디서 얻는지가 먼저 보이게 한다.
 import { itemName } from '../../content/content';
 import type { FoundryView } from '../../meta/foundry';
-import { costChips, costTable, facilityHead, fold, groupHead, guideCard, meter, needList, shortKeys, sourceList } from './facilityParts';
+import { costChip, costChips, costTable, facilityHead, fold, groupHead, guideCard, meter, needList, picture, shortKeys, sourceList } from './facilityParts';
 import { canAfford, craftAtMax, foundryShortageText, gearAvailable, researchName, satelliteOrderBlocks, type BaseUiState, type BaseViewModel, type CouncilRequestRow, type CraftGroup, type CraftView, type EngTab, type SatelliteOrderView } from './model';
 import { type BaseCallbacks, button, el } from './viewParts';
 
 const GROUP_NAMES: Record<CraftGroup, string> = { artifact: '스토리 제작품', weapon: '무기', armor: '방어구', item: '소형 장비' };
 const GROUP_ORDER: readonly CraftGroup[] = ['artifact', 'armor', 'item', 'weapon'];
+
+/** 처음 들어온 사람을 위한 한 줄 (결정 68) */
+const BENCH_GUIDE: Record<EngTab, string> = {
+  craft: '왼쪽에서 장비를 고르고 오른쪽에서 확인한 뒤 만든다. 만든 장비는 출격 준비에서 대원에게 끼운다. 대원이 전사하면 낀 장비도 잃는다.',
+  foundry: '이미 쓰는 장비의 성능을 한꺼번에 올린다. 시작해 두면 시간이 흐르며 끝나고, 모든 대원에게 적용된다.',
+  supply: '협약 나라가 부탁한 물건을 보내 보상을 받고, 지역을 지켜볼 위성을 주문한다.',
+};
 
 const craftable = (vm: BaseViewModel, c: CraftView): boolean => c.unlocked && !craftAtMax(c) && canAfford(vm.materials, c.cost);
 
@@ -17,22 +24,20 @@ export function renderEngineering(vm: BaseViewModel, ui: BaseUiState, cb: BaseCa
   const working = vm.foundry?.filter((f) => f.status === 'active').length ?? 0;
   const canStart = vm.foundry?.filter((f) => f.status === 'available').length ?? 0;
   const hasFoundry = vm.foundry !== undefined && !vm.foundry.some((f) => f.shortages.some((s) => s.kind === 'facility'));
-  sec.append(
-    facilityHead(
-      'engineering',
-      '정비소',
-      '장비를 만들고 개량한다. 대원이 전사하면 장착한 장비도 잃는다.',
-      [
-        { ground: 'engineering', name: '정비 본부' },
-        ...(vm.foundry ? [{ facility: 'foundry' as const, built: hasFoundry, name: '개량 공방' }] : []),
-      ],
-      [
-        ...(vm.engineers !== undefined ? [{ label: '기술자', value: `${vm.engineers}명` }] : []),
-        { label: '지금 제작 가능', value: `${ready}종`, tone: ready > 0 ? ('safe' as const) : undefined },
-        ...(vm.foundry ? [{ label: '진행 중인 개량', value: `${working}건` }] : []),
-      ],
-      { research: false, engineering: working > 0, foundry: working > 0 },
-    ),
+  const head = facilityHead(
+    'engineering',
+    '정비소',
+    '',
+    [
+      { ground: 'engineering', name: '정비 본부' },
+      ...(vm.foundry ? [{ facility: 'foundry' as const, built: hasFoundry, name: '개량 공방' }] : []),
+    ],
+    [
+      ...(vm.engineers !== undefined ? [{ label: '기술자', value: `${vm.engineers}명` }] : []),
+      { label: '지금 제작 가능', value: `${ready}종`, tone: ready > 0 ? ('safe' as const) : undefined },
+      ...(vm.foundry ? [{ label: '진행 중인 개량', value: `${working}건` }] : []),
+    ],
+    { research: false, engineering: working > 0, foundry: working > 0 },
   );
 
   const requests = vm.councilRequests?.length ?? 0;
@@ -52,7 +57,10 @@ export function renderEngineering(vm: BaseViewModel, ui: BaseUiState, cb: BaseCa
     b.append(el('span', undefined, t.name), el('small', undefined, t.note));
     bar.append(b);
   }
-  sec.append(bar);
+  const guide = el('p', 'subtitle eng-guide');
+  guide.append(el('b', undefined, '여기서 하는 일 '), BENCH_GUIDE[tab]);
+  head.querySelector('.fac-title .subtitle')?.replaceWith(guide);
+  sec.append(head, bar);
 
   if (tab === 'foundry' && vm.foundry) sec.append(renderFoundry(vm, vm.foundry, ui, cb, hasFoundry));
   else if (tab === 'supply') {
@@ -99,7 +107,7 @@ function craftRow(vm: BaseViewModel, c: CraftView, picked: boolean, cb: BaseCall
   info.append(name, el('span', 'craft-why', why));
   const make = button(full ? '보유 중' : '제작', () => cb.onCraft(c.id), 'ui-btn craft-go', !ok);
   make.addEventListener('click', (e) => e.stopPropagation());
-  row.append(info, el('span', 'craft-stock', c.owned !== undefined ? `재고 ${c.owned}` : ''), costChips(c.cost, vm.materials), make);
+  row.append(picture(c.id, 'row'), info, el('span', 'craft-stock', c.owned !== undefined ? `재고 ${c.owned}` : ''), costChips(c.cost, vm.materials), make);
   return row;
 }
 
@@ -118,7 +126,7 @@ function renderCraft(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTM
   if (locked.length > 0) list.append(fold('craft-locked', `연구가 필요한 장비 ${locked.length}종`, ui, cb, locked.map((c) => craftRow(vm, c, c === picked, cb))));
   const side = el('div', 'fac-side');
   if (picked) side.append(craftDetailCard(vm, picked, cb));
-  side.append(stockCard(vm));
+  list.append(stockGrid(vm, cb));
   split.append(list, side);
   return split;
 }
@@ -127,8 +135,18 @@ function renderCraft(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTM
 function craftDetailCard(vm: BaseViewModel, c: CraftView, cb: BaseCallbacks): HTMLElement {
   const card = el('div', 'ui-card craft-detail');
   card.dataset.detail = c.id;
-  const users = c.classes?.length ? c.classes.join(', ') : c.group === 'artifact' ? '장착하지 않음' : '모든 병과';
-  card.append(el('span', 'ui-label', `${GROUP_NAMES[c.group ?? 'item']} · ${users}`), el('h3', 'ui-title', c.name), el('p', 'ui-text', c.desc));
+  // 큰 그림 바로 아래 이름: 무엇인지가 먼저 보인다 (결정 68)
+  const title = el('div', 'craft-title');
+  title.append(el('h3', 'ui-title', c.name), el('span', 'fac-dim', GROUP_NAMES[c.group ?? 'item']));
+  card.append(picture(c.id, 'large'), title, el('p', 'ui-text', c.desc));
+  const facts = el('dl', 'craft-facts');
+  const fact = (k: string, v: string | undefined): void => {
+    if (v) facts.append(el('dt', undefined, k), el('dd', undefined, v));
+  };
+  if (c.group !== 'artifact') fact('쓰는 대원', c.classes?.length ? c.classes.join(', ') : '모든 병과');
+  fact('쓰는 곳', c.use);
+  fact('지금 낀 것', c.now);
+  if (facts.childElementCount > 0) card.append(facts);
   if (c.chips && c.chips.length > 0) {
     const box = el('div', 'gun-stats craft-stats');
     for (const x of c.chips) {
@@ -137,10 +155,10 @@ function craftDetailCard(vm: BaseViewModel, c: CraftView, cb: BaseCallbacks): HT
       box.append(chip);
     }
     card.append(box);
-    if (c.versus) card.append(el('p', 'craft-versus', `▲ 나아짐 ▼ 나빠짐 — ${c.versus}과 비교`));
+    if (c.versus) card.append(el('p', 'craft-versus', `비교: ${c.versus}`));
   } else if (c.effects && c.effects.length > 0) {
     const box = el('div', 'gun-stats craft-stats');
-    for (const t of c.effects) box.append(el('span', 'gun-stat', t));
+    for (const t of c.effects) box.append(el('span', 'gun-stat up', t));
     card.append(box);
   }
   card.append(costTable(c.cost, vm.materials));
@@ -155,18 +173,24 @@ function craftDetailCard(vm: BaseViewModel, c: CraftView, cb: BaseCallbacks): HT
 }
 
 /** 창고: 가진 것만. 여유 = 아무도 장착하지 않은 수 */
-function stockCard(vm: BaseViewModel): HTMLElement {
-  const card = el('div', 'ui-card inventory');
-  card.append(el('span', 'ui-label', '창고 — 여유 / 보유'));
+/** 창고: 만들어 둔 장비를 그림으로. 누르면 그 장비의 상세를 본다 */
+function stockGrid(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'inventory');
   const owned = [...vm.armors, ...vm.items].filter((g) => g.owned !== null && g.owned > 0);
-  if (owned.length === 0) card.append(el('p', 'ui-text', '따로 만든 장비가 없다. 기본 방탄복과 기본 총은 늘 지급된다.'));
+  box.append(groupHead('창고', '여유 / 보유'));
+  if (owned.length === 0) box.append(el('p', 'ui-text', '따로 만든 장비가 없다. 기본 방탄복과 기본 총은 늘 지급된다.'));
+  const grid = el('div', 'inv-grid');
   for (const g of owned) {
     const free = Math.max(0, gearAvailable(vm, g.id, null));
-    const r = el('div', 'inv-row', undefined, { title: g.desc });
-    r.append(el('span', undefined, g.name), el('b', free > 0 ? undefined : 'tone-caution', `${free} / ${g.owned}`));
-    card.append(r);
+    const r = button('', () => cb.onPickCraft?.(g.id), 'inv-row', !vm.crafts.some((c) => c.id === g.id));
+    r.title = g.desc;
+    const text = el('span', 'inv-text');
+    text.append(el('span', undefined, g.name), el('b', free > 0 ? undefined : 'tone-caution', `${free} / ${g.owned}`));
+    r.append(picture(g.id, 'row'), text);
+    grid.append(r);
   }
-  return card;
+  box.append(grid);
+  return box;
 }
 
 // ---------- 협약 요청 ----------
@@ -187,6 +211,7 @@ function renderCouncilRequests(list: readonly CouncilRequestRow[], cb: BaseCallb
       el('span', 'request-reward', `보상: ${r.rewardText}`),
     );
     if (r.block) info.append(el('span', 'tone-danger foundry-note request-block', r.block));
+    if (r.item) row.append(picture(r.item, 'row'));
     const side = el('div', 'foundry-side');
     side.append(el('span', `chip${r.have >= r.quantity ? ' extract' : ''}`, `보유 ${r.have} / ${r.quantity}`));
     if (cb.onFulfillRequest) side.append(button('납품', () => cb.onFulfillRequest?.(r.id), `ui-btn${r.block ? '' : ' primary'} request-fulfill`, r.block !== null));
@@ -211,7 +236,7 @@ function renderSatellites(s: SatelliteOrderView, cb: BaseCallbacks): HTMLElement
   if (blocks1.length > 0) info.append(el('span', 'tone-danger foundry-note satellite-block', blocks1.join(' · ')));
   if (s.inUse + s.stock >= s.capacity) info.append(el('span', 'foundry-note satellite-cap', '위성 통신소 용량이 찼다 — 더 올리려면 기지 건설로 통신소를 늘려야 한다'));
   const side = el('div', 'foundry-side');
-  side.append(el('span', 'chip', `한 기당 에너지 시료 ${s.unitCost}`), el('span', 'fac-dim', `${s.days}일 · 기술자 ${s.minEngineers}명 이상`));
+  side.append(costChip('sample', 'chip', `한 기당 에너지 시료 ${s.unitCost}`), el('span', 'fac-dim', `${s.days}일 · 기술자 ${s.minEngineers}명 이상`));
   if (cb.onOrderSatellite) {
     for (const q of [1, 2]) {
       const blocked = satelliteOrderBlocks(s, q).length > 0;
@@ -220,7 +245,7 @@ function renderSatellites(s: SatelliteOrderView, cb: BaseCallbacks): HTMLElement
       side.append(b);
     }
   }
-  card.append(info, side);
+  card.append(picture('satellite', 'large'), info, side);
   box.append(card);
   if (s.orders.length > 0) {
     const list = el('div', 'satellite-orders');
@@ -248,7 +273,7 @@ function renderFoundry(vm: BaseViewModel, list: readonly FoundryView[], ui: Base
     );
   const head = el('div', 'foundry-head');
   if (vm.engineers !== undefined) head.append(el('span', 'chip', `기술자 ${vm.engineers}명`));
-  head.append(el('span', 'fac-dim', '과제는 여러 개를 함께 돌릴 수 있고 시간이 흐르면 진행된다. 완료한 개량은 공방이 있는 동안 효과가 있다.'));
+  head.append(el('span', 'fac-dim', '여러 과제를 함께 돌릴 수 있다. 끝난 개량은 공방이 있는 동안만 효과가 있다.'));
   box.append(head);
   const rows = (s: FoundryView['status'][]): HTMLElement[] => list.filter((f) => s.includes(f.status)).map((f) => foundryRow(f, cb));
   const section = (title: string, items: HTMLElement[]): void => {
@@ -267,9 +292,11 @@ function renderFoundry(vm: BaseViewModel, list: readonly FoundryView[], ui: Base
 function foundryRow(f: FoundryView, cb: BaseCallbacks): HTMLElement {
   const row = el('div', `foundry-row state-${f.status}${f.status === 'done' && !f.effectOn ? ' off' : ''}`);
   row.dataset.foundry = f.def.id;
-  row.append(el('span', `ui-tag ${FOUNDRY_TONES[f.status]}`.trim(), FOUNDRY_STATE_NAMES[f.status]));
   const info = el('div', 'foundry-info');
-  info.append(el('strong', undefined, f.def.name), el('span', 'subtitle', f.def.description));
+  const name = el('strong', undefined, f.def.name);
+  name.append(el('span', `ui-tag ${FOUNDRY_TONES[f.status]}`.trim(), FOUNDRY_STATE_NAMES[f.status]));
+  row.append(picture(f.def.id, 'row'));
+  info.append(name, el('span', 'subtitle', f.def.description));
   if (f.status === 'locked') info.append(el('span', 'foundry-note', `연구 필요: ${researchName(f.def.prereq)}`));
   if (f.status === 'done' && !f.effectOn) info.append(el('span', 'tone-danger foundry-note', '효과 꺼짐 — 개량 공방이 철거됐다'));
   if (f.status === 'blocked') info.append(el('span', 'tone-danger foundry-note', f.shortages.map((s) => foundryShortageText(s, itemName)).join(' · ')));
@@ -281,8 +308,8 @@ function foundryRow(f: FoundryView, cb: BaseCallbacks): HTMLElement {
     if (cb.onFoundryCancel) side.append(button('취소 (50% 환불)', () => cb.onFoundryCancel?.(f.def.id), 'ui-btn ghost foundry-cancel'));
   } else if (f.status === 'available' || f.status === 'blocked') {
     const cost = el('div', 'foundry-cost');
-    cost.append(el('span', 'chip', `에너지 시료 ${f.funds}`));
-    for (const [k, n] of Object.entries(f.items)) if (n) cost.append(el('span', 'chip', `${itemName(k)} ${n}`));
+    cost.append(costChip('sample', 'chip', `에너지 시료 ${f.funds}`));
+    for (const [k, n] of Object.entries(f.items)) if (n) cost.append(costChip(k, 'chip', `${itemName(k)} ${n}`));
     side.append(cost, el('span', 'fac-dim', `${f.days}일 · 기술자 ${f.def.minEngineers}명 이상`));
     if (cb.onFoundryStart) side.append(button('개량 시작', () => cb.onFoundryStart?.(f.def.id), 'ui-btn foundry-start', f.status !== 'available'));
   }

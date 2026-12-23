@@ -288,7 +288,7 @@
 .eng-tabs {
   display: flex;
   gap: 4px;
-  margin-bottom: var(--sp-3);
+  margin-bottom: var(--sp-2);
 }
 
 .eng-tab {
@@ -323,10 +323,10 @@
 
 .engineering .craft-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 268px 76px;
+  grid-template-columns: 96px minmax(0, 1fr) 52px 184px 70px;
   gap: var(--sp-3);
-  min-height: 54px;
-  padding: 6px 10px 6px 12px;
+  min-height: 62px;
+  padding: 3px 10px 3px 4px;
   background: var(--surface-2);
   border-left: 3px solid var(--edge-2);
   cursor: pointer;
@@ -414,27 +414,155 @@
 }
 
 .craft-versus {
-  margin: -6px 0 0;
+  margin: -4px 0 0;
   color: var(--ink-3);
   font-size: var(--fs-small);
 }
 
-.engineering .inventory {
-  display: grid;
-  gap: 2px;
+/* 품목 그림 (결정 68). 그림 1px 이 목록 2px, 상세 3px, 재료 1px 이 되는 크기만 쓴다 */
+.fac-pic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 
-.engineering .inventory .inv-row {
+.fac-pic canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.fac-pic.row {
+  width: 96px;
+  height: 56px;
+  background: #0a121a;
+  box-shadow: inset 0 0 0 1px var(--edge-1);
+}
+
+.fac-pic.large {
+  width: 100%;
+  height: 176px;
+  background:
+    radial-gradient(ellipse at 50% 55%, rgba(255, 184, 74, 0.16), transparent 62%),
+    repeating-linear-gradient(0deg, transparent 0 23px, rgba(120, 160, 190, 0.07) 23px 24px),
+    repeating-linear-gradient(90deg, transparent 0 23px, rgba(120, 160, 190, 0.07) 23px 24px),
+    #0a121a;
+}
+
+.fac-pic.large canvas {
+  width: 264px !important; /* artView 가 넣는 2배 크기 대신 3배 */
+  height: 168px;
+}
+
+.fac-pic.cell {
+  width: 28px;
+  height: 28px;
+}
+
+.fac-pic.cell canvas {
+  width: 28px !important;
+}
+
+.fac-pic.mini {
+  width: 20px;
+  height: 20px;
+}
+
+.fac-pic.mini canvas {
+  width: 20px !important;
+}
+
+.chip.with-pic {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.craft-row.locked .fac-pic,
+.foundry-row.state-locked .fac-pic {
+  filter: grayscale(1) brightness(0.65);
+}
+
+.craft-detail > .fac-pic.large {
+  width: auto;
+  height: 168px;
+  margin: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-4)) 0;
+}
+
+.engineering .craft-detail {
+  gap: var(--sp-2);
+}
+
+.craft-title {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  padding: 3px 0;
-  border: 0;
-  background: none;
+  gap: var(--sp-2);
+}
+
+.craft-detail .craft-title .ui-title {
+  margin: 0;
+}
+
+.craft-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--sp-3);
+  margin: 0;
   font-size: var(--fs-small);
 }
 
-.engineering .inv-row b {
-  font-family: var(--mono);
+.craft-facts dt {
+  color: var(--ink-3);
+}
+
+.craft-facts dd {
+  margin: 0;
+}
+
+.fac-cost .fac-pic {
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.eng-guide b {
+  margin-right: 4px;
+  color: var(--c-action);
+}
+
+.engineering .inventory {
+  margin-top: var(--sp-3);
+}
+
+.inv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 6px;
+}
+
+.engineering .inv-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 5px;
+  border: 1px solid var(--edge-1);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  text-align: left;
+}
+
+.engineering .inv-row:not(:disabled):hover {
+  border-color: var(--c-action);
+}
+
+.inv-text {
+  display: grid;
+  min-width: 0;
+  font-weight: 400;
 }
 
 .engineering .foundry,
@@ -448,13 +576,19 @@
 }
 
 .engineering .foundry-row {
-  grid-template-columns: 84px minmax(0, 1fr) auto;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
   padding: 8px 12px;
   background: var(--surface-2);
 }
 
-.engineering .foundry-row > .ui-tag {
-  justify-content: center;
+.engineering .foundry-info strong {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.engineering .request-row {
+  grid-template-columns: 96px minmax(0, 1fr) auto;
 }
 
 .engineering .foundry-row.state-active {
@@ -515,7 +649,7 @@
   border-left-color: var(--edge-2);
 }
 
-.engineering .satellite-row > div:first-child {
+.engineering .satellite-row > .foundry-info {
   display: grid;
   gap: 6px;
   justify-items: start;
