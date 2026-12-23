@@ -57,7 +57,7 @@ export const RIVAL_STATS: Record<RivalBranch, { hp: number; radius: number; spee
   marksman: { hp: 55, radius: 12, speed: 125, hold: 560, fireRange: 700, threat: 1.6 },
   medic: { hp: 70, radius: 12, speed: 130, hold: 360, fireRange: 0, threat: 1.6 },
   leader: { hp: 180, radius: 13, speed: 130, hold: 340, fireRange: 440, threat: 1.5 },
-  chief: { hp: 800, radius: 20, speed: 105, hold: 300, fireRange: 480, threat: 1.5 },
+  chief: { hp: 1200, radius: 20, speed: 105, hold: 300, fireRange: 480, threat: 1.5 },
 };
 
 export const RIVAL = {
@@ -115,7 +115,7 @@ export const RIVAL = {
   /**
    * 수석 응답자: 신호기를 켠 동안(channelSec) 제자리에서 무리를 부르고 피해를 덜 받는다. 끄면(fightSec) 직접 싸운다
    */
-  chief: { channelSec: 11, fightSec: 15, crowdMul: 2.2, channelDamageMul: 0.5, attackGap: 2.6 },
+  chief: { channelSec: 11, fightSec: 15, crowdMul: 2.2, channelDamageMul: 0.35, attackGap: 2.6 },
   /** 정예 조 (본부): 체력 배율, 물러나지 않는다 */
   elite: { hpMul: 1.4 },
   radio: {
