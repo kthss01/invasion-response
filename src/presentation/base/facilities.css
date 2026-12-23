@@ -843,6 +843,15 @@
   font-size: var(--fs-small);
 }
 
+/* 상세가 화면보다 길면 목록 끝까지 내리지 않고 이 칸만 따로 내려 본다 (머리 막대 61px + 여백) */
+@media (min-width: 1101px) {
+  .lab .fac-side {
+    max-height: calc(100vh - 84px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
 /* 고른 연구 (결정 68): 큰 그림이 먼저, 글은 짧게 */
 .research-detail,
 .research-sec,
@@ -894,7 +903,8 @@
   list-style: none;
 }
 
-.research-prereqs > ul:not(.fac-sources) {
+.research-opens > ul:not(.fac-sources),
+.research-links > ul:not(.fac-sources) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -917,6 +927,33 @@
 
 .research-prereqs li.met {
   color: var(--ink-2);
+}
+
+.research-sec li small {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.research-find b {
+  color: var(--c-tech);
+}
+
+.research-link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.research-link:hover {
+  border-color: var(--c-action);
 }
 
 .research-dot {

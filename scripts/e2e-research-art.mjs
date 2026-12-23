@@ -106,6 +106,28 @@ for (const [w, h] of [
     await page.keyboard.press('Enter');
     check(`${w} 키보드로도 고른다`, (await page.locator(`${lab} .research-detail`).getAttribute('data-detail')) === 'autopsy:brute');
 
+    // ---------- 안내: 알아내는 것 · 쓰는 곳 · 다음 연구 ----------
+    const guide = await page.evaluate(() => {
+      const root = document.querySelector('.base-screen:not(.hidden) .lab');
+      return { intro: root.querySelector('.fac-title .subtitle')?.textContent ?? '', uses: [...root.querySelectorAll('.research-opens li small')].map((n) => n.textContent) };
+    });
+    check(`${w} "여기서 하는 일" 한 줄과 열리는 것을 쓰는 곳`, guide.intro.startsWith('여기서 하는 일') && guide.uses.length > 0 && guide.uses.every((t) => t.includes(' · ')), JSON.stringify(guide.uses));
+    await pick('analysis:alloy');
+    await page.locator(`${lab} .research-next [data-link="analysis:core"]`).click();
+    check(`${w} 다음에 이어지는 연구를 누르면 그 연구로`, (await page.locator(`${lab} .research-detail`).getAttribute('data-detail')) === 'analysis:core');
+    // 오른쪽 칸만 내려도 끝까지 보이고, 줄을 골라도 목록 위치가 처음으로 튀지 않는다
+    const scroll = await page.evaluate(async () => {
+      const q = (s) => document.querySelector(`.base-screen:not(.hidden) ${s}`);
+      const scroller = () => { let n = q('.lab'); while (n && !(n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY))) n = n.parentElement; return n; };
+      const s0 = scroller();
+      s0.scrollTop = 9999;
+      const before = s0.scrollTop;
+      q('.research-row[data-research="autopsy:brute"]').click();
+      const side = q('.fac-side');
+      return { before, after: scroller()?.scrollTop ?? 0, sideFits: side.getBoundingClientRect().height <= innerHeight };
+    });
+    check(`${w} 줄을 골라도 스크롤 위치 유지, 상세 칸이 화면 높이 안`, Math.abs(scroll.before - scroll.after) < 60 && scroll.sideFits, JSON.stringify(scroll));
+
     // ---------- 진행 중 연구 ----------
     await page.locator(`${lab} .research-start`).click();
     const active = await page.evaluate(() => {

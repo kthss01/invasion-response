@@ -171,7 +171,9 @@ export function opensList(title: string, items: readonly UnlockItemView[]): HTML
   const ul = el('ul');
   for (const u of items) {
     const pic = u.item ? itemPicture(u.item, { size: 'icon' }) : u.facility ? facilityPicture(u.facility, { className: 'is-crop' }) : null;
-    ul.append(picLine(pic, el('span', undefined, u.text)));
+    const text = el('span', undefined, u.text);
+    if (u.use) text.append(el('small', undefined, u.use));
+    ul.append(picLine(pic, text));
   }
   box.append(el('b', undefined, title), ul);
   return box;

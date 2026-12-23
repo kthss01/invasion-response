@@ -130,6 +130,8 @@ export interface ResearchView {
   kindName?: string;
   /** 먼저 끝내야 할 연구. any = 묶음 가운데 하나면 된다 */
   prereqs?: ResearchPrereqView[];
+  /** 이 연구를 끝내야 할 수 있는 다음 연구 (끝난 것은 뺀다) */
+  next?: ResearchPrereqView[];
   /** 끝나면 열리는 것과 그 그림 (unlocks 와 같은 순서) */
   unlockItems?: UnlockItemView[];
   /** 기본 3종 밖 재료의 보유량 (costItems 의 키) */
@@ -149,6 +151,8 @@ export interface ResearchPrereqView {
 /** 연구가 여는 것 하나: 품목 그림(item) 또는 시설 그림(facility). 둘 다 없으면 글만 */
 export interface UnlockItemView {
   text: string;
+  /** 어디서 무엇에 쓰는지. 예: "정비소 · 최대 HP +15" */
+  use?: string;
   item?: string;
   facility?: FacilityId;
 }

@@ -79,6 +79,7 @@ describe('연구실 설명 (결정 57)', () => {
     for (const r of RESEARCH) {
       for (const k of r.unlocks) {
         const u = unlockItem(k);
+        if (u) expect(u.use, `${r.id} ${k} 쓰는 곳`).toMatch(/^(정비소|개량 공방|기지 건설|격납고|작전실) · /);
         if (u && !k.startsWith('chapter:')) expect(u.item ?? u.facility, `${r.id} ${k}`).toBeDefined();
       }
     }
@@ -107,6 +108,15 @@ describe('연구실 설명 (결정 57)', () => {
     const done = rows({ ...c, research: { ...c.research, done: ['analysis:alloy'] } }).get('analysis:alloy');
     expect(done?.report?.length).toBeGreaterThan(0);
     expect(done?.prereqs).toBeUndefined();
+  });
+
+  it('다음에 이어지는 연구: 끝난 것과 아직 드러나지 않은 스토리 연구는 뺀다', () => {
+    const c = fresh();
+    const next = (x: CampaignState, id: string) => researchDetail(x, listResearch(x).find((v) => v.def.id === id)!, new Map()).next?.map((p) => p.id) ?? [];
+    expect(next(c, 'analysis:alloy')).toContain('analysis:core');
+    expect(next(c, 'analysis:alloy')).not.toContain('story:wreck-analysis');
+    expect(next({ ...c, stores: { 'artifact:crash-core': 1 } }, 'analysis:alloy')).toContain('story:wreck-analysis');
+    expect(next({ ...c, research: { ...c.research, done: ['analysis:core'] } }, 'analysis:alloy')).not.toContain('analysis:core');
   });
 
   it('스토리 관문 연구는 gate, 그 앞 연구는 path', () => {

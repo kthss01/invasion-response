@@ -8,7 +8,7 @@ import { GUNS, TIER_UNLOCK, findGun, gunDisplayName, gunItemId, gunStats } from 
 import { ITEMS, findItem, type ItemDef, type ItemEffect } from '../../content/items';
 import { STORY_MISSIONS } from '../../content/missions';
 import { RESEARCH, findResearch, type ResearchDef, type SquadSizeUpgradeDef, type TrainingEffect } from '../../content/research';
-import { bagCount, hasOfficerSchool, nextStoryMission, type CampaignState, type ResearchView as MetaResearchView } from '../../meta';
+import { bagCount, hasOfficerSchool, nextStoryMission, researchVisible, type CampaignState, type ResearchView as MetaResearchView } from '../../meta';
 import type { GunId, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import { alienLook } from '../art/alienModel';
 import { hasItemArt } from '../art/itemArt';
@@ -131,12 +131,48 @@ export function unlockText(key: string): string | null {
   }
 }
 
-/** 연구 완료 효과 키 → 이름과 그림. 보일 뜻이 없는 키는 null */
+/** 연구가 연 것을 어디서 무엇에 쓰는지 한 줄. 모르는 키는 undefined */
+function unlockUse(key: string): string | undefined {
+  const [kind, id] = key.split(/:(.*)/);
+  switch (kind) {
+    case 'tier':
+      return '정비소 · 모든 병과의 총을 이 단계로 만든다';
+    case 'gun': {
+      const gun = GUNS.find((g) => g.unlock === key);
+      if (!gun) return undefined;
+      const users = gun.classes.filter((k) => k !== 'rookie').map((k) => CLASS_NAMES[k]);
+      return `정비소 · ${gun.description}${users.length > 0 ? ` (${users.join(', ')})` : ''}`;
+    }
+    case 'craft': {
+      const item = ITEMS.find((i) => i.unlock === key && i.slot !== 'weapon');
+      return item && `정비소 · ${item.description}`;
+    }
+    case 'foundry': {
+      const p = findFoundryProject(key);
+      return p && `개량 공방 · ${p.description}`;
+    }
+    case 'facility': {
+      const f = findFacility(id);
+      return f && `기지 건설 · ${f.blurb}`;
+    }
+    case 'part':
+      return HULLS[id] ? '격납고 · 새 요격기 기체' : '격납고 · 요격기에 단다';
+    case 'chapter':
+      return '작전실 · 조건을 채우면 출격할 수 있다';
+    default:
+      return undefined;
+  }
+}
+
+/** 연구 완료 효과 키 → 이름·쓰는 곳·그림. 보일 뜻이 없는 키는 null */
 export function unlockItem(key: string): UnlockItemView | null {
   const text = unlockText(key);
   if (text === null) return null;
+  const out: UnlockItemView = { text };
+  const use = unlockUse(key)?.replace(/\.$/, '');
+  if (use) out.use = use;
   const [kind, id] = key.split(/:(.*)/);
-  if (kind === 'facility') return { text, facility: id as FacilityId };
+  if (kind === 'facility') return { ...out, facility: id as FacilityId };
   let item: string | undefined;
   if (kind === 'tier') {
     const tier = (Object.keys(TIER_UNLOCK) as (keyof typeof TIER_UNLOCK)[]).find((t) => TIER_UNLOCK[t] === key);
@@ -147,7 +183,8 @@ export function unlockItem(key: string): UnlockItemView | null {
     if (gun) item = gunItemId(gun.id, 'conventional');
   } else if (kind === 'craft') item = ITEMS.find((i) => i.unlock === key && i.slot !== 'weapon')?.id;
   else if (kind === 'foundry' || kind === 'part') item = key;
-  return item !== undefined && hasItemArt(item) ? { text, item } : { text };
+  if (item !== undefined && hasItemArt(item)) out.item = item;
+  return out;
 }
 
 /** 연구 종류 이름. 기계는 해부가 아니라 분해라고 부른다 */
@@ -183,13 +220,20 @@ export function researchMasked(c: CampaignState, id: string): boolean {
   return enemy !== null && !enemyKnown(c, enemy);
 }
 
+function linkView(c: CampaignState, id: string, any = false): ResearchPrereqView {
+  const p: ResearchPrereqView = { id, name: findResearch(id)?.name ?? id, done: c.research.done.includes(id) };
+  if (any) p.any = true;
+  if (researchMasked(c, id)) p.masked = true;
+  return p;
+}
+
+/** 이 연구를 끝내야 할 수 있는 연구. 아직 목록에 없는 것(노획물을 얻어야 드러나는 스토리 연구)은 미리 알리지 않는다 */
+function nextViews(c: CampaignState, def: ResearchDef): ResearchPrereqView[] {
+  return RESEARCH.filter((r) => (r.prereqs.includes(def.id) || r.prereqsAny?.some((g) => g.includes(def.id))) && !c.research.done.includes(r.id) && researchVisible(c, r)).map((r) => linkView(c, r.id));
+}
+
 function prereqViews(c: CampaignState, def: ResearchDef): ResearchPrereqView[] {
-  const view = (id: string, any: boolean): ResearchPrereqView => {
-    const p: ResearchPrereqView = { id, name: findResearch(id)?.name ?? id, done: c.research.done.includes(id) };
-    if (any) p.any = true;
-    if (researchMasked(c, id)) p.masked = true;
-    return p;
-  };
+  const view = (id: string, any: boolean): ResearchPrereqView => linkView(c, id, any);
   return [...def.prereqs.map((id) => view(id, false)), ...(def.prereqsAny ?? []).flatMap((g) => g.map((id) => view(id, true)))];
 }
 
@@ -219,6 +263,8 @@ export function researchDetail(c: CampaignState, v: MetaResearchView, story: Rea
   if (items.length > 0) out.unlockItems = items.filter((u, i) => items.findIndex((x) => x.text === u.text) === i);
   out.kindName = researchKindName(v.def);
   if (researchMasked(c, v.def.id)) out.masked = true;
+  const next = nextViews(c, v.def);
+  if (next.length > 0) out.next = next;
   if (v.status === 'done') out.report = [...v.def.report];
   else {
     const prereqs = prereqViews(c, v.def);

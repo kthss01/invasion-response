@@ -305,7 +305,12 @@ export class BaseScreen {
     if (!this.vm || !this.ui) return;
     // 다시 그린 뒤에도 같은 자리의 입력 요소에 초점을 돌려준다
     const focusKey = focusKeyOf(document.activeElement);
+    // 같은 탭을 다시 그릴 때는 보던 자리를 지킨다 (아래쪽 줄을 골라도 맨 위로 튀지 않게)
+    const oldTab = this.root.querySelector<HTMLElement>('.base')?.dataset.tab;
+    const top = oldTab === this.ui.tab ? (this.root.querySelector('.base-main')?.scrollTop ?? 0) : 0;
     this.root.replaceChildren(renderBase(this.vm, this.ui, this.callbacks(), this.options));
+    const main = this.root.querySelector('.base-main');
+    if (main && top > 0) main.scrollTop = top;
     if (focusKey) (this.root.querySelector(focusKey) as HTMLElement | null)?.focus({ preventScroll: true });
   }
 

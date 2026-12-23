@@ -3,7 +3,7 @@
 import { MATERIAL_NAMES, WEAPON_TIER_NAMES, itemName } from '../../content/content';
 import { itemPicture, researchPicture } from '../art/artView';
 import { costChips, facilityHead, fold, groupHead, guideCard, meter, needList, opensList, picLine, shortKeys, sourceList } from './facilityParts';
-import { canAfford, costEntries, type BaseUiState, type BaseViewModel, type ResearchView, type StoryGateView } from './model';
+import { canAfford, costEntries, type BaseUiState, type BaseViewModel, type ResearchPrereqView, type ResearchView, type StoryGateView } from './model';
 import { type BaseCallbacks, button, el } from './viewParts';
 
 /** 목록과 상세가 함께 쓰는 연구실 상태 */
@@ -146,21 +146,29 @@ function costList(vm: BaseViewModel, r: ResearchView): HTMLElement | null {
   return box;
 }
 
-function prereqList(r: ResearchView): HTMLElement | null {
-  if (r.state !== 'locked' || !r.prereqs || r.prereqs.length === 0) return null;
-  const box = el('div', 'research-sec research-prereqs');
-  box.append(el('b', undefined, '먼저 끝내야 할 연구'));
+/** 앞뒤로 이어진 연구. 목록에 있는 연구면 눌러서 옮겨 간다 */
+function linkList(title: string, className: string, links: readonly ResearchPrereqView[], lab: LabState, cb: BaseCallbacks, mark: boolean): HTMLElement | null {
+  if (links.length === 0) return null;
+  const box = el('div', `research-sec research-links ${className}`);
   const ul = el('ul');
-  for (const p of r.prereqs) {
-    const text = el('span', undefined, `${p.done ? '✓' : '✗'} ${p.name}`);
-    if (p.any) text.append(el('small', undefined, ' (이 가운데 하나)'));
-    ul.append(picLine(researchPicture(p.id, { masked: p.masked }), text, p.done ? 'met' : 'unmet'));
+  for (const p of links) {
+    const text = el('span', undefined, mark ? `${p.done ? '✓' : '✗'} ${p.name}` : p.name);
+    if (p.any) text.append(el('small', undefined, '이 가운데 하나면 된다'));
+    const li = el('li', mark ? (p.done ? 'met' : 'unmet') : undefined);
+    const pic = researchPicture(p.id, { masked: p.masked }) ?? el('span', 'research-dot');
+    if (cb.onPickResearch && lab.vm.research.some((r) => r.id === p.id)) {
+      const b = button('', () => cb.onPickResearch?.(p.id), 'research-link');
+      b.dataset.link = p.id;
+      b.append(pic, text);
+      li.append(b);
+    } else li.append(pic, text);
+    ul.append(li);
   }
-  box.append(ul);
+  box.append(el('b', undefined, title), ul);
   return box;
 }
 
-/** 고른 연구: 큰 그림 → 설명(끝났으면 보고서) → 시작 → 열리는 것 → 재료 */
+/** 고른 연구: 큰 그림 → 설명(끝났으면 보고서) → 시작 → 재료 → 열리는 것 → 다음 연구 */
 function detailCard(r: ResearchView, lab: LabState, cb: BaseCallbacks): HTMLElement {
   const card = el('div', 'ui-card research-detail');
   card.dataset.detail = r.id;
@@ -174,14 +182,23 @@ function detailCard(r: ResearchView, lab: LabState, cb: BaseCallbacks): HTMLElem
     const rep = el('div', 'research-report');
     for (const t of r.report) rep.append(el('p', undefined, t));
     card.append(rep);
-  } else card.append(el('p', 'ui-text', r.desc));
+  } else {
+    const find = el('p', 'ui-text research-find');
+    find.append(el('b', undefined, '알아내는 것 '), r.desc);
+    card.append(find);
+  }
   // 시작 단추는 목록보다 위에: 여는 것이 많아도 첫 화면에서 바로 누를 수 있다
   if (r.state === 'available') {
     card.append(startButton(r, lab, 'ui-btn primary research-start', cb));
     const why = blockText(r, lab);
     if (why) card.append(el('p', 'research-note', why));
   }
-  for (const part of [prereqList(r), opensList(r.state === 'done' ? '이 연구로 열린 것' : '끝나면 열리는 것', r.unlockItems ?? []), r.state === 'done' ? null : costList(lab.vm, r)]) if (part) card.append(part);
+  for (const part of [
+    r.state === 'locked' ? linkList('먼저 끝내야 할 연구', 'research-prereqs', r.prereqs ?? [], lab, cb, true) : null,
+    r.state === 'done' ? null : costList(lab.vm, r),
+    opensList(r.state === 'done' ? '이 연구로 열린 것' : '끝나면 열리는 것', r.unlockItems ?? []),
+    linkList('다음에 이어지는 연구', 'research-next', r.next ?? [], lab, cb, false),
+  ]) if (part) card.append(part);
   return card;
 }
 
@@ -243,8 +260,12 @@ export function renderLab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks)
     ),
   );
 
+  // 정비소와 같은 모양의 한 줄 안내
+  const intro = el('p', 'subtitle eng-guide');
+  intro.append(el('b', undefined, '여기서 하는 일 '), '작전에서 가져온 것을 분석해 새 무기·장비·시설을 연다. 하나를 골라 시작해 두면 시간이 흐르며 끝난다.');
+  sec.querySelector('.fac-title .subtitle')?.replaceWith(intro);
   if (done.length < GUIDE_UNTIL) sec.append(guideStrip());
-  else sec.append(fold('lab-guide', '연구실에서 하는 일', ui, cb, [guideStrip()]));
+  else sec.append(fold('lab-guide', '연구가 진행되는 순서', ui, cb, [guideStrip()]));
 
   // 고르지 않았으면 지금 하는 연구, 없으면 바로 시작할 수 있는 첫 연구
   const picked = vm.research.find((r) => r.id === ui.researchId) ?? active ?? ready[0] ?? sorted[0] ?? locked[0] ?? done[0];

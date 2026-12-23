@@ -193,7 +193,7 @@ export function createMockBase(): BaseViewModel {
       { id: 'armor_alloy', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', cost: { alloy: 60, core: 1 }, unlocked: false, group: 'armor', use: '출격 준비에서 방어구 칸에 장착', now: '기본 방탄복 7명 · 강화 방호복 1명', effects: ['최대 HP +50', '받는 피해 −20%'], research: ['외계 합금 가공'], owned: 0 },
     ],
     research: [
-      { id: 'laser', name: '레이저 무기', desc: '모든 병과 무기 2단계 해금', cost: { sample: 150, alloy: 30 }, state: 'active', progress: 0.4, days: 6, unlocks: ['레이저 무기 제작'], story: 'path', art: 'tier:laser', kindName: '기술 분석', unlockItems: [{ text: '레이저 무기 제작', item: 'gun_assault_rifle_laser' }] },
+      { id: 'laser', name: '레이저 무기', desc: '모든 병과 무기 2단계 해금', cost: { sample: 150, alloy: 30 }, state: 'active', progress: 0.4, days: 6, unlocks: ['레이저 무기 제작'], story: 'path', art: 'tier:laser', kindName: '기술 분석', unlockItems: [{ text: '레이저 무기 제작', use: '정비소 · 모든 병과의 총을 이 단계로 만든다', item: 'gun_assault_rifle_laser' }], next: [{ id: 'tier:pulse', name: '펄스 무기', done: false }] },
       { id: 'alloy-armor', name: '외계 합금 가공', desc: '외계 합금 장갑 제작 해금', cost: { alloy: 40 }, state: 'available', days: 5, unlocks: ['외계 합금 장갑 제작'], story: 'gate', art: 'armor:alloy', kindName: '기술 분석', unlockItems: [{ text: '외계 합금 장갑 제작', item: 'armor_alloy' }], prereqs: [{ id: 'autopsy:brute', name: '갑주 돌격체 해부', done: true }] },
       {
         id: 'pulse',
