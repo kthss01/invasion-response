@@ -21,6 +21,7 @@ export const CHECKS = {
   chapters: { file: 'e2e-chapters.mjs', build: 'e2e', group: 'core' },
   base: { file: 'e2e-base.mjs', build: 'e2e', group: 'screens' },
   basebuild: { file: 'e2e-basebuild.mjs', build: 'e2e', group: 'screens' },
+  'research-art': { file: 'e2e-research-art.mjs', build: 'e2e', group: 'screens' },
   command: { file: 'e2e-command.mjs', build: 'e2e', group: 'screens' },
   prologue: { file: 'e2e-prologue.mjs', build: 'e2e', group: 'screens' },
   portraits: { file: 'e2e-portraits.mjs', build: 'e2e', group: 'screens' },
