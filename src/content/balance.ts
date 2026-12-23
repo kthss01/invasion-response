@@ -499,7 +499,7 @@ export const BALANCE = {
    * 교란: 조준 0 취급, 기동 × moveMul. 예고 중 최대 HP × cancelDamage 피해나 대상의 연막 진입으로 취소
    */
   /**
-   * 강습체 (03 3.6.4, 5.3 7번) [잠정]. 지금은 테스트 모드에서만 부른다(캠페인 등장표는 level-design 측정 뒤). ChapterDef.troopers 로 넣는다.
+   * 강습체 (03 3.6.4, 5.3 7번) [잠정]. 챕터 5·6 의 ChapterDef.troopers 로 나온다(level-design 측정 3.21절). 테스트 모드에서도 부른다.
    * 땅에서는 잿빛 사수 사격을 빌린다(3연발 퍼짐·받는 피해 −10% 는 후속). 활동 대원 clumpMin 명 이상이 반경 clumpRadius 안에 뭉쳐 있고
    * 그 중심이 throwRange 안이면 throwInterval 초마다 투척탄: fuse 초 예고 뒤 반경 blastRadius, 피해 blastDamage(위협도 배율).
    * 반경 roarRadius 안의 다른 적이 죽으면 포효: roarTime 초 동안 이동·사격 × roarMul, 끝난 뒤 roarCooldown 초 동안 다시 하지 않는다

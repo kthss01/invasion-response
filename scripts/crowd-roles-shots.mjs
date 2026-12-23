@@ -40,8 +40,9 @@ async function scene(name) {
       const ts = s.enemies.filter((e) => e.alive && e.role === 'trooper');
       ts.forEach((e, i) => { e.x = s.player.x + 230; e.y = s.player.y - 70 + i * 130; e.speed = 0; e.assault.throwCd = 0.05 + i * 0.4; });
       s.moveX = 0; s.moveY = 0;
-      if (scene === 'trooper-roar') for (const e of ts) { e.assault.roarLeft = s.balance.trooper.roarTime; } // 포효 직후 상태 (촬영 전용, 규칙은 단위 테스트)
-      for (let i = 0; i < 120 && !s.hazards.some((h) => h.kind === 'grenade' && h.delayLeft < 0.7); i++) sl.fastForward(1 / 60);
+      if (scene === 'trooper-roar') for (const e of ts) e.assault.roarLeft = s.balance.trooper.roarTime; // 포효 상태 (그림은 roarLeft 를 읽는다. 포효 조건은 단위 테스트)
+      // 투척탄 그림은 이벤트(grenadeThrown)로 그려지므로 빨리 감기 대신 실제 게임 고리로 돌린다 (공통 대기 0.6초가 뒤따른다)
+      for (let i = 0; i < 80 && !s.hazards.some((h) => h.kind === 'grenade' && h.delayLeft < 1.15); i++) await new Promise((r) => setTimeout(r, 25));
       return { troopers: ts.length, grenades: s.hazards.filter((h) => h.kind === 'grenade').length, roar: ts.map((e) => +e.assault.roarLeft.toFixed(2)).join(',') };
     }
     if (scene.startsWith('mind')) {

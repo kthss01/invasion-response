@@ -19,6 +19,7 @@ function trRun(mutate?: (c: ChapterDef) => void): RunState {
   for (const seg of c.spawn?.schedule ?? []) seg.rate = 0;
   delete c.linkers;
   delete c.repairDrones;
+  delete c.troopers;
   c.boss = { enabled: false };
   mutate?.(c);
   const s = squadRun(quietBalance((b) => {
@@ -43,9 +44,10 @@ function standAt(s: RunState, x: number, y: number, gap: number): void {
 }
 
 describe('강습체 (03 3.6.4)', () => {
-  it('기본 수치가 검증을 통과하고, 아직 어느 작전에도 나오지 않는다', () => {
+  it('기본 수치가 검증을 통과하고, 챕터 5·6 에만 나온다', () => {
     expect(validateBalance(BALANCE)).toEqual([]);
-    expect(CHAPTERS.every((c) => !c.troopers)).toBe(true);
+    expect(CHAPTERS.filter((c) => c.troopers).map((c) => c.number)).toEqual([5, 6]);
+    for (const n of [5, 6]) expect(validateChapter(CHAPTERS.find((c) => c.number === n)!, BALANCE)).toEqual([]);
     const c = structuredClone(findChapter('ch5-backtrace')!);
     c.troopers = { from: 60, interval: 40, count: 1, replaces: 4 };
     expect(validateChapter(c, BALANCE)).toEqual([]);
