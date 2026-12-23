@@ -196,11 +196,18 @@ describe('갑주 파괴 (03 3.6.4)', () => {
     expect(s.events.some((ev) => ev.type === 'armorBroken')).toBe(false);
   });
 
-  it('기본 HP 77 에 감소를 더한 유효 체력은 개정 전(HP 90)과 거의 같다', () => {
-    const a = BALANCE.crowdRoles.armor;
-    const hp = BALANCE.enemies.brute.hp;
-    const effective = (hp * (1 - a.threshold)) / a.damageMul + hp * a.threshold;
-    expect(Math.abs(effective - 90) / 90).toBeLessThan(0.05);
+  it('신병 소총의 처치 발 수는 갑주가 없던 때(HP 90)와 같다 — 피해 반올림 포함', () => {
+    const damage = BALANCE.squadWeapons.rifle.damage;
+    const s = armorRun();
+    const e = createEnemy(s, 'brute', 600, 0);
+    giveCrowdRoles(e);
+    e.hp = e.maxHp = BALANCE.enemies.brute.hp;
+    let shots = 0;
+    while (e.alive && shots < 100) {
+      damageEnemy(s, e, damage);
+      shots++;
+    }
+    expect(shots).toBe(Math.ceil(90 / damage));
   });
 
   it('지휘 개체·구조물·원거리·역할처럼 갑주 돌격체 외형만 빌린 적에는 걸지 않는다', () => {

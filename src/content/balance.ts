@@ -202,7 +202,7 @@ export const BALANCE = {
   enemies: {
     chaser: { hp: 25, speed: 75, contactDamage: 8, xp: 1, radius: 12 },
     runner: { hp: 15, speed: 150, contactDamage: 6, xp: 1, radius: 10 },
-    brute: { hp: 77, speed: 50, contactDamage: 16, xp: 3, radius: 18 }, // 갑주 파괴(crowdRoles.armor)로 90 → 77: 유효 체력 +17% 를 되돌려 처치 시간 유지 [잠정]
+    brute: { hp: 72, speed: 50, contactDamage: 16, xp: 3, radius: 18 }, // 갑주 파괴(crowdRoles.armor)로 90 → 72: 피해 반올림까지 넣어 신병 소총(7)의 처치 발 수 13발을 유지 (level-design 측정) [잠정]
   } as Record<EnemyKind, EnemyStats>,
   // [잠정] 챕터 2부터 등장하는 원거리 사격 개체. 챕터 1 생성 일정에는 없다.
   ranged: {
@@ -475,7 +475,7 @@ export const BALANCE = {
     host: { hp: 40, speed: 30, contactDamage: 6, radius: 14, hatchTime: 8, warnTime: 2, larvae: 3, larvaKind: 'chaser' as EnemyKind },
   },
   crowdRoles: {
-    flank: { angleDeg: 50, straightDistance: 150 },
+    flank: { angleDeg: 30, straightDistance: 150 }, // 50° 는 첫 작전 초보 봇 승률 −25%p 라 낮췄다 (level-design 측정)
     armor: { threshold: 0.5, damageMul: 0.75, brokenSpeedMul: 1.2 },
     packs: { from: 175, every: 8, sizeMin: 4, sizeMax: 6, maxLeaders: 3, leaderHpMul: 3, leaderRadiusMul: 1.2, auraRadius: 90, auraSpeedMul: 1.1, freezeTime: 1, spacing: 26 },
   },
