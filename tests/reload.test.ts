@@ -1,4 +1,4 @@
-// 장전 개편 (결정 73, 분대 설계 12.13): 직접 장전 명령의 순번·속도·결정성, 탄약 칸, 소리와 그림이 함께 쓰는 시간표.
+// 장전 개편 (결정 73, 분대 설계 12.12): 직접 장전 명령의 순번·속도·결정성, 탄약 칸, 소리와 그림이 함께 쓰는 시간표.
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { BELT_FEED, RELOAD_CUES, SHELL_PUSH, reloadCueOf, type ReloadCueId } from '../src/content/reloadCues';

@@ -1,4 +1,4 @@
-// 분대 장전 버튼의 표시 모델 (결정 73, 분대 설계 12.13). 순수 함수: 상태를 읽기만 한다.
+// 분대 장전 버튼의 표시 모델 (결정 73, 분대 설계 12.12). 순수 함수: 상태를 읽기만 한다.
 import { canOrderReload } from '../../simulation/reload';
 import type { RunState } from '../../simulation/state';
 

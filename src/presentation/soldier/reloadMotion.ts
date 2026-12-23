@@ -1,4 +1,4 @@
-// 무기별 장전 동작 (결정 73, 분대 설계 12.13): 탄창 빼기 → 새 탄창 끼우기 → 노리쇠 / 산탄 한 발씩 / 탄통과 탄띠 / 전지 교환.
+// 무기별 장전 동작 (결정 73, 분대 설계 12.12): 탄창 빼기 → 새 탄창 끼우기 → 노리쇠 / 산탄 한 발씩 / 탄통과 탄띠 / 전지 교환.
 // 시점은 소리와 같은 시간표(content/reloadCues.ts)를 읽으므로 딸깍 소리와 그림이 함께 움직인다.
 // reloadMotion 은 순수 함수, drawReload 는 총과 소품을 픽셀로 그린다. 원작 동작을 옮겨 그리지 않은 자체 도안이다. 색·거리는 [잠정].
 import { PIXEL, TIER_PALETTES, WEAPON_SPRITE, CARTOON, type WeaponKind } from '../../content/visuals';

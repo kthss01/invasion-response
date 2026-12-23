@@ -222,6 +222,9 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
 }
 
 .tac-extract[data-mode='confirm'] {
+  /* 확인 문구가 길어 바가 넓어지지 않게 한다 */
+  padding: 2px;
+  font-size: 11px;
   background: linear-gradient(#c2521c, #7a2c0a);
   outline-color: #ffd166;
   animation: tac-aim 0.5s ease-in-out infinite alternate;

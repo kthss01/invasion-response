@@ -25,6 +25,8 @@ const st = (fn, arg) => page.evaluate(fn, arg);
 const tick = async (n = 1) => {
   await st((k) => window.__sl.fastForward(k / 60), n);
   await page.waitForTimeout(60);
+  // 컴퓨터가 바쁘면 60ms 안에 한 장도 못 그린다: 실제로 두 프레임이 지나기를 기다린다
+  await st(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
 };
 /** 월드 좌표 → 화면 좌표 */
 const toScreen = (x, y) =>

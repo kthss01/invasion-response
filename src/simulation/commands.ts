@@ -9,7 +9,7 @@ import type { RunState } from './state';
 export type RunCommand =
   /** 탈출(철수) 요청: 수송기 호출 (분대 설계 12.1) */
   | { type: 'requestExtraction' }
-  /** 분대 장전 (결정 73, 12.13): 탄이 줄어든 대원이 적은 순서로 차례차례 장전한다 */
+  /** 분대 장전 (결정 73, 12.12): 탄이 줄어든 대원이 적은 순서로 차례차례 장전한다 */
   | { type: 'reload' }
   /**
    * 소형 장비 사용 (12.4). soldier = 대원 id, slot = 소형 장비 칸(0부터).
