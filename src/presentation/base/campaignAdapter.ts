@@ -70,7 +70,9 @@ import {
   upgradeSquadSize,
   weaponTierUnlocked,
   type BaseActionResult,
+  enhanceResultText,
   type CampaignState,
+  type EnhanceJob,
   type MetaError,
   type MetaResult,
   type ResearchView as MetaResearchView,
@@ -549,12 +551,17 @@ export function completionNotices(r: {
   researchCompleted?: readonly string[];
   completed?: readonly string[];
   foundryCompleted?: readonly string[];
+  enhanceCompleted?: readonly EnhanceJob[];
   baseEvents?: readonly BaseEvent[];
-}): string[] {
+}, c?: CampaignState): string[] {
   const out: string[] = [];
   for (const e of r.baseEvents ?? []) if (e.kind === 'built') out.push(`완공: ${facilityDef(e.facility).name}`);
   for (const id of [...(r.researchCompleted ?? []), ...(r.completed ?? [])]) out.push(`연구 완료: ${findResearch(id)?.name ?? id}`);
   for (const id of r.foundryCompleted ?? []) out.push(`개량 완료: ${listFoundryName(id)}`);
+  for (const job of c ? (r.enhanceCompleted ?? []) : []) {
+    const t = enhanceResultText(c!, job);
+    if (t) out.push(`${t.name} — ${t.result}`);
+  }
   return out;
 }
 
@@ -705,7 +712,7 @@ export const campaignActions = {
   passDays(c: CampaignState, days: number): AdapterResult {
     const r = passDays(c, days);
     if (!r.ok) return { ok: false, message: META_ERROR_TEXT[r.error] };
-    return { ok: true, campaign: r.campaign, save: true, notices: completionNotices(r) };
+    return { ok: true, campaign: r.campaign, save: true, notices: completionNotices(r, r.campaign) };
   },
 };
 

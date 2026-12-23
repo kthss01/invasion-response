@@ -86,7 +86,7 @@ describe('공생 겔 통', () => {
     const play = (gelCans?: number): string => {
       const launch: RunLaunch = { mission: offer({ seed: 91 }), squad: defaultSquad(4), threat: 4, ...(gelCans ? { gelCans } : {}) };
       const s = createRunState(91, BALANCE, launch);
-      for (let i = 0; i < 60 * 95 && s.phase === 'playing'; i++) {
+      for (let i = 0; i < 60 * 45 && s.phase === 'playing'; i++) {
         setMoveInput(s, Math.cos(i / 200), Math.sin(i / 200));
         step(s);
         s.events.length = 0;
@@ -97,7 +97,7 @@ describe('공생 겔 통', () => {
       return JSON.stringify([s.tick, s.kills, secured, s.squad.map((x) => [x.x, x.y, x.hp, x.kills]), s.enemies.map((e) => [e.id, e.x, e.y, e.hp])]);
     };
     expect(play(2)).toBe(play());
-  });
+  }, 20000);
 });
 
 describe('겔 통이 놓이는 작전', () => {

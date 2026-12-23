@@ -7,6 +7,7 @@ import { findAbility, hudAbilities } from '../content/classes';
 import type { SoldierMods } from '../content/balance';
 import { distSq } from '../core/math';
 import type { AbilityHudState } from '../squad/contract';
+import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { gunModeStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
 import { shove } from './walls';
@@ -143,7 +144,7 @@ export function ownerDamageMul(state: RunState, owner: number, e: Enemy): number
   if (spear && spear.activeLeft > 0) mul *= 1 + fx.spearhead.perStack * (spear.stacks ?? 0);
   if (hasAbility(s, 'sniper_finisher') && e.hp <= e.maxHp * fx.finisher.hpBelow) mul *= fx.finisher.damageMul;
   if (state.squadFx.moraleLeft > 0) mul *= fx.morale.damageMul;
-  return mul;
+  return mul * rushDamageMul(s); // 투쟁 분비샘 (09 5절)
 }
 
 /** 표적 공유 (12.10): 이 능력이 있는 의무병이 맞힌 적에 표시 */
@@ -238,7 +239,7 @@ export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean):
   if (state.sandbox?.invincible) return 0; // 테스트 모드 무적 (결정 40)
   const f = state.squadFx;
   if (f.shelterLeft > 0) return 0;
-  const morale = f.moraleLeft > 0 ? state.balance.abilityFx.morale.damageTakenMul : 1; // 사기 진작 (12.10)
+  const morale = (f.moraleLeft > 0 ? state.balance.abilityFx.morale.damageTakenMul : 1) * sensingSkinMul(s, ranged); // 사기 진작 (12.10), 감지 피부 (09 5절)
   if (!ranged) return morale;
   let best = 0;
   for (const z of f.smokes) {
@@ -316,6 +317,7 @@ export function onSoldierKill(state: RunState, s: Soldier, e?: Enemy): void {
       }
     }
   }
+  onGeneKill(state, s);
   const spear = abilityState(s, 'assault_spearhead');
   if (spear) {
     const before = spear.stacks ?? 0;

@@ -3,6 +3,7 @@
 // 조준 흩어짐은 조준 능력치로 정해지고 aimRng 로 굴린다(설계 3.1절).
 import { distSq } from '../core/math';
 import { RELOAD_MODS } from '../content/classes';
+import { farEyeMul, onShotMissed, takeTrackingSpread } from './genes';
 import { damageEnemy, scaledDamage } from './combat';
 import { mindAimZero } from './controllers';
 import { isPackLeader } from './crowdRoles';
@@ -149,7 +150,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
   const pellets = Math.max(1, w.pellets + m.pellets);
   const cone = pellets > 1 ? w.cone * m.coneMul : 0;
   // 점사 반동 (12.5 전투소총 3점사): 묶음 뒤쪽 탄일수록 퍼진다
-  const sigma = enhanced ? 0 : aimSpread(state, s) * (1 + burstIndex * (w.burstSpreadStep ?? 0)) * rivalSmokeSpread(state, target);
+  const sigma = enhanced ? 0 : aimSpread(state, s) * takeTrackingSpread(s) * (1 + burstIndex * (w.burstSpreadStep ?? 0)) * rivalSmokeSpread(state, target);
   const shots = 1 + m.shots;
   // 치명타 (저격총, 12.9): 조준에 비례한 확률로 이 발사의 탄 피해 ×critMul. 치명 없는 총은 난수를 굴리지 않는다
   let crit = false;
@@ -795,18 +796,19 @@ function updateProjectiles(state: RunState, dt: number): void {
         break;
       }
       const mul = (isEliteLike(hit) ? pr.eliteMul : 1) * closeMul(state, pr.owner, hit) * ownerDamageMul(state, pr.owner, hit) * closePenaltyMul(state, pr.owner, hit);
+      const far = pr.owner >= 0 ? farEyeMul(state, pr.owner, hit, () => soldierWeapon(state, state.squad[pr.owner]).range * state.squad[pr.owner].mods.rangeMul) : 1;
       // 제압 사격: 중화기병 기관총에 맞은 적 감속
       if (pr.kind === 'mg' && pr.owner >= 0 && hasAbility(state.squad[pr.owner], 'heavy_pinning_fire')) applyPinning(state, hit);
       if (pr.hitSlow) applyMgSlow(hit, pr.hitSlow); // 기관총 기본 제압 (12.8)
       // 관통 피해 감소 (저격총 −15%/관통, 12.9): 이미 맞힌 적 수만큼
       const falloff = pr.falloff ? (1 - pr.falloff) ** pr.hitIds.length : 1;
-      let dealt = Math.round(pr.damage * mul * falloff);
+      let dealt = Math.round(pr.damage * mul * falloff * far);
       // 급소 사격 (결정 54): 고가치 표적이 아니면 남은 HP 를 한 발에
       if (pr.execute && !isHighValue(hit) && dealt < hit.hp) {
         dealt = Math.ceil(hit.hp);
         state.events.push({ type: 'abilityTriggered', index: pr.owner, abilityId: 'sniper_execute', x: hit.x, y: hit.y });
       }
-      if (pr.crit) state.events.push({ type: 'critHit', index: pr.owner, id: hit.id, x: hit.x, y: hit.y, damage: dealt });
+      if (pr.crit || far > 1) state.events.push({ type: 'critHit', index: pr.owner, id: hit.id, x: hit.x, y: hit.y, damage: dealt });
       damageEnemy(state, hit, dealt, pr.owner);
       if (pr.owner >= 0 && hit.alive) {
         applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
@@ -822,6 +824,7 @@ function updateProjectiles(state: RunState, dt: number): void {
     pr.travelLeft -= dist;
     if (pr.alive && pr.travelLeft <= 1e-6) {
       if (pr.explode) explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
+      else if (!pr.counted && pr.owner >= 0) onShotMissed(state, pr.owner);
       pr.alive = false;
     }
   }

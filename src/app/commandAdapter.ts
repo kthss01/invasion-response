@@ -37,6 +37,8 @@ import {
   pendingAbilityRanks,
   totalEngineers,
   type AirDebrief,
+  enhanceResultText,
+  type EnhanceJob,
   type CampaignState,
   type MissionDebrief,
   type UfoContactState,
@@ -672,7 +674,8 @@ export function panicChangeText(d: Record<string, number>): string {
 /** 하루 경과 결과 → 사건 카드 */
 export function dayAlerts(
   clock: CommandClock,
-  r: { completed: readonly string[]; foundryCompleted: readonly string[]; baseEvents: readonly BaseEvent[] },
+  r: { completed: readonly string[]; foundryCompleted: readonly string[]; enhanceCompleted?: readonly EnhanceJob[]; baseEvents: readonly BaseEvent[] },
+  c?: CampaignState,
 ): AlertView[] {
   const out: AlertView[] = [];
   const id = (): string => `alert-${clock.nextAlertId++}`;
@@ -700,6 +703,22 @@ export function dayAlerts(
       voice: voiceFor('foundryDone', fid),
       actions: [
         { id: 'openEngineering', label: '정비소로' },
+        { id: 'dismiss', label: '확인' },
+      ],
+    });
+  }
+  for (const job of c ? (r.enhanceCompleted ?? []) : []) {
+    const t = enhanceResultText(c!, job);
+    if (!t) continue;
+    out.push({
+      id: id(),
+      type: 'enhanceDone',
+      title: '강화 완료',
+      body: [t.name, t.result, t.detail].filter((x) => x !== ''),
+      voice: voiceFor('enhanceDone', job.soldierId),
+      targetId: job.soldierId,
+      actions: [
+        { id: 'openBarracks', label: '병영으로' },
         { id: 'dismiss', label: '확인' },
       ],
     });
@@ -835,7 +854,7 @@ export function returnAlerts(clock: CommandClock, before: CampaignState, after: 
   }
   out.push(
     ...strategyAlerts(clock, after, d.strategyEvents),
-    ...dayAlerts(clock, { completed: d.researchCompleted, foundryCompleted: d.foundryCompleted, baseEvents: d.baseEvents }),
+    ...dayAlerts(clock, { completed: d.researchCompleted, foundryCompleted: d.foundryCompleted, enhanceCompleted: d.enhanceCompleted, baseEvents: d.baseEvents }, after),
     ...craftAlerts(clock, before, after),
     ...d.newContacts.map((k) => contactAlert(clock, after, k)),
     // 실패·철수로 다시 목록에 오른 같은 스토리 작전은 새 소식이 아니다
@@ -873,7 +892,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     daysPassed += r.daysPassed;
     const alerts = [
       ...strategyAlerts(clock, campaign, r.strategyEvents),
-      ...dayAlerts(clock, r),
+      ...dayAlerts(clock, r, campaign),
       ...craftAlerts(clock, prev, campaign),
       ...r.newContacts.map((k) => contactAlert(clock, campaign, k)),
       ...newStoryAlerts(clock, prev, campaign),

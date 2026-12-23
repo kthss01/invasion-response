@@ -7,6 +7,7 @@ import { MISSION_HOURS, findEnemyResearch, isStoreKey } from '../content/researc
 import { RESCUE_SUPPORT } from '../content/rescue';
 import { RESOURCE_MISSION } from '../content/strategy';
 import { GROUND_THREAT } from '../content/ufos';
+import { GENE_FX, hasGene } from '../content/genes';
 import { gelCansFor } from './gel';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
@@ -239,10 +240,10 @@ function cleanCount(n: number): number {
   return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 }
 
-/** 부상 기간. reduction 은 훈련 과제(야전 재활)의 단축량이며 최소 WOUND.min 은 남는다 */
-export function woundDuration(r: SoldierRunResult, reduction = 0): number {
+/** 부상 기간. reduction 은 훈련 과제(야전 재활)의 단축량, mul 은 재생 골수(유전자 강화)의 배율(올림)이며 최소 WOUND.min 은 남는다 */
+export function woundDuration(r: SoldierRunResult, reduction = 0, mul = 1): number {
   const raw = 1 + cleanCount(r.downedCount) + Math.floor(cleanCount(r.damageTaken) / WOUND.damagePerMission) - reduction;
-  return Math.min(WOUND.max, Math.max(WOUND.min, raw));
+  return Math.max(WOUND.min, Math.ceil(Math.min(WOUND.max, Math.max(WOUND.min, raw)) * mul));
 }
 
 /**
@@ -361,7 +362,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     if (!wasPending && classChoicePending(s)) debrief.classChoiceReady!.push(s.id);
     if (r.outcome === 'wounded') {
       s.status = 'wounded';
-      s.woundMissions = woundDuration(r, training.woundReduction);
+      s.woundMissions = woundDuration(r, training.woundReduction, hasGene(s.enhance, 'marrow_legs') ? GENE_FX.marrowLegs.woundMul : 1);
       debrief.wounded.push({ soldierId: s.id, missions: s.woundMissions });
     }
     const promo = promoteIfReady(c, s);

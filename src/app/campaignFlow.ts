@@ -538,7 +538,7 @@ export class CampaignFlow {
     if (r.ok) {
       this.campaign = withEncountered(r.campaign, this.app.runSights());
       this.persist();
-      notices.push(...completionNotices(r.debrief), ...this.reportReturn(c, r.campaign, r.debrief, run.offer));
+      notices.push(...completionNotices(r.debrief, r.campaign), ...this.reportReturn(c, r.campaign, r.debrief, run.offer));
     } else {
       notices.push('작전 결과를 반영하지 못했습니다.');
     }

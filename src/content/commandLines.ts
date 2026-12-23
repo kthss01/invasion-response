@@ -38,6 +38,7 @@ export const EVENT_VOICES: Readonly<Record<string, VoiceLines>> = {
   researchDone: { who: 'lab', lines: ['결과가 나왔습니다. 보고서를 올립니다.', '답 하나를 얻으면 물음이 둘 생기는군요.', '밤을 새운 보람이 있습니다.'] },
   autopsyDone: { who: 'lab', lines: ['해부를 마쳤습니다. 냄새는 며칠 갈 겁니다.', '안을 들여다보니 만든 쪽의 생각이 조금 보입니다.'] },
   interrogationDone: { who: 'lab', lines: ['말을 했다기보다, 새어 나온 것을 받아 적었습니다.'] },
+  enhanceDone: { who: 'lab', lines: ['경과가 좋습니다. 내일부터 움직여도 됩니다.', '거울을 오래 보더군요. 곧 익숙해질 겁니다.'] },
   foundryDone: { who: 'engineering', lines: ['시험 사격까지 마쳤습니다. 바로 쓰셔도 됩니다.', '손본 만큼 버텨 줄 겁니다.'] },
 };
 

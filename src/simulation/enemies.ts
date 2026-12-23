@@ -12,9 +12,10 @@ import { assaultSpeedMul, updateTroopers } from './troopers';
 import { breakerTarget, isBreaching, updateBreakers } from './breakers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
+import { targetSoldier } from './genes';
 import { isPsiHeld } from './psi';
 import { hordeEliteMul, weakenHorde } from './shiftHorde';
-import { damageSoldier, nearestActiveSoldier } from './squad';
+import { damageSoldier } from './squad';
 import { mechTaunt } from './mech';
 import type { Enemy, RunState } from './state';
 import { pathDirection, pathGoalOf, pickSpawn, sees, settle, tooFar } from './walls';
@@ -176,7 +177,7 @@ export function updateCommanders(state: RunState): void {
 export function enemyTarget(state: RunState, e: { x: number; y: number; goal?: string }): { x: number; y: number } {
   const g = e.goal === undefined ? undefined : state.walls?.goals.get(e.goal); // 지킬 장치로 가는 적
   if (g) return g;
-  const near = nearestActiveSoldier(state, e.x, e.y);
+  const near = targetSoldier(state, e.x, e.y); // 보호색 피부로 숨은 대원은 멀리 본다 (genes.ts)
   const s = mechTaunt(state, e, near) ?? near; // 기갑병이 가까이 있으면 먼저 노린다
   const v = vehicleTarget(state, e.x, e.y, s ? distSq(e.x, e.y, s.x, s.y) : Infinity); // 호송 차량이 더 가까우면 차량
   return v ?? s ?? state.player;

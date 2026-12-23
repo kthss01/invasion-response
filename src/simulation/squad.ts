@@ -27,6 +27,7 @@ import {
   quickRecoverDamageMul,
 } from './abilities';
 import { damageEnemy } from './combat';
+import { applyGeneStats, carriesFreely, createSoldierGenes, onGeneHurt, startSecondHeart } from './genes';
 import { createSoldierPsi, psiAbilityStates } from './psi';
 import { attachMech, mechDamageMul, mechDeployed, mechSlot, moveMechDash, inSuit, updateDownedMech } from './mech';
 
@@ -164,6 +165,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
   // 개량 공방 조준경 개량: 조준경을 단 대원 조준 가산
   if (d.loadout.items.includes('scope') && foundryOn(state, 'foundry:scope-plus')) gear.aim += SCOPE_PLUS_AIM;
   if (foundryOn(state, 'foundry:rocket-plus')) mods.rocketRadiusMul *= state.balance.foundrySim.rocketRadiusMul;
+  const genes = d.mech ? undefined : createSoldierGenes(d.genes); // 유전자 강화 (09 5절)
   const psi = createSoldierPsi(d.psi); // 감응병 (09 6절): 병과 능력은 그대로, 체력만 조금 낮다
   const maxHp = Math.max(1, psi ? Math.round((d.maxHp + mods.maxHp + gear.maxHp) * b.psi.hpMul) : d.maxHp + mods.maxHp + gear.maxHp);
   // 출혈 시간: 기본 × 의지 배율 + 캠페인 보정(훈련 과제 "출혈 시간 연장" 등, RunLaunch.campaignMods)
@@ -238,6 +240,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
     damageDealt: 0,
     abilityStates: [...createAbilityStates(state, d.abilities, mods), ...psiAbilityStates(psi)],
     ...(psi ? { psi } : {}),
+    ...(genes ? { genes } : {}),
     fx: createSoldierFx(d.abilities),
   };
   soldier.lastX = soldier.x;
@@ -245,6 +248,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
   soldier.magazine = magazine;
   soldier.ammo = magazine;
   if (d.mech) attachMech(state, soldier, d.mech);
+  if (genes) applyGeneStats(soldier);
   return soldier;
 }
 
@@ -289,7 +293,7 @@ export function squadSpeed(state: RunState): number {
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
     slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s) * firingMoveMul(state, s) * mindMoveMul(state, s)); // 통제체 교란 기동 감소
-    if (s.carrying >= 0) slow += b.squad.carrySlow;
+    if (s.carrying >= 0 && !carriesFreely(s)) slow += b.squad.carrySlow;
   }
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
@@ -376,6 +380,7 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
     return;
   }
   s.hp = Math.max(0, s.hp - dealt);
+  onGeneHurt(s);
   s.damageTaken += dealt;
   state.stats.damageTaken += dealt;
   state.events.push({ type: 'soldierHurt', index: s.index, amount: dealt });
@@ -417,6 +422,7 @@ function downSoldier(state: RunState, s: Soldier): void {
   s.fx.downedHeal = 0;
   s.stabilized = false;
   state.events.push({ type: 'soldierDowned', index: s.index, x: s.x, y: s.y });
+  if (startSecondHeart(state, s)) stabilize(state, s); // 예비 심장 (09 5절)
   onSoldierDowned(state); // 사기 진작 (12.10)
   if (s.carrying >= 0) {
     const c = state.squad[s.carrying];

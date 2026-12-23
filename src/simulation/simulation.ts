@@ -11,6 +11,7 @@ import {
 } from './enemies';
 import { updateAbilities } from './abilities';
 import { updateGel } from './gel';
+import { updateGenes } from './genes';
 import { updateLoot } from './loot';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
@@ -89,6 +90,7 @@ export function step(state: RunState): void {
   applyContactDamage(state);
   updateEnemyShots(state, dt);
   updateSquadStatus(state, dt);
+  updateGenes(state, dt); // 유전자 강화: 예비 심장·재생 골수 (가진 대원만)
   updateLoot(state, dt, lootAtStart);
   updateGel(state); // 공생 겔 통 (launch.gelCans 가 있을 때만)
   updateShift(state, dt); // 뱀서 전환: 연쇄 폭발·조각 줍기·분대 레벨

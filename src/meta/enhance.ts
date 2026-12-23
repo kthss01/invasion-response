@@ -2,7 +2,7 @@
 // - 작업을 시작하면 재료를 내고 대원은 'enhancing' 이 되어 출격할 수 없다. 하루에 하루씩 줄고, 끝나면 결과를 대원 기록에 적는다.
 // - 시설이 없어지면 그동안 멈춘다. 취소하면 재료 절반을 돌려받는다.
 // 기갑병·감응병 규칙은 이 틀 위에 beginEnhance 로 작업을 올리고 finish 에 결과를 더한다.
-import { findGene } from '../content/genes';
+import { findGene, hasGene } from '../content/genes';
 import type { EnhanceKind, ResourceBag, SoldierRecord } from '../squad/contract';
 import { addKey, payBag } from './campaign';
 import { finishPsiTest } from './psiTalent';
@@ -49,6 +49,25 @@ export function beginEnhance(
   return { ok: true, campaign: c, job: structuredClone(started) };
 }
 
+/** 이 유전자를 시술할 수 없는 사유. 없으면 null (재료 부족은 beginGene 이 본다) */
+export function geneBlock(c: CampaignState, s: SoldierRecord, geneId: string): MetaError | null {
+  const def = findGene(geneId);
+  if (!def) return 'unknown_gene';
+  if (!c.research.done.includes(def.autopsy)) return 'locked';
+  if (hasGene(s.enhance, geneId)) return 'gene_active';
+  return enhanceBlock(c, s, 'gene');
+}
+
+/** 유전자 시술 시작. 같은 부위에 다른 유전자가 있으면 끝날 때 바뀐다 (그때까지는 전의 것이 남는다) */
+export function beginGene(campaign: CampaignState, soldierId: string, geneId: string): MetaResult<{ job: EnhanceJob }> {
+  const s = campaign.roster.find((x) => x.id === soldierId);
+  if (!s) return { ok: false, error: 'unknown_soldier' };
+  const block = geneBlock(campaign, s, geneId);
+  if (block) return { ok: false, error: block };
+  const def = findGene(geneId)!;
+  return beginEnhance(campaign, soldierId, { kind: 'gene', days: def.days, gene: { slot: def.slot, id: def.id } }, def.cost);
+}
+
 /** 작업 취소: 대원은 바로 돌아오고 재료 절반을 돌려받는다 */
 export function cancelEnhance(campaign: CampaignState, soldierId: string): MetaResult<{ refunded: Record<string, number> }> {
   const job = enhanceJobOf(campaign, soldierId);
@@ -80,6 +99,16 @@ function finish(s: SoldierRecord, job: EnhanceJob): void {
     if (job.mech.pick) picks.push(job.mech.pick);
     s.enhance = { mech: { suit: job.mech.suit, picks, weaponTier: s.enhance?.mech?.weaponTier ?? 'conventional' } }; // 유전자 강화와 감응은 사라진다
   }
+}
+
+/** 끝난 작업을 알리는 글: 대원 이름과 얻은 것. 명단에서 빠졌으면 null. 기갑·감응 세션은 여기에 자기 문구를 더한다 */
+export function enhanceResultText(c: CampaignState, job: EnhanceJob): { name: string; result: string; detail: string } | null {
+  const s = c.roster.find((x) => x.id === job.soldierId);
+  if (!s) return null;
+  const gene = job.gene ? findGene(job.gene.id) : undefined;
+  if (gene) return { name: s.name, result: `유전자 강화: ${gene.name}`, detail: gene.description };
+  if (job.mech) return { name: s.name, result: `기갑 개조: ${job.mech.suit}단계`, detail: '' };
+  return { name: s.name, result: '감응 시험을 마쳤다', detail: '' };
 }
 
 /** 하루 진행 (복사본에만 호출). 끝난 작업을 돌려준다 */

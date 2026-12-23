@@ -157,7 +157,7 @@ export {
 export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
 
 // 강화 작업 틀 (강화 병사 09): 유전자 시술·기갑 개조·감응 시험
-export { ENHANCE_FACILITY, enhanceJobOf, enhanceBlock, beginEnhance, cancelEnhance, canDeploy } from './enhance';
+export { ENHANCE_FACILITY, enhanceJobOf, enhanceBlock, beginEnhance, cancelEnhance, canDeploy, geneBlock, beginGene, advanceEnhanceDay, enhanceResultText } from './enhance';
 export { gainPsi, isPsiSoldier, nextPsiXp, pendingPsiLevels, psiChance } from './psiTalent';
 export { beginPsiTests, choosePsiAbility, psiBlock, psiSlotsLeft } from './psiLab';
 
