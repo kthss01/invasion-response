@@ -139,6 +139,8 @@ await page.evaluate(() => {
   });
 });
 await page.waitForTimeout(200);
+// 바쁜 컴퓨터에서는 한 프레임이 350ms 넘게 걸린다: 실제로 두 프레임이 그려지기를 기다린다
+await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
 await shot2('field-tiers', lineClip);
 if (hasArt) {
   const keys = await page.evaluate(() => [...window.__slSoldierArt.sheets.keys()]);
