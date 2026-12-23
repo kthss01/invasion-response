@@ -37,6 +37,16 @@ export function validateBalance(b: Balance): string[] {
     if (r.radius > b.boss.radius) errors.push(`ranged.${kind}.radius: 보스 반경(공간 해시 질의 여유)보다 큼`);
   }
   num('enemyShots.maxActive', b.enemyShots.maxActive, { min: 0, int: true });
+  // 번식체·숙주 (03 3.6.4 D)
+  const inf = b.infestation;
+  num('infestation.seekRadius', inf.seekRadius, { min: 0 });
+  num('infestation.infectReach', inf.infectReach, { min: 0 });
+  for (const k of ['hp', 'speed', 'radius', 'hatchTime'] as const) num(`infestation.host.${k}`, inf.host[k], { gt: 0 });
+  num('infestation.host.contactDamage', inf.host.contactDamage, { min: 0 });
+  num('infestation.host.warnTime', inf.host.warnTime, { min: 0 });
+  num('infestation.host.larvae', inf.host.larvae, { min: 0, int: true });
+  if (!(inf.host.larvaKind in b.enemies)) errors.push(`infestation.host.larvaKind: 없는 적 ID ${inf.host.larvaKind}`);
+  if (inf.host.radius > b.boss.radius) errors.push('infestation.host.radius: 보스 반경(공간 해시 질의 여유)보다 큼');
   // 군중 역할 (03 3.6.4)
   const fl = b.crowdRoles.flank;
   num('crowdRoles.flank.angleDeg', fl.angleDeg, { min: 0 });

@@ -5,6 +5,7 @@ import { distSq } from '../core/math';
 import { vehicleTarget } from './escort';
 import { rivalCrowdMul } from './rival/cell';
 import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
+import { infectorTarget, updateInfestation } from './infestation';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 
@@ -169,6 +170,7 @@ export function moveEnemies(state: RunState, dt: number): void {
   const far = state.balance.world.despawnDistance;
   const farSq = far * far;
   updateCrowdRoles(state, dt); // 굳음·무리장 곁 가속 (03 3.6.4)
+  updateInfestation(state, dt); // 번식체의 시민 감염·숙주 부화 (03 3.6.4 D)
   for (const e of state.enemies) {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
@@ -182,7 +184,7 @@ export function moveEnemies(state: RunState, dt: number): void {
       e.y = pt.y;
       continue;
     }
-    const t = enemyTarget(state, e);
+    const t = e.role === 'infector' ? infectorTarget(state, e) : enemyTarget(state, e); // 번식체는 시민을 먼저 노린다
     const dx = t.x - e.x;
     const dy = t.y - e.y;
     const d = Math.hypot(dx, dy);

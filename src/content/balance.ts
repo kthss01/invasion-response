@@ -463,6 +463,17 @@ export const BALANCE = {
    * flank (측면 우회): 일반 추진 척후체는 표적 대원을 향한 직선에서 angleDeg 도 벗어나 돌아 들어오다가 straightDistance 안에서 곧장 달려든다.
    * 좌우는 적 id 의 짝홀. angleDeg 0 이면 끈 것과 같다
    */
+  /**
+   * 번식체·숙주 (03 3.6.4 D, 챕터 4) [잠정]. 번식 모체가 낳는 번식체(role infector, 추진 척후체 외형)는 반경 seekRadius 안의
+   * 살아 있는 시민을 먼저 노리고, 닿으면(infectReach) 시민이 숙주가 된다. 숙주는 hatchTime 초 뒤 터져 번식 유충(larvaKind) larvae 기를 낸다.
+   * 그 전에 잡으면 유충이 나오지 않는다. warnTime 은 터지기 전 깜빡임 예고(표시층). enabled false 면 번식체는 추진 척후체처럼 대원만 쫓는다
+   */
+  infestation: {
+    enabled: true,
+    seekRadius: 450,
+    infectReach: 4,
+    host: { hp: 40, speed: 30, contactDamage: 6, radius: 14, hatchTime: 8, warnTime: 2, larvae: 3, larvaKind: 'chaser' as EnemyKind },
+  },
   crowdRoles: {
     flank: { angleDeg: 50, straightDistance: 150 },
     armor: { threshold: 0.5, damageMul: 0.75, brokenSpeedMul: 1.2 },

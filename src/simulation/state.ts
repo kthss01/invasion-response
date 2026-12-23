@@ -293,9 +293,11 @@ export interface Enemy {
   flankSide?: 1 | -1;
   /** 측면 우회 중 실제 이동 방향(라디안, atan2). 표시층이 몸 방향으로 쓴다. 곧장 쫓을 때는 표적 방향과 같다 */
   moveAngle?: number;
+  /** 숙주 부화까지 남은 시간(초, infestation.ts). 0 이 되면 터져 번식 유충이 나온다. 표시층은 warnTime 안에서 깜빡인다 */
+  hatchLeft?: number;
 }
 
-export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent';
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent' | 'host';
 
 /** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
 export interface BossAi {
@@ -487,6 +489,9 @@ export type GameEvent =
   /** 구조 목표: 시민 발견(따라오기 시작)·사망 / 파괴 목표: 구조물 파괴 */
   | { type: 'civilianFound'; x: number; y: number }
   | { type: 'civilianLost'; x: number; y: number; alive: number }
+  /** 번식체가 시민을 숙주로 바꿈 / 숙주가 터져 유충이 나옴 (infestation.ts) */
+  | { type: 'civilianInfected'; id: number; x: number; y: number }
+  | { type: 'hostHatched'; id: number; x: number; y: number; larvae: number }
   /** 시민이 수송기에 탔다 (일반 구조 작전). boarded = 지금까지 탄 시민 수 */
   | { type: 'civilianBoarded'; index: number; x: number; y: number; boarded: number }
   /** 수송기가 떠날 때 타지 못한 살아 있는 시민 수 (일반 구조 작전, 0 이면 보내지 않는다) */

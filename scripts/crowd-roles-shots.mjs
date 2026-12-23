@@ -22,9 +22,40 @@ async function scene(name) {
   const info = await page.evaluate(async (scene) => {
     const sl = window.__sl;
     await sl.imagesSettled();
-    sl.app.startRun(42);
+    if (scene.startsWith('infest')) sl.startChapter(4, 42);
+    else sl.app.startRun(42);
     const s = sl.app.state;
     s.balance = structuredClone(s.balance);
+    if (scene.startsWith('infest')) {
+      // 챕터 4: 시민 곁에 번식체 3기 (infest-approach = 붙잡기 직전, infest-host = 숙주가 된 뒤 부화 1.5초 전)
+      for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+      s.balance.run.bossTime = 1e9;
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      sl.fastForward(8);
+      const civ = s.objective.civilians;
+      const c = civ[0];
+      // 분대를 시민 근처로 옮긴다 (시민은 아직 숨어 기다린다)
+      const dx = c.x - 160 - s.player.x;
+      const dy = c.y - 20 - s.player.y;
+      s.player.x += dx; s.player.y += dy;
+      for (const m of s.squad) { m.x += dx; m.y += dy; }
+      for (let i = 0; i < 3; i++) {
+        sl.spawnEnemy('runner', c.x + 150 + i * 30, c.y - 70 + i * 60);
+        const e = s.enemies[s.enemies.length - 1];
+        e.role = 'infector';
+        e.speed = s.balance.enemies.runner.speed;
+        e.hp = e.maxHp = 1e6;
+      }
+      sl.fastForward(scene === 'infest-host' ? 1.4 : 0.45);
+      if (scene === 'infest-host') {
+        for (const e of s.enemies) if (e.role === 'infector') e.speed = 0;
+        for (const e of s.enemies) if (e.role === 'host') e.hatchLeft = 1.5;
+        sl.fastForward(1 / 60);
+      }
+      return { civilians: civ.map((x) => x.state).join(','), hosts: s.enemies.filter((e) => e.alive && e.role === 'host').length };
+    }
     if (scene.startsWith('armor')) {
       // 갑주 돌격체 5기를 분대 둘레에 세운다. 깨짐은 combat.ts onCrowdDamaged 와 같은 상태 변화만 흉내 낸다 (촬영 전용)
       for (const seg of s.balance.spawn.schedule) seg.rate = 0;
