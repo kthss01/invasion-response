@@ -55,9 +55,10 @@ const PHASE_NAMES: Record<CellStatus['phase'], string> = {
 export function hubCellLabel(st: CellStatus): string {
   const where = `B${st.floor} ${st.col === SHAFT_COL ? '승강 통로 열' : `${st.col + 1}열`}`;
   const what = st.facility ? `${facilityName(st.facility)} ${st.phase === 'built' ? '' : PHASE_NAMES[st.phase]}`.trim() : PHASE_NAMES[st.phase];
+  const damage = st.damaged ? (st.job?.kind === 'repair' ? ' · 손상 (수리 중)' : ' · 손상') : '';
   const days = st.job?.active ? ` · ${st.job.daysLeft}일 남음` : '';
   const steam = st.thermal ? ' · 지열 분출' : '';
-  return `${where} · ${what}${days}${steam}`;
+  return `${where} · ${what}${damage}${days}${steam}`;
 }
 
 /** 지하 격자 위젯을 만든다. 상태가 바뀌면 새로 만들어 바꿔 끼우면 된다 */
@@ -115,7 +116,7 @@ export function createHubGrid(layout: BaseLayout, options: HubGridOptions): HTML
     const r = cellRect(c.floor, c.col);
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `bb-hubcell ph-${st.phase}${st.shaft ? ' shaft' : ''}${st.thermal ? ' steam' : ''}`;
+    b.className = `bb-hubcell ph-${st.phase}${st.shaft ? ' shaft' : ''}${st.thermal ? ' steam' : ''}${st.damaged ? ' damaged' : ''}`;
     b.dataset.cell = `${c.floor}-${c.col}`;
     b.title = hubCellLabel(st);
     b.setAttribute('aria-label', b.title);

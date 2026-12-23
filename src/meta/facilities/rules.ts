@@ -240,7 +240,8 @@ export function dismantle(layout: BaseLayout, floor: number, col: number): BaseR
 function activateWaiting(layout: BaseLayout, events: BaseEvent[]): void {
   for (const j of layout.jobs) {
     if (j.active) continue;
-    const ready = j.kind === 'excavate' ? excavationCanStart(layout, j) : layout.cells[cellIndex(j.floor, j.col)].excavated;
+    const cell = layout.cells[cellIndex(j.floor, j.col)];
+    const ready = j.kind === 'excavate' ? excavationCanStart(layout, j) : j.kind === 'repair' ? cell.damaged === true && !!cell.facility : cell.excavated;
     if (ready) {
       j.active = true;
       events.push({ kind: 'started', jobId: j.id, floor: j.floor, col: j.col, day: layout.day });
@@ -265,6 +266,10 @@ export function advanceDays(layout: BaseLayout, days: number): { layout: BaseLay
       if (j.kind === 'excavate') {
         cell.excavated = true;
         events.push({ kind: 'excavated', floor: j.floor, col: j.col, day: next.day });
+      } else if (j.kind === 'repair') {
+        // 수리 완료: 손상을 지운다. 공작동 인접 환급은 수리에 적용하지 않는다 (13-base-defense 4.2절)
+        delete cell.damaged;
+        if (cell.facility) events.push({ kind: 'repaired', floor: j.floor, col: j.col, facility: cell.facility, day: next.day });
       } else if (j.facility) {
         cell.facility = j.facility;
         const r = workshopRefund(next, j.paid.funds);

@@ -164,14 +164,16 @@ export function parseBaseLayout(raw: unknown, quarantine: string[] = []): BaseLa
     if (!c || c.floor !== floor || c.col !== col) return null;
     const cell: BaseCell = { floor, col, thermal: c.thermal === true, excavated: c.excavated === true };
     if (c.facility !== undefined) {
-      if (known(c.facility)) cell.facility = c.facility;
-      else quarantine.push(`facility:${String(c.facility)}`);
+      if (known(c.facility)) {
+        cell.facility = c.facility;
+        if (c.damaged === true) cell.damaged = true;
+      } else quarantine.push(`facility:${String(c.facility)}`);
     }
     cells.push(cell);
   }
   const jobs: BaseJob[] = [];
   for (const j of r.jobs as Partial<BaseJob>[]) {
-    if (!j || typeof j.id !== 'number' || (j.kind !== 'excavate' && j.kind !== 'build') || !inGrid(j.floor ?? -1, j.col ?? -1)) return null;
+    if (!j || typeof j.id !== 'number' || (j.kind !== 'excavate' && j.kind !== 'build' && j.kind !== 'repair') || !inGrid(j.floor ?? -1, j.col ?? -1)) return null;
     if (j.kind === 'build' && !known(j.facility)) {
       quarantine.push(`facility:${String(j.facility)}`);
       continue;
@@ -181,7 +183,7 @@ export function parseBaseLayout(raw: unknown, quarantine: string[] = []): BaseLa
       kind: j.kind,
       floor: j.floor!,
       col: j.col!,
-      ...(j.kind === 'build' ? { facility: j.facility } : {}),
+      ...(j.kind === 'build' || (j.kind === 'repair' && known(j.facility)) ? { facility: j.facility } : {}),
       days: Number(j.days) || 0,
       daysLeft: Number(j.daysLeft) || 0,
       active: j.active === true,

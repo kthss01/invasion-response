@@ -32,6 +32,7 @@ import {
 import {
   PALETTE,
   construction,
+  damagedRoom,
   diggableMark,
   digWait,
   digging,
@@ -99,14 +100,15 @@ function lightsOf(layout: BaseLayout, surface: boolean): { key: string; lights: 
       const cy = cellY(floor) + CELL_H / 2;
       let r = 0;
       let power = 0;
-      if (st.phase === 'built') [r, power] = st.shaft ? [22, 0.75] : [36, 1];
+      if (st.phase === 'built' && st.damaged) [r, power] = [22, 0.4];
+      else if (st.phase === 'built') [r, power] = st.shaft ? [22, 0.75] : [36, 1];
       else if (st.phase === 'building' || st.phase === 'buildWait') [r, power] = [28, 0.75];
       else if (st.phase === 'digging') [r, power] = [20, 0.6];
       else if (st.phase === 'empty') [r, power] = [20, 0.5];
       else if (st.thermal) [r, power] = [16, 0.55];
       if (r > 0) {
         lights.push({ x: cx, y: cy, r, power });
-        keys.push(`${floor}${col}${st.phase[0]}`);
+        keys.push(`${floor}${col}${st.phase[0]}${st.damaged ? 'd' : ''}`);
       }
     }
   }
@@ -126,7 +128,11 @@ function drawWarmSpill(g: CanvasRenderingContext2D, layout: BaseLayout, t: numbe
       let color: string | null = null;
       let a = 0;
       let r = 0;
-      if (st.phase === 'built' && st.facility) {
+      if (st.phase === 'built' && st.damaged) {
+        color = TOKEN.risk;
+        a = 0.05 + 0.05 * Math.max(0, Math.sin(t * 6 + col));
+        r = 30;
+      } else if (st.phase === 'built' && st.facility) {
         color = st.shaft ? LAMP : PALETTE[st.facility].accent;
         a = 0.13;
         r = 40;
@@ -231,9 +237,12 @@ function drawElevator(root: Pen, layout: BaseLayout, t: number, surface: boolean
 
 function drawConduits(root: Pen, layout: BaseLayout, t: number): Tag[] {
   const tags: Tag[] = [];
+  const damaged = (c: { floor: number; col: number }): boolean => layout.cells[(c.floor - 1) * GRID_COLS + c.col]?.damaged === true;
   for (const pair of adjacencyPairList(layout)) {
-    const color = GROUP_COLOR[pair.group];
-    const pulse = 0.55 + 0.4 * Math.sin(t * 2.4 + pair.a.col + pair.a.floor);
+    // 손상된 시설은 인접 보너스가 꺼진다. 발전 시설만 인접 보너스를 포함한 출력을 유지한다 (13-base-defense 4.2절 [잠정])
+    const broken = pair.group !== 'power' && (damaged(pair.a) || damaged(pair.b));
+    const color = broken ? '#3a3a3a' : GROUP_COLOR[pair.group];
+    const pulse = broken ? 0.6 : 0.55 + 0.4 * Math.sin(t * 2.4 + pair.a.col + pair.a.floor);
     if (pair.a.floor === pair.b.floor) {
       const left = Math.min(pair.a.col, pair.b.col);
       const x = cellX(left) + CELL_W - 3;
@@ -241,6 +250,12 @@ function drawConduits(root: Pen, layout: BaseLayout, t: number): Tag[] {
       root.px(x, y - 1, GAP + 6, 5, OUTLINE);
       root.px(x, y, GAP + 6, 3, '#3a464c');
       root.alpha(x, y + 1, GAP + 6, 1, color, pulse);
+      if (broken) {
+        // 끊긴 배관: 가운데가 비고 가끔 불꽃이 튄다
+        root.px(x + 3, y, 3, 3, OUTLINE);
+        if (Math.floor(t * 6 + x) % 7 === 0) root.px(x + 4, y + 1, 1, 1, TOKEN.caution);
+        continue;
+      }
       // 흐르는 빛 점
       const dot = Math.floor(t * 8) % (GAP + 6);
       root.px(x + dot, y + 1, 1, 1, '#ffffff');
@@ -252,6 +267,10 @@ function drawConduits(root: Pen, layout: BaseLayout, t: number): Tag[] {
       root.px(x - 1, y, 5, GAP + 6, OUTLINE);
       root.px(x, y, 3, GAP + 6, '#3a464c');
       root.alpha(x + 1, y, 1, GAP + 6, color, pulse);
+      if (broken) {
+        root.px(x, y + 3, 3, 3, OUTLINE);
+        continue;
+      }
       root.px(x + 1, y + (Math.floor(t * 8) % (GAP + 6)), 1, 1, '#ffffff');
       tags.push({ x: (x - 12) * U, y: (y + (GAP + 6) / 2) * U, text: pairTag(pair.group), color });
     }
@@ -339,7 +358,8 @@ function drawCells(g: CanvasRenderingContext2D, layout: BaseLayout, t: number, e
           construction(p, st, t, seed, extras.activity);
           break;
         case 'built': {
-          drawFacilityRoom(p, st.facility!, { t, seed, activity: extras.activity, thermal: st.thermal });
+          if (st.damaged && st.facility !== 'lift') damagedRoom(p, st.facility!, st, { t, seed, activity: extras.activity, thermal: st.thermal });
+          else drawFacilityRoom(p, st.facility!, { t, seed, activity: extras.activity, thermal: st.thermal });
           const on = lightUp(fx, floor, col, t);
           if (on < 1) p.alpha(1, 1, CELL_W - 2, CELL_H - 2, '#020407', 0.8 * (1 - on));
           break;

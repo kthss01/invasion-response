@@ -250,6 +250,28 @@ const showcase = await h(() => ({
 check('전시 배치: 시설 그림·완공 연출이 오류 없이 돈다', showcase.frames > sf0 && showcase.built >= 18 && showcase.fx > 0, JSON.stringify(showcase));
 await shot('7-showcase');
 
+// ---------- 기지 방어전 시설 손상·수리 그림 [잠정] ----------
+const dmg = await h(() => {
+  const bb = window.__slBaseBuild;
+  const kinds = () => bb.screen.fxKinds.filter((k) => /damaged|repair/.test(k));
+  const damagedCells = bb.vm.layout.cells.filter((c) => c.damaged).length;
+  bb.setDamaged(1, 4, false);
+  const a = kinds();
+  bb.setDamaged(1, 4, true);
+  const b = kinds();
+  bb.setDamaged(1, 4, true, 4);
+  const c = kinds();
+  return { damagedCells, a, b, c, frames: bb.screen.frames };
+});
+await page.waitForTimeout(400);
+const dmgFrames = await h(() => window.__slBaseBuild.screen.frames);
+check(
+  '손상·수리 시작·수리 완료 연출',
+  dmg.damagedCells >= 2 && dmg.a.includes('repaired@1-4') && dmg.b.includes('damaged@1-4') && dmg.c.includes('repairStart@1-4') && dmgFrames > dmg.frames,
+  JSON.stringify(dmg),
+);
+await shot('8-damaged');
+
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n실패 ${failed}건` : '\n모두 통과');

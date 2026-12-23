@@ -428,6 +428,44 @@ describe('저장 형식 읽기', () => {
   });
 });
 
+describe('시설 손상 저장과 수리 진행 [잠정] (13-base-defense 4.2·7.2절)', () => {
+  /** 손상 + 수리 작업 (주문 규칙은 기지 방어전 3단계에서 넣는다. 지금은 저장·진행만 확인) */
+  function damagedLab(repairDays?: number): BaseLayout {
+    const l = put(newBaseLayout(5), 1, 4, 'lab');
+    cellAt(l, 1, 4)!.damaged = true;
+    if (repairDays) {
+      l.jobs.push({ id: l.nextJobId++, kind: 'repair', floor: 1, col: 4, facility: 'lab', days: repairDays, daysLeft: repairDays, active: false, paid: { funds: 36, items: {} } });
+    }
+    return l;
+  }
+
+  it('손상 표시와 수리 작업이 저장 왕복에서 사라지지 않는다', () => {
+    const l = damagedLab(4);
+    expect(parseBaseLayout(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    // 시설이 없는 칸의 손상 표시는 버린다
+    const raw = JSON.parse(JSON.stringify(l));
+    raw.cells[5].damaged = true;
+    expect(parseBaseLayout(raw)!.cells[5].damaged).toBeUndefined();
+  });
+
+  it('수리 작업은 곧바로 시작해 끝나면 손상을 지우고, 굴착 동시 한도와 상관없다', () => {
+    let l = damagedLab(4);
+    for (const col of [5, 6]) l = okLayout(excavate(l, RICH, 1, col)); // 굴착 대기열이 있어도
+    const r1 = advanceDays(l, 0);
+    expect(r1.layout.jobs.find((j) => j.kind === 'repair')!.active).toBe(false);
+    const r = advanceDays(l, 1);
+    const job = r.layout.jobs.find((j) => j.kind === 'repair')!;
+    expect(job.active).toBe(true);
+    expect(r.events).toContainEqual({ kind: 'started', jobId: job.id, floor: 1, col: 4, day: r.layout.day });
+    const done = advanceDays(r.layout, 4);
+    expect(cellAt(done.layout, 1, 4)).toMatchObject({ facility: 'lab' });
+    expect(cellAt(done.layout, 1, 4)!.damaged).toBeUndefined();
+    expect(done.layout.jobs.some((j) => j.kind === 'repair')).toBe(false);
+    expect(done.events).toContainEqual({ kind: 'repaired', floor: 1, col: 4, facility: 'lab', day: done.layout.day });
+    expect(done.refund).toBe(0); // 공작동 인접 환급은 수리에 적용하지 않는다
+  });
+});
+
 describe('시설 데이터', () => {
   it('ID 중복 없음, 해금 키는 facility:<id>, 지열 전용은 발전 시설, 승강 통로만 통로 열 전용', () => {
     const ids = FACILITIES.map((f) => f.id);

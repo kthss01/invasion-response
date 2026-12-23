@@ -5,7 +5,7 @@ import type { BaseLayout } from '../../meta/facilities';
 import { cellStatus, type CellPhase } from './model';
 import { CELL_H, CELL_W, MONO, type Pen, TOKEN, U, hash } from './pixel';
 
-export type BaseFxKind = 'order' | 'digStart' | 'buildStart' | 'dug' | 'built';
+export type BaseFxKind = 'order' | 'digStart' | 'buildStart' | 'dug' | 'built' | 'damaged' | 'repairStart' | 'repaired';
 
 export interface BaseFx {
   kind: BaseFxKind;
@@ -15,7 +15,7 @@ export interface BaseFx {
   start: number;
 }
 
-const DURATION: Record<BaseFxKind, number> = { order: 0.8, digStart: 1.3, buildStart: 1.3, dug: 1.4, built: 2.0 };
+const DURATION: Record<BaseFxKind, number> = { order: 0.8, digStart: 1.3, buildStart: 1.3, dug: 1.4, built: 2.0, damaged: 1.6, repairStart: 1.3, repaired: 2.0 };
 
 /** 칸 상태 변화 → 연출 종류 */
 function fxFor(prev: CellPhase, next: CellPhase): BaseFxKind | null {
@@ -34,7 +34,16 @@ export function diffLayouts(prev: BaseLayout | null, next: BaseLayout, now: numb
   const out: BaseFx[] = [];
   for (let floor = 1; floor <= GRID_FLOORS; floor++) {
     for (let col = 0; col < GRID_COLS; col++) {
-      const kind = fxFor(cellStatus(prev, floor, col).phase, cellStatus(next, floor, col).phase);
+      const a = cellStatus(prev, floor, col);
+      const b = cellStatus(next, floor, col);
+      let kind = fxFor(a.phase, b.phase);
+      // 같은 완공 시설의 손상·수리 변화 (기지 방어전 [잠정])
+      if (!kind && a.phase === 'built' && b.phase === 'built' && a.facility === b.facility) {
+        const repairing = (s: typeof a): boolean => s.job?.kind === 'repair' && s.job.active;
+        if (!a.damaged && b.damaged) kind = 'damaged';
+        else if (a.damaged && !b.damaged) kind = 'repaired';
+        else if (b.damaged && !repairing(a) && repairing(b)) kind = 'repairStart';
+      }
       if (kind) out.push({ kind, floor, col, start: now });
     }
   }
@@ -48,7 +57,7 @@ export function liveFx(list: BaseFx[], now: number): BaseFx[] {
 
 /** 완공 직후 방 조명이 켜지는 중인가 (0 = 꺼짐 ~ 1 = 다 켜짐). 해당 없으면 1 */
 export function lightUp(list: BaseFx[], floor: number, col: number, now: number): number {
-  const f = list.find((x) => x.kind === 'built' && x.floor === floor && x.col === col);
+  const f = list.find((x) => (x.kind === 'built' || x.kind === 'repaired') && x.floor === floor && x.col === col);
   if (!f) return 1;
   const k = (now - f.start) / 0.9;
   if (k >= 1) return 1;
@@ -73,6 +82,7 @@ export function drawFx(p: Pen, f: BaseFx, now: number): void {
       break;
     }
     case 'digStart':
+    case 'repairStart':
     case 'buildStart': {
       // 흙먼지가 터져 퍼지고, 경고 줄이 번쩍인다
       for (let i = 0; i < 10; i++) {
@@ -83,8 +93,8 @@ export function drawFx(p: Pen, f: BaseFx, now: number): void {
         const s = 2 + Math.round(k * 3);
         p.alpha(x, y, s, s, '#b8a084', 0.7 * (1 - k));
       }
-      if (f.kind === 'buildStart' && k < 0.5 && Math.floor(age * 10) % 2 === 0) p.alpha(0, 0, CELL_W, CELL_H, TOKEN.caution, 0.18);
-      popTag(p, '착공', TOKEN.caution, k);
+      if (f.kind !== 'digStart' && k < 0.5 && Math.floor(age * 10) % 2 === 0) p.alpha(0, 0, CELL_W, CELL_H, TOKEN.caution, 0.18);
+      popTag(p, f.kind === 'repairStart' ? '수리 시작' : '착공', TOKEN.caution, k);
       break;
     }
     case 'dug': {
@@ -98,6 +108,23 @@ export function drawFx(p: Pen, f: BaseFx, now: number): void {
       popTag(p, '굴착 완료', TOKEN.caution, k);
       break;
     }
+    case 'damaged': {
+      // 충격: 붉은 번쩍임 두 번, 바깥으로 튀는 파편, 흔들리는 틀
+      if (k < 0.45 && Math.floor(age * 9) % 2 === 0) p.alpha(0, 0, CELL_W, CELL_H, TOKEN.risk, 0.3);
+      const shake = k < 0.3 ? (Math.floor(age * 30) % 2 ? 1 : -1) : 0;
+      p.alpha(-1 + shake, -1, CELL_W + 2, 1, TOKEN.risk, 1 - k);
+      p.alpha(-1 + shake, CELL_H, CELL_W + 2, 1, TOKEN.risk, 1 - k);
+      for (let i = 0; i < 12; i++) {
+        const ang = (hash(seed, i, 7) % 628) / 100;
+        const r = 3 + k * (12 + (hash(seed, i, 8) % 10));
+        const x = Math.round(CELL_W / 2 + Math.cos(ang) * r * 1.4);
+        const y = Math.round(CELL_H / 2 + Math.sin(ang) * r * 0.7 + k * k * 10);
+        p.alpha(x, y, 2, 2, i % 3 ? '#6a625a' : '#ff9a3d', 1 - k);
+      }
+      popTag(p, '손상', TOKEN.risk, k);
+      break;
+    }
+    case 'repaired':
     case 'built': {
       // 조명이 들어온 뒤 빛 고리가 퍼지고 반짝임이 흩어진다
       if (age > 0.9) {
@@ -114,7 +141,7 @@ export function drawFx(p: Pen, f: BaseFx, now: number): void {
           p.alpha(x - 1, y, 3, 1, TOKEN.safe, 0.5 * (1 - kk));
         }
       }
-      popTag(p, '완공', TOKEN.safe, k);
+      popTag(p, f.kind === 'repaired' ? '수리 완료' : '완공', TOKEN.safe, k);
       break;
     }
   }

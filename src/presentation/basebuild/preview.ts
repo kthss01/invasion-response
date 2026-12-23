@@ -36,6 +36,8 @@ export interface BaseBuildMockHandle {
   hubClicks: string[];
   /** 모든 시설 종류가 한 화면에 보이는 전시용 배치로 바꾼다 (그림 확인 전용, 규칙을 거치지 않는다) */
   showcase(): void;
+  /** 기지 방어전 손상 흉내 [잠정]: 완공 시설을 손상시키거나(repairDays 를 주면 수리 작업도) 손상을 지운다. 그림 확인 전용 */
+  setDamaged(floor: number, col: number, on: boolean, repairDays?: number): void;
 }
 
 /** 목업 활동: 연구·제작 진행 중, 포로 1명 */
@@ -68,7 +70,16 @@ export function createShowcaseLayout(base: BaseLayout): BaseLayout {
     active: left < days || kind === 'excavate',
     paid: { funds: 0, items: {} },
   });
-  l.jobs = [job('build', 3, 5, 20, 8, 'gate-chamber'), job('excavate', 4, 5, 5, 2), job('excavate', 4, 6, 5, 5), job('build', 3, 6, 10, 10, 'lab')];
+  // 기지 방어전 손상 [잠정]: 1층 연구동 하나는 손상(인접 보너스 꺼짐), 2층 주조소는 수리 중
+  l.cells[4].damaged = true;
+  l.cells[7 + 5].damaged = true;
+  l.jobs = [
+    job('build', 3, 5, 20, 8, 'gate-chamber'),
+    job('excavate', 4, 5, 5, 2),
+    job('excavate', 4, 6, 5, 5),
+    job('build', 3, 6, 10, 10, 'lab'),
+    { ...job('repair', 2, 5, 6, 4, 'foundry'), active: true },
+  ];
   l.jobs[2].active = false;
   l.nextJobId = id;
   return l;
@@ -173,6 +184,20 @@ export function openBaseBuildMock(host: HTMLElement): BaseBuildMockHandle {
     },
     showcase: () => {
       vm.layout = createShowcaseLayout(vm.layout);
+      handle.screen.update(vm);
+    },
+    setDamaged: (floor, col, on, repairDays) => {
+      const l = cloneLayout(vm.layout);
+      const cell = l.cells[(floor - 1) * 7 + col];
+      if (!cell.facility) return;
+      l.jobs = l.jobs.filter((j) => !(j.kind === 'repair' && j.floor === floor && j.col === col));
+      if (on) {
+        cell.damaged = true;
+        if (repairDays) {
+          l.jobs.push({ id: l.nextJobId++, kind: 'repair', floor, col, facility: cell.facility, days: repairDays, daysLeft: repairDays, active: true, paid: { funds: 0, items: {} } });
+        }
+      } else delete cell.damaged;
+      vm.layout = l;
       handle.screen.update(vm);
     },
   };

@@ -51,6 +51,8 @@ export interface CellStatus {
   job?: BaseJob;
   /** 진행 중 작업의 진행률 0~1 */
   progress: number;
+  /** 완공 시설이 손상됨 (수리 중이면 job 이 repair 작업) [잠정] */
+  damaged: boolean;
 }
 
 /** 칸 하나의 표시 상태 */
@@ -59,9 +61,13 @@ export function cellStatus(layout: BaseLayout, floor: number, col: number): Cell
   const jobs = jobsAt(layout, floor, col);
   const dig = jobs.find((j) => j.kind === 'excavate');
   const bld = jobs.find((j) => j.kind === 'build');
-  const base = { floor, col, thermal: cell.thermal, shaft: col === SHAFT_COL };
+  const base = { floor, col, thermal: cell.thermal, shaft: col === SHAFT_COL, damaged: false };
   const prog = (j: BaseJob): number => (j.active ? Math.min(1, Math.max(0, 1 - j.daysLeft / Math.max(1, j.days))) : 0);
-  if (cell.facility) return { ...base, phase: 'built', facility: cell.facility, progress: 1 };
+  if (cell.facility) {
+    const rep = jobs.find((j) => j.kind === 'repair');
+    if (cell.damaged) return { ...base, phase: 'built', facility: cell.facility, damaged: true, job: rep, progress: rep ? prog(rep) : 0 };
+    return { ...base, phase: 'built', facility: cell.facility, progress: 1 };
+  }
   if (dig) return { ...base, phase: dig.active ? 'digging' : 'digWait', job: dig, facility: bld?.facility, progress: prog(dig) };
   if (bld) return { ...base, phase: bld.active ? 'building' : 'buildWait', job: bld, facility: bld.facility, progress: prog(bld) };
   return { ...base, phase: cell.excavated ? 'empty' : 'rock', progress: 0 };

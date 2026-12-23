@@ -1,7 +1,7 @@
 // 기지 단면도 화면의 순수 함수: 칸 표시 상태, 지휘실 단면도 변환, 캔버스 칸 좌표·클릭 판정, 부족 사유 문구.
 import { describe, expect, it } from 'vitest';
 import { SHAFT_COL } from '../src/content/facilities';
-import { advanceDays, build, excavate, newBaseLayout, type BaseLayout, type BaseResult, type BuildContext } from '../src/meta/facilities';
+import { advanceDays, build, cloneLayout, excavate, newBaseLayout, type BaseLayout, type BaseResult, type BuildContext } from '../src/meta/facilities';
 import { CANVAS_H, CANVAS_W, HUB_H, HUB_TOP, SURFACE_H, SURFACE_TOP, cellRect, hitCell } from '../src/presentation/basebuild/draw';
 import { canDigCell, cellStatus, dayLabel, shortageText, toBaseLayoutView } from '../src/presentation/basebuild/model';
 import { diffLayouts, lightUp, liveFx } from '../src/presentation/basebuild/fx';
@@ -136,6 +136,45 @@ describe('단면도 연출 판정 (결정 57)', () => {
     expect(roomBusy('containment', { captives: 2 })).toBe(true);
     expect(roomBusy('power', undefined)).toBe(true);
     expect(roomBusy('uplink', undefined)).toBe(true);
+  });
+});
+
+describe('시설 손상 그림 판정 [잠정] (13-base-defense 4.2절)', () => {
+  function withLab(): BaseLayout {
+    const l = newBaseLayout(1);
+    Object.assign(l.cells[4], { excavated: true, facility: 'lab' });
+    return l;
+  }
+  const repairJob = (active: boolean) => ({ id: 99, kind: 'repair' as const, floor: 1, col: 4, facility: 'lab' as const, days: 4, daysLeft: 3, active, paid: { funds: 36, items: {} } });
+
+  it('칸 상태: 손상은 완공 시설 위에 얹히고, 수리 작업과 진행률을 함께 준다', () => {
+    const l = withLab();
+    expect(cellStatus(l, 1, 4)).toMatchObject({ phase: 'built', facility: 'lab', damaged: false });
+    l.cells[4].damaged = true;
+    expect(cellStatus(l, 1, 4)).toMatchObject({ phase: 'built', facility: 'lab', damaged: true, progress: 0 });
+    l.jobs = [repairJob(true)];
+    const st = cellStatus(l, 1, 4);
+    expect(st.job?.kind).toBe('repair');
+    expect(st.progress).toBeCloseTo(0.25);
+  });
+
+  it('배치 비교: 손상·수리 시작·수리 완료 순간을 찾는다', () => {
+    const a = withLab();
+    const b = cloneLayout(a);
+    b.cells[4].damaged = true;
+    expect(diffLayouts(a, b, 1)).toEqual([{ kind: 'damaged', floor: 1, col: 4, start: 1 }]);
+    const c = cloneLayout(b);
+    c.jobs = [repairJob(false)];
+    expect(diffLayouts(b, c, 2)).toEqual([]); // 대기 중인 수리는 연출 없음
+    const d = cloneLayout(c);
+    d.jobs = [repairJob(true)];
+    expect(diffLayouts(c, d, 3)).toEqual([{ kind: 'repairStart', floor: 1, col: 4, start: 3 }]);
+    const e = cloneLayout(d);
+    delete e.cells[4].damaged;
+    e.jobs = [];
+    e.day += 3;
+    expect(diffLayouts(d, e, 4)).toEqual([{ kind: 'repaired', floor: 1, col: 4, start: 4 }]);
+    expect(lightUp([{ kind: 'repaired', floor: 1, col: 4, start: 4 }], 1, 4, 4.1)).toBeLessThan(1);
   });
 });
 

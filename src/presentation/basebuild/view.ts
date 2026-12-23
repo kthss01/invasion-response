@@ -123,7 +123,7 @@ function facilityInfo(id: FacilityId): HTMLElement {
 }
 
 function jobLine(job: BaseJob): string {
-  const what = job.kind === 'excavate' ? '굴착' : facilityName(job.facility!);
+  const what = job.kind === 'excavate' ? '굴착' : job.kind === 'repair' ? `${job.facility ? facilityName(job.facility) : '시설'} 수리` : facilityName(job.facility!);
   return `${what} · ${job.active ? `${job.daysLeft}일 남음` : '대기'}`;
 }
 
@@ -176,6 +176,16 @@ function renderPanel(vm: BaseBuildViewModel, ui: BaseBuildUiState, cb: BaseBuild
     const id = st.facility!;
     panel.append(el('h3', undefined, facilityName(id)));
     panel.append(facilityInfo(id));
+    if (st.damaged) {
+      // 기지 방어전 손상 [잠정] (13-base-defense 4.2절): 효과·인접 보너스가 꺼지고, 수리하면 그대로 돌아온다
+      panel.append(
+        el(
+          'p',
+          'bb-warn bb-damaged tone-danger',
+          st.job ? `손상 · 수리 중 ${st.job.active ? `${st.job.daysLeft}일 남음` : '(대기)'}` : '손상 · 효과와 인접 보너스가 꺼졌다. 수리하면 그대로 돌아온다.',
+        ),
+      );
+    }
     const def = facilityDef(id);
     if (def.power > 0) panel.append(el('p', 'bb-note tone-extract', `현재 출력 ${generatorOutput(vm.layout, floor, col)} (인접 보너스 포함)`));
     if (def.adjacency) {

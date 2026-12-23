@@ -40,6 +40,9 @@ const HAIRS = ['#2a1a10', '#6b4423', '#14110f', '#a0522d', '#d8c078', '#8a8a8a']
 
 export type Pose = 'stand' | 'walk' | 'sit' | 'work' | 'point';
 
+/** 손상된 방은 사람이 대피해 비어 있다: 내부를 그리는 동안 인원을 숨긴다 */
+let crewHidden = false;
+
 export interface PersonStyle {
   suit: string;
   pants?: string;
@@ -55,6 +58,7 @@ export interface PersonStyle {
  * seed 로 피부·머리색과 숨쉬기 위상을 정한다. 서 있을 때도 숨 쉬듯 1픽셀 오르내린다.
  */
 export function person(p: Pen, x: number, fy: number, pose: Pose, facing: 1 | -1, style: PersonStyle, t: number, seed: number, busy = true): void {
+  if (crewHidden) return;
   const skin = SKINS[seed % SKINS.length];
   const hair = HAIRS[(seed >>> 3) % HAIRS.length];
   const ph = hash01(seed, 1) * 6.28;
@@ -906,6 +910,117 @@ export function drawFacilityInterior(p: Pen, id: FacilityId, rc: RoomContext): v
       return gateRoom(p, pal, rc);
     case 'lift':
       return;
+  }
+}
+
+// ─── 손상·수리 (기지 방어전, 13-base-defense 4.2절 [잠정]) ───
+
+/** 벽의 갈라진 금: 위에서 아래로 꺾이며 내려간다 */
+function crack(p: Pen, x0: number, y0: number, len: number, seed: number): void {
+  let x = x0;
+  let y = y0;
+  for (let k = 0; k < len; k++) {
+    p.px(x, y, 1, 1, OUTLINE);
+    p.px(x + 1, y, 1, 1, '#ffffff1c');
+    if (k % 4 === 2) p.px(x - 1, y + 1, 1, 1, OUTLINE); // 잔금
+    y += 1 + (hash(seed, k) % 2);
+    x += (hash(seed, k, 1) % 3) - 1;
+  }
+}
+
+/** 위로 오르다 천장 아래에 고이는 연기 */
+function smoke(p: Pen, t: number, x: number, y: number, amount: number): void {
+  for (let i = 0; i < 5; i++) {
+    const k = (t * 0.32 + i / 5) % 1;
+    const sx = Math.round(x + Math.sin(t * 0.9 + i * 1.7) * 2 + k * 7);
+    const sy = Math.round(y - k * (y - 4));
+    const s = 3 + Math.round(k * 4);
+    p.alpha(sx, sy, s, s - 1, i % 2 ? '#4a4a50' : '#5c5a5e', amount * (1 - k));
+  }
+  p.alpha(2, 3, W - 4, 3, '#3a3a40', amount * (0.35 + 0.15 * wave(t, 0.7)));
+}
+
+/** 작은 불길 */
+function flames(p: Pen, t: number, x: number, y: number): void {
+  const f = step(t, 9, 3, x);
+  p.alpha(x - 2, y - 6, 9, 7, '#ff7a3a', 0.18);
+  p.px(x, y - 2, 5, 2, '#ff7a3a');
+  p.px(x + 1 - (f === 1 ? 1 : 0), y - 4, 3, 2, f === 2 ? TOKEN.caution : '#ff9a3d');
+  p.px(x + 2 + (f === 0 ? 1 : 0), y - 6 + f, 1, 2, '#fff2c0');
+}
+
+/**
+ * 손상된 시설 방: 조명이 꺼지고 기계가 멈추며 사람은 대피했다. 그을음·벽 균열·떨어진 천장 판·잔해,
+ * 끊어진 전선의 불꽃, 깜빡이는 빨간 비상등, 연기. 수리 중이면 작업등·비계·용접공과 진행 막대.
+ * 색만으로 구분하지 않도록 "손상"·"수리" 글자를 함께 쓴다.
+ */
+export function damagedRoom(p: Pen, id: FacilityId, st: CellStatus, rc: RoomContext): void {
+  const pal = PALETTE[id];
+  const { t, seed } = rc;
+  const repairing = st.job?.kind === 'repair' && st.job.active;
+  roomShell(p, pal, repairing ? 0.35 : 0);
+  crewHidden = true;
+  drawFacilityInterior(p, id, { t: 0, seed, activity: undefined, thermal: false });
+  crewHidden = false;
+  if (rc.thermal && id !== 'power-thermal') thermalVent(p, t, 20);
+  p.alpha(1, 3, W - 2, H - 4, '#05070a', repairing ? 0.42 : 0.58);
+  // 그을음 얼룩
+  for (let i = 0; i < 3; i++) {
+    const bx = 4 + (hash(seed, i, 41) % (W - 14));
+    const by = 5 + (hash(seed, i, 42) % 12);
+    p.alpha(bx, by, 7, 3, '#0a0806', 0.55);
+    p.alpha(bx + 1, by - 1, 5, 5, '#0a0806', 0.4);
+  }
+  // 벽 균열 두 줄
+  crack(p, 6 + (seed % 8), 3, 12, seed);
+  crack(p, 30 + (seed % 6), 4, 9, seed + 7);
+  // 떨어진 천장 판 (한쪽이 매달려 비스듬하다)
+  for (let k = 0; k < 9; k++) p.px(24 + k, 3 + Math.floor(k * 0.9), 2, 1, k === 0 ? '#5a646a' : '#3d464c');
+  // 바닥 잔해
+  for (let i = 0; i < 7; i++) {
+    const rx = 3 + (hash(seed, i, 43) % (W - 8));
+    p.px(rx, FY - 1 - (i % 2), 2 + (i % 2), 1 + (i % 2), i % 3 ? '#4a4844' : '#6a625a');
+  }
+  // 끊어진 전선과 튀는 불꽃
+  const wx = 15 + (seed % 5);
+  p.px(wx, 3, 1, 6, '#1a1a1a');
+  p.px(wx + 1, 8, 1, 2, '#1a1a1a');
+  if (step(t, 7, 5, seed) < 2) {
+    p.px(wx + 1, 10, 1, 1, '#ffffff');
+    p.px(wx + 2 - step(t, 13, 3), 11, 1, 1, TOKEN.caution);
+    p.alpha(wx - 2, 7, 6, 6, '#bfe9ff', 0.2);
+  }
+  // 빨간 비상등 (천장 가운데, 깜빡이며 아래로 붉은 빛)
+  const on = step(t, repairing ? 1.2 : 2, 2, seed) === 0;
+  p.px(W / 2 - 2, 2, 4, 2, OUTLINE);
+  p.px(W / 2 - 1, 3, 2, 1, on ? TOKEN.risk : '#4a1a20');
+  if (on) for (let y = 4; y < FY; y += 2) p.alpha(W / 2 - 1 - Math.floor(y / 4), y, 2 + Math.floor(y / 4) * 2, 2, TOKEN.risk, 0.07);
+  if (repairing) {
+    // 수리: 작업등, 위험 줄무늬 바닥, 비계, 균열을 메우는 용접공과 자재를 나르는 기술자
+    smoke(p, t, 8, FY - 6, 0.25);
+    p.px(38, FY - 9, 1, 9, '#3a3a3a');
+    p.box(36, FY - 11, 4, 2, '#22282b');
+    p.px(37, FY - 10, 2, 1, LAMP);
+    for (let y = FY - 8; y < FY; y++) p.alpha(32 - (y - FY + 8), y, 8 + (y - FY + 8), 1, LAMP, 0.06);
+    hazardBand(p, FY, 2);
+    p.px(5, 6, 1, FY - 6, '#b8913a');
+    p.px(2, 14, 8, 1, '#8a6a2a');
+    person(p, 7, 14, 'work', 1, WELDER, t, seed, true);
+    if (step(t, 10, 3, seed) !== 0) {
+      for (let i = 0; i < 3; i++) {
+        const h = hash(Math.floor(t * 10), i, seed);
+        p.px(11 + (h % 3), 6 + ((h >>> 3) % 4), 1, 1, i ? TOKEN.caution : '#ffffff');
+      }
+    }
+    wanderer(p, 18, 30, ENGINEER, t, seed + 2);
+    progressBar(p, st.progress, TOKEN.action);
+    label(p, `${facilityDef(id).short} 수리 ${st.job!.daysLeft}일`, TOKEN.caution);
+  } else {
+    smoke(p, t, 8, FY - 5, 0.6);
+    flames(p, t, 6, FY);
+    if (st.job?.kind === 'repair') dashedRect(p, TOKEN.caution);
+    const waiting = st.job?.kind === 'repair';
+    label(p, `${facilityDef(id).short} ${waiting ? '수리 대기' : '손상'}`, waiting ? TOKEN.caution : TOKEN.risk);
   }
 }
 

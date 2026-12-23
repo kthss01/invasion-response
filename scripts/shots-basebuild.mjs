@@ -102,6 +102,34 @@ for (const [w, h] of [
   await ctx.close();
 }
 
+// 기지 방어전 손상·수리 [잠정]: 1층 연구동(1-4)을 손상 → 수리 4일 → 수리 완료. 2배 해상도로 1층 오른쪽을 찍는다
+{
+  const { ctx, page } = await open(1366, 768, 2);
+  await page.evaluate(() => window.__sl.baseBuildMock());
+  await page.waitForSelector('.basebuild-screen:not(.hidden)');
+  await page.waitForTimeout(500);
+  if (await page.evaluate(() => typeof window.__slBaseBuild.setDamaged === 'function')) {
+    const box = await page.locator('.bb-canvas').boundingBox();
+    const clip = { x: box.x + box.width * 0.42, y: box.y + box.height * 0.26, width: box.width * 0.58, height: box.height * 0.42 };
+    const snap = (tag) => page.screenshot({ path: `${dir}/${prefix}-damage-${tag}.png`, clip });
+    await page.evaluate(() => window.__slBaseBuild.setDamaged(1, 4, true));
+    await page.waitForTimeout(250);
+    await snap('a-impact');
+    await page.waitForTimeout(2000);
+    await snap('b-damaged');
+    await page.evaluate(() => window.__slBaseBuild.setDamaged(1, 4, true, 4));
+    await page.waitForTimeout(1800);
+    await snap('c-repairing');
+    await page.evaluate(() => {
+      const one = [...document.querySelectorAll('.bb-advance button')].find((b) => b.textContent?.includes('+1'));
+      for (let i = 0; i < 4; i++) one?.click();
+    });
+    await page.waitForTimeout(1300);
+    await snap('d-repaired');
+  }
+  await ctx.close();
+}
+
 await browser.close();
 console.log(errors.length ? `오류: ${errors.join(' | ')}` : `캡처 완료: ${dir}/${prefix}-*`);
 process.exit(errors.length ? 1 : 0);

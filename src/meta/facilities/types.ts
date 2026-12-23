@@ -12,6 +12,8 @@ export interface BaseCell {
   excavated: boolean;
   /** 완공된 시설. 건설 중인 시설은 jobs 에 있다 */
   facility?: FacilityId;
+  /** 기지 방어전에서 손상됨 [잠정] (13-base-defense 4.2·7.2절). 효과·인접 보너스가 꺼지고 수리하면 돌아온다 */
+  damaged?: true;
 }
 
 /** 지불한 비용 (취소 환불·공작동 환급 계산용) */
@@ -23,10 +25,11 @@ export interface PaidCost {
 /** 굴착·건설 작업. id 오름차순이 처리 순서다(결정성) */
 export interface BaseJob {
   id: number;
-  kind: 'excavate' | 'build';
+  /** repair: 손상된 시설 수리 [잠정] (13-base-defense 4.2절). 주문 규칙(비용·기간)은 기지 방어전 3단계에서 넣는다 */
+  kind: 'excavate' | 'build' | 'repair';
   floor: number;
   col: number;
-  /** build 일 때 짓는 시설 */
+  /** build 일 때 짓는 시설, repair 일 때 고치는 시설 */
   facility?: FacilityId;
   /** 전체 기간(일) */
   days: number;
@@ -112,7 +115,8 @@ export type BaseResult =
 export type BaseEvent =
   | { kind: 'excavated'; floor: number; col: number; day: number }
   | { kind: 'built'; floor: number; col: number; facility: FacilityId; day: number; /** 공작동 인접 환급 (자금) */ refund: number }
-  | { kind: 'started'; jobId: number; floor: number; col: number; day: number };
+  | { kind: 'started'; jobId: number; floor: number; col: number; day: number }
+  | { kind: 'repaired'; floor: number; col: number; facility: FacilityId; day: number };
 
 /** 다른 규칙(연구·제작·위성·분대)이 읽어 가는 시설 효과 */
 export interface FacilityEffects {
