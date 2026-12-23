@@ -38,7 +38,7 @@ async function scene(name) {
       s.chapter = { ...s.chapter, troopers: { from: s.time + 1 / 60, interval: 1000, count: 2, replaces: 0 } };
       sl.fastForward(2 / 60);
       const ts = s.enemies.filter((e) => e.alive && e.role === 'trooper');
-      ts.forEach((e, i) => { e.x = s.player.x + 230; e.y = s.player.y - 70 + i * 130; e.speed = 0; e.assault.throwCd = 0.05 + i * 0.4; });
+      ts.forEach((e, i) => { e.x = s.player.x + 230; e.y = s.player.y - 70 + i * 130; e.speed = 0; e.assault.throwCd = 0.5 + i * 0.4; }); // 첫 프레임 화면 초기화와 겹치면 그 탄이 안 그려지므로 0.5초 늦춘다 (alien-art)
       s.moveX = 0; s.moveY = 0;
       if (scene === 'trooper-roar') for (const e of ts) e.assault.roarLeft = s.balance.trooper.roarTime; // 포효 상태 (그림은 roarLeft 를 읽는다. 포효 조건은 단위 테스트)
       // 투척탄 그림은 이벤트(grenadeThrown)로 그려지므로 빨리 감기 대신 실제 게임 고리로 돌린다 (공통 대기 0.6초가 뒤따른다)
