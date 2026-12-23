@@ -55,6 +55,18 @@ describe('핀 배치', () => {
     expect(layoutPins(pins, [], W, H)).toEqual(layoutPins(pins, [], W, H));
   });
 
+  it('지구본이 돌 때: 지난 자리가 비어 있으면 그대로 쓰고, 막히면 다시 고른다 (결정 74)', () => {
+    const first = layoutPins([{ id: 'a', ax: 450, ay: 200, w: 60, h: 30 }], [], W, H);
+    expect(first[0].slot).toBe(0);
+    // 기준점이 조금 움직여 다른 후보가 먼저 비게 되어도, 지난 자리(2번)가 비어 있으면 유지
+    const kept = layoutPins([{ id: 'a', ax: 455, ay: 204, w: 60, h: 30, prefer: 2 }], [], W, H);
+    expect(kept[0].slot).toBe(2);
+    // 지난 자리를 이름표가 막으면 빈 자리로 옮긴다
+    const blocked = layoutPins([{ id: 'a', ax: 455, ay: 204, w: 60, h: 30, prefer: 2 }], [{ x: 0, y: 0, w: 455, h: 210 }], W, H);
+    expect(blocked[0].slot).not.toBe(2);
+    expect(overlaps(blocked[0], { x: 0, y: 0, w: 455, h: 210 })).toBe(false);
+  });
+
   it('연결선 끝은 상자 가장자리', () => {
     expect(nearestEdgePoint({ x: 10, y: 10, w: 20, h: 10 }, 0, 0)).toEqual({ x: 10, y: 10 });
     expect(nearestEdgePoint({ x: 10, y: 10, w: 20, h: 10 }, 50, 15)).toEqual({ x: 30, y: 15 });

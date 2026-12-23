@@ -644,7 +644,115 @@
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
-  cursor: crosshair;
+  cursor: grab;
+  touch-action: none;
+}
+
+.geo-canvas:active {
+  cursor: grabbing;
+}
+
+/* 지구본 위 표지 (결정 74): 자리는 화면이 매 프레임 transform 으로 준다. 뒷면은 숨기고 누르지 못한다 */
+.geo-overlay .geo-label,
+.geo-overlay .geo-hq,
+.geo-overlay .geo-pin,
+.geo-overlay .geo-edge {
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.geo-overlay .back,
+.geo-edge:not(.on) {
+  visibility: hidden;
+  pointer-events: none !important;
+}
+
+/* 뒷면 작전·비행체: 지구본 가장자리의 작은 표지 + 그쪽을 가리키는 화살표 */
+.geo-edge {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0 !important;
+  border: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  z-index: 3;
+  transition: none !important;
+}
+
+.geo-edge .edge-mark {
+  scale: 0.75;
+  opacity: 0.9;
+}
+
+.geo-edge .edge-arrow {
+  position: absolute;
+  inset: 0;
+  rotate: var(--edge-angle, 0rad);
+  pointer-events: none;
+}
+
+.geo-edge .edge-arrow::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  translate: 0 -50%;
+  border: 6px solid transparent;
+  border-left: 8px solid #e8f4ff;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+}
+
+.geo-edge:hover .edge-mark,
+.geo-edge:focus-visible .edge-mark {
+  scale: 0.95;
+  opacity: 1;
+}
+
+.geo-overlay > .geo-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.geo-edges > * {
+  pointer-events: auto;
+}
+
+/* 지구본 조작 단추 (오른쪽 위). 마우스 없이도 돌릴 수 있다 */
+.globe-ctl {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(2, 30px);
+  gap: 4px;
+}
+
+.globe-ctl .globe-btn {
+  min-height: 28px;
+  padding: 0 !important;
+  font-size: var(--fs-small);
+  font-weight: 800;
+  color: #cfe7ff;
+  border: 2px solid rgba(var(--holo), 0.6);
+  border-radius: 4px;
+  background: rgba(5, 12, 24, 0.85);
+}
+
+.globe-ctl .globe-home {
+  grid-column: span 2;
+  font-size: var(--fs-label);
+}
+
+.globe-ctl .globe-btn:hover {
+  border-color: var(--c-action);
+  color: var(--c-action);
 }
 
 .geo-overlay {
@@ -664,7 +772,6 @@
   align-items: center;
   gap: 2px;
   padding: 0 !important;
-  transform: translate(-50%, -50%);
   background: none !important;
   border: none !important;
   box-shadow: none !important;
@@ -767,7 +874,6 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  transform: translate(-50%, -50%);
   font-size: 10px;
   font-weight: 800;
   color: var(--accent);
@@ -786,26 +892,20 @@
   align-items: center;
   gap: 2px;
   padding: 0 !important;
-  /* 배치 전(첫 그림)에는 기준점 위에 가운데 맞춤. arrangePins 가 자리를 잡으면 .placed 로 변환을 푼다 */
-  transform: translate(-50%, -50%);
   background: none !important;
   border: none !important;
   box-shadow: none !important;
   z-index: 2;
 }
 
-.geo-pin.placed {
-  transform: none;
-}
-
-/* 핀 자리는 arrangePins 가 정한다: 공용 버튼 전환(80ms)·눌림 이동이 걸리면 자리 잡을 때 미끄러지며 지역 표지를 잠깐 덮는다 */
-.command .geo-pin.geo-pin {
+/* 핀 자리는 화면이 매 프레임 정한다: 공용 버튼 전환(80ms)이 걸리면 지구본을 따라가지 못하고 미끄러진다 */
+.command .geo-pin.geo-pin,
+.command .geo-label.geo-label {
   transition: none;
 }
 
-.command .geo-pin.placed:not(:disabled):hover,
-.command .geo-pin.placed:not(:disabled):active {
-  transform: none;
+.command .geo-pin:not(:disabled):hover,
+.command .geo-pin:not(:disabled):active {
   box-shadow: none;
 }
 
@@ -848,30 +948,6 @@
 
 .geo-pin.focused .geo-until {
   border-color: var(--c-action);
-}
-
-.geo-leaders {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none !important;
-}
-
-.geo-leaders .leader {
-  stroke: var(--cc-ink);
-  stroke-width: 4;
-}
-
-.geo-leaders .leader-dot {
-  fill: #f4f1e6;
-  stroke: var(--cc-ink);
-  stroke-width: 2;
-}
-
-.geo-leaders .leader + .leader-dot {
-  fill: var(--goal);
 }
 
 .ufo-icon {

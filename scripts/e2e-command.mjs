@@ -1,5 +1,6 @@
 // 지휘소(지구 상황판)·타이틀 화면 E2E: 목업으로 두 화면을 띄워 메뉴·설정·제작진·덮어쓰기 확인,
 // 지도 선택·감시 진행·사건 카드(위성·비행체·연구·납치·제작·회복·월간 보고)·위성 발사·기지 바로가기를 확인하고 스크린샷을 남긴다.
+// 결정 74: 작전 지도는 돌려 보는 지구본이다. 끌기·키보드·확대, 사건·작전 지점으로 돌기, 뒷면 표시, 출격 궤적, 움직임 줄이기를 확인한다.
 // 화면 흐름 연결(app.ts)은 chapter-system 세션 범위라 행동은 목업 핸들의 기록으로 확인한다.
 // 사용법: node scripts/e2e-command.mjs <E2E 빌드 URL> [스크린샷 폴더]
 import { mkdirSync } from 'node:fs';
@@ -116,6 +117,10 @@ await shot('1b-title-nosave');
 await ev(() => window.__slTitle.close());
 
 // ================= 지휘소 (04 문서 7.7 뷰 모델·콜백) =================
+// 타이틀 설정 검사에서 켠 움직임 줄이기를 되돌린다 (지구본 회전 연출을 검사한다. 움직임 줄이기는 끝에서 따로 본다)
+await ev(() => localStorage.removeItem('sl-visual'));
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => '__sl' in window);
 await ev(() => window.__sl.commandMock());
 await page.waitForSelector('.command-screen:not(.hidden) .geo-canvas');
 const cmd = (fn, arg) => page.evaluate(fn, arg);
@@ -124,12 +129,41 @@ const vmOf = () => cmd(() => {
   return { hour: vm.clock.hour, running: vm.running, alert: vm.alerts[0]?.type ?? null, alerts: vm.alerts.length, sat: vm.satellites, left: vm.regionsLeft };
 });
 const regionName = () => page.locator('.region-box h2').textContent();
+// 지구본 연출(회전·확대·출격 궤적)이 끝날 때까지
+const settle = () => page.waitForFunction(() => !document.querySelector('.geo-map')?.hasAttribute('data-moving'), null, { timeout: 10000 });
+const view = () => cmd(() => window.__slCommand.screen.globeView);
+// 화면이 두 번 그려질 때까지 (바로 돌린 보기가 표지 자리에 반영되도록)
+const frames = () => cmd(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+// 표지의 기준 지역을 앞으로 돌려 놓고 누른다 (뒷면 표지는 숨어 있어 누를 수 없다)
+const face = async (sel) => {
+  await cmd((s) => window.__slCommand.screen.lookAtRegion(document.querySelector(s).dataset.anchor, { instant: true }), sel);
+  await frames();
+};
+const clickOnGlobe = async (sel) => {
+  await face(sel);
+  await page.locator(sel).click();
+};
+/** 두 경위도 사이 각거리(도) */
+const angDeg = (a, b) => {
+  const r = Math.PI / 180;
+  const c = Math.sin(a.lat * r) * Math.sin(b.lat * r) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.cos((a.lon - b.lon) * r);
+  return Math.acos(Math.min(1, Math.max(-1, c))) / r;
+};
+const regionLL = (id) =>
+  cmd((rid) => {
+    const r = window.__slCommand.vm().regions.find((x) => x.id === rid);
+    return { lon: -180 + r.mapX * 360, lat: 80 - r.mapY * 138 };
+  }, id);
 check('지휘소: 지역 15·권역 5·바로가기 6', (await page.locator('.geo-label').count()) === 15 && (await page.locator('.zone-chip').count()) === 5 && (await page.locator('.sc-btn').count()) === 6);
-// 결정 49: 지도가 가운데 패널 높이를 대부분 쓰고, 핀은 지도 안·서로 겹치지 않게 놓인다
+// 마우스를 지도 위에 둔다: 지도 위에 마우스가 있으면 지구본이 저절로 돌지 않는다 (검사 중 표지가 제자리에)
+const mapCorner = await page.locator('.geo-map').boundingBox();
+await page.mouse.move(mapCorner.x + mapCorner.width - 8, mapCorner.y + mapCorner.height - 8);
+// 결정 49: 지도가 가운데 패널 높이를 대부분 쓰고, 핀은 지도 안·서로 겹치지 않게 놓인다 (지구본 앞면 핀)
+await settle();
 const mapBox = await ev(() => {
   const m = document.querySelector('.geo-map').getBoundingClientRect();
   const f = document.querySelector('.geo-frame').getBoundingClientRect();
-  const pins = [...document.querySelectorAll('.geo-pin')].map((n) => n.getBoundingClientRect());
+  const pins = [...document.querySelectorAll('.geo-pin:not(.back)')].map((n) => n.getBoundingClientRect());
   const inside = pins.every((r) => r.left >= m.left - 1 && r.top >= m.top - 1 && r.right <= m.right + 1 && r.bottom <= m.bottom + 1);
   let overlaps = 0;
   for (let i = 0; i < pins.length; i++)
@@ -140,7 +174,8 @@ const mapBox = await ev(() => {
     }
   return { fill: m.height / f.height, inside, overlaps, pins: pins.length };
 });
-check('지도: 패널 높이 85% 이상·핀이 지도 안·겹침 없음', mapBox.fill > 0.85 && mapBox.inside && mapBox.overlaps === 0 && mapBox.pins >= 2, JSON.stringify(mapBox));
+check('지도: 패널 높이 85% 이상·핀이 지도 안·겹침 없음', mapBox.fill > 0.85 && mapBox.inside && mapBox.overlaps === 0 && mapBox.pins >= 1, JSON.stringify(mapBox));
+
 check('작전 종류 표식: 스토리 별·추락지 세모 (범례 6종)', (await page.locator('.geo-pin[data-cat="story"] .shape-star').count()) === 1 && (await page.locator('.geo-pin[data-cat="crash"] .shape-triangle').count()) === 1 && (await page.locator('.lg-cat').count()) === 6);
 check('지휘소: 시계 1개월 차 3일 08:00', (await page.locator('[data-live="date"]').textContent()).includes('1개월 차 · 3일') && (await page.locator('[data-live="time"]').textContent()) === '08:00');
 const mapLit = await ev(() => {
@@ -155,16 +190,91 @@ check('지휘소: 본부 지역(동아시아) 기본 선택', (await regionName(
 check('지휘소: 위성 3/4 +1 (가동+발사 중 / 용량, +재고)', (await page.locator('.res-sat b').textContent()) === '3/4 +1', await page.locator('.res-sat b').textContent());
 await shot('4-command');
 
-await page.locator('.geo-label[data-region="mideast"]').click();
-check('지역 표지 클릭 → 지역 상세(중동)', (await regionName()) === '중동');
-check('위성 없는 지역 → 위성 발사 버튼(가능)', await page.locator('.sat-btn').isEnabled());
-// 캔버스 클릭: 오스트레일리아 서부(경도 120, 위도 -25)
-const pt = await ev(() => {
-  const r = document.querySelector('.geo-canvas').getBoundingClientRect();
-  return { x: r.left + ((120 + 180) / 360) * r.width, y: r.top + ((80 + 25) / 138) * r.height };
+// ---- 지구본 조작 (결정 74) ----
+const v0 = await view();
+const hqLL = await regionLL('asia-east');
+check('지구본: 처음에는 본부(동아시아)가 가운데', angDeg(v0, hqLL) < 1 && v0.zoom === 1, JSON.stringify(v0));
+// 뒷면 작전은 지구본 가장자리 표시로 알린다 (본부 반대편 남미에서 보면 오세아니아 추락지가 뒷면)
+await cmd(() => window.__slCommand.screen.lookAtRegion('sa-east', { instant: true }));
+await frames();
+const backState = await ev(() => ({
+  pinBack: document.querySelector('.geo-pin[data-pin="pin-crash-0"]').classList.contains('back'),
+  edgeOn: document.querySelector('.geo-edge[data-edge-pin="pin-crash-0"]')?.classList.contains('on') ?? false,
+}));
+check('지구본: 뒷면 핀은 숨고 가장자리 표시가 켜짐', backState.pinBack && backState.edgeOn, JSON.stringify(backState));
+await page.locator('.geo-edge[data-edge-pin="pin-crash-0"]').click();
+await settle();
+const vEdge = await view();
+check('가장자리 표시 클릭 → 그 작전 브리핑, 지구본이 그쪽(오세아니아)으로 돌아 확대', (await page.locator('.focus-card.brief[data-brief="pin-crash-0"]').count()) === 1 && angDeg(vEdge, await regionLL('oceania')) < 2 && vEdge.zoom > 1.2 && vEdge.offX > 0, JSON.stringify(vEdge));
+check('돌아온 핀은 앞면(누를 수 있음)', (await page.locator('.geo-pin[data-pin="pin-crash-0"]:not(.back)').count()) === 1);
+await page.keyboard.press('Escape');
+await settle();
+check('브리핑 닫기 → 원래 배율 유지·비킴 해제', (await view()).offX < 120 && (await page.locator('.focus-card.brief').count()) === 0);
+// 끌어서 돌리기: 지역 선택은 그대로
+const sel0 = await regionName();
+const vd0 = await view();
+// 표지에 가리지 않은 지구본 위 한 점
+const cv = await ev(() => {
+  const c = document.querySelector('.geo-canvas');
+  const r = c.getBoundingClientRect();
+  for (const [dx, dy] of [[0, 0], [30, 40], [-40, 30], [50, -40], [-50, -50], [0, 70], [80, 0]]) {
+    const x = r.left + r.width / 2 + dx;
+    const y = r.top + r.height / 2 + dy;
+    if (document.elementFromPoint(x, y) === c) return { x, y };
+  }
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 });
-await page.mouse.click(pt.x, pt.y);
-check('지도 캔버스 클릭 → 그 지역 선택(오세아니아)', (await regionName()) === '오세아니아');
+await page.mouse.move(cv.x, cv.y);
+await page.mouse.down();
+await page.mouse.move(cv.x - 60, cv.y, { steps: 4 });
+await page.mouse.move(cv.x - 160, cv.y + 30, { steps: 6 });
+await page.mouse.up();
+const vd1 = await view();
+check('끌기 → 지구본이 돈다(경도 변화), 지역 선택은 그대로', Math.abs(((vd1.lon - vd0.lon + 540) % 360) - 180) > 15 && (await regionName()) === sel0, `${vd0.lon.toFixed(1)} → ${vd1.lon.toFixed(1)}`);
+await page.keyboard.press('ArrowLeft');
+await settle();
+const vk = await view();
+check('← 키 → 서쪽으로 15도', Math.abs(((vk.lon - (vd1.lon - 15) + 540) % 360) - 180) < 0.5, `${vd1.lon.toFixed(1)} → ${vk.lon.toFixed(1)}`);
+await page.mouse.move(cv.x, cv.y);
+await page.mouse.wheel(0, -400);
+await page.waitForTimeout(100);
+const vw = await view();
+check('휠 → 확대', vw.zoom > vk.zoom * 1.3, `${vk.zoom} → ${vw.zoom.toFixed(2)}`);
+await page.locator('[data-globe="out"]').click();
+await settle();
+check('조작 단추(−) → 축소', (await view()).zoom < vw.zoom, String((await view()).zoom));
+await page.keyboard.press('h');
+await settle();
+check('H → 본부로 돌아옴', angDeg(await view(), hqLL) < 1);
+// 손을 떼고 두면 천천히 돈다 (마우스를 지도 밖으로, 마지막 입력 시각을 앞당겨 기다림 단축)
+await page.mouse.move(5, 5);
+await cmd(() => (window.__slCommand.screen.lastInputT = -100));
+await page.waitForTimeout(1500);
+const vs = await view();
+const why = await cmd(() => {
+  const s = window.__slCommand.screen;
+  return { hover: document.querySelector('.geo-map').matches(':hover'), focus: s.ui.focus, alerts: s.vm.alerts.length, tween: !!s.tween, flight: !!s.flight, drag: s.drag, idleFor: s.animT - s.lastInputT };
+});
+check('가만히 두면 저절로 돈다', vs.moving && angDeg(vs, hqLL) > 0.3, JSON.stringify({ ...vs, why }));
+await cmd(() => window.__slCommand.screen.lookAtRegion('asia-east', { instant: true }));
+
+await clickOnGlobe('.geo-label[data-region="mideast"]');
+await settle();
+check('지역 표지 클릭 → 지역 상세(중동), 지구본이 중동으로 돈다', (await regionName()) === '중동' && angDeg(await view(), await regionLL('mideast')) < 1);
+check('위성 없는 지역 → 위성 발사 버튼(가능)', await page.locator('.sat-btn').isEnabled());
+// 캔버스 클릭: 오스트레일리아 서부 근처, 표지에 가리지 않은 땅 한 점
+await cmd(() => window.__slCommand.screen.lookAtRegion('oceania', { instant: true }));
+await frames();
+const pt = await ev(() => {
+  const s = window.__slCommand.screen;
+  for (const [lon, lat] of [[118, -25], [121, -22], [116, -30], [124, -28], [130, -20], [135, -30]]) {
+    const p = s.clientPointOf(lon, lat);
+    if (p?.front && document.elementFromPoint(p.x, p.y)?.classList.contains('geo-canvas')) return p;
+  }
+  return null;
+});
+if (pt) await page.mouse.click(pt.x, pt.y);
+check('지도 캔버스 클릭 → 그 지역 선택(오세아니아)', !!pt && (await regionName()) === '오세아니아', JSON.stringify(pt));
 await page.locator('.zone-chip[data-area="area_eu"]').click();
 check('권역 칩 클릭 → 그 권역 첫 지역 선택(서유럽)', (await regionName()) === '서유럽');
 check('위성 가동 지역 → 발사 버튼 없음', (await page.locator('.sat-btn').count()) === 0);
@@ -177,6 +287,9 @@ await page.waitForSelector('[data-alert]', { timeout: 5000 });
 const afterSat = await vmOf();
 check('사건 시각에서 정지·카드(위성 가동, 3일 14:00)', afterSat.running === false && afterSat.alert === 'satelliteOnline' && afterSat.hour === 62, JSON.stringify(afterSat));
 check('카드가 가리키는 지역(북미 동부) 자동 선택', (await regionName()) === '북미 동부');
+await settle();
+const va = await view();
+check('사건 → 지구본이 그 지점(북미 동부)으로 돌며 확대', angDeg(va, await regionLL('na-east')) < 2 && va.zoom > 1.4, JSON.stringify(va));
 check('위험하지 않은 카드(위성 가동)는 경보 배색 아님', (await page.locator('.command.alarm').count()) === 0);
 check('카드가 떠 있으면 감시 진행 버튼 잠김', await page.locator('.scan-btn').isDisabled());
 check('감시 중 키가 아래 화면으로 새지 않음', (await appMode()) === modeBefore);
@@ -213,6 +326,8 @@ const redTint = await mapTint();
 check('비행체 경보 → 지도 붉은 배색(.alarm)', (await page.locator('.command.alarm').count()) === 1 && redTint.r > redTint.b, JSON.stringify(redTint));
 await shot('5-ufo-detected');
 await page.locator('.ev-opt[data-action="openIntercept"]').click();
+await settle();
+check('경보 카드 닫힘 → 배율이 돌아옴', (await view()).zoom < 1.3, String((await view()).zoom));
 const blueTint = await mapTint();
 check('경보 카드 닫힘 → 푸른 배색으로 돌아옴', (await page.locator('.command.alarm').count()) === 0 && blueTint.b > blueTint.r * 1.5, JSON.stringify(blueTint));
 check('act(openIntercept) → 기록, 신호 사라지고 추락지 핀', JSON.stringify(await cmd(() => window.__slCommand.state.intercepts)) === '["ufo-1"]' && (await page.locator('.geo-ufo').count()) === 0 && (await page.locator('.geo-pin[data-pin="pin-crash-ufo-1"]').count()) === 1);
@@ -236,22 +351,33 @@ await cmd(() => window.__slCommand.screen.advanceBy(5));
 const clock1 = await page.locator('[data-live="time"]').textContent();
 const pinLeft = await page.locator('.geo-pin.pin-abduction .until').first().textContent();
 check('시간 진행 → 시계·남은 시간 글자만 갱신', clock0 !== clock1 && pinLeft.includes('19시간'), `${clock0} → ${clock1}, ${pinLeft}`);
-await page.locator('.geo-pin[data-pin="pin-abd-2"]').click();
+await clickOnGlobe('.geo-pin[data-pin="pin-abd-2"]');
 const brief = page.locator('.focus-card.brief[data-brief="pin-abd-2"]');
 const briefText = (await brief.count()) ? await brief.textContent() : '';
 check('핀 클릭 → 작전 브리핑(지역·목표·위험도·남은 시간·보상·방치)', ['북아프리카', '목표', '위험도', '남은 시간', '예상 보상', '방치하면', '공포'].every((t) => briefText.includes(t)), briefText.slice(0, 120));
 await shot('7-map-pins');
 await page.keyboard.press('Escape');
 check('Esc → 브리핑 닫힘, 지역 상세(북아프리카)', (await page.locator('.focus-card.brief').count()) === 0 && (await regionName()) === '북아프리카');
+// 목록에서 고르면 지구본이 그쪽으로 돈다 (먼저 반대편으로 돌려 둔다)
+await cmd(() => window.__slCommand.screen.lookAtRegion('oceania', { instant: true }));
 await page.locator('.alert-btn[data-mission="pin-abd-2"]').click();
+await settle();
+check('목록 클릭 → 지구본이 그 작전 지역(북아프리카)으로 돈다', angDeg(await view(), await regionLL('af-north')) < 2);
 check('목록에서 고르면 같은 브리핑', (await page.locator('.focus-card.brief[data-brief="pin-abd-2"]').count()) === 1 && (await page.locator('.alert-item.focused').count()) === 1 && (await page.locator('.geo-pin.focused[data-pin="pin-abd-2"]').count()) === 1);
 await page.keyboard.press('Enter');
-check('브리핑 Enter → 출격 준비로 (openMission)', (await cmd(() => window.__slCommand.state.opened.at(-1))) === 'launch:pin-abd-2' && (await page.locator('.focus-card.brief').count()) === 0);
+const flying = await cmd(() => {
+  const f = window.__slCommand.screen.flight?.view;
+  return f ? { kind: f.kind, opened: window.__slCommand.state.opened.at(-1) } : null;
+});
+check('출격 → 본부에서 목적지로 수송기 궤적(바로 넘어가지 않음)', flying?.kind === 'transport' && flying.opened !== 'launch:pin-abd-2', JSON.stringify(flying ?? (await cmd(() => ({ opened: window.__slCommand.state.opened.slice(-3), alerts: window.__slCommand.vm().alerts.length, focus: window.__slCommand.screen.ui.focus })))));
+await shot('7b-launch-flight');
+await page.waitForFunction(() => window.__slCommand.state.opened.at(-1) === 'launch:pin-abd-2', null, { timeout: 10000 });
+check('궤적이 끝나면 출격 준비로 (openMission)', (await page.locator('.focus-card.brief').count()) === 0);
 await page.locator('[data-filter="story"]').click();
 const storyOnly = await page.locator('.cmd-left .alert-btn').evaluateAll((ns) => ns.map((n) => n.dataset.mission ?? n.dataset.contact));
 check('거르개 "스토리" → 스토리 작전만', JSON.stringify(storyOnly) === '["pin-story-2"]', JSON.stringify(storyOnly));
 await page.locator('[data-filter="all"]').click();
-await page.locator('.geo-pin[data-pin="pin-story-2"]').click();
+await clickOnGlobe('.geo-pin[data-pin="pin-story-2"]');
 check('스토리 브리핑: 장 번호·시한 없음·본부 아닌 지역(북유럽)', /2장/.test(await page.locator('.focus-card.brief').textContent()) && /시한 없음/.test(await page.locator('.focus-card.brief').textContent()) && /북유럽/.test(await page.locator('.focus-card.brief').textContent()));
 await page.locator('.focus-close').click();
 await page.locator('[data-list-tab="queue"]').click();
@@ -277,18 +403,32 @@ await page.locator('.ev-opt.primary').click();
 check('보고 확인 → 협약 이탈 1/7, 지도에 이탈 도장', (await page.locator('.threat-row b.bad').textContent()) === '1/7' && (await page.locator('.geo-label.left .left-stamp').count()) === 1);
 
 // 위성 발사: 재고 1 → 0, 2일 뒤 가동
-await page.locator('.geo-label[data-region="mideast"]').click();
+await clickOnGlobe('.geo-label[data-region="mideast"]');
 await page.locator('.sat-btn').click();
 const launched = await vmOf();
 check('위성 발사 → launchSatellite, 재고 0·발사 중 +1', JSON.stringify(await cmd(() => window.__slCommand.state.launches)) === '["mideast"]' && launched.sat.inStock === 0 && launched.sat.launching === 1, JSON.stringify(launched.sat));
 await page.locator('[data-list-tab="queue"]').click();
 check('대기열에 위성 궤도 진입(2일)', (await page.locator('.q-satellite .until').textContent()) === '2일');
 await page.locator('[data-list-tab="ops"]').click();
-await page.locator('.geo-label[data-region="af-south"]').click();
+await clickOnGlobe('.geo-label[data-region="af-south"]');
 check('재고 없음 → 다른 지역 발사 버튼 잠김·이유 표시', (await page.locator('.sat-btn').isDisabled()) && (await page.locator('.sat-launch > small').textContent()).includes('재고 없음'));
 await shot('9-after-report');
 check('2일 뒤 위성 가동 카드', (await next()) === 'satelliteOnline' && (await vmOf()).hour === 720 + 48);
 await page.keyboard.press('Enter');
+
+// 움직임 줄이기: 회전 연출 없이 바로 그 자리로, 출격도 바로 넘어간다
+await page.emulateMedia({ reducedMotion: 'reduce' });
+await cmd(() => window.__slCommand.screen.lookAtRegion('oceania', { instant: true }));
+await page.locator('.alert-btn[data-mission="pin-story-2"]').click();
+const vr = await view();
+check('움직임 줄이기: 목록 클릭 → 바로 그 지역(회전 연출 없음)', !vr.moving && angDeg(vr, await regionLL('eu-north')) < 1, JSON.stringify(vr));
+await page.keyboard.press('Enter');
+check('움직임 줄이기: 출격 → 궤적 없이 바로 출격 준비로', (await cmd(() => window.__slCommand.state.opened.at(-1))) === 'launch:pin-story-2' && (await cmd(() => window.__slCommand.screen.flight)) === null);
+await page.mouse.move(5, 5);
+await cmd(() => (window.__slCommand.screen.lastInputT = -100));
+await page.waitForTimeout(800);
+check('움직임 줄이기: 저절로 돌지 않음', !(await view()).moving);
+await page.emulateMedia({ reducedMotion: 'no-preference' });
 
 // 좁은 화면
 await page.setViewportSize({ width: 820, height: 900 });

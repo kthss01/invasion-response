@@ -17,12 +17,19 @@ export interface PinBox {
   ay: number;
   w: number;
   h: number;
+  /**
+   * 지난번에 고른 후보 자리 번호 (결정 74, 선택). 지구본이 도는 동안 매 프레임 다시 배치하므로,
+   * 그 자리가 아직 비어 있으면 그대로 써서 핀이 후보 사이를 오가며 튀지 않게 한다.
+   */
+  prefer?: number;
 }
 
 export interface PlacedPin extends Rect {
   id: string;
   /** 기준점에서 떨어져 연결선이 필요한가 */
   leader: boolean;
+  /** 고른 후보 자리 번호 (다음 배치의 prefer 로 돌려준다). −1 = 후보 밖 기본 자리 */
+  slot: number;
 }
 
 /** 후보 자리: 기준점에서 핀 가운데까지 거리(px)와 방향. 위쪽을 먼저 본다 [잠정] */
@@ -61,32 +68,49 @@ function clampInto(r: Rect, bw: number, bh: number): Rect {
  */
 export function layoutPins(pins: readonly PinBox[], obstacles: readonly Rect[], bw: number, bh: number): PlacedPin[] {
   const placed: PlacedPin[] = [];
+  const SLOTS = RINGS.length * DIRS.length;
   for (const p of pins) {
-    let best: Rect | null = null;
-    let bestScore = Infinity;
-    for (let ri = 0; ri < RINGS.length && bestScore > 0; ri++) {
+    /** 후보 자리 slot 의 상자와 겹침 점수 */
+    const candidate = (slot: number): { box: Rect; score: number } => {
+      const ri = Math.floor(slot / DIRS.length);
+      const [dx, dy] = DIRS[slot % DIRS.length];
       const r = RINGS[ri] + Math.max(p.w, p.h) * 0.25;
-      for (const [dx, dy] of DIRS) {
-        const cx = p.ax + dx * (r + p.w * 0.5 * Math.abs(dx) * 0.6);
-        const cy = p.ay + dy * r * 0.85;
-        const box = clampInto({ x: cx - p.w / 2, y: cy - p.h / 2, w: p.w, h: p.h }, bw, bh);
-        let score = 0;
-        for (const q of placed) score += overlap(box, q, GAP) * 4;
-        for (const o of obstacles) score += overlap(box, o);
-        // 자기 기준점을 덮지 않게 (기준점은 지역 이름표 자리)
-        if (p.ax > box.x - 2 && p.ax < box.x + box.w + 2 && p.ay > box.y - 2 && p.ay < box.y + box.h + 2) score += 40;
-        // 같은 겹침이면 가까운 자리 (거리 점수는 겹침 1px² 보다 훨씬 작다)
-        const tie = (ri * DIRS.length + DIRS.findIndex((d) => d[0] === dx && d[1] === dy)) * 0.001;
-        if (score + tie < bestScore) {
-          bestScore = score + tie;
-          best = box;
-        }
-        if (score === 0) break;
+      const cx = p.ax + dx * (r + p.w * 0.5 * Math.abs(dx) * 0.6);
+      const cy = p.ay + dy * r * 0.85;
+      const box = clampInto({ x: cx - p.w / 2, y: cy - p.h / 2, w: p.w, h: p.h }, bw, bh);
+      let score = 0;
+      for (const q of placed) score += overlap(box, q, GAP) * 4;
+      for (const o of obstacles) score += overlap(box, o);
+      // 자기 기준점을 덮지 않게 (기준점은 지역 이름표 자리)
+      if (p.ax > box.x - 2 && p.ax < box.x + box.w + 2 && p.ay > box.y - 2 && p.ay < box.y + box.h + 2) score += 40;
+      return { box, score };
+    };
+    let best: Rect | null = null;
+    let bestSlot = -1;
+    let bestScore = Infinity;
+    // 지난 자리가 아직 비어 있으면 그대로 (지구본이 도는 동안 튀지 않게)
+    if (p.prefer !== undefined && p.prefer >= 0 && p.prefer < SLOTS) {
+      const c = candidate(p.prefer);
+      if (c.score === 0) {
+        best = c.box;
+        bestSlot = p.prefer;
+        bestScore = 0;
       }
+    }
+    for (let slot = 0; slot < SLOTS && bestScore > 0; slot++) {
+      const c = candidate(slot);
+      // 같은 겹침이면 가까운 자리 (거리 점수는 겹침 1px² 보다 훨씬 작다)
+      const tie = slot * 0.001;
+      if (c.score + tie < bestScore) {
+        bestScore = c.score + tie;
+        best = c.box;
+        bestSlot = slot;
+      }
+      if (c.score === 0) break;
     }
     const b = best ?? clampInto({ x: p.ax - p.w / 2, y: p.ay - p.h - 8, w: p.w, h: p.h }, bw, bh);
     const near = Math.hypot(b.x + b.w / 2 - p.ax, b.y + b.h / 2 - p.ay);
-    placed.push({ id: p.id, ...b, leader: near > Math.max(p.w, p.h) * 0.5 + 18 });
+    placed.push({ id: p.id, ...b, leader: near > Math.max(p.w, p.h) * 0.5 + 18, slot: best ? bestSlot : -1 });
   }
   return placed;
 }

@@ -2,11 +2,13 @@
 // 합성 이벤트(dispatchEvent)는 다른 요소에 가려진 버튼도 눌리므로, 사용자가 실제로 누를 수 있는지는 확인하지 못한다.
 // 1) 표시물마다 자기 영역을 격자로 찍어 elementFromPoint 가 자기 자신인 비율(드러난 정도)을 잰다.
 // 2) 드러난 점 가운데 중심에 가장 가까운 곳으로 마우스를 옮겨 실제로 누르고, 맞는 지역 상세·작전 브리핑이 뜨는지 본다.
+// 결정 74: 지도는 돌려 보는 지구본이다. 표시물마다 그 지역을 앞으로 돌린 상태에서 재고 누른다.
+// 뒷면에 있는 작전·비행체는 지구본 가장자리 표시(.geo-edge)가 켜져 있어야 한다.
 // 사용법: node scripts/e2e-map-click.mjs <E2E 빌드 URL> [스크린샷 폴더]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { clearCards, pinCampaignSeed, scanUntilCard, startNewCampaign } from './lib/campaign.mjs';
-import { mapMarkers } from './lib/map.mjs';
+import { mapMarkers, measureFacing } from './lib/map.mjs';
 
 const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
 const shotDir = process.argv[3];
@@ -31,10 +33,14 @@ function check(name, ok, detail = '') {
 }
 
 const pct = (v) => `${Math.round(v * 100)}%`;
-/** 모든 표시물이 누를 만큼 드러나 있는가 */
+/** 모든 표시물이 (그 지역을 앞으로 돌렸을 때) 누를 만큼 드러나 있는가. 지금 보기에서 뒷면인 작전·비행체는 가장자리 표시가 켜졌는가 */
 async function checkExposed(name) {
-  const list = await mapMarkers(page);
-  const hidden = list.filter((m) => m.exposed < MIN_EXPOSED);
+  const now = await mapMarkers(page);
+  const noEdge = now.filter((m) => m.back && m.kind !== 'region' && !m.edgeOn);
+  check(`${name}: 뒷면 작전·비행체 ${now.filter((m) => m.back && m.kind !== 'region').length}개에 가장자리 표시`, noEdge.length === 0, noEdge.map((m) => `${m.kind} ${m.id}`).join(' / '));
+  const list = [];
+  for (const { kind, id } of now) list.push(await measureFacing(page, kind, id));
+  const hidden = list.filter((m) => !m || m.exposed < MIN_EXPOSED);
   check(`${name}: 표시물 ${list.length}개를 모두 누를 수 있음`, list.length >= 15 && hidden.length === 0, hidden.map((m) => `${m.kind} ${m.id} ${pct(m.exposed)}만 드러남 (가림: ${m.blockers.join(', ')})`).join(' / '));
   return list;
 }
@@ -81,7 +87,7 @@ const wrong = [];
 let clicked = 0;
 for (const { kind, id } of await mapMarkers(page)) {
   await closeBrief();
-  const target = (await mapMarkers(page)).find((m) => m.kind === kind && m.id === id);
+  const target = await measureFacing(page, kind, id);
   if (!target?.at) {
     wrong.push(`${kind} ${id}: 누를 곳 없음 (가림: ${target?.blockers.join(', ')})`);
     continue;
@@ -111,8 +117,9 @@ await page.waitForFunction(() => window.__sl.app.mode === 'command');
 await checkExposed('실제 캠페인 첫날');
 const ufo = await scanUntilCard(page, /비행체 탐지|사냥선 탐지/);
 await clearCards(page);
-const live = await checkExposed(`실제 캠페인 비행체 탐지 (${ufo.day}일)`);
-const contact = live.find((m) => m.kind === 'contact');
+await checkExposed(`실제 캠페인 비행체 탐지 (${ufo.day}일)`);
+const firstContact = (await mapMarkers(page)).find((m) => m.kind === 'contact');
+const contact = firstContact ? await measureFacing(page, 'contact', firstContact.id) : null;
 if (contact?.at) await page.mouse.click(...contact.at);
 check('마우스로 비행체를 눌러 비행체 브리핑', (await page.locator(`.focus-card.brief[data-brief="${contact?.id}"]`).count()) === 1);
 await page.locator('.brief-go[data-brief-action="intercept"]').click();

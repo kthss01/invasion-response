@@ -8,7 +8,6 @@ import { unlockItem } from '../base/facilityInfo';
 import { opensList } from '../base/facilityParts';
 import type { UnlockItemView } from '../base/model';
 import { EMBLEM, ICONS, type IconId } from './icons';
-import { regionAnchor } from './map';
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
@@ -55,7 +54,6 @@ import {
   type ShortcutId,
 } from './model';
 import { pixelImg } from './pixel';
-import { layoutPins, nearestEdgePoint, type PinBox, type Rect } from './pinLayout';
 
 export interface CommandCallbacks {
   onToggleScan(): void;
@@ -69,8 +67,6 @@ export interface CommandCallbacks {
   onLaunchMission?(missionId: string): void;
   onFilter(filter: MissionFilter): void;
   onListTab(tab: ListTab): void;
-  /** 지도 캔버스 클릭 (화면 좌표) */
-  onMapClick(clientX: number, clientY: number): void;
   onShortcut(id: ShortcutId): void;
   onAct(alertId: string, actionId: CommandActionId): void;
   onLaunchSatellite(regionId: string): void;
@@ -327,13 +323,15 @@ function leftPanel(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
 
 // ---------- 가운데: 지도 ----------
 
+/**
+ * 지구본 위 표지의 기준 지역을 적어 둔다. 실제 자리는 화면(commandScreen)이 매 프레임 투영해서 잡는다 (결정 74).
+ * dx·dy 는 기준점에서 띄울 거리(px).
+ */
 function place(node: HTMLElement, vm: CommandViewModel, regionId: string, dx = 0, dy = 0): boolean {
-  const a = regionAnchor(vm, regionId);
-  if (!a) return false;
-  node.style.left = `calc(${(a.x * 100).toFixed(2)}% + ${dx}px)`;
-  node.style.top = `calc(${(a.y * 100).toFixed(2)}% + ${dy}px)`;
-  node.dataset.ax = a.x.toFixed(4);
-  node.dataset.ay = a.y.toFixed(4);
+  if (!vm.regions.some((r) => r.id === regionId)) return false;
+  node.dataset.anchor = regionId;
+  if (dx) node.dataset.dx = String(dx);
+  if (dy) node.dataset.dy = String(dy);
   return true;
 }
 
@@ -360,18 +358,22 @@ function contactPin(c: ContactView, vm: CommandViewModel, ui: CommandUiState, cb
   return place(m, vm, c.regionId, 0, -30) ? m : null;
 }
 
+/** 뒷면에 있는 작전·비행체를 알리는 가장자리 표시 (누르면 그쪽으로 돌린다) */
+function edgeMark(kind: 'pin' | 'contact', id: string, cat: MissionCategory, glyph: string | HTMLElement, title: string, origin: MissionOrigin | undefined, cb: CommandCallbacks): HTMLElement {
+  const b = el('button', `geo-edge cat-${cat}`, undefined, { type: 'button', title: `지구 반대편 — ${title}`, 'aria-label': `지구 반대편: ${title}` });
+  b.dataset[kind === 'pin' ? 'edgePin' : 'edgeContact'] = id;
+  b.append(pinMark(cat, glyph, origin, 'pin-mark edge-mark'), el('i', 'edge-arrow', undefined, { 'aria-hidden': 'true' }));
+  b.addEventListener('click', () => cb.onFocus({ type: kind === 'pin' ? 'mission' : 'contact', id }));
+  return b;
+}
+
 function mapView(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks, canvas: HTMLCanvasElement): HTMLElement {
   const frame = el('div', 'geo-frame');
-  frame.dataset.term = '■ 지구 작전지도 · 평면 도법 · 실시간 감시';
+  frame.dataset.term = '■ 지구 작전 상황판 · 끌어서 돌리기 · 휠 확대 · 실시간 감시';
   const map = el('div', 'geo-map');
-  canvas.onclick = (e) => cb.onMapClick(e.clientX, e.clientY);
   map.append(canvas);
 
   const overlay = el('div', 'geo-overlay');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.classList.add('geo-leaders');
-  svg.setAttribute('aria-hidden', 'true');
-  overlay.append(svg);
   for (const r of vm.regions) {
     const label = el('button', `geo-label${r.id === ui.selectedRegionId ? ' selected' : ''}${r.left ? ' left' : ''}`, undefined, {
       type: 'button',
@@ -386,76 +388,46 @@ function mapView(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks,
     hq.append(pixelImg('emblem', EMBLEM, 1, 'hq-emblem'), el('span', undefined, '본부'));
     if (place(hq, vm, vm.hqRegionId, 0, 20)) overlay.append(hq);
   }
-  // 핀은 중요한 순서로 넣는다: arrangePins 가 앞의 핀에게 좋은 자리를 먼저 준다
+  // 핀은 중요한 순서로 넣는다: 배치가 앞의 핀에게 좋은 자리를 먼저 준다
+  const edges = el('div', 'geo-edges');
   for (const p of sortMissions(vm.missions)) {
     const pin = missionPin(p, vm, ui, cb);
-    if (pin) overlay.append(pin);
+    if (!pin) continue;
+    overlay.append(pin);
+    edges.append(edgeMark('pin', p.id, missionCategory(p), pinGlyph(p), p.title, p.origin, cb));
   }
   for (const c of vm.contacts) {
     const m = contactPin(c, vm, ui, cb);
-    if (m) overlay.append(m);
+    if (!m) continue;
+    overlay.append(m);
+    edges.append(edgeMark('contact', c.id, 'ufo', icon('ufo', 1, 'px-icon ufo-icon'), c.ufoName, undefined, cb));
   }
+  overlay.append(edges);
   map.append(overlay);
   const card = focusCard(vm, ui, cb);
   if (card) map.append(card);
+  map.append(globeControls());
   frame.append(map);
   return frame;
 }
 
-/**
- * 지도 위 핀 자리 다시 잡기 (DOM 이 붙은 뒤·크기가 바뀔 때 화면이 부른다). 이름표·본부 표지는 피하고, 북쪽 끝 핀은 안으로 밀어 넣으며,
- * 기준점에서 떨어진 핀은 연결선을 긋는다.
- */
-export function arrangePins(root: HTMLElement): void {
-  const overlay = root.querySelector<HTMLElement>('.geo-overlay');
-  if (!overlay) return;
-  const W = overlay.clientWidth;
-  const H = overlay.clientHeight;
-  if (W === 0 || H === 0) return;
-  const base = overlay.getBoundingClientRect();
-  const sx = base.width / W || 1;
-  const rel = (n: Element): Rect => {
-    const r = n.getBoundingClientRect();
-    return { x: (r.left - base.left) / sx, y: (r.top - base.top) / sx, w: r.width / sx, h: r.height / sx };
-  };
-  const obstacles: Rect[] = [];
-  overlay.querySelectorAll('.geo-label, .geo-hq').forEach((n) => obstacles.push(rel(n)));
-  // 지역 상세 카드(왼쪽 아래 고정)는 피하고, 브리핑 카드는 잠깐 뜨는 것이라 피하지 않는다(핀이 제 지역에서 멀어지지 않게)
-  const card = root.querySelector('.focus-card.region-box');
-  if (card) obstacles.push(rel(card));
-  const nodes = Array.from(overlay.querySelectorAll<HTMLElement>('.geo-pin'));
-  const boxes: PinBox[] = nodes.map((n, i) => ({
-    id: String(i),
-    ax: Number(n.dataset.ax) * W,
-    ay: Number(n.dataset.ay) * H,
-    w: n.offsetWidth,
-    h: n.offsetHeight,
-  }));
-  const placed = layoutPins(boxes, obstacles, W, H);
-  const svg = overlay.querySelector('svg.geo-leaders');
-  svg?.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg?.replaceChildren();
-  placed.forEach((p, i) => {
-    const n = nodes[i];
-    n.style.left = `${p.x.toFixed(1)}px`;
-    n.style.top = `${p.y.toFixed(1)}px`;
-    n.classList.add('placed');
-    if (!p.leader || !svg) return;
-    const b = boxes[i];
-    const end = nearestEdgePoint(p, b.ax, b.ay);
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', b.ax.toFixed(1));
-    line.setAttribute('y1', b.ay.toFixed(1));
-    line.setAttribute('x2', end.x.toFixed(1));
-    line.setAttribute('y2', end.y.toFixed(1));
-    line.setAttribute('class', `leader cat-${n.dataset.cat ?? 'general'}`);
-    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('cx', b.ax.toFixed(1));
-    dot.setAttribute('cy', b.ay.toFixed(1));
-    dot.setAttribute('r', '3');
-    dot.setAttribute('class', 'leader-dot');
-    svg.append(line, dot);
-  });
+/** 지구본 조작 안내 (마우스·키보드). 눌러도 돌릴 수 있다 */
+function globeControls(): HTMLElement {
+  const box = el('div', 'globe-ctl', undefined, { role: 'group', 'aria-label': '지구본 조작' });
+  for (const [key, label, title] of [
+    ['left', '◀', '서쪽으로 돌리기 (←)'],
+    ['right', '▶', '동쪽으로 돌리기 (→)'],
+    ['up', '▲', '북쪽으로 (↑)'],
+    ['down', '▼', '남쪽으로 (↓)'],
+    ['in', '+', '확대 (+)'],
+    ['out', '−', '축소 (−)'],
+    ['home', '본부', '본부로 돌아가기 (H)'],
+  ] as const) {
+    const b = el('button', `globe-btn globe-${key}`, label, { type: 'button', title, 'aria-label': title });
+    b.dataset.globe = key;
+    box.append(b);
+  }
+  return box;
 }
 
 function covPips(covered: number, total: number): HTMLElement {
@@ -499,9 +471,9 @@ function mapFooter(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
 
 // ---------- 지도 위 카드: 브리핑(작전·비행체) 또는 지역 상세 ----------
 
-/** 카드를 지도 왼쪽/오른쪽 어디에 붙일지: 대상 지점의 반대편 */
-function dockSide(x: number | undefined): 'left' | 'right' {
-  return x !== undefined && x > 0.55 ? 'left' : 'right';
+/** 브리핑은 지도 왼쪽에 붙는다. 지구본은 대상을 가운데로 돌리며 오른쪽으로 비킨다 (결정 74) */
+function dockSide(): 'left' | 'right' {
+  return 'left';
 }
 
 function factList(rows: [string, string | HTMLElement, string?][]): HTMLElement {
@@ -541,7 +513,7 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   const r = regionById(vm, p.regionId);
   const a = r ? areaById(vm, r.area) : null;
   const cat = missionCategory(p);
-  const { card, body } = cardShell(`brief brief-${cat}`, dockSide(r?.mapX), `■ 작전 브리핑 · ${CATEGORY_META[cat].label}`, cb, true);
+  const { card, body } = cardShell(`brief brief-${cat}`, dockSide(), `■ 작전 브리핑 · ${CATEGORY_META[cat].label}`, cb, true);
   card.dataset.brief = p.id;
   const head = el('div', 'brief-head');
   const titles = el('div');
@@ -595,7 +567,7 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
 
 function contactBrief(vm: CommandViewModel, c: ContactView, cb: CommandCallbacks): HTMLElement {
   const r = regionById(vm, c.regionId);
-  const { card, body } = cardShell('brief brief-ufo', dockSide(r?.mapX), '■ 대공 감시 · 비행체 신호', cb, true);
+  const { card, body } = cardShell('brief brief-ufo', dockSide(), '■ 대공 감시 · 비행체 신호', cb, true);
   card.dataset.brief = c.id;
   const head = el('div', 'brief-head');
   const titles = el('div');

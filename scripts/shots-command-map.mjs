@@ -1,5 +1,5 @@
 // 지휘소(지구 작전지도)·타이틀 전후 비교 스크린샷 (결정 49, 작업 04): 실제 캠페인 흐름(?campaign)으로 새 캠페인을 열고
-// 1366×768, 1920×1080 두 크기에서 타이틀·지구 상황판을 찍는다. 작전 핀이 여럿 보이도록 시험용으로 미션을 몇 개 더 넣는다(저장하지 않음).
+// 1366×768, 1920×1080 두 크기에서 타이틀·지구 상황판(결정 74부터 지구본)·브리핑·출격 궤적·경보를 찍는다. 작전 핀이 여럿 보이도록 시험용으로 미션을 몇 개 더 넣는다(저장하지 않음).
 // 사용법: node scripts/shots-command-map.mjs <E2E 빌드 URL> <스크린샷 폴더> <접두어(before|after)>
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -50,11 +50,18 @@ for (const [w, h] of [
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${dir}/${tag}-command-${w}.png` });
   // 작전 브리핑 (결정 49 이후 화면에만 있다): 스토리 핀을 눌러 연다
-  const story = page.locator('.geo-pin[data-cat="story"]');
+  // 지구본(결정 74)에서는 뒷면 핀을 누를 수 없으므로 목록의 스토리 작전을 누른다 (지구본이 그쪽으로 돈다)
+  const story = page.locator('.alert-item.cat-story .alert-btn');
   if ((await story.count()) > 0) {
     await story.first().click();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(1400);
     await page.screenshot({ path: `${dir}/${tag}-brief-${w}.png` });
+    // 출격 궤적 (결정 74): 브리핑 Enter → 본부에서 목적지로 수송기가 난다. 가운데쯤에서 찍는다
+    if (tag !== 'before') {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${dir}/${tag}-flight-${w}.png` });
+    }
   }
   // 경보 배색 (결정 57 이후): 시험용 지휘소에서 비행체 탐지 카드를 띄운다
   if (tag !== 'before') {
