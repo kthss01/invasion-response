@@ -187,7 +187,8 @@ function outcomeTag(s: DebriefSoldierView): HTMLElement {
 }
 
 function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?: (soldierId: string) => void): HTMLElement {
-  const row = el('div', `debrief-row${s.outcome === 'kia' ? ' kia' : ''}`, undefined, { 'data-soldier': s.id });
+  // 생사가 먼저 보이게 (결정 52): 줄 왼쪽 띠 색 = 귀환 초록 · 부상 노랑 · 전사 빨강
+  const row = el('div', `debrief-row fate-${s.outcome}${s.outcome === 'kia' ? ' kia' : ''}`, undefined, { 'data-soldier': s.id });
   const who = el('div', 'debrief-who');
   const portrait = opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, condition: s.outcome === 'kia' ? 'dead' : s.outcome === 'wounded' ? 'wounded' : 'fit' });
   if (portrait) who.append(portrait);
@@ -279,18 +280,28 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
     c.append(el('span', 'term-label', k), el('strong', undefined, v));
     sum.append(c);
   };
-  item('작전 시간', formatTime(view.timeSec));
+  // 사람 먼저 (결정 52): 분대 생사 → 진급 → 전투 수치. 대원 목록이 전리품보다 위
+  const fate = el('div', 'term-box debrief-fate');
+  const back = view.soldiers.length - view.totals.kia - view.totals.wounded;
+  const nums = el('strong');
+  nums.append(
+    el('span', 'fate-ok', `귀환 ${back}`),
+    el('span', `fate-wounded${view.totals.wounded ? '' : ' zero'}`, `부상 ${view.totals.wounded}`),
+    el('span', `fate-kia${view.totals.kia ? '' : ' zero'}`, `전사 ${view.totals.kia}`),
+  );
+  fate.append(el('span', 'term-label', `분대 ${view.soldiers.length}명`), nums);
+  sum.append(fate);
+  item('진급', `${view.totals.promoted}명`);
   item('분대 처치', String(view.totals.kills));
   item('분대 명중률', formatAccuracy(view.totals.accuracy));
-  item('부상 / 전사', `${view.totals.wounded} / ${view.totals.kia}`);
-  item('진급', `${view.totals.promoted}명`);
+  item('작전 시간', formatTime(view.timeSec));
   root.append(sum);
-
-  root.append(lootSection(view));
 
   const list = el('div', 'debrief-list');
   for (const s of view.soldiers) list.append(soldierRow(s, opts, onSkillTree));
   root.append(list);
+
+  root.append(lootSection(view));
 
   const foot = el('footer', 'debrief-foot');
   foot.append(button('기지로 복귀', onContinue, 'primary debrief-continue'));

@@ -2399,3 +2399,102 @@
   flex: none;
   width: 250px;
 }
+
+/* ---------- 귀환 결과: 사람 중심 (결정 52) ---------- */
+.debrief-summary {
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+}
+
+.debrief-fate strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.debrief-fate .fate-ok {
+  color: var(--c-safe);
+}
+
+.debrief-fate .fate-wounded {
+  color: var(--c-caution);
+}
+
+.debrief-fate .fate-kia {
+  color: var(--c-risk);
+}
+
+.debrief-fate .zero {
+  color: var(--ink-3);
+}
+
+.debrief-row.fate-ok {
+  border-left-color: var(--c-safe);
+}
+
+.debrief-row.fate-wounded {
+  border-left-color: var(--c-caution);
+}
+
+.debrief-row.fate-kia {
+  border-left-color: var(--c-risk);
+}
+
+/* 생사 표식: 다른 칩보다 크게 */
+.debrief-row > .chip {
+  padding: 3px 10px;
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.chip.debrief-wounded {
+  border-color: var(--c-caution);
+  color: var(--c-caution);
+  background: var(--c-caution-bg);
+}
+
+.chip.debrief-kia {
+  border-color: var(--c-risk);
+  color: var(--c-risk);
+  background: var(--c-risk-bg);
+}
+
+.debrief-row > .chip.extract {
+  background: var(--c-safe-bg);
+}
+
+.debrief-who strong {
+  font-size: var(--fs-strong);
+}
+
+.debrief-promo .term-label {
+  font-size: var(--fs-small);
+}
+
+/* 새 능력·진급은 행동 색으로 눈에 띄게 */
+.debrief-promo .chip.ability-granted {
+  border-color: var(--c-tech);
+  color: var(--c-tech);
+  background: var(--c-tech-bg);
+  font-size: var(--fs-label);
+}
+
+/* 기지로 복귀 버튼: 아래에 붙고, 오른쪽 아래 소리 버튼 자리를 비운다 */
+.debrief-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 10px var(--dock-right) 12px 0;
+  background: linear-gradient(180deg, rgba(11, 17, 25, 0), var(--surface-0) 40%);
+}
+
+.debrief-row {
+  grid-template-columns: minmax(250px, 1.6fr) 124px repeat(5, minmax(56px, 0.55fr)) minmax(150px, 1fr);
+}
+
+.debrief-row > .chip {
+  white-space: nowrap;
+}
+
+.debrief-promo .chip.goal {
+  font-size: var(--fs-small);
+  padding: 2px 8px;
+}
