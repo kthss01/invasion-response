@@ -2,6 +2,7 @@
 // 캠페인 상태(작업 B, src/meta)는 아직 없으므로 공통 계약(src/squad/contract.ts) 타입으로만 구성한다.
 // 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
+import type { HubAlert } from './hubSummary';
 import type { WeaponKind } from '../../content/visuals';
 import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
@@ -183,6 +184,8 @@ export interface BaseViewModel {
   councilRequests?: CouncilRequestRow[];
   /** 장교 훈련 과제 (메타 listTraining, 비용은 trainingCost 로 권역 할인 반영). 없으면 훈련소에 과제 칸을 그리지 않는다 */
   trainings?: TrainingRow[];
+  /** 지휘실 위기·주의 (결정 52): 전략층 공포·협약 이탈 등 어댑터가 채운다. 위협도·출격 인원은 화면이 더한다 */
+  alerts?: HubAlert[];
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
   weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
 }
@@ -224,6 +227,8 @@ export interface BaseUiState {
   showMemorial: boolean;
   /** 병과 선택 확인 대기 (선택한 대원에게 고른 병과). 확인을 누르면 chooseClass */
   classPick?: CombatClassId | null;
+  /** 지휘실 지하 격자의 모든 층 펼치기 (기본은 파낸 층 + 1층만) */
+  hubAllFloors?: boolean;
 }
 
 export const MATERIAL_ORDER: readonly MaterialId[] = ['sample', 'alloy', 'core'];

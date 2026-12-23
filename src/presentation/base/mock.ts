@@ -214,6 +214,11 @@ export function createMockBase(): BaseViewModel {
     // 위성 제작 (04 3.4): 창고 1, 궤도 2/3, 주문 1건 진행 중
     satellites: { stock: 1, inUse: 2, capacity: 3, orders: [{ id: 1, quantity: 2, daysLeft: 7, days: 12 }], unitCost: 100, minEngineers: 5, days: 12, engineers: 13, funds: 340 },
     notices: ['개량 완료: 정밀 회수 기법', '연구 완료: 레이저 무기'],
+    // 지휘실 위기·주의 (결정 52) 목업
+    alerts: [
+      { id: 'panic:eu-west', tone: 'risk', text: '서유럽 공포 5 / 5 — 월말에 이탈할 수 있다', go: 'command' },
+      { id: 'defection', tone: 'caution', text: '협약 이탈 2 / 7개 지역 — 7개면 패배', go: 'command' },
+    ],
     // 분대 설계 3.5 표 [잠정]
     weaponStats: {
       rifle: { magazine: 30, reloadSec: 1.6 },

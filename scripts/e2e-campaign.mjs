@@ -54,6 +54,17 @@ await waitMode('base');
 let f = await flow();
 check('새 캠페인 → 기지, 저장됨', f.screen === 'base' && f.day === 0 && f.saveError === null && (await page.evaluate(() => localStorage.length > 0)), JSON.stringify(f));
 await shot('1-base');
+// 지휘실 첫 화면 (결정 52): 할 일이 맨 위, 지하는 B1 + 한 층만 보이고 "아래 층 펼치기"로 전부
+const hub0 = await page.evaluate(() => ({
+  todo: !!document.querySelector('.hub-todo .hub-todo-go'),
+  toggle: document.querySelector('.hub-floors-toggle')?.textContent ?? '',
+  h: document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0,
+}));
+await page.locator('.hub-floors-toggle').click();
+await page.waitForTimeout(100);
+const hub1 = await page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
+check('지휘실: 할 일 주 버튼, 지하 2층만 → 펼치면 4층', hub0.todo && hub0.toggle.includes('암반 2층') && hub1 > hub0.h * 1.5, `${JSON.stringify(hub0)} → ${Math.round(hub1)}`);
+await page.locator('.hub-floors-toggle').click();
 
 // ---------- 기지: 연구 시작 (재료는 시험용으로 넣는다) ----------
 await page.evaluate(() => {

@@ -165,7 +165,7 @@
 }
 
 .base-section {
-  max-width: 1080px;
+  max-width: 1320px;
   margin: 0 auto;
   text-align: left;
 }
@@ -227,9 +227,9 @@
 .xs-room {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
-  min-height: 82px;
+  gap: 2px;
+  padding: 6px 10px;
+  min-height: 0;
   text-align: left;
   background: var(--panel-raised);
   border: 1px solid var(--panel-border);
@@ -237,7 +237,7 @@
 }
 
 .xs-room strong {
-  font-size: 16px;
+  font-size: var(--fs-body);
 }
 
 .xs-room:hover:not(:disabled) {
@@ -1924,4 +1924,208 @@
   padding-left: 34px;
   font-size: 11px;
   color: var(--muted);
+}
+
+/* ---------- 지휘실 첫 화면 요약 (결정 52): 할 일 · 진행 중 · 위기 ---------- */
+.hub-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.hub-status .ui-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 150px;
+}
+
+.hub-todo-main {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.hub-todo-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hub-todo-text .ui-title {
+  font-size: var(--fs-title);
+}
+
+.hub-todo-go {
+  flex: none;
+}
+
+.hub-todo-list,
+.hub-progress-list,
+.hub-alert-list {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hub-todo-list {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--edge-1);
+}
+
+.hub-todo-list li,
+.hub-alert-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-small);
+}
+
+.hub-todo-list li > span {
+  flex: 1;
+  color: var(--ink-2);
+}
+
+.ui-btn.hub-todo-alt,
+.ui-btn.hub-alert-go {
+  min-height: 30px;
+  padding: 2px 10px;
+  font-size: var(--fs-small);
+  color: var(--c-action);
+}
+
+.hub-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  text-align: left;
+  letter-spacing: 0;
+}
+
+.hub-prog:hover,
+.hub-prog:focus-visible {
+  border-color: var(--edge-2);
+  background: var(--surface-3);
+}
+
+.hub-prog-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-small);
+}
+
+.hub-prog-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-1);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-prog-note {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+/* 진행 종류마다 뜻 색: 연구·개량 = 외계 기술(보라), 굴착·건설 = 행동(호박), 위성 = 아군(파랑) */
+.hub-prog.kind-research .ui-tag,
+.hub-prog.kind-foundry .ui-tag {
+  color: var(--c-tech);
+}
+
+.hub-prog.kind-research .ui-meter > i,
+.hub-prog.kind-foundry .ui-meter > i {
+  background: var(--c-tech);
+}
+
+.hub-prog.kind-excavate .ui-tag,
+.hub-prog.kind-build .ui-tag {
+  color: var(--c-caution);
+}
+
+.hub-prog.kind-excavate .ui-meter > i,
+.hub-prog.kind-build .ui-meter > i {
+  background: var(--c-caution);
+}
+
+.hub-prog.kind-satellite .ui-tag {
+  color: var(--c-ally);
+}
+
+.hub-prog.kind-satellite .ui-meter > i {
+  background: var(--c-ally);
+}
+
+.hub-alerts.is-caution {
+  box-shadow: inset 4px 0 0 var(--c-caution);
+}
+
+.hub-alerts.is-safe .hub-empty {
+  color: var(--c-safe);
+}
+
+.hub-alert-mark {
+  flex: none;
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  font-weight: 800;
+}
+
+.hub-alert-text {
+  flex: 1;
+  color: var(--ink-1);
+}
+
+.hub-empty {
+  margin: 0;
+}
+
+/* 지하 격자: 파낸 층 + 1층까지만 보이게 자른다 (아래 층 펼치기로 전부) */
+.hub-grid-crop {
+  position: relative;
+  overflow: hidden;
+}
+
+.hub-grid-crop > .bb-hubgrid {
+  position: absolute;
+  inset: 0 0 auto 0;
+}
+
+.hub-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.hub-tools .ui-text {
+  flex: 1;
+}
+
+@media (max-width: 1100px) {
+  .hub-status {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hub-status .hub-todo {
+    grid-column: 1 / -1;
+  }
+
+  .hub-status .ui-card {
+    min-height: 0;
+  }
 }

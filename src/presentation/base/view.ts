@@ -15,6 +15,8 @@ import {
 } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { createHubGrid } from '../basebuild/hubGrid';
+import { CANVAS_W, HUB_H, HUB_TOP, cellRect } from '../basebuild/draw';
+import { hubKindName, hubSummary, hubVisibleFloors, type HubGo } from './hubSummary';
 import type { FoundryView } from '../../meta/foundry';
 import { toBaseLayoutView, type CellStatus } from '../basebuild/model';
 import { SQUAD_SIZE, type ClassId, type FireMode, type MissionOffer, type RankIndex, type SoldierRecord, type TargetPriority, type WeaponTier } from '../../squad/contract';
@@ -74,6 +76,8 @@ export interface BaseCallbacks {
   onResearch(id: string): void;
   onSquadUpgrade(size: number): void;
   onToggleMemorial(): void;
+  /** 지휘실 지하 격자 모든 층 펼치기·접기 */
+  onToggleHubFloors?(): void;
   onLaunch(): void;
   onExit(): void;
   /** 지휘실 지하 격자 칸 (vm.base 가 있을 때). 없으면 칸 클릭은 무시 */
@@ -340,22 +344,113 @@ function gridCell(c: FacilityCellView, cb: BaseCallbacks): HTMLElement {
   return node;
 }
 
-/** 지휘실 = 기지 단면도. 지상 고정 방 줄 + 지하 격자(7열 × 4층, 가운데 승강 통로) */
+/** 요약 칸에서 고른 곳으로 이동: 기지 탭, 지구 상황판, 기지 건설 */
+function hubGo(go: HubGo, cb: BaseCallbacks): void {
+  if (go === 'command') cb.onOpenCommand?.();
+  else if (go === 'build') cb.onOpenBuild?.();
+  else cb.onTab(go);
+}
+
+/** 지휘실 첫 화면 요약 (결정 52): 다음에 할 일 · 진행 중 · 위기 */
+function hubStatus(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
+  const sum = hubSummary(vm, ui, !!cb.onOpenCommand);
+  const row = el('div', 'hub-status');
+
+  const todo = el('div', 'ui-card is-key hub-todo');
+  todo.append(el('span', 'ui-label', '다음에 할 일'));
+  const [first, ...rest] = sum.todos;
+  if (first) {
+    const main = el('div', 'hub-todo-main', undefined, { 'data-todo': first.id });
+    const txt = el('div', 'hub-todo-text');
+    txt.append(el('strong', 'ui-title', first.text));
+    if (first.detail) txt.append(el('span', 'ui-text', first.detail));
+    main.append(txt, button(first.button, () => hubGo(first.go, cb), 'ui-btn primary hub-todo-go'));
+    todo.append(main);
+  } else {
+    todo.append(el('p', 'ui-text', '지금 급한 일은 없다.'));
+  }
+  if (rest.length > 0) {
+    const list = el('ul', 'hub-todo-list');
+    for (const t of rest.slice(0, 3)) {
+      const li = el('li', undefined, undefined, { 'data-todo': t.id });
+      li.append(el('span', undefined, t.text), button(t.button, () => hubGo(t.go, cb), 'ui-btn ghost hub-todo-alt'));
+      list.append(li);
+    }
+    todo.append(list);
+  }
+
+  const prog = el('div', 'ui-card hub-progress');
+  prog.append(el('span', 'ui-label', '진행 중'));
+  if (sum.progress.length === 0) {
+    prog.append(el('p', 'ui-text hub-empty', '진행 중인 연구·개량·건설이 없다.'));
+  } else {
+    const list = el('ul', 'hub-progress-list');
+    for (const p of sum.progress.slice(0, 5)) {
+      const b = button('', () => hubGo(p.go, cb), `hub-prog kind-${p.kind}`);
+      b.dataset.progress = p.id;
+      const head = el('span', 'hub-prog-head');
+      head.append(el('span', 'ui-tag', hubKindName(p.kind)), el('span', 'hub-prog-name', p.label), el('span', 'hub-prog-note ui-num', p.note));
+      const meter = el('span', 'ui-meter');
+      const fill = el('i');
+      fill.style.width = `${Math.round(p.frac * 100)}%`;
+      meter.append(fill);
+      b.append(head, meter);
+      const li = el('li');
+      li.append(b);
+      list.append(li);
+    }
+    prog.append(list);
+    if (sum.progress.length > 5) prog.append(el('span', 'ui-text', `외 ${sum.progress.length - 5}건`));
+  }
+
+  const risk = sum.alerts.some((a) => a.tone === 'risk');
+  const alerts = el('div', `ui-card hub-alerts ${risk ? 'is-alert' : sum.alerts.length > 0 ? 'is-caution' : 'is-safe'}`);
+  alerts.append(el('span', 'ui-label', '위기 · 주의'));
+  if (sum.alerts.length === 0) {
+    alerts.append(el('p', 'ui-text hub-empty', '보고된 위기 없음'));
+  } else {
+    const list = el('ul', 'hub-alert-list');
+    for (const a of sum.alerts.slice(0, 4)) {
+      const li = el('li', `tone-${a.tone === 'risk' ? 'risk' : 'caution'}`, undefined, { 'data-alert': a.id });
+      li.append(el('span', 'hub-alert-mark', a.tone === 'risk' ? '▲ 위기' : '● 주의'), el('span', 'hub-alert-text', a.text));
+      if (a.go) {
+        const go = a.go;
+        li.append(button('보기', () => hubGo(go, cb), 'ui-btn ghost hub-alert-go'));
+      }
+      list.append(li);
+    }
+    alerts.append(list);
+  }
+  row.append(todo, prog, alerts);
+  return row;
+}
+
+/** 지휘실 = 상황 요약 + 기지 단면도. 지상 고정 방 줄 + 지하 격자(7열 × 4층, 가운데 승강 통로) */
 function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
   const sec = el('section', 'base-section hub');
   const layoutView = vm.base ? toBaseLayoutView(vm.base.layout) : vm.layout;
   const power = layoutView?.power;
-  sec.append(sectionHead('지휘실 · 기지 단면도', power ? `전력 ${power.used} / ${power.supply}` : '기지 건설은 전략층 연결 후 열린다'));
+  sec.append(sectionHead('지휘실', power ? `전력 ${power.used} / ${power.supply}` : '기지 건설은 전략층 연결 후 열린다'));
+  sec.append(hubStatus(vm, ui, cb));
   const xs = el('div', 'xsection');
   const surface = el('div', 'xs-surface');
-  surface.append(el('span', 'xs-sky-label term-label', '지상 · 위장 시설'));
+  surface.append(el('span', 'xs-sky-label term-label', '기지 단면도 · 지상 위장 시설'));
   xs.append(surface);
   const ground = el('div', 'xs-ground');
   for (const room of GROUND_ROOMS) ground.append(groundRoom(room, vm, ui, cb));
   xs.append(ground);
+  let hiddenFloors = 0;
   if (vm.base) {
-    // 기지 건설 위젯: 지하 격자를 캔버스로 그리고 칸마다 투명 버튼(data-cell)을 겹친다
-    xs.append(createHubGrid(vm.base.layout, { onCell: (f, c, st) => cb.onBaseCell?.(f, c, st) }));
+    // 기지 건설 위젯: 지하 격자를 캔버스로 그리고 칸마다 투명 버튼(data-cell)을 겹친다.
+    // 빈 지층이 화면을 차지하지 않게, 파낸 층 + 1층까지만 보이고 나머지는 접는다 (결정 52)
+    const shown = ui.hubAllFloors ? BASE_GRID.floors : hubVisibleFloors(vm, BASE_GRID.floors);
+    hiddenFloors = BASE_GRID.floors - shown;
+    const crop = el('div', 'hub-grid-crop');
+    const r = cellRect(shown, 0);
+    const visibleH = Math.min(HUB_H, r.y + r.h - HUB_TOP + 6 * 3);
+    crop.style.aspectRatio = `${CANVAS_W} / ${visibleH}`;
+    crop.append(createHubGrid(vm.base.layout, { onCell: (f, c, st) => cb.onBaseCell?.(f, c, st) }));
+    xs.append(crop);
   } else {
     const grid = el('div', 'xs-grid');
     for (let f = 1; f <= BASE_GRID.floors; f++) {
@@ -365,41 +460,19 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
     xs.append(grid);
   }
   sec.append(xs);
-  if (vm.base && cb.onOpenBuild) {
-    const tools = el('div', 'buttons hub-build');
+  const tools = el('div', 'hub-tools');
+  if (vm.base && (hiddenFloors > 0 || ui.hubAllFloors)) {
     tools.append(
-      el('span', 'subtitle', '완공 시설 칸을 누르면 해당 화면으로, 빈 칸·암반을 누르면 기지 건설로 갑니다.'),
-      button('기지 건설 (B)', () => cb.onOpenBuild?.(), 'hub-build-open'),
+      button(ui.hubAllFloors ? '파낸 층만 보기' : `아래 층 펼치기 (암반 ${hiddenFloors}층)`, () => cb.onToggleHubFloors?.(), 'ui-btn ghost hub-floors-toggle'),
     );
-    sec.append(tools);
   }
-  if (cb.onOpenCommand) {
-    const cmd = el('div', 'buttons hub-command');
-    cmd.append(
-      el('span', 'subtitle', '시간은 지구 상황판에서 흐릅니다. 연구·건설·개량이 끝나면 사건 카드로 알립니다.'),
-      button('지구 상황판 (G)', () => cb.onOpenCommand?.(), 'primary hub-command-open'),
+  if (vm.base && cb.onOpenBuild) {
+    tools.append(
+      el('span', 'ui-text', '시설 칸을 누르면 그 화면으로, 빈 칸·암반을 누르면 기지 건설로 갑니다.'),
+      button('기지 건설 (B)', () => cb.onOpenBuild?.(), 'ui-btn hub-build-open'),
     );
-    sec.append(cmd);
   }
-
-  const next = el('div', 'hub-next term-box');
-  const mission = vm.missions.find((m) => m.id === ui.missionId);
-  next.append(el('span', 'term-label', '다음 행동'));
-  next.append(
-    el(
-      'p',
-      undefined,
-      mission
-        ? `선택한 작전 「${mission.title}」 — 출격 준비에서 분대를 확인하고 출격하세요.`
-        : (vm.classChoice?.pending.length ?? 0) > 0
-          ? '병과를 고를 신병이 있습니다. 병영에서 병과를 정하면 일병으로 진급합니다.'
-          : vm.promotions.length > 0
-          ? '진급 대기 대원이 있습니다. 병영에서 능력을 고른 뒤 작전실로 가세요.'
-          : '작전실에서 작전을 고르세요.',
-    ),
-  );
-  next.append(button(mission ? '출격 준비로' : '작전실로', () => cb.onTab(mission ? 'launch' : 'ops'), 'primary'));
-  sec.append(next);
+  if (tools.childElementCount > 0) sec.append(tools);
   return sec;
 }
 

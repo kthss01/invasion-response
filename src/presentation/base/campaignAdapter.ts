@@ -84,6 +84,7 @@ import type {
   WeaponStatView,
 } from './model';
 import { MATERIAL_ORDER } from './model';
+import type { HubAlert } from './hubSummary';
 
 /** 기지 이름 [잠정] */
 export const BASE_NAME = '전진 작전 기지';
@@ -184,6 +185,31 @@ function promotions(c: CampaignState): PromotionView[] {
     if (ranks.length === 0 || choices.length < 2) continue;
     const view = (a: (typeof choices)[number]): AbilityView => ({ id: a.id, name: a.name, desc: a.description });
     out.push({ soldierId: s.id, rank: ranks[0], choices: [view(choices[0]), view(choices[1])], aimGain: 0 });
+  }
+  return out;
+}
+
+/** 지휘실 위기·주의 (결정 52): 협약 이탈 누적, 공포 5(월말 이탈 위험)·4 지역, 방치 표시. 지구 상황판에서 대응한다 */
+export function strategyAlerts(c: CampaignState): HubAlert[] {
+  const out: HubAlert[] = [];
+  const left = regionsLeft(c.strategy);
+  if (left > 0) {
+    out.push({
+      id: 'defection',
+      tone: left >= DEFECTION.loseAt - 2 ? 'risk' : 'caution',
+      text: `협약 이탈 ${left} / ${DEFECTION.loseAt}개 지역 — ${DEFECTION.loseAt}개면 패배`,
+      go: 'command',
+    });
+  }
+  for (const r of c.strategy.regions) {
+    if (r.left || r.panic < 4) continue;
+    const name = STRATEGY_REGIONS.find((d) => d.id === r.id)?.name ?? r.id;
+    out.push({
+      id: `panic:${r.id}`,
+      tone: r.panic >= 5 || r.neglected ? 'risk' : 'caution',
+      text: `${name} 공포 ${r.panic} / 5${r.panic >= 5 ? ' — 월말에 이탈할 수 있다' : ''}`,
+      go: 'command',
+    });
   }
   return out;
 }
@@ -318,6 +344,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     classChoice: classChoiceView(c),
     councilRequests: councilRequestRows(c),
     trainings: trainingRows(c),
+    alerts: strategyAlerts(c),
     satellites: {
       stock: c.strategy.satelliteStock,
       inUse: satellitesInUse(c.strategy),

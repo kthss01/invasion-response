@@ -155,6 +155,20 @@ await page.locator('.nav-item[data-tab="hub"]').click();
 await page.locator('.bb-hubgrid [data-cell="2-4"]').click();
 check('완공 공작동 칸 → 정비소', (await base(() => window.__slBase.screen.uiState.tab)) === 'engineering');
 await page.locator('.nav-item[data-tab="hub"]').click();
+// 지휘실 요약 (결정 52): 할 일·진행 중·위기 세 칸, 지하는 파낸 층 + 1층만 보이고 펼치면 전부
+const hubSum = await page.evaluate(() => ({
+  todo: document.querySelector('.hub-todo .hub-todo-main')?.dataset.todo,
+  progress: [...document.querySelectorAll('.hub-progress [data-progress]')].map((b) => b.dataset.progress.split(':')[0]),
+  alerts: [...document.querySelectorAll('.hub-alerts [data-alert]')].map((li) => li.dataset.alert),
+  risk: document.querySelector('.hub-alerts')?.classList.contains('is-alert'),
+}));
+check('지휘실 요약: 할 일·진행 중(연구 먼저, 최대 5)·위기(빨강 먼저)', !!hubSum.todo && hubSum.progress[0] === 'research' && hubSum.progress.length === 5 && hubSum.alerts[0] === 'panic:eu-west' && hubSum.risk, JSON.stringify(hubSum));
+const cropH = () => page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
+const h0 = await cropH();
+if (await page.locator('.hub-floors-toggle').count()) await page.locator('.hub-floors-toggle').click();
+const h1 = await cropH();
+// 목업 기지는 B3 까지 파여 있어 4층이 모두 보인다(접을 층 없음). 새 캠페인의 접힘은 e2e-campaign 에서 본다
+check('지하 격자 표시 (펼치기 뒤 줄지 않음)', h0 > 0 && h1 >= h0, `${Math.round(h0)} → ${Math.round(h1)}`);
 await page.locator('.bb-hubgrid [data-cell="4-0"]').click();
 const opened = await base(() => ({
   visible: window.__slBase.screen.buildVisible,

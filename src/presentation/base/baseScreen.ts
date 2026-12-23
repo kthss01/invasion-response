@@ -168,6 +168,7 @@ export class BaseScreen {
       onResearch: (id) => a.research(id),
       onSquadUpgrade: (size) => a.squadUpgrade(size),
       onToggleMemorial: () => this.setUi({ showMemorial: !this.ui?.showMemorial }),
+      onToggleHubFloors: () => this.setUi({ hubAllFloors: !this.ui?.hubAllFloors }),
       onLaunch: () => {
         if (!this.vm || !this.ui) return;
         const launch = buildLaunch(this.vm, this.ui);
