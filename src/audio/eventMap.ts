@@ -224,6 +224,7 @@ const SILENT_EVENTS = new Set([
   'gelAppeared', // 같은 틱의 radio 가 소리를 낸다
   'gelSecured', // 같은 틱의 lootPicked 가 소리를 낸다
   'gelBroken', // 전용 소리는 아직 없다
+  'geneTriggered', // 예비 심장은 soldierRevived 가 소리를 내고, 나머지는 전용 소리가 아직 없다
 ]);
 
 /**
