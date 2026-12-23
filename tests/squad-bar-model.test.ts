@@ -54,6 +54,24 @@ describe('분대 HUD 뷰 모델', () => {
     expect(m[0].activeLeft).toBeCloseTo(1.5);
   });
 
+  it('기갑병: 이름과 총은 기갑병 것, 병과 보조 행동 아이콘은 없고, 쓰러지면 수리·빼내기를 알린다', () => {
+    const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'heavy', rank: 3, mech: { suit: 2, picks: ['mech_flamer', 'mech_repair_mist'] } })]);
+    const m = squadBarModel(st)[0];
+    expect([m.className, m.classShort, m.weaponName]).toEqual(['기갑병', '기갑', '회전식 기관포']);
+    expect(m.abilities.map((a) => a.id).sort()).toEqual(['mech_flamer', 'mech_repair_mist', 'mech_trace_heavy']);
+    expect(m.mechDown).toBeNull();
+    const s = st.squad[0];
+    s.state = 'downed';
+    expect(squadBarModel(st)[0].mechDown).toBe('슈트 멈춤 · 수리 필요');
+    s.mech!.repair = 0.5;
+    expect(squadBarModel(st)[0].mechDown).toBe('수리 중 50%');
+    s.mech!.repair = 0;
+    s.mech!.repairsLeft = 0;
+    expect(squadBarModel(st)[0].mechDown).toBe('슈트 멈춤 · 빼내야 함');
+    s.mech!.lost = true;
+    expect(squadBarModel(st)[0].mechDown).toBeNull();
+  });
+
   it('소형 장비 남은 횟수', () => {
     const m = squadBarModel(run());
     expect(m[0].items).toEqual([{ id: 'grenade', name: '수류탄', uses: 2 }]);

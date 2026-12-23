@@ -17,6 +17,7 @@ import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives
 import { applyCommands } from './commands';
 import { updateDropship } from './dropship';
 import { updateItems } from './items';
+import { updateMechs } from './mech';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
 import { updateChapterThreats } from './chapterThreats';
 import { updateRival } from './rival/cell';
@@ -82,6 +83,7 @@ export function step(state: RunState): void {
   rebuildHash(state);
   updateAbilities(state, dt);
   updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)
+  updateMechs(state, dt); // 기갑병 슈트 능력 (기갑병이 있을 때만)
   updateWeapons(state, dt);
   applyContactDamage(state);
   updateEnemyShots(state, dt);

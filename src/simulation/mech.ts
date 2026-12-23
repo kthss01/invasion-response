@@ -1,0 +1,534 @@
+// 기갑병 전투 규칙 (강화 병사 계획 docs/design/09-enhanced-soldiers.md 4절). 데이터는 src/content/mech.ts, 수치는 balance.mech.
+// - 분대에서 적이 몰린 쪽 앞에 서고, 적이 조금 더 멀어도 기갑병을 먼저 노린다(받아 내는 역할).
+// - 슈트 능력은 모두 자동이다. 난수를 쓰지 않고 대원 index 순서로 판정한다(결정적).
+// - 쓰러지면 업을 수 없다. 의무병·구급 키트·수리 안개로 일으키거나, 대원만 빼내고 슈트를 잃는다.
+// 기갑병이 없는 작전에는 state.mechFx 가 없고, 이 파일의 함수는 아무것도 바꾸지 않는다.
+import { MECH_GUN, mechAbilityIds, type MechSuitTier } from '../content/mech';
+import { distSq } from '../core/math';
+import type { DeployedSoldier, MechBuild } from '../squad/contract';
+import { cooldownReady, durationOf, enemyFx, hasAbility, reviveSoldier, triggerAbility } from './abilities';
+import { damageEnemy, scaledDamage } from './combat';
+import type { Enemy, RunState, Soldier } from './state';
+import { sees, shove } from './walls';
+
+/** 작전 중 기갑병 상태 (Soldier.mech) */
+export interface MechState {
+  suit: MechSuitTier;
+  /** 대원만 빼낸 뒤 (슈트 없음). 이때부터는 보통 쓰러진 대원처럼 업는다 */
+  lost: boolean;
+  /** 슈트를 벗은 대원의 최대 체력 */
+  pilotHp: number;
+  /** 작전 중 일으킬 수 있는 남은 횟수 */
+  repairsLeft: number;
+  /** 일으키기·빼내기 진행 0~1 (표시용으로도 쓴다) */
+  repair: number;
+  hatch: number;
+  /** 돌진 주먹으로 나가는 중 */
+  dash: { dirX: number; dirY: number; left: number } | null;
+  /** 화염 방사 남은 초, 다음 피해까지, 방향 */
+  flameLeft: number;
+  flameTick: number;
+  flameX: number;
+  flameY: number;
+}
+
+export interface MechMine {
+  id: number;
+  x: number;
+  y: number;
+  /** 켜지기까지 / 사라지기까지 남은 초 */
+  armLeft: number;
+  left: number;
+  owner: number;
+}
+
+export interface MechMist {
+  x: number;
+  y: number;
+  radius: number;
+  left: number;
+  owner: number;
+}
+
+/** 기갑병이 있는 작전에만 있는 상태 (RunState.mechFx) */
+export interface MechFx {
+  mines: MechMine[];
+  mists: MechMist[];
+  /** 분대 앞 방향 (적이 몰린 쪽, 단위 벡터) */
+  frontX: number;
+  frontY: number;
+  nextId: number;
+}
+
+export type MechEvent =
+  /** 돌진 주먹이 닿은 자리 */
+  | { type: 'mechPunch'; index: number; x: number; y: number; radius: number }
+  | { type: 'mechMineLaid'; index: number; x: number; y: number }
+  | { type: 'mechMist'; index: number; x: number; y: number; radius: number; duration: number }
+  | { type: 'mechShock'; index: number; x: number; y: number; radius: number }
+  /** 쓰러진 기갑병이 일어남 (soldierRevived 도 함께 난다) */
+  | { type: 'mechRepaired'; index: number; x: number; y: number }
+  /** 대원만 빼냄: 슈트를 잃는다. by = 빼낸 대원 */
+  | { type: 'mechEjected'; index: number; by: number; x: number; y: number };
+
+export function createMechFx(): MechFx {
+  return { mines: [], mists: [], frontX: 1, frontY: 0, nextId: 1 };
+}
+
+/** 슈트를 입고 있는 기갑병인가 */
+export function inSuit(s: Soldier): boolean {
+  return s.mech !== undefined && !s.mech.lost;
+}
+
+// ─── 출격 ─────────────────────────────────────────────
+
+/** 출격 대원 → 슈트를 입은 출격 대원: 병과 능력·방어구·소형 장비 대신 슈트의 것을 쓴다. 기갑병이 아니면 그대로 */
+export function mechDeployed(state: RunState, d: DeployedSoldier): DeployedSoldier {
+  if (!d.mech) return d;
+  const suit = state.balance.mech.suits[d.mech.suit];
+  return {
+    ...d,
+    maxHp: d.maxHp + suit.hp,
+    mobility: d.mobility + suit.mobility,
+    defense: d.defense + suit.armor * 100,
+    abilities: mechAbilityIds(d.mech, d.classId),
+    genes: undefined, // 기갑병은 유전자 강화·감응을 함께 갖지 않는다
+    psi: undefined,
+    targetPriority: d.targetPriority ?? 'nearest',
+    loadout: { weaponTier: d.loadout.weaponTier, gun: MECH_GUN, armor: '', items: [] },
+  };
+}
+
+/** 만들어진 대원에 슈트 상태를 붙인다 */
+export function attachMech(state: RunState, s: Soldier, build: MechBuild): void {
+  const b = state.balance.mech;
+  const suit = b.suits[build.suit];
+  s.mech = { suit: build.suit, lost: false, pilotHp: Math.max(1, s.maxHp - suit.hp), repairsLeft: b.down.repairs, repair: 0, hatch: 0, dash: null, flameLeft: 0, flameTick: 0, flameX: 1, flameY: 0 };
+  s.radius = suit.radius;
+  s.bleedMax *= b.down.bleedMul; // 조종석의 생명 유지 장치
+  s.bleed = s.bleedMax;
+}
+
+// ─── 자리와 표적 ──────────────────────────────────────
+
+/** 기갑병의 대형 자리: 분대 중심에서 적이 몰린 쪽 앞. 여럿이면 옆으로 벌린다 */
+export function mechSlot(state: RunState, s: Soldier): { x: number; y: number } {
+  const f = state.mechFx!;
+  const c = state.balance.mech.front;
+  let order = 0;
+  let count = 0;
+  for (const o of state.squad) {
+    if (o.state !== 'active' || !inSuit(o)) continue;
+    if (o.index < s.index) order++;
+    count++;
+  }
+  const side = (order - (count - 1) / 2) * c.side * 2;
+  return { x: state.player.x + f.frontX * c.distance - f.frontY * side, y: state.player.y + f.frontY * c.distance + f.frontX * side };
+}
+
+/** 돌진 주먹으로 나가는 동안의 이동. 움직였으면 true (대형 이동을 건너뛴다) */
+export function moveMechDash(state: RunState, s: Soldier, dt: number): boolean {
+  const m = s.mech;
+  if (!m?.dash) return false;
+  const p = state.balance.mech.punch;
+  const len = Math.min(m.dash.left, p.speed * dt);
+  s.x += m.dash.dirX * len;
+  s.y += m.dash.dirY * len;
+  m.dash.left -= len;
+  return true;
+}
+
+/** 적이 노릴 기갑병: 가장 가까운 대원보다 taunt 만큼 더 멀어도 기갑병을 고른다. 없으면 null */
+export function mechTaunt(state: RunState, e: { x: number; y: number }, nearest: Soldier | null): Soldier | null {
+  if (!state.mechFx || !nearest || inSuit(nearest)) return null;
+  const reach = Math.sqrt(distSq(e.x, e.y, nearest.x, nearest.y)) + state.balance.mech.taunt;
+  let best: Soldier | null = null;
+  let bestSq = reach * reach;
+  for (const s of state.squad) {
+    if (s.state !== 'active' || !inSuit(s)) continue;
+    const d = distSq(e.x, e.y, s.x, s.y);
+    if (d < bestSq) {
+      best = s;
+      bestSq = d;
+    }
+  }
+  return best;
+}
+
+/** 적이 몰린 쪽: 가까운 적일수록 무겁게 더한 방향으로 조금씩 돈다. 적이 없으면 분대가 가는 쪽 */
+function updateFront(state: RunState, f: MechFx): void {
+  const p = state.player;
+  const r = state.balance.mech.front.senseRadius;
+  let x = 0;
+  let y = 0;
+  for (const e of near(state, p.x, p.y, r)) {
+    const d = Math.max(20, Math.sqrt(distSq(p.x, p.y, e.x, e.y)));
+    x += (e.x - p.x) / (d * d);
+    y += (e.y - p.y) / (d * d);
+  }
+  let len = Math.hypot(x, y);
+  if (len < 1e-6) {
+    x = p.faceX;
+    y = p.faceY;
+    len = Math.hypot(x, y) || 1;
+  }
+  const nx = f.frontX * 0.75 + (x / len) * 0.25;
+  const ny = f.frontY * 0.75 + (y / len) * 0.25;
+  const n = Math.hypot(nx, ny);
+  // 정반대로 돌 때 0 이 되지 않게 옆으로 비킨다
+  [f.frontX, f.frontY] = n > 1e-3 ? [nx / n, ny / n] : [-f.frontY, f.frontX];
+}
+
+// ─── 피해와 조준 ──────────────────────────────────────
+
+/** 대원이 받는 피해 배율: 기갑병의 흔적 능력 (돌격 = 자기 접촉 피해, 중화기 = 뒤쪽 대원, 의무 = 주변). 같은 흔적은 겹치지 않는다 */
+export function mechDamageMul(state: RunState, s: Soldier, ranged: boolean): number {
+  if (!state.mechFx) return 1;
+  const t = state.balance.mech.trace;
+  let mul = inSuit(s) && !ranged && hasAbility(s, 'mech_trace_assault') ? 1 - t.assaultMeleeCut : 1;
+  let back = false;
+  let zone = false;
+  for (const o of state.squad) {
+    if (o.state !== 'active' || !inSuit(o)) continue;
+    const d = distSq(o.x, o.y, s.x, s.y);
+    if (hasAbility(o, 'mech_trace_support') && d <= t.supportRadius * t.supportRadius) zone = true;
+    if (o === s || !hasAbility(o, 'mech_trace_heavy') || d > t.heavyBackRadius * t.heavyBackRadius) continue;
+    if ((s.x - o.x) * state.mechFx.frontX + (s.y - o.y) * state.mechFx.frontY <= 0) back = true;
+  }
+  if (back) mul *= 1 - t.heavyBackCut;
+  if (zone) mul *= 1 - t.supportCut;
+  return mul;
+}
+
+/** 고정 조준(저격병의 흔적): 멈춰서 쏘면 덜 퍼진다 */
+export function mechSpreadMul(state: RunState, s: Soldier): number {
+  return s.mech && s.stillTime > 0 && hasAbility(s, 'mech_trace_sniper') ? state.balance.mech.trace.sniperSpreadMul : 1;
+}
+
+// ─── 능력 ─────────────────────────────────────────────
+
+/** 반경 안(몸 크기 포함) 맞을 수 있는 적. 해시 순서와 무관하게 id 순 */
+function near(state: RunState, x: number, y: number, r: number): Enemy[] {
+  return state.hash
+    .query(x, y, r, [], state.balance.boss.radius)
+    .filter((e) => {
+      const rr = r + e.radius;
+      return e.alive && !e.suppressed && distSq(x, y, e.x, e.y) <= rr * rr;
+    })
+    .sort((a, b) => a.id - b.id);
+}
+
+/** 슈트 무장 피해: 기관포 단계(재래식·레이저·펄스)를 따른다 */
+function suitDamage(state: RunState, s: Soldier, base: number): number {
+  return scaledDamage(state, base * state.balance.weaponTiers[s.tier].damageMul);
+}
+
+/** 적들의 한가운데 방향 (단위 벡터). 겹쳐 있으면 지금 보는 쪽 */
+function toward(s: Soldier, list: readonly Enemy[]): { x: number; y: number } {
+  let x = 0;
+  let y = 0;
+  for (const e of list) {
+    x += e.x - s.x;
+    y += e.y - s.y;
+  }
+  const d = Math.hypot(x, y);
+  return d > 1e-6 ? { x: x / d, y: y / d } : { x: s.faceX, y: s.faceY };
+}
+
+function pushAway(state: RunState, from: { x: number; y: number }, e: Enemy, push: number): void {
+  if (!e.alive || e.kind === 'boss' || e.fixed) return;
+  const d = Math.sqrt(distSq(from.x, from.y, e.x, e.y));
+  shove(state, e, d > 1e-6 ? ((e.x - from.x) / d) * push : push, d > 1e-6 ? ((e.y - from.y) / d) * push : 0);
+}
+
+function landPunch(state: RunState, s: Soldier): void {
+  const p = state.balance.mech.punch;
+  state.events.push({ type: 'mechPunch', index: s.index, x: s.x, y: s.y, radius: p.radius });
+  const damage = suitDamage(state, s, p.damage);
+  for (const e of near(state, s.x, s.y, p.radius)) {
+    if (!sees(state, s, e)) continue;
+    damageEnemy(state, e, damage, s.index);
+    pushAway(state, s, e, p.push);
+  }
+}
+
+function burn(state: RunState, s: Soldier, m: MechState, dt: number): void {
+  const c = state.balance.mech.flamer;
+  m.flameLeft = Math.max(0, m.flameLeft - dt);
+  m.flameTick -= dt;
+  if (m.flameTick > 0) return;
+  m.flameTick += c.tickSec;
+  const list = near(state, s.x, s.y, c.range);
+  if (list.length > 0) {
+    const d = toward(s, list);
+    m.flameX = d.x;
+    m.flameY = d.y;
+  }
+  const damage = suitDamage(state, s, c.dps * c.tickSec);
+  const cos = Math.cos(c.halfAngle);
+  for (const e of list) {
+    const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
+    // 몸에 닿은 적은 방향과 상관없이 맞는다
+    if (d > s.radius + e.radius && ((e.x - s.x) * m.flameX + (e.y - s.y) * m.flameY) / d < cos) continue;
+    if (sees(state, s, e)) damageEnemy(state, e, damage, s.index);
+  }
+}
+
+/** 유탄 표적: 사거리 안에서 적이 가장 모인 자리 (앞쪽 후보 일부만 본다) */
+function grenadeTarget(state: RunState, s: Soldier): Enemy | null {
+  const g = state.balance.mech.grenade;
+  const list = near(state, s.x, s.y, g.range);
+  let best: Enemy | null = null;
+  let bestCount = g.minCluster - 1;
+  for (const c of list.slice(0, 24)) {
+    if (distSq(s.x, s.y, c.x, c.y) < g.minDistance * g.minDistance || !sees(state, s, c)) continue;
+    let n = 0;
+    for (const o of list) if (distSq(c.x, c.y, o.x, o.y) <= g.radius * g.radius) n++;
+    if (n > bestCount) {
+      bestCount = n;
+      best = c;
+    }
+  }
+  return best;
+}
+
+function fireGrenade(state: RunState, s: Soldier, t: Enemy): void {
+  const g = state.balance.mech.grenade;
+  const d = Math.max(1e-6, Math.sqrt(distSq(s.x, s.y, t.x, t.y)));
+  state.projectiles.push({
+    x: s.x,
+    y: s.y,
+    vx: ((t.x - s.x) / d) * g.speed,
+    vy: ((t.y - s.y) / d) * g.speed,
+    radius: 5,
+    damage: 0,
+    travelLeft: d,
+    alive: true,
+    kind: 'grenade',
+    tier: s.tier,
+    owner: s.index,
+    pierceLeft: 0,
+    hitIds: [],
+    explode: { radius: g.radius, damage: suitDamage(state, s, g.damage) },
+    eliteMul: 1,
+    counted: false,
+  });
+}
+
+function mistWanted(state: RunState, s: Soldier): boolean {
+  const c = state.balance.mech.mist;
+  for (const o of state.squad) {
+    if (distSq(o.x, o.y, s.x, s.y) > c.radius * c.radius) continue;
+    if (o.state === 'active' && o.hp < o.maxHp * (inSuit(o) ? c.suitBelow : c.allyBelow)) return true;
+    if (o.state === 'downed' && canRepair(o)) return true;
+  }
+  return false;
+}
+
+function layMines(state: RunState, s: Soldier, f: MechFx): void {
+  const c = state.balance.mech.mines;
+  const base = Math.atan2(f.frontY, f.frontX);
+  for (let i = 0; i < c.count; i++) {
+    const a = base + (i - (c.count - 1) / 2) * c.spreadAngle;
+    const at = { x: s.x, y: s.y, radius: 6 };
+    shove(state, at, Math.cos(a) * c.distance, Math.sin(a) * c.distance); // 벽 너머로 떨어지지 않게
+    f.mines.push({ id: f.nextId++, x: at.x, y: at.y, armLeft: c.armSec, left: c.lifeSec, owner: s.index });
+    state.events.push({ type: 'mechMineLaid', index: s.index, x: at.x, y: at.y });
+  }
+}
+
+function shockwave(state: RunState, s: Soldier): void {
+  const c = state.balance.mech.shock;
+  state.events.push({ type: 'mechShock', index: s.index, x: s.x, y: s.y, radius: c.radius });
+  const damage = suitDamage(state, s, c.damage);
+  for (const e of near(state, s.x, s.y, c.radius)) {
+    if (!sees(state, s, e)) continue;
+    damageEnemy(state, e, damage, s.index);
+    if (e.alive && e.kind !== 'boss') enemyFx(e).stunLeft = Math.max(enemyFx(e).stunLeft ?? 0, c.stunSec);
+  }
+}
+
+function updateMines(state: RunState, f: MechFx, dt: number): void {
+  const c = state.balance.mech.mines;
+  for (const mine of f.mines) {
+    mine.left -= dt;
+    if (mine.armLeft > 0) {
+      mine.armLeft -= dt;
+      continue;
+    }
+    if (near(state, mine.x, mine.y, c.triggerRadius).length === 0) continue;
+    mine.left = 0;
+    state.events.push({ type: 'explosion', x: mine.x, y: mine.y, radius: c.radius });
+    const damage = suitDamage(state, state.squad[mine.owner], c.damage);
+    for (const e of near(state, mine.x, mine.y, c.radius)) if (sees(state, mine, e)) damageEnemy(state, e, damage, mine.owner, true);
+  }
+  f.mines = f.mines.filter((m) => m.left > 0);
+}
+
+function updateMists(state: RunState, f: MechFx, dt: number): void {
+  const c = state.balance.mech.mist;
+  for (const z of f.mists) {
+    z.left -= dt;
+    for (const s of state.squad) {
+      if (distSq(z.x, z.y, s.x, s.y) > z.radius * z.radius) continue;
+      if (s.state === 'active') s.hp = Math.min(s.maxHp, s.hp + (inSuit(s) ? s.maxHp * c.suitFracPerSec : c.hpPerSec) * dt);
+      else if (s.state === 'downed' && canRepair(s)) advanceRepair(state, s, dt / c.reviveSec);
+    }
+  }
+  f.mists = f.mists.filter((z) => z.left > 0);
+}
+
+/** 매 틱 기갑병 능력. 공간 해시를 만든 뒤, 대원 무기 전에 부른다 */
+export function updateMechs(state: RunState, dt: number): void {
+  const f = state.mechFx;
+  if (!f) return;
+  const b = state.balance.mech;
+  const every = state.balance.abilityFx.checkEveryTicks;
+  if (state.tick % every === 0) updateFront(state, f);
+  for (const s of state.squad) {
+    const m = s.mech;
+    if (!m) continue;
+    if (s.state !== 'active' || m.lost) {
+      m.dash = null;
+      m.flameLeft = 0;
+      continue;
+    }
+    if (m.dash && m.dash.left <= 1e-6) {
+      m.dash = null;
+      landPunch(state, s);
+    }
+    if (m.flameLeft > 0) burn(state, s, m, dt);
+    if (s.carrying >= 0 || m.dash || (state.tick + s.index) % every !== 0) continue; // 동료를 업으면 슈트 무장도 쉰다
+    if (cooldownReady(s, 'mech_charge_punch')) {
+      const list = near(state, s.x, s.y, b.punch.triggerRadius);
+      if (list.length >= b.punch.triggerCount) {
+        const d = toward(s, list);
+        m.dash = { dirX: d.x, dirY: d.y, left: b.punch.distance };
+        s.faceX = d.x;
+        s.faceY = d.y;
+        triggerAbility(state, s, 'mech_charge_punch');
+        continue;
+      }
+    }
+    if (cooldownReady(s, 'mech_flamer') && near(state, s.x, s.y, b.flamer.triggerRadius).length >= b.flamer.triggerCount) {
+      m.flameLeft = durationOf('mech_flamer', 2);
+      m.flameTick = 0;
+      triggerAbility(state, s, 'mech_flamer');
+    }
+    if (cooldownReady(s, 'mech_grenade')) {
+      const t = grenadeTarget(state, s);
+      if (t) {
+        fireGrenade(state, s, t);
+        triggerAbility(state, s, 'mech_grenade');
+      }
+    }
+    if (cooldownReady(s, 'mech_repair_mist') && mistWanted(state, s)) {
+      const duration = durationOf('mech_repair_mist', 5);
+      f.mists.push({ x: s.x, y: s.y, radius: b.mist.radius, left: duration, owner: s.index });
+      state.events.push({ type: 'mechMist', index: s.index, x: s.x, y: s.y, radius: b.mist.radius, duration });
+      triggerAbility(state, s, 'mech_repair_mist');
+    }
+    if (cooldownReady(s, 'mech_mines') && f.mines.filter((x) => x.owner === s.index).length + b.mines.count <= b.mines.max && near(state, s.x, s.y, b.mines.senseRadius).length >= b.mines.senseCount) {
+      layMines(state, s, f);
+      triggerAbility(state, s, 'mech_mines');
+    }
+    if (cooldownReady(s, 'mech_shock') && near(state, s.x, s.y, b.shock.triggerRadius).length >= b.shock.triggerCount) {
+      shockwave(state, s);
+      triggerAbility(state, s, 'mech_shock');
+    }
+  }
+  updateMines(state, f, dt);
+  updateMists(state, f, dt);
+}
+
+// ─── 쓰러짐: 일으키기와 빼내기 ─────────────────────────
+
+/** 쓰러진 기갑병을 아직 일으킬 수 있는가 */
+export function canRepair(s: Soldier): boolean {
+  return s.state === 'downed' && inSuit(s) && s.mech!.repairsLeft > 0;
+}
+
+/** 쓰러진 기갑병을 바로 일으킨다 (구급 키트). 일으켰으면 true */
+export function repairMech(state: RunState, s: Soldier): boolean {
+  if (!canRepair(s)) return false;
+  const m = s.mech!;
+  m.repairsLeft -= 1;
+  m.repair = 0;
+  m.hatch = 0;
+  reviveSoldier(state, s, s.maxHp * state.balance.mech.down.reviveFrac);
+  state.events.push({ type: 'mechRepaired', index: s.index, x: s.x, y: s.y });
+  return true;
+}
+
+function advanceRepair(state: RunState, s: Soldier, amount: number): void {
+  s.mech!.repair += amount;
+  if (s.mech!.repair >= 1) repairMech(state, s);
+}
+
+/** 분대에 이 기갑병을 일으킬 수단이 남아 있는가: 의무병, 구급 키트, 다른 기갑병의 수리 안개 */
+export function repairMeans(state: RunState, d: Soldier): boolean {
+  if (!canRepair(d)) return false;
+  return state.squad.some((s) => s.state === 'active' && ((s.classId === 'support' && !s.mech) || (s.itemUses.medkit ?? 0) > 0 || (inSuit(s) && hasAbility(s, 'mech_repair_mist'))));
+}
+
+/** 대원만 빼낸다: 슈트를 잃고, 빼낸 대원이 바로 업는다 */
+function eject(state: RunState, d: Soldier, by: Soldier): void {
+  const m = d.mech!;
+  m.lost = true;
+  m.hatch = 1;
+  d.radius = state.balance.squad.soldierRadius;
+  d.maxHp = m.pilotHp;
+  d.abilityStates = [];
+  d.abilities = [];
+  state.events.push({ type: 'mechEjected', index: d.index, by: by.index, x: d.x, y: d.y });
+  by.carrying = d.index;
+  d.carriedBy = by.index;
+  d.state = 'carried';
+  state.events.push({ type: 'soldierPickedUp', index: d.index, by: by.index });
+}
+
+/**
+ * 쓰러진 기갑병 한 명의 한 틱 (squad.ts updateSquadStatus 가 업기 대신 부른다). 슈트를 입은 기갑병이 아니면 false.
+ * 의무병이 곁에 있으면 일으키기, 아니면 (수송기를 불렀거나 일으킬 수단이 없을 때) 빼내기. 곁에 아무도 없으면 진행이 되돌아가고 출혈이 흐른다
+ */
+export function updateDownedMech(state: RunState, d: Soldier, dt: number): boolean {
+  if (!inSuit(d)) return false;
+  const m = d.mech!;
+  const c = state.balance.mech.down;
+  let medic = false;
+  let helper: Soldier | null = null;
+  let helperSq = Infinity;
+  for (const s of state.squad) {
+    if (s.state !== 'active') continue;
+    const dd = distSq(s.x, s.y, d.x, d.y);
+    const reach = state.balance.squad.stabilizeReach;
+    if (s.classId === 'support' && !s.mech && dd <= reach * reach) medic = true;
+    const touch = s.radius + d.radius + c.reach;
+    if (s.carrying < 0 && dd <= touch * touch && dd < helperSq) {
+      helper = s;
+      helperSq = dd;
+    }
+  }
+  if (medic && !d.stabilized) {
+    d.stabilized = true;
+    state.events.push({ type: 'soldierStabilized', index: d.index });
+  }
+  if (medic && canRepair(d)) {
+    m.hatch = 0;
+    advanceRepair(state, d, dt / c.repairSec);
+    return true;
+  }
+  if (helper && (state.dropship !== null || !repairMeans(state, d))) {
+    m.hatch += dt / c.hatchSec;
+    if (m.hatch >= 1) eject(state, d, helper);
+    return true;
+  }
+  m.hatch = Math.max(0, m.hatch - dt / c.hatchSec);
+  if (d.stabilized || helper) return true; // 곁에 대원이 있으면 출혈을 막아 준다
+  d.bleed = Math.max(0, d.bleed - dt);
+  if (d.bleed <= 0) {
+    d.state = 'dead';
+    state.events.push({ type: 'soldierKilled', index: d.index, x: d.x, y: d.y });
+  }
+  return true;
+}

@@ -48,8 +48,8 @@ describe('품목 그림', () => {
     }
   });
 
-  it('총 9종 모두 모양 정의가 있다', () => {
-    expect(Object.keys(GUN_SHAPES).sort()).toEqual([...GUN_IDS].sort());
+  it('총 9종과 기갑병 전용 기관포에 모양 정의가 있다', () => {
+    expect(Object.keys(GUN_SHAPES).sort()).toEqual([...GUN_IDS, 'rotaryCannon'].sort());
   });
 
   it('목록 크기에서도 칸을 충분히 채우고, 장비끼리 그림이 겹치지 않는다', () => {

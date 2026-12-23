@@ -7,6 +7,7 @@ import { OFFICER_MIN_RANK } from '../squad/contract';
 import { BALANCE } from './balance';
 import type { SquadWeaponKind } from './balance';
 import { RANK_NAMES, weaponName } from './content';
+import { findMechAbility } from './mech';
 
 /** 첫 진급 때 배정되는 네 병과 (신병 제외) */
 export const COMBAT_CLASSES = ['assault', 'heavy', 'sniper', 'support'] as const satisfies readonly ClassId[];
@@ -215,7 +216,7 @@ export function classRule(id: ClassId): ClassRuleDef {
 }
 
 export function findAbility(id: string): AbilityDef | undefined {
-  return ABILITIES.find((a) => a.id === id);
+  return ABILITIES.find((a) => a.id === id) ?? findMechAbility(id);
 }
 
 /** 해당 병과·계급의 능력 (고정 계급이면 1개, 선택 계급이면 2개, 신병·계급 0이면 없음) */

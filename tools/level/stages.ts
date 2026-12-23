@@ -4,6 +4,7 @@
 import { CHAPTERS } from '../../src/content/chapters';
 import { ABILITIES, CLASS_RULES, FIXED_ABILITY_RANKS } from '../../src/content/classes';
 import { findItem } from '../../src/content/items';
+import { mechOptions } from '../../src/content/mech';
 import { FOUNDRY_PROJECTS } from '../../src/content/foundry';
 import { GENERAL_OPERATIONS } from '../../src/content/operations';
 import { defaultSquad, storyLaunch } from '../../src/simulation/launch';
@@ -113,6 +114,10 @@ export interface LaunchOptions {
   mixAbilities?: boolean;
   /** 감응병 (09 6절): 뒤쪽 대원부터 n 명에게 이 단계와 능력을 준다 */
   psi?: { count: number; level: PsiLevel; picks: string[] };
+  /** 기갑병으로 바꿀 대원 (병과 순서대로 앞에서부터 하나씩). 슈트 단계는 무기 단계를 따른다 (재래식 1·레이저 2·펄스 3) */
+  mechs?: ClassId[];
+  /** 슈트 능력 고정. 없으면 시드마다 섞는다 */
+  mechPicks?: string[];
   /** 분대 전원에서 뺄 능력 id (예: 7계급 고정 능력을 하나씩 끄며 비교) */
   drop?: string[];
 }
@@ -127,6 +132,13 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
   if (opt.drop) for (const m of squad) m.abilities = m.abilities.filter((a) => !opt.drop!.includes(a));
   if (opt.psi) for (const m of squad.slice(-opt.psi.count)) m.psi = { level: opt.psi.level, picks: opt.psi.picks.slice() };
+  for (const c of opt.mechs ?? []) {
+    const m = squad.find((d) => d.classId === c && !d.mech);
+    if (!m) throw new Error(`기갑병으로 바꿀 ${c} 대원이 없다`);
+    const suit = ({ conventional: 1, laser: 2, pulse: 3 } as const)[st.tier];
+    const picks = opt.mechPicks ?? ([1, 2, 3] as const).map((t) => mechOptions(t)[(seed >> (t - 1)) & 1].id);
+    Object.assign(m, { mech: { suit, picks }, targetPriority: 'nearest' });
+  }
   const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (general) delete l.mission.chapterId;

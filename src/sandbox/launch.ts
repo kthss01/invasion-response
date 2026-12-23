@@ -4,6 +4,7 @@ import { abilityOptions, classRule, RECRUIT_STATS, STAT_CAP } from '../content/c
 import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { CRASH_SITES } from '../content/ufos';
 import { findFoundryProject } from '../content/foundry';
+import { MECH_NAME, type MechSuitTier } from '../content/mech';
 import { makeInterceptor } from '../content/aircraft';
 import { INTERIORS } from '../content/interiors';
 import { PILOT_CALLSIGNS, PILOT_RANKS, STARTING_SKILL_POINTS } from '../content/pilots';
@@ -51,9 +52,10 @@ export function soldierAbilities(s: SandboxSoldierConfig): string[] {
 /** 테스트 대원 → 출격 대원 */
 export function toDeployedSoldier(s: SandboxSoldierConfig, index: number): DeployedSoldier {
   const psi = s.augments?.psi;
+  const mech = s.augments?.mech;
   return {
     id: `sandbox-${index + 1}`,
-    name: `시험 ${index + 1} · ${CLASS_NAMES[s.classId]} ${RANK_NAMES[s.rank]}`,
+    name: `시험 ${index + 1} · ${mech ? MECH_NAME : CLASS_NAMES[s.classId]} ${RANK_NAMES[s.rank]}`,
     classId: s.classId,
     rank: s.rank,
     ...soldierStats(s.classId, s.rank),
@@ -61,6 +63,7 @@ export function toDeployedSoldier(s: SandboxSoldierConfig, index: number): Deplo
     targetPriority: s.targetPriority,
     loadout: { weaponTier: s.tier, gun: s.gun, fireMode: s.fireMode, armor: s.armor, items: s.items.slice() },
     ...(psi ? { psi: { level: psi.tier as PsiLevel, picks: psi.picks.slice() } } : {}),
+    ...(mech ? { mech: { suit: mech.tier as MechSuitTier, picks: mech.picks.slice() } } : {}),
   };
 }
 

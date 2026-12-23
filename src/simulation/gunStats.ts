@@ -3,6 +3,7 @@
 // 나머지 총은 자기 키를 쓴다. 기본 방식이면 계열 수치 객체를 그대로 돌려준다(복사 없음 — 기존 동작·해시 유지).
 import type { Balance, FireModeMods, SquadWeaponKind, SquadWeaponStats } from '../content/balance';
 import { findGun } from '../content/guns';
+import { MECH_GUN } from '../content/mech';
 import type { FireMode, GunFamily, GunId } from '../squad/contract';
 
 /** 총기 계열 → 표시·탄 종류 (= 계열 기본 총의 수치 키) */
@@ -15,12 +16,14 @@ const FAMILY_KIND: Readonly<Record<GunFamily, SquadWeaponKind>> = {
 
 /** 총기의 표시·탄 종류 (모르는 총은 소총) */
 export function gunKind(gun: GunId): SquadWeaponKind {
+  if (gun === MECH_GUN) return 'mg'; // 기갑병 기관포의 표시·탄 종류
   const def = findGun(gun);
   return def ? FAMILY_KIND[def.family] : 'rifle';
 }
 
 /** 총기의 계열 (모르는 총은 소총) */
 export function gunFamily(gun: GunId): GunFamily {
+  if (gun === MECH_GUN) return 'mg';
   return findGun(gun)?.family ?? 'rifle';
 }
 

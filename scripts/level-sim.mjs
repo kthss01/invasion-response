@@ -1,6 +1,7 @@
 // 레벨 디자인 측정 (결정 53, docs/design/08-level-design.md). 캠페인 단계 × 작전을 여러 시드로 돌려 난이도 지표를 표로 낸다.
 // 실행: node scripts/level-sim.mjs --cells A1,B2 --seeds 12 --workers 3 [--bot novice] [--classes assault,sniper] [--threat 3]
 //   --cells   단계 글자 + 챕터 번호 (tools/level/stages.ts). A~G 는 월별 가정, P~T·p~t 는 실제 캠페인 60~210일의 상한·하한. all 이면 전체. 번호 대신 임무 종류를 쓰면 일반 작전 (예: Bdestroy, Brescue)
+//             칸마다 위협도를 다르게 주려면 C2@5 처럼 적는다 (--threat 보다 먼저)
 //   --from    첫 시드 (기본 1). 후보 고르기와 최종 확인에 다른 시드 묶음을 쓸 때
 //   --patch   수치 실험용 JSON 또는 JSON 파일: {"balance":{...},"chapters":{"1":{...}}}
 //   --no-cover   낮은 엄폐물 없이 잰다 (결정 62 비교용)
@@ -15,6 +16,7 @@
 //   --pick assault2=0,heavy3=1      병과·계급 하나의 갈래만 고정하고 나머지는 그대로 (--mix-abilities 와 같이 쓴다)
 //   --drop sniper_chain_shot,heavy_firestorm   분대 전원에서 이 능력을 뺀다 (7계급 고정 능력 비교 등)
 //   --psi 1 [--psi-level 3] [--psi-picks psi_dread,psi_dominate]   뒤쪽 대원 n 명을 감응병으로 (09 6절)
+//   --mechs assault,heavy   이 병과 대원을 하나씩 기갑병으로 바꾼다 (슈트 단계는 무기 단계를 따른다). --mech-picks mech_flamer,mech_mines 로 능력 고정
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
 // 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
@@ -60,6 +62,8 @@ const extra = {
   ...(args.rank ? { rank: Number(args.rank) } : {}),
   ...(args['mix-abilities'] ? { mixAbilities: true } : {}),
   ...(args.psi ? { psi: { count: Number(args.psi), level: Number(args['psi-level'] ?? 3), picks: (args['psi-picks'] ?? 'psi_dread,psi_dominate').split(',') } } : {}),
+  ...(args.mechs ? { mechs: args.mechs.split(',') } : {}),
+  ...(args['mech-picks'] ? { mechPicks: args['mech-picks'].split(',') } : {}),
   ...(args.drop ? { drop: args.drop.split(',') } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
   ...(args.reload ? { reload: args.reload } : {}),
@@ -69,7 +73,10 @@ const load = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(
 const wanted = (r) => cells.includes(r.key) && r.seed >= from && r.seed < from + seeds;
 const results = args.merge ? args.merge.split(',').flatMap(load) : args.json ? load(args.json).filter(wanted) : [];
 const done0 = new Set(results.map((r) => `${r.key}:${r.seed}`));
-if (!args.merge) for (let seed = from; seed < from + seeds; seed++) for (const key of cells) if (!done0.has(`${key}:${seed}`)) jobs.push({ key, stage: key[0], chapter: Number(key.slice(1)) || key.slice(1), seed, bot, ...extra });
+if (!args.merge) for (let seed = from; seed < from + seeds; seed++) for (const key of cells) if (!done0.has(`${key}:${seed}`)) {
+  const [cell, threat] = key.split('@');
+  jobs.push({ key, stage: cell[0], chapter: Number(cell.slice(1)) || cell.slice(1), seed, bot, ...extra, ...(threat ? { threat: Number(threat) } : {}) });
+}
 const patch = args.patch ? (existsSync(args.patch) ? readFileSync(args.patch, 'utf8') : args.patch) : undefined;
 if (patch) JSON.parse(patch);
 

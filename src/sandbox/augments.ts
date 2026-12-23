@@ -4,6 +4,7 @@
 // 화면(대원 칸의 줄)과 정규화(깨진 값·없는 능력 정리)는 이 틀이 맡는다. DOM·저장소를 쓰지 않는 순수 모듈이다.
 // 기본값(강화 없음)이면 설정에 augments 가 생기지 않아 예전 저장·결과가 그대로다.
 import { psiOptions, type PsiAbilityLevel } from '../content/psi';
+import { MECH_NAME, mechOptions, type MechSuitTier } from '../content/mech';
 import type { ClassId, RankIndex } from '../squad/contract';
 
 /** 대원 한 명의 강화 하나: 단계와 단계마다 고른 능력 ID */
@@ -43,6 +44,7 @@ export interface SandboxAugmentDef {
 export const SANDBOX_AUGMENTS: SandboxAugmentDef[] = [
   // 감응 (09 6절): 1단계 고정, 2·3단계 둘 중 하나. 기갑병은 감응을 쓸 수 없어 같은 묶음이다
   { key: 'psi', label: '감응', tierNames: ['1단계', '2단계', '3단계'], group: 'body', options: (t) => psiOptions(t as PsiAbilityLevel) },
+  { key: 'mech', label: MECH_NAME, tierNames: ['1단계', '2단계', '3단계'], group: 'body', options: (t) => mechOptions(t as MechSuitTier), allowed: (classId) => classId !== 'rookie' },
 ];
 
 export function findAugment(key: string): SandboxAugmentDef | undefined {

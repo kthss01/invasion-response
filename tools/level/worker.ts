@@ -139,7 +139,7 @@ function runJob(job: Job) {
     materials: s.outcome ? buildMissionReport(s).materialsGained : {},
     // 일반 구조 작전 (결정 50): 수송기에 탄 시민 / 잃은 시민
     ...(s.objective.kind === 'rescue' && s.objective.def.evac ? { boarded: s.objective.boarded.length, civDead: s.objective.civilians.filter((c) => c.state === 'dead').length } : {}),
-    contrib: s.squad.map((m, i) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),
+    contrib: s.squad.map((m, i) => [m.mech ? `기갑(${m.classId})` : m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),
   };
 }
 

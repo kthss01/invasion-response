@@ -5,6 +5,7 @@ import { CLASS_NAMES, CLASS_SHORT, CLASS_WEAPON_NAMES, RANK_NAMES } from '../../
 import { HUD_ABILITY_SLOTS, commandBonus, hudAbilities, type AbilityDef } from '../../content/classes';
 import { findItem } from '../../content/items';
 import { findPsiAbility, type PsiAbilityDef } from '../../content/psi';
+import { MECH_GUN, MECH_GUN_NAME, MECH_NAME, MECH_SHORT } from '../../content/mech';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { findGun } from '../../content/guns';
@@ -67,6 +68,8 @@ export interface SquadBarMember {
   /** 쓰러짐·업힘일 때 남은 출혈 초 */
   bleedLeft: number;
   stabilized: boolean;
+  /** 슈트를 입은 채 쓰러진 기갑병의 안내 (업을 수 없다: 일으키거나 대원만 빼낸다). 아니면 null */
+  mechDown: string | null;
   ammo: AmmoView | null;
   abilities: AbilityIcon[];
   items: ItemCount[];
@@ -172,7 +175,7 @@ export function abilityIcons(state: RunState, s: Soldier): AbilityIcon[] {
   const out: AbilityIcon[] = [];
   for (const id of s.psi?.abilities ?? []) out.push(iconOf(state, s, findPsiAbility(id)!, live.find((x) => x.id === id)));
   const max = MAX_ABILITY_ICONS + out.length;
-  const kitId = KIT_ABILITY[s.classId];
+  const kitId = s.mech ? undefined : KIT_ABILITY[s.classId]; // 기갑병은 병과 보조 행동을 하지 않는다
   if (kitId && !s.abilities.includes(kitId)) {
     const kit = kitIcon(state, s);
     if (kit) out.push(kit);
@@ -190,6 +193,15 @@ function itemCounts(s: Soldier): ItemCount[] {
   return out;
 }
 
+/** 쓰러진 기갑병: 진행 중인 일(일으키기·빼내기)과 진행률, 아무 일도 없으면 일으킬 수 있는지 */
+function mechDownText(s: Soldier): string | null {
+  const m = s.mech;
+  if (!m || m.lost || s.state !== 'downed') return null;
+  if (m.hatch > 0) return `빼내는 중 ${Math.floor(m.hatch * 100)}%`;
+  if (m.repair > 0) return `수리 중 ${Math.floor(m.repair * 100)}%`;
+  return m.repairsLeft > 0 ? '슈트 멈춤 · 수리 필요' : '슈트 멈춤 · 빼내야 함';
+}
+
 export function squadBarModel(state: RunState): SquadBarMember[] {
   // 분대장: 시뮬레이션이 정한 지휘관(출격 분대의 최고 계급 장교, 없으면 -1). 쓰러져도 표식은 남는다
   const leader = state.commandLeader;
@@ -202,13 +214,13 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       name: s.name,
       nickname: nicknameOf(s),
       classId: s.classId,
-      className: CLASS_NAMES[s.classId],
-      classShort: CLASS_SHORT[s.classId],
+      className: s.mech ? MECH_NAME : CLASS_NAMES[s.classId],
+      classShort: s.mech ? MECH_SHORT : CLASS_SHORT[s.classId],
       rank: s.rank,
       rankName: RANK_NAMES[s.rank],
       officer: s.rank >= 4,
       tier: s.tier,
-      weaponName: findGun(s.gun)?.name ?? CLASS_WEAPON_NAMES[s.classId],
+      weaponName: s.gun === MECH_GUN ? MECH_GUN_NAME : (findGun(s.gun)?.name ?? CLASS_WEAPON_NAMES[s.classId]),
       life: s.state,
       hp: s.hp,
       maxHp: s.maxHp,
@@ -218,6 +230,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       carryingName: carried ? carried.name : null,
       bleedLeft: s.state === 'downed' || s.state === 'carried' ? s.bleed : 0,
       stabilized: s.stabilized,
+      mechDown: mechDownText(s),
       ammo: readAmmo(s, state.balance),
       abilities: abilityIcons(state, s),
       items: itemCounts(s),

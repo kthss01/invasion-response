@@ -1,0 +1,118 @@
+// 기갑병(기계화 병사) 규칙 데이터 (강화 병사 계획 docs/design/09-enhanced-soldiers.md 4절).
+// 역할: 앞에서 무리를 받아 내는 중장갑. 중화기병(멀리서 넓게 묶는 제압 사격·로켓)과 겹치지 않게 사거리가 짧고, 감속·거치가 없다.
+// 이름과 수치는 모두 [잠정]이며 원작 명칭을 쓰지 않는다. 규칙은 src/simulation/mech.ts 가 읽는다.
+import type { CombatClassId, AbilityDef } from './classes';
+import type { MechBuild } from '../squad/contract';
+
+/** 슈트 단계 */
+export type MechSuitTier = MechBuild['suit'];
+
+/** 수송기에서 차지하는 자리 [잠정]. 계획의 추천안이고 사용자가 따로 정하지 않았다. 바꾸려면 이 값만 고친다 */
+export const MECH_SEATS = 1;
+
+/** 기갑병 전용 총기 ID. guns.ts 목록(병과별 선택지)에는 없다 */
+export const MECH_GUN = 'rotaryCannon';
+
+export const MECH_SUIT_NAMES: Readonly<Record<MechSuitTier, string>> = { 1: '1단계 슈트', 2: '2단계 슈트', 3: '3단계 슈트' }; // [잠정]
+export const MECH_GUN_NAME = '회전식 기관포'; // [잠정]
+/** 화면에 보이는 이름. 병과(classId)는 원래 병과 그대로라서 표시만 바꾼다 */
+export const MECH_NAME = '기갑병'; // [잠정]
+export const MECH_SHORT = '기갑';
+
+export interface MechAbilityDef extends Omit<AbilityDef, 'classId' | 'rank' | 'line' | 'gunFit'> {
+  /** 이 능력을 고르는 슈트 단계 (흔적 능력은 없음) */
+  suit?: MechSuitTier;
+  /** 흔적 능력이면 원래 병과 */
+  trace?: CombatClassId;
+}
+
+/** 슈트 능력 (단계마다 2개 중 1개)과 원래 병과의 흔적. 모두 자동 발동. 아이콘은 새로 그리기 전까지 기존 것을 빌린다 */
+export const MECH_ABILITIES: readonly MechAbilityDef[] = [
+  { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 달려들어 내리친다. 주변 적에게 큰 피해를 주고 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'breach' },
+  { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2초 동안 앞쪽 부채꼴에 불을 뿜는다. 붙은 무리를 태운다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear', durationSec: 2 }, icon: 'firestorm' },
+  { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄을 쏜다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'blast' },
+  { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '5초 동안 안개를 깔아 슈트와 주변 대원을 회복한다. 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 16, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'heal-plus' },
+  { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 3개를 뿌린다. 밟으면 터진다', trigger: { kind: 'cooldown', cooldownSec: 9, condition: 'targetInRange' }, icon: 'barrage' },
+  { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 주변 적에게 피해를 주고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'shock' },
+  { id: 'mech_trace_assault', trace: 'assault', name: '몸싸움', description: '돌격병의 흔적: 닿은 적에게 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'dodge' },
+  { id: 'mech_trace_heavy', trace: 'heavy', name: '등 뒤 지키기', description: '중화기병의 흔적: 기갑병 뒤쪽 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'guard' },
+  { id: 'mech_trace_sniper', trace: 'sniper', name: '고정 조준', description: '저격병의 흔적: 멈춰서 쏘면 기관포가 덜 퍼진다', trigger: { kind: 'passive' }, icon: 'steady' },
+  { id: 'mech_trace_support', trace: 'support', name: '보호 구역', description: '의무병의 흔적: 기갑병 주변 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'shelter' },
+];
+
+/** 그 단계에서 고를 수 있는 능력 2개 */
+export function mechOptions(suit: MechSuitTier): MechAbilityDef[] {
+  return MECH_ABILITIES.filter((a) => a.suit === suit);
+}
+
+export function mechTrace(classId: string): MechAbilityDef | undefined {
+  return MECH_ABILITIES.find((a) => a.trace === classId);
+}
+
+/** 슈트 구성 → 능력 ID: 단계마다 고른 것(고르지 않았거나 모르는 값이면 첫째) + 원래 병과의 흔적 */
+export function mechAbilityIds(build: MechBuild, classId: string): string[] {
+  const out: string[] = [];
+  for (let t = 1; t <= build.suit; t++) {
+    const opts = mechOptions(t as MechSuitTier);
+    out.push((opts.find((o) => build.picks.includes(o.id)) ?? opts[0]).id);
+  }
+  const trace = mechTrace(classId);
+  if (trace) out.push(trace.id);
+  return out;
+}
+
+/** 공용 능력 조회(classes.ts findAbility)에 맞춘 형태. HUD·통계가 병과 능력과 같은 길로 읽는다 */
+const AS_ABILITY = new Map<string, AbilityDef>(MECH_ABILITIES.map((a) => [a.id, { id: a.id, name: a.name, description: a.description, trigger: a.trigger, icon: a.icon, classId: a.trace ?? 'heavy', rank: a.suit ?? 1 }]));
+export function findMechAbility(id: string): AbilityDef | undefined {
+  return AS_ABILITY.get(id);
+}
+
+interface SuitStats {
+  /** 대원 체력에 더하는 슈트 체력 */
+  hp: number;
+  /** 받는 피해 감소 (0~1) */
+  armor: number;
+  /** 대원 기동력에 더하는 값 (음수 = 느림). 분대는 가장 느린 대원에게 맞춘다 */
+  mobility: number;
+  radius: number;
+}
+
+/** 전투 수치 [잠정]. balance.mech 로 읽는다 (측정 도구의 --patch 로 바꿔 볼 수 있다) */
+export const MECH_BALANCE = {
+  suits: {
+    // 방어구를 입지 못하는 몫까지 넣은 값. 이보다 약하면 한 번 쓰러진 뒤 분대가 묶여 연쇄로 무너졌다 (2026-12-24 측정, 작업 일지)
+    1: { hp: 200, armor: 0.3, mobility: -15, radius: 18 },
+    2: { hp: 270, armor: 0.35, mobility: -12, radius: 19 },
+    3: { hp: 350, armor: 0.4, mobility: -10, radius: 20 },
+  } as Record<MechSuitTier, SuitStats>,
+  /** 분대 앞(적이 몰린 쪽)에 서는 거리, 둘이면 옆으로 벌리는 거리, 앞을 재는 반경 */
+  front: { distance: 50, side: 30, senseRadius: 360 },
+  /** 적이 가장 가까운 대원보다 이만큼 멀어도 기갑병을 먼저 노린다 */
+  taunt: 70,
+  /** 돌진 주먹 */
+  punch: { triggerRadius: 150, triggerCount: 4, distance: 90, speed: 700, radius: 75, damage: 42, push: 70 },
+  /** 화염 방사: 부채꼴 반각(rad), 초당 피해 */
+  flamer: { triggerRadius: 130, triggerCount: 4, range: 150, halfAngle: 0.6, dps: 26, tickSec: 0.25 },
+  /** 유탄: 로켓(반경 85, 피해 40, 사거리 460)보다 작고 가깝다 */
+  grenade: { range: 300, minDistance: 70, radius: 62, damage: 28, speed: 420, minCluster: 4 },
+  /** 수리 안개: 초당 회복 (기갑병은 최대 체력 비율, 대원은 HP) */
+  mist: { radius: 120, suitFracPerSec: 0.03, hpPerSec: 2.5, suitBelow: 0.7, allyBelow: 0.6, reviveSec: 3 },
+  /** 기뢰 */
+  mines: { count: 3, max: 6, senseRadius: 320, senseCount: 4, distance: 80, spreadAngle: 0.7, armSec: 0.5, lifeSec: 20, triggerRadius: 26, radius: 58, damage: 40 },
+  /** 전기 충격파 */
+  shock: { triggerRadius: 110, triggerCount: 5, radius: 135, damage: 22, stunSec: 1.1 },
+  /** 흔적 능력 */
+  trace: {
+    assaultMeleeCut: 0.2,
+    heavyBackCut: 0.2,
+    heavyBackRadius: 150,
+    sniperSpreadMul: 0.55,
+    supportCut: 0.12,
+    supportRadius: 120,
+  },
+  /**
+   * 쓰러진 기갑병: 업을 수 없다. 의무병이 repairSec 동안 곁에 있으면 일어난다(작전당 repairs 번). 구급 키트·수리 안개로도 일어난다.
+   * 수송기를 불렀거나 일으킬 수단이 없으면 아무나 hatchSec 동안 곁에 있어 대원만 빼낸다(슈트는 잃는다)
+   */
+  down: { repairs: 2, repairSec: 3, hatchSec: 2.5, reach: 22, reviveFrac: 0.35, bleedMul: 1.5 },
+};

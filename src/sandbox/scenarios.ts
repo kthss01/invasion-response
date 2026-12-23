@@ -166,6 +166,24 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     watch: ['모두가 한꺼번에 장전하는 공백', '수류탄과 능력으로 버티는지', '장전 표시'],
     apply: (c) => ground(c, 'low-ammo', { place: 'forest', squad: midSquad(), mission: 'general:eliminate', chapter: 1, threat: 2, scene: { startSec: 90, hp: 80, ammo: 0, enemies: [g('chaser', 20, 'near'), g('brute', 2)] } }),
   },
+  {
+    id: 'mech-front',
+    lab: 'ground',
+    group: 'pressure',
+    name: '기갑병 시험',
+    line: '3단계 슈트를 입은 기갑병이 앞에 서서 몰려오는 무리를 받아 낸다.',
+    watch: ['기갑병이 적이 몰린 쪽 앞에 서는지', '돌진 주먹·유탄·기뢰가 저절로 나가는지', '쓰러진 기갑병을 의무병이 일으키는지'],
+    apply: (c) => ground(c, 'mech-front', {
+      place: 'suburb',
+      squad: [
+        soldier('assault', 4, 'pulse', { augments: { mech: { tier: 3, picks: ['mech_charge_punch', 'mech_grenade', 'mech_mines'] } } }),
+        soldier('heavy', 4, 'laser', { items: ['grenade'] }),
+        soldier('sniper', 4, 'laser', { items: ['scope'] }),
+        soldier('support', 4, 'laser', { items: ['medkit'] }),
+      ],
+      mission: 'general:eliminate', chapter: 3, threat: 4, scene: { startSec: 120, enemies: [g('chaser', 28), g('brute', 4), g('spitter', 4, 'far')] },
+    }),
+  },
   // ─── 적 조합 ───
   {
     id: 'packs-armor',

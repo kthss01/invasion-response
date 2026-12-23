@@ -331,6 +331,7 @@ export function onSoldierKill(state: RunState, s: Soldier, e?: Enemy): void {
 
 /** 쓰러진(업힌) 대원을 일으킨다: 재기·생명선 */
 export function reviveSoldier(state: RunState, d: Soldier, hp: number): void {
+  if (d.mech?.lost) return; // 슈트에서 빼낸 대원은 이번 작전에 다시 싸우지 못한다
   if (d.state === 'carried') {
     const c = state.squad[d.carriedBy];
     if (c) c.carrying = -1;
@@ -544,7 +545,7 @@ export function updateAbilities(state: RunState, dt: number): void {
     if (usesLeft(s, 'support_rally') > 0) {
       const r = fx.woundedAllyRadius;
       for (const d of state.squad) {
-        if ((d.state !== 'downed' && d.state !== 'carried') || !d.stabilized) continue;
+        if ((d.state !== 'downed' && d.state !== 'carried') || !d.stabilized || d.mech?.lost) continue;
         if (distSq(s.x, s.y, d.x, d.y) > r * r) continue;
         triggerAbility(state, s, 'support_rally');
         reviveSoldier(state, d, d.maxHp * fx.rally.hpFrac);

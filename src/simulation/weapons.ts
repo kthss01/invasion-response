@@ -30,6 +30,7 @@ import {
   triggerAbility,
 } from './abilities';
 import { activeCommand } from './squad';
+import { mechSpreadMul } from './mech';
 import { gunModeStats } from './gunStats';
 import { nextManualReloads } from './reload';
 import type { SquadWeaponStats } from '../content/balance';
@@ -125,7 +126,7 @@ export function aimSpread(state: RunState, s: Soldier): number {
   let moveMul = isMoving(s) ? (w.moveSpreadMul ?? 1) : 1;
   if (hasAbility(s, 'sniper_steady_hand')) moveMul = Math.min(1, moveMul);
   const braceMul = isBraced(s, w) ? w.brace!.spreadMul : 1;
-  return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul * moveMul * braceMul;
+  return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul * moveMul * braceMul * mechSpreadMul(state, s);
 }
 
 /**
@@ -613,7 +614,7 @@ function updateClassKits(state: RunState, dt: number): void {
   const every = state.balance.abilityFx.checkEveryTicks;
   for (const s of state.squad) {
     if (s.state !== 'active' || s.carrying >= 0) continue;
-    if (s.classId !== 'heavy' && s.classId !== 'support') continue;
+    if ((s.classId !== 'heavy' && s.classId !== 'support') || s.mech) continue; // 기갑병은 병과 보조 행동을 잃는다
     if (s.kitTimer > 0) {
       s.kitTimer -= dt;
       if (s.kitTimer > 0) continue;

@@ -28,6 +28,7 @@ import { createLootRng } from './loot';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import { createShift, shiftEnabled, type ShiftRun } from './shift';
 import type { TacticId } from '../content/survivorShift';
+import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -149,6 +150,8 @@ export interface Soldier {
   abilityStates: AbilityHudState[];
   /** 발동형 능력의 내부 상태 (abilities.ts) */
   fx: SoldierFx;
+  /** 기갑병 슈트 상태 (mech.ts). 기갑병이 아니면 없다 */
+  mech?: MechState;
 }
 
 /** 발동형 능력 내부 상태 (표시는 abilityStates 를 본다) */
@@ -473,6 +476,8 @@ export interface ExtractionState {
 
 export type GameEvent =
   | PsiEvent // 감응병 (psi.ts)
+  /** 기갑병 (mech.ts) */
+  | MechEvent
   /**
    * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
    * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).
@@ -720,6 +725,8 @@ export interface RunState {
   sandbox?: SandboxRunOptions;
   /** 뱀서 전환 진행 (RunLaunch.survivorShift 가 있을 때만 생긴다) */
   shift?: ShiftRun;
+  /** 기갑병의 기뢰·수리 안개·앞 방향 (mech.ts). 기갑병이 출격한 작전에만 있다 */
+  mechFx?: MechFx;
   /** 응답회 진행 상태 (sandbox.rivalCrowd 가 있을 때만 생긴다) */
   rival?: RivalRun;
   stats: {
@@ -828,6 +835,7 @@ export function createRunState(
   // '분대 화기' 단계(weaponLevels.projectile)는 1부터 시작한다. 실제 발사는 대원별 병과 무기가 한다.
   state.weaponLevels[p.startWeapon] = 1;
   if (run.gelCans) state.gel = createGelRun(seed);
+  if (run.squad.some((d) => d.mech)) state.mechFx = createMechFx();
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
   const psi = createPsiRun(seed, state.squad);
   if (psi) state.psi = psi;

@@ -28,7 +28,8 @@ export type GunId =
   | 'sniperRifle' // 저격총 — 저격
   | 'dmr' // 지정사수 소총 — 저격
   | 'lmg' // 경기관총 — 중화기 (이동형 대안, 연구 해금)
-  | 'hmg'; // 중기관총 — 중화기 (기본, 결정 43)
+  | 'hmg' // 중기관총 — 중화기 (기본, 결정 43)
+  | 'rotaryCannon'; // 회전식 기관포 — 기갑병 전용. guns.ts 목록에는 없다 (content/mech.ts)
 
 /**
  * 사격 방식 (결정 38, 분대 설계 12.5). 총기마다 고를 수 있는 방식이 정해져 있다(src/content/guns.ts GunDef.fireModes).

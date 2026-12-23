@@ -27,6 +27,7 @@ import {
 } from './abilities';
 import { damageEnemy } from './combat';
 import { createSoldierPsi, psiAbilityStates } from './psi';
+import { attachMech, mechDamageMul, mechDeployed, mechSlot, moveMechDash, inSuit, updateDownedMech } from './mech';
 
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
 const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
@@ -132,8 +133,9 @@ export function activeCommand(state: RunState): { aim: number; bleedOutSec: numb
 }
 
 /** 출격 대원 → 런 대원 */
-export function createSoldier(state: RunState, d: DeployedSoldier, index: number): Soldier {
+export function createSoldier(state: RunState, deployed: DeployedSoldier, index: number): Soldier {
   const b = state.balance;
+  const d = mechDeployed(state, deployed); // 기갑병이면 슈트의 능력·체력으로 바꾼다
   // 총기·사격 방식·표적 우선순위 (결정 35·38·39). 없으면 병과 기본값 (이전 데이터·테스트)
   const gun = d.loadout.gun ?? CLASS_DEFAULT_GUN[d.classId];
   const fireMode = fitFireMode(gun, d.loadout.fireMode);
@@ -241,6 +243,7 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
   soldier.lastY = soldier.y;
   soldier.magazine = magazine;
   soldier.ammo = magazine;
+  if (d.mech) attachMech(state, soldier, d.mech);
   return soldier;
 }
 
@@ -321,9 +324,13 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
     if (s.state !== 'active') continue;
     const off = formationOffset(state, slot++, n);
+    if (s.mech && moveMechDash(state, s, dt)) {
+      walls?.grid.pushOut(s, s.radius);
+      continue;
+    }
     // 구급 키트를 쓰러 가는 대원은 대형 대신 대상에게 간다 (items.ts, 분대 설계 12.4)
     const goal = s.itemAction;
-    const slotAt = goal ? { x: goal.goalX, y: goal.goalY } : { x: p.x + off.x, y: p.y + off.y };
+    const slotAt = goal ? { x: goal.goalX, y: goal.goalY } : inSuit(s) ? mechSlot(state, s) : { x: p.x + off.x, y: p.y + off.y };
     if (walls && !goal) pullSlot(walls, p, slotAt, s.radius * 0.6);
     const tx = slotAt.x;
     const ty = slotAt.y;
@@ -356,7 +363,7 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
   if (mul <= 0) return;
   // 재빠른 몸놀림 (결정 54): 근접 적이 있는 동안·피격 뒤 빠져나오는 동안 받는 피해 감소
   const evade = quickRecoverDamageMul(state, s);
-  const dealt = Math.max(1, Math.round(amount * mul * evade * (1 - s.mods.damageReduction)));
+  const dealt = Math.max(1, Math.round(amount * mul * evade * mechDamageMul(state, s, ranged) * (1 - s.mods.damageReduction)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
   if (s.hp - dealt <= 0 && tryHoldOn(state, s)) {
     const kept = s.hp - 1;
@@ -435,10 +442,11 @@ export function updateSquadStatus(state: RunState, dt: number): void {
   const b = state.balance.squad;
   for (const d of state.squad) {
     if (d.state !== 'downed') continue;
+    if (updateDownedMech(state, d, dt)) continue; // 슈트를 입은 기갑병은 업지 못한다
     // 의무병 안정화
     if (!d.stabilized) {
       for (const s of state.squad) {
-        if (s.state !== 'active' || s.classId !== 'support') continue;
+        if (s.state !== 'active' || s.classId !== 'support' || s.mech) continue;
         const reach = b.stabilizeReach;
         if (distSq(s.x, s.y, d.x, d.y) <= reach * reach) {
           stabilize(state, d);

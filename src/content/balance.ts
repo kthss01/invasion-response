@@ -3,6 +3,7 @@
 // "[보충]" 표시는 기획 초안에 없어 Claude Code 가 잠정으로 정한 값이다 (docs/worklogs/2026-12-18-claude-dev.md 3절).
 // 수치만 수정해서 HP, 속도, 공격 주기, 생성 시간표, 레벨 요구 XP 등을 조정할 수 있어야 한다.
 // 분대 수치(squad·classes·squadWeapons·weaponTiers·abilities)는 분대 설계(docs/design/02-squad-system.md)의 [잠정] 값이다.
+import { MECH_BALANCE } from './mech';
 import type { ClassId, FireMode, GunId, MissionKind, WeaponTier } from '../squad/contract';
 import { PSI_BALANCE } from './psi';
 
@@ -312,7 +313,12 @@ export const BALANCE = {
     // 장전 포함 초당(전탄, 관통 제외): 걸으며 약 24(퍼짐이 커 실제 명중은 돌격소총보다 낮다), 서서 예열 약 32, 거치 약 39 (가장 강함)
     // 2026-12-24: 걸으며 연사 ×0.45 → ×0.7. 중화기 4명 분대가 초반 작전(2개월)에서 19~38%로 무너져서 올렸다 (squad-meta 측정) [잠정]
     hmg: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 5, range: 480, speed: 760, radius: 3, spread: 0.28, pellets: 1, cone: 0, pierce: 1, heatTime: 3, heatSpreadMul: 2.2, magazine: 150, reloadTime: 4.5, reloadPerRound: false, moveSpreadMul: 1.6, moveRateMul: 0.7, firingMoveMul: 0.85, spinUp: { time: 1, from: 0.5, to: 1.6 }, brace: { delay: 0.5, spreadMul: 0.5, damageMul: 1.2 }, hitSlow: { sec: 0.6, mul: 0.8 }, tracerEvery: 3 },
+    // 회전식 기관포 (기갑병 전용, 09 4절): 짧은 사거리에 넓게 퍼붓고 걸으면서도 그대로 쏜다. 기관총의 감속·거치·관통이 없다.
+    // 장전 포함 초당(전탄) 약 21 [잠정]
+    rotaryCannon: { cooldown: 0.12, burst: 1, burstInterval: 0, damage: 3, range: 300, speed: 700, radius: 3, spread: 0.32, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 180, reloadTime: 4, reloadPerRound: false, spinUp: { time: 0.6, from: 0.5, to: 1 }, tracerEvery: 4 },
   } as Record<SquadWeaponKind, SquadWeaponStats> & Partial<Record<GunId, SquadWeaponStats>>,
+  /** 기갑병 (content/mech.ts) */
+  mech: MECH_BALANCE,
   /**
    * 사격 방식 보정 (결정 38, 분대 설계 12.5) [잠정]. 총마다 기본 방식은 보정 없음(위 수치 그대로)이고, 여기에는 다른 방식만 적는다.
    * 장전 포함 시간당 화력(전탄 명중 기준)은 기본 방식의 ±15% 안에 둔다.

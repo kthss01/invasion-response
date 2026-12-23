@@ -299,7 +299,7 @@ export class SquadBar {
 
     // 상태 띠·출혈 초
     let band = '';
-    if (m.life === 'downed') band = m.stabilized ? '쓰러짐 · 안정' : '쓰러짐';
+    if (m.life === 'downed') band = m.mechDown ? m.mechDown : m.stabilized ? '쓰러짐 · 안정' : '쓰러짐';
     else if (m.life === 'carried') band = `업힘 · ${m.carrierName ?? ''}`;
     else if (m.life === 'dead') band = '전사';
     else if (m.life === 'extracted') band = '탈출';

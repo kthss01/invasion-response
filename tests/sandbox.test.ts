@@ -464,6 +464,13 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     expect(sceneState(findScenario('surrounded')!.apply(defaultConfig())).psi).toBeUndefined();
   });
 
+  it('기갑병 시험: 첫 대원이 고른 능력을 가진 3단계 기갑병이다', () => {
+    const s = sceneState(findScenario('mech-front')!.apply(defaultConfig()));
+    expect(s.squad.map((x) => x.mech?.suit)).toEqual([3, undefined, undefined, undefined]);
+    expect(s.squad[0].gun).toBe('rotaryCannon');
+    expect(s.squad[0].abilities).toEqual(['mech_charge_punch', 'mech_grenade', 'mech_mines', 'mech_trace_assault']);
+  });
+
   it('보스전 마지막 국면: 챕터 보스가 HP 20%로 나와 있고 분대 HP 60%', () => {
     const s = sceneState(findScenario('boss-final')!.apply(defaultConfig()));
     expect(s.boss?.alive).toBe(true);

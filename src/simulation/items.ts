@@ -6,6 +6,7 @@
 import { distSq } from '../core/math';
 import { foundryOn, reviveSoldier } from './abilities';
 import { scaledDamage } from './combat';
+import { canRepair, repairMech } from './mech';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees } from './walls';
 
@@ -72,6 +73,7 @@ export function itemSlots(s: Soldier): ItemSlot[] {
 
 /** 쓰러진 대원은 안정화가 필요하고(개량 공방 구급 키트 개량이면 일으켜 세울 수 있다), 서 있는 대원은 다친 만큼 */
 function needsMedkit(state: RunState, t: Soldier): boolean {
+  if (canRepair(t)) return true; // 쓰러진 기갑병은 일으킬 수 있다
   if (t.state === 'downed' || t.state === 'carried') return !t.stabilized || foundryOn(state, 'foundry:medkit-plus');
   return t.state === 'active' && t.hp < t.maxHp;
 }
@@ -299,8 +301,8 @@ function updateMedkit(state: RunState, s: Soldier, dt: number): void {
       t.stabilized = true;
       state.events.push({ type: 'soldierStabilized', index: t.index });
     }
-    // 개량 공방 구급 키트 개량: 안정화와 함께 HP 30% 로 일으킨다
-    if (foundryOn(state, 'foundry:medkit-plus')) reviveSoldier(state, t, t.maxHp * state.balance.foundrySim.medkitReviveFrac);
+    // 개량 공방 구급 키트 개량: 안정화와 함께 HP 30% 로 일으킨다. 기갑병은 개량이 없어도 일어난다
+    if (!repairMech(state, t) && foundryOn(state, 'foundry:medkit-plus')) reviveSoldier(state, t, t.maxHp * state.balance.foundrySim.medkitReviveFrac);
   }
   state.events.push({ type: 'itemUsed', index: s.index, itemId: a.itemId, slot: a.slot, x: s.x, y: s.y, tx: t.x, ty: t.y });
 }

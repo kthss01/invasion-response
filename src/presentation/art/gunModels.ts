@@ -32,6 +32,8 @@ export const GUN_SHAPES: Readonly<Record<GunId, GunShape>> = {
   dmr: { body: [8, 2.5], barrel: [18, 0.9], guard: 11, stock: 'thumb', mag: 'box', sight: 'scope' },
   lmg: { body: [9.5, 3.1], barrel: [14, 1.1], guard: 8, stock: 'full', mag: 'drum', sight: 'rail', bipod: true },
   hmg: { body: [11, 4.1], barrel: [18, 1.7], guard: 0, stock: 'spade', mag: 'belt', sight: 'none', bipod: true, shroud: true },
+  // 기갑병 전용. 제 모습은 enhanced-art 가 그린다 (그전까지 중기관총 모양)
+  rotaryCannon: { body: [11, 4.4], barrel: [16, 2.2], guard: 0, stock: 'spade', mag: 'belt', sight: 'none', shroud: true },
 };
 
 function magazine(g: Rig, s: GunShape, tier: WeaponTier): void {

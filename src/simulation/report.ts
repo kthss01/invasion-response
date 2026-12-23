@@ -40,6 +40,7 @@ export function buildMissionReport(state: RunState): MissionReport {
     shotsFired: s.shotsFired,
     shotsHit: s.shotsHit,
     ...(s.psi ? { psiUses: s.psi.uses } : {}),
+    ...(s.mech && (s.mech.lost || s.state === 'dead') ? { suitLost: true as const } : {}),
   }));
   // 회수 규칙: 성공 = 확보분 + 현장 전부, 철수 = 확보분만, 전멸 = 없음 (분대 설계 4.2)
   const { materials, items } = recoveredLoot(state, outcome);
