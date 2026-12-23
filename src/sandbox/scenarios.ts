@@ -85,6 +85,8 @@ interface GroundSpec {
   place?: SandboxConfig['ground']['place'];
   /** 전장의 일반인 (결정 85) */
   bystanders?: boolean;
+  /** 체력 칸 규칙 (설계 17) */
+  hpCells?: boolean;
   scene?: Partial<SandboxScene>;
 }
 
@@ -110,6 +112,7 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       place: s.place ?? 'auto',
       bystanders: s.bystanders ?? false,
       survivorShift: s.shift ?? false,
+      hpCells: s.hpCells ?? false,
       scene: { ...defaultScene(), ...s.scene },
     }),
   });
@@ -219,6 +222,24 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
       ],
       mission: 'general:eliminate', chapter: 3, threat: 4, scene: { startSec: 120, enemies: [g('chaser', 28), g('brute', 4), g('spitter', 4, 'far')] },
     }),
+  },
+  {
+    id: 'hp-cells',
+    lab: 'ground',
+    group: 'pressure',
+    name: '체력 칸 시험',
+    line: '대원 체력이 숫자 대신 칸이다. 한 번 맞으면 1칸, "2칸" 표시가 뜬 공격은 2칸이 닳는다.',
+    watch: ['칸이 닳는 순간과 마지막 한 칸이 눈에 띄는지', '맞은 직후 무적과 밀어내기로 빠져나올 수 있는지', '의무병이 칸을 채우고 보호막을 거는지'],
+    apply: (c) => ground(c, 'hp-cells', { place: 'research', hpCells: true, squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 4, scene: { startSec: 30, enemies: [g('chaser', 14), g('spitter', 2, 'far')] } }),
+  },
+  {
+    id: 'hp-cells-shift',
+    lab: 'ground',
+    group: 'pressure',
+    name: '체력 칸 + 뱀서 전환',
+    line: '많은 적과 분대 레벨에 체력 칸을 함께 켠다. 봇 측정에서는 따로 켤 때보다 전사가 훨씬 많았다.',
+    watch: ['많은 적 속에서 3칸이 너무 빨리 닳지 않는지', '레벨이 올라 버틸 힘이 생기는지', '쓰러진 대원을 구할 틈이 있는지'],
+    apply: (c) => ground(c, 'hp-cells-shift', { place: 'downtown', hpCells: true, shift: true, squad: midSquad(), mission: 'general:eliminate', chapter: 1, threat: 2 }),
   },
   // ─── 적 조합 ───
   {

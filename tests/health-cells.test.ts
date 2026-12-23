@@ -20,6 +20,9 @@ import { damageSoldier } from '../src/simulation/squad';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { CHAPTERS } from '../src/content/chapters';
 import type { DeployedSoldier } from '../src/squad/contract';
+import { defaultConfig } from '../src/sandbox/config';
+import { buildRunLaunch } from '../src/sandbox/launch';
+import { findScenario } from '../src/sandbox/scenarios';
 import { digestRun, digestState } from './health-cells-digest';
 import { addEnemy, noFire, quietBalance, run, soldier } from './helpers';
 
@@ -229,6 +232,16 @@ describe('부상', () => {
 });
 
 describe('다른 규칙과 함께', () => {
+  it('테스트 모드 카드 두 장이 스위치를 켠다: 체력 칸만, 뱀서 전환과 함께', () => {
+    const on = (id: string): [boolean, boolean] => {
+      const launch = buildRunLaunch(findScenario(id)!.apply(defaultConfig()).ground);
+      return [launch.hpCells === true, launch.survivorShift !== undefined];
+    };
+    expect(on('hp-cells')).toEqual([true, false]);
+    expect(on('hp-cells-shift')).toEqual([true, true]);
+    expect(on('surrounded')).toEqual([false, false]);
+  });
+
   it('켠 런도 같은 시드에서 같은 결과이고, 칸은 늘 정수로 남는다', () => {
     const a = digestState(11, { hpCells: true }, 60);
     const b = digestState(11, { hpCells: true }, 60);
