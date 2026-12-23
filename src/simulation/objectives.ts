@@ -262,7 +262,7 @@ export function updateObjective(state: RunState): void {
 }
 
 const CIVILIAN_RADIUS = 10;
-const CIVILIAN_INVULN = 1;
+const CIVILIAN_INVULN = 1.5; // [잠정]
 const scratchEnemies: Enemy[] = [];
 
 /** 구조 목표: 발견, 따라오기, 접촉 피해, 구조 불가 판정, 달성 표시 */
@@ -294,9 +294,9 @@ function updateRescue(state: RunState, obj: RescueObjectiveState): void {
         c.y += (dy / dist) * step;
       }
     }
-    // 적 접촉 피해 (대원처럼 맞은 뒤 잠시 무적)
+    // 적 접촉 피해 (대원처럼 맞은 뒤 잠시 무적). 숨어 기다리는 시민은 다치지 않는다 — 데려오는 동안 지키는 것이 과제다
     if (c.invuln > 0) c.invuln -= dt;
-    else {
+    else if (c.state === 'following') {
       state.hash.query(c.x, c.y, CIVILIAN_RADIUS, scratchEnemies, state.balance.boss.radius);
       let hit = 0;
       for (const e of scratchEnemies) {
@@ -371,8 +371,9 @@ export function objectiveAchieved(state: RunState): boolean {
     case 'capture':
       return obj.captured;
     case 'rescue':
-      // 한 번 조건을 채우면 수송기가 오고, 떠날 때도 따라오는 시민이 required 명 이상이어야 한다
-      return obj.achieved && obj.following >= obj.def.required;
+      // 한 번 조건을 채우면 수송기가 온다. 그 뒤로는 따라오는 시민이 한 명이라도 살아 있으면 성공 [잠정]
+      // (떠날 때도 required 명을 요구하면 후송로에서 한 명만 잃어도 실패해 봇 측정에서 승률이 0 이었다)
+      return obj.achieved && obj.following > 0;
     case 'destroy':
       return obj.structures.length > 0 && obj.destroyed >= obj.structures.length;
     default:

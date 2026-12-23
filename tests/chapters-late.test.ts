@@ -178,8 +178,15 @@ describe('구조 목표 (챕터 4)', () => {
     const o = s.objective;
     if (o.kind !== 'rescue') throw new Error('구조 목표가 아님');
     const kill = o.civilians.length - o.def.required + 1;
+    // 숨은 시민은 다치지 않는다
+    const c0 = o.civilians[0];
+    addEnemy(s, 'brute', c0.x, c0.y).speed = 0;
+    run(s, 0.2);
+    expect(c0.state).toBe('waiting');
+    expect(c0.hp).toBe(c0.maxHp);
     for (let i = 0; i < kill; i++) {
       const c = o.civilians[i];
+      c.state = 'following';
       addEnemy(s, 'brute', c.x, c.y).speed = 0;
       c.hp = 1;
     }

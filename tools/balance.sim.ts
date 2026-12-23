@@ -262,6 +262,28 @@ function objectiveBot(s: RunState): void {
         }
       }
     }
+  } else if (o.kind === 'rescue' && o.following < o.def.required) {
+    // 구조: 가장 가까운 기다리는 시민에게 (필요 인원을 모으면 기존 봇이 보스로 간다)
+    let bd = Infinity;
+    for (const c of o.civilians) {
+      if (c.state !== 'waiting') continue;
+      const dd = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
+      if (dd < bd) {
+        bd = dd;
+        goal = { x: c.x, y: c.y, stopAt: 0 };
+      }
+    }
+  } else if (o.kind === 'destroy') {
+    // 파괴: 가장 가까운 구조물 둘레를 사거리 안에서 돈다
+    let bd = Infinity;
+    for (const e of o.structures) {
+      if (!e.alive) continue;
+      const dd = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+      if (dd < bd) {
+        bd = dd;
+        goal = { x: e.x, y: e.y, stopAt: 0, orbit: ELITE_RING };
+      }
+    }
   } else if (o.kind === 'capture' && o.target?.alive) {
     const t = o.target;
     // 제압 전에는 사거리 안에서 선회(몸통 접촉 회피), 제압 후에는 확보 반경 안쪽으로
@@ -380,7 +402,11 @@ function runChapter(chapter: ChapterDef): string {
     const progress =
       o.kind === 'recover'
         ? `잔해 ${o.collected}/${o.debris.length}${o.extracted ? ' 후송' : ''}`
-        : o.kind === 'capture'
+        : o.kind === 'rescue'
+          ? `시민 ${o.following}/${o.def.required} 생존 ${o.civilians.filter((c) => c.state !== 'dead').length}${s.boss ? ` 보스 HP ${Math.round(s.boss.hp)}` : ''}`
+          : o.kind === 'destroy'
+            ? `구조물 ${o.destroyed}/${o.structures.length}${s.boss ? ` 보스 HP ${Math.round(s.boss.hp)}` : ''}`
+            : o.kind === 'capture'
           ? o.target
             ? `보호막 ${Math.round(o.target.elite?.shield ?? 0)} HP ${Math.round(o.target.hp)}${o.suppressed ? ` 제압 확보 ${(o.holdTicks / 60).toFixed(1)}s` : ''}`
             : '미등장'

@@ -272,7 +272,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       victory: ['구조한 시민들이 놈들의 통신 장치를 봤다고 증언했다.', '회수한 장치에서 신호를 해독하면 지상 거점을 찾을 수 있다.'],
       defeat: ['시민을 지키지 못했다. 주거 구역은 놈들의 번식지가 됐다.', '다음 습격 지점에 다시 투입한다.'],
     },
-    objective: { kind: 'rescue', civilians: 5, required: 3, distMin: 500, distMax: 1400, findRadius: 60, hp: 40 }, // [잠정]
+    objective: { kind: 'rescue', civilians: 5, required: 3, distMin: 500, distMax: 1400, findRadius: 60, hp: 120 }, // [잠정] 시민 HP 40 → 120: 40 은 따라오는 중 군중에 금방 쓰러졌다(봇 측정)
     timeLimit: 360, // [잠정]
     boss: { enabled: true, time: 150, profile: 'brood_mother' }, // [잠정] 2:30 번식 모체 — 제자리에서 번식체를 낳는다
     linkers: { from: 90, interval: 30, pairs: 1 }, // [잠정]
