@@ -538,6 +538,23 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     expect(normalizeConfig({ air: {} }).air.scene).toEqual(defaultAirScene());
   });
 
+  it('뱀서 전환 카드: 켜면 무리가 늘고, 끄면 평소 출격과 같다. 인간 적과 기지 방어전에는 넣지 않는다', () => {
+    for (const id of ['shift-first', 'shift-month3', 'shift-late']) {
+      const c = findScenario(id)!.apply(defaultConfig());
+      const on = createRunState(1, BALANCE, buildRunLaunch(c.ground));
+      const offLaunch = buildRunLaunch({ ...c.ground, survivorShift: false });
+      expect(on.shift?.level).toBe(1);
+      expect(on.balance.spawn.maxActive).toBe(600);
+      expect(offLaunch).not.toHaveProperty('survivorShift');
+      expect(createRunState(1, BALANCE, offLaunch).shift).toBeUndefined();
+    }
+    const base = { ...defaultConfig().ground, survivorShift: true };
+    for (const g of [{ ...base, rival: '40' as const }, { ...base, mission: 'covert:extract' as const }, { ...base, mission: 'defend:room' as const }]) {
+      expect(buildRunLaunch(normalizeConfig({ ground: g }).ground)).not.toHaveProperty('survivorShift');
+    }
+    expect(normalizeConfig({ ground: {} }).ground.survivorShift).toBe(false);
+  });
+
   it('준비 중 카드는 설정을 바꾸지 않는다', () => {
     const c = defaultConfig();
     for (const sc of SANDBOX_SCENARIOS.filter((s) => s.pending)) expect(sc.apply(c)).toBe(c);

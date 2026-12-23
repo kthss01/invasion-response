@@ -2,8 +2,8 @@
 // 카드는 설정 전체(지상 또는 공중)를 정하고, 도중 시작 상황(scene)을 함께 넣는다. 보조 기능(무적·배속)은 그대로 둔다.
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
 import { CLASS_DEFAULT_GUN, type ClassId, type RankIndex, type WeaponTier } from '../squad/contract';
-import { defaultConfig, defaultSoldier, normalizeAir, normalizeConfig, normalizeGround, normalizeSoldier, type SandboxConfig, type SandboxSoldierConfig } from './config';
 import { geneConfig } from './augments';
+import { defaultConfig, defaultSoldier, normalizeAir, normalizeConfig, normalizeGround, normalizeSoldier, storyMissionIds, type SandboxConfig, type SandboxSoldierConfig } from './config';
 import { SANDBOX_PRESETS } from './presets';
 import { defaultAirScene, defaultScene, type SandboxScene, type SceneEnemy } from './scenes';
 
@@ -11,7 +11,7 @@ export interface SandboxScenario {
   id: string;
   lab: 'ground' | 'air';
   /** 묶음 (카드 줄 제목) */
-  group: 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
+  group: 'shift' | 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
   name: string;
   /** 한 줄 설명 */
   line: string;
@@ -23,6 +23,7 @@ export interface SandboxScenario {
 }
 
 export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
+  shift: '뱀서 전환',
   pressure: '위기 상황',
   enemies: '적 조합',
   rival: '응답회와 비밀 작전',
@@ -78,6 +79,8 @@ interface GroundSpec {
   rivalTeam?: SandboxConfig['ground']['rivalTeam'];
   rivalBeacons?: number;
   interior?: SandboxConfig['ground']['interior'];
+  /** 뱀서 전환 (결정 79) */
+  shift?: boolean;
   /** 야외 전장 장소 (그림과 런이 같은 곳). 없으면 시드 */
   place?: SandboxConfig['ground']['place'];
   /** 전장의 일반인 (결정 85) */
@@ -106,6 +109,7 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       interior: s.interior ?? 'none',
       place: s.place ?? 'auto',
       bystanders: s.bystanders ?? false,
+      survivorShift: s.shift ?? false,
       scene: { ...defaultScene(), ...s.scene },
     }),
   });
@@ -124,6 +128,34 @@ function air(c: SandboxConfig, id: string, a: Record<string, unknown>): SandboxC
 }
 
 export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
+  // ─── 뱀서 전환 (결정 79): 설정에서 끄면 같은 상황을 지금 방식으로 한다 ───
+  {
+    id: 'shift-first',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 첫 작전',
+    line: '신병 네 명이 처음부터 끝까지. 약한 무리가 많이 오고, 잡을수록 분대 레벨이 오른다. 시드를 바꾸면 전술 후보가 달라진다.',
+    watch: ['적이 쏟아지고 쓸리는 느낌이 나는지', '3레벨마다 전술을 고르는 횟수가 알맞은지', '설정에서 끄고 같은 상황을 해 보면 어느 쪽이 나은지'],
+    apply: (c) => ground(c, 'shift-first', { squad: [soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional')], mission: storyMissionIds()[0], chapter: 1, threat: 1, shift: true }),
+  },
+  {
+    id: 'shift-month3',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 3개월 차',
+    line: '병장 네 명과 레이저. 무리 사이로 갑주 돌격체와 정예가 섞여 온다.',
+    watch: ['위험한 적이 무리에 묻히지 않고 보이는지', '조각을 주우러 움직이게 되는지', '마음에 드는 전술과 쓸모없는 전술'],
+    apply: (c) => ground(c, 'shift-month3', { place: 'suburb', squad: midSquad('laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true }),
+  },
+  {
+    id: 'shift-late',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 후반',
+    line: '여섯 명 분대가 수백 마리를 상대한다. 가장 많은 적을 볼 수 있다.',
+    watch: ['적이 가장 많을 때 화면이 끊기지 않는지', '분대가 어디 있는지 놓치지 않는지', '후반에도 전술이 힘이 되는지'],
+    apply: (c) => ground(c, 'shift-late', { place: 'downtown', squad: lateSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true }),
+  },
   // ─── 위기 상황 ───
   {
     id: 'surrounded',
