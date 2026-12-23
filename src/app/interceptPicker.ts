@@ -45,6 +45,7 @@ export class InterceptPicker {
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
   private choice: InterceptChoice | null = null;
   private onPick: ((interceptorId: string) => void) | null = null;
+  private onHangar: (() => void) | null = null;
 
   constructor(private readonly host: HTMLElement) {}
 
@@ -53,10 +54,11 @@ export class InterceptPicker {
   }
 
   /** 창을 연다. 기체를 고르면 onPick, 취소하면 아무것도 부르지 않고 닫는다 */
-  open(choice: InterceptChoice, onPick: (interceptorId: string) => void): void {
+  open(choice: InterceptChoice, onPick: (interceptorId: string) => void, onHangar?: () => void): void {
     this.close();
     this.choice = choice;
     this.onPick = onPick;
+    this.onHangar = onHangar ?? null;
     const back = el('div', 'cmd-modal intercept-picker');
     back.setAttribute('role', 'dialog');
     back.setAttribute('aria-modal', 'true');
@@ -84,6 +86,13 @@ export class InterceptPicker {
     const cancel = el('button', 'ev-opt intercept-cancel', '취소 (Esc)');
     cancel.type = 'button';
     cancel.addEventListener('click', () => this.close());
+    if (this.onHangar) {
+      // 격납고에서 배치·장비를 바꾸고 돌아오면 앱이 이 창을 다시 연다 (결정 47)
+      const hangar = el('button', 'ev-opt intercept-hangar', '격납고 (H) — 파일럿 배치·장비 교체');
+      hangar.type = 'button';
+      hangar.addEventListener('click', () => this.goHangar());
+      opts.append(hangar);
+    }
     opts.append(cancel);
     card.append(head, body, opts);
     back.append(card);
@@ -100,6 +109,7 @@ export class InterceptPicker {
     this.root = null;
     this.choice = null;
     this.onPick = null;
+    this.onHangar = null;
     document.removeEventListener('keydown', this.onKey, true);
   }
 
@@ -107,6 +117,12 @@ export class InterceptPicker {
     const cb = this.onPick;
     this.close();
     cb?.(interceptorId);
+  }
+
+  private goHangar(): void {
+    const cb = this.onHangar;
+    this.close();
+    cb?.();
   }
 
   private handleKey(e: KeyboardEvent): void {
@@ -117,11 +133,16 @@ export class InterceptPicker {
       this.close();
       return;
     }
+    if (e.code === 'KeyH' && this.onHangar) {
+      e.preventDefault();
+      this.goHangar();
+      return;
+    }
     const n = Number(e.key);
     if (Number.isInteger(n) && n >= 1 && n <= this.choice.interceptors.length) {
       e.preventDefault();
       const i = this.choice.interceptors[n - 1];
-      if (i.status === 'ready') this.pick(i.id);
+      if (interceptorLine(i, this.choice.crew?.[i.id]).ready) this.pick(i.id);
     }
   }
 }

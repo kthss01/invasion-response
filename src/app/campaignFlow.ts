@@ -39,6 +39,7 @@ import type { RunState } from '../simulation/state';
 import type { MissionOffer, RunLaunch } from '../squad/contract';
 import type { AirRunHandle } from '../presentation/air/airMode';
 import { InterceptPicker } from './interceptPicker';
+import { HangarOverlay } from '../presentation/air/hangar';
 import {
   ACTION_TABS,
   SHORTCUT_TABS,
@@ -110,6 +111,7 @@ export class CampaignFlow {
   /** 진행 중인 공중전 (검증 훅이 읽는다) */
   air: AirRunHandle | null = null;
   private picker: InterceptPicker | null = null;
+  private hangar: HangarOverlay | null = null;
   /** 진행 중인 런의 출격 정보 (디브리핑용: 작전·출격 전 명단) */
   private running: { offer: MissionOffer; before: CampaignState['roster'] } | null = null;
 
@@ -342,7 +344,27 @@ export class CampaignFlow {
         crew: Object.fromEntries(c.interceptors.map((i) => [i.id, { pilot: pilotOf(c, i.id), blocker: launchBlocker(c, i) }])),
       },
       (interceptorId) => void this.intercept(contactId, interceptorId),
+      () => this.openHangar(() => this.openPicker(contactId)),
     );
+    return true;
+  }
+
+  /** 요격기 격납고 (결정 47·48): 파일럿 배치·장비 교체·긴급 수리. 닫으면 then (예: 요격기 선택 창 다시 열기) */
+  openHangar(then?: () => void): boolean {
+    const c = this.campaign;
+    if (!c) return false;
+    this.clock.running = false;
+    this.hangar ??= new HangarOverlay(this.host);
+    this.hangar.open(c, {
+      onChange: (next) => {
+        this.campaign = next;
+        this.persist();
+      },
+      onClose: () => {
+        if (this.screen === 'command') this.refreshCommand();
+        then?.();
+      },
+    });
     return true;
   }
 

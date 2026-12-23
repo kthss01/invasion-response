@@ -154,6 +154,9 @@ export type { AirDebrief } from './air';
 // 요격기 파일럿 (결정 47·48)
 export { startingPilots, pilotOf, canLaunch, launchBlocker, assignPilot, rankForXp, skillToRaise, crewOf, applyPilotReport, advancePilotDay } from './pilots';
 export type { PilotDebrief } from './pilots';
+// 요격기 격납고 (결정 47·48)
+export { partUnlocked, weaponOptions, moduleOptions, equipWeapon, equipModules, rushRepairCost, rushRepair, interceptorStats, RUSH_REPAIR_ALLOY_PER_DAY } from './hangar';
+export type { PartOption, InterceptorStats } from './hangar';
 export type { ResearchStatus, ResearchView } from './research';
 
 // 전략층: 지역 공포·납치·테러·협약 특수 임무·착륙지·협약 요청·위성·지원금·월간 보고·이탈 패배·난이도·권역 보너스 (04 3절, 규칙 본체는 ./strategy)

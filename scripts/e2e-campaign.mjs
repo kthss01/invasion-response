@@ -199,6 +199,25 @@ const pilotCalls = await page.evaluate(() => window.__sl.app.flow.campaign.pilot
 const pickerText = (await page.locator('.intercept-picker').textContent()) ?? '';
 check('요격기 선택 창에 배치 파일럿 호출부호 (결정 47)', pilotCalls.length === 2 && pilotCalls.every((k) => pickerText.includes(k)), pilotCalls.join(','));
 await shot('5b-picker');
+// 격납고 (결정 47·48): 선택 창 → 격납고 → 파일럿 배치 교대 → Esc 로 닫으면 선택 창이 다시 열린다
+await page.locator('.intercept-picker .intercept-hangar').click();
+await page.waitForSelector('.hangar-overlay', { timeout: 3000 });
+const hangarInfo = await page.evaluate(() => ({
+  crafts: document.querySelectorAll('.hangar-overlay .hangar-craft').length,
+  pilots: document.querySelectorAll('.hangar-overlay .hangar-pilot').length,
+  faces: document.querySelectorAll('.hangar-overlay .hangar-pilot canvas.portrait').length,
+  compare: document.querySelectorAll('.hangar-overlay .hangar-compare li').length,
+}));
+check('격납고: 기체 2·파일럿 2(초상)·성능 비교 표', hangarInfo.crafts === 2 && hangarInfo.pilots === 2 && hangarInfo.faces === 2 && hangarInfo.compare >= 6, JSON.stringify(hangarInfo));
+await shot('5c-hangar');
+const before = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.interceptorId));
+await page.locator('.hangar-overlay .hangar-assign').first().selectOption(before[1]);
+await page.waitForTimeout(100);
+const after = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.interceptorId));
+check('격납고: 파일럿을 다른 기체로 옮기면 서로 교대 (저장됨)', after[0] === before[1] && after[1] === before[0], JSON.stringify({ before, after }));
+await page.keyboard.press('Escape');
+await page.waitForSelector('.intercept-picker', { timeout: 3000 });
+check('격납고 닫기 → 요격기 선택 창으로 돌아온다', (await page.locator('.hangar-overlay').count()) === 0);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(100);
 check('Esc → 선택 창 닫힘, 지휘소 유지', (await page.locator('.intercept-picker').count()) === 0 && (await flow()).mode === 'command');
