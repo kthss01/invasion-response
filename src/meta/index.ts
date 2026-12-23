@@ -118,9 +118,9 @@ export {
   dismantleFacility,
   advanceCampaignDays,
   advanceCampaignHours,
-  passDays,
-  passHours,
 } from './base';
+// 공개 시간 진행은 끝나면 작전 목록을 갱신한다 (스토리 관문이 열리면 바로 스토리 작전)
+export { passDays, passHours } from './time';
 export type { CampaignAdvance } from './base';
 export { nowHour } from './clock';
 export { resourceShortages, missionResourceHints, missionGains } from './shortages';

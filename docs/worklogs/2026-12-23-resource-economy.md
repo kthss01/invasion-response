@@ -216,3 +216,15 @@
   - 자원 미션 사건 카드(`resourceMission` 전략 사건)는 아직 없다.
   - 시한이 지나 사라진 미션의 카드도 아직 없다.
   - 보장 정찰선은 일반 탐지 접촉과 같아 기존 카드로 뜬다.
+
+## 7. 후속 (같은 날)
+
+- qa-ci 버그 2 수정: 상황판에서 시간을 흘려 관문이 열려도 다른 작전을 다녀와야 스토리 작전이 나왔다.
+  - 공개 `passHours`·`passDays`(`src/meta/time.ts`)가 진행 뒤 `refreshMissions`를 부른다. `base ↔ missions` 순환을 피하려고 파일을 따로 두었다.
+  - 정비소 `craft`도 제작 뒤 목록을 갱신한다.
+  - 회귀 테스트: `tests/mission-clock.test.ts`.
+- qa-ci 버그 1(둥지 통제 장치 1개를 두 번 소모): chapter-system이 2506033에서 챕터 6 노획을 2개로 고쳤다.
+- 레벨 디자인(결정 53)에 넘길 측정
+  - 측정 도구에 외계 진척 단계, 마지막 작전 위협도(`RunLaunch.threat`), 지역 공포 평균, 날짜 스냅샷(`DAY_SNAPS`), 작전 스냅샷(`SNAP_AT`)을 더했다.
+  - 실행: `SIM=1 SEEDS=10 MISSIONS=45 SNAP_AT=1,3,5,10,20,30,40 DAY_SNAPS=30,60,90`
+- 자원 미션 난이도 1은 [임시값]이다. level-design과 맞춘다.

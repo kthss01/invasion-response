@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_START_HOUR, MISSION_HOURS } from '../src/content/research';
 import { STRATEGY_EVENTS } from '../src/content/strategy';
-import { applyAirReport, applyMissionReport, chooseMission, newCampaign, nowHour, parseSave, passDays, passHours, serializeSave } from '../src/meta';
+import { applyAirReport, applyMissionReport, chooseMission, newCampaign, nowHour, parseSave, passDays, passHours, serializeSave, startResearch } from '../src/meta';
 import type { CampaignState } from '../src/meta';
 import type { AirReport, MissionReport } from '../src/squad/contract';
 import { ok } from './meta-helpers';
@@ -159,5 +159,20 @@ describe('첫 격추 관문 보장 정찰선 (결정 51의 6)', () => {
     ready.storyProgress = 1;
     expect(ensureFirstScout(ready)).toMatchObject({ ufoClass: 'scoutSmall', detected: true });
     expect(ensureFirstScout(ready)).toBeNull(); // 하나 있으면 더 띄우지 않는다
+  });
+});
+
+describe('시간 진행 뒤 스토리 작전 갱신 (qa-ci 버그 보고 2)', () => {
+  it('상황판에서 시간을 흘려 관문 연구가 끝나면 다른 작전을 다녀오지 않아도 스토리 작전이 나온다', () => {
+    let c = newCampaign(31);
+    c.storyProgress = 1;
+    c.ufosShotDown = 1;
+    c.missions = c.missions.filter((m) => !m.story);
+    c.stores['artifact:energy-sample'] = 1;
+    c = ok(startResearch(c, 'story:signal-analysis')).campaign;
+    expect(c.missions.some((m) => m.story)).toBe(false);
+    for (let d = 0; d < 20 && !c.research.done.includes('story:signal-analysis'); d++) c = ok(passDays(c, 1)).campaign;
+    expect(c.research.done).toContain('story:signal-analysis');
+    expect(c.missions.find((m) => m.story)?.chapterId).toBe('ch2-crash-site');
   });
 });

@@ -11,6 +11,7 @@ import type { ClassId, FireMode, GunId, SoldierRecord, TargetPriority, WeaponTie
 import { SQUAD_SIZE } from '../squad/contract';
 import { MATERIAL_IDS, addStock, canAfford, loadoutGun, pay, trainingEffects } from './campaign';
 import { hasFacility, isUnlocked } from './research';
+import { refreshMissions } from './missions';
 import { trainingCost } from './strategy/bonuses';
 import type { CampaignState, MetaError, MetaResult } from './types';
 
@@ -226,6 +227,8 @@ export function craft(campaign: CampaignState, itemId: string, count = 1): MetaR
   const c = structuredClone(campaign);
   pay(c, total);
   addStock(c, itemId, n);
+  // 제작품이 스토리 관문 조건(예: 진입 열쇠)이면 바로 스토리 작전이 나오게 한다
+  refreshMissions(c, false);
   return { ok: true, campaign: c };
 }
 

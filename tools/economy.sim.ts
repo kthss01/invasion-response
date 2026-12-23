@@ -39,6 +39,7 @@ import {
 import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
 import { craftableItems } from '../src/meta/equipment';
 import { nextStoryMission } from '../src/meta/missions';
+import { alienStage } from '../src/meta/air';
 import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/meta/strategy';
 
 const SEEDS = Number(process.env.SEEDS ?? 10);
@@ -46,7 +47,8 @@ const SEED0 = Number(process.env.SEED0 ?? 1);
 const MISSIONS = Number(process.env.MISSIONS ?? 14);
 /** base = 기본, fail2 = 두 번째 작전 전멸, noair = 요격하지 않음 */
 const SCENARIO = process.env.SCENARIO ?? 'base';
-const SNAP_AT = [1, 2, 3, 5, 10];
+const DAY_SNAPS = (process.env.DAY_SNAPS ?? '30').split(',').map(Number);
+const SNAP_AT = (process.env.SNAP_AT ?? '1,2,3,5,10').split(',').map(Number);
 const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
 type Res = (typeof RES)[number];
 type Bag = Partial<Record<Res, number>>;
@@ -111,6 +113,10 @@ interface Snapshot {
   gateMissing: string;
   ignored: number;
   outcomes: string;
+  /** 외계 진척 단계, 마지막 작전 위협도, 지역 공포 평균 */
+  stage: number;
+  threat: number;
+  panic: number;
 }
 
 interface Run {
@@ -121,6 +127,8 @@ interface Run {
   blockedCraft: Set<string>;
   ignored: number;
   outcomes: Record<string, number>;
+  /** 마지막으로 출격한 작전의 RunLaunch.threat */
+  lastThreat: number;
 }
 
 function squadIds(c: CampaignState): string[] {
@@ -357,6 +365,9 @@ function snapshot(r: Run, label: string): Snapshot {
     blockedNow: listResearch(r.c).filter((v) => v.status === 'blocked').map((v) => v.def.id),
     gateMissing: gateMissing(r.c),
     ignored: r.ignored,
+    stage: alienStage(r.c),
+    threat: r.lastThreat,
+    panic: r.c.strategy.regions.reduce((a, x) => a + x.panic, 0) / r.c.strategy.regions.length,
     outcomes: Object.entries(r.outcomes)
       .map(([k, v]) => `${k} ${v}`)
       .join(', '),
@@ -372,9 +383,17 @@ function runCampaign(seed: number): Snapshot[] {
     blockedCraft: new Set(),
     ignored: 0,
     outcomes: {},
+    lastThreat: 0,
   };
   const snaps: Snapshot[] = [];
-  let monthTaken = false;
+  const dayTaken = new Set<number>();
+  const takeDaySnaps = (): void => {
+    for (const d of DAY_SNAPS) {
+      if (dayTaken.has(d) || r.c.day < d) continue;
+      dayTaken.add(d);
+      snaps.push(snapshot(r, `${d}일`));
+    }
+  };
   let guard = 0;
   basePhase(r);
   while (r.missions < MISSIONS && guard++ < 400) {
@@ -384,6 +403,7 @@ function runCampaign(seed: number): Snapshot[] {
     if (offer && ids.length > 0 && (SQUAD_SIZE.initial > 0)) {
       const ch = chooseMission(r.c, offer.id, ids);
       if (ch.ok) {
+        r.lastThreat = ch.launch.threat;
         trackEvents(r, ch.strategyEvents);
         r.missions += 1;
         const outcome: MissionReport['outcome'] = SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : 'success';
@@ -410,10 +430,7 @@ function runCampaign(seed: number): Snapshot[] {
         handleContacts(r);
         basePhase(r);
         if (SNAP_AT.includes(r.missions)) snaps.push(snapshot(r, `작전 ${r.missions}`));
-        if (!monthTaken && r.c.day >= 30) {
-          monthTaken = true;
-          snaps.push(snapshot(r, '30일'));
-        }
+        takeDaySnaps();
         continue;
       }
     }
@@ -425,10 +442,7 @@ function runCampaign(seed: number): Snapshot[] {
     r.c = p.campaign;
     handleContacts(r);
     basePhase(r);
-    if (!monthTaken && r.c.day >= 30) {
-      monthTaken = true;
-      snaps.push(snapshot(r, '30일'));
-    }
+    takeDaySnaps();
   }
   return snaps;
 }
@@ -454,13 +468,14 @@ it('자원 경제 측정', () => {
     '',
     '런 결과는 봇 실측 기반 고정 가정(성공: 시료 8·합금 1·파편 1·유해 2), 공중전은 70% 격추 가정이다. 상대 비교용.',
   ];
-  for (const label of [...SNAP_AT.map((n) => `작전 ${n}`), '30일']) {
+  for (const label of [...SNAP_AT.map((n) => `작전 ${n}`), ...DAY_SNAPS.map((d) => `${d}일`)]) {
     const snaps = all.map((a) => a.find((x) => x.label === label)).filter((x): x is Snapshot => !!x);
     if (snaps.length === 0) continue;
     const n = snaps.length;
     rows.push('', `## ${label} (${n}개 캠페인 평균)`, '');
     rows.push(`- 날짜 ${(snaps.reduce((a, x) => a + x.day, 0) / n).toFixed(1)}일, 작전 ${(snaps.reduce((a, x) => a + x.missions, 0) / n).toFixed(1)}회, 스토리 ${(snaps.reduce((a, x) => a + x.story, 0) / n).toFixed(1)}`);
     rows.push(`- 보유: ${bagText(avgBag(snaps.map((x) => x.have), n))}`);
+    rows.push(`- 외계 진척 단계 ${(snaps.reduce((a, x) => a + x.stage, 0) / n).toFixed(1)}, 마지막 작전 위협도(RunLaunch.threat) 평균 ${(snaps.reduce((a, x) => a + x.threat, 0) / n).toFixed(2)} (${snaps.map((x) => x.threat).join(' ')}), 지역 공포 평균 ${(snaps.reduce((a, x) => a + x.panic, 0) / n).toFixed(2)}`);
     rows.push(`- 쓸 만한 장비(방어구·상위 총·조끼·조준경·확장 탄창)를 하나 이상 든 분대원: ${snaps.map((x) => x.upgraded).join(' ')} (장비 수 평균 ${(snaps.reduce((a, x) => a + x.gear, 0) / n).toFixed(1)})`);
     rows.push(`- 미대응으로 사라진 작전(평균): ${(snaps.reduce((a, x) => a + x.ignored, 0) / n).toFixed(1)}`);
     const keys = new Set<string>();

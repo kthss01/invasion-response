@@ -212,6 +212,7 @@ export const RESOURCE_MISSION = {
   intervalDays: 5,
   jitterDays: 2,
   deadlineHours: 72,
+  /** 난이도 [임시값]: RunLaunch.threat = 외계 진척 단계 + 난이도. 레벨 디자인(결정 53)과 맞출 때까지 1 고정 */
   difficulty: 1 as const,
   shortageRatio: 0.5,
   rewards: {
