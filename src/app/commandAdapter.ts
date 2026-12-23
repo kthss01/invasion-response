@@ -11,6 +11,7 @@ import { STORY_MISSIONS, findRegionByName } from '../content/missions';
 import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
+import { deliver, type NewsItem } from './alertDesk';
 import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
 import { incidentAlertParts, incidentLaterParts, incidentResultParts, contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
 import {
@@ -54,6 +55,7 @@ import {
   type CommandViewModel,
   type ContactView,
   type MissionPinView,
+  type NewsView,
   type RegionId,
   type ScheduledView,
   type ShortcutId,
@@ -98,11 +100,13 @@ export interface CommandClock {
   carry: number;
   running: boolean;
   alerts: AlertView[];
+  /** 시간을 멈추지 않는 소식 (새것부터, 결정 74) */
+  news: NewsItem[];
   nextAlertId: number;
 }
 
 export function createCommandClock(): CommandClock {
-  return { hourOfDay: START_HOUR_OF_DAY, carry: 0, running: false, alerts: [], nextAlertId: 1 };
+  return { hourOfDay: START_HOUR_OF_DAY, carry: 0, running: false, alerts: [], news: [], nextAlertId: 1 };
 }
 
 /** 사건 카드 행동 → 기지 화면 탭 */
@@ -259,6 +263,7 @@ export function repairAlert(clock: CommandClock, name: string): AlertView {
     type: 'interceptorReady',
     title: '요격기 정비 완료',
     body: [name, '격납고에서 다시 출격할 수 있다.'],
+    quiet: true,
     actions: [{ id: 'dismiss', label: '확인' }],
   };
 }
@@ -267,7 +272,7 @@ export function repairAlert(clock: CommandClock, name: string): AlertView {
 export function craftArrivedAlert(clock: CommandClock, name: string, pilot: string | null): AlertView {
   return {
     id: `alert-${clock.nextAlertId++}`,
-    type: 'interceptorReady',
+    type: 'manufactureDone',
     title: '새 요격기 도착',
     body: [name, pilot ? `조종 ${pilot}. 격납고에서 장비와 배치를 바꿀 수 있다.` : '격납고에서 조종사를 배치한다.'],
     actions: [{ id: 'dismiss', label: '확인' }],
@@ -396,6 +401,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     contacts: activeContacts(c).map((k) => contactView(c, k, hour)),
     missions,
     alerts: clock.alerts.map((a) => alertView(c, a)),
+    news: clock.news.map((n) => newsView(n)),
     scheduled: scheduled(c, c.hour),
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     baseName: '전진 작전 기지',
@@ -404,6 +410,12 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     shortcuts: shortcuts(c),
     report: s.lastReport ? reportView(s.lastReport) : null,
   };
+}
+
+/** 소식 원본 → 화면 */
+function newsView({ hour, ...n }: NewsItem): NewsView {
+  const k = makeClock(hour);
+  return { ...n, when: `${k.month}개월 차 ${k.dayOfMonth}일 ${String(Math.floor(hour) % HOURS_PER_DAY).padStart(2, '0')}:00` };
 }
 
 /** 카드 원본 → 화면: 지금 상태에 따라 달라지는 것(다음 연구 고르기)을 채운다 */
@@ -606,6 +618,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
           title: `협약 이탈 — ${regionName(e.regionId)}`,
           body: [e.cause === 'terror' ? '테러를 막지 못해 이 지역이 협약을 떠났다.' : '공포를 견디지 못한 이 지역이 협약을 떠났다.', `이탈 ${c.strategy.regions.filter((r) => r.left).length} / ${strategyOverview(c).regionsLeftLimit}`],
           regionId: e.regionId,
+          ...(e.cause === 'panic' ? { monthEnd: true } : {}),
           actions: [{ id: 'dismiss', label: '확인' }],
         });
         break;
@@ -864,8 +877,8 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
       ...newStoryAlerts(clock, prev, campaign),
       ...panicWarningAlerts(clock, prev, campaign),
     ];
-    if (alerts.length > 0) {
-      clock.alerts.push(...alerts);
+    // 가벼운 소식만 왔으면 멈추지 않고 계속 흘린다 (결정 74)
+    if (deliver(clock, nowHour(campaign), alerts)) {
       clock.running = false;
       clock.carry = 0;
       break;

@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { advanceCommand, createCommandClock, pruneAlerts, airResultAlert, newStoryAlerts, regionName, returnAlerts } from '../src/app/commandAdapter';
+import { deliver } from '../src/app/alertDesk';
 import {
   activeContacts, airLaunchFor, applyAirReport, applyMissionReport, chooseMission, listResearch, newCampaign, nowHour, startResearch, buildFacility, excavateCell, quoteExcavateCell, resolveIncident,
   type CampaignState, type StrategyEvent,
@@ -21,6 +22,9 @@ const SEEDS = Number(process.env.SEEDS ?? 6);
 const SEED0 = Number(process.env.SEED0 ?? 1);
 const DAYS = Number(process.env.DAYS ?? 60);
 
+/** 기지로 가는 버튼이 있어도 고를 것은 없는 완료 보고 */
+const DONE_CARDS: ReadonlySet<string> = new Set(['facilityDone', 'excavationDone', 'manufactureDone', 'baseReport']);
+
 const hash = (s: string): number => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -31,9 +35,13 @@ interface Tally {
   cards: Record<string, number>;
   /** 고를 것이 없는 카드(확인만) */
   ackOnly: number;
+  /** 결정할 것이 없는 카드: 확인만 있는 카드 + 기지로 가는 버튼만 더 있는 완료 보고 */
+  infoOnly: number;
   total: number;
   /** 화면에 나오지 않은 사건 */
   hidden: Record<string, number>;
+  /** 시간을 멈추지 않은 소식 */
+  news: Record<string, number>;
   /** 사건 카드 사이의 감시 시간(시간) */
   gaps: number[];
   missions: Record<string, number>;
@@ -101,7 +109,7 @@ function basePhase(c: CampaignState, say: (s: string) => void): CampaignState {
 function run(seed: number): { t: Tally; c: CampaignState } {
   let c = newCampaign(seed);
   const clock = createCommandClock();
-  const t: Tally = { cards: {}, ackOnly: 0, total: 0, hidden: {}, gaps: [], missions: {}, quietDays: 0, log: [] };
+  const t: Tally = { cards: {}, ackOnly: 0, infoOnly: 0, total: 0, hidden: {}, news: {}, gaps: [], missions: {}, quietDays: 0, log: [] };
   const busy = new Set<number>();
   const say = (s: string): void => {
     t.log.push(`${String(c.day + 1).padStart(3)}일 ${String(c.hour).padStart(2, '0')}시  ${s}`);
@@ -118,7 +126,16 @@ function run(seed: number): { t: Tally; c: CampaignState } {
       t.total += 1;
       t.cards[a.type] = (t.cards[a.type] ?? 0) + 1;
       if (a.actions.length <= 1) t.ackOnly += 1;
+      if (a.actions.length <= 1 || DONE_CARDS.has(a.type)) t.infoOnly += 1;
       say(`[카드] ${a.title} — ${a.body.join(' / ')}${(a.news ?? []).map((n) => `\n        · ${n.text} ${n.shifts.map((x) => `${x.name} ${x.before}→${x.after}`).join(', ')}`).join('')}`);
+    }
+  };
+  /** 새로 들어온 소식을 적고 비운다 */
+  const showNews = (): void => {
+    for (const n of clock.news.splice(0).reverse()) {
+      t.news[n.type] = (t.news[n.type] ?? 0) + 1;
+      t.log.push(`${String(Math.floor(n.hour / 24) + 1).padStart(3)}일 ${String(n.hour % 24).padStart(2, '0')}시  [소식] ${n.title} — ${n.text}`);
+      busy.add(Math.floor(n.hour / 24));
     }
   };
   let last = nowHour(c);
@@ -155,7 +172,9 @@ function run(seed: number): { t: Tally; c: CampaignState } {
       c = r.campaign;
       // 귀환 보고 (결정 74 이전에는 이 사건들이 화면에 나오지 않았다)
       const back = returnAlerts(clock, ch.campaign, c, r.debrief, offer);
-      show(back);
+      deliver(clock, nowHour(c), back, 'front');
+      showNews();
+      show(clock.alerts);
       hide(ch.strategyEvents.filter((e) => e.kind === 'missionIgnored' && !back.some((a) => a.regionIds?.includes(e.regionId))), '출격 때');
       last = nowHour(c);
       continue;
@@ -166,6 +185,7 @@ function run(seed: number): { t: Tally; c: CampaignState } {
     c = adv.campaign;
     if (clock.alerts.length > 0) t.gaps.push(nowHour(c) - last);
     last = nowHour(c);
+    showNews();
     show(clock.alerts);
   }
   for (let d = 0; d < DAYS; d++) if (!busy.has(d)) t.quietDays += 1;
@@ -180,12 +200,13 @@ it('캠페인 흐름 측정', () => {
   const gaps = runs.flatMap((r) => r.t.gaps).sort((a, b) => a - b);
   const out = [
     `# 캠페인 흐름 — 시드 ${SEED0}~${SEED0 + SEEDS - 1}, ${DAYS}일 (캠페인 평균)`,
-    `- 사건 카드 ${avg((t) => t.total)}장, 그중 "확인"만 있는 카드 ${avg((t) => t.ackOnly)}장`,
+    `- 사건 카드 ${avg((t) => t.total)}장, 그중 "확인"만 있는 카드 ${avg((t) => t.ackOnly)}장, 기지 완료 보고까지 더해 결정할 것이 없는 카드 ${avg((t) => t.infoOnly)}장`,
+    `- 멈추지 않는 소식 ${avg((t) => Object.values(t.news).reduce((a, b) => a + b, 0))}건`,
     `- 아무 일도 없던 날 ${avg((t) => t.quietDays)}일 / ${DAYS}일`,
     `- 화면에 나오지 않은 사건 ${avg((t) => Object.values(t.hidden).reduce((a, b) => a + b, 0))}건`,
     `- 감시로 기다린 시간: 가운데 ${gaps[Math.floor(gaps.length / 2)]}시간, 가장 긴 것 ${gaps.at(-1)}시간`,
     `- 스토리 진행 ${runs.map((r) => r.c.storyProgress).join(' ')}, 이탈 ${runs.map((r) => r.c.strategy.regions.filter((x) => x.left).length).join(' ')}, 시료 ${runs.map((r) => r.c.materials.sample).join(' ')}`,
-    '', '| 카드 종류 | 장 |', '|---|---|', table((t) => t.cards), '', '| 화면에 없던 사건 | 건 |', '|---|---|', table((t) => t.hidden), '', '| 출격 | 회 |', '|---|---|', table((t) => t.missions),
+    '', '| 카드 종류 | 장 |', '|---|---|', table((t) => t.cards), '', '| 멈추지 않는 소식 | 건 |', '|---|---|', table((t) => t.news), '', '| 화면에 없던 사건 | 건 |', '|---|---|', table((t) => t.hidden), '', '| 출격 | 회 |', '|---|---|', table((t) => t.missions),
     ...(process.env.LOG ? ['', '```', ...runs[0].t.log, '```'] : []),
   ].join('\n');
   console.log(out);

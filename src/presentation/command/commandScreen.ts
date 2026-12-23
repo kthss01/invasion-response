@@ -8,6 +8,7 @@
 //   - 사건이 생기면 소유자가 running=false 로 멈추고 alerts 에 카드를 넣는다. 맨 앞 카드를 띄우고 행동을 act 로 알린다.
 import './command.css';
 import { audio } from '../../audio';
+import { NewsToasts } from './newsToast';
 import {
   SCAN_SPEEDS,
   focusAlive,
@@ -21,6 +22,7 @@ import {
   type ListTab,
   type MissionFilter,
   type AlertView,
+  type NewsView,
   type RegionId,
   type RegionView,
   type ScanSpeedIndex,
@@ -70,6 +72,7 @@ const ALERT_SOUND: Partial<Record<CommandAlertType, string>> = {
   ufoDetected: 'alarm_ufo',
   ufoLanded: 'alarm_ufo',
   satelliteLost: 'alarm_ufo',
+  baseReport: 'build_done',
   abduction: 'alarm_mission',
   terror: 'alarm_mission',
   crashSite: 'alarm_mission',
@@ -133,6 +136,8 @@ export class CommandScreen {
   private shownAlertId: string | null = null;
   private readonly root: HTMLDivElement;
   private readonly map = new WorldMap();
+  /** 멈추지 않는 소식의 알림 (다시 그려도 이어진다) */
+  private readonly toasts = new NewsToasts();
   private raf = 0;
   private lastTs = 0;
   private animT = 0;
@@ -324,6 +329,15 @@ export class CommandScreen {
     this.render();
   }
 
+  /** 소식을 누름: 갈 곳이 있으면 그 화면으로, 없으면 그 지역을 고른다 (결정 74) */
+  private openNews(n: NewsView): void {
+    if (this.vm && this.vm.alerts.length > 0) return;
+    if (n.actionId) {
+      this.pauseScan();
+      this.actions.act(n.id, n.actionId);
+    } else if (n.regionId) this.selectRegion(n.regionId);
+  }
+
   /** 화면을 떠나는 행동 전에 감시를 멈춘다 */
   private pauseScan(): void {
     if (this.vm?.running) this.actions.toggleScan();
@@ -363,6 +377,7 @@ export class CommandScreen {
       },
       onFilter: (filter) => this.setList({ filter }),
       onListTab: (listTab) => this.setList({ listTab }),
+      onNews: (n) => this.openNews(n),
       onShortcut: (id) => {
         if (this.vm?.running) this.actions.toggleScan();
         this.actions.openFacility(id);
@@ -386,6 +401,7 @@ export class CommandScreen {
     }
     if (!this.visible) return; // 진행 중 다른 화면으로 넘어갔다
     this.stepGlobe(dt);
+    this.toasts.step(dt, (this.vm?.alerts.length ?? 0) > 0);
     if (this.vm) this.drawMap();
     this.raf = requestAnimationFrame((t) => this.frame(t));
   }
@@ -538,7 +554,18 @@ export class CommandScreen {
     const isNewAlert = alert !== null && alert.id !== this.shownAlertId;
     if (isNewAlert && alert.regionId && this.vm.regions.some((r) => r.id === alert.regionId)) this.ui.selectedRegionId = alert.regionId;
     this.key = structureKey(this.vm);
-    this.root.replaceChildren(renderCommand(this.vm, this.ui, this.callbacks(), this.map.canvas));
+    const news = this.vm.news ?? [];
+    const command = renderCommand(this.vm, this.ui, this.callbacks(), this.map.canvas);
+    command.append(this.toasts.root);
+    this.root.replaceChildren(command);
+    // '소식' 목록이 열려 있으면 지금 보인 것까지 읽은 것으로 친다
+    if (this.ui.listTab === 'news' || news.length === 0) this.ui.readNewsId = news[0]?.id;
+    const fresh = this.toasts.sync(news, (n) => this.openNews(n), () => this.setList({ listTab: 'news' }));
+    if (fresh.length > 0 && this.vm.alerts.length === 0) {
+      const sound = ALERT_SOUND[fresh[0].type];
+      if (sound) audio.cue(sound);
+      else audio.ui('confirm');
+    }
     this.movingShown = false;
     this.measure();
     if (this.pendingInitOffset) {

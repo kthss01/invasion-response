@@ -45,6 +45,7 @@ import type { RunState } from '../simulation/state';
 import type { MissionOffer, RunLaunch } from '../squad/contract';
 import type { AirRunHandle } from '../presentation/air/airMode';
 import type { PrologueScreen } from '../presentation/prologue/prologueScreen';
+import { deliver } from './alertDesk';
 import { InterceptPicker } from './interceptPicker';
 import { HangarOverlay } from '../presentation/air/hangar';
 import {
@@ -504,10 +505,15 @@ export class CampaignFlow {
   private reportReturn(before: CampaignState, after: CampaignState, debrief: MissionDebrief, offer: MissionOffer): string[] {
     const alerts = returnAlerts(this.clock, before, after, debrief, offer);
     // 방금 다녀온 일이 먼저, 떠나기 전에 읽지 않은 보고는 그 뒤에
-    this.clock.alerts.unshift(...alerts);
+    const seen = new Set(this.clock.news.map((x) => x.id));
+    deliver(this.clock, nowHour(after), alerts, 'front');
     pruneAlerts(after, this.clock);
     const n = this.clock.alerts.length;
-    return n > 0 ? [`지구 상황판에 읽지 않은 보고 ${n}건: ${this.clock.alerts[0].title}${n > 1 ? ` 외 ${n - 1}건` : ''}`] : [];
+    const news = this.clock.news.filter((x) => !seen.has(x.id));
+    return [
+      ...(n > 0 ? [`지구 상황판에 읽지 않은 보고 ${n}건: ${this.clock.alerts[0].title}${n > 1 ? ` 외 ${n - 1}건` : ''}`] : []),
+      ...news.filter((x) => x.type === 'missionAftermath').map((x) => `현지 소식: ${x.text}`),
+    ];
   }
 
   /** 런이 끝났다: 보고 → 메타 반영 → 저장 → 디브리핑 */

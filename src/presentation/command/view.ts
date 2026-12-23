@@ -29,6 +29,7 @@ import {
   satelliteBlockReason,
   sortMissions,
   timeOfDay,
+  unreadNews,
   type CommandActionId,
   type CommandUiState,
   type CommandViewModel,
@@ -38,13 +39,14 @@ import {
   type MissionFilter,
   type MissionOrigin,
   type MissionPinView,
+  type NewsView,
   type PanicLevel,
   type ScanSpeedIndex,
   type ScheduledKind,
   type ShortcutId,
 } from './model';
 import { pixelImg } from './pixel';
-import { alarmActive, alertModal } from './eventCard';
+import { alarmActive, alertModal, ICONS_BY_NEWS } from './eventCard';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
 
 export interface CommandCallbacks {
@@ -59,6 +61,8 @@ export interface CommandCallbacks {
   onLaunchMission?(missionId: string): void;
   onFilter(filter: MissionFilter): void;
   onListTab(tab: ListTab): void;
+  /** 소식을 누름: 갈 곳이 있으면 그 화면, 없으면 그 지역 */
+  onNews(n: NewsView): void;
   onShortcut(id: ShortcutId): void;
   onAct(alertId: string, actionId: CommandActionId, targetId?: string): void;
   onLaunchSatellite(regionId: string): void;
@@ -183,7 +187,7 @@ function leftPanel(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
     t.append(el('span', undefined, label), el('b', 'count', String(count)));
     return t;
   };
-  tabs.append(tab('ops', '작전', opsCount), tab('queue', '예정', vm.scheduled.length));
+  tabs.append(tab('ops', '작전', opsCount), tab('queue', '예정', vm.scheduled.length), tab('news', '소식', ui.listTab === 'news' ? (vm.news ?? []).length : unreadNews(vm, ui)));
   box.append(tabs);
 
   if (ui.listTab === 'queue') {
@@ -197,6 +201,22 @@ function leftPanel(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
     }
     if (vm.scheduled.length === 0) ql.append(el('li', 'empty', '예정된 사건 없음'));
     box.append(ql);
+  } else if (ui.listTab === 'news') {
+    const news = vm.news ?? [];
+    const unread = unreadNews(vm, ui);
+    const nl = el('ul', 'queue news-list');
+    news.forEach((n, i) => {
+      const li = el('li');
+      const b = button('', () => cb.onNews(n), `alert-btn news-btn${i < unread ? ' unread' : ''}`);
+      b.dataset.news = n.id;
+      const text = el('span', 'news-text');
+      text.append(el('span', 'news-when', n.when), el('b', undefined, n.title), el('small', undefined, n.text));
+      b.append(icon(ICONS_BY_NEWS(n.type)), text);
+      li.append(b);
+      nl.append(li);
+    });
+    if (news.length === 0) nl.append(el('li', 'empty', '들어온 소식 없음'));
+    box.append(nl);
   } else {
     const filters = el('div', 'list-filters', undefined, { role: 'group', 'aria-label': '작전 거르개' });
     for (const f of ['all', 'story', 'other'] as const) {

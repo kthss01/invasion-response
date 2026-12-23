@@ -161,6 +161,54 @@ await page.waitForFunction((id) => window.__sl.app.flow.campaign.research.active
 check('카드에서 연구 시작 → 지금 연구 표시', /지금 연구/.test(await page.locator('.event-card .ev-status').innerText()) && (await next.count()) === 0, nextId);
 await clearCards(page);
 
+// ---------- 멈추지 않는 소식과 묶음 카드 ----------
+// 굴착 하나만 내일 끝나게 해 두고 하루를 흘린다. 같은 날 다른 사건이 겹치면 카드를 넘기고 다음 날 다시 본다
+let quiet = null;
+for (let i = 0; i < 10 && !quiet?.ok; i++) {
+  await clearCards(page);
+  quiet = await page.evaluate(() => {
+    const f = window.__sl.app.flow;
+    const c = structuredClone(f.campaign);
+    const cell = c.base.cells.find((x) => !x.excavated);
+    c.base.jobs = [{ id: 9001, kind: 'excavate', floor: cell.floor, col: cell.col, days: 5, daysLeft: 1, active: true, paid: { funds: 0, items: {} } }];
+    f.campaign = c;
+    f.clock.running = true;
+    const day = c.day;
+    f.command.advanceBy(24);
+    const n = f.clock.news[0];
+    return { ok: f.clock.alerts.length === 0 && f.clock.running && f.campaign.day === day + 1 && n?.type === 'excavationDone', running: f.clock.running, alerts: f.clock.alerts.length, news: n?.title };
+  });
+}
+check('굴착 완료는 감시를 멈추지 않는다', quiet.ok, JSON.stringify(quiet));
+const toast = page.locator('.command-screen .news-toast', { hasText: '굴착 완료' });
+check('위쪽에 소식 알림이 뜬다', (await toast.count()) >= 1);
+await page.evaluate(() => (window.__sl.app.flow.clock.running = false));
+await shot('8-news-toast');
+await page.locator('[data-list-tab="news"]').click();
+const rows = page.locator('.news-list .news-btn');
+const tabH = await page.locator('[data-list-tab] > span').evaluateAll((ns) => ns.map((n) => n.getClientRects().length));
+check('목록 탭 이름이 한 줄', tabH.length === 3 && (await page.locator('[data-list-tab]').first().evaluate((n) => n.scrollWidth <= n.clientWidth && n.clientHeight < 48)), JSON.stringify(tabH));
+check("왼쪽 '소식'에 남는다", (await rows.count()) >= 1 && /굴착 완료/.test(await rows.first().innerText()), (await rows.first().innerText()).replace(/\s+/g, ' '));
+await shot('9-news-list');
+await page.locator('[data-list-tab="ops"]').click();
+check('읽은 소식은 수에서 빠진다', (await page.locator('[data-list-tab="news"] .count').innerText()) === '0');
+await toast.first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+check('알림은 잠시 뒤 사라진다', (await toast.count()) === 0);
+await page.evaluate(() => {
+  const f = window.__sl.app.flow;
+  const c = structuredClone(f.campaign);
+  const cells = c.base.cells.filter((x) => x.excavated && !x.facility).slice(0, 1).concat(c.base.cells.filter((x) => !x.excavated).slice(0, 1));
+  c.base.jobs = cells.map((x, i) => {
+    x.excavated = true;
+    return { id: 9100 + i, kind: 'build', floor: x.floor, col: x.col, facility: i === 0 ? 'workshop' : 'lab', days: 5, daysLeft: 1, active: true, paid: { funds: 0, items: {} } };
+  });
+  f.campaign = c;
+});
+const baseRep = await scanTo('baseReport', 2);
+check('같은 날 끝난 기지 일은 한 장', baseRep.found && (await page.locator('.event-card .ev-lines li').count()) === 2, baseRep.seen.join(' '));
+if (baseRep.found) await shot('10-base-report');
+await clearCards(page);
+
 // ---------- 월말 평가 ----------
 const rep = await scanTo('monthlyReport', 40);
 if (!check('월말 평가 카드', rep.found, rep.seen.join(' '))) await finish();

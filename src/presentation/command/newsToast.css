@@ -1,0 +1,104 @@
+/* 멈추지 않는 소식 (결정 74): 위쪽 알림과 왼쪽 '소식' 목록 */
+.news-toasts {
+  position: absolute;
+  top: 104px;
+  left: 50%;
+  z-index: 9;
+  display: grid;
+  gap: 6px;
+  width: min(440px, calc(100% - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.news-toasts:empty {
+  display: none;
+}
+
+.command-screen .news-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border: 2px solid var(--cc-ink);
+  border-left: 5px solid var(--accent);
+  border-radius: 5px;
+  text-align: left;
+  color: #f4f1e6;
+  background: rgb(18 32 42 / 95%);
+  box-shadow: 0 3px 0 var(--cc-ink);
+  pointer-events: auto;
+}
+
+.command-screen .news-more {
+  justify-content: center;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.news-text {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  word-break: keep-all;
+}
+
+.news-text b {
+  font-size: 14px;
+}
+
+.news-text small {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.news-list .news-btn {
+  width: 100%;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.news-list .news-btn.unread {
+  border-left: 4px solid var(--accent);
+}
+
+.news-list .news-when {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* 묶은 기지 완료 보고의 줄 */
+.ev-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-lines li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--goal);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 5%);
+  word-break: keep-all;
+}
+
+.ev-lines b {
+  font-size: 15px;
+}
+
+.ev-lines span {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* 왼쪽 목록 탭이 셋(작전·예정·소식)이 되어도 글자가 꺾이지 않게 */
+.command-screen .list-tab {
+  gap: 4px;
+  padding: 6px 4px !important;
+  white-space: nowrap;
+}

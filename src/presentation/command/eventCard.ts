@@ -48,6 +48,7 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   incidentResult: { term: '■ 상황 보고 · 결과', icon: 'report' },
   missionLost: { term: '■ 지상 상황 · 대응 실패', icon: 'report' },
   councilRequest: { term: '■ 방위 협약 · 요청', icon: 'report' },
+  baseReport: { term: '■ 기지 보고', icon: 'engineering' },
   researchDone: { term: '■ 연구동 보고', icon: 'lab' },
   manufactureDone: { term: '■ 공작동 보고', icon: 'engineering' },
   facilityDone: { term: '■ 기지 시설 보고', icon: 'engineering' },
@@ -282,6 +283,9 @@ function picksBox(alert: AlertView, act: ActFn): HTMLElement | null {
   return box;
 }
 
+/** 소식·알림에 쓰는 아이콘 (카드와 같은 그림) */
+export const ICONS_BY_NEWS = (type: CommandAlertType): IconId => ALERT_META[type].icon;
+
 export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): HTMLElement {
   const meta = ALERT_META[alert.type];
   const queued = vm.alerts.length - 1;
@@ -301,6 +305,16 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
   const story = alert.type === 'incident' || alert.type === 'storyBrief';
   if (research) body.append(el('p', 'ev-big', alert.body[0]), research);
   else alert.body.forEach((line, i) => body.append(el('p', story ? 'ev-lead ev-story' : i === 0 && alert.body.length > 1 ? 'ev-big' : 'ev-lead', line)));
+  if (alert.lines && alert.lines.length > 0) {
+    const ul = el('ul', 'ev-lines');
+    for (const l of alert.lines) {
+      const li = el('li');
+      li.append(el('b', undefined, l.title));
+      if (l.text) li.append(el('span', undefined, l.text));
+      ul.append(li);
+    }
+    body.append(ul);
+  }
   if (alert.news && alert.news.length > 0) body.append(newsList(alert.news));
   if (alert.voice) {
     const q = el('div', 'ev-voice');

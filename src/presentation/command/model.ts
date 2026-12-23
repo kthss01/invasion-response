@@ -57,6 +57,8 @@ export interface CommandViewModel {
   missions: MissionPinView[];
   /** 지금 띄울 사건 카드 (맨 앞이 현재 카드). 비어 있으면 감시 진행 가능 */
   alerts: AlertView[];
+  /** 시간을 멈추지 않는 소식 (새것부터, 결정 74). 잠깐 떠오르고 왼쪽 '소식'에 남는다 */
+  news?: NewsView[];
   /** 왼쪽 대기열: 예정된 완료·도착 (남은 시간 순) */
   scheduled: ScheduledView[];
 
@@ -185,6 +187,8 @@ export type CommandAlertType =
   | 'manufactureDone'
   | 'facilityDone'
   | 'excavationDone'
+  /** 같이 끝난 기지 일을 한 장으로 묶은 보고 (결정 74) */
+  | 'baseReport'
   | 'satelliteOnline'
   | 'satelliteLost'
   | 'interceptorReady'
@@ -230,6 +234,18 @@ export interface AlertNewsView {
   shifts: PanicShiftView[];
 }
 
+/** 시간을 멈추지 않는 소식 한 건 (결정 74) */
+export interface NewsView {
+  id: string;
+  type: CommandAlertType;
+  title: string;
+  text: string;
+  /** 들어온 시각 글. 예: "4일 12:00" */
+  when: string;
+  regionId?: RegionId;
+  actionId?: CommandActionId;
+}
+
 /** 카드에서 바로 고를 수 있는 다음 일 (연구 등) */
 export interface AlertPickView {
   actionId: CommandActionId;
@@ -269,6 +285,12 @@ export interface AlertView {
   news?: AlertNewsView[];
   /** 짧은 꼬리표 목록 (열린 것 등) */
   tags?: { title: string; items: string[] };
+  /** 묶은 보고의 줄 (baseReport) */
+  lines?: { title: string; text: string }[];
+  /** 결정할 것이 없어 시간을 멈추지 않아도 되는 보고 (소유자가 소식으로 돌린다) */
+  quiet?: boolean;
+  /** 월말 평가에서 떠난 지역 (월말 평가 카드에 합친다) */
+  monthEnd?: boolean;
   /** 카드에서 바로 고르는 다음 일. 화면을 그릴 때의 상태로 채운다 */
   picks?: AlertPickView[];
   /** 지금 상태 한 줄 (예: 진행 중인 연구). 화면을 그릴 때 채운다 */
@@ -347,7 +369,7 @@ export interface CommandFocus {
 export type MissionFilter = 'all' | 'story' | 'other';
 
 /** 왼쪽 목록 탭 */
-export type ListTab = 'ops' | 'queue';
+export type ListTab = 'ops' | 'queue' | 'news';
 
 /** 화면 선택 상태 (캠페인 상태가 아니다) */
 export interface CommandUiState {
@@ -357,6 +379,15 @@ export interface CommandUiState {
   focus: CommandFocus | null;
   filter: MissionFilter;
   listTab: ListTab;
+  /** '소식' 목록에서 마지막으로 본 소식 ID (안 읽은 수를 센다) */
+  readNewsId?: string;
+}
+
+/** 아직 '소식' 목록에서 보지 않은 소식 수 */
+export function unreadNews(vm: CommandViewModel, ui: CommandUiState): number {
+  const news = vm.news ?? [];
+  const i = news.findIndex((n) => n.id === ui.readNewsId);
+  return i < 0 ? news.length : i;
 }
 
 export function initialCommandUi(vm: CommandViewModel): CommandUiState {

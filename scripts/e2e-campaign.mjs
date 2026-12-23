@@ -274,14 +274,20 @@ await page.locator('.event-card .ev-opt[data-action="openMission"]').click();
 await waitMode('base');
 check('결과 카드 → 작전실에 추락지 작전', (await baseHeading('작전실')) && (await page.locator('.mission-card', { hasText: '추락' }).count()) >= 1);
 
-// 정비 완료 알림: 시간을 흘려 "요격기 정비 완료" 카드가 나올 때까지 다른 카드는 넘긴다
+// 정비 완료 알림: 멈추지 않는 소식으로 온다 (결정 74). 소식이 올 때까지 시간을 흘리며 카드는 넘긴다
 await page.keyboard.press('Digit1');
 await page.waitForTimeout(100);
 await page.keyboard.press('KeyG');
 await waitMode('command');
-const repairCard = (await scanUntilCard(page, '요격기 정비 완료')).title;
+const repairNews = async () => page.evaluate(() => window.__sl.app.flow.clock.news.find((n) => n.title === '요격기 정비 완료')?.title ?? null);
+for (let i = 0; i < 60 && (await repairNews()) === null; i++) {
+  await clearCards(page);
+  await page.evaluate(() => window.__sl.app.flow.command.advanceBy(24));
+}
+const repairCard = await repairNews();
 const allReady = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.every((i) => i.status === 'ready'));
-check('정비 끝 → "요격기 정비 완료" 카드', repairCard === '요격기 정비 완료' && allReady, repairCard);
+const repairShown = await page.locator('.command-screen .news-toast', { hasText: '요격기 정비 완료' }).count();
+check('정비 끝 → "요격기 정비 완료" 소식 알림', repairCard === '요격기 정비 완료' && allReady && repairShown >= 1, `${repairCard} 알림 ${repairShown}`);
 await clearCards(page); // 정비 완료와 같은 날 온 카드(비행체 탐지 등)가 남으면 아래 바로가기 버튼을 가린다
 
 // ---------- 편대 출격 (결정 56): 첫 격추 뒤 2기 편성 → 2기 공중전 → 기체별 결과 반영, 격납고 제작 주문 ----------
