@@ -40,6 +40,7 @@ import { soldierAbilities, soldierStats } from '../../sandbox/launch';
 import { SANDBOX_PRESETS } from '../../sandbox/presets';
 import type { AirSummary, GroundSummary } from '../../sandbox/stats';
 import { button, el, numberInput, range, section, select, toggle } from './dom';
+import { soundLabOpen, soundLabPanel, soundLabTab } from '../../audio/lab/soundLab';
 
 export interface SandboxActions {
   /** 설정이 바뀌었다 (저장은 소유자) */
@@ -168,7 +169,7 @@ export class SandboxScreen {
     if (this.result) body.append(this.resultView(c, this.result));
     else {
       body.append(this.tabs(c), this.presets(c));
-      body.append(c.lab === 'ground' ? this.groundLab(c) : this.airLab(c));
+      body.append(soundLabOpen() ? soundLabPanel() : c.lab === 'ground' ? this.groundLab(c) : this.airLab(c));
     }
     frame.append(body);
     this.root.replaceChildren(frame);
@@ -195,6 +196,7 @@ export class SandboxScreen {
       const b = button(label, () => this.set({ ...c, lab }), `sbx-tab${c.lab === lab ? ' active' : ''}`, { 'data-lab': lab, 'aria-pressed': String(c.lab === lab) });
       t.append(b);
     }
+    t.append(soundLabTab(t, () => this.render(true))); // 음향 실험실 (결정 52, 소리 세션)
     return t;
   }
 
