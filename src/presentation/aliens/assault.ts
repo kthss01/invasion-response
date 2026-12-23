@@ -118,7 +118,7 @@ function hammerBeast(g: Rig, p: Pose, s: BreakerSpec): void {
   }
 }
 
-/** 돌파체: 망치 앞다리 갑충. stage 1 = 표적을 고정해 등 균열이 진홍으로 탄다 */
+/** 돌파체: 망치 앞다리 갑충. stage 1 = 표적을 고정해 등 균열이 진홍으로 탄다. 2 = 같은 몸에 진홍 테 (catalog 의 rim, 1과 번갈아 맥동) */
 export const breaker: Draw = (g, p, t) => {
   topple(g, p, 10, () => hammerBeast(g, p, { shell: RUST, limb: LIMB, plates: (t.stage ?? 0) > 0 ? 2 : 3, crack: (t.stage ?? 0) > 0 || p.name === 'wind' ? CRIMSON : null, tail: false, horns: !!t.elite }));
 };

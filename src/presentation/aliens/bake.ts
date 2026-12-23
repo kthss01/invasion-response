@@ -66,7 +66,7 @@ export function bakeCell(v: AlienVariant, pose: Pose, dir: number): Pixels {
     shadow: l.aloft && v.trim.stage === l.aloft ? undefined : [l.shadow[0] * k, l.shadow[1] * k],
     outline: OUTLINE,
     outlinePx: 1,
-    rim: v.trim.elite ? ELITE_RIM : undefined,
+    rim: v.trim.elite ? ELITE_RIM : l.rim && v.trim.stage === l.rim.stage ? l.rim.color : undefined,
   });
   return v.trim.frozen ? drained(px) : px;
 }

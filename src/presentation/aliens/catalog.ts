@@ -23,6 +23,8 @@ export interface Look {
   shadow: readonly [number, number];
   /** 겉모습 단계 수 (보스 피해 단계, 갑주 깨짐, 여닫힘). 없으면 1 */
   stages?: number;
+  /** 이 단계에서 두르는 색 테 한 겹 (돌파체의 광분) */
+  rim?: { stage: number; color: string };
   /** 무리장 크기 배율. 판정이 커지는 만큼 굽는 단계에서 키워 픽셀이 뭉개지지 않는다 */
   leader?: number;
   /** 공중에 뜬 단계 번호. 이 단계는 그림자를 굽지 않고, 높이에 맞춰 화면에서 따로 그린다 */
@@ -57,7 +59,7 @@ export const LOOKS = {
   controller: look(controller, 15, 46, 4, 0.8, { stages: 2 }),
   warden: look(warden, 24, 76, 4, 0.9),
   trooper: look(trooper, 17, 52, 4, 1.1, { stages: 3 }),
-  breaker: look(breaker, 20, 54, 4, 1.1, { stages: 2 }),
+  breaker: look(breaker, 20, 54, 4, 1.1, { stages: 3, rim: { stage: 2, color: '#ff3d6e' } }),
   glider: look(glider, 12, 46, 4, 2.0, { stages: 3, aloft: 1 }),
   heavy_glider: look(heavyGlider, 16, 50, 4, 1.6, { stages: 3, aloft: 1 }),
   mimic: look(mimic, 12, 38, 4, 1.8),

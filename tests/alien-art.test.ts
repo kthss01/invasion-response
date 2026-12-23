@@ -199,6 +199,15 @@ describe('외형·자세 고르기', () => {
     expect(thrown).toEqual([[1, 2, 3, 4]]);
   });
 
+  it('돌파체는 광분·돌진 예고·돌진이 서로 다르게 보인다', () => {
+    const c = (phase: 'walk' | 'aim' | 'dash', timer: number, target: number) => enemy({ kind: 'brute', role: 'breaker', breach: { phase, timer, dirX: 1, dirY: 0, left: 100, target, hit: 0 } });
+    expect(LOOKS.breaker.radius).toBe(BALANCE.breaker.radius);
+    expect([c('walk', 2, -1), c('walk', 2.1, 0), c('walk', 2.3, 0), c('aim', 0.5, 0), c('dash', 0, 0)].map((e) => chooseVariant(e, 'mixed').key)).toEqual(['breaker', 'breaker#1', 'breaker#2', 'breaker#2', 'breaker#2']);
+    expect(chooseVariant(c('walk', 2.1, 0), 'mixed', 2, false).key).toBe('breaker#2'); // 깜빡임을 끄면 켜 둔다
+    const f = LOOKS.breaker.frames;
+    expect([c('aim', 0.6, 0), c('aim', 0.2, 0), c('dash', 0, 0)].map((e) => chooseColumn(e, 'breaker', 0, 300, false, 1))).toEqual([f, f + 1, f + 2]);
+  });
+
   it('시민을 붙잡은 번식체는 대원과 멀어도 갈고리를 벌렸다 죈다', () => {
     const cols = [1.4, 1.2, 0.9, 0.7].map((grabLeft) => chooseColumn(enemy({ role: 'infector', grabLeft }), 'infector', 0, 300, false, 1) - LOOKS.infector.frames);
     expect(new Set(cols)).toEqual(new Set([1, 2]));

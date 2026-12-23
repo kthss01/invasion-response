@@ -24,6 +24,7 @@ import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGrenade, drawGroundTi
 import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
 import { AlienView } from './aliens/alienView';
+import { drawBreakerGround, drawDashLane } from './aliens/breakerView';
 import { drawRivalAims, drawRivalGround, drawRivals } from './rivalView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 import { FirstSightTracker, sightKey, type FirstSight } from './firstSight';
@@ -409,6 +410,7 @@ export class Renderer {
       drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
       this.drawGems(state, at);
       this.drawTelegraph(state, at);
+      drawBreakerGround(ctx, state, at, inView); // 돌파체의 돌진 예고와 노리는 대원 표시 (aliens/breakerView.ts)
       drawRivalGround(ctx, state, at, inView); // 신호기의 신호 고리와 꺼진 신호기
       this.drawEnemies(state, at);
       drawRivals(ctx, state, at, inView); // 응답회의 덧그림: 회복선, 방패가 막는 쪽, 체력, 연막 (rivalView.ts). 몸은 drawEnemies 가 그린다
@@ -622,30 +624,7 @@ export class Renderer {
     if (!boss || !boss.alive || !boss.brain || boss.brain.mode !== 'telegraph') return;
     const ctx = this.ctx;
     const b = boss.brain;
-    const len = state.balance.boss.dashDistance;
-    const w = boss.radius * 2;
-    const progress = Math.min(1, b.timer / state.balance.boss.telegraphTime);
-    ctx.save();
-    ctx.translate(boss.x, boss.y);
-    ctx.rotate(Math.atan2(b.dirY, b.dirX));
-    ctx.fillStyle = 'rgba(255, 61, 110, 0.16)';
-    ctx.fillRect(0, -w / 2, len, w);
-    ctx.fillStyle = 'rgba(255, 61, 110, 0.35)';
-    ctx.fillRect(0, -w / 2, len * progress, w);
-    ctx.strokeStyle = COLORS.telegraph;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([12, 8]);
-    ctx.strokeRect(0, -w / 2, len, w);
-    ctx.setLineDash([]);
-    // 화살촉
-    ctx.fillStyle = COLORS.telegraph;
-    ctx.beginPath();
-    ctx.moveTo(len + 24, 0);
-    ctx.lineTo(len, -18);
-    ctx.lineTo(len, 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    drawDashLane(ctx, boss.x, boss.y, b.dirX, b.dirY, state.balance.boss.dashDistance, boss.radius, b.timer / state.balance.boss.telegraphTime);
     // 느낌표
     const blink = Math.sin(time * 30) > 0 ? 1 : 0.6;
     ctx.fillStyle = `rgba(255,255,255,${blink})`;

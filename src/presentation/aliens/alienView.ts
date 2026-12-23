@@ -164,6 +164,10 @@ export class AlienView {
       if (e.glide?.phase === 'air' && Math.abs(e.glide.tx - e.x) + Math.abs(e.glide.ty - e.y) > 4) angle = Math.atan2(e.glide.ty - e.y, e.glide.tx - e.x); // 내려앉을 곳을 본다
       if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
       else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
+      // 돌파체: 돌진은 잠근 방향, 광분하면 노리는 대원 쪽
+      const prey = e.breach && e.breach.target >= 0 ? state.squad[e.breach.target] : undefined;
+      if (e.breach && e.breach.phase !== 'walk') angle = Math.atan2(e.breach.dirY, e.breach.dirX);
+      else if (prey) angle = Math.atan2(prey.y - e.y, prey.x - e.x);
       const aim = mindAim(e);
       const victim = aim ? state.squad[aim.target] : undefined;
       if (victim) angle = Math.atan2(victim.y - e.y, victim.x - e.x); // 교란할 대원을 본다
