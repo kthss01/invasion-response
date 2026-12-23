@@ -25,7 +25,7 @@ import { GameAudio } from '../src/audio/index';
 import { ENGLISH_LINES, SquadVoice, voiceTraits, type SpeechLike, type UtteranceLike, type VoiceDeps, type VoiceLike } from '../src/audio/voice';
 import { RELOAD_LINES } from '../src/presentation/tactical/reloadShout';
 import { VoiceLimiter, type VoicePolicy } from '../src/audio/limiter';
-import { HYSTERESIS, MusicPlayer, TRACKS, barAt, cycleBars, gateOn, layerPattern, parseChord, type TrackId } from '../src/audio/music';
+import { HYSTERESIS, MusicPlayer, TRACKS, TRACKS_V1, barAt, cycleBars, gateOn, layerPattern, parseChord, type TrackId } from '../src/audio/music';
 import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings, type KeyValueStore } from '../src/audio/settings';
 import { RELOAD_GROUP_MAX, SOUNDS, isSoundId } from '../src/audio/sounds';
 import type { AirEvent, AirState } from '../src/air/state';
@@ -415,9 +415,14 @@ describe('이벤트 → 소리 매핑', () => {
   });
 
   it('화면 상태별 음악', () => {
-    expect(sceneMusic('title')).toBe('base');
-    expect(sceneMusic('select')).toBe('base');
+    // 결정 72: 타이틀·엔딩은 주제곡, 지휘소·작전 선택·브리핑은 지휘소 곡
+    expect(sceneMusic('title')).toBe('title');
+    expect(sceneMusic('ending')).toBe('title');
+    expect(sceneMusic('select')).toBe('command');
+    expect(sceneMusic('command')).toBe('command');
+    expect(sceneMusic('briefing')).toBe('command');
     expect(sceneMusic('base')).toBe('base');
+    expect(sceneMusic('debrief')).toBe('base');
     expect(sceneMusic('run')).toBe('run');
     expect(sceneMusic('paused')).toBe('run');
     expect(sceneMusic('air')).toBe('run');
@@ -822,7 +827,7 @@ describe('화면 모드 덮어쓰기 (공중전)', () => {
   it('공중전 화면이 덮는 동안 app.ts 의 매 프레임 setMode 가 곡을 바꾸지 않는다', () => {
     const a = new GameAudio({ createContext: () => new FakeContext() as unknown as AudioContext, store: null, music: false });
     a.setMode('title');
-    expect(a.engine.musicTrack).toBe('base');
+    expect(a.engine.musicTrack).toBe('title');
     a.setOverride('air');
     a.onAir(airView({ boss: {} }));
     a.setMode('title'); // app.ts 프레임
@@ -834,7 +839,7 @@ describe('화면 모드 덮어쓰기 (공중전)', () => {
     expect(a.engine.isPaused).toBe(false);
     expect(a.engine.musicTrack).toBeNull();
     a.setOverride(null);
-    expect(a.engine.musicTrack).toBe('base');
+    expect(a.engine.musicTrack).toBe('title');
   });
 });
 
@@ -1131,12 +1136,13 @@ describe('장전음 동시 제한', () => {
 describe('배경음 2차 (작업 일지 14차)', () => {
   const ids = Object.keys(TRACKS) as TrackId[];
 
-  it('곡 정의: 화음 이름을 모두 읽고, 패턴은 16칸·허용 글자, 선율은 마디 안', () => {
+  it('곡 정의: 화음 이름을 모두 읽고, 패턴은 16칸·허용 글자, 선율은 마디 안 (2차·3차 악보 모두)', () => {
+    for (const [score, tracks] of [['v2', TRACKS], ['v1', TRACKS_V1]] as const)
     for (const id of ids) {
-      const def = TRACKS[id];
+      const def = tracks[id];
       for (const sec of def.sections) {
-        for (const ch of sec.chords) expect(() => parseChord(ch), `${id} ${ch}`).not.toThrow();
-        for (const [bar, step, m, len] of sec.melody ?? []) {
+        for (const ch of sec.chords) expect(() => parseChord(ch), `${score} ${id} ${ch}`).not.toThrow();
+        for (const [bar, step, m, len] of [...(sec.melody ?? []), ...Object.values(sec.lines ?? {}).flat()]) {
           expect(bar, `${id}.${sec.name}`).toBeLessThan(sec.chords.length);
           expect(step + len, `${id}.${sec.name} 마디 ${bar}`).toBeLessThanOrEqual(16);
           expect(m).toBeGreaterThan(40);
@@ -1169,8 +1175,8 @@ describe('배경음 2차 (작업 일지 14차)', () => {
     expect(() => parseChord('H7')).toThrow();
   });
 
-  it('구간 순서와 채움 마디', () => {
-    const def = TRACKS.combat;
+  it('구간 순서와 채움 마디 (2차 악보)', () => {
+    const def = TRACKS_V1.combat;
     expect(barAt(def, 0).section.name).toBe('A');
     expect(barAt(def, 8).section.name).toBe('B');
     expect(barAt(def, 16)).toMatchObject({ inSection: 0 });
@@ -1179,7 +1185,7 @@ describe('배경음 2차 (작업 일지 14차)', () => {
     const drum = def.layers.find((l) => l.inst === 'drum' && l.fill)!;
     expect(layerPattern(drum, 'A', 3)).toBe(drum.fill);
     expect(layerPattern(drum, 'A', 2)).not.toBe(drum.fill);
-    const pad = TRACKS.base.layers.find((l) => l.inst === 'pad')!;
+    const pad = TRACKS_V1.base.layers.find((l) => l.inst === 'pad')!;
     expect(pad.sections).not.toContain('C'); // 쉼 구간
   });
 
@@ -1237,6 +1243,7 @@ describe('배경음 2차 (작업 일지 14차)', () => {
       createGain: node,
       createBiquadFilter: node,
       createConvolver: node,
+      createWaveShaper: node,
       createOscillator: () => {
         counts.osc++;
         return node();

@@ -1,0 +1,1494 @@
+{
+ "tracks": [
+  {
+   "id": "title",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.9,
+    "maxMomentary": -21.2,
+    "rms": -25.8,
+    "peak": -11.8,
+    "bands": {
+     "sub": 0.301986449556386,
+     "low": 0.5473747674247665,
+     "mid": 0.14942339995460557,
+     "presence": 0.001212668943352384,
+     "high": 0.0000027141208897259414
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.331
+    }
+   },
+   "widthDb": -16.2,
+   "renderMs": 10372,
+   "renderMsPerSec": 345.7,
+   "scheduleMsPerSec": 1.18,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "title",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.9,
+    "maxMomentary": -21.1,
+    "rms": -25.8,
+    "peak": -12.1,
+    "bands": {
+     "sub": 0.30484567678264346,
+     "low": 0.5400534230999421,
+     "mid": 0.15386405873477954,
+     "presence": 0.0012341355998658956,
+     "high": 0.000002705782768970379
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.275
+    }
+   },
+   "widthDb": -20.1,
+   "renderMs": 9587,
+   "renderMsPerSec": 319.6,
+   "scheduleMsPerSec": 0.98,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "title",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -24,
+    "maxMomentary": -21.4,
+    "rms": -25.9,
+    "peak": -12.1,
+    "bands": {
+     "sub": 0.3134611280136229,
+     "low": 0.5301833502128834,
+     "mid": 0.15507169685702862,
+     "presence": 0.0012810342335927538,
+     "high": 0.000002790682872105131
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.328
+    }
+   },
+   "widthDb": -21.4,
+   "renderMs": 3470,
+   "renderMsPerSec": 115.7,
+   "scheduleMsPerSec": 0.93,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "title",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.7,
+    "maxMomentary": -20.9,
+    "rms": -25.7,
+    "peak": -12,
+    "bands": {
+     "sub": 0.3160426198671671,
+     "low": 0.5296116125068546,
+     "mid": 0.15313928105525257,
+     "presence": 0.0012038515198128973,
+     "high": 0.000002635050912941459
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.282
+    }
+   },
+   "widthDb": -19.7,
+   "renderMs": 3569,
+   "renderMsPerSec": 119,
+   "scheduleMsPerSec": 0.8,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "base",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.5,
+    "maxMomentary": -20.4,
+    "rms": -25.3,
+    "peak": -11.7,
+    "bands": {
+     "sub": 0.32432741925164615,
+     "low": 0.53407277851797,
+     "mid": 0.14047520310750453,
+     "presence": 0.0011221450649012775,
+     "high": 0.0000024540579780196446
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.301
+    }
+   },
+   "widthDb": -22.7,
+   "renderMs": 3415,
+   "renderMsPerSec": 113.8,
+   "scheduleMsPerSec": 0.93,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "base",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.8,
+    "maxMomentary": -21.1,
+    "rms": -25.7,
+    "peak": -12,
+    "bands": {
+     "sub": 0.3213008176310122,
+     "low": 0.5285601916020592,
+     "mid": 0.1489349010450879,
+     "presence": 0.0012014423446862267,
+     "high": 0.0000026473771544098896
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.334
+    }
+   },
+   "widthDb": -21.4,
+   "renderMs": 3254,
+   "renderMsPerSec": 108.5,
+   "scheduleMsPerSec": 0.9,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "base",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.8,
+    "maxMomentary": -21,
+    "rms": -25.7,
+    "peak": -11.7,
+    "bands": {
+     "sub": 0.3091572282150138,
+     "low": 0.5360459446111278,
+     "mid": 0.1535941740274342,
+     "presence": 0.001200003661479199,
+     "high": 0.0000026494849450141875
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.315
+    }
+   },
+   "widthDb": -22.1,
+   "renderMs": 3270,
+   "renderMsPerSec": 109,
+   "scheduleMsPerSec": 0.75,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "base",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.9,
+    "maxMomentary": -21.3,
+    "rms": -25.8,
+    "peak": -11.9,
+    "bands": {
+     "sub": 0.30241980723774164,
+     "low": 0.5473312645345584,
+     "mid": 0.1490764991437775,
+     "presence": 0.0011697628787408357,
+     "high": 0.0000026662051816719627
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.323
+    }
+   },
+   "widthDb": -23.1,
+   "renderMs": 3189,
+   "renderMsPerSec": 106.3,
+   "scheduleMsPerSec": 0.81,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "command",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.9,
+    "maxMomentary": -21.2,
+    "rms": -25.8,
+    "peak": -11.8,
+    "bands": {
+     "sub": 0.315617956867939,
+     "low": 0.5281700816871892,
+     "mid": 0.15497479489577934,
+     "presence": 0.0012344381404503385,
+     "high": 0.0000027284086422809805
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.309
+    }
+   },
+   "widthDb": -19.6,
+   "renderMs": 16916,
+   "renderMsPerSec": 563.9,
+   "scheduleMsPerSec": 0.85,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "command",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -24,
+    "maxMomentary": -21.2,
+    "rms": -25.9,
+    "peak": -12.2,
+    "bands": {
+     "sub": 0.30425035568835374,
+     "low": 0.5375773169941162,
+     "mid": 0.1569061479319913,
+     "presence": 0.00126342510866535,
+     "high": 0.0000027542768733804147
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.316
+    }
+   },
+   "widthDb": -21.3,
+   "renderMs": 4512,
+   "renderMsPerSec": 150.4,
+   "scheduleMsPerSec": 0.98,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "command",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.9,
+    "maxMomentary": -21.1,
+    "rms": -25.7,
+    "peak": -11.9,
+    "bands": {
+     "sub": 0.3174309298298908,
+     "low": 0.5291894202693367,
+     "mid": 0.15216796858731382,
+     "presence": 0.001209008570081152,
+     "high": 0.000002672743377520294
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.321
+    }
+   },
+   "widthDb": -24.6,
+   "renderMs": 5392,
+   "renderMsPerSec": 179.7,
+   "scheduleMsPerSec": 1.29,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "command",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -24.1,
+    "maxMomentary": -21.5,
+    "rms": -26,
+    "peak": -12.2,
+    "bands": {
+     "sub": 0.3036849974980626,
+     "low": 0.5364131226994296,
+     "mid": 0.15861243356676233,
+     "presence": 0.0012865731069982584,
+     "high": 0.000002873128747218653
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.326
+    }
+   },
+   "widthDb": -19.4,
+   "renderMs": 5553,
+   "renderMsPerSec": 185.1,
+   "scheduleMsPerSec": 1.3,
+   "voices": 15.2,
+   "startsPerSec": 9,
+   "cycleSec": 75
+  },
+  {
+   "id": "combat",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.9,
+    "maxMomentary": -18.4,
+    "rms": -25.3,
+    "peak": -7.1,
+    "bands": {
+     "sub": 0.6041411354204872,
+     "low": 0.36505396690037506,
+     "mid": 0.027831859672086286,
+     "presence": 0.0016006299287820843,
+     "high": 0.0013724080782693113
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.411
+    }
+   },
+   "widthDb": -28.7,
+   "renderMs": 7588,
+   "renderMsPerSec": 252.9,
+   "scheduleMsPerSec": 3.7,
+   "voices": 14.6,
+   "startsPerSec": 33.7,
+   "cycleSec": 60
+  },
+  {
+   "id": "combat",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.9,
+    "maxMomentary": -18.4,
+    "rms": -25.3,
+    "peak": -7.2,
+    "bands": {
+     "sub": 0.599599912709237,
+     "low": 0.3689300058636,
+     "mid": 0.028277461352225575,
+     "presence": 0.001709420515310057,
+     "high": 0.0014831995596274689
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.406
+    }
+   },
+   "widthDb": -26.7,
+   "renderMs": 6485,
+   "renderMsPerSec": 216.2,
+   "scheduleMsPerSec": 2.9,
+   "voices": 14.6,
+   "startsPerSec": 33.7,
+   "cycleSec": 60
+  },
+  {
+   "id": "combat",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -21,
+    "maxMomentary": -15.7,
+    "rms": -22.6,
+    "peak": -6.2,
+    "bands": {
+     "sub": 0.5117033005835369,
+     "low": 0.3007581555098437,
+     "mid": 0.16480271097109186,
+     "presence": 0.021673533017168154,
+     "high": 0.001062299918359601
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.309
+    }
+   },
+   "widthDb": -25.8,
+   "renderMs": 11469,
+   "renderMsPerSec": 382.3,
+   "scheduleMsPerSec": 4.2,
+   "voices": 30.6,
+   "startsPerSec": 64.8,
+   "cycleSec": 60
+  },
+  {
+   "id": "combat",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -21,
+    "maxMomentary": -15.7,
+    "rms": -22.6,
+    "peak": -5.9,
+    "bands": {
+     "sub": 0.5121475089757054,
+     "low": 0.3029665103273983,
+     "mid": 0.16226630524778146,
+     "presence": 0.021558771922807196,
+     "high": 0.0010609035263075763
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.306
+    }
+   },
+   "widthDb": -25.5,
+   "renderMs": 32638,
+   "renderMsPerSec": 1087.9,
+   "scheduleMsPerSec": 4.26,
+   "voices": 30.6,
+   "startsPerSec": 64.8,
+   "cycleSec": 60
+  },
+  {
+   "id": "boss",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -21.3,
+    "maxMomentary": -17.2,
+    "rms": -22.4,
+    "peak": -7.1,
+    "bands": {
+     "sub": 0.5921364701177259,
+     "low": 0.3709578901764229,
+     "mid": 0.03297939096593025,
+     "presence": 0.003907303005654646,
+     "high": 0.000018945734266536325
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.275
+    }
+   },
+   "widthDb": -28,
+   "renderMs": 14368,
+   "renderMsPerSec": 478.9,
+   "scheduleMsPerSec": 3.91,
+   "voices": 25.9,
+   "startsPerSec": 51.2,
+   "cycleSec": 45
+  },
+  {
+   "id": "boss",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -21.2,
+    "maxMomentary": -17.1,
+    "rms": -22.3,
+    "peak": -7,
+    "bands": {
+     "sub": 0.6039147078149715,
+     "low": 0.36047695695385296,
+     "mid": 0.03182141071025702,
+     "presence": 0.003768658446974522,
+     "high": 0.000018266073944057455
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.268
+    }
+   },
+   "widthDb": -25.1,
+   "renderMs": 12955,
+   "renderMsPerSec": 431.8,
+   "scheduleMsPerSec": 3.48,
+   "voices": 25.9,
+   "startsPerSec": 51.2,
+   "cycleSec": 45
+  },
+  {
+   "id": "boss",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -19.2,
+    "maxMomentary": -14.9,
+    "rms": -20.5,
+    "peak": -5.5,
+    "bands": {
+     "sub": 0.5919565680852301,
+     "low": 0.3166717072944754,
+     "mid": 0.07763725626124268,
+     "presence": 0.01317125389984739,
+     "high": 0.0005632144592044065
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.265
+    }
+   },
+   "widthDb": -28,
+   "renderMs": 13620,
+   "renderMsPerSec": 454,
+   "scheduleMsPerSec": 5.31,
+   "voices": 38.4,
+   "startsPerSec": 88.5,
+   "cycleSec": 45
+  },
+  {
+   "id": "boss",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -19.2,
+    "maxMomentary": -14.9,
+    "rms": -20.4,
+    "peak": -5.7,
+    "bands": {
+     "sub": 0.5932794685452332,
+     "low": 0.3142759438752721,
+     "mid": 0.07853267100683226,
+     "presence": 0.01335128358782654,
+     "high": 0.0005606329848358598
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.264
+    }
+   },
+   "widthDb": -27.8,
+   "renderMs": 13374,
+   "renderMsPerSec": 445.8,
+   "scheduleMsPerSec": 5.21,
+   "voices": 38.4,
+   "startsPerSec": 88.5,
+   "cycleSec": 45
+  },
+  {
+   "id": "air",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -28.2,
+    "maxMomentary": -25.7,
+    "rms": -30.2,
+    "peak": -5.3,
+    "bands": {
+     "sub": 0.278445481142335,
+     "low": 0.6046627585865082,
+     "mid": 0.08848798225300308,
+     "presence": 0.013242577244836672,
+     "high": 0.015161200773317058
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.397
+    }
+   },
+   "widthDb": -33.5,
+   "renderMs": 3309,
+   "renderMsPerSec": 110.3,
+   "scheduleMsPerSec": 2.88,
+   "voices": 10.5,
+   "startsPerSec": 30.6,
+   "cycleSec": 41.1
+  },
+  {
+   "id": "air",
+   "score": "v1",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -28.3,
+    "maxMomentary": -25.9,
+    "rms": -30.3,
+    "peak": -6.9,
+    "bands": {
+     "sub": 0.27933264350670034,
+     "low": 0.6063610339104427,
+     "mid": 0.08801032918663175,
+     "presence": 0.012339500908331974,
+     "high": 0.013956492487893322
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.42
+    }
+   },
+   "widthDb": -29.6,
+   "renderMs": 3173,
+   "renderMsPerSec": 105.8,
+   "scheduleMsPerSec": 3,
+   "voices": 10.5,
+   "startsPerSec": 30.6,
+   "cycleSec": 41.1
+  },
+  {
+   "id": "air",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.6,
+    "maxMomentary": -19.7,
+    "rms": -25.3,
+    "peak": -5.1,
+    "bands": {
+     "sub": 0.45535687103408595,
+     "low": 0.39241314639617386,
+     "mid": 0.12326988893934804,
+     "presence": 0.023999248357308454,
+     "high": 0.004960845273083762
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.25
+    }
+   },
+   "widthDb": -31.3,
+   "renderMs": 26856,
+   "renderMsPerSec": 895.2,
+   "scheduleMsPerSec": 4.88,
+   "voices": 25.8,
+   "startsPerSec": 68,
+   "cycleSec": 41.1
+  },
+  {
+   "id": "air",
+   "score": "v1",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.6,
+    "maxMomentary": -19.7,
+    "rms": -25.4,
+    "peak": -5,
+    "bands": {
+     "sub": 0.455784801380998,
+     "low": 0.3910492303814684,
+     "mid": 0.12413107065175616,
+     "presence": 0.024085394222027164,
+     "high": 0.004949503363750521
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.252
+    }
+   },
+   "widthDb": -30.9,
+   "renderMs": 46183,
+   "renderMsPerSec": 1539.4,
+   "scheduleMsPerSec": 6.01,
+   "voices": 25.8,
+   "startsPerSec": 68,
+   "cycleSec": 41.1
+  },
+  {
+   "id": "title",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -25.7,
+    "maxMomentary": -20.5,
+    "rms": -28.9,
+    "peak": -7.3,
+    "bands": {
+     "sub": 0.18827768606079454,
+     "low": 0.5469491047217877,
+     "mid": 0.2543192849375273,
+     "presence": 0.010419383604687861,
+     "high": 0.00003454067520249161
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.407
+    }
+   },
+   "widthDb": -12.8,
+   "renderMs": 6071,
+   "renderMsPerSec": 202.4,
+   "scheduleMsPerSec": 1.4,
+   "voices": 28.2,
+   "startsPerSec": 12.7,
+   "cycleSec": 53.3
+  },
+  {
+   "id": "title",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -27.3,
+    "maxMomentary": -22.6,
+    "rms": -30.5,
+    "peak": -8.8,
+    "bands": {
+     "sub": 0.18980129130810058,
+     "low": 0.581701385423369,
+     "mid": 0.21840525954332085,
+     "presence": 0.010057085908982655,
+     "high": 0.00003497781622690501
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.392
+    }
+   },
+   "widthDb": -11.2,
+   "renderMs": 5357,
+   "renderMsPerSec": 178.6,
+   "scheduleMsPerSec": 1.25,
+   "voices": 21.8,
+   "startsPerSec": 8.8,
+   "cycleSec": 53.3
+  },
+  {
+   "id": "title",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -25.7,
+    "maxMomentary": -20.4,
+    "rms": -28.9,
+    "peak": -7.2,
+    "bands": {
+     "sub": 0.1957378047900661,
+     "low": 0.538281312140994,
+     "mid": 0.255750171344428,
+     "presence": 0.010196073647643267,
+     "high": 0.00003463807686863006
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.42
+    }
+   },
+   "widthDb": -12.7,
+   "renderMs": 6483,
+   "renderMsPerSec": 216.1,
+   "scheduleMsPerSec": 1.25,
+   "voices": 28.2,
+   "startsPerSec": 12.7,
+   "cycleSec": 53.3
+  },
+  {
+   "id": "title",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -27.4,
+    "maxMomentary": -22.6,
+    "rms": -30.6,
+    "peak": -8,
+    "bands": {
+     "sub": 0.19184960253869418,
+     "low": 0.5759965724805337,
+     "mid": 0.2221416935550034,
+     "presence": 0.009976600421662546,
+     "high": 0.000035531004106262425
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.384
+    }
+   },
+   "widthDb": -11.5,
+   "renderMs": 5119,
+   "renderMsPerSec": 170.6,
+   "scheduleMsPerSec": 1.11,
+   "voices": 21.8,
+   "startsPerSec": 8.8,
+   "cycleSec": 53.3
+  },
+  {
+   "id": "base",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -26.3,
+    "maxMomentary": -22.1,
+    "rms": -29.2,
+    "peak": -10.8,
+    "bands": {
+     "sub": 0.22637455527782074,
+     "low": 0.6835436457684504,
+     "mid": 0.08943643434745766,
+     "presence": 0.0006437044765728502,
+     "high": 0.0000016601296984974514
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.384
+    }
+   },
+   "widthDb": -9.2,
+   "renderMs": 21909,
+   "renderMsPerSec": 730.3,
+   "scheduleMsPerSec": 0.98,
+   "voices": 20.8,
+   "startsPerSec": 6.6,
+   "cycleSec": 116.4
+  },
+  {
+   "id": "base",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -26.3,
+    "maxMomentary": -22.3,
+    "rms": -29.3,
+    "peak": -10.9,
+    "bands": {
+     "sub": 0.18822491624771412,
+     "low": 0.7208475421987389,
+     "mid": 0.09034407611003832,
+     "presence": 0.0005820829440927176,
+     "high": 0.0000013824994156946437
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.403
+    }
+   },
+   "widthDb": -9.2,
+   "renderMs": 13162,
+   "renderMsPerSec": 438.7,
+   "scheduleMsPerSec": 0.77,
+   "voices": 17.4,
+   "startsPerSec": 5.1,
+   "cycleSec": 116.4
+  },
+  {
+   "id": "base",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -26.1,
+    "maxMomentary": -21.7,
+    "rms": -29,
+    "peak": -10.6,
+    "bands": {
+     "sub": 0.2317255069885996,
+     "low": 0.6829239402779247,
+     "mid": 0.08472020533925942,
+     "presence": 0.0006286819379598009,
+     "high": 0.0000016654562564216756
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.314
+    }
+   },
+   "widthDb": -9,
+   "renderMs": 4330,
+   "renderMsPerSec": 144.3,
+   "scheduleMsPerSec": 0.9,
+   "voices": 20.8,
+   "startsPerSec": 6.6,
+   "cycleSec": 116.4
+  },
+  {
+   "id": "base",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -26.4,
+    "maxMomentary": -22.6,
+    "rms": -29.3,
+    "peak": -11,
+    "bands": {
+     "sub": 0.18933805583840255,
+     "low": 0.7180620166239132,
+     "mid": 0.09201438763754208,
+     "presence": 0.0005841599632191265,
+     "high": 0.000001379936922874545
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.399
+    }
+   },
+   "widthDb": -9.3,
+   "renderMs": 4004,
+   "renderMsPerSec": 133.5,
+   "scheduleMsPerSec": 0.93,
+   "voices": 17.4,
+   "startsPerSec": 5.1,
+   "cycleSec": 116.4
+  },
+  {
+   "id": "command",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -26,
+    "maxMomentary": -22.3,
+    "rms": -28,
+    "peak": -8.5,
+    "bands": {
+     "sub": 0.331254539781268,
+     "low": 0.6107953435705438,
+     "mid": 0.052103911913676394,
+     "presence": 0.005775797069011149,
+     "high": 0.00007040766550052875
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.488
+    }
+   },
+   "widthDb": -13.2,
+   "renderMs": 3576,
+   "renderMsPerSec": 119.2,
+   "scheduleMsPerSec": 1.81,
+   "voices": 12.4,
+   "startsPerSec": 14.1,
+   "cycleSec": 68.6
+  },
+  {
+   "id": "command",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -26.2,
+    "maxMomentary": -22.3,
+    "rms": -28.2,
+    "peak": -8.7,
+    "bands": {
+     "sub": 0.3280489901612492,
+     "low": 0.612501286474741,
+     "mid": 0.05344316144980507,
+     "presence": 0.005933416363294285,
+     "high": 0.0000731455509104035
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.5
+    }
+   },
+   "widthDb": -12.8,
+   "renderMs": 3332,
+   "renderMsPerSec": 111.1,
+   "scheduleMsPerSec": 1.66,
+   "voices": 11.8,
+   "startsPerSec": 12.5,
+   "cycleSec": 68.6
+  },
+  {
+   "id": "command",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -26,
+    "maxMomentary": -21.9,
+    "rms": -28,
+    "peak": -8.5,
+    "bands": {
+     "sub": 0.32875262048993037,
+     "low": 0.6135293098022638,
+     "mid": 0.05184647793556168,
+     "presence": 0.005803779260030238,
+     "high": 0.00006781251221386763
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.498
+    }
+   },
+   "widthDb": -13.1,
+   "renderMs": 3528,
+   "renderMsPerSec": 117.6,
+   "scheduleMsPerSec": 1.71,
+   "voices": 12.4,
+   "startsPerSec": 14.1,
+   "cycleSec": 68.6
+  },
+  {
+   "id": "command",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -26.1,
+    "maxMomentary": -22.1,
+    "rms": -28.1,
+    "peak": -8.4,
+    "bands": {
+     "sub": 0.3249756251014121,
+     "low": 0.6168032869843977,
+     "mid": 0.05226291108095442,
+     "presence": 0.0058878647858677325,
+     "high": 0.00007031204736806618
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.506
+    }
+   },
+   "widthDb": -12.8,
+   "renderMs": 3383,
+   "renderMsPerSec": 112.8,
+   "scheduleMsPerSec": 1.77,
+   "voices": 11.8,
+   "startsPerSec": 12.5,
+   "cycleSec": 68.6
+  },
+  {
+   "id": "combat",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -25.4,
+    "maxMomentary": -18.9,
+    "rms": -26.5,
+    "peak": -7,
+    "bands": {
+     "sub": 0.689749155029742,
+     "low": 0.29642331254382137,
+     "mid": 0.013458872526380998,
+     "presence": 0.0003568225808072089,
+     "high": 0.000011837319248427658
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.319
+    }
+   },
+   "widthDb": -17.6,
+   "renderMs": 20415,
+   "renderMsPerSec": 680.5,
+   "scheduleMsPerSec": 2.78,
+   "voices": 16.3,
+   "startsPerSec": 32.5,
+   "cycleSec": 72.5
+  },
+  {
+   "id": "combat",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -26.7,
+    "maxMomentary": -20.7,
+    "rms": -27.8,
+    "peak": -8.1,
+    "bands": {
+     "sub": 0.6929821404633565,
+     "low": 0.29280491214201754,
+     "mid": 0.013794544063175434,
+     "presence": 0.0004054754938289252,
+     "high": 0.000012927837621607574
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.309
+    }
+   },
+   "widthDb": -19.6,
+   "renderMs": 18207,
+   "renderMsPerSec": 606.9,
+   "scheduleMsPerSec": 2.38,
+   "voices": 14.2,
+   "startsPerSec": 23.8,
+   "cycleSec": 72.5
+  },
+  {
+   "id": "combat",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -22.9,
+    "maxMomentary": -18.5,
+    "rms": -24.5,
+    "peak": -6.8,
+    "bands": {
+     "sub": 0.5044732305542111,
+     "low": 0.37504777907127584,
+     "mid": 0.11245916982750766,
+     "presence": 0.007954364363763037,
+     "high": 0.0000654561832422793
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.218
+    }
+   },
+   "widthDb": -16,
+   "renderMs": 17532,
+   "renderMsPerSec": 584.4,
+   "scheduleMsPerSec": 6.38,
+   "voices": 40.6,
+   "startsPerSec": 78.7,
+   "cycleSec": 72.5
+  },
+  {
+   "id": "combat",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -25.4,
+    "maxMomentary": -20.6,
+    "rms": -26.9,
+    "peak": -8.1,
+    "bands": {
+     "sub": 0.5751822146550112,
+     "low": 0.30904306311558283,
+     "mid": 0.10650143746101029,
+     "presence": 0.009216467436290818,
+     "high": 0.00005681733210500056
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.25
+    }
+   },
+   "widthDb": -16.4,
+   "renderMs": 6595,
+   "renderMsPerSec": 219.8,
+   "scheduleMsPerSec": 3.55,
+   "voices": 26.6,
+   "startsPerSec": 34.4,
+   "cycleSec": 72.5
+  },
+  {
+   "id": "boss",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -22.2,
+    "maxMomentary": -16.3,
+    "rms": -23.3,
+    "peak": -5.9,
+    "bands": {
+     "sub": 0.7050748091598064,
+     "low": 0.28297438914963924,
+     "mid": 0.011465557408283929,
+     "presence": 0.0004742104632604326,
+     "high": 0.000011033819010071736
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.238
+    }
+   },
+   "widthDb": -17.8,
+   "renderMs": 11458,
+   "renderMsPerSec": 381.9,
+   "scheduleMsPerSec": 4,
+   "voices": 24.8,
+   "startsPerSec": 57.6,
+   "cycleSec": 63
+  },
+  {
+   "id": "boss",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -23.6,
+    "maxMomentary": -17.9,
+    "rms": -24.5,
+    "peak": -6.4,
+    "bands": {
+     "sub": 0.7222164691145722,
+     "low": 0.2662803145065726,
+     "mid": 0.010979538140709432,
+     "presence": 0.0005119310685624275,
+     "high": 0.000011747169583379079
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.245
+    }
+   },
+   "widthDb": -23.6,
+   "renderMs": 5808,
+   "renderMsPerSec": 193.6,
+   "scheduleMsPerSec": 3.58,
+   "voices": 19.5,
+   "startsPerSec": 38,
+   "cycleSec": 63
+  },
+  {
+   "id": "boss",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -20.3,
+    "maxMomentary": -15.2,
+    "rms": -21.6,
+    "peak": -3.8,
+    "bands": {
+     "sub": 0.636806189424786,
+     "low": 0.2770813898941278,
+     "mid": 0.07865410589542994,
+     "presence": 0.007404129928751168,
+     "high": 0.00005418485690524179
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.224
+    }
+   },
+   "widthDb": -18.1,
+   "renderMs": 21813,
+   "renderMsPerSec": 727.1,
+   "scheduleMsPerSec": 8.13,
+   "voices": 56.4,
+   "startsPerSec": 118,
+   "cycleSec": 63
+  },
+  {
+   "id": "boss",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -22.3,
+    "maxMomentary": -17.9,
+    "rms": -23.3,
+    "peak": -5.4,
+    "bands": {
+     "sub": 0.7027817394870408,
+     "low": 0.23190327823589413,
+     "mid": 0.058990165229669156,
+     "presence": 0.006282044462991375,
+     "high": 0.00004277258440448787
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.246
+    }
+   },
+   "widthDb": -21,
+   "renderMs": 29937,
+   "renderMsPerSec": 997.9,
+   "scheduleMsPerSec": 4.63,
+   "voices": 35.4,
+   "startsPerSec": 51.9,
+   "cycleSec": 63
+  },
+  {
+   "id": "air",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -29.4,
+    "maxMomentary": -25,
+    "rms": -30.8,
+    "peak": -12.5,
+    "bands": {
+     "sub": 0.5149657204436598,
+     "low": 0.46401256670651275,
+     "mid": 0.02035843717386783,
+     "presence": 0.0005004958500881032,
+     "high": 0.00016277982587125243
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.198
+    }
+   },
+   "widthDb": -18.5,
+   "renderMs": 7041,
+   "renderMsPerSec": 234.7,
+   "scheduleMsPerSec": 5.49,
+   "voices": 19.3,
+   "startsPerSec": 52.9,
+   "cycleSec": 53.3
+  },
+  {
+   "id": "air",
+   "score": "v2",
+   "intensity": 0.3,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -29.4,
+    "maxMomentary": -24.9,
+    "rms": -30.8,
+    "peak": -12.9,
+    "bands": {
+     "sub": 0.5256723463303277,
+     "low": 0.4542181132974504,
+     "mid": 0.01969696619383486,
+     "presence": 0.0003990598198687587,
+     "high": 0.00001351435851829853
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.195
+    }
+   },
+   "widthDb": -22.4,
+   "renderMs": 4866,
+   "renderMsPerSec": 162.2,
+   "scheduleMsPerSec": 3.17,
+   "voices": 16.3,
+   "startsPerSec": 31.4,
+   "cycleSec": 53.3
+  },
+  {
+   "id": "air",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "full",
+   "seconds": 30,
+   "m": {
+    "lufs": -24.5,
+    "maxMomentary": -19.6,
+    "rms": -25.8,
+    "peak": -6.8,
+    "bands": {
+     "sub": 0.6604652136285738,
+     "low": 0.20805859872278687,
+     "mid": 0.1158489759368665,
+     "presence": 0.01548394371712805,
+     "high": 0.00014326799464480872
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.202
+    }
+   },
+   "widthDb": -18.3,
+   "renderMs": 17170,
+   "renderMsPerSec": 572.3,
+   "scheduleMsPerSec": 7.4,
+   "voices": 45.5,
+   "startsPerSec": 98,
+   "cycleSec": 53.3
+  },
+  {
+   "id": "air",
+   "score": "v2",
+   "intensity": 1,
+   "quality": "lite",
+   "seconds": 30,
+   "m": {
+    "lufs": -25.2,
+    "maxMomentary": -20.7,
+    "rms": -26.5,
+    "peak": -6.7,
+    "bands": {
+     "sub": 0.6429794454512612,
+     "low": 0.20621266331384613,
+     "mid": 0.13241790605996637,
+     "presence": 0.018271749323071466,
+     "high": 0.00011823585185486473
+    },
+    "repetition": {
+     "period": null,
+     "corr": 0.211
+    }
+   },
+   "widthDb": -21,
+   "renderMs": 7109,
+   "renderMsPerSec": 237,
+   "scheduleMsPerSec": 3.52,
+   "voices": 32.4,
+   "startsPerSec": 49.9,
+   "cycleSec": 53.3
+  }
+ ],
+ "ms": 533760,
+ "errors": []
+}

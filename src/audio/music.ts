@@ -1,4 +1,6 @@
-// 배경음 2차 (작업 일지 14차): 장면별 곡 + 강도에 따라 층이 쌓이는 적응형 스텝 시퀀서.
+// 배경음 시퀀서: 장면별 곡 + 강도에 따라 층이 쌓이는 적응형 스텝 시퀀서.
+// 3차(결정 72) 악보는 score.ts, 악기는 orchestra.ts 에 있다. 2차 악보(TRACKS_V1)는 음향 실험실에서 전후 비교용으로 남긴다.
+// 배경음 2차 (작업 일지 14차) 설명:
 // 모든 곡·선율·화성은 이 저장소에서 새로 만든 것이다. 원작 곡의 선율·음색을 옮기지 않고 '군사 SF 작전 지휘' 분위기만 참고한다.
 // 예약 방식은 1차와 같다: 25ms 마다 앞으로 0.15초 분량만 예약해 CPU 부담이 작다.
 //
@@ -6,10 +8,18 @@
 // 층(layer): 악기 하나 + 16칸 패턴 + 강도 문턱(min). 문턱을 넘은 층만 들리고, 켜고 끌 때 음량을 천천히 올리고 내린다.
 // 강도는 마디마다 부드럽게 따라가고(평활), 문턱 근처에서 깜박이지 않게 끌 때는 조금 더 내려가야 끈다(히스테리시스).
 import { arpNote, bigDrum, blip, brass, clockTick, drone, hat, kick, metal, midiToHz, ostinato, pad, pulse, reverb, riser, snare, stab, subBass, timpani } from './instruments';
+import { brassHit, click, coldBell, coldPad, ensemble, horn, lead, marcato, rim, setOrchestraQuality, sonar, synthBass, taiko, type MusicQuality } from './orchestra';
+import { TRACKS_V2 } from './score';
 
 export { midiToHz };
+export type { MusicQuality };
 
-export type TrackId = 'base' | 'combat' | 'boss' | 'air';
+/** 곡: 타이틀·기지·지휘소·작전·보스·공중전 (결정 72 에서 타이틀·지휘소를 나눴다) */
+export type TrackId = 'title' | 'base' | 'command' | 'combat' | 'boss' | 'air';
+export const TRACK_IDS: readonly TrackId[] = ['title', 'base', 'command', 'combat', 'boss', 'air'];
+
+/** 악보 판: v1 = 2차(결정 52까지), v2 = 3차(결정 72). 음향 실험실에서 전후를 고른다 */
+export type ScoreId = 'v1' | 'v2';
 
 export type Inst =
   | 'pad'
@@ -28,7 +38,20 @@ export type Inst =
   | 'blip'
   | 'arp'
   | 'tick'
-  | 'riser';
+  | 'riser'
+  // 3차 (결정 72, orchestra.ts)
+  | 'strings'
+  | 'coldPad'
+  | 'marcato'
+  | 'synthBass'
+  | 'taiko'
+  | 'rim'
+  | 'click'
+  | 'horn'
+  | 'brassHit'
+  | 'bell'
+  | 'sonar'
+  | 'lead';
 
 export interface LayerDef {
   inst: Inst;
@@ -62,6 +85,18 @@ export interface LayerDef {
   urgent?: number;
   /** 긴급도가 이 값 이상이면 쉰다 (마감 직전에 선율을 비워 시계 소리를 앞세운다) */
   calm?: number;
+  /** 선율 악기가 읽을 구간 선율 이름 (section.lines). 없으면 section.melody */
+  line?: string;
+  /** 구간 안에서 이 마디들에서만 연주 (드문 강조) */
+  bars?: readonly number[];
+  /** 좌우 -1~1 */
+  pan?: number;
+  /** 북 음높이 배율 */
+  pitch?: number;
+  /** 화음 지속 악기(strings)의 배치: close 근음 위 밀집 · open 펼침 · low 첼로·베이스 · high 한 옥타브 위 */
+  voicing?: 'close' | 'open' | 'low' | 'high';
+  /** 꾸밈 층: CPU 가 약하다고 보면('lite') 뺀다 */
+  heavy?: boolean;
 }
 
 /** 금관 선율 음: [구간 안 마디, 칸(0~15), MIDI, 길이(칸)] */
@@ -72,6 +107,8 @@ export interface SectionDef {
   /** 마디별 화음 이름 (예: 'Dm', 'Bbmaj7', 'Asus4', 'A7b9') */
   chords: readonly string[];
   melody?: readonly MelodyNote[];
+  /** 이름 붙인 선율 여러 줄 (호른 주제·종 등, LayerDef.line 으로 고른다) */
+  lines?: Readonly<Record<string, readonly MelodyNote[]>>;
 }
 
 export interface TrackDef {
@@ -80,6 +117,10 @@ export interface TrackDef {
   layers: readonly LayerDef[];
   /** false 면 강도와 무관하게 모든 층을 연주한다 */
   adaptive: boolean;
+  /** 북·현 마르카토의 시각·세기를 조금씩 흔든다 (사람이 연주한 듯) */
+  humanize?: boolean;
+  /** 곡 전체 음량 배율 (장면 사이 음량을 맞춘다) */
+  level?: number;
 }
 
 // ─── 화음 ───
@@ -106,28 +147,59 @@ export interface Chord {
   root: number;
   /** 근음에서의 음정 */
   iv: readonly number[];
+  /** 자리바꿈 저음 ('Ab/C' 의 C, MIDI 36~47). 페달음에 쓴다 */
+  bass?: number;
+}
+
+function pitchClass(letter: string, acc: string): number {
+  return (PITCH[letter] + (acc === 'b' ? -1 : acc === '#' ? 1 : 0) + 12) % 12;
 }
 
 export function parseChord(name: string): Chord {
-  const m = /^([A-G])([b#]?)(.*)$/.exec(name);
+  const m = /^([A-G])([b#]?)([^/]*)(?:\/([A-G])([b#]?))?$/.exec(name);
   if (!m) throw new Error(`화음 이름을 읽을 수 없다: ${name}`);
-  const pc = (PITCH[m[1]] + (m[2] === 'b' ? -1 : m[2] === '#' ? 1 : 0) + 12) % 12;
   const iv = QUALITY[m[3]];
   if (!iv) throw new Error(`모르는 화음 종류: ${name}`);
-  return { root: 36 + pc, iv };
+  const chord: Chord = { root: 36 + pitchClass(m[1], m[2]), iv };
+  return m[4] ? { ...chord, bass: 36 + pitchClass(m[4], m[5] ?? '') } : chord;
 }
 
-/** 선율 악기의 패턴 숫자 → 음 (근음 기준 위로 한 옥타브) */
+/** 저음 악기가 디딜 음 (자리바꿈이면 그 저음) */
+export function bassOf(ch: Chord): number {
+  return ch.bass ?? ch.root;
+}
+
+/** 선율 악기의 패턴 숫자 → 음 (근음 기준 위로 한 옥타브). 0 은 저음(자리바꿈이면 그 음) */
 function chordTone(ch: Chord, digit: number, octave: number): number {
+  if (digit === 0) return bassOf(ch) + 12 + octave;
   const base = ch.root + 12 + octave;
   const tones = [ch.iv[0], ch.iv[1], ch.iv[2], 12, ch.iv[1] + 12];
   return base + tones[Math.min(digit, tones.length - 1)];
 }
 
+/** 화음 지속 악기의 음 배치 */
+export function voiceChord(ch: Chord, voicing: LayerDef['voicing'] = 'close', octave = 0): number[] {
+  const r = ch.root + 12 + octave;
+  const iv = ch.iv;
+  switch (voicing) {
+    case 'low':
+      return [bassOf(ch) + octave, r, r + 7];
+    case 'open':
+      return [r, r + 7, r + iv[1] + 12, r + (iv[3] ?? iv[2]) + 12];
+    case 'high':
+      return iv.slice(0, 4).map((v) => r + 12 + v);
+    default:
+      return iv.map((v) => r + v);
+  }
+}
+
 // ─── 곡 ───
 
-/** [잠정] 곡 정의. 템포·음량·선율은 청취 확인 후 조정한다. */
-export const TRACKS: Record<TrackId, TrackDef> = {
+/** 2차 악보에는 타이틀·지휘소 곡이 따로 없어 기지 곡을 같이 쓴다 */
+type V1Id = 'base' | 'combat' | 'boss' | 'air';
+
+/** [잠정] 2차 곡 정의 (결정 52까지). 결정 72 이후에는 음향 실험실의 전후 비교용이다. */
+const V1: Record<V1Id, TrackDef> = {
   // 지휘소·기지 (D단조, 64bpm, 한 바퀴 20마디 ≈ 75초): 느리게 숨 쉬는 패드, 낮은 맥박, 멀리서 울리는 금관.
   // C 구간은 저음과 맥박만 남기는 '쉼' 구간이다.
   base: {
@@ -337,6 +409,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   },
 };
 
+/** 2차 악보 (타이틀·지휘소 → 기지 곡) */
+export const TRACKS_V1: Record<TrackId, TrackDef> = { ...V1, title: V1.base, command: V1.base };
+
+/** 지금 기본 악보 (3차, 결정 72) */
+export const TRACKS: Record<TrackId, TrackDef> = TRACKS_V2;
+
+export const SCORES: Record<ScoreId, Record<TrackId, TrackDef>> = { v1: TRACKS_V1, v2: TRACKS_V2 };
+
 /** 곡 한 바퀴의 마디 수 */
 export function cycleBars(def: TrackDef): number {
   return def.sections.reduce((n, s) => n + s.chords.length, 0);
@@ -355,6 +435,7 @@ export function barAt(def: TrackDef, bar: number): { section: SectionDef; inSect
 /** 층이 이 마디에 쓰는 패턴 (구간·채움 마디 반영). null 이면 쉰다 */
 export function layerPattern(layer: LayerDef, section: string, inSection: number): string | null {
   if (layer.sections && !layer.sections.includes(section)) return null;
+  if (layer.bars && !layer.bars.includes(inSection)) return null;
   if (layer.fill && inSection % 4 === 3) return layer.fill;
   const p = layer.pattern;
   if (p === undefined) return null;
@@ -372,6 +453,11 @@ export function gateOn(wasOn: boolean, level: number, min: number): boolean {
 /** 마디마다 강도를 목표 쪽으로 이만큼 따라간다 (2~3마디면 거의 도달) */
 export const SMOOTH = 0.55;
 
+/** 구간 선율(section.melody·lines)을 읽는 악기 */
+const MELODIC: ReadonlySet<Inst> = new Set<Inst>(['brass', 'horn', 'bell', 'lead']);
+/** 사람이 친 듯 흔드는 악기 */
+const HUMAN: ReadonlySet<Inst> = new Set<Inst>(['taiko', 'rim', 'click', 'marcato', 'drum', 'snare']);
+
 const LOOKAHEAD = 0.15;
 const INTERVAL_MS = 25;
 /** 잔향 크기 (전체) */
@@ -380,6 +466,23 @@ const REVERB_WET = 0.32;
 interface LayerBus {
   gate: GainNode;
   on: boolean;
+}
+
+/** 'auto' 는 기기 코어 수와 예약 지연을 보고 고른다 */
+export type QualitySetting = MusicQuality | 'auto';
+
+/** 예약 타이머가 이만큼(초) 넘게 늦으면 끊김 한 번으로 센다 */
+export const STALL_SEC = 0.12;
+/** 이 시간(초) 안에 끊김이 STALL_LIMIT 번이면 가벼운 판으로 내린다 */
+export const STALL_WINDOW = 20;
+export const STALL_LIMIT = 4;
+
+/** 기기 정보로 본 첫 품질: 논리 코어 2개 이하 또는 메모리 2GB 이하면 가볍게 */
+export function initialQuality(nav: { hardwareConcurrency?: number; deviceMemory?: number } | undefined): MusicQuality {
+  if (!nav) return 'full';
+  if ((nav.hardwareConcurrency ?? 8) <= 2) return 'lite';
+  if ((nav.deviceMemory ?? 8) <= 2) return 'lite';
+  return 'full';
 }
 
 export class MusicPlayer {
@@ -397,8 +500,15 @@ export class MusicPlayer {
   private readonly fader: GainNode;
   private readonly reverbIn: AudioNode;
   private readonly buses = new Map<string, LayerBus>();
-  /** 패드를 다음에 다시 칠 마디 (같은 화음이 이어지면 길게 끈다) */
-  private padUntil = -1;
+  /** 층(번호)별로 화음 지속음을 다음에 다시 칠 마디 (같은 화음이 이어지면 길게 끈다) */
+  private readonly sustainUntil = new Map<number, number>();
+  private score: ScoreId = 'v2';
+  private pendingScore: ScoreId | undefined = undefined;
+  private qualitySetting: QualitySetting = 'auto';
+  private quality: MusicQuality = 'full';
+  /** 예약 타이머가 늦은 시각들 (오디오 시계 기준) */
+  private stalls: number[] = [];
+  private lastSchedule = -1;
   /** 결정적인 의사 난수 (blip) */
   private seed = 0x2f6e2b1;
   private urgency = 0;
@@ -420,7 +530,55 @@ export class MusicPlayer {
     tame.connect(out);
     this.fader = c.createGain();
     this.fader.connect(tame);
-    this.reverbIn = reverb(c, this.fader, 2.8, REVERB_WET);
+    this.reverbIn = reverb(c, this.fader, 3.2, REVERB_WET);
+    this.quality = initialQuality(typeof navigator === 'undefined' ? undefined : (navigator as { hardwareConcurrency?: number; deviceMemory?: number }));
+    setOrchestraQuality(this.quality);
+  }
+
+  /** 악보 판 (v1 = 2차, v2 = 3차). 연주 중이면 다음 마디 경계에서 같은 장면의 곡을 처음부터 바꿔 연주한다 */
+  setScore(s: ScoreId): void {
+    if (this.currentScore === s) return;
+    if (this.track === null || !this.running) {
+      this.score = s;
+      this.pendingScore = undefined;
+      return;
+    }
+    this.pendingScore = s;
+  }
+
+  get currentScore(): ScoreId {
+    return this.pendingScore ?? this.score;
+  }
+
+  /** 품질: 'auto' 는 기기·예약 지연을 보고, 'full'·'lite' 는 고정 */
+  setQuality(q: QualitySetting): void {
+    this.qualitySetting = q;
+    this.stalls = [];
+    if (q !== 'auto') this.applyQuality(q);
+  }
+
+  get musicQuality(): { setting: QualitySetting; active: MusicQuality } {
+    return { setting: this.qualitySetting, active: this.quality };
+  }
+
+  private applyQuality(q: MusicQuality): void {
+    this.quality = q;
+    setOrchestraQuality(q);
+  }
+
+  /** 예약 지연 감시: 메인 스레드가 막혀 타이머가 자주 늦으면 가벼운 판으로 내린다 (auto 일 때만) */
+  private watchStall(now: number): void {
+    if (this.manual) return;
+    const gap = this.lastSchedule < 0 ? 0 : now - this.lastSchedule;
+    this.lastSchedule = now;
+    if (gap < STALL_SEC) return;
+    this.stalls = this.stalls.filter((t) => now - t < STALL_WINDOW);
+    this.stalls.push(now);
+    if (this.qualitySetting === 'auto' && this.quality === 'full' && this.stalls.length >= STALL_LIMIT) this.applyQuality('lite');
+  }
+
+  private get defs(): Record<TrackId, TrackDef> {
+    return SCORES[this.score];
   }
 
   get current(): TrackId | null {
@@ -466,7 +624,7 @@ export class MusicPlayer {
     this.track = id;
     this.step = 0;
     this.bar = 0;
-    this.padUntil = -1;
+    this.sustainUntil.clear();
     if (id === null) {
       this.stopTimer();
       return;
@@ -511,6 +669,7 @@ export class MusicPlayer {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     this.running = false;
+    this.lastSchedule = -1;
   }
 
   /** 수동 예약 (오프라인 렌더): 지금 시각 + 미리 보기 구간까지 예약한다 */
@@ -525,7 +684,7 @@ export class MusicPlayer {
 
   /** 곡·층마다 하나: 켜고 끄는 음량 + 잔향 보내기 */
   private bus(track: TrackId, i: number, layer: LayerDef): LayerBus {
-    const key = `${track}:${i}`;
+    const key = `${this.score}:${track}:${i}`;
     let b = this.buses.get(key);
     if (!b) {
       const gate = this.c.createGain();
@@ -544,31 +703,37 @@ export class MusicPlayer {
 
   private schedule(): void {
     const now = this.c.currentTime;
+    this.watchStall(now);
+    // 악기 품질은 모듈 공용 값이라, 오프라인 렌더용 다른 재생기가 바꿔 놓았을 수 있다. 예약할 때마다 내 값을 건다
+    setOrchestraQuality(this.quality);
     // 탭 복귀 등으로 크게 밀렸으면 지금부터 다시 잡는다 (몰아서 연주하지 않음)
     if (this.nextTime < now - 0.2) this.nextTime = now + 0.05;
     while (this.track && this.nextTime < now + LOOKAHEAD) {
-      if (this.step === 0 && this.pending !== undefined) {
-        const next = this.pending;
+      if (this.step === 0 && (this.pending !== undefined || this.pendingScore !== undefined)) {
+        const next = this.pending !== undefined ? this.pending : this.track;
         this.pending = undefined;
         if (next === null) {
           this.track = null;
           this.stopTimer();
           return;
         }
-        // 이전 곡 층은 천천히 닫는다
+        if (this.pendingScore !== undefined) this.score = this.pendingScore;
+        this.pendingScore = undefined;
+        // 이전 곡(또는 이전 판) 층은 천천히 닫는다
+        const prefix = `${this.score}:${next}:`;
         for (const [key, b] of this.buses) {
-          if (!key.startsWith(`${next}:`) && b.on) {
+          if (!key.startsWith(prefix) && b.on) {
             b.on = false;
             b.gate.gain.setTargetAtTime(0, this.nextTime, 0.4);
           }
         }
         this.track = next;
         this.bar = 0;
-        this.padUntil = -1;
+        this.sustainUntil.clear();
         this.fadeTo(1, 0.5);
         continue;
       }
-      const def = TRACKS[this.track];
+      const def = this.defs[this.track];
       const stepDur = 60 / def.bpm / 4;
       if (this.step === 0) this.beginBar(this.track, def, this.nextTime, stepDur);
       this.playStep(this.track, def, this.nextTime, stepDur);
@@ -586,7 +751,8 @@ export class MusicPlayer {
       const b = this.bus(id, i, layer);
       const urgentOk = layer.urgent === undefined || this.urgency >= layer.urgent;
       const calmOk = layer.calm === undefined || this.urgency < layer.calm;
-      const on = (!def.adaptive || gateOn(b.on, this.level, layer.min)) && urgentOk && calmOk;
+      const liteOk = !(layer.heavy && this.quality === 'lite');
+      const on = (!def.adaptive || gateOn(b.on, this.level, layer.min)) && urgentOk && calmOk && liteOk;
       if (on !== b.on || (on && b.gate.gain.value === 0)) {
         b.gate.gain.setTargetAtTime(on ? 1 : 0, t, on ? ramp * 0.5 : ramp);
       }
@@ -611,28 +777,27 @@ export class MusicPlayer {
       if (!b.on) return;
       const out = b.gate;
       const oct = layer.octave ?? 0;
-      const g = layer.gain;
+      const g = layer.gain * (def.level ?? 1);
+      const pan = layer.pan ?? 0;
       if (layer.sections && !layer.sections.includes(section.name)) return;
       switch (layer.inst) {
-        case 'pad': {
-          if (s !== 0 || this.bar < this.padUntil) return;
+        case 'pad':
+        case 'strings':
+        case 'coldPad': {
+          if (s !== 0 || this.bar < (this.sustainUntil.get(i) ?? -1)) return;
           // 같은 화음이 이어지는 마디 수만큼 길게 (구간 끝까지)
           let n = 1;
           while (inSection + n < section.chords.length && section.chords[inSection + n] === section.chords[inSection]) n++;
-          this.padUntil = this.bar + n;
-          const notes = chord.iv.map((v) => chord.root + 12 + v + oct);
-          pad(c, out, notes, t, barDur * n + 0.3, g, layer.cutoff);
+          this.sustainUntil.set(i, this.bar + n);
+          const dur = barDur * n + 0.3;
+          if (layer.inst === 'pad') pad(c, out, chord.iv.map((v) => chord.root + 12 + v + oct), t, dur, g, layer.cutoff);
+          else if (layer.inst === 'coldPad') coldPad(c, out, voiceChord(chord, 'close', oct), t, dur, g, layer.cutoff);
+          else ensemble(c, out, voiceChord(chord, layer.voicing ?? 'open', oct), t, dur, g, { cutoff: layer.cutoff });
           return;
         }
         case 'drone':
           if (s === 0 && inSection % 4 === 0) drone(c, out, chord.root + oct, t, barDur * 4 + 0.5, g);
           return;
-        case 'brass': {
-          for (const [bar, step, m, len] of section.melody ?? []) {
-            if (bar === inSection && step === s) brass(c, out, m + oct, t, stepDur * len, g, layer.bright ?? 0.5);
-          }
-          return;
-        }
         case 'blip':
           if (s % 2 === 0 && this.rand() < (layer.chance ?? 0.1)) {
             const pent = [0, 3, 5, 7, 10];
@@ -642,65 +807,120 @@ export class MusicPlayer {
         default:
           break;
       }
+      // 선율: 패턴이 없거나 line 을 지정한 선율 악기는 구간 선율을 읽는다
+      if (MELODIC.has(layer.inst) && (layer.line !== undefined || layer.pattern === undefined)) {
+        if (layer.bars && !layer.bars.includes(inSection)) return;
+        const notes = layer.line !== undefined ? section.lines?.[layer.line] : section.melody;
+        for (const [bar, step, m, len] of notes ?? []) {
+          if (bar !== inSection || step !== s) continue;
+          const dur = stepDur * len;
+          if (layer.inst === 'brass') brass(c, out, m + oct, t, dur, g, layer.bright ?? 0.5);
+          else if (layer.inst === 'horn') horn(c, out, m + oct, t, dur, g, layer.bright ?? 0.4, pan);
+          else if (layer.inst === 'bell') coldBell(c, out, m + oct, t, dur, g, pan);
+          else lead(c, out, m + oct, t, dur, g, layer.bright ?? 0.6);
+        }
+        return;
+      }
       const pat = layerPattern(layer, section.name, inSection);
       if (!pat) return;
       const ch = pat[s];
       if (ch === undefined || ch === '.' || ch === '-') return;
-      const acc = ch === 'X' ? 1.35 : ch === 'g' ? 0.45 : 1;
+      let acc = ch === 'X' ? 1.35 : ch === 'g' ? 0.45 : 1;
+      let at = t;
+      // 사람이 친 듯: 북·현 마르카토만 세기 ±8%, 시각 ±4ms
+      if (def.humanize && HUMAN.has(layer.inst)) {
+        acc *= 0.92 + this.rand() * 0.16;
+        at = t + (this.rand() - 0.5) * 0.008;
+      }
       switch (layer.inst) {
         case 'drum':
-          bigDrum(c, out, t, g * acc);
-          if (ch === 'r') bigDrum(c, out, t + stepDur / 2, g * 0.7);
+          bigDrum(c, out, at, g * acc);
+          if (ch === 'r') bigDrum(c, out, at + stepDur / 2, g * 0.7);
           break;
         case 'snare':
           if (ch === 'r') {
-            snare(c, out, t, g * 0.7);
-            snare(c, out, t + stepDur / 2, g * 0.6);
-          } else snare(c, out, t, g * acc);
+            snare(c, out, at, g * 0.7);
+            snare(c, out, at + stepDur / 2, g * 0.6);
+          } else snare(c, out, at, g * acc);
           break;
         case 'kick':
-          kick(c, out, t, g * acc);
+          kick(c, out, at, g * acc);
           break;
         case 'hat':
-          hat(c, out, t, g * acc, ch === 'o');
+          hat(c, out, at, g * acc, ch === 'o');
           break;
         case 'metal':
-          metal(c, out, t, g * acc);
+          metal(c, out, at, g * acc);
           break;
         case 'pulse':
-          pulse(c, out, t, g * acc);
+          pulse(c, out, at, g * acc);
           break;
         case 'tick':
-          clockTick(c, out, t, g * acc, oct);
+          clockTick(c, out, at, g * acc, oct);
           break;
         case 'riser':
-          riser(c, out, chord.root + 24 + oct, t, stepDur * (16 - s), g * acc);
+          riser(c, out, chord.root + 24 + oct, at, stepDur * (16 - s), g * acc);
           break;
         case 'timpani':
-          if (ch === 'R') timpani(c, out, chord.root + oct, t, g, stepDur * (16 - s));
-          else timpani(c, out, chord.root + oct, t, g * acc);
+          if (ch === 'R') timpani(c, out, chord.root + oct, at, g, stepDur * (16 - s));
+          else timpani(c, out, chord.root + oct, at, g * acc);
+          break;
+        case 'taiko':
+          taiko(c, out, at, g * acc, layer.pitch ?? 1, ch === 'X', pan);
+          break;
+        case 'rim':
+          rim(c, out, at, g * acc, pan);
+          break;
+        case 'click':
+          // 좌우를 번갈아 흩는다
+          click(c, out, at, g * acc, s % 2 ? 0.5 : -0.5, ch === 'o');
           break;
         case 'stab': {
           const notes = chord.iv.slice(0, 3).map((v) => chord.root + 24 + v + oct);
-          stab(c, out, notes, t, stepDur * (ch === 'X' ? 4 : 1.5), g * acc, layer.bright ?? 0.8);
+          stab(c, out, notes, at, stepDur * (ch === 'X' ? 4 : 1.5), g * acc, layer.bright ?? 0.8);
           break;
         }
-        case 'ostinato':
-        case 'bass':
-        case 'arp': {
+        case 'brassHit':
+          // 낮은 금관: 저음 + 근음 위 3화음
+          brassHit(c, out, [bassOf(chord) + oct, ...chord.iv.slice(0, 3).map((v) => chord.root + 12 + v + oct)], at, stepDur * (ch === 'X' ? 12 : 4), g * acc);
+          break;
+        default: {
           const d = Number(ch);
           if (!Number.isFinite(d)) break;
           // 뒤따르는 '-' 만큼 길게
           let len = 1;
           while (pat[s + len] === '-') len++;
           const m = chordTone(chord, d, oct);
-          if (layer.inst === 'ostinato') ostinato(c, out, m, t, stepDur * len * 0.95, g, layer.bright ?? 0.7);
-          else if (layer.inst === 'bass') subBass(c, out, m - 12, t, stepDur * len * 0.95, g);
-          else arpNote(c, out, m, t, stepDur * len * 0.8, g);
-          break;
+          const dur = stepDur * len * 0.95;
+          switch (layer.inst) {
+            case 'ostinato':
+              ostinato(c, out, m, at, dur, g, layer.bright ?? 0.7);
+              break;
+            case 'bass':
+              subBass(c, out, m - 12, at, dur, g);
+              break;
+            case 'arp':
+              arpNote(c, out, m, at, stepDur * len * 0.8, g);
+              break;
+            case 'marcato':
+              marcato(c, out, m, at, dur, g * acc, layer.bright ?? 0.6, pan);
+              break;
+            case 'synthBass':
+              synthBass(c, out, m - 12, at, dur, g * acc, layer.bright ?? 0.5);
+              break;
+            case 'sonar':
+              sonar(c, out, m, at, g * acc, stepDur * 3);
+              break;
+            case 'bell':
+              coldBell(c, out, m, at, stepDur * len * 2, g * acc, pan);
+              break;
+            case 'lead':
+              lead(c, out, m, at, dur, g * acc, layer.bright ?? 0.6);
+              break;
+            default:
+              break;
+          }
         }
-        default:
-          break;
       }
     });
   }

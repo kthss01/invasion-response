@@ -1,6 +1,7 @@
 // 사운드 성능 측정: 적 250 + 보스 고정 부하에서 소리 켬/끔의 프레임 시간과 프레임당 오디오 처리 시간을 비교한다.
+// 결정 72: 소리 켬을 배경음 판(이전 v1·새 v2)과 품질(full·lite)별로 나눠 잰다.
 // 사용법: npm run build:e2e && node scripts/serve.mjs dist-e2e 4191 &
-//         node scripts/perf-audio.mjs [URL] [warmup초] [측정초] [--headed]
+//         node scripts/perf-audio.mjs [URL] [warmup초] [측정초] [--headed] [--variants off,v1,v2,v2-lite]
 // 자동 재생 정책을 끄고(Chrome 플래그) 첫 입력 없이도 AudioContext 를 실행한다.
 import { chromium } from 'playwright-core';
 
@@ -8,6 +9,12 @@ const url = process.argv[2] ?? 'http://localhost:4191/survivors-lab/';
 const warmup = Number(process.argv[3] ?? 4);
 const measure = Number(process.argv[4] ?? 15);
 const headed = process.argv.includes('--headed');
+const vi = process.argv.indexOf('--variants');
+const variants = (vi >= 0 ? process.argv[vi + 1] : 'off,v2').split(',').map((v) => {
+  if (v === 'off') return { withAudio: false, score: null, quality: null };
+  const [score, quality] = v.split('-');
+  return { withAudio: true, score, quality: quality ?? 'full' };
+});
 
 const browser = await chromium.launch({
   channel: 'chrome',
@@ -22,7 +29,7 @@ const pct = (arr, p) => {
 };
 
 const results = [];
-for (const withAudio of [false, true]) {
+for (const { withAudio, score, quality } of variants) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -43,6 +50,13 @@ for (const withAudio of [false, true]) {
       return { ms: performance.now() - t0, state: window.__slAudio.engine.ctx?.state };
     });
     console.log('효과음 굽기', JSON.stringify(bake));
+    await page.evaluate(
+      ({ score, quality }) => {
+        window.__slAudio.engine.setMusicScore(score);
+        window.__slAudio.engine.setMusicQuality(quality);
+      },
+      { score, quality },
+    );
   }
   await page.evaluate(() => {
     window.__sl.app.startRun(42);
@@ -66,6 +80,10 @@ for (const withAudio of [false, true]) {
       counters: { ...a.engine.counters },
       rejected: { ...a.engine.limiter.rejected },
       track: a.engine.musicTrack,
+      score: a.engine.musicScore,
+      quality: a.engine.musicQuality,
+      // Chrome 실험 기능이 있으면 출력 끊김 통계
+      playout: a.engine.ctx?.playoutStats ? { fallbackFrames: a.engine.ctx.playoutStats.fallbackFramesEvents, fallbackSec: a.engine.ctx.playoutStats.fallbackDuration } : null,
       ctx: a.engine.ctx?.state ?? 'none',
     };
   });
@@ -73,6 +91,9 @@ for (const withAudio of [false, true]) {
     audio: withAudio,
     ctx: r.ctx,
     track: r.track,
+    score: r.score,
+    quality: r.quality?.active,
+    playout: r.playout,
     frameP50: r.app.frame.p50,
     frameP95: r.app.frame.p95,
     simP95: r.app.simPerFrame.p95,

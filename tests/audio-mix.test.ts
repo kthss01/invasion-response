@@ -1,9 +1,10 @@
 // 사운드 3차 (결정 52): 타격감(재질·크기·흔들기)과 믹싱(경보 덕킹·거리감)
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
 import { ABILITY_SOUND, BOSS_ACTION_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type AudioEventLike, type RunView } from '../src/audio/eventMap';
 import { AirAudioDirector, FALL_KEY, type AirView } from '../src/audio/airMap';
-import { MusicPlayer, TRACKS, cycleBars, gateOn, type TrackId } from '../src/audio/music';
+import { MusicPlayer, STALL_LIMIT, TRACKS, TRACKS_V1, TRACK_IDS, bassOf, cycleBars, gateOn, initialQuality, parseChord, voiceChord, type TrackId } from '../src/audio/music';
+import { theme } from '../src/audio/score';
 import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
 import { GameAudio } from '../src/audio/index';
 import { BLAST_EDGES, GUN_SHAPE, blastSize } from '../src/audio/impact';
@@ -488,5 +489,120 @@ describe('챕터 보스·재질 필드 (chapter-system 054be3a)', () => {
   it('탑승 마감 틱이 -1(착륙 전)이면 마감 긴급도로 오르지 않는다', () => {
     const d = new RunAudioDirector();
     expect(d.update(view({ dropship: { phase: 'landed', waitUntilTick: -1 }, tick: 100 })).urgency).toBe(URGENCY.landed);
+  });
+});
+
+describe('배경음 3차 (결정 72)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('자리바꿈 화음: 저음 악기는 페달음을 디딘다', () => {
+    const ch = parseChord('Ab/C');
+    expect(ch.root).toBe(44);
+    expect(bassOf(ch)).toBe(36);
+    expect(parseChord('Dm')).toEqual({ root: 38, iv: [0, 3, 7] });
+    expect(voiceChord(ch, 'low')[0]).toBe(36);
+    expect(voiceChord(parseChord('Dm'), 'open')).toEqual([50, 57, 65, 69]);
+  });
+
+  it('여섯 곡 모두 있고, 곡마다 공통 주제(으뜸음 → 5도 → 단6도)를 변주해 쓴다', () => {
+    expect(Object.keys(TRACKS).sort()).toEqual([...TRACK_IDS].sort());
+    for (const id of TRACK_IDS) {
+      const lines = TRACKS[id].sections.flatMap((sec) => Object.values(sec.lines ?? {}));
+      expect(lines.length, id).toBeGreaterThan(0);
+      const heads = lines.map((l) => [l[1][2] - l[0][2], l[2][2] - l[0][2]]);
+      expect(heads, id).toContainEqual([7, 8]);
+    }
+    expect(theme('head', 62).map((n) => n[2])).toEqual([62, 69, 70, 69]);
+  });
+
+  it('장면마다 성격이 다르다: 템포 기지 < 지휘소 < 작전 < 보스 < 공중전, 기지·지휘소·타이틀은 강도와 무관', () => {
+    const bpm = (id: TrackId) => TRACKS[id].bpm;
+    expect(bpm('base')).toBeLessThan(bpm('command'));
+    expect(bpm('command')).toBeLessThan(bpm('combat'));
+    expect(bpm('combat')).toBeLessThan(bpm('boss'));
+    expect(bpm('boss')).toBeLessThan(bpm('air'));
+    for (const id of ['title', 'base', 'command'] as const) expect(TRACKS[id].adaptive, id).toBe(false);
+    // 2차 악보에는 타이틀·지휘소가 따로 없다 (기지 곡)
+    expect(TRACKS_V1.title).toBe(TRACKS_V1.base);
+    expect(TRACKS_V1.command).toBe(TRACKS_V1.base);
+  });
+
+  it('곡 길이: 기지 100초 이상, 지휘소·작전 60초 이상', () => {
+    const sec = (id: TrackId) => (cycleBars(TRACKS[id]) * 240) / TRACKS[id].bpm;
+    expect(sec('base')).toBeGreaterThan(100);
+    expect(sec('command')).toBeGreaterThan(60);
+    expect(sec('combat')).toBeGreaterThan(60);
+    expect(sec('title')).toBeGreaterThan(40);
+  });
+
+  const tick = (p: MusicPlayer, c: { currentTime: number }, sec: number) => {
+    const end = c.currentTime + sec;
+    while (c.currentTime < end) {
+      c.currentTime += 0.025;
+      p.tick();
+    }
+  };
+
+  it('악보 판은 다음 마디 경계에서 바뀌고, 같은 장면의 곡을 이어 연주한다', () => {
+    const osc = { n: 0 };
+    const c = musicCtx(osc);
+    const p = new MusicPlayer(c as unknown as AudioContext, c.createGain() as unknown as AudioNode, true);
+    const run = p as unknown as { score: string; track: TrackId | null };
+    p.play('combat');
+    tick(p, c, 1);
+    p.setScore('v1');
+    expect(p.currentScore).toBe('v1');
+    expect(run.score).toBe('v2'); // 마디 중간
+    tick(p, c, 2.5);
+    expect(run.score).toBe('v1');
+    expect(run.track).toBe('combat');
+  });
+
+  it('가벼운 판은 꾸밈 층을 빼고 합주 목소리를 줄인다', () => {
+    const count = (q: 'full' | 'lite') => {
+      const osc = { n: 0 };
+      const c = musicCtx(osc);
+      const p = new MusicPlayer(c as unknown as AudioContext, c.createGain() as unknown as AudioNode, true);
+      p.setQuality(q);
+      p.setIntensity(1);
+      p.play('combat');
+      tick(p, c, 30);
+      return osc.n;
+    };
+    const full = count('full');
+    const lite = count('lite');
+    expect(lite).toBeLessThan(full * 0.75);
+  });
+
+  it('품질 자동: 코어 2개 이하·메모리 2GB 이하는 처음부터 가볍게, 예약이 자주 늦으면 가볍게 내린다', () => {
+    expect(initialQuality({ hardwareConcurrency: 2 })).toBe('lite');
+    expect(initialQuality({ hardwareConcurrency: 8, deviceMemory: 2 })).toBe('lite');
+    expect(initialQuality({ hardwareConcurrency: 8, deviceMemory: 8 })).toBe('full');
+    expect(initialQuality(undefined)).toBe('full');
+    vi.useFakeTimers();
+    const c = musicCtx({ n: 0 });
+    const p = new MusicPlayer(c as unknown as AudioContext, c.createGain() as unknown as AudioNode, false);
+    p.setQuality('full');
+    p.setQuality('auto');
+    p.play('combat');
+    const sched = p as unknown as { schedule(): void };
+    // 매번 0.3초씩 늦게 불린다 (메인 스레드가 막힌 상황)
+    for (let i = 0; i <= STALL_LIMIT; i++) {
+      c.currentTime += 0.3;
+      sched.schedule();
+    }
+    expect(p.musicQuality.active).toBe('lite');
+    p.dispose();
+    // 고정 'full' 이면 내리지 않는다
+    const c2 = musicCtx({ n: 0 });
+    const p2 = new MusicPlayer(c2 as unknown as AudioContext, c2.createGain() as unknown as AudioNode, false);
+    p2.setQuality('full');
+    p2.play('combat');
+    for (let i = 0; i <= STALL_LIMIT; i++) {
+      c2.currentTime += 0.3;
+      (p2 as unknown as { schedule(): void }).schedule();
+    }
+    expect(p2.musicQuality.active).toBe('full');
+    p2.dispose();
   });
 });

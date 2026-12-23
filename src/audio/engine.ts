@@ -2,7 +2,7 @@
 // AudioContext 는 첫 사용자 입력에서 만들고 재개한다(브라우저 자동 재생 정책).
 import { DEFAULT_LIMITER, VoiceLimiter, type LimiterOptions } from './limiter';
 import { AmbiencePlayer, type SiteId } from './ambience';
-import { MusicPlayer, type TrackId } from './music';
+import { MusicPlayer, type MusicQuality, type QualitySetting, type ScoreId, type TrackId } from './music';
 import { BUS_IDS, effectiveGain, loadSettings, saveSettings, type AudioSettings, type BusId, type KeyValueStore } from './settings';
 import { RENDER_ORDER, SOUNDS, isSoundId, type SoundDef, type SoundId } from './sounds';
 
@@ -115,6 +115,8 @@ export class AudioEngine {
   private wantTrack: TrackId | null = null;
   private wantIntensity = 0;
   private wantUrgency = 0;
+  private wantScore: ScoreId = 'v2';
+  private wantQuality: QualitySetting = 'auto';
   private paused = false;
   /** 마지막 beginFrame 시각. 런 밖(메뉴)에서는 프레임 호출이 없으므로 재생 시 스스로 갱신한다 */
   private frameAt = -1;
@@ -190,6 +192,8 @@ export class AudioEngine {
       this.music = new MusicPlayer(c, this.musicDuck.node, this.deps.offline === true);
       this.music.setIntensity(this.wantIntensity);
       this.music.setUrgency(this.wantUrgency);
+      this.music.setScore(this.wantScore);
+      if (this.wantQuality !== 'auto') this.music.setQuality(this.wantQuality);
       if (this.wantTrack) this.music.play(this.wantTrack);
       if (this.paused) this.music.setPaused(true);
     }
@@ -468,6 +472,26 @@ export class AudioEngine {
   setIntensity(v: number): void {
     this.wantIntensity = v;
     this.music?.setIntensity(v);
+  }
+
+  /** 악보 판 (결정 72): v2 = 3차(기본), v1 = 2차. 음향 실험실의 전후 비교용 */
+  setMusicScore(s: ScoreId): void {
+    this.wantScore = s;
+    this.music?.setScore(s);
+  }
+
+  get musicScore(): ScoreId {
+    return this.music?.currentScore ?? this.wantScore;
+  }
+
+  /** 음악 품질 (결정 72): auto 는 기기·예약 지연으로 고른다 */
+  setMusicQuality(q: QualitySetting): void {
+    this.wantQuality = q;
+    this.music?.setQuality(q);
+  }
+
+  get musicQuality(): { setting: QualitySetting; active: MusicQuality } {
+    return this.music?.musicQuality ?? { setting: this.wantQuality, active: this.wantQuality === 'lite' ? 'lite' : 'full' };
   }
 
   /** 긴급도 (탈출 시계 층, 결정 52) */

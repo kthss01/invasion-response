@@ -856,6 +856,8 @@ export function sceneMusic(mode: string): TrackId | null | 'run' {
   if (/result/i.test(mode)) return null;
   // 지상 런(run)·공중전(air…)과 그 일시정지(…paused)는 런 쪽 연출이 곡을 정한다
   if (/^(run|air)/i.test(mode) || /paused/i.test(mode)) return 'run';
-  // title·select·briefing·debrief 와 기지·지휘소 화면
+  // 결정 72: 타이틀·엔딩은 주제곡, 지휘소·작전 선택·브리핑은 감시하는 지휘소 곡, 나머지(기지·귀환 보고·패배)는 기지 곡
+  if (/^(title|ending)/i.test(mode)) return 'title';
+  if (/^(command|select|briefing)/i.test(mode)) return 'command';
   return 'base';
 }

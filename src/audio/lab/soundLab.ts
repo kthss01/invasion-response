@@ -3,7 +3,7 @@
 // 귀로 들어 보는 도구일 뿐 캠페인 결과에 영향이 없다.
 import { audio } from '../index';
 import { SITES, type SiteId } from '../ambience';
-import type { TrackId } from '../music';
+import { TRACK_IDS, type QualitySetting, type ScoreId, type TrackId } from '../music';
 import { SOUNDS, type SoundId } from '../sounds';
 import { SCENES } from './scenes';
 
@@ -18,7 +18,9 @@ let far = 0;
 let preview: { ctx: AudioContext; src: AudioBufferSourceNode } | null = null;
 
 const SITE_NAMES: Record<SiteId, string> = { city: '도시', industrial: '산업·연구 단지', wild: '숲·농지', crash: '추락지', alien: '외계 시설', base: '기지', command: '지휘소' };
-const TRACK_NAMES: Record<TrackId, string> = { base: '지휘소·기지', combat: '작전', boss: '보스', air: '공중전' };
+const TRACK_NAMES: Record<TrackId, string> = { title: '타이틀', base: '기지', command: '지휘소', combat: '작전', boss: '보스', air: '공중전' };
+const SCORE_NAMES: Record<ScoreId, string> = { v2: '새 곡 (3차, 결정 72)', v1: '이전 곡 (2차)' };
+const QUALITY_NAMES: Record<QualitySetting, string> = { auto: '자동 (기기·예약 지연)', full: '전체', lite: '가볍게 (꾸밈 층·합주 목소리 줄임)' };
 
 /** 음향 실험실이 열려 있나 */
 export function soundLabOpen(): boolean {
@@ -82,8 +84,12 @@ export function soundLabPanel(): HTMLElement {
 
 function musicSection(): HTMLElement {
   const { root, body } = section('음악 — 곡·강도·긴급도');
-  const tracks: (TrackId | null)[] = [null, 'base', 'combat', 'boss', 'air'];
+  const tracks: (TrackId | null)[] = [null, ...TRACK_IDS];
+  const q = audio.engine.musicQuality;
   body.append(
+    selectRow('악보', (['v2', 'v1'] as const).map((s) => [s, SCORE_NAMES[s]] as const), audio.engine.musicScore, (s) => {
+      audio.engine.setMusicScore(s);
+    }, 'labScore'),
     selectRow('곡', tracks.map((t) => [t, t ? TRACK_NAMES[t] : '없음'] as const), track, (t) => {
       track = t;
       audio.engine.setMusic(t);
@@ -99,7 +105,10 @@ function musicSection(): HTMLElement {
       urgency = v;
       audio.engine.setUrgency(v);
     }, 'labUrgency'),
-    el('p', 'sbx-note', '강도·긴급도 층은 다음 마디 경계에서 켜지고 꺼진다. 보스 곡 단계 문턱은 0.45·0.7·0.92.'),
+    selectRow('품질', (['auto', 'full', 'lite'] as const).map((s) => [s, QUALITY_NAMES[s]] as const), q.setting, (s) => {
+      audio.engine.setMusicQuality(s);
+    }, 'labQuality'),
+    el('p', 'sbx-note', `강도·긴급도 층과 악보 바꿈은 다음 마디 경계에서 반영된다. 보스 곡 단계 문턱은 0.45·0.7·0.92. 지금 품질: ${q.active === 'lite' ? '가볍게' : '전체'}. 이전 곡(2차)에는 타이틀·지휘소 곡이 따로 없어 기지 곡이 나온다.`),
   );
   return root;
 }

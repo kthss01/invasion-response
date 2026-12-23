@@ -4,7 +4,7 @@
 import { BAND_NAMES, measure, prominenceDb, type Measurement } from '../analysis';
 import { offlineRenderer, type BufferRenderer } from '../engine';
 import { GameAudio } from '../index';
-import { cycleBars, TRACKS, type TrackId } from '../music';
+import { cycleBars, SCORES, TRACKS, TRACK_IDS, type MusicQuality, type ScoreId, type TrackId } from '../music';
 import { RENDER_ORDER, SOUNDS, type SoundDef, type SoundId } from '../sounds';
 import { ALERT_WINDOW, SCENES, seeded, seededPerId, type SceneDef } from './scenes';
 
@@ -154,4 +154,145 @@ export async function measureAll(ids?: readonly string[]): Promise<{ scenes: Sce
   const scenes: SceneReport[] = [];
   for (const s of SCENES) if (!ids || ids.includes(s.id)) scenes.push(await measureScene(s));
   return { scenes, cycles: trackCycles() };
+}
+
+// ─── 배경음 측정 (결정 72) ───
+
+export interface TrackRenderOptions {
+  score?: ScoreId;
+  intensity?: number;
+  urgency?: number;
+  quality?: MusicQuality;
+  seconds?: number;
+  sampleRate?: number;
+}
+
+/**
+ * 곡 하나만 오프라인으로 렌더한다 (게임과 같은 음악 버스·압축기 경로). 예약(JS) 시간을 따로 잰다.
+ * renderMs 는 오디오 처리(발진기·필터·잔향)에 든 시간에 가깝다: 오디오 초 ÷ 렌더 초 = 실시간 대비 배속.
+ */
+export async function renderTrack(
+  id: TrackId,
+  o: TrackRenderOptions = {},
+): Promise<{ buffer: AudioBuffer; renderMs: number; scheduleMs: number; voices: number; startsPerSec: number }> {
+  const sr = o.sampleRate ?? SAMPLE_RATE;
+  const seconds = o.seconds ?? 30;
+  const off = new OfflineAudioContext(2, Math.ceil(seconds * sr), sr);
+  const audio = new GameAudio(
+    { createContext: () => off as unknown as AudioContext, renderer: cachedRenderer, store: null, offline: true, random: seededPerId(7919) },
+    { synth: null, makeUtterance: null },
+  );
+  const e = audio.engine;
+  e.unlock();
+  await e.whenReady();
+  e.setMusicScore(o.score ?? 'v2');
+  if (o.quality) e.setMusicQuality(o.quality);
+  e.setIntensity(o.intensity ?? 0.5);
+  e.setUrgency(o.urgency ?? 0);
+  e.setMusic(id);
+  // 부하 지표: 발진기·잡음 소스가 동시에 몇 개 울리는가 (시작~정지 길이의 합 ÷ 곡 길이). 기계가 바빠도 흔들리지 않는다
+  const voice = { sec: 0, n: 0 };
+  const wrap = <T extends AudioScheduledSourceNode>(make: () => T): (() => T) => () => {
+    const node = make();
+    let at = 0;
+    const start = node.start.bind(node);
+    const stop = node.stop.bind(node);
+    node.start = ((when = 0, ...rest: number[]) => {
+      at = when;
+      voice.n++;
+      (start as (...a: number[]) => void)(when, ...rest);
+    }) as typeof node.start;
+    node.stop = ((when = 0) => {
+      voice.sec += Math.max(0, Math.min(seconds, when) - at);
+      stop(when);
+    }) as typeof node.stop;
+    return node;
+  };
+  off.createOscillator = wrap(off.createOscillator.bind(off));
+  off.createBufferSource = wrap(off.createBufferSource.bind(off));
+  let scheduleMs = 0;
+  const tick = (): void => {
+    const t0 = performance.now();
+    e.tickMusic();
+    scheduleMs += performance.now() - t0;
+  };
+  tick();
+  const dt = 0.025;
+  for (let f = 1; f < Math.floor(seconds / dt); f++) {
+    void off.suspend(f * dt).then(() => {
+      tick();
+      void off.resume();
+    });
+  }
+  const t0 = performance.now();
+  const buffer = await off.startRendering();
+  return { buffer, renderMs: Math.round(performance.now() - t0), scheduleMs: +scheduleMs.toFixed(1), voices: +(voice.sec / seconds).toFixed(1), startsPerSec: +(voice.n / seconds).toFixed(1) };
+}
+
+/** 좌우 넓이: 옆 성분(L−R)과 가운데 성분(L+R)의 에너지 비 (dB). −∞ 에 가까울수록 한 점 */
+export function stereoWidthDb(b: AudioBuffer): number {
+  if (b.numberOfChannels < 2) return -99;
+  const l = b.getChannelData(0);
+  const r = b.getChannelData(1);
+  let es = 0;
+  let em = 0;
+  for (let i = 0; i < l.length; i++) {
+    const m = l[i] + r[i];
+    const sd = l[i] - r[i];
+    em += m * m;
+    es += sd * sd;
+  }
+  return em > 0 ? +(10 * Math.log10(Math.max(1e-12, es / em))).toFixed(1) : -99;
+}
+
+export interface TrackReport {
+  id: TrackId;
+  score: ScoreId;
+  intensity: number;
+  quality: MusicQuality;
+  seconds: number;
+  m: Measurement;
+  widthDb: number;
+  renderMs: number;
+  /** 오디오 1초를 만드는 데 든 렌더 시간(ms) */
+  renderMsPerSec: number;
+  /** 오디오 1초 분량을 예약하는 데 든 JS 시간(ms) */
+  scheduleMsPerSec: number;
+  /** 평균 동시 발음 수 (발진기 + 잡음 소스) */
+  voices: number;
+  /** 초당 새로 시작하는 소스 수 */
+  startsPerSec: number;
+  cycleSec: number;
+}
+
+/** 곡별 측정: 판(v1·v2) × 강도 (측정 스크립트 scripts/music-measure.mjs 가 부른다) */
+export async function measureTracks(opts: { ids?: readonly TrackId[]; scores?: readonly ScoreId[]; intensities?: readonly number[]; qualities?: readonly MusicQuality[]; seconds?: number } = {}): Promise<TrackReport[]> {
+  const out: TrackReport[] = [];
+  const seconds = opts.seconds ?? 40;
+  for (const score of opts.scores ?? (['v1', 'v2'] as const)) {
+    for (const id of opts.ids ?? TRACK_IDS) {
+      for (const intensity of opts.intensities ?? [0.3, 1]) {
+        for (const quality of opts.qualities ?? (['full'] as const)) {
+          const { buffer, renderMs, scheduleMs, voices, startsPerSec } = await renderTrack(id, { score, intensity, quality, seconds });
+          const tracks = SCORES[score];
+          out.push({
+            id,
+            score,
+            intensity,
+            quality,
+            seconds,
+            m: measure(channels(buffer), buffer.sampleRate),
+            widthDb: stereoWidthDb(buffer),
+            renderMs,
+            renderMsPerSec: +(renderMs / seconds).toFixed(1),
+            scheduleMsPerSec: +(scheduleMs / seconds).toFixed(2),
+            voices,
+            startsPerSec,
+            cycleSec: +((cycleBars(tracks[id]) * 240) / tracks[id].bpm).toFixed(1),
+          });
+        }
+      }
+    }
+  }
+  return out;
 }
