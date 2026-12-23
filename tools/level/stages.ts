@@ -1,6 +1,7 @@
 // 캠페인 진행 순서대로 놓은 측정 조건 (결정 53, docs/design/08-level-design.md).
 // 위협도는 실제 출격과 같게 "외계 진척 단계(개월) + 미션 난이도"로 둔다(src/meta/missions.ts launchThreat).
 // 대원 능력치는 병과 특성 + 진급 상승 평균(classes.ts CLASS_RULES)을 더해 실제 명단에 가깝게 만든다.
+import { applyFatigue } from '../../src/meta/fatigue';
 import { CHAPTERS } from '../../src/content/chapters';
 import { grantFinalPsi } from '../../src/content/psi';
 import { ABILITIES, CLASS_RULES, FIXED_ABILITY_RANKS } from '../../src/content/classes';
@@ -128,6 +129,8 @@ export interface LaunchOptions {
   bystanders?: boolean;
   /** 현장 이름 (content/missions.ts REGIONS). 장소를 고정해 비교할 때 */
   region?: string;
+  /** 분대 전원의 피로 0~100 (16 문서 3절). 지침·탈진이 승률에 주는 영향을 볼 때 */
+  fatigue?: number;
   /** 분대 전원에서 뺄 능력 id (예: 7계급 고정 능력을 하나씩 끄며 비교) */
   drop?: string[];
 }
@@ -150,6 +153,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
     const picks = opt.mechPicks ?? ([1, 2, 3] as const).map((t) => mechOptions(t)[(seed >> (t - 1)) & 1].id);
     Object.assign(m, { mech: { suit, picks }, targetPriority: 'nearest' });
   }
+  if (opt.fatigue) for (const m of squad) applyFatigue(m, opt.fatigue);
   const l = storyLaunch(chapter, seed, general ? squad : grantFinalPsi(squad, chapter.id), opt.threat ?? st.threat);
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (opt.hpCells) l.hpCells = true;

@@ -4,6 +4,7 @@
 //             칸마다 위협도를 다르게 주려면 C2@5 처럼 적는다 (--threat 보다 먼저)
 //   --from    첫 시드 (기본 1). 후보 고르기와 최종 확인에 다른 시드 묶음을 쓸 때
 //   --patch   수치 실험용 JSON 또는 JSON 파일: {"balance":{...},"chapters":{"1":{...}}}
+//   --fatigue 60   분대 전원의 피로 (16 문서 3절). 지침 50~, 탈진 75~
 //   --no-cover   낮은 엄폐물 없이 잰다 (결정 62 비교용)
 //   --reload smart|spam   봇이 직접 장전(R)을 쓴다: 적이 멀 때만 / 1초마다 (결정 73 비교용)
 //   --shift on|horde|levels   뱀서 전환으로 잰다 (결정 79): 모두 / 많은 적만 / 분대 레벨만. --tactic mix|none|전술ID 로 전술 고르기를 정한다
@@ -72,6 +73,7 @@ const extra = {
   ...(args.bystanders ? { bystanders: true } : {}),
   ...(args.region ? { region: args.region } : {}),
   ...(args.drop ? { drop: args.drop.split(',') } : {}),
+  ...(args.fatigue ? { fatigue: Number(args.fatigue) } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
   ...(args['hp-cells'] ? { hpCells: true } : {}),
   ...(args.reload ? { reload: args.reload } : {}),

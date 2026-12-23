@@ -341,12 +341,16 @@
 .launch .launch-squad ~ .slot-grid {
   gap: 4px;
 }
+.launch .launch-squad ~ .slot-grid .slot-card:has(.gear-tile) {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
 .launch-squad {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 3px var(--sp-3);
+  gap: 2px var(--sp-3);
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 .launch-squad .sq-tabs {
   margin: 0;
