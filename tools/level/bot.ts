@@ -124,7 +124,7 @@ function moveBot(s: RunState, style: BotStyle): void {
     const t = o.target;
     goal = t.suppressed ? { x: t.x, y: t.y, stopAt: o.def.holdRadius * 0.5 } : { x: t.x, y: t.y, stopAt: 0, orbit: ELITE_RING };
     if (t.suppressed) avoidWeight *= HOLD_AVOID;
-  } else if (o.kind === 'rescue' && o.following < o.def.required) {
+  } else if (o.kind === 'rescue' && o.following < (o.def.evac ? o.civilians.filter((c) => c.state !== 'dead').length : o.def.required)) {
     // 가까운 시민부터 데려온다. 필요한 인원을 채우면 보스전으로 넘어간다
     let bd = Infinity;
     for (const c of o.civilians) {

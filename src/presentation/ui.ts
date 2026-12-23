@@ -14,7 +14,7 @@ import {
 } from '../content/content';
 import type { RunState } from '../simulation/state';
 import { objectiveAchieved } from '../simulation/objectives';
-import { bossName, dropshipLine } from './objectiveText';
+import { bossName, dropshipLine, extractLabel } from './objectiveText';
 import { SquadBar } from './hud/squadBar';
 import { LOOT_KINDS, type LootKind } from '../content/visuals';
 import { LOOT_NAMES } from '../content/content';
@@ -338,6 +338,7 @@ export class Ui {
     }
     // 이미 철수 중이거나 목표를 달성해 후송 지점이 열렸으면 철수 버튼은 의미가 없다
     const abortDone = state.abortRequested || achieved || state.dropship !== null || state.outcome !== null;
+    setText(this.abortBtn, `${extractLabel(state).label} (X)`);
     if (this.abortBtn.disabled !== abortDone) {
       this.abortBtn.disabled = abortDone;
       this.abortBtn.title = abortDone ? '이미 수송기가 오고 있습니다' : '';

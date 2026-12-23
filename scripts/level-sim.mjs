@@ -1,6 +1,6 @@
 // 레벨 디자인 측정 (결정 53, docs/design/08-level-design.md). 캠페인 단계 × 작전을 여러 시드로 돌려 난이도 지표를 표로 낸다.
 // 실행: node scripts/level-sim.mjs --cells A1,B2 --seeds 12 --workers 3 [--bot novice] [--classes assault,sniper] [--threat 3]
-//   --cells   단계 글자 + 챕터 번호 (tools/level/stages.ts). all 이면 전체. 번호 대신 임무 종류를 쓰면 일반 작전 (예: Bdestroy)
+//   --cells   단계 글자 + 챕터 번호 (tools/level/stages.ts). all 이면 전체. 번호 대신 임무 종류를 쓰면 일반 작전 (예: Bdestroy, Brescue)
 //   --from    첫 시드 (기본 1). 후보 고르기와 최종 확인에 다른 시드 묶음을 쓸 때
 //   --patch   수치 실험용 JSON 또는 JSON 파일: {"balance":{...},"chapters":{"1":{...}}}
 //   --no-cover   낮은 엄폐물 없이 잰다 (결정 62 비교용)

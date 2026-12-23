@@ -262,7 +262,7 @@ function objectiveBot(s: RunState): void {
         }
       }
     }
-  } else if (o.kind === 'rescue' && o.following < o.def.required) {
+  } else if (o.kind === 'rescue' && o.following < (o.def.evac ? o.civilians.filter((c) => c.state !== 'dead').length : o.def.required)) {
     // 구조: 가장 가까운 기다리는 시민에게 (필요 인원을 모으면 기존 봇이 보스로 간다)
     let bd = Infinity;
     for (const c of o.civilians) {

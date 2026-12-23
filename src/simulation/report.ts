@@ -3,6 +3,7 @@
 import type { MissionReport, RunLoot, SoldierRunOutcome, SoldierRunResult } from '../squad/contract';
 import { findEnemyResearch } from '../content/research';
 import { recoveredLoot } from './loot';
+import { evacRescue } from './objectives';
 import type { RunState } from './state';
 
 /**
@@ -52,6 +53,7 @@ export function buildMissionReport(state: RunState): MissionReport {
     captives,
     items,
   };
+  const evac = evacRescue(state);
   return {
     missionId: state.launch.mission.id,
     outcome,
@@ -59,5 +61,15 @@ export function buildMissionReport(state: RunState): MissionReport {
     materialsGained: materials,
     timeSec: Math.round(state.time * 100) / 100,
     loot,
+    // 일반 구조 작전: 이륙한 수송기에 실제로 탄 생존자만 센다. 전멸하면 수송기가 돌아오지 못한 것으로 본다
+    ...(evac
+      ? {
+          rescue: {
+            total: evac.civilians.length,
+            boarded: outcome === 'failed' ? [] : evac.boarded.slice(),
+            lost: evac.civilians.filter((c) => c.state === 'dead').length,
+          },
+        }
+      : {}),
   };
 }

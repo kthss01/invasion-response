@@ -55,6 +55,13 @@ export interface RescueObjectiveDef {
   distMax: number;
   findRadius: number; // 활동 대원 ↔ 시민 거리가 이 값 이하이면 따라오기 시작
   hp: number; // 시민 HP
+  /** 숨은 시민을 꺼내는 데 필요한 누적 시간(초). 대원이 findRadius 안에 머물러야 쌓인다. 없으면 닿는 순간 따라온다 */
+  freeTime?: number;
+  /**
+   * 수송기 탑승 판정 (일반 구조 작전, 결정 50). true 면 수송기에 실제로 탄 시민만 구조로 세고, required 명 이상 타면 성공이다.
+   * 시민 자리는 가까운 곳부터 먼 곳까지 고르게 흩어진다. 없으면 챕터 4 규칙(따라오는 인원으로 판정)
+   */
+  evac?: boolean;
 }
 
 /**
@@ -580,6 +587,7 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       if (!Number.isInteger(o.civilians) || o.civilians < 1) errors.push(`${c.id}.civilians: 1 이상 정수가 아님`);
       if (!Number.isInteger(o.required) || o.required < 1 || o.required > o.civilians) errors.push(`${c.id}.required: 1 이상 civilians 이하 정수가 아님`);
       if (o.distMin > o.distMax) errors.push(`${c.id}: distMin > distMax`);
+      if (o.freeTime !== undefined) pos('freeTime', o.freeTime);
       break;
     case 'destroy':
       pos('distMin', o.distMin);

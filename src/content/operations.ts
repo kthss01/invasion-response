@@ -3,8 +3,11 @@
 // 여기에 없는 종류는 같은 목표를 쓰는 챕터 정의를 그대로 빌린다 (simulation/launch.ts missionChapter).
 import type { MissionKind } from '../squad/contract';
 import type { ChapterDef } from './chapters';
+import { RESCUE_OPERATION } from './rescueMission';
 
 export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
+  /** 구조 (결정 50): 챕터 4(번식 모체·야간)가 아니라 전용 정의를 쓴다 */
+  rescue: RESCUE_OPERATION,
   /** 거점 파괴 (결정 62): 구조물 셋을 골라 가며 부순다. 구조물이 적을 계속 내보내므로 오래 두면 불리하다 */
   destroy: {
     id: 'op-destroy',

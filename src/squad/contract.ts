@@ -141,7 +141,7 @@ export const SQUAD_SIZE = { initial: 4, max: 6 } as const;
 export type MissionKind = 'recover' | 'rescue' | 'destroy' | 'capture' | 'eliminate' | 'defend' | 'defuse' | 'escort';
 
 /** 시뮬레이션이 현재 지원하는 미션 종류. 메타 쪽 일반 미션 생성은 이 목록 안에서만 고른다. 시뮬레이션이 종류를 추가하면 여기도 늘린다. */
-export const SUPPORTED_MISSION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate', 'destroy', 'defuse', 'escort'];
+export const SUPPORTED_MISSION_KINDS: readonly MissionKind[] = ['recover', 'capture', 'eliminate', 'destroy', 'defuse', 'escort', 'rescue'];
 
 /** 작전실 미션 목록의 한 항목 */
 export interface MissionOffer {
@@ -163,9 +163,10 @@ export interface MissionOffer {
   /**
    * 미션 출처 (04 3.6). 'crash' = 공중전 격추로 생긴 추락지 회수, 'abduction' = 납치(3곳 묶음), 'terror' = 테러,
    * 'council' = 협약 특수 임무, 'landed' = 요격하지 않은 비행체의 착륙지 강습,
-   * 'supply' = 보급품 확보(시료 중심), 'salvage' = 잔해 수집(합금 중심) — 자원 미션(결정 51), 시뮬레이션은 회수 목표
+   * 'supply' = 보급품 확보(시료 중심), 'salvage' = 잔해 수집(합금 중심) — 자원 미션(결정 51), 시뮬레이션은 회수 목표,
+   * 'rescue' = 구조 요청 — 신병 후보를 얻는 구조 작전 (결정 50)
    */
-  origin?: 'crash' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage';
+  origin?: 'crash' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage' | 'rescue';
   /** 공포 계산에 쓰는 협약 지역 ID (src/content/strategy.ts STRATEGY_REGIONS). region 은 현장 표시명이다 */
   regionId?: string;
   /** 납치 3곳 묶음 ID. 같은 묶음에서 하나를 고르면 나머지는 미대응으로 처리된다 */
@@ -237,6 +238,18 @@ export interface MissionReport {
   timeSec: number;
   /** 연구 재료가 되는 노획 보고 (선택. docs/design/05-research.md 7절) */
   loot?: RunLoot;
+  /** 일반 구조 작전의 생존자 보고 (결정 50). 구조 작전이 아니거나 중단된 작전이면 없다 */
+  rescue?: RescueReport;
+}
+
+/** 일반 구조 작전의 생존자 보고. 번호는 0부터이며 누구인지는 메타가 미션 시드와 번호로 정한다 */
+export interface RescueReport {
+  /** 현장에 있던 생존자 수 */
+  total: number;
+  /** 수송기에 실제로 탄 생존자 번호 (탄 순서). 전멸이면 빈 목록 */
+  boarded: number[];
+  /** 숨진 생존자 수 */
+  lost: number;
 }
 
 // ─── 연구 (docs/design/05-research.md 9.3, 추가만 한다) ───

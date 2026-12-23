@@ -28,6 +28,7 @@ function objectiveSummary(s: RunState) {
         required: o.def.required,
         following: o.following,
         alive: o.civilians.filter((c) => c.state !== 'dead').length,
+        boarded: o.boarded.slice(),
         achieved: o.achieved,
         failed: o.failed,
         civilians: o.civilians.map((c) => ({ x: c.x, y: c.y, state: c.state, hp: c.hp })),
@@ -145,6 +146,11 @@ export function installDebugHooks(app: App): void {
         for (const c of o.civilians) {
           hooks.moveSquad(c.x, c.y);
           hooks.fastForwardAuto(1 / 60);
+          // 일반 구조 작전은 곁에 머물러야 나온다 (freeTime)
+          for (let i = 0; i < 100 && c.state === 'waiting' && s.phase !== 'ended'; i++) {
+            hooks.moveSquad(c.x, c.y);
+            hooks.fastForwardAuto(0.1);
+          }
         }
       } else if (o.kind === 'escort') {
         // 막힌 곳을 치우고 도착 직전까지 옮긴다: 마지막 구간은 실제로 달린다
@@ -188,6 +194,15 @@ export function installDebugHooks(app: App): void {
       for (const m of s.squad) {
         m.x += dx;
         m.y += dy;
+      }
+      // 일반 구조 작전: 따라오는 시민도 함께 옮긴다 (두고 가면 수송기에 타지 못한다)
+      const o = s.objective;
+      if (o.kind === 'rescue' && o.def.evac) {
+        for (const c of o.civilians) {
+          if (c.state !== 'following') continue;
+          c.x += dx;
+          c.y += dy;
+        }
       }
     },
     /**

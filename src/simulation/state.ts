@@ -483,6 +483,10 @@ export type GameEvent =
   /** 구조 목표: 시민 발견(따라오기 시작)·사망 / 파괴 목표: 구조물 파괴 */
   | { type: 'civilianFound'; x: number; y: number }
   | { type: 'civilianLost'; x: number; y: number; alive: number }
+  /** 시민이 수송기에 탔다 (일반 구조 작전). boarded = 지금까지 탄 시민 수 */
+  | { type: 'civilianBoarded'; index: number; x: number; y: number; boarded: number }
+  /** 수송기가 떠날 때 타지 못한 살아 있는 시민 수 (일반 구조 작전, 0 이면 보내지 않는다) */
+  | { type: 'civiliansLeft'; count: number }
   | { type: 'structureDestroyed'; x: number; y: number; remaining: number }
   /** 확산 저지: 전원 장치를 끔(남은 수, 늘어난 초) / 본체 정지 / 시간 초과로 확산 */
   | { type: 'nodeCut'; x: number; y: number; remaining: number; addSec: number }

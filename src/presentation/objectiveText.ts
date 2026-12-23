@@ -5,6 +5,7 @@ import type { GameEvent, Outcome, RunState } from '../simulation/state';
 import { coreExposed } from '../simulation/defuse';
 import { holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
+import { evacReady, evacRescue, type RescueObjectiveState } from '../simulation/objectives';
 
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -37,6 +38,40 @@ export function dropshipLine(state: RunState): string | null {
   }
 }
 
+/** 일반 구조 작전: 찾은 인원, 태운 인원, 지금 떠나도 되는지를 한 줄로 */
+function evacLine(state: RunState, o: RescueObjectiveState, ship: string | null): ObjectiveLine {
+  const d = o.def;
+  const waiting = o.civilians.filter((c) => c.state === 'waiting').length;
+  const alive = o.civilians.filter((c) => c.state !== 'dead').length;
+  if (o.failed) return { text: `구조 실패: ${CIVILIAN_NAME} 생존 ${alive} / 필요 ${d.required}`, progress: null };
+  const phase = state.dropship?.phase;
+  if (phase === 'landed' || phase === 'departing' || phase === 'gone') {
+    return { text: `${CIVILIAN_NAME} 탑승 ${o.boarded.length} / ${d.civilians} — ${ship}`, progress: o.boarded.length / d.civilians };
+  }
+  if (ship) return { text: `${CIVILIAN_NAME} ${o.following}명 호위 — ${ship}`, progress: o.following / d.civilians };
+  const freeing = o.civilians.find((c) => c.state === 'waiting' && c.freeTicks > 0);
+  const tail = evacReady(o) ? `남은 신호 ${waiting} · X로 지금 떠날 수 있다` : freeing ? '곁에 머물러 꺼내는 중' : `성공까지 ${d.required - o.following}명 더`;
+  return { text: `목표: ${CIVILIAN_NAME} 구조 ${o.following} / ${d.civilians} — ${tail}`, progress: o.following / d.civilians };
+}
+
+/** 탈출 요청이 지금 무엇을 뜻하는지. 구조 작전에서 필요 인원이 모였으면 철수가 아니라 그 인원만 태우고 떠나기다 */
+export function extractLabel(state: RunState): { label: string; confirm: string; title: string } {
+  const evac = evacRescue(state);
+  if (evac && evacReady(evac)) {
+    const n = evac.following;
+    return {
+      label: `${n}명 태우고 떠나기`,
+      confirm: '떠나기 확인: X 다시',
+      title: `수송기가 30초 뒤 착륙 지점에 온다. 지금 데리고 있는 ${CIVILIAN_NAME} ${n}명만 태우고 떠난다. 남은 신호는 포기한다. 한 번 더 눌러 확인.`,
+    };
+  }
+  return {
+    label: '탈출 요청',
+    confirm: '탈출 확인: X 다시',
+    title: '탈출 요청: 수송기가 30초 뒤 착륙 지점에 온다. 목표 전이면 철수(작전 실패, 확보 전리품만). 한 번 더 눌러 확인.',
+  };
+}
+
 export function objectiveLine(state: RunState): ObjectiveLine {
   const o = state.objective;
   const ship = dropshipLine(state);
@@ -60,6 +95,7 @@ export function objectiveLine(state: RunState): ObjectiveLine {
     }
     case 'rescue': {
       const d = o.def;
+      if (d.evac) return evacLine(state, o, ship);
       const alive = o.civilians.filter((c) => c.state !== 'dead').length;
       if (o.failed) return { text: `구조 실패: ${CIVILIAN_NAME} 생존 ${alive} / 필요 ${d.required}`, progress: null };
       const boss = state.chapter.boss.enabled && !state.bossDefeated ? ` · ${bossName(state)} 제거` : '';
@@ -134,6 +170,10 @@ export function eventNotice(ev: GameEvent): string | null {
       return '목표 달성. 수송기 출발 — 쓰러진 대원을 업고 착륙 지점으로 이동하라.';
     case 'soldierLeftBehind':
       return ev.downed ? '쓰러진 대원을 두고 떠났다.' : '대원이 수송기를 놓쳤다. 실종 처리.';
+    case 'civilianBoarded':
+      return `${CIVILIAN_NAME} 탑승 — ${ev.boarded}명째.`;
+    case 'civiliansLeft':
+      return `${CIVILIAN_NAME} ${ev.count}명을 두고 떠났다.`;
     case 'itemFailed':
       return null;
     case 'soldierDowned':
@@ -166,6 +206,9 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
       case 'boss':
         return `${bossName(state)}를 제거했다.`;
       case 'rescued':
+        if (state.objective.kind === 'rescue' && state.objective.def.evac) {
+          return `${CIVILIAN_NAME} ${state.objective.civilians.length}명 중 ${state.objective.boarded.length}명을 수송기에 태웠다.`;
+        }
         return `${CIVILIAN_NAME}을 구해 후송했다.`;
       case 'destroyed':
         return '거점 구조물을 모두 파괴했다.';
@@ -180,6 +223,10 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
     }
   }
   if (outcome.reason === 'death') return '분대가 전멸했다. 쓰러진 대원은 모두 전사했다.';
+  const evac = evacRescue(state);
+  if (evac && evac.boarded.length < evac.def.required) {
+    return `${CIVILIAN_NAME}을 충분히 태우지 못하고 떠났다. 태운 인원 ${evac.boarded.length} / 필요 ${evac.def.required}.`;
+  }
   if (outcome.reason === 'aborted') return '목표를 달성하지 못하고 수송기로 철수했다.';
   return `제한 시간 ${formatClock(state.balance.run.timeLimit)} 안에 목표를 달성하지 못했다. 수송기에 탄 대원만 귀환했다.`;
 }

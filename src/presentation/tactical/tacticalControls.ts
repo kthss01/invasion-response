@@ -8,6 +8,7 @@ import type { GameEvent, RunState, Soldier } from '../../simulation/state';
 import { dropshipEta } from '../../simulation/dropship';
 import type { Renderer } from '../renderer';
 import { activeSpriteBank, soldierPortrait } from '../sprites';
+import { extractLabel } from '../objectiveText';
 import { DropshipView } from './dropshipView';
 import { itemIcon } from './itemIcons';
 import { hotkeySlot, itemBarModel, reasonText, type ItemBarMember } from './itemBarModel';
@@ -357,24 +358,23 @@ export class TacticalControls {
 
   private renderExtract(state: RunState): void {
     const ship = state.dropship;
-    let label = '탈출 요청';
+    const text = extractLabel(state);
+    let label = text.label;
     let mode = 'ready';
     if (ship) {
       mode = 'called';
       label = ship.phase === 'inbound' ? `수송기 ${Math.ceil(dropshipEta(state))}초` : ship.phase === 'landed' ? '탑승 중' : '이륙';
     } else if (this.confirmLeft > 0) {
       mode = 'confirm';
-      label = '탈출 확인: X 다시';
+      label = text.confirm;
     }
     if (this.extractLabel.textContent !== label) this.extractLabel.textContent = label;
     if (this.extractBtn.dataset.mode !== mode) {
       this.extractBtn.dataset.mode = mode;
       this.extractBtn.disabled = mode === 'called';
-      this.extractBtn.title =
-        mode === 'called'
-          ? '수송기가 오고 있다. 요청은 취소할 수 없다.'
-          : '탈출 요청: 수송기가 30초 뒤 착륙 지점에 온다. 목표 전이면 철수(작전 실패, 확보 전리품만). 한 번 더 눌러 확인.';
     }
+    const title = mode === 'called' ? '수송기가 오고 있다. 요청은 취소할 수 없다.' : text.title;
+    if (this.extractBtn.title !== title) this.extractBtn.title = title;
   }
 
   private renderChatter(state: RunState): void {

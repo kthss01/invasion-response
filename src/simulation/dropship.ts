@@ -3,7 +3,7 @@
 // 호출 계기: 목표 달성(자동, objectiveArrive), 탈출 요청(명령, requestArrive), 목표 미달성으로 제한 시간 도달(자동).
 // 모든 시각은 정수 틱이라 결정적이다. 승패 판정은 boss.ts checkOutcome 이 phase 'gone' 을 보고 한다.
 import { distSq } from '../core/math';
-import { objectiveAchieved, pickLandingZone } from './objectives';
+import { evacAllFound, evacRescue, objectiveAchieved, pickLandingZone, rushesToShip, type RescueObjectiveState } from './objectives';
 import { ticksPerSecond, type RunState, type Soldier } from './state';
 
 /** 수송기 호출 계기 */
@@ -58,6 +58,7 @@ export function timeoutDispatchTick(state: RunState): number {
 function objectiveDispatchReady(state: RunState): boolean {
   const o = state.objective;
   if (o.kind === 'recover') return o.collected >= o.debris.length;
+  if (o.kind === 'rescue' && o.def.evac) return evacAllFound(o);
   return objectiveAchieved(state);
 }
 
@@ -154,6 +155,34 @@ function board(state: RunState, ship: DropshipState, s: Soldier): void {
   state.events.push({ type: 'soldierBoarded', index: s.index, x: s.x, y: s.y, carried: carried ? carried.index : -1 });
 }
 
+/** 구역 안에서 따라오는 시민 중 착륙 지점에 가장 가까운 사람을 태운다 (동률이면 번호 순). 태웠으면 true */
+function boardCivilian(state: RunState, ship: DropshipState, obj: RescueObjectiveState): boolean {
+  let best = -1;
+  let bestSq = ship.radius * ship.radius;
+  obj.civilians.forEach((c, i) => {
+    if (c.state !== 'following') return;
+    const d = distSq(c.x, c.y, ship.x, ship.y);
+    if (d < bestSq || (d === bestSq && best < 0)) {
+      bestSq = d;
+      best = i;
+    }
+  });
+  if (best < 0) return false;
+  const c = obj.civilians[best];
+  c.state = 'boarded';
+  obj.boarded.push(best);
+  obj.following -= 1;
+  state.events.push({ type: 'civilianBoarded', index: best, x: c.x, y: c.y, boarded: obj.boarded.length });
+  return true;
+}
+
+/** 램프로 뛰어오는 시민이 있으면 대원은 잠시 기다린다. 대원이 모두 탈 시간은 남겨 둔다 */
+function waitForCivilians(state: RunState, ship: DropshipState, obj: RescueObjectiveState): boolean {
+  if (!obj.civilians.some((c) => c.state === 'following' && rushesToShip(state, c))) return false;
+  const active = state.squad.filter((s) => s.state === 'active').length;
+  return ship.waitUntilTick - state.tick > toTicks(state, state.balance.dropship.boardInterval * active + 1);
+}
+
 /** 이륙: 아직 타지 않은 생존 대원은 남는다 (쓰러진 채 = 전사, 서 있음 = 실종. 둘 다 전사로 처리) */
 function depart(state: RunState, ship: DropshipState): void {
   ship.phase = 'departing';
@@ -170,6 +199,9 @@ function depart(state: RunState, ship: DropshipState): void {
     state.events.push({ type: 'soldierLeftBehind', index: s.index, x: s.x, y: s.y, downed });
     state.events.push({ type: 'soldierKilled', index: s.index, x: s.x, y: s.y });
   }
+  const evac = evacRescue(state);
+  const civiliansLeft = evac ? evac.civilians.filter((c) => c.state === 'waiting' || c.state === 'following').length : 0;
+  if (civiliansLeft > 0) state.events.push({ type: 'civiliansLeft', count: civiliansLeft });
   state.events.push({ type: 'dropshipTakeoff', x: ship.x, y: ship.y, boarded: ship.boarded.length, left: ship.leftBehind.length });
   radio(state, ship.boarded.length > 0 ? '이륙한다! 꽉 잡아라.' : '구역에 아무도 없다… 이륙한다.');
 }
@@ -215,9 +247,12 @@ export function updateDropship(state: RunState): void {
     case 'landed': {
       if (ship.boardCooldown > 0) ship.boardCooldown -= 1;
       if (ship.boardCooldown <= 0) {
-        const s = nextBoarder(state, ship);
-        if (s) {
-          board(state, ship, s);
+        // 시민 먼저, 그다음 대원 (일반 구조 작전)
+        const evac = evacRescue(state);
+        const civilian = evac !== null && boardCivilian(state, ship, evac);
+        const s = civilian || (evac && waitForCivilians(state, ship, evac)) ? null : nextBoarder(state, ship);
+        if (s) board(state, ship, s);
+        if (s || civilian) {
           ship.boardCooldown = Math.max(1, toTicks(state, d.boardInterval));
         }
       }

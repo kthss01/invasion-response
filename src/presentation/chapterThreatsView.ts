@@ -123,7 +123,7 @@ export function drawChapterOver(ctx: CanvasRenderingContext2D, state: RunState, 
   const o = state.objective;
   if (o.kind === 'rescue') {
     for (const c of o.civilians) {
-      if (c.state === 'dead') continue;
+      if (c.state === 'dead' || c.state === 'boarded') continue;
       const blink = c.invuln > 0 && Math.floor(time * 12) % 2 === 0;
       ctx.globalAlpha = blink ? 0.4 : 1;
       ring(ctx, c.x, c.y, 8);
@@ -139,6 +139,21 @@ export function drawChapterOver(ctx: CanvasRenderingContext2D, state: RunState, 
         ctx.textAlign = 'center';
         ctx.fillStyle = CIVILIAN;
         ctx.fillText(CIVILIAN_NAME, c.x, c.y - 20);
+        // 꺼내는 중: 곁에 머문 시간만큼 고리가 찬다
+        const need = Math.round((o.def.freeTime ?? 0) / state.balance.run.fixedDt);
+        if (need > 0) {
+          ring(ctx, c.x, c.y, o.def.findRadius);
+          ctx.strokeStyle = 'rgba(255,209,102,0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          if (c.freeTicks > 0) {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, c.freeTicks / need));
+            ctx.strokeStyle = '#ffd166';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          }
+        }
       }
     }
   }

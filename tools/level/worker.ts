@@ -114,6 +114,8 @@ function runJob(job: Job) {
     ...(job.mixAbilities ? { abilities: [...new Set(s.squad.flatMap((m) => m.abilities))] } : {}),
     /** 작전에서 실제로 가져온 자원 (성공 = 현장 전부, 철수 = 확보분) */
     materials: s.outcome ? buildMissionReport(s).materialsGained : {},
+    // 일반 구조 작전 (결정 50): 수송기에 탄 시민 / 잃은 시민
+    ...(s.objective.kind === 'rescue' && s.objective.def.evac ? { boarded: s.objective.boarded.length, civDead: s.objective.civilians.filter((c) => c.state === 'dead').length } : {}),
     contrib: s.squad.map((m, i) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),
   };
 }
