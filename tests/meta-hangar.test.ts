@@ -1,10 +1,12 @@
 // 요격기 격납고 (결정 47·48): 부품 해금, 무장·모듈 교체, 긴급 수리, 성능 비교
 import { describe, expect, it } from 'vitest';
-import { AIR_CONTROL, AIR_WEAPONS, PILOT_SKILL_EFFECT } from '../src/content/aircraft';
+import { AIR_CONTROL, AIR_MISSILES, AIR_WEAPONS, PILOT_SKILL_EFFECT } from '../src/content/aircraft';
 import {
+  equipMissile,
   equipModules,
   equipWeapon,
   interceptorStats,
+  missileOptions,
   moduleOptions,
   newCampaign,
   partUnlocked,
@@ -17,12 +19,15 @@ import { statDelta } from '../src/presentation/air/hangar';
 import { err, ok } from './meta-helpers';
 
 describe('부품 해금', () => {
-  it('재래식 무장(미사일·기관포)은 처음부터, 레이저는 연구 후, 융합 창은 상위 요격기 전용', () => {
+  it('재래식 무장(기관포, 소형·중형 미사일)은 처음부터, 레이저와 대형 미사일은 연구 후, 융합 창은 상위 요격기 전용', () => {
     const c = newCampaign(1);
     expect(partUnlocked(c, 'air-missile')).toBe(true);
     expect(partUnlocked(c, 'air-cannon')).toBe(true);
+    expect(partUnlocked(c, 'air-missile-multi')).toBe(true);
     expect(partUnlocked(c, 'air-laser')).toBe(false);
+    expect(missileOptions(c).find((o) => o.id === 'air-missile-heavy')).toMatchObject({ usable: false, reason: '연구 필요' });
     c.research.done.push('tier:laser');
+    expect(partUnlocked(c, 'air-missile-heavy')).toBe(true);
     expect(partUnlocked(c, 'air-laser')).toBe(true);
     c.research.done.push('analysis:lance');
     const lance = weaponOptions(c, c.interceptors[0]).find((o) => o.id === 'air-lance')!;
@@ -43,11 +48,26 @@ describe('교체와 수리', () => {
   it('무장 교체: 대기 기체는 재무장 1일, 같은 무장이면 그대로, 잠긴 무장은 거절', () => {
     const c = newCampaign(3);
     const id = c.interceptors[0].id;
-    const r = ok(equipWeapon(c, id, 'air-cannon')).campaign;
-    expect(r.interceptors[0]).toMatchObject({ weaponPart: 'air-cannon', status: 'rearming', repairDays: 1 });
-    expect(ok(equipWeapon(c, id, 'air-missile')).campaign.interceptors[0].status).toBe('ready');
+    expect(ok(equipWeapon(c, id, 'air-cannon')).campaign.interceptors[0].status).toBe('ready');
     expect(err(equipWeapon(c, id, 'air-laser'))).toBe('unknown_part');
+    expect(err(equipWeapon(c, id, 'air-missile'))).toBe('unknown_part'); // 미사일은 주무장 칸에 못 단다
+    c.research.done.push('tier:laser');
+    const r = ok(equipWeapon(c, id, 'air-laser')).campaign;
+    expect(r.interceptors[0]).toMatchObject({ weaponPart: 'air-laser', missilePart: 'air-missile', status: 'rearming', repairDays: 1 });
     expect(err(equipWeapon(c, 'nope', 'air-cannon'))).toBe('unknown_interceptor');
+  });
+
+  it('미사일 교체 (결정 56): 비울 수 있고, 주무장과 함께 바꿔도 재무장 1일, 주무장은 미사일 칸에 못 단다', () => {
+    const c = newCampaign(3);
+    const id = c.interceptors[0].id;
+    expect(ok(equipMissile(c, id, 'air-missile')).campaign.interceptors[0].status).toBe('ready');
+    const a = ok(equipMissile(c, id, null)).campaign;
+    expect(a.interceptors[0]).toMatchObject({ weaponPart: 'air-cannon', missilePart: null, status: 'rearming', repairDays: 1 });
+    c.research.done.push('tier:laser');
+    const b = ok(equipWeapon(ok(equipMissile(c, id, 'air-missile-heavy')).campaign, id, 'air-laser')).campaign;
+    expect(b.interceptors[0]).toMatchObject({ weaponPart: 'air-laser', missilePart: 'air-missile-heavy', status: 'rearming', repairDays: 1 });
+    expect(err(equipMissile(newCampaign(3), id, 'air-missile-heavy'))).toBe('unknown_part');
+    expect(err(equipMissile(c, id, 'air-cannon'))).toBe('unknown_part');
   });
 
   it('정비 중 무장 교체는 남은 정비에 포함 (정비 일수 그대로)', () => {
@@ -99,8 +119,11 @@ describe('성능 비교', () => {
     expect(ace.armorPct).toBe(5);
     expect(ace.rollCooldown).toBeLessThan(base.rollCooldown);
     expect(base.rollCooldown).toBe(AIR_CONTROL.rollCooldown);
-    const w = AIR_WEAPONS['air-missile'];
-    expect(base.bossDps).toBe(Math.round((w.damage * w.count) / w.interval));
+    const w = AIR_WEAPONS['air-cannon'];
+    const m = AIR_MISSILES['air-missile'];
+    const gun = (w.damage * w.count) / w.interval;
+    expect(base.bossDps).toBe(Math.round(gun + (m.damage * m.count) / m.reload));
+    expect(interceptorStats(i, null, 'air-cannon', [], null).bossDps).toBe(Math.round(gun));
   });
 
   it('바꿔 볼 장비로 계산하고, 비교 문구는 좋아지면 ▲', () => {

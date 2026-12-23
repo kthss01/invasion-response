@@ -53,7 +53,7 @@ describe('요격기와 접촉 생성', () => {
     expect(c.interceptors).toEqual(startingInterceptors(21));
     const h = HULLS.interceptor;
     for (const i of c.interceptors) {
-      expect(i).toMatchObject({ hullType: 'interceptor', weaponPart: 'air-missile', status: 'ready', kills: 0, sorties: 0 });
+      expect(i).toMatchObject({ hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', status: 'ready', kills: 0, sorties: 0 });
       expect(i.hull).toBe(i.hullMax);
       expect(Math.abs(i.hullMax - h.hullMax)).toBeLessThanOrEqual(h.hullMax * 0.05 + 1);
       expect(Math.abs(i.speed - h.speed)).toBeLessThanOrEqual(h.speed * 0.05 + 1);

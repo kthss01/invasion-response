@@ -12,7 +12,7 @@ import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, SQUAD_SIZE } from '../squad/co
 import { GUN_CRAFT_COST, findGun, fitFireMode, gunAllowed, gunItemId, isFireMode, isGunId, isTargetPriority } from '../content/guns';
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
-import { PILOT_SKILL_EFFECT } from '../content/aircraft';
+import { AIR_MISSILES, DEFAULT_AIR_MISSILE, DEFAULT_AIR_WEAPON, PILOT_SKILL_EFFECT } from '../content/aircraft';
 import { startingInterceptors } from './air';
 import { startingPilots } from './pilots';
 import { legacyBaseLayout, syncStaffing } from './base';
@@ -22,7 +22,7 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
@@ -91,7 +91,22 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
     const pilots = Array.isArray(c.pilots) ? c.pilots : startingPilots(typeof c.seed === 'number' ? c.seed : 0, icpts);
     return { ...v12, schemaVersion: 13, campaign: { ...c, pilots } };
   },
+  // 13 → 14: 요격기 미사일 칸 (결정 56, 04 4.14.2). 주무장 칸의 유도 미사일 포드는 미사일 칸으로 옮기고 기본 기관포를 단다.
+  // 다른 무장은 그대로 두고 기본 지급 미사일을 더한다. 내구·전적·모듈은 그대로이고 없어지는 부품은 없다.
+  13: (v13) => ({ ...v13, schemaVersion: 14, campaign: migrateAirMissilesV14(v13.campaign as Json) }),
 };
+
+function migrateAirMissilesV14(c: Json): Json {
+  if (!Array.isArray(c.interceptors)) return c;
+  return {
+    ...c,
+    interceptors: c.interceptors.map((i) => {
+      if (!isObj(i) || i.missilePart !== undefined) return i;
+      if (typeof i.weaponPart === 'string' && AIR_MISSILES[i.weaponPart]) return { ...i, weaponPart: DEFAULT_AIR_WEAPON, missilePart: i.weaponPart };
+      return { ...i, missilePart: DEFAULT_AIR_MISSILE };
+    }),
+  };
+}
 
 /**
  * 결정 54로 바뀐 능력 → 같은 계급·같은 갈래 자리의 새 능력. 짝이 없는 옛 능력은 검증 단계가 격리하고
@@ -487,6 +502,8 @@ function validateInterceptor(v: unknown, path: string): InterceptorRecord {
     status: oneOf(o.status, ['ready', 'repairing', 'rearming'] as const, `${path}.status`),
     repairDays: count(o.repairDays, `${path}.repairDays`),
   };
+  // 없으면 기본 지급 미사일, null 이면 비움 (resolveLoadout)
+  if (o.missilePart !== undefined) rec.missilePart = o.missilePart === null ? null : str(o.missilePart, `${path}.missilePart`);
   if (o.escortKills !== undefined) rec.escortKills = count(o.escortKills, `${path}.escortKills`);
   if (o.damageTaken !== undefined) rec.damageTaken = count(o.damageTaken, `${path}.damageTaken`);
   return rec;

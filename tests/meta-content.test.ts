@@ -15,7 +15,7 @@ const SNAKE = /^[a-z][a-z0-9_]*$/;
 
 // 04 전략층 설계의 FacilityId (8.3)·요격기 기체·부품 ID (4.6·4.7)
 const FACILITY_IDS_04 = ['lift', 'lab', 'workshop', 'uplink', 'uplink-large', 'power', 'power-thermal', 'power-crystal', 'officer-school', 'foundry', 'containment', 'psi-lab', 'signal-decoder', 'gate-chamber'];
-const PART_IDS_04 = ['interceptor-adv', 'air-cannon', 'air-laser', 'air-pulse', 'air-disruptor', 'air-lance', 'mod-aim', 'mod-dodge', 'mod-track', 'mod-plating', 'mod-thruster', 'mod-fcs'];
+const PART_IDS_04 = ['interceptor-adv', 'air-cannon', 'air-laser', 'air-pulse', 'air-disruptor', 'air-lance', 'air-missile-heavy', 'mod-aim', 'mod-dodge', 'mod-track', 'mod-plating', 'mod-thruster', 'mod-fcs'];
 
 describe('병과·계급·능력', () => {
   it('계급 8개(사병 4 + 장교 4), 경험치 기준이 증가한다', () => {

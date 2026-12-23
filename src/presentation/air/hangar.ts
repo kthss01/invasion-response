@@ -2,14 +2,16 @@
 // 화면 위에 덮는 독립 창이다. 캠페인을 직접 바꾸지 않고, 규칙(src/meta/hangar·pilots)의 결과를 onChange 로 넘긴다.
 // 디자인 공통 규칙(docs/design/08): ui-modal·ui-card·ui-btn·ui-tag, 색은 뜻으로만.
 import './hangar.css';
-import { AIR_MODULES, AIR_WEAPONS, HULLS } from '../../content/aircraft';
+import { AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, HULLS, resolveLoadout } from '../../content/aircraft';
 import {
   assignPilot,
+  equipMissile,
   equipModules,
   equipWeapon,
   interceptorStats,
   launchBlocker,
   META_ERROR_TEXT,
+  missileOptions,
   moduleOptions,
   pilotOf,
   rushRepair,
@@ -61,12 +63,18 @@ export function statDelta(label: string, a: number, b: number, higherIsBetter: b
   return { text: `${label} ${a} → ${b} ${better ? '▲' : '▼'}`, tone: better ? 'up' : 'down' };
 }
 
+function missileName(id: string | null): string {
+  return id ? (AIR_MISSILES[id]?.name ?? id) : '미사일 없음';
+}
+
 export class HangarOverlay {
   private root: HTMLDivElement | null = null;
   private c: CampaignState | null = null;
   private selected: string | null = null;
   /** 바꿔 볼 장비 (확정 전 미리보기) */
   private draftWeapon: string | null = null;
+  /** undefined = 바꾸지 않음, null = 비움 */
+  private draftMissile: string | null | undefined = undefined;
   private draftModules: string[] | null = null;
   private message = '';
   private cb: HangarCallbacks | null = null;
@@ -112,6 +120,7 @@ export class HangarOverlay {
 
   private resetDraft(): void {
     this.draftWeapon = null;
+    this.draftMissile = undefined;
     this.draftModules = null;
   }
 
@@ -161,7 +170,7 @@ export class HangarOverlay {
       card.dataset.interceptor = i.id;
       card.append(
         el('b', undefined, `${i.name} · ${HULLS[i.hullType]?.name ?? i.hullType}`),
-        el('small', undefined, `${AIR_WEAPONS[i.weaponPart]?.name ?? i.weaponPart} · 내구 ${Math.round(i.hull)}/${Math.round(i.hullMax)}`),
+        el('small', undefined, `${AIR_WEAPONS[i.weaponPart]?.name ?? i.weaponPart} + ${missileName(resolveLoadout(i).missilePart)} · 내구 ${Math.round(i.hull)}/${Math.round(i.hullMax)}`),
         el('small', undefined, p ? `조종 ${p.callsign}` : '조종사 없음'),
         el('span', `ui-tag ${blocker ? 'tone-caution' : 'tone-safe'}`, blocker ?? '출격 가능'),
       );
@@ -188,7 +197,7 @@ export class HangarOverlay {
 
     // 무장
     const wSel = el('select', 'hangar-weapon');
-    wSel.setAttribute('aria-label', '무장');
+    wSel.setAttribute('aria-label', '주무장');
     for (const o of weaponOptions(c, icpt)) {
       const opt = el('option', undefined, o.usable ? o.name : `${o.name} (${o.reason})`);
       opt.value = o.id;
@@ -201,8 +210,31 @@ export class HangarOverlay {
       this.render();
     });
     const wRow = el('label', 'hangar-row');
-    wRow.append(el('span', undefined, '무장'), wSel);
+    wRow.append(el('span', undefined, '주무장'), wSel);
     col.append(wRow, el('p', 'hangar-desc', AIR_WEAPONS[wSel.value]?.desc ?? ''));
+
+    // 미사일 칸 (결정 56)
+    const curMissile = resolveLoadout(icpt).missilePart;
+    const missile = this.draftMissile === undefined ? curMissile : this.draftMissile;
+    const mSel = el('select', 'hangar-missile');
+    mSel.setAttribute('aria-label', '미사일');
+    const empty = el('option', undefined, '비움');
+    empty.value = '';
+    mSel.append(empty);
+    for (const o of missileOptions(c)) {
+      const opt = el('option', undefined, o.usable ? o.name : `${o.name} (${o.reason})`);
+      opt.value = o.id;
+      opt.disabled = !o.usable;
+      mSel.append(opt);
+    }
+    mSel.value = missile ?? '';
+    mSel.addEventListener('change', () => {
+      this.draftMissile = mSel.value || null;
+      this.render();
+    });
+    const mRow = el('label', 'hangar-row');
+    mRow.append(el('span', undefined, '미사일'), mSel);
+    col.append(mRow, el('p', 'hangar-desc', missile ? (AIR_MISSILES[missile]?.desc ?? '') : ''));
 
     // 모듈 칸
     const slots = HULLS[icpt.hullType]?.moduleSlots ?? 1;
@@ -235,7 +267,7 @@ export class HangarOverlay {
 
     // 비교 (현재 → 바꾼 뒤)
     const now = interceptorStats(icpt, pilot);
-    const next = interceptorStats(icpt, pilot, this.draftWeapon ?? icpt.weaponPart, mods);
+    const next = interceptorStats(icpt, pilot, this.draftWeapon ?? icpt.weaponPart, mods, missile);
     const table = el('ul', 'hangar-compare ui-card is-quiet');
     for (const [k, label, hib] of STAT_ROWS) {
       const d = statDelta(label, now[k], next[k], hib);
@@ -243,7 +275,8 @@ export class HangarOverlay {
     }
     col.append(el('h3', 'ui-label', pilot ? `성능 (조종 ${pilot.callsign} 숙련 포함)` : '성능 (조종사 없음)'), table);
 
-    const changed = (this.draftWeapon !== null && this.draftWeapon !== icpt.weaponPart) || (this.draftModules !== null && this.draftModules.join() !== icpt.moduleParts.join());
+    const armsChanged = (this.draftWeapon !== null && this.draftWeapon !== icpt.weaponPart) || missile !== curMissile;
+    const changed = armsChanged || (this.draftModules !== null && this.draftModules.join() !== icpt.moduleParts.join());
     const actions = el('div', 'hangar-actions');
     actions.append(
       btn('장비 적용', 'primary hangar-apply', () => this.applyEquip(icpt), !changed),
@@ -252,7 +285,7 @@ export class HangarOverlay {
         this.render();
       }, !changed),
     );
-    if (this.draftWeapon !== null && this.draftWeapon !== icpt.weaponPart && icpt.status === 'ready') actions.append(el('small', 'hangar-note', '무장을 바꾸면 재무장 1일'));
+    if (armsChanged && icpt.status === 'ready') actions.append(el('small', 'hangar-note', '주무장이나 미사일을 바꾸면 재무장 1일'));
     const cost = rushRepairCost(icpt);
     if (cost !== null) {
       const enough = c.materials.alloy >= cost;
@@ -273,6 +306,12 @@ export class HangarOverlay {
       if (!r.ok) return this.apply(r, '');
       c = r.campaign;
       msgs.push(`무장 ${AIR_WEAPONS[this.draftWeapon]?.name}`);
+    }
+    if (this.draftMissile !== undefined && this.draftMissile !== resolveLoadout(icpt).missilePart) {
+      const r = equipMissile(c, icpt.id, this.draftMissile);
+      if (!r.ok) return this.apply(r, '');
+      c = r.campaign;
+      msgs.push(`미사일 ${missileName(this.draftMissile)}`);
     }
     if (this.draftModules !== null) {
       const r = equipModules(c, icpt.id, this.draftModules);

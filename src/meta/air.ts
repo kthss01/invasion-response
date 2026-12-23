@@ -52,6 +52,7 @@ export function startingInterceptors(seed: number): InterceptorRecord[] {
       speed: vary(rng, hull.speed, STARTING_INTERCEPTORS.variance),
       agility: Math.min(100, vary(rng, hull.agility, STARTING_INTERCEPTORS.variance)),
       weaponPart: STARTING_INTERCEPTORS.weaponPart,
+      missilePart: STARTING_INTERCEPTORS.missilePart,
       moduleParts: [],
       kills: 0,
       sorties: 0,

@@ -61,7 +61,7 @@ export const CRASH_SITES: Readonly<Record<UfoClass, CrashSiteDef>> = {
 };
 
 /** 시작 요격기 (04 4.3: 본부 격납고에 기본 요격기 2기, 4.6: 개체 편차 ±5%) */
-export const STARTING_INTERCEPTORS = { count: 2, hullType: 'interceptor', weaponPart: 'air-missile', variance: 0.05 } as const;
+export const STARTING_INTERCEPTORS = { count: 2, hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', variance: 0.05 } as const;
 
 /** 개량 공방 "격납고 정비 교범"(foundry:air-repair) 수리 기간 배율 (05 5.2: −30%) */
 export const AIR_REPAIR_FOUNDRY_MUL = 0.7;

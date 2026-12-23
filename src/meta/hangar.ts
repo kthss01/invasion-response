@@ -1,7 +1,8 @@
 // 요격기 격납고 규칙 (결정 47·48): 부품 사용 가능 여부, 무장·모듈 교체, 긴급 수리, 성능 비교.
 // - 부품은 연구(part:<id>)·개량 공방(사격 통제기)으로 열리고, 열린 부품은 수량 제한 없이 단다 [잠정].
+// - 무장은 주무장 칸과 미사일 칸(결정 56). 미사일 칸은 비울 수 있다.
 // - 무장 교체는 재무장 1일(정비 중이면 그 정비에 포함), 모듈 교체는 바로. 출격 중 성장은 없고 여기서 고른 장비로만 싸운다.
-import { AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
+import { AIR_CONTROL, AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, DEFAULT_AIR_WEAPON, HULLS, PILOT_SKILL_EFFECT as PS, resolveLoadout } from '../content/aircraft';
 import type { InterceptorRecord, PilotRecord } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
 import { isUnlocked } from './research';
@@ -12,7 +13,7 @@ export const RUSH_REPAIR_ALLOY_PER_DAY = 3;
 
 /** 부품 사용 가능 여부 (무장·모듈 id) */
 export function partUnlocked(c: CampaignState, partId: string): boolean {
-  const w = AIR_WEAPONS[partId];
+  const w = AIR_WEAPONS[partId] ?? AIR_MISSILES[partId];
   if (w) return w.tier === 'conventional' || isUnlocked(c, `part:${partId}`);
   if (!AIR_MODULES[partId]) return false;
   if (partId === 'mod-fcs') return foundryEffectOn(c, 'foundry:fire-control');
@@ -37,6 +38,14 @@ export function weaponOptions(c: CampaignState, icpt: InterceptorRecord): PartOp
   });
 }
 
+/** 미사일 칸 목록 (비움은 화면이 따로 더한다) */
+export function missileOptions(c: CampaignState): PartOption[] {
+  return Object.values(AIR_MISSILES).map((m) => {
+    const reason = partUnlocked(c, m.id) ? null : '연구 필요';
+    return { id: m.id, name: m.name, desc: m.desc, usable: reason === null, reason };
+  });
+}
+
 /** 보조 모듈 목록 */
 export function moduleOptions(c: CampaignState): PartOption[] {
   return Object.values(AIR_MODULES).map((m) => {
@@ -55,11 +64,27 @@ export function equipWeapon(campaign: CampaignState, interceptorId: string, part
   const icpt = c.interceptors[i];
   if (icpt.weaponPart === partId) return { ok: true, campaign: c };
   icpt.weaponPart = partId;
-  if (icpt.status === 'ready') {
-    icpt.status = 'rearming';
-    icpt.repairDays = 1;
-  }
+  startRearm(icpt);
   return { ok: true, campaign: c };
+}
+
+/** 미사일 교체 (null = 비움). 규칙은 무장 교체와 같고, 둘을 함께 바꿔도 재무장은 1일이다 */
+export function equipMissile(campaign: CampaignState, interceptorId: string, partId: string | null): MetaResult<object> {
+  const i = campaign.interceptors.findIndex((x) => x.id === interceptorId);
+  if (i < 0) return { ok: false, error: 'unknown_interceptor' };
+  if (partId !== null && !missileOptions(campaign).some((o) => o.id === partId && o.usable)) return { ok: false, error: 'unknown_part' };
+  const c = structuredClone(campaign);
+  const icpt = c.interceptors[i];
+  if (resolveLoadout(icpt).missilePart === partId) return { ok: true, campaign: c };
+  icpt.missilePart = partId;
+  startRearm(icpt);
+  return { ok: true, campaign: c };
+}
+
+function startRearm(icpt: InterceptorRecord): void {
+  if (icpt.status !== 'ready') return;
+  icpt.status = 'rearming';
+  icpt.repairDays = 1;
 }
 
 /** 모듈 교체 (칸 수 안, 같은 모듈 두 번 불가). 바로 적용 */
@@ -102,7 +127,7 @@ export interface InterceptorStats {
   hullMax: number;
   speed: number;
   agility: number;
-  /** 모선 상대 초당 기본 피해 (무장 피해 × 발 수 ÷ 간격 × 조준 숙련 × 보스 배율) */
+  /** 모선 상대 초당 기본 피해: 주무장 + 미사일 (피해 × 발 수 ÷ 간격 × 조준 숙련 × 모선 배율) */
   bossDps: number;
   range: number;
   /** 받는 피해 감소 % */
@@ -111,9 +136,10 @@ export interface InterceptorStats {
   rollCooldown: number;
 }
 
-/** 기체 + 파일럿 + (바꿔 볼) 장비 → 수치. weaponPart·moduleParts 를 주면 그 장비로 계산한다 */
-export function interceptorStats(icpt: InterceptorRecord, pilot: PilotRecord | null, weaponPart = icpt.weaponPart, moduleParts: readonly string[] = icpt.moduleParts): InterceptorStats {
-  const w = AIR_WEAPONS[weaponPart] ?? AIR_WEAPONS['air-missile'];
+/** 기체 + 파일럿 + (바꿔 볼) 장비 → 수치. weaponPart·moduleParts·missilePart 를 주면 그 장비로 계산한다 */
+export function interceptorStats(icpt: InterceptorRecord, pilot: PilotRecord | null, weaponPart = icpt.weaponPart, moduleParts: readonly string[] = icpt.moduleParts, missilePart: string | null = resolveLoadout(icpt).missilePart): InterceptorStats {
+  const w = AIR_WEAPONS[weaponPart] ?? AIR_WEAPONS[DEFAULT_AIR_WEAPON];
+  const m = missilePart ? AIR_MISSILES[missilePart] : undefined;
   const sk = pilot?.skills ?? { aim: 0, maneuver: 0, composure: 0 };
   const has = (id: string) => moduleParts.includes(id);
   const thr = AIR_MODULES['mod-thruster'];
@@ -125,7 +151,7 @@ export function interceptorStats(icpt: InterceptorRecord, pilot: PilotRecord | n
     hullMax: Math.round(icpt.hullMax),
     speed: Math.round(icpt.speed * (has('mod-thruster') ? (thr.speedMul ?? 1) : 1)),
     agility: Math.min(100, Math.round(icpt.agility + (has('mod-thruster') ? (thr.agilityAdd ?? 0) : 0) + PS.maneuverAgility * sk.maneuver)),
-    bossDps: Math.round(((w.damage * shots) / (w.interval * fcs)) * (1 + PS.aimDamage * sk.aim) * (w.bossMul ?? 1)),
+    bossDps: Math.round((((w.damage * shots) / w.interval) * (w.bossMul ?? 1) + (m ? ((m.damage * m.count) / m.reload) * m.bossMul : 0)) * (1 / fcs) * (1 + PS.aimDamage * sk.aim)),
     range: w.range,
     armorPct: Math.round(Math.min(0.6, plating + PS.composureReduction * sk.composure) * 100),
     rollCooldown: +(AIR_CONTROL.rollCooldown * dodge * Math.max(0.4, 1 - PS.maneuverRoll * sk.maneuver)).toFixed(2),

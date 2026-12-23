@@ -259,9 +259,9 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
     report: ['잔해의 수신기는 한 개체의 신호에만 반응했다. 그 개체를 산 채로 잡아야 한다.', '잡아 둘 격리 수용실과 제압 장비가 필요하다.'],
   },
   {
-    id: 'tier:laser', name: '레이저 무기', kind: 'analysis', description: '네 병과 무기의 2단계와 요격기 레이저 포',
+    id: 'tier:laser', name: '레이저 무기', kind: 'analysis', description: '네 병과 무기의 2단계와 요격기 레이저 포·대형 대함 미사일',
     prereqs: ['analysis:fragments', 'analysis:alloy'], cost: { fragment: 10, alloy: 5 }, baseRp: 60, creditTags: ['laser'],
-    unlocks: ['tier:laser', 'craft:weapon_laser', 'part:air-laser', 'foundry:extended-mag'],
+    unlocks: ['tier:laser', 'craft:weapon_laser', 'part:air-laser', 'part:air-missile-heavy', 'foundry:extended-mag'],
     report: ['파편 속 집광 소자를 우리 총열에 맞췄다. 탄약 대신 전지를 쓰고, 탄이 빛에 가까운 속도로 날아간다.'],
   },
   {
