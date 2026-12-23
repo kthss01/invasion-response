@@ -2,6 +2,7 @@
 import { BALANCE } from '../../src/content/balance';
 import { CHAPTERS } from '../../src/content/chapters';
 import { distSq } from '../../src/core/math';
+import { buildMissionReport } from '../../src/simulation/report';
 import { step } from '../../src/simulation/simulation';
 import { createRunState, type Enemy } from '../../src/simulation/state';
 import { levelBot, type BotStyleId } from './bot';
@@ -101,6 +102,8 @@ function runJob(job: Job) {
     buckets: buckets.map((b) => [b.alive / b.ticks, b.near / b.ticks, b.kills, b.dmg]),
     ttk,
     ...(job.mixAbilities ? { abilities: [...new Set(s.squad.flatMap((m) => m.abilities))] } : {}),
+    /** 작전에서 실제로 가져온 자원 (성공 = 현장 전부, 철수 = 확보분) */
+    materials: s.outcome ? buildMissionReport(s).materialsGained : {},
     contrib: s.squad.map((m) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount]),
   };
 }

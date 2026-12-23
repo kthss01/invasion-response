@@ -80,12 +80,14 @@ export interface LaunchOptions {
   threat?: number;
   tier?: WeaponTier;
   armor?: string;
+  /** 분대 계급 덮어쓰기 (실제 캠페인의 진급 속도에 맞춰 볼 때) */
+  rank?: RankIndex;
   /** 능력을 시드마다 독립으로 섞는다 (scripts/level-abilities.mjs) */
   mixAbilities?: boolean;
 }
 
 export function stageLaunch(st0: Stage, chapterNumber: number, seed: number, opt: LaunchOptions = {}): RunLaunch {
-  const st: Stage = { ...st0, ...(opt.classes ? { classes: opt.classes } : {}), ...(opt.tier ? { tier: opt.tier } : {}), ...(opt.armor ? { armor: opt.armor } : {}) };
+  const st: Stage = { ...st0, ...(opt.classes ? { classes: opt.classes } : {}), ...(opt.tier ? { tier: opt.tier } : {}), ...(opt.armor ? { armor: opt.armor } : {}), ...(opt.rank !== undefined ? { rank: opt.rank } : {}) };
   const chapter = CHAPTERS.find((c) => c.number === chapterNumber);
   if (!chapter) throw new Error(`없는 챕터: ${chapterNumber}`);
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);

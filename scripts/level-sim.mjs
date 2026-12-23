@@ -7,6 +7,7 @@
 //   --build-only DIR / --bundle DIR   지금 코드를 묶어 보관 / 보관한 묶음으로 측정 (같은 시드 전후 비교)
 //   --json FILE   원자료를 한 판마다 한 줄씩 덧붙인다. 이미 있는 (칸, 시드)는 건너뛰므로 멈췄다가 이어서 잴 수 있다
 //   --limit 55    이 시간(초)이 지나면 새 판을 시작하지 않는다. --json 과 함께 쓰면 같은 명령으로 이어서 잰다
+//   --rank 5   분대 계급 덮어쓰기 (0~7). 단계의 장비·위협도는 그대로 둔다
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
 // 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
@@ -46,6 +47,7 @@ const extra = {
   ...(args.threat ? { threat: Number(args.threat) } : {}),
   ...(args.tier ? { tier: args.tier } : {}),
   ...(args.armor ? { armor: args.armor } : {}),
+  ...(args.rank ? { rank: Number(args.rank) } : {}),
   ...(args['mix-abilities'] ? { mixAbilities: true } : {}),
 };
 const jobs = [];
@@ -106,6 +108,12 @@ for (const key of cells) {
   console.log(
     `| ${key} | ${f((100 * wins.length) / rs.length)}% ${Object.entries(reasons).map(([k, v]) => `${k}${v}`).join(' ')} | ${f(avg(rs.map((r) => r.time)))} | ${f(avg(rs.map((r) => (r.kills * 60) / r.time)))} | ${f(ttk(['chaser', 'runner'], false), 2)} | ${f(ttk(['brute'], false), 1)} | ${f(ttk(['chaser', 'runner', 'brute', 'spitter'], true), 1)} | ${f(avg(rs.map((r) => r.hits / Math.max(1, r.kills))), 1)} | ${f(avg(rs.map((r) => r.peak)))} | ${f(avg(rs.map((r) => r.peakNear)))} | ${f(avg(rs.map((r) => r.dmg / r.fullHp)), 2)} | ${f(avg(down.map((r) => r.firstDown)))} / ${f((100 * down.length) / rs.length)}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 1)} | ${f((100 * wins.filter((r) => r.dead > 0).length) / Math.max(1, wins.length))}% |`,
   );
+}
+console.log('\n작전당 가져온 자원 (평균)');
+for (const key of cells) {
+  const rs = results.filter((r) => r.key === key && r.materials);
+  const names = [...new Set(rs.flatMap((r) => Object.keys(r.materials)))];
+  if (rs.length) console.log(`${key}: ${names.map((n) => `${n} ${f(avg(rs.map((r) => r.materials[n] ?? 0)), 1)}`).join(', ')}`);
 }
 console.log('\n병과별 피해% / 처치% / 받은 피해%');
 for (const key of cells) {
