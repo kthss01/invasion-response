@@ -105,7 +105,7 @@ export const BOSS_PATTERNS: Record<BossPatternId, BossPatternDef> = {
   line3: { id: 'line3', name: '직선 3연발', telegraph: 1.0, duration: 0.5, volleys: 3, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'locked', shotSpeed: 260, shotRadius: 7, damage: 8 },
   fan5: { id: 'fan5', name: '부채꼴 5발', telegraph: 0.9, duration: 0, volleys: 1, shots: 5, spreadDeg: 60, spinDeg: 0, aim: 'locked', shotSpeed: 230, shotRadius: 7, damage: 7 },
   ring: { id: 'ring', name: '회전 원형 탄', telegraph: 1.0, duration: 0.9, volleys: 3, shots: 12, spreadDeg: 360, spinDeg: 11, aim: 'none', shotSpeed: 175, shotRadius: 7, damage: 8 },
-  bigSlow: { id: 'bigSlow', name: '느린 대형 탄', telegraph: 1.1, duration: 0.8, volleys: 2, shots: 3, spreadDeg: 40, spinDeg: 0, aim: 'locked', shotSpeed: 140, shotRadius: 15, damage: 16 },
+  bigSlow: { id: 'bigSlow', name: '느린 대형 탄', telegraph: 1.1, duration: 0.8, volleys: 2, shots: 3, spreadDeg: 40, spinDeg: 0, aim: 'locked', shotSpeed: 140, shotRadius: 15, damage: 13 },
   spiral: { id: 'spiral', name: '나선', telegraph: 0.9, duration: 2.0, volleys: 16, shots: 3, spreadDeg: 360, spinDeg: 14, aim: 'none', shotSpeed: 200, shotRadius: 6, damage: 7 },
   aimed: { id: 'aimed', name: '조준탄', telegraph: 0.8, duration: 0.6, volleys: 3, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'track', shotSpeed: 320, shotRadius: 6, damage: 9 },
   rapid: { id: 'rapid', name: '직선 연사', telegraph: 1.1, duration: 1.0, volleys: 5, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'locked', shotSpeed: 260, shotRadius: 6, damage: 6 },
@@ -254,7 +254,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     phases: [['bigSlow']],
     patternGap: 2.1,
     hangars: 4,
-    launch: { interval: 2.5, group: [3, 5], weights: { gunship: 2, rusher: 1 } },
+    // 결정 71 [잠정]: 기본 기체로 만나는 첫 중반 등급이라 발진을 늦춘다 (실수 0.4 봇이 전투함보다 어려웠다)
+    launch: { interval: 2.9, group: [3, 5], weights: { gunship: 2, rusher: 1 } },
     turrets: { count: 3, interval: 3, burst: 2, shotSpeed: 280, damage: 6, range: 620 },
     missiles: { count: 1, interval: 10, damage: 13 },
     swarms: [0.6],
@@ -289,7 +290,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
   command: {
     id: 'command',
     name: '지휘함',
-    timeSec: 150,
+    // 결정 71 [잠정]: 150 → 170초. 1기·2기가 시간 초과로 지는 일이 잦았다 (모선 HP는 그대로)
+    timeSec: 170,
     bossHp: 16000,
     bossRadius: 60,
     bossDamageReduction: 0.15,
