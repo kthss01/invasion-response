@@ -13,6 +13,8 @@ import { squadSpeed } from './squad';
 import { anyActiveWithin } from './holdPoint';
 import { createEscortState, escortGoal, updateEscort, type EscortObjectiveState, type ObstacleSource } from './escort';
 import { covertAchieved, createCovertState, updateCovert, type CovertObjectiveState } from './covert';
+import type { DefensePlan } from '../arena/plan';
+import { createDefendState, updateDefend, type DefendObjectiveState } from './defend';
 import { createDefuseState, updateDefuse, type DefuseObjectiveState } from './defuse';
 
 export interface Debris {
@@ -87,7 +89,7 @@ export interface DestroyObjectiveState {
 }
 
 /** 목표별 런 상태. ObjectiveDef 와 같은 kind 로 구분하는 판별 유니온이다(추가 절차는 chapters.ts 의 ObjectiveDef 주석). */
-export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState | EscortObjectiveState | CovertObjectiveState;
+export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState | EscortObjectiveState | CovertObjectiveState | DefendObjectiveState;
 
 /** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
 export interface RadioState {
@@ -120,7 +122,7 @@ export function createObjectiveRng(seed: number): Rng {
 }
 
 /** 챕터의 목표 정의로 초기 목표 상태를 만든다. 회수 목표의 잔해·후송 지점은 여기서 배치한다. */
-export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng, obstacles?: ObstacleSource): ObjectiveState {
+export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng, obstacles?: ObstacleSource, defense?: DefensePlan): ObjectiveState {
   const o = chapter.objective;
   switch (o.kind) {
     case 'survive':
@@ -174,6 +176,8 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
       return createEscortState(o, (sec) => toTicks(balance, sec), rng, obstacles, balance.spawn.threatDamageMul);
     case 'covert':
       return createCovertState(o, (sec) => toTicks(balance, sec), rng);
+    case 'defend':
+      return createDefendState(o, defense, (sec) => toTicks(balance, sec), balance.spawn.threatDamageMul);
     default:
       return assertNever(o);
   }
@@ -281,6 +285,8 @@ export function updateObjective(state: RunState): void {
     updateEscort(state, obj);
   } else if (obj.kind === 'covert') {
     updateCovert(state, obj, (sec) => toTicks(state.balance, sec));
+  } else if (obj.kind === 'defend') {
+    updateDefend(state, obj, toTicks(state.balance, state.balance.run.timeLimit));
   }
 }
 
@@ -447,6 +453,8 @@ export function objectiveAchieved(state: RunState): boolean {
       return obj.arrived;
     case 'covert':
       return covertAchieved(state, obj);
+    case 'defend':
+      return obj.held;
     default:
       return assertNever(obj);
   }
@@ -463,7 +471,7 @@ export function objectiveComplete(state: RunState): boolean {
  * 일반 구조 작전에서 필요 인원을 이미 데리고 있으면 철수가 아니라 "지금 인원만 태우고 떠나기"다 (결정 50).
  */
 export function requestAbort(state: RunState): void {
-  if (state.outcome || state.abortRequested) return;
+  if (state.outcome || state.abortRequested || state.objective.kind === 'defend') return; // 기지 방어전에는 철수가 없다
   const evac = evacRescue(state);
   if (evac && evacReady(evac)) {
     if (!state.dropship) callDropship(state, 'objective');

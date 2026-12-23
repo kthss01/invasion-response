@@ -18,6 +18,7 @@ import type { PilotSkills, RankIndex } from '../../squad/contract';
 import {
   armorIds,
   airMissileIds,
+  defendIdOf,
   airWeaponIdsFor,
   defaultSoldier,
   airFoundryIds,
@@ -49,6 +50,7 @@ import {
   type SandboxSkin,
   type SandboxSoldierConfig,
 } from '../../sandbox/config';
+import { SANDBOX_DEFEND_NAMES } from '../../sandbox/bases';
 import { sandboxPilot, soldierAbilities, soldierStats } from '../../sandbox/launch';
 import { SANDBOX_PRESETS } from '../../sandbox/presets';
 import type { AirSummary, GroundSummary } from '../../sandbox/stats';
@@ -114,6 +116,8 @@ function missionName(id: SandboxMissionId): string {
   }
   if (id === 'crash') return '추락지 회수';
   if (id.startsWith('covert:')) return COVERT_OPERATIONS[id.slice('covert:'.length) as CovertMode].title;
+  const defend = defendIdOf(id);
+  if (defend) return SANDBOX_DEFEND_NAMES[defend];
   const general: Record<string, string> = { 'general:recover': '일반 · 회수', 'general:capture': '일반 · 포획', 'general:eliminate': '일반 · 섬멸', 'general:destroy': '일반 · 거점 파괴', 'general:defuse': '일반 · 확산 저지', 'general:escort': '일반 · 호송', 'general:rescue': '일반 · 구조' };
   return general[id] ?? id;
 }
@@ -447,6 +451,7 @@ export class SandboxScreen {
     const put = (patch: Partial<SandboxConfig['ground']>): void => this.set({ ...c, ground: { ...g, ...patch } });
     const { root, body } = section('■ 작전 설정', 'sbx-mission');
     const crash = g.mission === 'crash';
+    const defend = defendIdOf(g.mission);
     body.append(
       select('작전', g.mission, missionIds().map((id) => [id, missionName(id)] as const), (v) => put({ mission: v }), 'mission'),
       select('챕터 진행도', g.chapter, [1, 2, 3, 4, 5, 6, 7].map((n) => [n, `챕터 ${n}`] as const), (v) => put({ chapter: v }), 'chapter'),
@@ -454,13 +459,20 @@ export class SandboxScreen {
       range('위협도', g.threat, 0, SANDBOX_THREAT_MAX, (v) => put({ threat: v }), 'threat'),
       select('적 계통', g.skin, SANDBOX_SKINS.map((k) => [k, SKIN_NAMES[k]] as const), (v) => put({ skin: v }), 'skin'),
       select('추락 비행체', g.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'ufoClass', !crash),
-      select('인간 적 (시험)', g.rival, SANDBOX_RIVALS.map((k) => [k, RIVAL_OPTION_NAMES[k]] as const), (v) => put({ rival: v }), 'rival'),
-      select('응답회 조 편성', g.rivalTeam, SANDBOX_RIVAL_TEAMS.map((k) => [k, RIVAL_TEAM_NAMES[k]] as const), (v) => put({ rivalTeam: v }), 'rivalTeam', g.rival === 'off'),
-      select('유인 신호기', g.rivalBeacons, SANDBOX_BEACON_COUNTS.map((n) => [n, n === 0 ? '없음' : `${n}개`] as const), (v) => put({ rivalBeacons: v }), 'rivalBeacons', g.rival === 'off'),
-      select('맵 (실내전 시험)', g.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'interior'),
+      select('인간 적 (시험)', g.rival, SANDBOX_RIVALS.map((k) => [k, RIVAL_OPTION_NAMES[k]] as const), (v) => put({ rival: v }), 'rival', defend !== null),
+      select('응답회 조 편성', g.rivalTeam, SANDBOX_RIVAL_TEAMS.map((k) => [k, RIVAL_TEAM_NAMES[k]] as const), (v) => put({ rivalTeam: v }), 'rivalTeam', g.rival === 'off' || defend !== null),
+      select('유인 신호기', g.rivalBeacons, SANDBOX_BEACON_COUNTS.map((n) => [n, n === 0 ? '없음' : `${n}개`] as const), (v) => put({ rivalBeacons: v }), 'rivalBeacons', g.rival === 'off' || defend !== null),
+      select('맵 (실내전 시험)', g.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'interior', defend !== null),
       this.seedRow(g.seed, (v) => put({ seed: v }), 'seed'),
     );
     body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지 작전의 적 계통(자동)에 쓰인다. 비밀 작전은 인간 적을 끔으로 두어도 응답회가 나온다(외계 무리 40%). 시드가 같으면 같은 전개가 나온다.'));
+    if (defend) {
+      const text =
+        defend === 'room'
+          ? '세 곳에서 몰려오는 적에게서 지휘실 장치를 90초 동안 지킨다. 벽 때문에 도망칠 곳이 없다.'
+          : '지은 기지를 그대로 눕힌 전장이다. 격납고 → 노려진 시설 2곳 → 지휘실 순서로 지키고 침공 대장을 쓰러뜨리면 이긴다. 시드를 바꾸면 노려지는 시설이 바뀐다. 테스트 모드는 캠페인 저장을 읽지 않아 표본 기지를 쓴다.';
+      body.append(el('p', 'sbx-note', text));
+    }
     return root;
   }
 
@@ -687,6 +699,7 @@ export class SandboxScreen {
       rows.push(['응답회 처치 / 이탈', `${v.killed} / ${v.escaped}`], ['응답회 조 · 집중 사격', `${v.cells}개 조 · ${v.volleys}회`], ['한 조와 싸운 시간', v.avgFightSec === null ? '—' : `평균 ${v.avgFightSec}초`]);
       if (v.beacons) rows.push(['끈 신호기', v.beacons]);
     }
+    for (const d of r.devices ?? []) rows.push([d.name, d.left > 0 ? `남은 내구 ${d.left}%` : '파괴됨']);
     stats.append(...rows.map(([k, v]) => statPair(k, v)));
     const table = el('table', 'sbx-table');
     const head = el('tr');

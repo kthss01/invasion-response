@@ -2,6 +2,7 @@
 import { GUNS } from '../content/guns';
 import { CLASS_DEFAULT_GUN, type ClassId, type GunId, type RankIndex, type WeaponTier } from '../squad/contract';
 import { defaultSoldier, normalizeAir, normalizeGround, normalizeSoldier, type SandboxConfig, type SandboxSoldierConfig } from './config';
+import { defaultScene } from './scenes';
 
 export interface SandboxPreset {
   id: string;
@@ -47,7 +48,44 @@ function rivalPreset(id: string, name: string, desc: string, patch: Partial<Sand
   };
 }
 
+/** 기지 방어전 프리셋: 중반 분대 6명, 보조 기능은 끈다 (수치는 [잠정]) */
+function defendPreset(id: string, name: string, desc: string, mission: 'defend:room' | 'defend:normal' | 'defend:deep'): SandboxPreset {
+  return {
+    id,
+    name,
+    desc,
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      assist: { ...c.assist, invincible: false, spawnPaused: false, speed: 1 },
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [
+          soldier('assault', 3, 'conventional', { armor: 'armor_reinforced', items: ['grenade'] }),
+          soldier('assault', 2, 'conventional', { items: ['grenade'] }),
+          soldier('heavy', 3, 'conventional', { armor: 'armor_reinforced', items: ['grenade'] }),
+          soldier('heavy', 2, 'conventional', {}),
+          soldier('sniper', 3, 'conventional', { items: ['scope'] }),
+          soldier('support', 3, 'conventional', { items: ['medkit'] }),
+        ],
+        mission,
+        chapter: 6,
+        difficulty: 1,
+        threat: 3,
+        skin: 'auto',
+        foundry: [],
+        rival: 'off',
+        scene: defaultScene(),
+      }),
+    }),
+  };
+}
+
 export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
+  defendPreset('defend-room', '기지 방어 · 방 하나', '방 하나, 장치 하나, 90초 · 가장 짧은 시험', 'defend:room'),
+  defendPreset('defend-base', '기지 방어 · 보통 기지', '지은 기지를 눕힌 전장 · 3막 · 약 6분', 'defend:normal'),
+  defendPreset('defend-deep', '기지 방어 · 깊은 기지', '지하 4층까지 지은 기지 · 이동이 길다', 'defend:deep'),
   {
     id: 'rookies-ch1',
     name: '신병 분대 챕터 1',

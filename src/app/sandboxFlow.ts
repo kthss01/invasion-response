@@ -5,7 +5,7 @@ import type { CrowdFamily } from '../content/visuals';
 import type { AirRunHandle } from '../presentation/air/airMode';
 import { SandboxScreen, type SandboxSummary } from '../presentation/sandbox/sandboxScreen';
 import { SandboxToolbar } from '../presentation/sandbox/toolbar';
-import { normalizeConfig, rivalRunOptions, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
+import { defendIdOf, normalizeConfig, rivalRunOptions, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
 import { buildAirLaunch, buildRunLaunch, crowdFamilyFor } from '../sandbox/launch';
 import { applyScene, sceneEnemiesLeft } from '../sandbox/scenes';
 import { findScenario } from '../sandbox/scenarios';
@@ -105,7 +105,7 @@ export class SandboxFlow {
 
   /** 지상 런 보조 기능 (설정 그대로) */
   private groundOptions(c: SandboxConfig): SandboxRunOptions {
-    return { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...rivalRunOptions(c.ground) };
+    return { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...(defendIdOf(c.ground.mission) ? {} : rivalRunOptions(c.ground)) };
   }
 
   /** 상황 카드 장면 그림 (결정 75): 실제 렌더러로 그 상황의 첫 순간을 그린다 */
@@ -198,8 +198,12 @@ export class SandboxFlow {
         setSandboxOptions(s, opts);
       },
       spawn: (kind, count, elite) => void sandboxSpawn(this.app.runState(), kind, count, elite),
-      extract: () => void sandboxRequestExtraction(this.app.runState()),
-      hurry: () => void sandboxHurryDropship(this.app.runState()),
+      ...(defendIdOf(c.ground.mission)
+        ? {}
+        : {
+            extract: () => void sandboxRequestExtraction(this.app.runState()),
+            hurry: () => void sandboxHurryDropship(this.app.runState()),
+          }),
       end: () => this.app.endSandboxRun(),
       setPaused: (p) => (this.paused = p),
       restart: () => this.restart(),

@@ -2,6 +2,7 @@
 import { enemySpeedMul } from './abilities';
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
+import { breachPoint, defendSpawnMul } from './defend';
 import { vehicleTarget } from './escort';
 import { rivalActive, rivalCrowdMul, rivalSpawnPoint } from './rival/beacon';
 import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
@@ -32,6 +33,8 @@ export function waveAngle(state: RunState, seg: SpawnSegment): number {
 
 /** 분대 중심으로부터 화면 밖 거리의 무작위 위치. 물결 구간(arc)이면 정해진 부채꼴 안에서 고른다. 실내 맵이면 정해진 생성 지점에서 나온다 */
 export function spawnPoint(state: RunState, seg?: SpawnSegment): { x: number; y: number } {
+  const breach = breachPoint(state); // 기지 방어전은 정해진 침입 지점에서 나온다
+  if (breach) return breach;
   if (state.walls) return pickSpawn(state, state.walls);
   const w = state.balance.world;
   const sp = state.balance.spawn;
@@ -111,7 +114,7 @@ export function updateSpawning(state: RunState, dt: number): void {
   if (state.sandbox?.spawnPaused) return; // 테스트 모드 적 생성 정지 (결정 40)
   const seg = currentSegment(state);
   if (!seg) return;
-  state.spawnBudget += seg.rate * dt * rivalCrowdMul(state);
+  state.spawnBudget += seg.rate * dt * rivalCrowdMul(state) * defendSpawnMul(state);
   if (state.spawnBudget < 1) return;
   let alive = countNormalAlive(state);
   const max = state.balance.spawn.maxActive;
@@ -162,7 +165,9 @@ export function updateCommanders(state: RunState): void {
 }
 
 /** 적이 노리는 지점: 가장 가까운 활동 중 대원, 없으면 분대 중심 */
-export function enemyTarget(state: RunState, e: { x: number; y: number }): { x: number; y: number } {
+export function enemyTarget(state: RunState, e: { x: number; y: number; goal?: string }): { x: number; y: number } {
+  const g = e.goal === undefined ? undefined : state.walls?.goals.get(e.goal); // 지킬 장치로 가는 적
+  if (g) return g;
   const s = nearestActiveSoldier(state, e.x, e.y);
   const v = vehicleTarget(state, e.x, e.y, s ? distSq(e.x, e.y, s.x, s.y) : Infinity); // 호송 차량이 더 가까우면 차량
   return v ?? s ?? state.player;
@@ -183,7 +188,7 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival || e.drone) continue; // 응답회는 rival/cell.ts, 보수 드론은 machineSupport.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
     if (isCrowdFrozen(e) || !glidesOnGround(e) || isGrabbing(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체, 시민을 붙잡은 번식체
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
-    if (tooFar(state, e, farSq)) {
+    if (state.objective.kind !== 'defend' && tooFar(state, e, farSq)) {
       const pt = spawnPoint(state);
       e.x = pt.x;
       e.y = pt.y;

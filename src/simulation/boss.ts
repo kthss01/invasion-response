@@ -93,7 +93,7 @@ export function updateBoss(state: RunState, dt: number): void {
 }
 
 /** 목표 종류별 승리 사유. 새 목표 종류를 추가하면 여기서 컴파일 오류로 누락을 알 수 있다. */
-const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured', rescue: 'rescued', destroy: 'destroyed', defuse: 'defused', escort: 'delivered', covert: 'covert' };
+const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', recover: 'extracted', capture: 'captured', rescue: 'rescued', destroy: 'destroyed', defuse: 'defused', escort: 'delivered', covert: 'covert', defend: 'held' };
 
 /**
  * 승패 판정 (설계 6·8·12.1절). 탈출은 수송기(dropship.ts)가 떠난 뒤(phase 'gone') 정한다.
@@ -106,7 +106,14 @@ const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', 
 export function checkOutcome(state: RunState): void {
   if (state.outcome) return;
   const ship = state.dropship;
-  if (ship && ship.phase === 'gone') {
+  const defend = state.objective.kind === 'defend' ? state.objective : null;
+  if (defend?.held) {
+    state.outcome = { result: 'victory', reason: 'held' };
+    // 막아 내면 출혈 중이던 대원도 살아남는다 (보고에서는 부상)
+    for (const s of state.squad) if (s.state === 'downed') s.state = 'carried';
+  } else if (defend?.fallen) {
+    state.outcome = { result: 'defeat', reason: 'overrun' };
+  } else if (ship && ship.phase === 'gone') {
     if (ship.boarded.length === 0) state.outcome = { result: 'defeat', reason: 'death' };
     else if (objectiveAchieved(state)) state.outcome = { result: 'victory', reason: VICTORY_REASON[state.objective.kind] };
     else state.outcome = { result: 'defeat', reason: ship.cause === 'timeout' ? 'timeout' : 'aborted' };

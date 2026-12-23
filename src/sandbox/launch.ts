@@ -12,7 +12,8 @@ import { crowdFamilyForChapter, type CrowdFamily } from '../content/visuals';
 import { COVERT_OPERATIONS, type CovertMode } from '../content/covertMissions';
 import { MISSION_KIND_OF, storyOffer } from '../simulation/launch';
 import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, RankIndex, RunLaunch } from '../squad/contract';
-import type { SandboxAirConfig, SandboxGroundConfig, SandboxSoldierConfig } from './config';
+import { sandboxArena, SANDBOX_DEFEND_NAMES } from './bases';
+import { defendIdOf, type SandboxAirConfig, type SandboxGroundConfig, type SandboxSoldierConfig } from './config';
 
 const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
 
@@ -109,6 +110,8 @@ export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
     const ch = findChapter(g.mission.slice('story:'.length));
     if (ch) return { ...storyOffer(ch, g.seed), id: 'sandbox-mission', region: '시험장', difficulty: g.difficulty };
   }
+  const defend = defendIdOf(g.mission);
+  if (defend) return { ...base, id: 'sandbox-mission', kind: 'defend', title: SANDBOX_DEFEND_NAMES[defend], story: false };
   if (g.mission === 'crash') {
     // 추락지는 회수 작전이다 (04 4.11). 난이도는 비행체 등급표를 따른다
     return {
@@ -138,10 +141,12 @@ export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
     squad: g.squad.map(toDeployedSoldier),
     threat: g.threat,
   };
+  const defend = defendIdOf(g.mission);
   const mods = sandboxCampaignMods(g.foundry);
   if (mods) launch.campaignMods = mods;
   // 실내전 시험 (결정 70): 맵을 밖에서 지어 넘긴다 (기지 방어전과 같은 길, RunLaunch.interior)
-  if (g.interior !== 'none') launch.interior = INTERIORS[g.interior](g.seed);
+  if (defend) Object.assign(launch, sandboxArena(defend, g.seed)); // 기지 방어전은 자기 전장(interior)과 방어 배치(defense)를 쓴다
+  else if (g.interior !== 'none') launch.interior = INTERIORS[g.interior](g.seed);
   return launch;
 }
 

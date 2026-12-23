@@ -10,6 +10,7 @@ import { placeForMission, type PlaceId } from '../../terrain/places';
 import type { Glow, Scene } from '../../terrain/scene';
 import { createScene } from '../../terrain/scenes';
 import { InteriorScene } from '../../terrain/interior';
+import type { InteriorLayout } from '../../interior/layout';
 
 /** 구획 한 변 (아트 픽셀). 128px = 256 월드 단위 = 64KB */
 export const CHUNK = 128;
@@ -44,6 +45,7 @@ export class TerrainGround {
   private scene: Scene | null = null;
   private place: PlaceId = 'suburb';
   private key = '';
+  private interior: InteriorLayout | undefined;
   private chunks = new Map<string, Chunk>();
   private free: Chunk[] = [];
   private made = 0;
@@ -93,8 +95,9 @@ export class TerrainGround {
     const place = state ? placeForMission(state.launch.mission, seed) : 'suburb';
     const interior = state?.walls?.layout;
     const key = `${interior ? `실내:${interior.cols}x${interior.rows}` : place}:${seed}`;
-    if (key === this.key) return;
+    if (key === this.key && interior === this.interior) return; // 크기와 시드가 같아도 다른 맵일 수 있다 (기지 방어전)
     this.key = key;
+    this.interior = interior;
     this.place = place;
     this.scene = interior ? new InteriorScene(seed, interior) : createScene(place, seed);
     this.free.push(...this.chunks.values());

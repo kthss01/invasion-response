@@ -5,7 +5,7 @@ import { WEAPON_TIER_NAMES } from '../../content/content';
 import { TIER_ORDER } from '../../content/guns';
 import { AIR_WING } from '../../content/aircraft';
 import { ALIEN_STAGE_MAX, UFO_NAMES } from '../../content/ufos';
-import { INTERIOR_NAMES, missionIds, normalizeSoldier, SANDBOX_INTERIORS, SANDBOX_SQUAD_MAX, SANDBOX_THREAT_MAX, UFO_CLASSES, type SandboxConfig, type SandboxMissionId } from '../../sandbox/config';
+import { defendIdOf, INTERIOR_NAMES, missionIds, normalizeSoldier, SANDBOX_INTERIORS, SANDBOX_SQUAD_MAX, SANDBOX_THREAT_MAX, UFO_CLASSES, type SandboxConfig, type SandboxMissionId } from '../../sandbox/config';
 import { findScenario, SANDBOX_SCENARIOS, SCENARIO_GROUP_NAMES, type SandboxScenario } from '../../sandbox/scenarios';
 import {
   SCENE_COUNT_MAX,
@@ -102,7 +102,7 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
   const tier = gr.squad[0]?.tier ?? 'conventional';
   op.body.append(
     select('작전', gr.mission, missionIds().map((m) => [m, h.missionName(m)] as const), (v) => put({ mission: v }), 'q-mission'),
-    select('맵', gr.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'q-interior'),
+    select('맵', gr.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'q-interior', defendIdOf(gr.mission) !== null), // 기지 방어전은 자기 전장을 쓴다
     range('위협도', gr.threat, 0, SANDBOX_THREAT_MAX, (v) => put({ threat: v }), 'q-threat'),
     range('분대 인원', gr.squad.length, 1, SANDBOX_SQUAD_MAX, (n) => {
       const squad = gr.squad.slice(0, n);

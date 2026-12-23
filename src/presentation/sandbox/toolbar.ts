@@ -9,6 +9,7 @@ export interface ToolbarActions {
   setAssist(patch: Partial<SandboxAssist>): void;
   /** 지상 전용 */
   spawn?(kind: SandboxSpawnKind, count: number, elite: boolean): void;
+  /** 없으면 버튼을 내지 않는다 (기지 방어전에는 수송기가 없다) */
   extract?(): void;
   hurry?(): void;
   /** 실험 종료 (지상: 결과 요약, 공중: 철수) */
@@ -104,8 +105,8 @@ export class SandboxToolbar {
           }, `sbx-mini${this.elite ? ' on' : ''}`, { 'data-action': 'tb-elite' }),
         );
         parts.push(counts);
-        parts.push(button('탈출 요청 (수송기 호출)', () => this.actions.extract?.(), 'sbx-mini wide', { 'data-action': 'tb-extract' }));
-        parts.push(button('수송기 즉시 착륙', () => this.actions.hurry?.(), 'sbx-mini wide', { 'data-action': 'tb-hurry' }));
+        if (this.actions.extract) parts.push(button('탈출 요청 (수송기 호출)', () => this.actions.extract?.(), 'sbx-mini wide', { 'data-action': 'tb-extract' }));
+        if (this.actions.hurry) parts.push(button('수송기 즉시 착륙', () => this.actions.hurry?.(), 'sbx-mini wide', { 'data-action': 'tb-hurry' }));
       }
       parts.push(button(this.lab === 'ground' ? '실험 종료 → 결과' : '철수 → 결과', () => this.actions.end(), 'sbx-mini wide danger', { 'data-action': 'tb-end' }));
     }

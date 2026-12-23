@@ -3,13 +3,14 @@
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
 import { CLASS_DEFAULT_GUN, type ClassId, type RankIndex, type WeaponTier } from '../squad/contract';
 import { defaultConfig, defaultSoldier, normalizeAir, normalizeConfig, normalizeGround, normalizeSoldier, type SandboxConfig, type SandboxSoldierConfig } from './config';
+import { SANDBOX_PRESETS } from './presets';
 import { defaultAirScene, defaultScene, type SandboxScene, type SceneEnemy } from './scenes';
 
 export interface SandboxScenario {
   id: string;
   lab: 'ground' | 'air';
   /** 묶음 (카드 줄 제목) */
-  group: 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'air' | 'soon';
+  group: 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
   name: string;
   /** 한 줄 설명 */
   line: string;
@@ -26,6 +27,7 @@ export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
   rival: '응답회와 비밀 작전',
   missions: '새 임무',
   indoor: '실내전 (결정 70)',
+  defense: '기지 방어전',
   air: '공중전',
   soon: '준비 중',
 };
@@ -94,6 +96,12 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       scene: { ...defaultScene(), ...s.scene },
     }),
   });
+}
+
+/** 기지 방어 카드: 같은 이름의 프리셋(분대·전장)을 쓰고 도중 시작만 바꾼다 */
+function defense(c: SandboxConfig, preset: string, scene: Partial<SandboxScene> = {}, id = preset): SandboxConfig {
+  const p = SANDBOX_PRESETS.find((x) => x.id === preset)!.apply(c);
+  return normalizeConfig({ ...p, scenario: id, assist: c.assist, ground: { ...p.ground, scene: { ...defaultScene(), ...scene } } });
 }
 
 /** 공중 카드 */
@@ -276,6 +284,43 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     line: '흩어진 잔해를 모아 후송기 도착을 기다린다.',
     watch: ['잔해 방향 안내', '모으는 동안의 적 압박', '후송기 도착 시각'],
     apply: (c) => ground(c, 'mission-recover', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),
+  },
+  // ─── 기지 방어전 (결정 65, 계획 13): 표본 기지에서 싸운다. 시드가 노려지는 시설을 정한다 ───
+  {
+    id: 'defend-room',
+    lab: 'ground',
+    group: 'defense',
+    name: '방 하나 지키기',
+    line: '지휘실 벽이 뚫린다. 장치를 90초 동안 지킨다. 가장 짧은 시험.',
+    watch: ['침입 지점 예고 5초', '적이 장치와 분대를 나눠 노리는지', '장치 내구가 깎이는 빠르기'],
+    apply: (c) => defense(c, 'defend-room'),
+  },
+  {
+    id: 'defend-base',
+    lab: 'ground',
+    group: 'defense',
+    name: '기지 방어 — 처음부터',
+    line: '지하 2층 기지. 격납고 → 시설 두 곳 → 지휘실, 침공 대장까지 약 6분.',
+    watch: ['막이 바뀔 때 옮겨 갈 시간이 충분한지', '시설 두 곳을 오가는 부담', '문과 통로에서 싸우는 느낌'],
+    apply: (c) => defense(c, 'defend-base'),
+  },
+  {
+    id: 'defend-final',
+    lab: 'ground',
+    group: 'defense',
+    name: '지휘실 마지막 방어',
+    line: '3막부터 시작. 지휘실 세 방향이 뚫리고 45초 뒤 침공 대장이 온다.',
+    watch: ['침입 지점 세 곳을 막는 자리', '침공 대장이 장치로 가는지', '대장을 쓰러뜨리면 바로 이기는지'],
+    apply: (c) => defense(c, 'defend-base', { startSec: 232, hp: 80 }, 'defend-final'),
+  },
+  {
+    id: 'defend-deep',
+    lab: 'ground',
+    group: 'defense',
+    name: '깊은 기지 방어',
+    line: '지하 4층까지 지은 기지. 시설까지 가는 길이 멀다.',
+    watch: ['먼 시설까지 제때 닿는지', '구역 지도와 화살표만 보고 길을 찾는지', '한 곳을 포기해도 되는지'],
+    apply: (c) => defense(c, 'defend-deep'),
   },
   // ─── 공중전 ───
   {

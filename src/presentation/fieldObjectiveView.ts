@@ -2,6 +2,7 @@
 // 물체 그림은 missionArt/ 의 픽셀 모형이고, 여기서는 상태에 맞는 모습을 고르고 머무는 구역·길·막대를 그린다.
 // objectiveView.ts 가 카메라 변환이 걸린 상태에서 부른다. 상태를 읽기만 하고 애니메이션은 시뮬레이션 시간을 쓴다.
 import { OBJECTIVE_COLORS } from '../content/visuals';
+import { drawDefendUnder } from './arenaView';
 import { coreExposed, type DefuseObjectiveState } from '../simulation/defuse';
 import { escortGoal, type EscortObjectiveState } from '../simulation/escort';
 import { holdFrac, type HoldPoint } from '../simulation/holdPoint';
@@ -123,6 +124,7 @@ function drawEscortUnder(ctx: CanvasRenderingContext2D, o: EscortObjectiveState,
 
 export function drawFieldObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   const o = state.objective;
+  if (o.kind === 'defend') drawDefendUnder(ctx, state, o, time);
   // 화면에서 먼 물체는 그리지도 굽지도 않는다 (여유 180 = 머무는 구역 반경 + 그림 반쪽)
   const { viewWidth, viewHeight } = state.balance.world;
   const inView = (p: { x: number; y: number }): boolean => Math.abs(p.x - state.player.x) < viewWidth / 2 + 180 && Math.abs(p.y - state.player.y) < viewHeight / 2 + 180;

@@ -9,6 +9,7 @@ import { FOUNDRY_PROJECTS } from '../content/foundry';
 import { CHAPTERS } from '../content/chapters';
 import { COVERT_OPERATIONS, type CovertMode } from '../content/covertMissions';
 import { RIVAL_CROWD_RATIOS, RIVAL_TEAMS, type RivalTeam } from '../content/rival';
+import { SANDBOX_DEFENDS, type SandboxDefendId } from './bases';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
 import { INTERIORS, type InteriorId } from '../content/interiors';
@@ -63,9 +64,10 @@ export interface SandboxSoldierConfig {
  * - story:<chapterId> 스토리 작전 (시뮬레이션에 작전 정의가 있는 챕터만)
  * - general:<kind> 일반 작전 (시뮬레이션이 지원하는 종류만)
  * - covert:<mode> 비밀 작전 (계획 12, 테스트 모드에만 있다)
+ * - defend:<표본 기지> 기지 방어전 (결정 65, 테스트 모드 전용)
  * - crash 추락지 회수 (비행체 등급별 승무원)
  */
-export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue'}` | `covert:${CovertMode}` | 'crash';
+export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue'}` | `covert:${CovertMode}` | `defend:${SandboxDefendId}` | 'crash';
 
 /** 적 계통 스킨. auto = 캠페인처럼 챕터 진행도(스토리 작전은 그 챕터)를 따른다 */
 export type SandboxSkin = 'auto' | CrowdFamily;
@@ -207,7 +209,12 @@ export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recove
 export const COVERT_MISSION_IDS: readonly SandboxMissionId[] = (Object.keys(COVERT_OPERATIONS) as CovertMode[]).map((m) => `covert:${m}` as const);
 
 export function missionIds(): SandboxMissionId[] {
-  return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash', ...COVERT_MISSION_IDS];
+  return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash', ...COVERT_MISSION_IDS, ...SANDBOX_DEFENDS.map((d) => `defend:${d}` as const)];
+}
+
+/** 기지 방어전이면 고른 표본 기지, 아니면 null */
+export function defendIdOf(mission: SandboxMissionId): SandboxDefendId | null {
+  return SANDBOX_DEFENDS.find((d) => mission === `defend:${d}`) ?? null;
 }
 
 export const SANDBOX_SKINS: readonly SandboxSkin[] = ['auto', ...ALIEN_SKINS, 'mixed'];

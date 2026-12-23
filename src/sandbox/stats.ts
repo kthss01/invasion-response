@@ -87,6 +87,8 @@ export interface GroundSummary {
   downs: number;
   revives: number;
   /** 응답회 시험 결과 (켜지 않은 런은 없음) */
+  /** 기지 방어전: 장치별 남은 내구 % */
+  devices?: { name: string; left: number }[];
   /** 비밀 작전: 어디까지 했는가, 요원의 결과 (요원이 없는 작전이면 null) */
   covert?: { part: string; agent: string | null };
   rival?: { cells: number; arrived: number; killed: number; escaped: number; volleys: number; beacons: string | null; avgFightSec: number | null };
@@ -107,6 +109,8 @@ function acc(fired: number, hit: number): number | null {
 function outcomeLine(state: RunState): { text: string; tone: GroundSummary['tone'] } {
   const o = state.outcome;
   if (!o) return { text: '중단 — 작전 도중 실험 종료', tone: 'warn' };
+  if (o.reason === 'held') return { text: '방어 성공', tone: 'good' };
+  if (o.reason === 'overrun') return { text: '지휘실 함락', tone: 'bad' };
   if (o.result === 'victory') return { text: '작전 성공', tone: 'good' };
   if (o.reason === 'death') return { text: '분대 전멸', tone: 'bad' };
   if (o.reason === 'timeout') return { text: '시간 초과 — 강제 후송', tone: 'warn' };
@@ -160,6 +164,7 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
     loot: sortedEntries(loot),
     downs: tally.downs,
     revives: tally.revives,
+    ...(state.objective.kind === 'defend' ? { devices: state.objective.devices.map((d) => ({ name: d.name, left: Math.ceil((d.hp / d.maxHp) * 100) })) } : {}),
     ...(state.objective.kind === 'covert' ? { covert: covertSummary(state, state.objective) } : {}),
     ...(state.rival ? { rival: rivalSummary(state.rival, sumRivalKills(state.killLog.killsByEnemy)) } : {}),
   };

@@ -19,6 +19,8 @@ import type { Enemy, RunState } from '../simulation/state';
 function objectiveSummary(s: RunState) {
   const o = s.objective;
   switch (o.kind) {
+    case 'defend':
+      return { kind: o.kind, act: o.act, held: o.held, fallen: o.fallen, leader: o.leader ? { x: o.leader.x, y: o.leader.y, hp: o.leader.hp } : null, devices: o.devices.map((d) => ({ x: d.x, y: d.y, name: d.name, key: d.key, hp: d.hp, maxHp: d.maxHp })), breaches: o.breaches.map((b) => ({ x: b.x, y: b.y, act: b.act, state: b.state })) };
     case 'survive':
       // 챕터 6·7: boss 는 지금 보스(챕터 7 은 주재체 → stageCleared 4초 뒤 근원체), stagePending = 근원체 대기 중
       return { kind: o.kind, bossDefeated: s.bossDefeated, boss: s.boss ? { role: s.boss.role ?? 'invasion_leader', hp: s.boss.hp, alive: s.boss.alive, x: s.boss.x, y: s.boss.y } : null, stagePending: s.chapterRun.stageTick >= 0 };

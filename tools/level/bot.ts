@@ -8,6 +8,7 @@ import { queueCommand } from '../../src/simulation/commands';
 import { densestEnemy, itemBlockReason, itemSlots, medkitPatient } from '../../src/simulation/items';
 import { setMoveInput } from '../../src/simulation/simulation';
 import type { CovertObjectiveState } from '../../src/simulation/covert';
+import { urgentDevice } from '../../src/simulation/defend';
 import type { RunState } from '../../src/simulation/state';
 
 export type BotStyleId = 'standard' | 'novice';
@@ -37,6 +38,8 @@ const HAZARD_MARGIN = 40;
 const HAZARD_PUSH = 0.05;
 const LOOT_REACH = 400;
 const ITEM_CLUSTER = 6;
+const DEVICE_ORBIT = 120; // 기지 방어전: 장치 둘레를 도는 반경
+const INDOOR_AVOID = 0.5; // 좁아서 덜 피한다
 
 function move(s: RunState, x: number, y: number): void {
   const l = Math.hypot(x, y);
@@ -186,6 +189,15 @@ function moveBot(s: RunState, style: BotStyle): void {
   if (!goal && o.kind === 'covert' && !o.failed && !o.done) goal = covertGoal(s, o);
   // 중기관총은 멈춰야 정확하다(거치). 중화기병이 셋 이상이면 돌지 않고 자리를 잡는다
   if (goal?.orbit && o.kind === 'covert' && s.squad.filter((m) => m.state === 'active' && m.classId === 'heavy').length >= 3) goal = { x: goal.x, y: goal.y, stopAt: goal.orbit + 20 };
+  if (!goal && o.kind === 'defend' && s.walls) {
+    // 이번 막에서 맞고 있는 장치, 아니면 뚫리는 곳의 장치 곁을 돈다
+    const t = urgentDevice(s, o) ?? o.devices.find((x) => x.key)!;
+    goal = { x: t.x, y: t.y, stopAt: 0, orbit: DEVICE_ORBIT };
+    avoidWeight *= INDOOR_AVOID;
+    // 다른 방이면 장치로 가는 길을 따라간다
+    const way = { x: 0, y: 0 };
+    if (!s.walls.grid.clearWide(p.x, p.y, t.x, t.y, 24) && s.walls.goals.get(t.id)?.field.direction(p.x, p.y, way)) goal = { x: p.x + way.x * 100, y: p.y + way.y * 100, stopAt: 0 };
+  }
   if (!goal) return freeBot(s, style);
   const av = avoidVector(s, style.avoid);
   // 목표로 가는 길에 보스가 있으면 몸으로 부딪히지 않게 비켜 간다 (목표가 없을 때는 freeBot 이 거리를 둔다)

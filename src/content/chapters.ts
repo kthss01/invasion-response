@@ -125,6 +125,21 @@ export interface CovertObjectiveDef {
 }
 
 /**
+ * 방어 (13 문서 3절): 장치를 지킨다. 장치와 침입 지점의 자리는 방어 배치(RunLaunch.defense)가 정한다.
+ * 지휘실 장치를 잃으면 실패다. leader 가 있으면 그 대장을 쓰러뜨려야, 없으면 제한 시간까지 버텨야 성공한다. 수송기는 오지 않는다.
+ */
+export interface DefendObjectiveDef {
+  kind: 'defend';
+  /** 막 (초). 막 사이의 빈 시간은 숨 고르기다 */
+  acts: readonly { name: string; from: number; to: number }[];
+  deviceHp: number;
+  keyHp: number; // 지휘실 장치 HP
+  siegeShare: number; // 장치를 노리는 적의 비율 0~1
+  lostRate: number; // 잃은 시설 하나마다 늘어나는 적 생성 비율
+  leader?: { time: number; hp: number; speed: number; contactDamage: number; radius: number; shield: { max: number; regenDelay: number; regenRate: number } };
+}
+
+/**
  * 작전 목표 정의. `kind` 로 구분하는 판별 유니온이다.
  *
  * 챕터 4~7 목표(예: 구조 rescue, 파괴 destroy)를 추가하는 절차:
@@ -138,7 +153,7 @@ export interface CovertObjectiveDef {
  * 2부 연속 최종 작전처럼 한 런 안에서 목표가 바뀌는 구성은 목표 종류가 아니라 챕터 쪽의 단계(stage)
  * 목록으로 표현하는 편이 자연스럽다고 본다(미구현, 제안). 그때도 각 단계는 이 유니온의 목표를 쓴다.
  */
-export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef | EscortObjectiveDef | CovertObjectiveDef;
+export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef | EscortObjectiveDef | CovertObjectiveDef | DefendObjectiveDef;
 
 /**
  * 챕터 보스 행동 (balance.chapterBosses, 03 4.1) [잠정]. 생략하면 챕터 1 의 선봉 돌파체(돌진).
@@ -630,6 +645,16 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       break;
     case 'covert':
       if (c.boss.enabled) errors.push(`${c.id}: 비밀 작전에는 보스를 켜지 않는다`);
+      break;
+    case 'defend':
+      pos('deviceHp', o.deviceHp);
+      pos('keyHp', o.keyHp);
+      if (o.acts.length === 0) errors.push(`${c.id}.acts: 비어 있음`);
+      o.acts.forEach((a, i) => {
+        if (!(a.to > a.from) || a.to > limit || (i > 0 && a.from < o.acts[i - 1].to)) errors.push(`${c.id}.acts[${i}]: 시각이 잘못됨`);
+      });
+      if (!(o.siegeShare >= 0 && o.siegeShare <= 1)) errors.push(`${c.id}.siegeShare: 0~1 이 아님`);
+      if (o.leader && !(o.leader.time < limit)) errors.push(`${c.id}.leader.time: 제한 시간 이상`);
       break;
     default:
       assertNever(o);

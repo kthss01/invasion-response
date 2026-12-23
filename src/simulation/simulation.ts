@@ -22,6 +22,7 @@ import { updateRival } from './rival/cell';
 import { squadSpeed, syncAnchor, updateSquadMovement, updateSquadStatus } from './squad';
 import { ticksPerSecond, type RunState } from './state';
 import { updatePaths } from './walls';
+import { updateDefendSpawn } from './defend';
 import { updateWeapons } from './weapons';
 
 /** 이동 입력 설정 (대각선은 길이 1로 보정) */
@@ -62,6 +63,7 @@ export function step(state: RunState): void {
   applyCommands(state); // 플레이어 명령 (탈출 요청·소형 장비), 결정적 입력
   updateItems(state, dt);
   updateSquadMovement(state, dt);
+  updateDefendSpawn(state); // 기지 방어전: 침입 지점을 여닫고 적의 목적지를 정한다
   updateSpawning(state, dt);
   updateCommanders(state);
   updateBossSpawn(state);

@@ -67,7 +67,7 @@ function objectiveDispatchReady(state: RunState): boolean {
  * 도착: 목표 달성 objectiveArrive(회수 목표는 후송기 도착 시각보다 일찍 오지 않음), 요청 requestArrive, 제한 시간은 제한 시각.
  */
 export function callDropship(state: RunState, cause: DropshipCause): DropshipState | null {
-  if (state.dropship || state.outcome) return null;
+  if (state.dropship || state.outcome || state.objective.kind === 'defend') return null; // 기지 방어전에는 수송기가 없다
   const d = state.balance.dropship;
   const lz = pickLandingZone(state);
   let arrive: number;

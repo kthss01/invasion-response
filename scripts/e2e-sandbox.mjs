@@ -175,6 +175,27 @@ await page.getByRole('button', { name: /타이틀로/ }).first().click();
 await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 5000 });
 check('일시정지 → 타이틀로 = 실험 중단 결과', /중단/.test(await page.locator('.sbx-outcome').textContent()));
 
+// ---------- 4b. 기지 방어전 (계획 13) ----------
+await page.keyboard.press('Escape'); // 결과 → 설정
+await page.locator('[data-preset="defend-base"]').click();
+await page.locator('[data-action="launch-ground"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run' && window.__sl.app.state.objective.kind === 'defend');
+st = await ev(() => { const s = window.__sl.app.state; return { rooms: s.walls ? s.launch.defense.rooms.length : 0, devices: s.objective.devices.length, inv: s.sandbox.invincible }; });
+check('기지 방어전: 기지를 눕힌 전장, 장치 4곳, 무적 꺼짐', st.rooms >= 5 && st.devices === 4 && st.inv === false, JSON.stringify(st));
+check('기지 방어전: 탈출 버튼 없음', !(await page.locator('.tac-extract').isVisible()) && (await page.locator('[data-action="tb-extract"]').count()) === 0);
+await ev(() => window.__sl.fastForwardAuto(30));
+await wait(400);
+await shot('3b-defend-run');
+await ev(() => {
+  const s = window.__sl.app.state;
+  for (const d of s.objective.devices) if (d.key) d.hp = 1e9;
+  window.__sl.tank();
+  window.__sl.fastForwardAuto(290 - s.time);
+  if (s.objective.leader) { s.objective.leader.hp = 0; s.objective.leader.alive = false; }
+});
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 8000 });
+check('기지 방어전: 대장 처치 → 방어 성공 결과와 장치 내구', /방어 성공/.test(await page.locator('.sbx-outcome').textContent()) && /남은 내구|파괴됨/.test(await page.locator('[data-result="ground"]').textContent()));
+
 // ---------- 5. 공중전 실험실 ----------
 await page.keyboard.press('Escape'); // 결과 → 설정
 await page.locator('[data-lab="air"]').click();
@@ -245,10 +266,10 @@ await page.keyboard.press('Escape'); // 결과 → 설정
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.locator('[data-view="cards"]').click();
 const cardInfo = await ev(() => ({ all: document.querySelectorAll('.sbx-card').length, pending: document.querySelectorAll('.sbx-card:disabled').length, groups: document.querySelectorAll('.sbx-card-group').length }));
-check('상황 카드: 묶음 6개·카드 23장 (응답회·실내전 포함)', cardInfo.groups === 6 && cardInfo.pending === 0 && cardInfo.all >= 23, JSON.stringify(cardInfo));
+check('상황 카드: 묶음 7개·카드 27장 (응답회·실내전·기지 방어전 포함)', cardInfo.groups === 7 && cardInfo.pending === 0 && cardInfo.all >= 27, JSON.stringify(cardInfo));
 await page.waitForFunction(() => document.querySelectorAll('.sbx-card [data-thumb-ready]').length >= document.querySelectorAll('.sbx-card:not(:disabled)').length, null, { timeout: 60000 });
 const thumbs = await ev(() => [...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.naturalWidth));
-check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 23 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
+check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 27 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
 await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
 await shot('10-cards');
 await page.locator('[data-scenario="downed-rescue"]').click();

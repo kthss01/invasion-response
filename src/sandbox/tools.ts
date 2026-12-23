@@ -6,6 +6,7 @@ import { createEnemy, createSpawn, makeElite } from '../simulation/enemies';
 import { queueCommand } from '../simulation/commands';
 import type { Enemy, RunState, SandboxRunOptions } from '../simulation/state';
 import type { SpawnKind } from '../content/balance';
+import { clearSpot } from '../simulation/walls';
 
 /** 즉시 생성할 수 있는 적 종류 */
 export type SandboxSpawnKind = SpawnKind | 'commander' | 'boss';
@@ -82,7 +83,8 @@ export function sandboxSpawn(state: RunState | null, kind: SandboxSpawnKind, cou
   if (!isSandboxRun(state)) return 0;
   let n = 0;
   for (let i = 0; i < count; i++) {
-    const p = ringPoint(state, i, count);
+    const at = ringPoint(state, i, count);
+    const p = clearSpot(state, at.x, at.y, 24); // 실내 맵이면 벽 밖의 빈자리
     if (kind === 'boss') {
       if (spawnBoss(state, p.x, p.y)) n++;
       break;

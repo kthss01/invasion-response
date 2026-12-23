@@ -2,6 +2,7 @@
 // 공통 계약: src/squad/contract.ts. 모든 수치·명칭은 [잠정]이다.
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
 import { findCovertOperation } from '../content/covertMissions';
+import { BASE_DEFENSE } from '../content/baseDefense';
 import { GENERAL_OPERATIONS } from '../content/operations';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
 import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
@@ -16,6 +17,7 @@ export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
   defuse: 'defuse',
   escort: 'escort',
   covert: 'defend', // 캠페인에 아직 없는 종류라 미션 종류를 늘리지 않는다 (계획 12 의 4단계에서 정한다)
+  defend: 'defend',
 };
 
 /** 기본 분대 (기지 연동 전 테스트·도구·현재 앱 흐름용): 재래식 장비의 신병 4명 [잠정] */
@@ -84,7 +86,7 @@ export function resolveLaunch(input: RunLaunch | ChapterDef | undefined, seed: n
   if (!input) return { launch: storyLaunch(DEFAULT_CHAPTER, seed), chapter: DEFAULT_CHAPTER };
   if (isLaunch(input)) {
     if (input.squad.length === 0) throw new Error('출격 분대가 비어 있습니다');
-    return { launch: input, chapter: missionChapter(input.mission) };
+    return { launch: input, chapter: input.defense ? BASE_DEFENSE[input.defense.scenario] : missionChapter(input.mission) };
   }
   return { launch: storyLaunch(input, seed), chapter: input };
 }

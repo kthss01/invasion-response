@@ -61,6 +61,7 @@ export class TacticalControls {
   private root: HTMLDivElement;
   private members: HTMLDivElement;
   private extractBtn: HTMLButtonElement;
+  private noExtract = false;
   private extractLabel: HTMLElement;
   private reloadBtn: HTMLButtonElement;
   private reloadLabel: HTMLElement;
@@ -262,6 +263,7 @@ export class TacticalControls {
 
   /** 탈출 요청: 한 번 누르면 확인 대기, 다시 누르면(또는 Enter) 요청. 취소할 수 없다 */
   private pressExtract(): void {
+    if (this.noExtract) return;
     const state = this.state;
     if (!state || state.outcome || state.dropship || state.abortRequested) return;
     if (this.confirmLeft > 0) {
@@ -395,6 +397,8 @@ export class TacticalControls {
   }
 
   private renderExtract(state: RunState): void {
+    this.noExtract = state.objective.kind === 'defend'; // 기지 방어전에는 철수가 없다
+    this.extractBtn.classList.toggle('hidden', this.noExtract);
     const ship = state.dropship;
     const text = extractLabel(state);
     let label = text.label;

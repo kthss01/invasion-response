@@ -132,6 +132,10 @@ export class CombatFx {
         case 'vehicleHurt':
           kit.burst(ev.x, ev.y, { n: 5, colors: ['#ffd166', '#c9ced6'], speed: [60, 160], life: [0.15, 0.3], size: [3, 1] });
           break;
+        case 'breachOpened':
+        case 'deviceLost':
+          structureBlast(kit, ev.x, ev.y);
+          break;
         case 'vehicleDestroyed':
           structureBlast(kit, ev.x, ev.y);
           break;

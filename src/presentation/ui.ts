@@ -333,6 +333,8 @@ export class Ui {
       setText(this.timerSub, '목표 달성 · 후송 지점으로 이동');
     } else if (state.abortRequested) {
       setText(this.timerSub, `철수 중 · 후송 지점으로 (제한 ${formatTime(run.timeLimit - state.time)})`);
+    } else if (state.objective.kind === 'defend') {
+      setText(this.timerSub, `${state.objective.act + 1}막 / ${state.objective.def.acts.length}막`);
     } else if (state.objective.kind === 'defuse') {
       // 확산 저지는 제한 시간보다 확산이 먼저 온다: 시계 둘이 서로 다른 시간을 보이지 않게 한다
       setText(this.timerSub, `확산까지 ${formatTime(state.objective.leftTicks * run.fixedDt)}`);
@@ -342,7 +344,10 @@ export class Ui {
       setText(this.timerSub, `제한 시간 ${formatTime(run.timeLimit - state.time)}`);
     }
     // 이미 철수 중이거나 목표를 달성해 후송 지점이 열렸으면 철수 버튼은 의미가 없다
-    const abortDone = state.abortRequested || achieved || state.dropship !== null || state.outcome !== null;
+    const noExit = state.objective.kind === 'defend'; // 기지 방어전에는 철수가 없다
+    this.abortBtn.classList.toggle('hidden', noExit || !this.cb.onAbort);
+    this.abortNote.classList.toggle('hidden', noExit || !this.cb.onAbort);
+    const abortDone = noExit || state.abortRequested || achieved || state.dropship !== null || state.outcome !== null;
     setText(this.abortBtn, `${extractLabel(state).label} (X)`);
     if (this.abortBtn.disabled !== abortDone) {
       this.abortBtn.disabled = abortDone;

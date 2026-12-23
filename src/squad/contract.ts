@@ -2,6 +2,7 @@
 // 설계: docs/design/02-squad-system.md · 구현 명세: docs/tasks/03-squad-system.md
 // 이 파일을 바꾸려면 세 작업(시뮬레이션·메타·기지 UI)에 모두 영향이 가므로 작업 일지에 근거를 남긴다.
 // 모든 명칭과 수치는 [잠정]이다.
+import type { DefensePlan } from '../arena/plan';
 import type { InteriorLayout } from '../interior/layout';
 
 /** 병과. 신병은 첫 진급 때 네 병과 중 하나로 배정된다. */
@@ -214,6 +215,8 @@ export interface RunLaunch {
   campaignMods?: CampaignMods;
   /** 실내 맵 (결정 61). 상황마다 다른 맵을 밖에서 지어 넘길 때 쓴다(기지 방어전). 없으면 작전 정의(ChapterDef.interior)를 따른다 */
   interior?: InteriorLayout;
+  /** 기지 방어전의 장치와 침입 지점. interior 와 함께 넘기며, 있으면 방어 목표로 싸운다. 지금은 테스트 모드만 쓴다 */
+  defense?: DefensePlan;
 }
 
 /** 대원별 작전 결과. 남겨진 쓰러진 대원과 전멸 시 쓰러진 대원은 kia 다. */

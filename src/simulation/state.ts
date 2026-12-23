@@ -427,10 +427,10 @@ export interface XpGem {
 }
 
 /** 승리 사유: boss(생존 목표), extracted(회수 후 후송), captured(포획 확보) */
-export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused' | 'delivered' | 'covert';
+export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused' | 'delivered' | 'covert' | 'held';
 
-/** 패배 사유: death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
-export type DefeatReason = 'death' | 'timeout' | 'aborted';
+/** 패배 사유: overrun(지휘실 함락), death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
+export type DefeatReason = 'death' | 'timeout' | 'aborted' | 'overrun';
 
 export type Outcome =
   | { result: 'victory'; reason: VictoryReason }
@@ -536,6 +536,10 @@ export type GameEvent =
   | { type: 'covertAgent'; status: 'joined' | 'exposed' | 'lost'; x: number; y: number }
   | { type: 'dataTaken'; x: number; y: number; remaining: number }
   | { type: 'relayLost'; x: number; y: number; last: boolean }
+  /** 기지 방어전: 침입 예고·개방, 장치를 잃음 (key = 지휘실) */
+  | { type: 'breachWarning'; x: number; y: number }
+  | { type: 'breachOpened'; x: number; y: number }
+  | { type: 'deviceLost'; x: number; y: number; name: string; key: boolean }
   | { type: 'runEnded'; outcome: Outcome }
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */
@@ -701,7 +705,7 @@ export function createRunState(
     rng: new Rng(seed),
     seed,
     chapter,
-    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1)),
+    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1), run.defense),
     objectiveRng,
     aimRng: new Rng((seed ^ AIM_SEED_SALT) >>> 0),
     lootRng: createLootRng(seed),

@@ -32,6 +32,7 @@ import { updateSquadPoses } from './squadPoseDraw';
 import { drawSquadFireFx, noteSquadFireEvents } from './squadFireFx';
 import { drawLootDrops, type LootDropView } from './lootView';
 import { TerrainGround } from './terrain/ground';
+import { drawDefensePanel, PANEL_MARGIN } from './arenaView';
 import { drawDoors, drawPlainWalls } from './interiorView';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
 import { drawCrowdRoles } from './crowdRolesView';
@@ -409,6 +410,7 @@ export class Renderer {
         for (const layer of this.screenLayers) layer(ctx, state, view);
         ctx.restore();
       }
+      if (state.objective.kind === 'defend') drawDefensePanel(ctx, state, state.objective, ox + vw - PANEL_MARGIN * this.scale, oy + vh - PANEL_MARGIN * this.scale, this.scale);
       if (this.hurtFlash > 0) drawHurtEdge(ctx, ox, oy, vw, vh, this.hurtFlash);
     }
   }

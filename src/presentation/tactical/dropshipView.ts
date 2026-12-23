@@ -37,6 +37,7 @@ const clamp01 = (t: number): number => Math.max(0, Math.min(1, t));
 
 /** 지금 그릴 수송기 자세. 화면에 없으면 null (순수 함수: 상태와 시뮬레이션 시간만 본다) */
 export function shipPose(state: RunState): ShipPose | null {
+  if (state.objective.kind === 'defend') return null; // 기지 방어전에는 수송기 연출이 없다
   const ship = state.dropship;
   const hz = Math.round(1 / state.balance.run.fixedDt);
   if (!ship) {

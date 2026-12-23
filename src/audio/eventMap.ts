@@ -183,6 +183,10 @@ const SIMPLE: Record<string, SoundId> = {
   blockCleared: 'debris',
   vehicleArrived: 'elite_suppressed',
   vehicleDestroyed: 'shield_break',
+  // 기지 방어전 [잠정]
+  breachWarning: 'enemy_aim',
+  breachOpened: 'stage_change',
+  deviceLost: 'shield_break',
   // 실내 문 [잠정]: 벽에 맞은 탄은 자주 나와 소리를 내지 않는다
   doorMoved: 'debris',
   doorBroken: 'shield_break',

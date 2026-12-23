@@ -8,6 +8,7 @@ import { COVERT_AGENT_NAME } from '../../content/covertMissions';
 import type { CovertObjectiveState } from '../../simulation/covert';
 import { activeRelay } from '../../simulation/covert/defend';
 import { coreExposed } from '../../simulation/defuse';
+import { urgentDevice } from '../../simulation/defend';
 import { escortGoal } from '../../simulation/escort';
 import type { RunState } from '../../simulation/state';
 import { bossName } from '../objectiveText';
@@ -22,6 +23,8 @@ export type MarkerKind =
   | 'vehicle'
   | 'block'
   | 'goal'
+  | 'device'
+  | 'breach'
   | 'evac'
   | 'agent'
   | 'beacon'
@@ -62,6 +65,8 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
   vehicle: '#5aa8ff',
   block: '#c9b27a',
   goal: OBJECTIVE_COLORS.extract,
+  device: OBJECTIVE_COLORS.goal,
+  breach: '#ff6b4a',
   evac: OBJECTIVE_COLORS.extract,
   agent: '#8fe3ff',
   beacon: '#ff8c3c',
@@ -83,6 +88,8 @@ export const MARKER_NAMES: Record<MarkerKind, string> = {
   vehicle: '호송 차량',
   block: '막힌 길',
   goal: '도착 지점',
+  device: '지킬 장치',
+  breach: '침입 지점',
   evac: '후송 지점',
   agent: '요원',
   beacon: '신호기',
@@ -152,6 +159,18 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
     case 'covert':
       out.push(...covertMarkers(state, o, target));
       break;
+    case 'defend': {
+      // 큰 화살표는 지금 지킬 장치 하나, 같은 막의 다른 장치는 작은 화살표
+      const now = urgentDevice(state, o);
+      for (const d of o.devices) {
+        if (d.hp <= 0) continue;
+        const role: GuideRole = d === now ? target : d.act === o.act ? 'side' : 'none';
+        out.push({ kind: 'device', x: d.x, y: d.y, label: d.name, guide: role, dim: d.act > o.act });
+      }
+      for (const b of o.breaches) if (b.state === 'open' || b.state === 'warning') out.push({ kind: 'breach', x: b.x, y: b.y, label: '침입 지점', guide: 'none', urgent: b.state === 'warning' });
+      if (o.leader?.alive) out.push({ kind: 'boss', x: o.leader.x, y: o.leader.y, label: '침공 대장', guide: 'side' });
+      break;
+    }
     default:
       assertNever(o);
   }

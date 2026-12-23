@@ -3,6 +3,7 @@ import { CHAPTER_ENEMY_NAMES, CIVILIAN_NAME, ELITE_NAME } from '../content/campa
 import { ENEMY_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
 import { covertLine, covertReason } from './covertText';
+import type { DefendObjectiveState } from '../simulation/defend';
 import { coreExposed } from '../simulation/defuse';
 import { holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
@@ -73,6 +74,20 @@ export function extractLabel(state: RunState): { label: string; confirm: string;
   };
 }
 
+/** 기지 방어전: 지금 막에서 할 일과 지휘실 장치 상태 */
+function defendLine(state: RunState, o: DefendObjectiveState): ObjectiveLine {
+  const key = o.devices.find((d) => d.key)!;
+  const keyText = `지휘실 ${Math.ceil((key.hp / key.maxHp) * 100)}%`;
+  if (o.held) return { text: '방어 성공', progress: 1 };
+  if (o.fallen) return { text: '지휘실 함락', progress: 0 };
+  const act = o.def.acts[o.act];
+  if (!o.def.leader) return { text: `목표: 지휘실 장치를 ${formatClock(Math.ceil(act.to - state.time))} 더 지켜라 — ${keyText}`, progress: state.time / act.to };
+  if (state.time < act.from) return { text: `숨 고르기 — ${formatClock(Math.ceil(act.from - state.time))} 뒤 ${act.name} 침입. 이동하라`, progress: null };
+  if (o.act < o.def.acts.length - 1) return { text: `목표: ${act.name} 방어 — 다음 막까지 ${formatClock(Math.ceil(act.to - state.time))} · ${keyText}`, progress: (state.time - act.from) / (act.to - act.from) };
+  if (!o.leader) return { text: `목표: 지휘실 사수 — 침공 대장까지 ${formatClock(Math.ceil(o.def.leader.time - state.time))} · ${keyText}`, progress: key.hp / key.maxHp };
+  return { text: `목표: 침공 대장 제거 · ${keyText}`, progress: 1 - o.leader.hp / o.leader.maxHp };
+}
+
 export function objectiveLine(state: RunState): ObjectiveLine {
   const o = state.objective;
   const ship = dropshipLine(state);
@@ -81,6 +96,8 @@ export function objectiveLine(state: RunState): ObjectiveLine {
   if (state.dropship?.cause === 'timeout' && ship) return { text: `시간 초과: ${ship}`, progress: null };
   if (state.extraction?.cause === 'abort') return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
   switch (o.kind) {
+    case 'defend':
+      return defendLine(state, o);
     case 'survive': {
       const boss = state.boss;
       const name = bossName(state);
@@ -195,6 +212,10 @@ export function eventNotice(ev: GameEvent): string | null {
       return ev.remaining > 0 ? `길을 치웠다. 막힌 곳 ${ev.remaining}곳.` : '길이 모두 열렸다.';
     case 'vehicleArrived':
       return '차량이 도착했다.';
+    case 'breachWarning':
+      return '침입 예고 — 벽 너머에서 소리가 난다.';
+    case 'deviceLost':
+      return ev.key ? '지휘실이 함락됐다.' : `${ev.name} 상실 — 적이 더 몰려온다.`;
     case 'coreStopped':
       return '확산기 정지.';
     case 'dataTaken':
@@ -217,6 +238,8 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return `${CIVILIAN_NAME}을 구해 후송했다.`;
       case 'destroyed':
         return '거점 구조물을 모두 파괴했다.';
+      case 'held':
+        return state.objective.kind === 'defend' && state.objective.def.leader ? '침공 대장을 쓰러뜨리고 기지를 지켰다.' : '지휘실을 끝까지 지켰다.';
       case 'delivered':
         return '차량을 도착 지점까지 지켰다.';
       case 'covert':
@@ -229,6 +252,7 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return `${ELITE_NAME}를 산 채로 확보했다.`;
     }
   }
+  if (outcome.reason === 'overrun') return '지휘실이 함락됐다.';
   if (outcome.reason === 'death') return '분대가 전멸했다. 쓰러진 대원은 모두 전사했다.';
   const evac = evacRescue(state);
   if (evac && evac.boarded.length < evac.def.required) {
