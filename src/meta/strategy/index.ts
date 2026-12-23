@@ -42,3 +42,5 @@ export { advanceStrategyDay, expireOffers, isStrategyOffer, placeContact, contac
 export { strategyOverview, panicIfIgnored, councilRequestViews, satelliteOrderView } from './overview';
 export { facilityFundsMul, instantResearch, trainingCostMul, trainingCost, airCostMul, scaleCost } from './bonuses';
 export type { StrategyOverview, StrategyAreaOverview, StrategyRegionOverview, CouncilRequestView, SatelliteOrderView } from './overview';
+export { createResourceMission, advanceResourceMissions, isResourceOrigin, resourceMissionKind } from './resources';
+export { ensureFirstScout } from './firstScout';

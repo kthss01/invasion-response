@@ -9,7 +9,7 @@ import {
   findStrategyRegion,
   type StrategyAreaId,
 } from '../../content/strategy';
-import { COUNCIL_REQUEST, type StrategyDifficulty } from '../../content/strategy';
+import { COUNCIL_REQUEST, RESOURCE_MISSION, type StrategyDifficulty } from '../../content/strategy';
 import { DAYS_PER_MONTH, ALIEN_STAGE_MAX } from '../../content/ufos';
 import { Rng } from '../../core/rng';
 import { mixSeed } from '../random';
@@ -63,6 +63,8 @@ export function newStrategyState(hqRegion: string = DEFAULT_HQ_REGION, options: 
     requests: [],
     nextRequestDay: firstRequest,
     requestSerial: 1,
+    nextResourceDay: RESOURCE_MISSION.firstDay,
+    firstScoutRetryDay: 0,
   };
   return state;
 }
@@ -264,5 +266,7 @@ export function parseStrategy(v: unknown, repaired: string[] = [], day = 0): Str
   const next = int(v.nextRequestDay);
   out.nextRequestDay = next ?? day + COUNCIL_REQUEST.intervalDays;
   out.requestSerial = int(v.requestSerial, 1) ?? 1;
+  out.nextResourceDay = int(v.nextResourceDay) ?? Math.max(day, RESOURCE_MISSION.firstDay);
+  out.firstScoutRetryDay = int(v.firstScoutRetryDay) ?? 0;
   return out;
 }

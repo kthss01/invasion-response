@@ -20,7 +20,7 @@ import { Rng } from '../core/rng';
 import type { AirLaunch, AirReport, InterceptorRecord, MissionOffer, ResourceBag, UfoClass } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
 import { mixSeed, nextRng, randInt } from './random';
-import { contactExpired, contactResult, placeContact, strategyAlienStage, syncThreat } from './strategy';
+import { contactExpired, contactResult, ensureFirstScout, placeContact, strategyAlienStage, syncThreat } from './strategy';
 import { nowHour } from './clock';
 import { advancePilotDay, applyPilotReport, canLaunch, pilotOf, type PilotDebrief } from './pilots';
 import type { StrategyEvent } from './strategy';
@@ -272,6 +272,9 @@ export function advanceAirDay(c: CampaignState, events: StrategyEvent[] = []): U
     c.contacts.push(contact);
     if (contact.detected !== false) appeared.push(contact);
   });
+  // 첫 격추 관문(G1)이 막히지 않게: 1장 뒤 격추가 없고 요격할 접촉이 없으면 본부 지역에 정찰선 (결정 51의 6)
+  const scout = ensureFirstScout(c);
+  if (scout) appeared.push(scout);
   // 미션 시한(추락지 포함)은 전략층 expireOffers 가 지금 시각으로 처리한다
   syncThreat(c);
   return appeared;

@@ -7,6 +7,7 @@ import { applyAirReport, applyMissionReport, chooseMission, newCampaign, nowHour
 import type { CampaignState } from '../src/meta';
 import type { AirReport, MissionReport } from '../src/squad/contract';
 import { ok } from './meta-helpers';
+import { ensureFirstScout } from '../src/meta/strategy';
 
 function withContact(c: CampaignState): CampaignState {
   const out = structuredClone(c);
@@ -121,5 +122,42 @@ describe('미션 시한 (재현)', () => {
     expect(a.expiresAtHour).toBe(c.day * 24 + STRATEGY_EVENTS.abductionDeadlineHours);
     // 다른 작전 한 번(MISSION_HOURS)을 다녀와도 12시간 이상 남는다
     expect(STRATEGY_EVENTS.abductionDeadlineHours).toBeGreaterThanOrEqual(MISSION_HOURS + 12);
+  });
+});
+
+describe('첫 격추 관문 보장 정찰선 (결정 51의 6)', () => {
+  it('1장 뒤 격추가 없고 요격할 접촉이 없으면 본부 지역에 탐지된 작은 정찰선이 나오고, 놓치면 다시 나온다', () => {
+    let c = newCampaign(21);
+    c.storyProgress = 1;
+    c.contacts = [];
+    const seen: string[] = [];
+    for (let d = 0; d < 12; d++) {
+      const r = ok(passDays(c, 1));
+      for (const k of r.newContacts) if (k.id.startsWith('ufo_g1_')) seen.push(k.id);
+      c = r.campaign;
+      // 언제든 요격할 접촉이 하나는 있거나 곧 다시 생긴다 (최대 공백 = retryDays)
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    const g1 = c.contacts.find((k) => k.id.startsWith('ufo_g1_')) ?? null;
+    if (g1) expect(g1).toMatchObject({ ufoClass: 'scoutSmall', detected: true, purpose: 'scout', regionId: c.strategy.hqRegion });
+  });
+
+  it('1장 전, 이미 격추했거나 다른 접촉이 있으면 띄우지 않는다', () => {
+    const c = newCampaign(22);
+    c.contacts = [];
+    c.storyProgress = 0;
+    expect(ensureFirstScout(structuredClone(c))).toBeNull();
+    const shot = structuredClone(c);
+    shot.storyProgress = 1;
+    shot.ufosShotDown = 1;
+    expect(ensureFirstScout(shot)).toBeNull();
+    const busy = structuredClone(c);
+    busy.storyProgress = 1;
+    busy.contacts.push({ id: 'ufo_x', ufoClass: 'abductor', bossHpFrac: 1, detectedDay: busy.day, endsDay: busy.day + 1, engaged: false, regionId: 'eu-west', detected: true, purpose: 'scout' });
+    expect(ensureFirstScout(busy)).toBeNull();
+    const ready = structuredClone(c);
+    ready.storyProgress = 1;
+    expect(ensureFirstScout(ready)).toMatchObject({ ufoClass: 'scoutSmall', detected: true });
+    expect(ensureFirstScout(ready)).toBeNull(); // 하나 있으면 더 띄우지 않는다
   });
 });

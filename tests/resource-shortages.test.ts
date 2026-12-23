@@ -1,0 +1,59 @@
+// 부족 자원 안내 데이터 (결정 51의 4)
+import { describe, expect, it } from 'vitest';
+import { RESOURCE_MISSION } from '../src/content/strategy';
+import { missionResourceHints, newCampaign, resourceShortages } from '../src/meta';
+import { createResourceMission } from '../src/meta/strategy';
+
+describe('부족 자원 안내', () => {
+  it('새 캠페인: 합금이 0이라 합금 장비(조준경 등)가 막히고, 얻는 곳에 잔해 수집·추락지가 나온다', () => {
+    const c = newCampaign(1);
+    c.materials.alloy = 0;
+    const list = resourceShortages(c);
+    const alloy = list.find((s) => s.key === 'alloy')!;
+    expect(alloy).toBeDefined();
+    expect(alloy.have).toBe(0);
+    expect(alloy.blocking.some((n) => n.kind === 'craft' && n.id === 'scope')).toBe(true);
+    expect(alloy.shortBy).toBe(5); // 조준경·방탄 조끼 합금 5
+    expect(alloy.sources.map((x) => x.kind)).toEqual(expect.arrayContaining(['resourceMission', 'crash']));
+  });
+
+  it('지도의 작전이 그 재료를 주면 시한과 함께 일반 안내보다 앞에 나온다 (시한 짧은 순)', () => {
+    const c = newCampaign(2);
+    c.materials.alloy = 0;
+    const m = createResourceMission(c, 'salvage')!;
+    c.missions.push(m);
+    const alloy = resourceShortages(c).find((s) => s.key === 'alloy')!;
+    const missions = alloy.sources.filter((x) => x.kind === 'mission');
+    expect(alloy.sources.slice(0, missions.length)).toEqual(missions);
+    const hours = missions.map((x) => x.hoursLeft ?? Infinity); // 시한 없는 작전(스토리)은 맨 뒤
+    expect(hours).toEqual([...hours].sort((p, q) => p - q));
+    expect(missions.find((x) => x.missionId === m.id)).toMatchObject({ kind: 'mission', missionId: m.id, amount: RESOURCE_MISSION.rewards.salvage.alloy, hoursLeft: RESOURCE_MISSION.deadlineHours });
+  });
+
+  it('재료가 넉넉하면 그 재료는 목록에 없다', () => {
+    const c = newCampaign(3);
+    c.materials.alloy = 9999;
+    c.materials.sample = 9999;
+    const keys = resourceShortages(c).map((s) => s.key);
+    expect(keys).not.toContain('alloy');
+    expect(keys).not.toContain('sample');
+  });
+
+  it('브리핑: 작전이 주는 재료 중 모자란 것을 먼저, 막힌 것을 여는지 표시', () => {
+    const c = newCampaign(4);
+    c.materials.alloy = 0;
+    const m = createResourceMission(c, 'salvage')!;
+    const hints = missionResourceHints(c, m);
+    expect(hints[0]).toMatchObject({ key: 'alloy', amount: RESOURCE_MISSION.rewards.salvage.alloy, short: true, unlocks: true });
+    c.materials.alloy = 9999;
+    expect(missionResourceHints(c, m).find((h) => h.key === 'alloy')).toMatchObject({ short: false, unlocks: false });
+  });
+
+  it('캠페인을 바꾸지 않는다', () => {
+    const c = newCampaign(5);
+    const before = JSON.stringify(c);
+    resourceShortages(c);
+    missionResourceHints(c, c.missions[0]);
+    expect(JSON.stringify(c)).toBe(before);
+  });
+});

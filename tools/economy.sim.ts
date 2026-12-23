@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { GRID_COLS, GRID_FLOORS, SHAFT_COL, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
-import { findResearch } from '../src/content/research';
+import { RESEARCH, findResearch } from '../src/content/research';
 import { RECRUIT } from '../src/content/classes';
 import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport } from '../src/squad/contract';
 import {
@@ -43,10 +43,10 @@ import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/m
 
 const SEEDS = Number(process.env.SEEDS ?? 10);
 const SEED0 = Number(process.env.SEED0 ?? 1);
-const MISSIONS = Number(process.env.MISSIONS ?? 10);
+const MISSIONS = Number(process.env.MISSIONS ?? 14);
 /** base = 기본, fail2 = 두 번째 작전 전멸, noair = 요격하지 않음 */
 const SCENARIO = process.env.SCENARIO ?? 'base';
-const SNAP_AT = [3, 5, 10];
+const SNAP_AT = [1, 2, 3, 5, 10];
 const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
 type Res = (typeof RES)[number];
 type Bag = Partial<Record<Res, number>>;
@@ -101,6 +101,8 @@ interface Snapshot {
   ledger: Ledger;
   /** 비기본 방어구·추가 소형 장비를 든 분대원 수 / 분대 정원 */
   upgraded: string;
+  /** 분대원이 든 쓸 만한 장비 수 합계 */
+  gear: number;
   blockedResearch: string[];
   blockedCraft: string[];
   /** 스냅샷 시점에 재료가 모자라 시작할 수 없는 연구 */
@@ -125,12 +127,16 @@ function squadIds(c: CampaignState): string[] {
   return c.roster.filter((s) => s.status === 'ready').slice(0, c.squadSize).map((s) => s.id);
 }
 
+/** 쓸 만한 장비: 기본 아닌 방어구, 재래식 아닌 총, 조끼·조준경·확장 탄창 (분대원 하나의 개수) */
+const USEFUL_ITEMS = new Set(['vest', 'scope', 'extended_mag']);
+function usefulGear(s: CampaignState['roster'][number]): number {
+  return (s.loadout.armor !== 'armor_basic' ? 1 : 0) + (s.loadout.weaponTier !== 'conventional' ? 1 : 0) + s.loadout.items.filter((i) => USEFUL_ITEMS.has(i)).length;
+}
 function upgradedCount(c: CampaignState): number {
-  const start = new Set(['medkit', 'grenade']);
-  return c.roster
-    .filter((s) => s.status !== 'kia')
-    .slice(0, c.squadSize)
-    .filter((s) => s.loadout.armor !== 'armor_basic' || s.loadout.items.some((i) => !start.has(i)) || s.loadout.weaponTier !== 'conventional').length;
+  return c.roster.filter((s) => s.status !== 'kia').slice(0, c.squadSize).filter((s) => usefulGear(s) > 0).length;
+}
+function gearTotal(c: CampaignState): number {
+  return c.roster.filter((s) => s.status !== 'kia').slice(0, c.squadSize).reduce((a, s) => a + usefulGear(s), 0);
 }
 
 /** 시설 하나를 지을 자리를 찾아 착공한다. 굴착이 먼저 필요하면 굴착만 한다. 착공·굴착하면 true */
@@ -193,7 +199,10 @@ function basePhase(r: Run): void {
       wanted.add(id);
       for (const p of findResearch(id)?.prereqs ?? []) add(p);
     };
-    for (const id of nextStoryMission(c)?.gate.missingResearch ?? []) add(id);
+    const gate = nextStoryMission(c)?.gate;
+    for (const id of gate?.missingResearch ?? []) add(id);
+    // 관문 시설을 여는 연구 (예: 격리 수용실 = 외계 생체 기초)
+    for (const f of gate?.missingFacilities ?? []) for (const d of RESEARCH) if (d.unlocks.includes(`facility:${f}`)) add(d.id);
     const order = (id: string, k: string): number => (wanted.has(id) ? -1 : k === 'story' ? 0 : k === 'analysis' ? 1 : k === 'autopsy' ? 2 : 3);
     const avail = views.filter((v) => v.status === 'available').sort((a, b) => order(a.def.id, a.def.kind) - order(b.def.id, b.def.kind));
     for (const v of views) if (v.status === 'blocked') r.blockedResearch.add(v.def.id);
@@ -342,6 +351,7 @@ function snapshot(r: Run, label: string): Snapshot {
     have: have(r.c),
     ledger: structuredClone(r.ledger),
     upgraded: `${upgradedCount(r.c)}/${r.c.squadSize}`,
+    gear: gearTotal(r.c),
     blockedResearch: [...r.blockedResearch],
     blockedCraft: [...r.blockedCraft],
     blockedNow: listResearch(r.c).filter((v) => v.status === 'blocked').map((v) => v.def.id),
@@ -451,7 +461,7 @@ it('자원 경제 측정', () => {
     rows.push('', `## ${label} (${n}개 캠페인 평균)`, '');
     rows.push(`- 날짜 ${(snaps.reduce((a, x) => a + x.day, 0) / n).toFixed(1)}일, 작전 ${(snaps.reduce((a, x) => a + x.missions, 0) / n).toFixed(1)}회, 스토리 ${(snaps.reduce((a, x) => a + x.story, 0) / n).toFixed(1)}`);
     rows.push(`- 보유: ${bagText(avgBag(snaps.map((x) => x.have), n))}`);
-    rows.push(`- 장비가 나아진 분대원: ${snaps.map((x) => x.upgraded).join(' ')}`);
+    rows.push(`- 쓸 만한 장비(방어구·상위 총·조끼·조준경·확장 탄창)를 하나 이상 든 분대원: ${snaps.map((x) => x.upgraded).join(' ')} (장비 수 평균 ${(snaps.reduce((a, x) => a + x.gear, 0) / n).toFixed(1)})`);
     rows.push(`- 미대응으로 사라진 작전(평균): ${(snaps.reduce((a, x) => a + x.ignored, 0) / n).toFixed(1)}`);
     const keys = new Set<string>();
     for (const x of snaps) for (const k of [...Object.keys(x.ledger.income), ...Object.keys(x.ledger.spend)]) keys.add(k);

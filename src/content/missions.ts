@@ -19,8 +19,10 @@ export interface StoryGate {
   facilities: readonly string[];
   /** 재고에 있어야 하는 제작품 (장비 ID → 수량). 소모하지 않는다 */
   items: Readonly<Record<string, number>>;
-  /** 전략층이 더할 조건 (지금은 검사하지 않고 표시만 한다) */
+  /** 전략층 조건의 표시 문구. firstShootdown 처럼 판정하는 조건이 없으면 표시만 한다 (G6 자원 대원) */
   pendingStrategy?: string;
+  /** 비행체를 한 번 이상 격추해야 한다 (G1, 결정 51의 6). 1장 뒤 정찰선이 반드시 나오도록 전략층이 보장한다 */
+  firstShootdown?: true;
 }
 
 export interface StoryMissionDef {
@@ -50,14 +52,15 @@ const NO_GATE = { research: [], facilities: [], items: {} } as const;
 // 실제 판정은 이 표의 gate 조건으로 한다 (둘의 일치는 tests/meta-content 가 검사한다).
 export const STORY_MISSIONS: readonly StoryMissionDef[] = [
   {
-    number: 1, chapterId: 'ch1-first-signal', title: '첫 신호', kind: 'eliminate', region: '도시 외곽', difficulty: 1, rewards: { sample: 40 },
+    number: 1, chapterId: 'ch1-first-signal', title: '첫 신호', kind: 'eliminate', region: '도시 외곽', difficulty: 1, rewards: { sample: 40, alloy: 10 },
     gate: { gate: 0, ...NO_GATE },
     // 에너지 시료는 G1 재료. 유해 2구는 시뮬레이션 노획 보고(RunLoot) 전의 과도기 보장 (G2의 외계 생체 기초 재료)
+    // 합금 10: 결정 51 — 첫 성공 뒤 합금 장비(조준경·방탄 조끼, 합금 5) 하나를 살 수 있게 [잠정]
     storyLoot: { 'artifact:energy-sample': 1, 'specimen:chaser': 1, 'specimen:invasion_leader': 1 },
   },
   {
     number: 2, chapterId: 'ch2-crash-site', title: '추락 지점', kind: 'recover', region: '추락 현장', difficulty: 1, rewards: { sample: 20, alloy: 30 },
-    gate: { gate: 1, research: ['story:signal-analysis'], facilities: [], items: {}, pendingStrategy: '첫 비행체 격추 (요격 공중전)' },
+    gate: { gate: 1, research: ['story:signal-analysis'], facilities: [], items: {}, pendingStrategy: '첫 비행체 격추 (요격 공중전)', firstShootdown: true },
     storyLoot: { 'artifact:crash-core': 1 },
   },
   {

@@ -296,7 +296,8 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
   const missions: MissionPinView[] = c.missions.map((m) => {
     const pin: MissionPinView = {
       id: m.id,
-      origin: m.origin ?? (m.story ? 'story' : 'general'),
+      // 자원 미션 두 종류(보급품 확보·잔해 수집)는 지도에서 '자원 수급' 한 분류로 보인다 (결정 51)
+      origin: m.origin === 'salvage' ? 'supply' : (m.origin ?? (m.story ? 'story' : 'general')),
       kind: m.kind,
       title: m.title,
       regionId: missionPinRegion(c, m),

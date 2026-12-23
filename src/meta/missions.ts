@@ -3,6 +3,7 @@ import { isOfficerRank } from '../content/classes';
 import { GENERAL_EXTRA_REWARDS, STORY_CHAPTER_COUNT, STORY_MISSIONS, storyMissionPlayable } from '../content/missions';
 import type { StoryMissionDef } from '../content/missions';
 import { MISSION_HOURS, findEnemyResearch, isStoreKey } from '../content/research';
+import { RESOURCE_MISSION } from '../content/strategy';
 import type { MaterialId, MissionKind, MissionOffer, MissionReport, ResourceBag, RunLaunch, SoldierRunResult } from '../squad/contract';
 import { MATERIAL_IDS, addKey, addStock, countedLoadoutItems, gain, toDeployed, trainingEffects } from './campaign';
 import { alienStage, crashSalvage } from './air';
@@ -37,7 +38,9 @@ export interface StoryGateStatus {
   missingResearch: string[];
   missingFacilities: string[];
   missingItems: Record<string, number>;
-  /** 전략층이 더할 조건 (지금은 검사하지 않는다) */
+  /** 아직 못 채운 전략층 조건 (G1 첫 격추). 화면 문구 */
+  missingStrategy: string[];
+  /** 전략층 조건 표시 문구 (판정 조건이 없는 G6 은 표시만) */
   pendingStrategy?: string;
 }
 
@@ -54,8 +57,10 @@ export function storyGateStatus(c: CampaignState, def: StoryMissionDef): StoryGa
     missingResearch: g.research.filter((id) => !c.research.done.includes(id)),
     missingFacilities: g.facilities.filter((f) => !hasFacility(c, f)),
     missingItems,
+    missingStrategy: g.firstShootdown && c.ufosShotDown < 1 ? [g.pendingStrategy ?? '첫 비행체 격추'] : [],
   };
-  status.met = status.missingResearch.length === 0 && status.missingFacilities.length === 0 && Object.keys(missingItems).length === 0;
+  status.met =
+    status.missingResearch.length === 0 && status.missingFacilities.length === 0 && Object.keys(missingItems).length === 0 && status.missingStrategy.length === 0;
   if (g.pendingStrategy !== undefined) status.pendingStrategy = g.pendingStrategy;
   return status;
 }
@@ -131,6 +136,7 @@ export function launchThreat(c: CampaignState, offer: MissionOffer): number {
 export function missionExtraRewards(offer: MissionOffer): ResourceBag {
   if (offer.story) return {};
   if (offer.origin === 'crash' || offer.origin === 'landed') return crashSalvage(offer);
+  if (offer.origin === 'supply' || offer.origin === 'salvage') return { ...RESOURCE_MISSION.extra[offer.origin] };
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(GENERAL_EXTRA_REWARDS[offer.kind])) {
     if (v) out[k] = v * offer.difficulty;

@@ -403,7 +403,7 @@ function validateOffer(v: unknown, path: string): MissionOffer {
     seed: count(o.seed, `${path}.seed`),
   };
   if (o.chapterId !== undefined) offer.chapterId = str(o.chapterId, `${path}.chapterId`);
-  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror', 'council', 'landed'] as const, `${path}.origin`);
+  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror', 'council', 'landed', 'supply', 'salvage'] as const, `${path}.origin`);
   if (o.regionId !== undefined) {
     offer.regionId = str(o.regionId, `${path}.regionId`);
     if (!findStrategyRegion(offer.regionId)) fail(`${path}.regionId`);

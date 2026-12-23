@@ -162,9 +162,10 @@ export interface MissionOffer {
   // ─ 아래는 전략층 선택 필드 (04 8.3, 추가만 한다. 없으면 기존 일반·스토리 미션) ─
   /**
    * 미션 출처 (04 3.6). 'crash' = 공중전 격추로 생긴 추락지 회수, 'abduction' = 납치(3곳 묶음), 'terror' = 테러,
-   * 'council' = 협약 특수 임무, 'landed' = 요격하지 않은 비행체의 착륙지 강습
+   * 'council' = 협약 특수 임무, 'landed' = 요격하지 않은 비행체의 착륙지 강습,
+   * 'supply' = 보급품 확보(시료 중심), 'salvage' = 잔해 수집(합금 중심) — 자원 미션(결정 51), 시뮬레이션은 회수 목표
    */
-  origin?: 'crash' | 'abduction' | 'terror' | 'council' | 'landed';
+  origin?: 'crash' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage';
   /** 공포 계산에 쓰는 협약 지역 ID (src/content/strategy.ts STRATEGY_REGIONS). region 은 현장 표시명이다 */
   regionId?: string;
   /** 납치 3곳 묶음 ID. 같은 묶음에서 하나를 고르면 나머지는 미대응으로 처리된다 */

@@ -188,6 +188,46 @@ export const STRATEGY_EVENTS = {
 } as const;
 
 /**
+ * 첫 격추 관문(G1) 보장 정찰선 (결정 51의 6) [잠정]. 1장을 끝낸 뒤 아직 격추가 없고 요격할 접촉도 없으면
+ * 본부 지역에 작은 정찰선(착륙하지 않음, 늘 탐지됨)이 나온다. 놓치거나 이탈하면 retryDays 일 뒤 다시 나온다.
+ */
+export const FIRST_SCOUT = {
+  afterStory: 1,
+  retryDays: 2,
+  ufoClass: 'scoutSmall' as const,
+} as const;
+
+/** 자원 미션 종류 (결정 51): 보급품 확보 = 시료 중심, 잔해 수집 = 합금 중심 */
+export type ResourceMissionOrigin = 'supply' | 'salvage';
+
+/**
+ * 자원 미션 (결정 51) [잠정]. 지상 시뮬레이션은 지금 있는 회수 목표(recover)를 그대로 쓴다.
+ * - 무한 반복 방지: 한 번에 하나만 있고, 생기면 다음 것은 시한(3일) + intervalDays + 0~jitterDays 일 뒤에 생긴다(한 달 약 3회).
+ * - 방치해도 공포는 오르지 않는다(추락지와 같다). 놓치면 재료만 놓친다.
+ * - 종류: 합금이 시료의 shortageRatio 배보다 적으면 잔해 수집, 아니면 보급품 확보(모자란 쪽을 채운다).
+ * - 보상은 리뷰 7.4 제안(시료 25~35 또는 합금 15~20)의 가운데 값. 성공 보상만 받고 철수·전멸은 현장 회수분만 남는다.
+ */
+export const RESOURCE_MISSION = {
+  firstDay: 2,
+  intervalDays: 5,
+  jitterDays: 2,
+  deadlineHours: 72,
+  difficulty: 1 as const,
+  shortageRatio: 0.5,
+  rewards: {
+    supply: { sample: 30 },
+    salvage: { alloy: 18, sample: 5 },
+  } as Readonly<Record<ResourceMissionOrigin, Partial<Record<'sample' | 'alloy' | 'core', number>>>>,
+  /** 성공 시 더 받는 연구 재료 (일반 회수의 파편 2·공명 결정 1 대신) */
+  extra: {
+    supply: { fragment: 1 },
+    salvage: { fragment: 2 },
+  } as Readonly<Record<ResourceMissionOrigin, Readonly<Record<string, number>>>>,
+  titles: { supply: '보급품 확보', salvage: '잔해 수집' } as Readonly<Record<ResourceMissionOrigin, string>>,
+  sites: { supply: '버려진 보급 창고', salvage: '격추 잔해 지대' } as Readonly<Record<ResourceMissionOrigin, string>>,
+} as const;
+
+/**
  * 권역 보너스 효과 (04 3.2 표) [잠정]. 재정 분담(아시아·태평양 월 지원금 +30%)은 MONTHLY_REPORT 에 있다.
  * - 공동 연구망(북미): 연구동·공작동 건설비(자금) 50%
  * - 생체 해석 공조(남미): 해부·심문 연구 즉시 완료

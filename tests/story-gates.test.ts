@@ -93,8 +93,9 @@ describe('스토리 관문 진행 가능성', () => {
     }
   });
 
-  it('공략 표시용 전략 조건(pendingStrategy)은 판정에 쓰이지 않는다 (G1 첫 격추, G6 자원 대원)', () => {
-    // storyGateStatus 는 research·facilities·items 만 본다. pendingStrategy 는 화면 문구다 (strategy-layer 와 맞춤)
+  it('전략층 조건 문구(pendingStrategy)는 G1 첫 격추·G6 자원 대원에 있고, 판정은 G1 첫 격추(firstShootdown)만 한다', () => {
+    // G1 은 결정 51의 6으로 판정한다(1장 뒤 보장 정찰선이 있어 막히지 않는다). G6 은 화면 문구다 (strategy-layer 와 맞춤)
+    expect(STORY_MISSIONS.filter((m) => m.gate.firstShootdown).map((m) => m.number)).toEqual([2]);
     const withStrategy = STORY_MISSIONS.filter((m) => m.gate.pendingStrategy !== undefined).map((m) => m.number);
     expect(withStrategy).toEqual([2, 7]);
   });

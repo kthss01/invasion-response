@@ -109,6 +109,10 @@ export interface StrategyState {
   /** 다음 협약 요청이 생기는 날 */
   nextRequestDay: number;
   requestSerial: number;
+  /** 다음 자원 미션(보급품 확보·잔해 수집)이 생길 수 있는 날 (결정 51) */
+  nextResourceDay: number;
+  /** 첫 격추 보장 정찰선이 다시 나올 수 있는 날 (결정 51의 6) */
+  firstScoutRetryDay: number;
 }
 
 /** 하루 진행·행동이 만든 전략층 사건 (지휘소 사건 카드의 재료) */
@@ -119,6 +123,7 @@ export type StrategyEvent =
   | { kind: 'council'; missionId: string; regionId: string }
   | { kind: 'landed'; missionId: string; regionId: string; contactId: string }
   | { kind: 'councilRequest'; request: CouncilRequest }
+  | { kind: 'resourceMission'; missionId: string; origin: 'supply' | 'salvage'; regionId: string }
   | { kind: 'requestExpired'; requestId: string; regionId: string }
   | { kind: 'requestFulfilled'; requestId: string; regionId: string }
   /** 작전·요청 보상으로 받은 인력 */

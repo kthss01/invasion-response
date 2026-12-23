@@ -120,6 +120,8 @@ export {
 } from './base';
 export type { CampaignAdvance } from './base';
 export { nowHour } from './clock';
+export { resourceShortages, missionResourceHints, missionGains } from './shortages';
+export type { ResourceShortage, ResourceSource, ShortageNeed, MissionResourceHint } from './shortages';
 
 // 개량 공방 (06 6절, 과제 목록 src/content/foundry.ts)
 export {

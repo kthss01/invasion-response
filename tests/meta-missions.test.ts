@@ -330,12 +330,14 @@ describe('작전 결과 반영', () => {
     expect(c.missions.find((m) => m.story)?.chapterId).toBe('ch3-hunt');
   });
 
-  it('G1: 침공 신호 분석이 필요하고, 첫 격추는 전략층 전까지 검사하지 않고 표시만 한다', () => {
+  it('G1: 침공 신호 분석과 첫 비행체 격추가 필요하다 (결정 51의 6)', () => {
     const c = newCampaign(93);
     c.storyProgress = 1;
-    expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: false, missingResearch: ['story:signal-analysis'], pendingStrategy: '첫 비행체 격추 (요격 공중전)' });
+    expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: false, missingResearch: ['story:signal-analysis'], missingStrategy: ['첫 비행체 격추 (요격 공중전)'] });
     c.research.done.push('story:signal-analysis');
-    expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: true, pendingStrategy: '첫 비행체 격추 (요격 공중전)' });
+    expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: false, missingResearch: [], missingStrategy: ['첫 비행체 격추 (요격 공중전)'] });
+    c.ufosShotDown = 1;
+    expect(nextStoryMission(c)!.gate).toMatchObject({ gate: 1, met: true, missingStrategy: [] });
   });
 
   it('스토리 미션 1~7 은 모두 시뮬레이션 챕터가 있다 (작업 04: 캠페인 완주)', () => {
