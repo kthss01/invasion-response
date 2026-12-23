@@ -133,6 +133,11 @@ export class AlienView {
       let angle = Math.atan2(ty - e.y, tx - e.x);
       // 옆으로 돌아가는 척후체는 달리는 쪽을 본다. 붙은 뒤에는 대원을 본다
       if (e.flankSide && e.moveAngle !== undefined && near - e.radius > 30) angle = e.moveAngle;
+      if (e.drone && e.drone.repairingId >= 0) {
+        // 고치는 드론은 기계를 본다 (앞 프레임에 그린 자리면 충분하다)
+        const fix = this.memory.get(e.drone.repairingId);
+        if (fix) angle = Math.atan2(fix.y - e.y, fix.x - e.x);
+      }
       if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
       else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
       let m = this.memory.get(e.id);

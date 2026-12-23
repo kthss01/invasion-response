@@ -1,6 +1,6 @@
 // 외계인 그림 확인용 촬영 (E2E 빌드의 검증 훅 사용): 전투 장면 1배·3배, 보스 예고.
 // 사용법: node scripts/alien-art-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
-// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
+// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), drone(보수 드론: 위는 수리, 아래는 자폭 예고), flank(옆으로 도는 척후체), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
@@ -86,6 +86,23 @@ async function scene(name) {
         sl.spawnEnemy('chaser', p.x - 150 + (i % 3) * 150, p.y + (i < 3 ? -75 : 85));
         Object.assign(s.enemies[s.enemies.length - 1], { role: 'host', radius: 14, speed: 0, hatchLeft: left });
       });
+      return;
+    }
+    if (scene === 'drone' || scene === 'flank') {
+      for (const e of s.enemies) e.alive = false;
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      const p = s.player;
+      const add = (kind, x, y, o) => { sl.spawnEnemy(kind, p.x + x, p.y + y); return Object.assign(s.enemies[s.enemies.length - 1], o); };
+      if (scene === 'drone') {
+        const m = add('brute', 130, -20, { role: 'outpost_spire', radius: 30, fixed: true, speed: 0, contactDamage: 0, hp: 400, maxHp: 1000 });
+        const drone = (mode, armLeft) => ({ role: 'repair_drone', radius: 9, contactDamage: 0, hp: 1e6, maxHp: 1e6, drone: { homeId: m.id, mode, armLeft, repairingId: -1 } });
+        for (const [x, y] of [[60, -60], [190, -70], [190, 60]]) add('runner', x, y, drone('repair', 0));
+        // 남은 시간을 길게 잡아 깜빡임의 붉은 쪽·평소 쪽을 한 장에 담는다 (촬영 전용)
+        [6, 6.17, 6.33].forEach((t, i) => add('runner', -160 + i * 45, 80, drone('arming', t)));
+      } else {
+        s.balance.crowdRoles.flank.straightDistance = 0;
+        for (const x of [-150, 150]) for (const side of [1, -1]) add('runner', x, side * 30, { flankSide: side, speed: 24, hp: 1e6, maxHp: 1e6 });
+      }
       return;
     }
     // 정예·사수·지휘 개체는 시뮬레이션 상태만 흉내 낸다 (촬영 전용)

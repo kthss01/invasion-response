@@ -17,8 +17,8 @@ const WOUNDED: ReadonlySet<LookId> = new Set<LookId>(['boss', 'brood_mother', 'w
 
 /** 새 적은 기존 kind 를 빌리고 role 로 구분한다. 아직 시뮬레이션에 없는 역할·변형 이름도 받도록 넓게 읽는다 */
 type Extra = { role?: string; variant?: string };
-/** 숙주가 부화 직전 깜빡이는 빠르기: 초당 3번 (빛 과민을 피해 더 빠르게 하지 않는다) */
-const HATCH_BLINK = 6;
+/** 숙주 부화·드론 자폭 직전의 깜빡임: 초당 3번 (빛 과민을 피해 더 빠르게 하지 않는다). 남은 시간으로 정하므로 터지는 순간은 늘 붉은 쪽이다 */
+const blinkStage = (left: number, blink: boolean): number => (blink && Math.floor(left * 6) % 2 ? 0 : 1);
 
 /** 외형 → 변형 표. 적마다 매 프레임 부르므로 문자열과 객체를 새로 만들지 않는다 */
 const cache = new Map<LookId, AlienVariant[]>();
@@ -48,7 +48,8 @@ export function chooseVariant(e: Enemy, family: CrowdFamily, hatchWarn = 2, blin
     let stage = WOUNDED.has(special) ? (hp > 2 / 3 ? 0 : hp > 1 / 3 ? 1 : 2) : 0;
     if (special === 'origin' && e.ai) stage = Math.min(2, e.ai.phase); // 행동 단계와 겉모습을 맞춘다
     if (special === 'linker' && ((e.link?.targetId ?? -1) >= 0 || (e.linkCount ?? 0) > 0)) stage = 1; // 연결 중
-    if (special === 'host' && e.hatchLeft !== undefined && e.hatchLeft <= hatchWarn) stage = blink && Math.floor(e.hatchLeft * HATCH_BLINK) % 2 ? 0 : 1; // 부화 예고 (터지는 순간은 달아오른 쪽)
+    if (special === 'host' && e.hatchLeft !== undefined && e.hatchLeft <= hatchWarn) stage = blinkStage(e.hatchLeft, blink); // 부화 예고
+    if (e.drone?.mode === 'arming') stage = blinkStage(e.drone.armLeft, blink); // 자폭 예고
     return cached(special, stage, false, elite, false);
   }
   const kind = e.kind as 'chaser' | 'runner' | 'brute';
@@ -74,14 +75,15 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   const hurt = wind + 3;
   if (e.suppressed || isCrowdFrozen(e)) return hurt;
   if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
+  if (e.drone?.mode === 'arming') return wind + 1;
   if (e.ranged) {
     if (e.ranged.mode === 'aim') return e.ranged.timer < telegraphTime * 0.5 ? wind : wind + 1;
     if (e.ranged.timer >= 0 && e.ranged.timer < 0.14) return strike;
   } else if (e.brain) {
     if (e.brain.mode === 'telegraph') return e.brain.timer < telegraphTime * 0.4 ? wind : wind + 1;
     if (e.brain.mode === 'dash') return strike;
-  } else if (e.fixed && e.contactDamage <= 0) {
-    // 구조물: 때리지 않는다
+  } else if (e.drone || (e.fixed && e.contactDamage <= 0)) {
+    // 구조물과 보수 드론: 때리지 않는다
   } else if (near <= REACH.strike) {
     const t = time / SWIPE + e.id * 0.37;
     return t - Math.floor(t) < 0.45 ? wind + 1 : strike;

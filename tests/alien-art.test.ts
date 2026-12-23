@@ -108,6 +108,7 @@ describe('외계인 그림 굽기', () => {
     expect(LOOKS.warden.radius).toBe(BALANCE.commander.radius);
     expect(LOOKS.infector.radius).toBe(BALANCE.enemies.runner.radius); // 번식 모체가 runner 로 낳는다
     expect(LOOKS.host.radius).toBe(BALANCE.infestation.host.radius);
+    expect(LOOKS.repair_drone.radius).toBe(BALANCE.repairDrone.radius);
     expect(LOOKS.linker.radius).toBe(BALANCE.linker.radius);
     expect(LOOKS.outpost_spire.radius).toBe(BALANCE.structure.radius);
     for (const k of ['brood_mother', 'walker', 'nest_controller', 'overseer', 'origin'] as const) expect(LOOKS[k].radius).toBe(BALANCE.chapterBosses[k].radius);
@@ -130,6 +131,12 @@ describe('외형·자세 고르기', () => {
     expect(new Set([1.9, 1.7, 1.5, 1.3].map((t) => host(t)))).toEqual(new Set(['host', 'host#1'])); // 부화 예고 깜빡임
     expect([1.9, 1.7, 1.5, 0.01].map((t) => host(t, false))).toEqual(Array(4).fill('host#1')); // 움직임 줄이기: 깜빡이지 않는다
     expect(host(0.01)).toBe('host#1');
+    const drone = (mode: 'repair' | 'hunt' | 'arming', armLeft = 0) => enemy({ kind: 'runner', role: 'repair_drone', contactDamage: 0, drone: { homeId: 2, mode, armLeft, repairingId: -1 } });
+    expect(chooseVariant(drone('hunt'), 'machine').key).toBe('repair_drone');
+    expect([0.8, 0.6, 0.01].map((t) => chooseVariant(drone('arming', t), 'machine').key)).toEqual(['repair_drone#1', 'repair_drone', 'repair_drone#1']);
+    expect(chooseVariant(drone('arming', 0.6), 'machine', 2, false).key).toBe('repair_drone#1');
+    expect(chooseColumn(drone('arming', 0.6), 'repair_drone', 0, 0, false, 1)).toBe(LOOKS.repair_drone.frames + 1);
+    expect(chooseColumn(drone('hunt'), 'repair_drone', 0, 0, true, 1)).toBeLessThan(LOOKS.repair_drone.frames); // 붙어도 때리지 않는다
     expect(chooseVariant(enemy({ role: 'linker' }), 'infested').key).toBe('linker');
     expect(chooseVariant(enemy(role('elite_trooper')), 'mixed').key).toBe('trooper+elite');
     expect(chooseVariant(enemy(role('모르는 역할')), 'vanguard').key).toBe('chaser');
