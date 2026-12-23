@@ -177,6 +177,21 @@ describe('맞기', () => {
     s.hazards.push({ ...h, kind: 'artillery' }, { ...h, kind: 'grenade' });
     expect(heavyMarks(s)).toEqual([{ x: 10, y: 20 }]);
   });
+
+  it('돌파체 돌진과 응답회 저격은 겨누는 동안에만 2칸 표시가 뜬다', () => {
+    const s = cellRun();
+    const breaker = addEnemy(s, 'brute', 300, 0);
+    breaker.breach = { phase: 'walk', timer: 0, dirX: -1, dirY: 0, left: 0, target: -1, hit: 0 };
+    expect(heavyMarks(s)).toEqual([]);
+    breaker.breach.phase = 'aim';
+    expect(heavyMarks(s)).toEqual([{ x: 300 - BALANCE.breaker.dashDistance * 0.5, y: 0 }]);
+    breaker.breach.phase = 'dash';
+    const sniper = addEnemy(s, 'chaser', 0, 200);
+    sniper.rival = { mode: 'aim', attack: 'snipe', dirX: 0, dirY: -1 } as unknown as NonNullable<typeof sniper.rival>;
+    expect(heavyMarks(s)).toEqual([{ x: 0, y: 110 }]);
+    sniper.rival.attack = 'rifle';
+    expect(heavyMarks(s)).toEqual([]);
+  });
 });
 
 describe('회복과 의무병', () => {
