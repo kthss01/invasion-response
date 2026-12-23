@@ -12,6 +12,7 @@ import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters'
 import { ENEMY_NAMES } from '../content/content';
 import { CampaignUi } from '../presentation/campaignUi';
 import { Renderer } from '../presentation/renderer';
+import { placeForMission } from '../presentation/terrain/places';
 import { Ui } from '../presentation/ui';
 import { chooseUpgrade } from '../simulation/progression';
 import { setMoveInput, step } from '../simulation/simulation';
@@ -237,6 +238,7 @@ export class App {
     this.state = state;
     this.renderer.reset();
     this.renderer.setKnownAliens(known);
+    audio.setSite(placeForMission(state.launch.mission, state.seed)); // 전장 장소 → 환경음 (결정 52)
     this.renderer.setCrowdFamily(null);
     this.runSights.clear();
     this.slowLeft = 0;
