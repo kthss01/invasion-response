@@ -1,5 +1,5 @@
 // 테스트 모드(샌드박스, 결정 40): 설정 정규화, 런 입력 변환, 보조 기능, 결과 요약, 분리 원칙(캠페인 저장 무변경)
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { abilityOptions, ABILITIES } from '../src/content/classes';
 import { foundryMods, newCampaign, SAVE_KEY, serializeSave } from '../src/meta';
@@ -27,6 +27,9 @@ import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOption
 import { step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { withFacilities, rich } from './meta-helpers';
+
+// 전투를 몇십 초씩 돌리는 검사가 많다. 여러 프로그램이 CPU 를 함께 쓸 때 기본 5초를 넘긴 적이 있어 이 파일만 30초로 둔다
+vi.setConfig({ testTimeout: 30_000 });
 
 /** 호출을 기록하는 가짜 저장소 */
 class RecordingStorage implements SandboxStorage {
