@@ -117,8 +117,9 @@ await wait(400);
 check('무적: 피해 없음', (await ev(() => window.__sl.app.state.stats.damageTaken)) === 0);
 await shot('2-ground-run');
 await page.locator('[data-action="tb-extract"]').click();
-await wait(200);
-check('도구 막대: 탈출 요청 → 수송기', (await ev(() => window.__sl.app.state.dropship !== null)));
+// 명령은 다음 시뮬레이션 스텝에서 처리되므로 고정 대기 대신 수송기가 생길 때까지 기다린다
+const called = await page.waitForFunction(() => window.__sl.app.state.dropship !== null, null, { timeout: 5000 }).then(() => true, () => false);
+check('도구 막대: 탈출 요청 → 수송기', called, called ? '' : JSON.stringify(await ev(() => { const s = window.__sl.app.state; return { outcome: s.outcome, phase: s.phase, time: s.time, cmds: s.commands.length, mode: window.__sl.app.mode }; })));
 await ev(() => window.__sl.toExtraction(true));
 await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 8000 });
 check('런 종료 → 테스트 모드 결과 화면', (await ev(() => window.__sl.app.mode)) === 'sandbox');
