@@ -18,6 +18,9 @@ import {
   type StorageLike,
 } from '../src/meta';
 import { ok } from './meta-helpers';
+import { V11_ABILITY_MAP } from '../src/meta/save';
+import { pendingAbilityChoices, pendingAbilityRanks } from '../src/meta/promotion';
+import { findAbility } from '../src/content/classes';
 import { legacyBaseLayout } from '../src/meta/base';
 import { facilityEffects } from '../src/meta/facilities';
 
@@ -134,7 +137,7 @@ describe('저장 형식', () => {
     return { ...f, schemaVersion: 2, campaign: camp };
   }
 
-  it('마이그레이션 1 → … → 10: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위, 병과 대표 무기를 차례로 반영한다', () => {
+  it('마이그레이션 1 → … → 11: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위, 병과 대표 무기, 능력 두 갈래를 차례로 반영한다', () => {
     const c = newCampaign(5);
     const v2 = asV2(c);
     const v1: Record<string, unknown> = { ...v2, schemaVersion: 1, campaign: { ...(v2.campaign as object) } };
@@ -148,7 +151,7 @@ describe('저장 형식', () => {
       // 6 → 7 은 새 전략층 상태로 시작한다 (납치 묶음 일련번호만 새 캠페인과 다르다)
       expect(r.campaign).toEqual({ ...c, strategy: { ...c.strategy, abductionSerial: 1 } });
     }
-    expect(SCHEMA_VERSION).toBe(10);
+    expect(SCHEMA_VERSION).toBe(11);
   });
 
   it('마이그레이션 7 → 8 (결정 35): 대원은 병과 기본 총(기관총 → 경기관총), 단계 재고는 제작 비용을 재료로 돌려준다', () => {
@@ -232,6 +235,32 @@ describe('저장 형식', () => {
     expect(r.campaign.inventory.gun_hmg_conventional).toBeUndefined();
     expect(r.campaign.materials.sample).toBe(c.materials.sample + 16);
     expect(r.campaign.quarantine).toEqual({});
+  });
+
+  it('마이그레이션 10 → 11 (결정 54): 바뀐 능력은 같은 계급·갈래의 새 능력으로 옮기고, 짝이 없는 능력은 격리해 다시 고르게 한다', () => {
+    const c = newCampaign(7);
+    const [a, h, sn, x] = c.roster;
+    Object.assign(a, { classId: 'assault', rank: 5, abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_tough', 'assault_buckshot', 'assault_plating'] });
+    Object.assign(h, { classId: 'heavy', rank: 5, abilities: ['heavy_rocket_launcher', 'heavy_long_burst', 'heavy_extra_rocket', 'heavy_ammo_belt', 'heavy_bulwark'] });
+    Object.assign(sn, { classId: 'sniper', rank: 5, abilities: ['sniper_marksman', 'sniper_swift_reload', 'sniper_far_sight', 'sniper_twin_shot', 'sniper_quick_hands'] });
+    Object.assign(x, { classId: 'assault', rank: 3, abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_old_gone'] });
+    const r = parseSave(JSON.stringify({ ...fileOf(c), schemaVersion: 10 }));
+    expect(r.status).toBe('success');
+    if (r.status !== 'success') return;
+    const [ra, rh, rs, rx] = r.campaign.roster;
+    expect(ra.abilities).toEqual(['assault_close_quarters', 'assault_breach_fire', 'assault_grit', 'assault_buckshot', 'assault_counter']);
+    expect(rh.abilities).toEqual(['heavy_rocket_launcher', 'heavy_spin_up', 'heavy_extra_rocket', 'heavy_ammo_belt', 'heavy_suppress']);
+    expect(rs.abilities).toEqual(['sniper_marksman', 'sniper_stagger', 'sniper_far_sight', 'sniper_twin_shot', 'sniper_execute']);
+    for (const s of [ra, rh, rs]) expect(pendingAbilityChoices(s)).toEqual([]);
+    // 짝이 없는 옛 능력은 격리되고 그 계급(병장 3)을 다시 고른다
+    expect(rx.abilities).toEqual(['assault_close_quarters', 'assault_breach_fire']);
+    expect(pendingAbilityRanks(rx)).toEqual([3]);
+    expect(r.campaign.quarantine['ability:assault_old_gone']).toBeDefined();
+    // 옮기는 짝은 같은 계급·같은 갈래다
+    for (const [from, to] of Object.entries(V11_ABILITY_MAP)) {
+      expect(findAbility(to), from).toBeDefined();
+      expect(findAbility(from)).toBeUndefined();
+    }
   });
 
   it('총이 못 쓰는 사격 방식·모르는 표적 우선순위는 기본값으로 고친다', () => {
@@ -329,28 +358,29 @@ describe('저장 형식', () => {
 
   it('마이그레이션은 순서대로 이어지고, 경로가 없으면 손상', () => {
     const c = newCampaign(5);
-    // 가상의 다음 형식 11: 위협도 필드 이름이 danger 였던 형식 10을 고친다고 가정한다
+    // 가상의 다음 형식(현재 + 1): 위협도 필드 이름이 danger 였던 현재 형식을 고친다고 가정한다. 형식 번호가 오를 때 고치지 않아도 되게 SCHEMA_VERSION 으로 센다
+    const next = SCHEMA_VERSION + 1;
     const old = fileOf(c);
     const camp = old.campaign as Record<string, unknown>;
     camp.danger = camp.threat;
     delete camp.threat;
     const migrations = {
       ...MIGRATIONS,
-      10: (d: Record<string, unknown>) => {
+      [SCHEMA_VERSION]: (d: Record<string, unknown>) => {
         const { danger, ...rest } = d.campaign as Record<string, unknown>;
-        return { ...d, schemaVersion: 11, campaign: { ...rest, threat: danger } };
+        return { ...d, schemaVersion: next, campaign: { ...rest, threat: danger } };
       },
     };
-    const r = parseSave(JSON.stringify(old), migrations, 11);
+    const r = parseSave(JSON.stringify(old), migrations, next);
     expect(r.status === 'success' && r.campaign).toEqual(c);
-    // 형식 2에서 11까지 아홉 단계를 차례로 거친다
+    // 형식 2에서 다음 형식까지 차례로 거친다
     const v2 = asV2(c);
     const c2 = v2.campaign as Record<string, unknown>;
     c2.danger = c2.threat;
     delete c2.threat;
-    const r2 = parseSave(JSON.stringify(v2), migrations, 11);
+    const r2 = parseSave(JSON.stringify(v2), migrations, next);
     expect(r2.status === 'success' && r2.migratedFrom).toBe(2);
-    expect(parseSave(JSON.stringify(old), MIGRATIONS, 11).status).toBe('invalid'); // 10 → 11 경로 없음
+    expect(parseSave(JSON.stringify(old), MIGRATIONS, next).status).toBe('invalid'); // 현재 → 다음 경로 없음
     expect(parseSave(JSON.stringify(old)).status).toBe('invalid'); // 마이그레이션 없이 현재 검증에 걸림
     expect(parseSave(JSON.stringify({ ...old, schemaVersion: 0 })).status).toBe('invalid');
   });

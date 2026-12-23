@@ -226,6 +226,16 @@
       - 제작해 둔 재래식 중기관총은 재료로 환급한다.
       - 의무병은 선택 능력을 비워 다시 고르게 한다. 검증 단계가 고정 계급 능력을 채운다.
     - 다른 세션 테스트 3곳(squad, squad-command, guns-fire)은 기관총 수치를 검사하는 대원에 경기관총을 명시하고, 중화기 기본 총 기대값을 hmg로 바꿨다.
+33. **병과 능력 두 갈래 재설계 (결정 54, 07 개정 4, 2026-12-23)**:
+    - 2~6계급의 두 능력을 갈래 0·1 한 쌍으로 정리했다(`AbilityDef.line`, `CLASS_LINES`). 돌격 돌파/생존, 중화기 로켓/기관총, 저격 한 발 처치/분대 엄호, 의무 치료·보호/강화.
+    - 단순 수치 능력 7개를 행동형으로 바꿨다: 투지, 치고 빠지기, 반격 충격, 가속 사격, 탄막, 경직탄, 급소 사격. 효과만 바꾼 능력은 돌파 사격(밀어내기), 재빠른 몸놀림(피격 뒤 이동), 광란 돌격(돌입 연장), 엄호 경계(분대 주변 응사)다.
+    - 시뮬레이션: 이 세션이 직접 넣었다(총괄 지시). abilities.ts에 `onSoldierHit`, `onProjectileHit`, `updateSpinUp`, `closeGuardTarget` 분대 판정을 더했다. squad.ts에는 반격 충격, weapons.ts에는 급소 사격 탄 표시, ranged.ts에는 탄막 조준 봉쇄를 넣었다. EnemyFx에는 `stunLeft`·`jamLeft`, SoldierFx에는 `frenzyExtra`·`sustain`을 더했다.
+    - 수치는 `BALANCE.abilityFx`의 새 항목(breachPush, quickRecover, grit, hitAndRun, counter, frenzy, spinUp, suppress, stagger)에 [잠정]으로 뒀다. 병과 균형은 level-design이 측정한다.
+    - 저장 형식 11 (10 → 11): `V11_ABILITY_MAP`으로 같은 계급·같은 갈래의 새 능력에 옮긴다. 짝이 없는 능력은 기존 검증이 격리하고 그 계급을 다시 고르게 한다. 마이그레이션 순서 테스트는 형식 번호가 올라도 고치지 않게 `SCHEMA_VERSION + 1`로 센다.
+    - 총기 궁합(`AbilityDef.gunFit`)을 기관총·산탄총·저격총 전용 능력에 붙였다.
+    - 새 아이콘 5종(sprint-fire, counter, suppress, stagger, execute)을 abilityIcons.ts에 기존 도안 조합과 새 도안 하나(ring)로 넣었다.
+    - `RELOAD_MODS.quickHandsReloadMul`은 쓰는 곳이 없어 뺐다. 다른 세션 테스트(abilities, sandbox, squad-command, meta-content)의 옛 능력 ID를 새 ID로 바꿨다.
+    - 11절 열린 항목: 소령 고정 유지, 능력 재선택은 훈련 시설 과제(후속 구현), 병과 변경 없음, 분대장 자동 유지 [잠정].
 
 ## 미완료 / 후속
 

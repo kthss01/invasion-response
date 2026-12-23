@@ -2,7 +2,7 @@
 // XCOM: Enemy Unknown 의 구조(신병 → 첫 진급 때 병과 배정, 계급마다 능력 선택, 진급 때 능력치 상승, 사병 4 + 장교 4 계급,
 // 병장이 되면 별명)만 참고했다. 병과·능력·별명은 자체 가안이며 원작 명칭을 쓰지 않는다. 모든 명칭과 수치는 [잠정]이다.
 // 화면 표시명(병과·계급 이름)은 src/content/content.ts 가 원본이고, 여기서는 규칙 데이터만 둔다.
-import type { ClassId, MaterialId, RankIndex, WeaponTier } from '../squad/contract';
+import type { ClassId, GunFamily, MaterialId, RankIndex, WeaponTier } from '../squad/contract';
 import { OFFICER_MIN_RANK } from '../squad/contract';
 import { BALANCE } from './balance';
 import type { SquadWeaponKind } from './balance';
@@ -45,7 +45,13 @@ export type AbilityCondition =
   | 'onHeal'
   | 'massEnemies'
   /** 분대 대원이 쓰러졌을 때 (의무병 사기 진작, 결정 45) */
-  | 'allyDowned';
+  | 'allyDowned'
+  /** 이 대원이 피격됐을 때 (돌격 재빠른 몸놀림·반격 충격, 결정 54) */
+  | 'onHit'
+  /** 대원 곁에 적이 붙었을 때 (저격 엄호 경계, 결정 54) */
+  | 'enemyNearAlly'
+  /** 쉬지 않고 사격 중일 때 (중화기 가속 사격, 결정 54) */
+  | 'sustainedFire';
 
 /** 능력 발동 방식 (07 2절). 모두 자동이며 플레이어 입력이 없다 */
 export type AbilityTrigger =
@@ -64,7 +70,27 @@ export interface AbilityDef {
   trigger: AbilityTrigger;
   /** 자체 픽셀 아이콘 ID (07 9.1). 표현층이 아이콘 시트에서 찾는다 */
   icon: string;
+  /** 갈래 (결정 54, 07 4절): 2~6계급의 0 = 앞 갈래, 1 = 뒤 갈래 (CLASS_LINES). 고정 계급은 없음 */
+  line?: 0 | 1;
+  /** 총기 궁합 (결정 54): 이 계열 총일 때만 효과가 온전하다. 없으면 총과 무관 */
+  gunFit?: { families: readonly GunFamily[]; note: string };
 }
+
+/** 병과별 두 갈래 이름 [잠정] (결정 54, 07 4절). 2~6계급마다 갈래 하나씩 고르고 섞어 고를 수 있다 */
+export const CLASS_LINES: Readonly<Record<CombatClassId, readonly [string, string]>> = {
+  assault: ['돌파', '생존'],
+  heavy: ['로켓', '기관총'],
+  sniper: ['한 발 처치', '분대 엄호'],
+  support: ['치료·보호', '강화'],
+};
+
+/** 갈래 설명 (스킬 트리 화면용) [잠정] */
+export const CLASS_LINE_NOTES: Readonly<Record<CombatClassId, readonly [string, string]>> = {
+  assault: ['적진으로 파고들어 근거리 화력을 몰아친다', '둘러싸여도 쓰러지지 않고 버틴다'],
+  heavy: ['로켓으로 밀집 지점을 지운다', '기관총으로 앞을 막고 묶어 둔다'],
+  sniper: ['고가치 표적을 한 발에 지운다', '동료에게 붙는 적을 멈추고 끊어 낸다'],
+  support: ['다친 대원을 살리고 분대를 지킨다', '분대 전체의 화력을 끌어올린다'],
+};
 
 type Range = readonly [number, number];
 
@@ -104,64 +130,65 @@ export const RECRUIT_STATS = {
 export const STAT_CAP = { aim: 100, will: 100 } as const;
 
 /**
- * 병과 능력 트리 [잠정] (대원 육성 설계 docs/design/07-soldier-progression.md 4절). 계급 1·7은 고정(의무병 일병만 2개), 2~6은 2택 1.
+ * 병과 능력 트리 [잠정] (대원 육성 설계 docs/design/07-soldier-progression.md 4절). 계급 1·7은 고정(의무병 일병만 2개), 2~6은 두 갈래(line) 중 1택.
+ * 결정 54: 병과마다 성격이 다른 두 갈래(CLASS_LINES)로 짜고, 고르면 싸우는 모습이 달라지는 능력을 우선한다. 갈래를 섞어 골라도 된다.
  * 의무병 2~6계급은 회복·보호 계열 하나와 분대 강화 계열 하나 중 고른다 (결정 45, 07 4.4).
  * 원작 능력 이름을 쓰지 않는 자체 가안이다. 모든 능력은 자동 발동이다(패시브·쿨다운·작전당 횟수).
  * 장교 계급(4~)의 분대장 보너스는 계급에서 나오며(COMMAND_BONUS) 능력과 별개다.
  */
 export const ABILITIES: readonly AbilityDef[] = [
-  // 돌격병 — 근접 돌파 (산탄총)
+  // 돌격병 — 근접 돌파 (산탄총). 갈래: 0 돌파 / 1 생존 (결정 54)
   { id: 'assault_close_quarters', classId: 'assault', rank: 1, name: '돌입', description: '4초 동안 연사 속도 +40%, 이동 +15% (반경 150 안에 적 3 이상일 때, 12초마다)', trigger: { kind: 'cooldown', cooldownSec: 12, condition: 'enemiesNear', durationSec: 4 }, icon: 'breach' },
-  { id: 'assault_breach_fire', classId: 'assault', rank: 2, name: '돌파 사격', description: '반경 150 안의 적에게 주는 피해 +20%', trigger: { kind: 'passive' }, icon: 'close-fire' },
-  { id: 'assault_quick_recover', classId: 'assault', rank: 2, name: '재빠른 몸놀림', description: '피격 후 무적 시간 2배', trigger: { kind: 'passive' }, icon: 'dodge' },
-  { id: 'assault_dash', classId: 'assault', rank: 3, name: '전력 질주', description: '돌입 쿨다운 12초 → 8초, 돌입 중 이동 +15% 추가', trigger: { kind: 'passive' }, icon: 'sprint' },
-  { id: 'assault_tough', classId: 'assault', rank: 3, name: '강인함', description: '최대 HP +25', trigger: { kind: 'passive' }, icon: 'heart' },
-  { id: 'assault_buckshot', classId: 'assault', rank: 4, name: '대구경 산탄', description: '산탄: 산탄 +2알 / 슬러그: 한 발 피해 +15%', trigger: { kind: 'passive' }, icon: 'pellets' },
-  { id: 'assault_wide_spread', classId: 'assault', rank: 4, name: '넓은 살포', description: '산탄: 산탄 원뿔 ×1.4 / 슬러그: 관통 +1', trigger: { kind: 'passive' }, icon: 'cone' },
-  { id: 'assault_quick_hands', classId: 'assault', rank: 5, name: '빠른 손', description: '장전 시간 −25%', trigger: { kind: 'passive' }, icon: 'reload' },
-  { id: 'assault_plating', classId: 'assault', rank: 5, name: '보강 판', description: '받는 피해 −15%', trigger: { kind: 'passive' }, icon: 'plate' },
-  { id: 'assault_frenzy', classId: 'assault', rank: 6, name: '광폭 사격', description: '연사 속도 +25%', trigger: { kind: 'passive' }, icon: 'fury' },
-  { id: 'assault_hold_on', classId: 'assault', rank: 6, name: '버티기', description: '쓰러질 피해를 HP 1로 버티고 2초 무적 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'lethalHit', durationSec: 2 }, icon: 'last-stand' },
+  { id: 'assault_breach_fire', classId: 'assault', rank: 2, line: 0, name: '돌파 사격', description: '반경 150 안의 적에게 피해 +20%, 맞은 적을 뒤로 밀어낸다', trigger: { kind: 'passive' }, icon: 'close-fire' },
+  { id: 'assault_quick_recover', classId: 'assault', rank: 2, line: 1, name: '재빠른 몸놀림', description: '피격 후 무적 시간 2배, 맞으면 1.5초 동안 이동 +25%로 빠져나온다', trigger: { kind: 'passive', condition: 'onHit' }, icon: 'dodge' },
+  { id: 'assault_dash', classId: 'assault', rank: 3, line: 0, name: '전력 질주', description: '돌입 쿨다운 12초 → 8초, 돌입 중 이동 +15% 추가', trigger: { kind: 'passive' }, icon: 'sprint' },
+  { id: 'assault_grit', classId: 'assault', rank: 3, line: 1, name: '투지', description: '반경 150 안의 적을 처치할 때마다 HP 2 회복', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'heart' },
+  { id: 'assault_buckshot', classId: 'assault', rank: 4, line: 0, name: '대구경 산탄', description: '산탄: 산탄 +2알 / 슬러그: 한 발 피해 +15%', trigger: { kind: 'passive' }, icon: 'pellets', gunFit: { families: ['shotgun'], note: '산탄 사격일 때 산탄·원뿔, 슬러그 사격일 때 한 발 피해·관통' } },
+  { id: 'assault_wide_spread', classId: 'assault', rank: 4, line: 1, name: '넓은 살포', description: '산탄: 산탄 원뿔 ×1.4로 둘러싼 적을 한꺼번에 / 슬러그: 관통 +1', trigger: { kind: 'passive' }, icon: 'cone', gunFit: { families: ['shotgun'], note: '산탄 사격일 때 산탄·원뿔, 슬러그 사격일 때 한 발 피해·관통' } },
+  { id: 'assault_hit_and_run', classId: 'assault', rank: 5, line: 0, name: '치고 빠지기', description: '처치하면 1초 동안 이동 +25%, 연사 +25% (처치가 이어지면 계속 유지)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'sprint-fire' },
+  { id: 'assault_counter', classId: 'assault', rank: 5, line: 1, name: '반격 충격', description: '맞으면 반경 110 안 적을 밀어내고 피해 20 (5초마다)', trigger: { kind: 'cooldown', cooldownSec: 5, condition: 'onHit' }, icon: 'counter' },
+  { id: 'assault_frenzy', classId: 'assault', rank: 6, line: 0, name: '광란 돌격', description: '돌입 중 처치할 때마다 돌입 +0.5초 (한 번에 최대 +3초)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'fury' },
+  { id: 'assault_hold_on', classId: 'assault', rank: 6, line: 1, name: '버티기', description: '쓰러질 피해를 HP 1로 버티고 2초 무적 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'lethalHit', durationSec: 2 }, icon: 'last-stand' },
   { id: 'assault_spearhead', classId: 'assault', rank: 7, name: '선봉', description: '처치마다 3초 동안 피해 +4% (최대 10중첩), 10중첩이면 이동 +10%', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'spearhead' },
-  // 중화기병 — 군중 제압 (기관총 + 로켓)
+  // 중화기병 — 군중 제압 (중기관총 기본·경기관총 + 로켓). 갈래: 0 로켓 / 1 기관총 (결정 54)
   { id: 'heavy_rocket_launcher', classId: 'heavy', rank: 1, name: '로켓 발사기', description: '밀집 지점(반경 85에 적 5 이상)에 로켓 발사, 6초마다. 폭발 처치는 무기 파편을 남기지 않는다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'rocket' },
-  { id: 'heavy_wide_blast', classId: 'heavy', rank: 2, name: '광역 탄두', description: '로켓 폭발 반경 ×1.35', trigger: { kind: 'passive' }, icon: 'blast' },
-  { id: 'heavy_long_burst', classId: 'heavy', rank: 2, name: '긴 연사', description: '기관총 연사 속도 +15%', trigger: { kind: 'passive' }, icon: 'burst' },
-  { id: 'heavy_extra_rocket', classId: 'heavy', rank: 3, name: '예비 로켓', description: '로켓을 한 번에 2발 발사', trigger: { kind: 'passive' }, icon: 'rocket-2' },
-  { id: 'heavy_pinning_fire', classId: 'heavy', rank: 3, name: '제압 사격', description: '기관총에 맞은 적 1초 동안 감속 25%', trigger: { kind: 'passive' }, icon: 'pin' },
-  { id: 'heavy_corrode', classId: 'heavy', rank: 4, name: '부식 탄두', description: '로켓에 맞은 적이 5초 동안 받는 피해 +20%', trigger: { kind: 'passive' }, icon: 'acid' },
-  { id: 'heavy_ammo_belt', classId: 'heavy', rank: 4, name: '탄띠 급탄', description: '기관총 탄창 +20%, 장전 시간 −35%', trigger: { kind: 'passive' }, icon: 'belt' },
-  { id: 'heavy_shockwave', classId: 'heavy', rank: 5, name: '충격 탄두', description: '로켓이 반경 안 적을 밀어낸다', trigger: { kind: 'passive' }, icon: 'shock' },
-  { id: 'heavy_bulwark', classId: 'heavy', rank: 5, name: '방벽 자세', description: '최대 HP +20, 받는 피해 −10%', trigger: { kind: 'passive' }, icon: 'bulwark' },
-  { id: 'heavy_barrage', classId: 'heavy', rank: 6, name: '일제 포격', description: '적 25 이상 또는 보스가 사거리 안이면 1.5초 동안 로켓 6발 연속 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'massEnemies', durationSec: 1.5 }, icon: 'barrage' },
-  { id: 'heavy_braced', classId: 'heavy', rank: 6, name: '거치 사격', description: '기관총 퍼짐 ×0.6, 중기관총 거치 대기 0.5초 → 0초', trigger: { kind: 'passive' }, icon: 'brace' },
+  { id: 'heavy_wide_blast', classId: 'heavy', rank: 2, line: 0, name: '광역 탄두', description: '로켓 폭발 반경 ×1.35', trigger: { kind: 'passive' }, icon: 'blast' },
+  { id: 'heavy_spin_up', classId: 'heavy', rank: 2, line: 1, name: '가속 사격', description: '기관총을 쉬지 않고 쏘면 2초에 걸쳐 연사가 +30%까지 오른다. 멈추거나 장전하면 처음부터', trigger: { kind: 'passive', condition: 'sustainedFire' }, icon: 'burst', gunFit: { families: ['mg'], note: '기관총(경·중기관총)만' } },
+  { id: 'heavy_extra_rocket', classId: 'heavy', rank: 3, line: 0, name: '예비 로켓', description: '로켓을 한 번에 2발 발사', trigger: { kind: 'passive' }, icon: 'rocket-2' },
+  { id: 'heavy_pinning_fire', classId: 'heavy', rank: 3, line: 1, name: '제압 사격', description: '기관총에 맞은 적 1초 동안 감속 25%', trigger: { kind: 'passive' }, icon: 'pin', gunFit: { families: ['mg'], note: '기관총(경·중기관총)만' } },
+  { id: 'heavy_corrode', classId: 'heavy', rank: 4, line: 0, name: '부식 탄두', description: '로켓에 맞은 적이 5초 동안 받는 피해 +20%', trigger: { kind: 'passive' }, icon: 'acid' },
+  { id: 'heavy_ammo_belt', classId: 'heavy', rank: 4, line: 1, name: '탄띠 급탄', description: '기관총 탄창 +20%, 장전 시간 −35%', trigger: { kind: 'passive' }, icon: 'belt', gunFit: { families: ['mg'], note: '기관총(경·중기관총)만' } },
+  { id: 'heavy_shockwave', classId: 'heavy', rank: 5, line: 0, name: '충격 탄두', description: '로켓이 반경 안 적을 밀어낸다', trigger: { kind: 'passive' }, icon: 'shock' },
+  { id: 'heavy_suppress', classId: 'heavy', rank: 5, line: 1, name: '탄막', description: '기관총에 맞은 원거리 적은 1.5초 동안 조준하지 못하고, 조준 중이면 끊긴다', trigger: { kind: 'passive' }, icon: 'suppress', gunFit: { families: ['mg'], note: '기관총(경·중기관총)만' } },
+  { id: 'heavy_barrage', classId: 'heavy', rank: 6, line: 0, name: '일제 포격', description: '적 25 이상 또는 보스가 사거리 안이면 1.5초 동안 로켓 6발 연속 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'massEnemies', durationSec: 1.5 }, icon: 'barrage' },
+  { id: 'heavy_braced', classId: 'heavy', rank: 6, line: 1, name: '거치 사격', description: '기관총 퍼짐 ×0.6, 중기관총 거치 대기 0.5초 → 0초', trigger: { kind: 'passive' }, icon: 'brace', gunFit: { families: ['mg'], note: '기관총(경·중기관총)만' } },
   { id: 'heavy_firestorm', classId: 'heavy', rank: 7, name: '화력 폭풍', description: '로켓 쿨다운 −25%, 폭발 자리에 3초 불길 (초당 15)', trigger: { kind: 'passive' }, icon: 'firestorm' },
-  // 저격병 — 고가치 표적 (저격총)
+  // 저격병 — 고가치 표적 (저격총·지정사수 소총). 갈래: 0 한 발 처치 / 1 분대 엄호 (결정 54)
   { id: 'sniper_marksman', classId: 'sniper', rank: 1, name: '정밀 사수', description: '지휘·엘리트·원거리 개체 우선 조준. 8초마다 다음 한 발이 퍼짐 0, 피해 ×2.5', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'targetInRange' }, icon: 'crosshair' },
-  { id: 'sniper_pierce', classId: 'sniper', rank: 2, name: '관통 탄', description: '관통 +1', trigger: { kind: 'passive' }, icon: 'pierce' },
-  { id: 'sniper_swift_reload', classId: 'sniper', rank: 2, name: '신속 장전', description: '처치하면 다음 발 간격 −50%', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'swift' },
-  { id: 'sniper_far_sight', classId: 'sniper', rank: 3, name: '먼 시야', description: '사거리 ×1.2', trigger: { kind: 'passive' }, icon: 'scope' },
-  { id: 'sniper_steady_hand', classId: 'sniper', rank: 3, name: '흔들림 없는 손', description: '조준 +10, 이동 중 퍼짐 증가 없음', trigger: { kind: 'passive' }, icon: 'steady' },
-  { id: 'sniper_priority', classId: 'sniper', rank: 4, name: '우선 표적', description: '엘리트·지휘 개체·보스에게 피해 ×1.5', trigger: { kind: 'passive' }, icon: 'priority' },
-  { id: 'sniper_twin_shot', classId: 'sniper', rank: 4, name: '쌍발', description: '한 번에 두 발 발사', trigger: { kind: 'passive' }, icon: 'twin' },
-  { id: 'sniper_quick_hands', classId: 'sniper', rank: 5, name: '빠른 손', description: '장전 시간 −25%', trigger: { kind: 'passive' }, icon: 'reload' },
-  { id: 'sniper_mark', classId: 'sniper', rank: 5, name: '표적 지정', description: '엘리트·지휘 개체·보스가 6초 동안 분대에게 받는 피해 +25% (10초마다)', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'eliteInRange', durationSec: 6 }, icon: 'mark' },
-  { id: 'sniper_finisher', classId: 'sniper', rank: 6, name: '마무리 사격', description: 'HP 30% 이하인 적에게 피해 +60%', trigger: { kind: 'passive' }, icon: 'finisher' },
-  { id: 'sniper_close_guard', classId: 'sniper', rank: 6, name: '근접 경계', description: '적이 반경 120 안에 들어오면 즉시 응사 1발 (4초마다)', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'enemyClose' }, icon: 'guard' },
+  { id: 'sniper_pierce', classId: 'sniper', rank: 2, line: 0, name: '관통 탄', description: '관통 +1: 한 발이 줄지은 적을 꿰뚫는다', trigger: { kind: 'passive' }, icon: 'pierce' },
+  { id: 'sniper_stagger', classId: 'sniper', rank: 2, line: 1, name: '경직탄', description: '저격에 맞고 살아남은 적(보스 제외)이 1초 동안 멈춘다', trigger: { kind: 'passive' }, icon: 'stagger', gunFit: { families: ['sniper'], note: '저격총·지정사수 소총의 사격만' } },
+  { id: 'sniper_steady_hand', classId: 'sniper', rank: 3, line: 0, name: '흔들림 없는 손', description: '조준 +10, 이동 중 퍼짐 증가 없음', trigger: { kind: 'passive' }, icon: 'steady' },
+  { id: 'sniper_far_sight', classId: 'sniper', rank: 3, line: 1, name: '먼 시야', description: '사거리 ×1.2: 분대에 닿기 전에 먼저 끊는다', trigger: { kind: 'passive' }, icon: 'scope' },
+  { id: 'sniper_priority', classId: 'sniper', rank: 4, line: 0, name: '우선 표적', description: '엘리트·지휘 개체·보스에게 피해 ×1.5', trigger: { kind: 'passive' }, icon: 'priority' },
+  { id: 'sniper_twin_shot', classId: 'sniper', rank: 4, line: 1, name: '쌍발', description: '한 번에 두 발 발사', trigger: { kind: 'passive' }, icon: 'twin' },
+  { id: 'sniper_execute', classId: 'sniper', rank: 5, line: 0, name: '급소 사격', description: '정밀 사수 강화 사격이 엘리트·지휘 개체·보스가 아닌 적을 한 발에 처치한다', trigger: { kind: 'passive' }, icon: 'execute', gunFit: { families: ['sniper'], note: '저격총·지정사수 소총의 사격만' } },
+  { id: 'sniper_mark', classId: 'sniper', rank: 5, line: 1, name: '표적 지정', description: '엘리트·지휘 개체·보스가 6초 동안 분대에게 받는 피해 +25% (10초마다)', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'eliteInRange', durationSec: 6 }, icon: 'mark' },
+  { id: 'sniper_finisher', classId: 'sniper', rank: 6, line: 0, name: '마무리 사격', description: 'HP 30% 이하인 적에게 피해 +60%', trigger: { kind: 'passive' }, icon: 'finisher' },
+  { id: 'sniper_close_guard', classId: 'sniper', rank: 6, line: 1, name: '엄호 경계', description: '적이 아무 대원에게나 반경 120 안으로 붙으면 즉시 그 적에게 응사 1발 (4초마다)', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'enemyNearAlly' }, icon: 'guard' },
   { id: 'sniper_chain_shot', classId: 'sniper', rank: 7, name: '연쇄 저격', description: '처치하면 즉시 다음 표적에 한 발 더 (연쇄 최대 3)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'chain' },
-  // 의무병 — 회복 + 분대 강화 (돌격소총·전투소총·카빈, 결정 43·45). 2~6계급: 앞이 회복·보호 계열, 뒤가 강화 계열
+  // 의무병 — 회복 + 분대 강화 (돌격소총·전투소총·카빈, 결정 43·45). 2~6계급 갈래: 0 치료·보호 / 1 강화
   { id: 'support_medic_kit', classId: 'support', rank: 1, name: '의무 장비', description: '반경 220 안 분대 회복 12, 쓰러진 대원 안정화 (다친 대원이 있으면 8초마다)', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'woundedAllyNear' }, icon: 'medic' },
   { id: 'support_field_command', classId: 'support', rank: 1, name: '야전 지휘', description: '반경 200 안 대원 연사 +10%, 조준 +5 (의무병이 쓰러지면 꺼진다)', trigger: { kind: 'passive', condition: 'always' }, icon: 'command-aura' },
-  { id: 'support_field_care', classId: 'support', rank: 2, name: '야전 처치', description: '회복량 ×1.5', trigger: { kind: 'passive' }, icon: 'heal-plus' },
-  { id: 'support_combat_stim', classId: 'support', rank: 2, name: '전투 자극제', description: '10초마다 반경 200 안 대원 4초 동안 연사 +25%, 장전 시간 −30%', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'enemiesNear', durationSec: 4 }, icon: 'stim' },
-  { id: 'support_long_smoke', classId: 'support', rank: 3, name: '연막 차장', description: '분대 HP 50% 이하 또는 원거리 적 3 이상이면 6초 연막: 연막 안 원거리 피해 −40% (작전당 2회)', trigger: { kind: 'perMission', uses: 2, condition: 'rangedThreat', durationSec: 6 }, icon: 'smoke' },
-  { id: 'support_target_share', classId: 'support', rank: 3, name: '표적 공유', description: '의무병이 맞힌 적이 3초 동안 분대에게 받는 피해 +15%', trigger: { kind: 'passive' }, icon: 'target-share' },
-  { id: 'support_quick_care', classId: 'support', rank: 4, name: '빠른 처치', description: '회복 주기 ×0.75', trigger: { kind: 'passive' }, icon: 'quick-heal' },
-  { id: 'support_ammo_share', classId: 'support', rank: 4, name: '탄약 분배', description: '반경 200 안 대원 장전 시간 −30%', trigger: { kind: 'passive' }, icon: 'ammo' },
-  { id: 'support_rally', classId: 'support', rank: 5, name: '재기', description: '안정화된 쓰러진 대원을 HP 30%로 일으킨다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'stabilizedAllyNear' }, icon: 'rally' },
-  { id: 'support_morale', classId: 'support', rank: 5, name: '사기 진작', description: '대원이 쓰러지면 나머지 대원 6초 동안 피해 +20%, 받는 피해 −15%', trigger: { kind: 'passive', condition: 'allyDowned' }, icon: 'morale' },
-  { id: 'support_shelter', classId: 'support', rank: 6, name: '보호 장막', description: '분대 HP 35% 이하면 4초 동안 분대가 피해를 받지 않는다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'squadHpLow', durationSec: 4 }, icon: 'shelter' },
-  { id: 'support_combat_care', classId: 'support', rank: 6, name: '전투 처치', description: '회복한 뒤 3초 동안 분대 이동 +15%, 연사 +10%', trigger: { kind: 'passive', condition: 'onHeal' }, icon: 'adrenaline' },
+  { id: 'support_field_care', classId: 'support', rank: 2, line: 0, name: '야전 처치', description: '회복량 ×1.5', trigger: { kind: 'passive' }, icon: 'heal-plus' },
+  { id: 'support_combat_stim', classId: 'support', rank: 2, line: 1, name: '전투 자극제', description: '10초마다 반경 200 안 대원 4초 동안 연사 +25%, 장전 시간 −30%', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'enemiesNear', durationSec: 4 }, icon: 'stim' },
+  { id: 'support_long_smoke', classId: 'support', rank: 3, line: 0, name: '연막 차장', description: '분대 HP 50% 이하 또는 원거리 적 3 이상이면 6초 연막: 연막 안 원거리 피해 −40% (작전당 2회)', trigger: { kind: 'perMission', uses: 2, condition: 'rangedThreat', durationSec: 6 }, icon: 'smoke' },
+  { id: 'support_target_share', classId: 'support', rank: 3, line: 1, name: '표적 공유', description: '의무병이 맞힌 적이 3초 동안 분대에게 받는 피해 +15%', trigger: { kind: 'passive' }, icon: 'target-share' },
+  { id: 'support_quick_care', classId: 'support', rank: 4, line: 0, name: '빠른 처치', description: '회복 주기 ×0.75', trigger: { kind: 'passive' }, icon: 'quick-heal' },
+  { id: 'support_ammo_share', classId: 'support', rank: 4, line: 1, name: '탄약 분배', description: '반경 200 안 대원 장전 시간 −30%', trigger: { kind: 'passive' }, icon: 'ammo' },
+  { id: 'support_rally', classId: 'support', rank: 5, line: 0, name: '재기', description: '안정화된 쓰러진 대원을 HP 30%로 일으킨다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'stabilizedAllyNear' }, icon: 'rally' },
+  { id: 'support_morale', classId: 'support', rank: 5, line: 1, name: '사기 진작', description: '대원이 쓰러지면 나머지 대원 6초 동안 피해 +20%, 받는 피해 −15%', trigger: { kind: 'passive', condition: 'allyDowned' }, icon: 'morale' },
+  { id: 'support_shelter', classId: 'support', rank: 6, line: 0, name: '보호 장막', description: '분대 HP 35% 이하면 4초 동안 분대가 피해를 받지 않는다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'squadHpLow', durationSec: 4 }, icon: 'shelter' },
+  { id: 'support_combat_care', classId: 'support', rank: 6, line: 1, name: '전투 처치', description: '회복한 뒤 3초 동안 분대 이동 +15%, 연사 +10%', trigger: { kind: 'passive', condition: 'onHeal' }, icon: 'adrenaline' },
   { id: 'support_lifeline', classId: 'support', rank: 7, name: '생명선', description: '분대 출혈 시간 +50%, 회복할 때 쓰러진 대원도 HP 10 회복', trigger: { kind: 'passive' }, icon: 'lifeline' },
 ];
 
@@ -219,9 +246,8 @@ export const WEAPON_MAGAZINES: Readonly<Record<SquadWeaponKind, { magazine: numb
   }),
 ) as Record<SquadWeaponKind, { magazine: number; reloadSec: number; reloadPerRound: boolean }>;
 
-/** 장전 보정 출처 [잠정]: 소형 장비 확장 탄창(items.ts magazineMul), 능력 빠른 손·탄약 분배, 개량 공방 급탄 장치·대용량 탄창 (05 5.2) */
+/** 장전 보정 출처 [잠정]: 소형 장비 확장 탄창(items.ts magazineMul), 능력 탄약 분배, 개량 공방 급탄 장치·대용량 탄창 (05 5.2). 빠른 손은 결정 54로 없앴다 */
 export const RELOAD_MODS = {
-  quickHandsReloadMul: 0.75,
   ammoShareReloadMul: 0.7,
   foundryMagFeedReloadMul: 0.8,
   foundryExtendedMagMul: 1.25,

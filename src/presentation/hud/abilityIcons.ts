@@ -44,6 +44,8 @@ const BASES: Record<string, string[]> = {
   syringe: ['..........', '#.######..', '###yyyy#..', '###yyyy###', '###yyyy#..', '#.######..', '..........', '..........', '..........', '..........'],
   broadcast: ['......bb..', '........b.', '.....bb..b', '.......b.b', '..rr...b.b', '.r..r.....', 'rr.#.rr...', '.r..r.....', '..rr......', '..........'],
   fist: ['..........', '.#d#d#d#..', '.#######..', '##d#####..', '########..', '.#######..', '..#####...', '..#####...', '..ddddd...', '..ddddd...'],
+  // 돌격 반격 충격 (결정 54): 몸을 중심으로 퍼지는 충격 고리
+  ring: ['..........', '...####...', '..#....#..', '.#..aa..#.', '.#.aaaa.#.', '.#.aaaa.#.', '.#..aa..#.', '..#....#..', '...####...', '..........'],
 };
 
 /** 보조 표식 (오른쪽 아래에 겹친다) */
@@ -76,9 +78,11 @@ const ICONS: Record<string, IconSpec> = {
   chain: { base: 'bolt', badge: 'two' },
   'close-fire': { base: 'pellets', tint: ['a', 'r'] },
   'command-aura': { base: 'chevrons' },
+  counter: { base: 'ring' },
   cone: { base: 'cone' },
   crosshair: { base: 'crosshair' },
   dodge: { base: 'sprint', tint: ['#', 'b'] },
+  execute: { base: 'skull', tint: ['#', 'r'] },
   finisher: { base: 'skull' },
   firestorm: { base: 'flame', badge: 'two' },
   fury: { base: 'flame' },
@@ -108,8 +112,11 @@ const ICONS: Record<string, IconSpec> = {
   'smoke-plus': { base: 'smoke', badge: 'plus' },
   spearhead: { base: 'arrow', tint: ['#', 'y'] },
   sprint: { base: 'sprint' },
+  'sprint-fire': { base: 'sprint', tint: ['#', 'a'], badge: 'fast' },
+  stagger: { base: 'crosshair', tint: ['#', 'b'] },
   steady: { base: 'scope', tint: ['b', 'g'] },
   stim: { base: 'syringe', badge: 'fast' },
+  suppress: { base: 'burst', tint: ['#', 'r'] },
   swift: { base: 'reload', badge: 'fast' },
   'target-share': { base: 'broadcast' },
   twin: { base: 'twin' },

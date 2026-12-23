@@ -45,7 +45,7 @@ export function createAbilityStates(state: RunState, abilities: readonly string[
     if (a.id === 'assault_close_quarters' && abilities.includes('assault_dash')) max = state.balance.abilityFx.dash.closeQuartersCooldown;
     const out: AbilityHudState = { id: a.id, cooldownLeft: 0, cooldownMax: max, activeLeft: 0 };
     if (t.kind === 'perMission') out.usesLeft = t.uses;
-    if (a.id === 'assault_spearhead') out.stacks = 0;
+    if (a.id === 'assault_spearhead' || a.id === 'heavy_spin_up') out.stacks = 0; // 선봉 중첩, 가속 사격 단계(0~3)
     return out;
   });
 }
@@ -88,7 +88,8 @@ export function durationOf(id: string, fallback: number): number {
   return t && t.kind !== 'passive' && t.durationSec ? t.durationSec : fallback;
 }
 
-function enemyFx(e: Enemy): EnemyFx {
+/** 결정 54 능력이 쓰는 적 상태 */
+export function enemyFx(e: Enemy): EnemyFx {
   if (!e.fx) e.fx = { slowLeft: 0, corrodeLeft: 0, markLeft: 0 };
   return e.fx;
 }
@@ -107,6 +108,7 @@ export function applyCorrode(state: RunState, e: Enemy): void {
 export function enemySpeedMul(state: RunState, e: Enemy): number {
   const link = (e.linkCount ?? 0) > 0 ? state.balance.linker.speedMul : 1; // 연결받는 중 (챕터 4~7)
   if (!e.fx) return link;
+  if ((e.fx.stunLeft ?? 0) > 0) return 0; // 경직탄 (결정 54)
   const pin = e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
   const mg = (e.fx.mgSlowLeft ?? 0) > 0 ? (e.fx.mgSlowMul ?? 1) : 1;
   return Math.min(pin, mg) * link; // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
@@ -184,6 +186,10 @@ export function abilityCooldownMul(state: RunState, s: Soldier): number {
   if (cq && cq.activeLeft > 0) rate += fx.closeQuarters.fireRateBonus;
   if (state.squadFx.careLeft > 0) rate += fx.combatCare.fireRateBonus;
   if (inCombatStim(state, s)) rate += fx.combatStim.fireRateBonus;
+  // 결정 54: 치고 빠지기(처치 뒤), 가속 사격(쉬지 않은 기관총 사격)
+  const hr = abilityState(s, 'assault_hit_and_run');
+  if (hr && hr.activeLeft > 0) rate += fx.hitAndRun.fireRateBonus;
+  if (s.fx.sustain && hasAbility(s, 'heavy_spin_up')) rate += fx.spinUp.maxBonus * s.fx.sustain;
   return 1 / rate;
 }
 
@@ -208,6 +214,11 @@ export function abilityMobilityMul(state: RunState, s: Soldier): number {
   if (cq && cq.activeLeft > 0) mul += fx.closeQuarters.speedBonus + (hasAbility(s, 'assault_dash') ? fx.dash.speedBonus : 0);
   const spear = abilityState(s, 'assault_spearhead');
   if (spear && spear.activeLeft > 0 && (spear.stacks ?? 0) >= fx.spearhead.maxStacks) mul += fx.spearhead.fullSpeedBonus;
+  // 결정 54: 재빠른 몸놀림(피격 뒤), 치고 빠지기(처치 뒤)
+  const qr = abilityState(s, 'assault_quick_recover');
+  if (qr && qr.activeLeft > 0) mul += fx.quickRecover.speedBonus;
+  const hr = abilityState(s, 'assault_hit_and_run');
+  if (hr && hr.activeLeft > 0) mul += fx.hitAndRun.speedBonus;
   return mul;
 }
 
@@ -250,9 +261,39 @@ export function bleedMul(state: RunState): number {
   return 1;
 }
 
-/** 처치 기록 뒤 호출: 선봉 중첩, 연쇄 저격 */
-export function onSoldierKill(state: RunState, s: Soldier): void {
+/** 지속 효과를 켠다. 꺼져 있다가 켜질 때만 abilityTriggered 를 낸다 (같은 효과가 이어질 때 이벤트가 쏟아지지 않게) */
+function refreshActive(state: RunState, s: Soldier, id: string, sec: number): void {
+  const a = abilityState(s, id);
+  if (!a) return;
+  if (a.activeLeft <= 0) state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: id, x: s.x, y: s.y });
+  a.activeLeft = Math.max(a.activeLeft, sec);
+}
+
+/** 피격 직후 (결정 54): 재빠른 몸놀림 이동. 반격 충격은 피해를 줘야 해서 squad.ts damageSoldier 가 맡는다 */
+export function onSoldierHit(state: RunState, s: Soldier): void {
+  if (hasAbility(s, 'assault_quick_recover')) refreshActive(state, s, 'assault_quick_recover', state.balance.abilityFx.quickRecover.sec);
+}
+
+/** 처치 기록 뒤 호출: 선봉 중첩, 연쇄 저격, 결정 54 돌격 능력(투지·치고 빠지기·광란 돌격). e 는 처치된 적 */
+export function onSoldierKill(state: RunState, s: Soldier, e?: Enemy): void {
   const fx = state.balance.abilityFx;
+  if (s.state === 'active') {
+    if (e && hasAbility(s, 'assault_grit') && s.hp < s.maxHp && distSq(s.x, s.y, e.x, e.y) <= fx.grit.radius * fx.grit.radius) {
+      s.hp = Math.min(s.maxHp, s.hp + fx.grit.heal);
+      state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: 'assault_grit', x: s.x, y: s.y });
+    }
+    if (hasAbility(s, 'assault_hit_and_run')) refreshActive(state, s, 'assault_hit_and_run', fx.hitAndRun.sec);
+    const cq = abilityState(s, 'assault_close_quarters');
+    if (cq && cq.activeLeft > 0 && hasAbility(s, 'assault_frenzy')) {
+      const used = s.fx.frenzyExtra ?? 0;
+      const add = Math.min(fx.frenzy.perKillSec, fx.frenzy.maxExtraSec - used);
+      if (add > 0) {
+        if (used === 0) state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: 'assault_frenzy', x: s.x, y: s.y });
+        cq.activeLeft += add;
+        s.fx.frenzyExtra = used + add;
+      }
+    }
+  }
   const spear = abilityState(s, 'assault_spearhead');
   if (spear) {
     const before = spear.stacks ?? 0;
@@ -333,9 +374,63 @@ export function isHighValue(e: Enemy): boolean {
   return e.kind === 'boss' || e.elite !== null || e.captureHp > 0 || e.variant === 'elite';
 }
 
-/** 근접 경계 표적: 반경 안 가장 가까운 적 */
+/**
+ * 엄호 경계 표적 (결정 54): 활동 중인 아무 대원(자기 포함) 반경 enemyCloseRadius 안에 붙은 적 가운데
+ * 그 대원에게 가장 가까운 적. 저격병 사거리 밖이면 뺀다. 동률이면 대원 순서가 앞선 쪽, 같은 대원이면 id 가 작은 적
+ */
 export function closeGuardTarget(state: RunState, s: Soldier): Enemy | null {
-  return nearestWithin(state, s.x, s.y, state.balance.abilityFx.enemyCloseRadius);
+  const r = state.balance.abilityFx.enemyCloseRadius;
+  const reach = weaponRange(state, s);
+  const inReach = (e: Enemy): boolean => distSq(s.x, s.y, e.x, e.y) <= reach * reach;
+  let best: Enemy | null = null;
+  let bestSq = Infinity;
+  for (const o of state.squad) {
+    if (o.state !== 'active') continue;
+    const e = nearestWithin(state, o.x, o.y, r, inReach);
+    if (!e) continue;
+    const d = distSq(o.x, o.y, e.x, e.y);
+    if (d < bestSq) {
+      best = e;
+      bestSq = d;
+    }
+  }
+  return best;
+}
+
+/** 결정 54 명중 효과: 돌파 사격 밀어내기, 탄막 조준 봉쇄, 경직탄 정지. 적이 살아 있을 때 탄 명중 직후 부른다 */
+export function onProjectileHit(state: RunState, owner: number, e: Enemy, kind: string): void {
+  const s = state.squad[owner];
+  if (!s || !e.alive) return;
+  const fx = state.balance.abilityFx;
+  if (hasAbility(s, 'assault_breach_fire') && e.kind !== 'boss' && !e.suppressed) {
+    const r = state.balance.squad.closeFireRadius;
+    const d2 = distSq(s.x, s.y, e.x, e.y);
+    if (d2 <= r * r) {
+      const d = Math.sqrt(d2);
+      e.x += d > 1e-6 ? ((e.x - s.x) / d) * fx.breachPush.push : fx.breachPush.push;
+      e.y += d > 1e-6 ? ((e.y - s.y) / d) * fx.breachPush.push : 0;
+    }
+  }
+  if (kind === 'mg' && e.ranged && hasAbility(s, 'heavy_suppress')) {
+    enemyFx(e).jamLeft = fx.suppress.sec;
+    if (e.ranged.mode === 'aim') {
+      e.ranged.mode = 'move'; // 조준 예고를 끊는다
+      e.ranged.timer = 0;
+    }
+  }
+  if (kind === 'sniperRifle' && e.kind !== 'boss' && hasAbility(s, 'sniper_stagger')) enemyFx(e).stunLeft = fx.stagger.sec;
+}
+
+/** 가속 사격 (결정 54): 기관총을 쉬지 않고 쏘면 sustain 이 rampSec 에 걸쳐 1까지 오른다. 장전·쉼(graceSec)이면 0 */
+export function updateSpinUp(state: RunState, s: Soldier, dt: number, firing: boolean): void {
+  if (!hasAbility(s, 'heavy_spin_up')) return;
+  const fx = state.balance.abilityFx.spinUp;
+  const before = s.fx.sustain ?? 0;
+  const recent = firing || (state.tick - s.firedTick) * state.balance.run.fixedDt <= fx.graceSec;
+  s.fx.sustain = s.reloading || !recent ? 0 : Math.min(1, before + dt / fx.rampSec);
+  const a = abilityState(s, 'heavy_spin_up');
+  if (a) a.stacks = Math.floor(s.fx.sustain * 3);
+  if (before < 1 && s.fx.sustain >= 1) state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: 'heavy_spin_up', x: s.x, y: s.y });
 }
 
 /** 시간 흐름: 쿨다운·지속·중첩, 분대 효과, 적 효과 */
@@ -368,6 +463,8 @@ function tickTimers(state: RunState, dt: number): void {
     if ((fx.mgSlowLeft ?? 0) > 0) fx.mgSlowLeft = Math.max(0, fx.mgSlowLeft! - dt);
     if (fx.corrodeLeft > 0) fx.corrodeLeft = Math.max(0, fx.corrodeLeft - dt);
     if (fx.markLeft > 0) fx.markLeft = Math.max(0, fx.markLeft - dt);
+    if ((fx.stunLeft ?? 0) > 0) fx.stunLeft = Math.max(0, fx.stunLeft! - dt);
+    if ((fx.jamLeft ?? 0) > 0) fx.jamLeft = Math.max(0, fx.jamLeft! - dt);
     if ((fx.shareLeft ?? 0) > 0) fx.shareLeft = Math.max(0, fx.shareLeft! - dt);
   }
 }
@@ -390,6 +487,7 @@ export function updateAbilities(state: RunState, dt: number): void {
     // 돌입: 반경 안 적 3 이상
     if (cooldownReady(s, 'assault_close_quarters') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
       triggerAbility(state, s, 'assault_close_quarters');
+      s.fx.frenzyExtra = 0; // 광란 돌격은 돌입마다 새로 센다
     }
     // 전투 자극제: 반경 안 적 3 이상 (07 10절 enemiesNear, 12.10)
     if (cooldownReady(s, 'support_combat_stim') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {

@@ -33,9 +33,9 @@ const one = (classId: ClassId, abilities: string[], b = still(), extra: Partial<
 
 describe('능력 상태 (AbilityHudState, 07 9.2)', () => {
   it('가진 능력마다 hudAbilities 순서로 만들고, 쿨다운·횟수·중첩 칸을 채운다', () => {
-    const s = one('assault', ['assault_spearhead', 'assault_tough', 'assault_close_quarters', 'assault_hold_on']);
+    const s = one('assault', ['assault_spearhead', 'assault_grit', 'assault_close_quarters', 'assault_hold_on']);
     const st = s.squad[0].abilityStates;
-    expect(st.map((a) => a.id)).toEqual(['assault_hold_on', 'assault_close_quarters', 'assault_spearhead', 'assault_tough']);
+    expect(st.map((a) => a.id)).toEqual(['assault_hold_on', 'assault_close_quarters', 'assault_spearhead', 'assault_grit']);
     expect(st[0]).toMatchObject({ usesLeft: 1, cooldownMax: 0 });
     expect(st[1]).toMatchObject({ cooldownLeft: 0, cooldownMax: 12 });
     expect(st[2].stacks).toBe(0);

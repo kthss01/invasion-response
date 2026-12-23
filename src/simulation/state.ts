@@ -147,6 +147,10 @@ export interface SoldierFx {
   smokeUses: number;
   /** 생명선: 쓰러진 동안 회복으로 찬 HP */
   downedHeal: number;
+  /** 광란 돌격 (결정 54): 이번 돌입에서 늘린 시간 */
+  frenzyExtra?: number;
+  /** 가속 사격 (결정 54): 쉬지 않고 쏜 정도 0~1 */
+  sustain?: number;
 }
 
 /** 중화기병 로켓 능력 효과 (부식·충격·불길) */
@@ -201,6 +205,10 @@ export interface EnemyFx {
   markLeft: number;
   /** 표적 공유 남은 시간 (의무병, 12.10) */
   shareLeft?: number;
+  /** 경직탄 정지 남은 시간 (저격, 결정 54). 표시층이 멈춘 적 표시에 쓴다 */
+  stunLeft?: number;
+  /** 탄막 조준 봉쇄 남은 시간 (중화기, 결정 54). 원거리 적이 조준하지 못한다 */
+  jamLeft?: number;
 }
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
@@ -330,6 +338,8 @@ export interface Projectile {
   counted: boolean;
   /** 치명타 탄 (저격총, 12.9): 맞으면 critHit 이벤트 */
   crit?: boolean;
+  /** 급소 사격 탄 (결정 54): 엘리트·지휘·보스가 아닌 적은 한 발에 처치 */
+  execute?: boolean;
   /** 관통할 때마다 피해 감소 비율 (저격총, 12.9) */
   falloff?: number;
   /** 맞은 적 감속 (기관총 제압, 12.8) */

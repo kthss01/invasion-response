@@ -63,13 +63,13 @@ describe('테스트 모드 설정 정규화', () => {
   });
 
   it('병과에 맞지 않는 계급·총기·장비·능력은 걸러진다', () => {
-    const rookie = normalizeSoldier({ classId: 'rookie', rank: 5, gun: 'sniperRifle', picks: ['assault_tough'] });
+    const rookie = normalizeSoldier({ classId: 'rookie', rank: 5, gun: 'sniperRifle', picks: ['assault_grit'] });
     expect(rookie.rank).toBe(0);
     expect(rookie.gun).toBe('assaultRifle');
     expect(rookie.picks).toEqual([]);
-    const s = normalizeSoldier({ classId: 'assault', rank: 3, gun: 'lmg', picks: ['assault_tough', 'sniper_pierce'], items: ['grenade', 'medkit', 'scope', 'nope'] });
+    const s = normalizeSoldier({ classId: 'assault', rank: 3, gun: 'lmg', picks: ['assault_grit', 'sniper_pierce'], items: ['grenade', 'medkit', 'scope', 'nope'] });
     expect(s.gun).toBe('pumpShotgun');
-    expect(s.picks).toEqual(['assault_tough']);
+    expect(s.picks).toEqual(['assault_grit']);
     expect(s.items).toHaveLength(SANDBOX_ITEM_SLOTS);
   });
 
@@ -91,11 +91,11 @@ describe('테스트 모드 설정 정규화', () => {
 
 describe('테스트 설정 → 런 입력', () => {
   it('계급마다 능력: 고정 계급은 자동, 선택 계급은 고른 것(없으면 첫 번째)', () => {
-    const s = normalizeSoldier({ classId: 'sniper', rank: 7, picks: ['sniper_swift_reload'] });
+    const s = normalizeSoldier({ classId: 'sniper', rank: 7, picks: ['sniper_stagger'] });
     const ab = soldierAbilities(s);
     expect(ab).toHaveLength(7);
     expect(ab).toContain('sniper_marksman');
-    expect(ab).toContain('sniper_swift_reload');
+    expect(ab).toContain('sniper_stagger');
     expect(ab).not.toContain('sniper_pierce');
     expect(ab).toContain('sniper_chain_shot');
     for (let k = 2; k <= 6; k++) expect(ab).toContain(abilityOptions('sniper', k as 2)[k === 2 ? 1 : 0].id);

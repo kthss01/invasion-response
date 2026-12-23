@@ -127,8 +127,11 @@ describe('장비', () => {
     const mag = findItem('extended_mag')!;
     expect(mag.effect.magazineMul).toBe(1.5);
     expect(mag.unlock).toBeUndefined();
-    expect(weaponInfo('rookie', 'conventional', { magazineMul: mag.effect.magazineMul, reloadMul: RELOAD_MODS.quickHandsReloadMul })).toMatchObject({ magazine: 45, reloadSec: 1.2 });
-    for (const id of ['assault_quick_hands', 'sniper_quick_hands', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
+    expect(weaponInfo('rookie', 'conventional', { magazineMul: mag.effect.magazineMul, reloadMul: 0.75 })).toMatchObject({ magazine: 45, reloadSec: 1.2 });
+    // 결정 54: 단순 장전 능력(빠른 손)은 행동형 능력으로 바뀌었고, 장전 보정 능력은 탄띠 급탄·탄약 분배가 남는다
+    for (const id of ['heavy_ammo_belt', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
+    for (const id of ['assault_quick_hands', 'sniper_quick_hands']) expect(findAbility(id), id).toBeUndefined();
+    expect(RELOAD_MODS.ammoShareReloadMul).toBe(0.7);
     expect(findItem('grenade')?.effect.uses).toBeGreaterThan(0); // 수류탄: 작전당 사용 횟수 제한
   });
 

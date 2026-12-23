@@ -564,6 +564,18 @@ export const BALANCE = {
     targetShare: { sec: 3, damageMul: 1.15 },
     /** 사기 진작 (12.10): 대원이 쓰러지면 나머지 대원 sec 동안 피해 ×damageMul, 받는 피해 ×damageTakenMul [잠정] */
     morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85 },
+    /** 결정 54 돌격: 돌파 사격 밀어내기(반경 150 안 명중), 재빠른 몸놀림 피격 뒤 이동, 투지 근접 처치 회복, 치고 빠지기, 반격 충격, 광란 돌격 [잠정] */
+    breachPush: { push: 14 },
+    quickRecover: { sec: 1.5, speedBonus: 0.25 },
+    grit: { heal: 2, radius: 150 },
+    hitAndRun: { sec: 1, speedBonus: 0.25, fireRateBonus: 0.25 },
+    counter: { radius: 110, push: 70, damage: 20 },
+    frenzy: { perKillSec: 0.5, maxExtraSec: 3 },
+    /** 결정 54 중화기: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막(원거리 적 조준 막기) [잠정] */
+    spinUp: { rampSec: 2, maxBonus: 0.3, graceSec: 0.5 },
+    suppress: { sec: 1.5 },
+    /** 결정 54 저격: 경직탄(맞고 살아남은 적 정지), 엄호 경계 반경은 enemyCloseRadius [잠정] */
+    stagger: { sec: 1 },
     /** 보호 장막: 분대 HP 비율 hpBelow 이하 */
     shelter: { hpBelow: 0.35 },
     /**
@@ -587,23 +599,15 @@ export const BALANCE = {
     assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },
     assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
-    assault_tough: { maxHp: 25 },
     assault_buckshot: { pellets: 2 }, // 산탄 사격만. 슬러그 사격은 한 발 피해 +15% (abilityFx.slugShot, squad.ts)
     assault_wide_spread: { coneMul: 1.4 }, // 산탄 사격만. 슬러그 사격은 관통 +1
-    assault_plating: { damageReduction: 0.15 },
-    assault_frenzy: { cooldownMul: 0.8 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
-    heavy_long_burst: { cooldownMul: 0.85 },
     heavy_extra_rocket: { rockets: 1 },
     heavy_ammo_belt: { magazineMul: 1.2, reloadMul: 0.65 }, // 기관총 탄창 +20%, 장전 −35% (07 개정)
-    // 장전 능력 (07, 결정 28). 수치는 classes.ts RELOAD_MODS 와 같게 둔다(검증 테스트가 비교).
-    assault_quick_hands: { reloadMul: 0.75 },
-    sniper_quick_hands: { reloadMul: 0.75 },
+    // 결정 54: 단순 수치 능력(강인함·보강 판·광폭 사격 연사·긴 연사·빠른 손·방벽 자세·신속 장전)은 행동형 능력으로 바꿨다 (abilityFx).
     support_ammo_share: { ammoShare: 1 },
-    heavy_bulwark: { maxHp: 20, damageReduction: 0.1 },
     heavy_braced: { spreadMul: 0.6 }, // 기관총 퍼짐 ×0.6, 중기관총 거치 대기 0초 (weapons.ts)
     sniper_pierce: { pierce: 1 },
-    sniper_swift_reload: { killReload: 0.5 },
     sniper_far_sight: { rangeMul: 1.2 },
     sniper_steady_hand: { aim: 10 }, // 이동 중 퍼짐 증가 없음 (weapons.ts aimSpread)
     sniper_priority: { eliteDamageMul: 1.5 },

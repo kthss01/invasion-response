@@ -80,7 +80,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
       killer.fireTimer *= 1 - killer.mods.killReload;
       if (killer.reloading) killer.reloadLeft *= 1 - killer.mods.killReload;
     }
-    onSoldierKill(state, killer);
+    onSoldierKill(state, killer, enemy);
   }
   state.events.push({ type: 'enemyKilled', kind: enemy.kind, x: enemy.x, y: enemy.y });
   // 주재체(2부 연속의 1부)는 작전 보스가 아니다. 근원체가 이어 나온다

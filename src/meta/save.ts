@@ -20,7 +20,7 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -76,7 +76,33 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   8: (v8) => ({ ...v8, schemaVersion: 9, campaign: migrateFireModesV9(v8.campaign as Json) }),
   // 9 → 10: 병과 대표 무기·의무병 개편 (결정 43·45, 02 12.7·12.10)
   9: (v9) => ({ ...v9, schemaVersion: 10, campaign: migrateClassWeaponsV10(v9.campaign as Json) }),
+  // 10 → 11: 병과 능력 두 갈래 재설계 (결정 54, 07 개정 4). 바뀐 능력은 같은 계급·같은 갈래의 새 능력으로 옮긴다
+  10: (v10) => ({ ...v10, schemaVersion: 11, campaign: migrateAbilitiesV11(v10.campaign as Json) }),
 };
+
+/**
+ * 결정 54로 바뀐 능력 → 같은 계급·같은 갈래 자리의 새 능력. 짝이 없는 옛 능력은 검증 단계가 격리하고
+ * 그 계급은 다시 고르게 된다(pendingAbilityChoices). 효과만 바뀐 능력(돌파 사격·재빠른 몸놀림·광란 돌격·엄호 경계)은 ID 그대로다
+ */
+export const V11_ABILITY_MAP: Readonly<Record<string, string>> = {
+  assault_tough: 'assault_grit',
+  assault_quick_hands: 'assault_hit_and_run',
+  assault_plating: 'assault_counter',
+  heavy_long_burst: 'heavy_spin_up',
+  heavy_bulwark: 'heavy_suppress',
+  sniper_swift_reload: 'sniper_stagger',
+  sniper_quick_hands: 'sniper_execute',
+};
+
+function migrateAbilitiesV11(c: Json): Json {
+  const roster = Array.isArray(c.roster)
+    ? c.roster.map((s) => {
+        if (!isObj(s) || !Array.isArray(s.abilities)) return s;
+        return { ...s, abilities: s.abilities.map((a) => (typeof a === 'string' && V11_ABILITY_MAP[a] ? V11_ABILITY_MAP[a] : a)) };
+      })
+    : c.roster;
+  return { ...c, roster };
+}
 
 /** 의무병 능력 트리 개편(결정 45) 전의 선택 능력 — 이 능력을 가진 의무병은 2~6계급을 다시 고른다 */
 const V9_SUPPORT_CHOICES = new Set([

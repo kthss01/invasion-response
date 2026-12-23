@@ -18,7 +18,11 @@ import {
   squadFxSpeedMul,
   tryHoldOn,
   onSoldierDowned,
+  onSoldierHit,
+  cooldownReady,
+  triggerAbility,
 } from './abilities';
+import { damageEnemy } from './combat';
 
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
 const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
@@ -350,7 +354,30 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
   state.stats.damageTaken += dealt;
   state.events.push({ type: 'soldierHurt', index: s.index, amount: dealt });
   state.events.push({ type: 'playerHurt', amount: dealt });
-  if (s.hp <= 0) downSoldier(state, s);
+  if (s.hp <= 0) {
+    downSoldier(state, s);
+    return;
+  }
+  onSoldierHit(state, s); // 재빠른 몸놀림 (결정 54)
+  if (cooldownReady(s, 'assault_counter')) counterShock(state, s);
+}
+
+/** 반격 충격 (결정 54): 피격된 돌격병 반경 안 적을 밀어내고 피해 (보스는 밀리지 않는다). 순서는 적 배열 순(결정적) */
+function counterShock(state: RunState, s: Soldier): void {
+  const fx = state.balance.abilityFx.counter;
+  triggerAbility(state, s, 'assault_counter');
+  for (const e of state.enemies) {
+    if (!e.alive || e.suppressed) continue;
+    const rr = fx.radius + e.radius;
+    const d2 = distSq(s.x, s.y, e.x, e.y);
+    if (d2 > rr * rr) continue;
+    if (e.kind !== 'boss') {
+      const d = Math.sqrt(d2);
+      e.x += d > 1e-6 ? ((e.x - s.x) / d) * fx.push : fx.push;
+      e.y += d > 1e-6 ? ((e.y - s.y) / d) * fx.push : 0;
+    }
+    damageEnemy(state, e, fx.damage, s.index);
+  }
 }
 
 /** HP 0 → 쓰러짐. 업고 있던 대원은 그 자리에 떨어지고 남은 출혈 시간부터 다시 흐른다. */

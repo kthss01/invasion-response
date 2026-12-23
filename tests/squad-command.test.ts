@@ -40,12 +40,7 @@ describe('분대장 지휘 보너스', () => {
 });
 
 describe('장전 능력·장비', () => {
-  it('능력 수치는 classes.ts RELOAD_MODS 와 같다 (한 곳에서만 정의한 값과 비교)', () => {
-    expect(BALANCE.abilities.assault_quick_hands.reloadMul).toBe(RELOAD_MODS.quickHandsReloadMul);
-    expect(BALANCE.abilities.sniper_quick_hands.reloadMul).toBe(RELOAD_MODS.quickHandsReloadMul);
-  });
-
-  it('빠른 손은 장전 시간 −25%, 탄약 분배는 반경 안 다른 대원 장전 −30%', () => {
+  it('탄약 분배는 반경 안 다른 대원 장전 −30% (빠른 손은 결정 54로 행동형 능력이 되었다)', () => {
     const reloadOf = (abilities: string[], partner: 'none' | 'near' | 'far') => {
       const squad = [soldier({ id: 'a', classId: 'sniper', abilities })];
       if (partner !== 'none') squad.push(soldier({ id: 'b', classId: 'support', abilities: ['support_ammo_share'] }));
@@ -60,8 +55,7 @@ describe('장전 능력·장비', () => {
     };
     const base = reloadOf([], 'none');
     expect(base).toBeCloseTo(BALANCE.squadWeapons.sniperRifle.reloadTime, 6);
-    expect(reloadOf(['sniper_quick_hands'], 'none')).toBeCloseTo(base * 0.75, 6);
-    expect(reloadOf([], 'near')).toBeCloseTo(base * 0.7, 6);
+    expect(reloadOf([], 'near')).toBeCloseTo(base * RELOAD_MODS.ammoShareReloadMul, 6);
     expect(reloadOf([], 'far')).toBeCloseTo(base, 6);
   });
 
@@ -89,7 +83,8 @@ describe('장전 능력·장비', () => {
 
   it('돌파 사격은 반경 150 안 적에게만 피해 +20%', () => {
     const hpLoss = (dist: number, abilities: string[]) => {
-      const s = squadRun(quietBalance((b) => (b.enemies.brute.speed = 0)), [soldier({ classId: 'assault', abilities })]);
+      // 밀어내기(결정 54)는 따로 검사하고 여기서는 피해 배율만 본다
+      const s = squadRun(quietBalance((b) => ((b.enemies.brute.speed = 0), (b.abilityFx.breachPush.push = 0))), [soldier({ classId: 'assault', abilities })]);
       const e = addEnemy(s, 'brute', s.squad[0].x + dist, s.squad[0].y);
       e.hp = e.maxHp = 1e6;
       run(s, 0.3);

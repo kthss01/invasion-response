@@ -9,6 +9,9 @@ import {
   applyCorrode,
   applyMgSlow,
   applyTargetShare,
+  isHighValue,
+  onProjectileHit,
+  updateSpinUp,
   inCombatStim,
   inFieldCommand,
   applyPinning,
@@ -168,6 +171,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
         eliteMul,
         counted: false,
         ...(crit ? { crit: true } : {}),
+        ...(enhanced && s.abilities.includes('sniper_execute') ? { execute: true } : {}),
         ...(w.pierceFalloff ? { falloff: w.pierceFalloff } : {}),
         ...(w.hitSlow ? { hitSlow: w.hitSlow } : {}),
       });
@@ -464,6 +468,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       const rise = (foundryOn(state, 'foundry:heavy-barrel') ? state.balance.foundrySim.mgHeatRiseMul : 1) * (w.heatRiseMul ?? 1); // 개량 공방 냉각 총열 × 사격 방식
       s.heat = firing ? Math.min(1, s.heat + (dt * rise) / w.heatTime) : Math.max(0, s.heat - (dt * 2) / w.heatTime);
     }
+    if (s.weapon === 'mg') updateSpinUp(state, s, dt, firedNow); // 가속 사격 (결정 54)
     if (w.spinUp) {
       // 예열: 쏘는 동안(발사 간격 두 배 안에 다시 쏨) 오르고, 쉬면 두 배 빠르게 식는다
       const firing = firedNow || state.tick - s.firedTick <= Math.ceil((w.cooldown * 2) / dt) + 1;
@@ -769,10 +774,18 @@ function updateProjectiles(state: RunState, dt: number): void {
       if (pr.hitSlow) applyMgSlow(hit, pr.hitSlow); // 기관총 기본 제압 (12.8)
       // 관통 피해 감소 (저격총 −15%/관통, 12.9): 이미 맞힌 적 수만큼
       const falloff = pr.falloff ? (1 - pr.falloff) ** pr.hitIds.length : 1;
-      const dealt = Math.round(pr.damage * mul * falloff);
+      let dealt = Math.round(pr.damage * mul * falloff);
+      // 급소 사격 (결정 54): 고가치 표적이 아니면 남은 HP 를 한 발에
+      if (pr.execute && !isHighValue(hit) && dealt < hit.hp) {
+        dealt = Math.ceil(hit.hp);
+        state.events.push({ type: 'abilityTriggered', index: pr.owner, abilityId: 'sniper_execute', x: hit.x, y: hit.y });
+      }
       if (pr.crit) state.events.push({ type: 'critHit', index: pr.owner, x: hit.x, y: hit.y, damage: dealt });
       damageEnemy(state, hit, dealt, pr.owner);
-      if (pr.owner >= 0 && hit.alive) applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
+      if (pr.owner >= 0 && hit.alive) {
+        applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
+        onProjectileHit(state, pr.owner, hit, pr.kind); // 돌파 사격 밀어내기·탄막·경직탄 (결정 54)
+      }
       if (pr.pierceLeft > 0) {
         pr.pierceLeft -= 1;
         pr.hitIds.push(hit.id);
