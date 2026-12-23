@@ -108,7 +108,10 @@ function generalSources(c: CampaignState, key: string): ResourceSource[] {
         { kind: 'missionType', label: '회수·섬멸 작전 추가 보상, 자원 미션' },
       ];
     case 'rare':
-      return [{ kind: 'missionType', label: '회수·파괴 작전 추가 보상' }];
+      return [
+        { kind: 'crash', label: '추락지·착륙지 회수 (비행체 크기별 공명 결정 1~3, 부품 보존율에 따라)' },
+        { kind: 'missionType', label: '회수·파괴·해제 작전 추가 보상' },
+      ];
     default:
       if (key.startsWith('specimen:') || key.startsWith('weapon:')) return [{ kind: 'field', label: '작전 현장에서 처치해 회수' }];
       if (key.startsWith('captive:')) return [{ kind: 'field', label: '포획 작전에서 제압해 확보 (격리 수용실 필요)' }];

@@ -154,7 +154,7 @@ describe('공중전 출격과 결과 (applyAirReport)', () => {
       soldiers: [{ id: l.roster[0].id, outcome: 'ok', kills: 0, damageTaken: 0, downedCount: 0, shotsFired: 0, shotsHit: 0 }],
     }));
     // 접촉은 scoutSmall 이었지만 crashSite 의 등급이 아니라 접촉 등급을 쓴다
-    expect(done.debrief.loot).toEqual({ 'craft:ufo-power': 1, 'craft:ufo-nav': 1 });
+    expect(done.debrief.loot).toEqual({ 'craft:ufo-power': 1, 'craft:ufo-nav': 1, rare: 1 }); // 공명 결정 2 × 0.5 (결정 51 후속 공급 +30%)
     expect(done.debrief.materials.alloy).toBe(CRASH_SITES.scoutSmall.alloy);
   });
 

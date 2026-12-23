@@ -47,17 +47,18 @@ export const UFO_CONTACTS = {
 export interface CrashSiteDef {
   difficulty: 1 | 2 | 3;
   alloy: number;
-  parts: Readonly<Record<'craft:ufo-power' | 'craft:ufo-nav', number>>;
+  /** 회수 부품 (보존율 salvageFrac 을 곱해 내림). rare(공명 결정)는 결정 51 후속: 관문실·펄스가 같은 희귀를 다퉈 공급 +30% [잠정] */
+  parts: Readonly<Record<'craft:ufo-power' | 'craft:ufo-nav' | 'rare', number>>;
 }
 
 export const CRASH_SITES: Readonly<Record<UfoClass, CrashSiteDef>> = {
-  scoutSmall: { difficulty: 1, alloy: 10, parts: { 'craft:ufo-power': 2, 'craft:ufo-nav': 2 } },
-  scoutLarge: { difficulty: 1, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2 } },
-  abductor: { difficulty: 2, alloy: 20, parts: { 'craft:ufo-power': 4, 'craft:ufo-nav': 3 } },
-  transport: { difficulty: 2, alloy: 30, parts: { 'craft:ufo-power': 5, 'craft:ufo-nav': 3 } },
-  warship: { difficulty: 3, alloy: 35, parts: { 'craft:ufo-power': 6, 'craft:ufo-nav': 4 } },
-  command: { difficulty: 3, alloy: 50, parts: { 'craft:ufo-power': 8, 'craft:ufo-nav': 6 } },
-  hunter: { difficulty: 2, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2 } },
+  scoutSmall: { difficulty: 1, alloy: 10, parts: { 'craft:ufo-power': 2, 'craft:ufo-nav': 2, rare: 2 } },
+  scoutLarge: { difficulty: 1, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2, rare: 2 } },
+  abductor: { difficulty: 2, alloy: 20, parts: { 'craft:ufo-power': 4, 'craft:ufo-nav': 3, rare: 3 } },
+  transport: { difficulty: 2, alloy: 30, parts: { 'craft:ufo-power': 5, 'craft:ufo-nav': 3, rare: 3 } },
+  warship: { difficulty: 3, alloy: 35, parts: { 'craft:ufo-power': 6, 'craft:ufo-nav': 4, rare: 4 } },
+  command: { difficulty: 3, alloy: 50, parts: { 'craft:ufo-power': 8, 'craft:ufo-nav': 6, rare: 6 } },
+  hunter: { difficulty: 2, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2, rare: 2 } },
 };
 
 /** 시작 요격기 (04 4.3: 본부 격납고에 기본 요격기 2기, 4.6: 개체 편차 ±5%) */
