@@ -3,7 +3,8 @@
 // 끝나면 의지 판정(03 2.6: 성공 확률 = clamp(의지 − 세기 + 50, 5, 95)%, 시드 난수)에 따라 failTime / resistTime 초 동안 교란한다.
 // 교란된 대원은 조준이 0 으로 취급되고 기동이 moveMul 배다. 예고 중 통제체가 최대 HP × cancelDamage 이상 피해를 받거나,
 // 대상이 연막 안이거나 활동 중이 아니게 되면 예고가 취소된다.
-// oneAtATime 이면 한 번에 한 명만 교란한다: 이미 교란된 대원이 있거나 다른 통제체가 예고 중이면 기다린다(여러 기가 번갈아 걸어 분대가 오래 느려지지 않게).
+// oneAtATime 이면 분대에 한 번에 한 기만 교란한다: 교란된 대원이 있거나, 다른 통제체가 예고 중이거나, 마지막 교란이 풀린 지
+// squadRest 초가 안 됐으면 기다린다(여러 기가 번갈아 걸어 분대가 오래 느려지지 않게). 거는 순간 대원 상태에 바로 남으므로 같은 틱의 다른 통제체도 막힌다.
 // enemies.ts 는 이 파일의 함수만 부르고, 대원 쪽 효과는 mindAimZero·mindMoveMul 로 읽는다.
 import { clamp, distSq } from '../core/math';
 import { activeCommand } from './squad';
@@ -53,17 +54,23 @@ function lowestWill(state: RunState, e: Enemy): number {
   return best;
 }
 
-/** 한 번에 한 명: 교란이 걸려 있는 대원이 있거나, 다른 통제체가 예고 중인가 */
+/** 한 번에 한 기: 교란이 걸려 있는 대원이 있거나, 분대 쉼 중이거나, 다른 통제체가 예고 중인가 */
 function busy(state: RunState, self: Enemy): boolean {
-  if (state.squad.some((s) => s.state === 'active' && (s.mindLeft ?? 0) > 0)) return true;
+  if ((state.mindRestLeft ?? 0) > 0) return true;
+  if (state.squad.some((s) => (s.mindLeft ?? 0) > 0)) return true;
   return state.enemies.some((o) => o !== self && o.alive && o.mind?.phase === 'aim');
 }
 
 /** 매 틱 이동 전에 부른다: 통제체 보충, 교란 예고·판정, 대원 교란 시간 */
 export function updateControllers(state: RunState, dt: number): void {
-  for (const s of state.squad) if ((s.mindLeft ?? 0) > 0) s.mindLeft = Math.max(0, s.mindLeft! - dt);
-  const plan = state.chapter.controllers;
   const c = state.balance.controller;
+  if ((state.mindRestLeft ?? 0) > 0) state.mindRestLeft = Math.max(0, state.mindRestLeft! - dt);
+  for (const s of state.squad) {
+    if ((s.mindLeft ?? 0) <= 0) continue;
+    s.mindLeft = Math.max(0, s.mindLeft! - dt);
+    if (s.mindLeft === 0) state.mindRestLeft = c.squadRest; // 교란이 풀린 순간부터 분대 쉼
+  }
+  const plan = state.chapter.controllers;
   if (plan && !state.sandbox?.spawnPaused && state.time >= plan.from) {
     const every = Math.max(1, Math.round(plan.interval / state.balance.run.fixedDt));
     const since = state.tick - Math.round(plan.from / state.balance.run.fixedDt);

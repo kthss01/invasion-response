@@ -611,6 +611,8 @@ export interface SandboxRunOptions {
 
 export interface RunState {
   balance: Balance;
+  /** 통제체 분대 쉼 (controllers.ts): 마지막 정신 교란이 풀린 뒤 새 예고를 막는 남은 초. 없으면 0 */
+  mindRestLeft?: number;
   rng: Rng;
   seed: number;
   /** 현재 작전(챕터). 생략 시 챕터 1 */

@@ -148,6 +148,35 @@ describe('통제체 (03 3.6.4)', () => {
     expect([a2, b2].filter((e) => e.mind!.phase === 'aim')).toHaveLength(2);
   });
 
+  it('세 기가 함께 있어도 분대가 내리 느린 시간은 failTime 을 넘지 않고, 교란이 풀린 뒤 squadRest 동안 새 예고가 없다', () => {
+    const s = ctrlRun(undefined, [10, 10]); // 의지가 낮아 거의 늘 failTime
+    placeSquad(s, 0, 0);
+    const cs = [createController(s, 300, 0), createController(s, -300, 0), createController(s, 0, 300)];
+    cs.forEach((e, i) => (e.mind!.timer = 0.1 + i * dt)); // 같은 틱 근처에 몰아 둔다
+    let run1 = 0;
+    let longest = 0;
+    let freeSince = -1;
+    let minGap = Infinity;
+    let wasSlow = false;
+    for (let t = 0; t < 60; t += dt) {
+      const seen = s.events.length;
+      run(s, dt);
+      const aimed = s.events.slice(seen).some((v) => v.type === 'mindAim'); // 테스트에서는 이벤트가 쌓이므로 이번 틱 것만
+      const slow = s.squad.some((m) => (m.mindLeft ?? 0) > 0);
+      run1 = slow ? run1 + dt : 0;
+      longest = Math.max(longest, run1);
+      if (wasSlow && !slow) freeSince = s.time;
+      if (freeSince >= 0 && aimed) {
+        minGap = Math.min(minGap, s.time - freeSince);
+        freeSince = -1;
+      }
+      wasSlow = slow;
+    }
+    expect(longest).toBeLessThanOrEqual(C.failTime + dt * 1.5);
+    expect(minGap).toBeGreaterThanOrEqual(C.squadRest - dt * 1.5);
+    expect(minGap).toBeLessThan(Infinity);
+  });
+
   it('테스트 모드에서 통제체·강하체를 바로 불러올 수 있다', () => {
     const s = ctrlRun();
     attachSandbox(s, { invincible: true } as never);

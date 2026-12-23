@@ -50,6 +50,7 @@ export function validateBalance(b: Balance): string[] {
   const ct = b.controller;
   for (const k of ['hp', 'speed', 'radius', 'interval', 'range', 'aimTime', 'failTime', 'resistTime', 'moveMul', 'cancelDamage'] as const) num(`controller.${k}`, ct[k], { gt: 0 });
   num('controller.strength', ct.strength, { min: 0 });
+  num('controller.squadRest', ct.squadRest, { min: 0 });
   if (ct.moveMul > 1) errors.push('controller.moveMul: 1 보다 큼');
   // 강하체 (03 3.6.4)
   const gl = b.glider;
