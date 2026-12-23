@@ -1,7 +1,8 @@
 // 효과음·UI음 정의. 모두 코드 합성이며 OfflineAudioContext 로 한 번 구워 버퍼로 재생한다.
 // 원작 효과음을 흉내 내지 않는다: 일반적인 합성 기법(잡음 폭발, 주파수 미끄러짐, 종소리 배음)만 쓴다.
 // 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
-import { BELT_FEED, RELOAD_CUES as CUE } from '../content/reloadCues';
+import { BELT_FEED, PUMP_TIME, RELOAD_CUES as CUE } from '../content/reloadCues';
+import { beltLinks, boltBack, boltForward, coverHinge, handRoom, magIn, magOut, magRelease, metalClick, shellPush, slide } from './foley';
 import type { VoicePolicy } from './limiter';
 import { bell, noise, noiseBuffer, saturator, tone } from './synth';
 import { BLAST_DUR, GUN_SHAPE, blast, gunShot, hitSound, killBig, killElite, killSmall, vp, type BlastSize, type GunClass, type HitMaterial, type Tier } from './impact';
@@ -1153,58 +1154,68 @@ export const SOUNDS = {
   },
 
   // ─── 장전 (결정 28, 분대 설계 3.5 제안 — 확정 전 미리 만든 소리) ───
-  /** 탄창 교체: 빼기 → 끼우기 → 노리쇠. 1.6초 장전에 맞춤 */
+  /**
+   * 탄창 교체 (결정 73 다시 만듦): 멈치 딸깍 → 탄창이 미끄러져 빠지며 짤랑 → 새 탄창 밀려 들어가 '딸깍·툭' → 노리쇠 당김 → 전진 '철컥'.
+   * 시점은 content/reloadCues.ts (그림과 같은 표).
+   */
   reload_mag: {
     bus: 'sfx',
     dur: CUE.mag.dur,
-    gain: 0.45,
+    gain: 0.26,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: CUE.mag.release, dur: 0.04, gain: 0.3, filter: 'bandpass', f: 2600, q: 3 }); // 멈치 누름
-      noise(c, out, { t: CUE.mag.out, dur: 0.12, gain: 0.15, filter: 'bandpass', f: 1200, f2: 700, q: 2 }); // 탄창 빠짐
-      noise(c, out, { t: CUE.mag.in, dur: 0.05, gain: 0.4, filter: 'bandpass', f: 1800, q: 3 }); // 끼움
-      tone(c, out, { f: 220, t: CUE.mag.in, dur: 0.06, gain: 0.25 });
-      noise(c, out, { t: CUE.mag.rack, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 3200, q: 3 }); // 노리쇠 당김
-      noise(c, out, { t: CUE.mag.ready, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2200, q: 3 }); // 노리쇠 전진
+      const o = handRoom(c, out);
+      magRelease(c, o, CUE.mag.release, 0.5);
+      magOut(c, o, CUE.mag.out, 0.5);
+      magIn(c, o, CUE.mag.in, 0.75);
+      boltBack(c, o, CUE.mag.rack, 0.55, Math.min(0.08, CUE.mag.ready - CUE.mag.rack - 0.01));
+      boltForward(c, o, CUE.mag.ready, 0.8);
     },
   },
-  /** 저격총: 무거운 탄창 + 볼트 조작. 2.2초 */
+  /** 저격총: 무거운 탄창 + 볼트 조작(손잡이 올림 → 뒤로 → 앞으로 → 내림 '철컥') */
   reload_sniper: {
     bus: 'sfx',
     dur: CUE.sniper.dur,
-    gain: 0.45,
+    gain: 0.26,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: CUE.sniper.out, dur: 0.14, gain: 0.18, filter: 'bandpass', f: 1000, f2: 600, q: 2 });
-      noise(c, out, { t: CUE.sniper.in, dur: 0.06, gain: 0.4, filter: 'bandpass', f: 1600, q: 3 });
-      tone(c, out, { f: 190, t: CUE.sniper.in, dur: 0.07, gain: 0.25 });
-      noise(c, out, { t: CUE.sniper.rack, dur: 0.05, gain: 0.35, filter: 'bandpass', f: 2800, q: 4 }); // 볼트 올림·당김
-      noise(c, out, { t: 1.82, dur: 0.08, gain: 0.25, filter: 'bandpass', f: 2000, f2: 1400, q: 3 });
-      noise(c, out, { t: CUE.sniper.ready, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2400, q: 3 }); // 밀고 내림
+      const o = handRoom(c, out);
+      const k = CUE.sniper;
+      magRelease(c, o, k.release, 0.45);
+      magOut(c, o, k.out, 0.5, 1.3);
+      magIn(c, o, k.in, 0.8, 1.3);
+      // 볼트: 손잡이 올림(작은 딸깍) → 뒤로 쓸림 → 앞으로 쓸림 → 손잡이 내림(묵직하게 잠김)
+      const span = k.ready - k.rack;
+      metalClick(c, o, k.rack, 0.45, { f: 2600, body: 0, ring: 0.7 });
+      slide(c, o, k.rack + 0.03, span * 0.3, 0.3, 1600, 2600, 110);
+      slide(c, o, k.rack + span * 0.45, span * 0.3, 0.3, 2600, 1500, 140);
+      metalClick(c, o, k.rack + span * 0.78, 0.5, { f: 2000, body: 200, ring: 1 });
+      boltForward(c, o, k.ready, 0.85, 1.25);
     },
   },
-  /** 산탄 한 발 밀어 넣기 (탄마다 한 번) */
+  /** 산탄 한 발 밀어 넣기 (탄마다 한 번, 탄이 다 들어간 순간에 울린다) */
   reload_shell: {
     bus: 'sfx',
     dur: 0.2,
     gain: 0.4,
     policy: SHELL,
-    variants: 2,
+    variants: 3,
     render: (c, out, v) => {
-      noise(c, out, { dur: 0.05, gain: 0.3, filter: 'bandpass', f: 1500 * vp(v), q: 2 });
-      noise(c, out, { t: 0.05, dur: 0.03, gain: 0.35, filter: 'bandpass', f: 2600 * vp(v), q: 3 });
+      shellPush(c, handRoom(c, out), 0, 0.7, vp(v));
     },
   },
-  /** 산탄총 장전 끝: 펌프 당김·밀어 넣기 */
+  /** 산탄총 장전 끝: 펌프를 당겨(쓸림·딸깍) PUMP_TIME 뒤에 밀어 닫는다(철컥) */
   reload_pump: {
     bus: 'sfx',
-    dur: 0.35,
-    gain: 0.45,
+    dur: PUMP_TIME + 0.15,
+    gain: 0.24,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { dur: 0.06, gain: 0.4, filter: 'bandpass', f: 1800, f2: 1200, q: 3 });
-      noise(c, out, { t: 0.14, dur: 0.06, gain: 0.5, filter: 'bandpass', f: 2400, q: 3 });
-      tone(c, out, { f: 180, t: 0.14, dur: 0.06, gain: 0.2 });
+      const o = handRoom(c, out);
+      slide(c, o, 0, 0.09, 0.45, 1300, 2300, 130);
+      metalClick(c, o, 0.09, 0.6, { f: 2200, body: 180, ring: 0.9 });
+      slide(c, o, PUMP_TIME - 0.08, 0.08, 0.4, 2300, 1200, 150);
+      boltForward(c, o, PUMP_TIME, 0.9, 1.15);
     },
   },
   /** 빈 격발 (재래식): 탄창이 비었을 때 공이가 헛치는 딸깍 */
@@ -1231,44 +1242,53 @@ export const SOUNDS = {
       noise(c, out, { dur: 0.012, gain: 0.3, filter: 'highpass', f: 3500 });
     },
   },
-  /** 기관총 탄띠: 덮개 열기 → 탄띠 걸기(찰랑) → 덮개 닫기 → 장전 손잡이. 3.5초 */
+  /** 기관총 탄띠: 덮개 열기 → 빈 탄통 빼기 → 탄띠 걸기(차르르) → 덮개 닫기(쾅) → 장전 손잡이. 3.5초 */
   reload_belt: {
     bus: 'sfx',
     dur: CUE.belt.dur,
-    gain: 0.45,
+    gain: 0.26,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: CUE.belt.release, dur: 0.06, gain: 0.35, filter: 'bandpass', f: 1400, q: 3 });
-      for (let i = 0; i < 9; i++) noise(c, out, { t: BELT_FEED.from + i * 0.09 + (i % 2) * 0.02, dur: 0.03, gain: 0.15, filter: 'bandpass', f: 3400, q: 4 });
-      noise(c, out, { t: CUE.belt.in, dur: 0.07, gain: 0.5, filter: 'bandpass', f: 1100, q: 3 }); // 덮개 닫힘
-      tone(c, out, { f: 160, t: CUE.belt.in, dur: 0.1, gain: 0.3 });
-      noise(c, out, { t: CUE.belt.rack, dur: 0.12, gain: 0.3, filter: 'bandpass', f: 2200, f2: 1500, q: 3 });
-      noise(c, out, { t: CUE.belt.ready, dur: 0.05, gain: 0.45, filter: 'bandpass', f: 2600, q: 3 });
+      const o = handRoom(c, out);
+      const k = CUE.belt;
+      coverHinge(c, o, k.release, 0.6, false);
+      magOut(c, o, k.out, 0.55, 1.6);
+      beltLinks(c, o, BELT_FEED.from, BELT_FEED.to - BELT_FEED.from, 0.3);
+      coverHinge(c, o, k.in, 0.85, true);
+      boltBack(c, o, k.rack, 0.6, Math.min(0.12, k.ready - k.rack - 0.02));
+      boltForward(c, o, k.ready, 0.85, 1.35);
     },
   },
-  /** 에너지 무기(레이저·펄스): 전지 배출 → 끼움 → 충전 상승음. 재생 배율로 장전 시간에 맞춘다 */
+  /** 에너지 무기(레이저·펄스): 잠금쇠 딸깍 → 전지 배출(압축 공기 쉭) → 새 전지 '딸깍' → 충전 상승음 → 준비 신호 */
   reload_cell: {
     bus: 'sfx',
     dur: CUE.cell.dur,
-    gain: 0.4,
+    gain: 0.3,
     policy: RELOAD,
     render: (c, out) => {
-      noise(c, out, { t: CUE.cell.out, dur: 0.18, gain: 0.2, filter: 'bandpass', f: 3000, f2: 900, q: 1.5 }); // 배출 쉭
-      tone(c, out, { f: 900, f2: 300, t: CUE.cell.out, dur: 0.18, gain: 0.08 });
-      noise(c, out, { t: CUE.cell.in, dur: 0.04, gain: 0.35, filter: 'bandpass', f: 2000, q: 3 });
-      tone(c, out, { f: 300, f2: 1500, t: CUE.cell.rack, dur: 0.45, gain: 0.12, attack: 0.05 }); // 충전
-      tone(c, out, { f: 1500, t: CUE.cell.ready, dur: 0.1, gain: 0.12 });
+      const o = handRoom(c, out);
+      const k = CUE.cell;
+      metalClick(c, o, k.release, 0.4, { f: 3400, body: 0, ring: 0.5 });
+      noise(c, o, { t: k.out, dur: 0.16, gain: 0.25, filter: 'bandpass', f: 3200, f2: 900, q: 1.3 }); // 압축 공기
+      tone(c, o, { f: 900, f2: 300, t: k.out, dur: 0.16, gain: 0.07 });
+      magIn(c, o, k.in, 0.6, 0.8);
+      tone(c, o, { type: 'square', f: 1800, t: k.in + 0.03, dur: 0.03, gain: 0.05, lp: 4000 }); // 접점 신호
+      tone(c, o, { type: 'sawtooth', f: 220, f2: 1100, t: k.rack, dur: k.ready - k.rack, gain: 0.06, attack: 0.05, lp: 2500 }); // 충전
+      tone(c, o, { f: 440, f2: 2200, t: k.rack, dur: k.ready - k.rack, gain: 0.08, attack: 0.05 });
+      tone(c, o, { f: 1760, t: k.ready, dur: 0.12, gain: 0.1 }); // 준비
+      tone(c, o, { f: 2637, t: k.ready + 0.05, dur: 0.1, gain: 0.06 });
     },
   },
-  /** 에너지 산탄총의 한 발 충전 */
+  /** 에너지 산탄총의 한 발 충전: 작은 전지 딸깍 + 짧은 충전음 */
   reload_cell_shell: {
     bus: 'sfx',
     dur: 0.2,
-    gain: 0.35,
+    gain: 0.4,
     policy: SHELL,
     render: (c, out) => {
-      noise(c, out, { dur: 0.03, gain: 0.25, filter: 'bandpass', f: 2200, q: 3 });
-      tone(c, out, { f: 600, f2: 1400, t: 0.02, dur: 0.12, gain: 0.1 });
+      const o = handRoom(c, out);
+      metalClick(c, o, 0, 0.45, { f: 3000, body: 300, ring: 0.5 });
+      tone(c, o, { f: 600, f2: 1500, t: 0.02, dur: 0.12, gain: 0.1 });
     },
   },
 

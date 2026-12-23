@@ -5,6 +5,7 @@ import { ABILITY_SOUND, BOSS_ACTION_SOUND, abilitySound, BOSS_PHASE_INTENSITY, D
 import { AirAudioDirector, FALL_KEY, type AirView } from '../src/audio/airMap';
 import { MusicPlayer, STALL_LIMIT, TRACKS, TRACKS_V1, TRACK_IDS, bassOf, cycleBars, gateOn, initialQuality, parseChord, voiceChord, type TrackId } from '../src/audio/music';
 import { theme } from '../src/audio/score';
+import { PUMP_TIME, RELOAD_CUES } from '../src/content/reloadCues';
 import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
 import { GameAudio } from '../src/audio/index';
 import { BLAST_EDGES, GUN_SHAPE, blastSize } from '../src/audio/impact';
@@ -604,5 +605,59 @@ describe('배경음 3차 (결정 72)', () => {
     }
     expect(p2.musicQuality.active).toBe('full');
     p2.dispose();
+  });
+});
+
+describe('장전음 다시 만들기 (결정 73)', () => {
+  /** 소스가 시작하는 시각만 모으는 가짜 컨텍스트 */
+  function starts() {
+    const at: number[] = [];
+    const param = () => new Param();
+    const node = () => Object.assign(new Node(), { gain: param(), frequency: param(), detune: param(), Q: param(), delayTime: param(), type: '', buffer: null, playbackRate: param() });
+    const src = () => Object.assign(node(), { start: (t = 0) => at.push(t), stop() {} });
+    const ctx = {
+      currentTime: 0,
+      sampleRate: 8000,
+      createGain: node,
+      createBiquadFilter: node,
+      createDelay: node,
+      createWaveShaper: node,
+      createOscillator: src,
+      createBufferSource: src,
+      createBuffer: (ch: number, len: number) => {
+        const data = Array.from({ length: ch }, () => new Float32Array(len));
+        return { length: len, getChannelData: (i: number) => data[i] };
+      },
+    };
+    return { ctx, at };
+  }
+  const near = (at: number[], t: number) => at.some((x) => Math.abs(x - t) < 0.006);
+
+  it('탄창·저격·탄띠·전지 장전음은 시간표(reloadCues)의 멈치·빠짐·끼움·노리쇠 시점에 소리가 난다', () => {
+    const cases: [SoundId, keyof typeof RELOAD_CUES][] = [
+      ['reload_mag', 'mag'],
+      ['reload_sniper', 'sniper'],
+      ['reload_belt', 'belt'],
+      ['reload_cell', 'cell'],
+    ];
+    for (const [id, cue] of cases) {
+      const { ctx, at } = starts();
+      (SOUNDS[id] as SoundDef).render(ctx as unknown as BaseAudioContext, ctx.createGain() as unknown as AudioNode, 0);
+      const k = RELOAD_CUES[cue];
+      expect(SOUNDS[id].dur, id).toBe(k.dur);
+      for (const name of ['release', 'out', 'in', 'rack', 'ready'] as const) expect(near(at, k[name]), `${id} ${name}`).toBe(true);
+      // 끝난 뒤로 넘치는 소리가 없다
+      expect(Math.max(...at), id).toBeLessThan(k.dur);
+    }
+  });
+
+  it('펌프는 당긴 뒤 PUMP_TIME 에 밀어 닫고, 산탄 한 발은 곧바로 걸린다', () => {
+    const pump = starts();
+    (SOUNDS.reload_pump as SoundDef).render(pump.ctx as unknown as BaseAudioContext, pump.ctx.createGain() as unknown as AudioNode, 0);
+    expect(near(pump.at, 0)).toBe(true);
+    expect(near(pump.at, PUMP_TIME)).toBe(true);
+    const shell = starts();
+    (SOUNDS.reload_shell as SoundDef).render(shell.ctx as unknown as BaseAudioContext, shell.ctx.createGain() as unknown as AudioNode, 1);
+    expect(Math.max(...shell.at)).toBeLessThan(0.1);
   });
 });
