@@ -1,0 +1,135 @@
+// 시뮬레이션 상태 → 외형·자세 고르기 (순수 함수, 상태를 읽기만 한다).
+import { ALIEN_SKINS, skinForEnemy, type CrowdFamily } from '../../content/visuals';
+import type { Balance } from '../../content/balance';
+import type { Enemy } from '../../simulation/state';
+import type { Trim } from './body';
+import { DIRS, variant, type AlienVariant, type LookId } from './bake';
+import { LOOKS } from './catalog';
+
+/** 역할 ID(적 설계 03) 가운데 외형 이름이 다른 것 */
+const ROLE_LOOK: Record<string, { look: LookId; elite?: boolean }> = {
+  invasion_leader: { look: 'boss' },
+  elite_trooper: { look: 'trooper', elite: true },
+};
+/** 겉모습 단계를 남은 HP 로 정하는 보스 (3분의 1마다) */
+const WOUNDED: ReadonlySet<LookId> = new Set<LookId>(['boss', 'brood_mother', 'walker', 'nest_controller', 'overseer', 'origin', 'outpost_spire']);
+
+/** 새 적은 기존 kind 를 빌리고 role 로 구분한다. 아직 시뮬레이션에 없는 역할·변형 이름도 받도록 넓게 읽는다 */
+type Extra = { role?: string; variant?: string };
+
+/** 외형 → 변형 표. 적마다 매 프레임 부르므로 문자열과 객체를 새로 만들지 않는다 */
+const cache = new Map<LookId, AlienVariant[]>();
+function cached(look: LookId, stage: number, leader: boolean, elite: boolean, nest: boolean): AlienVariant {
+  let list = cache.get(look);
+  if (!list) cache.set(look, (list = []));
+  const at = stage * 8 + (leader ? 4 : 0) + (elite ? 2 : 0) + (nest ? 1 : 0);
+  const hit = list[at];
+  if (hit) return hit;
+  const trim: Trim = { ...(stage ? { stage } : {}), ...(leader ? { leader } : {}), ...(elite ? { elite } : {}), ...(nest ? { nest } : {}) };
+  return (list[at] = variant(look, trim));
+}
+const crowdLook = (kind: string, skin: string): LookId => (skin === ALIEN_SKINS[0] ? kind : `${kind}@${skin}`) as LookId;
+const CROWD: Record<string, Record<string, LookId>> = Object.fromEntries(
+  ['chaser', 'runner', 'brute'].map((k) => [k, Object.fromEntries(ALIEN_SKINS.map((s) => [s, crowdLook(k, s)]))]),
+);
+
+/** 이 적이 입을 외형 */
+export function chooseVariant(e: Enemy, family: CrowdFamily): AlienVariant {
+  const x: Extra = e;
+  const alias = x.role ? ROLE_LOOK[x.role] : undefined;
+  const role = alias?.look ?? (x.role && x.role in LOOKS ? (x.role as LookId) : undefined);
+  const elite = e.variant === 'elite' || alias?.elite === true;
+  const hp = e.maxHp > 0 ? e.hp / e.maxHp : 1;
+  const special: LookId | undefined = role ?? (e.ranged ? 'spitter' : e.elite ? 'warden' : e.kind === 'boss' ? 'boss' : undefined);
+  if (special) {
+    let stage = WOUNDED.has(special) ? (hp > 2 / 3 ? 0 : hp > 1 / 3 ? 1 : 2) : 0;
+    if (special === 'origin' && e.ai) stage = Math.min(2, e.ai.phase); // 행동 단계와 겉모습을 맞춘다
+    if (special === 'linker' && ((e.link?.targetId ?? -1) >= 0 || (e.linkCount ?? 0) > 0)) stage = 1; // 연결 중
+    return cached(special, stage, false, elite, false);
+  }
+  const kind = e.kind as 'chaser' | 'runner' | 'brute';
+  const look = CROWD[kind][skinForEnemy(family, e.id)];
+  // 갑주 돌격체는 절반 아래로 다치면 갑주가 깨진 모습이 된다 (표시만, 피해 규칙과 무관)
+  const broken = look === 'brute' && hp <= 0.5;
+  return cached(look, broken ? 1 : 0, x.variant === 'pack_leader' && kind === 'chaser', elite, family === 'mixed');
+}
+
+/** 준비 자세를 시작하는 거리와 때리는 거리 (판정 반지름 합 바깥 여유, 월드 단위) */
+const REACH = { wind: 30, strike: 5 };
+/** 닿아 있을 때 준비 → 공격을 되풀이하는 주기(초) */
+const SWIPE = 0.5;
+
+/**
+ * 열 번호. near = 가장 가까운 활동 중 대원까지의 거리에서 두 판정 반지름을 뺀 값.
+ * 원거리·보스는 시뮬레이션의 예고 상태를 그대로 보여 주고, 근접 개체는 거리로 준비·공격 자세를 고른다(표시 전용).
+ */
+export function chooseColumn(e: Enemy, look: LookId, time: number, near: number, moving: boolean, telegraphTime: number): number {
+  const l = LOOKS[look];
+  const wind = l.frames;
+  const strike = wind + 2;
+  const hurt = wind + 3;
+  if (e.suppressed) return hurt;
+  if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
+  if (e.ranged) {
+    if (e.ranged.mode === 'aim') return e.ranged.timer < telegraphTime * 0.5 ? wind : wind + 1;
+    if (e.ranged.timer >= 0 && e.ranged.timer < 0.14) return strike;
+  } else if (e.brain) {
+    if (e.brain.mode === 'telegraph') return e.brain.timer < telegraphTime * 0.4 ? wind : wind + 1;
+    if (e.brain.mode === 'dash') return strike;
+  } else if (e.fixed && e.contactDamage <= 0) {
+    // 구조물: 때리지 않는다
+  } else if (near <= REACH.strike) {
+    const t = time / SWIPE + e.id * 0.37;
+    return t - Math.floor(t) < 0.45 ? wind + 1 : strike;
+  } else if (near <= REACH.wind) return near < REACH.wind * 0.5 ? wind + 1 : wind;
+  if (e.hitFlash > 0) return hurt;
+  if (!moving) return 0;
+  const g = time * l.rate + e.id * 0.137;
+  return Math.floor((g - Math.floor(g)) * l.frames) % l.frames;
+}
+
+/** 챕터 보스가 큰 행동 앞에 몸을 준비하는 시간과, 행동 직후 공격 자세를 보이는 시간(초) */
+const BOSS_POSE = { wind: 0.8, strike: 0.25 };
+
+/** 챕터 보스(ai 타이머를 쓰는 보스)의 준비·공격 자세 열. 해당 없으면 -1 */
+export function chapterBossColumn(e: Enemy, look: LookId, balance: Balance): number {
+  const ai = e.ai;
+  if (!ai) return -1;
+  const wind = LOOKS[look].frames;
+  const B = balance.chapterBosses;
+  // 예고가 행동 뒤에 남는 것(포격·정신 파동): 예고 동안 준비, 터질 때 공격
+  const after = (t: number, tele: number): number => (t < tele ? (t < tele * 0.4 ? wind : wind + 1) : t < tele + BOSS_POSE.strike ? wind + 2 : -1);
+  // 간격이 차면 바로 일어나는 것(산란·소환·방사): 직전에 준비, 직후 공격
+  const before = (t: number, every: number): number => (t < BOSS_POSE.strike ? wind + 2 : t > every - BOSS_POSE.wind ? (t > every - BOSS_POSE.wind / 2 ? wind + 1 : wind) : -1);
+  switch (e.role) {
+    case 'brood_mother':
+      return before(ai.timerA, B.brood_mother.spawnInterval);
+    case 'walker':
+      return after(ai.timerA, B.walker.telegraph);
+    case 'nest_controller':
+      return Math.max(after(ai.timerB, B.nest_controller.pulseTelegraph), before(ai.timerA, B.nest_controller.linkInterval));
+    case 'overseer':
+      return ai.wardLeft > 0 ? wind + 1 : before(ai.timerB, B.overseer.summonInterval);
+    case 'origin':
+      return before(ai.timerA, B.origin.ringInterval * (ai.phase >= 2 ? 0.7 : 1));
+    default:
+      return -1;
+  }
+}
+
+/** 각도 → 방향 행. 경계에서 좌우로 떨리지 않게 지금 행을 조금 더 붙든다 */
+export function chooseRow(angle: number, current: number): number {
+  const t = (angle / (Math.PI * 2)) * DIRS;
+  if (current >= 0) {
+    let d = t - current;
+    d -= Math.round(d / DIRS) * DIRS;
+    if (Math.abs(d) < 0.62) return current;
+  }
+  return ((Math.round(t) % DIRS) + DIRS) % DIRS;
+}
+
+/** 그림 배율: 판정이 기준과 비슷하면 픽셀이 깨지지 않게 1배로 그린다 */
+export function drawScale(radius: number, look: LookId): number {
+  const s = radius / LOOKS[look].radius;
+  return s > 0.8 && s < 1.3 ? 1 : s;
+}

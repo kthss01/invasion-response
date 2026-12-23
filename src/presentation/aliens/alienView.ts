@@ -1,0 +1,167 @@
+// 외계인 표시: 외형·자세를 골라 미리 구운 칸을 한 번씩 그린다. 화면 아래쪽 개체가 앞에 오도록 y 순서로 그리고,
+// 처치된 자리에는 쓰러지는 동작을 잠깐 남긴다. 시뮬레이션 상태와 난수는 건드리지 않는다.
+import { PIXEL, type CrowdFamily } from '../../content/visuals';
+import type { Enemy, RunState } from '../../simulation/state';
+import { visualSettings } from '../visualSettings';
+import type { AlienVariant } from './bake';
+import { LOOKS } from './catalog';
+import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale } from './choose';
+import { AlienSheets } from './sheets';
+
+/** 개체마다 앞 프레임에서 기억하는 것 */
+interface Memory {
+  kind: string;
+  v: AlienVariant;
+  x: number;
+  y: number;
+  row: number;
+  scale: number;
+  moving: boolean;
+  /** 마지막으로 그린 프레임 번호 */
+  seen: number;
+}
+
+interface Corpse {
+  v: AlienVariant;
+  x: number;
+  y: number;
+  row: number;
+  scale: number;
+  /** 쓰러지기 시작한 시뮬레이션 시간. 음수면 다음 프레임에 정한다 */
+  t0: number;
+  big: boolean;
+}
+
+const MAX_CORPSES = 70;
+/** 정면(화면 아래)을 보는 행 */
+const FRONT = 2;
+/** 쓰러짐: 장면 길이(초)와 사라지는 시간. 큰 적은 느리게 쓰러진다 */
+const FALL = { frame: 0.09, hold: 0.75, fade: 0.35, bigSlow: 2.6 };
+
+export class AlienView {
+  readonly sheets = new AlienSheets();
+  private memory = new Map<number, Memory>();
+  private corpses: Corpse[] = [];
+  private order: Enemy[] = [];
+  private frame = 0;
+  private lastTime = -1;
+  private run: RunState | null = null;
+
+  reset(): void {
+    this.memory.clear();
+    this.corpses.length = 0;
+    this.lastTime = -1;
+  }
+
+  dispose(): void {
+    this.reset();
+    this.sheets.dispose();
+  }
+
+  get corpseCount(): number {
+    return this.corpses.length;
+  }
+
+  /** 처치 이벤트: 앞 프레임에 그 자리에 그렸던 개체를 찾아 쓰러지는 동작을 남긴다 (화면 밖이면 남기지 않음) */
+  noteKill(kind: string, x: number, y: number): void {
+    let best: Memory | null = null;
+    let bestId = -1;
+    let bestD = 48 * 48;
+    for (const [id, m] of this.memory) {
+      if (m.seen !== this.frame || m.kind !== kind) continue;
+      const d = (m.x - x) ** 2 + (m.y - y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = m;
+        bestId = id;
+      }
+    }
+    if (!best) return;
+    this.memory.delete(bestId);
+    if (this.corpses.length >= MAX_CORPSES) this.corpses.shift();
+    this.corpses.push({ v: best.v, x, y, row: best.row, scale: best.scale, t0: -1, big: LOOKS[best.v.look].radius >= 24 });
+  }
+
+  /** 모든 적을 그린다. visible = 화면 근처인지, drawn = 그린 개체 알림(첫 조우 기록·덧그림용) */
+  draw(ctx: CanvasRenderingContext2D, state: RunState, time: number, family: CrowdFamily, visible: (e: Enemy) => boolean, drawn: (e: Enemy) => void): void {
+    if (state !== this.run) {
+      this.run = state;
+      this.reset();
+    }
+    this.sheets.begin();
+    this.frame += 1;
+    const advanced = time > this.lastTime;
+    this.lastTime = time;
+    this.drawCorpses(ctx, time);
+
+    const list = this.order;
+    list.length = 0;
+    for (const e of state.enemies) if (e.alive && visible(e)) list.push(e);
+    list.sort((a, b) => a.y - b.y || a.id - b.id);
+    const breathe = !visualSettings().reduceMotion;
+    for (const e of list) {
+      const v = chooseVariant(e, family);
+      // 가장 가까운 활동 중 대원 (이동 규칙과 같은 대상, 표시용)
+      let tx = state.player.x;
+      let ty = state.player.y;
+      let near = Infinity;
+      for (const m of state.squad) {
+        if (m.state !== 'active') continue;
+        const d = Math.sqrt((m.x - e.x) ** 2 + (m.y - e.y) ** 2) - m.radius;
+        if (d < near) {
+          near = d;
+          tx = m.x;
+          ty = m.y;
+        }
+      }
+      let angle = Math.atan2(ty - e.y, tx - e.x);
+      if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
+      else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
+      let m = this.memory.get(e.id);
+      if (!m) {
+        m = { kind: e.kind, v, x: e.x, y: e.y, row: -1, scale: 1, moving: e.speed > 0, seen: 0 };
+        this.memory.set(e.id, m);
+      } else if (advanced) m.moving = Math.abs(e.x - m.x) + Math.abs(e.y - m.y) > 0.05;
+      m.v = v;
+      m.x = e.x;
+      m.y = e.y;
+      m.row = e.fixed ? FRONT : chooseRow(angle, m.row); // 땅에 박힌 것은 돌아서지 않는다
+      m.scale = drawScale(e.radius, v.look);
+      m.seen = this.frame;
+      const tele = e.ranged ? state.balance.ranged[e.ranged.kind].telegraphTime : state.balance.boss.telegraphTime;
+      const special = chapterBossColumn(e, v.look, state.balance);
+      // 움직이지 않는 개체는 이동 동작 자리에 그려 둔 맥동을 되풀이한다
+      const col = special >= 0 ? special : chooseColumn(e, v.look, time, near - e.radius, m.moving || e.fixed === true, tele);
+      // 서 있을 때는 1px 오르내리며 숨 쉰다
+      const dy = !m.moving && !e.fixed && breathe && col === 0 && Math.sin(time * 3.2 + e.id) > 0.2 ? -PIXEL.wuPerPx : 0;
+      this.cell(ctx, v, col, m.row, e.x, e.y + dy, m.scale, e.hitFlash > 0);
+      drawn(e);
+    }
+    if (this.memory.size > list.length * 2 + 64) for (const [id, m] of this.memory) if (m.seen !== this.frame) this.memory.delete(id);
+  }
+
+  private drawCorpses(ctx: CanvasRenderingContext2D, time: number): void {
+    if (this.corpses.length === 0) return;
+    let keep = 0;
+    for (const c of this.corpses) {
+      if (c.t0 < 0) c.t0 = time;
+      const k = c.big ? FALL.bigSlow : 1;
+      const t = (time - c.t0) / k;
+      const left = FALL.hold + FALL.fade - t;
+      if (left <= 0) continue;
+      this.corpses[keep++] = c;
+      const f = LOOKS[c.v.look].frames + 4 + Math.min(2, Math.floor(t / FALL.frame));
+      ctx.globalAlpha = Math.min(1, left / FALL.fade) * 0.9;
+      this.cell(ctx, c.v, f, c.row, c.x, c.y, c.scale, t < 0.03);
+    }
+    this.corpses.length = keep;
+    ctx.globalAlpha = 1;
+  }
+
+  private cell(ctx: CanvasRenderingContext2D, v: AlienVariant, col: number, row: number, x: number, y: number, scale: number, flash: boolean): void {
+    const got = this.sheets.want(v, col, row, flash);
+    const n = got.cell;
+    const size = n * PIXEL.wuPerPx * scale;
+    ctx.drawImage(got.image, got.col * n, got.row * n, n, n, x - size / 2, y - size / 2, size, size);
+  }
+}
