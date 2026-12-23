@@ -9,6 +9,7 @@ import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
 import type { CellStatus } from '../basebuild/model';
 import { buildLaunch, fillSlots, initialUiState, setSlot, type BaseTab, type BaseUiState, type BaseViewModel, type EquipChange } from './model';
 import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } from './view';
+import { SkillTreeOverlay } from '../skilltree/view';
 
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
@@ -57,6 +58,8 @@ export class BaseScreen {
   private ui: BaseUiState | null = null;
   private readonly root: HTMLDivElement;
   private build: BaseBuildScreen | null = null;
+  /** 스킬 트리 (결정 54). 처음 열 때 만든다 */
+  private tree: SkillTreeOverlay | null = null;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -108,6 +111,26 @@ export class BaseScreen {
     return !this.root.classList.contains('hidden');
   }
 
+  /** 스킬 트리가 떠 있는가 */
+  get skillTreeVisible(): boolean {
+    return this.tree?.visible ?? false;
+  }
+
+  /**
+   * 대원 스킬 트리를 연다 (결정 54). previewClass 를 주면 병과 선택 전 신병에게 그 병과 트리를 미리 보인다.
+   * 병영 탭으로 옮기고 그 대원을 고른다. 능력 고르기는 actions.promote(메타 chooseAbility)로 넘긴다
+   */
+  openSkillTree(soldierId: string, previewClass?: CombatClassId): void {
+    const s = this.vm?.roster.find((x) => x.id === soldierId);
+    if (!s) return;
+    if (this.ui && (this.ui.tab !== 'barracks' || this.ui.soldierId !== soldierId)) this.setUi({ tab: 'barracks', soldierId, showMemorial: false });
+    this.tree ??= new SkillTreeOverlay(this.host, {
+      choose: (id, ability) => this.actions.promote(id, ability),
+      closed: () => (this.root.querySelector('.open-skilltree') as HTMLElement | null)?.focus({ preventScroll: true }),
+    });
+    this.tree.open(s, previewClass);
+  }
+
   /** 현재 화면 선택 상태 (검증용 복사본) */
   get uiState(): BaseUiState | null {
     return this.ui ? { ...this.ui, slots: this.ui.slots.slice() } : null;
@@ -126,6 +149,7 @@ export class BaseScreen {
 
   hide(): void {
     this.build?.hide();
+    this.tree?.close();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
   }
@@ -139,6 +163,9 @@ export class BaseScreen {
     if (this.ui.soldierId && !vm.roster.some((s) => s.id === this.ui!.soldierId)) this.ui.soldierId = vm.roster[0]?.id ?? null;
     if (this.build?.visible && vm.base) this.build.update(vm.base);
     if (this.visible) this.render();
+    // 스킬 트리에서 능력을 고른 뒤 새 대원 상태로 다시 그린다
+    const treeSoldier = this.tree?.soldierId ? vm.roster.find((s) => s.id === this.tree!.soldierId) : undefined;
+    if (treeSoldier) this.tree!.update(treeSoldier);
   }
 
   private setUi(patch: Partial<BaseUiState>): void {
@@ -156,6 +183,7 @@ export class BaseScreen {
       onSlot: (index, soldierId) => this.ui && this.setUi({ slots: setSlot(this.ui.slots, index, soldierId) }),
       onEquip: (id, change) => a.equip(id, change),
       onPromote: (id, ability) => a.promote(id, ability),
+      onOpenSkillTree: (id, preview) => this.openSkillTree(id, preview),
       onPickClass: a.chooseClass ? (cls) => this.setUi({ classPick: cls }) : undefined,
       onChooseClass: a.chooseClass
         ? (id, cls) => {
@@ -202,7 +230,7 @@ export class BaseScreen {
 
   private handleKey(e: KeyboardEvent): void {
     // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
-    if (!this.visible || e.repeat || this.buildVisible) return;
+    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
     const n = Number(e.key);

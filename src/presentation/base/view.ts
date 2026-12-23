@@ -67,6 +67,8 @@ export interface BaseCallbacks {
   onSlot(index: number, soldierId: string | null): void;
   onEquip(soldierId: string, change: EquipChange): void;
   onPromote(soldierId: string, abilityId: string): void;
+  /** 스킬 트리 열기 (결정 54). previewClass 가 있으면 병과 선택 전 미리보기. 없으면 버튼을 숨긴다 */
+  onOpenSkillTree?(soldierId: string, previewClass?: CombatClassId): void;
   /** 병과 선택 1단계: 병과를 고르면 확인 칸이 뜬다 (null = 취소) */
   onPickClass?(classId: CombatClassId | null): void;
   /** 병과 선택 2단계: 확인 → chooseClass (되돌릴 수 없음) */
@@ -587,6 +589,11 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   d.append(stats);
   const ab = el('div', 'abilities');
   ab.append(el('span', 'term-label', '능력'));
+  // 스킬 트리 (결정 54): 진급 대기면 주 버튼으로, 아니면 보조 버튼으로 연다. 신병은 병과 선택 칸의 미리보기를 쓴다
+  if (cb.onOpenSkillTree && s.classId !== 'rookie') {
+    const pending = vm.promotions.some((x) => x.soldierId === s.id);
+    ab.append(button(pending ? '능력 고르기 — 스킬 트리' : '스킬 트리 보기', () => cb.onOpenSkillTree?.(s.id), `ui-btn ${pending ? 'primary ' : ''}open-skilltree`));
+  }
   if (s.abilities.length === 0) ab.append(el('p', 'subtitle', '아직 없음'));
   for (const id of s.abilities) {
     const a = vm.abilities[id];
@@ -629,6 +636,17 @@ function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiSta
     cards.append(b);
   }
   box.append(cards);
+  // 병과별 스킬 트리 미리보기 (결정 54): 카드가 버튼이라 그 안에 넣지 않고 아래 줄에 둔다
+  if (cb.onOpenSkillTree) {
+    const pv = el('div', 'class-preview-row');
+    pv.append(el('span', 'term-label', '스킬 트리 미리보기'));
+    for (const o of view.options) {
+      const b = button(`${CLASS_NAMES[o.classId]} 트리`, () => cb.onOpenSkillTree?.(s.id, o.classId), 'ui-btn ghost class-preview-tree');
+      b.dataset.class = o.classId;
+      pv.append(b);
+    }
+    box.append(pv);
+  }
   const pick = view.options.find((o) => o.classId === ui.classPick);
   if (pick) {
     const confirm = el('div', 'class-confirm');

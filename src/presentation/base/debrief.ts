@@ -19,6 +19,7 @@ import type {
 } from '../../squad/contract';
 import { button, classBadge, el, rankBadge, type BaseRenderOptions } from './view';
 import { RANK_XP, findAbility } from '../../content/classes';
+import { pendingAbilityRanks } from '../../meta/promotion';
 
 /** 병과 선택 대기 (메타 classChoicePending 과 같은 판정: 신병·이등병·일병 경험치 도달) */
 function classChoiceWaiting(s: SoldierRecord): boolean {
@@ -52,6 +53,8 @@ export interface DebriefSoldierView {
   grantedAbilities?: string[];
   /** 이번 작전으로 병과 선택 대기가 됐다 (결정 37: 신병이 일병 경험치를 채움, 병영에서 고른다) */
   classChoiceReady?: boolean;
+  /** 작전 뒤 고를 능력이 남았다 (결정 54: 귀환 결과에서 바로 스킬 트리로) */
+  abilityChoiceReady?: boolean;
 }
 
 export interface DebriefView {
@@ -118,6 +121,7 @@ export function buildDebrief(
       // 능력 선택은 기지에서만 하므로 작전 전후 차이는 진급으로 자동 얻은 고정 능력이다
       grantedAbilities: a ? a.abilities.filter((id) => !b.abilities.includes(id)).map((id) => findAbility(id)?.name ?? id) : [],
       classChoiceReady: !!a && classChoiceWaiting(a) && !classChoiceWaiting(b),
+      abilityChoiceReady: !!a && pendingAbilityRanks(a).length > 0,
     });
   }
   const fired = soldiers.reduce((n, s) => n + s.shotsFired, 0);
@@ -178,7 +182,7 @@ function outcomeTag(s: DebriefSoldierView): HTMLElement {
   return el('span', 'chip extract', '복귀');
 }
 
-function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions): HTMLElement {
+function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?: (soldierId: string) => void): HTMLElement {
   const row = el('div', `debrief-row${s.outcome === 'kia' ? ' kia' : ''}`, undefined, { 'data-soldier': s.id });
   const who = el('div', 'debrief-who');
   const portrait = opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, condition: s.outcome === 'kia' ? 'dead' : s.outcome === 'wounded' ? 'wounded' : 'fit' });
@@ -215,6 +219,8 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions): HTMLElement
   } else if (s.outcome === 'kia') {
     promo.append(el('span', 'term-label', '추모 명단에 기록됨'));
   }
+  // 고를 능력이 남은 대원은 귀환 결과에서 바로 스킬 트리로 간다 (결정 54)
+  if (s.abilityChoiceReady && onSkillTree) promo.append(button('능력 고르기 — 스킬 트리', () => onSkillTree(s.id), 'ui-btn debrief-skilltree'));
   row.append(promo);
   return row;
 }
@@ -250,7 +256,7 @@ function lootSection(view: DebriefView): HTMLElement {
 }
 
 /** 디브리핑 화면 DOM */
-export function renderDebrief(view: DebriefView, onContinue: () => void, opts: BaseRenderOptions = {}): HTMLElement {
+export function renderDebrief(view: DebriefView, onContinue: () => void, opts: BaseRenderOptions = {}, onSkillTree?: (soldierId: string) => void): HTMLElement {
   const root = el('div', `debrief outcome-${view.outcome}`);
   const head = el('header', 'debrief-head');
   const title = el('div');
@@ -279,7 +285,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
   root.append(lootSection(view));
 
   const list = el('div', 'debrief-list');
-  for (const s of view.soldiers) list.append(soldierRow(s, opts));
+  for (const s of view.soldiers) list.append(soldierRow(s, opts, onSkillTree));
   root.append(list);
 
   const foot = el('footer', 'debrief-foot');
@@ -312,9 +318,17 @@ export class DebriefScreen {
     return !this.root.classList.contains('hidden');
   }
 
-  show(view: DebriefView, onDone: () => void): void {
+  /** onSkillTree: 진급 대원의 "스킬 트리" 버튼 (결정 54). 누르면 디브리핑을 닫고 호출한다 */
+  show(view: DebriefView, onDone: () => void, onSkillTree?: (soldierId: string) => void): void {
     this.onDone = onDone;
-    this.root.replaceChildren(renderDebrief(view, () => this.finish(), this.options));
+    const tree = onSkillTree
+      ? (id: string) => {
+          this.onDone = null;
+          this.hide();
+          onSkillTree(id);
+        }
+      : undefined;
+    this.root.replaceChildren(renderDebrief(view, () => this.finish(), this.options, tree));
     this.root.classList.remove('hidden');
     audio.debrief(view.totals); // 전사 추모·진급음 (src/audio)
     document.addEventListener('keydown', this.onKey);

@@ -1,0 +1,126 @@
+// 스킬 트리 표시 모델 (결정 54, 07 9.3): 칸 상태·미리보기·총기 궁합·바뀌는 수치·처음 고를 칸
+import { describe, expect, it } from 'vitest';
+import { ABILITIES, MAX_RANK, type CombatClassId } from '../src/content/classes';
+import { newCampaign } from '../src/meta';
+import {
+  abilityDetail,
+  defaultSelection,
+  gunFitView,
+  skillTreeModel,
+  statChanges,
+  treeAbilityIds,
+  triggerText,
+  type SkillTreeSubject,
+} from '../src/presentation/skilltree/model';
+import type { SoldierRecord } from '../src/squad/contract';
+
+function soldier(patch: Partial<SoldierRecord>): SoldierRecord {
+  const s = structuredClone(newCampaign(7).roster[0]);
+  Object.assign(s, patch);
+  return s;
+}
+
+const states = (m: ReturnType<typeof skillTreeModel>) =>
+  Object.fromEntries(m!.columns.flatMap((c) => c.cells.map((x) => [x.ability.id, x.state])));
+
+describe('skillTreeModel', () => {
+  it('저격병 병장: 고름·안 고름·지금 고를 수 있음·잠김', () => {
+    const s = soldier({ classId: 'sniper', rank: 3, abilities: ['sniper_marksman', 'sniper_pierce'] });
+    const m = skillTreeModel(s)!;
+    const st = states(m);
+    expect(m.preview).toBe(false);
+    expect(m.soldierId).toBe(s.id);
+    expect(m.columns).toHaveLength(MAX_RANK);
+    expect(st.sniper_marksman).toBe('chosen');
+    expect(st.sniper_pierce).toBe('chosen');
+    expect(st.sniper_stagger).toBe('skipped');
+    expect(m.pendingRank).toBe(3);
+    expect(m.available).toHaveLength(2);
+    for (const id of m.available) expect(st[id]).toBe('available');
+    expect(m.columns.slice(3).every((c) => c.cells.every((x) => x.state === 'locked'))).toBe(true);
+  });
+
+  it('두 계급을 밀린 대원: 낮은 계급만 지금 고르고, 위 계급은 대기', () => {
+    const s = soldier({ classId: 'heavy', rank: 3, abilities: ['heavy_rocket_launcher'] });
+    const m = skillTreeModel(s)!;
+    expect(m.pendingRank).toBe(2);
+    const r3 = m.columns[2].cells.map((x) => x.state);
+    expect(r3).toEqual(['queued', 'queued']);
+    expect(m.columns[1].cells.map((x) => x.state)).toEqual(['available', 'available']);
+  });
+
+  it('고정 계급(일병·소령)은 칸이 갈래로 나뉘지 않는다', () => {
+    const s = soldier({ classId: 'assault', rank: 7, abilities: [] });
+    const m = skillTreeModel(s)!;
+    expect(m.columns[0].fixed).toBe(true);
+    expect(m.columns[6].fixed).toBe(true);
+    for (const c of m.columns.filter((x) => !x.fixed)) {
+      expect(c.cells.map((x) => x.ability.line)).toEqual([0, 1]);
+    }
+  });
+
+  it('병과 선택 미리보기: 모든 칸 잠김, 고를 칸 없음, 병과 기본 총', () => {
+    const rookie = soldier({ classId: 'rookie', rank: 0, abilities: [] });
+    for (const cls of ['assault', 'heavy', 'sniper', 'support'] as CombatClassId[]) {
+      const m = skillTreeModel(rookie, cls)!;
+      expect(m.preview).toBe(true);
+      expect(m.soldierId).toBeNull();
+      expect(m.available).toEqual([]);
+      expect(m.columns.every((c) => c.cells.every((x) => x.state === 'locked'))).toBe(true);
+      // 트리에 그 병과 능력이 모두 한 번씩 들어간다
+      const ids = m.columns.flatMap((c) => c.cells.map((x) => x.ability.id)).sort();
+      expect(ids).toEqual(treeAbilityIds(cls).sort());
+    }
+    expect(skillTreeModel(rookie)).toBeNull();
+  });
+
+  it('처음 상세에 보일 능력: 고를 칸 → 최근 능력 → 일병 능력', () => {
+    const pending = skillTreeModel(soldier({ classId: 'sniper', rank: 3, abilities: ['sniper_marksman', 'sniper_pierce'] }))!;
+    expect(defaultSelection(pending)).toBe(pending.available[0]);
+    const done = skillTreeModel(soldier({ classId: 'sniper', rank: 2, abilities: ['sniper_marksman', 'sniper_stagger'] }))!;
+    expect(defaultSelection(done)).toBe('sniper_stagger');
+    const preview = skillTreeModel(soldier({ classId: 'rookie', rank: 0, abilities: [] }), 'heavy')!;
+    expect(defaultSelection(preview)).toBe(preview.columns[0].cells[0].ability.id);
+  });
+});
+
+describe('능력 상세', () => {
+  const find = (id: string) => ABILITIES.find((a) => a.id === id)!;
+
+  it('발동 문구: 항상 / 쿨다운 / 작전당 횟수', () => {
+    expect(triggerText(find('sniper_far_sight'))).toBe('항상 켜짐');
+    expect(triggerText(find('assault_counter'))).toContain('초마다');
+    expect(triggerText(find('assault_counter'))).toContain('피격될 때');
+    for (const a of ABILITIES) expect(triggerText(a)).not.toContain('undefined');
+  });
+
+  it('총기 궁합: 잘 맞음 / 효과 없음 / 무관', () => {
+    expect(gunFitView(find('assault_buckshot'), 'pumpShotgun').fit).toBe('good');
+    expect(gunFitView(find('heavy_spin_up'), 'hmg').fit).toBe('good');
+    expect(gunFitView(find('heavy_spin_up'), 'pumpShotgun').fit).toBe('none');
+    expect(gunFitView(find('sniper_far_sight'), 'sniperRifle').fit).toBe('any');
+  });
+
+  it('바뀌는 수치: 사거리·산탄 알 수는 지금 총 기준, 행동형 능력은 빈 목록', () => {
+    const s: SkillTreeSubject = soldier({ classId: 'sniper', rank: 3, abilities: [] });
+    const range = statChanges(find('sniper_far_sight'), s, 'sniperRifle');
+    expect(range).toHaveLength(1);
+    expect(range[0].label).toBe('사거리');
+    expect(Number(range[0].to)).toBeGreaterThan(Number(range[0].from));
+    const buck = statChanges(find('assault_buckshot'), s, 'pumpShotgun');
+    expect(buck.some((c) => c.label === '산탄 알 수')).toBe(true);
+    // 산탄이 없는 총이면 산탄 알 수 줄을 보이지 않는다
+    expect(statChanges(find('assault_buckshot'), s, 'sniperRifle').some((c) => c.label === '산탄 알 수')).toBe(false);
+    expect(statChanges(find('assault_counter'), s, 'pumpShotgun')).toEqual([]);
+  });
+
+  it('abilityDetail: 갈래 이름과 상태', () => {
+    const s = soldier({ classId: 'sniper', rank: 3, abilities: ['sniper_marksman', 'sniper_pierce'] });
+    const m = skillTreeModel(s)!;
+    const d = abilityDetail(m, s, 'sniper_stagger')!;
+    expect(d.state).toBe('skipped');
+    expect(d.lineName).toBe('분대 엄호 갈래');
+    expect(abilityDetail(m, s, 'sniper_marksman')!.lineName).toContain('고정');
+    expect(abilityDetail(m, s, 'no_such')).toBeNull();
+  });
+});

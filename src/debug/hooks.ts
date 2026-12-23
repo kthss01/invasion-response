@@ -213,6 +213,11 @@ export function installDebugHooks(app: App): void {
       const m = await import('../presentation/base/preview');
       (window as unknown as { __slCamp: unknown }).__slCamp = m.openBaseCampaign(document.getElementById('ui')!, seed);
     },
+    /** 귀환 결과 → 스킬 트리 흐름 미리보기 (결정 54, squad-meta 검증용, window.__slTree) */
+    async skillTreeDebriefPreview(seed = 2026): Promise<void> {
+      const m = await import('../presentation/skilltree/preview');
+      (window as unknown as { __slTree: unknown }).__slTree = m.openSkillTreeDebriefPreview(document.getElementById('ui')!, seed);
+    },
     /** 캠페인 패배 화면을 꾸민 캠페인으로 띄운다 (작업 C 검증용, window.__slDefeat) */
     async defeatPreview(seed = 2026): Promise<void> {
       (window as unknown as { __slDefeat: unknown }).__slDefeat = (await import('../presentation/base/preview')).openDefeatPreview(document.getElementById('ui')!, seed);

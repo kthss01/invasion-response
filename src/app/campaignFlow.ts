@@ -424,7 +424,17 @@ export class CampaignFlow {
     this.debrief ??= new DebriefScreen(this.host, { portrait: soldierPortrait });
     // 이 작전으로 캠페인을 끝냈으면 디브리핑 다음에 엔딩
     const ending = r.ok && !wasComplete && campaignComplete(r.campaign);
-    this.debrief.show(view, () => (ending && this.campaign ? this.showEnding(this.campaign, notices) : this.toBase('hub', notices)));
+    this.debrief.show(
+      view,
+      () => (ending && this.campaign ? this.showEnding(this.campaign, notices) : this.toBase('hub', notices)),
+      // 귀환 결과 → 스킬 트리 (결정 54). 엔딩으로 가는 귀환에서는 버튼을 두지 않는다
+      ending
+        ? undefined
+        : (id) => {
+            this.toBase('barracks', notices);
+            this.base?.openSkillTree(id);
+          },
+    );
   }
 
   /** 런 도중 포기 (일시정지 메뉴의 타이틀로): 철수로 처리하고 저장한 뒤 타이틀 */

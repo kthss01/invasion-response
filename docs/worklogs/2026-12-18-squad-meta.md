@@ -236,6 +236,26 @@
     - 새 아이콘 5종(sprint-fire, counter, suppress, stagger, execute)을 abilityIcons.ts에 기존 도안 조합과 새 도안 하나(ring)로 넣었다.
     - `RELOAD_MODS.quickHandsReloadMul`은 쓰는 곳이 없어 뺐다. 다른 세션 테스트(abilities, sandbox, squad-command, meta-content)의 옛 능력 ID를 새 ID로 바꿨다.
     - 11절 열린 항목: 소령 고정 유지, 능력 재선택은 훈련 시설 과제(후속 구현), 병과 변경 없음, 분대장 자동 유지 [잠정].
+    - 커밋 8f52c3b. 처음 푸시가 거절된 것을 늦게 알아채 챕터 4~7(ef32841) 위로 rebase했다. 충돌은 `enemySpeedMul`의 연결체 감속 한 곳이었다.
+34. **스킬 트리 화면 (결정 54, 07 9.3, 2026-12-23)**:
+    - 새 폴더 `src/presentation/skilltree/`를 만들었다.
+      - `model.ts`: 순수 표시 모델. 칸 상태는 고름·안 고름·지금 고를 수 있음·차례 대기·잠김이다. 그 밖에 발동 문구, 총기 궁합(지금 총 기준), 고르면 바뀌는 수치(대원 현재 값 → 고른 뒤 값)를 만든다.
+      - `view.ts`: `SkillTreeOverlay`. 고르기 전 확인 단계가 있다.
+      - `skilltree.css`: 문서 08 토큰과 `.ui-card`/`.ui-btn`을 쓴다.
+      - `preview.ts`: 귀환 결과 미리보기.
+    - 진입점:
+      - `BaseScreen.openSkillTree(soldierId, previewClass?)`
+      - `BaseCallbacks.onOpenSkillTree?`: 병영 대원 상세 버튼과 병과 선택 미리보기 줄. 기지 view.ts에는 버튼 몇 줄만 더했다.
+      - `DebriefScreen.show(view, onDone, onSkillTree?)`와 `DebriefSoldierView.abilityChoiceReady`. campaignFlow가 병영으로 가서 트리를 연다.
+    - 고르기는 기존 `actions.promote` → 메타 `chooseAbility`를 그대로 쓴다. 트리가 떠 있으면 기지 단축키를 막는다.
+    - 디버그 훅 `__sl.skillTreeDebriefPreview()`를 더했다.
+    - 검증:
+      - 단위 테스트 `tests/skilltree-model.test.ts` 9개.
+      - E2E `npm run test:e2e:skilltree`: 실제 캠페인 병영 → 트리 → 확인 → 확정 → 메타 반영, Esc 동작, 총기 궁합, 병과 미리보기, 귀환 결과 진입, 1366·1920·1024 가로 스크롤 없음.
+      - 기존 e2e-base(84 PASS)와 e2e-campaign도 다시 통과했다.
+      - 전후 스크린샷: `docs/reviews/img/2026-12-23-skilltree/` (before-*, after-*).
+    - 오버레이가 `#ui`(pointer-events: none) 아래에 붙어 클릭이 병영으로 새던 문제를 `pointer-events: auto`로 고쳤다.
+    - 확인하지 못한 것: 실제 작전을 마친 뒤 귀환 결과 버튼 흐름의 수동 플레이(디브리핑은 미리보기 훅으로만 확인), 키보드만으로 칸 고르기(칸은 버튼이라 Tab으로 가능하나 별도 검사는 안 함).
 
 ## 미완료 / 후속
 

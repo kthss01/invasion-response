@@ -1,0 +1,312 @@
+/* 스킬 트리 화면 (결정 54, 07 9.3). 공용 규칙 docs/design/08-ui-design-system.md 의 토큰과 부품을 쓴다 */
+
+.skilltree-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+  background: rgba(5, 9, 14, 0.78);
+  pointer-events: auto; /* #ui 는 포인터를 통과시키므로 오버레이가 받는다 */
+}
+
+.skilltree-overlay.hidden {
+  display: none;
+}
+
+.skilltree {
+  width: min(1180px, calc(100vw - 2 * var(--sp-5)));
+  max-width: min(1180px, calc(100vw - 2 * var(--sp-5)));
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+  text-align: left;
+}
+
+.st-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.st-head h2 {
+  margin: var(--sp-1) 0;
+  font-size: var(--fs-title);
+}
+
+.st-sub {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+/* 격자: 갈래 머리 칸 + 계급 7칸 */
+.st-grid {
+  display: grid;
+  grid-template-columns: minmax(96px, 128px) repeat(var(--st-cols, 7), minmax(0, 1fr));
+  grid-template-rows: auto auto auto;
+  gap: var(--sp-2);
+}
+
+.st-corner {
+  grid-row: 1;
+}
+
+.st-rank {
+  display: grid;
+  gap: 2px;
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 2px solid var(--edge-1);
+  font-size: var(--fs-small);
+}
+
+.st-rank.is-pending {
+  border-bottom-color: var(--c-action);
+  color: var(--c-action);
+}
+
+.st-line {
+  grid-column: 1;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: var(--sp-2);
+  border-left: 3px solid var(--edge-2);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.st-line strong {
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+}
+
+.st-line-0 {
+  border-left-color: var(--c-ally);
+}
+
+.st-line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.st-slot {
+  display: flex;
+  min-width: 0;
+}
+
+.st-cell {
+  flex: 1;
+  min-width: 0;
+  min-height: 92px;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-1);
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.st-cell:hover,
+.st-cell:focus-visible {
+  background: var(--surface-3);
+}
+
+.st-cell-name {
+  text-align: center;
+  line-height: 1.25;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.st-icon canvas {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.st-cell.st-chosen {
+  border-color: var(--c-safe);
+  background: var(--c-safe-bg, var(--surface-2));
+}
+
+.st-cell.st-available {
+  border: 2px solid var(--c-action);
+  background: var(--c-action-bg, var(--surface-2));
+}
+
+.st-cell.st-skipped,
+.st-cell.st-locked,
+.st-cell.st-queued {
+  color: var(--ink-3);
+}
+
+.st-cell.st-skipped .st-icon,
+.st-cell.st-locked .st-icon {
+  opacity: 0.45;
+}
+
+.st-cell.is-selected {
+  outline: 2px solid var(--ink-1);
+  outline-offset: 2px;
+}
+
+.st-tag {
+  font-size: var(--fs-label);
+}
+
+.st-tag-chosen {
+  color: var(--c-safe);
+}
+
+.st-tag-available {
+  color: var(--c-action);
+}
+
+.st-tag-queued {
+  color: var(--c-caution);
+}
+
+.st-tag-skipped,
+.st-tag-locked {
+  color: var(--ink-3);
+}
+
+/* 상세 */
+.st-detail {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.st-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.st-detail-head h3 {
+  margin: 2px 0 0;
+  font-size: var(--fs-strong);
+}
+
+.st-detail-head > .st-tag {
+  margin-left: auto;
+}
+
+.st-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.st-facts dt {
+  color: var(--ink-3);
+}
+
+.st-facts dd {
+  margin: 0;
+  color: var(--ink-1);
+}
+
+.st-fit-good {
+  color: var(--c-safe);
+}
+
+.st-fit-none {
+  color: var(--c-risk);
+}
+
+.st-fit-any {
+  color: var(--ink-2);
+}
+
+.st-changes {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-changes li {
+  display: flex;
+  gap: var(--sp-3);
+}
+
+.st-changes li span:first-child {
+  min-width: 112px;
+  color: var(--ink-2);
+}
+
+.st-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.st-warn {
+  flex: 1 1 280px;
+  margin: 0;
+  color: var(--c-risk);
+  font-size: var(--fs-small);
+}
+
+.st-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* 좁은 창: 상세 글을 줄이고 칸 높이를 낮춘다 (가로 스크롤 없음) */
+@media (max-width: 1100px) {
+  .st-cell {
+    min-height: 80px;
+  }
+
+  .st-icon canvas {
+    width: 28px;
+    height: 28px;
+  }
+
+  .st-line span {
+    display: none;
+  }
+}
+
+/* 기지 화면 진입점 (병영 대원 상세·병과 선택 칸) */
+.abilities .open-skilltree {
+  justify-self: start;
+  margin: var(--sp-1) 0 var(--sp-2);
+}
+
+.class-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+/* 귀환 결과 진입점 */
+.debrief-promo .debrief-skilltree {
+  min-height: 30px;
+  padding: 2px var(--sp-3);
+}
