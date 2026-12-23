@@ -5,6 +5,7 @@
 import { findGene } from '../content/genes';
 import type { EnhanceKind, ResourceBag, SoldierRecord } from '../squad/contract';
 import { addKey, payBag } from './campaign';
+import { finishPsiTest } from './psiTalent';
 import { hasFacility } from './research';
 import type { CampaignState, EnhanceJob, MetaError, MetaResult } from './types';
 
@@ -93,6 +94,7 @@ export function advanceEnhanceDay(c: CampaignState): EnhanceJob[] {
     if (s) {
       if (s.status === 'enhancing') s.status = 'ready';
       finish(s, job);
+      if (job.kind === 'psi') finishPsiTest(c, s);
     }
     finished.push(job);
   }

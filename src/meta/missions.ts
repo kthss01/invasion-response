@@ -1,4 +1,5 @@
 // 작전실: 미션 목록 생성, 출격(chooseMission → RunLaunch), 작전 결과 반영(applyMissionReport).
+import { grantFinalPsi } from '../content/psi';
 import { isOfficerRank } from '../content/classes';
 import { GENERAL_EXTRA_REWARDS, STORY_CHAPTER_COUNT, STORY_MISSIONS, storyMissionPlayable } from '../content/missions';
 import type { StoryMissionDef } from '../content/missions';
@@ -15,6 +16,7 @@ import { canDeploy } from './enhance';
 import { foundryMods } from './foundry';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
+import { gainPsi } from './psiTalent';
 import { nextRng } from './random';
 import type { Rng } from '../core/rng';
 import { addCandidates, isSupportSoldier, supportCount, supportSquad } from './rescue';
@@ -198,7 +200,7 @@ export function chooseMission(
   if (leftBehind.length > 0) c.activeMission.leftBehind = leftBehind;
   const launch: RunLaunch = {
     mission: structuredClone(offer),
-    squad: [...squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)), ...supportSquad(support)],
+    squad: grantFinalPsi([...squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)), ...supportSquad(support)], offer.story ? offer.chapterId : undefined),
     threat: support > 0 ? Math.min(RESCUE_SUPPORT.threatCap, launchThreat(c, offer)) : launchThreat(c, offer),
   };
   const gelCans = gelCansFor(campaign, offer);
@@ -347,7 +349,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     s.shotsFired += fired;
     s.shotsHit += Math.min(cleanCount(r.shotsHit), fired);
     if (r.suitLost && s.enhance?.mech) s.enhance.mech.suit = 0; // 슈트를 잃어도 기갑병인 것은 남는다
-    if (r.psiUses && s.enhance?.psi?.gifted) s.enhance.psi.xp += cleanCount(r.psiUses);
+    if (r.psiUses && gainPsi(s, cleanCount(r.psiUses))) (debrief.psiLevelUps ??= []).push(s.id);
     const xp =
       Math.min(kills, MISSION_XP.killCap + training.killXpCapBonus) * MISSION_XP.perKill +
       MISSION_XP.bonus[report.outcome] +

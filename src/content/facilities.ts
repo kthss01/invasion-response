@@ -240,15 +240,15 @@ export const FACILITIES: readonly FacilityDef[] = [
     id: 'psi-lab',
     name: '감응 시험실',
     short: '감응실',
-    blurb: '대원의 감응 재능을 시험한다 (후속 범위).',
+    blurb: '대원 세 명까지 함께 감응 재능을 시험한다.',
     funds: 200,
-    items: { rare: 20, alloy: 20 },
+    // 희귀 20 → 5 [잠정]: 희귀 재료는 150일 공급(약 25)이 펄스와 진입 관문실 수요와 거의 같아, 시험실이 이야기 진행을 늦추지 않게 줄였다
+    items: { rare: 5, alloy: 20 },
     days: 14,
     upkeep: 30,
     power: -3,
     unique: true,
     unlock: 'facility:psi-lab',
-    later: true,
   },
   {
     id: 'gene-lab',

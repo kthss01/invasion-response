@@ -34,6 +34,7 @@ const STATIC_ART: Readonly<Record<string, ResearchArt>> = {
   'analysis:ufo-power': { scene: 'pedestal', item: 'craft:ufo-power' },
   'analysis:gel': { scene: 'pedestal', item: 'gel' },
   'analysis:mech-frame': { scene: 'blueprint', item: 'armor_alloy' },
+  'analysis:psi': { scene: 'blueprint', item: 'mind_shield' },
   'analysis:rare': { scene: 'pedestal', item: 'rare' },
   'story:signal-decode': { scene: 'screen', item: 'artifact:comm-device' },
   'equipment:personal-shield': { scene: 'desk', item: 'personal_shield' },

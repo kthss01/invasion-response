@@ -127,6 +127,7 @@ function runJob(job: Job) {
     civiliansLost,
     infectedAt,
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
+    ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),
     dead: s.squad.filter((m) => m.state === 'dead').length,
     firstDown,
     firstHalf,

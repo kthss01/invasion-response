@@ -204,7 +204,7 @@ describe('건설 조건', () => {
     }
   });
 
-  it('하나뿐인 시설, 연구 해금, 병장 조건, 후속 범위', () => {
+  it('하나뿐인 시설, 연구 해금, 병장 조건', () => {
     let l = put(dig(newBaseLayout(1), 1, 4), 1, 4, 'foundry');
     l = dig(l, 1, 5);
     expect(quoteBuild(l, RICH, 1, 5, 'foundry').shortages).toContainEqual({ kind: 'unique' });
@@ -213,7 +213,7 @@ describe('건설 조건', () => {
       unlock: 'facility:containment',
     });
     expect(quoteBuild(l, { ...RICH, hasSergeant: false }, 1, 5, 'officer-school').shortages).toContainEqual({ kind: 'sergeant' });
-    expect(quoteBuild(l, RICH, 1, 5, 'psi-lab').shortages).toContainEqual({ kind: 'later' });
+    expect(quoteBuild(l, { ...RICH, unlocks: [] }, 1, 5, 'psi-lab').shortages).toContainEqual({ kind: 'research', unlock: 'facility:psi-lab' });
   });
 
   it('인력 조건: 연구동 과학자 6 → 10 → 15, 공작동 기술자 6 → 15 → 25, 관제소 기술자 5 + 기존당 10', () => {

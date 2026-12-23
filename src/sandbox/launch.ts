@@ -1,5 +1,6 @@
 // 테스트 모드 설정 → 기존 런 시작 입력(RunLaunch·AirLaunch). 시뮬레이션·공중전 규칙은 그대로 쓰고 입력만 직접 만든다.
 // 캠페인 상태(CampaignState)를 만들거나 읽지 않는다 (결정 40 분리 원칙).
+import { grantFinalPsi } from '../content/psi';
 import { abilityOptions, classRule, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { CRASH_SITES } from '../content/ufos';
@@ -162,7 +163,7 @@ export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
 export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
   const launch: RunLaunch = {
     mission: sandboxOffer(g),
-    squad: g.squad.map(toDeployedSoldier),
+    squad: grantFinalPsi(g.squad.map(toDeployedSoldier), g.mission.startsWith('story:') ? g.mission.slice('story:'.length) : undefined),
     threat: g.threat,
   };
   const defend = defendIdOf(g.mission);

@@ -4,6 +4,7 @@
 // - 용기의 파동: 정신 교란 해제·면역, 닿은 적 밀어내기 (HP 회복과 화력 강화는 의무병 몫이라 넣지 않는다)
 // - 공포의 파동: 주변 무리가 도망친다
 // - 방어 구역: 밖에서 오는 탄과 돌진을 막는 고정된 돔
+// - 균열: 마지막 작전에서만. 적이 몰린 곳에 넓은 피해
 // - 지배: 정예·특수 개체 하나가 잠깐 아군으로 싸운다. 지배 중에는 suppressed 로 두어 분대의 표적과 피해에서 빠진다
 // 적의 의지 판정은 통제체의 정신 교란과 같은 식(psiWill.ts)이고, 전용 난수(state.psi.rng)를 쓴다.
 // 감응병이 없는 런은 state.psi 가 없고, 이 파일의 함수는 모두 아무것도 하지 않는다(같은 시드 = 이전과 같은 결과).
@@ -58,6 +59,8 @@ export interface PsiWard {
 export interface PsiRun {
   rng: Rng;
   wards: PsiWard[];
+  /** 곧 터질 균열. left = 남은 시간(초) */
+  rifts: { x: number; y: number; left: number; by: number }[];
 }
 
 export type PsiEvent =
@@ -91,7 +94,7 @@ export function psiAbilityStates(p: SoldierPsi | undefined): AbilityHudState[] {
 
 /** 감응병이 있을 때만 런 상태를 만든다 */
 export function createPsiRun(seed: number, squad: readonly Soldier[]): PsiRun | undefined {
-  return squad.some((s) => s.psi) ? { rng: new Rng((seed ^ PSI_SEED_SALT) >>> 0), wards: [] } : undefined;
+  return squad.some((s) => s.psi) ? { rng: new Rng((seed ^ PSI_SEED_SALT) >>> 0), wards: [], rifts: [] } : undefined;
 }
 
 // ─── 적 쪽 판정 ──────────────────────────────────────────
@@ -319,10 +322,45 @@ function castDominate(state: RunState, s: Soldier): Cast | null {
   return { reason: 'elite', tx: x, ty: y, radius: 0, targets: 1, resisted: 0 };
 }
 
+/** 균열: 사거리 안에서 가장 몰린 적의 자리. 보스가 있으면 수가 적어도 쓴다 */
+function castRift(state: RunState, s: Soldier): Cast | null {
+  const c = state.balance.psi.rift;
+  const seen = near(state, s.x, s.y, c.range).filter((e) => sees(state, s, e));
+  const boss = seen.find((e) => e.kind === 'boss');
+  const stepBy = Math.max(1, Math.floor(seen.length / c.samples));
+  let at = boss;
+  let most = boss ? near(state, boss.x, boss.y, c.radius).length : 0;
+  if (!boss) {
+    for (let i = 0; i < seen.length; i += stepBy) {
+      const n = near(state, seen[i].x, seen[i].y, c.radius).length;
+      if (n > most) {
+        most = n;
+        at = seen[i];
+      }
+    }
+  }
+  if (!at || (!boss && most < c.count)) return null;
+  state.psi!.rifts.push({ x: at.x, y: at.y, left: c.delay, by: s.index });
+  return { reason: boss ? 'boss' : 'dense', tx: at.x, ty: at.y, radius: c.radius, targets: most, resisted: 0 };
+}
+
+function tickRifts(state: RunState, dt: number): void {
+  const run = state.psi!;
+  if (run.rifts.length === 0) return;
+  const c = state.balance.psi.rift;
+  for (const r of run.rifts) {
+    r.left -= dt;
+    if (r.left > 0) continue;
+    for (const e of near(state, r.x, r.y, c.radius).slice()) damageEnemy(state, e, Math.round(c.damage + e.maxHp * (e.kind === 'boss' ? c.bossHpFrac : c.maxHpFrac)), r.by);
+  }
+  run.rifts = run.rifts.filter((r) => r.left > 0);
+}
+
 /** 급한 것부터 본다. 한 번에 하나만 쓴다 */
 const CASTS: readonly (readonly [PsiAbilityId, (state: RunState, s: Soldier) => Cast | null])[] = [
   ['psi_courage', castCourage],
   ['psi_ward', castWard],
+  ['psi_rift', castRift],
   ['psi_dread', castDread],
   ['psi_dominate', castDominate],
   ['psi_rupture', castRupture],
@@ -334,6 +372,7 @@ export function updatePsi(state: RunState, dt: number): void {
   if (!run) return;
   tickSteady(state, dt);
   tickWards(state, dt);
+  tickRifts(state, dt);
   for (const s of state.squad) {
     const p = s.psi;
     if (!p) continue;

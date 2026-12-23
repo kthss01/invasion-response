@@ -38,7 +38,7 @@ function ring(s: RunState, n: number, r: number): Enemy[] {
 
 describe('감응 데이터', () => {
   it('1단계는 하나, 2·3단계는 둘 중 하나이고 고르지 않은 단계는 비운다', () => {
-    expect(PSI_ABILITIES.map((a) => a.level)).toEqual([1, 2, 2, 3, 3]);
+    expect(PSI_ABILITIES.map((a) => a.level)).toEqual([1, 2, 2, 3, 3, 'final']);
     expect(psiOptions(2)).toHaveLength(2);
     expect(psiAbilitiesOf({ level: 1, picks: ['psi_dread'] })).toEqual(['psi_rupture']);
     expect(psiAbilitiesOf({ level: 3, picks: ['psi_dread', 'psi_ward', '모름'] })).toEqual(['psi_rupture', 'psi_dread', 'psi_ward']);
@@ -288,6 +288,35 @@ describe('지배', () => {
     expect(isDominated(e)).toBe(true);
     expect(s.events.some((v) => v.type === 'psiAllyStrike' && v.ranged)).toBe(true);
     expect(s.enemyShots).toHaveLength(0);
+  });
+});
+
+describe('균열 (마지막 작전)', () => {
+  const rift = (): PsiLoadout => ({ level: 1, picks: ['psi_rift'] });
+
+  it('성장 단계의 선택지에는 없고, 받은 감응병만 쓴다', () => {
+    for (const l of [1, 2, 3] as const) expect(psiOptions(l).some((a) => a.id === 'psi_rift')).toBe(false);
+    expect(psiAbilitiesOf(rift())).toEqual(['psi_rupture', 'psi_rift']);
+  });
+
+  it('적이 몰린 곳에 잠깐 뒤 터지고, 범위 밖의 적은 그대로다', () => {
+    const s = psiRun(rift());
+    const pack = Array.from({ length: 14 }, (_, i) => brute(s, 250 + (i % 4) * 14, (i % 5) * 14 - 28, 1000));
+    const away = brute(s, -340, 0, 1000);
+    s.squad[0].abilityStates.find((a) => a.id === 'psi_rupture')!.cooldownLeft = 99;
+    run(s, 0.3);
+    expect(casts(s)[0]).toMatchObject({ abilityId: 'psi_rift', reason: 'dense', radius: P.rift.radius });
+    expect(pack.every((e) => e.hp === 1000)).toBe(true);
+    run(s, P.rift.delay);
+    expect(pack.every((e) => e.hp <= 1000 - P.rift.damage)).toBe(true);
+    expect(away.hp).toBe(1000);
+  });
+
+  it('적이 적고 보스가 없으면 아낀다', () => {
+    const s = psiRun(rift());
+    ring(s, P.rift.count - 1, 200);
+    run(s, 0.4);
+    expect(casts(s).some((c) => c.abilityId === 'psi_rift')).toBe(false);
   });
 });
 

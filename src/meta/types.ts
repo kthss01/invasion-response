@@ -332,7 +332,12 @@ export type MetaError =
   | 'unknown_gene'
   | 'gene_active'
   /** 기갑병은 유전자 강화·감응을 가질 수 없다 */
-  | 'mech_exclusive';
+  | 'mech_exclusive'
+  /** 이미 감응 재능이 확인된 대원 */
+  | 'psi_gifted'
+  | 'psi_slots_full'
+  /** 지금 고를 수 있는 감응 능력이 아니다 */
+  | 'invalid_psi_choice';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -396,6 +401,9 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   unknown_gene: '알 수 없는 유전자 강화입니다.',
   gene_active: '이미 가진 유전자 강화입니다.',
   mech_exclusive: '기갑병은 유전자 강화와 감응을 받을 수 없습니다.',
+  psi_gifted: '이미 감응 재능이 확인된 대원입니다.',
+  psi_slots_full: '감응 시험실에 빈자리가 없습니다.',
+  invalid_psi_choice: '지금 고를 수 있는 감응 능력이 아닙니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -425,6 +433,8 @@ export interface MissionDebrief {
   promotions: PromotionNotice[];
   /** 이번 작전으로 일병 경험치에 닿아 병과 선택을 기다리게 된 신병 (결정 37, 병영에서 chooseClass) */
   classChoiceReady?: string[];
+  /** 이번 작전으로 감응 단계가 오른 대원 (강화 병사 09 6절, 병영에서 choosePsiAbility) */
+  psiLevelUps?: string[];
   /** 이번 작전의 전사자 */
   kia: MemorialEntry[];
   /** 부상으로 귀환한 대원과 회복까지 남은 작전 수 */

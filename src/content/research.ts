@@ -303,6 +303,12 @@ const STATIC_RESEARCH: readonly ResearchDef[] = [
     report: ['합금 골격에 겔을 채우자 조종하는 사람의 움직임을 그대로 따라왔다.', '기갑 연구실을 지으면 대원을 기갑병으로 개조할 수 있다. 한 번 바꾸면 되돌릴 수 없다.'],
   },
   {
+    // 강화 병사 (09 6절) [잠정]: 정신 연결을 쓰는 적을 해부하면 열린다. 마지막 작전에 꼭 필요하지는 않다
+    id: 'analysis:psi', name: '감응 신호 분석', kind: 'analysis', description: '외계체가 서로의 정신을 잇는 신호를 사람이 쓰는 방법',
+    prereqs: ['analysis:rare'], prereqsAny: [['autopsy:linker', 'autopsy:controller']], cost: { rare: 3, core: 1 }, baseRp: 80, creditTags: ['bio'], unlocks: ['facility:psi-lab'],
+    report: ['공명 결정 곁에서 몇몇 대원이 같은 소리를 들었다고 한다. 녹음에는 아무것도 없었다.', '감응 시험실을 지으면 누구에게 그 재능이 있는지 알아낼 수 있다. 의지가 강한 대원일수록 가능성이 높다.'],
+  },
+  {
     id: 'story:signal-decode', name: '외계 통신 해독', kind: 'story', description: '공포의 밤에서 회수한 외계 통신 장치를 해독한다',
     prereqs: ['interrogate:warden'], cost: { 'artifact:comm-device': 1 }, baseRp: 60, creditTags: [],
     unlocks: ['facility:signal-decoder', 'chapter:ch5-backtrace'],

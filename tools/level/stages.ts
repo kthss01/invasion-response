@@ -2,6 +2,7 @@
 // 위협도는 실제 출격과 같게 "외계 진척 단계(개월) + 미션 난이도"로 둔다(src/meta/missions.ts launchThreat).
 // 대원 능력치는 병과 특성 + 진급 상승 평균(classes.ts CLASS_RULES)을 더해 실제 명단에 가깝게 만든다.
 import { CHAPTERS } from '../../src/content/chapters';
+import { grantFinalPsi } from '../../src/content/psi';
 import { ABILITIES, CLASS_RULES, FIXED_ABILITY_RANKS } from '../../src/content/classes';
 import { findItem } from '../../src/content/items';
 import { mechOptions } from '../../src/content/mech';
@@ -139,7 +140,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
     const picks = opt.mechPicks ?? ([1, 2, 3] as const).map((t) => mechOptions(t)[(seed >> (t - 1)) & 1].id);
     Object.assign(m, { mech: { suit, picks }, targetPriority: 'nearest' });
   }
-  const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
+  const l = storyLaunch(chapter, seed, general ? squad : grantFinalPsi(squad, chapter.id), opt.threat ?? st.threat);
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (general) delete l.mission.chapterId;
   l.mission.story = !general && st.id === 'A' && chapter.number <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
