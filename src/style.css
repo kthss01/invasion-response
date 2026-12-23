@@ -1060,3 +1060,75 @@ button.abort-btn:disabled {
   height: 16px;
   accent-color: var(--c-action);
 }
+
+/* ==========================================================================
+ * 작전 HUD 강조 (결정 52): 목표·남은 시간·후송 상태가 가장 먼저 보이게.
+ * 본문 글자 14px 이상, 숫자는 고정폭. 위치(분대 초상 줄 아래로 내리기)는 hud/squadBar.css 가 정한다.
+ * ========================================================================== */
+.timer {
+  min-width: 148px;
+  padding: 2px 16px 5px;
+  background: rgba(8, 13, 19, 0.78);
+  font-size: var(--fs-display);
+  line-height: 1.15;
+}
+
+.timer .sub {
+  margin-top: 1px;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+/* 목표 달성·철수 뒤 후송 안내: 초록 띠로 한눈에 */
+.timer .sub.extract {
+  margin: 3px -10px 0;
+  padding: 2px 8px;
+  color: var(--c-safe);
+  background: var(--c-safe-bg);
+  border: 1px solid rgba(108, 240, 138, 0.45);
+}
+
+.op-hud .op-objective {
+  width: min(600px, 80vw);
+  padding: 5px 14px 6px;
+  font-size: var(--fs-strong);
+  line-height: 1.35;
+  background: rgba(8, 13, 19, 0.7);
+  border: 1px solid var(--edge-1);
+  border-left: 3px solid var(--goal);
+}
+
+.op-hud .op-objective-bar {
+  height: 6px;
+  width: 84%;
+  margin: 5px auto 1px;
+}
+
+.bar .label {
+  font-size: var(--fs-label);
+}
+
+.loot-strip {
+  font-size: var(--fs-small);
+}
+
+.loot-field {
+  font-size: var(--fs-label);
+}
+
+.side > div:first-child {
+  font-size: var(--fs-strong);
+}
+
+.loadout {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.op-radio-head {
+  font-size: var(--fs-label);
+}
+
+.op-hud .op-radio {
+  font-size: var(--fs-body);
+}
