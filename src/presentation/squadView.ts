@@ -4,7 +4,6 @@
 // 모든 표시는 장식이며 판정과 무관하다.
 import { CLASS_NAMES } from '../content/content';
 import {
-  AGENT_SHEET,
   CARTOON,
   CLASS_COLORS,
   CLASS_WEAPON_KIND,
@@ -18,14 +17,18 @@ import { findGun } from '../content/guns';
 import type { ClassId, GunId, WeaponTier } from '../squad/contract';
 import { BUFF_INFO, type BuffKind } from './squadBuffs';
 import { weaponMuzzle } from './shapes';
-import { drawGuardFans, drawKneelingCell, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
+import { drawGuardFans, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
+import type { ArmorTier } from './soldier/armorLook';
+import { fieldSheet } from './soldier/fieldSheets';
+import { FIELD_FRAMES, FIELD_ROWS } from './soldier/fieldSoldierArt';
+import type { SoldierAct } from './soldier/soldierActs';
 import type { Grid, SpriteBank } from './sprites';
 
 /**
  * 런 안 대원 상태 (표시용). active = 싸우는 중, downed = 쓰러짐, carried = 업힘,
- * dead = 전사(빛바랜 시신 + 인식표), extracted = 탈출 완료(그리지 않음)
+ * dead = 전사(빛바랜 시신 + 인식표), extracted = 탈출 완료(그리지 않음), boarding = 수송기에 막 오름(잠깐 오르는 모습)
  */
-export type SoldierLife = 'active' | 'downed' | 'carried' | 'dead' | 'extracted';
+export type SoldierLife = 'active' | 'downed' | 'carried' | 'dead' | 'extracted' | 'boarding';
 
 export interface SoldierDrawState {
   id: string;
@@ -78,6 +81,12 @@ export interface SoldierDrawState {
   auraRadius?: number;
   /** 기관총 예열 0~1 (12.8, Soldier.spin). 총구 화염이 커지고 탄창 막대 아래에 예열 눈금 */
   spin?: number;
+  /** 방어구 겉모습 단계 (결정 57, soldier/armorLook.ts). 없으면 기본 */
+  armor?: ArmorTier;
+  /** 짧은 동작 (투척·치료·피격·로켓·탑승, soldier/soldierActs.ts) */
+  act?: SoldierAct | null;
+  /** 구급 키트로 동료를 처치하는 중 (무릎 꿇고 치료 자세) */
+  healing?: boolean;
   /** 켜진 강화 (야전 지휘·전투 자극제·사기 진작, 12.10). 발밑 HP 막대 오른쪽에 작은 표시 */
   buffs?: readonly BuffKind[];
 }
@@ -110,19 +119,8 @@ function dirRow(angle: number, rows: number): number {
 }
 
 function faceRow(fx: number, fy: number): number {
-  const r = AGENT_SHEET.rows;
+  const r = FIELD_ROWS;
   return Math.abs(fx) >= Math.abs(fy) ? (fx >= 0 ? r.right : r.left) : fy >= 0 ? r.down : r.up;
-}
-
-/** 누운 몸: 아래 보기 첫 프레임을 90° 돌려 그린다 (90° 회전은 픽셀이 깨지지 않는다) */
-function drawLying(ctx: CanvasRenderingContext2D, sheet: Grid, x: number, y: number, scale: number, flip: boolean): void {
-  const cell = sheet.cell;
-  const size = cell * sheet.wu * scale;
-  ctx.save();
-  ctx.translate(snap(x), snap(y));
-  ctx.rotate(flip ? -Math.PI / 2 : Math.PI / 2);
-  ctx.drawImage(sheet.canvas, 0, AGENT_SHEET.rows.down * cell, cell, cell, -size / 2, -size / 2, size, size);
-  ctx.restore();
 }
 
 /** 스프라이트가 없을 때의 단순 대원 표시 (병과 색 몸 + 방향 표시) */
@@ -189,7 +187,24 @@ function hexAlpha(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-/** 몸 층: 쓰러진 몸, 활동 중 대원과 무기·총구 섬광, 업힌 대원(업은 대원 어깨 위) */
+/** 대원 시트: 절차 생성 필드 시트(결정 57, soldier/fieldSheets.ts). 스프라이트를 못 쓰면 null → 도형 폴백 */
+function sheetOf(bank: SpriteBank | null, s: SoldierDrawState, flash: boolean): Grid | null {
+  if (!bank?.set) return null;
+  return fieldSheet({ id: s.id, classId: s.classId, tier: s.tier, armor: s.armor }, flash);
+}
+
+/** 누운 몸 (쓰러짐·전사·업힘): 누움 프레임을 90° 돌려 그린다 (90° 회전은 픽셀이 깨지지 않는다) */
+function drawLyingField(ctx: CanvasRenderingContext2D, sheet: Grid, x: number, y: number, scale: number, flip: boolean): void {
+  const cell = sheet.cell;
+  const size = cell * sheet.wu * scale;
+  ctx.save();
+  ctx.translate(snap(x), snap(y));
+  ctx.rotate(flip ? -Math.PI / 2 : Math.PI / 2);
+  ctx.drawImage(sheet.canvas, FIELD_FRAMES.lying * cell, FIELD_ROWS.down * cell, cell, cell, -size / 2, -size / 2, size, size);
+  ctx.restore();
+}
+
+/** 몸 층: 쓰러진 몸, 활동 중 대원과 무기·총구 섬광, 업힌 대원(업은 대원 어깨 위), 수송기 탑승 */
 export function drawSquadBodies(
   ctx: CanvasRenderingContext2D,
   bank: SpriteBank | null,
@@ -199,18 +214,28 @@ export function drawSquadBodies(
   // 전사자: 빛바랜 누운 몸 (가장 아래)
   for (const s of members) {
     if (s.life !== 'dead') continue;
-    const sheet = bank?.soldiers?.[s.classId];
+    const sheet = sheetOf(bank, s, false);
     ctx.globalAlpha = 0.5;
-    if (sheet) drawLying(ctx, sheet, s.x, s.y + 4, s.radius / SHEET_RADIUS, (hashId(s.id) & 1) === 0);
+    if (sheet) drawLyingField(ctx, sheet, s.x, s.y + 4, s.radius / sheet.baseRadius, (hashId(s.id) & 1) === 0);
     else drawFallbackSoldier(ctx, s, true);
     ctx.globalAlpha = 1;
   }
-  // 쓰러진 몸 (서 있는 대원보다 아래)
+  // 쓰러진 몸 (서 있는 대원보다 아래). 출혈 중이면 숨이 가쁘게 들썩인다
   for (const s of members) {
     if (s.life !== 'downed') continue;
-    const sheet = (s.hitFlash ? bank?.soldiersFlash : bank?.soldiers)?.[s.classId];
-    if (sheet) drawLying(ctx, sheet, s.x, s.y + 4, s.radius / SHEET_RADIUS, (hashId(s.id) & 1) === 0);
+    const sheet = sheetOf(bank, s, s.hitFlash);
+    const heave = !s.stabilized && Math.sin(time * 9 + hashId(s.id)) > 0.6 ? -PX / 2 : 0;
+    if (sheet) drawLyingField(ctx, sheet, s.x, s.y + 4 + heave, s.radius / sheet.baseRadius, (hashId(s.id) & 1) === 0);
     else drawFallbackSoldier(ctx, s, true);
+  }
+  // 수송기 탑승: 위로 걸어 올라가며 작아지고 사라진다
+  for (const s of members) {
+    if (s.life !== 'boarding') continue;
+    const k = s.act?.kind === 'board' ? s.act.k : 1;
+    const sheet = sheetOf(bank, s, false);
+    ctx.globalAlpha = Math.max(0, 1 - k);
+    if (sheet) drawCell(ctx, sheet, FIELD_FRAMES.run[Math.floor(time * 10) % 4], FIELD_ROWS.up, s.x, s.y - k * 16, (s.radius / sheet.baseRadius) * (1 - k * 0.3));
+    ctx.globalAlpha = 1;
   }
   // 위쪽(화면 뒤)부터 그려 겹침 순서를 맞춘다
   const standing = members.filter((s) => s.life === 'active').sort((a, b) => a.y - b.y);
@@ -218,14 +243,14 @@ export function drawSquadBodies(
     if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = 0.45;
     drawStanding(ctx, bank, s, time);
     ctx.globalAlpha = 1;
-    // 업힌 대원: 업은 대원 어깨 위에 가로로 눕혀 그린다
+    // 업힌 대원: 업은 대원 어깨 위에 가로로 눕혀 그린다 (업은 대원은 두 팔을 어깨 위로 올린 자세)
     if (s.carrying) {
       const carried = members.find((m) => m.life === 'carried' && m.carrierId === s.id);
       if (carried) {
-        const sheet = bank?.soldiers?.[carried.classId];
+        const sheet = sheetOf(bank, carried, false);
         const cx = s.x;
-        const cy = s.y - s.radius * 0.9;
-        if (sheet) drawLying(ctx, sheet, cx, cy, (carried.radius / SHEET_RADIUS) * 0.85, false);
+        const cy = s.y - s.radius * 0.75;
+        if (sheet) drawLyingField(ctx, sheet, cx, cy, (carried.radius / sheet.baseRadius) * 0.85, false);
         else drawFallbackSoldier(ctx, { ...carried, x: cx, y: cy }, true);
       }
     }
@@ -238,36 +263,183 @@ function hashId(id: string): number {
   return h >>> 0;
 }
 
+/** 총구를 위로 amt 라디안 들어 올린 각도 (보는 쪽에 따라 회전 방향이 다르다) */
+function tiltUp(angle: number, amt: number): number {
+  return Math.cos(angle) >= 0 ? angle - amt : angle + amt;
+}
+
+/** 지금 그릴 몸 프레임과 무기 자세 (결정 57: 서 있기·달리기·반동·장전·투척·치료·피격·무릎 쏴·업기) */
+export interface BodyFrame {
+  col: number;
+  /** 무기를 숨김 (업기·치료 중 총을 멘다) */
+  hideWeapon: boolean;
+  /** 무기 각도 보정 (총구를 위로 든 양, 음수면 아래로) */
+  weaponTilt: number;
+  /** 무기를 뒤로 당긴 양 (wu, 반동) */
+  weaponBack: number;
+  /** 무기를 아래로 내린 양 (wu) */
+  weaponDrop: number;
+}
+
+export function bodyFrameOf(s: SoldierDrawState, kneel: boolean, walkRate: number | null, time: number): BodyFrame {
+  const f: BodyFrame = { col: FIELD_FRAMES.idle[0], hideWeapon: false, weaponTilt: 0, weaponBack: 0, weaponDrop: 0 };
+  const seed = hashId(s.id);
+  const runCol = (rate: number): number => FIELD_FRAMES.run[walkFrame(time, rate, seed) % 4];
+  const act = s.act ?? null;
+  if (s.carrying) {
+    f.col = FIELD_FRAMES.carry[s.moving ? walkFrame(time, 0.8, seed) % 4 : 1];
+    f.hideWeapon = true;
+    return f;
+  }
+  if (act?.kind === 'hit') {
+    f.col = FIELD_FRAMES.hit;
+    f.weaponTilt = 0.45 * (1 - act.k);
+    return f;
+  }
+  if (act?.kind === 'throw') {
+    f.col = FIELD_FRAMES.throw[act.k < 0.5 ? 0 : 1];
+    f.weaponTilt = -0.9; // 던지는 동안 총은 반대 손에 늘어뜨린다
+    f.weaponDrop = PX * 2;
+    return f;
+  }
+  if (s.healing || act?.kind === 'heal') {
+    f.col = FIELD_FRAMES.heal[Math.floor(time * 5 + seed) % 2];
+    f.hideWeapon = true;
+    return f;
+  }
+  if (act?.kind === 'rocket') {
+    // 어깨의 로켓 통 발사: 크게 뒤로 밀린다
+    f.col = act.k < 0.5 ? FIELD_FRAMES.recoil : FIELD_FRAMES.idle[0];
+    f.weaponTilt = 0.3 * (1 - act.k);
+    return f;
+  }
+  if (s.reload !== null && s.reload !== undefined) {
+    const kind = weaponKindOf(s);
+    const r = s.reload;
+    switch (kind) {
+      case 'rifle': // 탄창 교체: 총구를 들고 허리 → 총
+        f.col = FIELD_FRAMES.reload[r < 0.45 ? 0 : 1];
+        f.weaponTilt = 0.5;
+        break;
+      case 'shotgun': // 한 발씩: 손이 허리와 총을 오간다
+        f.col = FIELD_FRAMES.reload[Math.floor(r * 8) % 2];
+        f.weaponTilt = 0.25;
+        break;
+      case 'sniper': // 노리쇠: 총은 수평, 손은 가슴
+        f.col = FIELD_FRAMES.reload[r < 0.3 || r > 0.8 ? 1 : 0];
+        break;
+      case 'mg': // 탄통 교체: 총을 내려 뚜껑을 연다
+        f.col = FIELD_FRAMES.reload[r < 0.5 ? 0 : 1];
+        f.weaponTilt = -0.35;
+        f.weaponDrop = PX;
+        break;
+    }
+    if (kneel) f.col = FIELD_FRAMES.reload[f.col === FIELD_FRAMES.reload[0] ? 0 : 1];
+    return f;
+  }
+  if (kneel) {
+    f.col = FIELD_FRAMES.kneel;
+  } else if (walkRate !== null ? walkRate > 0 : s.moving) {
+    f.col = runCol(walkRate ?? 1);
+  } else {
+    // 서 있을 때도 숨 쉬듯 조금 움직인다 (reduced-motion 이면 멈춤)
+    f.col = FIELD_FRAMES.idle[reducedMotion() ? 0 : Math.floor(time * 1.1 + (seed % 7) * 0.13) % 2];
+  }
+  if (s.firing) {
+    if (!kneel && (walkRate ?? 0) <= 0 && !s.moving) f.col = FIELD_FRAMES.recoil;
+    const kind = weaponKindOf(s);
+    f.weaponBack = kind === 'shotgun' || kind === 'sniper' ? PX * 2 : PX;
+    f.weaponTilt = kind === 'shotgun' ? 0.14 : kind === 'sniper' ? 0.1 : 0;
+  }
+  return f;
+}
+
+let reduced: boolean | null = null;
+function reducedMotion(): boolean {
+  if (reduced === null) {
+    try {
+      reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    } catch {
+      reduced = false;
+    }
+  }
+  return reduced;
+}
+
 function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState, time: number): void {
-  const sheet = (s.hitFlash ? bank?.soldiersFlash : bank?.soldiers)?.[s.classId];
+  const sheet = sheetOf(bank, s, s.hitFlash);
   // 사주경계 자세 (결정 30, squadPoseDraw.ts): 몸·총은 경계 구역을 보고, 조준 중에는 시뮬레이션 방향 그대로
   const adj = standingAdjust(s, poseOf(s));
   const faceX = adj ? adj.faceX : s.faceX;
   const faceY = adj ? adj.faceY : s.faceY;
-  const angle = adj ? adj.weaponAngle : Math.atan2(s.aimY ?? s.faceY, s.aimX ?? s.faceX);
+  const body = bodyFrameOf(s, !!adj?.kneel, adj ? adj.walkRate : null, time);
+  let angle = adj ? adj.weaponAngle : Math.atan2(s.aimY ?? s.faceY, s.aimX ?? s.faceX);
+  if (body.weaponTilt) angle = tiltUp(angle, body.weaponTilt);
   const aimY = Math.sin(angle);
   const scale = s.radius / SHEET_RADIUS;
-  const weapon = !s.carrying ? bank?.set?.weapons[weaponKindOf(s)][s.tier] : undefined;
+  const weapon = !body.hideWeapon ? bank?.set?.weapons[weaponKindOf(s)][s.tier] : undefined;
   // 위를 겨누면 무기가 몸 뒤로 간다
   const weaponBehind = aimY < -0.35;
   // 무기 스프라이트는 이미 CARTOON.weaponScale 로 크게 구워져 있다
   const wScale = s.radius / WEAPON_SPRITE.baseRadius;
-  const wx = s.x + (adj?.weaponDX ?? 0);
-  const wy = s.y + 2 + (adj?.weaponDY ?? 0);
+  const kneelDrop = body.col === FIELD_FRAMES.kneel || body.col === FIELD_FRAMES.heal[0] || body.col === FIELD_FRAMES.heal[1] ? PX * 2 : 0;
+  const wx = s.x + (adj?.weaponDX ?? 0) - Math.cos(angle) * body.weaponBack;
+  const wy = s.y + 4 + (adj?.weaponDY ?? 0) - (adj?.kneel ? PX * 2 : 0) + kneelDrop + body.weaponDrop - Math.sin(angle) * body.weaponBack;
   if (weapon && weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), wx, wy, wScale);
   if (sheet) {
-    const row = faceRow(faceX, faceY);
-    if (adj?.kneel) {
-      drawKneelingCell(ctx, sheet, 0, row, s.x, s.y, scale, CLASS_COLORS[s.classId].shade, faceX);
-    } else {
-      const frame = adj ? walkFrame(time, adj.walkRate, hashId(s.id)) : s.moving ? Math.floor(time * AGENT_SHEET.framesPerSecond + hashId(s.id) * 0.13) % AGENT_SHEET.frames : 0;
-      drawCell(ctx, sheet, frame, row, s.x, s.y, scale);
-    }
+    drawCell(ctx, sheet, body.col, faceRow(faceX, faceY), s.x, s.y, s.radius / sheet.baseRadius);
   } else {
     drawFallbackSoldier(ctx, adj ? { ...s, faceX, faceY } : s, false);
   }
   if (weapon && !weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), wx, wy, wScale);
-  if (s.firing && !s.carrying) drawMuzzle(ctx, { ...s, x: wx, y: wy - 2 }, angle);
+  drawActProps(ctx, s, body, faceX, time, scale);
+  if (s.firing && !body.hideWeapon) drawMuzzle(ctx, { ...s, x: wx, y: wy - 2 }, angle);
+}
+
+/** 동작 소품: 장전 탄창·탄띠, 투척 수류탄, 치료 십자 반짝임 (모두 픽셀 몇 칸) */
+function drawActProps(ctx: CanvasRenderingContext2D, s: SoldierDrawState, body: BodyFrame, faceX: number, time: number, scale: number): void {
+  const side = faceX >= 0 ? 1 : -1;
+  const p = PX * Math.max(1, Math.round(scale));
+  if (s.act?.kind === 'throw' && s.act.k < 0.5) {
+    // 머리 뒤로 든 손의 수류탄
+    const x = snap(s.x - side * p * 4);
+    const y = snap(s.y - p * 9);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(x - p * 1.5, y - p * 1.5, p * 3, p * 3);
+    ctx.fillStyle = '#4f6b3a';
+    ctx.fillRect(x - p, y - p, p * 2, p * 2);
+    ctx.fillStyle = '#c9ced6';
+    ctx.fillRect(x - p / 2, y - p * 1.5, p, p / 2 + p / 2);
+  }
+  if ((s.healing || s.act?.kind === 'heal') && Math.floor(time * 6) % 2 === 0) {
+    const x = snap(s.x + side * p * 4);
+    const y = snap(s.y + p * 4);
+    ctx.fillStyle = AURA_COLOR;
+    ctx.fillRect(x - p * 1.5, y - p / 2, p * 3, p);
+    ctx.fillRect(x - p / 2, y - p * 1.5, p, p * 3);
+  }
+  if (s.reload !== null && s.reload !== undefined && body.col === FIELD_FRAMES.reload[0]) {
+    // 허리에서 꺼낸 탄창(소총·저격)·탄 한 발(산탄)·탄띠(기관총)
+    const kind = weaponKindOf(s);
+    const x = snap(s.x - side * p * 3);
+    const y = snap(s.y + p * 3);
+    ctx.fillStyle = '#000000';
+    if (kind === 'mg') {
+      ctx.fillRect(x - p * 2.5, y - p / 2, p * 5, p * 2);
+      ctx.fillStyle = '#d9b44a';
+      for (let i = -2; i < 2; i++) ctx.fillRect(x + i * p + p / 4, y, p / 2, p);
+    } else if (kind === 'shotgun') {
+      ctx.fillRect(x - p, y - p, p * 2, p * 3);
+      ctx.fillStyle = '#d8333d';
+      ctx.fillRect(x - p / 2, y - p / 2, p, p * 1.5);
+      ctx.fillStyle = '#d9b44a';
+      ctx.fillRect(x - p / 2, y + p, p, p / 2);
+    } else {
+      ctx.fillRect(x - p, y - p * 1.5, p * 2, p * 4);
+      ctx.fillStyle = '#3a4048';
+      ctx.fillRect(x - p / 2, y - p, p, p * 3);
+    }
+  }
 }
 
 /** 단계 색 총구 섬광 (픽셀 십자) */

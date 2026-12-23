@@ -4,6 +4,8 @@ import type { SoldierDrawState } from '../presentation/squadView';
 import { readAmmo } from '../presentation/squadPoseInput';
 import { hasAbility } from '../simulation/abilities';
 import { soldierBuffs } from '../presentation/squadBuffs';
+import { armorTierOf } from '../presentation/soldier/armorLook';
+import { soldierActOf } from '../presentation/soldier/soldierActs';
 
 /** 발사 후 총구 섬광을 보이는 틱 수 */
 const FIRE_FLASH_TICKS = 4;
@@ -17,7 +19,9 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
   const out: SoldierDrawState[] = [];
   const auraRadius = state.balance.squad.fieldCommand.radius; // 야전 지휘 반경 (12.10)
   for (const m of state.squad) {
-    if (m.state === 'extracted') continue; // 탈출한 대원은 그리지 않는다. 전사자는 시신·인식표로 그린다(작업 C)
+    const act = soldierActOf(m.index, state.time); // 투척·치료·피격·탑승 동작 (결정 57)
+    // 탈출한 대원은 그리지 않는다(막 탑승한 대원만 오르는 모습). 전사자는 시신·인식표로 그린다(작업 C)
+    if (m.state === 'extracted' && act?.kind !== 'board') continue;
     const carrier = m.carriedBy >= 0 ? state.squad[m.carriedBy] : null;
     const ammo = readAmmo(m, state.balance); // 발밑 탄창·장전 표시 (분대 설계 3.5)
     out.push({
@@ -30,7 +34,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       radius: m.radius,
       hp: m.hp,
       maxHp: m.maxHp,
-      life: m.state,
+      life: m.state === 'extracted' ? 'boarding' : m.state,
       faceX: m.faceX,
       faceY: m.faceY,
       aimX: m.faceX,
@@ -47,6 +51,9 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       leader: m.index === leader,
       gun: m.gun,
       spin: m.spin, // 기관총 예열 (12.8)
+      armor: armorTierOf(m.loadout.armor), // 방어구 겉모습 (결정 57)
+      act,
+      healing: m.itemAction?.phase === 'treat',
       // 의무병 야전 지휘 오라 (결정 45, 12.10): 시뮬레이션 판정을 그대로 읽는다
       auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? auraRadius : 0,
       buffs: soldierBuffs(state, m), // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
