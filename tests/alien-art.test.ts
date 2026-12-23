@@ -1,0 +1,182 @@
+// 외계인 그림(결정 57·58): 뼈대 → 픽셀 굽기, 종류별 실루엣 구별, 동작·단계 차이, 외형·자세 고르기
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/content/balance';
+import { bakeCell, variant, type AlienVariant, type LookId } from '../src/presentation/aliens/bake';
+import type { Pose } from '../src/presentation/aliens/body';
+import { EXTRA_POSES, LOOKS } from '../src/presentation/aliens/catalog';
+import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale } from '../src/presentation/aliens/choose';
+import { poseAt } from '../src/presentation/aliens/sheets';
+import type { Enemy } from '../src/simulation/state';
+
+const ids = Object.keys(LOOKS) as LookId[];
+const STAND: Pose = { name: 'move', k: 0 };
+
+/** 불투명 픽셀(외곽선 포함, 그림자 제외)을 셀 가운데 기준 좌표 집합으로 */
+function shape(v: AlienVariant, pose: Pose, dir: number): Set<number> {
+  const px = bakeCell(v, pose, dir);
+  const n = LOOKS[v.look].cell;
+  const s = new Set<number>();
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (px[(y * n + x) * 4 + 3] === 255) s.add((y - n / 2 + 64) * 256 + (x - n / 2 + 64));
+  return s;
+}
+/** 겹치는 정도 (1 = 같은 모양) */
+function overlap(a: Set<number>, b: Set<number>): number {
+  let both = 0;
+  for (const p of a) if (b.has(p)) both += 1;
+  return both / (a.size + b.size - both);
+}
+const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => {
+  let n = 0;
+  for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) n += 1;
+  return n;
+};
+
+function enemy(o: Partial<Enemy> & { role?: string } = {}): Enemy {
+  return {
+    id: 1, kind: 'chaser', x: 0, y: 0, radius: 12, hp: 10, maxHp: 10, speed: 75, contactDamage: 1, xp: 1, alive: true, hitFlash: 0, orbitReady: 0,
+    brain: null, ranged: null, elite: null, captureHp: 0, suppressed: false, ...o,
+  } as Enemy;
+}
+
+describe('외계인 그림 굽기', () => {
+  it('같은 입력은 같은 픽셀이고, 모든 외형의 모든 동작이 셀 가장자리에 닿지 않는다', () => {
+    expect(differs(bakeCell(variant('chaser'), STAND, 1), bakeCell(variant('chaser'), STAND, 1))).toBe(0);
+    const cut: string[] = [];
+    for (const id of ids) {
+      const l = LOOKS[id];
+      const stages = Array.from({ length: l.stages ?? 1 }, (_, i) => variant(id, i ? { stage: i } : {}));
+      for (const v of [...stages, variant(id, { elite: true, nest: true, leader: true })]) {
+        for (let col = 0; col < l.frames + EXTRA_POSES.length; col++) {
+          const dir = (col * 3) % 8;
+          const px = bakeCell(v, poseAt(id, col), dir);
+          let edge = 0;
+          for (let i = 0; i < l.cell; i++) for (const o of [i, (l.cell - 1) * l.cell + i, i * l.cell, i * l.cell + l.cell - 1]) if (px[o * 4 + 3] === 255) edge += 1;
+          if (edge > 0) cut.push(`${v.key}:${col}/${dir}(${edge})`);
+        }
+      }
+    }
+    expect(cut).toEqual([]);
+  });
+
+  it('보이는 몸이 판정 원과 크게 어긋나지 않는다', () => {
+    const bad: string[] = [];
+    for (const id of ids) {
+      const s = [...shape(variant(id), STAND, 2)].map((p) => [(p % 256) - 64, Math.floor(p / 256) - 64]);
+      const xs = s.map((p) => p[0]);
+      const w = Math.max(...xs) - Math.min(...xs) + 1;
+      const d = LOOKS[id].radius; // 판정 지름(px) = 반지름(wu)
+      if (w < d * 0.65 || w > d * 2.6) bad.push(`${id} 폭 ${w} / 지름 ${d}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('같은 크기대의 종류는 색을 빼도 실루엣이 다르다', () => {
+    const close: string[] = [];
+    for (const dir of [0, 1, 2]) {
+      const shapes = ids.map((id) => shape(variant(id), STAND, dir));
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (overlap(shapes[i], shapes[j]) > 0.78) close.push(`${ids[i]}~${ids[j]}@${dir}`);
+    }
+    // 숙주와 굳은 숙주처럼 같은 종의 크기 변형은 크기로 갈리므로 여기 걸리지 않는다. 중강하체는 강하체의 상위판이다
+    expect(close.filter((c) => !c.startsWith('glider~heavy_glider'))).toEqual([]);
+  });
+
+  it('이동·준비·공격·맞음·쓰러짐이 서로 다른 그림이고, 단계마다 겉모습이 변한다', () => {
+    for (const id of ids) {
+      const l = LOOKS[id];
+      const v = variant(id);
+      const min = l.radius * 0.8;
+      const move = bakeCell(v, STAND, 1);
+      expect(differs(move, bakeCell(v, poseAt(id, 1), 1)), `${id} 이동`).toBeGreaterThan(min * 0.5);
+      for (const col of [1, 2, 3, 6]) expect(differs(move, bakeCell(v, EXTRA_POSES[col], 1)), `${id} 동작 ${col}`).toBeGreaterThan(min);
+      for (let s = 1; s < (l.stages ?? 1); s++) {
+        expect(differs(bakeCell(variant(id, s > 1 ? { stage: s - 1 } : {}), STAND, 1), bakeCell(variant(id, { stage: s }), STAND, 1)), `${id} 단계 ${s}`).toBeGreaterThan(min);
+      }
+      // 정예는 금색 테두리를 빼도 장비 때문에 달라야 한다 (정예 장비가 있는 작은 적)
+      if (l.radius <= 13 && id !== 'repair_drone') {
+        const e = bakeCell(variant(id, { elite: true }), STAND, 1);
+        let gear = 0;
+        for (let i = 0; i < e.length; i += 4) if (e[i + 3] === 255 && !(e[i] === 255 && e[i + 1] === 209) && (e[i] !== move[i] || e[i + 1] !== move[i + 1])) gear += 1;
+        expect(gear, `${id} 정예 장비`).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  it('기준 반지름이 판정 반지름과 같다', () => {
+    for (const k of ['chaser', 'runner', 'brute'] as const) for (const s of ['', '@infested', '@machine']) expect(LOOKS[`${k}${s}` as LookId].radius).toBe(BALANCE.enemies[k].radius);
+    expect(LOOKS.boss.radius).toBe(BALANCE.boss.radius);
+    expect(LOOKS.spitter.radius).toBe(BALANCE.ranged.spitter.radius);
+    expect(LOOKS.warden.radius).toBe(BALANCE.commander.radius);
+    expect(LOOKS.linker.radius).toBe(BALANCE.linker.radius);
+    expect(LOOKS.outpost_spire.radius).toBe(BALANCE.structure.radius);
+    for (const k of ['brood_mother', 'walker', 'nest_controller', 'overseer', 'origin'] as const) expect(LOOKS[k].radius).toBe(BALANCE.chapterBosses[k].radius);
+  });
+});
+
+/** 아직 시뮬레이션 유니온에 없는 역할 이름 */
+const role = (r: string): Partial<Enemy> => ({ role: r }) as unknown as Partial<Enemy>;
+
+describe('외형·자세 고르기', () => {
+  it('종류·계통·역할·정예·피해 단계로 외형을 고른다', () => {
+    expect(chooseVariant(enemy(), 'vanguard').key).toBe('chaser');
+    expect(chooseVariant(enemy({ kind: 'runner' }), 'machine').key).toBe('runner@machine');
+    expect(chooseVariant(enemy({ variant: 'elite' }), 'infested').key).toBe('chaser@infested+elite');
+    expect(chooseVariant(enemy(), 'mixed').key).toMatch(/\+nest$/);
+    expect(chooseVariant(enemy({ kind: 'brute', hp: 4 }), 'vanguard').key).toBe('brute#1');
+    expect(chooseVariant(enemy({ role: 'linker' }), 'infested').key).toBe('linker');
+    expect(chooseVariant(enemy(role('elite_trooper')), 'mixed').key).toBe('trooper+elite');
+    expect(chooseVariant(enemy(role('모르는 역할')), 'vanguard').key).toBe('chaser');
+    const boss = (hp: number): string => chooseVariant(enemy({ kind: 'boss', hp }), 'vanguard').key;
+    expect([boss(10), boss(5), boss(1)]).toEqual(['boss', 'boss#1', 'boss#2']);
+    expect(chooseVariant(enemy({ kind: 'boss', role: 'walker', hp: 5 }), 'machine').key).toBe('walker#1');
+  });
+
+  it('사수·보스는 시뮬레이션 예고를, 근접은 거리로 준비·공격 자세를 보인다', () => {
+    const f = LOOKS.spitter.frames;
+    const r = (mode: 'move' | 'aim', timer: number) => enemy({ ranged: { kind: 'spitter', mode, timer, dirX: 1, dirY: 0 }, hitFlash: 0.1 });
+    expect(chooseColumn(r('aim', 0.1), 'spitter', 0, 200, false, 0.6)).toBe(f);
+    expect(chooseColumn(r('aim', 0.5), 'spitter', 0, 200, false, 0.6)).toBe(f + 1); // 맞아도 예고 자세를 지킨다
+    expect(chooseColumn(r('move', 0.05), 'spitter', 0, 200, true, 0.6)).toBe(f + 2);
+    const b = (mode: 'telegraph' | 'dash') => enemy({ kind: 'boss', brain: { mode, timer: 0.7, dirX: 1, dirY: 0, dashLeft: 0 } });
+    expect(chooseColumn(b('telegraph'), 'boss', 0, 200, false, 0.8)).toBe(LOOKS.boss.frames + 1);
+    expect(chooseColumn(b('dash'), 'boss', 0, 200, true, 0.8)).toBe(LOOKS.boss.frames + 2);
+    expect(chooseColumn(enemy(), 'chaser', 0, 200, true, 0.6)).toBeLessThan(4);
+    expect(chooseColumn(enemy(), 'chaser', 0, 25, true, 0.6)).toBe(4);
+    const near = new Set([0, 0.1, 0.2, 0.3, 0.4].map((t) => chooseColumn(enemy(), 'chaser', t, 0, true, 0.6)));
+    expect([...near].sort()).toEqual([5, 6]);
+    expect(chooseColumn(enemy({ hitFlash: 0.1 }), 'chaser', 0, 200, true, 0.6)).toBe(7);
+  });
+
+  it('방향은 경계에서 떨리지 않고, 크기가 비슷하면 1배로 그린다', () => {
+    const step = Math.PI / 4;
+    expect(chooseRow(0, -1)).toBe(0);
+    expect(chooseRow(step * 0.55, 0)).toBe(0);
+    expect(chooseRow(step * 0.7, 0)).toBe(1);
+    expect(chooseRow(-step, -1)).toBe(7);
+    expect(chooseRow(-step * 0.3, 7)).toBe(0);
+    expect(chooseRow(-step * 0.55, 7)).toBe(7);
+    expect(drawScale(12 * 1.12, 'chaser')).toBe(1);
+    expect(drawScale(24, 'chaser')).toBe(2);
+  });
+
+  it('연결체·챕터 보스는 실제 상태에 맞춰 자세와 단계가 바뀐다', () => {
+    const link = (targetId: number, delayLeft: number) => ({ partnerId: 2, targetId, delayLeft, source: true, prefer: -1 });
+    expect(chooseVariant(enemy({ role: 'linker', link: link(-1, 2) }), 'machine').key).toBe('linker');
+    expect(chooseVariant(enemy({ role: 'linker', link: link(5, 3) }), 'machine').key).toBe('linker#1');
+    expect(chooseVariant(enemy({ role: 'linker', linkCount: 1 }), 'machine').key).toBe('linker#1');
+    expect(chooseColumn(enemy({ role: 'linker', link: link(-1, 0.3) }), 'linker', 0, 200, true, 1)).toBe(LOOKS.linker.frames + 1);
+
+    const ai = (x: object) => ({ timerA: 2, timerB: 2, timerC: 0, wardLeft: 0, phase: 0, ...x });
+    const col = (r: 'walker' | 'brood_mother' | 'overseer' | 'nest_controller', x: object) => chapterBossColumn(enemy({ kind: 'boss', role: r, ai: ai(x) }), r, BALANCE) - LOOKS[r].frames;
+    const w = BALANCE.chapterBosses.walker;
+    expect(col('walker', { timerA: w.telegraph * 0.8 })).toBe(1); // 포격 예고 중
+    expect(col('walker', { timerA: w.telegraph + 0.1 })).toBe(2); // 폭발 순간
+    expect(col('walker', { timerA: w.volleyInterval - 0.1 })).toBeLessThan(0);
+    expect(col('brood_mother', { timerA: BALANCE.chapterBosses.brood_mother.spawnInterval - 0.1 })).toBe(1);
+    expect(col('overseer', { wardLeft: 1 })).toBe(1);
+    expect(chapterBossColumn(enemy(), 'chaser', BALANCE)).toBe(-1);
+    // 근원체 겉모습은 HP 가 아니라 행동 단계를 따른다
+    expect(chooseVariant(enemy({ kind: 'boss', role: 'origin', hp: 10, ai: ai({ phase: 2 }) }), 'mixed').key).toBe('origin#2');
+    // 구조물은 대원이 붙어도 때리는 자세를 하지 않는다
+    expect(chooseColumn(enemy({ kind: 'brute', role: 'outpost_spire', fixed: true, contactDamage: 0 }), 'outpost_spire', 0, 0, true, 1)).toBeLessThan(LOOKS.outpost_spire.frames);
+  });
+});

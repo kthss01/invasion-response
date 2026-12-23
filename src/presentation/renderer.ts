@@ -8,17 +8,13 @@ import { COLORS } from '../content/content';
 import {
   AGENT_SHEET,
   AGENT_SPRITE,
-  ALIEN_SKIN_SPRITES,
   ALIEN_SPRITES,
   BLAST_FX,
   GROUND,
-  NEST_OVERLAY,
   PIXEL,
   crowdFamilyForChapter,
   skinForEnemy,
   type AlienKind,
-  type AlienSkin,
-  type AlienSpriteSpec,
   type CrowdFamily,
   type CrowdKind,
 } from '../content/visuals';
@@ -27,7 +23,8 @@ import { orbitBladePositions } from '../simulation/weapons';
 import { agentMuzzle, drawAgent, drawAlien, drawDrone, drawGrenade, drawGroundTile, drawRocket, drawSample, drawTierRound, hash2 } from './shapes';
 import type { WeaponTier } from '../squad/contract';
 import { drawObjectiveOver, drawObjectiveUnder } from './objectiveView';
-import { SpriteBank, setActiveSpriteBank, type AlienSkinKey, type Grid, type SpriteBuildOptions } from './sprites';
+import { AlienView } from './aliens/alienView';
+import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 import { FirstSightTracker, sightKey, type FirstSight } from './firstSight';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
 import { updateSquadPoses } from './squadPoseDraw';
@@ -45,21 +42,13 @@ function dirIndex(angle: number, dirs: number): number {
   return ((Math.round(t * dirs) % dirs) + dirs) % dirs;
 }
 
-/** 정예 변형 테두리 (03 2.8): 금색, 상하좌우 1 아트 픽셀 */
+/** 정예 변형 표시 금색 (03 2.8, 도형 폴백용) */
 const ELITE_GOLD = '#ffd166';
-const ELITE_RIM: readonly (readonly [number, number])[] = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
 
-/** 군중 ID × 계통 → 스킨 키 (프레임마다 문자열을 만들지 않도록 미리 만든다) */
-const SKIN_KEYS: Record<CrowdKind, Record<Exclude<AlienSkin, 'vanguard'>, AlienSkinKey>> = {
-  chaser: { infested: 'chaser@infested', machine: 'chaser@machine' },
-  runner: { infested: 'runner@infested', machine: 'runner@machine' },
-  brute: { infested: 'brute@infested', machine: 'brute@machine' },
-};
+/** 표시 ID: 원거리 개체는 잿빛 사수, 포획 대상은 지휘 개체 (첫 조우 기록·도형 폴백용) */
+function lookOf(e: Enemy): AlienKind {
+  return e.ranged ? 'spitter' : e.elite ? 'warden' : e.kind;
+}
 
 function isCrowd(look: AlienKind): look is CrowdKind {
   return look === 'chaser' || look === 'runner' || look === 'brute';
@@ -162,8 +151,8 @@ export class Renderer {
   private crowdOverride: CrowdFamily | null = null;
   /** 첫 조우 드러내기 (03 4.2) */
   private sights = new FirstSightTracker();
-  /** 정예 금색 테두리용 실루엣 시트 (외형 시트 → 금색 복사본) */
-  private goldSheets = new Map<Grid, HTMLCanvasElement>();
+  /** 외계인 그림 (외형 고르기·쓰러짐 동작) */
+  private aliens = new AlienView();
   private levelPop = 0; // "LEVEL UP" 문구 남은 시간
   private pickupGlow = 0; // XP 획득 시 플레이어 주변 빛
   private scale = 1;
@@ -224,7 +213,7 @@ export class Renderer {
       active: this.spritesEnabled && b.set !== null,
       error: b.error,
       buildMs: +b.buildMs.toFixed(1),
-      bytes: b.bytes(),
+      bytes: b.bytes() + this.aliens.sheets.bytes(),
       images: { ...b.images },
       imageErrors: b.imageErrors.slice(),
       agentSheet: this.spritesEnabled && b.agent !== null,
@@ -261,26 +250,6 @@ export class Renderer {
     this.ctx.drawImage(canvas, col * g.cell, row * g.cell, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
   }
 
-  /**
-   * 정예 변형 테두리용 금색 실루엣 시트. 처음 필요할 때 시트를 한 번 복사해 불투명 픽셀을 금색으로 칠한다
-   * (픽셀 readback 없이 합성만 쓴다). 정예가 나온 외형만 만든다.
-   */
-  private goldSheet(g: Grid): HTMLCanvasElement | null {
-    const hit = this.goldSheets.get(g);
-    if (hit) return hit;
-    const c = document.createElement('canvas');
-    c.width = g.canvas.width;
-    c.height = g.canvas.height;
-    const x = c.getContext('2d');
-    if (!x) return null;
-    x.drawImage(g.canvas, 0, 0);
-    x.globalCompositeOperation = 'source-in';
-    x.fillStyle = ELITE_GOLD;
-    x.fillRect(0, 0, c.width, c.height);
-    this.goldSheets.set(g, c);
-    return c;
-  }
-
   /** 월드 좌표 층 등록: under = 작전 목표 바닥 표시 위, over = 모든 월드 표시 위 */
   addWorldLayer(where: 'under' | 'over', layer: WorldLayer): void {
     this.worldLayers[where].push(layer);
@@ -306,6 +275,7 @@ export class Renderer {
   }
 
   reset(): void {
+    this.aliens.reset();
     this.rings.length = 0;
     this.heals.length = 0;
     this.texts.length = 0;
@@ -339,6 +309,7 @@ export class Renderer {
           }
           break;
         case 'enemyKilled':
+          this.aliens.noteKill(ev.kind, ev.x, ev.y); // 쓰러지는 동작
           if (this.bursts.length < MAX_BURSTS) {
             this.bursts.push({
               x: ev.x,
@@ -622,10 +593,22 @@ export class Renderer {
     const p = state.player;
     const family = this.crowdOverride ?? crowdFamilyForChapter(state.chapter.number);
     this.sights.begin(state);
-    for (const e of state.enemies) {
-      if (!this.inView(state, e.x, e.y, e.radius * 1.8 + 10)) continue;
+    const visible = (e: Enemy): boolean => this.inView(state, e.x, e.y, e.radius * 1.8 + 16);
+    const drawn = (e: Enemy): void => {
+      const look = lookOf(e);
       // 첫 조우는 몸 전체가 화면 안에 들어왔을 때만 센다
-      this.drawEnemyShape(e, p.x, p.y, time, family, this.inView(state, e.x, e.y, -e.radius - 8));
+      if (this.inView(state, e.x, e.y, -e.radius - 8)) {
+        this.sights.see(sightKey(look, isCrowd(look) ? skinForEnemy(family, e.id) : 'vanguard'), e.x, e.y, e.radius);
+      }
+      this.drawCommanderShield(e);
+    };
+    if (this.set) this.aliens.draw(ctx, state, time, family, visible, drawn); // 외계인 그림 (aliens/alienView.ts)
+    else {
+      for (const e of state.enemies) {
+        if (!visible(e)) continue;
+        this.drawEnemyFallback(e, p.x, p.y, time);
+        drawn(e);
+      }
     }
     this.sights.flush(time);
     this.sights.draw(ctx, time);
@@ -640,89 +623,41 @@ export class Renderer {
     }
   }
 
-  /**
-   * 적 실루엣. 진행 방향은 추적 대상(플레이어) 또는 보스 돌진·사수 조준 방향에서 계산한다.
-   * 군중(chaser·runner·brute)은 계통 스킨(03 3.4 안 A)으로 그리고, 스킨이 없으면 선발대 외형으로 폴백한다.
-   */
-  private drawEnemyShape(e: Enemy, px: number, py: number, time: number, family: CrowdFamily, sighted: boolean): void {
+  /** 스프라이트를 쓸 수 없을 때의 도형 폴백 (계통 스킨 없이 선발대 외형) */
+  private drawEnemyFallback(e: Enemy, px: number, py: number, time: number): void {
     let angle = Math.atan2(py - e.y, px - e.x);
     if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
     else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
-    // 표시 ID: 원거리 개체는 잿빛 사수, 포획 대상은 지휘 개체 외형 (시뮬레이션 종류는 그대로)
-    const look: AlienKind = e.ranged ? 'spitter' : e.elite ? 'warden' : e.kind;
-    const skin: AlienSkin = isCrowd(look) ? skinForEnemy(family, e.id) : 'vanguard';
-    if (sighted) this.sights.see(sightKey(look, skin), e.x, e.y, e.radius);
-    const set = this.set;
-    const skinKey = skin !== 'vanguard' && isCrowd(look) ? SKIN_KEYS[look][skin] : null;
-    const skinned = skinKey && set ? set.skins[skinKey] : undefined;
-    const spec: AlienSpriteSpec = (skinned ? ALIEN_SKIN_SPRITES[skin as Exclude<AlienSkin, 'vanguard'>]?.[look as CrowdKind] : undefined) ?? ALIEN_SPRITES[look];
-    const phase = gait(time, spec.cyclesPerSecond, e.id);
-    const flash = e.hitFlash > 0;
-    // 예고 자세: 사수 조준(0.6초) = 관 끝 흰빛, 선봉 돌파체 돌진 예고 = 앞다리 모음 + 등 균열 흰빛
-    const alert = !skinned && spec.alert === true && ((look === 'spitter' && e.ranged?.mode === 'aim') || (look === 'boss' && e.brain?.mode === 'telegraph'));
-    let frame = Math.floor(phase * spec.frames) % spec.frames;
-    if (alert) frame = spec.frames;
-    // 떠 있는 개체(추진 척후체): 회전하지 않는 바닥 그림자를 먼저 깔고 몸을 위로 띄워 ±1px 흔든다
-    let dy = 0;
-    if (spec.hover) {
-      const ctx = this.ctx;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y + e.radius * 0.2, e.radius * spec.hover.shadowW, e.radius * 0.38, 0, 0, Math.PI * 2);
-      ctx.fill();
-      dy = -e.radius * (spec.hover.lift - 0.2) + (frame % 2 === 0 ? -1 : 1) * PIXEL.wuPerPx;
-    }
-    const elite = e.variant === 'elite';
-    if (set) {
-      const g = skinned ? (flash ? skinned.flash : skinned.grid) : flash ? set.aliensFlash[look] : set.aliens[look];
-      const col = frame % g.cols;
-      const row = dirIndex(angle, g.rows);
-      const scale = e.radius / g.baseRadius;
-      // 정예 변형 (03 2.8·3.5 공통 덧그림): 검은 외곽선 바깥에 1px 금색 테두리
-      if (elite) {
-        const gold = this.goldSheet(skinned ? skinned.grid : set.aliens[look]);
-        if (gold) {
-          const o = g.wu * scale;
-          for (const [ox, oy] of ELITE_RIM) this.cellAt(g, col, row, e.x + ox * o, e.y + dy + oy * o, scale, gold);
-        }
-      }
-      this.cellAt(g, col, row, e.x, e.y + dy, scale);
-      // 혼성 군중(챕터 6~7): 둥지 문양을 알파 0.6 으로 덧그린다 (03 3.5 H)
-      if (family === 'mixed' && isCrowd(look)) {
-        const n = set.nest[look];
-        const a = this.ctx.globalAlpha;
-        this.ctx.globalAlpha = a * NEST_OVERLAY.alpha;
-        this.cellAt(n, 0, dirIndex(angle, n.rows), e.x, e.y + dy, e.radius / n.baseRadius);
-        this.ctx.globalAlpha = a;
-      }
-    } else {
-      const ctx = this.ctx;
-      ctx.save();
-      ctx.translate(e.x, e.y + dy);
-      if (elite) {
-        ctx.strokeStyle = ELITE_GOLD;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, e.radius * 1.25, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.rotate(angle);
-      drawAlien(ctx, look, e.radius, phase, flash ? '#ffffff' : COLORS[look], alert);
-      ctx.restore();
-    }
-    // 추락지 지휘 개체(포획 대상 아님): 보호막이 남아 있으면 하늘색 고리. 포획 대상의 고리·막대는 objectiveView 가 그린다
-    const el = e.elite;
-    if (e.commander && el && el.shieldMax > 0 && el.shield > 0) {
-      const ctx = this.ctx;
-      const k = el.shield / el.shieldMax;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.radius + 9, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(127, 212, 255, ${0.08 + 0.12 * k})`;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(127, 212, 255, ${0.4 + 0.5 * k})`;
+    const look = lookOf(e);
+    const alert = (look === 'spitter' && e.ranged?.mode === 'aim') || (look === 'boss' && e.brain?.mode === 'telegraph');
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    if (e.variant === 'elite') {
+      ctx.strokeStyle = ELITE_GOLD;
       ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius * 1.25, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.rotate(angle);
+    drawAlien(ctx, look, e.radius, gait(time, ALIEN_SPRITES[look].cyclesPerSecond, e.id), e.hitFlash > 0 ? '#ffffff' : COLORS[look], alert);
+    ctx.restore();
+  }
+
+  /** 추락지 지휘 개체(포획 대상 아님): 보호막이 남아 있으면 하늘색 고리. 포획 대상의 고리·막대는 objectiveView 가 그린다 */
+  private drawCommanderShield(e: Enemy): void {
+    const el = e.elite;
+    if (!e.commander || !el || el.shieldMax <= 0 || el.shield <= 0) return;
+    const ctx = this.ctx;
+    const k = el.shield / el.shieldMax;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.radius + 9, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(127, 212, 255, ${0.08 + 0.12 * k})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(127, 212, 255, ${0.4 + 0.5 * k})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 
   /** 보스 돌진 예고: 색상뿐 아니라 경로 띠, 화살표, "!" 표시로 구분한다. */
