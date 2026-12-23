@@ -84,7 +84,8 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   const wind = l.frames;
   const strike = wind + 2;
   const hurt = wind + 3;
-  if (e.suppressed || isCrowdFrozen(e)) return hurt;
+  // 지배된 적(아군)은 규칙에서 suppressed 이지만 다친 것이 아니다: 평소 자세로 걷고 싸운다
+  if ((e.suppressed && !((e.psi?.dominateLeft ?? 0) > 0)) || isCrowdFrozen(e)) return hurt;
   if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
   if (e.drone?.mode === 'arming') return wind + 1;
   if (mindAim(e)) return wind + 1;

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { bakeCell, variant } from '../src/presentation/aliens/bake';
 import { LOOKS } from '../src/presentation/aliens/catalog';
+import { chooseColumn } from '../src/presentation/aliens/choose';
 import { MECH_CELL, MECH_DIRS, MECH_POSES, bakeMech, type MechGear, type MechLook, type MechStage } from '../src/presentation/enhanced/mechBody';
 import { mechPoseOf, type MechDraw } from '../src/presentation/enhanced/mechView';
 import { drawGelCan, type GelCanView } from '../src/presentation/enhanced/gelCan';
@@ -18,7 +19,7 @@ import { renderPortrait, type PortraitSpec } from '../src/presentation/portrait/
 import { soldierLook } from '../src/presentation/portrait/soldierLook';
 import { actOfEvent } from '../src/presentation/soldier/soldierActs';
 import { fieldSpecKey, renderFieldSoldier } from '../src/presentation/soldier/fieldSoldierArt';
-import type { GameEvent, Soldier } from '../src/simulation/state';
+import type { Enemy, GameEvent, Soldier } from '../src/simulation/state';
 import type { ClassId } from '../src/squad/contract';
 
 const CLASSES: ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
@@ -108,6 +109,17 @@ describe('기갑병 상태 읽기', () => {
 
   it('감응 발동 이벤트가 대원의 발동 자세로 이어진다', () => {
     expect(actOfEvent({ type: 'psiCast', index: 2, abilityId: 'psi_ward' } as unknown as GameEvent)).toEqual({ index: 2, kind: 'psi' });
+  });
+});
+
+describe('지배된 적의 자세', () => {
+  it('제압된 적은 다친 자세지만, 지배되어 아군이 된 적은 평소처럼 걷는다', () => {
+    const look = Object.keys(LOOKS)[0] as keyof typeof LOOKS;
+    const col = (o: object) => chooseColumn({ kind: 'chaser', id: 1, alive: true, suppressed: true, ...o } as unknown as Enemy, look, 0, 999, true, 0.6);
+    const hurt = LOOKS[look].frames + 3;
+    expect(col({})).toBe(hurt);
+    expect(col({ psi: { fearLeft: 0, dominateLeft: 0 } })).toBe(hurt);
+    expect(col({ psi: { fearLeft: 0, dominateLeft: 5 } })).toBeLessThan(LOOKS[look].frames);
   });
 });
 
