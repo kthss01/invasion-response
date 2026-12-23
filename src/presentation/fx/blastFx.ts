@@ -3,6 +3,7 @@
 //  - 처치: 계통별(선발대 껍질·잿빛 체액 / 감염체 상아색 껍질·핏빛 체액 / 기계 금속 파편·불꽃), 정예·지휘 개체는 두 단계, 보스는 연쇄 폭발
 // 색의 뜻(docs/design/10-art-direction.md 3절)을 지킨다: 보라 = 정신 능력, 연두 = 외계 무기, 노랑 = 선택, 빨강 = 위험은 처치 색으로 쓰지 않는다.
 import { BLAST_FX, type AlienKind, type AlienSkin } from '../../content/visuals';
+import { isRivalPerson } from '../../content/rival';
 import type { EnemyRole } from '../../simulation/state';
 import type { FxKit } from './kit';
 import { fxRand, fxRange } from './rand';
@@ -56,6 +57,9 @@ export const KILL_STYLES: Record<AlienSkin, KillStyle> = {
   machine: { chunk: ['#c9ced6', '#7d858f', '#454c55'], fluid: ['#ffb870', '#ffffff', '#9fc4d8'], stain: BLAST_FX.scorch, ring: '255, 184, 112', machine: true },
 };
 
+/** 응답회 (사람): 피를 그리지 않는다. 옷감 조각과 상아색 먼지만 날린다 */
+const RIVAL_STYLE: KillStyle = { chunk: ['#39415a', '#c98550'], fluid: ['#efe6cf', '#b9b3a4'], stain: '#2a2c33', ring: '239, 230, 207' };
+
 /** 역할이 있는 적(챕터 4~7)의 처치 색. 외형 색은 alien-art 의 그림에 맞춘다. 없는 역할은 계통 색을 쓴다 */
 const ROLE_STYLES: Partial<Record<EnemyRole, KillStyle>> = {
   linker: { ...KILL_STYLES.vanguard, fluid: ['#e070ff', '#b4c0d0', '#eef2f7'], ring: '224, 112, 255' },
@@ -64,8 +68,7 @@ const ROLE_STYLES: Partial<Record<EnemyRole, KillStyle>> = {
   walker: KILL_STYLES.machine,
   outpost_spire: { ...KILL_STYLES.machine, chunk: ['#9aa3ad', '#8a7350', '#484e58'] },
   nest_controller: { ...KILL_STYLES.vanguard, chunk: ['#a7a3b8', '#6b3a86', '#45405a'], fluid: ['#e070ff', '#b4c0d0', '#eef2f7'], ring: '224, 112, 255' },
-  // 응답회 (사람): 피를 그리지 않는다. 옷감 조각과 상아색 먼지만 날린다
-  rival_agent: { chunk: ['#39415a', '#c98550'], fluid: ['#efe6cf', '#b9b3a4'], stain: '#2a2c33', ring: '239, 230, 207' },
+  rival_beacon: { ...KILL_STYLES.machine, chunk: ['#c98550', '#39415a', '#efe6cf'] },
   // 체액이 없는 개체: 백금 파편과 자홍 빛만 튄다
   overseer: { chunk: ['#f0e6d0', '#b8ab90'], fluid: ['#f0e6d0', '#e070ff', '#ffffff'], stain: BLAST_FX.scorch, ring: '240, 230, 208' },
   origin: { chunk: ['#f0e6d0', '#2a2433', '#b8ab90'], fluid: ['#f0e6d0', '#e070ff', '#ffffff'], stain: BLAST_FX.scorch, ring: '240, 230, 208' },
@@ -74,7 +77,7 @@ const ROLE_STYLES: Partial<Record<EnemyRole, KillStyle>> = {
 const BOSS_STYLE: KillStyle = { chunk: ['#8a1638', '#5c1230', '#a3214f'], fluid: ['#ff3d6e', '#a3214f', '#ffd27a'], stain: '#8a1638', ring: BLAST_FX.ring };
 
 export function killStyleFor(skin: AlienSkin, role?: EnemyRole): KillStyle {
-  return (role && ROLE_STYLES[role]) ?? KILL_STYLES[skin];
+  return (role && (ROLE_STYLES[role] ?? (isRivalPerson(role) ? RIVAL_STYLE : undefined))) ?? KILL_STYLES[skin];
 }
 export function bossStyleFor(role?: EnemyRole): KillStyle {
   return (role && ROLE_STYLES[role]) ?? BOSS_STYLE;

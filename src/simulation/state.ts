@@ -21,6 +21,7 @@ import { createSoldier, findCommandLeader, syncAnchor } from './squad';
 import type { DropshipCause, DropshipState } from './dropship';
 import type { ItemAction, ItemBlockReason } from './items';
 import type { RunCommand } from './commands';
+import type { RivalRole, RivalTeam } from '../content/rival';
 import type { RivalAgent, RivalRun } from './rival/cell';
 import { createLootRng } from './loot';
 import { createWalls, resolveInterior, type WallsState } from './walls';
@@ -287,7 +288,7 @@ export interface Enemy {
   linkCount?: number;
   /** 챕터 보스 행동 상태 (chapterThreats.ts) */
   ai?: BossAi;
-  /** 응답회 조원 상태 (rival/cell.ts, 계획 12 의 1단계). 테스트 모드에서만 있다 */
+  /** 응답회 조원 상태 (rival/cell.ts, 계획 12). 테스트 모드에서만 있다 */
   rival?: RivalAgent;
   /** 무리 (crowdRoles.ts, 03 3.6.4): 무리장 id(자기 id 면 무리장, -1 이면 무리 해산), 굳음 남은 시간, 무리장 곁 가속 여부 */
   pack?: { leaderId: number; frozen: number; boosted: boolean };
@@ -314,7 +315,7 @@ export interface Enemy {
   drone?: { homeId: number; mode: 'repair' | 'hunt' | 'arming'; armLeft: number; repairingId: number };
 }
 
-export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent' | 'host' | 'repair_drone' | 'glider';
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'host' | 'repair_drone' | 'glider' | RivalRole;
 
 /** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
 export interface BossAi {
@@ -566,6 +567,10 @@ export interface SandboxRunOptions {
   spawnPaused: boolean;
   /** 응답회 한 조를 내보낸다. 값은 함께 나오는 외계 무리 비율 (계획 12 의 1단계). 없으면 응답회가 나오지 않는다 */
   rivalCrowd?: number;
+  /** 조 편성 (content/rival.ts RIVAL_TEAMS). 없으면 침투원만 */
+  rivalTeam?: RivalTeam;
+  /** 부술 수 있는 유인 신호기 수. 없으면 0 */
+  rivalBeacons?: number;
 }
 
 export interface RunState {

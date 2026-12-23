@@ -4,6 +4,7 @@ import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { findItem } from '../content/items';
 import { fieldLoot } from '../simulation/loot';
 import type { GameEvent, RunState } from '../simulation/state';
+import { isRivalPerson } from '../content/rival';
 import type { RivalRun } from '../simulation/rival/cell';
 import type { AirState } from '../air/state';
 import { AIR_MISSILES, AIR_WEAPONS } from '../content/aircraft';
@@ -84,7 +85,7 @@ export interface GroundSummary {
   downs: number;
   revives: number;
   /** 응답회 시험 결과 (켜지 않은 런은 없음) */
-  rival?: { cells: number; arrived: number; killed: number; escaped: number; volleys: number; avgFightSec: number | null };
+  rival?: { cells: number; arrived: number; killed: number; escaped: number; volleys: number; beacons: string | null; avgFightSec: number | null };
 }
 
 const SOLDIER_STATE: Record<string, string> = {
@@ -155,8 +156,13 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
     loot: sortedEntries(loot),
     downs: tally.downs,
     revives: tally.revives,
-    ...(state.rival ? { rival: rivalSummary(state.rival, state.killLog.killsByEnemy.rival_agent ?? 0) } : {}),
+    ...(state.rival ? { rival: rivalSummary(state.rival, sumRivalKills(state.killLog.killsByEnemy)) } : {}),
   };
+}
+
+/** 응답회 사람을 처치한 수 (신호기는 빼고) */
+export function sumRivalKills(k: Readonly<Record<string, number>>): number {
+  return Object.entries(k).reduce((n, [id, v]) => n + (isRivalPerson(id) ? v : 0), 0);
 }
 
 function rivalSummary(r: RivalRun, killed: number): NonNullable<GroundSummary['rival']> {
@@ -167,6 +173,7 @@ function rivalSummary(r: RivalRun, killed: number): NonNullable<GroundSummary['r
     killed,
     escaped: r.stats.escaped,
     volleys: r.stats.volleys,
+    beacons: r.beacons.length > 0 ? `${r.beacons.filter((b) => !b.on).length}/${r.beacons.length}` : null,
     avgFightSec: f.length ? Math.round((f.reduce((a, b) => a + b, 0) / f.length) * 10) / 10 : null,
   };
 }

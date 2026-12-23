@@ -32,6 +32,8 @@ import { activeCommand } from './squad';
 import { gunModeStats } from './gunStats';
 import { nextManualReloads } from './reload';
 import type { SquadWeaponStats } from '../content/balance';
+import { RIVAL_STATS } from '../content/rival';
+import { rivalSmokeSpread, shieldBlocks } from './rival/branches';
 import type { Enemy, RocketFx, RunState, Soldier } from './state';
 import { hitsWall, sees, shove } from './walls';
 
@@ -143,7 +145,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, bu
   const pellets = Math.max(1, w.pellets + m.pellets);
   const cone = pellets > 1 ? w.cone * m.coneMul : 0;
   // 점사 반동 (12.5 전투소총 3점사): 묶음 뒤쪽 탄일수록 퍼진다
-  const sigma = enhanced ? 0 : aimSpread(state, s) * (1 + burstIndex * (w.burstSpreadStep ?? 0));
+  const sigma = enhanced ? 0 : aimSpread(state, s) * (1 + burstIndex * (w.burstSpreadStep ?? 0)) * rivalSmokeSpread(state, target);
   const shots = 1 + m.shots;
   // 치명타 (저격총, 12.9): 조준에 비례한 확률로 이 발사의 탄 피해 ×critMul. 치명 없는 총은 난수를 굴리지 않는다
   let crit = false;
@@ -231,7 +233,8 @@ function dangerScore(state: RunState, e: Enemy): number {
   if (e.commander || (o.kind === 'capture' && o.target === e)) return 4;
   if (e.kind === 'boss') return 3;
   if (e.variant === 'elite' || isPackLeader(e) || e.role === 'repair_drone') return 2; // 무리장·보수 드론은 정예와 같은 칸 (03 3.6.4)
-  return e.ranged || e.rival ? 1 : 0;
+  if (e.rival) return RIVAL_STATS[e.rival.branch].threat; // 응급수·관측 사수를 먼저
+  return e.ranged ? 1 : 0;
 }
 
 /** 밀집 점수: 반경 안 다른 적 수 */
@@ -780,6 +783,10 @@ function updateProjectiles(state: RunState, dt: number): void {
       if (pr.explode) {
         explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
         pr.alive = false;
+        break;
+      }
+      if (hit.rival && shieldBlocks(state, hit, pr)) {
+        pr.alive = false; // 방패에 막힘 (응답회 방패수)
         break;
       }
       const mul = (isEliteLike(hit) ? pr.eliteMul : 1) * closeMul(state, pr.owner, hit) * ownerDamageMul(state, pr.owner, hit) * closePenaltyMul(state, pr.owner, hit);

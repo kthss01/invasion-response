@@ -5,7 +5,7 @@ import type { CrowdFamily } from '../content/visuals';
 import type { AirRunHandle } from '../presentation/air/airMode';
 import { SandboxScreen, type SandboxSummary } from '../presentation/sandbox/sandboxScreen';
 import { SandboxToolbar } from '../presentation/sandbox/toolbar';
-import { normalizeConfig, rivalCrowdFor, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
+import { normalizeConfig, rivalRunOptions, type SandboxAssist, type SandboxConfig } from '../sandbox/config';
 import { buildAirLaunch, buildRunLaunch, crowdFamilyFor } from '../sandbox/launch';
 import { applyScene, sceneEnemiesLeft } from '../sandbox/scenes';
 import { findScenario } from '../sandbox/scenarios';
@@ -105,7 +105,7 @@ export class SandboxFlow {
 
   /** 지상 런 보조 기능 (설정 그대로) */
   private groundOptions(c: SandboxConfig): SandboxRunOptions {
-    return { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...(c.ground.rival === 'off' ? {} : { rivalCrowd: rivalCrowdFor(c.ground.rival) }) };
+    return { invincible: c.assist.invincible, spawnPaused: c.assist.spawnPaused, ...rivalRunOptions(c.ground) };
   }
 
   /** 상황 카드 장면 그림 (결정 75): 실제 렌더러로 그 상황의 첫 순간을 그린다 */

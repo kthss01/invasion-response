@@ -28,6 +28,7 @@ import { damageEnemy } from './combat';
 
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
 const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
+import { rivalSlowMul } from './rival/branches';
 import type { RunState, Soldier } from './state';
 import { pullSlot, regroupDirection, shove } from './walls';
 
@@ -285,7 +286,7 @@ export function squadSpeed(state: RunState): number {
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
   const mul = Math.max(b.squad.minSpeedMul, 1 - slow);
-  return base * passive * mul * squadFxSpeedMul(state);
+  return base * passive * mul * squadFxSpeedMul(state) * rivalSlowMul(state);
 }
 
 /** 사격 중 이동 배율 (기관총 −15%, 12.8): 최근 0.3초 안에 쏜 기관총 사수 */

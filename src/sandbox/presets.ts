@@ -20,6 +20,33 @@ function altGun(classId: ClassId): GunId {
   return GUNS.find((g) => g.classes.includes(classId) && g.id !== CLASS_DEFAULT_GUN[classId])?.id ?? CLASS_DEFAULT_GUN[classId];
 }
 
+/** 응답회 시험 프리셋 (계획 12): 병과별 상병 4명, 회수 작전, 외계 무리 40% */
+function rivalPreset(id: string, name: string, desc: string, patch: Partial<SandboxConfig['ground']>): SandboxPreset {
+  return {
+    id,
+    name,
+    desc,
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [soldier('assault', 2, 'conventional'), soldier('heavy', 2, 'conventional'), soldier('sniper', 2, 'conventional'), soldier('support', 2, 'conventional', { items: ['medkit'] })],
+        mission: 'general:recover',
+        chapter: 3,
+        difficulty: 2,
+        threat: 3,
+        skin: 'auto',
+        foundry: [],
+        rival: '40',
+        rivalBeacons: 0,
+        ...patch,
+      }),
+    }),
+  };
+}
+
 export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   {
     id: 'rookies-ch1',
@@ -94,27 +121,9 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
       }),
     }),
   },
-  {
-    id: 'rival-cell',
-    name: '응답회 한 조 (시험)',
-    desc: '병과별 상병 4명 · 회수 작전 · 인간 적 한 조 + 외계 무리 40%',
-    lab: 'ground',
-    apply: (c) => ({
-      ...c,
-      lab: 'ground',
-      ground: normalizeGround({
-        ...c.ground,
-        squad: [soldier('assault', 2, 'conventional'), soldier('heavy', 2, 'conventional'), soldier('sniper', 2, 'conventional'), soldier('support', 2, 'conventional', { items: ['medkit'] })],
-        mission: 'general:recover',
-        chapter: 3,
-        difficulty: 2,
-        threat: 3,
-        skin: 'auto',
-        foundry: [],
-        rival: '40',
-      }),
-    }),
-  },
+  rivalPreset('rival-cell', '응답회 침투원 한 조', '상병 4명 · 회수 작전 · 침투원만 + 외계 무리 40%', { rivalTeam: 'agents' }),
+  rivalPreset('rival-mixed', '응답회 섞인 조', '상병 4명 · 조장·방패수·제압수·관측 사수·응급수가 섞인 조', { rivalTeam: 'mixed' }),
+  rivalPreset('rival-beacons', '응답회와 유인 신호기', '상병 4명 · 섞인 조 + 신호기 3개 (부수면 그쪽 무리가 끊긴다)', { rivalTeam: 'mixed', rivalBeacons: 3 }),
   {
     id: 'crash-warship',
     name: '전투함 추락지',

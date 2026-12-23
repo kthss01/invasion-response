@@ -1,7 +1,7 @@
 // 응답회 1단계 (계획 12, 결정 58): 켜지 않으면 기존 런과 같음, 결정성, 교대·집중 사격, 후퇴와 복귀, 무리 비율
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
-import { RIVAL } from '../src/content/rival';
+import { RIVAL, RIVAL_STATS } from '../src/content/rival';
 import { defaultConfig, normalizeConfig, rivalCrowdFor, SANDBOX_RIVALS } from '../src/sandbox/config';
 import { buildRunLaunch } from '../src/sandbox/launch';
 import { groundSummary, SandboxEventTally } from '../src/sandbox/stats';
@@ -82,14 +82,14 @@ describe('응답회: 한 조의 행동', () => {
   it('유지 거리에서 싸우고, 일반 사격은 동시에 두 명까지, 예고 동안 멈추고 방향이 고정된다', () => {
     const s = start(0);
     disarm(s);
-    expect(until(s, 20, () => s.rival?.cell?.phase === 'engage')).toBe(true);
+    expect(until(s, 20, () => s.rival?.cells[0]?.phase === 'engage')).toBe(true);
     const aiming = new Map<number, string>();
     let shots = 0;
     let far = 0;
     let n = 0;
     until(s, 25, () => false, () => {
       const list = agents(s);
-      expect(list.filter((e) => e.rival!.mode === 'aim' && !e.rival!.volley).length).toBeLessThanOrEqual(RIVAL.fire.maxShooters);
+      expect(list.filter((e) => e.rival!.mode === 'aim' && e.rival!.attack !== 'volley').length).toBeLessThanOrEqual(RIVAL.fire.maxShooters);
       for (const e of list) {
         const a = e.rival!;
         const key = `${e.x},${e.y},${a.dirX},${a.dirY}`;
@@ -99,7 +99,7 @@ describe('응답회: 한 조의 행동', () => {
         } else aiming.delete(e.id);
         const d = Math.min(...s.squad.map((m) => Math.hypot(m.x - e.x, m.y - e.y)));
         n++;
-        if (d < RIVAL.agent.holdDistance - RIVAL.agent.holdBand - 30 || d > RIVAL.agent.fireRange + 30) far++;
+        if (d < RIVAL_STATS.agent.hold - RIVAL.agent.holdBand - 30 || d > RIVAL_STATS.agent.fireRange + 30) far++;
       }
       shots += s.events.filter((ev) => ev.type === 'enemyShot').length;
     });
@@ -113,13 +113,13 @@ describe('응답회: 한 조의 행동', () => {
     const targets: number[] = [];
     let seen = 0;
     until(s, 60, () => targets.length >= 4, () => {
-      const v = agents(s).filter((e) => e.rival!.volley);
+      const v = agents(s).filter((e) => e.rival!.attack === 'volley');
       const n = s.rival?.stats.volleys ?? 0;
       if (n > seen) {
         seen = n;
         expect(v.length).toBeGreaterThanOrEqual(RIVAL.volley.minShooters);
         expect(v.length).toBeLessThanOrEqual(RIVAL.volley.maxShooters);
-        targets.push(s.rival!.cell!.lastVolleyTarget);
+        targets.push(s.rival!.cells[0]!.lastVolleyTarget);
       }
     });
     expect(targets.length).toBeGreaterThanOrEqual(4);
@@ -133,7 +133,7 @@ describe('응답회: 한 조의 행동', () => {
     let hp = s.squad.map((m) => m.hp);
     let window: number[] = [];
     until(s, 60, () => false, () => {
-      if (agents(s).some((e) => e.rival!.volley && e.rival!.timer < 0.02)) window = s.squad.map((m) => m.hp);
+      if (agents(s).some((e) => e.rival!.attack === 'volley' && e.rival!.timer < 0.02)) window = s.squad.map((m) => m.hp);
       s.squad.forEach((m, i) => {
         if (window.length) worst = Math.max(worst, hp[i] - m.hp);
       });
@@ -146,25 +146,25 @@ describe('응답회: 한 조의 행동', () => {
   it('절반이 쓰러지면 쏘지 않고 물러나고, 달아난 사람은 다음 조에 섞여 돌아온다', () => {
     const s = start(0);
     disarm(s);
-    until(s, 20, () => s.rival?.cell?.phase === 'engage');
+    until(s, 20, () => s.rival?.cells[0]?.phase === 'engage');
     const kills = s.kills;
     for (const e of agents(s).slice(0, 2)) damageEnemy(s, e, 9999);
     expect(s.kills).toBe(kills + 2);
     step(s);
-    expect(s.rival!.cell!.phase).toBe('withdraw');
+    expect(s.rival!.cells[0]!.phase).toBe('withdraw');
     let fired = 0;
-    expect(until(s, 20, () => s.rival!.cell === null, () => (fired += s.events.filter((e) => e.type === 'enemyShot').length))).toBe(true);
+    expect(until(s, 20, () => s.rival!.cells.length === 0, () => (fired += s.events.filter((e) => e.type === 'enemyShot').length))).toBe(true);
     expect(fired).toBe(0);
     expect(s.kills).toBe(kills + 2); // 이탈은 처치가 아니다
     expect(s.rival!.stats.escaped).toBe(2);
-    expect(until(s, 20, () => s.rival!.cell !== null)).toBe(true);
+    expect(until(s, 20, () => s.rival!.cells.length > 0)).toBe(true);
     expect(agents(s)).toHaveLength(RIVAL.cell.maxSize);
   });
 
   it('분대가 멀리 달아나면 화면 밖에서 다시 따라붙는다', () => {
     const s = start(0);
     disarm(s);
-    until(s, 20, () => s.rival?.cell?.phase === 'engage');
+    until(s, 20, () => s.rival?.cells[0]?.phase === 'engage');
     setMoveInput(s, 1, 0);
     let jumped = false;
     let last = agents(s)[0].x;
@@ -182,7 +182,7 @@ describe('응답회: 한 조의 행동', () => {
   it('결과 요약에 조·처치·이탈이 들어간다', () => {
     const s = start(0);
     disarm(s);
-    until(s, 20, () => s.rival?.cell?.phase === 'engage');
+    until(s, 20, () => s.rival?.cells[0]?.phase === 'engage');
     for (const e of agents(s)) damageEnemy(s, e, 9999);
     step(s);
     step(s);

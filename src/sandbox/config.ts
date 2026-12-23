@@ -7,7 +7,7 @@ import { fitFireMode, gunAllowed, gunsForClass, isTargetPriority, TIER_ORDER } f
 import { DEFAULT_ARMOR, ITEMS } from '../content/items';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
 import { CHAPTERS } from '../content/chapters';
-import { RIVAL_CROWD_RATIOS } from '../content/rival';
+import { RIVAL_CROWD_RATIOS, RIVAL_TEAMS, type RivalTeam } from '../content/rival';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
 import { INTERIORS, type InteriorId } from '../content/interiors';
@@ -72,6 +72,10 @@ export type SandboxSkin = 'auto' | CrowdFamily;
 export type SandboxRival = 'off' | '0' | '40' | '70';
 export const SANDBOX_RIVALS: readonly SandboxRival[] = ['off', ...RIVAL_CROWD_RATIOS.map((r) => String(Math.round(r * 100)) as SandboxRival)];
 
+/** 고를 수 있는 조 편성과 유인 신호기 수 (계획 12 의 2단계) */
+export const SANDBOX_RIVAL_TEAMS = Object.keys(RIVAL_TEAMS) as RivalTeam[];
+export const SANDBOX_BEACON_COUNTS: readonly number[] = [0, 2, 3];
+
 /** 실내전 시험 (결정 70): 평소 야외 맵(none) 또는 실내 맵 (content/interiors.ts) */
 export type SandboxInterior = 'none' | InteriorId;
 export const SANDBOX_INTERIORS: readonly SandboxInterior[] = ['none', ...(Object.keys(INTERIORS) as InteriorId[])];
@@ -80,6 +84,11 @@ export const INTERIOR_NAMES: Record<SandboxInterior, string> = { none: '야외 (
 /** 런에 넘길 무리 비율. 끔이면 undefined */
 export function rivalCrowdFor(r: SandboxRival): number | undefined {
   return r === 'off' ? undefined : Number(r) / 100;
+}
+
+/** 런 보조 기능 가운데 응답회 몫. 끄면 빈 값이라 기존 런과 같다 */
+export function rivalRunOptions(g: SandboxGroundConfig): { rivalCrowd?: number; rivalTeam?: RivalTeam; rivalBeacons?: number } {
+  return g.rival === 'off' ? {} : { rivalCrowd: rivalCrowdFor(g.rival), rivalTeam: g.rivalTeam, rivalBeacons: g.rivalBeacons };
 }
 
 export interface SandboxGroundConfig {
@@ -97,6 +106,9 @@ export interface SandboxGroundConfig {
   foundry: string[];
   /** 인간 적 응답회 시험 (결정 58) */
   rival: SandboxRival;
+  /** 응답회 조 편성과 유인 신호기 수 */
+  rivalTeam: RivalTeam;
+  rivalBeacons: number;
   /** 도중 시작 상황 (결정 75). 기본값이면 처음부터 */
   scene: SandboxScene;
   /** 실내 맵 (결정 70). none 이면 작전 맵 그대로 */
@@ -284,6 +296,8 @@ export function defaultConfig(): SandboxConfig {
       ufoClass: 'scoutSmall',
       foundry: [],
       rival: 'off',
+      rivalTeam: 'mixed',
+      rivalBeacons: 0,
       scene: defaultScene(),
       interior: 'none',
       seed: 1,
@@ -361,6 +375,8 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
     foundry: strList(o.foundry).filter((id, i, a) => groundFoundryIds().includes(id) && a.indexOf(id) === i),
     rival: oneOf(o.rival, SANDBOX_RIVALS, d.rival),
+    rivalTeam: oneOf(o.rivalTeam, SANDBOX_RIVAL_TEAMS, d.rivalTeam),
+    rivalBeacons: SANDBOX_BEACON_COUNTS.find((n) => n === o.rivalBeacons) ?? d.rivalBeacons,
     scene: normalizeScene(o.scene),
     interior: oneOf(o.interior, SANDBOX_INTERIORS, d.interior),
     seed: normalizeSeed(o.seed, d.seed),

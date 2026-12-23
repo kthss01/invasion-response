@@ -10,7 +10,7 @@ import { CLASS_NAMES, itemName, RANK_NAMES, WEAPON_TIER_NAMES } from '../../cont
 import { findFoundryProject } from '../../content/foundry';
 import { FIRE_MODES, findGun, gunsForClass, TARGET_PRIORITIES, TARGET_PRIORITY_IDS, TIER_ORDER } from '../../content/guns';
 import { findItem } from '../../content/items';
-import { RIVAL_NAMES } from '../../content/rival';
+import { rivalName, type RivalTeam } from '../../content/rival';
 import { findEnemyResearch } from '../../content/research';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../../content/ufos';
 import type { PilotSkills, RankIndex } from '../../squad/contract';
@@ -33,6 +33,8 @@ import {
   INTERIOR_NAMES,
   SANDBOX_INTERIORS,
   SANDBOX_ITEM_SLOTS,
+  SANDBOX_BEACON_COUNTS,
+  SANDBOX_RIVAL_TEAMS,
   SANDBOX_RIVALS,
   SANDBOX_SKINS,
   SANDBOX_SPEEDS,
@@ -85,6 +87,15 @@ const RIVAL_OPTION_NAMES: Record<SandboxRival, string> = {
   '0': '응답회만 (외계 무리 없음)',
   '40': '외계 무리 40%와 함께',
   '70': '외계 무리 70%와 함께',
+};
+
+const RIVAL_TEAM_NAMES: Record<RivalTeam, string> = {
+  agents: '침투원만',
+  mixed: '섞인 조 (조장 포함)',
+  shield: '방패수 중심',
+  gunner: '제압수 중심',
+  marksman: '관측 사수 중심',
+  medic: '응급수 중심',
 };
 
 const SKIN_NAMES: Record<SandboxSkin, string> = {
@@ -442,6 +453,8 @@ export class SandboxScreen {
       select('적 계통', g.skin, SANDBOX_SKINS.map((k) => [k, SKIN_NAMES[k]] as const), (v) => put({ skin: v }), 'skin'),
       select('추락 비행체', g.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'ufoClass', !crash),
       select('인간 적 (시험)', g.rival, SANDBOX_RIVALS.map((k) => [k, RIVAL_OPTION_NAMES[k]] as const), (v) => put({ rival: v }), 'rival'),
+      select('응답회 조 편성', g.rivalTeam, SANDBOX_RIVAL_TEAMS.map((k) => [k, RIVAL_TEAM_NAMES[k]] as const), (v) => put({ rivalTeam: v }), 'rivalTeam', g.rival === 'off'),
+      select('유인 신호기', g.rivalBeacons, SANDBOX_BEACON_COUNTS.map((n) => [n, n === 0 ? '없음' : `${n}개`] as const), (v) => put({ rivalBeacons: v }), 'rivalBeacons', g.rival === 'off'),
       select('맵 (실내전 시험)', g.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'interior'),
       this.seedRow(g.seed, (v) => put({ seed: v }), 'seed'),
     );
@@ -666,6 +679,7 @@ export class SandboxScreen {
     if (r.rival) {
       const v = r.rival;
       rows.push(['응답회 처치 / 이탈', `${v.killed} / ${v.escaped}`], ['응답회 조 · 집중 사격', `${v.cells}개 조 · ${v.volleys}회`], ['한 조와 싸운 시간', v.avgFightSec === null ? '—' : `평균 ${v.avgFightSec}초`]);
+      if (v.beacons) rows.push(['끈 신호기', v.beacons]);
     }
     stats.append(...rows.map(([k, v]) => statPair(k, v)));
     const table = el('table', 'sbx-table');
@@ -689,7 +703,7 @@ export class SandboxScreen {
     }
     const lists = el('div', 'sbx-lists');
     const kills = section('■ 처치한 적');
-    kills.body.append(...(r.killsByEnemy.length ? r.killsByEnemy.map((k) => el('span', 'sbx-chip', `${k.id === 'rival_agent' ? RIVAL_NAMES.agent : (findEnemyResearch(k.id)?.name ?? k.id)} ×${k.count}`)) : [el('span', 'sbx-note', '없음')]));
+    kills.body.append(...(r.killsByEnemy.length ? r.killsByEnemy.map((k) => el('span', 'sbx-chip', `${rivalName(k.id) ?? findEnemyResearch(k.id)?.name ?? k.id} ×${k.count}`)) : [el('span', 'sbx-note', '없음')]));
     const loot = section('■ 전리품 (확보 + 성공 시 현장분)');
     loot.body.append(...(r.loot.length ? r.loot.map((k) => el('span', 'sbx-chip', `${itemName(k.key)} ${k.count}`)) : [el('span', 'sbx-note', '없음')]));
     lists.append(kills.root, loot.root);

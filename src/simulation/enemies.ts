@@ -3,7 +3,7 @@ import { enemySpeedMul } from './abilities';
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
 import { vehicleTarget } from './escort';
-import { rivalCrowdMul } from './rival/cell';
+import { rivalActive, rivalCrowdMul, rivalSpawnPoint } from './rival/beacon';
 import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { infectorTarget, isGrabbing, updateInfestation } from './infestation';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
@@ -122,8 +122,8 @@ export function updateSpawning(state: RunState, dt: number): void {
       continue;
     }
     let kind = state.rng.weighted<SpawnKind>(seg.weights);
-    if (state.sandbox?.rivalCrowd !== undefined && isRangedKind(state, kind)) kind = 'chaser'; // 응답회 작전의 외계 무리는 기본 군중만 (계획 12 의 3.2)
-    const pt = spawnPoint(state, seg);
+    if (rivalActive(state) && isRangedKind(state, kind)) kind = 'chaser'; // 응답회 작전의 외계 무리는 기본 군중만 (계획 12 의 3.2)
+    const pt = rivalSpawnPoint(state) ?? spawnPoint(state, seg); // 유인 신호기가 있으면 그쪽에서
     const e = createSpawn(state, kind, pt.x, pt.y);
     // 정예 변형: 확률이 0 이면 난수를 굴리지 않는다 (기존 작전의 결정성 유지)
     const chance = state.balance.spawn.eliteChance;

@@ -271,7 +271,7 @@ export class Renderer {
           this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 });
           break;
         case 'enemyKilled':
-          if (ev.stableId !== 'rival_agent') this.aliens.noteKill(ev.kind, ev.x, ev.y); // 응답회는 시신을 남기지 않는다. 쓰러지는 동작 (파편·얼룩은 fx/)
+          if (!ev.stableId?.startsWith('rival_')) this.aliens.noteKill(ev.kind, ev.x, ev.y); // 응답회는 시신을 남기지 않는다. 쓰러지는 동작 (파편·얼룩은 fx/)
           break;
         case 'hostHatched':
           this.aliens.noteHatch(ev.id, ev.x, ev.y);
@@ -506,7 +506,7 @@ export class Renderer {
     const p = state.player;
     const family = this.crowdOverride ?? crowdFamilyForChapter(state.chapter.number);
     this.sights.begin(state);
-    const visible = (e: Enemy): boolean => !e.rival && this.inView(state, e.x, e.y, e.radius * 1.8 + 16); // 응답회는 rivalView 가 그린다
+    const visible = (e: Enemy): boolean => !e.rival && e.role !== 'rival_beacon' && this.inView(state, e.x, e.y, e.radius * 1.8 + 16); // 응답회는 rivalView 가 그린다
     const drawn = (e: Enemy): void => {
       const look = lookOf(e);
       // 첫 조우는 몸 전체가 화면 안에 들어왔을 때만 센다

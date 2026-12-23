@@ -3,6 +3,7 @@ import { enemyDamageTakenMul, onSoldierKill } from './abilities';
 import { chapterDamageMul, onChapterEnemyKilled } from './chapterThreats';
 import { crowdDamageMul, onCrowdDamaged, onCrowdEnemyKilled } from './crowdRoles';
 import { dropLoot } from './loot';
+import { rivalDamageTakenMul } from './rival/chief';
 import type { Enemy, RunState } from './state';
 
 /** 공격력 패시브를 반영한 피해량(정수 반올림) */
@@ -41,6 +42,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
       return false;
     }
   }
+  if (enemy.rival) amount = Math.max(1, Math.round(amount * rivalDamageTakenMul(enemy))); // 신호기를 켠 수석 응답자
   // 갑주 파괴 전 피해 감소 (03 3.6.4)
   if (enemy.armorBroken === false) amount = Math.max(1, Math.round(amount * crowdDamageMul(state, enemy)));
   // 기여 기록: 남은 보호막 + HP 를 넘는 몫은 세지 않는다
