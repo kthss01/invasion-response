@@ -122,7 +122,7 @@ async function scene(name) {
   await page.waitForTimeout(950);
   if (name.startsWith('live')) {
     await page.waitForFunction((n) => (n ? window.__casts.size >= n : window.__casts.has('psi_rift')), { live: 2, livemech: 4, liverift: 0 }[name], { timeout: 20000 });
-    if (name === 'liverift') await page.waitForTimeout(400); // 틈이 열리는 순간
+    if (name === 'liverift') await page.waitForFunction(() => window.__sl.app.state.psi.rifts.length === 0, null, { timeout: 5000, polling: 'raf' }); // 판정이 들어간 순간
     console.log(`${name}: 실제 규칙에서 쓴 능력:`, await page.evaluate(() => [...window.__casts].join(', ')));
     await page.waitForTimeout(180);
   }
