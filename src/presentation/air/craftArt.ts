@@ -218,7 +218,7 @@ const SCORCH: Record<number, [number, number, number][]> = {
   2: [[-9, 14, 7], [-2, -11, 7], [-19, -4, 6], [8, 4, 4.5]],
 };
 
-function scorchPaint(damage: number): ((x: number, y: number, m: Material) => Material | null) | undefined {
+export function scorchPaint(damage: number): ((x: number, y: number, m: Material) => Material | null) | undefined {
   const spots = SCORCH[damage];
   if (!spots) return undefined;
   return (x, y, m) => {
