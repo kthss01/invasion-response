@@ -75,9 +75,10 @@ describe('부품 칸', () => {
   });
 });
 
-it('메뉴: 격납고는 7번, 출격 준비는 8번이고 지휘소의 격납고도 같은 곳을 가리킨다', () => {
+it('메뉴: 격납고는 7번, 분대는 8번, 출격 준비는 9번이고 지휘소의 격납고도 같은 곳을 가리킨다', () => {
   expect(TAB_ORDER.indexOf('hangar')).toBe(6);
-  expect(TAB_ORDER.indexOf('launch')).toBe(7);
+  expect(TAB_ORDER.indexOf('squads')).toBe(7);
+  expect(TAB_ORDER.indexOf('launch')).toBe(8);
   expect(TAB_NAMES.hangar).toBe('격납고');
   expect([ACTION_TABS.openHangar, SHORTCUT_TABS.hangar]).toEqual(['hangar', 'hangar']);
 });
