@@ -21,6 +21,14 @@ export function roarRings(since: number): number[] {
   return [k / (1 - ROAR.lag), (k - ROAR.lag) / (1 - ROAR.lag)].filter((v) => v >= 0 && v < 1);
 }
 
+/** 위를 가리키는 갈매기표 (검은 테, 폭 9px) */
+function chevron(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  for (const [pad, color] of [[1, '#07070c'], [0, '#ff3a4a']] as const) {
+    ctx.fillStyle = color;
+    for (let i = -4; i <= 4; i++) ctx.fillRect(x + (i - pad) * P, y + (Math.abs(i) - pad) * P, P * (1 + pad * 2), P * (2 + pad * 2));
+  }
+}
+
 export class TrooperView {
   private lobs: { x: number; y: number; tx: number; ty: number; t0: number }[] = [];
 
@@ -44,17 +52,24 @@ export class TrooperView {
         const n = Math.round((Math.PI * 2 * r) / (P * 2));
         for (let i = 0; i < n; i++) ctx.fillRect(snap(e.x + Math.cos((i / n) * Math.PI * 2) * r), snap(e.y + Math.sin((i / n) * Math.PI * 2) * r), P * 2, P * 2);
       }
-      if (rings.length > 0) continue;
-      // 원이 걷힌 뒤에는 머리에서 양옆으로 퍼지는 끊긴 호. 끝나기 직전에는 옅어진다
-      const v = visualSettings().reduceMotion ? 0.5 : (time * 1.6 + e.id * 0.31) % 1;
-      ctx.fillStyle = `rgba(255, 72, 88, ${0.85 * (1 - v) * Math.min(1, left * 2)})`;
-      const r = e.radius * (1.3 + v * 1.1);
-      for (const side of [0, Math.PI]) {
-        for (let i = -4; i <= 4; i++) {
-          const a = side + i * 0.17;
-          ctx.fillRect(snap(e.x + Math.cos(a) * r), snap(e.y - e.radius + Math.sin(a) * r), P * 2, P * 2);
+      // 포효가 이어지는 동안: 양옆으로 퍼지는 굵은 호와 머리 위 붉은 갈매기표 둘. 무리 속에서도 먼저 잡을 적이 보인다
+      const still = visualSettings().reduceMotion;
+      const fade = Math.min(1, left * 2);
+      if (rings.length === 0) {
+        const v = still ? 0.4 : (time * 1.6 + e.id * 0.31) % 1;
+        const r = e.radius * (1.5 + v * 1.1);
+        ctx.fillStyle = `rgba(255, 58, 74, ${(1 - v * 0.65) * fade})`;
+        for (const side of [0, Math.PI]) {
+          for (let i = -6; i <= 6; i++) {
+            const a = side + i * 0.13;
+            ctx.fillRect(snap(e.x + Math.cos(a) * r) - P, snap(e.y - 6 + Math.sin(a) * r) - P, P * 3, P * 3);
+          }
         }
       }
+      const hop = still || Math.floor(time * 5 + e.id) % 2 ? 0 : P;
+      ctx.globalAlpha = fade;
+      for (let n = 0; n < 2; n++) chevron(ctx, snap(e.x), snap(e.y - e.radius * 2 - 14 - n * 10) - hop);
+      ctx.globalAlpha = 1;
     }
     if (this.lobs.length === 0) return;
     const fuse = state.balance.trooper.fuse;
@@ -67,22 +82,28 @@ export class TrooperView {
       const h = lobHeight(k);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
       ctx.fillRect(snap(x) - P * 2, snap(y), P * 5, P * 2);
-      // 뒤에 남는 짧은 꼬리
-      for (let i = 3; i >= 1; i--) {
-        const q = k - i * 0.03;
+      // 뒤에 남는 플라스마 꼬리: 멀수록 작고 옅다
+      for (let i = 8; i >= 1; i--) {
+        const q = k - i * 0.022;
         if (q < 0) continue;
-        ctx.fillStyle = `rgba(143, 255, 106, ${0.55 - i * 0.13})`;
-        ctx.fillRect(snap(l.x + (l.tx - l.x) * q) - P, snap(l.y + (l.ty - l.y) * q - lobHeight(q)) - P, P * 2, P * 2);
+        const w = i < 4 ? 3 : i < 7 ? 2 : 1;
+        ctx.fillStyle = `rgba(143, 255, 106, ${0.85 - i * 0.085})`;
+        ctx.fillRect(snap(l.x + (l.tx - l.x) * q) - P * (w >> 1), snap(l.y + (l.ty - l.y) * q - lobHeight(q)) - P * (w >> 1), P * w, P * w);
       }
+      // 탄: 검은 테 - 녹색 몸. 두 박자로 부풀어 깜박인다
+      const n = visualSettings().reduceMotion || Math.floor(k * 12) % 2 ? 3 : 4;
       const gx = snap(x);
       const gy = snap(y - h);
-      ctx.fillStyle = '#07070c';
-      ctx.fillRect(gx - P * 3, gy - P * 2, P * 7, P * 5);
-      ctx.fillRect(gx - P * 2, gy - P * 3, P * 5, P * 7);
-      ctx.fillStyle = '#40454f';
-      ctx.fillRect(gx - P * 2, gy - P * 2, P * 5, P * 5);
-      ctx.fillStyle = Math.floor(k * 12) % 2 ? '#ffffff' : '#8fff6a';
-      ctx.fillRect(gx - P, gy - P, P * 3, P * 3);
+      for (const [r, color] of [[n + 1, '#07070c'], [n, '#4fd13a'], [n - 1, '#a8ff7a']] as const) {
+        ctx.fillStyle = color;
+        for (let j = -r; j <= r; j++) {
+          const w = Math.round(Math.sqrt((r + 0.3) ** 2 - j * j));
+          ctx.fillRect(gx - P * w, gy + P * j, P * (w * 2 + 1), P);
+        }
+      }
+      // 반사광은 왼쪽 위로 치우친다 (가운데 십자로 두면 회복 표시로 읽힌다)
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(gx - P * 2, gy - P * 2, P * 2, P * 2);
     }
   }
 }
