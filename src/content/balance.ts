@@ -505,11 +505,11 @@ export const BALANCE = {
    * 반경 roarRadius 안의 다른 적이 죽으면 포효: roarTime 초 동안 이동·사격 × roarMul, 끝난 뒤 roarCooldown 초 동안 다시 하지 않는다
    */
   /**
-   * 돌파체 (03 5.3 8번, R7) [잠정]. 지금은 테스트 모드에서만 부른다(캠페인 등장표는 level-design 측정 뒤). ChapterDef.breakers 로 넣는다.
+   * 돌파체 (03 5.3 8번, R7) [잠정]. 챕터 5 의 ChapterDef.breakers 로 나온다(level-design 3.23절). 테스트 모드에서도 부른다.
    * 맞힌 대원에게 표적 고정(lastAttacker), interval 초마다 dashRange 안이면 aimTime 예고 뒤 dashSpeed 로 dashDistance 돌진.
    * 닿은 대원은 dashDamage(위협도 배율) + knockback. 받는 피해 × damageMul
    */
-  breaker: { hp: 300, speed: 70, contactDamage: 25, xp: 8, radius: 20, damageMul: 0.8, interval: 4, dashRange: 400, aimTime: 0.7, dashSpeed: 600, dashDistance: 380, dashDamage: 30, knockback: 60 },
+  breaker: { hp: 300, speed: 70, contactDamage: 25, xp: 8, radius: 20, damageMul: 0.8, interval: 4, dashRange: 400, aimTime: 0.7, dashSpeed: 600, dashDistance: 380, dashDamage: 30, knockback: 60, stagger: 0.5 }, // stagger: 다른 돌파체가 예고를 시작한 지 이 초가 안 됐으면 기다린다 — 두 돌진선을 따로 읽고 비킬 수 있게 (level-design 3.23절)
   trooper: { hp: 160, speed: 60, contactDamage: 14, xp: 5, radius: 17, throwInterval: 10, throwRange: 450, clumpMin: 3, clumpRadius: 80, fuse: 1.2, blastRadius: 90, blastDamage: 20, poseTime: 0.3, roarRadius: 250, roarTime: 4, roarMul: 1.15, roarCooldown: 8 },
   controller: { hp: 220, speed: 65, contactDamage: 8, xp: 12, radius: 15, interval: 8, range: 520, aimTime: 1.2, strength: 60, failTime: 4, resistTime: 2, moveMul: 0.7, cancelDamage: 0.15, oneAtATime: true, squadRest: 4 }, // oneAtATime: 분대에 한 번에 한 기만 — 교란된 대원이 있거나, 다른 통제체가 예고 중이거나, 마지막 교란이 풀린 지 squadRest 초가 안 됐으면 기다린다. 최장 연속 감속 16.8 → 4초 (level-design 3.22절) [잠정]
   glider: { hp: 30, speed: 120, contactDamage: 6, xp: 3, radius: 12, interval: 5, jumpRange: 700, riseTime: 1, landTime: 1, landMin: 120, landMax: 200, landRadius: 40, landDamage: 8, stallTime: 1 },

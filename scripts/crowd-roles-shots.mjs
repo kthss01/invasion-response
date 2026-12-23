@@ -22,6 +22,29 @@ async function scene(name) {
   const info = await page.evaluate(async (scene) => {
     const sl = window.__sl;
     await sl.imagesSettled();
+    if (scene === 'breaker-pair') {
+      // 돌파체 두 기가 같은 대원을 노릴 때: 두 번째 예고는 stagger(0.5초) 뒤에 시작한다. 두 띠가 함께 보이는 0.2초 창에서 찍는다
+      sl.startChapter(5, 42);
+      const s = sl.app.state;
+      s.balance = structuredClone(s.balance);
+      for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+      s.balance.run.bossTime = 1e9;
+      s.balance.structure.spawnInterval = 1e6;
+      s.chapter = { ...s.chapter, linkers: undefined, repairDrones: undefined, troopers: undefined, breakers: undefined };
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      sl.fastForward(8);
+      s.chapter = { ...s.chapter, breakers: { from: s.time + 1 / 60, interval: 1000, count: 2, replaces: 0 } };
+      sl.fastForward(2 / 60);
+      const bs = s.enemies.filter((x) => x.alive && x.role === 'breaker');
+      bs.forEach((e, i) => { e.x = s.player.x + 250; e.y = s.player.y - 110 + i * 170; e.speed = 0; e.breach.target = s.squad.length - 1; e.breach.timer = 0.5; });
+      s.moveX = 0; s.moveY = 0;
+      for (let i = 0; i < 160 && !bs.every((e) => e.breach.phase === 'aim'); i++) await new Promise((r) => setTimeout(r, 10));
+      s.balance.breaker.aimTime = 1e6;
+      for (const e of bs) e.breach.timer += 1e6; // 공통 대기 동안 예고 상태로 둔다
+      return { phases: bs.map((e) => e.breach.phase).join(','), target: bs.map((e) => e.breach.target).join(',') };
+    }
     if (scene.startsWith('breaker')) {
       // 돌파체 (breaker-aim = 고정한 대원을 향한 돌진 예고, breaker-dash = 돌진 중). 실제 게임 고리로 돌려 이벤트 그림까지 나오게 한다
       sl.startChapter(5, 42);

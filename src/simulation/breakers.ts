@@ -2,6 +2,7 @@
 // 평시에는 표적을 향해 걷는다. 표적 규칙 lastAttacker(03 2.1): 피해를 받으면 자신을 맞힌 대원으로 표적을 고정하고(광분),
 // 그 대원이 쓰러지거나·업히거나·연막 안에 있으면 고정이 풀려 가장 가까운 대원(nearest)으로 돌아간다.
 // interval 초마다 표적이 dashRange 안이면 aimTime 동안 멈춰 방향을 잠그고(붉은 직선 예고), dashSpeed 로 dashDistance 만큼 직선 돌진한다.
+// 다른 돌파체가 예고를 시작한 지 stagger 초가 안 됐으면 기다린다(두 돌진선을 따로 읽고 비킬 수 있게).
 // 돌진 길의 다른 적은 옆으로 밀치고, 닿은 대원은 한 돌진에 한 번 dashDamage 피해와 knockback 만큼 밀려난다. 받는 피해 × damageMul.
 // enemies.ts·combat.ts 는 이 파일의 함수만 부른다. 난수를 쓰지 않는다.
 import { distSq } from '../core/math';
@@ -88,6 +89,11 @@ export function updateBreakers(state: RunState, dt: number): void {
         b.timer = 0.5; // 멀면 조금 뒤 다시 본다
         continue;
       }
+      const wait = staggerWait(state, e);
+      if (wait > 0) {
+        b.timer = wait; // 다른 돌파체의 예고와 엇갈린다
+        continue;
+      }
       // 예고 시작 때의 방향으로 잠근다 (선봉 돌파체와 같은 규칙)
       b.phase = 'aim';
       b.timer = c.aimTime;
@@ -116,6 +122,17 @@ export function updateBreakers(state: RunState, dt: number): void {
       b.timer = c.interval;
     }
   }
+}
+
+/** 다른 돌파체가 예고를 시작한 지 stagger 초가 안 됐으면 남은 초 (같은 틱에 먼저 시작한 것도 센다) */
+function staggerWait(state: RunState, self: Enemy): number {
+  const c = state.balance.breaker;
+  let wait = 0;
+  for (const o of state.enemies) {
+    if (o === self || !o.alive || o.breach?.phase !== 'aim') continue;
+    wait = Math.max(wait, c.stagger - (c.aimTime - o.breach.timer));
+  }
+  return wait;
 }
 
 /** 돌진 길의 다른 적을 돌진 방향의 옆으로 밀어낸다 */

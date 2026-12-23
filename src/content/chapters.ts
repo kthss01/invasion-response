@@ -233,7 +233,7 @@ export interface ChapterDef {
   controllers?: { from: number; interval: number; count: number; replaces: number };
   /** 강습체 (03 3.6.4) [잠정]: controllers 와 같은 꼴. 한 기마다 일반 생성 replaces 기를 건너뛴다 */
   troopers?: { from: number; interval: number; count: number; replaces: number };
-  /** 돌파체 (03 5.3) [잠정]: controllers 와 같은 꼴. 아직 어느 작전에도 넣지 않았다(level-design 측정 뒤) */
+  /** 돌파체 (03 5.3) [잠정]: controllers 와 같은 꼴. 한 기마다 일반 생성 replaces 기를 건너뛴다 */
   breakers?: { from: number; interval: number; count: number; replaces: number };
   /** 야간 시야 반경(월드 단위) [잠정]. 표시층이 이 밖을 어둡게 그린다. 시뮬레이션 규칙에는 영향이 없다 */
   visibility?: number;
@@ -462,6 +462,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     linkers: { from: 60, interval: 25, pairs: 1 }, // [잠정] 구조물에 연결해 지킨다
     repairDrones: { perMachine: 1, interval: 20 }, // [잠정] 구조물·중보행 포대를 고친다 (03 3.6.4 E). 03 의 2기·2% 는 봇 측정에서 D5 승률 100 → 63% 라 낮췄다
     troopers: { from: 40, interval: 30, count: 1, replaces: 4 }, // [잠정] 뭉친 분대에 투척탄 (03 3.6.4). 90일 분대가 평균 114초에 끝내므로 40초부터 (level-design 3.21절)
+    breakers: { from: 40, interval: 40, count: 2, replaces: 4 }, // [잠정] 표적 고정 돌진 (03 5.3). 약한 분대·초보 봇도 100% 라 2기씩, 초보 봇 승률 96% (level-design 3.23절)
     spawn: {
       // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [

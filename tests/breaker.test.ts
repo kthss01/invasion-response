@@ -1,4 +1,4 @@
-// 돌파체 (03 5.3): 맞힌 대원에게 표적 고정(연막·쓰러짐이면 풀림), 예고 뒤 직선 돌진·넉백, 받는 피해 감소, 테스트 모드 생성, 아직 캠페인에는 없음.
+// 돌파체 (03 5.3): 맞힌 대원에게 표적 고정(연막·쓰러짐이면 풀림), 예고 뒤 직선 돌진·넉백, 받는 피해 감소, 두 기 엇갈림, 테스트 모드 생성, 챕터 5 등장.
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, findChapter, validateChapter, type ChapterDef } from '../src/content/chapters';
@@ -49,9 +49,10 @@ function until(s: RunState, e: Enemy, phase: 'walk' | 'aim' | 'dash', limit = 10
 }
 
 describe('돌파체 (03 5.3)', () => {
-  it('기본 수치가 검증을 통과하고, 아직 어느 작전에도 나오지 않는다', () => {
+  it('기본 수치가 검증을 통과하고, 챕터 5 에만 나온다', () => {
     expect(validateBalance(BALANCE)).toEqual([]);
-    expect(CHAPTERS.every((c) => !c.breakers)).toBe(true);
+    expect(CHAPTERS.filter((c) => c.breakers).map((c) => c.number)).toEqual([5]);
+    expect(validateChapter(findChapter('ch5-backtrace')!, BALANCE)).toEqual([]);
     const c = structuredClone(findChapter('ch5-backtrace')!);
     c.breakers = { from: 60, interval: 40, count: 1, replaces: 4 };
     expect(validateChapter(c, BALANCE)).toEqual([]);
@@ -137,6 +138,23 @@ describe('돌파체 (03 5.3)', () => {
     e.breach!.left = 200;
     run(s, 0.4);
     expect(Math.abs(o.y)).toBeGreaterThanOrEqual(e.radius + o.radius - 1);
+  });
+
+  it('두 기가 같은 때 준비돼도 예고 시작이 stagger 이상 엇갈린다', () => {
+    const s = brRun();
+    standAt(s, 0, 0, 40);
+    const a = createBreaker(s, 250, -60);
+    const b = createBreaker(s, 250, 60);
+    a.speed = b.speed = 0;
+    a.breach!.timer = b.breach!.timer = 0.01;
+    const started: number[] = [];
+    for (let t = 0; t < 3 && started.length < 2; t += dt) {
+      const seen = s.events.length;
+      run(s, dt);
+      for (const v of s.events.slice(seen)) if (v.type === 'breakerAim') started.push(s.time);
+    }
+    expect(started).toHaveLength(2);
+    expect(started[1] - started[0]).toBeGreaterThanOrEqual(B.stagger - dt * 1.5);
   });
 
   it('작전 데이터로 넣으면 interval 마다 나오고 일반 생성 replaces 기를 건너뛴다', () => {
