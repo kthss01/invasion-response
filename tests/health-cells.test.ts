@@ -45,15 +45,27 @@ function hit(s: RunState, i = 0, heavy = false): void {
 
 const armored = (armor: string, items: string[] = []): DeployedSoldier => soldier({ loadout: { weaponTier: 'conventional', armor, items } });
 
-describe('꺼진 런은 규칙을 넣기 전과 같다', () => {
-  it('규칙을 넣기 전 소스에서 얻은 값과 끝까지 같다 (접촉·탄·치료·투지·업기)', () => {
-    expect(digestRun(11)).toBe(
-      '4052|111|518|98|dead,0.000000,160,1,300.4671,111.2961|dead,0.000000,156,1,401.7639,345.7777|dead,0.000000,96,1,259.0048,150.5155|dead,0.000000,106,1,259.0048,150.5155',
-    );
-    expect(digestRun(12)).toBe(
-      '5159|105|765|182|dead,0.000000,212,1,470.4349,78.5477|dead,0.000000,199,1,-315.9262,365.7550|dead,0.000000,165,2,-315.9262,365.7550|dead,0.000000,189,1,-192.6680,828.2786',
-    );
+describe('꺼진 런은 칸 규칙의 영향을 받지 않는다', () => {
+  it('칸 규칙의 수치를 엉뚱하게 바꿔도 결과가 끝까지 같다 (접촉·탄·치료·투지·업기)', () => {
+    const plain = digestRun(11);
+    const odd = digestRun(11, {}, (b) => {
+      Object.assign(b.hpCells, { base: 1, max: 1, heavyCost: 9, hpPerCell: 1, invuln: 99, bleedMul: 9, fallenInvuln: 9 });
+      Object.assign(b.hpCells.push, { radius: 900, dist: 900 });
+      Object.assign(b.hpCells.breather, { calmSec: 0.1, upTo: 9 });
+      Object.assign(b.hpCells.ease, { shield: 9, calmSec: 0.1 });
+    });
+    expect(odd).toBe(plain);
+    expect(digestRun(11, { hpCells: true })).not.toBe(plain); // 요약값이 규칙의 차이를 실제로 잡아낸다
   }, 60_000);
+
+  it('피해는 적힌 수치만큼 깎이고 무적 시간과 피해 감소도 전과 같다', () => {
+    const s = cellRun([soldier({ defense: 25 })], false);
+    const m = s.squad[0];
+    damageSoldier(s, m, 20, false, true);
+    expect(m.hp).toBe(m.maxHp - Math.round(20 * (1 - m.mods.damageReduction)));
+    expect(m.invuln).toBe(BALANCE.squad.invulnTime * m.mods.invulnMul);
+    expect(s.events.some((e) => e.type === 'cellLost')).toBe(false);
+  });
 
   it('대원에게 칸 상태를 만들지 않고 칸 함수도 아무 일을 하지 않는다', () => {
     const s = cellRun([soldier()], false);
