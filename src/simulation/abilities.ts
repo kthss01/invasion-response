@@ -273,7 +273,7 @@ function refreshActive(state: RunState, s: Soldier, id: string, sec: number): vo
 /** 피격 직후 (결정 54): 재빠른 몸놀림 이동. 반격 충격은 피해를 줘야 해서 squad.ts damageSoldier 가 맡는다 */
 /**
  * 재빠른 몸놀림 (결정 54) 받는 피해 배율 (s 는 피해를 받는 대원):
- * - 근접 엄호: 이 능력을 가진 활동 대원의 반경 closeRadius 안에 적이 있으면, 그 대원과 그 대원 반경 closeRadius 안의 동료가
+ * - 근접 엄호: 이 능력을 가진 활동 대원의 반경 closeRadius 안에 적이 있으면, 그 대원과 그 대원 반경 allyRadius 안의 동료가
  *   ×(1−closeCut). 여러 명이 겹쳐도 한 번만 (2026-12-24: 분대를 지키는 밀어내기와 맞서게 동료로 넓힘)
  * - 피격 뒤 빠져나오는 동안(자신의 activeLeft) ×(1−damageCut). 둘 다면 곱한다
  */
@@ -281,7 +281,7 @@ export function quickRecoverDamageMul(state: RunState, s: Soldier): number {
   const fx = state.balance.abilityFx.quickRecover;
   const qr = abilityState(s, 'assault_quick_recover');
   let mul = qr && qr.activeLeft > 0 ? 1 - fx.damageCut : 1;
-  const r2 = fx.closeRadius * fx.closeRadius;
+  const r2 = fx.allyRadius * fx.allyRadius; // 0 이면 동료는 받지 않는다
   for (const o of state.squad) {
     if (o.state !== 'active' || !hasAbility(o, 'assault_quick_recover')) continue;
     if (o !== s && distSq(o.x, o.y, s.x, s.y) > r2) continue;

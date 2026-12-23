@@ -134,6 +134,11 @@ describe('돌격병 갈래', () => {
     expect(quickRecoverDamageMul(s, h)).toBeCloseTo(cut, 9); // 두 돌격병 곁이지만 한 번만
     expect(quickRecoverDamageMul(s, f)).toBe(1);
     expect(quickRecoverDamageMul(s, a)).toBeCloseTo(cut, 9);
+    // allyRadius 0: 자신만 (측정 비교용 끄기)
+    s.balance = structuredClone(s.balance);
+    s.balance.abilityFx.quickRecover.allyRadius = 0;
+    expect(quickRecoverDamageMul(s, h)).toBe(1);
+    expect(quickRecoverDamageMul(s, a)).toBeCloseTo(cut, 9);
   });
 
   it('제압 사격: 기관총 기본 제압(×0.8)보다 강하게 묶는다', () => {

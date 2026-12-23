@@ -640,7 +640,8 @@ export const BALANCE = {
     // 반경 closeRadius 안에 적이 있는 동안 자신과 반경 closeRadius 안 동료가 받는 피해 −closeCut
     // (돌파 사격 밀어내기가 분대 전체를 지키는 것과 맞서게 2026-12-24 동료까지 넓힘)
     // (damageCut 2026-12-23, closeCut 2026-12-24 추가: level-design 측정에서 소탕 승률이 돌파 사격보다 21%p 낮음) [잠정]
-    quickRecover: { sec: 1.5, speedBonus: 0.25, damageCut: 0.3, closeRadius: 150, closeCut: 0.15 },
+    // allyRadius: 근접 감소를 받는 동료 거리 (0 이면 자신만 — 측정 비교용 끄기)
+    quickRecover: { sec: 1.5, speedBonus: 0.25, damageCut: 0.3, closeRadius: 150, closeCut: 0.15, allyRadius: 150 },
     grit: { heal: 2, radius: 150 },
     hitAndRun: { sec: 1, speedBonus: 0.25, fireRateBonus: 0.25 },
     counter: { radius: 110, push: 70, damage: 20 },
