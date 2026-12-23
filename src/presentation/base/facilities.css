@@ -806,3 +806,275 @@
   min-height: 34px;
   font-size: var(--fs-small);
 }
+
+/* ---------- 병영: 얼굴 → 이름·계급 → 병과 → 상태 순서 ---------- */
+.barracks .portrait {
+  border: 0;
+  box-shadow: 0 0 0 1px var(--edge-2);
+}
+
+.pending-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-caution);
+  border-left-width: 4px;
+  background: var(--surface-2);
+}
+
+.pending-title {
+  margin-right: var(--sp-2);
+  color: var(--c-caution);
+  font-size: var(--fs-body);
+}
+
+.pending-go {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 4px 14px 4px 5px;
+  border: 1px solid var(--edge-2);
+  background: var(--surface-3);
+  font-size: var(--fs-small);
+  text-align: left;
+}
+
+.pending-go:hover {
+  border-color: var(--c-caution);
+}
+
+.barracks .pending-go .portrait {
+  width: 32px;
+  height: 32px;
+}
+
+.pending-text {
+  display: grid;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.pending-text b {
+  color: var(--ink-1);
+}
+
+.barracks .barracks-split {
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: var(--sp-4);
+}
+
+.barracks .barracks-split.choosing {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+}
+
+.barracks .fac-group {
+  align-items: center;
+}
+
+.barracks .barracks-tools {
+  gap: var(--sp-2);
+  margin: 0 0 0 auto;
+}
+
+.barracks .barracks-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.barracks .barracks-recruit-hint {
+  margin: 0 0 var(--sp-2);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.barracks > .barracks-tools {
+  margin: 0 0 var(--sp-3);
+}
+
+.barracks .barracks-tools .ui-btn {
+  min-height: 32px;
+  padding: 3px 12px;
+  font-size: var(--fs-small);
+}
+
+.barracks .roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 6px;
+}
+
+.barracks .soldier-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: center;
+  padding: 7px 10px 7px 8px;
+  border: 1px solid var(--edge-1);
+  border-left: 3px solid var(--edge-2);
+  background: var(--surface-2);
+}
+
+.barracks .soldier-row.pending {
+  border-left-color: var(--c-caution);
+}
+
+.barracks .soldier-row.wounded {
+  border-left-color: var(--c-risk);
+  opacity: 1;
+}
+
+.barracks .soldier-row.wounded .row-portrait {
+  opacity: 0.55;
+}
+
+.barracks .soldier-row.selected {
+  outline: 1px solid var(--c-action);
+  background: var(--surface-3);
+}
+
+.barracks .soldier-row .row-portrait {
+  width: 64px;
+  height: 64px;
+}
+
+.soldier-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.soldier-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.soldier-line .ui-tag {
+  margin-left: auto;
+}
+
+.barracks .soldier-job {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.barracks .class-badge {
+  font-size: var(--fs-label);
+}
+
+.barracks .soldier-row .soldier-aim {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.barracks .soldier-status {
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.barracks .soldier-detail {
+  display: grid;
+  gap: var(--sp-3);
+  border-color: var(--edge-2);
+  background: var(--surface-1);
+}
+
+.barracks .soldier-detail > * {
+  margin: 0;
+}
+
+.barracks .soldier-detail .detail-head {
+  align-items: flex-start;
+  gap: var(--sp-4);
+}
+
+.barracks .soldier-detail .detail-head .portrait {
+  flex: none;
+  width: 96px;
+  height: 96px;
+}
+
+.detail-title {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.barracks .detail-title h3 {
+  margin: 0;
+  font-size: var(--fs-title);
+  line-height: 1.2;
+}
+
+.barracks .detail-title .class-badge {
+  margin: 0;
+}
+
+.detail-xp {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.barracks .detail-title .mini-bar {
+  margin: 0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--edge-1);
+}
+
+.stat-grid > div {
+  padding: 4px 8px;
+  background: var(--surface-2);
+}
+
+.stat-grid dt {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+.stat-grid dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.barracks .ability {
+  flex-direction: column;
+  gap: 0;
+}
+
+.barracks .promotion {
+  border-color: var(--c-caution);
+}
+
+.barracks .weapon-stat,
+.barracks .tactic-desc {
+  font-family: inherit;
+  font-size: var(--fs-small);
+  letter-spacing: 0;
+}
+
+.barracks .class-card,
+.barracks .class-card-trait,
+.barracks .class-card-desc,
+.barracks .class-card-guns {
+  font-family: inherit;
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 1100px) {
+  .barracks .barracks-split,
+  .barracks .barracks-split.choosing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,28 +1,59 @@
-// 기지 병영 화면: 명단, 대원 상세, 병과 선택, 진급, 추모 명단. 순수 렌더 함수이고 행동은 콜백으로만 알린다.
+// 기지 병영 화면 (결정 57): 선택을 기다리는 대원, 얼굴이 먼저 보이는 명단, 대원 상세, 병과 선택, 진급, 추모 명단.
+// 순수 렌더 함수이고 행동은 콜백으로만 알린다.
 import { CLASS_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
 import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView } from './model';
-import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
+import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, tacticsBlock } from './viewParts';
+import { facilityHead, groupHead, meter } from './facilityParts';
+
+const needsClass = (vm: BaseViewModel, s: SoldierRecord): boolean => vm.classChoice?.pending.includes(s.id) ?? false;
+const promotionOf = (vm: BaseViewModel, s: SoldierRecord): PromotionView | undefined => vm.promotions.find((p) => p.soldierId === s.id);
+
+function statusTag(s: SoldierRecord): HTMLElement {
+  return isDeployable(s) ? el('span', 'soldier-status tone-safe', '출격 가능') : el('span', 'soldier-status tone-risk', `부상 · ${s.woundMissions}작전 뒤 복귀`);
+}
+
+/** 선택을 기다리는 대원 띠: 병과 선택 먼저, 그다음 진급 */
+function pendingStrip(vm: BaseViewModel, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement | null {
+  const list = vm.roster.filter((s) => needsClass(vm, s) || promotionOf(vm, s)).sort((a, b) => Number(needsClass(vm, b)) - Number(needsClass(vm, a)));
+  if (list.length === 0) return null;
+  const box = el('div', 'pending-strip');
+  box.append(el('strong', 'pending-title', `선택을 기다리는 대원 ${list.length}명`));
+  for (const s of list) {
+    const promo = promotionOf(vm, s);
+    const cls = needsClass(vm, s);
+    // 진급은 스킬 트리로 바로, 병과 선택은 아래 상세의 병과 카드로
+    const go = button('', () => (!cls && cb.onOpenSkillTree && s.classId !== 'rookie' ? cb.onOpenSkillTree(s.id) : cb.onSelectSoldier(s.id)), 'pending-go');
+    go.dataset.pending = s.id;
+    const face = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
+    if (face) go.append(face);
+    const t = el('span', 'pending-text');
+    t.append(el('b', undefined, s.name), el('span', undefined, cls ? '병과를 고른다' : `${promo ? RANK_NAMES[promo.rank] : ''} 진급 — 능력을 고른다`));
+    go.append(t);
+    box.append(go);
+  }
+  return box;
+}
 
 function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: BaseCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
-  const row = button('', () => cb.onSelectSoldier(s.id), `soldier-row${selected ? ' selected' : ''}${isDeployable(s) ? '' : ' wounded'}`);
+  const cls = needsClass(vm, s);
+  const promo = promotionOf(vm, s) !== undefined;
+  const row = button('', () => cb.onSelectSoldier(s.id), `soldier-row${selected ? ' selected' : ''}${isDeployable(s) ? '' : ' wounded'}${cls || promo ? ' pending' : ''}`);
   row.dataset.soldier = s.id;
-  const promo = vm.promotions.some((p) => p.soldierId === s.id);
-  const pickClass = vm.classChoice?.pending.includes(s.id) ?? false;
-  // 초상이 맨 앞 (결정 52): 64px 그림을 32px 로 줄여 픽셀이 고르게 보인다
+  row.setAttribute('aria-pressed', String(selected));
+  // 얼굴이 맨 앞 (결정 52·57): 64px 캔버스를 그대로 보여 픽셀이 고르다
   const face = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
   if (face) face.classList.add('row-portrait');
-  row.append(
-    face ?? el('span', 'row-portrait'),
-    classBadge(s.classId),
-    rankBadge(s.rank),
-    el('span', 'soldier-name', s.name),
-    el('span', 'soldier-rank', RANK_NAMES[s.rank]),
-    el('span', 'soldier-aim', `조준 ${s.aim}`),
-    el('span', `soldier-status ${isDeployable(s) ? 'tone-extract' : 'tone-danger'}`, isDeployable(s) ? '대기' : `부상 ${s.woundMissions}작전`),
-  );
-  row.append(pickClass ? el('span', 'chip goal class-pending', '병과 선택') : promo ? el('span', 'chip goal', '진급') : el('span'));
+  const text = el('span', 'soldier-text');
+  const name = el('span', 'soldier-line');
+  name.append(rankBadge(s.rank), el('span', 'soldier-name', s.name));
+  if (cls) name.append(el('span', 'ui-tag tone-caution class-pending', '병과 선택'));
+  else if (promo) name.append(el('span', 'ui-tag tone-caution promo-pending', '진급'));
+  const job = el('span', 'soldier-line soldier-job');
+  job.append(classBadge(s.classId), el('span', undefined, `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`), el('span', 'soldier-aim', `조준 ${s.aim}`));
+  text.append(name, job, statusTag(s));
+  row.append(face ?? el('span', 'row-portrait'), text);
   return row;
 }
 
@@ -51,25 +82,32 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   const head = el('div', 'detail-head');
   const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
   if (portrait) head.append(portrait);
-  const title = el('div');
-  title.append(
-    el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`),
-    el('h3', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
-  );
-  head.append(title, classBadge(s.classId));
-  d.append(head);
+  const title = el('div', 'detail-title');
+  const job = el('span', 'soldier-line soldier-job');
+  job.append(rankBadge(s.rank), classBadge(s.classId), el('span', undefined, `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`));
   const prog = rankProgress(vm, s);
-  const xp = el('div', 'xp-line');
-  xp.append(el('span', 'term-label', prog.next === null ? '최고 계급' : `경험치 ${s.xp} / ${prog.next}`));
-  const bar = el('div', 'mini-bar');
-  const fill = el('div', 'mini-fill');
-  fill.style.width = `${prog.ratio * 100}%`;
-  bar.append(fill);
-  xp.append(bar);
-  d.append(xp);
+  title.append(
+    el('h3', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
+    job,
+    statusTag(s),
+    el('span', 'detail-xp', prog.next === null ? '최고 계급' : s.xp >= prog.next ? `진급 경험치를 채웠다 (${s.xp} / ${prog.next})` : `다음 계급까지 경험치 ${Math.max(0, prog.next - s.xp)} (${s.xp} / ${prog.next})`),
+    meter(prog.ratio),
+  );
+  head.append(title);
+  d.append(head);
+  const p = promotionOf(vm, s);
+  const treeButton = (): HTMLElement | null =>
+    cb.onOpenSkillTree && s.classId !== 'rookie' ? button(p ? '능력 고르기 — 스킬 트리' : '스킬 트리 보기', () => cb.onOpenSkillTree?.(s.id), `ui-btn ${p ? 'primary ' : ''}open-skilltree`) : null;
+  // 진급 대기는 능력치보다 먼저 (결정 57)
+  if (p) {
+    const panel = promotionPanel(p, s, cb);
+    const tree = treeButton();
+    if (tree) panel.append(tree);
+    d.append(panel);
+  }
   // 병과 선택이 남았으면 능력치보다 먼저 보인다 (결정 37)
   if (vm.classChoice?.pending.includes(s.id) && cb.onChooseClass) d.append(classChoicePanel(vm.classChoice, s, ui, cb));
-  const stats = el('dl', 'stats compact');
+  const stats = el('dl', 'stat-grid');
   const rows: [string, string][] = [
     ['조준', String(s.aim)],
     ['체력', String(s.maxHp)],
@@ -79,17 +117,18 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
     ['명중률', s.shotsFired > 0 ? `${Math.round((s.shotsHit / s.shotsFired) * 100)}%` : '—'],
     ['작전', String(s.missions)],
     ['처치', String(s.kills)],
-    ['상태', isDeployable(s) ? '출격 가능' : `부상 (${s.woundMissions}작전 후 복귀)`],
   ];
-  for (const [k, v] of rows) stats.append(el('dt', undefined, k), el('dd', undefined, v));
+  for (const [k, v] of rows) {
+    const cell = el('div');
+    cell.append(el('dt', undefined, k), el('dd', undefined, v));
+    stats.append(cell);
+  }
   d.append(stats);
   const ab = el('div', 'abilities');
   ab.append(el('span', 'term-label', '능력'));
-  // 스킬 트리 (결정 54): 진급 대기면 주 버튼으로, 아니면 보조 버튼으로 연다. 신병은 병과 선택 칸의 미리보기를 쓴다
-  if (cb.onOpenSkillTree && s.classId !== 'rookie') {
-    const pending = vm.promotions.some((x) => x.soldierId === s.id);
-    ab.append(button(pending ? '능력 고르기 — 스킬 트리' : '스킬 트리 보기', () => cb.onOpenSkillTree?.(s.id), `ui-btn ${pending ? 'primary ' : ''}open-skilltree`));
-  }
+  // 스킬 트리 (결정 54): 진급 대기면 위 진급 칸의 주 버튼, 아니면 여기 보조 버튼. 신병은 병과 선택 칸의 미리보기를 쓴다
+  const tree = p ? null : treeButton();
+  if (tree) ab.append(tree);
   if (s.abilities.length === 0) ab.append(el('p', 'subtitle', '아직 없음'));
   for (const id of s.abilities) {
     const a = vm.abilities[id];
@@ -108,8 +147,6 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   lo.append(el('div', undefined, `소형 장비: ${s.loadout.items.length ? s.loadout.items.map((i) => gearName(vm, i)).join(', ') : '없음'}`));
   d.append(lo);
   d.append(tacticsBlock(s, cb));
-  const p = vm.promotions.find((x) => x.soldierId === s.id);
-  if (p) d.append(promotionPanel(p, s, cb));
   return d;
 }
 
@@ -158,19 +195,36 @@ function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiSta
 
 export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const sec = el('section', 'base-section barracks');
-  sec.append(sectionHead('병영', `명단 ${vm.roster.length}명 · 전사한 대원은 경험치와 계급을 모두 잃는다`));
+  const ready = vm.roster.filter(isDeployable).length;
+  const wounded = vm.roster.length - ready;
+  const waiting = vm.roster.filter((s) => needsClass(vm, s) || promotionOf(vm, s)).length;
+  sec.append(
+    facilityHead(
+      'barracks',
+      '병영',
+      '전사한 대원은 경험치와 계급을 모두 잃고 돌아오지 않는다.',
+      [{ ground: 'barracks', name: '병영' }],
+      [
+        { label: '출격 가능', value: `${ready} / ${vm.roster.length}명`, tone: ready < vm.squadSize ? 'risk' : undefined },
+        { label: '부상', value: `${wounded}명`, tone: wounded > 0 ? 'risk' : undefined },
+        { label: '선택 대기', value: `${waiting}명`, tone: waiting > 0 ? 'caution' : undefined },
+      ],
+    ),
+  );
   const tools = el('div', 'barracks-tools');
   // 신병은 구조 작전에서 구한 사람 가운데 뽑는다 (결정 50). 창 자체는 rescue.ts
-  const waiting = vm.rescue.candidates.length;
+  const rescued = vm.rescue.candidates.length;
   const request = vm.rescue.request;
-  tools.append(button(`구조한 사람들 (${waiting})`, () => cb.onOpenRescue(), `ui-btn open-rescue${waiting > 0 ? ' primary' : ''}`));
+  tools.append(button(`구조한 사람들 (${rescued})`, () => cb.onOpenRescue(), `ui-btn open-rescue${rescued > 0 ? ' primary' : ''}`));
   if (request) tools.append(button('구조 요청 출격 준비', () => cb.onPrepareMission(request.id), 'ui-btn rescue-request'));
-  tools.append(button(ui.showMemorial ? '명단 보기' : `추모 명단 (${vm.memorial.length})`, () => cb.onToggleMemorial(), 'memorial-toggle'));
-  tools.append(
-    el('span', 'subtitle barracks-recruit-hint', request ? `「${request.title}」 — 신병은 구조 작전에서 구한 사람 가운데 뽑는다` : '신병은 구조 작전에서 구한 사람 가운데 뽑는다. 다음 구조 요청을 기다리는 중'),
-  );
-  sec.append(tools);
+  tools.append(button(ui.showMemorial ? '명단 보기' : `추모 명단 (${vm.memorial.length})`, () => cb.onToggleMemorial(), 'ui-btn ghost memorial-toggle'));
+  const hint = el('p', 'subtitle barracks-recruit-hint', request ? `「${request.title}」 — 신병은 구조 작전에서 구한 사람 가운데 뽑는다` : '신병은 구조 작전에서 구한 사람 가운데 뽑는다. 다음 구조 요청을 기다리는 중');
+  if (!ui.showMemorial) {
+    const strip = pendingStrip(vm, cb, opts);
+    if (strip) sec.append(strip);
+  }
   if (ui.showMemorial) {
+    sec.append(tools);
     const wall = el('div', 'memorial');
     wall.append(el('span', 'term-label', '■ 추모 명단'));
     if (vm.memorial.length === 0) wall.append(el('p', 'subtitle', '아직 잃은 대원이 없습니다.'));
@@ -189,11 +243,16 @@ export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallb
     sec.append(wall);
     return sec;
   }
-  const split = el('div', 'barracks-split');
-  const list = el('div', 'roster');
-  for (const s of vm.roster) list.append(soldierRow(vm, s, s.id === ui.soldierId, cb, opts));
-  split.append(list);
   const sel = vm.roster.find((s) => s.id === ui.soldierId) ?? vm.roster[0];
+  // 병과 카드 네 장은 자리가 더 필요하다
+  const split = el('div', `barracks-split${sel && needsClass(vm, sel) ? ' choosing' : ''}`);
+  const left = el('div');
+  const listHead = groupHead('명단', `${vm.roster.length}명`);
+  listHead.append(tools);
+  const list = el('div', 'roster');
+  for (const s of vm.roster) list.append(soldierRow(vm, s, s.id === sel?.id, cb, opts));
+  left.append(listHead, hint, list);
+  split.append(left);
   if (sel) split.append(soldierDetail(vm, sel, ui, cb, opts));
   sec.append(split);
   return sec;

@@ -212,6 +212,11 @@ await tab('병영');
 check('병영 명단 8명', (await page.locator('.soldier-row').count()) === 8);
 check('부상자 표시', (await page.locator('.soldier-row.wounded').count()) === 1);
 check('장교 계급장', (await page.locator('.soldier-row .rank-badge.officer').count()) >= 1);
+// 결정 57: 선택을 기다리는 대원 띠 (병과 선택 먼저, 그다음 진급) → 누르면 그 대원으로
+const strip = await page.evaluate(() => [...document.querySelectorAll('.pending-strip .pending-go')].map((b) => b.dataset.pending + ':' + b.querySelector('.pending-text span').textContent));
+check('선택 대기 띠: 병과 선택 → 진급 순서', strip.length === 2 && strip[0] === 's8:병과를 고른다' && strip[1].includes('진급'), strip.join(' | '));
+await page.locator('.pending-go[data-pending="s8"]').click();
+check('띠를 누르면 그 대원이 골라진다', (await page.locator('.soldier-row.selected').getAttribute('data-soldier')) === 's8');
 await page.locator('.soldier-row[data-soldier="s8"]').click();
 // 병과 선택 (결정 37): 대기 배지 → 네 병과 카드 → 고르면 확인 칸 → 확정
 check('병과 선택 대기 배지', (await page.locator('.soldier-row[data-soldier="s8"] .class-pending').count()) === 1);

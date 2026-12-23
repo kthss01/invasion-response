@@ -166,7 +166,7 @@ export function upgradeNeeds(c: CampaignState, u: SquadSizeUpgradeDef): Requirem
 /** 훈련 과정의 효과를 받는 대원 */
 export function trainingTarget(e: TrainingEffect, roster: readonly SoldierRecord[]): TrainingTarget {
   if (e.woundReduction) return { label: '앞으로 부상하는 대원', names: [] };
-  if (e.recruitRank1) return { label: '앞으로 모집하는 신병', names: [] };
+  if (e.recruitRank1) return { label: '앞으로 영입하는 신병', names: [] };
   if (e.willGrowthBonus) return { label: '앞으로 진급하는 대원', names: [] };
   if (e.abilityRetrain) return { label: '능력을 고른 대원', names: roster.filter((s) => s.rank >= 2 && s.abilities.length > 0).map((s) => s.name) };
   return { label: '출격하는 모든 대원', names: roster.filter(isDeployable).map((s) => s.name) };
