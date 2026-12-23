@@ -111,6 +111,8 @@ export interface LaunchOptions {
   picks?: Record<string, 0 | 1>;
   /** 능력을 시드마다 독립으로 섞는다 (scripts/level-abilities.mjs) */
   mixAbilities?: boolean;
+  /** 분대 전원에서 뺄 능력 id (예: 7계급 고정 능력을 하나씩 끄며 비교) */
+  drop?: string[];
 }
 
 /** chapterNumber 자리에 임무 종류를 주면 그 종류의 일반 작전(content/operations.ts)을 만든다 */
@@ -121,6 +123,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   if (!chapter) throw new Error(`없는 작전: ${chapterNumber}`);
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
+  if (opt.drop) for (const m of squad) m.abilities = m.abilities.filter((a) => !opt.drop!.includes(a));
   const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (general) delete l.mission.chapterId;

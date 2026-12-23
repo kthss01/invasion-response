@@ -641,8 +641,8 @@ export const BALANCE = {
     mark: { damageMul: 1.25 },
     /** 마무리 사격: HP 비율 hpBelow 이하 적에게 ×damageMul */
     finisher: { hpBelow: 0.3, damageMul: 1.6 },
-    /** 연쇄 저격 최대 연쇄 */
-    chain: { max: 3 },
+    /** 연쇄 저격 최대 연쇄. 3 이면 무리 속에서 한 발이 늘 네 발이 되어 7계급 저격병 화력이 약 2.9배였다 → 1 (2026-12-24, 07 수치 조정 5) [잠정] */
+    chain: { max: 1 },
     /** 연막: 분대 자리 반경 radius, 연막 안 원거리 피해 감소, 분대 HP 비율 hpBelow 이하 */
     smoke: { radius: 150, reduction: 0.4, hpBelow: 0.5 },
     /** 재기: 최대 HP 의 hpFrac 로 일으킨다 */

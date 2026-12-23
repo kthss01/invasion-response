@@ -240,7 +240,7 @@ describe('저격병', () => {
     expect(triggered(s, 'sniper_close_guard')).toHaveLength(1);
   });
 
-  it('연쇄 저격: 처치하면 바로 다음 표적에 한 발 더 (연쇄 최대 3)', () => {
+  it('연쇄 저격: 처치하면 바로 다음 표적에 한 발 더 (연쇄 최대 FX.chain.max)', () => {
     const killsWith = (abilities: string[]) => {
       const s = sniperRun(abilities);
       const m = s.squad[0];

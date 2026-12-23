@@ -1,5 +1,5 @@
 // 비밀 작전 측정 (계획 12 의 3.5·6.4): 방식별 성공률, 걸린 시간, 요원 결과, 조당 교전 시간.
-// 실행: SIM=1 npx vitest run tools/covert.sim.ts  (환경 변수: SEEDS=6, OPS=extract,defend,base, STAGE=C, BOT=standard|novice, SQUAD=네 병과(쉼표), OUT=결과 파일)
+// 실행: SIM=1 npx vitest run tools/covert.sim.ts  (환경 변수: SEEDS=6, OPS=extract,defend,base, STAGE=C, BOT=standard|novice, SQUAD=네 병과(쉼표), DROP=뺄 능력, PATCH=BALANCE JSON, OUT=결과 파일)
 // 같은 분대로 회수 작전(OPS=recover)도 돌려 성공률을 비교한다. 봇은 사람보다 단순하므로 상대 비교로만 쓴다.
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
@@ -20,7 +20,16 @@ const MODES = (process.env.OPS ?? 'extract,defend,base').split(',');
 const STAGE = process.env.STAGE ?? 'C';
 const BOT = (process.env.BOT ?? 'standard') as BotStyleId;
 const SQUAD = process.env.SQUAD?.split(',') as ClassId[] | undefined;
+const DROP = process.env.DROP?.split(','); // 분대 전원에서 뺄 능력 id (원인 가리기)
+const PATCH = process.env.PATCH ? (JSON.parse(process.env.PATCH) as Record<string, unknown>) : null; // BALANCE 일부 덮어쓰기 (얕은 병합을 깊게)
 const MAX_SEC = 700;
+
+function deepMerge(t: Record<string, unknown>, p: Record<string, unknown>): void {
+  for (const [k, v] of Object.entries(p)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && t[k] && typeof t[k] === 'object') deepMerge(t[k] as Record<string, unknown>, v as Record<string, unknown>);
+    else t[k] = v;
+  }
+}
 
 const avg = (xs: number[]): string => (xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(0) : '—');
 
@@ -38,9 +47,11 @@ it('비밀 작전 측정', { timeout: 900_000 }, () => {
     let rk = 0;
     let stuck = 0;
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-      const launch = stageLaunch(findStage(STAGE), 2, seed, SQUAD ? { classes: SQUAD } : {}); // 회수 작전 출격을 바탕으로 한다
+      const launch = stageLaunch(findStage(STAGE), 2, seed, { ...(SQUAD ? { classes: SQUAD } : {}), ...(DROP ? { drop: DROP } : {}) }); // 회수 작전 출격을 바탕으로 한다
       if (mode !== 'recover') launch.mission = { ...launch.mission, kind: 'defend', chapterId: `covert-${mode}`, story: false };
-      const s = createRunState(seed, structuredClone(BALANCE), launch, mode === 'recover' ? undefined : COVERT_OPERATIONS[mode as CovertMode]);
+      const bal = structuredClone(BALANCE);
+      if (PATCH) deepMerge(bal as unknown as Record<string, unknown>, PATCH);
+      const s = createRunState(seed, bal, launch, mode === 'recover' ? undefined : COVERT_OPERATIONS[mode as CovertMode]);
       attachSandbox(s, { invincible: false, spawnPaused: false });
       while (s.phase !== 'ended' && s.time < MAX_SEC) {
         levelBot(s, BOT);

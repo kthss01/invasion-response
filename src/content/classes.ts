@@ -175,7 +175,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   { id: 'sniper_mark', classId: 'sniper', rank: 5, line: 1, name: '표적 지정', description: '엘리트·지휘 개체·보스가 6초 동안 분대에게 받는 피해 +25% (10초마다)', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'eliteInRange', durationSec: 6 }, icon: 'mark' },
   { id: 'sniper_finisher', classId: 'sniper', rank: 6, line: 0, name: '마무리 사격', description: 'HP 30% 이하인 적에게 피해 +60%', trigger: { kind: 'passive' }, icon: 'finisher' },
   { id: 'sniper_close_guard', classId: 'sniper', rank: 6, line: 1, name: '엄호 경계', description: '적이 아무 대원에게나 반경 120 안으로 붙으면 즉시 그 적에게 응사 1발 (4초마다)', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'enemyNearAlly' }, icon: 'guard' },
-  { id: 'sniper_chain_shot', classId: 'sniper', rank: 7, name: '연쇄 저격', description: '처치하면 즉시 다음 표적에 한 발 더 (연쇄 최대 3)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'chain' },
+  { id: 'sniper_chain_shot', classId: 'sniper', rank: 7, name: '연쇄 저격', description: '처치하면 즉시 다음 표적에 한 발 더 (사격 한 번에 한 번)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'chain' },
   // 의무병 — 회복 + 분대 강화 (돌격소총·전투소총·카빈, 결정 43·45). 2~6계급 갈래: 0 치료·보호 / 1 강화
   { id: 'support_medic_kit', classId: 'support', rank: 1, name: '의무 장비', description: '반경 220 안 분대 회복 12, 쓰러진 대원 안정화 (다친 대원이 있으면 8초마다)', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'woundedAllyNear' }, icon: 'medic' },
   { id: 'support_field_command', classId: 'support', rank: 1, name: '야전 지휘', description: '반경 200 안 대원 연사 +10%, 조준 +5 (의무병이 쓰러지면 꺼진다)', trigger: { kind: 'passive', condition: 'always' }, icon: 'command-aura' },
