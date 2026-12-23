@@ -251,7 +251,7 @@ engineers = 시작 5
 
 | 품목 (04) | 재고 키 / 결과 | 최소 기술자 | 자금 | 재료 | 기간 | 비고 |
 |---|---|---|---|---|---|---|
-| 기본 요격기 | 새 기체 `hullType: 'interceptor'` | 5 | 60 | — | 7일 | 격납고 자리 필요. 유도 미사일 포드를 단 채 나온다 |
+| 기본 요격기 | 새 기체 `hullType: 'interceptor'` | 5 | 60 | — | 7일 | 격납고 자리 필요. 기관포와 중형 유도 미사일을 단 채 나온다(결정 56). 구현: `src/meta/interceptorOrders.ts` |
 | 상위 요격기 | 새 기체 `hullType: 'interceptor-adv'` | 20 | 200 | 합금 40, 공명 결정 20, `craft:ufo-power` 1, `craft:ufo-nav` 2 | 10일 | 해금 05 `analysis:craft`. 원작도 동력원 1 + 비행 제어 장치 2 |
 | 유도 미사일 포드 | `air-missile` | 5 | 20 | — | 즉시 | 기본 장착. 잃었을 때 다시 만든다 |
 | 연속 기관포 | `air-cannon` | 5 | 35 | 파편 5 | 즉시 | 해금은 05 `foundry:autocannon` |
