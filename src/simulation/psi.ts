@@ -185,6 +185,12 @@ function commit(state: RunState, s: Soldier, id: PsiAbilityId, c: Cast): void {
   const t = findPsiAbility(id)!.trigger;
   a.cooldownLeft = a.cooldownMax * (c.cooldownMul ?? 1);
   if (t.durationSec && c.targets > 0) a.activeLeft = t.durationSec;
+  if (id !== 'psi_rupture') {
+    for (const o of state.squad) {
+      const b = o !== s && o.psi ? o.abilityStates.find((x) => x.id === id) : undefined;
+      if (b) b.cooldownLeft = Math.max(b.cooldownLeft, b.cooldownMax * state.balance.psi.shareMul);
+    }
+  }
   s.psi!.uses += 1;
   s.psi!.gapLeft = state.balance.psi.gapSec;
   state.events.push({ type: 'psiCast', index: s.index, abilityId: id, reason: c.reason, x: s.x, y: s.y, tx: c.tx, ty: c.ty, radius: c.radius, targets: c.targets, resisted: c.resisted });

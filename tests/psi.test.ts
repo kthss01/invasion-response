@@ -339,6 +339,16 @@ describe('공통', () => {
     expect(casts(s).map((c) => c.abilityId)).toEqual(['psi_dread', 'psi_rupture']);
   });
 
+  it('한 감응병이 쓴 파동은 다른 감응병의 같은 능력도 쉬게 한다', () => {
+    const psi: PsiLoadout = { level: 2, picks: ['psi_dread'] };
+    const s = squadRun(quietBalance((b) => noFire(b)), [soldier({ id: 'a', will: 200, psi }), soldier({ id: 'b', will: 200, psi })], 1);
+    for (const m of s.squad) m.hp = m.maxHp = 1e6;
+    ring(s, 14, 110);
+    run(s, 0.2);
+    expect(casts(s).filter((c) => c.abilityId === 'psi_dread')).toHaveLength(1);
+    for (const m of s.squad) expect(m.abilityStates.find((a) => a.id === 'psi_dread')!.cooldownLeft).toBeGreaterThan(18 * P.shareMul - 1);
+  });
+
   it('적 의지: 정예·지휘 개체·통제체가 무리보다 높다', () => {
     const s = psiRun(undefined);
     const c = addEnemy(s, 'chaser', 900, 0);

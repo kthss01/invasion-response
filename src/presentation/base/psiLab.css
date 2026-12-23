@@ -1,0 +1,47 @@
+/* 감응 시험실 칸 (psiLabView.ts). 색은 감응 빛깔(청보라)만 더하고 나머지는 기지 공통 변수를 쓴다 */
+.psi-lab {
+  display: grid;
+  gap: 12px;
+}
+.psi-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+.psi-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  text-align: center;
+  background: rgb(255 255 255 / 4%);
+  border: 2px solid var(--line);
+}
+.psi-card .mini-bar {
+  width: 100%;
+}
+.psi-card.gifted,
+.psi-card.running,
+.psi-card.test.picked {
+  border-color: #8f7bff;
+}
+.psi-card.test.picked {
+  background: rgb(143 123 255 / 18%);
+}
+.psi-chance {
+  font-size: 22px;
+  font-weight: 700;
+  color: #b9adff;
+}
+.psi-line {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.psi-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

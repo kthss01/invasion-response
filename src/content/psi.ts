@@ -86,8 +86,8 @@ export function grantFinalPsi(squad: DeployedSoldier[], chapterId: string | unde
 /** 감응 시험 [잠정]: 확률(%) = 의지 + willOffset + 떨어진 횟수 × retry. 재료는 들지 않고 시간만 쓴다 */
 export const PSI_TEST = { slots: 3, days: 10, willOffset: -25, retry: 8, min: 5, max: 70 } as const;
 
-/** 감응 성장 [잠정]: 감응을 쓴 누계 횟수가 이만큼이면 2·3단계 */
-export const PSI_LEVEL_XP = { 2: 25, 3: 80 } as const;
+/** 감응 성장 [잠정]: 감응을 쓴 누계 횟수가 이만큼이면 2·3단계. 한 작전에서 1단계는 11~14번, 2단계는 10~20번 쓴다(봇 측정) → 3~4작전, 다시 4~8작전 */
+export const PSI_LEVEL_XP = { 2: 40, 3: 120 } as const;
 
 /** 능력을 쓴 이유 (psiCast.reason). 자동으로 쓰이므로 플레이어가 왜 썼는지 알 수 있게 화면에 띄운다 */
 export type PsiReason = 'interrupt' | 'strong' | 'boss' | 'mind' | 'surrounded' | 'swarm' | 'shots' | 'dash' | 'elite' | 'dense';
@@ -129,6 +129,8 @@ export const PSI_BALANCE = {
   hpMul: 0.9,
   /** 한 능력을 쓴 뒤 다음 능력까지 쉬는 시간(초). 여러 효과가 한꺼번에 터져 읽기 어려운 것을 막는다 */
   gapSec: 1.5,
+  /** 한 명이 분대 전체에 듣는 능력(정신 파열 말고 모두)을 쓰면, 다른 감응병의 같은 능력도 쿨다운의 이만큼은 쉰다. 여러 명이 돔이나 파동을 이어 붙이는 것을 막는다 */
+  shareMul: 0.6,
   rupture: { range: 340, damage: 60, maxHpFrac: 0.12, bossHpFrac: 0.015, resistMul: 0.5, stunSec: 2.5 },
   courage: { nearRadius: 45, nearCount: 4, push: 40, stunSec: 0.5, everySec: 0.9, reach: 6 },
   dread: { checkRadius: 150, count: 7, radius: 190, sec: 2.5, speedMul: 1.15 },
