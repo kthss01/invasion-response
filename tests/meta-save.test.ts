@@ -138,7 +138,7 @@ describe('저장 형식', () => {
     return { ...f, schemaVersion: 2, campaign: camp };
   }
 
-  it('마이그레이션 1 → … → 12: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위, 병과 대표 무기, 능력 두 갈래, 캠페인 시각을 차례로 반영한다', () => {
+  it('마이그레이션 1 → … → 13: 훈련 과제·요격기 명단, 연구 확장 필드, 기지, 개량 공방, 요격기·접촉, 전략층, 총기, 사격 방식·표적 우선순위, 병과 대표 무기, 능력 두 갈래, 캠페인 시각, 요격기 파일럿을 차례로 반영한다', () => {
     const c = newCampaign(5);
     const v2 = asV2(c);
     const v1: Record<string, unknown> = { ...v2, schemaVersion: 1, campaign: { ...(v2.campaign as object) } };
@@ -152,7 +152,7 @@ describe('저장 형식', () => {
       // 6 → 7 은 새 전략층 상태로 시작한다 (납치 묶음 일련번호만 새 캠페인과 다르다)
       expect(r.campaign).toEqual({ ...c, strategy: { ...c.strategy, abductionSerial: 1 } });
     }
-    expect(SCHEMA_VERSION).toBe(12);
+    expect(SCHEMA_VERSION).toBe(13);
   });
 
   it('마이그레이션 7 → 8 (결정 35): 대원은 병과 기본 총(기관총 → 경기관총), 단계 재고는 제작 비용을 재료로 돌려준다', () => {

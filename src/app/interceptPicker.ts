@@ -3,7 +3,8 @@
 // 모양은 지휘소 사건 카드(command.css 의 cmd-modal·event-card·ev-opt)를 그대로 쓴다.
 import './interceptPicker.css';
 import { AIR_WEAPONS, HULLS } from '../content/aircraft';
-import type { InterceptorRecord } from '../squad/contract';
+import type { InterceptorRecord, PilotRecord } from '../squad/contract';
+import { pilotSkillsText, pilotTitle } from '../presentation/air/pilotText';
 
 export interface InterceptChoice {
   contactId: string;
@@ -14,17 +15,20 @@ export interface InterceptChoice {
   /** 남은 보스 HP 비율 (재교전이면 1 미만) */
   bossHpFrac: number;
   interceptors: readonly InterceptorRecord[];
+  /** 기체별 배치 파일럿과 출격 불가 이유 (결정 47). 없으면 기체 상태만 본다 */
+  crew?: Readonly<Record<string, { pilot: PilotRecord | null; blocker: string | null }>>;
 }
 
-/** 기체 한 줄 설명 (순수 함수, 테스트용) */
-export function interceptorLine(i: InterceptorRecord): { title: string; detail: string; ready: boolean } {
+/** 기체 한 줄 설명 (순수 함수, 테스트용). crew 가 있으면 배치 파일럿과 출격 불가 이유를 함께 쓴다 */
+export function interceptorLine(i: InterceptorRecord, crew?: { pilot: PilotRecord | null; blocker: string | null }): { title: string; detail: string; ready: boolean } {
   const hull = HULLS[i.hullType]?.name ?? i.hullType;
   const weapon = AIR_WEAPONS[i.weaponPart]?.name ?? i.weaponPart;
-  const ready = i.status === 'ready';
-  const state = ready ? '출격 가능' : `${i.status === 'rearming' ? '재무장' : '정비'} ${i.repairDays}일`;
+  const ready = crew ? crew.blocker === null : i.status === 'ready';
+  const state = ready ? '출격 가능' : crew?.blocker ?? `${i.status === 'rearming' ? '재무장' : '정비'} ${i.repairDays}일`;
+  const pilot = crew ? (crew.pilot ? ` · 조종 ${pilotTitle(crew.pilot)} [${pilotSkillsText(crew.pilot)}]` : ' · 조종사 없음') : '';
   return {
     title: `${i.name} · ${hull}`,
-    detail: `내구 ${Math.round(i.hull)} / ${Math.round(i.hullMax)} · ${weapon} · 격추 ${i.kills} · ${state}`,
+    detail: `내구 ${Math.round(i.hull)} / ${Math.round(i.hullMax)} · ${weapon} · 격추 ${i.kills}${pilot} · ${state}`,
     ready,
   };
 }
@@ -67,7 +71,7 @@ export class InterceptPicker {
     body.append(el('p', 'ev-lead', `접촉 종료까지 ${Math.max(0, Math.floor(choice.hoursLeft))}시간${hp}`));
     const opts = el('div', 'buttons ev-options intercept-list');
     choice.interceptors.forEach((i, n) => {
-      const line = interceptorLine(i);
+      const line = interceptorLine(i, choice.crew?.[i.id]);
       const b = el('button', `ev-opt intercept-opt${n === 0 && line.ready ? ' primary' : ''}`);
       b.type = 'button';
       b.dataset.interceptor = i.id;

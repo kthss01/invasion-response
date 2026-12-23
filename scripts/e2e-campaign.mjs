@@ -190,6 +190,9 @@ await page.locator('.command-screen .brief-go[data-brief-action="intercept"]').c
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
 const picks = await page.locator('.intercept-picker .intercept-opt').count();
 check('추적만 한 뒤 지도 비행체 → 요격기 선택 창 (기체 목록)', picks === 2 && /출격 가능/.test(await page.locator('.intercept-picker').textContent()), `기체 ${picks}`);
+const pilotCalls = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.callsign));
+const pickerText = (await page.locator('.intercept-picker').textContent()) ?? '';
+check('요격기 선택 창에 배치 파일럿 호출부호 (결정 47)', pilotCalls.length === 2 && pilotCalls.every((k) => pickerText.includes(k)), pilotCalls.join(','));
 await shot('5b-picker');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(100);

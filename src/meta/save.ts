@@ -7,12 +7,14 @@ import { ABILITIES, FIXED_ABILITY_RANKS, MAX_RANK, abilityOptions } from '../con
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { CAMPAIGN_START_HOUR, DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
-import type { ClassId, CreditCategory, InterceptorRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
+import type { ClassId, CreditCategory, InterceptorRecord, PilotRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, SQUAD_SIZE } from '../squad/contract';
 import { GUN_CRAFT_COST, findGun, fitFireMode, gunAllowed, gunItemId, isFireMode, isGunId, isTargetPriority } from '../content/guns';
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
+import { PILOT_SKILL_EFFECT } from '../content/aircraft';
 import { startingInterceptors } from './air';
+import { startingPilots } from './pilots';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
 import { parseBaseLayout } from './facilities';
@@ -20,7 +22,8 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import type { CampaignState, InterceptorLoss, MemorialEntry, MissionLogEntry, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
+const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
 /** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
@@ -28,7 +31,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -80,6 +83,14 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
   10: (v10) => ({ ...v10, schemaVersion: 11, campaign: migrateAbilitiesV11(v10.campaign as Json) }),
   // 11 → 12: 캠페인 시계의 그날 시각 hour (결정 51의 5). 예전 저장은 그날 8시(새 캠페인 시작 시각)로 둔다
   11: (v11) => ({ ...v11, schemaVersion: 12, campaign: { ...(v11.campaign as Json), hour: CAMPAIGN_START_HOUR } }),
+  // 12 → 13: 요격기 파일럿 (결정 47·48) — 시드로 시작 파일럿 2명을 만들어 남은 요격기에 순서대로 배치한다.
+  // 요격기 기록(내구·부품·전적)은 그대로 둔다. 기체 전적을 파일럿 경험으로 옮기지 않는다 (검토 문서 3.2).
+  12: (v12) => {
+    const c = v12.campaign as Json;
+    const icpts = Array.isArray(c.interceptors) ? (c.interceptors as InterceptorRecord[]) : [];
+    const pilots = Array.isArray(c.pilots) ? c.pilots : startingPilots(typeof c.seed === 'number' ? c.seed : 0, icpts);
+    return { ...v12, schemaVersion: 13, campaign: { ...c, pilots } };
+  },
 };
 
 /**
@@ -481,6 +492,39 @@ function validateInterceptor(v: unknown, path: string): InterceptorRecord {
   return rec;
 }
 
+function validatePilot(v: unknown, path: string): PilotRecord {
+  const o = obj(v, path);
+  const sk = obj(o.skills, `${path}.skills`);
+  const skill = (x: unknown, p: string) => Math.min(PILOT_SKILL_MAX, count(x, p));
+  return {
+    id: str(o.id, `${path}.id`),
+    name: str(o.name, `${path}.name`),
+    callsign: str(o.callsign, `${path}.callsign`),
+    rank: count(o.rank, `${path}.rank`),
+    xp: count(o.xp, `${path}.xp`),
+    skills: { aim: skill(sk.aim, `${path}.skills.aim`), maneuver: skill(sk.maneuver, `${path}.skills.maneuver`), composure: skill(sk.composure, `${path}.skills.composure`) },
+    sorties: count(o.sorties, `${path}.sorties`),
+    kills: count(o.kills, `${path}.kills`),
+    escortKills: count(o.escortKills, `${path}.escortKills`),
+    status: oneOf(o.status, ['ready', 'resting', 'wounded'] as const, `${path}.status`),
+    restDays: count(o.restDays, `${path}.restDays`),
+    interceptorId: o.interceptorId === null ? null : str(o.interceptorId, `${path}.interceptorId`),
+  };
+}
+
+/** 파일럿 배치 정리: 없는 기체·한 기체에 두 명이면 뒤 사람을 내린다 */
+function fixPilotAssignments(c: CampaignState, repaired: string[]): void {
+  const ids = new Set(c.interceptors.map((i) => i.id));
+  const taken = new Set<string>();
+  for (const p of c.pilots) {
+    if (p.interceptorId === null) continue;
+    if (!ids.has(p.interceptorId) || taken.has(p.interceptorId)) {
+      repaired.push(`파일럿 ${p.callsign} 배치 해제 (요격기 ${p.interceptorId} 없음 또는 중복)`);
+      p.interceptorId = null;
+    } else taken.add(p.interceptorId);
+  }
+}
+
 const UFO_CLASSES: readonly UfoClass[] = ['scoutSmall', 'scoutLarge', 'abductor', 'transport', 'warship', 'command', 'hunter'];
 
 function validateContact(v: unknown, path: string): UfoContactState {
@@ -575,6 +619,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     squadSize: count(o.squadSize, 'squadSize'),
     training: [],
     interceptors: arr(o.interceptors, 'interceptors').map((x, i) => validateInterceptor(x, `interceptors[${i}]`)),
+    pilots: arr(o.pilots, 'pilots').map((x, i) => validatePilot(x, `pilots[${i}]`)),
     strategy: parseStrategy(o.strategy, repaired, typeof o.day === 'number' ? o.day : 0) ?? fail('strategy'),
     // 첫 조우 기록 (선택, 03 4.2): 문자열이 아닌 항목은 버린다
     ...(Array.isArray(o.encountered) ? { encountered: o.encountered.filter((k): k is string => typeof k === 'string') } : {}),
@@ -587,6 +632,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     quarantine: {},
   };
   for (const [k, n] of Object.entries(q)) c.quarantine[k] = count(n, `quarantine.${k}`);
+  fixPilotAssignments(c, repaired);
   for (const k of baseQuarantine) {
     quarantine(c, k);
     repaired.push(`알 수 없는 기지 시설 ${k.slice('facility:'.length)} 격리`);

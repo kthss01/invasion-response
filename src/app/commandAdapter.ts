@@ -31,6 +31,7 @@ import {
   type UfoContactState,
 } from '../meta';
 import type { BaseEvent } from '../meta/facilities/types';
+import { pilotDebriefText } from '../presentation/air/pilotText';
 import { lonLatToMap } from '../presentation/command/geo';
 import {
   DEFAULT_SHORTCUTS,
@@ -255,7 +256,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
       id,
       type: 'crashSite',
       title: '비행체 격추 — 추락지 확인',
-      body: [d.crashMission.title, `${d.interceptorName} 귀환 · 정비 ${d.repairDays}일. 회수 작전을 작전실에서 고를 수 있다.`],
+      body: [d.crashMission.title, `${d.interceptorName} 귀환 · 정비 ${d.repairDays}일. 회수 작전을 작전실에서 고를 수 있다.`, ...(d.pilots ?? []).map(pilotDebriefText)],
       actions: [
         { id: 'openMission', label: '작전실로' },
         { id: 'dismiss', label: '확인' },
@@ -272,7 +273,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
     id,
     type: 'interceptorReady',
     title: text[d.outcome],
-    body: d.lost ? [`${d.interceptorName} 손실`, '조종사는 비상 탈출했다. 격납고 기체가 줄었다.'] : [`${d.interceptorName} 귀환`, `정비 ${d.repairDays}일`],
+    body: [...(d.lost ? [`${d.interceptorName} 손실`, '조종사는 비상 탈출했다. 격납고 기체가 줄었다.'] : [`${d.interceptorName} 귀환`, `정비 ${d.repairDays}일`]), ...(d.pilots ?? []).map(pilotDebriefText)],
     actions: [{ id: 'dismiss', label: '확인' }],
   };
 }

@@ -9,6 +9,7 @@ import type {
   MaterialId,
   MissionOffer,
   MissionReport,
+  PilotRecord,
   RankIndex,
   ResearchId,
   ResearchStaffing,
@@ -112,6 +113,11 @@ export interface CampaignState {
    * 요격 공중전·격납고 규칙은 전략층 설계(docs/design/04-strategy-layer.md) 이후에 채운다. 지금은 항상 빈 배열이다.
    */
   interceptors: InterceptorRecord[];
+  /**
+   * 요격기 파일럿 (결정 47·48, 저장 형식 11): 기체와 따로 있는 인물. 배치는 PilotRecord.interceptorId.
+   * 규칙은 src/meta/pilots.ts. 기체를 잃어도 파일럿은 탈출해 부상으로 남는다.
+   */
+  pilots: PilotRecord[];
   /**
    * 전략층 지구 상황판 (04 3절, 저장 형식 7): 지역 공포·위성·이탈·월간 보고. 규칙은 src/meta/strategy.
    */
@@ -227,6 +233,9 @@ export type MetaError =
   | 'unknown_contact'
   | 'unknown_interceptor'
   | 'interceptor_unavailable'
+  | 'unknown_pilot'
+  | 'pilot_unavailable'
+  | 'unknown_part'
   | 'invalid_quantity'
   | 'unknown_region'
   | 'region_unavailable'
@@ -275,6 +284,9 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   unknown_contact: '요격할 수 있는 비행체가 아닙니다.',
   unknown_interceptor: '요격기를 찾을 수 없습니다.',
   interceptor_unavailable: '정비 중인 요격기입니다.',
+  unknown_pilot: '파일럿을 찾을 수 없습니다.',
+  pilot_unavailable: '출격할 수 있는 조종사가 없습니다 (배치 없음·휴식·부상).',
+  unknown_part: '쓸 수 없는 부품입니다 (연구 미완료·알 수 없음·장착 불가).',
   invalid_quantity: '수량이 올바르지 않습니다.',
   unknown_region: '알 수 없는 협약 지역입니다.',
   region_unavailable: '위성을 올릴 수 없는 지역입니다 (이탈 또는 이미 위성 있음).',
