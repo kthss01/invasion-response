@@ -167,6 +167,8 @@ export interface SoldierRecord {
   targetPriority?: TargetPriority;
   /** 강화 상태 (저장 형식 16). 없으면 강화 없음 */
   enhance?: SoldierEnhance;
+  /** 피로 1~100 (저장 형식 17, src/content/fatigue.ts). 없으면 0 */
+  fatigue?: number;
 }
 
 /** 출격하는 대원 (런에 넘기는 값, 저장 기록의 부분 집합) */
@@ -191,6 +193,8 @@ export interface DeployedSoldier {
   mech?: MechBuild;
   /** 감응병 */
   psi?: PsiLoadout;
+  /** 지친 채 출격했다 (초상 표정용). 능력치 불이익은 이미 위 값에 반영돼 있다 */
+  tired?: true;
 }
 
 export const SQUAD_SIZE = { initial: 4, max: 6 } as const;
@@ -269,6 +273,8 @@ export interface RunLaunch {
   threat: number;
   /** 캠페인 보정 (선택 필드라 기존 코드는 그대로 동작한다) */
   campaignMods?: CampaignMods;
+  /** false = 다른 분대나 예비 인원이 섞여 분대장 지휘 보너스를 받지 못한다 (16 문서 2절). 없으면 장교가 있을 때 받는다 */
+  squadBonus?: false;
   /** 실내 맵 (결정 61). 상황마다 다른 맵을 밖에서 지어 넘길 때 쓴다(기지 방어전). 없으면 작전 정의(ChapterDef.interior)를 따른다 */
   interior?: InteriorLayout;
   /** 기지 방어전의 장치와 침입 지점. interior 와 함께 넘기며, 있으면 방어 목표로 싸운다. 지금은 테스트 모드만 쓴다 */

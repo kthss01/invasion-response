@@ -24,6 +24,7 @@ export type {
   RescueCandidate,
   RescueState,
   ResearchProgress,
+  SquadRecord,
 } from './types';
 export { META_ERROR_TEXT } from './types';
 
@@ -153,6 +154,10 @@ export {
   activeFoundryJobs,
 } from './foundry';
 export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
+
+// 분대 배속·혜택 (16 문서)
+export { squadOf, squadBenefit, createSquad, renameSquad, disbandSquad, assignToSquad } from './squads';
+export type { SquadBenefit } from './squads';
 
 // 강화 작업 틀 (강화 병사 09): 유전자 시술·기갑 개조·감응 시험
 export { ENHANCE_FACILITY, ENHANCE_CANCEL_REFUND, enhanceJobOf, enhanceBlock, beginEnhance, cancelEnhance, canDeploy, geneBlock, beginGene, advanceEnhanceDay, enhanceResultText } from './enhance';

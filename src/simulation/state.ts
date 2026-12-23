@@ -859,7 +859,7 @@ export function createRunState(
     commandLog: [],
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
     squadFx: { shelterLeft: 0, careLeft: 0, moraleLeft: 0, smokes: [], fires: [] },
-    commandLeader: findCommandLeader(run.squad),
+    commandLeader: run.squadBonus === false ? -1 : findCommandLeader(run.squad),
     events: [],
     nextId: 1,
     hash: new SpatialHash<Enemy>(64),

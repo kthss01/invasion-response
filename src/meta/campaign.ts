@@ -13,7 +13,9 @@ import { CAMPAIGN_START_HOUR, STARTING_MATERIALS, STARTING_STAFFING, findTrainin
 import type { TrainingEffect } from '../content/research';
 import type { DeployedSoldier, GunId, MaterialId, MechBuild, PsiLevel, TargetPriority, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
+import { applyFatigue } from './fatigue';
 import { refreshMissions } from './missions';
+import { foundingSquads, leaveSquad } from './squads';
 import type { StrategyDifficulty } from '../content/strategy';
 import { newStrategyState, syncThreat } from './strategy';
 import { nextRng, pick, randInt } from './random';
@@ -57,6 +59,8 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     pilots: startingPilots(seed >>> 0, startingInterceptors(seed >>> 0)),
     strategy: newStrategyState(options.hqRegion, { seed, difficulty: options.difficulty }),
     rescue: { candidates: [], nextMissionDay: RESCUE_MISSION.firstDay, enlisted: 0, returned: 0 },
+    squads: [],
+    nextSquadSerial: 1,
     enhanceJobs: [],
     threat: 0,
     storyProgress: 0,
@@ -69,6 +73,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
   const [min, max] = RECRUIT.initialRoster;
   const count = options.rosterSize ?? randInt(nextRng(c), min, max);
   for (let i = 0; i < count; i++) c.roster.push(createRecruit(c));
+  Object.assign(c, foundingSquads(c.roster));
   refreshMissions(c, true);
   syncThreat(c);
   return c;
@@ -128,6 +133,7 @@ export function dismissSoldier(campaign: CampaignState, soldierId: string): Meta
   const c = structuredClone(campaign);
   const [s] = c.roster.splice(idx, 1);
   returnLoadoutToStock(c, s);
+  leaveSquad(c, s.id);
   return { ok: true, campaign: c };
 }
 
@@ -135,7 +141,7 @@ export function findSoldier(c: CampaignState, soldierId: string): SoldierRecord 
   return c.roster.find((s) => s.id === soldierId);
 }
 
-/** 기지 기록 → 런에 넘길 출격 대원. 능력치는 기록 그대로이고, 장비 효과(조준경·방어구)는 시뮬레이션이 loadout 으로 더한다. */
+/** 기지 기록 → 런에 넘길 출격 대원. 능력치는 기록에 피로 불이익(fatigue.ts)만 반영하고, 장비 효과(조준경·방어구)는 시뮬레이션이 loadout 으로 더한다. */
 export function toDeployed(s: SoldierRecord): DeployedSoldier {
   const d: DeployedSoldier = {
     id: s.id,
@@ -161,6 +167,7 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
     d.abilities = [];
     d.loadout.weaponTier = e.mech.weaponTier;
   }
+  applyFatigue(d, s.fatigue);
   return d;
 }
 

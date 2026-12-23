@@ -15,7 +15,10 @@ import { alienStage, crashSalvage } from './air';
 import { advanceCampaignHours } from './base';
 import { canDeploy } from './enhance';
 import { squadSeats } from './mech';
+import { fatigueStage } from '../content/fatigue';
+import { addSortieFatigue } from './fatigue';
 import { foundryMods } from './foundry';
+import { recordSortie, squadBenefit } from './squads';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
 import { gainPsi } from './psiTalent';
@@ -213,6 +216,9 @@ export function chooseMission(
   const bleed = trainingEffects(c).bleedOutBonusSec + (mods.bleedOutBonusSec ?? 0);
   if (bleed > 0) mods.bleedOutBonusSec = bleed;
   if (Object.keys(mods).length > 0) launch.campaignMods = mods;
+  // 다른 분대나 예비 인원이 섞이면 지휘 보너스가 없다 (16 문서 2절). 협약 지원 대원은 세지 않는다
+  const benefit = squadBenefit(c.squads, squadIds.map((id) => c.roster.find((s) => s.id === id)!));
+  if (benefit.status === 'mixed' || benefit.status === 'reserve') launch.squadBonus = false;
   return { ok: true, campaign: c, launch, threatDelta, strategyEvents };
 }
 
@@ -254,6 +260,7 @@ export function woundDuration(r: SoldierRunResult, reduction = 0, mul = 1): numb
  * - 출격하지 않은 부상 대원은 회복이 1 진행된다.
  * - 전사(kia): 명단에서 삭제(경험치·계급·능력 소실), 추모 명단 등록(장교 표시), 장착 장비 분실.
  * - 생존: 출격 수·처치 수·사격·명중 수, 경험치(처치 상한 + 결과 보너스), 부상 기간, 진급(작전당 1계급).
+ * - 분대 기록과 피로도 (16 문서).
  * - 자원: 성공이면 미션 보상 + 수거 자원, 철수면 수거 자원만, 전멸이면 없음.
  * - 구조(결정 50): 수송기에 실제로 탄 생존자가 영입 후보가 된다. 철수해도 탄 사람은 남고, 전멸이면 없다.
  * - 연구 재료(applyLoot): 전멸이 아니면 런 노획 보고(유해·포로·노획 무기·맵 재료), 성공이면 확장 재료 보상과 스토리 보장 노획물.
@@ -290,6 +297,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     classChoiceReady: [],
     kia: [],
     wounded: [],
+    squad: recordSortie(c, report),
     recovered: [],
     materials: {},
     lostItems: [],
@@ -365,9 +373,12 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     if (!wasPending && classChoicePending(s)) debrief.classChoiceReady!.push(s.id);
     if (r.outcome === 'wounded') {
       s.status = 'wounded';
-      s.woundMissions = woundDuration(r, training.woundReduction, hasGene(s.enhance, 'marrow_legs') ? GENE_FX.marrowLegs.woundMul : 1);
+      // 탈진한 채 나갔으면 회복이 더 걸린다 (16 문서 3절)
+      const wound = woundDuration(r, training.woundReduction, hasGene(s.enhance, 'marrow_legs') ? GENE_FX.marrowLegs.woundMul : 1);
+      s.woundMissions = Math.min(WOUND.max, wound + fatigueStage(s.fatigue).woundExtra);
       debrief.wounded.push({ soldierId: s.id, missions: s.woundMissions });
     }
+    addSortieFatigue(s, cleanCount(r.downedCount));
     const promo = promoteIfReady(c, s);
     if (promo) debrief.promotions.push(promo);
   }

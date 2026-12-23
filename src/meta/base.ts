@@ -26,6 +26,7 @@ import { nowHour } from './clock';
 import type { StrategyEvent } from './strategy';
 import { advanceFoundryDay, totalEngineers } from './foundry';
 import { advanceEnhanceDay } from './enhance';
+import { advanceFatigueDay } from './fatigue';
 import { advanceDays as advanceResearchDays, unlockedSet } from './research';
 import type { BaseActionResult, CampaignState, EnhanceJob, MetaResult, UfoContactState } from './types';
 
@@ -186,6 +187,7 @@ export function advanceCampaignDays(
     researchCompleted.push(...advanceResearchDays(c, 1));
     foundryCompleted.push(...advanceFoundryDay(c));
     enhanceCompleted.push(...advanceEnhanceDay(c));
+    advanceFatigueDay(c);
     newContacts.push(...advanceAirDay(c, strategyEvents));
     strategyEvents.push(...advanceStrategyDay(c));
     const r = advanceBaseDays(c.base, 1);

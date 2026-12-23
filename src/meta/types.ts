@@ -1,7 +1,9 @@
 // 캠페인(기지) 상태 타입. 저장 대상이므로 JSON 으로 직렬화할 수 있는 값만 둔다.
 // 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
+import type { SquadBenefit } from './squads';
 import type { BaseEvent, BaseLayout, BaseShortage } from './facilities';
 import type { AptitudeId } from '../content/rescue';
+import { SQUAD_ROSTER } from '../content/squads';
 import type { StrategyEvent, StrategyState } from './strategy/types';
 import type {
   ClassId,
@@ -116,6 +118,21 @@ export interface EnhanceJob {
   mech?: { suit: 1 | 2 | 3; pick?: string };
 }
 
+/** 계속 유지되는 분대 (16 문서). 규칙은 src/meta/squads.ts */
+export interface SquadRecord {
+  id: string;
+  name: string;
+  /** 배속된 대원 (배속한 순서) */
+  memberIds: string[];
+  /** 이 분대가 주로 나간 작전 수와 그중 성공 수 */
+  sorties: number;
+  successes: number;
+  /** 이 분대 소속으로 올린 처치 수 */
+  kills: number;
+  /** 이 분대 소속으로 전사한 대원 ID (이름은 추모 명단에서 찾는다) */
+  fallenIds: string[];
+}
+
 export interface MissionLogEntry {
   missionNumber: number;
   missionId: string;
@@ -175,6 +192,10 @@ export interface CampaignState {
   interceptors: InterceptorRecord[];
   /** 구조한 사람과 구조 요청 일정 (결정 50, 저장 형식 15) */
   rescue: RescueState;
+  /** 분대 배속 (16 문서, 저장 형식 17). 어느 분대에도 없는 대원은 예비 인원이다 */
+  squads: SquadRecord[];
+  /** 분대 ID 일련번호 */
+  nextSquadSerial: number;
   /** 진행 중인 강화 작업 (강화 병사 09, 저장 형식 16) */
   enhanceJobs: EnhanceJob[];
   /** 제작 중인 요격기 (06 5.3, 결정 56). 선택 — 없으면 주문 없음. 규칙은 src/meta/interceptorOrders.ts */
@@ -342,7 +363,15 @@ export type MetaError =
   | 'not_mech'
   | 'mech_max'
   /** 기갑병은 병과 총·방어구·소형 장비를 끼지 않는다 */
-  | 'mech_gear';
+  | 'mech_gear'
+  /** 분대 배속 (16 문서) */
+  | 'unknown_squad'
+  | 'squad_limit'
+  | 'squad_full'
+  | 'squad_not_empty'
+  | 'last_squad'
+  | 'invalid_squad_name'
+  | 'squad_name_taken';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -413,6 +442,13 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   not_mech: '기갑병이 아닌 대원입니다.',
   mech_max: '이미 가장 높은 단계입니다.',
   mech_gear: '기갑병은 전용 슈트와 회전식 기관포만 씁니다. 정비소의 기갑 작업대에서 올립니다.',
+  unknown_squad: '분대를 찾을 수 없습니다.',
+  squad_limit: `분대는 ${SQUAD_ROSTER.maxSquads}개까지 만들 수 있습니다.`,
+  squad_full: `분대 정원 ${SQUAD_ROSTER.capacity}명이 가득 찼습니다.`,
+  squad_not_empty: '대원이 남아 있는 분대는 해체할 수 없습니다.',
+  last_squad: '마지막 분대는 해체할 수 없습니다.',
+  invalid_squad_name: `분대 이름은 1~${SQUAD_ROSTER.nameMax}자로 지어야 합니다.`,
+  squad_name_taken: '다른 분대가 이미 쓰는 이름입니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -448,6 +484,8 @@ export interface MissionDebrief {
   kia: MemorialEntry[];
   /** 부상으로 귀환한 대원과 회복까지 남은 작전 수 */
   wounded: { soldierId: string; missions: number }[];
+  /** 출격한 분대와 혜택 여부 (16 문서) */
+  squad: SquadBenefit;
   /** 이번에 회복한 대원 */
   recovered: string[];
   /** 기지에 들어온 자원 합계 (성공 보상 + 수거 자원) */

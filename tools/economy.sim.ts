@@ -16,6 +16,7 @@ import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { GRID_COLS, GRID_FLOORS, SHAFT_COL, findFacility, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
+import { FATIGUE_STAGES, fatigueStage } from '../src/content/fatigue';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
 import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport } from '../src/squad/contract';
@@ -61,6 +62,8 @@ const MAX_DAY = Number(process.env.MAX_DAY ?? Infinity);
 const TRACK_UNLOCKS = ['tier:laser', 'tier:pulse', 'analysis:rare'];
 /** base = 기본, fail2 = 두 번째 작전 전멸, noair = 요격하지 않음 */
 const SCENARIO = process.env.SCENARIO ?? 'base';
+/** 분대 고르기: fixed = 늘 명단 앞 대원, rotate = 덜 지친 대원부터, rest = 앞 대원이 탈진하면 쉰다, squad = 앞 6명 분대에서 탈진한 대원만 교대 (16 문서 피로도 측정) */
+const SQUAD_POLICY = process.env.SQUAD_POLICY ?? 'fixed';
 const DAY_SNAPS = (process.env.DAY_SNAPS ?? '30').split(',').map(Number);
 const SNAP_AT = (process.env.SNAP_AT ?? '1,2,3,5,10').split(',').map(Number);
 const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
@@ -204,8 +207,25 @@ function trackUnlocks(r: Run): void {
 const TIER_RANK = { conventional: 0, laser: 1, pulse: 2 } as const;
 
 function squadIds(c: CampaignState): string[] {
-  return c.roster.filter((s) => s.status === 'ready').slice(0, c.squadSize).map((s) => s.id);
+  const ready = c.roster.filter((s) => s.status === 'ready');
+  // rotate: 피로가 적은 대원부터 (같으면 명단 순)
+  if (SQUAD_POLICY === 'rotate') ready.sort((a, b) => (a.fatigue ?? 0) - (b.fatigue ?? 0));
+  // squad: 출격 준비의 자동 채움처럼 앞 6명을 한 분대로 보고 탈진한 대원만 뒤로 미룬다
+  if (SQUAD_POLICY === 'squad') {
+    const six = c.roster.slice(0, 6).filter((s) => s.status === 'ready');
+    const spent = (s: (typeof six)[number]): number => Number(fatigueStage(s.fatigue).id === 'exhausted');
+    return six.sort((a, b) => spent(a) - spent(b)).slice(0, c.squadSize).map((s) => s.id);
+  }
+  return ready.slice(0, c.squadSize).map((s) => s.id);
 }
+
+/** rest: 나갈 대원 중 탈진한 사람이 있으면 하루 더 쉰다 */
+function needsRest(c: CampaignState, ids: string[]): boolean {
+  return SQUAD_POLICY === 'rest' && ids.some((id) => fatigueStage(c.roster.find((s) => s.id === id)?.fatigue).id === 'exhausted');
+}
+
+/** 출격 때의 피로 단계별 인원 (모든 캠페인 합계) */
+const sortieFatigue: Record<string, number> = { fresh: 0, tired: 0, exhausted: 0 };
 
 /** 쓸 만한 장비: 기본 아닌 방어구, 재래식 아닌 총, 조끼·조준경·확장 탄창 (분대원 하나의 개수) */
 const USEFUL_ITEMS = new Set(['vest', 'scope', 'extended_mag']);
@@ -583,10 +603,11 @@ function runCampaign(seed: number): Snapshot[] {
     // 작전이 있으면 출격, 없으면 하루 감시
     const offer = pickMission(r.c);
     const ids = squadIds(r.c);
-    if (offer && (ids.length > 0 || offer.origin === 'rescue') && (SQUAD_SIZE.initial > 0)) {
+    if (offer && !needsRest(r.c, ids) && (ids.length > 0 || offer.origin === 'rescue') && (SQUAD_SIZE.initial > 0)) {
       const ch = chooseMission(r.c, offer.id, ids);
       if (ch.ok) {
         r.lastThreat = ch.launch.threat;
+        for (const id of ids) sortieFatigue[fatigueStage(ch.campaign.roster.find((s) => s.id === id)?.fatigue).id] += 1;
         const squad = ch.launch.squad;
         const tiers: Record<string, number> = {};
         for (const m of squad) tiers[m.loadout.weaponTier] = (tiers[m.loadout.weaponTier] ?? 0) + 1;
@@ -661,6 +682,8 @@ it('자원 경제 측정', () => {
     '',
     '현장 획득은 작전 종류 × 경과 개월 실측 표(FIELD_LOOT), 공중전은 70% 격추 가정이다. 상대 비교용.',
   ];
+  const flown = Object.values(sortieFatigue).reduce((a, b) => a + b, 0);
+  rows.push('', `분대 정책 ${SQUAD_POLICY}: 출격 때 피로 단계 ${FATIGUE_STAGES.map((d) => `${d.name} ${Math.round((sortieFatigue[d.id] / Math.max(1, flown)) * 100)}%`).join(', ')} (연인원 ${flown}명)`);
   // 캠페인마다 주요 연구를 마친 날짜 (끝까지 못 하면 -)
   const finals = all.map((a) => a.find((x) => x.label === '끝')!);
   rows.push('', '## 주요 연구 해금 날짜 (캠페인별)', '');
