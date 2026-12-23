@@ -1,0 +1,196 @@
+// 지상 전투 이펙트 진입점. 렌더러는 이 클래스의 메서드만 부른다.
+// 시뮬레이션 상태와 이벤트를 읽기만 하며, 연출용 난수는 게임 RNG 와 분리되어 있다(rand.ts).
+// 그리는 순서: drawGround(적 아래) → drawMid(탄 다음, 위험 예고·대원보다 아래) → drawTop(글자, 보스 예고가 맨 위)
+import { isCrowdKind, skinForEnemy, type AlienKind, type CrowdFamily } from '../../content/visuals';
+import type { Enemy, GameEvent, RunState } from '../../simulation/state';
+import { blast, kill, type KillInfo } from './blastFx';
+import { BossFx } from './bossFx';
+import { DamageNumbers } from './damageNumbers';
+import { FxKit } from './kit';
+import { visualSettings } from '../visualSettings';
+import { fxLimits } from './settings';
+import { StatusFx } from './statusFx';
+import { WeaponFx } from './weaponFx';
+
+const MAX_GENERIC_SPARKS = 8;
+
+/** 이벤트 자리에서 적을 찾는 최대 거리 (id 가 없는 이벤트용) */
+const MATCH_DIST = 24;
+
+export class CombatFx {
+  readonly kit = new FxKit();
+  readonly numbers = new DamageNumbers();
+  readonly weapon = new WeaponFx(this.kit);
+  readonly boss = new BossFx(this.kit);
+  readonly status = new StatusFx(this.kit);
+  private state: RunState | null = null;
+  private family: CrowdFamily = 'vanguard';
+  /** 마지막으로 그린 순간의 적 배열. 그 뒤에 죽은 적의 외형·크기를 여기서 찾는다 */
+  private enemies: readonly Enemy[] = [];
+  /** critHit 은 같은 피해의 enemyHit 바로 앞에 온다 */
+  private crit = false;
+
+  constructor() {
+    if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') (globalThis as unknown as { __slFx: unknown }).__slFx = this;
+  }
+
+  reset(): void {
+    this.kit.clear();
+    this.numbers.clear();
+    this.weapon.clear();
+    this.boss.clear();
+    this.status.clear();
+    this.state = null;
+    this.enemies = [];
+    this.crit = false;
+  }
+
+  private nearest(ev: { x: number; y: number; id?: number }, deadOnly: boolean): Enemy | null {
+    let best: Enemy | null = null;
+    let bd = MATCH_DIST;
+    for (const e of this.enemies) {
+      if (ev.id !== undefined) {
+        if (e.id === ev.id) return e;
+        continue;
+      }
+      if (deadOnly && e.alive) continue;
+      const dx = Math.abs(e.x - ev.x);
+      const dy = Math.abs(e.y - ev.y);
+      if (dx >= bd || dy >= bd) continue;
+      bd = Math.max(dx, dy);
+      best = e;
+    }
+    return best;
+  }
+
+  handle(events: readonly GameEvent[]): void {
+    const kit = this.kit;
+    const p = this.state?.player;
+    let sparks = 0;
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'critHit':
+          this.crit = true;
+          break;
+        case 'enemyHit': {
+          const crit = this.crit;
+          this.crit = false;
+          if (!kit.visible(ev.x, ev.y, 0)) break;
+          this.numbers.add(this.nearest(ev, false)?.id ?? -1, ev.x, ev.y, ev.amount, crit, p?.x ?? ev.x, p?.y ?? ev.y + 1, fxLimits().texts);
+          if (sparks++ < MAX_GENERIC_SPARKS) kit.burst(ev.x, ev.y, { n: 1, colors: ['#ffffff'], speed: [60, 120], life: [0.08, 0.14] });
+          break;
+        }
+        case 'enemyKilled': {
+          const e = this.nearest(ev, true);
+          if (ev.kind === 'boss') {
+            const b = e ?? this.state?.boss;
+            if (b) this.boss.died(b);
+            break;
+          }
+          kill(kit, ev.x, ev.y, this.killInfo(ev, e));
+          break;
+        }
+        case 'explosion':
+          blast(kit, ev.x, ev.y, ev.radius);
+          break;
+        case 'soldierFired':
+          this.weapon.fired(ev.kind, this.state?.squad[ev.index]?.tier ?? 'conventional', ev.index, ev.x, ev.y, ev.dirX, ev.dirY);
+          break;
+        case 'bossDash':
+          this.boss.dashed();
+          break;
+        case 'shieldBroken':
+          kit.ring(ev.x, ev.y, 60, 0.35, '127, 212, 255', 7);
+          kit.burst(ev.x, ev.y, { n: 14, colors: ['#7fd4ff', '#ffffff'], speed: [90, 230], life: [0.25, 0.5], size: [4, 2], important: true });
+          break;
+        case 'eliteSummon':
+          kit.ring(ev.x, ev.y, 90, 0.45, '224, 112, 255', 6);
+          break;
+        case 'smokeDeployed':
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            kit.smoke(ev.x, ev.y, ev.radius * 0.35, 0.7, '#b8bcc0', 0.45, Math.cos(a) * ev.radius * 0.9, Math.sin(a) * ev.radius * 0.7);
+          }
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  private killInfo(ev: { kind: Enemy['kind']; explosive?: boolean }, e: Enemy | null): KillInfo {
+    // 렌더러 drawEnemyShape 와 같은 규칙으로 외형을 고른다
+    const look: AlienKind = e?.ranged ? 'spitter' : e?.elite ? 'warden' : ev.kind;
+    return {
+      look,
+      skin: e && isCrowdKind(look) ? skinForEnemy(this.family, e.id) : 'vanguard',
+      radius: e?.radius ?? 12,
+      elite: e?.variant === 'elite' || e?.commander === true,
+      explosive: ev.explosive === true,
+    };
+  }
+
+  /** 연출 시간 진행 (일시정지 중에는 부르지 않는다). 요청된 화면 흔들림(초)을 돌려준다 */
+  update(dt: number): number {
+    this.kit.update(dt);
+    this.numbers.update(dt);
+    this.weapon.update(dt);
+    this.boss.update(dt);
+    this.status.update(dt, this.state);
+    const shake = this.kit.shake;
+    this.kit.shake = 0;
+    return shake;
+  }
+
+  /** 프레임 시작: 새 상태와 비교해 명중·등장·단계 변화를 찾고 바닥층을 그린다 */
+  drawGround(ctx: CanvasRenderingContext2D, state: RunState, family: CrowdFamily, viewW: number, viewH: number): void {
+    const v = this.kit.view;
+    v.x = state.player.x;
+    v.y = state.player.y;
+    v.hw = viewW / 2;
+    v.hh = viewH / 2;
+    this.state = state;
+    this.family = family;
+    this.enemies = state.enemies;
+    this.weapon.track(state);
+    this.boss.track(state);
+    this.status.track(state);
+    this.kit.drawGround(ctx);
+    this.status.drawGround(ctx, state, state.time);
+  }
+
+  /** 탄 궤적·명중·처치·폭발. 적 탄과 조준 예고(objectiveView)보다 먼저 그려 예고를 가리지 않는다 */
+  drawMid(ctx: CanvasRenderingContext2D, state: RunState): void {
+    this.weapon.drawTrails(ctx, state);
+    this.kit.drawAir(ctx);
+    this.status.drawEnemies(ctx, state, state.time);
+  }
+
+  /** 피해 숫자, 그리고 맨 위에 보스 공격 예고 */
+  drawTop(ctx: CanvasRenderingContext2D, state: RunState): void {
+    this.numbers.draw(ctx);
+    this.boss.drawTelegraph(ctx, state, state.time);
+  }
+
+  counts() {
+    return { ...this.kit.counts(), texts: this.numbers.items.length, beams: this.weapon.beams.length, cones: this.weapon.cones.length };
+  }
+}
+
+/** 피격 표시: 화면 가장자리만 붉게 물들여 전장을 가리지 않는다 (화면 공간) */
+let hurtEdge: { key: string; g: CanvasGradient } | null = null;
+export function drawHurtEdge(ctx: CanvasRenderingContext2D, ox: number, oy: number, vw: number, vh: number, flash: number): void {
+  const key = `${ox}|${oy}|${vw}|${vh}`;
+  if (!hurtEdge || hurtEdge.key !== key) {
+    const cx = ox + vw / 2;
+    const cy = oy + vh / 2;
+    const g = ctx.createRadialGradient(cx, cy, Math.min(vw, vh) * 0.5, cx, cy, Math.hypot(vw, vh) * 0.52);
+    g.addColorStop(0, 'rgba(255, 50, 70, 0)');
+    g.addColorStop(1, 'rgba(255, 50, 70, 0.85)');
+    hurtEdge = { key, g };
+  }
+  ctx.globalAlpha = Math.min(0.75, flash * 2.4) * (visualSettings().reduceMotion ? 0.5 : 1);
+  ctx.fillStyle = hurtEdge.g;
+  ctx.fillRect(ox, oy, vw, vh);
+  ctx.globalAlpha = 1;
+}

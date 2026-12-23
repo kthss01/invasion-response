@@ -59,6 +59,9 @@ export const ALIEN_SKINS: readonly AlienSkin[] = ['vanguard', 'infested', 'machi
 /** 계통 스킨이 바꿔 그리는 군중 ID (특수 적·보스는 고유 외형) */
 export type CrowdKind = 'chaser' | 'runner' | 'brute';
 export const CROWD_KINDS: readonly CrowdKind[] = ['chaser', 'runner', 'brute'];
+export function isCrowdKind(look: AlienKind): look is CrowdKind {
+  return look === 'chaser' || look === 'runner' || look === 'brute';
+}
 
 /**
  * 계통별 스킨 스프라이트 (2차: 챕터 4 감염 유충·숙주, 5 정찰 드론·보행기). 비어 있으면 선발대로 그린다.

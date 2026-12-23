@@ -1,0 +1,159 @@
+// 지상 전투 이펙트 (작업 04 combat-fx): 강도별 상한, 입자 풀 상한, 피해 숫자 합치기·상한, 상태 판별, 시뮬레이션 불변
+import { describe, expect, it } from 'vitest';
+import { KILL_STYLES } from '../src/presentation/fx/blastFx';
+import { damageStage } from '../src/presentation/fx/bossFx';
+import { CombatFx } from '../src/presentation/fx/combatFx';
+import { BIG_DAMAGE, DamageNumbers, MERGE_WINDOW, numberStyle } from '../src/presentation/fx/damageNumbers';
+import { ParticlePool } from '../src/presentation/fx/particles';
+import { FX_LIMITS, limitsFor, MAX_PARTICLES } from '../src/presentation/fx/settings';
+import { extraStatuses } from '../src/presentation/fx/statusFx';
+import { fxWeaponOf, TRAIL_LEN } from '../src/presentation/fx/weaponFx';
+import { withMotionDefault } from '../src/presentation/visualSettings';
+import { step } from '../src/simulation/simulation';
+import { createRunState, type RunState } from '../src/simulation/state';
+
+describe('이펙트 상한', () => {
+  it('강도가 낮을수록 적게 그리고, 움직임 줄이기는 낮음과 같은 양에 섬광을 어둡게 한다', () => {
+    const at = (fx: 'low' | 'normal' | 'high', reduceMotion = false) => limitsFor({ fx, shake: 'normal', reduceMotion });
+    expect(at('low').particles).toBeLessThan(at('normal').particles);
+    expect(at('normal').particles).toBeLessThan(at('high').particles);
+    expect(at('high').particles).toBe(MAX_PARTICLES);
+    expect(at('high', true).particles).toBe(at('low').particles);
+    expect(at('high', true).flash).toBeLessThan(1);
+  });
+
+  it('저장된 선택이 없으면 운영체제의 동작 줄이기를 따르고, 저장된 값이 우선한다', () => {
+    expect(withMotionDefault(null, true)).toEqual({ reduceMotion: true });
+    expect(withMotionDefault({ fx: 'high' }, true)).toEqual({ fx: 'high', reduceMotion: true });
+    expect(withMotionDefault({ reduceMotion: false }, true)).toEqual({ reduceMotion: false });
+    expect(withMotionDefault(null, false)).toEqual({ reduceMotion: false });
+  });
+});
+
+describe('입자 풀', () => {
+  it('상한을 넘지 않고, 중요한 입자는 자리를 덮어쓴다', () => {
+    const pool = new ParticlePool(10);
+    for (let i = 0; i < 30; i++) pool.spawn({ x: 0, y: 0, life: 1, color: '#fff' }, 6);
+    expect(pool.count).toBe(6);
+    expect(pool.spawn({ x: 0, y: 0, life: 1, color: '#fff' }, 6)).toBe(false);
+    expect(pool.spawn({ x: 0, y: 0, life: 1, color: '#f00' }, 6, true)).toBe(true);
+    expect(pool.count).toBe(6);
+  });
+
+  it('수명이 끝난 입자만 빠진다', () => {
+    const pool = new ParticlePool(10);
+    for (let i = 1; i <= 5; i++) pool.spawn({ x: 0, y: 0, life: i * 0.1, color: '#fff' });
+    pool.update(0.25);
+    expect(pool.count).toBe(3);
+    pool.update(1);
+    expect(pool.count).toBe(0);
+  });
+});
+
+describe('피해 숫자', () => {
+  it('같은 적의 피해를 짧은 시간 안에서 합친다', () => {
+    const d = new DamageNumbers();
+    d.add(1, 100, 0, 10, false, 0, 0, 16);
+    d.update(0.1);
+    d.add(1, 101, 0, 12, false, 0, 0, 16);
+    d.add(2, 130, 0, 7, false, 0, 0, 16);
+    expect(d.items.map((n) => n.amount)).toEqual([22, 7]);
+  });
+
+  it('합치는 시간이 지나면 새 숫자를 띄우고 지난 숫자는 곧 사라진다', () => {
+    const d = new DamageNumbers();
+    d.add(1, 100, 0, 10, false, 0, 0, 16);
+    d.update(MERGE_WINDOW + 0.01);
+    d.add(1, 100, 0, 10, false, 0, 0, 16);
+    d.update(0.09);
+    expect(d.items).toHaveLength(1);
+  });
+
+  it('상한에 닿으면 작은 피해가 큰 피해·치명타에 자리를 내준다', () => {
+    const d = new DamageNumbers();
+    for (let i = 0; i < 8; i++) d.add(i, i * 60, 0, 20 + i, false, 0, 300, 8);
+    d.add(50, 0, 100, 5, false, 0, 300, 8);
+    expect(d.items.some((n) => n.id === 50)).toBe(false);
+    d.add(51, 0, 100, 90, false, 0, 300, 8);
+    d.add(52, 0, 160, 1, true, 0, 300, 8);
+    expect(d.items).toHaveLength(8);
+    expect(d.items.map((n) => n.id)).toEqual(expect.arrayContaining([51, 52]));
+  });
+
+  it('분대 바깥쪽에 놓고 서로 겹치지 않게 흩는다', () => {
+    const d = new DamageNumbers();
+    for (let i = 0; i < 4; i++) d.add(i, 100, 0, 12, false, 0, 0, 16);
+    for (const n of d.items) expect(Math.hypot(n.x, n.y)).toBeGreaterThan(95);
+    const [a, b] = d.items;
+    expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBeGreaterThan(8);
+  });
+
+  it('큰 피해와 치명타만 강조한다', () => {
+    expect(numberStyle({ amount: BIG_DAMAGE - 1, crit: false })).toBe('small');
+    expect(numberStyle({ amount: BIG_DAMAGE, crit: false })).toBe('big');
+    expect(numberStyle({ amount: 3, crit: true })).toBe('crit');
+  });
+});
+
+describe('무기·처치·보스·상태 구분', () => {
+  it('총기 계열과 궤적 길이', () => {
+    expect(fxWeaponOf('sniperRifle')).toBe('sniper');
+    expect(fxWeaponOf('rocket')).toBeNull();
+    for (const t of ['conventional', 'laser', 'pulse'] as const) expect(TRAIL_LEN.shotgun[t]).toBeLessThan(TRAIL_LEN.rifle[t]);
+  });
+
+  it('계통마다 체액·얼룩 색이 다르다', () => {
+    expect(new Set(Object.values(KILL_STYLES).map((s) => s.stain)).size).toBe(3);
+    expect(KILL_STYLES.machine.machine).toBe(true);
+  });
+
+  it('보스 손상 단계', () => {
+    expect([1, 0.6, 0.2].map(damageStage)).toEqual([0, 1, 2]);
+  });
+
+  it('기관총 제압·표적 공유를 표시 대상으로 고른다', () => {
+    const fx = { slowLeft: 0, corrodeLeft: 0, markLeft: 0 };
+    expect(extraStatuses({})).toEqual([]);
+    expect(extraStatuses({ fx: { ...fx, mgSlowLeft: 0.4, shareLeft: 1 } })).toEqual(['suppressed', 'shared']);
+  });
+});
+
+describe('시뮬레이션과 분리', () => {
+  /** 화면 그리기 대역: 모든 메서드·속성을 받아 넘긴다 */
+  const ctx = new Proxy({}, { get: () => () => undefined, set: () => true }) as CanvasRenderingContext2D;
+
+  function digest(s: RunState): string {
+    return JSON.stringify([s.tick, s.kills, s.rng, s.aimRng, s.lootRng, s.enemies.map((e) => [e.id, e.x, e.y, e.hp]), s.squad.map((m) => [m.hp, m.ammo, m.shotsHit])]);
+  }
+
+  function run(withFx: boolean): { state: RunState; fx: CombatFx } {
+    const state = createRunState(11);
+    const fx = new CombatFx();
+    for (let i = 0; i < 60 * 20; i++) {
+      step(state);
+      if (withFx) {
+        // drawMid 는 캔버스 요소가 필요하므로 추적과 이벤트 처리만 돌린다
+        fx.handle(state.events);
+        fx.weapon.track(state);
+        fx.boss.track(state);
+        fx.update(1 / 60);
+        fx.weapon.drawTrails(ctx, state);
+      }
+      state.events.length = 0;
+    }
+    return { state, fx };
+  }
+
+  it('이펙트를 돌려도 결과와 난수열이 같고, 상한을 지킨다', () => {
+    const a = run(false);
+    const b = run(true);
+    expect(digest(b.state)).toBe(digest(a.state));
+    expect(b.state.kills).toBeGreaterThan(0);
+    expect(b.fx.weapon.stats.impacts).toBeGreaterThan(0);
+    const c = b.fx.counts();
+    expect(c.particles).toBeLessThanOrEqual(FX_LIMITS.normal.particles);
+    expect(c.texts).toBeLessThanOrEqual(FX_LIMITS.normal.texts);
+    b.fx.reset();
+    expect(b.fx.kit.counts()).toEqual({ particles: 0, flashes: 0, rings: 0, smokes: 0, decals: 0, arcs: 0 });
+  });
+});

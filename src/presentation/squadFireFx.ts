@@ -2,7 +2,7 @@
 // - 기관총 예광탄: 시뮬레이션이 tracerEvery 번째 탄마다 soldierFired.tracer 를 붙인다. 그 발사로 생긴 탄(같은 대원이
 //   마지막으로 쏜 탄)을 찾아 날아가는 동안 단계 색의 밝은 꼬리 선을 그리고, 탄이 맞아 사라지면 그 자리에서 짧게 사라진다.
 //   밀집한 적에게 쏘면 탄이 같은 프레임에 맞아 없어질 수 있어, 그때는 발사 방향으로 짧은 섬광 선만 그린다.
-// - 저격 치명타: critHit 이벤트 자리에 "치명!" 글자(튀어 오르며 커졌다 사라짐)와 작은 별 섬광. 소리는 audio(crit_hit).
+// - 저격 치명타: critHit 이벤트 자리에 작은 별 섬광. "치명!" 글자는 fx/damageNumbers.ts. 소리는 audio(crit_hit).
 // 시간은 시뮬레이션 시간(state.time)을 써서 일시정지 중에는 멈춘다. 새 런(시간이 되감기면)에서 기록을 비운다.
 import { TIER_FX } from '../content/visuals';
 import type { GameEvent, Projectile, RunState } from '../simulation/state';
@@ -173,9 +173,7 @@ export function drawSquadTracers(ctx: CanvasRenderingContext2D, state: RunState)
   }
 }
 
-const FONT = "'Cascadia Mono', 'D2Coding', Consolas, monospace";
-
-/** "치명!" 글자와 별 섬광. 렌더러 월드 층(over, 글자 위)에서 부른다 */
+/** 치명타 별 섬광. "치명!" 글자는 피해 숫자와 겹치지 않도록 fx/damageNumbers.ts 가 숫자와 함께 그린다 */
 export function drawCritPopups(ctx: CanvasRenderingContext2D, state: RunState): void {
   syncTime(state);
   const now = state.time;
@@ -187,7 +185,7 @@ export function drawCritPopups(ctx: CanvasRenderingContext2D, state: RunState): 
       crits.splice(i, 1);
       continue;
     }
-    const { scale, alpha, rise } = critPop(age);
+    const { alpha } = critPop(age);
     ctx.save();
     ctx.globalAlpha = alpha;
     // 별 섬광 (처음 0.2초): 픽셀 십자 + 대각
@@ -206,21 +204,6 @@ export function drawCritPopups(ctx: CanvasRenderingContext2D, state: RunState): 
         ctx.fillRect(c.x + dx * r * 0.55 - 1, c.y + dy * r * 0.55 - 1, 3, 3);
       }
     }
-    ctx.translate(c.x, c.y - rise);
-    ctx.scale(scale, scale);
-    ctx.font = `900 15px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(40, 0, 6, 0.95)';
-    ctx.strokeText('치명!', 0, 0);
-    ctx.fillStyle = age < 0.1 ? '#ffffff' : '#ffd166';
-    ctx.fillText('치명!', 0, 0);
-    ctx.font = `bold 10px ${FONT}`;
-    ctx.lineWidth = 3;
-    ctx.strokeText(String(Math.round(c.damage)), 0, 12);
-    ctx.fillStyle = '#ff8a7a';
-    ctx.fillText(String(Math.round(c.damage)), 0, 12);
     ctx.restore();
   }
 }

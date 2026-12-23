@@ -1,9 +1,9 @@
 // Canvas 2D 렌더러. 시뮬레이션 상태를 읽어 그리기만 하며 상태를 변경하지 않는다.
-// 연출(파동 고리, 피해 숫자, 화면 플래시)은 렌더러 내부 효과로만 관리한다.
+// 전투 이펙트(명중·처치·폭발·피해 숫자·보스 연출)는 fx/ 가 맡고, 파동 고리·치유·피격 표시만 여기서 관리한다.
 // 런 중 애니메이션은 시뮬레이션 시간(state.time)으로 진행해 일시정지·레벨업 중에는 함께 멈춘다.
 // 그림은 미리 구운 픽셀 스프라이트·승인된 이미지(sprites.ts)를 drawImage 로 그리고, 준비에 실패했거나
 // 꺼져 있으면 같은 실루엣을 직접 그리는 도형 경로(shapes.ts)로 폴백한다. 표시 위치는 판정 좌표를 그대로 쓴다.
-import { shakeScale, visualSettings } from './visualSettings';
+import { shakeScale } from './visualSettings';
 import { COLORS } from '../content/content';
 import {
   AGENT_SHEET,
@@ -13,10 +13,10 @@ import {
   GROUND,
   PIXEL,
   crowdFamilyForChapter,
+  isCrowdKind,
   skinForEnemy,
   type AlienKind,
   type CrowdFamily,
-  type CrowdKind,
 } from '../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../simulation/state';
 import { orbitBladePositions } from '../simulation/weapons';
@@ -32,6 +32,7 @@ import { drawSquadFireFx, noteSquadFireEvents } from './squadFireFx';
 import { drawLootDrops, type LootDropView } from './lootView';
 import { TerrainGround } from './terrain/ground';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
+import { CombatFx, drawHurtEdge } from './fx/combatFx';
 
 const TILE = GROUND.tile;
 
@@ -48,10 +49,6 @@ const ELITE_GOLD = '#ffd166';
 /** 표시 ID: 원거리 개체는 잿빛 사수, 포획 대상은 지휘 개체 (첫 조우 기록·도형 폴백용) */
 function lookOf(e: Enemy): AlienKind {
   return e.ranged ? 'spitter' : e.elite ? 'warden' : e.kind;
-}
-
-function isCrowd(look: AlienKind): look is CrowdKind {
-  return look === 'chaser' || look === 'runner' || look === 'brute';
 }
 
 function gait(time: number, cyclesPerSecond: number, offset: number): number {
@@ -78,47 +75,6 @@ interface Heal {
   seed: number;
 }
 
-interface FloatText {
-  x: number;
-  y: number;
-  text: string;
-  life: number;
-}
-
-interface Burst {
-  x: number;
-  y: number;
-  color: string;
-  life: number;
-  size: number;
-  seed: number; // 체액 방울 방향 오프셋
-}
-
-/** 처치 자리에 잠시 남는 체액 얼룩 (바닥 위, 적 아래) */
-interface Stain {
-  x: number;
-  y: number;
-  color: string;
-  life: number;
-  size: number;
-  seed: number;
-}
-
-/** 피격 불꽃 (픽셀 조각 몇 개) */
-interface Spark {
-  x: number;
-  y: number;
-  life: number;
-  seed: number;
-}
-
-const MAX_TEXTS = 60;
-const MAX_BURSTS = 80;
-const MAX_STAINS = 90;
-const MAX_SPARKS = 90;
-const STAIN_LIFE = 6;
-const SPARK_LIFE = 0.14;
-const BURST_LIFE = 0.32;
 const MAX_RINGS = 40;
 const MAX_HEALS = 16;
 const HEAL_LIFE = 0.8;
@@ -139,12 +95,10 @@ export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private rings: Ring[] = [];
   private heals: Heal[] = [];
-  private texts: FloatText[] = [];
-  private stains: Stain[] = [];
-  private sparks: Spark[] = [];
+  /** 지상 전투 이펙트 (fx/): 탄 궤적·명중·처치·폭발·피해 숫자·보스 연출 */
+  private readonly fx = new CombatFx();
   private vignette: CanvasGradient | null = null;
   private vignetteKey = '';
-  private bursts: Burst[] = [];
   private hurtFlash = 0;
   private shake = 0; // 화면 흔들림 남은 시간 (연출 전용, 판정과 무관)
   /** 군중 계통 직접 지정 (없으면 챕터 번호로) */
@@ -225,12 +179,13 @@ export class Renderer {
 
   /** 검증용: 런별 연출 상태 개수 (reset 확인) */
   effectCounts(): { rings: number; texts: number; bursts: number; stains: number; sparks: number; hurtFlash: number; shake: number; levelPop: number } {
+    const fx = this.fx.counts();
     return {
-      rings: this.rings.length,
-      texts: this.texts.length,
-      bursts: this.bursts.length,
-      stains: this.stains.length,
-      sparks: this.sparks.length,
+      rings: this.rings.length + fx.rings,
+      texts: fx.texts,
+      bursts: fx.flashes + fx.particles,
+      stains: fx.decals,
+      sparks: fx.particles,
       hurtFlash: Math.max(0, this.hurtFlash),
       shake: Math.max(0, this.shake),
       levelPop: Math.max(0, this.levelPop),
@@ -278,10 +233,7 @@ export class Renderer {
     this.aliens.reset();
     this.rings.length = 0;
     this.heals.length = 0;
-    this.texts.length = 0;
-    this.bursts.length = 0;
-    this.stains.length = 0;
-    this.sparks.length = 0;
+    this.fx.reset();
     this.hurtFlash = 0;
     this.shake = 0;
     this.levelPop = 0;
@@ -290,46 +242,14 @@ export class Renderer {
 
   handleEvents(events: readonly GameEvent[]): void {
     noteSquadFireEvents(events); // 예광탄·치명타 연출 (squadFireFx.ts)
+    this.fx.handle(events); // 총구·명중·처치·폭발·피해 숫자 (fx/)
     for (const ev of events) {
       switch (ev.type) {
         case 'pulse':
           this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 });
           break;
-        case 'enemyHit':
-          if (this.sparks.length < MAX_SPARKS) {
-            this.sparks.push({ x: ev.x, y: ev.y, life: SPARK_LIFE, seed: Math.random() * Math.PI * 2 });
-          }
-          if (this.texts.length < MAX_TEXTS) {
-            this.texts.push({
-              x: ev.x + (Math.random() - 0.5) * 10,
-              y: ev.y - 10,
-              text: String(ev.amount),
-              life: 0.5,
-            });
-          }
-          break;
         case 'enemyKilled':
-          this.aliens.noteKill(ev.kind, ev.x, ev.y); // 쓰러지는 동작
-          if (this.bursts.length < MAX_BURSTS) {
-            this.bursts.push({
-              x: ev.x,
-              y: ev.y,
-              color: COLORS[ev.kind],
-              life: BURST_LIFE,
-              size: ev.kind === 'boss' ? 90 : 18,
-              seed: (ev.x * 0.37 + ev.y * 0.11) % (Math.PI * 2),
-            });
-          }
-          // 얼룩은 상한을 넘으면 가장 오래된 것부터 지운다
-          if (this.stains.length >= MAX_STAINS) this.stains.shift();
-          this.stains.push({
-            x: ev.x,
-            y: ev.y,
-            color: COLORS[ev.kind],
-            life: STAIN_LIFE,
-            size: ev.kind === 'boss' ? 46 : ev.kind === 'brute' ? 16 : 11,
-            seed: Math.floor(Math.abs(ev.x * 7.3 + ev.y * 3.1)),
-          });
+          this.aliens.noteKill(ev.kind, ev.x, ev.y); // 쓰러지는 동작 (파편·얼룩은 fx/)
           break;
         case 'playerHurt':
           this.hurtFlash = 0.25;
@@ -344,47 +264,15 @@ export class Renderer {
         case 'bossDash':
           this.shake = Math.max(this.shake, 0.12);
           break;
-        case 'explosion': {
-          // 로켓·수류탄 폭발: 주황 충격 고리 + 불꽃 파편 + 그을음 자국 + 화면 흔들림
-          if (this.rings.length < MAX_RINGS) {
-            this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.3, maxLife: 0.3, rgb: BLAST_FX.ring });
-          }
-          if (this.bursts.length + 2 <= MAX_BURSTS) {
-            const seed = (ev.x * 0.37 + ev.y * 0.11) % (Math.PI * 2);
-            this.bursts.push({ x: ev.x, y: ev.y, color: BLAST_FX.fire, life: BURST_LIFE, size: ev.radius * 0.7, seed });
-            this.bursts.push({ x: ev.x, y: ev.y, color: BLAST_FX.smoke, life: BURST_LIFE, size: ev.radius * 0.45, seed: seed + 0.4 });
-          }
-          if (this.stains.length >= MAX_STAINS) this.stains.shift();
-          this.stains.push({
-            x: ev.x,
-            y: ev.y,
-            color: BLAST_FX.scorch,
-            life: STAIN_LIFE,
-            size: ev.radius * 0.45,
-            seed: Math.floor(Math.abs(ev.x * 5.1 + ev.y * 2.3)),
-          });
+        case 'explosion':
           this.shake = Math.max(this.shake, 0.14);
           break;
-        }
         case 'squadHeal':
           if (this.heals.length < MAX_HEALS) {
             this.heals.push({ x: ev.x, y: ev.y, radius: ev.radius, life: HEAL_LIFE, seed: (ev.x * 0.21 + ev.y * 0.17) % 6.28 });
           }
           if (this.rings.length < MAX_RINGS) {
             this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.4, maxLife: 0.4, rgb: BLAST_FX.heal });
-          }
-          break;
-        case 'soldierFired':
-          // 로켓 후폭풍: 발사 방향 뒤로 회색 연기
-          if (ev.kind === 'rocket' && this.bursts.length < MAX_BURSTS) {
-            this.bursts.push({
-              x: ev.x - ev.dirX * 16,
-              y: ev.y - ev.dirY * 16,
-              color: BLAST_FX.smoke,
-              life: BURST_LIFE,
-              size: 14,
-              seed: Math.atan2(-ev.dirY, -ev.dirX),
-            });
           }
           break;
         case 'soldierDowned':
@@ -406,18 +294,8 @@ export class Renderer {
     for (const r of this.rings) r.life -= dt;
     for (const h of this.heals) h.life -= dt;
     if (this.heals.length > 0) this.heals = this.heals.filter((h) => h.life > 0);
-    for (const t of this.texts) {
-      t.life -= dt;
-      t.y -= 30 * dt;
-    }
-    for (const b of this.bursts) b.life -= dt;
-    for (const st of this.stains) st.life -= dt;
-    for (const sp of this.sparks) sp.life -= dt;
+    this.shake = Math.max(this.shake, this.fx.update(dt));
     this.rings = this.rings.filter((r) => r.life > 0);
-    if (this.stains.length > 0 && this.stains[0].life <= 0) this.stains = this.stains.filter((st) => st.life > 0);
-    if (this.sparks.length > 0) this.sparks = this.sparks.filter((sp) => sp.life > 0);
-    this.texts = this.texts.filter((t) => t.life > 0);
-    this.bursts = this.bursts.filter((b) => b.life > 0);
     if (this.hurtFlash > 0) this.hurtFlash -= dt;
     if (this.shake > 0) this.shake -= dt;
     if (this.levelPop > 0) this.levelPop -= dt;
@@ -461,7 +339,7 @@ export class Renderer {
     if (state) {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
       const at = state.time;
-      this.drawStains();
+      this.fx.drawGround(ctx, state, this.crowdOverride ?? crowdFamilyForChapter(state.chapter.number), this.viewW, this.viewH);
       if (this.squad) updateSquadPoses(this.squad, state, at); // 사주경계 자세 (결정 30, 표현층 전용)
       if (this.squad) drawSquadGround(ctx, this.squad);
       if (this.lootDrops && this.lootDrops.length > 0) drawLootDrops(ctx, this.spritesEnabled ? this.sprites : null, this.lootDrops, at);
@@ -475,28 +353,24 @@ export class Renderer {
       drawEnemyStatusFx(ctx, state, at, inView); // 감속·부식·표적 지정
       this.drawRings();
       this.drawProjectiles(state);
+      this.fx.drawMid(ctx, state); // 이펙트는 적 탄·조준 예고보다 아래
       drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트·목표 화살표 (objectiveView.ts)
       this.drawOrbit(state, at);
       if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
-      this.drawBursts();
       if (this.heals.length > 0) this.drawHeals();
-      this.drawSparks();
       if (this.squad) drawSquadOverlay(ctx, this.squad, at);
-      this.drawTexts();
       for (const layer of this.worldLayers.over) layer(ctx, state, at);
+      this.fx.drawTop(ctx, state); // 피해 숫자, 보스 공격 예고는 맨 위
     }
     ctx.restore();
 
     this.drawVignette(ox, oy, vw, vh);
     if (state) {
       this.drawBossPointer(state, ox, oy, vw, vh);
-      if (this.hurtFlash > 0) {
-        ctx.fillStyle = `rgba(255, 60, 80, ${Math.min(visualSettings().reduceMotion ? 0.14 : 0.35, this.hurtFlash * 1.4)})`;
-        ctx.fillRect(ox, oy, vw, vh);
-      }
+      if (this.hurtFlash > 0) drawHurtEdge(ctx, ox, oy, vw, vh, this.hurtFlash);
     }
   }
 
@@ -598,7 +472,7 @@ export class Renderer {
       const look = lookOf(e);
       // 첫 조우는 몸 전체가 화면 안에 들어왔을 때만 센다
       if (this.inView(state, e.x, e.y, -e.radius - 8)) {
-        this.sights.see(sightKey(look, isCrowd(look) ? skinForEnemy(family, e.id) : 'vanguard'), e.x, e.y, e.radius);
+        this.sights.see(sightKey(look, isCrowdKind(look) ? skinForEnemy(family, e.id) : 'vanguard'), e.x, e.y, e.radius);
       }
       this.drawCommanderShield(e);
     };
@@ -864,7 +738,6 @@ export class Renderer {
     ctx.fillRect(cx - u / 2, cy - u / 2, u, u);
   }
 
-  /** 처치 연출: 픽셀 고리 + 사방으로 튀는 체액 조각 (아트 픽셀 격자에 맞춤) */
   /** 치유: 녹색 픽셀 십자 6개가 반경 안에서 떠오르며 사라진다 */
   private drawHeals(): void {
     const ctx = this.ctx;
@@ -885,75 +758,6 @@ export class Renderer {
       }
     }
     ctx.globalAlpha = 1;
-  }
-
-  private drawBursts(): void {
-    const ctx = this.ctx;
-    for (const b of this.bursts) {
-      const t = 1 - b.life / BURST_LIFE;
-      ctx.globalAlpha = 1 - t * t;
-      // 짧게 번쩍이는 흰 중심
-      if (t < 0.35) {
-        const c = snap(b.size * 0.5 * (1 - t * 2));
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(snap(b.x) - c / 2, snap(b.y) - c / 2, c, c);
-      }
-      // 고리: 8방향 픽셀 점
-      ctx.fillStyle = b.color;
-      const ring = b.size * (0.5 + t);
-      for (let k = 0; k < 8; k++) {
-        const a = b.seed * 0.5 + (k * Math.PI) / 4;
-        ctx.fillRect(snap(b.x + Math.cos(a) * ring) - PX / 2, snap(b.y + Math.sin(a) * ring) - PX / 2, PX, PX);
-      }
-      // 체액 조각: 크기가 줄며 바깥으로 (중력 없이 탑다운)
-      const dist = b.size * (0.35 + t * 1.15);
-      const drop = Math.max(PX, snap(b.size * 0.22 * (1 - t)));
-      for (let k = 0; k < 6; k++) {
-        const a = b.seed + k * 1.047 + (k & 1) * 0.3;
-        const d = dist * (k & 1 ? 0.75 : 1);
-        ctx.fillRect(snap(b.x + Math.cos(a) * d) - drop / 2, snap(b.y + Math.sin(a) * d) - drop / 2, drop, drop);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  /** 처치 얼룩: 몇 초 동안 바닥에 남았다가 서서히 사라진다 (어둡게, 적·시료와 경쟁하지 않도록) */
-  private drawStains(): void {
-    if (this.stains.length === 0) return;
-    const ctx = this.ctx;
-    for (const st of this.stains) {
-      ctx.globalAlpha = 0.32 * Math.min(1, st.life / 1.5);
-      ctx.fillStyle = st.color;
-      const s = st.size;
-      const x = snap(st.x);
-      const y = snap(st.y);
-      // 가운데 덩어리 + 시드로 정한 방울 넷 (픽셀 사각형)
-      ctx.fillRect(x - snap(s * 0.6), y - snap(s * 0.4), snap(s * 1.2), snap(s * 0.8));
-      ctx.fillRect(x - snap(s * 0.4), y - snap(s * 0.6), snap(s * 0.8), snap(s * 1.2));
-      for (let k = 0; k < 4; k++) {
-        const h = hash2(st.seed, k);
-        const a = (h % 628) / 100;
-        const d = s * (0.9 + ((h >>> 10) % 60) / 100);
-        const w = Math.max(PX, snap(s * (0.15 + ((h >>> 16) % 20) / 100)));
-        ctx.fillRect(snap(x + Math.cos(a) * d) - w / 2, snap(y + Math.sin(a) * d) - w / 2, w, w);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  /** 피격 불꽃: 흰·노랑 픽셀 조각 3개가 짧게 튄다 */
-  private drawSparks(): void {
-    if (this.sparks.length === 0) return;
-    const ctx = this.ctx;
-    for (const sp of this.sparks) {
-      const t = 1 - sp.life / SPARK_LIFE;
-      ctx.fillStyle = t < 0.5 ? '#ffffff' : COLORS.muzzle;
-      const d = 6 + t * 12;
-      for (let k = 0; k < 3; k++) {
-        const a = sp.seed + k * 2.094;
-        ctx.fillRect(snap(sp.x + Math.cos(a) * d) - PX / 2, snap(sp.y + Math.sin(a) * d) - PX / 2, PX, PX);
-      }
-    }
   }
 
   /** 화면 가장자리를 살짝 어둡게 (화면 공간, 크기가 바뀔 때만 그라디언트를 새로 만든다) */
@@ -999,23 +803,6 @@ export class Renderer {
       ctx.fillText('LEVEL UP', p.x, ly);
       ctx.globalAlpha = 1;
     }
-  }
-
-  private drawTexts(): void {
-    const ctx = this.ctx;
-    ctx.font = `bold 13px ${FX_FONT}`;
-    ctx.textAlign = 'center';
-    // 카툰: 피해 숫자에 굵은 검정 외곽선
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = '#000';
-    for (const t of this.texts) {
-      ctx.globalAlpha = Math.min(1, t.life * 3);
-      ctx.strokeText(t.text, t.x, t.y);
-      ctx.fillStyle = '#fff';
-      ctx.fillText(t.text, t.x, t.y);
-    }
-    ctx.globalAlpha = 1;
   }
 
   /** 화면 밖 보스 방향 표시 */

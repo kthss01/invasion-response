@@ -45,6 +45,17 @@ export function normalizeVisual(raw: unknown): VisualSettings {
   return { fx, shake, reduceMotion: o.reduceMotion === true };
 }
 
+/** 운영체제의 "동작 줄이기" 설정 (prefers-reduced-motion) */
+function prefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** 움직임 줄이기를 고른 적이 없으면 운영체제 설정을 기본값으로 채운다 */
+export function withMotionDefault(raw: unknown, prefersReduced: boolean): unknown {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return typeof o.reduceMotion === 'boolean' ? o : { ...o, reduceMotion: prefersReduced };
+}
+
 export function visualSettings(): VisualSettings {
   if (!current) {
     let raw: unknown;
@@ -53,7 +64,7 @@ export function visualSettings(): VisualSettings {
     } catch {
       raw = null;
     }
-    current = normalizeVisual(raw);
+    current = normalizeVisual(withMotionDefault(raw, prefersReducedMotion()));
   }
   return current;
 }

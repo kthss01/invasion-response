@@ -6,6 +6,7 @@
 import { ABILITY_FX, PIXEL } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
 import type { SoldierDrawState } from './squadView';
+import { drawDisc } from './fx/bake';
 
 const PX = PIXEL.wuPerPx;
 const snap = (v: number): number => Math.round(v / PX) * PX;
@@ -39,8 +40,11 @@ export function drawFieldFxUnder(ctx: CanvasRenderingContext2D, state: RunState,
     if (!inView(z.x, z.y, z.radius)) continue;
     const fade = Math.min(1, z.left / ABILITY_FX.fadeSec);
     // 그을음 바닥
-    ctx.fillStyle = f.scorch;
-    pixelDisc(ctx, z.x, z.y, z.radius);
+    drawDisc(ctx, f.scorch, z.x, z.y, z.radius);
+    // 바닥에 번지는 불빛
+    ctx.globalAlpha = (0.13 + 0.04 * Math.sin(at * 9 + i)) * fade;
+    drawDisc(ctx, f.mid, z.x, z.y, z.radius * 0.85);
+    ctx.globalAlpha = 1;
     // 가장자리 불씨 고리 (주기마다 피해가 들어가는 순간 밝아진다)
     const pulse = z.tickLeft < 0.12 ? 1 : 0.55;
     ctx.globalAlpha = pulse * fade;
@@ -162,16 +166,15 @@ export function drawFieldFxOver(
     const dense = z.reduction >= 0.5 ? 1.25 : 1;
     for (let k = 0; k < sm.puffs; k++) {
       const seed = i * 17 + k * 5;
-      const a = rand(seed) * Math.PI * 2 + at * 0.15 * (k % 2 ? 1 : -1);
-      const d = Math.sqrt(rand(seed + 3)) * z.radius * 0.7;
-      const pr = z.radius * (0.28 + rand(seed + 4) * 0.18) * (1 + Math.sin(at * 0.8 + k) * 0.06);
+      // 가운데 큰 덩어리 하나, 나머지는 둘레에 고르게 놓아 반경 전체를 덮는다
+      const a = ((k + rand(seed) * 0.5) / sm.puffs) * Math.PI * 2 + at * 0.12;
+      const d = k === 0 ? 0 : z.radius * (0.45 + rand(seed + 3) * 0.2);
+      const pr = z.radius * (k === 0 ? 0.55 : 0.32 + rand(seed + 4) * 0.12) * (1 + Math.sin(at * 0.8 + k) * 0.06);
       const x = z.x + Math.cos(a) * d;
       const y = z.y + Math.sin(a) * d * 0.8;
       ctx.globalAlpha = sm.alpha * fade * dense * 0.55;
-      ctx.fillStyle = sm.dark;
-      pixelDisc(ctx, x, y + PX * 2, pr);
-      ctx.fillStyle = k % 3 === 0 ? sm.light : sm.mid;
-      pixelDisc(ctx, x, y, pr * 0.85);
+      drawDisc(ctx, sm.dark, x, y + PX * 2, pr);
+      drawDisc(ctx, k % 3 === 0 ? sm.light : sm.mid, x, y, pr * 0.85);
     }
     ctx.globalAlpha = 1;
   }

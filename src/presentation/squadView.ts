@@ -9,7 +9,6 @@ import {
   CLASS_WEAPON_KIND,
   PIXEL,
   SOLDIER_FX,
-  TIER_FX,
   WEAPON_SPRITE,
   type WeaponKind,
 } from '../content/visuals';
@@ -22,6 +21,7 @@ import type { ArmorTier } from './soldier/armorLook';
 import { fieldSheet } from './soldier/fieldSheets';
 import { FIELD_FRAMES, FIELD_ROWS } from './soldier/fieldSoldierArt';
 import type { SoldierAct } from './soldier/soldierActs';
+import { drawMuzzleFx } from './fx/weaponFx';
 import type { Grid, SpriteBank } from './sprites';
 
 /**
@@ -393,7 +393,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s:
   }
   if (weapon && !weaponBehind) drawCell(ctx, weapon, 0, dirRow(angle, weapon.rows), wx, wy, wScale);
   drawActProps(ctx, s, body, faceX, time, scale);
-  if (s.firing && !body.hideWeapon) drawMuzzle(ctx, { ...s, x: wx, y: wy - 2 }, angle);
+  if (s.firing && !body.hideWeapon) drawMuzzle(ctx, { ...s, x: wx, y: wy - 2 }, angle, time);
 }
 
 /** 동작 소품: 장전 탄창·탄띠, 투척 수류탄, 치료 십자 반짝임 (모두 픽셀 몇 칸) */
@@ -442,33 +442,15 @@ function drawActProps(ctx: CanvasRenderingContext2D, s: SoldierDrawState, body: 
   }
 }
 
-/** 단계 색 총구 섬광 (픽셀 십자) */
-function drawMuzzle(ctx: CanvasRenderingContext2D, s: SoldierDrawState, angle: number): void {
-  const m = weaponMuzzle(weaponKindOf(s), (s.radius / SHEET_RADIUS) * WEAPON_SPRITE.baseRadius * CARTOON.weaponScale);
+/** 총구 섬광: 총기 계열·무기 단계별 모양은 fx/weaponFx.ts */
+function drawMuzzle(ctx: CanvasRenderingContext2D, s: SoldierDrawState, angle: number, time: number): void {
+  const kind = weaponKindOf(s);
+  const m = weaponMuzzle(kind, (s.radius / SHEET_RADIUS) * WEAPON_SPRITE.baseRadius * CARTOON.weaponScale);
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
-  const x = snap(s.x + ca * m.x - sa * m.y);
-  const y = snap(s.y + 2 + sa * m.x + ca * m.y);
-  const fx = TIER_FX[s.tier];
-  // 기관총 예열(12.8): 예열될수록 화염 십자가 길어지고, 거의 다 오르면 대각 불꽃까지 (큰 총구 화염)
-  const heat = weaponKindOf(s) === 'mg' ? Math.max(0, Math.min(1, s.spin ?? 0)) : 0;
-  const arm = PX * (2 + Math.round(heat * 3));
-  ctx.fillStyle = fx.muzzle;
-  ctx.fillRect(x - arm, y - PX / 2, arm * 2, PX);
-  ctx.fillRect(x - PX / 2, y - arm, PX, arm * 2);
-  if (heat >= 0.75) {
-    for (const [dx, dy] of [
-      [1, 1],
-      [1, -1],
-      [-1, 1],
-      [-1, -1],
-    ]) {
-      ctx.fillRect(x + dx * PX * 2 - PX / 2, y + dy * PX * 2 - PX / 2, PX, PX);
-    }
-  }
-  ctx.fillStyle = fx.core;
-  ctx.fillRect(x - PX / 2, y - PX / 2, PX, PX);
-  if (heat >= 0.5) ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX * 3, PX);
+  // 기관총 예열(12.8): 예열될수록 화염이 길어진다
+  const heat = kind === 'mg' ? Math.max(0, Math.min(1, s.spin ?? 0)) : 0;
+  drawMuzzleFx(ctx, kind, s.tier, s.x + ca * m.x - sa * m.y, s.y + 2 + sa * m.x + ca * m.y, angle, heat, time);
 }
 
 /** 위 층: HP 막대, 분대장 표식, 출혈 시간 고리·숫자, 업힘 표시 */
