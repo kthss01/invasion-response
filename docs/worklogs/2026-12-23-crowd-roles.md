@@ -291,7 +291,7 @@ chapter-system 확인: 번식체·숙주·보수 드론·강하체는 코드에 
 | ![예고](img/2026-12-23-crowd-roles/mind-aim-1x.png) | ![교란](img/2026-12-23-crowd-roles/mind-struck-1x.png) |
 
 - 촬영: `... mind-aim,mind-struck`. 챕터 6 시드 42, 자동 생성·연결체·보스 끔, 분대 오른쪽 위에 통제체 1기를 세웠다(움직이지 않게). 교란이 걸린 대원은 `mindLeft` 4초(판정 실패)였다.
-- 그림(alien-art 6196678·7d70a50): 통제체 몸·예고 자세, 교란된 대원 투구 둘레의 자홍 고리(`mindLeft`), 의지로 버틴 대원 머리 위 "저항!"(`mindStruck.resisted`, 0.9초)이 붙었다. 같은 연결을 이쪽(1bb8ea8)에서도 넣어 `case 'mindStruck'`이 겹쳤으므로, alien-art 쪽 한 줄만 남기고 이쪽 것(시각 인자 포함)은 걷어 냈다.
+- 그림(alien-art 6196678·7d70a50): 통제체 몸·예고 자세, 교란된 대원 투구 둘레의 자홍 고리(`mindLeft`), 의지로 버틴 대원 머리 위 "저항!"(`mindStruck.resisted`, 0.9초)이 붙었다. 같은 연결을 이쪽(1bb8ea8)에서도 넣어 `case 'mindStruck'`이 겹쳤다. 두 세션이 서로 반대쪽을 지워(7753eea·5772cd1) 한때 연결이 아예 없어졌고, 7753eea 상태(시각을 넘기는 `handleEvents(events, time)` + `noteResist(index, time)`)로 되살렸다.
 
 ### 검사
 

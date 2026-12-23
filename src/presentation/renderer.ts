@@ -263,7 +263,8 @@ export class Renderer {
     this.pickupGlow = 0;
   }
 
-  handleEvents(events: readonly GameEvent[]): void {
+  /** time: 이 이벤트가 난 시뮬레이션 시각(state.time, draw 의 at 과 같은 기준) */
+  handleEvents(events: readonly GameEvent[], time = 0): void {
     noteSquadFireEvents(events); // 예광탄·치명타 연출 (squadFireFx.ts)
     this.fx.handle(events); // 총구·명중·처치·폭발·피해 숫자 (fx/)
     for (const ev of events) {
@@ -279,6 +280,9 @@ export class Renderer {
           break;
         case 'hostHatched':
           this.aliens.noteHatch(ev.id, ev.x, ev.y);
+          break;
+        case 'mindStruck':
+          if (ev.resisted) this.aliens.mind.noteResist(ev.target, time); // 의지 판정 성공 "저항!" (aliens/mindView.ts)
           break;
         case 'playerHurt':
           this.hurtFlash = 0.25;

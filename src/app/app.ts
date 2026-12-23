@@ -607,7 +607,7 @@ export class App {
     for (const ev of state.events) {
       if (ev.type === 'bossSpawned') this.ui.showBanner(`⚠ ${bossName(state)} 출현!`, 3); // 챕터 보스 이름 (작업 04)
     }
-    this.renderer.handleEvents(state.events);
+    this.renderer.handleEvents(state.events, state.time);
     this.campaign.handleEvents(state.events);
     this.tactical.handleEvents(state.events, state);
     // 첫 조우 (03 4.2, 작업 C): 무전 한 줄 + 0.5초 감속 + 캠페인 "조우함" 기록
