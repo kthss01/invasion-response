@@ -1,0 +1,15 @@
+/* 물건·연구 그림 (결정 68). 크기는 artView.ts ART_SIZE 가 정하고 여기서는 픽셀 유지와 테두리만 맡는다. */
+.art-pic {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.art-research {
+  box-sizing: content-box;
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
