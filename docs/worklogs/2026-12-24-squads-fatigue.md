@@ -1,4 +1,4 @@
-# 분대 배속과 피로도 (결정 80·90)
+# 분대 배속, 피로도, 모집 (결정 80·84·90)
 
 - 날짜: 2026-12-24, squad-roster 세션
 - 규칙과 수치: [16 문서](../design/16-squads-and-fatigue.md). 모두 [잠정]이다.
@@ -7,9 +7,10 @@
 
 - **규칙** (`src/meta/squads.ts`, `src/meta/fatigue.ts`): 첫 분대, 만들기·이름·배속·해체, 출격 기록, 혜택 판정, 피로 누적과 회복. 저장 형식 17.
 - **혜택**: 새 보너스를 만들지 않고 기존 분대장 계급 보너스(`COMMAND_BONUS`)를 분대 혜택으로 삼았다. 섞여 나가면 `RunLaunch.squadBonus = false`로 시뮬레이션이 끈다. 필드가 없으면 예전과 같아 테스트 모드와 측정 도구는 그대로다.
-- **분대 메뉴** (`src/presentation/squads/`): 격납고에 분대원이 모여 선 그림. 전신은 전장과 같은 필드 시트를 쓴다.
+- **분대 메뉴** (`src/presentation/squads/`): 격납고에 분대원이 총을 들고 모여 선 그림. 전신은 장비 창과 같은 그리기 함수를 쓴다. 분대장이 가운데 서고, 분대마다 다른 표식을 고른다. 대원을 누르면 병영의 대원 창이 열린다.
 - **출격 준비**: 분대 고르기, 혜택과 이유, 쉬는 분대원과 빈자리, 빈칸 채우기, 피로 표시. 6명 출격 칸이 1366×768 한 화면에 들어오게 머리줄을 한 줄로 모았다.
 - 병영·대원 고르기 창·귀환 결과에 소속과 피로를 보이고, 지친 대원은 초상 표정이 바뀐다.
+- **모집** (`src/meta/recruitment.ts`): 에너지 시료 20을 내고 신청하면 10일 뒤 신병 한 명. 구조한 사람은 경험치 60으로 시작한다. 하루 진행 결과에 `recruitsArrived`가 늘었고 지휘소에 "신병 도착" 카드가 뜬다.
 
 ## 바뀐 동작
 
@@ -18,6 +19,6 @@
 
 ## 도구
 
-- `npm run sim:economy`: 출격 방식별 피로 단계 비율 (`SQUAD_POLICY=fixed|squad|rotate|rest`)
+- `npm run sim:economy`: 출격 방식별 피로 단계 비율 (`SQUAD_POLICY=fixed|squad|rotate|rest`), 모집과 인원 (`RECRUIT_POLICY=on`, `SCENARIO=harsh`)
 - `node scripts/level-sim.mjs --fatigue 60`: 분대 전원의 피로를 정하고 승률을 잰다
 - `node scripts/run-checks.mjs squads`: 새 캠페인과 형식 16 저장의 브라우저 검사

@@ -1,19 +1,24 @@
 // 분대 배속 규칙 (16 문서 1·2절): 분대 만들기·이름·배속·해체, 분대 혜택 판정, 출격 기록.
 // 분대는 캠페인 내내 남는다. 대원은 한 분대에만 속하고, 어느 분대에도 없으면 예비 인원이다.
-import { SQUAD_ROSTER, defaultSquadName } from '../content/squads';
+import { SQUAD_EMBLEMS, SQUAD_ROSTER, defaultSquadName, findSquadEmblem, type SquadEmblemId } from '../content/squads';
 import type { MissionReport, RankIndex } from '../squad/contract';
 import { squadLeader } from './campaign';
 import type { CampaignState, MetaResult, SquadRecord } from './types';
 
 type Ranked = { id: string; rank: RankIndex };
 
-function emptySquad(serial: number, name: string): SquadRecord {
-  return { id: `q${serial}`, name, memberIds: [], sorties: 0, successes: 0, kills: 0, fallenIds: [] };
+/** 아직 쓰지 않은 첫 표식. 표식은 최대 분대 수보다 많다 */
+export function freeEmblem(squads: readonly Pick<SquadRecord, 'emblem'>[]): SquadEmblemId {
+  return (SQUAD_EMBLEMS.find((e) => !squads.some((q) => q.emblem === e.id)) ?? SQUAD_EMBLEMS[0]).id;
+}
+
+function emptySquad(serial: number, name: string, emblem: SquadEmblemId): SquadRecord {
+  return { id: `q${serial}`, name, emblem, memberIds: [], sorties: 0, successes: 0, kills: 0, fallenIds: [] };
 }
 
 /** 첫 분대: 계급 높은 순(같으면 명단 순)으로 정원까지. 새 캠페인과 옛 저장이 함께 쓴다 */
 export function foundingSquads(roster: readonly Ranked[]): Pick<CampaignState, 'squads' | 'nextSquadSerial'> {
-  const first = emptySquad(1, defaultSquadName(1));
+  const first = emptySquad(1, defaultSquadName(1), SQUAD_EMBLEMS[0].id);
   first.memberIds = roster
     .map((s, i) => ({ s, i }))
     .sort((a, b) => b.s.rank - a.s.rank || a.i - b.i)
@@ -34,7 +39,7 @@ export function createSquad(campaign: CampaignState): MetaResult<{ squadId: stri
   let name = defaultSquadName(c.nextSquadSerial);
   // 플레이어가 다른 분대에 이미 붙인 이름이면 다음 번호로 넘긴다
   for (let n = c.nextSquadSerial + 1; c.squads.some((q) => q.name === name); n++) name = defaultSquadName(n);
-  const squad = emptySquad(c.nextSquadSerial, name);
+  const squad = emptySquad(c.nextSquadSerial, name, freeEmblem(c.squads));
   c.nextSquadSerial += 1;
   c.squads.push(squad);
   return { ok: true, campaign: c, squadId: squad.id };
@@ -52,6 +57,17 @@ export function renameSquad(campaign: CampaignState, squadId: string, name: stri
   if (campaign.squads.some((q) => q.id !== squadId && q.name === next)) return { ok: false, error: 'squad_name_taken' };
   const c = structuredClone(campaign);
   c.squads.find((q) => q.id === squadId)!.name = next;
+  return { ok: true, campaign: c };
+}
+
+/** 표식 바꾸기. 분대를 표식으로 알아보게 하려고 겹치지 않게 한다 */
+export function setSquadEmblem(campaign: CampaignState, squadId: string, emblemId: string): MetaResult {
+  if (!campaign.squads.some((q) => q.id === squadId)) return { ok: false, error: 'unknown_squad' };
+  const emblem = findSquadEmblem(emblemId);
+  if (!emblem) return { ok: false, error: 'invalid_emblem' };
+  if (campaign.squads.some((q) => q.id !== squadId && q.emblem === emblem.id)) return { ok: false, error: 'emblem_taken' };
+  const c = structuredClone(campaign);
+  c.squads.find((q) => q.id === squadId)!.emblem = emblem.id;
   return { ok: true, campaign: c };
 }
 

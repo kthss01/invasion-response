@@ -58,6 +58,11 @@ export interface BaseCallbacks {
   onSquadCreate?(): void;
   onSquadRename?(squadId: string, name: string): void;
   onSquadDisband?(squadId: string): void;
+  onSquadEmblem?(squadId: string, emblemId: string): void;
+  /** 병영의 대원 창으로 (분대 그림에서 대원을 누를 때) */
+  onShowSoldier?(soldierId: string): void;
+  /** 일반 모집 신청 (결정 84) */
+  onRequestRecruit?(): void;
   onSquadAssign?(soldierId: string, squadId: string | null): void;
   onExit(): void;
   /** 지휘실 지하 격자 칸 (vm.base 가 있을 때). 없으면 칸 클릭은 무시 */

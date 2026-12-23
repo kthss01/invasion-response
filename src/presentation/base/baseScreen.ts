@@ -66,8 +66,11 @@ export interface BaseActions {
     create(): void;
     rename(squadId: string, name: string): void;
     disband(squadId: string): void;
+    emblem(squadId: string, emblemId: string): void;
     assign(soldierId: string, squadId: string | null): void;
   };
+  /** 일반 모집 신청 (결정 84, 메타 requestRecruit) */
+  requestRecruit?(): void;
   /** 위성 제작 주문 (메타 orderSatellites) */
   orderSatellites?(quantity: number): void;
 }
@@ -371,9 +374,11 @@ export class BaseScreen {
       onFillVacancies: () => {
         if (this.vm && this.ui?.squadId) this.setUi({ slots: fillVacancies(this.vm, this.ui.squadId, this.ui.slots) });
       },
+      onShowSoldier: (soldierId) => this.setUi({ tab: 'barracks', barracksView: 'soldiers', soldierId, showMemorial: false, classPick: null }),
+      onRequestRecruit: a.requestRecruit ? () => a.requestRecruit?.() : undefined,
       onViewSquad: (viewSquadId) => this.setUi({ viewSquadId }),
       onSquadLaunch: (id) => this.pickSquad(id, { tab: 'launch' }),
-      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadAssign: sq.assign } : {}),
+      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign } : {}),
       onExit: () => a.exit(),
       onBaseCell: (floor, col, st: CellStatus) => {
         const tab = st.phase === 'built' && st.facility ? FACILITY_TABS[st.facility] : undefined;

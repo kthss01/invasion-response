@@ -2,14 +2,14 @@
 // - 후보는 수송기에 실제로 탄 생존자(MissionReport.rescue.boarded)에게서만 나온다.
 // - 무작위는 미션 시드 + 생존자 번호로만 만든다. rngCounter 를 쓰지 않아 다른 사건을 흔들지 않는다.
 // - 후보는 만료되지 않는다. 영입에는 비용이 없고, 입대를 원하지 않는 사람은 영입할 수 없다.
-import { RANK_XP, RECRUIT, RECRUIT_STATS } from '../content/classes';
+import { RECRUIT, RECRUIT_STATS } from '../content/classes';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
 import { BACKGROUNDS, RESCUE_RULES, RESCUE_SUPPORT, findAptitude } from '../content/rescue';
 import { RESCUE_CIVILIANS } from '../content/rescueMission';
 import { findStrategyRegion } from '../content/strategy';
 import { Rng } from '../core/rng';
 import type { DeployedSoldier, MissionOffer, MissionReport, SoldierRecord } from '../squad/contract';
-import { gain, rookieRecord, toDeployed, trainingEffects } from './campaign';
+import { gain, recruitExperience, rookieRecord, toDeployed } from './campaign';
 import { mixSeed, pick, randInt } from './random';
 import { applyPanic, readySoldiers, regionState } from './strategy';
 import type { CampaignState, MetaResult, RescueCandidate } from './types';
@@ -93,8 +93,8 @@ export function enlistCandidate(campaign: CampaignState, candidateId: string): M
   c.rescue.candidates = c.rescue.candidates.filter((x) => x.id !== candidateId);
   c.rescue.enlisted += 1;
   const soldier = rookieRecord(found.id, found.name, found);
-  // 선발 입대 과정: 일병 경험치로 입대한다. 병영에서 바로 병과를 골라 일병이 된다 (결정 37)
-  if (trainingEffects(c).recruitRank1) soldier.xp = RANK_XP[1];
+  // 적진에서 버틴 경험이 있어 일반 모집 신병보다 앞서 시작한다 (결정 84)
+  soldier.xp = recruitExperience(c, RESCUE_RULES.enlistXp);
   c.roster.push(soldier);
   return { ok: true, campaign: c, soldier: structuredClone(soldier) };
 }

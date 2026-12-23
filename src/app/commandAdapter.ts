@@ -65,7 +65,7 @@ import {
   type ShortcutView,
 } from '../presentation/command/model';
 import type { BaseTab } from '../presentation/base/model';
-import type { MissionOffer } from '../squad/contract';
+import type { MissionOffer, SoldierRecord } from '../squad/contract';
 
 /** 작전 카드의 버튼: 작전실에서 견주기(기본) · 바로 출격 준비 · 나중에 (결정 74) */
 function missionActions(missionId: string | undefined): AlertView['actions'] {
@@ -676,7 +676,7 @@ export function panicChangeText(d: Record<string, number>): string {
 /** 하루 경과 결과 → 사건 카드 */
 export function dayAlerts(
   clock: CommandClock,
-  r: { completed: readonly string[]; foundryCompleted: readonly string[]; enhanceCompleted?: readonly EnhanceJob[]; baseEvents: readonly BaseEvent[] },
+  r: { completed: readonly string[]; foundryCompleted: readonly string[]; enhanceCompleted?: readonly EnhanceJob[]; recruitsArrived?: readonly SoldierRecord[]; baseEvents: readonly BaseEvent[] },
   c?: CampaignState,
 ): AlertView[] {
   const out: AlertView[] = [];
@@ -719,6 +719,20 @@ export function dayAlerts(
       body: [t.name, t.result, t.detail].filter((x) => x !== ''),
       voice: voiceFor('enhanceDone', job.soldierId),
       targetId: job.soldierId,
+      actions: [
+        { id: 'openBarracks', label: '병영으로' },
+        { id: 'dismiss', label: '확인' },
+      ],
+    });
+  }
+  for (const s of r.recruitsArrived ?? []) {
+    out.push({
+      id: id(),
+      type: 'recruitArrived',
+      title: '신병 도착',
+      body: [s.name, '모집에 응한 신병이다. 지금은 예비 인원이다.'],
+      voice: voiceFor('recruitArrived', s.id),
+      targetId: s.id,
       actions: [
         { id: 'openBarracks', label: '병영으로' },
         { id: 'dismiss', label: '확인' },
@@ -856,7 +870,7 @@ export function returnAlerts(clock: CommandClock, before: CampaignState, after: 
   }
   out.push(
     ...strategyAlerts(clock, after, d.strategyEvents),
-    ...dayAlerts(clock, { completed: d.researchCompleted, foundryCompleted: d.foundryCompleted, enhanceCompleted: d.enhanceCompleted, baseEvents: d.baseEvents }, after),
+    ...dayAlerts(clock, { completed: d.researchCompleted, foundryCompleted: d.foundryCompleted, enhanceCompleted: d.enhanceCompleted, recruitsArrived: d.recruitsArrived, baseEvents: d.baseEvents }, after),
     ...craftAlerts(clock, before, after),
     ...d.newContacts.map((k) => contactAlert(clock, after, k)),
     // 실패·철수로 다시 목록에 오른 같은 스토리 작전은 새 소식이 아니다

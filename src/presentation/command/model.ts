@@ -190,6 +190,8 @@ export type CommandAlertType =
   | 'manufactureDone'
   /** 유전자 시술·기갑 개조·감응 시험이 끝남 (강화 병사 09) */
   | 'enhanceDone'
+  /** 일반 모집 신병 도착 (결정 84) */
+  | 'recruitArrived'
   | 'facilityDone'
   | 'excavationDone'
   /** 같이 끝난 기지 일을 한 장으로 묶은 보고 (결정 74) */

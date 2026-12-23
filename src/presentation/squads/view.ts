@@ -3,12 +3,13 @@
 import './squads.css';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
 import { FATIGUE } from '../../content/fatigue';
-import { SQUAD_ROSTER } from '../../content/squads';
+import { SQUAD_EMBLEMS, SQUAD_ROSTER } from '../../content/squads';
 import { squadBenefit } from '../../meta/squads';
 import type { SoldierRecord } from '../../squad/contract';
 import type { BaseUiState, BaseViewModel, SquadView } from '../base/model';
 import { button, classBadge, el, fatigueTag, rankBadge, rosterSubject, sectionHead, type BaseCallbacks, type BaseRenderOptions } from '../base/viewParts';
-import { benefitText, defaultSquadId, deployBlockText, squadMembers, squadNameBlock, squadNameOf } from './model';
+import { squadEmblem } from './emblem';
+import { benefitText, defaultSquadId, deployBlockText, sceneOrder, squadLeaderOf, squadMembers, squadNameBlock, squadNameOf } from './model';
 import { memberFigure, squadBackdrop } from './scene';
 
 /** 초상과 이름표. 그림 속 대원과 아래 명단이 같은 모양을 쓴다 */
@@ -31,33 +32,52 @@ function namePlate(s: SoldierRecord, opts: BaseRenderOptions, note?: string): HT
   return plate;
 }
 
-function memberButton(s: SoldierRecord, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
-  const assign = cb.onSquadAssign;
-  const b = button('', () => assign?.(s.id, null), `sq-member${deployBlockText(s) ? ' is-out' : ''}`, !assign);
-  b.dataset.soldier = s.id;
-  b.title = `${s.name} ${CLASS_NAMES[s.classId]} — 누르면 예비 인원으로 뺀다`;
-  const figure = memberFigure(s);
-  if (figure) b.append(figure);
-  b.append(namePlate(s, opts), el('span', 'sq-act', '예비로 빼기'));
-  return b;
+/** 그림 속 대원 한 명. 그림을 누르면 병영의 대원 창이 열리고, 아래 단추로 예비 인원으로 뺀다 */
+function memberPlace(s: SoldierRecord, leader: boolean, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+  const box = el('div', `sq-member${deployBlockText(s) ? ' is-out' : ''}${leader ? ' is-leader' : ''}`);
+  box.dataset.soldier = s.id;
+  const open = button('', () => cb.onShowSoldier?.(s.id), 'sq-open', !cb.onShowSoldier);
+  open.title = `${s.name} ${CLASS_NAMES[s.classId]} — 병영의 대원 창을 연다`;
+  if (leader) open.append(el('span', 'sq-leader-tag', '분대장'));
+  open.append(memberFigure(s), namePlate(s, opts));
+  const out = button('예비로 빼기', () => cb.onSquadAssign?.(s.id, null), 'sq-out', !cb.onSquadAssign);
+  out.setAttribute('aria-label', `${s.name} 예비로 빼기`);
+  box.append(open, out);
+  return box;
 }
 
-/** 분대원이 모여 선 그림. 정원만큼 자리가 있고 빈자리는 윤곽으로 보인다 */
+/** 분대원이 모여 선 그림. 분대장이 가운데 서고, 정원까지 빈자리는 윤곽으로 보인다 */
 function squadScene(vm: BaseViewModel, squad: SquadView, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const fig = el('figure', 'sq-scene');
   const line = el('div', 'sq-line', undefined, { role: 'group', 'aria-label': `${squad.name} 대원` });
-  const members = squadMembers(vm, squad).sort((a, b) => b.rank - a.rank);
-  // 계급이 높은 대원이 가운데 선다
-  const order: SoldierRecord[] = [];
-  members.forEach((s, i) => (i % 2 === 0 ? order.push(s) : order.unshift(s)));
-  for (const s of order) line.append(memberButton(s, cb, opts));
-  for (let i = members.length; i < squad.capacity; i++) {
+  const leader = squadLeaderOf(vm, squad)?.id;
+  for (const s of sceneOrder(squadMembers(vm, squad), squad.capacity)) {
+    if (s) {
+      line.append(memberPlace(s, s.id === leader, cb, opts));
+      continue;
+    }
     const empty = el('div', 'sq-member is-empty');
     empty.append(el('span', 'sq-ghost', undefined, { 'aria-hidden': 'true' }), el('span', 'sq-empty-text', '빈자리'));
     line.append(empty);
   }
   fig.append(squadBackdrop(), line);
   return fig;
+}
+
+/** 표식 고르기. 다른 분대가 쓰는 표식은 막고 까닭을 적는다 */
+function emblemPicker(vm: BaseViewModel, squad: SquadView, cb: BaseCallbacks): HTMLElement {
+  const row = el('div', 'sq-emblems', undefined, { role: 'group', 'aria-label': '분대 표식' });
+  for (const e of SQUAD_EMBLEMS) {
+    const user = vm.squads?.find((q) => q.emblem === e.id && q.id !== squad.id);
+    const b = button('', () => cb.onSquadEmblem?.(squad.id, e.id), `sq-emblem-btn${squad.emblem === e.id ? ' on' : ''}`, !!user || !cb.onSquadEmblem);
+    b.dataset.emblemPick = e.id;
+    b.title = user ? `${e.name} — ${user.name}이(가) 쓰는 표식` : e.name;
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', String(squad.emblem === e.id));
+    b.append(squadEmblem(e.id));
+    row.append(b);
+  }
+  return row;
 }
 
 function renameForm(vm: BaseViewModel, squad: SquadView, cb: BaseCallbacks): HTMLElement {
@@ -81,7 +101,7 @@ function renameForm(vm: BaseViewModel, squad: SquadView, cb: BaseCallbacks): HTM
 
 function recordPanel(vm: BaseViewModel, squad: SquadView, cb: BaseCallbacks): HTMLElement {
   const box = el('div', 'sq-record');
-  box.append(renameForm(vm, squad, cb));
+  box.append(renameForm(vm, squad, cb), emblemPicker(vm, squad, cb));
   const members = squadMembers(vm, squad);
   // 소속 대원만 나갈 때의 혜택. 부상 중인 장교는 함께 나가지 못하므로 뺀다
   const b = benefitText(vm, squadBenefit(vm.squads ?? [], members.filter((s) => !deployBlockText(s))));
@@ -141,7 +161,7 @@ export function renderSquads(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbac
     const b = button('', () => cb.onViewSquad?.(q.id), `sq-tab${q.id === squad.id ? ' on' : ''}`);
     b.dataset.squad = q.id;
     b.setAttribute('aria-pressed', String(q.id === squad.id));
-    b.append(el('strong', undefined, q.name), el('span', 'ui-num', `${q.memberIds.length} / ${q.capacity}명`));
+    b.append(squadEmblem(q.emblem), el('strong', undefined, q.name), el('span', 'ui-num', `${q.memberIds.length} / ${q.capacity}명`));
     bar.append(b);
   }
   const limit = squads.length >= (vm.maxSquads ?? squads.length);

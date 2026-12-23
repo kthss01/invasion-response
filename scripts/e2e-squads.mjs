@@ -22,7 +22,7 @@ function check(name, ok, detail = '') {
 }
 async function shots(name) {
   if (!shotDir) return;
-  for (const [w, h] of [[1366, 768], [1920, 1080]]) {
+  for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
     await page.setViewportSize({ width: w, height: h });
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${shotDir}/squads-${name}-${w}.png` });
@@ -87,7 +87,13 @@ await page.evaluate((id) => (window.__sl.app.flow.campaign.roster.find((s) => s.
 await tab('squads');
 check('분대 메뉴: 정원 6자리 그림에 대원이 선다', (await page.locator('.sq-member').count()) === 6 && (await page.locator('.sq-member:not(.is-empty) .sq-figure').count()) === c0.squads[0].memberIds.length);
 check('장교가 있으면 분대 혜택을 받는다고 알린다', await page.locator('.sq-record .sq-benefit.is-on').isVisible());
+check('분대장이 가운데 자리에 서고 표시가 붙는다', await page.evaluate((id) => [...document.querySelectorAll('.sq-member')].findIndex((x) => x.dataset.soldier === id && x.querySelector('.sq-leader-tag')), officer) === 2);
+await page.locator('.sq-emblem-btn[data-emblem-pick="wave"]').click();
+check('분대 표식 바꾸기', (await camp()).squads[0].emblem === 'wave' && (await page.locator('.sq-tab.on .sq-emblem[data-emblem="wave"]').count()) === 1);
 await shots('1-menu');
+await page.locator(`.sq-member[data-soldier="${officer}"] .sq-open`).click();
+check('그림 속 대원을 누르면 병영의 대원 창이 열린다', (await page.locator(`${base} .base[data-tab="barracks"], ${base}.base[data-tab="barracks"], .base[data-tab="barracks"]`).count()) === 1 && (await page.locator(`.soldier-row.selected[data-soldier="${officer}"]`).count()) === 1);
+await tab('squads');
 
 await page.locator('#sq-name-input').fill('   ');
 await page.keyboard.press('Enter');
@@ -102,9 +108,9 @@ const mover = c0.squads[0].memberIds.at(-1);
 await page.locator(`.sq-pool[data-pool="others"] [data-soldier="${mover}"]`).click();
 let c = await camp();
 check('다른 분대 대원을 누르면 옮겨 온다', c.squads[1].memberIds.includes(mover) && !c.squads[0].memberIds.includes(mover));
-await page.locator(`.sq-member[data-soldier="${mover}"]`).click();
+await page.locator(`.sq-member[data-soldier="${mover}"] .sq-out`).click();
 c = await camp();
-check('그림 속 대원을 누르면 예비 인원이 된다', c.squads.every((q) => !q.memberIds.includes(mover)) && (await page.locator(`.sq-pool[data-pool="reserve"] [data-soldier="${mover}"]`).count()) === 1);
+check('예비로 빼기', c.squads.every((q) => !q.memberIds.includes(mover)) && (await page.locator(`.sq-pool[data-pool="reserve"] [data-soldier="${mover}"]`).count()) === 1);
 await page.locator('.sq-disband').click();
 check('빈 분대 해체', (await camp()).squads.length === 1);
 
@@ -176,12 +182,25 @@ check('병영 명단에 소속과 피로', (await page.locator('.soldier-squad')
 await shots('6-barracks');
 
 // ---------- 회복, 저장 ----------
+// 일반 모집 (결정 84): 신청 → 남은 날 → 열흘 뒤 도착은 아래에서 본다
+await page.evaluate(() => {
+  const f = window.__sl.app.flow;
+  f.campaign.materials.sample = 100;
+  f.toBase('barracks');
+});
+await page.locator('.recruit-request').click();
+check('일반 모집 신청: 비용을 내고 남은 날이 보인다', /10일 뒤 도착/.test(await page.locator('.recruit-wait').textContent()) && (await page.evaluate(() => window.__sl.app.flow.campaign.materials.sample)) === 80);
+await shots('7-recruit');
 const tired = await camp();
 await page.evaluate(() => window.__sl.app.flow.toCommand());
 await scanUntilCard(page, /^$/, 4); // 사건 카드는 모두 넘기고 나흘을 흘린다
 const rest = await camp();
 const days = rest.day - tired.day;
 check('쉬는 날마다 8씩 풀린다', days >= 3 && tired.roster.every((s) => (rest.roster.find((x) => x.id === s.id)?.fatigue ?? 0) === Math.max(0, s.fatigue - 8 * days)), `${days}일 ${JSON.stringify(rest.roster.map((s) => s.fatigue))}`);
+await page.evaluate(() => window.__sl.app.flow.toCommand());
+await scanUntilCard(page, /신병 도착/, 14);
+check('열흘 뒤 신병 도착 카드가 뜨고 예비 인원으로 들어온다', (await page.evaluate(() => window.__sl.app.flow.campaign.recruitOrder)) === null && (await camp()).roster.length === rest.roster.length + 1);
+await shots('8-arrival');
 await page.evaluate(() => window.__sl.app.flow.persist());
 await reload();
 check('저장하고 다시 열어도 분대가 같다', JSON.stringify((await camp()).squads) === JSON.stringify(rest.squads));
@@ -192,6 +211,7 @@ await page.evaluate((key) => {
   raw.schemaVersion = 16;
   delete raw.campaign.squads;
   delete raw.campaign.nextSquadSerial;
+  delete raw.campaign.recruitOrder;
   for (const s of raw.campaign.roster) delete s.fatigue;
   localStorage.setItem(key, JSON.stringify(raw));
 }, SAVE_KEY);

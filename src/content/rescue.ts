@@ -26,6 +26,8 @@ export const RESCUE_SUPPORT = { guaranteeBelow: 3, fillTo: 4, threatCap: 2 } as 
 export const RESCUE_RULES = {
   /** 입대 의사가 있을 확률 */
   willingChance: 0.65,
+  /** 영입할 때 이미 가진 경험치. 일병까지 100 이므로 작전 한 번이면 병과를 고른다 (결정 84: 구하러 갈 이유) */
+  enlistXp: 60,
   /** 명단이 이보다 적으면 작전마다 적어도 한 명은 입대를 원한다 (막힘 방지) */
   sureVolunteerBelow: 4,
   /** 같은 작전의 첫 귀향이 지역 공포를 낮추지 못할 때(공포 0·이탈)와 그 뒤 귀향마다 받는 시료 */

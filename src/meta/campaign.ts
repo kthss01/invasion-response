@@ -3,11 +3,12 @@
 import { startingInterceptors } from './air';
 import { startingPilots } from './pilots';
 import { newBaseLayout } from './facilities';
-import { RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
+import { RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem } from '../content/items';
 import { gunStockItem } from '../content/guns';
 import type { Cost } from '../content/items';
 import { RESCUE_MISSION } from '../content/rescue';
+import type { Rng } from '../core/rng';
 import { FAMILY_NAMES, GIVEN_NAMES } from '../content/names';
 import { CAMPAIGN_START_HOUR, STARTING_MATERIALS, STARTING_STAFFING, findTraining } from '../content/research';
 import type { TrainingEffect } from '../content/research';
@@ -61,6 +62,7 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
     rescue: { candidates: [], nextMissionDay: RESCUE_MISSION.firstDay, enlisted: 0, returned: 0 },
     squads: [],
     nextSquadSerial: 1,
+    recruitOrder: null,
     enhanceJobs: [],
     threat: 0,
     storyProgress: 0,
@@ -81,8 +83,12 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
 
 /** 신병 한 명을 만든다(캠페인의 일련번호·무작위를 소비한다). 명단에 넣지는 않는다. */
 export function createRecruit(c: CampaignState): SoldierRecord {
-  const rng = nextRng(c);
-  const used = new Set(c.roster.map((s) => s.name).concat(c.memorial.map((m) => m.name)));
+  return rollRecruit(c, nextRng(c));
+}
+
+/** 주어진 무작위로 신병을 굴린다. 일련번호만 쓴다 (시작 명단·일반 모집 공용) */
+export function rollRecruit(c: CampaignState, rng: Rng): SoldierRecord {
+  const used = new Set([...c.roster, ...c.memorial, ...c.rescue.candidates].map((p) => p.name));
   let name = '';
   // 이름이 겹치지 않게 몇 번 다시 뽑는다. 그래도 겹치면 그대로 쓴다(이름은 식별자가 아니다).
   for (let tries = 0; tries < 8; tries++) {
@@ -97,6 +103,11 @@ export function createRecruit(c: CampaignState): SoldierRecord {
   const mobility = randInt(rng, RECRUIT_STATS.mobility[0], RECRUIT_STATS.mobility[1]);
   const will = randInt(rng, RECRUIT_STATS.will[0], RECRUIT_STATS.will[1]);
   return rookieRecord(id, name, { aim, maxHp, mobility, will });
+}
+
+/** 새로 들어온 대원의 경험치: 선발 입대 과정을 마쳤으면 바로 병과를 고르는 일병 경험치(결정 37), 아니면 경력만큼 */
+export function recruitExperience(c: CampaignState, experience = 0): number {
+  return trainingEffects(c).recruitRank1 ? Math.max(RANK_XP[1], experience) : experience;
 }
 
 /** 기본 장비를 든 신병 기록 (시작 명단·구조 영입·지원 대원 공용) */

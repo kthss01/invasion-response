@@ -84,16 +84,18 @@
   flex-direction: column;
   gap: 0;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: flex-end;
   min-width: 0;
   padding: 0;
   background: none;
   border: 0;
 }
 .sq-figure {
-  width: 144px;
-  max-width: 100%;
-  aspect-ratio: 1;
+  width: 180px;
+  height: 144px;
+  /* 총이 옆 자리로 조금 넘어가도 자르지 않는다 */
+  margin: 0 -40px;
+  pointer-events: none;
   image-rendering: pixelated;
   filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.35));
 }
@@ -163,25 +165,46 @@
 .sq-member .fatigue-tag {
   align-self: center;
 }
-.sq-act {
+.sq-open {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.sq-open:hover:not(:disabled),
+.sq-open:focus-visible {
+  background: none;
+}
+.sq-open:hover:not(:disabled) .sq-plate,
+.sq-open:focus-visible .sq-plate {
+  border-color: var(--c-action);
+}
+.sq-leader-tag {
+  /* 그림 위에 띄워 분대장도 다른 대원과 같은 바닥에 선다 */
   position: absolute;
-  top: 4px;
-  padding: 1px 8px;
+  top: -22px;
+  padding: 1px 10px;
   font-size: var(--fs-label);
   color: var(--surface-0);
   background: var(--c-action);
-  opacity: 0;
 }
-.sq-member:hover:not(:disabled) .sq-act,
-.sq-member:focus-visible .sq-act {
-  opacity: 1;
-}
-.sq-member:hover:not(:disabled) .sq-plate,
-.sq-member:focus-visible .sq-plate {
+.sq-member.is-leader .sq-plate {
   border-color: var(--c-action);
 }
-.sq-member.is-empty {
-  justify-content: flex-end;
+.sq-out {
+  width: 100%;
+  padding: 2px 4px;
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+  background: rgba(11, 17, 25, 0.88);
+  border: 1px solid var(--edge-2);
+  border-top: 0;
 }
 .sq-ghost {
   width: 48px;
@@ -198,6 +221,45 @@
   text-align: center;
   background: rgba(11, 17, 25, 0.7);
   border: 1px dashed var(--edge-2);
+}
+
+/* 분대 표식과 작은 전신 줄 */
+.sq-emblem {
+  flex: none;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+}
+.sq-emblems {
+  display: flex;
+  gap: 4px;
+}
+.sq-emblem-btn {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-width: 0;
+  padding: 5px 0;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+}
+.sq-emblem-btn.on {
+  background: var(--c-action-bg);
+  border-color: var(--c-action);
+}
+.sq-emblem-btn:disabled {
+  opacity: 0.35;
+}
+.sq-lineup {
+  display: flex;
+  align-self: center;
+}
+.sq-lineup .sq-figure {
+  width: 30px;
+  height: 24px;
+  margin: 0 -6px;
+  filter: none;
 }
 
 /* 오른쪽: 이름, 혜택, 기록 */
@@ -424,6 +486,22 @@
   gap: 4px var(--sp-4);
   align-items: baseline;
   margin: 0;
+}
+.barracks-recruit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-2);
+}
+.barracks-recruit p {
+  margin: 0;
+}
+.recruit-control {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
 }
 .soldier-squad,
 .detail-squad {

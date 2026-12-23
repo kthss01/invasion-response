@@ -7,6 +7,7 @@ import { RANK_NAMES } from '../../content/content';
 import { fatigueStage } from '../../content/fatigue';
 import { SQUAD_ROSTER } from '../../content/squads';
 import { canDeploy } from '../../meta/enhance';
+import { squadLeader } from '../../meta/campaign';
 import { cleanSquadName, squadBenefit, squadOf, type SquadBenefit } from '../../meta/squads';
 import { SQUAD_SIZE, type SoldierRecord } from '../../squad/contract';
 import type { BaseUiState, BaseViewModel, SquadView } from '../base/model';
@@ -33,6 +34,20 @@ export function squadNameOf(vm: Pick<BaseViewModel, 'squads'>, soldierId: string
 
 export function squadMembers(vm: SquadVm, squad: SquadView): SoldierRecord[] {
   return squad.memberIds.flatMap((id) => vm.roster.find((s) => s.id === id) ?? []);
+}
+
+/** 그림에서 설 자리: 분대장(또는 계급이 가장 높은 대원)이 가운데, 계급이 낮을수록 바깥, 빈자리는 양 끝 (null) */
+export function sceneOrder(members: readonly SoldierRecord[], capacity: number): (SoldierRecord | null)[] {
+  const out: (SoldierRecord | null)[] = Array.from({ length: Math.max(capacity, members.length) }, () => null);
+  const mid = Math.floor((out.length - 1) / 2);
+  const seats = out.map((_, i) => i).sort((a, b) => Math.abs(a - mid - 0.1) - Math.abs(b - mid - 0.1));
+  [...members].sort((a, b) => b.rank - a.rank).forEach((s, i) => (out[seats[i]] = s));
+  return out;
+}
+
+/** 이 분대의 분대장: 소속 대원 가운데 계급이 가장 높은 장교 (쉬는 중이어도 표시한다). 장교가 없으면 null */
+export function squadLeaderOf(vm: SquadVm, squad: SquadView): SoldierRecord | null {
+  return squadLeader(squadMembers(vm, squad));
 }
 
 /** 처음 고를 분대: 이전 선택이 남아 있으면 그대로, 아니면 출격할 수 있는 대원이 가장 많은 분대 */

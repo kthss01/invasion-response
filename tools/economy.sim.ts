@@ -1,6 +1,6 @@
 // 자원 경제 측정 도구 (결정 51, 리뷰 2026-12-19 7.4). 고정 시드 캠페인을 메타 규칙으로 자동 진행하며
 // 3·5·10번째 작전과 한 달(30일) 시점의 자원 수입·지출, 자원이 모자라 못 한 연구·제작을 장부로 남긴다.
-// 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=14 MAX_DAY=없음 SCENARIO=base|fail2|noair|wound OUT=결과 파일. 시드 10개 약 4초)
+// 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=14 MAX_DAY=없음 SCENARIO=base|fail2|noair|wound|harsh OUT=결과 파일. 시드 10개 약 4초)
 //   SCENARIO=wound: 성공할 때마다 분대원 하나가 부상(돌아가며), 8번째 작전마다 철수하며 한 명 전사 [가정]. 하한 측정용
 // - 지상 런은 돌리지 않는다(1분 안팎 제한). 현장 획득(materialsGained)은 레벨 디자인 측정 도구(scripts/level-sim.mjs, 표준 봇,
 //   결정 53)로 잰 작전 종류 × 경과 개월 표(FIELD_LOOT)를 선형 보간한다. 파편 1·유해 2구는 고정. 철수 = 절반, 전멸 = 없음.
@@ -37,6 +37,7 @@ import {
   orderSatellites,
   passDays,
   enlistCandidate,
+  requestRecruit,
   returnCandidate,
   startResearch,
   hasOfficerSchool,
@@ -64,6 +65,9 @@ const TRACK_UNLOCKS = ['tier:laser', 'tier:pulse', 'analysis:rare'];
 const SCENARIO = process.env.SCENARIO ?? 'base';
 /** 분대 고르기: fixed = 늘 명단 앞 대원, rotate = 덜 지친 대원부터, rest = 앞 대원이 탈진하면 쉰다, squad = 앞 6명 분대에서 탈진한 대원만 교대 (16 문서 피로도 측정) */
 const SQUAD_POLICY = process.env.SQUAD_POLICY ?? 'fixed';
+/** 일반 모집(결정 84): off 쓰지 않음 · on 명단이 10명보다 적으면 신청 */
+const RECRUIT_POLICY = process.env.RECRUIT_POLICY ?? 'off';
+const staffing = { sorties: 0, short: 0, roster: 0, spent: 0 };
 const DAY_SNAPS = (process.env.DAY_SNAPS ?? '30').split(',').map(Number);
 const SNAP_AT = (process.env.SNAP_AT ?? '1,2,3,5,10').split(',').map(Number);
 const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
@@ -370,6 +374,15 @@ function basePhase(r: Run): void {
     book(r.ledger, '시민 귀향', before, have(res.campaign));
     c = res.campaign;
   }
+  if (RECRUIT_POLICY === 'on' && c.roster.length < 10) {
+    const before = have(c);
+    const res = requestRecruit(c);
+    if (res.ok) {
+      book(r.ledger, '일반 모집', before, have(res.campaign));
+      staffing.spent += 1;
+      c = res.campaign;
+    }
+  }
   // 시설: 다음 스토리 관문이 요구하는 시설 (전력이 모자라면 발전실 먼저)
   r.c = c;
   const story = nextStoryMission(c);
@@ -503,6 +516,14 @@ function handleContacts(r: Run): void {
 /** 대원 하나의 결과. wound 시나리오: 성공하면 하나가 부상(작전마다 돌아가며), 철수하면 하나 전사 */
 function soldierOutcome(r: Run, outcome: MissionReport['outcome'], i: number, n: number): 'ok' | 'wounded' | 'kia' {
   if (outcome === 'failed') return 'kia';
+  // 다치는 사람이 많은 경우 (체력 칸 대비): 작전마다 절반이 부상, 네 번에 한 번 전사 1명
+  if (SCENARIO === 'harsh') {
+    if (r.missions % 4 === 0 && i === 0) {
+      r.kia += 1;
+      return 'kia';
+    }
+    return (i + r.missions) % 2 === 0 ? 'wounded' : 'ok';
+  }
   if (SCENARIO !== 'wound' || i !== r.missions % Math.max(1, n)) return 'ok';
   if (outcome === 'aborted') {
     r.kia += 1;
@@ -607,6 +628,9 @@ function runCampaign(seed: number): Snapshot[] {
       const ch = chooseMission(r.c, offer.id, ids);
       if (ch.ok) {
         r.lastThreat = ch.launch.threat;
+        staffing.sorties += 1;
+        staffing.short += ids.length < ch.campaign.squadSize ? 1 : 0;
+        staffing.roster += ch.campaign.roster.length;
         for (const id of ids) sortieFatigue[fatigueStage(ch.campaign.roster.find((s) => s.id === id)?.fatigue).id] += 1;
         const squad = ch.launch.squad;
         const tiers: Record<string, number> = {};
@@ -684,6 +708,7 @@ it('자원 경제 측정', () => {
   ];
   const flown = Object.values(sortieFatigue).reduce((a, b) => a + b, 0);
   rows.push('', `분대 정책 ${SQUAD_POLICY}: 출격 때 피로 단계 ${FATIGUE_STAGES.map((d) => `${d.name} ${Math.round((sortieFatigue[d.id] / Math.max(1, flown)) * 100)}%`).join(', ')} (연인원 ${flown}명)`);
+  rows.push(`일반 모집 ${RECRUIT_POLICY}: 인원이 모자란 채 출격 ${Math.round((staffing.short / Math.max(1, staffing.sorties)) * 100)}%, 출격 때 명단 평균 ${(staffing.roster / Math.max(1, staffing.sorties)).toFixed(1)}명, 신청 캠페인당 ${(staffing.spent / SEEDS).toFixed(1)}회`);
   // 캠페인마다 주요 연구를 마친 날짜 (끝까지 못 하면 -)
   const finals = all.map((a) => a.find((x) => x.label === '끝')!);
   rows.push('', '## 주요 연구 해금 날짜 (캠페인별)', '');

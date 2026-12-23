@@ -1,26 +1,79 @@
 // 분대 화면의 그림 (결정 90): 출격 대기 격납고 배경과 대원 전신. 모두 코드로 그린 자체 도안이다.
-// 전신은 작전 화면과 같은 필드 시트(정면 대기 자세)를 써서 병과·방어구·피부색이 전장에서 보던 그대로다.
+// 전신은 장비 창과 같은 그리기 함수(drawSoldierFigure)를 써서 병과·방어구·총이 전장에서 보던 그대로다.
+import { fatigueStage } from '../../content/fatigue';
 import type { SoldierRecord } from '../../squad/contract';
+import { soldierGun } from '../base/model';
 import { armorTierOf } from '../soldier/armorLook';
-import { fieldSheet } from '../soldier/fieldSheets';
-import { FIELD_FRAMES, FIELD_ROWS } from '../soldier/fieldSoldierArt';
+import { activeSpriteBank } from '../sprites';
+import { drawSoldierFigure } from '../squadView';
 
+/** 전신 그림 영역 (월드 단위, 도트 하나 = 2). 총이 몸 밖으로 나오는 만큼 옆이 넓다 */
+const FIG_W = 60;
+const FIG_H = 48;
 const W = 320;
 const H = 110;
 const FLOOR = 74;
 
-/** 대원 전신 (아트 24px, 크기는 CSS). 부상 중이면 무릎 꿇은 자세 */
-export function memberFigure(s: SoldierRecord): HTMLCanvasElement | null {
-  const sheet = fieldSheet({ id: s.id, classId: s.classId, tier: s.loadout.weaponTier, armor: armorTierOf(s.loadout.armor) });
-  if (!sheet) return null;
+/**
+ * 대원 전신: 작전 화면과 같은 몸에 지금 든 총을 내려 들고 선다. 분대 메뉴와 출격 준비의 분대 단추가 함께 쓴다(크기는 CSS).
+ * 부상 중이면 무릎을 꿇고 총을 내려놓으며, 지치면 머리 옆에 땀방울이 보인다(지침 1개, 탈진 2개).
+ */
+export function memberFigure(s: SoldierRecord): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = sheet.cell;
-  c.height = sheet.cell;
+  c.width = FIG_W;
+  c.height = FIG_H;
   c.className = 'sq-figure';
   c.setAttribute('aria-hidden', 'true');
-  const col = s.status === 'wounded' ? FIELD_FRAMES.kneel : FIELD_FRAMES.idle[0];
-  c.getContext('2d')?.drawImage(sheet.canvas, col * sheet.cell, FIELD_ROWS.down * sheet.cell, sheet.cell, sheet.cell, 0, 0, sheet.cell, sheet.cell);
+  const g = c.getContext('2d');
+  if (!g) return c;
+  g.imageSmoothingEnabled = false;
+  const stage = fatigueStage(s.fatigue).id;
+  drawSoldierFigure(g, activeSpriteBank(), {
+    id: s.id,
+    name: s.name,
+    classId: s.classId,
+    tier: s.loadout.weaponTier,
+    armor: armorTierOf(s.loadout.armor),
+    gun: soldierGun(s),
+    x: FIG_W / 2,
+    y: FIG_H / 2,
+    radius: 14,
+    hp: 1,
+    maxHp: 1,
+    life: 'active',
+    faceX: 0,
+    faceY: 1,
+    aimX: 0.88,
+    aimY: 0.48,
+    moving: false,
+    hitFlash: false,
+    firing: false,
+    carrying: false,
+    carrierId: null,
+    bleedLeft: 0,
+    bleedMax: 0,
+    stabilized: false,
+    leader: false,
+    ...(s.status === 'wounded' ? { act: { kind: 'heal' as const, k: 0.5 } } : {}),
+  });
+  const drops = stage === 'exhausted' ? [[44, 6], [48, 12]] : stage === 'tired' ? [[44, 8]] : [];
+  for (const [x, y] of drops) {
+    g.fillStyle = '#0b1119';
+    g.fillRect(x - 2, y, 6, 8);
+    g.fillStyle = '#8fd3ff';
+    g.fillRect(x, y, 2, 2);
+    g.fillRect(x, y + 2, 2, 4);
+  }
   return c;
+}
+
+/** 분대원이 한 줄로 선 작은 그림 (출격 준비의 분대 고르기 단추) */
+export function squadLineup(members: readonly SoldierRecord[]): HTMLElement {
+  const row = document.createElement('span');
+  row.className = 'sq-lineup';
+  row.setAttribute('aria-hidden', 'true');
+  for (const s of members) row.append(memberFigure(s));
+  return row;
 }
 
 /** 출격 대기 격납고: 벽 패널, 천장 등, 뒤쪽 문, 수송기 뒷모습, 바닥 유도선. 움직이지 않는다 */

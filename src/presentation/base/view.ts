@@ -20,6 +20,8 @@ import { renderLab } from './labView';
 import { renderTraining } from './trainingView';
 import { hangarSummary } from '../hangar/model';
 import { pilotsWaiting } from './pilotBarracks';
+import { squadEmblem } from '../squads/emblem';
+import { squadLineup } from '../squads/scene';
 import { renderSquads } from '../squads/view';
 import { benefitText, deployBlockText, fillCandidates, slotBenefit, slotsUntouched, squadMembers } from '../squads/model';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, sectionHead, tacticsBlock } from './viewParts';
@@ -506,6 +508,9 @@ function squadRow(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLEl
     const b = button('', () => cb.onPickSquad?.(q.id), `sq-tab${q.id === squad.id ? ' on' : ''}`, !cb.onPickSquad);
     b.dataset.squad = q.id;
     b.setAttribute('aria-pressed', String(q.id === squad.id));
+    b.append(squadEmblem(q.emblem));
+    // 분대 메뉴와 같은 전신 그림. 분대가 많으면 줄이 넘치므로 고른 분대만 보인다
+    if (q.id === squad.id || vm.squads.length <= 2) b.append(squadLineup(members));
     b.append(el('strong', undefined, q.name), el('span', 'ui-num', `출격 가능 ${members.filter(isDeployable).length} / ${members.length}`));
     tabs.append(b);
   }

@@ -2,6 +2,7 @@
 // 캠페인 상태(작업 B, src/meta)는 아직 없으므로 공통 계약(src/squad/contract.ts) 타입으로만 구성한다.
 // 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
+import type { SquadEmblemId } from '../../content/squads';
 import type { HubAlert } from './hubSummary';
 import type { MissionIntelView } from './missionIntel';
 import type { MechBayView } from './mechView';
@@ -264,6 +265,7 @@ export interface RescueView {
 export interface SquadView {
   id: string;
   name: string;
+  emblem: SquadEmblemId;
   memberIds: string[];
   capacity: number;
   sorties: number;
@@ -273,7 +275,19 @@ export interface SquadView {
   fallen: string[];
 }
 
+/** 느린 일반 모집 (결정 84) */
+export interface RecruitmentView {
+  /** 도착까지 남은 날. 진행 중이 아니면 null, 0이면 명단에 자리가 나기를 기다리는 중 */
+  daysLeft: number | null;
+  days: number;
+  costText: string;
+  /** 신청할 수 없는 까닭. 없으면 null */
+  block: string | null;
+}
+
 export interface BaseViewModel {
+  /** 일반 모집. 목업에는 없을 수 있다 */
+  recruitment?: RecruitmentView;
   /** 분대 배속 (결정 80·90). 없으면(목업) 출격 칸을 명단 전체에서 채운다 */
   squads?: SquadView[];
   /** 만들 수 있는 최대 분대 수 */

@@ -52,6 +52,7 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   researchDone: { term: '■ 연구동 보고', icon: 'lab' },
   manufactureDone: { term: '■ 공작동 보고', icon: 'engineering' },
   enhanceDone: { term: '■ 강화 시술 보고', icon: 'medic' },
+  recruitArrived: { term: '■ 병영 보고', icon: 'medic' },
   facilityDone: { term: '■ 기지 시설 보고', icon: 'engineering' },
   excavationDone: { term: '■ 기지 시설 보고', icon: 'engineering' },
   satelliteOnline: { term: '■ 위성 관제', icon: 'satellite' },

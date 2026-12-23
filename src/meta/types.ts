@@ -3,7 +3,7 @@
 import type { SquadBenefit } from './squads';
 import type { BaseEvent, BaseLayout, BaseShortage } from './facilities';
 import type { AptitudeId } from '../content/rescue';
-import { SQUAD_ROSTER } from '../content/squads';
+import { SQUAD_ROSTER, type SquadEmblemId } from '../content/squads';
 import type { StrategyEvent, StrategyState } from './strategy/types';
 import type {
   ClassId,
@@ -118,10 +118,18 @@ export interface EnhanceJob {
   mech?: { suit: 1 | 2 | 3; pick?: string };
 }
 
+/** 진행 중인 일반 모집 (결정 84). daysLeft 가 0인데 남아 있으면 명단에 자리가 나기를 기다리는 중이다 */
+export interface RecruitOrder {
+  days: number;
+  daysLeft: number;
+}
+
 /** 계속 유지되는 분대 (16 문서). 규칙은 src/meta/squads.ts */
 export interface SquadRecord {
   id: string;
   name: string;
+  /** 분대 표식 (src/content/squads.ts SQUAD_EMBLEMS). 분대마다 다르다 */
+  emblem: SquadEmblemId;
   /** 배속된 대원 (배속한 순서) */
   memberIds: string[];
   /** 이 분대가 주로 나간 작전 수와 그중 성공 수 */
@@ -196,6 +204,8 @@ export interface CampaignState {
   squads: SquadRecord[];
   /** 분대 ID 일련번호 */
   nextSquadSerial: number;
+  /** 진행 중인 일반 모집 한 건 (결정 84, 저장 형식 17). 없으면 null */
+  recruitOrder: RecruitOrder | null;
   /** 진행 중인 강화 작업 (강화 병사 09, 저장 형식 16) */
   enhanceJobs: EnhanceJob[];
   /** 제작 중인 요격기 (06 5.3, 결정 56). 선택 — 없으면 주문 없음. 규칙은 src/meta/interceptorOrders.ts */
@@ -371,7 +381,11 @@ export type MetaError =
   | 'squad_not_empty'
   | 'last_squad'
   | 'invalid_squad_name'
-  | 'squad_name_taken';
+  | 'squad_name_taken'
+  | 'invalid_emblem'
+  | 'emblem_taken'
+  /** 일반 모집은 한 번에 한 명 (결정 84) */
+  | 'recruit_in_progress';
 
 export type MetaResult<T extends object = object> = ({ ok: true; campaign: CampaignState } & T) | { ok: false; error: MetaError };
 
@@ -449,6 +463,9 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   last_squad: '마지막 분대는 해체할 수 없습니다.',
   invalid_squad_name: `분대 이름은 1~${SQUAD_ROSTER.nameMax}자로 지어야 합니다.`,
   squad_name_taken: '다른 분대가 이미 쓰는 이름입니다.',
+  invalid_emblem: '알 수 없는 분대 표식입니다.',
+  emblem_taken: '다른 분대가 이미 쓰는 표식입니다.',
+  recruit_in_progress: '모집은 한 번에 한 명만 진행할 수 있습니다.',
 };
 
 /** 진급 알림 (디브리핑용) */
@@ -506,6 +523,8 @@ export interface MissionDebrief {
   foundryCompleted: string[];
   /** 같은 기간 끝난 강화 작업 */
   enhanceCompleted: EnhanceJob[];
+  /** 같은 기간 일반 모집으로 도착한 신병 */
+  recruitsArrived: SoldierRecord[];
   /** 같은 기간 새로 탐지된 비행체 */
   newContacts: UfoContactState[];
   /** 구조 작전 결과 (일반 구조 작전만): 현장 인원, 후보가 된 사람 */

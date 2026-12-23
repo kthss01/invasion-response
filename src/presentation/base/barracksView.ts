@@ -3,8 +3,8 @@
 import { CLASS_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
-import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView } from './model';
 import { barracksSwitch, renderPilotBarracks } from './pilotBarracks';
+import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView, type RecruitmentView } from './model';
 import { fatigueStage } from '../../content/fatigue';
 import { squadNameOf } from '../squads/model';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, tacticsBlock } from './viewParts';
@@ -239,6 +239,20 @@ function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiSta
   return box;
 }
 
+/** 느린 일반 모집 (결정 84): 신청 단추 또는 남은 날 */
+function recruitControl(r: RecruitmentView, cb: BaseCallbacks): HTMLElement {
+  const box = el('div', 'recruit-control');
+  if (r.daysLeft !== null) {
+    box.append(el('span', 'ui-tag tone-ally recruit-wait', r.daysLeft > 0 ? `신병 모집 중 — ${r.daysLeft}일 뒤 도착` : '신병이 명단에 자리가 나기를 기다린다'));
+    return box;
+  }
+  const b = button(`일반 모집 신청 — ${r.days}일 · ${r.costText}`, () => cb.onRequestRecruit?.(), 'ui-btn recruit-request', r.block !== null || !cb.onRequestRecruit);
+  b.title = r.block ?? '평범한 신병 한 명이 온다. 구조한 사람은 바로 합류하고 적성과 경험이 있다';
+  if (r.block) box.append(el('span', 'subtitle recruit-block', r.block));
+  box.append(b);
+  return box;
+}
+
 export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const sec = el('section', 'base-section barracks');
   const ready = vm.roster.filter(isDeployable).length;
@@ -272,7 +286,10 @@ export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallb
   tools.append(button(`구조한 사람들 (${rescued})`, () => cb.onOpenRescue(), `ui-btn open-rescue${rescued > 0 ? ' primary' : ''}`));
   if (request) tools.append(button('구조 요청 출격 준비', () => cb.onPrepareMission(request.id), 'ui-btn rescue-request'));
   tools.append(button(ui.showMemorial ? '명단 보기' : `추모 명단 (${vm.memorial.length})`, () => cb.onToggleMemorial(), 'ui-btn ghost memorial-toggle'));
-  const hint = el('p', 'subtitle barracks-recruit-hint', request ? `「${request.title}」 — 신병은 구조 작전에서 구한 사람 가운데 뽑는다` : '신병은 구조 작전에서 구한 사람 가운데 뽑는다. 다음 구조 요청을 기다리는 중');
+  const hint = el('div', 'barracks-recruit');
+  hint.append(el('p', 'subtitle barracks-recruit-hint', request ? `「${request.title}」 — 신병은 구조 작전에서 구한 사람 가운데 뽑는다` : '신병은 구조 작전에서 구한 사람 가운데 뽑는다. 다음 구조 요청을 기다리는 중'));
+  const recruit = vm.recruitment ? recruitControl(vm.recruitment, cb) : null;
+  if (recruit) hint.append(recruit);
   if (!ui.showMemorial) {
     const strip = pendingStrip(vm, cb, opts);
     if (strip) sec.append(strip);

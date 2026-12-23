@@ -156,7 +156,8 @@ export {
 export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
 
 // 분대 배속·혜택 (16 문서)
-export { squadOf, squadBenefit, createSquad, renameSquad, disbandSquad, assignToSquad } from './squads';
+export { squadOf, squadBenefit, createSquad, renameSquad, setSquadEmblem, disbandSquad, assignToSquad } from './squads';
+export { recruitBlock, requestRecruit } from './recruitment';
 export type { SquadBenefit } from './squads';
 
 // 강화 작업 틀 (강화 병사 09): 유전자 시술·기갑 개조·감응 시험

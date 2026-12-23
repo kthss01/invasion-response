@@ -70,6 +70,9 @@ import {
   pendingAbilityRanks,
   candidateRegionName,
   enlistCandidate,
+  recruitBlock,
+  requestRecruit,
+  setSquadEmblem,
   returnCandidate,
   returnReward,
   supportCount,
@@ -96,11 +99,12 @@ import { DEFECTION, SATELLITE, STRATEGY_REGIONS, findStrategyArea } from '../../
 import type { DefeatView } from './defeat';
 import { gunDisplayName, gunStats, gunItemId, findGun } from '../../content/guns';
 import { CLASS_NAMES, MATERIAL_NAMES } from '../../content/content';
-import { findAptitude, findBackground } from '../../content/rescue';
+import { RECRUITMENT } from '../../content/recruitment';
+import { RESCUE_RULES, findAptitude, findBackground } from '../../content/rescue';
 import { COMBAT_CLASSES, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
-import { classTraitText, recommendedClasses, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type RescueView, type RetrainView, type TrainingRow } from './model';
+import { classTraitText, costEntries, recommendedClasses, type RecruitmentView, type ClassChoiceView, type CouncilRequestRow, type GunOptionView, type RescueView, type RetrainView, type TrainingRow } from './model';
 import { RANK_NAMES } from '../../content/content';
-import type { MaterialId, RunLaunch, TargetPriority } from '../../squad/contract';
+import type { MaterialId, RunLaunch, SoldierRecord, TargetPriority } from '../../squad/contract';
 import { shortageText, type BaseActivity } from '../basebuild/model';
 import type { BaseActions } from './baseScreen';
 import type {
@@ -521,6 +525,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     squadSize: c.squadSize,
     squads: squadViews(c),
     maxSquads: SQUAD_ROSTER.maxSquads,
+    recruitment: recruitmentView(c),
     squadUpgrades,
     rescue: rescueView(c),
     rankXp: RANK_XP.slice(1),
@@ -542,6 +547,7 @@ function squadViews(c: CampaignState): SquadView[] {
   return c.squads.map((q) => ({
     id: q.id,
     name: q.name,
+    emblem: q.emblem,
     memberIds: q.memberIds.slice(),
     capacity: SQUAD_ROSTER.capacity,
     sorties: q.sorties,
@@ -549,6 +555,17 @@ function squadViews(c: CampaignState): SquadView[] {
     kills: q.kills,
     fallen: q.fallenIds.map((id) => c.memorial.find((m) => m.id === id)?.name ?? '이름을 알 수 없는 대원'),
   }));
+}
+
+/** 느린 일반 모집 (결정 84) */
+function recruitmentView(c: CampaignState): RecruitmentView {
+  const block = recruitBlock(c);
+  return {
+    daysLeft: c.recruitOrder?.daysLeft ?? null,
+    days: RECRUITMENT.days,
+    costText: costEntries(RECRUITMENT.cost).map(([m, n]) => `${MATERIAL_NAMES[m]} ${n}`).join(' · '),
+    block: block ? META_ERROR_TEXT[block] : null,
+  };
 }
 
 function returnRewardText(r: ReturnReward): string {
@@ -568,7 +585,7 @@ export function rescueView(c: CampaignState): RescueView {
         background: findBackground(x.background)?.name ?? '시민',
         region: candidateRegionName(x),
         aptitude: apt.name,
-        aptitudeText: apt.text,
+        aptitudeText: `${apt.text} · 생존 경험 +${RESCUE_RULES.enlistXp}`,
         ...(apt.suggests ? { suggests: CLASS_NAMES[apt.suggests] } : {}),
         willing: x.willing,
         stats: [['조준', x.aim], ['체력', x.maxHp], ['기동', x.mobility], ['의지', x.will]],
@@ -588,12 +605,14 @@ export function completionNotices(r: {
   completed?: readonly string[];
   foundryCompleted?: readonly string[];
   enhanceCompleted?: readonly EnhanceJob[];
+  recruitsArrived?: readonly SoldierRecord[];
   baseEvents?: readonly BaseEvent[];
 }, c?: CampaignState): string[] {
   const out: string[] = [];
   for (const e of r.baseEvents ?? []) if (e.kind === 'built') out.push(`완공: ${facilityDef(e.facility).name}`);
   for (const id of [...(r.researchCompleted ?? []), ...(r.completed ?? [])]) out.push(`연구 완료: ${findResearch(id)?.name ?? id}`);
   for (const id of r.foundryCompleted ?? []) out.push(`개량 완료: ${listFoundryName(id)}`);
+  for (const s of r.recruitsArrived ?? []) out.push(`신병 도착: ${s.name} — 지금은 예비 인원이다`);
   for (const job of c ? (r.enhanceCompleted ?? []) : []) {
     const t = enhanceResultText(c!, job);
     if (t) out.push(`${t.name} — ${t.result}`);
@@ -725,6 +744,13 @@ export const campaignActions = {
   },
   squadDisband(c: CampaignState, squadId: string): AdapterResult {
     return fromMeta(disbandSquad(c, squadId));
+  },
+  squadEmblem(c: CampaignState, squadId: string, emblemId: string): AdapterResult {
+    return fromMeta(setSquadEmblem(c, squadId, emblemId));
+  },
+  /** 일반 모집 신청 (결정 84) */
+  requestRecruit(c: CampaignState): AdapterResult {
+    return fromMeta(requestRecruit(c), [`신병 모집을 신청했다 — ${RECRUITMENT.days}일 뒤 한 명이 온다`]);
   },
   squadAssign(c: CampaignState, soldierId: string, squadId: string | null): AdapterResult {
     return fromMeta(assignToSquad(c, soldierId, squadId));
@@ -877,7 +903,9 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
       rename: (id, name) => run(campaignActions.squadRename(c(), id, name)),
       disband: (id) => run(campaignActions.squadDisband(c(), id)),
       assign: (id, squadId) => run(campaignActions.squadAssign(c(), id, squadId)),
+      emblem: (id, emblem) => run(campaignActions.squadEmblem(c(), id, emblem)),
     },
+    requestRecruit: () => run(campaignActions.requestRecruit(c())),
     craft: (id) => run(campaignActions.craft(c(), id)),
     research: (id) => run(campaignActions.research(c(), id)),
     squadUpgrade: (size) => run(campaignActions.squadUpgrade(c(), size)),

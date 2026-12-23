@@ -19,7 +19,7 @@ export interface NewsItem {
 export const NEWS_MAX = 30;
 
 /** 한 장으로 묶는 기지 완료 보고 */
-const BASE_DONE: ReadonlySet<CommandAlertType> = new Set(['facilityDone', 'manufactureDone', 'enhanceDone', 'baseReport']);
+const BASE_DONE: ReadonlySet<CommandAlertType> = new Set(['facilityDone', 'manufactureDone', 'enhanceDone', 'recruitArrived', 'baseReport']);
 
 const calm = (news: readonly AlertNewsView[]): boolean => news.every((n) => n.tone !== 'bad' && n.shifts.every((s) => s.after <= s.before && !s.left));
 

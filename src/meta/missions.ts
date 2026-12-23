@@ -308,6 +308,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     baseEvents: [],
     foundryCompleted: [],
     enhanceCompleted: [],
+    recruitsArrived: [],
     newContacts: [],
     strategyEvents: [],
     leftBehind: structuredClone(active.leftBehind ?? []),
@@ -420,6 +421,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
   debrief.baseEvents = days.baseEvents;
   debrief.foundryCompleted = days.foundryCompleted;
   debrief.enhanceCompleted = days.enhanceCompleted;
+  debrief.recruitsArrived = days.recruitsArrived;
   debrief.newContacts = days.newContacts;
   debrief.strategyEvents.push(...days.strategyEvents);
   c.log.push({ missionNumber, missionId: offer.id, title: offer.title, story: offer.story, outcome: report.outcome, kia: debrief.kia.length });

@@ -4,7 +4,7 @@
 // - 시간: 하루가 지나면 연구 → 개량 공방 → 요격기·접촉 → 전략층(납치·테러·위성·월간 보고) → 기지 공사 순서로 진행한다(advanceCampaignDays).
 //   작전 1회 = 3일.
 import type { FacilityId } from '../content/facilities';
-import type { ResearchId, ResourceBag } from '../squad/contract';
+import type { ResearchId, ResourceBag, SoldierRecord } from '../squad/contract';
 import { MATERIAL_IDS, addKey, isMaterialId } from './campaign';
 import {
   advanceDays as advanceBaseDays,
@@ -26,6 +26,7 @@ import { nowHour } from './clock';
 import type { StrategyEvent } from './strategy';
 import { advanceFoundryDay, totalEngineers } from './foundry';
 import { advanceEnhanceDay } from './enhance';
+import { advanceRecruitDay } from './recruitment';
 import { advanceFatigueDay } from './fatigue';
 import { advanceDays as advanceResearchDays, unlockedSet } from './research';
 import type { BaseActionResult, CampaignState, EnhanceJob, MetaResult, UfoContactState } from './types';
@@ -175,12 +176,13 @@ export function legacyBaseLayout(seed: number, facilities: readonly FacilityId[]
 export function advanceCampaignDays(
   c: CampaignState,
   days: number,
-): { researchCompleted: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; enhanceCompleted: EnhanceJob[]; newContacts: UfoContactState[]; strategyEvents: StrategyEvent[] } {
+): { researchCompleted: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; enhanceCompleted: EnhanceJob[]; recruitsArrived: SoldierRecord[]; newContacts: UfoContactState[]; strategyEvents: StrategyEvent[] } {
   const researchCompleted: ResearchId[] = [];
   const strategyEvents: StrategyEvent[] = [];
   const baseEvents: BaseEvent[] = [];
   const foundryCompleted: string[] = [];
   const enhanceCompleted: EnhanceJob[] = [];
+  const recruitsArrived: SoldierRecord[] = [];
   const newContacts: UfoContactState[] = [];
   const n = Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 0;
   for (let d = 0; d < n; d++) {
@@ -188,6 +190,7 @@ export function advanceCampaignDays(
     foundryCompleted.push(...advanceFoundryDay(c));
     enhanceCompleted.push(...advanceEnhanceDay(c));
     advanceFatigueDay(c);
+    recruitsArrived.push(...advanceRecruitDay(c));
     newContacts.push(...advanceAirDay(c, strategyEvents));
     strategyEvents.push(...advanceStrategyDay(c));
     const r = advanceBaseDays(c.base, 1);
@@ -196,7 +199,7 @@ export function advanceCampaignDays(
     adjustKey(c, 'sample', r.refund);
     syncStaffing(c);
   }
-  return { researchCompleted, baseEvents, foundryCompleted, enhanceCompleted, newContacts, strategyEvents };
+  return { researchCompleted, baseEvents, foundryCompleted, enhanceCompleted, recruitsArrived, newContacts, strategyEvents };
 }
 
 export type CampaignAdvance = ReturnType<typeof advanceCampaignDays> & { daysPassed: number };
@@ -206,7 +209,7 @@ export type CampaignAdvance = ReturnType<typeof advanceCampaignDays> & { daysPas
  * 그 사이에는 지금 시각으로 미션 시한만 판정한다(시한은 자정이 아니라 그 시각에 끝난다, 결정 51의 5).
  */
 export function advanceCampaignHours(c: CampaignState, hours: number): CampaignAdvance {
-  const out: CampaignAdvance = { researchCompleted: [], baseEvents: [], foundryCompleted: [], enhanceCompleted: [], newContacts: [], strategyEvents: [], daysPassed: 0 };
+  const out: CampaignAdvance = { researchCompleted: [], baseEvents: [], foundryCompleted: [], enhanceCompleted: [], recruitsArrived: [], newContacts: [], strategyEvents: [], daysPassed: 0 };
   let left = Number.isFinite(hours) ? Math.max(0, Math.floor(hours)) : 0;
   if (left > 0) out.strategyEvents.push(...advanceIncidents(c));
   while (left > 0) {
@@ -228,19 +231,20 @@ export function advanceCampaignHours(c: CampaignState, hours: number): CampaignA
     out.baseEvents.push(...r.baseEvents);
     out.foundryCompleted.push(...r.foundryCompleted);
     out.enhanceCompleted.push(...r.enhanceCompleted);
+    out.recruitsArrived.push(...r.recruitsArrived);
     out.newContacts.push(...r.newContacts);
     out.strategyEvents.push(...r.strategyEvents, ...advanceIncidents(c));
   }
   return out;
 }
 
-type PassResult = MetaResult<{ completed: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; enhanceCompleted: EnhanceJob[]; newContacts: UfoContactState[]; strategyEvents: StrategyEvent[]; daysPassed: number }>;
+type PassResult = MetaResult<{ completed: ResearchId[]; baseEvents: BaseEvent[]; foundryCompleted: string[]; enhanceCompleted: EnhanceJob[]; recruitsArrived: SoldierRecord[]; newContacts: UfoContactState[]; strategyEvents: StrategyEvent[]; daysPassed: number }>;
 
 /** 시간을 시간 단위로 흘린다 (지구 상황판 "감시 진행"용 공개 함수) */
 export function passHours(campaign: CampaignState, hours: number): PassResult {
   const c = structuredClone(campaign);
   const r = advanceCampaignHours(c, hours);
-  return { ok: true, campaign: c, completed: r.researchCompleted, baseEvents: r.baseEvents, foundryCompleted: r.foundryCompleted, enhanceCompleted: r.enhanceCompleted, newContacts: r.newContacts, strategyEvents: r.strategyEvents, daysPassed: r.daysPassed };
+  return { ok: true, campaign: c, completed: r.researchCompleted, baseEvents: r.baseEvents, foundryCompleted: r.foundryCompleted, enhanceCompleted: r.enhanceCompleted, recruitsArrived: r.recruitsArrived, newContacts: r.newContacts, strategyEvents: r.strategyEvents, daysPassed: r.daysPassed };
 }
 
 /** 시간을 일 단위로 흘린다 (= passHours(24 × days): 시각은 그대로, 하루 진행 days 번) */
