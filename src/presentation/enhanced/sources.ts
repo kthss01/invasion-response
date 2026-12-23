@@ -1,6 +1,7 @@
 // 강화 병사 그림이 읽는 시뮬레이션 상태의 모양. 이름은 분담 노트에 mech·psi 세션이 적은 그대로다.
 // 그림은 이 파일의 함수로만 상태를 읽는다. 필드가 없는 런(강화 병사가 없는 작전)에서는 모두 비어 있다.
 import type { WeaponTier } from '../../squad/contract';
+import type { MechEvent } from '../../simulation/mech';
 import type { PsiEvent } from '../../simulation/psi';
 import type { Enemy, GameEvent, RunState, Soldier } from '../../simulation/state';
 import type { MechGear, MechLook, MechStage } from './mechBody';
@@ -23,13 +24,13 @@ export interface MistState { x: number; y: number; radius: number; left: number 
 export interface WardState { x: number; y: number; radius: number; left: number; max: number; strength: number; strengthMax: number }
 export interface EnemyPsi { fearLeft: number; dominateLeft: number; dominateMax: number }
 
-export const mechOf = (s: Soldier): MechState | undefined => (s as { mech?: MechState }).mech;
+export const mechOf = (s: Soldier): MechState | undefined => s.mech;
 /** 슈트를 입고 있는가 */
 export const inSuit = (s: Soldier): boolean => {
   const m = mechOf(s);
   return !!m && !m.lost;
 };
-export const mechFieldOf = (state: RunState): { mines: readonly MineState[]; mists: readonly MistState[] } | undefined => (state as { mechFx?: { mines: MineState[]; mists: MistState[] } }).mechFx;
+export const mechFieldOf = (state: RunState): { mines: readonly MineState[]; mists: readonly MistState[] } | undefined => state.mechFx;
 export const wardsOf = (state: RunState): readonly WardState[] | undefined => state.psi?.wards;
 export const enemyPsiOf = (e: Enemy): EnemyPsi | undefined => e.psi;
 export const isPsi = (s: Soldier): boolean => s.psi !== undefined;
@@ -77,12 +78,7 @@ export function mechDrawOf(s: Soldier): MechDraw | undefined {
 
 /** 강화 병사 이벤트 (그림이 쓰는 것만) */
 export type EnhancedEvent =
-  | { type: 'mechPunch'; index: number; x: number; y: number; radius: number }
-  | { type: 'mechMineLaid'; index: number; x: number; y: number }
-  | { type: 'mechMist'; index: number; x: number; y: number; radius: number; duration: number }
-  | { type: 'mechShock'; index: number; x: number; y: number; radius: number }
-  | { type: 'mechRepaired'; index: number; x: number; y: number }
-  | { type: 'mechEjected'; index: number; by: number; x: number; y: number }
+  | MechEvent
   | PsiEvent
   | { type: 'abilityTriggered'; index: number; abilityId: string; x: number; y: number };
 

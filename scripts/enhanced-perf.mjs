@@ -1,4 +1,5 @@
-// 강화 병사 그림의 프레임 비용: 적 200마리 전투에서 강화 없음 ↔ 기갑병 2명 + 감응 효과를 번갈아 잰다 (E2E 빌드).
+// 강화 병사 그림의 프레임 비용: 적 200마리 전투에서 강화 없음 ↔ 기갑병 2명 + 감응병을 번갈아 잰다 (E2E 빌드).
+// 강화 쪽은 실제 규칙으로 싸우면서, 0.4초마다 큰 효과(돔·안개·화염·충격파·파동)를 겹쳐 켜 가장 붐비는 순간을 이어 간다.
 // 사용법: node scripts/enhanced-perf.mjs <e2e 빌드 URL> [적 수=200] [되풀이=3] [측정초=5]
 // 같은 빌드, 같은 시드, 같은 부하에서 번갈아 재므로 컴퓨터의 다른 부하가 두 쪽에 비슷하게 섞인다. 약 1분 걸린다.
 import { chromium } from 'playwright-core';
@@ -18,20 +19,26 @@ for (let i = 0; i < rounds; i++) {
       const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
       await sl.imagesSettled();
       sl.app.startRun(42);
+      if (on) {
+        // 실제 출격: 2단계(화염·유탄)와 3단계(주먹·안개·충격파) 기갑병, 감응병
+        const launch = structuredClone(sl.app.state.launch);
+        Object.assign(launch.squad[0], { mech: { suit: 2, picks: ['mech_flamer', 'mech_grenade'] }, abilities: [] });
+        Object.assign(launch.squad[1], { mech: { suit: 3, picks: ['mech_charge_punch', 'mech_repair_mist', 'mech_shock'] }, abilities: [] });
+        launch.squad[2].psi = { level: 3, picks: ['psi_dread', 'psi_ward'] };
+        sl.app.startCampaignRun(launch, 42);
+      }
+      const s = sl.app.state;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
       sl.fastForward(6);
       sl.stressFixture(count, false);
-      const s = sl.app.state;
       let timer = 0;
       if (on) {
-        const mech = (i, suit, abilities, o) => { const m = s.squad[i]; m.radius = 17 + suit; m.abilities = abilities; m.mech = { suit, lost: false, repairsLeft: 1, hatch: 0, repair: 0, dash: null, flameLeft: 0, flameX: 0, flameY: 0, ...o }; };
-        mech(0, 2, ['mech_flamer', 'mech_grenade'], { flameLeft: 1e9, flameX: 1, flameY: 0 });
-        mech(1, 3, ['mech_charge_punch', 'mech_repair_mist', 'mech_shock'], {});
         const c = s.squad[2];
-        c.psi = { level: 3, abilities: [], uses: 0, gapLeft: 1e9 };
         let k = 0;
         const beat = () => {
           const p = s.player;
-          s.mechFx = { mines: [0, 1, 2, 3].map((id) => ({ id, x: p.x - 120 + id * 70, y: p.y + 90, armLeft: 0, left: 20, owner: 0 })), mists: [{ x: p.x, y: p.y, radius: 90, left: 6, owner: 1 }] };
+          s.mechFx.mists = [{ x: p.x, y: p.y, radius: 120, left: 6, owner: 1 }];
+          s.squad[0].mech.flameLeft = 1;
           s.psi = { ...(s.psi ?? {}), wards: [{ x: p.x, y: p.y, radius: 150, left: 5, max: 7, strength: 9, strengthMax: 14, by: 2, blocked: new Set() }] };
           const near = s.enemies.filter((e) => e.alive).slice(0, 14);
           near.forEach((e, j) => { e.psi = { fearLeft: j ? 2 : 0, dominateLeft: j ? 0 : 6, dominateMax: 8, by: 2, attackLeft: 1e9 }; });

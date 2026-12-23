@@ -26,14 +26,14 @@ export interface MechAbilityDef extends Omit<AbilityDef, 'classId' | 'rank' | 'l
   trace?: CombatClassId;
 }
 
-/** 슈트 능력 (단계마다 2개 중 1개)과 원래 병과의 흔적. 모두 자동 발동. 아이콘은 새로 그리기 전까지 기존 것을 빌린다 */
+/** 슈트 능력 (단계마다 2개 중 1개)과 원래 병과의 흔적. 모두 자동 발동. 흔적 능력의 아이콘은 기존 것을 빌린다 */
 export const MECH_ABILITIES: readonly MechAbilityDef[] = [
-  { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 달려들어 내리친다. 주변 적에게 큰 피해를 주고 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'breach' },
-  { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2초 동안 앞쪽 부채꼴에 불을 뿜는다. 붙은 무리를 태운다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear', durationSec: 2 }, icon: 'firestorm' },
-  { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄을 쏜다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'blast' },
-  { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '5초 동안 안개를 깔아 슈트와 주변 대원을 회복한다. 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 16, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'heal-plus' },
-  { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 3개를 뿌린다. 밟으면 터진다', trigger: { kind: 'cooldown', cooldownSec: 9, condition: 'targetInRange' }, icon: 'barrage' },
-  { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 주변 적에게 피해를 주고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'shock' },
+  { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 달려들어 내리친다. 주변 적에게 큰 피해를 주고 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'mech-charge-punch' },
+  { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2초 동안 앞쪽 부채꼴에 불을 뿜는다. 붙은 무리를 태운다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear', durationSec: 2 }, icon: 'mech-flamer' },
+  { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄을 쏜다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
+  { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '5초 동안 안개를 깔아 슈트와 주변 대원을 회복한다. 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 16, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'mech-repair-mist' },
+  { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 3개를 뿌린다. 밟으면 터진다', trigger: { kind: 'cooldown', cooldownSec: 9, condition: 'targetInRange' }, icon: 'mech-mines' },
+  { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 주변 적에게 피해를 주고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'mech-shock' },
   { id: 'mech_trace_assault', trace: 'assault', name: '몸싸움', description: '돌격병의 흔적: 닿은 적에게 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'dodge' },
   { id: 'mech_trace_heavy', trace: 'heavy', name: '등 뒤 지키기', description: '중화기병의 흔적: 기갑병 뒤쪽 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'guard' },
   { id: 'mech_trace_sniper', trace: 'sniper', name: '고정 조준', description: '저격병의 흔적: 멈춰서 쏘면 기관포가 덜 퍼진다', trigger: { kind: 'passive' }, icon: 'steady' },

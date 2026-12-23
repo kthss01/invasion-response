@@ -20,8 +20,6 @@ const rnd = (n: number): number => {
   return v - Math.floor(v);
 };
 
-/** 화염 방사의 길이와 반각 (판정 수치를 받지 못했을 때) */
-export const FLAME_SHAPE = { range: 130, half: 0.42 };
 const FLAME_STEPS = [
   { at: 0, color: '#fff6d0', r: 5 },
   { at: 0.18, color: '#ffd45a', r: 8 },
@@ -158,7 +156,8 @@ export function drawMechGround(ctx: CanvasRenderingContext2D, state: RunState, t
 }
 
 /** 대원보다 위: 불길, 안개, 돌진 잔상 */
-export function drawMechAir(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: InView, lookOf: (index: number) => MechLook | null, flame = FLAME_SHAPE): void {
+export function drawMechAir(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: InView, lookOf: (index: number) => MechLook | null): void {
+  const flame = state.balance.mech.flamer; // 불길의 길이와 폭은 실제 판정 그대로
   for (const s of state.squad) {
     const m = mechOf(s);
     if (!m || m.lost || s.state !== 'active' || !inView(s.x, s.y, 180)) continue;
@@ -170,7 +169,7 @@ export function drawMechAir(ctx: CanvasRenderingContext2D, state: RunState, time
       const ey = s.y + m.flameY * flame.range;
       const x0 = s.x + hx * PX;
       const y0 = s.y + hy * PX;
-      drawFlame(ctx, x0, y0, Math.atan2(ey - y0, ex - x0), Math.hypot(ex - x0, ey - y0), flame.half, time, m.flameLeft);
+      drawFlame(ctx, x0, y0, Math.atan2(ey - y0, ex - x0), Math.hypot(ex - x0, ey - y0), flame.halfAngle, time, m.flameLeft);
     }
     if (m.dash) {
       // 뒤로 흐르는 속도선 네 줄

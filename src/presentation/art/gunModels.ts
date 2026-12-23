@@ -4,6 +4,7 @@ import type { GunId, WeaponTier } from '../../squad/contract';
 import type { Rig, Vec } from '../aliens/raster';
 import { BRASS, CHROME, DARK, GLASS, METAL, RUBBER, TIER_LOOK } from './materials';
 import type { Model } from './paint';
+import { cannonModel } from '../enhanced/itemModels';
 
 interface GunShape {
   /** 몸통 반길이·반높이 */
@@ -32,7 +33,7 @@ export const GUN_SHAPES: Readonly<Record<GunId, GunShape>> = {
   dmr: { body: [8, 2.5], barrel: [18, 0.9], guard: 11, stock: 'thumb', mag: 'box', sight: 'scope' },
   lmg: { body: [9.5, 3.1], barrel: [14, 1.1], guard: 8, stock: 'full', mag: 'drum', sight: 'rail', bipod: true },
   hmg: { body: [11, 4.1], barrel: [18, 1.7], guard: 0, stock: 'spade', mag: 'belt', sight: 'none', bipod: true, shroud: true },
-  // 기갑병 전용. 제 모습은 enhanced-art 가 그린다 (그전까지 중기관총 모양)
+  // 기갑병 전용. 그림은 cannonModel 이 맡고, 이 값은 목록을 채우는 자리다
   rotaryCannon: { body: [11, 4.4], barrel: [16, 2.2], guard: 0, stock: 'spade', mag: 'belt', sight: 'none', shroud: true },
 };
 
@@ -110,6 +111,7 @@ function sight(g: Rig, s: GunShape, tier: WeaponTier): void {
 
 /** 총 모형 */
 export function gunModel(gun: GunId, tier: WeaponTier): Model {
+  if (gun === 'rotaryCannon') return cannonModel(tier); // 기갑병의 팔에 다는 기관포 (enhanced/itemModels.ts)
   const s = GUN_SHAPES[gun];
   const look = TIER_LOOK[tier];
   const [L, H] = s.body;

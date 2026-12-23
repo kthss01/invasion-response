@@ -480,7 +480,8 @@ function wardDome(ctx: Ctx, w: WardState, time: number): void {
   ctx.globalAlpha = 1;
 }
 
-const SHOUT_FONT = "bold 11px 'Cascadia Mono', 'D2Coding', Consolas, monospace";
+// 장전 말풍선(reloadShout.ts)과 같은 글꼴
+const SHOUT_FONT = "bold 11px 'Pretendard', 'Malgun Gothic', system-ui, sans-serif";
 /** 강한 적이 버팀: 대원의 "저항!"과 같은 말풍선, 글자색만 청보라 */
 function shout(ctx: Ctx, x: number, y: number, k: number, text = '저항!'): void {
   ctx.save();

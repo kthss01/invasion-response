@@ -1,15 +1,15 @@
 // 강화 병사 전투 장면 촬영 (E2E 빌드의 검증 훅 사용): 1366×768 1배 전체 화면과 가운데 3배 확대.
 // 사용법: node scripts/enhanced-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
 // 장면: mech(기갑병 셋이 주먹·화염·유탄·기뢰·안개를 쓰는 전투), shock(충격파와 슈트 잔해·쓰러진 기갑병 수리),
-//       psi(파열·지배·공포·방어 구역·저항), wave(용기의 파동), rift(균열), mind(적 통제체의 교란과 아군 감응을 나란히), gel(겔 통 세 상태와 유전자 강화 대원), live(감응병이 실제 규칙으로 능력을 쓴 직후)
-// 상태와 이벤트를 흉내 내 넣으므로 그림만 확인한다 (규칙은 규칙 세션의 검사가 본다). 같은 시드·같은 배치라 전후를 비교할 수 있다.
+//       psi(파열·지배·공포·방어 구역·저항), wave(용기의 파동), rift(균열), mind(적 통제체의 교란과 아군 감응을 나란히), gel(겔 통 세 상태와 유전자 강화 대원), live·livemech(감응병·기갑병이 실제 규칙으로 능력을 쓴 직후)
+// live 가 아닌 장면은 상태와 이벤트를 흉내 내 넣으므로 그림만 확인한다 (규칙은 규칙 세션의 검사가 본다). 같은 시드·같은 배치라 전후를 비교할 수 있다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const url = process.argv[2] ?? 'http://localhost:4701/survivors-lab/';
 const dir = process.argv[3] ?? 'shots';
 const prefix = process.argv[4] ?? 'after';
-const want = (process.argv[5] ?? 'mech,shock,psi,wave,rift,mind,gel,live').split(',');
+const want = (process.argv[5] ?? 'mech,shock,psi,wave,rift,mind,gel,live,livemech').split(',');
 mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const errors = [];
@@ -47,15 +47,19 @@ async function scene(name) {
     const suit = (i, stage, abilities, o = {}) => {
       const m = s.squad[i];
       m.radius = 17 + stage;
+      s.mechFx ??= { mines: [], mists: [], frontX: 1, frontY: 0, nextId: 100 };
       m.abilities = abilities;
       m.mech = { suit: stage, lost: false, repairsLeft: 1, hatch: 0, repair: 0, dash: null, flameLeft: 0, flameX: 0, flameY: 0, ...o };
       return m;
     };
     const near = (k) => s.enemies.filter((e) => e.alive).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[k];
-    if (scene === 'live') {
-      // 실제 규칙: 감응병(정신 파열·공포의 파동·방어 구역)을 넣어 다시 출격하고, 능력을 쓴 직후를 찍는다
+    if (scene === 'live' || scene === 'livemech') {
+      // 실제 규칙: 강화 병사를 넣어 다시 출격하고, 능력을 쓴 직후를 찍는다
       const launch = structuredClone(s.launch);
-      launch.squad[2].psi = { level: 3, picks: ['psi_dread', 'psi_ward'] };
+      const deploy = (i, classId, extra) => Object.assign(launch.squad[i], { classId }, extra);
+      deploy(0, 'assault', scene === 'livemech' ? { mech: { suit: 3, picks: ['mech_charge_punch', 'mech_grenade', 'mech_mines'] }, abilities: [] } : {});
+      deploy(1, 'heavy', scene === 'livemech' ? { mech: { suit: 2, picks: ['mech_flamer', 'mech_repair_mist'] }, abilities: [] } : {});
+      deploy(2, 'support', { psi: { level: 3, picks: ['psi_dread', 'psi_ward'] } });
       launch.gelCans = 2;
       sl.app.startCampaignRun(launch, 42);
       const r = sl.app.state;
@@ -65,7 +69,7 @@ async function scene(name) {
       const seen = new Set();
       window.__casts = seen;
       const orig = sl.app.renderer.handleEvents.bind(sl.app.renderer);
-      sl.app.renderer.handleEvents = (ev) => { for (const e of ev) if (e.type === 'psiCast') seen.add(e.abilityId); orig(ev); };
+      sl.app.renderer.handleEvents = (ev) => { for (const e of ev) if (e.type === 'psiCast' || (e.type === 'abilityTriggered' && e.abilityId.startsWith('mech_'))) seen.add(e.abilityId); orig(ev); };
       return;
     }
     if (scene === 'gel') {
@@ -81,7 +85,7 @@ async function scene(name) {
     }
     if (scene === 'mech') {
       const v = s.squad[0];
-      s.mechFx = { mines: [[-150, 70, 0], [-120, 105, 0], [-175, 110, 1]].map(([x, y, arm], id) => ({ id, x: p.x + x, y: p.y + y, armLeft: arm, left: 20, owner: 0 })), mists: [{ x: s.squad[2].x, y: s.squad[2].y + 20, radius: 90, left: 6, owner: 2 }] };
+      s.mechFx = { ...s.mechFx, mines: [[-150, 70, 0], [-120, 105, 0], [-175, 110, 1]].map(([x, y, arm], id) => ({ id, x: p.x + x, y: p.y + y, armLeft: arm, left: 20, owner: 0 })), mists: [{ x: s.squad[2].x, y: s.squad[2].y + 20, radius: 90, left: 6, owner: 2 }] };
       setTimeout(() => fire({ type: 'mechPunch', index: 0, x: v.x - 40, y: v.y - 10, radius: 60 }), 830);
       setTimeout(() => fire({ type: 'explosion', x: p.x + 60, y: p.y - 130, radius: 70 }), 760);
     } else if (scene === 'shock') {
@@ -95,7 +99,7 @@ async function scene(name) {
     } else {
       s.squad[2].psi = { level: 3, abilities: [], uses: 0, courageLeft: 0 };
       const c = s.squad[2];
-      const cast = (abilityId, tx, ty, radius) => ({ type: 'psiCast', index: 2, abilityId, reason: '', x: c.x, y: c.y, tx, ty, radius, targets: 1, resisted: 0 });
+      const cast = (abilityId, tx, ty, radius) => ({ type: 'psiCast', index: 2, abilityId, reason: abilityId === 'psi_dread' ? 'swarm' : 'strong', x: c.x, y: c.y, tx, ty, radius, targets: 1, resisted: 0 });
       if (scene === 'psi' || scene === 'mind') {
         const [a, b, d] = [near(3), near(6), near(9)];
         a.psi = { fearLeft: 0, dominateLeft: 6, dominateMax: 9, by: 2, attackLeft: 0 };
@@ -116,9 +120,9 @@ async function scene(name) {
     }
   }, name);
   await page.waitForTimeout(950);
-  if (name === 'live') {
-    await page.waitForFunction(() => window.__casts.size >= 2, null, { timeout: 20000 });
-    console.log('실제 규칙에서 쓴 감응 능력:', await page.evaluate(() => [...window.__casts].join(', ')));
+  if (name.startsWith('live')) {
+    await page.waitForFunction((n) => window.__casts.size >= n, name === 'live' ? 2 : 4, { timeout: 20000 });
+    console.log(`${name}: 실제 규칙에서 쓴 능력:`, await page.evaluate(() => [...window.__casts].join(', ')));
     await page.waitForTimeout(180);
   }
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; }); // 화면을 멈추고 찍는다
