@@ -45,9 +45,13 @@ async function capture(sc) {
       h.state.craft[0].hull = h.state.craft[0].hullMax * 0.5;
       h.state.boss.hp = 1;
       h.state.boss.shielded = false;
-      for (const e of h.state.escorts) if (e.guarding) e.alive = false;
+      h.state.pendingSwarms = [];
+      h.state.pendingFormations = [];
+      h.state.pendingMines = [];
+      for (const e of h.state.escorts) e.alive = false;
+      h.state.craft[0].x = h.state.boss.x;
+      h.state.craft[0].y = h.state.boss.y + h.state.boss.radius + 170;
       h.timeScale = 1;
-      h.setBot(true);
     });
     await page.waitForFunction(() => window.__air.handle.state.boss.dyingLeft >= 0, null, { timeout: 15000 });
     await page.waitForTimeout(450);
