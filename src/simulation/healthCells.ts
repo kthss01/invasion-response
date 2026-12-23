@@ -29,6 +29,8 @@ export interface SoldierCells {
   guard: number;
   /** 마지막으로 맞은 뒤 지난 시간(초) */
   calm: number;
+  /** 숨 고르기까지 맞지 않은 시간(초) */
+  breath: number;
   /** 의무병 치료·보호막을 다시 받기까지(초) */
   careRest: number;
   wardRest: number;
@@ -55,6 +57,11 @@ export function cellsOn(state: RunState): boolean {
   return state.launch.hpCells === true;
 }
 
+/** 첫 스토리 작전의 완화가 있는 작전인가 (chapters.ts storyEase) */
+function eased(state: RunState): boolean {
+  return state.launch.mission.story === true && state.launch.threat > 0 && state.chapter.storyEase !== undefined;
+}
+
 /** 저장된 최대 체력 → 몸의 칸 수 */
 export function bodyCells(state: RunState, maxHp: number): number {
   const c = state.balance.hpCells;
@@ -66,7 +73,7 @@ export function fitCells(state: RunState, s: Soldier, d: DeployedSoldier): void 
   if (!cellsOn(state)) return;
   const c = state.balance.hpCells;
   let cells = 0;
-  let shield = 0;
+  let shield = eased(state) ? c.ease.shield : 0;
   for (const id of [d.loadout.armor, ...d.loadout.items]) {
     const g = c.gear[id];
     if (!g) continue;
@@ -75,6 +82,8 @@ export function fitCells(state: RunState, s: Soldier, d: DeployedSoldier): void 
   }
   // 방어구의 피해 감소는 보호막이 됐다. 병과 방어(%)만 남겨 guard 로 쌓는다
   s.mods.damageReduction = Math.min(0.8, Math.max(0, d.defense / 100));
+  s.bleedMax *= c.bleedMul;
+  s.bleed = s.bleedMax;
   const suit = s.mech ? c.suitCells[s.mech.suit] : 0; // 기갑병은 조종사의 칸 + 슈트의 칸
   const body = bodyCells(state, s.mech ? s.mech.pilotHp : d.maxHp + s.mods.maxHp);
   setCells(state, s, Math.min(c.max, body + cells) + suit, shield);
@@ -90,6 +99,7 @@ export function setCells(state: RunState, s: Soldier, max: number, shield = 0): 
     mend: 0,
     guard: 0,
     calm: 99,
+    breath: 0,
     careRest: 0,
     wardRest: 0,
     gritKills: 0,
@@ -105,9 +115,12 @@ export function setCells(state: RunState, s: Soldier, max: number, shield = 0): 
 /** 맞은 뒤 무적(초) */
 function cellInvuln(state: RunState, s: Soldier): number {
   const c = state.balance.hpCells;
+  // threatDamageMul 에는 첫 스토리 작전의 피해 완화(chapters.ts storyEase)도 들어 있다
   const threat = Math.max(0.1, state.balance.spawn.threatDamageMul);
-  const base = Math.min(c.invulnMax, Math.max(c.invulnMin, c.invuln / threat ** c.threatPow));
-  return base * Math.min(c.mulMax, s.mods.invulnMul);
+  const base = Math.min(c.invulnMax, Math.max(c.invulnMin, c.invuln / threat ** c.threatPow)) * (eased(state) ? c.ease.invulnMul : 1);
+  let fallen = 0;
+  for (const o of state.squad) if (o.state === 'downed' || o.state === 'carried' || o.state === 'dead') fallen++;
+  return Math.min(c.fallenInvulnMax, base * Math.min(c.mulMax, s.mods.invulnMul) * (1 + c.fallenInvuln * fallen));
 }
 
 /** 맞은 대원 둘레의 적을 밀어낸다 (보스·고정 개체·공중 강하체는 그대로) */
@@ -134,6 +147,7 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   const c = state.balance.hpCells;
   const k = s.cells!;
   k.calm = 0;
+  k.breath = 0;
   k.invulnFull = cellInvuln(state, s);
   s.invuln = k.invulnFull;
   k.guard += Math.max(0, 1 - mul);
@@ -329,6 +343,7 @@ export function updateCells(state: RunState, dt: number): void {
   if (!cellsOn(state)) return;
   const w = state.balance.hpCells.ward;
   const faster = state.squad.some((m) => m.state === 'active' && hasAbility(m, 'support_ammo_share'));
+  const rest = eased(state) ? state.balance.hpCells.ease : state.balance.hpCells.breather;
   for (const s of state.squad) {
     const k = s.cells;
     if (!k) continue;
@@ -337,7 +352,13 @@ export function updateCells(state: RunState, dt: number): void {
     k.wardRest = Math.max(0, k.wardRest - (faster ? dt / w.ammoShareRestMul : dt));
     k.gritRest = Math.max(0, k.gritRest - dt);
     k.ground = Math.max(0, k.ground - dt);
-    if (s.state === 'active') k.downCare = 0;
+    if (s.state !== 'active') continue;
+    k.downCare = 0;
+    k.breath = s.hp < rest.upTo && s.hp < s.maxHp ? k.breath + dt : 0;
+    if (k.breath >= rest.calmSec) {
+      k.breath = 0;
+      addCells(state, s, 1);
+    }
   }
 }
 

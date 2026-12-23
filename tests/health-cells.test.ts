@@ -1,0 +1,246 @@
+// 체력 칸 규칙 (설계 docs/design/17-health-cells.md, 결정 86)
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/content/balance';
+import { cellAbilityText } from '../src/content/healthCells';
+import { heavyMarks } from '../src/presentation/cellsView';
+import { squadBarModel } from '../src/presentation/hud/squadBarModel';
+import { woundDuration } from '../src/meta/missions';
+import {
+  bodyCells,
+  cellWoundMissions,
+  giveShield,
+  groundDamage,
+  healCells,
+  healShare,
+  healSoldier,
+  isHeavyHazard,
+} from '../src/simulation/healthCells';
+import { storyLaunch } from '../src/simulation/launch';
+import { damageSoldier } from '../src/simulation/squad';
+import { createRunState, type RunState } from '../src/simulation/state';
+import { CHAPTERS } from '../src/content/chapters';
+import type { DeployedSoldier } from '../src/squad/contract';
+import { digestRun, digestState } from './health-cells-digest';
+import { addEnemy, noFire, quietBalance, run, soldier } from './helpers';
+
+const C = BALANCE.hpCells;
+
+/** 칸 규칙을 켠, 적이 저절로 나오지 않는 런 */
+function cellRun(squad: DeployedSoldier[] = [soldier()], on = true): RunState {
+  const b = quietBalance((x) => {
+    noFire(x);
+    for (const e of Object.values(x.enemies)) e.speed = 0;
+  });
+  const launch = storyLaunch(CHAPTERS[0], 1, squad);
+  return createRunState(1, b, on ? { ...launch, hpCells: true } : launch, CHAPTERS[0]);
+}
+
+function hit(s: RunState, i = 0, heavy = false): void {
+  s.squad[i].invuln = 0;
+  damageSoldier(s, s.squad[i], 5, false, heavy);
+}
+
+const armored = (armor: string, items: string[] = []): DeployedSoldier => soldier({ loadout: { weaponTier: 'conventional', armor, items } });
+
+describe('꺼진 런은 규칙을 넣기 전과 같다', () => {
+  it('규칙을 넣기 전 소스에서 얻은 값과 끝까지 같다 (접촉·탄·치료·투지·업기)', () => {
+    expect(digestRun(11)).toBe(
+      '4052|111|518|98|dead,0.000000,160,1,300.4671,111.2961|dead,0.000000,156,1,401.7639,345.7777|dead,0.000000,96,1,259.0048,150.5155|dead,0.000000,106,1,259.0048,150.5155',
+    );
+    expect(digestRun(12)).toBe(
+      '5159|105|765|182|dead,0.000000,212,1,470.4349,78.5477|dead,0.000000,199,1,-315.9262,365.7550|dead,0.000000,165,2,-315.9262,365.7550|dead,0.000000,189,1,-192.6680,828.2786',
+    );
+  }, 60_000);
+
+  it('대원에게 칸 상태를 만들지 않고 칸 함수도 아무 일을 하지 않는다', () => {
+    const s = cellRun([soldier()], false);
+    const m = s.squad[0];
+    expect(m.cells).toBeUndefined();
+    expect(giveShield(s, m)).toBe(false);
+    expect(groundDamage(s, m, 1, () => expect.unreachable())).toBe(false);
+    m.hp = 50;
+    expect(healSoldier(s, m, 10)).toBe(10);
+    expect(healShare(s, m, 0.1)).toBe(10);
+    expect(squadBarModel(s)[0].shield).toBeNull();
+  });
+});
+
+describe('출격할 때 칸으로 바꾸기', () => {
+  it('저장된 최대 체력이 높을수록 칸이 늘고 상한이 있다', () => {
+    const s = cellRun();
+    expect(bodyCells(s, 60)).toBe(3);
+    expect(bodyCells(s, 129)).toBe(3);
+    expect(bodyCells(s, 130)).toBe(4);
+    expect(bodyCells(s, 999)).toBe(C.max);
+  });
+
+  it('방어구는 칸이나 보호막이 된다', () => {
+    const of = (d: DeployedSoldier): [number, number] => {
+      const m = cellRun([d]).squad[0];
+      return [m.maxHp, m.cells!.shield];
+    };
+    expect(of(armored('armor_basic'))).toEqual([3, 0]);
+    expect(of(armored('armor_reinforced'))).toEqual([3 + C.gear.armor_reinforced.cells, C.gear.armor_reinforced.shield]);
+    expect(of(armored('armor_alloy'))).toEqual([3 + C.gear.armor_alloy.cells, C.gear.armor_alloy.shield]);
+    expect(of(armored('armor_basic', ['vest']))).toEqual([3, C.gear.vest.shield]);
+  });
+
+  it('기갑병은 조종사의 칸 위에 슈트의 칸을 더한다', () => {
+    const s = cellRun([soldier({ classId: 'heavy', mech: { suit: 1, picks: [] } })]);
+    expect(s.squad[0].maxHp).toBe(3 + C.suitCells[1]);
+  });
+});
+
+describe('맞기', () => {
+  it('피해량과 관계없이 한 번에 1칸, 큰 공격은 2칸', () => {
+    const s = cellRun([soldier({ maxHp: 200 })]);
+    const m = s.squad[0];
+    expect(m.hp).toBe(5);
+    damageSoldier(s, m, 500);
+    expect(m.hp).toBe(4);
+    hit(s, 0, true);
+    expect(m.hp).toBe(2);
+    expect(s.events.filter((e) => e.type === 'cellLost').map((e) => 'cost' in e && e.cost)).toEqual([1, 2]);
+  });
+
+  it('맞은 직후에는 무적이고 주변 적이 밀려난다', () => {
+    const s = cellRun();
+    const m = s.squad[0];
+    const e = addEnemy(s, 'chaser', m.x + 20, m.y);
+    const before = e.x;
+    damageSoldier(s, m, 5);
+    damageSoldier(s, m, 5);
+    expect(m.hp).toBe(2);
+    expect(m.invuln).toBeGreaterThanOrEqual(C.invulnMin);
+    expect(e.x - before).toBeCloseTo(C.push.dist, 3);
+  });
+
+  it('보호막은 큰 공격이라도 한 번을 막는다', () => {
+    const s = cellRun([armored('armor_reinforced')]);
+    hit(s, 0, true);
+    expect(s.squad[0].hp).toBe(3);
+    expect(s.squad[0].cells!.shield).toBe(0);
+    hit(s);
+    expect(s.squad[0].hp).toBe(2);
+  });
+
+  it('피해 감소 25%는 네 번에 한 번을 막는다', () => {
+    const s = cellRun([soldier({ defense: 25, maxHp: 200 })]);
+    for (let i = 0; i < 4; i++) hit(s);
+    expect(s.squad[0].hp).toBe(2);
+    expect(s.events.filter((e) => e.type === 'cellBlocked')).toHaveLength(1);
+  });
+
+  it('마지막 칸이 닳으면 쓰러지고 남은 대원이 잠깐 무적이 된다', () => {
+    const s = cellRun([soldier({ id: 'a' }), soldier({ id: 'b' })]);
+    for (let i = 0; i < 3; i++) hit(s);
+    expect(s.squad[0].state).toBe('downed');
+    expect(s.squad[1].invuln).toBe(C.downPush.squadInvuln);
+  });
+
+  it('쓰러진 동료가 있으면 맞은 뒤 무적이 길어진다', () => {
+    const s = cellRun([soldier({ id: 'a' }), soldier({ id: 'b' })]);
+    hit(s, 1);
+    const alone = s.squad[1].invuln;
+    for (let i = 0; i < 3; i++) hit(s, 0);
+    hit(s, 1);
+    expect(s.squad[1].invuln).toBeGreaterThan(alone);
+    expect(s.squad[1].invuln).toBeLessThanOrEqual(C.fallenInvulnMax);
+  });
+
+  it('바닥 피해는 정한 시간을 머물 때마다 한 번 맞은 것으로 센다', () => {
+    const s = cellRun();
+    let n = 0;
+    for (let i = 0; i < 60 * C.groundSec; i++) groundDamage(s, s.squad[0], 1 / 60, () => n++);
+    expect(n).toBeGreaterThanOrEqual(1);
+  });
+
+  it('2칸 공격만 화면에 표시한다: 포격·정신 파동·자폭은 하고 착지·투척탄은 하지 않는다', () => {
+    expect(['artillery', 'pulse', 'selfDestruct', 'landing', 'grenade'].map((kind) => isHeavyHazard({ kind } as never))).toEqual([true, true, true, false, false]);
+    const s = cellRun();
+    const h = { x: 10, y: 20, radius: 50, inner: 0, delayLeft: 1, delayMax: 1, damage: 5 };
+    s.hazards.push({ ...h, kind: 'artillery' }, { ...h, kind: 'grenade' });
+    expect(heavyMarks(s)).toEqual([{ x: 10, y: 20 }]);
+  });
+});
+
+describe('회복과 의무병', () => {
+  const medic = (id: string, abilities: string[]): DeployedSoldier => soldier({ id, classId: 'support', rank: 3, abilities });
+
+  it('수치 회복은 모여서 1칸이 되고, 칸 회복은 최대 칸을 넘지 않는다', () => {
+    const s = cellRun();
+    const m = s.squad[0];
+    m.hp = 1;
+    expect(healSoldier(s, m, C.hpPerCell - 1)).toBe(0);
+    expect(healSoldier(s, m, 1)).toBe(1);
+    expect(healCells(s, m, 5)).toBe(1);
+    expect(m.hp).toBe(3);
+  });
+
+  it('맞지 않고 있으면 숨을 고르고 1칸을 되찾는다', () => {
+    const s = cellRun();
+    s.squad[0].hp = 1;
+    run(s, C.breather.calmSec + 0.5);
+    expect(s.squad[0].hp).toBeGreaterThanOrEqual(2);
+  });
+
+  it('의무병이 둘이어도 같은 대원을 곧바로 두 번 치료하지 못한다', () => {
+    const s = cellRun([soldier({ id: 'a', maxHp: 200 }), medic('m1', ['support_medic_kit']), medic('m2', ['support_medic_kit'])]);
+    s.squad[0].hp = 3; // 숨 고르기 대상이 아니다
+    run(s, C.medic.restSec * 0.9);
+    expect(s.squad[0].hp).toBe(4);
+  });
+
+  it('방호 자극제는 보호막이 없는 대원 한 명에게 보호막을 건다', () => {
+    const s = cellRun([soldier({ id: 'a' }), medic('m', ['support_medic_kit', 'support_combat_stim'])]);
+    const shields = (): number => s.squad.reduce((n, m) => n + m.cells!.shield, 0);
+    for (let i = 0; i < 60 * 30 && shields() === 0; i++) {
+      while (s.enemies.length < 3) addEnemy(s, 'chaser', s.player.x + 110, s.player.y - 60 + s.enemies.length * 60); // 발동 조건: 가까운 적 3
+      run(s, 1 / 60);
+    }
+    expect(shields()).toBe(1);
+    expect(cellAbilityText('support_combat_stim')?.name).toBe('방호 자극제');
+  });
+
+  it('보호막은 겹쳐 쌓이지 않는다', () => {
+    const s = cellRun();
+    expect(giveShield(s, s.squad[0], 'medic')).toBe(true);
+    expect(giveShield(s, s.squad[0], 'medic')).toBe(false);
+  });
+});
+
+describe('부상', () => {
+  it('잃은 칸과 쓰러진 횟수로 쉬는 작전 수를 정한다', () => {
+    const s = cellRun();
+    const m = s.squad[0];
+    m.hp = 2;
+    expect(cellWoundMissions(s, m)).toBe(0);
+    m.hp = 1;
+    expect(cellWoundMissions(s, m)).toBe(C.wound.hurt);
+    m.downedCount = 1;
+    expect(cellWoundMissions(s, m)).toBe(C.wound.downed);
+  });
+
+  it('메타는 칸 규칙의 부상 기간에도 단축을 적용한다', () => {
+    const r = { downedCount: 1, damageTaken: 900, woundMissions: 2 } as never;
+    expect(woundDuration(r)).toBe(2);
+    expect(woundDuration(r, 1)).toBe(1);
+  });
+});
+
+describe('다른 규칙과 함께', () => {
+  it('켠 런도 같은 시드에서 같은 결과이고, 칸은 늘 정수로 남는다', () => {
+    const a = digestState(11, { hpCells: true }, 60);
+    const b = digestState(11, { hpCells: true }, 60);
+    expect(a.squad.map((m) => [m.hp, m.x, m.y])).toEqual(b.squad.map((m) => [m.hp, m.x, m.y]));
+    for (const m of a.squad) {
+      expect(Number.isInteger(m.hp) && Number.isInteger(m.maxHp)).toBe(true);
+      expect(m.hp).toBeLessThanOrEqual(m.maxHp);
+    }
+  }, 30_000);
+
+  it('뱀서 전환과 함께 켜도 칸은 정수로 남는다', () => {
+    const s = digestState(12, { hpCells: true, survivorShift: {} }, 60);
+    expect(s.squad.every((m) => Number.isInteger(m.hp) && m.hp <= m.maxHp)).toBe(true);
+  }, 30_000);
+});

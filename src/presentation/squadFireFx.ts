@@ -7,6 +7,7 @@
 import { TIER_FX } from '../content/visuals';
 import type { GameEvent, Projectile, RunState } from '../simulation/state';
 import type { WeaponTier } from '../squad/contract';
+import { drawHeavyMarks, noteCellEvents } from './cellsView';
 import { noteSoldierActs } from './soldier/soldierActs';
 
 /** 예광탄 꼬리 최대 길이 (wu) */
@@ -61,6 +62,7 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
 
 /** 렌더러가 이벤트를 받을 때 부른다 (탄 연결은 그리기 때) */
 export function noteSquadFireEvents(events: readonly GameEvent[]): void {
+  noteCellEvents(events); // 체력 칸이 닳고 차는 순간 (설계 17)
   noteSoldierActs(events); // 대원 투척·치료·피격·탑승 동작 (결정 57, 렌더러 연결 줄을 늘리지 않으려고 여기서 함께 받는다)
   for (const ev of events) {
     if (ev.type === 'soldierFired' && ev.tracer) {
@@ -212,4 +214,5 @@ export function drawCritPopups(ctx: CanvasRenderingContext2D, state: RunState): 
 export function drawSquadFireFx(ctx: CanvasRenderingContext2D, state: RunState): void {
   drawSquadTracers(ctx, state);
   drawCritPopups(ctx, state);
+  drawHeavyMarks(ctx, state); // 체력 2칸이 닳는 공격 예고 (체력 칸 규칙, 설계 17)
 }

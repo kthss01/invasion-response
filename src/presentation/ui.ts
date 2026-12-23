@@ -327,7 +327,7 @@ export class Ui {
     this.shiftHud.update(state);
     const p = state.player;
     this.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
-    setText(this.hpLabel, `HP ${Math.ceil(p.hp)} / ${p.maxHp}`);
+    setText(this.hpLabel, state.launch.hpCells ? `체력 ${p.hp} / ${p.maxHp}칸` : `HP ${Math.ceil(p.hp)} / ${p.maxHp}`);
     const need = xpToNext(state.level, state.balance);
     this.xpFill.style.width = `${Math.min(1, state.xp / need) * 100}%`;
     setText(this.xpLabel, `Lv ${state.level}  ·  XP ${state.xp} / ${need}`);

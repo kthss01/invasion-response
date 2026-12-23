@@ -158,7 +158,7 @@ export class CampaignUi {
       ['작전 시간', formatClock(state.time)],
       ['제거한 외계체', String(state.kills)],
       ['최종 레벨', String(state.level)],
-      ['받은 피해', String(state.stats.damageTaken)],
+      state.launch.hpCells ? ['잃은 체력 칸', `${state.stats.damageTaken}칸`] : ['받은 피해', String(state.stats.damageTaken)],
     ];
     this.debriefStats.innerHTML = '';
     for (const [k, v] of rows) this.debriefStats.append(el('dt', undefined, k), el('dd', undefined, v));

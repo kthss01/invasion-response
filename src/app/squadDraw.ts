@@ -1,6 +1,7 @@
 // 분대 시뮬레이션 상태(작업 A) → 분대 그리기 상태(작업 C, squadView.ts) 변환. 표시 전용이며 상태를 바꾸지 않는다.
 import type { RunState } from '../simulation/state';
 import type { SoldierDrawState } from '../presentation/squadView';
+import { cellViewOf } from '../presentation/cellsView';
 import { readAmmo } from '../presentation/squadPoseInput';
 import { hasAbility } from '../simulation/abilities';
 import { soldierBuffs } from '../presentation/squadBuffs';
@@ -34,13 +35,14 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       radius: m.radius,
       hp: m.hp,
       maxHp: m.maxHp,
+      cells: cellViewOf(m, state.time), // 체력 칸 규칙 (설계 17). 꺼진 런이면 null
       life: m.state === 'extracted' ? 'boarding' : m.state,
       faceX: m.faceX,
       faceY: m.faceY,
       aimX: m.faceX,
       aimY: m.faceY,
       moving: moving && m.state === 'active',
-      hitFlash: m.invuln > 0 && m.invuln > invulnTime * m.mods.invulnMul - HIT_FLASH,
+      hitFlash: m.invuln > 0 && m.invuln > (m.cells ? m.cells.invulnFull : invulnTime * m.mods.invulnMul) - HIT_FLASH,
       invulnerable: m.invuln > 0,
       firing: m.firedTick >= 0 && state.tick - m.firedTick < FIRE_FLASH_TICKS,
       carrying: m.carrying >= 0,

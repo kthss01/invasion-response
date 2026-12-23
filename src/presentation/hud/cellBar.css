@@ -1,0 +1,115 @@
+/* 분대 카드의 체력 칸·보호막 (설계 17). 색은 ../cellsView.ts CELL_COLORS 와 같다 */
+.sb-bar.sb-hp.sb-cells {
+  height: 13px;
+  background: none;
+  border: 0;
+}
+
+.sb-cell-row {
+  display: flex;
+  gap: 3px;
+  height: 100%;
+}
+
+.sb-bar .sb-cell-row i {
+  position: static;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  background: #3a1a20;
+  border: 1px solid #000;
+}
+
+.sb-bar .sb-cell-row i.on {
+  background: #6cf08a;
+  box-shadow: inset 0 3px 0 rgb(255 255 255 / 35%);
+}
+
+/* 마지막 한 칸: 빨간 칸이 깜박인다 */
+.sb-cells.last .sb-cell-row i.on {
+  background: #ff465a;
+  animation: sb-cell-last 0.5s steps(2, jump-none) infinite;
+}
+
+.sb-bar .sb-cell-row i.lost {
+  animation: sb-cell-lost 0.5s ease-in;
+}
+
+.sb-bar .sb-cell-row i.gain,
+.sb-shields b.gain {
+  animation: sb-cell-gain 0.6s ease-out;
+}
+
+/* 보호막: 칸 오른쪽의 흰 방패 */
+.sb-shields {
+  position: absolute;
+  left: calc(100% + 4px);
+  top: 0;
+  display: flex;
+  gap: 1px;
+  height: 100%;
+}
+
+.sb-shields b {
+  width: 9px;
+  height: 12px;
+  background: #eef3ff;
+  border: solid #8fa6d8;
+  border-width: 0 2px 0 0;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+}
+
+.sb-shields b.lost {
+  opacity: 0;
+  animation: sb-shield-lost 0.4s ease-out;
+}
+
+@keyframes sb-cell-last {
+  from {
+    background: #ff465a;
+  }
+
+  to {
+    background: #ff9aa6;
+  }
+}
+
+@keyframes sb-cell-lost {
+  0%,
+  35% {
+    background: #fff;
+    transform: scaleY(1.3);
+  }
+
+  100% {
+    background: #ff465a;
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+@keyframes sb-cell-gain {
+  0% {
+    background: #fff;
+    transform: scaleY(1.3);
+  }
+}
+
+@keyframes sb-shield-lost {
+  0% {
+    opacity: 1;
+    transform: scale(1.5);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-cells i,
+  .sb-cells b {
+    animation: none !important;
+  }
+}

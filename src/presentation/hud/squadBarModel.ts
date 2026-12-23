@@ -11,6 +11,8 @@ import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squa
 import { findGun } from '../../content/guns';
 import { readAmmo, type AmmoView } from '../squadPoseInput';
 import { soldierBuffs, type BuffKind } from '../squadBuffs';
+import { cellAbilityText } from '../../content/healthCells';
+import { cellsOn } from '../../simulation/healthCells';
 import { conditionOf, type PortraitSubject } from '../portrait/portrait';
 
 /** 카드 하나에 보이는 능력 최대 개수 (메타 classes.ts) */
@@ -58,6 +60,8 @@ export interface SquadBarMember {
   life: SoldierState;
   hp: number;
   maxHp: number;
+  /** 체력 칸 규칙이 켜진 런의 보호막 수 (hp·maxHp 가 칸 수다). 꺼진 런이면 null */
+  shield: number | null;
   leader: boolean;
   /** 분대장이면 지휘 보너스 설명 (툴팁), 아니면 null */
   command: string | null;
@@ -124,7 +128,7 @@ function kitIcon(state: RunState, s: Soldier): AbilityIcon | null {
     icon: heavy ? 'rocket' : 'medic',
     glyph: heavy ? '로' : '치',
     name: heavy ? '로켓' : '분대 회복',
-    description: heavy ? `밀집한 적에게 로켓을 쏜다 (${k.rocket.interval}초마다)` : `주변 대원의 HP를 회복한다 (${k.heal.interval}초마다)`,
+    description: heavy ? `밀집한 적에게 로켓을 쏜다 (${k.rocket.interval}초마다)` : cellsOn(state) ? cellAbilityText('support_medic_kit')!.description : `주변 대원의 HP를 회복한다 (${k.heal.interval}초마다)`,
     kind: 'cooldown',
     ready,
     uses: null,
@@ -145,6 +149,7 @@ export function stackMaxOf(state: RunState, id: string): number {
 
 function iconOf(state: RunState, s: Soldier, a: AbilityDef | PsiAbilityDef, live: AbilityHudState | undefined): AbilityIcon {
   const t = a.trigger;
+  const cellText = cellsOn(state) ? cellAbilityText(a.id) : null; // 체력 칸 규칙에서 달라지는 능력 글 (설계 17)
   let ready: number | null = null;
   let uses: number | null = null;
   if (t.kind === 'cooldown') {
@@ -158,8 +163,8 @@ function iconOf(state: RunState, s: Soldier, a: AbilityDef | PsiAbilityDef, live
     id: a.id,
     icon: a.icon,
     glyph: a.name.charAt(0),
-    name: a.name,
-    description: a.description,
+    name: cellText?.name ?? a.name,
+    description: cellText?.description ?? a.description,
     kind: t.kind,
     ready,
     uses,
@@ -224,6 +229,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       life: s.state,
       hp: s.hp,
       maxHp: s.maxHp,
+      shield: s.cells ? s.cells.shield : null,
       leader: s.index === leader,
       command: s.index === leader ? commandText(s.rank) : null,
       carrierName: carrier ? carrier.name : null,

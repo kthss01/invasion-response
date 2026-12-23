@@ -24,6 +24,7 @@ import { FIELD_FRAMES, FIELD_ROWS } from './soldier/fieldSoldierArt';
 import type { SoldierAct } from './soldier/soldierActs';
 import { drawReload, pumpBack, reloadMotion, type ReloadMotion } from './soldier/reloadMotion';
 import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
+import { drawCells, type CellView } from './cellsView';
 import { drawMuzzleFx } from './fx/weaponFx';
 import type { Grid, SpriteBank } from './sprites';
 
@@ -44,6 +45,8 @@ export interface SoldierDrawState {
   radius: number;
   hp: number;
   maxHp: number;
+  /** 체력 칸 규칙이 켜진 런의 칸·보호막 (cellsView.ts). 없으면 체력 막대 */
+  cells?: CellView | null;
   life: SoldierLife;
   /** 바라보는 방향 (이동 방향 또는 조준 방향) */
   faceX: number;
@@ -451,8 +454,10 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
   const f = SOLDIER_FX;
   for (const s of members) {
     if (s.life === 'active') {
-      drawHpBar(ctx, s);
-      if (s.buffs?.length) drawBuffPips(ctx, s, s.buffs);
+      let right = s.x + SOLDIER_FX.hpBarW / 2;
+      if (s.cells) right = Math.max(right, drawCells(ctx, s, s.cells, time));
+      else drawHpBar(ctx, s);
+      if (s.buffs?.length) drawBuffPips(ctx, s, s.buffs, right);
       if (!s.carrying) {
         drawAmmo(ctx, s);
         drawSpin(ctx, s);
@@ -579,10 +584,10 @@ function drawAmmoWarning(ctx: CanvasRenderingContext2D, s: SoldierDrawState, tim
  * 강화 표시 (12.10 "발밑에 작은 표시"): HP 막대 오른쪽에 강화마다 작은 픽셀 기호를 나란히.
  * 야전 지휘 = 초록 십자, 전투 자극제 = 주황 위 화살표, 사기 진작 = 금색 갈매기
  */
-function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs: readonly BuffKind[]): void {
+function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs: readonly BuffKind[], right: number): void {
   const y = snap(s.y + s.radius + 6) + PX;
   buffs.forEach((b, i) => {
-    const x = snap(s.x + SOLDIER_FX.hpBarW / 2 + 4 + i * PX * 4);
+    const x = snap(right + 4 + i * PX * 4);
     ctx.fillStyle = '#000000';
     ctx.fillRect(x - PX * 2, y - PX * 2, PX * 4, PX * 4);
     ctx.fillStyle = BUFF_INFO[b].color;

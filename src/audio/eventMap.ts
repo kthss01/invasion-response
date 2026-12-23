@@ -207,6 +207,7 @@ const SIMPLE: Record<string, SoundId> = {
   eliteSpawned: 'elite_spawn',
   eliteSuppressed: 'elite_suppressed',
   shieldBroken: 'shield_break',
+  cellBlocked: 'shield_break', // 체력 칸 규칙 (설계 17): 보호막이 한 번을 막음 [잠정]
   eliteSummon: 'elite_summon',
   critHit: 'crit_hit',
   soldierRevived: 'revive',

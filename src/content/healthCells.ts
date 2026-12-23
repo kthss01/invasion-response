@@ -18,22 +18,34 @@ export const HP_CELLS_BALANCE = {
    * 맞은 뒤 무적(초). 위협도 피해 배율이 클수록 짧아진다: invuln / 배율^threatPow, invulnMin 이상 invulnMax 이하.
    * mulMax: 재빠른 몸놀림의 무적 배율 상한
    */
-  invuln: 1.2,
+  invuln: 2.1,
   invulnMin: 0.8,
-  invulnMax: 2,
-  threatPow: 0.5,
+  invulnMax: 3,
+  threatPow: 0.35,
   mulMax: 1.5,
   /** 맞은 순간 주변 적을 밀어내는 반경과 거리 */
-  push: { radius: 90, dist: 45 },
+  push: { radius: 130, dist: 80 },
   /** 대원이 쓰러진 순간: 둘레의 적을 크게 밀어내고, 서 있는 대원 모두 잠깐 무적이 된다 (연쇄로 무너지지 않게) */
-  downPush: { radius: 90, dist: 45, squadInvuln: 0 },
+  downPush: { radius: 240, dist: 180, squadInvuln: 3 },
+  /** 쓰러지거나 전사한 동료 한 명마다 남은 대원의 맞은 뒤 무적이 이만큼 길어진다 (0.5 = 절반 더), 상한(초) */
+  fallenInvuln: 1,
+  fallenInvulnMax: 4,
+  /** 쓰러진 대원의 출혈 시간 배율. 쉽게 쓰러지는 대신 구할 시간이 길다 */
+  bleedMul: 1.6,
+  /** 숨 고르기: calmSec 동안 맞지 않으면 1칸 회복, upTo 칸까지만. 의무병이 없어도 마지막 1칸으로 계속 버티지 않게 한다 */
+  breather: { calmSec: 9, upTo: 2 },
+  /**
+   * 첫 스토리 작전의 완화 (chapters.ts storyEase 가 있는 작전). 피해 완화 배율은 한 번에 1칸인 규칙에서 뜻이 없으므로
+   * 보호막을 주고, 맞은 뒤 무적을 늘리고, 숨 고르기를 빠르게 가득 찰 때까지 한다
+   */
+  ease: { shield: 2, calmSec: 5, upTo: 3, invulnMul: 1.5 },
   /** 계속 닳는 바닥 피해: 이 시간(초)을 머물 때마다 1칸 */
   groundSec: 1.5,
   /** 방어구·소형 장비가 주는 칸과 보호막. 표에 없는 장비는 칸을 바꾸지 않는다 */
   gear: {
     armor_reinforced: { cells: 0, shield: 1 },
-    armor_alloy: { cells: 1, shield: 1 },
-    armor_top: { cells: 1, shield: 2 },
+    armor_alloy: { cells: 1, shield: 0 },
+    armor_top: { cells: 1, shield: 1 },
     vest: { cells: 0, shield: 1 },
     carapace_plate: { cells: 0, shield: 1 },
   } as Record<string, { cells: number; shield: number }>,

@@ -11,6 +11,7 @@ import { portraitKey } from '../portrait/portrait';
 import { BUFF_INFO } from '../squadBuffs';
 import { abilityIconCanvas } from './abilityIcons';
 import { AMMO_COLORS, AMMO_TAGS, PIP_OFF } from '../ammoPips';
+import { renderCellBar } from './cellBar';
 import { detectTrigger, snapshotOf, squadBarModel, type AbilityIcon, type AbilitySnapshot, type SquadBarMember } from './squadBarModel';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -56,6 +57,7 @@ interface CardRefs {
   /** 강화 배지 (초상 왼쪽 위) */
   buffs: HTMLSpanElement;
   buffKey: string;
+  hpBar: HTMLElement;
   hpFill: HTMLElement;
   hpText: HTMLElement;
   ammoBar: HTMLDivElement;
@@ -171,6 +173,7 @@ export class SquadBar {
       bleed,
       buffs,
       buffKey: '',
+      hpBar: hp,
       hpFill,
       hpText,
       ammoBar,
@@ -203,6 +206,15 @@ export class SquadBar {
       tip.append(row);
     }
     if (m.abilities.length === 0) tip.append(el('div', 'sb-tip-sub', '보유 능력 없음'));
+  }
+
+  private updateHpBar(c: CardRefs, m: SquadBarMember): void {
+    setWidth(c.hpFill, m.hp / Math.max(1, m.maxHp), c.last.hpW);
+    const hpRatio = m.hp / Math.max(1, m.maxHp);
+    // 위급(30% 미만)은 공용 위기 색 --c-risk (결정 52), 초상 위급 표정과 같은 기준
+    toggle(c.hpFill, 'mid', hpRatio <= 0.5 && hpRatio >= 0.3);
+    toggle(c.hpFill, 'low', hpRatio < 0.3);
+    setText(c.hpText, `${Math.ceil(m.hp)}`);
   }
 
   private updateCard(c: CardRefs, m: SquadBarMember): void {
@@ -248,12 +260,10 @@ export class SquadBar {
     }
     c.last.hp = m.hp;
 
-    setWidth(c.hpFill, m.hp / Math.max(1, m.maxHp), c.last.hpW);
-    const hpRatio = m.hp / Math.max(1, m.maxHp);
-    // 위급(30% 미만)은 공용 위기 색 --c-risk (결정 52), 초상 위급 표정과 같은 기준
-    toggle(c.hpFill, 'mid', hpRatio <= 0.5 && hpRatio >= 0.3);
-    toggle(c.hpFill, 'low', hpRatio < 0.3);
-    setText(c.hpText, `${Math.ceil(m.hp)}`);
+    // 체력 칸 규칙(설계 17)이면 막대와 숫자 대신 칸과 보호막
+    if (m.shield !== null) {
+      if (renderCellBar(c.hpBar, m.hp, m.maxHp, m.shield)) this.writes++;
+    } else this.updateHpBar(c, m);
 
     // 탄창: 시뮬레이션에 장전 필드가 없으면 막대를 숨긴다
     const a = m.ammo;
