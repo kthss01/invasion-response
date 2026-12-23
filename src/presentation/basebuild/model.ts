@@ -1,7 +1,7 @@
 // 기지 단면도(건설) 화면의 표시 상태. 메타 규칙(src/meta/facilities)의 순수 함수만 불러 쓴다.
 // 화면 소유자는 BaseLayout 과 BuildContext 를 넘기고, 행동 콜백을 받아 규칙을 적용한 뒤 update 한다.
 import { FACILITY_ITEM_NAMES, SHAFT_COL, facilityDef, type FacilityId } from '../../content/facilities';
-import { cellAt, facilityEffects, jobsAt, type BaseJob, type BaseLayout, type BaseShortage, type BuildContext } from '../../meta/facilities';
+import { cellAt, facilityEffects, jobsAt, quoteExcavate, type BaseJob, type BaseLayout, type BaseShortage, type BuildContext } from '../../meta/facilities';
 import type { BaseLayoutView, FacilityCellView } from '../base/model';
 
 export interface BaseBuildViewModel {
@@ -11,6 +11,20 @@ export interface BaseBuildViewModel {
   dateLabel?: string;
   /** 운용 중인 위성 수 (지구 상황판이 붙으면 넘긴다) */
   satellitesUsed?: number;
+  /** 지금 기지에서 돌아가는 일 (연구·제작·포로). 없으면 해당 방은 조명을 낮춘 대기 상태로 그린다 (결정 57) */
+  activity?: BaseActivity;
+}
+
+/** 단면도 연출용 기지 활동 상태. 캠페인 화면이 연구 진행·제작 주문·수용 포로로 채운다 */
+export interface BaseActivity {
+  /** 연구가 진행 중이다 → 연구동·정신 연구실이 움직인다 */
+  research?: boolean;
+  /** 제작·개량 주문이 진행 중이다 → 공작동이 움직인다 */
+  engineering?: boolean;
+  /** 주조소 개량이 진행 중이다 (없으면 engineering 을 따른다) */
+  foundry?: boolean;
+  /** 격리실에 수용한 포로 수 → 0보다 크면 외계인 실루엣을 그린다 */
+  captives?: number;
 }
 
 export interface BaseBuildUiState {
@@ -51,6 +65,12 @@ export function cellStatus(layout: BaseLayout, floor: number, col: number): Cell
   if (dig) return { ...base, phase: dig.active ? 'digging' : 'digWait', job: dig, facility: bld?.facility, progress: prog(dig) };
   if (bld) return { ...base, phase: bld.active ? 'building' : 'buildWait', job: bld, facility: bld.facility, progress: prog(bld) };
   return { ...base, phase: cell.excavated ? 'empty' : 'rock', progress: 0 };
+}
+
+/** 자금과 무관하게 지금 굴착 주문을 넣을 수 있는 암반 칸인가 (단면도에 곡괭이 표시) */
+export function canDigCell(layout: BaseLayout, floor: number, col: number): boolean {
+  const rich: BuildContext = { funds: Number.MAX_SAFE_INTEGER, items: {}, scientists: 0, engineers: 0, unlocks: [], hasSergeant: false };
+  return quoteExcavate(layout, rich, floor, col).shortages.length === 0;
 }
 
 /** 같은 시설 인접 쌍의 보너스 꼬리표 문구 */

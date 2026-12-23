@@ -5,12 +5,21 @@ import './basebuild.css';
 import { SHAFT_COL } from '../../content/facilities';
 import type { BaseLayout } from '../../meta/facilities';
 import { CANVAS_W, HUB_H, HUB_TOP, cellRect, drawBaseGrid } from './draw';
-import { cellStatus, facilityName, type CellStatus } from './model';
+import { diffLayouts, liveFx, type BaseFx } from './fx';
+import { cellStatus, facilityName, type BaseActivity, type CellStatus } from './model';
 
 export interface HubGridOptions {
   /** 칸을 눌렀을 때. 완공 시설이면 해당 화면으로, 아니면 기지 건설 화면을 그 칸 선택으로 여는 식으로 쓴다 */
   onCell(floor: number, col: number, status: CellStatus): void;
+  /** 연구·제작·포로 상태 (선택). 없으면 연구동·공작동은 조명을 낮춘 대기 상태로 그린다 (결정 57) */
+  activity?: BaseActivity;
 }
+
+/** 위젯은 상태가 바뀔 때마다 새로 만들어지므로, 순간 연출을 잇기 위해 이전 배치와 연출을 모듈에 둔다 */
+const EPOCH = typeof performance !== 'undefined' ? performance.now() : 0;
+let lastLayout: BaseLayout | null = null;
+let hubFx: BaseFx[] = [];
+const hubNow = (): number => (performance.now() - EPOCH) / 1000;
 
 const PHASE_NAMES: Record<CellStatus['phase'], string> = {
   rock: '암반 (미굴착)',
@@ -61,14 +70,18 @@ export function createHubGrid(layout: BaseLayout, options: HubGridOptions): HTML
   }
 
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const started = performance.now();
+  if (!reduced) hubFx = [...liveFx(hubFx, hubNow()), ...diffLayouts(lastLayout, layout, hubNow())];
+  lastLayout = layout;
+  root.dataset.fx = hubFx.map((f) => `${f.kind}@${f.floor}-${f.col}`).join(' ');
   let attached = false;
   let waits = 0;
   const draw = (): void => {
     const g = canvas.getContext('2d');
     if (!g) return;
     g.setTransform(scale, 0, 0, scale, 0, 0);
-    drawBaseGrid(g, layout, reduced ? 0 : (performance.now() - started) / 1000);
+    const t = reduced ? 0 : hubNow();
+    if (hubFx.length > 0) hubFx = liveFx(hubFx, t);
+    drawBaseGrid(g, layout, t, { activity: options.activity, fx: hubFx });
     root.dataset.frames = String(Number(root.dataset.frames ?? 0) + 1);
   };
   draw();

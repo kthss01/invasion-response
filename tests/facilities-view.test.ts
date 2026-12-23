@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { SHAFT_COL } from '../src/content/facilities';
 import { advanceDays, build, excavate, newBaseLayout, type BaseLayout, type BaseResult, type BuildContext } from '../src/meta/facilities';
 import { CANVAS_H, CANVAS_W, cellRect, hitCell } from '../src/presentation/basebuild/draw';
-import { cellStatus, dayLabel, shortageText, toBaseLayoutView } from '../src/presentation/basebuild/model';
+import { canDigCell, cellStatus, dayLabel, shortageText, toBaseLayoutView } from '../src/presentation/basebuild/model';
+import { diffLayouts, lightUp, liveFx } from '../src/presentation/basebuild/fx';
+import { roomBusy } from '../src/presentation/basebuild/rooms';
 
 const CTX: BuildContext = { funds: 5000, items: {}, scientists: 20, engineers: 20, unlocks: [], hasSergeant: true };
 const ok = (r: BaseResult): BaseLayout => {
@@ -60,6 +62,68 @@ describe('캔버스 좌표', () => {
     // 칸 사이 틈은 칸이 아니다
     const a = cellRect(1, 0);
     expect(hitCell(a.x + a.w + 1, a.y + 5)).toBeNull();
+  });
+
+  it('결정 57에서 픽셀 단위를 줄여도 캔버스 크기와 칸 좌표는 그대로다 (위젯 비율·칸 버튼 위치 유지)', () => {
+    expect([CANVAS_W, CANVAS_H]).toEqual([726, 438]);
+    expect(cellRect(1, 0)).toEqual({ x: 42, y: 132, w: 90, h: 66 });
+    expect(cellRect(4, 6)).toEqual({ x: 618, y: 348, w: 90, h: 66 });
+  });
+});
+
+describe('단면도 연출 판정 (결정 57)', () => {
+  it('굴착 가능한 암반: 뚫린 칸 옆, 승강 통로가 닿은 층만', () => {
+    const l = newBaseLayout(1);
+    expect(canDigCell(l, 1, 4)).toBe(true); // 1층 승강 통로 옆
+    expect(canDigCell(l, 1, 6)).toBe(false); // 이웃이 안 뚫렸다
+    expect(canDigCell(l, 2, 4)).toBe(false); // 2층 승강 통로가 아직 없다
+    expect(canDigCell(l, 2, SHAFT_COL)).toBe(true); // 통로 칸은 위층 승강 통로가 있으면 판다
+    expect(canDigCell(l, 1, SHAFT_COL)).toBe(false); // 이미 뚫림
+  });
+
+  it('배치 비교: 굴착 주문·착공·굴착 완료·완공을 찾고, 날짜가 거꾸로 가면(다른 기지) 비운다', () => {
+    let l = newBaseLayout(1);
+    const before = l;
+    l = ok(excavate(l, CTX, 1, 4));
+    expect(diffLayouts(before, l, 3)).toEqual([{ kind: 'digStart', floor: 1, col: 4, start: 3 }]);
+    // 이웃이 굴착 중이면 대기열에 들어간다 → 주문 표시
+    let next = ok(excavate(l, CTX, 1, 5));
+    next = ok(excavate(next, CTX, 1, 6));
+    expect(diffLayouts(l, next, 0).map((f) => f.kind)).toEqual(['order', 'order']);
+    const dug = advanceDays(next, 5).layout;
+    expect(diffLayouts(next, dug, 0).map((f) => `${f.kind}@${f.floor}-${f.col}`)).toEqual(['dug@1-4', 'digStart@1-5']);
+    const building = ok(build(dug, CTX, 1, 4, 'officer-school'));
+    expect(diffLayouts(dug, building, 0).map((f) => f.kind)).toEqual(['buildStart']);
+    const done = advanceDays(building, 10).layout;
+    expect(diffLayouts(building, done, 0).map((f) => `${f.kind}@${f.floor}-${f.col}`)).toContain('built@1-4');
+    expect(diffLayouts(null, done, 0)).toEqual([]);
+    expect(diffLayouts(done, before, 0)).toEqual([]);
+  });
+
+  it('연출 수명과 완공 직후 조명 켜짐', () => {
+    const fx = [
+      { kind: 'built' as const, floor: 1, col: 4, start: 10 },
+      { kind: 'order' as const, floor: 1, col: 5, start: 10 },
+    ];
+    expect(liveFx(fx, 10.5)).toHaveLength(2);
+    expect(liveFx(fx, 11)).toEqual([fx[0]]); // 주문 표시는 0.8초
+    expect(liveFx(fx, 12.1)).toEqual([]); // 완공은 2초
+    expect(lightUp(fx, 1, 4, 10)).toBe(0); // 막 완공: 꺼진 상태에서 깜빡이며 켜진다
+    expect(lightUp(fx, 1, 4, 11)).toBe(1);
+    expect(lightUp(fx, 2, 2, 10)).toBe(1); // 연출 없는 칸은 늘 켜짐
+  });
+
+  it('연구·제작 방은 활동이 있을 때만 움직이고, 발전·관제는 늘 돌아간다', () => {
+    expect(roomBusy('lab', undefined)).toBe(false);
+    expect(roomBusy('lab', { research: true })).toBe(true);
+    expect(roomBusy('workshop', { research: true })).toBe(false);
+    expect(roomBusy('workshop', { engineering: true })).toBe(true);
+    expect(roomBusy('foundry', { engineering: true })).toBe(true);
+    expect(roomBusy('foundry', { engineering: true, foundry: false })).toBe(false);
+    expect(roomBusy('containment', { captives: 0 })).toBe(false);
+    expect(roomBusy('containment', { captives: 2 })).toBe(true);
+    expect(roomBusy('power', undefined)).toBe(true);
+    expect(roomBusy('uplink', undefined)).toBe(true);
   });
 });
 

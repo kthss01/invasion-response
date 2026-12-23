@@ -22,7 +22,7 @@ function check(name, ok, detail = '') {
 const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/basebuild-${n}.png` });
 const h = (fn, arg) => page.evaluate(fn, arg);
 
-// draw.ts 의 격자 치수 (픽셀 단위 U = 3)
+// 칸 좌표 (CSS 픽셀 726 × 438 캔버스 기준. 결정 57에서 그림 픽셀은 2로 줄였지만 칸 좌표는 그대로다)
 const U = 3;
 const LEFT = 14;
 const CELL_W = 30;
@@ -147,6 +147,8 @@ await page.locator('.bb-advance button', { hasText: '+5일' }).click();
 await page.waitForTimeout(80);
 const ws = await h(() => window.__slBaseBuild.events.filter((e) => e.kind === 'built').map((e) => e.facility));
 check('공작동 완공 (인접 쌍)', ws.includes('workshop'), ws.join(','));
+const fxKinds = await h(() => window.__slBaseBuild.screen.fxKinds);
+check('완공 순간 연출', fxKinds.some((k) => k === 'built@3-4'), fxKinds.join(' '));
 const refund = await page.locator('.bb-stat', { hasText: '제작 환급' }).locator('b').textContent();
 check('제작 환급 7% 표시', refund === '7%', refund);
 await page.keyboard.press('Escape');
@@ -196,6 +198,22 @@ await shot('6-hubgrid');
 await h(() => window.__slBaseBuild.mountHubGrid());
 await page.waitForTimeout(100);
 check('지휘실 격자 위젯: 다시 그리면 하나만 남는다', (await page.locator('.bb-hubgrid').count()) === 1);
+
+// ---------- 전시 배치 (14종 시설 그림) ----------
+await h(() => {
+  document.getElementById('bb-hubgrid-preview')?.remove();
+  window.__slBaseBuild.screen.show(window.__slBaseBuild.vm);
+  window.__slBaseBuild.showcase();
+});
+const sf0 = await h(() => window.__slBaseBuild.screen.frames);
+await page.waitForTimeout(400);
+const showcase = await h(() => ({
+  frames: window.__slBaseBuild.screen.frames,
+  built: window.__slBaseBuild.vm.layout.cells.filter((c) => c.facility).length,
+  fx: window.__slBaseBuild.screen.fxKinds.filter((k) => k.startsWith('built')).length,
+}));
+check('전시 배치: 시설 그림·완공 연출이 오류 없이 돈다', showcase.frames > sf0 && showcase.built >= 18 && showcase.fx > 0, JSON.stringify(showcase));
+await shot('7-showcase');
 
 check('콘솔/페이지 오류 없음', errors.length === 0, errors.join(' | '));
 await browser.close();

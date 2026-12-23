@@ -5,10 +5,12 @@ import {
   advanceDays,
   build,
   cancelJob,
+  cloneLayout,
   dismantle,
   excavate,
   facilityEffects,
   newBaseLayout,
+  type BaseJob,
   type BaseEvent,
   type BaseLayout,
   type BaseResult,
@@ -30,6 +32,44 @@ export interface BaseBuildMockHandle {
   /** 지휘실 격자 위젯을 화면 위 고정 상자에 띄운다 (누른 칸은 hubClicks 에 "층-열"로 쌓인다). 다시 부르면 새로 만든다 */
   mountHubGrid(): void;
   hubClicks: string[];
+  /** 모든 시설 종류가 한 화면에 보이는 전시용 배치로 바꾼다 (그림 확인 전용, 규칙을 거치지 않는다) */
+  showcase(): void;
+}
+
+/** 목업 활동: 연구·제작 진행 중, 포로 1명 */
+const MOCK_ACTIVITY = { research: true, engineering: true, captives: 1 };
+
+/** 그림 확인용 전시 배치: 14종 시설과 공사·굴착·대기·지열 칸을 한 화면에 둔다 (규칙 검사 없이 칸을 직접 채운다) */
+export function createShowcaseLayout(base: BaseLayout): BaseLayout {
+  const l = cloneLayout(base);
+  const plan: (FacilityId | 'empty' | 'rock' | null)[][] = [
+    ['power', 'power', 'uplink', 'lift', 'lab', 'lab', 'workshop'],
+    ['officer-school', 'power-thermal', 'uplink-large', 'lift', 'workshop', 'foundry', 'empty'],
+    ['rock', 'containment', 'psi-lab', 'lift', 'signal-decoder', 'empty', 'empty'],
+    ['rock', 'rock', 'power-crystal', 'lift', 'gate-chamber', 'rock', 'rock'],
+  ];
+  for (const c of l.cells) {
+    const want = plan[c.floor - 1][c.col];
+    c.excavated = want !== 'rock';
+    c.facility = want && want !== 'empty' && want !== 'rock' ? want : undefined;
+    c.thermal = c.floor === 2 && c.col === 1 ? true : c.floor === 4 && c.col === 6;
+  }
+  let id = 1;
+  const job = (kind: BaseJob['kind'], floor: number, col: number, days: number, left: number, facility?: FacilityId): BaseJob => ({
+    id: id++,
+    kind,
+    floor,
+    col,
+    facility,
+    days,
+    daysLeft: left,
+    active: left < days || kind === 'excavate',
+    paid: { funds: 0, items: {} },
+  });
+  l.jobs = [job('build', 3, 5, 20, 8, 'gate-chamber'), job('excavate', 4, 5, 5, 2), job('excavate', 4, 6, 5, 5), job('build', 3, 6, 10, 10, 'lab')];
+  l.jobs[2].active = false;
+  l.nextJobId = id;
+  return l;
 }
 
 /** 직원 수(공작동 보너스 제외) — 목업 */
@@ -101,6 +141,7 @@ export function createMockBaseBuild(seed = 2026): BaseBuildViewModel {
 
 export function openBaseBuildMock(host: HTMLElement): BaseBuildMockHandle {
   const vm = createMockBaseBuild();
+  vm.activity = MOCK_ACTIVITY;
   const handle: BaseBuildMockHandle = {
     screen: null as unknown as BaseBuildScreen,
     vm,
@@ -117,7 +158,11 @@ export function openBaseBuildMock(host: HTMLElement): BaseBuildMockHandle {
         box.style.cssText = 'position:fixed;left:20px;top:20px;width:720px;z-index:20;pointer-events:auto;background:#06090b;padding:8px';
         host.append(box);
       }
-      box.replaceChildren(createHubGrid(vm.layout, { onCell: (f, c) => handle.hubClicks.push(`${f}-${c}`) }));
+      box.replaceChildren(createHubGrid(vm.layout, { onCell: (f, c) => handle.hubClicks.push(`${f}-${c}`), activity: vm.activity }));
+    },
+    showcase: () => {
+      vm.layout = createShowcaseLayout(vm.layout);
+      handle.screen.update(vm);
     },
   };
   const apply = (r: BaseResult): void => {

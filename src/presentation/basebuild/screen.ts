@@ -3,6 +3,8 @@
 import './basebuild.css';
 import { GRID_COLS, GRID_FLOORS, type FacilityId } from '../../content/facilities';
 import { CANVAS_H, CANVAS_W, drawBaseCrossSection, hitCell } from './draw';
+import type { BaseLayout } from '../../meta/facilities';
+import { diffLayouts, liveFx, type BaseFx } from './fx';
 import { initialBuildUi, type BaseBuildUiState, type BaseBuildViewModel } from './model';
 import { renderBaseBuild, type BaseBuildCallbacks } from './view';
 
@@ -27,6 +29,10 @@ export class BaseBuildScreen {
   private readonly reducedMotion: boolean;
   /** 그린 프레임 수 (검증용) */
   frames = 0;
+  /** 진행 중인 건설·완공 순간 연출 */
+  private fx: BaseFx[] = [];
+  /** 마지막으로 그린 배치 (소유자가 같은 뷰 모델 객체를 고쳐 넘겨도 비교할 수 있게 따로 둔다) */
+  private lastLayout: BaseLayout | null = null;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -60,6 +66,7 @@ export class BaseBuildScreen {
 
   show(vm: BaseBuildViewModel): void {
     this.vm = vm;
+    this.lastLayout = vm.layout;
     this.root.classList.remove('hidden');
     document.addEventListener('keydown', this.onKey);
     this.render();
@@ -75,6 +82,12 @@ export class BaseBuildScreen {
 
   /** 기지 상태가 바뀐 뒤 새 뷰 모델로 다시 그린다 (선택 칸은 유지, 철거 확인은 닫는다) */
   update(vm: BaseBuildViewModel): void {
+    // 착공·굴착 완료·완공 순간을 찾아 짧게 보여 준다 (움직임 줄이기 설정이면 생략)
+    if (!this.reducedMotion) {
+      const now = this.now();
+      this.fx = [...liveFx(this.fx, now), ...diffLayouts(this.lastLayout, vm.layout, now)];
+    }
+    this.lastLayout = vm.layout;
     this.vm = vm;
     this.ui = { ...this.ui, confirmDismantle: false, preview: null };
     if (this.visible) this.render();
@@ -120,9 +133,20 @@ export class BaseBuildScreen {
     if (!g) return;
     const dpr = Number(this.canvas.dataset.dpr) || 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const t = this.reducedMotion ? 0 : (performance.now() - this.started) / 1000;
-    drawBaseCrossSection(g, this.vm, this.ui, t);
+    const t = this.now();
+    if (this.fx.length > 0) this.fx = liveFx(this.fx, t);
+    drawBaseCrossSection(g, this.vm, this.ui, t, this.fx);
     this.frames++;
+  }
+
+  /** 그리기 시각 (초). 움직임 줄이기 설정이면 0 에 멈춘다 */
+  private now(): number {
+    return this.reducedMotion ? 0 : (performance.now() - this.started) / 1000;
+  }
+
+  /** 진행 중인 순간 연출 종류 (검증용) */
+  get fxKinds(): string[] {
+    return this.fx.map((f) => `${f.kind}@${f.floor}-${f.col}`);
   }
 
   private loop(): void {
