@@ -29,7 +29,7 @@ await page.waitForFunction(() => '__sl' in window);
 check('타이틀에 작전 선택 버튼', await page.getByRole('button', { name: /작전 선택/ }).isVisible());
 await page.keyboard.press('KeyC');
 await page.waitForTimeout(150);
-check('작전 선택 화면', (await snap()).mode === 'select' && (await heading('작전 선택')) && (await page.locator('.op-card').count()) === 3);
+check('작전 선택 화면', (await snap()).mode === 'select' && (await heading('작전 선택')) && (await page.locator('.op-card').count()) === 7); // 챕터 1~7 (작업 04)
 await shot('1-select');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(100);
@@ -148,7 +148,7 @@ await waitMode('result');
 await page.waitForTimeout(200);
 s = await snap();
 check('작전 3 성공 (포획)', s.outcome?.reason === 'captured' && (await heading('작전 성공')));
-check('마지막 작전은 다음 작전 버튼 없음', !(await page.getByRole('button', { name: /다음 작전/ }).isVisible()));
+check('작전 3 다음에는 작전 4 버튼이 있다 (챕터 4~7 추가)', await page.getByRole('button', { name: /다음 작전/ }).isVisible());
 
 // 재도전: 같은 작전으로 초기화
 await page.keyboard.press('Enter');
