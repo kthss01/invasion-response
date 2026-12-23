@@ -4,19 +4,70 @@
  * - 아군·플레이어는 파랑, 에너지 시료는 청록, 위험은 빨강으로 게임 화면 색과 맞춘다.
  * - 클래스 이름은 테스트와 게임 세션 화면(campaign.css)이 쓰므로 바꾸지 않는다.
  */
+/*
+ * 공용 디자인 규칙 (결정 52, docs/design/08-ui-design-system.md). 모든 화면이 이 토큰을 쓴다.
+ * 색은 뜻으로 고른다: 호박색 = 행동·선택, 초록 = 안전·완료, 빨강 = 위기, 노랑 = 주의·목표, 보라 = 외계 기술, 파랑 = 아군·정보.
+ */
 :root {
-  --bg: #07090b;
-  --panel: rgba(8, 13, 16, 0.95);
-  --panel-raised: #0e161b;
-  --panel-border: #2a3f47;
-  --line: #1a272d;
-  --text: #e4ebe6;
-  --muted: #8a9a9c;
-  --accent: #ffb547; /* 단말기 호박색 */
-  --accent-dim: rgba(255, 181, 71, 0.12);
-  --friendly: #5aa8ff; /* 아군 신호(플레이어 색) */
-  --danger: #ff5d6c;
-  --good: #6cf08a;
+  /* 바탕 단계: 숫자가 클수록 앞으로 나온다 */
+  --surface-0: #0b1119; /* 화면 바탕 */
+  --surface-1: #111a23; /* 패널 */
+  --surface-2: #18232e; /* 카드·행 */
+  --surface-3: #22303d; /* 선택·호버된 카드 */
+  --edge-1: #243442; /* 기본 테두리 */
+  --edge-2: #3a4f60; /* 강한 테두리 (입력 칸·보조 버튼) */
+  /* 글자 단계 */
+  --ink-1: #e4e9e9; /* 본문 */
+  --ink-2: #b6c2c6; /* 보조 설명 */
+  --ink-3: #8a99a3; /* 흐린 정보 (바탕 대비 4.5 이상) */
+  /* 뜻 색 */
+  --c-action: #ffb84a; /* 행동·선택·현재 위치 — 버튼과 선택에만 */
+  --c-action-hi: #ffcd7a;
+  --c-safe: #6cf08a; /* 성공·안전·완료·탈출 */
+  --c-risk: #ff6668; /* 위기·위험·전사·체력 */
+  --c-caution: #ffd166; /* 주의·대기·작전 목표 */
+  --c-tech: #a88bff; /* 외계 기술·미지 */
+  --c-ally: #5aa8ff; /* 아군·정보 */
+  --c-action-bg: rgba(255, 184, 74, 0.12);
+  --c-safe-bg: rgba(108, 240, 138, 0.1);
+  --c-risk-bg: rgba(255, 102, 104, 0.12);
+  --c-caution-bg: rgba(255, 209, 102, 0.1);
+  --c-tech-bg: rgba(168, 139, 255, 0.12);
+  --c-ally-bg: rgba(90, 168, 255, 0.1);
+  /* 글자 크기: 본문 14px 이상. 12px 은 장식 머리표에만 */
+  --fs-label: 12px;
+  --fs-small: 14px;
+  --fs-body: 15px;
+  --fs-strong: 17px;
+  --fs-title: 22px;
+  --fs-display: 30px;
+  --fs-number: 20px; /* HUD 큰 수치 */
+  /* 간격 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --radius: 3px;
+  --control-h: 38px; /* 버튼·입력 칸 최소 높이 */
+  /* 고정 버튼 자리: 오른쪽 아래 소리 버튼(34px + 여백)과 겹치지 않게 다른 고정 요소는 이만큼 비운다 */
+  --dock-right: 56px;
+  --dock-bottom: 56px;
+
+  /* 예전 이름 (기존 화면 호환). 새 코드는 위 토큰을 쓴다 */
+  --bg: var(--surface-0);
+  --panel: rgba(17, 26, 35, 0.96);
+  --panel-raised: var(--surface-2);
+  --panel-border: var(--edge-1);
+  --line: #1c2935;
+  --text: var(--ink-1);
+  --muted: var(--ink-3);
+  --accent: var(--c-action); /* 단말기 호박색 */
+  --accent-dim: var(--c-action-bg);
+  --friendly: var(--c-ally); /* 아군 신호(플레이어 색) */
+  --danger: var(--c-risk);
+  --good: var(--c-safe);
   --xp: #3ff0d2; /* 청록색 에너지 시료 */
   --hp: #ff5d6c;
   /* 작전 목표 표시색 (visuals.ts OBJECTIVE_COLORS 와 같다) */
@@ -85,8 +136,9 @@ body {
 .panel {
   position: relative;
   min-width: min(440px, 92vw);
-  max-width: min(880px, 96vw);
-  max-height: 96vh;
+  max-width: min(880px, calc(100vw - 2 * var(--sp-5)));
+  max-height: calc(100vh - 2 * var(--sp-5));
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 34px 34px 28px;
   /* 아주 옅은 주사선 */
@@ -616,17 +668,19 @@ button.abort-btn:disabled {
 
 .pause-hint {
   position: absolute;
+  /* 오른쪽 아래 구석은 소리 버튼 자리 (공용 규칙 --dock-right) */
   bottom: 10px;
-  right: 12px;
+  right: var(--dock-right);
   pointer-events: auto;
 }
 
 .pause-btn {
-  padding: 4px 10px;
+  min-height: 34px;
+  padding: 4px 12px;
   font-family: var(--mono);
-  font-size: 11px;
-  color: var(--muted);
-  background: rgba(8, 13, 16, 0.75);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  background: rgba(11, 17, 25, 0.82);
 }
 
 .fatal {
@@ -724,7 +778,7 @@ button.abort-btn:disabled {
   padding: 1px 7px;
   border: 1px solid currentColor;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-label);
   letter-spacing: 0.06em;
   color: var(--muted);
 }
@@ -752,4 +806,257 @@ button.abort-btn:disabled {
 /* 목표 진행 막대는 목표색 */
 .op-hud .op-objective-fill {
   background: var(--goal);
+}
+
+/* ==========================================================================
+ * 공용 부품 (결정 52, docs/design/08-ui-design-system.md)
+ * 새 화면은 아래 클래스를 쓴다. 기존 화면은 고칠 때 하나씩 옮긴다.
+ * ========================================================================== */
+
+/* 패널 중요도 4단계: quiet(보조) < card(정보) < key(지금 할 일) / alert(위기) */
+.ui-card {
+  position: relative;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-1);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+}
+
+.ui-card.is-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+
+.ui-card.is-key {
+  background: linear-gradient(90deg, var(--c-action-bg), transparent 70%), var(--surface-2);
+  border-color: rgba(255, 184, 74, 0.45);
+  box-shadow: inset 4px 0 0 var(--c-action);
+}
+
+.ui-card.is-alert {
+  background: linear-gradient(90deg, var(--c-risk-bg), transparent 70%), var(--surface-2);
+  border-color: rgba(255, 102, 104, 0.5);
+  box-shadow: inset 4px 0 0 var(--c-risk);
+}
+
+.ui-card.is-safe {
+  box-shadow: inset 4px 0 0 var(--c-safe);
+}
+
+/* 머리표: 패널마다 하나만. 고정폭 12px */
+.ui-label {
+  display: block;
+  margin-bottom: var(--sp-1);
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.08em;
+}
+
+.ui-title {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-strong);
+  font-weight: 800;
+}
+
+.ui-text {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+
+/* 수치: 고정폭·자리 맞춤 숫자 */
+.ui-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.tone-action {
+  color: var(--c-action);
+}
+
+.tone-safe {
+  color: var(--c-safe);
+}
+
+.tone-risk {
+  color: var(--c-risk);
+}
+
+.tone-caution {
+  color: var(--c-caution);
+}
+
+.tone-tech {
+  color: var(--c-tech);
+}
+
+.tone-ally {
+  color: var(--c-ally);
+}
+
+/* 버튼 4종: primary(화면 구역마다 하나) · secondary · danger · ghost */
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+  padding: 6px 16px;
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.ui-btn:hover,
+.ui-btn:focus-visible {
+  border-color: var(--c-action);
+  background: var(--surface-3);
+}
+
+.ui-btn.primary {
+  background: var(--c-action);
+  border-color: var(--c-action);
+  color: #1b1204;
+  font-weight: 800;
+}
+
+.ui-btn.primary:hover,
+.ui-btn.primary:focus-visible {
+  background: var(--c-action-hi);
+}
+
+.ui-btn.danger {
+  border-color: rgba(255, 102, 104, 0.6);
+  color: var(--c-risk);
+}
+
+.ui-btn.danger:hover,
+.ui-btn.danger:focus-visible {
+  background: var(--c-risk-bg);
+  border-color: var(--c-risk);
+}
+
+.ui-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.ui-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: var(--edge-1);
+  background: var(--surface-1);
+  color: var(--ink-3);
+}
+
+/* 키보드 초점: 모든 조작 요소에 같은 호박색 테 */
+:focus-visible {
+  outline: 2px solid var(--c-action);
+  outline-offset: 2px;
+}
+
+/* 상태 표식: 색 + 글자 (색만으로 뜻을 전하지 않는다) */
+.ui-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 막대: 체력·진행 공용 */
+.ui-meter {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.ui-meter > i {
+  display: block;
+  height: 100%;
+  background: var(--c-action);
+}
+
+/* 모달: 화면 안에 들어오게 하고, 넘치면 본문만 세로로 스크롤한다 (가로 스크롤 없음) */
+.ui-modal {
+  max-width: min(880px, calc(100vw - 2 * var(--sp-5)));
+  max-height: calc(100vh - 2 * var(--sp-5));
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* 화면 설정 칸 (일시정지 창, visualSettingsView.ts) */
+.visual-settings {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--edge-1);
+  text-align: left;
+}
+
+.vs-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.vs-name {
+  min-width: 96px;
+}
+
+.vs-seg {
+  display: inline-flex;
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.vs-seg button {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 0;
+  border-right: 1px solid var(--edge-1);
+  border-radius: 0;
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.vs-seg button:last-child {
+  border-right: 0;
+}
+
+.vs-seg button.on {
+  background: var(--c-action);
+  color: #1b1204;
+  font-weight: 800;
+}
+
+.vs-check {
+  cursor: pointer;
+}
+
+.vs-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--c-action);
 }

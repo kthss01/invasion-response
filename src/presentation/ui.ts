@@ -1,5 +1,6 @@
 // DOM 기반 화면(타이틀·레벨업·일시정지·결과)과 HUD.
 // HUD 는 값이 바뀔 때만 DOM 을 갱신해 매 프레임 비용을 줄인다.
+import { visualSettingsPanel } from './visualSettingsView';
 import { BALANCE, xpToNext, type UpgradeId } from '../content/balance';
 import {
   ENEMY_NAMES,
@@ -193,7 +194,7 @@ export class Ui {
     this.abortNote = el('p', 'subtitle abort-note', '탈출 요청: 수송기가 30초 뒤 착륙 지점에 온다. 탄 대원과 확보한 전리품만 귀환하고, 목표 전이면 철수로 기록된다. 취소할 수 없다.');
     this.abortNote.classList.toggle('hidden', !cb.onAbort);
     this.pauseTitleNote = el('p', 'subtitle pause-title-note', '타이틀로 나가면 이번 임무 기록은 사라집니다.');
-    pp.append(el('h2', undefined, '일시정지'), this.pauseTitleNote, this.abortNote, pb);
+    pp.append(el('h2', undefined, '일시정지'), this.pauseTitleNote, this.abortNote, pb, visualSettingsPanel());
     pause.append(pp);
 
     // ---------- 결과 ----------

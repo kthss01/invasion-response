@@ -3,6 +3,7 @@
 // 런 중 애니메이션은 시뮬레이션 시간(state.time)으로 진행해 일시정지·레벨업 중에는 함께 멈춘다.
 // 그림은 미리 구운 픽셀 스프라이트·승인된 이미지(sprites.ts)를 drawImage 로 그리고, 준비에 실패했거나
 // 꺼져 있으면 같은 실루엣을 직접 그리는 도형 경로(shapes.ts)로 폴백한다. 표시 위치는 판정 좌표를 그대로 쓴다.
+import { shakeScale, visualSettings } from './visualSettings';
 import { COLORS } from '../content/content';
 import {
   AGENT_SHEET,
@@ -475,7 +476,7 @@ export class Renderer {
     ctx.scale(this.scale, this.scale);
     // 화면 흔들림은 카메라에만 적용한다 (게임 판정 좌표는 그대로)
     // 흔들림 위상도 런 중에는 시뮬레이션 시간 기준 (일시정지 중 화면이 떨리지 않도록)
-    const sh = this.shake > 0 ? this.shake * 30 : 0;
+    const sh = this.shake > 0 ? this.shake * 30 * shakeScale() : 0; // 화면 설정의 흔들림 배율 (visualSettings)
     const st = state ? state.time : time;
     ctx.translate(-camX + (sh ? Math.sin(st * 90) * sh : 0), -camY + (sh ? Math.cos(st * 77) * sh : 0));
 
@@ -518,7 +519,7 @@ export class Renderer {
     if (state) {
       this.drawBossPointer(state, ox, oy, vw, vh);
       if (this.hurtFlash > 0) {
-        ctx.fillStyle = `rgba(255, 60, 80, ${Math.min(0.35, this.hurtFlash * 1.4)})`;
+        ctx.fillStyle = `rgba(255, 60, 80, ${Math.min(visualSettings().reduceMotion ? 0.14 : 0.35, this.hurtFlash * 1.4)})`;
         ctx.fillRect(ox, oy, vw, vh);
       }
     }
