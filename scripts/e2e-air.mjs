@@ -99,6 +99,12 @@ check('Esc 다시 → 재개', (await snap()).screen === 'run');
 check('재개하면 음악 모드 air', (await audioMode()) === 'air', String(await audioMode()));
 
 // ---------- 5. 모선: 출격구 발진·탄막 ----------
+// 여기까지 자동 사격으로 HP 가 200 아래까지 준다. 그대로 두면 다음 공격 예고를 기다리는 동안 모선이 먼저 격추되고(게임 시간 24초 무렵),
+// 예고가 오지 않아 추락 연출까지 끝나 버린다. HP 를 채워 6절에서 정한 때에 격추한다
+await page.evaluate(() => {
+  const b = window.__air.handle.state.boss;
+  b.hp = b.maxHp;
+});
 await wait(2600);
 s = await snap();
 const launches = await page.evaluate(() => ({ open: window.__air.eventCounts.hangarOpen ?? 0, launch: window.__air.eventCounts.hangarLaunch ?? 0 }));
@@ -114,8 +120,17 @@ check('모선 탄막 발사 (적 탄 존재)', s.enemyShots > 0 || (await page.e
 await shot('4-boss-barrage');
 
 // ---------- 6. 결과 화면과 보고 ----------
+check('격추 전 모선이 살아 있다', await page.evaluate(() => window.__air.handle.state.boss.alive && window.__air.handle.state.boss.dyingLeft < 0));
 await page.evaluate(() => {
   const st = window.__air.handle.state;
+  // 추락이 1.4초 진행되면 게임 시간을 멈춘다. 검사가 느려도 연출 중간을 보고 건너뛸 수 있다
+  const total = 3.8; // AIR_RUN.bossDeathTime
+  const freeze = () => {
+    const left = st.boss?.dyingLeft ?? -1;
+    if (left >= 0 && left <= total - 1.4) window.__air.handle.timeScale = 0;
+    else if (window.__air.handle?.screen === 'run') requestAnimationFrame(freeze);
+  };
+  requestAnimationFrame(freeze);
   st.boss.hp = 1;
   st.craft[0].hull = st.craft[0].hullMax;
   // HP 를 한 번에 내리면 남은 군집이 한꺼번에 나와 유도탄이 그쪽을 노린다: 대기 웨이브·작은 비행체를 걷고 모선 가까이 둔다
@@ -127,17 +142,18 @@ await page.evaluate(() => {
   st.craft[0].y = st.boss.y + st.boss.radius + 180;
 });
 // 추락 연출 (결정 48): 격추 뒤 기울며 떨어지는 중간을 찍고, Space 로 건너뛴다
-await page.waitForFunction(() => (window.__air.handle?.state.boss?.dyingLeft ?? -1) >= 0, null, { timeout: 8000, polling: 50 }).catch(() => {});
-await wait(1400);
+await page.waitForFunction(() => window.__air.handle.timeScale === 0, null, { timeout: 15000 }).catch(() => {});
 const crashMid = await page.evaluate(() => ({ dying: window.__air.handle.state.boss?.dyingLeft ?? -1, escorts: window.__air.handle.state.escorts.filter((e) => e.alive).length, screen: window.__air.handle.screen }));
 check('격추 → 추락 연출 진행 중 (결과 화면 전, 통제 잃은 작은 비행체 정리 중)', crashMid.dying > 0.5 && crashMid.screen === 'run', JSON.stringify(crashMid));
 check('추락 중에는 조준 표시가 남지 않는다', await page.evaluate(() => { const s = window.__air.handle.state; return s.craft.every((c) => c.lock === null && c.seek === null); }));
 await shot('5a-crash');
-const skipAt = Date.now();
+const skipFrom = await page.evaluate(() => window.__air.handle.state.time);
 await page.keyboard.press('Space');
+await page.evaluate(() => (window.__air.handle.timeScale = 1));
 await page.waitForFunction(() => window.__air.handle?.screen === 'result', null, { timeout: 8000, polling: 50 }).catch(() => {});
-const skipMs = Date.now() - skipAt;
-check('Space → 추락 연출 건너뛰기 (충돌 이벤트 1회, 1.5초 안에 결과)', skipMs < 1500 && (await page.evaluate(() => (window.__air.eventCounts.crashSkipped ?? 0) === 1 && (window.__air.eventCounts.bossCrashed ?? 0) === 1)), `${skipMs}ms`);
+const skip = await page.evaluate((from) => ({ sec: +(window.__air.handle.state.time - from).toFixed(2), skipped: window.__air.eventCounts.crashSkipped ?? 0, crashed: window.__air.eventCounts.bossCrashed ?? 0 }), skipFrom);
+// 건너뛰지 않으면 게임 시간 2.4초가 남아 있다
+check('Space → 추락 연출 건너뛰기 (충돌 이벤트 1회, 게임 시간 1초 안에 결과)', skip.sec > 0 && skip.sec < 1 && skip.skipped === 1 && skip.crashed === 1, JSON.stringify(skip));
 await page.waitForSelector('.air-result', { timeout: 2000 }).catch(async (e) => {
   console.log('결과 화면 대기 실패 상태:', JSON.stringify(await snap()), JSON.stringify(await page.evaluate(() => ({ aim: window.__air.handle.state.aimAngle, dying: window.__air.handle.state.boss?.dyingLeft }))));
   throw e;
