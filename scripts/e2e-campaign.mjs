@@ -2,12 +2,16 @@
 // 타이틀 → 새 캠페인 → 기지(연구 시작) → 지구 상황판(감시 진행 → 연구 완료 사건 카드 → 연구실로)
 // → 작전실 → 출격 → 런(보스 처치·후송) → 디브리핑 → 기지(스토리 진행·저장)
 // → 지구 상황판(비행체 탐지 → 요격 → 공중전 격추 → 결과 카드 → 추락지 작전) → 두 번째 출격 → 일시정지 타이틀로(철수 처리) → 이어하기.
+// 캠페인 시드는 고정한다(어떤 사건이 언제 오는지가 시드로 정해진다). 다른 시드로 돌리려면 SL_SEED 환경 변수를 쓴다.
 // 사용법: node scripts/e2e-campaign.mjs <E2E 빌드 URL> [스크린샷 폴더]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { clearCards, pinCampaignSeed, scanUntilCard } from './lib/campaign.mjs';
+import { clickMarker } from './lib/map.mjs';
 
 const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
 const shotDir = process.argv[3];
+const seed = Number(process.env.SL_SEED ?? 20261223);
 if (shotDir) mkdirSync(shotDir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -49,6 +53,7 @@ await page.waitForFunction(() => '__sl' in window);
 // ---------- 타이틀 ----------
 check('새 타이틀 화면 (캠페인 흐름)', (await page.locator('.title-screen:not(.hidden)').count()) === 1 && (await flow()).mode === 'title');
 check('예전 타이틀(작전 선택 버튼) 숨김', (await page.getByRole('button', { name: /작전 선택/ }).count()) === 0);
+await pinCampaignSeed(page, seed);
 await page.getByRole('button', { name: /새 캠페인/ }).click();
 // 시작 설정 (결정 49): 북미·어려움을 골라 시작 → 메타 본부·난이도에 반영
 await page.locator('.setup-area[data-area="area_na"]').click();
@@ -94,25 +99,17 @@ check('G → 지구 상황판', (await page.locator('.scan-btn').count()) === 1)
 check('진행 중 과제가 예정 목록에', /외계 합금 분석/.test(await page.locator('body').textContent()));
 // 전략층(04 3절): 본부 위성·공포가 실제 메타에서 오고, 지도 지역 → 위성 발사가 메타에 반영된다
 check('전략층: 위성 1/2 +재고 1, 지역 15곳', (await page.locator('.res-sat b').textContent()) === '1/2 +1' && (await page.locator('.geo-label[data-region]').count()) === 15, await page.locator('.res-sat b').textContent());
-// 시드에 따라 작전 핀이 지역 표지를 가릴 수 있어 클릭 이벤트를 직접 보낸다
-await page.locator('.geo-label[data-region="eu-west"]').dispatchEvent('click');
+// 합성 이벤트가 아니라 드러난 자리를 실제 마우스로 누른다
+await clickMarker(page, '.geo-label[data-region="eu-west"]');
 await page.locator('.sat-btn').click();
 const satState = await page.evaluate(() => window.__sl.app.flow.campaign.strategy.regions.find((r) => r.id === 'eu-west').satellite);
 check('지도 지역 → 위성 발사 → 메타 궤도 진입·저장', satState === 'launching' && (await page.locator('.res-sat b').textContent()) === '2/2', satState);
 await page.locator('.speed-btn[data-speed="2"]').click();
-// 캠페인 시드는 무작위라 비행체 탐지 카드가 먼저 올 수 있다: 연구 완료가 나올 때까지 다른 카드는 넘긴다
-let card = '';
-for (let i = 0; i < 8 && card !== '연구 완료'; i++) {
-  if ((await page.locator('.command-screen .event-card').count()) === 0) {
-    await page.keyboard.press('Space');
-    await page.waitForSelector('.command-screen .event-card', { timeout: 20000 });
-  }
-  card = await page.locator('.event-card h2').first().textContent();
-  if (card !== '연구 완료') {
-    await page.locator('.event-card .ev-opt[data-action="dismiss"]').click();
-    await page.waitForTimeout(100);
-  }
-}
+// 실시간 감시 진행(Space)이 실제로 시간을 흘려 사건 카드에서 멈추는지 한 번 확인하고, 이후에는 날짜 기준으로 원하는 카드까지 간다
+await page.keyboard.press('Space');
+await page.waitForSelector('.command-screen .event-card', { timeout: 30000 });
+check('Space 감시 진행 → 사건 카드에서 시간 정지', await page.evaluate(() => !window.__sl.app.flow.clock.running && window.__sl.app.flow.campaign.day > 0));
+const card = (await scanUntilCard(page, '연구 완료')).title;
 f = await flow();
 check('하루 경과 → 연구 완료 사건 카드, 시간 정지', card === '연구 완료' && f.completed === 1 && f.day > 0 && !(await page.evaluate(() => window.__sl.app.flow.clock.running)), `${card} ${JSON.stringify(f)}`);
 await shot('2-alert');
@@ -130,7 +127,7 @@ const storyPin = await page.evaluate(() => {
   const pin = document.querySelector('.command-screen .geo-pin[data-cat="story"]');
   return { pin: pin?.dataset.pin ?? null, hq: c.strategy.hqRegion, seed: c.seed };
 });
-await page.locator('.command-screen .geo-pin[data-cat="story"]').first().dispatchEvent('click');
+await clickMarker(page, '.geo-pin[data-cat="story"]');
 const storyBrief = await page.locator('.command-screen .focus-card.brief').textContent();
 check('스토리 핀 → 브리핑 (1장, 본부가 아닌 지역)', /1장/.test(storyBrief) && !/북미 동부 ·/.test(storyBrief), JSON.stringify(storyPin));
 await page.locator('.command-screen .brief-go[data-brief-action="launch"]').click();
@@ -170,27 +167,17 @@ check('디브리핑 → 기지', await baseHeading('지휘실'));
 // ---------- 지구 상황판: 비행체 탐지 → 요격 → 공중전 → 결과 카드 → 추락지 작전 ----------
 await page.keyboard.press('KeyG');
 await waitMode('command');
-let ufoCard = false;
-for (let i = 0; i < 12 && !ufoCard; i++) {
-  if ((await page.locator('.event-card').count()) === 0) {
-    await page.keyboard.press('Space');
-    await page.waitForSelector('.event-card', { timeout: 30000 });
-  }
-  const title = await page.locator('.event-card h2').first().textContent();
-  if (title === '외계 비행체 탐지') ufoCard = true;
-  else await page.locator('.event-card .ev-opt[data-action="dismiss"], .event-card .ev-opt').last().click();
-  await page.waitForTimeout(100);
-}
+const ufoScan = await scanUntilCard(page, '외계 비행체 탐지');
 f = await flow();
 const contacts = await page.evaluate(() => window.__sl.app.flow.campaign.contacts.length);
-check('감시 진행 → 비행체 탐지 카드 (메타 접촉)', ufoCard && contacts > 0, JSON.stringify({ day: f.day, contacts }));
+check('감시 진행 → 비행체 탐지 카드 (메타 접촉)', ufoScan.found && contacts > 0, JSON.stringify({ day: f.day, contacts, 넘긴카드: ufoScan.seen.length - 1 }));
 check('지도에 비행체 표시', (await page.locator('.command-screen .geo-ufo[data-contact]').count()) >= 1);
 await shot('5-ufo');
 const interceptorsBefore = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.map((i) => i.status).join(','));
 // 탐지 카드에서 "추적만 한다" → 지도 비행체를 눌러 브리핑 → 요격 준비 (재요격 경로, 결정 49) → 요격기 선택 창
 await page.locator('.event-card .ev-opt[data-action="dismiss"]').click();
-await page.waitForTimeout(150);
-await page.locator('.command-screen .geo-ufo[data-contact]').first().dispatchEvent('click');
+await clearCards(page); // 같은 날 다른 카드가 겹쳐 오면 지도를 가린다
+await clickMarker(page, '.geo-ufo[data-contact]');
 await page.locator('.command-screen .brief-go[data-brief-action="intercept"]').click();
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
 const picks = await page.locator('.intercept-picker .intercept-opt').count();
@@ -258,19 +245,10 @@ await page.keyboard.press('Digit1');
 await page.waitForTimeout(100);
 await page.keyboard.press('KeyG');
 await waitMode('command');
-let repairCard = '';
-for (let i = 0; i < 12 && repairCard !== '요격기 정비 완료'; i++) {
-  if ((await page.locator('.command-screen .event-card').count()) === 0) {
-    await page.keyboard.press('Space');
-    await page.waitForSelector('.command-screen .event-card', { timeout: 30000 });
-  }
-  repairCard = await page.locator('.event-card h2').first().textContent();
-  if (repairCard !== '요격기 정비 완료') await page.locator('.event-card .ev-opt').last().click();
-  await page.waitForTimeout(100);
-}
+const repairCard = (await scanUntilCard(page, '요격기 정비 완료')).title;
 const allReady = await page.evaluate(() => window.__sl.app.flow.campaign.interceptors.every((i) => i.status === 'ready'));
 check('정비 끝 → "요격기 정비 완료" 카드', repairCard === '요격기 정비 완료' && allReady, repairCard);
-await page.locator('.event-card .ev-opt[data-action="dismiss"]').click();
+await clearCards(page); // 정비 완료와 같은 날 온 카드(비행체 탐지 등)가 남으면 아래 바로가기 버튼을 가린다
 await page.keyboard.press('Escape');
 await page.locator('.sc-btn[data-shortcut="ops"]').click();
 await waitMode('base');

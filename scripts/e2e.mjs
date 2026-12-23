@@ -29,42 +29,66 @@ const canvasHash = () =>
     for (let i = 0; i < d.length; i += 28) h = (Math.imul(h, 31) + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0;
     return h;
   });
-// 분대 표시 확인: 분대 중심 주위에서 신병 전투복 색 픽셀 수를, 분대를 그리지 않은 같은 화면과 비교한 차이.
-// (일시정지 상태에서 부른다. 단일 요원 시절의 '파란 요원 픽셀' 검사를 분대 기준으로 바꾼 것)
-const suitPixels = () =>
-  page.evaluate(() => {
-    const c = document.getElementById('game');
-    const r = 60 * (c.width / innerWidth);
-    const d = c.getContext('2d').getImageData(c.width / 2 - r, c.height / 2 - r, r * 2, r * 2).data;
-    const suit = [[0xb4, 0xbc, 0xa6], [0x6c, 0x76, 0x5e]]; // visuals.ts CLASS_COLORS.rookie main·shade
-    let n = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      if (suit.some(([R, G, B]) => Math.abs(d[i] - R) + Math.abs(d[i + 1] - G) + Math.abs(d[i + 2] - B) < 45)) n++;
-    }
-    return n;
-  });
-const agentVisible = async () => {
-  // 측정 조건을 고정한다: 분대 주위 적·보스가 대원을 가리거나(적 생성이 인원만큼 늘었다), 일시정지 순간에
-  // 대원 피격 번쩍임(흰색)이나 화면 붉은 번쩍임이 남아 있으면 전투복 색이 보이지 않는다. 측정 영역의 적·보스와 번쩍임만 치운다.
+// 분대 표시 확인 (일시정지 상태에서 부른다): 같은 화면을 분대를 뺀 채 다시 그려, 대원마다 몸통 자리의 픽셀이 바뀐 비율(%)을 잰다.
+// 일시정지 중에는 나머지 그림이 멈춰 있어(바로 앞 검사가 확인) 차이는 모두 분대가 그린 것이다.
+// 예전에는 신병 전투복 색 픽셀 수를 셌는데, 자세·장비·총구 연출에 따라 142~294로 흔들려 기준을 정할 수 없었다.
+const squadCoverage = async () => {
   await page.evaluate(() => {
+    // 대원을 덮어 그리는 것만 치운다: 가까운 적·보스, 장전 말풍선("재장전, 엄호 바람!"), 전투 이펙트.
+    // 말풍선이 대원 한두 명을 통째로 가리는 것이 예전 측정값이 흔들린 원인이었다
     const s = window.__sl.app.state;
     for (const e of s.enemies) if (e.kind !== 'boss' && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 120) e.alive = false;
-    for (const m of s.squad) m.invuln = 0;
-    // 보스가 분대 위에 겹쳐 있으면(추격 중) 측정 영역 밖으로 옮긴다
     if (s.boss && s.boss.alive && Math.hypot(s.boss.x - s.player.x, s.boss.y - s.player.y) < 160) s.boss.x = s.player.x + 400;
-    // 일시정지 중에는 연출이 멈춰 있어, 직전 피격의 붉은 화면 번쩍임·흔들림이 남아 색을 바꾼다. 측정 동안만 끈다
-    const r = window.__sl.app.renderer;
-    r.hurtFlash = 0;
-    r.shake = 0;
+    window.__sl.app.tactical.shouts.reset(s.seed);
+    window.__slFx.reset(); // 피해 숫자·총구 불꽃·연기
+    // 일시정지 순간에 남은 피격 화면 번쩍임·흔들림과 대원 피격 번쩍임도 끈다 (색과 위치를 바꾼다)
+    window.__sl.app.renderer.hurtFlash = 0;
+    window.__sl.app.renderer.shake = 0;
+    for (const m of s.squad) m.invuln = 0;
   });
-  await page.waitForTimeout(120);
-  const withSquad = await suitPixels();
-  await page.evaluate(() => (window.__sl.app.squadPreview = []));
-  await page.waitForTimeout(120);
-  const without = await suitPixels();
-  await page.evaluate(() => (window.__sl.app.squadPreview = null));
-  await page.waitForTimeout(120);
-  return withSquad - without;
+  return page.evaluate(async () => {
+    const { app } = window.__sl;
+    const s = app.state;
+    const c = document.getElementById('game');
+    const nextFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const grab = async () => {
+      await nextFrames();
+      return c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    };
+    // 분대를 빼면 렌더러가 기억하던 대원별 연출(반동 등)도 지워진다. 그래서 뺀 화면을 먼저 찍고, 되돌린 뒤 두 장을 찍어 비교한다
+    app.squadPreview = [];
+    const without = await grab();
+    app.squadPreview = null;
+    const withSquad = await grab();
+    const again = await grab();
+    const k = app.renderer.scale; // 월드 → 캔버스 배율
+    const changed = (a, b, m) => {
+      // 몸통 자리: 발밑 표시(고리·탄창)와 머리 위 표시(HP 막대)를 뺀 가운데
+      const x0 = Math.round(c.width / 2 + (m.x - s.player.x - 5) * k);
+      const y0 = Math.round(c.height / 2 + (m.y - s.player.y - 12) * k);
+      const w = Math.round(10 * k);
+      const h = Math.round(12 * k);
+      let n = 0;
+      for (let y = y0; y < y0 + h; y++) {
+        for (let x = x0; x < x0 + w; x++) {
+          const i = (y * c.width + x) * 4;
+          if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++;
+        }
+      }
+      return Math.round((n / (w * h)) * 100);
+    };
+    const alive = s.squad.filter((m) => m.state === 'active');
+    return { shown: alive.map((m) => changed(withSquad, without, m)), still: alive.map((m) => changed(withSquad, again, m)) };
+  });
+};
+// 몸통 그림을 끄고 잰 대조군은 0~8%, 분대가 아예 없으면 0%, 정상 그림은 측정한 모든 시드에서 39% 이상이었다.
+// 두 무리 사이의 값을 쓴다 (작업 일지 2026-12-23-qa-ci)
+const SQUAD_COVERAGE_MIN = 20;
+const checkSquadShown = async (name) => {
+  const v = await squadCoverage();
+  // still 이 0 이 아니면 분대 말고 다른 것이 움직인 것이라 판정을 믿을 수 없다
+  const ok = v.shown.length >= 4 && v.shown.every((p) => p >= SQUAD_COVERAGE_MIN) && v.still.every((p) => p === 0);
+  check(name, ok, `몸통 자리 변화 ${v.shown.join('·')}% (기준 ${SQUAD_COVERAGE_MIN}%) ${ok ? '' : JSON.stringify(v.still) + (await squadInfo())}`);
 };
 /** 분대 표시 검사 실패 시 원인 확인용 상태 */
 const squadInfo = () =>
@@ -157,12 +181,7 @@ await shot('boss');
   const p1 = await canvasHash();
   await page.waitForTimeout(600);
   check('일시정지 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === p1);
-  {
-    const v = await agentVisible();
-    // 기준 80: 절차 생성 병과 장비(신병 철모, 48a9d74)와 사격 연출 층(8d983dd) 뒤로 전투복 색 면적이 줄어 142~294로 흔들린다.
-    // 분대가 안 보이면 0 근처이므로 80이면 표시 여부를 충분히 가른다
-    check('스프라이트 모드: 분대 표시', v > 80, `${v} ${await squadInfo()}`);
-  }
+  await checkSquadShown('스프라이트 모드: 분대 표시');
   // 외부 이미지 로딩 실패 시: 상태 기록, 요원은 벡터 실루엣·바닥은 자체 바닥으로 계속 표시
   await page.evaluate(() => window.__sl.rebuildSprites(false, true));
   await page.waitForTimeout(150);
@@ -172,19 +191,13 @@ await shot('boss');
     Object.values(bi.images).every((v) => v === 'failed') && !bi.agentSheet && !bi.pixelGround && bi.imageErrors.length === 3 && bi.active,
     JSON.stringify(bi.images),
   );
-  {
-    const v = await agentVisible();
-    check('이미지 실패 시 분대 폴백 표시', v > 150, `${v} ${await squadInfo()}`);
-  }
+  await checkSquadShown('이미지 실패 시 분대 폴백 표시');
   // 스프라이트 준비 실패를 강제해도 도형으로 계속 그려지는지
   await page.evaluate(() => window.__sl.rebuildSprites(true));
   await page.waitForTimeout(200);
   const f = await page.evaluate(() => window.__sl.sprites());
   check('스프라이트 실패 상태 기록', f.status === 'failed' && !f.active && !!f.error, JSON.stringify(f));
-  {
-    const v = await agentVisible();
-    check('실패 시 도형 폴백: 분대 표시', v > 150, `${v} ${await squadInfo()}`);
-  }
+  await checkSquadShown('실패 시 도형 폴백: 분대 표시');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   check('실패 시 도형 폴백: 진행 계속', (await snap()).mode === 'run' && (await snap()).time > 300.3);

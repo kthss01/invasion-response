@@ -5,11 +5,14 @@ import { createEnemy } from '../simulation/enemies';
 import { chooseUpgrade } from '../simulation/progression';
 import type { EnemyKind } from '../content/balance';
 import { CHAPTERS, findChapter } from '../content/chapters';
+import { findResearch } from '../content/research';
+import { nextStoryMission } from '../meta';
+import { objectiveAchieved } from '../simulation/objectives';
 import { step } from '../simulation/simulation';
 import { buildMissionReport } from '../simulation/report';
 import { damageSoldier, syncAnchor } from '../simulation/squad';
 import { spawnBoss as spawnAirBoss } from '../air/boss';
-import type { RunState } from '../simulation/state';
+import type { Enemy, RunState } from '../simulation/state';
 
 /** 목표 상태 요약 (엔티티 참조를 직렬화 가능한 값으로 바꾼다) */
 function objectiveSummary(s: RunState) {
@@ -21,6 +24,10 @@ function objectiveSummary(s: RunState) {
       return { kind: o.kind, collected: o.collected, total: o.debris.length, extractionOpen: o.extractionOpen, extracted: o.extracted };
     case 'capture':
       return { kind: o.kind, spawned: o.target !== null, targetHp: o.target?.hp ?? null, suppressed: o.suppressed, holdTicks: o.holdTicks, holdTicksRequired: o.holdTicksRequired, captured: o.captured };
+    case 'rescue':
+      return { kind: o.kind, civilians: o.civilians.length, alive: o.civilians.filter((c) => c.state !== 'dead').length, following: o.following, achieved: o.achieved, failed: o.failed };
+    case 'destroy':
+      return { kind: o.kind, structures: o.sites.length, destroyed: o.destroyed };
   }
 }
 
@@ -97,6 +104,49 @@ export function installDebugHooks(app: App): void {
       hooks.moveSquad(ex.x, ex.y);
       if (finish) hooks.fastForwardAuto(30);
       return true;
+    },
+    /**
+     * 진행 중인 작전의 목표를 달성해 수송기를 부른다 (탑승은 toExtraction). 완주·챕터 검사용.
+     * 분대와 시민은 무적으로 하고 목표 대상의 HP 를 1 남겨, 마지막 한 발과 달성 판정은 실제 시뮬레이션이 한다.
+     */
+    completeObjective(): { ok: boolean; time: number; objective: ReturnType<typeof objectiveSummary> | null } {
+      const s = app.state;
+      if (!s) return { ok: false, time: 0, objective: null };
+      const o = s.objective;
+      /** 대상 곁으로 가서 실제 무기로 쓰러뜨린다. 다른 적은 치워 조준이 몰리게 한다 */
+      const finishOff = (t: Enemy): void => {
+        for (const e of s.enemies) if (e !== t && e.kind !== 'boss' && !(o.kind === 'destroy' && o.structures.includes(e))) e.alive = false;
+        if (t.elite) {
+          t.elite.shield = 0;
+          t.elite.regenDelay = 1e9;
+        }
+        t.hp = Math.min(t.hp, (t.captureHp ?? 0) + 1);
+        if (Math.hypot(t.x - s.player.x, t.y - s.player.y) > 200) hooks.moveSquad(t.x - 120, t.y);
+      };
+      hooks.tank();
+      if (o.kind === 'rescue') {
+        for (const c of o.civilians) c.hp = c.maxHp = 1e9;
+        for (const c of o.civilians) {
+          hooks.moveSquad(c.x, c.y);
+          hooks.fastForwardAuto(1 / 60);
+        }
+      } else if (o.kind === 'recover') {
+        for (const d of o.debris) {
+          hooks.moveSquad(d.x, d.y);
+          hooks.fastForwardAuto(1 / 60);
+        }
+      }
+      // 회수 작전은 후송 지점이 처음부터 정해져 있으므로 extraction 만 보면 안 된다
+      while (s.phase !== 'ended' && s.extraction?.cause !== 'abort' && !(objectiveAchieved(s) && s.extraction)) {
+        hooks.tank();
+        const boss = s.enemies.find((e) => e.alive && e.kind === 'boss');
+        const structure = o.kind === 'destroy' ? o.structures.find((e) => e.alive) : undefined;
+        if (o.kind === 'capture' && o.target?.suppressed) hooks.moveSquad(o.target.x + 20, o.target.y);
+        const target = o.kind === 'capture' ? (o.target?.suppressed ? null : o.target) : (structure ?? boss);
+        if (target) finishOff(target);
+        hooks.fastForwardAuto(target ? 0.1 : 0.5);
+      }
+      return { ok: s.extraction !== null && s.extraction.cause !== 'abort' && objectiveAchieved(s), time: s.time, objective: objectiveSummary(s) };
     },
     /** 분대 중심과 대원들을 (x, y) 대형 위치로 즉시 옮긴다 */
     moveSquad(x: number, y: number): void {
@@ -275,6 +325,27 @@ export function installDebugHooks(app: App): void {
         boss: s.boss && s.boss.alive ? { x: s.boss.x - p.x, y: s.boss.y - p.y, mode: s.boss.brain?.mode } : null,
         heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
       };
+    },
+    /** 다음 스토리 작전의 번호·실행 가능 여부·관문 상태 (읽기 전용, 완주 검사용). 캠페인을 다 끝냈거나 캠페인이 없으면 null */
+    nextStory() {
+      const c = app.flow.campaign;
+      const n = c ? nextStoryMission(c) : null;
+      return n ? { number: n.def.number, chapterId: n.def.chapterId, playable: n.playable, gate: n.gate } : null;
+    },
+    /** 연구 id 를 끝내려면 남은 연구를 선행 순서대로 (읽기 전용, 완주 검사용). prereqsAny 는 묶음마다 첫 후보를 고른다 */
+    researchChain(id: string): string[] {
+      const c = app.flow.campaign;
+      const out: string[] = [];
+      const visit = (r: string): void => {
+        if (!c || c.research.done.includes(r) || out.includes(r)) return;
+        const def = findResearch(r);
+        if (!def) return;
+        for (const p of def.prereqs) visit(p);
+        for (const group of def.prereqsAny ?? []) if (!group.some((p) => c.research.done.includes(p))) visit(group[0]);
+        out.push(r);
+      };
+      visit(id);
+      return out;
     },
     /** 끝난 작전의 결과 보고 (MissionReport). 끝나지 않았으면 null */
     report() {

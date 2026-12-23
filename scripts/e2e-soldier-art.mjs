@@ -232,7 +232,10 @@ await page.keyboard.up('KeyD');
 await page.waitForTimeout(2000);
 const perf = await page.evaluate(() => window.__sl.stopMetrics());
 console.log('성능(적 350 + 분대 6)', JSON.stringify(perf));
-check('적 350 + 분대 6: 렌더 p95 < 8ms', perf.render.p95 < 8, `render p95 ${perf.render.p95}ms, frame p95 ${perf.frame.p95}ms`);
+// 시간 기준은 실행기 속도에 흔들려 성능 측정(perf.yml, --perf)에서만 판정한다. 값은 늘 남긴다
+const perfText = `render p95 ${perf.render.p95}ms, frame p95 ${perf.frame.p95}ms`;
+if (process.env.SL_PERF === '1') check('적 350 + 분대 6: 렌더 p95 < 8ms', perf.render.p95 < 8, perfText);
+else console.log(`측정  적 350 + 분대 6  — ${perfText}`);
 if (shotDir) await shot2('perf-350', { x: center.cx - 260, y: center.cy - 160, width: 520, height: 320 });
 
 check('페이지 오류 없음', errors.length === 0, errors.join(' | '));

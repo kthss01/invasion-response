@@ -15,9 +15,14 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# 구조: build(빌드 1회) ─┬→ browser(검사 묶음별 병렬, 같은 빌드를 내려받는다) ─┐
+#       unit(린트·테스트) ┴──────────────────────────────────────────────┴→ deploy → live-smoke
+# 검사 목록과 묶음은 scripts/run-checks.mjs 에 있다. 성능 측정은 perf.yml 로 따로 수동 실행한다.
 jobs:
-  build:
+  unit:
+    name: 린트·단위 테스트
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,28 +34,69 @@ jobs:
         run: npm run lint
       - name: 콘텐츠 검증 및 단위·통합 테스트
         run: npm test
+
+  build:
+    name: 빌드 (배포용·E2E용)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       - name: 타입 검사 및 배포 빌드
         run: npm run build
       - name: E2E 전용 빌드 (검증 훅 포함, 배포하지 않음)
         run: npm run build:e2e
-      - name: 하위 경로(/survivors-lab/) 브라우저 테스트
-        run: |
-          node scripts/serve.mjs dist 4173 &
-          node scripts/serve.mjs dist-e2e 4174 &
-          sleep 1
-          node scripts/smoke.mjs http://localhost:4173/survivors-lab/
-          node scripts/e2e.mjs http://localhost:4174/survivors-lab/
-          node scripts/e2e-chapters.mjs http://localhost:4174/survivors-lab/
-          node scripts/e2e-base.mjs http://localhost:4174/survivors-lab/
-      - name: Pages 아티팩트 업로드
+      - name: 검사 작업에 넘길 빌드 올리기
+        uses: actions/upload-artifact@v7
+        with:
+          name: builds
+          path: |
+            dist
+            dist-e2e
+          retention-days: 3
+          if-no-files-found: error
+      - name: Pages 아티팩트 업로드 (배포는 모든 검사가 통과해야 한다)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
+  browser:
+    name: 브라우저 검사 (${{ matrix.group }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false # 한 묶음이 실패해도 나머지 결과를 끝까지 본다
+      matrix:
+        group: [core, screens, combat, air, campaign]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: builds
+      - name: 하위 경로(/survivors-lab/) 브라우저 검사
+        run: node scripts/run-checks.mjs group:${{ matrix.group }} --jobs 2 --logs check-logs
+      - name: 실패 기록 올리기
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: check-logs-${{ matrix.group }}
+          path: check-logs
+          retention-days: 7
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [unit, build, browser]
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -186,6 +186,26 @@ check('디브리핑 → 작전 선택', (await snap()).mode === 'select');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(150);
 
+// ---------- 마지막 작전: 이겨도 다음 작전이 없다 ----------
+await page.keyboard.press('KeyC');
+await page.waitForTimeout(150);
+await page.locator('.op-card').last().click();
+await page.keyboard.press('Enter');
+await waitMode('run');
+const last = await page.evaluate(() => ({ number: window.__sl.app.state.chapter.number, ...window.__sl.completeObjective() }));
+check('작전 7 목표 달성 → 후송 지점 개방', last.number === 7 && last.ok, JSON.stringify(last));
+await page.evaluate(() => {
+  window.__sl.toExtraction();
+  window.__sl.fastForwardAuto(1 / 60);
+});
+await waitMode('result');
+await page.waitForTimeout(200);
+check('마지막 작전은 다음 작전 버튼 없음', (await heading('작전 성공')) && !(await page.getByRole('button', { name: /다음 작전/ }).isVisible()));
+await page.getByRole('button', { name: '작전 선택' }).click();
+await page.waitForTimeout(150);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+
 // ---------- 기본 시작은 여전히 챕터 1, 기본 결과 화면 ----------
 await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
