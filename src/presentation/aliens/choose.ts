@@ -16,7 +16,9 @@ const ROLE_LOOK: Record<string, { look: LookId; elite?: boolean }> = {
 const WOUNDED: ReadonlySet<LookId> = new Set<LookId>(['boss', 'brood_mother', 'walker', 'nest_controller', 'overseer', 'origin', 'outpost_spire']);
 
 /** 새 적은 기존 kind 를 빌리고 role 로 구분한다. 아직 시뮬레이션에 없는 역할·변형 이름도 받도록 넓게 읽는다 */
-type Extra = { role?: string; variant?: string; armorBroken?: boolean };
+type Extra = { role?: string; variant?: string };
+/** 숙주가 부화 직전 깜빡이는 빠르기: 초당 3번 (빛 과민을 피해 더 빠르게 하지 않는다) */
+const HATCH_BLINK = 6;
 
 /** 외형 → 변형 표. 적마다 매 프레임 부르므로 문자열과 객체를 새로 만들지 않는다 */
 const cache = new Map<LookId, AlienVariant[]>();
@@ -34,8 +36,8 @@ const CROWD: Record<string, Record<string, LookId>> = Object.fromEntries(
   ['chaser', 'runner', 'brute'].map((k) => [k, Object.fromEntries(ALIEN_SKINS.map((s) => [s, crowdLook(k, s)]))]),
 );
 
-/** 이 적이 입을 외형 */
-export function chooseVariant(e: Enemy, family: CrowdFamily): AlienVariant {
+/** 이 적이 입을 외형. hatchWarn = 숙주 부화 예고 시간(초), blink = 깜빡임 허용 (끄면 예고 동안 달아오른 채로 둔다) */
+export function chooseVariant(e: Enemy, family: CrowdFamily, hatchWarn = 2, blink = true): AlienVariant {
   const x: Extra = e;
   const alias = x.role ? ROLE_LOOK[x.role] : undefined;
   const role = alias?.look ?? (x.role && x.role in LOOKS ? (x.role as LookId) : undefined);
@@ -46,12 +48,13 @@ export function chooseVariant(e: Enemy, family: CrowdFamily): AlienVariant {
     let stage = WOUNDED.has(special) ? (hp > 2 / 3 ? 0 : hp > 1 / 3 ? 1 : 2) : 0;
     if (special === 'origin' && e.ai) stage = Math.min(2, e.ai.phase); // 행동 단계와 겉모습을 맞춘다
     if (special === 'linker' && ((e.link?.targetId ?? -1) >= 0 || (e.linkCount ?? 0) > 0)) stage = 1; // 연결 중
+    if (special === 'host' && e.hatchLeft !== undefined && e.hatchLeft <= hatchWarn) stage = blink && Math.floor(e.hatchLeft * HATCH_BLINK) % 2 ? 0 : 1; // 부화 예고 (터지는 순간은 달아오른 쪽)
     return cached(special, stage, false, elite, false);
   }
   const kind = e.kind as 'chaser' | 'runner' | 'brute';
   const look = CROWD[kind][skinForEnemy(family, e.id)];
-  // 갑주 돌격체의 깨진 갑주: 규칙이 정한 상태(armorBroken)를 따르고, 상태가 없으면 HP 절반으로 본다
-  const broken = look === 'brute' && (x.armorBroken ?? hp <= 0.5);
+  // 갑주 돌격체의 깨진 갑주: 규칙이 정한 상태만 따른다 (규칙이 없는 적이 약해진 것처럼 보이지 않게)
+  const broken = look === 'brute' && e.armorBroken === true;
   return cached(look, broken ? 1 : 0, kind === 'chaser' && isPackLeader(e), elite, family === 'mixed', isCrowdFrozen(e));
 }
 

@@ -23,7 +23,7 @@ interface Memory {
   flashUntil: number;
 }
 
-/** 갑주가 깨질 때 튀는 판 조각 (표시 전용, id 로 방향을 정해 난수를 쓰지 않는다) */
+/** 갑주가 깨지거나 숙주가 터질 때 튀는 조각 (표시 전용, id 로 방향을 정해 난수를 쓰지 않는다) */
 interface Shard {
   x: number;
   y: number;
@@ -45,8 +45,8 @@ interface Corpse {
 }
 
 const MAX_CORPSES = 70;
-/** 판 조각: 개수, 날아가는 시간(초), 동시 상한 */
-const SHARD = { count: 4, life: 0.45, max: 48, colors: ['#8674a0', '#d6d2e4', '#5b4a6e', '#8674a0'] };
+/** 조각: 날아가는 시간(초), 동시 상한, 색(개수만큼 튄다) */
+const SHARD = { life: 0.45, max: 48, armor: ['#8674a0', '#d6d2e4', '#5b4a6e', '#8674a0'], hatch: ['#d9cfae', '#ff8a8a', '#b8323c', '#d9cfae', '#ff8a8a', '#6b5f55'] };
 /** 정면(화면 아래)을 보는 행 */
 const FRONT = 2;
 /** 쓰러짐: 장면 길이(초)와 사라지는 시간. 큰 적은 느리게 쓰러진다 */
@@ -116,7 +116,7 @@ export class AlienView {
     list.sort((a, b) => a.y - b.y || a.id - b.id);
     const breathe = !visualSettings().reduceMotion;
     for (const e of list) {
-      const v = chooseVariant(e, family);
+      const v = chooseVariant(e, family, state.balance.infestation.host.warnTime, breathe);
       // 가장 가까운 활동 중 대원 (이동 규칙과 같은 대상, 표시용)
       let tx = state.player.x;
       let ty = state.player.y;
@@ -131,6 +131,8 @@ export class AlienView {
         }
       }
       let angle = Math.atan2(ty - e.y, tx - e.x);
+      // 옆으로 돌아가는 척후체는 달리는 쪽을 본다. 붙은 뒤에는 대원을 본다
+      if (e.flankSide && e.moveAngle !== undefined && near - e.radius > 30) angle = e.moveAngle;
       if (e.brain && e.brain.mode !== 'chase') angle = Math.atan2(e.brain.dirY, e.brain.dirX);
       else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
       let m = this.memory.get(e.id);
@@ -161,10 +163,19 @@ export class AlienView {
 
   private breakArmor(m: Memory, e: Enemy, time: number): void {
     m.flashUntil = time + 0.04;
+    this.burst(e.id, e.x, e.y - e.radius * 0.6, SHARD.armor, time);
+  }
+
+  /** 숙주가 터졌다: 쓰러지는 몸을 남기고 살색 조각을 튀긴다 (처치가 아니라 처치 이벤트가 없다) */
+  noteHatch(id: number, x: number, y: number): void {
+    this.noteKill('chaser', x, y);
+    this.burst(id, x, y - 8, SHARD.hatch, this.lastTime);
+  }
+
+  private burst(id: number, x: number, y: number, colors: readonly string[], time: number): void {
     if (visualSettings().reduceMotion) return;
-    for (let i = 0; i < SHARD.count && this.shards.length < SHARD.max; i++) {
-      const angle = e.id * 2.4 + (i * Math.PI * 2) / SHARD.count;
-      this.shards.push({ x: e.x, y: e.y - e.radius * 0.6, angle, speed: 70 + ((e.id * 7 + i * 13) % 5) * 9, t0: time, color: SHARD.colors[i] });
+    for (let i = 0; i < colors.length && this.shards.length < SHARD.max; i++) {
+      this.shards.push({ x, y, angle: id * 2.4 + (i * Math.PI * 2) / colors.length, speed: 70 + ((id * 7 + i * 13) % 5) * 9, t0: time, color: colors[i] });
     }
   }
 

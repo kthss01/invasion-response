@@ -107,6 +107,7 @@ describe('외계인 그림 굽기', () => {
     expect(LOOKS.spitter.radius).toBe(BALANCE.ranged.spitter.radius);
     expect(LOOKS.warden.radius).toBe(BALANCE.commander.radius);
     expect(LOOKS.infector.radius).toBe(BALANCE.enemies.runner.radius); // 번식 모체가 runner 로 낳는다
+    expect(LOOKS.host.radius).toBe(BALANCE.infestation.host.radius);
     expect(LOOKS.linker.radius).toBe(BALANCE.linker.radius);
     expect(LOOKS.outpost_spire.radius).toBe(BALANCE.structure.radius);
     for (const k of ['brood_mother', 'walker', 'nest_controller', 'overseer', 'origin'] as const) expect(LOOKS[k].radius).toBe(BALANCE.chapterBosses[k].radius);
@@ -122,9 +123,13 @@ describe('외형·자세 고르기', () => {
     expect(chooseVariant(enemy({ kind: 'runner' }), 'machine').key).toBe('runner@machine');
     expect(chooseVariant(enemy({ variant: 'elite' }), 'infested').key).toBe('chaser@infested+elite');
     expect(chooseVariant(enemy(), 'mixed').key).toMatch(/\+nest$/);
-    expect(chooseVariant(enemy({ kind: 'brute', hp: 4 }), 'vanguard').key).toBe('brute#1');
-    const armor = (armorBroken: boolean, hp: number) => chooseVariant(enemy({ kind: 'brute', hp, armorBroken } as Partial<Enemy>), 'vanguard').key;
-    expect([armor(false, 4), armor(true, 9)]).toEqual(['brute', 'brute#1']); // 규칙의 상태가 있으면 그것을 따른다
+    const armor = (armorBroken: boolean | undefined, hp: number) => chooseVariant(enemy({ kind: 'brute', hp, armorBroken }), 'vanguard').key;
+    expect([armor(undefined, 4), armor(false, 4), armor(true, 9)]).toEqual(['brute', 'brute', 'brute#1']); // HP 가 아니라 규칙의 상태를 따른다
+    const host = (hatchLeft: number, blink = true) => chooseVariant(enemy({ role: 'host', hatchLeft }), 'infested', 2, blink).key;
+    expect(host(5)).toBe('host');
+    expect(new Set([1.9, 1.7, 1.5, 1.3].map((t) => host(t)))).toEqual(new Set(['host', 'host#1'])); // 부화 예고 깜빡임
+    expect([1.9, 1.7, 1.5, 0.01].map((t) => host(t, false))).toEqual(Array(4).fill('host#1')); // 움직임 줄이기: 깜빡이지 않는다
+    expect(host(0.01)).toBe('host#1');
     expect(chooseVariant(enemy({ role: 'linker' }), 'infested').key).toBe('linker');
     expect(chooseVariant(enemy(role('elite_trooper')), 'mixed').key).toBe('trooper+elite');
     expect(chooseVariant(enemy(role('모르는 역할')), 'vanguard').key).toBe('chaser');

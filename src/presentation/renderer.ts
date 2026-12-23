@@ -272,6 +272,9 @@ export class Renderer {
         case 'enemyKilled':
           if (ev.stableId !== 'rival_agent') this.aliens.noteKill(ev.kind, ev.x, ev.y); // 응답회는 시신을 남기지 않는다. 쓰러지는 동작 (파편·얼룩은 fx/)
           break;
+        case 'hostHatched':
+          this.aliens.noteHatch(ev.id, ev.x, ev.y);
+          break;
         case 'playerHurt':
           this.hurtFlash = 0.25;
           this.shake = 0.18;

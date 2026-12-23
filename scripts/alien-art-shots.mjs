@@ -1,6 +1,6 @@
 // 외계인 그림 확인용 촬영 (E2E 빌드의 검증 훅 사용): 전투 장면 1배·3배, 보스 예고.
 // 사용법: node scripts/alien-art-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
-// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
+// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
@@ -75,7 +75,17 @@ async function scene(name) {
       const p = s.player;
       const list = Array.from({ length: 6 }, (_, i) => { sl.spawnEnemy('brute', p.x - 170 + (i % 3) * 170, p.y + (i < 3 ? -75 : 85)); return s.enemies[s.enemies.length - 1]; });
       for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
-      for (const [i, e] of list.entries()) { e.speed = 0; e.maxHp = 1000; e.hp = 1000; setTimeout(() => { e.hp = 400; if ('armorBroken' in e) e.armorBroken = true; }, 400 + i * 100); }
+      for (const [i, e] of list.entries()) { e.speed = 0; e.maxHp = 1000; e.hp = 1000; setTimeout(() => { e.hp = 400; e.armorBroken = true; }, 400 + i * 100); }
+      return;
+    }
+    if (scene === 'host') {
+      for (const e of s.enemies) e.alive = false;
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      const p = s.player;
+      [6, 1.7, 0.5, 0.4, 0.3, 0.2].forEach((left, i) => {
+        sl.spawnEnemy('chaser', p.x - 150 + (i % 3) * 150, p.y + (i < 3 ? -75 : 85));
+        Object.assign(s.enemies[s.enemies.length - 1], { role: 'host', radius: 14, speed: 0, hatchLeft: left });
+      });
       return;
     }
     // 정예·사수·지휘 개체는 시뮬레이션 상태만 흉내 낸다 (촬영 전용)
