@@ -142,7 +142,7 @@ describe('테스트 설정 → 런 입력', () => {
       const s = groundState(c);
       runFor(s, 10);
       expect(s.launch.mission.id, mission).toBe('sandbox-mission');
-      expect(s.squad.length).toBe(4);
+      expect(s.squad.length, mission).toBe(mission === 'covert:defend' ? 5 : 4); // 자료 지키기는 요원이 처음부터 함께 있다
       if (mission === 'crash') {
         expect(s.launch.mission.origin).toBe('crash');
         expect(s.launch.mission.ufoClass).toBe('command');

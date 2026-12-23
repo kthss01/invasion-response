@@ -427,7 +427,7 @@ export interface XpGem {
 }
 
 /** 승리 사유: boss(생존 목표), extracted(회수 후 후송), captured(포획 확보) */
-export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused' | 'delivered';
+export type VictoryReason = 'boss' | 'extracted' | 'captured' | 'rescued' | 'destroyed' | 'defused' | 'delivered' | 'covert';
 
 /** 패배 사유: death(전멸), timeout(제한 시간 초과, 생존 대원은 강제 후송), aborted(목표 전 철수 후 탈출) */
 export type DefeatReason = 'death' | 'timeout' | 'aborted';
@@ -532,6 +532,10 @@ export type GameEvent =
   | { type: 'vehicleDestroyed'; x: number; y: number }
   | { type: 'vehicleArrived'; x: number; y: number }
   | { type: 'blockCleared'; x: number; y: number; remaining: number }
+  /** 비밀 작전: 요원 합류·들킴·전사 / 자료를 뺐거나 구역을 끝냄(남은 곳) / 중계 장치를 잃음 */
+  | { type: 'covertAgent'; status: 'joined' | 'exposed' | 'lost'; x: number; y: number }
+  | { type: 'dataTaken'; x: number; y: number; remaining: number }
+  | { type: 'relayLost'; x: number; y: number; last: boolean }
   | { type: 'runEnded'; outcome: Outcome }
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */

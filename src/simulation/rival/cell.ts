@@ -8,7 +8,7 @@ import { enemySpeedMul } from '../abilities';
 import { createEnemy } from '../enemies';
 import { nearestActiveSoldier } from '../squad';
 import type { Enemy, RunState, Soldier } from '../state';
-import { placeBeacons, rivalActive, updateBeacons, type RivalBeacon } from './beacon';
+import { placeBeacons, rivalActive, updateBeacons, type RivalBeacon, rivalHpMul } from './beacon';
 import { breakSnipe, leaderLost, updateBranch, woundedMate } from './branches';
 import { updateChief } from './chief';
 import { cancelAim, pinned, release, startAim, TELEGRAPH, tickBurst } from './fire';
@@ -111,7 +111,7 @@ function createRivalRun(state: RunState): RivalRun {
   const run: RivalRun = {
     rng: new Rng((state.seed ^ RIVAL_SEED_SALT) >>> 0),
     cells: [],
-    auto: true,
+    auto: state.objective.kind !== 'covert',
     nextId: 1,
     nextTick: Math.round(RIVAL.cell.firstArrival / state.balance.run.fixedDt),
     returning: 0,
@@ -121,7 +121,7 @@ function createRivalRun(state: RunState): RivalRun {
     surge: false,
     stats: { cells: 0, arrived: 0, escaped: 0, volleys: 0, fightSec: [], beacons: 0, healed: 0 },
   };
-  const n = state.sandbox?.rivalBeacons ?? 0;
+  const n = run.auto ? (state.sandbox?.rivalBeacons ?? 0) : 0;
   if (n > 0) {
     placeBeacons(state, run, n, true);
     radioOnce(state, RIVAL.radio.beacons);
@@ -159,7 +159,7 @@ function placeAt(state: RunState, angle: number, i: number, n: number): { x: num
 
 /** 테스트 모드에서 고른 편성의 다음 조. 조원 수는 4명, 돌아온 사람이 있으면 5명까지 */
 function autoBranches(state: RunState, run: RivalRun): readonly RivalBranch[] {
-  const teams = RIVAL_TEAMS[state.sandbox?.rivalTeam ?? 'agents'];
+  const teams = RIVAL_TEAMS[state.sandbox?.rivalTeam ?? (run.auto ? 'agents' : 'mixed')];
   const size = Math.min(RIVAL.cell.maxSize, RIVAL.cell.size + run.returning);
   run.returning = 0;
   return teams[(run.nextId - 1) % teams.length].slice(0, size);
@@ -188,13 +188,13 @@ export function callCell(state: RunState, opts: CellOptions = {}): RivalCell | n
     steadfast: opts.steadfast ?? false,
   };
   const angle = opts.from ? Math.atan2(opts.from.y - state.player.y, opts.from.x - state.player.x) + run.rng.range(-0.3, 0.3) : arrivalAngle(state, run);
-  const hpMul = state.balance.spawn.objectiveHpMul * (opts.elite ? RIVAL.elite.hpMul : 1); // 난이도·위협도 HP 배율
+  const hpMul = rivalHpMul(state) * (opts.elite ? RIVAL.elite.hpMul : 1); // 난이도·위협도 HP 배율
   branches.forEach((branch, i) => {
     const p = placeAt(state, angle, i, size);
     const st = RIVAL_STATS[branch];
     const e = createEnemy(state, 'chaser', p.x, p.y);
     e.role = `rival_${branch}`;
-    e.hp = e.maxHp = Math.round(st.hp * (branch === 'chief' ? state.balance.spawn.objectiveHpMul : hpMul));
+    e.hp = e.maxHp = Math.round(st.hp * (branch === 'chief' ? rivalHpMul(state) : hpMul));
     e.speed = st.speed;
     e.radius = st.radius;
     e.contactDamage = 0;
@@ -241,6 +241,13 @@ function setPhase(state: RunState, cell: RivalCell, members: Enemy[], phase: Riv
     e.rival!.fleeing = true;
   }
   radioOnce(state, RIVAL.radio.withdraw);
+}
+
+/** 남은 조를 모두 물러나게 한다 (수석 응답자가 쓰러졌을 때) */
+export function orderRetreat(state: RunState): void {
+  for (const cell of rivalRun(state).cells) {
+    if (cell.phase !== 'withdraw') setPhase(state, cell, state.enemies.filter((e) => e.alive && e.rival?.cellId === cell.id), 'withdraw');
+  }
 }
 
 /** 집중 사격 대상: 노리는 대원, 아니면 조 중심에서 가까운 활동 대원. 다른 대원이 있으면 직전 대상은 거른다 */

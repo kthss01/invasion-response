@@ -12,15 +12,23 @@ export interface RivalBeacon {
   enemyId: number;
 }
 
-/** 이 런에 응답회가 나오는가 */
-export function rivalActive(state: RunState): boolean {
-  return state.sandbox?.rivalCrowd !== undefined;
+/** 응답회의 사람과 신호기에 곱하는 체력 배율 */
+export function rivalHpMul(state: RunState): number {
+  return Math.pow(state.balance.spawn.objectiveHpMul, RIVAL.hpExp);
 }
+
+/** 이 런에 응답회가 나오는가: 테스트 모드에서 켰거나 비밀 작전이다 */
+export function rivalActive(state: RunState): boolean {
+  return state.sandbox?.rivalCrowd !== undefined || state.objective.kind === 'covert';
+}
+
+/** 비밀 작전에서 비율을 따로 고르지 않았을 때의 외계 무리 [잠정] */
+const COVERT_CROWD = 0.4;
 
 /** 일반 적 생성 속도 배율. 응답회가 없는 런은 1 */
 export function rivalCrowdMul(state: RunState): number {
   if (!rivalActive(state)) return 1;
-  const base = state.sandbox?.rivalCrowd ?? 1;
+  const base = state.sandbox?.rivalCrowd ?? COVERT_CROWD;
   const run = state.rival;
   if (!run) return base;
   if (run.hackLeft > 0) return 0;
@@ -60,7 +68,7 @@ export function addBeacon(state: RunState, run: RivalRun, x: number, y: number, 
     const e = createEnemy(state, 'brute', x, y);
     e.role = 'rival_beacon';
     e.fixed = true;
-    e.hp = e.maxHp = Math.round(RIVAL.beacon.hp * state.balance.spawn.objectiveHpMul);
+    e.hp = e.maxHp = Math.round(RIVAL.beacon.hp * rivalHpMul(state));
     e.speed = 0;
     e.contactDamage = 0;
     e.radius = RIVAL.beacon.radius;

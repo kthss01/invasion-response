@@ -42,6 +42,23 @@ function objectiveSummary(s: RunState) {
       return { kind: o.kind, traveled: o.vehicle.traveled, distance: o.def.distance, hp: o.vehicle.hp, halt: o.vehicle.halt, arrived: o.arrived, failed: o.failed, vehicle: { x: o.vehicle.x, y: o.vehicle.y }, blocks: o.blocks.map((b) => ({ x: b.x, y: b.y, done: b.done })) };
     case 'defuse':
       return { kind: o.kind, cut: o.cut, required: o.def.required, left: o.leftTicks, failed: o.failed, stopped: o.core.done, nodes: o.nodes.map((n) => ({ x: n.x, y: n.y, done: n.done })), core: { x: o.core.x, y: o.core.y } };
+    case 'covert':
+      return {
+        kind: o.kind,
+        mode: o.mode,
+        failed: o.failed,
+        done: o.done,
+        stage: o.stage,
+        waves: o.waves,
+        agent: s.squad[o.agentIndex]?.state ?? null,
+        hideout: o.hideout,
+        points: o.points.map((p) => ({ x: p.x, y: p.y, done: p.done })),
+        relays: o.relays.map((r) => ({ x: r.x, y: r.y, lost: r.lost })),
+        room: o.room,
+        hall: o.hall,
+        cells: s.rival?.cells.length ?? 0,
+        beacons: s.rival?.beacons.map((b) => ({ x: b.x, y: b.y, on: b.on })) ?? [],
+      };
     case 'recover':
       return { kind: o.kind, collected: o.collected, total: o.debris.length, extractionOpen: o.extractionOpen, extracted: o.extracted };
     case 'capture':

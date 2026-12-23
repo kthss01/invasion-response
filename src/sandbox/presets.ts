@@ -124,6 +124,13 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   rivalPreset('rival-cell', '응답회 침투원 한 조', '상병 4명 · 회수 작전 · 침투원만 + 외계 무리 40%', { rivalTeam: 'agents' }),
   rivalPreset('rival-mixed', '응답회 섞인 조', '상병 4명 · 조장·방패수·제압수·관측 사수·응급수가 섞인 조', { rivalTeam: 'mixed' }),
   rivalPreset('rival-beacons', '응답회와 유인 신호기', '상병 4명 · 섞인 조 + 신호기 3개 (부수면 그쪽 무리가 끊긴다)', { rivalTeam: 'mixed', rivalBeacons: 3 }),
+  rivalPreset('covert-extract', '비밀 작전: 자료 빼내기', '숨은 요원과 합류 → 신호기 2곳에서 자료 → 요원을 태우고 탈출', { mission: 'covert:extract', rival: 'off' }),
+  rivalPreset('covert-defend', '비밀 작전: 자료 지키기', '중계 장치에 응답회 세 조가 차례로 온다. 곁을 비우면 빼앗긴다', { mission: 'covert:defend', rival: 'off' }),
+  rivalPreset('covert-base', '비밀 작전: 본부 습격', '중사 4명 · 신호기 2개 → 기록실 → 정예 조와 수석 응답자', {
+    mission: 'covert:base',
+    rival: 'off',
+    squad: [soldier('assault', 4, 'laser'), soldier('heavy', 4, 'laser'), soldier('sniper', 4, 'laser'), soldier('support', 4, 'laser', { items: ['medkit'] })],
+  }),
   {
     id: 'crash-warship',
     name: '전투함 추락지',

@@ -1,11 +1,13 @@
 // 레벨 디자인 측정용 봇 (결정 53). tools/balance.sim.ts 의 봇과 같은 판단을 하되 환경 변수 대신 성향(BotStyle)을 받는다.
 // - standard: 기존 봇과 같은 수치. 매 틱 판단하므로 회피가 사람보다 빠르다.
 // - novice: 처음 하는 사람에 가까운 하한. 0.4초마다만 판단을 바꾸고, 적이 더 가까이 와야 피하고, 소형 장비를 쓰지 않는다.
+import { activeRelay } from '../../src/simulation/covert/defend';
 import { coreExposed } from '../../src/simulation/defuse';
 import { distSq } from '../../src/core/math';
 import { queueCommand } from '../../src/simulation/commands';
 import { densestEnemy, itemBlockReason, itemSlots, medkitPatient } from '../../src/simulation/items';
 import { setMoveInput } from '../../src/simulation/simulation';
+import type { CovertObjectiveState } from '../../src/simulation/covert';
 import type { RunState } from '../../src/simulation/state';
 
 export type BotStyleId = 'standard' | 'novice';
@@ -95,6 +97,30 @@ function freeBot(s: RunState, style: BotStyle): void {
   move(s, best ? best.x - s.player.x : 0, best ? best.y - s.player.y : 0);
 }
 
+/** 비밀 작전: 요원 → 가까운 신호기 → 장치 곁 → 본부의 방 순서로 간다. 구역은 요원까지 들어오게 안쪽을 돈다 */
+function covertGoal(s: RunState, o: CovertObjectiveState): { x: number; y: number; stopAt: number; orbit?: number } | null {
+  const p = s.player;
+  const near = <T extends { x: number; y: number }>(list: readonly T[]): T | null => list.reduce<T | null>((a, b) => (!a || distSq(b.x, b.y, p.x, p.y) < distSq(a.x, a.y, p.x, p.y) ? b : a), null);
+  if (o.mode === 'extract') {
+    if (o.hideout) return { x: o.hideout.x, y: o.hideout.y, stopAt: 0 };
+    const q = near(o.points.filter((k) => !k.done));
+    return q ? { x: q.x, y: q.y, stopAt: 0, orbit: 30 } : null;
+  }
+  if (o.mode === 'defend') {
+    const r = activeRelay(o);
+    return r ? { x: r.x, y: r.y, stopAt: 0, orbit: 50 } : null;
+  }
+  if (o.stage === 0) {
+    const b = near((s.rival?.beacons ?? []).filter((k) => k.on));
+    return b ? { x: b.x, y: b.y, stopAt: 0, orbit: STRUCTURE_RING } : null;
+  }
+  if (o.stage === 1) return { x: o.room.x, y: o.room.y, stopAt: 0 };
+  if (o.stage === 3) return { x: o.hall.x, y: o.hall.y, stopAt: 0 };
+  // 싸울 때는 가까운 응답회에 붙는다 (물러나는 사람은 쫓지 않는다)
+  const e = near(s.enemies.filter((k) => k.alive && k.rival && !k.rival.fleeing));
+  return e ? { x: e.x, y: e.y, stopAt: 0, orbit: 200 } : null;
+}
+
 function moveBot(s: RunState, style: BotStyle): void {
   const p = s.player;
   const o = s.objective;
@@ -157,6 +183,9 @@ function moveBot(s: RunState, style: BotStyle): void {
     if (!best) for (const n of o.nodes) if (!n.done && (!best || distSq(n.x, n.y, p.x, p.y) < distSq(best.x, best.y, p.x, p.y))) best = n;
     if (best) goal = { x: best.x, y: best.y, stopAt: 0, orbit: o.def.holdRadius * HOLD_ORBIT };
   }
+  if (!goal && o.kind === 'covert' && !o.failed && !o.done) goal = covertGoal(s, o);
+  // 중기관총은 멈춰야 정확하다(거치). 중화기병이 셋 이상이면 돌지 않고 자리를 잡는다
+  if (goal?.orbit && o.kind === 'covert' && s.squad.filter((m) => m.state === 'active' && m.classId === 'heavy').length >= 3) goal = { x: goal.x, y: goal.y, stopAt: goal.orbit + 20 };
   if (!goal) return freeBot(s, style);
   const av = avoidVector(s, style.avoid);
   // 목표로 가는 길에 보스가 있으면 몸으로 부딪히지 않게 비켜 간다 (목표가 없을 때는 freeBot 이 거리를 둔다)

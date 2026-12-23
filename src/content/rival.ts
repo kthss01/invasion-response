@@ -57,10 +57,12 @@ export const RIVAL_STATS: Record<RivalBranch, { hp: number; radius: number; spee
   marksman: { hp: 55, radius: 12, speed: 125, hold: 560, fireRange: 700, threat: 1.6 },
   medic: { hp: 70, radius: 12, speed: 130, hold: 360, fireRange: 0, threat: 1.6 },
   leader: { hp: 180, radius: 13, speed: 130, hold: 340, fireRange: 440, threat: 1.5 },
-  chief: { hp: 1500, radius: 20, speed: 105, hold: 300, fireRange: 480, threat: 1.5 },
+  chief: { hp: 1200, radius: 20, speed: 105, hold: 300, fireRange: 480, threat: 1.5 },
 };
 
 export const RIVAL = {
+  /** 난이도·위협도 HP 배율의 지수. 사람은 외계인만큼 단단해지지 않는다 (1 이면 단계 C 에서 4.6배가 되어 한 조와 30~60초를 싸웠다) */
+  hpExp: 0.5,
   /** 유지 거리에서 이만큼 벗어날 때까지는 옆으로만 돈다 */
   agent: { holdBand: 40 },
   cell: {
@@ -91,7 +93,7 @@ export const RIVAL = {
   /** 후퇴: 처음 인원의 이 비율 이하가 되면 물러난다. 화면 밖으로 나가면 사라지고 다음 조에 섞여 돌아온다 */
   withdraw: { atFrac: 0.5, speedMul: 1.25, offscreen: 60 },
   /** 방패: 앞쪽 arc(라디안) 안에서 오는 총알을 막는다. 저격과 폭발은 막지 못한다. turn = 방패를 돌리는 속도(라디안/초) */
-  shield: { hp: 120, arc: (Math.PI * 2) / 3, turn: 0.9 },
+  shield: { hp: 80, arc: (Math.PI * 2) / 3, turn: 0.9 },
   /** 방패수의 산탄: 부채꼴로 알 여러 개. 한 사람에게는 무적 시간 때문에 한 알만 들어간다 */
   shotgun: { interval: 2.4, telegraph: 0.5, pellets: 5, cone: 0.6, damage: 10, speed: 360, range: 300 },
   /** 제압 사격: 고정한 방향의 부채꼴로 이어 쏜다. 안에 있으면 분대가 느려진다 */
@@ -101,11 +103,13 @@ export const RIVAL = {
   /** 저격: 가늘고 긴 조준선 뒤 한 발. 3초 넘게 멈춘 대원을 먼저 고른다. 쏘고 나면 relocate 초 동안 자리를 옮긴다 */
   snipe: { interval: 3.6, telegraph: 1.2, damage: 32, speed: 900, range: 760, stillSec: 3, relocate: 2.4 },
   /** 회복선: 가장 다친 동료를 초당 rate 회복. 응급수가 맞으면 block 초 끊긴다 */
-  heal: { rate: 8, range: 260, block: 1 },
+  heal: { rate: 4, range: 260, block: 1 },
   /** 응급수의 연막 (조마다 한 번): 안의 응답회를 겨눈 총알이 더 퍼진다 */
   smoke: { radius: 95, sec: 6, spreadMul: 1.8 },
   /** 동시에 뜨는 큰 예고(집중 사격은 한 번으로 센다)의 상한 */
   maxBigTelegraphs: 3,
+  /** 신호기에서 자료를 빼면 이 시간 동안 외계 무리 생성과 응답회 사격이 멈춘다 */
+  hackSec: 8,
   /** 유인 신호기: 켜져 있는 만큼 외계 무리가 그 방향에서 온다 */
   beacon: { hp: 260, radius: 20, distMin: 650, distMax: 1050, spread: 0.45 },
   /**
@@ -113,7 +117,7 @@ export const RIVAL = {
    */
   chief: { channelSec: 11, fightSec: 15, crowdMul: 2.2, channelDamageMul: 0.35, attackGap: 2.6 },
   /** 정예 조 (본부): 체력 배율, 물러나지 않는다 */
-  elite: { hpMul: 1.6 },
+  elite: { hpMul: 1.4 },
   radio: {
     arrive: '관제: 사람이다. 무장한 인원이 접근한다. 외계인이 아니다.',
     withdraw: '관제: 저들이 물러난다. 놓치면 다음 조에 섞여 돌아온다.',

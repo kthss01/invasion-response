@@ -1,6 +1,7 @@
 // 기지 → 런 시작 입력(RunLaunch) 해석. 미션 → 작전(챕터) 정의, 기본 분대.
 // 공통 계약: src/squad/contract.ts. 모든 수치·명칭은 [잠정]이다.
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
+import { findCovertOperation } from '../content/covertMissions';
 import { GENERAL_OPERATIONS } from '../content/operations';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
 import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
@@ -14,6 +15,7 @@ export const MISSION_KIND_OF: Record<ObjectiveKind, MissionKind> = {
   destroy: 'destroy',
   defuse: 'defuse',
   escort: 'escort',
+  covert: 'defend', // 캠페인에 아직 없는 종류라 미션 종류를 늘리지 않는다 (계획 12 의 4단계에서 정한다)
 };
 
 /** 기본 분대 (기지 연동 전 테스트·도구·현재 앱 흐름용): 재래식 장비의 신병 4명 [잠정] */
@@ -64,7 +66,7 @@ export function storyLaunch(chapter: ChapterDef, seed: number, squad: DeployedSo
  */
 export function missionChapter(mission: MissionOffer): ChapterDef {
   if (mission.chapterId) {
-    const ch = CHAPTERS.find((c) => c.id === mission.chapterId);
+    const ch = CHAPTERS.find((c) => c.id === mission.chapterId) ?? findCovertOperation(mission.chapterId);
     if (ch) return ch;
   }
   const own = GENERAL_OPERATIONS[mission.kind];

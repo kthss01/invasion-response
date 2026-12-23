@@ -143,6 +143,12 @@ export class CombatFx {
         case 'coreStopped':
           kit.ring(ev.x, ev.y, ev.type === 'coreStopped' ? 140 : 70, 0.45, '108, 240, 138', 6);
           break;
+        case 'dataTaken':
+          kit.ring(ev.x, ev.y, 140, 0.45, '108, 240, 138', 6);
+          break;
+        case 'relayLost':
+          kit.ring(ev.x, ev.y, 110, 0.45, '255, 107, 74', 6);
+          break;
         case 'defuseFailed':
           for (const [t, r] of [[0, 160], [0.2, 420], [0.45, 800]] as const) kit.later(t, () => kit.ring(ev.x, ev.y, r, 0.8, '201, 139, 255', 10));
           kit.shake = Math.max(kit.shake, 0.3);

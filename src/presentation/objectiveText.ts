@@ -2,6 +2,7 @@
 import { CHAPTER_ENEMY_NAMES, CIVILIAN_NAME, ELITE_NAME } from '../content/campaignText';
 import { ENEMY_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
+import { covertLine, covertReason } from './covertText';
 import { coreExposed } from '../simulation/defuse';
 import { holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
@@ -120,6 +121,8 @@ export function objectiveLine(state: RunState): ObjectiveLine {
       const why = v.halt === 'squad' ? ' · 멈춤: 차량 곁으로' : v.halt === 'block' ? ' · 멈춤: 막힌 길을 치워라' : '';
       return { text: `목표: 차량 호송 — ${hp}${why}`, progress: v.traveled / o.def.distance };
     }
+    case 'covert':
+      return covertLine(state, o, ship);
     case 'recover': {
       const total = o.debris.length;
       if (o.collected < total) return { text: `목표: 잔해 회수 ${o.collected} / ${total}`, progress: o.collected / total };
@@ -194,6 +197,8 @@ export function eventNotice(ev: GameEvent): string | null {
       return '차량이 도착했다.';
     case 'coreStopped':
       return '확산기 정지.';
+    case 'dataTaken':
+      return ev.remaining > 0 ? `확보했다. ${ev.remaining}곳 남았다.` : null; // 마지막은 무전이 알린다
     default:
       return null;
   }
@@ -214,6 +219,8 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return '거점 구조물을 모두 파괴했다.';
       case 'delivered':
         return '차량을 도착 지점까지 지켰다.';
+      case 'covert':
+        return state.objective.kind === 'covert' ? covertReason(state, state.objective) : '비밀 작전을 마쳤다.';
       case 'defused':
         return '확산기를 멈췄다.';
       case 'extracted':

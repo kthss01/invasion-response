@@ -10,6 +10,7 @@ import { CLASS_NAMES, itemName, RANK_NAMES, WEAPON_TIER_NAMES } from '../../cont
 import { findFoundryProject } from '../../content/foundry';
 import { FIRE_MODES, findGun, gunsForClass, TARGET_PRIORITIES, TARGET_PRIORITY_IDS, TIER_ORDER } from '../../content/guns';
 import { findItem } from '../../content/items';
+import { COVERT_OPERATIONS, type CovertMode } from '../../content/covertMissions';
 import { rivalName, type RivalTeam } from '../../content/rival';
 import { findEnemyResearch } from '../../content/research';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../../content/ufos';
@@ -112,6 +113,7 @@ function missionName(id: SandboxMissionId): string {
     return ch ? `스토리 ${ch.number} · ${ch.title}` : id;
   }
   if (id === 'crash') return '추락지 회수';
+  if (id.startsWith('covert:')) return COVERT_OPERATIONS[id.slice('covert:'.length) as CovertMode].title;
   const general: Record<string, string> = { 'general:recover': '일반 · 회수', 'general:capture': '일반 · 포획', 'general:eliminate': '일반 · 섬멸', 'general:destroy': '일반 · 거점 파괴', 'general:defuse': '일반 · 확산 저지', 'general:escort': '일반 · 호송', 'general:rescue': '일반 · 구조' };
   return general[id] ?? id;
 }
@@ -458,7 +460,7 @@ export class SandboxScreen {
       select('맵 (실내전 시험)', g.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'interior'),
       this.seedRow(g.seed, (v) => put({ seed: v }), 'seed'),
     );
-    body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지 작전의 적 계통(자동)에 쓰인다. 시드가 같으면 같은 전개가 나온다.'));
+    body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지 작전의 적 계통(자동)에 쓰인다. 비밀 작전은 인간 적을 끔으로 두어도 응답회가 나온다(외계 무리 40%). 시드가 같으면 같은 전개가 나온다.'));
     return root;
   }
 
@@ -676,6 +678,10 @@ export class SandboxScreen {
       ['최다 동시 적', String(r.peakEnemies)],
       ['쓰러짐 / 재기', `${r.downs} / ${r.revives}`],
     ];
+    if (r.covert) {
+      rows.push(['비밀 작전 진행', r.covert.part]);
+      if (r.covert.agent) rows.push(['요원', r.covert.agent]);
+    }
     if (r.rival) {
       const v = r.rival;
       rows.push(['응답회 처치 / 이탈', `${v.killed} / ${v.escaped}`], ['응답회 조 · 집중 사격', `${v.cells}개 조 · ${v.volleys}회`], ['한 조와 싸운 시간', v.avgFightSec === null ? '—' : `평균 ${v.avgFightSec}초`]);

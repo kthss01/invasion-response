@@ -5,6 +5,7 @@
 import type { Balance, EnemyKind, SpawnKind, SpawnSegment } from './balance';
 import { validateBalance } from './validate';
 import type { InteriorId } from './interiors';
+import type { CovertMode } from './covertMissions';
 
 /** 생존: 보스 처치 시 승리, 제한 시간 초과 시 패배 (현행 v0.1 규칙) */
 export interface SurviveObjectiveDef {
@@ -117,6 +118,12 @@ export interface EscortObjectiveDef {
   clearTime: number; // 초
 }
 
+/** 비밀 작전 (계획 12 의 4절): 방식마다의 수치는 content/covertMissions.ts 의 COVERT 에 있다 */
+export interface CovertObjectiveDef {
+  kind: 'covert';
+  mode: CovertMode;
+}
+
 /**
  * 작전 목표 정의. `kind` 로 구분하는 판별 유니온이다.
  *
@@ -131,7 +138,7 @@ export interface EscortObjectiveDef {
  * 2부 연속 최종 작전처럼 한 런 안에서 목표가 바뀌는 구성은 목표 종류가 아니라 챕터 쪽의 단계(stage)
  * 목록으로 표현하는 편이 자연스럽다고 본다(미구현, 제안). 그때도 각 단계는 이 유니온의 목표를 쓴다.
  */
-export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef | EscortObjectiveDef;
+export type ObjectiveDef = SurviveObjectiveDef | RecoverObjectiveDef | CaptureObjectiveDef | RescueObjectiveDef | DestroyObjectiveDef | DefuseObjectiveDef | EscortObjectiveDef | CovertObjectiveDef;
 
 /**
  * 챕터 보스 행동 (balance.chapterBosses, 03 4.1) [잠정]. 생략하면 챕터 1 의 선봉 돌파체(돌진).
@@ -620,6 +627,9 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       for (const k of ['distance', 'speed', 'hp', 'radius', 'escortRadius', 'clearRadius', 'clearTime'] as const) pos(k, o[k]);
       if (!Number.isInteger(o.blocks) || o.blocks < 0) errors.push(`${c.id}.blocks: 0 이상 정수가 아님`);
       if (o.distance / o.speed + o.blocks * o.clearTime > limit) errors.push(`${c.id}: 제한 시간 안에 도착할 수 없음`);
+      break;
+    case 'covert':
+      if (c.boss.enabled) errors.push(`${c.id}: 비밀 작전에는 보스를 켜지 않는다`);
       break;
     default:
       assertNever(o);

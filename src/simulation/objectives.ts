@@ -12,6 +12,7 @@ import { updateStructureSpawns } from './chapterThreats';
 import { squadSpeed } from './squad';
 import { anyActiveWithin } from './holdPoint';
 import { createEscortState, escortGoal, updateEscort, type EscortObjectiveState, type ObstacleSource } from './escort';
+import { covertAchieved, createCovertState, updateCovert, type CovertObjectiveState } from './covert';
 import { createDefuseState, updateDefuse, type DefuseObjectiveState } from './defuse';
 
 export interface Debris {
@@ -86,7 +87,7 @@ export interface DestroyObjectiveState {
 }
 
 /** 목표별 런 상태. ObjectiveDef 와 같은 kind 로 구분하는 판별 유니온이다(추가 절차는 chapters.ts 의 ObjectiveDef 주석). */
-export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState | EscortObjectiveState;
+export type ObjectiveState = SurviveObjectiveState | RecoverObjectiveState | CaptureObjectiveState | RescueObjectiveState | DestroyObjectiveState | DefuseObjectiveState | EscortObjectiveState | CovertObjectiveState;
 
 /** 무전 진행 상태. log 는 지금까지 송신된 무전(UI 연결 시 사용) */
 export interface RadioState {
@@ -171,6 +172,8 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
       return createDefuseState(o, (sec) => toTicks(balance, sec), rng);
     case 'escort':
       return createEscortState(o, (sec) => toTicks(balance, sec), rng, obstacles, balance.spawn.threatDamageMul);
+    case 'covert':
+      return createCovertState(o, (sec) => toTicks(balance, sec), rng);
     default:
       return assertNever(o);
   }
@@ -276,6 +279,8 @@ export function updateObjective(state: RunState): void {
     updateDefuse(state, obj, (sec) => toTicks(state.balance, sec));
   } else if (obj.kind === 'escort') {
     updateEscort(state, obj);
+  } else if (obj.kind === 'covert') {
+    updateCovert(state, obj, (sec) => toTicks(state.balance, sec));
   }
 }
 
@@ -440,6 +445,8 @@ export function objectiveAchieved(state: RunState): boolean {
       return obj.core.done;
     case 'escort':
       return obj.arrived;
+    case 'covert':
+      return covertAchieved(state, obj);
     default:
       return assertNever(obj);
   }

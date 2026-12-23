@@ -4,6 +4,9 @@
 import { assertNever } from '../../content/chapters';
 import { CIVILIAN_NAME, ELITE_NAME } from '../../content/campaignText';
 import { LOOT_COLORS, OBJECTIVE_COLORS, lootKindOf } from '../../content/visuals';
+import { COVERT_AGENT_NAME } from '../../content/covertMissions';
+import type { CovertObjectiveState } from '../../simulation/covert';
+import { activeRelay } from '../../simulation/covert/defend';
 import { coreExposed } from '../../simulation/defuse';
 import { escortGoal } from '../../simulation/escort';
 import type { RunState } from '../../simulation/state';
@@ -20,6 +23,9 @@ export type MarkerKind =
   | 'block'
   | 'goal'
   | 'evac'
+  | 'agent'
+  | 'beacon'
+  | 'chief'
   | 'boss'
   | 'commander'
   | 'downed'
@@ -57,6 +63,9 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
   block: '#c9b27a',
   goal: OBJECTIVE_COLORS.extract,
   evac: OBJECTIVE_COLORS.extract,
+  agent: '#8fe3ff',
+  beacon: '#ff8c3c',
+  chief: '#ff6b4a',
   boss: '#ff3d6e',
   commander: '#ff6668',
   downed: '#ff6668',
@@ -75,6 +84,9 @@ export const MARKER_NAMES: Record<MarkerKind, string> = {
   block: '막힌 길',
   goal: '도착 지점',
   evac: '후송 지점',
+  agent: '요원',
+  beacon: '신호기',
+  chief: '수석 응답자',
   boss: '보스',
   commander: '지휘 개체',
   downed: '쓰러진 대원',
@@ -137,6 +149,9 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
       out.push({ kind: 'goal', x: g.x, y: g.y, label: '도착 지점', guide: 'none' });
       break;
     }
+    case 'covert':
+      out.push(...covertMarkers(state, o, target));
+      break;
     default:
       assertNever(o);
   }
@@ -145,6 +160,23 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
   if (boss?.alive) out.push({ kind: 'boss', x: boss.x, y: boss.y, label: bossName(state), guide: bossRole });
   for (const s of state.squad) if (s.state === 'downed') out.push({ kind: 'downed', x: s.x, y: s.y, label: s.nickname ?? s.name, guide: 'side', urgent: !s.stabilized });
   return out;
+}
+
+/** 비밀 작전 (계획 12 의 4절): 숨은 요원 → 신호기, 중계 장치, 본부의 다음 방 */
+function covertMarkers(state: RunState, o: CovertObjectiveState, target: GuideRole): MapMarker[] {
+  if (o.failed || o.done) return [];
+  if (o.mode === 'extract') {
+    const points: MapMarker[] = o.points.filter((p) => !p.done).map((p) => ({ kind: 'beacon', x: p.x, y: p.y, label: '신호기', guide: o.hideout ? 'none' : target, dim: o.hideout !== null }));
+    return o.hideout ? [{ kind: 'agent', x: o.hideout.x, y: o.hideout.y, label: COVERT_AGENT_NAME, guide: target, urgent: true }, ...points] : points;
+  }
+  if (o.mode === 'defend') {
+    const r = activeRelay(o);
+    return r ? [{ kind: 'node', x: r.x, y: r.y, label: '중계 장치', guide: target, urgent: r.ticks > 0 }] : [];
+  }
+  if (o.stage === 0) return (state.rival?.beacons ?? []).filter((b) => b.on).map((b) => ({ kind: 'beacon', x: b.x, y: b.y, label: '신호기', guide: target }));
+  if (o.stage <= 2) return [{ kind: 'goal', x: o.room.x, y: o.room.y, label: '기록실', guide: target }];
+  const chief = state.enemies.find((e) => e.id === o.chiefId && e.alive);
+  return [chief ? { kind: 'chief', x: chief.x, y: chief.y, label: MARKER_NAMES.chief, guide: target } : { kind: 'goal', x: o.hall.x, y: o.hall.y, label: '수신실', guide: target }];
 }
 
 /**

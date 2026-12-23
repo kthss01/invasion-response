@@ -4,6 +4,8 @@ import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { findItem } from '../content/items';
 import { fieldLoot } from '../simulation/loot';
 import type { GameEvent, RunState } from '../simulation/state';
+import { COVERT_AGENT_RESULT } from '../content/covertMissions';
+import { covertAgentStatus, type CovertObjectiveState } from '../simulation/covert';
 import { isRivalPerson } from '../content/rival';
 import type { RivalRun } from '../simulation/rival/cell';
 import type { AirState } from '../air/state';
@@ -85,6 +87,8 @@ export interface GroundSummary {
   downs: number;
   revives: number;
   /** 응답회 시험 결과 (켜지 않은 런은 없음) */
+  /** 비밀 작전: 어디까지 했는가, 요원의 결과 (요원이 없는 작전이면 null) */
+  covert?: { part: string; agent: string | null };
   rival?: { cells: number; arrived: number; killed: number; escaped: number; volleys: number; beacons: string | null; avgFightSec: number | null };
 }
 
@@ -156,8 +160,15 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
     loot: sortedEntries(loot),
     downs: tally.downs,
     revives: tally.revives,
+    ...(state.objective.kind === 'covert' ? { covert: covertSummary(state, state.objective) } : {}),
     ...(state.rival ? { rival: rivalSummary(state.rival, sumRivalKills(state.killLog.killsByEnemy)) } : {}),
   };
+}
+
+function covertSummary(state: RunState, o: CovertObjectiveState): NonNullable<GroundSummary['covert']> {
+  const part = o.mode === 'extract' ? `자료 ${o.points.filter((p) => p.done).length} / ${o.points.length}` : o.mode === 'defend' ? `장치 ${o.relays.filter((r) => !r.lost).length} / ${o.relays.length} 유지` : `${Math.min(o.stage, 5)} / 5 단계`;
+  const agent = covertAgentStatus(state);
+  return { part, agent: agent && COVERT_AGENT_RESULT[agent] };
 }
 
 /** 응답회 사람을 처치한 수 (신호기는 빼고) */
@@ -167,13 +178,14 @@ export function sumRivalKills(k: Readonly<Record<string, number>>): number {
 
 function rivalSummary(r: RivalRun, killed: number): NonNullable<GroundSummary['rival']> {
   const f = r.stats.fightSec;
+  const breakable = r.beacons.filter((b) => b.enemyId >= 0); // 자료를 빼는 신호기는 끌 수 없다
   return {
     cells: r.stats.cells,
     arrived: r.stats.arrived,
     killed,
     escaped: r.stats.escaped,
     volleys: r.stats.volleys,
-    beacons: r.beacons.length > 0 ? `${r.beacons.filter((b) => !b.on).length}/${r.beacons.length}` : null,
+    beacons: breakable.length > 0 ? `${breakable.filter((b) => !b.on).length}/${breakable.length}` : null,
     avgFightSec: f.length ? Math.round((f.reduce((a, b) => a + b, 0) / f.length) * 10) / 10 : null,
   };
 }

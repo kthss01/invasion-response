@@ -9,7 +9,8 @@ import { INTERIORS } from '../content/interiors';
 import { PILOT_CALLSIGNS, PILOT_RANKS, STARTING_SKILL_POINTS } from '../content/pilots';
 import { findChapter } from '../content/chapters';
 import { crowdFamilyForChapter, type CrowdFamily } from '../content/visuals';
-import { storyOffer } from '../simulation/launch';
+import { COVERT_OPERATIONS, type CovertMode } from '../content/covertMissions';
+import { MISSION_KIND_OF, storyOffer } from '../simulation/launch';
 import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, RankIndex, RunLaunch } from '../squad/contract';
 import type { SandboxAirConfig, SandboxGroundConfig, SandboxSoldierConfig } from './config';
 
@@ -121,6 +122,10 @@ export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
       ufoClass: g.ufoClass,
       salvageFrac: 0.5,
     };
+  }
+  if (g.mission.startsWith('covert:')) {
+    const op = COVERT_OPERATIONS[g.mission.slice('covert:'.length) as CovertMode];
+    return { ...base, id: 'sandbox-mission', kind: MISSION_KIND_OF.covert, title: op.title, story: false, chapterId: op.id };
   }
   const kind = (g.mission.startsWith('general:') ? g.mission.slice('general:'.length) : 'eliminate') as keyof typeof GENERAL_TITLE;
   return { ...base, id: 'sandbox-mission', kind, title: GENERAL_TITLE[kind] ?? GENERAL_TITLE.eliminate, story: false };
