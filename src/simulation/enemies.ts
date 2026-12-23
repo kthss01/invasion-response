@@ -205,6 +205,7 @@ export function moveEnemies(state: RunState, dt: number): void {
         e.x += ((dx * c - dy * sn) / d) * step;
         e.y += ((dx * sn + dy * c) / d) * step;
       }
+      if (e.flankSide) e.moveAngle = Math.atan2(dy, dx) + turn; // 몸 방향 (표시용)
     }
   }
 }

@@ -291,6 +291,8 @@ export interface Enemy {
   armorBroken?: boolean;
   /** 측면 우회 (crowdRoles.ts, 03 3.6.4): 돌아 들어오는 쪽(1 = 반시계, -1 = 시계). 없으면 곧장 쫓는다 */
   flankSide?: 1 | -1;
+  /** 측면 우회 중 실제 이동 방향(라디안, atan2). 표시층이 몸 방향으로 쓴다. 곧장 쫓을 때는 표적 방향과 같다 */
+  moveAngle?: number;
 }
 
 export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent';
