@@ -6,6 +6,7 @@ import type { Enemy, GameEvent, RunState } from '../../simulation/state';
 import { blast, kill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
 import { DamageNumbers } from './damageNumbers';
+import { drawHazardEdges, hazardBlast, structureBlast } from './hazardFx';
 import { FxKit } from './kit';
 import { visualSettings } from '../visualSettings';
 import { fxLimits } from './settings';
@@ -93,6 +94,12 @@ export class CombatFx {
         case 'explosion':
           blast(kit, ev.x, ev.y, ev.radius);
           break;
+        case 'hazardBlast':
+          hazardBlast(kit, ev.x, ev.y, ev.radius, ev.kind);
+          break;
+        case 'structureDestroyed':
+          structureBlast(kit, ev.x, ev.y);
+          break;
         case 'soldierFired':
           this.weapon.fired(ev.kind, this.state?.squad[ev.index]?.tier ?? 'conventional', ev.index, ev.x, ev.y, ev.dirX, ev.dirY);
           break;
@@ -169,6 +176,7 @@ export class CombatFx {
   /** 피해 숫자, 그리고 맨 위에 보스 공격 예고 */
   drawTop(ctx: CanvasRenderingContext2D, state: RunState): void {
     this.numbers.draw(ctx);
+    drawHazardEdges(ctx, state);
     this.boss.drawTelegraph(ctx, state, state.time);
   }
 

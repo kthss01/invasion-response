@@ -107,6 +107,16 @@ describe('무기·처치·보스·상태 구분', () => {
     expect(KILL_STYLES.machine.machine).toBe(true);
   });
 
+  it('예고 구역: 포격은 폭발과 그을음, 정신 파동은 고리만 남긴다', () => {
+    const fx = new CombatFx();
+    fx.kit.view.hw = fx.kit.view.hh = 500;
+    fx.handle([{ type: 'hazardBlast', x: 0, y: 0, radius: 120, kind: 'pulse' }]);
+    expect(fx.counts().rings).toBeGreaterThan(0);
+    expect(fx.counts().decals).toBe(0);
+    fx.handle([{ type: 'hazardBlast', x: 0, y: 0, radius: 80, kind: 'artillery' }]);
+    expect(fx.counts().decals).toBeGreaterThan(0);
+  });
+
   it('보스 손상 단계', () => {
     expect([1, 0.6, 0.2].map(damageStage)).toEqual([0, 1, 2]);
   });

@@ -180,6 +180,33 @@ await page.waitForTimeout(160);
 await pause();
 await shot('boss-3-damaged');
 await resume();
+// 새 보스의 예고 구역(포격·정신 파동): 폭발이 겹쳐도 경계선이 보이고, 터지면 연출이 나온다
+const zone = async (delayLeft) =>
+  page.evaluate((delay) => {
+    const st = window.__sl.app.state;
+    const p = st.player;
+    st.hazards = [
+      { x: p.x + 190, y: p.y + 60, radius: 80, inner: 0, delayLeft: delay, delayMax: 1.5, damage: 0, kind: 'artillery' },
+      { x: p.x - 230, y: p.y - 20, radius: 170, inner: 0, delayLeft: delay, delayMax: 1.5, damage: 0, kind: 'pulse' },
+    ];
+    if (delay > 0.5) st.events.push({ type: 'explosion', x: p.x + 220, y: p.y + 60, radius: 85 });
+  }, delayLeft);
+await zone(0.9);
+await page.waitForTimeout(140);
+await pause();
+const zonePx = await telegraphPixels();
+await shot('boss-6-hazard');
+await resume();
+check('폭발이 겹쳐도 예고 구역 경계선이 보인다', zonePx > 1200, `예고색 픽셀 ${zonePx}`);
+await page.waitForTimeout(900);
+await zone(0.02);
+await page.waitForTimeout(120);
+await pause();
+const zoneFx = await counts();
+const zoneLeft = await page.evaluate(() => window.__sl.app.state.hazards.length);
+await shot('boss-7-hazard-blast');
+await resume();
+check('예고 구역이 터지면 폭발 연출이 나온다', zoneLeft === 0 && zoneFx.rings > 0 && zoneFx.particles > 0, JSON.stringify(zoneFx));
 await page.evaluate(() => {
   const st = window.__sl.app.state;
   const b = st.boss;
