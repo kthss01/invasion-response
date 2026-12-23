@@ -3,6 +3,7 @@ import { enemySpeedMul } from './abilities';
 import type { EnemyKind, RangedKind, SpawnKind, SpawnSegment } from '../content/balance';
 import { distSq } from '../core/math';
 import { rivalCrowdMul } from './rival/cell';
+import { crowdSpeedMul, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 
@@ -122,6 +123,7 @@ export function updateSpawning(state: RunState, dt: number): void {
     const chance = state.balance.spawn.eliteChance;
     if (chance > 0 && state.rng.next() < chance) makeElite(state, e);
     alive++;
+    alive += onCrowdSpawned(state, e, max - alive); // 무리장과 무리원 (03 3.6.4)
   }
 }
 
@@ -163,11 +165,13 @@ export function moveEnemies(state: RunState, dt: number): void {
   const anchor = state.player;
   const far = state.balance.world.despawnDistance;
   const farSq = far * far;
+  updateCrowdRoles(state, dt); // 굳음·무리장 곁 가속 (03 3.6.4)
   for (const e of state.enemies) {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
     if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival) continue; // 응답회는 rival/cell.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
+    if (isCrowdFrozen(e)) continue; // 무리장을 잃고 굳은 무리원
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
     if (distSq(anchor.x, anchor.y, e.x, e.y) > farSq) {
       const pt = spawnPoint(state);
@@ -187,7 +191,7 @@ export function moveEnemies(state: RunState, dt: number): void {
       if (limit <= 0) continue;
     }
     if (d > 1e-6) {
-      const step = Math.min(e.speed * enemySpeedMul(state, e) * dt, limit); // 제압 사격 감속
+      const step = Math.min(e.speed * enemySpeedMul(state, e) * crowdSpeedMul(state, e) * dt, limit); // 제압 사격 감속·무리장 곁 가속
       e.x += (dx / d) * step;
       e.y += (dy / d) * step;
     }
@@ -256,7 +260,7 @@ export function applyContactDamage(state: RunState): void {
     state.hash.query(p.x, p.y, p.radius, scratch, state.balance.boss.radius);
     let maxDamage = 0;
     for (const e of scratch) {
-      if (!e.alive) continue;
+      if (!e.alive || isCrowdFrozen(e)) continue; // 굳은 무리원은 접촉 피해가 없다
       const rr = p.radius + e.radius;
       if (distSq(p.x, p.y, e.x, e.y) < rr * rr && e.contactDamage > maxDamage) {
         maxDamage = e.contactDamage;

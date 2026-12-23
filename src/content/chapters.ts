@@ -122,6 +122,11 @@ export interface ChapterDef {
    * profile 은 보스 행동(생략하면 돌진형). trigger 'lastStructure' 면 파괴 목표의 구조물이 하나 남았을 때(또는 time) 그 곁에 나온다
    */
   boss: { enabled: boolean; time?: number; profile?: BossProfileId; trigger?: 'time' | 'lastStructure' };
+  /**
+   * 무리장 (03 3.6.4) [잠정]: 생략하면 balance.crowdRoles.packs.from 부터. false 면 이 작전에서 끈다
+   * (인간 조직 작전의 유인 신호기 외계 무리는 기본 군중만, 계획 12)
+   */
+  packs?: { from: number } | false;
   /** 연결체 짝 생성 (03 3.2) [잠정]: from 초부터 interval 초마다 pairs 쌍. 일반 적 상한을 지킨다 */
   linkers?: { from: number; interval: number; pairs: number };
   /** 야간 시야 반경(월드 단위) [잠정]. 표시층이 이 밖을 어둡게 그린다. 시뮬레이션 규칙에는 영향이 없다 */

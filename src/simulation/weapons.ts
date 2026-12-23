@@ -4,6 +4,7 @@
 import { distSq } from '../core/math';
 import { RELOAD_MODS } from '../content/classes';
 import { damageEnemy, scaledDamage } from './combat';
+import { isPackLeader } from './crowdRoles';
 import {
   abilityCooldownMul,
   applyCorrode,
@@ -227,7 +228,7 @@ function dangerScore(state: RunState, e: Enemy): number {
   const o = state.objective;
   if (e.commander || (o.kind === 'capture' && o.target === e)) return 4;
   if (e.kind === 'boss') return 3;
-  if (e.variant === 'elite') return 2;
+  if (e.variant === 'elite' || isPackLeader(e)) return 2; // 무리장은 정예와 같은 칸 (03 3.6.4)
   return e.ranged || e.rival ? 1 : 0;
 }
 

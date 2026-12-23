@@ -1,6 +1,7 @@
 // 피해 계산, 적 사망 처리, 보상 생성. 사망과 보상은 이 파일 한 곳에서만 처리한다.
 import { enemyDamageTakenMul, onSoldierKill } from './abilities';
 import { chapterDamageMul, onChapterEnemyKilled } from './chapterThreats';
+import { onCrowdEnemyKilled } from './crowdRoles';
 import { dropLoot } from './loot';
 import type { Enemy, RunState } from './state';
 
@@ -100,6 +101,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   // 주재체(2부 연속의 1부)는 작전 보스가 아니다. 근원체가 이어 나온다
   if (enemy.kind === 'boss' && enemy.role !== 'overseer') state.bossDefeated = true;
   if (enemy.role || enemy.link) onChapterEnemyKilled(state, enemy, owner);
+  if (enemy.pack) onCrowdEnemyKilled(state, enemy); // 무리장 처치 → 무리가 굳음
   // 경험치 보석 대신 처치 전리품 (결정 26·27). 경험치는 미션 후 메타가 대원별 처치 수로 계산한다.
   dropLoot(state, enemy, explosive);
   return true;

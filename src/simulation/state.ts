@@ -284,6 +284,8 @@ export interface Enemy {
   ai?: BossAi;
   /** 응답회 조원 상태 (rival/cell.ts, 계획 12 의 1단계). 테스트 모드에서만 있다 */
   rival?: RivalAgent;
+  /** 무리 (crowdRoles.ts, 03 3.6.4): 무리장 id(자기 id 면 무리장, -1 이면 무리 해산), 굳음 남은 시간, 무리장 곁 가속 여부 */
+  pack?: { leaderId: number; frozen: number; boosted: boolean };
 }
 
 export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent';
@@ -453,6 +455,9 @@ export type GameEvent =
   | { type: 'eliteSpawned'; x: number; y: number }
   | { type: 'eliteSuppressed'; x: number; y: number }
   | { type: 'shieldBroken'; x: number; y: number }
+  /** 무리장 등장 / 처치로 무리가 굳음 (crowdRoles.ts). members = 함께 나온·굳은 무리원 수 */
+  | { type: 'packSpawned'; id: number; x: number; y: number; members: number }
+  | { type: 'packBroken'; id: number; x: number; y: number; members: number }
   | { type: 'eliteSummon'; x: number; y: number; count: number }
   /** 연결체 연결선이 이어짐 / 끊김(원천 사망·연막·대상 사망) */
   | { type: 'linkFormed'; sourceId: number; targetId: number }
@@ -550,6 +555,8 @@ export interface RunState {
   spawnBudget: number;
   /** 등장한 지휘 개체 수 (balance.spawn.commanderTimes 순서) */
   commandersSpawned: number;
+  /** 군중 역할 진행 (crowdRoles.ts): 무리장 시작 뒤 일반 생성된 잿빛 척후체 수. 처음 쓸 때 만든다 */
+  crowd?: { chaserSpawns: number };
   bossSpawned: boolean;
   /** 예고 구역 피해 (챕터 5~7 보스) */
   hazards: Hazard[];

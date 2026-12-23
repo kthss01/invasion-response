@@ -1,0 +1,72 @@
+// 군중 역할 행동 확인용 촬영 (03 3.6.4, E2E 빌드의 검증 훅 사용). 같은 시드·같은 진행이라 전후를 나란히 비교할 수 있다.
+// 사용법: node scripts/crowd-roles-shots.mjs <e2e 빌드 URL> <저장 폴더> [장면,장면...]
+// 장면: off(무리장 끔 = 개정 전), pack(무리장과 무리원), frozen(무리장 처치 직후 굳은 무리)
+// 컴퓨터 부하를 줄이려고 장면을 한 탭씩 차례로 찍는다.
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2] ?? 'http://localhost:4591/survivors-lab/';
+const dir = process.argv[3] ?? 'docs/worklogs/img/2026-12-23-crowd-roles';
+const want = (process.argv[4] ?? 'off,pack,frozen').split(',');
+mkdirSync(dir, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const errors = [];
+
+async function scene(name) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => '__sl' in window);
+  const info = await page.evaluate(async (scene) => {
+    const sl = window.__sl;
+    await sl.imagesSettled();
+    sl.app.startRun(42);
+    const s = sl.app.state;
+    s.balance = structuredClone(s.balance);
+    // 잿빛 척후체만, 무리장 0초부터 (off 장면은 끈다). 대원은 죽지 않고 쏘지 않는다
+    s.balance.spawn.schedule = [{ from: 0, to: 1000, rate: 6, weights: { chaser: 1 } }];
+    s.balance.crowdRoles.packs.from = scene === 'off' ? 1e9 : 0;
+    s.balance.crowdRoles.packs.every = 4;
+    s.balance.crowdRoles.packs.maxLeaders = 4;
+    for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+    s.balance.classKits.rocket.damage = 0;
+    for (const m of s.squad) m.hp = m.maxHp = 1e9;
+    sl.fastForward(9);
+    const leaders = s.enemies.filter((e) => e.alive && e.pack && e.pack.leaderId === e.id);
+    // 3배 확대 칸에 들어오게 가장 가까운 무리를 통째로 분대 오른쪽 위로 옮긴다 (촬영 전용, 무리 대형은 그대로)
+    const d = (e) => Math.hypot(e.x - s.player.x, e.y - s.player.y);
+    const l = leaders.slice().sort((a, b) => d(a) - d(b))[0];
+    if (l) {
+      const ox = s.player.x + 120 - l.x;
+      const oy = s.player.y - 40 - l.y;
+      for (const m of s.enemies) if (m.alive && m.pack && m.pack.leaderId === l.id) { m.x += ox; m.y += oy; }
+      sl.fastForward(1 / 60);
+    }
+    if (scene === 'frozen') {
+      // 무리장 처치를 흉내 낸다 (combat.ts onCrowdEnemyKilled 와 같은 상태 변화, 촬영 전용)
+      for (const m of s.enemies) if (m.alive && m.pack && m.pack.leaderId === l.id && m !== l) { m.pack.leaderId = -1; m.pack.frozen = 1; }
+      l.alive = false;
+      sl.fastForward(0.1);
+    }
+    return { enemies: s.enemies.filter((e) => e.alive).length, leaders: leaders.length, frozen: s.enemies.filter((e) => e.alive && e.pack && e.pack.frozen > 0).length };
+  }, name);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${dir}/${name}-1x.png` });
+  // 3배 확대: 화면 가운데를 최근접으로 키운다
+  const clip = { x: 640 - 210, y: 360 - 118, width: 420, height: 236 };
+  const buf = await page.screenshot({ clip });
+  const big = await browser.newPage({ viewport: { width: 1260, height: 708 } });
+  await big.setContent(`<body style="margin:0;background:#000"><img style="width:1260px;image-rendering:pixelated" src="data:image/png;base64,${buf.toString('base64')}">`);
+  await big.waitForTimeout(80);
+  await big.screenshot({ path: `${dir}/${name}-3x.png` });
+  await big.close();
+  await page.close();
+  console.log(name, JSON.stringify(info));
+}
+for (const name of want) await scene(name);
+await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 2000))]);
+if (errors.length) {
+  console.error(errors.join('\n'));
+  process.exit(1);
+}
+process.exit(0);

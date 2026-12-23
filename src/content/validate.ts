@@ -37,6 +37,13 @@ export function validateBalance(b: Balance): string[] {
     if (r.radius > b.boss.radius) errors.push(`ranged.${kind}.radius: 보스 반경(공간 해시 질의 여유)보다 큼`);
   }
   num('enemyShots.maxActive', b.enemyShots.maxActive, { min: 0, int: true });
+  // 군중 역할 (03 3.6.4)
+  const pk = b.crowdRoles.packs;
+  num('crowdRoles.packs.from', pk.from, { min: 0 });
+  for (const k of ['every', 'sizeMin', 'sizeMax', 'maxLeaders'] as const) num(`crowdRoles.packs.${k}`, pk[k], { gt: 0, int: true });
+  for (const k of ['leaderHpMul', 'leaderRadiusMul', 'auraRadius', 'auraSpeedMul', 'freezeTime', 'spacing'] as const) num(`crowdRoles.packs.${k}`, pk[k], { gt: 0 });
+  if (pk.sizeMin < 2 || pk.sizeMax < pk.sizeMin) errors.push('crowdRoles.packs: 무리 크기는 2 이상, sizeMin ≤ sizeMax');
+  if (b.enemies.chaser.radius * pk.leaderRadiusMul > b.boss.radius) errors.push('crowdRoles.packs.leaderRadiusMul: 보스 반경(공간 해시 질의 여유)보다 큼');
   for (const k of ['hp', 'speed', 'contactDamage', 'radius', 'dashInterval', 'telegraphTime', 'dashSpeed', 'dashDistance'] as const) {
     num(`boss.${k}`, b.boss[k], { gt: 0 });
   }

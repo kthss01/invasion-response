@@ -33,6 +33,7 @@ import { drawSquadFireFx, noteSquadFireEvents } from './squadFireFx';
 import { drawLootDrops, type LootDropView } from './lootView';
 import { TerrainGround } from './terrain/ground';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
+import { drawCrowdRoles } from './crowdRolesView';
 import { CombatFx, drawHurtEdge } from './fx/combatFx';
 
 const TILE = GROUND.tile;
@@ -353,6 +354,7 @@ export class Renderer {
       this.drawEnemies(state, at);
       drawRivals(ctx, state, at, inView); // 응답회 조원 (테스트 모드, rivalView.ts)
       drawEnemyStatusFx(ctx, state, at, inView); // 감속·부식·표적 지정
+      drawCrowdRoles(ctx, state, at, inView); // 무리장 띠·연결선, 굳은 무리 (03 3.6.4)
       this.drawRings();
       this.drawProjectiles(state);
       this.fx.drawMid(ctx, state); // 이펙트는 적 탄·조준 예고보다 아래

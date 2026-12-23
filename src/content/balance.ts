@@ -453,6 +453,16 @@ export const BALANCE = {
   /** 정예 변형 (03 2.8) [잠정]: 전리품은 확률 ×dropChanceMul(최대 1), 수량 ×dropAmountMul */
   eliteVariant: { hpMul: 2, damageMul: 1.3, radiusMul: 1.12, dropChanceMul: 1.5, dropAmountMul: 2 },
   /**
+   * 군중 역할 행동 (03 3.6.4, 개정 3) [잠정]. 수치는 level-design 이 재서 맞춘다. 난수를 쓰지 않는다.
+   * packs (무리장과 굳음): from 초 뒤 일반 생성 표의 잿빛 척후체 every 기마다 1기가 무리장이 되고, 곁에 무리원이 함께 나온다
+   * (무리 크기 sizeMin~sizeMax, 무리원 수만큼 생성 예산을 미리 쓴다 — 총 적 수는 그대로). 동시 무리장은 maxLeaders 기까지.
+   * 무리장 HP ×leaderHpMul·크기 ×leaderRadiusMul, 살아 있으면 반경 auraRadius 안 무리원 이동 ×auraSpeedMul.
+   * 무리장이 죽으면 무리원은 freezeTime 초 굳는다(이동·접촉 피해 0). 작전별 시작 시각·끄기는 ChapterDef.packs
+   */
+  crowdRoles: {
+    packs: { from: 175, every: 8, sizeMin: 4, sizeMax: 6, maxLeaders: 3, leaderHpMul: 3, leaderRadiusMul: 1.2, auraRadius: 90, auraSpeedMul: 1.1, freezeTime: 1, spacing: 26 },
+  },
+  /**
    * 지휘 개체 (추락지 승무원 지휘관, 적 설계 03 R4 warden 외형) [잠정]. 보호막이 있고 저격 우선 조준 대상이다.
    * 포획 목표가 아니므로 제압 HP 는 없다.
    */
