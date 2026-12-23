@@ -4,7 +4,8 @@ import type { Balance, SpawnKind } from '../content/balance';
 import type { ChapterDef } from '../content/chapters';
 import { SHIFT, type HordeStep } from '../content/survivorShift';
 import type { RunLaunch } from '../squad/contract';
-import type { Enemy, RunState } from './state';
+import { cellsOn } from './healthCells';
+import type { Enemy, Projectile, RunState, Soldier } from './state';
 
 const HORDE_KINDS: readonly SpawnKind[] = ['chaser', 'runner'];
 
@@ -18,9 +19,33 @@ export function hordeScale(threat: number): Omit<HordeStep, 'threat'> {
     if (threat > b.threat) continue;
     const k = (threat - a.threat) / (b.threat - a.threat);
     const mix = (x: number, y: number): number => x + (y - x) * k;
-    return { rateMul: mix(a.rateMul, b.rateMul), hpMul: mix(a.hpMul, b.hpMul), damageMul: mix(a.damageMul, b.damageMul) };
+    return { total: mix(a.total, b.total), hpMul: mix(a.hpMul, b.hpMul), damageMul: mix(a.damageMul, b.damageMul) };
   }
   return steps[steps.length - 1];
+}
+
+/** 첫 sec 초 동안 생성 표에서 나올 무리의 기대 수. rateMul 을 주면 그 배율로 늘리기 전의 수 */
+export function expectedHorde(b: Balance, sec: number = SHIFT.level.refSec, rateMul = 0): number {
+  let n = 0;
+  for (const seg of b.spawn.schedule) {
+    const span = Math.max(0, Math.min(seg.to, sec) - seg.from);
+    let total = 0;
+    let horde = 0;
+    for (const [k, w] of Object.entries(seg.weights) as [SpawnKind, number][]) {
+      total += w;
+      if (HORDE_KINDS.includes(k)) horde += w;
+    }
+    if (total > 0) n += (seg.rate * span * horde) / total / (rateMul > 0 ? hordeSegmentMul(seg, rateMul) : 1);
+  }
+  return n;
+}
+
+/** 이 작전의 무리 생성 배율: 총수 목표 ÷ 늘리기 전의 수. base 는 뱀서 전환을 거치지 않은 밸런스 */
+export function hordeRateMul(base: Balance, launch: RunLaunch, chapter: ChapterDef): number {
+  if (launch.survivorShift?.horde === false) return 1;
+  const n = expectedHorde(base);
+  const place = launch.interior || chapter.interior ? SHIFT.horde.wallMul : (SHIFT.horde.kindMul[chapter.objective.kind] ?? 1);
+  return n > 0 ? Math.max(1, (hordeScale(launch.threat).total * place) / n) : 1;
 }
 
 /** 이 런의 분대 무기 단계 피해 배율 평균 (전술 피해의 기준) */
@@ -28,12 +53,20 @@ function squadPower(b: Balance, launch: RunLaunch): number {
   return launch.squad.reduce((a, s) => a + b.weaponTiers[s.loadout.weaponTier].damageMul, 0) / Math.max(1, launch.squad.length);
 }
 
+/** 이 구간의 무리 생성 배율 (시작 구간은 더 많다) */
+export function hordeSegmentMul(seg: { from: number }, rateMul: number): number {
+  return rateMul > 1 && seg.from < SHIFT.horde.openSec ? rateMul * SHIFT.horde.openMul : rateMul;
+}
+
 /** 뱀서 전환 런의 밸런스 복사본: 생성 표, 상한, 무리장 간격, 드론과 충격파 수치 */
 export function shiftBalance(base: Balance, launch: RunLaunch, chapter: ChapterDef): Balance {
   const b = structuredClone(base);
-  if (launch.survivorShift?.horde !== false) {
-    const { rateMul } = hordeScale(launch.threat);
+  const rateMul = hordeRateMul(base, launch, chapter);
+  if (rateMul > 1) {
+    // 시작 구간이 openSec 보다 길면 둘로 나눈다
+    b.spawn.schedule = b.spawn.schedule.flatMap((seg) => (seg.from < SHIFT.horde.openSec && seg.to > SHIFT.horde.openSec ? [{ ...seg, to: SHIFT.horde.openSec }, { ...structuredClone(seg), from: SHIFT.horde.openSec }] : [seg]));
     for (const seg of b.spawn.schedule) {
+      const mul = hordeSegmentMul(seg, rateMul);
       let total = 0;
       let horde = 0;
       for (const [k, w] of Object.entries(seg.weights) as [SpawnKind, number][]) {
@@ -42,8 +75,8 @@ export function shiftBalance(base: Balance, launch: RunLaunch, chapter: ChapterD
       }
       if (horde <= 0) continue;
       // 무리 몫만 늘린다: 나머지 종류가 1초에 나오는 수는 그대로다
-      seg.rate *= (total - horde + horde * rateMul) / total;
-      for (const k of HORDE_KINDS) if (seg.weights[k] !== undefined) seg.weights[k] = seg.weights[k]! * rateMul;
+      seg.rate *= (total - horde + horde * mul) / total;
+      for (const k of HORDE_KINDS) if (seg.weights[k] !== undefined) seg.weights[k] = seg.weights[k]! * mul;
     }
     b.spawn.maxActive = launch.interior || chapter.interior ? SHIFT.horde.wallCap : SHIFT.horde.cap;
     b.crowdRoles.packs.every = Math.round(b.crowdRoles.packs.every * rateMul); // 무리장 수는 그대로
@@ -55,9 +88,15 @@ export function shiftBalance(base: Balance, launch: RunLaunch, chapter: ChapterD
   return b;
 }
 
+/** 시작하자마자 나올 적의 수 (생성 예산의 첫 값). 적이 저절로 나오지 않는 작전과 벽이 있는 전장은 0 */
+export function openingBudget(launch: RunLaunch, balance: Balance, walls: boolean): number {
+  const first = balance.spawn.schedule[0];
+  return launch.survivorShift?.horde === false || walls || !first || first.from > 0 || first.rate <= 0 ? 0 : SHIFT.horde.openBurst;
+}
+
 /** 정예 변형 확률 배율: 무리는 수가 는 만큼 낮춰 정예 수를 그대로 둔다 */
 export function hordeEliteMul(state: RunState, e: Enemy): number {
-  return state.shift && state.shift.hordeRate > 1 && isHordeKind(e) ? 1 / state.shift.hordeRate : 1;
+  return state.shift && state.shift.hordeRate > 1 && isHordeKind(e) ? state.shift.hordeShare : 1;
 }
 
 function isHordeKind(e: Enemy): boolean {
@@ -79,5 +118,20 @@ export function weakenHorde(state: RunState, from: number): void {
 
 /** 전리품 확률 배율: 늘어난 무리는 수가 는 만큼 낮춰 작전 하나의 총량을 지킨다 */
 export function hordeLootMul(state: RunState, e: Enemy): number {
-  return e.horde && state.shift ? 1 / state.shift.hordeRate : 1;
+  return e.horde && state.shift ? state.shift.hordeShare : 1;
+}
+
+/** 탄이 방금 쓰러뜨린 무리를 지나가는가. 지나가면 관통 수를 쓰지 않는다 */
+export function hordePassThrough(state: RunState, pr: Projectile, hit: Enemy): boolean {
+  if (!state.shift || state.shift.hordeRate <= 1 || hit.alive || !hit.horde) return false;
+  const used = pr.passed ?? 0;
+  if (used >= SHIFT.horde.passThrough) return false;
+  pr.passed = used + 1;
+  return true;
+}
+
+/** 체력 칸 규칙과 함께 켠 런: 몸에 닿은 피해는 가끔만 칸을 깎는다 (접촉 피해를 주기 직전에 부른다). 보스는 그대로 */
+export function softenTouch(state: RunState, s: Soldier, e: Enemy): void {
+  if (!state.shift || state.shift.hordeRate <= 1 || !s.cells || !cellsOn(state) || e.kind === 'boss') return;
+  s.cells.guard += e.horde ? SHIFT.horde.cellGuard.horde : SHIFT.horde.cellGuard.other;
 }

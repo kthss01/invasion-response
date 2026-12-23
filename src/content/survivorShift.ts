@@ -25,10 +25,13 @@ export const TACTICS: Record<TacticId, TacticInfo> = {
   fieldAid: { name: '전장 응급', ranks: ['레벨이 오를 때 회복한다', '회복량이 늘어난다', '쓰러진 대원의 출혈이 느려진다'] },
 };
 
-/** 많은 적: 위협도(출격 데이터의 값)마다 무리의 생성·체력·접촉 피해 배율. 사이 값은 곧게 잇는다 */
+/**
+ * 많은 적: 위협도(출격 데이터의 값)마다 첫 refSec 초(level.refSec) 동안 나올 무리의 총수(시작의 몰려옴은 빼고), 체력·접촉 피해 배율. 사이 값은 곧게 잇는다.
+ * 총수로 정하므로 원래 적이 많은 작전은 배율이 낮아져 작전마다 비슷하게 붐빈다
+ */
 export interface HordeStep {
   threat: number;
-  rateMul: number;
+  total: number;
   hpMul: number;
   damageMul: number;
 }
@@ -37,19 +40,33 @@ export interface HordeStep {
 export const SHIFT = {
   horde: {
     steps: [
-      { threat: 1, rateMul: 5.5, hpMul: 0.23, damageMul: 0.3 },
-      { threat: 4, rateMul: 4, hpMul: 0.42, damageMul: 0.8 },
-      { threat: 8, rateMul: 3.6, hpMul: 0.65, damageMul: 1 },
+      { threat: 1, total: 3700, hpMul: 0.18, damageMul: 0.3 },
+      { threat: 4, total: 4800, hpMul: 0.35, damageMul: 0.6 },
+      { threat: 8, total: 7500, hpMul: 0.55, damageMul: 0.8 },
     ] as HordeStep[],
+    /** 시작의 몰려옴: 처음 openSec 초는 무리를 openMul 배 더 내고, 시작하자마자 openBurst 마리가 한꺼번에 온다 */
+    openSec: 30,
+    openMul: 2,
+    openBurst: 16,
+    /** 탄 하나가 쓰러뜨린 무리를 지나 더 나아가는 횟수. 약한 무리가 단단한 적 앞에서 탄을 대신 맞아 주지 않게 한다 */
+    passThrough: 2,
+    /** 체력 칸 규칙(결정 86)과 함께 켰을 때: 몸에 닿으면 이만큼 막기가 쌓이고, 1이 되면 한 번을 막는다. 무리와 그 밖의 적(보스 제외) */
+    cellGuard: { horde: 0.85, other: 0.5 },
     /** 일반 적 동시 상한. 벽이 있는 전장은 문과 복도가 막히므로 따로 둔다 */
     cap: 600,
-    wallCap: 200,
+    wallCap: 140,
+    /** 벽이 있는 전장의 무리 총수 배율: 문과 복도에서 피할 곳이 없다 */
+    wallMul: 0.4,
+    /** 목표 종류별 무리 총수 배율: 제한 시간 안에 뚫고 가야 하는 해제, 구조물을 쏘아야 하는 파괴는 덜 막아선다 */
+    kindMul: { defuse: 0.4, destroy: 0.5 } as Partial<Record<string, number>>,
   },
   /** 조각: 끌어당기는 거리, 줍는 거리, 끌려오는 속도, 바닥에 두는 최대 수 (넘으면 가장 먼 조각을 새 조각에 합친다) */
   shard: { magnet: 210, pickup: 30, speed: 460, maxField: 160 },
   level: {
     /** 첫 refSec 초 동안 나올 무리 수의 share 만큼 주우면 refLevel 이 되게 필요 경험치를 정한다. 작전마다 적 수가 달라도 고르는 횟수가 비슷하다 */
     refSec: 300,
+    /** 목표가 빨리 끝나는 작전은 이 시간을 기준으로 해서 고르는 횟수를 맞춘다 (목표 종류 → 초) */
+    refSecByKind: { recover: 190, capture: 140, destroy: 200, defuse: 130, escort: 135, rescue: 140, raid: 140 } as Partial<Record<string, number>>,
     refLevel: 12,
     share: 1,
     /** 레벨이 오를 때마다 필요 경험치가 느는 비율 (첫 레벨 기준) */

@@ -2,7 +2,8 @@
 // RunLaunch.survivorShift 가 있는 런에서만 state.shift 가 생긴다. 없으면 이 파일의 함수는 아무것도 바꾸지 않는다.
 // 분대 레벨은 전투마다 1에서 시작하고 런과 함께 사라진다. 대원별 경험치·계급·저장 형식과 섞지 않는다.
 // 드론과 충격파는 초기 버전의 장치 코드(weapons.ts updateOrbit·updatePulse)를 단계만 올려 다시 쓴다.
-import type { Balance, SpawnKind } from '../content/balance';
+import type { Balance } from '../content/balance';
+import type { ChapterDef } from '../content/chapters';
 import { SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, type TacticId } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
@@ -10,7 +11,7 @@ import type { RunLaunch } from '../squad/contract';
 import { enemyFx } from './abilities';
 import { damageEnemy } from './combat';
 import { healShare } from './healthCells';
-import { hordeScale } from './shiftHorde';
+import { expectedHorde, hordeRateMul, hordeScale } from './shiftHorde';
 import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
@@ -51,6 +52,8 @@ export interface ShiftRun {
   xpUnit: number;
   /** 무리 생성·체력·접촉 피해 배율. 많은 적을 껐으면 1 */
   hordeRate: number;
+  /** 늘리기 전 무리 수 / 늘린 무리 수 (첫 refSec 초의 기댓값). 전리품과 정예 확률에 곱해 총량을 지킨다 */
+  hordeShare: number;
   hordeHp: number;
   hordeDamage: number;
   /** 분대의 평균 무기 단계 피해 배율 */
@@ -75,31 +78,16 @@ export function shiftEnabled(launch: RunLaunch, objectiveKind?: string): boolean
   return launch.survivorShift !== undefined && !launch.defense && objectiveKind !== 'defend' && objectiveKind !== 'covert';
 }
 
-/** 첫 refSec 초 동안 생성 표에서 나올 무리의 기대 수 */
-function expectedHorde(b: Balance): number {
-  let n = 0;
-  for (const seg of b.spawn.schedule) {
-    const sec = Math.max(0, Math.min(seg.to, SHIFT.level.refSec) - seg.from);
-    let total = 0;
-    let horde = 0;
-    for (const [k, w] of Object.entries(seg.weights) as [SpawnKind, number][]) {
-      total += w;
-      if (k === 'chaser' || k === 'runner') horde += w;
-    }
-    if (total > 0) n += (seg.rate * sec * horde) / total;
-  }
-  return n;
-}
-
-/** 런의 뱀서 전환 상태. balance 는 shiftBalance 를 거친 값이다 */
-export function createShift(launch: RunLaunch, balance: Balance, seed: number): ShiftRun {
+/** 런의 뱀서 전환 상태. balance 는 shiftBalance 를 거친 값, base 는 거치기 전의 값 */
+export function createShift(launch: RunLaunch, balance: Balance, base: Balance, chapter: ChapterDef, seed: number): ShiftRun {
   const opt = launch.survivorShift ?? {};
-  const scale = opt.horde === false ? { rateMul: 1, hpMul: 1, damageMul: 1 } : hordeScale(launch.threat);
+  const rateMul = hordeRateMul(base, launch, chapter);
+  const scale = rateMul > 1 ? hordeScale(launch.threat) : { hpMul: 1, damageMul: 1 };
   const l = SHIFT.level;
   // Σ(1 + growth × (레벨 − 1)), 레벨 1 → refLevel
   const steps = l.refLevel - 1;
   const weight = steps + (l.growth * steps * (steps - 1)) / 2;
-  const xpUnit = Math.max(1, (expectedHorde(balance) * l.share) / weight);
+  const xpUnit = Math.max(1, (expectedHorde(balance, l.refSecByKind[chapter.objective.kind] ?? l.refSec) * l.share) / weight);
   return {
     level: 1,
     xp: 0,
@@ -110,7 +98,8 @@ export function createShift(launch: RunLaunch, balance: Balance, seed: number): 
     picks: [],
     levels: opt.levels !== false,
     xpUnit,
-    hordeRate: scale.rateMul,
+    hordeRate: rateMul,
+    hordeShare: rateMul > 1 ? expectedHorde(balance, l.refSec, rateMul) / Math.max(1, expectedHorde(balance) + SHIFT.horde.openBurst) : 1,
     hordeHp: scale.hpMul,
     hordeDamage: scale.damageMul,
     power: launch.squad.reduce((a, s) => a + balance.weaponTiers[s.loadout.weaponTier].damageMul, 0) / Math.max(1, launch.squad.length),

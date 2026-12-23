@@ -8,7 +8,8 @@ import { damageEnemy } from '../src/simulation/combat';
 import { createSpawn } from '../src/simulation/enemies';
 import { storyLaunch } from '../src/simulation/launch';
 import { chooseTactic, openTacticChoice, shiftEnabled } from '../src/simulation/shift';
-import { hordeScale, shiftBalance, weakenHorde } from '../src/simulation/shiftHorde';
+import { expectedHorde, hordeRateMul, hordeScale, shiftBalance, softenTouch, weakenHorde } from '../src/simulation/shiftHorde';
+import { damageSoldier } from '../src/simulation/squad';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { orbitBladePositions } from '../src/simulation/weapons';
@@ -92,20 +93,82 @@ describe('많은 적', () => {
   it('무리 생성만 배율만큼 늘고 다른 적이 나오는 수는 그대로다', () => {
     const l = launch({});
     const b = shiftBalance(BALANCE, l, CHAPTERS[0]);
-    const { rateMul } = hordeScale(l.threat);
+    const rateMul = hordeRateMul(BALANCE, l, CHAPTERS[0]);
+    expect(rateMul).toBeGreaterThan(3);
     const [h0, h1] = [perSec(BALANCE, ['chaser', 'runner']), perSec(b, ['chaser', 'runner'])];
     const [o0, o1] = [perSec(BALANCE, ['brute', 'spitter']), perSec(b, ['brute', 'spitter'])];
-    h0.forEach((v, i) => expect(h1[i]).toBeCloseTo(v * rateMul, 6));
+    // 시작 구간은 openMul 만큼 더 나온다
+    h0.forEach((v, i) => expect(h1[i]).toBeCloseTo(v * rateMul * (BALANCE.spawn.schedule[i].from < SHIFT.horde.openSec ? SHIFT.horde.openMul : 1), 6));
     o0.forEach((v, i) => expect(o1[i]).toBeCloseTo(v, 6));
   });
 
-  it('상한은 600, 벽이 있는 전장은 따로다', () => {
-    expect(shiftBalance(BALANCE, launch({}), CHAPTERS[0]).spawn.maxActive).toBe(600);
+  it('시작 구간이 길면 둘로 나누고, 시작하자마자 무리가 한꺼번에 나온다', () => {
+    const base = structuredClone(BALANCE);
+    base.spawn.schedule = [{ from: 0, to: 100, rate: 1, weights: { chaser: 1 } }];
+    const l = launch({});
+    const rateMul = hordeRateMul(base, l, CHAPTERS[0]);
+    const sch = shiftBalance(base, l, CHAPTERS[0]).spawn.schedule;
+    expect(sch.map((g) => [g.from, g.to])).toEqual([[0, SHIFT.horde.openSec], [SHIFT.horde.openSec, 100]]);
+    expect(sch[0].rate).toBeCloseTo(rateMul * SHIFT.horde.openMul, 6);
+    expect(sch[1].rate).toBeCloseTo(rateMul, 6);
+    const s = createRunState(1, BALANCE, l);
+    step(s);
+    expect(s.enemies.length).toBeGreaterThanOrEqual(SHIFT.horde.openBurst);
+  });
+
+  it('쓰러뜨린 무리는 탄을 막지 않는다. 정한 횟수를 넘거나 끈 런에서는 막는다', () => {
+    const fire = (on: boolean) => {
+      const s = createRunState(1, quietBalance(), launch(on ? {} : undefined));
+      const row = [120, 150, 180, 210, 240].map((x) => {
+        const e = addEnemy(s, 'chaser', s.player.x + x, s.player.y);
+        e.hp = 1;
+        if (on) e.horde = true;
+        return e;
+      });
+      for (let i = 0; i < 120 && s.projectiles.length === 0; i++) step(s);
+      if (s.shift) s.shift.hordeRate = 2;
+      const shot = s.projectiles[0];
+      s.projectiles.length = 0;
+      row.forEach((e) => ((e.alive = true), (e.hp = 1)));
+      Object.assign(shot, { x: s.player.x + 90, y: row[0].y, vx: 600, vy: 0, travelLeft: 400, pierceLeft: 0, hitIds: [], passed: undefined, alive: true });
+      s.projectiles.push(shot);
+      for (const m of s.squad) Object.assign(m, { fireTimer: 99, burstLeft: 0 });
+      const before = s.kills;
+      for (let i = 0; i < 30 && shot.alive; i++) step(s);
+      return s.kills - before;
+    };
+    expect(fire(true)).toBe(1 + SHIFT.horde.passThrough);
+    expect(fire(false)).toBe(1);
+  });
+
+  it('체력 칸과 함께 켜면 닿은 피해는 가끔만 칸을 깎는다. 보스는 그대로다', () => {
+    const lost = (kind: 'horde' | 'brute' | 'boss') => {
+      const s = createRunState(1, quietBalance(), { ...launch({}), hpCells: true });
+      const m = s.squad[0];
+      const e = addEnemy(s, kind === 'horde' ? 'chaser' : 'brute', m.x, m.y);
+      if (kind === 'horde') e.horde = true;
+      if (kind === 'boss') e.kind = 'boss';
+      s.shift!.hordeRate = 2;
+      m.cells!.shield = 0; // 첫 작전이 주는 보호막은 뺀다
+      const before = m.hp;
+      for (let i = 0; i < 2; i++) {
+        m.invuln = 0;
+        softenTouch(s, m, e);
+        damageSoldier(s, m, 5);
+      }
+      return before - m.hp;
+    };
+    expect([lost('horde'), lost('brute'), lost('boss')]).toEqual([1, 1, 2]);
+  });
+
+  it('상한은 정한 값이고, 벽이 있는 전장은 따로다', () => {
+    expect(shiftBalance(BALANCE, launch({}), CHAPTERS[0]).spawn.maxActive).toBe(SHIFT.horde.cap);
     expect(shiftBalance(BALANCE, launch({}), { ...CHAPTERS[0], interior: 'ship' }).spawn.maxActive).toBe(SHIFT.horde.wallCap);
   });
 
   it('무리만 약해진다. 갑주 돌격체·정예·무리장은 그대로다', () => {
     const s = quietShift();
+    Object.assign(s.shift, { hordeRate: 3, hordeHp: 0.4, hordeDamage: 0.5 });
     const hp = { ...s.balance.enemies };
     const from = s.enemies.length;
     const horde = createSpawn(s, 'chaser', 900, 0);
@@ -122,9 +185,19 @@ describe('많은 적', () => {
 
   it('배율 표는 사이를 잇고 끝 값에서 멈춘다', () => {
     const st = SHIFT.horde.steps;
-    expect(hordeScale(0).rateMul).toBe(st[0].rateMul);
+    expect(hordeScale(0).total).toBe(st[0].total);
     expect(hordeScale(99).hpMul).toBe(st[st.length - 1].hpMul);
-    expect(hordeScale((st[0].threat + st[1].threat) / 2).rateMul).toBeCloseTo((st[0].rateMul + st[1].rateMul) / 2);
+    expect(hordeScale((st[0].threat + st[1].threat) / 2).total).toBeCloseTo((st[0].total + st[1].total) / 2);
+  });
+
+  it('원래 무리가 많은 작전은 배율이 낮아져 총수가 같다. 이미 목표보다 많으면 늘리지 않는다', () => {
+    const l = launch({});
+    const busy = structuredClone(BALANCE);
+    for (const g of busy.spawn.schedule) g.rate *= 1.5;
+    expect(expectedHorde(BALANCE) * hordeRateMul(BALANCE, l, CHAPTERS[0])).toBeCloseTo(hordeScale(l.threat).total, 6);
+    expect(expectedHorde(busy) * hordeRateMul(busy, l, CHAPTERS[0])).toBeCloseTo(hordeScale(l.threat).total, 6);
+    for (const g of busy.spawn.schedule) g.rate *= 1000;
+    expect(hordeRateMul(busy, l, CHAPTERS[0])).toBe(1);
   });
 });
 

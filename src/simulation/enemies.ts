@@ -17,7 +17,7 @@ import { updateRepairDrones } from './machineSupport';
 import { targetSoldier } from './genes';
 import { hordeCopies, weakenCrowd } from './horde';
 import { isPsiHeld } from './psi';
-import { hordeEliteMul, weakenHorde } from './shiftHorde';
+import { hordeEliteMul, softenTouch, weakenHorde } from './shiftHorde';
 import { damageSoldier } from './squad';
 import { mechTaunt } from './mech';
 import type { Enemy, RunState } from './state';
@@ -325,15 +325,18 @@ export function applyContactDamage(state: RunState): void {
     if (p.state !== 'active' || p.invuln > 0) continue;
     state.hash.query(p.x, p.y, p.radius, scratch, state.balance.boss.radius);
     let maxDamage = 0;
+    let hitter: Enemy | null = null;
     let heavy = false;
     for (const e of scratch) {
       if (!e.alive || isCrowdFrozen(e) || isPsiHeld(e)) continue; // 굳은 무리원, 공포·지배에 걸린 적은 접촉 피해가 없다
       const rr = p.radius + e.radius;
       if (distSq(p.x, p.y, e.x, e.y) < rr * rr && e.contactDamage > maxDamage) {
+        hitter = e;
         maxDamage = e.contactDamage;
         heavy = isHeavyContact(e);
       }
     }
+    if (hitter) softenTouch(state, p, hitter); // 뱀서 전환과 체력 칸을 함께 켠 런
     if (maxDamage > 0) damageSoldier(state, p, maxDamage, false, heavy);
   }
 }

@@ -29,7 +29,7 @@ import type { SoldierGenes } from './genes';
 import { createGarrison, type GarrisonState } from './garrison';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import { createShift, shiftEnabled, type ShiftRun } from './shift';
-import { shiftBalance } from './shiftHorde';
+import { openingBudget, shiftBalance } from './shiftHorde';
 import type { TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import type { CellEvent, SoldierCells } from './healthCells';
@@ -421,6 +421,8 @@ export interface Projectile {
   falloff?: number;
   /** 맞은 적 감속 (기관총 제압, 12.8) */
   hitSlow?: { sec: number; mul: number };
+  /** 뱀서 전환: 쓰러뜨린 무리를 지나간 횟수 (shiftHorde.ts) */
+  passed?: number;
 }
 
 /** 적이 쏜 탄. 플레이어에 닿으면 사라지며 피해를 준다(무적 중이면 피해 없이 사라진다). */
@@ -844,7 +846,7 @@ export function createRunState(
     pendingLevelUps: 0,
     levelUpChoices: [],
     kills: 0,
-    spawnBudget: 0,
+    spawnBudget: shiftOn ? openingBudget(run, balance, interior !== null) : 0,
     commandersSpawned: 0,
     bossSpawned: false,
     hazards: [],
@@ -872,7 +874,7 @@ export function createRunState(
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
   const psi = createPsiRun(seed, state.squad);
   if (psi) state.psi = psi;
-  if (shiftOn) state.shift = createShift(run, balance, seed);
+  if (shiftOn) state.shift = createShift(run, balance, missionBalance, chapter, seed);
   if (run.defense?.garrison) state.garrison = createGarrison(seed, run.defense.garrison);
   syncAnchor(state);
   const bystanders = createBystanders(state);

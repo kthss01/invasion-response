@@ -54,6 +54,19 @@ function psiSquad(picks: string[]): SandboxSoldierConfig[] {
   return [...rest, normalizeSoldier({ ...assault, augments: { psi: { tier: 3, picks } } })];
 }
 
+/** 강화 병사를 모두 넣은 후반 분대 6명: 기갑병 1, 감응병 2, 유전자 강화 3 (결정 78) */
+function enhancedSquad(): SandboxSoldierConfig[] {
+  const augments: SandboxSoldierConfig['augments'][] = [
+    { mech: { tier: 3, picks: ['mech_charge_punch', 'mech_grenade', 'mech_mines'] } },
+    geneConfig('second_heart', 'far_eye', 'marrow_legs'),
+    { psi: { tier: 3, picks: ['psi_dread', 'psi_dominate'] } },
+    geneConfig('battle_rush', 'sensing_skin', 'marrow_legs'),
+    { psi: { tier: 3, picks: ['psi_courage', 'psi_ward'] } },
+    geneConfig('second_heart', 'tracking_eye', 'spring_legs'),
+  ];
+  return lateSquad().map((s, i) => normalizeSoldier({ ...s, augments: augments[i] }));
+}
+
 /** 후반 분대 6명 (계급 5, 레이저) */
 function lateSquad(): SandboxSoldierConfig[] {
   return [
@@ -158,6 +171,15 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     line: '여섯 명 분대가 수백 마리를 상대한다. 가장 많은 적을 볼 수 있다.',
     watch: ['적이 가장 많을 때 화면이 끊기지 않는지', '분대가 어디 있는지 놓치지 않는지', '후반에도 전술이 힘이 되는지'],
     apply: (c) => ground(c, 'shift-late', { place: 'downtown', squad: lateSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true }),
+  },
+  {
+    id: 'shift-enhanced',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 강화 병사 분대',
+    line: '기갑병, 감응병 둘, 유전자 강화 대원 셋이 후반의 무리를 상대한다.',
+    watch: ['기갑병이 무리를 받아 내는 동안 나머지가 안전한지', '감응 능력이 많은 적에게 쓸모 있는지', '강화와 전술이 겹쳐 너무 쉬워지지 않는지'],
+    apply: (c) => ground(c, 'shift-enhanced', { place: 'industrial', squad: enhancedSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true }),
   },
   // ─── 위기 상황 ───
   {

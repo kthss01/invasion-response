@@ -30,7 +30,9 @@ import { hitsWall } from '../src/simulation/walls';
 import { loadSandboxConfig, loadSituations, saveSandboxConfig, saveSituations, SANDBOX_KEY, SANDBOX_SAVES_KEY, withSituation, type SandboxStorage } from '../src/sandbox/storage';
 import { compareRows, groundSummary, SandboxEventTally } from '../src/sandbox/stats';
 import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../src/sandbox/tools';
-import { step } from '../src/simulation/simulation';
+import { setMoveInput, step } from '../src/simulation/simulation';
+import { chooseTactic } from '../src/simulation/shift';
+import { SHIFT } from '../src/content/survivorShift';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { withFacilities, rich } from './meta-helpers';
 
@@ -539,12 +541,12 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
   });
 
   it('뱀서 전환 카드: 켜면 무리가 늘고, 끄면 평소 출격과 같다. 인간 적과 기지 방어전에는 넣지 않는다', () => {
-    for (const id of ['shift-first', 'shift-month3', 'shift-late']) {
+    for (const id of ['shift-first', 'shift-month3', 'shift-late', 'shift-enhanced']) {
       const c = findScenario(id)!.apply(defaultConfig());
       const on = createRunState(1, BALANCE, buildRunLaunch(c.ground));
       const offLaunch = buildRunLaunch({ ...c.ground, survivorShift: false });
       expect(on.shift?.level).toBe(1);
-      expect(on.balance.spawn.maxActive).toBe(600);
+      expect(on.balance.spawn.maxActive).toBe(SHIFT.horde.cap);
       expect(offLaunch).not.toHaveProperty('survivorShift');
       expect(createRunState(1, BALANCE, offLaunch).shift).toBeUndefined();
     }
@@ -553,6 +555,22 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
       expect(buildRunLaunch(normalizeConfig({ ground: g }).ground)).not.toHaveProperty('survivorShift');
     }
     expect(normalizeConfig({ ground: {} }).ground.survivorShift).toBe(false);
+  });
+
+  it('뱀서 전환 강화 병사 카드: 기갑병·감응병·유전자 강화가 함께 싸우고 분대 레벨이 오른다', () => {
+    const s = createRunState(1, BALANCE, buildRunLaunch(findScenario('shift-enhanced')!.apply(defaultConfig()).ground));
+    expect(s.squad.filter((m) => m.mech)).toHaveLength(1);
+    expect(s.squad.filter((m) => m.psi)).toHaveLength(2);
+    expect(s.launch.squad.filter((m) => m.genes)).toHaveLength(3);
+    for (let i = 0; i < 60 * 60 && s.phase !== 'ended'; i++) {
+      if (s.phase === 'levelup') chooseTactic(s, 0);
+      setMoveInput(s, Math.cos(s.time * 0.5), Math.sin(s.time * 0.5));
+      step(s);
+      s.events.length = 0;
+    }
+    expect(s.shift!.level).toBeGreaterThanOrEqual(3);
+    expect(s.squad.find((m) => m.mech)!.kills).toBeGreaterThan(0);
+    expect(s.squad.filter((m) => m.psi).some((m) => m.psi!.uses > 0)).toBe(true);
   });
 
   it('준비 중 카드는 설정을 바꾸지 않는다', () => {
