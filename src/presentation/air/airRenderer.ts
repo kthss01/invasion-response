@@ -60,6 +60,8 @@ export class AirRenderer {
   private crashScroll: number | null = null;
   private fx: Fx[] = [];
   private scale = 1;
+  /** 상황 카드 그림 (테스트 모드, 결정 75): 카메라를 고정하고 화면 표시를 뺀다. null 이면 평소 화면 */
+  private preview: { x: number; y: number; zoom: number } | null = null;
   private viewW: number = AIR_RUN.viewWidth;
   private viewH: number = AIR_RUN.viewHeight;
   private camX = 0;
@@ -101,6 +103,19 @@ export class AirRenderer {
     this.scale = Math.min(this.canvas.width / AIR_RUN.viewWidth, this.canvas.height / AIR_RUN.viewHeight);
     this.viewW = this.canvas.width / this.scale;
     this.viewH = this.canvas.height / this.scale;
+  }
+
+  /**
+   * 상황 카드 그림용 카메라 (airPreview.ts 의 그림 전용 렌더러에서만 부른다).
+   * 가까이 댄 만큼 배율을 키우고 화면 폭을 줄인다. null 이면 평소 크기로 되돌린다
+   */
+  setPreview(p: { x: number; y: number; zoom: number } | null): void {
+    this.resize();
+    this.preview = p;
+    if (!p) return;
+    this.scale *= p.zoom;
+    this.viewW /= p.zoom;
+    this.viewH /= p.zoom;
   }
 
   /** 브라우저 좌표(clientX/Y) → 월드 좌표. 마지막으로 그린 카메라 기준 */
@@ -324,6 +339,11 @@ export class AirRenderer {
     }
     this.camX += (tx - this.camX) * 0.12;
     this.camY += (ty - this.camY) * 0.12;
+    const pv = this.preview;
+    if (pv) {
+      this.camX = pv.x;
+      this.camY = pv.y;
+    }
     const t = state.time;
     if (!this.prepared) this.prepare(state);
     this.art?.tick();
@@ -360,10 +380,13 @@ export class AirRenderer {
     this.drawEnemyShots(state, t);
     drawEnemyMissiles(ctx, state, t, this.art);
     this.drawFx();
-    this.drawLock(state);
-    drawMissileSeek(ctx, state);
-    drawWingTags(this.kit(), state);
+    if (!pv) {
+      this.drawLock(state);
+      drawMissileSeek(ctx, state);
+      drawWingTags(this.kit(), state);
+    }
     ctx.restore();
+    if (pv) return; // 카드 그림에는 테두리 빛·화살표·조준선·HUD 를 넣지 않는다
 
     // 피격 붉은 테두리, 저내구 앰버 점멸
     if (this.hurt > 0) this.edgeGlow(`rgba(255, 60, 70, ${this.hurt * 1.6})`);

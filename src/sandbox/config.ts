@@ -85,6 +85,22 @@ export type SandboxInterior = 'none' | InteriorId;
 export const SANDBOX_INTERIORS: readonly SandboxInterior[] = ['none', ...(Object.keys(INTERIORS) as InteriorId[])];
 export const INTERIOR_NAMES: Record<SandboxInterior, string> = { none: '야외 (작전 맵 그대로)', ship: '내려앉은 비행체 내부' };
 
+/**
+ * 야외 전장 장소 (결정 75 보완): auto 면 예전처럼 시드로 고른다('시험장'). 장소는 바닥 그림과 낮은 엄폐물 자리를 정한다(terrain/places.ts).
+ * 스토리·추락지·실내 작전은 자기 장소를 쓰므로 이 값을 보지 않는다
+ */
+export type SandboxPlace = 'auto' | 'suburb' | 'downtown' | 'industrial' | 'research' | 'forest' | 'farmland';
+export const SANDBOX_PLACES: readonly SandboxPlace[] = ['auto', 'suburb', 'downtown', 'industrial', 'research', 'forest', 'farmland'];
+export const SANDBOX_PLACE_NAMES: Record<SandboxPlace, string> = {
+  auto: '자동 (시드)',
+  suburb: '도시 외곽',
+  downtown: '도심 주거 구역',
+  industrial: '산업 구역',
+  research: '연구 단지',
+  forest: '산간 숲',
+  farmland: '농지',
+};
+
 /** 런에 넘길 무리 비율. 끔이면 undefined */
 export function rivalCrowdFor(r: SandboxRival): number | undefined {
   return r === 'off' ? undefined : Number(r) / 100;
@@ -117,6 +133,8 @@ export interface SandboxGroundConfig {
   scene: SandboxScene;
   /** 실내 맵 (결정 70). none 이면 작전 맵 그대로 */
   interior: SandboxInterior;
+  /** 야외 전장 장소 (auto = 시드) */
+  place: SandboxPlace;
   seed: number;
 }
 
@@ -312,6 +330,7 @@ export function defaultConfig(): SandboxConfig {
       rivalBeacons: 0,
       scene: defaultScene(),
       interior: 'none',
+      place: 'auto',
       seed: 1,
     },
     air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, scene: defaultAirScene(), seed: 1 },
@@ -391,6 +410,7 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     rivalBeacons: SANDBOX_BEACON_COUNTS.find((n) => n === o.rivalBeacons) ?? d.rivalBeacons,
     scene: normalizeScene(o.scene),
     interior: oneOf(o.interior, SANDBOX_INTERIORS, d.interior),
+    place: oneOf(o.place, SANDBOX_PLACES, d.place),
     seed: normalizeSeed(o.seed, d.seed),
   };
 }

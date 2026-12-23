@@ -1,4 +1,5 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
+import { focusReady, frameOn, focusPoint, gradeCard, PREVIEW_INTRO_SEC, type CardLook } from '../presentation/sandbox/cardLook';
 import { crowdFamilyForChapter } from '../content/visuals';
 import { squadDrawStates } from './squadDraw';
 import { lootDrawStates, lootHud } from './lootDraw';
@@ -156,7 +157,7 @@ export class App {
     });
     this.sandbox = new SandboxFlow(uiRoot, {
       startSandboxRun: (launch, crowd, hook) => this.startSandboxRun(launch, crowd, hook),
-      previewSandboxRun: (launch, crowd, hook, w, h) => this.previewSandboxRun(launch, crowd, hook, w, h),
+      previewSandboxRun: (launch, crowd, hook, w, h, look) => this.previewSandboxRun(launch, crowd, hook, w, h, look),
       runState: () => (this.sandboxRun ? this.state : null),
       enterSandbox: () => {
         this.flow.hideAll();
@@ -225,27 +226,32 @@ export class App {
   /**
    * 상황 카드 장면 그림 (결정 75): 그 상황의 런을 따로 만들어 잠깐(0.6초) 진행한 뒤, 실제 렌더러로 한 장 그려 w×h 그림으로 떠 온다.
    * 진행 중인 런이 있으면 그리지 않는다(null). 그린 뒤 렌더러 연출 상태를 비운다.
+   * 카드 구도(look): 핵심 대상에 2~3배 가까이 대고, HP 띠·화면 표시·첫 조우 고리를 빼고, 시간대 빛을 얹는다 (그림 전용)
    */
-  previewSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook, w: number, h: number): HTMLCanvasElement | null {
+  previewSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook, w: number, h: number, look: CardLook): HTMLCanvasElement | null {
     if (this.state) return null;
     const state = createRunState(launch.mission.seed, BALANCE, launch);
     attachSandbox(state, { ...hook.options, invincible: true });
     hook.setup?.(state);
-    for (let i = 0; i < 36 && state.phase === 'playing'; i++) step(state);
+    // 잠깐 진행한다. 처음부터 시작하면 분대를 내려 준 수송기가 떠날 때까지 (그림마다 같은 수송기가 가운데를 차지하지 않게)
+    const hz = 1 / BALANCE.run.fixedDt;
+    const settle = Math.round(look.settle * hz);
+    for (let i = 0; i < 600 && state.phase === 'playing' && (i < settle || state.time < PREVIEW_INTRO_SEC); i++) step(state);
+    // 대상(응답회·표적 등)이 늦게 오는 카드는 화면 안에 들 때까지 조금 더 (최대 look.wait 초, 30틱마다 본다)
+    const waitTicks = Math.round(look.wait * hz);
+    for (let i = 0; i < waitTicks && state.phase === 'playing' && (i % 30 !== 0 || !focusReady(state, look.focus)); i++) step(state);
     this.renderer.reset();
     this.renderer.setCrowdFamily(crowd);
     this.renderer.setSquad(squadDrawStates(state));
     this.renderer.setLoot(lootDrawStates(state));
-    this.renderer.render(state, state.time);
-    const out = document.createElement('canvas');
-    out.width = w;
-    out.height = h;
-    const src = this.canvas;
-    // 화면 가운데를 w:h 비율로 잘라 담는다
-    const scale = Math.min(src.width / w, src.height / h);
-    const sw = w * scale;
-    const sh = h * scale;
-    out.getContext('2d')?.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, w, h);
+    this.renderer.setPreview(frameOn(state.player, focusPoint(state, look.focus), look, BALANCE.world.viewWidth, BALANCE.world.viewHeight));
+    try {
+      this.renderer.render(state, state.time);
+    } finally {
+      this.renderer.setPreview(null);
+    }
+    // 화면 가운데를 w:h 비율로 잘라 시간대 빛을 얹는다
+    const out = gradeCard(this.canvas, w, h, look.time);
     this.renderer.setSquad(null);
     this.renderer.setLoot(null);
     this.renderer.takeFirstSights();

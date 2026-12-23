@@ -13,7 +13,9 @@ import { COVERT_OPERATIONS, type CovertMode } from '../content/covertMissions';
 import { MISSION_KIND_OF, storyOffer } from '../simulation/launch';
 import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, MissionKind, MissionOffer, PilotRecord, PilotSkills, RankIndex, RunLaunch } from '../squad/contract';
 import { sandboxArena, SANDBOX_DEFEND_NAMES } from './bases';
-import { defendIdOf, type SandboxAirConfig, type SandboxGroundConfig, type SandboxSoldierConfig } from './config';
+import { REGIONS } from '../content/missions';
+import { placeForMission, SITE_PLACES } from '../terrain/places';
+import { defendIdOf, type SandboxAirConfig, type SandboxPlace, type SandboxGroundConfig, type SandboxSoldierConfig } from './config';
 
 const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
 
@@ -98,10 +100,26 @@ const GENERAL_TITLE: Record<'recover' | 'capture' | 'eliminate' | 'destroy' | 'd
   rescue: '시험 작전 · 구조',
 };
 
+/**
+ * 장소를 고른 시험장 이름: 그 장소로 정해진 현장 이름을 붙인다 (terrain/places.ts 가 현장 이름으로 장소를 찾는다).
+ * auto 면 '시험장' 그대로라 장소를 시드로 고른다
+ */
+export function sandboxRegion(place: SandboxPlace): string {
+  if (place === 'auto') return '시험장';
+  // 이름 끝이 다른 현장과 겹칠 수 있어, 실제로 그 장소로 풀리는 현장을 고른다
+  for (const id of Object.keys(SITE_PLACES)) {
+    if (SITE_PLACES[id] !== place) continue;
+    const name = REGIONS.find((r) => r.id === id)?.name;
+    const region = `시험장 · ${name}`;
+    if (name && placeForMission({ story: false, region }, 0) === place) return region;
+  }
+  return '시험장';
+}
+
 /** 작전 항목 (MissionOffer). 보상은 없다 (결과는 어디에도 반영하지 않는다) */
 export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
   const base = {
-    region: '시험장',
+    region: sandboxRegion(g.place),
     difficulty: g.difficulty,
     rewards: {},
     threatOnIgnore: 0,

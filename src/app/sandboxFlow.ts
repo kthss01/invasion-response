@@ -1,6 +1,7 @@
 // 테스트 모드 흐름 (결정 40): 테스트 모드 화면 ↔ 지상 런·공중전 런 → 결과 요약.
 // 분리 원칙: 캠페인 저장(src/meta)을 읽거나 쓰지 않고, 결과를 어디에도 반영하지 않는다. 설정만 별도 키(src/sandbox/storage.ts)에 남긴다.
 // 런은 기존 경로로 돌린다: 지상은 app.ts 의 고정 스텝 루프(startSandboxRun), 공중은 startAirRun. 보조 기능은 테스트 모드 런에서만 켠다.
+import { cardLook, type CardLook } from '../presentation/sandbox/cardLook';
 import type { CrowdFamily } from '../content/visuals';
 import type { AirRunHandle } from '../presentation/air/airMode';
 import { SandboxScreen, type SandboxSummary } from '../presentation/sandbox/sandboxScreen';
@@ -33,7 +34,7 @@ export interface SandboxRunHook {
 export interface SandboxFlowHost {
   startSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook): void;
   /** 상황 카드 장면 그림: 그 런의 첫 순간을 실제 렌더러로 그려 w×h 캔버스로 (런 중이면 null) */
-  previewSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook, w: number, h: number): HTMLCanvasElement | null;
+  previewSandboxRun(launch: RunLaunch, crowd: CrowdFamily | null, hook: SandboxRunHook, w: number, h: number, look: CardLook): HTMLCanvasElement | null;
   /** 진행 중인 지상 런 상태 */
   runState(): RunState | null;
   /** 앱을 테스트 모드 화면 상태로 (런·HUD·캠페인 화면을 내린다) */
@@ -114,12 +115,12 @@ export class SandboxFlow {
     const h = 360;
     if (c.lab === 'ground') {
       const hook: SandboxRunHook = { options: this.groundOptions(c), setup: (state) => void applyScene(state, c.ground.scene), timeScale: () => 1, onEvents: () => undefined, onEnd: () => undefined };
-      const cv = this.app.previewSandboxRun(buildRunLaunch(c.ground), crowdFamilyFor(c.ground), hook, w, h);
+      const cv = this.app.previewSandboxRun(buildRunLaunch(c.ground), crowdFamilyFor(c.ground), hook, w, h, cardLook(c.scenario));
       return cv ? cv.toDataURL('image/jpeg', 0.82) : null;
     }
     if (this.air) return null;
     const { previewAir } = await import('../presentation/sandbox/airPreview');
-    return previewAir(buildAirLaunch(c.air), c.air.order, w, h).toDataURL('image/jpeg', 0.82);
+    return previewAir(buildAirLaunch(c.air), c.air.order, w, h, cardLook(c.scenario)).toDataURL('image/jpeg', 0.82);
   }
 
   /** 처음부터 다시 (도구 막대) */

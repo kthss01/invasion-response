@@ -71,6 +71,8 @@ interface GroundSpec {
   rivalTeam?: SandboxConfig['ground']['rivalTeam'];
   rivalBeacons?: number;
   interior?: SandboxConfig['ground']['interior'];
+  /** 야외 전장 장소 (그림과 런이 같은 곳). 없으면 시드 */
+  place?: SandboxConfig['ground']['place'];
   scene?: Partial<SandboxScene>;
 }
 
@@ -93,6 +95,7 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       rivalTeam: s.rivalTeam ?? d.rivalTeam,
       rivalBeacons: s.rivalBeacons ?? d.rivalBeacons,
       interior: s.interior ?? 'none',
+      place: s.place ?? 'auto',
       scene: { ...defaultScene(), ...s.scene },
     }),
   });
@@ -119,7 +122,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '포위당한 분대',
     line: '3분째, 척후체 30마리가 분대를 둘러쌌고 갑주 돌격체와 사수가 뒤를 받친다.',
     watch: ['대원이 포위를 뚫고 빠져나오는지', '갑주 돌격체가 진형을 깨는지', '사수 탄이 엄폐물에 막히는지'],
-    apply: (c) => ground(c, 'surrounded', { squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 4, scene: { startSec: 180, enemies: [g('chaser', 30, 'near'), g('brute', 4), g('spitter', 6)] } }),
+    apply: (c) => ground(c, 'surrounded', { place: 'downtown', squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 4, scene: { startSec: 180, enemies: [g('chaser', 30, 'near'), g('brute', 4), g('spitter', 6)] } }),
   },
   {
     id: 'boss-final',
@@ -137,7 +140,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '탈출 직전',
     line: '4분 반, 수송기를 불렀다. HP 40%·탄약 30%로 착륙 지점까지 버텨야 한다.',
     watch: ['수송기가 오는 동안 버티는지', '착륙 지점까지 길을 여는지', '탑승 판정과 남겨진 대원'],
-    apply: (c) => ground(c, 'extraction-edge', { squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 3, scene: { startSec: 270, hp: 40, ammo: 30, extraction: true, enemies: [g('chaser', 24), g('runner', 8, 'far')] } }),
+    apply: (c) => ground(c, 'extraction-edge', { place: 'farmland', squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 3, scene: { startSec: 270, hp: 40, ammo: 30, extraction: true, enemies: [g('chaser', 24), g('runner', 8, 'far')] } }),
   },
   {
     id: 'downed-rescue',
@@ -146,7 +149,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '쓰러진 대원 구하기',
     line: '대원 둘이 쓰러졌다. 출혈 시간이 흐르는 동안 적이 다가온다.',
     watch: ['출혈 시간 표시', '쓰러진 대원을 업고 움직이는지', '의무병 응급 처치와 구급 키트'],
-    apply: (c) => ground(c, 'downed-rescue', { squad: midSquad(), mission: 'general:eliminate', chapter: 1, threat: 2, scene: { startSec: 60, hp: 70, downed: 2, enemies: [g('chaser', 12), g('spitter', 3, 'far')] } }),
+    apply: (c) => ground(c, 'downed-rescue', { place: 'industrial', squad: midSquad(), mission: 'general:eliminate', chapter: 1, threat: 2, scene: { startSec: 60, hp: 70, downed: 2, enemies: [g('chaser', 12), g('spitter', 3, 'far')] } }),
   },
   {
     id: 'low-ammo',
@@ -155,7 +158,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '탄약 부족',
     line: '탄창이 모두 비었다. 바로 곁에 척후체 20마리.',
     watch: ['모두가 한꺼번에 장전하는 공백', '수류탄과 능력으로 버티는지', '장전 표시'],
-    apply: (c) => ground(c, 'low-ammo', { squad: midSquad(), mission: 'general:eliminate', chapter: 1, threat: 2, scene: { startSec: 90, hp: 80, ammo: 0, enemies: [g('chaser', 20, 'near'), g('brute', 2)] } }),
+    apply: (c) => ground(c, 'low-ammo', { place: 'forest', squad: midSquad(), mission: 'general:eliminate', chapter: 1, threat: 2, scene: { startSec: 90, hp: 80, ammo: 0, enemies: [g('chaser', 20, 'near'), g('brute', 2)] } }),
   },
   // ─── 적 조합 ───
   {
@@ -165,7 +168,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '무리장과 갑주 돌격체',
     line: '무리장 둘이 무리를 이끌고, 갑주 돌격체 다섯이 함께 밀고 온다.',
     watch: ['무리장을 잡으면 무리가 잠깐 굳는지', '갑주가 HP 절반까지 피해를 덜 받는지', '갑주가 깨지면 빨라지는지'],
-    apply: (c) => ground(c, 'packs-armor', { squad: midSquad(), mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('packLeader', 2), g('brute', 5)] } }),
+    apply: (c) => ground(c, 'packs-armor', { place: 'forest', squad: midSquad(), mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('packLeader', 2), g('brute', 5)] } }),
   },
   {
     id: 'commander-linker',
@@ -174,7 +177,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '지휘 개체와 연결체',
     line: '지휘 개체 곁에 연결체 두 쌍이 붙어 갑주 돌격체를 강화한다.',
     watch: ['연결선이 큰 적을 강화하는지', '연결체를 먼저 끊으면 약해지는지', '지휘 개체 보호막이 다시 차는지'],
-    apply: (c) => ground(c, 'commander-linker', { squad: lateSquad(), mission: 'general:eliminate', chapter: 5, threat: 4, scene: { startSec: 120, enemies: [g('commander', 1), g('linker', 2), g('brute', 3)] } }),
+    apply: (c) => ground(c, 'commander-linker', { place: 'research', squad: lateSquad(), mission: 'general:eliminate', chapter: 5, threat: 4, scene: { startSec: 120, enemies: [g('commander', 1), g('linker', 2), g('brute', 3)] } }),
   },
   {
     id: 'rival-cell',
@@ -183,7 +186,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '응답회 한 조',
     line: '외계 무리 없이 인간 적 응답회의 침투원 네 명과 맞선다.',
     watch: ['둘이 쏘는 동안 나머지가 자리를 옮기는지', '한 대원에게 모이는 집중 사격을 보고 피할 수 있는지', '절반이 쓰러지면 달아나는지'],
-    apply: (c) => ground(c, 'rival-cell', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '0', rivalTeam: 'agents' }),
+    apply: (c) => ground(c, 'rival-cell', { place: 'suburb', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '0', rivalTeam: 'agents' }),
   },
   {
     id: 'rival-mixed',
@@ -192,7 +195,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '응답회 섞인 조',
     line: '조장이 방패수, 제압수, 관측 사수, 응급수를 이끌고 외계 무리와 함께 온다.',
     watch: ['방패수 앞쪽에서 총알이 막히는지', '제압수의 부채꼴과 관측 사수의 조준선을 피할 수 있는지', '응급수를 먼저 쓰러뜨리면 치료가 끊기는지'],
-    apply: (c) => ground(c, 'rival-mixed', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '40', rivalTeam: 'mixed' }),
+    apply: (c) => ground(c, 'rival-mixed', { place: 'industrial', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '40', rivalTeam: 'mixed' }),
   },
   {
     id: 'rival-beacons',
@@ -201,7 +204,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '유인 신호기 부수기',
     line: '신호기 세 개가 외계 무리를 부른다. 부순 쪽의 무리는 끊긴다.',
     watch: ['신호기를 부수면 그쪽 무리가 끊기는지', '신호기부터 부술지 사람부터 잡을지 고민되는지', '모두 끄면 전장이 조용해지는지'],
-    apply: (c) => ground(c, 'rival-beacons', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '40', rivalTeam: 'mixed', rivalBeacons: 3 }),
+    apply: (c) => ground(c, 'rival-beacons', { place: 'research', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2, rival: '40', rivalTeam: 'mixed', rivalBeacons: 3 }),
   },
   {
     id: 'covert-extract',
@@ -238,7 +241,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '거점 파괴',
     line: '외계 구조물을 모두 부순다. 보스·연결체 없는 전용 작전.',
     watch: ['구조물 위치 안내', '구조물을 부술 때 몰려오는 적', '모두 부순 뒤 탈출'],
-    apply: (c) => ground(c, 'mission-destroy', { squad: midSquad(), mission: 'general:destroy', chapter: 2, threat: 2 }),
+    apply: (c) => ground(c, 'mission-destroy', { place: 'farmland', squad: midSquad(), mission: 'general:destroy', chapter: 2, threat: 2 }),
   },
   {
     id: 'mission-defuse',
@@ -247,7 +250,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '확산 저지',
     line: '줄어드는 시간 안에 전원 장치 셋을 끄고 본체를 멈춘다.',
     watch: ['확산 시계', '장치를 끄는 동안 서 있어야 하는 시간', '본체가 멈추는 순간'],
-    apply: (c) => ground(c, 'mission-defuse', { squad: midSquad(), mission: 'general:defuse', chapter: 2, threat: 2 }),
+    apply: (c) => ground(c, 'mission-defuse', { place: 'research', squad: midSquad(), mission: 'general:defuse', chapter: 2, threat: 2 }),
   },
   {
     id: 'mission-escort',
@@ -256,7 +259,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '호송',
     line: '스스로 가는 차량을 지키고 막힌 길을 치운다.',
     watch: ['차량이 멈추는 곳', '막힌 길을 치우는 방법', '차량 HP'],
-    apply: (c) => ground(c, 'mission-escort', { squad: midSquad(), mission: 'general:escort', chapter: 2, threat: 2 }),
+    apply: (c) => ground(c, 'mission-escort', { place: 'suburb', squad: midSquad(), mission: 'general:escort', chapter: 2, threat: 2 }),
   },
   {
     id: 'mission-rescue',
@@ -265,16 +268,16 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '구조',
     line: '생존자를 찾아 수송기에 태운다. 일부만 태우고 떠날 수도 있다.',
     watch: ['생존자가 따라오는지', '수송기에 실제로 탄 사람만 구조로 세는지', '일부만 태우고 떠나기'],
-    apply: (c) => ground(c, 'mission-rescue', { squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 2 }),
+    apply: (c) => ground(c, 'mission-rescue', { place: 'downtown', squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 2 }),
   },
   {
     id: 'mission-capture',
     lab: 'ground',
     group: 'missions',
     name: '포획',
-    line: '표적 외계체를 죽이지 않고 제압해 붙잡는다.',
+    line: '50초째, 곧 나타날 표적 외계체를 죽이지 않고 제압해 붙잡는다.',
     watch: ['포획 HP 표시', '너무 세게 쏘면 죽는지', '붙잡은 뒤 탈출'],
-    apply: (c) => ground(c, 'mission-capture', { squad: midSquad(), mission: 'general:capture', chapter: 2, threat: 2 }),
+    apply: (c) => ground(c, 'mission-capture', { place: 'forest', squad: midSquad(), mission: 'general:capture', chapter: 2, threat: 2, scene: { startSec: 50 } }), // 표적은 1분에 나온다 (기다리지 않게)
   },
   {
     id: 'mission-recover',
@@ -283,7 +286,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     name: '잔해 회수',
     line: '흩어진 잔해를 모아 후송기 도착을 기다린다.',
     watch: ['잔해 방향 안내', '모으는 동안의 적 압박', '후송기 도착 시각'],
-    apply: (c) => ground(c, 'mission-recover', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),
+    apply: (c) => ground(c, 'mission-recover', { place: 'industrial', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),
   },
   {
     id: 'mission-raid',

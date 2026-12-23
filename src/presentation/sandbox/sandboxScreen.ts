@@ -34,6 +34,8 @@ import {
   SANDBOX_CLASSES,
   INTERIOR_NAMES,
   SANDBOX_INTERIORS,
+  SANDBOX_PLACE_NAMES,
+  SANDBOX_PLACES,
   SANDBOX_ITEM_SLOTS,
   SANDBOX_BEACON_COUNTS,
   SANDBOX_RIVAL_TEAMS,
@@ -462,6 +464,7 @@ export class SandboxScreen {
       select('인간 적 (시험)', g.rival, SANDBOX_RIVALS.map((k) => [k, RIVAL_OPTION_NAMES[k]] as const), (v) => put({ rival: v }), 'rival', defend !== null),
       select('응답회 조 편성', g.rivalTeam, SANDBOX_RIVAL_TEAMS.map((k) => [k, RIVAL_TEAM_NAMES[k]] as const), (v) => put({ rivalTeam: v }), 'rivalTeam', g.rival === 'off' || defend !== null),
       select('유인 신호기', g.rivalBeacons, SANDBOX_BEACON_COUNTS.map((n) => [n, n === 0 ? '없음' : `${n}개`] as const), (v) => put({ rivalBeacons: v }), 'rivalBeacons', g.rival === 'off' || defend !== null),
+      select('전장 장소 (야외)', g.place, SANDBOX_PLACES.map((k) => [k, SANDBOX_PLACE_NAMES[k]] as const), (v) => put({ place: v }), 'place', g.interior !== 'none' || defend !== null),
       select('맵 (실내전 시험)', g.interior, SANDBOX_INTERIORS.map((k) => [k, INTERIOR_NAMES[k]] as const), (v) => put({ interior: v }), 'interior', defend !== null),
       this.seedRow(g.seed, (v) => put({ seed: v }), 'seed'),
     );

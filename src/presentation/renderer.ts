@@ -107,6 +107,14 @@ export interface ScreenView {
 /** 화면 좌표로 그리는 표시 층: 야간 어둠·비네트보다 위에 그린다 (목표 화살표, guide/compass.ts) */
 export type ScreenLayer = (ctx: CanvasRenderingContext2D, state: RunState, view: ScreenView) => void;
 
+/** 상황 카드 그림 카메라 (presentation/sandbox/cardLook.ts) */
+export interface RenderPreview {
+  x: number;
+  y: number;
+  /** 평소 화면보다 몇 배 가까이 */
+  zoom: number;
+}
+
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private rings: Ring[] = [];
@@ -140,6 +148,13 @@ export class Renderer {
   private worldLayers: { under: WorldLayer[]; over: WorldLayer[] } = { under: [], over: [] };
 
   private screenLayers: ScreenLayer[] = [];
+  /** 상황 카드 그림 (테스트 모드, 결정 75): 카메라를 대상에 가까이 대고 표시(HP 띠·화면 표시·첫 조우 고리)를 뺀다. null 이면 평소 화면 */
+  private preview: RenderPreview | null = null;
+  /** 이번 프레임의 화면 가운데와 반폭 (화면 안 판정) */
+  private viewCx = 0;
+  private viewCy = 0;
+  private viewHalfW = 640;
+  private viewHalfH = 360;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -342,8 +357,17 @@ export class Renderer {
     ctx.fillStyle = '#07090d';
     ctx.fillRect(0, 0, cw, ch);
 
-    const camX = state ? state.player.x : time * 20;
-    const camY = state ? state.player.y : time * 12;
+    const pv = state ? this.preview : null;
+    const camX = pv ? pv.x : state ? state.player.x : time * 20;
+    const camY = pv ? pv.y : state ? state.player.y : time * 12;
+    const zoom = pv ? pv.zoom : 1;
+    // 그릴 월드 폭 (카드 그림은 가까이 대므로 좁다)
+    const worldW = this.viewW / zoom;
+    const worldH = this.viewH / zoom;
+    this.viewCx = camX;
+    this.viewCy = camY;
+    this.viewHalfW = worldW / 2;
+    this.viewHalfH = worldH / 2;
 
     // 논리 화면 영역(레터박스)으로 자르고 카메라 변환
     const vw = this.viewW * this.scale;
@@ -355,7 +379,7 @@ export class Renderer {
     ctx.rect(ox, oy, vw, vh);
     ctx.clip();
     ctx.translate(ox + vw / 2, oy + vh / 2);
-    ctx.scale(this.scale, this.scale);
+    ctx.scale(this.scale * zoom, this.scale * zoom);
     // 화면 흔들림은 카메라에만 적용한다 (게임 판정 좌표는 그대로)
     // 흔들림 위상도 런 중에는 시뮬레이션 시간 기준 (일시정지 중 화면이 떨리지 않도록)
     const sh = this.shake > 0 ? this.shake * 30 * shakeScale() : 0; // 화면 설정의 흔들림 배율 (visualSettings)
@@ -364,9 +388,9 @@ export class Renderer {
 
     // objectiveView 등 다른 표시 모듈이 drawExtraSprite 로 같은 저장소를 쓰도록 알린다
     setActiveSpriteBank(this.spritesEnabled ? this.sprites : null);
-    if (!this.set || !this.terrain.draw(ctx, state, camX, camY, this.viewW, this.viewH, st)) {
+    if (!this.set || !this.terrain.draw(ctx, state, camX, camY, worldW, worldH, st)) {
       this.drawGround(camX, camY); // 실패 시 예전 타일 바닥
-      if (state) drawPlainWalls(ctx, state, this.viewW / 2 + 40, this.viewH / 2 + 40);
+      if (state) drawPlainWalls(ctx, state, worldW / 2 + 40, worldH / 2 + 40);
     }
     if (state) {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
@@ -397,7 +421,7 @@ export class Renderer {
       this.drawPlayerFx(state);
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
       if (this.heals.length > 0) this.drawHeals();
-      if (this.squad) drawSquadOverlay(ctx, this.squad, at);
+      if (this.squad && !pv) drawSquadOverlay(ctx, this.squad, at); // 카드 그림에는 HP 띠·이름표를 넣지 않는다
       this.aliens.mind.draw(ctx, state, at); // 정신 교란된 대원 (aliens/mindView.ts)
       for (const layer of this.worldLayers.over) layer(ctx, state, at);
       this.fx.drawTop(ctx, state); // 피해 숫자, 보스 공격 예고는 맨 위
@@ -405,7 +429,7 @@ export class Renderer {
     ctx.restore();
 
     this.drawVignette(ox, oy, vw, vh);
-    if (state) {
+    if (state && !pv) {
       if (this.screenLayers.length > 0) {
         const k = cw / Math.max(1, window.innerWidth); // CSS 픽셀 → 캔버스 픽셀
         const view: ScreenView = { cx: cw / 2 / k, cy: ch / 2 / k, halfW: vw / 2 / k, halfH: vh / 2 / k, scale: this.scale / k };
@@ -467,10 +491,12 @@ export class Renderer {
   }
 
   private inView(state: RunState, x: number, y: number, margin: number): boolean {
-    return (
-      Math.abs(x - state.player.x) < this.viewW / 2 + margin &&
-      Math.abs(y - state.player.y) < this.viewH / 2 + margin
-    );
+    // 평소에는 화면 가운데 = 분대 중심, 반폭 = 논리 화면 절반 (카드 그림만 다르다)
+    const cx = this.preview ? this.viewCx : state.player.x;
+    const cy = this.preview ? this.viewCy : state.player.y;
+    const hw = this.preview ? this.viewHalfW : this.viewW / 2;
+    const hh = this.preview ? this.viewHalfH : this.viewH / 2;
+    return Math.abs(x - cx) < hw + margin && Math.abs(y - cy) < hh + margin;
   }
 
   private drawGems(state: RunState, time: number): void {
@@ -495,6 +521,11 @@ export class Renderer {
   /** 군중 계통을 직접 정한다 (일반 미션의 미션 종류별 계통 등). null 이면 챕터 번호로 정한다 (03 4.1) */
   setCrowdFamily(family: CrowdFamily | null): void {
     this.crowdOverride = family;
+  }
+
+  /** 상황 카드 그림용 카메라. 평소 화면에서는 부르지 않는다 (null 로 되돌린다) */
+  setPreview(p: RenderPreview | null): void {
+    this.preview = p;
   }
 
   /** 캠페인에서 이미 조우한 키 (첫 조우 연출을 다시 띄우지 않는다). 키는 FirstSight.key */
@@ -530,7 +561,7 @@ export class Renderer {
       }
     }
     this.sights.flush(time);
-    this.sights.draw(ctx, time);
+    if (!this.preview) this.sights.draw(ctx, time); // 첫 조우 흰 고리는 카드 그림에 넣지 않는다
     // 보스 HP 링
     const boss = state.boss;
     if (boss && boss.alive) {

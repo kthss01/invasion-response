@@ -293,6 +293,8 @@ check('상황 카드: 묶음 7개·카드 28장 (응답회·실내전·비행체
 await page.waitForFunction(() => document.querySelectorAll('.sbx-card [data-thumb-ready]').length >= document.querySelectorAll('.sbx-card:not(:disabled)').length, null, { timeout: 60000 });
 const thumbs = await ev(() => [...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.naturalWidth));
 check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 28 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
+const uniq = await ev(() => new Set([...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.src)).size);
+check('상황 카드: 그림이 서로 다르다 (카드마다 구도·장소·빛)', uniq === thumbs.length, `${uniq}/${thumbs.length}`);
 await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
 await shot('10-cards');
 await page.locator('[data-scenario="downed-rescue"]').click();
@@ -325,6 +327,7 @@ const mid = () => ev(() => {
   return { t: s.time, down: s.squad.filter((m) => m.state !== 'active').length, hp: s.squad.filter((m) => m.state === 'active').map((m) => m.hp / m.maxHp), brutes: s.enemies.filter((e) => e.kind === 'brute').length, tick: s.tick };
 });
 st = await mid();
+check('카드 그림 카메라는 실제 런에 남지 않는다', (await ev(() => window.__sl.app.renderer.preview)) === null);
 check('도중 시작: 1분째·둘 쓰러짐·HP 50%·갑주 돌격체', st.t < 61 && st.t >= 60 && st.down === 2 && st.hp.every((r) => r <= 0.51) && st.brutes >= 3, JSON.stringify(st));
 await page.locator('[data-action="tb-pause"]').click();
 const p1 = (await mid()).tick;

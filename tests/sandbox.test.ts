@@ -16,10 +16,13 @@ import {
   normalizeConfig,
   normalizeSoldier,
   SANDBOX_ITEM_SLOTS,
+  SANDBOX_PLACES,
   SANDBOX_SQUAD_MAX,
   type SandboxConfig,
 } from '../src/sandbox/config';
-import { buildAirLaunch, buildRunLaunch, sandboxCampaignMods, soldierAbilities, toDeployedSoldier } from '../src/sandbox/launch';
+import { buildAirLaunch, buildRunLaunch, sandboxCampaignMods, sandboxOffer, sandboxRegion, soldierAbilities, toDeployedSoldier } from '../src/sandbox/launch';
+import { cardLook, focusPoint, frameOn } from '../src/presentation/sandbox/cardLook';
+import { placeForMission } from '../src/terrain/places';
 import { SANDBOX_PRESETS } from '../src/sandbox/presets';
 import { findScenario, SANDBOX_SCENARIOS } from '../src/sandbox/scenarios';
 import { applyScene, defaultAirScene, defaultScene, normalizeScene, SCENE_START_MAX, sceneEnemiesLeft } from '../src/sandbox/scenes';
@@ -591,5 +594,63 @@ describe('비행체 돌입 카드 (결정 61·62)', () => {
     expect(s.walls).not.toBeNull();
     for (let i = 0; i < 60 * 5; i++) step(s);
     expect(s.squad.filter((m) => m.state === 'active' && hitsWall(s, m.x, m.y))).toEqual([]);
+  });
+});
+
+describe('상황 카드 그림 구도·전장 장소 (결정 75 보완)', () => {
+  it('전장 장소: auto 는 예전 그대로 "시험장", 고르면 그 장소 바닥·엄폐물로 런이 열린다', () => {
+    expect(defaultConfig().ground.place).toBe('auto');
+    expect(sandboxRegion('auto')).toBe('시험장');
+    expect(sandboxOffer(defaultConfig().ground).region).toBe('시험장');
+    for (const place of SANDBOX_PLACES.filter((p) => p !== 'auto')) {
+      // 스토리 작전은 챕터 장소를 따르므로 일반 작전으로 본다
+      const g = { ...defaultConfig().ground, mission: 'general:eliminate' as const, place };
+      expect(placeForMission(sandboxOffer(g), g.seed)).toBe(place);
+    }
+    expect(normalizeConfig({ ground: { place: 'moon' } }).ground.place).toBe('auto');
+    // 카드마다 장소가 달라 그림이 서로 다르다 (야외 카드 15장에 장소 6곳 이상)
+    const used = new Set(SANDBOX_SCENARIOS.filter((s) => s.lab === 'ground').map((s) => s.apply(defaultConfig()).ground.place).filter((p) => p !== 'auto'));
+    expect(used.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it('카드마다 구도가 있고, 배율은 평소보다 1.6~3배', () => {
+    for (const s of SANDBOX_SCENARIOS) {
+      const l = cardLook(s.id);
+      expect(l.zoom).toBeGreaterThanOrEqual(1.6);
+      expect(l.zoom).toBeLessThanOrEqual(3);
+    }
+    expect(cardLook(null)).toMatchObject({ focus: 'squad', time: 'day' });
+  });
+
+  it('대상 찾기: 쓰러진 대원·보스·무리장(역할)·호송 차량', () => {
+    const pick = (id: string) => {
+      const c = findScenario(id)!.apply(defaultConfig());
+      const s = groundState(c, { invincible: true, spawnPaused: false });
+      applyScene(s, c.ground.scene);
+      return s;
+    };
+    const d = pick('downed-rescue');
+    expect(focusPoint(d, 'downed')).toBe(d.squad.find((m) => m.state === 'downed'));
+    const b = pick('boss-final');
+    expect(focusPoint(b, 'boss')).toBe(b.boss);
+    const p = pick('packs-armor');
+    const leader = focusPoint(p, 'kind:packLeader') as RunState['enemies'][number];
+    expect(leader.pack?.leaderId).toBe(leader.id);
+    const e = pick('mission-escort');
+    step(e);
+    expect(e.objective.kind === 'escort' && focusPoint(e, 'objective')).toBe(e.objective.kind === 'escort' ? e.objective.vehicle : null);
+  });
+
+  it('구도: 대상과 분대가 가까우면 함께 담고, 멀면 대상만 본다. 배율은 카드 값을 넘지 않는다', () => {
+    const look = cardLook('downed-rescue');
+    const near = frameOn({ x: 0, y: 0 }, { x: 60, y: 20 }, look, 1280, 720);
+    expect(near.zoom).toBe(look.zoom);
+    expect(near.x).toBeCloseTo(39);
+    const far = frameOn({ x: 0, y: 0 }, { x: 900, y: 0 }, look, 1280, 720);
+    expect(far).toEqual({ x: 900, y: 0, zoom: look.zoom });
+    const mid = frameOn({ x: 0, y: 0 }, { x: 400, y: 0 }, look, 1280, 720);
+    expect(mid.zoom).toBeGreaterThanOrEqual(1.6);
+    expect(mid.zoom).toBeLessThan(look.zoom);
+    expect(frameOn({ x: 5, y: 6 }, null, look, 1280, 720)).toEqual({ x: 5, y: 6, zoom: look.zoom });
   });
 });
