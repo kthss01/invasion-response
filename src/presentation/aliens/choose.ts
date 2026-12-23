@@ -18,13 +18,9 @@ const ROLE_LOOK: Record<string, { look: LookId; elite?: boolean }> = {
 const WOUNDED: ReadonlySet<LookId> = new Set<LookId>(['boss', 'brood_mother', 'walker', 'nest_controller', 'overseer', 'origin', 'outpost_spire']);
 
 /** 새 적은 기존 kind 를 빌리고 role 로 구분한다. 아직 시뮬레이션에 없는 역할·변형 이름도 받도록 넓게 읽는다 */
-type Extra = { role?: string; variant?: string; mind?: MindState };
-/** 통제체의 정신 교란 상태 (enemy-design 이 넣는 Enemy.mind). target = 노리는 대원 index */
-export type MindState = { phase: 'idle' | 'aim'; timer: number; target: number };
-export const mindAim = (e: Enemy): MindState | null => {
-  const m = (e as Extra).mind;
-  return m?.phase === 'aim' ? m : null;
-};
+type Extra = { role?: string; variant?: string };
+/** 통제체가 정신 교란을 예고하는 중이면 그 상태 (target = 노리는 대원 index) */
+export const mindAim = (e: Enemy): NonNullable<Enemy['mind']> | null => (e.mind?.phase === 'aim' ? e.mind : null);
 /** 숙주 부화·드론 자폭 직전의 깜빡임: 초당 3번 (빛 과민을 피해 더 빠르게 하지 않는다). 남은 시간으로 정하므로 터지는 순간은 늘 붉은 쪽이다 */
 const blinkStage = (left: number, blink: boolean): number => (blink && Math.floor(left * 6) % 2 ? 0 : 1);
 
