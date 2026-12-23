@@ -1,6 +1,7 @@
 // 자원 경제 측정 도구 (결정 51, 리뷰 2026-12-19 7.4). 고정 시드 캠페인을 메타 규칙으로 자동 진행하며
 // 3·5·10번째 작전과 한 달(30일) 시점의 자원 수입·지출, 자원이 모자라 못 한 연구·제작을 장부로 남긴다.
-// 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=10 SCENARIO=base|fail2|noair OUT=결과 파일. 시드 10개 약 4초)
+// 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=14 MAX_DAY=없음 SCENARIO=base|fail2|noair|wound OUT=결과 파일. 시드 10개 약 4초)
+//   SCENARIO=wound: 성공할 때마다 분대원 하나가 부상(돌아가며), 8번째 작전마다 철수하며 한 명 전사 [가정]. 하한 측정용
 // - 지상 런은 돌리지 않는다(1분 안팎 제한). 현장 획득(materialsGained)은 레벨 디자인 측정 도구(scripts/level-sim.mjs, 표준 봇,
 //   결정 53)로 잰 작전 종류 × 경과 개월 표(FIELD_LOOT)를 선형 보간한다. 파편 1·유해 2구는 고정. 철수 = 절반, 전멸 = 없음.
 // - 공중전도 돌리지 않는다: 탐지 접촉은 출격 가능한 요격기가 있으면 요격하고, 시드·ID 해시로 70% 격추로 정한다.
@@ -54,6 +55,10 @@ import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/m
 const SEEDS = Number(process.env.SEEDS ?? 10);
 const SEED0 = Number(process.env.SEED0 ?? 1);
 const MISSIONS = Number(process.env.MISSIONS ?? 14);
+/** 이 날짜에 이르면 작전 수와 상관없이 멈춘다 (없으면 작전 수로만 멈춘다) */
+const MAX_DAY = Number(process.env.MAX_DAY ?? Infinity);
+/** 해금 날짜를 기록할 연구 */
+const TRACK_UNLOCKS = ['tier:laser', 'tier:pulse', 'analysis:rare'];
 /** base = 기본, fail2 = 두 번째 작전 전멸, noair = 요격하지 않음 */
 const SCENARIO = process.env.SCENARIO ?? 'base';
 const DAY_SNAPS = (process.env.DAY_SNAPS ?? '30').split(',').map(Number);
@@ -132,6 +137,9 @@ interface Snapshot {
   tiers: Record<string, number>;
   kinds: Record<string, number>;
   origins: Record<string, number>;
+  unlocks: Record<string, number>;
+  kia: number;
+  roster: number;
 }
 
 /**
@@ -183,6 +191,14 @@ interface Run {
   origins: Record<string, number>;
   /** 핵 소수 몫을 결정적으로 반올림하기 위한 누적 */
   coreCarry: number;
+  /** TRACK_UNLOCKS 연구를 마친 날짜 */
+  unlockDay: Record<string, number>;
+  /** 전사 누계 */
+  kia: number;
+}
+
+function trackUnlocks(r: Run): void {
+  for (const id of TRACK_UNLOCKS) if (r.unlockDay[id] === undefined && r.c.research.done.includes(id)) r.unlockDay[id] = r.c.day;
 }
 
 const TIER_RANK = { conventional: 0, laser: 1, pulse: 2 } as const;
@@ -323,6 +339,19 @@ function basePhase(r: Run): void {
     if (q.shortages.some((x) => x.kind === 'power')) tryBuild(r, 'power');
     else tryBuild(r, f);
   }
+  // 관문 물품(예: 진입 열쇠): 만들 수 있으면 만든다
+  for (const [item, n] of Object.entries(story?.gate.missingItems ?? {})) {
+    for (let k = 0; k < (n ?? 0); k++) {
+      const before = have(r.c);
+      const res = craft(r.c, item);
+      if (!res.ok) {
+        r.blockedCraft.add(`관문:${item}`);
+        break;
+      }
+      book(r.ledger, '제작', before, have(res.campaign));
+      r.c = res.campaign;
+    }
+  }
   // 분대 확장: 계급 조건을 채우면 장교 훈련 시설을 짓고(전력이 모자라면 발전실 먼저), 다 지으면 산다
   const up = nextSquadUpgrade(r.c);
   if (up && hasRank(r.c, up.minRank)) {
@@ -432,6 +461,17 @@ function handleContacts(r: Run): void {
 }
 
 /** 지상 런 가정으로 보고를 만든다 */
+/** 대원 하나의 결과. wound 시나리오: 성공하면 하나가 부상(작전마다 돌아가며), 철수하면 하나 전사 */
+function soldierOutcome(r: Run, outcome: MissionReport['outcome'], i: number, n: number): 'ok' | 'wounded' | 'kia' {
+  if (outcome === 'failed') return 'kia';
+  if (SCENARIO !== 'wound' || i !== r.missions % Math.max(1, n)) return 'ok';
+  if (outcome === 'aborted') {
+    r.kia += 1;
+    return 'kia';
+  }
+  return 'wounded';
+}
+
 function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[], outcome: MissionReport['outcome']): MissionReport {
   const half = outcome === 'aborted' ? 0.5 : outcome === 'failed' ? 0 : 1;
   // 첫 작전은 0개월, 그 뒤는 날짜 기준 경과 개월 (level-design 측정 단계와 같은 뜻)
@@ -451,7 +491,7 @@ function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[]
   return {
     missionId: offer.id,
     outcome,
-    soldiers: ids.map((id) => ({ id, outcome: outcome === 'failed' ? 'kia' : 'ok', kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220 })),
+    soldiers: ids.map((id, i) => ({ id, outcome: soldierOutcome(r, outcome, i, ids.length), kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220 })),
     materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round(loot.alloy * half), ...(core > 0 ? { core } : {}) },
     timeSec: 300,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
@@ -479,6 +519,9 @@ function snapshot(r: Run, label: string): Snapshot {
     tiers: { ...r.lastSquad.tiers },
     kinds: { ...r.kinds },
     origins: { ...r.origins },
+    unlocks: { ...r.unlockDay },
+    kia: r.kia,
+    roster: r.c.roster.length,
     stage: alienStage(r.c),
     threat: r.lastThreat,
     panic: r.c.strategy.regions.reduce((a, x) => a + x.panic, 0) / r.c.strategy.regions.length,
@@ -502,6 +545,8 @@ function runCampaign(seed: number): Snapshot[] {
     kinds: {},
     origins: {},
     coreCarry: 0,
+    unlockDay: {},
+    kia: 0,
   };
   const snaps: Snapshot[] = [];
   const dayTaken = new Set<number>();
@@ -514,7 +559,8 @@ function runCampaign(seed: number): Snapshot[] {
   };
   let guard = 0;
   basePhase(r);
-  while (r.missions < MISSIONS && guard++ < 400) {
+  while (r.missions < MISSIONS && r.c.day < MAX_DAY && guard++ < 3000) {
+    trackUnlocks(r);
     // 작전이 있으면 출격, 없으면 하루 감시
     const offer = pickMission(r.c);
     const ids = squadIds(r.c);
@@ -531,7 +577,8 @@ function runCampaign(seed: number): Snapshot[] {
         r.origins[originKey] = (r.origins[originKey] ?? 0) + 1;
         trackEvents(r, ch.strategyEvents);
         r.missions += 1;
-        const outcome: MissionReport['outcome'] = SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : 'success';
+        const outcome: MissionReport['outcome'] =
+          SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : SCENARIO === 'wound' && r.missions % 8 === 0 ? 'aborted' : 'success';
         const before = have(ch.campaign);
         const res = applyMissionReport(ch.campaign, fakeReport(r, ch.campaign, offer, ids, outcome));
         if (res.ok) {
@@ -569,6 +616,8 @@ function runCampaign(seed: number): Snapshot[] {
     basePhase(r);
     takeDaySnaps();
   }
+  trackUnlocks(r);
+  snaps.push(snapshot(r, '끝'));
   return snaps;
 }
 
@@ -591,8 +640,17 @@ it('자원 경제 측정', () => {
   const rows: string[] = [
     `# 자원 경제 측정 — SCENARIO=${SCENARIO}, 시드 ${SEED0}~${SEED0 + SEEDS - 1}, 작전 ${MISSIONS}회`,
     '',
-    '런 결과는 봇 실측 기반 고정 가정(성공: 시료 8·합금 1·파편 1·유해 2), 공중전은 70% 격추 가정이다. 상대 비교용.',
+    '현장 획득은 작전 종류 × 경과 개월 실측 표(FIELD_LOOT), 공중전은 70% 격추 가정이다. 상대 비교용.',
   ];
+  // 캠페인마다 주요 연구를 마친 날짜 (끝까지 못 하면 -)
+  const finals = all.map((a) => a.find((x) => x.label === '끝')!);
+  rows.push('', '## 주요 연구 해금 날짜 (캠페인별)', '');
+  for (const id of TRACK_UNLOCKS) {
+    const days = finals.map((f) => f.unlocks[id]);
+    const got = days.filter((d): d is number => d !== undefined).sort((a, b) => a - b);
+    const median = got.length * 2 >= finals.length ? got[Math.ceil(finals.length / 2) - 1] : undefined;
+    rows.push(`- ${id}: ${days.map((d) => d ?? '-').join(' ')} (해금 ${got.length}/${finals.length}, 중앙값 ${median ?? '-'}일, 마지막 날짜 ${finals.map((f) => f.day).join(' ')})`);
+  }
   for (const label of [...SNAP_AT.map((n) => `작전 ${n}`), ...DAY_SNAPS.map((d) => `${d}일`)]) {
     const snaps = all.map((a) => a.find((x) => x.label === label)).filter((x): x is Snapshot => !!x);
     if (snaps.length === 0) continue;
@@ -606,6 +664,7 @@ it('자원 경제 측정', () => {
       return keys.map((k) => `${k} ${(snaps.reduce((a, x) => a + (pick(x)[k] ?? 0), 0) / n).toFixed(1)}`).join(', ');
     };
     rows.push(`- 마지막 출격 분대: 인원 평균 ${(snaps.reduce((a, x) => a + x.squadSize, 0) / n).toFixed(1)}, 평균 계급 ${(snaps.reduce((a, x) => a + x.squadRank, 0) / n).toFixed(2)} (${snaps.map((x) => x.squadRank.toFixed(1)).join(' ')}), 무기 단계별 인원 ${avgRec((x) => x.tiers)}`);
+    if (SCENARIO === 'wound') rows.push(`- 명단 인원 평균 ${(snaps.reduce((a, x) => a + x.roster, 0) / n).toFixed(1)}, 전사 누계 평균 ${(snaps.reduce((a, x) => a + x.kia, 0) / n).toFixed(1)}`);
     rows.push(`- 지금까지 작전 종류별 횟수: ${avgRec((x) => x.kinds)} / 출처별: ${avgRec((x) => x.origins)}`);
     rows.push(`- 쓸 만한 장비(방어구·상위 총·조끼·조준경·확장 탄창)를 하나 이상 든 분대원: ${snaps.map((x) => x.upgraded).join(' ')} (장비 수 평균 ${(snaps.reduce((a, x) => a + x.gear, 0) / n).toFixed(1)})`);
     rows.push(`- 미대응으로 사라진 작전(평균): ${(snaps.reduce((a, x) => a + x.ignored, 0) / n).toFixed(1)}`);
