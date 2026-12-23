@@ -4,12 +4,15 @@
 // 모양은 지휘소 사건 카드(command.css 의 cmd-modal·event-card·ev-opt)를 그대로 쓴다.
 import './interceptPicker.css';
 import { AIR_MISSILES, AIR_WEAPONS, HULLS, resolveLoadout } from '../content/aircraft';
-import type { InterceptorRecord, PilotRecord } from '../squad/contract';
+import type { InterceptorRecord, PilotRecord, UfoClass } from '../squad/contract';
 import { pilotSkillsText, pilotTitle } from '../presentation/air/pilotText';
+import { airThreat, airThreatText } from '../presentation/air/threatText';
 
 export interface InterceptChoice {
   contactId: string;
   ufoName: string;
+  /** 출격 전 위험 표시용 (결정 71). 없으면 표시하지 않는다 */
+  ufoClass?: UfoClass;
   regionName: string;
   /** 접촉 종료까지 남은 시간 */
   hoursLeft: number;
@@ -111,6 +114,7 @@ export class InterceptPicker {
     const body = el('div', 'ev-body');
     const hp = choice.bossHpFrac < 1 ? ` · 남은 HP ${Math.round(choice.bossHpFrac * 100)}% (재교전)` : '';
     body.append(el('p', 'ev-lead', `접촉 종료까지 ${Math.max(0, Math.floor(choice.hoursLeft))}시간${hp}`));
+    if (choice.ufoClass) body.append(this.threatLine(choice.ufoClass));
     const opts = el('div', 'buttons ev-options intercept-list');
     choice.interceptors.forEach((i, n) => opts.append(wing ? this.wingRow(i, n) : this.singleRow(i, n)));
     if (choice.interceptors.length === 0) body.append(el('p', 'ev-lead', '격납고에 기체가 없다. 격납고에서 새 요격기를 주문한다.'));
@@ -148,6 +152,16 @@ export class InterceptPicker {
     // 지휘소 화면 안에 붙여야 같은 스타일 범위(.command-screen)가 적용된다
     (this.host.querySelector('.command-screen') ?? this.host).append(back);
     this.root = back;
+  }
+
+  /** 위험 표시 (결정 71): 편대면 고른 기체, 한 대면 출격 가능한 기체 가운데 상위 기체 우선 */
+  private threatLine(ufoClass: UfoClass): HTMLElement {
+    const list = this.choice?.interceptors ?? [];
+    const squad = this.limit > 1
+      ? this.squad.map((id) => list.find((i) => i.id === id)).filter((i): i is InterceptorRecord => !!i)
+      : list.filter((i) => this.ready(i)).sort((a, b) => Number(b.hullType !== 'interceptor') - Number(a.hullType !== 'interceptor')).slice(0, 1);
+    const t = airThreat(ufoClass, squad, squad[0] ? this.choice?.crew?.[squad[0].id]?.pilot : null);
+    return el('p', `ev-lead intercept-threat threat-${t.level}`, airThreatText(t));
   }
 
   private singleRow(i: InterceptorRecord, n: number): HTMLElement {

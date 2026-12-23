@@ -344,6 +344,7 @@ export class CampaignFlow {
       {
         contactId,
         ufoName: ufoName(k),
+        ufoClass: k.ufoClass,
         regionName: regionName(contactRegion(k)),
         hoursLeft: Math.max(0, (k.endsDay + 1) * 24 - (c.day * 24 + c.hour)),
         bossHpFrac: k.bossHpFrac,

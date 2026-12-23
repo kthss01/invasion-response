@@ -85,7 +85,11 @@ export function moveEscorts(state: AirState, dt: number): void {
             const r = def.blastRadius ?? 80;
             state.events.push({ type: 'explosion', x: e.x, y: e.y, radius: r, source: 'mine' });
             for (const o of state.craft) {
-              if (o.alive && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= (r + o.radius) ** 2) damageCraft(state, o, def.blastDamage ?? 20);
+              if (o.alive && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= (r + o.radius) ** 2) {
+                const before = o.hull;
+                damageCraft(state, o, def.blastDamage ?? 20);
+                tallyHit(state, 'mine', before - o.hull, 0);
+              }
             }
             killEscort(state, e, false);
           }
@@ -174,13 +178,25 @@ export function applyContactDamage(state: AirState): void {
       if (!e.alive || e.contactDamage <= 0) continue;
       const r = c.radius + e.radius;
       if ((e.x - c.x) ** 2 + (e.y - c.y) ** 2 > r * r) continue;
-      if (damageCraft(state, c, e.contactDamage) && (e.kind === 'rusher' || e.kind === 'swarm')) {
+      const before = c.hull;
+      const hit = damageCraft(state, c, e.contactDamage);
+      tallyHit(state, e.kind, before - c.hull, 0);
+      if (hit && (e.kind === 'rusher' || e.kind === 'swarm')) {
         state.events.push({ type: 'explosion', x: e.x, y: e.y, radius: e.radius * 2, source: 'craft' });
         killEscort(state, e, false);
       }
       if (!c.alive) break;
     }
   }
+}
+
+/** 받은 피해 출처 집계 (측정용, 판정에는 쓰지 않는다). 실제로 깎인 양이 0이면(무적·무시) 세지 않는다 */
+export function tallyHit(state: AirState, source: string, damage: number, age: number): void {
+  if (damage <= 0) return;
+  const t = (state.stats.hitBy[source] ??= { damage: 0, hits: 0, age: 0 });
+  t.damage += damage;
+  t.hits += 1;
+  t.age += age;
 }
 
 export function fireEnemyShot(
@@ -192,6 +208,7 @@ export function fireEnemyShot(
   radius: number,
   damage: number,
   boss: boolean,
+  turret = false,
 ): void {
   if (state.enemyShots.length >= AIR_RUN.maxEnemyShots) return;
   state.enemyShots.push({
@@ -204,6 +221,8 @@ export function fireEnemyShot(
     travelLeft: 1600,
     alive: true,
     boss,
+    turret,
+    bornAt: state.time,
   });
 }
 
@@ -223,7 +242,9 @@ export function updateEnemyShots(state: AirState, dt: number): void {
       const r = c.radius * 0.8 + s.radius; // 판정은 기체보다 조금 작게 (탄막 회피 감각)
       if ((s.x - c.x) ** 2 + (s.y - c.y) ** 2 > r * r) continue;
       s.alive = false;
+      const before = c.hull;
       damageCraft(state, c, s.damage);
+      tallyHit(state, s.turret ? 'turret' : s.boss ? 'pattern' : 'gunship', before - c.hull, state.time - (s.bornAt ?? state.time));
       break;
     }
   }

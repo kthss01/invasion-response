@@ -1,5 +1,6 @@
 // 봇으로 공중전 한 판을 끝까지 돌린다 (테스트·밸런스 측정 공용, 결정적).
 import { makeInterceptor, type WingOrder } from '../content/aircraft';
+import { AIR_RUN } from '../content/airWaves';
 import type { AirReport, PilotRecord, PilotSkills, UfoClass } from '../squad/contract';
 import { airRoll, createAirRun, fireMissile, setAirBoost, setAirInput, stepAir, useModule, type AirState } from './air';
 import { airBotInput, type AirBotInput } from './bot';
@@ -39,6 +40,14 @@ export interface BotRunOptions {
    * 0 이면 매 틱 반응하는 봇 (기본)
    */
   reaction?: number;
+  /** 회피 기동을 쓰지 않는 봇 (처음 하는 사람 흉내, 결정 71 측정) */
+  noRoll?: boolean;
+}
+
+/** 측정용 관찰값 (결정 71): 화면 안 적 탄 수 평균·최대 */
+export interface BotProbe {
+  shotsOnScreenAvg: number;
+  shotsOnScreenMax: number;
 }
 
 /** 봇 입력을 시뮬레이션에 넣는다 (이동·부스트·회피·모듈) */
@@ -50,7 +59,7 @@ export function applyBotInput(state: AirState, inp: AirBotInput): void {
   if (inp.module !== null) useModule(state, inp.module);
 }
 
-export function runBot(opts: BotRunOptions): { state: AirState; report: AirReport } {
+export function runBot(opts: BotRunOptions): { state: AirState; report: AirReport; probe: BotProbe } {
   const rec = makeInterceptor('bot', '시험기', opts.hullType ?? 'interceptor', opts.weaponPart, opts.moduleParts ?? [], opts.missilePart);
   const sk = opts.skills ?? {};
   const state = createAirRun({
@@ -79,15 +88,26 @@ export function runBot(opts: BotRunOptions): { state: AirState; report: AirRepor
   const maxTicks = Math.round((opts.maxSec ?? 400) * 60);
   const every = Math.max(1, Math.round((opts.reaction ?? 0) * 60));
   let inp: AirBotInput | null = null;
+  let shotSum = 0;
+  let shotMax = 0;
+  let ticks = 0;
   for (let i = 0; i < maxTicks && state.phase !== 'ended'; i++) {
     if (!inp || state.tick % every === 0) {
       inp = airBotInput(state);
-      applyBotInput(state, opts.idle ? { ...inp, x: 0, y: 0, roll: false, boost: false } : inp);
+      const use = opts.idle ? { ...inp, x: 0, y: 0, roll: false, boost: false } : opts.noRoll ? { ...inp, roll: false } : inp;
+      applyBotInput(state, use);
     }
     stepAir(state);
     state.events.length = 0;
+    // 화면(편대장 중심 시야) 안의 적 탄 수
+    const c0 = state.craft[0];
+    let n = 0;
+    for (const s of state.enemyShots) if (s.alive && Math.abs(s.x - c0.x) < AIR_RUN.viewWidth / 2 && Math.abs(s.y - c0.y) < AIR_RUN.viewHeight / 2) n++;
+    shotSum += n;
+    shotMax = Math.max(shotMax, n);
+    ticks++;
   }
-  return { state, report: state.report! };
+  return { state, report: state.report!, probe: { shotsOnScreenAvg: ticks ? shotSum / ticks : 0, shotsOnScreenMax: shotMax } };
 }
 
 /** 측정용 파일럿 (숙련만 의미가 있다) */

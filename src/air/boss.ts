@@ -112,7 +112,7 @@ function updateTurrets(state: AirState, b: Boss, dt: number): void {
         const p = turretPos(b, i, t.count);
         const c = preyAt(state, i);
         if (Math.hypot(c.x - p.x, c.y - p.y) > t.range) continue;
-        fireEnemyShot(state, p.x, p.y, angleTo(p, c.x, c.y), speed, 5, t.damage, true);
+        fireEnemyShot(state, p.x, p.y, angleTo(p, c.x, c.y), speed, 5, t.damage, true, true);
         state.events.push({ type: 'turretFire', x: p.x, y: p.y });
       }
     }

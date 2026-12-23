@@ -206,6 +206,7 @@ check('추적만 한 뒤 지도 비행체 → 요격기 선택 창 (기체 목�
 const pilotCalls = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.callsign));
 const pickerText = (await page.locator('.intercept-picker').textContent()) ?? '';
 check('요격기 선택 창에 배치 파일럿 호출부호 (결정 47)', pilotCalls.length === 2 && pilotCalls.every((k) => pickerText.includes(k)), pilotCalls.join(','));
+check('요격기 선택 창에 출격 전 위험 표시 (결정 71)', /위협 (낮음|보통|높음|매우 높음)/.test(pickerText), pickerText.match(/위협[^·]*/)?.[0] ?? '없음');
 await shot('5b-picker');
 // 격납고 (결정 47·48): 선택 창 → 격납고 → 파일럿 배치 교대 → Esc 로 닫으면 선택 창이 다시 열린다
 await page.locator('.intercept-picker .intercept-hangar').click();

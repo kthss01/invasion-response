@@ -40,7 +40,7 @@ export interface EscortDef {
 }
 
 export const ESCORTS: Record<EscortKind, EscortDef> = {
-  rusher: { kind: 'rusher', name: '돌격정', hp: 18, speed: 210, radius: 11, contactDamage: 10, xp: 1, turnRate: 2.2 },
+  rusher: { kind: 'rusher', name: '돌격정', hp: 18, speed: 210, radius: 11, contactDamage: 8, xp: 1, turnRate: 2.2 },
   gunship: {
     kind: 'gunship',
     name: '사격정',
@@ -51,13 +51,13 @@ export const ESCORTS: Record<EscortKind, EscortDef> = {
     xp: 2,
     turnRate: 3,
     keepDistance: 330,
-    fireInterval: 2.4,
-    aimTime: 0.5,
+    fireInterval: 2.8,
+    aimTime: 0.75,
     shotSpeed: 210,
     shotDamage: 8,
     shotRadius: 6,
   },
-  swarm: { kind: 'swarm', name: '군집 드론', hp: 7, speed: 175, radius: 7, contactDamage: 5, xp: 1, turnRate: 5 },
+  swarm: { kind: 'swarm', name: '군집 드론', hp: 7, speed: 175, radius: 7, contactDamage: 4, xp: 1, turnRate: 5 },
   shield: { kind: 'shield', name: '방패정', hp: 110, speed: 120, radius: 17, contactDamage: 12, xp: 6, turnRate: 2 },
   mine: {
     kind: 'mine',
@@ -102,13 +102,13 @@ export interface BossPatternDef {
 }
 
 export const BOSS_PATTERNS: Record<BossPatternId, BossPatternDef> = {
-  line3: { id: 'line3', name: '직선 3연발', telegraph: 0.7, duration: 0.4, volleys: 3, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'locked', shotSpeed: 330, shotRadius: 7, damage: 10 },
-  fan5: { id: 'fan5', name: '부채꼴 5발', telegraph: 0.7, duration: 0, volleys: 1, shots: 5, spreadDeg: 60, spinDeg: 0, aim: 'locked', shotSpeed: 260, shotRadius: 7, damage: 9 },
-  ring: { id: 'ring', name: '회전 원형 탄', telegraph: 0.8, duration: 0.9, volleys: 3, shots: 16, spreadDeg: 360, spinDeg: 11, aim: 'none', shotSpeed: 175, shotRadius: 7, damage: 8 },
-  bigSlow: { id: 'bigSlow', name: '느린 대형 탄', telegraph: 0.9, duration: 0.8, volleys: 2, shots: 3, spreadDeg: 40, spinDeg: 0, aim: 'locked', shotSpeed: 140, shotRadius: 15, damage: 16 },
-  spiral: { id: 'spiral', name: '나선', telegraph: 0.6, duration: 2.0, volleys: 20, shots: 3, spreadDeg: 360, spinDeg: 14, aim: 'none', shotSpeed: 200, shotRadius: 6, damage: 7 },
-  aimed: { id: 'aimed', name: '조준탄', telegraph: 0.5, duration: 0.6, volleys: 3, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'track', shotSpeed: 380, shotRadius: 6, damage: 9 },
-  rapid: { id: 'rapid', name: '직선 연사', telegraph: 0.6, duration: 1.2, volleys: 8, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'locked', shotSpeed: 360, shotRadius: 6, damage: 6 },
+  line3: { id: 'line3', name: '직선 3연발', telegraph: 1.0, duration: 0.5, volleys: 3, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'locked', shotSpeed: 260, shotRadius: 7, damage: 8 },
+  fan5: { id: 'fan5', name: '부채꼴 5발', telegraph: 0.9, duration: 0, volleys: 1, shots: 5, spreadDeg: 60, spinDeg: 0, aim: 'locked', shotSpeed: 230, shotRadius: 7, damage: 7 },
+  ring: { id: 'ring', name: '회전 원형 탄', telegraph: 1.0, duration: 0.9, volleys: 3, shots: 12, spreadDeg: 360, spinDeg: 11, aim: 'none', shotSpeed: 175, shotRadius: 7, damage: 8 },
+  bigSlow: { id: 'bigSlow', name: '느린 대형 탄', telegraph: 1.1, duration: 0.8, volleys: 2, shots: 3, spreadDeg: 40, spinDeg: 0, aim: 'locked', shotSpeed: 140, shotRadius: 15, damage: 16 },
+  spiral: { id: 'spiral', name: '나선', telegraph: 0.9, duration: 2.0, volleys: 16, shots: 3, spreadDeg: 360, spinDeg: 14, aim: 'none', shotSpeed: 200, shotRadius: 6, damage: 7 },
+  aimed: { id: 'aimed', name: '조준탄', telegraph: 0.8, duration: 0.6, volleys: 3, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'track', shotSpeed: 320, shotRadius: 6, damage: 9 },
+  rapid: { id: 'rapid', name: '직선 연사', telegraph: 1.1, duration: 1.0, volleys: 5, shots: 1, spreadDeg: 0, spinDeg: 0, aim: 'locked', shotSpeed: 260, shotRadius: 6, damage: 6 },
 };
 
 // ─── 모선(탐지된 큰 비행체) 등급별 구성 (4.5, 결정 41) ───
@@ -189,9 +189,10 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     shieldCraft: 0,
     shieldRedeploy: false,
     phases: [['line3']],
-    patternGap: 2.0,
+    // 결정 71 [잠정]: 첫 요격은 확실히 여유 있게 (2.0 → 2.8초, 발진 2.6 → 3.4초)
+    patternGap: 2.8,
     hangars: 2,
-    launch: { interval: 2.6, group: [2, 3], weights: { rusher: 1 } },
+    launch: { interval: 3.4, group: [2, 3], weights: { rusher: 1 } },
     turrets: NO_TURRETS,
     swarms: [0.5],
     formations: [],
@@ -210,10 +211,11 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     shieldCraft: 0,
     shieldRedeploy: false,
     phases: [['fan5', 'line3']],
-    patternGap: 1.9,
+    // 결정 71 [잠정]: 초반 등급이라 여유 있게
+    patternGap: 2.5,
     hangars: 2,
-    launch: { interval: 2.6, group: [2, 4], weights: { rusher: 3, gunship: 1 } },
-    turrets: { count: 2, interval: 3.2, burst: 2, shotSpeed: 300, damage: 6, range: 620 },
+    launch: { interval: 3.0, group: [2, 4], weights: { rusher: 3, gunship: 1 } },
+    turrets: { count: 2, interval: 4, burst: 2, shotSpeed: 260, damage: 6, range: 620 },
     swarms: [0.4],
     formations: [0.65],
     mineFields: [],
@@ -230,7 +232,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     shieldCraft: 2,
     shieldRedeploy: false,
     phases: [['ring', 'fan5']],
-    patternGap: 1.8,
+    patternGap: 2.1,
     hangars: 3,
     launch: { interval: 2.7, group: [3, 4], weights: { rusher: 3, gunship: 1 } },
     turrets: { count: 2, interval: 3, burst: 2, shotSpeed: 300, damage: 6, range: 620 },
@@ -254,7 +256,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     hangars: 4,
     launch: { interval: 2.5, group: [3, 5], weights: { gunship: 2, rusher: 1 } },
     turrets: { count: 3, interval: 3, burst: 2, shotSpeed: 280, damage: 6, range: 620 },
-    missiles: { count: 1, interval: 9, damage: 16 },
+    missiles: { count: 1, interval: 10, damage: 13 },
     swarms: [0.6],
     formations: [0.3, 0.65],
     mineFields: [],
@@ -278,7 +280,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     hangars: 4,
     launch: { interval: 2.4, group: [3, 5], weights: { rusher: 3, gunship: 2, mine: 0.3 } },
     turrets: { count: 4, interval: 2.8, burst: 3, shotSpeed: 320, damage: 8, range: 650 },
-    missiles: { count: 2, interval: 9, damage: 18 },
+    missiles: { count: 1, interval: 9, damage: 16 },
     swarms: [0.3, 0.6, 0.85],
     formations: [0.45, 0.8],
     mineFields: [0.5],
@@ -303,7 +305,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     hangars: 6,
     launch: { interval: 2.2, group: [3, 5], weights: { rusher: 3, gunship: 2.5, mine: 0.4 } },
     turrets: { count: 4, interval: 2.6, burst: 3, shotSpeed: 340, damage: 9, range: 680 },
-    missiles: { count: 2, interval: 7.5, damage: 20 },
+    missiles: { count: 2, interval: 10, damage: 16 },
     swarms: [0.25, 0.5, 0.75, 0.9],
     formations: [0.35, 0.6, 0.85],
     mineFields: [0.4, 0.7],
@@ -320,11 +322,12 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     shieldCraft: 0,
     shieldRedeploy: false,
     phases: [['rapid']],
-    patternGap: 1.7,
+    // 결정 71 [잠정]: 초반에 나오므로 여유 있게
+    patternGap: 2.2,
     hangars: 2,
-    launch: { interval: 2.3, group: [2, 4], weights: { rusher: 2, swarm: 1 } },
-    turrets: { count: 2, interval: 2.6, burst: 3, shotSpeed: 360, damage: 5, range: 640 },
-    missiles: { count: 1, interval: 8, damage: 14 },
+    launch: { interval: 2.8, group: [2, 4], weights: { rusher: 2, swarm: 1 } },
+    turrets: { count: 2, interval: 3.2, burst: 2, shotSpeed: 300, damage: 5, range: 640 },
+    missiles: { count: 1, interval: 10, damage: 11 },
     swarms: [0.45, 0.8],
     formations: [],
     mineFields: [],
@@ -351,9 +354,9 @@ export const BOSS_PARTS = {
 
 /** 적 유도 미사일 [잠정]. 요격기보다 느리게 돌고 수명이 있어 급선회로 뿌리칠 수 있다 */
 export const ENEMY_MISSILE = {
-  warn: 0.8,
-  speed: 285,
-  turnRate: 1.9,
+  warn: 1.2,
+  speed: 270,
+  turnRate: 1.6,
   life: 5.5,
   hp: 10,
   radius: 7,

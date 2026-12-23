@@ -41,3 +41,12 @@
   color: var(--muted);
   text-align: center;
 }
+
+/* 출격 전 위험 표시 (결정 71) */
+.intercept-picker .intercept-threat.threat-3 {
+  color: #ffb45a;
+}
+.intercept-picker .intercept-threat.threat-4 {
+  color: #ff6b5a;
+  font-weight: 700;
+}

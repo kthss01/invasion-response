@@ -305,6 +305,10 @@ export interface EnemyShot {
   alive: boolean;
   /** 보스 탄이면 true (표시 구분) */
   boss: boolean;
+  /** 선체 포탑 탄 (측정용 출처 구분) */
+  turret?: boolean;
+  /** 쏜 시각(초). 맞을 때까지 걸린 시간 = 피할 수 있던 시간 (측정용) */
+  bornAt?: number;
 }
 
 /** 적 유도 미사일 (4.14.6) */
@@ -418,6 +422,11 @@ export interface AirStats {
   partsDestroyed: number;
   /** 무장·미사일별 피해 (편대 합계): 소형기·모선·초과 피해(남은 HP 보다 더 준 몫) */
   byWeapon: Record<string, { escort: number; boss: number; overkill: number }>;
+  /**
+   * 받은 피해 출처별 (결정 71 측정): 실제로 깎인 내구, 맞은 횟수, 탄이면 쏜 뒤 맞기까지 걸린 시간 합.
+   * 출처: pattern(모선 탄막)·turret(포탑)·gunship(사격정 탄)·rusher·swarm·shield(몸통 충돌)·missile(적 미사일)·mine(기뢰)
+   */
+  hitBy: Record<string, { damage: number; hits: number; age: number }>;
 }
 
 export interface AirState {
@@ -640,6 +649,7 @@ export function createAirRun(launch: AirLaunch): AirState {
       lastBossHitBy: null,
       partsDestroyed: 0,
       byWeapon: {},
+      hitBy: {},
     },
     // 출격 직후 모선 포착 알림 (화면 배너·경보음)
     events: [{ type: 'bossSpawned', x: boss.x, y: boss.y }],

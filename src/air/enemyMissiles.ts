@@ -1,4 +1,5 @@
 // 적 유도 미사일과 유인탄 (결정 56, 04 문서 4.14.6). 경고 → 발사 → 추적. 급선회·기관포·유인탄으로 벗어난다.
+import { tallyHit } from './escorts';
 import { ENEMY_MISSILE as EM } from '../content/airWaves';
 import { damageCraft } from './craft';
 import type { AirState, Boss, Craft } from './state';
@@ -92,7 +93,9 @@ export function updateEnemyMissiles(state: AirState, dt: number): void {
       if ((m.x - c.x) ** 2 + (m.y - c.y) ** 2 > r * r) continue;
       m.alive = false;
       state.events.push({ type: 'explosion', x: m.x, y: m.y, radius: 34, source: 'craft' });
+      const before = c.hull;
       damageCraft(state, c, m.damage);
+      tallyHit(state, 'missile', before - c.hull, 0);
       break;
     }
   }
