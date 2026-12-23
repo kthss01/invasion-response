@@ -1,4 +1,4 @@
-// 적 상태·분대 효과 가운데 표시가 없던 것: 기관총 제압(mgSlowLeft), 표적 공유(shareLeft), 연막 경계, 보호 장막 전개, 불티.
+// 적 상태·분대 효과 가운데 표시가 없던 것: 기관총 제압(mgSlowLeft), 표적 공유(shareLeft), 경직탄(stunLeft), 탄막(jamLeft), 연막 경계, 보호 장막 전개, 불티.
 // 감속(제압 사격)·부식·표적 지정·불길·연막·장막의 기본 그림은 abilityFxView.ts 가 그린다.
 import { ABILITY_FX, PIXEL } from '../../content/visuals';
 import type { Enemy, RunState } from '../../simulation/state';
@@ -8,13 +8,15 @@ import { fxLimits } from './settings';
 
 const PX = PIXEL.wuPerPx;
 
-export type EnemyStatus = 'suppressed' | 'shared';
+export type EnemyStatus = 'suppressed' | 'shared' | 'stunned' | 'jammed';
 
 /** 새로 그려야 할 적 상태 (순수 함수) */
 export function extraStatuses(e: Pick<Enemy, 'fx'>): EnemyStatus[] {
   const out: EnemyStatus[] = [];
   if ((e.fx?.mgSlowLeft ?? 0) > 0) out.push('suppressed');
   if ((e.fx?.shareLeft ?? 0) > 0) out.push('shared');
+  if ((e.fx?.stunLeft ?? 0) > 0) out.push('stunned');
+  if ((e.fx?.jamLeft ?? 0) > 0) out.push('jammed');
   return out;
 }
 
@@ -102,5 +104,46 @@ export class StatusFx {
         ctx.fillRect(side < 0 ? x : x - PX, snapPx(e.y) + PX * 2, PX * 2, PX);
       }
     }
+    for (const e of state.enemies) {
+      if (!e.alive || !e.fx || !this.kit.visible(e.x, e.y, 0)) continue;
+      if ((e.fx.stunLeft ?? 0) > 0) drawStun(ctx, e, at);
+      if ((e.fx.jamLeft ?? 0) > 0) drawJam(ctx, e, at);
+    }
   }
+}
+
+/** 경직탄: 머리 둘레를 도는 별 세 개와 발을 붙잡은 짧은 막대 (멈춤) */
+function drawStun(ctx: CanvasRenderingContext2D, e: Enemy, at: number): void {
+  for (let k = 0; k < 3; k++) {
+    const a = at * 5 + (k / 3) * Math.PI * 2;
+    const x = snapPx(e.x + Math.cos(a) * (e.radius * 0.7 + 4));
+    const y = snapPx(e.y - e.radius - 4 + Math.sin(a) * 4);
+    ctx.fillStyle = '#10202a';
+    ctx.fillRect(x - PX * 2, y - PX, PX * 5, PX * 3);
+    ctx.fillRect(x - PX, y - PX * 2, PX * 3, PX * 5);
+    ctx.fillStyle = '#e6fbff';
+    ctx.fillRect(x - PX, y, PX * 3, PX);
+    ctx.fillRect(x, y - PX, PX, PX * 3);
+  }
+  ctx.fillStyle = '#8fe3d0';
+  for (const side of [-1, 1]) ctx.fillRect(snapPx(e.x + side * (e.radius + 3)) - PX, snapPx(e.y + e.radius * 0.6), PX * 2, PX * 4);
+}
+
+/** 탄막: 머리 위의 끊긴 조준점과 빗금 (조준할 수 없음). 제압 갈매기가 있으면 그 위로 올린다 */
+function drawJam(ctx: CanvasRenderingContext2D, e: Enemy, at: number): void {
+  const x = snapPx(e.x);
+  const y = snapPx(e.y - e.radius - ((e.fx?.mgSlowLeft ?? 0) > 0 ? 28 : 16));
+  const parts = [
+    [-4, 0, 2, 1],
+    [3, 0, 2, 1],
+    [0, -4, 1, 2],
+    [0, 3, 1, 2],
+  ] as const;
+  ctx.fillStyle = '#10202a';
+  for (const [px, py, w, h] of parts) ctx.fillRect(x + (px - 1) * PX, y + (py - 1) * PX, (w + 2) * PX, (h + 2) * PX);
+  for (let i = -4; i <= 4; i++) ctx.fillRect(x + (i - 1) * PX, y - (i + 1) * PX, PX * 3, PX * 3);
+  ctx.fillStyle = '#8fe3d0';
+  for (const [px, py, w, h] of parts) ctx.fillRect(x + px * PX, y + py * PX, w * PX, h * PX);
+  ctx.fillStyle = Math.floor(at * 8) % 2 ? '#ffffff' : '#8fe3d0';
+  for (let i = -4; i <= 4; i++) ctx.fillRect(x + i * PX, y - i * PX, PX, PX);
 }

@@ -1,5 +1,6 @@
 // 지상 전투 이펙트 (작업 04 combat-fx): 강도별 상한, 입자 풀 상한, 피해 숫자 합치기·상한, 상태 판별, 시뮬레이션 불변
 import { describe, expect, it } from 'vitest';
+import { dashColor, spunUp } from '../src/presentation/fx/abilityPulse';
 import { KILL_STYLES } from '../src/presentation/fx/blastFx';
 import { damageStage } from '../src/presentation/fx/bossFx';
 import { CombatFx } from '../src/presentation/fx/combatFx';
@@ -125,6 +126,32 @@ describe('무기·처치·보스·상태 구분', () => {
     const fx = { slowLeft: 0, corrodeLeft: 0, markLeft: 0 };
     expect(extraStatuses({})).toEqual([]);
     expect(extraStatuses({ fx: { ...fx, mgSlowLeft: 0.4, shareLeft: 1 } })).toEqual(['suppressed', 'shared']);
+    expect(extraStatuses({ fx: { ...fx, stunLeft: 0.5, jamLeft: 1 } })).toEqual(['stunned', 'jammed']);
+  });
+
+  it('질주 잔상과 가속 사격 김은 능력이 켜진 활동 대원에게만 붙는다', () => {
+    const st = (id: string, activeLeft: number, stacks?: number) => ({ id, cooldownLeft: 0, cooldownMax: 0, activeLeft, stacks });
+    expect(dashColor({ state: 'active', abilityStates: [st('assault_quick_recover', 1)] })).not.toBeNull();
+    expect(dashColor({ state: 'active', abilityStates: [st('assault_quick_recover', 0)] })).toBeNull();
+    expect(dashColor({ state: 'downed', abilityStates: [st('assault_hit_and_run', 1)] })).toBeNull();
+    expect(spunUp({ state: 'active', abilityStates: [st('heavy_spin_up', 0, 3)] })).toBe(true);
+    expect(spunUp({ state: 'active', abilityStates: [st('heavy_spin_up', 0, 2)] })).toBe(false);
+  });
+
+  it('능력 발동마다 연출이 나오고, 잦은 투지 회복은 간격을 둔다', () => {
+    const fx = new CombatFx();
+    fx.kit.view.hw = fx.kit.view.hh = 500;
+    const ev = (abilityId: string) => ({ type: 'abilityTriggered' as const, index: 0, abilityId, x: 0, y: 0 });
+    for (const id of ['assault_counter', 'assault_quick_recover', 'assault_hit_and_run', 'assault_frenzy', 'heavy_spin_up', 'sniper_execute']) {
+      const before = fx.counts().particles;
+      fx.handle([ev(id)]);
+      expect(fx.counts().particles, id).toBeGreaterThan(before);
+    }
+    for (let i = 0; i < 5; i++) fx.handle([ev('assault_grit')]);
+    expect(fx.ability.stats.assault_grit).toBe(1);
+    fx.update(0.4);
+    fx.handle([ev('assault_grit')]);
+    expect(fx.ability.stats.assault_grit).toBe(2);
   });
 });
 

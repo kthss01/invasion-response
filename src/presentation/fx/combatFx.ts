@@ -3,6 +3,7 @@
 // 그리는 순서: drawGround(적 아래) → drawMid(탄 다음, 위험 예고·대원보다 아래) → drawTop(글자, 보스 예고가 맨 위)
 import { isCrowdKind, skinForEnemy, type AlienKind, type CrowdFamily } from '../../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../../simulation/state';
+import { AbilityPulse } from './abilityPulse';
 import { blast, kill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
 import { DamageNumbers } from './damageNumbers';
@@ -24,6 +25,7 @@ export class CombatFx {
   readonly weapon = new WeaponFx(this.kit);
   readonly boss = new BossFx(this.kit);
   readonly status = new StatusFx(this.kit);
+  readonly ability = new AbilityPulse(this.kit);
   private state: RunState | null = null;
   private family: CrowdFamily = 'vanguard';
   /** 마지막으로 그린 순간의 적 배열. 그 뒤에 죽은 적의 외형·크기를 여기서 찾는다 */
@@ -41,6 +43,7 @@ export class CombatFx {
     this.weapon.clear();
     this.boss.clear();
     this.status.clear();
+    this.ability.clear();
     this.state = null;
     this.enemies = [];
     this.crit = false;
@@ -94,6 +97,9 @@ export class CombatFx {
         case 'explosion':
           blast(kit, ev.x, ev.y, ev.radius);
           break;
+        case 'abilityTriggered':
+          this.ability.triggered(ev, this.state);
+          break;
         case 'hazardBlast':
           hazardBlast(kit, ev.x, ev.y, ev.radius, ev.kind);
           break;
@@ -144,6 +150,7 @@ export class CombatFx {
     this.weapon.update(dt);
     this.boss.update(dt);
     this.status.update(dt, this.state);
+    this.ability.update(dt, this.state);
     const shake = this.kit.shake;
     this.kit.shake = 0;
     return shake;

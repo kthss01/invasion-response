@@ -122,8 +122,8 @@ await page.evaluate(() => {
   st.squadFx.smokes.push({ x: p.x - 210, y: p.y, radius: 90, left: 20, reduction: 0.5 });
   st.squadFx.fires.push({ x: p.x + 210, y: p.y + 30, radius: 85, left: 20, tickLeft: 1, damage: 0, owner: 0 });
   st.squadFx.shelterLeft = 20;
-  ['slowLeft', 'mgSlowLeft', 'corrodeLeft', 'markLeft', 'shareLeft'].forEach((k, i) => {
-    sl.spawnEnemy('brute', p.x - 200 + i * 100, p.y - 140);
+  ['slowLeft', 'mgSlowLeft', 'corrodeLeft', 'markLeft', 'shareLeft', 'stunLeft', 'jamLeft'].forEach((k, i) => {
+    sl.spawnEnemy('brute', p.x - 300 + i * 100, p.y - 140);
     st.enemies.at(-1).fx = { slowLeft: 0, corrodeLeft: 0, markLeft: 0, mgSlowMul: 0.8, [k]: 60 };
   });
 });
@@ -132,6 +132,31 @@ await pause();
 await shot('status', 720, 420);
 await resume();
 check('불길에서 불티가 오른다', (await counts()).particles > 0);
+
+// 병과 능력 발동 (결정 54): 이벤트 일곱 가지와 질주 잔상
+await page.evaluate(() => {
+  const st = window.__sl.app.state;
+  st.squadFx.smokes.length = st.squadFx.fires.length = st.squadFx.shelterLeft = 0;
+  st.enemies.length = 0;
+  const p = st.player;
+  const ids = ['assault_counter', 'assault_quick_recover', 'assault_hit_and_run', 'assault_frenzy', 'assault_grit', 'heavy_spin_up', 'sniper_execute'];
+  ids.forEach((abilityId, index) => st.events.push({ type: 'abilityTriggered', index: index % 6, abilityId, x: p.x - 300 + index * 100, y: p.y - 130 }));
+});
+await page.waitForTimeout(110);
+await pause();
+await shot('abilities', 760, 440);
+await resume();
+const pulses = await page.evaluate(() => ({ ...window.__slFx.ability.stats }));
+check('새 병과 능력 일곱 가지에 발동 연출이 있다', Object.keys(pulses).length === 7, JSON.stringify(pulses));
+await page.evaluate(() => {
+  for (const s of window.__sl.app.state.squad) s.abilityStates = [{ id: s.index % 2 ? 'assault_quick_recover' : 'assault_hit_and_run', cooldownLeft: 0, cooldownMax: 0, activeLeft: 5 }];
+});
+await page.keyboard.down('KeyD');
+await page.waitForTimeout(450);
+await pause();
+await shot('dash', 420, 260);
+await resume();
+await page.keyboard.up('KeyD');
 
 // ── 5. 보스: 등장 → 예고(폭발 위에서도 보임) → 손상 단계 → 처치 ──
 await page.evaluate(fxScene, { enemies: 40, boss: true });
