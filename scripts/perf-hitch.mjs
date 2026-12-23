@@ -34,6 +34,7 @@ const holdOut = (page) =>
     const sl = window.__sl;
     const s = sl.app.state;
     sl.tank();
+    for (const g of s.garrison?.groups ?? []) for (const a of g.members) a.hp = a.maxHp = 1e12;
     for (const d of s.objective.devices) d.hp = d.maxHp = 1e12;
     for (const br of s.objective.breaches) if (br.act === 2) br.openTick = s.tick;
   });

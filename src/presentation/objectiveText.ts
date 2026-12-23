@@ -4,6 +4,7 @@ import { ENEMY_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
 import { covertLine, covertReason } from './covertText';
 import type { DefendObjectiveState } from '../simulation/defend';
+import { garrisonCounts } from '../simulation/garrison';
 import { coreExposed } from '../simulation/defuse';
 import { holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
@@ -81,7 +82,9 @@ function defendLine(state: RunState, o: DefendObjectiveState): ObjectiveLine {
   if (o.held) return { text: '방어 성공', progress: 1 };
   if (o.fallen) return { text: '지휘실 함락', progress: 0 };
   const act = o.def.acts[o.act];
-  if (!o.def.leader) return { text: `목표: 지휘실 장치를 ${formatClock(Math.ceil(act.to - state.time))} 더 지켜라 — ${keyText}`, progress: state.time / act.to };
+  // 구역 지도가 없는 방 하나짜리에서는 남은 아군을 여기에 적는다
+  const allies = state.garrison ? ` · 아군 ${garrisonCounts(state).reduce((n, g) => n + g.active, 0)}명` : '';
+  if (!o.def.leader) return { text: `목표: 지휘실 장치를 ${formatClock(Math.ceil(act.to - state.time))} 더 지켜라 — ${keyText}${allies}`, progress: state.time / act.to };
   if (state.time < act.from) return { text: `숨 고르기 — ${formatClock(Math.ceil(act.from - state.time))} 뒤 ${act.name} 침입. 이동하라`, progress: null };
   if (o.act < o.def.acts.length - 1) return { text: `목표: ${act.name} 방어 — 다음 막까지 ${formatClock(Math.ceil(act.to - state.time))} · ${keyText}`, progress: (state.time - act.from) / (act.to - act.from) };
   if (!o.leader) return { text: `목표: 지휘실 사수 — 침공 대장까지 ${formatClock(Math.ceil(o.def.leader.time - state.time))} · ${keyText}`, progress: key.hp / key.maxHp };
@@ -229,6 +232,10 @@ export function eventNotice(ev: GameEvent): string | null {
       return '차량이 도착했다.';
     case 'breachWarning':
       return '침입 예고 — 벽 너머에서 소리가 난다.';
+    case 'allyArrived':
+      return `${ev.name} ${ev.count}명이 도착했다.`;
+    case 'allyGroupLost':
+      return `${ev.name}가 모두 쓰러졌다. 곁에 머물면 일으킬 수 있다.`;
     case 'deviceLost':
       return ev.key ? '지휘실이 함락됐다.' : `${ev.name} 상실 — 적이 더 몰려온다.`;
     case 'coreStopped':

@@ -5,6 +5,7 @@ import type { DefensePlan } from '../arena/plan';
 import type { DefendObjectiveDef } from '../content/chapters';
 import { distSq } from '../core/math';
 import { createEnemy } from './enemies';
+import { allyTarget } from './garrison';
 import type { Enemy, EnemyShot, RunState } from './state';
 import { sees, setPathGoal } from './walls';
 
@@ -176,7 +177,7 @@ function assignGoals(state: RunState, o: DefendObjectiveState): void {
   for (const e of state.enemies) {
     if (!e.alive) continue;
     const siege = e.commander === true || (e.id % 10) / 10 < o.def.siegeShare;
-    const near = siege && state.squad.some((s) => s.state === 'active' && distSq(e.x, e.y, s.x, s.y) < TURN_RANGE * TURN_RANGE && sees(state, e, s));
+    const near = siege && (state.squad.some((s) => s.state === 'active' && distSq(e.x, e.y, s.x, s.y) < TURN_RANGE * TURN_RANGE && sees(state, e, s)) || allyTarget(state, e, TURN_RANGE * TURN_RANGE) !== null);
     const d = siege && !near ? deviceFor(state, o, e.x, e.y) : null;
     if (d) e.goal = d.id;
     else delete e.goal;

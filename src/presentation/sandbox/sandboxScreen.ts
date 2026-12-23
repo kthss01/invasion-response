@@ -504,6 +504,11 @@ export class SandboxScreen {
     body.append(...ruleToggles(g, put, ''));
     body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지 작전의 적 계통(자동)에 쓰인다. 비밀 작전은 인간 적을 끔으로 두어도 응답회가 나온다(외계 무리 40%). 시드가 같으면 같은 전개가 나온다.'));
     if (defend) {
+      body.append(
+        toggle('아군 방어조', g.garrison, (v) => put({ garrison: v }), 'garrison'),
+        toggle('대군 (약한 적 5배)', g.horde, (v) => put({ horde: v }), 'horde'),
+        el('p', 'sbx-note', '아군 방어조는 스스로 장치를 지킨다(옅은 몸, 조 색 고리). 쓰러진 아군은 곁에 5초 머물면 일어난다. 여기서 죽어도 표시만 한다 [잠정].'),
+      );
       const text =
         defend === 'room'
           ? '세 곳에서 몰려오는 적에게서 지휘실 장치를 90초 동안 지킨다. 벽 때문에 도망칠 곳이 없다.'
@@ -739,6 +744,7 @@ export class SandboxScreen {
     for (const d of r.devices ?? []) rows.push([d.name, d.left > 0 ? `남은 내구 ${d.left}%` : '파괴됨']);
     if (r.shift) rows.push(['분대 레벨 (뱀서 전환)', String(r.shift.level)], ['고른 전술', r.shift.tactics.length ? r.shift.tactics.map((t) => `${t.name} ${t.rank}단계`).join(', ') : '없음']);
     if (r.bystanders) rows.push(['일반인', `대피 ${r.bystanders.escaped}명, 희생 ${r.bystanders.lost}명`]);
+    if (r.garrison) rows.push(...r.garrison.groups.map((g): [string, string] => [`아군 ${g.name}`, g.text]), ['아군이 처치한 비율', `${r.garrison.killShare}%`]);
     stats.append(...rows.map(([k, v]) => statPair(k, v)));
     const table = el('table', 'sbx-table');
     const head = el('tr');

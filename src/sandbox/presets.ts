@@ -77,6 +77,8 @@ function defendPreset(id: string, name: string, desc: string, mission: 'defend:r
         foundry: [],
         rival: 'off',
         scene: defaultScene(),
+        garrison: true,
+        horde: true,
       }),
     }),
   };

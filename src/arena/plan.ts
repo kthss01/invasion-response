@@ -1,6 +1,7 @@
 // 기지 방어전의 배치 데이터 (docs/design/13-base-defense.md 2절). 벽과 문은 실내 맵(interior/layout.ts)이 맡고,
 // 여기에는 방 이름, 지킬 장치, 침입 지점만 담는다. 좌표는 모두 월드 단위, 분대는 (0, 0)에서 시작한다.
 import type { FacilityId } from '../content/facilities';
+import type { GarrisonGroupDef } from '../content/garrison';
 import type { InteriorLayout } from '../interior/layout';
 
 export interface Rect {
@@ -52,6 +53,10 @@ export interface DefensePlan {
   breaches: DefenseBreach[];
   /** 격벽으로 막아 둔 방 (표시용, 들어갈 수 없다) */
   sealed: DefenseRoom[];
+  /** 스스로 싸우는 아군 방어조 (결정 83). 없으면 분대만 싸운다 */
+  garrison?: readonly GarrisonGroupDef[];
+  /** 대군: 약한 무리 적이 훨씬 많이 나온다 (결정 83) */
+  horde?: boolean;
 }
 
 /** 출격 입력에 함께 담는 실내 맵과 방어 배치 */

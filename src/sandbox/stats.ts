@@ -5,6 +5,7 @@ import { findItem } from '../content/items';
 import { findPsiAbility } from '../content/psi';
 import { TACTIC_IDS, TACTICS } from '../content/survivorShift';
 import { fieldLoot } from '../simulation/loot';
+import { garrisonCounts } from '../simulation/garrison';
 import type { GameEvent, RunState } from '../simulation/state';
 import { COVERT_AGENT_RESULT } from '../content/covertMissions';
 import { covertAgentStatus, type CovertObjectiveState } from '../simulation/covert';
@@ -95,6 +96,8 @@ export interface GroundSummary {
   /** 응답회 시험 결과 (켜지 않은 런은 없음) */
   /** 기지 방어전: 장치별 남은 내구 % */
   devices?: { name: string; left: number }[];
+  /** 기지 방어전의 아군 방어조: 조별 인원과 아군이 쓰러뜨린 적의 비율 % */
+  garrison?: { groups: { name: string; text: string }[]; killShare: number };
   /** 비밀 작전: 어디까지 했는가, 요원의 결과 (요원이 없는 작전이면 null) */
   covert?: { part: string; agent: string | null };
   rival?: { cells: number; arrived: number; killed: number; escaped: number; volleys: number; beacons: string | null; avgFightSec: number | null };
@@ -172,9 +175,17 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
     downs: tally.downs,
     revives: tally.revives,
     ...(state.objective.kind === 'defend' ? { devices: state.objective.devices.map((d) => ({ name: d.name, left: Math.ceil((d.hp / d.maxHp) * 100) })) } : {}),
+    ...(state.garrison ? { garrison: garrisonSummary(state, state.garrison.kills) } : {}),
     ...(state.objective.kind === 'covert' ? { covert: covertSummary(state, state.objective) } : {}),
     ...(state.bystanders ? { bystanders: { escaped: state.bystanders.escaped, lost: state.bystanders.lost } } : {}),
     ...(state.rival ? { rival: rivalSummary(state.rival, sumRivalKills(state.killLog.killsByEnemy)) } : {}),
+  };
+}
+
+function garrisonSummary(state: RunState, kills: number): NonNullable<GroundSummary['garrison']> {
+  return {
+    groups: garrisonCounts(state).map((g) => ({ name: g.name, text: g.arrived ? `${g.total}명 중 활동 ${g.active} · 쓰러짐 ${g.downed} · 전사 ${g.dead}` : '도착 전' })),
+    killShare: state.kills > 0 ? Math.round((kills / state.kills) * 100) : 0,
   };
 }
 

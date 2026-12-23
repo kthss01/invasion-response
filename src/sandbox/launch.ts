@@ -7,6 +7,7 @@ import { CRASH_SITES } from '../content/ufos';
 import { findFoundryProject } from '../content/foundry';
 import { MECH_NAME, type MechSuitTier } from '../content/mech';
 import { makeInterceptor } from '../content/aircraft';
+import { GARRISON } from '../content/garrison';
 import { INTERIORS } from '../content/interiors';
 import { PILOT_CALLSIGNS, PILOT_RANKS, STARTING_SKILL_POINTS } from '../content/pilots';
 import { findChapter } from '../content/chapters';
@@ -175,7 +176,12 @@ export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
   if (g.hpCells) launch.hpCells = true; // 체력 칸 규칙 시험 (설계 17)
   if (g.bystanders) launch.bystanders = true; // 전장의 일반인 (결정 85)
   // 실내전 시험 (결정 70): 맵을 밖에서 지어 넘긴다 (기지 방어전과 같은 길, RunLaunch.interior)
-  if (defend) Object.assign(launch, sandboxArena(defend, g.seed)); // 기지 방어전은 자기 전장(interior)과 방어 배치(defense)를 쓴다
+  if (defend) {
+    // 기지 방어전은 자기 전장(interior)과 방어 배치(defense)를 쓴다
+    const { interior, defense } = sandboxArena(defend, g.seed);
+    launch.interior = interior;
+    launch.defense = { ...defense, ...(g.garrison ? { garrison: GARRISON[defense.scenario] } : {}), ...(g.horde ? { horde: true } : {}) };
+  }
   else if (g.interior !== 'none') launch.interior = INTERIORS[g.interior](g.seed);
   if (g.survivorShift && shiftAvailable(g)) launch.survivorShift = {}; // 뱀서 전환 (결정 79)
   return launch;

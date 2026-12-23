@@ -7,6 +7,7 @@ import { bystanderTarget } from './bystanders';
 import { vehicleTarget } from './escort';
 import { rivalActive, rivalCrowdMul, rivalSpawnPoint } from './rival/beacon';
 import { crowdSpeedMul, crowdSteerAngle, giveCrowdRoles, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
+import { allyTarget } from './garrison';
 import { infectorTarget, isGrabbing, updateInfestation } from './infestation';
 import { updateControllers } from './controllers';
 import { assaultSpeedMul, updateTroopers } from './troopers';
@@ -190,11 +191,13 @@ export function updateCommanders(state: RunState): void {
 }
 
 /** 적이 노리는 지점: 가장 가까운 활동 중 대원, 없으면 분대 중심 */
-export function enemyTarget(state: RunState, e: { x: number; y: number; goal?: string }): { x: number; y: number } {
+export function enemyTarget(state: RunState, e: { x: number; y: number; goal?: string; id?: number }): { x: number; y: number } {
   const g = e.goal === undefined ? undefined : state.walls?.goals.get(e.goal); // 지킬 장치로 가는 적
   if (g) return g;
   const near = targetSoldier(state, e.x, e.y); // 보호색 피부로 숨은 대원은 멀리 본다 (genes.ts)
   const s = mechTaunt(state, e, near) ?? near; // 기갑병이 가까이 있으면 먼저 노린다
+  const a = s === near ? allyTarget(state, e, s ? distSq(e.x, e.y, s.x, s.y) : Infinity) : null; // 더 가까이 보이는 아군 방어조
+  if (a) return a;
   const v = vehicleTarget(state, e.x, e.y, s ? distSq(e.x, e.y, s.x, s.y) : Infinity); // 호송 차량이 더 가까우면 차량
   return v ?? s ?? state.player;
 }

@@ -2,7 +2,7 @@
 // 공통 계약: src/squad/contract.ts. 모든 수치·명칭은 [잠정]이다.
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
 import { findCovertOperation } from '../content/covertMissions';
-import { BASE_DEFENSE } from '../content/baseDefense';
+import { defenseChapter } from '../content/baseDefense';
 import { GENERAL_OPERATIONS } from '../content/operations';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
 import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
@@ -88,7 +88,7 @@ export function resolveLaunch(input: RunLaunch | ChapterDef | undefined, seed: n
   if (!input) return { launch: storyLaunch(DEFAULT_CHAPTER, seed), chapter: DEFAULT_CHAPTER };
   if (isLaunch(input)) {
     if (input.squad.length === 0) throw new Error('출격 분대가 비어 있습니다');
-    return { launch: input, chapter: input.defense ? BASE_DEFENSE[input.defense.scenario] : missionChapter(input.mission) };
+    return { launch: input, chapter: input.defense ? defenseChapter(input.defense) : missionChapter(input.mission) };
   }
   return { launch: storyLaunch(input, seed), chapter: input };
 }

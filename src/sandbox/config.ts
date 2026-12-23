@@ -146,6 +146,9 @@ export interface SandboxGroundConfig {
   hpCells: boolean;
   /** 전장의 일반인 (결정 85). 사람이 있을 만한 야외 장소에서만 나온다 (content/bystanders.ts) */
   bystanders: boolean;
+  /** 기지 방어전: 스스로 싸우는 아군 방어조와 대군 (결정 83) */
+  garrison: boolean;
+  horde: boolean;
   seed: number;
 }
 
@@ -344,6 +347,8 @@ export function defaultConfig(): SandboxConfig {
       survivorShift: false,
       hpCells: false,
       bystanders: false,
+      garrison: true,
+      horde: true,
       seed: 1,
     },
     air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, scene: defaultAirScene(), seed: 1 },
@@ -428,6 +433,8 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     survivorShift: o.survivorShift === true,
     hpCells: o.hpCells === true,
     bystanders: o.bystanders === true,
+    garrison: o.garrison !== false,
+    horde: o.horde !== false,
     seed: normalizeSeed(o.seed, d.seed),
   };
 }

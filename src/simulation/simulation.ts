@@ -30,6 +30,7 @@ import { ticksPerSecond, type RunState } from './state';
 import { updatePaths } from './walls';
 import { updateDefendSpawn } from './defend';
 import { openTacticChoice, updateShift } from './shift';
+import { updateGarrison } from './garrison';
 import { updateWeapons } from './weapons';
 
 /** 이동 입력 설정 (대각선은 길이 1로 보정) */
@@ -90,6 +91,7 @@ export function step(state: RunState): void {
   updateCells(state, dt); // 체력 칸 규칙 (켜진 런만)
   updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)
   updateMechs(state, dt); // 기갑병 슈트 능력 (기갑병이 있을 때만)
+  updateGarrison(state, dt); // 기지 방어전의 아군 방어조 (있을 때만)
   updateWeapons(state, dt);
   applyContactDamage(state);
   updateEnemyShots(state, dt);

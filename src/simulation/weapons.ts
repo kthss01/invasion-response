@@ -33,6 +33,7 @@ import {
 import { activeCommand } from './squad';
 import { mechSpreadMul } from './mech';
 import { squadGunStats } from './gunStats';
+import { healAllies } from './garrison';
 import { nextManualReloads } from './reload';
 import type { SquadWeaponStats } from '../content/balance';
 import { RIVAL_STATS } from '../content/rival';
@@ -603,6 +604,7 @@ function medicHeal(state: RunState, s: Soldier): void {
       }
     }
   }
+  healAllies(state, s.x, s.y, h.radius, amount);
   state.events.push({ type: 'squadHeal', index: s.index, x: s.x, y: s.y, radius: h.radius });
   if (hasAbility(s, 'support_medic_kit')) triggerAbility(state, s, 'support_medic_kit');
   onSquadHeal(state, s);
@@ -813,7 +815,7 @@ function updateProjectiles(state: RunState, dt: number): void {
         state.events.push({ type: 'abilityTriggered', index: pr.owner, abilityId: 'sniper_execute', x: hit.x, y: hit.y });
       }
       if (pr.crit || far > 1) state.events.push({ type: 'critHit', index: pr.owner, id: hit.id, x: hit.x, y: hit.y, damage: dealt });
-      damageEnemy(state, hit, dealt, pr.owner);
+      if (damageEnemy(state, hit, dealt, pr.owner) && pr.ally) state.garrison!.kills += 1;
       if (pr.owner >= 0 && hit.alive) {
         applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
         onProjectileHit(state, pr.owner, hit, pr.kind); // 돌파 사격 밀어내기·탄막·경직탄 (결정 54)

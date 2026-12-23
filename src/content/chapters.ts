@@ -3,6 +3,7 @@
 // 챕터별 제목·목표·적·수치는 미확정이라 모두 [잠정]이다. UI 연결 전까지 프로덕션 화면에는 노출하지 않는다.
 // 챕터 1은 현행 v0.1 규칙과 완전히 같아야 한다(덮어쓰기 없음 → 밸런스 객체를 그대로 사용).
 import type { Balance, EnemyKind, SpawnKind, SpawnSegment } from './balance';
+import { hordeSchedule, type HordeDef } from './garrison';
 import { validateBalance } from './validate';
 import type { InteriorId } from './interiors';
 import type { CovertMode } from './covertMissions';
@@ -243,6 +244,8 @@ export interface ChapterDef {
   spawn?: {
     schedule?: SpawnSegment[];
     weightScale?: Partial<Record<SpawnKind, number>>;
+    /** 대군 (결정 83): 무리 적을 늘리고 하나하나 약하게 한다 */
+    horde?: HordeDef;
   };
   /**
    * 스토리 작전으로 처음 나갈 때만 거는 완화 [잠정] (08 3절): 신병뿐인 첫 두 작전은 배우면서 이길 만하게.
@@ -595,7 +598,7 @@ export function resolveChapterBalance(balance: Balance, chapter: ChapterDef): Ba
   const bossTime = chapter.boss.time;
   const timeLimit = chapter.timeLimit;
   const spawn = chapter.spawn;
-  if (bossTime === undefined && timeLimit === undefined && !spawn?.schedule && !spawn?.weightScale) return balance;
+  if (bossTime === undefined && timeLimit === undefined && !spawn?.schedule && !spawn?.weightScale && !spawn?.horde) return balance;
 
   const b = structuredClone(balance);
   if (bossTime !== undefined) b.run.bossTime = bossTime;
@@ -610,6 +613,15 @@ export function resolveChapterBalance(balance: Balance, chapter: ChapterDef): Ba
         const factor = scale[kind];
         if (factor !== undefined) seg.weights[kind] = (seg.weights[kind] ?? 0) * factor;
       }
+    }
+  }
+  if (spawn?.horde) {
+    const h = spawn.horde;
+    b.spawn.schedule = hordeSchedule(b.spawn.schedule, h);
+    b.spawn.maxActive = h.maxActive;
+    for (const k of h.crowd) {
+      b.enemies[k].hp = Math.max(1, Math.round(b.enemies[k].hp * h.hpMul));
+      b.enemies[k].contactDamage = Math.max(1, Math.round(b.enemies[k].contactDamage * h.damageMul));
     }
   }
   return b;

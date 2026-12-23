@@ -439,7 +439,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'defense',
     name: '방 하나 지키기',
     line: '지휘실 벽이 뚫린다. 장치를 90초 동안 지킨다. 가장 짧은 시험.',
-    watch: ['침입 지점 예고 5초', '적이 장치와 분대를 나눠 노리는지', '장치 내구가 깎이는 빠르기'],
+    watch: ['적이 물결로 몰려올 때 버틸 만한지', '40초에 도착하는 대기조가 도움이 되는지', '아군과 분대가 한눈에 구별되는지'],
     apply: (c) => defense(c, 'defend-room'),
   },
   {
@@ -448,7 +448,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'defense',
     name: '기지 방어 — 처음부터',
     line: '지하 2층 기지. 격납고 → 시설 두 곳 → 지휘실, 침공 대장까지 약 6분.',
-    watch: ['막이 바뀔 때 옮겨 갈 시간이 충분한지', '시설 두 곳을 오가는 부담', '문과 통로에서 싸우는 느낌'],
+    watch: ['아군이 버티는 방과 내가 갈 방을 고르는 재미', '적의 수와 문·통로의 밀도', '쓰러진 아군을 일으키러 갈 만한지'],
     apply: (c) => defense(c, 'defend-base'),
   },
   {

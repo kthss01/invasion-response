@@ -26,6 +26,7 @@ import type { RivalAgent, RivalRun } from './rival/cell';
 import { createGelRun, type GelRun } from './gel';
 import { createLootRng } from './loot';
 import type { SoldierGenes } from './genes';
+import { createGarrison, type GarrisonState } from './garrison';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import { createShift, shiftEnabled, type ShiftRun } from './shift';
 import { shiftBalance } from './shiftHorde';
@@ -410,6 +411,8 @@ export interface Projectile {
   eliteMul: number;
   /** 명중 기록 여부 (탄 하나는 한 번만 명중으로 센다) */
   counted: boolean;
+  /** 아군 방어조가 쏜 탄 (garrison.ts, 처치 집계용) */
+  ally?: true;
   /** 치명타 탄 (저격총, 12.9): 맞으면 critHit 이벤트 */
   crit?: boolean;
   /** 급소 사격 탄 (결정 54): 엘리트·지휘·보스가 아닌 적은 한 발에 처치 */
@@ -599,6 +602,12 @@ export type GameEvent =
   /** 기지 방어전: 침입 예고·개방, 장치를 잃음 (key = 지휘실) */
   | { type: 'breachWarning'; x: number; y: number }
   | { type: 'breachOpened'; x: number; y: number }
+  /** 아군 방어조 (garrison.ts): 지원 도착, 발사, 쓰러짐, 전사, 한 조에 움직이는 사람이 없음 */
+  | { type: 'allyArrived'; name: string; count: number; x: number; y: number }
+  | { type: 'allyFired'; x: number; y: number; dirX: number; dirY: number }
+  | { type: 'allyDowned'; x: number; y: number }
+  | { type: 'allyKilled'; x: number; y: number }
+  | { type: 'allyGroupLost'; name: string; x: number; y: number }
   | { type: 'deviceLost'; x: number; y: number; name: string; key: boolean }
   /** 비행체 돌입: 제어반을 끔(남은 수) / 조종실에 지휘 개체 등장 / 자리를 떠나 싸우기 시작 / 처치 */
   | { type: 'consoleCut'; x: number; y: number; remaining: number }
@@ -657,6 +666,8 @@ export interface SandboxRunOptions {
 
 export interface RunState {
   balance: Balance;
+  /** 기지 방어전의 아군 방어조 (garrison.ts). 없는 작전에는 없다 */
+  garrison?: GarrisonState;
   /** 통제체 분대 쉼 (controllers.ts): 마지막 정신 교란이 풀린 뒤 새 예고를 막는 남은 초. 없으면 0 */
   mindRestLeft?: number;
   /** 감응 (psi.ts): 전용 난수와 방어 구역. 감응병이 없는 런에는 없다 */
@@ -862,6 +873,7 @@ export function createRunState(
   const psi = createPsiRun(seed, state.squad);
   if (psi) state.psi = psi;
   if (shiftOn) state.shift = createShift(run, balance, seed);
+  if (run.defense?.garrison) state.garrison = createGarrison(seed, run.defense.garrison);
   syncAnchor(state);
   const bystanders = createBystanders(state);
   if (bystanders) state.bystanders = bystanders;

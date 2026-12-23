@@ -23,7 +23,7 @@ import { run, wipe } from './helpers';
 
 function defend(id: SandboxDefendId, seed = 1): { s: RunState; o: DefendObjectiveState } {
   const base = defaultConfig().ground;
-  const s = createRunState(seed, structuredClone(BALANCE), buildRunLaunch({ ...base, mission: `defend:${id}`, seed }));
+  const s = createRunState(seed, structuredClone(BALANCE), buildRunLaunch({ ...base, mission: `defend:${id}`, garrison: false, horde: false, seed }));
   if (s.objective.kind !== 'defend') throw new Error('방어 목표가 아니다');
   return { s, o: s.objective };
 }
@@ -197,10 +197,11 @@ describe('벽과 결정성', () => {
 
   it('상황 카드: 마지막 방어는 3막 직전에서 시작하고, 앞 막의 침입 지점은 닫혀 있다', () => {
     const c = findScenario('defend-final')!.apply(defaultConfig());
-    const s = createRunState(5, structuredClone(BALANCE), buildRunLaunch(c.ground));
+    const s = createRunState(5, structuredClone(BALANCE), buildRunLaunch({ ...c.ground, horde: false }));
     s.sandbox = { invincible: false, spawnPaused: false };
     applyScene(s, c.ground.scene);
     step(s);
+    expect(s.garrison!.groups.every((g) => g.arrived && g.members.length === 4)).toBe(true); // 도중에 시작해도 지원조까지 와 있다
     const o = s.objective;
     if (o.kind !== 'defend') throw new Error('방어 목표가 아니다');
     expect(s.time).toBeGreaterThan(231);

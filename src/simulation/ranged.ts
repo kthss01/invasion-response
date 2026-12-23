@@ -4,6 +4,7 @@ import { distSq } from '../core/math';
 import { enemyTarget } from './enemies';
 import { shotHitsDevice } from './defend';
 import { shotHitsVehicle } from './escort';
+import { shotHitsAlly } from './garrison';
 import { damageSoldier } from './squad';
 import { glidesOnGround } from './gliders';
 import { isPsiHeld, wardStopsShot } from './psi';
@@ -86,7 +87,7 @@ export function updateEnemyShots(state: RunState, dt: number): void {
           break;
         }
       }
-      if (s.alive && (shotHitsVehicle(state, s) || shotHitsDevice(state, s))) s.alive = false;
+      if (s.alive && (shotHitsVehicle(state, s) || shotHitsAlly(state, s) || shotHitsDevice(state, s))) s.alive = false;
       // 대원 판정이 먼저다: 엄폐물에 붙어 있어도 이미 닿은 탄은 맞는다
       if (!s.alive || !state.cover) continue;
       const inside = state.cover.at(s.x, s.y);

@@ -28,6 +28,7 @@ import { drawBreakerGround, drawDashLane } from './aliens/breakerView';
 import { drawRivalAims, drawRivalGround, drawRivals } from './rivalView';
 import { SpriteBank, setActiveSpriteBank, type Grid, type SpriteBuildOptions } from './sprites';
 import { FirstSightTracker, sightKey, type FirstSight } from './firstSight';
+import { drawGarrison } from './garrisonView';
 import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawState } from './squadView';
 import { updateSquadPoses } from './squadPoseDraw';
 import { drawSquadFireFx, noteSquadFireEvents } from './squadFireFx';
@@ -444,6 +445,7 @@ export class Renderer {
       drawObjectiveOver(ctx, state, at); // 적 탄·조준 예고·엘리트 (objectiveView.ts)
       this.drawOrbit(state, at);
       if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
+      drawGarrison(ctx, this.spritesEnabled ? this.sprites : null, state, at, inView); // 기지 방어전의 아군 방어조 (garrisonView.ts)
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속

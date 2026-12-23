@@ -192,6 +192,8 @@ const SIMPLE: Record<string, SoundId> = {
   breachWarning: 'enemy_aim',
   breachOpened: 'stage_change',
   deviceLost: 'shield_break',
+  allyArrived: 'radio',
+  allyGroupLost: 'shield_break',
   // 실내 문 [잠정]: 벽에 맞은 탄은 자주 나와 소리를 내지 않는다
   doorMoved: 'debris',
   // 비행체 돌입 [잠정]
@@ -219,6 +221,8 @@ const SIMPLE: Record<string, SoundId> = {
 
 /** 알지만 소리를 내지 않는 이벤트: 같은 틱의 다른 이벤트가 소리를 낸다 */
 const SILENT_EVENTS = new Set([
+  'allyDowned', // 아군 방어조: 한 사람씩은 조용히, 조가 무너질 때만 알린다 (allyGroupLost)
+  'allyKilled',
   'vehicleHurt', // 호송 차량 피격: 0.5초마다 날 수 있다
   'soldierLeftBehind', // 같은 틱에 soldierKilled → kia
   'gelAppeared', // 같은 틱의 radio 가 소리를 낸다
@@ -342,6 +346,9 @@ interface ReloadTrack {
   lastAmmo: number;
 }
 
+/** 아군 방어조 총성의 음량 배율 [잠정] */
+const ALLY_FIRE_GAIN = 0.35;
+
 /** 이 매핑이 아는 이벤트 종류 (테스트에서 GameEvent 와 대조) */
 export const HANDLED_EVENTS: readonly string[] = [
   ...Object.keys(SIMPLE),
@@ -353,6 +360,7 @@ export const HANDLED_EVENTS: readonly string[] = [
   'bossAction',
   'linkBroken',
   'soldierFired',
+  'allyFired',
   'xpPicked',
   'shardPicked',
   'squadLevelUp',
@@ -709,6 +717,13 @@ export class RunAudioDirector {
         case 'explosion': {
           const size = blastSize(ev.radius);
           out.push({ id: size === 'small' ? 'explosion_small' : size === 'large' ? 'explosion_large' : 'explosion', ...place(ev.x, ev.y) });
+          break;
+        }
+        case 'allyFired': {
+          // 아군 방어조의 총성은 작게: 분대의 총소리를 덮지 않는다
+          const f = fireSound('rifle', 'conventional');
+          const at = place(ev.x, ev.y);
+          if (f) out.push({ id: f.id, ...at, gain: (at.gain ?? 1) * ALLY_FIRE_GAIN });
           break;
         }
         case 'soldierFired': {

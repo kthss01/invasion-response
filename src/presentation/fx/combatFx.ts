@@ -165,6 +165,9 @@ export class CombatFx {
         case 'structureDestroyed':
           structureBlast(kit, ev.x, ev.y);
           break;
+        case 'allyFired':
+          if (kit.visible(ev.x, ev.y, 0)) this.weapon.fired('rifle', 'conventional', -1, ev.x, ev.y, ev.dirX, ev.dirY);
+          break;
         case 'soldierFired':
           this.weapon.fired(ev.kind, this.state?.squad[ev.index]?.tier ?? 'conventional', ev.index, ev.x, ev.y, ev.dirX, ev.dirY);
           break;

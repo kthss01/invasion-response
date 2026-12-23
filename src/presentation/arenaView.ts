@@ -1,5 +1,6 @@
 // 기지 방어전 표시 (docs/design/13-base-defense.md) [잠정]: 방 이름, 장치, 침입 지점, 구역 지도. 바닥과 벽은 실내 맵 그림이, 장치와 침입 지점 그림은 missionArt/ 가 맡는다.
 // 상태를 읽기만 하고 애니메이션은 시뮬레이션 시간을 쓴다.
+import { GARRISON_COLORS, drawGarrisonRow } from './garrisonView';
 import { roomAt, type DefensePlan, type Rect } from '../arena/plan';
 import type { FacilityId } from '../content/facilities';
 import { OBJECTIVE_COLORS } from '../content/visuals';
@@ -110,7 +111,7 @@ export function defensePanelLayout(state: RunState, o: DefendObjectiveState): { 
   const spanY = Math.max(...all.map((r) => r.y1)) - y0;
   const k = Math.min(MAP_W / (Math.max(...all.map((r) => r.x1)) - x0), MAP_H / spanY);
   const mapH = spanY * k;
-  return { x0, y0, k, mapH, w: MAP_W + 20, h: mapH + 24 + o.devices.length * 20 };
+  return { x0, y0, k, mapH, w: MAP_W + 20, h: mapH + 24 + (o.devices.length + (state.garrison ? 1 : 0)) * 20 };
 }
 
 /** 구역 지도와 장치 상태 (화면 좌표). (left, top) = 왼쪽 위 모서리 (자리는 defensePanelPlace.ts), scale = 배율. 방이 하나면 그리지 않는다 */
@@ -149,6 +150,10 @@ export function drawDefensePanel(ctx: CanvasRenderingContext2D, state: RunState,
     ctx.arc((b.x - x0) * k, (b.y - y0) * k, 3, 0, Math.PI * 2);
     ctx.fill();
   }
+  state.garrison?.groups.forEach((g, i) => {
+    ctx.fillStyle = GARRISON_COLORS[i % GARRISON_COLORS.length];
+    for (const a of g.members) if (a.state === 'active') ctx.fillRect((a.x - x0) * k - 1, (a.y - y0) * k - 1, 2, 2);
+  });
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc((state.player.x - x0) * k, (state.player.y - y0) * k, 3.5, 0, Math.PI * 2);
@@ -164,5 +169,6 @@ export function drawDefensePanel(ctx: CanvasRenderingContext2D, state: RunState,
     const n = counts[d.room];
     ctx.fillText(d.hp <= 0 ? '파괴됨' : `${n > 0 ? `적 ${n} · ` : ''}${Math.ceil((d.hp / d.maxHp) * 100)}%`, MAP_W, ty);
   });
+  if (state.garrison) drawGarrisonRow(ctx, state, MAP_W, mapH + 16 + o.devices.length * 20);
   ctx.restore();
 }

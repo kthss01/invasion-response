@@ -238,6 +238,8 @@ await page.waitForFunction(() => window.__sl.app.mode === 'run' && window.__sl.a
 st = await ev(() => { const s = window.__sl.app.state; return { rooms: s.walls ? s.launch.defense.rooms.length : 0, devices: s.objective.devices.length, inv: s.sandbox.invincible }; });
 check('기지 방어전: 기지를 눕힌 전장, 장치 4곳, 무적 꺼짐', st.rooms >= 5 && st.devices === 4 && st.inv === false, JSON.stringify(st));
 check('기지 방어전: 탈출 버튼 없음', !(await page.locator('.tac-extract').isVisible()) && (await page.locator('[data-action="tb-extract"]').count()) === 0);
+st = await ev(() => { const s = window.__sl.app.state; window.__sl.fastForwardAuto(1); return { allies: s.garrison.groups.map((g) => g.members.length), max: s.balance.spawn.maxActive }; });
+check('기지 방어전: 경비조·대기조 8명과 대군 상한 500', JSON.stringify(st.allies) === '[4,4,0]' && st.max === 500, JSON.stringify(st));
 await ev(() => window.__sl.fastForwardAuto(30));
 await wait(400);
 await shot('3b-defend-run');

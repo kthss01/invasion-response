@@ -1,6 +1,7 @@
 // 기지 방어전 (docs/design/13-base-defense.md 3절) [잠정]. 지금은 테스트 모드에서만 나온다. 수치와 문구는 모두 [잠정].
-import type { DefenseScenario } from '../arena/plan';
+import type { DefensePlan, DefenseScenario } from '../arena/plan';
 import type { ChapterDef } from './chapters';
+import { HORDE } from './garrison';
 
 export const BASE_DEFENSE: Readonly<Record<DefenseScenario, ChapterDef>> = {
   /** 0단계: 방 하나에서 장치를 90초 지킨다 */
@@ -69,3 +70,9 @@ export const BASE_DEFENSE: Readonly<Record<DefenseScenario, ChapterDef>> = {
     ],
   },
 };
+
+/** 이 방어 배치의 작전 정의. 대군이면 생성 일정과 무리 적의 수치를 바꾼다 */
+export function defenseChapter(plan: Pick<DefensePlan, 'scenario' | 'horde'>): ChapterDef {
+  const c = BASE_DEFENSE[plan.scenario];
+  return plan.horde ? { ...c, spawn: { ...c.spawn, horde: HORDE } } : c;
+}
