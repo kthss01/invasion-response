@@ -7,7 +7,7 @@ import { spawnPoint, waveAngle } from '../src/simulation/enemies';
 import { defaultSquad, resolveMissionBalance, storyLaunch } from '../src/simulation/launch';
 import { createRunState } from '../src/simulation/state';
 import type { WeaponTier } from '../src/squad/contract';
-import { abilityMix, findStage, stageLaunch } from '../tools/level/stages';
+import { CAMPAIGN_STAGES, STAGES, abilityMix, findStage, stageLaunch } from '../tools/level/stages';
 
 /** 챕터 n 작전을 위협도 threat 로 나갈 때의 밸런스 (기본은 일반 미션) */
 function at(n: number, threat: number, story = false, size = 4): Balance {
@@ -163,6 +163,17 @@ describe('능력 비교 측정 (tools/level)', () => {
         const rest = (x: typeof m) => x.abilities.filter((id) => id !== 'assault_breach_fire' && id !== 'assault_quick_recover');
         expect(rest(m)).toEqual(rest(b[i]));
       });
+    }
+  });
+
+  it('측정 단계 이름은 겹치지 않고, 날짜별 단계는 상한이 하한보다 약하지 않다', () => {
+    const ids = [...STAGES, ...CAMPAIGN_STAGES].map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const hi of CAMPAIGN_STAGES.filter((s) => s.id === s.id.toUpperCase())) {
+      const lo = findStage(hi.id.toLowerCase());
+      expect(hi.threat).toBe(lo.threat);
+      expect(hi.rank).toBeGreaterThan(lo.rank);
+      expect(hi.classes.length).toBeGreaterThanOrEqual(lo.classes.length);
     }
   });
 });
