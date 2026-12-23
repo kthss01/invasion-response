@@ -16,7 +16,7 @@
   display: none;
 }
 
-.loadout {
+.loadout-window {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -273,11 +273,11 @@
   margin-top: var(--sp-1);
 }
 
-.loadout .tactics {
+.loadout-window .tactics {
   padding-top: var(--sp-2);
 }
 
-.loadout .tactic-desc {
+.loadout-window .tactic-desc {
   padding-left: 0;
   color: var(--ink-2);
   font-size: var(--fs-label);

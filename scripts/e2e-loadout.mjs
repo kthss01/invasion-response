@@ -25,7 +25,7 @@ const waitMode = (mode) => page.waitForFunction((m) => window.__sl.app.mode === 
 const soldier = (id) => page.evaluate((i) => structuredClone(window.__sl.app.flow.campaign.roster.find((s) => s.id === i)), id);
 const stock = (item) => page.evaluate((i) => window.__sl.app.flow.campaign.inventory[i] ?? 0, item);
 const focused = () => page.evaluate(() => ({ ...document.activeElement?.dataset }));
-const win = '.loadout-overlay:not(.hidden) .loadout';
+const win = '.loadout-overlay:not(.hidden) .loadout-window';
 const opt = (key) => `${win} .lo-option[data-option="${key}"]`;
 const stat = (key) => page.locator(`${win} .lo-stat[data-stat="${key}"]`).textContent();
 /** 창이 화면 안에 있고 안쪽 스크롤이 없는가 */

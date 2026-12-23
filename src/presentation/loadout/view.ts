@@ -78,7 +78,7 @@ function optionButton(o: LoadoutOption, size: ArtSize, locked: boolean, cb: Load
 export function renderLoadout(vm: BaseViewModel, s: SoldierRecord, ui: LoadoutUi, cb: LoadoutCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
   const view = loadoutOf(vm, s);
   const locked = view.locked !== null;
-  const root = el('section', 'loadout ui-modal', undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${s.name} 장비` });
+  const root = el('section', 'loadout-window ui-modal', undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${s.name} 장비` });
 
   const head = el('header', 'lo-head');
   const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
