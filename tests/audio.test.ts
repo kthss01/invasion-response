@@ -669,6 +669,16 @@ const AIR_EVENTS: AirEvent[] = [
   { type: 'mineArmed', x: 0, y: 0 },
   { type: 'moduleUsed', module: 'chaff' },
   { type: 'craftLost', x: 0, y: 0 },
+  { type: 'missileLocked', weapon: 'air-missile-heavy', x: 0, y: 0 },
+  { type: 'missileFired', weapon: 'air-missile-multi', x: 0, y: 0, count: 8 },
+  { type: 'missileHit', weapon: 'air-missile', x: 0, y: 0 },
+  { type: 'partDestroyed', part: 'turret', x: 0, y: 0 },
+  { type: 'enemyMissileWarn', x: 0, y: 0 },
+  { type: 'enemyMissileFired', x: 0, y: 0 },
+  { type: 'enemyMissileDown', x: 0, y: 0 },
+  { type: 'flare', x: 0, y: 0 },
+  { type: 'wingOrder', order: 'focus' },
+  { type: 'leadChanged', name: '까마귀 2', slot: 1, x: 0, y: 0 },
   { type: 'runEnded', outcome: 'shotDown' },
 ];
 
@@ -683,6 +693,14 @@ describe('요격 공중전 소리', () => {
       const out = new AirAudioDirector().update(airView({ events: [ev] }));
       expect(out.sounds.length, ev.type).toBe(1);
       expect(isSoundId(out.sounds[0].id)).toBe(true);
+    }
+  });
+
+  it('동료 기체의 경고·피격·회피는 편대장 경고음을 내지 않는다 (결정 56)', () => {
+    const d = new AirAudioDirector();
+    for (const type of ['hullWarning', 'enemyMissileWarn', 'craftHit', 'roll']) {
+      expect(d.update(airView({ events: [{ type, x: 0, y: 0, wing: true }] })).sounds, type).toEqual([]);
+      expect(d.update(airView({ events: [{ type, x: 0, y: 0 }] })).sounds.length, type).toBe(1);
     }
   });
 

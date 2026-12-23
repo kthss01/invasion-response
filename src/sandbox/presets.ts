@@ -121,18 +121,42 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
     apply: (c) => ({
       ...c,
       lab: 'air',
-      air: normalizeAir({ ...c.air, hullType: 'interceptor-adv', weaponPart: 'air-lance', moduleParts: ['mod-plating', 'mod-fcs'], ufoClass: 'command', alienStage: 8 }),
+      air: normalizeAir({ ...c.air, hullType: 'interceptor-adv', weaponPart: 'air-lance', missilePart: 'air-missile-multi', wing: [], moduleParts: ['mod-plating', 'mod-fcs'], ufoClass: 'command', alienStage: 8 }),
     }),
   },
   {
     id: 'air-scout',
     name: '공중전 첫 요격',
-    desc: '기본 요격기 · 미사일 · 소형 정찰선',
+    desc: '기본 요격기 · 기관포 + 중형 미사일 · 소형 정찰선',
     lab: 'air',
     apply: (c) => ({
       ...c,
       lab: 'air',
-      air: normalizeAir({ ...c.air, hullType: 'interceptor', weaponPart: 'air-missile', moduleParts: [], ufoClass: 'scoutSmall', alienStage: 0 }),
+      air: normalizeAir({ ...c.air, hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], wing: [], ufoClass: 'scoutSmall', alienStage: 0 }),
+    }),
+  },
+  {
+    id: 'air-squadron',
+    name: '공중전 3기 편대',
+    desc: '레이저 편대 · 소형·중형·대형 미사일 분담 · 전투함',
+    lab: 'air',
+    apply: (c) => ({
+      ...c,
+      lab: 'air',
+      air: normalizeAir({
+        ...c.air,
+        hullType: 'interceptor',
+        weaponPart: 'air-laser',
+        missilePart: 'air-missile-heavy',
+        moduleParts: ['mod-dodge'],
+        wing: [
+          { weaponPart: 'air-cannon', missilePart: 'air-missile-multi' },
+          { weaponPart: 'air-laser', missilePart: 'air-missile' },
+        ],
+        order: 'escort',
+        ufoClass: 'warship',
+        alienStage: 2,
+      }),
     }),
   },
 ];

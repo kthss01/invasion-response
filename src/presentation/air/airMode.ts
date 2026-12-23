@@ -3,11 +3,11 @@
 //   const run = startAirRun(launch, { onEnd: (report) => { ...메타 반영, run 은 이미 정리됨 } });
 //   run.stop(); // 강제 종료(보고 없음)
 // 화면이 떠 있는 동안 키 입력은 이 화면이 먼저 받고 아래 화면으로 전달하지 않는다.
-import { abortAir, airRoll, createAirRun, setAirAim, setAirBoost, setAirInput, stepAir, useModule, type AirState } from '../../air/air';
+import { abortAir, airRoll, createAirRun, fireMissile, setAirAim, setAirBoost, setAirInput, setWingOrder, stepAir, useModule, type AirState } from '../../air/air';
 import { airBotInput } from '../../air/bot';
 import { applyBotInput } from '../../air/botRun';
 import type { AirEvent } from '../../air/state';
-import { airRepairAfter } from '../../content/aircraft';
+import { airRepairAfter, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { AIR_RUN } from '../../content/airWaves';
 import { audio } from '../../audio';
 import type { AirLaunch, AirReport } from '../../squad/contract';
@@ -61,6 +61,8 @@ const MOVE: Record<string, [number, number]> = {
   KeyD: [1, 0],
   ArrowRight: [1, 0],
 };
+/** 편대 명령 키 (Digit1~3) */
+const ORDER_KEYS: Record<string, WingOrder> = Object.fromEntries((Object.keys(WING_ORDERS) as WingOrder[]).map((id) => [`Digit${WING_ORDERS[id].key}`, id]));
 /** 마우스를 이 시간(초) 동안 움직이지 않으면 자동 조준으로 돌아간다 (좌클릭을 누르고 있으면 계속 수동) */
 const AIM_IDLE = 2.5;
 const MAX_FRAME = 0.1;
@@ -71,7 +73,7 @@ const OUTCOME_TEXT: Record<AirReport['outcome'], { title: string; tone: string; 
   shotDown: { title: '모선 격추', tone: 'good', desc: '추락 지점이 확인되었습니다. 회수 작전을 준비하십시오.' },
   escaped: { title: '접촉 상실 — 모선 이탈', tone: 'warn', desc: '교전 시간 안에 격추하지 못해 모선이 요격 범위를 벗어났습니다.' },
   aborted: { title: '요격 중단 — 철수', tone: 'warn', desc: '기체를 보존하고 귀환합니다.' },
-  lost: { title: '요격기 격추됨', tone: 'bad', desc: '기체와 장착 부품을 잃었습니다. 조종사는 비상 탈출했습니다.' },
+  lost: { title: '요격기 격추됨', tone: 'bad', desc: '출격한 기체와 장착 부품을 모두 잃었습니다. 조종사는 비상 탈출했습니다.' },
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -150,6 +152,8 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       row,
       el('div', 'air-hint', '이동 WASD·방향키 · 회피 기동 Space·우클릭 · 부스트 Shift(누르고 있기) · 능동 모듈 Q / E'),
       el('div', 'air-hint', '무장은 자동 사격 · 마우스를 움직이면 그 방향으로 조준(좌클릭 유지 = 조준 고정, 2.5초 멈추면 자동 조준) · 철수 Esc 길게'),
+      el('div', 'air-hint', '미사일은 스스로 고정해 쏜다 · 대형 미사일만 고정된 뒤 R · 적 미사일은 회피 기동으로 떨치거나 기관포로 격추 · 유인탄은 자동'),
+      ...(state.wingSize > 1 ? [el('div', 'air-hint', `편대 명령 ${Object.values(WING_ORDERS).map((o) => `${o.key} ${o.name}`).join(' · ')}`)] : []),
     );
     showPanel(panel);
   }
@@ -159,13 +163,25 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     const panel = el('div', `air-panel air-result tone-${o.tone}`);
     panel.append(el('div', 'air-kicker', '요격 보고'), el('h2', undefined, o.title), el('p', 'air-desc', o.desc));
     const rec = launch.interceptor;
-    const repair = report.outcome === 'lost' ? null : airRepairAfter(report.hullAfter, rec.hullMax);
+    // 편대면 기체별 표로 보이고, 한 대면 지금까지처럼 요약에 함께 적는다
+    const crew = state.craft.slice().sort((a, b) => a.slot - b.slot);
+    const solo = crew.length === 1;
+    const repairText = (hull: number, max: number): string => {
+      const r = airRepairAfter(hull, max);
+      return r.status === 'rearming' ? '재무장 1일' : `수리 ${r.days}일`;
+    };
+    const lost = crew.filter((c) => !c.alive);
+    if (report.outcome !== 'lost' && lost.length > 0) panel.append(el('p', 'air-desc', `${lost.map((c) => c.name).join(', ')} 손실. 조종사는 비상 탈출했습니다.`));
     const rows: [string, string][] = [
-      ['기체', `${rec.name} (${state.weapon.name})`],
+      ...(solo ? ([['기체', `${rec.name} (${crew[0].weapon.name}${crew[0].missile ? ` + ${crew[0].missile.name}` : ''})`]] as [string, string][]) : []),
       ['작은 비행체 처치', String(report.escortKills)],
       ['받은 피해', String(report.damageTaken)],
-      ['남은 내구', report.outcome === 'lost' ? '손실' : `${report.hullAfter} / ${rec.hullMax}`],
-      ['정비', repair ? (repair.status === 'rearming' ? '재무장 1일' : `수리 ${repair.days}일`) : '—'],
+      ...(solo
+        ? ([
+            ['남은 내구', crew[0].alive ? `${report.hullAfter} / ${rec.hullMax}` : '손실'],
+            ['정비', crew[0].alive ? repairText(report.hullAfter, rec.hullMax) : '—'],
+          ] as [string, string][])
+        : []),
       ['모선 HP', report.outcome === 'shotDown' ? '격추' : `${Math.round(report.bossHpFracAfter * 100)}% 남음`],
       ['교전 시간', `${Math.floor(report.timeSec / 60)}분 ${Math.floor(report.timeSec % 60)}초`],
     ];
@@ -177,7 +193,23 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     const ok = el('button', 'air-btn air-primary', '확인 (Enter)');
     ok.type = 'button';
     ok.addEventListener('click', () => finish(report));
-    panel.append(table, ok);
+    panel.append(table);
+    if (!solo) {
+      const total = crew.reduce((n, c) => n + c.stats.bossDamage, 0);
+      const grid = el('table', 'air-crew');
+      const head = el('tr');
+      for (const h of ['기체', '조종', '처치', '모선 피해', '받은 피해', '남은 내구', '정비']) head.append(el('th', undefined, h));
+      grid.append(head);
+      for (const c of crew) {
+        const tr = el('tr', c.alive ? undefined : 'lost');
+        const share = total > 0 ? Math.round((c.stats.bossDamage / total) * 100) : 0;
+        const cells = [`${c.slot + 1}. ${c.name}`, c.pilot?.callsign ?? '—', String(c.stats.escortKills), `${Math.round(c.stats.bossDamage)} (${share}%)`, String(Math.round(c.stats.damageTaken)), c.alive ? `${Math.round(c.hull)} / ${c.hullMax}` : '격추됨', c.alive ? repairText(c.hull, c.hullMax) : '손실'];
+        for (const v of cells) tr.append(el('td', undefined, v));
+        grid.append(tr);
+      }
+      panel.append(grid);
+    }
+    panel.append(ok);
     showPanel(panel);
   }
 
@@ -248,6 +280,8 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
         if (e.code === 'Space') airRoll(state);
         else if (e.code === 'KeyQ') useModule(state, 0);
         else if (e.code === 'KeyE') useModule(state, 1);
+        else if (e.code === 'KeyR') fireMissile(state);
+        else if (e.code in ORDER_KEYS) setWingOrder(state, ORDER_KEYS[e.code]);
         else if (e.code === 'Escape') escDownAt = clock;
         else if (e.code === 'KeyP') pause();
         break;

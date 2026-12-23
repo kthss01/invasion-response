@@ -3,6 +3,7 @@
 // 탄이 몰리면 회피 기동, 모선에서 멀면 부스트를 쓴다.
 import { AIR_MODULES } from '../content/aircraft';
 import type { AirState } from './state';
+import { avoidance } from './steer';
 
 export interface AirBotInput {
   x: number;
@@ -13,40 +14,17 @@ export interface AirBotInput {
   roll: boolean;
   /** 부스트 누름 */
   boost: boolean;
+  /** 대형 미사일 발사 키 (고정이 끝났을 때) */
+  missile: boolean;
 }
 
 export function airBotInput(state: AirState): AirBotInput {
   const c = state.craft[0];
-  let fx = 0;
-  let fy = 0;
-  let threat = 0;
-  // 위협 회피: 접근 중인 탄은 진행 방향 앞쪽 위치까지 보고 피한다
-  for (const s of state.enemyShots) {
-    const px = s.x + s.vx * 0.25;
-    const py = s.y + s.vy * 0.25;
-    const dx = c.x - px;
-    const dy = c.y - py;
-    const d = Math.hypot(dx, dy);
-    if (d < 170 && d > 1e-3) {
-      const w = ((170 - d) / 170) * 3.2;
-      fx += (dx / d) * w;
-      fy += (dy / d) * w;
-      if (d < 70) threat += 1;
-    }
-  }
-  for (const e of state.escorts) {
-    const dx = c.x - e.x;
-    const dy = c.y - e.y;
-    const d = Math.hypot(dx, dy);
-    const avoid = e.kind === 'mine' ? 150 : e.guarding ? 0 : 130;
-    if (d < avoid && d > 1e-3) {
-      const w = ((avoid - d) / avoid) * (e.kind === 'mine' ? 3 : 2);
-      fx += (dx / d) * w;
-      fy += (dy / d) * w;
-    }
-  }
+  const av = avoidance(state, c);
+  let fx = av.x;
+  let fy = av.y;
   const b = state.boss;
-  const range = state.weapon.range;
+  const range = c.weapon.range;
   let far = false;
   if (b && b.alive && b.dyingLeft < 0) {
     // 모선 쪽, 무장 사거리 안쪽 거리를 유지 (모선 기준 요격기 방향으로 hold 만큼 떨어진 지점)
@@ -73,8 +51,11 @@ export function airBotInput(state: AirState): AirBotInput {
     if (m.id === 'mod-track' && b && b.alive && state.contactLeft < 4 && b.hp / b.maxHp < 0.6) module = m.key;
   }
   // 회피 기동: 탄이 몰리면 쓴다 (충전이 있을 때)
-  const roll = threat >= 2 && c.rollCharges > 0 && c.dashLeft <= 0;
+  // 쫓아온 적 미사일도 회피 기동(유인탄)으로 떨친다
+  const roll = (av.threat >= 2 || av.missile < 100) && c.rollCharges > 0 && c.dashLeft <= 0;
+  // 대형은 보호막이 꺼진 모선에 쏘고, 막혀 있으면 뭉친 무리에 쏜다
+  const missile = c.missile?.manual === true && c.seek !== null && c.seek.left <= 0;
   const boost = far && c.boost > 0.35;
-  if (len < 0.15) return { x: 0, y: 0, module, roll, boost: false };
-  return { x: fx / len, y: fy / len, module, roll, boost };
+  if (len < 0.15) return { x: 0, y: 0, module, roll, boost: false, missile };
+  return { x: fx / len, y: fy / len, module, roll, boost, missile };
 }

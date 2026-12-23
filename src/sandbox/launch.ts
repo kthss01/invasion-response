@@ -142,9 +142,11 @@ export function crowdFamilyFor(g: SandboxGroundConfig): CrowdFamily | null {
 
 /** 테스트 공중전 → AirLaunch (기존 startAirRun 경로로 넘긴다) */
 export function buildAirLaunch(a: SandboxAirConfig): AirLaunch {
+  const missile = (id: string) => (id === 'none' ? null : id);
   return {
     contact: { id: 'sandbox-contact', ufoClass: a.ufoClass, bossHpFrac: 1 },
-    interceptor: makeInterceptor('sandbox-interceptor', '시험기', a.hullType, a.weaponPart, a.moduleParts),
+    interceptor: makeInterceptor('sandbox-interceptor', '시험기 1', a.hullType, a.weaponPart, a.moduleParts, missile(a.missilePart)),
+    wing: a.wing.map((w, i) => ({ interceptor: makeInterceptor(`sandbox-wing-${i + 1}`, `시험기 ${i + 2}`, a.hullType, w.weaponPart, a.moduleParts, missile(w.missilePart)) })),
     alienStage: a.alienStage,
     seed: a.seed,
   };

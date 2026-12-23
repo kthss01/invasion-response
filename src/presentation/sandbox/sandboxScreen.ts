@@ -3,7 +3,7 @@
 // 결과는 캠페인에 반영되지 않는다. 원작 UI·문구는 쓰지 않는다.
 import './sandbox.css';
 import { abilityOptions } from '../../content/classes';
-import { HULLS, AIR_WEAPONS, AIR_MODULES } from '../../content/aircraft';
+import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { CHAPTERS } from '../../content/chapters';
 import { CLASS_NAMES, itemName, RANK_NAMES, WEAPON_TIER_NAMES } from '../../content/content';
 import { findFoundryProject } from '../../content/foundry';
@@ -14,6 +14,7 @@ import { UFO_NAMES, ALIEN_STAGE_MAX } from '../../content/ufos';
 import type { RankIndex } from '../../squad/contract';
 import {
   armorIds,
+  airMissileIds,
   airWeaponIdsFor,
   defaultSoldier,
   groundFoundryIds,
@@ -356,11 +357,35 @@ export class SandboxScreen {
     const left = el('div', 'sbx-col');
     const right = el('div', 'sbx-col');
     const craft = section('■ 요격기', 'sbx-craft');
+    const guns = airWeaponIdsFor(a.hullType).map((id) => [id, AIR_WEAPONS[id].name] as const);
+    const missiles = airMissileIds().map((id) => [id, AIR_MISSILES[id]?.name ?? '없음'] as const);
     craft.body.append(
       select('기체 등급', a.hullType, Object.values(HULLS).map((h) => [h.id, `${h.name} (내구 ${h.hullMax} · 모듈 ${h.moduleSlots}칸)`] as const), (v) => put({ hullType: v }), 'hullType'),
-      select('무장 부품', a.weaponPart, airWeaponIdsFor(a.hullType).map((id) => [id, AIR_WEAPONS[id].name] as const), (v) => put({ weaponPart: v }), 'weaponPart'),
+      select('주무장', a.weaponPart, guns, (v) => put({ weaponPart: v }), 'weaponPart'),
+      select('미사일', a.missilePart, missiles, (v) => put({ missilePart: v }), 'missilePart'),
     );
-    craft.body.append(el('p', 'sbx-note', AIR_WEAPONS[a.weaponPart]?.desc ?? ''));
+    craft.body.append(el('p', 'sbx-note', [AIR_WEAPONS[a.weaponPart]?.desc, AIR_MISSILES[a.missilePart]?.desc].filter(Boolean).join(' ')));
+    if (AIR_MISSILES[a.missilePart]?.manual) craft.body.append(toggle('대형 미사일도 자동 발사 (비교용)', a.autoHeavy, (v) => put({ autoHeavy: v }), 'autoHeavy'));
+    // 편대 (결정 56): 기체 수와 동료별 무장, 시작 명령
+    const wing = section(`■ 편대 · ${a.wing.length + 1}기`, 'sbx-wing');
+    wing.body.append(
+      select('기체 수', a.wing.length + 1, Array.from({ length: AIR_WING.maxCraft }, (_, i) => [i + 1, `${i + 1}기`] as const), (v) => {
+        const n = Number(v) - 1;
+        put({ wing: Array.from({ length: n }, (_, i) => a.wing[i] ?? { weaponPart: a.weaponPart, missilePart: a.missilePart }) });
+      }, 'wingCount'),
+    );
+    a.wing.forEach((w, i) => {
+      const edit = (patch: Partial<typeof w>): void => put({ wing: a.wing.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+      wing.body.append(
+        select(`동료 ${i + 1} 주무장`, w.weaponPart, guns, (v) => edit({ weaponPart: v }), `wing-${i}-weapon`),
+        select(`동료 ${i + 1} 미사일`, w.missilePart, missiles, (v) => edit({ missilePart: v }), `wing-${i}-missile`),
+      );
+    });
+    if (a.wing.length > 0) {
+      const orders = Object.entries(WING_ORDERS) as [WingOrder, (typeof WING_ORDERS)[WingOrder]][];
+      wing.body.append(select('시작 명령', a.order, orders.map(([id, o]) => [id, `${o.key}. ${o.name}`] as const), (v) => put({ order: v }), 'wingOrder'));
+      wing.body.append(el('p', 'sbx-note', `동료의 기체 등급과 모듈은 편대장과 같다. 화력은 편대장의 ${Math.round(AIR_WING.fireMul * 100)}%다.`));
+    }
     const slots = moduleSlotsFor(a.hullType);
     const mods = section(`■ 보조 모듈 · ${a.moduleParts.length} / ${slots}칸`, 'sbx-modules');
     for (const m of Object.values(AIR_MODULES)) {
@@ -372,7 +397,7 @@ export class SandboxScreen {
       mods.body.append(b);
     }
     mods.body.append(el('p', 'sbx-note', '능동 모듈은 Q/E 로 쓰고, 수동 모듈은 늘 켜져 있다 (결정 42).'));
-    left.append(craft.root, mods.root);
+    left.append(craft.root, wing.root, mods.root);
     const target = section('■ 표적 비행체', 'sbx-target');
     target.body.append(
       select('비행체 등급', a.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'airUfoClass'),
@@ -389,6 +414,7 @@ export class SandboxScreen {
   private airControlsNote(): HTMLElement {
     const sec = section('■ 조작', 'sbx-air-controls');
     sec.body.append(el('p', 'sbx-note', '이동 WASD·방향키 · 조준 마우스 · 회피 기동 Space·우클릭 · 부스트 Shift(누르고 있기) · 능동 모듈 Q / E'));
+    sec.body.append(el('p', 'sbx-note', '대형 미사일 R(고정된 뒤) · 편대 명령 1 모선 집중 / 2 호위기 처리 / 3 모여서 방어 · 소형·중형 미사일은 스스로 쏜다'));
     return sec.root;
   }
 
@@ -454,6 +480,7 @@ export class SandboxScreen {
   }
 
   private airResult(r: AirSummary): HTMLElement {
+    const wrap = el('div', 'sbx-air-result');
     const stats = el('dl', 'sbx-dl');
     const rows: [string, string][] = [
       ['기체 · 무장', `${r.craft} · ${r.weapon}`],
@@ -466,8 +493,26 @@ export class SandboxScreen {
       ['발사 수', String(r.shotsFired)],
       ['파일럿', r.pilot],
       ['교란포 마무리', r.disruptorKill ? '예' : '아니오'],
+      ['부순 모선 부위', String(r.partsDestroyed)],
     ];
     stats.append(...rows.map(([k, v]) => statPair(k, v)));
-    return stats;
+    const sheet = (heads: string[], lines: string[][]): HTMLElement => {
+      const t = el('table', 'sbx-table');
+      const head = el('tr');
+      for (const h of heads) head.append(el('th', undefined, h));
+      t.append(head);
+      for (const line of lines) {
+        const tr = el('tr');
+        for (const v of line) tr.append(el('td', undefined, v));
+        t.append(tr);
+      }
+      return t;
+    };
+    wrap.append(
+      stats,
+      sheet(['기체', '무장', '내구', '처치', '모선 피해', '받은 피해'], r.crew.map((c) => [c.name, c.arms, c.hull, String(c.escortKills), `${c.bossDamage} (${c.bossShare}%)`, String(c.damageTaken)])),
+      sheet(['무장', '작은 비행체 피해', '초과 피해', '모선 피해'], r.weapons.map((w) => [w.name, String(w.escort), `${w.overkill}%`, String(w.boss)])),
+    );
+    return wrap;
   }
 }

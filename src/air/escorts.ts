@@ -2,16 +2,24 @@
 import { AIR_RUN, ESCORTS, type EscortKind } from '../content/airWaves';
 import { damageCraft } from './craft';
 import { killEscort } from './combat';
-import type { AirState, Escort } from './state';
+import type { AirState, Craft, Escort } from './state';
 
 function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
+/** 새 비행체가 쫓을 기체: 편대면 편대장 절반, 나머지를 동료가 나눠 받는다 */
+function pickPrey(state: AirState): Craft {
+  const alive = state.craft.filter((c) => c.alive);
+  if (alive.length <= 1) return alive[0] ?? state.craft[0];
+  const r = state.rng.next() * alive.length;
+  return alive[r < alive.length / 2 ? 0 : 1 + Math.min(alive.length - 2, Math.floor(((r - alive.length / 2) / (alive.length / 2)) * (alive.length - 1)))];
+}
+
 export function createEscort(state: AirState, kind: EscortKind, x: number, y: number): Escort | null {
   if (state.escorts.length >= AIR_RUN.maxEscorts) return null;
   const d = ESCORTS[kind];
-  const c = state.craft[0];
+  const c = pickPrey(state);
   const heading = Math.atan2(c.y - y, c.x - x);
   const hp = Math.round(d.hp * state.stageMul.hp);
   const e: Escort = {
@@ -37,6 +45,7 @@ export function createEscort(state: AirState, kind: EscortKind, x: number, y: nu
     fuse: -1,
     orbitAngle: 0,
     guarding: false,
+    target: c,
     droneReady: 0,
   };
   state.escorts.push(e);
@@ -52,19 +61,21 @@ function steerToward(e: Escort, tx: number, ty: number, dt: number): void {
 
 /** 요격정 행동 */
 export function moveEscorts(state: AirState, dt: number): void {
-  const c = state.craft[0];
+  const lead = state.craft[0];
   const b = state.boss;
   const despawn2 = AIR_RUN.despawnDistance * AIR_RUN.despawnDistance;
   for (const e of state.escorts) {
     if (!e.alive) continue;
+    // 쫓던 기체가 격추되면 편대장을 쫓는다
+    if (!e.target.alive) e.target = lead;
+    const c = e.target;
     if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
     if (e.droneReady > 0) e.droneReady = Math.max(0, e.droneReady - dt);
     const def = ESCORTS[e.kind];
     switch (e.kind) {
       case 'mine': {
         if (state.outcome) break;
-        const d2 = (c.x - e.x) ** 2 + (c.y - e.y) ** 2;
-        if (e.fuse < 0 && c.alive && d2 <= (def.triggerRadius ?? 80) ** 2) {
+        if (e.fuse < 0 && state.craft.some((o) => o.alive && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= (def.triggerRadius ?? 80) ** 2)) {
           e.fuse = def.fuse ?? 0.6;
           state.events.push({ type: 'mineArmed', x: e.x, y: e.y });
         }
@@ -73,7 +84,9 @@ export function moveEscorts(state: AirState, dt: number): void {
           if (e.fuse <= 0) {
             const r = def.blastRadius ?? 80;
             state.events.push({ type: 'explosion', x: e.x, y: e.y, radius: r, source: 'mine' });
-            if (c.alive && (c.x - e.x) ** 2 + (c.y - e.y) ** 2 <= (r + c.radius) ** 2) damageCraft(state, c, def.blastDamage ?? 20);
+            for (const o of state.craft) {
+              if (o.alive && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= (r + o.radius) ** 2) damageCraft(state, o, def.blastDamage ?? 20);
+            }
             killEscort(state, e, false);
           }
         }
@@ -139,7 +152,7 @@ export function moveEscorts(state: AirState, dt: number): void {
     e.x += e.vx * dt;
     e.y += e.vy * dt;
     // 멀리 벗어난 적은 정리한다 (보상 없음). 보스 호위 방패정은 남긴다
-    if (!e.guarding && (e.x - c.x) ** 2 + (e.y - c.y) ** 2 > despawn2) {
+    if (!e.guarding && (e.x - lead.x) ** 2 + (e.y - lead.y) ** 2 > despawn2) {
       e.alive = false;
     }
   }
@@ -195,7 +208,6 @@ export function fireEnemyShot(
 }
 
 export function updateEnemyShots(state: AirState, dt: number): void {
-  const c = state.craft[0];
   for (const s of state.enemyShots) {
     if (!s.alive) continue;
     s.x += s.vx * dt;
@@ -205,12 +217,14 @@ export function updateEnemyShots(state: AirState, dt: number): void {
       s.alive = false;
       continue;
     }
-    if (!c.alive || state.outcome) continue;
-    const r = c.radius * 0.8 + s.radius; // 판정은 기체보다 조금 작게 (탄막 회피 감각)
-    if ((s.x - c.x) ** 2 + (s.y - c.y) ** 2 <= r * r) {
-      if (c.invuln > 0) continue; // 무적 중에는 탄이 통과한다
+    for (const c of state.craft) {
+      if (state.outcome) break;
+      if (!c.alive || c.invuln > 0) continue; // 무적 중에는 탄이 통과한다
+      const r = c.radius * 0.8 + s.radius; // 판정은 기체보다 조금 작게 (탄막 회피 감각)
+      if ((s.x - c.x) ** 2 + (s.y - c.y) ** 2 > r * r) continue;
       s.alive = false;
       damageCraft(state, c, s.damage);
+      break;
     }
   }
 }

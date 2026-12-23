@@ -122,7 +122,7 @@ export interface LaunchDef {
   weights: Partial<Record<EscortKind, number>>;
 }
 
-/** 선체 포탑: 일정 간격으로 요격기를 조준해 짧게 연사한다 (파괴 불가) */
+/** 선체 포탑: 일정 간격으로 요격기를 조준해 짧게 연사한다. 부술 수 있다 (결정 56) */
 export interface TurretDef {
   count: number;
   interval: number;
@@ -131,6 +131,14 @@ export interface TurretDef {
   shotSpeed: number;
   damage: number;
   range: number;
+}
+
+/** 유도 미사일 (결정 56, 04 문서 4.14.6): 경고 뒤 서로 다른 기체를 쫓는다 */
+export interface UfoMissileDef {
+  /** 한 번에 쏘는 수 (편대 기체 수만큼 더 쏜다) */
+  count: number;
+  interval: number;
+  damage: number;
 }
 
 export interface UfoDef {
@@ -156,6 +164,8 @@ export interface UfoDef {
   hangars: number;
   launch: LaunchDef;
   turrets: TurretDef;
+  /** 유도 미사일 (없으면 쏘지 않는다) */
+  missiles?: UfoMissileDef;
   /** 군집 드론 떼·사격정 편대·기뢰 살포 시점 (교전 진행도 = max(모선 손상, 경과 시간 비율)) */
   swarms: number[];
   formations: number[];
@@ -171,8 +181,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'scoutSmall',
     name: '소형 정찰선',
     timeSec: 60,
-    // 런 안 레벨업이 없어진 뒤(결정 47) 시작 장비·신참 파일럿으로 이기도록 1000 → 760 [잠정]
-    bossHp: 760,
+    // 결정 47에서 760. 미사일 칸이 따로 생겨 화력이 늘어난 만큼 올렸다 (결정 56) [잠정]
+    bossHp: 1400,
     bossRadius: 34,
     bossDamageReduction: 0,
     bossAgility: 1,
@@ -192,8 +202,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'scoutLarge',
     name: '대형 정찰선',
     timeSec: 75,
-    // 결정 47 재조정 1700 → 1250 [잠정]
-    bossHp: 1250,
+    // 결정 47에서 1250, 결정 56 재조정 [잠정]
+    bossHp: 3100,
     bossRadius: 40,
     bossDamageReduction: 0,
     bossAgility: 1,
@@ -213,7 +223,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'abductor',
     name: '포획선',
     timeSec: 90,
-    bossHp: 2700,
+    bossHp: 5800,
     bossRadius: 46,
     bossDamageReduction: 0,
     bossAgility: 0.9,
@@ -233,7 +243,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'transport',
     name: '수송선',
     timeSec: 100,
-    bossHp: 3000,
+    bossHp: 6200,
     bossRadius: 52,
     bossDamageReduction: 0.3,
     bossAgility: 0.6,
@@ -244,6 +254,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     hangars: 4,
     launch: { interval: 2.5, group: [3, 5], weights: { gunship: 2, rusher: 1 } },
     turrets: { count: 3, interval: 3, burst: 2, shotSpeed: 280, damage: 6, range: 620 },
+    missiles: { count: 1, interval: 9, damage: 16 },
     swarms: [0.6],
     formations: [0.3, 0.65],
     mineFields: [],
@@ -253,7 +264,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'warship',
     name: '전투함',
     timeSec: 120,
-    bossHp: 4000,
+    bossHp: 10000,
     bossRadius: 56,
     bossDamageReduction: 0.1,
     bossAgility: 0.9,
@@ -266,7 +277,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     patternGap: 1.7,
     hangars: 4,
     launch: { interval: 2.4, group: [3, 5], weights: { rusher: 3, gunship: 2, mine: 0.3 } },
-    turrets: { count: 4, interval: 2.8, burst: 3, shotSpeed: 320, damage: 6, range: 650 },
+    turrets: { count: 4, interval: 2.8, burst: 3, shotSpeed: 320, damage: 8, range: 650 },
+    missiles: { count: 2, interval: 9, damage: 18 },
     swarms: [0.3, 0.6, 0.85],
     formations: [0.45, 0.8],
     mineFields: [0.5],
@@ -276,7 +288,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'command',
     name: '지휘함',
     timeSec: 150,
-    bossHp: 5600,
+    bossHp: 16000,
     bossRadius: 60,
     bossDamageReduction: 0.15,
     bossAgility: 1.8,
@@ -290,7 +302,8 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     patternGap: 1.6,
     hangars: 6,
     launch: { interval: 2.2, group: [3, 5], weights: { rusher: 3, gunship: 2.5, mine: 0.4 } },
-    turrets: { count: 4, interval: 2.6, burst: 3, shotSpeed: 340, damage: 7, range: 680 },
+    turrets: { count: 4, interval: 2.6, burst: 3, shotSpeed: 340, damage: 9, range: 680 },
+    missiles: { count: 2, interval: 7.5, damage: 20 },
     swarms: [0.25, 0.5, 0.75, 0.9],
     formations: [0.35, 0.6, 0.85],
     mineFields: [0.4, 0.7],
@@ -300,7 +313,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     id: 'hunter',
     name: '위성 사냥선',
     timeSec: 60,
-    bossHp: 1200,
+    bossHp: 2700,
     bossRadius: 36,
     bossDamageReduction: 0,
     bossAgility: 1.4,
@@ -311,6 +324,7 @@ export const UFOS: Record<UfoClass, UfoDef> = {
     hangars: 2,
     launch: { interval: 2.3, group: [2, 4], weights: { rusher: 2, swarm: 1 } },
     turrets: { count: 2, interval: 2.6, burst: 3, shotSpeed: 360, damage: 5, range: 640 },
+    missiles: { count: 1, interval: 8, damage: 14 },
     swarms: [0.45, 0.8],
     formations: [],
     mineFields: [],
@@ -319,6 +333,33 @@ export const UFOS: Record<UfoClass, UfoDef> = {
 };
 
 export const UFO_ORDER: UfoClass[] = ['scoutSmall', 'scoutLarge', 'abductor', 'transport', 'warship', 'command', 'hunter'];
+
+// ─── 모선 부위와 적 미사일 (결정 56, 04 문서 4.14.5·4.14.6) ───
+
+/** 모선 부위 [잠정]: 포탑·출격구는 부술 수 있다. 부위 HP = base + 모선 기본 HP × frac */
+export const BOSS_PARTS = {
+  turret: { base: 60, frac: 0.02, radius: 11 },
+  hangar: { base: 90, frac: 0.03, radius: 13 },
+  /** 부위를 겨눈 탄이 본체에도 주는 피해 비율, 본체를 맞힌 탄이 가까운 부위에도 주는 피해 비율 */
+  coreFrac: 0.5,
+  strayFrac: 0.5,
+  /** 부위가 부서지면 유폭으로 모선이 잃는 최대 HP 비율 */
+  blastFrac: 0.025,
+  /** 출격구가 모두 살아 있을 때 대비, 하나만 남았을 때의 발진 빈도 */
+  launchFloor: 0.45,
+} as const;
+
+/** 적 유도 미사일 [잠정]. 요격기보다 느리게 돌고 수명이 있어 급선회로 뿌리칠 수 있다 */
+export const ENEMY_MISSILE = {
+  warn: 0.8,
+  speed: 285,
+  turnRate: 1.9,
+  life: 5.5,
+  hp: 10,
+  radius: 7,
+  first: 7,
+  max: 12,
+} as const;
 
 // ─── 런 공통 수치 ───
 

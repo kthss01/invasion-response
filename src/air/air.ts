@@ -1,19 +1,25 @@
 // 공중전 시뮬레이션 진입점. 시스템 실행 순서를 이 파일 한 곳에서 관리한다.
 // 사용: const s = createAirRun(launch); 매 고정 틱 setAirInput(s, x, y); stepAir(s);
 // 조준 setAirAim(s, 각|null), 부스트 setAirBoost(s, 누름), 회피 기동 airRoll(s).
-// 능동 모듈은 useModule(s, key), 철수는 abortAir(s). 런 안 레벨업은 없다(결정 47).
+// 능동 모듈은 useModule(s, key), 대형 미사일은 fireMissile(s), 편대 명령은 setWingOrder(s, 명령), 철수는 abortAir(s).
+// 런 안 레벨업은 없다(결정 47). s.craft[0] 이 언제나 지금 플레이어가 모는 기체다(결정 56 편대).
 // s.phase === 'ended' 가 되면 s.report (AirReport) 를 메타에 넘긴다.
 import { normalizeInput } from '../core/math';
 import { AIR_RUN } from '../content/airWaves';
-import type { AirReport } from '../squad/contract';
+import type { AirCrewResult, AirReport } from '../squad/contract';
 import { updateBoss } from './boss';
 import { updateCraft } from './craft';
 import { applyContactDamage, moveEscorts, rebuildHash, updateEnemyShots } from './escorts';
-import { type AirState } from './state';
-import { updateWeapons } from './weapons';
+import { updateEnemyMissiles } from './enemyMissiles';
+import { updateMissiles } from './missiles';
+import { type AirState, type Craft } from './state';
+import { updateGuns, updateProjectiles } from './weapons';
+import { updateWing } from './wing';
 
 export { createAirRun, type AirState } from './state';
 export { useModule, airRoll } from './craft';
+export { fireMissile } from './missiles';
+export { setWingOrder } from './wing';
 
 /** 이동 입력 (대각선은 길이 1로 보정) */
 export function setAirInput(state: AirState, x: number, y: number): void {
@@ -44,17 +50,18 @@ function compact(state: AirState): void {
   state.escorts = state.escorts.filter((e) => e.alive);
   state.shots = state.shots.filter((s) => s.alive);
   state.enemyShots = state.enemyShots.filter((s) => s.alive);
+  state.enemyMissiles = state.enemyMissiles.filter((m) => m.alive);
 }
 
 /** 종료 연출: 결과가 정해진 뒤 잠깐 세계를 움직이고 끝낸다 (피해·생성 없음) */
 function updateEnding(state: AirState, dt: number): void {
-  const c = state.craft[0];
-  if (state.outcome === 'aborted' && c.alive) {
-    // 철수: 아래쪽으로 급선회해 이탈
-    c.vy += 900 * dt;
-    c.heading = Math.atan2(c.vy, c.vx);
-  }
-  if (c.alive) {
+  for (const c of state.craft) {
+    if (!c.alive) continue;
+    if (state.outcome === 'aborted') {
+      // 철수: 아래쪽으로 급선회해 이탈
+      c.vy += 900 * dt;
+      c.heading = Math.atan2(c.vy, c.vx);
+    }
     c.x += c.vx * dt;
     c.y += c.vy * dt;
   }
@@ -63,6 +70,7 @@ function updateEnding(state: AirState, dt: number): void {
     s.x += s.vx * dt;
     s.y += s.vy * dt;
   }
+  updateEnemyMissiles(state, dt);
   state.endingLeft -= dt;
   if (state.endingLeft <= 0) finish(state);
 }
@@ -75,8 +83,8 @@ function finish(state: AirState): void {
 
 /**
  * 고정 1틱(1/60초) 진행. 'playing' 단계에서만 진행된다.
- * 처리 순서: 시간 → 요격기 이동·모듈 → 모선(이동·페이즈·발진·포탑·탄막) → 작은 비행체 행동
- * → 공간 해시 → 무장·탄 → 접촉 피해 → 적 탄 → 정리
+ * 처리 순서: 시간 → 동료 판단 → 요격기 이동·모듈 → 모선(이동·페이즈·발진·포탑·미사일·탄막) → 작은 비행체 행동
+ * → 공간 해시 → 주무장 → 미사일 고정·발사 → 탄 → 접촉 피해 → 적 탄 → 적 미사일 → 정리
  */
 export function stepAir(state: AirState): void {
   if (state.phase !== 'playing') return;
@@ -88,13 +96,17 @@ export function stepAir(state: AirState): void {
     compact(state);
     return;
   }
+  updateWing(state, dt);
   updateCraft(state, dt);
   updateBoss(state, dt);
   moveEscorts(state, dt);
   rebuildHash(state);
-  updateWeapons(state, dt);
+  updateGuns(state, dt);
+  updateMissiles(state, dt);
+  updateProjectiles(state, dt);
   applyContactDamage(state);
   updateEnemyShots(state, dt);
+  updateEnemyMissiles(state, dt);
   compact(state);
   const st = state.stats;
   st.peakEscorts = Math.max(st.peakEscorts, state.escorts.length);
@@ -105,9 +117,26 @@ export function stepAir(state: AirState): void {
   }
 }
 
-/** 결과 보고 (04 문서 8.3 AirReport). 종료 전에 부르면 지금까지의 값으로 만든다 */
+/** 기체 하나의 결과 (4.15): 생존·내구·처치·모선 피해를 기체와 파일럿마다 따로 반영한다 */
+function crewResult(c: Craft): AirCrewResult {
+  return {
+    interceptorId: c.id,
+    pilotId: c.pilot?.id ?? null,
+    survived: c.alive,
+    hullAfter: c.alive ? Math.round(c.hull) : 0,
+    escortKills: c.stats.escortKills,
+    damageTaken: c.stats.damageTaken,
+    bossDamage: c.stats.bossDamage,
+  };
+}
+
+/**
+ * 결과 보고 (04 문서 8.3 AirReport). 종료 전에 부르면 지금까지의 값으로 만든다.
+ * interceptorId·hullAfter·pilotId 는 출격 때의 편대장기(자리 0) 기준이고, escortKills·damageTaken 은 편대 합계다.
+ */
 export function buildAirReport(state: AirState): AirReport {
-  const c = state.craft[0];
+  const crew = state.craft.slice().sort((p, q) => p.slot - q.slot);
+  const c = crew[0];
   const b = state.boss;
   const outcome = state.outcome ?? 'aborted';
   const bossHpFracAfter = outcome === 'shotDown' ? 0 : b ? b.hp / b.maxHp : state.bossHpFracStart;
@@ -116,7 +145,7 @@ export function buildAirReport(state: AirState): AirReport {
     contactId: state.launch.contact.id,
     interceptorId: c.id,
     outcome,
-    hullAfter: outcome === 'lost' ? 0 : Math.round(c.hull),
+    hullAfter: c.alive ? Math.round(c.hull) : 0,
     bossHpFracAfter: +bossHpFracAfter.toFixed(4),
     escortKills: state.stats.escortKills,
     damageTaken: state.stats.damageTaken,
@@ -131,17 +160,8 @@ export function buildAirReport(state: AirState): AirReport {
           }
         : null,
     timeSec: +state.time.toFixed(2),
-    pilotId: state.pilot?.id ?? null,
-    crew: [
-      {
-        interceptorId: c.id,
-        pilotId: state.pilot?.id ?? null,
-        survived: outcome !== 'lost',
-        hullAfter: outcome === 'lost' ? 0 : Math.round(c.hull),
-        escortKills: state.stats.escortKills,
-        damageTaken: state.stats.damageTaken,
-      },
-    ],
+    pilotId: c.pilot?.id ?? null,
+    crew: crew.map(crewResult),
   };
 }
 
@@ -173,7 +193,12 @@ export function airStateHash(state: AirState): string {
     mix(s.x);
     mix(s.y);
   }
+  for (const m of state.enemyMissiles) {
+    mix(m.x);
+    mix(m.y);
+  }
   if (state.boss) {
+    for (const p of state.boss.parts) mix(p.hp);
     mix(state.boss.x);
     mix(state.boss.y);
     mix(state.boss.hp);

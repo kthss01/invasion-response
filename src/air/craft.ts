@@ -1,46 +1,46 @@
 // 요격기: 파생 능력치, 관성 이동·회피 기동·부스트(결정 42), 보조 모듈 사용, 피격 처리.
-import { AIR_CONTROL, AIR_MODULES, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
+import { AIR_CONTROL, AIR_FLARE, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import type { AirState, Craft } from './state';
 
-function moduleOf(state: AirState, id: string) {
-  return state.modules.find((m) => m.id === id) ?? null;
+function moduleOf(c: Craft, id: string) {
+  return c.modules.find((m) => m.id === id) ?? null;
 }
 
 /** 최고 속도 (기체 기록 × 증강 추진기) */
-export function craftMaxSpeed(state: AirState, c: Craft): number {
-  const thruster = moduleOf(state, 'mod-thruster') ? (AIR_MODULES['mod-thruster'].speedMul ?? 1) : 1;
+export function craftMaxSpeed(_state: AirState, c: Craft): number {
+  const thruster = moduleOf(c, 'mod-thruster') ? (AIR_MODULES['mod-thruster'].speedMul ?? 1) : 1;
   return c.baseSpeed * thruster;
 }
 
 /** 기동 0~100 (기체 + 증강 추진기 + 파일럿 기동 숙련) */
-export function craftAgility(state: AirState, c: Craft): number {
-  const thruster = moduleOf(state, 'mod-thruster') ? (AIR_MODULES['mod-thruster'].agilityAdd ?? 0) : 0;
-  return Math.min(100, c.baseAgility + thruster + PS.maneuverAgility * state.skills.maneuver);
+export function craftAgility(_state: AirState, c: Craft): number {
+  const thruster = moduleOf(c, 'mod-thruster') ? (AIR_MODULES['mod-thruster'].agilityAdd ?? 0) : 0;
+  return Math.min(100, c.baseAgility + thruster + PS.maneuverAgility * c.skills.maneuver);
 }
 
 /** 받는 피해 감소 비율 (장갑판 + 파일럿 침착 숙련), 상한 60% */
-export function damageReduction(state: AirState): number {
-  const plating = moduleOf(state, 'mod-plating') ? (AIR_MODULES['mod-plating'].damageReduction ?? 0) : 0;
-  return Math.min(0.6, plating + PS.composureReduction * state.skills.composure);
+export function damageReduction(state: AirState, c: Craft = state.craft[0]): number {
+  const plating = moduleOf(c, 'mod-plating') ? (AIR_MODULES['mod-plating'].damageReduction ?? 0) : 0;
+  return Math.min(0.6, plating + PS.composureReduction * c.skills.composure);
 }
 
 /** 조준 보정기 효과 중인가 */
-export function aimAssistActive(state: AirState): boolean {
-  const m = moduleOf(state, 'mod-aim');
+export function aimAssistActive(state: AirState, c: Craft = state.craft[0]): boolean {
+  const m = moduleOf(c, 'mod-aim');
   return m !== null && m.activeLeft > 0;
 }
 
 /** 회피 기동 재사용 대기 (회피 장치·파일럿 기동 숙련 반영) */
-export function rollCooldown(state: AirState): number {
-  const dodge = moduleOf(state, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollCooldownMul ?? 1) : 1;
-  return AIR_CONTROL.rollCooldown * dodge * Math.max(0.4, 1 - PS.maneuverRoll * state.skills.maneuver);
+export function rollCooldown(state: AirState, c: Craft = state.craft[0]): number {
+  const dodge = moduleOf(c, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollCooldownMul ?? 1) : 1;
+  return AIR_CONTROL.rollCooldown * dodge * Math.max(0.4, 1 - PS.maneuverRoll * c.skills.maneuver);
 }
 
 /** 회피 기동 무적 시간 (회피 장치·파일럿 침착 숙련 반영) */
-export function rollInvuln(state: AirState): number {
-  const dodge = moduleOf(state, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollInvulnAdd ?? 0) : 0;
-  return AIR_CONTROL.rollInvuln + dodge + PS.composureInvuln * state.skills.composure;
+export function rollInvuln(state: AirState, c: Craft = state.craft[0]): number {
+  const dodge = moduleOf(c, 'mod-dodge') ? (AIR_MODULES['mod-dodge'].rollInvulnAdd ?? 0) : 0;
+  return AIR_CONTROL.rollInvuln + dodge + PS.composureInvuln * c.skills.composure;
 }
 
 /**
@@ -49,32 +49,45 @@ export function rollInvuln(state: AirState): number {
  * 회피 기동 중에는 정해진 방향으로 빠르게 미끄러진다.
  */
 export function updateCraft(state: AirState, dt: number): void {
-  for (const m of state.modules) {
-    if (m.cooldown > 0) m.cooldown = Math.max(0, m.cooldown - dt);
-    if (m.activeLeft > 0) m.activeLeft = Math.max(0, m.activeLeft - dt);
-  }
   const K = AIR_CONTROL;
   for (const c of state.craft) {
     if (!c.alive) continue;
+    for (const m of c.modules) {
+      if (m.cooldown > 0) m.cooldown = Math.max(0, m.cooldown - dt);
+      if (m.activeLeft > 0) m.activeLeft = Math.max(0, m.activeLeft - dt);
+    }
+    // 편대장은 플레이어 입력, 동료는 wing.ts 가 정한 입력을 쓴다
+    const lead = c === state.craft[0];
+    const moveX = lead ? state.moveX : c.moveX;
+    const moveY = lead ? state.moveY : c.moveY;
+    const boostHeld = lead ? state.boostHeld : c.wantBoost;
+    if (c.flares < AIR_FLARE.max) {
+      c.flareTimer -= dt;
+      if (c.flareTimer <= 0) {
+        c.flares += 1;
+        c.flareTimer = AIR_FLARE.recharge;
+      }
+    }
+    if (c.missileWarn > 0) c.missileWarn = Math.max(0, c.missileWarn - dt);
     if (c.invuln > 0) c.invuln = Math.max(0, c.invuln - dt);
     // 회피 기동 충전
     if (c.rollCharges < c.rollMax) {
       c.rollTimer -= dt;
       if (c.rollTimer <= 0) {
         c.rollCharges += 1;
-        c.rollTimer = c.rollCharges < c.rollMax ? rollCooldown(state) : 0;
+        c.rollTimer = c.rollCharges < c.rollMax ? rollCooldown(state, c) : 0;
       }
     }
     // 부스트 게이지
-    const moving = state.moveX !== 0 || state.moveY !== 0;
-    const wantBoost = state.boostHeld && moving && c.dashLeft <= 0;
+    const moving = moveX !== 0 || moveY !== 0;
+    const wantBoost = boostHeld && moving && c.dashLeft <= 0;
     if (c.boosting && (!wantBoost || c.boost <= 0)) {
       c.boosting = false;
       c.boostDelay = K.boostRegenDelay;
-      state.events.push({ type: 'boost', on: false });
+      if (lead) state.events.push({ type: 'boost', on: false });
     } else if (!c.boosting && wantBoost && c.boost >= K.boostMin) {
       c.boosting = true;
-      state.events.push({ type: 'boost', on: true });
+      if (lead) state.events.push({ type: 'boost', on: true });
     }
     if (c.boosting) c.boost = Math.max(0, c.boost - K.boostDrain * dt);
     else if (c.boostDelay > 0) c.boostDelay = Math.max(0, c.boostDelay - dt);
@@ -97,8 +110,8 @@ export function updateCraft(state: AirState, dt: number): void {
       let tx: number;
       let ty: number;
       if (moving) {
-        tx = state.moveX * maxSpeed;
-        ty = state.moveY * maxSpeed;
+        tx = moveX * maxSpeed;
+        ty = moveY * maxSpeed;
       } else {
         tx = Math.cos(c.heading) * baseMax * AIR_RUN.driftFrac;
         ty = Math.sin(c.heading) * baseMax * AIR_RUN.driftFrac;
@@ -106,7 +119,7 @@ export function updateCraft(state: AirState, dt: number): void {
       let accel = maxSpeed * (K.accelBase + agility / K.accelPerAgility) * dt;
       if (c.boosting) accel *= K.boostAccelMul;
       // 반대 방향 입력(현재 속도와 둔각)이면 더 세게 꺾는다
-      if (moving && c.vx * state.moveX + c.vy * state.moveY < 0) accel *= K.counterSteer;
+      if (moving && c.vx * moveX + c.vy * moveY < 0) accel *= K.counterSteer;
       const dx = tx - c.vx;
       const dy = ty - c.vy;
       const d = Math.hypot(dx, dy);
@@ -137,11 +150,13 @@ export function updateCraft(state: AirState, dt: number): void {
  * 횟수를 다 쓰면 재사용 대기 동안 충전된다. 사용했으면 true.
  */
 export function airRoll(state: AirState): boolean {
+  return rollCraft(state, state.craft[0], state.moveX, state.moveY);
+}
+
+/** 기체 하나의 회피 기동 (동료도 쓴다). 나를 쫓는 미사일이 가까우면 유인탄이 함께 나온다 (4.14.6) */
+export function rollCraft(state: AirState, c: Craft, dx: number, dy: number): boolean {
   if (state.phase !== 'playing' || state.outcome) return false;
-  const c = state.craft[0];
   if (!c?.alive || c.dashLeft > 0 || c.rollCharges <= 0) return false;
-  let dx = state.moveX;
-  let dy = state.moveY;
   if (dx === 0 && dy === 0) {
     dx = Math.cos(c.heading);
     dy = Math.sin(c.heading);
@@ -150,11 +165,31 @@ export function airRoll(state: AirState): boolean {
   c.dashX = dx / len;
   c.dashY = dy / len;
   c.dashLeft = AIR_CONTROL.rollTime;
-  c.invuln = Math.max(c.invuln, rollInvuln(state));
-  if (c.rollCharges === c.rollMax) c.rollTimer = rollCooldown(state);
+  c.invuln = Math.max(c.invuln, rollInvuln(state, c));
+  if (c.rollCharges === c.rollMax) c.rollTimer = rollCooldown(state, c);
   c.rollCharges -= 1;
-  state.events.push({ type: 'roll', x: c.x, y: c.y });
+  const wing = c !== state.craft[0];
+  state.events.push(wing ? { type: 'roll', x: c.x, y: c.y, wing } : { type: 'roll', x: c.x, y: c.y });
+  dropFlare(state, c, wing);
   return true;
+}
+
+/** 유인탄: 가까이에서 이 기체를 쫓는 적 미사일이 있을 때만 하나 쓰고, 그 미사일들을 모두 속인다 */
+function dropFlare(state: AirState, c: Craft, wing: boolean): void {
+  if (c.flares <= 0) return;
+  const r2 = AIR_FLARE.triggerRange * AIR_FLARE.triggerRange;
+  const chasing = state.enemyMissiles.filter((m) => m.alive && m.target === c && (m.x - c.x) ** 2 + (m.y - c.y) ** 2 <= r2);
+  if (chasing.length === 0) return;
+  if (c.flares === AIR_FLARE.max) c.flareTimer = AIR_FLARE.recharge;
+  c.flares -= 1;
+  // 회피 방향 반대쪽으로 떨어진다
+  const f = { x: c.x, y: c.y, vx: -c.dashX * 90, vy: -c.dashY * 90, life: AIR_FLARE.life };
+  state.flares.push(f);
+  for (const m of chasing) {
+    m.target = null;
+    m.flare = f;
+  }
+  state.events.push(wing ? { type: 'flare', x: c.x, y: c.y, wing } : { type: 'flare', x: c.x, y: c.y });
 }
 
 /**
@@ -185,21 +220,43 @@ export function useModule(state: AirState, key: number): boolean {
 export function damageCraft(state: AirState, c: Craft, amount: number): boolean {
   if (!c.alive || c.invuln > 0 || state.outcome) return false;
   if (state.sandbox?.invincible) return false; // 테스트 모드 무적 (결정 40)
-  const dmg = Math.max(1, Math.round(amount * (1 - damageReduction(state))));
+  const dmg = Math.max(1, Math.round(amount * (1 - damageReduction(state, c))));
   c.hull = Math.max(0, c.hull - dmg);
   c.invuln = AIR_RUN.craftInvuln;
   state.stats.damageTaken += dmg;
-  state.events.push({ type: 'craftHit', x: c.x, y: c.y, amount: dmg });
-  if (!state.warned && c.hull > 0 && c.hull <= c.hullMax * AIR_RUN.hullWarningFrac) {
-    state.warned = true;
-    state.events.push({ type: 'hullWarning' });
+  c.stats.damageTaken += dmg;
+  const wing = c !== state.craft[0] ? { wing: true } : {};
+  state.events.push({ type: 'craftHit', x: c.x, y: c.y, amount: dmg, ...wing });
+  if (!c.warned && c.hull > 0 && c.hull <= c.hullMax * AIR_RUN.hullWarningFrac) {
+    c.warned = true;
+    state.events.push({ type: 'hullWarning', ...wing });
   }
-  if (c.hull <= 0) {
-    c.alive = false;
-    state.events.push({ type: 'craftLost', x: c.x, y: c.y });
-    state.events.push({ type: 'explosion', x: c.x, y: c.y, radius: 60, source: 'craft' });
+  if (c.hull <= 0) loseCraft(state, c);
+  return true;
+}
+
+/**
+ * 기체 격추 (4.15). 살아남은 동료가 있으면 전투가 이어지고, 편대장이었다면
+ * 내구 비율이 가장 높은 동료가 편대장이 된다. 모두 잃어야 손실(lost)로 끝난다.
+ */
+function loseCraft(state: AirState, c: Craft): void {
+  const wasLead = c === state.craft[0];
+  c.alive = false;
+  c.seek = null;
+  c.boosting = false;
+  state.events.push({ type: 'craftLost', x: c.x, y: c.y, ...(wasLead ? {} : { wing: true }), slot: c.slot });
+  state.events.push({ type: 'explosion', x: c.x, y: c.y, radius: 60, source: 'craft' });
+  const rest = state.craft.filter((x) => x.alive);
+  if (rest.length === 0) {
     state.outcome = 'lost';
     state.endingLeft = AIR_RUN.craftLostTime;
+    return;
   }
-  return true;
+  if (!wasLead) return;
+  let next = rest[0];
+  for (const x of rest) if (x.hull / x.hullMax > next.hull / next.hullMax) next = x;
+  state.craft = [next, ...state.craft.filter((x) => x !== next)];
+  next.invuln = Math.max(next.invuln, AIR_WING.successionInvuln);
+  next.wantBoost = false;
+  state.events.push({ type: 'leadChanged', name: next.name, slot: next.slot, x: next.x, y: next.y });
 }

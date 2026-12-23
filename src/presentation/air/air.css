@@ -205,6 +205,31 @@
   font-family: var(--mono, monospace);
 }
 
+/* 편대 기체별 결과 (결정 56) */
+.air-crew {
+  width: 100%;
+  margin: 0 0 18px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.air-crew th,
+.air-crew td {
+  padding: 5px 8px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(138, 154, 156, 0.25);
+}
+
+.air-crew th {
+  color: var(--muted, #8a9a9c);
+  font-weight: 500;
+}
+
+.air-crew tr.lost td {
+  color: var(--danger, #ff5d6c);
+}
+
 .air-result.tone-good h2 {
   color: var(--good, #6cf08a);
 }

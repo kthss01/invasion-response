@@ -59,11 +59,27 @@ const AIR_SIMPLE: Record<string, SoundId> = {
   chaff: 'chaff',
   repair: 'squad_heal',
   craftLost: 'craft_crash',
+  // 무장·편대 (결정 56): 전용 소리가 만들어질 때까지 비슷한 소리를 쓴다 [임시, sound 세션이 교체]
+  missileLocked: 'mine_armed',
+  partDestroyed: 'explosion',
+  enemyMissileWarn: 'hull_warning',
+  enemyMissileFired: 'air_missile',
+  enemyMissileDown: 'air_kill',
+  flare: 'chaff',
+  wingOrder: 'module_use',
+  leadChanged: 'stage_change',
 };
+
+/** 동료 기체의 일이면 내지 않는 소리 (편대장 경고와 헷갈리지 않게) */
+const LEAD_ONLY = new Set(['hullWarning', 'enemyMissileWarn', 'craftHit', 'roll']);
+/** 미사일 종류별 발사음 높낮이 (소형은 높고 대형은 낮다) */
+const MISSILE_RATE: Record<string, number> = { 'air-missile-multi': 1.35, 'air-missile': 1, 'air-missile-heavy': 0.7 };
 
 export const AIR_HANDLED_EVENTS: readonly string[] = [
   ...Object.keys(AIR_SIMPLE),
   'weaponFired',
+  'missileFired',
+  'missileHit',
   'escortKilled',
   'shardPicked',
   'runEnded',
@@ -103,6 +119,7 @@ export class AirAudioDirector {
     const time = run.time ?? 0;
 
     for (const ev of run.events) {
+      if (ev.wing && LEAD_ONLY.has(ev.type)) continue;
       const simple = AIR_SIMPLE[ev.type];
       if (simple) {
         out.push({ id: simple, ...pan(ev.x) });
@@ -114,6 +131,12 @@ export class AirAudioDirector {
           out.push({ id, ...pan(ev.x) });
           break;
         }
+        case 'missileFired':
+          out.push({ id: 'air_missile', rate: MISSILE_RATE[ev.weapon ?? ''] ?? 1, ...(ev.wing ? { gain: 0.5 } : {}), ...pan(ev.x) });
+          break;
+        case 'missileHit':
+          out.push({ id: 'air_kill', gain: 0.6, ...pan(ev.x) });
+          break;
         case 'escortKilled':
           // 방패정은 크고 낮게 터진다
           if (ev.kind === 'shield') out.push({ id: 'air_kill', gain: 1.3, rate: 0.8, ...pan(ev.x) });

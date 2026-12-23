@@ -1,14 +1,32 @@
 // 봇으로 공중전 한 판을 끝까지 돌린다 (테스트·밸런스 측정 공용, 결정적).
-import { makeInterceptor } from '../content/aircraft';
+import { makeInterceptor, type WingOrder } from '../content/aircraft';
 import type { AirReport, PilotRecord, PilotSkills, UfoClass } from '../squad/contract';
-import { airRoll, createAirRun, setAirBoost, setAirInput, stepAir, useModule, type AirState } from './air';
+import { airRoll, createAirRun, fireMissile, setAirBoost, setAirInput, stepAir, useModule, type AirState } from './air';
 import { airBotInput, type AirBotInput } from './bot';
+
+export interface BotCraft {
+  hullType?: string;
+  weaponPart?: string;
+  missilePart?: string | null;
+  moduleParts?: string[];
+  skills?: Partial<PilotSkills>;
+}
 
 export interface BotRunOptions {
   ufoClass: UfoClass;
   seed: number;
   hullType?: string;
   weaponPart?: string;
+  /** 미사일 부품 (null = 없음, 생략 = 기본 지급) */
+  missilePart?: string | null;
+  /** 동료 기체 (기체·무장·숙련은 생략하면 편대장과 같다) */
+  wing?: BotCraft[];
+  /** 편대 명령 (기본 호위기 처리) */
+  order?: WingOrder;
+  /** 편대장이 제자리에 멈춰 있다 (동료가 다 이기지 않는지 확인용) */
+  idle?: boolean;
+  /** 편대장의 대형 미사일도 자동 발사 (비교용) */
+  autoHeavy?: boolean;
   moduleParts?: string[];
   alienStage?: number;
   bossHpFrac?: number;
@@ -28,11 +46,12 @@ export function applyBotInput(state: AirState, inp: AirBotInput): void {
   setAirInput(state, inp.x, inp.y);
   setAirBoost(state, inp.boost);
   if (inp.roll) airRoll(state);
+  if (inp.missile) fireMissile(state);
   if (inp.module !== null) useModule(state, inp.module);
 }
 
 export function runBot(opts: BotRunOptions): { state: AirState; report: AirReport } {
-  const rec = makeInterceptor('bot', '시험기', opts.hullType ?? 'interceptor', opts.weaponPart ?? 'air-missile', opts.moduleParts ?? []);
+  const rec = makeInterceptor('bot', '시험기', opts.hullType ?? 'interceptor', opts.weaponPart, opts.moduleParts ?? [], opts.missilePart);
   const sk = opts.skills ?? {};
   const state = createAirRun({
     contact: { id: 'c-bot', ufoClass: opts.ufoClass, bossHpFrac: opts.bossHpFrac ?? 1 },
@@ -40,14 +59,30 @@ export function runBot(opts: BotRunOptions): { state: AirState; report: AirRepor
     pilot: opts.skills ? botPilot(sk) : null,
     alienStage: opts.alienStage ?? 0,
     seed: opts.seed,
+    wing: (opts.wing ?? []).map((w, i) => {
+      const ws = w.skills ?? opts.skills;
+      return {
+        interceptor: makeInterceptor(
+          `bot-${i + 2}`,
+          `시험기 ${i + 2}`,
+          w.hullType ?? opts.hullType,
+          w.weaponPart ?? opts.weaponPart,
+          w.moduleParts ?? opts.moduleParts ?? [],
+          w.missilePart !== undefined ? w.missilePart : opts.missilePart,
+        ),
+        pilot: ws ? { ...botPilot(ws), id: `pilot-bot-${i + 2}`, interceptorId: `bot-${i + 2}` } : null,
+      };
+    }),
   });
+  if (opts.order) state.wingOrder = opts.order;
+  state.autoHeavy = opts.autoHeavy ?? false;
   const maxTicks = Math.round((opts.maxSec ?? 400) * 60);
   const every = Math.max(1, Math.round((opts.reaction ?? 0) * 60));
   let inp: AirBotInput | null = null;
   for (let i = 0; i < maxTicks && state.phase !== 'ended'; i++) {
     if (!inp || state.tick % every === 0) {
       inp = airBotInput(state);
-      applyBotInput(state, inp);
+      applyBotInput(state, opts.idle ? { ...inp, x: 0, y: 0, roll: false, boost: false } : inp);
     }
     stepAir(state);
     state.events.length = 0;

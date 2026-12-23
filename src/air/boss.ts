@@ -1,9 +1,12 @@
 // 모선(탐지된 큰 비행체, 결정 41): 출격 직후부터 전장에 있다.
 // 요격기 주위를 돌며 반격(포탑·예고 탄막)하고, 출격구에서 작은 비행체를 계속 내보낸다.
 // HP 가 줄수록 발진이 거세지고(위협 단계), 교전 시간이 다 되면 이탈한다. 격추하면 승리.
-import { AIR_RUN, BOSS_PATTERNS, ESCORTS, type BossPatternDef, type EscortKind } from '../content/airWaves';
+import { AIR_WING } from '../content/aircraft';
+import { AIR_RUN, BOSS_PARTS, BOSS_PATTERNS, ESCORTS, type BossPatternDef, type EscortKind } from '../content/airWaves';
+import { updateMissileLaunch } from './enemyMissiles';
 import { createEscort, fireEnemyShot } from './escorts';
-import { makeMothership, phaseForHp, stageForHp, type AirState, type Boss } from './state';
+import { hangarPos, liveHangars, turretAlive, turretPos } from './parts';
+import { makeMothership, phaseForHp, stageForHp, type AirState, type Boss, type Craft } from './state';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -15,7 +18,7 @@ const TAU = Math.PI * 2;
 export function spawnBoss(state: AirState): void {
   if (state.boss) return;
   const c = state.craft[0];
-  const b = makeMothership(state.ufo, state.stageMul.hp, state.bossHpFracStart);
+  const b = makeMothership(state.ufo, state.stageMul.hp * (1 + AIR_WING.bossHpPer * (state.wingSize - 1)), state.bossHpFracStart);
   b.x += c.x;
   b.y += c.y;
   state.boss = b;
@@ -29,20 +32,17 @@ export function engagementProgress(state: AirState): number {
   return Math.max(dmg, 1 - state.contactLeft / state.ufo.timeSec);
 }
 
-/** 출격구 위치 (선체 둘레, 렌더러도 같은 함수를 쓴다) */
-export function hangarPos(b: Boss, i: number): { x: number; y: number; angle: number } {
-  const angle = Math.PI / 2 + (i / Math.max(1, b.hangars)) * TAU;
-  return { x: b.x + Math.cos(angle) * b.radius * 0.78, y: b.y + Math.sin(angle) * b.radius * 0.62, angle };
-}
-
-/** 포탑 위치 (출격구 사이) */
-export function turretPos(b: Boss, i: number, count: number): { x: number; y: number } {
-  const angle = -Math.PI / 2 + ((i + 0.5) / Math.max(1, count)) * TAU;
-  return { x: b.x + Math.cos(angle) * b.radius * 0.6, y: b.y + Math.sin(angle) * b.radius * 0.45 };
-}
+export { hangarPos, turretPos } from './parts';
 
 function angleTo(b: { x: number; y: number }, x: number, y: number): number {
   return Math.atan2(y - b.y, x - b.x);
+}
+
+/** 살아 있는 기체 가운데 i 번째 (편대면 포탑·탄막이 서로 다른 기체를 노린다) */
+function preyAt(state: AirState, i: number): Craft {
+  if (state.craft.length === 1) return state.craft[0];
+  const alive = state.craft.filter((c) => c.alive);
+  return alive[i % Math.max(1, alive.length)] ?? state.craft[0];
 }
 
 /** 한 번 발사 (원형·부채꼴) */
@@ -63,7 +63,8 @@ function volley(state: AirState, b: Boss, p: BossPatternDef, base: number): void
 
 /** 탄막 패턴 진행: 예고(방향 고정) → 발사 → 휴식 */
 function updateAttack(state: AirState, b: Boss, dt: number): void {
-  const c = state.craft[0];
+  // 조준 탄막은 세 번에 한 번 동료를 노린다
+  const c = preyAt(state, b.patternIndex % 3 === 2 ? 1 : 0);
   if (!b.attack) {
     b.gap -= dt;
     if (b.gap > 0) return;
@@ -98,7 +99,6 @@ function updateAttack(state: AirState, b: Boss, dt: number): void {
 function updateTurrets(state: AirState, b: Boss, dt: number): void {
   const t = state.ufo.turrets;
   if (t.count <= 0) return;
-  const c = state.craft[0];
   if (b.turretBurstLeft > 0) {
     b.turretBurstTimer -= dt;
     while (b.turretBurstLeft > 0 && b.turretBurstTimer <= 0) {
@@ -106,7 +106,9 @@ function updateTurrets(state: AirState, b: Boss, dt: number): void {
       b.turretBurstTimer += 0.12;
       const speed = t.shotSpeed * state.stageMul.shotSpeed;
       for (let i = 0; i < t.count; i++) {
+        if (!turretAlive(b, i)) continue; // 부서진 포탑은 쏘지 않는다
         const p = turretPos(b, i, t.count);
+        const c = preyAt(state, i);
         if (Math.hypot(c.x - p.x, c.y - p.y) > t.range) continue;
         fireEnemyShot(state, p.x, p.y, angleTo(p, c.x, c.y), speed, 5, t.damage, true);
         state.events.push({ type: 'turretFire', x: p.x, y: p.y });
@@ -117,15 +119,17 @@ function updateTurrets(state: AirState, b: Boss, dt: number): void {
   b.turretTimer -= dt;
   if (b.turretTimer > 0) return;
   b.turretTimer = t.interval * state.rng.range(0.85, 1.15);
-  if (Math.hypot(c.x - b.x, c.y - b.y) > t.range + b.radius) return;
+  if (!state.craft.some((c) => c.alive && Math.hypot(c.x - b.x, c.y - b.y) <= t.range + b.radius)) return;
   b.turretBurstLeft = t.burst;
   b.turretBurstTimer = 0;
 }
 
-/** 발진 간격: HP 가 줄수록 짧아진다 (모선이 다급해진다) */
+/** 발진 간격: HP 가 줄수록 짧아지고(모선이 다급해진다), 출격구를 부술수록 길어진다 */
 export function launchInterval(state: AirState, b: Boss): number {
   const dmg = 1 - b.hp / b.maxHp;
-  return state.ufo.launch.interval / ((1 + AIR_RUN.launchRamp * dmg) * state.stageMul.spawnRate);
+  const f = BOSS_PARTS.launchFloor;
+  const open = b.hangars > 1 ? f + (1 - f) * ((liveHangars(b).length - 1) / (b.hangars - 1)) : 1;
+  return state.ufo.launch.interval / ((1 + AIR_RUN.launchRamp * dmg) * state.stageMul.spawnRate * open);
 }
 
 /** 출격구에서 비행체를 내보낸다. 바깥쪽으로 튀어나온 뒤 각자 요격기를 쫓는다 */
@@ -150,10 +154,13 @@ function updateLaunches(state: AirState, b: Boss, dt: number): void {
   if (b.launchOpen >= 0) {
     b.launchOpen -= dt;
     if (b.launchOpen < 0) {
-      const kind = state.rng.weighted(state.ufo.launch.weights);
-      const n = launchFrom(state, b, b.launchHangar, kind, b.launchCount);
-      const h = hangarPos(b, b.launchHangar);
-      if (n > 0) state.events.push({ type: 'hangarLaunch', x: h.x, y: h.y, count: n, kind });
+      for (const i of b.launchHangars) {
+        if (!liveHangars(b).includes(i)) continue; // 예고 중에 부서지면 나오지 못한다
+        const kind = state.rng.weighted(state.ufo.launch.weights);
+        const n = launchFrom(state, b, i, kind, b.launchCount);
+        const h = hangarPos(b, i);
+        if (n > 0) state.events.push({ type: 'hangarLaunch', x: h.x, y: h.y, count: n, kind });
+      }
       b.launchTimer = launchInterval(state, b);
     }
     return;
@@ -161,11 +168,20 @@ function updateLaunches(state: AirState, b: Boss, dt: number): void {
   b.launchTimer -= dt;
   if (b.launchTimer > 0) return;
   const [lo, hi] = state.ufo.launch.group;
-  b.launchHangar = Math.min(b.hangars - 1, Math.floor(state.rng.next() * b.hangars));
-  b.launchCount = Math.round(state.rng.range(lo, hi));
+  const live = liveHangars(b);
+  const first = Math.min(live.length - 1, Math.floor(state.rng.next() * live.length));
+  const total = state.rng.range(lo, hi) * (1 + AIR_WING.launchPer * (state.wingSize - 1));
+  // 편대가 크면 여러 출격구가 함께 열려 여러 방향에서 온다 (4.15)
+  const open = Math.min(live.length, state.wingSize);
+  b.launchHangars = [];
+  for (let i = 0; i < open; i++) b.launchHangars.push(live[(first + Math.floor((i * live.length) / open)) % live.length]);
+  b.launchHangar = b.launchHangars[0];
+  b.launchCount = Math.max(1, Math.round(total / open));
   b.launchOpen = AIR_RUN.launchTelegraph;
-  const h = hangarPos(b, b.launchHangar);
-  state.events.push({ type: 'hangarOpen', x: h.x, y: h.y, count: b.launchCount });
+  for (const i of b.launchHangars) {
+    const h = hangarPos(b, i);
+    state.events.push({ type: 'hangarOpen', x: h.x, y: h.y, count: b.launchCount });
+  }
 }
 
 /** 방패정 전개: 모든 출격구에서 하나씩 나와 모선 둘레를 돈다 */
@@ -207,11 +223,11 @@ function updateWaveEvents(state: AirState, b: Boss): void {
   }
   while (state.pendingFormations.length > 0 && prog >= state.pendingFormations[0]) {
     state.pendingFormations.shift();
-    // 요격기에 가장 가까운 출격구에서 편대가 나온다
+    // 요격기에 가장 가까운 살아 있는 출격구에서 편대가 나온다
     const c = state.craft[0];
     let best = 0;
     let bestD = Infinity;
-    for (let i = 0; i < b.hangars; i++) {
+    for (const i of liveHangars(b)) {
       const h = hangarPos(b, i);
       const d = Math.hypot(h.x - c.x, h.y - c.y);
       if (d < bestD) {
@@ -266,6 +282,7 @@ export function updateBoss(state: AirState, dt: number): void {
   if (!b || !b.alive) return;
   const c = state.craft[0];
   if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+  for (const p of b.parts) if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
   // 격추 연출: 제자리에서 천천히 떨어진다
   if (b.dyingLeft >= 0) {
     b.dyingLeft -= dt;
@@ -292,6 +309,7 @@ export function updateBoss(state: AirState, dt: number): void {
       b.escapeLeft = AIR_RUN.bossEscapeTime;
       b.attack = null;
       b.launchOpen = -1;
+      b.missileOpen = -1;
       state.events.push({ type: 'bossEscaping' });
       return;
     }
@@ -324,5 +342,6 @@ export function updateBoss(state: AirState, dt: number): void {
   updateLaunches(state, b, dt);
   updateWaveEvents(state, b);
   updateTurrets(state, b, dt);
+  updateMissileLaunch(state, b, dt);
   updateAttack(state, b, dt);
 }

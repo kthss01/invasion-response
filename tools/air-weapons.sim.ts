@@ -1,108 +1,95 @@
-// 공중전 무장 검토 측정 (결정 56): 무장 × 비행체 등급마다 카드 없이 봇을 돌려 역할과 낭비를 잰다.
+// 공중전 무장·편대 측정 (결정 56): 장착 × 모선 등급 × 기체 수마다 봇을 돌려 역할, 낭비, 기체별 기여를 잰다.
 // 실행: SIM=1 npx vitest run tools/air-weapons.sim.ts
-// 나눠 돌리기: AIR_WEAPON=air-missile,air-cannon (쉼표 목록), AIR_UFO=scoutSmall, AIR_SEEDS=8, AIR_REACT=0.2
-// 시뮬레이션은 고치지 않고 매 틱 상태를 비교해 센다.
+// 나눠 돌리기(동시에 여러 개):
+//   AIR_LOAD=air-cannon+air-missile,air-laser+none   주무장+미사일 쉼표 목록 (기본: 전체 주무장 × 중형)
+//   AIR_UFO=scoutSmall,command  AIR_CRAFT=1,2,3  AIR_ORDER=focus|escort|guard  AIR_SEEDS=8  AIR_REACT=0.2
+//   AIR_SKILL=3 (세 숙련 모두)  AIR_STAGE=0  AIR_IDLE=1 (편대장 정지)  AIR_AUTO=1 (대형도 자동)
+//   AIR_HULL=interceptor-adv  AIR_MODS=mod-dodge,mod-plating
 import { test } from 'vitest';
-import { AIR_WEAPONS } from '../src/content/aircraft';
-import { UFO_ORDER, UFOS, type EscortKind } from '../src/content/airWaves';
-import { createAirRun, stepAir, type AirState } from '../src/air/air';
-import { applyBotInput } from '../src/air/botRun';
-import { airBotInput } from '../src/air/bot';
-import type { AirShot, Escort } from '../src/air/state';
-import { makeInterceptor } from '../src/content/aircraft';
+import { runBot } from '../src/air/botRun';
+import { AIR_MISSILES, AIR_WEAPONS, type WingOrder } from '../src/content/aircraft';
+import { UFO_ORDER, UFOS } from '../src/content/airWaves';
 import type { UfoClass } from '../src/squad/contract';
 
-const list = (v: string | undefined, all: readonly string[]) => (v ? v.split(',').filter((x) => all.includes(x)) : [...all]);
-const SEEDS = Number(process.env.AIR_SEEDS ?? 8);
-const REACT = Number(process.env.AIR_REACT ?? 0.2);
-const WEAPONS = list(process.env.AIR_WEAPON, Object.keys(AIR_WEAPONS));
-const CLASSES = list(process.env.AIR_UFO, UFO_ORDER) as UfoClass[];
+const env = process.env;
+const list = (v: string | undefined, all: readonly string[]) => (v ? v.split(',').filter(Boolean) : [...all]);
+const SEEDS = Number(env.AIR_SEEDS ?? 8);
+const REACT = Number(env.AIR_REACT ?? 0.2);
+const LOADS = list(env.AIR_LOAD, Object.keys(AIR_WEAPONS).map((w) => `${w}+air-missile`));
+const CLASSES = list(env.AIR_UFO, UFO_ORDER) as UfoClass[];
+const CRAFT = list(env.AIR_CRAFT, ['1']).map(Number);
+const MODS = list(env.AIR_MODS, []);
+const skill = env.AIR_SKILL === undefined ? undefined : Number(env.AIR_SKILL);
+const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '-');
 
-interface Tally {
-  runs: number; shot: number; lost: number; winTime: number; hull: number;
-  fired: number; hit: number; expired: number; orphan: number;
-  dmgBoss: number; dmgEscort: number; overkill: number; blocked: number; time: number;
-  kills: Partial<Record<EscortKind, { n: number; t: number }>>;
-}
-
-function runOne(weapon: string, ufo: UfoClass, seed: number, t: Tally): void {
-  const adv = AIR_WEAPONS[weapon].advOnly ? 'interceptor-adv' : 'interceptor';
-  const state: AirState = createAirRun({
-    contact: { id: 'w', ufoClass: ufo, bossHpFrac: 1 },
-    interceptor: makeInterceptor('w', '측정기', adv, weapon, []),
-    alienStage: 0,
-    seed,
-  });
-  const every = Math.max(1, Math.round(REACT * 60));
-  const firstInRange = new Map<Escort, number>();
-  const range = AIR_WEAPONS[weapon].range;
-  for (let i = 0; i < 400 * 60 && state.phase !== 'ended'; i++) {
-    // 카드 없음: 레벨업 선택을 그냥 건너뛴다
-    if (state.phase === 'levelup') {
-      state.pendingLevelUps = 0;
-      state.levelUpChoices = [];
-      state.phase = 'playing';
-    }
-    if (state.tick % every === 0) applyBotInput(state, airBotInput(state));
-    const shots: AirShot[] = state.shots.slice();
-    const escorts: Escort[] = state.escorts.slice();
-    const c = state.craft[0];
-    for (const e of escorts) {
-      if (!firstInRange.has(e) && Math.hypot(e.x - c.x, e.y - c.y) - e.radius <= range) firstInRange.set(e, state.time);
-    }
-    stepAir(state);
-    for (const s of shots) {
-      if (s.alive) continue;
-      if (s.pierce ? s.hitIds!.length > 0 : s.travelLeft > 0) t.hit++;
-      else {
-        t.expired++;
-        if (s.target && !s.target.alive) t.orphan++; // 노리던 대상이 먼저 죽어 허공으로 간 탄
+test('공중전 무장·편대 측정 표', () => {
+  const rows = [
+    '| 주무장 + 미사일 | 모선 | 기체 | 격추 | 전멸 | 잃은 기체 | 격추 시간(제한) | 남은 내구 | 모선 피해 몫 주무장/미사일 | 소형기 처치 | 초과 피해 주무장/미사일 | 부순 부위 | 기체별 모선 피해 | 기체별 처치 |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+  ];
+  for (const load of LOADS) {
+    const [weapon, mis] = load.split('+');
+    const missile = !mis || mis === 'none' ? null : mis;
+    const hullType = env.AIR_HULL ?? (AIR_WEAPONS[weapon].advOnly ? 'interceptor-adv' : 'interceptor');
+    for (const u of CLASSES) {
+      for (const n of CRAFT) {
+        let shot = 0;
+        let lost = 0;
+        let lostCraft = 0;
+        let win = 0;
+        let hull = 0;
+        let parts = 0;
+        let kills = 0;
+        const gun = { escort: 0, boss: 0, overkill: 0 };
+        const msl = { escort: 0, boss: 0, overkill: 0 };
+        const bossBy = [0, 0, 0];
+        const killBy = [0, 0, 0];
+        for (let seed = 1; seed <= SEEDS; seed++) {
+          const { state, report } = runBot({
+            ufoClass: u,
+            seed,
+            hullType,
+            weaponPart: weapon,
+            missilePart: missile,
+            moduleParts: MODS,
+            alienStage: Number(env.AIR_STAGE ?? 0),
+            reaction: REACT,
+            skills: skill === undefined ? undefined : { aim: skill, maneuver: skill, composure: skill },
+            wing: Array.from({ length: n - 1 }, () => ({})),
+            order: (env.AIR_ORDER as WingOrder | undefined) ?? 'escort',
+            idle: env.AIR_IDLE === '1',
+            autoHeavy: env.AIR_AUTO === '1',
+          });
+          if (report.outcome === 'shotDown') {
+            shot++;
+            win += report.timeSec;
+          } else if (report.outcome === 'lost') lost++;
+          kills += report.escortKills;
+          parts += state.stats.partsDestroyed;
+          for (const c of state.craft) {
+            if (!c.alive) lostCraft++;
+            hull += c.alive ? c.hull / c.hullMax / n : 0;
+            bossBy[c.slot] += c.stats.bossDamage;
+            killBy[c.slot] += c.stats.escortKills;
+          }
+          for (const [id, t] of Object.entries(state.stats.byWeapon)) {
+            const into = AIR_MISSILES[id] ? msl : gun;
+            into.escort += t.escort;
+            into.boss += t.boss;
+            into.overkill += t.overkill;
+          }
+        }
+        const all = gun.boss + msl.boss;
+        const sumB = bossBy.reduce((a, b) => a + b, 0);
+        const sumK = killBy.reduce((a, b) => a + b, 0);
+        const share = (xs: number[], sum: number) => xs.slice(0, n).map((x) => pct(x, sum)).join(' / ');
+        rows.push(
+          `| ${AIR_WEAPONS[weapon].name} + ${missile ? AIR_MISSILES[missile].name : '없음'} | ${UFOS[u].name} | ${n} | ${pct(shot, SEEDS)} | ${pct(lost, SEEDS)} | ${(lostCraft / SEEDS).toFixed(1)} | ${shot ? (win / shot).toFixed(0) : '-'}초 (${UFOS[u].timeSec}) | ${(hull / SEEDS).toFixed(2)} | ${pct(gun.boss, all)} / ${pct(msl.boss, all)} | ${(kills / SEEDS).toFixed(0)} | ${pct(gun.overkill, gun.escort + gun.overkill)} / ${pct(msl.overkill, msl.escort + msl.overkill)} | ${(parts / SEEDS).toFixed(1)} | ${share(bossBy, sumB)} | ${share(killBy, sumK)} |`,
+        );
       }
     }
-    for (const e of escorts) {
-      if (e.alive || e.hp > 0) continue;
-      t.overkill += -e.hp;
-      const from = firstInRange.get(e);
-      if (from === undefined) continue;
-      const k = (t.kills[e.kind] ??= { n: 0, t: 0 });
-      k.n++;
-      k.t += state.time - from;
-    }
-    for (const ev of state.events) {
-      if (ev.type === 'bossHit') t.dmgBoss += ev.amount;
-      else if (ev.type === 'escortHit') t.dmgEscort += ev.amount;
-      else if (ev.type === 'bossShieldBlocked') t.blocked++;
-    }
-    state.events.length = 0;
   }
-  t.runs++;
-  t.time += state.time;
-  t.fired += state.stats.shotsFired;
-  t.hull += state.report!.hullAfter / c0(state);
-  if (state.report!.outcome === 'shotDown') {
-    t.shot++;
-    t.winTime += state.report!.timeSec;
-  } else if (state.report!.outcome === 'lost') t.lost++;
-}
-
-const c0 = (s: AirState) => s.craft[0].hullMax;
-
-test('공중전 무장 검토 표', () => {
-  const rows = [
-    '| 무장 | 모선 | 격추율 | 손실 | 격추 시간(제한) | 남은 내구 | 초당 피해 모선/소형 | 빗나감 | 대상 잃음 | 초과 피해 | 막힌 탄 | 처치 시간 돌격/사격/군집/방패 |',
-    '|---|---|---|---|---|---|---|---|---|---|---|---|',
-  ];
-  for (const w of WEAPONS) {
-    for (const u of CLASSES) {
-      const t: Tally = { runs: 0, shot: 0, lost: 0, winTime: 0, hull: 0, fired: 0, hit: 0, expired: 0, orphan: 0, dmgBoss: 0, dmgEscort: 0, overkill: 0, blocked: 0, time: 0, kills: {} };
-      for (let seed = 1; seed <= SEEDS; seed++) runOne(w, u, seed, t);
-      const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '-');
-      const kt = (k: EscortKind) => (t.kills[k] ? (t.kills[k]!.t / t.kills[k]!.n).toFixed(1) : '-');
-      const ended = t.hit + t.expired;
-      rows.push(
-        `| ${AIR_WEAPONS[w].name} | ${UFOS[u].name} | ${pct(t.shot, t.runs)} | ${pct(t.lost, t.runs)} | ${t.shot ? (t.winTime / t.shot).toFixed(0) : '-'}초 (${UFOS[u].timeSec}) | ${(t.hull / t.runs).toFixed(2)} | ${(t.dmgBoss / t.time).toFixed(0)} / ${(t.dmgEscort / t.time).toFixed(0)} | ${pct(t.expired, ended)} | ${pct(t.orphan, ended)} | ${pct(t.overkill, t.dmgEscort)} | ${(t.blocked / t.runs).toFixed(0)} | ${kt('rusher')} / ${kt('gunship')} / ${kt('swarm')} / ${kt('shield')} |`,
-      );
-    }
-  }
-  process.stdout.write(`\n카드 없음, 시드 ${SEEDS}개, 반응 ${REACT}초\n${rows.join('\n')}\n`);
+  process.stdout.write(
+    `\n시드 ${SEEDS}개, 반응 ${REACT}초, 숙련 ${skill ?? '없음'}, 진척 ${env.AIR_STAGE ?? 0}, 명령 ${env.AIR_ORDER ?? 'escort'}${env.AIR_IDLE === '1' ? ', 편대장 정지' : ''}${env.AIR_AUTO === '1' ? ', 대형 자동' : ''}${MODS.length ? `, 모듈 ${MODS.join('+')}` : ''}\n${rows.join('\n')}\n`,
+  );
 }, 600_000);

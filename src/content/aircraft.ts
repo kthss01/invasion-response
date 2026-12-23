@@ -1,5 +1,5 @@
-// 요격기 콘텐츠 데이터: 기체 등급, 무장 부품, 보조 모듈, 공중전 런 레벨업 카드, 수리 규칙.
-// 설계: docs/design/04-strategy-layer.md 4.6~4.9. 모든 명칭과 수치는 [잠정]이다.
+// 요격기 콘텐츠 데이터: 기체 등급, 주무장·미사일 부품, 보조 모듈, 편대 규칙, 파일럿 숙련 효과, 수리 규칙.
+// 설계: docs/design/04-strategy-layer.md 4.6~4.9, 4.14(무장)·4.15(편대). 모든 명칭과 수치는 [잠정]이다.
 // 원작 기체·무장 이름은 쓰지 않는다. 순수 데이터이며 DOM·Canvas 를 사용하지 않는다.
 import type { InterceptorRecord, InterceptorStatus, WeaponTier } from '../squad/contract';
 
@@ -24,18 +24,17 @@ export const HULLS: Record<string, HullDef> = {
   'interceptor-adv': { id: 'interceptor-adv', name: '상위 요격기', hullMax: 180, speed: 380, agility: 80, moduleSlots: 2, radius: 13 },
 };
 
-// ─── 무장 부품 (4.7) ───
+// ─── 주무장 부품 (4.14) ───
 
 /**
  * 발사 방식
- * - homing: 가장 가까운 적에게 유도탄 (미사일)
- * - cone: 정면 원뿔 고속 연사 (기관포). 정면 가까이에 적이 있을 때만 쏜다
+ * - cone: 원뿔 고속 연사 (기관포). 가까울수록 세고 적 미사일을 요격한다
  * - beam: 관통 광선을 일정 시간 유지하며 틱마다 피해 (레이저)
  * - shell: 착탄 시 범위 폭발 (펄스)
  * - priority: 보스 우선 조준 직사탄 (교란포)
  * - lance: 충전 후 직선 관통 일격 (융합 창)
  */
-export type AirFireMode = 'homing' | 'cone' | 'beam' | 'shell' | 'priority' | 'lance';
+export type AirFireMode = 'cone' | 'beam' | 'shell' | 'priority' | 'lance';
 
 export interface AirWeaponDef {
   id: string;
@@ -57,8 +56,6 @@ export interface AirWeaponDef {
   spreadDeg?: number;
   /** cone: 결정 42 이전 기수 사격 각도(도). 지금은 회전 포탑이라 사격에 쓰지 않고 측정 도구만 참고한다 */
   frontDeg?: number;
-  /** homing: 선회 속도(rad/s) */
-  turnRate?: number;
   /** beam: 틱 수·지속 시간(초)·폭(wu) */
   beamTicks?: number;
   beamDuration?: number;
@@ -69,6 +66,13 @@ export interface AirWeaponDef {
   bossMul?: number;
   /** 관통 (lance) */
   pierce?: boolean;
+  /** 작은 비행체 피해 배율 (융합 창은 모선 전용이라 낮다) */
+  escortMul?: number;
+  /** 이 거리(wu) 안에서 맞히면 피해 배율 closeMul (기관포 근접 보너스) */
+  closeRange?: number;
+  closeMul?: number;
+  /** 적 유도 미사일을 자동으로 요격한다 (기관포) */
+  intercept?: boolean;
   /** 상위 요격기 전용 */
   advOnly?: boolean;
   /** 격납고·HUD 설명 */
@@ -76,20 +80,6 @@ export interface AirWeaponDef {
 }
 
 export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
-  'air-missile': {
-    id: 'air-missile',
-    name: '유도 미사일 포드',
-    tier: 'conventional',
-    mode: 'homing',
-    damage: 30,
-    count: 2,
-    interval: 1.4,
-    range: 600,
-    shotSpeed: 430,
-    shotRadius: 5,
-    turnRate: 6.5,
-    desc: '가장 가까운 적에게 유도탄 2발. 사거리가 길고 느리다.',
-  },
   'air-cannon': {
     id: 'air-cannon',
     name: '연속 기관포',
@@ -104,14 +94,17 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     shotRadius: 3,
     spreadDeg: 15,
     frontDeg: 70,
-    desc: '회전 포탑 쌍열 포신에서 15° 원뿔로 고속 연사. 사거리가 짧아 가까이 붙어야 한다.',
+    closeRange: 150,
+    closeMul: 1.4,
+    intercept: true,
+    desc: '회전 포탑 쌍열 고속 연사. 사거리가 짧지만 150 안에서는 피해 +40%, 날아오는 적 미사일을 스스로 요격한다.',
   },
   'air-laser': {
     id: 'air-laser',
     name: '레이저 포',
     tier: 'laser',
     mode: 'beam',
-    damage: 15,
+    damage: 21,
     count: 1,
     interval: 1.0,
     range: 450,
@@ -127,13 +120,13 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     name: '펄스 포',
     tier: 'pulse',
     mode: 'shell',
-    damage: 70,
+    damage: 62,
     count: 1,
-    interval: 0.9,
+    interval: 0.6,
     range: 650,
     shotSpeed: 520,
     shotRadius: 7,
-    blastRadius: 40,
+    blastRadius: 55,
     desc: '장거리 고피해 탄. 착탄하면 주변이 함께 폭발한다.',
   },
   'air-disruptor': {
@@ -141,7 +134,7 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     name: '전자 교란포',
     tier: 'pulse',
     mode: 'priority',
-    damage: 45,
+    damage: 58,
     count: 1,
     interval: 0.8,
     range: 450,
@@ -155,7 +148,7 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     name: '융합 창',
     tier: 'special',
     mode: 'lance',
-    damage: 400,
+    damage: 500,
     count: 1,
     interval: 3.5,
     range: 800,
@@ -163,9 +156,158 @@ export const AIR_WEAPONS: Record<string, AirWeaponDef> = {
     shotRadius: 9,
     pierce: true,
     advOnly: true,
-    desc: '충전 후 직선 관통 일격. 상위 요격기 전용.',
+    escortMul: 0.1,
+    desc: '충전 후 직선 관통 일격. 모선 전용이라 작은 비행체에는 약하다. 상위 요격기 전용.',
   },
 };
+
+/** 기본 지급 주무장 (제작·재고 없이 언제나 달 수 있다) */
+export const DEFAULT_AIR_WEAPON = 'air-cannon';
+
+// ─── 미사일 부품 (4.14.4) ───
+
+/**
+ * 표적 배분 방식
+ * - spread: 서로 다른 작은 비행체에 남은 HP 만큼만 나눠 쏜다 (소형 다연장)
+ * - hard: 방패정 → 모선 부위 → 모선 → 사격정 (중형)
+ * - heavy: 보호막이 꺼진 모선이나 가장 많이 모인 곳 (대형)
+ */
+export type AirMissileMode = 'spread' | 'hard' | 'heavy';
+
+export interface AirMissileDef {
+  id: string;
+  name: string;
+  tier: WeaponTier | 'special';
+  mode: AirMissileMode;
+  damage: number;
+  /** 한 번에 쏘는 발 수 */
+  count: number;
+  /** 재장전(초). 발사 뒤 다시 고정을 시작할 때까지 */
+  reload: number;
+  /** 조준 고정에 걸리는 시간(초) */
+  lockTime: number;
+  range: number;
+  /** 점화 뒤 최고 속도 */
+  shotSpeed: number;
+  shotRadius: number;
+  turnRate: number;
+  /** 착탄 폭발 반경 (0 = 표적만) */
+  blastRadius: number;
+  /** 모선 본체·부위 피해 배율 */
+  bossMul: number;
+  /** 플레이어가 직접 발사한다 (R). 동료 기체는 스스로 쏜다 */
+  manual: boolean;
+  desc: string;
+}
+
+export const AIR_MISSILES: Record<string, AirMissileDef> = {
+  'air-missile-multi': {
+    id: 'air-missile-multi',
+    name: '소형 다연장 미사일',
+    tier: 'conventional',
+    mode: 'spread',
+    damage: 14,
+    count: 8,
+    reload: 3.2,
+    lockTime: 0.25,
+    range: 420,
+    shotSpeed: 620,
+    shotRadius: 4,
+    turnRate: 9,
+    blastRadius: 0,
+    bossMul: 0.5,
+    manual: false,
+    desc: '8발이 서로 다른 작은 비행체를 나눠 쫓는다. 모선에는 피해 절반.',
+  },
+  // 옛 '유도 미사일 포드'의 부품 ID 를 그대로 잇는다 (기존 저장 호환)
+  'air-missile': {
+    id: 'air-missile',
+    name: '중형 유도 미사일',
+    tier: 'conventional',
+    mode: 'hard',
+    damage: 60,
+    count: 2,
+    reload: 3.0,
+    lockTime: 0.6,
+    range: 650,
+    shotSpeed: 540,
+    shotRadius: 6,
+    turnRate: 6.5,
+    blastRadius: 0,
+    bossMul: 1,
+    manual: false,
+    desc: '방패정 → 모선의 포탑·출격구 → 모선 순서로 2발. 단단한 표적을 부순다.',
+  },
+  'air-missile-heavy': {
+    id: 'air-missile-heavy',
+    name: '대형 대함 미사일',
+    tier: 'laser',
+    mode: 'heavy',
+    damage: 260,
+    count: 1,
+    reload: 9,
+    lockTime: 1.2,
+    range: 750,
+    shotSpeed: 420,
+    shotRadius: 10,
+    turnRate: 3.2,
+    blastRadius: 110,
+    bossMul: 1,
+    manual: true,
+    desc: '고정이 끝나면 R로 발사. 모선 본체나 뭉친 무리에 큰 폭발.',
+  },
+};
+
+/** 기본 지급 미사일 */
+export const DEFAULT_AIR_MISSILE = 'air-missile';
+
+/** 미사일 비행 연출 겸 규칙 [잠정]: 옆으로 튀어나온 뒤 점화해 가속한다 */
+export const AIR_MISSILE_FLIGHT = {
+  /** 점화 전 튀어나오는 속도와 시간, 발마다 추가되는 점화 지연(초) */
+  ejectSpeed: 150,
+  ignite: 0.16,
+  igniteStep: 0.04,
+  /** 점화 직후 속도와 가속(wu/s²) */
+  startSpeed: 180,
+  accel: 1100,
+  /** 표적을 잃었을 때 새 표적을 한 번 찾는 거리 */
+  retargetRange: 280,
+  /** 남은 HP 가 이 비율(한 발 피해 대비) 이하면 한 발을 더 보내지 않는다 */
+  finishFrac: 0.35,
+  /** 대형: 뭉친 무리로 보는 최소 수 (편대장 / 동료·자동) */
+  clusterLead: 2,
+  clusterAuto: 4,
+  /** 고정 전에 발사 키를 누르면 이 시간 동안 기억한다(초) */
+  fireBuffer: 1.5,
+} as const;
+
+/** 적 유도 미사일 회피용 유인탄 (4.14.6). 회피 기동을 하면 자동으로 나온다 */
+export const AIR_FLARE = {
+  max: 3,
+  recharge: 9,
+  /** 이 거리 안에서 나를 쫓는 미사일이 있을 때만 쓴다 */
+  triggerRange: 300,
+  life: 1.6,
+} as const;
+
+/**
+ * 기체 기록 → 실제 장착 (기존 저장·옛 호출 호환).
+ * - 주무장 칸에 미사일 부품이 있으면(옛 구조) 미사일 칸으로 옮기고 주무장은 기본 지급품을 단다
+ * - missilePart 가 없으면(undefined) 기본 지급 미사일, null 이면 비운 것
+ * - 모르는 부품·장착할 수 없는 부품은 기본 지급품으로 대신한다
+ */
+export function resolveLoadout(rec: Pick<InterceptorRecord, 'hullType' | 'weaponPart' | 'missilePart'>): { weaponPart: string; missilePart: string | null } {
+  let weaponPart = rec.weaponPart;
+  let missilePart = rec.missilePart;
+  if (AIR_MISSILES[weaponPart]) {
+    if (missilePart === undefined) missilePart = weaponPart;
+    weaponPart = DEFAULT_AIR_WEAPON;
+  }
+  const w = AIR_WEAPONS[weaponPart];
+  if (!w || (w.advOnly && rec.hullType !== 'interceptor-adv')) weaponPart = DEFAULT_AIR_WEAPON;
+  if (missilePart === undefined || (missilePart !== null && !AIR_MISSILES[missilePart])) missilePart = DEFAULT_AIR_MISSILE;
+  return { weaponPart, missilePart };
+}
 
 // ─── 보조 모듈 (4.7) ───
 
@@ -306,6 +448,36 @@ export const PILOT_SKILL_EFFECT = {
   max: 10,
 } as const;
 
+// ─── 편대 (4.15, 결정 56) ───
+
+/** 편대 명령: 모선 집중 · 호위기 처리(기본) · 모여서 방어 */
+export type WingOrder = 'focus' | 'escort' | 'guard';
+
+export const WING_ORDERS: Record<WingOrder, { key: number; name: string; desc: string }> = {
+  focus: { key: 1, name: '모선 집중', desc: '모선과 포탑·출격구를 먼저 쏜다' },
+  escort: { key: 2, name: '호위기 처리', desc: '가까운 작은 비행체를 나눠 맡는다' },
+  guard: { key: 3, name: '모여서 방어', desc: '편대장 곁에서 편대장을 노리는 적을 막는다' },
+};
+
+/** 편대 규칙 [잠정] */
+export const AIR_WING = {
+  /** 편대 최대 기체 수 (편대장 포함) */
+  maxCraft: 3,
+  /** 동료 기체 화력 배율 (편대장이 바뀌면 새 편대장은 1) */
+  fireMul: 0.6,
+  /** 동료 반응 지연(초): 이 간격으로만 판단을 바꾼다 */
+  react: 0.25,
+  /** 편대장이 격추돼 조종이 넘어갈 때 새 편대장의 무적(초) */
+  successionInvuln: 1.2,
+  /** 기체 1대가 늘 때마다: 모선 HP, 발진 수 */
+  bossHpPer: 0.1,
+  launchPer: 0.35,
+  /** 대형: 명령별 옆 간격·뒤 간격 */
+  formation: { focus: [130, -20], escort: [100, 55], guard: [58, 34] } as Record<WingOrder, [number, number]>,
+  /** 편대장에게서 이 거리보다 멀어지지 않는다 */
+  leash: { focus: 430, escort: 300, guard: 130 } as Record<WingOrder, number>,
+} as const;
+
 // ─── 수리 규칙 (4.9) ───
 
 /**
@@ -322,10 +494,13 @@ export function makeInterceptor(
   id: string,
   name: string,
   hullType = 'interceptor',
-  weaponPart = 'air-missile',
+  weapon = DEFAULT_AIR_WEAPON,
   moduleParts: string[] = [],
+  missile?: string | null,
 ): InterceptorRecord {
   const h = HULLS[hullType] ?? HULLS.interceptor;
+  // 옛 호출처럼 주무장 자리에 미사일 부품을 주면 미사일 칸에 단다
+  const { weaponPart, missilePart } = resolveLoadout({ hullType: h.id, weaponPart: weapon, missilePart: missile });
   return {
     id,
     name,
@@ -335,6 +510,7 @@ export function makeInterceptor(
     speed: h.speed,
     agility: h.agility,
     weaponPart,
+    missilePart,
     moduleParts: moduleParts.slice(0, h.moduleSlots),
     kills: 0,
     sorties: 0,

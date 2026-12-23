@@ -173,6 +173,27 @@ check('공중전 결과 요약', airSum.kind === 'air' && airSum.outcome.include
 check('공중전 화면 정리', (await page.locator('.air-root').count()) === 0 && (await page.locator('.sbx-toolbar').count()) === 0);
 await shot('6-air-result');
 
+// ---------- 5-2. 편대 실험 (결정 56): 무장·기체 수 설정이 그대로 전투와 결과에 들어간다 ----------
+await page.keyboard.press('Escape');
+await page.locator('[data-lab="air"]').click();
+await page.locator('[data-preset="air-squadron"]').click();
+await page.locator('[data-field="wingCount"]').selectOption({ label: '2기' });
+await page.locator('[data-field="wing-0-weapon"]').selectOption({ label: '펄스 포' });
+await page.locator('[data-field="missilePart"]').selectOption({ label: '중형 유도 미사일' });
+await shot('7-air-squadron-lab');
+await page.locator('[data-action="launch-air"]').click();
+await page.waitForFunction(() => window.__sl.app.sandbox.air?.screen === 'run', null, { timeout: 8000 });
+const wing = await ev(() => window.__sl.app.sandbox.air.state.craft.map((c) => [c.weapon.id, c.missile?.id ?? null]));
+check('편대 실험: 2기, 기체별 무장', JSON.stringify(wing) === JSON.stringify([['air-laser', 'air-missile'], ['air-pulse', 'air-missile-multi']]), JSON.stringify(wing));
+await ev(() => window.__sl.app.sandbox.air.setBot(true));
+await wait(2500);
+await shot('8-air-squadron-run');
+await page.locator('[data-action="tb-end"]').click();
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="air"]', { timeout: 15000 });
+const wingSum = await ev(() => window.__sl.app.sandbox.lastSummary);
+check('편대 결과: 기체별 기여 표', wingSum.crew.length === 2 && (await page.locator('.sbx-air-result .sbx-table').count()) === 2, JSON.stringify(wingSum.crew));
+await shot('9-air-squadron-result');
+
 // ---------- 6. 분리 원칙: 캠페인 저장 그대로 ----------
 await page.locator('.sbx-head [data-action="back"]').click();
 await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');

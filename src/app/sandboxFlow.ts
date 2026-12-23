@@ -157,6 +157,8 @@ export class SandboxFlow {
       },
     });
     handle.state.sandbox = { invincible: c.assist.invincible };
+    handle.state.wingOrder = c.air.order;
+    handle.state.autoHeavy = c.air.autoHeavy;
     handle.timeScale = c.assist.speed;
     this.air = handle;
     this.removeToolbar();

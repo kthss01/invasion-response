@@ -299,8 +299,10 @@ export interface InterceptorRecord {
   speed: number;
   /** 선회·회피 성능 */
   agility: number;
-  /** 장착 무장 부품 ID (교체 가능) */
+  /** 장착 무장 부품 ID (교체 가능). 결정 56부터 주무장 칸이다 */
   weaponPart: string;
+  /** 미사일 칸 부품 ID (결정 56). null = 비움, 없으면 기본 지급 미사일 (src/content/aircraft.ts resolveLoadout) */
+  missilePart?: string | null;
   /** 보조 모듈 부품 ID 목록 (교체 가능, 기체 등급별 칸 수) */
   moduleParts: string[];
   kills: number;
@@ -333,8 +335,10 @@ export interface AirContact {
 /** 메타 → 공중전 런 시작 입력 */
 export interface AirLaunch {
   contact: AirContact;
-  /** 출격 기체 1대 (편대는 후속 범위, 결정 16. 늘릴 때 배열로 넓힌다) */
+  /** 편대장기 (플레이어가 모는 기체) */
   interceptor: InterceptorRecord;
+  /** 함께 출격하는 동료 기체 최대 2대 (결정 56). 없으면 1기 출격 */
+  wing?: AirWingEntry[];
   /** 조종 파일럿 (결정 47). 없으면 숙련 0 (개발 미리보기·옛 호출) */
   pilot?: PilotRecord | null;
   /** 외계 진척 단계 (0부터, 04 문서 5.3). HP·탄속·웨이브를 올린다 */
@@ -342,12 +346,18 @@ export interface AirLaunch {
   seed: number;
 }
 
+/** 편대 동료 한 대: 기체와 조종 파일럿 (결정 56) */
+export interface AirWingEntry {
+  interceptor: InterceptorRecord;
+  pilot?: PilotRecord | null;
+}
+
 /**
  * 공중전 결과
  * - shotDown: 메인 우주선 격추 (추락지 회수 미션 생성)
  * - escaped: 접촉 시간 초과로 비행체 이탈
  * - aborted: 플레이어 철수 (기체 보존, 이탈과 같은 처리)
- * - lost: 요격기 격추 (기체·장착 부품 영구 손실)
+ * - lost: 출격한 요격기가 모두 격추 (기체·장착 부품 영구 손실). 일부만 잃으면 crew 의 survived 로 구분한다
  */
 export type AirOutcome = 'shotDown' | 'escaped' | 'aborted' | 'lost';
 
@@ -382,7 +392,7 @@ export interface AirReport {
   timeSec: number;
   /** 조종한 파일럿 id (결정 47, 없으면 null). 편대가 되면 crew 를 쓴다 */
   pilotId?: string | null;
-  /** 기체별 결과 (결정 47, 편대 확장용. 지금은 길이 1) */
+  /** 기체별 결과 (결정 47·56). 첫 원소가 출격 때의 편대장기, 그 뒤로 동료 기체 */
   crew?: AirCrewResult[];
 }
 
@@ -452,4 +462,6 @@ export interface AirCrewResult {
   hullAfter: number;
   escortKills: number;
   damageTaken: number;
+  /** 모선에 준 피해 (결정 56, 기체별 기여 표시용) */
+  bossDamage?: number;
 }

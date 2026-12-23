@@ -2,7 +2,7 @@
 // 탐지 카드의 "요격기 출격"과 지도·상황 목록의 비행체 클릭(재요격)이 이 창을 연다.
 // 모양은 지휘소 사건 카드(command.css 의 cmd-modal·event-card·ev-opt)를 그대로 쓴다.
 import './interceptPicker.css';
-import { AIR_WEAPONS, HULLS } from '../content/aircraft';
+import { AIR_MISSILES, AIR_WEAPONS, HULLS, resolveLoadout } from '../content/aircraft';
 import type { InterceptorRecord, PilotRecord } from '../squad/contract';
 import { pilotSkillsText, pilotTitle } from '../presentation/air/pilotText';
 
@@ -22,7 +22,10 @@ export interface InterceptChoice {
 /** 기체 한 줄 설명 (순수 함수, 테스트용). crew 가 있으면 배치 파일럿과 출격 불가 이유를 함께 쓴다 */
 export function interceptorLine(i: InterceptorRecord, crew?: { pilot: PilotRecord | null; blocker: string | null }): { title: string; detail: string; ready: boolean } {
   const hull = HULLS[i.hullType]?.name ?? i.hullType;
-  const weapon = AIR_WEAPONS[i.weaponPart]?.name ?? i.weaponPart;
+  // 옛 저장(주무장 칸의 미사일)도 실제로 싣는 무장으로 보여 준다
+  const load = resolveLoadout(i);
+  const missile = load.missilePart ? AIR_MISSILES[load.missilePart]?.name : null;
+  const weapon = `${AIR_WEAPONS[load.weaponPart]?.name ?? load.weaponPart}${missile ? ` + ${missile}` : ''}`;
   const ready = crew ? crew.blocker === null : i.status === 'ready';
   const state = ready ? '출격 가능' : crew?.blocker ?? `${i.status === 'rearming' ? '재무장' : '정비'} ${i.repairDays}일`;
   const pilot = crew ? (crew.pilot ? ` · 조종 ${pilotTitle(crew.pilot)} [${pilotSkillsText(crew.pilot)}]` : ' · 조종사 없음') : '';

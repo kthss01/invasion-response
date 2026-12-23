@@ -1,10 +1,23 @@
 // 공중전 런 상태 정의. 지상 RunState 와 섞지 않는 별도 시뮬레이션이다 (04 문서 4.12).
 // 이 폴더는 DOM·Canvas·실시간 시계·Math.random 을 쓰지 않는다. 같은 시드 + 같은 입력 → 같은 상태.
-import { AIR_CONTROL, AIR_MODULES, AIR_WEAPONS, HULLS, PILOT_SKILL_EFFECT, type AirWeaponDef } from '../content/aircraft';
-import { AIR_RUN, UFOS, type BossPatternId, type EscortKind, type UfoDef } from '../content/airWaves';
+import {
+  AIR_CONTROL,
+  AIR_FLARE,
+  AIR_MISSILES,
+  AIR_MODULES,
+  AIR_WEAPONS,
+  AIR_WING,
+  HULLS,
+  PILOT_SKILL_EFFECT,
+  resolveLoadout,
+  type AirMissileDef,
+  type AirWeaponDef,
+  type WingOrder,
+} from '../content/aircraft';
+import { AIR_RUN, BOSS_PARTS, ENEMY_MISSILE, UFOS, type BossPatternId, type EscortKind, type UfoDef } from '../content/airWaves';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
-import type { AirLaunch, AirOutcome, AirReport, PilotSkills } from '../squad/contract';
+import type { AirLaunch, AirOutcome, AirReport, InterceptorRecord, PilotRecord, PilotSkills } from '../squad/contract';
 
 /**
  * 위협 단계 (결정 41): 모선 HP 로 정한다. 교전(HP 66% 초과) → 격화 → 최후(33% 이하).
@@ -18,10 +31,54 @@ export type AirStage = 'engage' | 'escalate' | 'final';
  */
 export type AirPhase = 'playing' | 'ended';
 
-/** 요격기 (편대 확장을 위해 배열로 다룬다. 지금은 길이 1) */
+/** 무장이 노리는 대상: 작은 비행체(escort) 또는 모선(boss, part 는 부위 번호, -1 = 본체) */
+export interface AirTarget {
+  escort: Escort | null;
+  boss: boolean;
+  part: number;
+}
+
+/** 미사일 조준 고정 진행 (4.14.4) */
+export interface MissileSeek {
+  /** 발마다 배정한 표적 (같은 표적이 여러 번 나올 수 있다). 첫 원소가 표시 기준 */
+  targets: AirTarget[];
+  /** 고정까지 남은 시간 (0 = 고정 완료) */
+  left: number;
+  total: number;
+}
+
+/** 기체별 전과 (편대 기여 표시·보고) */
+export interface CraftStats {
+  escortKills: number;
+  escortDamage: number;
+  bossDamage: number;
+  damageTaken: number;
+}
+
+/**
+ * 요격기. state.craft[0] 이 언제나 지금 플레이어가 모는 편대장기이고 나머지는 동료다.
+ * 편대장이 격추되면 배열 순서를 바꿔 조종을 넘긴다. slot 은 출격 때의 자리라 바뀌지 않는다.
+ */
 export interface Craft {
   id: string;
   name: string;
+  /** 출격 때의 자리 0(편대장)·1·2 */
+  slot: number;
+  hullType: string;
+  /** 주무장과 미사일 (결정 56) */
+  weapon: AirWeaponDef;
+  missile: AirMissileDef | null;
+  /** 미사일 재장전 남은 시간 */
+  missileCooldown: number;
+  /** 고정 중이거나 고정된 표적 */
+  seek: MissileSeek | null;
+  /** 직접 발사 미사일: 발사 키를 기억하는 남은 시간 */
+  fireQueued: number;
+  modules: ModuleState[];
+  /** 파일럿 숙련 (결정 47). 파일럿이 없으면 모두 0 */
+  skills: PilotSkills;
+  /** 파일럿 표시 정보 (HUD). 없으면 null */
+  pilot: PilotInfo | null;
   x: number;
   y: number;
   vx: number;
@@ -49,7 +106,30 @@ export interface Craft {
   boostDelay: number;
   /** 무장 재발사까지 남은 시간 */
   weaponCooldown: number;
+  /** 유인탄 남은 수와 다음 충전까지 */
+  flares: number;
+  flareTimer: number;
+  /** 적 미사일이 이 기체를 노리고 곧 발사한다 (경고 남은 시간, 0 = 없음) */
+  missileWarn: number;
+  /** 내구 경고를 이미 보냈는가 */
+  warned: boolean;
+  /** 동료 기체의 조종 입력 (편대장은 state 의 입력을 쓴다) */
+  moveX: number;
+  moveY: number;
+  wantBoost: boolean;
+  /** 동료: 다음 판단까지 남은 시간 (반응 지연) */
+  think: number;
+  /** 마지막으로 주무장이 노린 대상 위치 (표시 전용) */
+  lock: { x: number; y: number; boss: boolean; age: number } | null;
+  stats: CraftStats;
   alive: boolean;
+}
+
+export interface PilotInfo {
+  id: string;
+  name: string;
+  callsign: string;
+  rank: number;
 }
 
 export interface Escort {
@@ -78,6 +158,8 @@ export interface Escort {
   /** 방패정: 보스 호위 중이면 궤도 각도 */
   orbitAngle: number;
   guarding: boolean;
+  /** 쫓는 기체 (편대면 여러 기체로 나뉜다) */
+  target: Craft;
   /** 궤도 드론에 다시 맞을 수 있을 때까지 */
   droneReady: number;
 }
@@ -91,6 +173,18 @@ export interface BossAttack {
   angle: number;
   /** 이미 쏜 발사 횟수 */
   fired: number;
+}
+
+/** 모선 부위 (결정 56): 부수면 그 포탑은 사격을, 그 출격구는 발진을 멈춘다 */
+export interface BossPart {
+  kind: 'turret' | 'hangar';
+  /** 같은 종류 안의 번호 (turretPos·hangarPos 의 i) */
+  index: number;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  hitFlash: number;
+  alive: boolean;
 }
 
 /** 모선 (탐지된 큰 비행체). 출격 직후부터 전장에 있고, 격추하면 승리한다 */
@@ -123,6 +217,13 @@ export interface Boss {
   /** 예고 중인 출격구 번호와 내보낼 수 */
   launchHangar: number;
   launchCount: number;
+  /** 이번에 함께 여는 출격구 (편대 규모만큼, launchHangar 포함) */
+  launchHangars: number[];
+  parts: BossPart[];
+  /** 다음 유도 미사일까지, 경고 중이면 남은 시간 (-1 = 아님), 경고한 표적들 */
+  missileTimer: number;
+  missileOpen: number;
+  missileMarks: Craft[];
   /** 포탑: 다음 연사까지, 연사 중 남은 발 수와 다음 발까지 */
   turretTimer: number;
   turretBurstLeft: number;
@@ -151,12 +252,22 @@ export interface AirShot {
   radius: number;
   damage: number;
   travelLeft: number;
-  /** 이 탄을 쏜 무장 ID (교란포 격추 판정) */
+  /** 이 탄을 쏜 무장·미사일 ID (교란포 격추 판정, 그림 구분) */
   weapon: string;
+  /** 쏜 기체 (전과 기록) */
+  owner: Craft;
   /** 유도 대상 (없으면 직진). targetBoss 면 보스를 쫓는다 */
   target: Escort | null;
   targetBoss: boolean;
+  /** 노리는 모선 부위 (-1 = 본체) */
+  part: number;
   turnRate: number;
+  /** 지금까지 날아간 거리 */
+  flown: number;
+  /** 미사일: 점화까지 남은 시간, 점화 뒤 최고 속도, 표적을 다시 찾을 수 있는가 */
+  ignite: number;
+  topSpeed: number;
+  retarget: boolean;
   blastRadius: number;
   bossMul: number;
   pierce: boolean;
@@ -169,6 +280,8 @@ export interface AirShot {
 
 /** 레이저 광선 (요격기에 붙어 회전하지 않고 발사 순간 방향으로 고정) */
 export interface Beam {
+  owner: Craft;
+  weapon: string;
   angle: number;
   length: number;
   width: number;
@@ -193,6 +306,33 @@ export interface EnemyShot {
   boss: boolean;
 }
 
+/** 적 유도 미사일 (4.14.6) */
+export interface EnemyMissile {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  heading: number;
+  speed: number;
+  radius: number;
+  hp: number;
+  damage: number;
+  life: number;
+  /** 쫓는 기체. 유인탄에 속으면 null 이고 flare 를 쫓는다 */
+  target: Craft | null;
+  flare: Flare | null;
+  alive: boolean;
+}
+
+/** 유인탄 */
+export interface Flare {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+}
 
 export interface ModuleState {
   id: string;
@@ -209,8 +349,9 @@ export type AirEvent =
   | { type: 'weaponFired'; weapon: string; x: number; y: number; angle: number }
   | { type: 'escortHit'; x: number; y: number; amount: number }
   | { type: 'escortKilled'; kind: EscortKind; x: number; y: number }
-  | { type: 'craftHit'; x: number; y: number; amount: number }
-  | { type: 'hullWarning' }
+  /** wing: 동료 기체의 일이면 true (소리·화면이 편대장과 구분한다) */
+  | { type: 'craftHit'; x: number; y: number; amount: number; wing?: boolean }
+  | { type: 'hullWarning'; wing?: boolean }
   | { type: 'stageChanged'; stage: AirStage }
   | { type: 'swarmIncoming' }
   | { type: 'bossSpawned'; x: number; y: number }
@@ -230,12 +371,31 @@ export type AirEvent =
   | { type: 'bossPhase'; phase: number }
   | { type: 'bossEscaping' }
   | { type: 'bossDestroyed'; x: number; y: number }
-  | { type: 'explosion'; x: number; y: number; radius: number; source: 'shell' | 'mine' | 'boss' | 'craft' }
+  | { type: 'explosion'; x: number; y: number; radius: number; source: 'shell' | 'mine' | 'boss' | 'craft' | 'missile' }
   | { type: 'mineArmed'; x: number; y: number }
   | { type: 'moduleUsed'; module: string }
-  | { type: 'craftLost'; x: number; y: number }
+  | { type: 'craftLost'; x: number; y: number; wing?: boolean; slot?: number }
+  // ── 무장·편대 (결정 56) ──
+  /** 미사일 조준 고정 완료 (편대장기만) */
+  | { type: 'missileLocked'; weapon: string; x: number; y: number }
+  /** 미사일 발사 (한 번에 count 발) */
+  | { type: 'missileFired'; weapon: string; x: number; y: number; count: number; wing?: boolean }
+  /** 미사일 착탄 (대형은 explosion source 'missile' 이 함께 나간다) */
+  | { type: 'missileHit'; weapon: string; x: number; y: number }
+  /** 모선 부위 파괴 */
+  | { type: 'partDestroyed'; part: 'turret' | 'hangar'; x: number; y: number }
+  /** 적 유도 미사일: 경고(발사 전) → 발사 → 요격·소멸 */
+  | { type: 'enemyMissileWarn'; x: number; y: number; wing?: boolean }
+  | { type: 'enemyMissileFired'; x: number; y: number }
+  | { type: 'enemyMissileDown'; x: number; y: number }
+  /** 유인탄 사출 */
+  | { type: 'flare'; x: number; y: number; wing?: boolean }
+  /** 편대 명령 변경 */
+  | { type: 'wingOrder'; order: WingOrder }
+  /** 편대장 격추로 조종이 다른 기체로 넘어감 */
+  | { type: 'leadChanged'; name: string; slot: number; x: number; y: number }
   /** 회피 기동 (결정 42) */
-  | { type: 'roll'; x: number; y: number }
+  | { type: 'roll'; x: number; y: number; wing?: boolean }
   /** 부스트 켜짐·꺼짐 */
   | { type: 'boost'; on: boolean }
   | { type: 'runEnded'; outcome: AirOutcome };
@@ -249,6 +409,10 @@ export interface AirStats {
   peakPlayerShots: number;
   /** 보스에게 마지막으로 피해를 준 무장 ID */
   lastBossHitBy: string | null;
+  /** 부순 모선 부위 수 */
+  partsDestroyed: number;
+  /** 무장·미사일별 피해 (편대 합계): 소형기·모선·초과 피해(남은 HP 보다 더 준 몫) */
+  byWeapon: Record<string, { escort: number; boss: number; overkill: number }>;
 }
 
 export interface AirState {
@@ -256,7 +420,16 @@ export interface AirState {
   /** 테스트 모드(결정 40) 보조 기능. 테스트 모드 공중전에서만 있다 (없으면 기존 동작·결정성 그대로) */
   sandbox?: { invincible: boolean };
   ufo: UfoDef;
-  weapon: AirWeaponDef;
+  /** 편대장기의 주무장 (craft[0] 을 읽는다) */
+  readonly weapon: AirWeaponDef;
+  /** 출격한 기체 수 (모선 HP·발진 규모의 기준, 격추돼도 줄지 않는다) */
+  wingSize: number;
+  /** 편대 명령 */
+  wingOrder: WingOrder;
+  /** 대형 기준 방향 (편대장 기수를 천천히 따라간다) */
+  formAngle: number;
+  /** 편대장의 대형 미사일도 스스로 쏜다 (측정·비교용, 기본 false) */
+  autoHeavy: boolean;
   /** 외계 진척 배율 */
   stageMul: { hp: number; shotSpeed: number; spawnRate: number };
   tick: number;
@@ -273,28 +446,27 @@ export interface AirState {
   shots: AirShot[];
   beams: Beam[];
   enemyShots: EnemyShot[];
-  modules: ModuleState[];
-  /** 조종 파일럿 숙련 (결정 47). 파일럿이 없으면 모두 0 */
-  skills: PilotSkills;
-  /** 조종 파일럿 표시 정보 (HUD). 없으면 null */
-  pilot: { id: string; name: string; callsign: string; rank: number } | null;
+  enemyMissiles: EnemyMissile[];
+  flares: Flare[];
+  /** 편대장기의 모듈·숙련·파일럿 (craft[0] 을 읽는다) */
+  readonly modules: ModuleState[];
+  readonly skills: PilotSkills;
+  readonly pilot: PilotInfo | null;
   /** 남은 교전 시간(초). 0 이 되면 모선이 이탈한다 */
   contactLeft: number;
   /** 아직 발동하지 않은 이벤트 웨이브 (교전 진행도 기준) */
   pendingSwarms: number[];
   pendingFormations: number[];
   pendingMines: number[];
-  /** 내구 경고를 이미 보냈는가 */
-  warned: boolean;
-  /** 입력 */
+  /** 입력 (편대장기) */
   moveX: number;
   moveY: number;
   /** 수동 조준 각(rad). null 이면 자동 조준 */
   aimAngle: number | null;
   /** 부스트 키를 누르고 있는가 */
   boostHeld: boolean;
-  /** 마지막으로 무장이 노린 대상 위치 (조준 표시용, 표시 전용) */
-  lock: { x: number; y: number; boss: boolean; age: number } | null;
+  /** 편대장기가 마지막으로 노린 대상 위치 (조준 표시용, craft[0] 을 읽는다) */
+  readonly lock: Craft['lock'];
   /** 결과 (종료 시) */
   outcome: AirOutcome | null;
   /** 종료 연출 남은 시간 (-1 = 없음). 0 이 되면 phase = ended */
@@ -318,15 +490,10 @@ export function clampSkills(s: Partial<PilotSkills> | null | undefined): PilotSk
   return { aim: f(s?.aim), maneuver: f(s?.maneuver), composure: f(s?.composure) };
 }
 
-/** 출격 입력으로 런 상태를 만든다. 알 수 없는 부품 ID 는 기본값(미사일, 모듈 없음)으로 대체한다 */
-export function createAirRun(launch: AirLaunch): AirState {
-  const rec = launch.interceptor;
-  const ufo = UFOS[launch.contact.ufoClass] ?? UFOS.scoutSmall;
+/** 기체 기록 하나를 전장 기체로 만든다. 모르는 부품은 기본 지급품·모듈 없음으로 대신한다 (resolveLoadout) */
+function createCraft(rec: InterceptorRecord, pilot: PilotRecord | null | undefined, slot: number): Craft {
   const hullDef = HULLS[rec.hullType] ?? HULLS.interceptor;
-  let weapon = AIR_WEAPONS[rec.weaponPart] ?? AIR_WEAPONS['air-missile'];
-  if (weapon.advOnly && hullDef.id !== 'interceptor-adv') weapon = AIR_WEAPONS['air-missile'];
-  const stage = Math.max(0, launch.alienStage);
-  const sc = AIR_RUN.stageScale;
+  const load = resolveLoadout({ hullType: hullDef.id, weaponPart: rec.weaponPart, missilePart: rec.missilePart });
   const modules: ModuleState[] = [];
   let key = 0;
   for (const id of rec.moduleParts.slice(0, hullDef.moduleSlots)) {
@@ -342,11 +509,23 @@ export function createAirRun(launch: AirLaunch): AirState {
   }
   const dodge = modules.some((m) => m.id === 'mod-dodge') ? AIR_MODULES['mod-dodge'] : null;
   const rollMax = dodge?.rollCharges ?? AIR_CONTROL.rollCharges;
-  const craft: Craft = {
+  // 동료는 편대장 뒤쪽 좌우에서 시작한다
+  const [side, back] = slot === 0 ? [0, 0] : AIR_WING.formation.escort;
+  return {
     id: rec.id,
     name: rec.name,
-    x: 0,
-    y: 0,
+    slot,
+    hullType: hullDef.id,
+    weapon: AIR_WEAPONS[load.weaponPart],
+    missile: load.missilePart ? AIR_MISSILES[load.missilePart] : null,
+    missileCooldown: 0.4,
+    seek: null,
+    fireQueued: 0,
+    modules,
+    skills: clampSkills(pilot?.skills),
+    pilot: pilot ? { id: pilot.id, name: pilot.name, callsign: pilot.callsign, rank: pilot.rank } : null,
+    x: slot === 1 ? -side : side,
+    y: back,
     vx: 0,
     vy: 0,
     heading: -Math.PI / 2,
@@ -365,42 +544,81 @@ export function createAirRun(launch: AirLaunch): AirState {
     boost: 1,
     boosting: false,
     boostDelay: 0,
-    weaponCooldown: 0.6,
+    weaponCooldown: 0.6 + slot * 0.17,
+    flares: AIR_FLARE.max,
+    flareTimer: 0,
+    missileWarn: 0,
+    warned: false,
+    moveX: 0,
+    moveY: 0,
+    wantBoost: false,
+    think: slot * 0.08,
+    lock: null,
+    stats: { escortKills: 0, escortDamage: 0, bossDamage: 0, damageTaken: 0 },
     alive: true,
   };
+}
+
+/** 출격 입력으로 런 상태를 만든다 */
+export function createAirRun(launch: AirLaunch): AirState {
+  const ufo = UFOS[launch.contact.ufoClass] ?? UFOS.scoutSmall;
+  const stage = Math.max(0, launch.alienStage);
+  const sc = AIR_RUN.stageScale;
+  const craft = [createCraft(launch.interceptor, launch.pilot, 0)];
+  for (const w of (launch.wing ?? []).slice(0, AIR_WING.maxCraft - 1)) {
+    // 같은 기체를 두 번 넣은 잘못된 입력은 무시한다
+    if (!craft.some((c) => c.id === w.interceptor.id)) craft.push(createCraft(w.interceptor, w.pilot, craft.length));
+  }
+  const wingSize = craft.length;
   const hpFracStart = Math.max(0.05, Math.min(1, launch.contact.bossHpFrac));
+  // 편대가 커지면 모선 HP 는 조금만 올리고 나머지는 적의 수와 방향으로 어렵게 한다 (4.15)
   const stageMul = { hp: 1 + sc.hp * stage, shotSpeed: 1 + sc.shotSpeed * stage, spawnRate: 1 + sc.spawnRate * stage };
-  const boss = makeMothership(ufo, stageMul.hp, hpFracStart);
+  const boss = makeMothership(ufo, stageMul.hp * (1 + AIR_WING.bossHpPer * (wingSize - 1)), hpFracStart);
   return {
     launch,
     ufo,
-    weapon,
+    get weapon() {
+      return this.craft[0].weapon;
+    },
+    wingSize,
+    wingOrder: 'escort',
+    formAngle: -Math.PI / 2,
+    autoHeavy: false,
     stageMul,
     tick: 0,
     time: 0,
     phase: 'playing',
     stage: stageForHp(boss.hp / boss.maxHp),
     rng: new Rng(launch.seed),
-    craft: [craft],
+    craft,
     escorts: [],
     boss,
     bossHpFracStart: hpFracStart,
     shots: [],
     beams: [],
     enemyShots: [],
-    modules,
-    skills: clampSkills(launch.pilot?.skills),
-    pilot: launch.pilot ? { id: launch.pilot.id, name: launch.pilot.name, callsign: launch.pilot.callsign, rank: launch.pilot.rank } : null,
+    enemyMissiles: [],
+    flares: [],
+    get modules() {
+      return this.craft[0].modules;
+    },
+    get skills() {
+      return this.craft[0].skills;
+    },
+    get pilot() {
+      return this.craft[0].pilot;
+    },
     contactLeft: ufo.timeSec,
     pendingSwarms: ufo.swarms.slice(),
     pendingFormations: ufo.formations.slice(),
     pendingMines: ufo.mineFields.slice(),
-    warned: false,
     moveX: 0,
     moveY: 0,
     aimAngle: null,
     boostHeld: false,
-    lock: null,
+    get lock() {
+      return this.craft[0].lock;
+    },
     outcome: null,
     endingLeft: -1,
     nextId: 1,
@@ -412,6 +630,8 @@ export function createAirRun(launch: AirLaunch): AirState {
       peakEnemyShots: 0,
       peakPlayerShots: 0,
       lastBossHitBy: null,
+      partsDestroyed: 0,
+      byWeapon: {},
     },
     // 출격 직후 모선 포착 알림 (화면 배너·경보음)
     events: [{ type: 'bossSpawned', x: boss.x, y: boss.y }],
@@ -436,6 +656,14 @@ export function phaseForHp(ufo: UfoDef, frac: number): number {
 export function makeMothership(ufo: UfoDef, hpMul: number, hpFrac: number): Boss {
   const maxHp = Math.round(ufo.bossHp * hpMul);
   const hp = Math.max(1, Math.round(maxHp * hpFrac));
+  const parts: BossPart[] = [];
+  const addPart = (kind: BossPart['kind'], index: number) => {
+    const d = BOSS_PARTS[kind];
+    const partHp = Math.round((d.base + ufo.bossHp * d.frac) * hpMul);
+    parts.push({ kind, index, hp: partHp, maxHp: partHp, radius: d.radius, hitFlash: 0, alive: true });
+  };
+  for (let i = 0; i < ufo.turrets.count; i++) addPart('turret', i);
+  for (let i = 0; i < ufo.hangars; i++) addPart('hangar', i);
   return {
     x: 0,
     y: -AIR_RUN.bossStartDistance,
@@ -455,6 +683,11 @@ export function makeMothership(ufo: UfoDef, hpMul: number, hpFrac: number): Boss
     launchOpen: -1,
     launchHangar: 0,
     launchCount: 0,
+    launchHangars: [],
+    parts,
+    missileTimer: ENEMY_MISSILE.first,
+    missileOpen: -1,
+    missileMarks: [],
     turretTimer: ufo.turrets.interval,
     turretBurstLeft: 0,
     turretBurstTimer: 0,

@@ -15,6 +15,10 @@ import type { AirRunHandle } from '../presentation/air/airMode';
 export interface AirStartOptions {
   ufo?: UfoClass;
   weapon?: string;
+  /** 미사일 부품 ('none' = 비움) */
+  missile?: string;
+  /** 동료 기체의 '주무장+미사일' (최대 2) */
+  wing?: string[];
   modules?: string[];
   hull?: string;
   seed?: number;
@@ -60,12 +64,20 @@ export function installAirHooks(): void {
       const { startAirRun } = await import('../presentation/air/airMode');
       handle?.stop();
       const ufo = o.ufo && o.ufo in UFOS ? o.ufo : 'scoutSmall';
-      const rec = makeInterceptor('dev-1', '까마귀 1', o.hull ?? 'interceptor', o.weapon ?? 'air-missile', o.modules ?? []);
+      const rec = makeInterceptor('dev-1', '까마귀 1', o.hull ?? 'interceptor', o.weapon, o.modules ?? [], o.missile === 'none' ? null : o.missile);
+      const wing = (o.wing ?? []).map((w, i) => {
+        const [gun, missile] = w.split('+');
+        return {
+          interceptor: makeInterceptor(`dev-${i + 2}`, `까마귀 ${i + 2}`, o.hull, gun || undefined, o.modules ?? [], missile === 'none' ? null : missile),
+          pilot: { ...devPilot({}), id: `dev-pilot-${i + 2}`, name: ['이도현', '박시우'][i % 2], callsign: ['모루', '여울'][i % 2], interceptorId: `dev-${i + 2}` },
+        };
+      });
       for (const k of Object.keys(eventCounts)) delete eventCounts[k];
       handle = startAirRun(
         {
           contact: { id: `dev-${ufo}`, ufoClass: ufo, bossHpFrac: o.bossHpFrac ?? 1 },
           interceptor: rec,
+          wing,
           pilot: o.pilot === false ? null : devPilot(o.pilot ?? {}),
           alienStage: o.stage ?? 0,
           seed: o.seed ?? 1,
@@ -196,6 +208,23 @@ export function installAirHooks(): void {
         boosting: c.boosting,
         aim: s.aimAngle === null ? null : +s.aimAngle.toFixed(2),
         pilot: s.pilot,
+        order: s.wingOrder,
+        craft: s.craft.map((k) => ({
+          name: k.name,
+          slot: k.slot,
+          alive: k.alive,
+          hull: Math.round(k.hull),
+          weapon: k.weapon.id,
+          missile: k.missile?.id ?? null,
+          reload: +k.missileCooldown.toFixed(2),
+          locked: k.seek !== null && k.seek.left <= 0,
+          flares: k.flares,
+          x: +k.x.toFixed(1),
+          y: +k.y.toFixed(1),
+          stats: { ...k.stats },
+        })),
+        parts: s.boss ? s.boss.parts.map((p) => ({ kind: p.kind, hp: p.hp, alive: p.alive })) : [],
+        enemyMissiles: s.enemyMissiles.length,
         skills: { ...s.skills },
         escorts: s.escorts.length,
         enemyShots: s.enemyShots.length,
@@ -218,6 +247,9 @@ export function installAirHooks(): void {
     void hooks.start({
       ufo: (q.get('air') || 'scoutSmall') as UfoClass,
       weapon: q.get('weapon') ?? undefined,
+      missile: q.get('missile') ?? undefined,
+      // 주소의 + 는 빈칸으로 읽히므로 쌍은 : 로도 나눈다 (wing=air-laser:air-missile,air-cannon:none)
+      wing: list(q.get('wing'))?.map((w) => w.replace(/[: ]/, '+')),
       modules: list(q.get('modules')),
       hull: q.get('hull') ?? undefined,
       seed: q.has('seed') ? Number(q.get('seed')) : undefined,

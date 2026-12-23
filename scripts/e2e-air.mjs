@@ -187,11 +187,79 @@ for (const [weapon, hull, name] of [
 }
 await page.evaluate(() => window.__air.stop());
 
+// ---------- 9-2. 편대와 미사일 (결정 56): 명령 키, 대형 직접 발사, 부위 파괴, 조종 인계, 기체별 결과 ----------
+await page.evaluate(() => window.__air.start({ ufo: 'transport', weapon: 'air-laser', missile: 'air-missile-heavy', wing: ['air-cannon+air-missile-multi', 'air-laser+air-missile'], modules: ['mod-dodge'], seed: 6 }));
+await page.waitForFunction(() => window.__air.handle?.screen === 'run');
+s = await snap();
+check('3기 편대: 기체마다 주무장과 미사일', s.craft.length === 3 && s.craft.map((c) => c.missile).join() === 'air-missile-heavy,air-missile-multi,air-missile', JSON.stringify(s.craft.map((c) => [c.weapon, c.missile])));
+await page.keyboard.press('Digit1');
+await wait(80);
+check('1 → 모선 집중 명령', (await snap()).order === 'focus');
+await page.keyboard.press('Digit3');
+await wait(80);
+check('3 → 모여서 방어 명령', (await snap()).order === 'guard');
+await page.keyboard.press('Digit2');
+await wait(80);
+check('2 → 호위기 처리 명령', (await snap()).order === 'escort');
+await page.evaluate(() => {
+  const st = window.__air.handle.state;
+  st.craft[0].x = st.boss.x;
+  st.craft[0].y = st.boss.y + st.boss.radius + 260;
+  st.craft[0].hull = st.craft[0].hullMax;
+});
+await page.waitForFunction(() => window.__air.snapshot().craft[0].locked, null, { timeout: 8000 }).catch(() => {});
+s = await snap();
+check('대형 미사일은 고정돼도 스스로 쏘지 않는다', s.craft[0].locked && s.craft[0].reload === 0, JSON.stringify(s.craft[0]));
+await shot('10-squadron-lock');
+await page.keyboard.press('KeyR');
+await wait(120);
+check('R → 대형 미사일 발사, 재장전', (await snap()).craft[0].reload > 5, `reload ${(await snap()).craft[0].reload}`);
+await wait(500);
+await shot('11-squadron-heavy');
+await page.evaluate(() => window.__air.fastForwardAuto(12));
+await wait(300);
+s = await snap();
+check('동료가 스스로 싸운다 (모선 또는 작은 비행체에 피해)', s.craft.slice(1).every((c) => c.stats.escortDamage + c.stats.bossDamage > 0), JSON.stringify(s.craft.map((c) => c.stats)));
+await shot('12-squadron-fight');
+await page.evaluate(() => {
+  const st = window.__air.handle.state;
+  for (const c of st.craft) c.hull = c.hullMax;
+  st.craft[0].invuln = 0;
+  st.craft[0].hull = 1;
+  // 편대장 바로 위에 적 탄을 놓아 정상 피격 경로로 격추시킨다
+  st.craft[0].dashLeft = 0;
+  st.enemyShots.push({ x: st.craft[0].x, y: st.craft[0].y, vx: 1, vy: 0, radius: 12, damage: 500, travelLeft: 100, alive: true, boss: true });
+});
+await page.waitForFunction(() => (window.__air.eventCounts.leadChanged ?? 0) > 0, null, { timeout: 4000 }).catch(() => {});
+s = await snap();
+check('편대장기가 격추되면 남은 기체로 조종이 넘어간다', s.screen === 'run' && s.phase === 'playing' && s.craft[0].alive && s.craft[0].slot !== 0 && s.craft.some((c) => c.slot === 0 && !c.alive), JSON.stringify(s.craft.map((c) => [c.slot, c.alive])));
+await shot('13-squadron-succession');
+await page.evaluate(() => {
+  const st = window.__air.handle.state;
+  st.pendingSwarms = [];
+  st.pendingFormations = [];
+  for (const e of st.escorts) e.alive = false;
+  st.boss.hp = 1;
+  st.boss.shielded = false;
+  for (const c of st.craft) if (c.alive) c.hull = c.hullMax;
+  st.craft[0].x = st.boss.x;
+  st.craft[0].y = st.boss.y + st.boss.radius + 150;
+});
+await page.waitForSelector('.air-result', { timeout: 10000 });
+const crewText = await page.locator('.air-crew').innerText();
+check('결과 화면에 기체별 표 (손실 표시)', (await page.locator('.air-crew tr').count()) === 4 && crewText.includes('격추됨'), crewText.replaceAll('\n', ' / '));
+await shot('14-squadron-result');
+await page.keyboard.press('Enter');
+await wait(150);
+const wingReport = (await page.evaluate(() => window.__air.reports)).at(-1);
+check('AirReport.crew: 격추 성공이어도 편대장기 손실이 드러난다', wingReport.outcome === 'shotDown' && wingReport.crew.length === 3 && wingReport.crew[0].survived === false && wingReport.crew.slice(1).some((c) => c.survived), JSON.stringify(wingReport.crew));
+const reportsBefore = await page.evaluate(() => window.__air.reports.length);
+
 // ---------- 10. 실시간 봇 완주 (소형 정찰선) ----------
 await page.evaluate(() => window.__air.start({ ufo: 'scoutSmall', seed: 1, bot: true, skipResult: true }));
 await page.waitForFunction(() => window.__air.handle?.screen === 'run');
 await page.evaluate(() => window.__air.fastForwardAuto(30));
-await page.waitForFunction(() => window.__air.reports.length >= 3, null, { timeout: 60000 });
+await page.waitForFunction((n) => window.__air.reports.length > n, reportsBefore, { timeout: 60000 });
 const last = (await page.evaluate(() => window.__air.reports)).at(-1);
 check('실시간 봇이 끝까지 진행해 보고를 낸다', ['shotDown', 'escaped', 'lost', 'aborted'].includes(last.outcome), JSON.stringify(last));
 

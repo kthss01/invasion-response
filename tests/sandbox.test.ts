@@ -169,7 +169,18 @@ describe('테스트 설정 → 런 입력', () => {
     expect(l.contact.ufoClass).toBe('command');
     expect(l.alienStage).toBe(8);
     // 기본 요격기는 상위 전용 무장을 못 단다
-    expect(normalizeConfig({ air: { hullType: 'interceptor', weaponPart: 'air-lance' } }).air.weaponPart).toBe('air-missile');
+    expect(normalizeConfig({ air: { hullType: 'interceptor', weaponPart: 'air-lance' } }).air.weaponPart).toBe('air-cannon');
+  });
+
+  it('공중전 편대·미사일 (결정 56): 예전 설정은 기관포 + 중형으로 풀고, 동료는 2대까지, 무장은 기체마다 고른다', () => {
+    const old = normalizeConfig({ air: { weaponPart: 'air-missile' } }).air;
+    expect([old.weaponPart, old.missilePart, old.wing.length]).toEqual(['air-cannon', 'air-missile', 0]);
+    const c = normalizeConfig({ air: { weaponPart: 'air-laser', missilePart: 'none', wing: [{ weaponPart: 'air-pulse', missilePart: 'air-missile-multi' }, { weaponPart: '없는 무장' }, {}], order: 'focus' } });
+    expect(c.air.wing).toEqual([{ weaponPart: 'air-pulse', missilePart: 'air-missile-multi' }, { weaponPart: 'air-laser', missilePart: 'none' }]);
+    const l = buildAirLaunch(c.air);
+    expect(l.interceptor.missilePart).toBeNull();
+    const s = createAirRun(l);
+    expect(s.craft.map((x) => [x.weapon.id, x.missile?.id ?? null])).toEqual([['air-laser', null], ['air-pulse', 'air-missile-multi'], ['air-laser', null]]);
   });
 });
 

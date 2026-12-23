@@ -5,6 +5,7 @@ import { findItem } from '../content/items';
 import { fieldLoot } from '../simulation/loot';
 import type { GameEvent, RunState } from '../simulation/state';
 import type { AirState } from '../air/state';
+import { AIR_MISSILES, AIR_WEAPONS } from '../content/aircraft';
 import type { AirReport } from '../squad/contract';
 
 /** 런 동안 이벤트로만 알 수 있는 통계를 모은다 (앱이 매 프레임 이벤트를 넘긴다) */
@@ -170,6 +171,12 @@ export interface AirSummary {
   /** 조종 파일럿 (결정 47: 런 안 레벨업이 없어져 도달 레벨 대신 표시) */
   pilot: string;
   disruptorKill: boolean;
+  /** 부순 모선 부위 수 */
+  partsDestroyed: number;
+  /** 기체별 기여 (결정 56): 출격 자리 순서 */
+  crew: { name: string; arms: string; survived: boolean; hull: string; escortKills: number; bossDamage: number; bossShare: number; damageTaken: number }[];
+  /** 무장별 피해와 초과 피해 비율(%) */
+  weapons: { name: string; escort: number; boss: number; overkill: number }[];
 }
 
 const AIR_OUTCOME: Record<AirReport['outcome'], { text: string; tone: AirSummary['tone'] }> = {
@@ -182,13 +189,15 @@ const AIR_OUTCOME: Record<AirReport['outcome'], { text: string; tone: AirSummary
 /** 공중전 요약 */
 export function airSummary(state: AirState, report: AirReport): AirSummary {
   const o = AIR_OUTCOME[report.outcome];
+  const crew = state.craft.slice().sort((a, b) => a.slot - b.slot);
+  const bossTotal = crew.reduce((n, c) => n + c.stats.bossDamage, 0);
   return {
     kind: 'air',
     outcome: o.text,
     tone: o.tone,
     timeSec: Math.round(report.timeSec * 10) / 10,
     craft: state.launch.interceptor.name,
-    weapon: state.weapon.name,
+    weapon: `${crew[0].weapon.name}${crew[0].missile ? ` + ${crew[0].missile.name}` : ''}`,
     ufo: state.ufo.name,
     escortKills: report.escortKills,
     damageTaken: report.damageTaken,
@@ -198,5 +207,24 @@ export function airSummary(state: AirState, report: AirReport): AirSummary {
     shotsFired: state.stats.shotsFired,
     pilot: state.pilot ? `${state.pilot.callsign} · ${state.pilot.name}` : '없음',
     disruptorKill: report.disruptorKill,
+    partsDestroyed: state.stats.partsDestroyed,
+    crew: crew.map((c) => ({
+      name: c.name,
+      arms: `${c.weapon.name}${c.missile ? ` + ${c.missile.name}` : ''}`,
+      survived: c.alive,
+      hull: c.alive ? `${Math.round(c.hull)} / ${c.hullMax}` : '격추됨',
+      escortKills: c.stats.escortKills,
+      bossDamage: c.stats.bossDamage,
+      bossShare: bossTotal > 0 ? Math.round((c.stats.bossDamage / bossTotal) * 100) : 0,
+      damageTaken: c.stats.damageTaken,
+    })),
+    weapons: Object.entries(state.stats.byWeapon)
+      .filter(([id]) => id in AIR_WEAPONS || id in AIR_MISSILES)
+      .map(([id, t]) => ({
+        name: (AIR_WEAPONS[id] ?? AIR_MISSILES[id]).name,
+        escort: t.escort,
+        boss: t.boss,
+        overkill: t.escort + t.overkill > 0 ? Math.round((t.overkill / (t.escort + t.overkill)) * 100) : 0,
+      })),
   };
 }

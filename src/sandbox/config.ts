@@ -2,7 +2,7 @@
 // 테스트 모드는 캠페인 저장을 읽거나 쓰지 않는다. 설정은 src/sandbox/storage.ts 가 별도 키에만 남긴다.
 // 모든 선택지는 콘텐츠 데이터(src/content)에서 읽는다. 연구 해금과 무관하게 "만들어진 것"을 모두 고를 수 있다.
 import { abilityOptions, COMBAT_CLASSES, MAX_RANK } from '../content/classes';
-import { HULLS, AIR_WEAPONS, AIR_MODULES } from '../content/aircraft';
+import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, resolveLoadout, WING_ORDERS, type WingOrder } from '../content/aircraft';
 import { fitFireMode, gunAllowed, gunsForClass, isTargetPriority, TIER_ORDER } from '../content/guns';
 import { DEFAULT_ARMOR, ITEMS } from '../content/items';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
@@ -80,10 +80,24 @@ export interface SandboxGroundConfig {
   seed: number;
 }
 
+export interface SandboxWingConfig {
+  weaponPart: string;
+  missilePart: string;
+}
+
 export interface SandboxAirConfig {
   hullType: string;
+  /** 주무장 */
   weaponPart: string;
+  /** 미사일 ('none' = 비움) */
+  missilePart: string;
   moduleParts: string[];
+  /** 동료 기체 (0~2대). 기체 등급·모듈은 편대장과 같다 (결정 56) */
+  wing: SandboxWingConfig[];
+  /** 시작할 때의 편대 명령 */
+  order: WingOrder;
+  /** 편대장의 대형 미사일도 자동 발사 (직접 발사와 비교용) */
+  autoHeavy: boolean;
   ufoClass: UfoClass;
   /** 외계 진척 단계 0~ALIEN_STAGE_MAX */
   alienStage: number;
@@ -156,6 +170,21 @@ export function airWeaponIdsFor(hullType: string): string[] {
     .map((w) => w.id);
 }
 
+/** 미사일 칸 선택지 ('none' 포함) */
+export function airMissileIds(): string[] {
+  return [...Object.keys(AIR_MISSILES), 'none'];
+}
+
+/** 주무장·미사일 정리. 예전 설정의 주무장 'air-missile' 은 기관포 + 중형으로 푼다 (게임 저장과 같은 규칙) */
+function normalizeArms(x: Record<string, unknown>, hullType: string, d: SandboxWingConfig): SandboxWingConfig {
+  const old = typeof x.weaponPart === 'string' && x.weaponPart in AIR_MISSILES;
+  const load = old ? resolveLoadout({ hullType, weaponPart: x.weaponPart as string }) : null;
+  return {
+    weaponPart: oneOf(load?.weaponPart ?? x.weaponPart, airWeaponIdsFor(hullType), d.weaponPart),
+    missilePart: oneOf(x.missilePart ?? load?.missilePart, airMissileIds(), d.missilePart),
+  };
+}
+
 export function moduleSlotsFor(hullType: string): number {
   return (HULLS[hullType] ?? HULLS.interceptor).moduleSlots;
 }
@@ -192,7 +221,7 @@ export function defaultConfig(): SandboxConfig {
       foundry: [],
       seed: 1,
     },
-    air: { hullType: 'interceptor', weaponPart: 'air-missile', moduleParts: [], ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
+    air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], wing: [], order: 'escort', autoHeavy: false, ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
     assist: { invincible: false, speed: 1, spawnPaused: false },
   };
 }
@@ -272,14 +301,21 @@ export function normalizeAir(x: unknown): SandboxAirConfig {
   const d = defaultConfig().air;
   const o = isObj(x) ? x : {};
   const hullType = oneOf(o.hullType, Object.keys(HULLS), d.hullType);
-  const weaponPart = oneOf(o.weaponPart, airWeaponIdsFor(hullType), d.weaponPart);
+  const { weaponPart, missilePart } = normalizeArms(o, hullType, d);
+  const wing = (Array.isArray(o.wing) ? o.wing : [])
+    .slice(0, AIR_WING.maxCraft - 1)
+    .map((w) => normalizeArms(isObj(w) ? w : {}, hullType, { weaponPart, missilePart }));
   const moduleParts = strList(o.moduleParts)
     .filter((id, i, a) => id in AIR_MODULES && a.indexOf(id) === i)
     .slice(0, moduleSlotsFor(hullType));
   return {
     hullType,
     weaponPart,
+    missilePart,
     moduleParts,
+    wing,
+    order: oneOf(o.order, Object.keys(WING_ORDERS) as WingOrder[], d.order),
+    autoHeavy: o.autoHeavy === true,
     ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
     alienStage: intIn(o.alienStage, 0, ALIEN_STAGE_MAX, d.alienStage),
     seed: normalizeSeed(o.seed, d.seed),
