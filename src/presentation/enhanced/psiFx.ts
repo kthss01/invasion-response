@@ -2,7 +2,7 @@
 //   적: 자홍(#e070ff), 끊긴 점이 도는 둥근 고리
 //   아군: 청보라(#8f7bff)와 흰 심, 끊기지 않은 각진 도형(마름모·육각)
 // 새 그라데이션은 쓰지 않는다: 돔은 한 번 구운 그림, 나머지는 단색 사각형과 획이다.
-import { PSI_BALANCE, psiCastText } from '../../content/psi';
+import { psiCastText } from '../../content/psi';
 import { PIXEL } from '../../content/visuals';
 import type { Enemy, RunState, Soldier } from '../../simulation/state';
 import { zigzag, type FxKit } from '../fx/kit';
@@ -63,7 +63,7 @@ function chevron(ctx: Ctx, x: number, y: number, up: number, color: string, half
   }
 }
 
-interface Shot { kind: string; x: number; y: number; tx: number; ty: number; radius: number; t0: number; life: number }
+interface Shot { kind: string; x: number; y: number; tx: number; ty: number; radius: number; t0: number; life: number; burst?: boolean }
 const LIFE: Readonly<Record<string, number>> = { psi_rupture: 0.6, psi_courage: 0.75, psi_dread: 0.7, psi_dominate: 0.7, psi_ward: 0.5, psi_rift: 1.5 };
 
 export class PsiFx {
@@ -93,6 +93,16 @@ export class PsiFx {
     }
   }
 
+  /** 균열이 터지는 순간. 피해와 같은 시뮬레이션 시각에 부른다: 첫 조우의 느린 화면에서도 판정보다 먼저 터지지 않는다 */
+  private burstRift(q: Shot): void {
+    const { kit } = this;
+    kit.flash(q.tx, q.ty, 60, 0.1, PSI_INK.core);
+    kit.ring(q.tx, q.ty, q.radius, 0.5, RGB, 14);
+    kit.burst(q.tx, q.ty, { n: 40, colors: [PSI_INK.core, PSI_INK.main, DREAD], speed: [200, 520], life: [0.3, 0.7], size: [6, 4, 2], streak: 2, important: true });
+    kit.shake = Math.max(kit.shake, 0.3);
+    kit.later(0.15, () => kit.ring(q.tx, q.ty, q.radius * 0.8, 0.45, '233, 229, 255', 5));
+  }
+
   note(ev: EnhancedEvent): void {
     const { kit } = this;
     switch (ev.type) {
@@ -105,15 +115,6 @@ export class PsiFx {
             kit.flash(ev.tx, ev.ty, 14, 0.08, PSI_INK.core);
             kit.burst(ev.tx, ev.ty, { n: 14, colors: [PSI_INK.core, PSI_INK.main, PSI_INK.deep], speed: [110, 260], life: [0.2, 0.42], size: [4, 2], streak: 1, important: true });
           });
-        } else if (ev.abilityId === 'psi_rift') {
-          // 마지막 작전 전용. 금이 먼저 퍼지고, 피해가 들어가는 순간에 터진다
-          kit.later(PSI_BALANCE.rift.delay, () => {
-            kit.flash(ev.tx, ev.ty, 60, 0.1, PSI_INK.core);
-            kit.ring(ev.tx, ev.ty, ev.radius, 0.5, RGB, 14);
-            kit.burst(ev.tx, ev.ty, { n: 40, colors: [PSI_INK.core, PSI_INK.main, DREAD], speed: [200, 520], life: [0.3, 0.7], size: [6, 4, 2], streak: 2, important: true });
-            kit.shake = Math.max(kit.shake, 0.3);
-          });
-          kit.later(PSI_BALANCE.rift.delay + 0.15, () => kit.ring(ev.tx, ev.ty, ev.radius * 0.8, 0.45, '233, 229, 255', 5));
         }
         break;
       }
@@ -202,6 +203,10 @@ export class PsiFx {
     });
     this.shots = this.shots.filter((q) => {
       if (q.t0 < 0) q.t0 = time;
+      if (q.kind === 'psi_rift' && !q.burst && time - q.t0 >= state.balance.psi.rift.delay) {
+        q.burst = true;
+        this.burstRift(q);
+      }
       const k = (time - q.t0) / q.life;
       if (k < 0 || k >= 1) return false;
       drawShot(ctx, q, k);

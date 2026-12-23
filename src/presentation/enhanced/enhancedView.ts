@@ -13,12 +13,12 @@ const MAX_WRECKS = 4;
 
 export class EnhancedView {
   readonly psi: PsiFx;
-  private state: RunState | null = null;
   private wrecks: { id: string; x: number; y: number; look: MechLook }[] = [];
   /** 마지막으로 본 슈트 모습 (빼낸 뒤 잔해를 그릴 때 쓴다) */
   private looks = new Map<number, MechLook>();
   private coils: { index: number; left: number }[] = [];
   private lastTime = 0;
+  private state: RunState | null = null;
 
   constructor(private readonly kit: FxKit) {
     this.psi = new PsiFx(kit);
@@ -81,10 +81,7 @@ export class EnhancedView {
 
   /** 바닥: 버려진 슈트, 기뢰, 안개 고리, 방어 구역 테 */
   drawGround(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: InView): void {
-    if (state !== this.state) {
-      this.reset();
-      this.state = state;
-    }
+    this.state = state; // 런이 바뀔 때 비우는 일은 렌더러의 reset 이 한다 (여기서 비우면 첫 프레임의 이벤트를 잃는다)
     for (const s of state.squad) {
       if (!mechOf(s)) continue;
       const look = mechLookOf(s);

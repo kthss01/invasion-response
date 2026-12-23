@@ -19,7 +19,10 @@ import { renderPortrait, type PortraitSpec } from '../src/presentation/portrait/
 import { soldierLook } from '../src/presentation/portrait/soldierLook';
 import { actOfEvent } from '../src/presentation/soldier/soldierActs';
 import { fieldSpecKey, renderFieldSoldier } from '../src/presentation/soldier/fieldSoldierArt';
-import type { Enemy, GameEvent, Soldier } from '../src/simulation/state';
+import { BALANCE } from '../src/content/balance';
+import { EnhancedView } from '../src/presentation/enhanced/enhancedView';
+import type { FxKit } from '../src/presentation/fx/kit';
+import type { Enemy, GameEvent, RunState, Soldier } from '../src/simulation/state';
 import type { ClassId } from '../src/squad/contract';
 
 const CLASSES: ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
@@ -120,6 +123,25 @@ describe('지배된 적의 자세', () => {
     expect(col({})).toBe(hurt);
     expect(col({ psi: { fearLeft: 0, dominateLeft: 0 } })).toBe(hurt);
     expect(col({ psi: { fearLeft: 0, dominateLeft: 5 } })).toBeLessThan(LOOKS[look].frames);
+  });
+});
+
+describe('균열이 터지는 때', () => {
+  it('첫 프레임의 발동을 잃지 않고, 실시간이 아니라 판정과 같은 시뮬레이션 시각에 터진다', () => {
+    const rings: number[] = [];
+    const kit = { shake: 0, flash() {}, burst() {}, later() {}, ring: (_x: number, _y: number, r: number) => rings.push(r) } as unknown as FxKit;
+    const ctx = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 40 }) : () => {}), set: () => true }) as CanvasRenderingContext2D;
+    const state = { balance: BALANCE, squad: [], enemies: [], player: { x: 0, y: 0 }, launch: { squad: [] } } as unknown as RunState;
+    const view = new EnhancedView(kit);
+    const draw = (t: number): void => { view.drawGround(ctx, state, t, () => true); view.drawOver(ctx, state, t, () => true); };
+    view.reset();
+    view.note([{ type: 'psiCast', index: 2, abilityId: 'psi_rift', reason: 'dense', x: 0, y: 0, tx: 50, ty: 0, radius: 230, targets: 12, resisted: 0 }]);
+    draw(8);
+    draw(8 + BALANCE.psi.rift.delay - 0.02);
+    expect(rings).toEqual([]);
+    draw(8 + BALANCE.psi.rift.delay + 0.01);
+    draw(8 + BALANCE.psi.rift.delay + 0.1);
+    expect(rings).toEqual([230]);
   });
 });
 
