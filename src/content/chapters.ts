@@ -251,6 +251,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
     storyEase: { rateMul: 0.72, damageMul: 0.6 }, // [잠정] 두 번째 작전 (08 3절)
+    packs: { from: 120 }, // [잠정] 1:35~1:55 숨 고르기 뒤부터 (level-design 측정)
     spawn: {
       // [잠정] 원거리 사격 개체(spitter) 첫 등장. 빠른 개체 비중도 약간 높다.
       schedule: [
@@ -305,6 +306,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       summon: { interval: 15, count: 2, kind: 'runner' }, // [잠정] 지휘 개체답게 호위를 부른다 (10초·3 → 15초·2)
     },
     timeLimit: 300, // [잠정]
+    packs: { from: 90 }, // [잠정] 지휘 개체 등장 30초 뒤부터 (level-design 측정)
     boss: { enabled: false }, // [잠정]
     spawn: {
       // [잠정] 엘리트에 집중할 수 있도록 현행보다 완만한 일정

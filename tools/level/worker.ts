@@ -43,6 +43,8 @@ function runJob(job: Job) {
   const firstHit = new Map<Enemy, number>();
   const ttk: Record<string, [number, number]> = {};
   let hits = 0;
+  /** 무리장 등장·처치 수 */
+  const packs = [0, 0];
   let firstDown = -1;
   let firstHalf = -1;
   const downAt = s.squad.map(() => -1);
@@ -56,6 +58,8 @@ function runJob(job: Job) {
     step(s);
     for (const ev of s.events) {
       if (ev.type === 'enemyHit') hits++;
+      else if (ev.type === 'packSpawned') packs[0]++;
+      else if (ev.type === 'packBroken') packs[1]++;
       else if (ev.type === 'soldierDowned' && firstDown < 0) firstDown = s.time;
       else if (ev.type === 'dropshipInbound' && ev.cause === 'objective') objectiveAt = s.time;
     }
@@ -105,6 +109,7 @@ function runJob(job: Job) {
     peakNear,
     coverBlocked: s.stats.coverBlocked,
     skipped: s.stats.spawnSkipped,
+    packs,
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     dead: s.squad.filter((m) => m.state === 'dead').length,
     firstDown,
