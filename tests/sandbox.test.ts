@@ -5,8 +5,11 @@ import { abilityOptions, ABILITIES } from '../src/content/classes';
 import { foundryMods, newCampaign, SAVE_KEY, serializeSave } from '../src/meta';
 import { createAirRun } from '../src/air/state';
 import { stepAir } from '../src/air/air';
+import { damageMul } from '../src/air/weapons';
+import { AIR_FOUNDRY_EFFECT, airFoundryDamageMul } from '../src/content/aircraft';
 import { craftAgility, damageCraft, damageReduction, rollCooldown, rollInvuln } from '../src/air/craft';
 import {
+  airFoundryIds,
   defaultConfig,
   groundFoundryIds,
   missionIds,
@@ -223,6 +226,42 @@ describe('파일럿 숙련 (결정 47)', () => {
     expect(a.craft[0].hull).toBe(b.craft[0].hull);
     expect(a.boss?.hp).toBe(b.boss?.hp);
     expect(a.stats.shotsFired).toBe(b.stats.shotsFired);
+  });
+});
+
+describe('공중전 개량 공방 (05 5.2)', () => {
+  it('공중전 안 효과가 있는 과제만 남기고, 예전 설정(개량 없음)은 빈 목록으로 읽는다', () => {
+    expect(airFoundryIds()).toEqual(['foundry:interceptor-guns']);
+    expect(normalizeConfig({ air: { hullType: 'interceptor' } }).air.foundry).toEqual([]);
+    const c = normalizeConfig({ air: { foundry: ['foundry:interceptor-guns', 'foundry:air-repair', 'foundry:mag-feed', 'nope', 'foundry:interceptor-guns'] } }).air;
+    expect(c.foundry).toEqual(['foundry:interceptor-guns']);
+  });
+
+  it('켜면 출격 입력에 실리고 편대 모든 기체의 무장 피해가 +15%', () => {
+    const off = normalizeConfig({ air: { wing: [{}] } }).air;
+    expect(buildAirLaunch(off).foundry).toBeUndefined();
+    const on = { ...off, foundry: ['foundry:interceptor-guns'] };
+    expect(buildAirLaunch(on).foundry).toEqual(['foundry:interceptor-guns']);
+    const a = createAirRun(buildAirLaunch(off));
+    const b = createAirRun(buildAirLaunch(on));
+    expect(a.foundryDamageMul).toBe(1);
+    expect(b.foundryDamageMul).toBeCloseTo(AIR_FOUNDRY_EFFECT['foundry:interceptor-guns'].damageMul);
+    for (const i of [0, 1]) expect(damageMul(b, b.craft[i]) / damageMul(a, a.craft[i])).toBeCloseTo(1.15);
+    expect(airFoundryDamageMul(['nope'])).toBe(1);
+  });
+
+  it('켜면 같은 시드에서 모선에 준 피해가 늘어난다', () => {
+    const base = normalizeConfig({ air: { seed: 11 } }).air;
+    const a = createAirRun(buildAirLaunch(base));
+    const b = createAirRun(buildAirLaunch({ ...base, foundry: ['foundry:interceptor-guns'] }));
+    a.sandbox = { invincible: true };
+    b.sandbox = { invincible: true };
+    for (let i = 0; i < 60 * 15; i++) {
+      stepAir(a);
+      stepAir(b);
+    }
+    const dealt = (s: typeof a) => s.craft.reduce((n, c) => n + c.stats.bossDamage + c.stats.escortDamage, 0);
+    expect(dealt(b)).toBeGreaterThan(dealt(a));
   });
 });
 

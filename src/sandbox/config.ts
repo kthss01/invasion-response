@@ -2,7 +2,7 @@
 // 테스트 모드는 캠페인 저장을 읽거나 쓰지 않는다. 설정은 src/sandbox/storage.ts 가 별도 키에만 남긴다.
 // 모든 선택지는 콘텐츠 데이터(src/content)에서 읽는다. 연구 해금과 무관하게 "만들어진 것"을 모두 고를 수 있다.
 import { abilityOptions, COMBAT_CLASSES, MAX_RANK } from '../content/classes';
-import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, resolveLoadout, WING_ORDERS, type WingOrder } from '../content/aircraft';
+import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, resolveLoadout, WING_ORDERS, type WingOrder } from '../content/aircraft';
 import { fitFireMode, gunAllowed, gunsForClass, isTargetPriority, TIER_ORDER } from '../content/guns';
 import { DEFAULT_ARMOR, ITEMS } from '../content/items';
 import { FOUNDRY_PROJECTS } from '../content/foundry';
@@ -119,6 +119,8 @@ export interface SandboxAirConfig {
   order: WingOrder;
   /** 편대장의 대형 미사일도 자동 발사 (직접 발사와 비교용) */
   autoHeavy: boolean;
+  /** 켠 공중전 개량 공방 과제 (airFoundryIds 안, 05 5.2) */
+  foundry: string[];
   ufoClass: UfoClass;
   /** 외계 진척 단계 0~ALIEN_STAGE_MAX */
   alienStage: number;
@@ -181,6 +183,11 @@ export const UFO_CLASSES = Object.keys(UFO_NAMES) as UfoClass[];
 /** 런 효과가 있는 개량 공방 과제 (시뮬레이션·메타가 런 입력으로 넘기는 것. 건설·제작·공중전 과제는 제외) */
 export function groundFoundryIds(): string[] {
   return FOUNDRY_PROJECTS.filter((p) => p.appliedBy === 'sim' || p.appliedBy === 'meta').map((p) => p.id);
+}
+
+/** 공중전 안에서 효과가 나는 개량 공방 과제 (요격기 무장 개량). 부품 해금·수리 기간 과제는 실험실에 해당 없음 */
+export function airFoundryIds(): string[] {
+  return FOUNDRY_PROJECTS.filter((p) => p.id in AIR_FOUNDRY_EFFECT).map((p) => p.id);
 }
 
 /** 기체 등급이 달 수 있는 무장 (상위 기체 전용 무장은 상위 기체만) */
@@ -260,7 +267,7 @@ export function defaultConfig(): SandboxConfig {
       rival: 'off',
       seed: 1,
     },
-    air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
+    air: { hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', moduleParts: [], skills: { aim: 0, maneuver: 0, composure: 0 }, wing: [], order: 'escort', autoHeavy: false, foundry: [], ufoClass: 'scoutSmall', alienStage: 0, seed: 1 },
     assist: { invincible: false, speed: 1, spawnPaused: false },
   };
 }
@@ -357,6 +364,7 @@ export function normalizeAir(x: unknown): SandboxAirConfig {
     wing,
     order: oneOf(o.order, Object.keys(WING_ORDERS) as WingOrder[], d.order),
     autoHeavy: o.autoHeavy === true,
+    foundry: strList(o.foundry).filter((id, i, l) => airFoundryIds().includes(id) && l.indexOf(id) === i),
     ufoClass: oneOf(o.ufoClass, UFO_CLASSES, d.ufoClass),
     alienStage: intIn(o.alienStage, 0, ALIEN_STAGE_MAX, d.alienStage),
     seed: normalizeSeed(o.seed, d.seed),

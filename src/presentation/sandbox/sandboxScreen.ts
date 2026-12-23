@@ -3,7 +3,7 @@
 // 결과는 캠페인에 반영되지 않는다. 원작 UI·문구는 쓰지 않는다.
 import './sandbox.css';
 import { abilityOptions } from '../../content/classes';
-import { HULLS, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
+import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';
 import { CHAPTERS } from '../../content/chapters';
 import { CLASS_NAMES, itemName, RANK_NAMES, WEAPON_TIER_NAMES } from '../../content/content';
@@ -19,6 +19,7 @@ import {
   airMissileIds,
   airWeaponIdsFor,
   defaultSoldier,
+  airFoundryIds,
   groundFoundryIds,
   itemIdsFor,
   missionIds,
@@ -411,7 +412,7 @@ export class SandboxScreen {
       mods.body.append(b);
     }
     mods.body.append(el('p', 'sbx-note', '능동 모듈은 Q/E 로 쓰고, 수동 모듈은 늘 켜져 있다 (결정 42).'));
-    left.append(craft.root, wing.root, this.pilotPanel(c), mods.root);
+    left.append(craft.root, wing.root, this.pilotPanel(c), mods.root, this.airFoundryPanel(c));
     const target = section('■ 표적 비행체', 'sbx-target');
     target.body.append(
       select('비행체 등급', a.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'airUfoClass'),
@@ -422,6 +423,24 @@ export class SandboxScreen {
     right.append(target.root, this.airControlsNote(), this.assistPanel(c, 'air'), button('공중전 시작', () => this.actions.launchAir(), 'sbx-btn sbx-go', { 'data-action': 'launch-air' }));
     lab.append(left, right);
     return lab;
+  }
+
+  /** 개량 공방 (05 5.2): 공중전 안에서 효과가 나는 과제만 켜고 끈다. 부품 해금 과제는 위 목록에서 이미 다 고를 수 있다 */
+  private airFoundryPanel(c: SandboxConfig): HTMLElement {
+    const { root, body } = section('■ 개량 공방 효과', 'sbx-air-foundry');
+    const on = new Set(c.air.foundry);
+    for (const id of airFoundryIds()) {
+      const def = findFoundryProject(id);
+      const mul = AIR_FOUNDRY_EFFECT[id].damageMul;
+      const b = toggle(`${def?.name ?? id} (무장 피해 +${Math.round((mul - 1) * 100)}%)`, on.has(id), (v) => {
+        const next = v ? [...c.air.foundry, id] : c.air.foundry.filter((x) => x !== id);
+        this.set({ ...c, air: { ...c.air, foundry: next } });
+      }, `air-foundry-${id}`);
+      if (def) b.title = def.description;
+      body.append(b);
+    }
+    body.append(el('p', 'sbx-note', '편대 모든 기체의 주무장·미사일에 곱한다. 사격 통제·연속 기관포는 부품 해금이라 위에서 바로 고를 수 있고, 격납고 정비 교범은 귀환 뒤 수리 기간이라 여기서는 효과가 없다.'));
+    return root;
   }
 
   /** 파일럿 숙련 (결정 47): 편대장과 동료마다 조준·기동·침착 0~10, 빠른 선택, 효과 요약 */
@@ -542,6 +561,7 @@ export class SandboxScreen {
       ['메인 우주선 HP', r.bossHpLeft === 0 ? '격추' : `${r.bossHpLeft}% 남음`],
       ['발사 수', String(r.shotsFired)],
       ['파일럿', r.pilot],
+      ['개량 공방', r.foundry],
       ['교란포 마무리', r.disruptorKill ? '예' : '아니오'],
       ['부순 모선 부위', String(r.partsDestroyed)],
     ];

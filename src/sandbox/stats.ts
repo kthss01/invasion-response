@@ -8,6 +8,7 @@ import type { RivalRun } from '../simulation/rival/cell';
 import type { AirState } from '../air/state';
 import { AIR_MISSILES, AIR_WEAPONS } from '../content/aircraft';
 import type { AirReport } from '../squad/contract';
+import { findFoundryProject } from '../content/foundry';
 
 /** 런 동안 이벤트로만 알 수 있는 통계를 모은다 (앱이 매 프레임 이벤트를 넘긴다) */
 export class SandboxEventTally {
@@ -186,6 +187,8 @@ export interface AirSummary {
   shotsFired: number;
   /** 조종 파일럿 (결정 47: 런 안 레벨업이 없어져 도달 레벨 대신 표시) */
   pilot: string;
+  /** 켠 개량 공방 과제 이름 (없으면 '없음') */
+  foundry: string;
   disruptorKill: boolean;
   /** 부순 모선 부위 수 */
   partsDestroyed: number;
@@ -222,6 +225,7 @@ export function airSummary(state: AirState, report: AirReport): AirSummary {
     bossHpLeft: Math.round(report.bossHpFracAfter * 100),
     shotsFired: state.stats.shotsFired,
     pilot: state.pilot ? `${state.pilot.callsign} · ${state.pilot.name} (조준 ${crew[0].skills.aim} · 기동 ${crew[0].skills.maneuver} · 침착 ${crew[0].skills.composure})` : '없음',
+    foundry: (state.launch.foundry ?? []).map((id) => findFoundryProject(id)?.name ?? id).join(' · ') || '없음',
     disruptorKill: report.disruptorKill,
     partsDestroyed: state.stats.partsDestroyed,
     crew: crew.map((c) => ({

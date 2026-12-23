@@ -4,7 +4,7 @@
 // - 추락지 미션은 접촉 하나에 한 번만 생긴다: 격추 보고를 반영하면 접촉이 사라져 같은 보고를 다시 반영하면 unknown_contact 로 거절된다.
 // - 시간: 하루마다 요격기 수리, 접촉 만료(놓치면 그 지역 공포 +2), 새 접촉(지역·탐지는 전략층 placeContact), 추락지 미션 만료
 //   (advanceAirDay, src/meta/base.ts 가 부른다). 공포는 전략층(src/meta/strategy)이 정하고 위협도는 그 호환 값이다.
-import { AIR_WING, airRepairAfter } from '../content/aircraft';
+import { AIR_FOUNDRY_EFFECT, AIR_WING, airRepairAfter } from '../content/aircraft';
 import {
   AIR_REPAIR_FOUNDRY_MUL,
   ALIEN_STAGE_MAX,
@@ -112,12 +112,15 @@ export function airLaunchFor(campaign: CampaignState, contactId: string, interce
   }
   const c = structuredClone(campaign);
   const seed = Math.floor(nextRng(c).next() * 4294967296) >>> 0;
+  // 공중전 안에서 효과가 나는 개량 공방 과제 (요격기 무장 개량, 05 5.2). 없으면 필드를 넣지 않는다
+  const foundry = Object.keys(AIR_FOUNDRY_EFFECT).filter((id) => foundryEffectOn(c, id));
   const launch: AirLaunch = {
     contact: { id: contact.id, ufoClass: contact.ufoClass, bossHpFrac: contact.bossHpFrac },
     interceptor: crew[0].interceptor,
     pilot: crew[0].pilot,
     ...(crew.length > 1 ? { wing: crew.slice(1) } : {}),
     alienStage: alienStage(c),
+    ...(foundry.length ? { foundry } : {}),
     seed,
   };
   return { ok: true, campaign: c, launch };

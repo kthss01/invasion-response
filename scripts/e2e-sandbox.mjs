@@ -182,16 +182,20 @@ await page.locator('[data-skill-preset="0:ace"]').click();
 await page.locator('[data-field="skill-aim"]').fill('7');
 const pilotUi = await ev(() => ({ aim: document.querySelector('[data-field="skill-aim"]').value, man: document.querySelector('[data-field="skill-maneuver"]').value, note: document.querySelector('.sbx-pilot[data-pilot="0"] .sbx-note').textContent }));
 check('파일럿 숙련 선택: 에이스 → 조준 7, 효과 요약', pilotUi.aim === '7' && pilotUi.man === '10' && pilotUi.note.includes('피해 +28%') && pilotUi.note.includes('기동 +30'), JSON.stringify(pilotUi));
+// 개량 공방 (05 5.2): 요격기 무장 개량 켜기
+await page.locator('[data-field="air-foundry-foundry:interceptor-guns"]').click();
+check('공중전 개량 공방: 요격기 무장 개량 켬', (await page.locator('[data-field="air-foundry-foundry:interceptor-guns"]').getAttribute('aria-pressed')) === 'true' && (await page.locator('.sbx-air-foundry').textContent()).includes('+15%'));
 await page.locator('.sbx-assist [data-field="invincible"]').click();
 await shot('4-air-lab');
 await page.locator('[data-action="launch-air"]').click();
 await page.waitForFunction(() => window.__sl.app.sandbox.air?.screen === 'run', null, { timeout: 8000 });
 st = await ev(() => {
   const h = window.__sl.app.sandbox.air;
-  return { inv: h.state.sandbox?.invincible, ufo: h.state.launch.contact.ufoClass, weapon: h.state.launch.interceptor.weaponPart, hull: h.state.launch.interceptor.hullType, stage: h.state.launch.alienStage, skills: h.state.craft[0].skills };
+  return { inv: h.state.sandbox?.invincible, ufo: h.state.launch.contact.ufoClass, weapon: h.state.launch.interceptor.weaponPart, hull: h.state.launch.interceptor.hullType, stage: h.state.launch.alienStage, skills: h.state.craft[0].skills, foundry: h.state.launch.foundry, fmul: h.state.foundryDamageMul };
 });
 check('공중전 런: 설정대로 기체·무장·비행체·진척', st.ufo === 'command' && st.weapon === 'air-lance' && st.hull === 'interceptor-adv' && st.stage === 8 && st.inv === true, JSON.stringify(st));
 check('공중전 런: 편대장 파일럿 숙련 반영', JSON.stringify(st.skills) === JSON.stringify({ aim: 7, maneuver: 10, composure: 10 }), JSON.stringify(st.skills));
+check('공중전 런: 개량 공방 무장 피해 ×1.15', JSON.stringify(st.foundry) === '["foundry:interceptor-guns"]' && Math.abs(st.fmul - 1.15) < 1e-9, JSON.stringify([st.foundry, st.fmul]));
 check('공중전 위 도구 막대', await page.locator('.sbx-toolbar.lab-air').isVisible());
 await page.locator('[data-speed="3"]').click();
 check('공중전 3배속', (await ev(() => window.__sl.app.sandbox.air.timeScale)) === 3);
@@ -203,7 +207,7 @@ await shot('5-air-run');
 await page.locator('[data-action="tb-end"]').click();
 await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="air"]', { timeout: 15000 });
 const airSum = await ev(() => window.__sl.app.sandbox.lastSummary);
-check('공중전 결과 요약 (파일럿 숙련 포함)', airSum.kind === 'air' && airSum.outcome.includes('철수') && airSum.ufo === '지휘함' && airSum.pilot.includes('조준 7'), JSON.stringify(airSum));
+check('공중전 결과 요약 (파일럿 숙련 포함)', airSum.kind === 'air' && airSum.outcome.includes('철수') && airSum.ufo === '지휘함' && airSum.pilot.includes('조준 7') && airSum.foundry === '요격기 무장 개량', JSON.stringify(airSum));
 check('공중전 화면 정리', (await page.locator('.air-root').count()) === 0 && (await page.locator('.sbx-toolbar').count()) === 0);
 await shot('6-air-result');
 

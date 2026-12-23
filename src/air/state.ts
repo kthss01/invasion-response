@@ -9,6 +9,7 @@ import {
   AIR_WING,
   HULLS,
   PILOT_SKILL_EFFECT,
+  airFoundryDamageMul,
   resolveLoadout,
   type AirMissileDef,
   type AirWeaponDef,
@@ -436,6 +437,8 @@ export interface AirState {
   autoHeavy: boolean;
   /** 외계 진척 배율 */
   stageMul: { hp: number; shotSpeed: number; spawnRate: number };
+  /** 개량 공방 무장 피해 배율 (launch.foundry, 요격기 무장 개량 1.15). 없으면 1 */
+  foundryDamageMul: number;
   tick: number;
   time: number;
   phase: AirPhase;
@@ -589,6 +592,7 @@ export function createAirRun(launch: AirLaunch): AirState {
     formAngle: -Math.PI / 2,
     autoHeavy: false,
     stageMul,
+    foundryDamageMul: airFoundryDamageMul(launch.foundry),
     tick: 0,
     time: 0,
     phase: 'playing',

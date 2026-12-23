@@ -448,6 +448,26 @@ export const PILOT_SKILL_EFFECT = {
   max: 10,
 } as const;
 
+// ─── 개량 공방 (05 5.2) ───
+
+/**
+ * 공중전 안에서 효과가 나는 개량 공방 과제 → 효과 [잠정]. 출격 입력 AirLaunch.foundry 로 넘어온다.
+ * damageMul 은 편대 모든 기체의 주무장·미사일 피해에 곱한다.
+ * 사격 통제(foundry:fire-control)·연속 기관포(foundry:autocannon)는 부품 제작 해금,
+ * 격납고 정비 교범(foundry:air-repair)은 귀환 뒤 수리 기간이라 여기 없다.
+ */
+export const AIR_FOUNDRY_EFFECT: Readonly<Record<string, { damageMul: number }>> = {
+  /** 요격기 무장 개량: 무장 피해 +15% */
+  'foundry:interceptor-guns': { damageMul: 1.15 },
+};
+
+/** 켠 과제 목록 → 무장 피해 배율 (모르는 ID 는 무시, 같은 ID 두 번은 한 번) */
+export function airFoundryDamageMul(ids: readonly string[] | undefined): number {
+  let mul = 1;
+  for (const id of new Set(ids ?? [])) mul *= AIR_FOUNDRY_EFFECT[id]?.damageMul ?? 1;
+  return mul;
+}
+
 // ─── 편대 (4.15, 결정 56) ───
 
 /** 편대 명령: 모선 집중 · 호위기 처리(기본) · 모여서 방어 */

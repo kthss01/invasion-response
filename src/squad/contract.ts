@@ -357,6 +357,11 @@ export interface AirLaunch {
   pilot?: PilotRecord | null;
   /** 외계 진척 단계 (0부터, 04 문서 5.3). HP·탄속·웨이브를 올린다 */
   alienStage: number;
+  /**
+   * 효과가 켜진 공중전 개량 공방 과제 ID (예: 'foundry:interceptor-guns', 05 5.2). 없으면 개량 없음.
+   * 공중전이 아는 과제만 적용한다 (효과 정의는 src/content/aircraft.ts AIR_FOUNDRY_EFFECT)
+   */
+  foundry?: string[];
   seed: number;
 }
 

@@ -179,6 +179,7 @@ export function buildAirLaunch(a: SandboxAirConfig): AirLaunch {
       pilot: sandboxPilot(w.skills, i + 1, `sandbox-wing-${i + 1}`),
     })),
     alienStage: a.alienStage,
+    ...(a.foundry.length ? { foundry: [...a.foundry] } : {}),
     seed: a.seed,
   };
 }

@@ -385,6 +385,7 @@
 }
 
 .sbx-foundry .sbx-section-body,
+.sbx-air-foundry .sbx-section-body,
 .sbx-modules .sbx-section-body,
 .sbx-assist .sbx-section-body {
   display: flex;

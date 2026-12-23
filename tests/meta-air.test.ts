@@ -109,6 +109,20 @@ describe('공중전 출격과 결과 (applyAirReport)', () => {
     expect(err(airLaunchFor(busy, 'ufo_t', busy.interceptors[0].id))).toBe('interceptor_unavailable');
   });
 
+  it('출격: 요격기 무장 개량을 마치고 개량 공방이 있으면 AirLaunch.foundry 에 실린다 (05 5.2)', () => {
+    const c = withContact(newCampaign(3));
+    expect(ok(airLaunchFor(c, 'ufo_t', c.interceptors[0].id)).launch.foundry).toBeUndefined();
+    const done = structuredClone(c);
+    done.foundry.done.push('foundry:interceptor-guns', 'foundry:air-repair');
+    // 개량 공방 시설이 없으면 효과가 꺼져 있다
+    expect(ok(airLaunchFor(done, 'ufo_t', done.interceptors[0].id)).launch.foundry).toBeUndefined();
+    const cell = done.base.cells.find((x) => x.floor === 1 && x.col === 4)!;
+    cell.facility = 'foundry';
+    cell.excavated = true;
+    // 수리 기간 과제는 공중전 안 효과가 아니라 싣지 않는다
+    expect(ok(airLaunchFor(done, 'ufo_t', done.interceptors[0].id)).launch.foundry).toEqual(['foundry:interceptor-guns']);
+  });
+
   it('격추: 격추 수·요격정 처치 누계, 접촉 제거, 그 지역 공포 −1·방치 해제, 추락지 회수 미션(48시간)이 생기고 다른 미션을 고르면 남는다', () => {
     const c = withContact(newCampaign(4));
     const reg = regionState(c.strategy, 'eu-west')!;

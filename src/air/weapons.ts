@@ -11,11 +11,11 @@ const DEG = Math.PI / 180;
 /** 공간 해시 조회 결과 재사용 버퍼 */
 const near: Escort[] = [];
 
-/** 무장·미사일 피해 배율 (파일럿 조준 숙련 × 조준 보정기 × 동료 화력) */
+/** 무장·미사일 피해 배율 (파일럿 조준 숙련 × 조준 보정기 × 동료 화력 × 개량 공방) */
 export function damageMul(state: AirState, c: Craft = state.craft[0]): number {
   const aim = aimAssistActive(state, c) ? (AIR_MODULES['mod-aim'].damageMul ?? 1) : 1;
   const wing = c === state.craft[0] ? 1 : AIR_WING.fireMul;
-  return (1 + PS.aimDamage * c.skills.aim) * aim * wing;
+  return (1 + PS.aimDamage * c.skills.aim) * aim * wing * state.foundryDamageMul;
 }
 
 /** 재발사 간격 배율 (사격 통제기). 주무장 간격과 미사일 재장전에 함께 쓴다 */
