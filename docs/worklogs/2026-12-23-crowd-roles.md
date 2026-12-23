@@ -396,11 +396,11 @@ level-design 결정: (가)에 "4초 쉼"을 더한다. `moveMul` 0.7과 나머�
 - 상태 필드: `Enemy.breach = { phase: 'walk' | 'aim' | 'dash', timer, dirX, dirY, left, target, hit }`. 이벤트는 `breakerLock`, `breakerAim`(길이 포함), `breakerDash`, `breakerHit`. hazard는 쓰지 않는다.
 - 03의 "돌진은 기존 보스 코드 재사용"은 같은 규칙(예고 시작 때 방향 잠금 → 직선 이동, 벽은 `shove`)으로 따르되, 보스 FSM은 보스 하나만 다루므로 함수를 새 파일에 두었다.
 
-| 고정한 대원을 노리는 돌파체 (돌진 예고 중) |
-|---|
-| ![돌파체](img/2026-12-23-crowd-roles/breaker-aim-1x.png) |
+| 돌진 예고 (고정한 대원 발밑 꺾쇠, 붉은 띠) | 돌진 중 (지나온 길 먼지) |
+|---|---|
+| ![예고](img/2026-12-23-crowd-roles/breaker-aim-1x.png) | ![돌진](img/2026-12-23-crowd-roles/breaker-dash-1x.png) |
 
-- 촬영: `... breaker-aim`. 챕터 5 시드 42, 맨 끝 대원에게 고정한 상태로 예고 단계에서 멈춰 찍었다. 몸 그림은 alien-art의 돌파체 외형이 이미 있어 나온다. **돌진 예고 붉은 직선과 광분 발광은 아직 그려지지 않는다**. renderer 연결은 alien-art 몫이라 이름만 넘겼다. 돌진 중 장면은 몸이 옮겨진 것 말고 보이는 것이 없어 남기지 않았다.
+- 촬영: `... breaker-aim`. 챕터 5 시드 42, 맨 끝 대원에게 고정한 상태로 예고 단계에서 멈춰 찍었다. 몸 그림은 alien-art의 돌파체 외형이 이미 있어 나온다. 그림은 alien-art 1a8d63b(광분 발광·진홍 테, 고정한 대원 발밑 꺾쇠, 예고 붉은 띠는 선봉 돌파체와 같은 `drawDashLane`, 돌진 먼지)로 다시 찍었다. 1배 화면에서 누가 노려지는지와 돌진 길이 한눈에 읽힌다. 예고 장면은 남은 시간 `breach.timer`도 늘려야 예고 상태로 찍힌다(alien-art 참고).
 
 ### 검사
 

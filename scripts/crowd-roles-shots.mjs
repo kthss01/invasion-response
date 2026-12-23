@@ -48,6 +48,7 @@ async function scene(name) {
       if (want === 'dash') await new Promise((r) => setTimeout(r, 120));
       else await new Promise((r) => setTimeout(r, 200));
       s.balance.breaker.aimTime = 1e6; // 공통 대기 0.6초 동안 그 상태로 둔다
+      if (want === 'aim') e.breach.timer += 0.6; // 이미 줄고 있는 남은 시간도 늘린다 (alien-art 참고)
       s.balance.breaker.dashSpeed = want === 'dash' ? 1e-3 : s.balance.breaker.dashSpeed;
       return { phase: e.breach.phase, target: e.breach.target };
     }
