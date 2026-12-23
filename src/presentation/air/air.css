@@ -85,70 +85,9 @@
   color: var(--muted, #8a9a9c);
 }
 
-.air-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.air-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 132px;
-  padding: 12px;
-  text-align: left;
-  background: var(--panel-raised, #0e161b);
-  border: 1px solid var(--panel-border, #2a3f47);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.air-card:hover,
-.air-card:focus-visible {
-  border-color: var(--accent, #ffb547);
-  outline: none;
-  background: #152027;
-}
-
-.air-card strong {
-  font-size: 16px;
-}
-
-.air-card-key {
-  font-family: var(--mono, monospace);
-  font-size: 12px;
-  color: var(--accent, #ffb547);
-}
-
-.air-card-desc {
-  color: #c3cfd0;
-  font-size: 13px;
-  flex: 1;
-}
-
-.air-card-lv {
-  font-family: var(--mono, monospace);
-  font-size: 11px;
-  color: var(--muted, #8a9a9c);
-}
-
-.air-card.group-weapon strong {
-  color: #ffb547;
-}
-
-.air-card.group-module strong {
-  color: #3ff0d2;
-}
-
-.air-card.group-secondary strong {
-  color: #5aa8ff;
-}
-
 .air-hint {
   margin-top: 12px;
-  font-size: 12px;
+  font-size: var(--fs-small, 14px); /* 본문 최소 14px (결정 52) */
   color: var(--muted, #8a9a9c);
 }
 
@@ -210,7 +149,7 @@
   width: 100%;
   margin: 0 0 18px;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs-small, 14px);
 }
 
 .air-crew th,
