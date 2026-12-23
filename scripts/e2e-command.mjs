@@ -5,6 +5,7 @@
 // 사용법: node scripts/e2e-command.mjs <E2E 빌드 URL> [스크린샷 폴더]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { settleGlobe } from './lib/map.mjs';
 
 const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
 const shotDir = process.argv[3];
@@ -130,7 +131,7 @@ const vmOf = () => cmd(() => {
 });
 const regionName = () => page.locator('.region-box h2').textContent();
 // 지구본 연출(회전·확대·출격 궤적)이 끝날 때까지
-const settle = () => page.waitForFunction(() => !document.querySelector('.geo-map')?.hasAttribute('data-moving'), null, { timeout: 10000 });
+const settle = () => settleGlobe(page);
 const view = () => cmd(() => window.__slCommand.screen.globeView);
 // 화면이 두 번 그려질 때까지 (바로 돌린 보기가 표지 자리에 반영되도록)
 const frames = () => cmd(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

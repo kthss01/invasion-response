@@ -3,9 +3,20 @@
 // 결정 74: 지도는 돌려 보는 지구본이다. 뒷면 표시물은 숨어 있어(.back) 누를 수 없으므로, 누르기 전에 그 지역을 앞으로 돌린다
 // (사용자가 끌거나 목록·가장자리 표시를 눌러 돌리는 것과 같은 결과를 바로 만든다).
 
-/** 지구본 회전·확대·출격 궤적 연출이 끝날 때까지 (최대 timeout ms) */
+/**
+ * 지구본 회전·확대·출격 궤적 연출이 끝날 때까지 (최대 timeout ms).
+ * data-moving 은 다음 화면을 그릴 때 붙으므로, 누른 직후 그것만 보면 시작하기도 전에 끝난 것으로 읽는다.
+ * 누르는 즉시 바뀌는 globeView.moving 을 함께 본다
+ */
 export const settleGlobe = (page, timeout = 10000) =>
-  page.waitForFunction(() => !document.querySelector('.command-screen:not(.hidden) .geo-map')?.hasAttribute('data-moving'), null, { timeout });
+  page.waitForFunction(
+    () => {
+      const screen = window.__slCommand?.screen ?? window.__sl?.app?.flow?.command ?? null;
+      return !screen?.globeView?.moving && !document.querySelector('.command-screen:not(.hidden) .geo-map')?.hasAttribute('data-moving');
+    },
+    null,
+    { timeout },
+  );
 
 /** 마우스를 지도 위에 둔다: 지도 위에 마우스가 있으면 지구본이 저절로 돌지 않아 표지가 제자리에 있다 */
 async function hoverMap(page) {
