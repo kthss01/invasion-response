@@ -4,6 +4,7 @@ import { distSq } from '../core/math';
 import { enemyTarget } from './enemies';
 import { shotHitsVehicle } from './escort';
 import { damageSoldier } from './squad';
+import { glidesOnGround } from './gliders';
 import type { RunState } from './state';
 import { hitsWall, sees } from './walls';
 
@@ -12,7 +13,7 @@ export function updateRangedEnemies(state: RunState, dt: number): void {
   const maxShots = state.balance.enemyShots.maxActive;
   for (const e of state.enemies) {
     const r = e.ranged;
-    if (!e.alive || !r) continue;
+    if (!e.alive || !r || !glidesOnGround(e)) continue; // 강하 중·착지 직후 강하체는 쏘지 않는다
     const cfg = state.balance.ranged[r.kind];
     r.timer += dt;
     if (r.mode === 'move') {

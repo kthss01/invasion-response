@@ -22,6 +22,49 @@ async function scene(name) {
   const info = await page.evaluate(async (scene) => {
     const sl = window.__sl;
     await sl.imagesSettled();
+    if (scene.startsWith('glider')) {
+      // 챕터 4: 분대 오른쪽에 강하체 3기 (glider-off = 강하 없이 사수처럼만 = 개정 전, glider-air = 비행 중·착지 원, glider-stall = 분대 뒤 착지 직후)
+      sl.startChapter(4, 42);
+      const s = sl.app.state;
+      s.balance = structuredClone(s.balance);
+      for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+      s.balance.run.bossTime = 1e9;
+      s.chapter = { ...s.chapter, linkers: undefined, gliders: undefined };
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      sl.fastForward(8);
+      s.chapter = { ...s.chapter, gliders: { from: s.time + 1 / 60, interval: 1000, count: 3 } };
+      sl.fastForward(2 / 60);
+      const gs = s.enemies.filter((e) => e.alive && e.role === 'glider');
+      gs.forEach((e, i) => {
+        e.x = s.player.x + 230 + i * 30;
+        e.y = s.player.y - 60 + i * 60;
+        if (scene === 'glider-off') e.glide = undefined;
+        else e.glide.timer = 0.05 + i * 0.25;
+      });
+      s.moveX = 0;
+      s.moveY = 0;
+      const trails = new Map();
+      const until = scene === 'glider-stall' ? (e) => e.glide?.phase === 'stall' : scene === 'glider-air' ? (e) => e.glide?.phase === 'air' && e.glide.timer < 0.5 : () => false;
+      for (let i = 0; i < (scene === 'glider-off' ? 150 : 400) && !until(gs[0]); i++) {
+        sl.fastForward(1 / 60);
+        for (const e of gs) (trails.get(e) ?? trails.set(e, []).get(e)).push([e.x, e.y]);
+      }
+      sl.app.renderer.addWorldLayer('under', (ctx) => {
+        ctx.save();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,214,90,0.75)';
+        for (const pts of trails.values()) {
+          ctx.beginPath();
+          pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+      sl.fastForward(1 / 60);
+      return { phases: gs.map((e) => e.glide?.phase ?? 'none').join(','), landing: s.hazards.filter((h) => h.kind === 'landing').length };
+    }
     if (scene.startsWith('infest')) sl.startChapter(4, 42);
     else if (scene.startsWith('drone')) sl.startChapter(5, 42);
     else sl.app.startRun(42);

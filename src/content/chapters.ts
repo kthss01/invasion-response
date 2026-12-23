@@ -178,6 +178,8 @@ export interface ChapterDef {
   linkers?: { from: number; interval: number; pairs: number };
   /** 보수 드론 (03 3.6.4 E) [잠정]: 기계(거점 구조물·중보행 포대)마다 perMachine 기까지 interval 초마다 하나씩 붙인다 */
   repairDrones?: { perMachine: number; interval: number };
+  /** 강하체 (03 3.6.4) [잠정]: from 초부터 interval 초마다 count 기씩 */
+  gliders?: { from: number; interval: number; count: number };
   /** 야간 시야 반경(월드 단위) [잠정]. 표시층이 이 밖을 어둡게 그린다. 시뮬레이션 규칙에는 영향이 없다 */
   visibility?: number;
   /** 실내 맵 (content/interiors.ts, 결정 61). 있으면 벽과 통로가 있는 맵에서 싸운다 */
@@ -358,6 +360,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     boss: { enabled: true, time: 150, profile: 'brood_mother' }, // [잠정] 2:30 번식 모체 — 제자리에서 번식체를 낳는다
     linkers: { from: 90, interval: 30, pairs: 1 }, // [잠정]
     visibility: 360, // [잠정] 야간 시야
+    gliders: { from: 40, interval: 20, count: 1 }, // [잠정] 분대 뒤로 내려앉는 공중 기동 (03 3.6.4)
     spawn: {
       // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
@@ -626,6 +629,11 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
   if (c.repairDrones) {
     pos('repairDrones.interval', c.repairDrones.interval);
     if (!Number.isInteger(c.repairDrones.perMachine) || c.repairDrones.perMachine < 1) errors.push(`${c.id}.repairDrones.perMachine: 1 이상 정수가 아님`);
+  }
+  if (c.gliders) {
+    pos('gliders.interval', c.gliders.interval);
+    if (!(c.gliders.from >= 0)) errors.push(`${c.id}.gliders.from: 음수`);
+    if (!Number.isInteger(c.gliders.count) || c.gliders.count < 1) errors.push(`${c.id}.gliders.count: 1 이상 정수가 아님`);
   }
   if (c.packs && !(c.packs.from >= 0)) errors.push(`${c.id}.packs.from: 음수`);
   if (c.linkers) {

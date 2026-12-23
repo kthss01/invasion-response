@@ -1,5 +1,6 @@
 // 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 의무병 안정화.
 // 설계: docs/design/02-squad-system.md 2·3·6절. 수치는 balance.squad·classes·abilities [잠정].
+import { isAirborne } from './gliders';
 import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
 import type { SoldierMods } from '../content/balance';
@@ -379,7 +380,7 @@ function counterShock(state: RunState, s: Soldier): void {
   const fx = state.balance.abilityFx.counter;
   triggerAbility(state, s, 'assault_counter');
   for (const e of state.enemies) {
-    if (!e.alive || e.suppressed) continue;
+    if (!e.alive || e.suppressed || isAirborne(e)) continue; // 공중 강하체는 맞지 않는다
     const rr = fx.radius + e.radius;
     const d2 = distSq(s.x, s.y, e.x, e.y);
     if (d2 > rr * rr) continue;

@@ -6,6 +6,7 @@ import { vehicleTarget } from './escort';
 import { rivalCrowdMul } from './rival/cell';
 import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { infectorTarget, updateInfestation } from './infestation';
+import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
@@ -174,12 +175,13 @@ export function moveEnemies(state: RunState, dt: number): void {
   updateCrowdRoles(state, dt); // 굳음·무리장 곁 가속 (03 3.6.4)
   updateInfestation(state, dt); // 번식체의 시민 감염·숙주 부화 (03 3.6.4 D)
   updateRepairDrones(state, dt); // 보수 드론 수리·자폭 (03 3.6.4 E, 드론은 여기서 움직인다)
+  updateGliders(state, dt); // 강하체 보충·강하 (03 3.6.4, 상승·비행·멈춤 동안은 여기서 움직인다)
   for (const e of state.enemies) {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
     if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival || e.drone) continue; // 응답회는 rival/cell.ts, 보수 드론은 machineSupport.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
-    if (isCrowdFrozen(e)) continue; // 무리장을 잃고 굳은 무리원
+    if (isCrowdFrozen(e) || !glidesOnGround(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
     if (tooFar(state, e, farSq)) {
       const pt = spawnPoint(state);
@@ -226,7 +228,7 @@ export function moveEnemies(state: RunState, dt: number): void {
 /** 공간 해시를 현재 위치로 재구성한다. */
 export function rebuildHash(state: RunState): void {
   state.hash.clear();
-  for (const e of state.enemies) if (e.alive) state.hash.insert(e);
+  for (const e of state.enemies) if (e.alive && !isAirborne(e)) state.hash.insert(e); // 공중 강하체는 맞지도, 밀리지도, 닿지도 않는다
 }
 
 /** 적끼리 겹침을 가볍게 밀어낸다. 보스는 밀리지 않는다. */

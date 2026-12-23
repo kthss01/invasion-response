@@ -485,6 +485,13 @@ export const BALANCE = {
    * armTime 초 예고(구역 예고) 뒤 반경 blastRadius 피해 blastDamage 로 자폭한다(위협도 피해 배율 적용). 예고가 시작되면 드론을 잡아도 터진다
    */
   repairDrone: { hp: 20, speed: 110, radius: 9, range: 220, repairFrac: 0.01, orbit: 60, armReach: 50, armTime: 0.8, blastRadius: 60, blastDamage: 18 },
+  /**
+   * 강하체 (03 3.6.4·5.3, 챕터 4) [잠정]. 작전 데이터 ChapterDef.gliders 가 있으면 from 초부터 interval 초마다 count 기씩 나온다.
+   * 땅에서는 잿빛 사수 사격을 빌려 쓴다(2연사·사거리 300 은 후속). interval 초마다 분대가 jumpRange 안이면 riseTime 동안 날아오르고(피격 불가),
+   * 분대 진행 방향 반대쪽 landMin~landMax 에 landTime 동안 착지 원(반경 landRadius, 피해 landDamage)을 예고하며 날아가 내려앉는다.
+   * 착지 뒤 stallTime 동안 멈추고 쏘지 않는다
+   */
+  glider: { hp: 30, speed: 120, contactDamage: 6, xp: 3, radius: 12, interval: 5, jumpRange: 700, riseTime: 1, landTime: 1, landMin: 120, landMax: 200, landRadius: 40, landDamage: 8, stallTime: 1 },
   infestation: {
     enabled: true,
     seekRadius: 450,
