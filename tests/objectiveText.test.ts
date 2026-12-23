@@ -3,11 +3,13 @@ import { chooseUpgrade } from '../src/simulation/progression';
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
+import { spawnChapterBoss } from '../src/simulation/chapterThreats';
 import { damageEnemy } from '../src/simulation/combat';
+import { defaultSquad, storyOffer } from '../src/simulation/launch';
 import type { CaptureObjectiveState, RecoverObjectiveState } from '../src/simulation/objectives';
 import { step } from '../src/simulation/simulation';
 import { createRunState } from '../src/simulation/state';
-import { eventNotice, formatClock, objectiveLine, outcomeReason, timeLeftText } from '../src/presentation/objectiveText';
+import { bossName, eventNotice, formatClock, objectiveLine, outcomeReason, timeLeftText } from '../src/presentation/objectiveText';
 import { quietBalance } from './helpers';
 
 describe('목표 HUD 문구', () => {
@@ -62,5 +64,44 @@ describe('목표 HUD 문구', () => {
     expect(outcomeReason(s, { result: 'victory', reason: 'captured' })).toContain('확보');
     expect(outcomeReason(s, { result: 'defeat', reason: 'timeout' })).toContain('6:00');
     expect(formatClock(61.9)).toBe('1:01');
+  });
+});
+
+describe('작전 보스 이름 (배너·체력 막대·타이머·목표 줄 공용)', () => {
+  const chapter = (n: number) => CHAPTERS.find((c) => c.number === n)!;
+
+  it.each([
+    [1, '선봉 돌파체'],
+    [4, '번식 모체'],
+    [5, '중보행 포대'],
+    [6, '둥지 통제체'],
+    [7, '주재체'],
+  ])('챕터 %i: 출현 전과 출현 뒤 모두 %s', (n, name) => {
+    const s = createRunState(1, quietBalance(), chapter(n));
+    expect(s.boss).toBeNull();
+    expect(bossName(s)).toBe(name);
+    for (const m of s.squad) m.hp = m.maxHp = 1e9;
+    s.tick = Math.round(s.balance.run.bossTime / s.balance.run.fixedDt) - 1;
+    step(s);
+    expect(s.boss?.alive).toBe(true);
+    expect(bossName(s)).toBe(name);
+  });
+
+  it('챕터 7: 주재체가 쓰러지고 근원체가 나오면 근원체로 바뀐다', () => {
+    const s = createRunState(1, quietBalance(), chapter(7));
+    const overseer = spawnChapterBoss(s, 'overseer', 600, 0);
+    expect(bossName(s)).toBe('주재체');
+    damageEnemy(s, overseer, 1e9, 0);
+    expect(overseer.alive).toBe(false);
+    s.tick = s.chapterRun.stageTick; // 2부 등장 시각으로 건너뛴다
+    step(s);
+    expect(s.boss?.role).toBe('origin');
+    expect(bossName(s)).toBe('근원체');
+  });
+
+  it('일반 제거 미션은 선봉 돌파체', () => {
+    const mission = { ...storyOffer(chapter(1), 1), id: 'general-1', story: false, chapterId: undefined };
+    const s = createRunState(1, quietBalance(), { mission, squad: defaultSquad(), threat: 0 });
+    expect(bossName(s)).toBe('선봉 돌파체');
   });
 });
