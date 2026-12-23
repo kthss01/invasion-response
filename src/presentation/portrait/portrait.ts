@@ -3,6 +3,7 @@
 // 외부 이미지에 기대지 않으므로 스프라이트 로딩과 무관하게 첫 프레임부터 같은 얼굴이 나온다.
 import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { PORTRAIT_PX, renderPortrait, type PortraitCondition, type PortraitSpec } from './portraitArt';
+import { marksKey, type EnhancedMarks } from '../enhanced/marks';
 import { soldierLook } from './soldierLook';
 import type { ArmorTier } from '../soldier/armorLook';
 
@@ -19,6 +20,8 @@ export interface PortraitSubject {
   buffed?: boolean;
   /** 장착 방어구 겉모습 단계 (결정 57: 필드 대원과 같은 색·모양). 없으면 기본 */
   armor?: ArmorTier;
+  /** 강화 병사 표시: 기갑병 슈트 단계·감응·유전자 강화 */
+  marks?: EnhancedMarks;
 }
 
 /** 캔버스 한 변 (실제 픽셀). CSS 가 표시 크기를 정한다 */
@@ -37,13 +40,14 @@ export function portraitSpec(classId: ClassId, tier: WeaponTier, who?: PortraitS
     tired: who?.tired ?? false,
     buffed: who?.buffed ?? false,
     armor: who?.armor ?? 0,
+    marks: who?.marks,
   };
 }
 
 /** 같은 그림인지 비교하는 키 (HUD 가 바뀐 경우에만 다시 그리도록) */
 export function portraitKey(classId: ClassId, tier: WeaponTier, who?: PortraitSubject): string {
   const s = portraitSpec(classId, tier, who);
-  return `${who?.id ?? ''}|${s.look.seed}|${classId}|${tier}|${s.rank}|${s.condition}|${s.tired ? 1 : 0}|${s.buffed ? 1 : 0}|a${s.armor ?? 0}`;
+  return `${who?.id ?? ''}|${s.look.seed}|${classId}|${tier}|${s.rank}|${s.condition}|${s.tired ? 1 : 0}|${s.buffed ? 1 : 0}|a${s.armor ?? 0}${marksKey(s.marks ?? {})}`;
 }
 
 function baked(key: string, spec: () => PortraitSpec): HTMLCanvasElement {

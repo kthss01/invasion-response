@@ -40,6 +40,7 @@ import { drawBystanders } from './bystanderView';
 import { CombatFx, drawHurtEdge } from './fx/combatFx';
 import { ShiftFx } from './shift/shiftFx';
 import { warmUpShader } from './shaderWarmup';
+import { EnhancedView } from './enhanced/enhancedView';
 
 const TILE = GROUND.tile;
 
@@ -128,6 +129,8 @@ export class Renderer {
   private readonly fx = new CombatFx();
   /** 뱀서 전환: 조각·분대 레벨·전술 효과 (shift/). state.shift 가 없으면 그리지 않는다 */
   readonly shift = new ShiftFx();
+  /** 강화 병사: 기갑병 장비·감응 효과 (enhanced/). 몸은 squadView 가 그린다 */
+  private readonly enhanced = new EnhancedView(this.fx.kit);
   private vignette: CanvasGradient | null = null;
   private vignetteKey = '';
   private hurtFlash = 0;
@@ -283,6 +286,7 @@ export class Renderer {
     this.heals.length = 0;
     this.fx.reset();
     this.shift.reset();
+    this.enhanced.reset();
     this.hurtFlash = 0;
     this.shake = 0;
     this.levelPop = 0;
@@ -293,6 +297,7 @@ export class Renderer {
     noteSquadFireEvents(events); // 예광탄·치명타 연출 (squadFireFx.ts)
     this.shift.handle(events);
     this.fx.handle(events); // 총구·명중·처치·폭발·피해 숫자 (fx/)
+    this.enhanced.note(events); // 기갑병·감응 능력 (enhanced/)
     for (const ev of events) {
       switch (ev.type) {
         case 'pulse':
@@ -420,6 +425,7 @@ export class Renderer {
       const inView = (x: number, y: number, m: number): boolean => this.inView(state, x, y, m);
       drawDoors(ctx, state, inView); // 실내 맵의 문 (interiorView.ts)
       drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
+      this.enhanced.drawGround(ctx, state, at, inView); // 기뢰·버려진 슈트·방어 구역 테
       this.drawGems(state, at);
       this.shift.drawUnder(ctx, state, at, inView);
       this.drawTelegraph(state, at);
@@ -441,6 +447,7 @@ export class Renderer {
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
+      this.enhanced.drawOver(ctx, state, at, inView); // 화염·수리 안개·감응 파동·돔
       if (this.heals.length > 0) this.drawHeals();
       if (this.squad && !pv) drawSquadOverlay(ctx, this.squad, at); // 카드 그림에는 HP 띠·이름표를 넣지 않는다
       this.aliens.troopers.draw(ctx, state, at); // 강습체의 투척탄과 포효 (aliens/trooperView.ts)

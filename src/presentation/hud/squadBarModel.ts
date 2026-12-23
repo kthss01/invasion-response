@@ -14,6 +14,7 @@ import { soldierBuffs, type BuffKind } from '../squadBuffs';
 import { cellAbilityText } from '../../content/healthCells';
 import { cellsOn } from '../../simulation/healthCells';
 import { conditionOf, type PortraitSubject } from '../portrait/portrait';
+import { marksOf } from '../enhanced/sources';
 
 /** 카드 하나에 보이는 능력 최대 개수 (메타 classes.ts) */
 export const MAX_ABILITY_ICONS = HUD_ABILITY_SLOTS;
@@ -241,7 +242,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       abilities: abilityIcons(state, s),
       items: itemCounts(s),
       kills: s.kills,
-      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed: buffs.length > 0, armor: armorTierOf(s.loadout.armor) },
+      portrait: { id: s.id, rank: s.rank, condition: conditionOf(s.state, s.hp, s.maxHp), buffed: buffs.length > 0, armor: armorTierOf(s.loadout.armor), marks: marksOf(s) },
       buffs,
     };
   });

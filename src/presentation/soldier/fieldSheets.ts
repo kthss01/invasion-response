@@ -6,6 +6,7 @@ import type { Grid } from '../sprites';
 import type { ArmorTier } from './armorLook';
 import { BODY_LAYOUTS, FIELD_COLS, fieldSpecKey, renderFieldSoldier, type BodyKind, type FieldSoldierSpec } from './fieldSoldierArt';
 import { PIXEL } from '../../content/visuals';
+import type { GeneLook } from '../enhanced/marks';
 
 const MAX_SHEETS = 96;
 const sheets = new Map<string, Grid>();
@@ -20,6 +21,8 @@ export interface FieldSubject {
   tier: WeaponTier;
   armor?: ArmorTier;
   body?: BodyKind;
+  /** 유전자 강화의 작은 표시 */
+  gene?: GeneLook;
 }
 
 function skinOf(id: string): number {
@@ -33,7 +36,7 @@ function skinOf(id: string): number {
 }
 
 export function fieldSpecOf(s: FieldSubject): FieldSoldierSpec {
-  return { classId: s.classId, armor: s.armor ?? 0, tier: s.tier, skin: skinOf(s.id), body: s.body ?? 'infantry' };
+  return { classId: s.classId, armor: s.armor ?? 0, tier: s.tier, skin: skinOf(s.id), body: s.body ?? 'infantry', gene: s.gene };
 }
 
 /** 대원 시트 (flash = 피격 흰색). 캔버스를 만들 수 없는 환경이면 null */

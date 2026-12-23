@@ -7,6 +7,7 @@
 import { CLASS_COLORS } from '../../content/visuals';
 import { ARMOR_PALETTES, type ArmorTier } from '../soldier/armorLook';
 import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
+import { drawFaceMarks, drawMechBust, drawMechHelmet, type EnhancedMarks } from '../enhanced/marks';
 import { EYE_COLORS, HAIR_COLORS, SKIN_TONES, type SoldierLook } from './soldierLook';
 
 export const PORTRAIT_PX = 32;
@@ -32,6 +33,8 @@ export interface PortraitSpec {
   armor?: ArmorTier;
   /** 복장: 대원(기본) 또는 파일럿(비행복·비행 헬멧·하늘 배경, 공중전) */
   outfit?: 'soldier' | 'pilot';
+  /** 강화 병사 표시 (enhanced/marks.ts). 없으면 강화 없는 대원 */
+  marks?: EnhancedMarks;
 }
 
 /** 방어구 색 = 장착 방어구 단계(armorLook), 발광 장식 = 무기 단계 */
@@ -911,6 +914,11 @@ export function renderPortrait(s: PortraitSpec): Uint8ClampedArray<ArrayBuffer> 
     drawHair(p, s, false);
     drawPilotHelmet(p, s);
     drawRank(p, s.rank);
+  } else if (s.marks?.mech) {
+    drawMechBust(p, s.marks.mech, s.classId);
+    drawFace(p, s, skin);
+    drawMechHelmet(p, s.marks.mech);
+    drawRank(p, s.rank);
   } else {
     const hooded = s.classId === 'sniper';
     if (s.classId === 'heavy') drawRocketTube(p, s);
@@ -925,6 +933,7 @@ export function renderPortrait(s: PortraitSpec): Uint8ClampedArray<ArrayBuffer> 
       drawHelmet(p, s);
     }
     drawRankGear(p, s, hooded);
+    if (s.marks) drawFaceMarks(p, s.marks, s.condition === 'down' || s.condition === 'dead', hooded);
     drawRank(p, s.rank);
   }
   drawCondition(p, s, skin);

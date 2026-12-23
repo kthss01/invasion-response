@@ -7,6 +7,7 @@ import { hasAbility } from '../simulation/abilities';
 import { soldierBuffs } from '../presentation/squadBuffs';
 import { armorTierOf } from '../presentation/soldier/armorLook';
 import { soldierActOf } from '../presentation/soldier/soldierActs';
+import { mechDrawOf, marksOf } from '../presentation/enhanced/sources';
 
 /** 발사 후 총구 섬광을 보이는 틱 수 */
 const FIRE_FLASH_TICKS = 4;
@@ -24,6 +25,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
     const act = soldierActOf(m.index, state.time); // 투척·치료·피격·탑승 동작 (결정 57)
     // 탈출한 대원은 그리지 않는다(막 탑승한 대원만 오르는 모습). 전사자는 시신·인식표로 그린다(작업 C)
     if (m.state === 'extracted' && act?.kind !== 'board') continue;
+    const mech = mechDrawOf(m); // 슈트를 입은 기갑병 (강화 병사 09)
     const carrier = m.carriedBy >= 0 ? state.squad[m.carriedBy] : null;
     out.push({
       id: m.id,
@@ -59,6 +61,8 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       // 의무병 야전 지휘 오라 (결정 45, 12.10): 시뮬레이션 판정을 그대로 읽는다
       auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? auraRadius : 0,
       buffs: soldierBuffs(state, m), // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
+      ...(mech ? { mech } : {}),
+      gene: marksOf(m)?.gene,
       ...(ammo ? { ammo: ammo.ammo, magazine: ammo.magazine, reload: ammo.reload, perShell: ammo.perShell, reloadStep: ammo.step, pips: ammo.pips, filled: ammo.filled, ammoState: ammo.state } : {}),
     });
   }

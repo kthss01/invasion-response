@@ -35,7 +35,7 @@ export function variantsOf(look: LookId): AlienVariant[] {
 }
 
 /** 굳은 색: 빛나는 곳(띠·눈·불꽃)은 꺼진 회색으로, 몸은 명암만 남긴 회색으로. 외곽선과 그림자는 그대로 둔다 */
-function drained(px: Pixels): Pixels {
+export function drained(px: Pixels): Pixels {
   for (let i = 0; i < px.length; i += 4) {
     const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
     if (px[i + 3] < 255 || r + g + b < 40) continue;

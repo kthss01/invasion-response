@@ -178,7 +178,7 @@ describe('외형·자세 고르기', () => {
 
   it('정신 교란에 버틴 이벤트만 "저항!" 외침으로 이어진다 (renderer 연결)', () => {
     const shouted: number[] = [];
-    const host = { fx: { handle: () => {} }, shift: { handle: () => {} }, aliens: { mind: { noteResist: (i: number) => shouted.push(i) } } };
+    const host = { fx: { handle: () => {} }, shift: { handle: () => {} }, enhanced: { note: () => {} }, aliens: { mind: { noteResist: (i: number) => shouted.push(i) } } };
     const struck = (target: number, resisted: boolean) => ({ type: 'mindStruck', id: 1, target, duration: 2, resisted }) as const;
     Renderer.prototype.handleEvents.call(host as unknown as Renderer, [struck(2, true), struck(1, false)]);
     expect(shouted).toEqual([2]);
@@ -194,7 +194,7 @@ describe('외형·자세 고르기', () => {
     expect(lobHeight(1)).toBe(0);
     expect([0, 0.3, 0.55, 0.6, 2].map((t) => roarRings(t).length)).toEqual([1, 2, 1, 0, 0]); // 포효 원 둘이 0.6초 안에 걷힌다
     const thrown: number[][] = [];
-    const host = { fx: { handle: () => {} }, shift: { handle: () => {} }, aliens: { troopers: { noteThrow: (...a: number[]) => thrown.push(a) } } };
+    const host = { fx: { handle: () => {} }, shift: { handle: () => {} }, enhanced: { note: () => {} }, aliens: { troopers: { noteThrow: (...a: number[]) => thrown.push(a) } } };
     Renderer.prototype.handleEvents.call(host as unknown as Renderer, [{ type: 'grenadeThrown', id: 1, x: 1, y: 2, tx: 3, ty: 4 }]);
     expect(thrown).toEqual([[1, 2, 3, 4]]);
   });

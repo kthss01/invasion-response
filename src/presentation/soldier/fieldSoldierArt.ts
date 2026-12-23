@@ -11,6 +11,7 @@
 // 그리기 함수를 등록하면 같은 시트 규칙(행 = 방향, 열 = FIELD_FRAMES)으로 그릴 수 있다. 지금은 보병만 있다.
 import { CLASS_COLORS } from '../../content/visuals';
 import type { ClassId, WeaponTier } from '../../squad/contract';
+import { GENE_INK, marksKey, type GeneLook } from '../enhanced/marks';
 import { SKIN_TONES } from '../portrait/soldierLook';
 import { ARMOR_PALETTES, type ArmorTier } from './armorLook';
 
@@ -54,10 +55,12 @@ export interface FieldSoldierSpec {
   /** 피부색 번호 (soldierLook.skin, 초상과 같은 사람) */
   skin: number;
   body?: BodyKind;
+  /** 유전자 강화의 작은 표시 (enhanced/marks.ts). 없으면 그대로 */
+  gene?: GeneLook;
 }
 
 export function fieldSpecKey(s: FieldSoldierSpec): string {
-  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}`;
+  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}${marksKey({ gene: s.gene })}`;
 }
 
 // ---------- 색 ----------
@@ -82,7 +85,7 @@ const CELL_COLORS: Readonly<Record<WeaponTier, readonly [string, string | null]>
   pulse: ['#2b3442', '#5fd3ff'],
 };
 /** 밝기 처리에서 빼는 발광 색 */
-const GLOWS = new Set(['#ff5a4a', '#5fd3ff', '#7ff7e0', GLINT, RED]);
+const GLOWS = new Set([GENE_INK.eye, GENE_INK.vein, '#ff5a4a', '#5fd3ff', '#7ff7e0', GLINT, RED]);
 
 // ---------- 그림판 ----------
 class Pad {
@@ -515,6 +518,11 @@ function pauldronsFront(p: Pad, s: FieldSoldierSpec, c: Colors): void {
   }
 }
 
+/** 눈 색: 유전자 강화(뇌·눈)면 푸르게 빛난다 */
+function eyeOf(s: FieldSoldierSpec): string {
+  return s.gene?.eyes ? GENE_INK.eye : EYE;
+}
+
 function headFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View): void {
   const back = view === 'back';
   if (s.classId === 'sniper') {
@@ -526,7 +534,7 @@ function headFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View): void {
     if (!back) {
       p.rect(10, 6, 4, 4, c.skinS);
       p.rect(10, 7, 4, 2, c.skin);
-      p.set(10, 7, EYE);
+      p.set(10, 7, eyeOf(s));
       p.set(13, 7, LENS); // 조준 단안경
       p.set(13, 6, GLINT);
     } else {
@@ -539,9 +547,10 @@ function headFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View): void {
   if (!back) {
     p.rect(9, 7, 6, 3, c.skin);
     p.rect(9, 7, 6, 1, c.skinS); // 챙 그늘
-    p.set(10, 8, EYE);
-    p.set(13, 8, EYE);
+    p.set(10, 8, eyeOf(s));
+    p.set(13, 8, eyeOf(s));
     p.rect(11, 9, 2, 1, c.skinS);
+    if (s.gene?.veins) for (const y of [9, 10]) p.over(9, y, GENE_INK.vein); // 뺨에서 목으로 (실루엣 밖으로 새지 않게)
   } else {
     p.rect(9, 7, 6, 3, c.fabS); // 뒷목
   }
@@ -626,7 +635,7 @@ function headSide(p: Pad, s: FieldSoldierSpec, c: Colors): void {
     p.rect(9, 4, 6, 1, CLOAK[0]);
     p.rect(9, 5, 7, 5, CLOAK[0]);
     p.rect(13, 6, 3, 3, c.skin);
-    p.set(14, 7, EYE);
+    p.set(14, 7, eyeOf(s));
     p.set(15, 7, LENS);
     p.set(16, 7, GLINT);
     p.rect(8, 2, 2, 1, CLOAK[1]);
@@ -638,8 +647,9 @@ function headSide(p: Pad, s: FieldSoldierSpec, c: Colors): void {
   p.rect(13, 7, 3, 3, c.skin);
   p.set(16, 8, c.skin); // 코
   p.set(14, 7, c.skinS);
-  p.set(15, 7, EYE);
+  p.set(15, 7, eyeOf(s));
   p.set(14, 9, c.skinS);
+  if (s.gene?.veins) for (const y of [9, 10]) p.over(13, y, GENE_INK.vein);
   // 철모
   p.rect(10, 3, 6, 1, c.a);
   p.rect(9, 4, 8, 2, c.a);

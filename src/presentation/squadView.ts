@@ -26,6 +26,8 @@ import { drawReload, pumpBack, reloadMotion, type ReloadMotion } from './soldier
 import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
 import { drawCells, type CellView } from './cellsView';
 import { drawMuzzleFx } from './fx/weaponFx';
+import type { GeneLook } from './enhanced/marks';
+import { MECH_HEAD, drawMech, drawMechDown, drawMechWork, type MechDraw } from './enhanced/mechView';
 import type { Grid, SpriteBank } from './sprites';
 
 /**
@@ -101,6 +103,10 @@ export interface SoldierDrawState {
   healing?: boolean;
   /** 켜진 강화 (야전 지휘·전투 자극제·사기 진작, 12.10). 발밑 HP 막대 오른쪽에 작은 표시 */
   buffs?: readonly BuffKind[];
+  /** 슈트를 입은 기갑병 (enhanced/mechView.ts 가 몸을 그린다). 없으면 보병 */
+  mech?: MechDraw;
+  /** 유전자 강화의 작은 표시 (enhanced/marks.ts) */
+  gene?: GeneLook;
 }
 
 /** 손에 든 무기 스프라이트 종류: 총 계열(돌격소총·산탄총·저격총·기관총) 또는 병과 대표 무기 */
@@ -164,7 +170,7 @@ export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly
     if (s.life === 'downed' || s.life === 'dead') {
       const k = s.life === 'dead' || s.bleedMax <= 0 ? 1 : 1 - s.bleedLeft / s.bleedMax;
       const r = 6 + k * 10;
-      ctx.fillStyle = 'rgba(92, 20, 30, 0.75)';
+      ctx.fillStyle = s.mech ? 'rgba(16, 18, 24, 0.7)' : 'rgba(92, 20, 30, 0.75)'; // 기갑병은 피 대신 기름
       const x = snap(s.x + 2);
       const y = snap(s.y + 4);
       ctx.fillRect(x - snap(r), y - snap(r * 0.6), snap(r * 2), snap(r * 1.2));
@@ -226,6 +232,10 @@ export function drawSquadBodies(
   // 전사자: 빛바랜 누운 몸 (가장 아래)
   for (const s of members) {
     if (s.life !== 'dead') continue;
+    if (s.mech) {
+      drawMechDown(ctx, s, s.mech.look, time, true, 0.8);
+      continue;
+    }
     const sheet = sheetOf(bank, s, false);
     ctx.globalAlpha = 0.5;
     if (sheet) drawLyingField(ctx, sheet, s.x, s.y + 4, s.radius / sheet.baseRadius, (hashId(s.id) & 1) === 0);
@@ -235,6 +245,10 @@ export function drawSquadBodies(
   // 쓰러진 몸 (서 있는 대원보다 아래). 출혈 중이면 숨이 가쁘게 들썩인다
   for (const s of members) {
     if (s.life !== 'downed') continue;
+    if (s.mech) {
+      drawMechDown(ctx, s, s.mech.look, time, false);
+      continue;
+    }
     const sheet = sheetOf(bank, s, s.hitFlash);
     const heave = !s.stabilized && Math.sin(time * 9 + hashId(s.id)) > 0.6 ? -PX / 2 : 0;
     if (sheet) drawLyingField(ctx, sheet, s.x, s.y + 4 + heave, s.radius / sheet.baseRadius, (hashId(s.id) & 1) === 0);
@@ -244,6 +258,12 @@ export function drawSquadBodies(
   for (const s of members) {
     if (s.life !== 'boarding') continue;
     const k = s.act?.kind === 'board' ? s.act.k : 1;
+    if (s.mech) {
+      ctx.globalAlpha = Math.max(0, 1 - k);
+      drawMech(ctx, { ...s, y: s.y - k * 16, faceX: 0, faceY: -1, aimX: 0, aimY: -1, moving: true, firing: false }, time);
+      ctx.globalAlpha = 1;
+      continue;
+    }
     const sheet = sheetOf(bank, s, false);
     ctx.globalAlpha = Math.max(0, 1 - k);
     if (sheet) drawCell(ctx, sheet, FIELD_FRAMES.run[Math.floor(time * 10) % 4], FIELD_ROWS.up, s.x, s.y - k * 16, (s.radius / sheet.baseRadius) * (1 - k * 0.3));
@@ -308,6 +328,12 @@ export function bodyFrameOf(s: SoldierDrawState, kneel: boolean, walkRate: numbe
   if (act?.kind === 'hit') {
     f.col = FIELD_FRAMES.hit;
     f.weaponTilt = 0.45 * (1 - act.k);
+    return f;
+  }
+  if (act?.kind === 'psi') {
+    // 감응 발동: 한 손을 치켜든다. 손의 빛은 enhanced/psiFx.ts
+    f.col = FIELD_FRAMES.throw[0];
+    f.hideWeapon = true;
     return f;
   }
   if (act?.kind === 'throw') {
@@ -376,6 +402,10 @@ export function drawSoldierFigure(ctx: CanvasRenderingContext2D, bank: SpriteBan
 }
 
 function drawStanding(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState, time: number, pose: SoldierPose | undefined): void {
+  if (s.mech) {
+    drawMech(ctx, s, time);
+    return;
+  }
   const sheet = sheetOf(bank, s, s.hitFlash);
   // 사주경계 자세 (결정 30, squadPoseDraw.ts): 몸·총은 경계 구역을 보고, 조준 중에는 시뮬레이션 방향 그대로
   const adj = standingAdjust(s, pose);
@@ -466,7 +496,7 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
       if (s.leader) {
         // 금색 갈매기 표식 (분대장)
         const x = snap(s.x);
-        const y = snap(s.y - s.radius - 14);
+        const y = snap(s.y - (s.mech ? MECH_HEAD + 6 : s.radius + 14));
         ctx.fillStyle = '#000000';
         ctx.fillRect(x - PX * 3, y - PX, PX * 6, PX * 3);
         ctx.fillStyle = '#ffd166';
@@ -475,7 +505,8 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
         ctx.fillRect(x - PX, y, PX * 2, PX);
       }
     } else if (s.life === 'downed') {
-      drawBleed(ctx, s, s.x, s.y + 4, time, f.bleedRing);
+      drawBleed(ctx, s, s.x, s.y + 4, time, s.mech ? f.bleedRing * 1.6 : f.bleedRing);
+      if (s.mech) drawMechWork(ctx, s.x, s.y, s.mech);
     } else if (s.life === 'dead') {
       drawDogTag(ctx, s.x, s.y - 14);
       label(ctx, `${s.name} · 전사`, s.x, s.y + 20, 'rgba(200, 200, 200, 0.75)', 10);
@@ -609,7 +640,7 @@ function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs:
 function drawHpBar(ctx: CanvasRenderingContext2D, s: SoldierDrawState): void {
   const f = SOLDIER_FX;
   const ratio = Math.max(0, Math.min(1, s.hp / Math.max(1, s.maxHp)));
-  const w = f.hpBarW;
+  const w = s.mech ? f.hpBarW * 1.5 : f.hpBarW; // 기갑병은 막대도 길다
   const x = snap(s.x - w / 2);
   const y = snap(s.y + s.radius + 6);
   ctx.fillStyle = '#000000';

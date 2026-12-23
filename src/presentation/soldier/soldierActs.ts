@@ -5,7 +5,7 @@ import { PUMP_TIME } from '../../content/reloadCues';
 import type { GameEvent } from '../../simulation/state';
 import type { ReloadStepEvent } from './reloadSteps';
 
-export type SoldierActKind = 'throw' | 'heal' | 'hit' | 'rocket' | 'board' | 'pump';
+export type SoldierActKind = 'throw' | 'heal' | 'hit' | 'rocket' | 'board' | 'pump' | 'psi';
 
 /** 동작 길이 (초) [잠정] */
 export const ACT_DURATION: Readonly<Record<SoldierActKind, number>> = {
@@ -15,10 +15,11 @@ export const ACT_DURATION: Readonly<Record<SoldierActKind, number>> = {
   rocket: 0.35,
   board: 0.55,
   pump: PUMP_TIME,
+  psi: 0.55,
 };
 
 /** 동시에 들어오면 남길 동작 (큰 수가 이긴다) */
-const PRIORITY: Readonly<Record<SoldierActKind, number>> = { pump: 0, hit: 1, rocket: 2, heal: 3, throw: 4, board: 5 };
+const PRIORITY: Readonly<Record<SoldierActKind, number>> = { pump: 0, hit: 1, rocket: 2, heal: 3, throw: 4, psi: 5, board: 6 };
 
 export interface SoldierAct {
   kind: SoldierActKind;
@@ -53,8 +54,10 @@ export function actOfEvent(ev: GameEvent): { index: number; kind: SoldierActKind
       return { index: ev.index, kind: 'hit' };
     case 'soldierBoarded':
       return { index: ev.index, kind: 'board' };
-    default:
-      return null;
+    default: {
+      const e = ev as unknown as { type: string; index: number };
+      return e.type === 'psiCast' ? { index: e.index, kind: 'psi' } : null; // 감응병 (09 강화 병사)
+    }
   }
 }
 

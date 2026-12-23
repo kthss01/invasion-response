@@ -2,6 +2,8 @@
 // 상태(Soldier.mindLeft)와 mindStruck 이벤트를 읽기만 한다.
 import { PIXEL } from '../../content/visuals';
 import type { RunState } from '../../simulation/state';
+import { MECH_HEAD } from '../enhanced/mechView';
+import { inSuit } from '../enhanced/sources';
 import { visualSettings } from '../visualSettings';
 
 const P = PIXEL.wuPerPx;
@@ -28,7 +30,7 @@ export class MindView {
     for (const s of state.squad) {
       const left = s.mindLeft ?? 0;
       if (left <= 0 || s.state !== 'active') continue;
-      const cy = s.y - s.radius - 8; // 투구 둘레
+      const cy = s.y - (inSuit(s) ? MECH_HEAD - 12 : s.radius + 8); // 투구 둘레
       for (let i = 0; i < RING.dots; i++) {
         if (i % 4 === 3) continue; // 끊긴 자리가 있어 도는 것이 보인다
         if (left < 0.5 && i % 2) continue; // 풀리기 직전에는 성기어진다
