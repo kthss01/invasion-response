@@ -2,6 +2,7 @@
 import { findAbility } from '../content/classes';
 import { CLASS_NAMES, RANK_NAMES } from '../content/content';
 import { findItem } from '../content/items';
+import { findPsiAbility } from '../content/psi';
 import { fieldLoot } from '../simulation/loot';
 import type { GameEvent, RunState } from '../simulation/state';
 import { COVERT_AGENT_RESULT } from '../content/covertMissions';
@@ -144,7 +145,7 @@ export function groundSummary(state: RunState, tally: SandboxEventTally): Ground
       shotsFired: s.shotsFired,
       shotsHit: s.shotsHit,
       accuracy: acc(s.shotsFired, s.shotsHit),
-      abilities: ab ? [...ab].map(([id, count]) => ({ name: findAbility(id)?.name ?? id, count })) : [],
+      abilities: ab ? [...ab].map(([id, count]) => ({ name: findAbility(id)?.name ?? findPsiAbility(id)?.name ?? id, count })) : [],
       items: it ? [...it].map(([id, count]) => ({ name: findItem(id)?.name ?? id, count })) : [],
     };
   });

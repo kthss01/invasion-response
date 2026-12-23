@@ -7,7 +7,7 @@ import { findItem } from '../../src/content/items';
 import { FOUNDRY_PROJECTS } from '../../src/content/foundry';
 import { GENERAL_OPERATIONS } from '../../src/content/operations';
 import { defaultSquad, storyLaunch } from '../../src/simulation/launch';
-import type { ClassId, DeployedSoldier, MissionKind, RankIndex, RunLaunch, WeaponTier } from '../../src/squad/contract';
+import type { ClassId, DeployedSoldier, MissionKind, PsiLevel, RankIndex, RunLaunch, WeaponTier } from '../../src/squad/contract';
 
 export interface Stage {
   id: string;
@@ -111,6 +111,8 @@ export interface LaunchOptions {
   picks?: Record<string, 0 | 1>;
   /** 능력을 시드마다 독립으로 섞는다 (scripts/level-abilities.mjs) */
   mixAbilities?: boolean;
+  /** 감응병 (09 6절): 뒤쪽 대원부터 n 명에게 이 단계와 능력을 준다 */
+  psi?: { count: number; level: PsiLevel; picks: string[] };
   /** 분대 전원에서 뺄 능력 id (예: 7계급 고정 능력을 하나씩 끄며 비교) */
   drop?: string[];
 }
@@ -124,6 +126,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
   if (opt.drop) for (const m of squad) m.abilities = m.abilities.filter((a) => !opt.drop!.includes(a));
+  if (opt.psi) for (const m of squad.slice(-opt.psi.count)) m.psi = { level: opt.psi.level, picks: opt.psi.picks.slice() };
   const l = storyLaunch(chapter, seed, squad, opt.threat ?? st.threat);
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (general) delete l.mission.chapterId;

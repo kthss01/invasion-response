@@ -279,6 +279,12 @@ export const ABILITY_SOUND: Readonly<Record<string, SoundId | null>> = {
   assault_grit: 'ability_grit',
   heavy_spin_up: 'ability_spinup',
   sniper_execute: 'ability_execute',
+  // 감응병 (09 6절): 전용 소리가 생길 때까지 성격이 비슷한 소리를 빌린다
+  psi_rupture: 'ability_execute',
+  psi_courage: 'ability_surge',
+  psi_dread: 'ability_frenzy',
+  psi_ward: 'ability_shelter',
+  psi_dominate: 'ability_mark',
 };
 
 /** 능력 ID → 소리. null 이면 내지 않는다 */

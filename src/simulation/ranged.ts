@@ -6,6 +6,7 @@ import { shotHitsDevice } from './defend';
 import { shotHitsVehicle } from './escort';
 import { damageSoldier } from './squad';
 import { glidesOnGround } from './gliders';
+import { isPsiHeld, wardStopsShot } from './psi';
 import type { RunState } from './state';
 import { hitsWall, sees } from './walls';
 
@@ -14,7 +15,7 @@ export function updateRangedEnemies(state: RunState, dt: number): void {
   const maxShots = state.balance.enemyShots.maxActive;
   for (const e of state.enemies) {
     const r = e.ranged;
-    if (!e.alive || !r || !glidesOnGround(e)) continue; // 강하 중·착지 직후 강하체는 쏘지 않는다
+    if (!e.alive || !r || !glidesOnGround(e) || isPsiHeld(e)) continue; // 강하 중·착지 직후 강하체는 쏘지 않는다
     const cfg = state.balance.ranged[r.kind];
     r.timer += dt;
     if (r.mode === 'move') {
@@ -70,6 +71,10 @@ export function updateEnemyShots(state: RunState, dt: number): void {
       if (hitsWall(state, s.x, s.y)) {
         s.alive = false;
         state.events.push({ type: 'wallHit', x: s.x - sx, y: s.y - sy, friendly: false });
+        break;
+      }
+      if (wardStopsShot(state, s, s.x - sx, s.y - sy)) {
+        s.alive = false; // 감응병의 방어 구역
         break;
       }
       for (const p of state.squad) {

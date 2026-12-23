@@ -26,6 +26,7 @@ import {
   quickRecoverDamageMul,
 } from './abilities';
 import { damageEnemy } from './combat';
+import { createSoldierPsi, psiAbilityStates } from './psi';
 
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
 const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
@@ -160,7 +161,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
   // 개량 공방 조준경 개량: 조준경을 단 대원 조준 가산
   if (d.loadout.items.includes('scope') && foundryOn(state, 'foundry:scope-plus')) gear.aim += SCOPE_PLUS_AIM;
   if (foundryOn(state, 'foundry:rocket-plus')) mods.rocketRadiusMul *= state.balance.foundrySim.rocketRadiusMul;
-  const maxHp = Math.max(1, d.maxHp + mods.maxHp + gear.maxHp);
+  const psi = createSoldierPsi(d.psi); // 감응병 (09 6절): 병과 능력은 그대로, 체력만 조금 낮다
+  const maxHp = Math.max(1, psi ? Math.round((d.maxHp + mods.maxHp + gear.maxHp) * b.psi.hpMul) : d.maxHp + mods.maxHp + gear.maxHp);
   // 출혈 시간: 기본 × 의지 배율 + 캠페인 보정(훈련 과제 "출혈 시간 연장" 등, RunLaunch.campaignMods)
   const bleedBonus = state.launch.campaignMods?.bleedOutBonusSec ?? 0;
   const bleedMax = b.squad.bleedTime * Math.max(0.5, 1 + (d.will - 50) * b.squad.bleedPerWill) + bleedBonus;
@@ -231,7 +233,8 @@ export function createSoldier(state: RunState, d: DeployedSoldier, index: number
     shotsFired: 0,
     shotsHit: 0,
     damageDealt: 0,
-    abilityStates: createAbilityStates(state, d.abilities, mods),
+    abilityStates: [...createAbilityStates(state, d.abilities, mods), ...psiAbilityStates(psi)],
+    ...(psi ? { psi } : {}),
     fx: createSoldierFx(d.abilities),
   };
   soldier.lastX = soldier.x;

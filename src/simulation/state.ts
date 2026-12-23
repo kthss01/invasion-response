@@ -24,6 +24,7 @@ import type { RunCommand } from './commands';
 import type { RivalRole, RivalTeam } from '../content/rival';
 import type { RivalAgent, RivalRun } from './rival/cell';
 import { createLootRng } from './loot';
+import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -72,6 +73,11 @@ export interface Soldier {
   will: number;
   /** 통제체의 정신 교란이 남은 시간(초, controllers.ts). 0 보다 크면 조준 0 취급·기동 감소 */
   mindLeft?: number;
+  /** 감응병 (psi.ts, 09 6절). 없으면 감응병이 아니다 */
+  psi?: SoldierPsi;
+  /** 용기의 파동을 받는 남은 시간(초)과 다시 밀어낼 때까지(초): 정신 교란에 걸리지 않고, 닿은 적을 밀어낸다 */
+  steadyLeft?: number;
+  steadyPushLeft?: number;
   invuln: number;
   faceX: number;
   faceY: number;
@@ -273,6 +279,8 @@ export interface Enemy {
   suppressed: boolean;
   /** 능력 효과(감속·부식·표적 지정). 걸린 적 없으면 없음 */
   fx?: EnemyFx;
+  /** 감응병이 건 공포·지배 (psi.ts). 지배 중에는 suppressed 도 true 다 */
+  psi?: EnemyPsi;
   /** 정예 변형 (적 설계 2.8). 같은 ID, HP·피해 배율과 금색 테두리 */
   variant?: 'elite';
   /** 지휘 개체 (추락지 승무원 지휘관). elite 보호막 상태를 함께 쓴다 */
@@ -461,6 +469,7 @@ export interface ExtractionState {
 }
 
 export type GameEvent =
+  | PsiEvent // 감응병 (psi.ts)
   /**
    * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
    * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).
@@ -613,6 +622,8 @@ export interface RunState {
   balance: Balance;
   /** 통제체 분대 쉼 (controllers.ts): 마지막 정신 교란이 풀린 뒤 새 예고를 막는 남은 초. 없으면 0 */
   mindRestLeft?: number;
+  /** 감응 (psi.ts): 전용 난수와 방어 구역. 감응병이 없는 런에는 없다 */
+  psi?: PsiRun;
   rng: Rng;
   seed: number;
   /** 현재 작전(챕터). 생략 시 챕터 1 */
@@ -797,6 +808,8 @@ export function createRunState(
   // '분대 화기' 단계(weaponLevels.projectile)는 1부터 시작한다. 실제 발사는 대원별 병과 무기가 한다.
   state.weaponLevels[p.startWeapon] = 1;
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
+  const psi = createPsiRun(seed, state.squad);
+  if (psi) state.psi = psi;
   syncAnchor(state);
   return state;
 }

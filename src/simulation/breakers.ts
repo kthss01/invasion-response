@@ -8,6 +8,7 @@
 import { distSq } from '../core/math';
 import { inSmoke } from './controllers';
 import { countNormalAlive, createEnemy, enemyTarget, spawnPoint } from './enemies';
+import { isPsiHeld, wardStopsDash } from './psi';
 import { damageSoldier } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
 import { shove } from './walls';
@@ -77,7 +78,7 @@ export function updateBreakers(state: RunState, dt: number): void {
   }
   for (const e of state.enemies) {
     const b = e.breach;
-    if (!e.alive || !b) continue;
+    if (!e.alive || !b || isPsiHeld(e)) continue;
     // 표적이 쓰러지거나·업히거나·연막 안이면 고정이 풀린다
     if (b.target >= 0 && !lockable(state, state.squad[b.target])) b.target = -1;
     if (b.phase === 'walk') {
@@ -113,8 +114,11 @@ export function updateBreakers(state: RunState, dt: number): void {
     }
     // 돌진
     const stepLen = Math.min(c.dashSpeed * dt, b.left);
+    const fromX = e.x;
+    const fromY = e.y;
     shove(state, e, b.dirX * stepLen, b.dirY * stepLen);
     b.left -= stepLen;
+    if (wardStopsDash(state, e, fromX, fromY)) b.left = 0; // 감응병의 방어 구역
     sweepEnemies(state, e);
     hitSoldiers(state, e);
     if (b.left <= 1e-6) {

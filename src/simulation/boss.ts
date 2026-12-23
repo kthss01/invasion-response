@@ -4,6 +4,7 @@ import { updateChapterBossIfAny, updateChapterBossSpawn } from './chapterThreats
 import { activeCount, finalizeSquad } from './squad';
 import { objectiveAchieved } from './objectives';
 import { ticksPerSecond, type Enemy, type RunState, type VictoryReason } from './state';
+import { wardStopsDash } from './psi';
 import { pathDirection, shove } from './walls';
 import type { ObjectiveKind } from '../content/chapters';
 
@@ -81,8 +82,11 @@ export function updateBoss(state: RunState, dt: number): void {
       break;
     case 'dash': {
       const stepLen = Math.min(cfg.dashSpeed * dt, brain.dashLeft);
+      const fromX = boss.x;
+      const fromY = boss.y;
       shove(state, boss, brain.dirX * stepLen, brain.dirY * stepLen);
       brain.dashLeft -= stepLen;
+      if (wardStopsDash(state, boss, fromX, fromY)) brain.dashLeft = 0; // 감응병의 방어 구역
       if (brain.dashLeft <= 1e-6) {
         brain.mode = 'chase';
         brain.timer = 0;

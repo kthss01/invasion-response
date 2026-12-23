@@ -6,6 +6,7 @@
 import { distSq } from '../core/math';
 import { armHazard } from './chapterThreats';
 import { countNormalAlive, createRangedEnemy, spawnPoint } from './enemies';
+import { isPsiHeld } from './psi';
 import type { Enemy, RunState } from './state';
 
 /** 강습체를 만든다 (사수 사격을 빌리고 몸·수치를 덮어쓴다) */
@@ -68,7 +69,7 @@ export function updateTroopers(state: RunState, dt: number): void {
   const rangeSq = c.throwRange * c.throwRange;
   for (const e of state.enemies) {
     const a = e.assault;
-    if (!e.alive || !a) continue;
+    if (!e.alive || !a || isPsiHeld(e)) continue;
     if (a.poseLeft > 0) a.poseLeft = Math.max(0, a.poseLeft - dt);
     if (a.roarLeft > 0) {
       a.roarLeft = Math.max(0, a.roarLeft - dt);

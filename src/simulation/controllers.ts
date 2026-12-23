@@ -6,9 +6,11 @@
 // oneAtATime 이면 분대에 한 번에 한 기만 교란한다: 교란된 대원이 있거나, 다른 통제체가 예고 중이거나, 마지막 교란이 풀린 지
 // squadRest 초가 안 됐으면 기다린다(여러 기가 번갈아 걸어 분대가 오래 느려지지 않게). 거는 순간 대원 상태에 바로 남으므로 같은 틱의 다른 통제체도 막힌다.
 // enemies.ts 는 이 파일의 함수만 부르고, 대원 쪽 효과는 mindAimZero·mindMoveMul 로 읽는다.
-import { clamp, distSq } from '../core/math';
+import { distSq } from '../core/math';
 import { activeCommand } from './squad';
 import { countNormalAlive, createRangedEnemy, spawnPoint } from './enemies';
+import { isPsiHeld } from './psi';
+import { resistChance } from './psiWill';
 import type { Enemy, RunState, Soldier } from './state';
 
 /** 통제체를 만든다 (사수 사격을 빌리고 몸·수치를 덮어쓴다) */
@@ -84,7 +86,7 @@ export function updateControllers(state: RunState, dt: number): void {
   }
   for (const e of state.enemies) {
     const m = e.mind;
-    if (!e.alive || !m) continue;
+    if (!e.alive || !m || isPsiHeld(e)) continue;
     m.timer -= dt;
     if (m.phase === 'idle') {
       if (m.timer > 0) continue;
@@ -120,9 +122,9 @@ export function updateControllers(state: RunState, dt: number): void {
     if (m.timer > 0) continue;
     // 의지 판정 (03 2.6, 시드 난수)
     const will = s!.will + (activeCommand(state)?.will ?? 0);
-    const chance = clamp(will - c.strength + 50, 5, 95) / 100;
-    const resisted = state.rng.next() < chance;
-    const duration = resisted ? c.resistTime : c.failTime;
+    const steady = (s!.steadyLeft ?? 0) > 0; // 감응병의 용기의 파동: 교란되지 않는다
+    const resisted = state.rng.next() < resistChance(will, c.strength) || steady;
+    const duration = steady ? 0 : resisted ? c.resistTime : c.failTime;
     s!.mindLeft = Math.max(s!.mindLeft ?? 0, duration);
     state.events.push({ type: 'mindStruck', id: e.id, target: m.target, duration, resisted });
     m.phase = 'idle';

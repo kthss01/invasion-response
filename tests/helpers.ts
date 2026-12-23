@@ -37,6 +37,7 @@ export function soldier(opts: Partial<DeployedSoldier> & { classId?: ClassId; ti
     will: rest.will ?? 50,
     defense: rest.defense ?? 0,
     abilities: rest.abilities ?? [],
+    ...(rest.psi ? { psi: rest.psi } : {}),
     loadout: rest.loadout ?? { weaponTier: tier ?? 'conventional', armor: 'armor_basic', items: items ?? [] },
   };
 }

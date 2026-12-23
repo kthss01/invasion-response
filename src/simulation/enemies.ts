@@ -12,6 +12,7 @@ import { assaultSpeedMul, updateTroopers } from './troopers';
 import { breakerTarget, isBreaching, updateBreakers } from './breakers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
+import { isPsiHeld } from './psi';
 import { damageSoldier, nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 import { pathDirection, pathGoalOf, pickSpawn, sees, settle, tooFar } from './walls';
@@ -192,7 +193,7 @@ export function moveEnemies(state: RunState, dt: number): void {
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
     if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival || e.drone) continue; // 응답회는 rival/cell.ts, 보수 드론은 machineSupport.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
-    if (isCrowdFrozen(e) || !glidesOnGround(e) || isGrabbing(e) || isBreaching(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체, 시민을 붙잡은 번식체
+    if (isCrowdFrozen(e) || !glidesOnGround(e) || isGrabbing(e) || isBreaching(e) || isPsiHeld(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체, 시민을 붙잡은 번식체
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
     if (state.objective.kind !== 'defend' && tooFar(state, e, farSq)) {
       const pt = spawnPoint(state);
@@ -300,7 +301,7 @@ export function applyContactDamage(state: RunState): void {
     state.hash.query(p.x, p.y, p.radius, scratch, state.balance.boss.radius);
     let maxDamage = 0;
     for (const e of scratch) {
-      if (!e.alive || isCrowdFrozen(e)) continue; // 굳은 무리원은 접촉 피해가 없다
+      if (!e.alive || isCrowdFrozen(e) || isPsiHeld(e)) continue; // 굳은 무리원, 공포·지배에 걸린 적은 접촉 피해가 없다
       const rr = p.radius + e.radius;
       if (distSq(p.x, p.y, e.x, e.y) < rr * rr && e.contactDamage > maxDamage) {
         maxDamage = e.contactDamage;

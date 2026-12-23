@@ -4,6 +4,7 @@ import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, CLASS_WEAPON_NAMES, RANK_NAMES } from '../../content/content';
 import { HUD_ABILITY_SLOTS, commandBonus, hudAbilities, type AbilityDef } from '../../content/classes';
 import { findItem } from '../../content/items';
+import { findPsiAbility, type PsiAbilityDef } from '../../content/psi';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { findGun } from '../../content/guns';
@@ -139,7 +140,7 @@ export function stackMaxOf(state: RunState, id: string): number {
   return 0;
 }
 
-function iconOf(state: RunState, s: Soldier, a: AbilityDef, live: AbilityHudState | undefined): AbilityIcon {
+function iconOf(state: RunState, s: Soldier, a: AbilityDef | PsiAbilityDef, live: AbilityHudState | undefined): AbilityIcon {
   const t = a.trigger;
   let ready: number | null = null;
   let uses: number | null = null;
@@ -165,17 +166,19 @@ function iconOf(state: RunState, s: Soldier, a: AbilityDef, live: AbilityHudStat
   };
 }
 
-/** 능력 아이콘: 메타의 hudAbilities 순서(쿨다운·횟수 먼저, 계급 높은 순 → 패시브)로 최대 4개 */
+/** 능력 아이콘: 메타의 hudAbilities 순서(쿨다운·횟수 먼저, 계급 높은 순 → 패시브)로 최대 4개. 감응병은 감응 능력이 앞에 더 붙는다 */
 export function abilityIcons(state: RunState, s: Soldier): AbilityIcon[] {
   const live = abilityStatesOf(s);
   const out: AbilityIcon[] = [];
+  for (const id of s.psi?.abilities ?? []) out.push(iconOf(state, s, findPsiAbility(id)!, live.find((x) => x.id === id)));
+  const max = MAX_ABILITY_ICONS + out.length;
   const kitId = KIT_ABILITY[s.classId];
   if (kitId && !s.abilities.includes(kitId)) {
     const kit = kitIcon(state, s);
     if (kit) out.push(kit);
   }
   for (const a of hudAbilities(s.abilities)) {
-    if (out.length >= MAX_ABILITY_ICONS) break;
+    if (out.length >= max) break;
     out.push(iconOf(state, s, a, live.find((x) => x.id === a.id)));
   }
   return out;

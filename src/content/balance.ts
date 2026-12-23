@@ -4,6 +4,7 @@
 // 수치만 수정해서 HP, 속도, 공격 주기, 생성 시간표, 레벨 요구 XP 등을 조정할 수 있어야 한다.
 // 분대 수치(squad·classes·squadWeapons·weaponTiers·abilities)는 분대 설계(docs/design/02-squad-system.md)의 [잠정] 값이다.
 import type { ClassId, FireMode, GunId, MissionKind, WeaponTier } from '../squad/contract';
+import { PSI_BALANCE } from './psi';
 
 export type EnemyKind = 'chaser' | 'runner' | 'brute';
 /**
@@ -714,6 +715,8 @@ export const BALANCE = {
     support_field_care: { healMul: 1.5 },
     support_quick_care: { healIntervalMul: 0.75 },
   } as Record<string, Partial<SoldierMods>>,
+  /** 감응병 (09 6절, src/content/psi.ts) [잠정] */
+  psi: PSI_BALANCE,
   boss: {
     hp: 700, // 신병 4명 기준. 900 → 700: 위협도 가산을 크게 거는 대신 기본값을 낮췄다 (08 4절) [잠정]
     speed: 65,

@@ -19,6 +19,7 @@ import { updateItems } from './items';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
 import { updateChapterThreats } from './chapterThreats';
 import { updateRival } from './rival/cell';
+import { updatePsi, updatePsiEnemies } from './psi';
 import { squadSpeed, syncAnchor, updateSquadMovement, updateSquadStatus } from './squad';
 import { ticksPerSecond, type RunState } from './state';
 import { updatePaths } from './walls';
@@ -70,6 +71,7 @@ export function step(state: RunState): void {
   updateObjectiveSpawn(state);
   updatePaths(state); // 실내 맵의 길 (분대가 다른 칸으로 갔거나 문이 바뀌었을 때만 계산)
   moveEnemies(state, dt);
+  updatePsiEnemies(state, dt); // 공포로 도망치거나 지배된 적 (감응병이 있을 때만)
   updateRival(state, dt); // 응답회 조 행동 (테스트 모드 전용)
   updateBoss(state, dt);
   updateRangedEnemies(state, dt);
@@ -78,6 +80,7 @@ export function step(state: RunState): void {
   separateEnemies(state);
   rebuildHash(state);
   updateAbilities(state, dt);
+  updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)
   updateWeapons(state, dt);
   applyContactDamage(state);
   updateEnemyShots(state, dt);
