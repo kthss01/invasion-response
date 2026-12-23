@@ -580,3 +580,16 @@ describe('실내전 시험 (결정 70)', () => {
     expect(sceneEnemiesLeft(s)).toBe(0);
   });
 });
+
+describe('비행체 돌입 카드 (결정 61·62)', () => {
+  it('맵 설정은 야외 그대로, 작전이 실내 맵을 골라 벽 속에 대원이 없다', () => {
+    const c = findScenario('mission-raid')!.apply(defaultConfig());
+    expect(c.ground.mission).toBe('general:raid');
+    expect(c.ground.interior).toBe('none');
+    const s = groundState(c, { invincible: true, spawnPaused: false });
+    applyScene(s, c.ground.scene);
+    expect(s.walls).not.toBeNull();
+    for (let i = 0; i < 60 * 5; i++) step(s);
+    expect(s.squad.filter((m) => m.state === 'active' && hitsWall(s, m.x, m.y))).toEqual([]);
+  });
+});

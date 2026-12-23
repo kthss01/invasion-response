@@ -285,6 +285,16 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     watch: ['잔해 방향 안내', '모으는 동안의 적 압박', '후송기 도착 시각'],
     apply: (c) => ground(c, 'mission-recover', { squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),
   },
+  {
+    id: 'mission-raid',
+    lab: 'ground',
+    group: 'missions',
+    name: '비행체 돌입',
+    line: '내려앉은 비행체 안. 제어반 둘을 끄고 조종실의 지휘 개체를 쓰러뜨린 뒤 착륙장으로 나온다.',
+    watch: ['제어반에 머무는 동안 환기구에서 나오는 경비', '격문이 열리는 순간', '지휘 개체가 조종실에 들어가기 전까지 자리를 지키는지'],
+    // 맵은 작전이 스스로 고른다 (결정 61·62). "맵" 설정은 야외 그대로 둔다
+    apply: (c) => ground(c, 'mission-raid', { squad: midSquad(), mission: 'general:raid', chapter: 2, threat: 2 }),
+  },
   // ─── 기지 방어전 (결정 65, 계획 13): 표본 기지에서 싸운다. 시드가 노려지는 시설을 정한다 ───
   {
     id: 'defend-room',

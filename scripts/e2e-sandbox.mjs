@@ -266,10 +266,10 @@ await page.keyboard.press('Escape'); // 결과 → 설정
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.locator('[data-view="cards"]').click();
 const cardInfo = await ev(() => ({ all: document.querySelectorAll('.sbx-card').length, pending: document.querySelectorAll('.sbx-card:disabled').length, groups: document.querySelectorAll('.sbx-card-group').length }));
-check('상황 카드: 묶음 7개·카드 27장 (응답회·실내전·기지 방어전 포함)', cardInfo.groups === 7 && cardInfo.pending === 0 && cardInfo.all >= 27, JSON.stringify(cardInfo));
+check('상황 카드: 묶음 7개·카드 28장 (응답회·실내전·비행체 돌입·기지 방어전 포함)', cardInfo.groups === 7 && cardInfo.pending === 0 && cardInfo.all >= 28, JSON.stringify(cardInfo));
 await page.waitForFunction(() => document.querySelectorAll('.sbx-card [data-thumb-ready]').length >= document.querySelectorAll('.sbx-card:not(:disabled)').length, null, { timeout: 60000 });
 const thumbs = await ev(() => [...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.naturalWidth));
-check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 27 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
+check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 28 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
 await ev(() => (document.querySelector('.sbx-body').scrollTop = 0));
 await shot('10-cards');
 await page.locator('[data-scenario="downed-rescue"]').click();
