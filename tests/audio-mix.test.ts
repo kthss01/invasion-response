@@ -1,7 +1,7 @@
 // 사운드 3차 (결정 52): 타격감(재질·크기·흔들기)과 믹싱(경보 덕킹·거리감)
 import { describe, expect, it } from 'vitest';
 import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
-import { BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type RunView } from '../src/audio/eventMap';
+import { ABILITY_SOUND, abilitySound, BOSS_PHASE_INTENSITY, DEADLINE_SEC, RunAudioDirector, URGENCY, bossPhaseOf, hitMaterial, type RunView } from '../src/audio/eventMap';
 import { MusicPlayer, TRACKS, cycleBars, gateOn, type TrackId } from '../src/audio/music';
 import { SITES, SITE_DEFS, siteOf } from '../src/audio/ambience';
 import { GameAudio } from '../src/audio/index';
@@ -292,6 +292,8 @@ describe('환경음·단말기 음색 (결정 52)', () => {
     expect(siteOf('downtown')).toBe('city');
     expect(siteOf('forest')).toBe('wild');
     expect(siteOf('nest')).toBe('alien');
+    expect(siteOf('industrial')).toBe('industrial');
+    expect(siteOf('research')).toBe('industrial');
     expect(siteOf(null)).toBeNull();
     for (const s of SITES) expect(SITE_DEFS[s].beds.length + SITE_DEFS[s].hums.length).toBeGreaterThan(0);
   });
@@ -343,3 +345,32 @@ function musicCtx(osc: { n: number }) {
     },
   };
 }
+
+describe('결정 54 병과 능력 소리', () => {
+  const NEW = ['assault_counter', 'assault_quick_recover', 'assault_hit_and_run', 'assault_frenzy', 'assault_grit', 'heavy_spin_up', 'sniper_execute'];
+
+  it('새 능력은 모두 전용 소리가 있고, 자주 오는 투지·치고 빠지기는 간격 제한이 길다', () => {
+    for (const id of NEW) {
+      const s = abilitySound(id);
+      expect(s, id).not.toBeNull();
+      expect(s, id).not.toBe('ability_generic');
+    }
+    for (const id of ['assault_grit', 'assault_hit_and_run']) {
+      const def = SOUNDS[abilitySound(id)!] as SoundDef;
+      expect(def.policy.minInterval, id).toBeGreaterThanOrEqual(0.8);
+      expect(def.policy.maxVoices, id).toBe(1);
+    }
+  });
+
+  it('없어진 능력 ID 는 소리 표에 남지 않는다', () => {
+    for (const id of ['assault_tough', 'assault_quick_hands', 'assault_plating', 'heavy_long_burst', 'heavy_bulwark', 'sniper_swift_reload', 'sniper_quick_hands']) {
+      expect(Object.prototype.hasOwnProperty.call(ABILITY_SOUND, id), id).toBe(false);
+    }
+  });
+
+  it('투지 이벤트는 ability_grit 으로 낸다 (잦은 반복은 엔진 최소 간격이 거른다)', () => {
+    const d = new RunAudioDirector();
+    const out = d.update(view({ events: Array.from({ length: 5 }, () => ({ type: 'abilityTriggered', index: 0, abilityId: 'assault_grit', x: 0, y: 0 })) }));
+    expect(out.sounds.filter((s) => s.id === 'ability_grit').length).toBeGreaterThan(0);
+  });
+});

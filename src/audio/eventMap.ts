@@ -235,6 +235,14 @@ export const ABILITY_SOUND: Readonly<Record<string, SoundId | null>> = {
   assault_spearhead: 'ability_surge',
   assault_hold_on: 'ability_hold',
   support_shelter: 'ability_shelter',
+  // 결정 54 (8f52c3b). 자주 오는 투지·치고 빠지기는 소리 쪽 최소 간격으로 거른다
+  assault_counter: 'ability_counter',
+  assault_quick_recover: 'ability_dash',
+  assault_hit_and_run: 'ability_dash',
+  assault_frenzy: 'ability_frenzy',
+  assault_grit: 'ability_grit',
+  heavy_spin_up: 'ability_spinup',
+  sniper_execute: 'ability_execute',
 };
 
 /** 능력 ID → 소리. null 이면 내지 않는다 */
@@ -245,6 +253,8 @@ export function abilitySound(abilityId: string | undefined): SoundId | null {
 
 /** 선봉 가득 참은 돌입과 같은 소리를 높게 낸다 */
 const SPEARHEAD_RATE = 1.26;
+/** 치고 빠지기는 재빠른 몸놀림과 같은 질주 소리를 조금 높게 */
+const HIT_AND_RUN_RATE = 1.12;
 /** 연쇄 저격이 이 간격(초) 안에 이어지면 음을 한 칸 올린다 */
 const CHAIN_COMBO_GAP = 0.6;
 
@@ -578,6 +588,7 @@ export class RunAudioDirector {
           const s = soldierAt(ev.index);
           const req: SoundRequest = { id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
           if (ev.abilityId === 'assault_spearhead') req.rate = SPEARHEAD_RATE;
+          else if (ev.abilityId === 'assault_hit_and_run') req.rate = HIT_AND_RUN_RATE;
           else if (ev.abilityId === 'sniper_chain_shot') req.rate = comboRate(this.chain.next(time));
           out.push(req);
           break;

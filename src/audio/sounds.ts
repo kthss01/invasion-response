@@ -572,6 +572,83 @@ export const SOUNDS = {
       noise(c, out, { dur: 1.0, gain: 0.06, filter: 'highpass', f: 4000, f2: 9000, attack: 0.3 });
     },
   },
+  // ─── 결정 54 병과 능력 (8f52c3b) ───
+  /** 반격 충격: 맞는 순간 몸에서 터지는 충격파 (쿵 + 바깥으로 퍼지는 바람) */
+  ability_counter: {
+    bus: 'sfx',
+    dur: 0.55,
+    gain: 0.45,
+    jitter: { pitch: 0.04, gain: 0.1 },
+    policy: { maxVoices: 2, minInterval: 0.3, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { f: 120, f2: 40, dur: 0.25, gain: 0.5, attack: 0.003 });
+      noise(c, out, { dur: 0.35, gain: 0.3, filter: 'bandpass', f: 400, f2: 2200, q: 1, attack: 0.01 });
+      tone(c, out, { type: 'square', f: 220, f2: 110, dur: 0.12, gain: 0.06, lp: 1200 });
+    },
+  },
+  /** 질주 (재빠른 몸놀림·치고 빠지기): 짧은 발 구름 + 몸이 빠지는 휙. 처치마다 올 수 있어 작고 드물게 */
+  ability_dash: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.26,
+    jitter: { pitch: 0.05, gain: 0.12 },
+    policy: { maxVoices: 1, minInterval: 0.9, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.04, gain: 0.25, filter: 'lowpass', f: 600 });
+      noise(c, out, { t: 0.03, dur: 0.22, gain: 0.18, filter: 'bandpass', f: 900, f2: 3200, q: 1.4, attack: 0.06 });
+    },
+  },
+  /** 투지: 근접 처치마다 오는 작은 회복 — 심장 한 번 + 가는 상승음. 가장 자주 오므로 가장 작게 */
+  ability_grit: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.18,
+    jitter: { pitch: 0.03, gain: 0.1 },
+    policy: { maxVoices: 1, minInterval: 1.2, priority: 0 },
+    render: (c, out) => {
+      tone(c, out, { f: 75, f2: 50, dur: 0.12, gain: 0.35, attack: 0.004 });
+      tone(c, out, { type: 'triangle', f: 660, f2: 990, t: 0.05, dur: 0.2, gain: 0.07, attack: 0.03 });
+    },
+  },
+  /** 광란 돌격: 돌입이 늘어날 때 — 거칠게 끓어오르는 톱니 상승 (돌입 ability_surge 보다 낮고 더럽게) */
+  ability_frenzy: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.32,
+    jitter: { pitch: 0.03, gain: 0.1 },
+    policy: { maxVoices: 1, minInterval: 0.6, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 82, f2: 165, dur: 0.4, gain: 0.16, lp: 1100, attack: 0.08 });
+      tone(c, out, { type: 'sawtooth', f: 83.5, f2: 168, dur: 0.4, gain: 0.12, lp: 1100, attack: 0.08 });
+      noise(c, out, { dur: 0.35, gain: 0.1, filter: 'bandpass', f: 700, q: 2, attack: 0.1, crackle: 40 });
+    },
+  },
+  /** 가속 사격 최대: 모터가 꼭대기에 닿는 울림 + 걸쇠 철컥 */
+  ability_spinup: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.3,
+    policy: { maxVoices: 1, minInterval: 1, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 300, f2: 620, dur: 0.28, gain: 0.08, lp: 2500, attack: 0.05 });
+      tone(c, out, { type: 'square', f: 620, t: 0.26, dur: 0.18, gain: 0.05, lp: 3000 });
+      noise(c, out, { t: 0.26, dur: 0.03, gain: 0.3, filter: 'bandpass', f: 2600, q: 3 });
+    },
+  },
+  /** 급소 사격 한 발 처치: 둔탁한 타격 + 금속 종 한 번 (치명타 소리보다 낮고 짧게 끊긴다) */
+  ability_execute: {
+    bus: 'sfx',
+    dur: 0.7,
+    gain: 0.4,
+    jitter: { pitch: 0.03, gain: 0.08 },
+    policy: { maxVoices: 2, minInterval: 0.25, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { f: 95, f2: 45, dur: 0.15, gain: 0.45, attack: 0.002 });
+      noise(c, out, { dur: 0.05, gain: 0.3, filter: 'lowpass', f: 1800 });
+      bell(c, out, 587.33, 0.04, 0.55, 0.08);
+      tone(c, out, { f: 293.66, t: 0.04, dur: 0.45, gain: 0.05, attack: 0.01 });
+    },
+  },
   /** 매핑에 없는 능력: 부드러운 알림 */
   ability_generic: {
     bus: 'sfx',
