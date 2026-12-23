@@ -7,6 +7,7 @@ import { vehicleTarget } from './escort';
 import { rivalActive, rivalCrowdMul, rivalSpawnPoint } from './rival/beacon';
 import { crowdSpeedMul, crowdSteerAngle, isCrowdFrozen, onCrowdSpawned, updateCrowdRoles } from './crowdRoles';
 import { infectorTarget, isGrabbing, updateInfestation } from './infestation';
+import { updateControllers } from './controllers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
 import { damageSoldier, nearestActiveSoldier } from './squad';
@@ -181,6 +182,7 @@ export function moveEnemies(state: RunState, dt: number): void {
   updateInfestation(state, dt); // 번식체의 시민 감염·숙주 부화 (03 3.6.4 D)
   updateRepairDrones(state, dt); // 보수 드론 수리·자폭 (03 3.6.4 E, 드론은 여기서 움직인다)
   updateGliders(state, dt); // 강하체 보충·강하 (03 3.6.4, 상승·비행·멈춤 동안은 여기서 움직인다)
+  updateControllers(state, dt); // 통제체 보충·정신 교란 (03 3.6.4)
   for (const e of state.enemies) {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;

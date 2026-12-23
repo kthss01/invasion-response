@@ -70,6 +70,8 @@ export interface Soldier {
   /** 기동력 (개인 이동 속도 wu/s). 분대 이동 속도는 가장 느린 활동 대원 기준 */
   mobility: number;
   will: number;
+  /** 통제체의 정신 교란이 남은 시간(초, controllers.ts). 0 보다 크면 조준 0 취급·기동 감소 */
+  mindLeft?: number;
   invuln: number;
   faceX: number;
   faceY: number;
@@ -312,10 +314,12 @@ export interface Enemy {
    */
   /** 강하체 (gliders.ts): 단계(ground 땅·rise 상승·air 비행·stall 착지 뒤 멈춤), 단계 남은 시간(초, ground 면 다음 강하까지), 착지 지점 */
   glide?: { phase: 'ground' | 'rise' | 'air' | 'stall'; timer: number; tx: number; ty: number };
+  /** 통제체 (controllers.ts): 단계(idle 대기·aim 정신 교란 예고), 단계 남은 시간(초), 노리는 대원 index(-1 없음), 예고 시작 때 HP(취소 판정) */
+  mind?: { phase: 'idle' | 'aim'; timer: number; target: number; hpAtAim: number };
   drone?: { homeId: number; mode: 'repair' | 'hunt' | 'arming'; armLeft: number; repairingId: number };
 }
 
-export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'host' | 'repair_drone' | 'glider' | RivalRole;
+export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'host' | 'repair_drone' | 'glider' | 'controller' | RivalRole;
 
 /** 챕터 보스 행동 상태. 타이머는 초, phase 는 근원체 단계(0~2) */
 export interface BossAi {
@@ -502,6 +506,9 @@ export type GameEvent =
   | { type: 'linkFormed'; sourceId: number; targetId: number }
   | { type: 'linkBroken'; sourceId: number; targetId: number; cause: 'source' | 'smoke' | 'target' }
   /** 구역 피해 예고 시작 / 폭발 */
+  | { type: 'mindAim'; id: number; x: number; y: number; target: number }
+  | { type: 'mindCancelled'; id: number; reason: 'damage' | 'smoke' | 'target' }
+  | { type: 'mindStruck'; id: number; target: number; duration: number; resisted: boolean }
   | { type: 'gliderRise'; id: number; x: number; y: number }
   | { type: 'gliderLanded'; id: number; x: number; y: number }
   | { type: 'hazardArmed'; x: number; y: number; radius: number; kind: Hazard['kind'] }

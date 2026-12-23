@@ -1,0 +1,113 @@
+// 통제체 (docs/design/03-enemies.md 3.6.4·5.3 6번, 챕터 6) [잠정].
+// 땅에서는 잿빛 사수 사격을 빌려 거리를 두고 쏜다. interval 초마다 의지가 가장 낮은 활동 대원을 노려 aimTime 동안 자홍 선으로 예고하고,
+// 끝나면 의지 판정(03 2.6: 성공 확률 = clamp(의지 − 세기 + 50, 5, 95)%, 시드 난수)에 따라 failTime / resistTime 초 동안 교란한다.
+// 교란된 대원은 조준이 0 으로 취급되고 기동이 moveMul 배다. 예고 중 통제체가 최대 HP × cancelDamage 이상 피해를 받거나,
+// 대상이 연막 안이거나 활동 중이 아니게 되면 예고가 취소된다.
+// enemies.ts 는 이 파일의 함수만 부르고, 대원 쪽 효과는 mindAimZero·mindMoveMul 로 읽는다.
+import { clamp, distSq } from '../core/math';
+import { activeCommand } from './squad';
+import { countNormalAlive, createRangedEnemy, spawnPoint } from './enemies';
+import type { Enemy, RunState, Soldier } from './state';
+
+/** 통제체를 만든다 (사수 사격을 빌리고 몸·수치를 덮어쓴다) */
+export function createController(state: RunState, x: number, y: number): Enemy {
+  const c = state.balance.controller;
+  const e = createRangedEnemy(state, 'spitter', x, y);
+  e.role = 'controller';
+  e.hp = e.maxHp = c.hp;
+  e.speed = c.speed;
+  e.contactDamage = c.contactDamage;
+  e.xp = c.xp;
+  e.radius = c.radius;
+  // 첫 교란을 id 로 엇갈린다
+  e.mind = { phase: 'idle', timer: c.interval * (0.5 + (e.id % 5) * 0.1), target: -1, hpAtAim: e.hp };
+  return e;
+}
+
+/** 교란 중인 대원은 조준이 0 으로 취급된다 */
+export function mindAimZero(s: Soldier): boolean {
+  return (s.mindLeft ?? 0) > 0;
+}
+
+/** 교란 중인 대원의 기동 배율 */
+export function mindMoveMul(state: RunState, s: Soldier): number {
+  return (s.mindLeft ?? 0) > 0 ? state.balance.controller.moveMul : 1;
+}
+
+function inSmoke(state: RunState, s: Soldier): boolean {
+  for (const z of state.squadFx.smokes) if (z.left > 0 && distSq(z.x, z.y, s.x, s.y) <= z.radius * z.radius) return true;
+  return false;
+}
+
+/** 의지가 가장 낮은 활동 대원 (03 1.4 lowestWill, 같으면 index 가 작은 대원). 연막 안 대원과 range 밖 대원은 뺀다 */
+function lowestWill(state: RunState, e: Enemy): number {
+  const rangeSq = state.balance.controller.range ** 2;
+  let best = -1;
+  for (let i = 0; i < state.squad.length; i++) {
+    const s = state.squad[i];
+    if (s.state !== 'active' || inSmoke(state, s) || distSq(s.x, s.y, e.x, e.y) > rangeSq) continue;
+    if (best < 0 || s.will < state.squad[best].will) best = i;
+  }
+  return best;
+}
+
+/** 매 틱 이동 전에 부른다: 통제체 보충, 교란 예고·판정, 대원 교란 시간 */
+export function updateControllers(state: RunState, dt: number): void {
+  for (const s of state.squad) if ((s.mindLeft ?? 0) > 0) s.mindLeft = Math.max(0, s.mindLeft! - dt);
+  const plan = state.chapter.controllers;
+  const c = state.balance.controller;
+  if (plan && !state.sandbox?.spawnPaused && state.time >= plan.from) {
+    const every = Math.max(1, Math.round(plan.interval / state.balance.run.fixedDt));
+    const since = state.tick - Math.round(plan.from / state.balance.run.fixedDt);
+    if (since % every === 0) {
+      for (let i = 0; i < plan.count && countNormalAlive(state) < state.balance.spawn.maxActive; i++) {
+        const pt = spawnPoint(state);
+        createController(state, pt.x, pt.y);
+        state.spawnBudget -= plan.replaces; // 기존 적을 대신한다: 다음 일반 생성 몇 기를 건너뛴다 (전체 난이도 유지)
+      }
+    }
+  }
+  for (const e of state.enemies) {
+    const m = e.mind;
+    if (!e.alive || !m) continue;
+    m.timer -= dt;
+    if (m.phase === 'idle') {
+      if (m.timer > 0) continue;
+      const t = lowestWill(state, e);
+      if (t < 0) {
+        m.timer = 0.5; // 노릴 대원이 없으면 조금 뒤 다시 본다
+        continue;
+      }
+      m.phase = 'aim';
+      m.timer = c.aimTime;
+      m.target = t;
+      m.hpAtAim = e.hp;
+      state.events.push({ type: 'mindAim', id: e.id, x: e.x, y: e.y, target: t });
+      continue;
+    }
+    // 예고 중: 취소 판정
+    const s = state.squad[m.target];
+    let reason: 'damage' | 'smoke' | 'target' | null = null;
+    if (!s || s.state !== 'active') reason = 'target';
+    else if (m.hpAtAim - e.hp >= e.maxHp * c.cancelDamage) reason = 'damage';
+    else if (inSmoke(state, s)) reason = 'smoke';
+    if (reason) {
+      m.phase = 'idle';
+      m.timer = c.interval;
+      m.target = -1;
+      state.events.push({ type: 'mindCancelled', id: e.id, reason });
+      continue;
+    }
+    if (m.timer > 0) continue;
+    // 의지 판정 (03 2.6, 시드 난수)
+    const will = s!.will + (activeCommand(state)?.will ?? 0);
+    const chance = clamp(will - c.strength + 50, 5, 95) / 100;
+    const resisted = state.rng.next() < chance;
+    const duration = resisted ? c.resistTime : c.failTime;
+    s!.mindLeft = Math.max(s!.mindLeft ?? 0, duration);
+    state.events.push({ type: 'mindStruck', id: e.id, target: m.target, duration, resisted });
+    m.phase = 'idle';
+    m.timer = c.interval;
+    m.target = -1;
+  }
+}

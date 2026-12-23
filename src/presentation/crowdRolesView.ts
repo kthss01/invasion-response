@@ -1,7 +1,7 @@
 // 군중 역할 표시 (03 3.6.4·3.6.7). 상태를 읽기만 한다.
 // 무리장 몸(띠 2줄·볏·1.2배), 굳은 무리원, 갑주가 깨지는 순간은 외계인 그림(aliens/, alien-art 95cab10)이 pack·armorBroken 으로 그린다.
 // 여기서는 무리원과 무리장을 잇는 1px 자홍 선, 보수 드론의 흰 점선 수리 빔(03 3.5 F1),
-// 측면 우회 중인 추진 척후체 뒤의 짧은 분사 꼬리(30° 는 몸 방향만으로는 곧장 오는 것과 구분이 어려워 진행 방향을 보여 준다)를 그린다.
+// 통제체의 정신 교란 예고 자홍 선(03 2.7 정신 계열 = 자홍), 측면 우회 중인 추진 척후체 뒤의 짧은 분사 꼬리(30° 는 몸 방향만으로는 곧장 오는 것과 구분이 어려워 진행 방향을 보여 준다)를 그린다.
 import { isPackLeader } from '../simulation/crowdRoles';
 import type { Enemy, RunState } from '../simulation/state';
 
@@ -13,6 +13,7 @@ const leaders = new Map<number, Enemy>();
 export function drawCrowdRoles(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: (x: number, y: number, m: number) => boolean): void {
   drawRepairBeams(ctx, state, time, inView);
   drawFlankTrails(ctx, state, inView);
+  drawMindLines(ctx, state, time);
   if (!state.crowd) return;
   leaders.clear();
   for (const e of state.enemies) if (e.alive && isPackLeader(e)) leaders.set(e.id, e);
@@ -85,4 +86,31 @@ function drawFlankTrails(ctx: CanvasRenderingContext2D, state: RunState, inView:
     ctx.stroke();
   }
   ctx.restore();
+}
+
+/** 통제체 → 노리는 대원: 자홍 선, 예고가 끝날수록 굵고 진해진다 */
+function drawMindLines(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
+  const aim = state.balance.controller.aimTime;
+  let started = false;
+  for (const e of state.enemies) {
+    const m = e.mind;
+    if (!e.alive || !m || m.phase !== 'aim') continue;
+    const s = state.squad[m.target];
+    if (!s) continue;
+    if (!started) {
+      ctx.save();
+      ctx.strokeStyle = MAGENTA;
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = -time * 40;
+      started = true;
+    }
+    const k = 1 - Math.max(0, m.timer) / aim;
+    ctx.globalAlpha = 0.45 + 0.5 * k;
+    ctx.lineWidth = 1 + k * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(s.x, s.y);
+    ctx.stroke();
+  }
+  if (started) ctx.restore();
 }

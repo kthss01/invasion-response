@@ -4,6 +4,7 @@
 import { distSq } from '../core/math';
 import { RELOAD_MODS } from '../content/classes';
 import { damageEnemy, scaledDamage } from './combat';
+import { mindAimZero } from './controllers';
 import { isPackLeader } from './crowdRoles';
 import {
   abilityCooldownMul,
@@ -111,6 +112,7 @@ function gaussian(state: RunState): number {
 /** 실제 조준 수치: 대원 조준 + 지휘 보너스(분대장이 활동 중일 때, 분대 설계 3.2) + 야전 지휘(의무병 근처, 12.10), 최대 100 */
 export function effectiveAim(state: RunState, s: Soldier): number {
   const field = inFieldCommand(state, s) ? state.balance.squad.fieldCommand.aim : 0;
+  if (mindAimZero(s)) return 0; // 통제체의 정신 교란 (03 3.6.4)
   return Math.min(100, s.aim + (activeCommand(state)?.aim ?? 0) + field);
 }
 
@@ -232,7 +234,7 @@ function dangerScore(state: RunState, e: Enemy): number {
   const o = state.objective;
   if (e.commander || (o.kind === 'capture' && o.target === e)) return 4;
   if (e.kind === 'boss') return 3;
-  if (e.variant === 'elite' || isPackLeader(e) || e.role === 'repair_drone') return 2; // 무리장·보수 드론은 정예와 같은 칸 (03 3.6.4)
+  if (e.variant === 'elite' || isPackLeader(e) || e.role === 'repair_drone' || e.role === 'controller') return 2; // 무리장·보수 드론은 정예와 같은 칸 (03 3.6.4)
   if (e.rival) return RIVAL_STATS[e.rival.branch].threat; // 응급수·관측 사수를 먼저
   return e.ranged ? 1 : 0;
 }

@@ -1,7 +1,9 @@
 // 테스트 모드 런 보조 기능 (결정 40): 적 즉시 생성·즉시 탈출 요청·수송기 즉시 착륙.
 // 모두 state.sandbox 가 있는 런(테스트 모드 런)에서만 동작하고, 그 밖의 런에서는 아무것도 하지 않는다.
 // 시뮬레이션 규칙은 바꾸지 않고 기존 생성 함수·명령 큐를 그대로 부른다. 앱이 틱 사이에 부른다.
+import { createController } from '../simulation/controllers';
 import { giveCrowdRoles } from '../simulation/crowdRoles';
+import { createGlider } from '../simulation/gliders';
 import { createEnemy, createSpawn, makeElite } from '../simulation/enemies';
 import { queueCommand } from '../simulation/commands';
 import type { Enemy, RunState, SandboxRunOptions } from '../simulation/state';
@@ -9,9 +11,9 @@ import type { SpawnKind } from '../content/balance';
 import { clearSpot } from '../simulation/walls';
 
 /** 즉시 생성할 수 있는 적 종류 */
-export type SandboxSpawnKind = SpawnKind | 'commander' | 'boss';
+export type SandboxSpawnKind = SpawnKind | 'commander' | 'boss' | 'glider' | 'controller';
 
-export const SANDBOX_SPAWN_KINDS: readonly SandboxSpawnKind[] = ['chaser', 'runner', 'brute', 'spitter', 'commander', 'boss'];
+export const SANDBOX_SPAWN_KINDS: readonly SandboxSpawnKind[] = ['chaser', 'runner', 'brute', 'spitter', 'glider', 'controller', 'commander', 'boss'];
 
 /** 테스트 모드 런인가 */
 export function isSandboxRun(state: RunState | null | undefined): state is RunState & { sandbox: SandboxRunOptions } {
@@ -91,6 +93,13 @@ export function sandboxSpawn(state: RunState | null, kind: SandboxSpawnKind, cou
     }
     if (kind === 'commander') {
       spawnCommander(state, p.x, p.y);
+      n++;
+      continue;
+    }
+    if (kind === 'glider' || kind === 'controller') {
+      // 행동이 붙은 새 적 (03 3.6.4): 작전 데이터 없이도 바로 불러 본다
+      const e = kind === 'glider' ? createGlider(state, p.x, p.y) : createController(state, p.x, p.y);
+      if (elite) makeElite(state, e);
       n++;
       continue;
     }

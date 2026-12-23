@@ -32,6 +32,7 @@ export const CHAPTER_ENEMY_NAMES: Record<string, string> = {
   host: '숙주',
   repair_drone: '보수 드론',
   glider: '강하체',
+  controller: '통제체',
   brood_mother: '번식 모체',
   walker: '중보행 포대',
   nest_controller: '둥지 통제체',

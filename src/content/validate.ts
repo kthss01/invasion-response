@@ -37,6 +37,11 @@ export function validateBalance(b: Balance): string[] {
     if (r.radius > b.boss.radius) errors.push(`ranged.${kind}.radius: 보스 반경(공간 해시 질의 여유)보다 큼`);
   }
   num('enemyShots.maxActive', b.enemyShots.maxActive, { min: 0, int: true });
+  // 통제체 (03 3.6.4)
+  const ct = b.controller;
+  for (const k of ['hp', 'speed', 'radius', 'interval', 'range', 'aimTime', 'failTime', 'resistTime', 'moveMul', 'cancelDamage'] as const) num(`controller.${k}`, ct[k], { gt: 0 });
+  num('controller.strength', ct.strength, { min: 0 });
+  if (ct.moveMul > 1) errors.push('controller.moveMul: 1 보다 큼');
   // 강하체 (03 3.6.4)
   const gl = b.glider;
   for (const k of ['hp', 'speed', 'radius', 'interval', 'jumpRange', 'riseTime', 'landTime', 'landMin', 'landMax', 'landRadius', 'stallTime'] as const) num(`glider.${k}`, gl[k], { gt: 0 });

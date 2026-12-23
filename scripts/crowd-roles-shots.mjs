@@ -22,6 +22,31 @@ async function scene(name) {
   const info = await page.evaluate(async (scene) => {
     const sl = window.__sl;
     await sl.imagesSettled();
+    if (scene.startsWith('mind')) {
+      // 챕터 6: 분대 오른쪽 위 통제체 1기 (mind-aim = 정신 교란 예고 중, mind-struck = 교란이 걸린 직후)
+      sl.startChapter(6, 42);
+      const s = sl.app.state;
+      s.balance = structuredClone(s.balance);
+      for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+      s.balance.run.bossTime = 1e9;
+      s.chapter = { ...s.chapter, linkers: undefined, controllers: undefined };
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      sl.fastForward(8);
+      s.chapter = { ...s.chapter, controllers: { from: s.time + 1 / 60, interval: 1000, count: 1, replaces: 0 } };
+      sl.fastForward(2 / 60);
+      const c = s.enemies.find((e) => e.alive && e.role === 'controller');
+      c.x = s.player.x + 210;
+      c.y = s.player.y - 90;
+      c.speed = 0;
+      c.mind.timer = 0.05;
+      s.moveX = 0;
+      s.moveY = 0;
+      const want = scene === 'mind-aim' ? () => c.mind.phase === 'aim' && c.mind.timer < 0.5 : () => s.squad.some((m) => m.mindLeft > 0);
+      for (let i = 0; i < 300 && !want(); i++) sl.fastForward(1 / 60);
+      return { phase: c.mind.phase, target: c.mind.target, mind: s.squad.map((m) => +(m.mindLeft ?? 0).toFixed(2)).join(',') };
+    }
     if (scene.startsWith('glider')) {
       // 챕터 4: 분대 오른쪽에 강하체 3기 (glider-off = 강하 없이 사수처럼만 = 개정 전, glider-air = 비행 중·착지 원, glider-stall = 분대 뒤 착지 직후)
       sl.startChapter(4, 42);

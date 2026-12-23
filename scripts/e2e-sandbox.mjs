@@ -139,6 +139,18 @@ await page.locator('[data-spawn-kind="boss"]').click();
 await page.locator('[data-spawn="1"]').click();
 st = await ev((before) => ({ newElite: window.__sl.app.state.enemies.filter((e) => e.variant === 'elite' && e.kind === 'brute' && !before.includes(e.id)).length, boss: !!window.__sl.app.state.boss, paused: window.__sl.app.state.sandbox.spawnPaused }), e0);
 check('즉시 생성: 정예 돌격체 5 + 보스', st.newElite >= 5 && st.boss && st.paused, JSON.stringify(st));
+// 행동이 붙은 새 적 (03 3.6.4): 통제체 2 + 강하체 1 (정예 끔)
+await page.locator('[data-action="tb-elite"]').click();
+await page.locator('[data-spawn-kind="controller"]').click();
+await page.locator('[data-spawn="1"]').click();
+await page.locator('[data-spawn-kind="glider"]').click();
+await page.locator('[data-spawn="1"]').click();
+await page.locator('[data-action="tb-elite"]').click();
+st = await ev((before) => {
+  const fresh = window.__sl.app.state.enemies.filter((e) => !before.includes(e.id));
+  return { controller: fresh.filter((e) => e.role === 'controller' && e.mind).length, glider: fresh.filter((e) => e.role === 'glider' && e.glide).length };
+}, e0);
+check('즉시 생성: 통제체·강하체 (행동 상태 포함)', st.controller >= 1 && st.glider >= 1, JSON.stringify(st));
 // 약한 적을 둘러 세워 처치·전리품이 생기게 한다 (정예 끔)
 await page.locator('[data-action="tb-elite"]').click();
 await page.locator('[data-spawn-kind="chaser"]').click();

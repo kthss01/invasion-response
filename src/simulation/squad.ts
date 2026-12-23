@@ -1,5 +1,6 @@
 // 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 의무병 안정화.
 // 설계: docs/design/02-squad-system.md 2·3·6절. 수치는 balance.squad·classes·abilities [잠정].
+import { mindMoveMul } from './controllers';
 import { isAirborne } from './gliders';
 import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
@@ -280,7 +281,7 @@ export function squadSpeed(state: RunState): number {
   let slow = 0;
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
-    slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s) * firingMoveMul(state, s));
+    slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s) * firingMoveMul(state, s) * mindMoveMul(state, s)); // 통제체 교란 기동 감소
     if (s.carrying >= 0) slow += b.squad.carrySlow;
   }
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;

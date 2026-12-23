@@ -491,6 +491,13 @@ export const BALANCE = {
    * 분대 진행 방향 반대쪽 landMin~landMax 에 landTime 동안 착지 원(반경 landRadius, 피해 landDamage)을 예고하며 날아가 내려앉는다.
    * 착지 뒤 stallTime 동안 멈추고 쏘지 않는다
    */
+  /**
+   * 통제체 (03 3.6.4, 챕터 6) [잠정]. 작전 데이터 ChapterDef.controllers 가 있으면 from 초부터 interval 초마다 count 기씩 나오고,
+   * 한 기마다 일반 생성 replaces 기를 건너뛴다(기존 적을 대신한다). 땅에서는 잿빛 사수 사격을 빌린다(피해 5 의 약한 사격은 후속).
+   * interval 초마다 range 안 의지가 가장 낮은 대원에게 aimTime 예고 → 의지 판정(세기 strength) 실패 failTime, 성공 resistTime 초 교란.
+   * 교란: 조준 0 취급, 기동 × moveMul. 예고 중 최대 HP × cancelDamage 피해나 대상의 연막 진입으로 취소
+   */
+  controller: { hp: 220, speed: 65, contactDamage: 8, xp: 12, radius: 15, interval: 8, range: 520, aimTime: 1.2, strength: 60, failTime: 4, resistTime: 2, moveMul: 0.7, cancelDamage: 0.15 },
   glider: { hp: 30, speed: 120, contactDamage: 6, xp: 3, radius: 12, interval: 5, jumpRange: 700, riseTime: 1, landTime: 1, landMin: 120, landMax: 200, landRadius: 40, landDamage: 8, stallTime: 1 },
   infestation: {
     enabled: true,
