@@ -248,6 +248,21 @@ const zoneLeft = await page.evaluate(() => window.__sl.app.state.hazards.length)
 await shot('boss-7-hazard-blast');
 await resume();
 check('예고 구역이 터지면 폭발 연출이 나온다', zoneLeft === 0 && zoneFx.rings > 0 && zoneFx.particles > 0, JSON.stringify(zoneFx));
+// 탄 고리 준비 동작(ai.charge): 폭발이 겹쳐도 조여드는 붉은 고리가 보인다
+const quiet = await telegraphPixels();
+await page.evaluate(() => {
+  const st = window.__sl.app.state;
+  const b = st.boss;
+  b.ai = { timerA: 0, timerB: 0, timerC: 0, wardLeft: 0, phase: 0, charge: 'ring', chargeLeft: 0.55 };
+  st.events.push({ type: 'explosion', x: b.x + 60, y: b.y, radius: 85 });
+});
+await page.waitForFunction(() => window.__sl.app.state.boss.ai.chargeLeft < 0.4, null, { polling: 'raf', timeout: 5000 });
+await pause();
+const chargePx = await telegraphPixels();
+await shot('boss-8-charge');
+await page.evaluate(() => (window.__sl.app.state.boss.ai = undefined));
+await resume();
+check('폭발이 겹쳐도 보스 준비 동작 고리가 보인다', chargePx - quiet > 400, `예고색 픽셀 ${quiet} → ${chargePx}`);
 await page.evaluate(() => {
   const st = window.__sl.app.state;
   const b = st.boss;

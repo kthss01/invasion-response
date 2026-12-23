@@ -1,6 +1,7 @@
 // 챕터 4~7 전투 신호의 순간 연출: 보스 행동, 연결선 이어짐·끊김, 시민 발견·사망, 2부 전환.
 // 계속 보이는 그림(연결선, 시민, 흰빛 막)은 chapterThreatsView.ts 가, 예고 구역은 hazardFx.ts 가 맡는다.
 import type { Enemy, GameEvent, RunState } from '../../simulation/state';
+import { COLORS } from '../../content/content';
 import type { FxKit } from './kit';
 
 /** 연결선 색 (chapterThreatsView 의 자홍과 같다) */
@@ -37,6 +38,10 @@ export function bossAction(kit: FxKit, ev: BossActionEvent, r: number): void {
     case 'ward':
       kit.flash(x, y, r * 1.2, 0.1, '#ffffff');
       kit.ring(x, y, r * 2, 0.35, '255, 255, 255', 7);
+      break;
+    // 준비 동작은 보스가 움직이는 동안 계속 보여야 해서 drawBossCharge 가 상태를 읽어 그린다
+    case 'wardCharge':
+    case 'ringCharge':
       break;
     case 'phase':
       kit.flash(x, y, r * 1.6, 0.14, '#ffffff');
@@ -83,4 +88,41 @@ export function stageCleared(kit: FxKit, state: RunState | null): void {
   const b = state?.boss;
   kit.shake = Math.max(kit.shake, 0.25);
   if (b) for (const [t, r] of [[0.3, 6], [0.7, 9]] as const) kit.later(t, () => kit.ring(b.x, b.y, b.radius * r, 0.7, '180, 172, 158', 8));
+}
+
+/** 준비 동작이 진행된 정도 0~1 (순수 함수). 준비 중이 아니면 null */
+export function chargeProgress(ai: Enemy['ai'], total: { ward: number; ring: number }): number | null {
+  if (!ai?.charge || !(ai.chargeLeft && ai.chargeLeft > 0)) return null;
+  return 1 - Math.min(1, ai.chargeLeft / total[ai.charge]);
+}
+
+/**
+ * 보스 준비 동작 (강도 설정과 무관, 맨 위): 고리가 몸으로 조여든다.
+ * 탄 고리 = 공격이라 붉은 예고색과 바깥을 향한 짧은 살, 흰빛 막 = 방어라 흰색
+ */
+export function drawBossCharge(ctx: CanvasRenderingContext2D, state: RunState): void {
+  const b = state.boss;
+  if (!b?.alive) return;
+  const cfg = state.balance.chapterBosses;
+  const k = chargeProgress(b.ai, { ward: cfg.overseer.wardCharge, ring: cfg.origin.ringCharge });
+  if (k === null) return;
+  const attack = b.ai?.charge === 'ring';
+  const r = b.radius * (2.4 - 1.2 * k);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+  if (attack) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.moveTo(b.x + Math.cos(a) * (r + 6), b.y + Math.sin(a) * (r + 6));
+      ctx.lineTo(b.x + Math.cos(a) * (r + 18), b.y + Math.sin(a) * (r + 18));
+    }
+  }
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.strokeStyle = attack ? COLORS.telegraph : '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
 }

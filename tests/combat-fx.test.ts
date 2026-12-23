@@ -1,5 +1,6 @@
 // 지상 전투 이펙트 (작업 04 combat-fx): 강도별 상한, 입자 풀 상한, 피해 숫자 합치기·상한, 상태 판별, 시뮬레이션 불변
 import { describe, expect, it } from 'vitest';
+import { chargeProgress } from '../src/presentation/fx/chapterFx';
 import { dashColor, spunUp } from '../src/presentation/fx/abilityPulse';
 import { bossStyleFor, KILL_STYLES, killStyleFor } from '../src/presentation/fx/blastFx';
 import { damageStage } from '../src/presentation/fx/bossFx';
@@ -138,6 +139,35 @@ describe('무기·처치·보스·상태 구분', () => {
     expect(fx.counts().decals).toBe(0);
     fx.handle([{ type: 'hazardBlast', x: 0, y: 0, radius: 80, kind: 'artillery' }]);
     expect(fx.counts().decals).toBeGreaterThan(0);
+  });
+
+  it('보호막에 막힌 명중은 0 대신 튕기는 불꽃만, 일부만 막히면 숫자도 띄운다', () => {
+    const fx = new CombatFx();
+    fx.kit.view.hw = fx.kit.view.hh = 500;
+    fx.handle([{ type: 'enemyHit', id: 1, x: 0, y: 0, amount: 0, shielded: true }]);
+    expect(fx.counts().texts).toBe(0);
+    expect(fx.counts().particles).toBeGreaterThan(0);
+    fx.handle([{ type: 'enemyHit', id: 1, x: 0, y: 0, amount: 12, shielded: true }]);
+    expect(fx.counts().texts).toBe(1);
+  });
+
+  it('폭발 처치는 파편이 더 멀리 날아간다', () => {
+    const topSpeed = (explosive: boolean) => {
+      const fx = new CombatFx();
+      let top = 0;
+      fx.kit.burst = (_x, _y, o) => void (top = Math.max(top, o.speed[1]));
+      fx.handle([{ type: 'enemyKilled', kind: 'brute', x: 0, y: 0, explosive }]);
+      return top;
+    };
+    expect(topSpeed(true)).toBeGreaterThan(topSpeed(false) * 1.5);
+  });
+
+  it('보스 준비 동작의 진행 정도', () => {
+    const total = { ward: 0.5, ring: 0.6 };
+    const ai = { timerA: 0, timerB: 0, timerC: 0, wardLeft: 0, phase: 0 };
+    expect(chargeProgress(ai, total)).toBeNull();
+    expect(chargeProgress({ ...ai, charge: 'ward', chargeLeft: 0.25 }, total)).toBeCloseTo(0.5);
+    expect(chargeProgress({ ...ai, charge: 'ring', chargeLeft: 0 }, total)).toBeNull();
   });
 
   it('보스 손상 단계', () => {

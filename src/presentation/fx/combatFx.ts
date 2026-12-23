@@ -6,7 +6,7 @@ import type { Enemy, GameEvent, RunState } from '../../simulation/state';
 import { AbilityPulse } from './abilityPulse';
 import { blast, kill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
-import { bossAction, civilianFx, linkBroken, linkFormed, stageCleared } from './chapterFx';
+import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { DamageNumbers } from './damageNumbers';
 import { drawHazardEdges, hazardBlast, structureBlast } from './hazardFx';
 import { FxKit } from './kit';
@@ -81,6 +81,15 @@ export class CombatFx {
           const crit = this.crit;
           this.crit = false;
           if (!kit.visible(ev.x, ev.y, 0)) break;
+          if (ev.shielded) {
+            // 보호막·흰빛 막에 막힘: 숫자 0 대신 튕기는 흰 불꽃
+            if (sparks++ < MAX_GENERIC_SPARKS) {
+              const r = this.nearest(ev, false)?.radius ?? 14;
+              const a = Math.atan2((p?.y ?? ev.y + 1) - ev.y, (p?.x ?? ev.x) - ev.x);
+              kit.burst(ev.x + Math.cos(a) * r, ev.y + Math.sin(a) * r, { n: 3, colors: ['#ffffff', '#bfeaff'], speed: [90, 190], life: [0.1, 0.2], angle: a, spread: 2.2, streak: 1 });
+            }
+            if (ev.amount <= 0) break;
+          }
           this.numbers.add(this.nearest(ev, false)?.id ?? -1, ev.x, ev.y, ev.amount, crit, p?.x ?? ev.x, p?.y ?? ev.y + 1, fxLimits().texts);
           if (sparks++ < MAX_GENERIC_SPARKS) kit.burst(ev.x, ev.y, { n: 1, colors: ['#ffffff'], speed: [60, 120], life: [0.08, 0.14] });
           break;
@@ -202,6 +211,7 @@ export class CombatFx {
   drawTop(ctx: CanvasRenderingContext2D, state: RunState): void {
     this.numbers.draw(ctx);
     drawHazardEdges(ctx, state);
+    drawBossCharge(ctx, state);
     this.boss.drawTelegraph(ctx, state, state.time);
   }
 
