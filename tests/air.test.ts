@@ -168,7 +168,7 @@ describe('결정성', () => {
     };
     expect(play(3)).toBe(play(3));
     expect(play(3)).not.toBe(play(4));
-  });
+  }, 30_000); // 전투를 여러 번 돌린다. 여러 프로그램이 CPU 를 함께 쓸 때 기본 5초를 넘긴 적이 있다
 });
 
 describe('모선 (결정 41)', () => {

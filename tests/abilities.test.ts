@@ -369,7 +369,7 @@ describe('결정성', () => {
     const a = digest();
     expect(digest().key).toBe(a.key);
     expect(a.fired).toBeGreaterThan(5);
-  });
+  }, 30_000); // 전투를 여러 번 돌린다. 여러 프로그램이 CPU 를 함께 쓸 때 기본 5초를 넘긴 적이 있다
 });
 
 describe('의무병 강화 계열 (결정 45, 12.10)', () => {

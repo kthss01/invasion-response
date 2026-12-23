@@ -309,7 +309,7 @@ describe('전체 런 통합 (QA-05, QA-08)', () => {
     const a = fullRun(777);
     const b = fullRun(777);
     expect([a.tick, a.kills, a.level, a.outcome]).toEqual([b.tick, b.kills, b.level, b.outcome]);
-  });
+  }, 30_000); // 전투를 끝까지 두 번 돌린다. 여러 프로그램이 CPU 를 함께 쓸 때 기본 5초를 넘긴 적이 있다
 
   it('재도전(새 런)은 모든 상태가 초기값이다', () => {
     fullRun(1);
