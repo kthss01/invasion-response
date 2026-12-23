@@ -7,6 +7,7 @@
 //   --build-only DIR / --bundle DIR   지금 코드를 묶어 보관 / 보관한 묶음으로 측정 (같은 시드 전후 비교)
 //   --json FILE   원자료를 한 판마다 한 줄씩 덧붙인다. 이미 있는 (칸, 시드)는 건너뛰므로 멈췄다가 이어서 잴 수 있다
 //   --limit 55    이 시간(초)이 지나면 새 판을 시작하지 않는다. --json 과 함께 쓰면 같은 명령으로 이어서 잰다
+//   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
 // 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
 import { fork } from 'node:child_process';
@@ -45,6 +46,7 @@ const extra = {
   ...(args.threat ? { threat: Number(args.threat) } : {}),
   ...(args.tier ? { tier: args.tier } : {}),
   ...(args.armor ? { armor: args.armor } : {}),
+  ...(args['mix-abilities'] ? { mixAbilities: true } : {}),
 };
 const jobs = [];
 const load = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);

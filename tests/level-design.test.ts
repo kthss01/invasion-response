@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS, resolveChapterBalance } from '../src/content/chapters';
+import { ABILITIES } from '../src/content/classes';
 import { spawnPoint, waveAngle } from '../src/simulation/enemies';
 import { defaultSquad, resolveMissionBalance, storyLaunch } from '../src/simulation/launch';
 import { createRunState } from '../src/simulation/state';
 import type { WeaponTier } from '../src/squad/contract';
+import { abilityMix, findStage, stageLaunch } from '../tools/level/stages';
 
 /** 챕터 n 작전을 위협도 threat 로 나갈 때의 밸런스 (기본은 일반 미션) */
 function at(n: number, threat: number, story = false, size = 4): Balance {
@@ -131,5 +133,22 @@ describe('첫 두 작전', () => {
     expect(at(1, 1, true).spawn.eliteChance).toBe(0);
     expect(at(2, 1, true).spawn.eliteChance).toBe(0);
     expect(at(1, 3).spawn.eliteChance).toBeGreaterThan(0);
+  });
+});
+
+describe('능력 비교 측정 (tools/level)', () => {
+  it('능력을 섞으면 자리마다 없음·두 갈래가 고르게, 서로 독립으로 나온다', () => {
+    const seeds = Array.from({ length: 360 }, (_, i) => i + 1);
+    const slots = (['assault', 'heavy', 'sniper', 'support'] as const).flatMap((c) => [2, 3, 4, 5, 6].map((r) => seeds.map((s) => abilityMix(c, r, s))));
+    for (const s of slots) for (const v of [-1, 0, 1]) expect(s.filter((x) => x === v).length / 360).toBeGreaterThan(0.22);
+    slots.forEach((a, i) => slots.slice(i + 1).forEach((b) => expect(a.filter((x, k) => x === b[k]).length / 360).toBeLessThan(0.45)));
+  });
+
+  it('1·7계급 고정 능력은 섞어도 그대로다', () => {
+    const fixed = ABILITIES.filter((a) => a.rank === 1 || a.rank === 7);
+    for (const seed of [1, 2, 3]) for (const m of stageLaunch(findStage('G'), 1, seed, { mixAbilities: true }).squad) {
+      expect(m.abilities).toEqual(expect.arrayContaining(fixed.filter((a) => a.classId === m.classId).map((a) => a.id)));
+      expect(new Set(m.abilities).size).toBe(m.abilities.length);
+    }
   });
 });

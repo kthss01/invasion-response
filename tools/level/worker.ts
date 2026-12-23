@@ -100,6 +100,7 @@ function runJob(job: Job) {
     firstHalf,
     buckets: buckets.map((b) => [b.alive / b.ticks, b.near / b.ticks, b.kills, b.dmg]),
     ttk,
+    ...(job.mixAbilities ? { abilities: [...new Set(s.squad.flatMap((m) => m.abilities))] } : {}),
     contrib: s.squad.map((m) => [m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount]),
   };
 }
