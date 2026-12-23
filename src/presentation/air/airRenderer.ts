@@ -6,8 +6,12 @@ import type { AirEvent, AirState, Craft } from '../../air/state';
 import { AIR_CONTROL, AIR_MODULES, WING_ORDERS } from '../../content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS } from '../../content/airWaves';
 import { hangarPos, turretAlive, turretPos } from '../../air/parts';
+import { visualSettings } from '../visualSettings';
+import { AirArt, craftDamage, bossDamage, type CraftLook, type SkyRegion } from './airSprites';
+import { AirTrails } from './airTrails';
 import { drawBossParts, drawEnemyMissiles, drawMissilePanel, drawMissileSeek, drawWingPanel, drawWingTags, slotColor, type HudKit } from './airWingHud';
-import { AIR_WU, BOSS_FRAMES, ESCORT_FRAMES, bossSheet, buildAirSprites, dirRow, type AirSheet, type AirSpriteBank } from './airSprites';
+import { CraftPoser } from './craftPose';
+import { regionForSeed } from './skyArt';
 
 const FONT = "'Cascadia Mono', 'D2Coding', Consolas, monospace";
 const UI_FONT = "'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif";
@@ -41,7 +45,13 @@ const MAX_FX = 220;
 
 export class AirRenderer {
   private ctx: CanvasRenderingContext2D;
-  private bank: AirSpriteBank | null = null;
+  private art: AirArt | null = null;
+  private region: SkyRegion = 'city';
+  private prepared = false;
+  private poser = new CraftPoser();
+  private trails = new AirTrails();
+  /** 모선 기울기 (−1~1, 좌우 이동을 부드럽게 따라간다) */
+  private bossLean = 0;
   private fx: Fx[] = [];
   private scale = 1;
   private viewW: number = AIR_RUN.viewWidth;
@@ -66,16 +76,16 @@ export class AirRenderer {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     try {
-      this.bank = buildAirSprites();
+      this.art = new AirArt();
     } catch (e) {
       // 스프라이트 굽기에 실패하면 단순 도형으로 그린다
       this.error = e instanceof Error ? e.message : String(e);
-      this.bank = null;
+      this.art = null;
     }
   }
 
   spriteInfo() {
-    return { ready: this.bank !== null, buildMs: this.bank ? +this.bank.buildMs.toFixed(1) : 0, error: this.error, fx: this.fx.length };
+    return { ready: this.art !== null, buildMs: this.art ? +this.art.buildMs.toFixed(1) : 0, pending: this.art?.pending ?? 0, region: this.region, error: this.error, fx: this.fx.length + this.trails.count };
   }
 
   resize(): void {
@@ -122,7 +132,8 @@ export class AirRenderer {
           this.push({ kind: 'spark', x: ev.x, y: ev.y, life: 0.15, size: 6 });
           break;
         case 'escortKilled':
-          this.push({ kind: 'boom', x: ev.x, y: ev.y, life: 0.45, size: ev.kind === 'shield' ? 34 : ev.kind === 'swarm' ? 12 : 22 });
+          this.push({ kind: 'boom', x: ev.x, y: ev.y, life: 0.45, size: ev.kind === 'shield' ? 44 : ev.kind === 'swarm' ? 14 : 28 });
+          if (ev.kind !== 'swarm') this.trails.scatter('alien', ev.x, ev.y, ev.kind === 'shield' ? 5 : 2, 110);
           break;
         case 'bossHit':
           this.push({ kind: 'spark', x: ev.x + (Math.random() - 0.5) * 40, y: ev.y + (Math.random() - 0.5) * 30, life: 0.15, size: 8 });
@@ -133,6 +144,8 @@ export class AirRenderer {
           break;
         case 'explosion':
           this.push({ kind: 'boom', x: ev.x, y: ev.y, life: ev.source === 'boss' ? 1.2 : 0.5, size: ev.radius });
+          if (ev.source === 'boss') this.trails.scatter('alien', ev.x, ev.y, 16, 190);
+          else if (ev.source === 'craft') this.trails.scatter('craft', ev.x, ev.y, 9, 140);
           if (ev.source !== 'shell') this.shake = Math.max(this.shake, ev.source === 'boss' ? 0.6 : 0.2);
           break;
         case 'craftHit':
@@ -222,6 +235,7 @@ export class AirRenderer {
   update(dt: number): void {
     for (const f of this.fx) f.life -= dt;
     this.fx = this.fx.filter((f) => f.life > 0);
+    this.trails.update(dt);
     this.shake = Math.max(0, this.shake - dt);
     this.hurt = Math.max(0, this.hurt - dt);
     this.bannerLife = Math.max(0, this.bannerLife - dt);
@@ -229,9 +243,23 @@ export class AirRenderer {
 
   // ─── 그리기 ───
 
-  private sheetCell(sheet: AirSheet, col: number, row: number, x: number, y: number, scale = 1): void {
-    const size = sheet.cell * AIR_WU * scale;
-    this.ctx.drawImage(sheet.canvas, col * sheet.cell, row * sheet.cell, sheet.cell, sheet.cell, x - size / 2, y - size / 2, size, size);
+  /** 출격 때 한 번: 지역을 정하고 이 전투에 나오는 그림을 준비한다 */
+  private prepare(state: AirState): void {
+    this.prepared = true;
+    this.region = regionForSeed(state.launch.seed);
+    this.art?.prepare({ region: this.region, crafts: state.craft.map((c) => this.look(state, c)), ufo: state.ufo.id, bossRadius: state.ufo.bossRadius });
+  }
+
+  /** 기체 상태 → 그림 값. 자리 번호로 도색이 갈린다 */
+  private look(state: AirState, c: Craft): CraftLook {
+    return {
+      hullType: c.hullType,
+      weapon: c.weapon.id,
+      slot: Math.min(2, c.slot) as 0 | 1 | 2,
+      heading: c.heading,
+      roll: this.poser.roll(c, state.time),
+      hullFrac: c.hull / c.hullMax,
+    };
   }
 
   render(state: AirState, clock: number): void {
@@ -267,7 +295,10 @@ export class AirRenderer {
     this.camX += (tx - this.camX) * 0.12;
     this.camY += (ty - this.camY) * 0.12;
     const t = state.time;
-    this.scroll = t * 140; // 지상이 아래로 흐르는 속도 (wu/s, 연출)
+    if (!this.prepared) this.prepare(state);
+    this.art?.tick();
+    const calm = visualSettings().reduceMotion;
+    this.scroll = t * (calm ? 50 : 140); // 지상이 아래로 흐르는 속도 (wu/s, 연출)
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -281,11 +312,13 @@ export class AirRenderer {
     this.lastOy = this.viewH / 2 - this.camY;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
 
-    this.drawGround();
-    this.drawClouds(0.55, 0.2, 0);
+    if (this.art) this.art.sky(ctx, this.region, this.viewW, this.viewH, this.camX, this.camY, this.scroll, !calm);
+    this.emitTrails(state);
     ctx.save();
     ctx.translate(ox, oy);
 
+    this.drawShadows(state, t);
+    if (this.art) this.trails.draw(ctx, this.art, clock);
     this.drawTelegraphs(state);
     this.drawEscorts(state, t);
     this.drawBoss(state, t);
@@ -300,7 +333,6 @@ export class AirRenderer {
     drawMissileSeek(ctx, state);
     drawWingTags(this.kit(), state);
     ctx.restore();
-    this.drawClouds(1.35, 0.09, 1);
 
     // 피격 붉은 테두리, 저내구 앰버 점멸
     if (this.hurt > 0) this.edgeGlow(`rgba(255, 60, 70, ${this.hurt * 1.6})`);
@@ -332,55 +364,47 @@ export class AirRenderer {
     ctx.fillRect(0, 0, this.viewW, this.viewH);
   }
 
-  private drawGround(): void {
-    const ctx = this.ctx;
-    const tile = this.bank?.ground;
-    const par = 0.45; // 지상은 멀리 있어 카메라보다 느리게 움직인다
-    const tw = tile ? tile.width * AIR_WU * 1.5 : 480;
-    const gx = -((this.camX * par) % tw) - tw;
-    const gy = -(((this.camY * par - this.scroll) % tw) + tw) % tw - tw;
-    if (!tile) {
-      ctx.fillStyle = '#1c2a20';
-      ctx.fillRect(0, 0, this.viewW, this.viewH);
-      return;
+  private lastTime = 0;
+
+  /** 다친 기체와 모선이 연기를 흘린다 */
+  private emitTrails(state: AirState): void {
+    const dt = Math.max(0, Math.min(0.1, state.time - this.lastTime));
+    this.lastTime = state.time;
+    if (dt === 0) return;
+    state.craft.forEach((c) => {
+      const d = craftDamage(c.hull / c.hullMax);
+      if (c.alive && d > 0) this.trails.emit(`craft${c.slot}`, d * 9, dt, d > 1 ? 'dark' : 'smoke', c.x - Math.cos(c.heading) * 18, c.y - Math.sin(c.heading) * 18, 8);
+    });
+    const b = state.boss;
+    if (b && b.alive) {
+      const d = bossDamage(b.hp / b.maxHp);
+      if (d > 0) this.trails.emit('boss', d * 8, dt, 'dark', b.x, b.y - b.radius * 0.2, b.radius * 1.3);
+      const want = Math.max(-1, Math.min(1, b.vx / 90));
+      this.bossLean += (want - this.bossLean) * Math.min(1, dt * 3);
     }
-    for (let y = gy; y < this.viewH + tw; y += tw) {
-      for (let x = gx; x < this.viewW + tw; x += tw) ctx.drawImage(tile, x, y, tw, tw);
-    }
-    // 고도감: 지상을 푸른 대기로 살짝 덮는다
-    ctx.fillStyle = 'rgba(40, 70, 95, 0.32)';
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
   }
 
-  private drawClouds(par: number, alpha: number, layer: number): void {
-    const clouds = this.bank?.clouds;
-    if (!clouds) return;
+  /** 아래로 드리운 그림자: 기체와 모선이 구름 위에 떠 있어 보이게 한다 */
+  private drawShadows(state: AirState, t: number): void {
+    const art = this.art;
+    if (!art) return;
     const ctx = this.ctx;
-    ctx.globalAlpha = alpha;
-    const span = 900;
-    const scale = layer === 0 ? 3 : 5;
-    for (let i = 0; i < 6; i++) {
-      const cl = clouds[(i + layer) % clouds.length];
-      const baseX = ((i * 397 + layer * 211) % span) - this.camX * par;
-      const baseY = ((i * 251 + layer * 137) % span) - this.camY * par + this.scroll * (0.7 + layer * 0.9);
-      const x = ((baseX % span) + span) % span - 200;
-      const y = ((baseY % span) + span) % span - 200;
-      for (let ox = 0; ox < this.viewW + 400; ox += span) {
-        for (let oy = 0; oy < this.viewH + 400; oy += span) ctx.drawImage(cl, x + ox, y + oy, cl.width * scale, cl.height * scale);
-      }
+    const b = state.boss;
+    if (b && b.alive) {
+      ctx.globalAlpha = 0.34;
+      art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: this.bossLean, hpFrac: b.hp / b.maxHp }, b.x + 34, b.y + 58, 'shadow');
     }
+    ctx.globalAlpha = 0.28;
+    state.craft.forEach((c) => c.alive && art.craft(ctx, this.look(state, c), c.x + 20, c.y + 34, 'shadow'));
     ctx.globalAlpha = 1;
   }
 
   private drawEscorts(state: AirState, t: number): void {
     const ctx = this.ctx;
-    const bank = this.bank;
+    const art = this.art;
     for (const e of state.escorts) {
-      if (bank) {
-        const sheet = e.hitFlash > 0 ? bank.escortsFlash[e.kind] : bank.escorts[e.kind];
-        const frames = e.hitFlash > 0 ? 1 : ESCORT_FRAMES[e.kind];
-        const col = frames > 1 ? Math.floor((t * 6 + e.id * 0.37) % frames) : 0;
-        this.sheetCell(sheet, col, dirRow(e.heading), e.x, e.y);
+      if (art) {
+        art.escort(ctx, e.kind, e.heading, t, e.id, e.x, e.y, e.hitFlash > 0);
       } else {
         ctx.fillStyle = '#b04adf';
         ctx.beginPath();
@@ -431,14 +455,13 @@ export class AirRenderer {
     if (!b || !b.alive) return;
     const ctx = this.ctx;
     const dying = b.dyingLeft >= 0;
-    if (dying && Math.floor(t * 20) % 2 === 0) return; // 격추 중 깜박임
-    if (this.bank) {
-      const e = bossSheet(this.bank, state.ufo.id, b.radius);
-      this.sheetCell(e.sheet, Math.floor(t * 5) % BOSS_FRAMES, 0, b.x, b.y);
+    if (this.art) {
+      const o = { clock: t, tilt: dying ? 2 * (this.bossLean < 0 ? -1 : 1) : this.bossLean, hpFrac: b.hp / b.maxHp };
+      this.art.boss(ctx, state.ufo.id, b.radius, o, b.x, b.y);
       if (b.hitFlash > 0) {
         // 편대 연사로 피격이 이어져도 모선 그림이 보이게 옅게 겹친다
         ctx.globalAlpha = 0.35;
-        this.sheetCell(e.flash, 0, 0, b.x, b.y);
+        this.art.boss(ctx, state.ufo.id, b.radius, o, b.x, b.y, 'flash');
         ctx.globalAlpha = 1;
       }
     } else {
@@ -448,7 +471,7 @@ export class AirRenderer {
       ctx.fill();
     }
     if (!dying) {
-      this.drawHangars(state, b, t);
+      this.drawHangars(state, b);
       drawBossParts(ctx, state, t);
     }
     if (b.shielded) {
@@ -462,19 +485,15 @@ export class AirRenderer {
     }
   }
 
-  /** 보스 탄막 예고: 고정 조준은 붉은 경고선(부채꼴), 원형은 보스 주위 고리, 추적은 기체 위 조준 표식 */
-/** 출격구(예고 중이면 빛나며 열린다)와 선체 포탑 */
-  private drawHangars(state: AirState, b: NonNullable<AirState['boss']>, t: number): void {
+  /** 출격구(예고 중이면 빛나며 열린다)와 선체 포탑 */
+  private drawHangars(state: AirState, b: NonNullable<AirState['boss']>): void {
     const ctx = this.ctx;
     const tel = AIR_RUN.launchTelegraph;
     for (let i = 0; i < b.hangars; i++) {
       const h = hangarPos(b, i);
       const open = b.launchOpen >= 0 && b.launchHangars.includes(i);
       const k = open ? 1 - b.launchOpen / tel : 0;
-      ctx.fillStyle = open ? `rgba(255, 210, 122, ${0.55 + 0.45 * Math.sin(t * 30)})` : 'rgba(20, 10, 30, 0.85)';
-      ctx.beginPath();
-      ctx.ellipse(h.x, h.y, 6 + k * 5, 4 + k * 3, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (this.art) this.art.bossHangar(ctx, open ? 0.25 + k * 0.75 : 0, h.x, h.y);
       if (open) {
         ctx.strokeStyle = `rgba(255, 210, 122, ${0.8 - k * 0.5})`;
         ctx.lineWidth = 2;
@@ -487,11 +506,12 @@ export class AirRenderer {
     for (let i = 0; i < tc; i++) {
       if (!turretAlive(b, i)) continue;
       const p = turretPos(b, i, tc);
-      ctx.fillStyle = b.turretBurstLeft > 0 ? '#ff9ad5' : '#2a1838';
-      ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+      const c = state.craft[0];
+      if (this.art) this.art.bossTurret(ctx, Math.atan2(c.y - p.y, c.x - p.x), b.turretBurstLeft > 0 ? 'hot' : 'idle', p.x, p.y);
     }
   }
 
+  /** 보스 탄막 예고: 고정 조준은 붉은 경고선(부채꼴), 원형은 보스 주위 고리, 추적은 기체 위 조준 표식 */
   private drawTelegraphs(state: AirState): void {
     const b = state.boss;
     if (!b || !b.alive || !b.attack) return;
@@ -546,14 +566,8 @@ export class AirRenderer {
       ctx.rotate(ang);
       switch (s.kind) {
         case 'missile':
-          ctx.fillStyle = '#ff9a3c';
-          ctx.fillRect(-14, -1.5, 8, 3);
-          ctx.fillStyle = '#0a0c12';
-          ctx.fillRect(-7, -3, 12, 6);
-          ctx.fillStyle = '#d9dee4';
-          ctx.fillRect(-6, -2, 10, 4);
-          ctx.fillStyle = '#ff5d6c';
-          ctx.fillRect(3, -2, 2, 4);
+          ctx.rotate(-ang);
+          if (this.art) this.art.missile(ctx, 'air-missile', ang, state.time, 0, 0);
           break;
         case 'cannon':
         case 'rear':
@@ -613,10 +627,7 @@ export class AirRenderer {
     const lead = c === state.craft[0];
     if (!c.alive) return;
     const ctx = this.ctx;
-    const adv = c.hullType === 'interceptor-adv';
-    // 엔진 불꽃 (뒤쪽, 깜박임)
-    const back = c.heading + Math.PI;
-    const flame = 8 + Math.sin(t * 50) * 3 + Math.hypot(c.vx, c.vy) / 40 + (c.boosting ? 10 : 0);
+    const look = this.look(state, c);
     // 회피 기동: 잔상
     if (c.dashLeft > 0) {
       ctx.fillStyle = 'rgba(216, 244, 255, 0.35)';
@@ -626,19 +637,10 @@ export class AirRenderer {
         ctx.fill();
       }
     }
-    ctx.fillStyle = c.boosting ? '#9fe8ff' : '#ff9a3c';
-    ctx.beginPath();
-    ctx.arc(c.x + Math.cos(back) * (16 + flame / 2), c.y + Math.sin(back) * (16 + flame / 2), 3 + flame / 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffe27a';
-    ctx.beginPath();
-    ctx.arc(c.x + Math.cos(back) * 17, c.y + Math.sin(back) * 17, 3, 0, Math.PI * 2);
-    ctx.fill();
+    if (this.art) this.art.flame(ctx, look, c.boosting ? 2 : Math.hypot(c.vx, c.vy) > 120 ? 1 : 0, t, c.x, c.y);
     const invulnBlink = c.invuln > 0 && Math.floor(t * 20) % 2 === 0;
-    if (this.bank) {
-      const flash = (lead && this.hurt > 0.15) || invulnBlink;
-      const sheet = adv ? (flash ? this.bank.interceptorAdvFlash : this.bank.interceptorAdv) : flash ? this.bank.interceptorFlash : this.bank.interceptor;
-      this.sheetCell(sheet, 0, dirRow(c.heading), c.x, c.y, 1.3); // 아군 기체는 조금 크게 (식별성)
+    if (this.art) {
+      this.art.craft(ctx, look, c.x, c.y, (lead && this.hurt > 0.15) || invulnBlink ? 'flash' : 'normal');
     } else {
       ctx.fillStyle = '#c9d3dc';
       ctx.beginPath();
@@ -708,25 +710,7 @@ export class AirRenderer {
       const k = 1 - f.life / f.max;
       switch (f.kind) {
         case 'boom': {
-          // 픽셀 폭발: 밝은 원 → 바깥 고리 → 파편
-          const r = f.size * (0.4 + k * 0.9);
-          ctx.globalAlpha = 1 - k;
-          ctx.fillStyle = k < 0.3 ? '#fff6c8' : '#ff9a3c';
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, r * (1 - k * 0.5), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#ff5d3c';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, r * 1.2, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = '#2a2026';
-          for (let i = 0; i < 6; i++) {
-            const a = f.seed + i * 1.05;
-            const d = r * (0.8 + k * 0.9);
-            ctx.fillRect(f.x + Math.cos(a) * d - 2, f.y + Math.sin(a) * d - 2, 4, 4);
-          }
-          ctx.globalAlpha = 1;
+          if (this.art) this.art.blast(ctx, f.x, f.y, f.size * 1.2, k, f.seed);
           break;
         }
         case 'spark':

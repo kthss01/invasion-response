@@ -1,463 +1,321 @@
-// 공중전 픽셀 스프라이트 굽기. 자체 제작 벡터 실루엣을 저해상도로 래스터화하고 알파를 자른 뒤
-// 굵은 어두운 외곽선을 둘러 "픽셀 + 살짝 카툰" 느낌으로 만든다. 방향은 16개를 미리 구워 회전 없이 그린다.
-// 외계 비행체 외형은 모두 자체 디자인이며 원작 비행체를 모사하지 않는다.
+// 공중전 그림 묶음: 렌더러가 부르는 창구. 모형과 무늬는 craftArt·ufoArt·skyArt·blastArt 에 있고
+// 여기서는 시트를 만들어 캐시하고, 상태 값(방향·기울기·내구 비율)을 그림 칸으로 바꾼다.
+// 표시 전용이며 시뮬레이션 상태와 게임 RNG 를 바꾸지 않는다.
 import type { EscortKind } from '../../content/airWaves';
 import type { UfoClass } from '../../squad/contract';
+import { AIR_WU, LazySheet, makeCanvas } from './airPixels';
+import * as Blast from './blastArt';
+import * as Craft from './craftArt';
+import * as Sky from './skyArt';
+import * as Ufo from './ufoArt';
+
+export { AIR_WU } from './airPixels';
+export type { CraftSlot, MissileKind } from './craftArt';
+export type { DebrisKind } from './blastArt';
+export type { SkyRegion } from './skyArt';
 
 type Ctx = CanvasRenderingContext2D;
+type Mode = 'normal' | 'flash' | 'shadow';
+const TAU = Math.PI * 2;
 
-/** 아트 픽셀 하나 = 2 월드 단위 (지상 스프라이트와 같다) */
-export const AIR_WU = 2;
-export const AIR_DIRS = 16;
-const OUTLINE: [number, number, number] = [10, 12, 18];
-
-export interface AirSheet {
-  canvas: HTMLCanvasElement;
-  /** 셀 한 변 (아트 픽셀) */
-  cell: number;
-  cols: number;
-  rows: number;
+/** 각도 → 방향 칸 */
+export function dirIndex(angle: number, dirs: number): number {
+  return ((Math.round((angle / TAU) * dirs) % dirs) + dirs) % dirs;
 }
 
-function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, w);
-  canvas.height = Math.max(1, h);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('공중전 스프라이트용 2D 컨텍스트를 만들 수 없습니다');
-  return { canvas, ctx };
+/** 요격기 손상 단계 (내구 비율) */
+export function craftDamage(hullFrac: number): number {
+  return hullFrac <= 0.3 ? 2 : hullFrac <= 0.65 ? 1 : 0;
 }
 
-/** 알파 자르기 + 외곽선 (두께 outline 픽셀, 8방향 팽창) */
-function outlinePixels(img: ImageData, outline: number, whiteFlash: boolean): void {
-  const { data, width: w, height: h } = img;
-  const solid = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) {
-    const o = i * 4;
-    if (data[o + 3] < 110) {
-      data[o + 3] = 0;
-    } else {
-      solid[i] = 1;
-      data[o + 3] = 255;
-      if (whiteFlash) data[o] = data[o + 1] = data[o + 2] = 255;
+/** 모선 손상 단계. 위협 단계 경계(교전·격화·최후)와 같다 */
+export function bossDamage(hpFrac: number): number {
+  return hpFrac <= 0.33 ? 2 : hpFrac <= 0.66 ? 1 : 0;
+}
+
+export interface CraftLook {
+  hullType: string;
+  /** 주무장 ID (미사일 ID 를 넣어도 된다) */
+  weapon: string;
+  /** 미사일 칸 ID, 장전됐는가 (안 됐으면 빈 걸이) */
+  missile?: string;
+  missileReady?: boolean;
+  /** 편대 자리: 0 편대장, 1·2 동료 */
+  slot?: Craft.CraftSlot;
+  heading: number;
+  /** 기울기(rad). CraftPoser 가 계산한 값이나 추락 연출 값. 한 바퀴 모두 그릴 수 있다 */
+  roll?: number;
+  /** 남은 내구 비율 0~1 */
+  hullFrac?: number;
+}
+
+interface CraftSet {
+  sheets: (LazySheet | null)[];
+  flame: LazySheet;
+}
+
+export class AirArt {
+  private crafts = new Map<string, CraftSet>();
+  private escorts = new Map<EscortKind, LazySheet>();
+  private bosses = new Map<string, LazySheet>();
+  private turret: LazySheet;
+  private hangar: LazySheet;
+  private blasts = new Map<number, LazySheet>();
+  private smokes: [LazySheet, LazySheet];
+  private fires: LazySheet;
+  private missiles = new Map<Craft.MissileKind, LazySheet>();
+  private debrisSheets = new Map<Blast.DebrisKind, LazySheet>();
+  private grounds = new Map<Sky.SkyRegion, HTMLCanvasElement>();
+  private cloudBmps: { lit: HTMLCanvasElement; shadow: HTMLCanvasElement }[] = [];
+  /** 전투 중 끊기지 않게 프레임마다 조금씩 굽는 일감 */
+  private queue: (() => void)[] = [];
+  buildMs = 0;
+
+  constructor() {
+    const t0 = performance.now();
+    for (const kind of Object.keys(Ufo.ESCORT_ART) as EscortKind[]) {
+      const d = Ufo.ESCORT_ART[kind];
+      this.escorts.set(kind, new LazySheet(d.cell, d.frames, d.dirs, (c, r) => Ufo.renderEscort(kind, c, r)));
     }
+    this.turret = new LazySheet(Ufo.TURRET_CELL, 3, Ufo.TURRET_DIRS, (c, r) => Ufo.renderTurret(r, c === 0 ? 'idle' : c === 1 ? 'hot' : 'broken'));
+    this.hangar = new LazySheet(Ufo.HANGAR_CELL, Ufo.HANGAR_FRAMES + 1, 1, (c) => Ufo.renderHangar(c));
+    const smoke = (dark: boolean) => new LazySheet(Blast.SMOKE_CELL, Blast.SMOKE_FRAMES, Blast.SMOKE_VARIANTS, (c, r) => Blast.renderSmoke(c, r, dark));
+    this.smokes = [smoke(false), smoke(true)];
+    this.fires = new LazySheet(Blast.FIRE_CELL, Blast.FIRE_FRAMES, 1, (c) => Blast.renderFire(c));
+    Sky.CLOUD_SIZES.forEach((_, i) => this.cloudBmps.push(cloudCanvases(Sky.renderCloud(i))));
+    // 작은 비행체는 떼로 나오므로 전투 중 조금씩 미리 굽는다
+    for (const [kind, sheet] of this.escorts) {
+      const d = Ufo.ESCORT_ART[kind];
+      for (let r = 0; r < d.dirs; r++) for (let c = 0; c < d.frames; c++) this.queue.push(() => sheet.warm([c], [r]));
+    }
+    this.buildMs = performance.now() - t0;
   }
-  let ring = solid;
-  for (let pass = 0; pass < outline; pass++) {
-    const next = ring.slice();
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const i = y * w + x;
-        if (ring[i]) continue;
-        let near = false;
-        for (let dy = -1; dy <= 1 && !near; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            if (pass === 0 && dx !== 0 && dy !== 0) continue; // 첫 겹은 4방향(모서리 계단 유지)
-            const xx = x + dx;
-            const yy = y + dy;
-            if (xx >= 0 && yy >= 0 && xx < w && yy < h && ring[yy * w + xx]) {
-              near = true;
-              break;
-            }
-          }
-        }
-        if (near) {
-          next[i] = 1;
-          const o = i * 4;
-          data[o] = OUTLINE[0];
-          data[o + 1] = OUTLINE[1];
-          data[o + 2] = OUTLINE[2];
-          data[o + 3] = 255;
-        }
+
+  /** 출격 때 한 번: 지역 지형과 이 전투에 나오는 기체·모선을 준비한다 */
+  prepare(o: { region: Sky.SkyRegion; crafts: CraftLook[]; ufo: UfoClass; bossRadius: number }): void {
+    const t0 = performance.now();
+    this.groundFor(o.region);
+    const boss = this.bossSheet(o.ufo, o.bossRadius);
+    boss.warm([0], [2]);
+    const job = (f: () => void) => this.queue.unshift(f);
+    // 급한 것이 앞에 오도록 뒤에서부터 넣는다: 손상 모선 → 기울기 → 요격기 자세 → 모선 불빛
+    for (const dmg of [2, 1]) for (const tilt of [3, 1, 2]) for (let f = 0; f < Ufo.BOSS_FRAMES; f++) job(() => boss.warm([f], [dmg * Ufo.BOSS_TILTS + tilt]));
+    for (const c of o.crafts) {
+      const set = this.craftSet(c);
+      for (const roll of [14, 2, 15, 1, 0]) for (let d = 0; d < Craft.CRAFT_DIRS; d++) job(() => this.craftSheet(set, c, 0).warm([roll], [d]));
+    }
+    for (const tilt of [3, 1, 2]) for (let f = 0; f < Ufo.BOSS_FRAMES; f++) job(() => boss.warm([f], [tilt]));
+    for (let i = 0; i < Ufo.HANGAR_FRAMES; i++) this.hangar.warm([i], [0]);
+    this.buildMs += performance.now() - t0;
+  }
+
+  /** 프레임마다 부른다. 정해진 시간 안에서만 미리 굽는다 */
+  tick(budgetMs = 2): void {
+    const t0 = performance.now();
+    while (this.queue.length > 0 && performance.now() - t0 < budgetMs) this.queue.shift()!();
+  }
+
+  get pending(): number {
+    return this.queue.length;
+  }
+
+  // ─── 요격기 ───
+
+  private craftSet(c: CraftLook): CraftSet {
+    const hull = Craft.hullKind(c.hullType);
+    const key = `${hull}:${c.weapon}:${c.slot ?? 0}:${c.missile ?? ''}:${c.missileReady === false ? 0 : 1}`;
+    let set = this.crafts.get(key);
+    if (!set) {
+      set = { sheets: [null, null, null], flame: new LazySheet(Craft.FLAME_CELL, Craft.FLAME_COLS, Craft.CRAFT_DIRS, (col, row) => Craft.renderFlame(hull, col, row)) };
+      this.crafts.set(key, set);
+    }
+    return set;
+  }
+
+  private craftSheet(set: CraftSet, c: CraftLook, damage: number): LazySheet {
+    return (set.sheets[damage] ??= (() => {
+      const mesh = Craft.craftMesh(Craft.hullKind(c.hullType), c.weapon, c.slot ?? 0, damage, c.missile, c.missileReady !== false);
+      return new LazySheet(Craft.CRAFT_CELL, Craft.CRAFT_ROLLS, Craft.CRAFT_DIRS, (col, row) => Craft.renderCraft(mesh, row, col, damage));
+    })());
+  }
+
+  craft(ctx: Ctx, c: CraftLook, x: number, y: number, mode: Mode = 'normal', scale = 1): void {
+    const set = this.craftSet(c);
+    this.craftSheet(set, c, craftDamage(c.hullFrac ?? 1)).draw(ctx, dirIndex(c.roll ?? 0, Craft.CRAFT_ROLLS), dirIndex(c.heading, Craft.CRAFT_DIRS), x, y, mode, scale);
+  }
+
+  /** 엔진 불꽃 (기체보다 먼저 그린다). power 0 순항, 1 가속, 2 부스트 */
+  flame(ctx: Ctx, c: CraftLook, power: 0 | 1 | 2, clock: number, x: number, y: number): void {
+    this.craftSet(c).flame.draw(ctx, power * 3 + (Math.floor(clock * 24) % 3), dirIndex(c.heading, Craft.CRAFT_DIRS), x, y);
+  }
+
+  // ─── 외계 비행체 ───
+
+  escort(ctx: Ctx, kind: EscortKind, heading: number, clock: number, id: number, x: number, y: number, flash: boolean): void {
+    const d = Ufo.ESCORT_ART[kind];
+    const sheet = this.escorts.get(kind)!;
+    // 방패정은 세 갈래 대칭이라 1/3 바퀴만 굽고 스스로 천천히 돈다. 기뢰·군집은 방향이 없다
+    const row = d.dirs === 1 ? 0 : kind === 'shield' ? dirIndex((clock * 1.2 + id) * 3, d.dirs) : dirIndex(heading, d.dirs);
+    sheet.draw(ctx, Math.floor((clock * 7 + id * 0.37) % d.frames), row, x, y, flash ? 'flash' : 'normal');
+  }
+
+  private bossSheet(cls: UfoClass, radius: number): LazySheet {
+    const key = `${cls}:${radius}`;
+    let s = this.bosses.get(key);
+    if (!s) {
+      s = new LazySheet(Ufo.bossCell(radius), Ufo.BOSS_FRAMES, Ufo.BOSS_TILTS * Ufo.BOSS_DAMAGES, (col, row) => Ufo.renderBoss(cls, radius, col, row % Ufo.BOSS_TILTS, Math.floor(row / Ufo.BOSS_TILTS)));
+      this.bosses.set(key, s);
+    }
+    return s;
+  }
+
+  /** 모선. tilt −2~2 (0 수평, ±2 는 추락용 큰 기울기) */
+  boss(ctx: Ctx, cls: UfoClass, radius: number, o: { clock: number; tilt: number; hpFrac: number }, x: number, y: number, mode: Mode = 'normal', scale = 1): void {
+    const tilt = Math.max(-2, Math.min(2, Math.round(o.tilt))) + 2;
+    this.bossSheet(cls, radius).draw(ctx, Math.floor(o.clock * 5) % Ufo.BOSS_FRAMES, bossDamage(o.hpFrac) * Ufo.BOSS_TILTS + tilt, x, y, mode, scale);
+  }
+
+  /** 선체 포탑: angle 쪽을 겨눈다. broken 이면 부서진 받침 */
+  bossTurret(ctx: Ctx, angle: number, state: 'idle' | 'hot' | 'broken', x: number, y: number): void {
+    this.turret.draw(ctx, state === 'idle' ? 0 : state === 'hot' ? 1 : 2, dirIndex(angle, Ufo.TURRET_DIRS), x, y);
+  }
+
+  /** 출격구: open 0(닫힘)~1(활짝), 부서졌으면 'broken' */
+  bossHangar(ctx: Ctx, open: number | 'broken', x: number, y: number): void {
+    this.hangar.draw(ctx, open === 'broken' ? Ufo.HANGAR_BROKEN : Math.round(Math.max(0, Math.min(1, open)) * (Ufo.HANGAR_FRAMES - 1)), 0, x, y);
+  }
+
+  /** 날아가는 미사일 (아군 3종, 적) */
+  missile(ctx: Ctx, kind: Craft.MissileKind, angle: number, clock: number, x: number, y: number): void {
+    let sh = this.missiles.get(kind);
+    if (!sh) {
+      sh = new LazySheet(Craft.MISSILE_CELL, 2, Craft.MISSILE_DIRS, (c, r) => Craft.renderMissile(kind, c, r));
+      this.missiles.set(kind, sh);
+    }
+    sh.draw(ctx, Math.floor(clock * 20) % 2, dirIndex(angle, Craft.MISSILE_DIRS), x, y);
+  }
+
+  // ─── 폭발·추락 재료 ───
+
+  /** 폭발. radius 는 월드 단위, k 는 진행도 0~1. 픽셀 크기를 지키려고 준비된 크기 중 가까운 것을 그대로 그린다 */
+  blast(ctx: Ctx, x: number, y: number, radius: number, k: number, seed = 0): void {
+    const px = radius / AIR_WU;
+    const r = Blast.BLAST_RADII.reduce((a, b) => (Math.abs(b - px) < Math.abs(a - px) ? b : a));
+    let s = this.blasts.get(r);
+    if (!s) {
+      s = new LazySheet(r * 2 + 4, Blast.BLAST_FRAMES, 3, (c, v) => Blast.renderBlast(r, c, v));
+      this.blasts.set(r, s);
+    }
+    s.draw(ctx, Math.min(Blast.BLAST_FRAMES - 1, Math.floor(k * Blast.BLAST_FRAMES)), Math.floor(Math.abs(seed)) % 3, x, y);
+  }
+
+  /** 연기 뭉치. k 는 나이 0~1 */
+  smoke(ctx: Ctx, x: number, y: number, k: number, seed: number, dark: boolean): void {
+    this.smokes[dark ? 1 : 0].draw(ctx, Math.min(Blast.SMOKE_FRAMES - 1, Math.floor(k * Blast.SMOKE_FRAMES)), Math.floor(Math.abs(seed)) % Blast.SMOKE_VARIANTS, x, y);
+  }
+
+  /** 기체에 붙은 불 (반복 애니메이션) */
+  fire(ctx: Ctx, x: number, y: number, clock: number, seed = 0): void {
+    this.fires.draw(ctx, Math.floor(clock * 14 + seed) % Blast.FIRE_FRAMES, 0, x, y);
+  }
+
+  /** 구르는 파편. spin 은 회전 진행(바퀴) */
+  debris(ctx: Ctx, kind: Blast.DebrisKind, shape: number, spin: number, x: number, y: number): void {
+    let s = this.debrisSheets.get(kind);
+    if (!s) {
+      s = new LazySheet(Blast.DEBRIS_CELL, Blast.DEBRIS_FRAMES, Blast.DEBRIS_SHAPES, (c, r) => Blast.renderDebris(kind, r, c));
+      this.debrisSheets.set(kind, s);
+    }
+    s.draw(ctx, dirIndex(spin * TAU, Blast.DEBRIS_FRAMES), Math.floor(Math.abs(shape)) % Blast.DEBRIS_SHAPES, x, y);
+  }
+
+  // ─── 하늘과 땅 ───
+
+  private groundFor(region: Sky.SkyRegion): HTMLCanvasElement {
+    let g = this.grounds.get(region);
+    if (!g) {
+      const b = Sky.renderGround(region);
+      const { canvas, ctx } = makeCanvas(b.w, b.h);
+      ctx.putImageData(new ImageData(b.data as Uint8ClampedArray<ArrayBuffer>, b.w, b.h), 0, 0);
+      g = canvas;
+      this.grounds.set(region, g);
+    }
+    return g;
+  }
+
+  /** 땅·구름 그림자·구름을 멀리 있는 순서로 그린다. scroll 은 흐른 거리(wu), 가까운 겹일수록 빨리 흐른다 */
+  sky(ctx: Ctx, region: Sky.SkyRegion, viewW: number, viewH: number, camX: number, camY: number, scroll: number, streaks: boolean): void {
+    const g = this.groundFor(region);
+    const tw = g.width * AIR_WU;
+    const th = g.height * AIR_WU;
+    const gx = snap(mod(-camX * 0.4, tw)) - tw;
+    const gy = snap(mod(-camY * 0.4 + scroll * 0.55, th)) - th;
+    for (let y = gy; y < viewH; y += th) {
+      if (y + th <= 0) continue;
+      for (let x = gx; x < viewW; x += tw) if (x + tw > 0) ctx.drawImage(g, x, y, tw, th);
+    }
+    // 낮은 구름의 그림자 → 낮은 구름 → 높은 구름
+    ctx.globalAlpha = 0.34;
+    this.cloudLayer(ctx, LOW, true, viewW, viewH, camX, camY, scroll);
+    ctx.globalAlpha = 0.5;
+    this.cloudLayer(ctx, LOW, false, viewW, viewH, camX, camY, scroll);
+    ctx.globalAlpha = 0.62;
+    this.cloudLayer(ctx, HIGH, false, viewW, viewH, camX, camY, scroll);
+    if (streaks) {
+      // 스치는 빛줄기: 빠르게 난다는 느낌을 준다
+      ctx.globalAlpha = 0.1;
+      ctx.fillStyle = '#cfe4f2';
+      for (let i = 0; i < 16; i++) {
+        const len = 50 + ((i * 37) % 60);
+        const x = snap(mod(i * 173 - camX * 1.1, viewW + 40)) - 20;
+        const y = mod(i * 331 - camY * 1.1 + scroll * (5 + (i % 3)), viewH + 240) - 120;
+        ctx.fillRect(x, y, 2, len);
       }
     }
-    ring = next;
+    ctx.globalAlpha = 1;
   }
-}
 
-/**
- * draw(ctx, col, row) 를 원점 중심·월드 단위로 그려 시트를 만든다.
- * rotate 면 행마다 16방향 회전을 적용한다.
- */
-function bake(
-  diameterWu: number,
-  cols: number,
-  rows: number,
-  rotate: boolean,
-  outline: number,
-  draw: (ctx: Ctx, col: number, row: number) => void,
-  whiteFlash = false,
-): AirSheet {
-  const cell = Math.ceil(diameterWu / AIR_WU) + outline * 2 + 2;
-  const sheet = makeCanvas(cols * cell, rows * cell);
-  const scratch = makeCanvas(cell, cell);
-  const sc = scratch.ctx;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      sc.setTransform(1, 0, 0, 1, 0, 0);
-      sc.clearRect(0, 0, cell, cell);
-      sc.setTransform(1 / AIR_WU, 0, 0, 1 / AIR_WU, cell / 2, cell / 2);
-      if (rotate) sc.rotate((r / AIR_DIRS) * Math.PI * 2);
-      sc.save();
-      draw(sc, c, r);
-      sc.restore();
-      const img = sc.getImageData(0, 0, cell, cell);
-      outlinePixels(img, outline, whiteFlash);
-      sheet.ctx.putImageData(img, c * cell, r * cell);
+  private cloudLayer(ctx: Ctx, l: CloudLayer, shadow: boolean, viewW: number, viewH: number, camX: number, camY: number, scroll: number): void {
+    for (const [ux, uy, n] of l.spots) {
+      const c = this.cloudBmps[n];
+      const img = shadow ? c.shadow : c.lit;
+      const w = img.width * AIR_WU;
+      const h = img.height * AIR_WU;
+      // 화면보다 큰 판 위에 띄엄띄엄 놓고 판을 이어 붙인다
+      const x0 = snap(mod(ux * SPAN - camX * l.par, SPAN)) - 480 + (shadow ? 60 : 0);
+      const y0 = snap(mod(uy * SPAN - camY * l.par + scroll * l.flow, SPAN)) - 260 + (shadow ? 96 : 0);
+      for (let x = x0; x < viewW; x += SPAN) for (let y = y0; y < viewH; y += SPAN) if (x + w > 0 && y + h > 0) ctx.drawImage(img, x, y, w, h);
     }
   }
-  return { canvas: sheet.canvas, cell, cols, rows };
 }
 
-function poly(ctx: Ctx, pts: number[], fill: string): void {
-  ctx.beginPath();
-  ctx.moveTo(pts[0], pts[1]);
-  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
+/** 구름이 반복되는 판 크기 (wu) */
+const SPAN = 2080;
+/** 구름 겹: 자리(판 비율), 구름 번호, 카메라 시차, 흐름 배율 */
+interface CloudLayer {
+  par: number;
+  flow: number;
+  spots: readonly (readonly [number, number, number])[];
+}
+const LOW: CloudLayer = { par: 0.6, flow: 1, spots: [[0.05, 0.12, 0], [0.38, 0.3, 1], [0.72, 0.08, 2], [0.88, 0.5, 0], [0.2, 0.62, 2], [0.55, 0.78, 1]] };
+const HIGH: CloudLayer = { par: 0.85, flow: 2, spots: [[0.15, 0.42, 3], [0.62, 0.9, 1], [0.8, 0.28, 2]] };
+
+function mod(a: number, n: number): number {
+  return ((a % n) + n) % n;
 }
 
-function mirror(ctx: Ctx, pts: number[], fill: string): void {
-  poly(ctx, pts, fill);
-  poly(
-    ctx,
-    pts.map((v, i) => (i % 2 === 1 ? -v : v)),
-    fill,
-  );
+/** 그림을 아트 픽셀 격자에 맞춘다 (배경이 물결치듯 떨리지 않게) */
+function snap(v: number): number {
+  return Math.round(v / AIR_WU) * AIR_WU;
 }
 
-function circle(ctx: Ctx, x: number, y: number, r: number, fill: string): void {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = fill;
-  ctx.fill();
-}
-
-// ─── 요격기 (아군) ───
-
-/** 기본 요격기: 짧은 삼각 날개, 밝은 회색 동체, 파란 날개 끝 (+x 방향이 기수) */
-function drawInterceptor(ctx: Ctx, adv: boolean): void {
-  const body = adv ? '#56606e' : '#c9d3dc';
-  const wing = adv ? '#3b4552' : '#7f93a8';
-  const accent = adv ? '#3ff0d2' : '#5aa8ff';
-  if (adv) {
-    // 상위 요격기: 앞으로 젖힌 날개 + 카나드
-    mirror(ctx, [2, -3, 10, -20, 4, -21, -8, -4], wing);
-    mirror(ctx, [10, -2, 14, -8, 11, -8, 6, -2], wing);
-    mirror(ctx, [8, -17, 10, -20, 6, -21, 4, -17], accent);
-  } else {
-    mirror(ctx, [5, -3, -8, -20, -13, -20, -9, -4], wing);
-    mirror(ctx, [-9, -17, -8, -20, -13, -20, -12, -17], accent);
-  }
-  mirror(ctx, [-12, -3, -19, -10, -21, -10, -17, -2], wing); // 꼬리 날개
-  poly(ctx, [23, 0, 8, -5, -10, -5, -17, -3, -17, 3, -10, 5, 8, 5], body);
-  poly(ctx, [-10, -1.5, -17, -1.5, -17, 1.5, -10, 1.5], accent); // 등 줄무늬
-  ctx.beginPath();
-  ctx.ellipse(9, 0, 5.5, 2.6, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#2b4f6e';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(10, -0.6, 2.6, 1.1, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#9fe6ff';
-  ctx.fill();
-}
-
-// ─── 외계 요격정 ───
-
-const ALIEN = {
-  hull: '#3b2a4f',
-  hullLight: '#6a3f8f',
-  rim: '#b04adf',
-  glow: '#a6ff4d',
-  glowCore: '#f4ffe0',
-  eye: '#ff5d6c',
-};
-
-/** 돌격정: 갈고리 날이 달린 화살촉 */
-function drawRusher(ctx: Ctx, f: number): void {
-  const flick = f % 2 === 0 ? 1 : 0.7;
-  mirror(ctx, [6, -4, -6, -14, -10, -12, -4, -3], ALIEN.hullLight);
-  poly(ctx, [17, 0, 2, -7, -9, -5, -5, 0, -9, 5, 2, 7], ALIEN.rim);
-  poly(ctx, [12, 0, 2, -4, -4, 0, 2, 4], ALIEN.hull);
-  circle(ctx, 3, 0, 2.6 * flick + 0.6, ALIEN.glow);
-}
-
-/** 사격정: 집게 두 개와 가운데 포신이 있는 게 모양 */
-function drawGunship(ctx: Ctx, f: number): void {
-  const pinch = f % 2 === 0 ? 0 : 1.5;
-  mirror(ctx, [4, -8, 14, -10 + pinch, 17, -6 + pinch, 10, -5, 4, -4], ALIEN.hullLight);
-  poly(ctx, [16, -2, 16, 2, 2, 2, 2, -2], '#241a33');
-  ctx.beginPath();
-  ctx.ellipse(-1, 0, 11, 9, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#5a7a34';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(-3, -2, 6, 4, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#86ad4a';
-  ctx.fill();
-  circle(ctx, 3, 0, 2.4, ALIEN.eye);
-  mirror(ctx, [-9, -7, -15, -12, -13, -5], '#3f5a22');
-}
-
-/** 군집 드론: 지느러미 셋 달린 작은 구슬 (프레임마다 회전) */
-function drawSwarm(ctx: Ctx, f: number): void {
-  ctx.rotate((f / 4) * ((Math.PI * 2) / 3));
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    ctx.save();
-    ctx.rotate(a);
-    poly(ctx, [3, -1.5, 9, -3, 8, 1, 3, 1.5], '#3e6b1d');
-    ctx.restore();
-  }
-  circle(ctx, 0, 0, 4.6, ALIEN.glow);
-  circle(ctx, 0.8, -0.8, 1.8, ALIEN.glowCore);
-}
-
-/** 방패정: 육각 판과 빛나는 중심 */
-function drawShield(ctx: Ctx, f: number): void {
-  const hex = (r: number, fill: string) => {
-    const pts: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      pts.push(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    poly(ctx, pts, fill);
+function cloudCanvases(b: Sky.Bitmap): { lit: HTMLCanvasElement; shadow: HTMLCanvasElement } {
+  const draw = (black: boolean) => {
+    const { canvas, ctx } = makeCanvas(b.w, b.h);
+    const data = new Uint8ClampedArray(b.data);
+    if (black) for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 3;
+    ctx.putImageData(new ImageData(data, b.w, b.h), 0, 0);
+    return canvas;
   };
-  hex(16, '#2c5470');
-  hex(11, f % 2 === 0 ? '#7fd4ff' : '#5fb4e0');
-  hex(6, '#2c5470');
-  circle(ctx, 0, 0, 3.2, '#e8fbff');
-  mirror(ctx, [8, -12, 14, -16, 16, -12, 11, -9], '#1d3a50');
-}
-
-/** 기뢰: 가시 공, 중심 표시등이 깜박인다 */
-function drawMine(ctx: Ctx, f: number): void {
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    ctx.save();
-    ctx.rotate(a);
-    poly(ctx, [5, -2, 11, 0, 5, 2], '#5a3a4a');
-    ctx.restore();
-  }
-  circle(ctx, 0, 0, 7, '#40283a');
-  circle(ctx, 0, 0, 3.2, f % 2 === 0 ? ALIEN.eye : '#7a2a33');
-}
-
-// ─── 메인 우주선 (보스) ───
-
-/** 등급별 색 조합 (몸체, 가장자리, 발광) */
-const BOSS_TINT: Record<UfoClass, [string, string, string]> = {
-  scoutSmall: ['#3b2a4f', '#8a4fc0', '#a6ff4d'],
-  scoutLarge: ['#34304f', '#6f5fd0', '#a6ff4d'],
-  abductor: ['#2a3f4f', '#4fa0c0', '#7fd4ff'],
-  transport: ['#4a3a2a', '#b08a4f', '#ffd166'],
-  warship: ['#4f2a2f', '#c04f5f', '#ff8a5c'],
-  command: ['#1f1a2f', '#d04aff', '#ff5dc8'],
-  hunter: ['#2f3a2a', '#7fbf4f', '#e8ff5c'],
-};
-
-/** 가시 수 (등급이 높을수록 위협적인 실루엣) */
-const BOSS_SPINES: Record<UfoClass, number> = { scoutSmall: 2, scoutLarge: 3, abductor: 3, transport: 2, warship: 4, command: 5, hunter: 3 };
-
-/**
- * 메인 우주선: 넓은 날개를 편 가오리형 생체-기계 선체. 아래쪽(+y)을 향해 그린다.
- * frame 으로 가장자리 발광 점이 돌아간다.
- */
-function drawBoss(ctx: Ctx, r: number, cls: UfoClass, frame: number, frames: number): void {
-  const [hull, rim, glow] = BOSS_TINT[cls];
-  const span = r * 1.25;
-  // 가시 (뒤쪽 = -y)
-  const spines = BOSS_SPINES[cls];
-  for (let i = 0; i < spines; i++) {
-    const t = spines === 1 ? 0 : (i / (spines - 1)) * 2 - 1;
-    const x = t * span * 0.6;
-    poly(ctx, [x - r * 0.1, -r * 0.35, x + t * r * 0.15, -r * 0.95, x + r * 0.1, -r * 0.35], rim);
-  }
-  // 날개
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.55);
-  ctx.quadraticCurveTo(span * 0.8, -r * 0.6, span, r * 0.05);
-  ctx.quadraticCurveTo(span * 0.7, r * 0.2, span * 0.55, r * 0.5);
-  ctx.quadraticCurveTo(r * 0.3, r * 0.35, 0, r * 0.75);
-  ctx.quadraticCurveTo(-r * 0.3, r * 0.35, -span * 0.55, r * 0.5);
-  ctx.quadraticCurveTo(-span * 0.7, r * 0.2, -span, r * 0.05);
-  ctx.quadraticCurveTo(-span * 0.8, -r * 0.6, 0, -r * 0.55);
-  ctx.fillStyle = rim;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.42);
-  ctx.quadraticCurveTo(span * 0.7, -r * 0.45, span * 0.82, r * 0.02);
-  ctx.quadraticCurveTo(span * 0.55, r * 0.2, 0, r * 0.55);
-  ctx.quadraticCurveTo(-span * 0.55, r * 0.2, -span * 0.82, r * 0.02);
-  ctx.quadraticCurveTo(-span * 0.7, -r * 0.45, 0, -r * 0.42);
-  ctx.fillStyle = hull;
-  ctx.fill();
-  // 등판 (밝은 면, 카툰 하이라이트)
-  ctx.beginPath();
-  ctx.ellipse(0, -r * 0.08, r * 0.42, r * 0.3, 0, 0, Math.PI * 2);
-  ctx.fillStyle = rim;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.1, -r * 0.16, r * 0.22, r * 0.12, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.globalAlpha = 0.55;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  // 가장자리 발광 점 (프레임마다 순서대로 켜진다)
-  const lights = 8;
-  for (let i = 0; i < lights; i++) {
-    const t = (i / (lights - 1)) * 2 - 1;
-    const on = (i + frame) % 3 === 0;
-    circle(ctx, t * span * 0.72, r * 0.08 + Math.abs(t) * -r * 0.05 + (1 - Math.abs(t)) * r * 0.2, r * 0.06, on ? glow : '#1a1420');
-  }
-  // 아래쪽 핵 (요격기를 노려보는 눈)
-  const pulse = 0.8 + 0.2 * Math.sin((frame / frames) * Math.PI * 2);
-  circle(ctx, 0, r * 0.38, r * 0.17 * pulse + r * 0.04, '#1a1420');
-  circle(ctx, 0, r * 0.38, r * 0.13 * pulse, glow);
-  circle(ctx, 0, r * 0.38, r * 0.05, '#ffffff');
-}
-
-// ─── 배경 ───
-
-function hash(a: number, b: number): number {
-  let h = (a * 374761393 + b * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** 지상 타일 (밭·숲·길·강이 섞인 위에서 본 땅). 아트 픽셀 크기 그대로 반복해 그린다 */
-function bakeGround(): HTMLCanvasElement {
-  const size = 160;
-  const { canvas, ctx } = makeCanvas(size, size);
-  ctx.fillStyle = '#1c2a20';
-  ctx.fillRect(0, 0, size, size);
-  const fields = ['#22331f', '#2a3b25', '#33402a', '#2b3527', '#3a4430', '#253020'];
-  for (let i = 0; i < 26; i++) {
-    const x = Math.floor(hash(i, 1) * size);
-    const y = Math.floor(hash(i, 2) * size);
-    const w = 10 + Math.floor(hash(i, 3) * 30);
-    const h = 8 + Math.floor(hash(i, 4) * 24);
-    ctx.fillStyle = fields[i % fields.length];
-    // 타일 경계에서 이어지도록 감싸 그린다
-    for (const ox of [0, -size]) for (const oy of [0, -size]) ctx.fillRect(x + ox, y + oy, w, h);
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    for (const ox of [0, -size]) for (const oy of [0, -size]) ctx.fillRect(x + ox, y + oy + h - 1, w, 1);
-  }
-  // 숲 점묘
-  for (let i = 0; i < 140; i++) {
-    const x = Math.floor(hash(i, 11) * size);
-    const y = Math.floor(hash(i, 12) * size);
-    ctx.fillStyle = hash(i, 13) < 0.5 ? '#16241a' : '#1f3322';
-    ctx.fillRect(x, y, 2, 2);
-  }
-  // 강 (대각선으로 굽이친다)
-  ctx.fillStyle = '#1b3644';
-  for (let y = 0; y < size; y++) {
-    const x = Math.floor((y * 0.6 + Math.sin((y / size) * Math.PI * 2) * 12 + size) % size);
-    ctx.fillRect(x, y, 5, 1);
-    ctx.fillRect((x + 5) % size, y, 1, 1);
-  }
-  return canvas;
-}
-
-/** 구름 (몇 개의 원을 합친 덩어리) */
-function bakeCloud(seed: number): HTMLCanvasElement {
-  const w = 70;
-  const h = 40;
-  const { canvas, ctx } = makeCanvas(w, h);
-  for (let i = 0; i < 7; i++) {
-    const x = 14 + hash(seed, i) * (w - 28);
-    const y = 14 + hash(seed, i + 20) * (h - 26);
-    const r = 7 + hash(seed, i + 40) * 9;
-    circle(ctx, x, y, r, '#e9f0f4');
-  }
-  const img = ctx.getImageData(0, 0, w, h);
-  const d = img.data;
-  for (let i = 0; i < w * h; i++) {
-    const o = i * 4;
-    if (d[o + 3] < 128) d[o + 3] = 0;
-    else {
-      d[o + 3] = 255;
-      // 아래쪽 그림자
-      const y = Math.floor(i / w);
-      if (y > h * 0.6) {
-        d[o] = 190;
-        d[o + 1] = 200;
-        d[o + 2] = 214;
-      }
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return canvas;
-}
-
-export interface AirSpriteBank {
-  interceptor: AirSheet;
-  interceptorFlash: AirSheet;
-  interceptorAdv: AirSheet;
-  interceptorAdvFlash: AirSheet;
-  escorts: Record<EscortKind, AirSheet>;
-  escortsFlash: Record<EscortKind, AirSheet>;
-  bosses: Partial<Record<UfoClass, { sheet: AirSheet; flash: AirSheet; radius: number }>>;
-  ground: HTMLCanvasElement;
-  clouds: HTMLCanvasElement[];
-  buildMs: number;
-}
-
-const ESCORT_DRAW: Record<EscortKind, { d: number; frames: number; draw: (ctx: Ctx, f: number) => void }> = {
-  rusher: { d: 40, frames: 2, draw: drawRusher },
-  gunship: { d: 44, frames: 2, draw: drawGunship },
-  swarm: { d: 22, frames: 4, draw: drawSwarm },
-  shield: { d: 40, frames: 2, draw: drawShield },
-  mine: { d: 28, frames: 2, draw: drawMine },
-};
-
-export const ESCORT_FRAMES: Record<EscortKind, number> = { rusher: 2, gunship: 2, swarm: 4, shield: 2, mine: 2 };
-export const BOSS_FRAMES = 6;
-
-/** 보스 시트는 등급마다 처음 쓸 때 굽는다 */
-export function bossSheet(bank: AirSpriteBank, cls: UfoClass, radius: number) {
-  const cached = bank.bosses[cls];
-  if (cached && cached.radius === radius) return cached;
-  const d = radius * 2.7;
-  const draw = (ctx: Ctx, f: number) => drawBoss(ctx, radius, cls, f, BOSS_FRAMES);
-  const entry = {
-    sheet: bake(d, BOSS_FRAMES, 1, false, 2, draw),
-    flash: bake(d, 1, 1, false, 2, (ctx) => draw(ctx, 0), true),
-    radius,
-  };
-  bank.bosses[cls] = entry;
-  return entry;
-}
-
-export function buildAirSprites(): AirSpriteBank {
-  const t0 = performance.now();
-  const escorts = {} as Record<EscortKind, AirSheet>;
-  const escortsFlash = {} as Record<EscortKind, AirSheet>;
-  for (const k of Object.keys(ESCORT_DRAW) as EscortKind[]) {
-    const spec = ESCORT_DRAW[k];
-    escorts[k] = bake(spec.d, spec.frames, AIR_DIRS, true, 1, (ctx, f) => spec.draw(ctx, f));
-    escortsFlash[k] = bake(spec.d, 1, AIR_DIRS, true, 1, (ctx) => spec.draw(ctx, 0), true);
-  }
-  const bank: AirSpriteBank = {
-    interceptor: bake(50, 1, AIR_DIRS, true, 1, (ctx) => drawInterceptor(ctx, false)),
-    interceptorFlash: bake(50, 1, AIR_DIRS, true, 1, (ctx) => drawInterceptor(ctx, false), true),
-    interceptorAdv: bake(50, 1, AIR_DIRS, true, 1, (ctx) => drawInterceptor(ctx, true)),
-    interceptorAdvFlash: bake(50, 1, AIR_DIRS, true, 1, (ctx) => drawInterceptor(ctx, true), true),
-    escorts,
-    escortsFlash,
-    bosses: {},
-    ground: bakeGround(),
-    clouds: [1, 2, 3, 4].map(bakeCloud),
-    buildMs: 0,
-  };
-  bank.buildMs = performance.now() - t0;
-  return bank;
-}
-
-/** 각도 → 방향 행 */
-export function dirRow(angle: number): number {
-  const t = angle / (Math.PI * 2);
-  return ((Math.round(t * AIR_DIRS) % AIR_DIRS) + AIR_DIRS) % AIR_DIRS;
+  return { lit: draw(false), shadow: draw(true) };
 }
