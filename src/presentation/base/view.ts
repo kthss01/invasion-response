@@ -21,7 +21,7 @@ import { hubKindName, hubSummary, hubVisibleFloors, type HubGo } from './hubSumm
 import type { FoundryView } from '../../meta/foundry';
 import { toBaseLayoutView, type CellStatus } from '../basebuild/model';
 import { SQUAD_SIZE, type ClassId, type FireMode, type MissionOffer, type RankIndex, type SoldierRecord, type TargetPriority, type WeaponTier } from '../../squad/contract';
-import { FIRE_MODES, TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
+import { FIRE_MODES, TARGET_PRIORITIES, TARGET_PRIORITY_IDS, findGun } from '../../content/guns';
 import { fireModeIcon, targetIcon } from './tacticIcons';
 import {
   canAfford,
@@ -50,6 +50,7 @@ import {
   gunOptionLabel,
   gunOptionBlocked,
   gunStatsText,
+  gunStatChips,
   craftAtMax,
   weaponStatText,
   type PromotionView,
@@ -515,12 +516,16 @@ function renderOps(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
 
 // ---------- 병영 ----------
 
-function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: BaseCallbacks): HTMLElement {
+function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: BaseCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
   const row = button('', () => cb.onSelectSoldier(s.id), `soldier-row${selected ? ' selected' : ''}${isDeployable(s) ? '' : ' wounded'}`);
   row.dataset.soldier = s.id;
   const promo = vm.promotions.some((p) => p.soldierId === s.id);
   const pickClass = vm.classChoice?.pending.includes(s.id) ?? false;
+  // 초상이 맨 앞 (결정 52): 64px 그림을 32px 로 줄여 픽셀이 고르게 보인다
+  const face = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
+  if (face) face.classList.add('row-portrait');
   row.append(
+    face ?? el('span', 'row-portrait'),
     classBadge(s.classId),
     rankBadge(s.rank),
     el('span', 'soldier-name', s.name),
@@ -691,7 +696,7 @@ function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, o
   }
   const split = el('div', 'barracks-split');
   const list = el('div', 'roster');
-  for (const s of vm.roster) list.append(soldierRow(vm, s, s.id === ui.soldierId, cb));
+  for (const s of vm.roster) list.append(soldierRow(vm, s, s.id === ui.soldierId, cb, opts));
   split.append(list);
   const sel = vm.roster.find((s) => s.id === ui.soldierId) ?? vm.roster[0];
   if (sel) split.append(soldierDetail(vm, sel, ui, cb, opts));
@@ -996,7 +1001,7 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   card.dataset.slot = String(index);
   card.append(el('span', 'slot-no', `${index + 1}`));
   // 대원 선택: 출격 가능한 대원 + 비움
-  const who = el('select', 'slot-select');
+  const who = el('select', 'slot-select ui-select');
   who.setAttribute('aria-label', `${index + 1}번 칸 대원`);
   who.append(option('', '— 비움 —', !s));
   for (const r of vm.roster) {
@@ -1005,18 +1010,22 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
     who.append(option(r.id, label, r.id === id, !isDeployable(r)));
   }
   who.addEventListener('change', () => cb.onSlot(index, who.value || null));
-  card.append(who);
   if (!s) {
-    card.append(el('p', 'subtitle', '빈 칸'));
+    const whoBox = el('div', 'slot-who');
+    whoBox.append(who, el('p', 'ui-text', '빈 칸 — 대원을 고르세요'));
+    card.append(whoBox);
     return card;
   }
-  const head = el('div', 'slot-head');
+  // 대원: 초상과 병과가 먼저 보이게 (결정 52). 이름 아래 병과·계급·핵심 수치, 그 아래 대원 바꾸기
+  const head = el('div', 'slot-head slot-who');
   const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
   if (portrait) head.append(portrait);
-  const t = el('div');
-  t.append(el('strong', undefined, s.name), el('span', 'term-label', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]} · 조준 ${s.aim}`));
-  head.append(t, rankBadge(s.rank));
-  if (s.id === leader) head.append(el('span', 'leader-mark chip goal', '분대장'));
+  const t = el('div', 'slot-id');
+  const nameLine = el('div', 'slot-name');
+  nameLine.append(classBadge(s.classId), el('strong', undefined, s.name), rankBadge(s.rank));
+  if (s.id === leader) nameLine.append(el('span', 'leader-mark chip goal', '분대장'));
+  t.append(nameLine, el('span', 'slot-stats ui-num', `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`, { title: `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}` }), who);
+  head.append(t);
   card.append(head);
   // 장비 교체. 총기 선택지(결정 35)가 있으면 총기 × 단계, 없으면 예전 무기 단계
   const weapon = el('select', 'equip-weapon');
@@ -1048,15 +1057,21 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
     item.append(option(g.id, `${g.name} (여유 ${Math.max(0, left)})`, cur === g.id, g.id !== cur && left <= 0));
   }
   item.addEventListener('change', () => cb.onEquip(s.id, { slot: 'item', index: 0, id: item.value || null }));
-  card.append(labeledSelect('주무기', weapon));
+  const wBox = el('div', 'slot-weapon');
+  wBox.append(labeledSelect('주무기', weapon));
   const held = guns?.find((o) => o.equipped);
-  if (held) card.append(gunInfo(held));
-  else {
+  if (held) {
+    // 비교 기준: 같은 단계의 병과 기본 총 (지금 총이 기본 총이면 비교 없음)
+    const base = guns?.find((o) => o.tier === held.tier && findGun(o.gun)?.standard && o.gun !== held.gun);
+    wBox.append(gunInfo(held, base));
+    weapon.title = held.desc;
+  } else {
     const ws = weaponStatText(vm.weaponStats?.[CLASS_WEAPON_KIND[s.classId]]);
-    if (ws) card.append(el('span', 'term-label weapon-stat', ws));
+    if (ws) wBox.append(el('span', 'term-label weapon-stat', ws));
   }
-  card.append(tacticsBlock(s, cb));
-  card.append(labeledSelect('방어구', armor), labeledSelect('소형 장비', item));
+  const gBox = el('div', 'slot-gear');
+  gBox.append(labeledSelect('방어구', armor), labeledSelect('장비', item));
+  card.append(wBox, gBox, tacticsBlock(s, cb));
   return card;
 }
 
@@ -1096,10 +1111,17 @@ function tacticsBlock(s: SoldierRecord, cb: BaseCallbacks): HTMLElement {
   return box;
 }
 
-/** 들고 있는 총의 성격·수치 (borrowed 면 임시 수치 표시) */
-function gunInfo(o: GunOptionView): HTMLElement {
+/** 들고 있는 총의 수치 칸과 성격 (결정 52: 병과 기본 총과 비교해 ▲ 나음 / ▼ 못함). borrowed 면 임시 수치 표시 */
+function gunInfo(o: GunOptionView, base?: GunOptionView): HTMLElement {
   const box = el('div', 'gun-info');
-  box.append(el('span', 'gun-desc', o.desc), el('span', 'term-label weapon-stat', gunStatsText(o.stats, o.perShell)));
+  const stats = el('div', 'weapon-stat gun-stats', undefined, { title: base ? `${base.name} 대비 ▲ 나음 · ▼ 못함` : gunStatsText(o.stats, o.perShell) });
+  for (const c of gunStatChips(o.stats, o.perShell, base?.stats)) {
+    const chip = el('span', `gun-stat${c.delta ? ` ${c.delta}` : ''}`, undefined, { 'data-stat': c.key });
+    chip.append(c.text);
+    if (c.delta) chip.append(el('b', 'gun-delta', c.delta === 'up' ? '▲' : '▼'));
+    stats.append(chip);
+  }
+  box.append(stats, el('span', 'gun-desc', o.desc));
   if (o.stats.borrowed) box.append(el('span', 'gun-borrowed', '수치 임시: 같은 계열 기본 총 기준'));
   return box;
 }
@@ -1107,14 +1129,18 @@ function gunInfo(o: GunOptionView): HTMLElement {
 function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const sec = el('section', 'base-section launch');
   const mission = vm.missions.find((m) => m.id === ui.missionId);
-  sec.append(sectionHead('출격 준비', mission ? `${mission.title} · ${MISSION_KIND_NAMES[mission.kind]} · ${mission.region}` : '작전이 선택되지 않았습니다'));
-  if (mission) {
-    const brief = el('div', 'launch-brief term-box');
-    brief.append(el('span', 'term-label', '목표'), el('span', undefined, MISSION_KIND_GOALS[mission.kind]), difficultyPips(mission.difficulty));
-    sec.append(brief);
-  }
+  // 머리줄 오른쪽에 출격 버튼과 문제 목록 (결정 52: 아래 고정 바를 없애 6명 칸이 한 화면에 들어오게)
+  const head = sectionHead('출격 준비', mission ? `${mission.title} · ${MISSION_KIND_NAMES[mission.kind]} · ${mission.region}` : '작전이 선택되지 않았습니다');
+  head.classList.add('launch-head');
+  sec.append(head);
   const leader = squadLeaderId(vm.roster, ui.slots);
-  sec.append(
+  const info = el('div', 'launch-info');
+  if (mission) {
+    const brief = el('div', 'launch-brief');
+    brief.append(el('span', 'ui-label', '목표'), el('span', undefined, MISSION_KIND_GOALS[mission.kind]), difficultyPips(mission.difficulty));
+    info.append(brief);
+  }
+  info.append(
     el(
       'p',
       `launch-leader ${leader ? 'tone-goal' : 'subtitle'}`,
@@ -1123,6 +1149,7 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
         : '분대장 없음 — 장교(소위 이상)를 배치하면 지휘 보너스를 받는다',
     ),
   );
+  sec.append(info);
   const slots = el('div', 'slot-grid');
   for (let i = 0; i < SQUAD_SIZE.max; i++) {
     if (i < vm.squadSize) slots.append(slotCard(vm, ui, i, cb, opts, leader));
@@ -1132,7 +1159,6 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
       slots.append(locked);
     }
   }
-  sec.append(slots);
   const check = checkLaunch(vm, ui);
   const foot = el('div', 'launch-foot');
   if (!check.ok) {
@@ -1143,6 +1169,7 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
   const go = el('div', 'buttons');
   go.append(button('작전실로', () => cb.onTab('ops')), button('출격', () => cb.onLaunch(), 'primary launch-go', !check.ok));
   foot.append(go);
-  sec.append(foot);
+  head.append(foot);
+  sec.append(slots);
   return sec;
 }

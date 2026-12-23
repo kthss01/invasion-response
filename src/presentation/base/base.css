@@ -516,10 +516,10 @@
 
 .soldier-row {
   display: grid;
-  grid-template-columns: 44px 20px 1fr 48px 62px 78px 76px;
+  grid-template-columns: 32px 44px 20px 1fr 48px 62px 78px 76px;
   gap: 8px;
   align-items: center;
-  padding: 8px 10px;
+  padding: 4px 10px;
   text-align: left;
   font-size: 14px;
   background: var(--panel-raised);
@@ -2128,4 +2128,274 @@
   .hub-status .ui-card {
     min-height: 0;
   }
+}
+
+/* ---------- 출격 준비: 6명 한 화면 (결정 52) ----------
+ * 칸 하나 = 한 줄: 대원(초상·병과·수치·바꾸기) | 주무기(선택·비교 수치) | 방어구·소형 장비 | 사격·표적 */
+.launch .base-head {
+  margin-bottom: var(--sp-2);
+}
+
+.launch-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-5);
+  margin-bottom: var(--sp-2);
+}
+
+.launch-info .launch-brief {
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.launch-info .launch-leader {
+  margin: 0;
+}
+
+.launch .slot-grid {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.launch .slot-card {
+  display: grid;
+  grid-template-columns: minmax(272px, 1.05fr) minmax(0, 1.2fr) minmax(0, 0.85fr) minmax(0, 1.05fr);
+  align-items: start;
+  gap: 4px 14px;
+  min-height: 0;
+  padding: 6px 12px 6px 34px;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-left: 3px solid var(--c-ally);
+}
+
+.launch .slot-card.leader {
+  border-left-color: var(--c-caution);
+}
+
+.launch .slot-card.empty,
+.launch .slot-card.locked {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.launch .slot-card.locked {
+  opacity: 0.6;
+}
+
+.launch .slot-card.locked p,
+.launch .slot-card.empty p {
+  margin: 0;
+}
+
+.launch .slot-no {
+  top: 8px;
+}
+
+.slot-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.slot-id {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.slot-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.slot-name strong {
+  overflow: hidden;
+  font-size: var(--fs-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-name .leader-mark {
+  align-self: center;
+}
+
+.slot-stats {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-who .slot-select {
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: var(--fs-small);
+}
+
+.slot-weapon,
+.slot-gear {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 장비 칸: 이름표를 왼쪽에 붙여 높이를 줄인다 */
+.launch .field {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.launch .field > .term-label {
+  flex: none;
+  width: 58px;
+  font-size: var(--fs-label);
+}
+
+.launch .field select {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  font-size: var(--fs-small);
+}
+
+.gun-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+
+.gun-stat {
+  white-space: nowrap;
+}
+
+.gun-stat.up {
+  color: var(--c-safe);
+}
+
+.gun-stat.down {
+  color: var(--c-risk);
+}
+
+.gun-delta {
+  margin-left: 1px;
+  font-size: 10px;
+}
+
+/* 출격 칸에서는 총 설명을 주무기 칸 툴팁으로, 비교가 없는 사거리·관통은 감춘다 (병영 상세에는 모두 보인다) */
+.launch .gun-desc {
+  display: none;
+}
+
+.launch .gun-stat:not(.up):not(.down):is([data-stat='range'], [data-stat='pierce']) {
+  display: none;
+}
+
+.launch .gun-stats {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.launch .tactics {
+  gap: 2px;
+  padding: 0;
+  border-top: 0;
+}
+
+.launch .fire-desc {
+  display: none; /* 출격 칸에서는 버튼 툴팁으로. 병영 상세에서는 보인다 */
+}
+
+.launch .tactic-desc {
+  overflow: hidden;
+  padding-left: 34px;
+  font-size: var(--fs-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launch .tactic-btn {
+  padding: 2px 6px;
+}
+
+/* 머리줄: 제목 | 문제 목록 + 버튼 */
+.launch-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: var(--sp-5);
+  align-items: center;
+}
+
+.launch-head h2,
+.launch-head .subtitle {
+  grid-column: 1;
+}
+
+.launch-head .launch-foot {
+  position: static;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+
+.launch-head .launch-problems {
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.launch-head .launch-foot .buttons {
+  margin: 0;
+}
+
+@media (max-width: 1180px) {
+  .launch .slot-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* 병영 목록 초상 (결정 52): 64px 초상을 32px 로 */
+.soldier-row .row-portrait {
+  width: 32px;
+  height: 32px;
+  border-color: var(--edge-1);
+}
+
+.soldier-row .soldier-name {
+  font-size: var(--fs-body);
+}
+
+.soldier-row .soldier-rank,
+.soldier-row .soldier-aim {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.launch .slot-card.empty .slot-who {
+  flex: 1;
+  gap: var(--sp-3);
+}
+
+.launch .slot-card.empty .slot-select {
+  flex: none;
+  width: 250px;
 }

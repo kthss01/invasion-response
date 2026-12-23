@@ -509,6 +509,33 @@ export function gunStatsText(st: GunStatsView, perShell = false): string {
   return parts.join(' · ');
 }
 
+/** 총기 수치 한 칸 (결정 52: 장비는 비교 수치로). delta 는 비교 기준보다 나으면 up, 못하면 down */
+export interface GunStatChip {
+  key: 'damage' | 'interval' | 'magazine' | 'reload' | 'range' | 'pierce';
+  text: string;
+  delta: 'up' | 'down' | null;
+}
+
+/**
+ * 총기 수치를 칸으로. base(병과 기본 총)를 주면 나은 쪽·못한 쪽을 표시한다.
+ * 피해는 한 번 쏠 때의 총피해(피해 × 산탄 알)로 비교하고, 간격·장전은 짧을수록 낫다.
+ */
+export function gunStatChips(st: GunStatsView, perShell = false, base?: GunStatsView): GunStatChip[] {
+  const cmp = (a: number, b: number | undefined, higherBetter: boolean): GunStatChip['delta'] => {
+    if (b === undefined || Math.abs(a - b) < 1e-9) return null;
+    return a > b === higherBetter ? 'up' : 'down';
+  };
+  const chips: GunStatChip[] = [
+    { key: 'damage', text: `피해 ${st.damage}${st.pellets > 1 ? `×${st.pellets}` : ''}`, delta: cmp(st.damage * st.pellets, base && base.damage * base.pellets, true) },
+    { key: 'interval', text: `간격 ${st.fireInterval}초${st.burst > 1 ? ` ${st.burst}점사` : ''}`, delta: cmp(st.fireInterval / Math.max(1, st.burst), base && base.fireInterval / Math.max(1, base.burst), false) },
+    { key: 'magazine', text: `탄창 ${st.magazine}`, delta: cmp(st.magazine, base?.magazine, true) },
+    { key: 'reload', text: perShell ? `한 발씩 ${st.reloadTime}초` : `장전 ${st.reloadTime}초`, delta: cmp(st.reloadTime, base?.reloadTime, false) },
+    { key: 'range', text: `사거리 ${st.range}`, delta: cmp(st.range, base?.range, true) },
+  ];
+  if (st.pierce > 0 || (base && base.pierce > 0)) chips.push({ key: 'pierce', text: `관통 ${st.pierce}`, delta: cmp(st.pierce, base?.pierce, true) });
+  return chips;
+}
+
 // ---------- 병과 선택 (결정 37) ----------
 
 export interface ClassChoiceOption {

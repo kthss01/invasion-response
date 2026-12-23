@@ -319,6 +319,17 @@ await tab('출격 준비');
 check('출격 준비: 슬롯 5칸 + 잠김 1칸', (await page.locator('.slot-card:not(.locked)').count()) === 5 && (await page.locator('.slot-card.locked').count()) === 1);
 check('분대장 표시 (소위)', (await page.locator('.slot-card.leader').count()) === 1);
 check('출격 칸 무기 탄창·장전 표시 (결정 28)', (await page.locator('.slot-card .weapon-stat').count()) === 5 && (await page.locator('.slot-card .weapon-stat', { hasText: '한 발씩' }).count()) === 1);
+// 결정 52: 1366×768 에서 6칸이 스크롤 없이 한 화면에 (대원 칸 한 줄 ≤ 92px), 출격 버튼은 머리줄에
+await page.setViewportSize({ width: 1366, height: 768 });
+const fit = await page.evaluate(() => {
+  for (let e = document.querySelector('.launch'); e; e = e.parentElement) e.scrollTop = 0;
+  const cards = [...document.querySelectorAll('.slot-card')].map((c) => c.getBoundingClientRect());
+  const go = document.querySelector('.launch-go').getBoundingClientRect();
+  return { n: cards.length, bottom: Math.round(Math.max(...cards.map((r) => r.bottom))), tall: Math.round(Math.max(...cards.map((r) => r.height))), goTop: Math.round(go.top), h: innerHeight };
+});
+check('출격 준비 6칸 한 화면 (1366×768)', fit.n === 6 && fit.bottom <= fit.h && fit.tall <= 92 && fit.goTop < 200, JSON.stringify(fit));
+check('출격 칸 총 수치 칸: 산탄총은 피해×알 수', (await page.locator('.slot-card .gun-stat[data-stat="damage"]', { hasText: '×' }).count()) >= 1);
+await page.setViewportSize({ width: 1280, height: 800 });
 const portraits = await page.evaluate(() =>
   [...document.querySelectorAll('.slot-card canvas.portrait')].map((c) => {
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
