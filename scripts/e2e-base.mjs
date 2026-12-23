@@ -140,15 +140,19 @@ const bb = await page.evaluate(() => ({
   shaft: document.querySelectorAll('.bb-hubcell.shaft').length,
   steam: document.querySelectorAll('.bb-hubcell.steam').length,
   oldGrid: document.querySelectorAll('.xs-grid').length,
-  ground: document.querySelectorAll('.xs-ground [data-room]').length,
+  ground: document.querySelectorAll('.bb-hubgrid [data-room]').length,
+  oldGround: document.querySelectorAll('.xs-ground').length,
   power: document.querySelector('.hub .base-head')?.textContent ?? '',
 }));
 check(
-  '지휘실 기지 건설 위젯: 칸 28·통로 4·지열 2+, 지상 방 유지, 전력 표시',
-  bb.cells === 28 && bb.shaft === 4 && bb.steam >= 2 && bb.oldGrid === 0 && bb.ground === 5 && /전력 \d+ \/ \d+/.test(bb.power),
+  '지휘실 기지 건설 위젯: 칸 28·통로 4·지열 2+, 지상 방 5는 위젯 그림(DOM 줄 없음), 전력 표시',
+  bb.cells === 28 && bb.shaft === 4 && bb.steam >= 2 && bb.oldGrid === 0 && bb.ground === 5 && bb.oldGround === 0 && /전력 \d+ \/ \d+/.test(bb.power),
   JSON.stringify(bb),
 );
 await shot('1b-hub-basebuild');
+await page.locator('.bb-hubgrid [data-room="lab"]').click();
+check('위젯 지상 방 → 연구실', (await base(() => window.__slBase.screen.uiState.tab)) === 'lab');
+await page.locator('.nav-item[data-tab="hub"]').click();
 await page.locator('.bb-hubgrid [data-cell="1-4"]').click();
 check('완공 연구동 칸 → 연구실', (await base(() => window.__slBase.screen.uiState.tab)) === 'lab');
 await page.locator('.nav-item[data-tab="hub"]').click();
@@ -164,7 +168,7 @@ const hubSum = await page.evaluate(() => ({
 }));
 check('지휘실 요약: 할 일·진행 중(연구 먼저, 최대 5)·위기(빨강 먼저)', !!hubSum.todo && hubSum.progress[0] === 'research' && hubSum.progress.length === 5 && hubSum.alerts[0] === 'panic:eu-west' && hubSum.risk, JSON.stringify(hubSum));
 // 격납고 방 "요격기 정비" (air-combat 격납고 창 진입점) — 요격기·파일럿 수 문구와 버튼
-const hangarText = await page.locator('.xs-ground [data-room="hangar"]').textContent();
+const hangarText = await page.locator('.bb-hubgrid [data-room="hangar"]').textContent();
 await page.locator('.hub-hangar-open').click();
 check('격납고: 요격기·파일럿 수와 정비 버튼', hangarText.includes('요격기 2기') && hangarText.includes('파일럿 3명') && (await base(() => window.__slBase.hangarOpens)) === 1, hangarText);
 const cropH = () => page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);

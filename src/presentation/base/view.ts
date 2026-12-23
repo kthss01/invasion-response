@@ -3,8 +3,8 @@
 // 지휘실은 기지 단면도(장르 요소, 전략층 설계 04 1.2절 격자)로 그린다. 원작 아트·UI 배치·로고는 모사하지 않는다.
 import { CLASS_NAMES, CLASS_SHORT, DIFFICULTY_NAMES, MATERIAL_NAMES, MISSION_KIND_GOALS, MISSION_KIND_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
-import { createHubGrid } from '../basebuild/hubGrid';
-import { CANVAS_W, HUB_H, HUB_TOP, cellRect } from '../basebuild/draw';
+import { createHubGrid, type GroundRoomId, type HubRoom } from '../basebuild/hubGrid';
+import { CANVAS_W, HUB_H, HUB_TOP, SURFACE_TOP, cellRect } from '../basebuild/draw';
 import { hubKindName, hubSummary, hubVisibleFloors, type HubGo } from './hubSummary';
 import { toBaseLayoutView } from '../basebuild/model';
 import { SQUAD_SIZE, type MissionOffer, type WeaponTier } from '../../squad/contract';
@@ -120,7 +120,7 @@ function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: 
 
 /** 지상 고정 방 (전략층 설계 1.2절): 단면도 맨 위 줄. tab 이 없으면 후속 범위(잠김) */
 interface GroundRoom {
-  id: string;
+  id: GroundRoomId;
   name: string;
   tab: BaseTab | null;
   lines: (vm: BaseViewModel, ui: BaseUiState) => [string, string];
@@ -138,8 +138,8 @@ const GROUND_ROOMS: readonly GroundRoom[] = [
     name: '격납고',
     tab: 'launch',
     lines: (vm, ui) => [
-      ui.missionId ? '수송기 출격 대기' : '수송기 대기',
-      vm.hangar ? `분대 ${vm.squadSize}명 · 요격기 ${vm.hangar.interceptors}기 · 파일럿 ${vm.hangar.pilots}명` : `분대 ${vm.squadSize}명 편성`,
+      `${ui.missionId ? '수송기 출격 대기' : '수송기 대기'} · 분대 ${vm.squadSize}명`,
+      vm.hangar ? `요격기 ${vm.hangar.interceptors}기 · 파일럿 ${vm.hangar.pilots}명` : '요격기 없음',
     ],
   },
   {
@@ -297,25 +297,38 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
   sec.append(sectionHead('지휘실', power ? `전력 ${power.used} / ${power.supply}` : '기지 건설은 전략층 연결 후 열린다'));
   sec.append(hubStatus(vm, ui, cb));
   const xs = el('div', 'xsection');
-  const surface = el('div', 'xs-surface');
-  surface.append(el('span', 'xs-sky-label term-label', '기지 단면도 · 지상 위장 시설'));
-  xs.append(surface);
-  const ground = el('div', 'xs-ground');
-  for (const room of GROUND_ROOMS) ground.append(groundRoom(room, vm, ui, cb));
-  xs.append(ground);
   let hiddenFloors = 0;
   if (vm.base) {
-    // 기지 건설 위젯: 지하 격자를 캔버스로 그리고 칸마다 투명 버튼(data-cell)을 겹친다.
+    // 기지 건설 위젯: 지상 위장 시설·지상 방(surface)과 지하 격자를 한 캔버스로 그리고,
+    // 방·칸마다 투명 버튼(data-room / data-cell)을 겹친다. 방 글자는 캠페인 상태로 채운다 (결정 57)
     // 빈 지층이 화면을 차지하지 않게, 파낸 층 + 1층까지만 보이고 나머지는 접는다 (결정 52)
     const shown = ui.hubAllFloors ? BASE_GRID.floors : hubVisibleFloors(vm, BASE_GRID.floors);
     hiddenFloors = BASE_GRID.floors - shown;
     const crop = el('div', 'hub-grid-crop');
     const r = cellRect(shown, 0);
-    const visibleH = Math.min(HUB_H, r.y + r.h - HUB_TOP + 6 * 3);
+    const visibleH = Math.min(HUB_H, r.y + r.h - HUB_TOP + 6 * 3) + (HUB_TOP - SURFACE_TOP);
     crop.style.aspectRatio = `${CANVAS_W} / ${visibleH}`;
-    crop.append(createHubGrid(vm.base.layout, { onCell: (f, c, st) => cb.onBaseCell?.(f, c, st), activity: vm.base.activity }));
+    const rooms: HubRoom[] = GROUND_ROOMS.map((room) => ({ id: room.id, title: room.name, lines: room.lines(vm, ui) }));
+    crop.append(
+      createHubGrid(vm.base.layout, {
+        onCell: (f, c, st) => cb.onBaseCell?.(f, c, st),
+        activity: vm.base.activity,
+        surface: true,
+        rooms,
+        onRoom: (id) => {
+          const tab = GROUND_ROOMS.find((g) => g.id === id)?.tab;
+          if (tab) cb.onTab(tab);
+        },
+      }),
+    );
     xs.append(crop);
   } else {
+    // 기지 건설이 연결되기 전 (목업): 지상 방 줄은 DOM, 지하는 글자 격자
+    const surface = el('div', 'xs-surface');
+    surface.append(el('span', 'xs-sky-label term-label', '기지 단면도 · 지상 위장 시설'));
+    const ground = el('div', 'xs-ground');
+    for (const room of GROUND_ROOMS) ground.append(groundRoom(room, vm, ui, cb));
+    xs.append(surface, ground);
     const grid = el('div', 'xs-grid');
     for (let f = 1; f <= BASE_GRID.floors; f++) {
       grid.append(el('span', 'xs-floor term-label', `B${f}`));
@@ -330,6 +343,8 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
       button(ui.hubAllFloors ? '파낸 층만 보기' : `아래 층 펼치기 (암반 ${hiddenFloors}층)`, () => cb.onToggleHubFloors?.(), 'ui-btn ghost hub-floors-toggle'),
     );
   }
+  // 요격기 격납고 창 (air-combat, 결정 47·48). 지상 방 위에 겹치면 방 글자를 가려 도구 줄에 둔다
+  if (vm.base && cb.onOpenHangar) tools.append(button('요격기 정비 (격납고)', () => cb.onOpenHangar?.(), 'ui-btn hub-hangar-open'));
   if (vm.base && cb.onOpenBuild) {
     tools.append(
       el('span', 'ui-text', '시설 칸을 누르면 그 화면으로, 빈 칸·암반을 누르면 기지 건설로 갑니다.'),

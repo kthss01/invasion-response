@@ -2518,6 +2518,14 @@
   font-size: var(--fs-label);
 }
 
+/* 도구 줄의 요격기 정비 버튼 (위젯 지상 방을 쓰면 방 위에 겹치지 않는다) */
+.hub-tools > .ui-btn.hub-hangar-open {
+  position: static;
+  min-height: var(--control-h);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-small);
+}
+
 /* 지휘실 요약 줄을 낮게 (결정 57: 단면도가 첫 화면 주인공). 진행 항목 한 줄 + 가는 막대 */
 .hub-status .ui-card {
   min-height: 0;
