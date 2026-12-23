@@ -21,6 +21,7 @@ import {
   onSoldierHit,
   cooldownReady,
   triggerAbility,
+  abilityState,
 } from './abilities';
 import { damageEnemy } from './combat';
 
@@ -338,7 +339,10 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
   if (amount <= 0 || s.state !== 'active' || s.invuln > 0) return;
   const mul = incomingDamageMul(state, s, ranged);
   if (mul <= 0) return;
-  const dealt = Math.max(1, Math.round(amount * mul * (1 - s.mods.damageReduction)));
+  // 재빠른 몸놀림 (결정 54): 피격 뒤 빠져나오는 동안 받는 피해 감소
+  const qr = abilityState(s, 'assault_quick_recover');
+  const evade = qr && qr.activeLeft > 0 ? 1 - state.balance.abilityFx.quickRecover.damageCut : 1;
+  const dealt = Math.max(1, Math.round(amount * mul * evade * (1 - s.mods.damageReduction)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
   if (s.hp - dealt <= 0 && tryHoldOn(state, s)) {
     const kept = s.hp - 1;

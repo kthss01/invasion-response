@@ -80,6 +80,22 @@ describe('돌격병 갈래', () => {
     expect(abilityMobilityMul(s, m)).toBe(1);
   });
 
+  it('재빠른 몸놀림: 빠져나오는 동안 받는 피해 −30% (2026-12-23)', () => {
+    const s = one('assault', ['assault_quick_recover']);
+    const m = s.squad[0];
+    m.hp = m.maxHp = 1000;
+    damageSoldier(s, m, 100); // 첫 피격은 감소 없음, 이 피격으로 켜진다
+    expect(m.hp).toBe(900);
+    m.invuln = 0;
+    damageSoldier(s, m, 100);
+    expect(m.hp).toBe(900 - Math.round(100 * (1 - FX.quickRecover.damageCut)));
+  });
+
+  it('제압 사격: 기관총 기본 제압(×0.8)보다 강하게 묶는다', () => {
+    expect(FX.pinning.slowMul).toBeLessThan(BALANCE.squadWeapons.mg.hitSlow!.mul);
+    expect(FX.pinning.sec).toBeGreaterThan(BALANCE.squadWeapons.mg.hitSlow!.sec);
+  });
+
   it('투지: 반경 150 안 적을 처치하면 HP 2 회복 (멀면 없음)', () => {
     const s = one('assault', ['assault_grit']);
     const m = s.squad[0];

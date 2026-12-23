@@ -564,8 +564,11 @@ export const BALANCE = {
     spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
     /** 일제 포격: durationSec 동안 rockets 발 */
     barrage: { rockets: 6 },
-    /** 제압 사격: 기관총에 맞은 적 sec 동안 이동 ×slowMul */
-    pinning: { sec: 1, slowMul: 0.75 },
+    /**
+     * 제압 사격: 기관총에 맞은 적 sec 동안 이동 ×slowMul. 기관총 기본 제압(×0.8, 12.8)과 겹치지 않고 강한 쪽이라,
+     * 예전 ×0.75·1초는 기본과 거의 같았다 (2026-12-23 level-design: 예비 로켓보다 13.7%p 낮음) → ×0.55·1.5초 [잠정]
+     */
+    pinning: { sec: 1.5, slowMul: 0.55 },
     /** 부식 탄두: 로켓에 맞은 적 sec 동안 받는 피해 ×damageMul */
     corrode: { sec: 5, damageMul: 1.2 },
     /** 충격 탄두: 로켓 폭발이 반경 안 적을 밀어내는 거리 */
@@ -594,7 +597,9 @@ export const BALANCE = {
     morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85 },
     /** 결정 54 돌격: 돌파 사격 밀어내기(반경 150 안 명중), 재빠른 몸놀림 피격 뒤 이동, 투지 근접 처치 회복, 치고 빠지기, 반격 충격, 광란 돌격 [잠정] */
     breachPush: { push: 14 },
-    quickRecover: { sec: 1.5, speedBonus: 0.25 },
+    // 재빠른 몸놀림: 피격 뒤 sec 동안 이동 +speedBonus, 받는 피해 −damageCut
+    // (damageCut 은 2026-12-23 추가: level-design 측정에서 돌파 사격보다 16%p 낮음) [잠정]
+    quickRecover: { sec: 1.5, speedBonus: 0.25, damageCut: 0.3 },
     grit: { heal: 2, radius: 150 },
     hitAndRun: { sec: 1, speedBonus: 0.25, fireRateBonus: 0.25 },
     counter: { radius: 110, push: 70, damage: 20 },
