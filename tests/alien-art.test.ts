@@ -164,6 +164,12 @@ describe('외형·자세 고르기', () => {
     }
   });
 
+  it('시민을 붙잡은 번식체는 대원과 멀어도 갈고리를 벌렸다 죈다', () => {
+    const cols = [1.4, 1.2, 0.9, 0.7].map((grabLeft) => chooseColumn(enemy({ role: 'infector', grabLeft }), 'infector', 0, 300, false, 1) - LOOKS.infector.frames);
+    expect(new Set(cols)).toEqual(new Set([1, 2]));
+    expect(chooseColumn(enemy({ role: 'infector', grabLeft: 0 }), 'infector', 0, 300, false, 1)).toBe(0);
+  });
+
   it('강하체는 땅·상승·비행·멈춤이 서로 다르게 보인다', () => {
     const g = (phase: 'ground' | 'rise' | 'air' | 'stall', timer: number) =>
       enemy({ role: 'glider', glide: { phase, timer, tx: 100, ty: 0 }, ranged: { kind: 'spitter', mode: 'move', timer: 0, dirX: 1, dirY: 0 } });

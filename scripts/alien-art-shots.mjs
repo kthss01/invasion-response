@@ -1,6 +1,6 @@
 // 외계인 그림 확인용 촬영 (E2E 빌드의 검증 훅 사용): 전투 장면 1배·3배, 보스 예고.
 // 사용법: node scripts/alien-art-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
-// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), drone(보수 드론: 위는 수리, 아래는 자폭 예고), flank(옆으로 도는 척후체), glider(강하체: 땅·상승·비행·착지 뒤 멈춤), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
+// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), host(숙주: 평소·부화 예고·터진 직후), drone(보수 드론: 위는 수리, 아래는 자폭 예고), flank(옆으로 도는 척후체), glider(강하체: 땅·상승·비행·착지 뒤 멈춤), grab(번식체: 왼쪽은 붙잡음, 오른쪽은 쫓는 중), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
@@ -27,7 +27,25 @@ async function scene(name) {
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => '__sl' in window);
   const late = LATE[name];
-  if (late) await page.evaluate(async (c) => {
+  if (name === 'grab') await page.evaluate(async () => {
+    const sl = window.__sl;
+    await sl.imagesSettled();
+    sl.startChapter(4, 42);
+    const s = sl.app.state;
+    s.balance = structuredClone(s.balance);
+    for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+    for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+    s.balance.infestation.grabTime = 20;
+    sl.fastForward(0.1);
+    const p = s.player;
+    // 왼쪽 시민은 곧바로 붙잡히고, 오른쪽 시민에게는 번식체가 달려간다 (촬영 전용)
+    [[-130, 60], [185, -70]].forEach(([x, y], i) => Object.assign(s.objective.civilians[i], { x: p.x + x, y: p.y + y }));
+    for (const [x, y, speed] of [[-150, 60, 100], [110, 85, 40]]) {
+      sl.spawnEnemy('runner', p.x + x, p.y + y);
+      Object.assign(s.enemies[s.enemies.length - 1], { role: 'infector', speed, hp: 1e6, maxHp: 1e6 });
+    }
+  });
+  else if (late) await page.evaluate(async (c) => {
     const sl = window.__sl;
     await sl.imagesSettled();
     sl.startChapter(c.chapter, 42);

@@ -3,6 +3,7 @@ import { ALIEN_SKINS, skinForEnemy, type CrowdFamily } from '../../content/visua
 import type { Balance } from '../../content/balance';
 import { isCrowdFrozen, isPackLeader } from '../../simulation/crowdRoles';
 import { isAirborne } from '../../simulation/gliders';
+import { isGrabbing } from '../../simulation/infestation';
 import type { Enemy } from '../../simulation/state';
 import type { Trim } from './body';
 import { DIRS, variant, type AlienVariant, type LookId } from './bake';
@@ -78,6 +79,7 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   if (e.suppressed || isCrowdFrozen(e)) return hurt;
   if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
   if (e.drone?.mode === 'arming') return wind + 1;
+  if (isGrabbing(e)) return Math.floor(e.grabLeft! * 4) % 2 ? strike : wind + 1; // 시민을 붙잡은 번식체: 갈고리를 벌렸다 죈다
   if (e.glide && e.glide.phase !== 'ground') {
     // 날아오르기 직전 움츠렸다가 날갯짓한다. 착지한 뒤에는 멈춰 있다
     if (e.glide.phase === 'stall') return e.hitFlash > 0 ? hurt : 0;

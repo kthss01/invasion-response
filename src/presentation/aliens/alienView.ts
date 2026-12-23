@@ -2,9 +2,10 @@
 // 처치된 자리에는 쓰러지는 동작을 잠깐 남긴다. 시뮬레이션 상태와 난수는 건드리지 않는다.
 import { PIXEL, type CrowdFamily } from '../../content/visuals';
 import { isAirborne } from '../../simulation/gliders';
+import { isGrabbing } from '../../simulation/infestation';
 import type { Enemy, RunState } from '../../simulation/state';
 import { visualSettings } from '../visualSettings';
-import type { AlienVariant } from './bake';
+import { DIRS, type AlienVariant } from './bake';
 import { LOOKS } from './catalog';
 import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift } from './choose';
 import { AlienSheets } from './sheets';
@@ -149,7 +150,13 @@ export class AlienView {
       if (!m) {
         m = { kind: e.kind, v, x: e.x, y: e.y, row: -1, scale: 1, moving: e.speed > 0, seen: 0, flashUntil: -1 };
         this.memory.set(e.id, m);
-      } else if (advanced) m.moving = Math.abs(e.x - m.x) + Math.abs(e.y - m.y) > 0.05;
+      } else if (e.role === 'infector' && near - e.radius > 30) {
+        // 번식체는 대원이 아니라 시민을 쫓는다: 움직인 쪽을 보고, 멈추거나 붙잡는 동안(밀려나도)에는 보던 쪽을 지킨다
+        const [mx, my] = [e.x - m.x, e.y - m.y];
+        if (!isGrabbing(e) && Math.abs(mx) + Math.abs(my) > 0.4) angle = Math.atan2(my, mx);
+        else if (m.row >= 0) angle = (m.row / DIRS) * Math.PI * 2;
+      }
+      if (advanced && m.seen > 0) m.moving = Math.abs(e.x - m.x) + Math.abs(e.y - m.y) > 0.05;
       if (v.look === 'brute' && v.trim.stage && !m.v.trim.stage && m.v.look === 'brute' && m.seen === this.frame - 1) this.breakArmor(m, e, time);
       m.v = v;
       m.x = e.x;
