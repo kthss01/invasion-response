@@ -197,6 +197,18 @@ const hangarInfo = await page.evaluate(() => ({
 }));
 check('격납고: 기체 2·파일럿 2(초상)·성능 비교 표', hangarInfo.crafts === 2 && hangarInfo.pilots === 2 && hangarInfo.faces === 2 && hangarInfo.compare >= 6, JSON.stringify(hangarInfo));
 await shot('5c-hangar');
+// 디자인 공통 규칙(08): 1366×768에서 격납고 창이 스크롤 없이 들어간다
+{
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.waitForTimeout(150);
+  const fit = await page.evaluate(() => {
+    const p = document.querySelector('.hangar-overlay .hangar-panel');
+    return p ? { scroll: p.scrollHeight, client: p.clientHeight } : null;
+  });
+  check('격납고 창: 1366×768에서 스크롤 없음', fit !== null && fit.scroll <= fit.client + 1, JSON.stringify(fit));
+  if (vp) await page.setViewportSize(vp);
+}
 const before = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.interceptorId));
 await page.locator('.hangar-overlay .hangar-assign').first().selectOption(before[1]);
 await page.waitForTimeout(100);
