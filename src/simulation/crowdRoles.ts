@@ -1,5 +1,6 @@
 // 군중 역할 행동 (docs/design/03-enemies.md 3.6.4, 개정 3·결정 58) [잠정].
 // 무리장과 굳음: 잿빛 척후체가 무리로 나오고, 무리장을 잡으면 무리가 잠깐 굳는다.
+// 갑주 파괴: 갑주 돌격체는 HP 절반까지 피해를 덜 받고, 등껍질이 깨지면 맨몸으로 빨라진다.
 // enemies.ts·combat.ts·weapons.ts 는 이 파일의 함수만 부른다. 난수를 쓰지 않는다(같은 시드 결정성, 기존 난수열 유지).
 import { distSq } from '../core/math';
 import { createEnemy } from './enemies';
@@ -35,6 +36,7 @@ function aliveLeaders(state: RunState): number {
  * @returns 더 만든 무리원 수
  */
 export function onCrowdSpawned(state: RunState, e: Enemy, room: number): number {
+  giveCrowdArmor(e);
   if (e.kind !== 'chaser' || e.ranged || e.role || e.variant === 'elite') return 0;
   const from = packStartTime(state);
   if (from === null || state.time < from) return 0;
@@ -110,4 +112,32 @@ export function onCrowdEnemyKilled(state: RunState, e: Enemy): void {
     n++;
   }
   state.events.push({ type: 'packBroken', id: e.id, x: e.x, y: e.y, members: n });
+}
+
+/**
+ * 갑주를 입힌다: 생성 표(updateSpawning)·테스트 모드 생성으로 나온 일반 갑주 돌격체만.
+ * 지휘 개체·포획 대상·원거리·역할·구조물·응답회처럼 외형만 빌린 적과 직접 만든 적(createEnemy)에는 걸지 않는다
+ */
+export function giveCrowdArmor(e: Enemy): void {
+  if (e.kind === 'brute' && !e.ranged && !e.role && !e.commander && e.captureHp === 0 && !e.fixed && !e.rival) e.armorBroken = false;
+}
+
+/** 갑주가 있는가 (깨졌어도 true) */
+export function hasCrowdArmor(e: Enemy): boolean {
+  return e.armorBroken !== undefined;
+}
+
+/** 받는 피해 배율: 깨지기 전 갑주 돌격체는 armor.damageMul */
+export function crowdDamageMul(state: RunState, e: Enemy): number {
+  return e.armorBroken === false ? state.balance.crowdRoles.armor.damageMul : 1;
+}
+
+/** HP 피해 직후 부른다 (combat.ts): HP 가 threshold 아래로 내려가면 등껍질이 깨지고 빨라진다. 죽는 피해면 깨짐 이벤트 없이 끝난다 */
+export function onCrowdDamaged(state: RunState, e: Enemy): void {
+  if (e.armorBroken !== false || e.hp <= 0) return;
+  const a = state.balance.crowdRoles.armor;
+  if (e.hp > e.maxHp * a.threshold) return;
+  e.armorBroken = true;
+  e.speed *= a.brokenSpeedMul;
+  state.events.push({ type: 'armorBroken', id: e.id, x: e.x, y: e.y });
 }

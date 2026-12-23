@@ -1,10 +1,10 @@
-// 군중 역할 행동 (03 3.6.4): 무리장과 굳음.
+// 군중 역할 행동 (03 3.6.4): 무리장과 굳음, 갑주 파괴.
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
 import { validateBalance } from '../src/content/validate';
 import { damageEnemy } from '../src/simulation/combat';
-import { isPackLeader } from '../src/simulation/crowdRoles';
+import { giveCrowdArmor, hasCrowdArmor, isPackLeader } from '../src/simulation/crowdRoles';
 import { createEnemy } from '../src/simulation/enemies';
 import { step } from '../src/simulation/simulation';
 import type { Enemy, RunState } from '../src/simulation/state';
@@ -143,5 +143,90 @@ describe('무리장과 굳음 (03 3.6.4)', () => {
     run(a, 15);
     run(b, 15);
     expect(snap(a)).toBe(snap(b));
+  });
+});
+
+describe('갑주 파괴 (03 3.6.4)', () => {
+  const armorRun = () => {
+    const s = squadRun(quietBalance(noFire));
+    placeSquad(s, 0, 0);
+    return s;
+  };
+  /** 생성 표에서 나온 것처럼 갑주를 입힌 갑주 돌격체 */
+  const armored = (s: RunState, x = 600, y = 0) => {
+    const e = createEnemy(s, 'brute', x, y);
+    giveCrowdArmor(e);
+    return e;
+  };
+
+  it('깨지기 전에는 받는 피해 ×damageMul, HP 절반 아래로 내려가면 깨지고 그 뒤에는 그대로 받는다', () => {
+    const s = armorRun();
+    const a = s.balance.crowdRoles.armor;
+    const e = armored(s);
+    expect(hasCrowdArmor(e)).toBe(true);
+    damageEnemy(s, e, 20);
+    expect(e.hp).toBe(e.maxHp - Math.round(20 * a.damageMul));
+    expect(e.armorBroken).toBeFalsy();
+    // 절반 아래로
+    damageEnemy(s, e, Math.ceil((e.hp - e.maxHp * a.threshold) / a.damageMul) + 2);
+    expect(e.armorBroken).toBe(true);
+    expect(s.events.filter((ev) => ev.type === 'armorBroken')).toHaveLength(1);
+    const hp = e.hp;
+    damageEnemy(s, e, 10);
+    expect(e.hp).toBe(hp - 10);
+    // 한 번만 깨진다
+    damageEnemy(s, e, 1);
+    expect(s.events.filter((ev) => ev.type === 'armorBroken')).toHaveLength(1);
+  });
+
+  it('깨지면 이동이 brokenSpeedMul 배 빨라진다', () => {
+    const s = armorRun();
+    const e = armored(s);
+    const v = e.speed;
+    damageEnemy(s, e, e.maxHp);
+    expect(e.alive).toBe(true); // 감소 때문에 한 번에 죽지 않는다
+    expect(e.armorBroken).toBe(true);
+    expect(e.speed).toBeCloseTo(v * s.balance.crowdRoles.armor.brokenSpeedMul);
+  });
+
+  it('한 번에 죽는 피해면 깨짐 이벤트 없이 죽는다', () => {
+    const s = armorRun();
+    const e = armored(s);
+    expect(damageEnemy(s, e, 1e6)).toBe(true);
+    expect(s.events.some((ev) => ev.type === 'armorBroken')).toBe(false);
+  });
+
+  it('기본 HP 77 에 감소를 더한 유효 체력은 개정 전(HP 90)과 거의 같다', () => {
+    const a = BALANCE.crowdRoles.armor;
+    const hp = BALANCE.enemies.brute.hp;
+    const effective = (hp * (1 - a.threshold)) / a.damageMul + hp * a.threshold;
+    expect(Math.abs(effective - 90) / 90).toBeLessThan(0.05);
+  });
+
+  it('지휘 개체·구조물·원거리·역할처럼 갑주 돌격체 외형만 빌린 적에는 걸지 않는다', () => {
+    const s = armorRun();
+    const make = (f: (e: Enemy) => void) => {
+      const e = createEnemy(s, 'brute', 600, 0);
+      f(e);
+      giveCrowdArmor(e);
+      return e;
+    };
+    expect(hasCrowdArmor(make((e) => (e.commander = true)))).toBe(false);
+    expect(hasCrowdArmor(make((e) => (e.fixed = true)))).toBe(false);
+    expect(hasCrowdArmor(make((e) => (e.role = 'outpost_spire')))).toBe(false);
+    expect(hasCrowdArmor(make((e) => (e.captureHp = 10)))).toBe(false);
+    const chaser = createEnemy(s, 'chaser', 0, 600);
+    giveCrowdArmor(chaser);
+    expect(hasCrowdArmor(chaser)).toBe(false);
+    // 직접 만든 갑주 돌격체(시험용 표적·구조물 등)에는 갑주가 없다
+    expect(hasCrowdArmor(createEnemy(s, 'brute', 0, -600))).toBe(false);
+  });
+
+  it('생성 표에서 나온 갑주 돌격체는 갑주를 입는다', () => {
+    const s = squadRun(quietBalance((b) => (b.spawn.schedule = [{ from: 0, to: 1000, rate: 4, weights: { brute: 1 } }])));
+    run(s, 2);
+    const brutes = s.enemies.filter((e) => e.kind === 'brute');
+    expect(brutes.length).toBeGreaterThan(0);
+    expect(brutes.every(hasCrowdArmor)).toBe(true);
   });
 });

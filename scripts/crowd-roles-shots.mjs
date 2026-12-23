@@ -1,6 +1,7 @@
 // 군중 역할 행동 확인용 촬영 (03 3.6.4, E2E 빌드의 검증 훅 사용). 같은 시드·같은 진행이라 전후를 나란히 비교할 수 있다.
 // 사용법: node scripts/crowd-roles-shots.mjs <e2e 빌드 URL> <저장 폴더> [장면,장면...]
-// 장면: off(무리장 끔 = 개정 전), pack(무리장과 무리원), frozen(무리장 처치 직후 굳은 무리)
+// 장면: off(무리장 끔 = 개정 전), pack(무리장과 무리원), frozen(무리장 처치 직후 굳은 무리),
+//       armor-intact(갑주 돌격체 5기, 깨지기 전), armor-broken(같은 배치에서 3기가 깨짐)
 // 컴퓨터 부하를 줄이려고 장면을 한 탭씩 차례로 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -23,6 +24,20 @@ async function scene(name) {
     sl.app.startRun(42);
     const s = sl.app.state;
     s.balance = structuredClone(s.balance);
+    if (scene.startsWith('armor')) {
+      // 갑주 돌격체 5기를 분대 둘레에 세운다. 깨짐은 combat.ts onCrowdDamaged 와 같은 상태 변화만 흉내 낸다 (촬영 전용)
+      for (const seg of s.balance.spawn.schedule) seg.rate = 0;
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      s.balance.classKits.rocket.damage = 0;
+      for (const m of s.squad) m.hp = m.maxHp = 1e9;
+      sl.fastForward(8); // 투입 수송기가 떠난 뒤
+      const p = s.player;
+      for (let i = 0; i < 5; i++) sl.spawnEnemy('brute', p.x + 70 + (i % 3) * 52, p.y - 60 + Math.floor(i / 3) * 70 + (i % 2) * 14);
+      const brutes = s.enemies.filter((e) => e.alive && e.kind === 'brute');
+      if (scene === 'armor-broken') for (const e of brutes.slice(0, 3)) e.armorBroken = true;
+      sl.fastForward(1 / 60);
+      return { brutes: brutes.length, broken: brutes.filter((e) => e.armorBroken).length };
+    }
     // 잿빛 척후체만, 무리장 0초부터 (off 장면은 끈다). 대원은 죽지 않고 쏘지 않는다
     s.balance.spawn.schedule = [{ from: 0, to: 1000, rate: 6, weights: { chaser: 1 } }];
     s.balance.crowdRoles.packs.from = scene === 'off' ? 1e9 : 0;

@@ -202,7 +202,7 @@ export const BALANCE = {
   enemies: {
     chaser: { hp: 25, speed: 75, contactDamage: 8, xp: 1, radius: 12 },
     runner: { hp: 15, speed: 150, contactDamage: 6, xp: 1, radius: 10 },
-    brute: { hp: 90, speed: 50, contactDamage: 16, xp: 3, radius: 18 },
+    brute: { hp: 77, speed: 50, contactDamage: 16, xp: 3, radius: 18 }, // 갑주 파괴(crowdRoles.armor)로 90 → 77: 유효 체력 +17% 를 되돌려 처치 시간 유지 [잠정]
   } as Record<EnemyKind, EnemyStats>,
   // [잠정] 챕터 2부터 등장하는 원거리 사격 개체. 챕터 1 생성 일정에는 없다.
   ranged: {
@@ -458,8 +458,11 @@ export const BALANCE = {
    * (무리 크기 sizeMin~sizeMax, 무리원 수만큼 생성 예산을 미리 쓴다 — 총 적 수는 그대로). 동시 무리장은 maxLeaders 기까지.
    * 무리장 HP ×leaderHpMul·크기 ×leaderRadiusMul, 살아 있으면 반경 auraRadius 안 무리원 이동 ×auraSpeedMul.
    * 무리장이 죽으면 무리원은 freezeTime 초 굳는다(이동·접촉 피해 0). 작전별 시작 시각·끄기는 ChapterDef.packs
+   * armor (갑주 파괴): 일반 갑주 돌격체는 HP 가 threshold 비율 아래가 되기 전까지 받는 피해 ×damageMul, 깨진 뒤 이동 ×brokenSpeedMul.
+   * damageMul 1 이면 끈 것과 같다
    */
   crowdRoles: {
+    armor: { threshold: 0.5, damageMul: 0.75, brokenSpeedMul: 1.2 },
     packs: { from: 175, every: 8, sizeMin: 4, sizeMax: 6, maxLeaders: 3, leaderHpMul: 3, leaderRadiusMul: 1.2, auraRadius: 90, auraSpeedMul: 1.1, freezeTime: 1, spacing: 26 },
   },
   /**

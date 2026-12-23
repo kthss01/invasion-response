@@ -1,7 +1,7 @@
 // 피해 계산, 적 사망 처리, 보상 생성. 사망과 보상은 이 파일 한 곳에서만 처리한다.
 import { enemyDamageTakenMul, onSoldierKill } from './abilities';
 import { chapterDamageMul, onChapterEnemyKilled } from './chapterThreats';
-import { onCrowdEnemyKilled } from './crowdRoles';
+import { crowdDamageMul, onCrowdDamaged, onCrowdEnemyKilled } from './crowdRoles';
 import { dropLoot } from './loot';
 import type { Enemy, RunState } from './state';
 
@@ -41,6 +41,8 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
       return false;
     }
   }
+  // 갑주 파괴 전 피해 감소 (03 3.6.4)
+  if (enemy.armorBroken === false) amount = Math.max(1, Math.round(amount * crowdDamageMul(state, enemy)));
   // 기여 기록: 남은 보호막 + HP 를 넘는 몫은 세지 않는다
   const dealer = owner >= 0 ? state.squad[owner] : undefined;
   if (dealer) dealer.damageDealt += Math.min(amount, Math.max(0, enemy.hp) + (enemy.elite?.shield ?? 0));
@@ -58,6 +60,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   }
   enemy.hp -= hpDamage;
   enemy.hitFlash = 0.1;
+  if (enemy.armorBroken === false && hpDamage > 0) onCrowdDamaged(state, enemy); // 갑주가 깨지는가
   state.events.push({
     type: 'enemyHit',
     id: enemy.id,

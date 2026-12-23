@@ -1,6 +1,7 @@
 // 테스트 모드 런 보조 기능 (결정 40): 적 즉시 생성·즉시 탈출 요청·수송기 즉시 착륙.
 // 모두 state.sandbox 가 있는 런(테스트 모드 런)에서만 동작하고, 그 밖의 런에서는 아무것도 하지 않는다.
 // 시뮬레이션 규칙은 바꾸지 않고 기존 생성 함수·명령 큐를 그대로 부른다. 앱이 틱 사이에 부른다.
+import { giveCrowdArmor } from '../simulation/crowdRoles';
 import { createEnemy, createSpawn, makeElite } from '../simulation/enemies';
 import { queueCommand } from '../simulation/commands';
 import type { Enemy, RunState, SandboxRunOptions } from '../simulation/state';
@@ -91,6 +92,7 @@ export function sandboxSpawn(state: RunState | null, kind: SandboxSpawnKind, cou
       continue;
     }
     const e = createSpawn(state, kind, p.x, p.y);
+    giveCrowdArmor(e); // 갑주 파괴 (03 3.6.4): 생성 표의 갑주 돌격체와 같게
     if (elite) makeElite(state, e);
     n++;
   }

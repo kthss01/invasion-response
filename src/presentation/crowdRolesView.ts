@@ -1,5 +1,6 @@
 // 군중 역할 표시 (03 3.6.4·3.6.7) [잠정, 벡터 임시 그림]. 상태를 읽기만 한다.
 // 무리장: 감각 띠 2줄(자홍) + 무리원과 잇는 1px 자홍 선. 굳은 무리원: 회색 막과 끊긴 띠.
+// 갑주 파괴: 깨진 갑주 돌격체는 몸 둘레에 갈라진 등껍질 조각(흰 선)과 드러난 붉은 살.
 // 전용 그림은 alien-art 가 role·pack 상태로 고르게 바꿀 수 있다(같은 상태 필드를 쓰면 된다).
 import { isPackLeader } from '../simulation/crowdRoles';
 import type { Enemy, RunState } from '../simulation/state';
@@ -11,6 +12,7 @@ const leaders = new Map<number, Enemy>();
 
 /** 적 몸 위에 덧그린다 (카메라 변환이 걸린 상태) */
 export function drawCrowdRoles(ctx: CanvasRenderingContext2D, state: RunState, time: number, inView: (x: number, y: number, m: number) => boolean): void {
+  drawBrokenArmor(ctx, state, inView);
   if (!state.crowd) return;
   leaders.clear();
   for (const e of state.enemies) if (e.alive && isPackLeader(e)) leaders.set(e.id, e);
@@ -53,6 +55,31 @@ export function drawCrowdRoles(ctx: CanvasRenderingContext2D, state: RunState, t
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+/** 깨진 등껍질: 몸 둘레 갈라진 조각 4개(흰 선)와 가운데 드러난 붉은 살 */
+function drawBrokenArmor(ctx: CanvasRenderingContext2D, state: RunState, inView: (x: number, y: number, m: number) => boolean): void {
+  ctx.save();
+  for (const e of state.enemies) {
+    if (!e.alive || !e.armorBroken || !inView(e.x, e.y, e.radius + 8)) continue;
+    const r = e.radius;
+    ctx.fillStyle = 'rgba(255,90,90,0.35)';
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f4f1ea';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (e.id * 0.7 + i * Math.PI * 0.5) % (Math.PI * 2);
+      const x0 = e.x + Math.cos(a) * r * 0.75;
+      const y0 = e.y + Math.sin(a) * r * 0.75;
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + Math.cos(a + 0.9) * r * 0.45, y0 + Math.sin(a + 0.9) * r * 0.45);
+    }
+    ctx.stroke();
   }
   ctx.restore();
 }

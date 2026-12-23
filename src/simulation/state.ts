@@ -287,6 +287,8 @@ export interface Enemy {
   rival?: RivalAgent;
   /** 무리 (crowdRoles.ts, 03 3.6.4): 무리장 id(자기 id 면 무리장, -1 이면 무리 해산), 굳음 남은 시간, 무리장 곁 가속 여부 */
   pack?: { leaderId: number; frozen: number; boosted: boolean };
+  /** 갑주 파괴 (crowdRoles.ts, 03 3.6.4): 없음 = 갑주 없음, false = 갑주(피해 감소), true = 깨짐(빨라짐) */
+  armorBroken?: boolean;
 }
 
 export type EnemyRole = 'linker' | 'infector' | 'outpost_spire' | 'brood_mother' | 'walker' | 'nest_controller' | 'overseer' | 'origin' | 'rival_agent';
@@ -463,6 +465,8 @@ export type GameEvent =
   /** 무리장 등장 / 처치로 무리가 굳음 (crowdRoles.ts). members = 함께 나온·굳은 무리원 수 */
   | { type: 'packSpawned'; id: number; x: number; y: number; members: number }
   | { type: 'packBroken'; id: number; x: number; y: number; members: number }
+  /** 갑주 돌격체의 등껍질이 깨짐 (crowdRoles.ts): 흰빛 1프레임·파편·깨지는 소리 */
+  | { type: 'armorBroken'; id: number; x: number; y: number }
   | { type: 'eliteSummon'; x: number; y: number; count: number }
   /** 연결체 연결선이 이어짐 / 끊김(원천 사망·연막·대상 사망) */
   | { type: 'linkFormed'; sourceId: number; targetId: number }
