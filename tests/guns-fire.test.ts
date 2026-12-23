@@ -439,7 +439,7 @@ describe('기관총 제압 화기 (결정 44, 12.8)', () => {
       b += walk.s.events.filter((ev) => ev.type === 'soldierFired').length;
       walk.s.events.length = 0;
     }
-    expect(b).toBeLessThan(a * 0.6);
+    expect(b).toBeLessThan(a * 0.85);
   });
 
   it('사거리는 소총의 ×1.2, 경기관총도 거치(대기 0.8초)', () => {

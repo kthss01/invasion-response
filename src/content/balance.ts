@@ -307,9 +307,10 @@ export const BALANCE = {
     autoShotgun: { cooldown: 0.32, burst: 1, burstInterval: 0, damage: 6.5, range: 275, speed: 620, radius: 3, spread: 0.2, pellets: 5, cone: 0.5, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 8, reloadTime: 2.6, reloadPerRound: false },
     // 지정사수 소총: 반자동 연사, 피해 중간, 사거리 김, 관통 없음, 10발 — 초당 약 25
     dmr: { cooldown: 0.45, burst: 1, burstInterval: 0, damage: 16, range: 700, speed: 1150, radius: 4, spread: 0.05, pellets: 1, cone: 0, pierce: 0, heatTime: 0, heatSpreadMul: 1, magazine: 10, reloadTime: 2.0, reloadPerRound: false, moveSpreadMul: 1.25 },
-    // 중기관총 (12.7 중화기병 대표 무기, 12.8): 한 발 5, 탄 150, 장전 4.5초, 멈춘 지 0.5초 뒤 거치, 걸으며 쏘면 연사 ×0.45·퍼짐 ×1.6, 가열 큼.
-    // 장전 포함 초당(전탄, 관통 제외): 걸으며 약 16, 서서 예열 약 32, 거치 약 39 (가장 강함)
-    hmg: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 5, range: 480, speed: 760, radius: 3, spread: 0.28, pellets: 1, cone: 0, pierce: 1, heatTime: 3, heatSpreadMul: 2.2, magazine: 150, reloadTime: 4.5, reloadPerRound: false, moveSpreadMul: 1.6, moveRateMul: 0.45, firingMoveMul: 0.85, spinUp: { time: 1, from: 0.5, to: 1.6 }, brace: { delay: 0.5, spreadMul: 0.5, damageMul: 1.2 }, hitSlow: { sec: 0.6, mul: 0.8 }, tracerEvery: 3 },
+    // 중기관총 (12.7 중화기병 대표 무기, 12.8): 한 발 5, 탄 150, 장전 4.5초, 멈춘 지 0.5초 뒤 거치, 걸으며 쏘면 연사 ×0.7·퍼짐 ×1.6, 가열 큼.
+    // 장전 포함 초당(전탄, 관통 제외): 걸으며 약 24(퍼짐이 커 실제 명중은 돌격소총보다 낮다), 서서 예열 약 32, 거치 약 39 (가장 강함)
+    // 2026-12-24: 걸으며 연사 ×0.45 → ×0.7. 중화기 4명 분대가 초반 작전(2개월)에서 19~38%로 무너져서 올렸다 (squad-meta 측정) [잠정]
+    hmg: { cooldown: 0.2, burst: 1, burstInterval: 0, damage: 5, range: 480, speed: 760, radius: 3, spread: 0.28, pellets: 1, cone: 0, pierce: 1, heatTime: 3, heatSpreadMul: 2.2, magazine: 150, reloadTime: 4.5, reloadPerRound: false, moveSpreadMul: 1.6, moveRateMul: 0.7, firingMoveMul: 0.85, spinUp: { time: 1, from: 0.5, to: 1.6 }, brace: { delay: 0.5, spreadMul: 0.5, damageMul: 1.2 }, hitSlow: { sec: 0.6, mul: 0.8 }, tracerEvery: 3 },
   } as Record<SquadWeaponKind, SquadWeaponStats> & Partial<Record<GunId, SquadWeaponStats>>,
   /**
    * 사격 방식 보정 (결정 38, 분대 설계 12.5) [잠정]. 총마다 기본 방식은 보정 없음(위 수치 그대로)이고, 여기에는 다른 방식만 적는다.
