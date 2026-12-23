@@ -21,8 +21,10 @@ import {
   type MonthlyReport,
   type StrategyEvent,
   listFoundry,
+  missionResourceHints,
   pilotOf,
   readyInterceptors,
+  resourceShortages,
   listResearch,
   nowHour,
   passHours,
@@ -156,7 +158,7 @@ function shortcuts(c: CampaignState): ShortcutView[] {
     ops: { note: c.missions.length > 0 ? `작전 ${c.missions.length}` : undefined, alert: c.missions.some((m) => m.story) },
     lab: researching ? { note: '연구 중' } : { note: '과제 없음', alert: true },
     barracks: promotable ? { note: '진급', alert: true } : {},
-    hangar: { note: '출격 준비' },
+    hangar: { note: `대기 ${readyInterceptors(c).length}기`, alert: readyInterceptors(c).length === 0 && c.interceptors.length > 0 },
   };
   return DEFAULT_SHORTCUTS.map((d) => ({ ...d, ...notes[d.id] }));
 }
@@ -318,6 +320,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     funding: r.funding,
     ...lonLatToMap(r.lon, r.lat),
   }));
+  const shortages = resourceShortages(c);
   const missions: MissionPinView[] = c.missions.map((m) => {
     const pin: MissionPinView = {
       id: m.id,
@@ -331,7 +334,9 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
       panicIfIgnored: panicIfIgnored(c, m),
       site: m.region,
       difficulty: m.difficulty,
+      gains: missionResourceHints(c, m, shortages).map((h) => ({ name: h.name, amount: h.amount, short: h.short, unlocks: h.unlocks, story: h.story })),
     };
+    if (m.staffReward) pin.staffText = `${m.staffReward.kind === 'scientists' ? '과학자' : '기술자'} +${m.staffReward.count}`;
     if (m.groupId) pin.groupId = m.groupId;
     const chapter = storyChapter(m);
     if (chapter !== undefined) pin.chapter = chapter;
@@ -386,6 +391,7 @@ const PANIC_TEXT = (d: Record<string, number>): string =>
 export function strategyAlerts(clock: CommandClock, c: CampaignState, events: readonly StrategyEvent[]): AlertView[] {
   const out: AlertView[] = [];
   const id = (): string => `alert-${clock.nextAlertId++}`;
+  const lost: Extract<StrategyEvent, { kind: 'missionIgnored' }>[] = [];
   for (const e of events) {
     switch (e.kind) {
       case 'abduction': {
@@ -474,8 +480,30 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
         // 요청 만료·납품과 인력 보상은 카드 없이 지나간다 (정비소·디브리핑이 보여 준다)
         break;
       case 'missionIgnored':
-        // 미대응은 공포 변화로만 남기고 카드는 띄우지 않는다 (지도 공포 막대가 바뀐다)
+        // 한 번에 놓친 작전은 카드 하나로 묶는다 (아래 lost)
+        lost.push(e);
         break;
+      case 'resourceMission': {
+        const m = c.missions.find((x) => x.id === e.missionId);
+        const hints = m ? missionResourceHints(c, m) : [];
+        const need = hints.filter((h) => h.short).map((h) => h.name);
+        out.push({
+          id: id(),
+          type: 'resourceMission',
+          title: `${e.origin === 'salvage' ? '잔해 수집' : '보급품 확보'} — ${regionName(e.regionId)}`,
+          body: [
+            m ? `${m.region} · ${hints.map((h) => `${h.name} +${h.amount}`).join(', ') || '재료 보상'}` : '재료를 회수할 기회가 생겼다',
+            need.length > 0 ? `지금 모자란 ${need.join('·')}을(를) 채울 수 있다.` : '놓쳐도 공포는 오르지 않는다.',
+          ],
+          regionId: e.regionId,
+          targetId: e.missionId,
+          actions: [
+            { id: 'openMission', label: '작전실로' },
+            { id: 'dismiss', label: '나중에' },
+          ],
+        });
+        break;
+      }
       case 'satelliteBuilt':
         out.push({
           id: id(),
@@ -537,6 +565,17 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
         });
         break;
     }
+  }
+  if (lost.length > 0) {
+    const what: Record<string, string> = { abduction: '납치', terror: '테러', council: '협약 특수 임무', landed: '착륙지' };
+    out.push({
+      id: id(),
+      type: 'missionLost',
+      title: lost.length === 1 ? `작전 기회 상실 — ${regionName(lost[0].regionId)}` : `작전 기회 상실 ${lost.length}건`,
+      body: [lost.map((e) => `${what[e.origin] ?? '작전'} · ${regionName(e.regionId)}`).join(', '), '시한 안에 대응하지 못해 그 지역 공포가 올랐다.'],
+      regionId: lost[0].regionId,
+      actions: [{ id: 'dismiss', label: '확인' }],
+    });
   }
   return out;
 }

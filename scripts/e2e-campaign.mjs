@@ -322,6 +322,19 @@ check('편대 결과: 두 기체 모두 출격·정비 반영, 카드에 기체�
 await shot('7e-squadron-result');
 await clearCards(page);
 await page.keyboard.press('Escape');
+// 아래 메뉴 "격납고" → 요격기 격납고 창 (결정 47·48), 닫으면 지휘소
+// 시드에 따라 다음 사건 카드(비행체 탐지 등)가 이어서 뜰 수 있다: 남은 카드는 맨 뒤 선택지로 넘긴다
+for (let i = 0; i < 6 && (await page.locator('.command-screen .event-card').count()) > 0; i++) {
+  await page.locator('.command-screen .event-card .ev-opt').last().click();
+  await page.waitForTimeout(100);
+}
+const hangarNote = await page.locator('.sc-btn[data-shortcut="hangar"]').textContent();
+await page.locator('.sc-btn[data-shortcut="hangar"]').click();
+await page.waitForSelector('.hangar-overlay', { timeout: 3000 });
+check('지휘소 격납고 버튼 → 요격기 격납고 창 (대기 기체 수 표시)', (await page.locator('.hangar-overlay .hangar-craft').count()) === 2 && /대기 \d기/.test(hangarNote), hangarNote);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+check('격납고 창 닫기 → 지휘소 유지', (await page.locator('.hangar-overlay').count()) === 0 && (await page.evaluate(() => window.__sl.app.mode)) === 'command');
 await page.locator('.sc-btn[data-shortcut="ops"]').click();
 await waitMode('base');
 

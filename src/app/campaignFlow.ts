@@ -308,11 +308,14 @@ export class CampaignFlow {
           this.openPicker(alert.targetId);
           return;
         }
+        // 격납고 보고 카드 → 요격기 격납고 창 (결정 47·48)
+        if (actionId === 'openHangar' && this.openHangar()) return;
         const tab = ACTION_TABS[actionId];
         if (tab) this.toBase(tab);
         else this.refreshCommand();
       },
-      openFacility: (id) => this.toBase(SHORTCUT_TABS[id]),
+      // 아래 메뉴 "격납고" = 요격기 격납고 창 (지상 분대 출격 준비는 작전실·브리핑으로 간다)
+      openFacility: (id) => (id === 'hangar' && this.openHangar()) || this.toBase(SHORTCUT_TABS[id]),
       exit: () => this.showTitle(),
     });
     pruneAlerts(this.campaign, this.clock);

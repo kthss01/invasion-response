@@ -145,6 +145,19 @@ export interface MissionPinView {
   chapter?: number;
   /** 브리핑에 덧붙일 줄 (관문 조건 등) */
   notes?: string[];
+  /** 재료별 예상 획득과 지금 모자란 재료를 채우는지 (결정 51). 있으면 브리핑 보상 칸이 rewardsText 대신 이것과 staffText 를 쓴다 */
+  gains?: MissionGainView[];
+  /** 인력 보상 문구 (예: "과학자 +2") */
+  staffText?: string;
+}
+
+/** 브리핑 보상 한 줄: 재료 이름·양, 모자란가·받으면 막힌 것이 열리는가·스토리 관문인가 */
+export interface MissionGainView {
+  name: string;
+  amount: number;
+  short: boolean;
+  unlocks: boolean;
+  story: boolean;
 }
 
 export type CommandAlertType =
@@ -155,6 +168,8 @@ export type CommandAlertType =
   | 'terror'
   | 'councilMission'
   | 'storyMission'
+  | 'resourceMission'
+  | 'missionLost'
   | 'councilRequest'
   | 'researchDone'
   | 'manufactureDone'

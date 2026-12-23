@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { advanceCommand, campaignToCommandVm, contactAlert, createCommandClock, reportView, strategyAlerts } from '../src/app/commandAdapter';
 import { newCampaign, passDays } from '../src/meta';
-import { contactExpired, createCouncilMission, launchSatellite, runMonthlyReport, strategySchedule, type StrategyEvent } from '../src/meta/strategy';
+import { contactExpired, createCouncilMission, createResourceMission, launchSatellite, runMonthlyReport, strategySchedule, type StrategyEvent } from '../src/meta/strategy';
 import { canLaunchSatellite, regionById } from '../src/presentation/command/model';
 import { ok } from './meta-helpers';
 import { PANIC } from './strategy-helpers';
@@ -147,5 +147,37 @@ describe('지휘소 뷰 모델 (실제 전략층)', () => {
     const a = contactAlert(createCommandClock(), c, { id: 'ufo_0_0', ufoClass: 'scoutSmall', bossHpFrac: 1, detectedDay: 0, endsDay: 2, engaged: false, regionId: 'asia-east', detected: true, purpose: 'land' });
     expect(a.title).toContain('하강');
     expect(a.body.join(' ')).toContain('착륙지');
+  });
+});
+
+describe('자원 미션·놓친 작전 (결정 51)', () => {
+  it('자원 미션: 자원 분류 핀, 브리핑 재료 힌트(모자람 표시), 생길 때 카드', () => {
+    const c = newCampaign(11);
+    c.materials.alloy = 0;
+    const offer = createResourceMission(c, 'salvage')!;
+    c.missions.push(offer);
+    const vm = campaignToCommandVm(c, createCommandClock());
+    const pin = vm.missions.find((m) => m.id === offer.id)!;
+    expect(pin.origin).toBe('supply');
+    expect(pin.gains?.length).toBeGreaterThan(0);
+    expect(pin.gains?.every((g) => g.amount > 0 && g.name.length > 0)).toBe(true);
+    const alerts = strategyAlerts(createCommandClock(), c, [{ kind: 'resourceMission', missionId: offer.id, origin: 'salvage', regionId: offer.regionId! }]);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ type: 'resourceMission', targetId: offer.id, regionId: offer.regionId });
+    expect(alerts[0].title).toContain('잔해 수집');
+    expect(alerts[0].actions[0].id).toBe('openMission');
+  });
+
+  it('시한이 지나 놓친 작전은 한 번에 카드 하나로 묶는다', () => {
+    const c = newCampaign(12);
+    const events: StrategyEvent[] = [
+      { kind: 'missionIgnored', missionId: 'a', origin: 'abduction', regionId: 'eu-west' },
+      { kind: 'missionIgnored', missionId: 'b', origin: 'terror', regionId: 'sa-east' },
+    ];
+    const alerts = strategyAlerts(createCommandClock(), c, events);
+    expect(alerts.map((a) => a.type)).toEqual(['missionLost']);
+    expect(alerts[0].title).toContain('2건');
+    expect(alerts[0].body[0]).toContain('납치');
+    expect(alerts[0].body[0]).toContain('테러');
   });
 });

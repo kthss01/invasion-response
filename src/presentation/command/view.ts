@@ -156,6 +156,8 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   terror: { term: '■ 긴급 · 테러 발생', icon: 'ops', danger: true },
   councilMission: { term: '■ 방위 협약 · 특수 임무', icon: 'ops' },
   storyMission: { term: '■ 작전 지시', icon: 'ops' },
+  resourceMission: { term: '■ 지상 상황 · 자원 수급', icon: 'ops' },
+  missionLost: { term: '■ 지상 상황 · 대응 실패', icon: 'report' },
   councilRequest: { term: '■ 방위 협약 · 요청', icon: 'report' },
   researchDone: { term: '■ 연구동 보고', icon: 'lab' },
   manufactureDone: { term: '■ 공작동 보고', icon: 'engineering' },
@@ -552,8 +554,20 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   const rw = el('div', 'brief-rewards');
   rw.append(el('small', undefined, '예상 보상'));
   const chips = el('div', 'rewards');
-  for (const t of p.rewardsText) chips.append(el('span', 'chip reward', t));
-  if (p.rewardsText.length === 0) chips.append(el('span', 'muted', '없음'));
+  if (p.gains) {
+    // 모자란 재료를 채우는 보상을 앞에, 받으면 막힌 것이 열리면 "해금", 스토리 관문이면 "스토리"를 붙인다 (결정 51)
+    for (const g of p.gains) {
+      const chip = el('span', `chip reward${g.short ? ' need' : ''}`, `${g.name} +${g.amount}`);
+      const tag = g.story && g.short ? '스토리' : g.unlocks ? '해금' : g.short ? '부족' : '';
+      if (tag) chip.append(el('b', 'gain-tag', tag));
+      chips.append(chip);
+    }
+    if (p.staffText) chips.append(el('span', 'chip reward', p.staffText));
+    if (p.gains.length === 0 && !p.staffText) chips.append(el('span', 'muted', '없음'));
+  } else {
+    for (const t of p.rewardsText) chips.append(el('span', 'chip reward', t));
+    if (p.rewardsText.length === 0) chips.append(el('span', 'muted', '없음'));
+  }
   rw.append(chips);
   body.append(rw);
   // 공포가 오르거나 사라지는 작전만 위기 색 (스토리는 기다려도 사라지지 않는다)
