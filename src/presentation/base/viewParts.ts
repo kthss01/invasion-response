@@ -6,7 +6,7 @@ import type { CellStatus } from '../basebuild/model';
 import type { ClassId, FireMode, RankIndex, SoldierRecord, TargetPriority, WeaponTier } from '../../squad/contract';
 import { FIRE_MODES, TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
 import { fireModeIcon, targetIcon } from './tacticIcons';
-import { costEntries, isOfficer, soldierFireMode, soldierFireModes, soldierTarget, type BaseTab, type BaseViewModel, type Cost, type EquipChange } from './model';
+import { costEntries, isOfficer, soldierFireMode, soldierFireModes, soldierTarget, type BaseTab, type BaseViewModel, type Cost, type EngTab, type EquipChange } from './model';
 import type { CombatClassId } from '../../content/classes';
 import type { PortraitSubject } from '../portrait/portrait';
 
@@ -31,6 +31,10 @@ export interface BaseCallbacks {
   onResearch(id: string): void;
   onSquadUpgrade(size: number): void;
   onToggleMemorial(): void;
+  /** 정비소 작업대 바꾸기 · 제작품 고르기 · 접힘 칸 펼치기 (화면 상태만 바꾼다, 결정 57) */
+  onEngTab?(tab: EngTab): void;
+  onPickCraft?(id: string): void;
+  onFold?(key: string): void;
   /** 지휘실 지하 격자 모든 층 펼치기·접기 */
   onToggleHubFloors?(): void;
   onLaunch(): void;

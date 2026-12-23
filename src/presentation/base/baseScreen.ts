@@ -2,6 +2,7 @@
 // 캠페인 상태를 바꾸는 행동(장착·진급·모집·제작·연구·확장·출격)은 BaseActions 로 넘기고,
 // 소유자(app.ts, 작업 A)가 메타 규칙(작업 B)을 적용한 뒤 update(vm) 으로 새 뷰 모델을 넣어 준다.
 import './base.css';
+import './facilities.css';
 import type { FireMode, RunLaunch, TargetPriority } from '../../squad/contract';
 import type { FacilityId } from '../../content/facilities';
 import type { CombatClassId } from '../../content/classes';
@@ -237,6 +238,12 @@ export class BaseScreen {
       onResearch: (id) => a.research(id),
       onSquadUpgrade: (size) => a.squadUpgrade(size),
       onToggleMemorial: () => this.setUi({ showMemorial: !this.ui?.showMemorial }),
+      onEngTab: (engTab) => this.setUi({ engTab }),
+      onPickCraft: (craftId) => this.setUi({ craftId }),
+      onFold: (key) => {
+        const open = this.ui?.openFolds ?? [];
+        this.setUi({ openFolds: open.includes(key) ? open.filter((k) => k !== key) : [...open, key] });
+      },
       onToggleHubFloors: () => this.setUi({ hubAllFloors: !this.ui?.hubAllFloors }),
       onLaunch: () => {
         if (!this.vm || !this.ui) return;
@@ -295,7 +302,7 @@ export class BaseScreen {
 /** 초점 복원용 선택자: 데이터 속성과 클래스가 같은 요소를 다시 찾는다 */
 function focusKeyOf(node: Element | null): string | null {
   if (!(node instanceof HTMLElement) || !node.closest('.base-screen')) return null;
-  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-craft],[data-research],[data-size],[data-ability]') as HTMLElement | null;
+  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-craft],[data-research],[data-size],[data-ability],[data-eng],[data-fold]') as HTMLElement | null;
   if (!owner) return null;
   const attr = Object.keys(owner.dataset)[0];
   const sel = `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${owner.dataset[attr]}"]`;

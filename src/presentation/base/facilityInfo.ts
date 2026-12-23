@@ -1,0 +1,171 @@
+// 시설 화면(정비소·연구실·훈련소)이 보여 줄 설명 데이터 (결정 57): 만들면 좋아지는 수치, 끝나면 열리는 것, 조건과 대상 대원.
+// 캠페인과 콘텐츠 표를 읽기만 하는 순수 함수다. 규칙과 수치는 메타·콘텐츠가 정한다.
+import { AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, HULLS } from '../../content/aircraft';
+import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
+import { findFacility } from '../../content/facilities';
+import { findFoundryProject } from '../../content/foundry';
+import { GUNS, TIER_UNLOCK, findGun, gunDisplayName, gunStats } from '../../content/guns';
+import { ITEMS, findItem, type ItemDef, type ItemEffect } from '../../content/items';
+import { STORY_MISSIONS } from '../../content/missions';
+import { RESEARCH, findResearch, type SquadSizeUpgradeDef, type TrainingEffect } from '../../content/research';
+import { hasOfficerSchool, nextStoryMission, type CampaignState, type ResearchView as MetaResearchView } from '../../meta';
+import type { RankIndex, SoldierRecord } from '../../squad/contract';
+import { gunStatChips, isDeployable, type CraftView, type RequirementView, type ResearchView, type StoryGateView, type TrainingTarget } from './model';
+
+const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);
+const percent = (n: number): number => Math.round(n * 100);
+
+/** 장비 효과를 읽을 수 있는 수치로. 수치가 없으면 빈 배열 */
+export function effectTexts(e: ItemEffect): string[] {
+  const out: string[] = [];
+  if (e.maxHp) out.push(`최대 HP ${signed(e.maxHp)}`);
+  if (e.damageReduction) out.push(`받는 피해 −${percent(e.damageReduction)}%`);
+  if (e.aim) out.push(`조준 ${signed(e.aim)}`);
+  if (e.will) out.push(`의지 ${signed(e.will)}`);
+  if (e.rangeMul) out.push(`사거리 ${signed(percent(e.rangeMul - 1))}%`);
+  if (e.magazineMul) out.push(`탄창 ${signed(percent(e.magazineMul - 1))}%`);
+  if (e.mobility) out.push(`기동 ${signed(e.mobility)}`);
+  if (e.uses) out.push(`작전당 ${e.uses}회`);
+  return out;
+}
+
+/** 이 해금 키를 여는 연구 중 아직 끝나지 않은 것의 이름 */
+function researchFor(c: CampaignState, key: string): string[] {
+  return RESEARCH.filter((r) => r.unlocks.includes(key) && !c.research.done.includes(r.id)).map((r) => r.name);
+}
+
+/** 제작품 한 줄에 붙일 설명 */
+export function craftDetail(c: CampaignState, d: ItemDef): Partial<CraftView> {
+  const out: Partial<CraftView> = { group: d.slot };
+  if (d.gun && d.weaponTier) {
+    const def = findGun(d.gun);
+    const base = GUNS.find((g) => g.family === def?.family && g.standard);
+    if (base) {
+      out.chips = gunStatChips(gunStats(d.gun, d.weaponTier), false, gunStats(base.id, 'conventional'));
+      out.versus = gunDisplayName(base.id, 'conventional');
+    }
+  } else {
+    const effects = effectTexts(d.effect);
+    if (effects.length > 0) out.effects = effects;
+  }
+  if (d.classes) out.classes = d.classes.filter((k) => k !== 'rookie').map((k) => CLASS_NAMES[k]);
+  const keys = [d.unlock, ...(d.requires ?? [])].filter((k): k is string => k !== undefined);
+  const research = [...new Set(keys.flatMap((k) => researchFor(c, k)))];
+  if (research.length > 0) out.research = research;
+  if (nextStoryMission(c)?.gate.missingItems[d.id]) out.story = true;
+  return out;
+}
+
+/** 연구 완료 효과 키 → 사람이 읽을 이름. 화면에 보일 뜻이 없는 키는 null */
+export function unlockText(key: string): string | null {
+  const [kind, id] = key.split(/:(.*)/);
+  switch (kind) {
+    case 'tier': {
+      const tier = (Object.keys(TIER_UNLOCK) as (keyof typeof TIER_UNLOCK)[]).find((t) => TIER_UNLOCK[t] === key);
+      return tier === 'laser' ? '레이저 무기 제작' : tier === 'pulse' ? '펄스 무기 제작' : null;
+    }
+    case 'gun': {
+      const gun = GUNS.find((g) => g.unlock === key);
+      return gun ? `${gun.name} 제작` : null;
+    }
+    case 'craft': {
+      const item = ITEMS.find((i) => i.unlock === key && i.slot !== 'weapon');
+      return item ? `${item.name} 제작` : null;
+    }
+    case 'foundry': {
+      const p = findFoundryProject(key);
+      return p ? `개량 「${p.name}」` : null;
+    }
+    case 'facility': {
+      const f = findFacility(id);
+      return f ? `시설 「${f.name}」` : null;
+    }
+    case 'part': {
+      const part = AIR_WEAPONS[id] ?? AIR_MISSILES[id] ?? AIR_MODULES[id] ?? HULLS[id];
+      return part ? `요격기 「${part.name}」` : null;
+    }
+    case 'chapter': {
+      const m = STORY_MISSIONS.find((x) => x.chapterId === id);
+      return m ? `스토리 작전 「${m.title}」의 조건` : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** 다음 스토리 작전에 필요한 연구: 직접 조건(gate)과 그 선행(path) 중 아직 끝나지 않은 것 */
+export function storyResearch(c: CampaignState): Map<string, 'gate' | 'path'> {
+  const out = new Map<string, 'gate' | 'path'>();
+  const done = new Set(c.research.done);
+  const walk = (id: string): void => {
+    for (const p of findResearch(id)?.prereqs ?? []) {
+      if (done.has(p) || out.has(p)) continue;
+      out.set(p, 'path');
+      walk(p);
+    }
+  };
+  const missing = nextStoryMission(c)?.gate.missingResearch ?? [];
+  for (const id of missing) out.set(id, 'gate');
+  for (const id of missing) walk(id);
+  return out;
+}
+
+/** 연구 한 줄에 붙일 설명 */
+export function researchDetail(v: MetaResearchView, story: ReadonlyMap<string, 'gate' | 'path'>): Partial<ResearchView> {
+  const out: Partial<ResearchView> = {};
+  const unlocks = v.def.unlocks.map(unlockText).filter((t): t is string => t !== null);
+  if (unlocks.length > 0) out.unlocks = [...new Set(unlocks)];
+  const s = story.get(v.def.id);
+  if (s) out.story = s;
+  if (v.status !== 'done') out.days = v.daysLeft;
+  if (v.queuePos !== undefined) out.queuePos = v.queuePos;
+  return out;
+}
+
+/** 다음 스토리 작전의 관문: 조건마다 채웠는지. 캠페인을 끝냈으면 null */
+export function storyGateView(c: CampaignState): StoryGateView | null {
+  const next = nextStoryMission(c);
+  if (!next) return null;
+  const { def, gate } = next;
+  const needs: StoryGateView['needs'] = [];
+  for (const id of def.gate.research) needs.push({ kind: 'research', id, text: `연구 「${findResearch(id)?.name ?? id}」`, met: !gate.missingResearch.includes(id) });
+  for (const id of def.gate.facilities) needs.push({ kind: 'facility', id, text: `시설 「${findFacility(id)?.name ?? id}」`, met: !gate.missingFacilities.includes(id) });
+  for (const id of Object.keys(def.gate.items)) needs.push({ kind: 'item', id, text: `제작 「${findItem(id)?.name ?? id}」`, met: gate.missingItems[id] === undefined });
+  if (def.gate.firstShootdown) needs.push({ kind: 'strategy', text: def.gate.pendingStrategy ?? '첫 비행체 격추', met: gate.missingStrategy.length === 0 });
+  return { chapter: def.number, title: def.title, needs };
+}
+
+/** 명단에서 계급이 가장 높은 대원 (같으면 명단 앞쪽) */
+function topSoldier(roster: readonly SoldierRecord[]): SoldierRecord | undefined {
+  return roster.reduce<SoldierRecord | undefined>((best, s) => (!best || s.rank > best.rank ? s : best), undefined);
+}
+
+function rankNeed(c: CampaignState, minRank: RankIndex): RequirementView {
+  const top = topSoldier(c.roster);
+  const met = top !== undefined && top.rank >= minRank;
+  const detail = top ? (met ? `${top.name} ${RANK_NAMES[top.rank]}` : `지금 가장 높은 계급은 ${RANK_NAMES[top.rank]}`) : '대원이 없다';
+  return { text: `${RANK_NAMES[minRank]} 이상 1명`, met, detail };
+}
+
+const schoolNeed = (c: CampaignState): RequirementView => ({ text: '장교 훈련 시설', met: hasOfficerSchool(c) });
+
+/** 훈련 과정의 조건 */
+export function trainingNeeds(c: CampaignState, minRank: RankIndex): RequirementView[] {
+  return [rankNeed(c, minRank), schoolNeed(c)];
+}
+
+/** 분대 확장의 조건. 순서대로만 확장할 수 있다 */
+export function upgradeNeeds(c: CampaignState, u: SquadSizeUpgradeDef): RequirementView[] {
+  const out = [rankNeed(c, u.minRank), schoolNeed(c)];
+  if (u.size > c.squadSize + 1) out.push({ text: `분대 ${u.size - 1}명 확장 먼저`, met: false });
+  return out;
+}
+
+/** 훈련 과정의 효과를 받는 대원 */
+export function trainingTarget(e: TrainingEffect, roster: readonly SoldierRecord[]): TrainingTarget {
+  if (e.woundReduction) return { label: '앞으로 부상하는 대원', names: [] };
+  if (e.recruitRank1) return { label: '앞으로 모집하는 신병', names: [] };
+  if (e.willGrowthBonus) return { label: '앞으로 진급하는 대원', names: [] };
+  if (e.abilityRetrain) return { label: '능력을 고른 대원', names: roster.filter((s) => s.rank >= 2 && s.abilities.length > 0).map((s) => s.name) };
+  return { label: '출격하는 모든 대원', names: roster.filter(isDeployable).map((s) => s.name) };
+}

@@ -1,0 +1,545 @@
+/*
+ * 기지 시설 네 화면(정비소·연구실·훈련소·병영)의 배치 (결정 57). base.css 뒤에 읽는다.
+ * 색·글자·간격은 style.css 의 공용 토큰만 쓴다. 시설마다 다른 색(--room)은 머리 그림과 그 밑줄에만 쓰고 뜻을 싣지 않는다.
+ */
+
+/* ---------- 머리: 방 그림 + 이름 + 지금 상태 ---------- */
+.fac-head {
+  --room: var(--edge-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--sp-4);
+  align-items: end;
+  margin-bottom: var(--sp-3);
+  padding: 0 0 var(--sp-2);
+  border-bottom: 2px solid var(--room);
+}
+
+.fac-head[data-room='engineering'] {
+  --room: #a8622c;
+}
+
+.fac-head[data-room='lab'] {
+  --room: #3f7f9c;
+}
+
+.fac-head[data-room='training'] {
+  --room: #64823a;
+}
+
+.fac-head[data-room='barracks'] {
+  --room: #7d6a3f;
+}
+
+.fac-scene {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.fac-scene figure {
+  position: relative;
+  margin: 0;
+  line-height: 0;
+}
+
+.fac-scene canvas {
+  image-rendering: pixelated;
+}
+
+.fac-scene .unbuilt canvas {
+  opacity: 0.55;
+}
+
+.fac-scene figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3px;
+  background: rgba(8, 13, 19, 0.8);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+  text-align: center;
+}
+
+.fac-title {
+  padding-bottom: 2px;
+}
+
+.fac-head h2 {
+  font-size: var(--fs-title);
+}
+
+.fac-head .subtitle {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.fac-stats {
+  display: flex;
+  gap: var(--sp-5);
+  margin: 0;
+  padding-bottom: 2px;
+}
+
+.fac-stats dt {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+.fac-stats dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--fs-strong);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------- 공용 조각 ---------- */
+.fac-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.fac-split.even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.fac-side {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.fac-group {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0 6px;
+}
+
+.fac-group:first-child {
+  margin-top: 0;
+}
+
+.fac-group h3 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+}
+
+.fac-count,
+.fac-dim {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.fac-fold {
+  margin-top: var(--sp-3);
+}
+
+.fac-fold-head {
+  padding: 8px 12px;
+  border: 1px dashed var(--edge-2);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.fac-fold[open] > .fac-fold-head {
+  margin-bottom: 6px;
+}
+
+.fac-sources {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+}
+
+.fac-sources b {
+  display: block;
+  color: var(--c-caution);
+  font-weight: 700;
+}
+
+.fac-sources span {
+  color: var(--ink-2);
+}
+
+.fac-cost {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+
+.fac-cost th {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+  font-weight: 400;
+}
+
+.fac-cost th,
+.fac-cost td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--edge-1);
+  text-align: right;
+}
+
+.fac-cost th:first-child,
+.fac-cost td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.fac-cost td:not(:first-child) {
+  font-variant-numeric: tabular-nums;
+}
+
+.fac-cost tr.short td:last-child {
+  color: var(--c-risk);
+  font-weight: 700;
+}
+
+.fac-needs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+}
+
+.fac-needs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.fac-needs i {
+  font-style: normal;
+  font-weight: 800;
+}
+
+.fac-needs .met i {
+  color: var(--c-safe);
+}
+
+.fac-needs .unmet i {
+  color: var(--c-risk);
+}
+
+.fac-needs .met span {
+  color: var(--ink-2);
+}
+
+.fac-needs small {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.fac-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-3);
+}
+
+.fac-guide > div {
+  display: grid;
+  gap: 2px;
+}
+
+.fac-guide span {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.fac-guide .ui-btn {
+  flex: none;
+}
+
+/* 시설 화면의 비용 칩: 읽을 수 있게 14px. --mono 에는 한글이 없어 비트맵 글꼴로 깨지므로 본문 글꼴에 고른 숫자를 쓴다 */
+.engineering .chip,
+.lab .chip,
+.training .chip {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.engineering .cost,
+.lab .cost,
+.training .cost {
+  justify-content: flex-end;
+}
+
+/* ---------- 정비소 ---------- */
+.eng-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: var(--sp-3);
+}
+
+.eng-tab {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+  padding: 6px 16px;
+  border: 1px solid var(--edge-1);
+  border-bottom: 3px solid var(--edge-1);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+.eng-tab small {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.eng-tab.on {
+  border-bottom-color: var(--c-action);
+  background: var(--surface-3);
+  color: var(--c-action);
+}
+
+.engineering .craft-list {
+  gap: 4px;
+}
+
+.engineering .craft-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 268px 76px;
+  gap: var(--sp-3);
+  min-height: 54px;
+  padding: 6px 10px 6px 12px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--edge-2);
+  cursor: pointer;
+}
+
+.engineering .craft-row.ready {
+  border-left-color: var(--c-safe);
+}
+
+.engineering .craft-row:hover {
+  background: var(--surface-3);
+}
+
+.engineering .craft-row.picked {
+  outline: 1px solid var(--c-action);
+  background: var(--surface-3);
+}
+
+.engineering .craft-row.locked {
+  opacity: 1;
+  background: var(--surface-1);
+}
+
+.engineering .craft-row.locked strong {
+  color: var(--ink-2);
+}
+
+.engineering .fac-fold .craft-row {
+  margin-bottom: 4px;
+}
+
+.craft-info {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.craft-info strong {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-body);
+}
+
+.craft-why {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.craft-stock {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.engineering .craft-go {
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: var(--fs-small);
+}
+
+.craft-detail {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.craft-detail .ui-label,
+.craft-detail .ui-text,
+.craft-detail .ui-title {
+  margin: 0;
+}
+
+.craft-detail .ui-title {
+  margin-top: -8px;
+}
+
+.craft-detail .craft-stats .gun-stat,
+.craft-detail .craft-stats .gun-stat b {
+  font-family: inherit;
+  font-size: var(--fs-small);
+}
+
+.craft-versus {
+  margin: -6px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.engineering .inventory {
+  display: grid;
+  gap: 2px;
+}
+
+.engineering .inventory .inv-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-small);
+}
+
+.engineering .inv-row b {
+  font-family: var(--mono);
+}
+
+.engineering .foundry,
+.engineering .council-requests,
+.engineering .satellite-order {
+  margin-top: 0;
+}
+
+.engineering .foundry {
+  gap: 4px;
+}
+
+.engineering .foundry-row {
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  padding: 8px 12px;
+  background: var(--surface-2);
+}
+
+.engineering .foundry-row > .ui-tag {
+  justify-content: center;
+}
+
+.engineering .foundry-row.state-active {
+  box-shadow: inset 3px 0 0 var(--c-ally);
+}
+
+.engineering .foundry-row.state-active .mini-fill,
+.engineering .satellite-order .mini-fill {
+  background: var(--c-ally);
+}
+
+.engineering .foundry-row.state-locked {
+  opacity: 1;
+  background: var(--surface-1);
+}
+
+.engineering .fac-fold .foundry-row {
+  margin-bottom: 4px;
+}
+
+.engineering .foundry-info .subtitle,
+.engineering .foundry-note,
+.engineering .request-reward {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.engineering .foundry-note {
+  color: var(--ink-3);
+}
+
+.engineering .foundry-note.tone-danger {
+  color: var(--c-risk);
+}
+
+.engineering .request-reward {
+  color: var(--c-safe);
+}
+
+.engineering .foundry-side button {
+  min-height: 34px;
+  font-size: var(--fs-small);
+}
+
+.engineering .request-row,
+.engineering .satellite-row {
+  background: var(--surface-2);
+}
+
+.engineering .request-row .ui-tag {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.engineering .satellite-row {
+  grid-template-columns: minmax(0, 1fr);
+  border-left-color: var(--edge-2);
+}
+
+.engineering .satellite-row > div:first-child {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.engineering .satellite-row .foundry-side {
+  justify-content: flex-start;
+}
+
+@media (max-width: 1100px) {
+  .fac-split,
+  .fac-split.even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fac-side {
+    position: static;
+  }
+
+  .fac-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .fac-stats {
+    grid-column: 1 / -1;
+  }
+}

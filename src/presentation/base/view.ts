@@ -106,7 +106,7 @@ function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: 
     case 'barracks':
       return renderBarracks(vm, ui, cb, opts);
     case 'engineering':
-      return renderEngineering(vm, cb);
+      return renderEngineering(vm, ui, cb);
     case 'lab':
       return renderLab(vm, cb);
     case 'training':

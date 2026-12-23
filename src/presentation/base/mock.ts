@@ -2,7 +2,7 @@
 // 결정적으로 만든다(Math.random 미사용). 개발·E2E 빌드의 검증 훅에서만 불러온다.
 import type { ClassId, MissionOffer, MissionReport, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
 import type { BaseViewModel, Cost, EquipChange } from './model';
-import { soldierFireModes } from './model';
+import { gunStatChips, soldierFireModes } from './model';
 import { canAfford, gunOptionBlocked, recommendedClasses, classTraitText, soldierGun, type GunOptionView } from './model';
 import { CLASS_DEFAULT_GUN, type FireMode, type TargetPriority } from '../../squad/contract';
 import { COMBAT_CLASSES, RANK_XP, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
@@ -183,11 +183,12 @@ export function createMockBase(): BaseViewModel {
       { id: 'kevlar', name: '방탄 조끼', desc: '최대 HP +15', owned: 0 },
     ],
     crafts: [
-      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', cost: { sample: 40 }, unlocked: true },
-      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', cost: { sample: 30, alloy: 5 }, unlocked: true },
-      { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', cost: { sample: 60, alloy: 10 }, unlocked: true },
-      { id: 'plated', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', cost: { sample: 80, alloy: 20 }, unlocked: true },
-      { id: 'alloy-armor', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', cost: { alloy: 60, core: 1 }, unlocked: false },
+      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', cost: { sample: 40 }, unlocked: true, group: 'item', effects: ['작전당 1회'], owned: 1 },
+      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', cost: { sample: 30, alloy: 5 }, unlocked: true, group: 'item', effects: ['작전당 2회'], owned: 2 },
+      { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', cost: { sample: 60, alloy: 10 }, unlocked: true, group: 'item', effects: ['조준 +10', '사거리 +15%'], owned: 0 },
+      { id: 'plated', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', cost: { sample: 80, alloy: 20 }, unlocked: true, group: 'armor', effects: ['최대 HP +25', '받는 피해 −10%'], owned: 1 },
+      { id: 'gun_dmr', name: '재래식 지정사수 소총', desc: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', cost: { sample: 380, alloy: 60 }, unlocked: true, group: 'weapon', classes: ['저격병'], owned: 1, versus: gunDisplayName('sniperRifle', 'conventional'), chips: gunStatChips(gunStats('dmr', 'conventional'), false, gunStats('sniperRifle', 'conventional')) },
+      { id: 'alloy-armor', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', cost: { alloy: 60, core: 1 }, unlocked: false, group: 'armor', effects: ['최대 HP +50', '받는 피해 −20%'], research: ['외계 합금 가공'], owned: 0 },
     ],
     research: [
       { id: 'laser', name: '레이저 무기', desc: '모든 병과 무기 2단계 해금', cost: { sample: 150, alloy: 30 }, state: 'active', progress: 0.4 },
@@ -222,6 +223,25 @@ export function createMockBase(): BaseViewModel {
     engineers: 13,
     // 위성 제작 (04 3.4): 창고 1, 궤도 2/3, 주문 1건 진행 중
     satellites: { stock: 1, inUse: 2, capacity: 3, orders: [{ id: 1, quantity: 2, daysLeft: 7, days: 12 }], unitCost: 100, minEngineers: 5, days: 12, engineers: 13, funds: 340 },
+    // 부족 자원과 얻는 곳 (결정 51 목업)
+    shortages: [
+      {
+        key: 'sample', name: '에너지 시료', have: 340, shortBy: 40, shortTotal: 40, story: false,
+        blocking: [{ kind: 'craft', id: 'gun_dmr', name: '재래식 지정사수 소총', need: 380, story: false }],
+        sources: [
+          { kind: 'mission', label: '침묵하는 송신탑', missionId: 'm-gen-a', amount: 120, hoursLeft: 38 },
+          { kind: 'monthly', label: '월간 보고 지원금 (12일 뒤, 약 180)', amount: 180 },
+        ],
+      },
+      {
+        key: 'alloy', name: '외계 합금', have: 45, shortBy: 15, shortTotal: 15, story: false,
+        blocking: [{ kind: 'craft', id: 'gun_dmr', name: '재래식 지정사수 소총', need: 60, story: false }],
+        sources: [
+          { kind: 'mission', label: '붉은 둥지', missionId: 'm-gen-b', amount: 40, hoursLeft: 20 },
+          { kind: 'crash', label: '추락지·착륙지 회수' },
+        ],
+      },
+    ],
     notices: ['개량 완료: 정밀 회수 기법', '연구 완료: 레이저 무기'],
     // 지휘실 위기·주의 (결정 52) 목업
     alerts: [
@@ -319,6 +339,7 @@ export const mockActions = {
     if (!c || !c.unlocked || !pay(vm, c.cost)) return;
     const g = vm.items.find((x) => x.id === id) ?? vm.armors.find((x) => x.id === id);
     if (g && g.owned !== null) g.owned++;
+    c.owned = (c.owned ?? 0) + 1;
   },
   research(vm: BaseViewModel, id: string): void {
     const r = vm.research.find((x) => x.id === id);

@@ -94,6 +94,7 @@ import type {
 } from './model';
 import { MATERIAL_ORDER } from './model';
 import type { HubAlert } from './hubSummary';
+import { craftDetail, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, upgradeNeeds } from './facilityInfo';
 
 /** 기지 이름 [잠정] */
 export const BASE_NAME = '전진 작전 기지';
@@ -148,7 +149,7 @@ function gearView(c: CampaignState, def: ItemDef): GearView {
   };
 }
 
-function researchRow(v: MetaResearchView): ResearchView {
+function researchRow(v: MetaResearchView, story: ReadonlyMap<string, 'gate' | 'path'>): ResearchView {
   const { cost, items } = splitCost(v.paid ? {} : v.def.cost);
   const row: ResearchView = {
     id: v.def.id,
@@ -170,6 +171,7 @@ function researchRow(v: MetaResearchView): ResearchView {
     const missing = [...v.def.prereqs].map((p) => findResearch(p)?.name ?? p);
     row.note = missing.length > 0 ? `선행 연구: ${missing.join(', ')}` : v.def.requiresFacility ? '필요한 시설이 없다' : '조건 미충족';
   }
+  Object.assign(row, researchDetail(v, story));
   if (v.paid && v.status === 'available' && v.progress > 0) row.note = `착수함 · ${Math.round((v.progress / Math.max(1, v.required)) * 100)}%`;
   return row;
 }
@@ -289,6 +291,8 @@ function trainingRows(c: CampaignState): TrainingRow[] {
       cost,
       ...(discounted ? { baseCost: def.cost } : {}),
       requirement: `${RANK_NAMES[def.minRank]} 이상 장교 1명 · 장교 훈련 시설`,
+      needs: trainingNeeds(c, def.minRank),
+      target: trainingTarget(def.effect, c.roster),
     };
   });
 }
@@ -364,7 +368,9 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     desc: d.description,
     cost: d.craftCost!,
     unlocked: itemUnlocked(c, d),
-    ...(CRAFT_MAX[d.id] !== undefined ? { max: CRAFT_MAX[d.id], owned: c.inventory[d.id] ?? 0 } : {}),
+    owned: c.inventory[d.id] ?? 0,
+    ...(CRAFT_MAX[d.id] !== undefined ? { max: CRAFT_MAX[d.id] } : {}),
+    ...craftDetail(c, d),
   }));
   const squadUpgrades: SquadUpgradeView[] = SQUAD_SIZE_UPGRADES.map((u) => ({
     size: u.size,
@@ -373,7 +379,10 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     requirement: `${squadUpgradeRankName(u)} 이상 대원 1명 · 장교 훈련 시설`,
     requirementMet: squadUpgradeRankMet(c, u) && hasOfficerSchool(c),
     done: c.squadSize >= u.size,
+    needs: upgradeNeeds(c, u),
   }));
+  const gate = storyGateView(c);
+  const story = storyResearch(c);
   const vm: BaseViewModel = {
     baseName: BASE_NAME,
     materials: { ...c.materials },
@@ -388,7 +397,10 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     armors: ITEMS.filter((d) => d.slot === 'armor').map((d) => gearView(c, d)),
     items: ITEMS.filter((d) => d.slot === 'item').map((d) => gearView(c, d)),
     crafts,
-    research: listResearch(c).map(researchRow),
+    research: listResearch(c).map((v) => researchRow(v, story)),
+    shortages: resourceShortages(c),
+    ...(gate ? { storyGate: gate } : {}),
+    officerSchool: hasOfficerSchool(c),
     researchQueueMax: RESEARCH_QUEUE_MAX,
     gunOptions: Object.fromEntries(c.roster.map((s) => [s.id, soldierGunOptions(c, s)])),
     classChoice: classChoiceView(c),

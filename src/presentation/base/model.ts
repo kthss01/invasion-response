@@ -7,6 +7,7 @@ import type { WeaponKind } from '../../content/visuals';
 import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
 import type { FoundryShortage, FoundryView } from '../../meta/foundry';
+import type { ResourceShortage } from '../../meta/shortages';
 import { findGun, fitFireMode, gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { CombatClassId } from '../../content/classes';
 import {
@@ -50,8 +51,41 @@ export interface CraftView {
   unlocked: boolean;
   /** 재고 상한 (진입 열쇠처럼 1개만 들고 있는 제작품). 없으면 제한 없음 */
   max?: number;
-  /** 지금 재고 (max 가 있을 때만) */
+  /** 지금 재고 (장착한 것은 빼고 센다) */
   owned?: number;
+  /** 정비소 목록의 묶음 (결정 57). 없으면 소형 장비로 본다 */
+  group?: CraftGroup;
+  /** 만들면 좋아지는 수치. 예: ["최대 HP +20", "받는 피해 −10%"] */
+  effects?: string[];
+  /** 총기 수치 칸: 병과 기본 총(재래식)과 비교한 ▲▼ */
+  chips?: GunStatChip[];
+  /** chips 의 비교 기준 이름. 예: "재래식 돌격소총" */
+  versus?: string;
+  /** 쓸 수 있는 병과 이름. 모두 쓸 수 있으면 없음 */
+  classes?: string[];
+  /** 잠겨 있을 때 끝내야 할 연구 이름 */
+  research?: string[];
+  /** 다음 스토리 작전의 조건인가 */
+  story?: boolean;
+}
+
+/** 정비소 제작 목록의 묶음 */
+export type CraftGroup = 'weapon' | 'armor' | 'item' | 'artifact';
+
+/** 조건 한 줄: 무엇이 필요하고 지금 채웠는가 */
+export interface RequirementView {
+  text: string;
+  met: boolean;
+  /** 채운 사람이나 지금 상태. 예: "한도윤 소위", "가장 높은 계급 상병" */
+  detail?: string;
+}
+
+/** 다음 스토리 작전의 관문 (결정 57: 연구실에서 스토리에 필요한 연구를 눈에 띄게) */
+export interface StoryGateView {
+  /** 챕터 번호 */
+  chapter: number;
+  title: string;
+  needs: (RequirementView & { kind: 'research' | 'facility' | 'item' | 'strategy'; id?: string })[];
 }
 
 /** 재고 상한에 닿은 제작품 */
@@ -75,6 +109,14 @@ export interface ResearchView {
   costItems?: [string, number][];
   /** 해금됐지만 재료가 부족하다 (기본 3종 밖 재료 포함 판정, 메타가 정함) */
   blocked?: boolean;
+  /** 끝나면 열리는 것. 예: ["외계 합금 장갑 제작", "개량: 정밀 회수 기법"] */
+  unlocks?: string[];
+  /** 다음 스토리 작전과의 관계: gate = 직접 조건, path = 조건 연구의 선행 */
+  story?: 'gate' | 'path';
+  /** 지금 속도로 걸리는 일수 (진행 중이면 남은 일수). 연구 인력이 없으면 null */
+  days?: number | null;
+  /** 대기열 위치 (1부터) */
+  queuePos?: number;
 }
 
 export interface AbilityView {
@@ -112,6 +154,8 @@ export interface SquadUpgradeView {
   requirement: string;
   requirementMet: boolean;
   done: boolean;
+  /** 조건을 하나씩 (결정 57). 없으면 requirement 한 줄만 보인다 */
+  needs?: RequirementView[];
 }
 
 /**
@@ -213,6 +257,12 @@ export interface BaseViewModel {
   engineers?: number;
   /** 기지 복귀 알림 (예: "개량 완료: 정밀 회수 기법", "연구 완료: …"). 지휘실 위에 띄운다 */
   notices?: string[];
+  /** 부족한 재료와 얻는 곳 (결정 51, 메타 resourceShortages). 없으면 얻는 곳을 적지 않는다 */
+  shortages?: ResourceShortage[];
+  /** 다음 스토리 작전의 관문 (메타 nextStoryMission). 캠페인을 끝냈으면 없음 */
+  storyGate?: StoryGateView;
+  /** 장교 훈련 시설이 있는가. 없으면 훈련소가 건설 안내를 보인다 (모르면 없음) */
+  officerSchool?: boolean;
   /** 위성 제작 주문 (04 3.4, 06 5.3, 메타 orderSatellites). 없으면 정비소에 위성 칸을 그리지 않는다 */
   satellites?: SatelliteOrderView;
   /** 대원별 총기 선택지 (결정 35, 메타 gunOptions). 없으면 출격 준비 화면이 예전 무기 단계 선택을 그린다 */
@@ -270,7 +320,16 @@ export interface BaseUiState {
   classPick?: CombatClassId | null;
   /** 지휘실 지하 격자의 모든 층 펼치기 (기본은 파낸 층 + 1층만) */
   hubAllFloors?: boolean;
+  /** 정비소 안의 작업대 (기본 제작) */
+  engTab?: EngTab;
+  /** 정비소에서 고른 제작품 */
+  craftId?: string | null;
+  /** 펼친 접힘 칸 (예: 잠긴 제작품, 끝난 연구) */
+  openFolds?: readonly string[];
 }
+
+/** 정비소 작업대: 제작 · 개량 공방 · 납품과 위성 */
+export type EngTab = 'craft' | 'foundry' | 'supply';
 
 export const MATERIAL_ORDER: readonly MaterialId[] = ['sample', 'alloy', 'core'];
 
@@ -653,6 +712,16 @@ export interface TrainingRow {
   baseCost?: Cost;
   /** 예: "중위 이상 장교 1명 · 장교 훈련 시설" */
   requirement: string;
+  /** 조건을 하나씩 (결정 57) */
+  needs?: RequirementView[];
+  /** 효과를 받는 대원. 예: { label: "부상 대원", names: ["배준호"] } */
+  target?: TrainingTarget;
+}
+
+export interface TrainingTarget {
+  label: string;
+  /** 지금 해당하는 대원 이름. 앞으로 생길 대상이면 빈 배열 */
+  names: string[];
 }
 
 // ---------- 사격 방식·표적 우선순위 (결정 38·39) ----------
@@ -670,4 +739,23 @@ export function soldierFireModes(s: SoldierRecord): readonly FireMode[] {
 /** 대원의 표적 우선순위 (없으면 병과 기본값) */
 export function soldierTarget(s: SoldierRecord): TargetPriority {
   return s.targetPriority ?? CLASS_DEFAULT_TARGET[s.classId];
+}
+
+// ---------- 시설 화면 공용 (결정 57) ----------
+
+/** 비용에서 모자란 재료. 예: [["alloy", 5]] = 외계 합금 5 더 필요 */
+export function costShort(materials: Record<MaterialId, number>, cost: Cost): [MaterialId, number][] {
+  return costEntries(cost)
+    .filter(([m, n]) => materials[m] < n)
+    .map(([m, n]) => [m, n - materials[m]]);
+}
+
+/** 이 재료를 얻는 곳 (최대 max 곳). 모르면 빈 배열. 지금 지도에 있는 작전에는 남은 시간을 붙인다 */
+export function sourceTexts(vm: Pick<BaseViewModel, 'shortages'>, key: string, max = 2): string[] {
+  const found = vm.shortages?.find((s) => s.key === key);
+  return (found?.sources ?? []).slice(0, max).map((x) => {
+    if (x.kind !== 'mission') return x.label;
+    const left = x.hoursLeft === null || x.hoursLeft === undefined ? '' : `, ${Math.ceil(x.hoursLeft)}시간 남음`;
+    return `작전 「${x.label}」${x.amount ? ` (+${x.amount}${left})` : ''}`;
+  });
 }
