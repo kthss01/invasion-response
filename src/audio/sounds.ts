@@ -4,6 +4,7 @@
 import { BELT_FEED, PUMP_TIME, RELOAD_CUES as CUE, type ReloadCueId } from '../content/reloadCues';
 import { beltLinks, boltBack, boltForward, coverHinge, handRoom, magIn, magOut, magRelease, metalClick, shellSeat, shellSlide, slide } from './foley';
 import type { VoicePolicy } from './limiter';
+import { contactBlip, interceptApproach, interceptEngage, scanSweep, scrambleLaunch } from './scramble';
 import { bell, noise, noiseBuffer, saturator, tone } from './synth';
 import { BLAST_DUR, GUN_SHAPE, blast, gunShot, hitSound, killBig, killElite, killSmall, vp, type BlastSize, type GunClass, type HitMaterial, type Tier } from './impact';
 import { bigDrum, blip, brass, drone, midiToHz, pad, reverb, stab, termChord, termTone, timpani } from './instruments';
@@ -1818,6 +1819,17 @@ export const SOUNDS = {
       }
     },
   },
+  // ─── 지휘소 요격 연출 (결정 88, scramble.ts) [잠정]. 화면이 audio.cue(id) 로 부른다 ───
+  /** 레이더 빔 한 바퀴마다 (약 2.4초). 오래 되풀이되므로 클릭음보다 작게 */
+  scan_sweep: { bus: 'ui', dur: 0.2, gain: 0.09, policy: { maxVoices: 1, minInterval: 0.5, priority: 0 }, render: scanSweep },
+  /** 비행체가 레이더에 처음 걸림. 바로 뒤에 alarm_ufo 가 이어진다 */
+  contact_blip: { bus: 'ui', dur: 0.6, gain: 0.5, policy: { maxVoices: 1, minInterval: 0.3, priority: 2 }, render: contactBlip },
+  /** 격납고 발진. 편대가 여럿이어도 한 번 */
+  scramble: { bus: 'sfx', dur: 1.6, gain: 0.3, duck: 0.5, policy: { maxVoices: 1, minInterval: 0.5, priority: 2 }, render: scrambleLaunch },
+  /** 지구본 위 비행 2.5초 */
+  intercept_approach: { bus: 'sfx', dur: 2.5, gain: 0.25, policy: { maxVoices: 1, minInterval: 0.5, priority: 2 }, render: interceptApproach },
+  /** 비행체와 만나는 순간. 바로 뒤에 공중전 음악이 시작된다 */
+  intercept_engage: { bus: 'sfx', dur: 0.8, gain: 0.5, duck: 0.4, policy: { maxVoices: 1, minInterval: 0.3, priority: 2 }, render: interceptEngage },
   /** 미션 발생 알림 */
   alarm_mission: {
     bus: 'ui',

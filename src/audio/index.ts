@@ -154,9 +154,17 @@ export class GameAudio {
     this.engine.play(UI_SOUND[cue]);
   }
 
-  /** 이름으로 소리 재생 (경보음·완료음 등 화면 사건). 모르는 이름은 무시한다. */
-  cue(id: SoundId | string): void {
-    if (isSoundId(id)) this.engine.play(id);
+  /**
+   * 이름으로 소리 재생 (경보음·완료음 등 화면 사건). 모르는 이름은 무시한다.
+   * key 를 주면 연출을 건너뛸 때 stopCue(key) 로 도중에 끊을 수 있다. 같은 key 로 다시 부르면 앞의 소리를 끊는다.
+   */
+  cue(id: SoundId | string, key?: string): void {
+    if (isSoundId(id)) this.engine.play(id, key ? { key: `cue:${key}` } : undefined);
+  }
+
+  /** cue(id, key) 로 시작한 소리를 짧게 줄이며 끊는다. 울리는 소리가 없으면 아무 일도 없다 */
+  stopCue(key: string): void {
+    this.engine.stop(`cue:${key}`);
   }
 
   /** 앱 화면 상태가 바뀔 때(매 프레임 불러도 된다): 음악 곡과 일시정지를 맞춘다 */

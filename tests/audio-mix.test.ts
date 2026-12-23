@@ -733,3 +733,33 @@ describe('장전 단계 이벤트 → 장전음 (결정 73, 12.12)', () => {
     expect(all.filter((id) => id.startsWith('reload_') && id !== 'reload_radio')).toEqual([]);
   });
 });
+
+describe('지휘소 요격 연출 소리 (결정 88)', () => {
+  const ids = ['scan_sweep', 'contact_blip', 'scramble', 'intercept_approach', 'intercept_engage'] as const;
+
+  it('요청한 길이를 지키고, 위험 경보(alert)로 다루지 않는다', () => {
+    const dur: Record<(typeof ids)[number], number> = { scan_sweep: 0.2, contact_blip: 0.6, scramble: 1.6, intercept_approach: 2.5, intercept_engage: 0.8 };
+    for (const id of ids) {
+      const def: SoundDef = SOUNDS[id];
+      expect(def.dur, id).toBe(dur[id]);
+      expect(def.alert ?? false, id).toBe(false);
+      expect(def.policy.maxVoices, id).toBe(1); // 편대 수만큼 불러도 겹치지 않는다
+    }
+    expect((SOUNDS.scan_sweep as SoundDef).duck).toBeUndefined(); // 되풀이 소리가 음악을 흔들지 않게
+  });
+
+  it('cue 에 key 를 주면 stopCue 로 끊을 수 있고, 모르는 이름은 무시한다', () => {
+    const game = new GameAudio();
+    const play = vi.spyOn(game.engine, 'play').mockReturnValue(true);
+    const stop = vi.spyOn(game.engine, 'stop').mockReturnValue(true);
+    game.cue('scan_sweep');
+    game.cue('intercept_approach', 'intercept');
+    game.cue('no_such_sound', 'intercept');
+    game.stopCue('intercept');
+    expect(play.mock.calls).toEqual([
+      ['scan_sweep', undefined],
+      ['intercept_approach', { key: 'cue:intercept' }],
+    ]);
+    expect(stop.mock.calls).toEqual([['cue:intercept']]);
+  });
+});
