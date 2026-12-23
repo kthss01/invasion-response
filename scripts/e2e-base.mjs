@@ -112,7 +112,7 @@ await page.waitForSelector('.base-screen:not(.hidden)');
 check('기지 화면 표시 (지휘실)', await heading('지휘실'));
 check('본부 알림 (개량·연구 완료)', (await page.locator('.base-notices .chip').count()) === 2 && (await page.locator('.base-notices', { hasText: '개량 완료: 정밀 회수 기법' }).count()) === 1);
 check('자원·위협도 표시', (await page.locator('.base-mats .mat').count()) === 3 && (await page.locator('.threat-meter i.on').count()) === 3);
-check('시설 탭 7개', (await page.locator('.nav-item').count()) === 7);
+check('시설 탭 8개', (await page.locator('.nav-item').count()) === 8);
 await shot('1-hub');
 const xs = await page.evaluate(() => ({
   ground: [...document.querySelectorAll('.xs-ground [data-room]')].map((b) => b.dataset.room),
@@ -167,10 +167,12 @@ const hubSum = await page.evaluate(() => ({
   risk: document.querySelector('.hub-alerts')?.classList.contains('is-alert'),
 }));
 check('지휘실 요약: 할 일·진행 중(연구 먼저, 최대 5)·위기(빨강 먼저)', !!hubSum.todo && hubSum.progress[0] === 'research' && hubSum.progress.length === 5 && hubSum.alerts[0] === 'panic:eu-west' && hubSum.risk, JSON.stringify(hubSum));
-// 격납고 방 "요격기 정비" (air-combat 격납고 창 진입점) — 요격기·파일럿 수 문구와 버튼
+// 격납고 방 → 격납고 메뉴 (결정 89). 목업에는 캠페인이 없어 안내만 보인다
 const hangarText = await page.locator('.bb-hubgrid [data-room="hangar"]').textContent();
-await page.locator('.hub-hangar-open').click();
-check('격납고: 요격기·파일럿 수와 정비 버튼', hangarText.includes('요격기 2기') && hangarText.includes('파일럿 3명') && (await base(() => window.__slBase.hangarOpens)) === 1, hangarText);
+await page.locator('.bb-hubgrid [data-room="hangar"]').click();
+const hangarTab = await base(() => window.__slBase.screen.uiState.tab);
+await page.keyboard.press('1');
+check('격납고 방: 요격기·파일럿 수, 누르면 격납고 메뉴', hangarText.includes('요격기 2기') && hangarText.includes('파일럿 3명') && hangarTab === 'hangar', hangarText);
 const cropH = () => page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
 const h0 = await cropH();
 if (await page.locator('.hub-floors-toggle').count()) await page.locator('.hub-floors-toggle').click();
@@ -563,7 +565,7 @@ await page.keyboard.press('Escape');
 await page.keyboard.press('Escape');
 await page.keyboard.press('2');
 await page.locator('.base-screen:not(.hidden) .mission-card').first().click();
-await page.keyboard.press('7');
+await page.keyboard.press('8');
 await page.locator('.base-screen:not(.hidden) .launch-actions button.primary, .base-screen:not(.hidden) button.primary', { hasText: '출격' }).last().click();
 const camp1 = await page.evaluate(() => ({
   launches: window.__slCamp.launches.length,

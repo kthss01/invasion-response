@@ -352,11 +352,6 @@ function bayProps(p: Plate, cx: number, half: number, b: HangarBayView, front: b
     }
     return;
   }
-  if (b.state === 'ready') {
-    // 고임목과 전원선
-    p.rect(cx - 27, 181, 7, 3, C.line);
-    p.rect(cx - 27, 183, 7, 1, C.lineDim);
-  }
   if (b.state === 'repairing') {
     crate(p, L + 28, 188, 16, 6, 8, C.orangeHi, C.orange);
     p.rect(L + 30, 182, 5, 2, C.ink);

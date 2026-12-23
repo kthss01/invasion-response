@@ -16,6 +16,8 @@ import { SkillTreeOverlay } from '../skilltree/view';
 import { LoadoutOverlay } from '../loadout/view';
 import type { LoadoutSlot } from '../loadout/model';
 import { SquadPicker } from './squadPicker';
+import type { CampaignState } from '../../meta/types';
+import { HangarView } from '../hangar/hangarView';
 
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
@@ -40,8 +42,8 @@ export interface BaseActions {
   baseBuild?: Omit<BaseBuildActions, 'close'>;
   /** 지구 상황판(지휘소)으로 (앱 통합). 없으면 버튼을 숨긴다 */
   openCommand?(): void;
-  /** 요격기 격납고 창 (결정 47·48, air-combat 의 HangarOverlay) */
-  openHangar?(): void;
+  /** 격납고 메뉴에서 기체·파일럿이 바뀌었다 (결정 89). 규칙이 받아들인 새 캠페인을 넘긴다. 없으면 격납고 메뉴는 안내만 보인다 */
+  hangarChange?(c: CampaignState): void;
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
@@ -78,6 +80,8 @@ export class BaseScreen {
   /** 대원 장비 창 (결정 67). 처음 열 때 만든다 */
   private loadout: LoadoutOverlay | null = null;
   private squadPicker: SquadPicker | null = null;
+  /** 격납고 메뉴 (결정 89). 처음 열 때 만들고 다시 그려도 이어 쓴다 */
+  private hangar: HangarView | null = null;
   private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
 
   constructor(
@@ -193,6 +197,14 @@ export class BaseScreen {
     this.squadPicker.open(this.vm.roster, this.ui.slots, slot);
   }
 
+  private hangarPanel(): HTMLElement | null {
+    const c = this.vm?.hangarCampaign;
+    if (!c || !this.actions.hangarChange) return null;
+    this.hangar ??= new HangarView(this.host, { onChange: (next) => this.actions.hangarChange?.(next) });
+    this.hangar.update(c);
+    return this.hangar.root;
+  }
+
   get rescueVisible(): boolean {
     return this.rescue?.visible ?? false;
   }
@@ -234,6 +246,7 @@ export class BaseScreen {
     this.tree?.close();
     this.rescue?.close();
     this.loadout?.close();
+    this.hangar?.dismiss();
     this.root.classList.add('hidden');
     document.removeEventListener('keydown', this.onKey);
   }
@@ -306,7 +319,7 @@ export class BaseScreen {
       },
       onOpenBuild: a.baseBuild ? () => this.openBuild() : undefined,
       onOpenCommand: a.openCommand ? () => a.openCommand?.() : undefined,
-      onOpenHangar: a.openHangar ? () => a.openHangar?.() : undefined,
+      hangarPanel: () => this.hangarPanel(),
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
       onOrderSatellite: a.orderSatellites ? (q) => a.orderSatellites?.(q) : undefined,
@@ -332,7 +345,7 @@ export class BaseScreen {
 
   private handleKey(e: KeyboardEvent): void {
     // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
-    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible || this.squadPicker?.visible) return;
+    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible || this.squadPicker?.visible || this.hangar?.modalOpen) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
     const n = Number(e.key);
@@ -361,7 +374,7 @@ export class BaseScreen {
 /** 초점 복원용 선택자: 데이터 속성과 클래스가 같은 요소를 다시 찾는다 */
 function focusKeyOf(node: Element | null): string | null {
   if (!(node instanceof HTMLElement) || !node.closest('.base-screen')) return null;
-  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-craft],[data-research],[data-size],[data-ability],[data-eng],[data-fold]') as HTMLElement | null;
+  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-craft],[data-research],[data-size],[data-ability],[data-eng],[data-fold],[data-bay],[data-pilot]') as HTMLElement | null;
   if (!owner) return null;
   const attr = Object.keys(owner.dataset)[0];
   const sel = `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${owner.dataset[attr]}"]`;

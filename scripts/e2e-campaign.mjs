@@ -65,19 +65,25 @@ check('시작 설정 → 본부 북미 동부·어려움', started.hq === 'na-ea
 let f = await flow();
 check('새 캠페인 → 기지, 저장됨', f.screen === 'base' && f.day === 0 && f.saveError === null && (await page.evaluate(() => localStorage.length > 0)), JSON.stringify(f));
 await shot('1-base');
-// 기지 격납고 방 "요격기 정비" → 격납고 창 (결정 47·48), Esc 로 닫으면 기지로
+// 기지 메뉴 7 "격납고" (결정 89) → 칸을 눌러 기체 창, Esc 로 닫으면 격납고, 한 번 더 누르면 지휘실
 {
-  const btnSel = '.hub-hangar-open';
-  const has = (await page.locator(btnSel).count()) > 0;
+  await page.keyboard.press('7');
+  await page.waitForSelector('.base-section.hangar .hg-bay.is-craft', { timeout: 3000 }).catch(() => {});
+  await page.waitForFunction(() => window.__sl.app.flow.base?.hangar?.stage.ready, null, { timeout: 15000 }).catch(() => {});
+  await shot('1b-hangar');
+  const has = (await page.locator('.hg-bay.is-craft').count()) === 2 && (await page.locator('.hg-bay.is-empty').count()) === 2 && (await page.locator('.hg-pilot').count()) === 2;
   if (has) {
-    await page.locator(btnSel).first().click();
+    await page.locator('.hg-bay.is-craft').first().click();
     await page.waitForSelector('.hangar-overlay', { timeout: 3000 }).catch(() => {});
   }
   const opened = (await page.locator('.hangar-overlay').count()) === 1;
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.hangar-overlay'), null, { timeout: 3000 }).catch(() => {});
   const closed = (await page.locator('.hangar-overlay').count()) === 0;
-  check('기지 "요격기 정비" → 격납고 창, Esc 로 닫힘', has && opened && closed, JSON.stringify({ has, opened, closed }));
+  const back = (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hangar' && (await page.evaluate(() => !!document.activeElement?.dataset.bay));
+  await page.keyboard.press('Escape');
+  const hub = (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hub';
+  check('기지 메뉴 7 → 격납고(기체 2·빈칸 2·파일럿 2), 칸 → 기체 창, Esc 두 번 → 지휘실', has && opened && closed && back && hub, JSON.stringify({ has, opened, closed, back, hub }));
 }
 // 지휘실 첫 화면 (결정 52): 할 일이 맨 위, 지하는 B1 + 한 층만 보이고 "아래 층 펼치기"로 전부
 const hub0 = await page.evaluate(() => ({
@@ -90,13 +96,10 @@ await page.waitForTimeout(100);
 const hub1 = await page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
 check('지휘실: 할 일 주 버튼, 지하 2층만 → 펼치면 4층', hub0.todo && hub0.toggle.includes('암반 2층') && hub1 > hub0.h * 1.5, `${JSON.stringify(hub0)} → ${Math.round(hub1)}`);
 await page.locator('.hub-floors-toggle').click();
-// 격납고 방 "요격기 정비" → 요격기 격납고 창 (air-combat HangarOverlay), Esc 로 닫으면 지휘실 그대로
-await page.locator('.hub-hangar-open').click();
-await page.waitForTimeout(150);
-const hangarOpen = await page.locator('.hangar-overlay').count();
-await page.locator('.hangar-close').click();
-await page.waitForTimeout(150);
-check('지휘실 격납고 → 요격기 격납고 창 열고 닫기', hangarOpen === 1 && (await page.locator('.hangar-overlay').count()) === 0 && (await page.locator('.hub-status').count()) === 1, `열림 ${hangarOpen}`);
+// 단면도의 격납고 방 → 격납고 메뉴
+await page.locator('.bb-hubgrid [data-room="hangar"]').click();
+check('지휘실 격납고 방 → 격납고 메뉴', (await baseHeading('격납고')) && (await page.locator('.hg-bay').count()) === 4);
+await page.keyboard.press('1');
 
 // ---------- 기지: 연구 시작 (재료는 시험용으로 넣는다) ----------
 await page.evaluate(() => {
@@ -210,6 +213,10 @@ check('요격기 선택 창에 출격 전 위험 표시 (결정 71)', /위협 (�
 await shot('5b-picker');
 // 격납고 (결정 47·48): 선택 창 → 격납고 → 파일럿 배치 교대 → Esc 로 닫으면 선택 창이 다시 열린다
 await page.locator('.intercept-picker .intercept-hangar').click();
+await page.waitForSelector('.hg-screen .hg-bay.is-craft', { timeout: 3000 });
+await page.waitForTimeout(600);
+await shot('5c-hangar-screen');
+await page.locator('.hg-screen .hg-bay.is-craft').first().click();
 await page.waitForSelector('.hangar-overlay', { timeout: 3000 });
 const hangarInfo = await page.evaluate(() => ({
   crafts: document.querySelectorAll('.hangar-overlay .hangar-craft').length,
@@ -237,8 +244,10 @@ await page.waitForTimeout(100);
 const after = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map((p) => p.interceptorId));
 check('격납고: 파일럿을 다른 기체로 옮기면 서로 교대 (저장됨)', after[0] === before[1] && after[1] === before[0], JSON.stringify({ before, after }));
 await page.keyboard.press('Escape');
+check('기체 창을 닫으면 격납고 화면이 남는다', (await page.locator('.hangar-overlay').count()) === 0 && (await page.locator('.hg-screen').count()) === 1);
+await page.keyboard.press('Escape');
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
-check('격납고 닫기 → 요격기 선택 창으로 돌아온다', (await page.locator('.hangar-overlay').count()) === 0);
+check('격납고 닫기 → 요격기 선택 창으로 돌아온다', (await page.locator('.hg-screen').count()) === 0);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(100);
 check('Esc → 선택 창 닫힘, 지휘소 유지', (await page.locator('.intercept-picker').count()) === 0 && (await flow()).mode === 'command');
@@ -316,12 +325,13 @@ check('두 번째 기체를 편대장으로', /편대장/.test(w.roles[1]) && /�
 await page.waitForTimeout(300);
 await shot('7b-squadron');
 await page.keyboard.press('KeyH');
-await page.waitForSelector('.hangar-overlay .hangar-buy', { timeout: 3000 });
+await page.locator('.hg-screen .hg-bay.is-empty').first().click();
+await page.waitForSelector('.hg-modal .hg-buy', { timeout: 3000 });
 const fundsBefore = await page.evaluate(() => window.__sl.app.flow.campaign.materials.sample);
-await page.locator('.hangar-overlay .hangar-buy').first().click();
+await page.locator('.hg-modal .hg-buy').first().click();
 await page.waitForTimeout(100);
 const order = await page.evaluate(() => ({ n: window.__sl.app.flow.campaign.interceptorOrders?.length ?? 0, funds: window.__sl.app.flow.campaign.materials.sample }));
-check('격납고 → 요격기 주문 (자금 지불, 주문 표시)', order.n === 1 && order.funds < fundsBefore && (await page.locator('.hangar-overlay .hangar-order').count()) === 1, JSON.stringify({ fundsBefore, ...order }));
+check('격납고 → 요격기 주문 (자금 지불, 주문 표시)', order.n === 1 && order.funds < fundsBefore && (await page.locator('.hg-screen .hg-bay.is-order').count()) === 1 && (await page.locator('.hg-modal').count()) === 0, JSON.stringify({ fundsBefore, ...order }));
 await shot('7c-hangar-order');
 await page.keyboard.press('Escape');
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
@@ -358,11 +368,11 @@ for (let i = 0; i < 6 && (await page.locator('.command-screen .event-card').coun
 }
 const hangarNote = await page.locator('.sc-btn[data-shortcut="hangar"]').textContent();
 await page.locator('.sc-btn[data-shortcut="hangar"]').click();
-await page.waitForSelector('.hangar-overlay', { timeout: 3000 });
-check('지휘소 격납고 버튼 → 요격기 격납고 창 (대기 기체 수 표시)', (await page.locator('.hangar-overlay .hangar-craft').count()) === 2 && /대기 \d기/.test(hangarNote), hangarNote);
+await page.waitForSelector('.hg-screen', { timeout: 3000 });
+check('지휘소 격납고 버튼 → 전체 화면 격납고 (대기 기체 수 표시)', (await page.locator('.hg-screen .hg-bay.is-craft').count()) === 2 && /대기 \d기/.test(hangarNote), hangarNote);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
-check('격납고 창 닫기 → 지휘소 유지', (await page.locator('.hangar-overlay').count()) === 0 && (await page.evaluate(() => window.__sl.app.mode)) === 'command');
+check('격납고 창 닫기 → 지휘소 유지', (await page.locator('.hg-screen').count()) === 0 && (await page.evaluate(() => window.__sl.app.mode)) === 'command');
 await page.locator('.sc-btn[data-shortcut="ops"]').click();
 await waitMode('base');
 

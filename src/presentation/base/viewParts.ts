@@ -51,8 +51,8 @@ export interface BaseCallbacks {
   onOpenBuild?(): void;
   /** 지구 상황판(지휘소) 열기 (앱 통합, 작업 A). 없으면 버튼을 숨긴다 */
   onOpenCommand?(): void;
-  /** 격납고 요격기 정비 창 (air-combat). 없으면 버튼을 그리지 않는다 */
-  onOpenHangar?(): void;
+  /** 격납고 메뉴의 내용 (결정 89, presentation/hangar). 다시 그려도 같은 화면을 이어 쓴다. 없으면 안내만 보인다 */
+  hangarPanel?(): HTMLElement | null;
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;

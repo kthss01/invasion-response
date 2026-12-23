@@ -10,6 +10,7 @@ import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
 import type { FoundryShortage, FoundryView } from '../../meta/foundry';
 import type { ResourceShortage } from '../../meta/shortages';
+import type { CampaignState } from '../../meta/types';
 import { canDeploy } from '../../meta/enhance';
 import { findGun, fitFireMode, gunDisplayName, type GunStatsView } from '../../content/guns';
 import type { CombatClassId } from '../../content/classes';
@@ -31,7 +32,7 @@ import {
   type WeaponTier,
 } from '../../squad/contract';
 
-export type BaseTab = 'hub' | 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'launch';
+export type BaseTab = 'hub' | 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar' | 'launch';
 
 export type Cost = Partial<Record<MaterialId, number>>;
 
@@ -258,6 +259,8 @@ export interface RescueView {
 export interface BaseViewModel {
   /** 격납고 요약 (요격기·파일럿 수). 목업에는 없을 수 있다 */
   hangar?: { interceptors: number; pilots: number };
+  /** 격납고 메뉴가 그릴 캠페인 (결정 89). 기체·파일럿 규칙을 그대로 쓰므로 통째로 넘긴다. 목업에는 없다 */
+  hangarCampaign?: CampaignState;
   baseName: string;
   materials: Record<MaterialId, number>;
   threat: number;

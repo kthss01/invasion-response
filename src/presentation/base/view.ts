@@ -18,13 +18,14 @@ import { renderOps } from './opsView';
 import { renderEngineering } from './engineeringView';
 import { renderLab } from './labView';
 import { renderTraining } from './trainingView';
+import { hangarSummary } from '../hangar/model';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
 // 다른 화면(디브리핑·패배·엔딩)이 view 에서 가져가던 이름은 그대로 둔다
 export { button, classBadge, el, rankBadge } from './viewParts';
 export type { BaseCallbacks, BaseRenderOptions } from './viewParts';
 
-export const TAB_ORDER: readonly BaseTab[] = ['hub', 'ops', 'barracks', 'engineering', 'lab', 'training', 'launch'];
+export const TAB_ORDER: readonly BaseTab[] = ['hub', 'ops', 'barracks', 'engineering', 'lab', 'training', 'hangar', 'launch'];
 
 export const TAB_NAMES: Record<BaseTab, string> = {
   hub: '지휘실',
@@ -33,6 +34,7 @@ export const TAB_NAMES: Record<BaseTab, string> = {
   engineering: '정비소',
   lab: '연구실',
   training: '장교 훈련소',
+  hangar: '격납고',
   launch: '출격 준비',
 };
 
@@ -124,9 +126,19 @@ function renderTab(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opts: 
       return renderLab(vm, ui, cb);
     case 'training':
       return renderTraining(vm, ui, cb);
+    case 'hangar':
+      return renderHangarTab(vm, cb);
     case 'launch':
       return renderLaunch(vm, ui, cb, opts);
   }
+}
+
+/** 격납고 (결정 89): 내용은 presentation/hangar 의 HangarView 가 그린다 */
+function renderHangarTab(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
+  const sec = el('section', 'base-section hangar');
+  const panel = cb.hangarPanel?.() ?? null;
+  sec.append(sectionHead('격납고', vm.hangarCampaign ? hangarSummary(vm.hangarCampaign) : undefined), panel ?? el('p', 'ui-card is-quiet', '격납고 정보가 없다.'));
+  return sec;
 }
 
 // ---------- 지휘실 ----------
@@ -149,10 +161,10 @@ const GROUND_ROOMS: readonly GroundRoom[] = [
   {
     id: 'hangar',
     name: '격납고',
-    tab: 'launch',
+    tab: 'hangar',
     lines: (vm, ui) => [
-      `${ui.missionId ? '수송기 출격 대기' : '수송기 대기'} · 분대 ${vm.squadSize}명`,
       vm.hangar ? `요격기 ${vm.hangar.interceptors}기 · 파일럿 ${vm.hangar.pilots}명` : '요격기 없음',
+      `${ui.missionId ? '수송기 출격 대기' : '수송기 대기'} · 분대 ${vm.squadSize}명`,
     ],
   },
   {
@@ -187,12 +199,6 @@ function groundRoom(room: GroundRoom, vm: BaseViewModel, ui: BaseUiState, cb: Ba
   const b = button('', () => room.tab && cb.onTab(room.tab), `xs-room ground room-${room.id}`, room.tab === null);
   b.dataset.room = room.id;
   b.append(el('span', 'term-label', room.name), el('strong', undefined, value), el('span', 'hub-sub', sub));
-  // 격납고: 요격기 정비 창 (air-combat 의 격납고 창, 결정 47·48). 방 버튼 안에 버튼을 넣을 수 없어 겹쳐 둔다
-  if (room.id === 'hangar' && cb.onOpenHangar) {
-    const wrap = el('div', 'xs-room-wrap');
-    wrap.append(b, button('요격기 정비', () => cb.onOpenHangar?.(), 'ui-btn hub-hangar-open'));
-    return wrap;
-  }
   return b;
 }
 
@@ -356,8 +362,6 @@ function renderHub(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
       button(ui.hubAllFloors ? '파낸 층만 보기' : `아래 층 펼치기 (암반 ${hiddenFloors}층)`, () => cb.onToggleHubFloors?.(), 'ui-btn ghost hub-floors-toggle'),
     );
   }
-  // 요격기 격납고 창 (air-combat, 결정 47·48). 지상 방 위에 겹치면 방 글자를 가려 도구 줄에 둔다
-  if (vm.base && cb.onOpenHangar) tools.append(button('요격기 정비 (격납고)', () => cb.onOpenHangar?.(), 'ui-btn hub-hangar-open'));
   if (vm.base && cb.onOpenBuild) {
     tools.append(
       el('span', 'ui-text', '시설 칸을 누르면 그 화면으로, 빈 칸·암반을 누르면 기지 건설로 갑니다.'),

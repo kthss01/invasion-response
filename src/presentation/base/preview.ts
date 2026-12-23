@@ -20,7 +20,6 @@ export interface BaseMockHandle {
   launches: RunLaunch[];
   exits: number;
   /** 격납고 버튼 누른 횟수 (e2e) */
-  hangarOpens: number;
   /** 디브리핑 목업을 띄운다. 복귀를 누르면 기지 화면으로 돌아오고 debriefsDone 이 오른다 */
   debrief(): void;
   debriefsDone: number;
@@ -38,7 +37,6 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
     vm,
     launches: [],
     exits: 0,
-    hangarOpens: 0,
     debriefsDone: 0,
     buildRefusal: null,
     enableBaseBuild: () => {
@@ -110,9 +108,6 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
           vm.base = { ...base(), layout: r.layout, ctx: { ...base().ctx, funds: base().ctx.funds + r.refund } };
           refresh();
         },
-      },
-      openHangar: () => {
-        handle.hangarOpens++;
       },
       exit: () => {
         handle.exits++;

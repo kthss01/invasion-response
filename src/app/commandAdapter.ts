@@ -119,7 +119,7 @@ export const ACTION_TABS: Partial<Record<CommandActionId, BaseTab>> = {
   openResearch: 'lab',
   openEngineering: 'engineering',
   openBarracks: 'barracks',
-  openHangar: 'launch',
+  openHangar: 'hangar',
   openBase: 'hub',
 };
 
@@ -130,7 +130,7 @@ export const SHORTCUT_TABS: Record<ShortcutId, BaseTab> = {
   engineering: 'engineering',
   lab: 'lab',
   training: 'training',
-  hangar: 'launch',
+  hangar: 'hangar',
 };
 
 /** 작전 지역(메타 표시명) → 세계 지도 지역. 스토리·모르는 지역은 본부 */

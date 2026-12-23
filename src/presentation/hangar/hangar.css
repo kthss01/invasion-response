@@ -1,0 +1,277 @@
+/* 격납고 화면 (결정 89). 공용 규칙 docs/design/08-ui-design-system.md 의 토큰과 부품을 쓴다. 이름은 모두 hg- 로 시작한다 */
+
+.base-section.hangar {
+  max-width: 1700px;
+}
+
+/* 제목과 요약을 한 줄에 두어 낮은 화면에서도 파일럿까지 보인다 */
+.base-section.hangar .base-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-2);
+  padding-bottom: var(--sp-1);
+}
+
+.base-section.hangar .base-head > * {
+  margin: 0;
+}
+
+.hg-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow-x: auto;
+  text-align: left;
+}
+
+.hg-scene {
+  position: relative;
+  flex: none;
+  margin: 0 auto;
+}
+
+.hg-stage {
+  position: relative;
+  line-height: 0;
+  background: #0d131b;
+}
+
+.hg-canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.hg-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 칸 단추는 장면과 아래 설명 카드를 함께 덮는다. 카드 높이만큼 자리를 비워 둔다 */
+.hg-scene {
+  padding-bottom: 82px;
+}
+
+.hg-bay {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font: inherit;
+  font-size: var(--fs-small);
+  text-align: left;
+}
+
+button.hg-bay {
+  cursor: pointer;
+}
+
+button.hg-bay:hover,
+button.hg-bay:focus-visible {
+  background: linear-gradient(180deg, rgba(255, 184, 74, 0) 30%, rgba(255, 184, 74, 0.12));
+  outline: 2px solid var(--c-action);
+  outline-offset: -2px;
+}
+
+.hg-card {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 3px;
+  height: 78px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+button.hg-bay:hover .hg-card,
+button.hg-bay:focus-visible .hg-card {
+  background: var(--surface-3);
+  border-color: var(--c-action);
+}
+
+.hg-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.hg-card-head strong {
+  overflow: hidden;
+  font-size: var(--fs-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hg-card-line,
+.hg-note {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.hg-hull {
+  --bar: var(--c-safe);
+  padding-bottom: 5px;
+  background:
+    linear-gradient(var(--bar), var(--bar)) left bottom / calc(var(--f) * 100%) 3px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09)) left bottom / 100% 3px no-repeat;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.hg-hull[data-damage='1'] {
+  --bar: var(--c-caution);
+}
+
+.hg-hull[data-damage='2'] {
+  --bar: var(--c-risk);
+}
+
+.hg-msg {
+  margin: 0;
+  color: var(--c-safe);
+  font-size: var(--fs-small);
+}
+
+.hg-msg:empty {
+  display: none;
+}
+
+.hg-pilots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--sp-2);
+}
+
+.hg-pilots > .ui-label {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.hg-pilot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  text-align: left;
+}
+
+.hg-pilot:hover {
+  background: var(--surface-3);
+}
+
+.hg-pilot .portrait {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  image-rendering: pixelated;
+}
+
+.hg-pilot-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.hg-pilot-text strong {
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+}
+
+/* ---------- 전체 화면 (지휘소에서 열 때) ---------- */
+.hg-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+  overflow-y: auto;
+  background: var(--surface-0);
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+  pointer-events: auto; /* #ui 는 포인터를 통과시키므로 직접 받는다 */
+}
+
+.hg-screen-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+}
+
+.hg-screen-head h2,
+.hg-order-head h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+}
+
+.hg-screen-head .hg-close,
+.hg-order-head .hg-order-close {
+  margin-left: auto;
+}
+
+/* ---------- 주문 창 ---------- */
+.hg-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 9, 14, 0.78);
+  color: var(--ink-1);
+  pointer-events: auto;
+}
+
+.hg-order {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+  border-radius: var(--radius);
+  text-align: left;
+}
+
+.hg-order-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+}
+
+.hg-order-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.hg-order-card {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hg-craft-pic {
+  image-rendering: pixelated;
+}

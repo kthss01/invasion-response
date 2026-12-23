@@ -506,6 +506,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     rankXp: RANK_XP.slice(1),
     base: { layout: c.base, ctx: buildContext(c), activity: baseActivity(c) },
     hangar: { interceptors: c.interceptors.length, pilots: c.pilots.length },
+    hangarCampaign: c,
     foundry: listFoundry(c),
     engineers: totalEngineers(c),
     weaponStats: weaponStats(),
@@ -801,6 +802,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
       else o.onError?.(r.message);
     },
     exit: () => o.onExit(),
+    hangarChange: (next) => o.commit({ ok: true, campaign: next, save: true, notices: [] }),
     baseBuild: {
       excavate: (f, col) => run(campaignActions.excavate(c(), f, col)),
       build: (f, col, id) => run(campaignActions.build(c(), f, col, id)),

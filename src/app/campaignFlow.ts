@@ -47,7 +47,7 @@ import type { AirRunHandle } from '../presentation/air/airMode';
 import type { PrologueScreen } from '../presentation/prologue/prologueScreen';
 import { deliver } from './alertDesk';
 import { InterceptPicker } from './interceptPicker';
-import { HangarOverlay } from '../presentation/air/hangar';
+import { HangarScreen } from '../presentation/hangar/hangarView';
 import { MissionScenes, type MissionSceneHost } from './missionScenes';
 import {
   ACTION_TABS,
@@ -131,7 +131,7 @@ export class CampaignFlow {
   /** 진행 중인 공중전 (검증 훅이 읽는다) */
   air: AirRunHandle | null = null;
   private picker: InterceptPicker | null = null;
-  private hangar: HangarOverlay | null = null;
+  private hangar: HangarScreen | null = null;
   /** 진행 중인 런의 출격 정보 (디브리핑용: 작전·출격 전 명단) */
   private running: { offer: MissionOffer; before: CampaignState['roster'] } | null = null;
   /** 작전 장면 그림 (작전실·지구본 브리핑이 함께 쓴다) */
@@ -163,6 +163,7 @@ export class CampaignFlow {
     this.hides++;
     this.prologue?.hide();
     this.picker?.close();
+    this.hangar?.close(false);
     this.title?.hide();
     this.base?.hide();
     this.command?.hide();
@@ -302,7 +303,6 @@ export class CampaignFlow {
           onExit: () => this.showTitle(),
         }),
         openCommand: () => this.toCommand(),
-        openHangar: () => void this.openHangar(),
       },
       { portrait: soldierPortrait, missionScene: (m, cls) => this.scenes.picture(m, cls) },
     );
@@ -391,7 +391,7 @@ export class CampaignFlow {
         if (tab) this.toBase(tab);
         else this.refreshCommand();
       },
-      // 아래 메뉴 "격납고" = 요격기 격납고 창 (지상 분대 출격 준비는 작전실·브리핑으로 간다)
+      // 아래 메뉴 "격납고" = 전체 화면 격납고 (지상 분대 출격 준비는 작전실·브리핑으로 간다)
       openFacility: (id) => (id === 'hangar' && this.openHangar()) || this.toBase(SHORTCUT_TABS[id]),
       exit: () => this.showTitle(),
     });
@@ -439,7 +439,7 @@ export class CampaignFlow {
     const c = this.campaign;
     if (!c) return false;
     this.clock.running = false;
-    this.hangar ??= new HangarOverlay(this.host);
+    this.hangar ??= new HangarScreen(this.host);
     this.hangar.open(c, {
       onChange: (next) => {
         this.campaign = next;
