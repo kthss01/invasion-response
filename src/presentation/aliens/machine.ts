@@ -1,6 +1,6 @@
 // 기계 계통: 겹친 판재와 주황 단안. 정찰 드론·돌격 드론·소형 보행기(군중), 보수 드론·전개 포대, 중보행 포대(보스).
 // 비행접시 원반과 키 큰 이족 로봇은 그리지 않는다(03 적 설계 2.11 금지 목록).
-import { CRIMSON, IRON, LENS, PLASMA, STEEL, TAU, VETERAN, gait, isMove, stance, vines, type Draw } from './body';
+import { PSI, CRIMSON, IRON, LENS, PLASMA, STEEL, TAU, VETERAN, gait, isMove, stance, vines, type Draw } from './body';
 import { glow, mat, type Rig } from './raster';
 
 const BRONZE = mat('#3a3022', '#5e4d36', '#8a7350', '#c0a676');
@@ -20,6 +20,7 @@ export const drone: Draw = (g, p, t) => {
     g.part().ball([-1.8, 0, 3.6], [2.2, 2.0, 1.5], IRON);
     g.part().ball([2.6, 0, 2.2], [1.7, 1.9, 1.7], IRON);
     g.ball([3.7, 0, 2.3], p.name === 'move' && p.k > 0.7 ? 0.8 : hot ? 1.6 : 1.25, hot ? CRIMSON : LENS);
+    if (t.leader) for (const x of [-0.2, -2.6]) g.part().limb([x, -2.4, 4.7], 0.75, [x, 2.4, 4.7], 0.75, PSI); // 무리장: 등판의 띠 두 줄
     if (t.nest) vines(g, 3.6, 2.4, 1.8);
   });
 };

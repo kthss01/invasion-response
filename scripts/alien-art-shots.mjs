@@ -1,6 +1,6 @@
 // 외계인 그림 확인용 촬영 (E2E 빌드의 검증 훅 사용): 전투 장면 1배·3배, 보스 예고.
 // 사용법: node scripts/alien-art-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
-// 장면: ch1 ch4 ch5 ch6 boss, 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
+// 장면: ch1 ch4 ch5 ch6 boss, armor(갑주가 차례로 깨지는 순간), 챕터 보스 brood walker nest overseer origin (기본 묶음 밖). 같은 시드·같은 배치라 전후를 나란히 비교할 수 있다. 장면마다 새 탭에서 동시에 찍는다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
@@ -69,6 +69,15 @@ async function scene(name) {
       const d = 95 + Math.sqrt(i / n) * 330;
       sl.spawnEnemy(kinds[i % kinds.length], s.player.x + Math.cos(a) * d * 1.35, s.player.y + Math.sin(a) * d * 0.8);
     }
+    if (scene === 'armor') {
+      // 갑주 돌격체 여섯을 세우고 0.1초 간격으로 절반 아래로 다치게 한다: 한 장에 깨지는 과정이 차례로 담긴다
+      for (const e of s.enemies) e.alive = false;
+      const p = s.player;
+      const list = Array.from({ length: 6 }, (_, i) => { sl.spawnEnemy('brute', p.x - 170 + (i % 3) * 170, p.y + (i < 3 ? -75 : 85)); return s.enemies[s.enemies.length - 1]; });
+      for (const w of Object.values(s.balance.squadWeapons)) w.damage = 0;
+      for (const [i, e] of list.entries()) { e.speed = 0; e.maxHp = 1000; e.hp = 1000; setTimeout(() => { e.hp = 400; if ('armorBroken' in e) e.armorBroken = true; }, 400 + i * 100); }
+      return;
+    }
     // 정예·사수·지휘 개체는 시뮬레이션 상태만 흉내 낸다 (촬영 전용)
     const es = s.enemies.filter((e) => e.kind !== 'boss');
     if (es[2]) { es[2].variant = 'elite'; es[2].radius *= 1.12; }
@@ -86,7 +95,7 @@ async function scene(name) {
       b.x = s.player.x + 210; b.y = s.player.y + 20;
     }
   }, name);
-  await page.waitForTimeout(late ? 700 : 900);
+  await page.waitForTimeout(late ? 700 : name === 'armor' ? 880 : 900);
   const clip = { x: 640 - 210, y: 360 - 118, width: 420, height: 236 };
   await page.screenshot({ path: `${dir}/${prefix}-${name}-1x.png` });
   // 3배 확대: 브라우저 배율이 아니라 화면 픽셀을 최근접으로 키운다

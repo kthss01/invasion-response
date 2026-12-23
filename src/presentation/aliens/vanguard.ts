@@ -32,7 +32,7 @@ export const scout: Draw = (g, p, t) => {
         g.part().limb([-1.8, 0, 8], 0.9, [-3.6, 0, 12], 0.5, PSI);
       }
       helm(g, 1.4, 11.8, t.leader ? 1.08 : 1, t.leader ? 2 : 1);
-      if (t.leader) for (const s of [-1, 0, 1]) g.part().limb([-0.5, s * 1.6, 13.6], 0.8, [-2.2, s * 2.8, 17], 0.5, PSI);
+      if (t.leader) for (const s of [-1, 0, 1]) g.part().limb([-0.9, s * 1.7, 13.4], 0.8, [-3.0, s * 2.9, 16.8], 0.5, SKIN); // 볏은 살색: 띠 두 줄이 묻히지 않게
       if (t.nest) vines(g, 8, 3, 1.8);
     });
   });

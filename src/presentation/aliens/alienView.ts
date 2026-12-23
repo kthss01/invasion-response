@@ -19,6 +19,18 @@ interface Memory {
   moving: boolean;
   /** 마지막으로 그린 프레임 번호 */
   seen: number;
+  /** 갑주가 깨진 순간의 번쩍임이 끝나는 시간 */
+  flashUntil: number;
+}
+
+/** 갑주가 깨질 때 튀는 판 조각 (표시 전용, id 로 방향을 정해 난수를 쓰지 않는다) */
+interface Shard {
+  x: number;
+  y: number;
+  angle: number;
+  speed: number;
+  t0: number;
+  color: string;
 }
 
 interface Corpse {
@@ -33,6 +45,8 @@ interface Corpse {
 }
 
 const MAX_CORPSES = 70;
+/** 판 조각: 개수, 날아가는 시간(초), 동시 상한 */
+const SHARD = { count: 4, life: 0.45, max: 48, colors: ['#8674a0', '#d6d2e4', '#5b4a6e', '#8674a0'] };
 /** 정면(화면 아래)을 보는 행 */
 const FRONT = 2;
 /** 쓰러짐: 장면 길이(초)와 사라지는 시간. 큰 적은 느리게 쓰러진다 */
@@ -42,6 +56,7 @@ export class AlienView {
   readonly sheets = new AlienSheets();
   private memory = new Map<number, Memory>();
   private corpses: Corpse[] = [];
+  private shards: Shard[] = [];
   private order: Enemy[] = [];
   private frame = 0;
   private lastTime = -1;
@@ -50,6 +65,7 @@ export class AlienView {
   reset(): void {
     this.memory.clear();
     this.corpses.length = 0;
+    this.shards.length = 0;
     this.lastTime = -1;
   }
 
@@ -119,13 +135,15 @@ export class AlienView {
       else if (e.ranged && e.ranged.mode === 'aim') angle = Math.atan2(e.ranged.dirY, e.ranged.dirX);
       let m = this.memory.get(e.id);
       if (!m) {
-        m = { kind: e.kind, v, x: e.x, y: e.y, row: -1, scale: 1, moving: e.speed > 0, seen: 0 };
+        m = { kind: e.kind, v, x: e.x, y: e.y, row: -1, scale: 1, moving: e.speed > 0, seen: 0, flashUntil: -1 };
         this.memory.set(e.id, m);
       } else if (advanced) m.moving = Math.abs(e.x - m.x) + Math.abs(e.y - m.y) > 0.05;
+      if (v.look === 'brute' && v.trim.stage && !m.v.trim.stage && m.v.look === 'brute' && m.seen === this.frame - 1) this.breakArmor(m, e, time);
       m.v = v;
       m.x = e.x;
       m.y = e.y;
-      m.row = e.fixed ? FRONT : chooseRow(angle, m.row); // 땅에 박힌 것은 돌아서지 않는다
+      if (e.fixed) m.row = FRONT; // 땅에 박힌 것은 돌아서지 않는다
+      else if (!v.trim.frozen || m.row < 0) m.row = chooseRow(angle, m.row); // 굳은 것은 보던 쪽에 멈춘다
       m.scale = drawScale(e.radius, v.look);
       m.seen = this.frame;
       const tele = e.ranged ? state.balance.ranged[e.ranged.kind].telegraphTime : state.balance.boss.telegraphTime;
@@ -134,10 +152,42 @@ export class AlienView {
       const col = special >= 0 ? special : chooseColumn(e, v.look, time, near - e.radius, m.moving || e.fixed === true, tele);
       // 서 있을 때는 1px 오르내리며 숨 쉰다
       const dy = !m.moving && !e.fixed && breathe && col === 0 && Math.sin(time * 3.2 + e.id) > 0.2 ? -PIXEL.wuPerPx : 0;
-      this.cell(ctx, v, col, m.row, e.x, e.y + dy, m.scale, e.hitFlash > 0);
+      this.cell(ctx, v, col, m.row, e.x, e.y + dy, m.scale, e.hitFlash > 0 || time < m.flashUntil);
       drawn(e);
     }
+    this.drawShards(ctx, time);
     if (this.memory.size > list.length * 2 + 64) for (const [id, m] of this.memory) if (m.seen !== this.frame) this.memory.delete(id);
+  }
+
+  private breakArmor(m: Memory, e: Enemy, time: number): void {
+    m.flashUntil = time + 0.04;
+    if (visualSettings().reduceMotion) return;
+    for (let i = 0; i < SHARD.count && this.shards.length < SHARD.max; i++) {
+      const angle = e.id * 2.4 + (i * Math.PI * 2) / SHARD.count;
+      this.shards.push({ x: e.x, y: e.y - e.radius * 0.6, angle, speed: 70 + ((e.id * 7 + i * 13) % 5) * 9, t0: time, color: SHARD.colors[i] });
+    }
+  }
+
+  private drawShards(ctx: CanvasRenderingContext2D, time: number): void {
+    if (this.shards.length === 0) return;
+    const p = PIXEL.wuPerPx;
+    let keep = 0;
+    for (const s of this.shards) {
+      const t = time - s.t0;
+      if (t < 0 || t >= SHARD.life) continue;
+      this.shards[keep++] = s;
+      const k = t / SHARD.life;
+      const d = s.speed * t * (1 - k * 0.4);
+      // 위로 튀었다가 떨어진다
+      const x = Math.round((s.x + Math.cos(s.angle) * d) / p) * p;
+      const y = Math.round((s.y + Math.sin(s.angle) * d * 0.7 - Math.sin(k * Math.PI) * 14) / p) * p;
+      const w = Math.floor(t * 20) % 2 ? 2 : 3;
+      ctx.fillStyle = '#07070c';
+      ctx.fillRect(x - p, y - p, (w + 2) * p, (7 - w) * p);
+      ctx.fillStyle = s.color;
+      ctx.fillRect(x, y, w * p, (5 - w) * p);
+    }
+    this.shards.length = keep;
   }
 
   private drawCorpses(ctx: CanvasRenderingContext2D, time: number): void {

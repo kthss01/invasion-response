@@ -1,6 +1,7 @@
 // 시뮬레이션 상태 → 외형·자세 고르기 (순수 함수, 상태를 읽기만 한다).
 import { ALIEN_SKINS, skinForEnemy, type CrowdFamily } from '../../content/visuals';
 import type { Balance } from '../../content/balance';
+import { isCrowdFrozen, isPackLeader } from '../../simulation/crowdRoles';
 import type { Enemy } from '../../simulation/state';
 import type { Trim } from './body';
 import { DIRS, variant, type AlienVariant, type LookId } from './bake';
@@ -15,17 +16,17 @@ const ROLE_LOOK: Record<string, { look: LookId; elite?: boolean }> = {
 const WOUNDED: ReadonlySet<LookId> = new Set<LookId>(['boss', 'brood_mother', 'walker', 'nest_controller', 'overseer', 'origin', 'outpost_spire']);
 
 /** 새 적은 기존 kind 를 빌리고 role 로 구분한다. 아직 시뮬레이션에 없는 역할·변형 이름도 받도록 넓게 읽는다 */
-type Extra = { role?: string; variant?: string };
+type Extra = { role?: string; variant?: string; armorBroken?: boolean };
 
 /** 외형 → 변형 표. 적마다 매 프레임 부르므로 문자열과 객체를 새로 만들지 않는다 */
 const cache = new Map<LookId, AlienVariant[]>();
-function cached(look: LookId, stage: number, leader: boolean, elite: boolean, nest: boolean): AlienVariant {
+function cached(look: LookId, stage: number, leader: boolean, elite: boolean, nest: boolean, frozen = false): AlienVariant {
   let list = cache.get(look);
   if (!list) cache.set(look, (list = []));
-  const at = stage * 8 + (leader ? 4 : 0) + (elite ? 2 : 0) + (nest ? 1 : 0);
+  const at = stage * 16 + (frozen ? 8 : 0) + (leader ? 4 : 0) + (elite ? 2 : 0) + (nest ? 1 : 0);
   const hit = list[at];
   if (hit) return hit;
-  const trim: Trim = { ...(stage ? { stage } : {}), ...(leader ? { leader } : {}), ...(elite ? { elite } : {}), ...(nest ? { nest } : {}) };
+  const trim: Trim = { ...(stage ? { stage } : {}), ...(leader ? { leader } : {}), ...(elite ? { elite } : {}), ...(nest ? { nest } : {}), ...(frozen ? { frozen } : {}) };
   return (list[at] = variant(look, trim));
 }
 const crowdLook = (kind: string, skin: string): LookId => (skin === ALIEN_SKINS[0] ? kind : `${kind}@${skin}`) as LookId;
@@ -49,9 +50,9 @@ export function chooseVariant(e: Enemy, family: CrowdFamily): AlienVariant {
   }
   const kind = e.kind as 'chaser' | 'runner' | 'brute';
   const look = CROWD[kind][skinForEnemy(family, e.id)];
-  // 갑주 돌격체는 절반 아래로 다치면 갑주가 깨진 모습이 된다 (표시만, 피해 규칙과 무관)
-  const broken = look === 'brute' && hp <= 0.5;
-  return cached(look, broken ? 1 : 0, x.variant === 'pack_leader' && kind === 'chaser', elite, family === 'mixed');
+  // 갑주 돌격체의 깨진 갑주: 규칙이 정한 상태(armorBroken)를 따르고, 상태가 없으면 HP 절반으로 본다
+  const broken = look === 'brute' && (x.armorBroken ?? hp <= 0.5);
+  return cached(look, broken ? 1 : 0, kind === 'chaser' && isPackLeader(e), elite, family === 'mixed', isCrowdFrozen(e));
 }
 
 /** 준비 자세를 시작하는 거리와 때리는 거리 (판정 반지름 합 바깥 여유, 월드 단위) */
@@ -68,7 +69,7 @@ export function chooseColumn(e: Enemy, look: LookId, time: number, near: number,
   const wind = l.frames;
   const strike = wind + 2;
   const hurt = wind + 3;
-  if (e.suppressed) return hurt;
+  if (e.suppressed || isCrowdFrozen(e)) return hurt;
   if (e.link?.source && e.link.targetId < 0 && e.link.delayLeft < 0.6) return wind + 1; // 연결 직전
   if (e.ranged) {
     if (e.ranged.mode === 'aim') return e.ranged.timer < telegraphTime * 0.5 ? wind : wind + 1;

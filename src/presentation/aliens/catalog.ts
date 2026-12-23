@@ -21,6 +21,8 @@ export interface Look {
   shadow: readonly [number, number];
   /** 겉모습 단계 수 (보스 피해 단계, 갑주 깨짐, 여닫힘). 없으면 1 */
   stages?: number;
+  /** 무리장 크기 배율. 판정이 커지는 만큼 굽는 단계에서 키워 픽셀이 뭉개지지 않는다 */
+  leader?: number;
 }
 
 const look = (draw: Draw, radius: number, cell: number, frames: number, rate: number, extra: Partial<Look> = {}): Look => ({
@@ -36,13 +38,13 @@ const look = (draw: Draw, radius: number, cell: number, frames: number, rate: nu
 
 export const LOOKS = {
   // 군중: 선발대 · 감염 · 기계
-  chaser: look(scout, 12, 36, 4, 1.8),
+  chaser: look(scout, 12, 44, 4, 1.8, { leader: 1.2 }),
   runner: look(jumper, 10, 32, 4, 2.2),
   brute: look(bruiser, 18, 54, 4, 1.0, { stages: 2 }),
-  'chaser@infested': look(larva, 12, 32, 4, 2.0),
+  'chaser@infested': look(larva, 12, 40, 4, 2.0, { leader: 1.2 }),
   'runner@infested': look(broodling, 10, 32, 4, 2.6),
   'brute@infested': look(hardened, 18, 48, 4, 0.9),
-  'chaser@machine': look(drone, 12, 34, 4, 1.4),
+  'chaser@machine': look(drone, 12, 42, 4, 1.4, { leader: 1.2 }),
   'runner@machine': look(dart, 10, 34, 4, 2.4),
   'brute@machine': look(miniWalker, 18, 48, 4, 1.2),
   // 특수

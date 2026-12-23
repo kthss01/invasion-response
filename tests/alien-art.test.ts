@@ -123,12 +123,32 @@ describe('외형·자세 고르기', () => {
     expect(chooseVariant(enemy({ variant: 'elite' }), 'infested').key).toBe('chaser@infested+elite');
     expect(chooseVariant(enemy(), 'mixed').key).toMatch(/\+nest$/);
     expect(chooseVariant(enemy({ kind: 'brute', hp: 4 }), 'vanguard').key).toBe('brute#1');
+    const armor = (armorBroken: boolean, hp: number) => chooseVariant(enemy({ kind: 'brute', hp, armorBroken } as Partial<Enemy>), 'vanguard').key;
+    expect([armor(false, 4), armor(true, 9)]).toEqual(['brute', 'brute#1']); // 규칙의 상태가 있으면 그것을 따른다
     expect(chooseVariant(enemy({ role: 'linker' }), 'infested').key).toBe('linker');
     expect(chooseVariant(enemy(role('elite_trooper')), 'mixed').key).toBe('trooper+elite');
     expect(chooseVariant(enemy(role('모르는 역할')), 'vanguard').key).toBe('chaser');
     const boss = (hp: number): string => chooseVariant(enemy({ kind: 'boss', hp }), 'vanguard').key;
     expect([boss(10), boss(5), boss(1)]).toEqual(['boss', 'boss#1', 'boss#2']);
     expect(chooseVariant(enemy({ kind: 'boss', role: 'walker', hp: 5 }), 'machine').key).toBe('walker#1');
+  });
+
+  it('무리장과 굳은 무리원은 전용 그림이고, 계통마다 띠 두 줄과 꺼진 색이 보인다', () => {
+    const pack = (leaderId: number, frozen: number) => enemy({ pack: { leaderId, frozen, boosted: false } });
+    expect(chooseVariant(pack(1, 0), 'vanguard').key).toBe('chaser+leader');
+    expect(chooseVariant(pack(9, 0), 'vanguard').key).toBe('chaser');
+    expect(chooseVariant(pack(-1, 0.5), 'infested').key).toBe('chaser@infested+frozen');
+    expect(chooseColumn(pack(-1, 0.5), 'chaser', 0, 0, false, 1)).toBe(LOOKS.chaser.frames + 3); // 붙어 있어도 때리지 않는다
+    const magenta = (px: Uint8ClampedArray): number => {
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255 && px[i] > px[i + 1] + 60 && px[i + 2] > px[i + 1] + 60) n += 1;
+      return n;
+    };
+    for (const id of ['chaser', 'chaser@infested', 'chaser@machine'] as const) {
+      expect(shape(variant(id, { leader: true }), STAND, 1).size, id).toBeGreaterThan(shape(variant(id), STAND, 1).size * 1.2);
+      for (const dir of [0, 1, 2]) expect(magenta(bakeCell(variant(id, { leader: true }), STAND, dir)), `${id} 띠 ${dir}`).toBeGreaterThan(magenta(bakeCell(variant(id), STAND, dir)) + 3);
+      expect(magenta(bakeCell(variant(id, { frozen: true }), STAND, 2)), `${id} 굳음`).toBe(0);
+    }
   });
 
   it('사수·보스는 시뮬레이션 예고를, 근접은 거리로 준비·공격 자세를 보인다', () => {

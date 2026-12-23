@@ -1,6 +1,6 @@
 // 감염 계통: 상아색 마디 몸과 붉은 관절. 유충·새끼 번식체·굳은 숙주(군중), 번식체·숙주, 번식 모체(보스).
 // 표현 수위는 카툰이다(상처·피 없음). 직립한 집게발 곤충은 그리지 않는다(03 적 설계 2.11 금지 목록).
-import { FLESH, IVORY, SPORE, TAU, VETERAN, gait, isMove, stance, topple, vines, type Draw, type Pose } from './body';
+import { FLESH, IVORY, PSI, SPORE, TAU, VETERAN, gait, isMove, stance, topple, vines, type Draw, type Pose } from './body';
 import { mat, type Rig, type Vec } from './raster';
 
 const HOSTSKIN = mat('#3d4a35', '#5e6b52', '#8a9a78', '#b4c2a0');
@@ -39,6 +39,7 @@ export const larva: Draw = (g, p, t) => {
       g.part().ball([x, wave * 0.5, z], [r * 0.82, r, r * 0.9], i % 2 ? SAC : IVORY);
       if (i > 0 && i < 4) legPair(g, x, z * 0.6, r * 0.7, 1.6, z * 0.8, wave, 0.65);
       if (t.elite && i > 0) g.part().limb([x, 0, z + r * 0.7], 0.8, [x - 1, 0, z + r * 1.7], 0.5, VETERAN);
+      if (t.leader && (i === 1 || i === 2)) g.part().limb([x, -r * 0.8, z + r * 0.62], 0.75, [x, r * 0.8, z + r * 0.62], 0.75, PSI); // 무리장: 등을 가로지르는 띠 두 줄
     }
     const hx = 5.2;
     const hz = 2.7 * 0.85 + rear * 1.6;
