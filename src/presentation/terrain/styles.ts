@@ -1,0 +1,65 @@
+// 도로망 장소의 색과 구획 비중. 배경은 어둡고 탁하게 유지한다(유닛·탄·예고가 먼저 보여야 한다). 모든 값 [잠정].
+import type { StreetStyle } from './streets';
+
+const SUBURB: StreetStyle = {
+  asphalt: [0x1c2024, 0x21252a, 0x262b30],
+  walk: [0x282c2f, 0x303538, 0x383d40],
+  grass: [0x1b241d, 0x202a21, 0x263126],
+  dirt: [0x26221d, 0x2c2822, 0x332e27],
+  concrete: [0x272b2d, 0x2c3032, 0x323739],
+  curb: 0x454b4e,
+  line: 0x5e5c48,
+  light: 0xffc47c,
+  wall: 0x4b4a47,
+  floors: [0x37302a, 0x2f3437, 0x343230, 0x2c332f],
+  lit: 0.55,
+  lots: ['homes', 'court', 'homes', 'parking', 'park', 'homes', 'station', 'vacant', 'homes', 'site'],
+  ambience: { fog: 0x8f9ba6, fogAlpha: 0.1, mote: 0xb0aca4, moteAlpha: 0.35, motes: 26, windX: 14, windY: 6 },
+};
+
+export const STREET_STYLES: Record<'suburb' | 'downtown' | 'industrial' | 'research', StreetStyle> = {
+  suburb: SUBURB,
+  // 밤: 푸른 기운이 돌고 창틀·가로등만 따뜻하다
+  downtown: {
+    ...SUBURB,
+    asphalt: [0x181b24, 0x1c202a, 0x212530],
+    walk: [0x23262f, 0x2a2e38, 0x323641],
+    grass: [0x182022, 0x1c2627, 0x212c2c],
+    concrete: [0x20232c, 0x252932, 0x2b2f39],
+    dirt: [0x211f20, 0x272525, 0x2e2b2a],
+    curb: 0x3f4450,
+    line: 0x545560,
+    light: 0xffc98a,
+    wall: 0x46454d,
+    floors: [0x332e2e, 0x2a2f38, 0x302f33, 0x2b2c30],
+    lit: 0.7,
+    lots: ['flats', 'market', 'flats', 'plaza', 'flats', 'parking', 'homes', 'vacant'],
+    ambience: { fog: 0x7f8bb0, fogAlpha: 0.12, mote: 0xa8a6b0, moteAlpha: 0.4, motes: 34, windX: 9, windY: 12 },
+  },
+  industrial: {
+    ...SUBURB,
+    asphalt: [0x1f2122, 0x242627, 0x2a2c2c],
+    walk: [0x2b2b29, 0x323230, 0x3a3937],
+    concrete: [0x292927, 0x2f2f2c, 0x353431],
+    dirt: [0x282420, 0x2f2a24, 0x37312a],
+    grass: [0x20241c, 0x262a20, 0x2c3025],
+    line: 0x6a5c34,
+    light: 0xffc070,
+    wall: 0x4c4742,
+    lots: ['yard', 'tanks', 'depot', 'rail', 'yard', 'parking', 'depot', 'vacant'],
+    ambience: { fog: 0xa09680, fogAlpha: 0.12, mote: 0xb8a890, moteAlpha: 0.35, motes: 30, windX: 18, windY: 3 },
+  },
+  research: {
+    ...SUBURB,
+    asphalt: [0x1d2226, 0x22282c, 0x282e33],
+    walk: [0x2c3134, 0x343a3d, 0x3d4346],
+    concrete: [0x292e30, 0x2f3437, 0x353b3e],
+    grass: [0x1a2622, 0x1f2c27, 0x25332d],
+    light: 0xcfe6ff,
+    wall: 0x50575a,
+    floors: [0x30383c, 0x353c3f, 0x2d3438],
+    lit: 0.65,
+    lots: ['lab', 'pad', 'lab', 'plaza', 'solar', 'parking', 'lab', 'site'],
+    ambience: { fog: 0x90a8ac, fogAlpha: 0.1, mote: 0xaab4b4, moteAlpha: 0.3, motes: 22, windX: 10, windY: 5 },
+  },
+};

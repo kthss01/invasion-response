@@ -1,0 +1,581 @@
+// 도로망이 없는 야외 장소: 추락 현장·산간 숲·농지.
+// 느슨한 칸마다 장면 묶음 하나를 놓고, 굽은 길·개울·파인 자국처럼 길게 이어지는 것으로 방향을 알려 준다.
+import { hash3, mod, Rand, rand3, vnoise } from './noise';
+import { SKIP, type PixelBuf } from './pixelBuf';
+import {
+  barrier, basin, car, crack, crater, fence, fire, lamp, log, PROP, rubble, ruin, sandbags, scorch, shrub, slab, specks, stain, stump, tankBase, tint, wallRun,
+} from './props';
+import { Scene, type Ambience, type Feature } from './scene';
+
+type Tones = readonly [number, number, number];
+const TAU = Math.PI * 2;
+
+/** 칸 크기 (아트 픽셀) */
+const CX = 330;
+const CY = 270;
+
+export abstract class OpenScene<K extends string> extends Scene {
+  /** 묶음 종류 목록 (같은 값을 여러 번 넣어 비중을 준다) */
+  protected abstract readonly kinds: readonly K[];
+
+  constructor(seed: number, ambience: Ambience) {
+    super(seed, ambience);
+  }
+
+  protected cellsIn(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+    const out: [number, number][] = [];
+    for (let j = Math.floor(y0 / CY); j <= Math.floor(y1 / CY); j++) for (let i = Math.floor(x0 / CX); i <= Math.floor(x1 / CX); i++) out.push([i, j]);
+    return out;
+  }
+
+  /** 이웃 칸과 겹치지 않는 묶음 종류 */
+  kind(i: number, j: number): K {
+    const n = this.kinds.length;
+    const raw = (a: number, b: number): number => hash3(a, b, this.seed ^ 0x5d) % n;
+    let k = raw(i, j);
+    for (let t = 0; t < n && (this.kinds[k] === this.kinds[raw(i - 1, j)] || this.kinds[k] === this.kinds[raw(i, j - 1)]); t++) k = (k + 1) % n;
+    return this.kinds[k];
+  }
+
+  /** 칸 중심에서 흔들린 묶음 자리 */
+  spot(i: number, j: number): [number, number] {
+    return [Math.round((i + 0.5 + (rand3(i, j, this.seed ^ 0x81) - 0.5) * 0.5) * CX), Math.round((j + 0.5 + (rand3(i, j, this.seed ^ 0x82) - 0.5) * 0.5) * CY)];
+  }
+
+  protected populate(i: number, j: number): Feature[] {
+    const out: Feature[] = [];
+    const rnd = new Rand(hash3(i, j, this.seed ^ 0x3c1));
+    const [x, y] = this.spot(i, j);
+    this.cluster(this.kind(i, j), x, y, rnd, out, i, j);
+    return out;
+  }
+
+  protected abstract cluster(kind: K, x: number, y: number, rnd: Rand, out: Feature[], i: number, j: number): void;
+}
+
+/** 굽이치는 길: 진행 좌표 t 에서 중심의 가로 위치 */
+function wind(t: number, k: number, gap: number, sway: number, seed: number): number {
+  return k * gap + (rand3(k, 7, seed) - 0.5) * gap * 0.4 + (vnoise(t / 150, k * 9.3, seed) - 0.5) * 2 * sway;
+}
+
+/** 가장 가까운 길까지의 부호 있는 거리 */
+function nearestWind(p: number, t: number, gap: number, sway: number, seed: number): number {
+  const k = Math.round(p / gap);
+  let best = 1e9;
+  for (let q = k - 1; q <= k + 1; q++) {
+    const d = p - wind(t, q, gap, sway, seed);
+    if (Math.abs(d) < Math.abs(best)) best = d;
+  }
+  return best;
+}
+
+/** 선에서 d 만큼 떨어진 것을 최소 거리 gap 까지 밀어내는 이동량 */
+const aside = (d: number, gap: number): number => (Math.abs(d) >= gap ? 0 : Math.round((d < 0 ? -1 : 1) * gap - d));
+
+const pick3 = (v: number, t: Tones): number => (v < 0.4 ? t[0] : v < 0.6 ? t[1] : t[2]);
+
+// ─── 추락 현장 ───
+
+type CrashKind = 'shards' | 'burnt' | 'cordon' | 'farm' | 'hole' | 'thicket';
+const CRASH = {
+  grass: [0x1e231b, 0x232920, 0x292f24] as Tones,
+  dirt: [0x28221c, 0x2f2821, 0x372f26] as Tones,
+  ash: [0x191816, 0x1f1d1a, 0x26231f] as Tones,
+};
+/** 파인 자국이 끝나고 선체가 멈춘 지점까지의 거리 (출발점 기준, 아트 픽셀) */
+const WRECK_AT = 470;
+
+export class CrashScene extends OpenScene<CrashKind> {
+  protected readonly kinds: readonly CrashKind[] = ['shards', 'burnt', 'shards', 'cordon', 'hole', 'thicket', 'farm', 'shards'];
+  /** 비행체가 미끄러진 방향. 파편과 얕은 자국이 모두 이 방향을 따른다 */
+  readonly heading: number;
+  private readonly cos: number;
+  private readonly sin: number;
+
+  constructor(seed: number) {
+    super(seed, { fog: 0x9a9088, fogAlpha: 0.14, mote: 0x9a948c, moteAlpha: 0.5, motes: 44, windX: 16, windY: 8 });
+    this.heading = (rand3(1, 2, seed) - 0.5) * 1.1 + (rand3(3, 4, seed) < 0.5 ? 0 : Math.PI);
+    this.cos = Math.cos(this.heading);
+    this.sin = Math.sin(this.heading);
+  }
+
+  /** 파인 자국은 출발점 남쪽 50px 를 지난다 */
+  wreck(): [number, number] {
+    return [Math.round(this.cos * WRECK_AT), Math.round(50 + this.sin * WRECK_AT)];
+  }
+
+  protected ground(b: PixelBuf): void {
+    const n = b.size;
+    const big = b.noise(0, 46, this.seed ^ 0x13);
+    const mid = b.noise(1, 12, this.seed ^ 0x29);
+    const edge = b.noise(2, 24, this.seed ^ 0x33);
+    for (let r = 0; r < n; r++) {
+      const y = b.y0 + r;
+      const track = b.x0 + n / 2 - nearestWind(b.x0 + n / 2, y, 760, 46, this.seed ^ 0x91);
+      for (let c = 0; c < n; c++) {
+        const x = b.x0 + c;
+        const o = r * n + c;
+        const grain = rand3(x, y, 0x9b);
+        const v = big[o] * 0.6 + mid[o] * 0.4 + (grain - 0.5) * 0.14;
+        // 자국 좌표: s = 진행 방향, d = 옆으로 벗어난 거리
+        const px = x;
+        const py = y - 50;
+        const s = px * this.cos + py * this.sin;
+        const d = Math.abs(py * this.cos - px * this.sin);
+        const w = s < WRECK_AT + 30 && s > -1500 ? (30 + 34 * Math.max(0, 1 - Math.abs(s - WRECK_AT) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (WRECK_AT + 30 - s) / 40) : 0;
+        const q = w > 1 ? d / w : 9;
+        let color: number;
+        if (q < 0.5) color = pick3(v - 0.06, CRASH.ash);
+        else if (q < 1) color = tint(pick3(v, CRASH.dirt), q < 0.62 ? 0.62 : 0.84);
+        else if (q < 1.3 && edge[o] > 0.3) color = tint(pick3(v + 0.12, CRASH.dirt), 1.22);
+        else if (q < 2.4 && v + (2.4 - q) * 0.22 > 0.55) color = pick3(v, CRASH.dirt);
+        else {
+          const t = Math.abs(x - track);
+          if (t < 15) color = t > 5 && t < 10 ? tint(CRASH.dirt[1], 0.84) : pick3(v, CRASH.dirt);
+          else color = v > 0.67 ? CRASH.dirt[0] : rand3(x, y >> 1, 0x61) > 0.96 ? tint(CRASH.grass[2], 1.2) : pick3(v, CRASH.grass);
+        }
+        b.px(x, y, color);
+      }
+    }
+  }
+
+  override spot(i: number, j: number): [number, number] {
+    const [x, y] = super.spot(i, j);
+    return [x + aside(nearestWind(x, y, 760, 46, this.seed ^ 0x91), 66), y];
+  }
+
+  protected populate(i: number, j: number): Feature[] {
+    const out = super.populate(i, j);
+    const [wx, wy] = this.wreck();
+    if (Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) {
+      const rnd = new Rand(this.seed ^ 0x99);
+      out.push(scorch(wx, wy, 180, rnd.seed(), 0.6), hull(wx, wy, 104, this.heading, rnd.seed()));
+      for (let k = 0; k < 4; k++) out.push(...fire(wx + rnd.range(-110, 110), wy + rnd.range(-80, 80), 52, rnd.seed()));
+      out.push(rubble(wx, wy, 150, 90, rnd.seed(), [PROP.hull, PROP.hullLight, PROP.hullDark, CRASH.dirt[2]]));
+    }
+    return out;
+  }
+
+  protected cluster(kind: CrashKind, x: number, y: number, rnd: Rand, out: Feature[]): void {
+    const h = this.heading;
+    const near = (d: number): number => rnd.range(-d, d);
+    switch (kind) {
+      case 'shards': {
+        // 튕겨 나간 외피 조각: 짧은 자국 끝에 박혀 있다
+        const len = rnd.range(50, 90);
+        out.push({ kind: 'furrow', x: x - this.cos * len * 0.5, y: y - this.sin * len * 0.5, r: len + 8, z: 0, draw: (b) => b.stamp(x - this.cos * len * 0.5, y - this.sin * len * 0.5, h, len * 0.6, 12, (u, v) => { const w = 4 + 7 * ((u + len * 0.6) / (len * 1.2)); return Math.abs(v) < w * 0.6 ? CRASH.ash[0] : Math.abs(v) < w ? CRASH.dirt[2] : SKIP; }) });
+        out.push(shard(x, y, rnd.range(24, 38), h + near(0.7), rnd.seed()), shard(x + near(50), y + near(36), rnd.range(10, 18), h + near(1.4), rnd.seed()));
+        out.push(rubble(x, y, 44, 30, rnd.seed(), [PROP.hull, PROP.hullLight, CRASH.dirt[2]]), scorch(x, y, 50, rnd.seed(), 0.62));
+        if (rnd.chance(0.4)) out.push(...fire(x + near(24), y + near(18), 44, rnd.seed()));
+        break;
+      }
+      case 'burnt':
+        out.push(scorch(x, y, 96, rnd.seed(), 0.6));
+        for (let k = 0; k < 4; k++) out.push(log(x + near(76), y + near(54), h + near(0.45), rnd.range(40, 66), rnd.seed()), stump(x + near(80), y + near(58), rnd.range(4, 8), rnd.seed()));
+        if (rnd.chance(0.6)) out.push(...fire(x + near(30), y + near(20), 46, rnd.seed()));
+        break;
+      case 'cordon':
+        // 통제선: 방호벽 줄, 투광등, 천막
+        for (let k = -2; k <= 2; k++) if (!rnd.chance(0.2)) out.push(barrier(x + k * 30, y + Math.abs(k) * 6, k * 0.12, true));
+        out.push(...lamp(x - 80, y - 10, 0.4, 'on', 0xd8e4ff, 1), slab(x + 20, y + 44, 62, 38, near(0.1), rnd.seed(), 0x3a4236, 0x50553f), sandbags(x - 30, y + 30, 1.2, 18), car(x - 70, y + 46, near(0.3), rnd.seed()));
+        break;
+      case 'farm':
+        out.push(ruin(x, y, 96, 66, rnd.seed(), 0x4b443b, [0x352d25, 0x302b26, 0x33302a]), rubble(x + 34, y + 20, 40, 34, rnd.seed(), [0x4b443b, PROP.wood]), fence(x - 90, y + 58, x + 90, y + 58, rnd.seed(), PROP.wood));
+        break;
+      case 'hole':
+        out.push(crater(x, y, rnd.range(34, 52), rnd.seed(), CRASH.dirt[1]), crater(x + near(90), y + near(60), rnd.range(12, 20), rnd.seed(), CRASH.dirt[1]), rubble(x, y, 70, 36, rnd.seed(), [CRASH.dirt[2], PROP.hull]));
+        break;
+      case 'thicket':
+        for (let k = 0; k < 8; k++) out.push(shrub(x + near(70), y + near(46), rnd.range(4, 10), rnd.seed(), 0x2e3527));
+        out.push(log(x, y + 20, h + near(0.3), 54, rnd.seed()));
+        break;
+    }
+  }
+}
+
+/** 부서진 선체: 끊긴 고리와 갈비뼈 같은 골조. 안쪽에 꺼져 가는 빛이 남아 있다 */
+function hull(x: number, y: number, r: number, heading: number, seed: number): Feature {
+  return {
+    kind: 'hull', x, y, r: r * 1.12, z: 1,
+    glow: { kind: 'plant', x, y, r: 60, color: PROP.plant, phase: 1 },
+    draw: (b) => {
+      b.shade(x + 3, y + 5, heading, r * 1.05, r * 0.86, (u, v) => (Math.hypot(u, v / 0.82) < r * 1.03 ? 0.6 : 1));
+      b.stamp(x, y, heading, r * 1.05, r * 0.86, (u, v) => {
+        const d = Math.hypot(u, v / 0.82);
+        const a = Math.atan2(v / 0.82, u);
+        const n = vnoise((u + 500) / 17, (v + 500) / 17, seed);
+        if (d > r || (n > 0.7 && d > r * 0.4)) return SKIP;
+        const rib = mod(a * 9, Math.PI) < 0.14 + 4 / Math.max(12, d);
+        if (d > r * 0.9) return n > 0.58 ? PROP.hullDark : v < 0 ? tint(PROP.hullLight, 1.1) : PROP.hull;
+        if (d > r * 0.58) return rib ? PROP.hullLight : Math.floor(d) % 11 === 0 ? PROP.hullDark : n > 0.5 ? tint(PROP.hull, 0.78) : PROP.hull;
+        if (d > r * 0.52) return PROP.hullLight;
+        if (d < r * 0.2) return d < r * 0.12 ? 0x4c4678 : 0x35315a;
+        return rib ? PROP.hull : n > 0.45 ? 0x17171f : PROP.hullDark;
+      });
+    },
+  };
+}
+
+function shard(x: number, y: number, r: number, ang: number, seed: number): Feature {
+  return {
+    kind: 'shard', x, y, r: r + 4, z: 2,
+    draw: (b) => {
+      const inside = (u: number, v: number): boolean => Math.abs(v) < (r * 0.55 * (u + r)) / (2 * r) + 1 && u < r * (0.5 + 0.5 * vnoise(v / 5 + 40, 0.5, seed));
+      b.shade(x + 1, y + 3, ang, r, r * 0.6, (u, v) => (inside(u, v) ? 0.6 : 1));
+      b.stamp(x, y, ang, r, r * 0.6, (u, v) => (!inside(u, v) ? SKIP : Math.abs(v) < 0.8 || mod(Math.floor(u), 10) === 0 ? PROP.hullDark : v < 0 ? PROP.hullLight : PROP.hull));
+    },
+  };
+}
+
+// ─── 산간 숲 ───
+
+type ForestKind = 'logs' | 'clearing' | 'camp' | 'relay' | 'rocks' | 'thicket' | 'cabin' | 'scar';
+const FOREST = {
+  litter: [0x1b2119, 0x20271d, 0x262d22] as Tones,
+  trail: [0x2a251d, 0x312b22, 0x393228] as Tones,
+  water: [0x182630, 0x1c2c37, 0x22343f] as Tones,
+};
+
+export class ForestScene extends OpenScene<ForestKind> {
+  protected readonly kinds: readonly ForestKind[] = ['logs', 'relay', 'thicket', 'clearing', 'rocks', 'camp', 'thicket', 'cabin', 'logs', 'scar'];
+
+  constructor(seed: number) {
+    super(seed, { fog: 0x8fa39a, fogAlpha: 0.15, mote: 0x8c8a5c, moteAlpha: 0.45, motes: 26, windX: 11, windY: 9 });
+  }
+
+  private streamAt(x: number, y: number): number {
+    return nearestWind(y, x, 620, 60, this.seed ^ 0x71);
+  }
+  private trailAt(x: number, y: number): number {
+    return nearestWind(x, y, 560, 54, this.seed ^ 0x91);
+  }
+
+  /** 묶음이 개울과 길 위에 놓이지 않게 옆으로 비킨다 */
+  override spot(i: number, j: number): [number, number] {
+    const [x0, y0] = super.spot(i, j);
+    const y = y0 + aside(this.streamAt(x0, y0), 78);
+    return [x0 + aside(this.trailAt(x0, y), 84), y];
+  }
+
+  protected ground(b: PixelBuf): void {
+    const n = b.size;
+    const big = b.noise(0, 40, this.seed ^ 0x13);
+    const mid = b.noise(1, 9, this.seed ^ 0x29);
+    const canopy = b.noise(2, 30, this.seed ^ 0x35);
+    const leaf = b.noise(3, 5, this.seed ^ 0x36);
+    // 길·개울 중심선은 진행 좌표마다 한 번만 구한다
+    const cols = Array.from({ length: n }, (_, c) => {
+      const x = b.x0 + c;
+      return { stream: b.y0 + n / 2 - this.streamAt(x, b.y0 + n / 2) };
+    });
+    for (let r = 0; r < n; r++) {
+      const y = b.y0 + r;
+      const trail = b.x0 + n / 2 - this.trailAt(b.x0 + n / 2, y);
+      for (let c = 0; c < n; c++) {
+        const x = b.x0 + c;
+        const o = r * n + c;
+        const grain = rand3(x, y, 0x9b);
+        const v = big[o] * 0.6 + mid[o] * 0.4 + (grain - 0.5) * 0.16;
+        const ds = Math.abs(y - cols[c].stream) + (mid[o] - 0.5) * 7;
+        const dt = Math.abs(x - trail) + (mid[o] - 0.5) * 8;
+        let color: number;
+        if (ds < 15) {
+          if (dt < 11) color = mod(y, 6) === 0 ? PROP.woodDark : dt > 9 ? tint(PROP.wood, 1.15) : PROP.wood; // 널다리
+          else color = ds > 12 ? tint(FOREST.trail[0], 0.8) : mid[o] > 0.72 && mod(y, 4) === 0 ? tint(FOREST.water[2], 1.25) : pick3(v, FOREST.water);
+        } else if (ds < 20) color = tint(FOREST.trail[2], 1.1);
+        else if (dt < 11) color = pick3(v, FOREST.trail);
+        else {
+          color = pick3(v, FOREST.litter);
+          if (grain > 0.965) color = grain > 0.985 ? 0x3b3724 : 0x33301f; // 낙엽
+          else if (dt < 15) color = tint(color, 0.9);
+        }
+        // 나뭇가지 그림자: 잎 사이로 빛이 새는 얼룩
+        const shade = canopy[o] * 0.72 + leaf[o] * 0.28;
+        if (shade > 0.56) color = tint(color, 0.74);
+        b.px(x, y, color);
+      }
+    }
+  }
+
+  protected cluster(kind: ForestKind, x: number, y: number, rnd: Rand, out: Feature[]): void {
+    const near = (d: number): number => rnd.range(-d, d);
+    const wind0 = rand3(5, 6, this.seed) * Math.PI; // 바람에 쓰러진 방향은 숲 전체가 비슷하다
+    switch (kind) {
+      case 'logs':
+        for (let k = 0; k < 4; k++) out.push(log(x + near(74), y + near(50), wind0 + near(0.3), rnd.range(44, 84), rnd.seed()));
+        for (let k = 0; k < 4; k++) out.push(stump(x + near(80), y + near(56), rnd.range(4, 9), rnd.seed()), shrub(x + near(80), y + near(56), rnd.range(4, 8), rnd.seed()));
+        break;
+      case 'clearing':
+        // 벌목지: 그루터기 여러 개와 쌓인 통나무
+        for (let k = 0; k < 10; k++) out.push(stump(x + near(90), y + near(62), rnd.range(4, 9), rnd.seed()));
+        for (let k = 0; k < 3; k++) out.push(log(x + 24, y + 30 + k * 7, near(0.06), 62, rnd.seed()));
+        out.push(specks(x, y, 90, 90, rnd.seed(), [0x4a3f2e, 0x3f3627]));
+        break;
+      case 'camp':
+        out.push(slab(x - 34, y - 14, 46, 32, near(0.4), rnd.seed(), 0x3d4634, 0x566046), slab(x + 42, y - 20, 42, 30, near(0.5), rnd.seed(), 0x4a4132, 0x5f5742));
+        out.push(...fire(x + 4, y + 26, 54, rnd.seed()), log(x + 4, y + 48, near(0.2), 34, rnd.seed()), rubble(x + 30, y + 18, 20, 10, rnd.seed(), [PROP.sand, PROP.metal, PROP.wood]));
+        break;
+      case 'relay': {
+        // 송신소: 콘크리트 기초, 쓰러진 철탑, 끊긴 전선
+        const a = wind0 * 0.4 - 0.5;
+        out.push(basin(x - 40, y, 62, 46, rnd.seed(), PROP.concrete, 0x2f3331), mast(x + 46, y + 8, 150, a, rnd.seed()));
+        out.push(ruin(x - 46, y - 62, 58, 38, rnd.seed(), 0x4b4d4a, [0x30342f, 0x34362f]), ...lamp(x - 84, y + 20, 0, 'on', 0xffc47c, 4));
+        out.push(fence(x - 96, y + 46, x + 40, y + 46, rnd.seed()), fence(x - 96, y - 88, x - 96, y + 46, rnd.seed()));
+        break;
+      }
+      case 'rocks':
+        for (let k = 0; k < 7; k++) out.push(rock(x + near(76), y + near(50), rnd.range(6, 17), rnd.seed()));
+        break;
+      case 'thicket':
+        for (let k = 0; k < 14; k++) out.push(shrub(x + near(92), y + near(62), rnd.range(4, 12), rnd.seed(), rnd.chance(0.3) ? 0x363a26 : PROP.foliage));
+        out.push(stump(x + near(40), y + near(30), 7, rnd.seed()));
+        break;
+      case 'cabin':
+        out.push(ruin(x, y, 84, 58, rnd.seed(), PROP.wood, [0x352b20, 0x30281f, 0x382e23]), rubble(x + 20, y + 26, 38, 26, rnd.seed(), [PROP.wood, PROP.woodDark]), fence(x - 78, y + 48, x + 74, y + 52, rnd.seed(), PROP.wood));
+        for (let k = 0; k < 3; k++) out.push(log(x + 72, y - 14 + k * 7, near(0.05), 34, rnd.seed()));
+        break;
+      case 'scar':
+        out.push(crater(x, y, rnd.range(30, 44), rnd.seed(), FOREST.trail[1]), ...plants(x, y, 5, 60, rnd));
+        for (let k = 0; k < 3; k++) out.push(log(x + near(80), y + near(56), Math.atan2(near(1), near(1)), 52, rnd.seed()));
+        break;
+    }
+  }
+}
+
+function rock(x: number, y: number, r: number, seed: number): Feature {
+  return {
+    kind: 'rock', x, y, r: r + 3, z: 2,
+    draw: (b) => {
+      const inside = (u: number, v: number): number => Math.hypot(u, v * 1.3) / r + (vnoise(Math.atan2(v, u) * 1.8 + 10, 0.5, seed) - 0.5) * 0.5;
+      b.shade(x + 1, y + 2, 0, r, r, (u, v) => (inside(u, v) < 0.92 ? 0.66 : 1));
+      b.stamp(x, y, 0, r, r, (u, v) => {
+        const d = inside(u, v);
+        return d > 0.9 ? SKIP : v < -r * 0.22 && d > 0.4 ? 0x474b48 : vnoise((u + 50) / 5, (v + 50) / 5, seed) > 0.66 ? 0x2f3d2e : v > r * 0.25 ? 0x2d3130 : 0x3a3f3d;
+      });
+    },
+  };
+}
+
+/** 쓰러진 철탑: 가늘어지는 격자 골조 */
+function mast(x: number, y: number, len: number, ang: number, seed: number): Feature {
+  return {
+    kind: 'mast', x, y, r: len / 2 + 8, z: 2,
+    draw: (b) => {
+      const w = (u: number): number => 3 + 7 * (0.5 - u / len);
+      b.stamp(x + 1, y + 3, ang, len / 2, 11, (u, v) => (Math.abs(Math.abs(v) - w(u)) < 1 ? 0x101210 : SKIP), 0.6);
+      b.stamp(x, y, ang, len / 2, 11, (u, v) => {
+        const h = w(u);
+        const av = Math.abs(v);
+        if (av > h + 1) return SKIP;
+        if (av > h - 1) return PROP.metalLight;
+        const t = mod(u, 16) / 16;
+        return Math.abs(v / h - (t * 2 - 1)) < 0.2 || mod(u, 16) < 1 ? (rand3(Math.floor(u / 16), 1, seed) > 0.2 ? PROP.metal : SKIP) : SKIP;
+      });
+    },
+  };
+}
+
+/** 외계 식물: 낮은 줄기와 은은한 보랏빛 */
+export function plants(x: number, y: number, n: number, spread: number, rnd: Rand): Feature[] {
+  const out: Feature[] = [];
+  for (let k = 0; k < n; k++) {
+    const px = x + rnd.range(-spread, spread);
+    const py = y + rnd.range(-spread, spread) * 0.7;
+    const r = rnd.range(5, 11);
+    const seed = rnd.seed();
+    out.push({
+      kind: 'plant', x: px, y: py, r: r + 2, z: 2,
+      draw: (b) => {
+        const arms = 5 + (seed % 3);
+        for (let a = 0; a < arms; a++) {
+          const t = (a / arms) * TAU + (seed % 7);
+          b.line(px, py, px + Math.cos(t) * r, py + Math.sin(t) * r * 0.8, a & 1 ? 0x3c3358 : 0x2e2844);
+          b.rect(Math.round(px + Math.cos(t) * r) - 1, Math.round(py + Math.sin(t) * r * 0.8) - 1, 2, 2, 0x5d529a);
+        }
+        b.rect(px - 1, py - 1, 3, 3, 0x6a5fae);
+      },
+    });
+  }
+  const seed = rnd.seed();
+  out.push({ kind: 'plantlight', x, y, r: spread + 20, z: 3, draw: (b) => b.light(x, y, spread + 20, PROP.plant, 0.6), glow: { kind: 'plant', x, y, r: spread, color: PROP.plant, phase: (seed % 628) / 100 } });
+  return out;
+}
+
+// ─── 농지 ───
+
+type FarmKind = 'bales' | 'barn' | 'silo' | 'ring' | 'turbine' | 'tractor' | 'none' | 'shed';
+type Crop = 'ploughed' | 'green' | 'stubble' | 'fallow';
+const CROPS: readonly Crop[] = ['ploughed', 'green', 'stubble', 'fallow', 'green'];
+const FARM = {
+  soil: [0x29221b, 0x302820, 0x382f26] as Tones,
+  green: [0x1c271a, 0x212e1f, 0x283626] as Tones,
+  straw: [0x302c1f, 0x373324, 0x3f3a2a] as Tones,
+  grass: [0x1e241a, 0x232a1f, 0x293024] as Tones,
+  water: [0x1a2830, 0x1e2e37, 0x243740] as Tones,
+};
+const FX = 430;
+const FY = 310;
+
+export class FarmScene extends OpenScene<FarmKind> {
+  protected readonly kinds: readonly FarmKind[] = ['barn', 'none', 'ring', 'bales', 'tractor', 'turbine', 'none', 'silo', 'bales', 'shed'];
+
+  constructor(seed: number) {
+    super(seed, { fog: 0xa3a08c, fogAlpha: 0.12, mote: 0xa89c70, moteAlpha: 0.4, motes: 28, windX: 20, windY: 4 });
+  }
+
+  private laneX(k: number): number {
+    return Math.round(k * FX + (k === 0 ? 60 : (rand3(k, 1, this.seed) - 0.5) * 200));
+  }
+  private laneY(k: number): number {
+    return Math.round(k * FY + (k === 0 ? 40 : (rand3(k, 2, this.seed) - 0.5) * 140));
+  }
+  /** 묶음을 농로·수로 밖 밭 안쪽으로 옮긴다 */
+  override spot(i: number, j: number): [number, number] {
+    const [x, y] = super.spot(i, j);
+    const fit = (v: number, gap: number, at: (k: number) => number, room: number): number => {
+      let k = Math.floor(v / gap) + 1;
+      while (at(k) > v) k--;
+      const a = at(k) + room;
+      const b = at(k + 1) - room;
+      return Math.round(a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
+    };
+    return [fit(x, FX, (k) => this.laneX(k), 104), fit(y, FY, (k) => this.laneY(k), 84)];
+  }
+
+  crop(i: number, j: number): Crop {
+    return CROPS[(hash3(i, 0, this.seed) + j * 2 + (hash3(i, j, this.seed) % 2)) % CROPS.length];
+  }
+
+  protected ground(b: PixelBuf): void {
+    const n = b.size;
+    const big = b.noise(0, 44, this.seed ^ 0x13);
+    const mid = b.noise(1, 10, this.seed ^ 0x29);
+    const idx = (v: number, gap: number, at: (k: number) => number): { cell: number; d: number; k: number } => {
+      let cell = Math.floor(v / gap) + 1;
+      while (at(cell) > v) cell--;
+      const l = v - at(cell);
+      const r = at(cell + 1) - v;
+      return l < r ? { cell, d: l, k: cell } : { cell, d: r, k: cell + 1 };
+    };
+    const cols = Array.from({ length: n }, (_, c) => idx(b.x0 + c, FX, (k) => this.laneX(k)));
+    for (let r = 0; r < n; r++) {
+      const y = b.y0 + r;
+      const ry = idx(y, FY, (k) => this.laneY(k));
+      const canal = mod(ry.k, 3) === 2; // 세 줄마다 하나는 수로
+      let cropAt = NaN;
+      let crop: Crop = 'fallow';
+      let turned = false;
+      for (let c = 0; c < n; c++) {
+        const x = b.x0 + c;
+        const o = r * n + c;
+        const rx = cols[c];
+        if (rx.cell !== cropAt) {
+          cropAt = rx.cell;
+          crop = this.crop(rx.cell, ry.cell);
+          turned = (hash3(rx.cell, ry.cell, this.seed ^ 0x19) & 1) === 1;
+        }
+        const grain = rand3(x, y, 0x9b);
+        const v = big[o] * 0.6 + mid[o] * 0.4 + (grain - 0.5) * 0.16;
+        const wob = (mid[o] - 0.5) * 5;
+        const dx = rx.d + wob;
+        const dy = ry.d + wob;
+        let color: number;
+        if (canal && dy < 11 && dx >= 9) color = dy > 8 ? tint(FARM.soil[0], 0.75) : mid[o] > 0.74 && mod(y, 4) === 0 ? tint(FARM.water[2], 1.25) : pick3(v, FARM.water);
+        else if (dx < 9 || (!canal && dy < 9)) {
+          // 농로: 바퀴 자국 두 줄과 가운데 풀
+          const t = dx < 9 ? rx.d : ry.d;
+          color = t < 2 && mid[o] > 0.42 ? FARM.grass[2] : t > 3 && t < 6 ? tint(FARM.soil[1], 0.86) : pick3(v + 0.1, FARM.soil);
+        } else if (dx < 16 || dy < 16) color = rand3(x, y >> 1, 0x61) > 0.93 ? tint(FARM.grass[2], 1.2) : pick3(v, FARM.grass);
+        else {
+          const p = mod((turned ? y : x) + Math.round((big[o] - 0.5) * 5), 10);
+          const q = turned ? x : y;
+          const bare = v > 0.7;
+          if (crop === 'ploughed') color = p < 2 ? tint(FARM.soil[0], 0.8) : p < 4 ? tint(FARM.soil[2], 1.05) : pick3(v, FARM.soil);
+          else if (crop === 'green') color = p < 5 && !bare ? (rand3(x >> 1, q >> 1, 0x44) > 0.55 ? FARM.green[2] : FARM.green[1]) : p === 5 ? tint(FARM.soil[0], 0.82) : FARM.soil[0];
+          else if (crop === 'stubble') color = p < 3 && mod(q + hash3(x, 1, 2), 4) < 2 ? FARM.straw[2] : pick3(v, FARM.straw);
+          else color = bare ? FARM.soil[1] : rand3(x, y >> 1, 0x61) > 0.95 ? tint(FARM.grass[2], 1.25) : pick3(v, FARM.grass);
+        }
+        b.px(x, y, color);
+      }
+    }
+  }
+
+  protected cluster(kind: FarmKind, x: number, y: number, rnd: Rand, out: Feature[]): void {
+    const near = (d: number): number => rnd.range(-d, d);
+    switch (kind) {
+      case 'none':
+        out.push(specks(x, y, 60, 30, rnd.seed(), [FARM.straw[2], FARM.grass[2]]), scorch(x + near(40), y + near(30), 34, rnd.seed(), 0.7));
+        break;
+      case 'bales':
+        for (let k = 0; k < 7; k++) out.push(bale(x + near(80), y + near(54), rnd.range(8, 11), near(1.6), rnd.seed()));
+        break;
+      case 'barn':
+        out.push(ruin(x, y, 150, 92, rnd.seed(), 0x4b3d32, [0x342b22, 0x382f26, 0x302a23]), slab(x + 24, y - 6, 78, 50, 0.14, rnd.seed(), 0x453a35));
+        out.push(rubble(x - 30, y + 20, 60, 44, rnd.seed(), [PROP.wood, PROP.woodDark, 0x4b3d32]), fence(x - 120, y + 70, x + 110, y + 70, rnd.seed(), PROP.wood));
+        break;
+      case 'shed':
+        out.push(ruin(x, y, 60, 44, rnd.seed(), PROP.wood, [0x342b22]), basin(x + 66, y + 8, 40, 26, rnd.seed(), PROP.concrete, 0x22333b), stain(x + 66, y + 30, 30, rnd.seed()));
+        break;
+      case 'silo':
+        out.push(tankBase(x - 34, y, 34, rnd.seed()), tankBase(x + 40, y + 6, 28, rnd.seed()), slab(x + 6, y - 50, 96, 22, near(0.2), rnd.seed(), 0x464b4d), rubble(x, y + 30, 46, 40, rnd.seed(), [FARM.straw[2], PROP.sand]));
+        break;
+      case 'tractor':
+        out.push(car(x, y, near(1.5), rnd.seed(), rnd.chance(0.5)), slab(x + 44, y + 16, 40, 24, near(0.8), rnd.seed(), PROP.rust), stain(x, y + 12, 28, rnd.seed()), wallRun(x - 90, y + 60, x + 90, y + 56, rnd.seed(), 0x474540));
+        break;
+      case 'turbine':
+        out.push(basin(x - 70, y + 20, 34, 34, rnd.seed(), PROP.concrete, PROP.concreteDark), turbine(x + 20, y, near(0.5), rnd.seed()), crack(x + 100, y - 10, 26, rnd.seed()));
+        break;
+      case 'ring':
+        out.push(cropRing(x, y, rnd.range(84, 108), rnd.seed()), ...plants(x, y, 3, 18, rnd));
+        break;
+    }
+  }
+}
+
+function bale(x: number, y: number, r: number, ang: number, seed: number): Feature {
+  return {
+    kind: 'bale', x, y, r: r + 4, z: 2,
+    draw: (b) => {
+      b.shade(x + 1, y + 2, ang, r, r * 0.72, () => 0.64);
+      b.stamp(x, y, ang, r, r * 0.72, (u, v) => (Math.abs(u) > r - 1 || Math.abs(v) > r * 0.72 - 1 ? 0x3f3825 : mod(Math.floor(v), 3) === 0 ? 0x4a422c : rand3(Math.floor(u), Math.floor(v), seed) > 0.8 ? 0x625738 : 0x564c32));
+    },
+  };
+}
+
+/** 눌려 쓰러진 작물이 만든 동심원 무늬 */
+function cropRing(x: number, y: number, r: number, seed: number): Feature {
+  const spokes = 3 + (seed % 3);
+  return {
+    kind: 'cropring', x, y, r, z: 1,
+    draw: (b) =>
+      b.stamp(x, y, 0, r, r, (u, v) => {
+        const d = Math.hypot(u, v);
+        const a = Math.atan2(v, u);
+        const hit = (d < r && d > r * 0.88) || (d < r * 0.62 && d > r * 0.52) || d < r * 0.2 || (d < r * 0.88 && d > r * 0.62 && mod(a * spokes, TAU) < 0.5);
+        if (!hit) return SKIP;
+        return mod(Math.floor(a * d * 0.4 + d), 5) === 0 ? FARM.straw[0] : rand3(Math.floor(u), Math.floor(v), seed) > 0.75 ? tint(FARM.straw[2], 1.2) : FARM.straw[2];
+      }),
+  };
+}
+
+/** 쓰러진 풍력 발전기 */
+function turbine(x: number, y: number, ang: number, seed: number): Feature {
+  return {
+    kind: 'turbine', x, y, r: 130, z: 2,
+    draw: (b) => {
+      const hx = x + Math.cos(ang) * 60;
+      const hy = y + Math.sin(ang) * 60;
+      const bar = (cx: number, cy: number, a: number, half: number, w0: number, w1: number): void => {
+        const w = (u: number): number => w0 + ((w1 - w0) * (u + half)) / (2 * half);
+        b.shade(cx + 1, cy + 3, a, half, Math.max(w0, w1), (u, v) => (Math.abs(v) < w(u) ? 0.62 : 1));
+        b.stamp(cx, cy, a, half, Math.max(w0, w1), (u, v) => (Math.abs(v) > w(u) ? SKIP : v < -w(u) * 0.3 ? 0x5d6262 : v > w(u) * 0.4 ? 0x3c4142 : 0x4d5253));
+      };
+      bar(x, y, ang, 60, 6, 3.5);
+      for (let k = 0; k < 3; k++) {
+        const a = ang + 0.4 + (k * TAU) / 3 + (seed % 5) * 0.1;
+        bar(hx + Math.cos(a) * 33, hy + Math.sin(a) * 33, a, 32, 3.6, 1);
+      }
+      b.rect(hx - 4, hy - 4, 8, 8, 0x43484a);
+    },
+  };
+}

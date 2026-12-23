@@ -33,6 +33,7 @@ import { drawSquadBodies, drawSquadGround, drawSquadOverlay, type SoldierDrawSta
 import { updateSquadPoses } from './squadPoseDraw';
 import { drawSquadFireFx, noteSquadFireEvents } from './squadFireFx';
 import { drawLootDrops, type LootDropView } from './lootView';
+import { TerrainGround } from './terrain/ground';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
 
 const TILE = GROUND.tile;
@@ -169,6 +170,8 @@ export class Renderer {
   private viewW = 1280;
   private viewH = 720;
   private sprites: SpriteBank;
+  /** 장소별 전장 바닥 (terrain/ground.ts) */
+  private terrain = new TerrainGround();
   private spritesEnabled = true;
   /** 분대 표시 (분대 시뮬레이션 연결 전에는 검증 훅의 미리보기로만 채워진다) */
   private squad: SoldierDrawState[] | null = null;
@@ -227,6 +230,7 @@ export class Renderer {
       agentSheet: this.spritesEnabled && b.agent !== null,
       soldierSheets: this.spritesEnabled && b.soldiers !== null,
       pixelGround: this.spritesEnabled && b.pixelGround !== null,
+      terrain: this.terrain.info(),
     };
   }
 
@@ -482,7 +486,7 @@ export class Renderer {
 
     // objectiveView 등 다른 표시 모듈이 drawExtraSprite 로 같은 저장소를 쓰도록 알린다
     setActiveSpriteBank(this.spritesEnabled ? this.sprites : null);
-    this.drawGround(camX, camY);
+    if (!this.set || !this.terrain.draw(ctx, state, camX, camY, this.viewW, this.viewH, st)) this.drawGround(camX, camY); // 실패 시 예전 타일 바닥
     if (state) {
       // 런 중 애니메이션 시간: 시뮬레이션 시간 (정지 중 함께 멈춤)
       const at = state.time;
@@ -525,7 +529,7 @@ export class Renderer {
     }
   }
 
-  /** 도시 외곽 개방 공간: 아스팔트 타일(오염 흔적·균열·파편), 바랜 차선, 포장 이음매 (장식 전용) */
+  /** 폴백 바닥 (스프라이트를 못 쓸 때). 도시 외곽 개방 공간: 아스팔트 타일(오염 흔적·균열·파편), 바랜 차선, 포장 이음매 (장식 전용) */
   private drawGround(camX: number, camY: number): void {
     const ctx = this.ctx;
     const halfW = this.viewW / 2 + 64;
