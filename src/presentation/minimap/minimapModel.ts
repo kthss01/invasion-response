@@ -23,7 +23,8 @@ export interface MinimapTerrain {
  * 이번 작전의 지형. 지금은 모든 작전이 끝없는 열린 전장이라 늘 null 이다.
  * 실내 맵(11 문서 7절 4단계)이 들어오면 여기서 벽과 경계를 돌려준다. 그리기는 이미 되어 있다
  */
-export function minimapTerrain(_state: RunState): MinimapTerrain | null {
+export function minimapTerrain(state: RunState): MinimapTerrain | null {
+  void state; // 실내 맵이 생기면 여기서 읽는다
   return null;
 }
 
