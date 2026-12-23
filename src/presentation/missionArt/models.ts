@@ -1,47 +1,17 @@
 // 임무 물체 모형 (순수 계산, DOM 없음): 확산 저지 전원 장치·본체, 호송 차량·막힌 길, 부서진 거점 구조물.
+// 실내 임무(비행체 돌입 제어반, 기지 방어전 장치)는 roomModels.ts 에 있다.
 // 외계인 그림과 같은 뼈대 래스터라이저(aliens/raster.ts)를 써서 시점·빛·외곽선·픽셀 크기를 맞춘다.
 // 모양 규칙 (docs/design/10-art-direction.md 3절, 색을 빼도 구분되게):
 //  - 끄거나 부술 것(외계 장치) = 바닥에서 솟아 휘어진 뿔과 떠 있는 핵. 곧은 선이 없다
 //  - 지킬 것(차량) = 각진 상자, 바퀴, 짐칸을 두른 띠
 //  - 치울 것(막힌 길) = 낮고 넓게 누운 판 더미와 줄무늬 가로대
 // 몸 좌표: +x 앞, +y 오른쪽, +z 위. 단위는 아트 픽셀(1px = PIXEL.wuPerPx 월드 단위).
-import { glow, mat, rasterize, Rig, type Material, type Pixels } from '../aliens/raster';
+import { rasterize, Rig, type Material, type Pixels } from '../aliens/raster';
+import { ALLY, AMBER, BLACK, CANVAS, CHAR, CONCRETE, CONCRETE_WARM, CRATE, DEAD, DUST, DUST_WARM, EMBER, GLASS, HAZARD, HORN, HOT, HUB, LAMP, OLIVE, ORANGE_IRON, REBAR, RED, SHELL, STEEL, TIRE, VIOLET, WHITE, WOOD } from './materials';
+import { ROOM_MODELS } from './roomModels';
 
 const TAU = Math.PI * 2;
 const OUTLINE = '#07070c';
-
-// ─── 재질 ───
-const SHELL = mat('#1b1829', '#332e4b', '#565079', '#8a82b4');
-const HORN = mat('#2b2131', '#4d3c56', '#7b6584', '#b09cb6');
-const VIOLET = glow('#a457e8', '#f3e2ff');
-const HOT = glow('#ff4f3a', '#ffe6d0');
-const EMBER = glow('#c2491f', '#ffb060');
-const DEAD = mat('#121318', '#23262d', '#3b4049', '#5c626c');
-const CHAR = mat('#0b0b0d', '#191817', '#2b2826', '#443f3a');
-const STEEL = mat('#1d2127', '#383f49', '#5d6773', '#8f9ba8');
-const ORANGE_IRON = mat('#23262c', '#3c424b', '#5f6771', '#8b939d');
-
-const OLIVE = mat('#1e271b', '#36452e', '#566c48', '#84a06c');
-const CANVAS = mat('#3b392b', '#5f5b44', '#8b8662', '#bab488');
-const ALLY = mat('#1b3c63', '#2b609c', '#4a92dd', '#93caff');
-const WHITE = mat('#7d828a', '#a9afb8', '#d3d8de', '#f4f6f8');
-const TIRE = mat('#08090b', '#121417', '#1e2126', '#32363d');
-const HUB = mat('#2c3036', '#4a5059', '#737b86', '#a3acb8');
-const GLASS = mat('#0f1a22', '#1c303d', '#33566b', '#7fb2c9');
-const CRATE = mat('#3a2c1c', '#5e482c', '#8c6d44', '#bd9864');
-const LAMP = glow('#ffd27a', '#fff6d8');
-const AMBER = glow('#ff9d2e', '#ffe2a6');
-const RED = glow('#ff3b2e', '#ffc2b0');
-
-const CONCRETE = mat('#2c2e30', '#4b4e50', '#74787a', '#a2a6a6');
-const CONCRETE_WARM = mat('#2f2b27', '#524b43', '#7e756a', '#aca294');
-/** 치운 조각: 바닥 잔해와 같은 밝기 */
-const DUST = mat('#1f2123', '#303335', '#45494b', '#5a5f60');
-const DUST_WARM = mat('#211e1b', '#35302b', '#4b453e', '#605a50');
-const REBAR = mat('#2b1b13', '#4a2f20', '#714a32', '#96694a');
-const WOOD = mat('#2a2018', '#473727', '#6d563c', '#947755');
-const HAZARD = mat('#5c4512', '#92701c', '#d6a62a', '#ffd76a');
-const BLACK = mat('#0d0e10', '#17191c', '#24272b', '#363a40');
 
 export interface Model {
   /** 셀 한 변 (px) */
@@ -321,6 +291,7 @@ export const MODELS = {
   blockHalf: { cell: 72, ground: 4, size: [7, 26], frames: still, draw: block(true) },
   blockCleared: { cell: 72, ground: 4, size: [0, 0], frames: still, flat: true, draw: blockCleared },
   spireWreck: { cell: 64, ground: 9, size: [15, 15], frames: still, draw: spireWreck },
+  ...ROOM_MODELS,
 } as const satisfies Record<string, Model>;
 
 export type ModelId = keyof typeof MODELS;

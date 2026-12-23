@@ -5,6 +5,8 @@ import { GENERAL_OPERATIONS } from '../src/content/operations';
 import { bakeBeam, bakeIcon, bakeShield, type IconId } from '../src/presentation/missionArt/marks';
 import { bakeModel, MODELS, type ModelId } from '../src/presentation/missionArt/models';
 import { quarterOf } from '../src/presentation/missionArt/view';
+import { bakeBreach, bakeDoor, DOOR_STEPS, type BreachLook, type DoorSpec } from '../src/presentation/missionArt/wallParts';
+import { DEVICE_RADIUS } from '../src/simulation/defend';
 
 const ids = Object.keys(MODELS) as ModelId[];
 
@@ -77,6 +79,50 @@ describe('임무 물체 그림', () => {
     const mid = (shield.size / 2) * shield.size + shield.size / 2;
     expect(shield.px[mid * 4 + 3]).toBeLessThan(80);
     for (let q = 0; q < 4; q++) expect(Math.max(...bakeBeam(q).px.filter((_, i) => i % 4 === 3))).toBeLessThan(60);
+  });
+
+  it('돌입 제어반: 켜짐·끄는 중·꺼짐이 다르고, 확산 저지의 전원 장치와도 다르다', () => {
+    const looks = (['raidConsole0', 'raidConsole1', 'raidConsole2', 'raidConsoleOff'] as const).map((id) => shape(id, 1));
+    for (let i = 0; i < looks.length; i++) for (let j = i + 1; j < looks.length; j++) expect(overlap(looks[i], looks[j]), `${i}~${j}`).toBeLessThan(0.85);
+    expect(overlap(looks[0], shape('nodeOn', 1))).toBeLessThan(0.6);
+    expect(overlap(looks[3], shape('nodeOff', 1))).toBeLessThan(0.7);
+  });
+
+  it('기지 장치: 멀쩡함·손상·파괴의 모양이 다르고, 판정 지름과 비슷한 크기다', () => {
+    for (const id of ['deviceHangar', 'deviceCommand', 'deviceLab', 'deviceShop', 'devicePower', 'deviceComms'] as const) {
+      const whole = shape(id, 1);
+      const lost = shape(id === 'deviceCommand' ? 'deviceCommandLost' : 'deviceLost', 1);
+      expect(overlap(whole, shape(`${id}Hurt`, 1)), id).toBeLessThan(0.97);
+      expect(overlap(whole, lost), id).toBeLessThan(0.7);
+      expect(width(whole), id).toBeGreaterThan(DEVICE_RADIUS * 0.9);
+      expect(width(whole), id).toBeLessThan(DEVICE_RADIUS * 1.35);
+      expect(overlap(whole, shape('raidConsole0', 1)), id).toBeLessThan(0.75);
+    }
+  });
+
+  it('문: 닫히면 자리를 빈틈없이 막아 보이고, 열릴수록 비며, 다 열리면 가운데가 트인다', () => {
+    const solid = (d: { px: Uint8ClampedArray }): number => d.px.filter((v, i) => i % 4 === 3 && v === 255).length;
+    for (const skin of ['ship', 'base'] as const) {
+      for (const [w, h] of [[40, 120], [20, 100], [120, 40]]) {
+        const door = (step: DoorSpec['step'], locked = true) => bakeDoor({ skin, w, h, locked, step, blink: 1 });
+        const area = w * h;
+        const filled = Array.from({ length: DOOR_STEPS + 1 }, (_, i) => solid(door(i)) / area);
+        expect(filled[0], `${skin} ${w}×${h}`).toBeGreaterThan(0.99);
+        for (let i = 1; i <= DOOR_STEPS; i++) expect(filled[i]).toBeLessThanOrEqual(filled[i - 1]);
+        expect(filled[DOOR_STEPS]).toBeLessThan(0.12);
+        expect(solid(door('broken')) / area).toBeLessThan(0.45);
+        expect(door(0).px).not.toEqual(door(0, false).px); // 잠긴 격문은 죔쇠로 구분된다
+      }
+    }
+  });
+
+  it('침입 지점: 예고 단계·뚫림·메워짐이 다르고, 네 방향 모두 셀 안에 들어간다', () => {
+    const looks: BreachLook[] = ['warn0', 'warn1', 'warn2', 'open', 'done'];
+    for (let q = 0; q < 4; q++) {
+      const plates = looks.map((l) => bakeBreach(l, q, 0));
+      expect(new Set(plates.map((p) => p.px.join())).size).toBe(looks.length);
+      for (const { px, w } of plates) for (let i = 0; i < w; i++) expect(px[i * 4 + 3] + px[(i * w + w - 1) * 4 + 3] + px[((w - 1) * w + i) * 4 + 3] + px[i * w * 4 + 3]).toBe(0);
+    }
   });
 
   it('방향 벡터를 네 방향으로 바꾼다', () => {

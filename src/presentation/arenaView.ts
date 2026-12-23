@@ -1,9 +1,12 @@
-// 기지 방어전 표시 (docs/design/13-base-defense.md) [잠정, 벡터 임시 그림]: 방 이름, 장치, 침입 지점, 구역 지도. 바닥과 벽은 실내 맵 그림이 맡는다.
+// 기지 방어전 표시 (docs/design/13-base-defense.md) [잠정]: 방 이름, 장치, 침입 지점, 구역 지도. 바닥과 벽은 실내 맵 그림이, 장치와 침입 지점 그림은 missionArt/ 가 맡는다.
 // 상태를 읽기만 하고 애니메이션은 시뮬레이션 시간을 쓴다.
-import { roomAt, type Rect } from '../arena/plan';
+import { roomAt, type DefensePlan, type Rect } from '../arena/plan';
+import type { FacilityId } from '../content/facilities';
 import { OBJECTIVE_COLORS } from '../content/visuals';
-import { DEVICE_RADIUS, type DefendBreach, type DefendDevice, type DefendObjectiveState } from '../simulation/defend';
+import { BREACH_WARN, type DefendBreach, type DefendDevice, type DefendObjectiveState } from '../simulation/defend';
 import { ticksPerSecond, type RunState } from '../simulation/state';
+import type { ModelId } from './missionArt/models';
+import { drawBreachPlate, drawIcon, drawMarkedBar, drawModel, drawSmoke, quarterOf } from './missionArt/view';
 
 const OK = OBJECTIVE_COLORS.extract;
 const WARN = OBJECTIVE_COLORS.goal;
@@ -24,68 +27,61 @@ export function deviceColor(state: RunState, d: DefendDevice): string {
   return d.hp / d.maxHp > 0.35 ? OK : WARN;
 }
 
+/** 침입 지점: 예고(벽의 금이 세 단계로 자라고 바닥 화살표가 들이닥칠 쪽을 가리킨다) → 뚫린 굴 → 메워진 굴 */
 function drawBreach(ctx: CanvasRenderingContext2D, state: RunState, b: DefendBreach, time: number): void {
   if (b.state === 'closed') return;
-  const warning = b.state === 'warning';
-  ctx.save();
-  ctx.translate(b.x, b.y);
-  ctx.rotate(Math.atan2(b.dirY, b.dirX));
-  if (!warning) {
-    // 뚫린 구멍과 잔해
-    ctx.fillStyle = b.state === 'open' ? '#050608' : '#15181d';
-    ctx.beginPath();
-    ctx.moveTo(-42, -95);
-    ctx.lineTo(6, -72);
-    ctx.lineTo(-6, -30);
-    ctx.lineTo(16, 8);
-    ctx.lineTo(-2, 44);
-    ctx.lineTo(8, 80);
-    ctx.lineTo(-42, 95);
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = b.state === 'open' ? DANGER : LOST;
-    ctx.stroke();
-    ctx.fillStyle = '#6a7280';
-    for (const [x, y, w] of [[22, -58, 16], [30, 20, 12], [18, 62, 18], [40, -14, 9]] as const) ctx.fillRect(x, y, w, w * 0.7);
-  } else {
-    // 침입 예고: 깜빡이는 띠와 금 간 벽
-    ctx.globalAlpha = 0.45 + 0.4 * Math.sin(time * 9);
-    ctx.fillStyle = 'rgba(255, 107, 74, 0.3)';
-    ctx.fillRect(-40, -95, 150, 190);
-    ctx.strokeStyle = DANGER;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(-40, -95, 150, 190);
-  }
-  ctx.restore();
-  if (warning) text(ctx, `침입 ${Math.max(1, Math.ceil((b.openTick - state.tick) / ticksPerSecond(state.balance)))}`, b.x + b.dirX * 50, b.y + b.dirY * 50, '#ffffff', 22);
+  const left = (b.openTick - state.tick) / ticksPerSecond(state.balance);
+  const look = b.state === 'open' ? 'open' : b.state === 'done' ? 'done' : left > (BREACH_WARN * 2) / 3 ? 'warn0' : left > BREACH_WARN / 3 ? 'warn1' : 'warn2';
+  drawBreachPlate(ctx, look, b.x, b.y, quarterOf(b.dirX, b.dirY), time);
+  if (b.state === 'warning') text(ctx, `침입 ${Math.max(1, Math.ceil(left))}`, b.x + b.dirX * 50, b.y + b.dirY * 50, '#ffffff', 22);
 }
 
+interface DeviceArt {
+  whole: ModelId;
+  hurt: ModelId;
+  lost: ModelId;
+}
+const art = (whole: ModelId, hurt: ModelId, lost: ModelId = 'deviceLost'): DeviceArt => ({ whole, hurt, lost });
+const LAB = art('deviceLab', 'deviceLabHurt');
+const SHOP = art('deviceShop', 'deviceShopHurt');
+const POWER = art('devicePower', 'devicePowerHurt');
+const COMMS = art('deviceComms', 'deviceCommsHurt');
+const HANGAR = art('deviceHangar', 'deviceHangarHurt');
+const COMMAND = art('deviceCommand', 'deviceCommandHurt', 'deviceCommandLost');
+/** 시설마다 하는 일이 비슷한 것끼리 같은 장치를 쓴다. 없는 시설은 통신 선반 */
+const FACILITY_ART: Partial<Record<FacilityId, DeviceArt>> = {
+  lab: LAB,
+  containment: LAB,
+  'psi-lab': LAB,
+  workshop: SHOP,
+  foundry: SHOP,
+  power: POWER,
+  'power-thermal': POWER,
+  'power-crystal': POWER,
+};
+
+function deviceArt(plan: DefensePlan | undefined, d: DefendDevice): DeviceArt {
+  if (d.key) return COMMAND;
+  const room = plan?.rooms[d.room];
+  return room?.kind === 'hangar' ? HANGAR : ((room?.facility && FACILITY_ART[room.facility]) ?? COMMS);
+}
+
+/** 장치: 멀쩡함 → 손상(그을음·연기) → 파괴. 맞는 동안 막대 옆에 세모 표지가 붙는다. 판정 반경은 DEVICE_RADIUS 그대로다 */
 function drawDevice(ctx: CanvasRenderingContext2D, state: RunState, o: DefendObjectiveState, d: DefendDevice, time: number): void {
-  const color = deviceColor(state, d);
-  const live = d.hp > 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillRect(d.x - 36, d.y + 6, 72, 26);
-  ctx.fillStyle = live ? '#46505f' : '#24272d';
-  ctx.fillRect(d.x - 32, d.y - 22, 64, 48);
-  ctx.fillStyle = live ? '#5d6a7d' : '#2e3239';
-  ctx.fillRect(d.x - 32, d.y - 30, 64, 14);
-  ctx.fillStyle = live ? color : '#16181c';
-  ctx.globalAlpha = live ? 0.75 + 0.25 * Math.sin(time * 4) : 1;
-  ctx.fillRect(d.x - 20, d.y - 8, 40, 20);
-  ctx.globalAlpha = 1;
-  if (d.key && live) {
-    ctx.strokeStyle = WARN;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(d.x - 36, d.y - 34, 72, 64);
+  const look = deviceArt(state.launch.defense, d);
+  if (d.hp <= 0) {
+    drawModel(ctx, look.lost, d.x, d.y, 0, 0, 1);
+    drawSmoke(ctx, d.x, d.y - 8, time, 4, true);
+    text(ctx, '파괴됨', d.x, d.y - 50, '#a5abb5', 16);
+    return;
   }
-  if (d.act <= o.act && live) {
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(d.x - 43, d.y - DEVICE_RADIUS - 19, 86, 10);
-    ctx.fillStyle = color;
-    ctx.fillRect(d.x - 42, d.y - DEVICE_RADIUS - 18, (84 * d.hp) / d.maxHp, 8);
-  }
-  if (!live) text(ctx, '파괴됨', d.x, d.y - 46, '#a5abb5', 16);
+  const f = d.hp / d.maxHp;
+  drawModel(ctx, f > 0.5 ? look.whole : look.hurt, d.x, d.y, time, 1, 1);
+  if (f <= 0.5) drawSmoke(ctx, d.x + 14, d.y - 26, time, f > 0.25 ? 2 : 4, f <= 0.25);
+  if (d.act > o.act) return;
+  const top = d.y - (d.key ? 66 : 62);
+  drawMarkedBar(ctx, 'guard', d.x, top, 84, f, deviceColor(state, d));
+  if (deviceColor(state, d) === DANGER) drawIcon(ctx, 'halt', d.x + 56, top + 3);
 }
 
 /** 방 이름, 장치와 침입 지점 (적보다 아래) */

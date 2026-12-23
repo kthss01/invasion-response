@@ -5,15 +5,17 @@ import type { Pixels } from '../aliens/raster';
 import { visualSettings } from '../visualSettings';
 import { bakeBeam, bakeIcon, bakeShield, type IconId, type Mark } from './marks';
 import { bakeModel, MODELS, type Model, type ModelId } from './models';
+import { bakeBreach, bakeDoor, type BreachLook, type DoorSpec, type Plate } from './wallParts';
 
 const P = PIXEL.wuPerPx;
 
-function toCanvas(px: Pixels, n: number): HTMLCanvasElement {
+function toCanvas(px: Pixels, w: number, h = w): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = n;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('임무 물체 그림용 2D 컨텍스트를 만들 수 없습니다');
-  ctx.putImageData(new ImageData(px, n, n), 0, 0);
+  ctx.putImageData(new ImageData(px, w, h), 0, 0);
   return canvas;
 }
 
@@ -25,6 +27,15 @@ function mark(key: string, bake: () => Mark): HTMLCanvasElement {
   if (!c) {
     const m = bake();
     marks.set(key, (c = toCanvas(m.px, m.size)));
+  }
+  return c;
+}
+
+function plate(key: string, bake: () => Plate): HTMLCanvasElement {
+  let c = marks.get(key);
+  if (!c) {
+    const m = bake();
+    marks.set(key, (c = toCanvas(m.px, m.w, m.h)));
   }
   return c;
 }
@@ -61,6 +72,17 @@ export function drawShield(ctx: CanvasRenderingContext2D, x: number, y: number, 
 export function drawBeam(ctx: CanvasRenderingContext2D, x: number, y: number, quarter: number): void {
   const d = 30; // 앞범퍼
   blit(ctx, mark(`beam${quarter}`, () => bakeBeam(quarter)), x + (quarter === 0 ? d : quarter === 2 ? -d : 0), y + 8 + (quarter === 1 ? d - 8 : quarter === 3 ? -d : 0));
+}
+
+/** 문: (x, y) = 왼쪽 위 모서리. 크기는 문 자리와 같다 */
+export function drawDoorPlate(ctx: CanvasRenderingContext2D, spec: DoorSpec, x: number, y: number): void {
+  const c = plate(`door:${spec.skin}:${spec.w}x${spec.h}:${spec.locked}:${spec.step}:${spec.blink}`, () => bakeDoor(spec));
+  ctx.drawImage(c, x, y, spec.w * P, spec.h * P);
+}
+
+export function drawBreachPlate(ctx: CanvasRenderingContext2D, look: BreachLook, x: number, y: number, quarter: number, time: number): void {
+  const phase = look === 'done' || visualSettings().reduceMotion ? 0 : Math.floor(time * 6) % 4;
+  blit(ctx, plate(`breach:${look}:${quarter}:${phase}`, () => bakeBreach(look, quarter, phase)), x, y);
 }
 
 /** 손상 연기: 픽셀 격자에 맞춘 네모 연기가 피어오른다. amount = 덩이 수 */
