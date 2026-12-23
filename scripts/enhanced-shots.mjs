@@ -1,7 +1,7 @@
 // 강화 병사 전투 장면 촬영 (E2E 빌드의 검증 훅 사용): 1366×768 1배 전체 화면과 가운데 3배 확대.
 // 사용법: node scripts/enhanced-shots.mjs <e2e 빌드 URL> <저장 폴더> <접두어> [장면,장면...]
 // 장면: mech(기갑병 셋이 주먹·화염·유탄·기뢰·안개를 쓰는 전투), shock(충격파와 슈트 잔해·쓰러진 기갑병 수리),
-//       psi(파열·지배·공포·방어 구역·저항), wave(용기의 파동), rift(균열), mind(적 통제체의 교란과 아군 감응을 나란히), gel(겔 통 세 상태와 유전자 강화 대원)
+//       psi(파열·지배·공포·방어 구역·저항), wave(용기의 파동), rift(균열), mind(적 통제체의 교란과 아군 감응을 나란히), gel(겔 통 세 상태와 유전자 강화 대원), live(감응병이 실제 규칙으로 능력을 쓴 직후)
 // 상태와 이벤트를 흉내 내 넣으므로 그림만 확인한다 (규칙은 규칙 세션의 검사가 본다). 같은 시드·같은 배치라 전후를 비교할 수 있다.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core';
 const url = process.argv[2] ?? 'http://localhost:4701/survivors-lab/';
 const dir = process.argv[3] ?? 'shots';
 const prefix = process.argv[4] ?? 'after';
-const want = (process.argv[5] ?? 'mech,shock,psi,wave,rift,mind,gel').split(',');
+const want = (process.argv[5] ?? 'mech,shock,psi,wave,rift,mind,gel,live').split(',');
 mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const errors = [];
@@ -34,7 +34,8 @@ async function scene(name) {
     sl.fastForward(8); // 도입부 수송기와 포격 고리가 걷힌 뒤
     for (const e of s.enemies) e.alive = false;
     const p = s.player;
-    const kinds = ['chaser', 'chaser', 'runner', 'chaser', 'brute', 'runner'];
+    const kinds0 = ['chaser', 'chaser', 'runner', 'chaser', 'brute', 'runner'];
+    const kinds = kinds0;
     const n = 44;
     for (let i = 0; i < n; i++) {
       const a = i * 2.399963;
@@ -51,8 +52,25 @@ async function scene(name) {
       return m;
     };
     const near = (k) => s.enemies.filter((e) => e.alive).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[k];
+    if (scene === 'live') {
+      // 실제 규칙: 감응병(정신 파열·공포의 파동·방어 구역)을 넣어 다시 출격하고, 능력을 쓴 직후를 찍는다
+      const launch = structuredClone(s.launch);
+      launch.squad[2].psi = { level: 3, picks: ['psi_dread', 'psi_ward'] };
+      launch.gelCans = 2;
+      sl.app.startCampaignRun(launch, 42);
+      const r = sl.app.state;
+      for (const m of r.squad) m.hp = m.maxHp = 1e9;
+      sl.fastForward(8);
+      for (let i = 0; i < 40; i++) sl.spawnEnemy(kinds0[i % 6], r.player.x + Math.cos(i * 2.4) * (190 + i * 3), r.player.y + Math.sin(i * 2.4) * (130 + i * 2));
+      const seen = new Set();
+      window.__casts = seen;
+      const orig = sl.app.renderer.handleEvents.bind(sl.app.renderer);
+      sl.app.renderer.handleEvents = (ev) => { for (const e of ev) if (e.type === 'psiCast') seen.add(e.abilityId); orig(ev); };
+      return;
+    }
     if (scene === 'gel') {
-      s.gelCans = [{ x: p.x - 110, y: p.y - 60, state: 'ready', left: 0.7, take: 0 }, { x: p.x + 90, y: p.y - 60, state: 'taking', left: 0.5, take: 0.55 }, { x: p.x + 95, y: p.y + 70, state: 'broken', left: 0, take: 0 }];
+      const can = (x, y, ticks, broken) => ({ x: p.x + x, y: p.y + y, ticks, need: 6000, done: false, amount: 6, left: 1800, broken });
+      s.gel = { rng: null, next: 99, angle: 0, cans: [can(-130, -110, 0, false), can(95, -60, 3300, false), can(95, 70, 0, true)] };
       s.launch.squad[0].genes = { eyes: 'far_eye', heart: 'second_heart' };
       return;
     }
@@ -98,6 +116,11 @@ async function scene(name) {
     }
   }, name);
   await page.waitForTimeout(950);
+  if (name === 'live') {
+    await page.waitForFunction(() => window.__casts.size >= 2, null, { timeout: 20000 });
+    console.log('실제 규칙에서 쓴 감응 능력:', await page.evaluate(() => [...window.__casts].join(', ')));
+    await page.waitForTimeout(180);
+  }
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; }); // 화면을 멈추고 찍는다
   await page.waitForTimeout(60);
   await page.screenshot({ path: `${dir}/${prefix}-${name}-1x.png` });

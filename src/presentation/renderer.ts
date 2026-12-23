@@ -450,6 +450,7 @@ export class Renderer {
       this.enhanced.drawOver(ctx, state, at, inView); // 화염·수리 안개·감응 파동·돔
       if (this.heals.length > 0) this.drawHeals();
       if (this.squad && !pv) drawSquadOverlay(ctx, this.squad, at); // 카드 그림에는 HP 띠·이름표를 넣지 않는다
+      this.enhanced.drawLabels(ctx, state, at); // 감응 능력을 쓴 이유
       this.aliens.troopers.draw(ctx, state, at); // 강습체의 투척탄과 포효 (aliens/trooperView.ts)
       this.aliens.mind.draw(ctx, state, at); // 정신 교란된 대원 (aliens/mindView.ts)
       for (const layer of this.worldLayers.over) layer(ctx, state, at);

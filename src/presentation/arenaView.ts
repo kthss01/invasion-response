@@ -52,8 +52,10 @@ const COMMAND = art('deviceCommand', 'deviceCommandHurt', 'deviceCommandLost');
 const FACILITY_ART: Partial<Record<FacilityId, DeviceArt>> = {
   lab: LAB,
   containment: LAB,
+  'gene-lab': LAB,
   'psi-lab': LAB,
   workshop: SHOP,
+  'mech-lab': SHOP,
   foundry: SHOP,
   power: POWER,
   'power-thermal': POWER,

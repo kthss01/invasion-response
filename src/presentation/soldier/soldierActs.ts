@@ -54,10 +54,10 @@ export function actOfEvent(ev: GameEvent): { index: number; kind: SoldierActKind
       return { index: ev.index, kind: 'hit' };
     case 'soldierBoarded':
       return { index: ev.index, kind: 'board' };
-    default: {
-      const e = ev as unknown as { type: string; index: number };
-      return e.type === 'psiCast' ? { index: e.index, kind: 'psi' } : null; // 감응병 (09 강화 병사)
-    }
+    case 'psiCast':
+      return { index: ev.index, kind: 'psi' }; // 감응병 (09 강화 병사)
+    default:
+      return null;
   }
 }
 

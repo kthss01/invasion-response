@@ -163,7 +163,7 @@ describe('유전자·공생 겔·시설', () => {
       draw(ctx as unknown as CanvasRenderingContext2D);
       return calls.join('\n');
     };
-    const can = (state: GelCanView['state'], take = 0): string => rec((c) => drawGelCan(c, { x: 0, y: 0, state, left: 0.5, take }, 1));
+    const can = (state: GelCanView['state'], take = 0): string => rec((c) => drawGelCan(c, { x: 0, y: 0, state, hurry: false, take }, 1));
     expect(new Set([can('ready'), can('taking', 0.2), can('taking', 0.8), can('broken')]).size).toBe(4);
     const activity = { research: true, engineering: true, enhancing: ['gene', 'mech'] as const };
     const room = (id: FacilityId, a: BaseActivity = activity): string => rec((c) => drawFacilityInterior(new Pen(c, 0, 0), id, { t: 1, seed: 2, activity: a, thermal: false }));

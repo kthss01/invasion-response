@@ -11,6 +11,8 @@ const PALETTE: Record<string, string> = {
   b: '#7fd4ff',
   y: '#ffd166',
   d: '#7d8892',
+  p: '#a08cff', // 아군 감응 (enhanced/psiFx.ts 와 같은 계열)
+  w: '#e9e5ff',
 };
 
 const BASES: Record<string, string[]> = {
@@ -51,6 +53,20 @@ const BASES: Record<string, string[]> = {
   leg: ['..####....', '..####....', '..#####...', '...####...', '...###....', '...###....', '...###....', '...####...', '...######.', '...ddddddd'],
   // 호위 드론 (뱀서 전환 전술): 네 날개 기체
   drone: ['bb......bb', 'bdb....bdb', '.bdd##ddb.', '...####...', '...#aa#...', '...#aa#...', '...####...', '.bdd##ddb.', 'bdb....bdb', 'bb......bb'],
+  // 감응병 (09 강화 병사): 터지는 육각 / 솟는 갈매기 팔각 / 가시 고리 / 돔 / 내려오는 화살표 / 찢어진 틈
+  psiRupture: ['...pppp...', '..p....p..', '.p..w...p.', 'p..www...p', 'p.wwwwww.p', 'p..www.w.p', '.p..w...p.', '..p....p..', '...pppp...', '..........'],
+  psiCourage: ['..pppppp..', '.p......p.', 'p...ww...p', 'p..wwww..p', 'p.ww..ww.p', 'p...ww...p', 'p..wwww..p', 'p.ww..ww.p', '.p......p.', '..pppppp..'],
+  psiDread: ['p...pp...p', '.p.pppp.p.', '..pp..pp..', '.pp.ww.pp.', 'pp.wwww.pp', 'pp.wwww.pp', '.pp.ww.pp.', '..pp..pp..', '.p.pppp.p.', 'p...pp...p'],
+  psiWard: ['..........', '...pppp...', '..pwp..p..', '.pw..p..p.', 'pw..p.p..p', 'p..p...p.p', 'p.p.ww..pp', 'p...ww...p', 'pppppppppp', '..........'],
+  psiDominate: ['...pppp...', '...pwwp...', '...pwwp...', '.pppwwppp.', '..pwwwwp..', '...pwwp...', '....pp....', '.b......b.', '..bb..bb..', '....bb....'],
+  psiRift: ['....ww....', '...wpw....', '...wpw..p.', '.p.wppw.p.', 'p.wpdpw..p', 'p.wpdpw.p.', '.p.wppw.p.', '...wpw....', '....wpw...', '....ww....'],
+  // 기갑병: 철 주먹 / 방사구와 불 / 어깨 발사기 / 수리 안개 / 기뢰 / 코일
+  mechFist: ['..........', 'bb.######.', '...######d', 'bb.##d#d##', '...##d#d##', 'bb.##d#d##', '...######d', 'bb.######.', '...dddd...', '..........'],
+  mechFlame: ['..........', '......r.r.', 'dd...raar.', '#####ayyar', '#####yyyyr', '#####ayyar', 'dd...raar.', 'dd....r.r.', '..........', '..........'],
+  mechGrenade: ['......aa..', '.....ayya.', '.....ayya.', '......aa..', '....d.....', '..d.......', '.####.....', '######....', '######....', '.dddd.....'],
+  mechMist: ['..........', '...bbb....', '..b###bb..', '.b#####gb.', 'b#####ggg.', 'b######gb.', '.b#####bb.', '..bbbbb...', '..........', '..........'],
+  mechMine: ['....bb....', '....bb....', '...dddd...', '..######..', '.########.', 'd##bbbb##d', '.########.', 'd.dddddd.d', 'd........d', '..........'],
+  mechShock: ['b...##...b', '.b..##..b.', '..b.dd.b..', '...bddb...', '##dd##dd##', '##dd##dd##', '...bddb...', '..b.dd.b..', '.b..##..b.', 'b...##...b'],
   // 돌격 반격 충격 (결정 54): 몸을 중심으로 퍼지는 충격 고리
   ring: ['..........', '...####...', '..#....#..', '.#..aa..#.', '.#.aaaa.#.', '.#.aaaa.#.', '.#..aa..#.', '..#....#..', '...####...', '..........'],
 };
@@ -130,6 +146,18 @@ const ICONS: Record<string, IconSpec> = {
   'rocket-2': { base: 'rocket', badge: 'two' },
   scope: { base: 'scope' },
   shelter: { base: 'smoke', tint: ['d', 'b'] },
+  'psi-rupture': { base: 'psiRupture' },
+  'psi-courage': { base: 'psiCourage' },
+  'psi-dread': { base: 'psiDread' },
+  'psi-ward': { base: 'psiWard' },
+  'psi-dominate': { base: 'psiDominate' },
+  'psi-rift': { base: 'psiRift' },
+  'mech-charge-punch': { base: 'mechFist' },
+  'mech-flamer': { base: 'mechFlame' },
+  'mech-grenade': { base: 'mechGrenade' },
+  'mech-repair-mist': { base: 'mechMist' },
+  'mech-mines': { base: 'mechMine' },
+  'mech-shock': { base: 'mechShock' },
   shock: { base: 'bolt', tint: ['y', 'b'] },
   smoke: { base: 'smoke' },
   'smoke-plus': { base: 'smoke', badge: 'plus' },

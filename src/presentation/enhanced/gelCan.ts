@@ -1,5 +1,5 @@
 // 공생 겔 통 (강화 병사 09): 작전에 놓이는 통. 남음 · 얻는 중 · 부서짐이 모양부터 다르다.
-//   남음 = 틀에 선 코발트 통, 바닥에 남은 시간만큼 줄어드는 네모 테 / 얻는 중 = 겔 높이가 내려가고 막대가 찬다 /
+//   남음 = 틀에 선 코발트 통 / 얻는 중 = 겔 높이가 내려가고 방울이 오른다 (머무는 원과 남은 초는 gelView.ts) /
 //   부서짐 = 유리가 깨지고 웅덩이가 식는다(빛 없음). 단색 사각형만 쓴다 (04 성능 문서: 새 그라데이션 금지).
 import { PIXEL } from '../../content/visuals';
 import { visualSettings } from '../visualSettings';
@@ -11,13 +11,12 @@ const GEL = '#5a8cff';
 const GEL_DARK = '#2b47a8';
 const PEARL = '#e6f0ff';
 
-/** 규칙 세션이 넘기는 통 하나. 상태 모양은 분담 노트에 적어 둔 제안이다 [잠정] */
 export interface GelCanView {
   x: number;
   y: number;
   state: 'ready' | 'taking' | 'broken';
-  /** 부서질 때까지 남은 시간의 비율 0~1 */
-  left: number;
+  /** 곧 부서진다: 뚜껑 등이 붉게 깜빡인다 */
+  hurry: boolean;
   /** 얻기 진행 0~1 */
   take: number;
 }
@@ -45,21 +44,6 @@ export function drawGelCan(ctx: CanvasRenderingContext2D, c: GelCanView, time: n
     return;
   }
   const still = visualSettings().reduceMotion;
-  // 바닥 테: 남은 시간만큼만 남는다. 끝나갈수록 깜빡인다 (목표 고리는 둥글고 금색이라 모양과 색이 다르다)
-  const hurry = c.left < 0.3 && !still && Math.floor(time * 6) % 2 === 0;
-  const half = 15;
-  const total = half * 8;
-  let run = Math.round(total * Math.max(0, Math.min(1, c.left)));
-  for (const [sx, sy, dx, dy] of [[-half, -9, 1, 0], [half, -9, 0, 1], [half, 11, -1, 0], [-half, 11, 0, -1]] as const) {
-    const len = dx !== 0 ? half * 2 : 20;
-    const n = Math.min(run, len);
-    run -= n;
-    if (n <= 0) break;
-    const x0 = Math.min(sx, sx + dx * n);
-    const y0 = Math.min(sy, sy + dy * n);
-    r(x0 - 1, y0 - 1, Math.abs(dx * n) + 3, Math.abs(dy * n) + 3, 'rgba(7, 7, 12, 0.55)');
-    r(x0, y0, Math.abs(dx * n) + 1, Math.abs(dy * n) + 1, hurry ? PEARL : GEL);
-  }
   // 그림자와 틀
   r(-7, 7, 15, 3, 'rgba(0, 0, 0, 0.45)');
   r(-8, -13, 16, 21, INK);
@@ -68,7 +52,7 @@ export function drawGelCan(ctx: CanvasRenderingContext2D, c: GelCanView, time: n
   r(-7, 4, 14, 3, '#59636f');
   r(-7, 4, 14, 1, '#8d9aa6');
   r(-3, -15, 6, 2, INK);
-  r(-2, -14, 4, 1, '#59636f');
+  r(-2, -14, 4, 1, c.hurry && (still || Math.floor(time * 6) % 2 === 0) ? '#ff6b4a' : '#59636f');
   // 유리와 겔 (얻는 동안 높이가 내려간다)
   r(-6, -9, 12, 13, '#101a3a');
   const level = Math.round(12 * (1 - Math.max(0, Math.min(1, c.take))));
@@ -85,13 +69,10 @@ export function drawGelCan(ctx: CanvasRenderingContext2D, c: GelCanView, time: n
   r(-5, -8, 1, 11, 'rgba(255, 255, 255, 0.45)');
   for (const e of [-7, 6]) r(e, -9, 1, 13, '#59636f');
   if (c.state === 'taking') {
-    // 통에서 빠져나와 위로 오르는 겔 방울과 진행 막대
+    // 통에서 빠져나와 위로 오르는 겔 방울
     for (let i = 0; i < 4 && !still; i++) {
       const k = (time * 1.3 + i / 4) % 1;
       r(-4 + ((i * 5) % 9), Math.round(-16 - k * 9), 1, 2, k < 0.6 ? PEARL : GEL);
     }
-    r(-10, 13, 20, 4, INK);
-    r(-9, 14, 18, 2, '#26323e');
-    r(-9, 14, Math.round(18 * Math.min(1, c.take)), 2, PEARL);
   }
 }

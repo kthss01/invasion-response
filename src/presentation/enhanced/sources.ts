@@ -1,9 +1,9 @@
 // 강화 병사 그림이 읽는 시뮬레이션 상태의 모양. 이름은 분담 노트에 mech·psi 세션이 적은 그대로다.
 // 그림은 이 파일의 함수로만 상태를 읽는다. 필드가 없는 런(강화 병사가 없는 작전)에서는 모두 비어 있다.
 import type { WeaponTier } from '../../squad/contract';
+import type { PsiEvent } from '../../simulation/psi';
 import type { Enemy, GameEvent, RunState, Soldier } from '../../simulation/state';
 import type { MechGear, MechLook, MechStage } from './mechBody';
-import type { GelCanView } from './gelCan';
 import { geneLookOf, type EnhancedMarks } from './marks';
 import type { MechDraw } from './mechView';
 
@@ -30,12 +30,10 @@ export const inSuit = (s: Soldier): boolean => {
   return !!m && !m.lost;
 };
 export const mechFieldOf = (state: RunState): { mines: readonly MineState[]; mists: readonly MistState[] } | undefined => (state as { mechFx?: { mines: MineState[]; mists: MistState[] } }).mechFx;
-export const wardsOf = (state: RunState): readonly WardState[] | undefined => (state as { psi?: { wards: WardState[] } }).psi?.wards;
-/** 작전에 놓인 공생 겔 통. 규칙이 이 모양으로 state.gelCans 를 넣으면 바로 그려진다 (분담 노트의 제안) [잠정] */
-export const gelCansOf = (state: RunState): readonly GelCanView[] | undefined => (state as { gelCans?: GelCanView[] }).gelCans;
-export const enemyPsiOf = (e: Enemy): EnemyPsi | undefined => (e as { psi?: EnemyPsi }).psi;
-export const isPsi = (s: Soldier): boolean => (s as { psi?: unknown }).psi !== undefined;
-export const steadyOf = (s: Soldier): number => (s as { steadyLeft?: number }).steadyLeft ?? 0;
+export const wardsOf = (state: RunState): readonly WardState[] | undefined => state.psi?.wards;
+export const enemyPsiOf = (e: Enemy): EnemyPsi | undefined => e.psi;
+export const isPsi = (s: Soldier): boolean => s.psi !== undefined;
+export const steadyOf = (s: Soldier): number => s.steadyLeft ?? 0;
 
 /** 고른 능력 ID → 겉으로 보이는 장비 */
 export function gearOf(ids: readonly string[]): MechGear {
@@ -85,11 +83,7 @@ export type EnhancedEvent =
   | { type: 'mechShock'; index: number; x: number; y: number; radius: number }
   | { type: 'mechRepaired'; index: number; x: number; y: number }
   | { type: 'mechEjected'; index: number; by: number; x: number; y: number }
-  | { type: 'psiCast'; index: number; abilityId: string; x: number; y: number; tx: number; ty: number; radius: number }
-  | { type: 'psiResisted'; id: number; x: number; y: number }
-  | { type: 'psiEnded'; id: number; x: number; y: number; kind: 'fear' | 'dominate' }
-  | { type: 'psiWardBlocked'; x: number; y: number; dash: boolean }
-  | { type: 'psiWardEnded'; x: number; y: number; radius: number; broken: boolean }
+  | PsiEvent
   | { type: 'abilityTriggered'; index: number; abilityId: string; x: number; y: number };
 
 export const asEnhanced = (ev: GameEvent): EnhancedEvent => ev as unknown as EnhancedEvent;

@@ -2,6 +2,7 @@
 //   적: 자홍(#e070ff), 끊긴 점이 도는 둥근 고리
 //   아군: 청보라(#8f7bff)와 흰 심, 끊기지 않은 각진 도형(마름모·육각)
 // 새 그라데이션은 쓰지 않는다: 돔은 한 번 구운 그림, 나머지는 단색 사각형과 획이다.
+import { psiCastText } from '../../content/psi';
 import { PIXEL } from '../../content/visuals';
 import type { Enemy, RunState, Soldier } from '../../simulation/state';
 import { zigzag, type FxKit } from '../fx/kit';
@@ -69,6 +70,8 @@ export class PsiFx {
   private shots: Shot[] = [];
   private shouts: { x: number; y: number; t0: number }[] = [];
   private hits: { x: number; y: number; t0: number }[] = [];
+  /** 능력을 쓴 이유 말풍선 (대원마다 하나) */
+  private reasons = new Map<number, { text: string; t0: number }>();
   private casts = new Map<number, number>();
 
   constructor(private readonly kit: FxKit) {}
@@ -76,6 +79,18 @@ export class PsiFx {
   clear(): void {
     this.shots.length = this.shouts.length = this.hits.length = 0;
     this.casts.clear();
+    this.reasons.clear();
+  }
+
+  /** 능력을 쓴 이유. 분대의 막대와 느낌표보다 나중에 그려 가려지지 않게 한다 */
+  drawReasons(ctx: Ctx, state: RunState, time: number): void {
+    for (const [i, r] of this.reasons) {
+      if (r.t0 < 0) r.t0 = time;
+      const s = state.squad[i];
+      const k = (time - r.t0) / 1.5;
+      if (k < 0 || k >= 1 || s?.state !== 'active') this.reasons.delete(i);
+      else shout(ctx, s.x, s.y - s.radius - 40 - k * 5, k, r.text);
+    }
   }
 
   note(ev: EnhancedEvent): void {
@@ -83,13 +98,15 @@ export class PsiFx {
     switch (ev.type) {
       case 'psiCast': {
         this.casts.set(ev.index, -1);
+        this.reasons.set(ev.index, { text: psiCastText(ev.abilityId, ev.reason), t0: -1 });
         if (this.shots.length < 12) this.shots.push({ kind: ev.abilityId, x: ev.x, y: ev.y, tx: ev.tx, ty: ev.ty, radius: ev.radius, t0: -1, life: LIFE[ev.abilityId] ?? 0.6 });
         if (ev.abilityId === 'psi_rupture') {
           kit.later(0.14, () => {
             kit.flash(ev.tx, ev.ty, 14, 0.08, PSI_INK.core);
             kit.burst(ev.tx, ev.ty, { n: 14, colors: [PSI_INK.core, PSI_INK.main, PSI_INK.deep], speed: [110, 260], life: [0.2, 0.42], size: [4, 2], streak: 1, important: true });
           });
-        } else if (ev.abilityId === 'psi_rift') {
+        } else if ((ev.abilityId as string) === 'psi_rift') {
+          // 균열은 마지막 작전에서만 나온다 (규칙은 psi 세션의 다음 단계, 이름은 분담 노트)
           kit.later(0.55, () => {
             kit.flash(ev.tx, ev.ty, 60, 0.1, PSI_INK.core);
             kit.ring(ev.tx, ev.ty, ev.radius, 0.5, RGB, 14);
@@ -118,6 +135,14 @@ export class PsiFx {
             kit.burst(ev.x + Math.cos(a) * ev.radius, ev.y + Math.sin(a) * ev.radius * 0.9, { n: 2, colors: [PSI_INK.core, PSI_INK.main], speed: [60, 170], life: [0.25, 0.5], size: [4, 3], angle: a, spread: 1 });
           }
         } else kit.ring(ev.x, ev.y, ev.radius, 0.3, RGB, 3);
+        break;
+      case 'psiAllyStrike':
+        // 아군이 된 적의 공격: 파란 줄기로 적 탄과 구별한다
+        if (ev.ranged) kit.arc(ev.x, ev.y - 6, ev.tx, ev.ty, 0.12, ALLY);
+        kit.burst(ev.tx, ev.ty, { n: 5, colors: [ALLY, PSI_INK.core], speed: [60, 160], life: [0.12, 0.25], angle: Math.atan2(ev.ty - ev.y, ev.tx - ev.x), spread: 1.2 });
+        break;
+      case 'psiSteadyPush':
+        kit.ring(ev.x, ev.y, 34, 0.2, '185, 212, 255', 4);
         break;
       case 'psiEnded':
         kit.burst(ev.x, ev.y - 10, { n: 5, colors: [ev.kind === 'fear' ? DREAD : ALLY, PSI_INK.core], speed: [30, 80], life: [0.2, 0.35] });
@@ -457,7 +482,7 @@ function wardDome(ctx: Ctx, w: WardState, time: number): void {
 
 const SHOUT_FONT = "bold 11px 'Cascadia Mono', 'D2Coding', Consolas, monospace";
 /** 강한 적이 버팀: 대원의 "저항!"과 같은 말풍선, 글자색만 청보라 */
-function shout(ctx: Ctx, x: number, y: number, k: number): void {
+function shout(ctx: Ctx, x: number, y: number, k: number, text = '저항!'): void {
   ctx.save();
   ctx.globalAlpha = k > 0.75 ? (1 - k) * 4 : 1;
   ctx.translate(snap(x), snap(y));
@@ -465,10 +490,11 @@ function shout(ctx: Ctx, x: number, y: number, k: number): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#000000';
-  ctx.fillRect(-22, -10, 44, 20);
+  const w = Math.ceil(ctx.measureText(text).width / 2 / PX) * PX + 4;
+  ctx.fillRect(-w - PX, -10, (w + PX) * 2, 20);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(-20, -8, 40, 16);
+  ctx.fillRect(-w, -8, w * 2, 16);
   ctx.fillStyle = PSI_INK.deep;
-  ctx.fillText('저항!', 0, 1);
+  ctx.fillText(text, 0, 1);
   ctx.restore();
 }
