@@ -47,6 +47,7 @@ import {
   SHORTCUT_TABS,
   advanceCommand,
   airResultAlert,
+  newStoryAlerts,
   campaignToCommandVm,
   createCommandClock,
   contactRegion,
@@ -405,7 +406,7 @@ export class CampaignFlow {
           if (ar.ok) {
             this.campaign = ar.campaign;
             this.persist();
-            this.clock.alerts.push(airResultAlert(this.clock, ar.debrief));
+            this.clock.alerts.push(airResultAlert(this.clock, ar.debrief), ...newStoryAlerts(this.clock, cur, ar.campaign));
           }
         }
         this.toCommand();

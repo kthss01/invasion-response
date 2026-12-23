@@ -648,6 +648,32 @@ export function dayAlerts(
  * 감시 진행: hours 만큼 캠페인 시계(메타 c.hour)를 흘린다. 자정이나 미션 시한마다 메타 passHours 로 끊어 진행하고,
  * 사건(완료·시한 초과)이 나오면 그 시각에서 멈춘다(running = false, alerts 추가). 바뀐 캠페인을 돌려준다(저장은 소유자).
  */
+/**
+ * 새 스토리 작전 카드: 관문이 채워지면 메타 refreshMissions 가 스토리 작전을 바로 넣는다 (strategy-layer a51a69c).
+ * before = 진행 전 캠페인. 진행 뒤 새로 생긴 story 작전마다 카드 하나.
+ */
+export function newStoryAlerts(clock: CommandClock, before: CampaignState, after: CampaignState): AlertView[] {
+  const had = new Set(before.missions.map((m) => m.id));
+  return after.missions
+    .filter((m) => m.story && !had.has(m.id))
+    .map((m) => {
+      const chapter = storyChapter(m);
+      const regionId = missionPinRegion(after, m);
+      return {
+        id: `alert-${clock.nextAlertId++}`,
+        type: 'storyMission' as const,
+        title: `스토리 작전${chapter !== undefined ? ` ${chapter}장` : ''} — ${m.title}`,
+        body: [`${regionName(regionId)} · ${m.region}`, '시한은 없다. 준비가 되면 지도에서 브리핑을 열고 출격한다.'],
+        regionId,
+        targetId: m.id,
+        actions: [
+          { id: 'openMission' as const, label: '작전실로' },
+          { id: 'dismiss' as const, label: '나중에' },
+        ],
+      };
+    });
+}
+
 export function advanceCommand(c: CampaignState, clock: CommandClock, hours: number): { campaign: CampaignState; daysPassed: number } {
   const total = clock.carry + Math.max(0, Number.isFinite(hours) ? hours : 0);
   let left = Math.floor(total);
@@ -671,6 +697,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     const owned = new Set(campaign.interceptors.map((i) => i.id));
     const r = passHours(campaign, step);
     if (!r.ok) break;
+    const prev = campaign;
     campaign = r.campaign;
     daysPassed += r.daysPassed;
     const repaired = campaign.interceptors.filter((i) => repairing.has(i.id) && i.status === 'ready');
@@ -680,6 +707,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
       ...repaired.map((i) => repairAlert(clock, i.name)),
       ...campaign.interceptors.filter((i) => !owned.has(i.id)).map((i) => craftArrivedAlert(clock, i.name, pilotOf(campaign, i.id)?.callsign ?? null)),
       ...r.newContacts.map((k) => contactAlert(clock, campaign, k)),
+      ...newStoryAlerts(clock, prev, campaign),
     ];
     if (alerts.length > 0) {
       clock.alerts.push(...alerts);

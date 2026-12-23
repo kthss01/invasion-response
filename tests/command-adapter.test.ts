@@ -1,6 +1,6 @@
 // 지휘소 어댑터: 캠페인 전략층 → 지구 상황판 뷰 모델(04 7.7), 감시 진행 → 전략층 사건 카드.
 import { describe, expect, it } from 'vitest';
-import { advanceCommand, campaignToCommandVm, contactAlert, createCommandClock, reportView, strategyAlerts } from '../src/app/commandAdapter';
+import { advanceCommand, campaignToCommandVm, contactAlert, createCommandClock, newStoryAlerts, reportView, strategyAlerts } from '../src/app/commandAdapter';
 import { newCampaign, passDays } from '../src/meta';
 import { contactExpired, createCouncilMission, createResourceMission, launchSatellite, runMonthlyReport, strategySchedule, type StrategyEvent } from '../src/meta/strategy';
 import { canLaunchSatellite, regionById } from '../src/presentation/command/model';
@@ -179,5 +179,19 @@ describe('자원 미션·놓친 작전 (결정 51)', () => {
     expect(alerts[0].title).toContain('2건');
     expect(alerts[0].body[0]).toContain('납치');
     expect(alerts[0].body[0]).toContain('테러');
+  });
+});
+
+describe('새 스토리 작전 카드 (관문 충족 → 바로 생김, a51a69c)', () => {
+  it('진행 전후 missions 를 비교해 새 story 작전마다 카드 하나, 이미 있던 작전은 카드 없음', () => {
+    const after = newCampaign(13);
+    const story = after.missions.find((m) => m.story)!;
+    const before = { ...after, missions: after.missions.filter((m) => m.id !== story.id) };
+    const alerts = newStoryAlerts(createCommandClock(), before, after);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ type: 'storyMission', targetId: story.id });
+    expect(alerts[0].title).toContain('1장');
+    expect(alerts[0].regionId).not.toBe(after.strategy.hqRegion);
+    expect(newStoryAlerts(createCommandClock(), after, after)).toHaveLength(0);
   });
 });
