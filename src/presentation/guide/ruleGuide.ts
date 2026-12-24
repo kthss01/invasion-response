@@ -2,15 +2,18 @@
 // 표시 계층에만 있다. 시뮬레이션·저장 파일은 건드리지 않고, 본 안내는 localStorage 'sl-rule-guide' 에 적는다.
 // 규칙이 켜진 뒤 처음 하는 캠페인 작전에서 한 번씩 나온다 (진행 중이던 캠페인도). 첫 스토리 작전은 새 캠페인이므로 다시 알린다.
 import { SHIFT } from '../../content/survivorShift';
+import { distSq } from '../../core/math';
 import { eased } from '../../simulation/healthCells';
 import type { GameEvent, RunState } from '../../simulation/state';
 
-export type GuideId = 'level' | 'tactic' | 'cell' | 'shield' | 'last';
+export type GuideId = 'level' | 'tactic' | 'cell' | 'shield' | 'last' | 'grenade';
 
 const KEY = 'sl-rule-guide';
 /** 분대 레벨 안내는 본부의 첫 무전(0초)이 지나간 뒤에 한다 */
 const LEVEL_GUIDE_SEC = 4;
-const IDS: readonly GuideId[] = ['level', 'tactic', 'cell', 'shield', 'last'];
+/** 수류탄 안내 (결정 94): 이만큼 둘러싸였을 때 처음 알린다 */
+const GRENADE_GUIDE = { sec: 12, radius: 160, enemies: 8 };
+const IDS: readonly GuideId[] = ['level', 'tactic', 'cell', 'shield', 'last', 'grenade'];
 
 function guideText(id: GuideId, state: RunState): string {
   const c = state.balance.hpCells;
@@ -26,7 +29,17 @@ function guideText(id: GuideId, state: RunState): string {
       return '본부: 흰 보호막이 대신 막았다. 보호막이 있는 동안에는 칸을 잃지 않는다.';
     case 'last':
       return `본부: 마지막 ${c.wound.hurtAt}칸까지 몰린 대원은 다쳐서 ${c.wound.hurt}작전을 쉰다. ${rest.calmSec}초 동안 맞지 않으면 1칸씩, ${rest.upTo}칸까지 스스로 회복한다.`;
+    case 'grenade':
+      return '본부: 둘러싸이면 Q로 수류탄을 던져라. 놈들이 밀려나 길이 열린다. 잠시 뒤에 또 던질 수 있다.';
   }
+}
+
+/** 던질 수 있는 수류탄을 들었고 분대 둘레에 무리가 몰렸는가 */
+function wantsGrenade(state: RunState): boolean {
+  if (state.time < GRENADE_GUIDE.sec || !state.squad.some((s) => s.state === 'active' && s.itemCooldowns.grenade?.left === 0)) return false;
+  let n = 0;
+  for (const e of state.enemies) if (e.alive && distSq(e.x, e.y, state.player.x, state.player.y) <= GRENADE_GUIDE.radius ** 2) n++;
+  return n >= GRENADE_GUIDE.enemies;
 }
 
 function load(): Set<GuideId> {
@@ -68,6 +81,7 @@ export class RuleGuide {
       out.push(guideText(id, state));
     };
     if (state.shift?.levels && state.time >= LEVEL_GUIDE_SEC) say('level');
+    if (!this.seen.has('grenade') && wantsGrenade(state)) say('grenade');
     for (const ev of events) {
       if (ev.type === 'tacticOffered') say('tactic');
       else if (ev.type === 'cellBlocked' && ev.by === 'shield') say('shield');

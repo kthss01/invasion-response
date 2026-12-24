@@ -41,16 +41,16 @@ await page.evaluate(() => {
   const st = sl.app.state;
   const base = st.squad[0];
   const specs = [
-    { name: '한서윤', nickname: '망치', classId: 'heavy', rank: 5, weapon: 'mg', abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_extra_rocket', 'heavy_spin_up'], items: { grenade: 2 } },
+    { name: '한서윤', nickname: '망치', classId: 'heavy', rank: 5, weapon: 'mg', abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_extra_rocket', 'heavy_spin_up'], items: { grenade: 0 } },
     { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_breach_fire', 'assault_dash', 'assault_hold_on'], items: {} },
     { name: '이지안', nickname: '매눈', classId: 'sniper', rank: 4, weapon: 'sniperRifle', abilities: ['sniper_pierce', 'sniper_far_sight', 'sniper_priority'], items: {} },
-    { name: '최하린', classId: 'support', rank: 2, weapon: 'rifle', abilities: ['support_field_care'], items: { medkit: 1 } },
+    { name: '최하린', classId: 'support', rank: 2, weapon: 'rifle', abilities: ['support_field_care'], items: { medkit: 0 } },
     { name: '정우진', classId: 'rookie', rank: 0, weapon: 'rifle', abilities: [], items: {} },
-    { name: '강민서', classId: 'assault', rank: 1, weapon: 'shotgun', abilities: [], items: { grenade: 1 } },
+    { name: '강민서', classId: 'assault', rank: 1, weapon: 'shotgun', abilities: [], items: { grenade: 100 } },
   ];
   st.squad = specs.map((sp, i) => {
     const s = structuredClone(base);
-    Object.assign(s, sp, { index: i, id: `hud-${i}`, itemUses: sp.items, tier: i === 0 ? 'laser' : 'conventional' });
+    Object.assign(s, sp, { index: i, id: `hud-${i}`, itemCooldowns: Object.fromEntries(Object.entries(sp.items).map(([k, left]) => [k, { left, max: left }])), tier: i === 0 ? 'laser' : 'conventional' });
     delete s.items;
     s.x = st.player.x + Math.cos(-Math.PI / 2 + (i * Math.PI * 2) / 6) * 60;
     s.y = st.player.y + Math.sin(-Math.PI / 2 + (i * Math.PI * 2) / 6) * 60;
@@ -82,7 +82,7 @@ check('병과 표식', (await cards.nth(2).locator('.sb-cls').textContent()) ===
   const ab = { all: await cards.nth(0).locator('.sb-ab').count(), active: await cards.nth(0).locator('.sb-ab:not(.passive)').count() };
   check('능력 아이콘: 중화기 로켓 쿨다운 + 능력 (최대 4)', ab.all === 4 && ab.active === 1, JSON.stringify(ab));
 }
-check('소형 장비 남은 횟수', (await cards.nth(0).locator('.sb-item.it-grenade').textContent()) === '2' && (await cards.nth(3).locator('.sb-item.it-medkit').count()) === 1);
+check('소형 장비 재사용 시간 (준비됨 ✓, 남은 초)', (await cards.nth(0).locator('.sb-item.it-grenade').textContent()) === '✓' && Number(await cards.nth(5).locator('.sb-item.it-grenade').textContent()) > 90 && (await cards.nth(3).locator('.sb-item.it-medkit').count()) === 1);
 check('처치 수', (await cards.nth(0).locator('.sb-kills').textContent()) === '0');
 check('작전 목표·타이머와 겹치지 않음', await page.evaluate(() => {
   const r = (q) => document.querySelector(q)?.getBoundingClientRect();

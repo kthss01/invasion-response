@@ -114,6 +114,8 @@ export function fillAbilities(launch: RunLaunch, seed: number): RunLaunch {
 }
 
 export interface LaunchOptions {
+  /** 대원 순서대로 드는 소형 장비 (한 명에 하나, '-' 는 빈손). 없으면 단계의 items 를 모두가 든다. 캠페인의 소형 장비 칸은 1개다 */
+  gear?: string[];
   /** 체력 칸 규칙 (설계 17) */
   hpCells?: boolean;
   classes?: ClassId[];
@@ -156,6 +158,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   if (!chapter) throw new Error(`없는 작전: ${chapterNumber}`);
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
+  if (opt.gear) squad.forEach((m, i) => (m.loadout.items = opt.gear![i] && opt.gear![i] !== '-' ? [opt.gear![i]] : []));
   if (opt.drop) for (const m of squad) m.abilities = m.abilities.filter((a) => !opt.drop!.includes(a));
   if (opt.psi) for (const m of squad.slice(-opt.psi.count)) m.psi = { level: opt.psi.level, picks: opt.psi.picks.slice() };
   if (opt.genes) for (const m of squad.slice(0, opt.genes.count)) m.genes = Object.fromEntries(opt.genes.ids.map((id) => [findGene(id)!.slot, id]));

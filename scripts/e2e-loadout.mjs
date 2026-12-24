@@ -54,6 +54,7 @@ const [sniper, medic, hurt] = await page.evaluate(() => {
   Object.assign(b, { classId: 'support', rank: 1, xp: 110 });
   b.loadout = { weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: ['medkit'] };
   Object.assign(d, { status: 'wounded', woundMissions: 2 });
+  d.loadout.items = []; // 새 캠페인에서 수류탄을 들고 시작하는 대원일 수 있다 (결정 94)
   c.inventory = { grenade: 2, scope: 1, armor_alloy: 1, gun_sniper_rifle_laser: 1 };
   c.research.done.push('tier:laser', 'analysis:alloy', 'armor:alloy');
   fl.toBase('barracks');
@@ -178,7 +179,7 @@ await page.locator('.launch-go').click();
 await waitMode('run');
 const run = await page.evaluate((id) => {
   const s = window.__sl.app.state.squad.find((x) => x.id === id);
-  return { loadout: s.loadout, target: s.targetPriority, tier: s.tier, gun: s.gun, uses: s.itemUses, maxHp: s.maxHp, cells: !!s.cells, baseCells: s.cells ? window.__sl.app.state.balance.hpCells.base : 0 };
+  return { loadout: s.loadout, target: s.targetPriority, tier: s.tier, gun: s.gun, cooldowns: s.itemCooldowns, maxHp: s.maxHp, cells: !!s.cells, baseCells: s.cells ? window.__sl.app.state.balance.hpCells.base : 0 };
 }, sniper);
 check('실제 출격에 병영 장비가 들어감 (총·단계·방어구·소형 장비·표적)', same(run.loadout) && run.tier === 'laser' && run.gun === 'sniperRifle' && run.target === 'tough', JSON.stringify(run));
 // 체력 칸 규칙이 켜졌으면 합금 방어구는 체력 대신 칸 하나를 더한다

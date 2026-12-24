@@ -21,6 +21,8 @@ export interface Job extends LaunchOptions {
   chapter: number | MissionKind;
   seed: number;
   bot: BotStyleId;
+  /** 봇이 소형 장비를 쓰는가. 없으면 봇 성향대로 */
+  items?: boolean;
   /** false 면 낮은 엄폐물 없이 잰다 (결정 62 전후 비교) */
   cover?: boolean;
   /** 직접 장전 (결정 73): smart = 가까이 적이 없을 때만, spam = 1초마다. 없으면 자동 장전만 */
@@ -98,7 +100,7 @@ function runJob(job: Job) {
     pickTactic(s, job);
     const kills = s.kills;
     const dmg = s.stats.damageTaken;
-    levelBot(s, job.bot);
+    levelBot(s, job.bot, job.items);
     const standing = s.squad.map((m) => (m.state === 'active' ? m.downedCount : -1));
     if (job.reload && s.tick % 60 === 0 && (job.reload === 'spam' || !s.enemies.some((e) => e.alive && distSq(e.x, e.y, s.player.x, s.player.y) <= LULL * LULL))) queueCommand(s, { type: 'reload' });
     step(s);

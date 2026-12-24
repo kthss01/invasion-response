@@ -296,37 +296,42 @@ function moveBot(s: RunState, style: BotStyle): void {
   move(s, gx / gl + av.x * push, gy / gl + av.y * push);
 }
 
-/** 소형 장비: 밀집 지점 투척, 위급한 대원에게 구급 키트, 포위되면 자극제 (0.5초마다) */
-function itemBot(s: RunState): void {
-  if (s.tick % 30 !== 0) return;
-  const r = s.balance.grenade.radius;
+/**
+ * 소형 장비 (0.5초마다, 초보 봇은 1.5초마다): 밀집 지점에 폭발물, 넓게 몰리면 섬광탄, 둘러싸이면 연막·자극제, 위급한 대원에게 구급 키트.
+ * 한 번에 한 대원만 쓴다 (Q·E 를 누르는 사람처럼).
+ */
+function itemBot(s: RunState, every: number): void {
+  if (s.tick % every !== 0) return;
+  const count = (x: number, y: number, r: number): number => s.enemies.filter((e) => e.alive && distSq(x, y, e.x, e.y) <= r * r).length;
   for (const m of s.squad) {
     if (m.state !== 'active') continue;
     for (const slot of itemSlots(m)) {
-      if (slot.itemId === 'stealth_smoke' || itemBlockReason(s, m, slot.slot, true) !== null) continue;
+      if (itemBlockReason(s, m, slot.slot, true) !== null) continue;
       let use = false;
-      if (slot.kind === 'throw') {
+      if (slot.itemId === 'stealth_smoke') use = count(s.player.x, s.player.y, 220) >= 15;
+      else if (slot.itemId === 'flashbang') use = count(s.player.x, s.player.y, 200) >= 12;
+      else if (slot.kind === 'throw') {
         const c = densestEnemy(s, m);
-        if (c) use = c.kind === 'boss' || s.enemies.filter((e) => e.alive && distSq(c.x, c.y, e.x, e.y) <= r * r).length >= ITEM_CLUSTER;
+        if (c) use = c.kind === 'boss' || count(c.x, c.y, s.balance.grenade.radius) >= ITEM_CLUSTER;
       } else if (slot.kind === 'medkit') {
         const t = medkitPatient(s, m);
         use = !!t && (t.state !== 'active' ? !t.stabilized : t.hp < t.maxHp * 0.5);
       } else if (slot.kind === 'self') {
-        use = s.enemies.filter((e) => e.alive && distSq(m.x, m.y, e.x, e.y) <= 200 * 200).length >= 15;
+        use = count(m.x, m.y, 200) >= 15;
       }
       if (use) {
-        queueCommand(s, { type: 'useItem', soldier: m.id, slot: slot.slot, target: null });
-        break;
+        queueCommand(s, { type: 'useItem', soldier: m.id, slot: slot.slot, target: slot.itemId === 'stealth_smoke' ? { x: s.player.x, y: s.player.y } : null });
+        return;
       }
     }
   }
 }
 
 /** 한 틱의 봇 판단. step() 앞에 부른다 */
-export function levelBot(s: RunState, id: BotStyleId): void {
+export function levelBot(s: RunState, id: BotStyleId, items?: boolean): void {
   const style = BOT_STYLES[id];
   if (s.tick % style.reactTicks === 0) moveBot(s, style);
-  if (style.useItems) itemBot(s);
+  if (items ?? style.useItems) itemBot(s, id === 'novice' ? 90 : 30);
   // 서 있는 대원이 모두 누군가를 업고 있으면 싸울 수 없으니 탈출을 요청한다
   if (!s.dropship && !s.extraction) {
     const active = s.squad.filter((m) => m.state === 'active');

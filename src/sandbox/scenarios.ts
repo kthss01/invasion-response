@@ -181,6 +181,30 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     watch: ['기갑병이 무리를 받아 내는 동안 나머지가 안전한지', '감응 능력이 많은 적에게 쓸모 있는지', '강화와 전술이 겹쳐 너무 쉬워지지 않는지'],
     apply: (c) => ground(c, 'shift-enhanced', { place: 'industrial', squad: enhancedSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true }),
   },
+  {
+    id: 'shift-gadgets',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 폭탄과 섬광탄',
+    line: '무리에 둘러싸인 채 시작한다. 수류탄·투척탄·섬광탄·연막탄을 쿨타임마다 마음껏 쓴다. Q 는 폭탄, E 는 섬광탄과 연막탄.',
+    watch: ['수류탄이 가는 길을 열어 주는지', '섬광탄에 적이 멈추고 공격 예고가 끊기는지', '연막에서 무리가 분대를 놓치고 헤매는 것이 보이는지'],
+    apply: (c) =>
+      ground(c, 'shift-gadgets', {
+        place: 'suburb',
+        squad: [
+          soldier('assault', 3, 'laser', { items: ['grenade', 'flashbang'] }),
+          soldier('heavy', 3, 'laser', { items: ['grenade', 'alien_grenade'] }),
+          soldier('sniper', 3, 'laser', { items: ['flashbang', 'grenade'] }),
+          soldier('support', 3, 'laser', { items: ['stealth_smoke', 'medkit'] }),
+        ],
+        mission: 'general:eliminate',
+        chapter: 3,
+        difficulty: 2,
+        threat: 4,
+        shift: true,
+        scene: { startSec: 120, enemies: [g('chaser', 60, 'near'), g('chaser', 60), g('runner', 30), g('brute', 5), g('spitter', 4)] },
+      }),
+  },
   // ─── 위기 상황 ───
   {
     id: 'surrounded',

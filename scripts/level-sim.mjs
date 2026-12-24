@@ -10,6 +10,8 @@
 //   --shift on|horde|levels   뱀서 전환으로 잰다 (결정 79): 모두 / 많은 적만 / 분대 레벨만. --tactic mix|none|전술ID 로 전술 고르기를 정한다
 //   --curve   10초 구간별 곡선(동시 적/가까운 적/처치/받은 피해)도 출력
 //   --build-only DIR / --bundle DIR   지금 코드를 묶어 보관 / 보관한 묶음으로 측정 (같은 시드 전후 비교)
+//   --gear grenade,flashbang,-,medkit   대원 순서대로 소형 장비 하나씩 (- 는 빈손)
+//   --items on|off   봇이 소형 장비를 쓰는가. 없으면 봇 성향대로 (초보 봇은 쓰지 않는다)
 //   --json FILE   원자료를 한 판마다 한 줄씩 덧붙인다. 이미 있는 (칸, 시드)는 건너뛰므로 멈췄다가 이어서 잴 수 있다
 //   --limit 55    이 시간(초)이 지나면 새 판을 시작하지 않는다. --json 과 함께 쓰면 같은 명령으로 이어서 잰다
 //   --difficulty 3   미션 난이도 덮어쓰기 (스토리 챕터 5~7 은 3, content/missions.ts)
@@ -74,6 +76,8 @@ const extra = {
   ...(args.bystanders ? { bystanders: true } : {}),
   ...(args.region ? { region: args.region } : {}),
   ...(args.drop ? { drop: args.drop.split(',') } : {}),
+  ...(args.gear ? { gear: args.gear.split(',') } : {}),
+  ...(args.items ? { items: args.items === 'on' } : {}),
   ...(args.fatigue ? { fatigue: Number(args.fatigue) } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
   ...(args['hp-cells'] ? { hpCells: true } : {}),

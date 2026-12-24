@@ -1,5 +1,5 @@
 // 전술 행동 확장 E2E (분대 설계 12.1 수송기 탈출, 12.2 장전 외침, 12.4 아이템 사용 버튼).
-// 아이템 바(칸·남은 횟수·불가 표시·툴팁·단축키), 투척 조준(사거리 원·클릭 투척·우클릭 취소·단축키 두 번 자동),
+// 아이템 바(칸·쿨타임·불가 표시·툴팁·단축키), 투척(칸 클릭 조준·우클릭 취소·단축키 짧게 자동·길게 겨누기·Q/E),
 // 구급 키트, 장전 말풍선·무전 줄, 탈출 요청(X 확인) → 수송기 카운트다운·착륙·탑승·이륙 → 디브리핑,
 // 상단 초상화 HUD 와 겹치지 않음, 작전 시작 수송기 이륙, 콘솔 오류 없음.
 // E2E 전용 빌드(vite build --mode e2e)에서 검증 훅(window.__sl)을 쓴다.
@@ -64,8 +64,8 @@ await page.evaluate(() => {
   ];
   s.squad.forEach((m, i) => {
     m.loadout.items = kits[i % kits.length].slice();
-    m.itemUses = {};
-    for (const id of m.loadout.items) m.itemUses[id] = (m.itemUses[id] ?? 0) + (id === 'grenade' || id === 'alien_grenade' || id === 'stealth_smoke' ? 2 : 1);
+    m.itemCooldowns = {};
+    for (const id of m.loadout.items) m.itemCooldowns[id] = { left: 0, max: 0 };
   });
 });
 await tick(5);
@@ -76,7 +76,8 @@ const bar = await st(() => {
   return {
     members: members.length,
     slots: members.map((m) => m.querySelectorAll('.tac-slot:not(.none)').length),
-    uses: [...document.querySelectorAll('.tac-uses')].map((u) => u.textContent),
+    cds: [...document.querySelectorAll('.tac-cd')].map((u) => u.textContent),
+    quick: [...document.querySelectorAll('.tac-quick')].map((u) => u.textContent),
     keys: [...document.querySelectorAll('.tac-key')].map((k) => k.textContent),
     blocked: [...document.querySelectorAll('.tac-slot.blocked')].map((x) => x.dataset.item),
     tip: document.querySelector('.tac-slot[data-item="stun_device"]')?.title ?? '',
@@ -87,12 +88,12 @@ const bar = await st(() => {
   };
 });
 check('아이템 바: 대원 4명, 칸 수 = 소모형 장비 수', bar.members === 4 && JSON.stringify(bar.slots) === '[2,1,2,2]', JSON.stringify(bar));
-check('남은 횟수·단축키 표시 (1~4, ⇧)', bar.uses.join(',') === '2,1,2,2,1,1,1' && bar.keys.includes('1') && bar.keys.includes('⇧1') && bar.keys.includes('⇧4'), `${bar.uses} / ${bar.keys}`);
-check('사용 불가 칸 어둡게 + 사유 툴팁 (미연결 장비, 치료할 아군 없음)', bar.blocked.includes('stun_device') && bar.blocked.includes('medkit') && /사용 불가/.test(bar.tip), JSON.stringify(bar.blocked));
+check('처음에는 모두 준비됨, 단축키 표시 (1~4, ⇧, Q·E)', bar.cds.every((x) => x === '') && bar.quick.filter((x) => x === 'Q').length === 1 && bar.quick.filter((x) => x === 'E').length === 1 && bar.keys.includes('1') && bar.keys.includes('⇧1') && bar.keys.includes('⇧4'), `${bar.cds} / ${bar.quick} / ${bar.keys}`);
+check('사용 불가 칸 어둡게 + 사유 툴팁 (제압할 대상 없음, 치료할 아군 없음)', bar.blocked.includes('stun_device') && bar.blocked.includes('medkit') && /사용 불가/.test(bar.tip), JSON.stringify(bar.blocked));
 check('상단 초상화 HUD 와 겹치지 않음 (바는 화면 아래)', bar.barTop > bar.hudBottom + 300 && bar.barBottom <= bar.view, JSON.stringify(bar));
 await shot('1-item-bar', { x: 140, y: 690, width: 1000, height: 110 });
 
-// ---------- 투척 조준: 1 → 조준 표시, 클릭 투척 ----------
+// ---------- 투척 조준: 1 길게 → 조준 표시, 떼면 투척 ----------
 const enemyAt = await page.evaluate(() => {
   const sl = window.__sl;
   const s = sl.app.state;
@@ -103,39 +104,64 @@ const enemyAt = await page.evaluate(() => {
 await page.evaluate((pts) => {
   for (const [x, y] of pts) window.__sl.spawnEnemy('brute', x, y);
 }, enemyAt);
-await page.keyboard.press('Digit1');
-await page.waitForTimeout(80);
 const target = await toScreen(enemyAt[0][0], enemyAt[0][1]);
+await page.keyboard.down('Digit1');
 await page.mouse.move(target.x, target.y);
-await page.waitForTimeout(120);
+await page.waitForTimeout(400);
 const aim = await st(() => ({ hint: !document.querySelector('.tac-hint').classList.contains('hidden'), text: document.querySelector('.tac-hint').textContent, aiming: document.querySelector('.tac-slot.aiming')?.dataset.item }));
-check('1 → 투척 조준 (안내 문구·칸 강조)', aim.hint && aim.aiming === 'grenade' && /지점을 클릭/.test(aim.text), JSON.stringify(aim));
+check('1 길게 → 투척 조준 (안내 문구·칸 강조)', aim.hint && aim.aiming === 'grenade' && /키를 떼면/.test(aim.text), JSON.stringify(aim));
 await shot('2-throw-aim');
-await page.mouse.click(target.x, target.y);
+await page.keyboard.up('Digit1');
 await tick(2);
 let s1 = await st(() => {
   const s = window.__sl.app.state;
-  return { uses: s.squad[0].itemUses.grenade, grenades: s.projectiles.filter((p) => p.kind === 'grenade').length, hint: document.querySelector('.tac-hint').classList.contains('hidden') };
+  return { left: s.squad[0].itemCooldowns.grenade.left, cd: document.querySelector('.tac-slot[data-item="grenade"] .tac-cd').textContent, veil: getComputedStyle(document.querySelector('.tac-slot[data-item="grenade"] .tac-veil')).display, grenades: s.projectiles.filter((p) => p.kind === 'grenade').length, hint: document.querySelector('.tac-hint').classList.contains('hidden') };
 });
-check('클릭 → 그 대원이 투척 (횟수 −1, 수류탄 비행)', s1.uses === 1 && s1.grenades >= 1 && s1.hint, JSON.stringify(s1));
+check('키를 떼면 그 대원이 투척 (쿨타임 시작, 남은 초·가림막, 수류탄 비행)', s1.left > 12 && Number(s1.cd) >= 13 && s1.veil === 'block' && s1.grenades >= 1 && s1.hint, JSON.stringify(s1));
 await page.waitForTimeout(120);
 await shot('3-grenade-thrown');
 await tick(60);
 
-// 우클릭 취소
-await page.keyboard.press('Digit2');
+// 쿨타임 중에 누르면 남은 시간을 알린다
+await page.keyboard.press('Digit1');
+await page.waitForTimeout(60);
+s1 = await st(() => ({ toast: document.querySelector('.tac-toast').textContent, shown: !document.querySelector('.tac-toast').classList.contains('hidden') }));
+check('준비 안 됐을 때 누르면 이유와 남은 초', s1.shown && /재사용까지 \d+초/.test(s1.toast), JSON.stringify(s1));
+
+// 칸 클릭 = 조준, 우클릭 취소
+await page.locator('.tac-slot[data-item="alien_grenade"]').click();
 await page.waitForTimeout(60);
 await page.mouse.click(target.x, target.y, { button: 'right' });
 await page.waitForTimeout(60);
-s1 = await st(() => ({ aiming: !!document.querySelector('.tac-slot.aiming'), uses: window.__sl.app.state.squad[1].itemUses.alien_grenade }));
-check('우클릭 = 조준 취소 (사용 안 함)', !s1.aiming && s1.uses === 2, JSON.stringify(s1));
+s1 = await st(() => ({ aiming: !!document.querySelector('.tac-slot.aiming'), left: window.__sl.app.state.squad[1].itemCooldowns.alien_grenade.left }));
+check('우클릭 = 조준 취소 (사용 안 함)', !s1.aiming && s1.left === 0, JSON.stringify(s1));
 
-// 단축키 두 번 = 자동 투척 (적 없는 곳이면 거절 알림)
-await page.keyboard.press('Digit2');
+// 단축키 짧게 = 자동 투척 (적 없는 곳이면 거절 알림)
 await page.keyboard.press('Digit2');
 await tick(2);
-s1 = await st(() => ({ uses: window.__sl.app.state.squad[1].itemUses.alien_grenade, toast: document.querySelector('.tac-toast').textContent }));
-check('단축키 두 번 = 자동 투척 (밀집 지점)', s1.uses === 1 || /사거리 안에 적이 없음/.test(s1.toast), JSON.stringify(s1));
+s1 = await st(() => ({ left: window.__sl.app.state.squad[1].itemCooldowns.alien_grenade.left, toast: document.querySelector('.tac-toast').textContent }));
+check('단축키 짧게 = 자동 투척 (밀집 지점)', s1.left > 0 || /사거리 안에 적이 없음/.test(s1.toast), JSON.stringify(s1));
+
+// Q = 준비된 폭발물, E = 섬광탄·연막탄. 쿨타임이 끝나면 칸이 번쩍인다
+await page.evaluate((pts) => {
+  const sl = window.__sl;
+  for (const m of sl.app.state.squad) for (const id in m.itemCooldowns) m.itemCooldowns[id] = { left: 0, max: 0 };
+  for (const [x, y] of pts) sl.spawnEnemy('brute', x, y);
+}, enemyAt);
+await tick(2);
+s1 = await st(() => ({ ready: document.querySelector('.tac-slot[data-item="grenade"]').classList.contains('ready') }));
+check('준비된 순간 칸이 번쩍인다', s1.ready, JSON.stringify(s1));
+await page.keyboard.press('KeyQ');
+await page.keyboard.press('KeyE');
+await tick(2);
+s1 = await st(() => {
+  const s = window.__sl.app.state;
+  return { grenade: s.squad[0].itemCooldowns.grenade.left, alien: s.squad[1].itemCooldowns.alien_grenade.left, smoke: s.squad[2].itemCooldowns.stealth_smoke.left, smokes: s.squadFx.smokes.length };
+});
+check('Q = 폭발물 하나, E = 연막탄 (섬광탄이 없을 때)', s1.grenade > 0 && s1.alien === 0 && s1.smoke > 0 && s1.smokes === 1, JSON.stringify(s1));
+await page.waitForTimeout(150);
+await shot('3b-quick-throw');
+await tick(60);
 
 // ---------- 구급 키트: Shift+1 → 다친 아군에게 달려가 처치 ----------
 await page.evaluate(() => {
@@ -150,9 +176,9 @@ await shot('4-medkit-run', { x: 440, y: 230, width: 400, height: 320 });
 await tick(150);
 s1 = await st(() => {
   const s = window.__sl.app.state;
-  return { hp: s.squad[2].hp, medkit: s.squad[0].itemUses.medkit, action: s.squad[0].itemAction };
+  return { hp: s.squad[2].hp, medkit: s.squad[0].itemCooldowns.medkit.left, action: s.squad[0].itemAction };
 });
-check('Shift+1 = 둘째 칸(구급 키트): 가장 다친 아군 회복', s1.hp > 120 && s1.medkit === 0 && s1.action === null, JSON.stringify(s1));
+check('Shift+1 = 둘째 칸(구급 키트): 가장 다친 아군 회복', s1.hp > 120 && s1.medkit > 0 && s1.action === null, JSON.stringify(s1));
 
 // ---------- 장전 외침: 탄창을 비워 장전시키면 말풍선 + 무전 줄 ----------
 await page.evaluate(() => {
