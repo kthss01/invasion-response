@@ -36,7 +36,7 @@ export const MECH_ABILITIES: readonly MechAbilityDef[] = [
   { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄 3발을 잇달아 쏜다. 떨어지는 자리가 옆으로 조금씩 벌어진다',trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
   { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '주변에 다친 대원이 있으면 안개를 뿜어 바로 회복한다. 기갑병은 두 배로 회복한다. 안개는 5초 동안 남아 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 20, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'mech-repair-mist' },
   { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 5개를 벽처럼 뿌린다. 밟으면 터지며 파편이 바깥쪽으로 튄다',trigger: { kind: 'cooldown', cooldownSec: 9, condition: 'targetInRange' }, icon: 'mech-mines' },
-  { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 주변 적에게 피해를 주고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'mech-shock' },
+  { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 전기가 적과 적 사이로 튀어 피해를 주고 1.8초 동안 멈춘다. 보스는 멈추지 않는다',trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'mech-shock' },
   { id: 'mech_trace_assault', trace: 'assault', name: '몸싸움', description: '돌격병의 흔적: 닿은 적에게 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'dodge' },
   { id: 'mech_trace_heavy', trace: 'heavy', name: '등 뒤 지키기', description: '중화기병의 흔적: 기갑병 뒤쪽 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'guard' },
   { id: 'mech_trace_sniper', trace: 'sniper', name: '고정 조준', description: '저격병의 흔적: 멈춰서 쏘면 기관포가 덜 퍼진다', trigger: { kind: 'passive' }, icon: 'steady' },
@@ -131,8 +131,8 @@ export const MECH_BALANCE = {
   mist: { radius: 120, cells: 1, suitCells: 2, reviveSec: 3 },
   /** 기뢰: distance 앞에 spreadAngle 간격의 부채꼴 벽으로 뿌린다. 밟히면 반경 radius 와 바깥쪽 부채꼴(길이 length, 반각 halfAngle)에 피해 */
   mines: { count: 5, max: 10, senseRadius: 320, senseCount: 4, distance: 110, spreadAngle: 0.42, armSec: 0.5, lifeSec: 20, triggerRadius: 26, radius: 40, length: 130, halfAngle: 0.5, damage: 40 },
-  /** 전기 충격파 */
-  shock: { triggerRadius: 110, triggerCount: 5, radius: 135, damage: 22, stunSec: 1.1 },
+  /** 전기 충격파. arcs = 그림에 쓸 전기 줄기: 줄기 수, 줄기마다 건너뛰는 적의 수, 한 번에 건너뛰는 거리 */
+  shock: { triggerRadius: 110, triggerCount: 5, radius: 135, damage: 22, stunSec: 1.8, arcs: { count: 4, hops: 5, jump: 90 } },
   /** 흔적 능력 */
   trace: {
     assaultMeleeCut: 0.2,

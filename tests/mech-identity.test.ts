@@ -4,6 +4,7 @@ import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import type { MechSuitTier } from '../src/content/mech';
 import { CELL, cellCenter, InteriorBuilder, type InteriorLayout } from '../src/interior/layout';
+import { stunEnemy } from '../src/simulation/crowdControl';
 import { storyLaunch } from '../src/simulation/launch';
 import { onMechBlock } from '../src/simulation/mech';
 import { step } from '../src/simulation/simulation';
@@ -358,6 +359,46 @@ describe('기뢰 살포', () => {
     expect([step1, out].map((e) => e.maxHp - e.hp)).toEqual([N.damage, N.damage]);
     for (const e of [inside, side, beyond]) expect(e.hp).toBe(e.maxHp);
     expect(s.mechFx!.mines).toHaveLength(0);
+  });
+});
+
+describe('전기 충격파', () => {
+  const K = M.shock;
+
+  it('둘레의 적을 1.8초 멈추고 해치지 못하게 한다. 보스는 피해만 받고 멈추지 않는다', () => {
+    const s = only(field([mech(3, ['mech_shock'])]), 'mech_shock');
+    const m = s.squad[0];
+    record(s, 0.5);
+    const list = [0, 1, 2, 3, 4, 5].map((i) => dummy(s, m.x + Math.cos(i) * 80, m.y + Math.sin(i) * 80));
+    const boss = Object.assign(dummy(s, m.x - 90, m.y), { kind: 'boss' as const });
+    const far = dummy(s, m.x + K.radius + 40, m.y);
+    const ev: GameEvent[] = [];
+    for (let i = 0; i < 30 && of(ev, 'mechShock').length === 0; i++) ev.push(...record(s, DT));
+    const [shock] = of(ev, 'mechShock');
+    expect(shock).toMatchObject({ index: 0, radius: K.radius, sec: K.stunSec });
+    for (const e of [...list, boss]) expect(e.maxHp - e.hp).toBe(K.damage);
+    for (const e of list) {
+      expect(e.fx!.stunLeft).toBeGreaterThan(K.stunSec - 0.1);
+      expect(e.fx!.blindLeft).toBeGreaterThan(K.stunSec - 0.1);
+    }
+    expect([boss.fx?.stunLeft ?? 0, far.fx?.stunLeft ?? 0]).toEqual([0, 0]);
+    // 전기 줄기: 기갑병에서 시작해 맞은 적의 자리만 한 번씩 잇는다
+    const spots = [...list, boss].map((e) => `${e.x},${e.y}`);
+    const seen: string[] = [];
+    for (const arc of shock.arcs) {
+      expect(arc.slice(0, 2)).toEqual([shock.x, shock.y]);
+      expect(arc.length).toBeGreaterThanOrEqual(4);
+      for (let i = 2; i < arc.length; i += 2) seen.push(`${arc[i]},${arc[i + 1]}`);
+    }
+    expect([...seen].sort()).toEqual([...spots].sort());
+  });
+
+  it('막 풀려난 적은 다시 멈추지 않는다', () => {
+    const s = only(field([mech(3, ['mech_shock'])]), 'mech_shock');
+    const list = [0, 1, 2, 3, 4, 5].map((i) => dummy(s, Math.cos(i) * 60, Math.sin(i) * 60));
+    for (const e of list) stunEnemy(s, e, 0.05);
+    record(s, 0.3);
+    expect(list.every((e) => e.hp < e.maxHp && (e.fx!.stunLeft ?? 0) === 0)).toBe(true);
   });
 });
 

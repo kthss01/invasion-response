@@ -84,7 +84,8 @@ export type MechEvent =
   /** 기뢰 하나를 뿌렸다. (dirX, dirY) = 터질 때 파편이 튈 쪽. 터지면 explosion 에 cone 이 붙어 나온다 */
   | { type: 'mechMineLaid'; index: number; x: number; y: number; dirX: number; dirY: number }
   | { type: 'mechMist'; index: number; x: number; y: number; radius: number; duration: number }
-  | { type: 'mechShock'; index: number; x: number; y: number; radius: number }
+  /** 전기 충격파. sec = 적이 멈추는 초(보스는 멈추지 않는다), arcs = 튀는 전기 줄기마다 꺾이는 자리 (x, y 가 번갈아, 기갑병에서 시작해 맞은 적을 잇는다) */
+  | { type: 'mechShock'; index: number; x: number; y: number; radius: number; sec: number; arcs: number[][] }
   /** 쓰러진 기갑병이 일어남 (soldierRevived 도 함께 난다) */
   | { type: 'mechRepaired'; index: number; x: number; y: number }
   /** 대원만 빼냄: 슈트를 잃는다. by = 빼낸 대원 */
@@ -480,14 +481,33 @@ function layMines(state: RunState, s: Soldier, f: MechFx): void {
   }
 }
 
+/** 튀는 전기 줄기: 기갑병에서 시작해 아직 지나지 않은 가장 가까운 적으로 거듭 건너뛴다 (그림용) */
+function shockArcs(s: Soldier, hit: readonly Enemy[], c: { count: number; hops: number; jump: number }): number[][] {
+  const rest = [...hit];
+  const arcs: number[][] = [];
+  while (arcs.length < c.count && rest.length > 0) {
+    const arc = [s.x, s.y];
+    for (let k = 0; k < c.hops && rest.length > 0; k++) {
+      const [x, y] = arc.slice(-2);
+      let best = 0;
+      for (let i = 1; i < rest.length; i++) if (distSq(x, y, rest[i].x, rest[i].y) < distSq(x, y, rest[best].x, rest[best].y)) best = i;
+      if (k > 0 && distSq(x, y, rest[best].x, rest[best].y) > c.jump * c.jump) break;
+      const [e] = rest.splice(best, 1);
+      arc.push(e.x, e.y);
+    }
+    arcs.push(arc);
+  }
+  return arcs;
+}
+
 function shockwave(state: RunState, s: Soldier): void {
   const c = state.balance.mech.shock;
-  state.events.push({ type: 'mechShock', index: s.index, x: s.x, y: s.y, radius: c.radius });
+  const hit = near(state, s.x, s.y, c.radius).filter((e) => sees(state, s, e));
+  state.events.push({ type: 'mechShock', index: s.index, x: s.x, y: s.y, radius: c.radius, sec: c.stunSec, arcs: shockArcs(s, hit, c.arcs) });
   const damage = suitDamage(state, s, c.damage);
-  for (const e of near(state, s.x, s.y, c.radius)) {
-    if (!sees(state, s, e)) continue;
+  for (const e of hit) {
     damageEnemy(state, e, damage, s.index);
-    if (e.alive && e.kind !== 'boss') enemyFx(e).stunLeft = Math.max(enemyFx(e).stunLeft ?? 0, c.stunSec);
+    stunEnemy(state, e, c.stunSec, true);
   }
 }
 
