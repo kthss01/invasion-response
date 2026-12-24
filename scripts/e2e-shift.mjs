@@ -65,7 +65,7 @@ check('뱀서 전환을 끈 작전: 분대 레벨 칸이 없다', await ev(() =>
 // ---------- 2. 분대 레벨 칸 ----------
 await launch(true);
 await wait(600);
-const hud = await ev(() => ({ text: document.querySelector('.shift-head').textContent, shown: document.querySelector('.shift-hud').offsetParent !== null, tactics: document.querySelectorAll('.shift-slot').length }));
+const hud = await ev(() => ({ text: document.querySelector('.shift-head').innerText.replace(/\s/g, ' ').replace(/(\D) *(\d+) *$/, '$1$2').trim(), shown: document.querySelector('.shift-hud').offsetParent !== null, tactics: document.querySelectorAll('.shift-slot').length }));
 check('분대 레벨 칸이 보이고 "분대 레벨"로 적는다', hud.shown && /^분대 레벨\d+$/.test(hud.text) && hud.tactics === 0, JSON.stringify(hud));
 
 // ---------- 3. 고르기: 보호 시간, 숫자 키 ----------
@@ -148,6 +148,8 @@ for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
       await page.keyboard.press('KeyV');
       await wait(150);
     }
+    // 후반 작전에서 오래 서 있는 상태(포위)로 두고, 알림 줄까지 넣은 크기로 겹침을 본다
+    await ev(() => { const s = window.__sl.app.state; s.launch.threat = 8; s.launch.hpCells = true; s.shift.stay = { x: s.player.x, y: s.player.y, sec: 99 }; });
     await wait(500);
     const r = await ev((parts) => {
       document.querySelector('.op-radio').classList.remove('hidden');
@@ -155,10 +157,10 @@ for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
       const box = (n) => n.getBoundingClientRect();
       const me = box(document.querySelector('.shift-hud'));
       const hit = parts.filter((q) => [...document.querySelectorAll(q)].some((n) => { const b = box(n); return b.width > 0 && b.left < me.right && b.right > me.left && b.top < me.bottom && b.bottom > me.top; }));
-      return { map: document.querySelector('.minimap').dataset.mode, me: [me.left, me.top, me.right, me.bottom].map(Math.round), hit, slots: document.querySelectorAll('.shift-slot').length };
+      return { map: document.querySelector('.minimap').dataset.mode, me: [me.left, me.top, me.right, me.bottom].map(Math.round), hit, slots: document.querySelectorAll('.shift-slot').length, warn: document.querySelector('.shift-warn').offsetParent !== null && document.querySelector('.shift-warn').getBoundingClientRect().right <= me.right };
     }, PARTS);
     await shot(`hud-${w}-${map}`);
-    check(`${w}×${h} 미니맵 ${map}: 분대 레벨 칸(전술 6개)이 다른 HUD 와 겹치지 않음`, r.map === map && r.slots === 6 && r.hit.length === 0, JSON.stringify(r));
+    check(`${w}×${h} 미니맵 ${map}: 분대 레벨 칸(전술 6개, 포위 알림)이 다른 HUD 와 겹치지 않음`, r.map === map && r.slots === 6 && r.warn && r.hit.length === 0, JSON.stringify(r));
   }
   // 고르기 창: 짝이 있는 전술 셋을 1단계로 낮춰 다시 연다 (조합 안내 줄까지 들어가는지 본다)
   await ev(() => { const s = window.__sl.app.state; for (const k of ['arcBolt', 'lanceBeam', 'barrage']) s.shift.tactics[k] = 1; s.shift.pendingPicks += 1; });

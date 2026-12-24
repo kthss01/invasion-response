@@ -14,7 +14,7 @@ export class ShiftHud {
   private fill = document.createElement('i');
   private bar = document.createElement('div');
   private list = document.createElement('div');
-  private warn = document.createElement('p');
+  private warn = document.createElement('span');
   private slots = new Map<TacticId, { root: HTMLElement; pips: HTMLElement[]; rank: number }>();
   private shown = { level: 0, width: -1, tactics: '' };
 
@@ -31,8 +31,9 @@ export class ShiftHud {
     head.append(name, this.level, this.bar);
     this.list.className = 'shift-tactics';
     this.warn.className = 'shift-warn hidden';
-    this.warn.textContent = '포위됨. 움직여서 벗어난다';
-    this.root.append(head, this.list, this.warn);
+    this.warn.textContent = '포위됨! 움직여라';
+    head.append(this.warn); // 줄을 늘리면 미니맵을 덮으므로, 켜진 동안 막대 자리에 보인다
+    this.root.append(head, this.list);
   }
 
   update(state: RunState): void {
@@ -43,7 +44,10 @@ export class ShiftHud {
       return;
     }
     const warn = surrounded(state);
-    if (this.warn.classList.contains('hidden') === warn) this.warn.classList.toggle('hidden', !warn);
+    if (this.warn.classList.contains('hidden') === warn) {
+      this.warn.classList.toggle('hidden', !warn);
+      this.bar.classList.toggle('hidden', warn);
+    }
     if (s.level !== this.shown.level) {
       const up = this.shown.level > 0 && s.level > this.shown.level;
       this.shown.level = s.level;

@@ -105,7 +105,7 @@
 /* 레벨이 오른 순간 */
 /* 포위: 후반 작전에서 한자리에 오래 서 있을 때 */
 .shift-warn {
-  margin: 0;
+  white-space: nowrap;
   color: var(--danger);
   font-size: var(--fs-small);
   font-weight: 700;
