@@ -7,7 +7,8 @@ import { CELL, cellCenter, InteriorBuilder, type InteriorLayout } from '../src/i
 import { stunEnemy } from '../src/simulation/crowdControl';
 import { storyLaunch } from '../src/simulation/launch';
 import { onMechBlock } from '../src/simulation/mech';
-import { step } from '../src/simulation/simulation';
+import { chooseTactic } from '../src/simulation/shift';
+import { setMoveInput, step } from '../src/simulation/simulation';
 import { damageSoldier } from '../src/simulation/squad';
 import { createRunState, type Enemy, type GameEvent, type RunState } from '../src/simulation/state';
 import type { DeployedSoldier } from '../src/squad/contract';
@@ -28,10 +29,12 @@ function field(squad: DeployedSoldier[], opt: { cells?: false; mutate?: (b: Bala
   return createRunState(1, b, opt.cells === false ? launch : { ...launch, hpCells: true }, CHAPTERS[0]);
 }
 
-/** 오른쪽 벽 가까이에서 시작하는 방 하나. wall = 오른쪽 벽의 x */
+/** 오른쪽 벽 가까이에서 시작하는 방. 벽(두께 CELL) 너머에 닫힌 문으로 막힌 방이 하나 더 있다. wall = 벽의 왼쪽 x */
 function room(d: DeployedSoldier): { s: RunState; wall: number } {
-  const b = new InteriorBuilder(20, 13);
+  const b = new InteriorBuilder(22, 13);
   b.room('a', 2, 2, 10, 9);
+  b.room('b', 13, 2, 7, 9);
+  b.door({ id: 'mid', cx: 12, cy: 2, w: 1, h: 5, open: false });
   b.spawn('far', 3, 3);
   const s = field([d], { interior: b.build('base', 9, 6) });
   return { s, wall: cellCenter(s.walls!.layout, 12, 6).x - CELL / 2 };
@@ -110,7 +113,7 @@ describe('막아서기', () => {
     Object.assign(back, { x: -100, y: 0 });
     const ev = record(s, 0.1);
     const [hitEv] = of(ev, 'mechSlam');
-    expect(hitEv).toMatchObject({ index: 0, radius: M.guard.radius, half: M.guard.halfAngle, hits: 6 });
+    expect(hitEv).toMatchObject({ index: 0, radius: M.guard.radius, half: M.guard.halfAngle, hits: front.length }); // 보스는 밀 수 없어 세지 않는다
     expect(hitEv.dirX).toBeGreaterThan(0.9);
     expect(ev.some((e) => e.type === 'abilityTriggered' && e.abilityId === 'mech_guard')).toBe(true);
     expect(m.mech!.charge).toBe(0);
@@ -418,6 +421,73 @@ describe('전기 충격파', () => {
     for (const e of list) stunEnemy(s, e, 0.05);
     record(s, 0.3);
     expect(list.every((e) => e.hp < e.maxHp && (e.fx!.stunLeft ?? 0) === 0)).toBe(true);
+  });
+});
+
+describe('작전 전체', () => {
+  /** 캠페인처럼 체력 칸과 뱀서 전환을 켠 작전에 고른 능력이 서로 다른 기갑병 둘 */
+  function battle(seed: number, seconds: number): { s: RunState; ev: GameEvent[] } {
+    const squad = [
+      mech(3, ['mech_charge_punch', 'mech_grenade', 'mech_mines']),
+      mech(3, ['mech_flamer', 'mech_repair_mist', 'mech_shock'], { id: 'mech2', classId: 'heavy' }),
+      soldier({ id: 'b', classId: 'sniper', aim: 70 }),
+      soldier({ id: 'c', classId: 'support', aim: 70 }),
+    ];
+    const s = createRunState(seed, structuredClone(BALANCE), { ...storyLaunch(CHAPTERS[2], seed, squad), threat: 6, hpCells: true, survivorShift: {} }, CHAPTERS[2]);
+    const ev: GameEvent[] = [];
+    for (let i = 0; i < seconds * 60 && s.phase !== 'ended'; i++) {
+      if (s.phase === 'levelup') chooseTactic(s, 0);
+      setMoveInput(s, Math.cos(s.time * 0.4) * 0.6, Math.sin(s.time * 0.4) * 0.6);
+      s.events.length = 0;
+      step(s);
+      ev.push(...s.events.filter((e) => e.type.startsWith('mech') || e.type === 'explosion'));
+    }
+    return { s, ev };
+  }
+
+  it('모든 능력이 나가고, 같은 시드 두 번이 이벤트의 자리까지 같다', () => {
+    const [a, b] = [battle(3, 45), battle(3, 45)];
+    for (const t of ['mechBlock', 'mechSlam', 'mechPunch', 'mechGrenade', 'mechMineLaid', 'mechMist', 'mechShock'] as const) expect(of(a.ev, t).length, t).toBeGreaterThan(0);
+    const text = JSON.stringify(a.ev);
+    expect(text).not.toContain('null'); // 0 으로 나눈 자리나 방향이 없다
+    expect(JSON.stringify(b.ev)).toBe(text);
+    const print = (s: RunState): string => JSON.stringify([s.tick, s.kills, s.rng, s.squad.map((m) => [m.x, m.y, m.hp, m.mech]), s.enemies.map((e) => [e.id, e.x, e.y, e.hp])]);
+    expect(print(b.s)).toBe(print(a.s));
+  }, 60_000);
+
+  it('벽 너머의 적에는 몸으로 쓰는 무장을 쓰지 않는다', () => {
+    for (const picks of [['mech_charge_punch', 'mech_grenade', 'mech_shock'], ['mech_flamer', 'mech_grenade', 'mech_shock']]) {
+      const { s, wall } = room(mech(3, picks));
+      const m = s.squad[0];
+      record(s, 0.5);
+      for (const y of [-40, -20, 0, 20, 40, 60]) dummy(s, wall + CELL + 14, m.y + y);
+      m.mech!.charge = M.guard.charge;
+      const near = s.enemies.filter((e) => Math.hypot(e.x - m.x, e.y - m.y) < M.shock.triggerRadius);
+      expect(near.length).toBeGreaterThanOrEqual(M.shock.triggerCount); // 거리만 보면 모두 방아쇠가 된다
+      expect(record(s, 1).filter((e) => e.type === 'abilityTriggered')).toEqual([]);
+      // 같은 편에 나타나면 쓴다
+      for (const y of [-40, -20, 0, 20, 40, 60]) dummy(s, m.x - 60, m.y + y);
+      expect(record(s, 1).filter((e) => e.type === 'abilityTriggered').length).toBeGreaterThan(0);
+    }
+  });
+
+  it('슈트를 잃은 뒤에는 막아서기도 다른 능력도 나가지 않는다', () => {
+    const s = field([mech(3, ['mech_flamer', 'mech_grenade', 'mech_shock']), soldier({ id: 'b' }), soldier({ id: 'c' })]);
+    const m = s.squad[0];
+    m.mech!.repairsLeft = 0;
+    m.hp = 1;
+    hit(s);
+    expect(m.state).toBe('downed');
+    record(s, M.down.hatchSec + 0.5);
+    expect(m.mech!.lost).toBe(true);
+    // 다시 일어난 대원(구급 키트 따위)이라도 슈트의 힘은 없다
+    Object.assign(m, { state: 'active', hp: 2, carriedBy: -1 });
+    s.squad.forEach((x) => (x.carrying = -1));
+    for (let i = 0; i < 10; i++) dummy(s, m.x + Math.cos(i) * 70, m.y + Math.sin(i) * 70);
+    hit(s);
+    const ev = record(s, 6);
+    expect(ev.filter((e) => e.type.startsWith('mech') || (e.type === 'abilityTriggered' && e.index === 0))).toEqual([]);
+    expect(m.mech!.charge).toBe(0);
   });
 });
 

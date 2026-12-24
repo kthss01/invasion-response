@@ -245,6 +245,11 @@ function near(state: RunState, x: number, y: number, r: number): Enemy[] {
     .sort((a, b) => a.id - b.id);
 }
 
+/** 기갑병 둘레 r 안에서 벽에 가리지 않은 적 (id 순) */
+function inSight(state: RunState, s: Soldier, r: number): Enemy[] {
+  return near(state, s.x, s.y, r).filter((e) => sees(state, s, e));
+}
+
 /** 슈트 무장 피해: 기관포 단계(재래식·레이저·펄스)를 따른다 */
 function suitDamage(state: RunState, s: Soldier, base: number): number {
   return scaledDamage(state, base * state.balance.weaponTiers[s.tier].damageMul);
@@ -309,10 +314,10 @@ export function onMechHit(state: RunState, s: Soldier): void {
   onMechBlock(state, s, from.x, from.y);
 }
 
-/** 모은 힘으로 적이 몰린 쪽을 내리친다. 그쪽에 적이 모자라면 힘을 쥐고 기다린다. 내리쳤으면 true */
+/** 모은 힘으로 적이 몰린 쪽을 내리친다. 그쪽에 밀 수 있는 적이 모자라면 힘을 쥐고 기다린다. 내리쳤으면 true */
 function slam(state: RunState, s: Soldier): boolean {
   const c = state.balance.mech.guard;
-  const list = near(state, s.x, s.y, c.radius).filter((e) => sees(state, s, e));
+  const list = inSight(state, s, c.radius).filter((e) => pushWeight(state, e) > 0);
   const d = toward(s, list);
   const hit = list.filter((e) => inFan(s, e, d.x, d.y, Math.cos(c.halfAngle)));
   if (hit.length < c.triggerCount) return false;
@@ -356,8 +361,7 @@ function landPunch(state: RunState, s: Soldier, d: NonNullable<MechState['dash']
   const p = state.balance.mech.punch;
   state.events.push({ type: 'mechPunch', index: s.index, x: s.x, y: s.y, radius: p.radius, x0: d.x0, y0: d.y0, dirX: d.dirX, dirY: d.dirY, width: p.width });
   const damage = suitDamage(state, s, p.damage);
-  for (const e of near(state, s.x, s.y, p.radius)) {
-    if (!sees(state, s, e)) continue;
+  for (const e of inSight(state, s, p.radius)) {
     damageEnemy(state, e, damage, s.index);
     const r = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
     knock(state, e, r > 1e-6 ? (e.x - s.x) / r : d.dirX, r > 1e-6 ? (e.y - s.y) / r : d.dirY, p.push);
@@ -392,7 +396,7 @@ function burn(state: RunState, s: Soldier, m: MechState, dt: number): void {
   m.flameTick -= dt;
   if (m.flameTick > 0) return;
   m.flameTick += c.tickSec;
-  const list = near(state, s.x, s.y, c.range);
+  const list = inSight(state, s, c.range);
   if (list.length > 0) {
     const d = toward(s, list);
     m.flameX = d.x;
@@ -400,7 +404,7 @@ function burn(state: RunState, s: Soldier, m: MechState, dt: number): void {
   }
   const damage = suitDamage(state, s, c.dps * c.tickSec);
   const cos = Math.cos(c.halfAngle);
-  for (const e of list) if (inFan(s, e, m.flameX, m.flameY, cos) && sees(state, s, e)) damageEnemy(state, e, damage, s.index);
+  for (const e of list) if (inFan(s, e, m.flameX, m.flameY, cos)) damageEnemy(state, e, damage, s.index);
 }
 
 /** 유탄 표적: 사거리 안에서 적이 가장 모인 자리 (앞쪽 후보 일부만 본다) */
@@ -502,7 +506,7 @@ function shockArcs(s: Soldier, hit: readonly Enemy[], c: { count: number; hops: 
 
 function shockwave(state: RunState, s: Soldier): void {
   const c = state.balance.mech.shock;
-  const hit = near(state, s.x, s.y, c.radius).filter((e) => sees(state, s, e));
+  const hit = inSight(state, s, c.radius);
   state.events.push({ type: 'mechShock', index: s.index, x: s.x, y: s.y, radius: c.radius, sec: c.stunSec, arcs: shockArcs(s, hit, c.arcs) });
   const damage = suitDamage(state, s, c.damage);
   for (const e of hit) {
@@ -576,7 +580,7 @@ export function updateMechs(state: RunState, dt: number): void {
     if (s.carrying >= 0 || m.dash || (state.tick + s.index) % every !== 0) continue; // 동료를 업으면 슈트 무장도 쉰다
     if (m.charge >= m.chargeMax && cooldownReady(s, 'mech_guard') && slam(state, s)) continue; // 밀려나는 무리에 다른 무장을 겹쳐 쓰지 않는다
     if (cooldownReady(s, 'mech_charge_punch')) {
-      const list = near(state, s.x, s.y, b.punch.triggerRadius).filter((e) => sees(state, s, e));
+      const list = inSight(state, s, b.punch.triggerRadius);
       if (list.length >= b.punch.triggerCount) {
         const d = toward(s, list);
         m.dash = { dirX: d.x, dirY: d.y, left: b.punch.distance, x0: s.x, y0: s.y, x: s.x, y: s.y, hitIds: [] };
@@ -586,7 +590,7 @@ export function updateMechs(state: RunState, dt: number): void {
         continue;
       }
     }
-    if (cooldownReady(s, 'mech_flamer') && near(state, s.x, s.y, b.flamer.triggerRadius).length >= b.flamer.triggerCount) {
+    if (cooldownReady(s, 'mech_flamer') && inSight(state, s, b.flamer.triggerRadius).length >= b.flamer.triggerCount) {
       m.flameLeft = durationOf('mech_flamer', 2.6);
       m.flameTick = 0;
       triggerAbility(state, s, 'mech_flamer');
@@ -608,7 +612,7 @@ export function updateMechs(state: RunState, dt: number): void {
       layMines(state, s, f);
       triggerAbility(state, s, 'mech_mines');
     }
-    if (cooldownReady(s, 'mech_shock') && near(state, s.x, s.y, b.shock.triggerRadius).length >= b.shock.triggerCount) {
+    if (cooldownReady(s, 'mech_shock') && inSight(state, s, b.shock.triggerRadius).length >= b.shock.triggerCount) {
       shockwave(state, s);
       triggerAbility(state, s, 'mech_shock');
     }
