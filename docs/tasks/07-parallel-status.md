@@ -25,30 +25,22 @@
 | 인간 적(응답회)을 캠페인에 넣을지 | 테스트 모드에만 있음 | [12 문서](../design/12-rival-faction-and-covert-ops.md) |
 | 기지 방어전을 캠페인에 넣을지, 언제 침공하는지 | 테스트 모드에만 있음 | 결정 65 |
 | 일반인을 캠페인에 넣을지 | 테스트 모드에서 해 볼 수 있음. 해 본 뒤 정한다 | 결정 85 |
-| 챕터 7을 더 낮출지 | 실제 초보 캠페인의 약한 분대로는 초보 봇 승률 33%로 목표 50%에 못 미친다(장비를 안 쓴 측정). 7개월 차 분대는 장비를 쓰면 63% → 88%(16판씩). 총괄 추천은 그대로 두고 플레이 의견을 듣는 것 | [17 문서 7.4절](../design/17-health-cells.md), [장비 일지](../worklogs/2026-12-24-item-cooldown.md) |
 | 잘하는 사람도 대원을 잃게 할지 | 표준 봇 전사 0%. 칸과 막기로는 늘지 않아 피하기 어려운 새 공격이 필요하다 | [17 문서 7.1절](../design/17-health-cells.md) |
 | 기갑 개조를 되돌릴 수 없게 할지, 수송기 자리를 1칸으로 할지 | [잠정]으로 되돌릴 수 없음, 1칸 | 결정 78 |
 
 ## 3. 진행 중 (2026-12-24 저녁)
 
-결정 78~96이 모두 main에 들어갔다. 사용자가 해 본 의견(결정 97~100)과 장비 효과를 구현하고 있다.
+결정 78~101이 모두 main에 들어가 배포됐다. 돌고 있는 세션은 없고, 사용자가 해 본 의견을 기다린다.
 
-| 세션 | 남은 일 | 포트 |
-|---|---|---|
-| item-effects | 효과 없는 소형 장비 9종에 작전 효과 넣기 (결정 번호 101) | 세션이 정함 |
-| ammo-boss | 결정 97·98 구현을 마침. [작업 일지](../worklogs/2026-12-24-magazine-boss-relief.md). 플레이 의견 대기 | 4811~4819 |
-| evac-cover | 탈출할 때 수송기의 엄호 사격 (결정 99) | 4821~4829 |
-| squad-level | 결정 100 구현을 마침. [작업 일지](../worklogs/2026-12-24-squad-level-tactics.md). 플레이 의견 대기 | 4831~4839 |
-
-끝나서 보관한 세션: sound, sandbox, air-combat(결정 89), psi·enhanced-core·mech·enhanced-art(결정 78), base-defense(결정 83), survivor-core·survivor-view(결정 79), civilians(결정 85), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), item-cooldown(결정 94), hp-cells(결정 86), squad-roster(결정 80·84·90), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), item-cooldown(결정 94), rival-faction, qa-ci. 의견이 오면 다시 연다.
+끝나서 보관한 세션: squad-level(결정 100), item-effects(결정 101), ammo-boss(결정 97·98), evac-cover(결정 99), sound, sandbox, air-combat(결정 89), psi·enhanced-core·mech·enhanced-art(결정 78), base-defense(결정 83), survivor-core·survivor-view(결정 79), civilians(결정 85), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), item-cooldown(결정 94), hp-cells(결정 86), squad-roster(결정 80·84·90), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), item-cooldown(결정 94), rival-faction, qa-ci. 의견이 오면 다시 연다.
 
 총괄이 배포본에서 직접 본 것: 격납고·분대·출격 준비 메뉴, 지휘소의 분대 단추, 캠페인 첫 작전, 뱀서 전환 첫 작전, 기지 방어전, 일반인 거리, 기갑병 카드. 각 30초~2분 30초 정도이고 오류는 없었다. 캠페인 첫 작전은 `c896359b` 이후의 배포본에서 19초에 처치 92, 44초에 처치 282였다. 비행체 발견부터 공중전까지의 연출은 캡처로만 봤다.
 
 아직 확인하지 못한 것:
 
 - 소리, 사람이 느끼는 난이도
+- 결정 97~101을 합친 난이도는 총괄이 봇으로 쟀다([일지](../worklogs/2026-12-24-squad-level-tactics.md)). 약한 분대도 대부분 이겨, 조금 갖춘 사람에게는 쉬울 수 있다
 - 한가한 컴퓨터와 느린 컴퓨터의 성능
-- 3개월 소탕(D1)의 초보 봇 승률은 28%로, 적을 늘리기 전(42~50%)보다 낮다
 - 체력 칸을 켜도 표준 봇의 전사는 0~4%로 거의 없다. 뱀서 전환과 함께 켠 2~4개월 차의 초보 봇 승률은 13~75%다
 - 체력 칸이나 뱀서 전환을 캠페인에 넣으면 피로도와 모집 수치를 다시 재야 한다
 
