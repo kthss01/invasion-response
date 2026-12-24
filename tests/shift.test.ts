@@ -8,7 +8,7 @@ import { damageEnemy } from '../src/simulation/combat';
 import { createSpawn } from '../src/simulation/enemies';
 import { storyLaunch } from '../src/simulation/launch';
 import { chooseTactic, openTacticChoice, shiftEnabled } from '../src/simulation/shift';
-import { expectedHorde, hordeRateMul, hordeSegmentMul, hordeScale, shiftBalance, softenShot, softenTouch, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
+import { expectedHorde, hordeRateMul, hordeSegmentMul, hordeScale, shiftBalance, softenShot, softenTouch, surrounded, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
 import { damageSoldier } from '../src/simulation/squad';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -164,6 +164,32 @@ describe('많은 적', () => {
       return before - m.hp;
     };
     expect([lost('horde'), lost('brute'), lost('boss')]).toEqual([1, 1, 2]);
+  });
+
+  it('포위: 후반 작전에서 한자리에 오래 서 있으면 접촉을 덜 막고, 움직이거나 수송기를 부르면 풀린다', () => {
+    const make = (threat: number) => {
+      const s = createRunState(1, quietBalance(), { ...launch({}, threat), hpCells: true });
+      s.shift!.hordeRate = 5; // 적이 저절로 나오지 않게 하면 많은 적도 꺼진 것으로 센다
+      return s;
+    };
+    const { sec, guardMul } = SHIFT.horde.surround;
+    const stand = (s: RunState, t: number) => { for (let i = 0; i < t * 60; i++) step(s); };
+    const early = make(3);
+    stand(early, sec + 1);
+    expect(surrounded(early)).toBe(false);
+    const s = make(7);
+    stand(s, sec - 1);
+    expect(surrounded(s)).toBe(false);
+    stand(s, 2);
+    expect(surrounded(s)).toBe(true);
+    const e = addEnemy(s, 'chaser', 400, 0);
+    const m = s.squad[0];
+    m.cells!.guard = 0;
+    softenTouch(s, m, e);
+    expect(m.cells!.guard).toBeCloseTo(touchGuard(7, m.hp, e.horde === true) * guardMul);
+    setMoveInput(s, 1, 0);
+    stand(s, 1);
+    expect(surrounded(s)).toBe(false);
   });
 
   it('챕터 6·7에서는 탄도 가끔 막는다. 다른 챕터, 보스의 탄, 칸이 없는 런은 그대로다 (결정 92)', () => {

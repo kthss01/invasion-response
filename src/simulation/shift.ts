@@ -63,6 +63,8 @@ export interface ShiftRun {
   hordeDamage: number;
   /** 분대의 평균 무기 단계 피해 배율 */
   power: number;
+  /** 머문 자리와 머문 시간(초). 오래 서 있으면 포위된다 (shiftHorde.ts surrounded) */
+  stay: { x: number; y: number; sec: number };
   /** 아직 고르지 않은 전술 횟수 */
   pendingPicks: number;
   /** 터질 차례를 기다리는 연쇄 폭발. depth = 폭발이 이어진 횟수 */
@@ -111,6 +113,7 @@ export function createShift(launch: RunLaunch, balance: Balance, base: Balance, 
     hordeHp: scale.hpMul,
     hordeDamage: scale.damageMul,
     power: launch.squad.reduce((a, s) => a + balance.weaponTiers[s.loadout.weaponTier].damageMul, 0) / Math.max(1, launch.squad.length),
+    stay: { x: 0, y: 0, sec: 0 },
     pendingPicks: 0,
     blasts: [],
     blastDepth: 0,
@@ -311,10 +314,23 @@ function updateBlasts(state: RunState, shift: ShiftRun): void {
   shift.blastDepth = 0;
 }
 
+/** 분대가 한자리에 머문 시간을 잰다. 정한 거리보다 멀어지면 그 자리에서 다시 센다 */
+function trackStay(state: RunState, shift: ShiftRun, dt: number): void {
+  const { stay } = shift;
+  const { radius } = SHIFT.horde.surround;
+  if (distSq(stay.x, stay.y, state.player.x, state.player.y) > radius * radius) {
+    stay.x = state.player.x;
+    stay.y = state.player.y;
+    stay.sec = 0;
+  } else stay.sec += dt;
+}
+
 /** 매 틱 한 번 (무기 뒤, 정리 앞) */
 export function updateShift(state: RunState, dt: number): void {
   const shift = state.shift;
-  if (!shift?.levels) return;
+  if (!shift) return;
+  trackStay(state, shift, dt);
+  if (!shift.levels) return;
   for (let i = 0; i < shift.surge.length; i++) if (shift.surge[i] > 0) shift.surge[i] -= dt;
   updateTactics(state, shift, dt);
   updateBlasts(state, shift);

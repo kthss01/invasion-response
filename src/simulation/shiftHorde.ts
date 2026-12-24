@@ -160,11 +160,23 @@ export function touchGuard(threat: number, cells: number, horde: boolean): numbe
 export function softenShot(state: RunState, s: Soldier, shot: EnemyShot): void {
   const guard = state.chapter.shotGuard;
   if (!guard || !state.shift || state.shift.hordeRate <= 1 || !s.cells || !cellsOn(state) || shot.source || s.invuln > 0) return;
-  s.cells.guard += guard[Math.min(3, Math.max(1, s.hp)) - 1];
+  s.cells.guard += guard[Math.min(3, Math.max(1, s.hp)) - 1] * surroundMul(state);
+}
+
+/** 포위됐을 때 접촉과 탄의 막기 배율 */
+function surroundMul(state: RunState): number {
+  return surrounded(state) ? SHIFT.horde.surround.guardMul : 1;
+}
+
+/** 포위: 후반 작전에서 한자리에 오래 서 있어 무리의 접촉을 덜 막는 상태인가 (표시층도 읽는다) */
+export function surrounded(state: RunState): boolean {
+  const c = SHIFT.horde.surround;
+  const { shift } = state;
+  return !!shift && shift.hordeRate > 1 && cellsOn(state) && state.launch.threat >= c.threat && !state.dropship && shift.stay.sec > c.sec;
 }
 
 /** 체력 칸 규칙과 함께 켠 런: 몸에 닿은 피해는 가끔만 칸을 깎는다 (접촉 피해를 주기 직전에 부른다). 보스는 그대로 */
 export function softenTouch(state: RunState, s: Soldier, e: Enemy): void {
   if (!state.shift || state.shift.hordeRate <= 1 || !s.cells || !cellsOn(state) || e.kind === 'boss') return;
-  s.cells.guard += touchGuard(state.launch.threat, s.hp, e.horde === true);
+  s.cells.guard += touchGuard(state.launch.threat, s.hp, e.horde === true) * surroundMul(state);
 }

@@ -3,6 +3,7 @@
 import './shift.css';
 import { COMBOS, TACTICS, TACTIC_IDS, TACTIC_MAX_RANK, type TacticId } from '../../content/survivorShift';
 import type { RunState } from '../../simulation/state';
+import { surrounded } from '../../simulation/shiftHorde';
 import { tacticIcon } from './tacticArt';
 
 const FLASH_MS = 700;
@@ -13,6 +14,7 @@ export class ShiftHud {
   private fill = document.createElement('i');
   private bar = document.createElement('div');
   private list = document.createElement('div');
+  private warn = document.createElement('p');
   private slots = new Map<TacticId, { root: HTMLElement; pips: HTMLElement[]; rank: number }>();
   private shown = { level: 0, width: -1, tactics: '' };
 
@@ -28,7 +30,9 @@ export class ShiftHud {
     this.bar.append(this.fill);
     head.append(name, this.level, this.bar);
     this.list.className = 'shift-tactics';
-    this.root.append(head, this.list);
+    this.warn.className = 'shift-warn hidden';
+    this.warn.textContent = '포위됨. 움직여서 벗어난다';
+    this.root.append(head, this.list, this.warn);
   }
 
   update(state: RunState): void {
@@ -38,6 +42,8 @@ export class ShiftHud {
       this.shown.level = 0;
       return;
     }
+    const warn = surrounded(state);
+    if (this.warn.classList.contains('hidden') === warn) this.warn.classList.toggle('hidden', !warn);
     if (s.level !== this.shown.level) {
       const up = this.shown.level > 0 && s.level > this.shown.level;
       this.shown.level = s.level;

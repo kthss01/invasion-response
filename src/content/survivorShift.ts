@@ -112,6 +112,11 @@ export const SHIFT = {
       { threat: 3, horde: [0.95, 0.75, 0.4], other: [0.85, 0.5, 0.2] },
       { threat: 6, horde: [0.95, 0.8, 0.6], other: [0.9, 0.6, 0.2] },
     ],
+    /**
+     * 포위 (결정 100): 위협도가 threat 이상인 작전에서 분대가 radius 안에 sec 초 넘게 머물면, 몸에 닿거나 탄에 맞을 때 쌓이는 막기가 guardMul 배로, 맞은 뒤의 무적이 invulnMul 배로 준다.
+     * 전술이 많이 모인 분대가 가만히 서서 이기지 않게 한다. 수송기를 부른 뒤에는 걸리지 않는다 (착륙 구역에서 기다려야 하므로)
+     */
+    surround: { threat: 5.5, radius: 45, sec: 5, guardMul: 0.5, invulnMul: 0.6 },
     /** 체력 칸 규칙과 함께 켰을 때 돌파체의 돌진(2칸): 수백 마리 사이에서 예고를 보고 비킬 틈을 준다. 예고와 돌진 간격 (초).
      * 닿았을 때는 cellGuard 의 other 만큼 막기가 쌓인다 (breakers.ts) */
     cellBreaker: { aimTime: 1, interval: 7 },
@@ -155,7 +160,7 @@ export const SHIFT = {
   /** 전술 수치 (배열은 단계 1~3). 피해에는 분대의 평균 무기 단계 배율과 레벨 상승을 곱한다 (장비가 좋을수록 세다) */
   tactics: {
     pierce: { extra: [1, 2, 4] },
-    chainBlast: { chance: [0.14, 0.16, 0.24], radius: [60, 90, 95], damage: 14, maxPerTick: 6, maxDepth: [2, 2, 3] },
+    chainBlast: { chance: [0.14, 0.15, 0.2], radius: [60, 85, 90], damage: 14, maxPerTick: 6, maxDepth: [2, 2, 3] },
     escortDrone: { count: [1, 2, 3], orbitRadius: 95, bladeRadius: 16, damage: 14, rehit: 0.4, angularSpeed: 3.6 },
     shockwave: { cooldown: 5, radius: [130, 190, 190], damage: 8, push: 70, stunSec: [0, 0, 0.8] },
     rapidReload: { reloadMul: [0.7, 0.62, 0.55], refundChance: [0, 0.4, 0.5], surgeSec: 3, surgeRate: [0, 0, 0.5] },

@@ -11,11 +11,13 @@
 //   groundDamage(state, s, dt)    바닥처럼 계속 닳는 피해. 켜진 런 전용 (꺼지면 false → 원래 피해를 준다)
 //   damageSoldier(…, heavy)       맞는 피해는 모두 squad.ts 의 이 함수로 준다. heavy 면 2칸
 import { bodyCellCount, cellFit } from '../content/cellFit';
+import { SHIFT } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import type { DeployedSoldier } from '../squad/contract';
 import { abilityState, hasAbility, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
 import { gearBraceBlocks, gearBreath, gearShieldBlocks, type HitSource } from './gear';
 import { isAirborne } from './gliders';
+import { surrounded } from './shiftHorde';
 import type { Enemy, Hazard, RunState, Soldier } from './state';
 import { shove } from './walls';
 
@@ -151,7 +153,7 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   const k = s.cells!;
   k.calm = 0;
   k.breath = 0;
-  k.invulnFull = cellInvuln(state, s);
+  k.invulnFull = cellInvuln(state, s) * (surrounded(state) ? SHIFT.horde.surround.invulnMul : 1);
   s.invuln = k.invulnFull;
   k.guard += Math.max(0, 1 - mul) + cellGuard(state, s.hp);
   if (k.guard >= 1 - 1e-9) {
