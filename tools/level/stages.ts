@@ -153,7 +153,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
     const picks = opt.mechPicks ?? ([1, 2, 3] as const).map((t) => mechOptions(t)[(seed >> (t - 1)) & 1].id);
     Object.assign(m, { mech: { suit, picks }, targetPriority: 'nearest' });
   }
-  if (opt.fatigue) for (const m of squad) applyFatigue(m, opt.fatigue);
+  if (opt.fatigue) for (const m of squad) applyFatigue(m, opt.fatigue, opt.hpCells);
   const l = storyLaunch(chapter, seed, general ? squad : grantFinalPsi(squad, chapter.id), opt.threat ?? st.threat);
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (opt.hpCells) l.hpCells = true;

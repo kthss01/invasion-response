@@ -1,6 +1,6 @@
 // 분대 배속·혜택·출격 기록과 피로도 (docs/design/16-squads-and-fatigue.md)
 import { describe, expect, it } from 'vitest';
-import { FATIGUE, fatigueStage } from '../src/content/fatigue';
+import { FATIGUE, fatigueStage, fatigueText } from '../src/content/fatigue';
 import { SQUAD_ROSTER } from '../src/content/squads';
 import {
   applyMissionReport,
@@ -21,6 +21,7 @@ import {
 } from '../src/meta';
 import { abilityOptions, type CombatClassId } from '../src/content/classes';
 import { createRecruit } from '../src/meta/campaign';
+import { applyFatigue } from '../src/meta/fatigue';
 import { adoptClassGun } from '../src/meta/promotion';
 import type { MissionReport, RankIndex, SoldierRunResult } from '../src/squad/contract';
 import { createRunState } from '../src/simulation/state';
@@ -181,9 +182,20 @@ describe('피로도', () => {
     const tired = toDeployed({ ...s, fatigue: 50 });
     expect(tired).toMatchObject({ aim: s.aim - 5, maxHp: s.maxHp, tired: true });
     expect(tired.mobility).toBeLessThan(fresh.mobility);
-    const spent = toDeployed({ ...s, fatigue: 100 });
-    expect(spent.maxHp).toBe(Math.round(s.maxHp * 0.9));
-    expect(spent.aim).toBe(s.aim - 10);
+    expect(toDeployed({ ...s, fatigue: 100 }).aim).toBe(s.aim - 10);
+  });
+
+  it('탈진하면 체력 수치 규칙에서는 최대 체력이 줄고, 체력 칸 규칙에서는 줄지 않는다. 설명도 같이 바뀐다 (결정 91)', () => {
+    const base = { ...toDeployed(camp().roster[0]), maxHp: 135, aim: 70, mobility: 100 };
+    const by = (cells: boolean) => {
+      const d = { ...base };
+      applyFatigue(d, 100, cells);
+      return d;
+    };
+    expect(by(false)).toMatchObject({ maxHp: 122, aim: 60, mobility: 90, tired: true });
+    expect(by(true)).toMatchObject({ maxHp: 135, aim: 60, mobility: 90, tired: true });
+    expect(fatigueText(fatigueStage(100), false)).toContain('체력 -10%');
+    expect(fatigueText(fatigueStage(100), true)).toBe('조준 -10, 기동 -10%, 부상 회복 1작전 더');
   });
 
   it('모두 피로 100이어도 출격할 수 있고 100을 넘지 않는다. 탈진 상태의 부상은 1작전 길다', () => {

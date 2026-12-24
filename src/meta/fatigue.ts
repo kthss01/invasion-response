@@ -10,13 +10,17 @@ function setFatigue(s: SoldierRecord, value: number): void {
   else delete s.fatigue;
 }
 
-/** 출격 데이터에 피로 불이익을 반영한다. 정상 단계면 아무것도 바꾸지 않는다 */
-export function applyFatigue(d: DeployedSoldier, fatigue: number | undefined): void {
+/**
+ * 출격 데이터에 피로 불이익을 반영한다. 정상 단계면 아무것도 바꾸지 않는다.
+ * 체력 칸 규칙(cells)에서는 최대 체력을 줄이지 않는다. 10%가 줄면 체력 130 언저리의 대원만 칸 하나(넷 중 하나)를 잃고
+ * 나머지는 그대로라, 같은 탈진이 대원마다 다르게 걸리기 때문이다 (결정 91).
+ */
+export function applyFatigue(d: DeployedSoldier, fatigue: number | undefined, cells = false): void {
   const stage = fatigueStage(fatigue);
   if (stage.id === 'fresh') return;
   d.aim = Math.max(0, d.aim + stage.aim);
   d.mobility = Math.round(d.mobility * stage.mobilityMul);
-  d.maxHp = Math.max(1, Math.round(d.maxHp * stage.maxHpMul));
+  if (!cells) d.maxHp = Math.max(1, Math.round(d.maxHp * stage.maxHpMul));
   d.tired = true;
 }
 

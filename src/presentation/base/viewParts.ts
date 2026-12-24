@@ -1,7 +1,7 @@
 // 기지 화면 공용 조각: 콜백·그리기 옵션 타입, DOM 도우미, 재료 비용·병과·계급 표식, 표적 칸.
 // 지휘실·출격 준비(view.ts)와 시설 화면(정비소·연구실·훈련소·병영)이 함께 쓴다. 상태를 바꾸지 않는다.
 import { recordMarks } from '../enhanced/marks';
-import { fatigueStage } from '../../content/fatigue';
+import { fatigueStage, fatigueText } from '../../content/fatigue';
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, MATERIAL_NAMES, RANK_NAMES } from '../../content/content';
 import type { CellStatus } from '../basebuild/model';
@@ -111,7 +111,7 @@ export function fatigueTag(s: Pick<SoldierRecord, 'fatigue'>): HTMLElement | nul
   if (!s.fatigue) return null;
   const stage = fatigueStage(s.fatigue);
   const text = stage.id === 'fresh' ? `피로 ${s.fatigue}` : `${stage.name} · 피로 ${s.fatigue}`;
-  return el('span', `fatigue-tag is-${stage.id}`, text, { title: stage.text });
+  return el('span', `fatigue-tag is-${stage.id}`, text, { title: fatigueText(stage) });
 }
 
 export type Attrs = Record<string, string>;

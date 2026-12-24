@@ -5,7 +5,7 @@ import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
 import { barracksSwitch, renderPilotBarracks } from './pilotBarracks';
 import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView, type RecruitmentView } from './model';
-import { fatigueStage } from '../../content/fatigue';
+import { fatigueStage, fatigueText } from '../../content/fatigue';
 import { squadNameOf } from '../squads/model';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, tacticsBlock } from './viewParts';
 import { facilityHead, groupHead, meter } from './facilityParts';
@@ -116,7 +116,7 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
     el('h3', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
     job,
     statusTag(vm, s),
-    ...(vm.squads ? [el('span', 'detail-squad', `소속 ${squadNameOf(vm, s.id)} · 피로 ${s.fatigue ?? 0} (${fatigueStage(s.fatigue).name} — ${fatigueStage(s.fatigue).text})`)] : []),
+    ...(vm.squads ? [el('span', 'detail-squad', `소속 ${squadNameOf(vm, s.id)} · 피로 ${s.fatigue ?? 0} (${fatigueStage(s.fatigue).name} — ${fatigueText(fatigueStage(s.fatigue))})`)] : []),
     el('span', 'detail-xp', prog.next === null ? '최고 계급' : s.xp >= prog.next ? `진급 경험치를 채웠다 (${s.xp} / ${prog.next})` : `다음 계급까지 경험치 ${Math.max(0, prog.next - s.xp)} (${s.xp} / ${prog.next})`),
     meter(prog.ratio),
   );

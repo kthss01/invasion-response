@@ -14,6 +14,7 @@ import { CAMPAIGN_START_HOUR, STARTING_MATERIALS, STARTING_STAFFING, findTrainin
 import type { TrainingEffect } from '../content/research';
 import type { DeployedSoldier, GunId, MaterialId, MechBuild, PsiLevel, TargetPriority, RankIndex, ResourceBag, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, SQUAD_SIZE } from '../squad/contract';
+import { CAMPAIGN_RULES } from '../content/campaignRules';
 import { applyFatigue } from './fatigue';
 import { refreshMissions } from './missions';
 import { foundingSquads, leaveSquad } from './squads';
@@ -178,7 +179,7 @@ export function toDeployed(s: SoldierRecord): DeployedSoldier {
     d.abilities = [];
     d.loadout.weaponTier = e.mech.weaponTier;
   }
-  applyFatigue(d, s.fatigue);
+  applyFatigue(d, s.fatigue, CAMPAIGN_RULES.hpCells);
   return d;
 }
 
