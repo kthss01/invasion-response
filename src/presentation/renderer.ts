@@ -36,6 +36,7 @@ import { drawLootDrops, type LootDropView } from './lootView';
 import { TerrainGround } from './terrain/ground';
 import { drawDoors, drawPlainWalls } from './interiorView';
 import { drawEnemyStatusFx, drawFieldFxOver, drawFieldFxUnder } from './abilityFxView';
+import { drawGearOver, drawGearUnder, drawScanMarks } from './gearView';
 import { drawCrowdRoles } from './crowdRolesView';
 import { drawBystanders } from './bystanderView';
 import { CombatFx, drawHurtEdge } from './fx/combatFx';
@@ -429,6 +430,7 @@ export class Renderer {
       const inView = (x: number, y: number, m: number): boolean => this.inView(state, x, y, m);
       drawDoors(ctx, state, inView); // 실내 맵의 문 (interiorView.ts)
       drawFieldFxUnder(ctx, state, at, inView); // 화력 폭풍 불길 (abilityFxView.ts)
+      drawGearUnder(ctx, state, at, inView); // 전개 장갑판, 번식 억제제 구름 (gearView.ts)
       this.enhanced.drawGround(ctx, state, at, inView); // 기뢰·버려진 슈트·방어 구역 테
       this.drawGems(state, at);
       this.shift.drawUnder(ctx, state, at, inView);
@@ -439,6 +441,7 @@ export class Renderer {
       this.drawEnemies(state, at);
       drawRivals(ctx, state, at, inView); // 응답회의 덧그림: 회복선, 방패가 막는 쪽, 체력, 연막 (rivalView.ts). 몸은 drawEnemies 가 그린다
       drawEnemyStatusFx(ctx, state, at, inView); // 감속·부식·표적 지정
+      drawScanMarks(ctx, state, at, inView); // 위장 감지기에 걸린 적
       drawCrowdRoles(ctx, state, at, inView); // 무리장 띠·연결선, 굳은 무리 (03 3.6.4)
       this.drawRings();
       this.drawProjectiles(state);
@@ -452,6 +455,7 @@ export class Renderer {
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
+      drawGearOver(ctx, state, at, inView); // 개인 보호막, 수리 드론
       this.enhanced.drawOver(ctx, state, at, inView); // 화염·수리 안개·감응 파동·돔
       if (this.heals.length > 0) this.drawHeals();
       if (this.squad && !pv) drawSquadOverlay(ctx, this.squad, at); // 카드 그림에는 HP 띠·이름표를 넣지 않는다

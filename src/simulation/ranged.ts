@@ -7,6 +7,7 @@ import { shotHitsVehicle } from './escort';
 import { shotHitsAlly } from './garrison';
 import { softenShot } from './shiftHorde';
 import { damageSoldier } from './squad';
+import { plateStopsShot } from './gear';
 import { glidesOnGround } from './gliders';
 import { isPsiHeld, wardStopsShot } from './psi';
 import { isLost } from './crowdControl';
@@ -79,6 +80,10 @@ export function updateEnemyShots(state: RunState, dt: number): void {
       }
       if (wardStopsShot(state, s, s.x - sx, s.y - sy)) {
         s.alive = false; // 감응병의 방어 구역
+        break;
+      }
+      if (plateStopsShot(state, s.x, s.y, s.radius)) {
+        s.alive = false; // 전개 장갑판
         break;
       }
       for (const p of state.squad) {

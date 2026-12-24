@@ -1,6 +1,7 @@
 // 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 의무병 안정화.
 // 설계: docs/design/02-squad-system.md 2·3·6절. 수치는 balance.squad·classes·abilities [잠정].
 import { mindMoveMul } from './controllers';
+import { createGear, gearDamageMul, gearShieldBlocks, gearSoftens, onGearHurt, type HitSource } from './gear';
 import { isAirborne } from './gliders';
 import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
@@ -158,6 +159,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
   // 개량 공방 조준경 개량: 조준경을 단 대원 조준 가산
   if (d.loadout.items.includes('scope') && foundryOn(state, 'foundry:scope-plus')) gear.aim += SCOPE_PLUS_AIM;
   if (foundryOn(state, 'foundry:rocket-plus')) mods.rocketRadiusMul *= state.balance.foundrySim.rocketRadiusMul;
+  const small = createGear(b, d.loadout.items); // 들고만 있어도 도는 소형 장비 (결정 101)
   const genes = d.mech ? undefined : createSoldierGenes(d.genes); // 유전자 강화 (09 5절)
   const psi = createSoldierPsi(d.psi); // 감응병 (09 6절): 병과 능력은 그대로, 체력만 조금 낮다
   const maxHp = Math.max(1, psi ? Math.round((d.maxHp + mods.maxHp + gear.maxHp) * b.psi.hpMul) : d.maxHp + mods.maxHp + gear.maxHp);
@@ -233,6 +235,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
     abilityStates: [...createAbilityStates(state, d.abilities, mods), ...psiAbilityStates(psi)],
     ...(psi ? { psi } : {}),
     ...(genes ? { genes } : {}),
+    ...(small ? { gear: small } : {}),
     fx: createSoldierFx(d.abilities),
   };
   soldier.lastX = soldier.x;
@@ -356,16 +359,18 @@ export function updateSquadMovement(state: RunState, dt: number): void {
  * heavy 는 예고가 있는 큰 공격이고 체력 칸 규칙(healthCells.ts)에서만 뜻이 있다.
  * 보호 장막이면 피해가 없고, 원거리 피해(ranged)는 연막 안에서 줄어든다. 쓰러질 피해면 버티기를 먼저 본다.
  */
-export function damageSoldier(state: RunState, s: Soldier, amount: number, ranged = false, heavy = false): void {
+export function damageSoldier(state: RunState, s: Soldier, amount: number, ranged = false, heavy = false, source?: HitSource): void {
   if (amount <= 0 || s.state !== 'active' || s.invuln > 0) return;
   const mul = incomingDamageMul(state, s, ranged);
   if (mul <= 0) return;
   // 재빠른 몸놀림 (결정 54): 근접 적이 있는 동안·피격 뒤 빠져나오는 동안 받는 피해 감소
   const evade = quickRecoverDamageMul(state, s);
   const suit = mechDamageMul(state, s, ranged);
-  if (s.cells && cellsOn(state)) return hitCells(state, s, mul * evade * suit * (1 - s.mods.damageReduction), heavy);
-  const dealt = Math.max(1, Math.round(amount * mul * evade * suit * (1 - s.mods.damageReduction)));
+  if (s.cells && cellsOn(state)) return hitCells(state, s, mul * evade * suit * (1 - s.mods.damageReduction), heavy && !gearSoftens(s, source), source);
+  const dealt = Math.max(1, Math.round(amount * mul * evade * suit * (1 - s.mods.damageReduction) * gearDamageMul(state, s, source)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
+  if (gearShieldBlocks(state, s)) return;
+  onGearHurt(s);
   if (s.hp - dealt <= 0 && tryHoldOn(state, s)) {
     const kept = s.hp - 1;
     s.hp = 1;
@@ -390,8 +395,8 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
 }
 
 /** 체력 칸 규칙의 피격: 기록·쓰러짐·맞은 뒤 능력은 수치 규칙과 같은 순서로 한다. 막은 공격은 맞은 것으로 치지 않는다 */
-function hitCells(state: RunState, s: Soldier, mul: number, heavy: boolean): void {
-  const { hit, lost } = takeCellHit(state, s, mul, heavy);
+function hitCells(state: RunState, s: Soldier, mul: number, heavy: boolean, source?: HitSource): void {
+  const { hit, lost } = takeCellHit(state, s, mul, heavy, source);
   if (hit === 'blocked') return;
   onGeneHurt(s);
   s.damageTaken += lost;

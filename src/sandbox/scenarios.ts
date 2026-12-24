@@ -205,6 +205,55 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
         scene: { startSec: 120, enemies: [g('chaser', 60, 'near'), g('chaser', 60), g('runner', 30), g('brute', 5), g('spitter', 4)] },
       }),
   },
+  {
+    id: 'shift-gear',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 방어 장비',
+    line: '들고만 있어도 도는 장비와 바닥에 놓는 장비를 모두 들었다. 보호막·드론·갑판은 저절로 움직이고, 장갑판은 E, 감지기는 숫자 키로 쓴다.',
+    watch: ['육각 보호막이 한 번을 막고 30초 뒤 다시 차는지', '장갑판이 무리와 탄을 막는 동안 숨을 돌릴 수 있는지', '드론이 고칠 때와 갑판이 막을 때가 눈에 띄는지'],
+    apply: (c) =>
+      ground(c, 'shift-gear', {
+        place: 'research',
+        squad: [
+          soldier('assault', 4, 'laser', { items: ['impact_plate', 'personal_shield'] }),
+          soldier('heavy', 4, 'laser', { items: ['deploy_plate', 'toxin_liner'] }),
+          soldier('sniper', 4, 'laser', { items: ['mimic_sensor', 'rebreather'] }),
+          soldier('support', 4, 'laser', { items: ['repair_drone', 'deploy_plate'] }),
+        ],
+        mission: 'general:eliminate',
+        chapter: 3,
+        difficulty: 2,
+        threat: 4,
+        shift: true,
+        hpCells: true,
+        scene: { startSec: 120, enemies: [g('chaser', 60, 'near'), g('chaser', 40), g('brute', 5), g('spitter', 6)] },
+      }),
+  },
+  {
+    id: 'gear-brood',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 번식 억제제',
+    line: '시민을 감염시키는 번식체가 나오는 구조 작전이다. 억제제를 숙주나 시민 쪽에 던지면 감염과 부화가 멈춘다.',
+    watch: ['구름 안에서 적이 느려지는지', '구름 안의 숙주가 터지지 않는지', '시민 곁에 던지면 번식체가 닿아도 감염되지 않는지'],
+    apply: (c) =>
+      ground(c, 'gear-brood', {
+        squad: [
+          soldier('assault', 4, 'laser', { items: ['brood_inhibitor', 'personal_shield'] }),
+          soldier('heavy', 4, 'laser', { items: ['impact_plate', 'frag'] }),
+          soldier('sniper', 4, 'laser', { items: ['mind_shield', 'rebreather'] }),
+          soldier('support', 4, 'laser', { items: ['brood_inhibitor', 'repair_drone'] }),
+        ],
+        mission: 'story:ch4-night-of-fear',
+        chapter: 4,
+        difficulty: 2,
+        threat: 3,
+        shift: true,
+        hpCells: true,
+        scene: { startSec: 90, enemies: [g('chaser', 30), g('runner', 10)] },
+      }),
+  },
   // ─── 위기 상황 ───
   {
     id: 'surrounded',

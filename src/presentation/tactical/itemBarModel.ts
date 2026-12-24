@@ -11,11 +11,11 @@ import type { SoldierLife } from '../squadView';
 
 /** 대원당 바에 보이는 최대 칸 수 (단축키: 1~6 첫 칸, Shift+1~6 둘째 칸) */
 export const BAR_SLOTS = 2;
-/** 한 손으로 누르는 빠른 투척: Q 는 폭발물, E 는 섬광탄·연막탄. 앞에 적은 장비를 먼저 던진다 (결정 94) */
+/** 한 손으로 누르는 빠른 투척: Q 는 폭발물, E 는 섬광탄·연막탄·억제제·장갑판. 앞에 적은 장비를 먼저 던진다 (결정 94) */
 export type QuickKey = 'Q' | 'E';
 export const QUICK_ITEMS: Readonly<Record<QuickKey, readonly string[]>> = {
   Q: ['grenade', 'alien_grenade'],
-  E: ['flashbang', 'stealth_smoke'],
+  E: ['flashbang', 'stealth_smoke', 'brood_inhibitor', 'deploy_plate'],
 };
 
 /** 단축키가 있는 대원 수 */
@@ -60,7 +60,7 @@ export interface ItemBarMember {
 }
 
 /** 사용 불가 사유 → 툴팁 문구 */
-export function reasonText(reason: ItemBlockReason, kind: ItemUseKind, left = 0): string {
+export function reasonText(reason: ItemBlockReason, kind: ItemUseKind, left = 0, itemId = ''): string {
   switch (reason) {
     case 'noSlot':
       return '소형 장비 없음';
@@ -77,7 +77,7 @@ export function reasonText(reason: ItemBlockReason, kind: ItemUseKind, left = 0)
     case 'extracted':
       return '수송기에 탑승함';
     case 'noTarget':
-      return kind === 'medkit' ? '치료할 아군이 없음' : kind === 'self' ? '제압할 대상이 없음' : '사거리 안에 적이 없음';
+      return kind === 'medkit' ? '치료할 아군이 없음' : itemId === 'mimic_sensor' ? '둘레에 적이 없음' : kind === 'self' ? '제압할 대상이 없음' : '사거리 안에 적이 없음';
     case 'interrupted':
       return '사용이 끊김';
     case 'tooFar':
@@ -130,7 +130,7 @@ export function itemBarModel(state: RunState): ItemBarMember[] {
           frac: cd && cd.max > 0 ? cd.left / cd.max : 0,
           quick: next.find((n) => n.at?.index === s.index && n.at.slot === it.slot)?.key ?? '',
           usable: reason === null,
-          reason: reason ? reasonText(reason, it.kind, cd?.left) : null,
+          reason: reason ? reasonText(reason, it.kind, cd?.left, it.itemId) : null,
           key: hotkey ? (it.slot === 0 ? String(hotkey) : `⇧${hotkey}`) : '',
           inUse,
         };

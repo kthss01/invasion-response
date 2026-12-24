@@ -3,6 +3,7 @@
 // 쓰러진 대원은 감염되지 않는다(03 결정 항목 3 제안 A). enemies.ts 는 이 파일의 함수만 부른다. 난수를 쓰지 않는다.
 import { distSq } from '../core/math';
 import { countNormalAlive, createEnemy, enemyTarget } from './enemies';
+import { inMist } from './gear';
 import type { Civilian } from './objectives';
 import type { Enemy, RunState } from './state';
 
@@ -64,7 +65,7 @@ export function updateInfestation(state: RunState, dt: number): void {
       }
       civilians ??= livingCivilians(state);
       for (const c of civilians) {
-        if (c.state === 'dead') continue;
+        if (c.state === 'dead' || inMist(state, c)) continue; // 번식 억제제 구름 안의 시민은 감염되지 않는다
         const rr = e.radius + CIVILIAN_RADIUS + cfg.infectReach;
         if (distSq(c.x, c.y, e.x, e.y) >= rr * rr) continue;
         c.state = 'dead';
@@ -78,6 +79,7 @@ export function updateInfestation(state: RunState, dt: number): void {
         break; // 한 틱에 한 명
       }
     } else if (e.role === 'host' && e.hatchLeft !== undefined) {
+      if (inMist(state, e)) continue; // 구름 안에서는 부화가 멈춘다
       e.hatchLeft -= dt;
       if (e.hatchLeft > 0) continue;
       hatch(state, e);

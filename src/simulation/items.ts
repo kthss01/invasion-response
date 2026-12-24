@@ -2,15 +2,17 @@
 // - 횟수 제한은 없고 장비마다 다른 쿨타임으로 다시 쓴다 (결정 94). 규칙은 startCooldown 주석.
 // - 투척형(수류탄·투척탄·섬광탄·은폐 연막탄): 지점을 찍어 던진다. 지점이 없으면 autoThrowPoint 가 고른다.
 // - 구급 키트: 탐색 거리 안 가장 위급한 아군(쓰러진 대원 > HP 비율 최저)에게 달려가 처치한다.
-// - 자기 사용(전투 자극제·제압 충격기·이동 장비): 즉시.
+// - 자기 사용(전투 자극제·제압 충격기·이동 장비·위장 감지기): 즉시.
+// - 번식 억제제(구름)와 전개 장갑판(엄폐판)도 지점을 찍는다. 효과는 gear.ts 에 있다 (결정 101).
 // 사용하는 동안(itemBusy) 그 대원은 사격을 멈춘다. 명령은 commands.ts 큐로 들어와 틱 시작에 적용된다(결정성).
 import { distSq } from '../core/math';
 import { foundryOn, reviveSoldier } from './abilities';
 import { findItem } from '../content/items';
 import { scaledDamage, suppressTarget } from './combat';
+import { broodTarget, canScan, deployMist, deployPlate, scanAround } from './gear';
 import { canRepair, repairMech } from './mech';
 import type { Enemy, RunState, Soldier } from './state';
-import { sees } from './walls';
+import { clearSpot, sees } from './walls';
 import { cellsOn, healCells, healSoldier } from './healthCells';
 
 /** 장비 사용 방식 */
@@ -51,6 +53,9 @@ export const ITEM_USE: Readonly<Record<string, ItemUseKind>> = {
   alien_grenade: 'throw',
   flashbang: 'throw',
   stealth_smoke: 'throw',
+  brood_inhibitor: 'throw',
+  deploy_plate: 'throw',
+  mimic_sensor: 'self',
   medkit: 'medkit',
   combat_stim: 'self',
   stun_device: 'self',
@@ -137,6 +142,15 @@ export function autoThrowPoint(state: RunState, s: Soldier, itemId: string): { x
   const p = state.player;
   if (itemId === 'stealth_smoke') return state.hash.query(p.x, p.y, it.smokeRadius + it.smokeLoseRange, [], 0).some((e) => e.alive && !e.suppressed) ? { x: p.x, y: p.y } : null;
   if (itemId === 'flashbang') return densestEnemy(state, s, it.flashRadius);
+  if (itemId === 'brood_inhibitor') return broodTarget(state, s) ?? densestEnemy(state, s, state.balance.gear.mist.radius);
+  if (itemId === 'deploy_plate') {
+    // 무리가 가장 많이 오는 쪽, 분대 바로 앞에 세운다
+    const e = densestEnemy(state, s);
+    if (!e) return null;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    const k = d < 1e-6 ? 0 : Math.min(state.balance.gear.plate.ahead, d) / d;
+    return { x: p.x + (e.x - p.x) * k, y: p.y + (e.y - p.y) * k };
+  }
   if (state.moveX !== 0 || state.moveY !== 0) {
     const len = Math.hypot(state.moveX, state.moveY);
     const at = { x: p.x + (state.moveX / len) * it.escapeAhead, y: p.y + (state.moveY / len) * it.escapeAhead };
@@ -211,6 +225,7 @@ export function itemBlockReason(state: RunState, s: Soldier, slot: number, auto 
     if (!medkitPatient(state, s)) return 'noTarget';
   }
   if (it.itemId === 'stun_device' && !stunTarget(state, s)) return 'noTarget';
+  if (it.itemId === 'mimic_sensor' && !canScan(state, s)) return 'noTarget';
   if (it.kind === 'throw' && auto && !autoThrowPoint(state, s, it.itemId)) return 'noTarget';
   return null;
 }
@@ -219,9 +234,14 @@ function fail(state: RunState, s: Soldier, slot: number, reason: ItemBlockReason
   state.events.push({ type: 'itemFailed', index: s.index, slot, reason });
 }
 
+/** 던지거나 놓을 수 있는 거리 */
+export function throwRange(state: RunState, itemId: string): number {
+  return itemId === 'deploy_plate' ? state.balance.gear.plate.range : state.balance.grenade.range;
+}
+
 /** 투척 지점: 사거리 밖이면 같은 방향의 사거리 끝으로 당긴다 */
-function clampThrow(state: RunState, s: Soldier, x: number, y: number): { x: number; y: number } {
-  const r = state.balance.grenade.range;
+function clampThrow(state: RunState, s: Soldier, itemId: string, x: number, y: number): { x: number; y: number } {
+  const r = throwRange(state, itemId);
   const dx = x - s.x;
   const dy = y - s.y;
   const d = Math.hypot(dx, dy);
@@ -233,7 +253,11 @@ function throwItem(state: RunState, s: Soldier, slot: number, itemId: string, at
   const b = state.balance;
   const g = b.grenade;
   const it = b.items;
-  if (itemId === 'stealth_smoke') {
+  if (itemId === 'brood_inhibitor') deployMist(state, at.x, at.y);
+  else if (itemId === 'deploy_plate') {
+    const spot = clearSpot(state, at.x, at.y, 10); // 실내에서는 벽 밖의 빈자리에
+    deployPlate(state, s, spot.x, spot.y);
+  } else if (itemId === 'stealth_smoke') {
     // 은폐 연막탄: 떨어진 자리에 연막 구름 (연막 안 대원의 원거리 피해 감소, abilities.ts incomingDamageMul)
     state.squadFx.smokes.push({ x: at.x, y: at.y, radius: it.smokeRadius, left: it.smokeDuration, reduction: it.smokeReduction, conceal: true });
     state.events.push({ type: 'smokeDeployed', x: at.x, y: at.y, radius: it.smokeRadius, duration: it.smokeDuration, conceal: true });
@@ -291,7 +315,7 @@ export function useItem(state: RunState, s: Soldier, slot: number, target: { x: 
     case 'throw': {
       const at = target ?? autoThrowPoint(state, s, it.itemId);
       if (!at) return false; // itemBlockReason 이 이미 걸렀다
-      throwItem(state, s, slot, it.itemId, clampThrow(state, s, at.x, at.y));
+      throwItem(state, s, slot, it.itemId, clampThrow(state, s, it.itemId, at.x, at.y));
       return true;
     }
     case 'medkit': {
@@ -318,6 +342,8 @@ export function useItem(state: RunState, s: Soldier, slot: number, target: { x: 
         if (!e) return false;
         suppressTarget(e);
         at = e;
+      } else if (it.itemId === 'mimic_sensor') {
+        scanAround(state, s);
       } else if (it.itemId === 'combat_stim') {
         s.invuln = Math.max(s.invuln, b.stimInvuln); // 전투 자극제: 자신만 잠시 무적
       } else {

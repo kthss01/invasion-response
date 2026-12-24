@@ -131,7 +131,8 @@ export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): n
   if (!fx) return 1;
   let mul = 1;
   if (fx.corrodeLeft > 0) mul *= state.balance.abilityFx.corrode.damageMul;
-  if (fx.markLeft > 0 && owner >= 0) mul *= state.balance.abilityFx.mark.damageMul;
+  // 표적 지정과 위장 감지기는 겹치지 않고 강한 쪽을 쓴다
+  if (owner >= 0) mul *= Math.max(fx.markLeft > 0 ? state.balance.abilityFx.mark.damageMul : 1, (fx.scanLeft ?? 0) > 0 ? state.balance.gear.scan.damageMul : 1);
   if ((fx.shareLeft ?? 0) > 0 && owner >= 0) mul *= state.balance.abilityFx.targetShare.damageMul;
   return mul;
 }
@@ -499,6 +500,8 @@ function tickTimers(state: RunState, dt: number): void {
     if ((fx.blindLeft ?? 0) > 0) fx.blindLeft = Math.max(0, fx.blindLeft! - dt);
     if ((fx.dazeLeft ?? 0) > 0) fx.dazeLeft = Math.max(0, fx.dazeLeft! - dt);
     if ((fx.lostLeft ?? 0) > 0) fx.lostLeft = Math.max(0, fx.lostLeft! - dt);
+    if ((fx.scanLeft ?? 0) > 0) fx.scanLeft = Math.max(0, fx.scanLeft! - dt);
+    if ((fx.mistLeft ?? 0) > 0) fx.mistLeft = Math.max(0, fx.mistLeft! - dt);
   }
 }
 

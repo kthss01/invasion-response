@@ -7,6 +7,7 @@ import type { Enemy, GameEvent, RunState } from '../../simulation/state';
 import { AbilityPulse } from './abilityPulse';
 import { blast, flashBang, kill, shoveWave, smallKill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
+import { gearFx } from '../gearView';
 import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { BIG_DAMAGE, DamageNumbers } from './damageNumbers';
 import { drawHazardEdges, hazardBlast, structureBlast } from './hazardFx';
@@ -212,7 +213,7 @@ export class CombatFx {
           }
           break;
         default:
-          break;
+          gearFx(kit, ev);
       }
     }
   }

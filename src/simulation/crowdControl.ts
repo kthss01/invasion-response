@@ -34,13 +34,14 @@ export function isLost(e: Enemy): boolean {
   return (e.fx?.lostLeft ?? 0) > 0;
 }
 
-/** 섬광 뒤의 느려짐과 연막 속의 느려짐 (다른 감속과 겹치지 않고 강한 쪽을 쓴다) */
+/** 섬광 뒤, 연막 속, 억제제 구름 속의 느려짐 (다른 감속과 겹치지 않고 강한 쪽을 쓴다) */
 export function controlSpeedMul(state: RunState, e: Enemy): number {
   const fx = e.fx;
   if (!fx) return 1;
   const it = state.balance.items;
   const daze = (fx.dazeLeft ?? 0) > 0 ? (e.kind === 'boss' ? it.flashBossSlow : it.flashSlow) : 1;
-  return (fx.lostLeft ?? 0) > 0 ? Math.min(daze, it.smokeSlow) : daze;
+  const mist = (fx.mistLeft ?? 0) > 0 ? (e.kind === 'boss' ? state.balance.gear.mist.bossSlow : state.balance.gear.mist.slow) : 1; // 번식 억제제
+  return Math.min(daze, mist, (fx.lostLeft ?? 0) > 0 ? it.smokeSlow : 1);
 }
 
 /**
