@@ -88,10 +88,13 @@ export function findSquadSpecialty(id: unknown): SquadSpecialtyDef | undefined {
 export const SQUAD_SKILL = {
   /** 조건을 다시 보는 간격(초) */
   checkSec: 0.25,
-  battery: { firstSec: 14, count: 12, range: 420, shells: [6, 9, 9], from: 90, to: 430, radius: 70, damage: 24, stagger: 0.14, fireSec: [0, 0, 2.5], fireDps: 10 },
+  /** 이동 탄막: 첫 포탄은 delay 초 뒤, 그다음은 stagger 초마다 from 에서 to 까지 줄지어 떨어진다. 불길(3단계)은 옆자리와 겹친다 */
+  battery: { firstSec: 14, count: 12, range: 420, shells: [6, 9, 9], from: 90, to: 430, radius: 70, damage: 24, delay: 0.6, stagger: 0.14, fireSec: [0, 0, 2.5], fireDps: 10 },
   breach: { firstSec: 12, count: 10, range: 110, length: 360, width: [110, 150, 150], damage: 18, push: 120, stunSec: [0, 0.8, 0.8], waves: [1, 1, 2], hasteMul: 1.25, hasteSec: 2.5 },
   storm: { targets: [10, 16, 24], first: 360, hop: 170, damage: 18, stunSec: [0, 0, 0.6] },
-  sapper: { firstSec: 14, count: 8, range: 260, mines: [8, 12, 12], ring: 130, arm: 0.5, trigger: 34, radius: 60, damage: 26, lifeSec: 14, chain: [false, false, true] },
+  /** 지뢰 고리: 이어 터질 때는 chainSec 초마다 옆 지뢰로 번진다 */
+  sapper: { firstSec: 14, count: 8, range: 260, mines: [8, 12, 12], ring: 130, arm: 0.5, trigger: 34, radius: 60, damage: 26, lifeSec: 14, chain: [false, false, true], chainSec: 0.12 },
   frost: { radius: [230, 280, 320], sec: [1.8, 2.2, 2.6], damageTaken: 1.2 },
-  drill: { firstSec: 10, count: 20, volleys: [3, 4, 5], gap: 0.35, damageMul: 1.2, pierce: 2 },
+  /** 일제 사격: 강한 적이 새로 보이면 쿨다운이 early 만큼 남아 있어도 나간다. gap 초 겨눈 뒤 gap 초마다 쏜다 */
+  drill: { firstSec: 10, count: 20, early: 0.6, volleys: [3, 4, 5], gap: 0.35, damageMul: 1.2, pierce: 2, spreadMul: 0.1 },
 };
