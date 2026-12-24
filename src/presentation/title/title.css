@@ -189,7 +189,7 @@
 
 .title-main {
   position: absolute;
-  inset: 0 0 48px;
+  inset: 28px 0 48px; /* 위쪽 기밀 띠와 아래 안내 줄을 비운다 */
   display: flex;
   align-items: center;
   padding-left: clamp(24px, 7vw, 120px);
@@ -699,5 +699,46 @@
 
   .setup-areas {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 낮은 화면: 저장이 있으면 메뉴 여섯 줄과 마지막 기록이 함께 나와 로고가 위쪽 띠에 닿는다 */
+@media (max-height: 820px) {
+  .title-left {
+    gap: 14px;
+  }
+
+  .title-menu {
+    gap: 8px;
+    padding: 26px 16px 12px;
+  }
+
+  .menu-btn {
+    padding: 7px 14px;
+  }
+}
+
+/* 노트북 브라우저 창(높이 650 안팎): 표장과 제목도 줄인다 */
+@media (max-height: 700px) {
+  .title-emblem {
+    width: 92px;
+    height: auto;
+  }
+
+  .title-name {
+    font-size: clamp(36px, 4.6vw, 56px);
+  }
+}
+
+/* 좁은 화면: 긴 제목을 두 줄로 나눈다 */
+@media (max-width: 600px) {
+  .title-emblem {
+    width: 92px;
+    height: auto;
+  }
+
+  .title-name {
+    font-size: 38px;
+    white-space: normal;
   }
 }
