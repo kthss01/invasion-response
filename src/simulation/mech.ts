@@ -353,9 +353,31 @@ function landPunch(state: RunState, s: Soldier, d: NonNullable<MechState['dash']
   }
 }
 
+// ─── 화염 방사 ─────────────────────────────────────────
+
+/** 벽 너머로 떨어지지 않게 (ux, uy) 쪽으로 dist 만큼 간 자리 */
+function ahead(state: RunState, s: Soldier, ux: number, uy: number, dist: number): { x: number; y: number } {
+  const at = { x: s.x, y: s.y, radius: 6 };
+  shove(state, at, ux * dist, uy * dist);
+  return at;
+}
+
+/** 불탄 자리: 뿜는 시간을 자리 수로 나눈 가운데마다, 그때 불길이 향한 쪽에 가까운 곳부터 하나씩 남긴다. before = 이 틱 앞의 남은 초 */
+function scorch(state: RunState, s: Soldier, m: MechState, before: number): void {
+  const c = state.balance.mech.flamer.scorch;
+  const sec = durationOf('mech_flamer', 2.6);
+  const left = Math.round((m.flameLeft / sec) * c.at.length);
+  if (left === Math.round((before / sec) * c.at.length)) return;
+  const at = ahead(state, s, m.flameX, m.flameY, c.at[c.at.length - 1 - left]);
+  const tick = state.balance.abilityFx.firestorm.tickSec; // 불길은 화력 폭풍과 같은 주기로 태운다 (weapons.ts)
+  state.squadFx.fires.push({ x: at.x, y: at.y, radius: c.radius, left: c.sec, tickLeft: tick, damage: suitDamage(state, s, c.dps * tick), owner: s.index });
+}
+
 function burn(state: RunState, s: Soldier, m: MechState, dt: number): void {
   const c = state.balance.mech.flamer;
-  m.flameLeft = Math.max(0, m.flameLeft - dt);
+  const before = m.flameLeft;
+  m.flameLeft = Math.max(0, before - dt);
+  scorch(state, s, m, before);
   m.flameTick -= dt;
   if (m.flameTick > 0) return;
   m.flameTick += c.tickSec;
@@ -367,12 +389,7 @@ function burn(state: RunState, s: Soldier, m: MechState, dt: number): void {
   }
   const damage = suitDamage(state, s, c.dps * c.tickSec);
   const cos = Math.cos(c.halfAngle);
-  for (const e of list) {
-    const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
-    // 몸에 닿은 적은 방향과 상관없이 맞는다
-    if (d > s.radius + e.radius && ((e.x - s.x) * m.flameX + (e.y - s.y) * m.flameY) / d < cos) continue;
-    if (sees(state, s, e)) damageEnemy(state, e, damage, s.index);
-  }
+  for (const e of list) if (inFan(s, e, m.flameX, m.flameY, cos) && sees(state, s, e)) damageEnemy(state, e, damage, s.index);
 }
 
 /** 유탄 표적: 사거리 안에서 적이 가장 모인 자리 (앞쪽 후보 일부만 본다) */
@@ -519,7 +536,7 @@ export function updateMechs(state: RunState, dt: number): void {
       }
     }
     if (cooldownReady(s, 'mech_flamer') && near(state, s.x, s.y, b.flamer.triggerRadius).length >= b.flamer.triggerCount) {
-      m.flameLeft = durationOf('mech_flamer', 2);
+      m.flameLeft = durationOf('mech_flamer', 2.6);
       m.flameTick = 0;
       triggerAbility(state, s, 'mech_flamer');
     }

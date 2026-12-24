@@ -27,10 +27,20 @@ function field(squad: DeployedSoldier[], opt: { cells?: false; mutate?: (b: Bala
   return createRunState(1, b, opt.cells === false ? launch : { ...launch, hpCells: true }, CHAPTERS[0]);
 }
 
+/** 오른쪽 벽 가까이에서 시작하는 방 하나. wall = 오른쪽 벽의 x */
+function room(d: DeployedSoldier): { s: RunState; wall: number } {
+  const b = new InteriorBuilder(20, 13);
+  b.room('a', 2, 2, 10, 9);
+  b.spawn('far', 3, 3);
+  const s = field([d], { interior: b.build('base', 9, 6) });
+  return { s, wall: cellCenter(s.walls!.layout, 12, 6).x - CELL / 2 };
+}
+
 /** 첫 대원의 능력을 이것만 남긴다: 다른 능력이 적을 먼저 밀어내지 않게 */
 function only(s: RunState, ...ids: string[]): RunState {
   const m = s.squad[0];
   m.abilityStates = m.abilityStates.filter((a) => ids.includes(a.id));
+  expect(m.abilityStates).toHaveLength(ids.length);
   return s;
 }
 
@@ -205,12 +215,8 @@ describe('돌진 주먹', () => {
   });
 
   it('벽 앞에서 멈추고 그 자리를 친다', () => {
-    const layout = new InteriorBuilder(20, 13);
-    layout.room('a', 2, 2, 10, 9);
-    layout.spawn('far', 3, 3);
-    const s = field([mech(1)], { interior: layout.build('base', 9, 6) });
+    const { s, wall } = room(mech(1));
     const m = s.squad[0];
-    const wall = cellCenter(s.walls!.layout, 12, 6).x - CELL / 2;
     expect(wall - m.x).toBeLessThan(M.punch.distance - 40);
     const near = charge(s, [[wall - 30, m.y], [wall - 30, m.y + 20], [wall - 30, m.y - 20], [wall - 50, m.y]]);
     const ev: GameEvent[] = [];
@@ -220,5 +226,58 @@ describe('돌진 주먹', () => {
     expect(wall - punch.x).toBeLessThan(m.radius * 2);
     record(s, 0.4);
     for (const o of [m, ...near]) expect(s.walls!.grid.blockedAt(o.x, o.y)).toBe(false); // 밀려난 적도 벽을 뚫지 않는다
+  });
+});
+
+describe('화염 방사', () => {
+  const F = M.flamer;
+
+  it('멀리까지 태우고, 불길이 지나간 자리 셋이 남아 뒤에 온 적을 태운다', () => {
+    const s = only(field([mech(1, ['mech_flamer'])]), 'mech_flamer');
+    const m = s.squad[0];
+    record(s, 0.5);
+    const list = [-30, -10, 10, 30].map((y) => dummy(s, m.x + 100, y));
+    const far = dummy(s, m.x + 200, 0);
+    record(s, 0.5);
+    expect(m.mech!.flameLeft).toBeGreaterThan(0);
+    expect(far.hp).toBeLessThan(far.maxHp);
+    record(s, 2.4);
+    expect(m.mech!.flameLeft).toBe(0);
+    const fires = s.squadFx.fires;
+    expect(fires.map((f) => Math.round(f.x - m.x))).toEqual(F.scorch.at);
+    for (const f of fires) expect(f).toMatchObject({ radius: F.scorch.radius, owner: 0 });
+    // 불길이 멎은 뒤에 가운데 자리로 들어온 적
+    for (const e of [...list, far]) e.alive = false;
+    const late = dummy(s, fires[1].x, fires[1].y);
+    record(s, 1);
+    expect(late.hp).toBeLessThan(late.maxHp);
+    record(s, F.scorch.sec);
+    expect(s.squadFx.fires).toHaveLength(0);
+  });
+
+  it('불탄 자리는 벽을 넘지 않는다', () => {
+    const { s, wall } = room(mech(1, ['mech_flamer']));
+    only(s, 'mech_flamer');
+    const m = s.squad[0];
+    for (const y of [-30, -10, 10, 30]) dummy(s, wall - 20, m.y + y);
+    let n = 0;
+    for (let i = 0; i < 60 * 3; i++) {
+      step(s);
+      for (const f of s.squadFx.fires) expect(f.x).toBeLessThan(wall);
+      n = Math.max(n, s.squadFx.fires.length);
+    }
+    expect(n).toBe(F.scorch.at.length);
+  });
+
+  it('뿜다가 쓰러지면 멎고 자리를 더 남기지 않는다', () => {
+    const s = only(field([mech(1, ['mech_flamer']), soldier({ id: 'b' })]), 'mech_flamer');
+    for (const y of [-30, -10, 10, 30]) dummy(s, 120, y);
+    record(s, 0.2);
+    expect(s.squad[0].mech!.flameLeft).toBeGreaterThan(0);
+    s.squad[0].hp = 0;
+    s.squad[0].state = 'downed';
+    record(s, 2);
+    expect(s.squad[0].mech!.flameLeft).toBe(0);
+    expect(s.squadFx.fires).toHaveLength(0);
   });
 });
