@@ -7,6 +7,7 @@ import type { Enemy, GameEvent, RunState } from '../../simulation/state';
 import { AbilityPulse } from './abilityPulse';
 import { blast, flashBang, kill, shoveWave, smallKill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
+import { Callouts } from './callout';
 import { gearFx } from '../gearView';
 import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { BIG_DAMAGE, DamageNumbers } from './damageNumbers';
@@ -30,6 +31,8 @@ export class CombatFx {
   readonly boss = new BossFx(this.kit);
   readonly status = new StatusFx(this.kit);
   readonly ability = new AbilityPulse(this.kit);
+  /** 능력 이름표: 병과·기갑·감응·분대 스킬·지휘 명령이 함께 쓴다 */
+  readonly callouts = new Callouts();
   private state: RunState | null = null;
   private family: CrowdFamily = 'vanguard';
   /** 마지막으로 그린 순간의 적 배열. 그 뒤에 죽은 적의 외형·크기를 여기서 찾는다 */
@@ -48,6 +51,7 @@ export class CombatFx {
     this.boss.clear();
     this.status.clear();
     this.ability.clear();
+    this.callouts.clear();
     this.state = null;
     this.enemies = [];
     this.crit = false;
@@ -239,6 +243,7 @@ export class CombatFx {
     this.boss.update(dt);
     this.status.update(dt, this.state);
     this.ability.update(dt, this.state);
+    this.callouts.update(dt);
     const shake = this.kit.shake;
     this.kit.shake = 0;
     return shake;
@@ -272,6 +277,7 @@ export class CombatFx {
   /** 피해 숫자, 그리고 맨 위에 보스 공격 예고 */
   drawTop(ctx: CanvasRenderingContext2D, state: RunState): void {
     this.numbers.draw(ctx);
+    this.callouts.draw(ctx, state);
     drawHazardEdges(ctx, state);
     drawBossCharge(ctx, state);
     this.boss.drawTelegraph(ctx, state, state.time);

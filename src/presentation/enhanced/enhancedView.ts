@@ -1,6 +1,7 @@
 // 강화 병사 그림 진입점. 렌더러는 이 클래스만 부른다: note(이벤트) → drawGround(적 아래) → drawOver(대원 위).
 // 상태와 이벤트를 읽기만 하며 강화 병사가 없는 작전에서는 거의 아무 일도 하지 않는다.
 import type { GameEvent, RunState } from '../../simulation/state';
+import type { Callouts } from '../fx/callout';
 import type { FxKit } from '../fx/kit';
 import { drawCoilArc, drawMechAir, drawMechGround, grenadeLaunch, mineLaid, punchHit, shockWave } from './mechFx';
 import type { MechLook } from './mechBody';
@@ -20,7 +21,11 @@ export class EnhancedView {
   private lastTime = 0;
   private state: RunState | null = null;
 
-  constructor(private readonly kit: FxKit) {
+  constructor(
+    private readonly kit: FxKit,
+    /** 능력 이름표를 띄우는 곳. 없으면(미리보기) 띄우지 않는다 */
+    readonly callouts?: Callouts,
+  ) {
     this.psi = new PsiFx(kit);
   }
 

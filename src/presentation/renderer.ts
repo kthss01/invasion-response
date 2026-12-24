@@ -132,7 +132,7 @@ export class Renderer {
   /** 뱀서 전환: 조각·분대 레벨·전술 효과 (shift/). state.shift 가 없으면 그리지 않는다 */
   readonly shift = new ShiftFx();
   /** 강화 병사: 기갑병 장비·감응 효과 (enhanced/). 몸은 squadView 가 그린다 */
-  private readonly enhanced = new EnhancedView(this.fx.kit);
+  private readonly enhanced = new EnhancedView(this.fx.kit, this.fx.callouts);
   private vignette: CanvasGradient | null = null;
   private vignetteKey = '';
   private hurtFlash = 0;
