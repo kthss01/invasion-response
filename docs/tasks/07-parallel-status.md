@@ -25,6 +25,7 @@
 | 인간 적(응답회)을 캠페인에 넣을지 | 테스트 모드에만 있음 | [12 문서](../design/12-rival-faction-and-covert-ops.md) |
 | 기지 방어전을 캠페인에 넣을지, 언제 침공하는지 | 테스트 모드에만 있음 | 결정 65 |
 | 일반인을 캠페인에 넣을지 | 테스트 모드에서 해 볼 수 있음. 해 본 뒤 정한다 | 결정 85 |
+| 챕터 7을 더 낮출지 | 실제 초보 캠페인의 분대로는 초보 봇 승률 33%로 목표 50%에 못 미친다. 막기를 더 올리면 강한 분대에는 싱거워진다 | [17 문서 7.4절](../design/17-health-cells.md) |
 | 잘하는 사람도 대원을 잃게 할지 | 표준 봇 전사 0%. 칸과 막기로는 늘지 않아 피하기 어려운 새 공격이 필요하다 | [17 문서 7.1절](../design/17-health-cells.md) |
 | 기갑 개조를 되돌릴 수 없게 할지, 수송기 자리를 1칸으로 할지 | [잠정]으로 되돌릴 수 없음, 1칸 | 결정 78 |
 
@@ -34,14 +35,11 @@
 
 | 세션 | 남은 일 | 포트 |
 |---|---|---|
-| survivor-core | 챕터 6·7의 초보 난이도 낮추기 (결정 92) | 4711~4719 |
-| command-center | 지구본을 기본 화면으로, 지휘실은 기지 건설 전용으로 (결정 93) | 이 세션의 기존 포트 |
-| item-cooldown | 수류탄·소형 장비 무제한과 쿨타임, 밀어내기, 섬광탄, 연막 (결정 94) | 4771~4779 |
-| 총괄 | 결정 92~94를 배포한 뒤 저장소와 게임 이름을 Invasion Response로 바꾸기 (결정 95). [준비 문서](../reviews/2026-12-19-progress-and-repo-rename.md) 3절 | |
+| item-cooldown | 장비는 배포됨(결정 94). 장비를 쓴 챕터 6·7의 난이도 측정과 기록이 남음 | 4771~4779 |
 | sound | 장전음과 배경음악의 의견 대기 | 4451~4459 |
 | sandbox | 맡은 일은 끝남. 테스트 모드 의견 대기 | 4501~4509 |
 
-끝나서 보관한 세션: air-combat(결정 89), psi·enhanced-core·mech·enhanced-art(결정 78), base-defense(결정 83), survivor-core·survivor-view(결정 79), civilians(결정 85), level-design(결정 82), hp-cells·squad-roster(결정 91), hp-cells(결정 86), squad-roster(결정 80·84·90), level-design(결정 82), hp-cells·squad-roster(결정 91), rival-faction, qa-ci. 의견이 오면 다시 연다.
+끝나서 보관한 세션: air-combat(결정 89), psi·enhanced-core·mech·enhanced-art(결정 78), base-defense(결정 83), survivor-core·survivor-view(결정 79), civilians(결정 85), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), hp-cells(결정 86), squad-roster(결정 80·84·90), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), rival-faction, qa-ci. 의견이 오면 다시 연다.
 
 총괄이 배포본에서 직접 본 것: 격납고·분대·출격 준비 메뉴, 지휘소의 분대 단추, 캠페인 첫 작전, 뱀서 전환 첫 작전, 기지 방어전, 일반인 거리, 기갑병 카드. 각 30초~2분 30초 정도이고 오류는 없었다. 캠페인 첫 작전은 `c896359b` 이후의 배포본에서 19초에 처치 92, 44초에 처치 282였다. 비행체 발견부터 공중전까지의 연출은 캡처로만 봤다.
 

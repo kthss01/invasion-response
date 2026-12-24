@@ -29,6 +29,8 @@ Actions 조회 당시 최신 커밋 `40edc5d`의 배포는 [진행 중](https://
 
 ## 3. 저장소 이름 변경의 영향 및 실행 계획
 
+> **2026-12-24에 실행했다.** 저장소는 `kthss01/invasion-response`, 게임 이름은 Invasion Response다(결정 95). 아래는 바꾸기 전에 쓴 계획이며 옛 이름을 그대로 둔다.
+
 GitHub 공식 문서: https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository
 Pages 주소 규칙: https://docs.github.com/en/get-started/start-your-journey/deploying-your-website-automatically
 
