@@ -87,6 +87,17 @@ export const ICONS = {
     '....bbb....',
     '...bbbbb...',
   ]),
+  squads: art([
+    '....ggg....',
+    '....GGG....',
+    '.gg.www.gg.',
+    '.GG..w..GG.',
+    '.ww.ggg.ww.',
+    '.w.ggGgg.w.',
+    'ggggGGGgggg',
+    'GGG.ggg.GGG',
+    'GGG.GGG.GGG',
+  ]),
   satellite: art([
     'ttt.....ttt',
     'tTt..s..tTt',

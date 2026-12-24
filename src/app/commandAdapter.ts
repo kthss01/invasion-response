@@ -5,6 +5,7 @@
 //   사건이 있으면 그 시각(자정 또는 시한)에서 멈추고 사건 카드
 // - 지역이 없는 옛 접촉·작전(저장 형식 6 이전)만 ID 해시·본부 지역으로 놓는다.
 import { missionIntel } from '../presentation/base/missionIntel';
+import { fatigueStage } from '../content/fatigue';
 import { CAMPAIGN_START_HOUR, findResearch } from '../content/research';
 import { facilityDef } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
@@ -131,6 +132,7 @@ export const SHORTCUT_TABS: Record<ShortcutId, BaseTab> = {
   lab: 'lab',
   training: 'training',
   hangar: 'hangar',
+  squads: 'squads',
 };
 
 /** 작전 지역(메타 표시명) → 세계 지도 지역. 스토리·모르는 지역은 본부 */
@@ -175,12 +177,14 @@ function scheduled(c: CampaignState, hourOfDay: number): ScheduledView[] {
 
 function shortcuts(c: CampaignState): ShortcutView[] {
   const researching = c.research.active !== null;
+  const tired = c.roster.filter((s) => fatigueStage(s.fatigue).id !== 'fresh').length;
   const promotable = c.roster.some((s) => pendingAbilityRanks(s).length > 0);
   const notes: Partial<Record<ShortcutId, Partial<ShortcutView>>> = {
     ops: { note: c.missions.length > 0 ? `작전 ${c.missions.length}` : undefined, alert: c.missions.some((m) => m.story) },
     lab: researching ? { note: '연구 중' } : { note: '과제 없음', alert: true },
     barracks: promotable ? { note: '진급', alert: true } : {},
     hangar: { note: `대기 ${readyInterceptors(c).length}기`, alert: readyInterceptors(c).length === 0 && c.interceptors.length > 0 },
+    squads: tired > 0 ? { note: `지침 ${tired}` } : {},
   };
   return DEFAULT_SHORTCUTS.map((d) => ({ ...d, ...notes[d.id] }));
 }

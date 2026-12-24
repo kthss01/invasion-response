@@ -205,6 +205,34 @@ await page.evaluate(() => window.__sl.app.flow.persist());
 await reload();
 check('저장하고 다시 열어도 분대가 같다', JSON.stringify((await camp()).squads) === JSON.stringify(rest.squads));
 
+// ---------- 지휘소 바로 가기 ----------
+await page.evaluate(() => {
+  const f = window.__sl.app.flow;
+  f.campaign.roster[0].fatigue = 60;
+  f.toCommand();
+});
+const quick = page.locator('.sc-btn[data-shortcut="squads"]');
+await quick.waitFor();
+const gaps = [];
+for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.waitForTimeout(100);
+  gaps.push(
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('.sc-btn')].map((x) => x.getBoundingClientRect());
+      const scan = document.querySelector('.scan-box').getBoundingClientRect();
+      return { gap: Math.round(scan.left - Math.max(...btns.map((r) => r.right))), oneRow: new Set(btns.map((r) => Math.round(r.top))).size === 1, inView: btns.every((r) => r.bottom <= innerHeight) };
+    }),
+  );
+}
+await page.setViewportSize({ width: 1366, height: 768 });
+check('바로 가기 7개가 한 줄이고 스캔 단추와 떨어져 있다 (1280·1366·1920)', (await page.locator('.sc-btn').count()) === 7 && gaps.every((g) => g.gap >= 16 && g.oneRow && g.inView), JSON.stringify(gaps));
+check('바로 가기 "분대"에 지친 대원 수가 보인다', /지침 \d/.test(await quick.textContent()));
+await shots('10-shortcut');
+await quick.click();
+await waitMode('base');
+check('바로 가기 "분대" → 분대 메뉴', await page.locator('.sq-member').first().isVisible());
+
 // ---------- 형식 16 저장 ----------
 await page.evaluate((key) => {
   const raw = JSON.parse(localStorage.getItem(key));

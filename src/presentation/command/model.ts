@@ -317,7 +317,7 @@ export interface ScheduledView {
 
 // ---------- 확장 타입 ----------
 
-export type ShortcutId = 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar';
+export type ShortcutId = 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar' | 'squads';
 
 export interface ShortcutView {
   id: ShortcutId;
@@ -336,6 +336,7 @@ export const DEFAULT_SHORTCUTS: readonly ShortcutView[] = [
   { id: 'lab', label: '연구실' },
   { id: 'training', label: '장교 훈련소' },
   { id: 'hangar', label: '격납고' },
+  { id: 'squads', label: '분대' },
 ];
 
 export interface MonthlyReportRow {

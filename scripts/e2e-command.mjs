@@ -156,7 +156,7 @@ const regionLL = (id) =>
     const r = window.__slCommand.vm().regions.find((x) => x.id === rid);
     return { lon: -180 + r.mapX * 360, lat: 80 - r.mapY * 138 };
   }, id);
-check('지휘소: 지역 15·권역 5·바로가기 6', (await page.locator('.geo-label').count()) === 15 && (await page.locator('.zone-chip').count()) === 5 && (await page.locator('.sc-btn').count()) === 6);
+check('지휘소: 지역 15·권역 5·바로가기 7', (await page.locator('.geo-label').count()) === 15 && (await page.locator('.zone-chip').count()) === 5 && (await page.locator('.sc-btn').count()) === 7);
 // 마우스를 지도 위에 둔다: 지도 위에 마우스가 있으면 지구본이 저절로 돌지 않는다 (검사 중 표지가 제자리에)
 const mapCorner = await page.locator('.geo-map').boundingBox();
 await page.mouse.move(mapCorner.x + mapCorner.width - 8, mapCorner.y + mapCorner.height - 8);
