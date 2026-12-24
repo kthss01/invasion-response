@@ -14,6 +14,7 @@ import type { ClassId, WeaponTier } from '../../squad/contract';
 import { GENE_INK, marksKey, type GeneLook } from '../enhanced/marks';
 import { SKIN_TONES } from '../portrait/soldierLook';
 import { ARMOR_PALETTES, type ArmorTier } from './armorLook';
+import type { OfficerGrade } from './officerLook';
 
 /** 몸집 종류. 'infantry' = 보병. 기계화 병사 등은 그림을 만들 때 추가한다 */
 export type BodyKind = 'infantry';
@@ -57,10 +58,12 @@ export interface FieldSoldierSpec {
   body?: BodyKind;
   /** 유전자 강화의 작은 표시 (enhanced/marks.ts). 없으면 그대로 */
   gene?: GeneLook;
+  /** 장교 차림 (officerLook.ts). 없거나 0 이면 보통 대원 */
+  officer?: OfficerGrade;
 }
 
 export function fieldSpecKey(s: FieldSoldierSpec): string {
-  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}${marksKey({ gene: s.gene })}`;
+  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}${marksKey({ gene: s.gene })}${s.officer ? `|o${s.officer}` : ''}`;
 }
 
 // ---------- 색 ----------

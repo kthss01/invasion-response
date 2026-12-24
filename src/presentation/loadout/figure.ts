@@ -8,6 +8,7 @@ import { mechKey, type MechLook } from '../enhanced/mechBody';
 import { drawMechFigure } from '../enhanced/mechView';
 import { gearOf } from '../enhanced/sources';
 import { armorTierOf } from '../soldier/armorLook';
+import { officerGrade } from '../soldier/officerLook';
 import { activeSpriteBank } from '../sprites';
 import { drawSoldierFigure } from '../squadView';
 import { soldierGun } from '../base/model';
@@ -23,14 +24,14 @@ const MECH_SCALE = 2;
 export function figureMech(s: SoldierRecord): MechLook | null {
   const m = s.enhance?.mech;
   if (!m || m.suit === 0) return null;
-  return { stage: m.suit, classId: s.classId, tier: m.weaponTier, gear: gearOf(mechAbilityIds({ suit: m.suit, picks: m.picks }, s.classId)) };
+  return { stage: m.suit, classId: s.classId, tier: m.weaponTier, gear: gearOf(mechAbilityIds({ suit: m.suit, picks: m.picks }, s.classId)), officer: officerGrade(s.rank) };
 }
 
 /** 겉모습이 같은지 비교하는 키 */
 export function figureKey(s: SoldierRecord): string {
   const mech = figureMech(s);
   if (mech) return `${s.id}|${mechKey(mech)}`;
-  return `${s.id}|${s.classId}|${soldierGun(s)}|${s.loadout.weaponTier}|${armorTierOf(s.loadout.armor)}${marksKey(recordMarks(s.enhance) ?? {})}`;
+  return `${s.id}|${s.classId}|${soldierGun(s)}|${s.loadout.weaponTier}|${armorTierOf(s.loadout.armor)}${marksKey(recordMarks(s.enhance) ?? {})}|o${officerGrade(s.rank)}`;
 }
 
 export function soldierFigure(s: SoldierRecord): HTMLCanvasElement {
@@ -63,6 +64,7 @@ export function soldierFigure(s: SoldierRecord): HTMLCanvasElement {
     tier: s.loadout.weaponTier,
     armor: armorTierOf(s.loadout.armor),
     gene: recordMarks(s.enhance)?.gene,
+    officer: officerGrade(s.rank),
     gun: soldierGun(s),
     x,
     y,

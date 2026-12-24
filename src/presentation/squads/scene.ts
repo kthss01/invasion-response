@@ -6,6 +6,7 @@ import { soldierGun } from '../base/model';
 import { recordMarks } from '../enhanced/marks';
 import { gearOf } from '../enhanced/sources';
 import { armorTierOf } from '../soldier/armorLook';
+import { officerGrade } from '../soldier/officerLook';
 import { activeSpriteBank } from '../sprites';
 import { drawSoldierFigure } from '../squadView';
 
@@ -43,7 +44,8 @@ export function memberFigure(s: SoldierRecord): HTMLCanvasElement {
     armor: armorTierOf(s.loadout.armor),
     gun: soldierGun(s),
     gene: marks?.gene,
-    ...(mech && suit ? { mech: { look: { stage: suit, classId: s.classId, tier: mech.weaponTier, gear: gearOf(mech.picks) }, dash: null, flame: null, hatch: 0, repair: 0 } } : {}),
+    officer: officerGrade(s.rank),
+    ...(mech && suit ? { mech: { look: { stage: suit, classId: s.classId, tier: mech.weaponTier, gear: gearOf(mech.picks), officer: officerGrade(s.rank) }, dash: null, flame: null, hatch: 0, repair: 0 } } : {}),
     x: (FIG_W * k) / 2,
     y: suit ? 60 : FIG_H / 2,
     radius: 14,

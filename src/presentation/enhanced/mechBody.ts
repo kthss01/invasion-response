@@ -9,6 +9,7 @@
 // 원래 병과는 왼쪽 어깨판의 색과 가슴의 작은 띠로만 알린다.
 import { CLASS_COLORS } from '../../content/visuals';
 import type { ClassId, WeaponTier } from '../../squad/contract';
+import type { OfficerGrade } from '../soldier/officerLook';
 import { Rig, glow, mat, rasterize, type Material, type Pixels, type Vec } from '../aliens/raster';
 
 /** 슈트 단계: 1 골격형 · 2 장갑형 · 3 중장갑형 */
@@ -24,6 +25,8 @@ export interface MechLook {
   classId: ClassId;
   tier: WeaponTier;
   gear: MechGear;
+  /** 장교 차림 (soldier/officerLook.ts). 없거나 0 이면 보통 기갑병 */
+  officer?: OfficerGrade;
 }
 
 export type MechPoseName = 'idle' | 'walk' | 'fire' | 'hurt' | 'punch' | 'flame' | 'launch' | 'slam' | 'down' | 'raise';
@@ -61,7 +64,7 @@ export function mechCol(name: MechPoseName, i = 0): number {
 }
 
 export function mechKey(l: MechLook): string {
-  return `${l.stage}|${l.classId}|${l.tier}|${l.gear.arm ?? '-'}|${l.gear.shoulder ?? '-'}|${l.gear.back ?? '-'}`;
+  return `${l.stage}|${l.classId}|${l.tier}|${l.gear.arm ?? '-'}|${l.gear.shoulder ?? '-'}|${l.gear.back ?? '-'}${l.officer ? `|o${l.officer}` : ''}`;
 }
 
 // ---------- 색 ----------

@@ -20,6 +20,7 @@ import type { SoldierPose } from './squadPose';
 import { drawGuardFans, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
 import type { ArmorTier } from './soldier/armorLook';
 import { fieldSheet } from './soldier/fieldSheets';
+import type { OfficerGrade } from './soldier/officerLook';
 import { FIELD_FRAMES, FIELD_ROWS } from './soldier/fieldSoldierArt';
 import type { SoldierAct } from './soldier/soldierActs';
 import { drawReload, pumpBack, reloadMotion, type ReloadMotion } from './soldier/reloadMotion';
@@ -107,6 +108,8 @@ export interface SoldierDrawState {
   mech?: MechDraw;
   /** 유전자 강화의 작은 표시 (enhanced/marks.ts) */
   gene?: GeneLook;
+  /** 장교 차림 (soldier/officerLook.ts). 분대장 표시(leader)와는 따로다 */
+  officer?: OfficerGrade;
 }
 
 /** 손에 든 무기 스프라이트 종류: 총 계열(돌격소총·산탄총·저격총·기관총) 또는 병과 대표 무기 */
@@ -208,7 +211,7 @@ function hexAlpha(hex: string, a: number): string {
 /** 대원 시트: 절차 생성 필드 시트(결정 57, soldier/fieldSheets.ts). 스프라이트를 못 쓰면 null → 도형 폴백 */
 function sheetOf(bank: SpriteBank | null, s: SoldierDrawState, flash: boolean): Grid | null {
   if (!bank?.set) return null;
-  return fieldSheet({ id: s.id, classId: s.classId, tier: s.tier, armor: s.armor, gene: s.gene }, flash);
+  return fieldSheet({ id: s.id, classId: s.classId, tier: s.tier, armor: s.armor, gene: s.gene, officer: s.officer }, flash);
 }
 
 /** 누운 몸 (쓰러짐·전사·업힘): 누움 프레임을 90° 돌려 그린다 (90° 회전은 픽셀이 깨지지 않는다) */

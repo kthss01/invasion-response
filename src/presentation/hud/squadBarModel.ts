@@ -6,6 +6,7 @@ import { HUD_ABILITY_SLOTS, commandBonus, hudAbilities, type AbilityDef } from '
 import { findItem } from '../../content/items';
 import { findPsiAbility, type PsiAbilityDef } from '../../content/psi';
 import { MECH_GUN, MECH_GUN_NAME, MECH_NAME, MECH_SHORT } from '../../content/mech';
+import { commandingIndex } from '../../simulation/commandOrder';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { findGun } from '../../content/guns';
@@ -211,7 +212,7 @@ function mechDownText(s: Soldier): string | null {
 
 export function squadBarModel(state: RunState): SquadBarMember[] {
   // 분대장: 시뮬레이션이 정한 지휘관(출격 분대의 최고 계급 장교, 없으면 -1). 쓰러져도 표식은 남는다
-  const leader = state.commandLeader;
+  const leader = commandingIndex(state);
   return state.squad.map((s) => {
     const buffs = soldierBuffs(state, s); // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
     const carrier = s.carriedBy >= 0 ? state.squad[s.carriedBy] : null;

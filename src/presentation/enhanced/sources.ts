@@ -7,6 +7,7 @@ import type { Enemy, GameEvent, RunState, Soldier } from '../../simulation/state
 import type { MechGear, MechLook, MechStage } from './mechBody';
 import { geneLookOf, type EnhancedMarks } from './marks';
 import type { MechDraw } from './mechView';
+import { officerGrade } from '../soldier/officerLook';
 
 export interface MechState {
   suit: MechStage;
@@ -49,7 +50,7 @@ export function gearOf(ids: readonly string[]): MechGear {
 export function mechLookOf(s: Soldier): MechLook | null {
   const m = mechOf(s);
   if (!m || m.lost) return null;
-  return { stage: m.suit, classId: s.classId, tier: s.tier as WeaponTier, gear: gearOf(s.abilities) };
+  return { stage: m.suit, classId: s.classId, tier: s.tier as WeaponTier, gear: gearOf(s.abilities), officer: officerGrade(s.rank) || undefined };
 }
 
 /** 필드 대원과 HUD 초상의 강화 표시. 강화가 없으면 undefined (그림이 지금과 똑같다) */
