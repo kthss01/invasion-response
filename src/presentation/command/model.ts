@@ -22,9 +22,9 @@ export type RegionId = string;
 export type CampaignHour = number;
 /**
  * 미션 출처. 7.7의 7종 + 결정 49 확장: 'general'(지역 없는 일반 작전), 'rescue'(구조, 결정 50), 'supply'(자원 수급, 결정 51).
- * 구조·자원 미션은 다른 세션이 만드는 중이라 표시만 준비해 둔다.
+ * 구조·자원 미션은 다른 세션이 만드는 중이라 표시만 준비해 둔다. 'debris' = 공중에서 폭파한 비행체의 잔해 지대.
  */
-export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'landed' | 'council' | 'alienBase' | 'general' | 'rescue' | 'supply';
+export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'debris' | 'landed' | 'council' | 'alienBase' | 'general' | 'rescue' | 'supply';
 export type { UfoClass };
 export type PanicLevel = 0 | 1 | 2 | 3 | 4 | 5;
 export const PANIC_MAX = 5;
@@ -577,6 +577,7 @@ export const ORIGIN_NAMES: Record<MissionOrigin, string> = {
   abduction: '납치',
   terror: '테러',
   crash: '추락지 회수',
+  debris: '잔해 회수',
   landed: '착륙지 강습',
   council: '협약 특수 임무',
   alienBase: '외계 거점',

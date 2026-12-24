@@ -3,6 +3,7 @@
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef, type ObjectiveKind } from '../content/chapters';
 import { findCovertOperation } from '../content/covertMissions';
 import { defenseChapter } from '../content/baseDefense';
+import { DEBRIS_OPERATION } from '../content/debrisMission';
 import { GENERAL_OPERATIONS } from '../content/operations';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
 import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
@@ -67,12 +68,14 @@ export function storyLaunch(chapter: ChapterDef, seed: number, squad: DeployedSo
 /**
  * 미션의 작전 정의. 스토리 미션은 chapterId 의 챕터를 쓰고, 일반 미션은 종류별 기본 작전을 쓴다.
  * 일반 미션은 전용 정의(content/operations.ts)를 먼저 쓰고, 없으면 같은 목표의 챕터를 빌린다.
+ * 같은 회수라도 공중에서 폭파한 비행체의 잔해는 자기 정의(content/debrisMission.ts)가 있다.
  */
 export function missionChapter(mission: MissionOffer): ChapterDef {
   if (mission.chapterId) {
     const ch = CHAPTERS.find((c) => c.id === mission.chapterId) ?? findCovertOperation(mission.chapterId);
     if (ch) return ch;
   }
+  if (mission.origin === 'debris') return DEBRIS_OPERATION;
   const own = GENERAL_OPERATIONS[mission.kind];
   if (own) return own;
   const byKind = CHAPTERS.find((c) => MISSION_KIND_OF[c.objective.kind] === mission.kind);
