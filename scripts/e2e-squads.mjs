@@ -130,6 +130,8 @@ await shots('3-debrief');
 await backToBase();
 c = await camp();
 check('기록: 출격 1, 성공 1', c.squads[0].sorties === 1 && c.squads[0].successes === 1, JSON.stringify(c.squads[0]));
+const grown = c.squads[0].points;
+check('누적 점수: 이번 작전의 분대 레벨 + 성공 10', grown >= 11 && grown <= 40, `${grown}점`);
 const flown = run1.squad.map((s) => s.id);
 const rested = c.roster.filter((s) => !flown.includes(s.id));
 check('피로: 출격한 대원만 쌓인다', flown.every((id) => (c.roster.find((s) => s.id === id)?.fatigue ?? 1) > 0) && rested.every((s) => s.fatigue === 0), JSON.stringify(c.roster.map((s) => s.fatigue)));
@@ -179,6 +181,8 @@ check('전투: 섞이면 분대장 보너스가 꺼진다', run2.leader === -1 &
 check('전투: 지친 대원도 출격했다', run2.squad.some((s) => s.id === officer && s.tired));
 check('귀환 결과: 혜택 없음', /분대 혜택 없이/.test(await page.locator('.debrief-squad').textContent()));
 await backToBase();
+const mixedGain = (await camp()).squads[0].points - grown;
+check('누적 점수: 다른 대원이 섞이면 절반만 쌓인다', mixedGain >= 5 && mixedGain <= 20, `+${mixedGain}점`);
 await tab('barracks');
 check('병영 명단에 소속과 피로', (await page.locator('.soldier-squad').count()) >= c.roster.length - 1 && (await page.locator('.soldier-row .fatigue-tag').count()) > 0);
 await shots('6-barracks');
