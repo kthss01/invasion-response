@@ -4,7 +4,7 @@
 // 걸린 시간과 실제 프레임 간격을 잰다. 다른 세션이 함께 돌면 CPU 부하가 커서 절댓값보다 같은 조건의 전후 비교로 읽는다.
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4421/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4421/invasion-response/';
 const seconds = Number(process.argv[3] ?? 4);
 const browser = await chromium.launch({ channel: 'chrome' });
 try {

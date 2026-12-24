@@ -4,7 +4,7 @@
 // 사용법: node scripts/enhanced-hitch.mjs <e2e 빌드 URL> [회차=1] [off]   (off = 효과를 켜지 않는 대조군)
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4701/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4701/invasion-response/';
 const rounds = Number(process.argv[3] ?? 1);
 const on = process.argv[4] !== 'off';
 for (let i = 1; i <= rounds; i++) {

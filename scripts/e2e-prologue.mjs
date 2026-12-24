@@ -3,7 +3,7 @@
 // 사용법: node scripts/e2e-prologue.mjs <E2E 빌드 URL>
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4642/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4642/invasion-response/';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
 const errors = [];

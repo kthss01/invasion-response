@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const dir = process.argv[3] ?? 'screenshots';
 mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });

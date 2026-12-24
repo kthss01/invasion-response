@@ -7,7 +7,7 @@ import { BALANCE, type EnemyKind, type UpgradeId, type WeaponId } from './balanc
 import { findEnemyResearch } from './research';
 import type { AlienKind, AlienSkin, CrowdKind, LootKind } from './visuals';
 
-export const GAME_TITLE = 'Survivors Lab';
+export const GAME_TITLE = 'Invasion Response';
 export const GAME_SUBTITLE = '침공 첫날';
 /** 타이틀 화면 한 줄 상황 설명 (시나리오 가안) */
 export const GAME_BRIEFING = '통신이 끊긴 도시 외곽. 몰려오는 외계 군집을 막고 에너지 시료로 장비를 강화해 구조 신호를 지켜라.';

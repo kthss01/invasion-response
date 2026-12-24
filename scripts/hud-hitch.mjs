@@ -6,7 +6,7 @@
 import { chromium } from 'playwright-core';
 import { writeFileSync } from 'node:fs';
 
-const url = process.argv[2] ?? 'http://localhost:4701/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4701/invasion-response/';
 const cases = (process.argv[3] ?? 'none,cooldown,active,spent,downed').split(',');
 const rounds = Number(process.argv[4] ?? 3);
 const result = Object.fromEntries(cases.map((c) => [c, []]));

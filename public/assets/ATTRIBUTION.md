@@ -1,7 +1,7 @@
 # 그래픽·에셋 출처 기록
 
 - 최종 갱신: 2026-12-18 KST (Claude Code, 외계인 침공 테마 P1 B안 에셋 적용)
-- 이 파일은 배포 사이트(`/survivors-lab/assets/ATTRIBUTION.md`)에도 함께 공개된다.
+- 이 파일은 배포 사이트(`/invasion-response/assets/ATTRIBUTION.md`)에도 함께 공개된다.
 
 ## 크레딧
 

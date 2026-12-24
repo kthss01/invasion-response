@@ -50,8 +50,8 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
           }
           set -o pipefail
-          measure "현재 (${GITHUB_SHA::7})" http://localhost:4174/survivors-lab/
-          if [ -d compare/dist-e2e ]; then measure "비교 대상" http://localhost:4175/survivors-lab/; fi
+          measure "현재 (${GITHUB_SHA::7})" http://localhost:4174/invasion-response/
+          if [ -d compare/dist-e2e ]; then measure "비교 대상" http://localhost:4175/invasion-response/; fi
 
   hud:
     name: 분대 HUD 시간 기준 검사

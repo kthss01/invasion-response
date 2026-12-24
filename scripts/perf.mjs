@@ -4,7 +4,7 @@
 // --no-sprites: 스프라이트 캐시 대신 도형 폴백 경로로 그려 비교한다.
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const warmup = Number(process.argv[3] ?? 5);
 const measure = Number(process.argv[4] ?? 20);
 const headed = process.argv.includes('--headed');

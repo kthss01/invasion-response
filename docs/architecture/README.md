@@ -1,4 +1,4 @@
-# Survivors Lab 기술 설계
+# Invasion Response 기술 설계
 상태: 기술 기준 제안 (기획 초안·QA 연계 확인) · 작성: 2026-12-18 · 대상: 웹 브라우저 / GitHub Pages
 
 > 최신 사용자 결정(2026-12-18): [외계인 침공 / 2D 뱀서류](../decisions/2026-12-18-alien-invasion-2d.md). 아래의 주제 미정 기록은 설계 당시 상태다. 기존 TS/Canvas 2D/Vite를 유지하는 [다음 테마 작업 명세](../tasks/02-alien-invasion-2d-theme.md)를 참고한다. 3D 엔진·모델 런타임 도입이 필요한 작업이 아니다.

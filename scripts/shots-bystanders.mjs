@@ -2,7 +2,7 @@
 // 사용법: node scripts/shots-bystanders.mjs <e2e 빌드 URL> [저장 폴더]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4752/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4752/invasion-response/';
 const dir = process.argv[3] ?? 'docs/worklogs/img/2026-12-24-bystanders';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

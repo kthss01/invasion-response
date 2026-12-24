@@ -104,7 +104,7 @@ function serve(dir, p) {
     s.once('exit', (code) => reject(new Error(`서버 시작 실패 (${dir}, 포트 ${p}, 코드 ${code})\n${err}`)));
   });
 }
-const url = { dist: `http://localhost:${port}/survivors-lab/`, e2e: `http://localhost:${port + 1}/survivors-lab/` };
+const url = { dist: `http://localhost:${port}/invasion-response/`, e2e: `http://localhost:${port + 1}/invasion-response/` };
 await Promise.all([existsSync('dist/index.html') && serve('dist', port), existsSync('dist-e2e/index.html') && serve('dist-e2e', port + 1)]);
 
 function runOne(name, round) {

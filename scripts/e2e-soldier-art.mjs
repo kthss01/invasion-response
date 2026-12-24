@@ -4,7 +4,7 @@
 // 사용법: node scripts/e2e-soldier-art.mjs <URL> [스크린샷 폴더] [접두어]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4551/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4551/invasion-response/';
 const shotDir = process.argv[3];
 const prefix = process.argv[4] ?? '';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });

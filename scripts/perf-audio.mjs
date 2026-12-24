@@ -5,7 +5,7 @@
 // 자동 재생 정책을 끄고(Chrome 플래그) 첫 입력 없이도 AudioContext 를 실행한다.
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4191/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4191/invasion-response/';
 const warmup = Number(process.argv[3] ?? 4);
 const measure = Number(process.argv[4] ?? 15);
 const headed = process.argv.includes('--headed');

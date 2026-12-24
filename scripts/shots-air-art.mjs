@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4521/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4521/invasion-response/';
 const dir = process.argv[3] ?? 'docs/worklogs/img/2026-12-23-air-art';
 const prefix = process.argv[4] ?? 'after';
 const only = process.argv[5]?.split(',');

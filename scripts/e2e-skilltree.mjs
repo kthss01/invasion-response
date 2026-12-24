@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4501/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4501/invasion-response/';
 const shotDir = process.argv[3];
 const before = process.argv.includes('--before');
 if (shotDir) mkdirSync(shotDir, { recursive: true });

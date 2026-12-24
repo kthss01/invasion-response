@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4642/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4642/invasion-response/';
 const dir = process.argv[3] ?? 'docs/worklogs/img/2026-12-23-prologue';
 const only = process.argv.slice(4).map(Number);
 mkdirSync(dir, { recursive: true });

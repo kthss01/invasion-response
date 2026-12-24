@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4631/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4631/invasion-response/';
 const dir = process.argv[3];
 const prefix = process.argv[4] ?? 'after';
 const checking = prefix !== 'before';

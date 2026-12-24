@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { pinCampaignSeed, scanUntilCard, startNewCampaign } from './lib/campaign.mjs';
 
-const url = process.argv[2] ?? 'http://localhost:4422/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4422/invasion-response/';
 const dir = process.argv[3] ?? 'shots-intercept';
 const W = Number(process.argv[4] ?? 1366);
 const H = Number(process.argv[5] ?? 768);

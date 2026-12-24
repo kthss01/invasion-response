@@ -3,7 +3,7 @@
 // 사용법: node scripts/perf-air.mjs <e2e 빌드 URL> [warmup초] [측정초] [--headed] [--only=이름 일부]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const warmup = Number(process.argv[3] ?? 4);
 const measure = Number(process.argv[4] ?? 12);
 const headed = process.argv.includes('--headed');

@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import { fxScene } from './lib/fx-scene.mjs';
 
 const args = process.argv.slice(2);
-const url = args.find((a) => a.startsWith('http')) ?? 'http://localhost:4174/survivors-lab/';
+const url = args.find((a) => a.startsWith('http')) ?? 'http://localhost:4174/invasion-response/';
 const opt = (name, def) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : def);
 const enemies = opt('--enemies', 600);
 const measure = opt('--measure', 6);

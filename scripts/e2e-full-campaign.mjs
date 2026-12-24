@@ -13,7 +13,7 @@ import { chromium } from 'playwright-core';
 import { clearCards, pinCampaignSeed, scanUntilCard, startNewCampaign } from './lib/campaign.mjs';
 import { clickMarker } from './lib/map.mjs';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const shotDir = process.argv[3];
 const seed = Number(process.env.SL_SEED ?? 20261223);
 if (shotDir) mkdirSync(shotDir, { recursive: true });

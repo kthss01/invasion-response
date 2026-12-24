@@ -84,7 +84,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: builds
-      - name: 하위 경로(/survivors-lab/) 브라우저 검사
+      - name: 하위 경로(/invasion-response/) 브라우저 검사
         run: node scripts/run-checks.mjs group:${{ matrix.group }} --jobs 2 --logs check-logs
       - name: 실패 기록 올리기
         if: failure()
@@ -107,6 +107,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }} # 저장소 이름이 바뀌어도 실제 배포 주소를 검사한다
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
@@ -124,4 +126,4 @@ jobs:
       - name: 실제 Pages 주소 스모크 테스트
         run: |
           sleep 20
-          node scripts/smoke.mjs "https://kthss01.github.io/survivors-lab/?v=${{ github.sha }}"
+          node scripts/smoke.mjs "${{ needs.deploy.outputs.page_url }}?v=${{ github.sha }}"

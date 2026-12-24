@@ -4,7 +4,7 @@
 // 사용법: node scripts/e2e-squad-hud.mjs <URL> [스크린샷 폴더]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const shotDir = process.argv[3];
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 // 기기 배율 2: 확대 스크린샷에서 픽셀 자세가 보이도록 (성능 측정도 이 배율에서 한다 — 더 엄격)

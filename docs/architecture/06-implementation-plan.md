@@ -19,7 +19,7 @@
 
 ## 인수 요청 예시
 ```text
-https://github.com/kthss01/survivors-lab 의 최신 main을 가져오고
+https://github.com/kthss01/invasion-response 의 최신 main을 가져오고
 README.md, AGENTS.md, CLAUDE.md, WORKFLOW.md, docs/planning/ROADMAP.md,
 docs/research/, docs/design/, docs/architecture/, docs/decisions/,
 docs/tasks/01-v0.1-implementation.md 를 읽어주세요.

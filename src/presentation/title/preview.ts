@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from './mod
 import { TitleScreen } from './titleScreen';
 
 export const MOCK_CREDITS: TitleViewModel['credits'] = [
-  { title: '■ 기획·개발', lines: ['Survivors Lab 프로젝트', '설계·구현 보조: Claude Code'] },
+  { title: '■ 기획·개발', lines: ['Invasion Response 프로젝트', '설계·구현 보조: Claude Code'] },
   {
     title: '■ 그래픽',
     lines: ['Sci-Fi Facility Asset Pack — Murphy’s Dad (CC0 1.0)', '외계체·대원·지도·표장·아이콘: 프로젝트 자체 제작(코드로 그림)'],

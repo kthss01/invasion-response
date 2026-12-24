@@ -1,10 +1,10 @@
 // 기지 단면도 전후 비교 캡처: 같은 목업 기지, 같은 크기(1366×768, 1920×1080), 방 부분 3배 확대.
 // 사용법: node scripts/shots-basebuild.mjs <E2E 빌드 URL> <폴더> <접두어(before|after)>
-//   예: npm run build:e2e && node scripts/serve.mjs dist-e2e 4561 & node scripts/shots-basebuild.mjs http://localhost:4561/survivors-lab/ docs/worklogs/img/2026-12-23-basebuild-art before
+//   예: npm run build:e2e && node scripts/serve.mjs dist-e2e 4561 & node scripts/shots-basebuild.mjs http://localhost:4561/invasion-response/ docs/worklogs/img/2026-12-23-basebuild-art before
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4561/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4561/invasion-response/';
 const dir = process.argv[3] ?? 'shots';
 const prefix = process.argv[4] ?? 'shot';
 mkdirSync(dir, { recursive: true });

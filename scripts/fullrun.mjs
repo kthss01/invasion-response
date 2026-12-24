@@ -8,7 +8,7 @@ import { pinCampaignSeed, startNewCampaign } from './lib/campaign.mjs';
 
 const campaign = process.argv.includes('--campaign');
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const base = args[0] ?? 'http://localhost:4174/survivors-lab/';
+const base = args[0] ?? 'http://localhost:4174/invasion-response/';
 const url = campaign ? `${base}${base.includes('?') ? '&' : '?'}campaign` : base;
 const shotDir = args[1];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-precise-memory-info'] });

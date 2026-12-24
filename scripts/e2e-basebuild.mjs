@@ -1,11 +1,11 @@
 // 기지 단면도(건설) 화면 E2E: 실제 건설 규칙 + 목업 자원으로 화면을 띄워
 // 칸 선택(캔버스 클릭)·굴착·건설 메뉴·부족 사유·미리보기·철거·취소·시간 진행·키보드·좁은 화면을 확인한다.
 // 사용법: node scripts/e2e-basebuild.mjs <E2E 빌드 URL> [스크린샷 폴더]
-//   예: npm run build:e2e && node scripts/serve.mjs dist-e2e 4174 & node scripts/e2e-basebuild.mjs http://localhost:4174/survivors-lab/ docs/worklogs/img/2026-12-19-base-build
+//   예: npm run build:e2e && node scripts/serve.mjs dist-e2e 4174 & node scripts/e2e-basebuild.mjs http://localhost:4174/invasion-response/ docs/worklogs/img/2026-12-19-base-build
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const shotDir = process.argv[3];
 if (shotDir) mkdirSync(shotDir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -76,7 +76,8 @@ const power = await h(() => {
 check('전력 막대 (사용 / 공급)', /^\d+\/\d+$/.test(power.attr), power.attr);
 check('작업 대기열이 규칙 상태와 같다', first.queue === first.jobs && first.jobs >= 3, `${first.queue} / ${first.jobs}`);
 const f0 = await h(() => window.__slBaseBuild.screen.frames);
-await page.waitForTimeout(300);
+// 바쁜 컴퓨터에서는 0.3초에 네 장을 못 그린다. 멈춰 있으면 5초 뒤 아래 검사가 실패로 잡는다
+await page.waitForFunction((n) => window.__slBaseBuild.screen.frames > n, f0 + 3, { timeout: 5000 }).catch(() => {});
 check('단면도 애니메이션 (프레임 진행)', (await h(() => window.__slBaseBuild.screen.frames)) > f0 + 3);
 await shot('1-overview');
 

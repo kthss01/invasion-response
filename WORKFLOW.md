@@ -56,7 +56,7 @@ Claude의 사용량 제한 또는 세션 종료가 임박하면 새 기능 확�
 
 ## 6. 배포 및 검토
 
-GitHub Pages 목표 주소: https://kthss01.github.io/survivors-lab/
+GitHub Pages 목표 주소: https://kthss01.github.io/invasion-response/
 
 - 배포 설정, 빌드 경로, 정적 리소스 로딩을 검증한다.
 - 빌드 성공과 실제 서비스 접속 및 플레이 확인을 구분하여 기록한다.

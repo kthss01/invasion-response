@@ -1,11 +1,11 @@
 // 기지 시설 네 화면(정비소·연구실·훈련소·병영) 전후 비교 캡처와 배치 점검 (결정 57).
 // 같은 목업 기지와 같은 새 캠페인을 1366×768, 1920×1080 으로 찍고 가로 넘침, 버튼 겹침, 작은 글자를 센다.
 // 사용법: node scripts/shots-facility.mjs <E2E 빌드 URL> <폴더> <접두어(before|after)> [화면 ...]
-//   예: node scripts/serve.mjs dist-e2e 4581 & node scripts/shots-facility.mjs http://localhost:4581/survivors-lab/ docs/worklogs/img/2026-12-23-facility-screens before
+//   예: node scripts/serve.mjs dist-e2e 4581 & node scripts/shots-facility.mjs http://localhost:4581/invasion-response/ docs/worklogs/img/2026-12-23-facility-screens before
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4581/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4581/invasion-response/';
 const dir = process.argv[3] ?? 'shots';
 const prefix = process.argv[4] ?? 'shot';
 const TABS = process.argv.length > 5 ? process.argv.slice(5) : ['engineering', 'lab', 'training', 'barracks'];

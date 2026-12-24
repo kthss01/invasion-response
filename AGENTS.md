@@ -1,6 +1,6 @@
 # Codex / ChatGPT 작업 지침
 
-이 저장소는 Survivors Lab 뱀서류 웹게임 프로젝트다.
+이 저장소는 Invasion Response 뱀서류 웹게임 프로젝트다.
 
 먼저 README.md, WORKFLOW.md, docs/planning/ROADMAP.md 및 관련 작업 문서를 읽는다.
 

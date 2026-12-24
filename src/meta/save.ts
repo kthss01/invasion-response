@@ -33,7 +33,10 @@ export const SCHEMA_VERSION = 17;
 const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
-/** 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다 */
+/**
+ * 같은 origin 의 다른 저장과 겹치지 않도록 접두어를 쓴다.
+ * 게임 이름은 Invasion Response 로 바뀌었지만 키는 그대로 둔다. 바꾸면 하던 캠페인을 잃는다 (결정 95)
+ */
 export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';

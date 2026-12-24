@@ -3,7 +3,7 @@
 // 사용법: node scripts/e2e-chapters.mjs <URL> [스크린샷 폴더]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const shotDir = process.argv[3];
 /** 작전 수 (src/content/chapters.ts CHAPTERS). 작전을 늘리면 여기와 아래 '마지막 작전' 절을 함께 고친다 */
 const OPERATIONS = 7;

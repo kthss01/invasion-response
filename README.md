@@ -1,9 +1,9 @@
-# Survivors Lab
+# Invasion Response
 
 외계 침공에 맞서 특수부대를 지휘하는 2D 탑다운 뱀서류 웹게임이다. 기지를 운영하며 분대를 키우고, 지상 작전과 요격 공중전을 오가며 7챕터 캠페인을 진행한다. 설치 없이 브라우저에서 실행한다.
 
-- **플레이**: https://kthss01.github.io/survivors-lab/ (main에 푸시할 때마다 자동 배포)
-- 저장소 이름과 게임 이름은 작업용 가칭이다. 확정된 적이 없다.
+- **플레이**: https://kthss01.github.io/invasion-response/ (main에 푸시할 때마다 자동 배포)
+- 2026-12-24에 게임 이름을 Survivors Lab에서 Invasion Response로 바꿨다(결정 95). 옛 플레이 주소는 열리지 않는다.
 - XCOM: Enemy Unknown의 시스템을 참고한 비공식 팬 프로젝트다. 이름·그림·음악은 직접 만들거나 사용 권한을 확인한 것만 쓴다([에셋 출처](public/assets/ATTRIBUTION.md)).
 
 ## 지금 할 수 있는 것

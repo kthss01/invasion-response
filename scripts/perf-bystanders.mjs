@@ -2,7 +2,7 @@
 // 사용법: node scripts/perf-bystanders.mjs <e2e 빌드 URL> [적 수] [구간 초] [반복]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4752/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4752/invasion-response/';
 const n = Number(process.argv[3] ?? 600);
 const sec = Number(process.argv[4] ?? 7);
 const rounds = Number(process.argv[5] ?? 3);

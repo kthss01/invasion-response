@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 import { clearCards, pinCampaignSeed, scanUntilCard, startNewCampaign } from './lib/campaign.mjs';
 import { mapMarkers, measureFacing } from './lib/map.mjs';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const shotDir = process.argv[3];
 if (shotDir) mkdirSync(shotDir, { recursive: true });
 /** 자기 영역 중 이만큼은 드러나 있어야 누를 수 있다고 본다 */

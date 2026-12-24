@@ -14,7 +14,7 @@
 ## 개발 명령 계약(기존 명령을 유지하고 없는 것은 후속 추가)
 - npm ci (CI; lockfile 필수) / npm run dev / npm run typecheck / npm run lint / npm run validate:content / npm run test (Vitest run) / npm run build (tsc + Vite) / npm run preview / npm run test:e2e (Playwright).
 - T0에서 빈 카탈로그나 최소 fixture를 최초 validate 대상으로 구성. Node 버전 .nvmrc 및 engines, packageManager 및 lockfile 커밋. 단일 package root, dist/·node_modules/·test-results/·playwright-report/ gitignore.
-- Vite config는 현재 base='./' 상대 경로(하위 경로와 로컬에 유리)를 유지하되 E2E에서 실제 '/survivors-lab/' 하위 경로로 dist를 서빙하여 검증한다. 공식 문서의 명시적 '/survivors-lab/'도 대안이다. 라우터 불필요(장면 상태 전이만), 절대 '/assets/...' 참조 금지. public 파일은 import.meta.env.BASE_URL + 'assets/...'로 접근, 번들 내부 import는 Vite가 경로 처리. 폰트/atlas/audio 파일도 포함, URL decode/대소문자 체크. 외부 CDN/서버 필요 없음.
+- Vite config는 현재 base='./' 상대 경로(하위 경로와 로컬에 유리)를 유지하되 E2E에서 실제 '/invasion-response/' 하위 경로로 dist를 서빙하여 검증한다. 공식 문서의 명시적 '/invasion-response/'도 대안이다. 라우터 불필요(장면 상태 전이만), 절대 '/assets/...' 참조 금지. public 파일은 import.meta.env.BASE_URL + 'assets/...'로 접근, 번들 내부 import는 Vite가 경로 처리. 폰트/atlas/audio 파일도 포함, URL decode/대소문자 체크. 외부 CDN/서버 필요 없음.
 
 ## Actions 설계(설계만, Claude가 실제 설정 작성)
 기존 .github/workflows/deploy.yml 유지 및 보완. PR 및 main push/수동 workflow_dispatch. 
@@ -31,7 +31,7 @@ flowchart LR
   DEPLOY --> LIVE[실제 URL 스모크 + 수동 플레이]
 ```
 - validate/build/test job contents:read. Pages artifact 업로드는 main에서만; deploy job needs:build, if github.ref == 'refs/heads/main' 및 push/workflow_dispatch, permissions pages:write + id-token:write, environment github-pages, deploy 출력 page_url 연결. PR/fork에서 권한 상승/배포 금지. 공식 Vite/GitHub 템플릿 기준 검증된 action 버전 또는 commit SHA pin(코드 작성 시 현행 버전 확인). 해당 workflow의 concurrency는 PR/ref별 검증; Pages deploy는 별도 concurrency 'github-pages'로 배포 순서 충돌 방지. 실행 실패 시 deploy 금지, 직전 배포본 유지.
-- 로드맵 최신 기록에 따르면 사용자가 Pages repo Settings → Pages → Source: GitHub Actions 설정 완료를 통보했다. 현재 작업에서 설정을 직접 검증하지 않았으므로 Claude가 workflow 실행 및 실제 배포로 확인하고, 추가 권한이 필요할 때만 요청한다. GitHub Pages 목표 URL https://kthss01.github.io/survivors-lab/ (현재 미배포). 서버 접속·페이지 설정을 이 문서 작업에서 변경하지 않는다.
+- 로드맵 최신 기록에 따르면 사용자가 Pages repo Settings → Pages → Source: GitHub Actions 설정 완료를 통보했다. 현재 작업에서 설정을 직접 검증하지 않았으므로 Claude가 workflow 실행 및 실제 배포로 확인하고, 추가 권한이 필요할 때만 요청한다. GitHub Pages 목표 URL https://kthss01.github.io/invasion-response/ (현재 미배포). 서버 접속·페이지 설정을 이 문서 작업에서 변경하지 않는다.
 - 배포 인수: Actions build/test/deploy 모두 성공, 실제 URL index JS/CSS/assets HTTP 200, 캐시 없는 최초 접속 및 새로고침, 게임 시작→결과→재도전, Console 오류 없음. link/source와 실제 deployed commit SHA 기록. 문제가 발생하면 정상 커밋을 revert하고 확인된 CI 재배포; 강제푸시/수동 dist 커밋 금지.
 - 공개 저장소: client bundle에 secret 또는 환경변수로 비밀 주입 금지. 정적 파일만 deploy. 외부 코드/에셋 사용 시 라이선스 기록. 데이터 저장 내용은 민감정보 미포함.
 

@@ -4,7 +4,7 @@
 // 사용법: node scripts/e2e.mjs <URL> [스크린샷 폴더]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const shotDir = process.argv[3];
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -99,7 +99,7 @@ const squadInfo = () =>
 
 await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
-check('QA-01 타이틀', await visible('Survivors Lab'));
+check('QA-01 타이틀', await visible('Invasion Response'));
 
 // 시작: Enter 한 번에 런이 한 번만 시작되는지 (포커스된 버튼 기본 동작과 중복 방지)
 await page.evaluate(() => {
@@ -275,7 +275,7 @@ check('QA-07 시간 초과 패배 (수송기 탑승 후, 검증 훅이 착륙을
 // 타이틀 복귀
 await page.getByRole('button', { name: '타이틀로' }).click();
 await page.waitForTimeout(200);
-check('타이틀 복귀', (await snap()).mode === 'title' && (await visible('Survivors Lab')));
+check('타이틀 복귀', (await snap()).mode === 'title' && (await visible('Invasion Response')));
 
 // 재시작 시 런별 연출 상태 초기화 (파동·피해 숫자·처치 효과·흔들림)
 {

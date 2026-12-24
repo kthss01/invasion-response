@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { pinCampaignSeed, scanUntilCard, startNewCampaign } from './lib/campaign.mjs';
 
-const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4174/invasion-response/';
 const shotDir = process.argv[3];
 const SAVE_KEY = 'survivors-lab:save:campaign';
 if (shotDir) mkdirSync(shotDir, { recursive: true });

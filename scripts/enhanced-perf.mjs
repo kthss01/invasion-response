@@ -4,7 +4,7 @@
 // 같은 빌드, 같은 시드, 같은 부하에서 번갈아 재므로 컴퓨터의 다른 부하가 두 쪽에 비슷하게 섞인다. 약 1분 걸린다.
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4701/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4701/invasion-response/';
 const [n, rounds, sec] = [process.argv[3] ?? 200, process.argv[4] ?? 3, process.argv[5] ?? 5].map(Number);
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const all = { plain: [], enhanced: [] };

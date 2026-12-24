@@ -3,7 +3,7 @@
 // 사용법: node scripts/smoke.mjs <URL> [스크린샷 폴더]
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4173/survivors-lab/';
+const url = process.argv[2] ?? 'http://localhost:4173/invasion-response/';
 // 두 번째 인자가 --play 같은 옵션이면 스크린샷 폴더가 아니다
 const shotDir = process.argv[3]?.startsWith('--') ? undefined : process.argv[3];
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -27,7 +27,7 @@ await page.goto(url, { waitUntil: 'load' });
 // 이전 실행의 저장이 남아 있으면 지운다 (새 캠페인부터 확인)
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: 'load' });
-check('타이틀 표시', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
+check('타이틀 표시', await page.getByRole('heading', { name: 'Invasion Response' }).isVisible());
 check('디버그 훅 미노출', await page.evaluate(() => !('__sl' in window)));
 check('저장 없음 → 이어하기 숨김', (await page.getByRole('button', { name: /이어하기/ }).count()) === 0);
 await shot('title');
@@ -39,7 +39,7 @@ check('테스트 모드 화면 + "결과는 캠페인에 반영되지 않음"', 
 check('테스트 모드는 캠페인 저장을 만들지 않음', await page.evaluate(() => localStorage.getItem('survivors-lab:save:campaign') === null));
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
-check('테스트 모드 → Esc → 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
+check('테스트 모드 → Esc → 타이틀', await page.getByRole('heading', { name: 'Invasion Response' }).isVisible());
 
 // ---------- 캠페인 흐름: 새 캠페인 → 지구본 ↔ 기지 건설 → 작전실 → 출격 ----------
 await page.getByRole('button', { name: /새 캠페인/ }).click();
@@ -142,7 +142,7 @@ if (playIdx > 0) {
 
 // 새로고침 후에도 정상 로딩: 저장이 있으니 이어하기, 런 도중 끊긴 작전은 철수로 처리된다
 await page.reload({ waitUntil: 'load' });
-check('새로고침 후 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
+check('새로고침 후 타이틀', await page.getByRole('heading', { name: 'Invasion Response' }).isVisible());
 const cont = page.getByRole('button', { name: /이어하기/ });
 check('저장 → 이어하기 표시', await cont.isVisible());
 await cont.click();

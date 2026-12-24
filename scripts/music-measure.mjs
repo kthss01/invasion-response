@@ -28,7 +28,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto(`http://localhost:${port}/survivors-lab/`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${port}/invasion-response/`, { waitUntil: 'load' });
   await page.waitForFunction(() => '__slAudio' in window);
   const t0 = Date.now();
   const tracks = await page.evaluate(
