@@ -24,13 +24,16 @@
 | [07-soldier-progression](design/07-soldier-progression.md) | 계급, 능력, 스킬 트리 |
 | [08-level-design](design/08-level-design.md) | 난이도 곡선과 측정 |
 | [08-ui-design-system](design/08-ui-design-system.md) | 화면 색·글자·버튼 규칙 |
-| [09-enhanced-soldiers](design/09-enhanced-soldiers.md) | 기계화·유전자·사이오닉 (계획만) |
+| [09-enhanced-soldiers](design/09-enhanced-soldiers.md) | 기계화·유전자·사이오닉. 기갑병과 감응병의 새 기준은 18 |
 | [10-art-direction](design/10-art-direction.md) | 그림의 공통 기준 |
 | [11-missions-and-maps](design/11-missions-and-maps.md) | 임무 종류, 엄폐물, 실내 맵 |
 | [12-rival-faction-and-covert-ops](design/12-rival-faction-and-covert-ops.md) | 인간 적 조직, 비밀 작전 |
-| [13-base-defense](design/13-base-defense.md) | 기지 방어전 (계획만) |
+| [13-base-defense](design/13-base-defense.md) | 기지 방어전 (테스트 모드에만 있음) |
 | [14-prologue](design/14-prologue.md) | 새 캠페인 프롤로그 |
-| [15-survivor-shift](design/15-survivor-shift.md) | 뱀서 전환: 전투 중 분대 레벨과 많은 적 (테스트 모드용 첫 버전 구현 중) |
+| [15-survivor-shift](design/15-survivor-shift.md) | 뱀서 전환: 전투 중 분대 레벨과 많은 적, 전술 16종 |
+| [16-squads-and-fatigue](design/16-squads-and-fatigue.md) | 분대 배속, 피로도, 모집 |
+| [17-health-cells](design/17-health-cells.md) | 체력 칸 |
+| [18-identity-overhaul](design/18-identity-overhaul.md) | **병과 스킬, 분대 특기와 누적 레벨, 장교 지휘, 기갑병·감응병의 특색.** 02·07·09·16과 어긋나면 이 문서가 기준이다 |
 
 ## 작업 (`tasks/`)
 

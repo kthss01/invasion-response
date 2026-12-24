@@ -5,6 +5,8 @@
 - 사용자 원문: "엑스컴 1 기준으로 mec, 사이오닉, 유전자 강화병 이런 거 있지. 이거 적용할 준비 해 줘. 먼저 계획만 잡아 줘. 다른 작업 끝나면 요청해 볼게"
 - 이름과 수치는 모두 [잠정]이다. 원작의 이름, 그림, 문구는 쓰지 않는다.
 
+> **2026-12-25 개편 (결정 106)**: 기갑병의 막아서기와 능력, 감응병의 능력·시험·성장 수치는 [18 문서](18-identity-overhaul.md) 5절과 6절이 새 기준이다. 아래 4절과 6절의 표는 처음 구현한 값이다.
+
 ## 1. 원작 구조 (팬 위키 기준)
 
 출처: UFOpaedia [기계화 병사](https://www.ufopaedia.org/index.php/MEC_Trooper_(EU2012)), [유전자 강화](https://www.ufopaedia.org/index.php/Gene_Mods_(EU2012)), [사이오닉](https://www.ufopaedia.org/index.php/Psionic_(EU2012)), [강화 재료](https://www.ufopaedia.org/index.php/Meld_(EU2012)). 게임에서 직접 확인하지는 않았다.
