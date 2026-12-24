@@ -176,6 +176,7 @@ const SIMPLE: Record<string, SoundId> = {
   squadHeal: 'squad_heal',
   fallbackHeal: 'squad_heal',
   pulse: 'pulse_wave',
+  hordeShock: 'pulse_wave', // 보스 둘레의 무리가 밀려난다 (결정 98)
   levelUp: 'level_up',
   bossSpawned: 'boss_spawn',
   bossTelegraph: 'boss_telegraph',
@@ -233,6 +234,7 @@ const SIMPLE: Record<string, SoundId> = {
 
 /** 알지만 소리를 내지 않는 이벤트: 같은 틱의 다른 이벤트가 소리를 낸다 */
 const SILENT_EVENTS = new Set([
+  'coverFireStarted', // 같은 틱의 radio 가 소리를 낸다
   'allyDowned', // 아군 방어조: 한 사람씩은 조용히, 조가 무너질 때만 알린다 (allyGroupLost)
   'allyKilled',
   'vehicleHurt', // 호송 차량 피격: 0.5초마다 날 수 있다
@@ -350,8 +352,8 @@ const SHELL_FIRST_DELAY = 0.2;
 const RELOAD_TIMEOUT = 8;
 /** 장전음을 빨리 감는 최대 배율. 카빈 직접 장전(약 1.7배)까지 그림과 맞는다 */
 const RELOAD_RATE_MAX = 2;
-/** 산탄 자동 박자 최대 수 (탄창 6발 + 확장 탄창 여유) */
-const SHELL_MAX = 9;
+/** 산탄 자동 박자 최대 수 (펌프 산탄총 10발 × 확장 탄창 1.5 × 대용량 탄창 1.25) */
+const SHELL_MAX = 19;
 
 interface ReloadTrack {
   /** squad 인덱스, 모르면 -1 */
@@ -378,6 +380,7 @@ export const HANDLED_EVENTS: readonly string[] = [
   'enemyHit',
   'explosion',
   'dropshipTakeoff',
+  'coverShot',
   'bossPhase',
   'bossAction',
   'linkBroken',
@@ -736,6 +739,10 @@ export class RunAudioDirector {
           // 엔진 상승음 + 긴장을 푸는 짧은 테마 (결정 52)
           out.push({ id: 'extraction_complete', ...place(ev.x, ev.y) });
           out.push({ id: 'theme_takeoff' });
+          break;
+        case 'coverShot':
+          // 수송기 기관포 (결정 99): 쏘는 동안 반복음 하나를 이어 간다. 한 번 드르륵 쏘고 쉴 때 꼬리가 남는다
+          out.push({ id: 'dropship_cannon', sustain: 'cover', ...place(ev.x, ev.y) });
           break;
         case 'enemyHit':
           out.push({ id: HIT_SOUND[hitMaterial(ev)], ...place(ev.x, ev.y) });

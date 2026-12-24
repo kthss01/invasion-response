@@ -28,6 +28,7 @@ import { createLootRng } from './loot';
 import type { SoldierGenes } from './genes';
 import { createGarrison, type GarrisonState } from './garrison';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
+import type { BossReliefState } from './bossRelief';
 import { createShift, shiftEnabled, type ShiftRun } from './shift';
 import { openingBudget, shiftBalance } from './shiftHorde';
 import type { ComboId, TacticId } from '../content/survivorShift';
@@ -474,6 +475,8 @@ export interface Projectile {
   hitSlow?: { sec: number; mul: number };
   /** 뱀서 전환: 쓰러뜨린 무리를 지나간 횟수 (shiftHorde.ts) */
   passed?: number;
+  /** 보스를 겨눈 탄 (결정 98): 무리를 다치게 하며 지나간다. 값은 지나간 산 무리의 수 */
+  through?: number;
 }
 
 /** 적이 쏜 탄. 플레이어에 닿으면 사라지며 피해를 준다(무적 중이면 피해 없이 사라진다). */
@@ -543,6 +546,9 @@ export interface ExtractionState {
   openTick: number;
 }
 
+/** 충격파의 까닭: 보호막 붕괴, 체력 단계, 무력화, 확보 중, 처치 */
+export type HordeShockCause = 'shield' | 'wound' | 'suppressed' | 'hold' | 'killed';
+
 export type GameEvent =
   | PsiEvent // 감응병 (psi.ts)
   /** 기갑병 (mech.ts) */
@@ -583,6 +589,8 @@ export type GameEvent =
   | { type: 'gelBroken'; x: number; y: number }
   | { type: 'levelUp'; level: number }
   | { type: 'pulse'; x: number; y: number; radius: number }
+  /** 보스·지휘 개체가 흔들려 둘레의 무리가 밀려난다 (결정 98, bossRelief.ts) */
+  | { type: 'hordeShock'; x: number; y: number; radius: number; cause: HordeShockCause }
   | { type: 'bossSpawned' }
   | { type: 'bossTelegraph' }
   | { type: 'bossDash' }
@@ -674,6 +682,9 @@ export type GameEvent =
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */
   | { type: 'dropshipInbound'; x: number; y: number; cause: DropshipCause; arriveIn: number }
+  /** 수송기 엄호 사격 (결정 99): 쏘기 시작 / 한 발. gun = 0 왼쪽·1 오른쪽 포, (x, y) = 착탄점 */
+  | { type: 'coverFireStarted'; x: number; y: number }
+  | { type: 'coverShot'; gun: 0 | 1; x: number; y: number }
   /** 수송기 착륙·램프 개방 (탑승 시작) */
   | { type: 'dropshipLanded'; x: number; y: number }
   /** 대원 탑승. carried = 함께 태운 업힌 대원 index, 없으면 -1 */
@@ -815,6 +826,8 @@ export interface RunState {
   sandbox?: SandboxRunOptions;
   /** 뱀서 전환 진행 (RunLaunch.survivorShift 가 있을 때만 생긴다) */
   shift?: ShiftRun;
+  /** 적 떼 속의 보스전 (결정 98). 무리를 늘린 런에서 보스가 나온 뒤에만 있다 */
+  bossRelief?: BossReliefState;
   /** 기갑병의 기뢰·수리 안개·앞 방향 (mech.ts). 기갑병이 출격한 작전에만 있다 */
   mechFx?: MechFx;
   /** 전장의 일반인 (RunLaunch.bystanders 를 켠 런에만, bystanders.ts 결정 85) */

@@ -39,6 +39,7 @@ const LOOKS: Record<string, Partial<CardLook>> = {
   'bystander-street': { focus: 'squad', zoom: 1.8, time: 'dusk' }, // 일반인이 있는 거리 (결정 85)
   'boss-final': { focus: 'boss', zoom: 2, time: 'night', settle: 0.1 },
   'extraction-edge': { focus: 'dropship', zoom: 1.7, time: 'dusk' },
+  'extraction-cover': { focus: 'squad', zoom: 1.6, time: 'dusk', settle: 0.05 }, // 적 떼 속 탈출 (결정 99)
   'downed-rescue': { focus: 'downed', zoom: 3, time: 'day' },
   'low-ammo': { focus: 'squad', zoom: 2.8, time: 'dawn' },
   'packs-armor': { focus: 'kind:packLeader', zoom: 2.2, time: 'day' },

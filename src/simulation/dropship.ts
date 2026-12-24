@@ -3,6 +3,7 @@
 // 호출 계기: 목표 달성(자동, objectiveArrive), 탈출 요청(명령, requestArrive), 목표 미달성으로 제한 시간 도달(자동).
 // 모든 시각은 정수 틱이라 결정적이다. 승패 판정은 boss.ts checkOutcome 이 phase 'gone' 을 보고 한다.
 import { distSq } from '../core/math';
+import { updateCoverFire, type CoverFireState } from './coverFire';
 import { evacAllFound, evacRescue, objectiveAchieved, pickLandingZone, rushesToShip, type RescueObjectiveState } from './objectives';
 import { ticksPerSecond, type RunState, type Soldier } from './state';
 
@@ -35,6 +36,8 @@ export interface DropshipState {
   leftBehind: number[];
   /** 이미 보낸 도착 예고 무전 (남은 초) */
   calls: number[];
+  /** 엄호 사격 (결정 99, coverFire.ts). 쏘기 시작하기 전에는 없다 */
+  cover?: CoverFireState;
 }
 
 /** 도착 예고 무전을 보내는 남은 초 */
@@ -210,6 +213,7 @@ function depart(state: RunState, ship: DropshipState): void {
 /**
  * 매 틱 수송기 진행. 목표 진행 뒤, 승패 판정 전에 호출한다.
  * - 호출 전: 목표 달성이면 자동 호출, 목표 미달성으로 제한 시각이 가까우면(timeoutDispatchTick) 자동 호출.
+ * - 엄호 사격: 착륙 조금 전부터 이륙할 때까지 (coverFire.ts).
  * - 비행: 30·10초 전 무전, arriveTick 에 착륙(무전 "램프 개방").
  * - 착륙: boardInterval 마다 구역 안 활동 대원 한 명 탑승(업힌 대원 함께). 밖에 활동 대원이 없으면(모두 탔거나 쓰러짐)
  *   한 명이라도 탔을 때 즉시 이륙, 대기 시간이 끝나도 이륙.
@@ -227,6 +231,7 @@ export function updateDropship(state: RunState): void {
     if (!ship) return;
   }
   const d = state.balance.dropship;
+  updateCoverFire(state, ship); // 착륙 전부터 이륙할 때까지 길을 연다 (결정 99)
   switch (ship.phase) {
     case 'inbound': {
       const left = ship.arriveTick - state.tick;

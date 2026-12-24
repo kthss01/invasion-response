@@ -314,6 +314,26 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     apply: (c) => ground(c, 'extraction-edge', { place: 'farmland', squad: midSquad(), mission: 'general:eliminate', chapter: 2, threat: 3, scene: { startSec: 270, hp: 40, ammo: 30, extraction: true, enemies: [g('chaser', 24), g('runner', 8, 'far')] } }),
   },
   {
+    id: 'extraction-cover',
+    lab: 'ground',
+    group: 'pressure',
+    name: '적 떼 속 탈출 (엄호 사격)',
+    line: '무리에 완전히 둘러싸인 채 수송기를 불렀다. 도착 10초 전부터 수송기가 기관포로 착륙 지점까지 길을 연다.',
+    watch: ['엄호 사격이 시작되면 착륙 지점 쪽 길이 열리는지', '포화와 먼지 속에서도 분대와 탑승 구역이 보이는지', '탑승하는 동안 달라붙는 적을 떼어 주는지'],
+    apply: (c) =>
+      ground(c, 'extraction-cover', {
+        place: 'research',
+        squad: midSquad('laser'),
+        mission: 'general:eliminate',
+        chapter: 3,
+        difficulty: 2,
+        threat: 4,
+        shift: true,
+        hpCells: true,
+        scene: { startSec: 240, hp: 70, extraction: true, enemies: [g('chaser', 50, 'near'), g('chaser', 60), g('runner', 40), g('brute', 5), g('spitter', 4, 'far')] },
+      }),
+  },
+  {
     id: 'downed-rescue',
     lab: 'ground',
     group: 'pressure',
@@ -527,8 +547,8 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'missions',
     name: '포획',
     line: '50초째, 곧 나타날 표적 외계체를 죽이지 않고 제압해 붙잡는다.',
-    watch: ['포획 HP 표시', '너무 세게 쏘면 죽는지', '붙잡은 뒤 탈출'],
-    apply: (c) => ground(c, 'mission-capture', { place: 'forest', squad: midSquad(), mission: 'general:capture', chapter: 2, threat: 2, scene: { startSec: 50 } }), // 표적은 1분에 나온다 (기다리지 않게)
+    watch: ['적 떼 속에서도 대원 절반이 표적을 겨누는지', '보호막이 깨지면 무리가 밀려나는지', '세게 쏴도 죽지 않고 무력화되는지', '붙잡은 뒤 탈출'],
+    apply: (c) => ground(c, 'mission-capture', { place: 'forest', squad: midSquad(), mission: 'general:capture', chapter: 2, threat: 2, shift: true, scene: { startSec: 50 } }), // 표적은 1분에 나온다 (기다리지 않게)
   },
   {
     id: 'mission-recover',

@@ -64,8 +64,8 @@ describe('장전 능력·장비', () => {
       soldier({ id: 'a', items: ['extended_mag'] }),
       soldier({ id: 'b', classId: 'heavy', abilities: ['heavy_ammo_belt'], loadout: { weaponTier: 'conventional', gun: 'lmg', armor: 'armor_basic', items: [] } }), // 경기관총(결정 43 이후 중화기 기본은 중기관총)
     ]);
-    expect(s.squad[0].magazine).toBe(45);
-    const belt = Math.round(BALANCE.squadWeapons.mg.magazine * 1.2); // 경기관총 탄 70 (결정 35) × 1.2
+    expect(s.squad[0].magazine).toBe(90);
+    const belt = Math.round(BALANCE.squadWeapons.mg.magazine * 1.2); // 경기관총 탄 120 (결정 97) × 1.2
     expect(s.squad[1].magazine).toBe(belt);
     expect(s.squad[1].ammo).toBe(belt);
   });

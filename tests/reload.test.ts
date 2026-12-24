@@ -63,7 +63,7 @@ describe('직접 장전 (결정 73)', () => {
   it('교전 중에는 거의 찬 탄창을 버리지 않는다', () => {
     const s = rifles(1);
     engage(s);
-    Object.assign(s.squad[0], { ammo: 21, burstLeft: 0, fireTimer: 0.5 });
+    Object.assign(s.squad[0], { ammo: s.squad[0].magazine * 0.7, burstLeft: 0, fireTimer: 0.5 });
     order(s);
     step(s);
     expect(s.squad[0].reloading || s.squad[0].reloadQueued).toBe(false);
@@ -122,6 +122,18 @@ describe('직접 장전 (결정 73)', () => {
     expect(at(BALANCE.squadWeapons.shotgun.range - 40).squad[0].ammo).toBeGreaterThan(2);
     const near = at(M.breakRadius - 30).squad[0];
     expect(near.shotsFired).toBeGreaterThan(0);
+  });
+
+  it('펌프 산탄총은 혼자 있어도 적 앞에서 멈추지 않는다: 들어간 만큼 쏘고 다시 넣는다 (결정 97)', () => {
+    for (const start of [0, 1, 2]) {
+      const s = squadRun(quietBalance((b) => ((b.enemies.chaser.speed = 0), noFire(b))), [soldier({ classId: 'assault' })]);
+      const m = s.squad[0];
+      m.ammo = start;
+      const e = addEnemy(s, 'chaser', m.x + 100, m.y);
+      e.hp = e.maxHp = 1e9;
+      run(s, 10);
+      expect(m.shotsFired / BALANCE.squadWeapons.shotgun.pellets, `시작 ${start}발`).toBeGreaterThanOrEqual(8);
+    }
   });
 
   it('같은 시드와 명령 기록이면 같은 결과이고, 명령이 없으면 새 필드가 쓰이지 않는다', () => {
@@ -184,8 +196,8 @@ describe('탄약 칸', () => {
     expect(at({ ammo: 8 }).state).toBe('low');
     expect(at({ ammo: 0 })).toMatchObject({ state: 'empty', filled: 0 });
     expect(at({ ammo: 15, reloadQueued: true }).state).toBe('queued');
-    // 30발 연발(결정 81): 5발씩 6칸 → 장전 절반이면 3칸
-    expect(at({ ammo: 0, reloading: true, reloadLeft: 0.8, reloadTime: 1.6 })).toMatchObject({ state: 'reloading', step: 0.5, pips: 6, filled: 3 });
+    // 60발 연발(결정 97): 9발씩 7칸 → 장전 절반이면 다 찬 3칸
+    expect(at({ ammo: 0, reloading: true, reloadLeft: 0.8, reloadTime: 1.6 })).toMatchObject({ state: 'reloading', step: 0.5, pips: 7, filled: 3 });
   });
 });
 

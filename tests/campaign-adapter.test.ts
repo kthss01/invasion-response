@@ -54,7 +54,7 @@ describe('캠페인 → 기지 화면 뷰 모델', () => {
     expect(vm.base?.ctx.funds).toBeGreaterThanOrEqual(0);
     expect(vm.foundry).toHaveLength(16);
     expect(vm.engineers).toBeGreaterThan(0);
-    expect(vm.weaponStats?.shotgun).toMatchObject({ magazine: 6, perShell: true });
+    expect(vm.weaponStats?.shotgun).toMatchObject({ magazine: 10, perShell: true });
     expect(vm.weaponStats?.sniper?.perShell).toBeUndefined();
     expect(vm.researchQueueMax).toBe(3);
   });

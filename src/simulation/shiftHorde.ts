@@ -172,7 +172,7 @@ function surroundMul(state: RunState): number {
 export function surrounded(state: RunState): boolean {
   const c = SHIFT.horde.surround;
   const { shift } = state;
-  return !!shift && shift.hordeRate > 1 && cellsOn(state) && state.launch.threat >= c.threat && !state.dropship && shift.stay.sec > c.sec;
+  return !!shift && shift.hordeRate > 1 && cellsOn(state) && state.launch.threat >= c.threat && !state.dropship && !state.bossRelief?.suppressed && shift.stay.sec > c.sec;
 }
 
 /** 체력 칸 규칙과 함께 켠 런: 몸에 닿은 피해는 가끔만 칸을 깎는다 (접촉 피해를 주기 직전에 부른다). 보스는 그대로 */

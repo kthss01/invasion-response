@@ -6,7 +6,7 @@ import { covertLine, covertReason } from './covertText';
 import type { DefendObjectiveState } from '../simulation/defend';
 import { garrisonCounts } from '../simulation/garrison';
 import { coreExposed } from '../simulation/defuse';
-import { holdFrac } from '../simulation/holdPoint';
+import { anyActiveWithin, holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
 import { evacReady, evacRescue, type RescueObjectiveState } from '../simulation/objectives';
 
@@ -174,11 +174,16 @@ export function objectiveLine(state: RunState): ObjectiveLine {
         // 제압 임계값까지 깎은 비율
         const span = t.maxHp - t.captureHp;
         const done = span > 0 ? (t.maxHp - t.hp) / span : 0;
-        return { text: `목표: ${ELITE_NAME} 무력화 (처치 금지)${shield}`, progress: Math.min(1, Math.max(0, done)) };
+        return { text: `목표: ${ELITE_NAME} 무력화 — 마음껏 쏴라${shield}`, progress: Math.min(1, Math.max(0, done)) };
       }
       const secs = (o.holdTicks * state.balance.run.fixedDt).toFixed(1);
       const need = (o.holdTicksRequired * state.balance.run.fixedDt).toFixed(0);
-      if (!o.captured) return { text: `목표: ${ELITE_NAME} 곁에서 확보 ${secs} / ${need}초`, progress: o.holdTicks / o.holdTicksRequired };
+      if (!o.captured) {
+        // 곁을 떠나도 쌓인 시간은 남는다. 떨어져 있을 때만 그 사실을 알린다
+        const near = anyActiveWithin(state, t.x, t.y, o.def.holdRadius);
+        const tail = near ? '' : ' · 멈춤: 원 안으로 (쌓인 시간은 남는다)';
+        return { text: `목표: ${ELITE_NAME} 곁에서 확보 ${secs} / ${need}초${tail}`, progress: o.holdTicks / o.holdTicksRequired };
+      }
       return { text: `목표 달성: ${ELITE_NAME} 확보 — ${ship ?? '후송 지점으로 이동'}`, progress: 1 };
     }
   }
@@ -213,11 +218,14 @@ export function eventNotice(ev: GameEvent): string | null {
     case 'soldierKilled':
       return '대원을 잃었다.';
     case 'eliteSpawned':
-      return `${ELITE_NAME} 출현. 보호막을 벗기고 무력화하라. 처치하면 안 된다.`;
+      return `${ELITE_NAME} 출현. 보호막을 벗기고 무력화하라. 쓰러지기 직전에 멈추니 마음껏 쏴라.`;
     case 'shieldBroken':
       return `${ELITE_NAME}의 보호막 붕괴. 지금이다.`;
     case 'eliteSuppressed':
-      return `${ELITE_NAME} 무력화. 확보될 때까지 곁을 지켜라.`;
+      return `${ELITE_NAME} 무력화. 원 안에서 확보하라. 밀리면 물러났다 돌아와도 된다.`;
+    case 'hordeShock':
+      // 보호막 붕괴·무력화는 위의 알림이 이미 말한다
+      return ev.cause === 'wound' ? '놈이 비틀거린다. 둘레의 적이 밀려났다 — 지금 몰아쳐라.' : null;
     case 'nodeCut':
       return ev.remaining > 0 ? `전원 장치 차단. ${ev.addSec}초를 벌었다. ${ev.remaining}곳 남았다.` : '본체의 보호막이 사라졌다. 본체를 멈춰라.';
     case 'consoleCut':

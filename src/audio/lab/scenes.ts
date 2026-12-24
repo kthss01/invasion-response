@@ -231,7 +231,7 @@ export const SCENES: readonly SceneDef[] = [
   ),
   groundScene(
     'extraction',
-    '탈출 (요청→접근→착륙·마감→이륙)',
+    '탈출 (요청→접근→엄호 사격→착륙·마감→이륙)',
     60,
     { shooters: SIX.slice(0, 5), enemies: 160, hitsPerSec: 22, killsPerSec: 3, explosionEvery: 9, site: 'crash' },
     [
@@ -244,6 +244,7 @@ export const SCENES: readonly SceneDef[] = [
       const phase = t < 5 ? null : t < 20 ? 'inbound' : t < 40 ? 'landed' : t < 48 ? 'departing' : 'gone';
       const events: AudioEventLike[] = [];
       if (at(t, dt, 5.2)) events.push({ type: 'dropshipInbound', x: 200, y: 0, cause: 'objective', arriveIn: 15 } as AudioEventLike);
+      if (t >= 10 && t < 40 && t % 1.25 < 0.95) events.push({ type: 'coverShot', x: 200, y: 0 }); // 엄호 사격 (결정 99): 드르륵 쏘고 쉰다
       for (const b of [30, 33, 36, 38]) if (at(t, dt, b)) events.push({ type: 'soldierBoarded', index: 0, x: 200, y: 0, carried: -1 });
       if (at(t, dt, 40)) events.push({ type: 'dropshipTakeoff', x: 200, y: 0, boarded: 4, left: 0 } as AudioEventLike);
       const dropship = phase ? ({ phase, arriveTick: 20 * 60, waitUntilTick: 40 * 60 } as RunView['dropship']) : null;

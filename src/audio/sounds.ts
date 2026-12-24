@@ -1,6 +1,7 @@
 // 효과음·UI음 정의. 모두 코드 합성이며 OfflineAudioContext 로 한 번 구워 버퍼로 재생한다.
 // 원작 효과음을 흉내 내지 않는다: 일반적인 합성 기법(잡음 폭발, 주파수 미끄러짐, 종소리 배음)만 쓴다.
 // 수치(길이·음량·제한)는 모두 [잠정]이며 사람이 들어 보고 조정한다(작업 일지의 청취 확인 목록).
+import { COVER_FIRE } from '../content/coverFire';
 import { BELT_FEED, PUMP_TIME, RELOAD_CUES as CUE, type ReloadCueId } from '../content/reloadCues';
 import { beltLinks, boltBack, boltForward, coverHinge, handRoom, magIn, magOut, magRelease, metalClick, shellSeat, shellSlide, slide } from './foley';
 import type { VoicePolicy } from './limiter';
@@ -155,6 +156,19 @@ function blastDef(size: BlastSize, gain: number, priority: VoicePolicy['priority
     duck: size === 'small' ? 0 : size === 'medium' ? 0.35 : 0.6,
     render: (c, out, v) => blast(c, out, size, v),
   };
+}
+
+/** 수송기 기관포 (결정 99): 발사 간격은 content/coverFire.ts 를 따르고, 반복 한 바퀴는 6발이다 */
+const CANNON_RATE = 1 / COVER_FIRE.interval;
+const CANNON_ROUNDS = 6;
+const CANNON_LOOP = CANNON_ROUNDS / CANNON_RATE;
+/** 기관포 한 발: 대원 총소리보다 낮고 두껍다. 다음 발 전에 끝난다 */
+function cannonRound(c: Ctx, out: AudioNode, t: number, p: number): void {
+  const sat = saturator(c, 2.4);
+  sat.connect(out);
+  noise(c, sat, { t, dur: 0.02, gain: 0.7, filter: 'bandpass', f: 1500 * p, q: 0.8 });
+  noise(c, sat, { t, dur: 0.055, gain: 0.7, filter: 'lowpass', f: 1300 * p, f2: 220 });
+  tone(c, out, { t, f: 105 * p, f2: 42, dur: 0.06, gain: 0.85, attack: 0.001 });
 }
 
 /** 사격 소리 ID 접두어별 무기 */
@@ -915,6 +929,30 @@ export const SOUNDS = {
       noise(c, out, { t: 1.1, dur: 1.0, gain: 0.14, filter: 'highpass', f: 2500, attack: 0.05 });
       tone(c, out, { type: 'square', f: 90, f2: 75, t: 1.1, dur: 1.0, gain: 0.05, lp: 500 });
       tone(c, out, { f: 60, t: 2.05, dur: 0.25, gain: 0.3, attack: 0.005 });
+    },
+  },
+  /** 엄호 사격 (결정 99): 머리 위 기관포 연사 한 바퀴(6발). 발마다 틈 안에서 끝나 반복 이음매가 튀지 않는다 */
+  dropship_cannon: {
+    bus: 'sfx',
+    dur: CANNON_LOOP,
+    gain: 0.34,
+    loop: true,
+    tail: 'dropship_cannon_tail',
+    policy: { maxVoices: 1, minInterval: 0, priority: 2 },
+    render: (c, out) => {
+      for (let i = 0; i < CANNON_ROUNDS; i++) cannonRound(c, out, i / CANNON_RATE, 1 + ((i * 5) % 3 - 1) * 0.04);
+    },
+  },
+  /** 연사가 끊길 때: 마지막 한 발의 메아리와 땅에 쏟아지는 탄피 */
+  dropship_cannon_tail: {
+    bus: 'sfx',
+    dur: 0.8,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      cannonRound(c, out, 0, 0.96);
+      noise(c, out, { t: 0.03, dur: 0.6, gain: 0.3, filter: 'lowpass', f: 700, f2: 120, attack: 0.02 });
+      [0.18, 0.27, 0.33, 0.46].forEach((t, i) => tone(c, out, { type: 'triangle', f: 3100 + i * 370, t, dur: 0.07, gain: 0.05, attack: 0.001 }));
     },
   },
   /** 탑승: 금속 램프 발걸음 */

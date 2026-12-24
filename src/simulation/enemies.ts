@@ -17,6 +17,7 @@ import { updateRepairDrones } from './machineSupport';
 import { targetSoldier } from './genes';
 import { hordeCopies, openingBurst, openingMul, weakenCrowd } from './horde';
 import { isPsiHeld } from './psi';
+import { reliefThins } from './bossRelief';
 import { hordeEliteMul, softenTouch, weakenHorde } from './shiftHorde';
 import { damageSoldier } from './squad';
 import { mechTaunt } from './mech';
@@ -139,6 +140,7 @@ export function updateSpawning(state: RunState, dt: number): void {
       continue;
     }
     let kind = state.rng.weighted<SpawnKind>(seg.weights);
+    if (state.bossRelief && reliefThins(state, kind)) continue; // 보스전에는 새로 오는 무리가 준다 (결정 98)
     if (rivalActive(state) && isRangedKind(state, kind)) kind = 'chaser'; // 응답회 작전의 외계 무리는 기본 군중만 (계획 12 의 3.2)
     const from = state.enemies.length;
     const pt = rivalSpawnPoint(state) ?? spawnPoint(state, seg); // 유인 신호기가 있으면 그쪽에서

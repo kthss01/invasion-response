@@ -293,6 +293,7 @@ const ALL_EVENTS: GameEvent[] = [
   { type: 'dropshipTakeoff', x: 0, y: 0, boarded: 3, left: 1 },
   { type: 'itemUsed', index: 0, itemId: 'grenade', slot: 0, x: 0, y: 0, tx: 100, ty: 0 },
   { type: 'itemFailed', index: 0, slot: 0, reason: 'cooldown' },
+  { type: 'coverShot', gun: 0, x: 0, y: 0 },
 ];
 
 function squadOf(...s: Partial<SoldierView>[]): SoldierView[] {
