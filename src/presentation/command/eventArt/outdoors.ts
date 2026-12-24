@@ -2,10 +2,10 @@
 import { canvasOf, disc, glow, haze, line, person, poly, px, ridge, ring, rnd, sitter, sky, stars, tower, type Ctx, type EventScene } from './kit';
 
 /** 문 앞에 선 사람들: 밤길을 따라 정문 불빛까지 이어진 줄 */
-const QUEUE = 15;
+const QUEUE = 14;
 const queueAt = (i: number): { x: number; y: number; h: number } => {
   const t = i / (QUEUE - 1);
-  return { x: 34 + t ** 0.85 * 136 + Math.sin(t * 5) * 4, y: 65 + t ** 1.6 * 22, h: 5 + t ** 1.4 * 15 };
+  return { x: 24 + t ** 0.9 * 150 + Math.sin(t * 5) * 4, y: 65 + t ** 1.5 * 24, h: 5 + t ** 1.3 * 20 };
 };
 /** 줄 앞쪽 사람들의 옷 색: 불빛이 닿는 만큼만 드러난다 */
 const COATS = ['#3a2a30', '#27384a', '#3a3a2c', '#2c2c40', '#44302a'];
@@ -66,12 +66,13 @@ export const refugees: EventScene = {
       person(g, p.x, p.y, p.h, { body, head, rim, side: 1, hat: i % 4 === 2 ? 'hood' : undefined, pack: i % 3 === 0 && i > 4 ? '#4a4034' : undefined });
     }
     // 맨 앞: 담요를 두른 어른과 손을 잡은 아이, 초병 앞에 멈춰 섰다
-    person(g, 196, 89, 24, { body: '#5a3438', head: '#2a1c1c', rim: '#ffe0a8', side: 1, hat: 'hood' });
-    px(g, 190, 71, 12, 9, '#6a4044');
-    px(g, 190, 71, 12, 1, '#8a5a58');
-    person(g, 208, 89, 13, { body: '#34506b', head: '#2a1c1c', rim: '#ffe0a8', side: 1 });
-    px(g, 201, 80, 5, 1, '#5a3438');
-    haze(g, 0, 88, 320, 24, '#05080d', 0.15, 0.9);
+    person(g, 196, 90, 28, { body: '#5a3438', head: '#2a1c1c', rim: '#ffe0a8', side: 1, hat: 'hood' });
+    poly(g, [[188, 82], [190, 70], [203, 70], [205, 82]], '#6a4044');
+    px(g, 190, 70, 13, 1, '#8a5a58');
+    px(g, 204, 70, 1, 12, '#ffe0a8');
+    person(g, 210, 90, 15, { body: '#34506b', head: '#2a1c1c', rim: '#ffe0a8', side: 1 });
+    px(g, 202, 80, 6, 1, '#5a3438');
+    haze(g, 0, 90, 320, 22, '#05080d', 0.15, 0.9);
   },
   frames: 6,
   live(g, f) {

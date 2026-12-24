@@ -173,6 +173,11 @@ export const reporter: EventScene = {
       glow(g, 85, 47, 9, 9, '#ff6668', 0.6);
     } else px(g, 84, 46, 3, 3, '#4a1c20');
     if (f === 4) px(g, 142, 4, 12, 2, '#6f8aa0');
+    // 카메라 빛 속에 뜬 먼지
+    for (let i = 0; i < 9; i++) {
+      const x = 124 + rnd(i, 1, 14) * 70;
+      px(g, x + Math.sin(f + i) * 1.5, 40 + ((rnd(i, 2, 14) * 40 + f * 0.7) % 40) * ((x - 100) / 100), 1, 1, '#fff8e0');
+    }
   },
 };
 

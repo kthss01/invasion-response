@@ -228,9 +228,9 @@ export const story3: EventScene = {
   },
   frames: 8,
   live(g, f) {
-    // 시계마다 빠르기도 방향도 다르다
+    // 시계마다 제각각이다: 하나는 같은 눈금에서 떨고, 하나는 거꾸로 돌고, 하나는 한참 만에 한 칸 간다
     CLOCKS.forEach(([x, y, a0], i) => {
-      const a = a0 + (f / 8) * Math.PI * 2 * [1, -1, 0.5][i];
+      const a = a0 + [f % 2 ? 0.1 : 0, -(f / 8) * Math.PI * 2, f < 4 ? 0 : 0.5][i];
       line(g, x, y, x + Math.cos(a0 * 0.7 + i) * 4, y + Math.sin(a0 * 0.7 + i) * 4, '#141a22', 2);
       line(g, x, y, x + Math.cos(a) * 6, y + Math.sin(a) * 6, i === 1 ? '#ff6668' : '#141a22');
     });
@@ -311,8 +311,8 @@ export const story4: EventScene = {
     // 장치의 불빛과 위로 번지는 신호
     px(g, 276, 74, 4, 3, f % 3 === 0 ? '#e0d4ff' : '#a88bff');
     glow(g, 278, 75, 9, 8, '#a88bff', 0.6);
-    const r = 5 + (f % 3) * 4;
-    ring(g, 278, 72, r, r * 0.8, '#a88bff', 2, Math.PI * 1.15, Math.PI * 1.85);
+    const r = 4 + f * 2.5;
+    ring(g, 278, 72, r, r * 0.8, f < 4 ? '#a88bff' : '#6a54b0', 2, Math.PI * 1.15, Math.PI * 1.85);
   },
 };
 
@@ -352,6 +352,10 @@ export const story5: EventScene = {
     const tunnels = [[160, 29, 160, 44], [160, 44, 128, 52], [160, 44, 194, 50], [128, 52, 108, 46], [194, 50, 216, 56], [128, 52, 120, 60]] as const;
     for (const [x0, y0, x1, y1] of tunnels) line(g, x0 - 2, y0 - 1, x1 - 2, y1 - 1, '#0a070c', 6);
     for (const [x0, y0, x1, y1] of tunnels) line(g, x0 - 1, y0, x1 - 1, y1, dead, 3);
+    for (const [x0, y0, x1, y1] of [[108, 46, 88, 52], [88, 52, 78, 48], [216, 56, 236, 52], [236, 52, 246, 58], [194, 50, 202, 62], [120, 60, 110, 68], [142, 49, 138, 40], [178, 47, 184, 38]] as const) {
+      line(g, x0 - 1, y0 - 1, x1 - 1, y1 - 1, '#0a070c', 4);
+      line(g, x0, y0, x1, y1, '#3a343e', 2);
+    }
     disc(g, 160, 44, 8, '#0a070c');
     disc(g, 160, 44, 6, dead);
     disc(g, 159, 43, 3, '#2a262e');
@@ -457,8 +461,8 @@ export const story6: EventScene = {
   live(g, f) {
     const [ex, ey] = EYE;
     // 눈동자처럼 조여드는 고리
-    for (let k = 0; k < 4; k++) {
-      const r = 62 - ((f + k * 2) % 8) * 7;
+    for (let k = 0; k < 3; k++) {
+      const r = Math.round(62 - ((f + k * 2.67) % 8) * 7);
       ring(g, ex, ey, r, r * 0.27, r > 40 ? '#6a54b0' : r > 22 ? '#a88bff' : '#e0d4ff', r > 40 ? 2 : 0);
     }
     ring(g, ex, ey, 66, 18, '#8a74c8');

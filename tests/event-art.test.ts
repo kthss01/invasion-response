@@ -119,7 +119,8 @@ describe('사건 장면 그림', () => {
       expect(scene.frames, key).toBeLessThanOrEqual(8);
       const frames = Array.from({ length: scene.frames ?? 1 }, (_, f) => sign(render(key, f).live));
       expect(Array.from({ length: frames.length }, (_, f) => sign(render(key, f).live)), key).toEqual(frames);
-      expect(new Set(frames).size, key).toBeGreaterThan(1);
+      // 두 그림만 번갈아 나오면 움직임이 아니라 깜빡임으로 보인다
+      expect(new Set(frames).size, key).toBeGreaterThanOrEqual(4);
       // 한 바퀴 돌면 처음으로 돌아온다
       expect(sign(render(key, frames.length).live), key).toBe(frames[0]);
     }
