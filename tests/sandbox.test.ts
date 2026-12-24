@@ -471,7 +471,7 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     const s = sceneState(findScenario('mech-front')!.apply(defaultConfig()));
     expect(s.squad.map((x) => x.mech?.suit)).toEqual([3, undefined, undefined, undefined]);
     expect(s.squad[0].gun).toBe('rotaryCannon');
-    expect(s.squad[0].abilities).toEqual(['mech_charge_punch', 'mech_grenade', 'mech_mines', 'mech_trace_assault']);
+    expect(s.squad[0].abilities).toEqual(['mech_guard', 'mech_charge_punch', 'mech_grenade', 'mech_mines', 'mech_trace_assault']);
   });
 
   it('보스전 마지막 국면: 챕터 보스가 HP 20%로 나와 있고 분대 HP 60%', () => {

@@ -58,7 +58,7 @@ describe('분대 HUD 뷰 모델', () => {
     const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'heavy', rank: 3, mech: { suit: 2, picks: ['mech_flamer', 'mech_repair_mist'] } })]);
     const m = squadBarModel(st)[0];
     expect([m.className, m.classShort, m.weaponName]).toEqual(['기갑병', '기갑', '회전식 기관포']);
-    expect(m.abilities.map((a) => a.id).sort()).toEqual(['mech_flamer', 'mech_repair_mist', 'mech_trace_heavy']);
+    expect(m.abilities.map((a) => a.id).sort()).toEqual(['mech_flamer', 'mech_guard', 'mech_repair_mist', 'mech_trace_heavy']); // 막아서기는 타고난 능력 (18 문서 5절)
     expect(m.mechDown).toBeNull();
     const s = st.squad[0];
     s.state = 'downed';

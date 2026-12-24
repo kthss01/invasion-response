@@ -57,8 +57,8 @@ describe('기갑병 데이터', () => {
     expect(MECH_ABILITIES.filter((a) => a.trace).map((a) => a.trace)).toEqual(['assault', 'heavy', 'sniper', 'support']);
   });
 
-  it('고르지 않은 단계는 첫째 능력, 다른 단계의 능력은 무시한다', () => {
-    expect(mechAbilityIds({ suit: 2, picks: ['mech_flamer', 'mech_mines'] }, 'heavy')).toEqual(['mech_flamer', 'mech_grenade', 'mech_trace_heavy']);
+  it('막아서기는 누구나 갖고, 고르지 않은 단계는 첫째 능력, 다른 단계의 능력은 무시한다', () => {
+    expect(mechAbilityIds({ suit: 2, picks: ['mech_flamer', 'mech_mines'] }, 'heavy')).toEqual(['mech_guard', 'mech_flamer', 'mech_grenade', 'mech_trace_heavy']);
     for (const a of MECH_ABILITIES) expect(findAbility(a.id)?.name).toBe(a.name);
   });
 });

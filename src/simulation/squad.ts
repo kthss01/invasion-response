@@ -31,7 +31,7 @@ import {
 import { damageEnemy } from './combat';
 import { applyGeneStats, carriesFreely, createSoldierGenes, onGeneHurt, startSecondHeart } from './genes';
 import { createSoldierPsi, psiAbilityStates } from './psi';
-import { attachMech, mechDamageMul, mechDeployed, mechSlot, moveMechDash, inSuit, updateDownedMech } from './mech';
+import { attachMech, mechDamageMul, mechDeployed, mechSlot, moveMechDash, inSuit, onMechHit, updateDownedMech } from './mech';
 import { cellsOn, fitCells, takeCellHit } from './healthCells';
 
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
@@ -395,6 +395,7 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
     downSoldier(state, s);
     return;
   }
+  if (inSuit(s)) onMechHit(state, s); // 막아서기 (18 문서 5절)
   onSoldierHit(state, s); // 재빠른 몸놀림 (결정 54)
   if (cooldownReady(s, 'assault_counter')) counterShock(state, s);
 }
@@ -402,6 +403,7 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
 /** 체력 칸 규칙의 피격: 기록·쓰러짐·맞은 뒤 능력은 수치 규칙과 같은 순서로 한다. 막은 공격은 맞은 것으로 치지 않는다 */
 function hitCells(state: RunState, s: Soldier, mul: number, heavy: boolean, source?: HitSource): void {
   const { hit, lost } = takeCellHit(state, s, mul, heavy, source);
+  if (inSuit(s)) onMechHit(state, s); // 막아서기 (18 문서 5절): 막은 공격도 센다
   if (hit === 'blocked') return;
   onGeneHurt(s);
   s.damageTaken += lost;

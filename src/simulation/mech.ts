@@ -6,8 +6,9 @@
 import { MECH_GUN, mechAbilityIds, type MechSuitTier } from '../content/mech';
 import { distSq } from '../core/math';
 import type { DeployedSoldier, MechBuild } from '../squad/contract';
-import { cooldownReady, durationOf, enemyFx, hasAbility, reviveSoldier, triggerAbility } from './abilities';
+import { abilityState, cooldownReady, durationOf, enemyFx, hasAbility, reviveSoldier, triggerAbility } from './abilities';
 import { damageEnemy, scaledDamage } from './combat';
+import { pushWeight, stunEnemy } from './crowdControl';
 import { bodyCells, cellsOn, healSoldier } from './healthCells';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
@@ -24,6 +25,9 @@ export interface MechState {
   /** 일으키기·빼내기 진행 0~1 (표시용으로도 쓴다) */
   repair: number;
   hatch: number;
+  /** 막아서기: 모은 힘 (어깨 등)과 내리칠 수 있는 양. 쓰러지거나 슈트를 잃으면 0. 능력 칸의 stacks 도 같은 값이다 */
+  charge: number;
+  chargeMax: number;
   /** 돌진 주먹으로 나가는 중 */
   dash: { dirX: number; dirY: number; left: number } | null;
   /** 화염 방사 남은 초, 다음 피해까지, 방향 */
@@ -62,6 +66,10 @@ export interface MechFx {
 }
 
 export type MechEvent =
+  /** 막아서기: 공격을 막았거나 칸이 닳은 순간. (dirX, dirY) = 기갑병에서 공격이 온 쪽, charge = 이 공격까지 모은 힘 */
+  | { type: 'mechBlock'; index: number; x: number; y: number; dirX: number; dirY: number; charge: number; chargeMax: number }
+  /** 막아서기: 모은 힘으로 내리쳤다. (dirX, dirY) 쪽 부채꼴(반경 radius, 반각 half) 안의 적 hits 기를 밀고 멈춘다 */
+  | { type: 'mechSlam'; index: number; x: number; y: number; dirX: number; dirY: number; radius: number; half: number; hits: number }
   /** 돌진 주먹이 닿은 자리 */
   | { type: 'mechPunch'; index: number; x: number; y: number; radius: number }
   | { type: 'mechMineLaid'; index: number; x: number; y: number }
@@ -104,7 +112,8 @@ export function mechDeployed(state: RunState, d: DeployedSoldier): DeployedSoldi
 export function attachMech(state: RunState, s: Soldier, build: MechBuild): void {
   const b = state.balance.mech;
   const suit = b.suits[build.suit];
-  s.mech = { suit: build.suit, lost: false, pilotHp: Math.max(1, s.maxHp - suit.hp), repairsLeft: b.down.repairs, repair: 0, hatch: 0, dash: null, flameLeft: 0, flameTick: 0, flameX: 1, flameY: 0 };
+  s.mech = { suit: build.suit, lost: false, pilotHp: Math.max(1, s.maxHp - suit.hp), repairsLeft: b.down.repairs, repair: 0, hatch: 0, charge: 0, chargeMax: b.guard.charge, dash: null, flameLeft: 0, flameTick: 0, flameX: 1, flameY: 0 };
+  setCharge(s, 0);
   s.radius = suit.radius;
   s.bleedMax *= b.down.bleedMul; // 조종석의 생명 유지 장치
   s.bleed = s.bleedMax;
@@ -235,6 +244,73 @@ function toward(s: Soldier, list: readonly Enemy[]): { x: number; y: number } {
   }
   const d = Math.hypot(x, y);
   return d > 1e-6 ? { x: x / d, y: y / d } : { x: s.faceX, y: s.faceY };
+}
+
+/** 적을 (ux, uy) 쪽으로 dist 만큼 민다: 순간 이동하지 않고 미끄러지며, 그동안 걷지도 해치지도 않는다. 무거운 적은 덜 밀리고 보스와 고정 개체는 그대로다 */
+function knock(state: RunState, e: Enemy, ux: number, uy: number, dist: number): void {
+  const d = dist * pushWeight(state, e);
+  if (!e.alive || d <= 0) return;
+  Object.assign(enemyFx(e), { pushX: ux * d, pushY: uy * d, pushLeft: state.balance.items.pushSec });
+}
+
+/** 적이 (ux, uy) 쪽 부채꼴 안인가. 몸에 닿은 적은 방향과 상관없이 안으로 친다 */
+function inFan(s: Soldier, e: Enemy, ux: number, uy: number, cos: number): boolean {
+  const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
+  return d <= s.radius + e.radius || ((e.x - s.x) * ux + (e.y - s.y) * uy) / d >= cos;
+}
+
+// ─── 막아서기 (18 문서 5절) ────────────────────────────
+
+function setCharge(s: Soldier, n: number): void {
+  s.mech!.charge = n;
+  const a = abilityState(s, 'mech_guard');
+  if (a) a.stacks = n;
+}
+
+/**
+ * 기갑병이 공격을 받아 냈다: 힘을 하나 모은다. (fromX, fromY) = 공격이 온 자리.
+ * 지휘 명령 "내 뒤로"가 동료 대신 받아 낼 때도 이 함수를 부른다. 슈트가 없거나 쓰러졌으면 아무 일도 없다
+ */
+export function onMechBlock(state: RunState, s: Soldier, fromX: number, fromY: number): void {
+  if (!inSuit(s) || s.state !== 'active' || s.hp <= 0) return;
+  const m = s.mech!;
+  setCharge(s, Math.min(m.chargeMax, m.charge + 1));
+  const d = Math.sqrt(distSq(s.x, s.y, fromX, fromY));
+  const f = state.mechFx!;
+  state.events.push({ type: 'mechBlock', index: s.index, x: s.x, y: s.y, dirX: d > 1e-6 ? (fromX - s.x) / d : f.frontX, dirY: d > 1e-6 ? (fromY - s.y) / d : f.frontY, charge: m.charge, chargeMax: m.chargeMax });
+}
+
+/** 피격 한 번 뒤 (squad.ts). 막았든 칸이 닳았든 센다. 맞힌 것이 전해지지 않으므로 몸에 닿은 탄, 없으면 가장 가까운 적 쪽으로 본다 */
+export function onMechHit(state: RunState, s: Soldier): void {
+  const shot = state.enemyShots.find((p) => p.alive && distSq(p.x, p.y, s.x, s.y) < (p.radius + s.radius) ** 2);
+  if (shot) return onMechBlock(state, s, shot.x - shot.vx, shot.y - shot.vy);
+  let from: { x: number; y: number } = s; // 둘레에 아무도 없으면(예고 구역 피해) 분대 앞쪽
+  let best = Infinity;
+  for (const e of near(state, s.x, s.y, state.balance.mech.front.senseRadius)) {
+    const d = distSq(s.x, s.y, e.x, e.y);
+    if (d < best) [from, best] = [e, d];
+  }
+  onMechBlock(state, s, from.x, from.y);
+}
+
+/** 모은 힘으로 적이 몰린 쪽을 내리친다. 그쪽에 적이 모자라면 힘을 쥐고 기다린다. 내리쳤으면 true */
+function slam(state: RunState, s: Soldier): boolean {
+  const c = state.balance.mech.guard;
+  const list = near(state, s.x, s.y, c.radius).filter((e) => sees(state, s, e));
+  const d = toward(s, list);
+  const hit = list.filter((e) => inFan(s, e, d.x, d.y, Math.cos(c.halfAngle)));
+  if (hit.length < c.triggerCount) return false;
+  setCharge(s, 0);
+  s.faceX = d.x;
+  s.faceY = d.y;
+  state.events.push({ type: 'mechSlam', index: s.index, x: s.x, y: s.y, dirX: d.x, dirY: d.y, radius: c.radius, half: c.halfAngle, hits: hit.length });
+  for (const e of hit) {
+    const r = Math.max(1e-6, Math.sqrt(distSq(s.x, s.y, e.x, e.y)));
+    knock(state, e, (e.x - s.x) / r, (e.y - s.y) / r, c.push);
+    stunEnemy(state, e, c.stunSec);
+  }
+  triggerAbility(state, s, 'mech_guard');
+  return true;
 }
 
 function pushAway(state: RunState, from: { x: number; y: number }, e: Enemy, push: number): void {
@@ -395,6 +471,7 @@ export function updateMechs(state: RunState, dt: number): void {
     if (s.state !== 'active' || m.lost) {
       m.dash = null;
       m.flameLeft = 0;
+      setCharge(s, 0);
       continue;
     }
     if (m.dash && m.dash.left <= 1e-6) {
@@ -403,6 +480,7 @@ export function updateMechs(state: RunState, dt: number): void {
     }
     if (m.flameLeft > 0) burn(state, s, m, dt);
     if (s.carrying >= 0 || m.dash || (state.tick + s.index) % every !== 0) continue; // 동료를 업으면 슈트 무장도 쉰다
+    if (m.charge >= m.chargeMax && cooldownReady(s, 'mech_guard') && slam(state, s)) continue; // 밀려나는 무리에 다른 무장을 겹쳐 쓰지 않는다
     if (cooldownReady(s, 'mech_charge_punch')) {
       const list = near(state, s.x, s.y, b.punch.triggerRadius);
       if (list.length >= b.punch.triggerCount) {
