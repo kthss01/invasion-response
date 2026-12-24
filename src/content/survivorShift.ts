@@ -41,6 +41,7 @@ export const SHIFT = {
   horde: {
     steps: [
       { threat: 1, total: 3700, hpMul: 0.18, damageMul: 0.3 },
+      { threat: 3, total: 4400, hpMul: 0.2, damageMul: 0.3 }, // 아직 재래식 무기인 2개월 차 (결정 91 측정)
       { threat: 4, total: 5500, hpMul: 0.25, damageMul: 0.3 },
       { threat: 8, total: 10000, hpMul: 0.35, damageMul: 0.3 },
     ] as HordeStep[],
@@ -56,17 +57,20 @@ export const SHIFT = {
      * 위협도 사이 값은 곧게 잇는다. 초반은 초보도 버티게 더 막고, 3개월 차에 가장 덜 막고, 무리가 더 많아지는 후반에 다시 올린다 (측정: 17 문서 7절)
      */
     cellGuard: [
-      { threat: 2, horde: [0.95, 0.5, 0], other: [0.8, 0.3, 0] },
-      { threat: 4, horde: [0.9, 0.2, 0], other: [0.7, 0, 0] },
-      { threat: 6, horde: [0.95, 0.7, 0.3], other: [0.9, 0.6, 0.2] },
+      { threat: 1, horde: [0.95, 0.6, 0.3], other: [0.85, 0.5, 0.2] },
+      { threat: 3, horde: [0.95, 0.75, 0.4], other: [0.85, 0.5, 0.2] },
+      { threat: 6, horde: [0.95, 0.8, 0.6], other: [0.9, 0.6, 0.2] },
     ],
+    /** 체력 칸 규칙과 함께 켰을 때 돌파체의 돌진(2칸): 수백 마리 사이에서 예고를 보고 비킬 틈을 준다. 예고와 돌진 간격 (초).
+     * 닿았을 때는 cellGuard 의 other 만큼 막기가 쌓인다 (breakers.ts) */
+    cellBreaker: { aimTime: 1, interval: 7 },
     /** 일반 적 동시 상한. 벽이 있는 전장은 문과 복도가 막히므로 따로 둔다 */
     cap: 600,
     wallCap: 140,
     /** 벽이 있는 전장의 무리 총수 배율: 문과 복도에서 피할 곳이 없다 */
     wallMul: 0.4,
-    /** 목표 종류별 무리 총수 배율: 제한 시간 안에 뚫고 가야 하는 해제, 구조물을 쏘아야 하는 파괴는 덜 막아선다 */
-    kindMul: { defuse: 0.4, destroy: 0.5 } as Partial<Record<string, number>>,
+    /** 목표 종류별 무리 총수 배율: 제한 시간 안에 뚫고 가야 하는 해제, 구조물을 쏘아야 하는 파괴, 기다리는 시민이 먼저 쓰러지는 구조는 덜 막아선다 */
+    kindMul: { defuse: 0.4, destroy: 0.35, rescue: 0.45 } as Partial<Record<string, number>>,
   },
   /** 조각: 끌어당기는 거리, 줍는 거리, 끌려오는 속도, 바닥에 두는 최대 수 (넘으면 가장 먼 조각을 새 조각에 합친다) */
   shard: { magnet: 210, pickup: 30, speed: 460, maxField: 160 },

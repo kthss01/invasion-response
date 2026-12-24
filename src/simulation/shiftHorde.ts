@@ -84,6 +84,7 @@ export function shiftBalance(base: Balance, launch: RunLaunch, chapter: ChapterD
     b.spawn.maxActive = launch.interior || chapter.interior ? SHIFT.horde.wallCap : SHIFT.horde.cap;
     b.crowdRoles.packs.every = Math.round(b.crowdRoles.packs.every * rateMul); // 무리장 수는 그대로
   }
+  if (rateMul > 1 && launch.hpCells) Object.assign(b.breaker, SHIFT.horde.cellBreaker);
   const power = squadPower(b, launch);
   const { escortDrone: d, shockwave: w } = SHIFT.tactics;
   Object.assign(b.weapons.orbit, { blades: d.count.slice(), orbitRadius: d.orbitRadius, bladeRadius: d.bladeRadius, damage: d.count.map(() => d.damage * power), rehitInterval: d.rehit, angularSpeed: d.angularSpeed });

@@ -165,6 +165,26 @@ describe('맞기', () => {
     expect(C.guardByCells[0]).toBeLessThan(1); // 늘 막는 대원은 없다
   });
 
+  it('칸만 켜지는 방어전과 비밀 작전은 칸이 넉넉할 때도 조금 막는다. 늘 막지는 않는다', () => {
+    const lost = (kind: string): number => {
+      const s = cellRun();
+      s.objective = { ...s.objective, kind } as RunState['objective'];
+      let n = 0;
+      for (let i = 0; i < 10; i++) {
+        s.squad[0].hp = 3;
+        hit(s);
+        n += 3 - s.squad[0].hp;
+      }
+      return n;
+    };
+    expect(lost('survive')).toBe(10);
+    for (const kind of ['defend', 'covert']) {
+      expect(lost(kind)).toBeLessThan(10);
+      expect(lost(kind)).toBeGreaterThan(0);
+      for (let i = 0; i < 3; i++) expect(C.guardByCells[i] + C.guardByKind[kind]![i]).toBeLessThan(1);
+    }
+  });
+
   it('마지막 칸이 닳으면 쓰러지고 남은 대원이 잠깐 무적이 된다', () => {
     const s = cellRun([soldier({ id: 'a' }), soldier({ id: 'b' })]);
     for (let i = 0; i < 3; i++) hurt(s);

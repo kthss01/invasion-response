@@ -35,6 +35,8 @@ export const HP_CELLS_BALANCE = {
    * 뱀서 전환의 많은 적과 함께 켠 런은 접촉에 따로 정한 값(survivorShift.ts cellGuard)을 쓰고 이 값은 쓰지 않는다
    */
   guardByCells: [0.9, 0.2, 0],
+  /** 뱀서 전환이 빠지고 칸만 켜지는 작전에서 더 막는 몫 (목표 종류 → 1칸, 2칸, 3칸 이상). 대군이 몰려오는 방어전과 사람이 조준해 쏘는 비밀 작전은 피할 틈이 적다 (결정 91) [잠정] */
+  guardByKind: { defend: [0, 0.65, 0.65], covert: [0, 0.3, 0.35] } as Partial<Record<string, readonly number[]>>,
   /** 쓰러진 대원의 출혈 시간 배율. 쉽게 쓰러지는 대신 구할 시간이 길다 */
   bleedMul: 1.6,
   /** 숨 고르기: calmSec 동안 맞지 않으면 1칸 회복, upTo 칸까지만. 의무병이 없어도 마지막 1칸으로 계속 버티지 않게 한다 */

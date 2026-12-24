@@ -133,6 +133,14 @@ function pushAway(state: RunState, s: Soldier, mul = 1, p: { radius: number; dis
 /** 한 번 맞은 결과. blocked = 칸이 닳지 않음, held = 버티기로 1칸에 멈춤 */
 export type CellHit = 'blocked' | 'held' | 'hurt' | 'down';
 
+/** 남은 칸에 따라 쌓이는 막기 (모든 공격). 뱀서 전환의 많은 적과 함께 켠 런은 접촉만 따로 막는다 (shiftHorde.ts softenTouch) */
+function cellGuard(state: RunState, cells: number): number {
+  if (state.shift && state.shift.hordeRate > 1) return 0;
+  const { guardByCells, guardByKind } = state.balance.hpCells;
+  const i = Math.min(3, Math.max(1, cells)) - 1;
+  return guardByCells[i] + (guardByKind[state.objective.kind]?.[i] ?? 0);
+}
+
 /**
  * 한 번 맞는다 (damageSoldier 가 무적과 피해 없음을 거른 뒤 부른다). mul = 남은 피해 배율(1 = 그대로).
  * 쓰러뜨리기와 기록은 damageSoldier 가 한다. 잃은 칸은 lost 로 돌려준다
@@ -144,7 +152,7 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   k.breath = 0;
   k.invulnFull = cellInvuln(state, s);
   s.invuln = k.invulnFull;
-  k.guard += Math.max(0, 1 - mul) + (state.shift && state.shift.hordeRate > 1 ? 0 : c.guardByCells[Math.min(3, Math.max(1, s.hp)) - 1]);
+  k.guard += Math.max(0, 1 - mul) + cellGuard(state, s.hp);
   if (k.guard >= 1 - 1e-9) {
     k.guard = Math.max(0, k.guard - 1);
     state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'guard' });

@@ -162,6 +162,13 @@ describe('많은 적', () => {
     expect([lost('horde'), lost('brute'), lost('boss')]).toEqual([1, 1, 2]);
   });
 
+  it('돌파체의 예고와 간격은 체력 칸과 함께 켠 런에서만 길어진다', () => {
+    const at = (l: RunLaunch) => shiftBalance(BALANCE, l, CHAPTERS[4]).breaker;
+    expect(at(launch({}))).toEqual(BALANCE.breaker);
+    expect(at({ ...launch({}), hpCells: true })).toEqual({ ...BALANCE.breaker, ...SHIFT.horde.cellBreaker });
+    expect(SHIFT.horde.cellBreaker.aimTime).toBeGreaterThan(BALANCE.breaker.aimTime);
+  });
+
   it('닿을 때 쌓이는 막기는 남은 칸이 적을수록 크고, 위협도 사이를 곧게 잇는다', () => {
     const rows = SHIFT.horde.cellGuard;
     for (const r of rows) for (const horde of [true, false]) {
