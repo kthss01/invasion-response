@@ -1,6 +1,8 @@
 // 자원 경제 측정 도구 (결정 51, 리뷰 2026-12-19 7.4). 고정 시드 캠페인을 메타 규칙으로 자동 진행하며
 // 3·5·10번째 작전과 한 달(30일) 시점의 자원 수입·지출, 자원이 모자라 못 한 연구·제작을 장부로 남긴다.
 // 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=14 MAX_DAY=없음 SCENARIO=base|fail2|noair|wound|harsh OUT=결과 파일. 시드 10개 약 4초)
+//   결정 91 인원 측정: SCENARIO=battle BATTLE=level-sim 원자료(쉼표로 여럿) CELL_WOUND='{"downed":3}' SQUAD_POLICY=fixed|pair RECRUIT_POLICY=on ROSTER_GOAL=12 RESCUED=3.
+//   결과의 "인원" 구역에 출격 때 나갈 수 있던 대원 수, 4명을 못 채운 출격, 작전이 있는데 아무도 못 나간 날이 나온다
 //   SCENARIO=wound: 성공할 때마다 분대원 하나가 부상(돌아가며), 8번째 작전마다 철수하며 한 명 전사 [가정]. 하한 측정용
 // - 지상 런은 돌리지 않는다(1분 안팎 제한). 현장 획득(materialsGained)은 레벨 디자인 측정 도구(scripts/level-sim.mjs, 표준 봇,
 //   결정 53)로 잰 작전 종류 × 경과 개월 표(FIELD_LOOT)를 선형 보간한다. 파편 1·유해 2구는 고정. 철수 = 절반, 전멸 = 없음.
@@ -12,14 +14,14 @@
 //   분대 확장은 계급 조건을 채우면 장교 훈련 시설을 짓고 산다. 부상은 없다고 본다(표준 봇은 거의 쓰러지지 않는다).
 //   작전은 스토리 → 착륙지·추락지 → 테러 → 협약 특수 임무 → 자원 미션 → 납치 순으로 고른다.
 // 결과는 상대 비교(수치 변경 전/후)용이다. 사람이 직접 한 판을 대신하지 않는다.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { GRID_COLS, GRID_FLOORS, SHAFT_COL, findFacility, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
-import { FATIGUE_STAGES, fatigueStage } from '../src/content/fatigue';
+import { FATIGUE, FATIGUE_STAGES, fatigueStage } from '../src/content/fatigue';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
-import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport } from '../src/squad/contract';
+import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport, type SoldierRecord, type SoldierRunResult } from '../src/squad/contract';
 import {
   airLaunchFor,
   applyAirReport,
@@ -48,9 +50,13 @@ import {
   weaponTierUnlocked,
   type CampaignState,
 } from '../src/meta';
+import { canDeploy } from '../src/meta/enhance';
+import { RECRUITMENT } from '../src/content/recruitment';
+import { RESCUE_RULES, RESCUE_SUPPORT } from '../src/content/rescue';
+import { HP_CELLS_BALANCE } from '../src/content/healthCells';
 import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
 import { craftableItems } from '../src/meta/equipment';
-import { nextStoryMission } from '../src/meta/missions';
+import { WOUND, nextStoryMission } from '../src/meta/missions';
 import { alienStage } from '../src/meta/air';
 import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/meta/strategy';
 
@@ -63,11 +69,77 @@ const MAX_DAY = Number(process.env.MAX_DAY ?? Infinity);
 const TRACK_UNLOCKS = ['tier:laser', 'tier:pulse', 'analysis:rare'];
 /** base = 기본, fail2 = 두 번째 작전 전멸, noair = 요격하지 않음 */
 const SCENARIO = process.env.SCENARIO ?? 'base';
-/** 분대 고르기: fixed = 늘 명단 앞 대원, rotate = 덜 지친 대원부터, rest = 앞 대원이 탈진하면 쉰다, squad = 앞 6명 분대에서 탈진한 대원만 교대 (16 문서 피로도 측정) */
+/** 분대 고르기: fixed = 늘 명단 앞 대원, rotate = 덜 지친 대원부터, rest = 앞 대원이 탈진하면 쉰다, pair = 여섯 명씩 두 분대를 번갈아, squad = 앞 6명 분대에서 탈진한 대원만 교대 (16 문서 피로도 측정) */
 const SQUAD_POLICY = process.env.SQUAD_POLICY ?? 'fixed';
-/** 일반 모집(결정 84): off 쓰지 않음 · on 명단이 10명보다 적으면 신청 */
+/** 일반 모집(결정 84): off 쓰지 않음 · on 명단이 ROSTER_GOAL(10명)보다 적으면 신청 */
 const RECRUIT_POLICY = process.env.RECRUIT_POLICY ?? 'off';
 const staffing = { sorties: 0, short: 0, roster: 0, spent: 0 };
+/**
+ * 전투 결과 입력 (결정 91): level-sim 의 --json 원자료 파일. SCENARIO=battle 이면 그 시기의 판을 하나 뽑아 대원마다 그대로 겪게 한다.
+ * 대원끼리 함께 쓰러지는 경향이 남도록 비율이 아니라 판 단위로 뽑는다. 칸 규칙의 쉬는 작전 수는 HP_CELLS_BALANCE.wound 로 계산하므로,
+ * 전투를 다시 재지 않고 CELL_WOUND='{"hurt":0}' 처럼 값만 바꿔 볼 수 있다.
+ * 한계: 실력이 낮은 신병이 섞이거나 지쳐도 뽑는 판은 달라지지 않는다. 그래서 전사가 많은 경우는 실제보다 좋게 나온다.
+ */
+type Fate = ['ok' | 'wounded' | 'kia', downed: number, low: number | null, damage?: number];
+interface BattleRow {
+  key: string;
+  outcome: MissionReport['outcome'];
+  fates: Fate[];
+}
+const BATTLES: BattleRow[] = (process.env.BATTLE ?? '').split(',').filter(Boolean).flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as BattleRow));
+/** 메타 수치를 바꿔 볼 때: TUNE='{"recruitment":{"days":6},"support":{"guaranteeBelow":4},"fatigue":{"perSortie":15}}' */
+const TUNE = JSON.parse(process.env.TUNE ?? '{}') as { recruitment?: object; support?: object; rescue?: object; fatigue?: object; wound?: object };
+Object.assign(RECRUITMENT, TUNE.recruitment);
+Object.assign(RESCUE_SUPPORT, TUNE.support);
+Object.assign(RESCUE_RULES, TUNE.rescue);
+Object.assign(FATIGUE, TUNE.fatigue);
+Object.assign(WOUND, TUNE.wound);
+const CELL_WOUND = { ...HP_CELLS_BALANCE.wound, ...(JSON.parse(process.env.CELL_WOUND ?? '{}') as Partial<typeof HP_CELLS_BALANCE.wound>) };
+/** 측정 단계(tools/level/stages.ts)의 위협도. A 는 첫 작전만 */
+const STAGE_THREAT: Readonly<Record<string, number>> = { B: 1, C: 3, D: 4, E: 6, F: 7, G: 9 };
+
+/** 이 작전에서 겪을 판. 출격 위협도에 가장 가까운 단계의 판 가운데 하나를 결정적으로 고른다 (지원 대원이 낀 구조는 위협도 2 이하) */
+function battleFor(r: Run, offer: MissionOffer): BattleRow {
+  const threat = r.lastThreat;
+  const stages = [...new Set(BATTLES.map((b) => b.key[0]))];
+  const near = stages.filter((k) => k in STAGE_THREAT).sort((a, b) => Math.abs(STAGE_THREAT[a] - threat) - Math.abs(STAGE_THREAT[b] - threat))[0];
+  const stage = r.missions <= 1 && stages.includes('A') ? 'A' : near;
+  const pool = BATTLES.filter((b) => b.key[0] === stage);
+  return pool[hash(`${r.c.seed}:${offer.id}:${r.missions}`) % pool.length];
+}
+
+/** 칸 규칙의 쉬는 작전 수 (simulation/healthCells.ts cellWoundMissions 와 같은 식) */
+function restMissions(downed: number, low: number): number {
+  if (downed > 0) return CELL_WOUND.downed + downed - 1;
+  return low <= CELL_WOUND.hurtAt ? CELL_WOUND.hurt : 0;
+}
+
+/** 인원 측정 (결정 91). 하루 = 작전이 있는데 나갈지 정한 순간이 하나라도 있는 날 */
+const crew = {
+  /** 출격할 때 나갈 수 있던 대원 수 → 횟수 */
+  ready: {} as Record<number, number>,
+  sorties: 0,
+  /** 자기 대원 4명을 못 채운 출격, 협약 지원 대원이 낀 출격 */
+  under4: 0,
+  support: 0,
+  /** 두 분대를 번갈아 쓰는 정책에서 다른 분대·예비를 섞은 출격 */
+  mixed: 0,
+  /** 작전이 있는데 사람이 없어 넘긴 날, 가장 길게 이어진 날 */
+  blockedDays: 0,
+  longestBlock: 0,
+  /** 한 번이라도 아무도 못 나간 캠페인, 끝까지 진행이 끊긴 캠페인 */
+  hit: 0,
+  lost: 0,
+  soldiers: 0,
+  wounded: 0,
+  kia: 0,
+  /** 월마다 [출격, 4명 미만, 나갈 수 있던 대원 합, 명단 합] */
+  months: {} as Record<number, [number, number, number, number]>,
+};
+/** 명단이 이보다 적으면 영입·모집한다 */
+const ROSTER_GOAL = Number(process.env.ROSTER_GOAL ?? 10);
+/** 구조 작전 한 번에 태운 사람 수 (전장 구조 표준 봇은 3명쯤) */
+const RESCUED = Number(process.env.RESCUED ?? 3);
 const DAY_SNAPS = (process.env.DAY_SNAPS ?? '30').split(',').map(Number);
 const SNAP_AT = (process.env.SNAP_AT ?? '1,2,3,5,10').split(',').map(Number);
 const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
@@ -169,7 +241,7 @@ const FIELD_LOOT: Readonly<Record<MissionOffer['kind'], readonly LootRow[]>> = {
   rescue: [[0, 4, 0, 0], [2, 4, 0, 0], [4, 5, 0.3, 0], [7, 9.3, 2.3, 0]],
 };
 
-/** 경과 개월에서 표를 선형 보간한다 (끝 밖은 끝값) */
+/** 출격 위협도에서 표를 선형 보간한다 (끝 밖은 끝값) */
 export function fieldLoot(kind: MissionOffer['kind'], month: number): { sample: number; alloy: number; core: number } {
   const rows = FIELD_LOOT[kind];
   let i = 0;
@@ -210,8 +282,17 @@ function trackUnlocks(r: Run): void {
 
 const TIER_RANK = { conventional: 0, laser: 1, pulse: 2 } as const;
 
+/** pair: 앞 6명과 다음 6명을 두 분대로 보고, 4명을 채울 수 있는 분대 가운데 덜 지친 쪽을 보낸다. 둘 다 모자라면 아무나 섞는다 */
+function pairIds(c: CampaignState, ready: SoldierRecord[]): string[] {
+  const teams = [c.roster.slice(0, 6), c.roster.slice(6, 12)].map((t) => t.filter(canDeploy).sort((a, b) => (a.fatigue ?? 0) - (b.fatigue ?? 0)).slice(0, c.squadSize));
+  const tired = (t: SoldierRecord[]): number => t.reduce((a, s) => a + (s.fatigue ?? 0), 0) / Math.max(1, t.length);
+  const full = teams.filter((t) => t.length >= 4).sort((a, b) => tired(a) - tired(b));
+  return (full[0] ?? ready.slice(0, c.squadSize)).map((s) => s.id);
+}
+
 function squadIds(c: CampaignState): string[] {
-  const ready = c.roster.filter((s) => s.status === 'ready');
+  const ready = c.roster.filter(canDeploy);
+  if (SQUAD_POLICY === 'pair') return pairIds(c, ready);
   // rotate: 피로가 적은 대원부터 (같으면 명단 순)
   if (SQUAD_POLICY === 'rotate') ready.sort((a, b) => (a.fatigue ?? 0) - (b.fatigue ?? 0));
   // squad: 출격 준비의 자동 채움처럼 앞 6명을 한 분대로 보고 탈진한 대원만 뒤로 미룬다
@@ -369,12 +450,12 @@ function basePhase(r: Run): void {
   // 구조한 사람 (결정 50): 입대를 원하면 명단 10명까지 영입하고, 나머지는 돌려보낸다
   for (const x of c.rescue.candidates) {
     const before = have(c);
-    const res = x.willing && c.roster.length < 10 ? enlistCandidate(c, x.id) : returnCandidate(c, x.id);
+    const res = x.willing && c.roster.length < ROSTER_GOAL ? enlistCandidate(c, x.id) : returnCandidate(c, x.id);
     if (!res.ok) continue;
     book(r.ledger, '시민 귀향', before, have(res.campaign));
     c = res.campaign;
   }
-  if (RECRUIT_POLICY === 'on' && c.roster.length < 10) {
+  if (RECRUIT_POLICY === 'on' && c.roster.length < ROSTER_GOAL) {
     const before = have(c);
     const res = requestRecruit(c);
     if (res.ok) {
@@ -479,6 +560,8 @@ const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, terror
 
 function pickMission(c: CampaignState): MissionOffer | null {
   const sorted = c.missions.slice().sort((a, b) => (PRIORITY[a.story ? 'story' : (a.origin ?? 'abduction')] ?? 9) - (PRIORITY[b.story ? 'story' : (b.origin ?? 'abduction')] ?? 9));
+  // 전투 결과를 넣은 측정: 나갈 수 있는 대원이 넷보다 적으면 지원 대원이 붙는 구조 요청을 먼저 고른다 (화면이 권하는 길)
+  if (BATTLES.length > 0 && c.roster.filter(canDeploy).length < RESCUE_SUPPORT.fillTo) return sorted.find((m) => m.origin === 'rescue') ?? sorted[0] ?? null;
   return sorted[0] ?? null;
 }
 
@@ -514,6 +597,13 @@ function handleContacts(r: Run): void {
 
 /** 지상 런 가정으로 보고를 만든다 */
 /** 대원 하나의 결과. wound 시나리오: 성공하면 하나가 부상(작전마다 돌아가며), 철수하면 하나 전사 */
+function battleSoldier(row: BattleRow, i: number, shift: number): Pick<SoldierRunResult, 'outcome' | 'downedCount' | 'woundMissions' | 'damageTaken'> {
+  const [outcome, downed, low, damageTaken = 0] = row.fates[(i + shift) % row.fates.length];
+  if (outcome === 'kia' || low === null) return { outcome, downedCount: downed, damageTaken };
+  const rest = restMissions(downed, low);
+  return { outcome: rest > 0 ? 'wounded' : 'ok', downedCount: downed, woundMissions: rest, damageTaken };
+}
+
 function soldierOutcome(r: Run, outcome: MissionReport['outcome'], i: number, n: number): 'ok' | 'wounded' | 'kia' {
   if (outcome === 'failed') return 'kia';
   // 다치는 사람이 많은 경우 (체력 칸 대비): 작전마다 절반이 부상, 네 번에 한 번 전사 1명
@@ -532,7 +622,7 @@ function soldierOutcome(r: Run, outcome: MissionReport['outcome'], i: number, n:
   return 'wounded';
 }
 
-function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[], outcome: MissionReport['outcome']): MissionReport {
+function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[], outcome: MissionReport['outcome'], battle?: BattleRow): MissionReport {
   const half = outcome === 'aborted' ? 0.5 : outcome === 'failed' ? 0 : 1;
   // 첫 작전은 0개월, 그 뒤는 날짜 기준 경과 개월 (level-design 측정 단계와 같은 뜻)
   const loot = fieldLoot(offer.kind, r.missions <= 1 ? 0 : c.day / 30);
@@ -551,11 +641,11 @@ function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[]
   return {
     missionId: offer.id,
     outcome,
-    soldiers: ids.map((id, i) => ({ id, outcome: soldierOutcome(r, outcome, i, ids.length), kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220 })),
+    soldiers: ids.map((id, i) => ({ id, outcome: battle ? 'ok' : soldierOutcome(r, outcome, i, ids.length), kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220, ...(battle ? battleSoldier(battle, i, hash(offer.id) % battle.fates.length) : {}) })),
     materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round(loot.alloy * half), ...(core > 0 ? { core } : {}) },
     timeSec: 300,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
-    ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2] : [], lost: 0 } } : {}),
+    ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2].slice(0, RESCUED) : [], lost: 0 } } : {}),
   };
 }
 
@@ -618,6 +708,8 @@ function runCampaign(seed: number): Snapshot[] {
     }
   };
   let guard = 0;
+  let block = 0;
+  let hit = false;
   basePhase(r);
   while (r.missions < MISSIONS && r.c.day < MAX_DAY && guard++ < 3000) {
     trackUnlocks(r);
@@ -628,6 +720,19 @@ function runCampaign(seed: number): Snapshot[] {
       const ch = chooseMission(r.c, offer.id, ids);
       if (ch.ok) {
         r.lastThreat = ch.launch.threat;
+        block = 0;
+        const readyNow = r.c.roster.filter(canDeploy).length;
+        crew.sorties += 1;
+        crew.ready[readyNow] = (crew.ready[readyNow] ?? 0) + 1;
+        crew.under4 += ids.length < 4 ? 1 : 0;
+        crew.support += ch.launch.squad.length > ids.length ? 1 : 0;
+        const team = (id: string): number => Math.min(2, Math.floor(r.c.roster.findIndex((s) => s.id === id) / 6));
+        crew.mixed += new Set(ids.map(team)).size > 1 ? 1 : 0;
+        const mon = (crew.months[Math.floor(r.c.day / 30) + 1] ??= [0, 0, 0, 0]);
+        mon[0] += 1;
+        mon[1] += ids.length < 4 ? 1 : 0;
+        mon[2] += readyNow;
+        mon[3] += r.c.roster.length;
         staffing.sorties += 1;
         staffing.short += ids.length < ch.campaign.squadSize ? 1 : 0;
         staffing.roster += ch.campaign.roster.length;
@@ -641,12 +746,17 @@ function runCampaign(seed: number): Snapshot[] {
         r.origins[originKey] = (r.origins[originKey] ?? 0) + 1;
         trackEvents(r, ch.strategyEvents);
         r.missions += 1;
+        const battle = BATTLES.length > 0 ? battleFor(r, offer) : undefined;
         const outcome: MissionReport['outcome'] =
-          SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : SCENARIO === 'wound' && r.missions % 8 === 0 ? 'aborted' : 'success';
+          battle ? battle.outcome : SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : SCENARIO === 'wound' && r.missions % 8 === 0 ? 'aborted' : 'success';
         const before = have(ch.campaign);
-        const res = applyMissionReport(ch.campaign, fakeReport(r, ch.campaign, offer, ids, outcome));
+        const res = applyMissionReport(ch.campaign, fakeReport(r, ch.campaign, offer, ids, outcome, battle));
         if (res.ok) {
           const d = res.debrief;
+          crew.soldiers += ids.length;
+          crew.wounded += d.wounded.length;
+          crew.kia += d.kia.length;
+          if (battle) r.kia += d.kia.length;
           // 성공 기본 보상 / 현장 회수·노획 / 그 사이 흐른 3일의 월간 보고를 나눠 적는다
           const after = have(res.campaign);
           const reward: Record<Res, number> = { ...before };
@@ -669,6 +779,16 @@ function runCampaign(seed: number): Snapshot[] {
         takeDaySnaps();
         continue;
       }
+    }
+    if (r.c.strategy.lost) {
+      crew.lost += 1;
+      break;
+    }
+    if (offer && ids.length === 0) {
+      crew.blockedDays += 1;
+      crew.longestBlock = Math.max(crew.longestBlock, ++block);
+      if (!hit) crew.hit += 1;
+      hit = true;
     }
     const before = have(r.c);
     const p = passDays(r.c, 1);
@@ -709,6 +829,19 @@ it('자원 경제 측정', () => {
   const flown = Object.values(sortieFatigue).reduce((a, b) => a + b, 0);
   rows.push('', `분대 정책 ${SQUAD_POLICY}: 출격 때 피로 단계 ${FATIGUE_STAGES.map((d) => `${d.name} ${Math.round((sortieFatigue[d.id] / Math.max(1, flown)) * 100)}%`).join(', ')} (연인원 ${flown}명)`);
   rows.push(`일반 모집 ${RECRUIT_POLICY}: 인원이 모자란 채 출격 ${Math.round((staffing.short / Math.max(1, staffing.sorties)) * 100)}%, 출격 때 명단 평균 ${(staffing.roster / Math.max(1, staffing.sorties)).toFixed(1)}명, 신청 캠페인당 ${(staffing.spent / SEEDS).toFixed(1)}회`);
+  const pc = (a: number, b: number): string => `${Math.round((a / Math.max(1, b)) * 100)}%`;
+  const readyKeys = Object.keys(crew.ready).map(Number).sort((a, b) => a - b);
+  rows.push(
+    '',
+    '## 인원 (결정 91)',
+    '',
+    `- 전투 입력 ${process.env.BATTLE ?? SCENARIO}, 칸 부상 ${JSON.stringify(CELL_WOUND)}, 분대 ${SQUAD_POLICY}, 모집 ${RECRUIT_POLICY}`,
+    `- 연인원 ${crew.soldiers}명 가운데 부상 ${pc(crew.wounded, crew.soldiers)}, 전사 ${pc(crew.kia, crew.soldiers)} (캠페인당 전사 ${(crew.kia / SEEDS).toFixed(1)}명)`,
+    `- 출격 ${crew.sorties}회: 자기 대원 4명 미만 ${pc(crew.under4, crew.sorties)}, 지원 대원이 낀 출격 ${pc(crew.support, crew.sorties)}, 분대를 섞은 출격 ${pc(crew.mixed, crew.sorties)}`,
+    `- 출격 때 나갈 수 있던 대원 수: ${readyKeys.map((k) => `${k}명 ${pc(crew.ready[k], crew.sorties)}`).join(', ')}`,
+    `- 작전이 있는데 아무도 못 나간 날: 캠페인당 ${(crew.blockedDays / SEEDS).toFixed(1)}일, 가장 길게 ${crew.longestBlock}일, 겪은 캠페인 ${crew.hit}/${SEEDS}, 전략 패배 ${crew.lost}/${SEEDS}`,
+    ...Object.entries(crew.months).map(([m, [n, u, a, b]]) => `- ${m}개월째: 출격 ${n}, 4명 미만 ${pc(u, n)}, 나갈 수 있는 대원 평균 ${(a / n).toFixed(1)} / 명단 ${(b / n).toFixed(1)}`),
+  );
   // 캠페인마다 주요 연구를 마친 날짜 (끝까지 못 하면 -)
   const finals = all.map((a) => a.find((x) => x.label === '끝')!);
   rows.push('', '## 주요 연구 해금 날짜 (캠페인별)', '');

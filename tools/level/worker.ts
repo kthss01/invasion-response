@@ -170,6 +170,9 @@ function runJob(job: Job) {
     missed,
     size: s.squad.length,
     wounded: s.outcome ? buildMissionReport(s).soldiers.filter((r) => r.outcome === 'wounded').length : 0,
+    /** 캠페인 인원 측정(tools/economy.sim.ts BATTLE)의 입력: 작전 결과와 대원마다 [결과, 쓰러진 횟수, 가장 적게 남은 칸(칸 규칙이 꺼졌으면 없음), 받은 피해] */
+    outcome: s.outcome ? buildMissionReport(s).outcome : 'failed',
+    fates: s.outcome ? buildMissionReport(s).soldiers.map((r, i) => [r.outcome, r.downedCount, s.squad[i].cells?.low ?? null, Math.round(r.damageTaken)]) : s.squad.map(() => ['kia', 0, null, 0]),
     /** 살아 돌아온 대원 가운데 조금이라도 다친 수 */
     scratched: s.squad.filter((m) => m.state !== 'dead' && m.hp < m.maxHp).length,
     firstDown,
