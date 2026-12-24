@@ -59,6 +59,15 @@ describe('많은 적 배율 정하기', () => {
     expect(resolveHorde(b, launch(4), CHAPTERS[1])!.hp).toBe(HORDE.hp);
   });
 
+  it('챕터 조정은 그 스토리 챕터에만 걸리고, 모든 조정의 챕터 ID가 실제로 있다', () => {
+    const b = hordeBalance(3);
+    b.missionScale.horde.byChapter = { [CHAPTERS[1].id]: { share: 0.5, hp: 0.5, damage: 0.8 } };
+    const h = resolveHorde(b, launch(4), CHAPTERS[1])!;
+    expect([h.count, h.hp, h.damage]).toEqual([2, HORDE.hp * 0.5, HORDE.damage * 0.8]);
+    expect(resolveHorde(b, storyLaunch(CHAPTERS[0], 1, defaultSquad(), 4), CHAPTERS[0])!.count).toBe(3);
+    for (const id of Object.keys(BALANCE.missionScale.horde.byChapter)) expect(CHAPTERS.some((c) => c.id === id)).toBe(true);
+  });
+
   it('위협도 0(기준 출격)과 뱀서 전환에는 걸지 않는다', () => {
     expect(resolveHorde(BALANCE, launch(0), CHAPTERS[1])).toBeNull();
     expect(resolveHorde(BALANCE, launch(4, { survivorShift: {} }), CHAPTERS[1])).toBeNull();

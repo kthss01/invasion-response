@@ -207,7 +207,7 @@ describe('갑주 파괴 (03 3.6.4)', () => {
       damageEnemy(s, e, damage);
       shots++;
     }
-    // 3점사(한 발 7) 때 맞춘 값이라 같았다. 결정 81 연발(5.6)에서는 갑주 16발 · HP 90 맨몸 17발 [잠정, level-design 재조정 대상]
+    // 3점사(한 발 7) 때 맞춘 값이라 같았다. 결정 81 연발(5.6)에서는 갑주 16발 · HP 90 맨몸 17발이고, 0.22초 차이라 HP 72를 그대로 두기로 했다 [잠정]
     expect(shots).toBeGreaterThanOrEqual(Math.ceil(90 / damage) - 1);
     expect(shots).toBeLessThanOrEqual(Math.ceil(90 / damage));
   });

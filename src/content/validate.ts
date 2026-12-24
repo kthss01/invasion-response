@@ -204,6 +204,13 @@ export function validateBalance(b: Balance): string[] {
   horde.byThreat.forEach((h, i) => {
     if (i > 0 && h.threat <= horde.byThreat[i - 1].threat) errors.push(`missionScale.horde.byThreat[${i}].threat: 오름차순이 아님`);
   });
+  for (const [kind, share] of Object.entries(horde.kindShare)) num(`missionScale.horde.kindShare.${kind}`, share, { min: 0 });
+  for (const [id, t] of Object.entries(horde.byChapter)) {
+    if (!t) continue;
+    num(`missionScale.horde.byChapter.${id}.share`, t.share, { min: 0 });
+    num(`missionScale.horde.byChapter.${id}.hp`, t.hp, { gt: 0 });
+    num(`missionScale.horde.byChapter.${id}.damage`, t.damage, { gt: 0 });
+  }
   if (b.missionScale.difficultyHp.length !== 3) errors.push('missionScale.difficultyHp: 난이도 1~3 세 값이 아님');
   b.missionScale.difficultyHp.forEach((v, i) => num(`missionScale.difficultyHp[${i}]`, v, { gt: 0 }));
   for (const [id, t] of Object.entries(b.weaponTiers)) {

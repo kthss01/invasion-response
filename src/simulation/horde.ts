@@ -31,8 +31,9 @@ export function resolveHorde(balance: Balance, launch: RunLaunch, chapter: Chapt
   const b = steps[Math.min(i + 1, steps.length - 1)];
   const p = b.threat > a.threat ? Math.min(1, Math.max(0, (t - a.threat) / (b.threat - a.threat))) : 0;
   const mix = (x: number, y: number): number => x + (y - x) * p;
-  const share = cfg.kindShare[launch.mission.kind] ?? 1;
-  return { count: 1 + (mix(a.count, b.count) - 1) * share, hp: mix(a.hp, b.hp), damage: mix(a.damage, b.damage), maxActive: cfg.maxActive };
+  const tune = cfg.byChapter[launch.mission.chapterId ?? ''];
+  const share = (cfg.kindShare[launch.mission.kind] ?? 1) * (tune?.share ?? 1);
+  return { count: 1 + (mix(a.count, b.count) - 1) * share, hp: mix(a.hp, b.hp) * (tune?.hp ?? 1), damage: mix(a.damage, b.damage) * (tune?.damage ?? 1), maxActive: cfg.maxActive };
 }
 
 /** 지금 무리 배율이 걸려 있는가. 응답회가 나오는 테스트 모드 런에는 걸지 않는다 */

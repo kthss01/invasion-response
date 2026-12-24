@@ -177,7 +177,7 @@ export const BALANCE = {
   enemies: {
     chaser: { hp: 25, speed: 75, contactDamage: 8, xp: 1, radius: 12 },
     runner: { hp: 15, speed: 150, contactDamage: 6, xp: 1, radius: 10 },
-    brute: { hp: 72, speed: 50, contactDamage: 16, xp: 3, radius: 18 }, // 갑주 파괴(crowdRoles.armor)로 90 → 72: 피해 반올림까지 넣어 신병 소총(3점사 7)의 처치 발 수 13발을 유지 (level-design 측정) [잠정]. 결정 81 연발(5.6)에서는 16발 — 재조정 후속
+    brute: { hp: 72, speed: 50, contactDamage: 16, xp: 3, radius: 18 }, // 갑주 파괴(crowdRoles.armor)로 90 → 72: 피해 반올림까지 넣어 신병 소총(3점사 7)의 처치 발 수 13발을 유지 (level-design 측정) [잠정]. 결정 81 연발(5.6)에서는 갑주 16발·맨몸 90이면 17발이고, 한 발(0.22초) 차이라 72를 그대로 둔다
   } as Record<EnemyKind, EnemyStats>,
   // [잠정] 챕터 2부터 등장하는 원거리 사격 개체. 챕터 1 생성 일정에는 없다.
   ranged: {
@@ -399,9 +399,12 @@ export const BALANCE = {
         { threat: 1, count: 5, hp: 0.2, damage: 0.3 },
         { threat: 4, count: 3, hp: 0.35, damage: 0.4 },
         { threat: 8, count: 1.9, hp: 0.35, damage: 0.4 },
+        { threat: 9, count: 1.4, hp: 0.3, damage: 0.4 }, // 하한 분대가 210일에 무너져(38%) 이 위로는 덜 늘린다
       ],
       /** 작전 종류별로 늘리는 몫 (count − 1 에 곱한다). 처음부터 적이 많은 작전은 덜 늘린다. 없는 종류는 1 */
       kindShare: { recover: 0.5, capture: 0.7, defuse: 0.5, rescue: 0.2 } as Partial<Record<MissionKind, number>>,
+      /** 스토리 챕터별 조정: 늘리는 몫(count − 1)과 무리의 HP·접촉 피해에 곱한다. 챕터 6은 연결체·통제체·강습체가 겹쳐 같은 배율로는 승률이 94 → 63%로 떨어졌다 */
+      byChapter: { 'ch6-nest': { share: 0.75, hp: 0.65, damage: 0.75 } } as Partial<Record<string, { share: number; hp: number; damage: number }>>,
       indoor: { count: 1.5, hp: 0.6, damage: 0.6, maxActive: 250 },
     },
     /** 동시 상한: 기본 maxActive + 위협도 × capPerThreat, 최대 capMax [잠정] (렌더·시뮬레이션 비용 측정은 작업 일지 6.13) */
