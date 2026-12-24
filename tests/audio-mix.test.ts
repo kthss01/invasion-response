@@ -290,6 +290,7 @@ describe('환경음·단말기 음색 (결정 52)', () => {
   it('장소 이름 별칭을 받는다', () => {
     expect(siteOf('city')).toBe('city');
     expect(siteOf('crash_site')).toBe('crash');
+    expect(siteOf('debris')).toBe('crash'); // 잔해 낙하 지대도 불·식는 쇳소리·불꽃
     expect(siteOf('Alien-Facility')).toBe('alien');
     expect(siteOf('unknown')).toBeNull();
     expect(siteOf('downtown')).toBe('city');

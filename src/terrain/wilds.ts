@@ -1,4 +1,4 @@
-// 도로망이 없는 야외 장소: 추락 현장·산간 숲·농지.
+// 도로망이 없는 야외 장소: 추락 현장·잔해 낙하 지대·산간 숲·농지.
 // 느슨한 칸마다 장면 묶음 하나를 놓고, 굽은 길·개울·파인 자국처럼 길게 이어지는 것으로 방향을 알려 준다.
 import { hash3, mod, Rand, rand3, vnoise } from './noise';
 import { SKIP, type Grade, type PixelBuf } from './pixelBuf';
@@ -95,7 +95,8 @@ export class CrashScene extends OpenScene<CrashKind> {
   private readonly cos: number;
   private readonly sin: number;
 
-  constructor(seed: number) {
+  /** hulk: 미끄러진 자국과 선체가 있는가 (잔해 낙하 지대에는 없다) */
+  constructor(seed: number, private readonly hulk = true) {
     super(seed, { fog: 0x9a9088, fogAlpha: 0.14, mote: 0x9a948c, moteAlpha: 0.5, motes: 44, windX: 16, windY: 8 }, NIGHT);
     this.heading = (rand3(1, 2, seed) - 0.5) * 1.1 + (rand3(3, 4, seed) < 0.5 ? 0 : Math.PI);
     this.cos = Math.cos(this.heading);
@@ -125,7 +126,7 @@ export class CrashScene extends OpenScene<CrashKind> {
         const py = y - 50;
         const s = px * this.cos + py * this.sin;
         const d = Math.abs(py * this.cos - px * this.sin);
-        const w = s < WRECK_AT + 30 && s > -1500 ? (30 + 34 * Math.max(0, 1 - Math.abs(s - WRECK_AT) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (WRECK_AT + 30 - s) / 40) : 0;
+        const w = this.hulk && s < WRECK_AT + 30 && s > -1500 ? (30 + 34 * Math.max(0, 1 - Math.abs(s - WRECK_AT) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (WRECK_AT + 30 - s) / 40) : 0;
         const q = w > 1 ? d / w : 9;
         let color: number;
         if (q < 0.5) color = pick3(v - 0.06, CRASH.ash);
@@ -150,7 +151,7 @@ export class CrashScene extends OpenScene<CrashKind> {
   protected populate(i: number, j: number): Feature[] {
     const out = super.populate(i, j);
     const [wx, wy] = this.wreck();
-    if (Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) {
+    if (this.hulk && Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) {
       const rnd = new Rand(this.seed ^ 0x99);
       out.push(scorch(wx, wy, 180, rnd.seed(), 0.6), hull(wx, wy, 104, this.heading, rnd.seed()), ooze(wx, wy, 90, 'plant', 1), ooze(wx - this.cos * 96, wy - this.sin * 96, 78, 'bio', 3));
       for (let k = 0; k < 4; k++) out.push(...fire(wx + rnd.range(-110, 110), wy + rnd.range(-80, 80), 52, rnd.seed()));
@@ -194,6 +195,15 @@ export class CrashScene extends OpenScene<CrashKind> {
         out.push(log(x, y + 20, h + near(0.3), 54, rnd.seed()));
         break;
     }
+  }
+}
+
+/** 잔해 낙하 지대: 공중에서 부서진 비행체의 조각이 넓게 박혀 있다. 추락 현장에서 자국과 선체를 뺀 임시 그림 [잠정] */
+export class DebrisScene extends CrashScene {
+  protected override readonly kinds: readonly CrashKind[] = ['shards', 'hole', 'shards', 'burnt', 'shards', 'farm', 'shards', 'thicket'];
+
+  constructor(seed: number) {
+    super(seed, false);
   }
 }
 
