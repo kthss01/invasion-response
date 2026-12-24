@@ -93,7 +93,7 @@ export function drawMine(ctx: CanvasRenderingContext2D, m: MineState, time: numb
 }
 
 /** 수리 안개 바닥: 범위를 알리는 점선 고리 */
-function mistGround(ctx: CanvasRenderingContext2D, m: MistState, time: number): void {
+export function mistGround(ctx: CanvasRenderingContext2D, m: MistState, time: number): void {
   ctx.globalAlpha = 0.8 * Math.min(1, m.left);
   ctx.fillStyle = '#7fd9e8';
   const n = Math.round(m.radius / 4);
@@ -105,7 +105,7 @@ function mistGround(ctx: CanvasRenderingContext2D, m: MistState, time: number): 
 }
 
 /** 수리 안개: 옅은 청백 김과 그 속에서 떠오르는 작은 톱니·십자. 연막(회색, 짙음)과 달리 속이 비친다 */
-function mistOver(ctx: CanvasRenderingContext2D, m: MistState, time: number): void {
+export function mistOver(ctx: CanvasRenderingContext2D, m: MistState, time: number): void {
   const fade = Math.min(1, m.left);
   const t = visualSettings().reduceMotion ? 0 : time;
   for (let i = 0; i < 9; i++) {
