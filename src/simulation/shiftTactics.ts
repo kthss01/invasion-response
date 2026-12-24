@@ -155,7 +155,7 @@ function beam(state: RunState, x: number, y: number, a: number, length: number, 
 }
 
 /** 적이 가장 많은 방향 n 곳 (서로 떨어진 방향) */
-function crowdAngles(state: RunState, x: number, y: number, length: number, n: number): number[] {
+export function crowdAngles(state: RunState, x: number, y: number, length: number, n: number): number[] {
   const bins = new Array<number>(BEAM_BINS).fill(0);
   let any = false;
   for (const e of state.enemies) {

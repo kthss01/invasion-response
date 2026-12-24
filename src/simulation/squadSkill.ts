@@ -3,7 +3,11 @@
 // 스킬마다 나가는 때가 다르다. 난수를 쓰지 않는다 (자리와 표적은 적의 배치에서 정한다). 처치는 대원의 기록에 넣지 않는다 (일제 사격만 대원의 탄이다).
 import { squadPerks } from '../content/squadLevels';
 import { SQUAD_SKILL, findSquadSpecialty, type SquadSkillRank, type SquadSpecialtyId } from '../content/squadSpecialties';
-import { blast, comboOn, crowdSpots, damageOf, inReach } from './shiftTactics';
+import { distSq } from '../core/math';
+import { enemyFx, hasteSquad } from './abilities';
+import { damageEnemy } from './combat';
+import { pushWeight, stunEnemy } from './crowdControl';
+import { blast, comboOn, crowdAngles, crowdSpots, damageOf, inReach } from './shiftTactics';
 import type { Enemy, RunState } from './state';
 import { hitsWall, sees } from './walls';
 
@@ -85,13 +89,14 @@ export function updateSquadSkill(state: RunState, dt: number): void {
   run.checkLeft = Math.max(0, run.checkLeft - dt);
   if (run.id === 'battery') lightFires(state, r, dt);
   if (run.mines.length > 0) updateMines(state, run, r, dt);
+  if (run.id === 'frost' && run.cooldownLeft > 0) run.pending = false; // 쿨다운 중에 다친 일은 잊는다: 위험한 순간에만 나간다
   if (run.cooldownLeft > 0 || run.checkLeft > 0 || !state.squad.some((s) => s.state === 'active')) return;
   run.checkLeft = SQUAD_SKILL.checkSec;
   CAST[run.id]?.(state, run, r);
 }
 
 /** 단계는 배열 자리(0~2)로 넘긴다. 조건이 맞지 않으면 아무것도 하지 않는다 */
-const CAST: Partial<Record<SquadSpecialtyId, (state: RunState, run: SquadSkillRun, r: number) => void>> = { battery: castBattery, sapper: castSapper };
+const CAST: Partial<Record<SquadSpecialtyId, (state: RunState, run: SquadSkillRun, r: number) => void>> = { battery: castBattery, breach: castBreach, storm: castStorm, sapper: castSapper, frost: castFrost };
 
 /** 스킬이 나갔다: 횟수를 세고 쿨다운을 다시 건다 */
 function begin(state: RunState, run: SquadSkillRun, tx: number, ty: number, radius: number): void {
@@ -142,6 +147,90 @@ function lightFires(state: RunState, r: number, dt: number): void {
   }
 }
 
+// ─── 돌파구 (충격 돌파) ───────────
+
+/** 둘러싸이면 가는 쪽의 무리를 갈라 길을 내고 분대가 잠깐 빨라진다. 서 있거나 앞이 벽이면 적이 가장 많은 쪽을 가른다. 3단계면 등 뒤도 가른다 */
+function castBreach(state: RunState, run: SquadSkillRun, r: number): void {
+  const c = SQUAD_SKILL.breach;
+  const p = state.player;
+  if (inReach(state, p.x, p.y, c.range, scratch).length < c.count) return;
+  const moving = state.moveX !== 0 || state.moveY !== 0;
+  let a = Math.atan2(state.moveY, state.moveX);
+  if (!moving || openLength(state, p.x, p.y, a, c.range) < c.range) [a] = crowdAngles(state, p.x, p.y, c.length, 1);
+  const length = openLength(state, p.x, p.y, a, c.length);
+  begin(state, run, p.x + Math.cos(a) * length, p.y + Math.sin(a) * length, 0);
+  for (let i = 0; i < c.waves[r]; i++) wedge(state, a + i * Math.PI, r);
+  hasteSquad(state, c.hasteSec, c.hasteMul);
+}
+
+/** 쐐기 하나: 길이와 폭 안의 적이 가운데 선에서 양옆으로 밀려난다 */
+function wedge(state: RunState, a: number, r: number): void {
+  const c = SQUAD_SKILL.breach;
+  const p = state.player;
+  const dirX = Math.cos(a);
+  const dirY = Math.sin(a);
+  const length = openLength(state, p.x, p.y, a, c.length);
+  const width = c.width[r];
+  state.events.push({ type: 'squadWave', x: p.x, y: p.y, dirX, dirY, length, width });
+  const damage = damageOf(state, c.damage);
+  for (const e of inReach(state, p.x, p.y, length, [])) {
+    const along = (e.x - p.x) * dirX + (e.y - p.y) * dirY;
+    const side = (e.y - p.y) * dirX - (e.x - p.x) * dirY;
+    if (along < 0 || Math.abs(side) >= width / 2 + e.radius) continue;
+    damageEnemy(state, e, damage);
+    if (!e.alive) continue;
+    const push = c.push * pushWeight(state, e) * (side > 0 || (side === 0 && e.id % 2 === 0) ? 1 : -1);
+    if (push !== 0) {
+      const fx = enemyFx(e);
+      fx.pushX = -dirY * push;
+      fx.pushY = dirX * push;
+      fx.pushLeft = state.balance.items.pushSec;
+    }
+    stunEnemy(state, e, c.stunSec[r]);
+  }
+}
+
+// ─── 방전 폭풍 (전격) ───────────
+
+/** 분대 레벨이 오르면 활동 중인 대원마다 번개 한 줄기가 뻗어, 차례로 한 번씩 다음 적에게 옮겨 붙는다. 한 적은 한 번만 맞는다. 닿을 적이 없으면 나타날 때까지 기다린다 */
+function castStorm(state: RunState, run: SquadSkillRun, r: number): void {
+  const c = SQUAD_SKILL.storm;
+  let live = state.squad.filter((s) => s.state === 'active').map((s) => ({ points: [s.x, s.y], x: s.x, y: s.y, reach: c.first }));
+  if (!run.pending || !live.some((b) => inReach(state, b.x, b.y, c.first, scratch).length > 0)) return;
+  begin(state, run, state.player.x, state.player.y, c.first);
+  const bolts = live;
+  const damage = damageOf(state, c.damage);
+  const hit = new Set<number>();
+  while (live.length > 0 && hit.size < c.targets[r]) {
+    live = live.filter((b) => {
+      const e = hit.size < c.targets[r] ? nearest(state, b.x, b.y, b.reach, hit) : null;
+      if (!e) return false;
+      hit.add(e.id);
+      b.points.push(e.x, e.y);
+      b.x = e.x;
+      b.y = e.y;
+      b.reach = c.hop;
+      damageEnemy(state, e, damage);
+      stunEnemy(state, e, c.stunSec[r]);
+      return true;
+    });
+  }
+  for (const b of bolts) if (b.points.length > 2) state.events.push({ type: 'squadArc', points: b.points });
+}
+
+/** (x, y)에서 r 안의 가장 가까운 적. skip 에 든 적은 뺀다 */
+function nearest(state: RunState, x: number, y: number, r: number, skip: ReadonlySet<number>): Enemy | null {
+  let best: Enemy | null = null;
+  let bestSq = Infinity;
+  for (const e of inReach(state, x, y, r, scratch)) {
+    const d = distSq(x, y, e.x, e.y);
+    if (d >= bestSq || skip.has(e.id)) continue;
+    best = e;
+    bestSq = d;
+  }
+  return best;
+}
+
 // ─── 지뢰 고리 (공병) ───────────
 
 /** 분대 둘레에 지뢰를 고르게 묻는다. 벽에 가린 자리는 건너뛴다. 앞서 묻은 지뢰는 치운다 */
@@ -186,16 +275,39 @@ function updateMines(state: RunState, run: SquadSkillRun, r: number, dt: number)
   run.mines = run.mines.filter((m) => m.left > 0);
 }
 
+// ─── 긴급 냉각 (빙결 봉쇄) ───────────
+
+/** 대원이 다친 순간 둘레의 적을 얼린다. 언 적은 멈추고, 닿아도 해치지 않고, 피해를 더 받는다. 보스와 고정된 개체는 멈추지 않고 피해만 더 받는다 */
+function castFrost(state: RunState, run: SquadSkillRun, r: number): void {
+  if (!run.pending) return;
+  run.pending = false;
+  const c = SQUAD_SKILL.frost;
+  const p = state.player;
+  const near = inReach(state, p.x, p.y, c.radius[r], []);
+  if (near.length === 0) return; // 멀리서 맞았다: 얼릴 적이 없으면 아낀다
+  begin(state, run, p.x, p.y, c.radius[r]);
+  for (const e of near) {
+    enemyFx(e).frostLeft = c.sec[r];
+    stunEnemy(state, e, c.sec[r], true);
+  }
+}
+
 // ─── 다른 규칙이 부르는 것 ───────────
 
-/** 분대 레벨이 올랐다 (shift.ts) */
+/** 분대 레벨이 올랐다 (shift.ts). 쿨다운 중이면 끝날 때까지 하나만 기억한다 */
 export function onSkillLevelUp(state: RunState): void {
-  if (state.squadSkill?.id === 'storm') state.squadSkill.pending = true;
+  if (state.squadSkill?.id === 'storm') call(state.squadSkill);
 }
 
 /** 대원의 칸이 닳거나 보호막이 깨졌다 (healthCells.ts, squad.ts) */
 export function onSkillHurt(state: RunState): void {
-  if (state.squadSkill?.id === 'frost') state.squadSkill.pending = true;
+  if (state.squadSkill?.id === 'frost') call(state.squadSkill);
+}
+
+/** 다음 틱에 바로 판정하게 한다 */
+function call(run: SquadSkillRun): void {
+  run.pending = true;
+  run.checkLeft = 0;
 }
 
 /** 긴급 냉각에 언 적이 받는 피해 배율 (abilities.ts enemyDamageTakenMul) */

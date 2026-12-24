@@ -4,9 +4,11 @@ import { CHAPTERS } from '../src/content/chapters';
 import { INTERIORS } from '../src/content/interiors';
 import { SQUAD_SKILL, type SquadSpecialtyId } from '../src/content/squadSpecialties';
 import { TACTIC_IDS } from '../src/content/survivorShift';
+import { giveShield } from '../src/simulation/healthCells';
 import { storyLaunch } from '../src/simulation/launch';
 import { setMoveInput, step } from '../src/simulation/simulation';
-import { updateSquadSkill } from '../src/simulation/squadSkill';
+import { damageSoldier } from '../src/simulation/squad';
+import { onSkillHurt, onSkillLevelUp, skillDamageMul, updateSquadSkill } from '../src/simulation/squadSkill';
 import { createRunState, type Enemy, type GameEvent, type RunState } from '../src/simulation/state';
 import { hitsWall } from '../src/simulation/walls';
 import type { ClassId, RunLaunch } from '../src/squad/contract';
@@ -124,6 +126,205 @@ describe('이동 탄막 (포병 연락)', () => {
     expect(fell.length).toBeGreaterThan(0);
     expect(fell.length).toBeLessThan(9);
     for (const b of fell) expect(hitsWall(s, b.x, b.y)).toBe(false);
+  });
+});
+
+describe('돌파구 (충격 돌파)', () => {
+  const c = SQUAD_SKILL.breach;
+  /** 둘러싼 적. 앞쪽 길 위의 둘을 돌려준다 */
+  function surround(s: RunState, more: Partial<Enemy> = {}): [Enemy, Enemy] {
+    for (let i = 0; i < c.count; i++) foe(s, -40 + i, 80);
+    return [foe(s, 200, 12, more), foe(s, 200, -12, more)];
+  }
+
+  it('둘러싸이면 가는 쪽의 무리를 양옆으로 가르고 분대가 빨라진다', () => {
+    const none = ready('breach');
+    for (let i = 0; i < c.count - 1; i++) foe(none, -40 + i, 80);
+    expect(only(play(none, 1), 'squadSkill')).toEqual([]);
+
+    const s = ready('breach');
+    const [down, up] = surround(s);
+    const side = foe(s, 300, 90);
+    const { x, y } = s.player;
+    const evs = play(s, 1 / 60, [1, 0]);
+    expect(only(evs, 'squadWave')).toMatchObject([{ dirX: 1, dirY: 0, length: c.length, width: c.width[0] }]);
+    const [ev] = only(evs, 'squadSkill');
+    expect([ev.tx - ev.x, ev.ty - ev.y, ev.radius]).toEqual([c.length, 0, 0]);
+    expect([s.squadFx.hasteLeft, s.squadFx.hasteMul]).toEqual([c.hasteSec, c.hasteMul]);
+    play(s, 0.5, [1, 0]);
+    expect(down.y).toBeCloseTo(y + 12 + c.push);
+    expect(up.y).toBeCloseTo(y - 12 - c.push);
+    expect([down.x, up.x]).toEqual([x + 200, x + 200]); // 앞뒤로는 밀지 않는다
+    expect([down.hp < down.maxHp, side.hp < side.maxHp]).toEqual([true, false]);
+  });
+
+  it('멈춰 있으면 적이 가장 많은 쪽을 가른다', () => {
+    const s = ready('breach');
+    crowd(s, 12, 0, 90);
+    const [wave] = only(play(s, 0.1), 'squadWave');
+    expect(wave.dirY).toBeGreaterThan(0.9);
+  });
+
+  it('2단계부터 넓어지고 멈추며, 3단계는 등 뒤도 가른다', () => {
+    [1, 2, 3].forEach((rank) => {
+      const s = ready('breach', rank);
+      const [e] = surround(s);
+      const wide = foe(s, 200, 80);
+      const back = foe(s, -200, 0);
+      const waves = only(play(s, 1 / 60, [1, 0]), 'squadWave');
+      expect(waves.map((w) => [Math.round(w.dirX), w.width])).toEqual([[1, c.width[rank - 1]], ...(rank === 3 ? [[-1, c.width[2]]] : [])]);
+      expect(e.fx?.stunLeft ?? 0).toBe(c.stunSec[rank - 1]);
+      expect(wide.hp < wide.maxHp).toBe(rank > 1);
+      expect(back.hp < back.maxHp).toBe(rank === 3);
+    });
+  });
+
+  it('보스와 고정된 개체는 피해만 받고 밀리거나 멈추지 않는다. 무거운 적은 덜 밀린다', () => {
+    for (const more of [{ kind: 'boss' }, { fixed: true }] as Partial<Enemy>[]) {
+      const s = ready('breach', 3);
+      const [e] = surround(s, more);
+      const at = [e.x, e.y];
+      play(s, 0.5, [1, 0]);
+      expect(e.hp).toBeLessThan(e.maxHp);
+      expect([e.x, e.y, e.fx?.stunLeft ?? 0]).toEqual([...at, 0]);
+    }
+    const s = ready('breach');
+    const [e] = surround(s, { variant: 'elite' });
+    const { y } = e;
+    play(s, 0.5, [1, 0]);
+    expect(e.y - y).toBeCloseTo(c.push * s.balance.items.pushWeight.elite);
+  });
+
+  it('벽 앞에서 멈추고, 앞이 바로 벽이면 적이 많은 쪽을 가른다', () => {
+    const s = byWall('breach', 1);
+    for (let i = 0; i < c.count; i++) foe(s, -60 - i, 0);
+    const [wave] = only(play(s, 0.1, [1, 0]), 'squadWave');
+    expect(wave.dirX).toBeLessThan(-0.9);
+    for (let d = 0; d < wave.length; d += 10) expect(hitsWall(s, wave.x + wave.dirX * d, wave.y + wave.dirY * d)).toBe(false);
+  });
+});
+
+describe('방전 폭풍 (전격)', () => {
+  const c = SQUAD_SKILL.storm;
+  /** 앞쪽으로 늘어선 적 n 마리 */
+  const line = (s: RunState, n: number): Enemy[] => Array.from({ length: n }, (_, i) => foe(s, 60 + i * 25, (i % 3) * 40 - 40));
+
+  it('분대 레벨이 올라야 나가고, 번개는 대원들에게서 나뉘어 뻗어 한 적을 한 번씩만 친다', () => {
+    [1, 2, 3].forEach((rank) => {
+      const s = ready('storm', rank);
+      const foes = line(s, 30);
+      expect(only(play(s, 1), 'squadSkill')).toEqual([]);
+      onSkillLevelUp(s);
+      const evs = play(s, 1 / 60);
+      expect(only(evs, 'squadSkill')).toMatchObject([{ id: 'storm', rank, radius: c.first }]);
+      const arcs = only(evs, 'squadArc');
+      expect(arcs).toHaveLength(3); // 대원 셋
+      expect(arcs.map((a) => a.points.slice(0, 2))).toEqual(s.squad.map((m) => [m.x, m.y]));
+      const hits = only(evs, 'enemyHit').map((h) => h.id);
+      expect(hits).toHaveLength(c.targets[rank - 1]);
+      expect(new Set(hits).size).toBe(hits.length);
+      expect(arcs.reduce((n, a) => n + a.points.length / 2 - 1, 0)).toBe(hits.length);
+      expect(foes.filter((e) => (e.fx?.stunLeft ?? 0) > 0)).toHaveLength(rank === 3 ? 24 : 0);
+    });
+  });
+
+  it('쿨다운 중에 오른 레벨은 하나만 기억했다가 쓴다', () => {
+    const s = ready('storm');
+    line(s, 12);
+    onSkillLevelUp(s);
+    expect(only(play(s, 1), 'squadSkill')).toHaveLength(1);
+    onSkillLevelUp(s);
+    onSkillLevelUp(s);
+    expect(only(play(s, s.squadSkill.cooldownMax - 1.1), 'squadSkill')).toEqual([]);
+    expect(only(play(s, 0.5), 'squadSkill')).toHaveLength(1);
+    expect(only(play(s, s.squadSkill.cooldownMax + 1), 'squadSkill')).toEqual([]);
+  });
+
+  it('닿을 적이 없으면 기다렸다가, 적이 나타나면 나간다', () => {
+    const s = ready('storm');
+    onSkillLevelUp(s);
+    expect(only(play(s, 1), 'squadSkill')).toEqual([]);
+    line(s, 3);
+    const evs = play(s, 0.5);
+    expect(only(evs, 'squadSkill')).toHaveLength(1);
+    expect(only(evs, 'enemyHit')).toHaveLength(3);
+  });
+
+  it('쓰러진 대원에게서는 뻗지 않고, 보스는 멈추지 않는다', () => {
+    const s = ready('storm', 3);
+    const boss = foe(s, 100, 0, { kind: 'boss' });
+    line(s, 12);
+    s.squad[1].state = 'downed';
+    onSkillLevelUp(s);
+    const evs = play(s, 1 / 60);
+    expect(only(evs, 'squadArc')).toHaveLength(2);
+    expect(boss.hp).toBeLessThan(boss.maxHp);
+    expect(boss.fx?.stunLeft ?? 0).toBe(0);
+  });
+});
+
+describe('긴급 냉각 (빙결 봉쇄)', () => {
+  const c = SQUAD_SKILL.frost;
+
+  it('대원이 다친 순간 둘레가 얼고, 단계가 오르면 더 넓게 더 오래 언다', () => {
+    [1, 2, 3].forEach((rank) => {
+      const s = ready('frost', rank);
+      const near = foe(s, c.radius[rank - 1] - 5, 0);
+      const far = foe(s, 0, c.radius[rank - 1] + 40);
+      expect(only(play(s, 1), 'squadSkill')).toEqual([]);
+      damageSoldier(s, s.squad[0], 5);
+      const evs = play(s, 1 / 60);
+      expect(only(evs, 'squadSkill')).toMatchObject([{ id: 'frost', rank, radius: c.radius[rank - 1] }]);
+      expect([near.fx!.frostLeft, near.fx!.stunLeft, near.fx!.blindLeft]).toEqual([c.sec[rank - 1], c.sec[rank - 1], c.sec[rank - 1]]);
+      expect(far.fx?.frostLeft ?? 0).toBe(0);
+      expect(skillDamageMul(near)).toBe(c.damageTaken);
+      play(s, c.sec[rank - 1] + 0.05);
+      expect([near.fx!.frostLeft, near.fx!.stunLeft, skillDamageMul(near)]).toEqual([0, 0, 1]);
+    });
+  });
+
+  it('쿨다운 중에 다친 일은 잊고, 얼릴 적이 없으면 아낀다', () => {
+    const s = ready('frost');
+    damageSoldier(s, s.squad[0], 5);
+    play(s, 0.5);
+    expect([s.squadSkill.uses, s.squadSkill.pending]).toEqual([0, false]); // 멀리서 맞았다
+    foe(s, 100, 0);
+    onSkillHurt(s);
+    play(s, 0.5);
+    expect(s.squadSkill.uses).toBe(1);
+    onSkillHurt(s);
+    play(s, s.squadSkill.cooldownMax + 1);
+    expect(s.squadSkill.uses).toBe(1);
+    onSkillHurt(s);
+    play(s, 0.1);
+    expect(s.squadSkill.uses).toBe(2);
+  });
+
+  it('언 적은 닿아도 해치지 않는다. 보스와 고정된 개체는 얼지 않지만 피해를 더 받는다', () => {
+    const s = ready('frost');
+    const m = s.squad[0];
+    const e = foe(s, m.x - s.player.x, m.y - s.player.y, { contactDamage: 20 });
+    const boss = foe(s, 200, 0, { kind: 'boss' });
+    const spire = foe(s, 0, 200, { fixed: true });
+    onSkillHurt(s);
+    play(s, 1);
+    expect(e.fx!.stunLeft).toBeGreaterThan(0);
+    expect(m.hp).toBe(m.maxHp);
+    for (const o of [boss, spire]) expect([o.fx!.stunLeft ?? 0, skillDamageMul(o)]).toEqual([0, c.damageTaken]);
+    play(s, 1.5);
+    expect(m.hp).toBeLessThan(m.maxHp); // 풀리면 다시 해친다
+  });
+
+  it('체력 칸 규칙에서는 칸이 닳거나 보호막이 깨질 때 나간다', () => {
+    for (const hit of ['shield', 'cell'] as const) {
+      const s = ready('frost', 1, { hpCells: true });
+      foe(s, 100, 0);
+      const m = s.squad[0];
+      if (hit === 'shield') giveShield(s, m);
+      damageSoldier(s, m, 5);
+      play(s, 0.1);
+      expect(s.squadSkill.uses, hit).toBe(1);
+    }
   });
 });
 
