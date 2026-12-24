@@ -7,6 +7,7 @@ import { itemBlockReason, itemSlots } from '../../simulation/items';
 import type { GameEvent, RunState, Soldier } from '../../simulation/state';
 import { dropshipEta } from '../../simulation/dropship';
 import type { Renderer } from '../renderer';
+import { dimIcon, greyPortrait } from '../hud/bakedTones';
 import { activeSpriteBank, soldierPortrait } from '../sprites';
 import { extractLabel } from '../objectiveText';
 import { DropshipView } from './dropshipView';
@@ -332,10 +333,11 @@ export class TacticalControls {
       if (sig !== v.sig) {
         v.sig = sig;
         v.root.dataset.life = m.life;
+        v.portrait.querySelector('canvas')?.replaceWith(portraitOf(m));
       }
       if (!v.portraitReady && activeSpriteBank()?.soldiers) {
         v.portraitReady = true;
-        v.portrait.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier, { id: m.id, rank: m.rank, armor: m.armor, marks: m.marks }));
+        v.portrait.querySelector('canvas')?.replaceWith(portraitOf(m));
       }
       m.slots.forEach((x, j) => {
         const sv = v.slots[j];
@@ -362,7 +364,7 @@ export class TacticalControls {
     const root = el('div', 'tac-member');
     root.dataset.life = m.life;
     const portrait = el('div', 'tac-por');
-    portrait.append(soldierPortrait(m.classId, m.tier, { id: m.id, rank: m.rank, armor: m.armor, marks: m.marks }));
+    portrait.append(portraitOf(m));
     if (m.hotkey) portrait.append(el('span', 'tac-hot', String(m.hotkey)));
     const name = el('div', 'tac-name', m.name);
     const slotsBox = el('div', 'tac-slots');
@@ -375,7 +377,8 @@ export class TacticalControls {
       b.dataset.item = x.itemId;
       const uses = el('b', 'tac-uses', String(x.uses));
       const key = el('span', 'tac-key', x.key);
-      b.append(itemIcon(x.itemId, 2), uses, key);
+      const icon = itemIcon(x.itemId, 2);
+      b.append(icon, dimIcon(icon, true), uses, key);
       b.addEventListener('click', () => this.pressSlot(m.index, x.slot));
       b.addEventListener('animationend', () => b.classList.remove('deny'));
       slotsBox.append(b);
@@ -524,4 +527,10 @@ export class TacticalControls {
       ctx.restore();
     }
   }
+}
+
+/** 아이템 바의 초상. 전사했거나 떠난 대원은 어두운 흑백 */
+function portraitOf(m: ItemBarMember): HTMLCanvasElement {
+  const src = soldierPortrait(m.classId, m.tier, { id: m.id, rank: m.rank, armor: m.armor, marks: m.marks });
+  return m.life === 'dead' || m.life === 'extracted' ? greyPortrait(src, 0.5, false) : src;
 }

@@ -72,8 +72,20 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
 
 .tac-member[data-life='dead'],
 .tac-member[data-life='extracted'] {
-  opacity: 0.45;
-  filter: grayscale(1);
+  /* opacity·filter 는 처음 나올 때 화면이 끊긴다. 초상은 흑백으로 구워 넣고(tacticalControls.ts) 나머지는 색만 어둡게 */
+  background: rgba(14, 16, 17, 0.6);
+  outline-color: #2c3134;
+  box-shadow: none;
+}
+
+.tac-member[data-life='dead'] .tac-name,
+.tac-member[data-life='extracted'] .tac-name {
+  color: #6d757a;
+}
+
+.tac-member[data-life='dead'] .tac-hot,
+.tac-member[data-life='extracted'] .tac-hot {
+  background: #5d6266;
 }
 
 .tac-por {
@@ -158,8 +170,22 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   background: rgba(20, 28, 24, 0.6);
 }
 
+.tac-slot > .off,
+.tac-slot.blocked > canvas:not(.off) {
+  display: none;
+}
+
+.tac-slot.blocked > .off {
+  display: block;
+}
+
 .tac-slot.blocked {
-  filter: grayscale(0.85) brightness(0.55);
+  background: #12171a;
+}
+
+.tac-slot.blocked .tac-uses,
+.tac-slot.blocked .tac-key {
+  color: #747c80;
 }
 
 .tac-slot.in-use {

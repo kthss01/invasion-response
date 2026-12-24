@@ -7,6 +7,7 @@
 import './squadBar.css';
 import type { RunState } from '../../simulation/state';
 import { soldierPortrait } from '../sprites';
+import { dimIcon, greyPortrait } from './bakedTones';
 import { portraitKey } from '../portrait/portrait';
 import { BUFF_INFO } from '../squadBuffs';
 import { abilityIconCanvas } from './abilityIcons';
@@ -128,7 +129,7 @@ export class SquadBar {
     root.toggleAttribute('data-leader', m.leader);
 
     const portraitBox = el('div', 'sb-por');
-    portraitBox.append(soldierPortrait(m.classId, m.tier, m.portrait));
+    portraitBox.append(tonedPortrait(m));
     const lead = el('span', 'sb-lead');
     lead.title = '분대장';
     const cls = el('span', 'sb-cls', m.classShort);
@@ -169,7 +170,7 @@ export class SquadBar {
       id: m.id,
       root,
       portraitBox,
-      portraitKey: portraitKey(m.classId, m.tier, m.portrait),
+      portraitKey: portraitKeyOf(m),
       bleed,
       buffs,
       buffKey: '',
@@ -219,10 +220,10 @@ export class SquadBar {
 
   private updateCard(c: CardRefs, m: SquadBarMember): void {
     // 체력 상태(반창고·피 흘림·쓰러짐·전사)나 강화가 바뀌면 초상을 다시 그린다 (원본 그림은 캐시)
-    const pk = portraitKey(m.classId, m.tier, m.portrait);
+    const pk = portraitKeyOf(m);
     if (pk !== c.portraitKey) {
       c.portraitKey = pk;
-      c.portraitBox.querySelector('canvas')?.replaceWith(soldierPortrait(m.classId, m.tier, m.portrait));
+      c.portraitBox.querySelector('canvas')?.replaceWith(tonedPortrait(m));
       this.writes++;
     }
     // 강화 배지 (12.10): 야전 지휘 십자·전투 자극제 화살표·사기 진작 갈매기
@@ -332,7 +333,7 @@ export class SquadBar {
       c.abilityNodes = list.map((a) => {
         const n = el('span', `sb-ab ${a.kind}`);
         const icon = abilityIconCanvas(a.icon);
-        if (icon) n.append(icon);
+        if (icon) n.append(icon, dimIcon(icon, a.kind === 'perMission'));
         else n.append(el('b', undefined, a.glyph));
         n.append(el('small'));
         n.title = `${a.name}: ${a.description}`;
@@ -349,7 +350,9 @@ export class SquadBar {
       const n = c.abilityNodes[i];
       // 발동 연출 (07 문서 9.2): 아이콘·카드 번쩍, 작전당 횟수 능력이면 이름 문구
       if (detectTrigger(c.abilityPrev[i], a)) {
-        n.animate([{ transform: 'scale(1.6)', filter: 'brightness(2.4)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 380, easing: 'ease-out' });
+        // 확대(transform) 대신 바깥 테두리: 아이콘을 별도 합성 층으로 떼지 않아 처음에도 끊기지 않는다
+        n.animate([{ outline: '5px solid #ffffff' }, { outline: '0px solid #ffffff' }], { duration: 380, easing: 'ease-out' });
+        flashIcon(n, 380);
         c.root.animate([{ boxShadow: '0 0 0 2px #ffd166, 0 2px 0 #000' }, { boxShadow: '0 0 0 0 rgba(255, 209, 102, 0), 0 2px 0 #000' }], { duration: 500 });
         if (a.kind === 'perMission') this.showCallout(c, `${a.name}!`, 'ability');
         this.triggers++;
@@ -360,7 +363,7 @@ export class SquadBar {
         const q = Math.round(a.ready * 40) / 40;
         if (q !== c.abilityReady[i]) {
           // 준비되는 순간 밝게 번쩍
-          if (q >= 1 && c.abilityReady[i] >= 0 && c.abilityReady[i] < 1) n.animate([{ filter: 'brightness(2.2)' }, { filter: 'brightness(1)' }], { duration: 300 });
+          if (q >= 1 && c.abilityReady[i] >= 0 && c.abilityReady[i] < 1) flashIcon(n, 300);
           c.abilityReady[i] = q;
           n.style.setProperty('--cd', `${q * 360}deg`);
           toggle(n, 'ready', q >= 1);
@@ -390,13 +393,29 @@ export class SquadBar {
     c.callout.className = `sb-callout ${kind}`;
     c.callout.animate(
       [
-        { opacity: 0, transform: 'translate(-50%, -4px) scale(0.7)' },
-        { opacity: 1, transform: 'translate(-50%, 0) scale(1.1)', offset: 0.1 },
-        { opacity: 1, transform: 'translate(-50%, 0) scale(1)', offset: 0.75 },
-        { opacity: 0, transform: 'translate(-50%, 4px) scale(1)' },
+        // 투명도 대신 크기로 나타났다 접힌다 (opacity 연출은 처음 쓸 때 화면이 끊긴다)
+        { visibility: 'visible', transform: 'translate(-50%, -4px) scale(0.7)' },
+        { visibility: 'visible', transform: 'translate(-50%, 0) scale(1.1)', offset: 0.1 },
+        { visibility: 'visible', transform: 'translate(-50%, 0) scale(1)', offset: 0.9 },
+        { visibility: 'visible', transform: 'translate(-50%, 0) scale(1, 0)' },
       ],
       { duration: 1800, easing: 'ease-out' },
     );
     this.writes++;
   }
+}
+
+/** 쓰러지거나 업힌 대원과 전사한 대원의 초상 밝기. 나머지는 원래 색 */
+const toneOf = (m: SquadBarMember): number | null => (m.life === 'dead' ? 0.45 : m.life === 'downed' || m.life === 'carried' ? 0.75 : null);
+const portraitKeyOf = (m: SquadBarMember): string => `${portraitKey(m.classId, m.tier, m.portrait)}|${toneOf(m) ?? ''}`;
+
+function tonedPortrait(m: SquadBarMember): HTMLCanvasElement {
+  const src = soldierPortrait(m.classId, m.tier, m.portrait);
+  const tone = toneOf(m);
+  return tone === null ? src : greyPortrait(src, tone, m.life === 'dead');
+}
+
+/** 능력 아이콘을 희게 번쩍인다. filter 나 opacity 를 움직이면 처음 쓸 때 화면이 끊겨서 덮개(squadBar.css .sb-ab::after)의 배경색만 바꾼다 */
+function flashIcon(icon: HTMLElement, duration: number): void {
+  icon.animate([{ backgroundColor: 'rgba(255, 255, 255, 0.65)' }, { backgroundColor: 'rgba(255, 255, 255, 0)' }], { duration, easing: 'ease-out', pseudoElement: '::after' });
 }

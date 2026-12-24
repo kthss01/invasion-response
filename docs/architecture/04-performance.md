@@ -47,4 +47,5 @@
 - 전투 중에 처음 나오는 그림에는 새 그라데이션 조합을 쓰지 않는 편이 가장 싸다. 써야 하면 `src/presentation/shaderWarmup.ts`의 `STEPS`에 더한다. 게임을 켠 직후 한 프레임에 하나씩 거의 투명하게 그려 둔다.
 - 확인: `node scripts/perf-hitch.mjs hitch <E2E 빌드 URL>?campaign`. "출격 후"에 "캔버스"가 나오면 빠진 조합이 있다.
 - HUD 등 DOM도 같다. 대원 능력 아이콘의 원뿔 그라데이션(`squadBar.css`의 `.sb-ab`)은 `warmUpHudShader`가 준비한다. `opacity`로 숨기거나, 둥근 모서리나 그림자를 빼면 다른 셰이더가 되어 소용이 없다. 확인 결과의 "화면 요소"가 여기에 해당한다.
+- 전투 중에 바뀌는 HUD에는 `filter`, `opacity` 연출, `transform` 확대 연출, 흐린 그림자, 비스듬히 돌린 요소를 쓰지 않는다. 처음 나올 때 화면 합성 단계가 30~60ms 멈추고, 미리 그려 두어도 막지 못했다. 어두운 그림은 `src/presentation/hud/bakedTones.ts`로 미리 굽고, 번쩍임은 배경색과 테두리로 낸다. 확인: `node scripts/hud-hitch.mjs <E2E 빌드 URL>`
 - 지상 전투만 다룬다. 공중전과 기지 화면의 그라데이션은 재지 않았다.
