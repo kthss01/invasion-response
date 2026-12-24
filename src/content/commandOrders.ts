@@ -65,8 +65,8 @@ export const COMMAND = {
   linkMul: 0.8,
   /** 조건을 다시 보는 간격(초) */
   checkSec: 0.25,
-  /** 분대장이 쓰러졌을 때: delaySec 뒤 다음 장교가 이어받는다. share = 계급 보너스의 몫 */
-  succession: { delaySec: 3, firstSec: 10, share: 0.6, intervalMul: 1.5 },
+  /** 분대장이 쓰러졌을 때: delaySec 뒤 다음 장교가 이어받는다. share = 계급 보너스의 몫. 장교가 없으면 minRank(병장)부터 대행을 맡는다 */
+  succession: { delaySec: 3, firstSec: 10, share: 0.6, intervalMul: 1.5, minRank: 3 as RankIndex },
   // 명령별 수치. 배열은 [대위 전, 대위부터]
   charge: { range: 300, count: 8, moveMul: 1.2, push: [18, 26] },
   fire: { range: 300, count: 15, rate: 0.35 },
