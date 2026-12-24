@@ -116,6 +116,11 @@ export function drawMech(ctx: CanvasRenderingContext2D, s: MechSubject, time: nu
   }
 }
 
+/** 기지 화면의 서 있는 모습: 오른쪽 앞을 본다. 전투의 동작·방향 기록은 건드리지 않는다 */
+export function drawMechFigure(ctx: CanvasRenderingContext2D, look: MechLook, x: number, y: number): void {
+  drawMechCell(ctx, look, 'normal', mechCol('idle'), 1, x, y, SIZE, -performance.now());
+}
+
 /** 주저앉은 기갑병. wreck = 버려진 슈트 (불이 모두 꺼진 잿빛) */
 export function drawMechDown(ctx: CanvasRenderingContext2D, s: Pick<MechSubject, 'id' | 'x' | 'y' | 'hitFlash'>, look: MechLook, time: number, wreck: boolean, alpha = 1): void {
   let dir = rows.get(s.id) ?? 1;

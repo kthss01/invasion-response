@@ -154,11 +154,16 @@ export function drawFaceMarks(p: Board, m: EnhancedMarks, closed: boolean, hoode
   }
   if (m.psi) {
     // 화면 왼쪽 위 구석의 마름모: 작은 HUD 초상에서도 보인다
-    p.set(4, 1, PSI_MARK.eye);
-    p.row(2, 3, 5, PSI_MARK.eye);
-    p.row(3, 2, 6, PSI_MARK.eye);
-    p.row(4, 3, 5, PSI_MARK.eye);
-    p.set(4, 5, PSI_MARK.eye);
-    p.row(3, 3, 5, PSI_MARK.core);
+    for (const [x, y, w, c] of PSI_DIAMOND) p.row(y, x, x + w - 1, c);
   }
 }
+
+/** 감응 마름모 [왼쪽 x, y, 너비, 색]. 초상과 장비 창 그림이 함께 쓴다 */
+export const PSI_DIAMOND: readonly (readonly [number, number, number, string])[] = [
+  [4, 1, 1, PSI_MARK.eye],
+  [3, 2, 3, PSI_MARK.eye],
+  [2, 3, 5, PSI_MARK.eye],
+  [3, 4, 3, PSI_MARK.eye],
+  [4, 5, 1, PSI_MARK.eye],
+  [3, 3, 3, PSI_MARK.core],
+];

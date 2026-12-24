@@ -23,7 +23,8 @@ import { BALANCE } from '../src/content/balance';
 import { EnhancedView } from '../src/presentation/enhanced/enhancedView';
 import type { FxKit } from '../src/presentation/fx/kit';
 import type { Enemy, GameEvent, RunState, Soldier } from '../src/simulation/state';
-import type { ClassId } from '../src/squad/contract';
+import type { ClassId, SoldierRecord } from '../src/squad/contract';
+import { figureKey, figureMech } from '../src/presentation/loadout/figure';
 
 const CLASSES: ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
 const STAGES: MechStage[] = [1, 2, 3];
@@ -211,5 +212,28 @@ describe('유전자·공생 겔·시설', () => {
     const ids = Object.keys(ENHANCED_MODELS);
     const px = ids.map((id) => renderItem(id, 40, 40)!.data);
     for (let i = 0; i < px.length; i++) for (let j = 0; j < i; j++) expect(changed(px[i], px[j]), `${ids[i]} ${ids[j]}`).toBeGreaterThan(30);
+  });
+});
+
+describe('장비 창·강화 창의 큰 대원 그림', () => {
+  const base = { id: 'r1', classId: 'heavy', loadout: { weaponTier: 'conventional', gun: 'hmg', armor: 'armor_basic', items: [] } } as unknown as SoldierRecord;
+  const mech = (suit: 0 | 1 | 2 | 3, picks: string[] = []): SoldierRecord => ({ ...base, enhance: { mech: { suit, picks, weaponTier: 'laser' } } });
+
+  it('기갑병은 슈트 단계, 기관포 단계, 고른 장비로 그린다', () => {
+    const look = figureMech(mech(2, ['mech_flamer', 'mech_repair_mist']));
+    expect(look).toMatchObject({ stage: 2, classId: 'heavy', tier: 'laser', gear: { arm: 'flamer', shoulder: 'mist', back: null } });
+    expect(new Set([base, mech(1), mech(2), mech(3)].map(figureKey)).size).toBe(4);
+  });
+
+  it('슈트를 잃은 기갑병과 보통 대원은 대원 모습 그대로다', () => {
+    expect(figureMech(base)).toBeNull();
+    expect(figureMech(mech(0))).toBeNull();
+    expect(figureKey(mech(0))).toBe(figureKey(base));
+  });
+
+  it('유전자와 감응 표시가 생기면 그림을 다시 그린다', () => {
+    const gene = { ...base, enhance: { genes: { heart: 'x' } } } as unknown as SoldierRecord;
+    const psi = { ...base, enhance: { psi: { gifted: true, tests: 1, level: 1, xp: 0, picks: [] } } } as unknown as SoldierRecord;
+    expect(new Set([base, gene, psi].map(figureKey)).size).toBe(3);
   });
 });
