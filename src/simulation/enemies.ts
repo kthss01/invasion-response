@@ -292,6 +292,6 @@ export function applyContactDamage(state: RunState): void {
       }
     }
     if (hitter) softenTouch(state, p, hitter); // 뱀서 전환과 체력 칸을 함께 켠 런
-    if (maxDamage > 0) damageSoldier(state, p, maxDamage, false, heavy);
+    if (maxDamage > 0) damageSoldier(state, p, maxDamage, false, heavy, 'melee');
   }
 }

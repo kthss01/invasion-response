@@ -122,14 +122,14 @@
 | `autopsy:elite_trooper` | 정예 강습체 | 50 | `armor:top` 선행, 개량 `foundry:heavy-barrel`(기관총) | 상위 보병 |
 | `autopsy:glider` | 강하체 | 30 | 소형 장비 **추진 보조 장치**(10초 분대 이동 +20%, 작전 2회), 요격기 보조 모듈 **증강 추진기**(`mod-thruster`) | 비행 보병 |
 | `autopsy:heavy_glider` | 중강하체 | 45 | 개량 `foundry:interceptor-guns` RP −20%, 비행 방어구(후속 범위) | 상위 비행 보병 |
-| `autopsy:mimic` | 의태체 | 35 | 개량 `foundry:medkit-plus`(구급 키트가 독 해독 + 회복), 소형 장비 **위장 감지기** | 마른 침투형 → 의료 키트 개량 |
-| `autopsy:infector` | 번식체 | 35 | 소형 장비 **독 저항 내피**(독·근접 피해 −15%), 개량 `foundry:bleed-out` | 근접 괴수 → 방어 장비 |
-| `autopsy:brood_mother` | 번식 모체 | 50 | 소형 장비 **번식 억제제**(감염 무효 1회), 기록에 숙주 처치 시간 | 보스 해부 |
+| `autopsy:mimic` | 의태체 | 35 | 개량 `foundry:medkit-plus`(구급 키트가 독 해독 + 회복), 소형 장비 **위장 감지기**(둘레를 훑어 받는 피해 +20%. 위장 드러내기는 의태체와 함께) | 마른 침투형 → 의료 키트 개량 |
+| `autopsy:infector` | 번식체 | 35 | 소형 장비 **독 저항 내피**(근접 피해 −15%. 독은 준비 중), 개량 `foundry:bleed-out` | 근접 괴수 → 방어 장비 |
+| `autopsy:brood_mother` | 번식 모체 | 50 | 소형 장비 **번식 억제제**(감염·부화·번식을 멈추고 적을 늦추는 구름), 기록에 숙주 처치 시간 | 보스 해부 |
 | `autopsy:repair_drone` | 보수 드론 | 30 | 의무병 장비 **수리 드론**, 개량 `foundry:stun-plus` 선택지(드론 장악) | 비행 기계 |
-| `autopsy:unfolder` | 전개 포대 | 45 | 개량 `foundry:rocket-plus`, 소형 장비 **전개 장갑판** | 기계형 |
+| `autopsy:unfolder` | 전개 포대 | 45 | 개량 `foundry:rocket-plus`, 소형 장비 **전개 장갑판**(탄과 무리를 막는 판) | 기계형 |
 | `autopsy:breaker` | 돌파체 | 45 | 돌격병 소형 장비 **충격 흡수 갑판**(근접 피해 −20%), 소형 장비 **전투 자극제**(5초 무적 1회) | 광폭형 → 전투 자극제 |
 | `autopsy:walker` | 중보행 포대 | 60 | `armor:top` 선행, 개량 `foundry:construction`(시설 건설 기간 −20%) | 대형 로봇 → 건설 개량 |
-| `autopsy:grappler` | 포박체 | 50 | 소형 장비 **호흡 보호구**(포박 면역), 소형 장비 **은폐 연막탄** | 은신형 |
+| `autopsy:grappler` | 포박체 | 50 | 소형 장비 **호흡 보호구**(숨 고르기가 빠르다. 포박 면역은 포박체와 함께), 소형 장비 **은폐 연막탄** | 은신형 |
 | `autopsy:controller` | 통제체 | 60 | `equipment:mind-shield` 연구 열림(정신 교란 저항 소형 장비) | 정신 지휘관 |
 | `autopsy:nest_controller` | 둥지 통제체 | 70 | 개량 `foundry:command-link` 2단계(지휘 보너스 +25%p), `story:source-coordinates` RP −20% | 기지 지휘관 |
 | `autopsy:overseer` | 주재체 | 80 | 소형 장비 **정신 방호구**(최종 작전용, 의지 +20) | 최상위 정신체 → 정신 방호 |
@@ -288,11 +288,11 @@
 | `analysis:ufo-power` | 동력 장치 분석 | analysis | 핵심 부품 분석 | `craft:ufo-power` 1 | 50 | aero | 결정 발전실 `power-crystal` 선행 |
 | `analysis:rare` | 공명 결정 분석 | analysis | 핵심 부품 분석 | 공명 결정 5 | 50 | pulse | 펄스 선행, 결정 발전실 `power-crystal` 선행 |
 | `story:signal-decode` | 외계 통신 해독 | story | `interrogate:warden` | `artifact:comm-device` | 60 | — | 통신 해독실 `signal-decoder` → **G4**(시설 완공 시) |
-| `equipment:personal-shield` | 개인 보호막 | equipment | `autopsy:warden`, 핵심 부품 분석 | 핵심 1 | 50 | armor | 소형 장비 개인 보호막(첫 피격 무효, 30초 재충전) |
+| `equipment:personal-shield` | 개인 보호막 | equipment | `autopsy:warden`, 핵심 부품 분석 | 핵심 1 | 50 | armor | 소형 장비 개인 보호막(첫 피격 무효, 45초 재충전) |
 | `analysis:captured-weapon` | 노획 무기 분석 | analysis | `tier:laser` | **노획 무기 1** | 70 | pulse | 펄스 선행 |
 | `tier:pulse` | 펄스 무기 | analysis | 노획 무기 분석, 핵심 부품 분석, 공명 결정 분석 | 파편 30, 공명 결정 10 | 120 | pulse | 네 병과 펄스 무기 제작, 요격기 `air-pulse` |
 | `analysis:disruptor` | 전자 교란 분석 | analysis | `autopsy:warden`, `tier:pulse` | 핵심 1, 파편 10 | 60 | pulse | 요격기 `air-disruptor`(격추 시 추락지 자원 100% 보존) |
-| `equipment:mind-shield` | 정신 차폐 장치 | equipment | `autopsy:linker` 또는 `autopsy:controller` | 핵심 1, 공명 결정 5 | 60 | bio | 소형 장비 정신 차폐 장치(정신 교란 저항) |
+| `equipment:mind-shield` | 정신 차폐 장치 | equipment | `autopsy:linker` 또는 `autopsy:controller` | 핵심 1, 공명 결정 5 | 60 | bio | 소형 장비 정신 차폐 장치(정신 교란 시간 −70%, 정신 파동 피해 절반) |
 | `armor:top` | 최상위 방어구 [명칭 미정] | analysis | 합금 장갑, `autopsy:walker` 또는 `autopsy:elite_trooper`, 공명 결정 분석 | 합금 40, 공명 결정 10 | 120 | armor | 최상위 방어구 제작 |
 | `story:nest-key` | 거점 핵 분석 | story | `story:signal-decode` | `artifact:nest-core` | 80 | — | 진입 열쇠 제작법(`craft:nest-key`) → **G5** |
 | `analysis:lance` | 융합 창 | analysis | `story:nest-key`, 비행체 기술 분석 | 공명 결정 10, 핵심 2 | 100 | aero | 요격기 `air-lance`(상위 요격기 전용) |

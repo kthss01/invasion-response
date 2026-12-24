@@ -14,6 +14,7 @@ import { bodyCellCount, cellFit } from '../content/cellFit';
 import { distSq } from '../core/math';
 import type { DeployedSoldier } from '../squad/contract';
 import { abilityState, hasAbility, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
+import { gearBraceBlocks, gearBreath, gearShieldBlocks, type HitSource } from './gear';
 import { isAirborne } from './gliders';
 import type { Enemy, Hazard, RunState, Soldier } from './state';
 import { shove } from './walls';
@@ -118,7 +119,7 @@ function cellInvuln(state: RunState, s: Soldier): number {
 }
 
 /** 맞은 대원 둘레의 적을 밀어낸다 (보스·고정 개체·공중 강하체는 그대로) */
-function pushAway(state: RunState, s: Soldier, mul = 1, p: { radius: number; dist: number } = state.balance.hpCells.push): void {
+export function pushAway(state: RunState, s: Soldier, mul = 1, p: { radius: number; dist: number } = state.balance.hpCells.push): void {
   for (const e of state.enemies) {
     if (!e.alive || e.suppressed || e.fixed || e.kind === 'boss' || isAirborne(e)) continue;
     const rr = p.radius + e.radius;
@@ -145,7 +146,7 @@ function cellGuard(state: RunState, cells: number): number {
  * 한 번 맞는다 (damageSoldier 가 무적과 피해 없음을 거른 뒤 부른다). mul = 남은 피해 배율(1 = 그대로).
  * 쓰러뜨리기와 기록은 damageSoldier 가 한다. 잃은 칸은 lost 로 돌려준다
  */
-export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boolean): { hit: CellHit; lost: number } {
+export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boolean, source?: HitSource): { hit: CellHit; lost: number } {
   const c = state.balance.hpCells;
   const k = s.cells!;
   k.calm = 0;
@@ -159,6 +160,7 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
     pushAway(state, s);
     return { hit: 'blocked', lost: 0 };
   }
+  if (gearShieldBlocks(state, s)) return { hit: 'blocked', lost: 0 }; // 개인 보호막은 다시 차므로 한 번뿐인 보호막보다 먼저 쓴다
   if (k.shield > 0) {
     k.shield -= 1;
     const share = k.warded && state.squad.some((m) => m.state === 'active' && hasAbility(m, 'support_target_share'));
@@ -170,6 +172,7 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
     pushAway(state, s, share ? c.ward.breakPushMul : 1);
     return { hit: 'blocked', lost: 0 };
   }
+  if (gearBraceBlocks(state, s, source)) return { hit: 'blocked', lost: 0 };
   const cost = heavy ? c.heavyCost : 1;
   const before = s.hp;
   const held = before - cost <= 0 && tryHoldOn(state, s);
@@ -357,8 +360,9 @@ export function updateCells(state: RunState, dt: number): void {
     k.ground = Math.max(0, k.ground - dt);
     if (s.state !== 'active') continue;
     k.downCare = 0;
-    k.breath = s.hp < rest.upTo && s.hp < s.maxHp ? k.breath + dt : 0;
-    if (k.breath >= rest.calmSec * (s.psi ? state.balance.hpCells.psiBreathMul : 1)) {
+    const mask = gearBreath(state, s); // 호흡 보호구
+    k.breath = s.hp < rest.upTo + mask.extra && s.hp < s.maxHp ? k.breath + dt : 0;
+    if (k.breath >= rest.calmSec * mask.mul * (s.psi ? state.balance.hpCells.psiBreathMul : 1)) {
       k.breath = 0;
       addCells(state, s, 1);
     }

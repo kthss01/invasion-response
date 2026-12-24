@@ -15,6 +15,9 @@ const PALETTE: Record<string, string> = {
   c: '#4fc3f7', // 자극제 약물
   C: '#bde9ff',
   q: '#9aa3ab',
+  l: '#b9e08a', // 억제제 약제
+  L: '#5f8a4a',
+  a: '#7ff0ff', // 감지기 화면
 };
 
 const ICONS: Record<string, string[]> = {
@@ -115,6 +118,48 @@ const ICONS: Record<string, string[]> = {
     '...kSssk....',
     '...kkkkk....',
     '............',
+  ],
+  brood_inhibitor: [
+    '....kkkk....',
+    '....kSSk....',
+    '...kkkkkk...',
+    '..kmmmmmmk..',
+    '..kmllllmk..',
+    '..kllLLllk..',
+    '..klLllLlk..',
+    '..kllLLllk..',
+    '..klLllLlk..',
+    '..kllllllk..',
+    '..kkkkkkkk..',
+    '............',
+  ],
+  deploy_plate: [
+    '............',
+    'kkkkkkkkkkkk',
+    'kSSSkSSkSSSk',
+    'kSmSkSSkSmSk',
+    'kSSSkSSkSSSk',
+    'kSssksskssSk',
+    'kSssksskssSk',
+    'kSssksskssSk',
+    'kSmskssksmSk',
+    'kkkkkkkkkkkk',
+    '..kqk..kqk..',
+    '.kkkk..kkkk.',
+  ],
+  mimic_sensor: [
+    '.....kk.....',
+    '.....kqk....',
+    '....kkkk....',
+    '..kkkkkkkk..',
+    '.kaaaaaaaak.',
+    '.kakkkkkkak.',
+    '.kakaakkkak.',
+    '.kakaakrkak.',
+    '.kakkkkkkak.',
+    '.kaaaaaaaak.',
+    '..kkkkkkkk..',
+    '....kqqk....',
   ],
   medkit: [
     '....kkkk....',

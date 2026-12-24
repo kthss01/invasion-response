@@ -19,6 +19,7 @@ import { updateBystanders } from './bystanders';
 import { applyCommands } from './commands';
 import { updateDropship } from './dropship';
 import { updateCells } from './healthCells';
+import { updateGear, updateGearField } from './gear';
 import { updateItems } from './items';
 import { updateMechs } from './mech';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
@@ -81,6 +82,7 @@ export function step(state: RunState): void {
   updatePsiEnemies(state, dt); // 공포로 도망치거나 지배된 적 (감응병이 있을 때만)
   updateRival(state, dt); // 응답회 조 행동 (테스트 모드 전용)
   updateBoss(state, dt);
+  updateGearField(state, dt); // 전개 장갑판에 막히는 무리, 번식 억제제 구름
   updateRangedEnemies(state, dt);
   updateChapterThreats(state, dt); // 연결체·예고 구역 피해 (챕터 4~7)
   separateEnemies(state);
@@ -88,6 +90,7 @@ export function step(state: RunState): void {
   updateBystanders(state, dt); // 전장의 일반인 (켠 런만, 결정 85)
   updateAbilities(state, dt);
   updateCells(state, dt); // 체력 칸 규칙 (켜진 런만)
+  updateGear(state, dt); // 개인 보호막·호흡 보호구·수리 드론 (든 대원만)
   updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)
   updateMechs(state, dt); // 기갑병 슈트 능력 (기갑병이 있을 때만)
   updateGarrison(state, dt); // 기지 방어전의 아군 방어조 (있을 때만)

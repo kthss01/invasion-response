@@ -9,6 +9,7 @@
 import { distSq } from '../core/math';
 import { activeCommand } from './squad';
 import { countNormalAlive, createRangedEnemy, spawnPoint } from './enemies';
+import { gearMindMul } from './gear';
 import { mindTimeMul, onMindStruck } from './genes';
 import { isPsiHeld } from './psi';
 import { resistChance } from './psiWill';
@@ -125,7 +126,7 @@ export function updateControllers(state: RunState, dt: number): void {
     const will = s!.will + (activeCommand(state)?.will ?? 0);
     const steady = (s!.steadyLeft ?? 0) > 0; // 감응병의 용기의 파동: 교란되지 않는다
     const resisted = state.rng.next() < resistChance(will, c.strength) || steady;
-    const duration = steady ? 0 : (resisted ? c.resistTime : c.failTime) * mindTimeMul(s!);
+    const duration = steady ? 0 : (resisted ? c.resistTime : c.failTime) * mindTimeMul(s!) * gearMindMul(state, s!);
     s!.mindLeft = Math.max(s!.mindLeft ?? 0, duration);
     state.events.push({ type: 'mindStruck', id: e.id, target: m.target, duration, resisted });
     m.phase = 'idle';

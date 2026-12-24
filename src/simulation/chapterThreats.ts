@@ -9,6 +9,7 @@ import { hordeBatch, weakenCrowd } from './horde';
 import { damageSoldier } from './squad';
 import type { Enemy, EnemyRole, Hazard, RunState } from './state';
 import { controlSpeedMul } from './crowdControl';
+import { inMist } from './gear';
 import { pathDirection, shove } from './walls';
 import { isHeavyHazard } from './healthCells';
 
@@ -187,7 +188,7 @@ function updateHazards(state: RunState, dt: number): void {
     for (const s of state.squad) {
       if (s.state !== 'active') continue;
       const d = distSq(s.x, s.y, h.x, h.y);
-      if (d <= h.radius * h.radius && d >= h.inner * h.inner) damageSoldier(state, s, h.damage, false, isHeavyHazard(h));
+      if (d <= h.radius * h.radius && d >= h.inner * h.inner) damageSoldier(state, s, h.damage, false, isHeavyHazard(h), h.kind === 'pulse' ? 'pulse' : undefined);
     }
     state.events.push({ type: 'hazardBlast', x: h.x, y: h.y, radius: h.radius, kind: h.kind });
   }
@@ -292,6 +293,7 @@ function updateChapterBoss(state: RunState, boss: Enemy, dt: number): void {
   switch (boss.role) {
     case 'brood_mother': {
       const c = B.brood_mother;
+      if (inMist(state, boss)) ai.timerA -= dt; // 번식 억제제 구름 안에서는 번식이 멈춘다
       if (ai.timerA < c.spawnInterval) break;
       ai.timerA = 0;
       const room = Math.max(0, state.balance.spawn.maxActive - countNormalAlive(state));
