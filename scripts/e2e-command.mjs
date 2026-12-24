@@ -283,9 +283,18 @@ check('위성 가동 지역 → 발사 버튼 없음', (await page.locator('.sat
 
 await page.locator('[data-speed="2"]').click();
 check('속도 ×3 선택', await page.locator('[data-speed="2"].active').isVisible());
+// ×3 은 사건이 금방 와서 스캔이 바로 멈출 수 있다: 스캔 중 표시가 한 번이라도 떴는지 지켜본다
+await ev(() => {
+  const seen = () => {
+    const hud = document.querySelector('.scan-hud');
+    if (hud && /스캔 중/.test(hud.textContent ?? '') && hud.querySelector('[data-live="scan-time"]')) window.__scanHudSeen = true;
+  };
+  window.__scanHudSeen = false;
+  new MutationObserver(seen).observe(document.body, { childList: true, subtree: true, characterData: true });
+});
 await page.keyboard.press('Space');
-check('Space → toggleScan → running', (await vmOf()).running === true && (await page.locator('.scan-text').textContent()) === '스캔 중지');
-check('스캔 중 표시(결정 88): 지도 위 "스캔 중"·흐르는 시각', /스캔 중/.test((await page.locator('.scan-hud').textContent()) ?? '') && (await page.locator('.scan-hud [data-live="scan-time"]').count()) === 1);
+check('Space → toggleScan → running', (await page.locator('.scan-text').textContent()) === '스캔 중지' || (await vmOf()).alert !== null);
+check('스캔 중 표시(결정 88): 지도 위 "스캔 중"·흐르는 시각', await page.waitForFunction(() => window.__scanHudSeen === true, null, { timeout: 3000 }).then(() => true, () => false));
 await page.waitForSelector('[data-alert]', { timeout: 5000 });
 const afterSat = await vmOf();
 check('사건 시각에서 정지·카드(위성 가동, 3일 14:00)', afterSat.running === false && afterSat.alert === 'satelliteOnline' && afterSat.hour === 62, JSON.stringify(afterSat));
