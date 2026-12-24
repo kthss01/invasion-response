@@ -229,6 +229,48 @@ describe('돌진 주먹', () => {
   });
 });
 
+describe('유탄', () => {
+  const G = M.grenade;
+
+  it('3발을 0.18초 간격으로 쏘고 떨어지는 자리를 옆으로 벌린다. 능력 발동은 한 번이다', () => {
+    const s = only(field([mech(2, ['mech_grenade'])]), 'mech_grenade');
+    const m = s.squad[0];
+    record(s, 0.5);
+    const mid = m.x + 200;
+    const list = [[0, 0], [10, 8], [10, -8], [0, 60], [0, -60]].map(([x, y]) => dummy(s, mid + x, y));
+    const at: number[] = [];
+    const ev: GameEvent[] = [];
+    for (let i = 0; i < 90; i++) {
+      const e = record(s, DT);
+      if (of(e, 'mechGrenade').length > 0) at.push(s.time);
+      ev.push(...e);
+    }
+    const shots = of(ev, 'mechGrenade');
+    expect(shots.map((e) => [e.shot, e.of])).toEqual([[1, G.shots], [2, G.shots], [3, G.shots]]);
+    for (const i of [1, 2]) expect(Math.abs(at[i] - at[i - 1] - G.gapSec)).toBeLessThan(DT + 1e-9);
+    const gap = (i: number): number => Math.hypot(shots[i].tx - shots[0].tx, shots[i].ty - shots[0].ty);
+    expect([gap(1), gap(2)]).toEqual([expect.closeTo(G.spread, 3), expect.closeTo(G.spread, 3)]);
+    expect(Math.hypot(shots[1].tx - shots[2].tx, shots[1].ty - shots[2].ty)).toBeCloseTo(G.spread * 2, 3);
+    expect(ev.filter((e) => e.type === 'abilityTriggered' && e.abilityId === 'mech_grenade')).toHaveLength(1);
+    expect(of(ev, 'explosion')).toHaveLength(G.shots);
+    expect(list[0].maxHp - list[0].hp).toBe(G.damage * 3); // 가운데는 세 발을 모두 맞는다
+    expect(list[3].maxHp - list[3].hp).toBeLessThan(G.damage * 3); // 가장자리는 덜 맞는다
+    expect(list[3].hp).toBeLessThan(list[3].maxHp);
+  });
+
+  it('쏘다가 쓰러지면 남은 발은 나가지 않는다', () => {
+    const s = only(field([mech(2, ['mech_grenade']), soldier({ id: 'b' })]), 'mech_grenade');
+    for (const y of [-20, 0, 20, 40]) dummy(s, 200, y);
+    let n = 0;
+    for (let i = 0; i < 60 && n === 0; i++) n += of(record(s, DT), 'mechGrenade').length;
+    expect(n).toBe(1);
+    s.squad[0].hp = 0;
+    s.squad[0].state = 'downed';
+    expect(of(record(s, 1), 'mechGrenade')).toHaveLength(0);
+    expect(s.squad[0].mech!.volley).toBeNull();
+  });
+});
+
 describe('화염 방사', () => {
   const F = M.flamer;
 

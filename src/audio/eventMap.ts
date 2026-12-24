@@ -254,6 +254,7 @@ const SILENT_EVENTS = new Set([
   'commandHandover',
   'mechBlock', // 기갑병 (18 문서 5절)
   'mechSlam',
+  'mechGrenade',
 ]);
 
 /**

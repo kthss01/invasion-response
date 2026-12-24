@@ -35,6 +35,8 @@ export interface MechState {
   flameTick: number;
   flameX: number;
   flameY: number;
+  /** 유탄을 잇달아 쏘는 중: 남은 발, 다음 발까지 남은 초, 겨눈 자리 */
+  volley: { left: number; timer: number; x: number; y: number } | null;
 }
 
 export interface MechMine {
@@ -72,6 +74,8 @@ export type MechEvent =
   | { type: 'mechSlam'; index: number; x: number; y: number; dirX: number; dirY: number; radius: number; half: number; hits: number }
   /** 돌진 주먹이 닿은 자리와 떠난 자리(x0, y0), 달린 방향, 연 길의 폭. 벽에 막히면 두 자리가 가까울 수 있다 */
   | { type: 'mechPunch'; index: number; x: number; y: number; radius: number; x0: number; y0: number; dirX: number; dirY: number; width: number }
+  /** 유탄 한 발이 나갔다 (shot = 1부터 of 까지). (tx, ty) = 떨어질 자리, radius = 폭발 반경 */
+  | { type: 'mechGrenade'; index: number; shot: number; of: number; x: number; y: number; tx: number; ty: number; radius: number }
   | { type: 'mechMineLaid'; index: number; x: number; y: number }
   | { type: 'mechMist'; index: number; x: number; y: number; radius: number; duration: number }
   | { type: 'mechShock'; index: number; x: number; y: number; radius: number }
@@ -112,7 +116,7 @@ export function mechDeployed(state: RunState, d: DeployedSoldier): DeployedSoldi
 export function attachMech(state: RunState, s: Soldier, build: MechBuild): void {
   const b = state.balance.mech;
   const suit = b.suits[build.suit];
-  s.mech = { suit: build.suit, lost: false, pilotHp: Math.max(1, s.maxHp - suit.hp), repairsLeft: b.down.repairs, repair: 0, hatch: 0, charge: 0, chargeMax: b.guard.charge, dash: null, flameLeft: 0, flameTick: 0, flameX: 1, flameY: 0 };
+  s.mech = { suit: build.suit, lost: false, pilotHp: Math.max(1, s.maxHp - suit.hp), repairsLeft: b.down.repairs, repair: 0, hatch: 0, charge: 0, chargeMax: b.guard.charge, dash: null, flameLeft: 0, flameTick: 0, flameX: 1, flameY: 0, volley: null };
   setCharge(s, 0);
   s.radius = suit.radius;
   s.bleedMax *= b.down.bleedMul; // 조종석의 생명 유지 장치
@@ -410,17 +414,30 @@ function grenadeTarget(state: RunState, s: Soldier): Enemy | null {
   return best;
 }
 
-function fireGrenade(state: RunState, s: Soldier, t: Enemy): void {
+/** 유탄 연발: 겨눈 자리, 그 한쪽 옆, 반대쪽 옆 차례로 조금씩 벌려 떨어뜨린다 */
+function fireVolley(state: RunState, s: Soldier, m: MechState, dt: number): void {
   const g = state.balance.mech.grenade;
-  const d = Math.max(1e-6, Math.sqrt(distSq(s.x, s.y, t.x, t.y)));
+  const v = m.volley!;
+  v.timer -= dt;
+  if (v.timer > 1e-6) return;
+  v.timer += g.gapSec;
+  const shot = g.shots - v.left;
+  v.left -= 1;
+  if (v.left <= 0) m.volley = null;
+  const aim = Math.atan2(v.y - s.y, v.x - s.x);
+  const off = g.spread * Math.ceil(shot / 2) * (shot % 2 === 0 ? 1 : -1);
+  const tx = v.x - Math.sin(aim) * off;
+  const ty = v.y + Math.cos(aim) * off;
+  const a = Math.atan2(ty - s.y, tx - s.x);
+  state.events.push({ type: 'mechGrenade', index: s.index, shot: shot + 1, of: g.shots, x: s.x, y: s.y, tx, ty, radius: g.radius });
   state.projectiles.push({
     x: s.x,
     y: s.y,
-    vx: ((t.x - s.x) / d) * g.speed,
-    vy: ((t.y - s.y) / d) * g.speed,
+    vx: Math.cos(a) * g.speed,
+    vy: Math.sin(a) * g.speed,
     radius: 5,
     damage: 0,
-    travelLeft: d,
+    travelLeft: Math.sqrt(distSq(s.x, s.y, tx, ty)),
     alive: true,
     kind: 'grenade',
     tier: s.tier,
@@ -511,6 +528,7 @@ export function updateMechs(state: RunState, dt: number): void {
     if (s.state !== 'active' || m.lost) {
       m.dash = null;
       m.flameLeft = 0;
+      m.volley = null;
       setCharge(s, 0);
       continue;
     }
@@ -522,6 +540,7 @@ export function updateMechs(state: RunState, dt: number): void {
       }
     }
     if (m.flameLeft > 0) burn(state, s, m, dt);
+    if (m.volley) fireVolley(state, s, m, dt);
     if (s.carrying >= 0 || m.dash || (state.tick + s.index) % every !== 0) continue; // 동료를 업으면 슈트 무장도 쉰다
     if (m.charge >= m.chargeMax && cooldownReady(s, 'mech_guard') && slam(state, s)) continue; // 밀려나는 무리에 다른 무장을 겹쳐 쓰지 않는다
     if (cooldownReady(s, 'mech_charge_punch')) {
@@ -543,7 +562,7 @@ export function updateMechs(state: RunState, dt: number): void {
     if (cooldownReady(s, 'mech_grenade')) {
       const t = grenadeTarget(state, s);
       if (t) {
-        fireGrenade(state, s, t);
+        m.volley = { left: b.grenade.shots, timer: 0, x: t.x, y: t.y };
         triggerAbility(state, s, 'mech_grenade');
       }
     }

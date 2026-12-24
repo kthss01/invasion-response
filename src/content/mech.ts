@@ -33,7 +33,7 @@ export const MECH_ABILITIES: readonly MechAbilityDef[] = [
   { id: 'mech_guard', innate: true, name: '막아서기', description: '적이 조금 더 멀어도 기갑병을 먼저 노린다. 두 번 맞으면 모은 힘으로 적이 몰린 쪽을 내리쳐 밀어내고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'onHit' }, icon: 'counter' },
   { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 무리를 뚫고 달려가 내리친다. 지나는 길의 적을 헤치고, 끝에서 주변 적에게 큰 피해를 주며 멀리 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'mech-charge-punch' },
   { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2.6초 동안 무리 쪽으로 멀리까지 불을 뿜는다. 불길이 지나간 세 자리가 잠시 더 타올라 지나는 적을 태운다', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'enemiesNear', durationSec: 2.6 }, icon: 'mech-flamer' },
-  { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄을 쏜다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
+  { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄 3발을 잇달아 쏜다. 떨어지는 자리가 옆으로 조금씩 벌어진다',trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
   { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '5초 동안 안개를 깔아 슈트와 주변 대원을 회복한다. 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 16, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'mech-repair-mist' },
   { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 3개를 뿌린다. 밟으면 터진다', trigger: { kind: 'cooldown', cooldownSec: 9, condition: 'targetInRange' }, icon: 'mech-mines' },
   { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 주변 적에게 피해를 주고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'mech-shock' },
@@ -125,8 +125,8 @@ export const MECH_BALANCE = {
   punch: { triggerRadius: 150, triggerCount: 4, distance: 170, speed: 700, width: 36, pathDamage: 30, pathPush: 60, radius: 115, damage: 48, push: 110 },
   /** 화염 방사: 부채꼴 반각(rad), 초당 피해. scorch = 불길이 지나간 자리에 남는 불(squadFx.fires). at = 남기는 차례대로 기갑병에서 떨어진 거리 */
   flamer: { triggerRadius: 130, triggerCount: 4, range: 210, halfAngle: 0.6, dps: 26, tickSec: 0.25, scorch: { at: [80, 130, 180], radius: 45, dps: 14, sec: 3.5 } },
-  /** 유탄: 로켓(반경 85, 피해 40, 사거리 460)보다 작고 가깝다 */
-  grenade: { range: 300, minDistance: 70, radius: 62, damage: 28, speed: 420, minCluster: 4 },
+  /** 유탄: 로켓(반경 85, 피해 40, 사거리 460)보다 작고 가깝다. gapSec 간격으로 shots 발을 쏘고, 겨눈 자리에서 옆으로 spread 씩 벌려 떨어뜨린다 */
+  grenade: { range: 300, minDistance: 70, radius: 62, damage: 20, speed: 420, minCluster: 4, shots: 3, gapSec: 0.18, spread: 45 },
   /** 수리 안개: 초당 회복 (기갑병은 최대 체력 비율, 대원은 HP) */
   mist: { radius: 120, suitFracPerSec: 0.03, hpPerSec: 2.5, suitBelow: 0.7, allyBelow: 0.6, reviveSec: 3 },
   /** 기뢰 */
