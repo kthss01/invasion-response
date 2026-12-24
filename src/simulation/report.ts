@@ -18,6 +18,15 @@ export function reportOutcome(state: RunState): MissionReport['outcome'] {
   return o.reason === 'death' ? 'failed' : 'aborted';
 }
 
+/** 성공하지 못한 까닭. 스스로 철수했으면 비운다 */
+function failureOf(state: RunState): Pick<MissionReport, 'failure'> {
+  const o = state.outcome;
+  if (!o || o.result === 'victory') return {};
+  if (o.reason === 'timeout') return { failure: 'timeout' };
+  if (o.reason !== 'death') return {};
+  return { failure: state.dropship?.phase === 'gone' ? 'missed_ship' : 'wiped' };
+}
+
 /** 대원 결과: 전사(kia), 작전 중 한 번이라도 쓰러졌다 돌아오면 부상(wounded), 그 밖은 ok */
 function soldierOutcome(state: RunState, i: number): SoldierRunOutcome {
   const s = state.squad[i];
@@ -65,6 +74,8 @@ export function buildMissionReport(state: RunState): MissionReport {
     soldiers,
     materialsGained: materials,
     timeSec: Math.round(state.time * 100) / 100,
+    ...(state.shift?.levels ? { squadLevel: state.shift.level } : {}),
+    ...failureOf(state),
     loot,
     // 일반 구조 작전: 이륙한 수송기에 실제로 탄 생존자만 센다. 전멸하면 수송기가 돌아오지 못한 것으로 본다
     ...(evac

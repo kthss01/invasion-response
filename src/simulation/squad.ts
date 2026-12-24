@@ -1,11 +1,13 @@
 // 분대: 대원 생성(병과·장비·능력 → 수치), 대형 이동, 피격, 쓰러짐 → 업기 → 전사, 의무병 안정화.
 // 설계: docs/design/02-squad-system.md 2·3·6절. 수치는 balance.squad·classes·abilities [잠정].
+import { commandingIndex, commandShare, orderCovers, orderHolds } from './commandOrder';
 import { mindMoveMul } from './controllers';
 import { createGear, gearDamageMul, gearShieldBlocks, gearSoftens, onGearHurt, type HitSource } from './gear';
 import { isAirborne } from './gliders';
 import { commandBonus } from '../content/classes';
 import { findItem } from '../content/items';
 import { shiftBleedMul, shiftMoveMul } from './shift';
+import { onSkillHurt } from './squadSkill';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, OFFICER_MIN_RANK, type DeployedSoldier, type RankIndex } from '../squad/contract';
@@ -115,10 +117,12 @@ function gearEffects(d: DeployedSoldier) {
 }
 
 /**
- * 분대장 (분대 설계 3.2, 07 3.4): 출격 분대에서 계급이 가장 높은 장교(OFFICER_MIN_RANK 이상).
- * 동률이면 출격 순서가 앞선 대원(메타 squadLeader 와 같은 규칙). 장교가 없으면 -1. 런 동안 바뀌지 않는다.
+ * 분대장 (분대 설계 3.2, 07 3.4, 18 4.1): 임명한 장교(leaderId)가 있으면 그 대원, 없으면 계급이 가장 높은 장교(OFFICER_MIN_RANK 이상).
+ * 동률이면 출격 순서가 앞선 대원(메타 musterLeader 와 같은 규칙). 장교가 없으면 -1. 런 동안 바뀌지 않는다.
  */
-export function findCommandLeader(squad: readonly { rank: RankIndex }[]): number {
+export function findCommandLeader(squad: readonly { id?: string; rank: RankIndex }[], leaderId?: string): number {
+  const named = leaderId === undefined ? -1 : squad.findIndex((s) => s.id === leaderId && s.rank >= OFFICER_MIN_RANK);
+  if (named >= 0) return named;
   let best = -1;
   squad.forEach((s, i) => {
     if (s.rank >= OFFICER_MIN_RANK && (best < 0 || s.rank > squad[best].rank)) best = i;
@@ -126,12 +130,12 @@ export function findCommandLeader(squad: readonly { rank: RankIndex }[]): number
   return best;
 }
 
-/** 지금 적용 중인 지휘 보너스: 분대장이 활동 중일 때만 (classes.ts commandBonus) */
+/** 지금 적용 중인 지휘 보너스: 지휘하는 장교가 활동 중일 때만 (classes.ts commandBonus). 지휘 대행이면 일부만 받는다 */
 export function activeCommand(state: RunState): { aim: number; bleedOutSec: number; will: number } | null {
-  const leader = state.squad[state.commandLeader];
+  const leader = state.squad[commandingIndex(state)];
   if (!leader || leader.state !== 'active') return null;
   const b = commandBonus(leader.rank);
-  const mul = state.launch.campaignMods?.commandBonusMul ?? 1; // 개량 공방 지휘 체계 분석
+  const mul = (state.launch.campaignMods?.commandBonusMul ?? 1) * commandShare(state); // 개량 공방 지휘 체계 분석, 지휘 대행
   return b && mul !== 1 ? { aim: b.aim * mul, bleedOutSec: b.bleedOutSec * mul, will: b.will * mul } : b;
 }
 
@@ -369,9 +373,9 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
   if (s.cells && cellsOn(state)) return hitCells(state, s, mul * evade * suit * (1 - s.mods.damageReduction), heavy && !gearSoftens(s, source), source);
   const dealt = Math.max(1, Math.round(amount * mul * evade * suit * (1 - s.mods.damageReduction) * gearDamageMul(state, s, source)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
-  if (gearShieldBlocks(state, s)) return;
+  if (gearShieldBlocks(state, s) || orderCovers(state, s)) return;
   onGearHurt(s);
-  if (s.hp - dealt <= 0 && tryHoldOn(state, s)) {
+  if (s.hp - dealt <= 0 && (orderHolds(state, s) || tryHoldOn(state, s))) {
     const kept = s.hp - 1;
     s.hp = 1;
     s.damageTaken += kept;
@@ -386,6 +390,7 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
   state.stats.damageTaken += dealt;
   state.events.push({ type: 'soldierHurt', index: s.index, amount: dealt });
   state.events.push({ type: 'playerHurt', amount: dealt });
+  onSkillHurt(state);
   if (s.hp <= 0) {
     downSoldier(state, s);
     return;

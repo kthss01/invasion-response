@@ -7,11 +7,13 @@ import { findAbility, hudAbilities } from '../content/classes';
 import type { SoldierMods } from '../content/balance';
 import { distSq } from '../core/math';
 import type { AbilityHudState } from '../squad/contract';
+import { onOrderHit, orderDamageMul, orderFireRate } from './commandOrder';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { squadGunStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
 import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
 import { controlSpeedMul } from './crowdControl';
+import { skillDamageMul } from './squadSkill';
 import { shove } from './walls';
 
 const SCRATCH: Enemy[] = [];
@@ -136,7 +138,7 @@ export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): n
   if (owner >= 0) mul *= Math.max(fx.markLeft > 0 ? state.balance.abilityFx.mark.damageMul : 1, (fx.scanLeft ?? 0) > 0 ? state.balance.gear.scan.damageMul : 1);
   if ((fx.shareLeft ?? 0) > 0 && owner >= 0) mul *= state.balance.abilityFx.targetShare.damageMul;
   if ((fx.chillUntil ?? 0) >= state.tick) mul *= fx.chillDamage ?? 1; // 냉각 장막 3단계 (결정 100)
-  return mul;
+  return mul * skillDamageMul(e) * orderDamageMul(state, e, owner); // 긴급 냉각, 표적 지시 (18 문서)
 }
 
 /** 사수 쪽 피해 배율: 선봉 중첩, 마무리 사격 */
@@ -198,7 +200,7 @@ export function abilityCooldownMul(state: RunState, s: Soldier): number {
   const hr = abilityState(s, 'assault_hit_and_run');
   if (hr && hr.activeLeft > 0) rate += fx.hitAndRun.fireRateBonus;
   if (s.fx.sustain && hasAbility(s, 'heavy_spin_up')) rate += fx.spinUp.maxBonus * s.fx.sustain;
-  return 1 / rate;
+  return 1 / (rate + orderFireRate(state)); // 전탄 발사 (18 문서)
 }
 
 /** 야전 지휘 (결정 45, 12.10; 일병 고정 능력 support_field_command): 활동 중인 의무병 반경 안에 있는가. 의무병이 쓰러지면 꺼진다. 표시층도 강화 표시에 쓴다 */
@@ -234,6 +236,14 @@ export function abilityMobilityMul(state: RunState, s: Soldier): number {
 export function squadFxSpeedMul(state: RunState): number {
   const care = state.squadFx.careLeft > 0 ? 1 + state.balance.abilityFx.combatCare.speedBonus : 1;
   return state.squadFx.hasteLeft > 0 ? care * state.squadFx.hasteMul : care; // 반응 촉진제·추진 보조 장치 (items.ts)
+}
+
+/** 분대 이동을 빠르게 한다 (소형 장비, 지휘 명령, 분대 스킬). 겹치지 않고 센 쪽이 남으며, 세기가 같으면 긴 쪽이 남는다 */
+export function hasteSquad(state: RunState, sec: number, mul: number): void {
+  const f = state.squadFx;
+  if (f.hasteLeft > 0 && f.hasteMul > mul) return;
+  f.hasteLeft = f.hasteLeft > 0 && f.hasteMul === mul ? Math.max(f.hasteLeft, sec) : sec;
+  f.hasteMul = mul;
 }
 
 /** 개량 공방 과제가 켜져 있는가 (launch.campaignMods.foundry, 예: 'foundry:rocket-plus') */
@@ -433,6 +443,7 @@ export function closeGuardTarget(state: RunState, s: Soldier): Enemy | null {
 export function onProjectileHit(state: RunState, owner: number, e: Enemy, kind: string): void {
   const s = state.squad[owner];
   if (!s || !e.alive) return;
+  onOrderHit(state, s, e); // 돌격 앞으로 (18 문서)
   const fx = state.balance.abilityFx;
   if (hasAbility(s, 'assault_breach_fire') && e.kind !== 'boss' && !e.suppressed) {
     const r = state.balance.squad.closeFireRadius;
@@ -504,6 +515,8 @@ function tickTimers(state: RunState, dt: number): void {
     if ((fx.lostLeft ?? 0) > 0) fx.lostLeft = Math.max(0, fx.lostLeft! - dt);
     if ((fx.scanLeft ?? 0) > 0) fx.scanLeft = Math.max(0, fx.scanLeft! - dt);
     if ((fx.mistLeft ?? 0) > 0) fx.mistLeft = Math.max(0, fx.mistLeft! - dt);
+    if ((fx.stunRest ?? 0) > 0) fx.stunRest = Math.max(0, fx.stunRest! - dt);
+    if ((fx.frostLeft ?? 0) > 0) fx.frostLeft = Math.max(0, fx.frostLeft! - dt);
   }
 }
 

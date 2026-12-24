@@ -17,7 +17,9 @@ import { SpatialHash } from '../core/spatialHash';
 import type { AbilityHudState, ClassId, GunId, Loadout, RankIndex, RunLaunch, TargetPriority, WeaponTier } from '../squad/contract';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
+import { createCommand, type CommandEvent, type CommandRun } from './commandOrder';
 import { createSoldier, findCommandLeader, syncAnchor } from './squad';
+import { createSquadSkill, type SquadSkillEvent, type SquadSkillRun } from './squadSkill';
 import type { DropshipCause, DropshipState } from './dropship';
 import type { ItemAction, ItemBlockReason } from './items';
 import type { RunCommand } from './commands';
@@ -29,7 +31,7 @@ import type { SoldierGenes } from './genes';
 import { createGarrison, type GarrisonState } from './garrison';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import type { BossReliefState } from './bossRelief';
-import { createShift, shiftEnabled, type ShiftRun } from './shift';
+import { applySquadPlan, createShift, shiftEnabled, type ShiftRun } from './shift';
 import { openingBudget, shiftBalance } from './shiftHorde';
 import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
@@ -276,10 +278,14 @@ export interface EnemyFx {
   /** 위장 감지기에 걸린 시간, 번식 억제제 구름 안 (gear.ts) */
   scanLeft?: number;
   mistLeft?: number;
+  /** 새 스킬에 다시 멈추지 않는 남은 시간 (crowdControl.ts stunEnemy) */
+  stunRest?: number;
+  /** 분대 스킬 "긴급 냉각"에 얼어붙은 남은 시간: 피해를 더 받는다 (멈춤은 stunLeft) */
+  frostLeft?: number;
 }
 
-/** 전술 폭발의 출처 (표시와 소리용): 연쇄 폭발, 포탄, 지뢰, 미사일, 덫, 합동 사격 */
-export type TacticBlastSource = 'chain' | 'shell' | 'mine' | 'missile' | 'well' | 'drill';
+/** 전술 폭발의 출처 (표시와 소리용): 연쇄 폭발, 포탄, 지뢰, 미사일, 덫, 합동 사격, 분대 고유 스킬의 포탄과 지뢰 */
+export type TacticBlastSource = 'chain' | 'shell' | 'mine' | 'missile' | 'well' | 'drill' | 'squadShell' | 'squadMine';
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
 
@@ -553,6 +559,8 @@ export type GameEvent =
   | PsiEvent // 감응병 (psi.ts)
   /** 기갑병 (mech.ts) */
   | MechEvent
+  | SquadSkillEvent // 분대 고유 스킬 (squadSkill.ts)
+  | CommandEvent // 장교의 지휘 명령과 승계 (commandOrder.ts)
   /** 유전자 강화가 발동 (genes.ts): mind_recoil 은 되받은 적의 자리, second_heart 는 쓰러진 자리, battle_rush 는 북돋운 대원의 자리 */
   | { type: 'geneTriggered'; index: number; geneId: string; x: number; y: number }
   | CellEvent // 체력 칸 (healthCells.ts)
@@ -708,7 +716,7 @@ export type GameEvent =
   | { type: 'shardPicked'; x: number; y: number; value: number; index: number }
   | { type: 'squadLevelUp'; level: number; x: number; y: number }
   /** 전술 고르기 시작 (이때부터 고를 때까지 phase 는 'levelup') / 고름 (rank = 새 단계) */
-  | { type: 'tacticOffered'; level: number; choices: TacticId[] }
+  | { type: 'tacticOffered'; level: number; choices: TacticId[]; reroll?: true }
   | { type: 'tacticPicked'; id: TacticId; rank: number }
   /** 연쇄 폭발이 터짐 / 전장 응급 회복 (amount = 분대가 실제로 회복한 HP 합). 충격파는 기존 'pulse', 드론은 weapons.ts orbitBladePositions */
   | { type: 'tacticBlast'; x: number; y: number; radius: number; src: TacticBlastSource }
@@ -813,8 +821,12 @@ export interface RunState {
   commands: RunCommand[];
   /** 적용한 명령 기록 (리플레이·결정성 검증용) */
   commandLog: { tick: number; cmd: RunCommand }[];
-  /** 분대장 index (출격 분대의 최고 계급 장교, 없으면 -1). 보너스는 squad.ts activeCommand */
+  /** 분대장 index (임명한 장교, 없으면 출격 분대의 최고 계급 장교, 그것도 없으면 -1). 보너스는 squad.ts activeCommand */
   commandLeader: number;
+  /** 지휘 명령과 승계 (RunLaunch.commandOrders 를 켜고 분대장이 있는 런에만, commandOrder.ts) */
+  command?: CommandRun;
+  /** 분대 고유 스킬 (RunLaunch.squadPlan 이 있고 뱀서 전환을 켠 런에만, squadSkill.ts) */
+  squadSkill?: SquadSkillRun;
   /** 분대 전체 능력 효과 (보호 장막·전투 처치·연막·불길) */
   squadFx: SquadFx;
   /** 처치 기록 (적 안정 ID별, MissionReport.loot 용) */
@@ -933,7 +945,7 @@ export function createRunState(
     commandLog: [],
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
     squadFx: { shelterLeft: 0, careLeft: 0, moraleLeft: 0, hasteLeft: 0, hasteMul: 1, smokes: [], fires: [] },
-    commandLeader: run.squadBonus === false ? -1 : findCommandLeader(run.squad),
+    commandLeader: run.squadBonus === false ? -1 : findCommandLeader(run.squad, run.leaderId),
     events: [],
     nextId: 1,
     hash: new SpatialHash<Enemy>(64),
@@ -947,6 +959,11 @@ export function createRunState(
   const psi = createPsiRun(seed, state.squad);
   if (psi) state.psi = psi;
   if (shiftOn) state.shift = createShift(run, balance, missionBalance, chapter, seed);
+  applySquadPlan(state); // 누적 레벨로 들고 시작하는 전술 (18 문서 3절)
+  const skill = createSquadSkill(state);
+  if (skill) state.squadSkill = skill;
+  const command = createCommand(state);
+  if (command) state.command = command;
   if (run.defense?.garrison) state.garrison = createGarrison(seed, run.defense.garrison);
   syncAnchor(state);
   const bystanders = createBystanders(state);

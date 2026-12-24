@@ -246,6 +246,12 @@ const SILENT_EVENTS = new Set([
   'scanPulse', // 같은 틱의 itemUsed 가 소리를 낸다
   'plateDeployed', // 같은 틱의 itemUsed 가 소리를 낸다
   'geneTriggered', // 예비 심장은 soldierRevived 가 소리를 내고, 나머지는 전용 소리가 아직 없다
+  'squadSkill', // 18 문서의 새 이벤트: 소리는 소리 작업에서 붙인다
+  'squadWave',
+  'squadArc',
+  'squadVolley',
+  'commandOrder',
+  'commandHandover',
 ]);
 
 /**

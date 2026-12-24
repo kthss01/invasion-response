@@ -29,6 +29,28 @@ export function isBlinded(e: Enemy): boolean {
   return (e.fx?.blindLeft ?? 0) > 0;
 }
 
+/** 새 스킬(18 문서)에 멈췄다 풀린 적이 다시 멈추지 않는 시간(초) */
+export const STUN_REST = 1.5;
+
+/**
+ * 적을 잠깐 멈춘다: 분대 고유 스킬, 지휘 명령, 기갑·감응의 새 효과가 쓴다 (18 문서 0절).
+ * 풀린 뒤 STUN_REST 초 동안은 다시 걸리지 않아, 여러 스킬로 무리를 계속 묶어 둘 수 없다. 전부터 있던 멈춤(경직탄·섬광·충격파)은 이 제한을 받지 않는다.
+ * 무거운 적은 덜 멈추고, 보스와 고정된 개체와 공중의 강하체는 멈추지 않는다. harmless 면 멈춘 동안 닿아도 해치지 않는다. 멈췄으면 true
+ */
+export function stunEnemy(state: RunState, e: Enemy, sec: number, harmless = false): boolean {
+  const weight = pushWeight(state, e);
+  if (sec <= 0 || !e.alive || weight <= 0) return false;
+  const fx = enemyFx(e);
+  if ((fx.stunRest ?? 0) > 0) return false;
+  const stop = sec * (weight < 1 ? state.balance.items.flashHeavyMul : 1);
+  fx.stunLeft = Math.max(fx.stunLeft ?? 0, stop);
+  fx.jamLeft = Math.max(fx.jamLeft ?? 0, stop);
+  if (harmless) fx.blindLeft = Math.max(fx.blindLeft ?? 0, stop);
+  fx.stunRest = stop + STUN_REST;
+  interrupt(state, e);
+  return true;
+}
+
 /** 연막 때문에 분대를 놓쳤는가 */
 export function isLost(e: Enemy): boolean {
   return (e.fx?.lostLeft ?? 0) > 0;

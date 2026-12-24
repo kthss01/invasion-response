@@ -4,6 +4,8 @@
 // 광역 전술(포격·번개·지뢰 등)과 조합은 shiftTactics.ts 에 있다. 드론과 충격파는 초기 버전의 장치 코드(weapons.ts updateOrbit·updatePulse)를 단계만 올려 다시 쓴다.
 import type { Balance } from '../content/balance';
 import type { ChapterDef } from '../content/chapters';
+import { squadPerks } from '../content/squadLevels';
+import { findSquadSpecialty } from '../content/squadSpecialties';
 import { COMBO_IDS, COMBOS, combosOf, SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, TACTICS, type ComboId, type TacticId } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
@@ -14,6 +16,7 @@ import { healShare } from './healthCells';
 import { expectedHorde, hordeRateMul, hordeScale } from './shiftHorde';
 import { comboOn, createTacticField, updateTactics, type TacticField } from './shiftTactics';
 import { nearestActiveSoldier } from './squad';
+import { onSkillLevelUp } from './squadSkill';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
 
@@ -47,6 +50,12 @@ export interface ShiftRun {
   picks: { tick: number; id: TacticId; rank: number }[];
   /** 켜진 조합 (켜진 순서대로) */
   combos: ComboId[];
+  /** 분대의 누적 레벨로 들고 시작한 전술 (18 문서 3절). 없으면 null */
+  innate: TacticId | null;
+  /** 첫 고르기에 반드시 나오는 짝 전술. 첫 고르기가 끝나면 null */
+  partner: TacticId | null;
+  /** 전술 후보를 다시 뽑을 수 있는 남은 횟수 */
+  rerolls: number;
   /** 광역 전술이 전장에 남긴 포탄·지뢰·미사일·덫 (shiftTactics.ts) */
   field: TacticField;
 
@@ -106,6 +115,9 @@ export function createShift(launch: RunLaunch, balance: Balance, base: Balance, 
     choices: [],
     picks: [],
     combos: [],
+    innate: null,
+    partner: null,
+    rerolls: 0,
     field: createTacticField(),
     levels: opt.levels !== false,
     xpUnit,
@@ -122,6 +134,19 @@ export function createShift(launch: RunLaunch, balance: Balance, base: Balance, 
     rng: new Rng((seed ^ SHIFT_SEED_SALT) >>> 0),
     nextShardId: 1,
   };
+}
+
+/** 분대의 누적 레벨 혜택: 들고 시작하는 전술, 첫 고르기의 짝 전술, 다시 뽑기 (18 문서 3절). 런을 만든 직후 한 번 */
+export function applySquadPlan(state: RunState): void {
+  const shift = state.shift;
+  const plan = state.launch.squadPlan;
+  const def = plan && findSquadSpecialty(plan.specialty);
+  if (!shift?.levels || !def) return;
+  const perks = squadPerks(plan.level);
+  for (let i = 0; i < perks.startRank; i++) gainTactic(state, shift, def.tactic);
+  if (perks.startRank > 0) shift.innate = def.tactic;
+  if (perks.partnerFirst) shift.partner = def.partner;
+  shift.rerolls = perks.rerolls;
 }
 
 // ─── 기존 시뮬레이션이 부르는 배율 (꺼져 있으면 모두 1 또는 0) ───────────
@@ -284,6 +309,7 @@ function addShiftXp(state: RunState, shift: ShiftRun, value: number): void {
     state.events.push({ type: 'squadLevelUp', level: shift.level, x: state.player.x, y: state.player.y });
     if (shift.level % SHIFT.level.tacticEvery === 0) shift.pendingPicks += 1;
     healSquad(state, rankValue(shift, 'fieldAid', SHIFT.tactics.fieldAid.healFrac, 0));
+    onSkillLevelUp(state); // 전격 특기의 방전 폭풍 (18 문서)
   }
 }
 
@@ -347,9 +373,10 @@ function useful(state: RunState, id: TacticId): boolean {
 
 /**
  * 후보 뽑기. 전술 종류가 다 찼으면(TACTIC_SLOTS) 가진 전술의 단계만 나온다.
- * 가진 전술과 조합의 짝이 더 잘 나와, 고른 방향으로 빌드가 모인다. 첫 고르기에는 쓸어버리는 전술이 적어도 하나 나온다.
+ * 가진 전술과 조합의 짝이 더 잘 나와, 고른 방향으로 빌드가 모인다. 첫 고르기에는 쓸어버리는 전술이 적어도 하나 나온다
+ * (분대가 들고 시작한 전술은 고른 것으로 치지 않는다). avoid 는 다른 후보가 모자랄 때만 다시 나온다.
  */
-function drawChoices(state: RunState, shift: ShiftRun): TacticId[] {
+function drawChoices(state: RunState, shift: ShiftRun, avoid: readonly TacticId[] = []): TacticId[] {
   const owned = TACTIC_IDS.filter((id) => shift.tactics[id] > 0);
   const full = owned.length >= TACTIC_SLOTS;
   const w = SHIFT.level.weight;
@@ -359,6 +386,8 @@ function drawChoices(state: RunState, shift: ShiftRun): TacticId[] {
     const partner = combosOf(id).some((c) => COMBOS[c].pair.some((o) => o !== id && shift.tactics[o] > 0));
     pool.set(id, shift.tactics[id] > 0 ? w.owned : partner ? w.partner : w.fresh);
   }
+  const held = avoid.filter((id) => pool.has(id)).map((id) => [id, pool.get(id)!] as const);
+  for (const [id] of held) pool.delete(id);
   const out: TacticId[] = [];
   const take = (ids: TacticId[]): void => {
     if (ids.length === 0) return;
@@ -366,7 +395,12 @@ function drawChoices(state: RunState, shift: ShiftRun): TacticId[] {
     pool.delete(id);
     out.push(id);
   };
-  if (owned.length === 0) take([...pool.keys()].filter((id) => TACTICS[id].sweep));
+  if (owned.every((id) => id === shift.innate)) {
+    if (shift.partner && pool.has(shift.partner)) take([shift.partner]);
+    if (!out.some((id) => TACTICS[id].sweep)) take([...pool.keys()].filter((id) => TACTICS[id].sweep));
+  }
+  while (out.length < SHIFT.level.choices && pool.size > 0) take([...pool.keys()]);
+  if (out.length > 0) for (const [id, weight] of held) pool.set(id, weight); // 새 후보가 하나도 없으면 다시 뽑지 않는다
   while (out.length < SHIFT.level.choices && pool.size > 0) take([...pool.keys()]);
   return shift.rng.shuffle(out);
 }
@@ -383,6 +417,18 @@ export function openTacticChoice(state: RunState): void {
   shift.choices = choices;
   state.phase = 'levelup';
   state.events.push({ type: 'tacticOffered', level: shift.level, choices: shift.choices.slice() });
+}
+
+/** 작전 변경 (누적 레벨 5): 지금 후보를 버리고 다시 뽑는다. 새 후보가 없거나 남은 횟수가 없으면 false 이고 아무것도 바뀌지 않는다 */
+export function rerollTactics(state: RunState): boolean {
+  const shift = state.shift;
+  if (!shift || state.phase !== 'levelup' || shift.rerolls <= 0 || shift.choices.length === 0) return false;
+  const choices = drawChoices(state, shift, shift.choices);
+  if (choices.length === 0) return false;
+  shift.rerolls -= 1;
+  shift.choices = choices;
+  state.events.push({ type: 'tacticOffered', level: shift.level, choices: choices.slice(), reroll: true });
+  return true;
 }
 
 /** 전술을 한 단계 올린다 (고르기와 테스트 모드의 후반 상태가 함께 쓴다). 켜진 조합을 돌려준다 */
@@ -408,6 +454,7 @@ export function chooseTactic(state: RunState, index: number): boolean {
   const rank = shift.tactics[id];
   shift.picks.push({ tick: state.tick, id, rank });
   shift.pendingPicks -= 1;
+  shift.partner = null; // 짝 맞추기는 첫 고르기에만
   shift.choices = [];
   state.phase = 'playing';
   state.events.push({ type: 'tacticPicked', id, rank });

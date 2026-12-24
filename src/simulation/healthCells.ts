@@ -15,9 +15,11 @@ import { SHIFT } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import type { DeployedSoldier } from '../squad/contract';
 import { abilityState, hasAbility, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
+import { orderCovers, orderHolds } from './commandOrder';
 import { gearBraceBlocks, gearBreath, gearShieldBlocks, type HitSource } from './gear';
 import { isAirborne } from './gliders';
 import { surrounded } from './shiftHorde';
+import { onSkillHurt } from './squadSkill';
 import type { Enemy, Hazard, RunState, Soldier } from './state';
 import { shove } from './walls';
 
@@ -54,8 +56,8 @@ export interface SoldierCells {
 export type CellEvent =
   /** 칸이 닳았다. left = 남은 칸, heavy = 예고가 있는 큰 공격 */
   | { type: 'cellLost'; index: number; x: number; y: number; cost: number; left: number; heavy: boolean }
-  /** 한 번을 막았다: 보호막이 깨짐(shield) 또는 피해 감소가 쌓여 막음(guard) */
-  | { type: 'cellBlocked'; index: number; x: number; y: number; by: 'shield' | 'guard' }
+  /** 한 번을 막았다: 보호막이 깨짐(shield), 피해 감소가 쌓여 막음(guard), 기갑 장교가 대신 받음(cover, commandOrder.ts) */
+  | { type: 'cellBlocked'; index: number; x: number; y: number; by: 'shield' | 'guard' | 'cover' }
   | { type: 'cellHealed'; index: number; x: number; y: number; cells: number }
   | { type: 'shieldGained'; index: number; x: number; y: number };
 
@@ -155,6 +157,11 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   k.breath = 0;
   k.invulnFull = cellInvuln(state, s) * (surrounded(state) ? SHIFT.horde.surround.invulnMul : 1);
   s.invuln = k.invulnFull;
+  if (orderCovers(state, s)) {
+    state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'cover' });
+    pushAway(state, s);
+    return { hit: 'blocked', lost: 0 };
+  }
   k.guard += Math.max(0, 1 - mul) + cellGuard(state, s.hp);
   if (k.guard >= 1 - 1e-9) {
     k.guard = Math.max(0, k.guard - 1);
@@ -171,18 +178,22 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
       k.wardRest = c.ward.restSec;
     }
     state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'shield' });
+    onSkillHurt(state);
     pushAway(state, s, share ? c.ward.breakPushMul : 1);
     return { hit: 'blocked', lost: 0 };
   }
   if (gearBraceBlocks(state, s, source)) return { hit: 'blocked', lost: 0 };
   const cost = heavy ? c.heavyCost : 1;
   const before = s.hp;
-  const held = before - cost <= 0 && tryHoldOn(state, s);
+  const held = before - cost <= 0 && (orderHolds(state, s) || tryHoldOn(state, s));
   s.hp = held ? 1 : Math.max(0, before - cost);
   const lost = before - s.hp;
   k.low = Math.min(k.low, s.hp);
   k.mend = 0;
-  if (lost > 0) state.events.push({ type: 'cellLost', index: s.index, x: s.x, y: s.y, cost: lost, left: s.hp, heavy });
+  if (lost > 0) {
+    state.events.push({ type: 'cellLost', index: s.index, x: s.x, y: s.y, cost: lost, left: s.hp, heavy });
+    onSkillHurt(state);
+  }
   if (s.hp > 0) {
     pushAway(state, s);
     return { hit: held ? 'held' : 'hurt', lost };

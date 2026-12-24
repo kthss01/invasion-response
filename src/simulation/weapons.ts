@@ -30,6 +30,7 @@ import {
   rocketInterval,
   triggerAbility,
 } from './abilities';
+import { orderFreeAmmo, orderPierce, orderSpreadMul, orderTarget } from './commandOrder';
 import { activeCommand } from './squad';
 import { mechSpreadMul } from './mech';
 import { squadGunStats } from './gunStats';
@@ -135,35 +136,52 @@ export function aimSpread(state: RunState, s: Soldier): number {
   let moveMul = isMoving(s) ? (w.moveSpreadMul ?? 1) : 1;
   if (hasAbility(s, 'sniper_steady_hand')) moveMul = Math.min(1, moveMul);
   const braceMul = isBraced(s, w) ? w.brace!.spreadMul : 1;
-  return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul * moveMul * braceMul * mechSpreadMul(state, s);
+  return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul * moveMul * braceMul * mechSpreadMul(state, s) * orderSpreadMul(state);
+}
+
+/** 특별한 사격 한 번에 얹는 값 (분대 스킬 "일제 사격") */
+export interface ShotBoost {
+  damageMul?: number;
+  spreadMul?: number;
+  /** 더 뚫는 적 수 */
+  pierce?: number;
+}
+
+const NO_BOOST: ShotBoost = {};
+
+/** 장전과 발사 간격에 상관없이 한 번 쏜다. 탄을 쓰지 않는다 (분대 스킬이 쓴다). 쏠 수 없는 대원이면 false */
+export function extraShot(state: RunState, s: Soldier, target: Enemy, shot: ShotBoost): boolean {
+  if (s.state !== 'active' || s.carrying >= 0 || !target.alive) return false;
+  fireAt(state, s, target, false, shot);
+  return true;
 }
 
 /**
  * 한 발(산탄이면 한 번에 나가는 알 전부)을 쏜다. 점사·연사 간격은 호출하는 쪽이 정한다.
  * enhanced: 정밀 사수 강화 사격(퍼짐 0, 피해 배율)
  */
-function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false): void {
+function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, shot: ShotBoost = NO_BOOST): void {
   const b = state.balance;
   const w = soldierWeapon(state, s);
   const tier = b.weaponTiers[s.tier];
   const m = s.mods;
   const fpLevel = Math.max(1, state.weaponLevels.projectile);
   const firepower = b.squad.firepower[Math.min(fpLevel, b.squad.firepower.length) - 1];
-  const boost = (enhanced ? state.balance.abilityFx.marksman.damageMul : 1) * (isBraced(s, w) ? w.brace!.damageMul : 1);
+  const boost = (enhanced ? state.balance.abilityFx.marksman.damageMul : 1) * (isBraced(s, w) ? w.brace!.damageMul : 1) * (shot.damageMul ?? 1);
   const damage = scaledDamage(state, w.damage * tier.damageMul * firepower * m.damageMul * boost);
   const range = w.range * m.rangeMul;
   const speed = w.speed * tier.speedMul;
   const base = Math.atan2(target.y - s.y, target.x - s.x);
   const pellets = Math.max(1, w.pellets + m.pellets);
   const cone = pellets > 1 ? w.cone * m.coneMul : 0;
-  const sigma = enhanced ? 0 : aimSpread(state, s) * takeTrackingSpread(s) * rivalSmokeSpread(state, target);
+  const sigma = enhanced ? 0 : aimSpread(state, s) * takeTrackingSpread(s) * rivalSmokeSpread(state, target) * (shot.spreadMul ?? 1);
   const shots = 1 + m.shots;
   // 치명타 (저격총, 12.9): 조준에 비례한 확률로 이 발사의 탄 피해 ×critMul. 치명 없는 총은 난수를 굴리지 않는다
   let crit = false;
   if (w.critPerAim) {
     crit = state.aimRng.next() < effectiveAim(state, s) * w.critPerAim;
   }
-  const through = reliefThrough(state, target);
+  const through = reliefThrough(state, target) || target === orderTarget(state); // 표적 지시의 탄도 무리를 지나간다
   const shotDamage = crit ? damage * (w.critMul ?? 1) : damage;
   const eliteMul = m.eliteDamageMul * (w.highValueDamageMul ?? 1);
   for (let k = 0; k < shots; k++) {
@@ -182,7 +200,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false): v
         kind: s.weapon,
         tier: s.tier,
         owner: s.index,
-        pierceLeft: w.pierce + m.pierce + shiftPierce(state),
+        pierceLeft: w.pierce + m.pierce + shiftPierce(state) + orderPierce(state) + (shot.pierce ?? 0),
         hitIds: [],
         explode: null,
         eliteMul,
@@ -299,6 +317,7 @@ function priorityTarget(state: RunState, s: Soldier, range: number): Enemy | nul
 
 /**
  * 새 표적 고르기 (12.6):
+ * 0) 저격 장교의 표적 지시가 걸려 있으면 그 표적 (commandOrder.ts).
  * 0) 뱀서 전환의 보스전이면 분대 일부는 보스부터 (bossRelief.ts).
  * 1) 안전 규칙: 근접 위협 반경(squad.bossCloseThreatRadius) 안에 보스 아닌 적이 있으면 가장 가까운 적.
  * 2) 대원 표적 우선순위.
@@ -307,6 +326,8 @@ function priorityTarget(state: RunState, s: Soldier, range: number): Enemy | nul
  */
 function chooseTarget(state: RunState, s: Soldier, range: number): Enemy | null {
   const q = state.balance.squad;
+  const ordered = orderTarget(state);
+  if (ordered && within(s, ordered, range) && sees(state, s, ordered)) return ordered;
   const lead = reliefTarget(state, s); // 적 떼 속의 보스전: 분대 일부는 무리가 붙어도 보스를 쏜다 (결정 98)
   if (lead && within(s, lead, range) && sees(state, s, lead)) return lead;
   if (nearestCrowdWithin(state, s, q.bossCloseThreatRadius)) return findNearestEnemyFrom(state, s.x, s.y, range);
@@ -404,7 +425,7 @@ function shoot(state: RunState, s: Soldier, t: Enemy): void {
   const enhanced = cooldownReady(s, 'sniper_marksman');
   if (enhanced) triggerAbility(state, s, 'sniper_marksman');
   fireAt(state, s, t, enhanced);
-  s.ammo -= 1;
+  if (!orderFreeAmmo(state)) s.ammo -= 1;
   s.fx.chainCount = 0;
 }
 
