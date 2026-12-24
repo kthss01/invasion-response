@@ -178,10 +178,11 @@ await page.locator('.launch-go').click();
 await waitMode('run');
 const run = await page.evaluate((id) => {
   const s = window.__sl.app.state.squad.find((x) => x.id === id);
-  return { loadout: s.loadout, target: s.targetPriority, tier: s.tier, gun: s.gun, uses: s.itemUses, maxHp: s.maxHp };
+  return { loadout: s.loadout, target: s.targetPriority, tier: s.tier, gun: s.gun, uses: s.itemUses, maxHp: s.maxHp, cells: !!s.cells, baseCells: s.cells ? window.__sl.app.state.balance.hpCells.base : 0 };
 }, sniper);
 check('실제 출격에 병영 장비가 들어감 (총·단계·방어구·소형 장비·표적)', same(run.loadout) && run.tier === 'laser' && run.gun === 'sniperRifle' && run.target === 'tough', JSON.stringify(run));
-check('방어구 체력이 작전에 반영 (+40)', run.maxHp >= (await soldier(sniper)).maxHp + 40, String(run.maxHp));
+// 체력 칸 규칙이 켜졌으면 합금 방어구는 체력 대신 칸 하나를 더한다
+check('방어구 체력이 작전에 반영 (+40, 칸 규칙이면 +1칸)', run.cells ? run.maxHp === run.baseCells + 1 : run.maxHp >= (await soldier(sniper)).maxHp + 40, String(run.maxHp));
 
 console.log(errors.length ? errors.join('\n') : '오류 없음');
 await browser.close();

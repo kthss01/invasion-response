@@ -75,7 +75,8 @@ await page.locator('.launch-go').click();
 await page.waitForTimeout(2300);
 const t1 = await timerText();
 check('출격 후 HUD 타이머 진행', t1 === '0:02' || t1 === '0:03', `timer=${t1}`);
-check('HUD 분대 HP 표시', /HP \d+ \/ \d+/.test(await page.locator('.bar.hp .label').textContent()));
+// 체력 칸 규칙(CAMPAIGN_RULES.hpCells)이 켜졌으면 칸으로 나온다
+check('HUD 분대 HP 표시', /^(HP \d+ \/ \d+|체력 [1-9]\d* \/ [1-9]\d*칸)$/.test(await page.locator('.bar.hp .label').textContent()));
 check('캠페인 런: 테스트 모드 도구 막대 없음', (await page.locator('.sbx-toolbar').count()) === 0);
 await page.keyboard.down('KeyD');
 await page.waitForTimeout(600);
