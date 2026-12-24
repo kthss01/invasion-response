@@ -193,8 +193,8 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { alloy: 10, sample: 10 }, unlock: 'craft:rebreather', effect: {},
   },
   {
-    id: 'stealth_smoke', slot: 'item', name: '은폐 연막탄', description: '7초 연막. 무리가 분대를 놓치고 연막 둘레를 느리게 헤매며, 연막 안의 대원은 원거리 피해를 덜 받는다 (의무병)',
-    craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', classes: ['support'], effect: { cooldown: 28, sharedCooldown: 16 },
+    id: 'stealth_smoke', slot: 'item', name: '은폐 연막탄', description: '7초 연막. 무리가 분대를 놓치고 연막 둘레를 느리게 헤매며, 연막 안의 대원은 원거리 피해를 덜 받는다',
+    craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', effect: { cooldown: 28, sharedCooldown: 16 },
   },
   {
     id: 'personal_shield', slot: 'item', name: '개인 보호막', description: '첫 피격 무효, 30초 뒤 재충전',

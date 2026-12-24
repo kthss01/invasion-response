@@ -401,6 +401,17 @@ describe('정비소·연구실·훈련 시설', () => {
     expect(ok(equip(c, a.id, 'item', 'impact_plate')).campaign.roster[0].loadout.items).toEqual(['impact_plate']);
   });
 
+  it('은폐 연막탄은 신병과 네 병과 모두 든다 (결정 96)', () => {
+    for (const classId of ['rookie', 'assault', 'heavy', 'sniper', 'support'] as const) {
+      let c = rich(newCampaign(1));
+      c.roster[0].classId = classId;
+      expect(err(equip(c, c.roster[0].id, 'item', 'stealth_smoke'))).toBe('locked'); // 포박체 해부 연구가 먼저인 것은 그대로
+      c = withResearch(c, 'autopsy:grappler');
+      c.inventory.stealth_smoke = 1;
+      expect(ok(equip(c, c.roster[0].id, 'item', 'stealth_smoke')).campaign.roster[0].loadout.items).toEqual(['stealth_smoke']);
+    }
+  });
+
   it('분대 확장 4 → 5 → 6: 자원 + 장교 조건 (소위, 대위)', () => {
     let c = rich(newCampaign(2));
     c.roster[0].rank = 4;

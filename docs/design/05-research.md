@@ -129,7 +129,7 @@
 | `autopsy:unfolder` | 전개 포대 | 45 | 개량 `foundry:rocket-plus`, 소형 장비 **전개 장갑판** | 기계형 |
 | `autopsy:breaker` | 돌파체 | 45 | 돌격병 소형 장비 **충격 흡수 갑판**(근접 피해 −20%), 소형 장비 **전투 자극제**(5초 무적 1회) | 광폭형 → 전투 자극제 |
 | `autopsy:walker` | 중보행 포대 | 60 | `armor:top` 선행, 개량 `foundry:construction`(시설 건설 기간 −20%) | 대형 로봇 → 건설 개량 |
-| `autopsy:grappler` | 포박체 | 50 | 소형 장비 **호흡 보호구**(포박 면역), 의무병 **은폐 연막탄** | 은신형 |
+| `autopsy:grappler` | 포박체 | 50 | 소형 장비 **호흡 보호구**(포박 면역), 소형 장비 **은폐 연막탄** | 은신형 |
 | `autopsy:controller` | 통제체 | 60 | `equipment:mind-shield` 연구 열림(정신 교란 저항 소형 장비) | 정신 지휘관 |
 | `autopsy:nest_controller` | 둥지 통제체 | 70 | 개량 `foundry:command-link` 2단계(지휘 보너스 +25%p), `story:source-coordinates` RP −20% | 기지 지휘관 |
 | `autopsy:overseer` | 주재체 | 80 | 소형 장비 **정신 방호구**(최종 작전용, 의지 +20) | 최상위 정신체 → 정신 방호 |

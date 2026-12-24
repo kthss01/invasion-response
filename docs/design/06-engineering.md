@@ -236,7 +236,7 @@ engineers = 시작 5
 | `impact_plate` | 충격 흡수 갑판 (돌격병) | `autopsy:breaker` | 12 | 30 | 합금 15 |
 | `combat_stim` | 전투 자극제 | `autopsy:breaker` | 12 | 30 | 시료 25 |
 | `rebreather` | 호흡 보호구 | `autopsy:grappler` | 12 | 25 | 합금 5, 시료 10 |
-| `stealth_smoke` | 은폐 연막탄 (의무병) | `autopsy:grappler` | 12 | 25 | 파편 10 |
+| `stealth_smoke` | 은폐 연막탄 | `autopsy:grappler` | 12 | 25 | 파편 10 |
 | `personal_shield` | 개인 보호막 | `equipment:personal-shield` | 15 | 50 | 핵심 1, 합금 10 |
 | `mind_shield` | 정신 차폐 장치 | `equipment:mind-shield` | 15 | 50 | 핵심 1, 공명 결정 5 |
 | `psi_guard` | 정신 방호구 | `autopsy:overseer` | 20 | 60 | 공명 결정 10, 시료 30 |

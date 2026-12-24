@@ -194,8 +194,8 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
         squad: [
           soldier('assault', 3, 'laser', { items: ['grenade', 'flashbang'] }),
           soldier('heavy', 3, 'laser', { items: ['grenade', 'alien_grenade'] }),
-          soldier('sniper', 3, 'laser', { items: ['flashbang', 'grenade'] }),
-          soldier('support', 3, 'laser', { items: ['stealth_smoke', 'medkit'] }),
+          soldier('sniper', 3, 'laser', { items: ['stealth_smoke', 'grenade'] }),
+          soldier('support', 3, 'laser', { items: ['flashbang', 'medkit'] }),
         ],
         mission: 'general:eliminate',
         chapter: 3,

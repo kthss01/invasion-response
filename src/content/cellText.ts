@@ -138,7 +138,7 @@ const TEXT: Readonly<Record<string, () => Text>> = {
   vest: () => ({ description: gearLine('vest') }),
   carapace_plate: () => ({ description: gearLine('carapace_plate') }),
   medkit: () => ({ description: `쓰러진 대원을 즉시 안정화하거나, 다친 대원을 ${BALANCE.hpCells.medkitCells}칸 회복` }),
-  stealth_smoke: () => ({ description: `${BALANCE.items.smokeDuration}초 연막. 무리가 분대를 놓치고 연막 둘레를 느리게 헤매며, 연막 안의 대원이 맞는 원거리 공격을 ${everyNth(BALANCE.items.smokeReduction)} 막는다 (의무병)` }),
+  stealth_smoke: () => ({ description: `${BALANCE.items.smokeDuration}초 연막. 무리가 분대를 놓치고 연막 둘레를 느리게 헤매며, 연막 안의 대원이 맞는 원거리 공격을 ${everyNth(BALANCE.items.smokeReduction)} 막는다` }),
   // ─── 개량 공방 ───
   'foundry:medkit-plus': () => ({ description: `구급 키트가 쓰러진 대원을 안정화하고 ${range((m) => reviveCells(m, BALANCE.foundrySim.medkitReviveFrac))}으로 일으킨다.` }),
   'foundry:acid-coating': () => ({ description: `맞는 원거리 공격을 ${everyNth(BALANCE.foundrySim.rangedDamageReduction)} 막는다.` }),
