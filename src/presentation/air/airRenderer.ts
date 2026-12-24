@@ -2,7 +2,7 @@
 // 카메라는 요격기를 따라가고, 아래로 흐르는 지상과 구름층 시차로 속도감을 준다.
 // 화면 위 HUD(추격 거리·접촉 시간·보스 HP·내구·모듈)도 캔버스에 그린다.
 import { aimAssistActive, rollCooldown } from '../../air/craft';
-import { bossCrashView, CRASH, type BossCrashView } from '../../air/crash';
+import { bossBreakupView, bossCrashView, BREAKUP, CRASH, type BossCrashView } from '../../air/crash';
 import type { AirEvent, AirState, Craft } from '../../air/state';
 import { AIR_CONTROL, AIR_MODULES, WING_ORDERS, wingOrderEffect } from '../../content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS } from '../../content/airWaves';
@@ -44,8 +44,8 @@ interface Fx {
 }
 
 const MAX_FX = 220;
-/** 추락하는 모선에 불이 붙는 자리 (반지름 비율). 앞의 것부터 붙는다 */
-const CRASH_FIRES: readonly [number, number][] = [[0.05, 0.1], [-0.75, 0.05], [0.7, -0.1], [-0.2, -0.5]];
+/** 격추한 모선에 불이 붙는 자리 (반지름 비율). 앞의 것부터 붙는다 */
+const HULL_FIRES: readonly [number, number][] = [[0.05, 0.1], [-0.75, 0.05], [0.7, -0.1], [-0.2, -0.5]];
 
 export class AirRenderer {
   private ctx: CanvasRenderingContext2D;
@@ -211,7 +211,18 @@ export class AirRenderer {
           this.banner('접촉 상실 — 비행체 이탈 중', 2.5, C.danger);
           break;
         case 'bossDestroyed':
-          this.banner('모선 격추 — 추락 중 (Space 건너뛰기)', 3.4, C.good);
+          this.banner(ev.fall === 'breakup' ? '모선 폭파 — 잔해가 흩어진다 (Space 건너뛰기)' : '모선 격추 — 추락 중 (Space 건너뛰기)', 3.4, C.good);
+          break;
+        case 'bossBrokeUp':
+          // 공중 폭파 [임시 연출]: 섬광, 하늘에 퍼지는 고리 두 겹, 사방으로 튀는 조각. 불덩이는 같은 틱의 explosion 이 그린다
+          this.push({ kind: 'flash', x: 0, y: 0, life: 0.35, size: 1, color: '#ffffff' });
+          this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.7, size: ev.radius * 1.8, color: '#ffe2b0' });
+          this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 1.1, size: ev.radius * 2.6, color: '#c9c3f0' });
+          this.trails.scatter('alien', ev.x, ev.y, Math.round(40 * fxScale()), 420);
+          this.shake = Math.max(this.shake, 0.9);
+          break;
+        case 'missileHold':
+          this.banner(ev.on ? '미사일 보류 — 포로 끝내면 추락한다' : '미사일 보류 해제 — 자동 발사', 1.8, C.friendly);
           break;
         case 'bossCrashed':
           // 지면 충돌 (결정 48): 섬광·먼지 고리·큰 흔들림
@@ -431,7 +442,13 @@ export class AirRenderer {
     });
     const b = state.boss;
     const crash = b && b.alive ? bossCrashView(b) : null;
-    if (b && crash) {
+    const broke = b && b.alive ? bossBreakupView(b) : null;
+    if (b && broke) {
+      // 공중 폭파 [임시 연출]: 부서지기 전에는 선체에서, 부서진 뒤에는 흩어지는 자리에서 검은 연기와 불씨가 날리다 사그라든다
+      const spread = b.radius * (1.2 + 3 * broke.spread);
+      this.trails.emit('boss', 40 * broke.fade * fxScale(), dt, 'dark', b.x, b.y, spread);
+      this.trails.emit('boss-fire', 16 * broke.fade * fxScale(), dt, 'fire', b.x, b.y, spread);
+    } else if (b && crash) {
       // 추락 중: 짙은 연기를 끌고, 땅에 닿은 뒤에는 잔해에서 연기가 오른다 (결정 48)
       if (!crash.impacted) this.trails.emit('boss', (10 + 30 * crash.smoke) * fxScale(), dt, 'dark', b.x, b.y, b.radius * crash.scale);
       else this.trails.emit('boss', 12 * fxScale(), dt, 'smoke', b.x, b.y + this.craterDrift(), b.radius);
@@ -466,7 +483,7 @@ export class AirRenderer {
         ctx.globalAlpha = 1;
         art.crater(ctx, this.region, b.radius * 1.05, after, t, b.x, b.y + this.craterDrift());
       }
-    } else if (b && b.alive) {
+    } else if (b && b.alive && !bossBreakupView(b)?.burst) {
       ctx.globalAlpha = 0.34;
       art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: this.bossLean, hpFrac: b.hp / b.maxHp }, b.x + 34, b.y + 58, 'shadow');
     }
@@ -530,14 +547,19 @@ export class AirRenderer {
     const b = state.boss;
     if (!b || !b.alive) return;
     const ctx = this.ctx;
-    const dying = b.dyingLeft >= 0;
     const crash = bossCrashView(b);
     if (crash) {
       this.drawCrashingBoss(state, b, crash, t);
       return;
     }
+    const broke = bossBreakupView(b);
+    if (broke) {
+      // 공중 폭파: 부서지기 전까지 제자리에서 불이 번진다. 부서진 뒤에는 선체가 없다 (조각·연기는 trails)
+      if (!broke.burst) this.drawBurningHull(state, b, this.bossLean, 1, broke.t / BREAKUP.burstAt, t);
+      return;
+    }
     if (this.art) {
-      const o = { clock: t, tilt: dying ? 2 * (this.bossLean < 0 ? -1 : 1) : this.bossLean, hpFrac: b.hp / b.maxHp };
+      const o = { clock: t, tilt: this.bossLean, hpFrac: b.hp / b.maxHp };
       this.art.boss(ctx, state.ufo.id, b.radius, o, b.x, b.y);
       if (b.hitFlash > 0) {
         // 편대 연사로 피격이 이어져도 모선 그림이 보이게 옅게 겹친다
@@ -551,10 +573,8 @@ export class AirRenderer {
       ctx.ellipse(b.x, b.y, b.radius * 1.3, b.radius * 0.7, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (!dying) {
-      this.drawHangars(state, b);
-      drawBossParts(ctx, state, t, this.art !== null);
-    }
+    this.drawHangars(state, b);
+    drawBossParts(ctx, state, t, this.art !== null);
     if (b.shielded) {
       ctx.strokeStyle = `rgba(127, 212, 255, ${0.55 + 0.2 * Math.sin(t * 6)})`;
       ctx.lineWidth = 4;
@@ -816,31 +836,34 @@ export class AirRenderer {
       ctx.globalAlpha = 1;
       return;
     }
+    this.drawBurningHull(state, b, this.crashTilt(crash), crash.scale, crash.smoke, t);
+  }
+
+  /** 격추된 선체에 불이 번진다. heat 0~1 만큼 불이 는다. tilt 는 모선 그림의 기울기 칸(−2~2), scale 은 고도에 따른 크기 */
+  private drawBurningHull(state: AirState, b: NonNullable<AirState['boss']>, tilt: number, scale: number, heat: number, t: number): void {
+    const ctx = this.ctx;
     if (this.art) {
-      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: this.crashTilt(crash), hpFrac: 0 }, b.x, b.y, 'normal', crash.scale);
-    } else {
-      ctx.fillStyle = '#6a3f8f';
-      ctx.beginPath();
-      ctx.ellipse(b.x, b.y, b.radius * 1.3 * crash.scale, b.radius * 0.7 * crash.scale, crash.tilt, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (this.art) {
-      // 선체에 붙은 불: 자리는 고정이고, 연기 세기를 따라 하나씩 는다
-      const lit = Math.ceil(crash.smoke * CRASH_FIRES.length);
+      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt, hpFrac: 0 }, b.x, b.y, 'normal', scale);
+      // 선체에 붙은 불: 자리는 고정이고 하나씩 는다
+      const lit = Math.ceil(heat * HULL_FIRES.length);
       for (let i = 0; i < lit; i++) {
-        const [fx, fy] = CRASH_FIRES[i];
-        this.art.fire(ctx, b.x + fx * b.radius * crash.scale, b.y + fy * b.radius * crash.scale - 8, t, i * 1.7);
+        const [fx, fy] = HULL_FIRES[i];
+        this.art.fire(ctx, b.x + fx * b.radius * scale, b.y + fy * b.radius * scale - 8, t, i * 1.7);
       }
       return;
     }
+    ctx.fillStyle = '#6a3f8f';
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y, b.radius * 1.3 * scale, b.radius * 0.7 * scale, (Math.abs(tilt) / 2) * CRASH.tiltMax, 0, Math.PI * 2);
+    ctx.fill();
     // 선체 위 불길 (깜박이는 주황 점)
-    const fires = 3 + Math.round(crash.smoke * 3);
-    const r = b.radius * 0.6 * crash.scale;
+    const fires = 3 + Math.round(heat * 3);
+    const r = b.radius * 0.6 * scale;
     for (let i = 0; i < fires; i++) {
       const a = i * 2.1 + t * 0.7;
       ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 23 + i * 5);
       ctx.fillStyle = i % 2 ? '#ffb84a' : '#ff5d3c';
-      const s = (4 + 3 * crash.smoke) * crash.scale;
+      const s = (4 + 3 * heat) * scale;
       ctx.fillRect(b.x + Math.cos(a) * r - s / 2, b.y + Math.sin(a) * r * 0.55 - s / 2, s, s);
     }
     ctx.globalAlpha = 1;
@@ -980,7 +1003,7 @@ export class AirRenderer {
 
   private drawBossPointer(state: AirState, ox: number, oy: number, clock: number): void {
     const b = state.boss;
-    if (!b || !b.alive) return;
+    if (!b || !b.alive || bossBreakupView(b)?.burst) return;
     // 출격구가 열리는 중이면 앰버로 깜박인다
     if (b.launchOpen >= 0 && Math.floor(clock * 8) % 2 === 0) {
       this.edgeArrow(b.x + ox, b.y + oy, '#ffd27a', 13);
@@ -1132,7 +1155,7 @@ export class AirRenderer {
       ctx.fillRect(W / 2 - 330, H - 160, 660, state.wingSize > 1 ? 70 : 50);
       if (state.wingSize > 1) this.label('편대 명령 1 모선 집중 · 2 호위기 처리 · 3 모여서 방어', W / 2, H - 100, C.amber, 12, 'center', UI_FONT);
       this.label('이동 WASD·방향키 · 회피 Space·우클릭 · 부스트 Shift', W / 2, H - 140, C.text, 13, 'center', UI_FONT);
-      this.label('무장은 자동 사격 · 마우스로 조준(좌클릭 유지 = 조준 고정) · 미사일 R(대형만, 나머지 자동) · 모듈 Q/E · 일시정지 Esc', W / 2, H - 120, C.muted, 12, 'center', UI_FONT);
+      this.label('무장은 자동 사격 · 마우스로 조준(좌클릭 유지 = 고정) · 미사일 자동(대형만 R, 보류 T) · 모듈 Q/E · 일시정지 Esc', W / 2, H - 120, C.muted, 12, 'center', UI_FONT);
       ctx.globalAlpha = 1;
     }
   }
