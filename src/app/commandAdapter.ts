@@ -235,12 +235,12 @@ function storyChapter(m: CampaignState['missions'][number]): number | undefined 
 }
 
 /**
- * 작전 핀의 지역: 전략층 regionId (납치·테러·추락지). 없으면
+ * 작전 핀의 지역: 전략층 regionId (납치·테러·추락지·잔해 지대). 없으면
  * 스토리 = 캠페인 시드로 정한 장별 지역(결정 49, model.assignStoryRegions — 저장된 시드로 늘 같은 배정), 일반 = 메타 권역 대응
  */
 function missionPinRegion(c: CampaignState, m: CampaignState['missions'][number]): RegionId {
   if (m.regionId) return m.regionId;
-  if (m.origin === 'crash') return STRATEGY_REGIONS[hashOf(m.id) % STRATEGY_REGIONS.length].id;
+  if (m.origin === 'crash' || m.origin === 'debris') return STRATEGY_REGIONS[hashOf(m.id) % STRATEGY_REGIONS.length].id;
   if (m.story) {
     const plan = assignStoryRegions(c.seed, c.strategy.hqRegion, STRATEGY_REGIONS, STORY_MISSIONS.length);
     return plan[(storyChapter(m) ?? 1) - 1] ?? c.strategy.hqRegion;
@@ -280,8 +280,8 @@ export function contactAlert(clock: CommandClock, c: CampaignState, k: UfoContac
     body: hunter
       ? [`${region} 상공 · ${ufoName(k)}`, '놓치면 이 지역 위성이 파괴되고 공포가 오른다.']
       : landing
-        ? [`${region} 상공 · ${ufoName(k)}`, '착륙을 노리고 있다. 격추하면 추락지, 놓치면 착륙지 강습 작전이 열린다.']
-        : [`${region} 상공 · ${ufoName(k)}`, '격추하면 추락지 회수 작전이 열린다. 놓치면 이 지역 공포 +2'],
+        ? [`${region} 상공 · ${ufoName(k)}`, '착륙을 노리고 있다. 격추하면 추락지나 잔해를 회수하는 작전, 놓치면 착륙지 강습 작전이 열린다.']
+        : [`${region} 상공 · ${ufoName(k)}`, '격추하면 추락지나 잔해를 회수하는 작전이 열린다. 놓치면 이 지역 공포 +2'],
     regionId: contactRegion(k),
     targetId: k.id,
     actions: [
@@ -342,7 +342,7 @@ export function pruneAlerts(c: CampaignState, clock: CommandClock): void {
 }
 
 /** 작전(또는 납치 묶음) 하나가 걸린 카드 종류. 그 작전이 사라지면 카드도 지운다 */
-const MISSION_CARDS: ReadonlySet<AlertView['type']> = new Set(['abduction', 'terror', 'councilMission', 'ufoLanded', 'resourceMission', 'rescueMission', 'storyMission', 'crashSite']);
+const MISSION_CARDS: ReadonlySet<AlertView['type']> = new Set(['abduction', 'terror', 'councilMission', 'ufoLanded', 'resourceMission', 'rescueMission', 'storyMission', 'crashSite', 'debrisSite']);
 
 /** 기체별 귀환 문구 (순수 함수, 테스트용): 편대면 처치와 모선 피해 몫도 붙인다 (결정 56) */
 export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
@@ -359,11 +359,12 @@ export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
 export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
   const id = `alert-${clock.nextAlertId++}`;
   if (d.crashMission) {
+    const debris = d.crashMission.origin === 'debris'; // 미사일로 끝내 공중에서 폭파했다
     return {
       id,
-      type: 'crashSite',
-      title: '비행체 격추 — 추락지 확인',
-      body: [d.crashMission.title, '회수 작전을 작전실에서 고를 수 있다.', ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
+      type: debris ? 'debrisSite' : 'crashSite',
+      title: debris ? '비행체 공중 폭파 — 잔해 지대 확인' : '비행체 격추 — 추락지 확인',
+      body: [d.crashMission.title, debris ? '흩어진 조각을 거두는 작전을 작전실에서 고를 수 있다. 추락지보다 합금은 많고 부품은 적다.' : '회수 작전을 작전실에서 고를 수 있다.', ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
       targetId: d.crashMission.id,
       ...(d.crashMission.regionId ? { regionId: d.crashMission.regionId } : {}),
       airOutcome: d.outcome, // 결정 88: 지구본이 격추·귀환을 먼저 보여 준다

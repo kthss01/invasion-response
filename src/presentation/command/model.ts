@@ -170,7 +170,10 @@ export interface MissionGainView {
 export type CommandAlertType =
   | 'ufoDetected'
   | 'ufoLanded'
+  /** 격추한 비행체가 추락했다 (추락지 회수 작전) */
   | 'crashSite'
+  /** 격추한 비행체가 공중에서 폭파했다 (잔해 회수 작전) */
+  | 'debrisSite'
   | 'abduction'
   | 'terror'
   | 'councilMission'
@@ -614,25 +617,27 @@ export function airContactOf(vm: CommandViewModel, contactId: string | undefined
 // ---------- 작전 종류 표시 (결정 49: 모양 + 색으로 구분) ----------
 
 /** 지도·목록의 작전 분류 */
-export type MissionCategory = 'story' | 'general' | 'ufo' | 'crash' | 'rescue' | 'supply';
+export type MissionCategory = 'story' | 'general' | 'ufo' | 'crash' | 'debris' | 'rescue' | 'supply';
 
 /** 분류별 표시: 이름, 핀 모양, 한 글자 표식. 색은 CSS(.cat-<분류>) */
-export const CATEGORY_META: Record<MissionCategory, { label: string; shape: 'star' | 'circle' | 'diamond' | 'triangle' | 'cross' | 'square'; glyph: string }> = {
+export const CATEGORY_META: Record<MissionCategory, { label: string; shape: 'star' | 'circle' | 'diamond' | 'triangle' | 'shard' | 'cross' | 'square'; glyph: string }> = {
   story: { label: '스토리', shape: 'star', glyph: '★' },
   general: { label: '일반', shape: 'circle', glyph: '!' },
   ufo: { label: '비행체', shape: 'diamond', glyph: '◆' },
   crash: { label: '추락지', shape: 'triangle', glyph: '▲' },
+  debris: { label: '잔해', shape: 'shard', glyph: '◣' },
   rescue: { label: '구조', shape: 'cross', glyph: '+' },
   supply: { label: '자원', shape: 'square', glyph: '■' },
 };
 
 /** 범례 순서 */
-export const CATEGORY_ORDER: readonly MissionCategory[] = ['story', 'general', 'ufo', 'crash', 'rescue', 'supply'];
+export const CATEGORY_ORDER: readonly MissionCategory[] = ['story', 'general', 'ufo', 'crash', 'debris', 'rescue', 'supply'];
 
 /** 작전 핀 → 분류. 스토리가 먼저다(4장 구조 작전도 스토리) */
 export function missionCategory(p: Pick<MissionPinView, 'origin' | 'kind'>): MissionCategory {
   if (p.origin === 'story') return 'story';
   if (p.origin === 'crash' || p.origin === 'landed') return 'crash';
+  if (p.origin === 'debris') return 'debris';
   if (p.origin === 'rescue' || p.kind === 'rescue') return 'rescue';
   if (p.origin === 'supply') return 'supply';
   return 'general';
