@@ -19,8 +19,16 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
 }
 const st = (fn, arg) => page.evaluate(fn, arg);
-/** 미니맵(초당 10번)과 HUD 자리 재기(초당 4번)가 한 번씩 돌 때까지 */
-const settle = () => page.waitForTimeout(500);
+/**
+ * 미니맵(초당 10번)과 HUD 자리 재기(초당 4번)가 한 번씩 돌 때까지.
+ * 0.5초를 기다린 뒤, 화면 시계(app.clock, 프레임마다 최대 0.1초)도 0.5초 흐를 때까지 더 기다린다.
+ * 컴퓨터가 바쁘면 첫 프레임만 1초쯤 걸려서, 시간만 재면 아직 한 번도 그리지 않은 미니맵을 읽는다
+ */
+const settle = async () => {
+  const from = await st(() => window.__sl.app.clock);
+  await page.waitForTimeout(500);
+  await page.waitForFunction((c) => window.__sl.app.clock >= c + 0.5, from, { timeout: 15000 });
+};
 
 /** 적이 나오지 않는 작전을 시작한다. size = 분대 인원 */
 const start = (kind, size = 4, story) =>

@@ -90,5 +90,5 @@ describe('낮은 엄폐물', () => {
       return [s.tick, s.kills, s.stats.coverBlocked, s.stats.damageTaken, s.enemies.map((e) => [e.x, e.y, e.hp])];
     };
     expect(end()).toEqual(end());
-  });
+  }, 30_000); // 100초 작전을 두 번 돌린다. 컴퓨터가 바쁘면 기본 5초를 넘는다
 });
