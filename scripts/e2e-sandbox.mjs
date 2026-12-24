@@ -339,7 +339,7 @@ await page.keyboard.press('Escape'); // 결과 → 설정
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.locator('[data-view="cards"]').click();
 const cardInfo = await ev(() => ({ all: document.querySelectorAll('.sbx-card').length, pending: document.querySelectorAll('.sbx-card:disabled').length, groups: document.querySelectorAll('.sbx-card-group').length }));
-check('상황 카드: 묶음 8개·카드 34장 이상 (응답회·실내전·비행체 돌입·기지 방어전·뱀서 전환 포함)', cardInfo.groups === 8 && cardInfo.pending === 0 && cardInfo.all >= 34, JSON.stringify(cardInfo));
+check('상황 카드: 묶음 10개·카드 46장 이상 (분대 고유 스킬·지휘 명령·응답회·실내전·비행체 돌입·기지 방어전·뱀서 전환 포함)', cardInfo.groups === 10 && cardInfo.pending === 0 && cardInfo.all >= 46, JSON.stringify(cardInfo));
 await page.waitForFunction(() => document.querySelectorAll('.sbx-card [data-thumb-ready]').length >= document.querySelectorAll('.sbx-card:not(:disabled)').length, null, { timeout: 60000 });
 const thumbs = await ev(() => [...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.naturalWidth));
 check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 34 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));
