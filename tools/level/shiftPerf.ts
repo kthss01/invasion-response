@@ -5,14 +5,16 @@ import { BALANCE } from '../../src/content/balance';
 import { TACTIC_IDS, TACTIC_MAX_RANK } from '../../src/content/survivorShift';
 import { chooseTactic } from '../../src/simulation/shift';
 import { setMoveInput, step } from '../../src/simulation/simulation';
+import { queueCommand } from '../../src/simulation/commands';
+import { itemBlockReason, itemSlots } from '../../src/simulation/items';
 import { createRunState } from '../../src/simulation/state';
 import { findStage, stageLaunch } from './stages';
 
 const WARM_SEC = 20;
 const RUN_SEC = 40;
 
-function measure(label: string, shift: boolean, cap: number, chapter: 1 | 'raid'): void {
-  const launch = { ...stageLaunch(findStage('G'), chapter, 1), ...(shift ? { survivorShift: {} } : {}) };
+function measure(label: string, shift: boolean, cap: number, chapter: 1 | 'raid', gear?: string[]): void {
+  const launch = { ...stageLaunch(findStage('G'), chapter, 1, gear ? { gear } : {}), ...(shift ? { survivorShift: {} } : {}) };
   const s = createRunState(1, structuredClone(BALANCE), launch);
   s.balance = structuredClone(s.balance);
   s.balance.spawn.schedule = [{ from: 0, to: 1e9, rate: 120, weights: { chaser: 6, runner: 3, brute: 0.5, spitter: 0.3 } }];
@@ -31,6 +33,8 @@ function measure(label: string, shift: boolean, cap: number, chapter: 1 | 'raid'
     if (s.phase === 'levelup') chooseTactic(s, 0);
     setMoveInput(s, Math.cos(s.time * 0.5), Math.sin(s.time * 0.5));
     if (i === WARM_SEC * 60) kills0 = s.kills;
+    // 장비 (결정 94): 여섯 명이 쿨타임이 차는 대로 쓴다
+    if (gear) for (const m of s.squad) if (itemSlots(m).length > 0 && itemBlockReason(s, m, 0, true) === null) queueCommand(s, { type: 'useItem', soldier: m.id, slot: 0, target: null });
     const t = performance.now();
     step(s);
     const d = performance.now() - t;
@@ -51,5 +55,6 @@ function measure(label: string, shift: boolean, cap: number, chapter: 1 | 'raid'
 console.log('| 조건 | 평균 적 | 처치/분 | 바닥 조각 | 이벤트/틱 | 중앙값 ms | 상위 5% | 상위 1% | 최대 |\n|---|---|---|---|---|---|---|---|---|');
 measure('지금 방식, 상한 350', false, 350, 1);
 measure('뱀서 전환, 상한 600', true, 600, 1);
+measure('뱀서 전환, 상한 600, 장비를 계속 씀', true, 600, 1, ['grenade', 'flashbang', 'grenade', 'stealth_smoke', 'alien_grenade', 'grenade']);
 measure('뱀서 전환, 실내 상한 200', true, 200, 'raid');
 measure('뱀서 전환, 실내에 600을 넣으면', true, 600, 'raid');
