@@ -1,5 +1,5 @@
 // 기지 방어전 측정 (계획 13): 전장별 승패, 장치 내구, 쓰러진 수.
-// 실행: SIM=1 npx vitest run tools/defend.sim.ts  (환경 변수: SEEDS=6, BOT=standard|novice, MAPS=room,small,normal,deep, THREAT=3, RATE=1, HP=1, OUT=결과 파일)
+// 실행: SIM=1 npx vitest run tools/defend.sim.ts  (환경 변수: SEEDS=6, BOT=standard|novice, MAPS=room,small,normal,deep, THREAT=3, RATE=1, HP=1, CELLS=1 체력 칸 규칙, OUT=결과 파일)
 // ALLY=0 아군 방어조 없이, HORDE=0 대군 없이, BOT=idle 분대가 싸우지 않고 숨어 있음 (아군만으로 이기는지).
 // RATE·HP 는 적 생성률과 장치 내구에 곱해 보는 배율, H_RATE·H_HP·H_DMG·H_SHARE 는 대군 수치(content/garrison.ts HORDE)를 바꿔 보는 값 (조정 후보를 찾을 때).
 // '막힘 %' = 5초 동안 30 도 못 움직였는데 둘레에 때릴 것(대원·아군·장치)이 없는 적의 비율.
@@ -12,6 +12,7 @@ import type { SandboxDefendId } from '../src/sandbox/bases';
 import { defaultConfig, normalizeGround } from '../src/sandbox/config';
 import { buildRunLaunch } from '../src/sandbox/launch';
 import { SANDBOX_PRESETS } from '../src/sandbox/presets';
+import { buildMissionReport } from '../src/simulation/report';
 import { step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { activeAllies, garrisonCounts } from '../src/simulation/garrison';
@@ -25,18 +26,20 @@ const MAPS = (process.env.MAPS ?? 'room,small,normal,deep').split(',') as Sandbo
 const THREAT = Number(process.env.THREAT ?? 3);
 const RATE = Number(process.env.RATE ?? 1);
 const HP = Number(process.env.HP ?? 1);
+const CELLS = process.env.CELLS === '1';
 const H = process.env;
 
 const avg = (xs: number[]): string => (xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : '-');
 
 it('기지 방어전', { timeout: 600_000 }, () => {
   const preset = SANDBOX_PRESETS.find((p) => p.id === 'defend-base')!.apply(defaultConfig()).ground;
-  const lines = ['| 전장 | 성공 | 끝난 이유 | 시간 | 처치 | 최대 적 | 쓰러짐 | 전사 | 지휘실 % | 잃은 시설 | 분대 처치 % | 아군 남음 | 아군 전사 | 건너뜀 | 평균 적 | 막힘 % |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
+  const lines = ['| 전장 | 성공 | 끝난 이유 | 시간 | 처치 | 최대 적 | 쓰러짐 | 전사 | 부상 % | 지휘실 % | 잃은 시설 | 분대 처치 % | 아군 남음 | 아군 전사 | 건너뜀 | 평균 적 | 막힘 % |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
   for (const map of MAPS) {
-    const r = { win: 0, why: {} as Record<string, number>, t: [] as number[], k: [] as number[], peak: [] as number[], down: [] as number[], dead: [] as number[], key: [] as number[], lost: [] as number[], share: [] as number[], left: [] as number[], fell: [] as number[], skip: [] as number[], crowd: [] as number[], stuck: [] as number[] };
+    const r = { win: 0, why: {} as Record<string, number>, t: [] as number[], k: [] as number[], peak: [] as number[], down: [] as number[], dead: [] as number[], hurt: [] as number[], key: [] as number[], lost: [] as number[], share: [] as number[], left: [] as number[], fell: [] as number[], skip: [] as number[], crowd: [] as number[], stuck: [] as number[] };
     for (let seed = 1; seed <= SEEDS; seed++) {
       const g = normalizeGround({ ...preset, mission: `defend:${map}`, seed, threat: THREAT, garrison: ALLY, horde: HORDE, ...(BOT === 'idle' ? { squad: [] } : {}) });
       const run = buildRunLaunch(g);
+      if (CELLS) run.hpCells = true;
       const chapter = structuredClone(defenseChapter(run.defense!));
       for (const seg of chapter.spawn!.schedule!) (seg as { rate: number }).rate *= RATE;
       const horde = chapter.spawn!.horde;
@@ -80,6 +83,7 @@ it('기지 방어전', { timeout: 600_000 }, () => {
       r.peak.push(s.stats.peakEnemies);
       r.down.push(s.squad.reduce((a, m) => a + m.downedCount, 0));
       r.dead.push(s.squad.filter((m) => m.state === 'dead').length);
+      r.hurt.push((100 * (s.outcome ? buildMissionReport(s).soldiers.filter((x) => x.outcome === 'wounded').length : 0)) / Math.max(1, s.squad.length));
       const key = o.devices.find((d) => d.key)!;
       r.key.push((key.hp / key.maxHp) * 100);
       r.lost.push(o.devices.filter((d) => !d.key && d.hp <= 0).length);
@@ -91,7 +95,7 @@ it('기지 방어전', { timeout: 600_000 }, () => {
       r.crowd.push(seen.n / Math.max(1, seen.times));
       r.stuck.push((seen.stuck / Math.max(1, seen.n)) * 100);
     }
-    lines.push(`| ${map} | ${r.win}/${SEEDS} | ${Object.entries(r.why).map(([k, n]) => `${k} ${n}`).join(', ')} | ${avg(r.t)} | ${avg(r.k)} | ${avg(r.peak)} | ${avg(r.down)} | ${avg(r.dead)} | ${avg(r.key)} | ${avg(r.lost)} | ${avg(r.share)} | ${avg(r.left)} | ${avg(r.fell)} | ${avg(r.skip)} | ${avg(r.crowd)} | ${avg(r.stuck)} |`);
+    lines.push(`| ${map} | ${r.win}/${SEEDS} | ${Object.entries(r.why).map(([k, n]) => `${k} ${n}`).join(', ')} | ${avg(r.t)} | ${avg(r.k)} | ${avg(r.peak)} | ${avg(r.down)} | ${avg(r.dead)} | ${avg(r.hurt)} | ${avg(r.key)} | ${avg(r.lost)} | ${avg(r.share)} | ${avg(r.left)} | ${avg(r.fell)} | ${avg(r.skip)} | ${avg(r.crowd)} | ${avg(r.stuck)} |`);
   }
   const table = lines.join('\n');
   console.log(`봇 ${BOT} · 위협도 ${THREAT} · 아군 ${ALLY ? '있음' : '없음'} · 대군 ${HORDE ? '켬' : '끔'}\n${table}`);

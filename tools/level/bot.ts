@@ -31,6 +31,9 @@ const BOSS_RING = 260; // 보스와 유지하는 거리
 const LZ_ORBIT = 160; // 수송기 비행 중 착륙 구역 둘레 선회 반경
 const LZ_NEAR = 220; // 착륙 뒤 이 거리 안이면 회피 없이 한가운데로
 const EXTRACT_AVOID = 0.25;
+/** 수송기로 갈 때 피하는 힘의 상한 (목표로 가는 힘이 1). 적 수만큼 더해지는 힘에 밀려 수백 마리 앞에서 수송기를 등지고 달아나지 않게 한다 */
+const EXTRACT_PUSH_MAX = 0.8;
+const LZ_FAR = 450; // 착륙 전에도 이보다 멀어지면 상한을 걸어 되돌아온다
 const ELITE_RING = 80; // 포획 대상 선회 거리
 const LEADER_RING = 200; // 비행체의 지휘 개체와 두는 거리
 const HOLD_AVOID = 0.1; // 확보 중 회피 배율
@@ -178,6 +181,7 @@ function moveBot(s: RunState, style: BotStyle): void {
   const o = s.objective;
   let goal: { x: number; y: number; stopAt: number; orbit?: number } | null = null;
   let avoidWeight = AVOID_WEIGHT;
+  let pushMax = Infinity;
   const freeHands = s.squad.some((m) => m.state === 'active' && m.carrying < 0);
   const downed = freeHands ? s.squad.find((m) => m.state === 'downed') : undefined;
   // 보스가 남은 채 시간 초과 수송기가 오는 중이면 착륙 전까지 보스전을 잇는다
@@ -188,7 +192,9 @@ function moveBot(s: RunState, style: BotStyle): void {
   } else if (s.extraction && !holdBoss) {
     const landed = !s.dropship || s.dropship.phase !== 'inbound';
     goal = { x: s.extraction.x, y: s.extraction.y, stopAt: 0, ...(landed ? {} : { orbit: LZ_ORBIT }) };
-    if (landed) avoidWeight *= Math.hypot(p.x - s.extraction.x, p.y - s.extraction.y) <= LZ_NEAR ? 0 : EXTRACT_AVOID;
+    const away = Math.hypot(p.x - s.extraction.x, p.y - s.extraction.y);
+    if (landed || away > LZ_FAR) pushMax = EXTRACT_PUSH_MAX;
+    if (landed) avoidWeight *= away <= LZ_NEAR ? 0 : EXTRACT_AVOID;
   } else if (o.kind === 'recover') {
     let bd = Infinity;
     for (const d of o.debris) {
@@ -286,7 +292,8 @@ function moveBot(s: RunState, style: BotStyle): void {
   }
   const gl = Math.hypot(gx, gy) || 1;
   if (usesInsideMove(s)) return moveInside(s, gx / gl, gy / gl, style.avoid, Math.min(1, avoidWeight / AVOID_WEIGHT));
-  move(s, gx / gl + av.x * avoidWeight, gy / gl + av.y * avoidWeight);
+  const push = Math.min(avoidWeight, pushMax / Math.max(1e-9, Math.hypot(av.x, av.y)));
+  move(s, gx / gl + av.x * push, gy / gl + av.y * push);
 }
 
 /** 소형 장비: 밀집 지점 투척, 위급한 대원에게 구급 키트, 포위되면 자극제 (0.5초마다) */
