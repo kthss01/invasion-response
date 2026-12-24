@@ -4,10 +4,22 @@
 //   GPU 처리의 "캔버스"는 전장 그림, "화면 요소"는 HUD 등 DOM 이다. 캔버스가 출격 뒤에 나오면 src/presentation/shaderWarmup.ts 에 빠진 조합이 있다.
 // 적 수별 비용:   node scripts/perf-hitch.mjs load <URL> [측정초] [적 수,적 수…]
 //   보통 기지 시설 방에서 좌우로 걸으며 잰다 (분대 칸이 바뀔 때마다 길을 새로 계산한다).
+//   CPU 는 컴퓨터 전체 사용률이다. 브라우저를 켜기 전 값이 높으면 다른 작업 때문에 느려진 측정이다.
 // URL 에 ?campaign 을 붙이면 배포 빌드와 같은 타이틀에서 시작한다.
+import { cpus } from 'node:os';
 import { chromium } from 'playwright-core';
 
 const [mode, url, a, b] = process.argv.slice(2);
+
+/** 컴퓨터 전체 CPU 사용률(%)을 재는 함수를 돌려준다. 부르면 처음 만든 때부터 지금까지의 평균 */
+function cpuMeter() {
+  const read = () => cpus().reduce((n, { times: t }) => ({ idle: n.idle + t.idle, all: n.all + t.user + t.nice + t.sys + t.idle + t.irq }), { idle: 0, all: 0 });
+  const from = read();
+  return () => {
+    const to = read();
+    return Math.round(100 * (1 - (to.idle - from.idle) / Math.max(1, to.all - from.all)));
+  };
+}
 
 async function open(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -77,6 +89,9 @@ if (mode === 'hitch') {
   }
 } else {
   const sec = Number(a ?? 6);
+  const before = cpuMeter();
+  await new Promise((r) => setTimeout(r, 3000));
+  console.log(`브라우저를 켜기 전 CPU ${before()}%`);
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   for (const n of (b ?? '0,100,200,350,500').split(',').map(Number)) {
     const page = await open(browser);
@@ -97,14 +112,16 @@ if (mode === 'hitch') {
       }
     };
     await walk(1500);
+    const cpu = cpuMeter();
     await page.evaluate(() => window.__sl.startMetrics());
     await walk(sec * 1000);
+    const busy = cpu();
     const r = await page.evaluate(() => {
       const w = window.__sl.app.state.walls;
       return { ...window.__sl.stopMetrics(), alive: window.__sl.app.state.enemies.filter((e) => e.alive).length, builds: w.squadField.builds };
     });
     const f = (m) => `${m.p50} / ${m.p95} / ${m.p99} / ${m.max}`;
-    console.log(`적 ${n} (끝에 ${r.alive}) | 시뮬레이션 ${f(r.simPerFrame)} | 그리기 ${f(r.render)} | 간격 ${f(r.frame)} | 버린 프레임 ${r.droppedFrames} | 길 계산 ${r.builds}번`);
+    console.log(`적 ${n} (끝에 ${r.alive}) | 시뮬레이션 ${f(r.simPerFrame)} | 그리기 ${f(r.render)} | 간격 ${f(r.frame)} | 버린 프레임 ${r.droppedFrames} | 길 계산 ${r.builds}번 | CPU ${busy}%`);
     await page.close();
   }
   console.log('값은 ms, 중앙값 / 상위 5% / 상위 1% / 최대');

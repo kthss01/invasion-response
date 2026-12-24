@@ -90,12 +90,15 @@ function drawDevice(ctx: CanvasRenderingContext2D, state: RunState, o: DefendObj
 /** 방 이름, 장치와 침입 지점 (적보다 아래) */
 export function drawDefendUnder(ctx: CanvasRenderingContext2D, state: RunState, o: DefendObjectiveState, time: number): void {
   const plan = state.launch.defense;
+  // 화면에서 먼 것은 그리지 않는다. 글자는 매 프레임 그리면 비싸다 (여유 = 글자 폭 절반, 장치와 침입 지점의 그림과 연기)
+  const { viewWidth, viewHeight } = state.balance.world;
+  const inView = (x: number, y: number, m: number): boolean => Math.abs(x - state.player.x) < viewWidth / 2 + m && Math.abs(y - state.player.y) < viewHeight / 2 + m;
   if (plan) {
-    for (const r of plan.rooms) text(ctx, r.name, (r.x0 + r.x1) / 2, r.y0 + 40, 'rgba(255,255,255,0.22)', 28);
-    for (const r of plan.sealed) text(ctx, `${r.name} · 격벽 폐쇄`, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 'rgba(255,255,255,0.18)', 26);
+    for (const r of plan.rooms) if (inView((r.x0 + r.x1) / 2, r.y0 + 40, 220)) text(ctx, r.name, (r.x0 + r.x1) / 2, r.y0 + 40, 'rgba(255,255,255,0.22)', 28);
+    for (const r of plan.sealed) if (inView((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 260)) text(ctx, `${r.name} · 격벽 폐쇄`, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 'rgba(255,255,255,0.18)', 26);
   }
-  for (const b of o.breaches) drawBreach(ctx, state, b, time);
-  for (const d of o.devices) drawDevice(ctx, state, o, d, time);
+  for (const b of o.breaches) if (inView(b.x, b.y, 220)) drawBreach(ctx, state, b, time);
+  for (const d of o.devices) if (inView(d.x, d.y, 220)) drawDevice(ctx, state, o, d, time);
 }
 
 const MAP_W = 190;

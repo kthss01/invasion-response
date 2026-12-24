@@ -268,57 +268,6 @@ export function rebuildHash(state: RunState): void {
   for (const e of state.enemies) if (e.alive && !isAirborne(e)) state.hash.insert(e); // 공중 강하체는 맞지도, 밀리지도, 닿지도 않는다
 }
 
-/** 적끼리 겹침을 가볍게 밀어낸다. 보스는 밀리지 않는다. */
-export function separateEnemies(state: RunState): void {
-  const strength = state.balance.world.separationStrength;
-  const maxR = state.balance.boss.radius;
-  for (const a of state.enemies) {
-    if (!a.alive) continue;
-    state.hash.query(a.x, a.y, a.radius, scratch, maxR);
-    for (const b of scratch) {
-      if (b.id <= a.id || !b.alive) continue; // 한 쌍은 한 번만 처리
-      const rr = a.radius + b.radius;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dSq = dx * dx + dy * dy;
-      if (dSq >= rr * rr) continue;
-      let d = Math.sqrt(dSq);
-      let nx: number;
-      let ny: number;
-      if (d < 1e-6) {
-        // 완전히 겹친 경우 id 기반 결정적 방향
-        const ang = (a.id * 2.399963) % (Math.PI * 2);
-        nx = Math.cos(ang);
-        ny = Math.sin(ang);
-        d = 0;
-      } else {
-        nx = dx / d;
-        ny = dy / d;
-      }
-      const push = (rr - d) * strength;
-      // 보스와 제압된 포획 대상은 밀리지 않는다.
-      const aFixed = a.kind === 'boss' || a.suppressed || a.fixed === true;
-      const bFixed = b.kind === 'boss' || b.suppressed || b.fixed === true;
-      if (aFixed && bFixed) {
-        continue;
-      } else if (aFixed) {
-        b.x += nx * push;
-        b.y += ny * push;
-      } else if (bFixed) {
-        a.x -= nx * push;
-        a.y -= ny * push;
-      } else {
-        a.x -= nx * push * 0.5;
-        a.y -= ny * push * 0.5;
-        b.x += nx * push * 0.5;
-        b.y += ny * push * 0.5;
-      }
-    }
-  }
-  if (!state.walls) return;
-  for (const e of state.enemies) if (e.alive && !e.fixed) state.walls.grid.pushOut(e, e.radius); // 밀려서 벽에 박힌 몸을 뺀다
-}
-
 /** 활동 중인 대원마다, 닿은 적 중 가장 높은 접촉 피해를 1회 적용한다(대원별 무적). */
 export function applyContactDamage(state: RunState): void {
   for (const p of state.squad) {

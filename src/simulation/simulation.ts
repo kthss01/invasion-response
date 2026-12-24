@@ -1,11 +1,11 @@
 // 고정 스텝 시뮬레이션의 진입점. 시스템 실행 순서를 이 파일 한 곳에서 관리한다.
+import { separateEnemies } from './separation';
 import { normalizeInput } from '../core/math';
 import {
   applyContactDamage,
   countNormalAlive,
   moveEnemies,
   rebuildHash,
-  separateEnemies,
   updateCommanders,
   updateSpawning,
 } from './enemies';
@@ -57,7 +57,7 @@ function compact(state: RunState): void {
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
  *
  * 처리 순서: 시간 → 무전 → 명령 적용 → 소형 장비 진행 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → (실내) 길 → 적·보스 이동
- * → 원거리 조준·발사 → 연결체·구역 피해 → 공간 해시 → 겹침 해소 → 능력 발동(07) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
+ * → 원거리 조준·발사 → 연결체·구역 피해 → 겹침 해소 → 공간 해시 → 능력 발동(07) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
  * → 쓰러짐·업기·출혈 → 전리품 줍기 → 공생 겔 통 → 목표 진행 → 수송기(호출·착륙·탑승·이륙) → 정리 → 승패 판정
  */
 export function step(state: RunState): void {
@@ -83,7 +83,6 @@ export function step(state: RunState): void {
   updateBoss(state, dt);
   updateRangedEnemies(state, dt);
   updateChapterThreats(state, dt); // 연결체·예고 구역 피해 (챕터 4~7)
-  rebuildHash(state);
   separateEnemies(state);
   rebuildHash(state);
   updateBystanders(state, dt); // 전장의 일반인 (켠 런만, 결정 85)
