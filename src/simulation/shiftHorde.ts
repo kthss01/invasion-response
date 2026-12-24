@@ -26,9 +26,10 @@ export function hordeScale(threat: number): Omit<HordeStep, 'threat'> {
 
 /**
  * 첫 sec 초 동안 나올 무리의 기대 수. rateMul 을 주면 그 배율로 늘리기 전의 수.
+ * flat 이면 뒤로 갈수록 느는 몫(surge)만 빼고 센다.
  * 많은 적만 끈 런에는 캠페인의 무리 배율(결정 82, horde.ts)이 걸리므로 그만큼 곱한다. 많은 적을 켠 런에서는 1이다
  */
-export function expectedHorde(b: Balance, sec: number = SHIFT.level.refSec, rateMul = 0): number {
+export function expectedHorde(b: Balance, sec: number = SHIFT.level.refSec, rateMul = 0, flat = false): number {
   let n = 0;
   for (const seg of b.spawn.schedule) {
     const span = Math.max(0, Math.min(seg.to, sec) - seg.from);
@@ -38,7 +39,7 @@ export function expectedHorde(b: Balance, sec: number = SHIFT.level.refSec, rate
       total += w;
       if (HORDE_KINDS.includes(k)) horde += w;
     }
-    if (total > 0) n += (seg.rate * span * horde) / total / (rateMul > 0 ? hordeSegmentMul(seg, rateMul) : 1);
+    if (total > 0) n += (seg.rate * span * horde) / total / (rateMul > 0 ? hordeSegmentMul(seg, rateMul) : flat ? surgeMul(seg.from) : 1);
   }
   return n * b.spawn.horde.count;
 }
@@ -60,9 +61,14 @@ function squadPower(b: Balance, launch: RunLaunch): number {
 export function hordeSegmentMul(seg: { from: number }, rateMul: number): number {
   if (rateMul <= 1) return rateMul;
   if (seg.from < SHIFT.horde.openSec) return rateMul * SHIFT.horde.openMul;
+  return rateMul * surgeMul(seg.from);
+}
+
+/** 이 시각의 무리가 뒤로 갈수록 느는 배율 (surge) */
+export function surgeMul(sec: number): number {
   let mul = 1;
-  for (const [at, m] of SHIFT.horde.surge) if (seg.from >= at) mul = m;
-  return rateMul * mul;
+  for (const [at, m] of SHIFT.horde.surge) if (sec >= at) mul = m;
+  return mul;
 }
 
 /** 배율이 바뀌는 시각에서 구간을 나눈다 */
@@ -112,7 +118,7 @@ export function openingBudget(launch: RunLaunch, balance: Balance, walls: boolea
 
 /** 정예 변형 확률 배율: 무리는 수가 는 만큼 낮춰 정예 수를 그대로 둔다 */
 export function hordeEliteMul(state: RunState, e: Enemy): number {
-  return state.shift && state.shift.hordeRate > 1 && isHordeKind(e) ? state.shift.hordeShare : 1;
+  return state.shift && state.shift.hordeRate > 1 && isHordeKind(e) ? state.shift.hordeShare / surgeMul(state.time) : 1;
 }
 
 function isHordeKind(e: Enemy): boolean {
@@ -134,7 +140,7 @@ export function weakenHorde(state: RunState, from: number): void {
 
 /** 전리품 확률 배율: 늘어난 무리는 수가 는 만큼 낮춰 작전 하나의 총량을 지킨다 */
 export function hordeLootMul(state: RunState, e: Enemy): number {
-  return e.horde && state.shift ? state.shift.hordeShare : 1;
+  return e.horde && state.shift ? state.shift.hordeShare / (state.shift.hordeRate > 1 ? surgeMul(state.time) : 1) : 1;
 }
 
 /** 탄이 방금 쓰러뜨린 무리를 지나가는가. 지나가면 관통 수를 쓰지 않는다 */

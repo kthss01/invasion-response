@@ -8,7 +8,7 @@ import { damageEnemy } from '../src/simulation/combat';
 import { createSpawn } from '../src/simulation/enemies';
 import { storyLaunch } from '../src/simulation/launch';
 import { chooseTactic, openTacticChoice, shiftEnabled } from '../src/simulation/shift';
-import { expectedHorde, hordeRateMul, hordeSegmentMul, hordeScale, shiftBalance, softenShot, softenTouch, surrounded, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
+import { expectedHorde, hordeLootMul, hordeRateMul, hordeSegmentMul, hordeScale, shiftBalance, softenShot, softenTouch, surrounded, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
 import { damageSoldier } from '../src/simulation/squad';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -104,6 +104,17 @@ describe('많은 적', () => {
     o1.forEach((v, i) => expect(v).toBeCloseTo(o0[from(i)], 6));
     // 시작 구간은 openMul 만큼, 뒤로 갈수록 surge 만큼 더 나온다
     expect([0, 60, ...SHIFT.horde.surge.map(([t]) => t)].map((t) => hordeSegmentMul({ from: t }, 10) / 10)).toEqual([SHIFT.horde.openMul, 1, ...SHIFT.horde.surge.map(([, m]) => m)]);
+  });
+
+  it('전리품 비율: 뒤로 갈수록 느는 무리만큼만 그 시각부터 낮아지고, 처음에는 그대로다', () => {
+    const s = createRunState(1, BALANCE, launch({}, 7));
+    const e = addEnemy(s, 'chaser', 300, 0);
+    e.horde = true;
+    const [[at, mul]] = SHIFT.horde.surge;
+    const first = hordeLootMul(s, e);
+    expect(first).toBeCloseTo(s.shift!.hordeShare);
+    s.time = at + 1;
+    expect(hordeLootMul(s, e)).toBeCloseTo(first / mul);
   });
 
   it('시작 구간이 길면 둘로 나누고, 시작하자마자 무리가 한꺼번에 나온다', () => {

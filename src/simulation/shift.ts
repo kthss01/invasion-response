@@ -57,7 +57,8 @@ export interface ShiftRun {
   xpUnit: number;
   /** 무리 생성·체력·접촉 피해 배율. 많은 적을 껐으면 1 */
   hordeRate: number;
-  /** 늘리기 전 무리 수 / 늘린 무리 수 (첫 refSec 초의 기댓값). 전리품과 정예 확률에 곱해 총량을 지킨다 */
+  /** 늘리기 전 무리 수 / 늘린 무리 수 (첫 refSec 초의 기댓값). 전리품과 정예 확률에 곱해 총량을 지킨다.
+   * 뒤로 갈수록 느는 몫은 넣지 않고 그 시각에 따로 나눈다 (shiftHorde.ts surgeMul). 넣으면 짧은 작전의 재료가 준다 */
   hordeShare: number;
   hordeHp: number;
   hordeDamage: number;
@@ -109,7 +110,7 @@ export function createShift(launch: RunLaunch, balance: Balance, base: Balance, 
     levels: opt.levels !== false,
     xpUnit,
     hordeRate: rateMul,
-    hordeShare: rateMul > 1 ? expectedHorde(balance, l.refSec, rateMul) / Math.max(1, expectedHorde(balance) + SHIFT.horde.openBurst) : 1,
+    hordeShare: rateMul > 1 ? expectedHorde(balance, l.refSec, rateMul) / Math.max(1, expectedHorde(balance, l.refSec, 0, true) + SHIFT.horde.openBurst) : 1,
     hordeHp: scale.hpMul,
     hordeDamage: scale.damageMul,
     power: launch.squad.reduce((a, s) => a + balance.weaponTiers[s.loadout.weaponTier].damageMul, 0) / Math.max(1, launch.squad.length),
