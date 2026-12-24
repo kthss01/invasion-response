@@ -259,7 +259,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     lab: 'ground',
     group: 'pressure',
     name: '체력 칸 + 뱀서 전환',
-    line: '많은 적과 분대 레벨에 체력 칸을 함께 켠다. 봇 측정에서는 따로 켤 때보다 전사가 훨씬 많았다.',
+    line: '많은 적과 분대 레벨에 체력 칸을 함께 켠다. 많은 적에게 닿을 때는 막기가 쌓여 칸이 천천히 닳는다.',
     watch: ['많은 적 속에서 3칸이 너무 빨리 닳지 않는지', '레벨이 올라 버틸 힘이 생기는지', '쓰러진 대원을 구할 틈이 있는지'],
     apply: (c) => ground(c, 'hp-cells-shift', { place: 'downtown', hpCells: true, shift: true, squad: midSquad(), mission: 'general:eliminate', chapter: 1, threat: 2 }),
   },
