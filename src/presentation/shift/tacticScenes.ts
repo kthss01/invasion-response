@@ -180,7 +180,7 @@ function shockwave(p: Pen, level: number, t: number): void {
   put(p, FRONT, cx - 4, cy - 5);
   if (k > 0 && k < 1) {
     ring(p, '#ffffff', cx, cy, 6 + (reach - 6) * k, (6 + (reach - 6) * k) * 0.58, 2);
-    ring(p, '#5aa8ff', cx, cy, 2 + (reach - 6) * k, (2 + (reach - 6) * k) * 0.58, 1);
+    ring(p, '#aeb6bd', cx, cy, 2 + (reach - 6) * k, (2 + (reach - 6) * k) * 0.58, 1);
   }
 }
 

@@ -200,28 +200,21 @@ export class ShiftFx {
     }
   }
 
-  /** 충격파: 퍼지는 고리 앞에 바깥으로 미는 갈매기 표시 */
+  /**
+   * 충격파: 줄기 없이 매끈하게 퍼지는 흰 고리.
+   * 파랑과 갈라지는 줄기는 기갑병의 전기 충격파, 청보라와 각진 도형은 감응이 쓰므로 여기서는 쓰지 않는다.
+   */
   private drawWaves(ctx: CanvasRenderingContext2D): void {
     for (const w of this.waves) {
       const k = 1 - w.life / WAVE_SEC;
       const r = w.r * (0.25 + 0.75 * Math.sqrt(k));
       ctx.beginPath();
       ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(${SHIFT_BLUE.rgb}, ${(0.5 * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(222, 226, 230, ${(0.4 * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 16 * (1 - k) + 2;
       ctx.stroke();
       ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        const [c, s] = [Math.cos(a), Math.sin(a)];
-        const [tip, tail] = [r + 9, r - 1];
-        ctx.moveTo(w.x + c * tail - s * 7, w.y + s * tail + c * 7);
-        ctx.lineTo(w.x + c * tip, w.y + s * tip);
-        ctx.lineTo(w.x + c * tail + s * 7, w.y + s * tail - c * 7);
-      }
       ctx.stroke();
     }
   }

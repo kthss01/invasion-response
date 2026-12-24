@@ -60,6 +60,7 @@ export class TacticPicker {
     const b = el('button', 'shift-card');
     b.type = 'button';
     b.dataset.tactic = id;
+    b.dataset.sfx = 'none'; // 고른 소리(card_select)는 런 쪽에서 낸다. 클릭음까지 겹치지 않게
     const pic = el('canvas');
     pic.width = SCENE_W;
     pic.height = SCENE_H;

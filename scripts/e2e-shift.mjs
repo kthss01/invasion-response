@@ -100,10 +100,18 @@ await ev(() => { window.__sl.app.state.shift.pendingPicks += 1; });
 await picking();
 const second = await info();
 await wait(900);
+await ev(() => {
+  const e = window.__slAudio.engine;
+  window.__played = [];
+  const play = e.play.bind(e);
+  e.play = (id, opts) => (window.__played.push(id), play(id, opts));
+});
 await page.locator('.shift-card').nth(0).click();
 await wait(400);
 const clicked = await info();
 check('클릭으로도 고른다', clicked.picks === second.picks + 1 && clicked.tactics[second.choices[0]] === second.tactics[second.choices[0]] + 1);
+const heard = await ev(() => window.__played.filter((id) => id === 'card_select' || id.startsWith('ui_')));
+check('클릭으로 고르면 고르는 소리가 한 번만 난다', heard.length === 1 && heard[0] === 'card_select', JSON.stringify(heard));
 
 // ---------- 5. 여섯 전술을 모두 켠 전투 ----------
 await ev(() => {
