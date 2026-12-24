@@ -77,7 +77,7 @@ export const MECH_CONVERT = { minRank: 1 as RankIndex, days: 3 } as const;
 
 /** 슈트 단계별 재료와 열려 있어야 하는 해금. 1단계는 개조할 때 함께 만든다 */
 export const MECH_SUIT_COST: Readonly<Record<MechSuitTier, { cost: ResourceBag; unlock?: UnlockId }>> = {
-  1: { cost: { gel: 25, alloy: 30, core: 1 } },
+  1: { cost: { gel: 15, alloy: 30, core: 1 } },
   2: { cost: { gel: 15, alloy: 35, core: 1 }, unlock: 'craft:armor_alloy' },
   3: { cost: { gel: 20, alloy: 50, core: 2 }, unlock: 'craft:armor_top' },
 };

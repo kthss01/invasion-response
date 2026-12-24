@@ -270,7 +270,7 @@ export const FACILITIES: readonly FacilityDef[] = [
     blurb: '공생 겔로 대원을 기갑병으로 개조하고 슈트를 만든다.',
     funds: 200,
     items: { alloy: 30, core: 1 },
-    days: 12,
+    days: 7,
     upkeep: 25,
     power: -4,
     unique: true,
