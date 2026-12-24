@@ -159,8 +159,10 @@ export class LoadoutOverlay {
       if (e.target === this.root) this.close();
     });
     // 선택지에 올리면(마우스·초점) 바꾼 뒤 모습과 수치를 미리 보인다
-    for (const type of ['mouseover', 'focusin'] as const) this.root.addEventListener(type, (e) => this.showPreview(e.target));
-    for (const type of ['mouseout', 'focusout'] as const) this.root.addEventListener(type, (e) => this.showPreview((e as MouseEvent | FocusEvent).relatedTarget));
+    // 선택지에서 일어난 일에만 반응한다. 수치 칸은 미리 볼 때마다 새로 그려서, 그 위에 멈춘 마우스가 mouseover 를 되풀이해 미리 보기를 지운다
+    const onOption = (e: Event): boolean => e.target instanceof HTMLElement && e.target.closest('[data-option]') !== null;
+    for (const type of ['mouseover', 'focusin'] as const) this.root.addEventListener(type, (e) => onOption(e) && this.showPreview(e.target));
+    for (const type of ['mouseout', 'focusout'] as const) this.root.addEventListener(type, (e) => onOption(e) && this.showPreview((e as MouseEvent | FocusEvent).relatedTarget));
     host.append(this.root);
   }
 
