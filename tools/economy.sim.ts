@@ -19,6 +19,7 @@ import { it } from 'vitest';
 import { GRID_COLS, GRID_FLOORS, SHAFT_COL, findFacility, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
 import { FATIGUE, FATIGUE_STAGES, fatigueStage } from '../src/content/fatigue';
+import { CHAPTERS } from '../src/content/chapters';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
 import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport, type SoldierRecord, type SoldierRunResult } from '../src/squad/contract';
@@ -98,13 +99,19 @@ const CELL_WOUND = { ...HP_CELLS_BALANCE.wound, ...(JSON.parse(process.env.CELL_
 /** 측정 단계(tools/level/stages.ts)의 위협도. A 는 첫 작전만 */
 const STAGE_THREAT: Readonly<Record<string, number>> = { B: 1, C: 3, D: 4, E: 6, F: 7, G: 9 };
 
-/** 이 작전에서 겪을 판. 출격 위협도에 가장 가까운 단계의 판 가운데 하나를 결정적으로 고른다 (지원 대원이 낀 구조는 위협도 2 이하) */
+/** 일반 작전 종류 → 측정 칸의 작전 (챕터 1~3은 소탕·회수·포획을 그대로 쓴다) */
+const KIND_CODE: Partial<Record<MissionOffer['kind'], string>> = { eliminate: '1', recover: '2', capture: '3' };
+
+/** 이 작전에서 겪을 판. 스토리는 그 챕터, 일반은 같은 종류의 판 가운데(없으면 전부) 출격 위협도에 가장 가까운 단계의 판 가운데 하나를 결정적으로 고른다 (지원 대원이 낀 구조는 위협도 2 이하) */
 function battleFor(r: Run, offer: MissionOffer): BattleRow {
   const threat = r.lastThreat;
-  const stages = [...new Set(BATTLES.map((b) => b.key[0]))];
+  const code = offer.story ? String(offer.chapterId ? CHAPTERS.find((x) => x.id === offer.chapterId)?.number : '') : (KIND_CODE[offer.kind] ?? offer.kind);
+  const same = BATTLES.filter((b) => b.key.slice(1) === code);
+  const rows = same.length > 0 ? same : BATTLES.filter((b) => !/[4-7]$/.test(b.key));
+  const stages = [...new Set(rows.map((b) => b.key[0]))];
   const near = stages.filter((k) => k in STAGE_THREAT).sort((a, b) => Math.abs(STAGE_THREAT[a] - threat) - Math.abs(STAGE_THREAT[b] - threat))[0];
   const stage = r.missions <= 1 && stages.includes('A') ? 'A' : near;
-  const pool = BATTLES.filter((b) => b.key[0] === stage);
+  const pool = rows.filter((b) => b.key[0] === stage);
   return pool[hash(`${r.c.seed}:${offer.id}:${r.missions}`) % pool.length];
 }
 
@@ -558,8 +565,11 @@ function basePhase(r: Run): void {
 
 const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
 
-function pickMission(c: CampaignState): MissionOffer | null {
-  const sorted = c.missions.slice().sort((a, b) => (PRIORITY[a.story ? 'story' : (a.origin ?? 'abduction')] ?? 9) - (PRIORITY[b.story ? 'story' : (b.origin ?? 'abduction')] ?? 9));
+/** 스토리 작전에 진 뒤 이 날까지는 다른 작전으로 대원을 다시 모은다 [가정] */
+const STORY_RETRY_DAYS = 14;
+
+function pickMission(c: CampaignState, storyFrom = 0): MissionOffer | null {
+  const sorted = c.missions.filter((m) => !m.story || c.day >= storyFrom).sort((a, b) => (PRIORITY[a.story ? 'story' : (a.origin ?? 'abduction')] ?? 9) - (PRIORITY[b.story ? 'story' : (b.origin ?? 'abduction')] ?? 9));
   // 전투 결과를 넣은 측정: 나갈 수 있는 대원이 넷보다 적으면 지원 대원이 붙는 구조 요청을 먼저 고른다 (화면이 권하는 길)
   if (BATTLES.length > 0 && c.roster.filter(canDeploy).length < RESCUE_SUPPORT.fillTo) return sorted.find((m) => m.origin === 'rescue') ?? sorted[0] ?? null;
   return sorted[0] ?? null;
@@ -710,11 +720,12 @@ function runCampaign(seed: number): Snapshot[] {
   let guard = 0;
   let block = 0;
   let hit = false;
+  let storyFrom = 0;
   basePhase(r);
   while (r.missions < MISSIONS && r.c.day < MAX_DAY && guard++ < 3000) {
     trackUnlocks(r);
     // 작전이 있으면 출격, 없으면 하루 감시
-    const offer = pickMission(r.c);
+    const offer = pickMission(r.c, storyFrom);
     const ids = squadIds(r.c);
     if (offer && !needsRest(r.c, ids) && (ids.length > 0 || offer.origin === 'rescue') && (SQUAD_SIZE.initial > 0)) {
       const ch = chooseMission(r.c, offer.id, ids);
@@ -757,6 +768,7 @@ function runCampaign(seed: number): Snapshot[] {
           crew.wounded += d.wounded.length;
           crew.kia += d.kia.length;
           if (battle) r.kia += d.kia.length;
+          if (battle && offer.story && outcome !== 'success') storyFrom = res.campaign.day + STORY_RETRY_DAYS;
           // 성공 기본 보상 / 현장 회수·노획 / 그 사이 흐른 3일의 월간 보고를 나눠 적는다
           const after = have(res.campaign);
           const reward: Record<Res, number> = { ...before };
