@@ -230,6 +230,17 @@ await backToBase();
 const last = await camp();
 check('형식 16 저장: 출격과 기록', run3.squad.length > 0 && last.squads[0].sorties === 1);
 
+// ---------- 기갑병이 섞인 분대 그림 ----------
+const mechId = last.squads[0].memberIds[1];
+await page.evaluate((id) => {
+  const f = window.__sl.app.flow;
+  f.campaign.roster.find((s) => s.id === id).enhance = { mech: { suit: 1, picks: ['mech_charge_punch'], weaponTier: 'conventional' } };
+  f.toBase('hub');
+}, mechId);
+await tab('squads');
+check('기갑병은 슈트를 입은 큰 몸으로 선다', (await page.locator(`.sq-member[data-soldier="${mechId}"] .sq-figure`).evaluate((x) => x.width)) === 120);
+await shots('9-mech');
+
 check('콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();
 console.log(failed ? `\n${failed}건 실패` : '\n모두 통과');

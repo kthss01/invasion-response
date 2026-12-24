@@ -3,6 +3,8 @@
 import { fatigueStage } from '../../content/fatigue';
 import type { SoldierRecord } from '../../squad/contract';
 import { soldierGun } from '../base/model';
+import { recordMarks } from '../enhanced/marks';
+import { gearOf } from '../enhanced/sources';
 import { armorTierOf } from '../soldier/armorLook';
 import { activeSpriteBank } from '../sprites';
 import { drawSoldierFigure } from '../squadView';
@@ -19,9 +21,14 @@ const FLOOR = 74;
  * 부상 중이면 무릎을 꿇고 총을 내려놓으며, 지치면 머리 옆에 땀방울이 보인다(지침 1개, 탈진 2개).
  */
 export function memberFigure(s: SoldierRecord): HTMLCanvasElement {
+  // 기갑병은 몸이 두 배 가까이 커서 도트를 절반 크기로 그려 같은 자리에 담는다
+  const marks = recordMarks(s.enhance);
+  const mech = s.enhance?.mech;
+  const suit = marks?.mech;
+  const k = suit ? 2 : 1;
   const c = document.createElement('canvas');
-  c.width = FIG_W;
-  c.height = FIG_H;
+  c.width = FIG_W * k;
+  c.height = FIG_H * k;
   c.className = 'sq-figure';
   c.setAttribute('aria-hidden', 'true');
   const g = c.getContext('2d');
@@ -35,8 +42,10 @@ export function memberFigure(s: SoldierRecord): HTMLCanvasElement {
     tier: s.loadout.weaponTier,
     armor: armorTierOf(s.loadout.armor),
     gun: soldierGun(s),
-    x: FIG_W / 2,
-    y: FIG_H / 2,
+    gene: marks?.gene,
+    ...(mech && suit ? { mech: { look: { stage: suit, classId: s.classId, tier: mech.weaponTier, gear: gearOf(mech.picks) }, dash: null, flame: null, hatch: 0, repair: 0 } } : {}),
+    x: (FIG_W * k) / 2,
+    y: suit ? 60 : FIG_H / 2,
     radius: 14,
     hp: 1,
     maxHp: 1,
@@ -57,6 +66,7 @@ export function memberFigure(s: SoldierRecord): HTMLCanvasElement {
     ...(s.status === 'wounded' ? { act: { kind: 'heal' as const, k: 0.5 } } : {}),
   });
   const drops = stage === 'exhausted' ? [[44, 6], [48, 12]] : stage === 'tired' ? [[44, 8]] : [];
+  g.scale(k, k);
   for (const [x, y] of drops) {
     g.fillStyle = '#0b1119';
     g.fillRect(x - 2, y, 6, 8);
