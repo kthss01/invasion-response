@@ -31,7 +31,7 @@ export interface MechAbilityDef extends Omit<AbilityDef, 'classId' | 'rank' | 'l
 /** 타고난 능력, 슈트 능력(단계마다 2개 중 1개), 원래 병과의 흔적. 모두 자동 발동. 타고난 능력과 흔적의 아이콘은 기존 것을 빌린다 */
 export const MECH_ABILITIES: readonly MechAbilityDef[] = [
   { id: 'mech_guard', innate: true, name: '막아서기', description: '적이 조금 더 멀어도 기갑병을 먼저 노린다. 두 번 맞으면 모은 힘으로 적이 몰린 쪽을 내리쳐 밀어내고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'onHit' }, icon: 'counter' },
-  { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 달려들어 내리친다. 주변 적에게 큰 피해를 주고 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'mech-charge-punch' },
+  { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 무리를 뚫고 달려가 내리친다. 지나는 길의 적을 헤치고, 끝에서 주변 적에게 큰 피해를 주며 멀리 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'mech-charge-punch' },
   { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2초 동안 앞쪽 부채꼴에 불을 뿜는다. 붙은 무리를 태운다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear', durationSec: 2 }, icon: 'mech-flamer' },
   { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄을 쏜다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
   { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '5초 동안 안개를 깔아 슈트와 주변 대원을 회복한다. 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 16, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'mech-repair-mist' },
@@ -121,8 +121,8 @@ export const MECH_BALANCE = {
    * 맞는 순간에는 공통 밀어내기가 먼저 둘레를 비우므로, 부채꼴 안에 다시 triggerCount 만큼 모일 때까지 힘을 쥐고 있는다. 간격은 능력의 쿨다운
    */
   guard: { charge: 2, triggerCount: 3, radius: 150, halfAngle: Math.PI / 2, push: 120, stunSec: 0.8 },
-  /** 돌진 주먹 */
-  punch: { triggerRadius: 150, triggerCount: 4, distance: 90, speed: 700, radius: 75, damage: 42, push: 70 },
+  /** 돌진 주먹: distance 만큼 달리며 폭 width 의 길에 있던 적을 옆으로 헤치고(pathDamage·pathPush), 끝에서 반경 radius 를 내리친다(damage·push) */
+  punch: { triggerRadius: 150, triggerCount: 4, distance: 170, speed: 700, width: 36, pathDamage: 30, pathPush: 60, radius: 115, damage: 48, push: 110 },
   /** 화염 방사: 부채꼴 반각(rad), 초당 피해 */
   flamer: { triggerRadius: 130, triggerCount: 4, range: 150, halfAngle: 0.6, dps: 26, tickSec: 0.25 },
   /** 유탄: 로켓(반경 85, 피해 40, 사거리 460)보다 작고 가깝다 */

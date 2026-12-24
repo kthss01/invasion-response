@@ -28,8 +28,8 @@ export interface MechState {
   /** 막아서기: 모은 힘 (어깨 등)과 내리칠 수 있는 양. 쓰러지거나 슈트를 잃으면 0. 능력 칸의 stacks 도 같은 값이다 */
   charge: number;
   chargeMax: number;
-  /** 돌진 주먹으로 나가는 중 */
-  dash: { dirX: number; dirY: number; left: number } | null;
+  /** 돌진 주먹으로 나가는 중: 방향, 남은 거리, 떠난 자리(x0, y0), 길의 적을 마지막으로 본 자리(x, y)와 이미 친 적 */
+  dash: { dirX: number; dirY: number; left: number; x0: number; y0: number; x: number; y: number; hitIds: number[] } | null;
   /** 화염 방사 남은 초, 다음 피해까지, 방향 */
   flameLeft: number;
   flameTick: number;
@@ -70,8 +70,8 @@ export type MechEvent =
   | { type: 'mechBlock'; index: number; x: number; y: number; dirX: number; dirY: number; charge: number; chargeMax: number }
   /** 막아서기: 모은 힘으로 내리쳤다. (dirX, dirY) 쪽 부채꼴(반경 radius, 반각 half) 안의 적 hits 기를 밀고 멈춘다 */
   | { type: 'mechSlam'; index: number; x: number; y: number; dirX: number; dirY: number; radius: number; half: number; hits: number }
-  /** 돌진 주먹이 닿은 자리 */
-  | { type: 'mechPunch'; index: number; x: number; y: number; radius: number }
+  /** 돌진 주먹이 닿은 자리와 떠난 자리(x0, y0), 달린 방향, 연 길의 폭. 벽에 막히면 두 자리가 가까울 수 있다 */
+  | { type: 'mechPunch'; index: number; x: number; y: number; radius: number; x0: number; y0: number; dirX: number; dirY: number; width: number }
   | { type: 'mechMineLaid'; index: number; x: number; y: number }
   | { type: 'mechMist'; index: number; x: number; y: number; radius: number; duration: number }
   | { type: 'mechShock'; index: number; x: number; y: number; radius: number }
@@ -137,15 +137,20 @@ export function mechSlot(state: RunState, s: Soldier): { x: number; y: number } 
   return { x: state.player.x + f.frontX * ahead - f.frontY * side, y: state.player.y + f.frontY * ahead + f.frontX * side };
 }
 
-/** 돌진 주먹으로 나가는 동안의 이동. 움직였으면 true (대형 이동을 건너뛴다) */
+/** 돌진 주먹으로 나가는 동안의 이동. 벽 앞에서 멈춘다. 나가는 중이면 true (대형 이동을 건너뛴다) */
 export function moveMechDash(state: RunState, s: Soldier, dt: number): boolean {
-  const m = s.mech;
-  if (!m?.dash) return false;
-  const p = state.balance.mech.punch;
-  const len = Math.min(m.dash.left, p.speed * dt);
-  s.x += m.dash.dirX * len;
-  s.y += m.dash.dirY * len;
-  m.dash.left -= len;
+  const d = s.mech?.dash;
+  if (!d) return false;
+  const len = Math.min(d.left, state.balance.mech.punch.speed * dt);
+  const x = s.x + d.dirX * len;
+  const y = s.y + d.dirY * len;
+  if (state.walls && !state.walls.grid.roomFor(x, y, s.radius * 0.6)) {
+    d.left = 0;
+    return true;
+  }
+  s.x = x;
+  s.y = y;
+  d.left -= len;
   return true;
 }
 
@@ -313,20 +318,38 @@ function slam(state: RunState, s: Soldier): boolean {
   return true;
 }
 
-function pushAway(state: RunState, from: { x: number; y: number }, e: Enemy, push: number): void {
-  if (!e.alive || e.kind === 'boss' || e.fixed) return;
-  const d = Math.sqrt(distSq(from.x, from.y, e.x, e.y));
-  shove(state, e, d > 1e-6 ? ((e.x - from.x) / d) * push : push, d > 1e-6 ? ((e.y - from.y) / d) * push : 0);
+// ─── 돌진 주먹 ─────────────────────────────────────────
+
+/** 지난번에 본 자리부터 지금 자리까지 지나온 길의 적을 치고 옆으로 헤친다 (한 번 돌진에 한 번씩) */
+function plow(state: RunState, s: Soldier, d: NonNullable<MechState['dash']>): void {
+  const p = state.balance.mech.punch;
+  const len = Math.sqrt(distSq(d.x, d.y, s.x, s.y));
+  const damage = suitDamage(state, s, p.pathDamage);
+  for (const e of near(state, (d.x + s.x) / 2, (d.y + s.y) / 2, (len + p.width) / 2)) {
+    if (d.hitIds.includes(e.id)) continue;
+    const along = Math.max(0, Math.min(len, (e.x - d.x) * d.dirX + (e.y - d.y) * d.dirY));
+    const r = p.width / 2 + e.radius;
+    if (distSq(e.x, e.y, d.x + d.dirX * along, d.y + d.dirY * along) > r * r || !sees(state, s, e)) continue;
+    d.hitIds.push(e.id);
+    damageEnemy(state, e, damage, s.index);
+    // 길 한가운데 있던 적은 id 로 옆을 정한다
+    const cross = d.dirX * (e.y - d.y) - d.dirY * (e.x - d.x);
+    const side = Math.abs(cross) > 1 ? Math.sign(cross) : e.id % 2 === 0 ? 1 : -1;
+    knock(state, e, d.dirX * 0.6 - d.dirY * side * 0.8, d.dirY * 0.6 + d.dirX * side * 0.8, p.pathPush);
+  }
+  d.x = s.x;
+  d.y = s.y;
 }
 
-function landPunch(state: RunState, s: Soldier): void {
+function landPunch(state: RunState, s: Soldier, d: NonNullable<MechState['dash']>): void {
   const p = state.balance.mech.punch;
-  state.events.push({ type: 'mechPunch', index: s.index, x: s.x, y: s.y, radius: p.radius });
+  state.events.push({ type: 'mechPunch', index: s.index, x: s.x, y: s.y, radius: p.radius, x0: d.x0, y0: d.y0, dirX: d.dirX, dirY: d.dirY, width: p.width });
   const damage = suitDamage(state, s, p.damage);
   for (const e of near(state, s.x, s.y, p.radius)) {
     if (!sees(state, s, e)) continue;
     damageEnemy(state, e, damage, s.index);
-    pushAway(state, s, e, p.push);
+    const r = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
+    knock(state, e, r > 1e-6 ? (e.x - s.x) / r : d.dirX, r > 1e-6 ? (e.y - s.y) / r : d.dirY, p.push);
   }
 }
 
@@ -474,18 +497,21 @@ export function updateMechs(state: RunState, dt: number): void {
       setCharge(s, 0);
       continue;
     }
-    if (m.dash && m.dash.left <= 1e-6) {
-      m.dash = null;
-      landPunch(state, s);
+    if (m.dash) {
+      plow(state, s, m.dash);
+      if (m.dash.left <= 1e-6) {
+        landPunch(state, s, m.dash);
+        m.dash = null;
+      }
     }
     if (m.flameLeft > 0) burn(state, s, m, dt);
     if (s.carrying >= 0 || m.dash || (state.tick + s.index) % every !== 0) continue; // 동료를 업으면 슈트 무장도 쉰다
     if (m.charge >= m.chargeMax && cooldownReady(s, 'mech_guard') && slam(state, s)) continue; // 밀려나는 무리에 다른 무장을 겹쳐 쓰지 않는다
     if (cooldownReady(s, 'mech_charge_punch')) {
-      const list = near(state, s.x, s.y, b.punch.triggerRadius);
+      const list = near(state, s.x, s.y, b.punch.triggerRadius).filter((e) => sees(state, s, e));
       if (list.length >= b.punch.triggerCount) {
         const d = toward(s, list);
-        m.dash = { dirX: d.x, dirY: d.y, left: b.punch.distance };
+        m.dash = { dirX: d.x, dirY: d.y, left: b.punch.distance, x0: s.x, y0: s.y, x: s.x, y: s.y, hitIds: [] };
         s.faceX = d.x;
         s.faceY = d.y;
         triggerAbility(state, s, 'mech_charge_punch');

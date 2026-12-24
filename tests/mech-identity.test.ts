@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import type { MechSuitTier } from '../src/content/mech';
+import { CELL, cellCenter, InteriorBuilder, type InteriorLayout } from '../src/interior/layout';
 import { storyLaunch } from '../src/simulation/launch';
 import { onMechBlock } from '../src/simulation/mech';
 import { step } from '../src/simulation/simulation';
@@ -17,12 +18,12 @@ const mech = (suit: MechSuitTier, picks: string[] = [], opts: Partial<DeployedSo
   soldier({ id: 'mech', classId: 'assault', rank: 1, mech: { suit, picks }, ...opts });
 
 /** 대원의 총이 피해를 주지 않고 적이 저절로 나오지 않는 런. 캠페인처럼 체력 칸 규칙을 켠다 */
-function field(squad: DeployedSoldier[], opt: { cells?: boolean; mutate?: (b: Balance) => void } = {}): RunState {
+function field(squad: DeployedSoldier[], opt: { cells?: false; mutate?: (b: Balance) => void; interior?: InteriorLayout } = {}): RunState {
   const b = quietBalance((x) => {
     noFire(x);
     opt.mutate?.(x);
   });
-  const launch = storyLaunch(CHAPTERS[0], 1, squad);
+  const launch = { ...storyLaunch(CHAPTERS[0], 1, squad), ...(opt.interior ? { interior: opt.interior } : {}) };
   return createRunState(1, b, opt.cells === false ? launch : { ...launch, hpCells: true }, CHAPTERS[0]);
 }
 
@@ -144,7 +145,7 @@ describe('막아서기', () => {
     expect(s.squad[0].mech!.charge).toBe(0);
   });
 
-  it('동료 대신 받아 낼 때처럼 밖에서 불러도 차고, 슈트가 없거나 쓰러진 대원은 아무 일도 없다', () => {
+  it('동료 대신 받아 낼 때처럼 밖에서 불러도 차고, 슈트가 없는 대원은 아무 일도 없다', () => {
     const s = field([mech(1), soldier({ id: 'b' })]);
     const [m, b] = s.squad;
     onMechBlock(s, m, m.x, m.y + 50);
@@ -154,5 +155,70 @@ describe('막아서기', () => {
     m.mech!.lost = true;
     onMechBlock(s, m, 0, 0);
     expect(of(s.events, 'mechBlock')).toHaveLength(1);
+  });
+});
+
+describe('돌진 주먹', () => {
+  /** 방아쇠가 될 만큼 앞에 모인 적과 돌진을 시작한 런 */
+  function charge(s: RunState, at: [number, number][]): Enemy[] {
+    only(s, 'mech_charge_punch');
+    const list = at.map(([x, y]) => dummy(s, x, y));
+    for (let i = 0; i < 12 && !s.squad[0].mech!.dash; i++) step(s);
+    expect(s.squad[0].mech!.dash).not.toBeNull();
+    return list;
+  }
+
+  it('지나는 길의 적을 치고 옆으로 헤친 뒤, 끝에서 크게 내리쳐 밀어낸다', () => {
+    const s = field([mech(1)]);
+    const m = s.squad[0];
+    record(s, 0.5); // 앞자리에 선다
+    // 떠나는 자리 양옆 둘(길 폭에 걸친다), 방아쇠를 채울 앞쪽 둘, 등 뒤 하나
+    const [up, down, a, b, off] = charge(s, [[m.x, 24], [m.x, -24], [m.x + 140, 30], [m.x + 140, -30], [m.x - 130, 0]]);
+    const start = { x: m.x, y: m.y };
+    const dir = { x: m.mech!.dash!.dirX, y: m.mech!.dash!.dirY };
+    expect(dir.x).toBeGreaterThan(0.95);
+    const ev: GameEvent[] = [];
+    while (m.mech!.dash) ev.push(...record(s, DT));
+    const punch = of(ev, 'mechPunch')[0];
+    expect(punch).toMatchObject({ index: 0, radius: M.punch.radius, width: M.punch.width, dirX: dir.x, dirY: dir.y });
+    expect(Math.hypot(punch.x - punch.x0, punch.y - punch.y0)).toBeCloseTo(M.punch.distance, 3);
+    expect([punch.x0, punch.y0]).toEqual([start.x, start.y]);
+    // 떠난 자리의 적: 길 피해만 한 번 (끝자리에서는 이미 멀다)
+    expect([up, down].map((e) => e.maxHp - e.hp)).toEqual([M.punch.pathDamage, M.punch.pathDamage]);
+    expect(off.hp).toBe(off.maxHp);
+    // 끝자리: 큰 피해
+    for (const e of [a, b]) expect(e.maxHp - e.hp).toBeGreaterThanOrEqual(M.punch.damage);
+    record(s, 0.4);
+    expect(up.y).toBeCloseTo(24 + M.punch.pathPush * 0.8, 0);
+    expect(down.y).toBeCloseTo(-24 - M.punch.pathPush * 0.8, 0);
+    for (const e of [a, b]) expect(Math.hypot(e.x - punch.x, e.y - punch.y)).toBeGreaterThan(M.punch.push);
+  });
+
+  it('달리는 동안 쓰러지면 내리치지 않는다', () => {
+    const s = field([mech(1), soldier({ id: 'b' })]);
+    charge(s, [[100, 0], [100, 20], [100, -20], [120, 0]]);
+    record(s, DT);
+    s.squad[0].hp = 0;
+    s.squad[0].state = 'downed';
+    expect(of(record(s, 1), 'mechPunch')).toHaveLength(0);
+    expect(s.squad[0].mech!.dash).toBeNull();
+  });
+
+  it('벽 앞에서 멈추고 그 자리를 친다', () => {
+    const layout = new InteriorBuilder(20, 13);
+    layout.room('a', 2, 2, 10, 9);
+    layout.spawn('far', 3, 3);
+    const s = field([mech(1)], { interior: layout.build('base', 9, 6) });
+    const m = s.squad[0];
+    const wall = cellCenter(s.walls!.layout, 12, 6).x - CELL / 2;
+    expect(wall - m.x).toBeLessThan(M.punch.distance - 40);
+    const near = charge(s, [[wall - 30, m.y], [wall - 30, m.y + 20], [wall - 30, m.y - 20], [wall - 50, m.y]]);
+    const ev: GameEvent[] = [];
+    while (m.mech!.dash) ev.push(...record(s, DT));
+    const punch = of(ev, 'mechPunch')[0];
+    expect(wall - punch.x).toBeGreaterThan(0);
+    expect(wall - punch.x).toBeLessThan(m.radius * 2);
+    record(s, 0.4);
+    for (const o of [m, ...near]) expect(s.walls!.grid.blockedAt(o.x, o.y)).toBe(false); // 밀려난 적도 벽을 뚫지 않는다
   });
 });
