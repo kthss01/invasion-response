@@ -3,6 +3,8 @@
 // 이 파일을 바꾸려면 세 작업(시뮬레이션·메타·기지 UI)에 모두 영향이 가므로 작업 일지에 근거를 남긴다.
 // 모든 명칭과 수치는 [잠정]이다.
 import type { DefensePlan } from '../arena/plan';
+import type { SquadSpecialtyId } from '../content/squadSpecialties';
+import type { SquadEmblemId } from '../content/squads';
 import type { InteriorLayout } from '../interior/layout';
 
 /** 병과. 신병은 첫 진급 때 네 병과 중 하나로 배정된다. */
@@ -275,6 +277,12 @@ export interface RunLaunch {
   campaignMods?: CampaignMods;
   /** false = 다른 분대나 예비 인원이 섞여 분대장 지휘 보너스를 받지 못한다 (16 문서 2절). 없으면 장교가 있을 때 받는다 */
   squadBonus?: false;
+  /** 한 분대로만 나갈 때의 특기와 누적 레벨 (18 문서 2·3절). 없으면 고유 스킬과 누적 레벨 혜택이 없다 */
+  squadPlan?: SquadPlan;
+  /** 임명한 분대장의 대원 ID (18 문서 4.1). 없으면 계급이 가장 높은 장교가 맡는다 */
+  leaderId?: string;
+  /** 장교의 지휘 명령과 지휘 승계 (18 문서 4절). 없으면 계급 보너스만 있다. 캠페인 출격에는 content/campaignRules.ts 가 켜졌을 때 넣는다 */
+  commandOrders?: true;
   /** 실내 맵 (결정 61). 상황마다 다른 맵을 밖에서 지어 넘길 때 쓴다(기지 방어전). 없으면 작전 정의(ChapterDef.interior)를 따른다 */
   interior?: InteriorLayout;
   /** 기지 방어전의 장치와 침입 지점. interior 와 함께 넘기며, 있으면 방어 목표로 싸운다. 지금은 테스트 모드만 쓴다 */
@@ -287,6 +295,16 @@ export interface RunLaunch {
   hpCells?: true;
   /** 전장의 일반인 (결정 85): 도망치다 일부는 쓰러지는 분위기 역할. 없으면 평소와 똑같다. 지금은 테스트 모드만 켠다 */
   bystanders?: boolean;
+}
+
+/** 출격하는 분대가 작전에 들고 가는 것 (18 문서 2·3절). 이름과 표식은 화면에 쓴다 */
+export interface SquadPlan {
+  squadId: string;
+  name: string;
+  emblem: SquadEmblemId;
+  specialty: SquadSpecialtyId;
+  /** 누적 레벨 1~10 (content/squadLevels.ts) */
+  level: number;
 }
 
 /** 뱀서 전환에서 켤 것. 빈 객체면 모두 켠다 (하나씩 끄는 것은 비교 측정용) */
@@ -326,6 +344,10 @@ export interface MissionReport {
   /** 작전 중 수거한 자원 (성공 보상과 별도) */
   materialsGained: Partial<Record<MaterialId, number>>;
   timeSec: number;
+  /** 이번 작전에서 이른 분대 레벨 (18 문서 3절). 분대 레벨이 없는 작전과 결과 없이 돌아온 작전에는 없다 */
+  squadLevel?: number;
+  /** 성공하지 못한 까닭: 모두 쓰러짐, 수송기에 아무도 타지 못함, 제한 시간이 지남. 스스로 철수했으면 없다 */
+  failure?: 'wiped' | 'missed_ship' | 'timeout';
   /** 연구 재료가 되는 노획 보고 (선택. docs/design/05-research.md 7절) */
   loot?: RunLoot;
   /** 일반 구조 작전의 생존자 보고 (결정 50). 구조 작전이 아니거나 중단된 작전이면 없다 */
