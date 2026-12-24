@@ -318,6 +318,7 @@ export function lootKindOf(key: string): LootKind | null {
  */
 export const ABILITY_FX = {
   smoke: { light: '#b8bcc0', mid: '#8a9096', dark: '#5c6268', alpha: 0.55, puffs: 9 },
+  concealSmoke: { light: '#b4d2dc', mid: '#7fa3b4', dark: '#4a6472', alpha: 0.6, puffs: 11 },
   fire: { core: '#ffe07a', mid: '#ff9a3a', edge: '#d8452a', scorch: 'rgba(18, 10, 6, 0.35)', tongues: 14 },
   shelter: { rgb: '127, 212, 255', ring: 18 },
   care: { color: '#ffd84a' },

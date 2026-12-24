@@ -838,6 +838,30 @@ export const SOUNDS = {
   },
 
   // 소형 장비 (결정 36)
+  /** 섬광탄: 마른 폭음 뒤에 귀가 먹먹한 높은 울림 */
+  flash_bang: {
+    bus: 'sfx',
+    dur: 1.3,
+    gain: 0.5,
+    policy: IMPORTANT,
+    render: (c, out) => {
+      noise(c, out, { dur: 0.09, gain: 0.7, filter: 'highpass', f: 1200 });
+      tone(c, out, { f: 220, f2: 50, dur: 0.14, gain: 0.5, attack: 0.001 });
+      tone(c, out, { f: 3150, dur: 1.2, gain: 0.05, attack: 0.03 });
+      tone(c, out, { f: 3190, dur: 1.0, gain: 0.04, attack: 0.03 });
+    },
+  },
+  /** 장비 준비됨: 짧고 맑은 두 음 */
+  item_ready: {
+    bus: 'ui',
+    dur: 0.25,
+    gain: 0.22,
+    policy: NORMAL,
+    render: (c, out) => {
+      tone(c, out, { type: 'triangle', f: 880, dur: 0.08, gain: 0.25, attack: 0.003 });
+      tone(c, out, { type: 'triangle', f: 1320, t: 0.07, dur: 0.16, gain: 0.25, attack: 0.003 });
+    },
+  },
   /** 투척: 핀 딸깍 + 휙 */
   item_throw: {
     bus: 'sfx',

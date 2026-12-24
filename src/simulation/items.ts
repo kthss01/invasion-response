@@ -1,27 +1,29 @@
 // 소형 장비 명령 사용 (분대 설계 12.4, 결정 36: XCOM 소형 장비 사용). 자동으로 쓰이지 않고 플레이어 명령으로 쓴다.
-// - 투척형(수류탄·투척탄·은폐 연막탄): 지점을 찍어 던진다. 지점이 없으면 사거리 안에서 적이 가장 밀집한 곳.
+// - 횟수 제한은 없고 장비마다 다른 쿨타임으로 다시 쓴다 (결정 94). 규칙은 startCooldown 주석.
+// - 투척형(수류탄·투척탄·섬광탄·은폐 연막탄): 지점을 찍어 던진다. 지점이 없으면 autoThrowPoint 가 고른다.
 // - 구급 키트: 탐색 거리 안 가장 위급한 아군(쓰러진 대원 > HP 비율 최저)에게 달려가 처치한다.
-// - 자기 사용(전투 자극제): 즉시.
+// - 자기 사용(전투 자극제·제압 충격기·이동 장비): 즉시.
 // 사용하는 동안(itemBusy) 그 대원은 사격을 멈춘다. 명령은 commands.ts 큐로 들어와 틱 시작에 적용된다(결정성).
 import { distSq } from '../core/math';
 import { foundryOn, reviveSoldier } from './abilities';
-import { scaledDamage } from './combat';
+import { findItem } from '../content/items';
+import { scaledDamage, suppressTarget } from './combat';
 import { canRepair, repairMech } from './mech';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees } from './walls';
 import { cellsOn, healCells, healSoldier } from './healthCells';
 
-/** 장비 사용 방식. unsupported = 횟수는 있으나 작전 중 사용이 아직 연결되지 않은 장비 [후속] */
-export type ItemUseKind = 'throw' | 'medkit' | 'self' | 'unsupported';
+/** 장비 사용 방식 */
+export type ItemUseKind = 'throw' | 'medkit' | 'self';
 
 /** 사용할 수 없는 이유 (UI 툴팁·명령 실패 알림) */
 export type ItemBlockReason =
   | 'noSlot'
-  | 'unsupported'
-  | 'empty'
+  | 'cooldown'
   | 'down'
   | 'carrying'
   | 'busy'
+  | 'teamBusy'
   | 'extracted'
   | 'noTarget'
   | 'interrupted'
@@ -43,13 +45,17 @@ export interface ItemAction {
   goalY: number;
 }
 
-/** 작전 중 쓰는 소형 장비와 사용 방식. 여기 없는 장비 중 사용 횟수가 있는 것은 unsupported */
-const ITEM_USE: Readonly<Record<string, ItemUseKind>> = {
+/** 작전 중 쓰는 소형 장비와 사용 방식. 쿨타임이 있는 장비는 모두 여기 있어야 한다 (테스트로 확인) */
+export const ITEM_USE: Readonly<Record<string, ItemUseKind>> = {
   grenade: 'throw',
   alien_grenade: 'throw',
+  flashbang: 'throw',
   stealth_smoke: 'throw',
   medkit: 'medkit',
   combat_stim: 'self',
+  stun_device: 'self',
+  reflex_stim: 'self',
+  thrust_pack: 'self',
 };
 
 export interface ItemSlot {
@@ -60,14 +66,14 @@ export interface ItemSlot {
 }
 
 /**
- * 대원의 아이템 바 칸: 소형 장비 중 사용 횟수가 있는(소모형) 장비만, 장착 순서대로. 조준경·조끼 같은 상시 효과는 칸이 없다.
- * 같은 장비를 두 칸에 들면 남은 횟수는 함께 쓴다(itemUses 가 장비 ID 별이다).
+ * 대원의 아이템 바 칸: 작전 중 쓰는(쿨타임이 있는) 장비만, 장착 순서대로. 조준경·조끼 같은 상시 효과는 칸이 없다.
+ * 같은 장비를 두 칸에 들면 쿨타임 하나를 함께 쓰는 대신 더 빨리 찬다 (startCooldown).
  */
 export function itemSlots(s: Soldier): ItemSlot[] {
   const out: ItemSlot[] = [];
   for (const id of s.loadout.items) {
-    if (!(id in s.itemUses)) continue;
-    out.push({ slot: out.length, itemId: id, kind: ITEM_USE[id] ?? 'unsupported' });
+    const kind = ITEM_USE[id];
+    if (kind && id in s.itemCooldowns) out.push({ slot: out.length, itemId: id, kind });
   }
   return out;
 }
@@ -97,8 +103,8 @@ export function medkitPatient(state: RunState, s: Soldier): Soldier | null {
   return best;
 }
 
-/** 투척 사거리 안에서 적이 가장 밀집한 적 (후보는 앞쪽 일부만 본다: 적 250 마리에서도 판단 비용이 일정하도록) */
-export function densestEnemy(state: RunState, s: Soldier): Enemy | null {
+/** 투척 사거리 안에서 반경 안에 적이 가장 많은 적 (후보는 앞쪽 일부만 본다: 적 250 마리에서도 판단 비용이 일정하도록) */
+export function densestEnemy(state: RunState, s: Soldier, radius = state.balance.grenade.radius): Enemy | null {
   const g = state.balance.grenade;
   const near = state.hash.query(s.x, s.y, g.range, [], state.balance.boss.radius);
   const rangeSq = g.range * g.range;
@@ -111,7 +117,7 @@ export function densestEnemy(state: RunState, s: Soldier): Enemy | null {
     const dc = distSq(s.x, s.y, c.x, c.y);
     if (dc > rangeSq || !sees(state, s, c)) continue;
     let n = 0;
-    for (const o of near) if (o.alive && distSq(c.x, c.y, o.x, o.y) <= g.radius * g.radius) n++;
+    for (const o of near) if (o.alive && distSq(c.x, c.y, o.x, o.y) <= radius * radius) n++;
     // 너무 가까운 지점(minDistance 안)은 한 칸 낮게 본다 (발밑 투척을 피한다)
     const score = dc < g.minDistance * g.minDistance ? n - 1 : n;
     if (score > bestScore) {
@@ -120,6 +126,63 @@ export function densestEnemy(state: RunState, s: Soldier): Enemy | null {
     }
   }
   return best;
+}
+
+/**
+ * 지점을 찍지 않고 던질 때의 자리. 연막탄은 분대가 선 자리, 섬광탄은 넓은 반경으로 가장 밀집한 곳.
+ * 수류탄은 분대가 움직이는데 가는 길이 막혔으면 그 앞에(길 열기), 아니면 가장 밀집한 곳에 던진다.
+ */
+export function autoThrowPoint(state: RunState, s: Soldier, itemId: string): { x: number; y: number } | null {
+  const it = state.balance.items;
+  const p = state.player;
+  if (itemId === 'stealth_smoke') return state.hash.query(p.x, p.y, it.smokeRadius + it.smokeLoseRange, [], 0).some((e) => e.alive && !e.suppressed) ? { x: p.x, y: p.y } : null;
+  if (itemId === 'flashbang') return densestEnemy(state, s, it.flashRadius);
+  if (state.moveX !== 0 || state.moveY !== 0) {
+    const len = Math.hypot(state.moveX, state.moveY);
+    const at = { x: p.x + (state.moveX / len) * it.escapeAhead, y: p.y + (state.moveY / len) * it.escapeAhead };
+    const r = state.balance.grenade.radius;
+    let n = 0;
+    for (const e of state.hash.query(at.x, at.y, r, [], state.balance.boss.radius)) if (e.alive && !e.suppressed && distSq(at.x, at.y, e.x, e.y) <= r * r) n++;
+    if (n >= it.escapeCount && sees(state, s, at)) return at;
+  }
+  return densestEnemy(state, s);
+}
+
+/** 제압 충격기로 바로 제압할 수 있는 생포 대상: 거리 안, 체력이 기준 이하 (개량 공방 강화면 기준이 높다) */
+export function stunTarget(state: RunState, s: Soldier): Enemy | null {
+  const it = state.balance.items;
+  const frac = foundryOn(state, 'foundry:stun-plus') ? it.stunHpFracPlus : it.stunHpFrac;
+  for (const e of state.enemies) {
+    if (!e.alive || e.suppressed || e.captureHp <= 0 || e.hp > e.maxHp * frac) continue;
+    if (distSq(s.x, s.y, e.x, e.y) <= it.stunRange * it.stunRange && sees(state, s, e)) return e;
+  }
+  return null;
+}
+
+const SHARED = (id: string): string => findItem(id)?.effect.sharedGroup ?? id;
+
+/**
+ * 쿨타임 시작 (결정 94). 투척·자기 사용은 쓴 순간, 구급 키트는 처치를 마친 순간.
+ * - 대원마다 따로 돈다. 같은 장비를 두 칸에 든 대원은 쿨타임 하나가 twinCooldownMul 배로 짧다.
+ * - sharedCooldown 이 있는 장비는 같은 묶음을 든 분대원 모두가 적어도 그만큼 기다린다.
+ */
+function startCooldown(state: RunState, s: Soldier, itemId: string): void {
+  const fx = findItem(itemId)?.effect;
+  const base = fx?.cooldown ?? 0;
+  const twin = s.loadout.items.filter((id) => id === itemId).length > 1 ? state.balance.items.twinCooldownMul : 1;
+  const plus = itemId === 'stun_device' && foundryOn(state, 'foundry:stun-plus') ? state.balance.items.stunPlusCooldownMul : 1;
+  const own = base * twin * plus;
+  s.itemCooldowns[itemId] = { left: own, max: own };
+  const shared = fx?.sharedCooldown ?? 0;
+  if (shared <= 0) return;
+  const group = SHARED(itemId);
+  for (const o of state.squad) {
+    for (const [id, cd] of Object.entries(o.itemCooldowns)) {
+      if (SHARED(id) !== group || cd.left >= shared) continue;
+      cd.left = shared;
+      cd.max = shared;
+    }
+  }
 }
 
 /** 대원 자체가 지금 장비를 쓸 수 있는 상태인가 (칸·대상과 무관한 이유) */
@@ -138,12 +201,17 @@ function soldierBlock(s: Soldier): ItemBlockReason | null {
 export function itemBlockReason(state: RunState, s: Soldier, slot: number, auto = false): ItemBlockReason | null {
   const it = itemSlots(s)[slot];
   if (!it) return 'noSlot';
-  if (it.kind === 'unsupported') return 'unsupported';
-  if ((s.itemUses[it.itemId] ?? 0) <= 0) return 'empty';
   const b = soldierBlock(s);
+  if (b && b !== 'busy') return b;
+  if ((s.itemCooldowns[it.itemId]?.left ?? 0) > 0) return 'cooldown';
   if (b) return b;
-  if (it.kind === 'medkit' && !medkitPatient(state, s)) return 'noTarget';
-  if (it.kind === 'throw' && auto && !densestEnemy(state, s)) return 'noTarget';
+  if (it.kind === 'medkit') {
+    // 처치를 마쳐야 쿨타임이 돌므로, 여럿이 한꺼번에 시작해 공유 대기를 건너뛰지 못하게 한 번에 한 명만 처치한다
+    if (state.squad.some((o) => o.itemAction?.itemId === it.itemId)) return 'teamBusy';
+    if (!medkitPatient(state, s)) return 'noTarget';
+  }
+  if (it.itemId === 'stun_device' && !stunTarget(state, s)) return 'noTarget';
+  if (it.kind === 'throw' && auto && !autoThrowPoint(state, s, it.itemId)) return 'noTarget';
   return null;
 }
 
@@ -167,10 +235,11 @@ function throwItem(state: RunState, s: Soldier, slot: number, itemId: string, at
   const it = b.items;
   if (itemId === 'stealth_smoke') {
     // 은폐 연막탄: 떨어진 자리에 연막 구름 (연막 안 대원의 원거리 피해 감소, abilities.ts incomingDamageMul)
-    state.squadFx.smokes.push({ x: at.x, y: at.y, radius: it.smokeRadius, left: it.smokeDuration, reduction: it.smokeReduction });
-    state.events.push({ type: 'smokeDeployed', x: at.x, y: at.y, radius: it.smokeRadius, duration: it.smokeDuration });
+    state.squadFx.smokes.push({ x: at.x, y: at.y, radius: it.smokeRadius, left: it.smokeDuration, reduction: it.smokeReduction, conceal: true });
+    state.events.push({ type: 'smokeDeployed', x: at.x, y: at.y, radius: it.smokeRadius, duration: it.smokeDuration, conceal: true });
   } else {
     const alien = itemId === 'alien_grenade';
+    const flash = itemId === 'flashbang';
     const d = Math.max(1e-6, Math.hypot(at.x - s.x, at.y - s.y));
     state.projectiles.push({
       x: s.x,
@@ -186,10 +255,14 @@ function throwItem(state: RunState, s: Soldier, slot: number, itemId: string, at
       owner: s.index,
       pierceLeft: 0,
       hitIds: [],
-      explode: {
-        radius: g.radius * (alien ? it.alienGrenadeRadiusMul : 1),
-        damage: scaledDamage(state, g.damage * (alien ? it.alienGrenadeDamageMul : 1)),
-      },
+      explode: flash
+        ? { radius: it.flashRadius, damage: 0, flash: true }
+        : {
+            radius: g.radius * (alien ? it.alienGrenadeRadiusMul : 1),
+            damage: scaledDamage(state, g.damage * (alien ? it.alienGrenadeDamageMul : 1)),
+            push: it.push * (alien ? it.alienGrenadePushMul : 1),
+          },
+      itemId,
       eliteMul: 1,
       counted: false,
     });
@@ -197,7 +270,7 @@ function throwItem(state: RunState, s: Soldier, slot: number, itemId: string, at
   const len = Math.hypot(at.x - s.x, at.y - s.y) || 1;
   s.faceX = (at.x - s.x) / len;
   s.faceY = (at.y - s.y) / len;
-  s.itemUses[itemId] -= 1;
+  startCooldown(state, s, itemId);
   s.itemBusy = it.throwBusy;
   s.burstLeft = 0;
   state.events.push({ type: 'itemUsed', index: s.index, itemId, slot, x: s.x, y: s.y, tx: at.x, ty: at.y });
@@ -216,12 +289,8 @@ export function useItem(state: RunState, s: Soldier, slot: number, target: { x: 
   const it = itemSlots(s)[slot];
   switch (it.kind) {
     case 'throw': {
-      let at = target;
-      if (!at) {
-        const e = densestEnemy(state, s);
-        if (!e) return false; // itemBlockReason 이 이미 걸렀다
-        at = { x: e.x, y: e.y };
-      }
+      const at = target ?? autoThrowPoint(state, s, it.itemId);
+      if (!at) return false; // itemBlockReason 이 이미 걸렀다
       throwItem(state, s, slot, it.itemId, clampThrow(state, s, at.x, at.y));
       return true;
     }
@@ -242,11 +311,23 @@ export function useItem(state: RunState, s: Soldier, slot: number, target: { x: 
       return true;
     }
     case 'self': {
-      // 전투 자극제: 잠시 무적
-      s.invuln = Math.max(s.invuln, state.balance.items.stimInvuln);
-      s.itemUses[it.itemId] -= 1;
-      s.itemBusy = state.balance.items.throwBusy;
-      state.events.push({ type: 'itemUsed', index: s.index, itemId: it.itemId, slot, x: s.x, y: s.y, tx: s.x, ty: s.y });
+      const b = state.balance.items;
+      let at: { x: number; y: number } = s;
+      if (it.itemId === 'stun_device') {
+        const e = stunTarget(state, s);
+        if (!e) return false;
+        suppressTarget(e);
+        at = e;
+      } else if (it.itemId === 'combat_stim') {
+        s.invuln = Math.max(s.invuln, b.stimInvuln); // 전투 자극제: 자신만 잠시 무적
+      } else {
+        // 이동 장비: 분대 전체가 빨라진다. 겹치지 않는다 (묶음 쿨타임이 지속 시간보다 길다)
+        state.squadFx.hasteLeft = b.hasteSec;
+        state.squadFx.hasteMul = it.itemId === 'reflex_stim' ? b.reflexSpeedMul : b.thrustSpeedMul;
+      }
+      startCooldown(state, s, it.itemId);
+      s.itemBusy = b.throwBusy;
+      state.events.push({ type: 'itemUsed', index: s.index, itemId: it.itemId, slot, x: s.x, y: s.y, tx: at.x, ty: at.y });
       return true;
     }
     default:
@@ -293,7 +374,7 @@ function updateMedkit(state: RunState, s: Soldier, dt: number): void {
   a.left -= dt;
   if (a.left > 1e-9) return;
   s.itemAction = null;
-  s.itemUses[a.itemId] = Math.max(0, (s.itemUses[a.itemId] ?? 0) - 1);
+  startCooldown(state, s, a.itemId);
   if (t.state === 'active') {
     if (cellsOn(state)) healCells(state, t, state.balance.hpCells.medkitCells);
     else healSoldier(state, t, t.maxHp * it.medkitHealFrac);
@@ -309,9 +390,13 @@ function updateMedkit(state: RunState, s: Soldier, dt: number): void {
   state.events.push({ type: 'itemUsed', index: s.index, itemId: a.itemId, slot: a.slot, x: s.x, y: s.y, tx: t.x, ty: t.y });
 }
 
-/** 매 틱 장비 사용 진행 (사격 정지 시간 감소, 구급 키트 처치). 명령 적용 직후·분대 이동 전에 부른다 */
+/** 매 틱 장비 사용 진행 (쿨타임·사격 정지 시간 감소, 구급 키트 처치). 명령 적용 직후·분대 이동 전에 부른다 */
 export function updateItems(state: RunState, dt: number): void {
   for (const s of state.squad) {
+    for (const id in s.itemCooldowns) {
+      const cd = s.itemCooldowns[id];
+      if (cd.left > 0) cd.left = cd.left - dt < 1e-6 ? 0 : cd.left - dt;
+    }
     if (s.itemBusy > 0) s.itemBusy = Math.max(0, s.itemBusy - dt);
     if (s.itemAction) updateMedkit(state, s, dt);
   }

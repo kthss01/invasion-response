@@ -89,8 +89,8 @@ function craftSort(vm: BaseViewModel, list: readonly CraftView[]): CraftView[] {
 function craftSummary(c: CraftView): string {
   const ups = c.chips?.filter((x) => x.delta === 'up').map((x) => `${x.text} ▲`);
   if (ups && ups.length > 0) return ups.join(' · ');
-  // 수치가 있으면 수치로, 쓰는 횟수뿐이면 설명으로
-  const nums = c.effects?.filter((t) => !t.startsWith('작전당')) ?? [];
+  // 수치가 있으면 수치로, 재사용 시간뿐이면 설명으로
+  const nums = c.effects?.filter((t) => !t.startsWith('재사용')) ?? [];
   return nums.length > 0 ? nums.join(' · ') : c.desc;
 }
 

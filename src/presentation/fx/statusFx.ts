@@ -69,7 +69,50 @@ export class StatusFx {
     ctx.globalAlpha = 1;
   }
 
+  /** 수류탄에 밀려나는 적: 지나온 쪽으로 남는 흰 줄 (한 경로로 모아 긋는다) */
+  private drawPushed(ctx: CanvasRenderingContext2D, state: RunState): void {
+    let any = false;
+    ctx.beginPath();
+    for (const e of state.enemies) {
+      const fx = e.fx;
+      if (!e.alive || !fx || (fx.pushLeft ?? 0) <= 0 || !this.kit.visible(e.x, e.y, 0)) continue;
+      const d = Math.hypot(fx.pushX!, fx.pushY!);
+      if (d < 4) continue;
+      any = true;
+      const ux = fx.pushX! / d;
+      const uy = fx.pushY! / d;
+      const len = Math.min(34, 8 + d * 0.3);
+      for (const off of [-0.5, 0.5]) {
+        const x = e.x - ux * e.radius - uy * off * e.radius;
+        const y = e.y - uy * e.radius + ux * off * e.radius;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - ux * len, y - uy * len);
+      }
+    }
+    if (!any) return;
+    ctx.strokeStyle = 'rgba(240, 248, 255, 0.8)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  /** 연막에 분대를 놓친 무리: 머리 위 물음표. 많으면 id 로 나눠 셋에 하나만 그린다 */
+  private drawLost(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
+    let left = maxStunMarks();
+    for (const e of state.enemies) {
+      if (!e.alive || (e.fx?.lostLeft ?? 0) <= 0 || e.id % 3 !== 0 || !this.kit.visible(e.x, e.y, 0)) continue;
+      if (left-- <= 0) break;
+      const x = snapPx(e.x);
+      const y = snapPx(e.y - e.radius - 16 + Math.sin(at * 4 + e.id) * 2);
+      for (const [color, m] of [['#10202a', 1], ['#e8eef2', 0]] as const) {
+        ctx.fillStyle = color;
+        for (const [px, py, w, h] of QUESTION) ctx.fillRect(x + (px - m) * PX, y + (py - m) * PX, (w + m * 2) * PX, (h + m * 2) * PX);
+      }
+    }
+  }
+
   drawEnemies(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
+    this.drawPushed(ctx, state);
+    this.drawLost(ctx, state, at);
     // 제압: 머리 위에서 내려오는 두 겹 갈매기 (느려짐). 같은 색을 모아 한 경로로 긋는다
     ctx.beginPath();
     let any = false;
@@ -109,12 +152,15 @@ export class StatusFx {
     for (const e of state.enemies) {
       if (!e.alive || !e.fx || !this.kit.visible(e.x, e.y, 0)) continue;
       if ((e.fx.stunLeft ?? 0) > 0 && stuns-- > 0) drawStun(ctx, e, at);
-      if ((e.fx.jamLeft ?? 0) > 0) drawJam(ctx, e, at);
+      if ((e.fx.jamLeft ?? 0) > 0 && (e.fx.dazeLeft ?? 0) <= 0) drawJam(ctx, e, at);
     }
   }
 }
 
-/** 경직탄: 머리 둘레를 도는 별 세 개와 발을 붙잡은 짧은 막대 (멈춤) */
+/** 물음표 도트: [x, y, 너비, 높이] */
+const QUESTION = [[-2, -4, 4, 1], [1, -3, 1, 2], [-1, -1, 2, 1], [-1, 0, 1, 1], [-1, 2, 1, 1]] as const;
+
+/** 경직탄·섬광탄: 머리 둘레를 도는 별 세 개와 발을 붙잡은 짧은 막대 (멈춤) */
 function drawStun(ctx: CanvasRenderingContext2D, e: Enemy, at: number): void {
   for (let k = 0; k < 3; k++) {
     const a = at * 5 + (k / 3) * Math.PI * 2;

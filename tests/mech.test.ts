@@ -73,7 +73,7 @@ describe('슈트', () => {
     expect(m.mobility).toBeLessThan(a.mobility);
     expect(m.gun).toBe('rotaryCannon');
     expect(m.abilities).not.toContain('heavy_rocket_launcher');
-    expect(m.itemUses).toEqual({});
+    expect(m.itemCooldowns).toEqual({});
     expect(m.abilityStates.map((x) => x.id)).toContain('mech_trace_heavy');
   });
 

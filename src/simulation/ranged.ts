@@ -9,6 +9,7 @@ import { softenShot } from './shiftHorde';
 import { damageSoldier } from './squad';
 import { glidesOnGround } from './gliders';
 import { isPsiHeld, wardStopsShot } from './psi';
+import { isLost } from './crowdControl';
 import type { RunState } from './state';
 import { hitsWall, sees } from './walls';
 
@@ -23,6 +24,7 @@ export function updateRangedEnemies(state: RunState, dt: number): void {
     if (r.mode === 'move') {
       if (r.timer < cfg.fireInterval) continue;
       if ((e.fx?.jamLeft ?? 0) > 0) continue; // 탄막 (결정 54): 기관총에 눌려 조준을 시작하지 못한다
+      if (isLost(e)) continue; // 연막에 분대를 놓쳤다
       const p = enemyTarget(state, e); // 가장 가까운 활동 중 대원
       const dx = p.x - e.x;
       const dy = p.y - e.y;

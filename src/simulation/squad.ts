@@ -34,7 +34,7 @@ import { cellsOn, fitCells, takeCellHit } from './healthCells';
 /** 조준경 개량 조준 가산 (foundry.ts effect.scopeAimBonus) */
 const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
 import { rivalSlowMul } from './rival/branches';
-import type { RunState, Soldier } from './state';
+import type { ItemCooldown, RunState, Soldier } from './state';
 import { pullSlot, regroupDirection, shove } from './walls';
 
 const BASE_MODS: SoldierMods = {
@@ -98,7 +98,7 @@ export function computeMods(state: RunState, abilities: readonly string[]): Sold
 
 /** 방어구·소형 장비 효과 합 (items.ts). 모르는 장비 ID 는 무시한다. */
 function gearEffects(d: DeployedSoldier) {
-  const out = { maxHp: 0, damageReduction: 0, aim: 0, rangeMul: 1, mobility: 0, magazineMul: 1, uses: {} as Record<string, number> };
+  const out = { maxHp: 0, damageReduction: 0, aim: 0, rangeMul: 1, mobility: 0, magazineMul: 1, cooldowns: {} as Record<string, ItemCooldown> };
   for (const id of [d.loadout.armor, ...d.loadout.items]) {
     const e = findItem(id)?.effect;
     if (!e) continue;
@@ -108,7 +108,7 @@ function gearEffects(d: DeployedSoldier) {
     out.rangeMul *= e.rangeMul ?? 1;
     out.mobility += e.mobility ?? 0;
     out.magazineMul *= e.magazineMul ?? 1;
-    if (e.uses) out.uses[id] = (out.uses[id] ?? 0) + e.uses;
+    if (e.cooldown) out.cooldowns[id] = { left: 0, max: 0 }; // 작전을 시작할 때는 모두 준비돼 있다
   }
   return out;
 }
@@ -221,7 +221,7 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
     grenadeTimer: 1 + index * 0.25,
     firedTick: -1,
     kitTimer: 2 + index * 0.5,
-    itemUses: gear.uses,
+    itemCooldowns: gear.cooldowns,
     itemAction: null,
     itemBusy: 0,
     kills: 0,

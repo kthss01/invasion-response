@@ -32,7 +32,7 @@ export function effectTexts(e: ItemEffect, id = ''): string[] {
   if (e.rangeMul) out.push(`사거리 ${signed(percent(e.rangeMul - 1))}%`);
   if (e.magazineMul) out.push(`탄창 ${signed(percent(e.magazineMul - 1))}%`);
   if (e.mobility) out.push(`기동 ${signed(e.mobility)}`);
-  if (e.uses) out.push(`작전당 ${e.uses}회`);
+  if (e.cooldown) out.push(`재사용 ${e.cooldown}초`);
   return out;
 }
 

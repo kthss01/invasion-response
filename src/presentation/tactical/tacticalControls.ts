@@ -12,7 +12,7 @@ import { activeSpriteBank, soldierPortrait } from '../sprites';
 import { extractLabel } from '../objectiveText';
 import { DropshipView } from './dropshipView';
 import { itemIcon } from './itemIcons';
-import { hotkeySlot, itemBarModel, reasonText, type ItemBarMember } from './itemBarModel';
+import { hotkeySlot, itemBarModel, quickThrow, reasonText, type ItemBarMember, type QuickKey } from './itemBarModel';
 import { ReloadShouts } from './reloadShout';
 import { reloadButtonModel } from './reloadOrder';
 import { audio } from '../../audio';
@@ -26,12 +26,18 @@ export interface TacticalCallbacks {
 const CONFIRM_SECONDS = 3;
 /** 실패 알림 표시 시간(초) */
 const TOAST_SECONDS = 1.6;
+/** 단축키를 이보다 짧게 누르면 자동 투척, 길게 누르면 마우스로 겨누다 뗄 때 던진다 (ms) [잠정] */
+const TAP_MS = 220;
 
 interface SlotView {
   root: HTMLButtonElement;
-  uses: HTMLElement;
-  key: HTMLElement;
+  cd: HTMLElement;
+  veil: HTMLElement;
+  quick: HTMLElement;
   sig: string;
+  /** 마지막으로 그린 가림막 각도(도) */
+  deg: number;
+  waiting: boolean;
 }
 
 interface MemberView {
@@ -47,6 +53,8 @@ interface Aim {
   index: number;
   slot: number;
   itemId: string;
+  /** 단축키를 누른 채 겨누는 중이면 그 키와 누른 시각 */
+  held: { code: string; at: number } | null;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -193,17 +201,53 @@ export class TacticalControls {
     }
     const hk = hotkeySlot(code, shift);
     if (hk) {
-      this.pressSlot(hk.index, hk.slot, true);
+      this.pressSlot(hk.index, hk.slot, code);
+      return true;
+    }
+    if (code === 'KeyQ' || code === 'KeyE') {
+      this.pressQuick(code === 'KeyQ' ? 'Q' : 'E');
       return true;
     }
     return false;
   }
 
+  /** 단축키를 뗐다: 짧게 눌렀으면 자동 투척, 길게 눌러 겨누던 중이면 마우스 자리에 던진다 */
+  handleKeyUp(code: string): void {
+    const a = this.aim;
+    if (!a?.held || a.held.code !== code || !this.state) return;
+    if (performance.now() - a.held.at >= TAP_MS && this.mouse) this.throwAt(this.renderer.screenToWorld(this.mouse.x, this.mouse.y, this.state));
+    else this.autoThrow(a.index, a.slot);
+  }
+
+  /** Q(폭발물)·E(섬광탄·연막탄): 준비된 것 하나를 바로 던진다 */
+  private pressQuick(key: QuickKey): void {
+    const state = this.state;
+    if (!state) return;
+    const pick = quickThrow(state, key, true);
+    if (!pick) {
+      this.showToast(key === 'Q' ? '던질 폭발물이 없다' : '섬광탄이나 연막탄이 없다');
+      return;
+    }
+    this.autoThrow(pick.index, pick.slot);
+  }
+
+  /** 지점을 고르지 않고 던진다 (자리는 시뮬레이션이 고른다: items.ts autoThrowPoint) */
+  private autoThrow(index: number, slot: number): void {
+    this.cancelAim();
+    const state = this.state;
+    const s = state?.squad[index];
+    if (!state || !s) return;
+    const it = itemSlots(s)[slot];
+    const reason = itemBlockReason(state, s, slot, true);
+    if (reason) this.showToast(`${s.name}: ${reasonText(reason, it?.kind ?? 'throw', s.itemCooldowns[it?.itemId ?? '']?.left)}`, index, slot);
+    else this.cb.queue({ type: 'useItem', soldier: s.id, slot, target: null });
+  }
+
   /**
-   * 칸 누름 (클릭·단축키 공통): 투척형은 조준 시작, 그 밖은 바로 사용.
-   * 조준 중 같은 칸을 다시 누르면 — 단축키면 자동 투척(적이 가장 밀집한 곳), 클릭이면 취소 (12.4)
+   * 칸 누름 (클릭·단축키 공통): 투척형은 조준 시작, 그 밖은 바로 사용. 단축키(key)로 시작한 조준은 떼는 순간 던진다.
+   * 클릭으로 조준하던 칸을 다시 누르면 — 단축키면 자동 투척, 클릭이면 취소 (12.4)
    */
-  pressSlot(index: number, slot: number, viaKey = false): void {
+  pressSlot(index: number, slot: number, key: string | null = null): void {
     const state = this.state;
     if (!state || state.outcome) return;
     const s = state.squad[index];
@@ -214,27 +258,21 @@ export class TacticalControls {
       return;
     }
     if (this.aim && this.aim.index === index && this.aim.slot === slot) {
-      if (!viaKey) {
-        this.cancelAim();
-        return;
-      }
-      // 단축키 두 번 = 주변에서 적이 가장 밀집한 곳에 자동 투척
-      const reason = itemBlockReason(state, s, slot, true);
-      this.aim = null;
-      this.hint.classList.add('hidden');
-      if (reason) this.showToast(`${s.name}: ${reasonText(reason, it.kind)}`, index, slot);
-      else this.cb.queue({ type: 'useItem', soldier: s.id, slot, target: null });
+      if (key) this.autoThrow(index, slot);
+      else this.cancelAim();
       return;
     }
     const reason = itemBlockReason(state, s, slot, false);
     if (reason) {
-      this.showToast(`${s.name}: ${reasonText(reason, it.kind)}`, index, slot);
+      this.showToast(`${s.name}: ${reasonText(reason, it.kind, s.itemCooldowns[it.itemId]?.left)}`, index, slot);
       return;
     }
     if (it.kind === 'throw') {
-      this.aim = { soldierId: s.id, index, slot, itemId: it.itemId };
-      this.hint.textContent = `${s.name} · ${it.itemId === 'stealth_smoke' ? '연막' : '투척'} 지점을 클릭 — 같은 단축키를 다시 누르면 자동 투척 · 우클릭/Esc/칸 다시 클릭 취소`;
-      this.hint.classList.remove('hidden');
+      this.aim = { soldierId: s.id, index, slot, itemId: it.itemId, held: key ? { code: key, at: performance.now() } : null };
+      const what = it.itemId === 'stealth_smoke' ? '연막' : '투척';
+      this.hint.textContent = key ? `${s.name} · ${what} 지점을 겨누고 키를 떼면 던진다 · 우클릭/Esc 취소` : `${s.name} · ${what} 지점을 클릭 · 단축키를 누르면 자동 투척 · 우클릭/Esc/칸 다시 클릭 취소`;
+      // 짧게 눌러 바로 던질 때는 안내가 번쩍이지 않게 조금 늦게 띄운다 (update)
+      this.hint.classList.toggle('hidden', key !== null);
       return;
     }
     this.cancelAim();
@@ -298,7 +336,7 @@ export class TacticalControls {
       if (ev.type !== 'itemFailed') continue;
       const s = state.squad[ev.index];
       const it = s ? itemSlots(s)[ev.slot] : undefined;
-      if (s && it) this.showToast(`${s.name}: ${reasonText(ev.reason, it.kind)}`, ev.index, ev.slot);
+      if (s && it) this.showToast(`${s.name}: ${reasonText(ev.reason, it.kind, s.itemCooldowns[it.itemId]?.left)}`, ev.index, ev.slot);
     }
   }
 
@@ -313,6 +351,7 @@ export class TacticalControls {
     if (this.aim) {
       const s = state.squad[this.aim.index];
       if (!s || itemBlockReason(state, s, this.aim.slot, false)) this.cancelAim();
+      else if (this.aim.held && performance.now() - this.aim.held.at >= TAP_MS) this.hint.classList.remove('hidden');
     }
     this.renderBar(itemBarModel(state));
     this.renderReload(state);
@@ -342,17 +381,33 @@ export class TacticalControls {
       m.slots.forEach((x, j) => {
         const sv = v.slots[j];
         const aiming = this.aim !== null && this.aim.index === m.index && this.aim.slot === x.slot;
-        const ssig = `${x.uses}|${x.usable}|${x.reason}|${x.inUse}|${aiming}`;
+        // 남은 쿨타임만큼 시계 방향으로 걷히는 가림막 (6도 단위로만 바꿔 쓰기를 줄인다)
+        const deg = Math.ceil((x.frac * 360) / 6) * 6;
+        if (deg !== sv.deg) {
+          sv.deg = deg;
+          sv.veil.style.setProperty('--left', `${deg}deg`);
+        }
+        const ssig = `${x.left}|${x.usable}|${x.reason}|${x.inUse}|${aiming}|${x.quick}`;
         if (ssig === sv.sig) return;
         sv.sig = ssig;
-        sv.uses.textContent = String(x.uses);
+        // 준비된 순간: 칸이 번쩍이고 짧은 소리가 난다
+        if (sv.waiting && x.left <= 0 && m.life === 'active') {
+          sv.root.classList.remove('ready');
+          void sv.root.offsetWidth;
+          sv.root.classList.add('ready');
+          audio.cue('item_ready');
+        }
+        sv.waiting = x.left > 0;
+        sv.cd.textContent = x.left > 0 ? String(x.left) : '';
+        sv.quick.textContent = x.quick;
         sv.root.classList.toggle('blocked', !x.usable);
-        sv.root.classList.toggle('empty', x.uses <= 0);
+        sv.root.classList.toggle('cooling', x.left > 0);
         sv.root.classList.toggle('in-use', x.inUse);
         sv.root.classList.toggle('aiming', aiming);
-        const lines = [`${x.name} (남은 ${x.uses}회)`, x.description];
+        const lines = [x.left > 0 ? `${x.name} (재사용까지 ${x.left}초)` : `${x.name} (준비됨)`, x.description];
         if (x.reason) lines.push(`사용 불가: ${x.reason}`);
-        else if (x.kind === 'throw') lines.push('누르고 지점 클릭 · 두 번 누르면 자동 투척');
+        else if (x.kind === 'throw') lines.push('클릭: 지점 고르기 · 단축키 짧게: 자동 투척 · 단축키 길게: 겨누다 떼면 투척');
+        if (x.quick) lines.push(`${x.quick}: 바로 던지기`);
         if (x.key) lines.push(`단축키 ${x.key.replace('⇧', 'Shift+')}`);
         sv.root.title = lines.join('\n');
         sv.root.setAttribute('aria-label', lines.join(' · '));
@@ -375,14 +430,16 @@ export class TacticalControls {
       b.type = 'button';
       b.tabIndex = -1;
       b.dataset.item = x.itemId;
-      const uses = el('b', 'tac-uses', String(x.uses));
+      const cd = el('b', 'tac-cd');
+      const veil = el('i', 'tac-veil');
+      const quick = el('span', 'tac-quick', x.quick);
       const key = el('span', 'tac-key', x.key);
       const icon = itemIcon(x.itemId, 2);
-      b.append(icon, dimIcon(icon, true), uses, key);
+      b.append(icon, dimIcon(icon, true), veil, cd, key, quick);
       b.addEventListener('click', () => this.pressSlot(m.index, x.slot));
-      b.addEventListener('animationend', () => b.classList.remove('deny'));
+      b.addEventListener('animationend', () => b.classList.remove('deny', 'ready'));
       slotsBox.append(b);
-      slots.push({ root: b, uses, key, sig: '' });
+      slots.push({ root: b, cd, veil, quick, sig: '', deg: -1, waiting: false });
     }
     root.append(portrait, el('div', 'tac-side'));
     (root.lastChild as HTMLElement).append(name, slotsBox);
@@ -454,9 +511,13 @@ export class TacticalControls {
       tx = s.x + ((tx - s.x) / d) * range;
       ty = s.y + ((ty - s.y) / d) * range;
     }
-    const blast =
-      a.itemId === 'stealth_smoke'
-        ? state.balance.items.smokeRadius
+    if (a.held && performance.now() - a.held.at < TAP_MS) return; // 짧게 누르면 자동 투척이라 아직 겨누지 않는다
+    const smoke = a.itemId === 'stealth_smoke';
+    const flash = a.itemId === 'flashbang';
+    const blast = smoke
+      ? state.balance.items.smokeRadius
+      : flash
+        ? state.balance.items.flashRadius
         : g.radius * (a.itemId === 'alien_grenade' ? state.balance.items.alienGrenadeRadiusMul : 1);
     ctx.save();
     ctx.setLineDash([8, 6]);
@@ -473,13 +534,21 @@ export class TacticalControls {
     ctx.quadraticCurveTo((s.x + tx) / 2, (s.y + ty) / 2 - 40, tx, ty);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = a.itemId === 'stealth_smoke' ? 'rgba(180, 200, 210, 0.16)' : 'rgba(255, 120, 60, 0.16)';
-    ctx.strokeStyle = a.itemId === 'stealth_smoke' ? '#c8d6de' : '#ff8a4c';
+    ctx.fillStyle = smoke ? 'rgba(180, 200, 210, 0.16)' : flash ? 'rgba(200, 240, 255, 0.16)' : 'rgba(255, 120, 60, 0.16)';
+    ctx.strokeStyle = smoke ? '#c8d6de' : flash ? '#d8f6ff' : '#ff8a4c';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(tx, ty, blast, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (!smoke && !flash) {
+      // 밀어내는 범위 (피해 반경보다 넓다)
+      ctx.setLineDash([3, 7]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, blast * state.balance.items.pushRadiusMul, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     // 십자 조준점
     ctx.strokeStyle = '#11161a';
     ctx.lineWidth = 4;

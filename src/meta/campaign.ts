@@ -4,7 +4,7 @@ import { startingInterceptors } from './air';
 import { startingPilots } from './pilots';
 import { newBaseLayout } from './facilities';
 import { RANK_XP, RECRUIT, RECRUIT_STATS, STAT_CAP } from '../content/classes';
-import { DEFAULT_ARMOR, STARTING_INVENTORY, findItem } from '../content/items';
+import { DEFAULT_ARMOR, STARTING_GRENADIERS, STARTING_INVENTORY, findItem } from '../content/items';
 import { gunStockItem } from '../content/guns';
 import type { Cost } from '../content/items';
 import { RESCUE_MISSION } from '../content/rescue';
@@ -77,6 +77,10 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
   const count = options.rosterSize ?? randInt(nextRng(c), min, max);
   for (let i = 0; i < count; i++) c.roster.push(createRecruit(c));
   Object.assign(c, foundingSquads(c.roster));
+  // 첫 작전부터 수류탄을 쓸 수 있게 첫 분대 뒤쪽 대원들이 들고 시작한다 (결정 94). 창고 재고와는 별개다
+  for (const id of c.squads[0].memberIds.slice(SQUAD_SIZE.initial - STARTING_GRENADIERS, SQUAD_SIZE.initial)) {
+    c.roster.find((s) => s.id === id)?.loadout.items.push('grenade');
+  }
   refreshMissions(c, true);
   syncThreat(c);
   return c;

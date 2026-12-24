@@ -137,8 +137,8 @@ function psiOf(e: Enemy): EnemyPsi {
   return (e.psi ??= { fearLeft: 0, dominateLeft: 0, dominateMax: 0, by: -1, attackLeft: 0 });
 }
 
-/** 준비 중이거나 진행 중인 공격을 끊는다: 사격 조준, 정신 교란 예고, 돌진, 투척 */
-function interrupt(state: RunState, e: Enemy): void {
+/** 준비 중이거나 진행 중인 공격을 끊는다: 사격 조준, 정신 교란 예고, 돌진, 투척 (섬광탄도 쓴다, crowdControl.ts) */
+export function interrupt(state: RunState, e: Enemy): void {
   if (e.ranged?.mode === 'aim') {
     e.ranged.mode = 'move';
     e.ranged.timer = 0;

@@ -173,6 +173,9 @@ export class App {
       endSandboxRun: () => this.endSandboxRun(),
     });
     this.input.onAction((code, e) => this.handleKey(code, e));
+    this.input.onRelease((code) => {
+      if (this.mode === 'run') this.tactical.handleKeyUp(code); // 길게 눌러 겨누던 투척
+    });
 
     const onResize = () => this.renderer.resize(BALANCE.world.viewWidth, BALANCE.world.viewHeight);
     window.addEventListener('resize', onResize);

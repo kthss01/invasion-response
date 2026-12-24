@@ -8,6 +8,7 @@ import { countNormalAlive, createEnemy, enemyTarget, makeElite, spawnPoint } fro
 import { hordeBatch, weakenCrowd } from './horde';
 import { damageSoldier } from './squad';
 import type { Enemy, EnemyRole, Hazard, RunState } from './state';
+import { controlSpeedMul } from './crowdControl';
 import { pathDirection, shove } from './walls';
 import { isHeavyHazard } from './healthCells';
 
@@ -237,7 +238,7 @@ function chase(state: RunState, boss: Enemy, dt: number): void {
   const dy = p.y - boss.y;
   const d = Math.hypot(dx, dy);
   if (d <= 1e-6) return;
-  const step = Math.min(boss.speed * linkSpeedMul(state, boss) * dt, d);
+  const step = Math.min(boss.speed * linkSpeedMul(state, boss) * controlSpeedMul(state, boss) * dt, d);
   const way = pathDirection(state, boss, p);
   shove(state, boss, (way ? way.x : dx / d) * step, (way ? way.y : dy / d) * step);
 }

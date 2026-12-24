@@ -72,9 +72,9 @@ describe('분대 HUD 뷰 모델', () => {
     expect(squadBarModel(st)[0].mechDown).toBeNull();
   });
 
-  it('소형 장비 남은 횟수', () => {
+  it('소형 장비 재사용까지 남은 초', () => {
     const m = squadBarModel(run());
-    expect(m[0].items).toEqual([{ id: 'grenade', name: '수류탄', uses: 2 }]);
+    expect(m[0].items).toEqual([{ id: 'grenade', name: '수류탄', left: 0 }]);
   });
 
   it('쓰러짐·업힘·전사 상태와 업은 대원 이름, 분대장이 쓰러지면 다음 계급으로', () => {

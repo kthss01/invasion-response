@@ -5,7 +5,6 @@ import { BALANCE } from './balance';
 import { CAMPAIGN_RULES } from './campaignRules';
 import { CLASS_LINES, CLASS_LINE_NOTES, findAbility, type AbilityDef, type CombatClassId } from './classes';
 import { GENE_FX } from './genes';
-import { findItem } from './items';
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const num = (v: number): string => String(Math.round(v * 100) / 100);
@@ -70,9 +69,6 @@ function trig(id: string): { every: number; sec: number; uses: number } {
   const t = findAbility(id)?.trigger;
   return { every: t?.kind === 'cooldown' ? t.cooldownSec : 0, sec: t && t.kind !== 'passive' ? (t.durationSec ?? 0) : 0, uses: t?.kind === 'perMission' ? t.uses : 0 };
 }
-
-/** 소형 장비의 작전당 횟수 */
-const uses = (id: string): number => findItem(id)?.effect.uses ?? 0;
 
 /** ID(능력·장비·유전자·개량) → 칸 규칙의 글. 표에 없으면 원래 글 그대로다 */
 const TEXT: Readonly<Record<string, () => Text>> = {
@@ -141,8 +137,8 @@ const TEXT: Readonly<Record<string, () => Text>> = {
   armor_top: () => ({ description: `결정막을 건 합금 장갑. ${gearLine('armor_top')}` }),
   vest: () => ({ description: gearLine('vest') }),
   carapace_plate: () => ({ description: gearLine('carapace_plate') }),
-  medkit: () => ({ description: `쓰러진 대원을 즉시 안정화하거나, 다친 대원을 ${BALANCE.hpCells.medkitCells}칸 회복 (작전당 ${uses('medkit')}회)` }),
-  stealth_smoke: () => ({ description: `연막 안의 대원이 맞는 원거리 공격을 ${everyNth(BALANCE.items.smokeReduction)} 막는다 (작전당 ${uses('stealth_smoke')}회, 의무병)` }),
+  medkit: () => ({ description: `쓰러진 대원을 즉시 안정화하거나, 다친 대원을 ${BALANCE.hpCells.medkitCells}칸 회복` }),
+  stealth_smoke: () => ({ description: `${BALANCE.items.smokeDuration}초 연막. 무리가 분대를 놓치고 연막 둘레를 느리게 헤매며, 연막 안의 대원이 맞는 원거리 공격을 ${everyNth(BALANCE.items.smokeReduction)} 막는다 (의무병)` }),
   // ─── 개량 공방 ───
   'foundry:medkit-plus': () => ({ description: `구급 키트가 쓰러진 대원을 안정화하고 ${range((m) => reviveCells(m, BALANCE.foundrySim.medkitReviveFrac))}으로 일으킨다.` }),
   'foundry:acid-coating': () => ({ description: `맞는 원거리 공격을 ${everyNth(BALANCE.foundrySim.rangedDamageReduction)} 막는다.` }),

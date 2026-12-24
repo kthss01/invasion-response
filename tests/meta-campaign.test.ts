@@ -51,10 +51,11 @@ describe('새 캠페인', () => {
       expect(c.roster.length).toBeGreaterThanOrEqual(RECRUIT.initialRoster[0]);
       expect(c.roster.length).toBeLessThanOrEqual(RECRUIT.initialRoster[1]);
       expect(new Set(c.roster.map((s) => s.id)).size).toBe(c.roster.length);
+      const grenadiers = c.squads[0].memberIds.slice(2, 4); // 첫 분대 뒤쪽 둘은 수류탄을 들고 시작한다 (결정 94)
       for (const s of c.roster) {
         expect(s).toMatchObject({ classId: 'rookie', rank: 0, xp: 0, status: 'ready', abilities: [], shotsFired: 0, shotsHit: 0, defense: 0 });
         expect(s.nickname).toBeUndefined();
-        expect(s.loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: [] });
+        expect(s.loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: grenadiers.includes(s.id) ? ['grenade'] : [] });
       expect(s.targetPriority).toBe('nearest');
         for (const k of ['aim', 'maxHp', 'mobility', 'will'] as const) {
           expect(s[k]).toBeGreaterThanOrEqual(RECRUIT_STATS[k][0]);

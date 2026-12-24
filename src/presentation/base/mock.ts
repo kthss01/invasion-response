@@ -179,14 +179,14 @@ export function createMockBase(): BaseViewModel {
       { id: 'armor_alloy', name: '외계 합금 장갑', desc: '최대 HP +50 · 받는 피해 −20%', owned: 0 },
     ],
     items: [
-      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', owned: 2 },
-      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', owned: 3 },
+      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화', owned: 2 },
+      { id: 'grenade', name: '수류탄', desc: '범위 폭발과 밀어내기', owned: 3 },
       { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', owned: 1 },
       { id: 'vest', name: '방탄 조끼', desc: '최대 HP +15', owned: 0 },
     ],
     crafts: [
-      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화 1회', cost: { sample: 40 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['작전당 1회'], owned: 1 },
-      { id: 'grenade', name: '수류탄', desc: '범위 폭발 2회', cost: { sample: 30, alloy: 5 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['작전당 2회'], owned: 2 },
+      { id: 'medkit', name: '구급 키트', desc: '쓰러진 대원 즉시 안정화', cost: { sample: 40 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['재사용 60초'], owned: 1 },
+      { id: 'grenade', name: '수류탄', desc: '범위 폭발과 밀어내기', cost: { sample: 30, alloy: 5 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['재사용 14초'], owned: 2 },
       { id: 'scope', name: '조준경', desc: '조준 +10 · 사거리 증가', cost: { sample: 60, alloy: 10 }, unlocked: true, group: 'item', use: '출격 준비에서 소형 장비 칸에 장착', effects: ['조준 +10', '사거리 +15%'], owned: 0 },
       { id: 'armor_reinforced', name: '강화 방호복', desc: '최대 HP +25 · 받는 피해 −10%', cost: { sample: 80, alloy: 20 }, unlocked: true, group: 'armor', use: '출격 준비에서 방어구 칸에 장착', now: '기본 방탄복 7명 · 강화 방호복 1명', effects: ['최대 HP +25', '받는 피해 −10%'], owned: 1 },
       { id: 'gun_dmr_conventional', name: '재래식 지정사수 소총', desc: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', cost: { sample: 380, alloy: 60 }, unlocked: true, group: 'weapon', classes: ['저격병'], owned: 1, versus: `저격병이 지금 쓰는 ${gunDisplayName('sniperRifle', 'conventional')}`, use: '출격 준비에서 주무기로 장착', chips: gunStatChips(gunStats('dmr', 'conventional'), false, gunStats('sniperRifle', 'conventional')) },

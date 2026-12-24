@@ -38,10 +38,11 @@ import { nextManualReloads } from './reload';
 import type { SquadWeaponStats } from '../content/balance';
 import { RIVAL_STATS } from '../content/rival';
 import { rivalSmokeSpread, shieldBlocks } from './rival/branches';
-import type { Enemy, RocketFx, RunState, Soldier } from './state';
+import type { Enemy, ExplodeSpec, RocketFx, RunState, Soldier } from './state';
 import { onShiftPulse, onShiftReloaded, shiftCooldownMul, shiftPierce, shiftReloadMul } from './shift';
 import { crowdPassThrough } from './horde';
 import { hordePassThrough } from './shiftHorde';
+import { blastPush, flashBurst } from './crowdControl';
 import { hitsWall, sees, shove } from './walls';
 import { cellsOn, healSoldier, medicCells } from './healthCells';
 
@@ -728,16 +729,22 @@ function closePenaltyMul(state: RunState, owner: number, e: Enemy): number {
   return distSq(s.x, s.y, e.x, e.y) <= cp.radius * cp.radius ? cp.damageMul : 1;
 }
 
-/** 폭발: 반경 안 적에게 피해. 로켓 능력이 실려 있으면 부식·밀어내기(보스 제외)·불길을 더한다 */
-function explode(state: RunState, x: number, y: number, radius: number, damage: number, owner: number, rocket?: RocketFx): void {
-  state.events.push({ type: 'explosion', x, y, radius });
-  const targets = state.hash.query(x, y, radius, [], state.balance.boss.radius);
+/** 폭발: 반경 안 적에게 피해. 로켓 능력이 실려 있으면 부식·밀어내기(보스 제외)·불길을 더한다. 수류탄은 피해 반경보다 넓게 밀어낸다 (결정 94) */
+function explode(state: RunState, x: number, y: number, spec: ExplodeSpec, owner: number): void {
+  if (spec.flash) {
+    flashBurst(state, x, y, spec.radius);
+    return;
+  }
+  const { radius, damage, rocket, push } = spec;
+  state.events.push({ type: 'explosion', x, y, radius, ...(push ? { push } : {}) });
+  const reach = push ? radius * state.balance.items.pushRadiusMul : radius;
+  const targets = state.hash.query(x, y, reach, [], state.balance.boss.radius);
   for (const e of targets) {
     if (!e.alive) continue;
-    const rr = radius + e.radius;
     const d2 = distSq(x, y, e.x, e.y);
-    if (d2 >= rr * rr || !sees(state, { x, y }, e)) continue; // 벽 너머로는 폭발이 닿지 않는다
-    damageEnemy(state, e, damage, owner, true);
+    if (d2 >= (reach + e.radius) ** 2 || !sees(state, { x, y }, e)) continue; // 벽 너머로는 폭발이 닿지 않는다
+    if (d2 < (radius + e.radius) ** 2) damageEnemy(state, e, damage, owner, true);
+    if (push && e.alive) blastPush(state, e, x, y, reach, push);
     if (!rocket || !e.alive) continue;
     if (rocket.corrode) applyCorrode(state, e);
     if (rocket.push > 0 && e.kind !== 'boss' && !e.suppressed) {
@@ -770,7 +777,7 @@ function updateProjectiles(state: RunState, dt: number): void {
       if (hitsWall(state, pr.x, pr.y)) {
         // 벽에 닿은 탄은 멈추고, 폭발하는 탄은 벽 앞에서 터진다
         pr.alive = false;
-        if (pr.explode) explode(state, pr.x - sx, pr.y - sy, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
+        if (pr.explode) explode(state, pr.x - sx, pr.y - sy, pr.explode, pr.owner);
         else state.events.push({ type: 'wallHit', x: pr.x - sx, y: pr.y - sy, friendly: true });
         break;
       }
@@ -795,7 +802,7 @@ function updateProjectiles(state: RunState, dt: number): void {
         if (shooter) shooter.shotsHit += 1;
       }
       if (pr.explode) {
-        explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
+        explode(state, pr.x, pr.y, pr.explode, pr.owner);
         pr.alive = false;
         break;
       }
@@ -832,7 +839,7 @@ function updateProjectiles(state: RunState, dt: number): void {
     }
     pr.travelLeft -= dist;
     if (pr.alive && pr.travelLeft <= 1e-6) {
-      if (pr.explode) explode(state, pr.x, pr.y, pr.explode.radius, pr.explode.damage, pr.owner, pr.explode.rocket);
+      if (pr.explode) explode(state, pr.x, pr.y, pr.explode, pr.owner);
       else if (!pr.counted && pr.owner >= 0) onShotMissed(state, pr.owner);
       pr.alive = false;
     }

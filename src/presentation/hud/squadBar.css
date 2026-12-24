@@ -452,6 +452,20 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   border-radius: 50%;
 }
 
+.sb-item.it-alien_grenade::before {
+  background: #7d4bd1;
+  border-radius: 50%;
+}
+
+.sb-item.it-flashbang::before {
+  background: #d8f6ff;
+}
+
+.sb-item.it-stealth_smoke::before {
+  background: #7fa3b4;
+  border-radius: 3px;
+}
+
 .sb-item.it-medkit::before {
   background: linear-gradient(#ff5d6c, #ff5d6c) center / 5px 1px no-repeat, linear-gradient(#ff5d6c, #ff5d6c) center / 1px 5px no-repeat, #e4ebe6;
 }

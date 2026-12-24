@@ -75,7 +75,7 @@ export const FOUNDRY_PROJECTS: readonly FoundryProjectDef[] = [
     prereq: 'analysis:fragments', cost: { alloy: 15 }, minEngineers: 8, baseDays: 6, creditTags: [], effect: { salvage: true }, appliedBy: 'meta',
   },
   {
-    id: 'foundry:stun-plus', name: '제압 충격기 강화', description: '제압 가능 HP 기준 25% → 40%, 작전당 2회.',
+    id: 'foundry:stun-plus', name: '제압 충격기 강화', description: '제압 가능 HP 기준 25% → 40%, 재사용 대기 절반.',
     prereq: 'equipment:stun-device', cost: { alloy: 10, core: 1 }, minEngineers: 10, baseDays: 6, creditTags: [], effect: {}, appliedBy: 'sim',
   },
   {

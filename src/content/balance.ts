@@ -553,7 +553,14 @@ export const BALANCE = {
    * 소형 장비 명령 사용 (분대 설계 12.4, 결정 36) [잠정 수치]. 수류탄의 피해·반경·사거리·탄속은 grenade 를 쓴다.
    * throwBusy/medkitBusy: 사용하는 동안 사격을 멈추는 시간. medkitRange: 구급 키트 대상 탐색 거리, medkitReach: 손이 닿는 거리,
    * medkitMoveMax: 대상까지 달려가는 최대 시간(넘으면 취소), medkitHealFrac: 서 있는 대원 회복량(최대 HP 비율).
-   * alienGrenade: 투척탄(수류탄보다 강함) 피해·반경 배율. smoke: 은폐 연막탄 구름. stimInvuln: 전투 자극제 무적 시간.
+   * alienGrenade: 투척탄(수류탄보다 강함) 피해·반경·밀어내기 배율. smoke: 은폐 연막탄 구름. stimInvuln: 전투 자극제 무적 시간.
+   * 쿨타임은 장비 데이터(items.ts effect.cooldown)에 있다. twinCooldownMul: 같은 장비를 두 칸에 들었을 때의 쿨타임 배율 (결정 94).
+   * push: 수류탄이 밀어내는 거리(폭심). 피해 반경의 pushRadiusMul 배까지 밀고, 끝에서는 pushFalloff 만큼 약하다.
+   *   pushSec 동안 밀려난다. 분대에서 pushSquadRadius 안의 적은 분대 쪽으로는 밀리지 않는다. pushWeight: 무거운 적의 배율.
+   * flash: 섬광탄. flashStop 초 멈추고(무거운 적은 flashHeavyMul 배) flashDaze 초 더 느리다. 보스는 느려지기만 한다.
+   * smokeSlow·smokeLostSec·smokeLoseRange: 연막에 분대를 놓친 무리의 이동 배율, 놓친 채로 있는 시간, 분대가 다 숨었을 때 놓치는 거리.
+   * escape: 자동 투척에서 가는 길 앞 escapeAhead 자리에 적이 escapeCount 이상이면 길을 연다.
+   * stun: 제압 충격기의 거리와 제압할 수 있는 체력 비율(plus 는 개량 공방 강화). haste: 이동 장비의 배율과 시간.
    */
   items: {
     throwBusy: 0.4,
@@ -564,10 +571,36 @@ export const BALANCE = {
     medkitHealFrac: 0.5,
     alienGrenadeDamageMul: 1.5,
     alienGrenadeRadiusMul: 1.15,
-    smokeRadius: 130,
-    smokeDuration: 8,
+    alienGrenadePushMul: 1.25,
+    twinCooldownMul: 0.7,
+    push: 150,
+    pushRadiusMul: 1.5,
+    pushFalloff: 0.5,
+    pushSec: 0.3,
+    pushSquadRadius: 260,
+    pushWeight: { brute: 0.5, elite: 0.6, huge: 0.25, rival: 0.6 },
+    flashRadius: 170,
+    flashStop: 1.6,
+    flashHeavyMul: 0.5,
+    flashDaze: 2.4,
+    flashSlow: 0.5,
+    flashBossSlow: 0.7,
+    escapeAhead: 95,
+    escapeCount: 6,
+    smokeRadius: 150,
+    smokeDuration: 7,
+    smokeSlow: 0.5,
+    smokeLostSec: 2.5,
+    smokeLoseRange: 260,
     smokeReduction: 0.5,
     stimInvuln: 5,
+    stunRange: 140,
+    stunHpFrac: 0.25,
+    stunHpFracPlus: 0.4,
+    stunPlusCooldownMul: 0.5,
+    reflexSpeedMul: 1.25,
+    thrustSpeedMul: 1.2,
+    hasteSec: 10,
   },
   /**
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).
@@ -654,7 +687,7 @@ export const BALANCE = {
   /**
    * 시뮬레이션이 적용하는 개량 공방 효과 [잠정] (src/content/foundry.ts appliedBy 'sim', 05 5.2).
    * 켜진 과제는 launch.campaignMods.foundry 로 온다. 조준경 개량은 foundry.ts effect.scopeAimBonus 를 읽는다.
-   * 제압 충격기 강화(foundry:stun-plus)는 충격기 장비가 런에 아직 없어 적용하지 않는다.
+   * 제압 충격기 강화(foundry:stun-plus)는 items 의 stunHpFracPlus·stunPlusCooldownMul 을 쓴다 (items.ts).
    */
   foundrySim: {
     rocketRadiusMul: 1.2, // foundry:rocket-plus

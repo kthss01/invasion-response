@@ -17,6 +17,7 @@ export type ActionHandler = (code: string, e: KeyboardEvent) => boolean;
 export class Input {
   private held = new Set<string>();
   private handler: ActionHandler | null = null;
+  private release: ((code: string) => void) | null = null;
 
   constructor(target: Window) {
     target.addEventListener('keydown', (e) => {
@@ -31,6 +32,7 @@ export class Input {
     });
     target.addEventListener('keyup', (e) => {
       this.held.delete(e.code);
+      this.release?.(e.code);
     });
     // 포커스를 잃으면 눌린 키가 계속 눌린 상태로 남지 않도록 초기화한다.
     target.addEventListener('blur', () => this.clear());
@@ -38,6 +40,11 @@ export class Input {
 
   onAction(handler: ActionHandler): void {
     this.handler = handler;
+  }
+
+  /** 키를 뗐을 때 (길게 눌러 겨누는 투척) */
+  onRelease(handler: (code: string) => void): void {
+    this.release = handler;
   }
 
   clear(): void {

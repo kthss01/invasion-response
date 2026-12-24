@@ -1,10 +1,11 @@
 // 지상 전투 이펙트 진입점. 렌더러는 이 클래스의 메서드만 부른다.
 // 시뮬레이션 상태와 이벤트를 읽기만 하며, 연출용 난수는 게임 RNG 와 분리되어 있다(rand.ts).
 // 그리는 순서: drawGround(적 아래) → drawMid(탄 다음, 위험 예고·대원보다 아래) → drawTop(글자, 보스 예고가 맨 위)
+import { BALANCE } from '../../content/balance';
 import { isCrowdKind, skinForEnemy, type AlienKind, type CrowdFamily } from '../../content/visuals';
 import type { Enemy, GameEvent, RunState } from '../../simulation/state';
 import { AbilityPulse } from './abilityPulse';
-import { blast, kill, smallKill, type KillInfo } from './blastFx';
+import { blast, flashBang, kill, shoveWave, smallKill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
 import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { BIG_DAMAGE, DamageNumbers } from './damageNumbers';
@@ -111,6 +112,10 @@ export class CombatFx {
         }
         case 'explosion':
           blast(kit, ev.x, ev.y, ev.radius);
+          if (ev.push) shoveWave(kit, ev.x, ev.y, ev.radius * BALANCE.items.pushRadiusMul);
+          break;
+        case 'flashBurst':
+          flashBang(kit, ev.x, ev.y, ev.radius);
           break;
         case 'abilityTriggered':
           this.ability.triggered(ev, this.state);

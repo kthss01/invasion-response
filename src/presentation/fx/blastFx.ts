@@ -41,6 +41,21 @@ export function blast(kit: FxKit, x: number, y: number, radius: number): void {
   }
 }
 
+/** 수류탄 밀어내기: 폭발 뒤 밀리는 범위까지 바닥을 훑는 바람 고리와 먼지 줄기 (결정 94) */
+export function shoveWave(kit: FxKit, x: number, y: number, reach: number): void {
+  kit.ring(x, y, reach, 0.42, '232, 244, 255', 5);
+  kit.burst(x, y, { n: 22, colors: ['#e8f4ff', '#cdb994', '#a8946c'], speed: [reach * 2.6, reach * 4], life: [0.22, 0.4], drag: 4, streak: 3, layer: 'ground', important: true });
+}
+
+/** 섬광탄: 화면을 가리지 않게 짧은 흰 섬광, 범위 끝까지 퍼지는 두 겹 고리, 사방으로 뻗는 빛줄기 */
+export function flashBang(kit: FxKit, x: number, y: number, radius: number): void {
+  kit.flash(x, y, radius * 0.75, 0.08, '#ffffff');
+  kit.flash(x, y, radius * 0.4, 0.2, '#d8f6ff');
+  kit.ring(x, y, radius, 0.3, '255, 255, 255', 9);
+  kit.later(0.06, () => kit.ring(x, y, radius, 0.5, '127, 224, 255', 4));
+  kit.burst(x, y, { n: 26, colors: ['#ffffff', '#d8f6ff', '#fff3b0'], speed: [radius * 2, radius * 4.5], life: [0.12, 0.3], drag: 4, streak: 4, important: true });
+}
+
 interface KillStyle {
   /** 껍질·금속 파편 */
   chunk: readonly string[];

@@ -23,6 +23,7 @@ import { mechTaunt } from './mech';
 import type { Enemy, RunState } from './state';
 import { pathDirection, pathGoalOf, pickSpawn, sees, settle, tooFar } from './walls';
 import { isHeavyContact } from './healthCells';
+import { isBlinded, isLost, isShoved, lostGoal, updatePushes, updateSmokeLure } from './crowdControl';
 
 const scratch: Enemy[] = [];
 
@@ -215,12 +216,14 @@ export function moveEnemies(state: RunState, dt: number): void {
   updateControllers(state, dt); // 통제체 보충·정신 교란 (03 3.6.4)
   updateTroopers(state, dt); // 강습체 투척·포효 (03 3.6.4)
   updateBreakers(state, dt); // 돌파체 표적 고정·돌진 (03 5.3, 예고·돌진 동안은 여기서 움직인다)
+  updatePushes(state, dt); // 수류탄에 밀려나는 적 (결정 94)
+  updateSmokeLure(state); // 연막탄: 분대를 놓친 무리
   for (const e of state.enemies) {
     if (!e.alive) continue;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.orbitReady > 0) e.orbitReady -= dt;
     if (e.kind === 'boss' || e.suppressed || e.fixed || e.rival || e.drone) continue; // 응답회는 rival/cell.ts, 보수 드론은 machineSupport.ts 가 움직인다. 제압된 포획 대상·구조물은 제자리에 남는다(재배치도 하지 않음)
-    if (isCrowdFrozen(e) || !glidesOnGround(e) || isGrabbing(e) || isBreaching(e) || isPsiHeld(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체, 시민을 붙잡은 번식체
+    if (isCrowdFrozen(e) || !glidesOnGround(e) || isGrabbing(e) || isBreaching(e) || isPsiHeld(e) || isShoved(e)) continue; // 무리장을 잃고 굳은 무리원, 강하 중인 강하체, 시민을 붙잡은 번식체
     // 너무 멀어진 일반 적은 분대 주변 생성 위치로 옮겨 압력을 유지한다.
     if (state.objective.kind !== 'defend' && tooFar(state, e, farSq)) {
       const pt = spawnPoint(state);
@@ -228,13 +231,14 @@ export function moveEnemies(state: RunState, dt: number): void {
       e.y = pt.y;
       continue;
     }
-    const t = pathGoalOf(state, e) ?? bystanderTarget(state, e) ?? (e.role === 'infector' ? infectorTarget(state, e) : e.breach ? breakerTarget(state, e) : enemyTarget(state, e)); // 번식체는 시민을, 돌파체는 고정한 대원을 먼저 노린다
+    const lost = isLost(e);
+    const t = lost ? lostGoal(state, e) : pathGoalOf(state, e) ?? bystanderTarget(state, e) ?? (e.role === 'infector' ? infectorTarget(state, e) : e.breach ? breakerTarget(state, e) : enemyTarget(state, e)); // 번식체는 시민을, 돌파체는 고정한 대원을 먼저 노린다
     const dx = t.x - e.x;
     const dy = t.y - e.y;
     const d = Math.hypot(dx, dy);
     // 원거리 개체: 조준 중에는 정지, 유지 거리 안으로는 접근하지 않는다.
     let limit = d;
-    if (e.ranged) {
+    if (e.ranged && !lost) {
       if (e.ranged.mode === 'aim') continue;
       limit = d - state.balance.ranged[e.ranged.kind].holdDistance;
       if (limit <= 0) {
@@ -244,8 +248,8 @@ export function moveEnemies(state: RunState, dt: number): void {
     }
     if (d > 1e-6) {
       const step = Math.min(e.speed * enemySpeedMul(state, e) * crowdSpeedMul(state, e) * assaultSpeedMul(state, e) * dt, limit); // 제압 사격 감속·무리장 곁 가속
-      const way = pathDirection(state, e, t); // 실내 맵에서 가려 있으면 길을 따라간다
-      const turn = way ? 0 : crowdSteerAngle(state, e, d); // 측면 우회는 곧장 보일 때만
+      const way = lost ? null : pathDirection(state, e, t); // 실내 맵에서 가려 있으면 길을 따라간다
+      const turn = way || lost ? 0 : crowdSteerAngle(state, e, d); // 측면 우회는 곧장 보일 때만
       if (way) {
         e.x += way.x * step;
         e.y += way.y * step;
@@ -279,7 +283,7 @@ export function applyContactDamage(state: RunState): void {
     let hitter: Enemy | null = null;
     let heavy = false;
     for (const e of scratch) {
-      if (!e.alive || isCrowdFrozen(e) || isPsiHeld(e)) continue; // 굳은 무리원, 공포·지배에 걸린 적은 접촉 피해가 없다
+      if (!e.alive || isCrowdFrozen(e) || isPsiHeld(e) || isShoved(e) || isBlinded(e)) continue; // 굳은 무리원, 공포·지배에 걸린 적, 밀려나거나 눈이 먼 적은 접촉 피해가 없다
       const rr = p.radius + e.radius;
       if (distSq(p.x, p.y, e.x, e.y) < rr * rr && e.contactDamage > maxDamage) {
         hitter = e;

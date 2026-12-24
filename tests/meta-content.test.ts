@@ -132,7 +132,7 @@ describe('장비', () => {
     for (const id of ['heavy_ammo_belt', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
     for (const id of ['assault_quick_hands', 'sniper_quick_hands']) expect(findAbility(id), id).toBeUndefined();
     expect(RELOAD_MODS.ammoShareReloadMul).toBe(0.7);
-    expect(findItem('grenade')?.effect.uses).toBeGreaterThan(0); // 수류탄: 작전당 사용 횟수 제한
+    expect(findItem('grenade')?.effect.cooldown).toBeGreaterThan(0); // 수류탄: 횟수 제한 없이 쿨타임 (결정 94)
   });
 
   it('능력 트리(07): 병과마다 12개, 발동 방식이 자동(패시브·쿨다운·작전당 횟수)이고 아이콘이 있다', () => {

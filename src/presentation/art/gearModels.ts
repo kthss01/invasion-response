@@ -253,6 +253,17 @@ export const GEAR_MODELS: Readonly<Record<string, Model>> = {
     g.part().limb([-5, -1, 3.4], 0.8, [-7, -2, 6], 0.7, LEATHER);
     g.limb([5, -1, 3.4], 0.8, [7, -2, 6], 0.7, LEATHER);
   }),
+  flashbang: (g) => {
+    // 구멍 뚫린 원통과 흰 띠, 사방으로 튀는 불꽃
+    g.limb([0, 0, -6], 3.4, [0, 0, 2.6], 3.4, METAL);
+    for (const z of [-4.6, -1.4, 1.6]) g.part().limb([0, 0, z - 0.5], 3.7, [0, 0, z + 0.5], 3.7, z === -1.4 ? WHITE : DARK);
+    for (const z of [-3, 0.2]) for (const x of [-1.8, 1.8]) g.box([x, 3.2, z], [0.8, 0.6, 0.8], DARK);
+    lever(g, 5);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.5;
+      g.part().ball([Math.cos(a) * 9, 0, Math.sin(a) * 8 - 1], [1.1, 1.1, 1.1], G_BLUE);
+    }
+  },
   stealth_smoke: (g) => {
     const SMOKE = mat('#4c5660', '#717d88', '#9ba7b1', '#cdd6dd');
     for (const [x, z, r] of [[5, 2, 3.4], [8, 5, 3], [4.6, 7, 3.6], [9.4, 0.4, 2.2], [0.6, 9.4, 2.4]] as const) g.part().ball([x, -3, z], r, SMOKE);

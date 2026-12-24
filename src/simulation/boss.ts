@@ -5,6 +5,7 @@ import { activeCount, finalizeSquad } from './squad';
 import { objectiveAchieved } from './objectives';
 import { ticksPerSecond, type Enemy, type RunState, type VictoryReason } from './state';
 import { wardStopsDash } from './psi';
+import { controlSpeedMul } from './crowdControl';
 import { pathDirection, shove } from './walls';
 import type { ObjectiveKind } from '../content/chapters';
 
@@ -56,7 +57,7 @@ export function updateBoss(state: RunState, dt: number): void {
       const dy = p.y - boss.y;
       const d = Math.hypot(dx, dy);
       if (d > 1e-6) {
-        const stepLen = Math.min(boss.speed * dt, d);
+        const stepLen = Math.min(boss.speed * controlSpeedMul(state, boss) * dt, d); // 섬광탄에 느려진다
         const way = pathDirection(state, boss, p);
         shove(state, boss, (way ? way.x : dx / d) * stepLen, (way ? way.y : dy / d) * stepLen);
       }

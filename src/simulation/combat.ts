@@ -27,6 +27,14 @@ export function enemyStableId(e: Enemy): string {
   return e.kind;
 }
 
+/** 포획 대상을 처치하지 않고 제압한다 (체력이 기준 이하로 내려갔거나 제압 충격기를 썼을 때) */
+export function suppressTarget(e: Enemy): void {
+  e.hp = Math.max(1, e.hp);
+  e.suppressed = true;
+  e.speed = 0;
+  e.contactDamage = 0;
+}
+
 /**
  * 적에게 피해를 준다. 이미 죽은 적은 무시하므로 같은 적이 두 번 사망 처리되지 않는다.
  * @param owner 피해를 준 대원 index (처치 기록·처치 시 재장전 능력). 분대 장치 피해는 -1
@@ -82,10 +90,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (hpDamage <= 0) return false;
   // 포획 대상: HP 가 임계값 이하가 되면 처치되지 않고 제압된다(치명타여도 HP 1 이상 유지).
   if (enemy.captureHp > 0 && enemy.hp <= enemy.captureHp) {
-    enemy.hp = Math.max(1, enemy.hp);
-    enemy.suppressed = true;
-    enemy.speed = 0;
-    enemy.contactDamage = 0;
+    suppressTarget(enemy);
     return false;
   }
   if (enemy.hp > 0) return false;

@@ -11,6 +11,7 @@ import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { squadGunStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
 import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
+import { controlSpeedMul } from './crowdControl';
 import { shove } from './walls';
 
 const SCRATCH: Enemy[] = [];
@@ -114,7 +115,7 @@ export function enemySpeedMul(state: RunState, e: Enemy): number {
   if ((e.fx.stunLeft ?? 0) > 0) return 0; // 경직탄 (결정 54)
   const pin = e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
   const mg = (e.fx.mgSlowLeft ?? 0) > 0 ? (e.fx.mgSlowMul ?? 1) : 1;
-  return Math.min(pin, mg) * link; // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
+  return Math.min(pin, mg, controlSpeedMul(state, e)) * link; // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
 }
 
 /** 기관총 제압 (12.8): 맞은 적 감속, 중첩 없이 시간만 다시 건다 */
@@ -228,7 +229,8 @@ export function abilityMobilityMul(state: RunState, s: Soldier): number {
 
 /** 분대 이동 배율: 전투 처치 */
 export function squadFxSpeedMul(state: RunState): number {
-  return state.squadFx.careLeft > 0 ? 1 + state.balance.abilityFx.combatCare.speedBonus : 1;
+  const care = state.squadFx.careLeft > 0 ? 1 + state.balance.abilityFx.combatCare.speedBonus : 1;
+  return state.squadFx.hasteLeft > 0 ? care * state.squadFx.hasteMul : care; // 반응 촉진제·추진 보조 장치 (items.ts)
 }
 
 /** 개량 공방 과제가 켜져 있는가 (launch.campaignMods.foundry, 예: 'foundry:rocket-plus') */
@@ -479,6 +481,7 @@ function tickTimers(state: RunState, dt: number): void {
   f.shelterLeft = Math.max(0, f.shelterLeft - dt);
   f.careLeft = Math.max(0, f.careLeft - dt);
   f.moraleLeft = Math.max(0, f.moraleLeft - dt);
+  f.hasteLeft = Math.max(0, f.hasteLeft - dt);
   if (f.smokes.length > 0) {
     for (const z of f.smokes) z.left -= dt;
     f.smokes = f.smokes.filter((z) => z.left > 0);
@@ -493,6 +496,9 @@ function tickTimers(state: RunState, dt: number): void {
     if ((fx.stunLeft ?? 0) > 0) fx.stunLeft = Math.max(0, fx.stunLeft! - dt);
     if ((fx.jamLeft ?? 0) > 0) fx.jamLeft = Math.max(0, fx.jamLeft! - dt);
     if ((fx.shareLeft ?? 0) > 0) fx.shareLeft = Math.max(0, fx.shareLeft! - dt);
+    if ((fx.blindLeft ?? 0) > 0) fx.blindLeft = Math.max(0, fx.blindLeft! - dt);
+    if ((fx.dazeLeft ?? 0) > 0) fx.dazeLeft = Math.max(0, fx.dazeLeft! - dt);
+    if ((fx.lostLeft ?? 0) > 0) fx.lostLeft = Math.max(0, fx.lostLeft! - dt);
   }
 }
 

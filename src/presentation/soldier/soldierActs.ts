@@ -43,7 +43,7 @@ export function actOfEvent(ev: GameEvent): { index: number; kind: SoldierActKind
       if (ev.kind === 'rocket') return { index: ev.index, kind: 'rocket' };
       return null;
     case 'itemUsed':
-      if (ev.itemId.includes('grenade')) return { index: ev.index, kind: 'throw' };
+      if (ev.itemId.includes('grenade') || ev.itemId === 'flashbang' || ev.itemId === 'stealth_smoke') return { index: ev.index, kind: 'throw' };
       if (ev.itemId === 'medkit') return { index: ev.index, kind: 'heal' };
       return null;
     case 'squadHeal':

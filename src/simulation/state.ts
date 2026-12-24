@@ -142,8 +142,8 @@ export interface Soldier {
   grenadeTimer: number; // 다음 수류탄 판단까지 남은 시간
   firedTick: number; // 마지막 발사 틱 (표시용 총구 섬광), 없으면 -1
   kitTimer: number; // 병과 보조 행동(로켓·회복)까지 남은 시간
-  /** 소모형 장비 남은 사용 횟수 (장비 ID → 횟수) */
-  itemUses: Record<string, number>;
+  /** 작전 중 쓰는 장비의 쿨타임 (장비 ID → 남은 초와 이번 쿨타임의 전체 길이). left 가 0 이면 준비됐다. 가진 장비만 들어 있다 (결정 94) */
+  itemCooldowns: Record<string, ItemCooldown>;
   /** 진행 중인 소형 장비 사용 (구급 키트: 대상에게 달려가는 중·처치 중). 없으면 null (items.ts) */
   itemAction: ItemAction | null;
   /** 소형 장비 사용으로 사격을 멈추는 남은 시간(초) (분대 설계 12.4) */
@@ -191,6 +191,12 @@ export interface RocketFx {
   fire: boolean;
 }
 
+/** 장비 쿨타임 (items.ts) */
+export interface ItemCooldown {
+  left: number;
+  max: number;
+}
+
 /** 분대 자리에 깐 연막 (원거리 피해 감소) */
 export interface SmokeZone {
   x: number;
@@ -198,6 +204,8 @@ export interface SmokeZone {
   radius: number;
   left: number;
   reduction: number;
+  /** 은폐 연막탄: 무리가 분대를 놓친다 (crowdControl.ts). 능력으로 까는 연막에는 없다 */
+  conceal?: true;
 }
 
 /** 화력 폭풍 불길 (주기마다 반경 안 적에게 피해) */
@@ -219,6 +227,9 @@ export interface SquadFx {
   careLeft: number;
   /** 사기 진작 남은 시간 (12.10) */
   moraleLeft: number;
+  /** 이동 장비(반응 촉진제·추진 보조 장치)의 남은 시간과 분대 이동 배율 */
+  hasteLeft: number;
+  hasteMul: number;
   smokes: SmokeZone[];
   fires: FireZone[];
 }
@@ -240,6 +251,17 @@ export interface EnemyFx {
   stunLeft?: number;
   /** 탄막 조준 봉쇄 남은 시간 (중화기, 결정 54). 원거리 적이 조준하지 못한다 */
   jamLeft?: number;
+  /** 폭발에 밀려나는 남은 시간과 남은 거리 (결정 94, crowdControl.ts) */
+  pushLeft?: number;
+  pushX?: number;
+  pushY?: number;
+  /** 섬광탄: 눈이 멀어 멈춘 시간, 그 뒤까지 느려지는 시간 */
+  blindLeft?: number;
+  dazeLeft?: number;
+  /** 연막탄: 분대를 놓친 남은 시간과 맴도는 연막의 가운데 */
+  lostLeft?: number;
+  lostX?: number;
+  lostY?: number;
 }
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
@@ -387,6 +409,15 @@ export interface Hazard {
   kind: 'artillery' | 'pulse' | 'selfDestruct' | 'landing' | 'grenade';
 }
 
+/** 폭발 탄의 효과. push 는 밀어내는 거리(폭심 기준), flash 는 피해 없이 눈을 멀게 한다 */
+export interface ExplodeSpec {
+  radius: number;
+  damage: number;
+  rocket?: RocketFx;
+  push?: number;
+  flash?: true;
+}
+
 /** 아군 탄 종류 (표시 구분용) */
 export type ProjectileKind = SquadWeaponKind | 'rocket' | 'grenade';
 
@@ -408,7 +439,9 @@ export interface Projectile {
   /** 이미 맞힌 적 id (관통 탄이 같은 적을 두 번 맞히지 않게) */
   hitIds: number[];
   /** 폭발 탄이면 반경·피해 (처음 닿거나 이동이 끝나면 터진다) */
-  explode: { radius: number; damage: number; rocket?: RocketFx } | null;
+  explode: ExplodeSpec | null;
+  /** 소형 장비로 던진 것이면 장비 ID (그림·소리 구분) */
+  itemId?: string;
   /** 지휘 개체·엘리트·보스에게 주는 피해 배율 */
   eliteMul: number;
   /** 명중 기록 여부 (탄 하나는 한 번만 명중으로 센다) */
@@ -522,7 +555,9 @@ export type GameEvent =
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind; tracer?: boolean }
   /** 저격총 치명타 명중 ("치명!" 표시·전용 소리, 12.9) */
   | { type: 'critHit'; index: number; id?: number; x: number; y: number; damage: number }
-  | { type: 'explosion'; x: number; y: number; radius: number }
+  | { type: 'explosion'; x: number; y: number; radius: number; push?: number }
+  /** 섬광탄이 터졌다 (결정 94) */
+  | { type: 'flashBurst'; x: number; y: number; radius: number; targets: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }
   | { type: 'xpPicked'; value: number }
   /** 공생 겔 통이 나타남 / 확보됨(lootPicked 도 함께 나온다) / 시간이 다 되어 부서짐 (simulation/gel.ts) */
@@ -640,7 +675,7 @@ export type GameEvent =
   /** 재기·생명선으로 쓰러진 대원이 일어남 */
   | { type: 'soldierRevived'; index: number; x: number; y: number }
   /** 연막 전개 (표시용) */
-  | { type: 'smokeDeployed'; x: number; y: number; radius: number; duration: number }
+  | { type: 'smokeDeployed'; x: number; y: number; radius: number; duration: number; conceal?: true }
   /** 뱀서 전환 (결정 79, shift.ts): 조각을 주움 / 분대 레벨이 오름 (x, y = 분대 중심) */
   | { type: 'shardPicked'; x: number; y: number; value: number; index: number }
   | { type: 'squadLevelUp'; level: number; x: number; y: number }
@@ -862,7 +897,7 @@ export function createRunState(
     commands: [],
     commandLog: [],
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
-    squadFx: { shelterLeft: 0, careLeft: 0, moraleLeft: 0, smokes: [], fires: [] },
+    squadFx: { shelterLeft: 0, careLeft: 0, moraleLeft: 0, hasteLeft: 0, hasteMul: 1, smokes: [], fires: [] },
     commandLeader: run.squadBonus === false ? -1 : findCommandLeader(run.squad),
     events: [],
     nextId: 1,

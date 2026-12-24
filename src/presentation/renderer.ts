@@ -332,6 +332,9 @@ export class Renderer {
         case 'explosion':
           this.shake = Math.max(this.shake, 0.14);
           break;
+        case 'flashBurst':
+          this.shake = Math.max(this.shake, 0.1);
+          break;
         case 'squadHeal':
           if (this.heals.length < MAX_HEALS) {
             this.heals.push({ x: ev.x, y: ev.y, radius: ev.radius, life: HEAL_LIFE, seed: (ev.x * 0.21 + ev.y * 0.17) % 6.28 });

@@ -43,7 +43,8 @@ export interface AbilityIcon {
 export interface ItemCount {
   id: string;
   name: string;
-  uses: number;
+  /** 재사용까지 남은 초 (올림). 0 이면 준비됐다 */
+  left: number;
 }
 
 export interface SquadBarMember {
@@ -195,7 +196,7 @@ export function abilityIcons(state: RunState, s: Soldier): AbilityIcon[] {
 
 function itemCounts(s: Soldier): ItemCount[] {
   const out: ItemCount[] = [];
-  for (const [id, uses] of Object.entries(s.itemUses)) out.push({ id, name: findItem(id)?.name ?? id, uses });
+  for (const [id, cd] of Object.entries(s.itemCooldowns)) out.push({ id, name: findItem(id)?.name ?? id, left: Math.ceil(cd.left) });
   return out;
 }
 

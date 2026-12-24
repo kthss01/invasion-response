@@ -62,9 +62,9 @@ describe('아이템 바 모델 (12.4)', () => {
     const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', loadout: kit(['grenade', 'medkit']) }), soldier({ id: 'b', loadout: kit(['scope']) })]);
     const m = itemBarModel(s);
     expect(m.map((x) => x.hotkey)).toEqual([1, 2]);
-    expect(m[0].slots.map((x) => [x.itemId, x.key, x.uses, x.usable])).toEqual([
-      ['grenade', '1', 2, true],
-      ['medkit', '⇧1', 1, false],
+    expect(m[0].slots.map((x) => [x.itemId, x.key, x.left, x.usable])).toEqual([
+      ['grenade', '1', 0, true],
+      ['medkit', '⇧1', 0, false],
     ]);
     expect(m[0].slots[1].reason).toContain('치료할 아군');
     expect(m[1].slots).toEqual([]);

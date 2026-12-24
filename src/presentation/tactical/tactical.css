@@ -183,8 +183,48 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   background: #12171a;
 }
 
-.tac-slot.blocked .tac-uses,
-.tac-slot.blocked .tac-key {
+/* 쿨타임: 아이콘 위의 가림막이 시계 방향으로 걷히고 가운데에 남은 초가 보인다 */
+.tac-veil {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background: conic-gradient(rgba(95, 143, 110, 0.55) calc(360deg - var(--left, 0deg)), rgba(4, 8, 10, 0.72) 0);
+}
+
+.tac-slot.cooling .tac-veil {
+  display: block;
+}
+
+.tac-slot.cooling > canvas:not(.off) {
+  display: block;
+}
+
+.tac-slot.cooling > .off {
+  display: none;
+}
+
+.tac-slot.ready {
+  animation: tac-ready 0.7s ease-out;
+}
+
+@keyframes tac-ready {
+  0% {
+    outline: 5px solid #ffffff;
+    transform: scale(1.25);
+  }
+
+  40% {
+    outline: 4px solid #ffd166;
+  }
+
+  100% {
+    outline: 1px solid #5f8f6e;
+    transform: none;
+  }
+}
+
+.tac-slot.blocked .tac-key,
+.tac-slot.blocked .tac-quick {
   color: #747c80;
 }
 
@@ -201,19 +241,24 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   animation: tac-deny 0.35s ease;
 }
 
-.tac-uses {
+.tac-cd {
   position: absolute;
-  right: 1px;
-  bottom: 0;
-  font: 800 11px/12px var(--mono, monospace);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 15px/1 var(--mono, monospace);
   color: #fff;
   text-shadow:
     1px 1px 0 #000,
     -1px -1px 0 #000;
 }
 
-.tac-slot.empty .tac-uses {
-  color: #ff7b7b;
+.tac-quick {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font: 800 11px/12px var(--mono, monospace);
+  color: #7fe0ff;
 }
 
 .tac-key {

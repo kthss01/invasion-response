@@ -23,8 +23,12 @@ export interface ItemEffect {
   rangeMul?: number;
   /** 기동력 가산 (wu/s). 무거운 방어구는 음수 (설계 3.3: 방어구 무게) */
   mobility?: number;
-  /** 작전당 사용 횟수 (소모형 장비: 수류탄 등, 분대 설계 3.4) */
-  uses?: number;
+  /** 작전 중 쓰는 장비의 재사용 대기 시간(초). 횟수 제한은 없다 (결정 94, 분대 설계 12.4) */
+  cooldown?: number;
+  /** 같은 묶음(sharedGroup, 없으면 같은 장비)을 든 다른 대원도 이 시간은 기다린다. 무적·회복·정지가 끊이지 않게 막는다 */
+  sharedCooldown?: number;
+  /** 함께 기다리는 장비 묶음 */
+  sharedGroup?: string;
   /** 주무기 탄창 배율 (확장 탄창 1.5, 분대 설계 3.5) */
   magazineMul?: number;
 }
@@ -112,12 +116,16 @@ export const ITEMS: readonly ItemDef[] = [
   },
   // 소형 장비 (1칸). 처음부터 제작 가능
   {
-    id: 'medkit', slot: 'item', name: '구급 키트', description: '쓰러진 대원을 즉시 안정화 (작전당 1회)',
-    craftCost: { sample: 15 }, effect: { uses: 1 },
+    id: 'medkit', slot: 'item', name: '구급 키트', description: '쓰러진 대원을 즉시 안정화하거나 다친 대원의 HP 절반을 회복',
+    craftCost: { sample: 15 }, effect: { cooldown: 60, sharedCooldown: 30 },
   },
   {
-    id: 'grenade', slot: 'item', name: '수류탄', description: '범위 폭발 (작전당 2회). 폭발 처치는 무기 파편을 남기지 않는다',
-    craftCost: { sample: 10 }, effect: { uses: 2 },
+    id: 'grenade', slot: 'item', name: '수류탄', description: '범위 폭발. 둘레의 무리를 바깥으로 밀어내 길을 연다 (보스는 밀리지 않는다). 폭발 처치는 무기 파편을 남기지 않는다',
+    craftCost: { sample: 10 }, effect: { cooldown: 14 },
+  },
+  {
+    id: 'flashbang', slot: 'item', name: '섬광탄', description: '넓은 범위의 적이 1.6초 멈췄다가 한동안 느려지고, 준비하던 공격이 끊긴다. 피해는 없고, 보스는 느려지기만 한다',
+    craftCost: { sample: 10, alloy: 5 }, effect: { cooldown: 24, sharedCooldown: 8 },
   },
   {
     id: 'scope', slot: 'item', name: '조준경', description: '조준 +10, 사거리 증가',
@@ -133,24 +141,24 @@ export const ITEMS: readonly ItemDef[] = [
   },
   // 소형 장비: 연구로 열린다 (05 4.1 해부 해금, 4.3 장비 연구). 효과 수치 [잠정]
   {
-    id: 'stun_device', slot: 'item', name: '제압 충격기', description: '근처 생포 가능 적의 HP가 25% 이하이면 제압 (작전당 1회)',
-    craftCost: { alloy: 10 }, unlock: 'craft:stun_device', effect: { uses: 1 },
+    id: 'stun_device', slot: 'item', name: '제압 충격기', description: '근처 생포 가능 적의 HP가 25% 이하이면 제압',
+    craftCost: { alloy: 10 }, unlock: 'craft:stun_device', effect: { cooldown: 20 },
   },
   {
-    id: 'reflex_stim', slot: 'item', name: '반응 촉진제', description: '10초 동안 분대 이동 +25% (작전당 1회)',
-    craftCost: { sample: 20 }, unlock: 'craft:reflex_stim', effect: { uses: 1 },
+    id: 'reflex_stim', slot: 'item', name: '반응 촉진제', description: '10초 동안 분대 이동 +25% (추진 보조 장치와 겹치지 않는다)',
+    craftCost: { sample: 20 }, unlock: 'craft:reflex_stim', effect: { cooldown: 40, sharedCooldown: 25, sharedGroup: 'haste' },
   },
   {
     id: 'carapace_plate', slot: 'item', name: '갑주 보강판', description: '최대 HP +15',
     craftCost: { sample: 10, alloy: 10 }, unlock: 'craft:carapace_plate', effect: { maxHp: 15 },
   },
   {
-    id: 'alien_grenade', slot: 'item', name: '투척탄', description: '외계 수류탄형 범위 폭발 (작전당 2회, 수류탄보다 강함)',
-    craftCost: { sample: 15, alloy: 5 }, unlock: 'craft:alien_grenade', effect: { uses: 2 },
+    id: 'alien_grenade', slot: 'item', name: '투척탄', description: '외계 수류탄형 범위 폭발. 수류탄보다 세고 더 멀리 밀어낸다',
+    craftCost: { sample: 15, alloy: 5 }, unlock: 'craft:alien_grenade', effect: { cooldown: 16 },
   },
   {
-    id: 'thrust_pack', slot: 'item', name: '추진 보조 장치', description: '10초 동안 분대 이동 +20% (작전당 2회)',
-    craftCost: { alloy: 15 }, unlock: 'craft:thrust_pack', effect: { uses: 2 },
+    id: 'thrust_pack', slot: 'item', name: '추진 보조 장치', description: '10초 동안 분대 이동 +20% (반응 촉진제와 겹치지 않는다)',
+    craftCost: { alloy: 15 }, unlock: 'craft:thrust_pack', effect: { cooldown: 30, sharedCooldown: 25, sharedGroup: 'haste' },
   },
   {
     id: 'mimic_sensor', slot: 'item', name: '위장 감지기', description: '근처의 위장한 적을 드러낸다',
@@ -161,32 +169,32 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 15, alloy: 10 }, unlock: 'craft:toxin_liner', effect: {},
   },
   {
-    id: 'brood_inhibitor', slot: 'item', name: '번식 억제제', description: '감염 1회 무효',
-    craftCost: { sample: 25 }, unlock: 'craft:brood_inhibitor', effect: { uses: 1 },
+    id: 'brood_inhibitor', slot: 'item', name: '번식 억제제', description: '감염을 막는 약제 (작전 중 효과는 준비 중)',
+    craftCost: { sample: 25 }, unlock: 'craft:brood_inhibitor', effect: {},
   },
   {
     id: 'repair_drone', slot: 'item', name: '수리 드론', description: '주변 대원을 천천히 회복시키는 드론 (의무병)',
     craftCost: { alloy: 20, core: 1 }, unlock: 'craft:repair_drone', classes: ['support'], effect: {},
   },
   {
-    id: 'deploy_plate', slot: 'item', name: '전개 장갑판', description: '설치형 엄폐판 (작전당 1회)',
-    craftCost: { alloy: 20 }, unlock: 'craft:deploy_plate', effect: { uses: 1 },
+    id: 'deploy_plate', slot: 'item', name: '전개 장갑판', description: '설치형 엄폐판 (작전 중 효과는 준비 중)',
+    craftCost: { alloy: 20 }, unlock: 'craft:deploy_plate', effect: {},
   },
   {
     id: 'impact_plate', slot: 'item', name: '충격 흡수 갑판', description: '근접 피해 −20% (돌격병)',
     craftCost: { alloy: 20 }, unlock: 'craft:impact_plate', classes: ['assault'], effect: {},
   },
   {
-    id: 'combat_stim', slot: 'item', name: '전투 자극제', description: '5초 무적 (작전당 1회)',
-    craftCost: { sample: 30 }, unlock: 'craft:combat_stim', effect: { uses: 1 },
+    id: 'combat_stim', slot: 'item', name: '전투 자극제', description: '자신이 5초 동안 무적',
+    craftCost: { sample: 30 }, unlock: 'craft:combat_stim', effect: { cooldown: 75 },
   },
   {
     id: 'rebreather', slot: 'item', name: '호흡 보호구', description: '포박 면역',
     craftCost: { alloy: 10, sample: 10 }, unlock: 'craft:rebreather', effect: {},
   },
   {
-    id: 'stealth_smoke', slot: 'item', name: '은폐 연막탄', description: '연막 안의 대원이 받는 원거리 피해 감소 (작전당 2회, 의무병)',
-    craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', classes: ['support'], effect: { uses: 2 },
+    id: 'stealth_smoke', slot: 'item', name: '은폐 연막탄', description: '7초 연막. 무리가 분대를 놓치고 연막 둘레를 느리게 헤매며, 연막 안의 대원은 원거리 피해를 덜 받는다 (의무병)',
+    craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', classes: ['support'], effect: { cooldown: 28, sharedCooldown: 16 },
   },
   {
     id: 'personal_shield', slot: 'item', name: '개인 보호막', description: '첫 피격 무효, 30초 뒤 재충전',
@@ -210,6 +218,9 @@ export const ITEMS: readonly ItemDef[] = [
 
 /** 새 캠페인 시작 재고 [잠정] */
 export const STARTING_INVENTORY: Readonly<Record<string, number>> = { medkit: 1, grenade: 2 };
+
+/** 새 캠페인에서 수류탄을 이미 들고 있는 첫 분대원 수 [잠정] */
+export const STARTING_GRENADIERS = 2;
 
 export function findItem(id: string): ItemDef | undefined {
   return ITEMS.find((i) => i.id === id);

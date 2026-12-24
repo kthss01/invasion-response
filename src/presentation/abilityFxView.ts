@@ -157,10 +157,10 @@ export function drawFieldFxOver(
   inView: (x: number, y: number, m: number) => boolean,
 ): void {
   const fx = state.squadFx;
-  const sm = ABILITY_FX.smoke;
   for (let i = 0; i < fx.smokes.length; i++) {
     const z = fx.smokes[i];
     if (!inView(z.x, z.y, z.radius)) continue;
+    const sm = z.conceal ? ABILITY_FX.concealSmoke : ABILITY_FX.smoke; // 은폐 연막탄은 푸른 잿빛으로 구분한다
     const fade = Math.min(1, z.left / ABILITY_FX.fadeSec);
     // 뭉게구름: 반경 안 여러 덩어리가 천천히 돌며 부푼다. 짙은 연막(감소율 큼)은 더 진하다
     const dense = z.reduction >= 0.5 ? 1.25 : 1;

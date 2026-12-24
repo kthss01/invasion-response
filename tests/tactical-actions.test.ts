@@ -30,7 +30,7 @@ describe('명령 큐 (결정적 입력)', () => {
       for (const m of s.squad) {
         m.hp = m.maxHp = 1e6;
         m.loadout.items = ['grenade', 'medkit'];
-        m.itemUses = { grenade: 2, medkit: 1 };
+        m.itemCooldowns = { grenade: { left: 0, max: 0 }, medkit: { left: 0, max: 0 } };
       }
       for (let i = 0; i < 40 * HZ; i++) {
         setMoveInput(s, Math.cos(i / 200), Math.sin(i / 300));
@@ -48,7 +48,7 @@ describe('명령 큐 (결정적 입력)', () => {
     const b = play(a.commandLog);
     expect(a.commandLog.length).toBe(3);
     expect(b.commandLog).toEqual(a.commandLog);
-    const sig = (s: RunState) => JSON.stringify([s.tick, s.kills, s.enemies.length, s.squad.map((m) => [m.x, m.y, m.hp, m.itemUses]), s.dropship]);
+    const sig = (s: RunState) => JSON.stringify([s.tick, s.kills, s.enemies.length, s.squad.map((m) => [m.x, m.y, m.hp, m.itemCooldowns]), s.dropship]);
     expect(sig(b)).toBe(sig(a));
   });
 
@@ -99,20 +99,20 @@ describe('아이템 바 칸 (12.4)', () => {
     ]);
   });
 
-  it('사용 불가 사유: 쓰러짐·업는 중·횟수 0·대상 없음·미연결 장비·칸 없음', () => {
+  it('사용 불가 사유: 쓰러짐·업는 중·재사용 대기·대상 없음·칸 없음', () => {
     const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', loadout: kit(['medkit', 'stun_device']) }), soldier({ id: 'b' })]);
     const [a, b] = s.squad;
     expect(itemBlockReason(s, a, 0)).toBe('noTarget'); // 다친 아군이 없다
-    expect(itemBlockReason(s, a, 1)).toBe('unsupported');
+    expect(itemBlockReason(s, a, 1)).toBe('noTarget'); // 제압할 생포 대상이 없다
     expect(itemBlockReason(s, a, 2)).toBe('noSlot');
     b.hp = 50;
     expect(itemBlockReason(s, a, 0)).toBeNull();
     a.carrying = 1;
     expect(itemBlockReason(s, a, 0)).toBe('carrying');
     a.carrying = -1;
-    a.itemUses.medkit = 0;
-    expect(itemBlockReason(s, a, 0)).toBe('empty');
-    a.itemUses.medkit = 1;
+    a.itemCooldowns.medkit.left = 5;
+    expect(itemBlockReason(s, a, 0)).toBe('cooldown');
+    a.itemCooldowns.medkit.left = 0;
     a.state = 'downed';
     expect(itemBlockReason(s, a, 0)).toBe('down');
   });
@@ -160,7 +160,7 @@ describe('구급 키트 (12.4)', () => {
     expect(treatStart).toBeGreaterThan(0);
     expect(a.itemAction).toBeNull();
     expect(b.hp).toBe(20 + b.maxHp * BALANCE.items.medkitHealFrac);
-    expect(a.itemUses.medkit).toBe(0);
+    expect(a.itemCooldowns.medkit.left).toBeGreaterThan(50); // 처치를 마친 때부터 돈다
     expect(s.events.some((e) => e.type === 'itemUsed' && e.itemId === 'medkit')).toBe(true);
   });
 
@@ -171,7 +171,7 @@ describe('구급 키트 (12.4)', () => {
     queueCommand(s, { type: 'useItem', soldier: 'a', slot: 0, target: null });
     run(s, 3);
     expect(b.stabilized).toBe(true);
-    expect(a.itemUses.medkit).toBe(0);
+    expect(a.itemCooldowns.medkit.left).toBeGreaterThan(50);
 
     const t = squadRun(quietBalance(noFire), [soldier({ id: 'a', loadout: kit(['medkit']) }), soldier({ id: 'b' })]);
     t.squad[1].hp = 50;
@@ -181,7 +181,7 @@ describe('구급 키트 (12.4)', () => {
     t.events.length = 0;
     step(t);
     expect(t.squad[0].itemAction).toBeNull();
-    expect(t.squad[0].itemUses.medkit).toBe(1);
+    expect(t.squad[0].itemCooldowns.medkit.left).toBe(0);
     expect(t.events.find((e) => e.type === 'itemFailed')).toMatchObject({ reason: 'noTarget' });
   });
 });
@@ -198,7 +198,7 @@ describe('그 밖의 소형 장비', () => {
     queueCommand(s, { type: 'useItem', soldier: 'a', slot: 1, target: null });
     step(s);
     expect(a.invuln).toBeCloseTo(BALANCE.items.stimInvuln - DT, 6);
-    expect(a.itemUses.combat_stim).toBe(0);
+    expect(a.itemCooldowns.combat_stim.left).toBeGreaterThan(70);
   });
 
   it('투척 직후 사격 정지 시간 동안은 다른 장비를 쓸 수 없다(busy)', () => {

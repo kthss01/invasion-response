@@ -214,6 +214,7 @@ const SIMPLE: Record<string, SoundId> = {
   critHit: 'crit_hit',
   soldierRevived: 'revive',
   smokeDeployed: 'smoke_pop',
+  flashBurst: 'flash_bang',
   // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
   dropshipInbound: 'dropship_inbound',
   dropshipLanded: 'dropship_land',
@@ -238,9 +239,13 @@ const SILENT_EVENTS = new Set([
 export const ITEM_SOUND: Readonly<Record<string, SoundId | null>> = {
   grenade: 'item_throw',
   alien_grenade: 'item_throw',
+  flashbang: 'item_throw',
   stealth_smoke: 'item_throw',
   medkit: null, // 처치 완료 때 squadHeal → squad_heal
   combat_stim: 'item_stim',
+  reflex_stim: 'item_stim',
+  thrust_pack: 'item_stim',
+  stun_device: 'elite_suppressed',
 };
 
 export function itemSound(itemId: string | undefined): SoundId | null {

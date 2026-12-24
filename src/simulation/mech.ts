@@ -472,7 +472,7 @@ function advanceRepair(state: RunState, s: Soldier, amount: number): void {
 /** 분대에 이 기갑병을 일으킬 수단이 남아 있는가: 의무병, 구급 키트, 다른 기갑병의 수리 안개 */
 export function repairMeans(state: RunState, d: Soldier): boolean {
   if (!canRepair(d)) return false;
-  return state.squad.some((s) => s.state === 'active' && ((s.classId === 'support' && !s.mech) || (s.itemUses.medkit ?? 0) > 0 || (inSuit(s) && hasAbility(s, 'mech_repair_mist'))));
+  return state.squad.some((s) => s.state === 'active' && ((s.classId === 'support' && !s.mech) || s.itemCooldowns.medkit !== undefined || (inSuit(s) && hasAbility(s, 'mech_repair_mist'))));
 }
 
 /** 대원만 빼낸다: 슈트를 잃고, 빼낸 대원이 바로 업는다 */

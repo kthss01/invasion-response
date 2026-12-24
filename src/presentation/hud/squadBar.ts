@@ -1,7 +1,7 @@
 // 작전 중 분대 초상화 HUD (결정 29, docs/design/02-squad-system.md 11.1) — 화면 상단 한 줄 대원 카드.
 // 카드: 절차 생성 초상(병과 색 테두리, 기지 화면과 같은 soldierPortrait — 대원마다 얼굴, 체력 상태·강화에 따라 다시 그림),
 // 이름·별명, 계급장, 병과 표식, HP·탄창 막대,
-// 능력 아이콘(쿨다운 원형 진행), 소형 장비 남은 횟수, 이번 작전 처치 수.
+// 능력 아이콘(쿨다운 원형 진행), 소형 장비 재사용 시간, 이번 작전 처치 수.
 // 상태: 피격 번쩍, 쓰러짐 흑백 + 출혈 초, 업힘(업은 대원), 전사 검은 띠·인식표, 장전 띠, 분대장 표식, 툴팁.
 // DOM 은 처음 한 번 만들고, 이후에는 값이 바뀐 부분만 고친다(매 프레임 재생성 금지).
 import './squadBar.css';
@@ -294,13 +294,13 @@ export class SquadBar {
 
     this.updateAbilities(c, m.abilities);
 
-    const itemsKey = m.items.map((i) => `${i.id}:${i.uses}`).join(',');
+    const itemsKey = m.items.map((i) => `${i.id}:${i.left}`).join(',');
     if (itemsKey !== c.last.itemsKey) {
       c.last.itemsKey = itemsKey;
       c.items.replaceChildren(
         ...m.items.map((i) => {
-          const n = el('span', `sb-item it-${i.id}${i.uses <= 0 ? ' used' : ''}`, `${i.uses}`);
-          n.title = `${i.name} 남은 ${i.uses}회`;
+          const n = el('span', `sb-item it-${i.id}${i.left > 0 ? ' used' : ''}`, i.left > 0 ? `${i.left}` : '✓');
+          n.title = i.left > 0 ? `${i.name} 재사용까지 ${i.left}초` : `${i.name} 준비됨`;
           return n;
         }),
       );
