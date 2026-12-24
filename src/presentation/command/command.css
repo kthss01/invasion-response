@@ -1352,14 +1352,16 @@
 }
 
 .list-tab {
+  position: relative;
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: var(--control-h);
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 6px 8px !important;
+  padding: 6px 2px !important;
   font-size: 14px !important;
+  white-space: nowrap;
   font-weight: 800;
   background: var(--surface-1);
 }
@@ -1369,13 +1371,106 @@
   background: var(--accent);
 }
 
+/* 탭 네 개가 좁은 칸에 들어가도록 숫자는 오른쪽 위 모서리에 얹는다 (아래 시설 단추의 쪽지와 같은 자리) */
 .list-tab .count {
-  min-width: 20px;
-  padding: 0 5px;
+  position: absolute;
+  top: -7px;
+  right: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  line-height: 16px;
+  text-align: center;
   border-radius: 9px;
   font-size: 11px;
   color: #f4f1e6;
   background: var(--cc-ink);
+}
+
+/* 눌러서 갈 수 있는 줄 (진행 중인 작업·할 일·위기, 결정 93) */
+.q-link {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  letter-spacing: 0;
+  border-width: 2px !important;
+  box-shadow: 0 2px 0 var(--cc-ink) !important;
+}
+
+.q-link:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.q-meter {
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--cc-ink);
+}
+
+.q-text .q-meter,
+.q-meter i {
+  display: block;
+}
+
+.q-meter i {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--c-action);
+}
+
+.until.is-idle {
+  color: var(--ink-3);
+}
+
+/* '본부' 칸: 할 일은 시설 그림, 위기는 왼쪽 띠 색 */
+.hq-item .q-text b,
+.hq-finished .q-text b {
+  font-size: var(--fs-small);
+  line-height: 1.35;
+}
+
+.hq-item.tone-risk {
+  box-shadow:
+    inset 4px 0 0 var(--c-risk),
+    0 2px 0 var(--cc-ink) !important;
+}
+
+.hq-item.tone-caution {
+  box-shadow:
+    inset 4px 0 0 var(--c-caution),
+    0 2px 0 var(--cc-ink) !important;
+}
+
+.hq-item.tone-risk,
+.hq-item.tone-caution {
+  padding-left: 12px;
+}
+
+.hq-item.tone-risk small:first-child {
+  color: var(--c-risk);
+}
+
+.hq-item.tone-caution small:first-child {
+  color: var(--c-caution);
+}
+
+.hq-go {
+  flex: none;
+  color: var(--c-action);
+  font-size: 11px;
+}
+
+.hq-notice {
+  padding: 6px 10px;
+  border-left: 3px solid var(--c-safe);
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  background: var(--surface-1);
+}
+
+.hq-finished canvas {
+  flex: none;
 }
 
 .list-filters {

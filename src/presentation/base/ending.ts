@@ -59,7 +59,7 @@ export interface EndingView {
 }
 
 export interface EndingCallbacks {
-  /** 기지로 (캠페인은 계속된다: 일반 작전) */
+  /** 지구본으로 (캠페인은 계속된다: 일반 작전) */
   toBase(): void;
   /** 타이틀로 */
   toTitle(): void;
@@ -213,7 +213,7 @@ export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRende
   const foot = el('footer', 'defeat-foot');
   foot.append(
     el('span', 'defeat-epitaph', '하늘은 조용해졌다. 기록은 남는다.'),
-    button('기지로 (일반 작전 계속)', () => cb.toBase(), 'primary ending-base'),
+    button('지구본으로 (일반 작전 계속)', () => cb.toBase(), 'primary ending-base'),
     button('타이틀로', () => cb.toTitle(), 'ending-title'),
   );
   root.append(foot);

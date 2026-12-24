@@ -1,10 +1,9 @@
 // 기지 화면 공용 조각: 콜백·그리기 옵션 타입, DOM 도우미, 재료 비용·병과·계급 표식, 표적 칸.
-// 지휘실·출격 준비(view.ts)와 시설 화면(정비소·연구실·훈련소·병영)이 함께 쓴다. 상태를 바꾸지 않는다.
+// 출격 준비(view.ts)와 시설 화면(정비소·연구실·훈련소·병영)이 함께 쓴다. 상태를 바꾸지 않는다.
 import { recordMarks } from '../enhanced/marks';
 import { fatigueStage, fatigueText } from '../../content/fatigue';
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, MATERIAL_NAMES, RANK_NAMES } from '../../content/content';
-import type { CellStatus } from '../basebuild/model';
 import type { ClassId, EnhanceKind, MissionOffer, RankIndex, SoldierRecord, TargetPriority, WeaponTier } from '../../squad/contract';
 import { TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
 import { targetIcon } from './tacticIcons';
@@ -45,8 +44,6 @@ export interface BaseCallbacks {
   /** 연구 고르기 (오른쪽 큰 그림·설명). 다른 탭에서 부르면 연구실로 옮긴다 */
   onPickResearch?(id: string): void;
   onFold?(key: string): void;
-  /** 지휘실 지하 격자 모든 층 펼치기·접기 */
-  onToggleHubFloors?(): void;
   onLaunch(): void;
   /** 출격 준비에서 분대 고르기: 그 분대로 칸을 다시 채운다 (결정 80) */
   onPickSquad?(squadId: string): void;
@@ -65,11 +62,11 @@ export interface BaseCallbacks {
   onRequestRecruit?(): void;
   onSquadAssign?(soldierId: string, squadId: string | null): void;
   onExit(): void;
-  /** 지휘실 지하 격자 칸 (vm.base 가 있을 때). 없으면 칸 클릭은 무시 */
-  onBaseCell?(floor: number, col: number, status: CellStatus): void;
-  /** "기지 건설" 단면도 화면 열기. 없으면 버튼을 숨긴다 */
+  /** "기지 건설" 메뉴의 내용 (결정 93, presentation/basebuild). 다시 그려도 같은 단면도를 이어 쓴다. 없으면 안내만 보인다 */
+  buildPanel?(): HTMLElement | null;
+  /** "기지 건설" 메뉴 열기. 없으면 버튼을 숨긴다 */
   onOpenBuild?(): void;
-  /** 지구 상황판(지휘소) 열기 (앱 통합, 작업 A). 없으면 버튼을 숨긴다 */
+  /** 지구본(기본 화면)으로 (결정 93). 없으면 버튼을 숨긴다 */
   onOpenCommand?(): void;
   /** 격납고 메뉴의 내용 (결정 89, presentation/hangar). 다시 그려도 같은 화면을 이어 쓴다. 없으면 안내만 보인다 */
   hangarPanel?(): HTMLElement | null;

@@ -25,6 +25,18 @@ export const PAL: Readonly<Record<string, string>> = {
 const art = (rows: string[]): PixelArt => ({ rows, palette: PAL });
 
 export const ICONS = {
+  // 기지 단면: 지면 아래 방 네 칸과 가운데 승강 통로
+  build: art([
+    '....sss....',
+    '....sws....',
+    'GGGGsssGGGG',
+    'AAAAAsAAAAA',
+    'AbbbAsAyyyA',
+    'AbwbAsAywyA',
+    'AAAAAsAAAAA',
+    'AgwgAsAkkkA',
+    'AAAAAsAAAAA',
+  ]),
   ops: art([
     '...rrrrr...',
     '..rrrrrrr..',

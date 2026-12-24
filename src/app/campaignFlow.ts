@@ -1,4 +1,5 @@
-// 캠페인 화면 흐름 (작업 명세 03 7단계): 타이틀 → 기지 ↔ 지구 상황판(시간 진행·사건 카드) → 출격 → 런 → 디브리핑 → 기지.
+// 캠페인 화면 흐름 (작업 명세 03 7단계, 결정 93): 타이틀 → 지구본(시간 진행·사건 카드) ↔ 시설 화면 → 출격 → 런 → 디브리핑 → 지구본.
+// 지구본이 기본 화면이다. 새 캠페인·이어하기·귀환·엔딩 뒤에 바로 열리고, 시설 화면에서 나오면 지구본으로 돌아온다.
 // 화면(타이틀·기지·지휘소·디브리핑)은 각 세션이 만든 컨트롤러를 그대로 쓰고, 이 파일은 캠페인 상태·저장·전환만 맡는다.
 // 런 자체(고정 스텝 루프·HUD)는 app.ts 가 돌리고, 끝나면 finishRun(state) 으로 넘겨받는다.
 import { STORY_CHAPTER_COUNT } from '../content/missions';
@@ -34,6 +35,7 @@ import { campaignToEndingView, EndingScreen } from '../presentation/base/ending'
 import { buildDebrief, DebriefScreen } from '../presentation/base/debrief';
 import type { BaseTab } from '../presentation/base/model';
 import { CommandScreen } from '../presentation/command/commandScreen';
+import type { CommandViewModel } from '../presentation/command/model';
 import { TitleScreen } from '../presentation/title/titleScreen';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from '../presentation/title/model';
 import { applyAudioSettings, MOCK_CREDITS, settingsFromAudio } from '../presentation/title/preview';
@@ -46,6 +48,7 @@ import type { MissionOffer, RunLaunch } from '../squad/contract';
 import type { AirRunHandle } from '../presentation/air/airMode';
 import type { PrologueScreen } from '../presentation/prologue/prologueScreen';
 import { deliver } from './alertDesk';
+import type { HqBriefing } from './hqSummary';
 import { InterceptPicker } from './interceptPicker';
 import { HangarScreen } from '../presentation/hangar/hangarView';
 import { MissionScenes, type MissionSceneHost } from './missionScenes';
@@ -112,8 +115,12 @@ export class CampaignFlow {
   /** 지금 캠페인 (타이틀에서 고르기 전에는 null) */
   campaign: CampaignState | null = null;
   screen: CampaignScreen | null = null;
+  /** 새로 남긴 알림을 아직 지구본에서 보이지 않았다: 다음에 지구본을 열 때 '본부' 칸부터 보인다 */
+  private freshBriefing = false;
   /** 지휘소 시계 (저장하지 않음) */
   clock: CommandClock = createCommandClock();
+  /** 지구본 '본부' 칸에 남겨 둔 알림 (저장하지 않음). 시설에 다녀와도 남고, 날이 바뀌면 지운다 */
+  briefing: HqBriefing | null = null;
   /** 마지막 저장 실패 사유 (검증용) */
   saveError: string | null = null;
   private title: TitleScreen | null = null;
@@ -220,8 +227,8 @@ export class CampaignFlow {
     // 시작 설정 화면(결정 49)에서 고른 본부 지역·난이도. 없으면 기본(동아시아·보통)
     this.campaign = newCampaign(seed, choice ? { hqRegion: choice.hqRegion, difficulty: choice.difficulty } : {});
     this.clock = createCommandClock();
-    this.persist(); // 프롤로그보다 먼저 저장한다: 보다가 닫아도 이어하기로 기지부터 시작한다
-    const begin = (): void => this.toBase('hub', ['새 캠페인을 시작했습니다. 지구 상황판에서 시간을 흘리거나 작전실에서 출격하세요.']);
+    this.persist(); // 프롤로그보다 먼저 저장한다: 보다가 닫아도 이어하기로 지구본부터 시작한다
+    const begin = (): void => this.toHome(['새 캠페인을 시작했습니다. 지구본의 작전 핀을 눌러 출격하거나, 스캔(Space)으로 시간을 흘려 다음 사건을 기다리세요.']);
     if (this.app.prologueOnStart) void this.showPrologue('본부로', begin);
     else begin();
   }
@@ -252,7 +259,7 @@ export class CampaignFlow {
     const same = this.campaign !== null && this.campaign.seed === c.seed && nowHour(this.campaign) === nowHour(c);
     this.campaign = c;
     if (!same) this.clock = createCommandClock();
-    // 패배한 캠페인은 패배 화면으로 (시간이 더 흐르지 않으므로 기지로 가지 않는다)
+    // 패배한 캠페인은 패배 화면으로 (시간이 더 흐르지 않으므로 지구본으로 가지 않는다)
     if (campaignLost(c)) {
       this.showDefeat(c);
       return;
@@ -264,11 +271,14 @@ export class CampaignFlow {
       const r = abandonActiveMission(c);
       if (r.ok) {
         this.campaign = r.campaign;
-        notices.push(`중단된 작전 「${r.debrief.title}」은 철수로 처리했습니다.`, ...this.reportReturn(c, r.campaign, r.debrief, offer));
+        notices.push(`중단된 작전 「${r.debrief.title}」은 철수로 처리했습니다.`);
+        this.reportReturn(c, r.campaign, r.debrief, offer);
         this.persist();
       }
     }
-    this.toBase('hub', notices);
+    // 타이틀에 다녀온 것뿐이면 본부 알림도 그대로 둔다
+    if (same && notices.length === 0) this.toCommand();
+    else this.toHome(notices);
   }
 
   /** 캠페인 패배 화면 (작업 C 40edc5d): 새 캠페인 또는 타이틀. 버튼·Esc 를 누르면 화면이 스스로 숨긴 뒤 콜백을 부른다 */
@@ -278,11 +288,11 @@ export class CampaignFlow {
     this.defeat.show(campaignToDefeatView(c), { restart: () => this.startNew(), toTitle: () => this.showTitle() });
   }
 
-  /** 캠페인 엔딩 (작업 04): 챕터 7 승리 디브리핑 뒤 한 번. 닫으면 기지(일반 작전 계속) 또는 타이틀 */
-  showEnding(c: CampaignState, notices: string[] = []): void {
+  /** 캠페인 엔딩 (작업 04): 챕터 7 승리 디브리핑 뒤 한 번. 닫으면 지구본(일반 작전 계속) 또는 타이틀 */
+  showEnding(c: CampaignState, notices: string[] = [], finishedResearch: readonly string[] = []): void {
     this.enter('ending');
     this.ending ??= new EndingScreen(this.host);
-    this.ending.show(campaignToEndingView(c), { toBase: () => this.toBase('hub', notices), toTitle: () => this.showTitle() });
+    this.ending.show(campaignToEndingView(c), { toBase: () => this.toHome(notices, finishedResearch), toTitle: () => this.showTitle() });
   }
 
   toBase(tab: BaseTab = 'hub', notices: string[] = [], missionId?: string, finishedResearch: readonly string[] = []): void {
@@ -306,13 +316,31 @@ export class CampaignFlow {
       },
       { portrait: soldierPortrait, missionScene: (m, cls) => this.scenes.picture(m, cls) },
     );
-    if (campaignComplete(c)) notices = [...notices, '모든 스토리 작전을 마쳤습니다. 캠페인 승리! (이어서 일반 작전을 할 수 있습니다)'];
-    if (campaignLost(c)) notices = [...notices, '협약 지역이 너무 많이 이탈해 방위 협약이 무너졌습니다. 캠페인 패배 — 지구 상황판의 시간은 더 흐르지 않습니다.'];
+    if (campaignLost(c)) notices = [...notices, '협약 지역이 너무 많이 이탈해 방위 협약이 무너졌습니다. 캠페인 패배 — 시간은 더 흐르지 않습니다.'];
     this.base.show(campaignToBaseVm(c, { notices, finishedResearch }), tab, missionId);
+  }
+
+  /** 기본 화면(지구본)으로 돌아오며 본부 알림을 새로 남긴다 (결정 93) */
+  toHome(notices: string[] = [], finishedResearch: readonly string[] = []): void {
+    this.setBriefing(notices, finishedResearch);
+    this.toCommand();
+  }
+
+  private setBriefing(notices: string[], finishedResearch: readonly string[] = []): void {
+    this.briefing = this.campaign && notices.length + finishedResearch.length > 0 ? { notices, finishedResearch, day: this.campaign.day } : null;
+    this.freshBriefing = this.briefing !== null;
+  }
+
+  private commandVm(c: CampaignState): CommandViewModel {
+    if (this.briefing && c.day > this.briefing.day) this.briefing = null;
+    return campaignToCommandVm(c, this.clock, this.briefing);
   }
 
   toCommand(): void {
     if (!this.campaign) return this.showTitle();
+    pruneAlerts(this.campaign, this.clock);
+    // 패배한 캠페인: 남은 보고(패배 카드 포함)를 읽으면 패배 화면, 읽을 것이 없으면 바로 패배 화면
+    if (campaignLost(this.campaign) && this.clock.alerts.length === 0) return this.showDefeat(this.campaign);
     this.enter('command');
     this.command ??= new CommandScreen(this.host, {
       toggleScan: () => {
@@ -389,20 +417,26 @@ export class CampaignFlow {
         }
         const tab = ACTION_TABS[actionId];
         if (tab) this.toBase(tab);
+        // 패배한 캠페인의 마지막 보고를 넘기면 패배 화면
+        else if (this.campaign && campaignLost(this.campaign) && this.clock.alerts.length === 0) this.showDefeat(this.campaign);
         else this.refreshCommand();
       },
       // 아래 메뉴 "격납고" = 전체 화면 격납고 (지상 분대 출격 준비는 작전실·브리핑으로 간다)
       openFacility: (id) => (id === 'hangar' && this.openHangar()) || this.toBase(SHORTCUT_TABS[id]),
+      openResearchReport: (id) => {
+        this.toBase('lab');
+        this.base?.openResearch(id);
+      },
       exit: () => this.showTitle(),
     });
-    pruneAlerts(this.campaign, this.clock);
-    this.command.show(campaignToCommandVm(this.campaign, this.clock));
+    this.command.show(this.commandVm(this.campaign), this.freshBriefing ? 'hq' : undefined);
+    this.freshBriefing = false;
   }
 
   private refreshCommand(): void {
     if (!this.campaign || this.screen !== 'command') return;
     pruneAlerts(this.campaign, this.clock);
-    this.command?.update(campaignToCommandVm(this.campaign, this.clock));
+    this.command?.update(this.commandVm(this.campaign));
   }
 
   // ─── 요격 → 공중전 → 결과 ─────────────────────────
@@ -510,7 +544,7 @@ export class CampaignFlow {
     return this.running !== null;
   }
 
-  /** 작전에 나간 동안 벌어진 일을 지휘소 카드로 쌓고(결정 74), 기지에 띄울 안내 한 줄을 돌려준다 */
+  /** 작전에 나간 동안 벌어진 일을 지구본의 카드·소식으로 쌓고(결정 74), 지구본보다 먼저 시설 화면으로 갈 때 띄울 안내를 돌려준다 */
   private reportReturn(before: CampaignState, after: CampaignState, debrief: MissionDebrief, offer: MissionOffer): string[] {
     const alerts = returnAlerts(this.clock, before, after, debrief, offer);
     // 방금 다녀온 일이 먼저, 떠나기 전에 읽지 않은 보고는 그 뒤에
@@ -520,7 +554,7 @@ export class CampaignFlow {
     const n = this.clock.alerts.length;
     const news = this.clock.news.filter((x) => !seen.has(x.id));
     return [
-      ...(n > 0 ? [`지구 상황판에 읽지 않은 보고 ${n}건: ${this.clock.alerts[0].title}${n > 1 ? ` 외 ${n - 1}건` : ''}`] : []),
+      ...(n > 0 ? [`지구본에 읽지 않은 보고 ${n}건: ${this.clock.alerts[0].title}${n > 1 ? ` 외 ${n - 1}건` : ''}`] : []),
       ...news.filter((x) => x.type === 'missionAftermath').map((x) => `현지 소식: ${x.text}`),
     ];
   }
@@ -535,10 +569,13 @@ export class CampaignFlow {
     const wasComplete = campaignComplete(c);
     const r = applyMissionReport(c, report);
     const notices: string[] = [];
+    /** 병영으로 먼저 갈 때만 덧붙이는 줄: 연구 이름과 지구본에 쌓인 보고. 지구본에는 그림·카드·소식으로 이미 있다 */
+    const away: string[] = [];
     if (r.ok) {
       this.campaign = withEncountered(r.campaign, this.app.runSights());
       this.persist();
-      notices.push(...completionNotices(r.debrief, r.campaign), ...this.reportReturn(c, r.campaign, r.debrief, run.offer));
+      notices.push(...completionNotices({ ...r.debrief, researchCompleted: [] }, r.campaign));
+      away.push(...completionNotices({ researchCompleted: r.debrief.researchCompleted }), ...this.reportReturn(c, r.campaign, r.debrief, run.offer));
     } else {
       notices.push('작전 결과를 반영하지 못했습니다.');
     }
@@ -557,17 +594,20 @@ export class CampaignFlow {
     this.debrief.show(
       view,
       () => {
-        if (ending && this.campaign) return this.showEnding(this.campaign, notices);
-        // 이번에 구한 사람이 있으면 병영에서 바로 고르게 한다 (결정 50). 닫으면 나중에 병영에서 이어서 고른다
+        if (ending && this.campaign) return this.showEnding(this.campaign, notices, finished);
+        // 이번에 구한 사람이 있으면 병영에서 바로 고르게 한다 (결정 50). 병영에서 나오면 지구본이다
         const rescued = r.ok && (r.debrief.rescue?.candidates.length ?? 0) > 0;
-        this.toBase(rescued ? 'barracks' : 'hub', notices, undefined, finished);
-        if (rescued) this.base?.openRescue();
+        if (!rescued) return this.toHome(notices, finished);
+        this.setBriefing(notices, finished);
+        this.toBase('barracks', [...notices, ...away], undefined, finished);
+        this.base?.openRescue();
       },
       // 귀환 결과 → 스킬 트리 (결정 54). 엔딩으로 가는 귀환에서는 버튼을 두지 않는다
       ending
         ? undefined
         : (id) => {
-            this.toBase('barracks', notices, undefined, finished);
+            this.setBriefing(notices, finished);
+            this.toBase('barracks', [...notices, ...away], undefined, finished);
             this.base?.openSkillTree(id);
           },
     );

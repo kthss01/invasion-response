@@ -15,14 +15,14 @@ export interface BaseBuildActions {
   dismantle(floor: number, col: number): void;
   /** 개발·미리보기 전용 시간 진행 (없으면 버튼을 숨긴다) */
   advance?: (days: number) => void;
-  /** 닫기 (없으면 버튼을 숨긴다). 기지 화면에 붙일 때 지휘실로 돌아가게 한다 */
+  /** 닫기 (없으면 버튼을 숨긴다). 기지 화면에 끼워 쓸 때는 왼쪽 메뉴와 Esc 가 나가는 길이라 두지 않는다 */
   close?: () => void;
 }
 
 export class BaseBuildScreen {
   private vm: BaseBuildViewModel | null = null;
   private ui: BaseBuildUiState = initialBuildUi();
-  private readonly root: HTMLDivElement;
+  readonly root: HTMLDivElement;
   private readonly canvas: HTMLCanvasElement;
   private raf = 0;
   private readonly started = performance.now();
@@ -33,15 +33,17 @@ export class BaseBuildScreen {
   private fx: BaseFx[] = [];
   /** 마지막으로 그린 배치 (소유자가 같은 뷰 모델 객체를 고쳐 넘겨도 비교할 수 있게 따로 둔다) */
   private lastLayout: BaseLayout | null = null;
-  private readonly onKey = (e: KeyboardEvent): void => this.handleKey(e);
+  private readonly onKey = (e: KeyboardEvent): void => void this.handleKey(e);
 
   constructor(
     host: HTMLElement,
     private readonly actions: BaseBuildActions,
+    /** 기지 화면의 "기지 건설" 메뉴에 끼운다 (결정 93): 자리와 키 입력은 기지 화면이 맡는다 */
+    private readonly embedded = false,
   ) {
     this.root = document.createElement('div');
-    this.root.className = 'screen basebuild-screen hidden';
-    host.append(this.root);
+    this.root.className = `screen basebuild-screen hidden${embedded ? ' is-embedded' : ''}`;
+    if (!embedded) host.append(this.root);
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'bb-canvas';
     // 화면에서 1.5배 안팎으로 늘려 보이므로 내부 해상도를 2배(고해상도 화면은 더)로 잡아 글자를 또렷하게 한다
@@ -68,7 +70,7 @@ export class BaseBuildScreen {
     this.vm = vm;
     this.lastLayout = vm.layout;
     this.root.classList.remove('hidden');
-    document.addEventListener('keydown', this.onKey);
+    if (!this.embedded) document.addEventListener('keydown', this.onKey);
     this.render();
     this.loop();
   }
@@ -169,23 +171,26 @@ export class BaseBuildScreen {
     this.select(same ? null : cell);
   }
 
-  private handleKey(e: KeyboardEvent): void {
-    if (!this.visible || e.repeat) return;
+  /** 키 입력을 썼으면 true (끼워 쓸 때 기지 화면이 먼저 묻는다). Esc 는 고른 칸이 있을 때만 쓴다 */
+  handleKey(e: KeyboardEvent): boolean {
+    if (!this.visible || e.repeat) return false;
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
+    if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return false;
     if (e.key === 'Escape') {
+      if (!this.ui.selected && !this.actions.close) return false;
       e.preventDefault();
       if (this.ui.selected) this.select(null);
       else this.actions.close?.();
-      return;
+      return true;
     }
     const move: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     const d = move[e.key];
-    if (!d) return;
+    if (!d) return false;
     e.preventDefault();
     const cur = this.ui.selected ?? { floor: 1, col: 0 };
     const floor = Math.min(GRID_FLOORS, Math.max(1, cur.floor + (this.ui.selected ? d[0] : 0)));
     const col = Math.min(GRID_COLS - 1, Math.max(0, cur.col + (this.ui.selected ? d[1] : 0)));
     this.select({ floor, col });
+    return true;
   }
 }

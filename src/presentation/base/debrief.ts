@@ -354,7 +354,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
 
   const foot = el('footer', 'debrief-foot');
   const saved = view.rescue?.saved ?? 0;
-  foot.append(button(saved > 0 ? `기지로 복귀 — 구조한 ${saved}명 만나기` : '기지로 복귀', onContinue, 'primary debrief-continue'));
+  foot.append(button(saved > 0 ? `본부로 복귀 — 구조한 ${saved}명 만나기` : '본부로 복귀', onContinue, 'primary debrief-continue'));
   root.append(foot);
   return root;
 }

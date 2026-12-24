@@ -9,11 +9,11 @@ if (!canvas.getContext('2d')) {
   uiRoot.innerHTML = '<div class="fatal">이 브라우저에서 Canvas 2D를 사용할 수 없어 게임을 실행할 수 없습니다.<br />최신 Chrome, Edge, Firefox 에서 다시 시도해 주세요.</div>';
   throw new Error('Canvas 2D 컨텍스트를 만들 수 없습니다');
 }
-// 화면 흐름: 배포 빌드는 늘 캠페인 흐름(타이틀 → 기지 ↔ 지구 상황판 → 출격 → 디브리핑).
+// 화면 흐름: 배포 빌드는 늘 캠페인 흐름(타이틀 → 지구본 ↔ 시설 화면 → 출격 → 디브리핑 → 지구본).
 // 예전 타이틀·작전 선택 흐름은 런 규칙 검증 스크립트용으로 E2E 빌드의 기본(?campaign 이면 캠페인 흐름), 개발 서버의 ?legacy 에서만 쓴다.
 const flowParams = new URLSearchParams(location.search);
 const legacy = (import.meta.env.MODE === 'e2e' && !flowParams.has('campaign')) || (import.meta.env.DEV && flowParams.has('legacy'));
-// E2E 빌드의 다른 검사들은 새 캠페인이 바로 기지로 간다고 본다. 프롤로그는 ?prologue 를 붙인 검사(e2e-prologue)에서만 켠다.
+// E2E 빌드의 다른 검사들은 새 캠페인이 바로 지구본으로 간다고 본다. 프롤로그는 ?prologue 를 붙인 검사(e2e-prologue)에서만 켠다.
 const prologue = import.meta.env.MODE !== 'e2e' || flowParams.has('prologue');
 const app = new App(canvas, uiRoot, { legacy, prologue });
 warmUpHudShader(document.body); // 출격 순간 HUD 가 처음 그려질 때 멈추지 않게

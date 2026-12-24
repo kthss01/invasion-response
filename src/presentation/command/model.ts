@@ -60,8 +60,10 @@ export interface CommandViewModel {
   alerts: AlertView[];
   /** 시간을 멈추지 않는 소식 (새것부터, 결정 74). 잠깐 떠오르고 왼쪽 '소식'에 남는다 */
   news?: NewsView[];
-  /** 왼쪽 대기열: 예정된 완료·도착 (남은 시간 순) */
+  /** 왼쪽 대기열: 진행 중인 작업과 예정된 완료·도착 (남은 시간 순, 멈춘 것은 뒤에) */
   scheduled: ScheduledView[];
+  /** 왼쪽 '본부' 칸: 본부 알림·다음에 할 일·위기 (결정 93) */
+  hq?: HqView;
 
   // ---- 확장 (7.7 밖, 선택) ----
   /** 조직명 [잠정, 04 문서 9절 결정 5] */
@@ -312,12 +314,40 @@ export interface ScheduledView {
   id: string;
   kind: ScheduledKind;
   label: string;
-  hoursLeft: number;
+  /** 남은 시간. null = 아직 시작하지 않았거나 멈춰 있다 (note 가 이유를 적는다) */
+  hoursLeft: number | null;
+  /** 진행률 0~1 (연구·개량·공사·제작) */
+  frac?: number;
+  /** 덧붙이는 말. 예: "대기", "대기열 2" */
+  note?: string;
+  /** 누르면 열 시설 */
+  go?: ShortcutId;
+}
+
+/** '본부' 칸의 한 줄. go 가 있으면 그 시설, regionId 가 있으면 그 지역으로 간다 */
+export interface HqItemView {
+  id: string;
+  text: string;
+  detail?: string;
+  tone?: 'risk' | 'caution';
+  /** 부족 자원 (결정 51) */
+  shortage?: boolean;
+  go?: ShortcutId;
+  regionId?: RegionId;
+}
+
+/** 지구본 '본부' 칸 (결정 93). 예전 지휘실 첫 화면의 요약 */
+export interface HqView {
+  notices: string[];
+  /** 방금 끝난 연구. 누르면 연구실에서 보고서를 연다 */
+  finished: { id: string; name: string }[];
+  todos: HqItemView[];
+  alerts: HqItemView[];
 }
 
 // ---------- 확장 타입 ----------
 
-export type ShortcutId = 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar' | 'squads';
+export type ShortcutId = 'build' | 'ops' | 'barracks' | 'engineering' | 'lab' | 'training' | 'hangar' | 'squads';
 
 export interface ShortcutView {
   id: ShortcutId;
@@ -329,7 +359,9 @@ export interface ShortcutView {
   disabled?: boolean;
 }
 
+/** 순서 = 숫자 키 1~8. 시설 화면의 왼쪽 메뉴와 같은 번호다 (결정 93) */
 export const DEFAULT_SHORTCUTS: readonly ShortcutView[] = [
+  { id: 'build', label: '기지 건설' },
   { id: 'ops', label: '작전실' },
   { id: 'barracks', label: '병영' },
   { id: 'engineering', label: '정비소' },
@@ -379,7 +411,7 @@ export interface CommandFocus {
 export type MissionFilter = 'all' | 'story' | 'other';
 
 /** 왼쪽 목록 탭 */
-export type ListTab = 'ops' | 'queue' | 'news';
+export type ListTab = 'hq' | 'ops' | 'queue' | 'news';
 
 /** 화면 선택 상태 (캠페인 상태가 아니다) */
 export interface CommandUiState {
@@ -400,8 +432,14 @@ export function unreadNews(vm: CommandViewModel, ui: CommandUiState): number {
   return i < 0 ? news.length : i;
 }
 
+/** '본부' 칸에 보일 것의 수 */
+export function hqCount(vm: CommandViewModel): number {
+  const h = vm.hq;
+  return h ? h.notices.length + h.finished.length + h.todos.length + h.alerts.length : 0;
+}
+
 export function initialCommandUi(vm: CommandViewModel): CommandUiState {
-  return { speed: 1, selectedRegionId: vm.hqRegionId ?? vm.regions[0]?.id ?? null, focus: null, filter: 'all', listTab: 'ops' };
+  return { speed: 1, selectedRegionId: vm.hqRegionId ?? vm.regions[0]?.id ?? null, focus: null, filter: 'all', listTab: hqCount(vm) > 0 ? 'hq' : 'ops' };
 }
 
 /** 브리핑 대상이 아직 있는가 (작전이 끝나거나 접촉이 사라지면 닫는다) */
@@ -471,7 +509,7 @@ export function structureKey(vm: CommandViewModel): string {
     clock: null,
     contacts: vm.contacts.map((c) => ({ ...c, hoursLeft: 0 })),
     missions: vm.missions.map((m) => ({ ...m, hoursLeft: m.hoursLeft === null ? null : 0 })),
-    scheduled: vm.scheduled.map((s) => ({ ...s, hoursLeft: 0 })),
+    scheduled: vm.scheduled.map((s) => ({ ...s, hoursLeft: s.hoursLeft === null ? null : 0 })),
   });
 }
 

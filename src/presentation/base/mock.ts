@@ -264,34 +264,12 @@ export function createMockBase(): BaseViewModel {
       },
     ],
     notices: ['개량 완료: 정밀 회수 기법', '연구 완료: 레이저 무기'],
-    // 지휘실 위기·주의 (결정 52) 목업
-    alerts: [
-      { id: 'panic:eu-west', tone: 'risk', text: '서유럽 공포 5 / 5 — 월말에 이탈할 수 있다', go: 'command' },
-      { id: 'defection', tone: 'caution', text: '협약 이탈 2 / 7개 지역 — 7개면 패배', go: 'command' },
-    ],
     // 분대 설계 3.5 표 [잠정]
     weaponStats: {
       rifle: { magazine: 30, reloadSec: 1.6 },
       shotgun: { magazine: 6, reloadSec: 0.4, perShell: true },
       sniper: { magazine: 5, reloadSec: 2.2 },
       mg: { magazine: 100, reloadSec: 3.5 },
-    },
-    // 전략층 설계 1.2절 시작 상태 + 목업용 장교 훈련 시설·굴착 중 칸 [잠정]
-    layout: {
-      power: { used: 8, supply: 12 },
-      cells: [
-        { floor: 1, col: 3, state: 'built', name: '승강 통로' },
-        { floor: 1, col: 2, state: 'built', name: '위성 관제소' },
-        { floor: 1, col: 1, state: 'built', name: '발전실' },
-        { floor: 1, col: 0, state: 'built', name: '발전실' },
-        { floor: 1, col: 4, state: 'built', name: '장교 훈련 시설', tab: 'training' },
-        { floor: 1, col: 5, state: 'building', name: '연구동', daysLeft: 6 },
-        { floor: 1, col: 6, state: 'empty' },
-        { floor: 2, col: 3, state: 'digging', daysLeft: 3 },
-        { floor: 2, col: 1, state: 'rock', steam: true },
-        { floor: 3, col: 5, state: 'rock', steam: true },
-        { floor: 4, col: 2, state: 'rock', steam: true },
-      ],
     },
   };
   refreshMockChoices(vm);

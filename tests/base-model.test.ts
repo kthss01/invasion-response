@@ -3,8 +3,6 @@ import { createMockBase } from '../src/presentation/base/mock';
 import {
   foundryShortageText,
   researchName,
-  BASE_GRID,
-  layoutCell,
   buildLaunch,
   canAfford,
   checkLaunch,
@@ -88,15 +86,6 @@ describe('기지 화면 모델', () => {
     expect(rankProgress(vm, s).ratio).toBeCloseTo(20 / 90);
     expect(canAfford({ sample: 10, alloy: 0, core: 0 }, { sample: 10 })).toBe(true);
     expect(canAfford({ sample: 9, alloy: 0, core: 0 }, { sample: 10 })).toBe(false);
-  });
-
-  it('기지 단면도 격자: 없는 칸은 암반, 배치가 없어도 1층 승강 통로는 있다', () => {
-    expect(layoutCell(undefined, 1, BASE_GRID.shaftCol)).toMatchObject({ state: 'built', name: '승강 통로' });
-    expect(layoutCell(undefined, 2, BASE_GRID.shaftCol).state).toBe('rock');
-    expect(layoutCell(undefined, 1, 0).state).toBe('rock');
-    const vm = createMockBase();
-    expect(layoutCell(vm.layout, 1, 4)).toMatchObject({ name: '장교 훈련 시설', tab: 'training' });
-    expect(layoutCell(vm.layout, 2, 1)).toMatchObject({ state: 'rock', steam: true });
   });
 });
 

@@ -43,7 +43,7 @@ export interface FrameMetrics {
 
 /**
  * 앱 화면 상태. 시뮬레이션 단계(playing/levelup/ended)와 구분한다.
- * - 캠페인 흐름(기본): title(새 타이틀) → prologue(새 캠페인만) → base(기지) ↔ command(지구 상황판) → run → debrief → base, command → air(요격) → command
+ * - 캠페인 흐름(기본): title(새 타이틀) → prologue(새 캠페인만) → command(지구본) ↔ base(시설 화면) → run → debrief → command, command → air(요격) → command
  * - 예전 흐름(개발·E2E 빌드의 ?legacy): title(예전 타이틀) → select·briefing(작전 선택) 또는 바로 run → result
  * - 테스트 모드(결정 40): title → sandbox(설정) → run(테스트 런) → sandbox(결과). 캠페인 저장·메타와 분리
  */

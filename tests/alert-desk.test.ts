@@ -65,6 +65,13 @@ describe('한 장으로 묶기', () => {
     expect(out.map((a) => a.type)).toEqual(['terror', 'baseReport']);
     expect(out[1].lines).toHaveLength(3);
     expect(out[1].actions.map((a) => a.id)).toEqual(['openEngineering', 'dismiss']);
+    // 가리키는 시설이 다르면 버튼을 하나로 뭉치지 않고 시설마다 둔다 (결정 93)
+    const mixed = foldAlerts([
+      card('facilityDone', { actions: [{ id: 'openBase', label: '기지 건설로' }, { id: 'dismiss', label: '확인' }] }),
+      card('manufactureDone', { actions: [{ id: 'openEngineering', label: '정비소로' }, { id: 'dismiss', label: '확인' }] }),
+      card('recruitArrived', { actions: [{ id: 'openBarracks', label: '병영으로' }, { id: 'dismiss', label: '확인' }] }),
+    ]);
+    expect(mixed[0].actions.map((a) => a.id)).toEqual(['openBase', 'openEngineering', 'openBarracks', 'dismiss']);
   });
 
   it('기다리던 기지 보고에 새 완료를 더해도 한 장이고 줄이 모두 남는다', () => {

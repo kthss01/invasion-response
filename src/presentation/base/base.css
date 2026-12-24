@@ -1,6 +1,6 @@
 /*
  * 기지 화면 배치. 색·글꼴·패널 톤은 style.css(현장 작전 단말기) 변수를 그대로 쓴다.
- * 지휘실은 기지 단면도(장르 요소)로 그린다. 원작 아트·UI 배치·로고는 모사하지 않는다.
+ * 원작 아트·UI 배치·로고는 모사하지 않는다.
  */
 .screen.base-screen {
   z-index: 5;
@@ -140,6 +140,13 @@
   color: var(--accent);
 }
 
+/* 맨 위 지구본 (결정 93): 기본 화면으로 돌아가는 길이라 시설 메뉴와 띄워 둔다 */
+.nav-globe {
+  margin-bottom: 8px;
+  border-left-color: var(--c-ally);
+  color: var(--c-ally);
+}
+
 .nav-key {
   font-family: var(--mono);
   font-size: 11px;
@@ -162,6 +169,25 @@
 .base-main {
   overflow-y: auto;
   padding: 18px 22px 28px;
+}
+
+/* 기지 건설 (결정 93): 단면도가 메뉴 오른쪽 칸을 꽉 채운다 */
+.base[data-tab='hub'] .base-main {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.base[data-tab='hub'] .base-notices {
+  margin: 8px 16px;
+}
+
+.base-section.hub {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  min-height: 420px;
 }
 
 .base-section {
@@ -188,230 +214,6 @@
 .base-section .buttons {
   justify-content: flex-start;
   margin-top: 16px;
-}
-
-/* 지휘실 = 기지 단면도 (지상 줄 + 지하 7열 × 4층, 가운데 승강 통로) */
-.xsection {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--panel-border);
-  background: #07090a;
-}
-
-.xs-surface {
-  position: relative;
-  height: 34px;
-  /* 밤하늘 → 지평선 (픽셀 계단 띠) */
-  background:
-    linear-gradient(0deg, #2b3a2a 0 4px, #1c271c 4px 8px, transparent 8px),
-    linear-gradient(180deg, #0a1220 0%, #14223a 100%);
-  border-bottom: 2px solid #3a4a32;
-}
-
-.xs-sky-label {
-  position: absolute;
-  left: 10px;
-  top: 6px;
-  color: #8fa3b8;
-}
-
-.xs-ground {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-  padding: 8px;
-  background: #0d1210;
-  border-bottom: 3px solid #2a2118;
-}
-
-.xs-room {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px;
-  min-height: 0;
-  text-align: left;
-  background: var(--panel-raised);
-  border: 1px solid var(--panel-border);
-  border-top: 3px solid #7a5a22;
-}
-
-.xs-room strong {
-  font-size: var(--fs-body);
-}
-
-.xs-room:hover:not(:disabled) {
-  border-top-color: var(--accent);
-}
-
-.xs-grid {
-  display: grid;
-  grid-template-columns: 30px repeat(7, 1fr);
-  gap: 4px;
-  padding: 8px;
-  /* 흙 단면 */
-  background:
-    radial-gradient(circle at 20% 30%, rgba(90, 70, 50, 0.18) 0 2px, transparent 3px) 0 0 / 22px 22px,
-    radial-gradient(circle at 70% 60%, rgba(60, 48, 36, 0.22) 0 2px, transparent 3px) 0 0 / 30px 30px,
-    #1a1510;
-}
-
-.xs-floor {
-  align-self: center;
-  color: #8a7a62;
-}
-
-.xs-cell {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-height: 52px;
-  padding: 6px 8px;
-  font-size: 12px;
-  text-align: left;
-  border: 1px solid transparent;
-}
-
-.xs-cell.st-rock {
-  background: repeating-linear-gradient(45deg, #241c15 0 4px, #1e1812 4px 8px);
-  color: #5e5140;
-}
-
-.xs-cell.st-digging {
-  background: repeating-linear-gradient(-45deg, #3a2e1a 0 6px, #2a2214 6px 12px);
-  border-color: #6b5530;
-  color: var(--accent);
-}
-
-.xs-cell.st-empty {
-  background: #0c1012;
-  border: 1px dashed #2c3a40;
-  color: var(--muted);
-}
-
-.xs-cell.st-building {
-  background: repeating-linear-gradient(-45deg, rgba(255, 181, 71, 0.12) 0 6px, transparent 6px 12px), #0e161b;
-  border: 1px dashed var(--accent);
-  color: var(--accent);
-}
-
-.xs-cell.st-built {
-  background: var(--panel-raised);
-  border: 1px solid var(--panel-border);
-  border-top: 2px solid var(--friendly);
-}
-
-.xs-cell.link:hover {
-  border-color: var(--accent);
-}
-
-.xs-cell.shaft {
-  /* 승강 통로: 세로 레일 */
-  background:
-    linear-gradient(90deg, transparent 18%, #3c4a52 18% 22%, transparent 22% 78%, #3c4a52 78% 82%, transparent 82%),
-    #0a0e10;
-  border: 1px solid #2a3a42;
-  border-top-width: 1px;
-  color: var(--muted);
-  align-items: center;
-  text-align: center;
-}
-
-.xs-cell.shaft.st-rock {
-  background: repeating-linear-gradient(45deg, #241c15 0 4px, #1e1812 4px 8px);
-  border-color: transparent;
-}
-
-.xs-cell.steam {
-  color: #c9b48a;
-}
-
-/* 지열 분출: 김이 새어 나오는 픽셀 점 */
-.xs-cell.steam::after {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  background:
-    radial-gradient(circle, rgba(230, 230, 220, 0.35) 0 1.5px, transparent 2px) 0 0 / 10px 9px;
-  animation: xs-steam 2.4s steps(6) infinite;
-  pointer-events: none;
-}
-
-@keyframes xs-steam {
-  from {
-    background-position: 0 0;
-    opacity: 0.8;
-  }
-
-  to {
-    background-position: 0 -18px;
-    opacity: 0.35;
-  }
-}
-
-.xs-name {
-  font-weight: 700;
-  color: var(--text);
-}
-
-.xs-state {
-  font-family: var(--mono);
-  font-size: 11px;
-}
-
-.xs-days {
-  position: absolute;
-  right: 6px;
-  top: 4px;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .xs-cell.steam::after {
-    animation: none;
-  }
-}
-
-/* (예전 타일 배치, 다른 화면에서 재사용 가능) */
-.hub-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.hub-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px;
-  text-align: left;
-  background: var(--panel-raised);
-  border-left: 3px solid var(--panel-border);
-}
-
-.hub-tile strong {
-  font-size: 19px;
-}
-
-.hub-sub {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.hub-next {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 16px;
-}
-
-.hub-next p {
-  flex: 1;
-  margin: 0;
 }
 
 /* 작전실 (그림 중심): 왼쪽 목록 + 오른쪽 브리핑 */
@@ -1579,24 +1381,6 @@
   }
 }
 
-@media (max-width: 900px) {
-  .xs-ground {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .xs-grid {
-    grid-template-columns: 24px repeat(7, 1fr);
-    gap: 2px;
-    padding: 4px;
-  }
-
-  .xs-cell {
-    min-height: 40px;
-    padding: 4px;
-    font-size: 10px;
-  }
-}
-
 /* ---------- 위성 제작 주문 (정비소, 04 3.4) ---------- */
 .satellite-order {
   display: flex;
@@ -2179,210 +1963,6 @@
   color: var(--muted);
 }
 
-/* ---------- 지휘실 첫 화면 요약 (결정 52): 할 일 · 진행 중 · 위기 ---------- */
-.hub-status {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-4);
-}
-
-.hub-status .ui-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-height: 150px;
-}
-
-.hub-todo-main {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-}
-
-.hub-todo-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.hub-todo-text .ui-title {
-  font-size: var(--fs-title);
-}
-
-.hub-todo-go {
-  flex: none;
-}
-
-.hub-todo-list,
-.hub-progress-list,
-.hub-alert-list {
-  display: grid;
-  gap: var(--sp-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.hub-todo-list {
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--edge-1);
-}
-
-.hub-todo-list li,
-.hub-alert-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-size: var(--fs-small);
-}
-
-.hub-todo-list li > span {
-  flex: 1;
-  color: var(--ink-2);
-}
-
-.ui-btn.hub-todo-alt,
-.ui-btn.hub-alert-go {
-  min-height: 30px;
-  padding: 2px 10px;
-  font-size: var(--fs-small);
-  color: var(--c-action);
-}
-
-.hub-prog {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  background: var(--surface-2);
-  text-align: left;
-  letter-spacing: 0;
-}
-
-.hub-prog:hover,
-.hub-prog:focus-visible {
-  border-color: var(--edge-2);
-  background: var(--surface-3);
-}
-
-.hub-prog-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-size: var(--fs-small);
-}
-
-.hub-prog-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ink-1);
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hub-prog-note {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  font-weight: 500;
-}
-
-/* 진행 종류마다 뜻 색: 연구·개량 = 외계 기술(보라), 굴착·건설 = 행동(호박), 위성 = 아군(파랑) */
-.hub-prog.kind-research .ui-tag,
-.hub-prog.kind-foundry .ui-tag {
-  color: var(--c-tech);
-}
-
-.hub-prog.kind-research .ui-meter > i,
-.hub-prog.kind-foundry .ui-meter > i {
-  background: var(--c-tech);
-}
-
-.hub-prog.kind-excavate .ui-tag,
-.hub-prog.kind-build .ui-tag {
-  color: var(--c-caution);
-}
-
-.hub-prog.kind-excavate .ui-meter > i,
-.hub-prog.kind-build .ui-meter > i {
-  background: var(--c-caution);
-}
-
-.hub-prog.kind-satellite .ui-tag {
-  color: var(--c-ally);
-}
-
-.hub-prog.kind-satellite .ui-meter > i {
-  background: var(--c-ally);
-}
-
-.hub-alerts.is-caution {
-  box-shadow: inset 4px 0 0 var(--c-caution);
-}
-
-.hub-alerts.is-safe .hub-empty {
-  color: var(--c-safe);
-}
-
-.hub-alert-mark {
-  flex: none;
-  font-family: var(--mono);
-  font-size: var(--fs-label);
-  font-weight: 800;
-}
-
-.hub-alert-text {
-  flex: 1;
-  color: var(--ink-1);
-}
-
-.hub-empty {
-  margin: 0;
-}
-
-/* 지하 격자: 파낸 층 + 1층까지만 보이게 자른다 (아래 층 펼치기로 전부) */
-.hub-grid-crop {
-  position: relative;
-  overflow: hidden;
-}
-
-.hub-grid-crop > .bb-hubgrid {
-  position: absolute;
-  inset: 0 0 auto 0;
-}
-
-.hub-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-top: var(--sp-2);
-}
-
-.hub-tools .ui-text {
-  flex: 1;
-}
-
-@media (max-width: 1100px) {
-  .hub-status {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .hub-status .hub-todo {
-    grid-column: 1 / -1;
-  }
-
-  .hub-status .ui-card {
-    min-height: 0;
-  }
-}
-
 /* ---------- 출격 준비: 6명 한 화면 (결정 52) ----------
  * 칸 하나 = 한 줄: 대원(초상·병과·수치·바꾸기) | 주무기(선택·비교 수치) | 방어구·소형 장비 | 사격·표적 */
 .launch .base-head {
@@ -2695,7 +2275,7 @@
   font-size: var(--fs-label);
 }
 
-/* 기지로 복귀 버튼: 아래에 붙고, 오른쪽 아래 소리 버튼 자리를 비운다 */
+/* 본부로 복귀 버튼: 아래에 붙고, 오른쪽 아래 소리 버튼 자리를 비운다 */
 .debrief-foot {
   position: sticky;
   bottom: 0;
@@ -2716,43 +2296,7 @@
   padding: 2px 8px;
 }
 
-/* 지휘실 요약 줄을 낮게 (결정 57: 단면도가 첫 화면 주인공). 진행 항목 한 줄 + 가는 막대 */
-.hub-status .ui-card {
-  min-height: 0;
-  padding-top: var(--sp-2);
-  padding-bottom: var(--sp-2);
-}
-
-.hub-prog {
-  gap: 3px;
-  padding: 3px 8px 4px;
-}
-
-.hub-prog .ui-meter {
-  height: 3px;
-}
-
-.hub-prog .ui-tag {
-  padding: 0 5px;
-}
-
 /* ---------- 결정 57 검토 정리 ---------- */
-/* 지휘실 위기 칸: 부족 자원 (무엇이 / 얼마나 / 어디서) */
-.hub-alert-list li.is-shortage .hub-alert-mark {
-  color: var(--c-caution);
-}
-
-.hub-alert-list li.is-shortage.tone-risk .hub-alert-mark {
-  color: var(--c-risk);
-}
-
-.hub-alert-sub {
-  display: block;
-  margin-top: 1px;
-  color: var(--ink-3);
-  font-size: var(--fs-label);
-}
-
 /* 연구실: 연구는 외계 기술(보라) — 진행 막대·진행 중 표식·왼쪽 띠 */
 .research-row.state-active {
   border-left-color: var(--c-tech);

@@ -22,7 +22,7 @@ export interface BaseBuildCallbacks {
   onCancel(jobId: number): void;
   onDismantleAsk(on: boolean): void;
   onDismantle(floor: number, col: number): void;
-  /** 개발·미리보기 전용 시간 진행. 없으면 버튼을 그리지 않는다(시간은 지구 상황판에서 흐른다) */
+  /** 개발·미리보기 전용 시간 진행. 없으면 버튼을 그리지 않는다(시간은 지구본에서 흐른다) */
   onAdvance?: (days: number) => void;
   onClose?: () => void;
 }
@@ -75,7 +75,7 @@ function renderTop(vm: BaseBuildViewModel, cb: BaseBuildCallbacks): HTMLElement 
   const e = facilityEffects(vm.layout);
   const top = el('header', 'bb-top');
   const title = el('div', 'bb-title');
-  title.append(el('span', 'term-label', '■ 회선 · 기지 단면도'), el('strong', undefined, '기지 건설'), el('span', 'bb-date', vm.dateLabel ?? dayLabel(vm.layout.day)));
+  title.append(el('span', 'term-label', '■ 회선 · 기지 단면도'), el('h2', undefined, '기지 건설'), el('span', 'bb-date', vm.dateLabel ?? dayLabel(vm.layout.day)));
   top.append(title);
   const stats = el('div', 'bb-stats');
   stats.append(

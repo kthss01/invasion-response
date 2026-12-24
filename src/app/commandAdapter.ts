@@ -15,6 +15,7 @@ import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
 import { deliver, type NewsItem } from './alertDesk';
+import { hqView, type HqBriefing } from './hqSummary';
 import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
 import { incidentAlertParts, incidentLaterParts, incidentResultParts, contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
 import {
@@ -66,7 +67,7 @@ import {
   type ShortcutId,
   type ShortcutView,
 } from '../presentation/command/model';
-import type { BaseTab } from '../presentation/base/model';
+import { isDeployable, type BaseTab } from '../presentation/base/model';
 import type { MissionOffer, SoldierRecord } from '../squad/contract';
 
 /** 작전 카드의 버튼: 작전실에서 견주기(기본) · 바로 출격 준비 · 나중에 (결정 74) */
@@ -127,6 +128,7 @@ export const ACTION_TABS: Partial<Record<CommandActionId, BaseTab>> = {
 
 /** 바로가기 → 기지 화면 탭 */
 export const SHORTCUT_TABS: Record<ShortcutId, BaseTab> = {
+  build: 'hub',
   ops: 'ops',
   barracks: 'barracks',
   engineering: 'engineering',
@@ -153,37 +155,62 @@ function materialText(rewards: Partial<Record<string, number>>): string[] {
 function scheduled(c: CampaignState, hourOfDay: number): ScheduledView[] {
   const out: ScheduledView[] = [];
   const hours = (days: number): number => Math.max(0, days * HOURS_PER_DAY - hourOfDay);
-  for (const r of listResearch(c)) {
-    if (r.status === 'active' && r.daysLeft !== null) out.push({ id: `research-${r.def.id}`, kind: 'research', label: r.def.name, hoursLeft: hours(r.daysLeft) });
+  const done = (days: number, daysLeft: number): number => (days > 0 ? Math.min(1, Math.max(0, 1 - daysLeft / days)) : 0);
+  const research = listResearch(c);
+  const queued = research.filter((r) => r.status === 'queued').length;
+  for (const r of research) {
+    if (r.status !== 'active') continue;
+    const idle = r.daysLeft === null;
+    out.push({
+      id: `research-${r.def.id}`,
+      kind: 'research',
+      label: r.def.name,
+      hoursLeft: idle ? null : hours(r.daysLeft!),
+      frac: r.required > 0 ? Math.min(1, r.progress / r.required) : 0,
+      ...(idle ? { note: '연구 인력 없음' } : queued > 0 ? { note: `대기열 ${queued}` } : {}),
+      go: 'lab',
+    });
   }
   for (const f of listFoundry(c)) {
-    if (f.status === 'active' && f.daysLeft !== undefined && !f.paused) out.push({ id: `foundry-${f.def.id}`, kind: 'manufacture', label: f.def.name, hoursLeft: hours(f.daysLeft) });
+    if (f.status !== 'active') continue;
+    const left = f.daysLeft ?? f.days;
+    out.push({ id: `foundry-${f.def.id}`, kind: 'manufacture', label: f.def.name, hoursLeft: f.paused ? null : hours(left), frac: done(f.days, left), ...(f.paused ? { note: '공방 없음' } : {}), go: 'engineering' });
   }
   for (const j of c.base.jobs) {
-    if (!j.active) continue;
-    const label = j.kind === 'build' && j.facility ? `${facilityDef(j.facility).name} 건설` : '굴착';
-    out.push({ id: `job-${j.id}`, kind: j.kind === 'build' ? 'facility' : 'excavation', label, hoursLeft: hours(j.daysLeft) });
+    const what = j.facility ? facilityDef(j.facility).name : '시설';
+    const label = j.kind === 'excavate' ? `지하 ${j.floor}층 ${j.col + 1}열 굴착` : `${what} ${j.kind === 'repair' ? '수리' : '건설'}`;
+    out.push({
+      id: `job-${j.id}`,
+      kind: j.kind === 'excavate' ? 'excavation' : 'facility',
+      label,
+      hoursLeft: j.active ? hours(j.daysLeft) : null,
+      frac: j.active ? done(j.days, j.daysLeft) : 0,
+      ...(j.active ? {} : { note: '대기' }),
+      go: 'build',
+    });
   }
   // 전략층: 위성 제작·궤도 진입, 월간 보고
-  for (const o of c.strategy.satelliteOrders) out.push({ id: `sat-order-${o.id}`, kind: 'manufacture', label: `정찰 위성 ×${o.quantity}`, hoursLeft: hours(o.daysLeft) });
-  for (const o of c.interceptorOrders ?? []) out.push({ id: `icpt-order-${o.id}`, kind: 'manufacture', label: `${HULLS[o.hullType]?.name ?? o.hullType} 제작`, hoursLeft: hours(o.daysLeft) });
+  for (const o of c.strategy.satelliteOrders) out.push({ id: `sat-order-${o.id}`, kind: 'manufacture', label: `정찰 위성 ×${o.quantity}`, hoursLeft: hours(o.daysLeft), frac: done(o.days, o.daysLeft), go: 'engineering' });
+  for (const o of c.interceptorOrders ?? []) out.push({ id: `icpt-order-${o.id}`, kind: 'manufacture', label: `${HULLS[o.hullType]?.name ?? o.hullType} 제작`, hoursLeft: hours(o.daysLeft), go: 'hangar' });
   for (const r of c.strategy.regions) {
     if (r.satellite === 'launching' && !r.left && r.onlineDay !== undefined) {
       out.push({ id: `sat-${r.id}`, kind: 'satellite', label: `${regionName(r.id)} 위성 궤도 진입`, hoursLeft: hours(r.onlineDay - c.day) });
     }
   }
   out.push({ id: 'report', kind: 'report', label: '월간 협약 보고', hoursLeft: hours(30 - (c.day % 30)) });
-  return out.sort((a, b) => a.hoursLeft - b.hoursLeft);
+  return out.sort((a, b) => (a.hoursLeft ?? Infinity) - (b.hoursLeft ?? Infinity) || 0);
 }
 
 function shortcuts(c: CampaignState): ShortcutView[] {
   const researching = c.research.active !== null;
   const tired = c.roster.filter((s) => fatigueStage(s.fatigue).id !== 'fresh').length;
   const promotable = c.roster.some((s) => pendingAbilityRanks(s).length > 0);
+  const jobs = c.base.jobs.length;
   const notes: Partial<Record<ShortcutId, Partial<ShortcutView>>> = {
+    build: jobs > 0 ? { note: `공사 ${jobs}` } : {},
     ops: { note: c.missions.length > 0 ? `작전 ${c.missions.length}` : undefined, alert: c.missions.some((m) => m.story) },
     lab: researching ? { note: '연구 중' } : { note: '과제 없음', alert: true },
-    barracks: promotable ? { note: '진급', alert: true } : {},
+    barracks: promotable ? { note: '진급', alert: true } : { note: `출격 ${c.roster.filter(isDeployable).length}명` },
     hangar: { note: `대기 ${readyInterceptors(c).length}기`, alert: readyInterceptors(c).length === 0 && c.interceptors.length > 0 },
     squads: tired > 0 ? { note: `지침 ${tired}` } : {},
   };
@@ -360,7 +387,7 @@ export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
 }
 
 /** 캠페인 + 지휘소 시계 → 7.7 뷰 모델 */
-export function campaignToCommandVm(c: CampaignState, clock: CommandClock): CommandViewModel {
+export function campaignToCommandVm(c: CampaignState, clock: CommandClock, briefing: HqBriefing | null = null): CommandViewModel {
   const hour = nowHour(c) + clock.carry;
   const s = strategyOverview(c);
   const regions = s.regions.map((r) => ({
@@ -414,6 +441,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock): Comm
     alerts: clock.alerts.map((a) => alertView(c, a)),
     news: clock.news.map((n) => newsView(n)),
     scheduled: scheduled(c, c.hour),
+    hq: hqView(c, briefing, shortages),
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     baseName: '전진 작전 기지',
     hqRegionId: s.hqRegion,
@@ -751,9 +779,9 @@ export function dayAlerts(
         id: id(),
         type: 'facilityDone',
         title: '시설 완공',
-        body: [facilityDef(e.facility).name, '기지 지휘실에서 확인할 수 있다.'],
+        body: [facilityDef(e.facility).name, '기지 건설의 단면도에서 확인할 수 있다.'],
         actions: [
-          { id: 'openBase', label: '기지로' },
+          { id: 'openBase', label: '기지 건설로' },
           { id: 'dismiss', label: '확인' },
         ],
       });
@@ -764,7 +792,7 @@ export function dayAlerts(
         title: '굴착 완료',
         body: [`지하 ${e.floor + 1}층 칸을 쓸 수 있다.`],
         actions: [
-          { id: 'openBase', label: '기지로' },
+          { id: 'openBase', label: '기지 건설로' },
           { id: 'dismiss', label: '확인' },
         ],
       });

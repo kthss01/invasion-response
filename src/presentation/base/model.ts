@@ -4,7 +4,6 @@
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
 import { cellRules, everyNth } from '../../content/cellText';
 import type { SquadEmblemId } from '../../content/squads';
-import type { HubAlert } from './hubSummary';
 import type { MissionIntelView } from './missionIntel';
 import type { MechBayView } from './mechView';
 import type { WeaponKind } from '../../content/visuals';
@@ -205,36 +204,6 @@ export interface SquadUpgradeView {
   needs?: RequirementView[];
 }
 
-/**
- * 기지 단면도 격자 (전략층 설계 04 1.2절): 7열 × 4층, 가운데 열(3)은 승강 통로.
- * 지상 고정 방은 격자 밖(단면도 맨 위 줄)이다. 기지 건설 규칙(작업 B·전략층)이 붙으면 이 형태로 넘긴다.
- */
-export const BASE_GRID = { cols: 7, floors: 4, shaftCol: 3 } as const;
-
-export type FacilityCellState = 'rock' | 'digging' | 'empty' | 'building' | 'built';
-
-export interface FacilityCellView {
-  /** 1~4층 */
-  floor: number;
-  /** 0~6열 (3 = 승강 통로) */
-  col: number;
-  state: FacilityCellState;
-  /** 시설 이름 (건설 중·완료) */
-  name?: string;
-  /** 지열 분출 칸 */
-  steam?: boolean;
-  /** 굴착·건설 남은 일수 */
-  daysLeft?: number;
-  /** 누르면 열 화면 (예: 장교 훈련 시설 → training) */
-  tab?: BaseTab;
-}
-
-export interface BaseLayoutView {
-  cells: FacilityCellView[];
-  /** 전력 사용 / 공급 */
-  power?: { used: number; supply: number };
-}
-
 /** 구조한 사람 한 명 (결정 50, 메타 RescueCandidate → 표시 문구) */
 export interface RescueRow {
   id: string;
@@ -323,12 +292,7 @@ export interface BaseViewModel {
   rescue: RescueView;
   /** 다음 계급까지 필요한 누적 경험치 (계급 i → i+1). 마지막 계급은 없음 */
   rankXp: number[];
-  /** 기지 단면도 격자(단순 DOM 격자). base 가 없을 때만 쓴다. 둘 다 없으면 1층 승강 통로만 그린다 */
-  layout?: BaseLayoutView;
-  /**
-   * 기지 건설 상태 (기지 건설 세션 src/meta/facilities, 캠페인 c.base). 있으면 지휘실 지하 격자를
-   * 기지 건설 위젯(createHubGrid)으로 그리고, 칸을 누르면 시설 탭이나 기지 건설 화면으로 간다.
-   */
+  /** 기지 건설 상태 (src/meta/facilities, 캠페인 c.base). 없으면 "기지 건설" 메뉴는 안내만 보인다 */
   base?: BaseBuildViewModel;
   /** 연구 대기열 최대 길이. 있으면 진행 중에도 다른 연구를 "대기열에 추가"할 수 있다 (05 9.2) */
   researchQueueMax?: number;
@@ -338,9 +302,9 @@ export interface BaseViewModel {
   mech?: MechBayView;
   /** 보유 기술자 총수 (totalEngineers) */
   engineers?: number;
-  /** 기지 복귀 알림 (예: "개량 완료: 정밀 회수 기법", "연구 완료: …"). 지휘실 위에 띄운다 */
+  /** 기지 복귀 알림 (예: "개량 완료: 정밀 회수 기법", "연구 완료: …"). 시설 화면 위에 띄운다 */
   notices?: string[];
-  /** 방금 끝난 연구: 지휘실 알림에서 그림을 눌러 보고서를 연다 */
+  /** 방금 끝난 연구: 시설 화면 위 알림에서 그림을 눌러 보고서를 연다 */
   finishedResearch?: string[];
   /** 부족한 재료와 얻는 곳 (결정 51, 메타 resourceShortages). 없으면 얻는 곳을 적지 않는다 */
   shortages?: ResourceShortage[];
@@ -364,8 +328,6 @@ export interface BaseViewModel {
   trainings?: TrainingRow[];
   /** 대원별 능력 재훈련 (결정 54, 메타 retrainInfo). 스킬 트리가 쓴다. 없으면 재훈련 칸을 그리지 않는다 */
   retrain?: Record<string, RetrainView>;
-  /** 지휘실 위기·주의 (결정 52): 전략층 공포·협약 이탈 등 어댑터가 채운다. 위협도·출격 인원은 화면이 더한다 */
-  alerts?: HubAlert[];
   /** 무기 종류별 탄창·장전 (결정 28, 분대 설계 3.5). 시뮬레이션 수치(balance)에서 채운다. 없으면 표시하지 않음 */
   weaponStats?: Partial<Record<WeaponKind, WeaponStatView>>;
 }
@@ -381,14 +343,6 @@ export interface WeaponStatView {
 export function weaponStatText(stat: WeaponStatView | undefined): string | null {
   if (!stat) return null;
   return `탄창 ${stat.magazine}발 · ${stat.perShell ? `한 발씩 ${stat.reloadSec}초` : `장전 ${stat.reloadSec}초`}`;
-}
-
-/** 격자 한 칸 조회: 없는 칸은 암반, 승강 통로 열은 굴착된 통로로 본다 */
-export function layoutCell(layout: BaseLayoutView | undefined, floor: number, col: number): FacilityCellView {
-  const found = layout?.cells.find((c) => c.floor === floor && c.col === col);
-  if (found) return found;
-  if (col === BASE_GRID.shaftCol && floor === 1) return { floor, col, state: 'built', name: '승강 통로' };
-  return { floor, col, state: 'rock' };
 }
 
 /** 장비 교체 요청 (화면 → 메타). 규칙 판정(재고·병과 제한)은 메타 쪽이 한다 */
@@ -438,8 +392,6 @@ export interface BaseUiState {
   viewSquadId?: string | null;
   /** 병과 선택 확인 대기 (선택한 대원에게 고른 병과). 확인을 누르면 chooseClass */
   classPick?: CombatClassId | null;
-  /** 지휘실 지하 격자의 모든 층 펼치기 (기본은 파낸 층 + 1층만) */
-  hubAllFloors?: boolean;
   /** 정비소 안의 작업대 (기본 제작) */
   engTab?: EngTab;
   /** 정비소에서 고른 제작품 */

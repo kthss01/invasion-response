@@ -272,7 +272,7 @@ export class WorldMap {
     this.canvas.className = 'geo-canvas';
     this.canvas.width = 720;
     this.canvas.height = 345;
-    this.canvas.setAttribute('aria-label', '지구 작전 상황판 (끌어서 돌리기, 휠로 확대)');
+    this.canvas.setAttribute('aria-label', '지구본 (끌어서 돌리기, 휠로 확대)');
     this.g = this.canvas.getContext('2d');
   }
 

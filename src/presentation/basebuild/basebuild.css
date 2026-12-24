@@ -10,6 +10,11 @@
   background: var(--surface-0);
 }
 
+/* 기지 화면의 "기지 건설" 메뉴에 끼운 모습 (결정 93): 메뉴 오른쪽 칸을 꽉 채운다 */
+.screen.basebuild-screen.is-embedded {
+  z-index: auto;
+}
+
 .bb {
   display: grid;
   grid-template-rows: auto 1fr auto;
@@ -36,7 +41,8 @@
   min-width: 150px;
 }
 
-.bb-title strong {
+.bb-title h2 {
+  margin: 0;
   font-size: var(--fs-strong);
 }
 

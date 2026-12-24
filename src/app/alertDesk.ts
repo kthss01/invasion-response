@@ -39,7 +39,7 @@ function toNews(a: AlertView, hour: number): NewsItem {
 /** 묶은 보고의 한 줄: 무엇이 끝났나 + 설명 (시설은 이름이면 충분하다) */
 const doneLine = (a: AlertView): { title: string; text: string } => ({ title: `${a.title} — ${a.body[0]}`, text: a.type === 'facilityDone' ? '' : a.body.slice(1).join(' · ') });
 
-/** 기지 완료 보고 두 장 이상을 한 장으로. 버튼은 가리키는 곳이 같으면 그대로, 다르면 기지로 */
+/** 기지 완료 보고 두 장 이상을 한 장으로. 가리키는 시설마다 버튼을 하나씩 둔다 (기지 건설·정비소·병영, 많아야 셋) */
 function foldBase(cards: readonly AlertView[]): AlertView {
   const lines = cards.flatMap((a) => a.lines ?? [doneLine(a)]);
   const go = [...new Map(cards.flatMap((a) => a.actions.filter((x) => x.id !== 'dismiss')).map((x) => [x.id, x])).values()];
@@ -51,7 +51,7 @@ function foldBase(cards: readonly AlertView[]): AlertView {
     body: [`끝난 일 ${lines.length}건`],
     lines,
     ...(voice ? { voice } : {}),
-    actions: [go.length === 1 ? go[0] : { id: 'openBase', label: '기지로' }, { id: 'dismiss', label: '확인' }],
+    actions: [...go, { id: 'dismiss', label: '확인' }],
   };
 }
 

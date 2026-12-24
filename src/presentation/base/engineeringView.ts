@@ -204,7 +204,7 @@ function stockGrid(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
 function renderCouncilRequests(list: readonly CouncilRequestRow[], cb: BaseCallbacks): HTMLElement {
   const box = el('div', 'council-requests');
   box.append(groupHead('협약 요청', `${list.length}건`));
-  if (list.length === 0) box.append(el('p', 'ui-text', '지금 들어온 협약 요청이 없다. 요청은 지구 상황판에 카드로 도착한다.'));
+  if (list.length === 0) box.append(el('p', 'ui-text', '지금 들어온 협약 요청이 없다. 요청은 지구본에 카드로 도착한다.'));
   for (const r of list) {
     const urgent = r.daysLeft <= 3;
     const row = el('div', `request-row${r.block ? ' blocked' : ''}${urgent ? ' urgent' : ''}`);
@@ -236,7 +236,7 @@ function renderSatellites(s: SatelliteOrderView, cb: BaseCallbacks): HTMLElement
   head.append(el('span', 'chip', `창고 ${s.stock}기`), el('span', `chip${s.inUse >= s.capacity ? ' tone-danger' : ''}`, `궤도 ${s.inUse}/${s.capacity}기`), el('span', 'chip', `기술자 ${s.engineers}명`));
   const card = el('div', 'satellite-row');
   const info = el('div', 'foundry-info');
-  info.append(el('span', 'subtitle', '궤도에 올리면 그 지역의 공포가 내려가고 비행체 탐지와 월간 지원이 늘어난다. 발사는 지구 상황판에서 한다.'), head);
+  info.append(el('span', 'subtitle', '궤도에 올리면 그 지역의 공포가 내려가고 비행체 탐지와 월간 지원이 늘어난다. 발사는 지구본에서 한다.'), head);
   const blocks1 = satelliteOrderBlocks(s, 1);
   if (blocks1.length > 0) info.append(el('span', 'tone-danger foundry-note satellite-block', blocks1.join(' · ')));
   if (s.inUse + s.stock >= s.capacity) info.append(el('span', 'foundry-note satellite-cap', '위성 통신소 용량이 찼다 — 더 올리려면 기지 건설로 통신소를 늘려야 한다'));

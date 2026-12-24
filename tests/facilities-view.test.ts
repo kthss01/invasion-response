@@ -1,9 +1,9 @@
-// 기지 단면도 화면의 순수 함수: 칸 표시 상태, 지휘실 단면도 변환, 캔버스 칸 좌표·클릭 판정, 부족 사유 문구.
+// 기지 단면도 화면의 순수 함수: 칸 표시 상태, 캔버스 칸 좌표·클릭 판정, 부족 사유 문구.
 import { describe, expect, it } from 'vitest';
 import { SHAFT_COL } from '../src/content/facilities';
 import { advanceDays, build, cloneLayout, excavate, newBaseLayout, type BaseLayout, type BaseResult, type BuildContext } from '../src/meta/facilities';
 import { CANVAS_H, CANVAS_W, HUB_H, HUB_TOP, SURFACE_H, SURFACE_TOP, cellRect, hitCell } from '../src/presentation/basebuild/draw';
-import { canDigCell, cellStatus, dayLabel, shortageText, toBaseLayoutView } from '../src/presentation/basebuild/model';
+import { canDigCell, cellStatus, dayLabel, shortageText } from '../src/presentation/basebuild/model';
 import { diffLayouts, lightUp, liveFx } from '../src/presentation/basebuild/fx';
 import { roomBusy } from '../src/presentation/basebuild/rooms';
 import { groundRoomRect, groundRoomSize, groundRooms } from '../src/presentation/basebuild/surface';
@@ -30,22 +30,6 @@ describe('칸 표시 상태', () => {
     expect(cellStatus(l, 1, 4).progress).toBeCloseTo(0.5);
     expect(cellStatus(l, 1, 5).phase).toBe('empty');
     expect(cellStatus(l, 1, SHAFT_COL)).toMatchObject({ phase: 'built', facility: 'lift', shaft: true });
-  });
-
-  it('지휘실 단면도(BaseLayoutView) 변환: 상태·이름·남은 일수·지열·화면 연결', () => {
-    let l = newBaseLayout(4);
-    l = ok(excavate(l, CTX, 1, 4));
-    l = advanceDays(l, 5).layout;
-    l = ok(build(l, CTX, 1, 4, 'officer-school'));
-    l = advanceDays(l, 2).layout;
-    const v = toBaseLayoutView(l);
-    expect(v.cells).toHaveLength(28);
-    expect(v.cells.find((c) => c.floor === 1 && c.col === 2)).toMatchObject({ state: 'built', name: '위성 관제소' });
-    expect(v.cells.find((c) => c.floor === 1 && c.col === 4)).toMatchObject({ state: 'building', name: '장교 훈련 시설', daysLeft: 6 });
-    expect(v.cells.filter((c) => c.steam).length).toBeGreaterThanOrEqual(2);
-    expect(v.power).toEqual({ used: 10, supply: 16 });
-    const done = toBaseLayoutView(advanceDays(l, 6).layout);
-    expect(done.cells.find((c) => c.floor === 1 && c.col === 4)).toMatchObject({ state: 'built', tab: 'training' });
   });
 });
 

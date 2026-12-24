@@ -125,7 +125,6 @@ import type {
 } from './model';
 import { MATERIAL_ORDER, type LoadoutOption, type SoldierLoadoutView } from './model';
 import { emptyItemOption } from '../loadout/model';
-import type { HubAlert } from './hubSummary';
 import { missionIntel } from './missionIntel';
 import { craftDetail, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, upgradeNeeds } from './facilityInfo';
 
@@ -141,9 +140,9 @@ export type AdapterResult<T extends object = object> =
   | { ok: false; message: string };
 
 export interface BaseVmOptions {
-  /** 지휘실 위 알림 (예: 디브리핑 뒤 debriefNotices(debrief)) */
+  /** 시설 화면 위 알림 (예: 디브리핑 뒤 debriefNotices(debrief)) */
   notices?: string[];
-  /** 방금 끝난 연구 ID: 지휘실 알림에 그림과 함께 보인다 */
+  /** 방금 끝난 연구 ID: 그 알림에 그림과 함께 보인다 */
   finishedResearch?: readonly string[];
 }
 
@@ -238,55 +237,6 @@ function promotions(c: CampaignState): PromotionView[] {
     out.push({ soldierId: s.id, rank: ranks[0], choices: [view(choices[0]), view(choices[1])], aimGain: 0 });
   }
   return out;
-}
-
-/** 지휘실 위기·주의 (결정 52): 협약 이탈 누적, 공포 5(월말 이탈 위험)·4 지역, 방치 표시. 지구 상황판에서 대응한다 */
-export function strategyAlerts(c: CampaignState): HubAlert[] {
-  const out: HubAlert[] = [];
-  const left = regionsLeft(c.strategy);
-  if (left > 0) {
-    out.push({
-      id: 'defection',
-      tone: left >= DEFECTION.loseAt - 2 ? 'risk' : 'caution',
-      text: `협약 이탈 ${left} / ${DEFECTION.loseAt}개 지역 — ${DEFECTION.loseAt}개면 패배`,
-      go: 'command',
-    });
-  }
-  for (const r of c.strategy.regions) {
-    if (r.left || r.panic < 4) continue;
-    const name = STRATEGY_REGIONS.find((d) => d.id === r.id)?.name ?? r.id;
-    out.push({
-      id: `panic:${r.id}`,
-      tone: r.panic >= 5 || r.neglected ? 'risk' : 'caution',
-      text: `${name} 공포 ${r.panic} / 5${r.panic >= 5 ? ' — 월말에 이탈할 수 있다' : ''}`,
-      go: 'command',
-    });
-  }
-  return out;
-}
-
-/**
- * 부족 자원 (결정 51, strategy-layer resourceShortages): 무엇이 얼마나 모자라고 어디서 얻는지.
- * 지휘실 위기 칸에 최대 3개. 스토리 관문이 걸린 것은 빨강, 나머지 노랑. 지도에 얻을 작전이 있으면 작전실로
- */
-export function shortageAlerts(c: CampaignState, max = 3): HubAlert[] {
-  return resourceShortages(c)
-    .slice(0, max)
-    .map((s) => {
-      const what = s.blocking[0];
-      const src = s.sources
-        .slice(0, 2)
-        .map((x) => `${x.label}${x.amount ? ` +${x.amount}` : ''}`)
-        .join(' · ');
-      return {
-        id: `short:${s.key}`,
-        kind: 'shortage' as const,
-        tone: s.story ? ('risk' as const) : ('caution' as const),
-        text: `${s.name} ${s.shortBy} 부족 (보유 ${s.have})${what ? ` — ${s.story ? '스토리: ' : ''}${what.name}` : ''}`,
-        ...(src ? { sub: `얻는 곳: ${src}` } : {}),
-        ...(s.sources[0]?.kind === 'mission' ? { go: 'ops' as const } : {}),
-      };
-    });
 }
 
 /** 능력 ID 목록 → "의무 장비, 야전 지휘" (모르는 ID 는 그대로) */
@@ -513,7 +463,6 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     councilRequests: councilRequestRows(c),
     trainings: trainingRows(c),
     retrain: retrainViews(c),
-    alerts: [...strategyAlerts(c), ...shortageAlerts(c)],
     satellites: {
       stock: c.strategy.satelliteStock,
       inUse: satellitesInUse(c.strategy),
@@ -603,7 +552,7 @@ export function rescueView(c: CampaignState): RescueView {
   };
 }
 
-/** 디브리핑·시간 경과 뒤 지휘실 알림 문구 (연구 완료, 개량 완료, 시설 완공) */
+/** 디브리핑·시간 경과 뒤 본부 알림 문구 (연구 완료, 개량 완료, 시설 완공) */
 export function completionNotices(r: {
   researchCompleted?: readonly string[];
   completed?: readonly string[];

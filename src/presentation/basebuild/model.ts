@@ -1,9 +1,8 @@
 // 기지 단면도(건설) 화면의 표시 상태. 메타 규칙(src/meta/facilities)의 순수 함수만 불러 쓴다.
 // 화면 소유자는 BaseLayout 과 BuildContext 를 넘기고, 행동 콜백을 받아 규칙을 적용한 뒤 update 한다.
 import { FACILITY_ITEM_NAMES, SHAFT_COL, facilityDef, type FacilityId } from '../../content/facilities';
-import { cellAt, facilityEffects, jobsAt, quoteExcavate, type BaseJob, type BaseLayout, type BaseShortage, type BuildContext } from '../../meta/facilities';
+import { cellAt, jobsAt, quoteExcavate, type BaseJob, type BaseLayout, type BaseShortage, type BuildContext } from '../../meta/facilities';
 import type { EnhanceKind } from '../../squad/contract';
-import type { BaseLayoutView, FacilityCellView } from '../base/model';
 
 export interface BaseBuildViewModel {
   layout: BaseLayout;
@@ -158,45 +157,4 @@ export function dayLabel(day: number): string {
 /** 시설 이름 (짧은 이름 포함) */
 export function facilityName(id: FacilityId): string {
   return facilityDef(id).name;
-}
-
-/**
- * 기지 상태 → 지휘실 단면도(src/presentation/base 의 BaseLayoutView) 변환.
- * 기지 화면 소유자는 BaseViewModel.layout 에 이 값을 넣으면 된다.
- */
-export function toBaseLayoutView(layout: BaseLayout): BaseLayoutView {
-  const cells: FacilityCellView[] = [];
-  for (const c of layout.cells) {
-    const st = cellStatus(layout, c.floor, c.col);
-    const view: FacilityCellView = { floor: c.floor, col: c.col, state: 'rock' };
-    if (c.thermal) view.steam = true;
-    switch (st.phase) {
-      case 'rock':
-        break;
-      case 'digWait':
-      case 'digging':
-        view.state = 'digging';
-        view.daysLeft = st.job!.daysLeft;
-        break;
-      case 'empty':
-        view.state = 'empty';
-        break;
-      case 'buildWait':
-      case 'building':
-        view.state = 'building';
-        view.name = facilityName(st.facility!);
-        view.daysLeft = st.job!.daysLeft;
-        break;
-      case 'built':
-        view.state = 'built';
-        view.name = facilityName(st.facility!);
-        if (st.facility === 'officer-school') view.tab = 'training';
-        if (st.facility === 'lab') view.tab = 'lab';
-        if (st.facility === 'workshop' || st.facility === 'foundry') view.tab = 'engineering';
-        break;
-    }
-    cells.push(view);
-  }
-  const e = facilityEffects(layout);
-  return { cells, power: { used: e.powerUsed, supply: e.powerSupply } };
 }

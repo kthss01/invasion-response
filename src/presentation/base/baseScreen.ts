@@ -4,10 +4,8 @@
 import './base.css';
 import './facilities.css';
 import type { EnhanceKind, RunLaunch, TargetPriority } from '../../squad/contract';
-import type { FacilityId } from '../../content/facilities';
 import type { CombatClassId } from '../../content/classes';
 import { BaseBuildScreen, type BaseBuildActions } from '../basebuild/screen';
-import type { CellStatus } from '../basebuild/model';
 import { MATERIAL_NAMES } from '../../content/content';
 import { buildLaunch, costEntries, fillSlots, initialUiState, setSlot, type BaseTab, type BaseUiState, type BaseViewModel, type EquipChange } from './model';
 import { TAB_ORDER, renderBase, type BaseCallbacks, type BaseRenderOptions } from './view';
@@ -41,10 +39,10 @@ export interface BaseActions {
   exit(): void;
   /**
    * 기지 건설 행동 (기지 건설 세션 src/meta/facilities 규칙을 적용한 뒤 update(vm) 으로 vm.base 를 갱신).
-   * 없으면 지휘실 칸을 눌러도 기지 건설 화면을 열지 않는다. close 는 기지 화면이 직접 처리한다
+   * 없으면 "기지 건설" 메뉴는 안내만 보인다
    */
   baseBuild?: Omit<BaseBuildActions, 'close'>;
-  /** 지구 상황판(지휘소)으로 (앱 통합). 없으면 버튼을 숨긴다 */
+  /** 지구본(기본 화면)으로 (결정 93). 왼쪽 메뉴 맨 위·Esc·G. 없으면 메뉴를 숨기고 Esc 는 첫 메뉴로 간다 */
   openCommand?(): void;
   /** 격납고 메뉴에서 기체·파일럿이 바뀌었다 (결정 89). 규칙이 받아들인 새 캠페인을 넘긴다. 없으면 격납고 메뉴는 안내만 보인다 */
   hangarChange?(c: CampaignState): void;
@@ -74,14 +72,6 @@ export interface BaseActions {
   /** 위성 제작 주문 (메타 orderSatellites) */
   orderSatellites?(quantity: number): void;
 }
-
-/** 완공 시설 → 기지 화면 탭 (toBaseLayoutView 와 같은 규칙) */
-const FACILITY_TABS: Partial<Record<FacilityId, BaseTab>> = {
-  'officer-school': 'training',
-  lab: 'lab',
-  workshop: 'engineering',
-  foundry: 'engineering',
-};
 
 export class BaseScreen {
   private vm: BaseViewModel | null = null;
@@ -114,36 +104,31 @@ export class BaseScreen {
 
   private readonly host: HTMLElement;
 
-  /** 기지 건설 화면이 떠 있는가 */
+  /** 기지 건설 단면도가 보이는가 */
   get buildVisible(): boolean {
     return this.build?.visible ?? false;
   }
 
-  /** 기지 건설 화면 (검증용, 연 적이 없으면 null) */
+  /** 기지 건설 단면도 (검증용, 연 적이 없으면 null) */
   get buildScreen(): BaseBuildScreen | null {
     return this.build;
   }
 
-  /** 기지 건설 단면도를 띄운다 (cell 이 있으면 그 칸을 선택한 채로). vm.base·actions.baseBuild 가 없으면 무시 */
-  openBuild(cell?: { floor: number; col: number }): void {
+  /** "기지 건설" 메뉴의 내용 (결정 93). 다시 그려도 같은 단면도를 이어 쓴다. vm.base·actions.baseBuild 가 없으면 null */
+  private buildPanel(): HTMLElement | null {
     const b = this.actions.baseBuild;
-    if (!this.vm?.base || !b) return;
-    if (!this.build) {
-      this.build = new BaseBuildScreen(this.host, {
-        ...b,
-        close: () => this.closeBuild(),
-      });
+    if (!this.vm?.base || !b) return null;
+    this.build ??= new BaseBuildScreen(this.host, b, true);
+    if (!this.build.visible) {
+      this.build.show(this.vm.base);
+      this.build.select(null);
     }
-    this.build.show(this.vm.base);
-    if (cell) this.build.select(cell);
+    return this.build.root;
   }
 
-  closeBuild(): void {
-    if (!this.build?.visible) return;
-    this.build.hide();
-    // 기지 건설 중 바뀐 상태를 지휘실 격자에 반영하고 초점을 격자로 돌린다
-    this.render();
-    (this.root.querySelector('.hub-build-open') as HTMLElement | null)?.focus({ preventScroll: true });
+  /** 연구실에서 그 연구의 보고서를 연다 */
+  openResearch(researchId: string): void {
+    this.setUi({ tab: 'lab', researchId, showMemorial: false });
   }
 
   get visible(): boolean {
@@ -359,12 +344,11 @@ export class BaseScreen {
       onToggleMemorial: () => this.setUi({ showMemorial: !this.ui?.showMemorial }),
       onEngTab: (engTab) => this.setUi({ engTab }),
       onPickCraft: (craftId) => this.setUi({ craftId }),
-      onPickResearch: (researchId) => this.setUi({ tab: 'lab', researchId, showMemorial: false }),
+      onPickResearch: (researchId) => this.openResearch(researchId),
       onFold: (key) => {
         const open = this.ui?.openFolds ?? [];
         this.setUi({ openFolds: open.includes(key) ? open.filter((k) => k !== key) : [...open, key] });
       },
-      onToggleHubFloors: () => this.setUi({ hubAllFloors: !this.ui?.hubAllFloors }),
       onLaunch: () => {
         if (!this.vm || !this.ui) return;
         const launch = buildLaunch(this.vm, this.ui);
@@ -380,12 +364,8 @@ export class BaseScreen {
       onSquadLaunch: (id) => this.pickSquad(id, { tab: 'launch' }),
       ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign } : {}),
       onExit: () => a.exit(),
-      onBaseCell: (floor, col, st: CellStatus) => {
-        const tab = st.phase === 'built' && st.facility ? FACILITY_TABS[st.facility] : undefined;
-        if (tab) this.setUi({ tab, showMemorial: false });
-        else this.openBuild({ floor, col });
-      },
-      onOpenBuild: a.baseBuild ? () => this.openBuild() : undefined,
+      buildPanel: () => this.buildPanel(),
+      onOpenBuild: a.baseBuild ? () => this.setUi({ tab: 'hub', showMemorial: false }) : undefined,
       onOpenCommand: a.openCommand ? () => a.openCommand?.() : undefined,
       hangarPanel: () => this.hangarPanel(),
       onBarracksView: (barracksView) => this.setUi({ barracksView, showMemorial: false }),
@@ -408,6 +388,7 @@ export class BaseScreen {
 
   private render(): void {
     if (!this.vm || !this.ui) return;
+    if (this.ui.tab !== 'hub') this.build?.hide();
     // 다시 그린 뒤에도 같은 자리의 입력 요소에 초점을 돌려준다
     const focusKey = focusKeyOf(document.activeElement);
     // 같은 탭을 다시 그릴 때는 보던 자리를 지킨다 (아래쪽 줄을 골라도 맨 위로 튀지 않게)
@@ -420,17 +401,18 @@ export class BaseScreen {
   }
 
   private handleKey(e: KeyboardEvent): void {
-    // 기지 건설 화면이 위에 떠 있으면 그 화면이 키를 받는다
-    if (!this.visible || e.repeat || this.buildVisible || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible || this.enhanceVisible || this.squadPicker?.visible || this.hangar?.modalOpen) return;
+    if (!this.visible || e.repeat || this.skillTreeVisible || this.rescueVisible || this.loadoutVisible || this.enhanceVisible || this.squadPicker?.visible || this.hangar?.modalOpen) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
+    // 기지 건설 단면도가 화살표와 (고른 칸이 있을 때) Esc 를 먼저 쓴다
+    if (this.ui?.tab === 'hub' && this.build?.handleKey(e)) return;
     const n = Number(e.key);
     if (Number.isInteger(n) && n >= 1 && n <= TAB_ORDER.length) {
       e.preventDefault();
       this.setUi({ tab: TAB_ORDER[n - 1], showMemorial: false });
-    } else if ((e.key === 'b' || e.key === 'B') && this.ui?.tab === 'hub' && this.vm?.base && this.actions.baseBuild) {
+    } else if ((e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      this.openBuild();
+      this.setUi({ tab: 'hub', showMemorial: false });
     } else if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && this.ui?.tab === 'barracks' && !this.ui.showMemorial && this.ui.barracksView !== 'pilots') {
       const id = this.ui.soldierId ?? this.vm?.roster[0]?.id;
       if (id) {
@@ -443,7 +425,7 @@ export class BaseScreen {
         e.preventDefault();
         this.openEnhance(id);
       }
-    } else if ((e.key === 'g' || e.key === 'G') && this.ui?.tab === 'hub' && this.actions.openCommand) {
+    } else if ((((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) || e.key === 'Escape') && this.actions.openCommand) {
       e.preventDefault();
       this.actions.openCommand();
     } else if (e.key === 'Escape' && this.ui?.tab !== 'hub') {

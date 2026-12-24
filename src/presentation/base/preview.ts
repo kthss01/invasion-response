@@ -19,12 +19,11 @@ export interface BaseMockHandle {
   vm: BaseViewModel;
   launches: RunLaunch[];
   exits: number;
-  /** 격납고 버튼 누른 횟수 (e2e) */
+  /** 지구본으로 나간 횟수 (화면은 닫지 않고 세기만 한다) */
+  globes: number;
   /** 디브리핑 목업을 띄운다. 복귀를 누르면 기지 화면으로 돌아오고 debriefsDone 이 오른다 */
   debrief(): void;
   debriefsDone: number;
-  /** 지휘실을 기지 건설 위젯·화면 연결로 바꾼다 (vm.base 목업). 부르기 전에는 예전 DOM 격자(vm.layout) */
-  enableBaseBuild(): void;
   /** 거부된 마지막 기지 건설 행동 사유 (없으면 null) */
   buildRefusal: string | null;
   close(): void;
@@ -32,18 +31,16 @@ export interface BaseMockHandle {
 
 export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { portrait: soldierPortrait }): BaseMockHandle {
   const vm = createMockBase();
+  // 단면도 연출 확인용: 연구·제작 진행 중, 포로 1 (결정 57)
+  vm.base = { ...createMockBaseBuild(), activity: { research: true, engineering: true, foundry: true, captives: 1, enhancing: ['gene', 'mech'] } };
   const handle: BaseMockHandle = {
     screen: null as unknown as BaseScreen,
     vm,
     launches: [],
     exits: 0,
+    globes: 0,
     debriefsDone: 0,
     buildRefusal: null,
-    enableBaseBuild: () => {
-      // 단면도 연출 확인용: 연구·제작 진행 중, 포로 1 (결정 57)
-      vm.base = { ...createMockBaseBuild(), activity: { research: true, engineering: true, foundry: true, captives: 1, enhancing: ['gene', 'mech'] } };
-      refresh();
-    },
     debrief: () => {
       const d = createMockDebrief(vm);
       handle.screen.hide();
@@ -108,6 +105,7 @@ export function openBaseMock(host: HTMLElement, options: BaseRenderOptions = { p
           refresh();
         },
       },
+      openCommand: () => void handle.globes++,
       exit: () => {
         handle.exits++;
         handle.screen.hide();

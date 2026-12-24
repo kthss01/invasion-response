@@ -255,6 +255,7 @@ function shortcuts(s: CommandMockState): ShortcutView[] {
   const has = (k: ScheduledKind): boolean => s.scheduled.some((q) => q.kind === k);
   const pins = s.pins.length;
   const notes: Partial<Record<ShortcutId, Partial<ShortcutView>>> = {
+    build: { note: '공사 2' },
     ops: { note: pins > 0 ? `작전 ${pins}` : undefined, alert: s.pins.some((p) => p.expiresAt !== null) },
     barracks: has('recruit') ? { note: '부상 2' } : { note: '진급 1', alert: true },
     engineering: { note: has('manufacture') ? '제작 중' : '대기' },
@@ -324,6 +325,12 @@ export function buildVm(s: CommandMockState): CommandViewModel {
     hqRegionId: MOCK_HQ,
     alienStageMax: 8,
     shortcuts: shortcuts(s),
+    hq: {
+      notices: ['개량 완료: 정밀 회수 기법'],
+      finished: [{ id: 'analysis:alloy', name: '외계 합금 분석' }],
+      todos: [{ id: 'promotion', text: '능력 선택 대기 1명', detail: '진급한 대원의 새 능력을 고른다', go: 'barracks' }],
+      alerts: s.regions.filter((r) => !r.left && r.panic >= 4).map((r) => ({ id: `panic:${r.id}`, tone: r.panic >= 5 ? ('risk' as const) : ('caution' as const), text: `${r.name} 공포 ${r.panic} / 5`, regionId: r.id })),
+    },
     report: s.report,
   };
 }
@@ -480,7 +487,7 @@ function toAlert(s: CommandMockState, e: MockEvent): AlertView {
         regionIds: e.pins.map((p) => p.regionId),
         actions: [
           { id: 'openAbduction', label: '작전실로 이동' },
-          { id: 'dismiss', label: '상황판으로' },
+          { id: 'dismiss', label: '확인' },
         ],
       };
     case 'manufactureDone':

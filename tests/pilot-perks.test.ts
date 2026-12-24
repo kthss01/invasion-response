@@ -14,8 +14,7 @@ import { parseSave, serializeSave } from '../src/meta/save';
 import { rankProgress, progressText } from '../src/presentation/hangar/pilotCard';
 import { renderRankBadge } from '../src/presentation/hangar/rankBadge';
 import { pilotDebriefText } from '../src/presentation/air/pilotText';
-import { hubTodos } from '../src/presentation/base/hubSummary';
-import { campaignToBaseVm } from '../src/presentation/base/campaignAdapter';
+import { hqTodos } from '../src/app/hqSummary';
 import type { AirReport, PilotRecord } from '../src/squad/contract';
 import { err, ok } from './meta-helpers';
 
@@ -81,8 +80,7 @@ describe('복무 기록과 진급 알림', () => {
     expect(c.pilots[0].log?.[0]).toMatchObject({ outcome: 'shotDown', craft: c.interceptors[0].name, xp: 4, promotedTo: 1 });
     for (let i = 0; i < PILOT_LOG_MAX + 3; i++) applyPilotReport(c, report(c, 1));
     expect(c.pilots[0].log).toHaveLength(PILOT_LOG_MAX);
-    const todos = hubTodos(campaignToBaseVm(c), { missionId: null }, false);
-    expect(todos.find((t) => t.id === 'pilot-perk')).toMatchObject({ go: 'hangar' });
+    expect(hqTodos(c).find((t) => t.id === 'pilot-perk')).toMatchObject({ go: 'hangar' });
   });
 
   it('다음 계급까지 남은 경험을 계산한다', () => {

@@ -12,6 +12,7 @@ import './command.css';
 import { audio } from '../../audio';
 import { NewsToasts } from './newsToast';
 import {
+  DEFAULT_SHORTCUTS,
   SCAN_SPEEDS,
   focusAlive,
   initialCommandUi,
@@ -72,6 +73,8 @@ export interface CommandActions {
   selectRegion?(regionId: RegionId): void;
   /** 기지 시설 바로가기 (확장) */
   openFacility(id: ShortcutId): void;
+  /** 방금 끝난 연구의 보고서 (결정 93, 선택) */
+  openResearchReport?(researchId: string): void;
   /** 타이틀로 (확장) */
   exit(): void;
 }
@@ -259,9 +262,11 @@ export class CommandScreen {
     return { x: rect.left + p.x * k, y: rect.top + p.y * k, front: p.z > 0.12 };
   }
 
-  show(vm: CommandViewModel): void {
+  /** listTab 을 주면 왼쪽 목록을 그 탭으로 연다 (귀환 뒤 '본부' 알림) */
+  show(vm: CommandViewModel, listTab?: ListTab): void {
     this.vm = vm;
     if (!this.ui) this.ui = initialCommandUi(vm);
+    if (listTab) this.ui.listTab = listTab;
     if (!this.viewInit) {
       // 처음에는 본부(또는 선택 지역)를 가운데에
       const r = vm.regions.find((x) => x.id === (this.ui!.selectedRegionId ?? vm.hqRegionId));
@@ -400,6 +405,11 @@ export class CommandScreen {
     } else if (n.regionId) this.selectRegion(n.regionId);
   }
 
+  private openShortcut(id: ShortcutId): void {
+    this.pauseScan();
+    this.actions.openFacility(id);
+  }
+
   /** 화면을 떠나는 행동 전에 감시를 멈춘다 */
   private pauseScan(): void {
     if (this.vm?.running) this.actions.toggleScan();
@@ -441,10 +451,14 @@ export class CommandScreen {
       onFilter: (filter) => this.setList({ filter }),
       onListTab: (listTab) => this.setList({ listTab }),
       onNews: (n) => this.openNews(n),
-      onShortcut: (id) => {
-        if (this.vm?.running) this.actions.toggleScan();
-        this.actions.openFacility(id);
-      },
+      onShortcut: (id) => this.openShortcut(id),
+      onResearchReport: this.actions.openResearchReport
+        ? (id) => {
+            if (this.vm && this.vm.alerts.length > 0) return;
+            this.pauseScan();
+            this.actions.openResearchReport?.(id);
+          }
+        : undefined,
       onAct: (alertId, actionId, targetId) => this.actions.act(alertId, actionId, targetId),
       onLaunchSatellite: (id) => this.actions.launchSatellite(id),
       onExit: () => {
@@ -974,6 +988,16 @@ export class CommandScreen {
       audio.ui(this.vm.running ? 'back' : 'confirm');
       this.actions.toggleScan();
       return;
+    }
+    // 시설 바로가기 (결정 93): 아래 메뉴 순서대로 1~8, B = 기지 건설. 시설 화면의 왼쪽 메뉴와 같은 번호다
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      const list = this.vm.shortcuts ?? DEFAULT_SHORTCUTS;
+      const pick = /^[1-9]$/.test(e.key) ? list[Number(e.key) - 1] : e.key === 'b' || e.key === 'B' ? list.find((s) => s.id === 'build') : undefined;
+      if (pick && !pick.disabled) {
+        e.preventDefault();
+        this.openShortcut(pick.id);
+        return;
+      }
     }
     // 지구본 키보드 조작 (결정 74): 화살표 회전, +/- 확대, H 본부
     const dir: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', '+': 'in', '=': 'in', '-': 'out', h: 'home', H: 'home' };

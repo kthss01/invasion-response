@@ -18,6 +18,7 @@ import {
   averagePanic,
   dateText,
   filterMissions,
+  hqCount,
   formatRemaining,
   ignoreText,
   missionCategory,
@@ -34,6 +35,7 @@ import {
   type CommandUiState,
   type CommandViewModel,
   type ContactView,
+  type HqItemView,
   type ListTab,
   type MissionCategory,
   type MissionFilter,
@@ -43,10 +45,11 @@ import {
   type PanicLevel,
   type ScanSpeedIndex,
   type ScheduledKind,
+  type ScheduledView,
   type ShortcutId,
 } from './model';
 import { pixelImg } from './pixel';
-import { alienPicture, itemPicture } from '../art/artView';
+import { alienPicture, itemPicture, researchPicture } from '../art/artView';
 import type { MissionIntelView } from '../base/missionIntel';
 import { alarmActive, alertModal, ICONS_BY_NEWS } from './eventCard';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
@@ -68,6 +71,8 @@ export interface CommandCallbacks {
   /** 소식을 누름: 갈 곳이 있으면 그 화면, 없으면 그 지역 */
   onNews(n: NewsView): void;
   onShortcut(id: ShortcutId): void;
+  /** '본부' 칸의 방금 끝난 연구를 누름 → 연구실 보고서 (결정 93) */
+  onResearchReport?(researchId: string): void;
   onAct(alertId: string, actionId: CommandActionId, targetId?: string): void;
   onLaunchSatellite(regionId: string): void;
   onExit(): void;
@@ -85,8 +90,8 @@ function leftSpan(hours: number, key: string, className = 'until'): HTMLElement 
 const SCHEDULED_ICONS: Record<ScheduledKind, IconId> = {
   research: 'lab',
   manufacture: 'engineering',
-  facility: 'engineering',
-  excavation: 'engineering',
+  facility: 'build',
+  excavation: 'build',
   satellite: 'satellite',
   transfer: 'hangar',
   repair: 'hangar',
@@ -178,6 +183,76 @@ function contactItem(vm: CommandViewModel, ui: CommandUiState, c: ContactView, c
   return li;
 }
 
+/** '예정' 한 줄: 종류·이름·남은 시간, 진행률이 있으면 막대. 시설이 있으면 눌러서 간다 */
+function scheduledItem(item: ScheduledView, cb: CommandCallbacks): HTMLElement {
+  const li = el('li');
+  const go = item.go;
+  const row = go ? button('', () => cb.onShortcut(go), `q-item q-link q-${item.kind}`) : el('div', `q-item q-${item.kind}`);
+  row.dataset.queue = item.id;
+  const text = el('span', 'q-text');
+  const kind = SCHEDULED_KIND_NAMES[item.kind];
+  text.append(el('small', undefined, item.note && item.hoursLeft !== null ? `${kind} · ${item.note}` : kind), el('span', undefined, item.label));
+  if (item.frac !== undefined) {
+    const meter = el('span', 'q-meter', undefined, { role: 'img', 'aria-label': `진행 ${Math.round(item.frac * 100)}%` });
+    const fill = el('i');
+    fill.style.width = `${Math.round(item.frac * 100)}%`;
+    meter.append(fill);
+    text.append(meter);
+  }
+  row.append(icon(SCHEDULED_ICONS[item.kind]), text, item.hoursLeft === null ? el('span', 'until is-idle', item.note ?? '대기') : leftSpan(item.hoursLeft, `s:${item.id}`));
+  li.append(row);
+  return li;
+}
+
+/** '본부' 한 줄: 갈 곳이 있으면 단추 (시설 그림 또는 위기 표시 + 글) */
+function hqItem(item: HqItemView, cb: CommandCallbacks): HTMLElement {
+  const { go, regionId } = item;
+  const act = go ? () => cb.onShortcut(go) : regionId ? () => cb.onSelectRegion(regionId) : null;
+  const cls = `q-item hq-item${item.tone ? ` tone-${item.tone}` : ''}`;
+  const row = act ? button('', act, `${cls} q-link`) : el('div', cls);
+  row.dataset.hq = item.id;
+  const text = el('span', 'q-text');
+  if (item.tone) text.append(el('small', undefined, item.shortage ? '■ 부족' : item.tone === 'risk' ? '▲ 위기' : '● 주의'));
+  text.append(el('b', undefined, item.text));
+  if (item.detail) text.append(el('small', undefined, item.detail));
+  if (!item.tone && go) row.append(icon(go));
+  row.append(text);
+  if (act) row.append(el('span', 'hq-go', '▶', { 'aria-hidden': 'true' }));
+  const li = el('li');
+  li.append(row);
+  return li;
+}
+
+/** '본부' 칸 (결정 93): 본부 알림 · 다음에 할 일 · 위기·주의. 비어 있는 묶음은 그리지 않는다 */
+function hqPanel(vm: CommandViewModel, cb: CommandCallbacks): HTMLElement {
+  const list = el('ul', 'queue hq-list');
+  const hq = vm.hq;
+  if (hq && hq.notices.length + hq.finished.length > 0) {
+    list.append(el('li', 'list-head', '본부 알림'));
+    for (const t of hq.notices) list.append(el('li', 'hq-notice', t));
+    for (const f of hq.finished) {
+      const b = button('', () => cb.onResearchReport?.(f.id), 'q-item q-link hq-finished', !cb.onResearchReport);
+      b.dataset.finished = f.id;
+      const text = el('span', 'q-text');
+      text.append(el('small', undefined, '연구 완료'), el('b', undefined, f.name), el('small', undefined, '보고서 보기'));
+      b.append(researchPicture(f.id, { size: 'icon' }) ?? icon('lab'), text, el('span', 'hq-go', '▶', { 'aria-hidden': 'true' }));
+      const li = el('li');
+      li.append(b);
+      list.append(li);
+    }
+  }
+  if (hq && hq.todos.length > 0) {
+    list.append(el('li', 'list-head', '다음에 할 일'));
+    for (const t of hq.todos) list.append(hqItem(t, cb));
+  }
+  if (hq && hq.alerts.length > 0) {
+    list.append(el('li', 'list-head', '위기 · 주의'));
+    for (const a of hq.alerts) list.append(hqItem(a, cb));
+  }
+  if (hqCount(vm) === 0) list.append(el('li', 'empty', '급한 일 없음 — 작전을 고르거나 스캔(Space)으로 시간을 흘리세요'));
+  return list;
+}
+
 function leftPanel(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks): HTMLElement {
   const side = el('aside', 'cmd-side cmd-left');
   const box = el('section', 'cmd-box list-box');
@@ -191,18 +266,14 @@ function leftPanel(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
     t.append(el('span', undefined, label), el('b', 'count', String(count)));
     return t;
   };
-  tabs.append(tab('ops', '작전', opsCount), tab('queue', '예정', vm.scheduled.length), tab('news', '소식', ui.listTab === 'news' ? (vm.news ?? []).length : unreadNews(vm, ui)));
+  tabs.append(tab('hq', '본부', hqCount(vm)), tab('ops', '작전', opsCount), tab('queue', '예정', vm.scheduled.length), tab('news', '소식', ui.listTab === 'news' ? (vm.news ?? []).length : unreadNews(vm, ui)));
   box.append(tabs);
 
-  if (ui.listTab === 'queue') {
+  if (ui.listTab === 'hq') {
+    box.append(hqPanel(vm, cb));
+  } else if (ui.listTab === 'queue') {
     const ql = el('ul', 'queue');
-    for (const item of vm.scheduled) {
-      const li = el('li', `q-item q-${item.kind}`);
-      const text = el('div', 'q-text');
-      text.append(el('small', undefined, SCHEDULED_KIND_NAMES[item.kind]), el('span', undefined, item.label));
-      li.append(icon(SCHEDULED_ICONS[item.kind]), text, leftSpan(item.hoursLeft, `s:${item.id}`));
-      ql.append(li);
-    }
+    for (const item of vm.scheduled) ql.append(scheduledItem(item, cb));
     if (vm.scheduled.length === 0) ql.append(el('li', 'empty', '예정된 사건 없음'));
     box.append(ql);
   } else if (ui.listTab === 'news') {
@@ -242,7 +313,7 @@ function leftPanel(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
     if (contacts.length > 0 || other.length > 0) al.append(el('li', 'list-head', '랜덤 사건'));
     for (const c of contacts) al.append(contactItem(vm, ui, c, cb));
     for (const p of other) al.append(missionItem(vm, ui, p, cb));
-    if (story.length + contacts.length + other.length === 0) al.append(el('li', 'empty', ui.filter === 'all' ? '보고된 작전 없음 — 감시를 진행하세요' : '해당하는 작전 없음'));
+    if (story.length + contacts.length + other.length === 0) al.append(el('li', 'empty', ui.filter === 'all' ? '보고된 작전 없음 — 스캔(Space)으로 시간을 흘리세요' : '해당하는 작전 없음'));
     box.append(al);
   }
   side.append(box);
@@ -313,7 +384,7 @@ function edgeMark(kind: 'pin' | 'contact', id: string, cat: MissionCategory, gly
 
 function mapView(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks, canvas: HTMLCanvasElement): HTMLElement {
   const frame = el('div', 'geo-frame');
-  frame.dataset.term = vm.running ? '■ 지구 작전 상황판 · 스캔 중 — 레이더가 하늘을 훑는다' : '■ 지구 작전 상황판 · 끌어서 돌리기 · 휠 확대 · 실시간 감시';
+  frame.dataset.term = vm.running ? '■ 지구본 · 스캔 중 — 레이더가 하늘을 훑는다' : '■ 지구본 · 끌어서 돌리기 · 휠 확대 · 실시간 감시';
   const map = el('div', 'geo-map');
   map.append(canvas);
   if (vm.running) map.append(scanHud(vm, ui));
@@ -632,9 +703,10 @@ function focusCard(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
 function bottomBar(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks): HTMLElement {
   const bottom = el('footer', 'cmd-bottom');
   const nav = el('nav', 'shortcuts', undefined, { 'aria-label': '기지 시설 바로가기' });
-  for (const s of vm.shortcuts ?? DEFAULT_SHORTCUTS) {
+  for (const [i, s] of (vm.shortcuts ?? DEFAULT_SHORTCUTS).entries()) {
     const b = button('', () => cb.onShortcut(s.id), `sc-btn${s.alert ? ' alert' : ''}`, !!s.disabled);
     b.dataset.shortcut = s.id;
+    b.title = `${s.label} (${i + 1}${s.id === 'build' ? ' 또는 B' : ''})`;
     b.append(icon(s.id, 3, 'px-icon sc-icon'), el('span', 'sc-label', s.label));
     if (s.note) b.append(el('span', 'sc-note', s.note));
     nav.append(b);
@@ -683,7 +755,7 @@ export function updateLive(root: HTMLElement, vm: CommandViewModel): void {
   const left = new Map<string, number>();
   for (const c of vm.contacts) left.set(`c:${c.id}`, c.hoursLeft);
   for (const m of vm.missions) if (m.hoursLeft !== null) left.set(`m:${m.id}`, m.hoursLeft);
-  for (const s of vm.scheduled) left.set(`s:${s.id}`, s.hoursLeft);
+  for (const s of vm.scheduled) if (s.hoursLeft !== null) left.set(`s:${s.id}`, s.hoursLeft);
   root.querySelectorAll<HTMLElement>('[data-left]').forEach((n) => {
     const h = left.get(n.dataset.left ?? '');
     if (h === undefined) return;
