@@ -1,0 +1,185 @@
+// 소형 장비 효과의 그림 (결정 101, simulation/gear.ts). 상태를 읽기만 한다. 애니메이션은 시뮬레이션 시간이라 정지 중에는 멈춘다.
+// - 바닥(drawGearUnder): 번식 억제제 구름, 전개 장갑판
+// - 적 위(drawScanMarks): 위장 감지기에 걸린 적
+// - 대원 위(drawGearOver): 개인 보호막, 수리 드론과 수리 빛
+// 아군이 만든 것이므로 하늘색·연두·흰색을 쓰고, 위험 예고의 빨강은 쓰지 않는다. 그라데이션은 쓰지 않는다.
+import { PIXEL } from '../content/visuals';
+import type { BroodMist, Plate } from '../simulation/gear';
+import type { GameEvent, RunState, Soldier } from '../simulation/state';
+import { drawDisc } from './fx/bake';
+import type { FxKit } from './fx/kit';
+import { visualSettings } from './visualSettings';
+
+const PX = PIXEL.wuPerPx;
+const snap = (v: number): number => Math.round(v / PX) * PX;
+type InView = (x: number, y: number, m: number) => boolean;
+
+const COLORS = { mist: '#b9e08a', mistDark: '#5f8a4a', plate: '#8f9bab', plateLight: '#d5deea', plateDark: '#4a5462', shield: '127, 212, 255', scan: '#7ff0ff', drone: '#e6edf5', heal: '#7dffa0' } as const;
+
+/** 끝나기 1초 전부터 깜박인다 */
+const blinkOff = (left: number, at: number): boolean => left < 1 && Math.floor(at * 8) % 2 === 0;
+
+function mist(ctx: CanvasRenderingContext2D, z: BroodMist, at: number): void {
+  const fade = Math.min(1, z.left);
+  ctx.globalAlpha = 0.24 * fade;
+  drawDisc(ctx, COLORS.mistDark, z.x, z.y, z.radius);
+  const t = visualSettings().reduceMotion ? 0 : at;
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + t * 0.15;
+    ctx.globalAlpha = 0.2 * fade;
+    drawDisc(ctx, COLORS.mist, z.x + Math.cos(a) * z.radius * 0.6, z.y + Math.sin(a) * z.radius * 0.6, z.radius * 0.36);
+  }
+  // 가장자리 점선: 어디까지 듣는지
+  ctx.globalAlpha = 0.75 * fade;
+  ctx.fillStyle = COLORS.mist;
+  for (let k = 0; k < 48; k++) {
+    const a = (k / 48) * Math.PI * 2;
+    ctx.fillRect(snap(z.x + Math.cos(a) * z.radius), snap(z.y + Math.sin(a) * z.radius), PX * 2, PX);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** 판의 네 귀퉁이를 잇는 면. lift 만큼 위로 올린다 */
+function slab(ctx: CanvasRenderingContext2D, p: Plate, half: number, thick: number, lift: number, color: string): void {
+  const [ex, ey, nx, ny] = [p.ux * half, p.uy * half, -p.uy * thick, p.ux * thick];
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(p.x - ex - nx, p.y - ey - ny - lift);
+  ctx.lineTo(p.x + ex - nx, p.y + ey - ny - lift);
+  ctx.lineTo(p.x + ex + nx, p.y + ey + ny - lift);
+  ctx.lineTo(p.x - ex + nx, p.y - ey + ny - lift);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function plate(ctx: CanvasRenderingContext2D, state: RunState, p: Plate, at: number): void {
+  const c = state.balance.gear.plate;
+  const half = c.length / 2;
+  const thick = c.width / 2;
+  ctx.globalAlpha = blinkOff(p.left, at) ? 0.45 : 1;
+  slab(ctx, p, half + PX, thick + PX, 0, '#11161a');
+  for (let h = PX; h < 14; h += PX) slab(ctx, p, half, thick, h, COLORS.plateDark);
+  slab(ctx, p, half + PX, thick + PX, 14, '#11161a');
+  slab(ctx, p, half, thick, 14, p.flash > 0 ? '#ffffff' : COLORS.plate);
+  slab(ctx, p, half, thick * 0.35, 15, COLORS.plateLight);
+  // 이음매 셋
+  ctx.fillStyle = '#11161a';
+  for (const k of [-0.5, 0, 0.5]) ctx.fillRect(snap(p.x + p.ux * half * k) - PX / 2, snap(p.y + p.uy * half * k) - 14 - PX * 2, PX, PX * 4);
+  ctx.globalAlpha = 1;
+}
+
+export function drawGearUnder(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
+  for (const z of state.squadFx.mists ?? []) if (inView(z.x, z.y, z.radius)) mist(ctx, z, at);
+  for (const p of state.squadFx.plates ?? []) if (inView(p.x, p.y, state.balance.gear.plate.length)) plate(ctx, state, p, at);
+}
+
+/** 위장 감지기에 걸린 적: 무리는 머리 위 작은 화살표, 특별한 적은 네 귀퉁이 꺾쇠까지 */
+export function drawScanMarks(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
+  ctx.fillStyle = COLORS.scan;
+  for (const e of state.enemies) {
+    const left = e.fx?.scanLeft ?? 0;
+    if (!e.alive || left <= 0 || blinkOff(left, at) || !inView(e.x, e.y, e.radius + 20)) continue;
+    const y = snap(e.y - e.radius - 10);
+    ctx.fillRect(snap(e.x) - PX * 1.5, y, PX * 3, PX);
+    ctx.fillRect(snap(e.x) - PX / 2, y + PX, PX, PX);
+    if (e.horde || (e.kind !== 'boss' && !e.role && !e.ranged && e.variant !== 'elite' && !e.commander && e.captureHp <= 0)) continue;
+    const d = e.radius + 5;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+      const [cx, cy] = [snap(e.x + sx * d), snap(e.y + sy * d)];
+      ctx.fillRect(sx < 0 ? cx : cx - PX * 2, cy, PX * 3, PX);
+      ctx.fillRect(cx, sy < 0 ? cy : cy - PX * 2, PX, PX * 3);
+    }
+  }
+}
+
+/** 개인 보호막: 준비됐으면 몸을 감싼 육각 테, 다시 차는 동안은 차오르는 만큼만 */
+function bubble(ctx: CanvasRenderingContext2D, state: RunState, s: Soldier): void {
+  const k = 1 - s.gear!.shieldLeft! / state.balance.gear.shieldSec;
+  const R = s.radius + 11;
+  const ready = k >= 1;
+  ctx.fillStyle = `rgba(${COLORS.shield}, ${ready ? 0.85 : 0.35})`;
+  const n = 30;
+  for (let i = 0; i < Math.floor(n * k); i++) {
+    const side = Math.floor(i / 5);
+    const t = (i % 5) / 5;
+    const a0 = (side / 6) * Math.PI * 2 - Math.PI / 2;
+    const a1 = ((side + 1) / 6) * Math.PI * 2 - Math.PI / 2;
+    ctx.fillRect(snap(s.x + (Math.cos(a0) * (1 - t) + Math.cos(a1) * t) * R), snap(s.y - 4 + (Math.sin(a0) * (1 - t) + Math.sin(a1) * t) * R), PX, PX);
+  }
+}
+
+/** 수리 드론의 자리: 주인 머리 위를 천천히 돈다 */
+export function dronePoint(s: { x: number; y: number; index: number }, at: number): { x: number; y: number } {
+  const a = at * 1.6 + s.index * 1.7;
+  return { x: s.x + Math.cos(a) * 26, y: s.y - 34 + Math.sin(a) * 9 };
+}
+
+function drone(ctx: CanvasRenderingContext2D, state: RunState, s: Soldier, at: number): void {
+  const g = s.gear!.drone!;
+  const p = dronePoint(s, visualSettings().reduceMotion ? 0 : at);
+  const t = state.squad[g.target];
+  if (g.beamLeft > 0 && t) {
+    ctx.globalAlpha = Math.min(1, g.beamLeft * 2);
+    ctx.strokeStyle = COLORS.heal;
+    ctx.lineWidth = PX * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(t.x, t.y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  const [x, y] = [snap(p.x), snap(p.y)];
+  ctx.fillStyle = '#11161a';
+  ctx.fillRect(x - PX * 4, y - PX * 2, PX * 8, PX * 5);
+  ctx.fillStyle = COLORS.drone;
+  ctx.fillRect(x - PX * 3, y - PX, PX * 6, PX * 3);
+  ctx.fillStyle = g.beamLeft > 0 ? '#ffffff' : COLORS.heal; // 초록 십자
+  ctx.fillRect(x - PX / 2, y - PX, PX, PX * 3);
+  ctx.fillRect(x - PX * 1.5, y, PX * 3, PX);
+  // 도는 날개
+  ctx.fillStyle = COLORS.plate;
+  const w = Math.floor(at * 16) % 2 === 0 ? PX * 4 : PX * 2;
+  ctx.fillRect(x - PX * 4 - w / 2 + PX, y - PX * 3, w, PX);
+  ctx.fillRect(x + PX * 3 - w / 2 + PX, y - PX * 3, w, PX);
+}
+
+export function drawGearOver(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
+  for (const s of state.squad) {
+    if (!s.gear || s.state !== 'active' || !inView(s.x, s.y, 60)) continue;
+    if (s.gear.shieldLeft !== undefined) bubble(ctx, state, s);
+    if (s.gear.drone) drone(ctx, state, s, at);
+  }
+}
+
+/** 이벤트 → 한순간의 효과 (combatFx.ts 가 부른다) */
+export function gearFx(kit: FxKit, ev: GameEvent): void {
+  switch (ev.type) {
+    case 'gearBlocked':
+      if (ev.itemId === 'personal_shield') {
+        kit.ring(ev.x, ev.y, 62, 0.35, COLORS.shield, 7);
+        kit.burst(ev.x, ev.y, { n: 14, colors: ['#7fd4ff', '#ffffff'], speed: [90, 230], life: [0.25, 0.5], size: [4, 2], important: true });
+      } else {
+        const big = ev.itemId === 'impact_plate';
+        kit.ring(ev.x, ev.y, big ? 90 : 46, 0.3, '213, 222, 234', big ? 9 : 5);
+        kit.burst(ev.x, ev.y, { n: big ? 12 : 7, colors: ['#d5deea', '#ffd9a0'], speed: [80, 220], life: [0.15, 0.35], size: [3, 2], important: true });
+      }
+      break;
+    case 'gearReady':
+      kit.ring(ev.x, ev.y, 34, 0.3, COLORS.shield, 4);
+      break;
+    case 'scanPulse':
+      kit.ring(ev.x, ev.y, ev.radius, 0.55, '127, 240, 255', 6);
+      kit.later(0.12, () => kit.ring(ev.x, ev.y, ev.radius * 0.7, 0.45, '127, 240, 255', 3));
+      break;
+    case 'mistDeployed':
+      kit.ring(ev.x, ev.y, ev.radius, 0.4, '185, 224, 138', 6);
+      for (let k = 0; k < 6; k++) kit.smoke(ev.x, ev.y, ev.radius * 0.3, 0.6, COLORS.mist, 0.35, Math.cos((k / 3) * Math.PI) * ev.radius, Math.sin((k / 3) * Math.PI) * ev.radius);
+      break;
+    case 'plateDeployed':
+      kit.ring(ev.x, ev.y, 60, 0.25, '213, 222, 234', 5);
+      break;
+    case 'plateBroken':
+      kit.burst(ev.x, ev.y, { n: 18, colors: ['#8f9bab', '#d5deea', '#4a5462'], speed: [90, 280], life: [0.3, 0.6], size: [6, 3], important: true });
+      break;
+  }
+}

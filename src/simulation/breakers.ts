@@ -167,7 +167,7 @@ function hitSoldiers(state: RunState, e: Enemy): void {
     if (distSq(s.x, s.y, e.x, e.y) > rr * rr) return;
     b.hit |= 1 << i;
     if (s.invuln <= 0) softenTouch(state, s, e); // 뱀서 전환과 체력 칸을 함께 켠 런
-    damageSoldier(state, s, Math.round(c.dashDamage * state.balance.spawn.threatDamageMul), false, true);
+    damageSoldier(state, s, Math.round(c.dashDamage * state.balance.spawn.threatDamageMul), false, true, 'melee');
     shove(state, s, b.dirX * c.knockback, b.dirY * c.knockback);
     state.events.push({ type: 'breakerHit', id: e.id, target: i, x: s.x, y: s.y });
   });

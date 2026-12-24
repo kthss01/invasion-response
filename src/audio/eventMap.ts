@@ -218,6 +218,9 @@ const SIMPLE: Record<string, SoundId> = {
   eliteSuppressed: 'elite_suppressed',
   shieldBroken: 'shield_break',
   cellBlocked: 'shield_break', // 체력 칸 규칙 (설계 17): 보호막이 한 번을 막음 [잠정]
+  gearBlocked: 'shield_break', // 소형 장비가 한 번을 막음 (결정 101) [잠정]
+  plateBroken: 'shield_break',
+  mistDeployed: 'smoke_pop',
   eliteSummon: 'elite_summon',
   critHit: 'crit_hit',
   soldierRevived: 'revive',
@@ -237,6 +240,9 @@ const SILENT_EVENTS = new Set([
   'gelAppeared', // 같은 틱의 radio 가 소리를 낸다
   'gelSecured', // 같은 틱의 lootPicked 가 소리를 낸다
   'gelBroken', // 전용 소리는 아직 없다
+  'gearReady', // 45초마다 날 수 있어 조용히: 고리로만 알린다
+  'scanPulse', // 같은 틱의 itemUsed 가 소리를 낸다
+  'plateDeployed', // 같은 틱의 itemUsed 가 소리를 낸다
   'geneTriggered', // 예비 심장은 soldierRevived 가 소리를 내고, 나머지는 전용 소리가 아직 없다
 ]);
 
@@ -254,6 +260,9 @@ export const ITEM_SOUND: Readonly<Record<string, SoundId | null>> = {
   reflex_stim: 'item_stim',
   thrust_pack: 'item_stim',
   stun_device: 'elite_suppressed',
+  mimic_sensor: 'ability_mark',
+  brood_inhibitor: 'item_throw',
+  deploy_plate: 'item_throw',
 };
 
 export function itemSound(itemId: string | undefined): SoundId | null {

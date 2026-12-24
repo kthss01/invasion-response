@@ -461,6 +461,19 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   background: #d8f6ff;
 }
 
+.sb-item.it-brood_inhibitor::before {
+  background: #b9e08a;
+  border-radius: 3px;
+}
+
+.sb-item.it-deploy_plate::before {
+  background: #8f9bab;
+}
+
+.sb-item.it-mimic_sensor::before {
+  background: #7ff0ff;
+}
+
 .sb-item.it-stealth_smoke::before {
   background: #7fa3b4;
   border-radius: 3px;

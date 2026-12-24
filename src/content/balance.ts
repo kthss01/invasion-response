@@ -603,6 +603,23 @@ export const BALANCE = {
     hasteSec: 10,
   },
   /**
+   * 소형 장비 9종의 효과 (결정 101, src/simulation/gear.ts) [잠정]. 쿨타임은 items.ts effect.cooldown.
+   * shieldSec: 개인 보호막이 다시 차는 시간. brace: 근접 피해 감소(cut, 수치 규칙)와 칸이 닳을 근접 공격을 every 번에 한 번 막기(칸 규칙), 막을 때 밀어내기 배율.
+   * rebreather: 숨 고르기 시간 배율과 더 채우는 칸, 수치 규칙에서는 hpCalmSec 마다 hp 를 최대 체력의 hpUpTo 까지.
+   * drone: 수리 간격, 거리, 수치 규칙의 회복량. mind: 정신 교란 시간 배율과 정신 파동 피해 배율(칸 규칙은 2칸 → 1칸).
+   * scan: 위장 감지기. mist: 번식 억제제 구름. plate: 전개 장갑판(range 놓는 거리, ahead 자동으로 놓는 거리, slip 막힌 무리가 옆으로 흐르는 정도)
+   */
+  gear: {
+    shieldSec: 45,
+    brace: { toxin_liner: { cut: 0.15, every: 4, pushMul: 1 }, impact_plate: { cut: 0.2, every: 3, pushMul: 1.6 } },
+    rebreather: { calmMul: 0.6, extraCells: 1, hpCalmSec: 6, hp: 20, hpUpTo: 0.67 },
+    drone: { interval: 18, radius: 220, hp: 25, beamSec: 0.8 },
+    mind: { timeMul: 0.3, pulseMul: 0.5 },
+    scan: { radius: 380, sec: 6, damageMul: 1.2 },
+    mist: { radius: 150, sec: 8, slow: 0.55, bossSlow: 0.8 },
+    plate: { length: 140, width: 14, sec: 12, range: 170, ahead: 80, slip: 0.4 },
+  },
+  /**
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).
    * 후속: 연막·재기·표적 지정·제압 사격 등 새 행동이 필요한 능력.
    */

@@ -6,6 +6,7 @@ import { activeRelay } from '../../src/simulation/covert/defend';
 import { coreExposed } from '../../src/simulation/defuse';
 import { distSq } from '../../src/core/math';
 import { queueCommand } from '../../src/simulation/commands';
+import { broodTarget } from '../../src/simulation/gear';
 import { densestEnemy, itemBlockReason, itemSlots, medkitPatient } from '../../src/simulation/items';
 import { setMoveInput } from '../../src/simulation/simulation';
 import type { CovertObjectiveState } from '../../src/simulation/covert';
@@ -312,7 +313,16 @@ function itemBot(s: RunState, every: number): void {
       let use = false;
       if (slot.itemId === 'stealth_smoke') use = count(s.player.x, s.player.y, 220) >= 15;
       else if (slot.itemId === 'flashbang') use = count(s.player.x, s.player.y, 200) >= 12;
-      else if (slot.kind === 'throw') {
+      else if (slot.itemId === 'deploy_plate') {
+        // 분대 곁까지 온 무리나, 쏘는 적이 여럿일 때
+        const c = densestEnemy(s, m);
+        use = !!c && (count(s.player.x, s.player.y, 200) >= 12 || s.enemies.filter((e) => e.alive && e.ranged && distSq(m.x, m.y, e.x, e.y) <= 400 * 400).length >= 3);
+      } else if (slot.itemId === 'brood_inhibitor') {
+        // 숙주·번식체가 보이거나 무리가 몰려 있을 때
+        const c = broodTarget(s, m);
+        const d = c ?? densestEnemy(s, m, s.balance.gear.mist.radius);
+        use = !!c || (!!d && count(d.x, d.y, s.balance.gear.mist.radius) >= 15);
+      } else if (slot.kind === 'throw') {
         const c = densestEnemy(s, m);
         if (c) use = c.kind === 'boss' || count(c.x, c.y, s.balance.grenade.radius) >= ITEM_CLUSTER;
       } else if (slot.kind === 'medkit') {

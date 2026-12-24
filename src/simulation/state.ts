@@ -33,6 +33,7 @@ import { openingBudget, shiftBalance } from './shiftHorde';
 import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import type { CellEvent, SoldierCells } from './healthCells';
+import type { BroodMist, GearEvent, Plate, SoldierGear } from './gear';
 import { createBystanders, type BystanderRun } from './bystanders';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
@@ -93,6 +94,8 @@ export interface Soldier {
   steadyPushLeft?: number;
   /** 체력 칸 상태 (healthCells.ts). 있으면 hp·maxHp 는 칸 수다 */
   cells?: SoldierCells;
+  /** 들고만 있어도 도는 소형 장비의 상태 (gear.ts, 결정 101). 그런 장비를 든 대원에게만 있다 */
+  gear?: SoldierGear;
   invuln: number;
   faceX: number;
   faceY: number;
@@ -232,6 +235,9 @@ export interface SquadFx {
   hasteMul: number;
   smokes: SmokeZone[];
   fires: FireZone[];
+  /** 전개 장갑판과 번식 억제제 구름 (gear.ts). 처음 쓸 때 만든다 */
+  plates?: Plate[];
+  mists?: BroodMist[];
 }
 
 /** 적에게 걸린 능력 효과 (처음 걸릴 때 만든다) */
@@ -266,6 +272,9 @@ export interface EnemyFx {
   chillUntil?: number;
   chillSlow?: number;
   chillDamage?: number;
+  /** 위장 감지기에 걸린 시간, 번식 억제제 구름 안 (gear.ts) */
+  scanLeft?: number;
+  mistLeft?: number;
 }
 
 /** 전술 폭발의 출처 (표시와 소리용): 연쇄 폭발, 포탄, 지뢰, 미사일, 덫, 합동 사격 */
@@ -541,6 +550,7 @@ export type GameEvent =
   /** 유전자 강화가 발동 (genes.ts): mind_recoil 은 되받은 적의 자리, second_heart 는 쓰러진 자리, battle_rush 는 북돋운 대원의 자리 */
   | { type: 'geneTriggered'; index: number; geneId: string; x: number; y: number }
   | CellEvent // 체력 칸 (healthCells.ts)
+  | GearEvent // 소형 장비 (gear.ts)
   /**
    * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
    * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).

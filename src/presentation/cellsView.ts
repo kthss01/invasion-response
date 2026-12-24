@@ -44,7 +44,7 @@ let lastTime = -1;
 export function noteCellEvents(events: readonly GameEvent[]): void {
   for (const ev of events) {
     if (ev.type === 'cellLost') notes.set(ev.index, { kind: 'lost', n: ev.cost, t0: -1 });
-    else if (ev.type === 'cellBlocked') notes.set(ev.index, { kind: 'blocked', n: 1, t0: -1 });
+    else if (ev.type === 'cellBlocked' || ev.type === 'gearBlocked') notes.set(ev.index, { kind: 'blocked', n: 1, t0: -1 });
     else if (ev.type === 'cellHealed') notes.set(ev.index, { kind: 'healed', n: ev.cells, t0: -1 });
     else if (ev.type === 'shieldGained') notes.set(ev.index, { kind: 'shield', n: 1, t0: -1 });
   }

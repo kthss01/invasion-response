@@ -161,24 +161,24 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { alloy: 15 }, unlock: 'craft:thrust_pack', effect: { cooldown: 30, sharedCooldown: 25, sharedGroup: 'haste' },
   },
   {
-    id: 'mimic_sensor', slot: 'item', name: '위장 감지기', description: '근처의 위장한 적을 드러낸다',
-    craftCost: { alloy: 10, core: 1 }, unlock: 'craft:mimic_sensor', effect: {},
+    id: 'mimic_sensor', slot: 'item', name: '위장 감지기', description: '둘레를 벽 너머까지 훑는다. 걸린 적은 6초 동안 표시되고 받는 피해 +20% (위장한 적 드러내기는 준비 중)',
+    craftCost: { alloy: 10, core: 1 }, unlock: 'craft:mimic_sensor', effect: { cooldown: 24, sharedCooldown: 12 },
   },
   {
-    id: 'toxin_liner', slot: 'item', name: '독 저항 내피', description: '독·근접 피해 −15%',
+    id: 'toxin_liner', slot: 'item', name: '독 저항 내피', description: '근접 피해 −15% (독 저항은 준비 중)',
     craftCost: { sample: 15, alloy: 10 }, unlock: 'craft:toxin_liner', effect: {},
   },
   {
-    id: 'brood_inhibitor', slot: 'item', name: '번식 억제제', description: '감염을 막는 약제 (작전 중 효과는 준비 중)',
-    craftCost: { sample: 25 }, unlock: 'craft:brood_inhibitor', effect: {},
+    id: 'brood_inhibitor', slot: 'item', name: '번식 억제제', description: '8초 동안 약제 구름을 뿌린다. 구름 안의 적은 느려지고, 시민이 감염되지 않으며, 숙주의 부화와 번식 모체의 번식이 멈춘다',
+    craftCost: { sample: 25 }, unlock: 'craft:brood_inhibitor', effect: { cooldown: 28, sharedCooldown: 14 },
   },
   {
-    id: 'repair_drone', slot: 'item', name: '수리 드론', description: '주변 대원을 천천히 회복시키는 드론 (의무병)',
+    id: 'repair_drone', slot: 'item', name: '수리 드론', description: '드론이 따라다니며 18초마다 가장 많이 다친 주변 대원의 HP를 25 회복 (의무병)',
     craftCost: { alloy: 20, core: 1 }, unlock: 'craft:repair_drone', classes: ['support'], effect: {},
   },
   {
-    id: 'deploy_plate', slot: 'item', name: '전개 장갑판', description: '설치형 엄폐판 (작전 중 효과는 준비 중)',
-    craftCost: { alloy: 20 }, unlock: 'craft:deploy_plate', effect: {},
+    id: 'deploy_plate', slot: 'item', name: '전개 장갑판', description: '12초 동안 서 있는 엄폐판을 놓는다. 적의 탄과 무리를 막고 아군과 아군 탄은 지나간다. 보스와 돌파체는 부수고 지나간다',
+    craftCost: { alloy: 20 }, unlock: 'craft:deploy_plate', effect: { cooldown: 30, sharedCooldown: 10 },
   },
   {
     id: 'impact_plate', slot: 'item', name: '충격 흡수 갑판', description: '근접 피해 −20% (돌격병)',
@@ -189,7 +189,7 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 30 }, unlock: 'craft:combat_stim', effect: { cooldown: 75 },
   },
   {
-    id: 'rebreather', slot: 'item', name: '호흡 보호구', description: '포박 면역',
+    id: 'rebreather', slot: 'item', name: '호흡 보호구', description: '6초 동안 맞지 않을 때마다 HP 20 회복 (최대 HP의 67%까지). 포박 면역은 준비 중',
     craftCost: { alloy: 10, sample: 10 }, unlock: 'craft:rebreather', effect: {},
   },
   {
@@ -197,11 +197,11 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', effect: { cooldown: 28, sharedCooldown: 16 },
   },
   {
-    id: 'personal_shield', slot: 'item', name: '개인 보호막', description: '첫 피격 무효, 30초 뒤 재충전',
+    id: 'personal_shield', slot: 'item', name: '개인 보호막', description: '공격 한 번을 통째로 막고 45초 뒤 다시 찬다',
     craftCost: { alloy: 15, core: 1 }, unlock: 'craft:personal_shield', effect: {},
   },
   {
-    id: 'mind_shield', slot: 'item', name: '정신 차폐 장치', description: '정신 교란 저항',
+    id: 'mind_shield', slot: 'item', name: '정신 차폐 장치', description: '정신 교란 시간 −70%, 정신 파동 피해 절반',
     craftCost: { alloy: 10, core: 1 }, unlock: 'craft:mind_shield', effect: {},
   },
   {

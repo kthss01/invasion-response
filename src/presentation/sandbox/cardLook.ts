@@ -32,6 +32,8 @@ const LOOKS: Record<string, Partial<CardLook>> = {
   'shift-sweep': { focus: 'squad', zoom: 1.6, time: 'dusk', settle: 0.9 },
   'shift-sweep-fire': { focus: 'squad', zoom: 1.6, time: 'night', settle: 0.9 },
   'shift-gadgets': { focus: 'squad', zoom: 1.8, time: 'dawn', settle: 0.05 },
+  'shift-gear': { focus: 'squad', zoom: 1.8, time: 'dusk', settle: 0.05 },
+  'gear-brood': { focus: 'squad', zoom: 1.9, time: 'night', settle: 0.05 },
   surrounded: { focus: 'squad', zoom: 2, time: 'night', settle: 0.05 },
   'mech-front': { focus: 'squad', zoom: 2.4, time: 'dusk' }, // 기갑병 시험 (기갑 세션 희망)
   'bystander-street': { focus: 'squad', zoom: 1.8, time: 'dusk' }, // 일반인이 있는 거리 (결정 85)
