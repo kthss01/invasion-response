@@ -3,7 +3,7 @@
 // 사용법: node scripts/e2e-rescue.mjs <E2E 빌드 URL> [스크린샷 폴더]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
-import { pinCampaignSeed, scanUntilCard, startNewCampaign } from './lib/campaign.mjs';
+import { clearCards, pinCampaignSeed, scanUntilCard, startNewCampaign } from './lib/campaign.mjs';
 
 const url = process.argv[2] ?? 'http://localhost:4174/survivors-lab/';
 const shotDir = process.argv[3];
@@ -65,9 +65,7 @@ await page.keyboard.press('3');
 check('병영에 모집 버튼이 없고 구조 안내가 있다', (await page.locator('.base-screen button.recruit').count()) === 0 && /구조 작전에서 구한 사람/.test(await page.locator('.barracks-recruit-hint').textContent()));
 
 // ---------- 구조 요청 카드 → 출격 준비 ----------
-await page.keyboard.press('1');
-await page.waitForTimeout(100);
-await page.keyboard.press('KeyG');
+await page.keyboard.press('Escape');
 await waitMode('command');
 const card = await scanUntilCard(page, /^구조 요청/, 30);
 check('구조 요청 카드가 뜬다', card.found, `${card.day}일, 카드 ${card.seen.join(' / ')}`);
@@ -129,10 +127,10 @@ check('귀환 결과에 구조 3 / 4명', /구조\s*3 \/ 4명/.test(await page.l
 await shots('6-debrief');
 
 // ---------- 선택 ----------
-await page.getByRole('button', { name: /기지로 복귀/ }).click();
+await page.getByRole('button', { name: /본부로 복귀/ }).click();
 await waitMode('base');
 await page.waitForSelector('.rescue-overlay:not(.hidden) .rescue-card');
-check('기지로 돌아오면 선택 창이 열리고 후보 3명', (await page.locator('.rescue-card').count()) === 3);
+check('본부로 돌아오면 선택 창이 열리고 후보 3명', (await page.locator('.rescue-card').count()) === 3);
 check('선택 창이 화면 안에 들어온다', await fits('.rescue-window'));
 await shots('7-choice');
 const unwilling = c.candidates.find((x) => !x.willing);
@@ -149,11 +147,21 @@ check('영입한 대원이 병영 명단에 있다', (await page.locator(`.soldi
 check('병영에 남은 후보 2명', /\(2\)/.test(await page.locator('.open-rescue').textContent()));
 await shots('9-barracks');
 
+// ---------- 병영에서 나오면 지구본, 남은 후보는 본부 칸의 할 일로 (결정 93) ----------
+await page.keyboard.press('Escape');
+await waitMode('command');
+await clearCards(page);
+check('병영에서 Esc → 지구본, 구조한 사람이 할 일에 남아 있다', /구조한 사람 2명/.test(await page.locator('[data-hq="rescue"]').innerText()));
+await page.locator('[data-hq="rescue"]').click();
+await waitMode('base');
+check('할 일을 누르면 병영으로', await page.locator('.base-head h2', { hasText: '병영' }).isVisible());
+
 // ---------- 고르기 전에 닫고 다시 열기 ----------
 await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await page.getByRole('button', { name: /이어하기/ }).click();
-await waitMode('base');
+await waitMode('command');
+await clearCards(page);
 c = await camp();
 check('다시 열어도 후보 2명이 남아 있다', c.candidates.length === 2 && c.enlisted === 1);
 await page.keyboard.press('3');

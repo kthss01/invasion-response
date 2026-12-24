@@ -215,7 +215,6 @@ await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await pinCampaignSeed(page, seed);
 await startNewCampaign(page);
-await waitMode('base');
 check('새 캠페인 시작', (await summary()).story === 0);
 
 let reachedEnd = false;
@@ -253,21 +252,24 @@ for (;;) {
   const after = await summary();
   await shot(`${next.number}-debrief`);
   if (!check(`${label} 성공 → 디브리핑·스토리 진행`, after.story === next.number && !after.active && /작전 성공/.test(await page.locator('body').textContent()), JSON.stringify({ story: after.story }))) await finish();
-  await page.getByRole('button', { name: '기지로 복귀' }).click();
+  await page.getByRole('button', { name: '본부로 복귀' }).click();
   await page.waitForFunction(() => window.__sl.app.mode !== 'debrief');
   const mode = await page.evaluate(() => window.__sl.app.mode);
   if (next.number === 7) {
     const text = await page.locator('body').innerText();
     check('마지막 디브리핑 다음에 엔딩 화면', mode === 'ending' && /침공 종식/.test(text), `${mode} ${text.replace(/\s+/g, ' ').slice(0, 160)}`);
     await shot('ending');
-  } else check(`${label} 뒤에는 엔딩이 나오지 않음`, mode !== 'ending', mode);
+    await page.getByRole('button', { name: /지구본으로/ }).click();
+    await waitMode('command');
+    check('엔딩을 닫으면 지구본, 본부 알림에 캠페인 승리', /캠페인 승리/.test(await page.locator('.cmd-left').innerText()));
+  } else check(`${label} 뒤에는 엔딩 없이 지구본으로`, mode === 'command', mode);
 
   // 저장 → 새로고침 → 이어하기: 진행이 그대로여야 한다
   const before = await summary();
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => '__sl' in window);
   await page.getByRole('button', { name: /이어하기/ }).click();
-  await waitMode('base');
+  await waitMode('command');
   const loaded = await summary();
   check(`${label} 뒤 저장 → 새로고침 → 이어하기: 진행·날짜·재고 유지`, JSON.stringify(loaded) === JSON.stringify(before), JSON.stringify(loaded) === JSON.stringify(before) ? `${loaded.day}일, 연구 ${loaded.research}건` : `${JSON.stringify(before)} → ${JSON.stringify(loaded)}`);
 }
@@ -275,8 +277,8 @@ for (;;) {
 if (reachedEnd) {
   const s = await summary();
   check('모든 스토리 작전 완료 (7 / 7), 캠페인은 패배하지 않음', s.story === 7 && !s.lost);
-  check('기지에 스토리 7 / 7 표시', /스토리 7 \/ 7/.test(await page.locator('body').innerText()));
   await page.evaluate(() => window.__sl.app.flow.toBase('ops'));
+  check('시설 화면에 스토리 7 / 7 표시', /스토리 7 \/ 7/.test(await page.locator('body').innerText()));
   check('끝난 뒤 스토리 작전이 더 나오지 않음', (await page.locator('.mission-card.story').count()) === 0);
 }
 await finish();

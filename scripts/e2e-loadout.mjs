@@ -139,7 +139,7 @@ await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await page.evaluate(() => window.__sl.imagesSettled());
 await page.getByRole('button', { name: /이어하기/ }).click();
-await waitMode('base');
+await waitMode('command');
 const want = { weaponTier: 'laser', gun: 'sniperRifle', armor: 'armor_alloy', items: ['scope'] };
 const saved = (await soldier(sniper)).loadout;
 const same = (a) => Object.keys(want).every((k) => JSON.stringify(a[k]) === JSON.stringify(want[k]));

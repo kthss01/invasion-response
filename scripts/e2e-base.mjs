@@ -20,7 +20,7 @@ function check(name, ok, detail = '') {
 }
 const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/base-${n}.png` });
 const base = (fn, arg) => page.evaluate(fn, arg);
-const heading = (name) => page.locator('.base-head h2', { hasText: name }).isVisible();
+const heading = (name) => page.locator('.base-screen:not(.hidden) :is(.base-head, .bb-title) h2', { hasText: name }).isVisible();
 const tab = (name) => page.locator('.nav-item', { hasText: name }).click();
 
 await page.goto(url, { waitUntil: 'load' });
@@ -108,97 +108,53 @@ check('철수 뒤 철수 버튼 비활성', await page.evaluate(() => document.q
 await page.evaluate(() => window.__sl.baseMock());
 await page.waitForSelector('.base-screen:not(.hidden)');
 
-// ---------- 지휘실 ----------
-check('기지 화면 표시 (지휘실)', await heading('지휘실'));
+// ---------- 기지 건설 (첫 메뉴, 결정 93) ----------
+check('기지 화면 표시 (기지 건설)', await heading('기지 건설'));
 check('본부 알림 (개량·연구 완료)', (await page.locator('.base-notices .chip').count()) === 2 && (await page.locator('.base-notices', { hasText: '개량 완료: 정밀 회수 기법' }).count()) === 1);
 check('자원·위협도 표시', (await page.locator('.base-mats .mat').count()) === 3 && (await page.locator('.threat-meter i.on').count()) === 3);
-check('시설 탭 9개 (격납고·분대 메뉴 포함)', (await page.locator('.nav-item').count()) === 9);
-await shot('1-hub');
-const xs = await page.evaluate(() => ({
-  ground: [...document.querySelectorAll('.xs-ground [data-room]')].map((b) => b.dataset.room),
-  cells: document.querySelectorAll('.xs-grid [data-cell]').length,
-  shaft: document.querySelectorAll('.xs-cell.shaft').length,
-  steam: document.querySelectorAll('.xs-cell.steam').length,
-}));
-check(
-  '지휘실 기지 단면도: 지상 고정 방 5 + 지하 7열×4층(승강 통로 4, 지열 3)',
-  xs.ground.join() === 'command,hangar,barracks,lab,engineering' && xs.cells === 28 && xs.shaft === 4 && xs.steam === 3,
-  JSON.stringify(xs),
-);
-await page.locator('[data-cell="1-4"]').click();
-check('단면도 시설 칸 → 장교 훈련소', (await base(() => window.__slBase.screen.uiState.tab)) === 'training');
-await page.locator('.nav-item[data-tab="hub"]').click();
-await page.locator('[data-room="barracks"]').click();
-check('지상 방 → 병영', (await base(() => window.__slBase.screen.uiState.tab)) === 'barracks');
-await page.locator('.nav-item[data-tab="hub"]').click();
-
-// 기지 건설 연결: vm.base 가 있으면 지하 격자는 기지 건설 위젯, 칸·버튼으로 기지 건설 화면
-await base(() => window.__slBase.enableBaseBuild());
-await page.waitForSelector('.bb-hubgrid');
-const bb = await page.evaluate(() => ({
-  cells: document.querySelectorAll('.bb-hubgrid [data-cell]').length,
-  shaft: document.querySelectorAll('.bb-hubcell.shaft').length,
-  steam: document.querySelectorAll('.bb-hubcell.steam').length,
-  oldGrid: document.querySelectorAll('.xs-grid').length,
-  ground: document.querySelectorAll('.bb-hubgrid [data-room]').length,
-  oldGround: document.querySelectorAll('.xs-ground').length,
-  power: document.querySelector('.hub .base-head')?.textContent ?? '',
-}));
-check(
-  '지휘실 기지 건설 위젯: 칸 28·통로 4·지열 2+, 지상 방 5는 위젯 그림(DOM 줄 없음), 전력 표시',
-  bb.cells === 28 && bb.shaft === 4 && bb.steam >= 2 && bb.oldGrid === 0 && bb.ground === 5 && bb.oldGround === 0 && /전력 \d+ \/ \d+/.test(bb.power),
-  JSON.stringify(bb),
-);
-await shot('1b-hub-basebuild');
-await page.locator('.bb-hubgrid [data-room="lab"]').click();
-check('위젯 지상 방 → 연구실', (await base(() => window.__slBase.screen.uiState.tab)) === 'lab');
-await page.locator('.nav-item[data-tab="hub"]').click();
-await page.locator('.bb-hubgrid [data-cell="1-4"]').click();
-check('완공 연구동 칸 → 연구실', (await base(() => window.__slBase.screen.uiState.tab)) === 'lab');
-await page.locator('.nav-item[data-tab="hub"]').click();
-await page.locator('.bb-hubgrid [data-cell="2-4"]').click();
-check('완공 공작동 칸 → 정비소', (await base(() => window.__slBase.screen.uiState.tab)) === 'engineering');
-await page.locator('.nav-item[data-tab="hub"]').click();
-// 지휘실 요약 (결정 52): 할 일·진행 중·위기 세 칸, 지하는 파낸 층 + 1층만 보이고 펼치면 전부
-const hubSum = await page.evaluate(() => ({
-  todo: document.querySelector('.hub-todo .hub-todo-main')?.dataset.todo,
-  progress: [...document.querySelectorAll('.hub-progress [data-progress]')].map((b) => b.dataset.progress.split(':')[0]),
-  alerts: [...document.querySelectorAll('.hub-alerts [data-alert]')].map((li) => li.dataset.alert),
-  risk: document.querySelector('.hub-alerts')?.classList.contains('is-alert'),
-}));
-check('지휘실 요약: 할 일·진행 중(연구 먼저, 최대 5)·위기(빨강 먼저)', !!hubSum.todo && hubSum.progress[0] === 'research' && hubSum.progress.length === 5 && hubSum.alerts[0] === 'panic:eu-west' && hubSum.risk, JSON.stringify(hubSum));
-// 격납고 방 → 격납고 메뉴 (결정 89). 목업에는 캠페인이 없어 안내만 보인다
-const hangarText = await page.locator('.bb-hubgrid [data-room="hangar"]').textContent();
-await page.locator('.bb-hubgrid [data-room="hangar"]').click();
-const hangarTab = await base(() => window.__slBase.screen.uiState.tab);
-await page.keyboard.press('1');
-check('격납고 방: 요격기·파일럿 수, 누르면 격납고 메뉴', hangarText.includes('요격기 2기') && hangarText.includes('파일럿 3명') && hangarTab === 'hangar', hangarText);
-const cropH = () => page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
-const h0 = await cropH();
-if (await page.locator('.hub-floors-toggle').count()) await page.locator('.hub-floors-toggle').click();
-const h1 = await cropH();
-// 목업 기지는 B3 까지 파여 있어 4층이 모두 보인다(접을 층 없음). 새 캠페인의 접힘은 e2e-campaign 에서 본다
-check('지하 격자 표시 (펼치기 뒤 줄지 않음)', h0 > 0 && h1 >= h0, `${Math.round(h0)} → ${Math.round(h1)}`);
-await page.locator('.bb-hubgrid [data-cell="4-0"]').click();
-const opened = await base(() => ({
-  visible: window.__slBase.screen.buildVisible,
-  sel: window.__slBase.screen.buildScreen?.uiState.selected,
-}));
-check('암반 칸 → 기지 건설 화면 (그 칸 선택)', opened.visible && opened.sel?.floor === 4 && opened.sel?.col === 0, JSON.stringify(opened));
-await shot('1c-basebuild');
-// 기지 건설 화면이 떠 있는 동안 숫자 키는 기지 탭을 바꾸지 않는다
+const navIds = await page.locator('.nav-item').evaluateAll((ns) => ns.map((n) => n.dataset.tab ?? 'globe'));
+check('왼쪽 메뉴: 맨 위 지구본 + 시설 탭 9개', navIds.length === 10 && navIds[0] === 'globe' && navIds[1] === 'hub', navIds.join());
+await shot('1-build');
+const hub = await page.evaluate(() => {
+  const sec = document.querySelector('.base-section.hub');
+  const canvas = sec.querySelector('.bb-canvas');
+  const main = document.querySelector('.base-main').getBoundingClientRect();
+  return {
+    canvas: !!canvas,
+    text: sec.innerText,
+    // 할 일·위기·진행 중 요약과 다른 시설로 가는 방 단추는 지구본과 왼쪽 메뉴로 옮겼다
+    leftovers: sec.querySelectorAll('.hub-todo, .hub-progress, .hub-alerts, [data-room]').length,
+    fits: sec.getBoundingClientRect().bottom <= main.bottom + 1,
+  };
+});
+check('기지 건설: 단면도·전력·작업 대기열만, 화면 안에 들어온다', hub.canvas && /전력/.test(hub.text) && /작업 대기열/.test(hub.text) && hub.leftovers === 0 && hub.fits, JSON.stringify({ ...hub, text: undefined }));
+// 칸을 눌러 고른다. 완공 시설 칸도 다른 화면으로 가지 않고 그 칸을 고를 뿐이다
+const cellClick = async (floor, col) => {
+  const box = await page.locator('.base-screen:not(.hidden) .bb-canvas').boundingBox();
+  await page.mouse.click(box.x + ((14 + col * 32 + 15) * 3 * box.width) / 726, box.y + ((44 + (floor - 1) * 24 + 11) * 3 * box.width) / 726);
+};
+const picked = () => base(() => ({ tab: window.__slBase.screen.uiState.tab, sel: window.__slBase.screen.buildScreen.uiState.selected }));
+await cellClick(1, 4);
+const onLab = await picked();
+check('완공 연구동 칸 → 칸 선택 (화면은 그대로)', onLab.tab === 'hub' && onLab.sel?.floor === 1 && onLab.sel?.col === 4, JSON.stringify(onLab));
+await cellClick(4, 0);
+const onRock = await picked();
+check('암반 칸 선택', onRock.sel?.floor === 4 && onRock.sel?.col === 0, JSON.stringify(onRock));
+await shot('1c-build-cell');
+await page.keyboard.press('ArrowRight');
+check('화살표 → 옆 칸', (await picked()).sel?.col === 1);
+const globes = () => base(() => window.__slBase.globes);
+await page.keyboard.press('Escape');
+const afterEsc = [(await picked()).sel, await globes()];
+await page.keyboard.press('Escape');
+check('Esc: 고른 칸부터 풀고, 한 번 더 누르면 지구본', afterEsc[0] === null && afterEsc[1] === 0 && (await globes()) === 1, JSON.stringify([afterEsc, await globes()]));
 await page.keyboard.press('3');
-check('건설 화면 중 숫자 키 무시', (await base(() => window.__slBase.screen.uiState.tab)) === 'hub');
-await page.keyboard.press('Escape');
-await page.keyboard.press('Escape');
-await page.waitForTimeout(50);
-check('Esc 두 번 → 지휘실 복귀', !(await base(() => window.__slBase.screen.buildVisible)) && (await heading('지휘실')));
-await page.locator('.hub-build-open').click();
-check('"기지 건설" 버튼 → 건설 화면', await base(() => window.__slBase.screen.buildVisible));
-await page.keyboard.press('Escape');
-await page.keyboard.press('Escape');
-await page.waitForTimeout(50);
-check('닫힘 확인', !(await base(() => window.__slBase.screen.buildVisible)));
+const awayTab = await picked();
+await page.keyboard.press('g');
+await page.locator('.nav-globe').click();
+check('숫자 키로 시설 이동, G·맨 위 메뉴 → 지구본', awayTab.tab === 'barracks' && (await globes()) === 3, `${awayTab.tab} ${await globes()}`);
+await page.keyboard.press('b');
+check('B → 기지 건설 (고른 칸 없이)', JSON.stringify(await picked()) === '{"tab":"hub","sel":null}' && (await base(() => window.__slBase.screen.buildVisible)));
 
 // ---------- 작전실 ----------
 await page.keyboard.press('2');
@@ -243,8 +199,9 @@ check('구조한 사람 영입 (목업)', (await page.locator('.soldier-row').co
 await page.keyboard.press('Escape');
 await page.locator('.memorial-toggle').click();
 check('추모 명단 (장교 표시)', (await page.locator('.memorial-row').count()) === 2 && (await page.locator('.memorial-row.officer').count()) === 1);
+const globes0 = await globes();
 await page.keyboard.press('Escape');
-check('Esc → 지휘실', await heading('지휘실'));
+check('Esc → 지구본', (await globes()) === globes0 + 1);
 
 // ---------- 정비소·연구실·훈련소 ----------
 await tab('정비소');
@@ -538,12 +495,12 @@ await shot('8-narrow');
 await page.setViewportSize({ width: 1280, height: 800 });
 await base(() => window.__slBase.close());
 await page.evaluate(() => window.__sl.baseCampaign(2026));
-await page.waitForSelector('.base-screen:not(.hidden) .bb-hubgrid');
+await page.waitForSelector('.base-screen:not(.hidden) .bb-canvas');
 const camp0 = await page.evaluate(() => ({
   roster: window.__slCamp.campaign.roster.length,
-  rows: document.querySelectorAll('.base-screen:not(.hidden) .bb-hubgrid [data-cell]').length,
+  cells: window.__slCamp.campaign.base.cells.length,
 }));
-check('실제 캠페인 기지 화면 (지휘실 기지 건설 위젯)', camp0.rows === 28, JSON.stringify(camp0));
+check('실제 캠페인 기지 화면 (기지 건설 단면도)', camp0.cells === 28, JSON.stringify(camp0));
 await page.keyboard.press('3');
 // 후보 한 명을 꾸며 넣고 영입한다 (구조 → 귀환 → 선택 전체 흐름은 e2e-rescue)
 await page.evaluate(() => {
@@ -556,7 +513,7 @@ await page.locator('[data-candidate="s900"] .rescue-enlist').click();
 await page.keyboard.press('Escape');
 check('실제 캠페인: 영입 → 명단 +1', (await page.evaluate(() => window.__slCamp.campaign.roster.length)) === camp0.roster + 1);
 await page.keyboard.press('1');
-await page.locator('.base-screen:not(.hidden) .bb-hubgrid [data-cell="1-4"]').click();
+await cellClick(1, 4);
 await page.locator('.basebuild-screen:not(.hidden) button', { hasText: '굴착 시작' }).click();
 check('실제 캠페인: 기지 건설 굴착 → 공사 대기열', (await page.evaluate(() => window.__slCamp.campaign.base.jobs.length)) === 1);
 await page.keyboard.press('Escape');

@@ -42,13 +42,12 @@ for (const [w, h] of [
     });
     await page.waitForTimeout(500);
   }
-  // 지휘실 (기지 화면 + 지하 격자 위젯)
+  // 기지 화면의 "기지 건설" 메뉴
   await page.evaluate(() => {
     window.__slBaseBuild.close();
     window.__sl.baseMock();
   });
   await page.waitForSelector('.base-screen:not(.hidden)');
-  await page.evaluate(() => window.__slBase.enableBaseBuild?.());
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${dir}/${prefix}-hub-${w}.png` });
   await ctx.close();

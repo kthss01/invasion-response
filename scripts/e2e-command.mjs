@@ -156,7 +156,7 @@ const regionLL = (id) =>
     const r = window.__slCommand.vm().regions.find((x) => x.id === rid);
     return { lon: -180 + r.mapX * 360, lat: 80 - r.mapY * 138 };
   }, id);
-check('지휘소: 지역 15·권역 5·바로가기 7', (await page.locator('.geo-label').count()) === 15 && (await page.locator('.zone-chip').count()) === 5 && (await page.locator('.sc-btn').count()) === 7);
+check('지휘소: 지역 15·권역 5·바로가기 8', (await page.locator('.geo-label').count()) === 15 && (await page.locator('.zone-chip').count()) === 5 && (await page.locator('.sc-btn').count()) === 8);
 // 마우스를 지도 위에 둔다: 지도 위에 마우스가 있으면 지구본이 저절로 돌지 않는다 (검사 중 표지가 제자리에)
 const mapCorner = await page.locator('.geo-map').boundingBox();
 await page.mouse.move(mapCorner.x + mapCorner.width - 8, mapCorner.y + mapCorner.height - 8);
@@ -433,6 +433,7 @@ await page.keyboard.press('Escape');
 check('Esc → 브리핑 닫힘, 지역 상세(북아프리카)', (await page.locator('.focus-card.brief').count()) === 0 && (await regionName()) === '북아프리카');
 // 목록에서 고르면 지구본이 그쪽으로 돈다 (먼저 반대편으로 돌려 둔다)
 await cmd(() => window.__slCommand.screen.lookAtRegion('oceania', { instant: true }));
+await page.locator('[data-list-tab="ops"]').click();
 await page.locator('.alert-btn[data-mission="pin-abd-2"]').click();
 await settle();
 check('목록 클릭 → 지구본이 그 작전 지역(북아프리카)으로 돈다', angDeg(await view(), await regionLL('af-north')) < 2);
@@ -457,6 +458,27 @@ await page.locator('[data-list-tab="queue"]').click();
 check('예정 탭 → 예정 사건 목록', (await page.locator('.cmd-left .q-item').count()) >= 1);
 await page.locator('[data-list-tab="ops"]').click();
 
+// 본부 칸 (결정 93): 할 일 → 시설, 위기 → 그 지역
+await cmd(() => {
+  const { state, screen, vm } = window.__slCommand;
+  const west = state.regions.find((r) => r.id === 'eu-west');
+  window.__panicBefore = west.panic;
+  west.panic = 5;
+  screen.update(vm());
+});
+await page.locator('[data-list-tab="hq"]').click();
+await page.locator('[data-hq="promotion"]').click();
+const todoGo = await cmd(() => window.__slCommand.state.opened.at(-1));
+const panicRow = page.locator('.hq-item[data-hq^="panic:"]').first();
+const panicId = (await panicRow.getAttribute('data-hq')).slice('panic:'.length);
+await panicRow.click();
+check('본부 칸: 할 일 → 병영, 위기 → 그 지역 상세', todoGo === 'barracks' && (await page.locator(`.geo-label.selected[data-region="${panicId}"]`).count()) === 1, `${todoGo} ${panicId}`);
+await page.keyboard.press('b');
+const byB = await cmd(() => window.__slCommand.state.opened.at(-1));
+await page.keyboard.press('5');
+check('단축키: B → 기지 건설, 5 → 연구실', byB === 'build' && (await cmd(() => window.__slCommand.state.opened.at(-1))) === 'lab', byB);
+await cmd(() => void (window.__slCommand.state.regions.find((r) => r.id === 'eu-west').panic = window.__panicBefore));
+await page.locator('[data-list-tab="ops"]').click();
 await page.locator('.sc-btn[data-shortcut="barracks"]').click();
 check('바로가기(병영) → openFacility(barracks)', (await cmd(() => window.__slCommand.state.opened.at(-1))) === 'barracks');
 

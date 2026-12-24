@@ -21,8 +21,6 @@ await page.waitForFunction(() => '__sl' in window);
 if (campaign) {
   await pinCampaignSeed(page, Number(process.env.SL_SEED ?? 20261224));
   await startNewCampaign(page);
-  await page.keyboard.press('KeyG');
-  await page.waitForFunction(() => window.__sl.app.mode === 'command');
   await page.locator('.sc-btn[data-shortcut="ops"]').click();
   await page.locator('.mission-card.story').first().click();
   await page.getByRole('button', { name: '출격 준비로' }).last().click();

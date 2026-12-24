@@ -1,5 +1,5 @@
 // 연구·건설 그림 E2E (결정 68): 연구가 많이 열린 캠페인을 꾸며 연구실 목록 그림·고른 연구의 큰 그림·실루엣·보고서,
-// 지휘실 연구 완료 알림, 지구 상황판 연구 완료 카드, 시설 건설 목록 그림을 1366×768 과 1920×1080 에서 확인하고 찍는다.
+// 본부 알림의 연구 완료 그림(시설 화면·지구본), 지구본 연구 완료 카드, 시설 건설 목록 그림을 1366×768 과 1920×1080 에서 확인하고 찍는다.
 // 사용법: node scripts/e2e-research-art.mjs <E2E 빌드 URL> [스크린샷 폴더] [접두어(before|after)]
 //   접두어가 before 면 그림이 없던 빌드를 같은 상태로 찍기만 하고 검사는 건너뛴다.
 import { mkdirSync } from 'node:fs';
@@ -138,15 +138,15 @@ for (const [w, h] of [
     await page.evaluate(() => (document.querySelector('.base-screen:not(.hidden) .base-main').scrollTop = 0));
     await shot('lab-active');
 
-    // ---------- 지휘실 알림 ----------
+    // ---------- 시설 화면 위 알림 (구조한 사람 때문에 병영부터 갈 때) ----------
     await page.evaluate(() => {
       const s = window.__slCamp.screen;
       s.update({ ...s.vm, notices: ['연구 완료: 외계 합금 분석'], finishedResearch: ['analysis:alloy'] });
     });
-    await page.click(`${lab} .nav-item[data-tab="hub"]`);
-    await shot('hub-notice');
+    await page.click(`${lab} .nav-item[data-tab="barracks"]`);
+    await shot('barracks-notice');
     await page.click(`${lab} .notice-research`);
-    check(`${w} 지휘실 완료 알림 그림 → 연구실 보고서`, (await page.locator(`${lab} .research-detail[data-detail="analysis:alloy"] .research-report`).count()) === 1);
+    check(`${w} 시설 화면의 완료 알림 그림 → 연구실 보고서`, (await page.locator(`${lab} .research-detail[data-detail="analysis:alloy"] .research-report`).count()) === 1);
   }
   await page.evaluate(() => window.__slCamp.close());
 
@@ -165,11 +165,16 @@ for (const [w, h] of [
   });
   check(`${w} 건설 목록마다 시설 그림, 가로 넘침 없음`, build.n >= 8 && build.noPic.length === 0 && build.overflow <= 0, JSON.stringify(build));
 
-  // ---------- 지구 상황판 연구 완료 카드 ----------
+  // ---------- 지구본: 본부 칸의 연구 완료 그림, 연구 완료 카드 ----------
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => '__sl' in window);
   await page.evaluate(() => window.__sl.commandMock());
   await page.waitForSelector('.command-screen');
+  const fin = page.locator('.hq-finished[data-finished="analysis:alloy"]');
+  const finArt = await fin.locator('canvas').getAttribute('data-art');
+  await shot('globe-hq');
+  await fin.click();
+  check(`${w} 지구본 본부 칸의 완료 그림 → 연구실 보고서`, !!finArt?.includes('analysis:alloy') && (await page.evaluate(() => window.__slCommand.state.opened.at(-1))) === 'report:analysis:alloy', String(finArt));
   for (let i = 0; i < 12 && (await page.locator('.event-card.ev-researchDone').count()) === 0; i++) {
     const act = page.locator('.event-card .ev-opt').last();
     if (await act.count()) await act.click();

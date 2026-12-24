@@ -30,8 +30,6 @@ await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await pinCampaignSeed(page, 7);
 await startNewCampaign(page);
-await page.keyboard.press('KeyG');
-await page.waitForFunction(() => window.__sl.app.mode === 'command');
 await page.mouse.move(2, H - 2);
 await page.waitForTimeout(800);
 

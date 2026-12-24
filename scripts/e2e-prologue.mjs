@@ -69,14 +69,14 @@ check('← 로 앞 장을 다시 본다', (await scene()) === seen.at(-2));
 await page.keyboard.press('Enter');
 check('마지막 장 버튼은 본부로', ((await page.locator('.pro-next').textContent()) ?? '').includes('본부로'));
 await page.keyboard.press('Enter');
-await mode('base');
-check('끝까지 보면 기지로 간다', (await isHidden()) && (await page.locator('.base-screen:not(.hidden)').count()) === 1);
+await mode('command');
+check('끝까지 보면 지구본으로 간다', (await isHidden()) && (await page.locator('.command-screen:not(.hidden)').count()) === 1);
 
 // ---------- 3. 이어하기에서는 나오지 않는다 ----------
 await open();
 await page.locator('.title-screen [data-menu="continue"]').click();
-await mode('base');
-check('이어하기는 프롤로그 없이 기지로', await isHidden());
+await mode('command');
+check('이어하기는 프롤로그 없이 지구본으로', await isHidden());
 
 // ---------- 4. 건너뛰기 ----------
 await open();
@@ -85,9 +85,9 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(800);
 check('Esc 를 짧게 누르면 넘어가지 않는다', (await page.evaluate(() => window.__sl.app.mode)) === 'prologue' && (await scene()) === 'signal');
 await page.keyboard.down('Escape');
-await mode('base');
+await mode('command');
 await page.keyboard.up('Escape');
-check('Esc 를 길게 누르면 전체를 건너뛰고 기지로', await isHidden());
+check('Esc 를 길게 누르면 전체를 건너뛰고 지구본으로', await isHidden());
 
 // ---------- 5. 타이틀에서 다시 보기 ----------
 await open();

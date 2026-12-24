@@ -64,8 +64,6 @@ await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await pinCampaignSeed(page, seed);
 await startNewCampaign(page);
-await page.keyboard.press('KeyG');
-await waitMode('command');
 
 // ---------- 납치: 카드에서 바로 출격 준비 → 귀환 보고 ----------
 const abd = await scanTo('abduction', 12);
@@ -93,12 +91,11 @@ const done = await page.evaluate(() => {
 });
 if (!check('작전 목표 달성', done.ok, JSON.stringify(done.objective))) await finish();
 await waitMode('debrief');
-await page.getByRole('button', { name: '기지로 복귀' }).click();
-await waitMode('base');
-check('기지에 읽지 않은 보고 안내', /읽지 않은 보고 \d+건/.test(await page.locator('.base-screen:not(.debrief-screen)').innerText()));
-await shot('2-base-notice');
-await page.keyboard.press('KeyG');
+// 귀환하면 지구본이 바로 열리고, 읽지 않은 보고가 안내문을 거치지 않고 카드로 뜬다 (결정 93)
+await page.getByRole('button', { name: '본부로 복귀' }).click();
 await waitMode('command');
+check('귀환 → 지구본에 보고 카드가 바로 떠 있다', (await page.locator('.event-card').count()) === 1 && (await page.locator('.base-screen:not(.hidden):not(.debrief-screen)').count()) === 0);
+await shot('2-globe-report');
 const back = await scanTo('missionAftermath', 0);
 if (!check('지휘소에 귀환 보고 카드', back.found, back.seen.join(' '))) await finish();
 const news = await page.locator('.event-card .ev-news-item').count();
@@ -121,8 +118,6 @@ check('Enter 로는 정해지지 않는다', (await front()) === 'incident');
 await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await page.getByRole('button', { name: /이어하기/ }).click();
-await waitMode('base');
-await page.keyboard.press('KeyG');
 await waitMode('command');
 const again = await scanTo('incident', 0);
 check('새로고침 → 이어하기에도 같은 사건이 기다린다', again.found && (await cardTitle(page)) === title, String(await cardTitle(page)));
@@ -187,7 +182,19 @@ await shot('8-news-toast');
 await page.locator('[data-list-tab="news"]').click();
 const rows = page.locator('.news-list .news-btn');
 const tabH = await page.locator('[data-list-tab] > span').evaluateAll((ns) => ns.map((n) => n.getClientRects().length));
-check('목록 탭 이름이 한 줄', tabH.length === 3 && (await page.locator('[data-list-tab]').first().evaluate((n) => n.scrollWidth <= n.clientWidth && n.clientHeight < 48)), JSON.stringify(tabH));
+const fits = () =>
+  page.evaluate(() => {
+    const strip = document.querySelector('.list-tabs');
+    const box = strip.getBoundingClientRect();
+    return strip.scrollWidth <= strip.clientWidth && [...strip.children].every((n) => n.scrollWidth <= n.clientWidth && n.clientHeight < 48 && n.getBoundingClientRect().right <= box.right + 1);
+  });
+const tabFits = [];
+for (const [w, h] of [[1280, 720], [1366, 768]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.waitForTimeout(100);
+  tabFits.push(await fits());
+}
+check('목록 탭 네 개의 이름이 한 줄이고 칸을 넘지 않는다 (1280·1366)', tabH.join() === '1,1,1,1' && tabFits.every(Boolean), JSON.stringify([tabH, tabFits]));
 check("왼쪽 '소식'에 남는다", (await rows.count()) >= 1 && /굴착 완료/.test(await rows.first().innerText()), (await rows.first().innerText()).replace(/\s+/g, ' '));
 await shot('9-news-list');
 await page.locator('[data-list-tab="ops"]').click();

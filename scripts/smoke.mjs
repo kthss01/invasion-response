@@ -41,7 +41,7 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 check('테스트 모드 → Esc → 타이틀', await page.getByRole('heading', { name: 'Survivors Lab' }).isVisible());
 
-// ---------- 캠페인 흐름: 새 캠페인 → 기지 → 지구 상황판 → 작전실 → 출격 ----------
+// ---------- 캠페인 흐름: 새 캠페인 → 지구본 ↔ 기지 건설 → 작전실 → 출격 ----------
 await page.getByRole('button', { name: /새 캠페인/ }).click();
 await page.waitForTimeout(200);
 // 새 캠페인 시작 설정 (결정 49): 기본값으로 작전 개시 (설정 화면이 없는 배포본에서도 돈다)
@@ -52,13 +52,18 @@ check('새 캠페인 → 프롤로그', (await page.locator('.prologue-screen:no
 await shot('prologue');
 await page.locator('.pro-skip').click();
 await page.waitForTimeout(300);
-check('새 캠페인 → 기지 지휘실', await page.getByRole('heading', { name: /지휘실/ }).isVisible());
+const onGlobe = async () => (await page.locator('.command-screen:not(.hidden) .scan-btn').count()) === 1 && (await page.locator('.base-screen:not(.hidden)').count()) === 0;
+check('새 캠페인 → 지구본이 바로 열린다', await onGlobe());
 check('디버그 승리 조작 미노출', (await page.locator('button', { hasText: /디버그|강제 승리|즉시 승리/ }).count()) === 0);
-await page.keyboard.press('KeyG');
+await page.locator('.sc-btn[data-shortcut="build"]').click();
+await page.waitForTimeout(300);
+check('지구본 아래 메뉴 → 기지 건설 단면도', (await page.getByRole('heading', { name: '기지 건설' }).isVisible()) && (await page.locator('.bb-canvas').isVisible()));
+await shot('build');
+await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 const clockText = () => page.locator('.cmd-clock').first().textContent();
 const c0 = await clockText();
-check('지구 상황판 열림', (await page.locator('.scan-btn').count()) === 1, c0);
+check('Esc → 지구본', await onGlobe(), c0);
 await page.keyboard.press('Space');
 await page.waitForTimeout(1500);
 await page.keyboard.press('Space');
@@ -142,7 +147,7 @@ const cont = page.getByRole('button', { name: /이어하기/ });
 check('저장 → 이어하기 표시', await cont.isVisible());
 await cont.click();
 await page.waitForTimeout(300);
-check('이어하기 → 기지, 중단 작전 철수 처리', (await page.getByRole('heading', { name: /지휘실/ }).isVisible()) && /철수로 처리/.test(await page.locator('body').textContent()));
+check('이어하기 → 지구본, 중단 작전 철수 처리', (await onGlobe()) && /철수로 처리/.test(await page.locator('body').textContent()));
 await shot('continue');
 
 // public/ 정적 파일이 하위 경로에서 제공되는지 (에셋 출처 기록)

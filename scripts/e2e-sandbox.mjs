@@ -123,7 +123,7 @@ check('개량 공방 효과 켜짐 (campaignMods.foundry)', JSON.stringify(st.mo
 check('보조 기능 state.sandbox', st.sandbox && st.sandbox.invincible === false);
 check('도구 막대 표시', await page.locator('.sbx-toolbar').isVisible());
 await page.locator('[data-field="tb-invincible"]').click();
-await page.locator('[data-speed="4"]').click();
+await page.locator('.sbx-mini[data-speed="4"]').click();
 st = await ev(() => ({ inv: window.__sl.app.state.sandbox.invincible, scale: window.__sl.app.sandboxRun.timeScale() }));
 check('도구 막대: 무적·4배속', st.inv === true && st.scale === 4, JSON.stringify(st));
 // 고정 1초를 재면 컴퓨터가 느릴 때 프레임당 스텝 한도에 걸려 덜 나간다(CI 2.30초). 프레임을 하나씩 따라가며
@@ -163,7 +163,7 @@ const speed4 = await ev(
     }),
 );
 check('4배속: 프레임마다 실제 시간의 4배만큼 진행 (한도까지, 오차 10%)', speed4.ratio > 0.9 && speed4.ratio < 1.1, JSON.stringify(speed4));
-await page.locator('[data-speed="1"]').click();
+await page.locator('.sbx-mini[data-speed="1"]').click();
 await page.locator('[data-field="tb-spawnPaused"]').click();
 // 총수는 분대가 기존 적을 잡으면 줄어들므로, 생성 전에 없던 정예(id 기준)와 보스 등장으로 확인한다
 const e0 = await ev(() => window.__sl.app.state.enemies.map((e) => e.id));
@@ -295,7 +295,7 @@ check('공중전 런: 설정대로 기체·무장·비행체·진척', st.ufo ==
 check('공중전 런: 편대장 파일럿 숙련 반영', JSON.stringify(st.skills) === JSON.stringify({ aim: 7, maneuver: 10, composure: 10 }), JSON.stringify(st.skills));
 check('공중전 런: 개량 공방 무장 피해 ×1.15', JSON.stringify(st.foundry) === '["foundry:interceptor-guns"]' && Math.abs(st.fmul - 1.15) < 1e-9, JSON.stringify([st.foundry, st.fmul]));
 check('공중전 위 도구 막대', await page.locator('.sbx-toolbar.lab-air').isVisible());
-await page.locator('[data-speed="3"]').click();
+await page.locator('.sbx-mini[data-speed="3"]').click();
 check('공중전 3배속', (await ev(() => window.__sl.app.sandbox.air.timeScale)) === 3);
 await ev(() => window.__sl.app.sandbox.air.setBot(true));
 await wait(2500);
@@ -465,7 +465,7 @@ await page.waitForFunction(() => window.__sl.app.mode === 'run');
 st = await ev(() => { const s = window.__sl.app.state; return { walls: !!s.walls, paused: s.sandbox.spawnPaused, left: s.enemies.filter((e) => e.alive).length, inv: s.sandbox.invincible }; });
 check('실내전 런: 벽 맵·생성 표 멈춤·미리 놓은 적', st.walls && st.paused && st.left >= 21, JSON.stringify(st));
 if (!st.inv) await page.locator('[data-field="tb-invincible"]').click();
-await page.locator('[data-speed="4"]').click();
+await page.locator('.sbx-mini[data-speed="4"]').click();
 await wait(2500);
 await shot('15-indoor-run');
 await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 90000 });
@@ -532,9 +532,7 @@ check('분리: 바뀐 저장 키는 테스트 모드 키뿐 (설정·저장한 �
 // ---------- 7. 캠페인 런에는 도구 막대·보조 기능 없음 ----------
 await page.locator('[data-menu="continue"]').click();
 await wait(300);
-// 스모크와 같은 경로: 지구 상황판(G) → 작전실 → 스토리 작전 → 출격
-await page.keyboard.press('KeyG');
-await wait(300);
+// 스모크와 같은 경로: 지구본(첫 화면) → 작전실 → 스토리 작전 → 출격
 await page.locator('.sc-btn[data-shortcut="ops"]').click();
 await wait(200);
 await page.locator('.mission-card.story').first().click();

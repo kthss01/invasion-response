@@ -1,5 +1,5 @@
 // 캠페인 흐름 E2E (작업 A 7단계): E2E 빌드의 ?campaign 으로 배포 빌드와 같은 화면 흐름을 처음부터 끝까지 돈다.
-// 타이틀 → 새 캠페인 → 기지(연구 시작) → 지구 상황판(감시 진행 → 연구 완료 사건 카드 → 연구실로)
+// 타이틀 → 새 캠페인 → 지구본 ↔ 기지(연구 시작) → 지구본(감시 진행 → 연구 완료 사건 카드 → 연구실로)
 // → 작전실 → 출격 → 런(보스 처치·후송) → 디브리핑 → 기지(스토리 진행·저장)
 // → 지구 상황판(비행체 탐지 → 요격 → 공중전 격추 → 결과 카드 → 추락지 작전) → 두 번째 출격 → 일시정지 타이틀로(철수 처리) → 이어하기.
 // 캠페인 시드는 고정한다(어떤 사건이 언제 오는지가 시드로 정해진다). 다른 시드로 돌리려면 SL_SEED 환경 변수를 쓴다.
@@ -59,13 +59,62 @@ await page.getByRole('button', { name: /새 캠페인/ }).click();
 await page.locator('.setup-area[data-area="area_na"]').click();
 await page.locator('.setup-diff[data-difficulty="hard"]').click();
 await page.locator('.setup-start').click();
-await waitMode('base');
+await waitMode('command');
 const started = await page.evaluate(() => ({ hq: window.__sl.app.flow.campaign.strategy.hqRegion, diff: window.__sl.app.flow.campaign.strategy.difficulty }));
 check('시작 설정 → 본부 북미 동부·어려움', started.hq === 'na-east' && started.diff === 'hard', JSON.stringify(started));
 let f = await flow();
-check('새 캠페인 → 기지, 저장됨', f.screen === 'base' && f.day === 0 && f.saveError === null && (await page.evaluate(() => localStorage.length > 0)), JSON.stringify(f));
-await shot('1-base');
-// 기지 메뉴 7 "격납고" (결정 89) → 칸을 눌러 기체 창, Esc 로 닫으면 격납고, 한 번 더 누르면 지휘실
+check('새 캠페인 → 지구본이 바로 열림, 저장됨', f.screen === 'command' && (await page.locator('.base-screen:not(.hidden)').count()) === 0 && f.day === 0 && f.saveError === null && (await page.evaluate(() => localStorage.length > 0)), JSON.stringify(f));
+await shot('1-globe');
+// 지구본의 본부 칸 (결정 93): 시작 안내와 위기·주의가 여기 있고, 아래 메뉴는 기지 건설부터 1~8
+const hq0 = await page.evaluate(() => ({
+  tab: document.querySelector('.list-tab.active')?.dataset.listTab,
+  notice: document.querySelector('.hq-notice')?.textContent ?? '',
+  shortages: document.querySelectorAll('.hq-item[data-hq^="short:"]').length,
+  menu: [...document.querySelectorAll('.sc-btn')].map((b) => b.dataset.shortcut).join(),
+  icons: [...document.querySelectorAll('.sc-btn')].every((b) => b.querySelector('img')),
+}));
+check('본부 칸: 시작 안내·부족 자원, 아래 메뉴 8개(그림 있음)', hq0.tab === 'hq' && /스캔/.test(hq0.notice) && hq0.shortages > 0 && hq0.menu === 'build,ops,barracks,engineering,lab,training,hangar,squads' && hq0.icons, JSON.stringify(hq0));
+{
+  // 지구본에서 숫자 키 → 시설, 시설에서 Esc·G·왼쪽 메뉴 → 지구본
+  const seen = [];
+  for (const [key, tab] of [['b', 'hub'], ['1', 'hub'], ['2', 'ops'], ['3', 'barracks'], ['4', 'engineering'], ['5', 'lab'], ['6', 'training'], ['8', 'squads']]) {
+    await page.keyboard.press(key);
+    await waitMode('base');
+    const at = await page.locator('.nav-item.active').getAttribute('data-tab');
+    if (at !== tab) seen.push(`${key}→${at}`);
+    if (key === '2') await page.keyboard.press('g');
+    else if (key === '3') await page.locator('.nav-globe').click();
+    else await page.keyboard.press('Escape');
+    await waitMode('command', 3000).catch(() => seen.push(`${key}: 돌아오지 못함`));
+  }
+  check('지구본 B·숫자 키 → 시설, Esc·G·맨 위 메뉴 → 지구본', seen.length === 0, seen.join(' '));
+}
+// 기지 건설: 굴착·건설·전력만. 칸을 골라 굴착하면 저장되고 지구본의 예정 목록에 나온다
+await page.locator('.sc-btn[data-shortcut="build"]').click();
+await waitMode('base');
+const build0 = await page.evaluate(() => ({
+  head: document.querySelector('.base-section.hub h2')?.textContent,
+  old: document.querySelectorAll('.hub-todo, .hub-alerts, .bb-hubgrid').length,
+  power: document.querySelector('.bb')?.textContent.includes('전력'),
+}));
+await page.evaluate(() => {
+  const s = window.__sl.app.flow.base.buildScreen;
+  s.select({ floor: 1, col: 4 });
+});
+await page.locator('.bb-dig').click();
+await shot('1a-build');
+const jobs = await page.evaluate(() => window.__sl.app.flow.campaign.base.jobs.length);
+await page.keyboard.press('Escape');
+const deselected = await page.evaluate(() => window.__sl.app.mode === 'base' && window.__sl.app.flow.base.buildScreen.uiState.selected === null);
+await page.keyboard.press('Escape');
+await waitMode('command');
+await page.locator('[data-list-tab="queue"]').click();
+const digRow = await page.locator('.q-excavation').innerText();
+check('기지 건설: 단면도·전력만, 굴착 → 예정 목록, Esc 는 칸 선택부터 푼다', build0.head === '기지 건설' && build0.old === 0 && build0.power && jobs === 1 && deselected && /지하 1층 5열 굴착/.test(digRow), JSON.stringify({ build0, jobs, deselected, digRow }));
+await page.locator('.q-excavation').click();
+await waitMode('base');
+check('예정 목록의 굴착 → 기지 건설', (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hub');
+// 기지 메뉴 7 "격납고" (결정 89) → 칸을 눌러 기체 창, Esc 로 닫으면 격납고, 한 번 더 누르면 지구본
 {
   await page.keyboard.press('7');
   await page.waitForSelector('.base-section.hangar .hg-bay.is-craft', { timeout: 3000 }).catch(() => {});
@@ -83,25 +132,9 @@ await shot('1-base');
   const closed = (await page.locator('.craft-window').count()) === 0;
   const back = (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hangar' && (await page.evaluate(() => !!document.activeElement?.dataset.bay));
   await page.keyboard.press('Escape');
-  const hub = (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hub';
-  check('기지 메뉴 7 → 격납고(기체 2·빈칸 2·파일럿 2), 칸 → 기체 창, Esc 두 번 → 지휘실', has && opened && closed && back && hub, JSON.stringify({ has, opened, closed, back, hub }));
+  const globe = await waitMode('command', 3000).then(() => true, () => false);
+  check('기지 메뉴 7 → 격납고(기체 2·빈칸 2·파일럿 2), 칸 → 기체 창, Esc 두 번 → 지구본', has && opened && closed && back && globe, JSON.stringify({ has, opened, closed, back, globe }));
 }
-// 지휘실 첫 화면 (결정 52): 할 일이 맨 위, 지하는 B1 + 한 층만 보이고 "아래 층 펼치기"로 전부
-const hub0 = await page.evaluate(() => ({
-  todo: !!document.querySelector('.hub-todo .hub-todo-go'),
-  toggle: document.querySelector('.hub-floors-toggle')?.textContent ?? '',
-  h: document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0,
-}));
-await page.locator('.hub-floors-toggle').click();
-await page.waitForTimeout(100);
-const hub1 = await page.evaluate(() => document.querySelector('.hub-grid-crop')?.getBoundingClientRect().height ?? 0);
-check('지휘실: 할 일 주 버튼, 지하 2층만 → 펼치면 4층', hub0.todo && hub0.toggle.includes('암반 2층') && hub1 > hub0.h * 1.5, `${JSON.stringify(hub0)} → ${Math.round(hub1)}`);
-await page.locator('.hub-floors-toggle').click();
-// 단면도의 격납고 방 → 격납고 메뉴
-await page.locator('.bb-hubgrid [data-room="hangar"]').click();
-check('지휘실 격납고 방 → 격납고 메뉴', (await baseHeading('격납고')) && (await page.locator('.hg-bay').count()) === 4);
-await page.keyboard.press('1');
-
 // ---------- 기지: 연구 시작 (재료는 시험용으로 넣는다) ----------
 await page.evaluate(() => {
   const fl = window.__sl.app.flow;
@@ -115,13 +148,13 @@ await page.waitForTimeout(150);
 f = await flow();
 check('연구 시작 → 메타 반영', f.research !== null, JSON.stringify(f.research));
 
-// ---------- 지구 상황판: 감시 진행 → 연구 완료 카드 ----------
-await page.keyboard.press('Digit1');
-await page.waitForTimeout(100);
+// ---------- 지구본: 감시 진행 → 연구 완료 카드 ----------
 await page.keyboard.press('KeyG');
 await waitMode('command');
-check('G → 지구 상황판', (await page.locator('.scan-btn').count()) === 1);
-check('진행 중 과제가 예정 목록에', /외계 합금 분석/.test(await page.locator('body').textContent()));
+check('G → 지구본', (await page.locator('.scan-btn').count()) === 1);
+await page.locator('[data-list-tab="queue"]').click();
+check('진행 중 과제가 예정 목록에 (진행 막대)', /외계 합금 분석/.test(await page.locator('.q-research').innerText()) && (await page.locator('.q-research .q-meter').count()) === 1);
+await page.locator('[data-list-tab="ops"]').click();
 // 전략층(04 3절): 본부 위성·공포가 실제 메타에서 오고, 지도 지역 → 위성 발사가 메타에 반영된다
 check('전략층: 위성 1/2 +재고 1, 지역 15곳', (await page.locator('.res-sat b').textContent()) === '1/2 +1' && (await page.locator('.geo-label[data-region]').count()) === 15, await page.locator('.res-sat b').textContent());
 // 합성 이벤트가 아니라 드러난 자리를 실제 마우스로 누른다
@@ -185,13 +218,12 @@ f = await flow();
 check('후송 → 디브리핑, 메타 반영·저장', f.story === 1 && !f.active && f.saveError === null, JSON.stringify(f));
 check('디브리핑 도장: 작전 성공', /작전 성공/.test(await page.locator('body').textContent()));
 await shot('4-debrief');
-await page.getByRole('button', { name: '기지로 복귀' }).click();
-await waitMode('base');
-check('디브리핑 → 기지', await baseHeading('지휘실'));
-
-// ---------- 지구 상황판: 비행체 탐지 → 요격 → 공중전 → 결과 카드 → 추락지 작전 ----------
-await page.keyboard.press('KeyG');
+await page.getByRole('button', { name: '본부로 복귀' }).click();
 await waitMode('command');
+check('디브리핑 → 지구본', (await page.locator('.base-screen:not(.hidden):not(.debrief-screen)').count()) === 0);
+await shot('4b-globe-after');
+
+// ---------- 지구본: 비행체 탐지 → 요격 → 공중전 → 결과 카드 → 추락지 작전 ----------
 const ufoScan = await scanUntilCard(page, '외계 비행체 탐지');
 f = await flow();
 const contacts = await page.evaluate(() => window.__sl.app.flow.campaign.contacts.length);
@@ -320,8 +352,6 @@ await waitMode('base');
 check('결과 카드 → 작전실에 추락지 작전', (await baseHeading('작전실')) && (await page.locator('.mission-card', { hasText: '추락' }).count()) >= 1);
 
 // 정비 완료 알림: 멈추지 않는 소식으로 온다 (결정 74). 소식이 올 때까지 시간을 흘리며 카드는 넘긴다
-await page.keyboard.press('Digit1');
-await page.waitForTimeout(100);
 await page.keyboard.press('KeyG');
 await waitMode('command');
 const repairNews = async () => page.evaluate(() => window.__sl.app.flow.clock.news.find((n) => n.title === '요격기 정비 완료')?.title ?? null);
@@ -463,9 +493,9 @@ check('런 도중 타이틀로 → 철수 처리·저장', !f.active && f.day >=
 await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await page.getByRole('button', { name: /이어하기/ }).click();
-await waitMode('base');
+await waitMode('command');
 f = await flow();
-check('이어하기 → 같은 캠페인', f.story === 1 && f.completed === 1, JSON.stringify(f));
+check('이어하기 → 지구본, 같은 캠페인', f.story === 1 && f.completed === 1, JSON.stringify(f));
 await shot('8-continue');
 
 // ---------- 패배한 캠페인 이어하기 → 패배 화면 → Esc 타이틀 (작업 C 40edc5d) ----------

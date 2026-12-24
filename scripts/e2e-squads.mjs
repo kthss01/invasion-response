@@ -41,7 +41,8 @@ const reload = async () => {
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => '__sl' in window);
   await page.getByRole('button', { name: /이어하기/ }).click();
-  await waitMode('base');
+  await waitMode('command');
+  await page.evaluate(() => window.__sl.app.flow.toBase('hub'));
 };
 /** 출격 준비에서 첫 일반 작전으로 나가 목표를 달성하고 귀환 결과까지 간다 */
 async function flyMission() {
@@ -64,8 +65,9 @@ const prepare = () =>
   });
 const backToBase = async () => {
   await page.locator('.debrief-continue').click();
-  await waitMode('base');
+  await page.waitForFunction(() => window.__sl.app.mode !== 'debrief');
   if (await page.locator('.rescue-done').isVisible().catch(() => false)) await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__sl.app.flow.toBase('hub'));
 };
 
 const sep = url.includes('?') ? '&' : '?';
@@ -226,7 +228,7 @@ for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
   );
 }
 await page.setViewportSize({ width: 1366, height: 768 });
-check('바로 가기 7개가 한 줄이고 스캔 단추와 떨어져 있다 (1280·1366·1920)', (await page.locator('.sc-btn').count()) === 7 && gaps.every((g) => g.gap >= 16 && g.oneRow && g.inView), JSON.stringify(gaps));
+check('바로 가기 8개가 한 줄이고 스캔 단추와 떨어져 있다 (1280·1366·1920)', (await page.locator('.sc-btn').count()) === 8 && gaps.every((g) => g.gap >= 16 && g.oneRow && g.inView), JSON.stringify(gaps));
 check('바로 가기 "분대"에 지친 대원 수가 보인다', /지침 \d/.test(await quick.textContent()));
 await shots('10-shortcut');
 await quick.click();

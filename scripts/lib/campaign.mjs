@@ -10,13 +10,13 @@ export async function pinCampaignSeed(page, seed) {
   }, seed);
 }
 
-/** 타이틀에서 새 캠페인을 시작해 기지까지 간다. 시작 설정 화면이 있으면 기본값으로 시작한다 */
+/** 타이틀에서 새 캠페인을 시작해 기본 화면인 지구본까지 간다 (결정 93). 시작 설정 화면이 있으면 기본값으로 시작한다 */
 export async function startNewCampaign(page) {
   await page.getByRole('button', { name: /새 캠페인/ }).click();
-  await page.waitForFunction(() => window.__sl.app.mode === 'base' || document.querySelector('.title-screen:not(.hidden) .setup-start'));
+  await page.waitForFunction(() => window.__sl.app.mode === 'command' || document.querySelector('.title-screen:not(.hidden) .setup-start'));
   const setup = page.locator('.title-screen:not(.hidden) .setup-start');
   if (await setup.count()) await setup.click();
-  await page.waitForFunction(() => window.__sl.app.mode === 'base');
+  await page.waitForFunction(() => window.__sl.app.mode === 'command');
 }
 
 /** 맨 앞 사건 카드 제목 (없으면 null) */
