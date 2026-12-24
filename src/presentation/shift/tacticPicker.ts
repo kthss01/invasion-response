@@ -37,20 +37,29 @@ export class TacticPicker {
   private cards = el('div', 'shift-cards');
   private scenes: { ctx: CanvasRenderingContext2D; id: TacticId; rank: number }[] = [];
   private raf = 0;
+  /** 작전 변경: 남은 횟수가 있을 때만 보인다 */
+  private readonly reroll = el('button', 'shift-reroll');
 
-  constructor(private readonly choose: (index: number) => void) {
+  constructor(
+    private readonly choose: (index: number) => void,
+    reroll: () => void,
+  ) {
     this.root.tabIndex = -1;
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', '전술 고르기');
     const keys = el('p', 'shift-keys');
     keys.append(el('kbd', undefined, '1'), el('kbd', undefined, '2'), el('kbd', undefined, '3'), ' 또는 클릭으로 하나를 고른다. 이번 전투에만 적용된다.');
-    this.root.append(this.title, this.cards, keys);
+    this.reroll.type = 'button';
+    this.reroll.addEventListener('click', reroll);
+    this.root.append(this.title, this.cards, this.reroll, keys);
   }
 
   open(state: RunState): void {
     const s = state.shift;
     if (!s) return;
     this.title.textContent = `분대 레벨 ${s.level} · 전술 고르기`;
+    this.reroll.classList.toggle('hidden', s.rerolls <= 0);
+    this.reroll.replaceChildren(el('kbd', undefined, 'T'), ` 작전 변경: 후보 다시 뽑기 (${s.rerolls}회 남음)`);
     this.root.style.setProperty('--guard', `${PICK_GUARD_SEC}s`);
     this.scenes = [];
     this.cards.replaceChildren(...s.choices.map((id, i) => this.card(id, s.tactics, i)));

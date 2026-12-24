@@ -20,7 +20,7 @@ import { Ui } from '../presentation/ui';
 import { Compass } from '../presentation/guide/compass';
 import { Minimap } from '../presentation/minimap/minimap';
 import { chooseUpgrade } from '../simulation/progression';
-import { chooseTactic } from '../simulation/shift';
+import { chooseTactic, rerollTactics } from '../simulation/shift';
 import { PICK_GUARD_SEC } from '../presentation/shift/tacticPicker';
 import { setMoveInput, step } from '../simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../simulation/state';
@@ -129,6 +129,7 @@ export class App {
       onTitle: () => (this.sandboxRun ? this.endSandboxRun() : this.flowRun ? this.abandonFlowRun() : this.toTitle()),
       onPause: () => this.pause(),
       onChoose: (i) => this.choose(i),
+      onRerollTactics: () => this.rerollTactics(),
       onCampaign: () => this.toChapters(),
       onAbort: () => this.requestAbort(),
     });
@@ -444,6 +445,14 @@ export class App {
     this.syncPhase(state);
   }
 
+  /** 작전 변경: 전술 후보를 다시 뽑는다 (분대 누적 레벨 5부터). 새 후보에도 입력 보호가 다시 걸린다 */
+  rerollTactics(): void {
+    const state = this.state;
+    if (this.mode !== 'run' || !state || state.phase !== 'levelup') return;
+    if (this.clock - this.levelUpOpenedAt < this.pickGuard(state)) return;
+    if (rerollTactics(state)) this.syncPhase(state);
+  }
+
   /** 선택 창이 뜬 직후 입력을 무시하는 시간(초) */
   private pickGuard(state: RunState): number {
     return state.shift ? PICK_GUARD_SEC : state.balance.levelUp.inputGuard;
@@ -573,6 +582,10 @@ export class App {
           const npIdx = ['Numpad1', 'Numpad2', 'Numpad3'].indexOf(code);
           if (idx >= 0 || npIdx >= 0) {
             this.choose(Math.max(idx, npIdx));
+            return true;
+          }
+          if (code === 'KeyT' && this.state.shift) {
+            this.rerollTactics();
             return true;
           }
           // 선택 창에서 Enter/Space 는 포커스된 카드 클릭으로 처리되며, 진입 직후 입력 보호가 적용된다.

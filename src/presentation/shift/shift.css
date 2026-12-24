@@ -191,7 +191,28 @@
   font-size: 19px;
 }
 
+.shift-reroll {
+  display: block;
+  margin: 14px auto 0;
+  padding: 8px 16px;
+  font: inherit;
+  color: var(--ink-1);
+  background: var(--surface-2);
+  border: 1px solid var(--edge-2);
+  cursor: pointer;
+}
+
+.shift-reroll:hover,
+.shift-reroll:focus-visible {
+  border-color: var(--c-action);
+}
+
+.shift-reroll.hidden {
+  display: none;
+}
+
 .shift-name kbd,
+.shift-reroll kbd,
 .shift-keys kbd {
   padding: 1px 8px;
   font: 700 15px/20px var(--mono);

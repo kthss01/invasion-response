@@ -29,6 +29,8 @@ export interface UiCallbacks {
   onRetry(): void;
   onTitle(): void;
   onChoose(index: number): void;
+  /** 전술 후보 다시 뽑기 (분대 누적 레벨 5부터, 18 문서 3절) */
+  onRerollTactics?(): void;
   onPause(): void;
   onCampaign?(): void; // 작전 선택 화면 (campaignUi.ts)
   /** 철수 요청 (일시정지 메뉴 "철수" 버튼, X 키와 같음). 없으면 버튼을 숨긴다 */
@@ -64,7 +66,7 @@ export class Ui {
   private squadBar: SquadBar;
   /** 뱀서 전환 런에서만 보인다: 분대 레벨 표시와 전술 고르기 (shift/) */
   private shiftHud = new ShiftHud();
-  private tactics = new TacticPicker((i) => this.cb.onChoose(i));
+  private tactics = new TacticPicker((i) => this.cb.onChoose(i), () => this.cb.onRerollTactics?.());
   private hpFill: HTMLDivElement;
   private hpLabel: HTMLDivElement;
   private xpFill: HTMLDivElement;
