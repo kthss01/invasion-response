@@ -93,12 +93,12 @@ function shieldIcon(ctx: CanvasRenderingContext2D, x: number, y: number, fill: s
   ctx.fillRect(x + PX, y + PX * 2, PX, PX);
 }
 
-/** 체력 막대 자리에 칸을 그린다. 오른쪽 끝 x 를 돌려준다 (강화 표시가 그 옆에 붙는다) */
-export function drawCells(ctx: CanvasRenderingContext2D, s: { x: number; y: number; radius: number; classId: ClassId }, v: CellView, time: number): number {
+/** 체력 막대 자리에 칸을 그린다. drop = 발 기준점에서 내리는 거리(기갑병은 더 낮다). 오른쪽 끝 x 를 돌려준다 (강화 표시가 그 옆에 붙는다) */
+export function drawCells(ctx: CanvasRenderingContext2D, s: { x: number; y: number; radius: number; classId: ClassId }, v: CellView, time: number, drop = s.radius + 4): number {
   const w = cellWidth(v.max);
   const total = v.max * w + (v.max - 1) * PX;
   const x0 = snap(s.x - total / 2);
-  const y = snap(s.y + s.radius + 4);
+  const y = snap(s.y + drop);
   const calm = visualSettings().reduceMotion;
   const last = v.n === 1 && v.max > 1;
   const blink = last && !calm && Math.floor(time * 5) % 2 === 1;

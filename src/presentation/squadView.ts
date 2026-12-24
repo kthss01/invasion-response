@@ -485,7 +485,7 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
   for (const s of members) {
     if (s.life === 'active') {
       let right = s.x + SOLDIER_FX.hpBarW / 2;
-      if (s.cells) right = Math.max(right, drawCells(ctx, s, s.cells, time));
+      if (s.cells) right = Math.max(right, drawCells(ctx, s, s.cells, time, barDrop(s) - PX));
       else drawHpBar(ctx, s);
       if (s.buffs?.length) drawBuffPips(ctx, s, s.buffs, right);
       if (!s.carrying) {
