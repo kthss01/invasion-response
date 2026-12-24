@@ -340,7 +340,7 @@ export function installDebugHooks(app: App): void {
       if (!s) return;
       s.balance = structuredClone(s.balance); // 공유 밸런스 데이터를 변경하지 않도록 복사
       for (const seg of s.balance.spawn.schedule) seg.rate = 0;
-      for (const m of s.squad) m.hp = m.maxHp = 1e12;
+      hooks.tank(1e12); // 체력 칸 규칙이면 칸을 늘리지 않고 맞지 않게만 한다
       s.weaponLevels = { projectile: 3, orbit: 3, pulse: 3 };
       s.passiveLevels = { speed: 3, maxHp: 3, might: 3 };
       const kinds: EnemyKind[] = ['chaser', 'runner', 'brute'];
