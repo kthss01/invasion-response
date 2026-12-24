@@ -2,12 +2,14 @@
 // 이미 나와 있는 적, 보스 남은 HP, 수송기 호출)에서 시작한다.
 // 런을 만든 직후 첫 틱 전에 한 번 적용한다. 테스트 모드 런(state.sandbox)에서만 동작하고 그 밖에서는 아무것도 하지 않는다.
 // 배치는 난수 없이 각도를 나누고, 적 생성은 기존 생성 함수를 부른다. 같은 설정·같은 시드 → 같은 상황.
+import { TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, type TacticId } from '../content/survivorShift';
 import { packStartTime, giveCrowdRoles, onCrowdSpawned } from '../simulation/crowdRoles';
 import { spawnChapterBoss, spawnLinkerPair } from '../simulation/chapterThreats';
 import { countNormalAlive, createSpawn, makeElite } from '../simulation/enemies';
 import { exposeSoldier } from '../simulation/healthCells';
 import { damageSoldier } from '../simulation/squad';
 import { queueCommand } from '../simulation/commands';
+import { startShiftAt } from '../simulation/shift';
 import { ticksPerSecond, type RunState } from '../simulation/state';
 import { clearSpot, pickSpawn } from '../simulation/walls';
 import { isSandboxRun, spawnBoss, spawnCommander } from './tools';
@@ -56,6 +58,9 @@ export interface SandboxScene {
   bossHp: number;
   /** 수송기를 불러 둔 채 시작 (오는 중) */
   extraction: boolean;
+  /** 뱀서 전환: 이 분대 레벨과 전술(하나 적을 때마다 한 단계)을 갖춘 채로 시작 (결정 100). 1 이면 처음부터 */
+  squadLevel: number;
+  tactics: TacticId[];
   /** 적을 모두 처치하면 끝 (생성 표를 멈추고, 미리 놓은 적만 상대한다) */
   clearToWin: boolean;
 }
@@ -65,12 +70,12 @@ export const SCENE_GROUPS_MAX = 6;
 export const SCENE_COUNT_MAX = 60;
 
 export function defaultScene(): SandboxScene {
-  return { startSec: 0, hp: 100, ammo: 100, downed: 0, enemies: [], bossHp: 0, extraction: false, clearToWin: false };
+  return { startSec: 0, hp: 100, ammo: 100, downed: 0, enemies: [], bossHp: 0, extraction: false, squadLevel: 1, tactics: [], clearToWin: false };
 }
 
 /** 아무것도 바꾸지 않는 설정인가 (기본값이면 런을 처음부터 그대로 시작한다) */
 export function isNeutralScene(s: SandboxScene): boolean {
-  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction && !s.clearToWin;
+  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction && s.squadLevel === 1 && s.tactics.length === 0 && !s.clearToWin;
 }
 
 function isObj(x: unknown): x is Record<string, unknown> {
@@ -104,6 +109,8 @@ export function normalizeScene(x: unknown): SandboxScene {
     enemies,
     bossHp: bossHp > 0 ? Math.max(5, bossHp) : 0,
     extraction: o.extraction === true,
+    squadLevel: intIn(o.squadLevel, 1, 40, d.squadLevel),
+    tactics: (Array.isArray(o.tactics) ? o.tactics : []).filter((t): t is TacticId => TACTIC_IDS.includes(t as TacticId)).slice(0, TACTIC_SLOTS * TACTIC_MAX_RANK),
     clearToWin: o.clearToWin === true,
   };
 }
@@ -194,6 +201,7 @@ export function applyScene(state: RunState, scene: SandboxScene): SceneApplied {
     state.tick = Math.round(scene.startSec * ticksPerSecond(state.balance));
     state.time = state.tick / ticksPerSecond(state.balance);
   }
+  startShiftAt(state, scene.squadLevel, scene.tactics); // 뱀서 전환을 켠 런만
   // 분대: HP·탄약
   for (const s of state.squad) {
     if (s.state !== 'active') continue;

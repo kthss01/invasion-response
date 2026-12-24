@@ -1,6 +1,7 @@
 // 테스트 모드 상황 카드 (결정 75): 바로 해 볼 수 있는 상황 묶음. 카드마다 한 줄 설명과 "무엇을 봐야 하는지"를 둔다.
 // 카드는 설정 전체(지상 또는 공중)를 정하고, 도중 시작 상황(scene)을 함께 넣는다. 보조 기능(무적·배속)은 그대로 둔다.
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
+import type { TacticId } from '../content/survivorShift';
 import { CLASS_DEFAULT_GUN, type ClassId, type RankIndex, type WeaponTier } from '../squad/contract';
 import { geneConfig } from './augments';
 import { defaultConfig, defaultSoldier, normalizeAir, normalizeConfig, normalizeGround, normalizeSoldier, storyMissionIds, type SandboxConfig, type SandboxSoldierConfig } from './config';
@@ -79,6 +80,9 @@ function lateSquad(): SandboxSoldierConfig[] {
   ];
 }
 
+/** 이 전술의 최고 단계 */
+const full = (id: TacticId): TacticId[] => [id, id, id];
+
 const g = (kind: SceneEnemy['kind'], count: number, dist: SceneEnemy['dist'] = 'mid', elite = false): SceneEnemy => ({ kind, count, dist, elite });
 
 interface GroundSpec {
@@ -143,6 +147,9 @@ function air(c: SandboxConfig, id: string, a: Record<string, unknown>): SandboxC
   return normalizeConfig({ ...c, lab: 'air', scenario: id, air: normalizeAir({ ...d, seed: c.air.seed, scene: defaultAirScene(), ...a }) });
 }
 
+/** 쓸어버리기 카드의 시작 무리 */
+const SWARM: SceneEnemy[] = [g('chaser', 60, 'near'), g('chaser', 60), g('runner', 60), g('chaser', 60, 'far'), g('brute', 10), g('spitter', 8, 'far')];
+
 export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
   // ─── 뱀서 전환 (결정 79): 설정에서 끄면 같은 상황을 지금 방식으로 한다 ───
   {
@@ -151,7 +158,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'shift',
     name: '뱀서 전환 — 첫 작전',
     line: '신병 네 명이 처음부터 끝까지. 약한 무리가 많이 오고, 잡을수록 분대 레벨이 오른다. 시드를 바꾸면 전술 후보가 달라진다.',
-    watch: ['적이 쏟아지고 쓸리는 느낌이 나는지', '3레벨마다 전술을 고르는 횟수가 알맞은지', '설정에서 끄고 같은 상황을 해 보면 어느 쪽이 나은지'],
+    watch: ['뒤로 갈수록 쓸어버리는 느낌이 나는지', '2레벨마다 전술을 고르는 횟수가 알맞은지', '설정에서 끄고 같은 상황을 해 보면 어느 쪽이 나은지'],
     apply: (c) => ground(c, 'shift-first', { squad: [soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional')], mission: storyMissionIds()[0], chapter: 1, threat: 1, shift: true }),
   },
   {
@@ -171,6 +178,30 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     line: '여섯 명 분대가 수백 마리를 상대한다. 가장 많은 적을 볼 수 있다.',
     watch: ['적이 가장 많을 때 화면이 끊기지 않는지', '분대가 어디 있는지 놓치지 않는지', '후반에도 전술이 힘이 되는지'],
     apply: (c) => ground(c, 'shift-late', { place: 'downtown', squad: lateSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true }),
+  },
+  {
+    id: 'shift-sweep',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 쓸어버리기 (포격과 번개)',
+    line: '3분 20초, 분대 레벨 18. 포격 요청·추적 미사일·연쇄 번개·호위 드론이 최고 단계이고 조합 둘이 켜져 있다.',
+    watch: ['화면이 쓸려 나가는 느낌이 나는지', '효과가 많아도 분대와 적의 공격 예고가 보이는지', '가만히 서 있으면 위험해지는지'],
+    apply: (c) => ground(c, 'shift-sweep', {
+      place: 'farmland', squad: lateSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true, hpCells: true,
+      scene: { startSec: 200, squadLevel: 18, tactics: [...full('barrage'), ...full('seekers'), ...full('arcBolt'), ...full('escortDrone')], enemies: SWARM },
+    }),
+  },
+  {
+    id: 'shift-sweep-fire',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 쓸어버리기 (불과 덫)',
+    line: '같은 3분 20초에 화염 고리·충격파·중력 덫·냉각 장막이 최고 단계이고, 지뢰와 관통 광선도 있다.',
+    watch: ['화염 파동과 빙결 덫 조합이 눈에 띄는지', '덫과 장막 속에서도 단단한 적이 보이는지', '위 카드의 전술과 비교해 어느 쪽이 더 재미있는지'],
+    apply: (c) => ground(c, 'shift-sweep-fire', {
+      place: 'forest', squad: lateSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true, hpCells: true,
+      scene: { startSec: 200, squadLevel: 18, tactics: [...full('flameRing'), ...full('shockwave'), ...full('gravityWell'), ...full('cryoField'), 'mineTrail', 'lanceBeam'], enemies: SWARM },
+    }),
   },
   {
     id: 'shift-enhanced',

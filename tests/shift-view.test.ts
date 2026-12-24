@@ -27,7 +27,7 @@ function record(id: keyof typeof TACTIC_ART, level: number, time: number): strin
 afterEach(() => setCrowd(0));
 
 describe('전술 그림', () => {
-  it('여섯 전술 모두 단계마다 그림이 다르고, 한 바퀴 돌면 처음으로 돌아온다', () => {
+  it('모든 전술이 단계마다 그림이 다르고, 한 바퀴 돌면 처음으로 돌아온다', () => {
     expect(SCENE_W * 2).toBeLessThan(234); // 카드 폭(shift.css) 안에 2배로 들어간다
     expect(SCENE_H).toBeGreaterThan(0);
     for (const id of TACTIC_IDS) {
@@ -95,11 +95,13 @@ describe('전장 효과', () => {
   it('한꺼번에 많이 터지고 주워도 동시 연출 수가 상한을 넘지 않고, 시간이 지나면 비워진다', () => {
     const fx = new ShiftFx();
     const ev: GameEvent[] = [{ type: 'squadLevelUp', level: 3, x: 0, y: 0 }];
-    for (let i = 0; i < 200; i++) ev.push({ type: 'tacticBlast', x: i, y: 0, radius: 90 }, { type: 'shardPicked', x: i, y: 0, value: 1, index: 0 });
+    for (let i = 0; i < 200; i++) ev.push({ type: 'tacticBlast', x: i, y: 0, radius: 90, src: 'chain' }, { type: 'tacticArc', points: [0, 0, i, 40] }, { type: 'tacticBeam', x: 0, y: 0, x2: i, y2: 90, width: 40 }, { type: 'shardPicked', x: i, y: 0, value: 1, index: 0 });
     fx.handle(ev);
-    expect(fx.counts()).toMatchObject({ level: 1, blasts: 24 });
+    expect(fx.counts()).toMatchObject({ level: 1, blasts: 36 });
+    expect(fx.counts().arcs).toBeLessThanOrEqual(24);
+    expect(fx.counts().beams).toBeLessThanOrEqual(24);
     expect(fx.counts().motes).toBeLessThanOrEqual(60);
     for (let i = 0; i < 120; i++) fx.update(1 / 60);
-    expect(fx.counts()).toEqual({ level: 0, blasts: 0, waves: 0, motes: 0 });
+    expect(fx.counts()).toEqual({ level: 0, blasts: 0, waves: 0, motes: 0, arcs: 0, beams: 0 });
   });
 });

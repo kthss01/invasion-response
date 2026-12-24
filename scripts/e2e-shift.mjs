@@ -70,11 +70,11 @@ check('분대 레벨 칸이 보이고 "분대 레벨"로 적는다', hud.shown &
 
 // ---------- 3. 고르기: 보호 시간, 숫자 키 ----------
 await page.keyboard.down('KeyD');
-await feed(3);
+await feed(2);
 await picking();
 const open = await info();
 const cards = await ev(() => [...document.querySelectorAll('.shift-card')].map((c) => ({ id: c.dataset.tactic, name: c.querySelector('b').textContent, desc: c.querySelector('.shift-desc').textContent, painted: c.querySelector('canvas').getContext('2d').getImageData(0, 0, 104, 56).data.some((v, i) => i % 4 !== 3 && v > 120) })));
-check('레벨 3에 전술 셋이 뜨고 그림·이름·설명이 있다', open.level === 3 && cards.length === 3 && cards.every((c, i) => c.id === open.choices[i] && c.name && c.desc && c.painted), JSON.stringify(cards));
+check('레벨 2에 전술 셋이 뜨고 그림·이름·설명이 있다', open.level === 2 && cards.length === 3 && cards.every((c, i) => c.id === open.choices[i] && c.name && c.desc && c.painted), JSON.stringify(cards));
 check('초점이 카드가 아니라 창에 있다', await ev(() => document.activeElement?.classList.contains('shift-pick')));
 await ev(() => { window.__sl.app.levelUpOpenedAt = window.__sl.app.clock; }); // 느린 실행기에서도 보호 시간 안에 누르게 창이 방금 뜬 것으로 둔다
 await page.keyboard.press('Digit2');
@@ -113,10 +113,11 @@ check('클릭으로도 고른다', clicked.picks === second.picks + 1 && clicked
 const heard = await ev(() => window.__played.filter((id) => id === 'card_select' || id.startsWith('ui_')));
 check('클릭으로 고르면 고르는 소리가 한 번만 난다', heard.length === 1 && heard[0] === 'card_select', JSON.stringify(heard));
 
-// ---------- 5. 여섯 전술을 모두 켠 전투 ----------
-await ev(() => {
+// ---------- 5. 여섯 전술을 최고 단계로 켠 전투 ----------
+const SIX = ['chainBlast', 'shockwave', 'escortDrone', 'arcBolt', 'lanceBeam', 'barrage'];
+await ev((six) => {
   const s = window.__sl.app.state;
-  for (const k of Object.keys(s.shift.tactics)) s.shift.tactics[k] = 3;
+  for (const k of Object.keys(s.shift.tactics)) s.shift.tactics[k] = six.includes(k) ? 3 : 0;
   s.weaponLevels.orbit = s.weaponLevels.pulse = 3;
   s.weaponTimers.pulse = 0.2;
   for (let i = 0; i < 260; i++) {
@@ -131,12 +132,12 @@ await ev(() => {
     const c = window.__sl.app.renderer.shift.counts();
     for (const k in c) window.__seen[k] = Math.max(window.__seen[k] ?? 0, c[k]);
   }, 16);
-});
+}, SIX);
 await wait(700);
 await shot('battle-1366');
 await wait(1800);
 const seen = await ev(() => (clearInterval(window.__watch), window.__seen));
-check('연쇄 폭발·충격파·조각 흡수 연출이 전투에서 나온다', seen.blasts > 0 && seen.waves > 0 && seen.motes > 0, JSON.stringify(seen));
+check('폭발·충격파·번개·광선·조각 흡수 연출이 전투에서 나온다', seen.blasts > 0 && seen.waves > 0 && seen.arcs > 0 && seen.beams > 0 && seen.motes > 0, JSON.stringify(seen));
 
 // ---------- 6. 너비별 겹침 ----------
 const PARTS = ['.sb-card', '.bars', '.timer', '.side', '.op-objective', '.op-radio', '.tac-bar', '.tac-chatter', '.pause-btn', '.audio-ctl', '.minimap', '.sbx-toolbar'];
@@ -159,8 +160,8 @@ for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
     await shot(`hud-${w}-${map}`);
     check(`${w}×${h} 미니맵 ${map}: 분대 레벨 칸(전술 6개)이 다른 HUD 와 겹치지 않음`, r.map === map && r.slots === 6 && r.hit.length === 0, JSON.stringify(r));
   }
-  // 고르기 창: 전술 셋을 1단계로 낮춰 다시 연다
-  await ev(() => { const s = window.__sl.app.state; for (const k of ['pierce', 'chainBlast', 'fieldAid']) s.shift.tactics[k] = 1; s.shift.pendingPicks += 1; });
+  // 고르기 창: 짝이 있는 전술 셋을 1단계로 낮춰 다시 연다 (조합 안내 줄까지 들어가는지 본다)
+  await ev(() => { const s = window.__sl.app.state; for (const k of ['arcBolt', 'lanceBeam', 'barrage']) s.shift.tactics[k] = 1; s.shift.pendingPicks += 1; });
   await picking();
   await wait(800);
   const p = await ev(() => {
@@ -174,13 +175,13 @@ for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
       if (!top?.closest('.shift-picking')) covered++;
     }
     const el = document.querySelector('.shift-pick').closest('.panel');
-    return { inside: panel.left >= 0 && panel.top >= 0 && panel.right <= innerWidth && panel.bottom <= innerHeight, tool: tool.width > 0 && tool.left < panel.right && tool.right > panel.left && tool.top < panel.bottom && tool.bottom > panel.top, covered, scroll: el.scrollHeight > el.clientHeight + 1 };
+    return { inside: panel.left >= 0 && panel.top >= 0 && panel.right <= innerWidth && panel.bottom <= innerHeight, tool: tool.width > 0 && tool.left < panel.right && tool.right > panel.left && tool.top < panel.bottom && tool.bottom > panel.top, covered, scroll: el.scrollHeight > el.clientHeight + 1, hints: document.querySelectorAll('.shift-combo').length };
   });
   await shot(`pick-${w}`);
-  check(`${w}×${h}: 고르기 창이 화면 안에 있고 가려지지 않음`, p.inside && !p.tool && p.covered === 0 && !p.scroll, JSON.stringify(p));
+  check(`${w}×${h}: 고르기 창이 화면 안에 있고 가려지지 않음`, p.inside && !p.tool && p.covered === 0 && !p.scroll && p.hints === 3, JSON.stringify(p));
   await page.keyboard.press('Digit1');
   await wait(300);
-  await ev(() => { const s = window.__sl.app.state; for (const k of Object.keys(s.shift.tactics)) s.shift.tactics[k] = 3; });
+  await ev((six) => { const s = window.__sl.app.state; for (const k of six) s.shift.tactics[k] = 3; }, SIX);
 }
 
 check('콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));

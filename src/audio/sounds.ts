@@ -306,6 +306,101 @@ export const SOUNDS = {
       tone(c, out, { f: 190 * vp(v), f2: 62, dur: 0.14, gain: 0.45 });
     },
   },
+  // 광역 전술 (뱀서 전환, 결정 100) [잠정]: 자주 울리므로 짧고 작게, 동시에 두 개까지만
+  /** 포탄·덫·합동 사격이 터짐: 연쇄 폭발보다 낮고 무겁다 */
+  tactic_shell: {
+    bus: 'sfx',
+    dur: 0.34,
+    gain: 0.36,
+    policy: { maxVoices: 2, minInterval: 0.12, priority: 0 },
+    variants: 3,
+    jitter: { pitch: 0.06, gain: 0.12 },
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.26, gain: 0.45, filter: 'lowpass', f: 1200 * vp(v), f2: 140 });
+      tone(c, out, { f: 120 * vp(v), f2: 38, dur: 0.28, gain: 0.6 });
+    },
+  },
+  /** 포격 요청: 짧은 무전 두 마디 뒤로 내려오는 휘파람 */
+  tactic_call: {
+    bus: 'sfx',
+    dur: 0.75,
+    gain: 0.26,
+    policy: { maxVoices: 1, minInterval: 0.5, priority: 1 },
+    render: (c, out) => {
+      for (const t of [0, 0.09]) tone(c, out, { type: 'square', f: 880, t, dur: 0.05, gain: 0.12, lp: 2400 });
+      tone(c, out, { f: 1500, f2: 420, t: 0.18, dur: 0.52, gain: 0.22, attack: 0.05 });
+    },
+  },
+  /** 추적 미사일 발사: 짧은 분사 */
+  tactic_launch: {
+    bus: 'sfx',
+    dur: 0.36,
+    gain: 0.3,
+    policy: { maxVoices: 1, minInterval: 0.4, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.3, gain: 0.4, filter: 'bandpass', f: 700, f2: 2600, q: 0.8 });
+      tone(c, out, { f: 210, f2: 90, dur: 0.12, gain: 0.35 });
+    },
+  },
+  /** 중력 덫: 아래에서 말려 올라가는 낮은 울림 */
+  tactic_well: {
+    bus: 'sfx',
+    dur: 0.9,
+    gain: 0.34,
+    policy: { maxVoices: 1, minInterval: 0.5, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { f: 48, f2: 150, dur: 0.85, gain: 0.5, attack: 0.1 });
+      noise(c, out, { dur: 0.8, gain: 0.16, filter: 'bandpass', f: 260, f2: 1100, q: 1.2 });
+    },
+  },
+  /** 연쇄 번개: 갈라지는 고음 두 번 */
+  tactic_arc: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.26,
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 0 },
+    variants: 3,
+    jitter: { pitch: 0.08, gain: 0.12 },
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.05, gain: 0.45, filter: 'highpass', f: 3200 * vp(v) });
+      noise(c, out, { t: 0.06, dur: 0.11, gain: 0.28, filter: 'bandpass', f: 4200 * vp(v), f2: 1800, q: 1.5 });
+      tone(c, out, { type: 'sawtooth', f: 620 * vp(v), f2: 160, dur: 0.1, gain: 0.1, lp: 3000 });
+    },
+  },
+  /** 관통 광선: 맑게 떨어지는 음과 낮은 받침 */
+  tactic_beam: {
+    bus: 'sfx',
+    dur: 0.42,
+    gain: 0.32,
+    policy: { maxVoices: 1, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'triangle', f: 1760, f2: 440, dur: 0.36, gain: 0.3 });
+      tone(c, out, { f: 90, f2: 45, dur: 0.3, gain: 0.45 });
+      noise(c, out, { dur: 0.2, gain: 0.14, filter: 'highpass', f: 4500 });
+    },
+  },
+  /** 화염 고리가 한 바퀴 돎: 지나가는 불길 */
+  tactic_flame: {
+    bus: 'sfx',
+    dur: 0.7,
+    gain: 0.2,
+    policy: { maxVoices: 1, minInterval: 0.6, priority: 0 },
+    jitter: { pitch: 0.08, gain: 0.1 },
+    render: (c, out) => noise(c, out, { dur: 0.65, gain: 0.45, filter: 'lowpass', f: 300, f2: 1100, attack: 0.2 }),
+  },
+  /** 전술 조합이 켜짐: 두 음이 겹쳐 하나로 모이는 화음 */
+  tactic_combo: {
+    bus: 'sfx',
+    dur: 1,
+    gain: 0.44,
+    policy: CRITICAL,
+    render: (c, out) => {
+      tone(c, out, { type: 'triangle', f: 330, f2: 523, dur: 0.24, gain: 0.25 });
+      tone(c, out, { type: 'triangle', f: 988, f2: 784, dur: 0.24, gain: 0.2 });
+      for (const f of [262, 523, 784, 1046]) tone(c, out, { type: 'triangle', f, t: 0.22, dur: 0.7, gain: 0.17, attack: 0.01 });
+      tone(c, out, { f: 2093, t: 0.26, dur: 0.5, gain: 0.05 });
+    },
+  },
   explosion: blastDef('medium', 0.55, 2),
   explosion_large: blastDef('large', 0.65, 2),
 

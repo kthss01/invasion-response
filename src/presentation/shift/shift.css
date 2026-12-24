@@ -96,6 +96,12 @@
   background: var(--c-ally);
 }
 
+/* 켜진 조합의 두 전술 */
+.shift-slot.combo {
+  border-color: #ffb84a;
+  background: #2a2010;
+}
+
 /* 레벨이 오른 순간 */
 .shift-hud.up {
   border-color: #a9d2ff;
@@ -215,6 +221,20 @@
   font-size: var(--fs-body);
   line-height: 1.4;
   color: var(--ink-1);
+}
+
+.shift-combo {
+  min-height: 4.2em;
+  padding-top: 8px;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  color: var(--ink-2);
+  border-top: 1px solid var(--edge-2);
+}
+
+.shift-combo.done {
+  font-weight: 700;
+  color: #ffc36b;
 }
 
 .shift-keys {

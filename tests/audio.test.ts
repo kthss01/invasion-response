@@ -341,6 +341,18 @@ describe('이벤트 → 소리 매핑', () => {
     expect(notes.slice(0, 10)).toEqual([0, 1, 2, 3, 4, 3, 2, 1, 0, 1]);
   });
 
+  it('뱀서 전환: 광역 전술은 출처에 맞는 소리를 내고, 모르는 전술은 조용하다', () => {
+    const d = new RunAudioDirector();
+    let time = 10;
+    const ids = (ev: AudioEventLike) => d.update(view({ events: [ev], time: (time += 2) })).sounds.map((s) => s.id);
+    expect(ids({ type: 'tacticBlast', x: 0, y: 0, src: 'mine' })).toEqual(['chain_pop']);
+    expect(ids({ type: 'tacticBlast', x: 0, y: 0, src: 'shell' })).toEqual(['tactic_shell']);
+    expect(ids({ type: 'tacticBeam', x: 0, y: 0 })).toEqual(['tactic_beam']);
+    expect(ids({ type: 'tacticArc', points: [0, 0, 30, 0] })).toEqual(['tactic_arc']);
+    expect(['barrage', 'seekers', 'gravityWell', 'flameRing', 'pierce'].map((id) => ids({ type: 'tacticLaunch', id, x: 0, y: 0 })[0])).toEqual(['tactic_call', 'tactic_launch', 'tactic_well', 'tactic_flame', undefined]);
+    expect(ids({ type: 'tacticCombo', id: 'prism', x: 0, y: 0 })).toEqual(['tactic_combo']);
+  });
+
   it('뱀서 전환: 전술을 고르는 레벨은 전용 소리 하나만, 고를 때마다 card_select 한 번', () => {
     const d = new RunAudioDirector();
     const up = { type: 'squadLevelUp', x: 0, y: 0 };

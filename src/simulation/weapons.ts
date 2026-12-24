@@ -42,6 +42,7 @@ import type { Enemy, ExplodeSpec, RocketFx, RunState, Soldier } from './state';
 import { onShiftPulse, onShiftReloaded, shiftCooldownMul, shiftPierce, shiftReloadMul } from './shift';
 import { crowdPassThrough } from './horde';
 import { hordePassThrough } from './shiftHorde';
+import { onShiftPulseFired } from './shiftTactics';
 import { blastPush, flashBurst } from './crowdControl';
 import { hitsWall, sees, shove } from './walls';
 import { cellsOn, healSoldier, medicCells } from './healthCells';
@@ -896,6 +897,7 @@ function updatePulse(state: RunState, dt: number): void {
   const damage = scaledDamage(state, cfg.damage[level - 1]);
   const p = state.player;
   state.events.push({ type: 'pulse', x: p.x, y: p.y, radius });
+  onShiftPulseFired(state, p.x, p.y, radius);
   // 발동 1회당 적별 1회. 목록을 먼저 확정한 뒤 피해를 준다.
   const targets = state.hash.query(p.x, p.y, radius, [], state.balance.boss.radius);
   for (const e of targets) {

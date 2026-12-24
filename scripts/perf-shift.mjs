@@ -1,4 +1,4 @@
-// 뱀서 전환의 많은 적 측정: 적 600 유지(계속 처치·보충), 전술 여섯 가지 3단계, 조각이 계속 쏟아지는 장면.
+// 뱀서 전환의 많은 적 측정: 적 600 유지(계속 처치·보충), 모든 전술 3단계(실제로는 여섯 종류까지라 더 무거운 조건이다), 조각이 계속 쏟아지는 장면.
 // 같은 장면에서 화면 효과(shift/ 와 무리 줄이기)를 켠 것과 끈 것을 번갈아 재서 이 효과가 더하는 비용을 가른다.
 // 사용법: node scripts/perf-shift.mjs <E2E 빌드 URL> [--enemies 600] [--measure 6] [--rounds 2] [--shot 파일.png]
 import { chromium } from 'playwright-core';
@@ -30,6 +30,7 @@ for (let r = 0; r < rounds; r++) {
       const { app } = window.__sl;
       const s = app.state;
       for (const k of Object.keys(s.shift.tactics)) s.shift.tactics[k] = 3;
+      s.weaponLevels.orbit = s.weaponLevels.pulse = 3;
       s.shift.pendingPicks = -1e6; // 측정 중에는 고르기 창을 열지 않는다
       if (m === 'off') for (const k of ['handle', 'drawUnder', 'drawMid', 'drawTop']) app.renderer.shift[k] = () => {};
     }, mode);

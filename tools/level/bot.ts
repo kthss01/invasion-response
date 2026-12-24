@@ -1,5 +1,6 @@
 // 레벨 디자인 측정용 봇 (결정 53). tools/balance.sim.ts 의 봇과 같은 판단을 하되 환경 변수 대신 성향(BotStyle)을 받는다.
 // - standard: 기존 봇과 같은 수치. 매 틱 판단하므로 회피가 사람보다 빠르다.
+// - still: 가만히 서 있는 하한. 목표를 이뤄 수송기가 올 때까지 움직이지 않고 소형 장비도 쓰지 않는다. 서 있기만 해도 이기는지 본다 (결정 100).
 // - novice: 처음 하는 사람에 가까운 하한. 0.4초마다만 판단을 바꾸고, 적이 더 가까이 와야 피하고, 소형 장비를 쓰지 않는다.
 import { activeRelay } from '../../src/simulation/covert/defend';
 import { coreExposed } from '../../src/simulation/defuse';
@@ -13,7 +14,7 @@ import type { RunState } from '../../src/simulation/state';
 import type { WallsState } from '../../src/simulation/walls';
 import { PathField } from '../../src/interior/field';
 
-export type BotStyleId = 'standard' | 'novice';
+export type BotStyleId = 'standard' | 'novice' | 'still';
 
 interface BotStyle {
   reactTicks: number; // 이동 판단을 바꾸는 간격
@@ -24,6 +25,7 @@ interface BotStyle {
 export const BOT_STYLES: Record<BotStyleId, BotStyle> = {
   standard: { reactTicks: 1, avoid: 100, useItems: true },
   novice: { reactTicks: 24, avoid: 70, useItems: false },
+  still: { reactTicks: 24, avoid: 70, useItems: false },
 };
 
 const AVOID_WEIGHT = 60;
@@ -330,7 +332,8 @@ function itemBot(s: RunState, every: number): void {
 /** 한 틱의 봇 판단. step() 앞에 부른다 */
 export function levelBot(s: RunState, id: BotStyleId, items?: boolean): void {
   const style = BOT_STYLES[id];
-  if (s.tick % style.reactTicks === 0) moveBot(s, style);
+  if (id === 'still' && !s.dropship && !s.extraction) setMoveInput(s, 0, 0);
+  else if (s.tick % style.reactTicks === 0) moveBot(s, style);
   if (items ?? style.useItems) itemBot(s, id === 'novice' ? 90 : 30);
   // 서 있는 대원이 모두 누군가를 업고 있으면 싸울 수 없으니 탈출을 요청한다
   if (!s.dropship && !s.extraction) {

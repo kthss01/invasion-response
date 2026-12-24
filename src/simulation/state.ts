@@ -30,7 +30,7 @@ import { createGarrison, type GarrisonState } from './garrison';
 import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPsi } from './psi';
 import { createShift, shiftEnabled, type ShiftRun } from './shift';
 import { openingBudget, shiftBalance } from './shiftHorde';
-import type { TacticId } from '../content/survivorShift';
+import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import type { CellEvent, SoldierCells } from './healthCells';
 import { createBystanders, type BystanderRun } from './bystanders';
@@ -262,7 +262,14 @@ export interface EnemyFx {
   lostLeft?: number;
   lostX?: number;
   lostY?: number;
+  /** 냉각 장막 (뱀서 전환 전술): 이 틱까지 느려지고 피해를 더 받는다 */
+  chillUntil?: number;
+  chillSlow?: number;
+  chillDamage?: number;
 }
+
+/** 전술 폭발의 출처 (표시와 소리용): 연쇄 폭발, 포탄, 지뢰, 미사일, 덫, 합동 사격 */
+export type TacticBlastSource = 'chain' | 'shell' | 'mine' | 'missile' | 'well' | 'drill';
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
 
@@ -683,7 +690,12 @@ export type GameEvent =
   | { type: 'tacticOffered'; level: number; choices: TacticId[] }
   | { type: 'tacticPicked'; id: TacticId; rank: number }
   /** 연쇄 폭발이 터짐 / 전장 응급 회복 (amount = 분대가 실제로 회복한 HP 합). 충격파는 기존 'pulse', 드론은 weapons.ts orbitBladePositions */
-  | { type: 'tacticBlast'; x: number; y: number; radius: number }
+  | { type: 'tacticBlast'; x: number; y: number; radius: number; src: TacticBlastSource }
+  /** 광역 전술 (결정 100, shiftTactics.ts): 광선 (x, y → x2, y2), 옮겨 붙은 번개 (points = x, y 를 차례로), 포격·미사일·덫을 쏘아 올림(불줄기는 한 바퀴마다), 조합이 켜짐 */
+  | { type: 'tacticBeam'; x: number; y: number; x2: number; y2: number; width: number }
+  | { type: 'tacticArc'; points: number[] }
+  | { type: 'tacticLaunch'; id: TacticId; x: number; y: number }
+  | { type: 'tacticCombo'; id: ComboId; x: number; y: number }
   | { type: 'tacticHeal'; x: number; y: number; amount: number };
 
 /**

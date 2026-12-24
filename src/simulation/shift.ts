@@ -1,10 +1,10 @@
-// 뱀서 전환: 분대 레벨, 경험치 조각, 전술 (docs/design/15-survivor-shift.md, 결정 79).
+// 뱀서 전환: 분대 레벨, 경험치 조각, 전술 (docs/design/15-survivor-shift.md, 결정 79·100).
 // RunLaunch.survivorShift 가 있는 런에서만 state.shift 가 생긴다. 없으면 이 파일의 함수는 아무것도 바꾸지 않는다.
 // 분대 레벨은 전투마다 1에서 시작하고 런과 함께 사라진다. 대원별 경험치·계급·저장 형식과 섞지 않는다.
-// 드론과 충격파는 초기 버전의 장치 코드(weapons.ts updateOrbit·updatePulse)를 단계만 올려 다시 쓴다.
+// 광역 전술(포격·번개·지뢰 등)과 조합은 shiftTactics.ts 에 있다. 드론과 충격파는 초기 버전의 장치 코드(weapons.ts updateOrbit·updatePulse)를 단계만 올려 다시 쓴다.
 import type { Balance } from '../content/balance';
 import type { ChapterDef } from '../content/chapters';
-import { SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, type TacticId } from '../content/survivorShift';
+import { COMBO_IDS, COMBOS, combosOf, SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, TACTICS, type ComboId, type TacticId } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import type { RunLaunch } from '../squad/contract';
@@ -12,6 +12,7 @@ import { enemyFx } from './abilities';
 import { damageEnemy } from './combat';
 import { healShare } from './healthCells';
 import { expectedHorde, hordeRateMul, hordeScale } from './shiftHorde';
+import { comboOn, createTacticField, updateTactics, type TacticField } from './shiftTactics';
 import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
@@ -44,6 +45,10 @@ export interface ShiftRun {
   choices: TacticId[];
   /** 고른 기록 (순서대로) */
   picks: { tick: number; id: TacticId; rank: number }[];
+  /** 켜진 조합 (켜진 순서대로) */
+  combos: ComboId[];
+  /** 광역 전술이 전장에 남긴 포탄·지뢰·미사일·덫 (shiftTactics.ts) */
+  field: TacticField;
 
   // ─── 아래는 규칙 내부용 ───
   /** 조각과 레벨을 쓰는가 (비교 측정에서만 끈다) */
@@ -84,18 +89,21 @@ export function createShift(launch: RunLaunch, balance: Balance, base: Balance, 
   const rateMul = hordeRateMul(base, launch, chapter);
   const scale = rateMul > 1 ? hordeScale(launch.threat) : { hpMul: 1, damageMul: 1 };
   const l = SHIFT.level;
+  const kind = chapter.objective.kind;
   // Σ(1 + growth × (레벨 − 1)), 레벨 1 → refLevel
-  const steps = l.refLevel - 1;
+  const steps = (l.refSecByKind[kind] === undefined ? l.refLevel : l.refLevelShort) - 1;
   const weight = steps + (l.growth * steps * (steps - 1)) / 2;
-  const xpUnit = Math.max(1, (expectedHorde(balance, l.refSecByKind[chapter.objective.kind] ?? l.refSec) * l.share) / weight);
+  const xpUnit = Math.max(1, (expectedHorde(balance, l.refSecByKind[kind] ?? l.refSec) * l.share) / weight);
   return {
     level: 1,
     xp: 0,
     xpNext: Math.ceil(xpUnit),
     shards: [],
-    tactics: { pierce: 0, chainBlast: 0, escortDrone: 0, shockwave: 0, rapidReload: 0, fieldAid: 0 },
+    tactics: Object.fromEntries(TACTIC_IDS.map((id) => [id, 0])) as Record<TacticId, number>,
     choices: [],
     picks: [],
+    combos: [],
+    field: createTacticField(),
     levels: opt.levels !== false,
     xpUnit,
     hordeRate: rateMul,
@@ -133,7 +141,7 @@ export function shiftDamageMul(state: RunState): number {
 export function shiftCooldownMul(state: RunState, s: Soldier): number {
   const shift = state.shift;
   if (!shift) return 1;
-  const surge = shift.surge[s.index] > 0 ? rankValue(shift, 'rapidReload', SHIFT.tactics.rapidReload.surgeRate, 0) : 0;
+  const surge = (shift.surge[s.index] > 0 ? rankValue(shift, 'rapidReload', SHIFT.tactics.rapidReload.surgeRate, 0) : 0) + (shift.field.gearSurge > 0 ? SHIFT.tactics.gearCycle.surgeRate : 0);
   return 1 / (1 + SHIFT.level.fireRate * boostLevels(shift) + surge);
 }
 
@@ -185,8 +193,8 @@ export function onShiftKill(state: RunState, e: Enemy, owner: number): void {
   if (!shift?.levels) return;
   if (e.xp > 0) dropShard(state, shift, e.x, e.y, e.xp * (e.variant === 'elite' ? 3 : 1));
   const blast = SHIFT.tactics.chainBlast;
-  const chance = rankValue(shift, 'chainBlast', blast.chance, 0);
-  if (chance > 0 && shift.blastDepth < blast.maxDepth && shift.rng.next() < chance) shift.blasts.push({ x: e.x, y: e.y, depth: shift.blastDepth + 1 });
+  const chance = shift.field.sureBlast ? 1 : rankValue(shift, 'chainBlast', blast.chance, 0);
+  if (chance > 0 && shift.blastDepth < rankValue(shift, 'chainBlast', blast.maxDepth, 0) && shift.rng.next() < chance) shift.blasts.push({ x: e.x, y: e.y, depth: shift.blastDepth + 1 });
   const killer = owner >= 0 ? state.squad[owner] : undefined;
   const refund = rankValue(shift, 'rapidReload', SHIFT.tactics.rapidReload.refundChance, 0);
   if (killer && refund > 0 && !killer.reloading && killer.ammo < killer.magazine && shift.rng.next() < refund) killer.ammo += 1;
@@ -218,13 +226,14 @@ function dropShard(state: RunState, shift: ShiftRun, x: number, y: number, value
 /** 조각을 끌어오고 줍는다. 한번 끌려오기 시작한 조각은 분대가 멀어져도 따라온다 */
 function updateShards(state: RunState, shift: ShiftRun, dt: number): void {
   const c = SHIFT.shard;
+  const magnet = c.magnet * (1 + SHIFT.level.magnet * boostLevels(shift));
   let picked = false;
   for (const g of shift.shards) {
     if (!g.alive || g.tick === state.tick) continue; // 이번 틱에 떨어진 조각은 다음 틱부터
     const s = nearestActiveSoldier(state, g.x, g.y);
     if (!s) break;
     const d2 = distSq(s.x, s.y, g.x, g.y);
-    if (!g.pulled && d2 <= c.magnet * c.magnet) g.pulled = true;
+    if (!g.pulled && d2 <= magnet * magnet) g.pulled = true;
     if (!g.pulled) continue;
     const d = Math.sqrt(d2);
     const move = c.speed * dt;
@@ -241,12 +250,26 @@ function updateShards(state: RunState, shift: ShiftRun, dt: number): void {
   if (picked || shift.shards.length > c.maxField) shift.shards = shift.shards.filter((g) => g.alive);
 }
 
+/** 지금 레벨에서 다음 레벨까지 필요한 경험치 */
+function xpFor(shift: ShiftRun): number {
+  return Math.ceil(shift.xpUnit * (1 + SHIFT.level.growth * (shift.level - 1)));
+}
+
+/** 테스트 모드의 도중 시작: 분대 레벨과 전술을 갖춘 채로 시작한다 (sandbox/scenes.ts) */
+export function startShiftAt(state: RunState, level: number, tactics: readonly TacticId[]): void {
+  const shift = state.shift;
+  if (!shift?.levels) return;
+  shift.level = Math.max(1, level);
+  shift.xpNext = xpFor(shift);
+  for (const id of tactics) gainTactic(state, shift, id);
+}
+
 function addShiftXp(state: RunState, shift: ShiftRun, value: number): void {
   shift.xp += value;
   while (shift.xp >= shift.xpNext) {
     shift.xp -= shift.xpNext;
     shift.level += 1;
-    shift.xpNext = Math.ceil(shift.xpUnit * (1 + SHIFT.level.growth * (shift.level - 1)));
+    shift.xpNext = xpFor(shift);
     state.events.push({ type: 'squadLevelUp', level: shift.level, x: state.player.x, y: state.player.y });
     if (shift.level % SHIFT.level.tacticEvery === 0) shift.pendingPicks += 1;
     healSquad(state, rankValue(shift, 'fieldAid', SHIFT.tactics.fieldAid.healFrac, 0));
@@ -271,7 +294,7 @@ function updateBlasts(state: RunState, shift: ShiftRun): void {
   const radius = rankValue(shift, 'chainBlast', cfg.radius, cfg.radius[0]);
   const damage = Math.round(cfg.damage * shift.power * shiftDamageMul(state));
   for (const b of shift.blasts.splice(0, cfg.maxPerTick)) {
-    state.events.push({ type: 'tacticBlast', x: b.x, y: b.y, radius });
+    state.events.push({ type: 'tacticBlast', x: b.x, y: b.y, radius, src: 'chain' });
     shift.blastDepth = b.depth;
     for (const e of state.hash.query(b.x, b.y, radius, [], state.balance.boss.radius)) {
       const rr = radius + e.radius;
@@ -286,24 +309,69 @@ export function updateShift(state: RunState, dt: number): void {
   const shift = state.shift;
   if (!shift?.levels) return;
   for (let i = 0; i < shift.surge.length; i++) if (shift.surge[i] > 0) shift.surge[i] -= dt;
+  updateTactics(state, shift, dt);
   updateBlasts(state, shift);
   updateShards(state, shift, dt);
 }
 
 // ─── 전술 고르기 ───────────
 
+/** 이 분대에 쓸모가 있는 전술인가 (장비 순환은 대기 시간이 있는 장비를 든 대원이 있어야 한다) */
+function useful(state: RunState, id: TacticId): boolean {
+  return id !== 'gearCycle' || state.squad.some((s) => Object.keys(s.itemCooldowns).length > 0);
+}
+
+/**
+ * 후보 뽑기. 전술 종류가 다 찼으면(TACTIC_SLOTS) 가진 전술의 단계만 나온다.
+ * 가진 전술과 조합의 짝이 더 잘 나와, 고른 방향으로 빌드가 모인다. 첫 고르기에는 쓸어버리는 전술이 적어도 하나 나온다.
+ */
+function drawChoices(state: RunState, shift: ShiftRun): TacticId[] {
+  const owned = TACTIC_IDS.filter((id) => shift.tactics[id] > 0);
+  const full = owned.length >= TACTIC_SLOTS;
+  const w = SHIFT.level.weight;
+  const pool = new Map<TacticId, number>();
+  for (const id of TACTIC_IDS) {
+    if (shift.tactics[id] >= TACTIC_MAX_RANK || (shift.tactics[id] === 0 && (full || !useful(state, id)))) continue;
+    const partner = combosOf(id).some((c) => COMBOS[c].pair.some((o) => o !== id && shift.tactics[o] > 0));
+    pool.set(id, shift.tactics[id] > 0 ? w.owned : partner ? w.partner : w.fresh);
+  }
+  const out: TacticId[] = [];
+  const take = (ids: TacticId[]): void => {
+    if (ids.length === 0) return;
+    const id = shift.rng.weighted(Object.fromEntries(ids.map((x) => [x, pool.get(x)!])) as Partial<Record<TacticId, number>>);
+    pool.delete(id);
+    out.push(id);
+  };
+  if (owned.length === 0) take([...pool.keys()].filter((id) => TACTICS[id].sweep));
+  while (out.length < SHIFT.level.choices && pool.size > 0) take([...pool.keys()]);
+  return shift.rng.shuffle(out);
+}
+
 /** 고를 차례면 시뮬레이션을 멈추고 후보를 연다. 틱의 맨 끝(승패 판정 뒤)에 부른다 */
 export function openTacticChoice(state: RunState): void {
   const shift = state.shift;
   if (!shift || state.phase !== 'playing' || shift.pendingPicks <= 0) return;
-  const open = TACTIC_IDS.filter((id) => shift.tactics[id] < TACTIC_MAX_RANK);
-  if (open.length === 0) {
+  const choices = drawChoices(state, shift);
+  if (choices.length === 0) {
     shift.pendingPicks = 0;
     return;
   }
-  shift.choices = shift.rng.shuffle(open).slice(0, SHIFT.level.choices);
+  shift.choices = choices;
   state.phase = 'levelup';
   state.events.push({ type: 'tacticOffered', level: shift.level, choices: shift.choices.slice() });
+}
+
+/** 전술을 한 단계 올린다 (고르기와 테스트 모드의 후반 상태가 함께 쓴다). 켜진 조합을 돌려준다 */
+export function gainTactic(state: RunState, shift: ShiftRun, id: TacticId): ComboId[] {
+  const rank = (shift.tactics[id] = Math.min(TACTIC_MAX_RANK, shift.tactics[id] + 1));
+  if (id === 'escortDrone') state.weaponLevels.orbit = rank;
+  if (id === 'shockwave') {
+    state.weaponLevels.pulse = rank;
+    if (rank === 1) state.weaponTimers.pulse = 0; // 고르자마자 한 번
+  }
+  const fresh = COMBO_IDS.filter((c) => !shift.combos.includes(c) && comboOn(shift, c));
+  shift.combos.push(...fresh);
+  return fresh;
 }
 
 /** 후보 중 index 번째를 고른다. 고를 수 없으면 false. 남은 차례가 있으면 새 후보를 열고, 없으면 이어서 싸운다 */
@@ -312,17 +380,14 @@ export function chooseTactic(state: RunState, index: number): boolean {
   if (!shift || state.phase !== 'levelup') return false;
   const id = shift.choices[index];
   if (id === undefined) return false;
-  const rank = (shift.tactics[id] += 1);
+  const combos = gainTactic(state, shift, id);
+  const rank = shift.tactics[id];
   shift.picks.push({ tick: state.tick, id, rank });
-  if (id === 'escortDrone') state.weaponLevels.orbit = rank;
-  if (id === 'shockwave') {
-    state.weaponLevels.pulse = rank;
-    if (rank === 1) state.weaponTimers.pulse = 0; // 고르자마자 한 번
-  }
   shift.pendingPicks -= 1;
   shift.choices = [];
   state.phase = 'playing';
   state.events.push({ type: 'tacticPicked', id, rank });
+  for (const c of combos) state.events.push({ type: 'tacticCombo', id: c, x: state.player.x, y: state.player.y });
   openTacticChoice(state);
   return true;
 }

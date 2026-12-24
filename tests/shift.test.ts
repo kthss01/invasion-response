@@ -8,7 +8,7 @@ import { damageEnemy } from '../src/simulation/combat';
 import { createSpawn } from '../src/simulation/enemies';
 import { storyLaunch } from '../src/simulation/launch';
 import { chooseTactic, openTacticChoice, shiftEnabled } from '../src/simulation/shift';
-import { expectedHorde, hordeRateMul, hordeScale, shiftBalance, softenShot, softenTouch, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
+import { expectedHorde, hordeRateMul, hordeSegmentMul, hordeScale, shiftBalance, softenShot, softenTouch, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
 import { damageSoldier } from '../src/simulation/squad';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -95,11 +95,15 @@ describe('많은 적', () => {
     const b = shiftBalance(BALANCE, l, CHAPTERS[0]);
     const rateMul = hordeRateMul(BALANCE, l, CHAPTERS[0]);
     expect(rateMul).toBeGreaterThan(3);
+    // 배율이 바뀌는 시각에서 구간이 나뉘므로, 나뉜 구간마다 그 시각이 들어 있던 원래 구간과 견준다
+    const from = (i: number) => BALANCE.spawn.schedule.findIndex((g) => g.from <= b.spawn.schedule[i].from && g.to > b.spawn.schedule[i].from);
     const [h0, h1] = [perSec(BALANCE, ['chaser', 'runner']), perSec(b, ['chaser', 'runner'])];
     const [o0, o1] = [perSec(BALANCE, ['brute', 'spitter']), perSec(b, ['brute', 'spitter'])];
-    // 시작 구간은 openMul 만큼 더 나온다
-    h0.forEach((v, i) => expect(h1[i]).toBeCloseTo(v * rateMul * (BALANCE.spawn.schedule[i].from < SHIFT.horde.openSec ? SHIFT.horde.openMul : 1), 6));
-    o0.forEach((v, i) => expect(o1[i]).toBeCloseTo(v, 6));
+    expect(h1.length).toBeGreaterThan(h0.length);
+    h1.forEach((v, i) => expect(v).toBeCloseTo(h0[from(i)] * hordeSegmentMul(b.spawn.schedule[i], rateMul), 6));
+    o1.forEach((v, i) => expect(v).toBeCloseTo(o0[from(i)], 6));
+    // 시작 구간은 openMul 만큼, 뒤로 갈수록 surge 만큼 더 나온다
+    expect([0, 60, ...SHIFT.horde.surge.map(([t]) => t)].map((t) => hordeSegmentMul({ from: t }, 10) / 10)).toEqual([SHIFT.horde.openMul, 1, ...SHIFT.horde.surge.map(([, m]) => m)]);
   });
 
   it('시작 구간이 길면 둘로 나누고, 시작하자마자 무리가 한꺼번에 나온다', () => {
@@ -286,11 +290,11 @@ describe('조각과 분대 레벨', () => {
     expect(alive.reduce((a, g) => a + g.value, 0)).toBe(n);
   });
 
-  it('레벨이 오르면 화력·장전·이동이 오르고, 3레벨마다 멈춰서 셋 중 하나를 고른다', () => {
+  it('레벨이 오르면 화력·장전·이동이 오르고, 2레벨마다 멈춰서 셋 중 하나를 고른다', () => {
     const s = quietShift();
-    s.shift.shards.push({ id: 1, x: s.squad[0].x, y: s.squad[0].y, value: s.shift.xpNext + Math.ceil(s.shift.xpUnit * (1 + SHIFT.level.growth)), alive: true, tick: -1, pulled: true });
+    s.shift.shards.push({ id: 1, x: s.squad[0].x, y: s.squad[0].y, value: s.shift.xpNext, alive: true, tick: -1, pulled: true });
     step(s);
-    expect(s.shift.level).toBe(3);
+    expect(s.shift.level).toBe(2);
     expect(s.phase).toBe('levelup');
     expect(new Set(s.shift.choices).size).toBe(3);
     const tick = s.tick;
@@ -313,8 +317,9 @@ describe('조각과 분대 레벨', () => {
 });
 
 describe('전술', () => {
-  it('여섯 개 모두 이름과 단계별 설명이 있다', () => {
-    expect(TACTIC_IDS).toHaveLength(6);
+  it('열여섯 개 모두 이름과 단계별 설명이 있다', () => {
+    expect(TACTIC_IDS).toHaveLength(16);
+    expect(new Set(TACTIC_IDS.map((id) => TACTICS[id].name)).size).toBe(16);
     for (const id of TACTIC_IDS) expect(new Set(TACTICS[id].ranks).size).toBe(TACTIC_MAX_RANK);
   });
 
@@ -326,7 +331,7 @@ describe('전술', () => {
       for (let i = 0; i < 120 && s.projectiles.length === 0; i++) step(s);
       return s.projectiles[0].pierceLeft;
     };
-    expect(pierceOf(3) - pierceOf(0)).toBe(3);
+    expect(pierceOf(3) - pierceOf(0)).toBe(SHIFT.tactics.pierce.extra[2]);
   });
 
   it('연쇄 폭발: 처치 자리에서 터지고 정한 깊이에서 멈춘다', () => {
@@ -337,7 +342,7 @@ describe('전술', () => {
     step(s);
     damageEnemy(s, s.enemies[0], 99);
     for (let i = 0; i < 20; i++) step(s);
-    expect(s.enemies).toHaveLength(6 - 1 - SHIFT.tactics.chainBlast.maxDepth);
+    expect(s.enemies).toHaveLength(6 - 1 - SHIFT.tactics.chainBlast.maxDepth[0]);
   });
 
   it('호위 드론: 단계만큼 돈다', () => {

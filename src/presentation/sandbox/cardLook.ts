@@ -29,6 +29,8 @@ export const PREVIEW_INTRO_SEC = 3.5;
 
 /** 카드별 구도. 없는 카드(직접 설정)는 분대를 가운데 둔 낮 그림 */
 const LOOKS: Record<string, Partial<CardLook>> = {
+  'shift-sweep': { focus: 'squad', zoom: 1.6, time: 'dusk', settle: 0.9 },
+  'shift-sweep-fire': { focus: 'squad', zoom: 1.6, time: 'night', settle: 0.9 },
   'shift-gadgets': { focus: 'squad', zoom: 1.8, time: 'dawn', settle: 0.05 },
   surrounded: { focus: 'squad', zoom: 2, time: 'night', settle: 0.05 },
   'mech-front': { focus: 'squad', zoom: 2.4, time: 'dusk' }, // 기갑병 시험 (기갑 세션 희망)

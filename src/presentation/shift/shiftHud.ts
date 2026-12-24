@@ -1,7 +1,7 @@
 // 분대 레벨 표시 (뱀서 전환): 왼쪽 위 HP·전리품 상자 바로 아래. 레벨, 다음 레벨까지의 막대, 가진 전술.
 // 대원의 계급과 헷갈리지 않게 늘 "분대 레벨"로 적는다. 값이 바뀔 때만 DOM 을 고친다.
 import './shift.css';
-import { TACTICS, TACTIC_IDS, TACTIC_MAX_RANK, type TacticId } from '../../content/survivorShift';
+import { COMBOS, TACTICS, TACTIC_IDS, TACTIC_MAX_RANK, type TacticId } from '../../content/survivorShift';
 import type { RunState } from '../../simulation/state';
 import { tacticIcon } from './tacticArt';
 
@@ -53,10 +53,17 @@ export class ShiftHud {
       this.fill.style.width = `${width}%`;
       this.bar.setAttribute('aria-valuenow', String(Math.round(width)));
     }
-    const key = TACTIC_IDS.map((id) => s.tactics[id]).join('');
+    const key = TACTIC_IDS.map((id) => s.tactics[id]).join('') + s.combos.join();
     if (key === this.shown.tactics) return;
     this.shown.tactics = key;
     for (const id of TACTIC_IDS) this.setSlot(id, s.tactics[id]);
+    // 켜진 조합: 두 전술의 테두리를 호박색으로 바꾸고 이름을 설명에 넣는다
+    for (const [id, slot] of this.slots) {
+      const names = s.combos.filter((c) => COMBOS[c].pair.includes(id)).map((c) => `조합 ${COMBOS[c].name}: ${COMBOS[c].line}`);
+      slot.root.classList.toggle('combo', names.length > 0);
+      slot.root.title = [`${TACTICS[id].name} ${slot.rank}단계`, ...names].join('\n');
+      slot.root.setAttribute('aria-label', slot.root.title);
+    }
     this.list.classList.toggle('hidden', this.slots.size === 0);
   }
 
@@ -83,7 +90,5 @@ export class ShiftHud {
     if (slot.rank === rank) return;
     slot.rank = rank;
     slot.pips.forEach((p, i) => p.classList.toggle('on', i < rank));
-    slot.root.title = `${TACTICS[id].name} ${rank}단계`;
-    slot.root.setAttribute('aria-label', slot.root.title);
   }
 }

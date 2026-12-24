@@ -1,14 +1,16 @@
-// 뱀서 전환의 전장 효과: 조각, 분대 레벨 상승, 전술 여섯 가지, 무리 위에 다시 그리는 위험 예고.
+// 뱀서 전환의 전장 효과: 조각, 분대 레벨 상승, 전술(광역 전술은 tacticFx.ts), 무리 위에 다시 그리는 위험 예고.
 // 렌더러는 이 클래스의 메서드만 부르고, state.shift 가 없는 런에서는 아무것도 그리지 않는다.
 // 상태와 이벤트를 읽기만 한다. 그라데이션은 쓰지 않는다 (docs/architecture/04-performance.md "첫 사용 끊김").
 import { COLORS } from '../../content/content';
-import { TACTICS } from '../../content/survivorShift';
+import { COMBOS, TACTICS } from '../../content/survivorShift';
 import { CLASS_COLORS, PIXEL } from '../../content/visuals';
 import type { GameEvent, RunState } from '../../simulation/state';
 import { orbitBladePositions } from '../../simulation/weapons';
 import { drawDisc, drawLabel } from '../fx/bake';
 import { fxRand } from '../fx/rand';
 import { visualSettings } from '../visualSettings';
+import { crowd } from './crowd';
+import { TacticFx } from './tacticFx';
 import { drawIdleShards, drawPulledShards, SHIFT_BLUE } from './shardView';
 
 const PX = PIXEL.wuPerPx;
@@ -18,7 +20,7 @@ type InView = (x: number, y: number, m: number) => boolean;
 /** 연출 길이(초)와 동시 상한 [잠정] */
 const LEVEL_SEC = 1.1;
 const BLAST_SEC = 0.34;
-const MAX_BLASTS = 24;
+const MAX_BLASTS = 36;
 const WAVE_SEC = 0.45;
 const ABSORB_SEC = 0.2;
 const RELOAD_SEC = 0.45;
@@ -32,6 +34,8 @@ interface Timed {
 }
 interface Blast extends Timed {
   r: number;
+  /** 덫이 터진 것은 남색으로 */
+  cold?: boolean;
 }
 interface Mote extends Timed {
   vx: number;
@@ -58,6 +62,7 @@ export class ShiftFx {
   private blasts: Blast[] = [];
   private waves: Blast[] = [];
   private motes: Mote[] = [];
+  private tactic = new TacticFx();
   /** 대원 index → 조각을 흡수한 빛, 장전을 마친 빛, 회복 십자의 남은 시간 */
   private absorb = new Map<number, number>();
   private loaded = new Map<number, number>();
@@ -65,6 +70,7 @@ export class ShiftFx {
   private wasReloading = new Map<number, boolean>();
 
   reset(): void {
+    this.tactic.reset();
     this.level = null;
     this.blasts.length = this.waves.length = this.motes.length = 0;
     this.absorb.clear();
@@ -75,11 +81,12 @@ export class ShiftFx {
 
   /** 검증용: 지금 떠 있는 연출 수 */
   counts() {
-    return { level: this.level ? 1 : 0, blasts: this.blasts.length, waves: this.waves.length, motes: this.motes.length };
+    return { level: this.level ? 1 : 0, blasts: this.blasts.length, waves: this.waves.length, motes: this.motes.length, ...this.tactic.counts() };
   }
 
   handle(events: readonly GameEvent[]): void {
     for (const ev of events) {
+      this.tactic.handle(ev);
       switch (ev.type) {
         case 'shardPicked':
           this.absorb.set(ev.index, ABSORB_SEC);
@@ -97,9 +104,12 @@ export class ShiftFx {
           else this.level = { x: 0, y: 0, life: LEVEL_SEC, text: '' };
           this.level.text = `${TACTICS[ev.id].name} ${ev.rank}단계`;
           break;
+        case 'tacticCombo':
+          this.level = { x: ev.x, y: ev.y, life: LEVEL_SEC * 1.5, text: `조합: ${COMBOS[ev.id].name}` };
+          break;
         case 'tacticBlast':
           if (this.blasts.length >= MAX_BLASTS) this.blasts.shift();
-          this.blasts.push({ x: ev.x, y: ev.y, r: ev.radius, life: BLAST_SEC });
+          this.blasts.push({ x: ev.x, y: ev.y, r: ev.radius, life: BLAST_SEC, ...(ev.src === 'well' ? { cold: true } : {}) });
           break;
         case 'pulse':
           this.waves.push({ x: ev.x, y: ev.y, r: ev.radius, life: WAVE_SEC });
@@ -114,6 +124,7 @@ export class ShiftFx {
   }
 
   update(dt: number): void {
+    this.tactic.update(dt);
     if (this.level && (this.level.life -= dt) <= 0) this.level = null;
     age(this.blasts, dt);
     age(this.waves, dt);
@@ -129,6 +140,7 @@ export class ShiftFx {
   /** 적 아래: 놓인 조각 */
   drawUnder(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
     if (!state.shift) return;
+    this.tactic.drawUnder(ctx, state, at, inView);
     drawIdleShards(ctx, state, state.shift.shards, at, inView);
   }
 
@@ -138,10 +150,11 @@ export class ShiftFx {
     if (!shift) return;
     this.trackReloads(state);
     if (shift.tactics.pierce > 0) drawPierceTrails(ctx, state, shift.tactics.pierce, inView);
+    this.tactic.drawMid(ctx, state, at, inView);
     this.drawBlasts(ctx, inView);
     this.drawWaves(ctx);
     if (shift.tactics.escortDrone > 0) drawDroneBlades(ctx, state, at);
-    if (this.level) this.drawPillars(ctx, state, this.level.life);
+    if (this.level) this.drawPillars(ctx, state, Math.min(LEVEL_SEC, this.level.life));
     drawPulledShards(ctx, state, shift.shards, at, inView);
     drawDanger(ctx, state, inView);
     drawFootings(ctx, state);
@@ -165,7 +178,7 @@ export class ShiftFx {
       if (this.heal > 0) drawHealCross(ctx, s.x + s.radius, s.y - 6 - (1 - this.heal / HEAL_SEC) * 26, this.heal / HEAL_SEC);
     }
     if (this.level) {
-      const k = 1 - this.level.life / LEVEL_SEC;
+      const k = Math.max(0, 1 - this.level.life / LEVEL_SEC);
       ctx.globalAlpha = Math.min(1, this.level.life * 4);
       const rise = visualSettings().reduceMotion ? 0 : (1 - (1 - Math.min(1, k * 3)) ** 2) * 14;
       drawLabel(ctx, this.level.text, snap(state.player.x), snap(state.player.y - 74 - rise), 24, SHIFT_BLUE.light);
@@ -185,16 +198,16 @@ export class ShiftFx {
   /** 연쇄 폭발: 로켓·수류탄보다 작고 짧다. 흔들림·연기·그을음을 남기지 않아 여러 개가 겹쳐도 전장이 보인다 */
   private drawBlasts(ctx: CanvasRenderingContext2D, inView: InView): void {
     // 여럿이 한꺼번에 터지면 불덩이를 옅게 한다. 범위는 고리가 알려 준다
-    const fire = this.blasts.length > 6 ? 0.45 : 0.75;
+    const fire = (this.blasts.length > 6 ? 0.45 : 0.75) * (1 - 0.35 * crowd());
     for (const b of this.blasts) {
       if (!inView(b.x, b.y, b.r)) continue;
       const k = 1 - b.life / BLAST_SEC;
       ctx.globalAlpha = fire * (1 - k);
-      drawDisc(ctx, k < 0.18 ? '#ffffff' : k < 0.5 ? '#ffc36b' : '#d8602a', b.x, b.y, b.r * (0.28 + 0.27 * k));
+      drawDisc(ctx, k < 0.18 ? '#ffffff' : k < 0.5 ? (b.cold ? '#b9d2ff' : '#ffc36b') : b.cold ? '#4a6ab0' : '#d8602a', b.x, b.y, b.r * (0.28 + 0.27 * k));
       ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r * (0.5 + 0.5 * Math.sqrt(k)), 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 208, 140, ${(0.9 * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${b.cold ? '185, 210, 255' : '255, 208, 140'}, ${(0.9 * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 4 * (1 - k) + 1;
       ctx.stroke();
     }

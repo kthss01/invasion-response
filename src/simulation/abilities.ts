@@ -115,7 +115,8 @@ export function enemySpeedMul(state: RunState, e: Enemy): number {
   if ((e.fx.stunLeft ?? 0) > 0) return 0; // 경직탄 (결정 54)
   const pin = e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
   const mg = (e.fx.mgSlowLeft ?? 0) > 0 ? (e.fx.mgSlowMul ?? 1) : 1;
-  return Math.min(pin, mg, controlSpeedMul(state, e)) * link; // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
+  const chill = (e.fx.chillUntil ?? 0) >= state.tick ? (e.fx.chillSlow ?? 1) : 1; // 냉각 장막 (결정 100)
+  return Math.min(pin, mg, chill, controlSpeedMul(state, e)) * link; // 제압 사격 능력과 기관총 기본 제압은 겹치지 않고 강한 쪽
 }
 
 /** 기관총 제압 (12.8): 맞은 적 감속, 중첩 없이 시간만 다시 건다 */
@@ -133,6 +134,7 @@ export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): n
   if (fx.corrodeLeft > 0) mul *= state.balance.abilityFx.corrode.damageMul;
   if (fx.markLeft > 0 && owner >= 0) mul *= state.balance.abilityFx.mark.damageMul;
   if ((fx.shareLeft ?? 0) > 0 && owner >= 0) mul *= state.balance.abilityFx.targetShare.damageMul;
+  if ((fx.chillUntil ?? 0) >= state.tick) mul *= fx.chillDamage ?? 1; // 냉각 장막 3단계 (결정 100)
   return mul;
 }
 

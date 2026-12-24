@@ -2,93 +2,15 @@
 // 그 단계에서 벌어지는 일을 작은 픽셀 장면으로 되풀이해 보여 준다. 몇 기를 뚫는지, 드론이 몇 기인지가 그림의 개수와 같다.
 // 자체 제작 도안이다. 단색 사각형만 쓰므로 처음 그릴 때 멈추지 않는다 (docs/architecture/04-performance.md "첫 사용 끊김").
 
-/** 장면 크기 (아트 픽셀). 화면에는 2배로 보인다 */
-export const SCENE_W = 104;
-export const SCENE_H = 56;
-/** 한 번 되풀이하는 시간 (초) */
-export const SCENE_LOOP = 2;
+import { ALIEN, boom, box, COLORS, cross, DRONE, FRONT, ground, LYING, put, ring, SCENE_H, SCENE_LOOP, SCENE_W, SKULL, SOLDIER, type Pen } from './scenePen';
+import { SWEEP_SCENES, type SweepSceneId } from './sweepScenes';
+
+export { SCENE_H, SCENE_LOOP, SCENE_W, type Pen };
 
 /** 그림이 있는 전술. 시뮬레이션의 전술 ID 와 잇는 곳은 tacticArt.ts */
-export type SceneId = 'pierce' | 'chain' | 'drone' | 'shockwave' | 'reload' | 'aid';
-export const SCENE_IDS: readonly SceneId[] = ['pierce', 'chain', 'drone', 'shockwave', 'reload', 'aid'];
+export type SceneId = 'pierce' | 'chain' | 'drone' | 'shockwave' | 'reload' | 'aid' | SweepSceneId;
 
-/** fillStyle 과 fillRect 만 쓴다 (테스트는 가짜를 넘긴다) */
-export type Pen = Pick<CanvasRenderingContext2D, 'fillStyle' | 'fillRect'>;
-
-const COLORS: Record<string, string> = {
-  b: '#5aa8ff', // 대원 방어구
-  d: '#2c5a92',
-  s: '#e0b48c',
-  g: '#8a99a3', // 총·기계
-  k: '#0a0f15',
-  w: '#ffffff',
-  a: '#a7a3b8', // 외계인
-  u: '#6f6a85',
-  m: '#e070ff',
-  r: '#ff6668',
-  l: '#6cf08a',
-};
-
-const SOLDIER = ['..bbbb...', '.bbbbbb..', '.bdwwwb..', '..dsss...', '.bbbb....', '.bbgggggg', '.dbbsg...', '..bbb....', '..b.b....', '.dd.dd...'];
-const FRONT = ['..bbbb..', '.bbbbbb.', '.bwwwwb.', '..ssss..', '.bbbbbb.', 'sbdbbdbs', '..bbbb..', '..b..b..', '.dd..dd.'];
-const LYING = ['.........bb.', 'dd.bbbbbbbbb', '..bbbbbbswbb', 'dd.bbbbbswb.'];
-const ALIEN = ['..aaaa..', '.aaaaaa.', '.amaama.', '.uaaaau.', '..uaau..', '.a.aa.a.', '.u....u.'];
-const DRONE = ['gg....gg', '.g.bb.g.', '..bwwb..', '..bwwb..', '.g.bb.g.', 'gg....gg'];
-const SKULL = ['.wwwww.', 'wwwwwww', 'wkkwkkw', 'wwwkwww', '.wwwww.', '.w.w.w.'];
-
-function put(p: Pen, rows: readonly string[], x: number, y: number, tint?: string): void {
-  const [ox, oy] = [Math.round(x), Math.round(y)];
-  rows.forEach((row, j) => {
-    for (let i = 0; i < row.length; i++) {
-      if (row[i] === '.') continue;
-      p.fillStyle = tint ?? COLORS[row[i]];
-      p.fillRect(ox + i, oy + j, 1, 1);
-    }
-  });
-}
-
-function box(p: Pen, color: string, x: number, y: number, w: number, h: number): void {
-  p.fillStyle = color;
-  p.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-}
-
-/** 점으로 찍은 타원 고리 */
-function ring(p: Pen, color: string, cx: number, cy: number, rx: number, ry: number, dot = 1, gap = 1): void {
-  p.fillStyle = color;
-  const n = Math.max(8, Math.round(rx * 5));
-  for (let i = 0; i < n; i += gap) {
-    const a = (i / n) * Math.PI * 2;
-    p.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), dot, dot);
-  }
-}
-
-/** 폭발: k 0→1 로 커지며 흰색 → 노랑 → 주황 → 연기 */
-function boom(p: Pen, x: number, y: number, r: number, k: number): void {
-  if (k <= 0 || k >= 1) return;
-  const color = k < 0.2 ? '#ffffff' : k < 0.45 ? '#ffe08a' : k < 0.75 ? '#ff9a3a' : '#6a5148';
-  const now = r * Math.min(1, 0.45 + k);
-  for (let j = -Math.ceil(now); j <= now; j++) {
-    const w = Math.sqrt(Math.max(0, now * now - j * j));
-    if (k < 0.6) box(p, color, x - w, y + j, w * 2, 1);
-    // 사그라들 때는 점무늬로 비워 옅어지게 한다
-    else for (let i = -Math.floor(w); i <= w; i++) if ((i + j) % (k < 0.8 ? 2 : 3) === 0) box(p, color, x + i, y + j, 1, 1);
-  }
-  ring(p, '#ffd0a0', x, y, r * Math.min(1, 0.6 + k), r * Math.min(1, 0.6 + k), 1, 2);
-}
-
-function cross(p: Pen, x: number, y: number, s: number): void {
-  box(p, COLORS.k, x - s - 1, y - 2, s * 2 + 3, 5);
-  box(p, COLORS.k, x - 2, y - s - 1, 5, s * 2 + 3);
-  box(p, COLORS.l, x - s, y - 1, s * 2 + 1, 3);
-  box(p, COLORS.l, x - 1, y - s, 3, s * 2 + 1);
-}
-
-function ground(p: Pen): void {
-  box(p, '#0d1620', 0, 0, SCENE_W, SCENE_H);
-  for (const [x, y, w] of [[6, 47, 14], [30, 51, 22], [66, 48, 9], [82, 52, 16], [14, 12, 8], [74, 9, 18], [48, 6, 6]]) box(p, '#172533', x, y, w, 1);
-}
-
-/** 관통탄: 단계 + 1기를 한 발이 꿰뚫는다. 마지막 적에서 탄이 멈춘다 */
+/** 관통탄: 여러 기를 한 발이 꿰뚫는다 (3단계는 화면 끝까지). 마지막 적에서 탄이 멈춘다 */
 function pierce(p: Pen, level: number, t: number): void {
   const hits = level + 1;
   const at = (i: number): number => 34 + i * 17;
@@ -242,7 +164,7 @@ function aid(p: Pen, level: number, t: number): void {
   box(p, COLORS.l, 76, 9, 2, 6);
 }
 
-const SCENES: Record<SceneId, (p: Pen, level: number, t: number) => void> = { pierce, chain, drone, shockwave, reload, aid };
+const SCENES: Record<SceneId, (p: Pen, level: number, t: number) => void> = { pierce, chain, drone, shockwave, reload, aid, ...SWEEP_SCENES };
 
 /** 장면 한 장. level 1~3, time 은 흐르는 시간(초) */
 export function drawTacticScene(p: Pen, id: SceneId, level: number, time: number): void {

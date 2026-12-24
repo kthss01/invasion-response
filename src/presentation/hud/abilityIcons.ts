@@ -53,6 +53,17 @@ const BASES: Record<string, string[]> = {
   leg: ['..####....', '..####....', '..#####...', '...####...', '...###....', '...###....', '...###....', '...####...', '...######.', '...ddddddd'],
   // 호위 드론 (뱀서 전환 전술): 네 날개 기체
   drone: ['bb......bb', 'bdb....bdb', '.bdd##ddb.', '...####...', '...#aa#...', '...#aa#...', '...####...', '.bdd##ddb.', 'bdb....bdb', 'bb......bb'],
+  // 광역 전술 (뱀서 전환, 결정 100): 떨어지는 포탄 / 도는 불줄기 / 꺾인 번개 / 굵은 광선 / 지뢰 / 미사일 셋 / 눈 결정 / 말려드는 덫 / 네 방향 사격 / 도는 화살과 장비
+  tacShell: ['#....#....', '.#....#...', '..dd...dd.', '..d##..d##', '...###..##', '....##....', '..a....a..', '.aya..aya.', 'aayyaayyaa', '.aaaaaaaa.'],
+  tacFlame: ['.....rr...', '....raar..', '.....ryar.', '......ar..', '.r..##....', 'rar.##....', 'rya.....r.', '.rarr.rrar', '..rayyyar.', '...rrrrr..'],
+  tacArc: ['bb........', '.bbb......', '...bb.....', '..bb......', '.bb###....', '.....##b..', '....##bb..', '...##...bb', '....bbbbb.', '......bb..'],
+  tacLance: ['........gg', '.......ggg', '......g#g.', '.....g#g..', '....g#g...', '...g#g....', '..g#g.....', 'dd#g......', 'ddd.......', '.dd.......'],
+  tacMine: ['....aa....', '....aa....', '...dddd...', '.########.', '##########', 'dddddddddd', '..........', '.a..aa..a.', 'a........a', '..........'],
+  tacSeeker: ['...##...##', '..d##..d##', '.d..d.d...', 'a..a......', '......##..', '.....d##..', '....d.....', '...a....##', '.......d##', '.....aad..'],
+  tacCryo: ['....bb....', '.b..bb..b.', '..b.bb.b..', '...b##b...', 'bbb####bbb', 'bbb####bbb', '...b##b...', '..b.bb.b..', '.b..bb..b.', '....bb....'],
+  tacWell: ['..bbbbbb..', '.b......b.', 'b..bbbb..b', 'b.b....b.b', 'b.b.##.b.b', 'b.b.##...b', 'b.b.....b.', 'b..bbbbb..', '.b........', '..bbbbbb..'],
+  tacJoint: ['a...aa...a', '.a..aa..a.', '..a....a..', '....##....', 'aa.####.aa', 'aa.####.aa', '....##....', '..a....a..', '.a..aa..a.', 'a...aa...a'],
+  tacGear: ['..####....', '.#....#.#.', '#......##.', '#..gg.###.', '..gggg....', '..gggg....', '.###gg..#.', '.##.....#.', '.#.#...#..', '....###...'],
   // 감응병 (09 강화 병사): 터지는 육각 / 솟는 갈매기 팔각 / 가시 고리 / 돔 / 내려오는 화살표 / 찢어진 틈
   psiRupture: ['...pppp...', '..p....p..', '.p..w...p.', 'p..www...p', 'p.wwwwww.p', 'p..www.w.p', '.p..w...p.', '..p....p..', '...pppp...', '..........'],
   psiCourage: ['..pppppp..', '.p......p.', 'p...ww...p', 'p..wwww..p', 'p.ww..ww.p', 'p...ww...p', 'p..wwww..p', 'p.ww..ww.p', '.p......p.', '..pppppp..'],
@@ -88,6 +99,16 @@ interface IconSpec {
 /** 아이콘 ID → 도안 (07 문서 4절 표의 아이콘 열) */
 const ICONS: Record<string, IconSpec> = {
   acid: { base: 'drop' },
+  tacShell: { base: 'tacShell' },
+  tacFlame: { base: 'tacFlame' },
+  tacArc: { base: 'tacArc' },
+  tacLance: { base: 'tacLance' },
+  tacMine: { base: 'tacMine' },
+  tacSeeker: { base: 'tacSeeker' },
+  tacCryo: { base: 'tacCryo' },
+  tacWell: { base: 'tacWell' },
+  tacJoint: { base: 'tacJoint' },
+  tacGear: { base: 'tacGear' },
   'gene-brain': { base: 'brain' },
   'gene-eyes': { base: 'eye' },
   'gene-heart': { base: 'heart' },

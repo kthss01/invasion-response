@@ -1,6 +1,6 @@
 // 뱀서 전환의 많은 적 (docs/design/15-survivor-shift.md 3절) [잠정].
 // 무리(척후체·추진 척후체)의 생성만 늘리고 체력을 낮춘다. 단단한 적·특수한 적·무리장·정예의 수와 체력은 그대로 둔다.
-import type { Balance, SpawnKind } from '../content/balance';
+import type { Balance, SpawnKind, SpawnSegment } from '../content/balance';
 import type { ChapterDef } from '../content/chapters';
 import { SHIFT, type HordeStep } from '../content/survivorShift';
 import type { RunLaunch } from '../squad/contract';
@@ -56,9 +56,22 @@ function squadPower(b: Balance, launch: RunLaunch): number {
   return launch.squad.reduce((a, s) => a + b.weaponTiers[s.loadout.weaponTier].damageMul, 0) / Math.max(1, launch.squad.length);
 }
 
-/** 이 구간의 무리 생성 배율 (시작 구간은 더 많다) */
+/** 이 구간의 무리 생성 배율: 시작 구간은 더 많고, 뒤로 갈수록 다시 는다 (surge) */
 export function hordeSegmentMul(seg: { from: number }, rateMul: number): number {
-  return rateMul > 1 && seg.from < SHIFT.horde.openSec ? rateMul * SHIFT.horde.openMul : rateMul;
+  if (rateMul <= 1) return rateMul;
+  if (seg.from < SHIFT.horde.openSec) return rateMul * SHIFT.horde.openMul;
+  let mul = 1;
+  for (const [at, m] of SHIFT.horde.surge) if (seg.from >= at) mul = m;
+  return rateMul * mul;
+}
+
+/** 배율이 바뀌는 시각에서 구간을 나눈다 */
+function splitSchedule(schedule: SpawnSegment[]): SpawnSegment[] {
+  let out = schedule;
+  for (const at of [SHIFT.horde.openSec, ...SHIFT.horde.surge.map(([t]) => t)]) {
+    out = out.flatMap((seg) => (seg.from < at && seg.to > at ? [{ ...seg, to: at }, { ...structuredClone(seg), from: at }] : [seg]));
+  }
+  return out;
 }
 
 /** 뱀서 전환 런의 밸런스 복사본: 생성 표, 상한, 무리장 간격, 드론과 충격파 수치 */
@@ -66,8 +79,7 @@ export function shiftBalance(base: Balance, launch: RunLaunch, chapter: ChapterD
   const b = structuredClone(base);
   const rateMul = hordeRateMul(base, launch, chapter);
   if (rateMul > 1) {
-    // 시작 구간이 openSec 보다 길면 둘로 나눈다
-    b.spawn.schedule = b.spawn.schedule.flatMap((seg) => (seg.from < SHIFT.horde.openSec && seg.to > SHIFT.horde.openSec ? [{ ...seg, to: SHIFT.horde.openSec }, { ...structuredClone(seg), from: SHIFT.horde.openSec }] : [seg]));
+    b.spawn.schedule = splitSchedule(b.spawn.schedule);
     for (const seg of b.spawn.schedule) {
       const mul = hordeSegmentMul(seg, rateMul);
       let total = 0;

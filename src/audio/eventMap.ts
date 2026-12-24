@@ -50,6 +50,12 @@ export interface AudioEventLike {
   readonly tracer?: boolean;
   /** 폭발 반경 */
   readonly radius?: number;
+  /** 전술 폭발의 출처 (tacticBlast: chain·shell·mine·missile·well·drill, 결정 100) */
+  readonly src?: string;
+  /** 쏘아 올린 전술 ID (tacticLaunch) */
+  readonly id?: string | number;
+  /** 번개가 지나는 점 [x, y, …] (tacticArc) */
+  readonly points?: readonly number[];
   /** 정예 적 (착탄·처치음, 결정 52) */
   readonly elite?: boolean;
   /** 보호막에 막힌 착탄 */
@@ -151,6 +157,8 @@ const LOOT_COMBO_GAP = 0.6;
 /** 뱀서 전환 [잠정]: 조각 줍기와 연쇄 폭발 소리의 최소 간격(초) */
 const SHARD_GAP = 0.06;
 const TACTIC_BLAST_GAP = 0.12;
+/** 전술을 쏘아 올리는 소리 (결정 100) */
+const TACTIC_LAUNCH: Record<string, SoundId> = { barrage: 'tactic_call', seekers: 'tactic_launch', gravityWell: 'tactic_well', flameRing: 'tactic_flame' };
 /** 조각을 이어 주울 때 xp_pickup 변형의 순서. 끝없이 주워도 최고음에 붙지 않게 음계를 오르내린다 */
 const SHARD_RUN = [0, 1, 2, 3, 4, 3, 2, 1] as const;
 
@@ -372,6 +380,10 @@ export const HANDLED_EVENTS: readonly string[] = [
   'tacticOffered',
   'tacticPicked',
   'tacticBlast',
+  'tacticBeam',
+  'tacticArc',
+  'tacticLaunch',
+  'tacticCombo',
   'runEnded',
   'abilityTriggered',
   'extractionCalled',
@@ -765,7 +777,22 @@ export class RunAudioDirector {
         case 'tacticBlast':
           if (time - this.tacticBlastAt < TACTIC_BLAST_GAP && time >= this.tacticBlastAt) break;
           this.tacticBlastAt = time;
-          out.push({ id: 'chain_pop', ...place(ev.x, ev.y) });
+          out.push({ id: ev.src === 'shell' || ev.src === 'well' || ev.src === 'drill' ? 'tactic_shell' : 'chain_pop', ...place(ev.x, ev.y) });
+          break;
+        // 세 방향 광선과 두 갈래 번개는 한 틱에 여러 개가 나온다. 솎는 일은 소리의 최소 간격이 한다
+        case 'tacticBeam':
+          out.push({ id: 'tactic_beam', ...place(ev.x, ev.y) });
+          break;
+        case 'tacticArc':
+          out.push({ id: 'tactic_arc', ...place(ev.points?.[0], ev.points?.[1]) });
+          break;
+        case 'tacticLaunch': {
+          const id = TACTIC_LAUNCH[String(ev.id)];
+          if (id) out.push({ id, ...place(ev.x, ev.y) });
+          break;
+        }
+        case 'tacticCombo':
+          out.push({ id: 'tactic_combo' });
           break;
         case 'runEnded':
           out.push({ id: endSound(ev.outcome) });
