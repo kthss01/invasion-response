@@ -6,6 +6,7 @@ export function greyPortrait(src: HTMLCanvasElement, tone: number, sash: boolean
   if (src.width === 0) return src;
   const out = document.createElement('canvas');
   out.className = src.className;
+  Object.assign(out.dataset, src.dataset); // 초상 키 (검사와 다시 그리기 판단에 쓰인다)
   const w = (out.width = src.width);
   const h = (out.height = src.height);
   const ctx = out.getContext('2d', { willReadFrequently: true });
