@@ -188,7 +188,25 @@
 
 ### 켠 상태의 검사
 
-@@CHECKS@@
+두 값을 로컬에서만 켜고 돌렸다. hp-cells의 화면 변경(`9a8c957c`)과 squad-roster의 변경까지 합친 코드다.
+
+| 검사 | 결과 |
+|---|---|
+| 단위 테스트 | 1,953개 통과 |
+| 캠페인 검사(campaign, campaign-flow, rescue, squads, raid, chapters, core) | 232개 통과 |
+| 완주 검사(full-campaign) | 54개 통과 |
+| 화면·전투 검사(shift, sandbox, smoke, loadout, mech, psi, enhance, skilltree, squad-hud, tactical, minimap, map-click, fire-fx, fx, base, basebuild, command) | 전부 통과. smoke와 loadout은 아래처럼 고친 뒤 |
+| 체력 칸 검사(e2e-cells) | 통과. `run-checks.mjs` 목록에 없어 CI에서는 돌지 않는다 |
+| 실시간 작전(`fullrun.mjs --campaign`) | 첫 스토리 작전 성공. 334초, 4명 모두 귀환, 잃은 칸 0, 처치 4,103, 분대 레벨 12, 오류 없음, 프레임 상위 5% 8.4ms |
+
+켜자마자 실패한 것과 까닭:
+
+- **검증 훅 `tank()`.** 대원의 최대 체력을 10억으로 올리는 훅인데, 칸 규칙에서는 체력이 곧 그리는 칸 수라 화면이 칸 10억 개를 그리다 멈췄다. 게임의 문제가 아니라 훅의 문제다. 칸 규칙이면 체력은 두고 맞지 않게만 한다(hp-cells가 같은 것을 먼저 고쳐 그것을 썼고, 성능 측정 장면에만 더했다).
+- **smoke의 "HUD 분대 HP 표시".** 켜면 글이 "HP 100 / 100"이 아니라 "체력 3 / 3칸"이다. 두 글을 모두 받되 0칸은 받지 않는다.
+- **loadout의 "방어구 체력이 작전에 반영 (+40)".** 켜면 합금 방어구는 체력 대신 1칸을 더한다. 칸 규칙이면 기본 칸 + 1인지 본다.
+- **fullrun은 켠 상태를 시험하지 않았다.** 예전 단독 런으로 시작해 `CAMPAIGN_RULES`를 거치지 않는다. 새 캠페인의 첫 스토리 작전을 실제 키 입력으로 귀환 보고까지 하는 `--campaign`을 넣었다.
+
+두 값을 끈 상태(지금 main)에서도 단위 테스트 1,953개와 smoke, loadout, campaign, campaign-flow, squads, chapters, core, shift 검사가 통과한다.
 
 ## 알아 둘 것
 
