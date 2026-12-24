@@ -40,7 +40,7 @@ function twice(ctx: Ctx, color: string, width: number): void {
 }
 
 /** 속이 찬 픽셀 마름모 (검은 테) */
-function diamond(ctx: Ctx, x: number, y: number, r: number, color: string): void {
+export function diamond(ctx: Ctx, x: number, y: number, r: number, color: string): void {
   x = snap(x);
   y = snap(y);
   for (const [pad, c] of [[1, PSI_INK.dark], [0, color]] as const) {
@@ -54,7 +54,7 @@ function diamond(ctx: Ctx, x: number, y: number, r: number, color: string): void
 }
 
 /** 위(+1)·아래(−1)를 가리키는 갈매기표 */
-function chevron(ctx: Ctx, x: number, y: number, up: number, color: string, half = 3): void {
+export function chevron(ctx: Ctx, x: number, y: number, up: number, color: string, half = 3): void {
   x = snap(x);
   y = snap(y);
   for (const [pad, c] of [[1, PSI_INK.dark], [0, color]] as const) {
@@ -63,7 +63,7 @@ function chevron(ctx: Ctx, x: number, y: number, up: number, color: string, half
   }
 }
 
-interface Shot { kind: string; x: number; y: number; tx: number; ty: number; radius: number; t0: number; life: number; burst?: boolean }
+export interface Shot { kind: string; x: number; y: number; tx: number; ty: number; radius: number; t0: number; life: number; burst?: boolean }
 const LIFE: Readonly<Record<string, number>> = { psi_rupture: 0.6, psi_courage: 0.75, psi_dread: 0.7, psi_dominate: 0.7, psi_ward: 0.5, psi_rift: 1.5 };
 
 export class PsiFx {
@@ -240,7 +240,7 @@ export class PsiFx {
   }
 }
 
-function drawShot(ctx: Ctx, q: Shot, k: number): void {
+export function drawShot(ctx: Ctx, q: Shot, k: number): void {
   switch (q.kind) {
     case 'psi_rupture': {
       // 손에서 뻗는 줄기 → 대상을 죄는 육각 → 터짐
@@ -354,7 +354,7 @@ function rift(ctx: Ctx, q: Shot, k: number): void {
 }
 
 /** 지배: 머리 위에 뜬 파란 아래 화살표와 남은 시간만큼 줄어드는 띠 */
-function dominated(ctx: Ctx, e: Enemy, left: number, time: number): void {
+export function dominated(ctx: Ctx, e: Enemy, left: number, time: number): void {
   const y = e.y - e.radius * 1.7 - 16;
   const hop = visualSettings().reduceMotion || Math.floor(time * 3) % 2 ? 0 : PX;
   if (left < 0.25 && Math.floor(time * 8) % 2 === 0) return;
@@ -374,7 +374,7 @@ function dominated(ctx: Ctx, e: Enemy, left: number, time: number): void {
 }
 
 /** 공포: 머리 위 양옆으로 벌어지는 떨림 획과 땀방울 */
-function afraid(ctx: Ctx, e: Enemy, left: number, time: number): void {
+export function afraid(ctx: Ctx, e: Enemy, left: number, time: number): void {
   if (left < 0.6 && Math.floor(time * 8) % 2) return;
   const jig = Math.floor(time * 14 + e.id) % 2 ? PX : 0;
   const x = snap(e.x) + jig;
@@ -389,7 +389,7 @@ function afraid(ctx: Ctx, e: Enemy, left: number, time: number): void {
 }
 
 /** 용기: 발밑의 닫힌 팔각 테와 옆에서 오르는 작은 갈매기표 */
-function steady(ctx: Ctx, s: Soldier, left: number, time: number): void {
+export function steady(ctx: Ctx, s: Soldier, left: number, time: number): void {
   if (left < 1 && Math.floor(time * 6) % 2) return;
   polygon(ctx, s.x, s.y + s.radius * 0.7, s.radius + 8, (s.radius + 8) * 0.5, 8, Math.PI / 8);
   ctx.strokeStyle = '#b9d4ff';
@@ -466,7 +466,7 @@ function wardAlpha(w: WardState, time: number): number {
 }
 
 /** 바닥: 남은 힘만큼 이어진 테와 열두 개의 받침 마름모 */
-function wardGround(ctx: Ctx, w: WardState, time: number): void {
+export function wardGround(ctx: Ctx, w: WardState, time: number): void {
   ctx.globalAlpha = wardAlpha(w, time);
   const on = Math.ceil(12 * Math.max(0, w.strength / Math.max(1, w.strengthMax)));
   for (let i = 0; i < 12; i++) {
@@ -476,7 +476,7 @@ function wardGround(ctx: Ctx, w: WardState, time: number): void {
   ctx.globalAlpha = 1;
 }
 
-function wardDome(ctx: Ctx, w: WardState, time: number): void {
+export function wardDome(ctx: Ctx, w: WardState, time: number): void {
   const c = domeOf(w.radius);
   if (!c) return;
   ctx.globalAlpha = wardAlpha(w, time);

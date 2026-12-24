@@ -26,6 +26,7 @@ import type { SoldierAct } from './soldier/soldierActs';
 import { drawReload, pumpBack, reloadMotion, type ReloadMotion } from './soldier/reloadMotion';
 import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
 import { drawCells, type CellView } from './cellsView';
+import { visualSettings } from './visualSettings';
 import { drawMuzzleFx } from './fx/weaponFx';
 import type { GeneLook } from './enhanced/marks';
 import { MECH_HEAD, barDrop, drawMech, drawMechDown, drawMechWork, headRise, type MechDraw } from './enhanced/mechView';
@@ -389,17 +390,7 @@ export function bodyFrameOf(s: SoldierDrawState, kneel: boolean, walkRate: numbe
   return f;
 }
 
-let reduced: boolean | null = null;
-function reducedMotion(): boolean {
-  if (reduced === null) {
-    try {
-      reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    } catch {
-      reduced = false;
-    }
-  }
-  return reduced;
-}
+const reducedMotion = (): boolean => visualSettings().reduceMotion;
 
 /** 기지 화면의 큰 대원 그림 (결정 67): 작전의 자세 추적기와 무관하게 정면으로 선 모습 한 장 */
 export function drawSoldierFigure(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState): void {

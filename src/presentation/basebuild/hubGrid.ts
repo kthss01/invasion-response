@@ -3,6 +3,7 @@
 // 캔버스(그림) 위에 칸마다 투명 버튼(data-cell="층-열")을 겹쳐 키보드 초점·클릭·보조 기술을 지원한다.
 // 위젯은 문서에 붙어 있는 동안 스스로 애니메이션하고, 다시 그려져 떨어지면 멈춘다.
 import './basebuild.css';
+import { visualSettings } from '../visualSettings';
 import { SHAFT_COL } from '../../content/facilities';
 import type { BaseLayout } from '../../meta/facilities';
 import { CANVAS_W, HUB_H, HUB_TOP, SURFACE_H, SURFACE_TOP, cellRect, drawBaseGrid } from './draw';
@@ -125,7 +126,7 @@ export function createHubGrid(layout: BaseLayout, options: HubGridOptions): HTML
     root.append(b);
   }
 
-  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = visualSettings().reduceMotion;
   if (!reduced) hubFx = [...liveFx(hubFx, hubNow()), ...diffLayouts(lastLayout, layout, hubNow())];
   lastLayout = layout;
   root.dataset.fx = hubFx.map((f) => `${f.kind}@${f.floor}-${f.col}`).join(' ');

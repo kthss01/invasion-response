@@ -1,0 +1,22 @@
+/* 움직이는 스킬 그림 (stage/player.ts 의 sceneCanvas). 160×90 도트를 정수 배율로만 보인다. */
+.scene-pic {
+  display: block;
+  flex: none;
+  /* 칸이 320px 이상이면 2배, 좁으면 1배. 그 사이의 배율(도트가 뭉개진다)은 쓰지 않는다 */
+  width: min(320px, max(160px, calc((100% - 319.5px) * 9999)));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  image-rendering: pixelated;
+  background: #1b1c25;
+  /* 얇은 테: 그림 크기를 바꾸지 않게 그림자로 두른다 */
+  box-shadow: 0 0 0 1px var(--edge-2, #3a4654);
+}
+
+.scene-pic.small {
+  width: 160px;
+}
+
+/* 움직이는 중인 한 장 */
+.scene-pic.playing {
+  box-shadow: 0 0 0 1px var(--c-action, #ffb84a);
+}
