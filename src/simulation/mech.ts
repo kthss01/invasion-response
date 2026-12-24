@@ -9,7 +9,7 @@ import type { DeployedSoldier, MechBuild } from '../squad/contract';
 import { abilityState, cooldownReady, durationOf, enemyFx, hasAbility, reviveSoldier, triggerAbility } from './abilities';
 import { damageEnemy, scaledDamage } from './combat';
 import { pushWeight, stunEnemy } from './crowdControl';
-import { bodyCells, cellsOn, healSoldier } from './healthCells';
+import { bodyCells, cellsOn, healCells } from './healthCells';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
 
@@ -55,6 +55,8 @@ export interface MechMist {
   radius: number;
   left: number;
   owner: number;
+  /** 이 안개로 이미 회복한 대원 index */
+  healed: number[];
 }
 
 /** 기갑병이 있는 작전에만 있는 상태 (RunState.mechFx) */
@@ -450,14 +452,15 @@ function fireVolley(state: RunState, s: Soldier, m: MechState, dt: number): void
   });
 }
 
+/** 1칸(칸 규칙이 꺼진 런은 1칸만큼의 HP) 이상 닳았는가 */
+function worn(state: RunState, s: Soldier): boolean {
+  return s.maxHp - s.hp >= (cellsOn(state) ? 1 : state.balance.hpCells.hpPerCell);
+}
+
+/** 수리 안개를 쓸 때인가: 둘레에 1칸 이상 닳은 대원이나 일으킬 수 있는 기갑병이 있다 */
 function mistWanted(state: RunState, s: Soldier): boolean {
-  const c = state.balance.mech.mist;
-  for (const o of state.squad) {
-    if (distSq(o.x, o.y, s.x, s.y) > c.radius * c.radius) continue;
-    if (o.state === 'active' && o.hp < o.maxHp * (inSuit(o) ? c.suitBelow : c.allyBelow)) return true;
-    if (o.state === 'downed' && canRepair(o)) return true;
-  }
-  return false;
+  const r = state.balance.mech.mist.radius;
+  return state.squad.some((o) => distSq(o.x, o.y, s.x, s.y) <= r * r && (canRepair(o) || (o.state === 'active' && worn(state, o))));
 }
 
 function layMines(state: RunState, s: Soldier, f: MechFx): void {
@@ -500,16 +503,18 @@ function updateMines(state: RunState, f: MechFx, dt: number): void {
   f.mines = f.mines.filter((m) => m.left > 0);
 }
 
+/** 안개에 닿은 다친 대원을 한 번씩 바로 회복한다 (깔린 뒤에 들어오거나 다쳐도 한 번). 막기는 주지 않는다. 쓰러진 기갑병은 머무는 동안 일으킨다 */
 function updateMists(state: RunState, f: MechFx, dt: number): void {
   const c = state.balance.mech.mist;
   for (const z of f.mists) {
     z.left -= dt;
     for (const s of state.squad) {
       if (distSq(z.x, z.y, s.x, s.y) > z.radius * z.radius) continue;
-      if (s.state === 'active') {
-        const cell = cellsOn(state) ? state.balance.hpCells.hpPerCell : 1; // 칸 규칙이면 최대 칸을 체력 수치로 되돌려 비율을 잰다
-        healSoldier(state, s, (inSuit(s) ? s.maxHp * cell * c.suitFracPerSec : c.hpPerSec) * dt);
-      } else if (s.state === 'downed' && canRepair(s)) advanceRepair(state, s, dt / c.reviveSec);
+      if (canRepair(s)) advanceRepair(state, s, dt / c.reviveSec);
+      else if (s.state === 'active' && worn(state, s) && !z.healed.includes(s.index)) {
+        z.healed.push(s.index);
+        healCells(state, s, inSuit(s) ? c.suitCells : c.cells);
+      }
     }
   }
   f.mists = f.mists.filter((z) => z.left > 0);
@@ -568,7 +573,7 @@ export function updateMechs(state: RunState, dt: number): void {
     }
     if (cooldownReady(s, 'mech_repair_mist') && mistWanted(state, s)) {
       const duration = durationOf('mech_repair_mist', 5);
-      f.mists.push({ x: s.x, y: s.y, radius: b.mist.radius, left: duration, owner: s.index });
+      f.mists.push({ x: s.x, y: s.y, radius: b.mist.radius, left: duration, owner: s.index, healed: [] });
       state.events.push({ type: 'mechMist', index: s.index, x: s.x, y: s.y, radius: b.mist.radius, duration });
       triggerAbility(state, s, 'mech_repair_mist');
     }

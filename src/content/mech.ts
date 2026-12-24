@@ -34,7 +34,7 @@ export const MECH_ABILITIES: readonly MechAbilityDef[] = [
   { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 무리를 뚫고 달려가 내리친다. 지나는 길의 적을 헤치고, 끝에서 주변 적에게 큰 피해를 주며 멀리 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'mech-charge-punch' },
   { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2.6초 동안 무리 쪽으로 멀리까지 불을 뿜는다. 불길이 지나간 세 자리가 잠시 더 타올라 지나는 적을 태운다', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'enemiesNear', durationSec: 2.6 }, icon: 'mech-flamer' },
   { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄 3발을 잇달아 쏜다. 떨어지는 자리가 옆으로 조금씩 벌어진다',trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
-  { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '5초 동안 안개를 깔아 슈트와 주변 대원을 회복한다. 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 16, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'mech-repair-mist' },
+  { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '주변에 다친 대원이 있으면 안개를 뿜어 바로 회복한다. 기갑병은 두 배로 회복한다. 안개는 5초 동안 남아 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 20, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'mech-repair-mist' },
   { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 3개를 뿌린다. 밟으면 터진다', trigger: { kind: 'cooldown', cooldownSec: 9, condition: 'targetInRange' }, icon: 'mech-mines' },
   { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 주변 적에게 피해를 주고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'mech-shock' },
   { id: 'mech_trace_assault', trace: 'assault', name: '몸싸움', description: '돌격병의 흔적: 닿은 적에게 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'dodge' },
@@ -127,8 +127,8 @@ export const MECH_BALANCE = {
   flamer: { triggerRadius: 130, triggerCount: 4, range: 210, halfAngle: 0.6, dps: 26, tickSec: 0.25, scorch: { at: [80, 130, 180], radius: 45, dps: 14, sec: 3.5 } },
   /** 유탄: 로켓(반경 85, 피해 40, 사거리 460)보다 작고 가깝다. gapSec 간격으로 shots 발을 쏘고, 겨눈 자리에서 옆으로 spread 씩 벌려 떨어뜨린다 */
   grenade: { range: 300, minDistance: 70, radius: 62, damage: 20, speed: 420, minCluster: 4, shots: 3, gapSec: 0.18, spread: 45 },
-  /** 수리 안개: 초당 회복 (기갑병은 최대 체력 비율, 대원은 HP) */
-  mist: { radius: 120, suitFracPerSec: 0.03, hpPerSec: 2.5, suitBelow: 0.7, allyBelow: 0.6, reviveSec: 3 },
+  /** 수리 안개: 닿은 다친 대원을 한 번에 cells 칸(기갑병은 suitCells 칸) 회복한다. 칸 규칙이 꺼진 런은 그만큼의 HP. reviveSec = 쓰러진 기갑병이 일어나는 데 걸리는 초 */
+  mist: { radius: 120, cells: 1, suitCells: 2, reviveSec: 3 },
   /** 기뢰 */
   mines: { count: 3, max: 6, senseRadius: 320, senseCount: 4, distance: 80, spreadAngle: 0.7, armSec: 0.5, lifeSec: 20, triggerRadius: 26, radius: 58, damage: 40 },
   /** 전기 충격파 */

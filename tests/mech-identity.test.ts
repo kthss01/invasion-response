@@ -271,6 +271,56 @@ describe('유탄', () => {
   });
 });
 
+describe('수리 안개', () => {
+  const crew = (cells?: false): RunState => only(field([mech(2, ['mech_repair_mist']), soldier({ id: 'b' }), soldier({ id: 'c' })], { cells }), 'mech_repair_mist');
+  const mists = (ev: readonly GameEvent[]): number => of(ev, 'mechMist').length;
+
+  it('아무도 다치지 않았으면 쓰지 않고, 동료가 1칸만 닳아도 나가 바로 채운다. 기갑병은 2칸, 막기는 없다', () => {
+    const s = crew();
+    const [m, b, c] = s.squad;
+    expect(mists(record(s, 2))).toBe(0);
+    b.hp -= 1;
+    const ev = record(s, 0.2);
+    expect(mists(ev)).toBe(1);
+    expect(ev.some((e) => e.type === 'abilityTriggered' && e.abilityId === 'mech_repair_mist')).toBe(true);
+    expect(of(ev, 'cellHealed').map((e) => [e.index, e.cells])).toEqual([[1, 1]]);
+    // 안개가 남아 있는 동안 다친 대원도 한 번씩 채운다
+    m.hp -= 3;
+    c.hp -= 2;
+    const later = record(s, 0.2);
+    expect(of(later, 'cellHealed').map((e) => [e.index, e.cells])).toEqual([[0, M.mist.suitCells], [2, M.mist.cells]]);
+    expect(of([...ev, ...later], 'shieldGained')).toHaveLength(0);
+    expect(s.squad.map((x) => x.cells!.shield)).toEqual([0, 0, 0]);
+    // 같은 안개로 두 번 채우지 않고, 다음 안개는 20초 뒤다
+    expect(of(record(s, 17), 'cellHealed')).toHaveLength(0);
+    expect(mists(record(s, 3))).toBe(1);
+  });
+
+  it('체력 칸 규칙이 꺼진 런은 1칸만큼의 HP 를 채운다', () => {
+    const s = crew(false);
+    const per = BALANCE.hpCells.hpPerCell;
+    const b = s.squad[1];
+    b.hp -= per - 1;
+    expect(mists(record(s, 1))).toBe(0);
+    b.hp -= 10;
+    const before = b.hp;
+    expect(mists(record(s, 0.2))).toBe(1);
+    expect(b.hp).toBe(before + per);
+  });
+
+  it('멀리 있는 대원만 다쳤으면 아낀다', () => {
+    const s = crew();
+    const b = s.squad[1];
+    b.hp -= 1;
+    for (let i = 0; i < 60; i++) {
+      Object.assign(b, { x: 400, y: 0 });
+      s.events.length = 0;
+      step(s);
+      expect(mists(s.events)).toBe(0);
+    }
+  });
+});
+
 describe('화염 방사', () => {
   const F = M.flamer;
 
