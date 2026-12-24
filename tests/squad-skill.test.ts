@@ -2,16 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPTERS } from '../src/content/chapters';
 import { INTERIORS } from '../src/content/interiors';
-import { SQUAD_SKILL, type SquadSpecialtyId } from '../src/content/squadSpecialties';
+import { SQUAD_SKILL, SQUAD_SPECIALTIES, type SquadSpecialtyId } from '../src/content/squadSpecialties';
 import { TACTIC_IDS } from '../src/content/survivorShift';
 import { giveShield } from '../src/simulation/healthCells';
 import { storyLaunch } from '../src/simulation/launch';
+import { chooseTactic } from '../src/simulation/shift';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { damageSoldier } from '../src/simulation/squad';
 import { onSkillHurt, onSkillLevelUp, skillDamageMul, updateSquadSkill } from '../src/simulation/squadSkill';
 import { createRunState, type Enemy, type GameEvent, type RunState } from '../src/simulation/state';
 import { hitsWall } from '../src/simulation/walls';
-import type { ClassId, RunLaunch } from '../src/squad/contract';
+import type { ClassId, RunLaunch, SquadPlan } from '../src/squad/contract';
 import { addEnemy, DT, noFire, placeSquad, quietBalance, soldier } from './helpers';
 
 type SkillRun = RunState & { shift: NonNullable<RunState['shift']>; squadSkill: NonNullable<RunState['squadSkill']> };
@@ -19,13 +20,14 @@ type Ev<T extends GameEvent['type']> = Extract<GameEvent, { type: T }>;
 
 /** 누적 레벨 → 스킬 단계 1·2·3 */
 const LEVEL_OF_RANK = [1, 4, 7];
+const plan = (specialty: SquadSpecialtyId, level: number): SquadPlan => ({ squadId: 'q1', name: '1분대', emblem: 'spark', specialty, level });
 
 /** 적이 저절로 나오지 않고 총과 전술의 피해도 없는 런. 피해는 고유 스킬에서만 나온다. 쿨다운은 끝나 있다 */
 function ready(specialty: SquadSpecialtyId, rank = 1, more: Partial<RunLaunch> = {}, classes: ClassId[] = ['rookie', 'rookie', 'rookie'], tune = noFire): SkillRun {
   const launch: RunLaunch = {
     ...storyLaunch(CHAPTERS[0], 1, classes.map((classId, i) => soldier({ id: `t${i}`, classId })), 4),
     survivorShift: {},
-    squadPlan: { squadId: 'q1', name: '1분대', emblem: 'spark', specialty, level: LEVEL_OF_RANK[rank - 1] },
+    squadPlan: plan(specialty, LEVEL_OF_RANK[rank - 1]),
     ...more,
   };
   const s = createRunState(1, quietBalance(tune), launch) as SkillRun;
@@ -487,5 +489,40 @@ describe('공통', () => {
     s.phase = 'playing';
     for (let i = 0; i < 60; i++) updateSquadSkill(s, DT);
     expect(s.squadSkill.uses).toBe(1);
+  });
+
+  it('누적 레벨 10이면 모든 스킬의 쿨다운이 짧다', () => {
+    for (const d of SQUAD_SPECIALTIES) expect(ready(d.id, 3, { squadPlan: plan(d.id, 10) }).squadSkill.cooldownMax, d.id).toBeCloseTo(d.skill.cooldownSec * 0.75);
+  });
+
+  it('여섯 특기 모두 같은 시드면 같은 결과다', () => {
+    for (const { id } of SQUAD_SPECIALTIES) {
+      const once = () => {
+        const s = ready(id, 3, { hpCells: true }, ['assault', 'heavy', 'sniper'], () => {});
+        for (let i = 0; i < 90; i++) addEnemy(s, i % 9 === 0 ? 'brute' : 'chaser', s.player.x + Math.cos(i) * (90 + i * 3), s.player.y + Math.sin(i) * (90 + i * 3));
+        for (let i = 0; i < 8 * 60; i++) {
+          if (s.phase === 'levelup') chooseTactic(s, 0);
+          setMoveInput(s, Math.cos(s.time), Math.sin(s.time));
+          step(s);
+        }
+        return { uses: s.squadSkill.uses, print: JSON.stringify([s.tick, s.kills, s.squadSkill.cooldownLeft, s.enemies.map((e) => [e.id, e.x, e.y, e.hp]), s.squad.map((m) => [m.x, m.hp, m.kills])]) };
+      };
+      const a = once();
+      expect(a.uses, id).toBeGreaterThan(0);
+      expect(once().print, id).toBe(a.print);
+    }
+  }, 20_000); // 짧은 전투를 열두 번 돈다
+
+  it('특기가 없거나 뱀서 전환이 꺼진 런에서는 레벨이 오르거나 다쳐도 아무 일이 없다', () => {
+    for (const more of [{ squadPlan: undefined }, { survivorShift: undefined }]) {
+      const s = createRunState(1, quietBalance(noFire), { ...storyLaunch(CHAPTERS[0], 1, [soldier()], 4), survivorShift: {}, squadPlan: plan('frost', 7), ...more });
+      expect(s.squadSkill ?? null).toBeNull();
+      crowd(s, 20, 80, 0);
+      onSkillLevelUp(s);
+      damageSoldier(s, s.squad[0], 5);
+      const evs = play(s, 1);
+      expect(evs.filter((e) => e.type.startsWith('squad') && e.type !== 'squadLevelUp')).toEqual([]);
+      expect(s.enemies.every((e) => e.hp === e.maxHp && (e.fx?.stunLeft ?? 0) === 0)).toBe(true);
+    }
   });
 });

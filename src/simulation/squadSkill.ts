@@ -328,25 +328,26 @@ function castDrill(state: RunState, run: SquadSkillRun, r: number): void {
   begin(state, run, target.x, target.y, 0);
 }
 
-/** 활동 중인 대원 모두가 한 표적에 맞춰 쏜다. 표적이 쓰러지면 그 자리에서 가까운 다음 적으로 옮겨 남은 횟수를 마저 쏜다 */
+/** 활동 중인 대원 모두가 한 표적에 맞춰 쏜다. 표적이 쓰러지면 그 자리에서 가까운 다음 적으로 옮겨 남은 횟수를 마저 쏜다. 쏠 대원이나 적이 없으면 그친다 */
 function updateVolley(state: RunState, run: SquadSkillRun, v: NonNullable<SquadSkillRun['volley']>, dt: number): void {
   const c = SQUAD_SKILL.drill;
   v.timer -= dt;
   if (v.timer > 0) return;
-  if (!v.target.alive || v.target.suppressed) {
-    let next: Enemy | null = null;
-    let nextSq = Infinity;
-    for (const e of inReach(state, state.player.x, state.player.y, gunReach(state), scratch)) {
+  const reach = gunReach(state);
+  let target: Enemy | null = reach > 0 && v.target.alive && !v.target.suppressed ? v.target : null;
+  if (!target && reach > 0) {
+    let bestSq = Infinity;
+    for (const e of inReach(state, state.player.x, state.player.y, reach, scratch)) {
       const d = distSq(v.target.x, v.target.y, e.x, e.y);
-      if (d < nextSq) [next, nextSq] = [e, d];
+      if (d < bestSq) [target, bestSq] = [e, d];
     }
-    if (!next) {
-      run.volley = null;
-      return;
-    }
-    v.target = next;
   }
-  for (const s of state.squad) extraShot(state, s, v.target, { damageMul: c.damageMul, spreadMul: c.spreadMul, pierce: c.pierce, reach: true });
+  if (!target) {
+    run.volley = null;
+    return;
+  }
+  v.target = target;
+  for (const s of state.squad) extraShot(state, s, target, { damageMul: c.damageMul, spreadMul: c.spreadMul, pierce: c.pierce, reach: true });
   v.shot += 1;
   v.timer += c.gap;
   state.events.push({ type: 'squadVolley', tx: v.target.x, ty: v.target.y, shot: v.shot, of: v.of });
