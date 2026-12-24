@@ -152,7 +152,7 @@ describe('저장 형식', () => {
       // 6 → 7 은 새 전략층 상태로 시작한다 (납치 묶음 일련번호만 새 캠페인과 다르다)
       expect(r.campaign).toEqual({ ...c, strategy: { ...c.strategy, abductionSerial: 1 } });
     }
-    expect(SCHEMA_VERSION).toBe(17);
+    expect(SCHEMA_VERSION).toBe(18);
   });
 
   it('마이그레이션 13 → 14 (결정 56): 주무장 칸의 유도 미사일은 미사일 칸으로, 다른 무장은 그대로 두고 기본 미사일을 더한다. 내구·모듈·전적은 유지', () => {

@@ -1,8 +1,12 @@
-// 분대와 피로도의 저장 검증 (저장 형식 17). 어긋난 배속은 풀어 예비 인원으로 돌리고, 분대가 하나도 없으면 첫 분대를 만든다.
+// 분대와 피로도의 저장 검증 (저장 형식 17·18). 어긋난 배속은 풀어 예비 인원으로 돌리고, 분대가 하나도 없으면 첫 분대를 만든다.
+// 검증은 아는 필드로 기록을 다시 짓는다. 분대에 필드를 더하면 여기에도 더해야 한다. 빠뜨리면 불러올 때 조용히 사라진다.
 import { FATIGUE } from '../content/fatigue';
 import { RECRUITMENT } from '../content/recruitment';
+import { legacySquadPoints } from '../content/squadLevels';
+import { findSquadSpecialty } from '../content/squadSpecialties';
 import { SQUAD_ROSTER, defaultSquadName, findSquadEmblem } from '../content/squads';
-import { cleanSquadName, foundingSquads, freeEmblem } from './squads';
+import { OFFICER_MIN_RANK } from '../squad/contract';
+import { cleanSquadName, foundingSquads, freeEmblem, freeSpecialty } from './squads';
 import type { CampaignState, RecruitOrder, SquadRecord } from './types';
 
 type Json = Record<string, unknown>;
@@ -20,6 +24,21 @@ export function validateRecruitOrder(v: unknown): RecruitOrder | null {
   if (!isObj(v)) return null;
   const days = count(v.days) || RECRUITMENT.days;
   return { days, daysLeft: Math.min(days, count(v.daysLeft)) };
+}
+
+/** 저장 형식 17 → 18: 지금까지의 출격 기록을 누적 점수로 바꾸고, 특기를 분대 순서대로 겹치지 않게 정한다 (18 문서 3절) */
+export function migrateSquadsV18(squads: unknown): unknown {
+  if (!Array.isArray(squads)) return squads;
+  const done: (Json | unknown)[] = [];
+  for (const q of squads) {
+    if (!isObj(q)) {
+      done.push(q); // 읽을 수 없는 분대는 검증이 알리고 버린다
+      continue;
+    }
+    const sorties = count(q.sorties);
+    done.push({ ...q, specialty: freeSpecialty(done.filter(isObj)), points: legacySquadPoints(sorties, Math.min(sorties, count(q.successes))) });
+  }
+  return done;
 }
 
 /** 명단을 읽은 뒤에 부른다 */
@@ -41,7 +60,17 @@ export function validateSquads(c: CampaignState, squads: unknown, nextSerial: un
     // 표식이 없거나 겹치면 남은 표식을 준다
     const mark = findSquadEmblem(raw.emblem)?.id;
     const emblem = mark && !out.some((q) => q.emblem === mark) ? mark : freeEmblem(out);
-    out.push({ id: raw.id, name, emblem, memberIds, sorties, successes: Math.min(sorties, count(raw.successes)), kills: count(raw.kills), fallenIds: strings(raw.fallenIds) });
+    // 특기도 표식처럼 분대마다 다르다
+    const skill = findSquadSpecialty(raw.specialty)?.id;
+    const specialty = skill && !out.some((q) => q.specialty === skill) ? skill : freeSpecialty(out);
+    const squad: SquadRecord = {
+      id: raw.id, name, emblem, memberIds, sorties, successes: Math.min(sorties, count(raw.successes)), kills: count(raw.kills), fallenIds: strings(raw.fallenIds),
+      specialty, points: count(raw.points),
+    };
+    // 임명한 분대장은 이 분대의 장교여야 한다. 아니면 자동으로 돌린다
+    const leader = c.roster.find((s) => s.id === raw.leaderId && s.rank >= OFFICER_MIN_RANK && memberIds.includes(s.id));
+    if (leader) squad.leaderId = leader.id;
+    out.push(squad);
   }
   if (out.length === 0) {
     repaired.push('분대가 없어 지금 명단으로 첫 분대를 만듦');

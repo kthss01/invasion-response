@@ -1,9 +1,10 @@
 // 캠페인(기지) 상태 타입. 저장 대상이므로 JSON 으로 직렬화할 수 있는 값만 둔다.
 // 공통 계약(src/squad/contract.ts)의 타입을 그대로 쓴다.
-import type { SquadBenefit } from './squads';
+import type { SquadBenefit, SquadGrowth } from './squads';
 import type { BaseEvent, BaseLayout, BaseShortage } from './facilities';
 import type { AptitudeId } from '../content/rescue';
 import { SQUAD_ROSTER, type SquadEmblemId } from '../content/squads';
+import type { SquadSpecialtyId } from '../content/squadSpecialties';
 import type { StrategyEvent, StrategyState } from './strategy/types';
 import type {
   ClassId,
@@ -139,6 +140,12 @@ export interface SquadRecord {
   kills: number;
   /** 이 분대 소속으로 전사한 대원 ID (이름은 추모 명단에서 찾는다) */
   fallenIds: string[];
+  /** 분대 특기 (18 문서 2절, content/squadSpecialties.ts). 분대마다 다르다 */
+  specialty: SquadSpecialtyId;
+  /** 누적 점수 (18 문서 3절). 누적 레벨은 content/squadLevels.ts squadLevel 로 계산한다. 줄지 않는다 */
+  points: number;
+  /** 임명한 분대장의 대원 ID. 없으면 출격한 장교 가운데 계급이 가장 높은 대원이 맡는다 */
+  leaderId?: string;
 }
 
 export interface MissionLogEntry {
@@ -384,6 +391,11 @@ export type MetaError =
   | 'squad_name_taken'
   | 'invalid_emblem'
   | 'emblem_taken'
+  /** 분대 특기와 분대장 (18 문서) */
+  | 'invalid_specialty'
+  | 'specialty_taken'
+  | 'not_officer'
+  | 'not_in_squad'
   /** 일반 모집은 한 번에 한 명 (결정 84) */
   | 'recruit_in_progress';
 
@@ -465,6 +477,10 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   squad_name_taken: '다른 분대가 이미 쓰는 이름입니다.',
   invalid_emblem: '알 수 없는 분대 표식입니다.',
   emblem_taken: '다른 분대가 이미 쓰는 표식입니다.',
+  invalid_specialty: '알 수 없는 분대 특기입니다.',
+  specialty_taken: '다른 분대가 이미 맡은 특기입니다.',
+  not_officer: '분대장은 소위 이상의 장교만 맡을 수 있습니다.',
+  not_in_squad: '이 분대에 속한 대원이 아닙니다.',
   recruit_in_progress: '모집은 한 번에 한 명만 진행할 수 있습니다.',
 };
 
@@ -503,6 +519,8 @@ export interface MissionDebrief {
   wounded: { soldierId: string; missions: number }[];
   /** 출격한 분대와 혜택 여부 (16 문서) */
   squad: SquadBenefit;
+  /** 이번 작전으로 늘어난 누적 점수와 레벨 (18 문서 3절). 점수를 받은 분대가 없으면 없다 */
+  squadGrowth?: SquadGrowth;
   /** 이번에 회복한 대원 */
   recovered: string[];
   /** 기지에 들어온 자원 합계 (성공 보상 + 수거 자원) */
