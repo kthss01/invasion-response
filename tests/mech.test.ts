@@ -147,7 +147,7 @@ describe('슈트 능력', () => {
 
   it('기뢰는 켜진 뒤 밟으면 터지고, 정해진 수보다 많이 깔지 않는다', () => {
     const s = squadRun(quiet(), [mech(3, ['mech_mines'])]);
-    const es = ring(s, 6, 300);
+    const es = ring(s, 6, 280); // 앞자리가 62 로 멀어져(18 문서 5절) 300 이면 뒤쪽 적을 세지 못한다
     record(s, 25);
     expect(s.mechFx!.mines.length).toBeLessThanOrEqual(BALANCE.mech.mines.max);
     expect(s.mechFx!.mines.length).toBeGreaterThan(0);

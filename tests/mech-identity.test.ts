@@ -230,6 +230,25 @@ describe('돌진 주먹', () => {
   });
 });
 
+describe('앞자리', () => {
+  it('앞으로 나가 서고, 그 자리에서 쓰러져도 가운데에 선 의무병이 일으키고 동료가 빼낼 수 있다', () => {
+    const at = (mate: Partial<DeployedSoldier>): RunState => {
+      const s = field([mech(1), soldier({ id: 'b', ...mate })]);
+      record(s, 1);
+      expect(s.squad[0].x - s.player.x).toBeCloseTo(M.front.distance, 0);
+      s.squad[0].hp = 0;
+      s.squad[0].state = 'downed';
+      return s;
+    };
+    const doc = at({ classId: 'support' });
+    record(doc, M.down.repairSec + 0.5);
+    expect(doc.squad[0].state).toBe('active');
+    const mate = at({ classId: 'heavy' });
+    record(mate, M.down.hatchSec + 0.5);
+    expect(mate.squad[0].mech!.lost).toBe(true);
+  });
+});
+
 describe('유탄', () => {
   const G = M.grenade;
 

@@ -113,7 +113,7 @@ export const MECH_BALANCE = {
    * 분대 앞(적이 몰린 쪽)에 서는 자리. distance = 혼자일 때 앞거리, manyDistance = 여럿일 때 앞거리, side = 옆으로 벌리는 거리(이웃과의 간격은 두 배), senseRadius = 앞을 재는 반경.
    * 그림이 폭 약 60, 머리에서 발밑 막대까지 약 90이라 간격이 그보다 좁으면 겹쳐 보인다. 벌리기만 하면 분대에서 멀어져 피해가 20% 늘어, 여럿일 때는 앞거리를 줄여 중심까지의 거리를 지킨다 (2026-12-24 측정, 작업 일지)
    */
-  front: { distance: 50, manyDistance: 36, side: 46, senseRadius: 360 },
+  front: { distance: 62, manyDistance: 42, side: 46, senseRadius: 360 },
   /** 적이 가장 가까운 대원보다 이만큼 멀어도 기갑병을 먼저 노린다 */
   taunt: 110,
   /**
@@ -144,7 +144,8 @@ export const MECH_BALANCE = {
   },
   /**
    * 쓰러진 기갑병: 업을 수 없다. 의무병이 repairSec 동안 곁에 있으면 일어난다(작전당 repairs 번). 구급 키트·수리 안개로도 일어난다.
-   * 수송기를 불렀거나 일으킬 수단이 없으면 아무나 hatchSec 동안 곁에 있어 대원만 빼낸다(슈트는 잃는다)
+   * 수송기를 불렀거나 일으킬 수단이 없으면 아무나 hatchSec 동안 곁에 있어 대원만 빼낸다(슈트는 잃는다).
+   * reach = 두 몸의 가장자리 사이. 앞자리(front.distance)에서 쓰러져도 가운데에 선 대원이 닿는 값이다
    */
-  down: { repairs: 2, repairSec: 3, hatchSec: 2.5, reach: 22, reviveFrac: 0.35, bleedMul: 1.5 },
+  down: { repairs: 2, repairSec: 3, hatchSec: 2.5, reach: 34, reviveFrac: 0.35, bleedMul: 1.5 },
 };

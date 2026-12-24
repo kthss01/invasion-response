@@ -677,7 +677,7 @@ export function updateDownedMech(state: RunState, d: Soldier, dt: number): boole
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
     const dd = distSq(s.x, s.y, d.x, d.y);
-    const reach = state.balance.squad.stabilizeReach;
+    const reach = state.balance.squad.stabilizeReach + d.radius - state.balance.squad.soldierRadius; // 몸집이 큰 만큼 멀리서도 손이 닿는다
     if (s.classId === 'support' && !s.mech && dd <= reach * reach) medic = true;
     const touch = s.radius + d.radius + c.reach;
     if (s.carrying < 0 && dd <= touch * touch && dd < helperSq) {
