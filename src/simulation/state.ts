@@ -438,7 +438,7 @@ export interface EnemyShot {
   travelLeft: number;
   alive: boolean;
   /** 쏜 쪽 (표시 색 구분용). 없으면 외계인 */
-  source?: 'rival';
+  source?: 'rival' | 'boss';
   /** 엄폐물 안에서 쏜 탄: 처음 빠져나올 때까지는 막히지 않는다. 첫 이동 때 정한다 */
   leavingCover?: boolean;
   /** 예고가 있는 큰 한 발 (체력 칸 규칙에서 2칸) */

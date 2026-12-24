@@ -384,6 +384,7 @@ function updateChapterBoss(state: RunState, boss: Enemy, dt: number): void {
             damage: dmg,
             travelLeft: c.shotRange,
             alive: true,
+            source: 'boss',
           });
         }
         action(state, boss, 'ring');

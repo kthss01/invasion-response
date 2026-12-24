@@ -252,6 +252,12 @@ export interface ChapterDef {
    * 같은 작전 정의를 쓰는 일반 미션에는 걸리지 않는다.
    */
   storyEase?: { rateMul: number; damageMul: number };
+  /**
+   * 탄에 맞을 때 쌓이는 막기 [잠정] (결정 92): 차례로 1칸, 2칸, 3칸 이상 남았을 때. 1이 되면 한 발을 막는다.
+   * 체력 칸과 뱀서 전환의 많은 적을 함께 켠 런에서만 쓴다. 그런 런의 막기는 몸에 닿을 때만 쌓여(survivorShift.ts cellGuard),
+   * 무리 뒤에 사격 개체가 수십 마리 쌓이는 후반에는 1칸 남은 대원이 탄 한 발에 쓰러졌다. 보스의 탄은 막지 않는다
+   */
+  shotGuard?: readonly [number, number, number];
   radio: readonly RadioMessage[];
 }
 
@@ -509,6 +515,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     timeLimit: 420, // [잠정]
     boss: { enabled: true, time: 240, profile: 'nest_controller' }, // [잠정]
     linkers: { from: 30, interval: 20, pairs: 2 }, // [잠정]
+    shotGuard: [0.9, 0.3, 0], // [잠정] 결정 92 (17 문서 7.4절)
     controllers: { from: 60, interval: 45, count: 1, replaces: 6 }, // [잠정] 정신 교란 (03 3.6.4). 한 기가 일반 적 6기를 대신한다
     troopers: { from: 90, interval: 45, count: 1, replaces: 4 }, // [잠정] 강습체 (03 3.6.4). 받는 피해 +0.2배, 승률 그대로 (level-design 3.21절)
     spawn: {
@@ -556,6 +563,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     timeLimit: 600, // [잠정]
     boss: { enabled: true, time: 180, profile: 'overseer' }, // [잠정] 쓰러지면 4초 뒤 근원체 (balance.chapterBosses.origin.stageDelay)
     linkers: { from: 60, interval: 18, pairs: 2 }, // [잠정]
+    shotGuard: [0.95, 0.45, 0.1], // [잠정] 결정 92 (17 문서 7.4절)
     spawn: {
       // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
@@ -647,6 +655,8 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
     if (b.run.bossTime >= limit) errors.push(`${c.id}.boss.time: 제한 시간 ${limit} 이상`);
   }
   if (c.objective.kind === 'survive' && !c.boss.enabled) errors.push(`${c.id}: 생존 목표는 보스가 필요함`);
+  const g = c.shotGuard;
+  if (g && (g.some((v) => !(v >= 0 && v < 1)) || g[0] < g[1] || g[1] < g[2])) errors.push(`${c.id}.shotGuard: 0 이상 1 미만이고 칸이 많을수록 작아야 함`);
   let prev = -Infinity;
   for (const [i, m] of c.radio.entries()) {
     if (!(m.time >= 0) || m.time > limit) errors.push(`${c.id}.radio[${i}].time: 범위 밖 (${m.time})`);

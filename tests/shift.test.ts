@@ -1,14 +1,14 @@
 // 뱀서 전환 (결정 79, docs/design/15-survivor-shift.md): 스위치, 많은 적, 조각과 레벨, 전술.
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
-import { CHAPTERS } from '../src/content/chapters';
+import { CHAPTERS, validateChapter } from '../src/content/chapters';
 import { SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, TACTICS, type TacticId } from '../src/content/survivorShift';
 import { newCampaign } from '../src/meta';
 import { damageEnemy } from '../src/simulation/combat';
 import { createSpawn } from '../src/simulation/enemies';
 import { storyLaunch } from '../src/simulation/launch';
 import { chooseTactic, openTacticChoice, shiftEnabled } from '../src/simulation/shift';
-import { expectedHorde, hordeRateMul, hordeScale, shiftBalance, softenTouch, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
+import { expectedHorde, hordeRateMul, hordeScale, shiftBalance, softenShot, softenTouch, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
 import { damageSoldier } from '../src/simulation/squad';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -160,6 +160,36 @@ describe('많은 적', () => {
       return before - m.hp;
     };
     expect([lost('horde'), lost('brute'), lost('boss')]).toEqual([1, 1, 2]);
+  });
+
+  it('챕터 6·7에서는 탄도 가끔 막는다. 다른 챕터, 보스의 탄, 칸이 없는 런은 그대로다 (결정 92)', () => {
+    const lost = (chapter: number, opt: { boss?: true; hpCells?: false } = {}) => {
+      const l: RunLaunch = { ...storyLaunch(CHAPTERS[chapter - 1], 1, SQUAD(), 7), survivorShift: {}, ...(opt.hpCells === false ? {} : { hpCells: true as const }) };
+      const s = createRunState(1, BALANCE, l);
+      const m = s.squad[0];
+      const shot = { x: m.x, y: m.y, vx: 0, vy: 0, radius: 6, damage: 7, travelLeft: 10, alive: true, ...(opt.boss ? { source: 'boss' as const } : {}) };
+      if (!m.cells) {
+        softenShot(s, m, shot);
+        return 0;
+      }
+      m.cells.shield = 0;
+      m.mods.damageReduction = 0;
+      m.hp = 2; // 첫 발에 1칸으로 준 다음부터 크게 막는다
+      let n = 0;
+      for (let i = 0; i < 2 && m.state === 'active'; i++) {
+        m.invuln = 0;
+        softenShot(s, m, shot);
+        damageSoldier(s, m, shot.damage, true);
+        n = 2 - (m.state === 'active' ? m.hp : 0);
+      }
+      return n;
+    };
+    expect([lost(6), lost(7)]).toEqual([1, 1]);
+    expect([lost(1), lost(5), lost(7, { boss: true })]).toEqual([2, 2, 2]);
+    expect(lost(7, { hpCells: false })).toBe(0);
+    expect(CHAPTERS.filter((c) => c.shotGuard).map((c) => c.number)).toEqual([6, 7]);
+    for (const c of CHAPTERS) expect(validateChapter(c, BALANCE)).toEqual([]);
+    expect(validateChapter({ ...CHAPTERS[5], shotGuard: [0.3, 0.5, 0] }, BALANCE)).toHaveLength(1);
   });
 
   it('돌파체의 예고와 간격은 체력 칸과 함께 켠 런에서만 길어진다', () => {

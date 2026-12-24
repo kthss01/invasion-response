@@ -5,7 +5,7 @@ import type { ChapterDef } from '../content/chapters';
 import { SHIFT, type HordeStep } from '../content/survivorShift';
 import type { RunLaunch } from '../squad/contract';
 import { cellsOn } from './healthCells';
-import type { Enemy, Projectile, RunState, Soldier } from './state';
+import type { Enemy, EnemyShot, Projectile, RunState, Soldier } from './state';
 
 const HORDE_KINDS: readonly SpawnKind[] = ['chaser', 'runner'];
 
@@ -142,6 +142,13 @@ export function touchGuard(threat: number, cells: number, horde: boolean): numbe
   const k = Math.min(1, Math.max(0, (threat - a.threat) / (b.threat - a.threat)));
   const at = (t: typeof a): number => (horde ? t.horde : t.other)[Math.min(3, Math.max(1, cells)) - 1];
   return at(a) + (at(b) - at(a)) * k;
+}
+
+/** 챕터의 탄 막기 (chapters.ts shotGuard). 탄이 칸을 깎기 직전에 부른다. 보스의 탄과 응답회의 탄은 그대로 */
+export function softenShot(state: RunState, s: Soldier, shot: EnemyShot): void {
+  const guard = state.chapter.shotGuard;
+  if (!guard || !state.shift || state.shift.hordeRate <= 1 || !s.cells || !cellsOn(state) || shot.source || s.invuln > 0) return;
+  s.cells.guard += guard[Math.min(3, Math.max(1, s.hp)) - 1];
 }
 
 /** 체력 칸 규칙과 함께 켠 런: 몸에 닿은 피해는 가끔만 칸을 깎는다 (접촉 피해를 주기 직전에 부른다). 보스는 그대로 */

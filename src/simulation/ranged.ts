@@ -5,6 +5,7 @@ import { enemyTarget } from './enemies';
 import { shotHitsDevice } from './defend';
 import { shotHitsVehicle } from './escort';
 import { shotHitsAlly } from './garrison';
+import { softenShot } from './shiftHorde';
 import { damageSoldier } from './squad';
 import { glidesOnGround } from './gliders';
 import { isPsiHeld, wardStopsShot } from './psi';
@@ -82,6 +83,7 @@ export function updateEnemyShots(state: RunState, dt: number): void {
         if (p.state !== 'active') continue;
         const rr = p.radius + s.radius;
         if (distSq(s.x, s.y, p.x, p.y) < rr * rr) {
+          softenShot(state, p, s);
           damageSoldier(state, p, s.damage, true, s.heavy === true); // 무적 중이면 피해 없이 탄만 사라진다. 원거리 피해(연막 감소)
           s.alive = false;
           break;
