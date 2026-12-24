@@ -687,7 +687,8 @@ export const BALANCE = {
     quickRecover: { sec: 1.5, speedBonus: 0.25, damageCut: 0.3, closeRadius: 150, closeCut: 0.15, allyRadius: 150 },
     grit: { heal: 2, radius: 150 },
     hitAndRun: { sec: 1, speedBonus: 0.25, fireRateBonus: 0.25 },
-    counter: { radius: 110, push: 70, damage: 20 },
+    // 반격 충격 피해는 × 무기 단계. 모두가 하는 밀기(hpCells.push, 반경 130)보다 넓어야 티가 난다 (18 문서 1.1)
+    counter: { radius: 150, push: 110, damage: 20 },
     frenzy: { perKillSec: 0.5, maxExtraSec: 3 },
     /** 결정 54 중화기: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막(원거리 적 조준 막기) [잠정] */
     spinUp: { rampSec: 2, maxBonus: 0.3, graceSec: 0.5 },
@@ -717,10 +718,10 @@ export const BALANCE = {
     assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },
     assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
-    assault_buckshot: { pellets: 2 }, // 산탄총만 (squad.ts)
-    // 산탄총만. 원뿔을 넓힌 만큼 알도 늘려 한 적에게 맞는 양을 유지한다
-    // (2026-12-23 level-design 측정: 원뿔만 ×1.4면 승률 −20%p) [잠정]
-    assault_wide_spread: { coneMul: 1.25, pellets: 2 },
+    // 산탄 갈래는 산탄총만 (classes.ts gunFit). 굵은 알은 앞의 몇을 깊이, 많은 알은 둘러싼 적을 넓게 (18 문서 1.1:
+    // 둘 다 +2알이던 때는 측정값이 같았다) [잠정]
+    assault_buckshot: { damageMul: 1.2, pierce: 1, coneMul: 0.75 },
+    assault_wide_spread: { pellets: 4, coneMul: 1.6 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
     heavy_extra_rocket: { rockets: 1 },
     heavy_ammo_belt: { magazineMul: 1.2, reloadMul: 0.65 }, // 기관총 탄창 +20%, 장전 −35% (07 개정)

@@ -4,7 +4,7 @@ import { commandingIndex, commandShare, orderCovers, orderHolds } from './comman
 import { mindMoveMul } from './controllers';
 import { createGear, gearDamageMul, gearShieldBlocks, gearSoftens, onGearHurt, type HitSource } from './gear';
 import { isAirborne } from './gliders';
-import { commandBonus } from '../content/classes';
+import { commandBonus, findAbility } from '../content/classes';
 import { findItem } from '../content/items';
 import { shiftBleedMul, shiftMoveMul } from './shift';
 import { onSkillHurt } from './squadSkill';
@@ -16,6 +16,7 @@ import { FOUNDRY_PROJECTS } from '../content/foundry';
 import {
   abilityMobilityMul,
   bleedMul,
+  classFx,
   createAbilityStates,
   createSoldierFx,
   foundryOn,
@@ -29,7 +30,8 @@ import {
   triggerAbility,
   quickRecoverDamageMul,
 } from './abilities';
-import { damageEnemy } from './combat';
+import { damageEnemy, scaledDamage } from './combat';
+import { pushWeight } from './crowdControl';
 import { applyGeneStats, carriesFreely, createSoldierGenes, onGeneHurt, startSecondHeart } from './genes';
 import { createSoldierPsi, psiAbilityStates } from './psi';
 import { attachMech, mechDamageMul, mechDeployed, mechSlot, moveMechDash, inSuit, updateDownedMech } from './mech';
@@ -147,14 +149,8 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
   // 총기·표적 우선순위 (결정 35·39). 없으면 병과 기본값 (이전 데이터·테스트). 사격 방식은 총마다 하나다(결정 81)
   const gun = d.loadout.gun ?? CLASS_DEFAULT_GUN[d.classId];
   const family = gunFamily(gun);
-  const mods = computeMods(state, d.abilities);
-  // 돌격 능력의 산탄 +알·원뿔은 산탄총만 (07 개정 3)
-  if (family !== 'shotgun') {
-    mods.pellets = 0;
-    mods.coneMul = 1;
-  }
-  // 거치 사격의 퍼짐 ×0.6 은 기관총만
-  if (family !== 'mg' && d.abilities.includes('heavy_braced')) mods.spreadMul /= b.abilities.heavy_braced?.spreadMul ?? 1;
+  // 총이 맞지 않는 능력의 수치는 걸지 않는다: 산탄 능력은 산탄총만, 거치 사격은 기관총만 (classes.ts gunFit)
+  const mods = computeMods(state, d.abilities.filter((id) => findAbility(id)?.gunFit?.families.includes(family) ?? true));
   const gear = gearEffects(d);
   // 방어(%)와 방어구 피해 감소는 능력 피해 감소와 합산한다.
   mods.damageReduction = clamp(mods.damageReduction + d.defense / 100 + gear.damageReduction, 0, 0.8);
@@ -377,6 +373,7 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
   // 재빠른 몸놀림 (결정 54): 근접 적이 있는 동안·피격 뒤 빠져나오는 동안 받는 피해 감소
   const evade = quickRecoverDamageMul(state, s);
   const suit = mechDamageMul(state, s, ranged);
+  if (cooldownReady(s, 'assault_counter')) counterShock(state, s); // 막을 공격에도 나간다. 모두가 하는 밀기(pushAway)보다 먼저라야 넓게 밀린다
   if (s.cells && cellsOn(state)) return hitCells(state, s, mul * evade * suit * (1 - s.mods.damageReduction), heavy && !gearSoftens(s, source), source);
   const dealt = Math.max(1, Math.round(amount * mul * evade * suit * (1 - s.mods.damageReduction) * gearDamageMul(state, s, source)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
@@ -403,7 +400,6 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
     return;
   }
   onSoldierHit(state, s); // 재빠른 몸놀림 (결정 54)
-  if (cooldownReady(s, 'assault_counter')) counterShock(state, s);
 }
 
 /** 체력 칸 규칙의 피격: 기록·쓰러짐·맞은 뒤 능력은 수치 규칙과 같은 순서로 한다. 막은 공격은 맞은 것으로 치지 않는다 */
@@ -418,23 +414,25 @@ function hitCells(state: RunState, s: Soldier, mul: number, heavy: boolean, sour
   if (hit === 'held') return;
   if (hit === 'down') return downSoldier(state, s);
   onSoldierHit(state, s);
-  if (cooldownReady(s, 'assault_counter')) counterShock(state, s);
 }
 
-/** 반격 충격 (결정 54): 피격된 돌격병 반경 안 적을 밀어내고 피해 (보스는 밀리지 않는다). 순서는 적 배열 순(결정적) */
+/** 반격 충격 (결정 54, 18 문서 1.1): 공격받은 돌격병 반경 안 적을 밀어내고 피해. 무거운 적은 덜 밀리고 보스는 밀리지 않는다. 순서는 적 배열 순(결정적) */
 function counterShock(state: RunState, s: Soldier): void {
   const fx = state.balance.abilityFx.counter;
+  const damage = scaledDamage(state, fx.damage * state.balance.weaponTiers[s.tier].damageMul);
   triggerAbility(state, s, 'assault_counter');
+  classFx(state, s, 'counter', s, fx.radius);
   for (const e of state.enemies) {
     if (!e.alive || e.suppressed || isAirborne(e)) continue; // 공중 강하체는 맞지 않는다
     const rr = fx.radius + e.radius;
     const d2 = distSq(s.x, s.y, e.x, e.y);
     if (d2 > rr * rr) continue;
-    if (e.kind !== 'boss') {
+    const push = fx.push * pushWeight(state, e);
+    if (push > 0) {
       const d = Math.sqrt(d2);
-      shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * fx.push : fx.push, d > 1e-6 ? ((e.y - s.y) / d) * fx.push : 0);
+      shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * push : push, d > 1e-6 ? ((e.y - s.y) / d) * push : 0);
     }
-    damageEnemy(state, e, fx.damage, s.index);
+    damageEnemy(state, e, damage, s.index);
   }
 }
 

@@ -84,7 +84,7 @@ const TEXT: Readonly<Record<string, () => Text>> = {
   },
   assault_hold_on: () => {
     const t = trig('assault_hold_on');
-    return { description: `쓰러질 공격을 1칸으로 버티고 ${t.sec}초 무적 (작전당 ${t.uses}회)` };
+    return { description: `쓰러질 공격을 1칸으로 버티고, 맞은 뒤 무적이 ${t.sec}초 길어진다 (작전당 ${t.uses}회)` };
   },
   support_medic_kit: () => {
     const m = BALANCE.hpCells.medic;

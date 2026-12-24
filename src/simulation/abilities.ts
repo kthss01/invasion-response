@@ -22,8 +22,9 @@ import { hitsWall, sees, shove } from './walls';
  * (x, y)는 능력을 쓴 대원, (tx, ty)는 일어난 자리, radius 는 (tx, ty) 둘레의 반경이다 (없으면 0).
  *   lunge     돌입 시작: (tx, ty)까지 뛰쳐나간다. sec = 나가 있는 시간
  *   lungeEnd  돌입 끝: (tx, ty)의 제자리로 돌아온다. sec = 돌아오는 시간
+ *   counter   반격 충격: 대원 둘레의 적을 밀어낸다
  */
-export type ClassFxKind = 'lunge' | 'lungeEnd';
+export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter';
 
 export interface ClassFxEvent {
   type: 'classFx';
@@ -352,11 +353,12 @@ export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean):
   return (1 - best) * (1 - acid) * morale;
 }
 
-/** 버티기: 쓰러질 피해를 받을 때 남은 횟수가 있으면 HP 1로 버티고 무적. 발동했으면 true */
+/** 버티기: 쓰러질 피해를 받을 때 남은 횟수가 있으면 HP 1로 버티고, 맞은 뒤의 무적에 2초를 더한다. 발동했으면 true */
 export function tryHoldOn(state: RunState, s: Soldier): boolean {
   if (usesLeft(s, 'assault_hold_on') <= 0) return false;
   triggerAbility(state, s, 'assault_hold_on');
-  s.invuln = Math.max(s.invuln, durationOf('assault_hold_on', 2));
+  s.invuln += durationOf('assault_hold_on', 2);
+  if (s.cells) s.cells.invulnFull = s.invuln;
   return true;
 }
 

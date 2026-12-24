@@ -4,6 +4,7 @@ import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import { InteriorBuilder } from '../src/interior/layout';
 import { abilityState, updateAbilities, type ClassFxEvent, type ClassFxKind } from '../src/simulation/abilities';
+import { spawnChapterBoss } from '../src/simulation/chapterThreats';
 import { CoverField } from '../src/simulation/cover';
 import { storyLaunch } from '../src/simulation/launch';
 import { step } from '../src/simulation/simulation';
@@ -148,6 +149,130 @@ describe('돌입', () => {
     expect(triggered(s, 'assault_close_quarters')).toBe(1);
     expect(m.lunge?.dist).toBe(0);
     expect(m.x).toBeCloseTo(home, 3);
+  });
+});
+
+describe('산탄 두 갈래', () => {
+  /** 앞쪽에 적을 부채꼴로 두 줄 세우고 산탄 한 번을 쏜 뒤, 앞줄과 뒷줄에서 맞은 적 수 */
+  const blast = (ability: string): { front: number; behind: number } => {
+    const s = start([soldier({ classId: 'assault', rank: 7, aim: 100, abilities: [ability], loadout: { weaponTier: 'conventional', gun: 'pumpShotgun', armor: 'armor_basic', items: [] } })], {
+      b: quietBalance((b) => {
+        for (const e of Object.values(b.enemies)) e.speed = 0;
+      }),
+    });
+    const m = s.squad[0];
+    // 옆 사람과 몸이 겹치지 않게 0.15 rad 씩 벌린다. 가장 가까운 한가운데를 겨눈다
+    const rows = [180, 240].map((r) =>
+      Array.from({ length: 9 }, (_, i) => {
+        const e = addEnemy(s, 'chaser', m.x + Math.cos((i - 4) * 0.15) * (i === 4 ? r - 1 : r), m.y + Math.sin((i - 4) * 0.15) * r);
+        e.hp = e.maxHp = 1e6;
+        return e;
+      }),
+    );
+    m.fireTimer = 0;
+    while (s.projectiles.length === 0) step(s);
+    m.fireTimer = 1e9;
+    while (s.projectiles.length > 0) step(s);
+    const [front, behind] = rows.map((row) => row.filter((e) => e.hp < 1e6).length);
+    return { front, behind };
+  };
+
+  it('굵은 알은 앞줄을 뚫고 뒷줄까지, 많은 알은 앞줄만 더 넓게 맞힌다', () => {
+    const thick = blast('assault_buckshot');
+    const many = blast('assault_wide_spread');
+    expect(thick.behind).toBeGreaterThan(0);
+    expect(many.behind).toBe(0);
+    expect(many.front).toBeGreaterThan(thick.front);
+  });
+});
+
+describe('반격 충격', () => {
+  const assault = (tier: DeployedSoldier['loadout']['weaponTier'] = 'conventional'): DeployedSoldier =>
+    soldier({ classId: 'assault', rank: 7, abilities: ['assault_counter'], loadout: { weaponTier: tier, armor: 'armor_basic', items: [] } });
+
+  it('모두가 하는 밀기보다 먼저 나가, 밀기가 닿지 않는 145의 적까지 밀어내고 피해를 준다', () => {
+    const s = start([assault()], { cells: true });
+    const m = s.squad[0];
+    m.cells!.shield = 0;
+    const [near, far, out] = [90, 145, 200].map((d) => addEnemy(s, 'chaser', m.x + d, m.y));
+    for (const e of [near, far, out]) e.hp = e.maxHp = 1000;
+    damageSoldier(s, m, 20);
+    expect(near.x - m.x).toBeCloseTo(90 + FX.counter.push, 3);
+    expect(far.x - m.x).toBeCloseTo(145 + FX.counter.push, 3);
+    expect([near.hp, far.hp, out.hp]).toEqual([980, 980, 1000]);
+    expect(out.x - m.x).toBe(200);
+    expect(shown(s, 'counter')).toMatchObject([{ index: 0, x: m.x, y: m.y, tx: m.x, ty: m.y, radius: FX.counter.radius }]);
+  });
+
+  it('보호막으로 막았을 때도 나가고, 5초 안에는 다시 나가지 않는다', () => {
+    const s = start([assault()], { cells: true });
+    const m = s.squad[0];
+    m.cells!.shield = 1;
+    const e = addEnemy(s, 'chaser', m.x + 60, m.y);
+    e.hp = e.maxHp = 1000;
+    const before = m.hp;
+    damageSoldier(s, m, 20);
+    expect(m.hp).toBe(before);
+    expect(m.cells!.shield).toBe(0);
+    expect(e.hp).toBe(980);
+    m.invuln = 0;
+    damageSoldier(s, m, 20);
+    expect(triggered(s, 'assault_counter')).toBe(1);
+  });
+
+  it('피해는 무기 단계를 따르고, 보스는 밀리지 않고 거대체는 덜 밀린다', () => {
+    const s = start([assault('pulse')]);
+    const m = s.squad[0];
+    const boss = spawnChapterBoss(s, 'walker', m.x + 100, m.y);
+    const brute = addEnemy(s, 'brute', m.x - 60, m.y);
+    for (const e of [boss, brute]) e.hp = e.maxHp = 1000;
+    damageSoldier(s, m, 5);
+    expect(brute.hp).toBe(1000 - Math.round(FX.counter.damage * BALANCE.weaponTiers.pulse.damageMul));
+    expect(boss.hp).toBeLessThan(1000);
+    expect(boss.x - m.x).toBe(100);
+    expect(m.x - brute.x).toBeCloseTo(60 + FX.counter.push * BALANCE.items.pushWeight.brute, 3);
+  });
+
+  it('무적이면 공격받지 않은 것이라 나가지 않는다', () => {
+    const s = start([assault()], { cells: true });
+    s.squad[0].invuln = 1;
+    damageSoldier(s, s.squad[0], 20);
+    expect(triggered(s, 'assault_counter')).toBe(0);
+  });
+});
+
+describe('버티기', () => {
+  it('맞은 뒤의 무적에 2초를 더한다. 칸 규칙과 수치 규칙 모두', () => {
+    for (const cells of [true, false]) {
+      const s = start([soldier({ classId: 'assault', rank: 7, abilities: ['assault_hold_on'] })], { cells });
+      const m = s.squad[0];
+      const hit = (hp: number): void => {
+        if (m.cells) Object.assign(m.cells, { shield: 0, guard: -1 });
+        m.invuln = 0;
+        m.hp = hp;
+        damageSoldier(s, m, 20);
+      };
+      hit(m.maxHp); // 버틸 필요가 없는 공격
+      const plain = m.invuln;
+      expect(plain).toBeGreaterThan(0);
+      hit(1);
+      expect(m.state).toBe('active');
+      expect(m.hp).toBe(1);
+      expect(m.invuln).toBeCloseTo(plain + 2, 9);
+      if (m.cells) expect(m.cells.invulnFull).toBe(m.invuln); // 피격 번쩍임이 2초 내내 이어지지 않는다
+    }
+  });
+
+  it('두 번째에는 쓰러진다', () => {
+    const s = start([soldier({ classId: 'assault', rank: 7, abilities: ['assault_hold_on'] }), soldier({ id: 'b' })], { cells: true });
+    const m = s.squad[0];
+    for (let i = 0; i < 2; i++) {
+      Object.assign(m.cells!, { shield: 0, guard: -1 });
+      m.invuln = 0;
+      m.hp = 1;
+      damageSoldier(s, m, 20);
+    }
+    expect(m.state).toBe('downed');
   });
 });
 
