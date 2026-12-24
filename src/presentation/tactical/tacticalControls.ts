@@ -330,7 +330,7 @@ export class TacticalControls {
   /** 시뮬레이션 이벤트 (afterSteps 에서 매 프레임) */
   handleEvents(events: readonly GameEvent[], state: RunState): void {
     const at = state.time;
-    this.dropship.handleEvents(events, at);
+    this.dropship.handleEvents(events, state, at);
     this.shouts.handleEvents(events, state, at);
     for (const ev of events) {
       if (ev.type !== 'itemFailed') continue;

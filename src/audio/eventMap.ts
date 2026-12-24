@@ -226,6 +226,7 @@ const SIMPLE: Record<string, SoundId> = {
 
 /** 알지만 소리를 내지 않는 이벤트: 같은 틱의 다른 이벤트가 소리를 낸다 */
 const SILENT_EVENTS = new Set([
+  'coverFireStarted', // 같은 틱의 radio 가 소리를 낸다
   'allyDowned', // 아군 방어조: 한 사람씩은 조용히, 조가 무너질 때만 알린다 (allyGroupLost)
   'allyKilled',
   'vehicleHurt', // 호송 차량 피격: 0.5초마다 날 수 있다
@@ -371,6 +372,7 @@ export const HANDLED_EVENTS: readonly string[] = [
   'enemyHit',
   'explosion',
   'dropshipTakeoff',
+  'coverShot',
   'bossPhase',
   'bossAction',
   'linkBroken',
@@ -725,6 +727,10 @@ export class RunAudioDirector {
           // 엔진 상승음 + 긴장을 푸는 짧은 테마 (결정 52)
           out.push({ id: 'extraction_complete', ...place(ev.x, ev.y) });
           out.push({ id: 'theme_takeoff' });
+          break;
+        case 'coverShot':
+          // 수송기 기관포 (결정 99): 쏘는 동안 반복음 하나를 이어 간다. 한 번 드르륵 쏘고 쉴 때 꼬리가 남는다
+          out.push({ id: 'dropship_cannon', sustain: 'cover', ...place(ev.x, ev.y) });
           break;
         case 'enemyHit':
           out.push({ id: HIT_SOUND[hitMaterial(ev)], ...place(ev.x, ev.y) });

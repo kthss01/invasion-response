@@ -115,6 +115,8 @@ function runJob(job: Job) {
   let objectiveAt = -1;
   /** 멀쩡히 서 있었지만 수송기를 놓쳐 전사로 처리된 대원 수 (맞아서 죽은 것과 구분한다) */
   let missed = 0;
+  /** 탈출 구간 (결정 99): 수송기 호출~착륙, 착륙~이륙에 받은 피해와 쓰러짐 수, 착륙·이륙 시각 */
+  const exit = { flyDmg: 0, landDmg: 0, flyDowns: 0, landDowns: 0, landAt: -1, leaveAt: -1, coverKills: 0 };
   let peakNear = 0;
   const fullHp = s.squad.reduce((a, m) => a + m.maxHp, 0);
   const bw: BossWatch = { spawn: -1, shieldAt: -1, breaks: 0, suppressedAt: -1, doneAt: -1, sec: 0, aimed: 0, close: 0, near: 0, dmg: 0, downs: 0, aimMen: 0, men: 0 };
@@ -122,6 +124,8 @@ function runJob(job: Job) {
     pickTactic(s, job);
     const kills = s.kills;
     const dmg = s.stats.damageTaken;
+    const downsBefore = s.squad.reduce((a, m) => a + m.downedCount, 0);
+    const exitPhase = s.dropship?.phase;
     levelBot(s, job.bot, job.items);
     const standing = s.squad.map((m) => (m.state === 'active' ? m.downedCount : -1));
     if (job.reload && s.tick % 60 === 0 && (job.reload === 'spam' || !s.enemies.some((e) => e.alive && distSq(e.x, e.y, s.player.x, s.player.y) <= LULL * LULL))) queueCommand(s, { type: 'reload' });
@@ -140,6 +144,14 @@ function runJob(job: Job) {
       } else if (ev.type === 'eliteSuppressed') bw.suppressedAt = s.time;
       if (ev.type === 'soldierDowned' && bw.spawn >= 0 && bw.doneAt < 0) bw.downs++;
     }
+    if (exitPhase === 'inbound' || exitPhase === 'landed') {
+      const landed = exitPhase === 'landed';
+      exit[landed ? 'landDmg' : 'flyDmg'] += s.stats.damageTaken - dmg;
+      exit[landed ? 'landDowns' : 'flyDowns'] += s.squad.reduce((a, m) => a + m.downedCount, 0) - downsBefore;
+    }
+    if (exit.landAt < 0 && s.dropship?.phase === 'landed') exit.landAt = s.time;
+    if (exit.leaveAt < 0 && s.dropship?.phase === 'departing') exit.leaveAt = s.time;
+    exit.coverKills = (s.dropship as { cover?: { kills: number } } | null)?.cover?.kills ?? 0;
     s.events.length = 0;
     if (s.walls && s.tick % 60 === 0) watchWalls(s, wall);
     s.squad.forEach((m, i) => {
@@ -201,6 +213,7 @@ function runJob(job: Job) {
     ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),
     dead: s.squad.filter((m) => m.state === 'dead').length,
     missed,
+    exit,
     size: s.squad.length,
     wounded: s.outcome ? buildMissionReport(s).soldiers.filter((r) => r.outcome === 'wounded').length : 0,
     /** 캠페인 인원 측정(tools/economy.sim.ts BATTLE)의 입력: 작전 결과와 대원마다 [결과, 쓰러진 횟수, 가장 적게 남은 칸(칸 규칙이 꺼졌으면 없음), 받은 피해] */
