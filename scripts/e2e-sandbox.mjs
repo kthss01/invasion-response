@@ -242,6 +242,11 @@ check('일시정지 → 타이틀로 = 실험 중단 결과', /중단/.test(awai
 // ---------- 4b. 기지 방어전 (계획 13) ----------
 await page.keyboard.press('Escape'); // 결과 → 설정
 await page.locator('[data-preset="defend-base"]').click();
+check('기지 방어전: 아군 방어조·대군 칸이 시험 규칙 칸 뒤에 (뱀서 전환은 막힘)', await ev(() => {
+  const f = (k) => document.querySelector(`.sbx-mission [data-field="${k}"]`);
+  const order = ['survivorShift', 'hpCells', 'bystanders', 'garrison', 'horde'].map(f);
+  return order.every(Boolean) && order.every((b, i) => i === 0 || (order[i - 1].compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) && f('survivorShift').disabled && f('garrison').getAttribute('aria-pressed') === 'true';
+}));
 // 머리의 바로 시작 (지상 실험실 탭): "타이틀로" 옆, 아래 "지상 작전 시작"과 같은 동작
 check('지상 실험실: 머리에 바로 시작', (await page.locator('.sbx-head [data-action="head-start"]').textContent()).includes('지상 작전 시작') && (await page.locator('.sbx-head [data-action="head-start"]').isEnabled()));
 await page.locator('.sbx-head [data-action="head-start"]').click();

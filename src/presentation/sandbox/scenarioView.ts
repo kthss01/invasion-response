@@ -149,6 +149,7 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
 
 /**
  * 지상 시험 규칙 켜고 끄기: 뱀서 전환(결정 79)·체력 칸(설계 17)·전장의 일반인(결정 85). 서로 따로도 함께도 켠다.
+ * 기지 방어전이면 아군 방어조·대군(결정 83) 두 칸이 이어 붙는다.
  * 카드 상세(prefix 'q-')와 지상 실험실(prefix '')이 같이 쓴다. 고른 작전에서 효과가 없으면 이유를 적는다.
  */
 export function ruleToggles(g: SandboxConfig['ground'], put: (patch: Partial<SandboxConfig['ground']>) => void, prefix: string): HTMLElement[] {
@@ -161,6 +162,10 @@ export function ruleToggles(g: SandboxConfig['ground'], put: (patch: Partial<San
   cells.title = '대원 체력이 3칸이 되고, 한 번 맞으면 1칸이 닳는다. 뱀서 전환과 함께 켤 수 있다';
   const people = toggle('일반인이 함께 나온다', g.bystanders, (v) => put({ bystanders: v }), `${prefix}bystanders`);
   out.push(shift, cells, people);
+  if (defendIdOf(g.mission) !== null) {
+    out.push(toggle('아군 방어조', g.garrison, (v) => put({ garrison: v }), `${prefix}garrison`), toggle('대군 (약한 적 5배)', g.horde, (v) => put({ horde: v }), `${prefix}horde`));
+    if (g.garrison) out.push(el('p', 'sbx-note', '아군 방어조는 스스로 장치를 지킨다(옅은 몸, 조 색 고리). 쓰러진 아군은 곁에 5초 머물면 일어난다. 여기서 죽어도 표시만 한다 [잠정].'));
+  }
   if (!shiftOk) out.push(el('p', 'sbx-note', '뱀서 전환: 응답회 시험·비밀 작전·기지 방어전에는 넣지 않는다.'));
   if (g.hpCells) out.push(el('p', 'sbx-note', '체력 칸: 분대 HP %는 칸으로 반올림되고, 결과의 "받은 피해"는 잃은 칸 수다.'));
   if (g.bystanders) {
