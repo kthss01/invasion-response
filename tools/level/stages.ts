@@ -100,6 +100,19 @@ function member(st: Stage, base: DeployedSoldier, classId: ClassId, i: number, s
   };
 }
 
+/** 캠페인 측정이 남긴 출격: 진급 능력을 고르지 않는 정책이라 비어 있는 계급을 member 와 같은 방식으로 채운다 */
+export function fillAbilities(launch: RunLaunch, seed: number): RunLaunch {
+  const l = structuredClone(launch);
+  l.squad.forEach((m, i) => {
+    for (let r = 1; r <= m.rank; r++) {
+      const opts = ABILITIES.filter((a) => a.classId === m.classId && a.rank === r);
+      if (opts.length === 0 || opts.some((a) => m.abilities.includes(a.id))) continue;
+      m.abilities.push(opts[((seed * 2654435761 + i * 97 + r * 13) >>> 0) % opts.length].id);
+    }
+  });
+  return l;
+}
+
 export interface LaunchOptions {
   /** 체력 칸 규칙 (설계 17) */
   hpCells?: boolean;

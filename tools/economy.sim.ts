@@ -22,7 +22,7 @@ import { FATIGUE, FATIGUE_STAGES, fatigueStage } from '../src/content/fatigue';
 import { CHAPTERS } from '../src/content/chapters';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
-import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport, type SoldierRecord, type SoldierRunResult } from '../src/squad/contract';
+import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport, type RunLaunch, type SoldierRecord, type SoldierRunResult } from '../src/squad/contract';
 import {
   airLaunchFor,
   applyAirReport,
@@ -143,6 +143,10 @@ const crew = {
   /** 월마다 [출격, 4명 미만, 나갈 수 있던 대원 합, 명단 합] */
   months: {} as Record<number, [number, number, number, number]>,
 };
+/** 스토리 작전에 나간 분대 (결정 92): 챕터 번호 → 출격마다. 전투 측정 단계(tools/level/stages.ts)의 계급·장비 가정과 견준다 */
+const storySorties: Record<number, { seed: number; day: number; threat: number; ranks: number[]; tiers: string[]; armor: string[]; won: boolean }[]> = {};
+/** LAUNCHES=파일: 캠페인마다 각 챕터의 첫 스토리 출격 데이터를 남긴다 (scripts/level-sim.mjs --launches 의 입력) */
+const storyLaunches: { chapter: number; seed: number; day: number; launch: RunLaunch }[] = [];
 /** 명단이 이보다 적으면 영입·모집한다 */
 const ROSTER_GOAL = Number(process.env.ROSTER_GOAL ?? 10);
 /** 구조 작전 한 번에 태운 사람 수 (전장 구조 표준 봇은 3명쯤) */
@@ -760,6 +764,12 @@ function runCampaign(seed: number): Snapshot[] {
         const battle = BATTLES.length > 0 ? battleFor(r, offer) : undefined;
         const outcome: MissionReport['outcome'] =
           battle ? battle.outcome : SCENARIO === 'fail2' && r.missions === 2 ? 'failed' : SCENARIO === 'wound' && r.missions % 8 === 0 ? 'aborted' : 'success';
+        if (offer.story && offer.chapterId) {
+          (storySorties[CHAPTERS.find((x) => x.id === offer.chapterId)?.number ?? 0] ??= []).push({
+            seed: r.c.seed, day: r.c.day, threat: ch.launch.threat, ranks: squad.map((m) => m.rank), tiers: squad.map((m) => m.loadout.weaponTier), armor: squad.map((m) => m.loadout.armor), won: outcome === 'success',
+          });
+        }
+        if (process.env.LAUNCHES && offer.story && offer.chapterId) storyLaunches.push({ chapter: CHAPTERS.find((x) => x.id === offer.chapterId)?.number ?? 0, seed: r.c.seed, day: r.c.day, launch: ch.launch });
         const before = have(ch.campaign);
         const res = applyMissionReport(ch.campaign, fakeReport(r, ch.campaign, offer, ids, outcome, battle));
         if (res.ok) {
@@ -854,6 +864,16 @@ it('자원 경제 측정', () => {
     `- 작전이 있는데 아무도 못 나간 날: 캠페인당 ${(crew.blockedDays / SEEDS).toFixed(1)}일, 가장 길게 ${crew.longestBlock}일, 겪은 캠페인 ${crew.hit}/${SEEDS}, 전략 패배 ${crew.lost}/${SEEDS}`,
     ...Object.entries(crew.months).map(([m, [n, u, a, b]]) => `- ${m}개월째: 출격 ${n}, 4명 미만 ${pc(u, n)}, 나갈 수 있는 대원 평균 ${(a / n).toFixed(1)} / 명단 ${(b / n).toFixed(1)}`),
   );
+  rows.push('', '## 스토리 작전에 나간 분대 (첫 출격 평균 / 모든 출격)', '');
+  for (const [n, list] of Object.entries(storySorties)) {
+    const first = list.filter((x, i) => list.findIndex((y) => y.seed === x.seed) === i);
+    const mean = (xs: number[]): string => (xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length)).toFixed(1);
+    const share = (of: (x: (typeof list)[number]) => string[]): string => {
+      const all = first.flatMap(of);
+      return [...new Set(all)].sort().map((k) => `${k} ${pc(all.filter((x) => x === k).length, all.length)}`).join('·');
+    };
+    rows.push(`- 챕터 ${n}: 첫 출격 ${first.length}개 캠페인, ${mean(first.map((x) => x.day))}일(${first.map((x) => Math.round(x.day)).join(' ')}), 위협도 ${mean(first.map((x) => x.threat))}, ${mean(first.map((x) => x.ranks.length))}명, 계급 ${mean(first.map((x) => x.ranks.reduce((a, b) => a + b, 0) / x.ranks.length))}(${first.map((x) => x.ranks.join('')).join(' ')}), ${share((x) => x.tiers)}, ${share((x) => x.armor)} / 출격 ${list.length}회, 이긴 캠페인 ${new Set(list.filter((x) => x.won).map((x) => x.seed)).size} (이긴 날 ${list.filter((x) => x.won).map((x) => Math.round(x.day)).join(' ')})`);
+  }
   // 캠페인마다 주요 연구를 마친 날짜 (끝까지 못 하면 -)
   const finals = all.map((a) => a.find((x) => x.label === '끝')!);
   rows.push('', '## 주요 연구 해금 날짜 (캠페인별)', '');
@@ -903,4 +923,6 @@ it('자원 경제 측정', () => {
   const out = rows.join('\n');
   console.log(out);
   if (process.env.OUT) writeFileSync(process.env.OUT, out);
+  const first = storyLaunches.filter((x, i) => storyLaunches.findIndex((y) => y.seed === x.seed && y.chapter === x.chapter) === i);
+  if (process.env.LAUNCHES) writeFileSync(process.env.LAUNCHES, first.map((x) => JSON.stringify(x)).join('\n') + '\n');
 }, 120000);

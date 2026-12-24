@@ -23,6 +23,7 @@
 //   --bystanders   전장의 일반인을 켠다 (결정 85). --region "구시가지 시장" 처럼 현장을 고정하면 장소가 같은 판끼리 비교된다
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --hp-cells   체력 칸 규칙(설계 17)을 켠다. 부상·쓰러짐 비율은 끝의 "대원 피해" 표를 본다
+//   --launches FILE   캠페인 측정이 남긴 실제 출격(LAUNCHES=FILE npm run sim:economy)으로 잰다. 칸은 X6 처럼 X + 챕터, 시드 n = 그 챕터의 n 번째 출격 (모자라면 처음부터 다시)
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
 // 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
 import { fork } from 'node:child_process';
@@ -82,11 +83,16 @@ const extra = {
 };
 const jobs = [];
 const load = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+const launches = args.launches ? load(args.launches) : [];
 const wanted = (r) => cells.includes(r.key) && r.seed >= from && r.seed < from + seeds;
 const results = args.merge ? args.merge.split(',').flatMap(load) : args.json ? load(args.json).filter(wanted) : [];
 const done0 = new Set(results.map((r) => `${r.key}:${r.seed}`));
 if (!args.merge) for (let seed = from; seed < from + seeds; seed++) for (const key of cells) if (!done0.has(`${key}:${seed}`)) {
   const [cell, threat] = key.split('@');
+  const sorties = cell[0] === 'X' ? launches.filter((l) => String(l.chapter) === cell.slice(1)) : [];
+  if (cell[0] === 'X' && sorties.length === 0) throw new Error(`--launches 에 챕터 ${cell.slice(1)} 출격이 없다`);
+  if (sorties.length > 0) extra.launch = sorties[(seed - 1) % sorties.length].launch;
+  else delete extra.launch;
   jobs.push({ key, stage: cell[0], chapter: Number(cell.slice(1)) || cell.slice(1), seed, bot, ...extra, ...(threat ? { threat: Number(threat) } : {}) });
 }
 const patch = args.patch ? (existsSync(args.patch) ? readFileSync(args.patch, 'utf8') : args.patch) : undefined;

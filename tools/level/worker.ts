@@ -2,7 +2,7 @@
 import { BALANCE } from '../../src/content/balance';
 import { CHAPTERS } from '../../src/content/chapters';
 import { GENERAL_OPERATIONS } from '../../src/content/operations';
-import type { MissionKind } from '../../src/squad/contract';
+import type { MissionKind, RunLaunch } from '../../src/squad/contract';
 import { distSq } from '../../src/core/math';
 import { buildMissionReport } from '../../src/simulation/report';
 import { queueCommand } from '../../src/simulation/commands';
@@ -13,7 +13,7 @@ import { levelBot, type BotStyleId } from './bot';
 import { SHIFT, TACTIC_MAX_RANK, type TacticId } from '../../src/content/survivorShift';
 import { chooseTactic } from '../../src/simulation/shift';
 import type { SurvivorShiftOptions } from '../../src/squad/contract';
-import { findStage, stageLaunch, type LaunchOptions } from './stages';
+import { fillAbilities, findStage, stageLaunch, type LaunchOptions } from './stages';
 
 export interface Job extends LaunchOptions {
   key: string;
@@ -27,6 +27,8 @@ export interface Job extends LaunchOptions {
   reload?: 'smart' | 'spam';
   /** 뱀서 전환 (결정 79). 없으면 평소 규칙 */
   shift?: SurvivorShiftOptions;
+  /** 캠페인 측정(tools/economy.sim.ts LAUNCHES)이 남긴 실제 출격 데이터. 있으면 단계의 분대·위협도 가정 대신 그대로 쓴다 (결정 92) */
+  launch?: RunLaunch;
   /** 전술 고르기: mix(기본) = 후보에서 시드로, none = 고르지 않음, 전술 ID = 그 전술만 (전술 하나의 세기 비교용) */
   tactic?: 'mix' | 'none' | TacticId;
 }
@@ -72,7 +74,7 @@ function deepPatch(target: Json, patch: Json): void {
 }
 
 function runJob(job: Job) {
-  const s = createRunState(job.seed, structuredClone(BALANCE), { ...stageLaunch(findStage(job.stage), job.chapter, job.seed, job), ...(job.shift ? { survivorShift: job.shift } : {}) });
+  const s = createRunState(job.seed, structuredClone(BALANCE), { ...(job.launch ? fillAbilities(job.launch, job.seed) : stageLaunch(findStage(job.stage), job.chapter, job.seed, job)), ...(job.shift ? { survivorShift: job.shift } : {}) });
   if (job.cover === false) s.cover = null;
   const buckets: { alive: number; near: number; view: number; kills: number; dmg: number; ticks: number }[] = [];
   const firstHit = new Map<Enemy, number>();
