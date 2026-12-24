@@ -54,7 +54,7 @@ function squadScene(vm: BaseViewModel, squad: SquadView, cb: BaseCallbacks, opts
   const fig = el('figure', 'sq-scene');
   const line = el('div', 'sq-line', undefined, { role: 'group', 'aria-label': `${squad.name} 대원` });
   const leader = squadLeaderOf(vm, squad)?.id;
-  for (const s of sceneOrder(squadMembers(vm, squad), squad.capacity)) {
+  for (const s of sceneOrder(squadMembers(vm, squad), squad.capacity, leader)) {
     if (s) {
       line.append(memberPlace(s, s.id === leader, cb, opts));
       continue;

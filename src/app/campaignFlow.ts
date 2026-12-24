@@ -586,7 +586,13 @@ export class CampaignFlow {
       recovered: report.outcome === 'success' ? fieldLoot(state) : {},
     });
     const flown = r.ok ? r.campaign.squads.find((q) => q.id === r.debrief.squad.squadId) : undefined;
-    if (r.ok && flown) view.squad = { name: flown.name, sorties: flown.sorties, successes: flown.successes, kills: flown.kills, benefit: r.debrief.squad.status === 'active' };
+    if (r.ok && flown) {
+      const { squad, squadGrowth: growth } = r.debrief;
+      view.squad = {
+        name: flown.name, sorties: flown.sorties, successes: flown.successes, kills: flown.kills, emblem: flown.emblem, specialty: flown.specialty,
+        benefit: squad.status === 'active', mixed: squad.status === 'mixed', ...(growth ? { growth } : {}),
+      };
+    }
     this.enter('debrief');
     this.debrief ??= new DebriefScreen(this.host, { portrait: soldierPortrait });
     // 이 작전으로 캠페인을 끝냈으면 디브리핑 다음에 엔딩

@@ -4,6 +4,7 @@
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
 import { cellRules, everyNth } from '../../content/cellText';
 import type { SquadEmblemId } from '../../content/squads';
+import type { SquadSpecialtyId } from '../../content/squadSpecialties';
 import type { MissionIntelView } from './missionIntel';
 import type { MechBayView } from './mechView';
 import type { WeaponKind } from '../../content/visuals';
@@ -243,6 +244,12 @@ export interface SquadView {
   kills: number;
   /** 전사자 이름 */
   fallen: string[];
+  /** 특기 (18 문서 2절) */
+  specialty: SquadSpecialtyId;
+  /** 누적 점수. 누적 레벨과 혜택은 content/squadLevels.ts 로 센다 */
+  points: number;
+  /** 임명한 분대장. 없으면 계급이 가장 높은 장교가 맡는다 */
+  leaderId?: string;
 }
 
 /** 느린 일반 모집 (결정 84) */

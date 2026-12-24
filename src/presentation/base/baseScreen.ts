@@ -65,6 +65,9 @@ export interface BaseActions {
     rename(squadId: string, name: string): void;
     disband(squadId: string): void;
     emblem(squadId: string, emblemId: string): void;
+    /** 특기 바꾸기, 분대장 임명 (null = 계급이 가장 높은 장교로 되돌린다) */
+    specialty(squadId: string, specialtyId: string): void;
+    leader(squadId: string, soldierId: string | null): void;
     assign(soldierId: string, squadId: string | null): void;
   };
   /** 일반 모집 신청 (결정 84, 메타 requestRecruit) */
@@ -362,7 +365,7 @@ export class BaseScreen {
       onRequestRecruit: a.requestRecruit ? () => a.requestRecruit?.() : undefined,
       onViewSquad: (viewSquadId) => this.setUi({ viewSquadId }),
       onSquadLaunch: (id) => this.pickSquad(id, { tab: 'launch' }),
-      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign } : {}),
+      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign, onSquadSpecialty: sq.specialty, onSquadLeader: sq.leader } : {}),
       onExit: () => a.exit(),
       buildPanel: () => this.buildPanel(),
       onOpenBuild: a.baseBuild ? () => this.setUi({ tab: 'hub', showMemorial: false }) : undefined,

@@ -25,6 +25,9 @@ import type {
 } from '../../squad/contract';
 import { button, classBadge, el, rankBadge, type BaseRenderOptions } from './view';
 import { fatigueStage } from '../../content/fatigue';
+import type { SquadEmblemId } from '../../content/squads';
+import type { SquadSpecialtyId } from '../../content/squadSpecialties';
+import type { SquadGrowth } from '../../meta/squads';
 import { fatigueTag } from './viewParts';
 import { RANK_XP } from '../../content/classes';
 import { pendingAbilityRanks } from '../../meta/promotion';
@@ -89,7 +92,9 @@ export interface DebriefView {
   loot: { secured: [string, number][]; recovered: [string, number][] };
   soldiers: DebriefSoldierView[];
   /** 출격한 분대의 누적 기록과 이번 혜택 (결정 80). 예비 인원만 나갔으면 없다 */
-  squad?: { name: string; sorties: number; successes: number; kills: number; benefit: boolean };
+  squad?: { name: string; sorties: number; successes: number; kills: number; benefit: boolean; emblem: SquadEmblemId; specialty: SquadSpecialtyId; mixed: boolean; /** 이번 작전으로 늘어난 누적 점수 (18 문서 3절). 늘지 않았으면 없다 */ growth?: SquadGrowth };
+  /** 성공하지 못한 까닭. 스스로 철수했으면 없다 */
+  failure?: MissionReport['failure'];
   /** 일반 구조 작전: 현장 인원과 수송기에 탄 사람 (결정 50) */
   rescue?: { total: number; saved: number };
   /** 분대 합계 */
@@ -186,6 +191,7 @@ export function buildDebrief(
           recovered: [],
         },
     soldiers,
+    ...(report.failure ? { failure: report.failure } : {}),
     ...(report.rescue ? { rescue: { total: report.rescue.total, saved: report.outcome === 'failed' ? 0 : report.rescue.boarded.length } } : {}),
     totals: {
       kills: soldiers.reduce((n, s) => n + s.kills, 0),
@@ -208,6 +214,17 @@ const OUTCOME_SUBS: Record<MissionReport['outcome'], string> = {
   aborted: '목표 달성 전 철수 — 보상 없음',
   failed: '분대 전멸 — 현장 연락 두절',
 };
+
+const FAILURE_SUBS: Record<NonNullable<MissionReport['failure']>, string> = {
+  wiped: '분대 전멸 — 현장 연락 두절',
+  missed_ship: '수송기에 아무도 타지 못했다',
+  timeout: '제한 시간 안에 목표를 이루지 못했다',
+};
+
+/** 결과 도장 아래의 까닭 한 줄 */
+export function outcomeSub(view: Pick<DebriefView, 'outcome' | 'failure'>): string {
+  return view.failure ? FAILURE_SUBS[view.failure] : OUTCOME_SUBS[view.outcome];
+}
 
 export function formatAccuracy(a: number | null): string {
   return a === null ? '—' : `${Math.round(a * 100)}%`;
@@ -312,7 +329,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: B
     el('h2', undefined, view.missionTitle),
   );
   const stamp = el('div', 'debrief-stamp');
-  stamp.append(el('strong', undefined, OUTCOME_TITLES[view.outcome]), el('span', undefined, OUTCOME_SUBS[view.outcome]));
+  stamp.append(el('strong', undefined, OUTCOME_TITLES[view.outcome]), el('span', undefined, outcomeSub(view)));
   head.append(title, stamp);
   root.append(head);
 

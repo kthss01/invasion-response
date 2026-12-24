@@ -3,12 +3,15 @@
 // base/model.ts 가 이 파일을 쓰므로 여기서는 그쪽의 타입만 가져온다.
 import { suitMissing } from '../base/mechView';
 import { commandBonus } from '../../content/classes';
+import { COMMAND, COMMAND_ORDERS, type CommandOrderDef } from '../../content/commandOrders';
 import { RANK_NAMES } from '../../content/content';
 import { fatigueStage } from '../../content/fatigue';
+import { recordRole } from '../../content/roles';
+import { squadLevel, squadPerks } from '../../content/squadLevels';
+import { findSquadSpecialty, type SquadSkillRank, type SquadSpecialtyDef } from '../../content/squadSpecialties';
 import { SQUAD_ROSTER } from '../../content/squads';
 import { canDeploy } from '../../meta/enhance';
-import { squadLeader } from '../../meta/campaign';
-import { cleanSquadName, squadBenefit, squadOf, type SquadBenefit } from '../../meta/squads';
+import { cleanSquadName, musterLeader, squadBenefit, squadOf, type SquadBenefit } from '../../meta/squads';
 import { SQUAD_SIZE, type SoldierRecord } from '../../squad/contract';
 import type { BaseUiState, BaseViewModel, SquadView } from '../base/model';
 
@@ -36,18 +39,18 @@ export function squadMembers(vm: SquadVm, squad: SquadView): SoldierRecord[] {
   return squad.memberIds.flatMap((id) => vm.roster.find((s) => s.id === id) ?? []);
 }
 
-/** 그림에서 설 자리: 분대장(또는 계급이 가장 높은 대원)이 가운데, 계급이 낮을수록 바깥, 빈자리는 양 끝 (null) */
-export function sceneOrder(members: readonly SoldierRecord[], capacity: number): (SoldierRecord | null)[] {
+/** 그림에서 설 자리: 분대장(없으면 계급이 가장 높은 대원)이 가운데, 계급이 낮을수록 바깥, 빈자리는 양 끝 (null) */
+export function sceneOrder(members: readonly SoldierRecord[], capacity: number, leaderId?: string): (SoldierRecord | null)[] {
   const out: (SoldierRecord | null)[] = Array.from({ length: Math.max(capacity, members.length) }, () => null);
   const mid = Math.floor((out.length - 1) / 2);
   const seats = out.map((_, i) => i).sort((a, b) => Math.abs(a - mid - 0.1) - Math.abs(b - mid - 0.1));
-  [...members].sort((a, b) => b.rank - a.rank).forEach((s, i) => (out[seats[i]] = s));
+  [...members].sort((a, b) => Number(b.id === leaderId) - Number(a.id === leaderId) || b.rank - a.rank).forEach((s, i) => (out[seats[i]] = s));
   return out;
 }
 
-/** 이 분대의 분대장: 소속 대원 가운데 계급이 가장 높은 장교 (쉬는 중이어도 표시한다). 장교가 없으면 null */
+/** 이 분대의 분대장: 임명한 장교, 없으면 소속 대원 가운데 계급이 가장 높은 장교 (쉬는 중이어도 표시한다). 장교가 없으면 null */
 export function squadLeaderOf(vm: SquadVm, squad: SquadView): SoldierRecord | null {
-  return squadLeader(squadMembers(vm, squad));
+  return musterLeader(squad, squadMembers(vm, squad));
 }
 
 /** 처음 고를 분대: 이전 선택이 남아 있으면 그대로, 아니면 출격할 수 있는 대원이 가장 많은 분대 */
@@ -113,6 +116,34 @@ export function keepSlots(before: SquadVm, after: SquadVm, ui: Pick<BaseUiState,
 export function slotBenefit(vm: SquadVm, slots: Slots): SquadBenefit {
   const members = slots.flatMap((id) => vm.roster.find((s) => s.id === id) ?? []);
   return squadBenefit(vm.squads ?? [], members);
+}
+
+/** 이 인원이 들고 나가는 분대 혜택 셋 (18 문서 2·4절). 분대 화면과 출격 준비가 같은 함수를 쓴다 */
+export interface SortiePerks {
+  /** 고유 스킬: 한 분대로만 나가면 장교가 없어도 켜진다. 꺼져 있어도 어느 분대의 것인지는 남긴다 */
+  skill: { on: boolean; specialty: SquadSpecialtyDef | null; rank: SquadSkillRank; level: number };
+  /** 지휘 명령: 장교가 없으면 병장이 대행한다 (acting) */
+  command: { leader: SoldierRecord; acting: boolean; order: CommandOrderDef } | null;
+  /** 장교의 계급 보너스 글 (병장 대행에는 없다) */
+  rankBonus: string | null;
+  /** 그 분대 소속이 아닌 대원. 한 명이라도 있으면 셋 다 꺼진다 */
+  outsiders: SoldierRecord[];
+}
+
+export function sortiePerks(vm: SquadVm, members: readonly SoldierRecord[]): SortiePerks {
+  const b = squadBenefit(vm.squads ?? [], members);
+  const squad = vm.squads?.find((q) => q.id === b.squadId);
+  const on = b.status === 'active' || b.status === 'no_officer';
+  const officer = members.find((s) => s.id === b.leaderId);
+  const leader = officer ?? (on ? members.find((s) => s.rank === COMMAND.succession.minRank) : undefined);
+  const role = leader && recordRole(leader);
+  const level = squadLevel(squad?.points ?? 0);
+  return {
+    skill: { on, specialty: findSquadSpecialty(squad?.specialty) ?? null, rank: squadPerks(level).skillRank, level },
+    command: leader && role ? { leader, acting: !officer, order: COMMAND_ORDERS[role] } : null,
+    rankBonus: officer ? bonusText(officer.rank) : null,
+    outsiders: members.filter((s) => b.outsiders.includes(s.id)),
+  };
 }
 
 /** 분대장 계급 보너스 설명 (장교 계급마다 다르다) */

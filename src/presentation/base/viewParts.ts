@@ -56,6 +56,10 @@ export interface BaseCallbacks {
   onSquadRename?(squadId: string, name: string): void;
   onSquadDisband?(squadId: string): void;
   onSquadEmblem?(squadId: string, emblemId: string): void;
+  /** 특기 바꾸기 (무료, 언제든). 다른 분대가 쓰는 특기는 메타가 막는다 */
+  onSquadSpecialty?(squadId: string, specialtyId: string): void;
+  /** 분대장 임명. null 이면 계급이 가장 높은 장교로 되돌린다 */
+  onSquadLeader?(squadId: string, soldierId: string | null): void;
   /** 병영의 대원 창으로 (분대 그림에서 대원을 누를 때) */
   onShowSoldier?(soldierId: string): void;
   /** 일반 모집 신청 (결정 84) */

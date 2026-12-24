@@ -75,6 +75,8 @@ import {
   recruitBlock,
   requestRecruit,
   setSquadEmblem,
+  setSquadSpecialty,
+  appointSquadLeader,
   returnCandidate,
   returnReward,
   supportCount,
@@ -507,6 +509,9 @@ function squadViews(c: CampaignState): SquadView[] {
     successes: q.successes,
     kills: q.kills,
     fallen: q.fallenIds.map((id) => c.memorial.find((m) => m.id === id)?.name ?? '이름을 알 수 없는 대원'),
+    specialty: q.specialty,
+    points: q.points,
+    ...(q.leaderId ? { leaderId: q.leaderId } : {}),
   }));
 }
 
@@ -701,6 +706,13 @@ export const campaignActions = {
   squadEmblem(c: CampaignState, squadId: string, emblemId: string): AdapterResult {
     return fromMeta(setSquadEmblem(c, squadId, emblemId));
   },
+  /** 분대 특기 바꾸기와 분대장 임명 (18 문서 2·4절). soldierId 가 null 이면 자동(계급이 가장 높은 장교)으로 돌린다 */
+  squadSpecialty(c: CampaignState, squadId: string, specialtyId: string): AdapterResult {
+    return fromMeta(setSquadSpecialty(c, squadId, specialtyId));
+  },
+  squadLeader(c: CampaignState, squadId: string, soldierId: string | null): AdapterResult {
+    return fromMeta(appointSquadLeader(c, squadId, soldierId));
+  },
   /** 일반 모집 신청 (결정 84) */
   requestRecruit(c: CampaignState): AdapterResult {
     return fromMeta(requestRecruit(c), [`신병 모집을 신청했다 — ${RECRUITMENT.days}일 뒤 한 명이 온다`]);
@@ -857,6 +869,8 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
       disband: (id) => run(campaignActions.squadDisband(c(), id)),
       assign: (id, squadId) => run(campaignActions.squadAssign(c(), id, squadId)),
       emblem: (id, emblem) => run(campaignActions.squadEmblem(c(), id, emblem)),
+      specialty: (id, specialty) => run(campaignActions.squadSpecialty(c(), id, specialty)),
+      leader: (id, soldierId) => run(campaignActions.squadLeader(c(), id, soldierId)),
     },
     requestRecruit: () => run(campaignActions.requestRecruit(c())),
     craft: (id) => run(campaignActions.craft(c(), id)),
