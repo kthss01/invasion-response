@@ -84,7 +84,18 @@ await shot('1-ground-lab');
 // 시험 규칙 켜고 끄기 (뱀서 전환·체력 칸·일반인)와 유전자 접는 칸
 const ruleOn = async (f) => (await page.locator(`[data-field="${f}"]`).first().getAttribute('aria-pressed')) === 'true';
 check('시험 규칙 세 칸 (기본 끔)', !(await ruleOn('survivorShift')) && !(await ruleOn('hpCells')) && !(await ruleOn('bystanders')));
+// 칸 규칙 글이 있는 능력 중 화면에 있는 첫 단추 (healthCells.ts ABILITY_TEXT 의 일부)
+const cellTitle = () => ev(() => {
+  for (const id of ['support_medic_kit', 'assault_grit', 'assault_hold_on', 'support_rally', 'assault_quick_recover', 'support_field_care']) {
+    const b = document.querySelector(`[data-ability="${id}"]`);
+    if (b) return { id, title: b.getAttribute('title'), name: b.textContent };
+  }
+  return null;
+});
+const cellBefore = await cellTitle();
 await page.locator('[data-field="hpCells"]').first().click();
+const cellAfter = await cellTitle();
+check('체력 칸을 켜면 능력 설명이 칸 규칙 글로', cellBefore !== null && cellAfter !== null && cellAfter.title !== cellBefore.title && cellAfter.title.includes('칸'), JSON.stringify([cellBefore, cellAfter]));
 await page.locator('[data-field="bystanders"]').first().click();
 saved = JSON.parse(await ev((k) => localStorage.getItem(k), SANDBOX_KEY));
 check('체력 칸·일반인 켜기 저장', saved.ground.hpCells === true && saved.ground.bystanders === true && saved.ground.survivorShift === false);

@@ -4,6 +4,7 @@
 import './sandbox.css';
 import { findScenario } from '../../sandbox/scenarios';
 import { findAugment, SANDBOX_AUGMENTS, normalizeAugments } from '../../sandbox/augments';
+import { cellAbilityText } from '../../content/healthCells';
 import { abilityOptions } from '../../content/classes';
 import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';
@@ -413,7 +414,7 @@ export class SandboxScreen {
     const setSquad = (squad: SandboxSoldierConfig[]): void => this.set({ ...c, ground: { ...c.ground, squad } });
     c.ground.squad.forEach((s, i) => {
       const put = (next: SandboxSoldierConfig): void => setSquad(c.ground.squad.map((x, j) => (j === i ? next : x)));
-      body.append(this.soldierCard(s, i, put, c.ground.squad.length > 1 ? () => setSquad(c.ground.squad.filter((_, j) => j !== i)) : null));
+      body.append(this.soldierCard(s, i, put, c.ground.squad.length > 1 ? () => setSquad(c.ground.squad.filter((_, j) => j !== i)) : null, c.ground.hpCells));
     });
     if (c.ground.squad.length < SANDBOX_SQUAD_MAX) {
       const last = c.ground.squad[c.ground.squad.length - 1];
@@ -422,7 +423,8 @@ export class SandboxScreen {
     return root;
   }
 
-  private soldierCard(s: SandboxSoldierConfig, i: number, put: (s: SandboxSoldierConfig) => void, remove: (() => void) | null): HTMLElement {
+  /** cells: 체력 칸 규칙(설계 17)을 켰으면 능력 이름·설명을 칸 규칙 글(cellAbilityText)로 보인다 */
+  private soldierCard(s: SandboxSoldierConfig, i: number, put: (s: SandboxSoldierConfig) => void, remove: (() => void) | null, cells = false): HTMLElement {
     const card = el('article', `sbx-soldier cls-${s.classId}`, undefined, { 'data-soldier': String(i) });
     const head = el('div', 'sbx-soldier-head');
     head.append(el('b', undefined, `대원 ${i + 1}`), el('span', undefined, `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`));
@@ -464,10 +466,11 @@ export class SandboxScreen {
         for (const a of opts) {
           const on = have.includes(a.id);
           const fixed = opts.length === 1;
-          const b = button(a.name, () => {
+          const text = cells ? cellAbilityText(a.id) : null; // 칸 규칙에서 달라지는 능력만 글이 있다
+          const b = button(text?.name ?? a.name, () => {
             if (fixed || on) return;
             put(normalizeSoldier({ ...s, picks: [...s.picks.filter((p) => !opts.some((o) => o.id === p)), a.id] }));
-          }, `sbx-ab${on ? ' on' : ''}${fixed ? ' fixed' : ''}`, { 'data-ability': a.id, 'aria-pressed': String(on), title: a.description });
+          }, `sbx-ab${on ? ' on' : ''}${fixed ? ' fixed' : ''}`, { 'data-ability': a.id, 'aria-pressed': String(on), title: text?.description ?? a.description });
           row.append(b);
         }
         abil.append(row);
