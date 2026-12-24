@@ -130,13 +130,17 @@ export function findCommandLeader(squad: readonly { id?: string; rank: RankIndex
   return best;
 }
 
-/** 지금 적용 중인 지휘 보너스: 지휘하는 장교가 활동 중일 때만 (classes.ts commandBonus). 지휘 대행이면 일부만 받는다 */
-export function activeCommand(state: RunState): { aim: number; bleedOutSec: number; will: number } | null {
-  const leader = state.squad[commandingIndex(state)];
-  if (!leader || leader.state !== 'active') return null;
-  const b = commandBonus(leader.rank);
+/** 이 계급의 대원이 지금 지휘하면 분대가 받는 보너스 (classes.ts commandBonus). 지휘 대행이면 일부만 받는다. 장교가 아니면 null. HUD 도 이 값을 보인다 */
+export function rankBonus(state: RunState, rank: RankIndex): { aim: number; bleedOutSec: number; will: number } | null {
+  const b = commandBonus(rank);
   const mul = (state.launch.campaignMods?.commandBonusMul ?? 1) * commandShare(state); // 개량 공방 지휘 체계 분석, 지휘 대행
   return b && mul !== 1 ? { aim: b.aim * mul, bleedOutSec: b.bleedOutSec * mul, will: b.will * mul } : b;
+}
+
+/** 지금 적용 중인 지휘 보너스: 지휘하는 대원이 활동 중일 때만 */
+export function activeCommand(state: RunState): { aim: number; bleedOutSec: number; will: number } | null {
+  const leader = state.squad[commandingIndex(state)];
+  return leader && leader.state === 'active' ? rankBonus(state, leader.rank) : null;
 }
 
 /** 출격 대원 → 런 대원 */
@@ -433,11 +437,11 @@ function counterShock(state: RunState, s: Soldier): void {
 
 /** HP 0 → 쓰러짐. 업고 있던 대원은 그 자리에 떨어지고 남은 출혈 시간부터 다시 흐른다. */
 function downSoldier(state: RunState, s: Soldier): void {
-  // 지휘 보너스는 쓰러지는 순간 분대장이 활동 중일 때 붙는다(분대장 자신이 쓰러지면 없음)
-  const cmd = activeCommand(state);
   s.state = 'downed';
   s.hp = 0;
   s.downedCount += 1;
+  // 지휘 보너스는 쓰러지는 순간 지휘하는 대원이 활동 중일 때 붙는다. 쓰러짐으로 바꾼 뒤에 읽으므로 지휘하던 자신이 쓰러지면 없다
+  const cmd = activeCommand(state);
   // 생명선(활동 중인 의무병)이면 분대 출혈 시간이 늘어난다
   s.bleed = (s.bleedMax + (cmd ? cmd.bleedOutSec + state.balance.squad.bleedTime * state.balance.squad.bleedPerWill * cmd.will : 0)) * bleedMul(state);
   s.fx.downedHeal = 0;
