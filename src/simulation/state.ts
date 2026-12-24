@@ -586,7 +586,8 @@ export type GameEvent =
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind; tracer?: boolean }
   /** 저격총 치명타 명중 ("치명!" 표시·전용 소리, 12.9) */
   | { type: 'critHit'; index: number; id?: number; x: number; y: number; damage: number }
-  | { type: 'explosion'; x: number; y: number; radius: number; push?: number }
+  /** cone = 한쪽으로 터진 폭발 (기갑병의 기뢰): (dirX, dirY) 쪽으로 길이 length, 반각 half(rad)의 부채꼴에도 파편이 튄다 */
+  | { type: 'explosion'; x: number; y: number; radius: number; push?: number; cone?: { dirX: number; dirY: number; length: number; half: number } }
   /** 섬광탄이 터졌다 (결정 94) */
   | { type: 'flashBurst'; x: number; y: number; radius: number; targets: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }

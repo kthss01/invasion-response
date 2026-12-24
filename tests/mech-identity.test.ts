@@ -321,6 +321,46 @@ describe('수리 안개', () => {
   });
 });
 
+describe('기뢰 살포', () => {
+  const N = M.mines;
+
+  it('앞쪽에 5개를 부채꼴 벽으로 뿌리고 10개를 넘기지 않는다', () => {
+    const s = only(field([mech(3, ['mech_mines'])]), 'mech_mines');
+    const m = s.squad[0];
+    record(s, 0.5);
+    for (const y of [-60, -20, 20, 60]) dummy(s, m.x + 300, y);
+    const ev: GameEvent[] = [];
+    for (let i = 0; i < 30 && of(ev, 'mechMineLaid').length === 0; i++) ev.push(...record(s, DT));
+    const laid = of(ev, 'mechMineLaid');
+    expect(laid).toHaveLength(N.count);
+    for (const e of laid) {
+      expect(Math.hypot(e.x - m.x, e.y - m.y)).toBeCloseTo(N.distance, 3);
+      expect((e.x - m.x) * e.dirX + (e.y - m.y) * e.dirY).toBeCloseTo(N.distance, 3); // 파편은 바깥쪽
+      expect(e.dirX).toBeGreaterThan(0.5); // 모두 적이 오는 쪽
+    }
+    // 이웃한 기뢰 사이로 적이 지나가면 하나는 밟는다
+    for (let i = 1; i < laid.length; i++) expect(Math.hypot(laid[i].x - laid[i - 1].x, laid[i].y - laid[i - 1].y)).toBeLessThan((N.triggerRadius + 12) * 2);
+    record(s, 25);
+    expect(s.mechFx!.mines.length).toBeLessThanOrEqual(N.max);
+  });
+
+  it('밟히면 파편이 바깥쪽 부채꼴로만 튀고, 폭발 이벤트에 방향·길이·각도가 있다', () => {
+    const s = only(field([mech(3, ['mech_mines'])]), 'mech_mines');
+    s.mechFx!.mines.push({ id: 1, x: 300, y: 0, dirX: 1, dirY: 0, armLeft: 0, left: 9, owner: 0 });
+    const step1 = dummy(s, 300, 0);
+    const out = dummy(s, 300 + N.length - 10, 0);
+    const inside = dummy(s, 300 - N.radius - 40, 0);
+    const side = dummy(s, 300, N.radius + 40);
+    const beyond = dummy(s, 300 + N.length + 40, 0);
+    s.squad[0].abilityStates[0].cooldownLeft = 9; // 새 기뢰는 뿌리지 않는다
+    const ev = record(s, DT * 2);
+    expect(of(ev, 'explosion')).toEqual([{ type: 'explosion', x: 300, y: 0, radius: N.radius, cone: { dirX: 1, dirY: 0, length: N.length, half: N.halfAngle } }]);
+    expect([step1, out].map((e) => e.maxHp - e.hp)).toEqual([N.damage, N.damage]);
+    for (const e of [inside, side, beyond]) expect(e.hp).toBe(e.maxHp);
+    expect(s.mechFx!.mines).toHaveLength(0);
+  });
+});
+
 describe('화염 방사', () => {
   const F = M.flamer;
 

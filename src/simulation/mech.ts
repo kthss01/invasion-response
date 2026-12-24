@@ -43,6 +43,9 @@ export interface MechMine {
   id: number;
   x: number;
   y: number;
+  /** 파편이 튈 쪽: 뿌린 기갑병에서 바깥쪽 (단위 벡터) */
+  dirX: number;
+  dirY: number;
   /** 켜지기까지 / 사라지기까지 남은 초 */
   armLeft: number;
   left: number;
@@ -78,7 +81,8 @@ export type MechEvent =
   | { type: 'mechPunch'; index: number; x: number; y: number; radius: number; x0: number; y0: number; dirX: number; dirY: number; width: number }
   /** 유탄 한 발이 나갔다 (shot = 1부터 of 까지). (tx, ty) = 떨어질 자리, radius = 폭발 반경 */
   | { type: 'mechGrenade'; index: number; shot: number; of: number; x: number; y: number; tx: number; ty: number; radius: number }
-  | { type: 'mechMineLaid'; index: number; x: number; y: number }
+  /** 기뢰 하나를 뿌렸다. (dirX, dirY) = 터질 때 파편이 튈 쪽. 터지면 explosion 에 cone 이 붙어 나온다 */
+  | { type: 'mechMineLaid'; index: number; x: number; y: number; dirX: number; dirY: number }
   | { type: 'mechMist'; index: number; x: number; y: number; radius: number; duration: number }
   | { type: 'mechShock'; index: number; x: number; y: number; radius: number }
   /** 쓰러진 기갑병이 일어남 (soldierRevived 도 함께 난다) */
@@ -264,10 +268,10 @@ function knock(state: RunState, e: Enemy, ux: number, uy: number, dist: number):
   Object.assign(enemyFx(e), { pushX: ux * d, pushY: uy * d, pushLeft: state.balance.items.pushSec });
 }
 
-/** 적이 (ux, uy) 쪽 부채꼴 안인가. 몸에 닿은 적은 방향과 상관없이 안으로 친다 */
-function inFan(s: Soldier, e: Enemy, ux: number, uy: number, cos: number): boolean {
-  const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
-  return d <= s.radius + e.radius || ((e.x - s.x) * ux + (e.y - s.y) * uy) / d >= cos;
+/** 적이 at 에서 (ux, uy) 쪽 부채꼴 안인가. at 의 반경에 닿은 적은 방향과 상관없이 안으로 친다 */
+function inFan(at: { x: number; y: number; radius: number }, e: Enemy, ux: number, uy: number, cos: number): boolean {
+  const d = Math.sqrt(distSq(at.x, at.y, e.x, e.y));
+  return d <= at.radius + e.radius || ((e.x - at.x) * ux + (e.y - at.y) * uy) / d >= cos;
 }
 
 // ─── 막아서기 (18 문서 5절) ────────────────────────────
@@ -463,15 +467,16 @@ function mistWanted(state: RunState, s: Soldier): boolean {
   return state.squad.some((o) => distSq(o.x, o.y, s.x, s.y) <= r * r && (canRepair(o) || (o.state === 'active' && worn(state, o))));
 }
 
+/** 기뢰: 적이 몰린 쪽에 부채꼴 벽으로 뿌린다 */
 function layMines(state: RunState, s: Soldier, f: MechFx): void {
   const c = state.balance.mech.mines;
   const base = Math.atan2(f.frontY, f.frontX);
   for (let i = 0; i < c.count; i++) {
     const a = base + (i - (c.count - 1) / 2) * c.spreadAngle;
-    const at = { x: s.x, y: s.y, radius: 6 };
-    shove(state, at, Math.cos(a) * c.distance, Math.sin(a) * c.distance); // 벽 너머로 떨어지지 않게
-    f.mines.push({ id: f.nextId++, x: at.x, y: at.y, armLeft: c.armSec, left: c.lifeSec, owner: s.index });
-    state.events.push({ type: 'mechMineLaid', index: s.index, x: at.x, y: at.y });
+    const [dirX, dirY] = [Math.cos(a), Math.sin(a)];
+    const at = ahead(state, s, dirX, dirY, c.distance);
+    f.mines.push({ id: f.nextId++, x: at.x, y: at.y, dirX, dirY, armLeft: c.armSec, left: c.lifeSec, owner: s.index });
+    state.events.push({ type: 'mechMineLaid', index: s.index, x: at.x, y: at.y, dirX, dirY });
   }
 }
 
@@ -496,9 +501,11 @@ function updateMines(state: RunState, f: MechFx, dt: number): void {
     }
     if (near(state, mine.x, mine.y, c.triggerRadius).length === 0) continue;
     mine.left = 0;
-    state.events.push({ type: 'explosion', x: mine.x, y: mine.y, radius: c.radius });
-    const damage = suitDamage(state, state.squad[mine.owner], c.damage);
-    for (const e of near(state, mine.x, mine.y, c.radius)) if (sees(state, mine, e)) damageEnemy(state, e, damage, mine.owner, true);
+    const { x, y, dirX, dirY, owner } = mine;
+    state.events.push({ type: 'explosion', x, y, radius: c.radius, cone: { dirX, dirY, length: c.length, half: c.halfAngle } });
+    const damage = suitDamage(state, state.squad[owner], c.damage);
+    const cos = Math.cos(c.halfAngle);
+    for (const e of near(state, x, y, c.length)) if (inFan({ x, y, radius: c.radius }, e, dirX, dirY, cos) && sees(state, mine, e)) damageEnemy(state, e, damage, owner, true);
   }
   f.mines = f.mines.filter((m) => m.left > 0);
 }
