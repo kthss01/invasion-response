@@ -717,7 +717,7 @@ function updateAbilityFire(state: RunState, dt: number): void {
   }
 }
 
-/** 화력 폭풍 불길: tickSec 마다 반경 안 적에게 피해 (폭발 처치로 센다) */
+/** 화력 폭풍 불길: tickSec 마다 반경 안 적에게 피해 (폭발 처치로 센다). 분대 스킬이 남긴 불(owner −1)은 전술처럼 무기 파편을 지킨다 */
 function updateFireZones(state: RunState, dt: number): void {
   const f = state.squadFx;
   if (f.fires.length === 0) return;
@@ -731,7 +731,7 @@ function updateFireZones(state: RunState, dt: number): void {
     for (const e of targets) {
       if (!e.alive) continue;
       const rr = z.radius + e.radius;
-      if (distSq(z.x, z.y, e.x, e.y) < rr * rr) damageEnemy(state, e, z.damage, z.owner, true);
+      if (distSq(z.x, z.y, e.x, e.y) < rr * rr) damageEnemy(state, e, z.damage, z.owner, z.owner >= 0);
     }
   }
   f.fires = f.fires.filter((z) => z.left > 0);

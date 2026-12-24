@@ -64,7 +64,7 @@ export function comboOn(shift: ShiftRun, id: ComboId): boolean {
   return shift.tactics[a] >= SHIFT.comboRank && shift.tactics[b] >= SHIFT.comboRank;
 }
 
-function damageOf(state: RunState, base: number): number {
+export function damageOf(state: RunState, base: number): number {
   return Math.max(1, Math.round(base * state.shift!.power * shiftDamageMul(state)));
 }
 
@@ -76,7 +76,7 @@ function due(f: TacticField, id: TacticId | ComboId, dt: number): boolean {
 }
 
 /** 반경 안의 맞힐 수 있는 적 (해시에는 공중의 강하체가 없다) */
-function inReach(state: RunState, x: number, y: number, r: number, out: Enemy[]): Enemy[] {
+export function inReach(state: RunState, x: number, y: number, r: number, out: Enemy[]): Enemy[] {
   state.hash.query(x, y, r, out, state.balance.boss.radius);
   let w = 0;
   for (const e of out) {
@@ -87,7 +87,7 @@ function inReach(state: RunState, x: number, y: number, r: number, out: Enemy[])
   return out;
 }
 
-function blast(state: RunState, x: number, y: number, radius: number, damage: number, src: TacticBlastSource): void {
+export function blast(state: RunState, x: number, y: number, radius: number, damage: number, src: TacticBlastSource): void {
   state.events.push({ type: 'tacticBlast', x, y, radius, src });
   for (const e of inReach(state, x, y, radius, [])) damageEnemy(state, e, damage);
 }

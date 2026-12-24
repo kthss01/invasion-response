@@ -3,7 +3,9 @@
 // 스킬마다 나가는 때가 다르다. 난수를 쓰지 않는다 (자리와 표적은 적의 배치에서 정한다). 처치는 대원의 기록에 넣지 않는다 (일제 사격만 대원의 탄이다).
 import { squadPerks } from '../content/squadLevels';
 import { SQUAD_SKILL, findSquadSpecialty, type SquadSkillRank, type SquadSpecialtyId } from '../content/squadSpecialties';
+import { blast, comboOn, crowdSpots, damageOf, inReach } from './shiftTactics';
 import type { Enemy, RunState } from './state';
+import { hitsWall, sees } from './walls';
 
 /** 공병의 지뢰 고리에 묻힌 지뢰 */
 export interface SquadMine {
@@ -50,6 +52,11 @@ export type SquadSkillEvent =
   /** 일제 사격 한 번: of 번 가운데 shot 번째(1부터) */
   | { type: 'squadVolley'; tx: number; ty: number; shot: number; of: number };
 
+/** 벽을 따라 갈 수 있는 거리를 재는 걸음 */
+const STEP = 12;
+
+const scratch: Enemy[] = [];
+
 export function createSquadSkill(state: RunState): SquadSkillRun | null {
   const plan = state.launch.squadPlan;
   const def = plan && state.shift?.levels ? findSquadSpecialty(plan.specialty) : undefined;
@@ -71,8 +78,115 @@ export function createSquadSkill(state: RunState): SquadSkillRun | null {
 
 /** 매 틱 한 번 (능력 뒤, 무기 앞) */
 export function updateSquadSkill(state: RunState, dt: number): void {
-  if (!state.squadSkill || dt <= 0) return;
+  const run = state.squadSkill;
+  if (!run || dt <= 0 || state.phase !== 'playing') return;
+  const r = run.rank - 1;
+  run.cooldownLeft = Math.max(0, run.cooldownLeft - dt);
+  run.checkLeft = Math.max(0, run.checkLeft - dt);
+  if (run.id === 'battery') lightFires(state, r, dt);
+  if (run.mines.length > 0) updateMines(state, run, r, dt);
+  if (run.cooldownLeft > 0 || run.checkLeft > 0 || !state.squad.some((s) => s.state === 'active')) return;
+  run.checkLeft = SQUAD_SKILL.checkSec;
+  CAST[run.id]?.(state, run, r);
 }
+
+/** 단계는 배열 자리(0~2)로 넘긴다. 조건이 맞지 않으면 아무것도 하지 않는다 */
+const CAST: Partial<Record<SquadSpecialtyId, (state: RunState, run: SquadSkillRun, r: number) => void>> = { battery: castBattery, sapper: castSapper };
+
+/** 스킬이 나갔다: 횟수를 세고 쿨다운을 다시 건다 */
+function begin(state: RunState, run: SquadSkillRun, tx: number, ty: number, radius: number): void {
+  run.uses += 1;
+  run.pending = false;
+  run.cooldownLeft = run.cooldownMax;
+  state.events.push({ type: 'squadSkill', id: run.id, rank: run.rank, x: state.player.x, y: state.player.y, tx, ty, radius });
+}
+
+/** (x, y)에서 각도 a 로 벽에 막히지 않고 뻗는 거리 */
+function openLength(state: RunState, x: number, y: number, a: number, length: number): number {
+  if (!state.walls) return length;
+  let len = 0;
+  while (len < length && !hitsWall(state, x + Math.cos(a) * (len + STEP), y + Math.sin(a) * (len + STEP))) len += STEP;
+  return Math.min(len, length);
+}
+
+// ─── 이동 탄막 (포병 연락) ───────────
+
+/** 적이 가장 몰린 쪽으로 포탄이 분대 앞에서부터 걸어 나간다. 적이 적어도 보스가 가까우면 보스 쪽으로 나간다 */
+function castBattery(state: RunState, run: SquadSkillRun, r: number): void {
+  const c = SQUAD_SKILL.battery;
+  const p = state.player;
+  const near = inReach(state, p.x, p.y, c.range, []);
+  const at = near.length >= c.count ? crowdSpots(state, 1, c.range, c.radius)[0] : near.find((e) => e.kind === 'boss' || e.commander || e.captureHp > 0);
+  if (!at) return;
+  const a = Math.atan2(at.y - p.y, at.x - p.x);
+  const open = openLength(state, p.x, p.y, a, c.to);
+  let end = { x: p.x, y: p.y };
+  for (let i = 0; i < c.shells[r]; i++) {
+    const d = c.from + ((c.to - c.from) * i) / (c.shells[r] - 1);
+    if (d > open && i > 0) break; // 벽 너머로는 떨어지지 않는다
+    end = { x: p.x + Math.cos(a) * Math.min(d, open), y: p.y + Math.sin(a) * Math.min(d, open) };
+    const left = c.delay + i * c.stagger;
+    state.shift!.field.shells.push({ ...end, left, total: left, radius: c.radius, damage: c.damage, src: 'squadShell' });
+  }
+  begin(state, run, end.x, end.y, c.radius);
+}
+
+/** 3단계: 포탄이 떨어지는 틱에 그 자리에 불을 남긴다 (포탄은 같은 틱 뒤쪽의 shiftTactics.ts updateShells 가 터뜨린다) */
+function lightFires(state: RunState, r: number, dt: number): void {
+  const c = SQUAD_SKILL.battery;
+  if (c.fireSec[r] <= 0) return;
+  const { tickSec } = state.balance.abilityFx.firestorm;
+  for (const s of state.shift!.field.shells) {
+    if (s.src !== 'squadShell' || s.left - dt > 0) continue;
+    state.squadFx.fires.push({ x: s.x, y: s.y, radius: c.radius, left: c.fireSec[r], tickLeft: tickSec, damage: damageOf(state, c.fireDps * tickSec), owner: -1 });
+  }
+}
+
+// ─── 지뢰 고리 (공병) ───────────
+
+/** 분대 둘레에 지뢰를 고르게 묻는다. 벽에 가린 자리는 건너뛴다. 앞서 묻은 지뢰는 치운다 */
+function castSapper(state: RunState, run: SquadSkillRun, r: number): void {
+  const c = SQUAD_SKILL.sapper;
+  const p = state.player;
+  if (inReach(state, p.x, p.y, c.range, scratch).length < c.count) return;
+  const mines: SquadMine[] = [];
+  for (let slot = 0; slot < c.mines[r]; slot++) {
+    const a = (slot / c.mines[r]) * Math.PI * 2 - Math.PI / 2;
+    const at = { x: p.x + Math.cos(a) * c.ring, y: p.y + Math.sin(a) * c.ring };
+    if (!hitsWall(state, at.x, at.y) && sees(state, p, at)) mines.push({ ...at, arm: c.arm, left: c.lifeSec, slot, fuse: -1 });
+  }
+  if (mines.length === 0) return;
+  run.mines = mines;
+  begin(state, run, p.x, p.y, c.ring);
+}
+
+/** 켜진 지뢰는 밟히면 터진다. 3단계면 터진 지뢰의 양옆이 차례로 이어 터진다 */
+function updateMines(state: RunState, run: SquadSkillRun, r: number, dt: number): void {
+  const c = SQUAD_SKILL.sapper;
+  const { field } = state.shift!;
+  const blown: number[] = [];
+  for (const m of run.mines) {
+    m.left -= dt;
+    if (m.left <= 0) continue;
+    if (m.arm > 0) {
+      m.arm = Math.max(0, m.arm - dt);
+      continue;
+    }
+    if (m.fuse >= 0 ? (m.fuse -= dt) > 0 : inReach(state, m.x, m.y, c.trigger, scratch).length === 0) continue;
+    m.left = 0; // 터졌다. 아래에서 거둔다
+    blown.push(m.slot);
+    field.sureBlast = comboOn(state.shift!, 'minefield'); // 연쇄 지뢰밭 조합은 이 지뢰에도 걸린다
+    blast(state, m.x, m.y, c.radius, damageOf(state, c.damage), 'squadMine');
+    field.sureBlast = false;
+  }
+  if (c.chain[r]) {
+    const last = c.mines[r] - 1;
+    for (const m of run.mines) if (m.fuse < 0 && blown.some((s) => Math.abs(s - m.slot) === 1 || Math.abs(s - m.slot) === last)) m.fuse = c.chainSec;
+  }
+  run.mines = run.mines.filter((m) => m.left > 0);
+}
+
+// ─── 다른 규칙이 부르는 것 ───────────
 
 /** 분대 레벨이 올랐다 (shift.ts) */
 export function onSkillLevelUp(state: RunState): void {
