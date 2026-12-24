@@ -1,7 +1,7 @@
 // 체력 칸 규칙 (설계 docs/design/17-health-cells.md, 결정 86)
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
-import { cellAbilityText } from '../src/content/healthCells';
+import { cellAbilityText } from '../src/content/cellText';
 import { heavyMarks } from '../src/presentation/cellsView';
 import { squadBarModel } from '../src/presentation/hud/squadBarModel';
 import { woundDuration } from '../src/meta/missions';

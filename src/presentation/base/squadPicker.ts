@@ -1,6 +1,7 @@
 // 출격 칸의 대원 고르기 창 (그림 중심 개편): 브라우저 기본 선택 상자 대신 명단 초상을 눌러 고른다.
 // 출격할 수 없는 대원(부상 등)은 이유와 함께 막힌 채 보인다. 이미 다른 칸에 있는 대원을 고르면 서로 자리를 바꾼다(기존 규칙 그대로).
 // 키보드: 방향키·Home·End 로 초상 사이를 옮기고 Enter 로 고른다. Esc 는 닫기. 상태는 바꾸지 않고 콜백으로만 알린다.
+import { cellPips, soldierCells } from '../cells/soldierCells';
 import './squadPicker.css';
 import { RANK_NAMES } from '../../content/content';
 import { deployBlockText } from '../squads/model';
@@ -64,7 +65,10 @@ export class SquadPicker {
       const state = block ?? (s.id === current ? '지금 이 칸' : other >= 0 ? `${other + 1}번 칸과 교체` : '대기');
       const own = squadOf?.(s.id);
       const tired = fatigueTag(s);
-      b.append(name, el('span', 'sp-sub', `${jobName(s)} · ${RANK_NAMES[s.rank]}`), ...(own ? [el('span', 'sp-sub sp-squad', own)] : []), el('span', 'sp-sub ui-num', `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`), el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
+      const cells = soldierCells(s);
+      const stats = el('span', 'sp-sub ui-num', cells ? undefined : `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`);
+      if (cells) stats.append(cellPips(cells), el('br'), `조준 ${s.aim} · 기동 ${s.mobility}`);
+      b.append(name, el('span', 'sp-sub', `${jobName(s)} · ${RANK_NAMES[s.rank]}`), ...(own ? [el('span', 'sp-sub sp-squad', own)] : []), stats, el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
       if (tired) b.append(tired);
       grid.append(b);
     }

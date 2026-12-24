@@ -1,4 +1,4 @@
-// 체력 칸 규칙의 수치와 글 (설계: docs/design/17-health-cells.md). 모든 수치와 이름은 [잠정]이다.
+// 체력 칸 규칙의 수치 (글은 cellText.ts, 저장된 체력을 칸으로 바꾸는 계산은 cellFit.ts. 설계: docs/design/17-health-cells.md). 모든 수치와 이름은 [잠정]이다.
 // 규칙은 src/simulation/healthCells.ts 가 적용한다. RunLaunch.hpCells 가 없으면 아무것도 쓰지 않는다.
 
 /** 칸 규칙 수치. balance.ts 의 BALANCE.hpCells 로 들어가 측정 도구가 바꿔 볼 수 있다 */
@@ -72,31 +72,3 @@ export const HP_CELLS_BALANCE = {
   /** 부상(쉬는 작전 수): 작전 중 한 번이라도 hurtAt 칸 이하로 몰렸으면 hurt (치료받아도 남는다), 쓰러졌다 돌아오면 downed + (쓰러진 횟수 − 1) */
   wound: { hurtAt: 1, hurt: 1, downed: 2 },
 };
-
-/** 칸 규칙에서 달라지는 능력의 이름과 설명. 표에 없는 능력은 classes.ts 의 글 그대로다 */
-const ABILITY_TEXT: Readonly<Record<string, { name?: string; description: string }>> = {
-  assault_quick_recover: { description: '반경 150 안에 적이 있는 동안 자신과 반경 150 안 동료가 맞을 피해를 가끔 막는다. 맞은 뒤 무적 1.5배, 1.5초 동안 이동 +25%' },
-  assault_grit: { description: '반경 150 안의 적을 20번 처치하면 체력 1칸 회복 (회복한 뒤 20초 동안은 세지 않는다)' },
-  assault_hold_on: { description: '쓰러질 공격을 1칸으로 버티고 2초 무적 (작전당 1회)' },
-  support_medic_kit: { description: '반경 220 안의 다친 대원 한 명을 1칸 회복, 쓰러진 대원 안정화 (14초마다). 맞은 지 3초가 지나야 치료할 수 있고, 치료받은 대원은 20초 뒤에 다시 받는다' },
-  support_field_care: { description: '의무 장비가 한 번에 두 명을 치료한다' },
-  support_combat_stim: { name: '방호 자극제', description: '10초마다 반경 200 안 대원 4초 동안 연사 +25%, 장전 시간 −30%. 보호막이 없는 대원 한 명에게 다음 한 번을 막는 보호막 1칸' },
-  support_long_smoke: { name: '치료 연막', description: '분대가 위급하거나 원거리 적 3 이상이면 6초 연막: 연막 안에서 맞는 탄을 가끔 막고, 마지막 1칸인 대원을 1칸 회복 (작전당 2회)' },
-  support_target_share: { description: '의무병이 맞힌 적이 3초 동안 분대에게 받는 피해 +15%. 의무병이 준 보호막이 깨질 때 적을 더 멀리 밀어낸다' },
-  support_quick_care: { description: '의무 장비 주기 ×0.75' },
-  support_ammo_share: { description: '반경 200 안 대원 장전 시간 −30%. 깨진 보호막을 더 빨리 다시 걸 수 있다' },
-  support_rally: { description: '안정화된 쓰러진 대원을 2칸으로 일으킨다 (작전당 1회)' },
-  support_morale: { description: '대원이 쓰러지면 나머지 대원 6초 동안 피해 +20%, 보호막이 없는 대원 모두에게 보호막 1칸' },
-  support_shelter: { name: '일제 처치', description: '분대 체력이 절반 이하면 서 있는 대원 모두 1칸 회복 (작전당 1회)' },
-  support_combat_care: { name: '이중 방호', description: '보호막을 한 번에 두 명에게 건다. 건 뒤 3초 동안 분대 이동 +15%, 연사 +10%' },
-  support_lifeline: { description: '분대 출혈 시간 +50%. 의무 장비를 두 번 받은 쓰러진 대원은 1칸으로 일어난다' },
-};
-
-/** 칸 규칙에서 읽는 능력 글. 달라지지 않는 능력이면 null */
-export function cellAbilityText(id: string): { name?: string; description: string } | null {
-  return ABILITY_TEXT[id] ?? null;
-}
-
-/** 칸 규칙의 의무병 두 갈래 이름과 설명 */
-export const CELL_SUPPORT_LINES: readonly [string, string] = ['회복', '보호·강화'];
-export const CELL_SUPPORT_NOTES: readonly [string, string] = ['닳은 칸을 채우고 쓰러진 대원을 일으킨다', '맞기 전에 보호막을 걸고 화력을 끌어올린다'];

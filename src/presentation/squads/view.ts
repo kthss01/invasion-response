@@ -1,5 +1,6 @@
 // 분대 메뉴 (결정 80·90, 16 문서): 격납고에 모여 선 분대원 그림에서 배속하고 뺀다. 이름, 출격 기록, 분대 혜택을 함께 보인다.
 // 순수 렌더 함수이고 행동은 콜백으로만 알린다. 전투 중에만 오르는 "분대 레벨"(15 문서)과는 다른 화면이다.
+import { cellPips, soldierCells } from '../cells/soldierCells';
 import './squads.css';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
 import { FATIGUE } from '../../content/fatigue';
@@ -22,7 +23,9 @@ function namePlate(s: SoldierRecord, opts: BaseRenderOptions, note?: string): HT
   name.append(rankBadge(s.rank), el('strong', undefined, s.name));
   const job = el('span', 'sq-job');
   job.append(classBadge(s.classId), el('span', undefined, RANK_NAMES[s.rank]));
+  const cells = soldierCells(s);
   text.append(name, job);
+  if (cells) text.append(cellPips(cells)); // 체력 칸 규칙이면 지금 장비로 나갈 때의 칸. 이름표가 좁아 따로 한 줄을 쓴다
   if (note) text.append(el('span', 'sq-note', note));
   const block = deployBlockText(s);
   if (block) text.append(el('span', 'sq-note tone-risk', block));

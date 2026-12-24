@@ -3,6 +3,8 @@
 // - campaignActions.*: 화면 행동 → 메타 규칙 함수 호출. 입력 캠페인은 바꾸지 않고 "새 캠페인 + 저장 필요 여부"를 돌려준다
 // - bindBaseActions(): BaseScreen 에 넘길 BaseActions 를 만든다. 저장·화면 갱신·출격은 소유자(app.ts)가 콜백으로 처리한다
 // 메타 함수 이름은 src/meta/index.ts 공개 API 를 그대로 쓴다.
+import { abilityName, cellRules, withCellText } from '../../content/cellText';
+import { bodyCellsText } from '../cells/soldierCells';
 import { ABILITIES, RANK_XP, RECRUIT, WEAPON_MAGAZINES, findAbility } from '../../content/classes';
 import { DEFAULT_ARMOR, ITEMS, WEAPON_TIERS, findItem, type ItemDef } from '../../content/items';
 import { STORY_CHAPTER_COUNT, THREAT } from '../../content/missions';
@@ -177,7 +179,7 @@ function gearView(c: CampaignState, def: ItemDef): GearView {
   return {
     id: def.id,
     name: def.name,
-    desc: def.description,
+    desc: withCellText(def).description,
     owned: def.standard ? null : (c.inventory[def.id] ?? 0) + equippedCount(c, def.id),
   };
 }
@@ -224,13 +226,15 @@ function weaponStats(): Partial<Record<WeaponKind, WeaponStatView>> {
   return out;
 }
 
+const abilityView = (a: { id: string; name: string; description: string }): AbilityView => ({ id: a.id, name: a.name, desc: a.description });
+
 function promotions(c: CampaignState): PromotionView[] {
   const out: PromotionView[] = [];
   for (const s of c.roster) {
     const ranks = pendingAbilityRanks(s);
     const choices = pendingAbilityChoices(s);
     if (ranks.length === 0 || choices.length < 2) continue;
-    const view = (a: (typeof choices)[number]): AbilityView => ({ id: a.id, name: a.name, desc: a.description });
+    const view = (a: (typeof choices)[number]): AbilityView => abilityView(withCellText(a));
     out.push({ soldierId: s.id, rank: ranks[0], choices: [view(choices[0]), view(choices[1])], aimGain: 0 });
   }
   return out;
@@ -287,7 +291,7 @@ export function shortageAlerts(c: CampaignState, max = 3): HubAlert[] {
 
 /** 능력 ID 목록 → "의무 장비, 야전 지휘" (모르는 ID 는 그대로) */
 function abilityNames(ids: readonly string[]): string {
-  return ids.map((id) => findAbility(id)?.name ?? id).join(', ');
+  return ids.map(abilityName).join(', ');
 }
 
 /** 협약 요청 납품을 막는 이유 문구 */
@@ -400,7 +404,7 @@ export function soldierLoadout(c: CampaignState, s: CampaignState['roster'][numb
   const gear = (slot: 'armor' | 'item', d: ItemDef): LoadoutOption => ({
     key: d.id,
     name: d.name,
-    desc: d.description,
+    desc: withCellText(d).description,
     stock: d.standard ? null : (c.inventory[d.id] ?? 0),
     equipped: slot === 'armor' ? s.loadout.armor === d.id : s.loadout.items[0] === d.id,
     block: block(slot, d.id),
@@ -432,7 +436,7 @@ function classChoiceView(c: CampaignState): ClassChoiceView {
       return {
         classId: cls,
         trait: classTraitText(classRule(cls).trait),
-        abilities: abilityOptions(cls, 1).map((a) => ({ id: a.id, name: a.name, desc: a.description })),
+        abilities: abilityOptions(cls, 1).map((a) => abilityView(withCellText(a))),
         guns: classGuns(cls).map((g) => findGun(g)?.name ?? g),
         recommended: rec.includes(cls),
       };
@@ -443,12 +447,12 @@ function classChoiceView(c: CampaignState): ClassChoiceView {
 /** 캠페인 상태 → 기지 화면 뷰 모델 */
 export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}): BaseViewModel {
   const abilities: Record<string, AbilityView> = {};
-  for (const a of ABILITIES) abilities[a.id] = { id: a.id, name: a.name, desc: a.description };
+  for (const a of ABILITIES) abilities[a.id] = abilityView(withCellText(a));
   // 고정 능력 등 ABILITIES 밖의 ID 도 이름을 찾는다
   for (const s of c.roster)
     for (const id of s.abilities) if (!abilities[id]) {
       const a = findAbility(id);
-      abilities[id] = { id, name: a?.name ?? id, desc: a?.description ?? '' };
+      abilities[id] = a ? abilityView(withCellText(a)) : { id, name: id, desc: '' };
     }
   const memorial: MemorialEntry[] = c.memorial.map((m) => ({
     name: m.nickname ? `${m.name} 「${m.nickname}」` : m.name,
@@ -462,7 +466,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
   const crafts: CraftView[] = ITEMS.filter((d) => !d.standard && d.craftCost).map((d) => ({
     id: d.id,
     name: d.name,
-    desc: d.description,
+    desc: withCellText(d).description,
     cost: d.craftCost!,
     unlocked: itemUnlocked(c, d),
     owned: c.inventory[d.id] ?? 0,
@@ -585,10 +589,10 @@ export function rescueView(c: CampaignState): RescueView {
         background: findBackground(x.background)?.name ?? '시민',
         region: candidateRegionName(x),
         aptitude: apt.name,
-        aptitudeText: `${apt.text} · 생존 경험 +${RESCUE_RULES.enlistXp}`,
+        aptitudeText: `${cellRules() && apt.bonus.maxHp ? '진급하면 체력 칸이 빨리 는다' : apt.text} · 생존 경험 +${RESCUE_RULES.enlistXp}`,
         ...(apt.suggests ? { suggests: CLASS_NAMES[apt.suggests] } : {}),
         willing: x.willing,
-        stats: [['조준', x.aim], ['체력', x.maxHp], ['기동', x.mobility], ['의지', x.will]],
+        stats: [['조준', x.aim], ['체력', cellRules() ? bodyCellsText(x.maxHp) : x.maxHp], ['기동', x.mobility], ['의지', x.will]],
         enlistBlock: !x.willing ? '입대를 원하지 않아 영입할 수 없다' : full ? `명단이 가득 찼다 (${RECRUIT.rosterMax}명). 자리가 나면 영입할 수 있다` : null,
         returnText: returnRewardText(returnReward(c, x)),
       };

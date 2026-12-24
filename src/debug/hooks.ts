@@ -1,5 +1,6 @@
 // 개발·E2E 전용 검증 훅. 프로덕션 빌드에는 포함되지 않는다 (main.ts 의 import.meta.env 조건).
 // 실시간 6분을 기다리지 않고 브라우저에서 흐름을 검증하기 위해 시뮬레이션을 직접 진행시킨다.
+import { CAMPAIGN_RULES } from '../content/campaignRules';
 import type { App } from '../app/app';
 import { createEnemy } from '../simulation/enemies';
 import { chooseUpgrade } from '../simulation/progression';
@@ -77,6 +78,8 @@ function objectiveSummary(s: RunState) {
 
 export function installDebugHooks(app: App): void {
   const hooks = {
+    /** 캠페인 규칙 (결정 91). 켬·끔 화면을 검사할 때 값을 바꾼 뒤 화면을 다시 그린다 */
+    campaignRules: CAMPAIGN_RULES,
     app,
     /** 실내 맵 데이터. startCampaignRun 에 넘기는 출격 입력의 interior 로 쓴다 */
     interior: (id: InteriorId, seed: number) => INTERIORS[id](seed),
@@ -99,7 +102,14 @@ export function installDebugHooks(app: App): void {
     tank(hp = 1e9): void {
       const s = app.state;
       if (!s) return;
-      for (const m of s.squad) if (m.state === 'active') m.hp = m.maxHp = hp;
+      for (const m of s.squad) {
+        if (m.state !== 'active') continue;
+        // 체력 칸 규칙에서는 hp 가 칸 수라 큰 값을 넣으면 화면이 그만큼 그린다. 대신 맞지 않게 한다
+        if (m.cells) {
+          m.invuln = hp;
+          m.cells.invulnFull = hp * 2; // 피격 번쩍임이 나지 않게
+        } else m.hp = m.maxHp = hp;
+      }
       syncAnchor(s);
     },
     /** 활동 중인 대원을 모두 쓰러뜨린다 (전멸). 다음 스텝에서 패배로 판정된다. */
@@ -108,8 +118,11 @@ export function installDebugHooks(app: App): void {
       if (!s) return;
       for (const m of s.squad) {
         if (m.state !== 'active') continue;
-        m.invuln = 0;
-        damageSoldier(s, m, 1e12);
+        // 체력 칸 규칙에서는 한 번에 한두 칸씩 잃는다
+        for (let i = 0; i < 40 && m.state === 'active'; i++) {
+          m.invuln = 0;
+          damageSoldier(s, m, 1e12);
+        }
       }
     },
     /** 철수 요청 (일시정지 중 X 키와 같다) */

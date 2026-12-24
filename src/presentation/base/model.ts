@@ -2,6 +2,7 @@
 // 캠페인 상태(작업 B, src/meta)는 아직 없으므로 공통 계약(src/squad/contract.ts) 타입으로만 구성한다.
 // 메타 쪽이 올라오면 "캠페인 상태 → BaseViewModel" 변환 함수 하나만 만들면 화면을 그대로 쓸 수 있다.
 // 장착·제작·연구의 실제 규칙 판정은 메타 쪽 책임이다. 여기서는 표시와 출격 입력 조립만 한다.
+import { cellRules, everyNth } from '../../content/cellText';
 import type { SquadEmblemId } from '../../content/squads';
 import type { HubAlert } from './hubSummary';
 import type { MissionIntelView } from './missionIntel';
@@ -245,7 +246,7 @@ export interface RescueRow {
   /** 어울리는 병과 이름 */
   suggests?: string;
   willing: boolean;
-  stats: [string, number][];
+  stats: [string, number | string][];
   /** 영입할 수 없는 사유. 없으면 null */
   enlistBlock: string | null;
   /** 귀향 보상 문구 */
@@ -792,9 +793,11 @@ export interface ClassChoiceView {
 export function classTraitText(t: { maxHp: number; mobility: number; defense: number }): string {
   const sign = (n: number): string => (n > 0 ? `+${n}` : String(n));
   const parts: string[] = [];
-  if (t.maxHp) parts.push(`체력 ${sign(t.maxHp)}`);
+  // 칸 규칙에서는 체력 10이 칸 하나가 되지 않는다. 진급하며 칸이 느는 때가 당겨지거나 밀릴 뿐이다
+  const cells = cellRules();
+  if (t.maxHp) parts.push(cells ? `체력 칸이 ${t.maxHp > 0 ? '빨리' : '늦게'} 는다` : `체력 ${sign(t.maxHp)}`);
   if (t.mobility) parts.push(`기동 ${sign(t.mobility)}`);
-  if (t.defense) parts.push(`방어 ${sign(t.defense)}%`);
+  if (t.defense) parts.push(cells ? `맞을 공격을 ${everyNth(t.defense / 100)} 막는다` : `방어 ${sign(t.defense)}%`);
   return parts.length ? parts.join(' · ') : '보정 없음';
 }
 

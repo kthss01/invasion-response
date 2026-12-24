@@ -1,5 +1,6 @@
 // 기지 정비소 화면: 제작(목록 + 고른 장비 상세 + 창고), 개량 공방, 협약 납품과 위성. 순수 렌더 함수이고 행동은 콜백으로만 알린다.
 // 결정 57: 무엇을 왜 만드는지(좋아지는 수치), 무엇이 모자라고 어디서 얻는지가 먼저 보이게 한다.
+import { withCellText } from '../../content/cellText';
 import { itemName } from '../../content/content';
 import type { FoundryView } from '../../meta/foundry';
 import { costChip, costChips, costTable, facilityHead, fold, groupHead, guideCard, meter, needList, picture, shortKeys, sourceList } from './facilityParts';
@@ -300,7 +301,7 @@ function foundryRow(f: FoundryView, cb: BaseCallbacks): HTMLElement {
   const name = el('strong', undefined, f.def.name);
   name.append(el('span', `ui-tag ${FOUNDRY_TONES[f.status]}`.trim(), FOUNDRY_STATE_NAMES[f.status]));
   row.append(picture(f.def.id, 'row'));
-  info.append(name, el('span', 'subtitle', f.def.description));
+  info.append(name, el('span', 'subtitle', withCellText(f.def).description));
   if (f.status === 'locked') info.append(el('span', 'foundry-note', `연구 필요: ${researchName(f.def.prereq)}`));
   if (f.status === 'done' && !f.effectOn) info.append(el('span', 'tone-danger foundry-note', '효과 꺼짐 — 개량 공방이 철거됐다'));
   if (f.status === 'blocked') info.append(el('span', 'tone-danger foundry-note', f.shortages.map((s) => foundryShortageText(s, itemName)).join(' · ')));

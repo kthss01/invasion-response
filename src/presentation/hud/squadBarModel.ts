@@ -11,7 +11,7 @@ import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squa
 import { findGun } from '../../content/guns';
 import { readAmmo, type AmmoView } from '../squadPoseInput';
 import { soldierBuffs, type BuffKind } from '../squadBuffs';
-import { cellAbilityText } from '../../content/healthCells';
+import { cellAbilityText } from '../../content/cellText';
 import { cellsOn } from '../../simulation/healthCells';
 import { conditionOf, type PortraitSubject } from '../portrait/portrait';
 import { marksOf } from '../enhanced/sources';

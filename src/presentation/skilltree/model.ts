@@ -1,10 +1,9 @@
 // 스킬 트리 표시 모델 (결정 54, 07 9.3): 대원(또는 병과 미리보기) → 일병~소령 칸 상태와 능력 상세.
 // DOM 을 만들지 않는 순수 함수다. 능력 선택 규칙(가장 낮은 미선택 계급부터)은 메타 pendingAbilityRanks 를 따른다.
+import { cellRules, cellTrigger, classLines, withCellText } from '../../content/cellText';
 import { BALANCE, type SoldierMods } from '../../content/balance';
 import {
   ABILITIES,
-  CLASS_LINES,
-  CLASS_LINE_NOTES,
   FIXED_ABILITY_RANKS,
   MAX_RANK,
   abilityOptions,
@@ -75,7 +74,7 @@ export function skillTreeModel(s: SkillTreeSubject, previewClass?: CombatClassId
   const columns: SkillRankColumn[] = [];
   for (let r = 1; r <= MAX_RANK; r++) {
     const rank = r as RankIndex;
-    const options = abilityOptions(classId, rank);
+    const options = abilityOptions(classId, rank).map((a) => withCellText(a));
     const fixed = FIXED_ABILITY_RANKS.includes(rank);
     const anyChosen = options.some((a) => owned.has(a.id));
     const cells = options.map((ability): SkillCell => {
@@ -97,8 +96,8 @@ export function skillTreeModel(s: SkillTreeSubject, previewClass?: CombatClassId
     classId,
     className: CLASS_NAMES[classId],
     preview,
-    lines: CLASS_LINES[classId],
-    lineNotes: CLASS_LINE_NOTES[classId],
+    lines: classLines(classId).names,
+    lineNotes: classLines(classId).notes,
     columns,
     pendingRank,
     available: columns.flatMap((c) => c.cells.filter((x) => x.state === 'available').map((x) => x.ability.id)),
@@ -127,13 +126,25 @@ const CONDITION_TEXT: Record<AbilityCondition, string> = {
   sustainedFire: '쉬지 않고 쏠 때',
 };
 
+/** 체력 칸 규칙의 조건 글: HP 수치를 말하지 않는다 */
+const CELL_CONDITION_TEXT: Partial<Record<AbilityCondition, string>> = {
+  squadHpLow: '분대 체력이 낮을 때',
+  rangedThreat: '분대 체력이 절반 이하 또는 원거리 적 3 이상',
+  lethalHit: '쓰러질 공격을 받을 때',
+  onHeal: '보호막을 걸 때',
+};
+
+function conditionText(c: AbilityCondition): string {
+  return (cellRules() ? CELL_CONDITION_TEXT[c] : undefined) ?? CONDITION_TEXT[c];
+}
+
 /** 발동 방식 한 줄 ("쿨다운 12초 · 반경 150 안에 적 3 이상") */
 export function triggerText(a: AbilityDef): string {
-  const t = a.trigger;
-  if (t.kind === 'passive') return t.condition && t.condition !== 'always' ? `자동 · ${CONDITION_TEXT[t.condition]}` : '항상 켜짐';
+  const t = cellRules() ? cellTrigger(a) : a.trigger;
+  if (t.kind === 'passive') return t.condition && t.condition !== 'always' ? `자동 · ${conditionText(t.condition)}` : '항상 켜짐';
   const dur = t.durationSec ? ` · ${t.durationSec}초 지속` : '';
-  if (t.kind === 'cooldown') return `${t.cooldownSec}초마다 · ${CONDITION_TEXT[t.condition]}${dur}`;
-  return `작전당 ${t.uses}회 · ${CONDITION_TEXT[t.condition]}${dur}`;
+  if (t.kind === 'cooldown') return `${t.cooldownSec}초마다 · ${conditionText(t.condition)}${dur}`;
+  return `작전당 ${t.uses}회 · ${conditionText(t.condition)}${dur}`;
 }
 
 export interface GunFitView {
@@ -164,6 +175,9 @@ export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): Sta
   const mods: Partial<SoldierMods> = BALANCE.abilities[a.id] ?? {};
   const out: StatChange[] = [];
   const g = gunStats(gun, s.loadout.weaponTier);
+  const cells = cellRules(); // 체력 칸 규칙: 회복량은 뜻이 없고, 주기와 무적의 기준이 다르다
+  const healSec = cells ? BALANCE.hpCells.medic.interval : BALANCE.classKits.heal.interval;
+  if (cells && a.id === 'support_field_care') out.push({ label: '한 번에 치료하는 대원', from: '1명', to: `${BALANCE.hpCells.medic.fieldCarePatients}명` });
   if (mods.maxHp) out.push({ label: '최대 HP', from: String(s.maxHp), to: String(s.maxHp + mods.maxHp) });
   if (mods.aim) out.push({ label: '조준', from: String(s.aim), to: String(Math.min(100, s.aim + mods.aim)) });
   if (mods.damageReduction) out.push({ label: '받는 피해 감소', from: pct(s.defense / 100), to: pct(s.defense / 100 + mods.damageReduction) });
@@ -175,13 +189,13 @@ export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): Sta
   if (mods.shots) out.push({ label: '한 번에 쏘는 발', from: '1', to: String(1 + mods.shots) });
   if (mods.damageMul) out.push({ label: '한 발 피해', from: '×1', to: `×${mods.damageMul}` });
   if (mods.coneMul && mods.coneMul !== 1 && g.pellets > 1) out.push({ label: '산탄 원뿔', from: '×1', to: `×${mods.coneMul}` });
-  if (mods.healMul) out.push({ label: '회복량', from: '×1', to: `×${mods.healMul}` });
-  if (mods.healIntervalMul) out.push({ label: '회복 주기', from: `${BALANCE.classKits.heal.interval}초`, to: `${num(BALANCE.classKits.heal.interval * mods.healIntervalMul)}초` });
+  if (mods.healMul && !cells) out.push({ label: '회복량', from: '×1', to: `×${mods.healMul}` });
+  if (mods.healIntervalMul) out.push({ label: '회복 주기', from: `${healSec}초`, to: `${num(healSec * mods.healIntervalMul)}초` });
   if (mods.rocketRadiusMul) out.push({ label: '로켓 폭발 반경', from: String(BALANCE.classKits.rocket.radius), to: String(Math.round(BALANCE.classKits.rocket.radius * mods.rocketRadiusMul)) });
   if (mods.rockets) out.push({ label: '한 번에 쏘는 로켓', from: '1', to: String(1 + mods.rockets) });
   if (mods.closeDamageMul) out.push({ label: '근거리 피해', from: '×1', to: `×${mods.closeDamageMul}` });
   if (mods.eliteDamageMul) out.push({ label: '고가치 표적 피해', from: '×1', to: `×${mods.eliteDamageMul}` });
-  if (mods.invulnMul) out.push({ label: '피격 무적 시간', from: '×1', to: `×${mods.invulnMul}` });
+  if (mods.invulnMul) out.push({ label: '피격 무적 시간', from: '×1', to: `×${cells ? Math.min(BALANCE.hpCells.mulMax, mods.invulnMul) : mods.invulnMul}` });
   return out;
 }
 

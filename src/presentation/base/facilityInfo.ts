@@ -1,5 +1,6 @@
 // 시설 화면(정비소·연구실·훈련소)이 보여 줄 설명 데이터 (결정 57): 만들면 좋아지는 수치, 끝나면 열리는 것, 조건과 대상 대원.
 // 캠페인과 콘텐츠 표를 읽기만 하는 순수 함수다. 규칙과 수치는 메타·콘텐츠가 정한다.
+import { cellRules, gearCellEffects, withCellText } from '../../content/cellText';
 import { AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, HULLS } from '../../content/aircraft';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
 import { findFacility, type FacilityId } from '../../content/facilities';
@@ -20,11 +21,12 @@ import { gunStatChips, isDeployable, soldierGun, type CraftView, type Requiremen
 const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);
 const percent = (n: number): number => Math.round(n * 100);
 
-/** 장비 효과를 읽을 수 있는 수치로. 수치가 없으면 빈 배열 */
-export function effectTexts(e: ItemEffect): string[] {
-  const out: string[] = [];
-  if (e.maxHp) out.push(`최대 HP ${signed(e.maxHp)}`);
-  if (e.damageReduction) out.push(`받는 피해 −${percent(e.damageReduction)}%`);
+/** 장비 효과를 읽을 수 있는 수치로. 수치가 없으면 빈 배열. 체력 칸 규칙이면 체력·피해 감소 대신 칸과 보호막을 적는다 */
+export function effectTexts(e: ItemEffect, id = ''): string[] {
+  const cells = cellRules();
+  const out: string[] = cells ? gearCellEffects(id) : [];
+  if (e.maxHp && !cells) out.push(`최대 HP ${signed(e.maxHp)}`);
+  if (e.damageReduction && !cells) out.push(`받는 피해 −${percent(e.damageReduction)}%`);
   if (e.aim) out.push(`조준 ${signed(e.aim)}`);
   if (e.will) out.push(`의지 ${signed(e.will)}`);
   if (e.rangeMul) out.push(`사거리 ${signed(percent(e.rangeMul - 1))}%`);
@@ -82,7 +84,7 @@ export function craftDetail(c: CampaignState, d: ItemDef): Partial<CraftView> {
       out.versus = now ? `${now.cls}이 지금 쓰는 ${gunDisplayName(now.gun, now.tier)}` : `기본 ${gunDisplayName(ref.gun, ref.tier)}`;
     }
   } else {
-    const effects = effectTexts(d.effect);
+    const effects = effectTexts(d.effect, d.id);
     if (effects.length > 0) out.effects = effects;
     const worn = c.roster.flatMap((s) => (d.slot === 'armor' ? [s.loadout.armor] : d.slot === 'item' ? s.loadout.items : []));
     if (worn.length > 0) out.now = countNames(worn.map((id) => findItem(id)?.name ?? id));
@@ -147,11 +149,11 @@ function unlockUse(key: string): string | undefined {
     }
     case 'craft': {
       const item = ITEMS.find((i) => i.unlock === key && i.slot !== 'weapon');
-      return item && `정비소 · ${item.description}`;
+      return item && `정비소 · ${withCellText(item).description}`;
     }
     case 'foundry': {
       const p = findFoundryProject(key);
-      return p && `개량 공방 · ${p.description}`;
+      return p && `개량 공방 · ${withCellText(p).description}`;
     }
     case 'facility': {
       const f = findFacility(id);

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { pinCampaignRules } from './campaign-rules-helper';
 import { listResearch, newCampaign, type CampaignState } from '../src/meta';
 import { defeatBriefing } from '../src/presentation/base/defeat';
 import {
@@ -356,6 +357,7 @@ describe('총기 선택 (결정 35)', () => {
 });
 
 describe('병과 선택 (결정 37)', () => {
+  pinCampaignRules({ hpCells: false }); // 수치로 보이는 화면. 칸 화면은 cell-screens.test.ts
   it('대기 대원·네 병과 카드·추천, 선택하면 일병·병과 총·알림', () => {
     const c = fresh();
     const s = c.roster[0];

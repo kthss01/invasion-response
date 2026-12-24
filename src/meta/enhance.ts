@@ -2,6 +2,7 @@
 // - 작업을 시작하면 재료를 내고 대원은 'enhancing' 이 되어 출격할 수 없다. 하루에 하루씩 줄고, 끝나면 결과를 대원 기록에 적는다.
 // - 시설이 없어지면 그동안 멈춘다. 취소하면 재료 절반을 돌려받는다.
 // 기갑병·감응병 규칙은 이 틀 위에 beginEnhance 로 작업을 올리고 finish 에 결과를 더한다.
+import { withCellText } from '../content/cellText';
 import { findGene, hasGene } from '../content/genes';
 import type { EnhanceKind, ResourceBag, SoldierRecord } from '../squad/contract';
 import { addKey, payBag } from './campaign';
@@ -106,7 +107,7 @@ export function enhanceResultText(c: CampaignState, job: EnhanceJob): { name: st
   const s = c.roster.find((x) => x.id === job.soldierId);
   if (!s) return null;
   const gene = job.gene ? findGene(job.gene.id) : undefined;
-  if (gene) return { name: s.name, result: `유전자 강화: ${gene.name}`, detail: gene.description };
+  if (gene) return { name: s.name, result: `유전자 강화: ${gene.name}`, detail: withCellText(gene).description };
   if (job.mech) return { name: s.name, result: `기갑 개조: ${job.mech.suit}단계`, detail: '' };
   return s.enhance?.psi?.gifted ? { name: s.name, result: '감응 시험: 재능 확인', detail: '다음 작전부터 감응을 쓴다' } : { name: s.name, result: '감응 시험: 재능 없음', detail: '다시 시험할 수 있다' };
 }

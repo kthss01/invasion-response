@@ -1,5 +1,5 @@
 // 기갑병 화면 데이터 (강화 병사 09 4절): 캠페인 → 병영의 개조 칸과 정비소의 기갑 작업대가 읽는 값. 순수 함수이고 DOM 을 모른다.
-import { findAbility } from '../../content/classes';
+import { abilityName, withCellText } from '../../content/cellText';
 import { CLASS_NAMES, itemName } from '../../content/content';
 import { findGene } from '../../content/genes';
 import { MECH_GUN_NAME, MECH_NAME, MECH_SUIT_NAMES, findMechAbility, mechAbilityIds, mechOptions, type MechSuitTier } from '../../content/mech';
@@ -82,7 +82,7 @@ function lackText(rows: readonly CostRow[]): string {
   return `재료 부족: ${rows.filter((r) => r.have < r.need).map((r) => `${itemName(r.key)} ${r.need - r.have}`).join(', ')}`;
 }
 
-const options = (tier: MechSuitTier): MechOptionView[] => mechOptions(tier).map((a) => ({ id: a.id, name: a.name, desc: a.description }));
+const options = (tier: MechSuitTier): MechOptionView[] => mechOptions(tier).map((a) => withCellText(a)).map((a) => ({ id: a.id, name: a.name, desc: a.description }));
 
 function researchFor(unlock: UnlockId): string {
   return RESEARCH.find((r) => r.unlocks.includes(unlock))?.name ?? '필요한 연구';
@@ -98,7 +98,7 @@ function candidate(c: CampaignState, s: SoldierRecord): MechCandidateView | null
   const info = mechConvertInfo(c, s.id);
   if (!info || s.classId === 'rookie' || s.status === 'enhancing') return null;
   const cost = costRows(c, info.cost);
-  const losses = [`${CLASS_NAMES[s.classId]} 능력${info.loss.abilities.length > 0 ? `: ${info.loss.abilities.map((id) => findAbility(id)?.name ?? id).join(', ')}` : ''}`, '병과 총, 방어구, 소형 장비 (낀 것은 창고로 돌아간다)'];
+  const losses = [`${CLASS_NAMES[s.classId]} 능력${info.loss.abilities.length > 0 ? `: ${info.loss.abilities.map(abilityName).join(', ')}` : ''}`, '병과 총, 방어구, 소형 장비 (낀 것은 창고로 돌아간다)'];
   if (info.loss.genes.length > 0) losses.push(`유전자 강화: ${info.loss.genes.map((id) => findGene(id)?.name ?? id).join(', ')}`);
   if (info.loss.psi) losses.push('감응 재능');
   const block = info.block === null ? null : info.block === 'no_facility' ? '기갑 연구실을 먼저 짓는다' : info.block === 'not_enough_materials' ? lackText(cost) : info.block === 'soldier_unavailable' ? '부상이 낫고 기지에 있어야 한다' : META_ERROR_TEXT[info.block];
@@ -116,7 +116,7 @@ function unit(c: CampaignState, s: SoldierRecord): MechUnitView | null {
     from: CLASS_NAMES[s.classId],
     suit: m.suit,
     suitName: m.suit === 0 ? '슈트 없음' : MECH_SUIT_NAMES[m.suit],
-    abilities: ids.map((id) => findMechAbility(id)!).map((a) => ({ id: a.id, name: a.name, desc: a.description })),
+    abilities: ids.map((id) => withCellText(findMechAbility(id)!)).map((a) => ({ id: a.id, name: a.name, desc: a.description })),
     cannon: `${TIER_NAMES[m.weaponTier]} ${MECH_GUN_NAME}`,
     nextSuit: shop.suit && { ...work(c, shop.suit.rebuild ? `${MECH_SUIT_NAMES[shop.suit.tier]} 다시 만들기` : MECH_SUIT_NAMES[shop.suit.tier], shop.suit), rebuild: shop.suit.rebuild, options: shop.suit.rebuild ? [] : options(shop.suit.tier) },
     nextCannon: shop.cannon && work(c, `${TIER_NAMES[shop.cannon.tier]} ${MECH_GUN_NAME}`, shop.cannon),

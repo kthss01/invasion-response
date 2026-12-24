@@ -1,4 +1,5 @@
 // 앱 계층: 화면 상태 전환, 고정 스텝 루프, 입력 연결, 포커스 이탈 처리.
+import { RuleGuide } from '../presentation/guide/ruleGuide';
 import { focusReady, frameOn, focusPoint, gradeCard, PREVIEW_INTRO_SEC, type CardLook } from '../presentation/sandbox/cardLook';
 import { crowdFamilyForChapter } from '../content/visuals';
 import { squadDrawStates } from './squadDraw';
@@ -107,6 +108,8 @@ export class App {
   private runSights = new Set<string>();
   /** 장전 단계 이벤트: 그림과 소리가 같은 순간에 맞춘다 (결정 73) */
   private readonly reloadSteps = new ReloadSteps();
+  /** 체력 칸·분대 레벨 안내 무전 (결정 91) */
+  private readonly ruleGuide = new RuleGuide();
   private levelUpOpenedAt = 0;
   private shownChoicesFor: readonly string[] | null = null;
   private lastTime = 0;
@@ -206,6 +209,7 @@ export class App {
     const state = createRunState(seed, BALANCE, launch);
     this.chapter = state.chapter;
     this.beginRun(state, known);
+    this.ruleGuide.start(state);
     // 스토리 작전은 자기 챕터 번호로, 그 밖은 진행 중인 스토리 챕터의 계통으로 (null 이면 렌더러가 챕터 번호로 정한다)
     this.renderer.setCrowdFamily(launch.mission.story || storyChapter === undefined ? null : crowdFamilyForChapter(storyChapter));
   }
@@ -318,6 +322,7 @@ export class App {
   private beginRun(state: RunState, known: Iterable<string> = []): void {
     this.flow.hideAll(); // 검증 훅이 캠페인 화면 위에서 바로 런을 시작해도 화면이 남지 않게
     this.state = state;
+    this.ruleGuide.start(null); // 캠페인 출격만 startCampaignRun 이 다시 켠다
     this.renderer.reset();
     this.renderer.setKnownAliens(known);
     audio.setSite(placeForMission(state.launch.mission, state.seed)); // 전장 장소 → 환경음 (결정 52)
@@ -662,6 +667,7 @@ export class App {
       for (const s of sights) this.runSights.add(s.key);
     }
     this.campaign.handleEvents(sights.map((s) => ({ type: 'radio' as const, text: s.radio })));
+    this.campaign.handleEvents(this.ruleGuide.lines(state, state.events).map((text) => ({ type: 'radio' as const, text })));
     const reloadSteps = this.reloadSteps.update(state); // 한 프레임에 한 번만 부른다
     noteReloadSteps(reloadSteps);
     audio.onRun(state, reloadSteps); // 이벤트 → 효과음·출혈 박동·전투 음악, 장전 단계마다 장전음 (src/audio)

@@ -6,6 +6,7 @@ import { chooseMission, equip, equipBlock, equippedBy, listMissions, newCampaign
 import { campaignActions, campaignToBaseVm, soldierLoadout } from '../src/presentation/base/campaignAdapter';
 import { changeText, diffStats, loadoutOf, loadoutStats, optionLabel, optionState, previewSoldier, statusNote } from '../src/presentation/loadout/model';
 import { createRunState } from '../src/simulation/state';
+import { pinCampaignRules } from './campaign-rules-helper';
 import { err, ok, rich } from './meta-helpers';
 
 const seed = 2026;
@@ -111,6 +112,7 @@ describe('장비 선택지와 막힌 이유', () => {
 });
 
 describe('바꾸기 전후 수치', () => {
+  pinCampaignRules({ hpCells: false }); // 수치로 보이는 화면. 칸 화면은 cell-screens.test.ts
   it('화면 수치가 작전에 들어간 대원의 수치와 같다 (능력·개량 없음)', () => {
     for (const [cls, gun] of [['assault', 'pumpShotgun'], ['heavy', 'hmg'], ['sniper', 'sniperRifle'], ['support', 'assaultRifle']] as const) {
       for (const [armor, item] of [['armor_basic', 'extended_mag'], ['armor_alloy', 'scope'], ['armor_top', 'vest']] as const) {

@@ -1,5 +1,6 @@
 // 대원 장비 표시 모델 (결정 67): 병영과 출격 준비가 함께 쓰는 선택지·막힌 이유·바꾸기 전후 수치. DOM 을 쓰지 않는다.
 // 장착할 수 있는지는 메타 equipBlock 하나가 정한다(어댑터가 SoldierLoadoutView 로 넘긴다). 여기서는 판정하지 않는다.
+import { soldierCells } from '../cells/soldierCells';
 import { CLASS_NAMES } from '../../content/content';
 import { BALANCE } from '../../content/balance';
 import { DEFAULT_ARMOR, findItem } from '../../content/items';
@@ -97,7 +98,7 @@ export function previewSoldier(s: SoldierRecord, change: EquipChange): SoldierRe
   return { ...s, loadout };
 }
 
-export type StatKey = 'damage' | 'interval' | 'spread' | 'range' | 'magazine' | 'reload' | 'pierce' | 'maxHp' | 'defense' | 'mobility' | 'aim' | 'will';
+export type StatKey = 'damage' | 'interval' | 'spread' | 'range' | 'magazine' | 'reload' | 'pierce' | 'maxHp' | 'defense' | 'shield' | 'mobility' | 'aim' | 'will';
 
 export interface LoadoutStat {
   key: StatKey;
@@ -120,6 +121,7 @@ export function loadoutStats(s: SoldierRecord): LoadoutStat[] {
   const w = squadGunStats(BALANCE, soldierGun(s));
   const tier = BALANCE.weaponTiers[s.loadout.weaponTier];
   const eff = effectiveStats(s);
+  const cells = soldierCells(s);
   let rangeMul = 1;
   let magazineMul = 1;
   for (const id of s.loadout.items) {
@@ -140,8 +142,16 @@ export function loadoutStats(s: SoldierRecord): LoadoutStat[] {
     { key: 'magazine', label: '탄창', text: `${magazine}발`, value: magazine, higherBetter: true },
     { key: 'reload', label: w.reloadPerRound ? '장전(발당)' : '장전', text: `${w.reloadTime}초`, value: w.reloadPerRound ? w.reloadTime * magazine : w.reloadTime, higherBetter: false },
     { key: 'pierce', label: '관통', text: String(w.pierce), value: w.pierce, higherBetter: true },
-    { key: 'maxHp', label: '체력', text: String(eff.maxHp), value: eff.maxHp, higherBetter: true },
-    { key: 'defense', label: '방어', text: `${eff.defense}%`, value: eff.defense, higherBetter: true },
+    // 체력 칸 규칙이면 방어구는 피해를 줄이지 않고 칸과 보호막을 준다
+    ...(cells
+      ? [
+          { key: 'maxHp' as const, label: '체력', text: `${cells.cells}칸`, value: cells.cells, higherBetter: true },
+          { key: 'shield' as const, label: '보호막', text: String(cells.shield), value: cells.shield, higherBetter: true },
+        ]
+      : [
+          { key: 'maxHp' as const, label: '체력', text: String(eff.maxHp), value: eff.maxHp, higherBetter: true },
+          { key: 'defense' as const, label: '방어', text: `${eff.defense}%`, value: eff.defense, higherBetter: true },
+        ]),
     { key: 'mobility', label: '기동', text: String(eff.mobility), value: eff.mobility, higherBetter: true },
     { key: 'aim', label: '조준', text: String(eff.aim), value: eff.aim, higherBetter: true },
     { key: 'will', label: '의지', text: String(eff.will), value: eff.will, higherBetter: true },

@@ -1,0 +1,41 @@
+/* 기지 화면의 대원 체력 칸과 보호막 (설계 17). 색은 ../cellsView.ts CELL_COLORS 와 같다 */
+.cell-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 1em;
+  vertical-align: -0.1em;
+}
+
+.cell-pips i {
+  flex: none;
+  width: 7px;
+  height: 11px;
+  background: #6cf08a;
+  border: 1px solid #0b1119;
+  box-shadow: inset 0 3px 0 rgb(255 255 255 / 35%);
+}
+
+.cell-pips b {
+  flex: none;
+  width: 9px;
+  height: 12px;
+  background: #eef3ff;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+}
+
+.cell-pips i + b {
+  margin-left: 2px;
+}
+
+/* 귀환 보고: 다친 까닭 */
+.debrief-cause {
+  flex-basis: 100%;
+  color: var(--c-caution);
+  font-size: var(--fs-small);
+  text-align: right;
+}
+
+.cell-guard {
+  margin: 4px 0 0;
+}

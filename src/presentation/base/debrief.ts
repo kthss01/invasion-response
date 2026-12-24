@@ -1,6 +1,8 @@
 // 디브리핑(작전 보고) 화면: 런 결과(MissionReport)와 작전 전·후 명단을 묶어 대원별 이번 작전 기록을 보여준다.
 // 처치 수, 명중률(명중 / 사격), 쓰러진 횟수, 받은 피해, 복귀·부상·전사, 진급(계급 상승·병과 배정).
 // buildDebrief 는 순수 함수(테스트 대상), renderDebrief 는 "보기 → DOM" 순수 렌더, DebriefScreen 은 표시·키 입력만 맡는다.
+import { BALANCE } from '../../content/balance';
+import { abilityName, cellRules } from '../../content/cellText';
 import { MECH_NAME } from '../../content/mech';
 import { recordMarks, type EnhancedMarks } from '../enhanced/marks';
 import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
@@ -18,12 +20,13 @@ import type {
   ResourceBag,
   SoldierRecord,
   SoldierRunOutcome,
+  SoldierRunResult,
   WeaponTier,
 } from '../../squad/contract';
 import { button, classBadge, el, rankBadge, type BaseRenderOptions } from './view';
 import { fatigueStage } from '../../content/fatigue';
 import { fatigueTag } from './viewParts';
-import { RANK_XP, findAbility } from '../../content/classes';
+import { RANK_XP } from '../../content/classes';
 import { pendingAbilityRanks } from '../../meta/promotion';
 
 /** 병과 선택 대기 (메타 classChoicePending 과 같은 판정: 신병·이등병·일병 경험치 도달) */
@@ -54,6 +57,10 @@ export interface DebriefSoldierView {
   /** 기갑병이면 슈트를 지켰는가 (잃었으면 false). 기갑병이 아니면 없다 */
   suitKept?: boolean;
   damageTaken: number;
+  /** 체력 칸 규칙으로 싸운 작전이면 true: damageTaken 이 잃은 칸 수다 */
+  cells?: boolean;
+  /** 다친 까닭 (체력 칸 규칙). 부상이 아니면 없다 */
+  woundCause?: string;
   /** 작전 뒤 피로 (결정 80) */
   fatigue?: number;
   /** 이번 작전으로 얻은 경험치 (작전 후 명단이 있을 때) */
@@ -103,6 +110,12 @@ function bagEntries(bag: ResourceBag | undefined): [string, number][] {
   return Object.entries(bag ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0);
 }
 
+/** 다친 까닭 (simulation/healthCells.ts cellWoundMissions 와 같은 순서: 쓰러짐이 먼저) */
+export function woundCause(r: Pick<SoldierRunResult, 'downedCount'>): string {
+  if (r.downedCount > 0) return r.downedCount > 1 ? `${r.downedCount}번 쓰러졌다` : '쓰러졌다';
+  return `마지막 ${BALANCE.hpCells.wound.hurtAt}칸까지 몰렸다`;
+}
+
 export function buildDebrief(
   report: MissionReport,
   mission: Pick<MissionOffer, 'title' | 'kind' | 'region'>,
@@ -112,6 +125,8 @@ export function buildDebrief(
 ): DebriefView {
   const beforeById = new Map(before.map((s) => [s.id, s]));
   const afterById = new Map((after ?? []).map((s) => [s.id, s]));
+  // 칸 규칙의 보고에는 쉬는 작전 수가 들어 있다. 전멸하면 그 값이 없으므로 지금 규칙을 본다
+  const cells = cellRules() || report.soldiers.some((r) => r.woundMissions !== undefined);
   const soldiers: DebriefSoldierView[] = [];
   for (const r of report.soldiers) {
     const b = beforeById.get(r.id);
@@ -137,12 +152,14 @@ export function buildDebrief(
       downedCount: r.downedCount,
       ...(b.enhance?.mech ? { suitKept: !r.suitLost } : {}),
       damageTaken: r.damageTaken,
+      ...(cells ? { cells } : {}),
+      ...(cells && r.outcome === 'wounded' ? { woundCause: woundCause(r) } : {}),
       ...(a?.fatigue ? { fatigue: a.fatigue } : {}),
       xpGained: a ? Math.max(0, a.xp - b.xp) : null,
       promotedTo: promoted,
       newClass: a && a.classId !== b.classId ? a.classId : null,
       // 능력 선택은 기지에서만 하므로 작전 전후 차이는 진급으로 자동 얻은 고정 능력이다
-      grantedAbilities: a ? a.abilities.filter((id) => !b.abilities.includes(id)).map((id) => findAbility(id)?.name ?? id) : [],
+      grantedAbilities: a ? a.abilities.filter((id) => !b.abilities.includes(id)).map(abilityName) : [],
       classChoiceReady: !!a && classChoiceWaiting(a) && !classChoiceWaiting(b),
       abilityChoiceReady: !!a && pendingAbilityRanks(a).length > 0,
       ...((a?.enhance?.psi?.level ?? 0) > (b.enhance?.psi?.level ?? 0) ? { psiLevelUp: a!.enhance!.psi!.level } : {}),
@@ -232,7 +249,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
     stat('명중률', formatAccuracy(s.accuracy), 'accuracy'),
     stat('사격', `${s.shotsHit}/${s.shotsFired}`),
     stat('쓰러짐', String(s.downedCount), s.downedCount > 0 ? 'warn' : ''),
-    stat('피해', String(Math.round(s.damageTaken))),
+    s.cells ? stat('잃은 칸', `${s.damageTaken}칸`, 'lost-cells') : stat('피해', String(Math.round(s.damageTaken))),
   );
   const promo = el('div', 'debrief-promo');
   if (s.promotedTo !== null) {
@@ -245,6 +262,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   } else if (s.outcome === 'kia') {
     promo.append(el('span', 'term-label', '추모 명단에 기록됨'));
   }
+  if (s.woundCause) promo.prepend(el('span', 'debrief-cause', `부상 까닭: ${s.woundCause}`));
   if (s.suitKept === false && s.outcome !== 'kia') promo.append(el('span', 'chip debrief-wounded', '슈트를 잃었다 — 정비소에서 다시 만든다'));
   if (s.psiLevelUp) promo.append(el('span', 'chip goal psi-level-up', `감응 ${s.psiLevelUp}단계 — 능력 선택은 병영에서`));
   if (fatigueStage(s.fatigue).id !== 'fresh') promo.append(fatigueTag(s)!);

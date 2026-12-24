@@ -4,7 +4,7 @@
 import './sandbox.css';
 import { findScenario } from '../../sandbox/scenarios';
 import { findAugment, SANDBOX_AUGMENTS, normalizeAugments } from '../../sandbox/augments';
-import { cellAbilityText } from '../../content/healthCells';
+import { cellAbilityText } from '../../content/cellText';
 import { abilityOptions } from '../../content/classes';
 import { HULLS, AIR_FOUNDRY_EFFECT, AIR_MISSILES, AIR_WEAPONS, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';

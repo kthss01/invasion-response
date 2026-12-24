@@ -1,5 +1,7 @@
 // 대원 강화 창의 표시 모델 (강화 병사 09): 유전자 강화·기갑 개조·감응이 같은 창의 탭으로 들어간다.
 // 메타 규칙(src/meta/enhance.ts)의 판정을 글과 수치로 바꾸기만 한다. DOM 을 쓰지 않는 순수 모듈이다.
+import { everyNth, marrowCells, marrowSec, reviveCells, withCellText } from '../../content/cellText';
+import { soldierCells } from '../cells/soldierCells';
 import { itemName } from '../../content/content';
 import { findGene, GENE_FX, GENE_SLOTS, GENE_SLOT_NAMES, genesOf, type GeneDef } from '../../content/genes';
 import { findResearch } from '../../content/research';
@@ -93,6 +95,7 @@ export function geneChanges(s: SoldierRecord, id: string): EnhanceChange[] {
 /** 수치는 GENE_FX 에서 그대로 읽고, 유전자가 없는 몸과 견준다 */
 function geneEffects(s: SoldierRecord, id: string): EnhanceChange[] {
   const F = GENE_FX;
+  const max = soldierCells(s)?.cells; // 체력 칸 규칙이면 이 대원의 최대 칸
   switch (id) {
     case 'mind_wall':
       return [
@@ -110,10 +113,11 @@ function geneEffects(s: SoldierRecord, id: string): EnhanceChange[] {
     case 'far_eye':
       return [{ label: `먼 적 ${F.farEye.every}번째 명중`, from: '피해 ×1', to: `피해 ×${F.farEye.damageMul}` }];
     case 'second_heart':
-      return [{ label: '쓰러지면', from: '구조를 기다린다', to: `${F.secondHeart.delaySec}초 뒤 HP ${pct(F.secondHeart.hpFrac)}로 일어난다` }];
+      return [{ label: '쓰러지면', from: '구조를 기다린다', to: `${F.secondHeart.delaySec}초 뒤 ${max ? `${reviveCells(max, F.secondHeart.hpFrac)}칸으로` : `HP ${pct(F.secondHeart.hpFrac)}로`} 일어난다` }];
     case 'battle_rush':
       return [{ label: `${F.battleRush.kills}명 처치마다`, from: '없음', to: `주변 피해 +${pct(F.battleRush.damageMul - 1)}, ${F.battleRush.sec}초` }];
     case 'sensing_skin':
+      if (max) return [{ label: '이동 중 맞는 원거리 공격', from: '막지 못한다', to: `${everyNth(1 - F.sensingSkin.rangedMul)} 막는다` }];
       return [{ label: '이동 중 원거리 피해', from: '100%', to: pct(F.sensingSkin.rangedMul) }];
     case 'camo_skin':
       return [{ label: `${F.camoSkin.stillSec}초 멈추면`, from: '가까우면 노린다', to: '다른 대원을 먼저 노린다' }];
@@ -124,7 +128,7 @@ function geneEffects(s: SoldierRecord, id: string): EnhanceChange[] {
       ];
     case 'marrow_legs':
       return [
-        { label: `${F.marrowLegs.calmSec}초 맞지 않으면`, from: '회복 없음', to: `HP ${pct(F.marrowLegs.capFrac)}까지 회복` },
+        { label: `${F.marrowLegs.calmSec}초 맞지 않으면`, from: '회복 없음', to: max ? `약 ${marrowSec()}초마다 1칸, ${marrowCells(max)}칸까지` : `HP ${pct(F.marrowLegs.capFrac)}까지 회복` },
         { label: '부상 기간', from: '100%', to: pct(F.marrowLegs.woundMul) },
       ];
     default:
@@ -159,7 +163,7 @@ function geneOption(c: CampaignState, s: SoldierRecord, def: GeneDef): GeneOptio
     state = 'blocked';
     reason = `모자란 재료: ${short.map((x) => `${x.name} ${x.need - x.have}`).join(', ')}`;
   }
-  return { id: def.id, name: def.name, short: def.short, description: def.description, state, reason, autopsy, cost, days: def.days, changes: geneChanges(s, def.id) };
+  return { id: def.id, name: def.name, short: def.short, description: withCellText(def).description, state, reason, autopsy, cost, days: def.days, changes: geneChanges(s, def.id) };
 }
 
 function jobView(c: CampaignState, s: SoldierRecord): EnhanceJobView | null {

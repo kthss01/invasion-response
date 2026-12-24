@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pinCampaignRules } from './campaign-rules-helper';
 import { itemName } from '../src/content/content';
 import { ITEMS } from '../src/content/items';
 import { RESEARCH, SQUAD_SIZE_UPGRADES } from '../src/content/research';
@@ -19,6 +20,7 @@ function afterChapter(n: number): CampaignState {
 }
 
 describe('정비소 설명 (결정 57)', () => {
+  pinCampaignRules({ hpCells: false }); // 수치로 보이는 화면. 칸 화면은 cell-screens.test.ts
   it('장비 효과를 수치로 적고, 수치가 없으면 비운다', () => {
     expect(effectTexts({ aim: 10, rangeMul: 1.15 })).toEqual(['조준 +10', '사거리 +15%']);
     expect(effectTexts({ maxHp: 50, damageReduction: 0.2, mobility: -10 })).toEqual(['최대 HP +50', '받는 피해 −20%', '기동 −10']);

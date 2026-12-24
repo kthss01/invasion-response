@@ -79,8 +79,11 @@ export function run(state: RunState, seconds: number): void {
 export function wipe(state: RunState): void {
   for (const m of state.squad) {
     if (m.state !== 'active') continue;
-    m.invuln = 0;
-    damageSoldier(state, m, 1e9);
+    // 체력 칸 규칙에서는 아무리 큰 공격도 한 번에 한두 칸이고, 보호막과 막기가 먼저 받는다
+    for (let i = 0; i < 40 && m.state === 'active'; i++) {
+      m.invuln = 0;
+      damageSoldier(state, m, 1e9);
+    }
   }
 }
 

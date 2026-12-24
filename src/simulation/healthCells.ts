@@ -10,6 +10,7 @@
 //   setCells(state, s, max, sh)   몸이 바뀔 때(슈트 등) 최대 칸과 보호막을 새로 정한다. 꺼지면 아무것도 하지 않는다
 //   groundDamage(state, s, dt)    바닥처럼 계속 닳는 피해. 켜진 런 전용 (꺼지면 false → 원래 피해를 준다)
 //   damageSoldier(…, heavy)       맞는 피해는 모두 squad.ts 의 이 함수로 준다. heavy 면 2칸
+import { bodyCellCount, cellFit } from '../content/cellFit';
 import { distSq } from '../core/math';
 import type { DeployedSoldier } from '../squad/contract';
 import { abilityState, hasAbility, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
@@ -60,35 +61,25 @@ export function cellsOn(state: RunState): boolean {
 }
 
 /** 첫 스토리 작전의 완화가 있는 작전인가 (chapters.ts storyEase) */
-function eased(state: RunState): boolean {
+export function eased(state: RunState): boolean {
   return state.launch.mission.story === true && state.launch.threat > 0 && state.chapter.storyEase !== undefined;
 }
 
 /** 저장된 최대 체력 → 몸의 칸 수 */
 export function bodyCells(state: RunState, maxHp: number): number {
-  const c = state.balance.hpCells;
-  return Math.min(c.max, c.base + Math.max(0, Math.floor((maxHp - c.bodyFrom) / c.bodyPer)));
+  return bodyCellCount(state.balance.hpCells, maxHp);
 }
 
 /** 출격: 저장된 체력·방어구·방어(%)를 칸과 보호막으로 바꾼다 (createSoldier 끝) */
 export function fitCells(state: RunState, s: Soldier, d: DeployedSoldier): void {
   if (!cellsOn(state)) return;
   const c = state.balance.hpCells;
-  let cells = 0;
-  let shield = eased(state) ? c.ease.shield : 0;
-  for (const id of [d.loadout.armor, ...d.loadout.items]) {
-    const g = c.gear[id];
-    if (!g) continue;
-    cells += g.cells;
-    shield += g.shield;
-  }
   // 방어구의 피해 감소는 보호막이 됐다. 병과 방어(%)만 남겨 guard 로 쌓는다
   s.mods.damageReduction = Math.min(0.8, Math.max(0, d.defense / 100));
   s.bleedMax *= c.bleedMul;
   s.bleed = s.bleedMax;
-  const suit = s.mech ? c.suitCells[s.mech.suit] : 0; // 기갑병은 조종사의 칸 + 슈트의 칸
-  const body = bodyCells(state, s.mech ? s.mech.pilotHp : d.maxHp + s.mods.maxHp);
-  setCells(state, s, Math.min(c.max, body + cells) + suit, shield);
+  const fit = cellFit(c, { maxHp: s.mech ? s.mech.pilotHp : d.maxHp + s.mods.maxHp, gear: [d.loadout.armor, ...d.loadout.items], suit: s.mech?.suit });
+  setCells(state, s, fit.cells, fit.shield + (eased(state) ? c.ease.shield : 0));
 }
 
 export function setCells(state: RunState, s: Soldier, max: number, shield = 0): void {

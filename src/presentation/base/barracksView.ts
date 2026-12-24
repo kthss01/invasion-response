@@ -1,5 +1,6 @@
 // 기지 병영 화면 (결정 57): 선택을 기다리는 대원, 얼굴이 먼저 보이는 명단, 대원 상세, 병과 선택, 진급, 추모 명단.
 // 순수 렌더 함수이고 행동은 콜백으로만 알린다.
+import { cellPips, guardText, soldierCells } from '../cells/soldierCells';
 import { CLASS_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
@@ -148,22 +149,28 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   // 병과 선택이 남았으면 능력치보다 먼저 보인다 (결정 37)
   if (vm.classChoice?.pending.includes(s.id) && cb.onChooseClass) d.append(classChoicePanel(vm.classChoice, s, ui, cb));
   const stats = el('dl', 'stat-grid');
-  const rows: [string, string][] = [
+  // 체력 칸 규칙이면 지금 장비로 나갈 때의 칸과 보호막을 보인다. 방어(%)는 아래 한 줄에 풀어 적는다
+  const cells = soldierCells(s);
+  const rows: [string, string | HTMLElement][] = [
     ['조준', String(s.aim)],
-    ['체력', String(s.maxHp)],
+    ['체력', cells ? cellPips({ ...cells, shield: 0 }) : String(s.maxHp)],
     ['기동', String(s.mobility)],
     ['의지', String(s.will)],
-    ['방어', `${s.defense}%`],
+    cells ? ['보호막', cells.shield > 0 ? cellPips({ cells: 0, shield: cells.shield }) : '없음'] : ['방어', `${s.defense}%`],
     ['명중률', s.shotsFired > 0 ? `${Math.round((s.shotsHit / s.shotsFired) * 100)}%` : '—'],
     ['작전', String(s.missions)],
     ['처치', String(s.kills)],
   ];
   for (const [k, v] of rows) {
     const cell = el('div');
-    cell.append(el('dt', undefined, k), el('dd', undefined, v));
+    const dd = el('dd');
+    dd.append(v);
+    cell.append(el('dt', undefined, k), dd);
     stats.append(cell);
   }
   d.append(stats);
+  const guard = cells ? guardText(s) : null;
+  if (guard) d.append(el('p', 'subtitle cell-guard', `방어 ${s.defense}%: ${guard}`));
   // 기갑병의 슈트와 능력. 개조하기 전의 화면은 강화 창(presentation/enhance)의 기갑 탭에 있다
   if (isMech) {
     const mech = mechPanel(vm, s.id, cb);

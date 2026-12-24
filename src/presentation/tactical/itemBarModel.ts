@@ -1,4 +1,5 @@
 // 아이템 바 표시 모델 (분대 설계 12.4). 시뮬레이션 상태 → 대원별 소형 장비 칸. DOM 을 쓰지 않는 순수 함수라 테스트할 수 있다.
+import { withCellText } from '../../content/cellText';
 import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
 import { findItem } from '../../content/items';
 import { itemBlockReason, itemSlots, type ItemBlockReason, type ItemUseKind } from '../../simulation/items';
@@ -79,7 +80,8 @@ export function itemBarModel(state: RunState): ItemBarMember[] {
     const slots = itemSlots(s)
       .slice(0, BAR_SLOTS)
       .map((it): ItemBarSlot => {
-        const def = findItem(it.itemId);
+        const item = findItem(it.itemId);
+        const def = item && withCellText(item, state.launch.hpCells === true);
         const reason = itemBlockReason(state, s, it.slot, false);
         const inUse = s.itemAction !== null && s.itemAction.slot === it.slot;
         return {

@@ -1,6 +1,7 @@
 // 기지 화면: "뷰 모델 + 화면 선택 상태 → DOM" 순수 렌더 함수. 상태를 바꾸지 않고, 사용자의 행동은 콜백으로만 알린다.
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 기지 전용 배치는 base.css 에 둔다.
 // 지휘실은 기지 단면도(장르 요소, 전략층 설계 04 1.2절 격자)로 그린다. 원작 아트·UI 배치·로고는 모사하지 않는다.
+import { cellPips, soldierCells } from '../cells/soldierCells';
 import { CLASS_NAMES, DIFFICULTY_NAMES, MATERIAL_NAMES, MISSION_KIND_GOALS, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { createHubGrid, type GroundRoomId, type HubRoom } from '../basebuild/hubGrid';
@@ -443,9 +444,10 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   if (s.id === leader) nameLine.append(el('span', 'leader-mark chip goal', '분대장'));
   // 수치는 칸마다 따로 두어 좁아도 잘리지 않고 줄을 바꾼다
   const stats = el('div', 'slot-stats ui-num', undefined, { title: `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}` });
-  for (const [k, v] of [['체력', s.maxHp], ['조준', s.aim], ['기동', s.mobility]] as const) {
+  const cells = soldierCells(s);
+  for (const [k, v] of [['체력', cells ? cellPips(cells) : String(s.maxHp)], ['조준', String(s.aim)], ['기동', String(s.mobility)]] as const) {
     const chip = el('span', 'slot-stat');
-    chip.append(el('i', undefined, k), ` ${v}`);
+    chip.append(el('i', undefined, k), ' ', v);
     stats.append(chip);
   }
   t.append(nameLine, stats);
