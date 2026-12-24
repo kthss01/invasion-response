@@ -554,6 +554,25 @@ export interface PilotRecord {
   restDays: number;
   /** 배치된 기체 id (없으면 미배치) */
   interceptorId: string | null;
+  /** 고른 비행 특기 (결정 89, content/pilotPerks). 옛 저장에는 없다 */
+  perks?: string[];
+  /** 최근 출격 기록, 새것이 앞 (결정 89) */
+  log?: PilotSortie[];
+}
+
+/** 파일럿의 출격 한 번 (복무 기록 화면용, 결정 89) */
+export interface PilotSortie {
+  day: number;
+  ufoClass: UfoClass;
+  outcome: AirOutcome;
+  /** 몰았던 기체 이름 */
+  craft: string;
+  escortKills: number;
+  xp: number;
+  /** 이 출격으로 오른 계급 */
+  promotedTo?: number;
+  /** 기체를 잃고 탈출했다 */
+  bailedOut?: boolean;
 }
 
 /** 공중전 기체 한 대의 결과 (편대 확장용) */

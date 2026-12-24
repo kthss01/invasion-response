@@ -7,6 +7,7 @@
 // 받은 피해의 출처(모선 탄막·포탑·사격정·몸통 충돌·적 미사일·기뢰), 맞은 탄이 날아온 시간(= 피할 수 있던 시간),
 // 화면 안 적 탄 수(평균·최대)도 함께 낸다.
 //   AIR_MISTAKE=0.3 (편대장 조종의 실수 비율 0~1)  AIR_ORDER=focus|escort|guard (편대 명령, 기본 escort)
+//   AIR_PERKS=spare-flares,roll-counter (비행 특기, 결정 89. 편대원도 같은 특기)
 // 무장 표 전체는 tools/air-weapons.sim.ts 를 쓴다. 이 도구는 등급별 기준 장비 하나만 본다.
 import { test } from 'vitest';
 import { runBot } from '../src/air/botRun';
@@ -33,6 +34,7 @@ const ORDER = env.AIR_ORDER as WingOrder | undefined;
 const CRAFT = Number(env.AIR_CRAFT ?? 1);
 const SKILL_ADD = Number(env.AIR_SKILL ?? 0);
 const SKILL_ABS = env.AIR_SKILL_ABS === undefined ? null : Number(env.AIR_SKILL_ABS);
+const PERKS = env.AIR_PERKS ? env.AIR_PERKS.split(',') : [];
 const NO_ROLL = env.AIR_NOROLL === '1';
 const SRC_NAME: Record<string, string> = { pattern: '탄막', turret: '포탑', gunship: '사격정', rusher: '돌격정', swarm: '군집', shield: '방패정', missile: '미사일', mine: '기뢰' };
 const CLASSES = (env.AIR_UFO ? env.AIR_UFO.split(',') : [...UFO_ORDER]) as UfoClass[];
@@ -67,6 +69,7 @@ test('공중전 등급별 난이도 표', () => {
         reaction: REACT,
         mistake: MISTAKE,
         skills: { aim: skill, maneuver: skill, composure: skill },
+        perks: PERKS,
         wing: Array.from({ length: CRAFT - 1 }, () => ({})),
         alienStage: Number(env.AIR_STAGE ?? 0),
         idle: env.AIR_IDLE === '1',
@@ -108,5 +111,5 @@ test('공중전 등급별 난이도 표', () => {
       `| ${UFOS[u].name} | ${ref.weapon.replace('air-', '')}+${ref.missile.replace('air-', '')}, 숙련 ${skill} | ${CRAFT} | ${pct(times.length, SEEDS)} | ${pct(esc, SEEDS)} | ${pct(lost, SEEDS)} | ${(lostCraft / SEEDS).toFixed(1)} | ${at(times, 0.5)} · ${at(times, 0.8)}초 (${UFOS[u].timeSec}) | ${(hullSum / SEEDS).toFixed(2)} · ${hullMin.toFixed(2)} | ${(taken / SEEDS).toFixed(0)} | ${src || '-'} | ${age}초 | ${(scrAvg / SEEDS).toFixed(1)} · ${scrMax} |`,
     );
   }
-  process.stdout.write(`\n시드 ${SEEDS}개, 반응 ${REACT}초, 실수 ${MISTAKE}, ${SKILL_ABS === null ? `숙련 가감 ${SKILL_ADD}` : `숙련 ${SKILL_ABS} 고정`}${NO_ROLL ? ', 회피 기동 안 씀' : ''}, 명령 ${ORDER ?? "escort"}, 진척 ${env.AIR_STAGE ?? 0}${env.AIR_IDLE === '1' ? ', 편대장 정지' : ''}\n${rows.join('\n')}\n`);
+  process.stdout.write(`\n시드 ${SEEDS}개, 반응 ${REACT}초, 실수 ${MISTAKE}, ${SKILL_ABS === null ? `숙련 가감 ${SKILL_ADD}` : `숙련 ${SKILL_ABS} 고정`}${NO_ROLL ? ', 회피 기동 안 씀' : ''}, 특기 ${PERKS.join('·') || '없음'}, 명령 ${ORDER ?? "escort"}, 진척 ${env.AIR_STAGE ?? 0}${env.AIR_IDLE === '1' ? ', 편대장 정지' : ''}\n${rows.join('\n')}\n`);
 }, 600_000);

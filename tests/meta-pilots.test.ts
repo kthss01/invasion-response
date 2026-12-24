@@ -108,7 +108,7 @@ describe('귀환 후 성장 (런 안에서는 자라지 않는다)', () => {
     expect(p.rank).toBe(1); // 4 이상 → 1계급
     const k = skillToRaise(before.skills)!;
     expect(p.skills[k]).toBe(before.skills[k] + 1);
-    expect(r.debrief.pilots).toEqual([{ pilotId: p.id, name: p.name, callsign: p.callsign, xpGained: 6, rankBefore: 0, rankAfter: 1, raised: [k], wounded: false }]);
+    expect(r.debrief.pilots).toEqual([{ pilotId: p.id, name: p.name, callsign: p.callsign, xpGained: 6, rankBefore: 0, rankAfter: 1, raised: [k], wounded: false, perkReady: true }]);
     // 하루 쉬면 다시 대기 (기체 재무장 1일과 같다)
     const next = ok(passDays(r.campaign, 1)).campaign;
     expect(next.pilots[0].status).toBe('ready');
@@ -198,6 +198,6 @@ describe('파일럿 표시 문구', () => {
     const no = interceptorLine(i, { pilot: null, blocker: '조종사 없음' });
     expect(no.ready).toBe(false);
     expect(no.detail).toContain('조종사 없음');
-    expect(pilotDebriefText({ pilotId: 'p', name: '한서윤', callsign: '서리', xpGained: 6, rankBefore: 0, rankAfter: 1, raised: ['aim'], wounded: false })).toBe('서리 한서윤 — 경험 +6, 진급 부조종 (조준 +1)');
+    expect(pilotDebriefText({ pilotId: 'p', name: '한서윤', callsign: '서리', xpGained: 6, rankBefore: 0, rankAfter: 1, raised: ['aim'], wounded: false, perkReady: false })).toBe('서리 한서윤 — 경험 +6, 진급 부조종 (조준 +1)');
   });
 });

@@ -56,6 +56,9 @@ export interface BaseCallbacks {
   onOpenCommand?(): void;
   /** 격납고 메뉴의 내용 (결정 89, presentation/hangar). 다시 그려도 같은 화면을 이어 쓴다. 없으면 안내만 보인다 */
   hangarPanel?(): HTMLElement | null;
+  /** 병영의 지상 대원 | 파일럿 구역 전환, 파일럿 창 열기 (결정 89) */
+  onBarracksView?(view: 'soldiers' | 'pilots'): void;
+  onOpenPilot?(pilotId: string): void;
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
   onFoundryCancel?(id: string): void;

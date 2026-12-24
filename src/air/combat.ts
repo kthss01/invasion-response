@@ -2,6 +2,7 @@
 import { AIR_RUN, BOSS_PARTS } from '../content/airWaves';
 import { beginCrash } from './crash';
 import { orderDamageMul } from './orders';
+import { perkEscortMul, perkPartMul } from './perks';
 import { hangarPos, partTargetable, turretPos } from './parts';
 import type { AirState, Boss, Craft, Escort } from './state';
 
@@ -13,7 +14,7 @@ function tally(state: AirState, weapon: string) {
 /** 작은 비행체 피해. owner 는 전과를 기록할 기체 */
 export function damageEscort(state: AirState, e: Escort, amount: number, owner: Craft | null = null, weapon = ''): void {
   if (!e.alive || (state.outcome && state.outcome !== 'lost')) return;
-  const dmg = Math.max(1, Math.round(amount * orderDamageMul(state, owner, 'escort')));
+  const dmg = Math.max(1, Math.round(amount * orderDamageMul(state, owner, 'escort') * perkEscortMul(owner)));
   const dealt = Math.min(dmg, e.hp);
   const t = tally(state, weapon);
   t.escort += dealt;
@@ -73,7 +74,7 @@ export function damageBoss(state: AirState, amount: number, weapon: string, owne
   amount *= orderDamageMul(state, owner, 'boss');
   let core = amount * (1 - state.ufo.bossDamageReduction);
   if (part >= 0) {
-    const blast = damagePart(state, b, part, aimed ? amount : amount * BOSS_PARTS.strayFrac);
+    const blast = damagePart(state, b, part, (aimed ? amount : amount * BOSS_PARTS.strayFrac) * perkPartMul(owner));
     if (aimed) core *= BOSS_PARTS.coreFrac;
     core += blast;
   }

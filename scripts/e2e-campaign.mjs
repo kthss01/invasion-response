@@ -258,6 +258,21 @@ const after = await page.evaluate(() => window.__sl.app.flow.campaign.pilots.map
 check('격납고: 파일럿을 다른 기체로 옮기면 서로 교대 (저장됨)', after[0] === before[1] && after[1] === before[0], JSON.stringify({ before, after }));
 await page.keyboard.press('Escape');
 check('기체 창을 닫으면 격납고 화면이 남는다', (await page.locator('.craft-window').count()) === 0 && (await page.locator('.hg-screen').count()) === 1);
+// 파일럿 창 (결정 89): 계급이 오른 파일럿이 특기를 고른다. 되돌릴 수 없어 두 번 눌러야 한다
+await page.evaluate(() => Object.assign(window.__sl.app.flow.campaign.pilots[0], { rank: 1, xp: 5 }));
+await page.locator('.hg-screen .hg-pilot').first().click();
+await page.waitForSelector('.pilot-window', { timeout: 3000 });
+const perksOf = () => page.evaluate(() => window.__sl.app.flow.campaign.pilots[0].perks ?? []);
+await page.locator('.pw-perk[data-perk="roll-counter"]').click({ force: true });
+const locked = (await perksOf()).length === 0;
+await page.locator('.pw-perk[data-perk="quick-reload"]').click();
+const once = (await perksOf()).length === 0;
+await page.locator('.pw-perk[data-perk="quick-reload"]').click();
+await page.locator('.pw-perk[data-perk="spare-flares"]').click({ force: true });
+check('파일럿 창: 특기는 두 번 눌러 정하고, 높은 계급의 특기와 남은 하나는 고를 수 없다', locked && once && (await perksOf()).join() === 'quick-reload', JSON.stringify({ locked, once, perks: await perksOf() }));
+await shot('5e-pilot');
+await page.keyboard.press('Escape');
+check('파일럿 창을 닫으면 격납고 화면이 남는다', (await page.locator('.pilot-window').count()) === 0 && (await page.locator('.hg-screen').count()) === 1);
 await page.keyboard.press('Escape');
 await page.waitForSelector('.intercept-picker', { timeout: 3000 });
 check('격납고 닫기 → 요격기 선택 창으로 돌아온다', (await page.locator('.hg-screen').count()) === 0);

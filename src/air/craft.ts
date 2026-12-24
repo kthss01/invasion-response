@@ -1,6 +1,8 @@
 // 요격기: 파생 능력치, 관성 이동·회피 기동·부스트(결정 42), 보조 모듈 사용, 피격 처리.
 import { AIR_CONTROL, AIR_FLARE, AIR_MODULES, AIR_WING, PILOT_SKILL_EFFECT as PS } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
+import { PERK_FX } from '../content/pilotPerks';
+import { flareRecharge, hasPerk } from './perks';
 import { orderCover } from './orders';
 import type { AirState, Craft } from './state';
 
@@ -62,11 +64,12 @@ export function updateCraft(state: AirState, dt: number): void {
     const moveX = lead ? state.moveX : c.moveX;
     const moveY = lead ? state.moveY : c.moveY;
     const boostHeld = lead ? state.boostHeld : c.wantBoost;
-    if (c.flares < AIR_FLARE.max) {
+    if (c.counterLeft > 0) c.counterLeft = Math.max(0, c.counterLeft - dt);
+    if (c.flares < c.flareMax) {
       c.flareTimer -= dt;
       if (c.flareTimer <= 0) {
         c.flares += 1;
-        c.flareTimer = AIR_FLARE.recharge;
+        c.flareTimer = flareRecharge(c);
       }
     }
     if (c.missileWarn > 0) c.missileWarn = Math.max(0, c.missileWarn - dt);
@@ -90,9 +93,10 @@ export function updateCraft(state: AirState, dt: number): void {
       c.boosting = true;
       if (lead) state.events.push({ type: 'boost', on: true });
     }
-    if (c.boosting) c.boost = Math.max(0, c.boost - K.boostDrain * dt);
+    const thrifty = hasPerk(c, 'thrust-control');
+    if (c.boosting) c.boost = Math.max(0, c.boost - K.boostDrain * (thrifty ? PERK_FX.boostDrain : 1) * dt);
     else if (c.boostDelay > 0) c.boostDelay = Math.max(0, c.boostDelay - dt);
-    else c.boost = Math.min(1, c.boost + K.boostRegen * dt);
+    else c.boost = Math.min(1, c.boost + K.boostRegen * (thrifty ? PERK_FX.boostRegen : 1) * dt);
 
     const baseMax = craftMaxSpeed(state, c);
     const maxSpeed = c.boosting ? baseMax * K.boostMul : baseMax;
@@ -169,6 +173,7 @@ export function rollCraft(state: AirState, c: Craft, dx: number, dy: number): bo
   c.invuln = Math.max(c.invuln, rollInvuln(state, c));
   if (c.rollCharges === c.rollMax) c.rollTimer = rollCooldown(state, c);
   c.rollCharges -= 1;
+  if (hasPerk(c, 'roll-counter')) c.counterLeft = PERK_FX.counterTime;
   const wing = c !== state.craft[0];
   state.events.push(wing ? { type: 'roll', x: c.x, y: c.y, wing } : { type: 'roll', x: c.x, y: c.y });
   dropFlare(state, c, wing, c);
@@ -184,7 +189,7 @@ export function dropFlare(state: AirState, c: Craft, wing: boolean, ward: Craft)
   const r2 = AIR_FLARE.triggerRange * AIR_FLARE.triggerRange;
   const chasing = state.enemyMissiles.filter((m) => m.alive && m.target === ward && (m.x - c.x) ** 2 + (m.y - c.y) ** 2 <= r2);
   if (chasing.length === 0) return;
-  if (c.flares === AIR_FLARE.max) c.flareTimer = AIR_FLARE.recharge;
+  if (c.flares === c.flareMax) c.flareTimer = flareRecharge(c);
   c.flares -= 1;
   // 회피 방향 반대쪽으로 떨어진다
   const f = { x: c.x, y: c.y, vx: -c.dashX * 90, vy: -c.dashY * 90, life: AIR_FLARE.life };
@@ -229,6 +234,11 @@ export function damageCraft(state: AirState, c: Craft, amount: number): boolean 
   const dmg = Math.max(1, Math.round(amount * (1 - damageReduction(state, c)) * (1 - cover)));
   c.hull = Math.max(0, c.hull - dmg);
   c.invuln = AIR_RUN.craftInvuln;
+  if (c.hull <= 0 && !c.stood && hasPerk(c, 'last-stand')) {
+    c.stood = true;
+    c.hull = 1;
+    c.invuln = PERK_FX.lastStandInvuln;
+  }
   state.stats.damageTaken += dmg;
   c.stats.damageTaken += dmg;
   const wing = c !== state.craft[0] ? { wing: true } : {};

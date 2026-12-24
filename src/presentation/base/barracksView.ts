@@ -5,6 +5,7 @@ import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
 import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView } from './model';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, tacticsBlock } from './viewParts';
+import { barracksSwitch, renderPilotBarracks } from './pilotBarracks';
 import { facilityHead, groupHead, meter } from './facilityParts';
 import { mechPanel } from './mechPanel';
 import { jobName, suitMissing } from './mechView';
@@ -247,6 +248,14 @@ export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallb
       ],
     ),
   );
+  // 파일럿도 대원이다 (결정 89): 지상 대원과 섞지 않고 구역을 나눠 보인다
+  const pilots = ui.barracksView === 'pilots' && vm.hangarCampaign !== undefined;
+  const zone = barracksSwitch(vm, pilots, cb);
+  if (zone) sec.append(zone);
+  if (pilots) {
+    sec.append(renderPilotBarracks(vm, cb));
+    return sec;
+  }
   const tools = el('div', 'barracks-tools');
   // 신병은 구조 작전에서 구한 사람 가운데 뽑는다 (결정 50). 창 자체는 rescue.ts
   const rescued = vm.rescue.candidates.length;

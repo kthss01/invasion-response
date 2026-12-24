@@ -3,6 +3,7 @@
 // - 무장은 주무장 칸과 미사일 칸(결정 56). 미사일 칸은 비울 수 있다.
 // - 무장 교체는 재무장 1일(정비 중이면 그 정비에 포함), 모듈 교체는 바로. 출격 중 성장은 없고 여기서 고른 장비로만 싸운다.
 import { AIR_CONTROL, AIR_MISSILES, AIR_MODULES, AIR_WEAPONS, DEFAULT_AIR_WEAPON, HULLS, PILOT_SKILL_EFFECT as PS, resolveLoadout } from '../content/aircraft';
+import { PERK_FX } from '../content/pilotPerks';
 import type { InterceptorRecord, PilotRecord } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
 import { isUnlocked } from './research';
@@ -142,6 +143,7 @@ export function interceptorStats(icpt: InterceptorRecord, pilot: PilotRecord | n
   const m = missilePart ? AIR_MISSILES[missilePart] : undefined;
   const sk = pilot?.skills ?? { aim: 0, maneuver: 0, composure: 0 };
   const has = (id: string) => moduleParts.includes(id);
+  const reload = pilot?.perks?.includes('quick-reload') ? PERK_FX.missileReload : 1;
   const thr = AIR_MODULES['mod-thruster'];
   const fcs = has('mod-fcs') ? (AIR_MODULES['mod-fcs'].intervalMul ?? 1) : 1;
   const plating = has('mod-plating') ? (AIR_MODULES['mod-plating'].damageReduction ?? 0) : 0;
@@ -151,7 +153,7 @@ export function interceptorStats(icpt: InterceptorRecord, pilot: PilotRecord | n
     hullMax: Math.round(icpt.hullMax),
     speed: Math.round(icpt.speed * (has('mod-thruster') ? (thr.speedMul ?? 1) : 1)),
     agility: Math.min(100, Math.round(icpt.agility + (has('mod-thruster') ? (thr.agilityAdd ?? 0) : 0) + PS.maneuverAgility * sk.maneuver)),
-    bossDps: Math.round((((w.damage * shots) / w.interval) * (w.bossMul ?? 1) + (m ? ((m.damage * m.count) / m.reload) * m.bossMul : 0)) * (1 / fcs) * (1 + PS.aimDamage * sk.aim)),
+    bossDps: Math.round((((w.damage * shots) / w.interval) * (w.bossMul ?? 1) + (m ? ((m.damage * m.count) / (m.reload * reload)) * m.bossMul : 0)) * (1 / fcs) * (1 + PS.aimDamage * sk.aim)),
     range: w.range,
     armorPct: Math.round(Math.min(0.6, plating + PS.composureReduction * sk.composure) * 100),
     rollCooldown: +(AIR_CONTROL.rollCooldown * dodge * Math.max(0.4, 1 - PS.maneuverRoll * sk.maneuver)).toFixed(2),

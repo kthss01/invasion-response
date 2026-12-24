@@ -14,12 +14,15 @@ import {
   STARTING_SKILL_POINTS,
 } from '../content/pilots';
 import { PILOT_SKILL_EFFECT } from '../content/aircraft';
+import { PERK_RANKS, PILOT_PERK_PAIRS, findPerk } from '../content/pilotPerks';
 import { Rng } from '../core/rng';
-import type { AirCrewResult, AirReport, InterceptorRecord, PilotRecord, PilotSkills } from '../squad/contract';
+import type { AirCrewResult, AirReport, InterceptorRecord, PilotRecord, PilotSkills, PilotSortie } from '../squad/contract';
 import { mixSeed } from './random';
 import type { CampaignState, MetaResult } from './types';
 
 const PILOT_SALT = 0x9170;
+/** 복무 기록에 남기는 최근 출격 수 */
+export const PILOT_LOG_MAX = 12;
 
 /** 시작 파일럿. 요격기 순서대로 한 명씩 배치한다 (요격기가 적으면 남는 파일럿은 대기) */
 export function startingPilots(seed: number, interceptors: readonly InterceptorRecord[]): PilotRecord[] {
@@ -99,6 +102,22 @@ export function assignPilot(campaign: CampaignState, pilotId: string, intercepto
   return { ok: true, campaign: c };
 }
 
+/** 특기를 아직 고르지 않은 계급 (낮은 순). 옛 저장의 파일럿도 지금 계급까지 모두 고를 수 있다 */
+export function pendingPerkRanks(p: Pick<PilotRecord, 'rank' | 'perks'>): number[] {
+  return PERK_RANKS.filter((r) => r <= p.rank && !PILOT_PERK_PAIRS[r].some((d) => p.perks?.includes(d.id)));
+}
+
+/** 특기 선택 (복사본에서, 되돌릴 수 없다). 계급이 모자라거나 그 계급의 특기를 이미 골랐으면 거절한다 */
+export function choosePerk(campaign: CampaignState, pilotId: string, perkId: string): MetaResult<object> {
+  const i = campaign.pilots.findIndex((p) => p.id === pilotId);
+  if (i < 0) return { ok: false, error: 'unknown_pilot' };
+  const def = findPerk(perkId);
+  if (!def || !pendingPerkRanks(campaign.pilots[i]).includes(def.rank)) return { ok: false, error: 'perk_unavailable' };
+  const c = structuredClone(campaign);
+  c.pilots[i].perks = [...(c.pilots[i].perks ?? []), perkId];
+  return { ok: true, campaign: c };
+}
+
 /** 누적 경험 → 계급 */
 export function rankForXp(xp: number): number {
   let r = 0;
@@ -126,6 +145,8 @@ export interface PilotDebrief {
   rankAfter: number;
   raised: (keyof PilotSkills)[];
   wounded: boolean;
+  /** 고를 특기가 있다 (결정 89) */
+  perkReady: boolean;
 }
 
 /** 보고에서 기체별 결과를 꺼낸다 (crew 가 없는 예전 보고는 단일 기체로 해석) */
@@ -183,7 +204,18 @@ export function applyPilotReport(c: CampaignState, report: AirReport): PilotDebr
       p.restDays = PILOT_WOUND_DAYS;
       p.interceptorId = null;
     }
-    out.push({ pilotId: p.id, name: p.name, callsign: p.callsign, xpGained: xp, rankBefore, rankAfter, raised, wounded: !crew.survived });
+    const entry: PilotSortie = {
+      day: c.day,
+      ufoClass: c.contacts.find((k) => k.id === report.contactId)?.ufoClass ?? 'scoutSmall',
+      outcome: report.outcome,
+      craft: c.interceptors.find((x) => x.id === crew.interceptorId)?.name ?? c.interceptorMemorial.find((x) => x.id === crew.interceptorId)?.name ?? '',
+      escortKills: Math.max(0, Math.floor(crew.escortKills || 0)),
+      xp,
+      ...(rankAfter > rankBefore ? { promotedTo: rankAfter } : {}),
+      ...(crew.survived ? {} : { bailedOut: true }),
+    };
+    p.log = [entry, ...(p.log ?? [])].slice(0, PILOT_LOG_MAX);
+    out.push({ perkReady: pendingPerkRanks(p).length > 0, pilotId: p.id, name: p.name, callsign: p.callsign, xpGained: xp, rankBefore, rankAfter, raised, wounded: !crew.survived });
   }
   // 잃은 기체에 배치돼 있던 파일럿은 (보고에 파일럿이 없던 예전 형식이라도) 배치를 푼다
   for (const crew of crewOf(report)) {

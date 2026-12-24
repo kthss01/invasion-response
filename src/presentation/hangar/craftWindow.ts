@@ -4,6 +4,7 @@
 import '../loadout/loadout.css';
 import './craftWindow.css';
 import { HULLS } from '../../content/aircraft';
+import { findPerk } from '../../content/pilotPerks';
 import { MATERIAL_NAMES } from '../../content/content';
 import { META_ERROR_TEXT, assignPilot, equipMissile, equipModules, equipWeapon, launchBlocker, pilotOf, rushRepair, rushRepairCost, type CampaignState, type MetaResult } from '../../meta';
 import type { InterceptorRecord, PilotRecord } from '../../squad/contract';
@@ -110,7 +111,7 @@ export class CraftWindow {
           id: p.id,
           name: `${p.callsign} · ${p.name}`,
           state: `${rankName(p.rank)} · ${pilotStatusText(p)}${other ? ` · ${other.name}${cur ? '와 교대' : '에서 옮김'}` : ''}`,
-          desc: pilotSkillsText(p),
+          desc: `${pilotSkillsText(p)}${p.perks?.length ? ` · 특기 ${p.perks.map((k) => findPerk(k)?.name ?? k).join(', ')}` : ''}`,
           equipped: p.id === cur?.id,
           block: null,
           draft: null,

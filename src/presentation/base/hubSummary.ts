@@ -2,6 +2,7 @@
 // 순수 함수다. 기지 뷰 모델(BaseViewModel)과 화면 상태만 읽고, 위기 중 전략층 정보는 어댑터가 vm.alerts 로 채운다.
 import { SHAFT_COL } from '../../content/facilities';
 import { facilityName } from '../basebuild/model';
+import { pendingPerkRanks } from '../../meta/pilots';
 import { isDeployable, type BaseTab, type BaseUiState, type BaseViewModel } from './model';
 
 /** 이동할 곳: 기지 탭, 지구 상황판(시간 진행), 기지 건설 화면 */
@@ -70,6 +71,8 @@ export function hubTodos(vm: BaseViewModel, ui: Pick<BaseUiState, 'missionId'>, 
   if (vm.promotions.length > 0) out.push({ id: 'promotion', text: `능력 선택 대기 ${vm.promotions.length}명`, detail: '진급한 대원의 새 능력을 고른다', go: 'barracks', button: '병영으로' });
   const psiWait = vm.enhance?.psi?.gifted.filter((g) => g.choices.length > 0).length ?? 0;
   if (psiWait > 0) out.push({ id: 'psi', text: `감응 능력 선택 대기 ${psiWait}명`, detail: '단계가 오른 감응병의 새 능력을 고른다', go: 'barracks', button: '병영으로' });
+  const perks = vm.hangarCampaign?.pilots.filter((p) => pendingPerkRanks(p).length > 0).length ?? 0;
+  if (perks > 0) out.push({ id: 'pilot-perk', text: `특기를 고를 파일럿 ${perks}명`, detail: '진급한 파일럿의 비행 특기를 고른다', go: 'hangar', button: '격납고로' });
   const rescued = vm.rescue.candidates.length;
   if (rescued > 0) out.push({ id: 'rescue', text: `구조한 사람 ${rescued}명이 답을 기다린다`, detail: '대원으로 영입하거나 집으로 돌려보낸다', go: 'barracks', button: '병영으로' });
   const researching = vm.research.some((r) => r.state === 'active');

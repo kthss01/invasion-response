@@ -25,5 +25,5 @@ export function pilotStatusText(p: PilotRecord): string {
 export function pilotDebriefText(d: PilotDebrief): string {
   if (d.wounded) return `${d.callsign} ${d.name} — 비상 탈출, 부상 회복 중`;
   const promo = d.rankAfter > d.rankBefore ? `, 진급 ${rankName(d.rankAfter)} (${d.raised.map((k) => `${PILOT_SKILL_NAMES[k]} +1`).join(' · ')})` : '';
-  return `${d.callsign} ${d.name} — 경험 +${d.xpGained}${promo}`;
+  return `${d.callsign} ${d.name} — 경험 +${d.xpGained}${promo}${d.perkReady ? ' · 격납고에서 특기를 고를 수 있다' : ''}`;
 }

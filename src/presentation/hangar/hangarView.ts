@@ -5,11 +5,10 @@ import './hangar.css';
 import { HULLS } from '../../content/aircraft';
 import { MATERIAL_NAMES } from '../../content/content';
 import { META_ERROR_TEXT, orderInterceptor, type CampaignState, type MetaResult } from '../../meta';
-import type { PilotRecord } from '../../squad/contract';
-import { pilotStatusText, rankName } from '../air/pilotText';
 import { button, el } from '../base/viewParts';
-import { pilotPortraitCanvas } from '../portrait/portrait';
 import { CraftWindow } from './craftWindow';
+import { pilotCard } from './pilotCard';
+import { PilotWindow } from './pilotWindow';
 import { HANGAR_H, bayCenters, bayPitch } from './hangarArt';
 import { bayStatus, damageLevel, hangarBays, hangarSummary, orderChoices, type HangarBay } from './model';
 import type { CraftSlotId } from './model';
@@ -34,6 +33,7 @@ export class HangarView {
   private c: CampaignState | null = null;
   private width = 0;
   private craft: CraftWindow | null = null;
+  private pilot: PilotWindow | null = null;
   private order: HTMLElement | null = null;
   private readonly onOrderKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') this.closeOrder();
@@ -64,7 +64,7 @@ export class HangarView {
 
   /** 위에 다른 창(기체 창·주문 창)이 떠 있는가 */
   get modalOpen(): boolean {
-    return this.order !== null || (this.craft?.visible ?? false);
+    return this.order !== null || (this.craft?.visible ?? false) || (this.pilot?.visible ?? false);
   }
 
   update(c: CampaignState): void {
@@ -72,12 +72,14 @@ export class HangarView {
     this.c = c;
     this.render();
     this.craft?.update(c);
+    this.pilot?.update(c);
     if (this.order) this.openOrder();
   }
 
   /** 떠 있는 창을 모두 닫는다 (화면을 떠날 때) */
   dismiss(): void {
     this.craft?.close(false);
+    this.pilot?.close(false);
     this.closeOrder(false);
     this.message.textContent = '';
   }
@@ -105,7 +107,7 @@ export class HangarView {
     const at = document.activeElement as HTMLElement | null;
     const key = at && this.root.contains(at) ? (at.dataset.bay ? `[data-bay="${at.dataset.bay}"]` : at.dataset.pilot ? `[data-pilot="${at.dataset.pilot}"]` : null) : null;
     this.renderBays();
-    this.pilots.replaceChildren(el('h3', 'ui-label', '파일럿'), ...c.pilots.map((p) => this.pilotCard(c, p)));
+    this.pilots.replaceChildren(el('h3', 'ui-label', '파일럿'), ...c.pilots.map((p) => pilotCard(p, c.interceptors.find((i) => i.id === p.interceptorId)?.name ?? null, (id) => this.openPilot(id))));
     if (key) this.focus(key);
   }
 
@@ -166,21 +168,16 @@ export class HangarView {
     return node;
   }
 
-  // ─── 파일럿 ───
+  /** 파일럿 창(복무 기록·특기)을 연다. 병영에서도 부른다 */
+  openPilot(pilotId: string): void {
+    if (!this.c) return;
+    this.pilot ??= new PilotWindow(this.host, { onChange: (c) => this.commit(c), openCraft: (id) => this.openCraft(id, 'pilot'), closed: (id) => this.focusPilot(id) });
+    this.pilot.open(this.c, pilotId);
+  }
 
-  private pilotCard(c: CampaignState, p: PilotRecord): HTMLElement {
-    const craft = c.interceptors.find((i) => i.id === p.interceptorId);
-    const b = button('', () => craft && this.openCraft(craft.id, 'pilot'), 'hg-pilot');
-    b.dataset.pilot = p.id;
-    if (!craft) b.setAttribute('aria-disabled', 'true');
-    const text = el('span', 'hg-pilot-text');
-    text.append(
-      el('strong', undefined, `${p.callsign} · ${p.name}`),
-      el('span', undefined, `${rankName(p.rank)} · ${craft ? `${craft.name} 조종` : '배치 없음'}`),
-      el('span', `tone-${p.status === 'ready' ? 'safe' : p.status === 'wounded' ? 'risk' : 'caution'}`, pilotStatusText(p)),
-    );
-    b.append(pilotPortraitCanvas({ id: p.id, rank: p.rank, status: p.status }), text);
-    return b;
+  /** 닫은 뒤 초점: 격납고가 아니라 병영에서 열었을 수도 있다 */
+  private focusPilot(id: string): void {
+    (this.host.querySelector(`.hg-pilot[data-pilot="${id}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
   // ─── 새 요격기 주문 ───

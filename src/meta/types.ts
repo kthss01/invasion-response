@@ -308,6 +308,7 @@ export type MetaError =
   | 'unknown_interceptor'
   | 'interceptor_unavailable'
   | 'unknown_pilot'
+  | 'perk_unavailable'
   | 'pilot_unavailable'
   | 'unknown_part'
   | 'squadron_limit'
@@ -390,6 +391,7 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   unknown_interceptor: '요격기를 찾을 수 없습니다.',
   interceptor_unavailable: '정비 중인 요격기입니다.',
   unknown_pilot: '파일럿을 찾을 수 없습니다.',
+  perk_unavailable: '지금은 고를 수 없는 특기입니다.',
   pilot_unavailable: '출격할 수 있는 조종사가 없습니다 (배치 없음·휴식·부상).',
   hangar_full: '격납고에 자리가 없습니다 (주문 중인 기체 포함).',
   squadron_limit: '지금 편대에 넣을 수 있는 기체 수를 넘었거나 같은 기체를 두 번 골랐습니다.',

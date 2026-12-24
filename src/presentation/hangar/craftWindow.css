@@ -149,3 +149,11 @@
 .loadout-window .lo-last.tone-caution {
   color: var(--c-caution);
 }
+
+/* 낮은 화면: 부품이 가장 많은 상위 기체의 모듈 칸도 스크롤 없이 들어간다 */
+@media (max-height: 740px) {
+  .craft-window .lo-desc,
+  .craft-window .lo-last {
+    min-height: 1.4em;
+  }
+}

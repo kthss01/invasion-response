@@ -7,7 +7,7 @@ import { ABILITIES, FIXED_ABILITY_RANKS, MAX_RANK, abilityOptions } from '../con
 import { DEFAULT_ARMOR, ITEM_SLOTS, findItem } from '../content/items';
 import { STORY_CHAPTER_COUNT, STORY_MISSIONS } from '../content/missions';
 import { CAMPAIGN_START_HOUR, DAYS_PER_MISSION, RESEARCH_QUEUE_MAX, STARTING_STAFFING, findResearch, findTraining, isStoreKey } from '../content/research';
-import type { ClassId, CreditCategory, InterceptorRecord, PilotRecord, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
+import type { ClassId, CreditCategory, InterceptorRecord, PilotRecord, PilotSortie, UfoClass, MissionKind, MissionOffer, RankIndex, SoldierRecord, WeaponTier } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET, SQUAD_SIZE } from '../squad/contract';
 import { GUN_CRAFT_COST, findGun, gunAllowed, gunItemId, isGunId, isTargetPriority } from '../content/guns';
 import type { FacilityId } from '../content/facilities';
@@ -15,7 +15,8 @@ import { findFoundryProject } from '../content/foundry';
 import { AIR_MISSILES, DEFAULT_AIR_MISSILE, DEFAULT_AIR_WEAPON, PILOT_SKILL_EFFECT } from '../content/aircraft';
 import { startingInterceptors } from './air';
 import { INTERCEPTOR_ORDERS } from '../content/ufos';
-import { startingPilots } from './pilots';
+import { PILOT_LOG_MAX, startingPilots } from './pilots';
+import { findPerk } from '../content/pilotPerks';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
 import { refreshMissions } from './missions';
@@ -577,6 +578,34 @@ function validatePilot(v: unknown, path: string): PilotRecord {
     status: oneOf(o.status, ['ready', 'resting', 'wounded'] as const, `${path}.status`),
     restDays: count(o.restDays, `${path}.restDays`),
     interceptorId: o.interceptorId === null ? null : str(o.interceptorId, `${path}.interceptorId`),
+    // 결정 89: 옛 저장에는 없는 선택 필드. 저장 번호를 올리지 않는다
+    ...(o.perks !== undefined ? { perks: fixPerks(strArr(o.perks, `${path}.perks`), count(o.rank, `${path}.rank`)) } : {}),
+    ...(Array.isArray(o.log) ? { log: o.log.slice(0, PILOT_LOG_MAX).map((x, i) => validateSortie(x, `${path}.log[${i}]`)) } : {}),
+  };
+}
+
+/** 모르는 특기, 계급보다 높은 특기, 같은 계급의 두 번째 특기는 버린다 (버린 자리는 다시 고를 수 있다) */
+function fixPerks(ids: readonly string[], rank: number): string[] {
+  const taken = new Set<number>();
+  return ids.filter((id) => {
+    const d = findPerk(id);
+    if (!d || d.rank > rank || taken.has(d.rank)) return false;
+    taken.add(d.rank);
+    return true;
+  });
+}
+
+function validateSortie(v: unknown, path: string): PilotSortie {
+  const o = obj(v, path);
+  return {
+    day: count(o.day, `${path}.day`),
+    ufoClass: oneOf(o.ufoClass, UFO_CLASSES, `${path}.ufoClass`),
+    outcome: oneOf(o.outcome, ['shotDown', 'escaped', 'aborted', 'lost'] as const, `${path}.outcome`),
+    craft: str(o.craft, `${path}.craft`),
+    escortKills: count(o.escortKills, `${path}.escortKills`),
+    xp: count(o.xp, `${path}.xp`),
+    ...(o.promotedTo !== undefined ? { promotedTo: count(o.promotedTo, `${path}.promotedTo`) } : {}),
+    ...(o.bailedOut === true ? { bailedOut: true } : {}),
   };
 }
 

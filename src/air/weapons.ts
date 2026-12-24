@@ -3,6 +3,7 @@
 import { AIR_CONTROL, AIR_MISSILE_FLIGHT, AIR_MODULES, AIR_WEAPONS, AIR_WING, PILOT_SKILL_EFFECT as PS, WING_ORDER_FX } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
 import { aimAssistActive } from './craft';
+import { perkDamageMul } from './perks';
 import { damageBoss, damageEscort } from './combat';
 import { leadMoving, orderDamageMul, wingFireMul } from './orders';
 import { nearestPart, partPos } from './parts';
@@ -16,7 +17,7 @@ const near: Escort[] = [];
 export function damageMul(state: AirState, c: Craft = state.craft[0]): number {
   const aim = aimAssistActive(state, c) ? (AIR_MODULES['mod-aim'].damageMul ?? 1) : 1;
   const wing = c === state.craft[0] ? 1 : wingFireMul(state);
-  return (1 + PS.aimDamage * c.skills.aim) * aim * wing * state.foundryDamageMul;
+  return (1 + PS.aimDamage * c.skills.aim) * aim * wing * perkDamageMul(state, c) * state.foundryDamageMul;
 }
 
 /** 재발사 간격 배율 (사격 통제기). 주무장 간격과 미사일 재장전에 함께 쓴다 */

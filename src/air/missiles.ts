@@ -4,6 +4,8 @@ import { AIR_CONTROL, AIR_MISSILE_FLIGHT as FLIGHT, type AirMissileDef } from '.
 import { orderDamageMul } from './orders';
 import { partPos, partTargetable } from './parts';
 import type { AirState, AirTarget, Craft, Escort } from './state';
+import { PERK_FX } from '../content/pilotPerks';
+import { hasPerk } from './perks';
 import { aimOf, angDiff, bossTargetable, damageMul, plannedDamage, reloadMul, spawnShot } from './weapons';
 
 const esc = (e: Escort): AirTarget => ({ escort: e, boss: false, part: -1 });
@@ -148,7 +150,7 @@ function launch(state: AirState, c: Craft, m: AirMissileDef, targets: AirTarget[
   }
   c.seek = null;
   c.fireQueued = 0;
-  c.missileCooldown = m.reload * reloadMul(c);
+  c.missileCooldown = m.reload * reloadMul(c) * (hasPerk(c, 'quick-reload') ? PERK_FX.missileReload : 1);
   const wing = c !== state.craft[0] ? { wing: true } : {};
   state.events.push({ type: 'missileFired', weapon: m.id, x: c.x, y: c.y, count: targets.length, ...wing });
 }

@@ -4,7 +4,7 @@ import { targetPoint } from '../../air/missiles';
 import { leadCover, leadMoving } from '../../air/orders';
 import { partPos } from '../../air/parts';
 import type { AirState, Craft } from '../../air/state';
-import { AIR_FLARE, AIR_WING, WING_ORDERS, wingOrderEffect, type WingOrder } from '../../content/aircraft';
+import { AIR_WING, WING_ORDERS, wingOrderEffect, type WingOrder } from '../../content/aircraft';
 import { AIR_RUN, ENEMY_MISSILE } from '../../content/airWaves';
 import type { AirArt } from './airSprites';
 
@@ -249,7 +249,7 @@ export function drawMissilePanel(kit: HudKit, state: AirState, x: number, y: num
   } else kit.label('미사일 없음', x + 8, y + 16, MUTED, 12, 'left', kit.uiFont);
   // 유인탄: 적 미사일이 가까우면 저절로 나간다
   kit.label('유인탄', x + 8, y + 68, MUTED, 11, 'left', kit.uiFont);
-  for (let i = 0; i < AIR_FLARE.max; i++) {
+  for (let i = 0; i < c.flareMax; i++) {
     ctx.fillStyle = i < c.flares ? '#ffe27a' : 'rgba(255, 226, 122, 0.18)';
     ctx.fillRect(x + 56 + i * 16, y + 59, 11, 11);
   }

@@ -351,6 +351,11 @@ export class BaseScreen {
       onOpenBuild: a.baseBuild ? () => this.openBuild() : undefined,
       onOpenCommand: a.openCommand ? () => a.openCommand?.() : undefined,
       hangarPanel: () => this.hangarPanel(),
+      onBarracksView: (barracksView) => this.setUi({ barracksView, showMemorial: false }),
+      onOpenPilot: (id) => {
+        this.hangarPanel();
+        this.hangar?.openPilot(id);
+      },
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
       onMechConvert: a.mech ? (id, pick) => a.mech?.convert(id, pick) : undefined,
@@ -389,7 +394,7 @@ export class BaseScreen {
     } else if ((e.key === 'b' || e.key === 'B') && this.ui?.tab === 'hub' && this.vm?.base && this.actions.baseBuild) {
       e.preventDefault();
       this.openBuild();
-    } else if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && this.ui?.tab === 'barracks' && !this.ui.showMemorial) {
+    } else if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && this.ui?.tab === 'barracks' && !this.ui.showMemorial && this.ui.barracksView !== 'pilots') {
       const id = this.ui.soldierId ?? this.vm?.roster[0]?.id;
       if (id) {
         e.preventDefault();
@@ -414,7 +419,7 @@ export class BaseScreen {
 /** 초점 복원용 선택자: 데이터 속성과 클래스가 같은 요소를 다시 찾는다 */
 function focusKeyOf(node: Element | null): string | null {
   if (!(node instanceof HTMLElement) || !node.closest('.base-screen')) return null;
-  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-craft],[data-research],[data-size],[data-ability],[data-eng],[data-fold],[data-bay],[data-pilot]') as HTMLElement | null;
+  const owner = node.closest('[data-slot],[data-tab],[data-mission],[data-soldier],[data-craft],[data-research],[data-size],[data-ability],[data-eng],[data-fold],[data-bay],[data-pilot],[data-barracks]') as HTMLElement | null;
   if (!owner) return null;
   const attr = Object.keys(owner.dataset)[0];
   const sel = `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${owner.dataset[attr]}"]`;

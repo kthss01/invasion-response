@@ -19,6 +19,7 @@ import { renderEngineering } from './engineeringView';
 import { renderLab } from './labView';
 import { renderTraining } from './trainingView';
 import { hangarSummary } from '../hangar/model';
+import { pilotsWaiting } from './pilotBarracks';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
 // 다른 화면(디브리핑·패배·엔딩)이 view 에서 가져가던 이름은 그대로 둔다
@@ -95,6 +96,8 @@ function navBadge(vm: BaseViewModel, tab: BaseTab): string | null {
   const psi = vm.enhance?.psi?.gifted.filter((g) => g.choices.length > 0).length ?? 0;
   const waiting = vm.promotions.length + (vm.classChoice?.pending.length ?? 0) + psi;
   if (tab === 'barracks' && waiting > 0) return String(waiting);
+  const perks = pilotsWaiting(vm.hangarCampaign);
+  if (tab === 'hangar' && perks > 0) return String(perks);
   if (tab === 'ops' && vm.missions.length > 0) return String(vm.missions.length);
   return null;
 }

@@ -176,7 +176,7 @@ export {
 } from './air';
 export type { AirDebrief } from './air';
 // 요격기 파일럿 (결정 47·48)
-export { startingPilots, pilotOf, canLaunch, launchBlocker, assignPilot, rankForXp, skillToRaise, crewOf, applyPilotReport, advancePilotDay } from './pilots';
+export { pendingPerkRanks, choosePerk, startingPilots, pilotOf, canLaunch, launchBlocker, assignPilot, rankForXp, skillToRaise, crewOf, applyPilotReport, advancePilotDay } from './pilots';
 export type { PilotDebrief } from './pilots';
 // 요격기 격납고 (결정 47·48)
 export { interceptorOrderCost, interceptorOrderBlock, orderInterceptor } from './interceptorOrders';

@@ -2,7 +2,6 @@
 // 이 폴더는 DOM·Canvas·실시간 시계·Math.random 을 쓰지 않는다. 같은 시드 + 같은 입력 → 같은 상태.
 import {
   AIR_CONTROL,
-  AIR_FLARE,
   AIR_MISSILES,
   AIR_MODULES,
   AIR_WEAPONS,
@@ -17,6 +16,8 @@ import {
 } from '../content/aircraft';
 import { AIR_RUN, BOSS_PARTS, ENEMY_MISSILE, UFOS, type BossPatternId, type EscortKind, type UfoDef } from '../content/airWaves';
 import { Rng } from '../core/rng';
+import { findPerk } from '../content/pilotPerks';
+import { flareMax } from './perks';
 import { SpatialHash } from '../core/spatialHash';
 import type { AirLaunch, AirOutcome, AirReport, InterceptorRecord, PilotRecord, PilotSkills } from '../squad/contract';
 
@@ -78,6 +79,12 @@ export interface Craft {
   modules: ModuleState[];
   /** 파일럿 숙련 (결정 47). 파일럿이 없으면 모두 0 */
   skills: PilotSkills;
+  /** 비행 특기 (결정 89). 효과는 perks.ts */
+  perks: readonly string[];
+  /** 회피 반격이 남은 시간 */
+  counterLeft: number;
+  /** 버티기를 이미 썼는가 */
+  stood: boolean;
   /** 파일럿 표시 정보 (HUD). 없으면 null */
   pilot: PilotInfo | null;
   x: number;
@@ -109,6 +116,7 @@ export interface Craft {
   weaponCooldown: number;
   /** 유인탄 남은 수와 다음 충전까지 */
   flares: number;
+  flareMax: number;
   flareTimer: number;
   /** 적 미사일이 이 기체를 노리고 곧 발사한다 (경고 남은 시간, 0 = 없음) */
   missileWarn: number;
@@ -529,6 +537,7 @@ function createCraft(rec: InterceptorRecord, pilot: PilotRecord | null | undefin
   }
   const dodge = modules.some((m) => m.id === 'mod-dodge') ? AIR_MODULES['mod-dodge'] : null;
   const rollMax = dodge?.rollCharges ?? AIR_CONTROL.rollCharges;
+  const perks = (pilot?.perks ?? []).filter((id) => findPerk(id) !== null);
   // 동료는 편대장 뒤쪽 좌우에서 시작한다
   const [side, back] = slot === 0 ? [0, 0] : AIR_WING.formation.escort;
   return {
@@ -543,6 +552,9 @@ function createCraft(rec: InterceptorRecord, pilot: PilotRecord | null | undefin
     fireQueued: 0,
     modules,
     skills: clampSkills(pilot?.skills),
+    perks,
+    counterLeft: 0,
+    stood: false,
     pilot: pilot ? { id: pilot.id, name: pilot.name, callsign: pilot.callsign, rank: pilot.rank } : null,
     x: slot === 1 ? -side : side,
     y: back,
@@ -565,7 +577,8 @@ function createCraft(rec: InterceptorRecord, pilot: PilotRecord | null | undefin
     boosting: false,
     boostDelay: 0,
     weaponCooldown: 0.6 + slot * 0.17,
-    flares: AIR_FLARE.max,
+    flares: flareMax(perks),
+    flareMax: flareMax(perks),
     flareTimer: 0,
     missileWarn: 0,
     warned: false,

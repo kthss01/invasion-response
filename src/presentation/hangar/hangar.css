@@ -148,7 +148,7 @@ button.hg-bay:focus-visible .hg-card {
 
 .hg-pilots {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
   gap: var(--sp-2);
 }
 
@@ -274,4 +274,15 @@ button.hg-bay:focus-visible .hg-card {
 
 .hg-craft-pic {
   image-rendering: pixelated;
+}
+
+/* 낮은 화면(1280×720): 스크롤 없이 파일럿 카드까지 보이도록 여백만 줄인다 */
+@media (max-height: 740px) {
+  .base-section.hangar {
+    margin: -6px 0 -8px;
+  }
+
+  .base-section.hangar .hg-pilots > .ui-label {
+    display: none;
+  }
 }

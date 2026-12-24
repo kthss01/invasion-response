@@ -397,6 +397,8 @@ export interface BaseUiState {
   /** 출격 슬롯 (길이 = 분대 크기). null = 빈 칸 */
   slots: (string | null)[];
   showMemorial: boolean;
+  /** 병영 구역 (결정 89). 없으면 지상 대원 */
+  barracksView?: 'soldiers' | 'pilots';
   /** 병과 선택 확인 대기 (선택한 대원에게 고른 병과). 확인을 누르면 chooseClass */
   classPick?: CombatClassId | null;
   /** 지휘실 지하 격자의 모든 층 펼치기 (기본은 파낸 층 + 1층만) */

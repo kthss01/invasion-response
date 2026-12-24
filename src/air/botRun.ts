@@ -11,6 +11,7 @@ export interface BotCraft {
   missilePart?: string | null;
   moduleParts?: string[];
   skills?: Partial<PilotSkills>;
+  perks?: string[];
 }
 
 export interface BotRunOptions {
@@ -35,6 +36,8 @@ export interface BotRunOptions {
   maxSec?: number;
   /** 파일럿 숙련 (없으면 0) */
   skills?: Partial<PilotSkills>;
+  /** 비행 특기 (skills 가 있을 때만 쓴다). 동료는 생략하면 편대장과 같다 */
+  perks?: string[];
   /**
    * 사람에 가까운 조종 흉내 (밸런스 측정용): 입력을 이 간격(초)마다만 바꾸고 회피 기동을 늦게 쓴다.
    * 0 이면 매 틱 반응하는 봇 (기본)
@@ -67,7 +70,7 @@ export function runBot(opts: BotRunOptions): { state: AirState; report: AirRepor
   const state = createAirRun({
     contact: { id: 'c-bot', ufoClass: opts.ufoClass, bossHpFrac: opts.bossHpFrac ?? 1 },
     interceptor: rec,
-    pilot: opts.skills ? botPilot(sk) : null,
+    pilot: opts.skills ? botPilot(sk, opts.perks) : null,
     alienStage: opts.alienStage ?? 0,
     seed: opts.seed,
     wing: (opts.wing ?? []).map((w, i) => {
@@ -81,7 +84,7 @@ export function runBot(opts: BotRunOptions): { state: AirState; report: AirRepor
           w.moduleParts ?? opts.moduleParts ?? [],
           w.missilePart !== undefined ? w.missilePart : opts.missilePart,
         ),
-        pilot: ws ? { ...botPilot(ws), id: `pilot-bot-${i + 2}`, interceptorId: `bot-${i + 2}` } : null,
+        pilot: ws ? { ...botPilot(ws, w.perks ?? opts.perks), id: `pilot-bot-${i + 2}`, interceptorId: `bot-${i + 2}` } : null,
       };
     }),
   });
@@ -114,7 +117,7 @@ export function runBot(opts: BotRunOptions): { state: AirState; report: AirRepor
 }
 
 /** 측정용 파일럿 (숙련만 의미가 있다) */
-function botPilot(sk: Partial<PilotSkills>): PilotRecord {
+function botPilot(sk: Partial<PilotSkills>, perks: string[] = []): PilotRecord {
   return {
     id: 'pilot-bot',
     name: '시험 조종사',
@@ -128,5 +131,6 @@ function botPilot(sk: Partial<PilotSkills>): PilotRecord {
     status: 'ready',
     restDays: 0,
     interceptorId: 'bot',
+    perks,
   };
 }

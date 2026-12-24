@@ -1,0 +1,245 @@
+/* 파일럿 카드와 파일럿 창 (결정 89). 창 틀은 loadout.css 의 lo- 부품을 쓴다 */
+
+.pilot-rank {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.hg-pilot-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.hg-pilot .hg-pilot-text {
+  flex: 1;
+  gap: 2px;
+}
+
+.hg-pilot.on {
+  border-color: var(--c-action);
+  box-shadow: inset 4px 0 0 var(--c-action);
+}
+
+.pilot-xp {
+  display: block;
+  height: 5px;
+}
+
+.pw-body {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: var(--sp-5);
+  min-height: 0;
+}
+
+.pw-left,
+.pw-right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.pw-face {
+  display: grid;
+  place-items: center;
+  padding: var(--sp-2);
+  background: linear-gradient(180deg, var(--surface-0), var(--surface-2));
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+/* 초상 64px 을 정확히 세 배로 */
+.pw-face .portrait {
+  width: 192px;
+  height: 192px;
+  image-rendering: pixelated;
+}
+
+.pw-rank {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px var(--sp-3);
+}
+
+.pw-rank .lo-note {
+  grid-column: 1 / -1;
+}
+
+.pw-skills {
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.pw-skills > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px;
+}
+
+.pw-skills dt {
+  color: var(--ink-2);
+}
+
+.pw-skills dd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.pw-pips {
+  display: flex;
+  gap: 2px;
+}
+
+.pw-pips i {
+  width: 11px;
+  height: 9px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pw-pips i.on {
+  background: var(--c-ally);
+}
+
+.pw-perks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pw-perk-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 1fr;
+  align-items: stretch;
+  gap: var(--sp-2);
+}
+
+.pw-perk-rank {
+  align-self: center;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.pw-perk-row.open .pw-perk-rank {
+  color: var(--c-action);
+}
+
+.pw-perk {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  text-align: left;
+}
+
+.pw-perk.open:hover {
+  background: var(--surface-3);
+}
+
+.pw-perk-desc {
+  flex: 1;
+  color: var(--ink-2);
+}
+
+.pw-perk-state {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+.pw-perk.open {
+  border-color: var(--c-action);
+}
+
+.pw-perk.open .pw-perk-state {
+  color: var(--c-action);
+}
+
+.pw-perk.armed {
+  background: var(--surface-3);
+  border-color: var(--c-caution);
+}
+
+.pw-perk.have {
+  border-color: var(--c-safe);
+  box-shadow: inset 4px 0 0 var(--c-safe);
+}
+
+.pw-perk.have .pw-perk-state {
+  color: var(--c-safe);
+}
+
+.pw-perk.off {
+  background: transparent;
+  cursor: default;
+}
+
+.pw-perk.off strong {
+  color: var(--ink-2);
+}
+
+.pw-log-title {
+  margin: 0;
+  font-size: var(--fs-strong);
+}
+
+.pw-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+}
+
+.pw-log li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1.4fr) 56px minmax(0, 1fr) 96px;
+  gap: var(--sp-2);
+  padding: 3px 0;
+  border-bottom: 1px solid var(--edge-1);
+}
+
+@media (max-width: 1000px) {
+  .pw-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 병영의 구역 전환 */
+.barracks-switch {
+  display: flex;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.barracks-switch .ui-btn.on {
+  border-color: var(--c-action);
+  color: var(--c-action);
+}
+
+.pilot-barracks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+/* 고를 수 없는 특기는 올려도 고를 수 있는 것처럼 보이지 않게 한다 (키보드 초점 표시는 그대로) */
+.pw-perk.off:hover:not(:focus-visible) {
+  border-color: var(--edge-1);
+}
+
+.pilot-window .lo-note.tone-caution {
+  color: var(--c-caution);
+}
