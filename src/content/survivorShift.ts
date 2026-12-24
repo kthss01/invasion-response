@@ -41,8 +41,8 @@ export const SHIFT = {
   horde: {
     steps: [
       { threat: 1, total: 3700, hpMul: 0.18, damageMul: 0.3 },
-      { threat: 4, total: 4800, hpMul: 0.35, damageMul: 0.6 },
-      { threat: 8, total: 7500, hpMul: 0.55, damageMul: 0.8 },
+      { threat: 4, total: 5500, hpMul: 0.25, damageMul: 0.3 },
+      { threat: 8, total: 10000, hpMul: 0.35, damageMul: 0.3 },
     ] as HordeStep[],
     /** 시작의 몰려옴: 처음 openSec 초는 무리를 openMul 배 더 내고, 시작하자마자 openBurst 마리가 한꺼번에 온다 */
     openSec: 30,

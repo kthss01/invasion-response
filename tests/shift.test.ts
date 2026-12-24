@@ -199,6 +199,18 @@ describe('많은 적', () => {
     for (const g of busy.spawn.schedule) g.rate *= 1000;
     expect(hordeRateMul(busy, l, CHAPTERS[0])).toBe(1);
   });
+
+  it('많은 적만 끈 런은 캠페인의 무리 배율만큼 필요 경험치가 는다', () => {
+    const l = launch({ horde: false });
+    const s = createRunState(3, BALANCE, l);
+    const count = s.balance.spawn.horde.count;
+    expect(count).toBeGreaterThan(1);
+    const plain = structuredClone(s.balance);
+    plain.spawn.horde.count = 1;
+    expect(expectedHorde(s.balance)).toBeCloseTo(expectedHorde(plain) * count, 6);
+    // 많은 적을 켠 런에는 캠페인 배율이 걸리지 않는다
+    expect(createRunState(3, BALANCE, launch({})).balance.spawn.horde.count).toBe(1);
+  });
 });
 
 describe('조각과 분대 레벨', () => {

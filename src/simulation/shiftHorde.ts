@@ -24,7 +24,10 @@ export function hordeScale(threat: number): Omit<HordeStep, 'threat'> {
   return steps[steps.length - 1];
 }
 
-/** 첫 sec 초 동안 생성 표에서 나올 무리의 기대 수. rateMul 을 주면 그 배율로 늘리기 전의 수 */
+/**
+ * 첫 sec 초 동안 나올 무리의 기대 수. rateMul 을 주면 그 배율로 늘리기 전의 수.
+ * 많은 적만 끈 런에는 캠페인의 무리 배율(결정 82, horde.ts)이 걸리므로 그만큼 곱한다. 많은 적을 켠 런에서는 1이다
+ */
 export function expectedHorde(b: Balance, sec: number = SHIFT.level.refSec, rateMul = 0): number {
   let n = 0;
   for (const seg of b.spawn.schedule) {
@@ -37,7 +40,7 @@ export function expectedHorde(b: Balance, sec: number = SHIFT.level.refSec, rate
     }
     if (total > 0) n += (seg.rate * span * horde) / total / (rateMul > 0 ? hordeSegmentMul(seg, rateMul) : 1);
   }
-  return n;
+  return n * b.spawn.horde.count;
 }
 
 /** 이 작전의 무리 생성 배율: 총수 목표 ÷ 늘리기 전의 수. base 는 뱀서 전환을 거치지 않은 밸런스 */
