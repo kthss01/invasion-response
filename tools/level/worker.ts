@@ -88,6 +88,8 @@ function runJob(job: Job) {
   let firstHalf = -1;
   const downAt = s.squad.map(() => -1);
   let objectiveAt = -1;
+  /** 멀쩡히 서 있었지만 수송기를 놓쳐 전사로 처리된 대원 수 (맞아서 죽은 것과 구분한다) */
+  let missed = 0;
   let peakNear = 0;
   const fullHp = s.squad.reduce((a, m) => a + m.maxHp, 0);
   while (s.phase !== 'ended' && s.time < MAX_SEC) {
@@ -95,6 +97,7 @@ function runJob(job: Job) {
     const kills = s.kills;
     const dmg = s.stats.damageTaken;
     levelBot(s, job.bot);
+    const standing = s.squad.map((m) => (m.state === 'active' ? m.downedCount : -1));
     if (job.reload && s.tick % 60 === 0 && (job.reload === 'spam' || !s.enemies.some((e) => e.alive && distSq(e.x, e.y, s.player.x, s.player.y) <= LULL * LULL))) queueCommand(s, { type: 'reload' });
     step(s);
     for (const ev of s.events) {
@@ -110,6 +113,7 @@ function runJob(job: Job) {
     if (s.walls && s.tick % 60 === 0) watchWalls(s, wall);
     s.squad.forEach((m, i) => {
       if (downAt[i] < 0 && m.downedCount > 0) downAt[i] = s.time;
+      if (standing[i] === m.downedCount && m.state === 'dead') missed++;
     });
     const b = (buckets[Math.floor(s.time / BUCKET)] ??= { alive: 0, near: 0, view: 0, kills: 0, dmg: 0, ticks: 0 });
     let near = 0;
@@ -163,6 +167,7 @@ function runJob(job: Job) {
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),
     dead: s.squad.filter((m) => m.state === 'dead').length,
+    missed,
     size: s.squad.length,
     wounded: s.outcome ? buildMissionReport(s).soldiers.filter((r) => r.outcome === 'wounded').length : 0,
     /** 살아 돌아온 대원 가운데 조금이라도 다친 수 */

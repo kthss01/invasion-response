@@ -43,6 +43,8 @@ export interface SoldierCells {
   downCare: number;
   /** 이번 무적의 전체 길이(표시용) */
   invulnFull: number;
+  /** 이 작전에서 가장 적게 남았던 칸. 치료받아도 되돌아가지 않는다 (부상 판정) */
+  low: number;
 }
 
 export type CellEvent =
@@ -107,6 +109,7 @@ export function setCells(state: RunState, s: Soldier, max: number, shield = 0): 
     ground: 0,
     downCare: 0,
     invulnFull: 0,
+    low: s.maxHp,
   };
 }
 
@@ -150,7 +153,7 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   k.breath = 0;
   k.invulnFull = cellInvuln(state, s);
   s.invuln = k.invulnFull;
-  k.guard += Math.max(0, 1 - mul);
+  k.guard += Math.max(0, 1 - mul) + (state.shift && state.shift.hordeRate > 1 ? 0 : c.guardByCells[Math.min(3, Math.max(1, s.hp)) - 1]);
   if (k.guard >= 1 - 1e-9) {
     k.guard = Math.max(0, k.guard - 1);
     state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'guard' });
@@ -173,6 +176,7 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   const held = before - cost <= 0 && tryHoldOn(state, s);
   s.hp = held ? 1 : Math.max(0, before - cost);
   const lost = before - s.hp;
+  k.low = Math.min(k.low, s.hp);
   k.mend = 0;
   if (lost > 0) state.events.push({ type: 'cellLost', index: s.index, x: s.x, y: s.y, cost: lost, left: s.hp, heavy });
   if (s.hp > 0) {
@@ -366,6 +370,7 @@ export function updateCells(state: RunState, dt: number): void {
 export function exposeSoldier(s: Soldier): void {
   if (!s.cells) return;
   s.hp = Math.min(s.hp, 1);
+  s.cells.low = s.hp;
   s.cells.shield = 0;
   s.cells.guard = 0;
 }
@@ -374,5 +379,5 @@ export function exposeSoldier(s: Soldier): void {
 export function cellWoundMissions(state: RunState, s: Soldier): number {
   const w = state.balance.hpCells.wound;
   if (s.downedCount > 0) return w.downed + s.downedCount - 1;
-  return s.maxHp - s.hp >= w.hurtFrom ? w.hurt : 0;
+  return s.cells && s.cells.low <= w.hurtAt ? w.hurt : 0;
 }

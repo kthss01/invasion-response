@@ -43,13 +43,19 @@ function hit(s: RunState, i = 0, heavy = false): void {
   damageSoldier(s, s.squad[i], 5, false, heavy);
 }
 
+/** 쌓인 막기를 비우고 맞는다: 칸이 반드시 닳는다 */
+function hurt(s: RunState, i = 0): void {
+  s.squad[i].cells!.guard = -1;
+  hit(s, i);
+}
+
 const armored = (armor: string, items: string[] = []): DeployedSoldier => soldier({ loadout: { weaponTier: 'conventional', armor, items } });
 
 describe('꺼진 런은 칸 규칙의 영향을 받지 않는다', () => {
   it('칸 규칙의 수치를 엉뚱하게 바꿔도 결과가 끝까지 같다 (접촉·탄·치료·투지·업기)', () => {
     const plain = digestRun(11);
     const odd = digestRun(11, {}, (b) => {
-      Object.assign(b.hpCells, { base: 1, max: 1, heavyCost: 9, hpPerCell: 1, invuln: 99, bleedMul: 9, fallenInvuln: 9 });
+      Object.assign(b.hpCells, { base: 1, max: 1, heavyCost: 9, hpPerCell: 1, invuln: 99, bleedMul: 9, fallenInvuln: 9, guardByCells: [9, 9, 9] });
       Object.assign(b.hpCells.push, { radius: 900, dist: 900 });
       Object.assign(b.hpCells.breather, { calmSec: 0.1, upTo: 9 });
       Object.assign(b.hpCells.ease, { shield: 9, calmSec: 0.1 });
@@ -146,9 +152,22 @@ describe('맞기', () => {
     expect(s.events.filter((e) => e.type === 'cellBlocked')).toHaveLength(1);
   });
 
+  it('남은 칸이 적을수록 막기가 많이 쌓인다: 3칸은 두 번은 그대로 닳고, 마지막 칸에서 두 번 버틴 뒤 쓰러진다', () => {
+    const s = cellRun();
+    const left: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      hit(s);
+      left.push(s.squad[0].hp);
+    }
+    expect(left).toEqual([2, 1, 1, 1, 0]);
+    expect(s.squad[0].state).toBe('downed');
+    for (let i = 1; i < 3; i++) expect(C.guardByCells[i - 1]).toBeGreaterThan(C.guardByCells[i]);
+    expect(C.guardByCells[0]).toBeLessThan(1); // 늘 막는 대원은 없다
+  });
+
   it('마지막 칸이 닳으면 쓰러지고 남은 대원이 잠깐 무적이 된다', () => {
     const s = cellRun([soldier({ id: 'a' }), soldier({ id: 'b' })]);
-    for (let i = 0; i < 3; i++) hit(s);
+    for (let i = 0; i < 3; i++) hurt(s);
     expect(s.squad[0].state).toBe('downed');
     expect(s.squad[1].invuln).toBe(C.downPush.squadInvuln);
   });
@@ -157,7 +176,7 @@ describe('맞기', () => {
     const s = cellRun([soldier({ id: 'a' }), soldier({ id: 'b' })]);
     hit(s, 1);
     const alone = s.squad[1].invuln;
-    for (let i = 0; i < 3; i++) hit(s, 0);
+    for (let i = 0; i < 3; i++) hurt(s, 0);
     hit(s, 1);
     expect(s.squad[1].invuln).toBeGreaterThan(alone);
     expect(s.squad[1].invuln).toBeLessThanOrEqual(C.fallenInvulnMax);
@@ -249,13 +268,15 @@ describe('회복과 의무병', () => {
 });
 
 describe('부상', () => {
-  it('잃은 칸과 쓰러진 횟수로 쉬는 작전 수를 정한다', () => {
+  it('마지막 1칸까지 몰린 대원은 치료받아도 쉬고, 쓰러졌던 대원은 더 오래 쉰다', () => {
     const s = cellRun();
     const m = s.squad[0];
-    m.hp = 2;
-    expect(cellWoundMissions(s, m)).toBe(0);
-    m.hp = 1;
-    expect(cellWoundMissions(s, m)).toBe(C.wound.hurt);
+    hurt(s);
+    expect([m.hp, cellWoundMissions(s, m)]).toEqual([2, 0]);
+    hurt(s);
+    expect([m.hp, cellWoundMissions(s, m)]).toEqual([1, C.wound.hurt]);
+    healCells(s, m, 2);
+    expect([m.hp, cellWoundMissions(s, m)]).toEqual([3, C.wound.hurt]);
     m.downedCount = 1;
     expect(cellWoundMissions(s, m)).toBe(C.wound.downed);
   });

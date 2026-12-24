@@ -150,14 +150,14 @@ if (results.some((r) => r.level)) {
   }
 }
 if (results.some((r) => r.size)) {
-  console.log('\n대원 피해 (한 판 평균)\n| 칸 | 승률 | 쓰러짐 나온 판 | 쓰러짐 | 전사 | 전사 나온 판 | 부상 대원% | 덜 다친 대원% | 전사 대원% |\n|---|---|---|---|---|---|---|---|---|');
+  console.log('\n대원 피해 (한 판 평균)\n| 칸 | 승률 | 쓰러짐 나온 판 | 쓰러짐 | 전사 | 전사 나온 판 | 부상 대원% | 덜 다친 대원% | 전사 대원% | 그중 수송기를 놓친 대원% |\n|---|---|---|---|---|---|---|---|---|---|');
   for (const key of cells) {
     const rs = results.filter((r) => r.key === key && r.size);
     if (!rs.length) continue;
     const men = rs.reduce((a, r) => a + r.size, 0);
     const pct = (k) => f((100 * rs.reduce((a, r) => a + r[k], 0)) / men);
     const has = (k) => f((100 * rs.filter((r) => r[k] > 0).length) / rs.length);
-    console.log(`| ${key} | ${f((100 * rs.filter((r) => r.win).length) / rs.length)}% | ${has('downs')}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 2)} | ${has('dead')}% | ${pct('wounded')} | ${pct('scratched')} | ${pct('dead')} |`);
+    console.log(`| ${key} | ${f((100 * rs.filter((r) => r.win).length) / rs.length)}% | ${has('downs')}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 2)} | ${has('dead')}% | ${pct('wounded')} | ${pct('scratched')} | ${pct('dead')} | ${rs.every((r) => r.missed !== undefined) ? pct('missed') : '-'} |`);
   }
 }
 console.log('\n작전당 가져온 자원 (평균)');

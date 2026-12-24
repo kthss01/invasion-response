@@ -30,6 +30,11 @@ export const HP_CELLS_BALANCE = {
   /** 쓰러지거나 전사한 동료 한 명마다 남은 대원의 맞은 뒤 무적이 이만큼 길어진다 (0.5 = 절반 더), 상한(초) */
   fallenInvuln: 1,
   fallenInvulnMax: 4,
+  /**
+   * 맞을 때마다 쌓이는 막기: 차례로 1칸, 2칸, 3칸 이상 남았을 때. 1이 되면 한 번을 막는다. 칸이 적을수록 잘 막아서, 다치기는 쉽고 한꺼번에 무너지기는 어렵다.
+   * 뱀서 전환의 많은 적과 함께 켠 런은 접촉에 따로 정한 값(survivorShift.ts cellGuard)을 쓰고 이 값은 쓰지 않는다
+   */
+  guardByCells: [0.9, 0.2, 0],
   /** 쓰러진 대원의 출혈 시간 배율. 쉽게 쓰러지는 대신 구할 시간이 길다 */
   bleedMul: 1.6,
   /** 숨 고르기: calmSec 동안 맞지 않으면 1칸 회복, upTo 칸까지만. 의무병이 없어도 마지막 1칸으로 계속 버티지 않게 한다 */
@@ -64,8 +69,8 @@ export const HP_CELLS_BALANCE = {
   medic: { interval: 14, calmSec: 3, restSec: 20, fieldCarePatients: 2, rallyCells: 2, lifelineHeals: 2, massHealBelow: 0.5 },
   /** 전투 자극제(보호): 반경 안에서 보호막이 없는 대원에게 1칸. 의무병이 준 보호막이 깨지면 restSec 동안 다시 받지 못한다 */
   ward: { restSec: 24, ammoShareRestMul: 0.7, combatCareTargets: 2, breakPushMul: 1.6 },
-  /** 부상(쉬는 작전 수): 잃은 칸이 hurtFrom 이상이면 hurt, 쓰러졌다 돌아오면 downed + (쓰러진 횟수 − 1) */
-  wound: { hurtFrom: 2, hurt: 1, downed: 2 },
+  /** 부상(쉬는 작전 수): 작전 중 한 번이라도 hurtAt 칸 이하로 몰렸으면 hurt (치료받아도 남는다), 쓰러졌다 돌아오면 downed + (쓰러진 횟수 − 1) */
+  wound: { hurtAt: 1, hurt: 1, downed: 2 },
 };
 
 /** 칸 규칙에서 달라지는 능력의 이름과 설명. 표에 없는 능력은 classes.ts 의 글 그대로다 */
