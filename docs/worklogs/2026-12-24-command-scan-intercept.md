@@ -88,7 +88,7 @@
 
 - `scramble`·`intercept_approach` 는 key 를 줘서 건너뛰거나 화면을 닫으면 `audio.stopCue` 로 끊는다.
 - 이름이 없으면 대체 소리를 쓴다(빌드가 섞일 때 대비).
-- 요격기를 잃은 귀환에는 작은 손실음 `signal_lost` 를 요청했고, 없으면 `radio_close` 를 쓴다. `craft_crash` 는 공중전용이라 지구본 장면에는 너무 커서 쓰지 않는다.
+- 요격기를 잃은 귀환에는 작은 손실음 `signal_lost`(sound ca0df2bf, 0.75초)를 쓴다. 이름이 없는 빌드에서는 `radio_close` 를 쓴다. `craft_crash` 는 공중전용이라 지구본 장면에는 너무 커서 쓰지 않는다.
 
 ## 검사
 
@@ -123,7 +123,6 @@
 ## 확인하지 못한 것과 남은 일
 
 - 소리는 귀로 들어 보지 못했다(sound 세션도 아직).
-- `signal_lost` 는 sound 세션 답을 기다린다.
 - 사람이 직접 본 느낌은 확인하지 못했다. 늦게 뜨는 카드와 6초 연출이 답답하지 않은지 보지 않았다.
 
 ## 프레임 시간 (1366×768, 목업, 헤드리스 Chrome, drawMap 200번)
@@ -139,3 +138,7 @@
 
 - `npm run check`: 단위 테스트에서 다른 세션의 `tests/gel.test.ts`, `tests/cover.test.ts` 가 e2e 와 함께 돌 때 시간 초과(5초)로 한 번씩 실패했다. 따로 돌리면 모두 통과한다. lint 와 build 는 통과했다.
 - e2e-command, e2e-campaign, e2e-map-click 은 모두 통과했다.
+
+## CI
+
+- c60576b0 에서 air 의 4배속 검사(다른 세션 것)가 한 번 실패, 838c7831 에서 내 스캔 중 표시 검사가 ×3 경합으로 실패 → 3da41f71 에서 표시가 한 번이라도 떴는지 지켜보도록 고침. 3da41f71 CI 전체 통과(배포·live-smoke 포함).
