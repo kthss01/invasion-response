@@ -197,7 +197,7 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 15 }, unlock: 'craft:stealth_smoke', effect: { cooldown: 28, sharedCooldown: 16 },
   },
   {
-    id: 'personal_shield', slot: 'item', name: '개인 보호막', description: '공격 한 번을 통째로 막고 30초 뒤 다시 찬다',
+    id: 'personal_shield', slot: 'item', name: '개인 보호막', description: '공격 한 번을 통째로 막고 45초 뒤 다시 찬다',
     craftCost: { alloy: 15, core: 1 }, unlock: 'craft:personal_shield', effect: {},
   },
   {

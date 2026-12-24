@@ -211,7 +211,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'shift',
     name: '뱀서 전환 — 방어 장비',
     line: '들고만 있어도 도는 장비와 바닥에 놓는 장비를 모두 들었다. 보호막·드론·갑판은 저절로 움직이고, 장갑판은 E, 감지기는 숫자 키로 쓴다.',
-    watch: ['육각 보호막이 한 번을 막고 30초 뒤 다시 차는지', '장갑판이 무리와 탄을 막는 동안 숨을 돌릴 수 있는지', '드론이 고칠 때와 갑판이 막을 때가 눈에 띄는지'],
+    watch: ['육각 보호막이 한 번을 막고 45초 뒤 다시 차는지', '장갑판이 무리와 탄을 막는 동안 숨을 돌릴 수 있는지', '드론이 고칠 때와 갑판이 막을 때가 눈에 띄는지'],
     apply: (c) =>
       ground(c, 'shift-gear', {
         place: 'research',

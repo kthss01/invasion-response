@@ -610,7 +610,7 @@ export const BALANCE = {
    * scan: 위장 감지기. mist: 번식 억제제 구름. plate: 전개 장갑판(range 놓는 거리, ahead 자동으로 놓는 거리, slip 막힌 무리가 옆으로 흐르는 정도)
    */
   gear: {
-    shieldSec: 30,
+    shieldSec: 45,
     brace: { toxin_liner: { cut: 0.15, every: 4, pushMul: 1 }, impact_plate: { cut: 0.2, every: 3, pushMul: 1.6 } },
     rebreather: { calmMul: 0.6, extraCells: 1, hpCalmSec: 6, hp: 20, hpUpTo: 0.67 },
     drone: { interval: 18, radius: 220, hp: 25, beamSec: 0.8 },
