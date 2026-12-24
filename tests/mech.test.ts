@@ -105,6 +105,17 @@ describe('슈트', () => {
   });
 });
 
+describe('기갑병이 여럿일 때', () => {
+  it('이웃한 기갑병은 그림(폭 약 60, 머리에서 막대까지 약 90)이 겹치지 않게 벌려 선다', () => {
+    const s = squadRun(quiet(), [mech(3, [], { id: 'a' }), mech(3, [], { id: 'b' }), mech(3, [], { id: 'c' }), soldier()]);
+    for (let i = 0; i < 3; i++) Object.assign(addEnemy(s, 'chaser', 300, (i - 1) * 20), { speed: 0, hp: 5000 });
+    run(s, 3);
+    const m = s.squad.slice(0, 3);
+    for (const x of m) expect(x.x - s.player.x).toBeCloseTo(BALANCE.mech.front.manyDistance, 0);
+    for (const [a, b] of [[0, 1], [1, 2]]) expect(Math.hypot(m[a].x - m[b].x, m[a].y - m[b].y)).toBeGreaterThanOrEqual(90);
+  });
+});
+
 describe('슈트 능력', () => {
   // 1단계는 화염 방사로 둔다: 주먹이 적을 먼저 밀어내면 다른 능력을 볼 수 없다
   const cases: [string, MechSuitTier, number, number][] = [
@@ -265,6 +276,7 @@ describe('기갑병이 없는 작전', () => {
   it.each([1, 7])('기갑병 수치를 크게 바꿔도 결과가 같다 (시드 %i)', (seed) => {
     const wild = structuredClone(BALANCE);
     wild.mech.taunt = 9999;
+    wild.mech.front.side = 300;
     wild.mech.trace.supportCut = 1;
     wild.mech.shock.damage = 9999;
     wild.squadWeapons.rotaryCannon!.damage = 9999;

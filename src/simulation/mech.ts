@@ -124,7 +124,8 @@ export function mechSlot(state: RunState, s: Soldier): { x: number; y: number } 
     count++;
   }
   const side = (order - (count - 1) / 2) * c.side * 2;
-  return { x: state.player.x + f.frontX * c.distance - f.frontY * side, y: state.player.y + f.frontY * c.distance + f.frontX * side };
+  const ahead = count > 1 ? c.manyDistance : c.distance;
+  return { x: state.player.x + f.frontX * ahead - f.frontY * side, y: state.player.y + f.frontY * ahead + f.frontX * side };
 }
 
 /** 돌진 주먹으로 나가는 동안의 이동. 움직였으면 true (대형 이동을 건너뛴다) */

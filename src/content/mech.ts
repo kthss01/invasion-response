@@ -106,8 +106,11 @@ export const MECH_BALANCE = {
     2: { hp: 270, armor: 0.35, mobility: -12, radius: 19 },
     3: { hp: 350, armor: 0.4, mobility: -10, radius: 20 },
   } as Record<MechSuitTier, SuitStats>,
-  /** 분대 앞(적이 몰린 쪽)에 서는 거리, 둘이면 옆으로 벌리는 거리, 앞을 재는 반경 */
-  front: { distance: 50, side: 30, senseRadius: 360 },
+  /**
+   * 분대 앞(적이 몰린 쪽)에 서는 자리. distance = 혼자일 때 앞거리, manyDistance = 여럿일 때 앞거리, side = 옆으로 벌리는 거리(이웃과의 간격은 두 배), senseRadius = 앞을 재는 반경.
+   * 그림이 폭 약 60, 머리에서 발밑 막대까지 약 90이라 간격이 그보다 좁으면 겹쳐 보인다. 벌리기만 하면 분대에서 멀어져 피해가 20% 늘어, 여럿일 때는 앞거리를 줄여 중심까지의 거리를 지킨다 (2026-12-24 측정, 작업 일지)
+   */
+  front: { distance: 50, manyDistance: 36, side: 46, senseRadius: 360 },
   /** 적이 가장 가까운 대원보다 이만큼 멀어도 기갑병을 먼저 노린다 */
   taunt: 70,
   /** 돌진 주먹 */
