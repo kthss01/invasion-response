@@ -95,5 +95,6 @@ export const SQUAD_SKILL = {
   /** 지뢰 고리: 이어 터질 때는 chainSec 초마다 옆 지뢰로 번진다 */
   sapper: { firstSec: 14, count: 8, range: 260, mines: [8, 12, 12], ring: 130, arm: 0.5, trigger: 34, radius: 60, damage: 26, lifeSec: 14, chain: [false, false, true], chainSec: 0.12 },
   frost: { radius: [230, 280, 320], sec: [1.8, 2.2, 2.6], damageTaken: 1.2 },
-  drill: { firstSec: 10, count: 20, volleys: [3, 4, 5], gap: 0.35, damageMul: 1.2, pierce: 2 },
+  /** 일제 사격: 강한 적이 새로 보이면 쿨다운이 early 만큼 남아 있어도 나간다. gap 초 겨눈 뒤 gap 초마다 쏜다 */
+  drill: { firstSec: 10, count: 20, early: 0.6, volleys: [3, 4, 5], gap: 0.35, damageMul: 1.2, pierce: 2, spreadMul: 0.1 },
 };

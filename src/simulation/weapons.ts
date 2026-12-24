@@ -145,6 +145,8 @@ export interface ShotBoost {
   spreadMul?: number;
   /** 더 뚫는 적 수 */
   pierce?: number;
+  /** 표적까지 닿는다: 총의 사거리보다 멀어도 날아가고, 앞을 막는 무리를 맞히며 지나간다 (보스를 겨눈 탄과 같은 규칙, 결정 98) */
+  reach?: true;
 }
 
 const NO_BOOST: ShotBoost = {};
@@ -169,7 +171,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, sh
   const firepower = b.squad.firepower[Math.min(fpLevel, b.squad.firepower.length) - 1];
   const boost = (enhanced ? state.balance.abilityFx.marksman.damageMul : 1) * (isBraced(s, w) ? w.brace!.damageMul : 1) * (shot.damageMul ?? 1);
   const damage = scaledDamage(state, w.damage * tier.damageMul * firepower * m.damageMul * boost);
-  const range = w.range * m.rangeMul;
+  const range = Math.max(w.range * m.rangeMul, shot.reach ? Math.hypot(target.x - s.x, target.y - s.y) : 0);
   const speed = w.speed * tier.speedMul;
   const base = Math.atan2(target.y - s.y, target.x - s.x);
   const pellets = Math.max(1, w.pellets + m.pellets);
@@ -181,7 +183,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, sh
   if (w.critPerAim) {
     crit = state.aimRng.next() < effectiveAim(state, s) * w.critPerAim;
   }
-  const through = reliefThrough(state, target) || target === orderTarget(state); // 표적 지시의 탄도 무리를 지나간다
+  const through = shot.reach || reliefThrough(state, target) || target === orderTarget(state); // 표적 지시의 탄도 무리를 지나간다
   const shotDamage = crit ? damage * (w.critMul ?? 1) : damage;
   const eliteMul = m.eliteDamageMul * (w.highValueDamageMul ?? 1);
   for (let k = 0; k < shots; k++) {

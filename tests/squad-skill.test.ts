@@ -21,14 +21,14 @@ type Ev<T extends GameEvent['type']> = Extract<GameEvent, { type: T }>;
 const LEVEL_OF_RANK = [1, 4, 7];
 
 /** 적이 저절로 나오지 않고 총과 전술의 피해도 없는 런. 피해는 고유 스킬에서만 나온다. 쿨다운은 끝나 있다 */
-function ready(specialty: SquadSpecialtyId, rank = 1, more: Partial<RunLaunch> = {}, classes: ClassId[] = ['rookie', 'rookie', 'rookie']): SkillRun {
+function ready(specialty: SquadSpecialtyId, rank = 1, more: Partial<RunLaunch> = {}, classes: ClassId[] = ['rookie', 'rookie', 'rookie'], tune = noFire): SkillRun {
   const launch: RunLaunch = {
     ...storyLaunch(CHAPTERS[0], 1, classes.map((classId, i) => soldier({ id: `t${i}`, classId })), 4),
     survivorShift: {},
     squadPlan: { squadId: 'q1', name: '1분대', emblem: 'spark', specialty, level: LEVEL_OF_RANK[rank - 1] },
     ...more,
   };
-  const s = createRunState(1, quietBalance(noFire), launch) as SkillRun;
+  const s = createRunState(1, quietBalance(tune), launch) as SkillRun;
   for (const id of TACTIC_IDS) s.shift.tactics[id] = 0;
   s.weaponLevels.orbit = s.weaponLevels.pulse = 0;
   s.squadSkill.cooldownLeft = 0;
@@ -44,9 +44,9 @@ function byWall(specialty: SquadSpecialtyId, rank: number): SkillRun {
   return s;
 }
 
-/** 분대에서 (dx, dy) 떨어진 자리에 선 적. 움직이지 않고, 해치지 않고, 쉽게 죽지 않는다 */
+/** 분대에서 (dx, dy) 떨어진 자리에 선 적. 움직이지 않고, 해치지 않고, 쉽게 죽지 않는다. 죽어도 분대 레벨은 오르지 않는다 */
 function foe(s: RunState, dx: number, dy: number, more: Partial<Enemy> = {}): Enemy {
-  return Object.assign(addEnemy(s, 'chaser', s.player.x + dx, s.player.y + dy), { speed: 0, contactDamage: 0, hp: 1e6, maxHp: 1e6, ...more });
+  return Object.assign(addEnemy(s, 'chaser', s.player.x + dx, s.player.y + dy), { speed: 0, contactDamage: 0, hp: 1e6, maxHp: 1e6, xp: 0, ...more });
 }
 /** n 마리를 (dx, dy) 둘레에 촘촘히 세운다 */
 const crowd = (s: RunState, n: number, dx: number, dy: number, more: Partial<Enemy> = {}): Enemy[] => Array.from({ length: n }, (_, i) => foe(s, dx + (i % 4) * 9, dy + Math.floor(i / 4) * 9, more));
@@ -394,6 +394,80 @@ describe('지뢰 고리 (공병)', () => {
     expect(uses).toBe(1);
     expect(mines.length).toBeLessThan(12);
     for (const m of mines) expect(hitsWall(s, m.x, m.y)).toBe(false);
+  });
+});
+
+describe('일제 사격 (사격 통제)', () => {
+  const c = SQUAD_SKILL.drill;
+  /** 평소 사격은 멈추고 일제 사격만 쏘는 분대 */
+  function drill(rank = 1, classes: ClassId[] = ['rookie', 'rookie', 'rookie']): SkillRun {
+    const s = ready('drill', rank, {}, classes, () => {});
+    for (const m of s.squad) m.fireTimer = Infinity;
+    return s;
+  }
+
+  it('강한 적이 보이면 모두가 0.35초마다 한 발씩 맞춰 쏘고, 단계가 오르면 횟수가 는다', () => {
+    [1, 2, 3].forEach((rank) => {
+      const s = drill(rank);
+      crowd(s, 5, 120, 0);
+      expect(only(play(s, 1), 'squadSkill')).toEqual([]);
+      const elite = foe(s, 0, 300, { variant: 'elite' });
+      const evs = play(s, c.gap * (c.volleys[rank - 1] + 2));
+      expect(only(evs, 'squadSkill')).toMatchObject([{ id: 'drill', rank, tx: elite.x, ty: elite.y, radius: 0 }]);
+      const n = c.volleys[rank - 1];
+      expect(only(evs, 'squadVolley')).toMatchObject(Array.from({ length: n }, (_, i) => ({ tx: elite.x, ty: elite.y, shot: i + 1, of: n })));
+      expect(only(evs, 'soldierFired')).toHaveLength(n * 3);
+      expect(s.squadSkill.volley).toBeNull();
+      expect(elite.hp).toBeLessThan(elite.maxHp);
+    });
+  });
+
+  it('새로 나타난 강한 적에는 쿨다운이 덜 찼어도 나가지만, 한 번 겨눈 적에게는 쿨다운을 기다린다', () => {
+    const s = drill();
+    s.squadSkill.cooldownLeft = 5; // 첫 발동은 기다린다
+    foe(s, 200, 0, { kind: 'boss' });
+    expect(only(play(s, 4.9), 'squadSkill')).toEqual([]);
+    expect(only(play(s, 0.5), 'squadSkill')).toHaveLength(1);
+    const rest = s.squadSkill.cooldownMax * (1 - c.early);
+    foe(s, 0, 200, { role: 'breaker' });
+    expect(only(play(s, rest - 1), 'squadSkill')).toEqual([]);
+    expect(only(play(s, 1), 'squadSkill')).toMatchObject([{ ty: s.player.y + 200 }]);
+    expect(only(play(s, s.squadSkill.cooldownMax - 1), 'squadSkill')).toEqual([]); // 둘 다 한 번씩 겨눴다
+    expect(only(play(s, 1), 'squadSkill')).toHaveLength(1); // 강한 적이 남아 있으면 쿨다운마다 다시
+  });
+
+  it('강한 적이 없으면 적이 많을 때만 가장 단단한 적을 겨눈다', () => {
+    const s = drill();
+    crowd(s, c.count - 2, 120, 0);
+    const hard = foe(s, -200, 0, { maxHp: 2e6, hp: 2e6 });
+    expect(only(play(s, 1), 'squadSkill')).toEqual([]);
+    foe(s, 100, 100);
+    expect(only(play(s, 0.5), 'squadSkill')).toMatchObject([{ tx: hard.x, ty: hard.y }]);
+  });
+
+  it('표적이 쓰러지면 가까운 다음 적으로 옮기고, 적이 없으면 끝난다. 처치는 쏜 대원의 것이다', () => {
+    const s = drill(3);
+    foe(s, 0, 200, { variant: 'elite', hp: 1 });
+    const next = foe(s, 40, 230, { hp: 1 });
+    foe(s, -200, 0, { hp: 1 });
+    const evs = play(s, c.gap * 3 + 0.1);
+    expect(only(evs, 'squadVolley').map((v) => [v.tx, v.ty])).toContainEqual([next.x, next.y]);
+    play(s, 2);
+    expect(s.enemies).toEqual([]);
+    expect(s.squadSkill.volley).toBeNull();
+    expect(s.squad.reduce((n, m) => n + m.kills, 0)).toBe(3);
+  });
+
+  it('쓰러진 대원은 쏘지 않는다. 사거리가 짧은 총도 무리 너머의 표적에 닿는다', () => {
+    const s = drill(1, ['assault', 'sniper', 'rookie']);
+    s.squad[2].state = 'downed';
+    const wall = crowd(s, 40, 60, -40, { horde: true });
+    const elite = foe(s, 500, 0, { variant: 'elite' });
+    const evs = play(s, 2.5);
+    expect(new Set(only(evs, 'soldierFired').map((v) => v.index))).toEqual(new Set([0, 1]));
+    expect(s.squad[0].damageDealt).toBeGreaterThan(0);
+    expect(only(evs, 'enemyHit').filter((h) => h.id === elite.id).length).toBeGreaterThanOrEqual(3 * 2);
+    expect(wall.some((e) => e.hp < e.maxHp)).toBe(true); // 지나가며 맞힌다
   });
 });
 
