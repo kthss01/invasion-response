@@ -43,19 +43,39 @@ describe('총기 종류 (결정 35, 12.3)', () => {
 
   it('12.3 표의 성격: 탄창·장전·관통', () => {
     const w = BALANCE.squadWeapons;
-    expect(w.battleRifle!.magazine).toBe(20);
-    expect(w.autoShotgun!.magazine).toBe(8);
+    expect(w.battleRifle!.magazine).toBe(36);
+    expect(w.autoShotgun!.magazine).toBe(12);
     expect(w.autoShotgun!.reloadTime).toBeGreaterThan(w.shotgun.reloadTime * w.shotgun.magazine * 0.5);
     expect(w.dmr!.pierce).toBe(0);
     expect(w.dmr!.range).toBeGreaterThan(w.sniperRifle.range);
-    expect(w.mg.magazine).toBe(70);
+    expect(w.mg.magazine).toBe(120);
     expect(w.mg.reloadTime).toBe(2.5);
-    expect(w.hmg!.magazine).toBe(150);
+    expect(w.hmg!.magazine).toBe(220);
     expect(w.hmg!.reloadTime).toBe(4.5);
     expect(w.hmg!.brace).toEqual({ delay: 0.5, spreadMul: 0.5, damageMul: 1.2 });
     expect(w.carbine!.range).toBeLessThan(w.rifle.range);
     expect(w.carbine!.reloadTime).toBeLessThan(w.rifle.reloadTime);
     expect(w.carbine!.moveSpreadMul!).toBeLessThan(1);
+  });
+
+  it('탄창을 늘려도 총마다 성격이 남는다 (결정 97): 카빈은 적게 들고 빨리 갈고, 기관총이 가장 많고, 저격총이 가장 적다', () => {
+    const w = BALANCE.squadWeapons;
+    expect(w.rifle.magazine).toBe(60);
+    expect(w.rifle.reloadTime).toBe(1.6);
+    expect(w.rifle.damage).toBeCloseTo(5.6, 9);
+    expect(w.carbine!.magazine).toBeLessThan(w.rifle.magazine);
+    expect(w.battleRifle!.magazine).toBeLessThan(w.carbine!.magazine);
+    expect(w.mg.magazine).toBeGreaterThanOrEqual(w.rifle.magazine * 2);
+    expect(w.hmg!.magazine).toBeGreaterThan(w.mg.magazine);
+    expect(w.sniperRifle.magazine).toBeLessThan(w.dmr!.magazine);
+    for (const g of GUNS) expect(squadGunStats(BALANCE, g.id).magazine, g.id).toBeGreaterThanOrEqual(w.sniperRifle.magazine);
+  });
+
+  it('설명 글의 탄창 수는 수치와 같다', () => {
+    for (const g of GUNS) {
+      const n = /탄창? (\d+)/.exec(g.description);
+      if (n) expect(Number(n[1]), g.id).toBe(squadGunStats(BALANCE, g.id).magazine);
+    }
   });
 
   it('같은 계열 총의 장전 포함 시간당 화력은 기본 총의 ±35% 안이다 (중기관총이 가장 강하다, 12.8)', () => {
@@ -72,7 +92,7 @@ describe('총기 종류 (결정 35, 12.3)', () => {
     const s = squadRun(quietBalance(), [armed({ classId: 'heavy', gun: 'hmg', id: 'a' }), armed({ classId: 'heavy', id: 'b' })]);
     expect(s.squad[0].gun).toBe('hmg');
     expect(s.squad[0].weapon).toBe('mg');
-    expect(s.squad[0].magazine).toBe(150);
+    expect(s.squad[0].magazine).toBe(220);
     expect(s.squad[1].gun).toBe('hmg'); // 결정 43: 중화기병 기본 총은 중기관총
     expect(s.squad[1].targetPriority).toBe('tough');
   });
@@ -85,7 +105,7 @@ describe('사격 방식은 총마다 하나 (결정 81, 12.5)', () => {
     expect(w.cooldown).toBeCloseTo(0.22, 9);
     expect(w.damage).toBeCloseTo(5.6, 9);
     expect(w.spread).toBeCloseTo(0.224, 9);
-    expect(w.magazine).toBe(30);
+    expect(w.magazine).toBe(60);
   });
 
   it('모든 총이 방아쇠 한 번에 한 발 (점사 묶음 없음)', () => {

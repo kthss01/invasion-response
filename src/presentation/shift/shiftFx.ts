@@ -102,6 +102,7 @@ export class ShiftFx {
           this.blasts.push({ x: ev.x, y: ev.y, r: ev.radius, life: BLAST_SEC });
           break;
         case 'pulse':
+        case 'hordeShock': // 보스가 흔들려 무리가 밀려나는 파동 (결정 98)
           this.waves.push({ x: ev.x, y: ev.y, r: ev.radius, life: WAVE_SEC });
           break;
         case 'tacticHeal':

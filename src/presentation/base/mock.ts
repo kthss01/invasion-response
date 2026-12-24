@@ -266,10 +266,10 @@ export function createMockBase(): BaseViewModel {
     notices: ['개량 완료: 정밀 회수 기법', '연구 완료: 레이저 무기'],
     // 분대 설계 3.5 표 [잠정]
     weaponStats: {
-      rifle: { magazine: 30, reloadSec: 1.6 },
-      shotgun: { magazine: 6, reloadSec: 0.4, perShell: true },
-      sniper: { magazine: 5, reloadSec: 2.2 },
-      mg: { magazine: 100, reloadSec: 3.5 },
+      rifle: { magazine: 60, reloadSec: 1.6 },
+      shotgun: { magazine: 10, reloadSec: 0.4, perShell: true },
+      sniper: { magazine: 8, reloadSec: 2.2 },
+      mg: { magazine: 120, reloadSec: 2.5 },
     },
   };
   refreshMockChoices(vm);

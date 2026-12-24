@@ -1,5 +1,5 @@
 // 레벨 디자인 측정 (결정 53, docs/design/08-level-design.md). 캠페인 단계 × 작전을 여러 시드로 돌려 난이도 지표를 표로 낸다.
-// 실행: node scripts/level-sim.mjs --cells A1,B2 --seeds 12 --workers 3 [--bot novice] [--classes assault,sniper] [--threat 3]
+// 실행: node scripts/level-sim.mjs --cells A1,B2 --seeds 12 --workers 3 [--bot novice|timid] [--classes assault,sniper] [--threat 3]
 //   --cells   단계 글자 + 챕터 번호 (tools/level/stages.ts). A~G 는 월별 가정, P~T·p~t 는 실제 캠페인 60~210일의 상한·하한. all 이면 전체. 번호 대신 임무 종류를 쓰면 일반 작전 (예: Bdestroy, Brescue)
 //             칸마다 위협도를 다르게 주려면 C2@5 처럼 적는다 (--threat 보다 먼저)
 //   --from    첫 시드 (기본 1). 후보 고르기와 최종 확인에 다른 시드 묶음을 쓸 때
@@ -168,6 +168,20 @@ if (results.some((r) => r.size)) {
     const pct = (k) => f((100 * rs.reduce((a, r) => a + r[k], 0)) / men);
     const has = (k) => f((100 * rs.filter((r) => r[k] > 0).length) / rs.length);
     console.log(`| ${key} | ${f((100 * rs.filter((r) => r.win).length) / rs.length)}% | ${has('downs')}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 2)} | ${has('dead')}% | ${pct('wounded')} | ${pct('scratched')} | ${pct('dead')} | ${rs.every((r) => r.missed !== undefined) ? pct('missed') : '-'} |`);
+  }
+}
+if (results.some((r) => r.boss)) {
+  // 중앙값을 함께 낸다: 끝내지 못한 판은 걸린 시간이 없어 평균이 짧게 보인다
+  const mid = (xs) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : NaN);
+  console.log('\n보스·지휘 개체 구간 (나온 뒤부터 쓰러뜨리거나 확보할 때까지)\n| 칸 | 끝낸 판 | 걸린 시간 평균 / 중앙 / 최대 | 보호막까지 | 무력화까지 | 무력화 → 확보 | 겨눈 대원% | 400 안에 있던 시간% | 가까운 적 | 피해/분대HP | 쓰러짐 |\n|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const key of cells) {
+    const rs = results.filter((r) => r.key === key && r.boss);
+    if (!rs.length) continue;
+    const bs = rs.map((r) => r.boss);
+    const done = bs.filter((b) => b.doneAt >= 0).map((b) => b.doneAt - b.spawn);
+    const from = (k, base) => f(avg(bs.filter((b) => b[k] >= 0 && b[base] >= 0).map((b) => b[k] - b[base])), 1);
+    const sum = (k) => bs.reduce((a, b) => a + b[k], 0);
+    console.log(`| ${key} | ${done.length}/${results.filter((r) => r.key === key).length} | ${f(avg(done), 1)} / ${f(mid(done), 1)} / ${f(Math.max(...done), 1)} | ${from('shieldAt', 'spawn')} | ${from('suppressedAt', 'spawn')} | ${f(avg(bs.filter((b) => b.suppressedAt >= 0 && b.doneAt >= 0).map((b) => b.doneAt - b.suppressedAt)), 1)} | ${f((100 * sum('aimMen')) / sum('men'))} | ${f((100 * sum('close')) / sum('sec'))} | ${f(sum('near') / sum('sec'), 1)} | ${f(avg(rs.map((r) => r.boss.dmg / r.fullHp)), 2)} | ${f(avg(bs.map((b) => b.downs)), 2)} |`);
   }
 }
 console.log('\n작전당 가져온 자원 (평균)');

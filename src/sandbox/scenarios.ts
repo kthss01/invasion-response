@@ -496,8 +496,8 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'missions',
     name: '포획',
     line: '50초째, 곧 나타날 표적 외계체를 죽이지 않고 제압해 붙잡는다.',
-    watch: ['포획 HP 표시', '너무 세게 쏘면 죽는지', '붙잡은 뒤 탈출'],
-    apply: (c) => ground(c, 'mission-capture', { place: 'forest', squad: midSquad(), mission: 'general:capture', chapter: 2, threat: 2, scene: { startSec: 50 } }), // 표적은 1분에 나온다 (기다리지 않게)
+    watch: ['적 떼 속에서도 대원 절반이 표적을 겨누는지', '보호막이 깨지면 무리가 밀려나는지', '세게 쏴도 죽지 않고 무력화되는지', '붙잡은 뒤 탈출'],
+    apply: (c) => ground(c, 'mission-capture', { place: 'forest', squad: midSquad(), mission: 'general:capture', chapter: 2, threat: 2, shift: true, scene: { startSec: 50 } }), // 표적은 1분에 나온다 (기다리지 않게)
   },
   {
     id: 'mission-recover',

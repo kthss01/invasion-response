@@ -66,6 +66,27 @@ const MAX_SEC = 900;
 
 type Json = Record<string, unknown>;
 
+/** 보스 구간 측정 (결정 98): 보스나 포획 대상이 나온 뒤부터 쓰러뜨리거나 확보할 때까지. 시각은 초, 없으면 -1 */
+interface BossWatch {
+  spawn: number;
+  /** 보호막이 처음 벗겨진 시각과 벗겨진 횟수 */
+  shieldAt: number;
+  breaks: number;
+  suppressedAt: number;
+  doneAt: number;
+  /** 구간의 길이(초), 그중 겨누는 대원이 있던 시간, 400 안에 있던 시간 */
+  sec: number;
+  aimed: number;
+  close: number;
+  /** 가까운 적(250 안) 수의 합 (sec 로 나누면 평균), 받은 피해, 쓰러짐 */
+  near: number;
+  dmg: number;
+  downs: number;
+  /** 겨눈 대원·초, 활동 대원·초 */
+  aimMen: number;
+  men: number;
+}
+
 /** 실험용 덮어쓰기: { balance: {...}, chapters: { "1": {...} } } 를 깊게 합친다 (배열은 통째로 교체) */
 function deepPatch(target: Json, patch: Json): void {
   for (const [k, v] of Object.entries(patch)) {
@@ -96,6 +117,7 @@ function runJob(job: Job) {
   let missed = 0;
   let peakNear = 0;
   const fullHp = s.squad.reduce((a, m) => a + m.maxHp, 0);
+  const bw: BossWatch = { spawn: -1, shieldAt: -1, breaks: 0, suppressedAt: -1, doneAt: -1, sec: 0, aimed: 0, close: 0, near: 0, dmg: 0, downs: 0, aimMen: 0, men: 0 };
   while (s.phase !== 'ended' && s.time < MAX_SEC) {
     pickTactic(s, job);
     const kills = s.kills;
@@ -112,6 +134,11 @@ function runJob(job: Job) {
       else if (ev.type === 'civilianInfected') infectedAt.push(s.time);
       else if (ev.type === 'soldierDowned' && firstDown < 0) firstDown = s.time;
       else if (ev.type === 'dropshipInbound' && ev.cause === 'objective') objectiveAt = s.time;
+      else if (ev.type === 'shieldBroken' && s.objective.kind === 'capture') {
+        bw.breaks++;
+        if (bw.shieldAt < 0) bw.shieldAt = s.time;
+      } else if (ev.type === 'eliteSuppressed') bw.suppressedAt = s.time;
+      if (ev.type === 'soldierDowned' && bw.spawn >= 0 && bw.doneAt < 0) bw.downs++;
     }
     s.events.length = 0;
     if (s.walls && s.tick % 60 === 0) watchWalls(s, wall);
@@ -137,6 +164,7 @@ function runJob(job: Job) {
     b.dmg += s.stats.damageTaken - dmg;
     b.ticks++;
     peakNear = Math.max(peakNear, near);
+    watchBoss(s, bw, near, s.stats.damageTaken - dmg);
     // 맞은 적의 처치까지 걸린 시간. 한 번에 죽은 적은 firstHit 에 없으므로 부모가 0초로 채운다
     for (const [e, t] of firstHit) {
       if (e.alive) continue;
@@ -155,6 +183,7 @@ function runJob(job: Job) {
     reason: s.outcome?.reason ?? 'unfinished',
     time: s.time,
     objectiveAt,
+    ...(bw.spawn >= 0 ? { boss: bw } : {}),
     kills: s.kills,
     killsBy: { ...s.killLog.killsByEnemy },
     hits,
@@ -194,6 +223,28 @@ function runJob(job: Job) {
     ...(s.bystanders ? { bystanders: [s.bystanders.escaped, s.bystanders.lost] } : {}),
     contrib: s.squad.map((m, i) => [m.mech ? `기갑(${m.classId})` : m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),
   };
+}
+
+function watchBoss(s: RunState, w: BossWatch, near: number, dmg: number): void {
+  if (w.doneAt >= 0) return;
+  const o = s.objective;
+  const t = o.kind === 'capture' ? o.target : s.boss;
+  if (!t) return;
+  if (w.spawn < 0) w.spawn = s.time;
+  if (o.kind === 'capture' ? o.captured : s.bossDefeated) {
+    w.doneAt = s.time;
+    return;
+  }
+  const dt = s.balance.run.fixedDt;
+  const men = s.squad.filter((m) => m.state === 'active');
+  const aim = men.filter((m) => m.targetId === t.id).length;
+  w.sec += dt;
+  w.near += near * dt;
+  w.dmg += dmg;
+  w.men += men.length * dt;
+  w.aimMen += aim * dt;
+  if (aim > 0) w.aimed += dt;
+  if (distSq(t.x, t.y, s.player.x, s.player.y) <= 400 * 400) w.close += dt;
 }
 
 /** 실내 맵 끼임 측정: 3초 동안 한 칸도 못 나아간 적(표적 곁·조준 중 제외), 분대 중심에서 길로 400 넘게 떨어진 대원 */

@@ -42,6 +42,7 @@ import type { Enemy, ExplodeSpec, RocketFx, RunState, Soldier } from './state';
 import { onShiftPulse, onShiftReloaded, shiftCooldownMul, shiftPierce, shiftReloadMul } from './shift';
 import { crowdPassThrough } from './horde';
 import { hordePassThrough } from './shiftHorde';
+import { reliefTarget, reliefThrough } from './bossRelief';
 import { blastPush, flashBurst } from './crowdControl';
 import { hitsWall, sees, shove } from './walls';
 import { cellsOn, healSoldier, medicCells } from './healthCells';
@@ -161,6 +162,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false): v
   if (w.critPerAim) {
     crit = state.aimRng.next() < effectiveAim(state, s) * w.critPerAim;
   }
+  const through = reliefThrough(state, target);
   const shotDamage = crit ? damage * (w.critMul ?? 1) : damage;
   const eliteMul = m.eliteDamageMul * (w.highValueDamageMul ?? 1);
   for (let k = 0; k < shots; k++) {
@@ -184,6 +186,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false): v
         explode: null,
         eliteMul,
         counted: false,
+        ...(through ? { through: 0 } : {}),
         ...(crit ? { crit: true } : {}),
         ...(enhanced && s.abilities.includes('sniper_execute') ? { execute: true } : {}),
         ...(w.pierceFalloff ? { falloff: w.pierceFalloff } : {}),
@@ -295,6 +298,7 @@ function priorityTarget(state: RunState, s: Soldier, range: number): Enemy | nul
 
 /**
  * 새 표적 고르기 (12.6):
+ * 0) 뱀서 전환의 보스전이면 분대 일부는 보스부터 (bossRelief.ts).
  * 1) 안전 규칙: 근접 위협 반경(squad.bossCloseThreatRadius) 안에 보스 아닌 적이 있으면 가장 가까운 적.
  * 2) 대원 표적 우선순위.
  * 3) 보스 우선 조준(사거리 안 보스) → 가장 가까운 적.
@@ -302,6 +306,8 @@ function priorityTarget(state: RunState, s: Soldier, range: number): Enemy | nul
  */
 function chooseTarget(state: RunState, s: Soldier, range: number): Enemy | null {
   const q = state.balance.squad;
+  const lead = reliefTarget(state, s); // 적 떼 속의 보스전: 분대 일부는 무리가 붙어도 보스를 쏜다 (결정 98)
+  if (lead && within(s, lead, range) && sees(state, s, lead)) return lead;
   if (nearestCrowdWithin(state, s, q.bossCloseThreatRadius)) return findNearestEnemyFrom(state, s.x, s.y, range);
   const t = priorityTarget(state, s, range);
   if (t) return t;
@@ -406,7 +412,7 @@ function shoot(state: RunState, s: Soldier, t: Enemy): void {
  * - 점사: 방아쇠마다 burst 발을 burstInterval 간격으로. 과열: 쏘는 동안 heat 가 오르고 쉬면 두 배 빠르게 식는다.
  * - 장전: 탄창이 비면 자동 장전. 표적이 없고 탄이 절반 아래면 미리 장전(전술 장전). 교전 중에도 30% 아래면
  *   일찍 장전하지만, 다른 대원이 장전 중이면 미루고 마지막 탄까지 쏜다(엄호 규칙). 한 발씩 장전하는 무기는
- *   장전 도중 표적이 있으면 들어간 만큼 바로 쏜다. 장전 중에도 조준 방향은 표적을 따라간다.
+ *   일찍 장전하지 않고, 장전 도중 표적이 있으면 들어간 만큼 바로 쏜다. 장전 중에도 조준 방향은 표적을 따라간다.
  */
 function updateSoldierWeapons(state: RunState, dt: number): void {
   const b = state.balance;
@@ -461,7 +467,8 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
       const ratio = s.ammo / s.magazine;
       if (s.ammo <= 0) startReload(state, s);
       else if (!target && ratio < q.tacticalReloadBelow) startReload(state, s);
-      else if (target && ratio < q.coverReloadBelow && s.fireTimer <= 0 && !someoneElseReloading(state, s)) startReload(state, s);
+      // 한 발씩 넣는 총은 일찍 장전하지 않고 들어간 만큼 쏜다: 장전을 끊자마자 다시 장전해 한 발도 못 쏘고 멈추던 문제 (결정 97)
+      else if (target && !w.reloadPerRound && ratio < q.coverReloadBelow && s.fireTimer <= 0 && !someoneElseReloading(state, s)) startReload(state, s);
     }
     // 조준 사격 (12.5): 새 표적이면 aimTime 동안 겨눈 뒤 쏜다
     if (target && w.aimTime && target.id !== s.aimTargetId) {
@@ -816,7 +823,7 @@ function updateProjectiles(state: RunState, dt: number): void {
       if (pr.kind === 'mg' && pr.owner >= 0 && hasAbility(state.squad[pr.owner], 'heavy_pinning_fire')) applyPinning(state, hit);
       if (pr.hitSlow) applyMgSlow(hit, pr.hitSlow); // 기관총 기본 제압 (12.8)
       // 관통 피해 감소 (저격총 −15%/관통, 12.9): 이미 맞힌 적 수만큼
-      const falloff = pr.falloff ? (1 - pr.falloff) ** pr.hitIds.length : 1;
+      const falloff = pr.falloff ? (1 - pr.falloff) ** (pr.hitIds.length - (pr.through ?? 0)) : 1;
       let dealt = Math.round(pr.damage * mul * falloff * far);
       // 급소 사격 (결정 54): 고가치 표적이 아니면 남은 HP 를 한 발에
       if (pr.execute && !isHighValue(hit) && dealt < hit.hp) {
@@ -828,6 +835,14 @@ function updateProjectiles(state: RunState, dt: number): void {
       if (pr.owner >= 0 && hit.alive) {
         applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
         onProjectileHit(state, pr.owner, hit, pr.kind); // 돌파 사격 밀어내기·탄막·경직탄 (결정 54)
+      }
+      if (pr.through !== undefined && hit.horde) {
+        // 보스를 겨눈 탄은 무리를 지나간다 (결정 98). 관통 수와 관통 피해 감소에 세지 않는다
+        if (hit.alive) {
+          pr.hitIds.push(hit.id);
+          pr.through += 1;
+        }
+        continue;
       }
       if (hordePassThrough(state, pr, hit) || crowdPassThrough(state, pr, hit)) continue; // 많은 적: 쓰러뜨린 무리를 지나간다 (뱀서 전환, 캠페인 결정 82)
       if (pr.pierceLeft > 0) {

@@ -1,6 +1,7 @@
 // 레벨 디자인 측정용 봇 (결정 53). tools/balance.sim.ts 의 봇과 같은 판단을 하되 환경 변수 대신 성향(BotStyle)을 받는다.
 // - standard: 기존 봇과 같은 수치. 매 틱 판단하므로 회피가 사람보다 빠르다.
 // - novice: 처음 하는 사람에 가까운 하한. 0.4초마다만 판단을 바꾸고, 적이 더 가까이 와야 피하고, 소형 장비를 쓰지 않는다.
+// - timid: 무리를 뚫고 들어가지 못하는 사람 (결정 98 측정용 가정). 0.6초마다 판단하고, 무리가 가까이 붙으면 보스나 확보할 대상을 버리고 무리에서 달아난다.
 import { activeRelay } from '../../src/simulation/covert/defend';
 import { coreExposed } from '../../src/simulation/defuse';
 import { distSq } from '../../src/core/math';
@@ -14,17 +15,20 @@ import type { RunState } from '../../src/simulation/state';
 import type { WallsState } from '../../src/simulation/walls';
 import { PathField } from '../../src/interior/field';
 
-export type BotStyleId = 'standard' | 'novice';
+export type BotStyleId = 'standard' | 'novice' | 'timid';
 
 interface BotStyle {
   reactTicks: number; // 이동 판단을 바꾸는 간격
   avoid: number; // 적을 피하기 시작하는 거리
   useItems: boolean;
+  /** radius 안의 적이 count 이상이면 목표를 버리고 달아난다 (수송기가 온 뒤와 쓰러진 대원을 구할 때는 빼고) */
+  flee?: { count: number; radius: number };
 }
 
 export const BOT_STYLES: Record<BotStyleId, BotStyle> = {
   standard: { reactTicks: 1, avoid: 100, useItems: true },
   novice: { reactTicks: 24, avoid: 70, useItems: false },
+  timid: { reactTicks: 36, avoid: 70, useItems: false, flee: { count: 4, radius: 170 } },
 };
 
 const AVOID_WEIGHT = 60;
@@ -187,6 +191,15 @@ function moveBot(s: RunState, style: BotStyle): void {
   const downed = freeHands ? s.squad.find((m) => m.state === 'downed') : undefined;
   // 보스가 남은 채 시간 초과 수송기가 오는 중이면 착륙 전까지 보스전을 잇는다
   const holdBoss = o.kind === 'survive' && s.dropship?.phase === 'inbound' && !s.bossDefeated;
+  if (style.flee && !downed && !s.extraction && !usesInsideMove(s)) {
+    const { count, radius } = style.flee;
+    let n = 0;
+    for (const e of s.enemies) if (e.alive && !e.suppressed && e.kind !== 'boss' && distSq(e.x, e.y, p.x, p.y) <= radius * radius) n++;
+    if (n >= count) {
+      const away = avoidVector(s, radius);
+      return move(s, away.x, away.y);
+    }
+  }
   if (downed) {
     goal = { x: downed.x, y: downed.y, stopAt: 0 };
     avoidWeight *= 0.3;
@@ -341,7 +354,7 @@ function itemBot(s: RunState, every: number): void {
 export function levelBot(s: RunState, id: BotStyleId, items?: boolean): void {
   const style = BOT_STYLES[id];
   if (s.tick % style.reactTicks === 0) moveBot(s, style);
-  if (items ?? style.useItems) itemBot(s, id === 'novice' ? 90 : 30);
+  if (items ?? style.useItems) itemBot(s, id === 'standard' ? 30 : 90);
   // 서 있는 대원이 모두 누군가를 업고 있으면 싸울 수 없으니 탈출을 요청한다
   if (!s.dropship && !s.extraction) {
     const active = s.squad.filter((m) => m.state === 'active');

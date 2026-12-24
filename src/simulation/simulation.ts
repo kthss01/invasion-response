@@ -15,6 +15,7 @@ import { updateGenes } from './genes';
 import { updateLoot } from './loot';
 import { checkOutcome, updateBoss, updateBossSpawn } from './boss';
 import { updateObjective, updateObjectiveSpawn, updateRadio } from './objectives';
+import { updateBossRelief } from './bossRelief';
 import { updateBystanders } from './bystanders';
 import { applyCommands } from './commands';
 import { updateDropship } from './dropship';
@@ -103,6 +104,7 @@ export function step(state: RunState): void {
   updateGel(state); // 공생 겔 통 (launch.gelCans 가 있을 때만)
   updateShift(state, dt); // 뱀서 전환: 연쇄 폭발·조각 줍기·분대 레벨
   updateObjective(state);
+  updateBossRelief(state); // 적 떼 속의 보스전 (뱀서 전환, 결정 98)
   updateDropship(state);
   compact(state);
   syncAnchor(state);

@@ -27,16 +27,19 @@ export const GUN_FAMILY_NAMES: Readonly<Record<GunFamily, string>> = {
   mg: '기관총',
 };
 
+/** 설명 글의 탄창 수는 수치에서 읽는다 (수치만 바뀌고 글이 남지 않게) */
+const mag = (key: 'mg' | 'hmg' | 'battleRifle' | 'autoShotgun'): number => BALANCE.squadWeapons[key]!.magazine;
+
 export const GUNS: readonly GunDef[] = [
   { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '표준 연발. 연사 빠름, 퍼짐 큼, 탄 소모 빠름', classes: ['rookie', 'support'], standard: true },
-  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: '반자동 단발, 한 발 피해 높음, 퍼짐 작음, 탄창 20', classes: ['support'] },
+  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: `반자동 단발, 한 발 피해 높음, 퍼짐 작음, 탄창 ${mag('battleRifle')}`, classes: ['support'] },
   { id: 'carbine', family: 'rifle', name: '카빈', description: '짧은 사거리, 빠른 연사, 장전 빠름, 이동 중 퍼짐 작음', classes: ['rookie', 'support'] },
   { id: 'pumpShotgun', family: 'shotgun', name: '펌프 산탄총', description: '근거리 원뿔 산탄, 한 발씩 장전', classes: ['assault'], standard: true },
-  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: '연사 빠름, 산탄 수 적음, 탄창 8, 장전 길다', classes: ['assault'], unlock: 'gun:auto-shotgun' },
+  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: `연사 빠름, 산탄 수 적음, 탄창 ${mag('autoShotgun')}, 장전 길다`, classes: ['assault'], unlock: 'gun:auto-shotgun' },
   { id: 'sniperRifle', family: 'sniper', name: '저격총', description: '사격 전 0.3초 조준, 느린 반자동, 관통', classes: ['sniper'], standard: true },
   { id: 'dmr', family: 'sniper', name: '지정사수 소총', description: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', classes: ['sniper'], unlock: 'gun:dmr' },
-  { id: 'lmg', family: 'mg', name: '경기관총', description: '이동형 대안. 탄 70, 장전 2.5초, 이동 중 퍼짐 작음', classes: ['heavy'], unlock: 'gun:lmg' },
-  { id: 'hmg', family: 'mg', name: '중기관총', description: '탄 150, 장전 4.5초, 멈추면 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼', classes: ['heavy'], standard: true },
+  { id: 'lmg', family: 'mg', name: '경기관총', description: `이동형 대안. 탄 ${mag('mg')}, 장전 2.5초, 이동 중 퍼짐 작음`, classes: ['heavy'], unlock: 'gun:lmg' },
+  { id: 'hmg', family: 'mg', name: '중기관총', description: `탄 ${mag('hmg')}, 장전 4.5초, 멈추면 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼`, classes: ['heavy'], standard: true },
 ];
 
 export const GUN_IDS: readonly GunId[] = GUNS.map((g) => g.id);

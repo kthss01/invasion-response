@@ -115,11 +115,11 @@ describe('장비', () => {
   });
 
   it('장전(결정 28): 무기별 탄창·장전, 확장 탄창 +50%, 빠른 손 −25%', () => {
-    expect(weaponInfo('rookie', 'laser')).toMatchObject({ magazine: 30, reloadSec: 1.6, reloadPerRound: false });
-    expect(weaponInfo('assault', 'pulse')).toMatchObject({ magazine: 6, reloadSec: 0.4, reloadPerRound: true });
-    expect(weaponInfo('sniper', 'conventional')).toMatchObject({ magazine: 5, reloadSec: 2.2 });
-    // 경기관총(계열 기본 총) 탄 70·장전 2.5초 (결정 35, 12.3). 표시 표는 시뮬레이션 수치와 같다
-    expect(weaponInfo('heavy', 'conventional')).toMatchObject({ magazine: 70, reloadSec: 2.5 });
+    expect(weaponInfo('rookie', 'laser')).toMatchObject({ magazine: 60, reloadSec: 1.6, reloadPerRound: false });
+    expect(weaponInfo('assault', 'pulse')).toMatchObject({ magazine: 10, reloadSec: 0.4, reloadPerRound: true });
+    expect(weaponInfo('sniper', 'conventional')).toMatchObject({ magazine: 8, reloadSec: 2.2 });
+    // 경기관총(계열 기본 총) 탄 120·장전 2.5초 (결정 35, 12.3). 표시 표는 시뮬레이션 수치와 같다
+    expect(weaponInfo('heavy', 'conventional')).toMatchObject({ magazine: 120, reloadSec: 2.5 });
     for (const [k, m] of Object.entries(WEAPON_MAGAZINES)) {
       const w = BALANCE.squadWeapons[k as keyof typeof WEAPON_MAGAZINES];
       expect([m.magazine, m.reloadSec, m.reloadPerRound], k).toEqual([w.magazine, w.reloadTime, w.reloadPerRound]);
@@ -127,7 +127,7 @@ describe('장비', () => {
     const mag = findItem('extended_mag')!;
     expect(mag.effect.magazineMul).toBe(1.5);
     expect(mag.unlock).toBeUndefined();
-    expect(weaponInfo('rookie', 'conventional', { magazineMul: mag.effect.magazineMul, reloadMul: 0.75 })).toMatchObject({ magazine: 45, reloadSec: 1.2 });
+    expect(weaponInfo('rookie', 'conventional', { magazineMul: mag.effect.magazineMul, reloadMul: 0.75 })).toMatchObject({ magazine: 90, reloadSec: 1.2 });
     // 결정 54: 단순 장전 능력(빠른 손)은 행동형 능력으로 바뀌었고, 장전 보정 능력은 탄띠 급탄·탄약 분배가 남는다
     for (const id of ['heavy_ammo_belt', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
     for (const id of ['assault_quick_hands', 'sniper_quick_hands']) expect(findAbility(id), id).toBeUndefined();

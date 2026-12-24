@@ -64,6 +64,22 @@ export const SHIFT = {
     /** 체력 칸 규칙과 함께 켰을 때 돌파체의 돌진(2칸): 수백 마리 사이에서 예고를 보고 비킬 틈을 준다. 예고와 돌진 간격 (초).
      * 닿았을 때는 cellGuard 의 other 만큼 막기가 쌓인다 (breakers.ts) */
     cellBreaker: { aimTime: 1, interval: 7 },
+    /**
+     * 적 떼 속의 보스전 (결정 98, simulation/bossRelief.ts). 보스와 챕터 3의 지휘 개체에 걸린다.
+     * - focusShare: 무리가 붙어 있어도 보스를 겨누는 대원의 몫 (올림). 0 이면 끔. through: 보스를 겨눈 탄이 무리를 지나간다
+     * - spawnMul·holdSpawnMul: 보스가 살아 있는 동안·확보하는 동안 새로 오는 무리의 배율
+     * - shock: 보호막 붕괴, 체력 단계(marks), 무력화, 처치 때 보스 둘레의 무리를 밀어내는 충격파. stopSec 동안 멈춘다
+     * - hold: 확보하는 동안 되풀이하는 작은 충격파
+     */
+    boss: {
+      focusShare: 0.5,
+      through: true,
+      spawnMul: 0.5,
+      holdSpawnMul: 0.25,
+      marks: [0.7, 0.4],
+      shock: { radius: 520, push: 170, stopSec: 1.5 },
+      hold: { every: 2, radius: 220, push: 90, stopSec: 0.5 },
+    },
     /** 일반 적 동시 상한. 벽이 있는 전장은 문과 복도가 막히므로 따로 둔다 */
     cap: 600,
     wallCap: 140,

@@ -23,14 +23,14 @@ const wait = (ms) => page.waitForTimeout(ms);
 const ev = (fn, arg) => page.evaluate(fn, arg);
 
 /** 테스트 모드에서 작전을 연다. on 이면 뱀서 전환 상황 카드(6명), 아니면 평소 지상 작전 */
-async function launch(on) {
+async function launch(on, card = 'shift-late') {
   await page.goto(url + (url.includes('?') ? '&' : '?') + 'campaign', { waitUntil: 'load' });
   await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
   await ev(() => window.__sl.imagesSettled());
   await page.locator('[data-menu="sandbox"]').click();
   if (on) {
     await page.locator('[data-view="cards"]').click(); // 지난 작전에 따라 실험실 화면으로 열릴 수 있다
-    await page.locator('[data-scenario="shift-late"]').click();
+    await page.locator(`[data-scenario="${card}"]`).click();
     await page.locator('.sbx-head [data-action="head-start"]').click();
   } else {
     await page.locator('[data-lab="ground"]').click();
@@ -182,6 +182,41 @@ for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
   await wait(300);
   await ev(() => { const s = window.__sl.app.state; for (const k of Object.keys(s.shift.tactics)) s.shift.tactics[k] = 3; });
 }
+
+// ---------- 7. 적 떼 속의 지휘 개체 (결정 98): 겨누기, 보호막 붕괴 충격파, 무력화와 확보 안내 ----------
+await page.setViewportSize({ width: 1366, height: 768 });
+await launch(true, 'mission-capture');
+const until = async (fn, ms = 40000) => {
+  for (let t = 0; t < ms; t += 200) {
+    // 전술 고르기가 뜨면 첫 장을 고르고 이어 간다
+    if (await ev(() => window.__sl.app.state.phase === 'levelup')) await page.keyboard.press('Digit1');
+    if (await ev(fn)) return true;
+    await wait(200);
+  }
+  return false;
+};
+const goalText = () => ev(() => document.querySelector('.op-objective').textContent);
+check('지휘 개체가 나온다', await until(() => !!window.__sl.app.state.objective.target));
+check('목표 줄이 마음껏 쏘라고 알린다', await until(() => /마음껏 쏴라/.test(document.querySelector('.op-objective').textContent)), await goalText());
+await ev(() => {
+  const s = window.__sl.app.state;
+  const t = s.objective.target;
+  t.x = s.player.x + 220;
+  t.y = s.player.y;
+  t.elite.shield = 200; // 겨누는 모습을 볼 동안 버티게 한다
+  for (let i = 0; i < 60; i++) {
+    window.__sl.spawnEnemy('chaser', s.player.x + Math.cos(i * 2.4) * (60 + (i % 9) * 30), s.player.y + Math.sin(i * 2.4) * (60 + (i % 9) * 30));
+    s.enemies[s.enemies.length - 1].horde = true;
+  }
+});
+check('무리가 붙어도 지휘 개체를 겨누는 대원이 있다', await until(() => { const s = window.__sl.app.state; return s.squad.some((m) => m.targetId === s.objective.target.id); }, 5000));
+await shot('boss-aim');
+await ev(() => { const s = window.__sl.app.state; s.objective.target.elite.shield = 0; window.__waves = 0; window.__watch = setInterval(() => { window.__waves = Math.max(window.__waves, window.__sl.app.renderer.shift.counts().waves); }, 16); });
+check('보호막이 깨지면 충격파가 퍼지고 무리가 멈춘다', await until(() => window.__waves > 0 && window.__sl.app.state.enemies.some((e) => e.horde && (e.fx?.stunLeft ?? 0) > 0), 5000));
+await shot('boss-shock');
+await ev(() => { clearInterval(window.__watch); const t = window.__sl.app.state.objective.target; t.hp = Math.min(t.hp, t.captureHp + 1); t.x = window.__sl.app.state.player.x + 60; t.y = window.__sl.app.state.player.y; });
+check('무력화하면 확보 안내로 바뀐다', await until(() => /곁에서 확보/.test(document.querySelector('.op-objective').textContent), 20000), await goalText());
+check('곁에 있으면 확보가 끝난다', await until(() => window.__sl.app.state.objective.captured, 30000), await goalText());
 
 check('콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();

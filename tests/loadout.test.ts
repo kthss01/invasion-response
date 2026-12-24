@@ -138,7 +138,7 @@ describe('바꾸기 전후 수치', () => {
     expect(diff({ slot: 'item', index: 0, id: 'extended_mag' })).toEqual({ magazine: 'up' });
     expect(diff({ slot: 'armor', id: 'armor_alloy' })).toEqual({ maxHp: 'up', defense: 'up', mobility: 'down' });
     expect(diff({ slot: 'weapon', gun: 'sniperRifle', tier: 'laser' })).toMatchObject({ damage: 'up', interval: 'up' });
-    expect(changeText(s, previewSoldier(s, { slot: 'item', index: 0, id: 'extended_mag' }))).toBe('탄창 5발 → 8발');
+    expect(changeText(s, previewSoldier(s, { slot: 'item', index: 0, id: 'extended_mag' }))).toBe('탄창 8발 → 12발');
     expect(s.loadout.items).toEqual([]); // 원본은 그대로
   });
 

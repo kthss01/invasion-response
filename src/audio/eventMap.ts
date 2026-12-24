@@ -168,6 +168,7 @@ const SIMPLE: Record<string, SoundId> = {
   squadHeal: 'squad_heal',
   fallbackHeal: 'squad_heal',
   pulse: 'pulse_wave',
+  hordeShock: 'pulse_wave', // 보스 둘레의 무리가 밀려난다 (결정 98)
   levelUp: 'level_up',
   bossSpawned: 'boss_spawn',
   bossTelegraph: 'boss_telegraph',
@@ -342,8 +343,8 @@ const SHELL_FIRST_DELAY = 0.2;
 const RELOAD_TIMEOUT = 8;
 /** 장전음을 빨리 감는 최대 배율. 카빈 직접 장전(약 1.7배)까지 그림과 맞는다 */
 const RELOAD_RATE_MAX = 2;
-/** 산탄 자동 박자 최대 수 (탄창 6발 + 확장 탄창 여유) */
-const SHELL_MAX = 9;
+/** 산탄 자동 박자 최대 수 (펌프 산탄총 10발 × 확장 탄창 1.5 × 대용량 탄창 1.25) */
+const SHELL_MAX = 19;
 
 interface ReloadTrack {
   /** squad 인덱스, 모르면 -1 */
