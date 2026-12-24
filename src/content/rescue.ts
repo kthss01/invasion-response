@@ -17,10 +17,11 @@ export const RESCUE_MISSION = {
 /**
  * 막힘 방지 [잠정] (검토 문서 2026-12-19 6.1절의 지원팀 안): 출격 가능한 대원이 모자라도 구조 요청에는 나갈 수 있다.
  * - 출격 가능 대원이 guaranteeBelow 명보다 적으면 구조 요청이 늘 하나 있다.
+ *   fillTo 와 같게 둔다: 넷을 못 채우는 날에는 늘 넷이 갈 수 있는 작전이 있다 (결정 91, 전에는 3)
  * - 구조 요청에 나갈 때 출격 가능 대원이 fillTo 명보다 적으면 모자란 만큼 협약 지원 대원이 함께 간다.
  *   지원 대원은 명단에 남지 않고 경험치도 없다. 지원 대원이 끼면 위협도는 threatCap 을 넘지 않는다.
  */
-export const RESCUE_SUPPORT = { guaranteeBelow: 3, fillTo: 4, threatCap: 2 } as const;
+export const RESCUE_SUPPORT = { guaranteeBelow: 4, fillTo: 4, threatCap: 2 } as const;
 
 /** 후보·귀향 규칙 [잠정] */
 export const RESCUE_RULES = {

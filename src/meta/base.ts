@@ -21,7 +21,7 @@ import {
 } from './facilities';
 import type { BaseEvent, BaseLayout, BaseQuote, BaseResult, BuildContext } from './facilities';
 import { advanceAirDay } from './air';
-import { advanceIncidents, advanceStrategyDay, expireOffers, facilityFundsMul, nextIncidentHour } from './strategy';
+import { advanceIncidents, advanceStrategyDay, ensureRescueMission, expireOffers, facilityFundsMul, nextIncidentHour } from './strategy';
 import { nowHour } from './clock';
 import type { StrategyEvent } from './strategy';
 import { advanceFoundryDay, totalEngineers } from './foundry';
@@ -221,6 +221,7 @@ export function advanceCampaignHours(c: CampaignState, hours: number): CampaignA
       c.hour += step;
       left -= step;
       out.strategyEvents.push(...expireOffers(c), ...advanceIncidents(c));
+      ensureRescueMission(c, out.strategyEvents); // 구조 요청이 낮에 만료돼도 대원이 모자라면 바로 새로 생긴다 (막힘 방지)
       continue;
     }
     left -= toMidnight;

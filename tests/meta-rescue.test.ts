@@ -15,6 +15,8 @@ import {
   type CampaignState,
 } from '../src/meta';
 import { parseSave, serializeSave } from '../src/meta/save';
+import { canDeploy } from '../src/meta/enhance';
+import { WOUND } from '../src/meta/missions';
 import { createRescueMission } from '../src/meta/strategy';
 import type { MissionOffer, MissionReport, SoldierRunOutcome } from '../src/squad/contract';
 
@@ -236,6 +238,43 @@ describe('구조 요청 일정과 막힘 방지', () => {
     const go = ok(chooseMission(c, offer.id, []));
     const home = ok(applyMissionReport(go.campaign, report(go.launch.squad, offer, [0, 1])));
     expect(home.debrief.recovered).toHaveLength(5);
+  });
+
+  it('전원이 가장 길게 다쳐도, 구조 작전에 거듭 실패해도 회복이 끝나 다시 나갈 수 있다 (결정 91)', () => {
+    for (const outcome of ['success', 'failed'] as const) {
+      let c = newCampaign(4, { rosterSize: 8 });
+      for (const s of c.roster) {
+        s.status = 'wounded';
+        s.woundMissions = WOUND.max;
+      }
+      let flights = 0;
+      for (let day = 0; day < 40 && !c.roster.every(canDeploy); day++) {
+        c = ok(passDays(c, 1)).campaign;
+        const offer = c.missions.find((m) => m.origin === 'rescue');
+        expect(offer, `${day}일째 구조 요청`).toBeDefined();
+        // 다친 대원 없이 지원 대원만 보낸다
+        const go = ok(chooseMission(c, offer!.id, []));
+        c = ok(applyMissionReport(go.campaign, report(go.launch.squad, offer!, [], outcome, outcome === 'failed' ? 'kia' : 'ok'))).campaign;
+        flights++;
+      }
+      expect(c.roster).toHaveLength(8);
+      expect(c.roster.every(canDeploy)).toBe(true);
+      expect(flights).toBe(WOUND.max);
+    }
+  });
+
+  it('슈트를 잃은 기갑병과 시술 중인 대원은 나갈 수 있는 대원으로 세지 않아, 이들만 남아도 구조 요청이 있다', () => {
+    const c = newCampaign(4, { rosterSize: 5 });
+    c.missions = c.missions.filter((m) => m.origin !== 'rescue');
+    c.roster.forEach((s, i) => {
+      if (i === 0) s.status = 'enhancing';
+      else s.enhance = { mech: { suit: 0, picks: [], weaponTier: 'conventional' } };
+    });
+    const next = ok(passDays(c, 1)).campaign;
+    const offer = next.missions.find((m) => m.origin === 'rescue')!;
+    expect(offer).toBeDefined();
+    expect(supportCount(next, offer)).toBe(RESCUE_SUPPORT.fillTo);
+    expect(chooseMission(next, offer.id, []).ok).toBe(true);
   });
 
   it('대원이 넉넉하면 지원 대원은 오지 않고, 다른 미션에는 언제나 오지 않는다', () => {

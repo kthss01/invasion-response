@@ -4,15 +4,16 @@ import { findStrategyRegion } from '../../content/strategy';
 import { Rng } from '../../core/rng';
 import type { MissionOffer } from '../../squad/contract';
 import { nowHour } from '../clock';
+import { canDeploy } from '../enhance';
 import { mixSeed, pick } from '../random';
 import type { CampaignState } from '../types';
 import type { StrategyEvent } from './types';
 
 const RESCUE_SALT = 0x5e5c;
 
-/** 지금 출격할 수 있는 대원 수 */
+/** 지금 출격할 수 있는 대원 수. 슈트를 잃은 기갑병은 다치지 않았어도 나갈 수 없다 */
 export function readySoldiers(c: CampaignState): number {
-  return c.roster.filter((s) => s.status === 'ready').length;
+  return c.roster.filter(canDeploy).length;
 }
 
 /** 구조 요청 하나를 만든다 (복사본에만). 이탈하지 않은 지역이 없으면 null */
