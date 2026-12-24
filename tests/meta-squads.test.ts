@@ -215,6 +215,38 @@ describe('저장 형식 17', () => {
     expect(r.campaign.squads[0].memberIds).toEqual([c.roster[7], ...c.roster.slice(0, 5)].map((s) => s.id));
   });
 
+  it('형식 15 저장은 16을 거쳐 17까지 열리고, 형식 16의 강화 상태와 진행 중 작업은 그대로 넘어간다', () => {
+    const c = camp(8, false);
+    c.roster[1].enhance = { genes: { eyes: 'far_eye' }, psi: { gifted: true, tests: 1, level: 2, xp: 40, picks: [] } };
+    c.roster[2].status = 'enhancing';
+    c.enhanceJobs = [{ soldierId: c.roster[2].id, kind: 'psi', days: 10, daysLeft: 4, paid: {} }];
+    const strip = (version: number) => {
+      const old = JSON.parse(serializeSave(c, NOW));
+      old.schemaVersion = version;
+      for (const key of ['squads', 'nextSquadSerial', 'recruitOrder']) delete old.campaign[key];
+      return old;
+    };
+    const v16 = parseSave(JSON.stringify(strip(16)));
+    if (v16.status !== 'success') throw new Error(v16.status);
+    expect(v16.repaired).toEqual([]);
+    expect(v16.campaign.enhanceJobs).toEqual(c.enhanceJobs);
+    expect(v16.campaign.roster.map((s) => [s.enhance, s.status])).toEqual(c.roster.map((s) => [s.enhance, s.status]));
+
+    const old = strip(15);
+    delete old.campaign.enhanceJobs;
+    for (const s of old.campaign.roster) {
+      delete s.enhance;
+      s.status = 'ready';
+    }
+    const v15 = parseSave(JSON.stringify(old));
+    if (v15.status !== 'success') throw new Error(v15.status);
+    expect(v15).toMatchObject({ migratedFrom: 15, repaired: [] });
+    expect(v15.campaign.enhanceJobs).toEqual([]);
+    expect(v15.campaign.recruitOrder).toBeNull();
+    expect(v15.campaign.squads).toHaveLength(1);
+    expect(v15.campaign.squads[0].memberIds).toHaveLength(6);
+  });
+
   it('배속·이름·기록·피로가 저장과 불러오기 뒤에도 같다', () => {
     let c = ok(createSquad(camp())).campaign;
     c = ok(renameSquad(c, 'q2', '새벽조')).campaign;
