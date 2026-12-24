@@ -330,6 +330,8 @@ export interface Enemy {
   grabLeft?: number;
   /** 많은 적 배율로 늘어난 무리 (캠페인 horde.ts, 뱀서 전환 shiftHorde.ts): 체력이 낮고 전리품 확률이 낮다 */
   horde?: true;
+  /** 늘어난 무리의 전리품 확률 배율 (캠페인 horde.ts) */
+  hordeShare?: number;
   /** 분대 대신 향하는 목적지 이름 (실내 맵, walls.ts setPathGoal). 없으면 분대를 노린다 */
   goal?: string;
   /** 실내 맵: 표적까지 곧장 갈 수 없어 길을 따라가는 중 (몇 틱마다 다시 본다) */

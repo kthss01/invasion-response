@@ -40,6 +40,7 @@ import { RIVAL_STATS } from '../content/rival';
 import { rivalSmokeSpread, shieldBlocks } from './rival/branches';
 import type { Enemy, RocketFx, RunState, Soldier } from './state';
 import { onShiftPulse, onShiftReloaded, shiftCooldownMul, shiftPierce, shiftReloadMul } from './shift';
+import { crowdPassThrough } from './horde';
 import { hordePassThrough } from './shiftHorde';
 import { hitsWall, sees, shove } from './walls';
 import { cellsOn, healSoldier, medicCells } from './healthCells';
@@ -821,7 +822,7 @@ function updateProjectiles(state: RunState, dt: number): void {
         applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
         onProjectileHit(state, pr.owner, hit, pr.kind); // 돌파 사격 밀어내기·탄막·경직탄 (결정 54)
       }
-      if (hordePassThrough(state, pr, hit)) continue; // 뱀서 전환: 쓰러뜨린 무리를 지나간다
+      if (hordePassThrough(state, pr, hit) || crowdPassThrough(state, pr, hit)) continue; // 많은 적: 쓰러뜨린 무리를 지나간다 (뱀서 전환, 캠페인 결정 82)
       if (pr.pierceLeft > 0) {
         pr.pierceLeft -= 1;
         pr.hitIds.push(hit.id);

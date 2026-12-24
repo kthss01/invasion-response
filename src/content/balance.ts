@@ -396,16 +396,18 @@ export const BALANCE = {
     horde: {
       maxActive: 600,
       byThreat: [
-        { threat: 1, count: 5, hp: 0.2, damage: 0.3 },
-        { threat: 4, count: 3, hp: 0.35, damage: 0.4 },
-        { threat: 8, count: 1.9, hp: 0.35, damage: 0.4 },
-        { threat: 9, count: 1.4, hp: 0.3, damage: 0.4 }, // 하한 분대가 210일에 무너져(38%) 이 위로는 덜 늘린다
+        { threat: 1, count: 5, hp: 0.2, damage: 0.3, open: 2.5, burst: 24, pass: 0 },
+        { threat: 4, count: 3, hp: 0.2, damage: 0.25, open: 2, burst: 24, pass: 1 },
+        { threat: 8, count: 1.9, hp: 0.28, damage: 0.25, open: 1.5, burst: 16, pass: 1 },
+        { threat: 9, count: 1.4, hp: 0.3, damage: 0.25, open: 1.5, burst: 16, pass: 1 }, // 하한 분대가 210일에 무너져(38%) 이 위로는 덜 늘린다
       ],
+      /** 시작 배율(open)을 그대로 두는 시간과 1로 다 줄어드는 시간 (초) */
+      opening: { holdSec: 30, fadeSec: 75 },
       /** 작전 종류별로 늘리는 몫 (count − 1 에 곱한다). 처음부터 적이 많은 작전은 덜 늘린다. 없는 종류는 1 */
       kindShare: { recover: 0.5, capture: 0.7, defuse: 0.5, rescue: 0.2 } as Partial<Record<MissionKind, number>>,
       /** 스토리 챕터별 조정: 늘리는 몫(count − 1)과 무리의 HP·접촉 피해에 곱한다. 챕터 6은 연결체·통제체·강습체가 겹쳐 같은 배율로는 승률이 94 → 63%로 떨어졌다 */
       byChapter: { 'ch6-nest': { share: 0.75, hp: 0.65, damage: 0.75 } } as Partial<Record<string, { share: number; hp: number; damage: number }>>,
-      indoor: { count: 1.5, hp: 0.6, damage: 0.6, maxActive: 250 },
+      indoor: { count: 1.5, hp: 0.6, damage: 0.6, open: 1, burst: 0, pass: 0, maxActive: 250 },
     },
     /** 동시 상한: 기본 maxActive + 위협도 × capPerThreat, 최대 capMax [잠정] (렌더·시뮬레이션 비용 측정은 작업 일지 6.13) */
     capPerThreat: 10,
@@ -710,7 +712,7 @@ export const BALANCE = {
   spawn: {
     maxActive: 250, // 일반 적 동시 활성 상한 (보스 별도)
     /** 많은 적 배율 (결정 82): 출격 때 missionScale.horde 에서 정한다. count 1 이면 꺼짐 */
-    horde: { count: 1, hp: 1, damage: 1 },
+    horde: { count: 1, hp: 1, damage: 1, open: 1, burst: 0, pass: 0 },
     /** 일반 생성 적이 정예 변형으로 나올 확률 (미션·위협도가 정한다. 0 이면 난수를 굴리지 않는다) */
     eliteChance: 0,
     /** 포획 목표(지휘 개체) HP·보호막 배율 (미션 HP 배율과 같게 resolveMissionBalance 가 정한다) */

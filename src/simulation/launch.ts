@@ -127,7 +127,7 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   if (rateMul === 1 && flatRate === 0 && hpMul === 1 && crowdHpMul === 1 && dmgMul === 1 && eliteChance === balance.spawn.eliteChance && commanders.length === 0 && cap === balance.spawn.maxActive && !horde) return balance;
   const b = structuredClone(balance);
   b.spawn.maxActive = Math.max(balance.spawn.maxActive, cap, horde?.maxActive ?? 0);
-  if (horde) b.spawn.horde = { count: horde.count, hp: horde.hp, damage: horde.damage };
+  if (horde) b.spawn.horde = { count: horde.count, hp: horde.hp, damage: horde.damage, open: horde.open, burst: horde.burst, pass: horde.pass };
   b.spawn.forwardBias = forward;
   b.spawn.forwardCone = m.forwardCone;
   for (const seg of b.spawn.schedule) {

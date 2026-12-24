@@ -53,6 +53,9 @@ function pickTactic(s: RunState, job: Job): void {
 /** 시간 구간 길이(초)와 "가까운 적" 반경 */
 const BUCKET = 10;
 const NEAR = 250;
+/** 논리 화면(가운데가 분대장)의 절반 크기 — 화면 안에 보이는 적을 센다 */
+const VIEW_X = BALANCE.world.viewWidth / 2;
+const VIEW_Y = BALANCE.world.viewHeight / 2;
 /** 이 거리 안에 적이 없으면 한숨 돌리는 순간으로 보고 직접 장전한다 */
 const LULL = 380;
 const MAX_SEC = 900;
@@ -71,7 +74,7 @@ function deepPatch(target: Json, patch: Json): void {
 function runJob(job: Job) {
   const s = createRunState(job.seed, structuredClone(BALANCE), { ...stageLaunch(findStage(job.stage), job.chapter, job.seed, job), ...(job.shift ? { survivorShift: job.shift } : {}) });
   if (job.cover === false) s.cover = null;
-  const buckets: { alive: number; near: number; kills: number; dmg: number; ticks: number }[] = [];
+  const buckets: { alive: number; near: number; view: number; kills: number; dmg: number; ticks: number }[] = [];
   const firstHit = new Map<Enemy, number>();
   const ttk: Record<string, [number, number]> = {};
   let hits = 0;
@@ -108,17 +111,20 @@ function runJob(job: Job) {
     s.squad.forEach((m, i) => {
       if (downAt[i] < 0 && m.downedCount > 0) downAt[i] = s.time;
     });
-    const b = (buckets[Math.floor(s.time / BUCKET)] ??= { alive: 0, near: 0, kills: 0, dmg: 0, ticks: 0 });
+    const b = (buckets[Math.floor(s.time / BUCKET)] ??= { alive: 0, near: 0, view: 0, kills: 0, dmg: 0, ticks: 0 });
     let near = 0;
+    let view = 0;
     let alive = 0;
     for (const e of s.enemies) {
       if (!e.alive) continue;
       alive++;
       if (distSq(e.x, e.y, s.player.x, s.player.y) <= NEAR * NEAR) near++;
+      if (Math.abs(e.x - s.player.x) <= VIEW_X && Math.abs(e.y - s.player.y) <= VIEW_Y) view++;
       if (!firstHit.has(e) && (e.hp < e.maxHp || (e.elite && e.elite.shield < e.elite.shieldMax))) firstHit.set(e, s.time);
     }
     b.alive += alive;
     b.near += near;
+    b.view += view;
     b.kills += s.kills - kills;
     b.dmg += s.stats.damageTaken - dmg;
     b.ticks++;
@@ -163,7 +169,7 @@ function runJob(job: Job) {
     scratched: s.squad.filter((m) => m.state !== 'dead' && m.hp < m.maxHp).length,
     firstDown,
     firstHalf,
-    buckets: buckets.map((b) => [b.alive / b.ticks, b.near / b.ticks, b.kills, b.dmg]),
+    buckets: buckets.map((b) => [b.alive / b.ticks, b.near / b.ticks, b.kills, b.dmg, b.view / b.ticks]),
     ttk,
     ...(job.mixAbilities ? { abilities: [...new Set(s.squad.flatMap((m) => m.abilities))] } : {}),
     // 실내 맵 (11 문서 7절): [본 적 수, 끼인 수, 본 대원 수, 떨어진 수] (1초마다)

@@ -15,7 +15,7 @@ import { breakerTarget, isBreaching, updateBreakers } from './breakers';
 import { glidesOnGround, isAirborne, updateGliders } from './gliders';
 import { updateRepairDrones } from './machineSupport';
 import { targetSoldier } from './genes';
-import { hordeCopies, weakenCrowd } from './horde';
+import { hordeCopies, openingBurst, openingMul, weakenCrowd } from './horde';
 import { isPsiHeld } from './psi';
 import { hordeEliteMul, softenTouch, weakenHorde } from './shiftHorde';
 import { damageSoldier } from './squad';
@@ -126,7 +126,9 @@ export function updateSpawning(state: RunState, dt: number): void {
   const seg = currentSegment(state);
   if (!seg) return;
   state.spawnBudget += seg.rate * dt * rivalCrowdMul(state) * defendSpawnMul(state);
+  state.spawnBudget += openingBurst(state, seg);
   if (state.spawnBudget < 1) return;
+  const open = openingMul(state); // 시작 무렵에는 무리가 더 많다 (결정 82)
   let alive = countNormalAlive(state);
   const max = state.balance.spawn.maxActive;
   while (state.spawnBudget >= 1) {
@@ -146,9 +148,9 @@ export function updateSpawning(state: RunState, dt: number): void {
     alive++;
     alive += onCrowdSpawned(state, e, max - alive); // 무리장과 무리원 (03 3.6.4)
     if (state.shift) weakenHorde(state, from); // 뱀서 전환: 무리 체력을 낮춘다
-    weakenCrowd(state, e);
+    weakenCrowd(state, e, open);
     // 많은 적 (결정 82): 무리 적은 하나 뽑힐 때 여러 기가 나온다. 정예·무리장은 첫 기만 될 수 있다
-    for (let n = hordeCopies(state, kind); n > 1; n--) {
+    for (let n = hordeCopies(state, kind, open); n > 1; n--) {
       if (alive >= max) {
         state.stats.spawnSkipped += 1;
         continue;
@@ -156,7 +158,7 @@ export function updateSpawning(state: RunState, dt: number): void {
       const at = spawnPoint(state, seg);
       const h = createSpawn(state, kind, at.x, at.y);
       giveCrowdRoles(h);
-      weakenCrowd(state, h);
+      weakenCrowd(state, h, open);
       alive++;
     }
   }

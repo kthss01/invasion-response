@@ -4,13 +4,13 @@ import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import { validateBalance } from '../src/content/validate';
 import { createEnemy, makeElite } from '../src/simulation/enemies';
-import { hordeBatch, hordeCopies, crowdLootMul, resolveHorde, weakenCrowd } from '../src/simulation/horde';
+import { crowdLootMul, crowdPassThrough, hordeBatch, hordeCopies, openingMul, resolveHorde, weakenCrowd } from '../src/simulation/horde';
 import { defaultSquad, storyLaunch } from '../src/simulation/launch';
 import { createRunState, type RunState } from '../src/simulation/state';
 import type { RunLaunch } from '../src/squad/contract';
 import { noFire, run } from './helpers';
 
-const HORDE = { count: 2.5, hp: 0.4, damage: 0.5 };
+const HORDE = { count: 2.5, hp: 0.4, damage: 0.5, open: 1, burst: 0, pass: 0 };
 
 /** 모든 위협도에 같은 배율을 건 밸런스. 사격은 끈다 */
 function hordeBalance(count = HORDE.count, mutate?: (b: Balance) => void): Balance {
@@ -41,8 +41,8 @@ describe('많은 적 배율 정하기', () => {
     const b = structuredClone(BALANCE);
     b.missionScale.horde.kindShare = {};
     b.missionScale.horde.byThreat = [
-      { threat: 2, count: 4, hp: 0.2, damage: 1 },
-      { threat: 6, count: 2, hp: 0.6, damage: 0.5 },
+      { threat: 2, count: 4, hp: 0.2, damage: 1, open: 3, burst: 20, pass: 0 },
+      { threat: 6, count: 2, hp: 0.6, damage: 0.5, open: 1, burst: 0, pass: 0 },
     ];
     const at = (t: number) => resolveHorde(b, launch(t), CHAPTERS[1])!;
     expect(at(1).count).toBe(4);
@@ -113,7 +113,7 @@ describe('많은 적 생성', () => {
     weakenCrowd(s, e);
     expect(e.maxHp).toBe(Math.round(hp * 0.4));
     expect(e.contactDamage).toBe(Math.round(dmg * 0.5));
-    expect(crowdLootMul(s, e)).toBeCloseTo(0.4, 9);
+    expect(crowdLootMul(e)).toBeCloseTo(0.4, 9);
     const elite = createEnemy(s, 'chaser', 0, 0);
     makeElite(s, elite);
     const role = createEnemy(s, 'runner', 0, 0);
@@ -122,8 +122,62 @@ describe('많은 적 생성', () => {
       const before = x.maxHp;
       weakenCrowd(s, x);
       expect(x.maxHp).toBe(before);
-      expect(crowdLootMul(s, x)).toBe(1);
+      expect(crowdLootMul(x)).toBe(1);
     }
+  });
+
+  it('시작 무렵에는 무리가 한꺼번에 오고, 배율은 서서히 1로 돌아온다', () => {
+    const make = (open: number, burst: number): RunState => {
+      const s = start(hordeBalance(2, (b) => (b.missionScale.horde.byThreat = [{ threat: 1, ...HORDE, count: 2, open, burst }])));
+      s.balance.spawn.schedule = [{ from: 0, to: 1000, rate: 1, weights: { chaser: 1 } }];
+      return s;
+    };
+    const crowd = (s: RunState): number => spawned(s, (e) => e.kind === 'chaser');
+    const plain = make(1, 0);
+    const burst = make(3, 24);
+    run(plain, 0.2);
+    run(burst, 0.2);
+    expect(crowd(plain)).toBe(0);
+    expect(crowd(burst)).toBe(24);
+    run(plain, 10);
+    run(burst, 10);
+    expect(crowd(burst) - 24).toBeGreaterThan(crowd(plain) * 2.3);
+
+    const { holdSec, fadeSec } = burst.balance.missionScale.horde.opening;
+    const at = (sec: number): number => {
+      burst.time = sec;
+      return openingMul(burst);
+    };
+    expect(at(holdSec)).toBe(3);
+    expect(at((holdSec + fadeSec) / 2)).toBeCloseTo(2, 9);
+    expect(at(fadeSec)).toBe(1);
+  });
+
+  it('시작 무렵에 는 무리는 그만큼 전리품 확률이 더 낮다', () => {
+    const s = start(hordeBalance(2));
+    const e = createEnemy(s, 'chaser', 0, 0);
+    weakenCrowd(s, e, 2.5);
+    expect(crowdLootMul(e)).toBeCloseTo(1 / 5, 9);
+  });
+
+  it('탄은 방금 쓰러뜨린 무리만, 정한 횟수만큼 지나간다', () => {
+    const s = start(hordeBalance(2, (b) => (b.missionScale.horde.byThreat = [{ threat: 1, ...HORDE, count: 2, pass: 1 }])));
+    const make = (alive: boolean) => {
+      const e = createEnemy(s, 'chaser', 0, 0);
+      weakenCrowd(s, e);
+      e.alive = alive;
+      return e;
+    };
+    const bullet = () => ({ passed: undefined }) as unknown as RunState['projectiles'][number];
+    const brute = createEnemy(s, 'brute', 0, 0);
+    brute.alive = false;
+    const pr = bullet();
+    expect(crowdPassThrough(s, pr, make(true))).toBe(false);
+    expect(crowdPassThrough(s, pr, brute)).toBe(false);
+    expect(crowdPassThrough(s, pr, make(false))).toBe(true);
+    expect(crowdPassThrough(s, pr, make(false))).toBe(false);
+    s.balance.spawn.horde.pass = 0;
+    expect(crowdPassThrough(s, bullet(), make(false))).toBe(false);
   });
 
   it('동시 상한을 넘지 않는다', () => {

@@ -200,7 +200,11 @@ export function validateBalance(b: Balance): string[] {
     num(`missionScale.horde[${i}].count`, h.count, { min: 1 });
     num(`missionScale.horde[${i}].hp`, h.hp, { gt: 0 });
     num(`missionScale.horde[${i}].damage`, h.damage, { gt: 0 });
+    num(`missionScale.horde[${i}].open`, h.open, { min: 1 });
+    num(`missionScale.horde[${i}].burst`, h.burst, { min: 0 });
+    num(`missionScale.horde[${i}].pass`, h.pass, { min: 0 });
   });
+  num('missionScale.horde.opening.fadeSec', horde.opening.fadeSec, { gt: horde.opening.holdSec });
   horde.byThreat.forEach((h, i) => {
     if (i > 0 && h.threat <= horde.byThreat[i - 1].threat) errors.push(`missionScale.horde.byThreat[${i}].threat: 오름차순이 아님`);
   });
