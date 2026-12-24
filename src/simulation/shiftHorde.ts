@@ -133,8 +133,18 @@ export function hordePassThrough(state: RunState, pr: Projectile, hit: Enemy): b
   return true;
 }
 
+/** 몸에 닿을 때 쌓이는 막기: 남은 칸이 적을수록 크다. 위협도 사이는 곧게 잇고 표 밖은 끝 값 */
+export function touchGuard(threat: number, cells: number, horde: boolean): number {
+  const rows = SHIFT.horde.cellGuard;
+  const i = Math.max(1, rows.findIndex((r, n) => n > 0 && (threat <= r.threat || n === rows.length - 1)));
+  const [a, b] = [rows[i - 1], rows[i]];
+  const k = Math.min(1, Math.max(0, (threat - a.threat) / (b.threat - a.threat)));
+  const at = (t: typeof a): number => (horde ? t.horde : t.other)[Math.min(3, Math.max(1, cells)) - 1];
+  return at(a) + (at(b) - at(a)) * k;
+}
+
 /** 체력 칸 규칙과 함께 켠 런: 몸에 닿은 피해는 가끔만 칸을 깎는다 (접촉 피해를 주기 직전에 부른다). 보스는 그대로 */
 export function softenTouch(state: RunState, s: Soldier, e: Enemy): void {
   if (!state.shift || state.shift.hordeRate <= 1 || !s.cells || !cellsOn(state) || e.kind === 'boss') return;
-  s.cells.guard += e.horde ? SHIFT.horde.cellGuard.horde : SHIFT.horde.cellGuard.other;
+  s.cells.guard += touchGuard(state.launch.threat, s.hp, e.horde === true);
 }

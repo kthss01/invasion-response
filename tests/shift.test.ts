@@ -8,7 +8,7 @@ import { damageEnemy } from '../src/simulation/combat';
 import { createSpawn } from '../src/simulation/enemies';
 import { storyLaunch } from '../src/simulation/launch';
 import { chooseTactic, openTacticChoice, shiftEnabled } from '../src/simulation/shift';
-import { expectedHorde, hordeRateMul, hordeScale, shiftBalance, softenTouch, weakenHorde } from '../src/simulation/shiftHorde';
+import { expectedHorde, hordeRateMul, hordeScale, shiftBalance, softenTouch, touchGuard, weakenHorde } from '../src/simulation/shiftHorde';
 import { damageSoldier } from '../src/simulation/squad';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -143,13 +143,14 @@ describe('많은 적', () => {
 
   it('체력 칸과 함께 켜면 닿은 피해는 가끔만 칸을 깎는다. 보스는 그대로다', () => {
     const lost = (kind: 'horde' | 'brute' | 'boss') => {
-      const s = createRunState(1, quietBalance(), { ...launch({}), hpCells: true });
+      const s = createRunState(1, quietBalance(), { ...launch({}), threat: 1, hpCells: true });
       const m = s.squad[0];
       const e = addEnemy(s, kind === 'horde' ? 'chaser' : 'brute', m.x, m.y);
       if (kind === 'horde') e.horde = true;
       if (kind === 'boss') e.kind = 'boss';
       s.shift!.hordeRate = 2;
       m.cells!.shield = 0; // 첫 작전이 주는 보호막은 뺀다
+      m.hp = 2; // 칸이 줄어든 뒤부터 막기가 크게 쌓인다
       const before = m.hp;
       for (let i = 0; i < 2; i++) {
         m.invuln = 0;
@@ -159,6 +160,20 @@ describe('많은 적', () => {
       return before - m.hp;
     };
     expect([lost('horde'), lost('brute'), lost('boss')]).toEqual([1, 1, 2]);
+  });
+
+  it('닿을 때 쌓이는 막기는 남은 칸이 적을수록 크고, 위협도 사이를 곧게 잇는다', () => {
+    const rows = SHIFT.horde.cellGuard;
+    for (const r of rows) for (const horde of [true, false]) {
+      const g = [1, 2, 3].map((n) => touchGuard(r.threat, n, horde));
+      expect(g).toEqual(horde ? r.horde : r.other);
+      expect(g[0]).toBeGreaterThan(g[1]);
+      expect(g[1]).toBeGreaterThanOrEqual(g[2]);
+      expect(g[0]).toBeLessThan(1); // 늘 막는 대원은 없다
+    }
+    for (let i = 1; i < rows.length; i++) expect(touchGuard((rows[i - 1].threat + rows[i].threat) / 2, 2, true)).toBeCloseTo((rows[i - 1].horde[1] + rows[i].horde[1]) / 2);
+    expect(touchGuard(0, 1, true)).toBe(rows[0].horde[0]);
+    expect(touchGuard(99, 5, true)).toBe(rows[rows.length - 1].horde[2]);
   });
 
   it('상한은 정한 값이고, 벽이 있는 전장은 따로다', () => {

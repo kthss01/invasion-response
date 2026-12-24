@@ -214,6 +214,15 @@ describe('회복과 의무병', () => {
     expect(s.squad[0].hp).toBeGreaterThanOrEqual(2);
   });
 
+  it('감응병은 숨을 고르는 데 두 배 걸린다', () => {
+    const s = cellRun([soldier({ id: 'a' }), soldier({ id: 'b', psi: { level: 1, picks: [] } })]);
+    for (const m of s.squad) m.hp = 1;
+    run(s, C.breather.calmSec + 0.5);
+    expect(s.squad.map((m) => m.hp)).toEqual([2, 1]);
+    run(s, C.breather.calmSec * (C.psiBreathMul - 1));
+    expect(s.squad.map((m) => m.hp)).toEqual([2, 2]);
+  });
+
   it('의무병이 둘이어도 같은 대원을 곧바로 두 번 치료하지 못한다', () => {
     const s = cellRun([soldier({ id: 'a', maxHp: 200 }), medic('m1', ['support_medic_kit']), medic('m2', ['support_medic_kit'])]);
     s.squad[0].hp = 3; // 숨 고르기 대상이 아니다

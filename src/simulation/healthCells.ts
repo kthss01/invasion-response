@@ -355,7 +355,7 @@ export function updateCells(state: RunState, dt: number): void {
     if (s.state !== 'active') continue;
     k.downCare = 0;
     k.breath = s.hp < rest.upTo && s.hp < s.maxHp ? k.breath + dt : 0;
-    if (k.breath >= rest.calmSec) {
+    if (k.breath >= rest.calmSec * (s.psi ? state.balance.hpCells.psiBreathMul : 1)) {
       k.breath = 0;
       addCells(state, s, 1);
     }
