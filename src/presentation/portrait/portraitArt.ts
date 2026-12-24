@@ -1105,9 +1105,16 @@ export function renderPortrait(s: PortraitSpec): Uint8ClampedArray<ArrayBuffer> 
     drawPilotHelmet(p, s);
     drawRank(p, s.rank);
   } else if (s.marks?.mech) {
+    // 기갑 장교: 슈트는 그대로 두고 등의 안테나와 어깨판의 흰 테두리만 더한다 (전장 슈트와 같은 표시)
+    const g = officerGrade(s.rank);
+    if (g >= 2) drawOfficerAntenna(p, s);
     drawMechBust(p, s.marks.mech, s.classId);
     drawFace(p, s, skin);
     drawMechHelmet(p, s.marks.mech);
+    if (g) {
+      p.row(18, 0, 8, CAP_BAND);
+      p.row(18, 23, 31, CAP_BAND);
+    }
     drawRank(p, s.rank);
   } else {
     const g = officerGrade(s.rank);

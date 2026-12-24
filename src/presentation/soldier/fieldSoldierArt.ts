@@ -860,9 +860,18 @@ function antennaFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View): void 
   const x = left ? 4 : 19;
   const top = topRow(p, 1);
   p.rect(x, top, 1, 12 - top, METAL);
-  const fx = left ? x - 3 : x + 1;
-  p.rect(fx, top, 3, 1, WHITE);
-  p.rect(left ? fx + 1 : fx, top + 1, 2, 1, c.trim);
+  pennant(p, s, c, left ? x - 1 : x + 1, top, left ? -1 : 1);
+}
+
+/** 안테나 끝의 깃. 대위부터는 한 줄 더 크다 (전투 중에는 발밑 막대가 겉옷 자락을 가리므로 머리 위에서도 계급이 보이게) */
+function pennant(p: Pad, s: FieldSoldierSpec, c: Colors, x: number, top: number, dir: -1 | 1): void {
+  const big = gradeOf(s) >= 3;
+  const row = (y: number, len: number, col: string): void => {
+    for (let i = 0; i < len; i++) p.set(x + dir * i, y, col);
+  };
+  row(top, 3, WHITE);
+  row(top + 1, big ? 3 : 2, c.trim);
+  if (big) row(top + 2, 3, WHITE);
 }
 
 function antennaSide(p: Pad, s: FieldSoldierSpec, c: Colors): void {
@@ -871,8 +880,7 @@ function antennaSide(p: Pad, s: FieldSoldierSpec, c: Colors): void {
   const top = topRow(p, 1);
   if (s.classId !== 'support') p.rect(x, top, 1, 13 - top, METAL);
   if (s.classId === 'heavy') p.rect(4, 11, 3, 1, METAL);
-  p.rect(x - 3, top, 3, 1, WHITE);
-  p.rect(x - 2, top + 1, 2, 1, c.trim);
+  pennant(p, s, c, x - 1, top, -1);
 }
 
 /** 무릎까지 오는 겉옷 자락 (윗몸을 따라 움직인다). 무릎 꿇으면 짧게 접힌다 */
