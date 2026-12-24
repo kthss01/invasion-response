@@ -13,6 +13,8 @@ import { SANDBOX_DEFENDS, type SandboxDefendId } from './bases';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
 import { INTERIORS, type InteriorId } from '../content/interiors';
+import { SQUAD_LEVEL_MAX } from '../content/squadLevels';
+import { SQUAD_SPECIALTY_IDS, type SquadSpecialtyId } from '../content/squadSpecialties';
 import { normalizeAugments, type SandboxAugmentPick } from './augments';
 import { defaultAirScene, defaultScene, normalizeAirScene, normalizeScene, type SandboxAirScene, type SandboxScene } from './scenes';
 import {
@@ -144,6 +146,12 @@ export interface SandboxGroundConfig {
   survivorShift: boolean;
   /** 체력 칸 규칙 시험 (설계 17). 다른 설정과 따로 켠다 */
   hpCells: boolean;
+  /** 분대 특기 (18 문서 2절). 'none' 이면 고유 스킬과 누적 레벨 혜택이 없다. 뱀서 전환을 켠 작전에서만 뜻이 있다 */
+  specialty: SquadSpecialtyId | 'none';
+  /** 분대 누적 레벨 1~10 (특기를 골랐을 때만 뜻이 있다) */
+  squadGrade: number;
+  /** 장교의 지휘 명령과 지휘 승계 (18 문서 4절). 장교가 있어야 나간다 */
+  commandOrders: boolean;
   /** 전장의 일반인 (결정 85). 사람이 있을 만한 야외 장소에서만 나온다 (content/bystanders.ts) */
   bystanders: boolean;
   /** 기지 방어전: 스스로 싸우는 아군 방어조와 대군 (결정 83) */
@@ -346,6 +354,9 @@ export function defaultConfig(): SandboxConfig {
       place: 'auto',
       survivorShift: false,
       hpCells: false,
+      specialty: 'none',
+      squadGrade: 1,
+      commandOrders: false,
       bystanders: false,
       garrison: true,
       horde: true,
@@ -432,6 +443,9 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     place: oneOf(o.place, SANDBOX_PLACES, d.place),
     survivorShift: o.survivorShift === true,
     hpCells: o.hpCells === true,
+    specialty: oneOf<SquadSpecialtyId | 'none'>(o.specialty, ['none', ...SQUAD_SPECIALTY_IDS], d.specialty),
+    squadGrade: intIn(o.squadGrade, 1, SQUAD_LEVEL_MAX, d.squadGrade),
+    commandOrders: o.commandOrders === true,
     bystanders: o.bystanders === true,
     garrison: o.garrison !== false,
     horde: o.horde !== false,

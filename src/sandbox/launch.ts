@@ -18,6 +18,8 @@ import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, Missi
 import { geneAugments } from './augments';
 import { sandboxArena, SANDBOX_DEFEND_NAMES } from './bases';
 import { REGIONS } from '../content/missions';
+import { SQUAD_EMBLEMS } from '../content/squads';
+import { SQUAD_SPECIALTY_IDS } from '../content/squadSpecialties';
 import { placeForMission, SITE_PLACES } from '../terrain/places';
 import { defendIdOf, shiftAvailable, type SandboxAirConfig, type SandboxPlace, type SandboxGroundConfig, type SandboxSoldierConfig } from './config';
 
@@ -175,6 +177,9 @@ export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
   if (mods) launch.campaignMods = mods;
   if (g.hpCells) launch.hpCells = true; // 체력 칸 규칙 시험 (설계 17)
   if (g.bystanders) launch.bystanders = true; // 전장의 일반인 (결정 85)
+  if (g.commandOrders) launch.commandOrders = true; // 장교의 지휘 명령 (18 문서 4절)
+  // 분대 특기와 누적 레벨 (18 문서 2·3절)
+  if (g.specialty !== 'none') launch.squadPlan = { squadId: 'sandbox', name: '시험 분대', emblem: SQUAD_EMBLEMS[SQUAD_SPECIALTY_IDS.indexOf(g.specialty) % SQUAD_EMBLEMS.length].id, specialty: g.specialty, level: g.squadGrade };
   // 실내전 시험 (결정 70): 맵을 밖에서 지어 넘긴다 (기지 방어전과 같은 길, RunLaunch.interior)
   if (defend) {
     // 기지 방어전은 자기 전장(interior)과 방어 배치(defense)를 쓴다

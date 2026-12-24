@@ -25,6 +25,8 @@
 //   --bystanders   전장의 일반인을 켠다 (결정 85). --region "구시가지 시장" 처럼 현장을 고정하면 장소가 같은 판끼리 비교된다
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --hp-cells   체력 칸 규칙(설계 17)을 켠다. 부상·쓰러짐 비율은 끝의 "대원 피해" 표를 본다
+//   --specialty battery [--grade 4]   분대 특기와 누적 레벨(1~10) (18 문서 2·3절, content/squadSpecialties.ts). --shift 와 같이 쓴다
+//   --command   장교의 지휘 명령과 승계를 켠다 (18 문서 4절). 분대 계급이 4 이상이어야 한다 (--rank 로 올릴 수 있다)
 //   --launches FILE   캠페인 측정이 남긴 실제 출격(LAUNCHES=FILE npm run sim:economy)으로 잰다. 칸은 X6 처럼 X + 챕터, 시드 n = 그 챕터의 n 번째 출격 (모자라면 처음부터 다시)
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력
 // 여러 세션이 한 컴퓨터를 쓰므로 작업자 기본값은 3이다.
@@ -81,6 +83,8 @@ const extra = {
   ...(args.fatigue ? { fatigue: Number(args.fatigue) } : {}),
   ...(args['no-cover'] ? { cover: false } : {}),
   ...(args['hp-cells'] ? { hpCells: true } : {}),
+  ...(args.specialty ? { specialty: args.specialty, grade: Number(args.grade ?? 1) } : {}),
+  ...(args.command ? { command: true } : {}),
   ...(args.reload ? { reload: args.reload } : {}),
   ...(args.shift && args.shift !== 'off' ? { shift: args.shift === 'horde' ? { levels: false } : args.shift === 'levels' ? { horde: false } : {} } : {}),
   ...(args.tactic ? { tactic: args.tactic } : {}),
@@ -157,6 +161,17 @@ if (results.some((r) => r.level)) {
   for (const key of cells) {
     const rs = results.filter((r) => r.key === key && r.level);
     if (rs.length) console.log(`${key}: ${f(avg(rs.map((r) => avg(r.buckets.map((b) => b[0])))))} / ${f(avg(rs.map((r) => r.level)), 1)} / ${f(avg(rs.map((r) => r.picks.length)), 1)}`);
+  }
+}
+if (results.some((r) => r.skillAt || r.orderAt)) {
+  console.log('\n분대 고유 스킬 / 지휘 명령 (한 판 평균 횟수, 첫 시각)');
+  for (const key of cells) {
+    const rs = results.filter((r) => r.key === key);
+    const line = (k) => {
+      const has = rs.filter((r) => r[k]);
+      return has.length ? `${f(avg(has.map((r) => r[k].length)), 1)}번, 첫 ${f(avg(has.filter((r) => r[k].length).map((r) => r[k][0])))}초` : '-';
+    };
+    console.log(`${key}: ${line('skillAt')} / ${line('orderAt')} / 지휘 승계 ${f(avg(rs.map((r) => r.handovers ?? 0)), 2)}번`);
   }
 }
 if (results.some((r) => r.size)) {
