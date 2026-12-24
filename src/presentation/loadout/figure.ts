@@ -65,6 +65,7 @@ export function soldierFigure(s: SoldierRecord): HTMLCanvasElement {
     armor: armorTierOf(s.loadout.armor),
     gene: recordMarks(s.enhance)?.gene,
     officer: officerGrade(s.rank),
+    psi: recordMarks(s.enhance)?.psi,
     gun: soldierGun(s),
     x,
     y,
