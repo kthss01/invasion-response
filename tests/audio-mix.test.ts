@@ -426,6 +426,17 @@ describe('모선 추락 소리 (결정 48)', () => {
     expect(hit.stops).toContain(FALL_KEY);
   });
 
+  it('공중 폭파는 떨어지는 신음 없이 격추음만 내고, 부서지는 순간 큰 폭발음을 낸다. 보류와 해제는 다른 확인음이다', () => {
+    const d = new AirAudioDirector();
+    expect(frame(d, 10, [{ type: 'bossDestroyed', x: 0, y: 0, fall: 'breakup' }]).sounds.map((s) => s.id)).toEqual(['boss_death']);
+    expect(frame(d, 10.8, [{ type: 'bossBrokeUp', x: 0, y: 0, radius: 300 }]).sounds.map((s) => s.id)).toEqual(['explosion_large', 'part_destroyed']);
+    // 부서진 뒤에도 남은 비행체가 떨어진다: 계속 작게 낸다
+    expect(frame(d, 11.5, [{ type: 'escortKilled', x: 0, y: 0 }]).sounds[0].gain).toBeLessThan(1);
+    const hold = (on: boolean) => frame(d, 20, [{ type: 'missileHold', on }]).sounds[0];
+    expect([hold(true).id, hold(false).id]).toEqual(['wing_order', 'wing_order']);
+    expect(hold(true).variant).not.toBe(hold(false).variant);
+  });
+
   it('추락 중 남은 비행체 폭발 수십 개는 솎아서 작게 낸다', () => {
     const d = new AirAudioDirector();
     frame(d, 0, [{ type: 'bossDestroyed', x: 0, y: 0 }]);
