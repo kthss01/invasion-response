@@ -1,0 +1,24 @@
+// 캠페인 출격에 켜는 전투 규칙 (결정 91). meta/missions.ts 의 chooseMission 이 RunLaunch 에 옮겨 담는다.
+// 저장 형식에는 넣지 않는다. 진행 중이던 캠페인도 다음 출격부터 이 값을 따른다.
+import type { RunLaunch } from '../squad/contract';
+
+export interface CampaignRules {
+  /** 뱀서 전환 (결정 79): 많은 적, 분대 레벨, 전술. 기지 방어·비밀 작전에는 켜도 적용되지 않는다 (shift.ts shiftEnabled) */
+  survivorShift: boolean;
+  /** 체력 칸 (결정 86) */
+  hpCells: boolean;
+}
+
+/**
+ * 사용자는 둘 다 넣기로 했다 (결정 91). 난이도와 기지 화면의 설명을 맞춘 뒤 한꺼번에 true 로 바꾼다.
+ * 화면은 이 값을 보고 칸과 수치 중 무엇을 보여 줄지 정한다.
+ */
+export const CAMPAIGN_RULES: CampaignRules = { survivorShift: false, hpCells: false };
+
+/** 규칙을 출격 데이터에 옮긴다. 꺼진 규칙은 필드를 만들지 않아 전과 똑같은 데이터가 된다 */
+export function campaignRuleFields(rules: CampaignRules = CAMPAIGN_RULES): Pick<RunLaunch, 'survivorShift' | 'hpCells'> {
+  return {
+    ...(rules.survivorShift ? { survivorShift: {} } : {}),
+    ...(rules.hpCells ? { hpCells: true as const } : {}),
+  };
+}

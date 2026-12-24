@@ -279,11 +279,11 @@ export interface RunLaunch {
   interior?: InteriorLayout;
   /** 기지 방어전의 장치와 침입 지점. interior 와 함께 넘기며, 있으면 방어 목표로 싸운다. 지금은 테스트 모드만 쓴다 */
   defense?: DefensePlan;
-  /** 뱀서 전환 (결정 79): 많은 적, 분대 레벨, 전술. 없으면 평소 규칙 그대로다. 지금은 테스트 모드만 넣고 캠페인 출격에는 넣지 않는다 */
+  /** 뱀서 전환 (결정 79): 많은 적, 분대 레벨, 전술. 없으면 평소 규칙 그대로다. 캠페인 출격에는 content/campaignRules.ts 가 켜졌을 때 넣는다 */
   survivorShift?: SurvivorShiftOptions;
   /** 공생 겔 통 수 (강화 병사 09 3절, meta/gel.ts 가 정한다). 없으면 놓이지 않는다 */
   gelCans?: number;
-  /** 체력 칸 규칙 (설계 17). 없으면 지금까지의 체력 수치 그대로다. 지금은 테스트 모드만 켠다 */
+  /** 체력 칸 규칙 (설계 17). 없으면 지금까지의 체력 수치 그대로다. 캠페인 출격에는 content/campaignRules.ts 가 켜졌을 때 넣는다 */
   hpCells?: true;
   /** 전장의 일반인 (결정 85): 도망치다 일부는 쓰러지는 분위기 역할. 없으면 평소와 똑같다. 지금은 테스트 모드만 켠다 */
   bystanders?: boolean;

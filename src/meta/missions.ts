@@ -1,4 +1,5 @@
 // 작전실: 미션 목록 생성, 출격(chooseMission → RunLaunch), 작전 결과 반영(applyMissionReport).
+import { campaignRuleFields } from '../content/campaignRules';
 import { grantFinalPsi } from '../content/psi';
 import { isOfficerRank } from '../content/classes';
 import { GENERAL_EXTRA_REWARDS, STORY_CHAPTER_COUNT, STORY_MISSIONS, storyMissionPlayable } from '../content/missions';
@@ -208,6 +209,7 @@ export function chooseMission(
     mission: structuredClone(offer),
     squad: grantFinalPsi([...squadIds.map((id) => toDeployed(c.roster.find((s) => s.id === id)!)), ...supportSquad(support)], offer.story ? offer.chapterId : undefined),
     threat: support > 0 ? Math.min(RESCUE_SUPPORT.threatCap, launchThreat(c, offer)) : launchThreat(c, offer),
+    ...campaignRuleFields(), // 뱀서 전환·체력 칸 (결정 91)
   };
   const gelCans = gelCansFor(campaign, offer);
   if (gelCans > 0) launch.gelCans = gelCans;
