@@ -405,8 +405,8 @@ export const BALANCE = {
       opening: { holdSec: 30, fadeSec: 75 },
       /** 작전 종류별로 늘리는 몫 (count − 1 에 곱한다). 처음부터 적이 많은 작전은 덜 늘린다. 없는 종류는 1 */
       kindShare: { recover: 0.5, capture: 0.7, defuse: 0.5, rescue: 0.2 } as Partial<Record<MissionKind, number>>,
-      /** 스토리 챕터별 조정: 늘리는 몫(count − 1)과 무리의 HP·접촉 피해에 곱한다. 챕터 6은 연결체·통제체·강습체가 겹쳐 같은 배율로는 승률이 94 → 63%로 떨어졌다 */
-      byChapter: { 'ch6-nest': { share: 0.75, hp: 0.65, damage: 0.75 } } as Partial<Record<string, { share: number; hp: number; damage: number }>>,
+      /** 스토리 챕터별 조정: 늘리는 몫(count − 1)과 무리의 HP·접촉 피해에 곱한다. 챕터 6은 연결체·통제체·강습체가 겹쳐 같은 배율로는 승률이 94 → 63%로, 챕터 7은 강한 분대가 98 → 80%로 떨어졌다 */
+      byChapter: { 'ch6-nest': { share: 0.75, hp: 0.65, damage: 0.75 }, 'ch7-source': { share: 0.6, hp: 0.7, damage: 0.75 } } as Partial<Record<string, { share: number; hp: number; damage: number }>>,
       indoor: { count: 1.5, hp: 0.6, damage: 0.6, open: 1, burst: 0, pass: 0, maxActive: 250 },
     },
     /** 동시 상한: 기본 maxActive + 위협도 × capPerThreat, 최대 capMax [잠정] (렌더·시뮬레이션 비용 측정은 작업 일지 6.13) */
