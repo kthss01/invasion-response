@@ -6,7 +6,7 @@ import { onAssaultAllyKilled } from './troopers';
 import { breakerDamageMul, onBreakerDamaged } from './breakers';
 import { dropLoot } from './loot';
 import { rivalDamageTakenMul } from './rival/chief';
-import { onShiftKill, shiftDamageMul } from './shift';
+import { onShiftKill, shiftBossMul, shiftDamageMul } from './shift';
 import type { Enemy, RunState } from './state';
 
 /** 공격력 패시브를 반영한 피해량(정수 반올림) */
@@ -44,6 +44,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (!enemy.alive || enemy.suppressed || amount <= 0) return false;
   // 부식 탄두·표적 지정 (abilities.ts)
   if (enemy.fx) amount = Math.round(amount * enemyDamageTakenMul(state, enemy, owner));
+  if (state.shift && enemy.kind === 'boss') amount = Math.max(1, Math.round(amount * shiftBossMul(state, enemy))); // 뱀서 전환: 보스에게는 레벨 상승이 덜 든다
   // 연결받는 중·흰빛 막 (챕터 4~7)
   if (enemy.ai || enemy.linkCount) {
     amount = Math.round(amount * chapterDamageMul(state, enemy));

@@ -116,6 +116,19 @@ describe('광역 전술', () => {
     expect(ev.some((v) => v.type === 'tacticBlast' && v.src === 'mine')).toBe(true);
   });
 
+  it('보스에게는 분대 레벨의 피해 상승이 일부만 든다. 다른 적에게는 모두 든다', () => {
+    const s = quiet();
+    startShiftAt(s, SHIFT.level.maxBoostLevel, []);
+    const boss = tough(s, ...at(s, 400, 0));
+    boss.kind = 'boss';
+    const foe = tough(s, ...at(s, 420, 0));
+    const full = 1 + SHIFT.level.damage * (SHIFT.level.maxBoostLevel - 1);
+    damageEnemy(s, boss, 1000 * full);
+    damageEnemy(s, foe, 1000 * full);
+    expect(1e6 - boss.hp).toBeCloseTo(1000 * (1 + (full - 1) * SHIFT.level.bossShare), -1);
+    expect(1e6 - foe.hp).toBeCloseTo(1000 * full, -1);
+  });
+
   it('냉각 장막: 가까운 적이 느려진다', () => {
     const gone = (on: boolean) => {
       const s = quiet();

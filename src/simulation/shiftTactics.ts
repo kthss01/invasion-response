@@ -224,14 +224,14 @@ function updateArcs(state: RunState, f: TacticField, r: number, dt: number): voi
   const c = T.arcBolt;
   const damage = damageOf(state, c.damage);
   const skip = new Set<number>();
-  let hit = false;
+  let struck = false;
   // 갈래마다 다른 대원에게서 나간다
   const from = state.squad.filter((s) => s.state === 'active');
   for (let i = 0; i < c.strikes[r]; i++) {
     const s = from[(Math.floor(state.time) + i * 2) % Math.max(1, from.length)] ?? state.player;
-    hit = strike(state, s.x, s.y, c.first, c.jumps[r], damage, skip) || hit;
+    struck = strike(state, s.x, s.y, c.first, c.jumps[r], damage, skip) || struck;
   }
-  f.timers.arcBolt = hit ? c.cooldown[r] : RETRY;
+  f.timers.arcBolt = struck ? c.cooldown[r] : RETRY;
 }
 
 function updateLance(state: RunState, shift: ShiftRun, r: number, dt: number): void {

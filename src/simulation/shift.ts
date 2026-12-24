@@ -137,6 +137,13 @@ export function shiftDamageMul(state: RunState): number {
   return state.shift ? 1 + SHIFT.level.damage * boostLevels(state.shift) : 1;
 }
 
+/** 보스가 받는 피해 배율: 분대 레벨의 피해 상승 가운데 bossShare 만 든다 (combat.ts damageEnemy) */
+export function shiftBossMul(state: RunState, e: Enemy): number {
+  if (!state.shift || e.kind !== 'boss') return 1;
+  const full = shiftDamageMul(state);
+  return (1 + (full - 1) * SHIFT.level.bossShare) / full;
+}
+
 /** 주무기 발사 간격 배율 */
 export function shiftCooldownMul(state: RunState, s: Soldier): number {
   const shift = state.shift;
