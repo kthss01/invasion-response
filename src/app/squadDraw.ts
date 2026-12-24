@@ -66,6 +66,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       ...(mech ? { mech } : {}),
       gene: marksOf(m, state)?.gene,
       officer: officerGrade(m.rank),
+      psi: marksOf(m, state)?.psi,
       ...(ammo ? { ammo: ammo.ammo, magazine: ammo.magazine, reload: ammo.reload, perShell: ammo.perShell, reloadStep: ammo.step, pips: ammo.pips, filled: ammo.filled, ammoState: ammo.state } : {}),
     });
   }

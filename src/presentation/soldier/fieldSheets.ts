@@ -26,6 +26,8 @@ export interface FieldSubject {
   gene?: GeneLook;
   /** 장교 차림 (officerLook.ts) */
   officer?: OfficerGrade;
+  /** 감응병 (장교일 때 보라 띠) */
+  psi?: boolean;
 }
 
 function skinOf(id: string): number {
@@ -39,7 +41,7 @@ function skinOf(id: string): number {
 }
 
 export function fieldSpecOf(s: FieldSubject): FieldSoldierSpec {
-  return { classId: s.classId, armor: s.armor ?? 0, tier: s.tier, skin: skinOf(s.id), body: s.body ?? 'infantry', gene: s.gene, officer: s.officer };
+  return { classId: s.classId, armor: s.armor ?? 0, tier: s.tier, skin: skinOf(s.id), body: s.body ?? 'infantry', gene: s.gene, officer: s.officer, psi: s.psi };
 }
 
 /** 대원 시트 (flash = 피격 흰색). 캔버스를 만들 수 없는 환경이면 null */

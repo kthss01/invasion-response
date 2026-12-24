@@ -6,6 +6,7 @@
 // 방향: XCOM 분위기의 2D 픽셀 + 살짝 카툰(결정 24). 원작 초상·아트를 보고 그리지 않은 자체 도안이며 색·비율은 [잠정].
 import { CLASS_COLORS } from '../../content/visuals';
 import { ARMOR_PALETTES, type ArmorTier } from '../soldier/armorLook';
+import { officerGrade, type OfficerGrade } from '../soldier/officerLook';
 import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { drawFaceMarks, drawMechBust, drawMechHelmet, type EnhancedMarks } from '../enhanced/marks';
 import { EYE_COLORS, HAIR_COLORS, SKIN_TONES, type SoldierLook } from './soldierLook';
@@ -656,13 +657,202 @@ function drawHood(p: Canvas32, s: PortraitSpec): void {
   p.row(13, 21, 23, METAL);
 }
 
+// ---------- 장교 차림 (18 문서 4.4절, 필드 대원 fieldSoldierArt.ts 와 같은 차림) ----------
+// 소위 = 지휘관 모자(저격병은 베레)와 흰 견장 → 중위 = 등의 안테나와 깃 → 대위 = 세운 겉옷 깃 → 소령 = 한쪽 어깨 망토와 은줄.
+const CAP_VISOR = '#15181d';
+const CAP_BAND = '#f1efe6';
+const CAP_BAND_SHADE = '#c9d2dc';
+const SASH = { main: '#8f7bff', hi: '#e9e5ff', deep: '#3a2f8f' };
+
+function tone(hex: string, k: number): string {
+  const to = k < 0 ? 0 : 255;
+  return `#${rgb(hex)
+    .map((v) => Math.round(v + (to - v) * Math.abs(k)).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/** 등 뒤의 안테나와 깃 (몸보다 먼저 그린다) */
+function drawOfficerAntenna(p: Canvas32, s: PortraitSpec): void {
+  const cls = CLASS_COLORS[s.classId];
+  for (let y = 2; y <= 24; y++) p.set(28, y, METAL);
+  p.set(28, 1, '#9fe3ff');
+  p.rect(29, 2, 3, 1, CAP_BAND);
+  p.rect(29, 3, 3, 1, CAP_BAND);
+  p.rect(29, 4, 2, 1, cls.accent);
+}
+
+/** 몸 위의 장교 차림: 겉옷 깃, 망토와 은줄, 감응 장교의 보라 띠 */
+function drawOfficerBody(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
+  const cls = CLASS_COLORS[s.classId];
+  const coat = tone(cls.shade, -0.35);
+  if (s.marks?.psi) {
+    // 오른쪽 어깨에서 왼쪽 허리로
+    for (let i = 0; i < 9; i++) {
+      const x = 20 - i;
+      p.over(x, 23 + i, SASH.hi);
+      p.over(x - 1, 23 + i, SASH.main);
+      p.over(x - 2, 23 + i, SASH.main);
+      p.over(x - 3, 23 + i, SASH.deep);
+    }
+  }
+  if (g >= 3) {
+    // 세운 겉옷 깃: 목 양옆의 어두운 날개, 바깥 가장자리에 흰 줄
+    for (const [y, x0] of [[20, 11], [21, 10], [22, 9], [23, 8], [24, 8], [25, 9], [26, 10], [27, 11]] as const) {
+      p.row(y, x0, 12, coat);
+      p.row(y, 19, 31 - x0, coat);
+      p.set(x0, y, CAP_BAND);
+      p.set(31 - x0, y, CAP_BAND);
+    }
+  }
+  if (g >= 4) {
+    // 화면 왼쪽 어깨의 짧은 망토 (주름 + 흰 밑단)
+    const cape = cls.accent;
+    const fold = tone(cls.accent, -0.3);
+    for (let y = 22; y <= 31; y++) {
+      const x1 = Math.min(11, 7 + Math.floor((y - 22) / 2));
+      const x0 = Math.max(0, 6 - (y - 22) * 2);
+      for (let x = x0; x <= x1; x++) p.set(x, y, x === x1 ? CAP_BAND : (x1 - x) % 3 === 2 ? fold : cape);
+    }
+    p.row(22, 5, 8, tone(cls.accent, 0.35));
+    // 걸쇠와 가슴의 은줄
+    p.rect(8, 23, 2, 2, SILVER);
+    for (const [x, y] of [[10, 25], [11, 26], [12, 27], [13, 28], [14, 28], [15, 28], [16, 27], [17, 26], [18, 25]] as const) p.set(x, y, SILVER);
+  }
+}
+
+/** 흰 견장: 어깨선 위로 한 칸 솟는다. 계급장 칸을 가리지 않게 맨 나중에 그린다 */
+function drawEpaulettes(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
+  if (s.classId === 'heavy') {
+    for (const x0 of [1, 23]) {
+      if (g >= 4 && x0 === 1) continue; // 망토 쪽
+      p.rect(x0 + 1, 20, 6, 2, CAP_BAND);
+      p.row(21, x0 + 1, x0 + 6, CAP_BAND_SHADE);
+    }
+    return;
+  }
+  if (g < 4) {
+    p.row(22, 7, 10, CAP_BAND);
+    p.row(23, 5, 10, CAP_BAND);
+    for (const x of [5, 7, 9]) p.set(x, 24, CAP_BAND_SHADE);
+  }
+  p.row(22, 21, 24, CAP_BAND);
+  p.row(23, 21, 26, CAP_BAND);
+  for (const x of [22, 24, 26]) p.set(x, 24, CAP_BAND_SHADE);
+}
+
+/** 철모 대신 쓰는 지휘관 모자. 저격병은 베레를 쓰고 두건을 목에 내린다 */
+function drawOfficerCap(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
+  const a = armorOf(s);
+  const cls = CLASS_COLORS[s.classId];
+  const hi = tone(cls.main, 0.35);
+  if (s.classId === 'sniper') {
+    // 목에 내린 두건
+    for (const [y, x0, x1] of [[20, 8, 11], [21, 7, 12], [22, 7, 12]] as const) {
+      p.row(y, x0, x1, CLOAK.main);
+      p.row(y, 31 - x1, 31 - x0, CLOAK.main);
+      p.set(31 - x0, y, CLOAK.shade);
+    }
+    p.set(8, 21, CLOAK.hi);
+    // 한쪽으로 처진 베레
+    const beret: [number, number, number][] = [[3, 12, 19], [4, 9, 22], [5, 8, 24], [6, 7, 25], [7, 7, 26], [8, 8, 26]];
+    for (const [y, x0, x1] of beret) {
+      p.row(y, x0, x1, cls.main);
+      p.set(x1, y, cls.shade);
+      p.set(x1 - 1, y, cls.shade);
+    }
+    p.row(8, 20, 26, cls.shade);
+    p.row(4, 11, 15, hi);
+    p.row(9, 8, 23, '#3a3128');
+    p.row(10, 8, 23, '#241e18');
+    p.rect(10, 5, 3, 3, g >= 4 ? SILVER : CAP_BAND);
+    p.set(11, 6, cls.accent);
+    // 조준 단안경 (두건을 쓴 저격병과 같은 것)
+    const glow = a.glow;
+    p.rect(17, 13, 4, 3, METAL);
+    p.set(18, 14, glow);
+    p.set(19, 14, s.tier === 'conventional' ? '#ff7a5c' : glow);
+    p.row(13, 21, 23, METAL);
+    return;
+  }
+  const heavy = s.classId === 'heavy';
+  const wd = heavy ? 1 : 0;
+  // 위가 넓고 납작한 모자
+  const crown: [number, number][] = [[2, 10], [3, 7], [4, 6], [5, 6], [6, 7]];
+  for (const [y, x0] of crown) {
+    p.row(y, x0 - wd, 31 - x0 + wd, y === 6 ? cls.shade : cls.main);
+    p.set(31 - x0 + wd, y, cls.shade);
+    p.set(30 - x0 + wd, y, cls.shade);
+  }
+  p.row(3, 9, 14, hi);
+  if (g >= 4) p.row(2, 10 - wd, 21 + wd, CAP_BAND); // 소령: 흰 정수리 테
+  // 흰 띠와 검은 챙
+  p.row(7, 8 - wd, 23 + wd, CAP_BAND);
+  p.row(8, 8 - wd, 23 + wd, CAP_BAND_SHADE);
+  p.row(9, 8 - wd, 23 + wd, '#2a313b');
+  p.row(10, 7 - wd, 24 + wd, CAP_VISOR);
+  p.row(9, 9, 15, '#5a6574'); // 챙의 윤
+  if (s.classId === 'support') {
+    // 모자 앞의 적십자
+    p.rect(13, 3, 6, 5, '#f4f5f6');
+    p.rect(15, 3, 2, 5, CROSS_RED);
+    p.rect(14, 4, 4, 2, CROSS_RED);
+    // 헤드셋
+    p.rect(22, 12, 2, 4, METAL);
+    p.set(22, 16, METAL);
+    p.set(21, 17, METAL);
+    p.set(20, 18, '#59626e');
+  } else if (s.classId === 'assault') {
+    // 모자에 올려 쓴 고글과 정수리의 깃털
+    p.row(5, 6, 25, METAL);
+    p.rect(10, 4, 5, 3, METAL);
+    p.rect(17, 4, 5, 3, METAL);
+    p.row(5, 11, 13, cls.accent);
+    p.row(5, 18, 20, cls.accent);
+    p.set(11, 5, '#ffe0cc');
+    p.set(18, 5, '#ffe0cc');
+    p.rect(15, 0, 2, 1, CAP_BAND);
+    p.rect(15, 1, 2, 2, cls.accent);
+  } else {
+    // 모표
+    p.rect(14, 4, 4, 4, SILVER);
+    p.rect(15, 5, 2, 2, cls.accent);
+    if (g >= 4) {
+      p.set(13, 6, SILVER);
+      p.set(18, 6, SILVER);
+    }
+  }
+  if (heavy) {
+    // 뺨 보호대 (철모 때와 같은 자리)
+    for (let y = 12; y <= 17; y++) {
+      p.set(6, y, a.main);
+      p.set(7, y, a.main);
+      p.set(8, y, a.shade);
+      p.set(23, y, a.shade);
+      p.set(24, y, a.main);
+      p.set(25, y, a.shade);
+    }
+    p.set(7, 14, METAL);
+    p.set(24, 14, METAL);
+  }
+  if (s.tier !== 'conventional') {
+    p.set(8 - wd, 8, a.glow);
+    p.set(23 + wd, 8, a.glow);
+  }
+}
+
 /**
- * 계급이 오를수록 달라지는 머리·목 장비 (결정 57): 하사(2)부터 철모 옆 야간 투시 장치, 중사(3)부터 왼쪽 무전 마이크,
- * 장교(4~)는 금빛 철모 테, 대위(6~)부터 병과 색 지휘관 목도리. 두건(저격병)은 두건 걸쇠·마이크로 대신한다
+ * 계급이 오를수록 달라지는 머리·목 장비 (결정 57): 하사(2)부터 철모 옆 야간 투시 장치, 중사(3)부터 왼쪽 무전 마이크.
+ * 장교(4~)는 철모를 벗고 지휘관 모자를 쓰므로(drawOfficerCap) 마이크만 남는다. 두건(저격병)은 마이크로 대신한다
  */
 function drawRankGear(p: Canvas32, s: PortraitSpec, hooded: boolean): void {
   const r = s.rank;
   const cls = CLASS_COLORS[s.classId];
+  if (officerGrade(r) > 0) {
+    p.rect(8, 13, 1, 4, METAL);
+    p.set(9, 17, METAL);
+    p.set(10, 18, '#59626e');
+    return;
+  }
   if (r >= 2 && !hooded) {
     p.rect(8, 6, 3, 3, METAL);
     p.set(9, 7, '#9fe3ff');
@@ -915,26 +1105,40 @@ export function renderPortrait(s: PortraitSpec): Uint8ClampedArray<ArrayBuffer> 
     drawPilotHelmet(p, s);
     drawRank(p, s.rank);
   } else if (s.marks?.mech) {
+    // 기갑 장교: 슈트는 그대로 두고 등의 안테나와 어깨판의 흰 테두리만 더한다 (전장 슈트와 같은 표시)
+    const g = officerGrade(s.rank);
+    if (g >= 2) drawOfficerAntenna(p, s);
     drawMechBust(p, s.marks.mech, s.classId);
     drawFace(p, s, skin);
     drawMechHelmet(p, s.marks.mech);
+    if (g) {
+      p.row(18, 0, 8, CAP_BAND);
+      p.row(18, 23, 31, CAP_BAND);
+    }
     drawRank(p, s.rank);
   } else {
-    const hooded = s.classId === 'sniper';
+    const g = officerGrade(s.rank);
+    // 장교는 두건·철모 대신 모자를 쓴다
+    const hooded = s.classId === 'sniper' && g === 0;
     if (s.classId === 'heavy') drawRocketTube(p, s);
+    if (g >= 2) drawOfficerAntenna(p, s);
     drawBody(p, s, skin);
+    if (g) drawOfficerBody(p, s, g);
     if (hooded) drawHood(p, s);
     drawFace(p, s, skin);
     drawHair(p, s, hooded);
-    if (hooded) {
+    if (g) {
+      drawOfficerCap(p, s, g);
+    } else if (hooded) {
       // 두건 테두리를 머리카락 위에 다시 (앞머리가 두건 밖으로 나오지 않게)
       p.row(8, 11, 20, CLOAK.shade);
     } else {
       drawHelmet(p, s);
     }
     drawRankGear(p, s, hooded);
-    if (s.marks) drawFaceMarks(p, s.marks, s.condition === 'down' || s.condition === 'dead', hooded);
+    if (s.marks) drawFaceMarks(p, s.marks, s.condition === 'down' || s.condition === 'dead', s.classId === 'sniper');
     drawRank(p, s.rank);
+    if (g) drawEpaulettes(p, s, g);
   }
   drawCondition(p, s, skin);
   outline(p);

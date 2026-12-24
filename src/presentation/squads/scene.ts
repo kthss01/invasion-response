@@ -45,6 +45,7 @@ export function memberFigure(s: SoldierRecord): HTMLCanvasElement {
     gun: soldierGun(s),
     gene: marks?.gene,
     officer: officerGrade(s.rank),
+    psi: marks?.psi,
     ...(mech && suit ? { mech: { look: { stage: suit, classId: s.classId, tier: mech.weaponTier, gear: gearOf(mech.picks), officer: officerGrade(s.rank) }, dash: null, flame: null, hatch: 0, repair: 0 } } : {}),
     x: (FIG_W * k) / 2,
     y: suit ? 60 : FIG_H / 2,

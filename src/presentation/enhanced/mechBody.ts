@@ -260,6 +260,59 @@ function shoulders(g: Rig, l: MechLook, p: MechPose, plate: Material, lamp: Mate
   }
 }
 
+/** 계급 도장과 장교 장식의 흰 칠 */
+const RANK_PAINT = mat('#6f7780', '#a9b2bc', '#e9edf1', '#ffffff');
+
+/**
+ * 장교 표시 (18 문서 4.4절). 계급이 오르면 하나씩 는다:
+ * 소위 = 오른쪽 어깨판의 계급 도장(막대 1)과 두 어깨판의 흰 테두리 → 중위 = 막대 2와 등의 긴 안테나·깃 →
+ * 대위 = 마름모 1과 허리 양옆의 자락 판 → 소령 = 마름모 2, 왼쪽 어깨의 망토 판, 투구의 흰 볏.
+ */
+function officerMarks(g: Rig, l: MechLook): void {
+  const og = l.officer ?? 0;
+  if (!og) return;
+  const n = l.stage;
+  const w = 2.6 + n * 0.55;
+  for (const s of [-1, 1]) {
+    g.part().at([0, s * (10.6 + n * 0.5), 26.2 + n * 0.2], { roll: s * (0.16 + n * 0.05) }, () => {
+      const top = 2 + n * 0.45;
+      // 바깥 테두리
+      g.box([0, s * (w + 0.1), top - 0.5], [3.6 + n * 0.55, 0.5, 0.6], RANK_PAINT);
+      g.box([3.5 + n * 0.55, 0, top - 0.5], [0.5, w + 0.1, 0.6], RANK_PAINT);
+      if (s < 0) return;
+      // 도장: 막대(소위·중위) 또는 마름모(대위·소령)
+      const count = og === 1 || og === 3 ? 1 : 2;
+      for (let i = 0; i < count; i++) {
+        const x = count === 1 ? 0 : i * 2.6 - 1.3;
+        if (og <= 2) g.part().box([x, -0.2, top + 0.4], [0.6, w * 0.62, 0.45], RANK_PAINT);
+        else g.part().at([x, -0.2, top + 0.4], { yaw: Math.PI / 4 }, () => g.box([0, 0, 0], [1.05, 1.05, 0.45], RANK_PAINT));
+      }
+    });
+  }
+  if (og >= 2) {
+    // 등의 긴 안테나와 깃
+    g.part().limb([-6.4, -2.4, 27], 0.5, [-8.2, -3, 42.6], 0.4, BARREL);
+    g.part().box([-10, -3, 41.4], [1.7, 0.35, 1.2], RANK_PAINT);
+    g.part().box([-9.6, -3, 39.7], [1.2, 0.35, 0.5], classMat(l.classId));
+  }
+  if (og >= 3) {
+    // 허리 양옆과 뒤의 자락 판 (흰 밑단)
+    for (const s of [-1, 1]) {
+      g.part().box([0.2, s * 7.4, 11.6], [3.2, 0.7, 2.8], FRAME);
+      g.part().box([0.2, s * 7.6, 9.2], [3.4, 0.8, 0.7], RANK_PAINT);
+    }
+    g.part().box([-3.6, 0, 11.6], [0.7, 5.6, 2.8], FRAME);
+    g.part().box([-3.8, 0, 9.2], [0.8, 5.8, 0.7], RANK_PAINT);
+  }
+  if (og >= 4) {
+    // 왼쪽 어깨에서 늘어진 망토 판과 투구의 흰 볏
+    const y = -(13.6 + n * 1.05);
+    g.part().box([-0.8, y, 21.4], [3.6, 0.6, 4.2], classMat(l.classId));
+    g.part().box([-0.8, y - 0.1, 17.2], [3.8, 0.7, 0.6], RANK_PAINT);
+    g.part().box([0.6, 0, 35.8 + (n === 3 ? 1.2 : 0)], [3.2, 0.6, 1.3], RANK_PAINT);
+  }
+}
+
 /** 오른팔: 회전식 기관포 */
 function gunArm(g: Rig, l: MechLook, p: MechPose, plate: Material): void {
   const light = TIER_LIGHT[l.tier];
@@ -335,6 +388,7 @@ export function drawMechBody(g: Rig, l: MechLook, p: MechPose): void {
       torso(g, l, plate, lamp);
       head(g, l, plate, lamp);
       shoulders(g, l, p, plate, lamp);
+      officerMarks(g, l);
       toolArm(g, l, p, plate, lamp);
       gunArm(g, l, p, plate);
     }),

@@ -60,10 +60,12 @@ export interface FieldSoldierSpec {
   gene?: GeneLook;
   /** 장교 차림 (officerLook.ts). 없거나 0 이면 보통 대원 */
   officer?: OfficerGrade;
+  /** 감응병. 장교일 때만 겉모습이 달라진다 (가슴의 보라 띠) */
+  psi?: boolean;
 }
 
 export function fieldSpecKey(s: FieldSoldierSpec): string {
-  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}${marksKey({ gene: s.gene })}${s.officer ? `|o${s.officer}` : ''}`;
+  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}${marksKey({ gene: s.gene })}${s.officer ? `|o${s.officer}${s.psi ? 'p' : ''}` : ''}`;
 }
 
 // ---------- 색 ----------
@@ -95,13 +97,18 @@ class Pad {
   readonly px: (string | null)[];
   ox = 0;
   oy = 0;
+  /** 셀 밖에 찍으려던 칸 수 (검증용) */
+  spill = 0;
   constructor(readonly size: number) {
     this.px = new Array(size * size).fill(null);
   }
   set(x: number, y: number, c: string): void {
     const X = x + this.ox;
     const Y = y + this.oy;
-    if (X < 0 || Y < 0 || X >= this.size || Y >= this.size) return;
+    if (X < 0 || Y < 0 || X >= this.size || Y >= this.size) {
+      this.spill++;
+      return;
+    }
     this.px[Y * this.size + X] = c;
   }
   get(x: number, y: number): string | null {
@@ -676,6 +683,297 @@ function headSide(p: Pad, s: FieldSoldierSpec, c: Colors): void {
   if (c.cell[1]) p.set(9, 5, c.cell[1]);
 }
 
+// ---------- 장교 차림 (18 문서 4.4절) ----------
+// 계급이 오르면 하나씩 는다: 소위 = 지휘관 모자(저격병은 베레)와 흰 견장 → 중위 = 등의 긴 안테나와 깃 →
+// 대위 = 무릎까지 오는 겉옷 자락 → 소령 = 한쪽 어깨의 짧은 망토와 은줄.
+// 병과는 그대로 읽힌다: 돌격병 = 모자 위 깃털과 고글, 중화기병 = 넓은 모자·뺨 보호대·로켓 통,
+// 저격병 = 벗어 내린 두건과 망토, 의무병 = 모자의 적십자·안테나·의료 배낭. 색은 흰색·은색 + 병과 색 [잠정].
+const SILVER = '#c9d2dc';
+const VISOR = '#15181d';
+const HAIR = '#2b241f';
+const SASH = ['#a88bff', '#e9e5ff'] as const;
+
+const gradeOf = (s: FieldSoldierSpec): OfficerGrade => s.officer ?? 0;
+
+/** 색을 어둡게(k < 0) 또는 밝게(k > 0) */
+function tone(hex: string, k: number): string {
+  const to = k < 0 ? 0 : 255;
+  return `#${rgb(hex)
+    .map((v) => Math.round(v + (to - v) * Math.abs(k)).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/** 셀 위쪽을 넘지 않는 가장 높은 줄 (안테나·깃털이 잘리지 않고 짧아지게) */
+const topRow = (p: Pad, y: number): number => Math.max(y, 1 - p.oy);
+
+function officerFace(p: Pad, s: FieldSoldierSpec, c: Colors): void {
+  p.rect(9, 7, 6, 3, c.skin);
+  p.rect(9, 7, 6, 1, c.skinS); // 챙 그늘
+  p.set(10, 8, eyeOf(s));
+  p.set(13, 8, eyeOf(s));
+  p.rect(11, 9, 2, 1, c.skinS);
+  if (s.gene?.veins) for (const y of [9, 10]) p.over(9, y, GENE_INK.vein);
+}
+
+/** 앞·뒤 모습의 장교 머리: 철모 대신 지휘관 모자 (저격병은 베레) */
+function officerHeadFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View): void {
+  const back = view === 'back';
+  const g = gradeOf(s);
+  const m = (x: number, w: number): number => (back ? 24 - x - w : x);
+  if (back) {
+    p.rect(9, 6, 6, 2, HAIR);
+    p.rect(9, 8, 6, 2, c.fabS); // 뒷목
+  } else officerFace(p, s, c);
+  if (s.classId === 'sniper') {
+    // 베레: 한쪽으로 처진다
+    p.rect(m(9, 6), 3, 6, 1, c.fab);
+    p.rect(m(8, 9), 4, 9, 1, c.fab);
+    p.rect(m(8, 10), 5, 10, 1, c.fabS);
+    p.rect(8, 6, 8, 1, BELT);
+    if (!back) {
+      p.rect(9, 4, 2, 2, g >= 4 ? SILVER : WHITE); // 모표
+      p.set(13, 8, LENS); // 조준 단안경
+      p.set(13, 7, GLINT);
+    }
+    return;
+  }
+  const heavy = s.classId === 'heavy';
+  const x0 = heavy ? 7 : 8;
+  const w = heavy ? 10 : 8;
+  p.rect(x0, 2, w, 1, c.fab);
+  p.rect(x0 - 1, 3, w + 2, 1, c.fab);
+  p.rect(x0 - 1, 4, w + 2, 1, c.fabS);
+  p.rect(x0, 5, w, 1, WHITE); // 흰 띠
+  if (g >= 4) p.rect(x0, 2, w, 1, WHITE); // 소령: 흰 정수리 테
+  if (!back) {
+    p.rect(x0, 6, w, 1, VISOR); // 챙
+    p.rect(11, 3, 2, 2, SILVER); // 모표
+    if (heavy) {
+      p.rect(8, 7, 1, 3, c.a); // 뺨 보호대
+      p.rect(15, 7, 1, 3, c.a);
+    }
+    if (c.cell[1]) p.set(x0 + w - 1, 5, c.cell[1]);
+  }
+  if (s.classId === 'assault') {
+    // 볏 대신 깃털
+    for (let y = topRow(p, 0); y <= 1; y++) p.rect(11, y, 2, 1, y === 0 ? WHITE : c.trim);
+    if (!back) {
+      p.rect(9, 7, 6, 1, LENS); // 고글
+      p.set(10, 7, GLINT);
+    } else p.rect(8, 6, 8, 1, BELT);
+  } else if (s.classId === 'support') {
+    const ax = back ? 15 : 8;
+    for (let y = topRow(p, 0); y <= 1; y++) p.set(ax, y, y === 0 ? GLINT : METAL); // 안테나
+    if (!back) {
+      p.rect(11, 3, 2, 2, WHITE);
+      p.set(11, 3, RED);
+      p.set(12, 4, RED);
+    }
+  }
+}
+
+function officerHeadSide(p: Pad, s: FieldSoldierSpec, c: Colors): void {
+  const g = gradeOf(s);
+  p.rect(11, 7, 2, 3, c.fabS);
+  p.rect(13, 7, 3, 3, c.skin);
+  p.set(16, 8, c.skin); // 코
+  p.set(14, 7, c.skinS);
+  p.set(15, 7, eyeOf(s));
+  p.set(14, 9, c.skinS);
+  if (s.gene?.veins) for (const y of [9, 10]) p.over(13, y, GENE_INK.vein);
+  p.rect(10, 6, 3, 2, HAIR); // 뒤통수
+  if (s.classId === 'sniper') {
+    p.rect(11, 3, 5, 1, c.fab);
+    p.rect(9, 4, 8, 1, c.fab);
+    p.rect(8, 5, 9, 1, c.fabS); // 뒤로 처진다
+    p.rect(11, 6, 6, 1, BELT);
+    p.rect(15, 4, 1, 2, g >= 4 ? SILVER : WHITE);
+    p.set(15, 7, LENS);
+    p.set(16, 7, GLINT);
+    return;
+  }
+  p.rect(10, 2, 6, 1, c.fab);
+  p.rect(9, 3, 8, 1, c.fab);
+  p.rect(9, 4, 8, 1, c.fabS);
+  p.rect(9, 5, 8, 1, WHITE);
+  if (g >= 4) p.rect(10, 2, 6, 1, WHITE);
+  p.rect(13, 6, 6, 1, VISOR); // 앞으로 내민 챙
+  p.rect(16, 3, 1, 2, SILVER);
+  if (s.classId === 'heavy') p.rect(13, 8, 1, 2, c.a);
+  if (s.classId === 'assault') {
+    for (let y = topRow(p, 0); y <= 1; y++) p.rect(12, y, 2, 1, y === 0 ? WHITE : c.trim);
+    p.rect(14, 7, 3, 1, LENS);
+    p.set(16, 7, GLINT);
+  } else if (s.classId === 'support') {
+    for (let y = topRow(p, 0); y <= 1; y++) p.set(10, y, y === 0 ? GLINT : METAL);
+    p.rect(14, 3, 2, 2, WHITE);
+    p.set(14, 3, RED);
+  }
+  if (c.cell[1]) p.set(9, 5, c.cell[1]);
+}
+
+/** 흰 견장 (앞·뒤). 견갑 윗면이나 천 어깨 위에 얹는다 */
+function epaulettesFront(p: Pad, s: FieldSoldierSpec): void {
+  if (s.classId === 'sniper') {
+    p.rect(7, 8, 10, 1, CLOAK[1]); // 벗어 내린 두건이 목에 걸린다
+    p.rect(6, 9, 2, 1, WHITE);
+    p.rect(16, 9, 2, 1, WHITE);
+    p.set(5, 10, SILVER);
+    p.set(18, 10, SILVER);
+    return;
+  }
+  const big = (s.classId === 'heavy' ? 1 : 0) + (s.armor >= 2 ? 1 : 0);
+  if (s.armor === 0 && s.classId !== 'heavy') {
+    p.rect(5, 10, 3, 1, WHITE);
+    p.rect(16, 10, 3, 1, WHITE);
+    p.set(5, 11, SILVER);
+    p.set(18, 11, SILVER);
+    return;
+  }
+  const w = 3 + big;
+  const top = 10 - big;
+  p.rect(8 - w, top, w, 1, WHITE);
+  p.rect(16, top, w, 1, WHITE);
+  p.set(8 - w, top + 1, SILVER);
+  p.set(15 + w, top + 1, SILVER);
+}
+
+function epauletteSide(p: Pad, s: FieldSoldierSpec): void {
+  if (s.classId === 'sniper') {
+    p.rect(8, 8, 3, 3, CLOAK[1]); // 벗어 내린 두건
+    p.rect(8, 8, 2, 1, CLOAK[0]);
+    p.rect(11, 9, 3, 1, WHITE);
+    return;
+  }
+  const big = (s.classId === 'heavy' ? 1 : 0) + (s.armor >= 2 ? 1 : 0);
+  if (s.armor === 0 && s.classId !== 'heavy') {
+    p.rect(10, 10, 4, 1, WHITE);
+    p.set(10, 11, SILVER);
+    return;
+  }
+  p.rect(10 - big, 10 - Math.min(1, big), 4 + big, 1, WHITE);
+}
+
+/** 등의 긴 무전기 안테나와 작은 깃 (앞·뒤). 로켓 통이나 의무병 안테나의 반대쪽에 세운다 */
+function antennaFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View): void {
+  const left = (s.classId === 'heavy') !== (view === 'back');
+  const x = left ? 4 : 19;
+  const top = topRow(p, 1);
+  p.rect(x, top, 1, 12 - top, METAL);
+  pennant(p, s, c, left ? x - 1 : x + 1, top, left ? -1 : 1);
+}
+
+/** 안테나 끝의 깃. 대위부터는 한 줄 더 크다 (전투 중에는 발밑 막대가 겉옷 자락을 가리므로 머리 위에서도 계급이 보이게) */
+function pennant(p: Pad, s: FieldSoldierSpec, c: Colors, x: number, top: number, dir: -1 | 1): void {
+  const big = gradeOf(s) >= 3;
+  const row = (y: number, len: number, col: string): void => {
+    for (let i = 0; i < len; i++) p.set(x + dir * i, y, col);
+  };
+  row(top, 3, WHITE);
+  row(top + 1, big ? 3 : 2, c.trim);
+  if (big) row(top + 2, 3, WHITE);
+}
+
+function antennaSide(p: Pad, s: FieldSoldierSpec, c: Colors): void {
+  // 의무병은 배낭의 안테나에 깃만 단다
+  const x = s.classId === 'heavy' ? 4 : s.classId === 'support' ? 6 : 7;
+  const top = topRow(p, 1);
+  if (s.classId !== 'support') p.rect(x, top, 1, 13 - top, METAL);
+  if (s.classId === 'heavy') p.rect(4, 11, 3, 1, METAL);
+  pennant(p, s, c, x - 1, top, -1);
+}
+
+/** 무릎까지 오는 겉옷 자락 (윗몸을 따라 움직인다). 무릎 꿇으면 짧게 접힌다 */
+function coatFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View, legs: Legs): void {
+  const heavy = s.classId === 'heavy';
+  const x0 = heavy ? 6 : 7;
+  const w = heavy ? 12 : 10;
+  const rows = legs === 'kneel' ? 2 : 3;
+  const coat = tone(c.fabS, -0.35);
+  for (let i = 0; i < rows; i++) {
+    const y = 17 + i;
+    const flare = i === rows - 1 ? 2 : i;
+    const hem = i === rows - 1;
+    for (let x = x0 - flare; x < x0 + w + flare; x++) {
+      const split = view === 'front' && i > 0 && (x === 11 || x === 12);
+      if (split) continue;
+      p.set(x, y, hem ? WHITE : coat);
+    }
+  }
+  if (view === 'back') for (let i = 1; i < rows; i++) p.rect(11, 17 + i, 2, 1, VISOR); // 뒤트임
+  else {
+    p.set(10, 17, c.fabS); // 앞섶
+    p.set(13, 17, c.fabS);
+  }
+}
+
+function coatSide(p: Pad, c: Colors, legs: Legs): void {
+  const rows = legs === 'kneel' ? 2 : 3;
+  const fly = legs === 'stand' || legs === 'kneel' || legs === 'spread' ? 0 : 1; // 달리면 뒤로 날린다
+  const coat = tone(c.fabS, -0.35);
+  for (let i = 0; i < rows; i++) {
+    const x0 = i === 0 ? 10 : (i === rows - 1 ? 7 : 8) - fly;
+    const x1 = i === 0 ? 14 : 14 - fly;
+    p.rect(x0, 17 + i, x1 - x0 + 1, 1, i === rows - 1 ? WHITE : coat);
+  }
+}
+
+/** 한쪽 어깨의 짧은 망토와 가슴의 은줄 (소령). 앞모습은 화면 왼쪽, 뒷모습은 오른쪽 어깨 */
+function capeFront(p: Pad, c: Colors, view: View, near: Arm): void {
+  const back = view === 'back';
+  const m = (x: number, w: number): number => (back ? 24 - x - w : x);
+  const short = near === 'up' || near === 'carry';
+  const cape = c.trim;
+  const capeS = tone(c.trim, -0.3);
+  const spans: [number, number][] = back
+    ? [[6, 9], [5, 9], [4, 9], [4, 10], [4, 10], [4, 10], [4, 10], [5, 10]]
+    : [[6, 8], [5, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [5, 7]];
+  const n = short ? 4 : spans.length;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = spans[i];
+    const y = 9 + i;
+    // 주름: 한 칸 걸러 어두운 줄, 밑단은 흰 줄
+    for (let x = a; x <= b; x++) p.set(m(x, 1), y, i === n - 1 ? WHITE : i > 1 && (b - x) % 2 === 0 ? capeS : cape);
+  }
+  p.set(m(8, 1), 9, SILVER); // 걸쇠
+  if (!back) {
+    // 가슴의 은줄
+    p.set(9, 11, SILVER);
+    p.set(10, 12, SILVER);
+    p.set(11, 12, SILVER);
+    p.set(12, 11, SILVER);
+  }
+}
+
+function capeSide(p: Pad, c: Colors, near: Arm): void {
+  const short = near === 'up' || near === 'carry' || near === 'out';
+  const capeS = tone(c.trim, -0.3);
+  const n = short ? 4 : 7;
+  for (let i = 0; i < n; i++) {
+    const x0 = i === 0 ? 10 : 9;
+    const x1 = i === n - 1 && !short ? 11 : 12;
+    for (let x = x0; x <= x1; x++) p.set(x, 9 + i, i === n - 1 ? WHITE : i > 1 && (x1 - x) % 2 === 0 ? capeS : c.trim);
+  }
+  p.set(13, 9, SILVER);
+}
+
+/** 감응 장교의 보라 띠: 어깨에서 허리로 비스듬히 */
+function sashFront(p: Pad, s: FieldSoldierSpec, view: View): void {
+  const heavy = s.classId === 'heavy';
+  const back = view === 'back';
+  for (let i = 0; i < 5; i++) {
+    const x = (heavy ? 16 : 15) - i * 2;
+    const X = back ? 24 - x - 2 : x;
+    p.rect(X, 11 + i, 2, 1, SASH[0]);
+    p.over(back ? X - 1 : X + 2, 11 + i, SASH[1]);
+  }
+}
+
+function sashSide(p: Pad): void {
+  for (let i = 0; i < 5; i++) p.set(14 - Math.floor(i / 2) - (i === 4 ? 1 : 0), 11 + i, i % 2 ? SASH[0] : SASH[1]);
+  p.rect(11, 15, 3, 1, SASH[0]);
+}
+
 // ---------- 프레임 그리기 ----------
 function paintFrame(s: FieldSoldierSpec, c: Colors, view: View, pose: Pose, size: number): Pad {
   const p = new Pad(size);
@@ -699,35 +997,57 @@ function paintFrame(s: FieldSoldierSpec, c: Colors, view: View, pose: Pose, size
   const lower = (): void => p.at(off, off);
   const upper = (): void => p.at(off + ux, off + uy);
   const head = (): void => p.at(off + ux + hx, off + uy + hy);
+  const g = gradeOf(s);
   if (view === 'side') {
     upper();
     armSide(p, s, c, pose.far, false);
     backGearSide(p, s, c);
+    if (g >= 2) antennaSide(p, s, c);
     lower();
     legsSide(p, s, c, pose.legs);
     upper();
+    if (g >= 3) coatSide(p, c, pose.legs);
     torsoSide(p, s, c);
+    if (g && s.psi) sashSide(p);
     head();
-    headSide(p, s, c);
+    if (g) officerHeadSide(p, s, c);
+    else headSide(p, s, c);
     upper();
     pauldronSide(p, s, c);
+    if (g) epauletteSide(p, s);
     armSide(p, s, c, pose.near, true);
+    if (g >= 4) capeSide(p, c, pose.near);
   } else {
     upper();
     backGearBehindFront(p, s, view);
+    if (g >= 2) antennaFront(p, s, c, view);
     lower();
     legsFront(p, s, c, pose.legs);
     upper();
+    if (g >= 3) coatFront(p, s, c, view, pose.legs);
     torsoFront(p, s, c, view);
+    if (g && s.psi) sashFront(p, s, view);
     // 뒷모습에서는 팔이 몸 옆에, 앞모습에서는 몸 앞에
     armFront(p, s, c, pose.near, -1, view);
     armFront(p, s, c, pose.far, 1, view);
     pauldronsFront(p, s, c);
+    if (g) epaulettesFront(p, s);
+    if (g >= 4) capeFront(p, c, view, pose.near);
     head();
-    headFront(p, s, c, view);
+    if (g) officerHeadFront(p, s, c, view);
+    else headFront(p, s, c, view);
   }
   p.at(0, 0);
   return p;
+}
+
+/** 검증용: 모든 방향·자세에서 셀 밖에 찍으려던 칸 수 */
+export function fieldSpill(spec: FieldSoldierSpec): number {
+  const cell = BODY_LAYOUTS[spec.body ?? 'infantry'].cell;
+  const c = colorsOf(spec);
+  let n = 0;
+  for (const pose of POSES) for (const view of ['front', 'back', 'side'] as const) n += paintFrame(spec, c, view, pose, cell).spill;
+  return n;
 }
 
 type Rgb = [number, number, number];
