@@ -38,7 +38,7 @@
 | item-effects | 효과 없는 소형 장비 9종에 작전 효과 넣기 (결정 번호 101) | 세션이 정함 |
 | ammo-boss | 결정 97·98 구현을 마침. [작업 일지](../worklogs/2026-12-24-magazine-boss-relief.md). 플레이 의견 대기 | 4811~4819 |
 | evac-cover | 탈출할 때 수송기의 엄호 사격 (결정 99) | 4821~4829 |
-| squad-level | 분대 레벨 혜택과 전술 늘리기 (결정 100) | 4831~4839 |
+| squad-level | 결정 100 구현을 마침. [작업 일지](../worklogs/2026-12-24-squad-level-tactics.md). 플레이 의견 대기 | 4831~4839 |
 
 끝나서 보관한 세션: sound, sandbox, air-combat(결정 89), psi·enhanced-core·mech·enhanced-art(결정 78), base-defense(결정 83), survivor-core·survivor-view(결정 79), civilians(결정 85), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), item-cooldown(결정 94), hp-cells(결정 86), squad-roster(결정 80·84·90), level-design(결정 82), hp-cells·squad-roster(결정 91), survivor-core(결정 79·91·92), command-center(결정 88·93), item-cooldown(결정 94), rival-faction, qa-ci. 의견이 오면 다시 연다.
 
