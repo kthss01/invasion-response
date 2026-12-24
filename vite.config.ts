@@ -11,5 +11,7 @@ export default defineConfig({
     // SIM=1 이면 밸런스 시뮬레이션 도구(tools/)만 실행한다.
     include: process.env.SIM ? ['tools/**/*.sim.ts'] : ['tests/**/*.test.ts'],
     environment: 'node',
+    // 같은 시드의 긴 전투를 두 번 돌려 비교하는 테스트가 바쁜 컴퓨터와 CI에서 기본 5초를 넘긴다.
+    testTimeout: 30_000,
   },
 });
