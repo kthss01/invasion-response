@@ -139,10 +139,10 @@ export const STAT_CAP = { aim: 100, will: 100 } as const;
  */
 export const ABILITIES: readonly AbilityDef[] = [
   // 돌격병 — 근접 돌파 (산탄총). 갈래: 0 돌파 / 1 생존 (결정 54)
-  { id: 'assault_close_quarters', classId: 'assault', rank: 1, name: '돌입', description: '4초 동안 연사 속도 +40%, 이동 +15% (반경 150 안에 적 3 이상일 때, 12초마다)', trigger: { kind: 'cooldown', cooldownSec: 12, condition: 'enemiesNear', durationSec: 4 }, icon: 'breach' },
+  { id: 'assault_close_quarters', classId: 'assault', rank: 1, name: '돌입', description: '12초마다 반경 150 안에 적이 3 이상이면 4초 동안 연사 +40%, 이동 +15%. 가장 가까운 적의 코앞까지 뛰쳐나가(최대 70) 쏘고, 끝나면 제자리로 돌아온다', trigger: { kind: 'cooldown', cooldownSec: 12, condition: 'enemiesNear', durationSec: 4 }, icon: 'breach' },
   { id: 'assault_breach_fire', classId: 'assault', rank: 2, line: 0, name: '돌파 사격', description: '반경 150 안의 적에게 피해 +20%, 맞은 적을 뒤로 밀어낸다', trigger: { kind: 'passive' }, icon: 'close-fire' },
   { id: 'assault_quick_recover', classId: 'assault', rank: 2, line: 1, name: '재빠른 몸놀림', description: '반경 150 안에 적이 있는 동안 자신과 반경 150 안 동료가 받는 피해 −15%. 피격 후 무적 시간 2배, 맞으면 1.5초 동안 이동 +25%·받는 피해 −30%로 빠져나온다', trigger: { kind: 'passive', condition: 'onHit' }, icon: 'dodge' },
-  { id: 'assault_dash', classId: 'assault', rank: 3, line: 0, name: '전력 질주', description: '돌입 쿨다운 12초 → 8초, 돌입 중 이동 +15% 추가', trigger: { kind: 'passive' }, icon: 'sprint' },
+  { id: 'assault_dash', classId: 'assault', rank: 3, line: 0, name: '전력 질주', description: '돌입 쿨다운 12초 → 8초, 뛰쳐나가는 거리 70 → 100, 돌입 중 이동 +15% 추가', trigger: { kind: 'passive' }, icon: 'sprint' },
   { id: 'assault_grit', classId: 'assault', rank: 3, line: 1, name: '투지', description: '반경 150 안의 적을 처치할 때마다 HP 2 회복', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'heart' },
   { id: 'assault_buckshot', classId: 'assault', rank: 4, line: 0, name: '대구경 산탄', description: '산탄 +2알', trigger: { kind: 'passive' }, icon: 'pellets', gunFit: { families: ['shotgun'], note: '산탄총에만 붙는다' } },
   { id: 'assault_wide_spread', classId: 'assault', rank: 4, line: 1, name: '넓은 살포', description: '원뿔 ×1.25·산탄 +2알로 둘러싼 적을 한꺼번에', trigger: { kind: 'passive' }, icon: 'cone', gunFit: { families: ['shotgun'], note: '산탄총에만 붙는다' } },

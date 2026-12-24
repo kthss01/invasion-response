@@ -638,10 +638,10 @@ export const BALANCE = {
     rangedThreatCount: 3,
     /** 조건 판정 주기 (틱). 대원 index 로 엇갈려 판정 비용을 나눈다 */
     checkEveryTicks: 6,
-    /** 돌입: 연사 속도 +40%, 이동 +15% */
-    closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15 },
-    /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운 덮어쓰기와 돌입 중 이동 가산 */
-    dash: { closeQuartersCooldown: 8, speedBonus: 0.15 },
+    /** 돌입: 연사 속도 +40%, 이동 +15%. 대형 자리에서 dist 까지 뛰쳐나가 적의 gap 앞에서 멈추고, 끝나면 returnSec 에 걸쳐 돌아온다 (18 문서 1.1) [잠정] */
+    closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15, dist: 70, gap: 8, returnSec: 0.4 },
+    /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운과 뛰쳐나가는 거리 덮어쓰기, 돌입 중 이동 가산 */
+    dash: { closeQuartersCooldown: 8, speedBonus: 0.15, dist: 100 },
     /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
     spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
     /** 일제 포격: durationSec 동안 rockets 발 */

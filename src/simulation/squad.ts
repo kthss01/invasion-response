@@ -20,6 +20,7 @@ import {
   createSoldierFx,
   foundryOn,
   incomingDamageMul,
+  lungeReach,
   squadFxSpeedMul,
   tryHoldOn,
   onSoldierDowned,
@@ -336,6 +337,12 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     // 구급 키트를 쓰러 가는 대원은 대형 대신 대상에게 간다 (items.ts, 분대 설계 12.4)
     const goal = s.itemAction;
     const slotAt = goal ? { x: goal.goalX, y: goal.goalY } : inSuit(s) ? mechSlot(state, s) : { x: p.x + off.x, y: p.y + off.y };
+    if (s.lunge && !goal) {
+      // 돌입: 대형 자리에서 앞으로 뛰쳐나가 있다 (18 문서 1.1)
+      const reach = lungeReach(state, s.lunge);
+      slotAt.x += s.lunge.dirX * reach;
+      slotAt.y += s.lunge.dirY * reach;
+    }
     if (walls && !goal) pullSlot(walls, p, slotAt, s.radius * 0.6);
     const tx = slotAt.x;
     const ty = slotAt.y;
@@ -343,7 +350,7 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     const dy = ty - s.y;
     const d = Math.hypot(dx, dy);
     if (d > 1e-6) {
-      const stepLen = Math.min(d, follow);
+      const stepLen = Math.min(d, follow * abilityMobilityMul(state, s)); // 개인 이동 보너스는 자리를 따라가는 속도에 건다
       const way = walls && d > 40 && !goal ? regroupDirection(walls, s, tx, ty, s.radius * 0.6) : null;
       s.x += (way ? way.x : dx / d) * stepLen;
       s.y += (way ? way.y : dy / d) * stepLen;

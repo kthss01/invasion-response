@@ -10,11 +10,39 @@ import type { AbilityHudState } from '../squad/contract';
 import { onOrderHit, orderDamageMul, orderFireRate } from './commandOrder';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { squadGunStats } from './gunStats';
-import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
+import type { Enemy, EnemyFx, Lunge, RunState, Soldier, SoldierFx } from './state';
 import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
 import { controlSpeedMul } from './crowdControl';
+import { isAirborne } from './gliders';
 import { skillDamageMul } from './squadSkill';
-import { shove } from './walls';
+import { hitsWall, sees, shove } from './walls';
+
+/**
+ * 병과 능력이 보이는 순간 (18 문서 1절). 그림과 소리가 무엇이 어디서 일어났는지 읽는다. 규칙은 이 이벤트를 쓰지 않는다.
+ * (x, y)는 능력을 쓴 대원, (tx, ty)는 일어난 자리, radius 는 (tx, ty) 둘레의 반경이다 (없으면 0).
+ *   lunge     돌입 시작: (tx, ty)까지 뛰쳐나간다. sec = 나가 있는 시간
+ *   lungeEnd  돌입 끝: (tx, ty)의 제자리로 돌아온다. sec = 돌아오는 시간
+ */
+export type ClassFxKind = 'lunge' | 'lungeEnd';
+
+export interface ClassFxEvent {
+  type: 'classFx';
+  kind: ClassFxKind;
+  index: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  radius: number;
+  sec?: number;
+}
+
+type FxMore = Partial<Pick<ClassFxEvent, 'sec'>>;
+
+/** 대원 s 의 능력이 at 에서 일어났다고 화면에 알린다 */
+export function classFx(state: RunState, s: Soldier, kind: ClassFxKind, at: { x: number; y: number }, radius = 0, more: FxMore = {}): void {
+  state.events.push({ type: 'classFx', kind, index: s.index, x: s.x, y: s.y, tx: at.x, ty: at.y, radius, ...more });
+}
 
 const SCRATCH: Enemy[] = [];
 
@@ -216,7 +244,65 @@ export function inFieldCommand(state: RunState, s: Soldier): boolean {
   return false;
 }
 
-/** 대원 개인 기동력 배율: 돌입(+15%, 전력 질주면 +15% 더), 선봉 가득(+10%) */
+/** 나아갈 길을 살피는 간격 (wu) */
+const LUNGE_STEP = 6;
+
+/** (dx, dy) 쪽으로 벽과 엄폐물에 막히지 않고 나아갈 수 있는 거리. 이미 엄폐물에 걸쳐 섰으면 벽만 본다 */
+function openAhead(state: RunState, s: Soldier, dx: number, dy: number, dist: number): number {
+  const inCover = state.cover?.at(s.x, s.y) ?? false;
+  for (let d = LUNGE_STEP; d < dist + s.radius; d += LUNGE_STEP) {
+    const x = s.x + dx * d;
+    const y = s.y + dy * d;
+    if (hitsWall(state, x, y) || (!inCover && state.cover?.at(x, y))) return Math.max(0, d - LUNGE_STEP - s.radius);
+  }
+  return dist;
+}
+
+/** 자리를 떠나면 안 되는 때: 동료를 업었거나, 구급 키트를 쓰러 가거나, 수송기가 내려와 타야 한다 */
+function mustHoldPlace(state: RunState, s: Soldier): boolean {
+  return s.state !== 'active' || s.carrying >= 0 || s.itemAction !== null || state.dropship?.phase === 'landed';
+}
+
+/** 돌입 (18 문서 1.1): 가장 가까운 적의 코앞까지 대형 자리에서 뛰쳐나간다. 몸으로 치지는 않고, 벽과 엄폐물은 뚫지 않는다 */
+function startLunge(state: RunState, s: Soldier): void {
+  if (mustHoldPlace(state, s)) return;
+  const fx = state.balance.abilityFx;
+  const e = nearestWithin(state, s.x, s.y, fx.enemiesNearRadius, (o) => !isAirborne(o) && sees(state, s, o));
+  const d = e ? Math.hypot(e.x - s.x, e.y - s.y) : 0;
+  const dirX = e && d > 1e-6 ? (e.x - s.x) / d : s.faceX;
+  const dirY = e && d > 1e-6 ? (e.y - s.y) / d : s.faceY;
+  const max = hasAbility(s, 'assault_dash') ? fx.dash.dist : fx.closeQuarters.dist;
+  const want = e ? Math.min(max, d - s.radius - e.radius - fx.closeQuarters.gap) : 0;
+  const dist = want > 0 ? openAhead(state, s, dirX, dirY, want) : 0;
+  s.lunge = { dirX, dirY, dist, back: 0 };
+  classFx(state, s, 'lunge', { x: s.x + dirX * dist, y: s.y + dirY * dist }, 0, { sec: durationOf('assault_close_quarters', 4) });
+}
+
+/** 돌입이 이어지는 동안 나가 있다가, 끝나면 returnSec 에 걸쳐 제자리로 돌아온다. 자리를 지켜야 하면 바로 끝난다 */
+function updateLunge(state: RunState, s: Soldier, l: Lunge, dt: number): void {
+  if (mustHoldPlace(state, s)) {
+    s.lunge = undefined;
+    return;
+  }
+  if (l.back > 0) {
+    l.back -= dt;
+    if (l.back <= 1e-9) s.lunge = undefined;
+    return;
+  }
+  if ((abilityState(s, 'assault_close_quarters')?.activeLeft ?? 0) > 0) return;
+  l.back = state.balance.abilityFx.closeQuarters.returnSec;
+  classFx(state, s, 'lungeEnd', { x: s.x - l.dirX * l.dist, y: s.y - l.dirY * l.dist }, 0, { sec: l.back });
+}
+
+/** 돌입으로 대형 자리에서 지금 나가 있는 거리 */
+export function lungeReach(state: RunState, l: Lunge): number {
+  return l.back > 0 ? (l.dist * l.back) / state.balance.abilityFx.closeQuarters.returnSec : l.dist;
+}
+
+/**
+ * 대원 개인 기동력 배율: 돌입(+15%, 전력 질주면 +15% 더), 선봉 가득(+10%), 재빠른 몸놀림, 치고 빠지기.
+ * 분대는 가장 느린 대원에 맞춰 걸으므로, 섞인 분대에서는 자기 자리를 따라가는 속도로 보인다 (squad.ts updateSquadMovement)
+ */
 export function abilityMobilityMul(state: RunState, s: Soldier): number {
   const fx = state.balance.abilityFx;
   let mul = 1;
@@ -528,6 +614,7 @@ export function updateAbilities(state: RunState, dt: number): void {
   tickTimers(state, dt);
   const fx = state.balance.abilityFx;
   for (const s of state.squad) {
+    if (s.lunge) updateLunge(state, s, s.lunge, dt);
     if (s.state !== 'active' || s.abilityStates.length === 0) continue;
     // 근접 경계는 즉시 응사라 매 틱 본다
     if (s.fx.guardTarget < 0 && cooldownReady(s, 'sniper_close_guard')) {
@@ -535,10 +622,11 @@ export function updateAbilities(state: RunState, dt: number): void {
       if (t) s.fx.guardTarget = t.id;
     }
     if ((state.tick + s.index) % fx.checkEveryTicks !== 0) continue;
-    // 돌입: 반경 안 적 3 이상
-    if (cooldownReady(s, 'assault_close_quarters') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
+    // 돌입: 반경 안 적 3 이상 (동료를 업고 있으면 쏠 수 없으므로 아낀다)
+    if (s.carrying < 0 && cooldownReady(s, 'assault_close_quarters') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
       triggerAbility(state, s, 'assault_close_quarters');
       s.fx.frenzyExtra = 0; // 광란 돌격은 돌입마다 새로 센다
+      startLunge(state, s);
     }
     // 전투 자극제: 반경 안 적 3 이상 (07 10절 enemiesNear, 12.10)
     if (cooldownReady(s, 'support_combat_stim') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
