@@ -252,6 +252,9 @@ const SILENT_EVENTS = new Set([
   'squadVolley',
   'commandOrder',
   'commandHandover',
+  'orderMoved',
+  'orderHeld',
+  'orderBlocked',
 ]);
 
 /**

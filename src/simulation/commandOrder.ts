@@ -1,17 +1,24 @@
 // 장교의 지휘 명령과 지휘 승계 (docs/design/18-identity-overhaul.md 4절). 수치는 content/commandOrders.ts [잠정].
-// RunLaunch.commandOrders 가 있고 분대장이 있는 런에서만 state.command 가 생긴다. 없으면 이 파일의 함수는 아무것도 바꾸지 않는다.
+// RunLaunch.commandOrders 를 켜고 지휘할 대원(장교, 없으면 병장)이 있는 런에서만 state.command 가 생긴다. 없으면 이 파일의 함수는 아무것도 바꾸지 않는다.
 // 명령은 피해를 주는 스킬이 아니다. 그 병과의 싸우는 방식을 몇 초 동안 분대 전체에 퍼뜨린다. 난수를 쓰지 않는다.
-import { COMMAND, type CommandOrderId } from '../content/commandOrders';
+import { COMMAND, COMMAND_ORDERS, commandInterval, type CommandOrderDef, type CommandOrderId } from '../content/commandOrders';
+import { combatRole } from '../content/roles';
 import { distSq } from '../core/math';
+import { enemyFx, hasteSquad, isHighValue } from './abilities';
+import { pushWeight } from './crowdControl';
+import { cellsOn, healCells, healSoldier } from './healthCells';
+import { inSuit } from './mech';
+import { onShiftReloaded } from './shift';
 import type { Enemy, RunState, Soldier } from './state';
+import { sees, shove } from './walls';
 
 /** 지휘 진행 상태 (표시층은 읽기만 한다) */
 export interface CommandRun {
-  /** 지금 지휘하는 대원 index. 이어받는 중이거나 이어받을 장교가 없으면 -1 */
+  /** 지금 지휘하는 대원 index. 이어받는 중이거나 이어받을 대원이 없으면 -1 */
   index: number;
-  /** 지휘 대행인가 (원래 분대장이 쓰러져 다음 장교가 맡았다) */
+  /** 지휘 대행인가: 분대장이 쓰러져 다음 대원이 맡았거나, 장교가 없는 분대의 병장이다 */
   acting: boolean;
-  /** 다음 장교가 이어받을 때까지 남은 시간(초). 0 이면 이어받는 중이 아니다 */
+  /** 다음 대원이 이어받을 때까지 남은 시간(초). 0 이면 이어받는 중이 아니다 */
   handover: number;
   /** 다음 명령까지 남은 시간과 전체 시간(초). 남은 시간이 0 이면 조건이 맞기를 기다린다 */
   cooldownLeft: number;
@@ -31,19 +38,52 @@ export interface CommandRun {
   // ─── 아래는 규칙 내부용 ───
   /** 조건을 다시 볼 때까지 남은 시간(초) */
   checkLeft: number;
+  /** 마지막으로 지휘한 대원 index */
+  last: number;
+  /** 이어받을 대원이 없다고 알렸는가 */
+  vacant: boolean;
+  /** 분대가 지금까지 쓰러진 횟수, 누가 방금 쓰러졌다고 볼 남은 시간(초) */
+  downs: number;
+  downLeft: number;
+  /** 돌격 앞으로: 적 id → 마지막으로 밀린 틱 */
+  pushed: Map<number, number>;
 }
 
 export type CommandEvent =
-  /** 명령이 나갔다. index = 명령한 장교, (tx, ty) = 표적 지시의 표적 자리(그 밖은 장교 자리) */
+  /** 명령이 나갔다. index = 명령한 대원, (tx, ty) = 표적 지시의 표적 자리(그 밖은 명령한 대원 자리) */
   | { type: 'commandOrder'; id: CommandOrderId; index: number; senior: boolean; x: number; y: number; tx: number; ty: number }
-  /** 지휘가 넘어갔다. to 는 새로 지휘하는 대원, -1 이면 이어받을 장교가 없다. back = 원래 분대장이 돌아왔다 */
-  | { type: 'commandHandover'; from: number; to: number; back: boolean; x: number; y: number };
+  /** 지휘가 넘어갔다. to 는 새로 지휘하는 대원, -1 이면 이어받을 대원이 없다. back = 원래 분대장이 돌아왔다. (x, y) = 새로 지휘하는 대원 자리(없으면 쓰러진 자리) */
+  | { type: 'commandHandover'; from: number; to: number; back: boolean; x: number; y: number }
+  /** 표적 지시의 표적이 쓰러져 다음 표적(tx, ty)으로 옮겼다 (대위부터) */
+  | { type: 'orderMoved'; index: number; x: number; y: number; tx: number; ty: number }
+  /** 버텨라: 이 대원이 쓰러질 공격을 버텼다 */
+  | { type: 'orderHeld'; index: number; x: number; y: number }
+  /** 내 뒤로: 기갑병(index, x, y)이 곁의 대원(ally, fromX, fromY)에게 온 공격을 대신 받아 냈다. left = 더 받아 낼 수 있는 횟수 */
+  | { type: 'orderBlocked'; index: number; ally: number; x: number; y: number; fromX: number; fromY: number; left: number };
 
+const scratch: Enemy[] = [];
+
+/** 대위 전 값이면 0, 대위부터의 값이면 1 (COMMAND 배열의 자리) */
+const grade = (senior: boolean): 0 | 1 => (senior ? 1 : 0);
+
+/** 지휘를 이어받을 대원: 활동 중인 대원 가운데 계급이 가장 높은 장교(같으면 앞자리), 장교가 없으면 병장. 아무도 없으면 -1 */
+function successor(state: RunState): number {
+  let best = -1;
+  for (const s of state.squad) {
+    if (s.state !== 'active' || s.rank < COMMAND.succession.minRank) continue;
+    if (best < 0 || s.rank > state.squad[best].rank) best = s.index;
+  }
+  return best;
+}
+
+/** 섞인 분대(혜택이 꺼진 분대)에는 지휘가 없다. 장교가 없는 분대는 처음부터 병장이 지휘 대행을 맡는다 */
 export function createCommand(state: RunState): CommandRun | null {
-  if (!state.launch.commandOrders || state.commandLeader < 0) return null;
+  if (!state.launch.commandOrders || state.launch.squadBonus === false) return null;
+  const index = state.commandLeader >= 0 ? state.commandLeader : successor(state);
+  if (index < 0) return null;
   return {
-    index: state.commandLeader,
-    acting: false,
+    index,
+    acting: index !== state.commandLeader,
     handover: 0,
     cooldownLeft: COMMAND.firstSec,
     cooldownMax: COMMAND.firstSec,
@@ -55,12 +95,199 @@ export function createCommand(state: RunState): CommandRun | null {
     moves: 0,
     blocks: 0,
     checkLeft: 0,
+    last: index,
+    vacant: false,
+    downs: 0,
+    downLeft: 0,
+    pushed: new Map(),
   };
 }
 
 /** 매 틱 한 번 (능력 뒤, 무기 앞) */
 export function updateCommand(state: RunState, dt: number): void {
-  if (!state.command || dt <= 0) return;
+  const c = state.command;
+  if (!c || dt <= 0) return;
+  watchDowns(state, c, dt);
+  succeed(state, c, dt);
+  const m = state.squad[c.index];
+  if (m?.state !== 'active') return;
+  if (c.order) runOrder(state, c, m, dt);
+  c.cooldownLeft = Math.max(0, c.cooldownLeft - dt);
+  c.checkLeft = Math.max(0, c.checkLeft - dt);
+  if (c.order || c.cooldownLeft > 0 || c.checkLeft > 0) return;
+  c.checkLeft = COMMAND.checkSec;
+  const role = combatRole({ classId: m.classId, mech: inSuit(m), psi: m.psi }); // 슈트를 잃은 기갑병은 원래 병과로 명령한다
+  const def = role && COMMAND_ORDERS[role];
+  if (def && called(state, c, m, def.id)) startOrder(state, c, m, def);
+}
+
+// ─── 지휘 승계 (18 문서 4.3) ───────────
+
+/** 누가 쓰러졌는지 본다. 쓰러짐은 이 규칙보다 뒤에 처리되므로 다음 틱에 안다 */
+function watchDowns(state: RunState, c: CommandRun, dt: number): void {
+  let downs = 0;
+  for (const s of state.squad) downs += s.downedCount;
+  c.downLeft = downs > c.downs ? COMMAND.hold.downedSec : Math.max(0, c.downLeft - dt);
+  c.downs = downs;
+}
+
+/** 지휘하던 대원이 쓰러지면 걸려 있던 명령이 끊기고 delaySec 뒤 다음 대원이 맡는다. 원래 분대장이 일어나면 바로 돌아온다 */
+function succeed(state: RunState, c: CommandRun, dt: number): void {
+  if (c.index !== state.commandLeader && state.squad[state.commandLeader]?.state === 'active') return passTo(state, c, state.commandLeader, true);
+  const last = state.squad[c.last];
+  if (c.index >= 0) {
+    if (last?.state === 'active') return;
+    cutOrder(state, c);
+    c.index = -1;
+    c.handover = COMMAND.succession.delaySec;
+    c.vacant = false;
+  } else c.handover = Math.max(0, c.handover - dt);
+  // 지휘하던 대원이 수송기에 탔으면 남은 대원도 타러 가는 길이다. 새로 맡지 않는다
+  if (last?.state === 'extracted') c.handover = 0;
+  else if (c.handover <= 0) passTo(state, c, successor(state), false);
+}
+
+/** 지휘를 넘긴다. 이어받을 대원이 없으면(-1) 한 번만 알리고, 누가 일어날 때까지 비워 둔다 */
+function passTo(state: RunState, c: CommandRun, to: number, back: boolean): void {
+  if (to < 0 && c.vacant) return;
+  cutOrder(state, c);
+  const at = state.squad[to] ?? state.squad[c.last];
+  state.events.push({ type: 'commandHandover', from: c.last, to, back, x: at.x, y: at.y });
+  c.handover = 0;
+  c.vacant = to < 0;
+  if (to < 0) return;
+  c.index = c.last = to;
+  c.acting = !back;
+  c.cooldownLeft = c.cooldownMax = COMMAND.succession.firstSec;
+}
+
+// ─── 명령 ───────────
+
+/** 적이 range 안에 count 이상 보이는가 */
+function crowded(state: RunState, m: Soldier, need: { range: number; count: number }): boolean {
+  let n = 0;
+  for (const e of state.hash.query(m.x, m.y, need.range, scratch, state.balance.boss.radius)) {
+    if (!e.alive || e.suppressed || distSq(m.x, m.y, e.x, e.y) > (need.range + e.radius) ** 2 || !sees(state, m, e)) continue;
+    if (++n >= need.count) return true;
+  }
+  return false;
+}
+
+/** 다음 한 번에 쓰러질 만큼 위험한 대원인가 */
+function endangered(state: RunState, s: Soldier): boolean {
+  return s.state === 'active' && s.hp <= (cellsOn(state) ? COMMAND.hold.lowCells : s.maxHp * COMMAND.hold.lowFrac);
+}
+
+/** 겨눌 수 있는 적인가. 흰빛 막을 두른 보스에게는 사격이 듣지 않는다 (bossRelief.ts 와 같은 규칙) */
+function aimable(e: Enemy): boolean {
+  return e.alive && !e.suppressed && (e.ai?.wardLeft ?? 0) <= 0;
+}
+
+/** 표적 지시의 표적: 장교에게 보이는 정예·지휘 개체·보스 가운데 체력이 가장 많은 적 (같으면 id 가 작은 적) */
+function focusTarget(state: RunState, m: Soldier): Enemy | null {
+  const { range } = COMMAND.focus;
+  let best: Enemy | null = null;
+  for (const e of state.hash.query(m.x, m.y, range, scratch, state.balance.boss.radius)) {
+    if (!aimable(e) || !isHighValue(e) || distSq(m.x, m.y, e.x, e.y) > (range + e.radius) ** 2 || !sees(state, m, e)) continue;
+    if (!best || e.hp > best.hp || (e.hp === best.hp && e.id < best.id)) best = e;
+  }
+  return best;
+}
+
+/** 지금이 이 명령을 내릴 때인가 */
+function called(state: RunState, c: CommandRun, m: Soldier, id: CommandOrderId): boolean {
+  switch (id) {
+    case 'order_charge':
+      return crowded(state, m, COMMAND.charge);
+    case 'order_fire':
+      return crowded(state, m, COMMAND.fire);
+    case 'order_focus':
+      return focusTarget(state, m) !== null;
+    case 'order_hold':
+      return c.downLeft > 0 || state.squad.filter((s) => endangered(state, s)).length >= COMMAND.hold.lowCount;
+    case 'order_cover':
+      return crowded(state, m, COMMAND.cover);
+    case 'order_link':
+      return crowded(state, m, COMMAND.link);
+  }
+}
+
+function startOrder(state: RunState, c: CommandRun, m: Soldier, def: CommandOrderDef): void {
+  c.order = def.id;
+  c.senior = m.rank >= COMMAND.seniorRank;
+  c.left = c.total = def.sec[grade(c.senior)];
+  c.cooldownLeft = c.cooldownMax = commandInterval(def, m.rank, state.launch.campaignMods?.commandBonusMul, c.acting);
+  c.moves = 0;
+  if (def.id === 'order_charge') hasteSquad(state, c.total, COMMAND.charge.moveMul);
+  if (def.id === 'order_fire') fillMagazines(state);
+  if (def.id === 'order_focus') aimAt(c, focusTarget(state, m));
+  if (def.id === 'order_cover') c.blocks = COMMAND.cover.blocks[grade(c.senior)];
+  const at = c.target ?? m;
+  state.events.push({ type: 'commandOrder', id: def.id, index: m.index, senior: c.senior, x: m.x, y: m.y, tx: at.x, ty: at.y });
+}
+
+/** 표적을 정한다. 표적이 받는 피해 배율은 상태(fx)가 있는 적에게만 걸린다 */
+function aimAt(c: CommandRun, target: Enemy | null): void {
+  c.target = target;
+  if (target) enemyFx(target);
+}
+
+/** 걸려 있는 명령을 진행한다. 다 되면 끝낸다 */
+function runOrder(state: RunState, c: CommandRun, m: Soldier, dt: number): void {
+  c.left -= dt;
+  if (c.left <= 1e-9) {
+    if (c.order === 'order_hold') healWeakest(state, COMMAND.hold.heal[grade(c.senior)]);
+    clearOrder(c);
+  } else if (c.order === 'order_focus' && !(c.target?.alive && !c.target.suppressed)) moveTarget(state, c, m);
+}
+
+/** 표적 지시: 표적이 쓰러졌다. 대위부터는 다음 표적으로 한 번 옮기고, 옮길 수 없으면 명령이 끝난다 */
+function moveTarget(state: RunState, c: CommandRun, m: Soldier): void {
+  const next = c.moves < COMMAND.focus.moves[grade(c.senior)] ? focusTarget(state, m) : null;
+  if (!next) return clearOrder(c);
+  c.moves += 1;
+  aimAt(c, next);
+  state.events.push({ type: 'orderMoved', index: m.index, x: m.x, y: m.y, tx: next.x, ty: next.y });
+}
+
+function clearOrder(c: CommandRun): void {
+  c.order = null;
+  c.left = 0;
+  c.total = 0;
+  c.target = null;
+  c.blocks = 0;
+  c.pushed.clear();
+}
+
+/** 지휘하던 대원이 쓰러져 명령이 끊긴다. 돌격 앞으로가 건 가속도 함께 거둔다 (소형 장비의 더 긴 가속은 남긴다) */
+function cutOrder(state: RunState, c: CommandRun): void {
+  const f = state.squadFx;
+  if (c.order === 'order_charge' && f.hasteMul === COMMAND.charge.moveMul && f.hasteLeft <= c.left) f.hasteLeft = 0;
+  clearOrder(c);
+}
+
+/** 전탄 발사: 활동 중인 대원의 탄창을 바로 채운다. 장전 중이면 끝낸다 */
+function fillMagazines(state: RunState): void {
+  for (const s of state.squad) {
+    if (s.state !== 'active') continue;
+    s.ammo = s.magazine;
+    s.reloadQueued = false;
+    if (!s.reloading) continue;
+    s.reloading = false;
+    s.reloadLeft = 0;
+    s.heat = 0;
+    onShiftReloaded(state, s);
+  }
+}
+
+/** 버텨라가 끝날 때 (대위부터): 체력이 가장 적은 위험한 한 명을 회복한다 (같으면 앞자리). 칸 규칙이 꺼진 런은 최대 체력의 비율로 */
+function healWeakest(state: RunState, cells: number): void {
+  if (cells <= 0) return;
+  let weak: Soldier | null = null;
+  for (const s of state.squad) if (endangered(state, s) && (!weak || s.hp < weak.hp)) weak = s;
+  if (!weak) return;
+  if (cellsOn(state)) healCells(state, weak, cells);
+  else healSoldier(state, weak, Math.round(weak.maxHp * COMMAND.hold.healFrac));
 }
 
 /** 지금 지휘하는 대원 index. state.commandLeader 는 원래 분대장을 그대로 뜻하므로 지금 지휘하는 사람은 이 함수로 읽는다 */
@@ -108,7 +335,7 @@ export function orderGuardsMind(state: RunState): boolean {
 /** 표적 지시: 모두가 겨눌 적 (weapons.ts chooseTarget). 이 적에게 쏘는 탄은 무리를 지나간다 */
 export function orderTarget(state: RunState): Enemy | null {
   const t = orderOn(state, 'order_focus') ? state.command!.target : null;
-  return t && t.alive && !t.suppressed ? t : null;
+  return t && aimable(t) ? t : null;
 }
 
 /** 표적 지시: 표적이 대원에게서 받는 피해 배율 (abilities.ts enemyDamageTakenMul). 표적에는 enemyFx 를 만들어 두어야 불린다 */
@@ -117,22 +344,35 @@ export function orderDamageMul(state: RunState, e: Enemy, owner: number): number
   return e.kind === 'boss' ? COMMAND.focus.bossMul : COMMAND.focus.damageMul;
 }
 
-/** 돌격 앞으로: 대원의 탄이 맞힌 적을 밀어낸다 (abilities.ts onProjectileHit) */
-export function onOrderHit(state: RunState, _s: Soldier, e: Enemy): void {
+/** 돌격 앞으로: 대원의 탄이 맞힌 적을 쏜 대원에게서 멀어지는 쪽으로 밀어낸다 (abilities.ts onProjectileHit). 무거운 적은 덜 밀리고, 보스와 고정된 개체는 밀리지 않는다 */
+export function onOrderHit(state: RunState, s: Soldier, e: Enemy): void {
   if (!orderOn(state, 'order_charge') || !e.alive) return;
+  const c = state.command!;
+  const before = c.pushed.get(e.id);
+  if (before !== undefined && state.tick - before < Math.round(COMMAND.charge.pushGapSec / state.balance.run.fixedDt)) return;
+  const push = COMMAND.charge.push[grade(c.senior)] * pushWeight(state, e);
+  if (push <= 0) return;
+  c.pushed.set(e.id, state.tick);
+  const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
+  shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * push : push, d > 1e-6 ? ((e.y - s.y) / d) * push : 0);
 }
 
-/** 버텨라: 쓰러질 공격에도 마지막 칸을 잃지 않는다 (healthCells.ts takeCellHit, squad.ts damageSoldier) */
+/** 버텨라: 쓰러질 공격에도 마지막 칸을 잃지 않는다. 쓰러질 공격일 때만 부른다 (healthCells.ts takeCellHit, squad.ts damageSoldier) */
 export function orderHolds(state: RunState, s: Soldier): boolean {
-  return orderOn(state, 'order_hold') && s.state === 'active';
+  if (!orderOn(state, 'order_hold') || s.state !== 'active') return false;
+  state.events.push({ type: 'orderHeld', index: s.index, x: s.x, y: s.y });
+  return true;
 }
 
-/** 내 뒤로: 이 대원에게 온 공격을 가까이 있는 기갑 장교가 대신 받아 냈으면 true. 받아 낼 때마다 남은 횟수가 준다 */
+/** 내 뒤로: 이 대원에게 온 공격을 가까이 있는 기갑 장교가 대신 받아 냈으면 true. 받아 낼 때마다 남은 횟수가 줄고, 다 쓰면 명령이 끝난다 */
 export function orderCovers(state: RunState, s: Soldier): boolean {
   if (!orderOn(state, 'order_cover')) return false;
   const c = state.command!;
   const m = state.squad[c.index];
   if (!m || m === s || m.state !== 'active' || c.blocks <= 0 || distSq(m.x, m.y, s.x, s.y) > COMMAND.cover.reach ** 2) return false;
   c.blocks -= 1;
+  // [합칠 때 잇는 자리] 기갑병의 막아서기 게이지는 mech.ts 가 갖는다: 대신 받아 낼 때마다 여기서 m 의 게이지를 한 번 채운다
+  state.events.push({ type: 'orderBlocked', index: m.index, ally: s.index, x: m.x, y: m.y, fromX: s.x, fromY: s.y, left: c.blocks });
+  if (c.blocks <= 0) clearOrder(c);
   return true;
 }

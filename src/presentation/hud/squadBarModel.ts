@@ -2,11 +2,12 @@
 // 읽기 전용. DOM 을 모르므로 단위 테스트할 수 있다. 작전 중 레벨업은 없으므로(결정 26) "레벨" = 계급.
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, CLASS_WEAPON_NAMES, RANK_NAMES } from '../../content/content';
-import { HUD_ABILITY_SLOTS, commandBonus, hudAbilities, type AbilityDef } from '../../content/classes';
+import { HUD_ABILITY_SLOTS, hudAbilities, type AbilityDef } from '../../content/classes';
 import { findItem } from '../../content/items';
 import { findPsiAbility, type PsiAbilityDef } from '../../content/psi';
 import { MECH_GUN, MECH_GUN_NAME, MECH_NAME, MECH_SHORT } from '../../content/mech';
 import { commandingIndex } from '../../simulation/commandOrder';
+import { rankBonus } from '../../simulation/squad';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { findGun } from '../../content/guns';
@@ -66,7 +67,7 @@ export interface SquadBarMember {
   /** 체력 칸 규칙이 켜진 런의 보호막 수 (hp·maxHp 가 칸 수다). 꺼진 런이면 null */
   shield: number | null;
   leader: boolean;
-  /** 분대장이면 지휘 보너스 설명 (툴팁), 아니면 null */
+  /** 지금 지휘하는 대원이면 지휘 보너스 설명 (툴팁), 아니면 null */
   command: string | null;
   /** 업힌 대원이면 업은 대원 이름 */
   carrierName: string | null;
@@ -87,11 +88,13 @@ export interface SquadBarMember {
   buffs: BuffKind[];
 }
 
-/** 지휘 보너스 설명 (classes.ts commandBonus, 장교만) */
-function commandText(rank: RankIndex): string | null {
-  const b = commandBonus(rank);
-  if (!b) return null;
-  return `분대장 지휘: 분대 조준 +${b.aim}, 의지 +${b.will}, 출혈 시간 +${b.bleedOutSec}초 (분대장이 활동 중일 때)`;
+/** 지휘 보너스 설명: 지금 실제로 걸리는 값 (개량 공방 보정과 지휘 대행의 몫까지, squad.ts rankBonus). 소수는 첫째 자리까지 */
+function commandText(state: RunState, rank: RankIndex): string | null {
+  const acting = state.command?.acting === true;
+  const b = rankBonus(state, rank);
+  if (!b) return acting ? '지휘 대행: 장교가 아니어서 계급 보너스는 없고 명령만 내린다' : null;
+  const n = (v: number): number => Math.round(v * 10) / 10;
+  return `${acting ? '지휘 대행' : '분대장 지휘'}: 분대 조준 +${n(b.aim)}, 의지 +${n(b.will)}, 출혈 시간 +${n(b.bleedOutSec)}초 (${acting ? '대행이' : '분대장이'} 활동 중일 때)`;
 }
 
 function nicknameOf(s: Soldier): string | null {
@@ -211,7 +214,7 @@ function mechDownText(s: Soldier): string | null {
 }
 
 export function squadBarModel(state: RunState): SquadBarMember[] {
-  // 분대장: 시뮬레이션이 정한 지휘관(출격 분대의 최고 계급 장교, 없으면 -1). 쓰러져도 표식은 남는다
+  // 지금 지휘하는 대원: 분대장, 쓰러지면 지휘 대행, 이어받는 중이면 -1. 지휘 승계가 없는 런에서는 쓰러져도 분대장의 표식이 남는다
   const leader = commandingIndex(state);
   return state.squad.map((s) => {
     const buffs = soldierBuffs(state, s); // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
@@ -234,7 +237,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       maxHp: s.maxHp,
       shield: s.cells ? s.cells.shield : null,
       leader: s.index === leader,
-      command: s.index === leader ? commandText(s.rank) : null,
+      command: s.index === leader ? commandText(state, s.rank) : null,
       carrierName: carrier ? carrier.name : null,
       carryingName: carried ? carried.name : null,
       bleedLeft: s.state === 'downed' || s.state === 'carried' ? s.bleed : 0,
