@@ -177,7 +177,8 @@ await h(() => {
   window.__slBaseBuild.screen.hide();
   window.__slBaseBuild.mountHubGrid();
 });
-await page.waitForTimeout(300);
+// 바쁜 컴퓨터에서는 0.3초에 네 장을 못 그린다. 멈춰 있으면 5초 뒤 아래 검사가 실패로 잡는다
+await page.waitForFunction(() => Number(document.querySelector('#bb-hubgrid-preview .bb-hubgrid')?.dataset.frames) > 3, null, { timeout: 5000 }).catch(() => {});
 const hub = await h(() => {
   const root = document.querySelector('#bb-hubgrid-preview .bb-hubgrid');
   const c = root.querySelector('canvas');

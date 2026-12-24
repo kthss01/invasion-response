@@ -10,10 +10,10 @@ export interface CampaignRules {
 }
 
 /**
- * 사용자는 둘 다 넣기로 했다 (결정 91). 난이도와 기지 화면의 설명을 맞춘 뒤 한꺼번에 true 로 바꾼다.
+ * 사용자가 둘 다 넣기로 해 켰다 (결정 91). 난이도는 둘을 함께 켠 상태로 맞췄으므로 하나만 끄면 다시 재야 한다.
  * 화면은 이 값을 보고 칸과 수치 중 무엇을 보여 줄지 정한다.
  */
-export const CAMPAIGN_RULES: CampaignRules = { survivorShift: false, hpCells: false };
+export const CAMPAIGN_RULES: CampaignRules = { survivorShift: true, hpCells: true };
 
 /** 규칙을 출격 데이터에 옮긴다. 꺼진 규칙은 필드를 만들지 않아 전과 똑같은 데이터가 된다 */
 export function campaignRuleFields(rules: CampaignRules = CAMPAIGN_RULES): Pick<RunLaunch, 'survivorShift' | 'hpCells'> {
