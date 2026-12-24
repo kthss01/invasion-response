@@ -332,6 +332,9 @@ export class Renderer {
         case 'explosion':
           this.shake = Math.max(this.shake, 0.14);
           break;
+        case 'coverShot':
+          this.shake = Math.max(this.shake, 0.025); // 수송기 기관포: 잔떨림만 (흔들림 설정을 따른다)
+          break;
         case 'flashBurst':
           this.shake = Math.max(this.shake, 0.1);
           break;

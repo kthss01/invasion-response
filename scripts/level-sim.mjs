@@ -170,6 +170,16 @@ if (results.some((r) => r.size)) {
     console.log(`| ${key} | ${f((100 * rs.filter((r) => r.win).length) / rs.length)}% | ${has('downs')}% | ${f(avg(rs.map((r) => r.downs)), 1)} | ${f(avg(rs.map((r) => r.dead)), 2)} | ${has('dead')}% | ${pct('wounded')} | ${pct('scratched')} | ${pct('dead')} | ${rs.every((r) => r.missed !== undefined) ? pct('missed') : '-'} |`);
   }
 }
+if (results.some((r) => r.exit)) {
+  // 결정 99: 수송기가 오는 동안(호출~착륙)과 착륙~이륙을 나눠 본다. 수송기가 착륙한 판만 센다
+  console.log('\n탈출 구간 (착륙한 판 평균, 피해는 분대HP%)\n| 칸 | 착륙한 판 | 오는 동안 피해 | 착륙~이륙 피해 | 착륙~이륙 시간 | 오는 동안 쓰러짐 | 착륙 뒤 쓰러짐 | 놓친 대원(한 판) | 엄호 처치 |\n|---|---|---|---|---|---|---|---|---|');
+  for (const key of cells) {
+    const rs = results.filter((r) => r.key === key && r.exit?.landAt >= 0);
+    if (!rs.length) continue;
+    const m = (g, d = 1) => f(avg(rs.map(g)), d);
+    console.log(`| ${key} | ${rs.length}/${results.filter((r) => r.key === key).length} | ${m((r) => (100 * r.exit.flyDmg) / r.fullHp)} | ${m((r) => (100 * r.exit.landDmg) / r.fullHp)} | ${m((r) => (r.exit.leaveAt < 0 ? r.time : r.exit.leaveAt) - r.exit.landAt)} | ${m((r) => r.exit.flyDowns, 2)} | ${m((r) => r.exit.landDowns, 2)} | ${m((r) => r.missed, 2)} | ${m((r) => r.exit.coverKills, 0)} |`);
+  }
+}
 console.log('\n작전당 가져온 자원 (평균)');
 for (const key of cells) {
   const rs = results.filter((r) => r.key === key && r.materials);

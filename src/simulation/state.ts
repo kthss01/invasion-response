@@ -657,6 +657,9 @@ export type GameEvent =
   | { type: 'extractionCalled'; x: number; y: number; cause: DropshipCause }
   /** 수송기 출발 (분대 설계 12.1). arriveIn = 착륙까지 남은 초 */
   | { type: 'dropshipInbound'; x: number; y: number; cause: DropshipCause; arriveIn: number }
+  /** 수송기 엄호 사격 (결정 99): 쏘기 시작 / 한 발. gun = 0 왼쪽·1 오른쪽 포, (x, y) = 착탄점 */
+  | { type: 'coverFireStarted'; x: number; y: number }
+  | { type: 'coverShot'; gun: 0 | 1; x: number; y: number }
   /** 수송기 착륙·램프 개방 (탑승 시작) */
   | { type: 'dropshipLanded'; x: number; y: number }
   /** 대원 탑승. carried = 함께 태운 업힌 대원 index, 없으면 -1 */

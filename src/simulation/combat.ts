@@ -35,9 +35,12 @@ export function suppressTarget(e: Enemy): void {
   e.contactDamage = 0;
 }
 
+/** damageEnemy 의 owner: 수송기 엄호 사격 (결정 99). 대원의 처치가 아니고 전리품과 분대 레벨 조각을 남기지 않는다 */
+export const DROPSHIP_GUNNER = -2;
+
 /**
  * 적에게 피해를 준다. 이미 죽은 적은 무시하므로 같은 적이 두 번 사망 처리되지 않는다.
- * @param owner 피해를 준 대원 index (처치 기록·처치 시 재장전 능력). 분대 장치 피해는 -1
+ * @param owner 피해를 준 대원 index (처치 기록·처치 시 재장전 능력). 분대 장치 피해는 -1, 수송기 엄호 사격은 DROPSHIP_GUNNER
  * @returns 이번 피해로 적이 사망했는지 여부
  */
 export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner = -1, explosive = false): boolean {
@@ -118,6 +121,7 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (enemy.role || enemy.link) onChapterEnemyKilled(state, enemy, owner);
   if (enemy.pack) onCrowdEnemyKilled(state, enemy); // 무리장 처치 → 무리가 굳음
   onAssaultAllyKilled(state, enemy); // 곁의 동료가 죽으면 강습체가 포효 (03 3.6.4)
+  if (owner === DROPSHIP_GUNNER) return true; // 엄호 사격의 처치는 보상이 없다: 수송기를 오래 세워 두고 재료를 벌 수 없게 한다
   // 경험치 보석 대신 처치 전리품 (결정 26·27). 경험치는 미션 후 메타가 대원별 처치 수로 계산한다.
   dropLoot(state, enemy, explosive);
   if (state.shift) onShiftKill(state, enemy, owner); // 뱀서 전환: 경험치 조각·전술
