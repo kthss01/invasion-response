@@ -44,7 +44,7 @@
 | [05](tasks/05-air-squadron-and-armament.md) | 공중전 편대와 무장. 진행 중 |
 | [06](tasks/06-expansion-order.md) | 확장 콘텐츠의 순서와 시작 조건 |
 | [07](tasks/07-parallel-status.md) | 병렬 세션 현황과 분담 (2026-12-24까지) |
-| [08](tasks/08-identity-overhaul.md) | 병과 스킬, 분대, 장교, 기갑병·감응병, 캠페인 그림, 공중전 결과. 진행 중 |
+| [08](tasks/08-identity-overhaul.md) | 병과 스킬, 분대, 장교, 기갑병·감응병, 캠페인 그림, 공중전 결과. 작업 브랜치에 합쳤고 고칠 것과 소리 일부가 남았다 |
 
 ## 그 밖
 
