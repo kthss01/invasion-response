@@ -179,6 +179,10 @@
   }
 }
 
+.training.no-motion .squad-size i.next {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .training .squad-size i.next {
     animation: none;

@@ -10,6 +10,7 @@ import { COMBAT_ROLES, recordRole, type CombatRole } from '../../content/roles';
 import { SQUAD_SIZE, type SoldierRecord } from '../../squad/contract';
 import { soldierPortrait } from '../sprites';
 import { sceneCanvas } from '../stage';
+import { visualSettings } from '../visualSettings';
 import { costChips, facilityHead, groupHead, guideCard, needList, shortKeys, sourceList } from './facilityParts';
 import { SCHOOL_NEED } from './facilityInfo';
 import { canAfford, type BaseUiState, type BaseViewModel, type Cost, type RequirementView, type SquadUpgradeView, type TrainingRow } from './model';
@@ -155,7 +156,7 @@ function trainingCard(vm: BaseViewModel, t: TrainingRow, cb: BaseCallbacks): HTM
 }
 
 export function renderTraining(vm: BaseViewModel, _ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
-  const sec = el('section', 'base-section training');
+  const sec = el('section', `base-section training${visualSettings().reduceMotion ? ' no-motion' : ''}`);
   const list = vm.trainings ?? [];
   const done = list.filter((t) => t.state === 'done').length;
   const ready = list.filter((t) => t.state === 'available' && canAfford(vm.materials, t.cost)).length;
