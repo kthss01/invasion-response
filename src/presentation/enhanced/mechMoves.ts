@@ -640,13 +640,13 @@ function lobbed(ctx: Ctx, sh: Shell, k: number): void {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.fillRect(snap(gx) - PX * 2, snap(gy + 4) - PX, PX * 4, PX * 2);
   // 꼬리: 탄 바로 뒤는 달아오른 주황, 멀수록 회색 연기로 넓어진다
-  for (let i = 7; i >= 1; i--) {
-    const q = k - i * 0.04;
+  for (let i = 8; i >= 1; i--) {
+    const q = k - i * 0.075;
     if (q <= 0) continue;
     const [tx, ty, th] = at(q);
-    ctx.globalAlpha = 0.75 * (1 - i / 8);
-    ctx.fillStyle = i <= 2 ? MECH_INK.hot : '#b9b5ab';
-    const w = PX * (2 + Math.floor(i / 3));
+    ctx.globalAlpha = 0.9 * (1 - i / 9);
+    ctx.fillStyle = i <= 2 ? MECH_INK.hotCore : i <= 4 ? MECH_INK.hot : '#b9b5ab';
+    const w = PX * (i <= 4 ? 2 : 3);
     ctx.fillRect(snap(tx) - w / 2, snap(ty - th) - w / 2, w, w);
   }
   ctx.globalAlpha = 1;

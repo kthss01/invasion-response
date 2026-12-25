@@ -43,8 +43,8 @@ for (let i = 1; i <= rounds; i++) {
     const steps = {
       '기갑병 등장': () => { suit(0, 2, ['mech_flamer', 'mech_grenade']); suit(1, 3, ['mech_charge_punch', 'mech_repair_mist', 'mech_shock']); },
       '화염 방사': () => Object.assign(s.squad[0].mech, { flameLeft: 0.6, flameX: 1 }),
-      '주먹': () => fire({ type: 'mechPunch', index: 1, x: p.x + 60, y: p.y, radius: 60 }),
-      '충격파': () => fire({ type: 'mechShock', index: 1, x: p.x, y: p.y, radius: 120 }),
+      '주먹': () => fire({ type: 'mechPunch', index: 1, x: p.x + 60, y: p.y, radius: 60, x0: p.x - 110, y0: p.y, dirX: 1, dirY: 0, width: 36 }),
+      '충격파': () => fire({ type: 'mechShock', index: 1, x: p.x, y: p.y, radius: 120, sec: 1.8, arcs: [[p.x, p.y, p.x + 70, p.y - 30, p.x + 130, p.y + 20], [p.x, p.y, p.x - 60, p.y + 40, p.x - 120, p.y - 10]] }),
       '안개와 기뢰': () => { s.mechFx = { ...s.mechFx, mines: [{ id: 1, x: p.x - 80, y: p.y + 70, armLeft: 0, left: 9, owner: 0 }], mists: [{ x: p.x, y: p.y, radius: 90, left: 5, owner: 1 }] }; },
       '정신 파열': () => cast('psi_rupture', 0),
       '용기': () => { cast('psi_courage', 170); for (const m of s.squad) m.steadyLeft = 3; },
