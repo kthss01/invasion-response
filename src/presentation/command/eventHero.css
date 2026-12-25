@@ -48,6 +48,10 @@
   flex: none;
 }
 
+.ev-hero .contact-pic.is-narrow {
+  display: none;
+}
+
 /* 기체가 위쪽에 있으므로 아래만 어둡게 누른다 */
 .ev-hero.is-contact::after {
   background: linear-gradient(180deg, rgb(5 8 10 / 60%) 0, rgb(5 8 10 / 0%) 22%, rgb(5 8 10 / 0%) 62%, rgb(5 8 10 / 90%) 100%);
@@ -113,19 +117,34 @@
 /* 낮은 화면: 띠를 낮추고, 더 낮으면 그림을 뺀다 (제목은 남는다) */
 @media (max-height: 720px) {
   .ev-hero,
-  .ev-hero.is-art,
-  .ev-hero.is-contact {
+  .ev-hero.is-art {
     height: 104px;
   }
 
-  /* 기체는 그림 위쪽에 있다 */
-  .ev-hero .contact-pic {
-    align-self: flex-start;
+  /* 비행체 탐지: 좁은 그림을 제목 오른쪽에 둔다. 기체는 그림 위쪽에 있다 */
+  .ev-hero.is-contact {
+    height: 124px;
+    background: linear-gradient(180deg, #050816 0, #0d1a34 55%, #1b3452 100%);
   }
 
-  .ev-hero.is-contact .ev-head .cmd-icon,
-  .ev-hero.is-contact .ev-head > svg,
-  .ev-hero.is-contact .ev-head > canvas {
+  .ev-hero.is-contact .ev-hero-pic {
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+
+  .ev-hero .contact-pic.is-wide {
+    display: none;
+  }
+
+  .ev-hero .contact-pic.is-narrow {
+    display: block;
+  }
+
+  .ev-hero.is-contact::after {
+    background: linear-gradient(90deg, rgb(5 8 10 / 88%) 0, rgb(5 8 10 / 70%) 40%, rgb(5 8 10 / 0%) 62%);
+  }
+
+  .ev-hero.is-contact .ev-hero-note {
     display: none;
   }
 
@@ -339,6 +358,7 @@
 /* 월간 보고: 서류가 한 화면에 들어오게 (낮은 화면에서는 서류 안에서 스크롤) */
 .event-card.ev-monthlyReport {
   max-height: calc(100vh - 16px);
+  padding-top: 30px;
   padding-bottom: 16px;
 }
 
@@ -350,4 +370,18 @@
 
 .event-card.ev-monthlyReport .ev-options {
   margin-top: 10px;
+}
+
+/* 낮은 화면: 얼굴을 원래 크기(32px)로 줄여 카드가 화면 안에 들어오게 한다 */
+@media (max-height: 640px) {
+  .ev-voice.has-face .speaker-face {
+    width: 32px;
+    height: 32px;
+    border-width: 2px;
+  }
+
+  .ev-voice.has-face {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
 }

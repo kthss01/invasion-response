@@ -22,8 +22,6 @@ export function speakerPortrait(id: SpeakerId, size: 32 | 64 = 64): HTMLCanvasEl
   canvas.width = size;
   canvas.height = size;
   canvas.className = `speaker-face speaker-${id}`;
-  canvas.style.width = `${size}px`;
-  canvas.style.height = `${size}px`;
   canvas.dataset.speaker = id;
   canvas.setAttribute('aria-hidden', 'true');
   const g = canvas.getContext('2d');

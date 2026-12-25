@@ -21,10 +21,10 @@ const MISSION_CARDS: ReadonlySet<CommandAlertType> = new Set(['terror', 'council
 /** 지나간 일: 그림을 어둡게 깐다 */
 const PAST_CARDS: ReadonlySet<CommandAlertType> = new Set(['missionAftermath', 'missionLost', 'incidentResult']);
 
-function band(kind: string, pic: HTMLElement, note?: string): HTMLElement {
+function band(kind: string, pics: HTMLElement | HTMLElement[], note?: string): HTMLElement {
   const hero = el('div', `ev-hero is-${kind}`);
   const frame = el('div', 'ev-hero-pic');
-  frame.append(pic);
+  frame.append(...(Array.isArray(pics) ? pics : [pics]));
   hero.append(frame);
   if (note) hero.append(el('span', 'ev-hero-note contact-note', note));
   return hero;
@@ -38,7 +38,10 @@ export function heroBand(alert: AlertView, vm: CommandViewModel, src: HeroSource
   const past = PAST_CARDS.has(alert.type);
   if (alert.type === 'ufoDetected') {
     const c = vm.contacts.find((x) => x.id === alert.targetId);
-    return c ? band(c.identified === false ? 'contact unknown' : 'contact', contactCanvas(c.ufoClass, c.identified !== false), contactNote(c)) : null;
+    if (!c) return null;
+    const known = c.identified !== false;
+    // 넓은 그림과 좁은 그림을 함께 넣고, 낮은 화면에서는 좁은 것만 제목 오른쪽에 보인다 (eventHero.css)
+    return band(known ? 'contact' : 'contact unknown', [contactCanvas(c.ufoClass, known), contactCanvas(c.ufoClass, known, 'narrow')], contactNote(c));
   }
   if (alert.art) {
     const pic = eventArt(alert.art);

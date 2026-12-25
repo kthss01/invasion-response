@@ -14,7 +14,7 @@ export const CONTACT_H = 96;
 /** 두 기체가 놓이는 선 */
 const BASE_Y = 52;
 /** 두 기체의 가운데 x: 넓은 그림 / 좁은 그림 */
-const WIDE = { craft: 70, ufo: 194 } as const;
+const WIDE = { craft: 66, ufo: 180 } as const;
 const NARROW = { craft: 28, ufo: 108 } as const;
 
 function backdrop(s: Sheet, seed: number): void {
