@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { ABILITIES, MAX_RANK, type CombatClassId } from '../src/content/classes';
+import { GUNS } from '../src/content/guns';
 import { newCampaign } from '../src/meta';
 import {
   abilityDetail,
@@ -13,7 +14,7 @@ import {
   triggerText,
   type SkillTreeSubject,
 } from '../src/presentation/skilltree/model';
-import { CLASS_DEFAULT_GUN, type SoldierRecord } from '../src/squad/contract';
+import type { SoldierRecord } from '../src/squad/contract';
 import { pinCampaignRules } from './campaign-rules-helper';
 
 function soldier(patch: Partial<SoldierRecord>): SoldierRecord {
@@ -127,14 +128,16 @@ describe('능력 상세', () => {
 
   describe.each([true, false])('칸 규칙 %s', (hpCells) => {
     pinCampaignRules({ hpCells });
-    it('모든 능력에 바뀌는 수치가 있고 전과 후가 다르다. 칸 규칙에서는 HP 수치를 말하지 않는다', () => {
+    it('병과가 드는 어느 총이든 모든 능력에 바뀌는 수치가 있고 전과 후가 다르다. 칸 규칙에서는 HP 수치를 말하지 않는다', () => {
       for (const a of ABILITIES) {
-        const rows = statChanges(a, soldier({ classId: a.classId, rank: 7, abilities: [] }), CLASS_DEFAULT_GUN[a.classId]);
-        expect(rows.length, a.id).toBeGreaterThan(0);
-        expect(new Set(rows.map((r) => r.label)).size, a.id).toBe(rows.length);
-        for (const r of rows) {
-          expect(r.from, `${a.id} ${r.label}`).not.toBe(r.to);
-          expect(`${r.label} ${r.from} ${r.to}`, a.id).not.toMatch(hpCells ? /HP|undefined|NaN/ : /undefined|NaN/);
+        for (const gun of GUNS.filter((g) => g.classes.includes(a.classId))) {
+          const rows = statChanges(a, soldier({ classId: a.classId, rank: 7, abilities: [] }), gun.id);
+          expect(rows.length, a.id).toBeGreaterThan(0);
+          expect(new Set(rows.map((r) => r.label)).size, a.id).toBe(rows.length);
+          for (const r of rows) {
+            expect(r.from, `${a.id} ${gun.id} ${r.label}`).not.toBe(r.to);
+            expect(`${r.label} ${r.from} ${r.to}`, a.id).not.toMatch(hpCells ? /HP|undefined|NaN/ : /undefined|NaN/);
+          }
         }
       }
     });
