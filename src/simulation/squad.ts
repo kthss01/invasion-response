@@ -385,7 +385,10 @@ export function updateSquadMovement(state: RunState, dt: number): void {
 export function damageSoldier(state: RunState, s: Soldier, amount: number, ranged = false, heavy = false, source?: HitSource): void {
   if (amount <= 0 || s.state !== 'active' || s.invuln > 0) return;
   const mul = incomingDamageMul(state, s, ranged);
-  if (mul <= 0) return;
+  if (mul <= 0) {
+    if (s.cells) s.cells.soft = 0; // 맞지 않은 공격의 막기가 다음 공격에 남지 않게 한다
+    return;
+  }
   // 재빠른 몸놀림 (결정 54): 근접 적이 있는 동안·피격 뒤 빠져나오는 동안 받는 피해 감소
   const evade = quickRecoverDamageMul(state, s);
   const suit = mechDamageMul(state, s, ranged);

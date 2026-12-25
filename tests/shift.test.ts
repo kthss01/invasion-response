@@ -195,9 +195,8 @@ describe('많은 적', () => {
     expect(surrounded(s)).toBe(true);
     const e = addEnemy(s, 'chaser', 400, 0);
     const m = s.squad[0];
-    m.cells!.guard = 0;
     softenTouch(s, m, e);
-    expect(m.cells!.guard).toBeCloseTo(touchGuard(7, m.hp, e.horde === true) * guardMul);
+    expect(m.cells!.soft).toBeCloseTo(touchGuard(7, m.hp, e.horde === true) * guardMul);
     setMoveInput(s, 1, 0);
     stand(s, 1);
     expect(surrounded(s)).toBe(false);

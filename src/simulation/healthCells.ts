@@ -34,6 +34,8 @@ export interface SoldierCells {
   mend: number;
   /** 피해 감소(%)가 쌓인 양. 1이 되면 한 번을 통째로 막는다 */
   guard: number;
+  /** 이번 한 번에만 더 줄어드는 몫 0~1 (shiftHorde.ts softenTouch·softenShot 이 맞기 직전에 적고 takeCellHit 이 쓰고 비운다) */
+  soft: number;
   /** 마지막으로 맞은 뒤 지난 시간(초) */
   calm: number;
   /** 숨 고르기까지 맞지 않은 시간(초) */
@@ -97,6 +99,7 @@ export function setCells(state: RunState, s: Soldier, max: number, shield = 0): 
     warded: false,
     mend: 0,
     guard: 0,
+    soft: 0,
     calm: 99,
     breath: 0,
     careRest: 0,
@@ -154,6 +157,8 @@ function cellGuard(state: RunState, cells: number): number {
 export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boolean, source?: HitSource): { hit: CellHit; lost: number } {
   const c = state.balance.hpCells;
   const k = s.cells!;
+  const { soft } = k;
+  k.soft = 0;
   k.calm = 0;
   k.breath = 0;
   k.invulnFull = cellInvuln(state, s) * (surrounded(state) ? SHIFT.horde.surround.invulnMul : 1);
@@ -163,7 +168,8 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
     pushAway(state, s);
     return { hit: 'blocked', lost: 0 };
   }
-  k.guard += Math.max(0, 1 - mul) + cellGuard(state, s.hp);
+  // 피해 감소는 더하지 않고 곱한다: 여럿이 겹쳐도 한 번에 1을 채우지 못해 늘 막는 대원은 없고, 남는 막기가 쌓이지도 않는다
+  k.guard += 1 - Math.min(1, mul) * (1 - Math.min(1, soft + cellGuard(state, s.hp)));
   if (k.guard >= 1 - 1e-9) {
     k.guard = Math.max(0, k.guard - 1);
     state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'guard' });
