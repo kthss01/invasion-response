@@ -133,8 +133,10 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
       return { kind: 'survive' };
     case 'recover': {
       const debris: Debris[] = [];
+      const need = o.required ?? o.debrisCount;
       for (let i = 0; i < o.debrisCount; i++) {
-        const p = polar(rng, o.debrisDistMin, o.debrisDistMax);
+        const [min, max] = (i >= need && o.extraDist) || [o.debrisDistMin, o.debrisDistMax];
+        const p = polar(rng, min, max);
         debris.push({ x: p.x, y: p.y, collected: false });
       }
       const ex = polar(rng, o.extractionDistMin, o.extractionDistMax);
@@ -143,7 +145,7 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
         def: o,
         debris,
         collected: 0,
-        need: o.required ?? o.debrisCount,
+        need,
         extraction: { x: ex.x, y: ex.y, radius: o.extractionRadius },
         extractionOpenTick: toTicks(balance, o.extractionOpenTime ?? 0),
         extractionOpen: false,

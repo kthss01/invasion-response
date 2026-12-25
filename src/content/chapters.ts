@@ -31,6 +31,8 @@ export interface RecoverObjectiveDef {
   allBonus?: ObjectiveLoot;
   debrisDistMin: number; // 시작 지점(원점)으로부터 배치 거리 범위
   debrisDistMax: number;
+  /** required 를 넘는 잔해(더 줍는 몫)만 따로 두는 배치 거리 [최소, 최대]. 없으면 나머지와 같은 거리에 섞인다 */
+  extraDist?: readonly [number, number];
   pickupRadius: number; // 플레이어 중심 ↔ 잔해 거리가 이 값 이하이면 획득
   extractionDistMin: number; // 후송 지점 배치 거리 범위
   extractionDistMax: number;
@@ -781,6 +783,10 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       pos(k, o[k]);
     }
     if (o.debrisDistMin > o.debrisDistMax) errors.push(`${c.id}: debrisDistMin > debrisDistMax`);
+    if (o.extraDist) {
+      if (!(o.extraDist[0] > 0 && o.extraDist[0] <= o.extraDist[1])) errors.push(`${c.id}.extraDist: 0 < 최소 <= 최대 가 아님 (${o.extraDist.join(', ')})`);
+      if (need >= o.debrisCount) errors.push(`${c.id}.extraDist: 더 주울 잔해가 없음`);
+    }
     if (o.extractionDistMin > o.extractionDistMax) errors.push(`${c.id}: extractionDistMin > extractionDistMax`);
     if (o.extractionOpenTime !== undefined && !(o.extractionOpenTime >= 0 && o.extractionOpenTime < limit)) {
       errors.push(`${c.id}.extractionOpenTime: 0 이상 제한 시간 미만이 아님 (${o.extractionOpenTime})`);
