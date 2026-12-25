@@ -3,9 +3,9 @@
 import { commandingIndex, commandShare, orderCovers, orderHolds } from './commandOrder';
 import { mindMoveMul } from './controllers';
 import { createGear, gearDamageMul, gearShieldBlocks, gearSoftens, onGearHurt, type HitSource } from './gear';
-import { isAirborne } from './gliders';
-import { commandBonus, findAbility } from '../content/classes';
+import { commandBonus, findAbility, type CombatClassId } from '../content/classes';
 import { findItem } from '../content/items';
+import { lineMastery, mastered, MASTERY_FX, type SoldierMastery } from '../content/lineMastery';
 import { shiftBleedMul, shiftMoveMul } from './shift';
 import { onSkillHurt } from './squadSkill';
 import type { SoldierMods } from '../content/balance';
@@ -16,12 +16,13 @@ import { FOUNDRY_PROJECTS } from '../content/foundry';
 import {
   abilityMobilityMul,
   bleedMul,
-  classFx,
   createAbilityStates,
   createSoldierFx,
   foundryOn,
   incomingDamageMul,
   lungeReach,
+  masterCooldowns,
+  shockAround,
   squadFxSpeedMul,
   tryHoldOn,
   onSoldierHit,
@@ -30,8 +31,6 @@ import {
   quickRecoverDamageMul,
   raiseMorale,
 } from './abilities';
-import { damageEnemy, scaledDamage } from './combat';
-import { pushWeight } from './crowdControl';
 import { applyGeneStats, carriesFreely, createSoldierGenes, onGeneHurt, startSecondHeart } from './genes';
 import { createSoldierPsi, psiAbilityStates } from './psi';
 import { attachMech, mechDamageMul, mechDeployed, mechSlot, moveMechDash, inSuit, onMechHit, updateDownedMech } from './mech';
@@ -41,7 +40,7 @@ import { cellsOn, fitCells, takeCellHit } from './healthCells';
 const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus')?.effect.scopeAimBonus ?? 0;
 import { rivalSlowMul } from './rival/branches';
 import type { ItemCooldown, RunState, Soldier } from './state';
-import { pullSlot, regroupDirection, shove } from './walls';
+import { pullSlot, regroupDirection } from './walls';
 
 const BASE_MODS: SoldierMods = {
   damageMul: 1,
@@ -149,12 +148,23 @@ export function activeCommand(state: RunState): { aim: number; bleedOutSec: numb
 /** 출격 대원 → 런 대원 */
 export function createSoldier(state: RunState, deployed: DeployedSoldier, index: number): Soldier {
   const b = state.balance;
-  const d = mechDeployed(state, deployed); // 기갑병이면 슈트의 능력·체력으로 바꾼다
+  const worn = mechDeployed(state, deployed); // 기갑병이면 슈트의 능력·체력으로 바꾼다
+  // 갈래 전문화 (18 문서 1.2). 쿨다운·범위·보호막처럼 그때그때 드는 효과는 쓰는 곳에서 mastered 로 본다
+  const chosen = worn.mech ? null : lineMastery(worn.classId, worn.abilities);
+  const mastery: SoldierMastery | undefined = chosen && chosen.stage !== 0 ? { line: chosen.line, stage: chosen.stage } : undefined;
+  const has = (classId: CombatClassId, line: 0 | 1, stage: 1 | 2): boolean => mastered({ classId: worn.classId, mastery }, classId, line, stage);
+  const d = has('assault', 1, 1) ? { ...worn, defense: worn.defense + MASTERY_FX.survival.defense } : worn;
   // 총기·표적 우선순위 (결정 35·39). 없으면 병과 기본값 (이전 데이터·테스트). 사격 방식은 총마다 하나다(결정 81)
   const gun = d.loadout.gun ?? CLASS_DEFAULT_GUN[d.classId];
   const family = gunFamily(gun);
   // 총이 맞지 않는 능력의 수치는 걸지 않는다: 산탄 능력은 산탄총만, 거치 사격은 기관총만 (classes.ts gunFit)
   const mods = computeMods(state, d.abilities.filter((id) => findAbility(id)?.gunFit?.families.includes(family) ?? true));
+  if (has('assault', 0, 1)) mods.closeDamageMul *= MASTERY_FX.breach.closeDamageMul;
+  if (has('heavy', 0, 1)) mods.rocketRadiusMul *= MASTERY_FX.rocket.radiusMul;
+  if (has('heavy', 1, 1)) mods.spreadMul *= MASTERY_FX.gunner.spreadMul;
+  if (has('heavy', 1, 2)) mods.magazineMul *= MASTERY_FX.gunner.magazineMul;
+  if (has('sniper', 0, 1)) mods.eliteDamageMul *= MASTERY_FX.marksman.eliteDamageMul;
+  if (has('sniper', 1, 1)) mods.rangeMul *= MASTERY_FX.overwatch.rangeMul;
   const gear = gearEffects(d);
   // 방어(%)와 방어구 피해 감소는 능력 피해 감소와 합산한다.
   mods.damageReduction = clamp(mods.damageReduction + d.defense / 100 + gear.damageReduction, 0, 0.8);
@@ -241,8 +251,10 @@ export function createSoldier(state: RunState, deployed: DeployedSoldier, index:
     ...(psi ? { psi } : {}),
     ...(genes ? { genes } : {}),
     ...(small ? { gear: small } : {}),
+    ...(mastery ? { mastery } : {}),
     fx: createSoldierFx(d.abilities),
   };
+  masterCooldowns(soldier);
   soldier.lastX = soldier.x;
   soldier.lastY = soldier.y;
   soldier.magazine = magazine;
@@ -377,7 +389,11 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
   // 재빠른 몸놀림 (결정 54): 근접 적이 있는 동안·피격 뒤 빠져나오는 동안 받는 피해 감소
   const evade = quickRecoverDamageMul(state, s);
   const suit = mechDamageMul(state, s, ranged);
-  if (cooldownReady(s, 'assault_counter')) counterShock(state, s); // 막을 공격에도 나간다. 모두가 하는 밀기(pushAway)보다 먼저라야 넓게 밀린다
+  if (cooldownReady(s, 'assault_counter')) {
+    // 반격 충격 (결정 54, 18 문서 1.1): 막을 공격에도 나간다. 모두가 하는 밀기(pushAway)보다 먼저라야 넓게 밀린다
+    triggerAbility(state, s, 'assault_counter');
+    shockAround(state, s, 'counter', state.balance.abilityFx.counter);
+  }
   if (s.cells && cellsOn(state)) return hitCells(state, s, mul * evade * suit * (1 - s.mods.damageReduction), heavy && !gearSoftens(s, source), source);
   const dealt = Math.max(1, Math.round(amount * mul * evade * suit * (1 - s.mods.damageReduction) * gearDamageMul(state, s, source)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
@@ -421,26 +437,6 @@ function hitCells(state: RunState, s: Soldier, mul: number, heavy: boolean, sour
   if (s.hp === 1) raiseMorale(state, s); // 사기 진작: 1칸만 남았다
   if (hit === 'held') return;
   onSoldierHit(state, s);
-}
-
-/** 반격 충격 (결정 54, 18 문서 1.1): 공격받은 돌격병 반경 안 적을 밀어내고 피해. 무거운 적은 덜 밀리고 보스는 밀리지 않는다. 순서는 적 배열 순(결정적) */
-function counterShock(state: RunState, s: Soldier): void {
-  const fx = state.balance.abilityFx.counter;
-  const damage = scaledDamage(state, fx.damage * state.balance.weaponTiers[s.tier].damageMul);
-  triggerAbility(state, s, 'assault_counter');
-  classFx(state, s, 'counter', s, fx.radius);
-  for (const e of state.enemies) {
-    if (!e.alive || e.suppressed || isAirborne(e)) continue; // 공중 강하체는 맞지 않는다
-    const rr = fx.radius + e.radius;
-    const d2 = distSq(s.x, s.y, e.x, e.y);
-    if (d2 > rr * rr) continue;
-    const push = fx.push * pushWeight(state, e);
-    if (push > 0) {
-      const d = Math.sqrt(d2);
-      shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * push : push, d > 1e-6 ? ((e.y - s.y) / d) * push : 0);
-    }
-    damageEnemy(state, e, damage, s.index);
-  }
 }
 
 /** HP 0 → 쓰러짐. 업고 있던 대원은 그 자리에 떨어지고 남은 출혈 시간부터 다시 흐른다. */

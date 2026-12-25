@@ -25,6 +25,7 @@ import {
   foundryOn,
   hasAbility,
   healInterval,
+  healRadius,
   ownerDamageMul,
   quickenSquad,
   reviveSoldier,
@@ -697,12 +698,12 @@ function woundedAllyNear(state: RunState, s: Soldier, radius: number): boolean {
 
 /** 의무 장비: 반경 안 활동 대원 회복, 쓰러진 대원 안정화(생명선이면 HP 가 차고 일정 이상이면 일어난다) */
 function medicHeal(state: RunState, s: Soldier): void {
-  const h = state.balance.classKits.heal;
+  const r = healRadius(state, s);
   const life = state.balance.abilityFx.lifeline;
   const lifeline = hasAbility(s, 'support_lifeline');
-  const amount = h.amount * s.mods.healMul;
+  const amount = state.balance.classKits.heal.amount * s.mods.healMul;
   for (const o of state.squad) {
-    if (distSq(s.x, s.y, o.x, o.y) > h.radius * h.radius) continue;
+    if (distSq(s.x, s.y, o.x, o.y) > r * r) continue;
     if (o.state === 'active') healSoldier(state, o, amount);
     else if (o.state === 'downed' || o.state === 'carried') {
       if (!o.stabilized) {
@@ -715,8 +716,8 @@ function medicHeal(state: RunState, s: Soldier): void {
       }
     }
   }
-  healAllies(state, s.x, s.y, h.radius, amount);
-  state.events.push({ type: 'squadHeal', index: s.index, x: s.x, y: s.y, radius: h.radius });
+  healAllies(state, s.x, s.y, r, amount);
+  state.events.push({ type: 'squadHeal', index: s.index, x: s.x, y: s.y, radius: r });
   if (hasAbility(s, 'support_medic_kit')) triggerAbility(state, s, 'support_medic_kit');
   quickenSquad(state, s);
 }
@@ -726,7 +727,6 @@ function medicHeal(state: RunState, s: Soldier): void {
  * 쿨다운은 kitTimer 이고, 조건이 맞지 않으면 0(준비)에서 기다리며 abilityFx.checkEveryTicks 마다 다시 본다.
  */
 function updateClassKits(state: RunState, dt: number): void {
-  const k = state.balance.classKits;
   const every = state.balance.abilityFx.checkEveryTicks;
   for (const s of state.squad) {
     if (s.state !== 'active' || s.carrying >= 0) continue;
@@ -748,7 +748,7 @@ function updateClassKits(state: RunState, dt: number): void {
         if (medicCells(state, s)) s.kitTimer = healInterval(state, s);
         continue;
       }
-      if (!woundedAllyNear(state, s, k.heal.radius)) continue;
+      if (!woundedAllyNear(state, s, healRadius(state, s))) continue;
       s.kitTimer = healInterval(state, s);
       medicHeal(state, s);
     }
