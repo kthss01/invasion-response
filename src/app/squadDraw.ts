@@ -55,6 +55,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       bleedMax: m.bleedMax,
       stabilized: m.stabilized,
       leader: m.index === leader,
+      ...(m.index === leader && state.command?.acting ? { acting: true } : {}),
       gun: m.gun,
       spin: m.spin, // 기관총 예열 (12.8)
       armor: armorTierOf(m.loadout.armor), // 방어구 겉모습 (결정 57)

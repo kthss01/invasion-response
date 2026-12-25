@@ -1,6 +1,7 @@
 // 작전 목표의 HUD·디브리핑 문구를 상태에서 계산한다. DOM·Canvas 를 쓰지 않는 순수 함수라 테스트할 수 있다.
 import { CHAPTER_ENEMY_NAMES, CIVILIAN_NAME, ELITE_NAME } from '../content/campaignText';
-import { ENEMY_NAMES } from '../content/content';
+import type { CommandOrderId } from '../content/commandOrders';
+import { ENEMY_NAMES, RANK_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
 import { covertLine, covertReason } from './covertText';
 import type { DefendObjectiveState } from '../simulation/defend';
@@ -253,6 +254,40 @@ export function eventNotice(ev: GameEvent): string | null {
     default:
       return null;
   }
+}
+
+/** 명령을 내리는 장교의 짧은 무전 (18 문서 4.2). 명령마다 말이 다르다 [잠정] */
+const ORDER_SHOUT: Readonly<Record<CommandOrderId, string>> = {
+  order_charge: '전원, 돌격 앞으로!',
+  order_fire: '전탄 발사! 아끼지 마라!',
+  order_focus: '표적 지시. 저놈부터 잡는다!',
+  order_hold: '버텨라! 아무도 쓰러지지 않는다!',
+  order_cover: '내 뒤로! 내가 받아 낸다!',
+  order_link: '정신 연결. 내 눈으로 겨눠라.',
+};
+
+/** 받침에 맞춘 주격 조사 */
+const subject = (word: string): string => `${word}${(word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? '이' : '가'}`;
+
+/**
+ * 지휘 명령과 지휘 승계의 무전 글. 이름이 있어야 해서 상태와 함께 읽는다 (eventNotice 는 이벤트만 본다).
+ * 지휘관이 쓰러진 순간은 '대원이 쓰러졌다' 알림이 이미 말하므로, 여기서는 지휘가 넘어가는 순간을 알린다.
+ */
+export function commandRadio(state: RunState, events: readonly GameEvent[]): string[] {
+  const out: string[] = [];
+  const who = (index: number): string => {
+    const m = state.squad[index];
+    return m ? `${m.name} ${RANK_NAMES[m.rank]}` : '대원';
+  };
+  for (const ev of events) {
+    if (ev.type === 'commandOrder') out.push(`${who(ev.index)}: ${ORDER_SHOUT[ev.id]}`);
+    else if (ev.type === 'commandHandover') {
+      if (ev.to < 0) out.push('지휘 공백 — 지휘를 이어받을 대원이 없다. 명령이 끊긴다.');
+      else if (ev.back) out.push(`분대장 복귀 — ${subject(who(ev.to))} 다시 지휘한다.`);
+      else out.push(`지휘 공백 — ${subject(who(ev.to))} 지휘를 넘겨받는다.`);
+    }
+  }
+  return out;
 }
 
 /** 디브리핑 사유 한 줄 */

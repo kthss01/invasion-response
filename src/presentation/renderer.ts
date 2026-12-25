@@ -130,7 +130,7 @@ export class Renderer {
   /** 지상 전투 이펙트 (fx/): 탄 궤적·명중·처치·폭발·피해 숫자·보스 연출 */
   private readonly fx = new CombatFx();
   /** 뱀서 전환: 조각·분대 레벨·전술 효과 (shift/). state.shift 가 없으면 그리지 않는다 */
-  readonly shift = new ShiftFx();
+  readonly shift = new ShiftFx(this.fx.kit, this.fx.callouts);
   /** 강화 병사: 기갑병 장비·감응 효과 (enhanced/). 몸은 squadView 가 그린다 */
   private readonly enhanced = new EnhancedView(this.fx.kit, this.fx.callouts);
   private vignette: CanvasGradient | null = null;
