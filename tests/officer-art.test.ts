@@ -102,7 +102,17 @@ describe('전장 대원의 장교 차림', () => {
   it('같은 입력이면 같은 그림, 0 단계는 예전 그림 그대로', () => {
     const s = spec('heavy', { armor: 2, officer: 3 });
     expect(renderFieldSoldier(s).data).toEqual(renderFieldSoldier({ ...s }).data);
-    expect(renderFieldSoldier(spec('sniper', { officer: 0, psi: true })).data).toEqual(renderFieldSoldier(spec('sniper')).data);
+    expect(renderFieldSoldier(spec('sniper', { officer: 0 })).data).toEqual(renderFieldSoldier(spec('sniper')).data);
+  });
+
+  // 18 문서 6절: 감응병은 눈이 보라로 빛난다. 장교가 아니어도 눈 몇 칸만은 다르다 (전에는 그림이 같았다)
+  it('장교가 아닌 감응병은 눈빛만 다르다', () => {
+    const plain = renderFieldSoldier(spec('sniper'));
+    const psi = renderFieldSoldier(spec('sniper', { psi: true }));
+    let changed = 0;
+    for (let i = 0; i < plain.data.length; i += 4) if (plain.data[i] !== psi.data[i] || plain.data[i + 1] !== psi.data[i + 1] || plain.data[i + 2] !== psi.data[i + 2] || plain.data[i + 3] !== psi.data[i + 3]) changed += 1;
+    expect(changed).toBeGreaterThan(0);
+    expect(changed).toBeLessThan(plain.data.length / 4 / 100);
   });
 
   it('감응 장교는 띠를 두른다 (장교가 아니면 그대로)', () => {
@@ -116,8 +126,8 @@ describe('전장 대원의 장교 차림', () => {
   it('캐시 키가 겹치지 않는다', () => {
     const keys = new Set<string>();
     for (const c of CLASSES) for (const armor of ARMORS) for (const g of GRADES) for (const psi of [false, true]) keys.add(fieldSpecKey(spec(c, { armor, officer: g, psi })));
-    // 장교가 아닌 감응병은 그림이 같으므로 키도 같다
-    expect(keys.size).toBe(CLASSES.length * ARMORS.length * (1 + 4 * 2));
+    // 장교가 아닌 감응병도 눈빛이 달라 키가 따로다 (18 문서 6절. 전에는 그림이 같아 키도 같았다)
+    expect(keys.size).toBe(CLASSES.length * ARMORS.length * 5 * 2);
     expect(fieldSpecKey(spec('assault', { officer: 0 }))).toBe(fieldSpecKey(spec('assault')));
   });
 
