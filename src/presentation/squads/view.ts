@@ -22,7 +22,7 @@ function namePlate(s: SoldierRecord, opts: BaseRenderOptions, note?: string): HT
   const name = el('span', 'sq-name');
   name.append(rankBadge(s.rank), el('strong', undefined, s.name));
   const job = el('span', 'sq-job');
-  job.append(classBadge(s.classId), el('span', undefined, RANK_NAMES[s.rank]));
+  job.append(classBadge(s.classId, s.enhance), el('span', undefined, RANK_NAMES[s.rank]));
   const cells = soldierCells(s);
   text.append(name, job);
   if (cells) text.append(cellPips(cells)); // 체력 칸 규칙이면 지금 장비로 나갈 때의 칸. 이름표가 좁아 따로 한 줄을 쓴다

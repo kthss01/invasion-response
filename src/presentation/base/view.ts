@@ -222,7 +222,7 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   head.append(swap);
   const t = el('div', 'slot-id');
   const nameLine = el('div', 'slot-name');
-  nameLine.append(classBadge(s.classId), el('strong', undefined, s.name), rankBadge(s.rank));
+  nameLine.append(classBadge(s.classId, s.enhance), el('strong', undefined, s.name), rankBadge(s.rank));
   if (s.id === leader) nameLine.append(el('span', 'leader-mark chip goal', '분대장'));
   // 수치는 칸마다 따로 두어 좁아도 잘리지 않고 줄을 바꾼다
   const stats = el('div', 'slot-stats ui-num', undefined, { title: `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}` });

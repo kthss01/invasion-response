@@ -61,7 +61,7 @@ export class SquadPicker {
       const portrait = this.options.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
       if (portrait) b.append(portrait);
       const name = el('span', 'sp-name');
-      name.append(classBadge(s.classId), el('strong', undefined, s.name), rankBadge(s.rank));
+      name.append(classBadge(s.classId, s.enhance), el('strong', undefined, s.name), rankBadge(s.rank));
       const state = block ?? (s.id === current ? '지금 이 칸' : other >= 0 ? `${other + 1}번 칸과 교체` : '대기');
       const own = squadOf?.(s.id);
       const tired = fatigueTag(s);

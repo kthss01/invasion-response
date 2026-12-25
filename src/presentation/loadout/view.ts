@@ -83,7 +83,7 @@ export function renderLoadout(vm: BaseViewModel, s: SoldierRecord, ui: LoadoutUi
   if (portrait) head.append(portrait);
   const who = el('div', 'lo-who');
   const name = el('h2');
-  name.append(classBadge(s.classId), s.nickname ? `${s.name} 「${s.nickname}」` : s.name, rankBadge(s.rank));
+  name.append(classBadge(s.classId, s.enhance), s.nickname ? `${s.name} 「${s.nickname}」` : s.name, rankBadge(s.rank));
   const note = statusNote(s, view);
   const line = el('p', 'lo-status');
   line.append(`${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]} · `, el('span', `tone-${note.tone}`, note.text));

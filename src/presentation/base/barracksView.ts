@@ -12,6 +12,7 @@ import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, 
 import { facilityHead, groupHead, meter } from './facilityParts';
 import { mechPanel } from './mechPanel';
 import { jobName, suitMissing } from './mechView';
+import { psiDetail } from './psiLabView';
 
 const needsClass = (vm: BaseViewModel, s: SoldierRecord): boolean => vm.classChoice?.pending.includes(s.id) ?? false;
 const promotionOf = (vm: BaseViewModel, s: SoldierRecord): PromotionView | undefined => vm.promotions.find((p) => p.soldierId === s.id);
@@ -72,7 +73,7 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
   if (cls) name.append(el('span', 'ui-tag tone-caution class-pending', '병과 선택'));
   else if (promo) name.append(el('span', 'ui-tag tone-caution promo-pending', '진급'));
   const job = el('span', 'soldier-line soldier-job');
-  job.append(classBadge(s.classId), el('span', undefined, `${jobName(s)} · ${RANK_NAMES[s.rank]}`), el('span', 'soldier-aim', `조준 ${s.aim}`));
+  job.append(classBadge(s.classId, s.enhance), el('span', undefined, `${jobName(s)} · ${RANK_NAMES[s.rank]}`), el('span', 'soldier-aim', `조준 ${s.aim}`));
   const state = el('span', 'soldier-line soldier-state');
   state.append(statusTag(vm, s));
   const squad = squadNameOf(vm, s.id);
@@ -111,7 +112,7 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
   if (portrait) head.append(portrait);
   const title = el('div', 'detail-title');
   const job = el('span', 'soldier-line soldier-job');
-  job.append(rankBadge(s.rank), classBadge(s.classId), el('span', undefined, `${jobName(s)} · ${RANK_NAMES[s.rank]}`));
+  job.append(rankBadge(s.rank), classBadge(s.classId, s.enhance), el('span', undefined, `${jobName(s)} · ${RANK_NAMES[s.rank]}`));
   const prog = rankProgress(vm, s);
   title.append(
     el('h3', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name),
@@ -177,6 +178,9 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, ui: BaseUiState, cb:
     if (mech) d.append(mech);
     return d;
   }
+  // 감응병의 단계와 감응 능력 (그림은 psiLabView 가 그린다)
+  const psi = psiDetail(vm, s.id);
+  if (psi) d.append(psi);
   const ab = el('div', 'abilities');
   ab.append(el('span', 'term-label', '능력'));
   // 스킬 트리 (결정 54): 진급 대기면 위 진급 칸의 주 버튼, 아니면 여기 보조 버튼. 신병은 병과 선택 칸의 미리보기를 쓴다
