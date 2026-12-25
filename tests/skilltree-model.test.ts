@@ -152,4 +152,28 @@ describe('능력 상세', () => {
     expect(abilityDetail(m, s, 'sniper_marksman')!.lineName).toContain('고정');
     expect(abilityDetail(m, s, 'no_such')).toBeNull();
   });
+
+  describe('갈래 전문화 (18 문서 1.2)', () => {
+    const breach = ['assault_close_quarters', 'assault_breach_fire', 'assault_dash', 'assault_buckshot', 'assault_hit_and_run'];
+
+    it('눈금: 고른 갈래 능력 수와 단계 (4개 1단계, 5개 2단계). 미리보기는 0', () => {
+      const m = skillTreeModel(soldier({ classId: 'assault', rank: 5, abilities: breach }))!;
+      expect(m.gauges.map((g) => [g.count, g.stage, g.title])).toEqual([[4, 1, '돌파 전문'], [0, 0, '생존 전문']]);
+      const all = skillTreeModel(soldier({ classId: 'assault', rank: 6, abilities: [...breach, 'assault_frenzy'] }))!;
+      expect(all.gauges[0]).toMatchObject({ count: 5, stage: 2 });
+      expect(skillTreeModel(soldier({ classId: 'rookie', rank: 0, abilities: [] }), 'sniper')!.gauges.map((g) => g.count)).toEqual([0, 0]);
+    });
+
+    it('고르면 어떻게 되는가: 단계가 오르면 칭호를 말하고, 닿을 수 없으면 그렇게 말한다', () => {
+      const s = soldier({ classId: 'assault', rank: 6, abilities: breach });
+      const m = skillTreeModel(s)!;
+      expect(abilityDetail(m, s, 'assault_frenzy')!.mastery).toEqual({ text: '이 갈래 5개째 — 돌파 전문 2단계', gain: true, stage: 2 });
+      expect(abilityDetail(m, s, 'assault_hold_on')!.mastery).toMatchObject({ gain: false, stage: 0 });
+      expect(abilityDetail(m, s, 'assault_hold_on')!.mastery!.text).toContain('전문화는 없다');
+      // 이미 고른 능력과 고정 능력에는 없다
+      expect(abilityDetail(m, s, 'assault_dash')!.mastery).toBeUndefined();
+      const early = soldier({ classId: 'assault', rank: 3, abilities: breach.slice(0, 2) });
+      expect(abilityDetail(skillTreeModel(early)!, early, 'assault_dash')!.mastery).toEqual({ text: '이 갈래 2개째 — 2개 더 고르면 돌파 전문', gain: false, stage: 0 });
+    });
+  });
 });

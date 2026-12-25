@@ -13,6 +13,7 @@ import {
 } from '../../content/classes';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
 import { findGun, gunStats } from '../../content/guns';
+import { LINE_MASTERY, lineCounts } from '../../content/lineMastery';
 import { pendingAbilityRanks } from '../../meta/promotion';
 import { CLASS_DEFAULT_GUN, type GunId, type RankIndex, type SoldierRecord } from '../../squad/contract';
 import { fxChanges } from './fxChanges';
@@ -40,6 +41,16 @@ export interface SkillRankColumn {
   cells: SkillCell[];
 }
 
+/** 갈래 전문화 눈금 (18 문서 1.2): 2~6계급에서 이 갈래를 몇 개 골랐는가 */
+export interface LineGauge {
+  count: number;
+  stage: 0 | 1 | 2;
+  /** 칭호 ("돌파 전문") */
+  title: string;
+  /** 1단계(4개)와 2단계(5개)의 효과 글 */
+  stages: readonly [string, string];
+}
+
 export interface SkillTreeModel {
   soldierId: string | null;
   title: string;
@@ -49,6 +60,8 @@ export interface SkillTreeModel {
   preview: boolean;
   lines: readonly [string, string];
   lineNotes: readonly [string, string];
+  /** 갈래마다의 전문화 눈금. 미리보기는 0개다 */
+  gauges: readonly [LineGauge, LineGauge];
   columns: SkillRankColumn[];
   /** 지금 고를 계급 (없으면 null) */
   pendingRank: RankIndex | null;
@@ -59,6 +72,26 @@ export interface SkillTreeModel {
 
 /** 스킬 트리에 넣을 대원 정보 (SoldierRecord 의 일부). 병과 미리보기면 previewClass 를 준다 */
 export type SkillTreeSubject = Pick<SoldierRecord, 'id' | 'name' | 'classId' | 'rank' | 'abilities' | 'aim' | 'maxHp' | 'defense' | 'loadout'>;
+
+/** 한 갈래에서 고를 수 있는 능력 수 (2~6계급) */
+const LINE_PICKS = 5;
+const masteryStage = (count: number): 0 | 1 | 2 => (count >= LINE_PICKS ? 2 : count === LINE_PICKS - 1 ? 1 : 0);
+
+/**
+ * 이 능력을 고르면 그 갈래의 전문화가 어떻게 되는가. 단계가 오르면 gain 이고 얻는 효과를 적는다.
+ * 남은 계급을 다 몰아도 4개가 안 되면 닿지 않는다고 말한다 (헛된 기대를 주지 않는다).
+ */
+function masteryAfter(classId: CombatClassId, owned: readonly string[], a: AbilityDef): AbilityDetail['mastery'] {
+  if (a.line === undefined) return undefined;
+  const counts = lineCounts(classId, [...owned, a.id]);
+  const n = counts[a.line];
+  const def = LINE_MASTERY[classId][a.line];
+  const stage = masteryStage(n);
+  if (stage > 0) return { text: `이 갈래 ${n}개째 — ${def.title} ${stage}단계`, gain: true, stage };
+  const left = LINE_PICKS - counts[0] - counts[1];
+  const need = LINE_PICKS - 1 - n;
+  return { text: need <= left ? `이 갈래 ${n}개째 — ${need}개 더 고르면 ${def.title}` : `이 갈래 ${n}개째 — 섞어 골라 전문화는 없다`, gain: false, stage: 0 };
+}
 
 function isCombatClass(id: string): id is CombatClassId {
   return id === 'assault' || id === 'heavy' || id === 'sniper' || id === 'support';
@@ -91,7 +124,13 @@ export function skillTreeModel(s: SkillTreeSubject, previewClass?: CombatClassId
     columns.push({ rank, rankName: RANK_NAMES[rank], fixed, cells });
   }
   const gun = preview && previewClass ? CLASS_DEFAULT_GUN[previewClass] : (s.loadout.gun ?? CLASS_DEFAULT_GUN[classId]);
+  const counts = lineCounts(classId, [...owned]);
+  const gaugeOf = (line: 0 | 1): LineGauge => {
+    const def = LINE_MASTERY[classId][line];
+    return { count: counts[line], stage: masteryStage(counts[line]), title: def.title, stages: def.stages };
+  };
   return {
+    gauges: [gaugeOf(0), gaugeOf(1)],
     soldierId: preview ? null : s.id,
     title: preview ? `${CLASS_NAMES[classId]} 스킬 트리 미리보기` : `${s.name} — ${CLASS_NAMES[classId]} 스킬 트리`,
     classId,
@@ -212,6 +251,8 @@ export interface AbilityDetail {
   gunFit: GunFitView;
   changes: StatChange[];
   state: SkillCellState;
+  /** 이 능력을 고르면 갈래 전문화가 어떻게 되는가 (지금 고를 수 있는 갈래 능력만). gain 이면 이번에 단계가 오른다 */
+  mastery?: { text: string; gain: boolean; stage: 0 | 1 | 2 };
 }
 
 export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilityId: string): AbilityDetail | null {
@@ -227,6 +268,7 @@ export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilit
       gunFit: gunFitView(a, model.gun),
       changes: statChanges(a, s, model.gun),
       state: cell.state,
+      mastery: cell.state === 'available' ? masteryAfter(model.classId, s.abilities, a) : undefined,
     };
   }
   return null;
