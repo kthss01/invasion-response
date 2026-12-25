@@ -351,6 +351,8 @@ export class CampaignFlow {
       },
       advance: (hours) => {
         if (!this.campaign) return;
+        // 시한이 지나 사라질 작전도 "놓친 곳" 카드에 현장을 보여 줄 수 있게 기억해 둔다
+        for (const m of this.campaign.missions) this.scenes.remember(m);
         const r = advanceCommand(this.campaign, this.clock, hours);
         if (r.campaign !== this.campaign) {
           // 시각은 캠페인에 있다(결정 51의 5). 저장은 날이 바뀌거나 사건이 생겼을 때만 한다
