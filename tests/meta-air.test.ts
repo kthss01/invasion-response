@@ -254,8 +254,11 @@ describe('공중전 출격과 결과 (applyAirReport)', () => {
     expect(done.debrief.materials.alloy).toBe(DEBRIS_FIELDS.abductor.alloy);
     for (const u of Object.keys(UFO_NAMES) as UfoClass[]) {
       expect(DEBRIS_FIELDS[u].alloy, u).toBeGreaterThan(CRASH_SITES[u].alloy);
-      const crash = missionExtraRewards({ ...offer, origin: 'crash', ufoClass: u, salvageFrac: 1 }) as Record<string, number>;
+      // 실제로 받는 추락지는 부품이 절반만 남는다 (포나 미사일로 떨어뜨릴 때의 보존율, src/air/air.ts). 그것과 견줘도 부품은 엄격히 적어야 맞바꿈이 된다
+      const crash = missionExtraRewards({ ...offer, origin: 'crash', ufoClass: u, salvageFrac: 0.5 }) as Record<string, number>;
       for (const [k, n] of Object.entries(DEBRIS_FIELDS[u].parts)) expect(n, `${u} ${k}`).toBeLessThanOrEqual(crash[k] ?? 0);
+      const sum = (bag: Record<string, number>): number => Object.values(bag).reduce((a, n) => a + n, 0);
+      expect(sum(DEBRIS_FIELDS[u].parts as Record<string, number>), u).toBeLessThan(sum(crash));
     }
   });
 

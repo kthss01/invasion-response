@@ -75,7 +75,7 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(400);
 let s = await snap();
 check('작전 2 개시', s.mode === 'run' && s.chapter === 'ch2-crash-site' && (await page.evaluate(() => window.__sl.app.campaignRun)), JSON.stringify(s.objective));
-check('목표 HUD 한 줄', /잔해 회수 0 \/ 5/.test(await goalText()));
+check('목표 HUD 한 줄', /조각 회수 0 \/ 5/.test(await goalText()));
 check('무전 배너 표시', await page.locator('.op-radio:not(.hidden)').isVisible());
 check('기본 배너·화면과 겹치지 않음', (await page.locator('.banner:not(.hidden)').count()) === 0 && (await page.locator('.screen:not(.hidden)').count()) === 0);
 check('보스 없는 작전의 타이머 문구', /제한 시간/.test(await page.locator('.timer .sub').textContent()));
@@ -110,15 +110,15 @@ await page.evaluate(() => {
     sl.fastForwardAuto(1 / 60);
   }
 });
-const waiting = await goalAfter(/후송기 도착 대기/);
-// 후송기 도착 시각(2:30)까지 앞당긴다
+const waiting = await goalAfter(/수송기 도착 대기/);
+// 수송기 도착 시각(2:30)까지 앞당긴다
 await page.evaluate(() => {
   const sl = window.__sl;
   const st = sl.app.state;
   sl.fastForwardAuto(st.objective.extractionOpenTick / 60 - st.time + 0.1);
 });
 const leaving = await goalAfter(/후송 지점으로 이동|착륙 지점|탑승/);
-check('잔해 회수 → 후송기 대기 → 후송 목표', /후송기 도착 대기/.test(waiting) && /후송 지점으로 이동|착륙 지점|탑승/.test(leaving), `${waiting} → ${leaving}`);
+check('조각 회수 → 수송기 대기 → 후송 목표', /수송기 도착 대기/.test(waiting) && /후송 지점으로 이동|착륙 지점|탑승/.test(leaving), `${waiting} → ${leaving}`);
 await page.evaluate(() => {
   window.__sl.toExtraction(); // 수송기 착륙 → 착륙 지점(회수 목표의 후송 지점) 탑승 → 이륙 (12.1)
 });

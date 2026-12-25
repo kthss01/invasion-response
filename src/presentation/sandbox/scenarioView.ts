@@ -1,7 +1,9 @@
 // 테스트 모드 첫 화면 (결정 75): 상황 카드 묶음, 고른 상황의 장면 그림·볼 것·자주 쓰는 조정, 저장한 상황.
 // 장면 그림은 실제 게임 렌더러로 그 상황의 첫 순간을 그린 것이다(SandboxScreen 의 그림 대기열이 채운다).
 // 자주 쓰는 조정만 먼저 보이고, 대원 한 명씩·장비·개량 공방 같은 세부 설정은 접어 둔다.
-import { WEAPON_TIER_NAMES } from '../../content/content';
+import { COMMAND } from '../../content/commandOrders';
+import { RANK_NAMES, WEAPON_TIER_NAMES } from '../../content/content';
+import { SHIFT } from '../../content/survivorShift';
 import { TIER_ORDER } from '../../content/guns';
 import { AIR_WING } from '../../content/aircraft';
 import { ALIEN_STAGE_MAX, UFO_NAMES } from '../../content/ufos';
@@ -149,6 +151,12 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
   return box;
 }
 
+/** 시험 규칙의 도움말. 수치와 계급은 규칙에서 읽는다 */
+export const RULE_HELP = {
+  shift: `경험치 조각으로 분대 레벨이 오르고, ${SHIFT.level.tacticEvery}레벨마다 전술을 고른다`,
+  orders: `분대장이 병과마다 다른 명령을 저절로 내린다. 장교(소위 이상)가 없으면 ${RANK_NAMES[COMMAND.succession.minRank]}이 대행하고, 쓰러지면 계급이 가장 높은 대원이 이어받는다`,
+} as const;
+
 /**
  * 지상 시험 규칙 켜고 끄기: 뱀서 전환(결정 79)·체력 칸(설계 17)·전장의 일반인(결정 85)·장교의 지휘 명령과 분대 특기(18 문서). 서로 따로도 함께도 켠다.
  * 기지 방어전이면 아군 방어조·대군(결정 83) 두 칸이 이어 붙는다.
@@ -159,12 +167,12 @@ export function ruleToggles(g: SandboxConfig['ground'], put: (patch: Partial<San
   const shiftOk = shiftAvailable(g);
   const shift = toggle('뱀서 전환 — 많은 적·분대 레벨·전술', g.survivorShift && shiftOk, (v) => put({ survivorShift: v }), `${prefix}survivorShift`);
   shift.disabled = !shiftOk;
-  shift.title = shiftOk ? '경험치 조각으로 분대 레벨이 오르고, 레벨마다 전술을 고른다' : '응답회 시험·비밀 작전·기지 방어전에는 넣지 않는다';
+  shift.title = shiftOk ? RULE_HELP.shift : '응답회 시험·비밀 작전·기지 방어전에는 넣지 않는다';
   const cells = toggle('체력 칸 [시험]', g.hpCells, (v) => put({ hpCells: v }), `${prefix}hpCells`);
   cells.title = '대원 체력이 3칸이 되고, 한 번 맞으면 1칸이 닳는다. 뱀서 전환과 함께 켤 수 있다';
   const people = toggle('일반인이 함께 나온다', g.bystanders, (v) => put({ bystanders: v }), `${prefix}bystanders`);
   const orders = toggle('장교의 지휘 명령', g.commandOrders, (v) => put({ commandOrders: v }), `${prefix}commandOrders`);
-  orders.title = '분대에 장교(소위 이상)가 있으면 병과마다 다른 명령을 저절로 내리고, 쓰러지면 다음 장교가 이어받는다';
+  orders.title = RULE_HELP.orders;
   out.push(shift, cells, people, orders);
   if (shiftOk && g.survivorShift) {
     out.push(select('분대 특기 (고유 스킬)', g.specialty, [['none', '없음'] as const, ...SQUAD_SPECIALTIES.map((s) => [s.id, `${s.name} · ${s.skill.name}`] as const)], (v) => put({ specialty: v }), `${prefix}specialty`));

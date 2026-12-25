@@ -307,7 +307,7 @@ describe('명령의 효과', () => {
     expect(high.s.command!.order).toBeNull();
   });
 
-  it('버텨라: 한 칸 남은 대원이 둘이거나 방금 누가 쓰러졌을 때 나간다', () => {
+  it('버텨라: 한 칸 남은 대원이 둘이거나, 방금 누가 쓰러졌거나, 분대가 몰아 맞았을 때 나간다', () => {
     const squad = [man('l', 'support', 4), man('b', 'heavy', 1), man('c', 'assault', 1)];
     const s = field(squad, { hpCells: true });
     s.squad[1].hp = 1;
@@ -319,6 +319,7 @@ describe('명령의 효과', () => {
     expect(order(t)?.id).toBe('order_hold');
     const late = field(squad, { hpCells: true });
     down(late, 2);
+    late.command!.taken = late.stats.damageTaken; // 쓰러질 때 잃은 칸은 아래 시험에서 따로 본다
     run(late, COMMAND.hold.downedSec + 0.1);
     expect(order(late)).toBeUndefined();
     // 칸 규칙이 꺼진 런은 최대 체력의 비율로 본다
@@ -328,6 +329,28 @@ describe('명령의 효과', () => {
     expect(order(old)).toBeUndefined();
     old.squad[2].hp -= 1;
     expect(order(old)?.id).toBe('order_hold');
+  });
+
+  it.each([true, false])('버텨라: 분대가 5초 안에 두 칸을 잃으면 나가고, 5초가 지난 손실은 세지 않는다 (칸 규칙 %s)', (cells) => {
+    const { lossCells, lossSec } = COMMAND.hold;
+    expect([lossCells, lossSec]).toEqual([2, 5]);
+    const start = () => {
+      const s = field([man('l', 'support', 4), man('b', 'heavy', 1), man('c', 'assault', 1)], cells ? { hpCells: true } : {});
+      for (const m of s.squad) if (!cells) m.hp = m.maxHp = 1000;
+      return s;
+    };
+    // 칸 규칙이 꺼진 런은 한 칸을 체력 hpPerCell 로 본다. 방어로 줄어도 넘게 넉넉히 맞힌다
+    const lose = (s: RunState, i: number): void => hit(s, i, cells ? 5 : s.balance.hpCells.hpPerCell * 1.2);
+    const one = start();
+    lose(one, 1);
+    expect(order(one)).toBeUndefined();
+    lose(one, 2);
+    expect(order(one)?.id).toBe('order_hold');
+    const slow = start();
+    lose(slow, 1);
+    run(slow, lossSec + 0.1);
+    lose(slow, 2);
+    expect(order(slow)).toBeUndefined();
   });
 
   it.each([true, false])('버텨라: 도는 동안 아무도 쓰러지지 않고, 대위부터는 끝날 때 가장 위험한 한 명이 회복한다 (칸 규칙 %s)', (cells) => {

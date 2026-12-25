@@ -46,6 +46,9 @@ export interface CommandRun {
   /** 분대가 지금까지 쓰러진 횟수, 누가 방금 쓰러졌다고 볼 남은 시간(초) */
   downs: number;
   downLeft: number;
+  /** 분대가 지금까지 잃은 체력(칸)과, 아직 lossSec 초가 지나지 않은 손실들 [남은 시간(초), 잃은 양] */
+  taken: number;
+  losses: [left: number, amount: number][];
   /** 돌격 앞으로: 적 id → 마지막으로 밀린 틱 */
   pushed: Map<number, number>;
 }
@@ -100,6 +103,8 @@ export function createCommand(state: RunState): CommandRun | null {
     vacant: false,
     downs: 0,
     downLeft: 0,
+    taken: state.stats.damageTaken,
+    losses: [],
     pushed: new Map(),
   };
 }
@@ -109,6 +114,7 @@ export function updateCommand(state: RunState, dt: number): void {
   const c = state.command;
   if (!c) return;
   watchDowns(state, c, dt);
+  watchLosses(state, c, dt);
   succeed(state, c, dt);
   const m = state.squad[c.index];
   if (m?.state !== 'active') return;
@@ -130,6 +136,15 @@ function watchDowns(state: RunState, c: CommandRun, dt: number): void {
   for (const s of state.squad) downs += s.downedCount;
   c.downLeft = downs > c.downs ? COMMAND.hold.downedSec : Math.max(0, c.downLeft - dt);
   c.downs = downs;
+}
+
+/** 분대가 최근에 잃은 체력을 센다 (버텨라의 조건). 회복은 빼지 않는다 */
+function watchLosses(state: RunState, c: CommandRun, dt: number): void {
+  for (const l of c.losses) l[0] -= dt;
+  if (c.losses.length > 0 && c.losses[0][0] <= 1e-9) c.losses = c.losses.filter((l) => l[0] > 1e-9);
+  const { damageTaken } = state.stats;
+  if (damageTaken > c.taken) c.losses.push([COMMAND.hold.lossSec, damageTaken - c.taken]);
+  c.taken = damageTaken;
 }
 
 /** 지휘하던 대원이 쓰러지면 걸려 있던 명령이 끊기고 delaySec 뒤 다음 대원이 맡는다. 원래 분대장이 일어나면 바로 돌아온다 */
@@ -179,6 +194,13 @@ function endangered(state: RunState, s: Soldier): boolean {
   return s.state === 'active' && s.hp <= (cellsOn(state) ? COMMAND.hold.lowCells : s.maxHp * COMMAND.hold.lowFrac);
 }
 
+/** 분대가 짧은 동안 몰아 맞았는가 */
+function battered(state: RunState, c: CommandRun): boolean {
+  const { lossCells } = COMMAND.hold;
+  const need = cellsOn(state) ? lossCells : lossCells * state.balance.hpCells.hpPerCell;
+  return c.losses.reduce((n, l) => n + l[1], 0) >= need;
+}
+
 /** 겨눌 수 있는 적인가. 흰빛 막을 두른 보스에게는 사격이 듣지 않는다 (bossRelief.ts 와 같은 규칙) */
 function aimable(e: Enemy): boolean {
   return e.alive && !e.suppressed && (e.ai?.wardLeft ?? 0) <= 0;
@@ -205,7 +227,7 @@ function called(state: RunState, c: CommandRun, m: Soldier, id: CommandOrderId):
     case 'order_focus':
       return focusTarget(state, m) !== null;
     case 'order_hold':
-      return c.downLeft > 0 || state.squad.filter((s) => endangered(state, s)).length >= COMMAND.hold.lowCount;
+      return c.downLeft > 0 || battered(state, c) || state.squad.filter((s) => endangered(state, s)).length >= COMMAND.hold.lowCount;
     case 'order_cover':
       return crowded(state, m, COMMAND.cover);
     case 'order_link':

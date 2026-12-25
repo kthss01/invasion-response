@@ -55,6 +55,19 @@ export function alienStage(c: CampaignState): number {
   return strategyAlienStage(c);
 }
 
+/** 마주친 급을 적는 조우 기록의 열쇠 (CampaignState.encountered). 요격에 나서거나 추락지·착륙지로 출격하면 적힌다 */
+export const ufoSightKey = (cls: UfoClass): string => `ufo:${cls}`;
+
+/** 지금까지 마주친 비행체의 급: 조우 기록, 교전한 접촉, 파일럿의 출격 기록, 잃은 요격기, 지도에 있거나 나가 있는 회수 작전 */
+export function metUfoClasses(c: Pick<CampaignState, 'encountered' | 'contacts' | 'pilots' | 'interceptorMemorial' | 'missions' | 'activeMission'>): Set<UfoClass> {
+  const met = new Set((Object.keys(UFO_NAMES) as UfoClass[]).filter((u) => c.encountered?.includes(ufoSightKey(u))));
+  for (const k of c.contacts) if (k.engaged) met.add(k.ufoClass);
+  for (const p of c.pilots) for (const s of p.log ?? []) met.add(s.ufoClass);
+  for (const l of c.interceptorMemorial) met.add(l.ufoClass);
+  for (const m of [...c.missions, ...(c.activeMission ? [c.activeMission.offer] : [])]) if (m.ufoClass) met.add(m.ufoClass);
+  return met;
+}
+
 /** 이 단계에 일반 접촉으로 나올 수 있는 비행체 등급 */
 export function ufoClassesAt(stage: number): UfoClass[] {
   return (Object.entries(UFO_FIRST_STAGE) as [UfoClass, number][]).filter(([, s]) => stage >= s).map(([k]) => k);

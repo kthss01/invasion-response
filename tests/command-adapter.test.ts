@@ -1,7 +1,8 @@
 // 지휘소 어댑터: 캠페인 전략층 → 지구 상황판 뷰 모델(04 7.7), 감시 진행 → 전략층 사건 카드.
 import { describe, expect, it } from 'vitest';
-import { advanceCommand, airResultAlert, campaignToCommandVm, contactAlert, createCommandClock, newStoryAlerts, pruneAlerts, reportView, strategyAlerts } from '../src/app/commandAdapter';
-import { applyAirReport, newCampaign, passDays } from '../src/meta';
+import { advanceCommand, airResultAlert, campaignToCommandVm, contactAlert, createCommandClock, interceptTarget, newStoryAlerts, pruneAlerts, reportView, strategyAlerts, ufoIdentified, UFO_UNKNOWN_NAME } from '../src/app/commandAdapter';
+import { itemName } from '../src/content/content';
+import { applyAirReport, missionGains, newCampaign, parseSave, passDays, resourceShortages, serializeSave, ufoSightKey, type CampaignState, type UfoContactState } from '../src/meta';
 import { contactExpired, createCouncilMission, createResourceMission, launchSatellite, runMonthlyReport, strategySchedule, type StrategyEvent } from '../src/meta/strategy';
 import { canLaunchSatellite, missionCategory, regionById } from '../src/presentation/command/model';
 import type { AirReport } from '../src/squad/contract';
@@ -178,7 +179,82 @@ describe('지휘소 뷰 모델 (실제 전략층)', () => {
   });
 });
 
+describe('비행체의 정체 (처음 보는 급은 이름과 위협을 가린다)', () => {
+  const contact = (over: Partial<UfoContactState> = {}): UfoContactState => ({ id: 'ufo_x', ufoClass: 'transport', bossHpFrac: 1, detectedDay: 0, endsDay: 1, engaged: false, regionId: 'eu-west', detected: true, purpose: 'scout', ...over });
+  const sortie = { day: 3, ufoClass: 'transport', outcome: 'shotDown', craft: '1호기', escortKills: 4, xp: 10 } as const;
+  /** 17 형식 저장으로 되돌려 다시 연다 (조우 기록이 없던 때) */
+  const reopen = (c: CampaignState, version = 17): CampaignState => {
+    const file = JSON.parse(serializeSave(c, '2026-01-01T00:00:00.000Z')) as { schemaVersion: number; campaign: Partial<CampaignState> };
+    file.schemaVersion = version;
+    if (version < 18) delete file.campaign.encountered;
+    const r = parseSave(JSON.stringify(file));
+    if (r.status !== 'success') throw new Error(r.status);
+    return r.campaign;
+  };
+
+  it('옛 저장: 파일럿이 격추했던 급은 이전할 때 조우 기록에 적히고, 만난 적 없는 급은 그대로 모른다', () => {
+    const c = newCampaign(3);
+    c.pilots[0].log = [sortie];
+    const back = reopen(c);
+    expect(back.encountered).toContain(ufoSightKey('transport'));
+    expect(ufoIdentified(back, contact())).toBe(true);
+    expect(ufoIdentified(back, contact({ ufoClass: 'warship' }))).toBe(false);
+  });
+
+  it('이미 18 형식인 저장도 파일럿 기록과 남은 회수 작전의 급은 안다', () => {
+    const c = newCampaign(3);
+    expect(ufoIdentified(c, contact())).toBe(false);
+    c.pilots[0].log = [sortie];
+    expect(ufoIdentified(reopen(c, 18), contact())).toBe(true);
+    const d = newCampaign(3);
+    d.missions.push({ id: 'landed_1', origin: 'landed', kind: 'eliminate', title: '착륙지', region: '착륙지', difficulty: 1, story: false, rewards: {}, threatOnIgnore: 0, seed: 1, ufoClass: 'abductor' });
+    expect(ufoIdentified(d, contact({ ufoClass: 'abductor' }))).toBe(true);
+  });
+
+  it('위성 사냥선 카드는 제목과 뷰 모델이 같은 말을 한다', () => {
+    const c = newCampaign(11);
+    c.contacts.push(contact({ ufoClass: 'hunter', purpose: 'huntSatellite' }));
+    const view = campaignToCommandVm(c, createCommandClock()).contacts.find((k) => k.id === 'ufo_x')!;
+    expect(contactAlert(createCommandClock(), c, c.contacts.at(-1)!).title).toContain('위성 사냥선');
+    expect(view.ufoName).toBe('위성 사냥선');
+  });
+
+  it('요격기 선택 창: 모르는 급은 이름을 가리고 급을 넘기지 않는다', () => {
+    const c = newCampaign(11);
+    expect(interceptTarget(c, contact())).toEqual({ ufoName: UFO_UNKNOWN_NAME });
+    c.encountered = [ufoSightKey('transport')];
+    expect(interceptTarget(c, contact())).toEqual({ ufoName: '수송선', ufoClass: 'transport' });
+  });
+});
+
 describe('자원 미션·놓친 작전 (결정 51)', () => {
+  it('보상 줄은 성공하면 받는 것을 모두 적는다 (무기 파편, 비행체 부품)', () => {
+    const c = newCampaign(11);
+    const offer = createResourceMission(c, 'salvage')!;
+    c.missions.push(offer, { ...offer, id: 'debris_1', origin: 'debris', kind: 'recover', ufoClass: 'transport', rewards: { alloy: 45 } });
+    for (const m of campaignToCommandVm(c, createCommandClock()).missions) {
+      const gains = missionGains(c.missions.find((x) => x.id === m.id)!);
+      for (const [k, n] of Object.entries(gains)) expect(m.rewardsText, m.id).toContain(`${itemName(k)} +${n}`);
+    }
+    expect(missionGains(offer).fragment).toBeGreaterThan(0);
+  });
+
+  it('"채울 수 있다"는 정말 채워지는 재료에만 쓴다. 모자라지만 이것만으로 부족하면 보탬이 된다고 한다', () => {
+    const say = (left: number): string => {
+      const c = newCampaign(11);
+      const offer = createResourceMission(c, 'salvage')!;
+      c.missions.push(offer);
+      c.materials.alloy = 0;
+      const short = resourceShortages(c).find((s) => s.key === 'alloy')!;
+      // 작전 하나로 left 만큼 남도록 가진 합금을 맞춘다
+      offer.rewards = { alloy: Math.max(1, short.shortBy - left) };
+      return strategyAlerts(createCommandClock(), c, [{ kind: 'resourceMission', missionId: offer.id, origin: 'salvage', regionId: offer.regionId! }])[0].body[0];
+    };
+    expect(say(0)).toMatch(/외계 합금.*채울 수 있다/);
+    expect(say(1)).not.toMatch(/외계 합금.*채울 수 있다/);
+    expect(say(1)).not.toMatch(/\(를\)/);
+  });
+
   it('자원 미션: 자원 분류 핀, 브리핑 재료 힌트(모자람 표시), 생길 때 카드', () => {
     const c = newCampaign(11);
     c.materials.alloy = 0;

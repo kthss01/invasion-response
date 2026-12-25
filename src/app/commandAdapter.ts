@@ -5,6 +5,7 @@
 //   사건이 있으면 그 시각(자정 또는 시한)에서 멈추고 사건 카드
 // - 지역이 없는 옛 접촉·작전(저장 형식 6 이전)만 ID 해시·본부 지역으로 놓는다.
 import { withCellText } from '../content/cellText';
+import { itemName } from '../content/content';
 import { missionIntel } from '../presentation/base/missionIntel';
 import { fatigueStage } from '../content/fatigue';
 import { CAMPAIGN_START_HOUR, findResearch } from '../content/research';
@@ -14,6 +15,7 @@ import { STORY_MISSIONS, findRegionByName } from '../content/missions';
 import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
+import { withJosa } from '../core/josa';
 import { deliver, type NewsItem } from './alertDesk';
 import { hqView, type HqBriefing } from './hqSummary';
 import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
@@ -30,7 +32,10 @@ import {
   type IncidentResult,
   nextIncidentHour,
   listFoundry,
+  metUfoClasses,
+  missionGains,
   missionResourceHints,
+  monthlyLeaveCap,
   pilotOf,
   readyInterceptors,
   resourceShortages,
@@ -145,11 +150,12 @@ function missionRegion(regionName: string, story: boolean): RegionId {
   return (area && AREA_TO_REGION[area]) || HQ_REGION;
 }
 
-function materialText(rewards: Partial<Record<string, number>>): string[] {
-  const names: Record<string, string> = { sample: '에너지 시료', alloy: '외계 합금', core: '동력 핵' };
-  return Object.entries(rewards)
-    .filter(([, n]) => (n ?? 0) > 0)
-    .map(([k, n]) => `${names[k] ?? k} +${n}`);
+/** 카드의 보상 줄: 성공하면 받는 것 모두 (기본 보상, 무기 파편과 비행체 부품 같은 추가 재료, 인력) */
+function rewardTexts(m: MissionOffer): string[] {
+  return [
+    ...Object.entries(missionGains(m)).map(([k, n]) => `${itemName(k)} +${n}`),
+    ...(m.staffReward ? [`${m.staffReward.kind === 'scientists' ? '과학자' : '기술자'} +${m.staffReward.count}`] : []),
+  ];
 }
 
 function scheduled(c: CampaignState, hourOfDay: number): ScheduledView[] {
@@ -252,16 +258,21 @@ export function ufoName(k: Pick<UfoContactState, 'ufoClass'>): string {
   return UFOS[k.ufoClass]?.name ?? k.ufoClass;
 }
 
-/** 마주친 급을 적는 조우 기록의 열쇠 (CampaignState.encountered). 요격에 나서면 적힌다 */
-export const ufoSightKey = (cls: UfoContactState['ufoClass']): string => `ufo:${cls}`;
-
-/** 이 급의 비행체를 아는가: 이 접촉과 교전했거나 같은 급과 마주친 적이 있다 [잠정] */
-export function ufoIdentified(c: CampaignState, k: Pick<UfoContactState, 'ufoClass' | 'engaged'>): boolean {
-  return k.engaged || (c.encountered ?? []).includes(ufoSightKey(k.ufoClass));
+/**
+ * 이 급의 비행체를 아는가: 이 접촉과 교전했거나 같은 급과 마주친 적이 있다 [잠정].
+ * 위성을 노리는 접촉은 하는 일로 정체가 드러난다 (카드 제목이 이미 "위성 사냥선"이라고 말한다)
+ */
+export function ufoIdentified(c: CampaignState, k: Pick<UfoContactState, 'ufoClass' | 'engaged' | 'purpose'>): boolean {
+  return k.engaged || k.purpose === 'huntSatellite' || metUfoClasses(c).has(k.ufoClass);
 }
 
 /** 모르는 급의 이름 자리 */
 export const UFO_UNKNOWN_NAME = '미확인 비행체';
+
+/** 요격기 선택 창의 표적: 모르는 급이면 이름을 가리고, 급을 알아야 낼 수 있는 위협 줄(ufoClass)을 뺀다 */
+export function interceptTarget(c: CampaignState, k: UfoContactState): { ufoName: string; ufoClass?: UfoContactState['ufoClass'] } {
+  return ufoIdentified(c, k) ? { ufoName: ufoName(k), ufoClass: k.ufoClass } : { ufoName: UFO_UNKNOWN_NAME };
+}
 
 function contactView(c: CampaignState, k: UfoContactState, hour: number): ContactView {
   const identified = ufoIdentified(c, k);
@@ -421,7 +432,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
       title: m.title,
       regionId: missionPinRegion(c, m),
       hoursLeft: m.expiresAtHour === undefined ? null : Math.max(0, m.expiresAtHour - hour),
-      rewardsText: [...materialText(m.rewards), ...(m.staffReward ? [`${m.staffReward.kind === 'scientists' ? '과학자' : '기술자'} +${m.staffReward.count}`] : [])],
+      rewardsText: rewardTexts(m),
       panicIfIgnored: panicIfIgnored(c, m),
       site: m.region,
       difficulty: m.difficulty,
@@ -614,13 +625,16 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
       case 'resourceMission': {
         const m = c.missions.find((x) => x.id === e.missionId);
         const hints = m ? missionResourceHints(c, m) : [];
-        const need = hints.filter((h) => h.short).map((h) => h.name);
+        // "채운다"는 받으면 정말 막힌 것이 열리는 재료에만 쓴다. 모자라지만 이것만으로 부족하면 보탬이다
+        const fills = hints.filter((h) => h.unlocks).map((h) => h.name);
+        const helps = hints.filter((h) => h.short).map((h) => h.name);
+        const note = fills.length > 0 ? `지금 모자란 ${withJosa(fills.join('·'), '을')} 채울 수 있다.` : helps.length > 0 ? `지금 모자란 ${helps.join('·')}에 보탬이 된다.` : '놓쳐도 공포는 오르지 않는다.';
         out.push({
           id: id(),
           type: 'resourceMission',
           title: `${e.origin === 'salvage' ? '합금 수집' : '보급품 확보'} — ${regionName(e.regionId)}`,
           // 장소와 보상은 그림과 아래 표가 말한다
-          body: [need.length > 0 ? `지금 모자란 ${need.join('·')}을(를) 채울 수 있다.` : '놓쳐도 공포는 오르지 않는다.'],
+          body: [note],
           regionId: e.regionId,
           targetId: e.missionId,
           actions: missionActions(e.missionId),
@@ -846,6 +860,17 @@ export function newStoryAlerts(clock: CommandClock, before: CampaignState, after
 /** 월말 평가 며칠 전에 이탈 위험을 알리는가 [잠정] */
 export const PANIC_WARNING_DAYS = 5;
 
+/**
+ * 공포가 높은 지역의 월말 전망 (규칙: meta/strategy/report.ts). 위성이 지키는 지역은 판정 전에 공포가 내려가 떠나지 않는다.
+ * 돌보지 않은 곳은 반드시 떠나지만 한 달에 떠나는 수에 상한이 있고 판정 순서를 섞으므로, 곳마다는 "가장 크다"까지만 말한다
+ */
+function leaveOutlook(r: CampaignState['strategy']['regions'][number]): string {
+  if (r.panic < 5) return '한 번 더 흔들리면 위험하다.';
+  if (r.satellite === 'active') return '위성이 지키는 동안은 떠나지 않는다.';
+  if (r.satellite === 'launching') return '올린 위성이 평가 전에 궤도에 들면 버틴다.';
+  return r.neglected ? '돌보지 않은 곳. 떠날 위험이 가장 크다.' : '떠날지 남을지 반반이다.';
+}
+
 /** 월말 평가 전 이탈 경고 (결정 74): 달마다 한 번, 공포 4 이상인 지역이 있을 때. 대응할 시간이 남은 때 알려 준다 */
 export function panicWarningAlerts(clock: CommandClock, before: CampaignState, after: CampaignState): AlertView[] {
   const mark = 30 - PANIC_WARNING_DAYS;
@@ -860,10 +885,10 @@ export function panicWarningAlerts(clock: CommandClock, before: CampaignState, a
       type: 'panicWarning',
       title: `이탈 위험 — 월말 평가까지 ${days}일`,
       // 어느 지역인지는 아래 줄마다 나온다
-      body: ['공포 5로 평가를 맞으면 협약을 떠날 수 있다. 위성을 올리거나 그 지역 작전에 성공하면 공포가 내려간다.'],
+      body: [`공포 5로 평가를 맞으면 협약을 떠날 수 있다. 한 달에 많아야 ${monthlyLeaveCap(after)}곳이 떠난다. 위성을 올리거나 그 지역 작전에 성공하면 공포가 내려간다.`],
       news: risky.map((r) => ({
         tone: 'bad' as const,
-        text: r.panic >= 5 ? (r.neglected ? '돌보지 않은 곳. 이대로면 반드시 떠난다.' : '떠날지 남을지 반반이다.') : '한 번 더 흔들리면 위험하다.',
+        text: leaveOutlook(r),
         shifts: [{ regionId: r.id, name: regionName(r.id), before: clampPanic(r.panic), after: clampPanic(r.panic) }],
       })),
       regionId: risky[0].id,

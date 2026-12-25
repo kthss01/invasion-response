@@ -315,7 +315,7 @@ describe('회수 목표', () => {
     expect(s.phase).toBe('ended');
   });
 
-  it('후송기 도착 시각 전에는 잔해를 다 모아도 열리지 않고, 수송기도 그 시각보다 일찍 오지 않는다', () => {
+  it('수송기 도착 시각 전에는 잔해를 다 모아도 열리지 않고, 수송기도 그 시각보다 일찍 오지 않는다', () => {
     const s = createRunState(1, quietBalance(), testChapter({ ...RECOVER, extractionOpenTime: 30 }));
     const obj = s.objective as RecoverObjectiveState;
     tank(s);

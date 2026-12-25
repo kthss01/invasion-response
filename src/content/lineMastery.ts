@@ -36,10 +36,16 @@ export interface LineMasteryDef {
 const pct = (mul: number): string => `${mul < 1 ? '−' : '+'}${Math.round(Math.abs(mul - 1) * 100)}%`;
 const X = MASTERY_FX;
 
+/** 무기 단계를 따르는 피해를 숫자로: "20 (레이저 27, 펄스 36)" */
+export function tierDamageText(damage: number): string {
+  const at = (tier: 'laser' | 'pulse'): number => Math.round(damage * BALANCE.weaponTiers[tier].damageMul);
+  return `${damage} (레이저 ${at('laser')}, 펄스 ${at('pulse')})`;
+}
+
 /** 병과 → 갈래(CLASS_LINES 순서) → 칭호와 효과 */
 export const LINE_MASTERY: Readonly<Record<CombatClassId, readonly [LineMasteryDef, LineMasteryDef]>> = {
   assault: [
-    { title: '돌파 전문', stages: [`반경 ${BALANCE.squad.closeFireRadius} 안의 적에게 피해 ${pct(X.breach.closeDamageMul)}`, `돌입이 끝날 때 둘레 ${X.breach.burst.radius}의 적을 밀어내고 피해 ${X.breach.burst.damage} × 무기 단계`] },
+    { title: '돌파 전문', stages: [`반경 ${BALANCE.squad.closeFireRadius} 안의 적에게 피해 ${pct(X.breach.closeDamageMul)}`, `돌입이 끝날 때 둘레 ${X.breach.burst.radius}의 적을 밀어내고 피해 ${tierDamageText(X.breach.burst.damage)}`] },
     { title: '생존 전문', stages: [`막기 +${X.survival.defense}%: 맞을 공격을 ${everyNth(X.survival.defense / 100)} 더 막는다`, '보호막 1칸을 두르고 작전을 시작한다'] },
   ],
   heavy: [
@@ -47,7 +53,7 @@ export const LINE_MASTERY: Readonly<Record<CombatClassId, readonly [LineMasteryD
     { title: '제압 전문', stages: [`퍼짐 ${pct(X.gunner.spreadMul)}`, `탄창 ${pct(X.gunner.magazineMul)}`] },
   ],
   sniper: [
-    { title: '저격 전문', stages: [`엘리트·지휘 개체·보스에게 피해 ${pct(X.marksman.eliteDamageMul)}`, `정밀 사수 쿨다운 −${X.marksman.cooldownSec}초`] },
+    { title: '저격 전문', stages: [`정예·지휘 개체·보스에게 피해 ${pct(X.marksman.eliteDamageMul)}`, `정밀 사수 쿨다운 −${X.marksman.cooldownSec}초`] },
     { title: '엄호 전문', stages: [`사거리 ${pct(X.overwatch.rangeMul)}`, `엄호 경계 쿨다운 −${X.overwatch.cooldownSec}초, 경직탄 둘레 +${X.overwatch.staggerRadius}`] },
   ],
   support: [

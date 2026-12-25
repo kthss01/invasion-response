@@ -1,5 +1,6 @@
 // 스킬 트리 표시 모델 (결정 54, 07 9.3): 대원(또는 병과 미리보기) → 일병~소령 칸 상태와 능력 상세.
 // DOM 을 만들지 않는 순수 함수다. 능력 선택 규칙(가장 낮은 미선택 계급부터)은 메타 pendingAbilityRanks 를 따른다.
+import { withJosa } from '../../core/josa';
 import { cellRules, cellTrigger, classLines, withCellText } from '../../content/cellText';
 import { BALANCE, type SoldierMods } from '../../content/balance';
 import {
@@ -150,7 +151,7 @@ const CONDITION_TEXT: Record<AbilityCondition, string> = {
   enemiesNear: '반경 150 안에 적 3 이상',
   cluster: '밀집 지점(반경 85에 적 5 이상)',
   targetInRange: '사거리 안에 표적',
-  eliteInRange: '엘리트·지휘 개체·보스가 사거리 안',
+  eliteInRange: '정예·지휘 개체·보스가 사거리 안',
   enemyClose: '적이 반경 120 안',
   woundedAllyNear: '반경 220 안에 다친 대원',
   squadHpLow: '분대 HP가 낮을 때',
@@ -198,7 +199,7 @@ export function gunFitView(a: AbilityDef, gun: GunId): GunFitView {
   const def = findGun(gun);
   const gunName = def?.name ?? gun;
   if (!a.gunFit) return { fit: 'any', text: `총과 무관 (지금 총: ${gunName})` };
-  if (def && a.gunFit.families.includes(def.family)) return { fit: 'good', text: `${gunName}과(와) 잘 맞음 — ${a.gunFit.note}` };
+  if (def && a.gunFit.families.includes(def.family)) return { fit: 'good', text: `${withJosa(gunName, '과')} 잘 맞음 — ${a.gunFit.note}` };
   return { fit: 'none', text: `지금 총(${gunName})에서는 효과 없음 — ${a.gunFit.note}` };
 }
 
@@ -236,7 +237,7 @@ export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): Sta
   if (mods.rocketRadiusMul) out.push({ label: '로켓 폭발 반경', from: String(BALANCE.classKits.rocket.radius), to: String(Math.round(BALANCE.classKits.rocket.radius * mods.rocketRadiusMul)) });
   if (mods.rockets) out.push({ label: '한 번에 쏘는 로켓', from: '1', to: String(1 + mods.rockets) });
   if (mods.closeDamageMul) out.push({ label: '근거리 피해', from: '×1', to: `×${mods.closeDamageMul}` });
-  if (mods.eliteDamageMul) out.push({ label: '고가치 표적 피해', from: '×1', to: `×${mods.eliteDamageMul}` });
+  if (mods.eliteDamageMul) out.push({ label: '정예·보스 피해', from: '×1', to: `×${mods.eliteDamageMul}` });
   if (mods.invulnMul) out.push({ label: '피격 무적 시간', from: '×1', to: `×${cells ? Math.min(BALANCE.hpCells.mulMax, mods.invulnMul) : mods.invulnMul}` });
   out.push(...fxChanges(a.id, { gun, tier: s.loadout.weaponTier, cells }));
   return out;

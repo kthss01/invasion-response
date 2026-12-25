@@ -37,7 +37,7 @@ export {
 } from './offers';
 export { createCouncilRequest, fulfillCouncilRequest, requestBlock, requestRegionName, advanceRequests, grantStaff } from './requests';
 export type { RequestBlock } from './requests';
-export { runMonthlyReport, reportGrade, monthlyUpkeep, areaPersonnel, fundingPreview } from './report';
+export { runMonthlyReport, reportGrade, monthlyLeaveCap, monthlyUpkeep, areaPersonnel, fundingPreview } from './report';
 export { advanceStrategyDay, expireOffers, isStrategyOffer, placeContact, contactExpired, contactResult, ignoreAbductionGroup, missionResultPanic } from './day';
 export { strategyOverview, panicIfIgnored, councilRequestViews, satelliteOrderView } from './overview';
 export { facilityFundsMul, instantResearch, trainingCostMul, trainingCost, airCostMul, scaleCost } from './bonuses';

@@ -57,7 +57,7 @@ export function timeoutDispatchTick(state: RunState): number {
   return Math.max(0, timeLimitTick(state) - toTicks(state, state.balance.dropship.objectiveArrive));
 }
 
-/** 목표 달성 자동 호출 조건. 회수 목표는 필요한 잔해를 모으면 부른다(도착은 후송기 도착 시각 이후) */
+/** 목표 달성 자동 호출 조건. 회수 목표는 필요한 잔해를 모으면 부른다(도착은 수송기 도착 시각 이후) */
 function objectiveDispatchReady(state: RunState): boolean {
   const o = state.objective;
   if (o.kind === 'recover') return o.collected >= o.need;
@@ -67,7 +67,7 @@ function objectiveDispatchReady(state: RunState): boolean {
 
 /**
  * 수송기 호출. 이미 불렀으면 아무 일도 없다(요청은 취소할 수 없다). 착륙 지점은 pickLandingZone.
- * 도착: 목표 달성 objectiveArrive(회수 목표는 후송기 도착 시각보다 일찍 오지 않음), 요청 requestArrive, 제한 시간은 제한 시각.
+ * 도착: 목표 달성 objectiveArrive(회수 목표는 수송기 도착 시각보다 일찍 오지 않음), 요청 requestArrive, 제한 시간은 제한 시각.
  */
 export function callDropship(state: RunState, cause: DropshipCause): DropshipState | null {
   if (state.dropship || state.outcome || state.objective.kind === 'defend') return null; // 기지 방어전에는 수송기가 없다

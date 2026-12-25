@@ -27,9 +27,9 @@ describe('목표 HUD 문구', () => {
   it('회수: 개수 → 후송 이동', () => {
     const s = createRunState(1, quietBalance(), CHAPTERS[1]);
     const o = s.objective as RecoverObjectiveState;
-    expect(objectiveLine(s)).toEqual({ text: '목표: 잔해 회수 0 / 5', progress: 0 });
+    expect(objectiveLine(s)).toEqual({ text: '목표: 조각 회수 0 / 5', progress: 0 });
     o.collected = 5;
-    expect(objectiveLine(s).text).toBe('목표: 후송기 도착 대기 — 2:30');
+    expect(objectiveLine(s).text).toBe('목표: 수송기 도착 대기 — 2:30');
     o.extractionOpen = true;
     expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동');
     expect(timeLeftText(s)).toBe('남은 시간 5:00');
@@ -39,15 +39,15 @@ describe('목표 HUD 문구', () => {
     const s = createRunState(1, quietBalance(), DEBRIS_OPERATION);
     const o = s.objective as RecoverObjectiveState;
     o.collected = 3;
-    expect(objectiveLine(s)).toEqual({ text: '목표: 잔해 회수 3 / 5', progress: 0.6 });
+    expect(objectiveLine(s)).toEqual({ text: '목표: 조각 회수 3 / 5', progress: 0.6 });
     o.collected = 5;
-    expect(objectiveLine(s).text).toBe('목표: 후송기 도착 대기 — 1:50 · 남은 조각 4 (하나마다 합금 +4)');
+    expect(objectiveLine(s).text).toBe('목표: 수송기 도착 대기 — 1:50 · 남은 조각 4 (하나마다 합금 +4)');
     o.extractionOpen = true;
     expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동 · 남은 조각 4 (하나마다 합금 +4)');
-    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toBe('잔해 9개 중 5개를 회수해 후송했다.');
+    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toBe('조각 9개 중 5개를 회수해 돌아왔다.');
     o.collected = 9;
     expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동');
-    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toBe('잔해를 모두 회수해 후송했다.');
+    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toBe('조각을 모두 회수해 돌아왔다.');
   });
 
   it('추가 조각은 알림이 따로 나오고, 필요한 조각은 목표 줄만 센다', () => {
@@ -84,7 +84,7 @@ describe('목표 HUD 문구', () => {
     expect(eventNotice({ type: 'shieldBroken', x: 0, y: 0 })).toContain('보호막');
     expect(eventNotice({ type: 'pulse', x: 0, y: 0, radius: 1 })).toBeNull();
     const s = createRunState(1, BALANCE);
-    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toContain('후송');
+    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toContain('돌아왔다');
     expect(outcomeReason(s, { result: 'victory', reason: 'captured' })).toContain('확보');
     expect(outcomeReason(s, { result: 'defeat', reason: 'timeout' })).toContain('6:00');
     expect(formatClock(61.9)).toBe('1:01');

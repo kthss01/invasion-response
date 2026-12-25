@@ -1,4 +1,5 @@
 // 작전 목표의 HUD·디브리핑 문구를 상태에서 계산한다. DOM·Canvas 를 쓰지 않는 순수 함수라 테스트할 수 있다.
+import { withJosa } from '../core/josa';
 import { CHAPTER_ENEMY_NAMES, CIVILIAN_NAME, ELITE_NAME } from '../content/campaignText';
 import type { ObjectiveLoot } from '../content/chapters';
 import type { CommandOrderId } from '../content/commandOrders';
@@ -166,12 +167,12 @@ export function objectiveLine(state: RunState): ObjectiveLine {
       return { text: `목표: 제어반을 꺼 조종실 격문 열기 ${o.cut} / ${o.consoles.length}`, progress: o.consoles.reduce((n, c) => n + holdFrac(c), 0) / o.consoles.length };
     }
     case 'recover': {
-      if (o.collected < o.need) return { text: `목표: 잔해 회수 ${o.collected} / ${o.need}`, progress: o.collected / o.need };
-      if (o.extracted) return { text: '목표 달성: 후송 완료', progress: 1 };
+      if (o.collected < o.need) return { text: `목표: 조각 회수 ${o.collected} / ${o.need}`, progress: o.collected / o.need };
+      if (o.extracted) return { text: '목표 달성: 탈출 완료', progress: 1 };
       const spare = spareText(o);
       if (!o.extractionOpen) {
         const left = o.extractionOpenTick * state.balance.run.fixedDt - state.time;
-        return { text: `목표: 후송기 도착 대기 — ${formatClock(Math.ceil(left))}${spare}`, progress: 1 };
+        return { text: `목표: 수송기 도착 대기 — ${formatClock(Math.ceil(left))}${spare}`, progress: 1 };
       }
       return { text: `목표: ${ship ?? '후송 지점으로 이동'}${spare}`, progress: 1 };
     }
@@ -217,7 +218,7 @@ export function eventNotice(ev: GameEvent): string | null {
       if (ev.bonus) return `조각을 모두 거뒀다${ev.extra ? ` — ${lootText(ev.extra)}` : ''}, ${lootText(ev.bonus)}.`;
       return ev.extra ? `추가 조각 확보 — ${lootText(ev.extra)}.` : null;
     case 'extractionOpen':
-      return '잔해 회수 완료. 후송 지점이 열렸다 — 표시된 지점으로 이동하라.';
+      return '조각 회수 완료. 후송 지점이 열렸다 — 표시된 지점으로 이동하라.';
     case 'extractionCalled':
       if (ev.cause === 'abort') return '철수 승인. 수송기를 보낸다 — 쓰러진 대원을 업고 착륙 지점으로. 두고 가면 전사한다.';
       if (ev.cause === 'timeout') return '작전 시간 초과. 수송기가 착륙 지점으로 온다 — 타지 못한 대원은 남는다.';
@@ -260,7 +261,7 @@ export function eventNotice(ev: GameEvent): string | null {
     case 'allyArrived':
       return `${ev.name} ${ev.count}명이 도착했다.`;
     case 'allyGroupLost':
-      return `${ev.name}가 모두 쓰러졌다. 곁에 머물면 일으킬 수 있다.`;
+      return `${withJosa(ev.name, '이')} 모두 쓰러졌다. 곁에 머물면 일으킬 수 있다.`;
     case 'deviceLost':
       return ev.key ? '지휘실이 함락됐다.' : `${ev.name} 상실 — 적이 더 몰려온다.`;
     case 'coreStopped':
@@ -282,9 +283,6 @@ const ORDER_SHOUT: Readonly<Record<CommandOrderId, string>> = {
   order_link: '정신 연결. 내 눈으로 겨눠라.',
 };
 
-/** 받침에 맞춘 주격 조사 */
-const subject = (word: string): string => `${word}${(word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? '이' : '가'}`;
-
 /**
  * 지휘 명령과 지휘 승계의 무전 글. 이름이 있어야 해서 상태와 함께 읽는다 (eventNotice 는 이벤트만 본다).
  * 지휘관이 쓰러진 순간은 '대원이 쓰러졌다' 알림이 이미 말하므로, 여기서는 지휘가 넘어가는 순간을 알린다.
@@ -299,8 +297,8 @@ export function commandRadio(state: RunState, events: readonly GameEvent[]): str
     if (ev.type === 'commandOrder') out.push(`${who(ev.index)}: ${ORDER_SHOUT[ev.id]}`);
     else if (ev.type === 'commandHandover') {
       if (ev.to < 0) out.push('지휘 공백 — 지휘를 이어받을 대원이 없다. 명령이 끊긴다.');
-      else if (ev.back) out.push(`분대장 복귀 — ${subject(who(ev.to))} 다시 지휘한다.`);
-      else out.push(`지휘 공백 — ${subject(who(ev.to))} 지휘를 넘겨받는다.`);
+      else if (ev.back) out.push(`분대장 복귀 — ${withJosa(who(ev.to), '이')} 다시 지휘한다.`);
+      else out.push(`지휘 공백 — ${withJosa(who(ev.to), '이')} 지휘를 넘겨받는다.`);
     }
   }
   return out;
@@ -311,7 +309,7 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
   if (outcome.result === 'victory') {
     switch (outcome.reason) {
       case 'boss':
-        return `${bossName(state)}를 제거했다.`;
+        return `${withJosa(bossName(state), '을')} 제거했다.`;
       case 'rescued':
         if (state.objective.kind === 'rescue' && state.objective.def.evac) {
           return `${CIVILIAN_NAME} ${state.objective.civilians.length}명 중 ${state.objective.boarded.length}명을 수송기에 태웠다.`;
@@ -331,9 +329,9 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
         return '확산기를 멈췄다.';
       case 'extracted':
         if (state.objective.kind === 'recover' && state.objective.collected < state.objective.debris.length) {
-          return `잔해 ${state.objective.debris.length}개 중 ${state.objective.collected}개를 회수해 후송했다.`;
+          return `조각 ${state.objective.debris.length}개 중 ${state.objective.collected}개를 회수해 돌아왔다.`;
         }
-        return '잔해를 모두 회수해 후송했다.';
+        return '조각을 모두 회수해 돌아왔다.';
       case 'captured':
         return `${ELITE_NAME}를 산 채로 확보했다.`;
     }

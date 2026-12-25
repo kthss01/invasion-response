@@ -37,7 +37,7 @@ export interface RecoverObjectiveState {
   collected: number;
   need: number; // 수송기를 부르는 데 필요한 잔해 수. 넘겨 주운 것은 추가 조각이다
   extraction: { x: number; y: number; radius: number };
-  extractionOpenTick: number; // 후송기 도착 틱 (이 틱 전에는 필요한 잔해를 다 모아도 열리지 않음)
+  extractionOpenTick: number; // 수송기 도착 틱 (이 틱 전에는 필요한 잔해를 다 모아도 열리지 않음)
   extractionOpen: boolean; // 필요한 만큼 줍고 도착 틱이 지나면 열린다
   extracted: boolean; // 승리 조건 충족
 }
@@ -448,7 +448,7 @@ export function tickEliteGuard(state: RunState, t: Enemy, sm: { kind: EnemyKind;
 }
 
 /**
- * 목표 달성 여부 (탈출 전). 생존(섬멸)은 지휘체 처치, 회수는 필요한 잔해 수거 + 후송기 도착 시각, 포획은 확보.
+ * 목표 달성 여부 (탈출 전). 생존(섬멸)은 지휘체 처치, 회수는 필요한 잔해 수거 + 수송기 도착 시각, 포획은 확보.
  * 달성하면 수송기가 오고(dropship.ts), 타고 떠나야 작전 성공이다(설계 8절·12.1).
  */
 export function objectiveAchieved(state: RunState): boolean {

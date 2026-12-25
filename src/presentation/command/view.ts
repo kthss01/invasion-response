@@ -675,7 +675,7 @@ function regionCard(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbac
     r.satellite === 'active' ? 'good' : r.satellite === 'none' ? 'warn' : '',
   );
   fact('월 지원금', r.satellite === 'active' ? `+${r.funding}` : `${r.funding} (위성 필요)`, r.satellite === 'active' ? 'good' : 'muted');
-  fact('방치 표시', r.neglected ? '있음 — 공포 5면 월말 이탈' : '없음', r.neglected ? 'bad' : 'muted');
+  fact('방치 표시', r.neglected ? (r.satellite === 'active' ? '있음 — 위성이 있는 동안은 버틴다' : '있음 — 공포 5면 월말에 떠날 위험이 가장 크다') : '없음', r.neglected ? 'bad' : 'muted');
   body.append(dl);
 
   if (!r.left && r.satellite === 'none') {

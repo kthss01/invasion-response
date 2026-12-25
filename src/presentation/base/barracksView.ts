@@ -2,6 +2,7 @@
 // 고르는 것(병과, 진급 능력)은 명단 위의 띠에 그림으로 크게 놓고, 대원 상세는 능력 장면과 장비 그림으로 읽힌다 (18 문서 7절).
 // 순수 렌더 함수이고 행동은 콜백으로만 알린다.
 import './barracks.css';
+import { withJosa } from '../../core/josa';
 import { cellPips, guardText, soldierCells } from '../cells/soldierCells';
 import { classLines } from '../../content/cellText';
 import { abilityOptions, findAbility, isOfficerRank, type CombatClassId } from '../../content/classes';
@@ -192,7 +193,7 @@ function promotionPanel(p: PromotionView, s: SoldierRecord, cb: BaseCallbacks): 
     const [mine, other] = [p.choices[i], p.choices[1 - i]];
     const ok = button('확정', () => cb.onPromote(s.id, mine.id), 'ui-btn primary promo-confirm-btn');
     confirm.replaceChildren(
-      el('span', 'tone-danger', `${mine.name}을(를) 고릅니다. ${other.name}은(는) 고를 수 없게 됩니다. 되돌릴 수 없습니다.`),
+      el('span', 'tone-danger', `${withJosa(mine.name, '을')} 고릅니다. ${withJosa(other.name, '은')} 고를 수 없게 됩니다. 되돌릴 수 없습니다.`),
       button('취소', () => pick(null), 'ui-btn ghost promo-cancel'),
       ok,
     );
@@ -411,7 +412,7 @@ function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiSta
     confirm.dataset.class = pick.classId;
     const act = el('div', 'class-confirm-act');
     act.append(
-      el('span', 'tone-danger', `${s.name}을(를) ${CLASS_NAMES[pick.classId]}(으)로 확정합니다. 되돌릴 수 없습니다.`),
+      el('span', 'tone-danger', `${withJosa(s.name, '을')} ${withJosa(CLASS_NAMES[pick.classId], '으로')} 확정합니다. 되돌릴 수 없습니다.`),
       button('취소', () => cb.onPickClass?.(null), 'ui-btn ghost class-cancel'),
       button(`${CLASS_NAMES[pick.classId]} 확정`, () => cb.onChooseClass?.(s.id, pick.classId), 'ui-btn primary class-confirm-btn'),
     );

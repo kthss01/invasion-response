@@ -13,7 +13,7 @@ import { GUN_CRAFT_COST, findGun, gunAllowed, gunItemId, isGunId, isTargetPriori
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { AIR_MISSILES, DEFAULT_AIR_MISSILE, DEFAULT_AIR_WEAPON, PILOT_SKILL_EFFECT } from '../content/aircraft';
-import { startingInterceptors } from './air';
+import { metUfoClasses, startingInterceptors, ufoSightKey } from './air';
 import { INTERCEPTOR_ORDERS } from '../content/ufos';
 import { PILOT_LOG_MAX, startingPilots } from './pilots';
 import { findPerk } from '../content/pilotPerks';
@@ -368,6 +368,8 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
   let campaign: CampaignState;
   try {
     campaign = validateCampaign(migrated.campaign, repaired);
+    // 비행체의 조우 기록은 17 → 18 무렵에 생겼다. 옛 저장은 남은 기록에서 마주친 급을 채워, 격추했던 급이 "처음 보는 급"이 되지 않게 한다
+    if (version < UFO_SIGHT_VERSION) noteMetUfos(campaign);
     // 관문이 이미 채워졌는데 스토리 작전이 없는 저장(갱신 누락 시절의 저장 포함)을 불러오면 바로 스토리 작전을 만든다
     refreshMissions(campaign, false);
   } catch (e) {
@@ -381,6 +383,16 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
     migratedFrom: version === currentVersion ? null : version,
     repaired,
   };
+}
+
+/** 이 형식보다 낮은 저장에는 비행체의 조우 기록이 없다 */
+const UFO_SIGHT_VERSION = 18;
+
+/** 마주친 비행체의 급을 조우 기록에 적는다. 파일럿의 출격 기록은 12번까지만 남으므로 이전할 때 옮겨 둔다. 검증을 마친 캠페인에 쓴다 */
+function noteMetUfos(c: CampaignState): void {
+  const known = new Set(c.encountered ?? []);
+  const fresh = [...metUfoClasses(c)].map(ufoSightKey).filter((k) => !known.has(k));
+  if (fresh.length > 0) c.encountered = [...known, ...fresh];
 }
 
 // ─── 검증 ───────────────────────────────────────────────

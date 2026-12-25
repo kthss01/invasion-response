@@ -19,6 +19,11 @@ export function reportGrade(negatives: number, leftThisReport: number): ReportGr
   return GRADES[i];
 }
 
+/** 한 달에 협약을 떠나는 지역의 상한 (보통 2곳, 어려움 3곳) */
+export function monthlyLeaveCap(c: CampaignState): number {
+  return c.strategy.difficulty === 'hard' ? DEFECTION.maxPerMonthHard : DEFECTION.maxPerMonth;
+}
+
 /** 기지 유지비: Σ 완공 시설(칸마다) + 요격기 1기당 20 */
 export function monthlyUpkeep(c: CampaignState): number {
   let sum = 0;
@@ -61,7 +66,7 @@ export function runMonthlyReport(c: CampaignState, month: number, events: Strate
   for (const r of rng.shuffle(s.regions.filter((x) => !x.left && x.panic >= PANIC.max))) {
     const chance = r.neglected ? DEFECTION.neglectedChance : DEFECTION.normalChance;
     const roll = rng.next();
-    if (leftRegions.length >= (c.strategy.difficulty === 'hard' ? DEFECTION.maxPerMonthHard : DEFECTION.maxPerMonth)) continue;
+    if (leftRegions.length >= monthlyLeaveCap(c)) continue;
     if (roll < chance && leaveRegion(c, r.id, 'panic', events)) leftRegions.push(r.id);
   }
 

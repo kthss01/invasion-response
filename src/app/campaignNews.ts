@@ -13,12 +13,13 @@ import {
 import { findIncident, type IncidentEffect, type IncidentOption } from '../content/incidents';
 import { findResearch } from '../content/research';
 import { findStrategyRegion } from '../content/strategy';
+import { fillWord } from '../core/josa';
 import { canAffordBag, canPayIncident, listResearch, previewPanic, type CampaignState, type IncidentResult, type LeftBehind, type MonthlyReport, type StrategyEvent } from '../meta';
 import { unlockText } from '../presentation/base/facilityInfo';
 import { clampPanic, type AlertNewsView, type AlertPickView, type AlertView, type MonthlyReportView, type PanicShiftView } from '../presentation/command/model';
 
 const nameOf = (id: string): string => findStrategyRegion(id)?.name ?? id;
-const fill = (line: string, regionId: string): string => line.replaceAll('{region}', nameOf(regionId));
+const fill = (line: string, regionId: string): string => fillWord(line, 'region', nameOf(regionId));
 
 /** 기지 사람의 한마디. 말이 없는 종류면 undefined */
 export function voiceFor(kind: string, key: string): AlertView['voice'] {
@@ -143,17 +144,28 @@ export function effectText(e: IncidentEffect | undefined, region = ''): string {
   return out.join(' · ');
 }
 
+/** 무게 → 합이 100인 확률(%). 1% 단위로 내리고, 남은 몫은 버린 값이 큰 것부터 나눈다 */
+export function percents(weights: readonly number[]): number[] {
+  const total = weights.reduce((n, w) => n + w, 0);
+  const exact = weights.map((w) => (w / total) * 100);
+  const out = exact.map(Math.floor);
+  const rest = 100 - out.reduce((n, p) => n + p, 0);
+  const order = exact.map((_, i) => i).sort((a, b) => exact[b] - out[b] - (exact[a] - out[a]) || a - b);
+  for (const i of order.slice(0, rest)) out[i] += 1;
+  return out;
+}
+
 /** 고르기 전에 보여 주는 대가와 기대: 비용, 있을 수 있는 결과, 후속 소식 */
 export function incidentHint(o: IncidentOption, region = ''): string {
   const parts: string[] = [];
   const cost = effectText(Object.fromEntries(Object.entries(o.cost ?? {}).map(([k, n]) => [k, -(n ?? 0)])));
   if (cost) parts.push(cost);
-  const total = o.outcomes.reduce((n, x) => n + x.weight, 0);
   if (o.outcomes.length === 1) {
     const t = effectText(o.outcomes[0].effect, region);
     if (t) parts.push(t);
   } else {
-    parts.push(o.outcomes.map((x) => `${Math.round((x.weight / total) * 10) * 10}% ${effectText(x.effect, region) || '얻는 것 없음'}`).join(' / '));
+    const chance = percents(o.outcomes.map((x) => x.weight));
+    parts.push(o.outcomes.map((x, i) => `${chance[i]}% ${effectText(x.effect, region) || '얻는 것 없음'}`).join(' / '));
   }
   if (o.later) parts.push(`${o.later.days}일 뒤 소식`);
   return parts.length > 0 ? parts.join(' → ') : '아무 일도 일어나지 않는다';

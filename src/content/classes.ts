@@ -89,7 +89,7 @@ export const CLASS_LINES: Readonly<Record<CombatClassId, readonly [string, strin
 export const CLASS_LINE_NOTES: Readonly<Record<CombatClassId, readonly [string, string]>> = {
   assault: ['적진으로 파고들어 근거리 화력을 몰아친다', '둘러싸여도 쓰러지지 않고 버틴다'],
   heavy: ['로켓으로 밀집 지점을 지운다', '기관총으로 앞을 막고 묶어 둔다'],
-  sniper: ['고가치 표적을 한 발에 지운다', '동료에게 붙는 적을 멈추고 끊어 낸다'],
+  sniper: ['정예를 한 발에 지운다', '동료에게 붙는 적을 멈추고 끊어 낸다'],
   support: ['다친 대원을 살리고 분대를 지킨다', '분대 전체의 화력을 끌어올린다'],
 };
 
@@ -147,7 +147,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   { id: 'assault_buckshot', classId: 'assault', rank: 4, line: 0, name: '대구경 산탄', description: '굵은 알: 산탄 피해 +20%, 알마다 한 명을 더 뚫는다. 퍼짐 −25%로 앞의 적에게 모인다', trigger: { kind: 'passive' }, icon: 'pellets', gunFit: { families: ['shotgun'], note: '산탄총에만 붙는다' } },
   { id: 'assault_wide_spread', classId: 'assault', rank: 4, line: 1, name: '넓은 살포', description: '많은 알: 산탄 +4알, 퍼짐 +60%로 둘러싼 적을 한꺼번에 쏜다', trigger: { kind: 'passive' }, icon: 'cone', gunFit: { families: ['shotgun'], note: '산탄총에만 붙는다' } },
   { id: 'assault_hit_and_run', classId: 'assault', rank: 5, line: 0, name: '치고 빠지기', description: '처치하면 1초 동안 이동 +25%, 연사 +25% (처치가 이어지면 계속 유지)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'sprint-fire' },
-  { id: 'assault_counter', classId: 'assault', rank: 5, line: 1, name: '반격 충격', description: '맞거나 막으면 반경 150 안의 적을 110 밀어내고 피해 20 × 무기 단계 (5초마다)', trigger: { kind: 'cooldown', cooldownSec: 5, condition: 'onHit' }, icon: 'counter' },
+  { id: 'assault_counter', classId: 'assault', rank: 5, line: 1, name: '반격 충격', description: '맞거나 막으면 반경 150 안의 적을 110 밀어내고 피해 20 (레이저 27, 펄스 36)을 준다 (5초마다)', trigger: { kind: 'cooldown', cooldownSec: 5, condition: 'onHit' }, icon: 'counter' },
   { id: 'assault_frenzy', classId: 'assault', rank: 6, line: 0, name: '광란 돌격', description: '돌입 중 처치할 때마다 돌입 +0.5초 (한 번에 최대 +3초)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'fury' },
   { id: 'assault_hold_on', classId: 'assault', rank: 6, line: 1, name: '버티기', description: '쓰러질 피해를 HP 1로 버티고, 맞은 뒤 무적이 2초 길어진다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'lethalHit', durationSec: 2 }, icon: 'last-stand' },
   { id: 'assault_spearhead', classId: 'assault', rank: 7, name: '선봉', description: '처치마다 3초 동안 피해 +4% (최대 10중첩), 10중첩이면 이동 +10%', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'spearhead' },
@@ -164,16 +164,16 @@ export const ABILITIES: readonly AbilityDef[] = [
   { id: 'heavy_barrage', classId: 'heavy', rank: 6, line: 0, name: '일제 포격', description: '사거리 안에 적 80 이상이나 보스가 있으면 1.5초 동안 로켓 6발 연속. 분대 체력이 절반 이하면 적 25부터 쏜다 (작전당 1회)', trigger: { kind: 'perMission', uses: 1, condition: 'massEnemies', durationSec: 1.5 }, icon: 'barrage' },
   { id: 'heavy_braced', classId: 'heavy', rank: 6, line: 1, name: '거치 사격', description: '걸으면서도 거치한 것처럼 쏜다: 멈춰 섰을 때의 피해와 정확도 그대로. 기관총 퍼짐 ×0.6', trigger: { kind: 'passive' }, icon: 'brace', gunFit: { families: ['mg'], note: '기관총(경·중기관총)만' } },
   { id: 'heavy_firestorm', classId: 'heavy', rank: 7, name: '화력 폭풍', description: '로켓 쿨다운 −25%, 폭발 자리에 3초 불길 (초당 15)', trigger: { kind: 'passive' }, icon: 'firestorm' },
-  // 저격병 — 고가치 표적 (저격총·지정사수 소총). 갈래: 0 한 발 처치 / 1 분대 엄호 (결정 54)
-  { id: 'sniper_marksman', classId: 'sniper', rank: 1, name: '정밀 사수', description: '8초마다 다음 한 발이 무리를 뚫고 표적까지 빗나가지 않고 날아간다. 피해 ×2.5. 엘리트·지휘 개체·보스·단단한 적을 먼저 노리고, 없으면 3초 기다렸다가 쏜다', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'targetInRange' }, icon: 'crosshair' },
+  // 저격병 — 정예·지휘 개체·보스 (저격총·지정사수 소총). 갈래: 0 한 발 처치 / 1 분대 엄호 (결정 54)
+  { id: 'sniper_marksman', classId: 'sniper', rank: 1, name: '정밀 사수', description: '8초마다 다음 한 발이 무리를 뚫고 표적까지 빗나가지 않고 날아간다. 피해 ×2.5. 정예·지휘 개체·보스·단단한 적을 먼저 노리고, 없으면 3초 기다렸다가 쏜다', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'targetInRange' }, icon: 'crosshair' },
   { id: 'sniper_pierce', classId: 'sniper', rank: 2, line: 0, name: '관통 탄', description: '관통 +1: 한 발이 줄지은 적을 꿰뚫는다', trigger: { kind: 'passive' }, icon: 'pierce' },
   { id: 'sniper_stagger', classId: 'sniper', rank: 2, line: 1, name: '경직탄', description: '저격이 맞은 자리 둘레 70 안의 적까지 0.8초 동안 멈춘다. 맞고 살아남은 적은 1초 (보스 제외)', trigger: { kind: 'passive' }, icon: 'stagger', gunFit: { families: ['sniper'], note: '저격총·지정사수 소총의 사격만' } },
   { id: 'sniper_steady_hand', classId: 'sniper', rank: 3, line: 0, name: '흔들림 없는 손', description: '조준 +10, 이동 중 퍼짐 증가 없음', trigger: { kind: 'passive' }, icon: 'steady' },
   { id: 'sniper_far_sight', classId: 'sniper', rank: 3, line: 1, name: '먼 시야', description: '사거리 ×1.2: 분대에 닿기 전에 먼저 끊는다', trigger: { kind: 'passive' }, icon: 'scope' },
-  { id: 'sniper_priority', classId: 'sniper', rank: 4, line: 0, name: '우선 표적', description: '엘리트·지휘 개체·보스에게 피해 ×1.5', trigger: { kind: 'passive' }, icon: 'priority' },
+  { id: 'sniper_priority', classId: 'sniper', rank: 4, line: 0, name: '우선 표적', description: '정예·지휘 개체·보스에게 피해 ×1.5', trigger: { kind: 'passive' }, icon: 'priority' },
   { id: 'sniper_twin_shot', classId: 'sniper', rank: 4, line: 1, name: '쌍발', description: '한 번에 두 발 발사 (한 발 피해 ×0.6, 발사당 ×1.2). 관통 탄이 두 줄로 나가 무리를 끊는다', trigger: { kind: 'passive' }, icon: 'twin' },
-  { id: 'sniper_execute', classId: 'sniper', rank: 5, line: 0, name: '급소 사격', description: '정밀 사수의 강화 사격이 지나간 적을 모두 처치한다 (엘리트·지휘 개체·보스 제외)', trigger: { kind: 'passive' }, icon: 'execute', gunFit: { families: ['sniper'], note: '저격총·지정사수 소총의 사격만' } },
-  { id: 'sniper_mark', classId: 'sniper', rank: 5, line: 1, name: '표적 지정', description: '가장 가까운 엘리트·지휘 개체·보스 하나가 6초 동안 분대에게 받는 피해 +25% (10초마다)', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'eliteInRange', durationSec: 6 }, icon: 'mark' },
+  { id: 'sniper_execute', classId: 'sniper', rank: 5, line: 0, name: '급소 사격', description: '정밀 사수의 강화 사격이 지나간 적을 모두 처치한다 (정예·지휘 개체·보스 제외)', trigger: { kind: 'passive' }, icon: 'execute', gunFit: { families: ['sniper'], note: '저격총·지정사수 소총의 사격만' } },
+  { id: 'sniper_mark', classId: 'sniper', rank: 5, line: 1, name: '표적 지정', description: '가장 가까운 정예·지휘 개체·보스 하나가 6초 동안 분대에게 받는 피해 +25% (10초마다)', trigger: { kind: 'cooldown', cooldownSec: 10, condition: 'eliteInRange', durationSec: 6 }, icon: 'mark' },
   { id: 'sniper_finisher', classId: 'sniper', rank: 6, line: 0, name: '마무리 사격', description: 'HP 40% 이하인 적에게 피해 +60%', trigger: { kind: 'passive' }, icon: 'finisher' },
   { id: 'sniper_close_guard', classId: 'sniper', rank: 6, line: 1, name: '엄호 경계', description: '적이 아무 대원에게나 반경 120 안으로 붙으면 즉시 그 적에게 응사 1발 (4초마다)', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'enemyNearAlly' }, icon: 'guard' },
   { id: 'sniper_chain_shot', classId: 'sniper', rank: 7, name: '연쇄 저격', description: '처치하면 즉시 다음 표적에 한 발 더 (사격 한 번에 한 번)', trigger: { kind: 'passive', condition: 'onKill' }, icon: 'chain' },

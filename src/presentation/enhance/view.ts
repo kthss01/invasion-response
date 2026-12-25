@@ -2,6 +2,7 @@
 // 표시 모델은 model.ts, 판정은 메타(geneBlock)이고 여기서는 행동을 콜백으로만 알린다. 창의 뼈대와 머리는 장비 창(loadout.css)의 모양을 그대로 쓴다.
 import '../loadout/loadout.css';
 import './enhance.css';
+import { withJosa } from '../../core/josa';
 import { RANK_NAMES } from '../../content/content';
 import type { EnhanceKind, GeneSlot, SoldierRecord } from '../../squad/contract';
 import { itemPicture, researchPicture } from '../art/artView';
@@ -131,7 +132,7 @@ function geneCard(o: GeneOptionView, slot: GeneSlotView, ui: EnhanceUi, cb: Enha
   if (o.state === 'open' && ui.confirm === o.id) {
     const ask = el('div', 'en-confirm');
     ask.append(
-      el('p', undefined, slot.current ? `${slot.current}이(가) 사라지고 ${o.name}(으)로 바뀐다.` : `${o.name} 시술을 시작한다.`),
+      el('p', undefined, slot.current ? `${withJosa(slot.current, '이')} 사라지고 ${withJosa(o.name, '으로')} 바뀐다.` : `${o.name} 시술을 시작한다.`),
       button('시작', () => cb.onGene(o.id), 'ui-btn primary en-start'),
       button('그만두기', () => cb.onAsk(null), 'ui-btn ghost en-back'),
     );

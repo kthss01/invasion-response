@@ -1,6 +1,7 @@
 // 감응 시험실 칸 (강화 병사 09 6절, 18 문서 6절): 시험관 세 자리에 대원을 넣어 시험하고, 감응병의 성장과 능력 2택을 보여 준다.
 // 글보다 그림이 먼저다: 보라 빛 속의 얼굴(시험 중·재능 발견·떨어짐이 서로 다르다), 떨어질수록 차오르는 확률 막대, 능력마다 움직이는 장면.
 // 누구를 골랐는지와 2택의 확인 단계만 이 칸이 기억하고(다시 그리면 비운다), 나머지 행동은 콜백으로 알린다.
+import { withJosa } from '../../core/josa';
 import { PSI_LEVEL_XP, PSI_WEAKNESS } from '../../content/psi';
 import type { SoldierRecord } from '../../squad/contract';
 import { sceneCard, stagePips } from '../enhance/sceneCard';
@@ -267,7 +268,7 @@ function choicePanel(g: Gifted, cb: PsiLabCallbacks, opts: BaseRenderOptions): H
     if (chosen) {
       foot.classList.add('is-asking');
       foot.append(
-        el('p', 'psi-ask', `${chosen.name}(으)로 정한다. 다른 하나는 다시 고를 수 없다.`),
+        el('p', 'psi-ask', `${withJosa(chosen.name, '으로')} 정한다. 다른 하나는 다시 고를 수 없다.`),
         button('다시 고르기', () => {
           pick = null;
           draw(`[data-psi="${chosen.id}"]`);

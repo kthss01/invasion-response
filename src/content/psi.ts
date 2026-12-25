@@ -22,7 +22,7 @@ export interface PsiAbilityDef {
 export const PSI_ABILITIES: readonly PsiAbilityDef[] = [
   {
     id: 'psi_rupture', level: 1, name: '정신 파열', icon: 'psi-rupture', trigger: { kind: 'cooldown', cooldownSec: 12 },
-    description: '가장 몰린 무리 10기를 띄웠다 내리꽂는다 (2단계 14기, 3단계 18기). 지휘체나 특수 개체가 있으면 먼저 쳐서 2.5초 멈추고, 준비 중이던 공격을 끊는다',
+    description: '가장 몰린 무리 10기를 띄웠다 내리꽂는다 (2단계 14기, 3단계 18기). 강한 적을 먼저 쳐 2.5초 멈추고 공격을 끊는다 (버티면 피해만, 보스는 멈추지 않는다)',
   },
   {
     id: 'psi_courage', level: 2, name: '용기의 파동', icon: 'psi-courage', trigger: { kind: 'cooldown', cooldownSec: 20, durationSec: 5 },
@@ -104,7 +104,7 @@ export type PsiReason = 'interrupt' | 'strong' | 'boss' | 'mind' | 'surrounded' 
 export const PSI_REASON_TEXT: Readonly<Record<PsiReason, string>> = {
   interrupt: '공격 끊기',
   strong: '강한 적',
-  boss: '지휘체',
+  boss: '보스',
   mind: '정신 교란',
   surrounded: '적 접촉',
   swarm: '무리 접근',

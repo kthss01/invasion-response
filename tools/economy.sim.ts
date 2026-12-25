@@ -157,7 +157,7 @@ const ROSTER_GOAL = Number(process.env.ROSTER_GOAL ?? 10);
 const RESCUED = Number(process.env.RESCUED ?? 3);
 const DAY_SNAPS = (process.env.DAY_SNAPS ?? '30').split(',').map(Number);
 const SNAP_AT = (process.env.SNAP_AT ?? '1,2,3,5,10').split(',').map(Number);
-const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
+const RES = ['sample', 'alloy', 'core', 'fragment', 'rare', 'ufoPower', 'ufoNav'] as const;
 type Res = (typeof RES)[number];
 type Bag = Partial<Record<Res, number>>;
 
@@ -178,6 +178,8 @@ function have(c: CampaignState): Record<Res, number> {
     core: c.materials.core,
     fragment: c.stores.fragment ?? 0,
     rare: c.stores.rare ?? 0,
+    ufoPower: c.stores['craft:ufo-power'] ?? 0, // 비행체 부품: 추락지와 잔해 지대의 맞바꿈(결정 107)을 본다
+    ufoNav: c.stores['craft:ufo-nav'] ?? 0,
   };
 }
 

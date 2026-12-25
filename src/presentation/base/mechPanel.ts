@@ -1,6 +1,7 @@
 // 기갑병 화면 (강화 병사 09 4절, 18 문서 5절): 강화 창의 개조 칸(얻는 것 → 능력 고르기 → 잃는 것 확인 → 마지막 확인),
 // 병영 상세의 기갑 칸, 정비소의 기갑 작업대. 글보다 그림이 먼저다: 지금 모습 → 슈트 모습, 능력마다 움직이는 장면.
 // 확인 단계는 이 칸 안에만 두고, 화면을 다시 그리면 처음부터 다시 확인한다.
+import { withJosa } from '../../core/josa';
 import { CLASS_NAMES, itemName, RANK_NAMES } from '../../content/content';
 import { MECH_NAME, MECH_SUIT_NAMES, type MechSuitTier } from '../../content/mech';
 import type { SoldierRecord } from '../../squad/contract';
@@ -204,7 +205,7 @@ function convertSteps(box: HTMLElement, s: SoldierRecord, v: MechCandidateView, 
       } else {
         const sum = el('div', 'mech-sum');
         sum.append(sceneCard(chosen, { row: true, brief: true }), costRow(v.cost));
-        ask.append(el('h3', undefined, '개조가 끝나면 되돌릴 수 없다'), el('p', undefined, `${s.name}은(는) ${v.days}일 뒤 ${MECH_NAME}이 된다. 정말 시작할까?`), sum);
+        ask.append(el('h3', undefined, '개조가 끝나면 되돌릴 수 없다'), el('p', undefined, `${withJosa(s.name, '은')} ${v.days}일 뒤 ${withJosa(MECH_NAME, '이')} 된다. 정말 시작할까?`), sum);
       }
       const row = el('div', 'mech-confirm');
       row.append(button('그만두기', () => go(0, '.mech-convert'), 'ui-btn ghost mech-back'));

@@ -623,8 +623,8 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     lab: 'ground',
     group: 'missions',
     name: '회수',
-    line: '흩어진 잔해를 모아 후송기 도착을 기다린다.',
-    watch: ['잔해 방향 안내', '모으는 동안의 적 압박', '후송기 도착 시각'],
+    line: '흩어진 조각을 모아 수송기 도착을 기다린다.',
+    watch: ['조각 방향 안내', '모으는 동안의 적 압박', '수송기 도착 시각'],
     apply: (c) => ground(c, 'mission-recover', { place: 'industrial', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),
   },
   {

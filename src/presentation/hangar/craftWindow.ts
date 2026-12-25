@@ -3,6 +3,7 @@
 // 출격 가능한 기체의 주무장·미사일을 바꾸면 재무장으로 하루 묶이므로 그때만 한 번 더 눌러야 한다.
 import '../loadout/loadout.css';
 import './craftWindow.css';
+import { withJosa } from '../../core/josa';
 import { HULLS } from '../../content/aircraft';
 import { findPerk } from '../../content/pilotPerks';
 import { MATERIAL_NAMES } from '../../content/content';
@@ -153,7 +154,7 @@ export class CraftWindow {
     }
     if (this.rearms(i) && this.armed !== o.id) {
       this.armed = o.id;
-      this.last = { tone: 'caution', text: `${i.name}: ${o.name}(으)로 바꾸면 하루 동안 출격할 수 없다. 한 번 더 누르면 장착한다` };
+      this.last = { tone: 'caution', text: `${i.name}: ${withJosa(o.name, '으로')} 바꾸면 하루 동안 출격할 수 없다. 한 번 더 누르면 장착한다` };
       return this.render();
     }
     this.armed = null;

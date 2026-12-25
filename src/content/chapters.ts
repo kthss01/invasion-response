@@ -37,7 +37,7 @@ export interface RecoverObjectiveDef {
   extractionDistMin: number; // 후송 지점 배치 거리 범위
   extractionDistMax: number;
   extractionRadius: number; // 플레이어 중심 ↔ 후송 지점 거리가 이 값 이하이면 도착
-  /** 후송기 도착 시각(초). 필요한 잔해를 다 모아도 이 시각 전에는 후송 지점이 열리지 않는다. 생략 시 0 */
+  /** 수송기 도착 시각(초). 필요한 잔해를 다 모아도 이 시각 전에는 후송 지점이 열리지 않는다. 생략 시 0 */
   extractionOpenTime?: number;
 }
 
@@ -313,10 +313,10 @@ export const CHAPTERS: readonly ChapterDef[] = [
     briefing: [
       // [잠정]
       '격추된 외계 비행체의 잔해가 일대에 흩어졌다.',
-      '잔해를 모두 수거한 뒤 후송 지점으로 이동하라.',
+      '흩어진 조각을 모두 수거한 뒤 후송 지점으로 이동하라.',
       '잔해에서 나오는 신호가 놈들을 끌어들이고 있다.',
     ],
-    summary: '흩어진 잔해 5개를 모두 회수하고, 2:30 이후 도착하는 후송기에 탑승 (5:00 제한)', // [잠정]
+    summary: '흩어진 조각 5개를 모두 회수하고, 2:30 이후 도착하는 수송기에 탑승 (5:00 제한)', // [잠정]
     debrief: {
       // [잠정]
       victory: ['회수한 잔해에서 처음 보는 합금이 확인되었다.', '장비 연구가 가능해졌다. 그리고 잔해 속에서 낯선 지휘 신호가 잡혔다.'],
@@ -331,7 +331,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       extractionDistMin: 900, // [잠정] (600 → 900)
       extractionDistMax: 1400, // [잠정] (900 → 1400)
       extractionRadius: 90, // [잠정]
-      extractionOpenTime: 150, // [잠정] 후송기 2:30 도착 — 원거리 개체가 섞인 중반까지 버텨야 한다
+      extractionOpenTime: 150, // [잠정] 수송기 2:30 도착 — 원거리 개체가 섞인 중반까지 버텨야 한다
     },
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
@@ -354,10 +354,10 @@ export const CHAPTERS: readonly ChapterDef[] = [
     },
     radio: [
       // [잠정]
-      { time: 0, text: '본부: 잔해 신호 5개 확인. 전부 회수하라.' },
+      { time: 0, text: '본부: 조각 신호 5개 확인. 전부 회수하라.' },
       { time: 46, text: '본부: 사격형 개체 확인. 쏘기 전에 멈춰 겨눈다. 그때 비켜라.' },
       { time: 112, text: '본부: 수송기가 가까워지자 큰 무리가 움직인다.' },
-      { time: 270, text: '본부: 후송 가능 시간이 얼마 남지 않았다.' },
+      { time: 270, text: '본부: 수송기가 기다릴 수 있는 시간이 얼마 남지 않았다.' },
     ],
   },
   {

@@ -1,8 +1,9 @@
 // 캠페인 흐름의 소식 (결정 74): 고르지 않은 곳의 결과, 작전 중 생긴 사건, 월말 평가의 근거, 연구 완료 보고.
 import { describe, expect, it } from 'vitest';
-import { eventNews, panicShifts, reportFirst, reportStory, researchPicks } from '../src/app/campaignNews';
+import { eventNews, incidentHint, panicShifts, percents, reportFirst, reportStory, researchPicks } from '../src/app/campaignNews';
 import { advanceCommand, campaignToCommandVm, createCommandClock, dayAlerts, panicWarningAlerts, pruneAlerts, returnAlerts, strategyAlerts } from '../src/app/commandAdapter';
 import { AFTERMATH_LINES, EVENT_VOICES, GRADE_LINES, LEFT_BEHIND_LINES, MONTH_EVENT_LABELS, STORY_BRIEFS, pickLine } from '../src/content/commandLines';
+import { INCIDENTS } from '../src/content/incidents';
 import { STORY_MISSIONS } from '../src/content/missions';
 import { RESEARCH } from '../src/content/research';
 import { applyMissionReport, chooseMission, newCampaign, passHours, type CampaignState, type StrategyEvent } from '../src/meta';
@@ -192,6 +193,64 @@ describe('월말 평가', () => {
     const next = structuredClone(after);
     next.day = 26;
     expect(panicWarningAlerts(createCommandClock(), after, next)).toHaveLength(0);
+  });
+});
+
+describe('이탈 경고의 말과 규칙', () => {
+  const lines = (set: (c: CampaignState) => void): string[] => {
+    const before = newCampaign(4);
+    before.day = 24;
+    const after = structuredClone(before);
+    after.day = 25;
+    set(after);
+    const [card] = panicWarningAlerts(createCommandClock(), before, after);
+    return [...card.body, ...card.news!.map((n) => n.text)];
+  };
+
+  it('반드시 떠난다고 말하지 않고, 한 달 상한을 난이도에 맞춰 적는다', () => {
+    const risk = (difficulty: 'normal' | 'hard') => lines((c) => {
+      c.strategy.difficulty = difficulty;
+      for (const r of c.strategy.regions.slice(3, 9)) Object.assign(r, { panic: 5, neglected: true, satellite: 'none' });
+    });
+    expect(risk('normal')[0]).toContain('많아야 2곳');
+    expect(risk('hard')[0]).toContain('많아야 3곳');
+    expect(risk('normal').join()).not.toContain('반드시');
+    // 규칙도 그렇다: 여섯 곳이 모두 위험해도 두 곳까지만 떠난다
+    const c = newCampaign(4);
+    for (const r of c.strategy.regions.slice(3, 9)) Object.assign(r, { panic: 5, neglected: true, satellite: 'none' });
+    runMonthlyReport(c, 1, []);
+    expect(c.strategy.regions.filter((r) => r.left)).toHaveLength(2);
+  });
+
+  it('위성이 지키는 지역은 떠나지 않는다고 적고, 판정에서도 떠나지 않는다', () => {
+    const set = (c: CampaignState): void => { Object.assign(c.strategy.regions[4], { panic: 5, neglected: true, satellite: 'active' }); };
+    expect(lines(set)[1]).toContain('떠나지 않는다');
+    for (let seed = 1; seed <= 20; seed++) {
+      const c = newCampaign(seed);
+      set(c);
+      runMonthlyReport(c, 1, []);
+      expect(c.strategy.regions[4].left, `시드 ${seed}`).toBe(false);
+    }
+  });
+});
+
+describe('사건 카드의 확률', () => {
+  it('결과가 여럿이면 합이 100이고, 실제 무게와 1% 넘게 다르지 않다', () => {
+    let seen = 0;
+    for (const def of INCIDENTS) {
+      for (const o of def.options) {
+        if (o.outcomes.length < 2) continue;
+        seen++;
+        const total = o.outcomes.reduce((n, x) => n + x.weight, 0);
+        const shown = percents(o.outcomes.map((x) => x.weight));
+        expect(shown.reduce((n, p) => n + p, 0), def.id).toBe(100);
+        o.outcomes.forEach((x, i) => expect(Math.abs(shown[i] - (x.weight / total) * 100), def.id).toBeLessThan(1));
+        for (const p of shown) expect(incidentHint(o), def.id).toContain(`${p}%`);
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(5);
+    expect(percents([3, 1])).toEqual([75, 25]);
+    expect(percents([1, 1, 1])).toEqual([34, 33, 33]);
   });
 });
 

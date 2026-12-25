@@ -33,7 +33,7 @@ export const COMMAND_ORDERS: Readonly<Record<CombatRole, CommandOrderDef>> = {
     text: '모두가 그 표적을 겨눈다. 탄이 무리를 지나가고 표적은 피해를 더 받는다', senior: '표적이 쓰러지면 다음 표적으로 한 번 옮긴다',
   },
   support: {
-    id: 'order_hold', role: 'support', name: '버텨라', when: '쓰러질 위기에 놓이면', sec: [4, 4],
+    id: 'order_hold', role: 'support', name: '버텨라', when: '분대가 몰아 맞거나 쓰러질 위기면', sec: [4, 4],
     text: '잠깐 동안 아무도 마지막 칸을 잃지 않는다', senior: '끝날 때 가장 위험한 한 명이 한 칸 회복한다',
   },
   mech: {
@@ -72,8 +72,11 @@ export const COMMAND = {
   charge: { range: 300, count: 8, moveMul: 1.2, push: [18, 26], pushGapSec: 0.12 },
   fire: { range: 300, count: 15, rate: 0.35 },
   focus: { range: 480, damageMul: 1.25, bossMul: 1.12, moves: [0, 1] },
-  /** 위기: lowCells 칸 이하인 대원이 lowCount 명 이상이거나, 누가 쓰러진 지 downedSec 초 안. Frac 은 칸 규칙이 꺼진 런에서 쓰는 최대 체력의 비율이다 */
-  hold: { lowCells: 1, lowFrac: 0.25, lowCount: 2, downedSec: 1, heal: [0, 1], healFrac: 0.15 },
+  /**
+   * 위기: lowCells 칸 이하인 대원이 lowCount 명 이상이거나, 누가 쓰러진 지 downedSec 초 안이거나, 분대가 lossSec 초 안에 lossCells 칸을 잃었을 때.
+   * 칸 규칙이 꺼진 런에서는 lowFrac(최대 체력의 비율)과 lossCells × hpCells.hpPerCell 만큼의 체력으로 본다
+   */
+  hold: { lowCells: 1, lowFrac: 0.25, lowCount: 2, downedSec: 1, lossCells: 2, lossSec: 5, heal: [0, 1], healFrac: 0.15 },
   cover: { range: 220, count: 10, reach: 150, blocks: [2, 3] },
   link: { range: 300, count: 12, spreadMul: 0.3, pierce: 1 },
 };

@@ -81,7 +81,7 @@ export const DEBRIS_FIELDS: Readonly<Record<UfoClass, DebrisFieldDef>> = {
   scoutSmall: { difficulty: 1, alloy: 15, parts: {} },
   scoutLarge: { difficulty: 1, alloy: 22, parts: { 'craft:ufo-power': 1 } },
   abductor: { difficulty: 1, alloy: 30, parts: { 'craft:ufo-power': 1, 'craft:ufo-nav': 1 } },
-  transport: { difficulty: 2, alloy: 45, parts: { 'craft:ufo-power': 2, 'craft:ufo-nav': 1, rare: 1 } },
+  transport: { difficulty: 2, alloy: 45, parts: { 'craft:ufo-power': 1, 'craft:ufo-nav': 1, rare: 1 } },
   warship: { difficulty: 2, alloy: 52, parts: { 'craft:ufo-power': 2, 'craft:ufo-nav': 1, rare: 1 } },
   command: { difficulty: 3, alloy: 75, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2, rare: 2 } },
   hunter: { difficulty: 1, alloy: 22, parts: { 'craft:ufo-power': 1 } },

@@ -27,6 +27,7 @@ import {
   save,
   type CampaignState,
   type MissionDebrief,
+  ufoSightKey,
 } from '../meta';
 import { BaseScreen } from '../presentation/base/baseScreen';
 import { bindBaseActions, campaignToBaseVm, campaignToDefeatView, completionNotices } from '../presentation/base/campaignAdapter';
@@ -67,8 +68,7 @@ import {
   pruneAlerts,
   regionName,
   returnAlerts,
-  ufoName,
-  ufoSightKey,
+  interceptTarget,
   type CommandClock,
 } from './commandAdapter';
 
@@ -463,8 +463,7 @@ export class CampaignFlow {
     this.picker.open(
       {
         contactId,
-        ufoName: ufoName(k),
-        ufoClass: k.ufoClass,
+        ...interceptTarget(c, k),
         regionName: regionName(contactRegion(k)),
         hoursLeft: Math.max(0, (k.endsDay + 1) * 24 - (c.day * 24 + c.hour)),
         bossHpFrac: k.bossHpFrac,
@@ -543,7 +542,8 @@ export class CampaignFlow {
 
   private launch(c: CampaignState, launch: RunLaunch): void {
     const before = this.campaign ? this.campaign.roster : c.roster;
-    this.campaign = c; // activeMission 이 들어간 캠페인
+    // activeMission 이 들어간 캠페인. 추락지·착륙지로 가면 그 급의 비행체를 눈으로 본다
+    this.campaign = launch.mission.ufoClass ? withEncountered(c, [ufoSightKey(launch.mission.ufoClass)]) : c;
     this.persist();
     this.running = { offer: launch.mission, before: structuredClone(before) };
     this.hideAll();

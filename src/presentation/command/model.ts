@@ -100,7 +100,7 @@ export interface RegionView {
   panic: PanicLevel;
   satellite: SatelliteState;
   left: boolean;
-  /** 방치 표시 (월말 이탈 100%) */
+  /** 방치 표시: 월말 이탈 확률이 100%다. 한 달 상한과 위성은 따로 본다 (meta/strategy/report.ts) */
   neglected: boolean;
   /** 위성이 있을 때 받는 월 지원금 */
   funding: number;

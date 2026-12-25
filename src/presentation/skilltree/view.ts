@@ -2,6 +2,7 @@
 // 칸마다 그 능력의 장면(160×90)이 있어 트리 전체가 작은 전투 장면판으로 보인다. 움직이는 것은 아래 상세의 큰 장면 하나다.
 // 화면 상태(선택한 능력, 확인 단계)는 SkillTreeOverlay 가 들고, 능력 선택은 actions.choose 로만 알린다(메타 chooseAbility).
 import './skilltree.css';
+import { withJosa } from '../../core/josa';
 import { abilityIconCanvas } from '../hud/abilityIcons';
 import { findScene, playScene, sceneCanvas, stopScene } from '../stage';
 import { visualSettings } from '../visualSettings';
@@ -204,7 +205,7 @@ function renderDetail(model: SkillTreeModel, subject: SkillTreeSubject, ui: Skil
     } else {
       const other = model.columns.find((c) => c.cells.some((x) => x.ability.id === d.ability.id))?.cells.find((x) => x.ability.id !== d.ability.id);
       act.append(
-        el('p', 'st-warn', `${d.ability.name}을(를) 고릅니다.${other ? ` ${other.ability.name}은(는) 고를 수 없게 됩니다.` : ''} 되돌릴 수 없습니다.`),
+        el('p', 'st-warn', `${withJosa(d.ability.name, '을')} 고릅니다.${other ? ` ${withJosa(other.ability.name, '은')} 고를 수 없게 됩니다.` : ''} 되돌릴 수 없습니다.`),
         btn('취소', () => cb.onCancelConfirm(), 'ui-btn ghost st-cancel'),
         btn('확정', () => cb.onChoose(d.ability.id), 'ui-btn primary st-confirm'),
       );
