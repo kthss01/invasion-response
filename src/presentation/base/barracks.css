@@ -1,0 +1,679 @@
+/* 병영 (barracksView.ts): 고르는 띠(병과·진급), 명단 카드, 대원 상세의 능력 장면과 장비 그림.
+   옛 규칙은 base.css·facilities.css 에 있고 여기가 뒤에 읽혀 덮는다. 토큰은 08 문서의 것을 쓴다 */
+
+/* ---------- 능력 장면 칸: 160×90 을 1배로, 칸이 좁으면 가운데를 자른다 ---------- */
+.bk-scene {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  max-width: 160px;
+  height: 90px;
+  overflow: hidden;
+  background: #1b1c25;
+}
+
+.bk-scene .scene-pic {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 80px);
+  width: 160px;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+/* 큰 장면: 칸이 320px 이상이면 2배 (stage.css 가 정한다) */
+.bk-scene.big {
+  max-width: none;
+  height: auto;
+  overflow: visible;
+}
+
+.bk-scene.big .scene-pic {
+  position: static;
+  width: min(320px, max(160px, calc((100% - 319.5px) * 9999)));
+}
+
+.bk-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.bk-icon canvas {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+/* ---------- 고르는 띠: 병과 선택과 진급이 같은 틀을 쓴다 ---------- */
+.barracks .class-choice,
+.barracks .promotion {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3) calc(var(--sp-3) + 4px);
+}
+
+.choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--sp-3);
+}
+
+.choice-head strong {
+  font-size: var(--fs-strong);
+}
+
+.choice-sub {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.choice-head .ui-btn {
+  min-height: 30px;
+  margin-left: auto;
+  padding: 2px var(--sp-3);
+  font-size: var(--fs-small);
+}
+
+.barracks .promo-class {
+  color: var(--c-caution);
+  font-size: var(--fs-small);
+}
+
+/* ---------- 병과 카드 네 장 ---------- */
+.barracks .class-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.class-col {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.barracks .class-card {
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: 6px var(--sp-2) var(--sp-2);
+  border: 1px solid var(--edge-1);
+  border-left-width: 3px;
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.barracks .class-card:hover,
+.barracks .class-card:focus-visible {
+  background: var(--surface-3);
+}
+
+.barracks .class-card.picked {
+  outline: 2px solid var(--c-action);
+  background: var(--surface-3);
+}
+
+.barracks .class-card-head {
+  font-size: var(--fs-strong);
+}
+
+.class-card-role {
+  color: var(--ink-1);
+  line-height: 1.3;
+}
+
+/* 이 대원이 그 병과가 된 모습(얼굴 + 전신)과 병과의 총 */
+.class-card-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  min-height: 96px;
+  padding: 0 var(--sp-1);
+  background: var(--surface-0);
+}
+
+.class-card-who {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.barracks .class-card-who .portrait {
+  flex: none;
+  width: 64px;
+  height: 64px;
+}
+
+.barracks .class-card-who .sq-figure {
+  flex: none;
+  width: 120px;
+  height: 96px;
+  margin: 0 -28px;
+  filter: none;
+}
+
+.class-card-gunpics {
+  display: grid;
+  flex: none;
+  gap: 2px;
+}
+
+.class-card-gunpics .art-pic {
+  width: 96px;
+  height: 56px;
+}
+
+.class-card-moreguns {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+
+.class-card-moreguns .art-pic {
+  width: 48px;
+  height: 28px;
+  opacity: 0.8;
+}
+
+.barracks .class-card-trait {
+  color: var(--c-action);
+  font-size: var(--fs-label);
+}
+
+.barracks .class-card-guns {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.class-card-abilities {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.class-card-first {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.barracks .class-card-ability {
+  font-size: var(--fs-small);
+}
+
+.class-card-when {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+}
+
+.barracks .class-preview-tree {
+  min-height: 28px;
+  padding: 1px var(--sp-2);
+  font-size: var(--fs-label);
+}
+
+/* 고른 병과: 두 갈래의 장면과 확인 */
+.barracks .class-confirm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-3);
+  align-items: center;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--edge-1);
+}
+
+.class-lines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.class-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding-left: var(--sp-2);
+  border-left: 3px solid var(--c-ally);
+}
+
+.class-line.line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.class-line .bk-scene {
+  width: 160px;
+}
+
+.class-line figcaption {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.35;
+}
+
+.class-line figcaption b {
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+}
+
+.class-confirm-act {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--sp-2);
+  justify-content: end;
+  max-width: 330px;
+}
+
+.class-confirm-act > span {
+  grid-column: 1 / -1;
+  font-size: var(--fs-small);
+  text-align: right;
+}
+
+/* ---------- 진급: 두 능력을 큰 장면으로 ---------- */
+.barracks .promo-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.barracks .promo-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+  padding: var(--sp-2);
+  border: 2px solid var(--edge-1);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.barracks .promo-choice:hover,
+.barracks .promo-choice:focus-visible {
+  border-color: var(--edge-2);
+  background: var(--surface-3);
+}
+
+.barracks .promo-choice.picked {
+  border-color: var(--c-action);
+  background: var(--surface-3);
+}
+
+.promo-choice .bk-scene.big {
+  width: 320px;
+}
+
+/* 옛 규칙(.promo-choice span 을 흐리게)을 되돌린다 */
+.barracks .promo-choice span {
+  color: inherit;
+  font-size: inherit;
+}
+
+.promo-info {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.promo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.promo-head strong {
+  font-size: var(--fs-strong);
+}
+
+.promo-line {
+  padding: 0 6px;
+  border-left: 3px solid var(--c-ally);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.promo-line.line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.barracks .promo-choice .promo-desc {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 1.4;
+}
+
+.barracks .promo-choice .promo-when {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.promo-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-4);
+}
+
+.promo-num {
+  display: grid;
+}
+
+.promo-num i {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+  font-style: normal;
+}
+
+.barracks .promo-choice .promo-num .ui-num {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.promo-num b {
+  color: var(--ink-1);
+  font-size: var(--fs-strong);
+}
+
+.barracks .promo-choice .promo-mastery {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.barracks .promo-choice .promo-mastery.is-gain {
+  color: var(--c-caution);
+  font-weight: 700;
+}
+
+.promo-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.promo-confirm[hidden] {
+  display: none;
+}
+
+.promo-confirm > span {
+  margin-right: auto;
+  font-size: var(--fs-small);
+}
+
+/* ---------- 명단 카드: 글 두 줄 ---------- */
+.barracks .soldier-line {
+  white-space: nowrap;
+}
+
+.barracks .soldier-name {
+  flex: none;
+}
+
+.barracks .soldier-squad {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.barracks .soldier-squad + .ui-tag {
+  margin-left: 0;
+}
+
+.soldier-rank-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.soldier-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* 피로가 정상 단계면 수치는 상세에서만 본다 */
+.barracks .soldier-row .fatigue-tag.is-fresh {
+  display: none;
+}
+
+/* 갈래 전문화 칭호: 갈래 색 테 + 별 */
+.mastery-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 1px solid var(--c-ally);
+  border-radius: 2px;
+  color: var(--ink-1);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.mastery-tag.line-1 {
+  border-color: var(--c-tech);
+}
+
+.mastery-tag i {
+  color: var(--c-caution);
+  font-style: normal;
+}
+
+/* 장교: 금빛 견장 모양의 계급장과 초상 테 */
+.barracks .rank-badge.officer {
+  flex-wrap: nowrap;
+  gap: 4px;
+  width: auto;
+  padding: 4px 5px;
+  border-radius: 1px;
+  background: #2b2210;
+  box-shadow: inset 0 0 0 1px #c79a2e;
+}
+
+.barracks .rank-badge.officer i {
+  width: 5px;
+  height: 5px;
+  background: var(--c-caution);
+  transform: rotate(45deg);
+}
+
+.barracks .soldier-row.is-officer .row-portrait {
+  box-shadow: 0 0 0 1px #c79a2e;
+}
+
+/* ---------- 대원 상세: 명단을 내려도 따라온다 ---------- */
+.barracks .soldier-detail {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 92px);
+  overflow-y: auto;
+}
+
+.detail-tools {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--sp-2);
+}
+
+.bk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.barracks .abilities .bk-head .open-skilltree {
+  min-height: 28px;
+  margin: 0;
+  padding: 1px var(--sp-3);
+  font-size: var(--fs-small);
+}
+
+.bk-mastery {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-left: 3px solid var(--c-ally);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+
+.bk-mastery.line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.bk-mastery b {
+  color: var(--c-caution);
+}
+
+.bk-abilities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.barracks .ability {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  justify-items: center;
+  min-width: 0;
+  padding: 0 0 var(--sp-1);
+  border: 1px solid var(--edge-1);
+  background: var(--surface-2);
+  text-align: center;
+}
+
+.barracks .ability:hover,
+.barracks .ability:focus-visible {
+  border-color: var(--edge-2);
+  background: var(--surface-3);
+}
+
+.barracks .ability .bk-scene {
+  max-width: none;
+}
+
+.ability-cap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 var(--sp-1);
+}
+
+.barracks .ability .ability-cap strong {
+  color: var(--ink-1);
+  line-height: 1.2;
+}
+
+.barracks .ability .ability-when {
+  padding: 0 var(--sp-1);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+}
+
+/* 장비: 총·방어구·소형 장비 그림 한 줄 */
+.bk-gear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.bk-gear-item {
+  display: grid;
+  gap: 2px;
+  align-content: end;
+  justify-items: center;
+  margin: 0;
+  padding: var(--sp-1) 6px;
+  border: 1px solid var(--edge-1);
+  background: var(--surface-2);
+}
+
+.bk-gear-item .art-pic {
+  width: 56px;
+  height: 56px;
+}
+
+.bk-gear-item.wide .art-pic {
+  width: 96px;
+}
+
+.bk-gear-blank {
+  width: 56px;
+  height: 56px;
+}
+
+.bk-gear-item figcaption {
+  max-width: 112px;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.bk-gear-none {
+  align-self: center;
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+/* ---------- 좁은 창: 상세를 명단 옆에 그대로 두고 명단을 한 줄로 ---------- */
+@media (max-width: 1100px) {
+  .barracks .barracks-split {
+    grid-template-columns: minmax(0, 1fr) 392px;
+    gap: var(--sp-3);
+  }
+
+  .barracks .roster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .barracks .class-card-who .portrait {
+    display: none;
+  }
+
+  .promo-choice .bk-scene.big {
+    width: 160px;
+  }
+
+  .barracks .class-confirm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .class-confirm-act {
+    max-width: none;
+  }
+}
