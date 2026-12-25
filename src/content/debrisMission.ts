@@ -7,6 +7,11 @@
 // 봇은 다섯 개를 22초쯤, 아홉 개를 50초쯤에 모은다. 수송기는 1:50 에야 오므로 더 줍는 부담은 아직 작다 (조각 거리와 개방 시각으로 조절한다).
 import type { ChapterDef } from './chapters';
 
+const PIECES = 9;
+const NEED = 5;
+/** 출격 전 화면의 목표 한 줄 */
+export const DEBRIS_GOAL = `조각 ${PIECES}개 가운데 ${NEED}개를 모은 뒤 수송기로 탈출. 더 모으면 합금 추가`;
+
 export const DEBRIS_OPERATION: ChapterDef = {
   id: 'op-debris',
   number: 2, // 군중 외형을 따로 정하지 않았을 때만 쓰인다 (캠페인은 진행 중인 챕터를 따른다)
@@ -16,15 +21,15 @@ export const DEBRIS_OPERATION: ChapterDef = {
     '승무원은 없다. 대신 조각을 거두려는 무리가 몰려오고 있다.',
     '다섯 개만 모으면 수송기가 온다. 더 줍고 떠날지는 현장에서 정한다.',
   ],
-  summary: '흩어진 조각 9개 중 5개를 모으고, 1:50 이후 도착하는 수송기에 탑승. 더 모으면 합금 추가 (5:00 제한)',
+  summary: `흩어진 조각 ${PIECES}개 중 ${NEED}개를 모으고, 1:50 이후 도착하는 수송기에 탑승. 더 모으면 합금 추가 (5:00 제한)`,
   debrief: {
     victory: ['놈들보다 먼저 조각을 거뒀다. 선체는 남지 않았지만 합금은 바로 쓸 수 있다.'],
     defeat: ['조각은 놈들이 거두어 갔다. 다음에는 더 빨리 움직여야 한다.'],
   },
   objective: {
     kind: 'recover',
-    debrisCount: 9,
-    required: 5,
+    debrisCount: PIECES,
+    required: NEED,
     extra: { key: 'alloy', amount: 4 },
     allBonus: { key: 'rare', amount: 1 },
     debrisDistMin: 500,

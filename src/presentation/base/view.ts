@@ -2,7 +2,7 @@
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 기지 전용 배치는 base.css 에 둔다.
 // 첫 메뉴 'hub' 는 기지 건설(단면도)이다. 할 일·알림·위기는 지구본의 '본부' 칸에 있다 (결정 93). 원작 아트·UI 배치·로고는 모사하지 않는다.
 import { cellPips, soldierCells } from '../cells/soldierCells';
-import { CLASS_NAMES, DIFFICULTY_NAMES, MATERIAL_NAMES, MISSION_KIND_GOALS, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
+import { CLASS_NAMES, DIFFICULTY_NAMES, MATERIAL_NAMES, missionGoal, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { SQUAD_SIZE } from '../../squad/contract';
 import { findGun } from '../../content/guns';
@@ -332,7 +332,7 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
   const info = el('div', 'launch-info');
   if (mission) {
     const brief = el('div', 'launch-brief');
-    brief.append(el('span', 'ui-label', '목표'), el('span', undefined, MISSION_KIND_GOALS[mission.kind]), difficultyPips(mission.difficulty));
+    brief.append(el('span', 'ui-label', '목표'), el('span', undefined, missionGoal(mission)), difficultyPips(mission.difficulty));
     if (vm.squads) head.append(brief);
     else info.append(brief);
   }
