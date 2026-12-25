@@ -1,6 +1,7 @@
 // 지휘 명령의 장면 (commandOrders.ts 의 order_*). 명령은 흰 겹갈매기(계급장 모양)로 나타낸다.
 // 장교(officer 차림, 분대장 표식)가 손을 들면 발밑에서 흰 고리가 퍼지고, 겹갈매기가 대원 머리 위로 날아가 명령이 듣는 동안 떠 있다.
 import type { WeaponKind } from '../../../content/visuals';
+import { COMMAND } from '../../../content/commandOrders';
 import type { ClassId, GunId } from '../../../squad/contract';
 import { INK, beat, box, cellsBar, chest, chevrons, diamond, ease, easeOut, firingAt, foe, guardRing, gunTip, hexFlash, killMark, lerp, line, link, mechLook, mechWalk, orderCall, orderMark, pellets, polyRing, psiHand, pushArrow, ringAt, shockRing, smooth, sparks, speedLines, stream, targetMark, tracer, within, type SceneArt, type SoldierOpt, type Stage } from '../stage';
 
@@ -257,37 +258,44 @@ export const COMMAND_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 내 뒤로: 기갑 장교가 앞으로 나서 대원에게 오던 공격을 대신 받아 낸다 (네 번까지)
+    // 내 뒤로: 기갑 장교가 앞으로 나서 대원에게 오던 공격을 대신 받아 낸다. 두 번(COMMAND.cover.blocks, 대위 전) 받아 내면 끝난다
     id: 'order_cover',
     loop: 3.6,
     still: 1.56,
     draw(s, t) {
-      const [call, set, end] = [0.25, 0.85, 3];
+      const [call, set] = [0.25, 0.85];
       const mx = lerp(48, 68, smooth(ease(t, call + 0.1, set))) - 20 * smooth(ease(t, 3.1, 3.6));
       const mg = 70;
-      /** 받아 내는 시각 넷: 플라스마, 주먹, 플라스마, 주먹 */
-      const soak = [1.45, 1.8, 2.25, 2.6];
-      const left = soak.filter((a) => t < a).length;
+      const blocks = COMMAND.cover.blocks[0];
+      /** 대원을 노린 플라스마를 대신 받아 내는 시각. 다 받아 내면 감싸기가 끝난다 */
+      const soak = [1.45, 2.25].slice(0, blocks);
+      const end = soak[soak.length - 1] + 0.5;
+      /** 기갑병에게 덤빈 적의 주먹 (감싸기와 상관없이 기갑병이 맞는다) */
+      const punches = [1.8, 2.6];
+      const left = blocks - soak.filter((a) => t >= a).length;
       // 감싸는 둘레: 이 안의 대원에게 오는 공격을 대신 받는다
       if (within(t, set, end)) {
         s.globalAlpha = 0.5;
         ringAt(s, INK.white, mx, mg - 8, 58, 1, 3);
         s.globalAlpha = 1;
       }
-      for (const [i, y] of [46, 86].entries()) s.alien('spitter', 146 + i * 2, y, { act: within(t, soak[i * 2] - 0.55, soak[i * 2] - 0.3) ? 'wind' : 'move', k: within(t, soak[i * 2] - 0.55, soak[i * 2] - 0.3) ? (t - soak[i * 2] + 0.55) / 0.25 : 0 });
+      for (const [i, y] of [46, 86].entries()) {
+        const aiming = i < soak.length && within(t, soak[i] - 0.55, soak[i] - 0.3);
+        s.alien('spitter', 146 + i * 2, y, { act: aiming ? 'wind' : 'move', k: aiming ? (t - soak[i] + 0.55) / 0.25 : 0 });
+      }
       waves(s, t, 3.6, (tt) => {
-        brawler(s, 88, 62, tt, 0, [soak[1]], 2.8);
-        brawler(s, 90, 78, tt, 1, [soak[3]], 2.92);
+        brawler(s, 88, 62, tt, 0, [punches[0]], 2.8);
+        brawler(s, 90, 78, tt, 1, [punches[1]], 2.92);
         foe(s, 106, 52, tt, { i: 2, speed: 2, hitAt: 3, push: [5, 0] });
         foe(s, 110, 70, tt, { i: 3, speed: 2, hitAt: 3.06, push: [5, 0] });
       });
       squad(s, t, COVERED, false);
-      const hurt = soak.some((a) => within(t, a, a + 0.05));
+      const hurt = [...soak, ...punches].some((a) => within(t, a, a + 0.05));
       const shooting = within(t, 2.7, 3.1);
       s.mech(COVER_MECH, mx, mg, t, t < set && t > call + 0.1 ? mechWalk(t) : t > 3.1 ? mechWalk(t) : shooting ? { pose: 'fire', i: Math.floor(t * 12) % 2, firing: true } : { pose: within(t, call - 0.1, call + 0.1) ? 'slam' : 'idle', i: 0, flash: hurt });
       // 대원을 노린 플라스마: 붉은 조준선은 대원을 향하지만 탄은 기갑병에게 끌려와 막힌다
-      for (const [i, [sy, who]] of ([[40, 0], [78, 2]] as const).entries()) {
-        const hit = soak[i * 2];
+      for (const [i, [sy, who]] of ([[40, 0], [78, 2]] as const).slice(0, soak.length).entries()) {
+        const hit = soak[i];
         const k = ease(t, hit - 0.3, hit);
         const m = COVERED[who];
         if (within(t, hit - 0.6, hit + 0.2)) {
@@ -312,8 +320,9 @@ export const COMMAND_SCENES: readonly SceneArt[] = [
         tracer(s, mx + 18, mg - 12, 92, 54, beat(t, 0.12), 'conventional', 9, true);
         tracer(s, mx + 18, mg - 12, 108, 62, beat(t, 0.12, 0.06), 'conventional', 9, true);
       }
-      // 받아 낼 수 있는 횟수: 머리 위의 마름모 넷이 하나씩 꺼진다
-      if (within(t, set, end)) for (let i = 0; i < 4; i++) diamond(s, mx - 9 + i * 6, mg - 43, 1, i < left ? INK.white : '#3a4654');
+      for (const a of punches) sparks(s, mx + 17, mg - 10, ease(t, a, a + 0.3), INK.risk, 6, 8);
+      // 받아 낼 수 있는 횟수: 머리 위의 마름모가 하나씩 꺼진다
+      if (within(t, set, end)) for (let i = 0; i < blocks; i++) diamond(s, mx - (blocks - 1) * 4 + i * 8, mg - 44, 2, i < left ? INK.white : '#3a4654');
       order(s, t, COVERED, call, end, 0, [mx, mg - 8]);
     },
   },

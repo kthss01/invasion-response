@@ -1,7 +1,7 @@
 // 감응병 능력의 장면 (psi.ts 의 psi_*). 보라와 흰색. 감응병은 총을 내리고 한 손을 치켜든다.
 // 여섯 장이 서로 다르게 읽히도록 도형을 나눈다: 파열 = 띄웠다 내리꽂는 육각, 용기 = 대원 발밑의 팔각과 밀어내기,
 // 공포 = 가시 고리와 달아나는 무리, 방어 구역 = 돔, 지배 = 편이 바뀐 무리의 파란 화살표, 균열 = 세로로 찢어지는 땅.
-import { INK, box, chest, crack, diamond, ease, easeOut, foe, hash, hexFlash, inOrder, lerp, line, link, psiHand, psiHold, pushArrow, shockRing, smooth, sparks, within, type SceneArt, type Stage } from '../stage';
+import { INK, box, chest, crack, diamond, ease, easeOut, foe, hash, hexFlash, inOrder, lerp, line, link, psiHand, psiHold, pushArrow, shockRing, smooth, sparks, stunStars, within, type SceneArt, type Stage } from '../stage';
 
 /** 고리의 이음매를 감춘다: 처음 0.25초에 나타나고 마지막 0.3초에 사라진다 (적에게 건다) */
 const seam = (t: number, loop: number): number => Math.min(ease(t, 0, 0.25), 1 - ease(t, loop - 0.3, loop));
@@ -33,13 +33,15 @@ function bounce(t: number, arrive: number, every: number, far: number): number {
 
 export const PSI_SCENES: readonly SceneArt[] = [
   {
-    // 정신 파열: 가장 몰린 무리를 1초 동안 띄웠다가 내리꽂는다
+    // 정신 파열: 가장 몰린 무리를 1초 동안 띄웠다가 내리꽂는다. 무리 속의 강한 적은 뜨지 않고, 그 자리에서 하던 공격이 끊기고 멈춘다(별)
     id: 'psi_rupture',
     loop: 3,
     still: 1.1,
     draw(s, t) {
       const [cast, slam] = [0.35, 1.45];
-      const pack = [[108, 56], [122, 52], [134, 58], [112, 68], [126, 66], [140, 70], [118, 78], [132, 78]] as const;
+      const pack = [[106, 56], [120, 51], [134, 57], [110, 68], [124, 66], [138, 69], [116, 78], [128, 79]] as const;
+      /** 강한 적이 서는 자리 */
+      const [bx, by] = [150, 84];
       const grab = cast + 0.1;
       const up = easeOut(ease(t, grab, grab + 0.35)) * (1 - ease(t, slam - 0.08, slam) ** 2);
       const held = within(t, grab, slam);
@@ -61,7 +63,14 @@ export const PSI_SCENES: readonly SceneArt[] = [
           s.alien('chaser', x0, y - up * (14 + hash(i) * 6) - Math.sin(t * 9 + i) * 1.2, { act: 'hurt', flash: t < grab + 0.08 });
         } else foe(s, x0, y, t, { i, speed: 0, hitAt: slam, push: [(x - 124) * 0.3, (y - 66) * 0.3] });
       }
+      // 특수 개체: 쏘려고 몸을 부풀리던 참에 얻어맞아 움찔하고는, 뜨지 않고 땅에 선 채로 멈춘다
+      s.globalAlpha = fade;
+      if (t < grab) s.alien('spitter', bx, by, { act: 'wind', k: ease(t, 0.05, grab) });
+      else s.alien('spitter', bx + (t < grab + 0.2 ? 3 : 0), by, { act: t < grab + 0.3 ? 'hurt' : 'move', k: 0, flash: t < grab + 0.1 || within(t, slam, slam + 0.08) });
       s.globalAlpha = 1;
+      // 끊긴 공격: 모으던 빛이 흩어진다
+      sparks(s, bx - 8, by - 12, ease(t, grab, grab + 0.35), INK.risk, 8, 10);
+      if (within(t, grab + 0.2, 2.75)) stunStars(s, bx, by - 24, t);
       const [px, pg] = [30, 66];
       const [cx, cy] = chest(px, pg);
       const casting = within(t, cast, slam + 0.2);
@@ -138,10 +147,18 @@ export const PSI_SCENES: readonly SceneArt[] = [
       const [px, pg] = [56, 62];
       const [cx, cy] = chest(px, pg);
       const fade = seam(t, 3.2);
-      for (const [i, [x, y]] of ([[86, 44], [98, 60], [88, 78], [108, 48], [112, 72], [118, 60], [126, 82], [130, 46]] as const).entries()) {
+      const horde = [[86, 44], [98, 60], [88, 78], [108, 48], [112, 72], [118, 60], [128, 84], [134, 46], [146, 66]] as const;
+      const farOf = (x: number, y: number): number => Math.hypot(x - cx, y - 8 - cy) / reach;
+      for (const [i, [x, y]] of horde.entries()) {
         // 고리가 그 적에게 닿는 때 (고리 반경은 제곱근으로 퍼진다). 고리 밖의 무리는 달아나는 무리에게서 공포가 옮는다
-        const far = Math.hypot(x - cx, y - 8 - cy) / reach;
-        const scared = far > 1 ? cast + sec + 0.25 : cast + sec * ((far - 0.15) / 0.85) ** 2;
+        const far = farOf(x, y);
+        const scared = far > 1 ? cast + sec + 0.3 + (far - 1) * 0.5 : cast + sec * ((far - 0.15) / 0.85) ** 2;
+        if (far > 1) {
+          // 옮는 순간: 겁먹은 가장 가까운 적에게서 보라 실이 건너오고 작은 고리가 인다
+          const [nx, ny] = horde.filter(([ox, oy]) => farOf(ox, oy) <= 1).reduce((best, p) => (Math.hypot(p[0] - x, p[1] - y) < Math.hypot(best[0] - x, best[1] - y) ? p : best));
+          if (within(t, scared - 0.22, scared + 0.1)) link(s, INK.psiLight, nx + 10, ny - 9, x + 8 - t * 7, y - 9, t);
+          shockRing(s, INK.psi, x + 8 - scared * 7, y - 8, 11, ease(t, scared, scared + 0.4));
+        }
         s.globalAlpha = fade;
         if (t < scared) {
           foe(s, x + 8, y, t, { i, speed: 7 });

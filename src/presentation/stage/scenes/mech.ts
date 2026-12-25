@@ -1,6 +1,7 @@
 // 기갑병의 장면 (mech.ts 의 모듈과 흔적, 타고난 막아서기 mech_guard, 기관포 mech_gun). 주황 불꽃과 강철색.
 // 슈트는 크고 묵직하다: 멈칫(준비 자세) → 내리침의 두 박자로 움직이고, 대원보다 앞(오른쪽)에 선다.
-// 흔적 넷은 늘 듣는 능력이라 "줄어든 피해(작은 빨간 고리)"와 "그대로 받는 피해(큰 빨간 고리)"를 한 장면에서 견준다.
+// 흔적 넷은 늘 듣는 능력이라 "막아 낸 공격(육각 방패)"과 "그대로 받는 피해(큰 빨간 고리)"를 한 장면에서 견준다.
+// 횟수와 각도(막아서기의 등, 유탄 수, 불길 자리, 불길과 기뢰 파편의 폭)는 MECH_BALANCE 에서 읽는다.
 import {
   INK,
   blastAt,
@@ -27,6 +28,7 @@ import {
   pellets,
   polyRing,
   puff,
+  pushArrow,
   ringAt,
   scorch,
   shockRing,
@@ -40,6 +42,7 @@ import {
   type SceneArt,
   type Stage,
 } from '../stage';
+import { MECH_BALANCE } from '../../../content/mech';
 
 const TAU = Math.PI * 2;
 
@@ -79,14 +82,13 @@ function hurt(s: Stage, x: number, y: number, k: number, big: boolean): void {
   if (big) sparks(s, x, y, k, INK.risk, 9, 15);
 }
 
-/** 줄어든 피해: 색을 입힌 작은 육각 방패가 받아 내고, 그 안에 작은 빨간 고리만 남는다. k 0→1 */
+/** 막아 낸 공격: 색을 입힌 작은 육각 방패가 받아 낸다 (칸 규칙에서 흔적은 "몇 번에 한 번 막는다"). k 0→1 */
 function softHit(s: Stage, x: number, y: number, k: number, color: string): void {
   if (k <= 0 || k >= 1) return;
   s.globalAlpha = k > 0.55 ? (1 - k) / 0.45 : 1;
   polyRing(s, INK.dark, x, y, 9, 6, 0, 4);
   polyRing(s, k < 0.15 ? INK.white : color, x, y, 9, 6, 0, 2);
   s.globalAlpha = 1;
-  hurt(s, x, y, k, false);
 }
 
 /** 다가와서 때리는 적: (cx, cy) 가 맞붙는 자리. hits 의 시각마다 준비 → 타격 → 움찔 */
@@ -110,13 +112,14 @@ function striker(s: Stage, cx: number, cy: number, t: number, o: { i: number; hi
   else s.alien('chaser', cx + side * 5 * (1 - ease(t, h + 0.16, h + 0.42)), cy, { act: 'hurt', k: 0, dir });
 }
 
-/** 막아서기의 어깨 등 둘 (켜진 수 lit). flash 면 방금 켜졌거나 터지는 중이라 하얗다 */
-function lamps(s: Stage, x: number, y: number, lit: number, flash: boolean): void {
-  for (let i = 0; i < 2; i++) {
-    const lx = Math.round(x) + i * 8;
-    box(s, INK.dark, lx - 1, y - 1, 7, 6);
-    box(s, i < lit ? (flash ? INK.white : INK.fire) : '#3b3540', lx, y, 5, 4);
-    if (i < lit && !flash) box(s, INK.fireCore, lx + 1, y + 1, 2, 1);
+/** 막아서기의 어깨 등 n 칸 (켜진 수 lit). (x, y) 는 줄의 가운데 위. flash 면 방금 켜진 칸이, 다 찼으면 모두가 하얗다 */
+function lamps(s: Stage, x: number, y: number, n: number, lit: number, flash: boolean): void {
+  const x0 = Math.round(x - (n * 6 - 1) / 2);
+  box(s, INK.dark, x0 - 1, y - 1, n * 6 + 1, 6);
+  for (let i = 0; i < n; i++) {
+    const white = flash && (i === lit - 1 || lit >= n);
+    box(s, i >= lit ? '#3b3540' : white ? INK.white : INK.fire, x0 + i * 6, y, 5, 4);
+    if (i < lit && !white) box(s, INK.fireCore, x0 + i * 6 + 1, y + 1, 2, 1);
   }
 }
 
@@ -135,7 +138,7 @@ function spray(s: Stage, x: number, y: number, angle: number, len: number, k: nu
     line(s, INK.fireCore, x, y, x + cx * reach * 0.6, y + cy * reach * 0.6, 1);
   }
   for (let j = 0; j < 13; j++) {
-    const a = angle + (j / 12 - 0.5) * 0.62;
+    const a = angle + (j / 12 - 0.5) * MECH_BALANCE.mines.halfAngle * 2;
     const d = len * easeOut(k * 1.4) * (0.55 + hash(j + 21) * 0.5);
     const [ux, uy] = [Math.cos(a), Math.sin(a) * 0.8];
     line(s, j % 3 ? INK.fire : INK.fireCore, x + ux * Math.max(3, d - 11), y + uy * Math.max(3, d - 11), x + ux * d, y + uy * d, j % 2 ? 2 : 1);
@@ -164,35 +167,38 @@ function casings(s: Stage, x: number, y: number, t: number, from: number, to: nu
 
 export const MECH_SCENES: readonly SceneArt[] = [
   {
-    // 막아서기: 막을 때마다 어깨 등이 하나씩 켜지고, 둘이 차면 앞쪽 반원을 내리쳐 밀어내고 기절시킨다
+    // 막아서기: 막을 때마다 어깨 등이 하나씩 켜지고, 넷(MECH_BALANCE.guard.charge)이 다 차면 앞쪽 반원을 내리쳐 밀어내고 멈춘다
     id: 'mech_guard',
     loop: 3.6,
-    still: 1.95,
+    still: 2.24,
     draw(s, t) {
       const [x, g] = [50, 68];
-      const blocks = [0.6, 1.15];
-      const [lift, slam] = [1.5, 1.8];
-      const lit = t >= slam + 0.25 ? 0 : t >= blocks[1] ? 2 : t >= blocks[0] ? 1 : 0;
+      const need = MECH_BALANCE.guard.charge;
+      /** 막는 시각: 0.55초부터 1.6초까지 고르게 */
+      const blocks = Array.from({ length: need }, (_, i) => 0.55 + (i * 1.05) / Math.max(1, need - 1));
+      const [lift, slam] = [1.8, 2.1];
+      const lit = t >= slam + 0.25 ? 0 : blocks.filter((b) => t >= b).length;
       if (t >= slam) crack(s, x + 30, g - 2, 24, ease(t, slam, slam + 0.15), 5);
+      // 앞의 둘이 번갈아 친다 (셋째 값: 0 짝수 번째, 1 홀수 번째, -1 치지 않는다)
       const pack = [[80, 62, 0], [83, 76, 1], [96, 52, -1], [100, 67, -1], [98, 83, -1], [113, 60, -1]] as const;
       s.soldier('sniper', 14, 56, t, { gun: 'sniperRifle' });
       const fade = seam(t, 3.6);
       const stars: [number, number][] = [];
-      for (const [i, [cx, cy, hit]] of pack.entries()) {
+      for (const [i, [cx, cy, turn]] of pack.entries()) {
         s.globalAlpha = fade;
         if (t < slam + 0.03) {
           const arrive = 0.4 + i * 0.04;
           const px = lerp(cx + 26, cx, smooth(ease(t, 0, arrive)));
-          const u = hit >= 0 ? t - blocks[hit] : -9;
-          if (within(u, -0.25, 0)) s.alien('chaser', px + 2, cy, { act: 'wind', k: (u + 0.25) / 0.25 });
-          else if (within(u, 0, 0.18)) s.alien('chaser', px - 3, cy, { act: 'strike', k: 0 });
+          const b = turn < 0 ? undefined : blocks.find((at, n) => n % 2 === turn && within(t, at - 0.22, at + 0.16));
+          if (b !== undefined && t < b) s.alien('chaser', px + 2, cy, { act: 'wind', k: (t - b + 0.22) / 0.22 });
+          else if (b !== undefined) s.alien('chaser', px - 3, cy, { act: 'strike', k: 0 });
           else s.alien('chaser', px, cy, { act: 'move', k: t < arrive ? t * 2 + i * 0.3 : 0 });
         } else {
           const u = t - slam;
           const out = easeOut(u / 0.35);
           const [px, py] = [cx + (32 + hash(i) * 8) * out, cy + (cy - 66) * 0.45 * out];
           s.alien('chaser', px, py, { act: u < 0.3 ? 'hurt' : 'move', k: 0, flash: u < 0.1 });
-          if (within(u, 0.3, 1.25)) stars.push([px, py - 21]);
+          if (within(u, 0.3, 1.1)) stars.push([px, py - 21]);
         }
       }
       s.globalAlpha = 1;
@@ -200,12 +206,12 @@ export const MECH_SCENES: readonly SceneArt[] = [
       s.mech(GUARD, x, g, t, { ...slamPose(t, lift, slam), flash: hit });
       s.soldier('support', 16, 82, t);
       for (const [px, py] of stars) stunStars(s, px, py, t);
-      // 막는 순간: 몸 앞의 육각 방패
+      // 막는 순간: 몸 앞의 육각 방패 (위아래로 번갈아)
       for (const [i, b] of blocks.entries()) {
-        hexFlash(s, x + 26, g - 14 + i * 6, 12, ease(t, b, b + 0.4));
-        sparks(s, x + 27, g - 12 + i * 6, ease(t, b, b + 0.3), INK.white, 6, 8);
+        hexFlash(s, x + 26, g - 14 + (i % 2) * 7, 12, ease(t, b, b + 0.34));
+        sparks(s, x + 27, g - 12 + (i % 2) * 7, ease(t, b, b + 0.3), INK.white, 6, 8);
       }
-      lamps(s, x - 5, g - 41, lit, blocks.some((b) => within(t, b, b + 0.12)) || within(t, slam, slam + 0.1));
+      lamps(s, x + 2, g - 42, need, lit, blocks.some((b) => within(t, b, b + 0.12)) || within(t, slam, slam + 0.1));
       // 내리침: 앞으로 열린 반원
       const k = ease(t, slam, slam + 0.55);
       if (k > 0 && k < 1) {
@@ -282,12 +288,13 @@ export const MECH_SCENES: readonly SceneArt[] = [
     draw(s, t) {
       const [from, to] = [0.4, 2.2];
       const [x, g] = [30, 68];
-      const patches = [[78, 66], [104, 62], [130, 68]] as const;
+      /** 불길이 남는 자리: 기갑병에서 떨어진 거리(flamer.scorch.at)를 화면에 맞춰 줄였다 */
+      const patches = MECH_BALANCE.flamer.scorch.at.map((d, i) => [36 + d * 0.52, [66, 62, 68][i % 3]] as const);
       for (const [i, [px, py]] of patches.entries()) if (t > from + 0.4 + i * 0.25) s.fire(px, py, 11, t, 3.4 - t);
       for (const [i, [px, py]] of ([[84, 60], [98, 70], [112, 56], [122, 68], [136, 60], [146, 72]] as const).entries()) foe(s, px + 6, py, t, { i, speed: 5, hitAt: from + 0.35 + i * 0.22 });
       s.mech(FLAMER, x, g, t, { pose: within(t, from, to) ? 'flame' : 'idle' });
       const [hx, hy] = mechSpot(x, g, 'hand');
-      if (within(t, from, to)) s.flame(hx + 2, hy, 0.03, 104, 0.3, t);
+      if (within(t, from, to)) s.flame(hx + 2, hy, 0.03, 104, MECH_BALANCE.flamer.halfAngle * 0.5, t);
     },
   },
   {
@@ -298,7 +305,7 @@ export const MECH_SCENES: readonly SceneArt[] = [
     draw(s, t) {
       const [x, g] = [28, 68];
       const [sx, sy] = mechSpot(x, g, 'shoulder');
-      const drops = [[100, 58], [119, 70], [136, 56]] as const;
+      const drops = ([[100, 58], [119, 70], [136, 56]] as const).slice(0, MECH_BALANCE.grenade.shots);
       const fire = (i: number): number => 0.35 + i * 0.26;
       const land = (i: number): number => fire(i) + 0.52;
       for (const [i, [dx, dy]] of drops.entries()) if (t > land(i)) scorch(s, dx, dy, 9, 0.5 * (1 - ease(t, 2.7, 3.2)));
@@ -461,39 +468,86 @@ export const MECH_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 몸싸움 (돌격병의 흔적): 맞붙어 때리는 공격은 장갑에 튕겨 조금만 아프고, 멀리서 날아온 탄은 그대로 아프다
+    // 몸싸움 (돌격병의 흔적): 달라붙은 무리를 어깨로 밀고 나가 떨쳐 낸다. 맞붙어 치는 공격은 장갑이 막아 내고(강철빛 육각, 칸이 그대로), 멀리서 날아온 탄은 그대로 칸을 깎는다
     id: 'mech_trace_assault',
     loop: 3.4,
-    still: 0.7,
+    still: 1.3,
     draw(s, t) {
-      const [x, g] = [48, 68];
-      const [mx, my] = mechSpot(x, g, 'muzzle');
+      const g = 68;
+      const [x0, x1] = [36, 68];
+      const [go, stop, shove] = [0.5, 1.8, 2.0];
+      const x = lerp(x0, x1, ease(t, go, stop));
+      const [shoot, land] = [2.4, 2.8];
       const fade = seam(t, 3.4);
-      const melee = [[78, 61, [0.6, 1.3], 1.95], [81, 77, [0.95], 2.15]] as const;
-      const [shoot, land] = [2.35, 2.75];
+      /** 달라붙은 무리: [슈트에서 떨어진 거리, 발밑 y, 치는 시각(치지 않으면 -1)] */
+      const pack = [[25, 60, 0.75], [27, 77, 1.15], [35, 68, 1.5], [39, 53, -1], [41, 84, -1]] as const;
+      const pushing = within(t, go, stop);
+      // 밀려난 자국: 발이 끌린 줄
+      if (t > go) {
+        s.globalAlpha = 0.5 * fade;
+        for (const [d, y] of pack) for (let px = x0 + d; px < Math.min(x, x1) + d - 4; px += 3) box(s, (px >> 1) % 2 ? '#34353f' : '#0f0f14', px, y + 1, 2, 1);
+        s.globalAlpha = 1;
+      }
       s.globalAlpha = fade;
       // 멀리서 쏘는 적
-      s.alien('spitter', 146, 48, within(t, shoot - 0.35, shoot) ? { act: 'wind', k: ease(t, shoot - 0.35, shoot) } : within(t, shoot, shoot + 0.2) ? { act: 'strike', k: 0 } : { act: 'move', k: 0 });
-      striker(s, melee[0][0], melee[0][1], t, { i: 0, hits: melee[0][2], dieAt: melee[0][3] });
+      s.alien('spitter', 148, 44, within(t, shoot - 0.35, shoot) ? { act: 'wind', k: ease(t, shoot - 0.35, shoot) } : within(t, shoot, shoot + 0.2) ? { act: 'strike', k: 0 } : { act: 'move', k: 0 });
       s.globalAlpha = 1;
-      const hit = within(t, land, land + 0.1);
-      const firing = within(t, 1.7, 2.15);
-      s.mech(TRACE_ASSAULT, x, g, t, { ...cannon(t, firing), flash: hit });
-      s.globalAlpha = fade;
-      striker(s, melee[1][0], melee[1][1], t, { i: 1, hits: melee[1][2], dieAt: melee[1][3] });
-      s.globalAlpha = 1;
-      for (const [cx, cy, hits] of melee) {
-        for (const h of hits) {
-          // 장갑에 튕긴다: 강철빛 육각과 불티, 작은 빨간 고리
-          softHit(s, cx - 13, cy - 11, ease(t, h, h + 0.5), INK.steel);
-          sparks(s, cx - 11, cy - 11, ease(t, h, h + 0.3), INK.white, 7, 9);
+      const stars: [number, number][] = [];
+      const foes = pack.map(([d, y, at], i) => [y, (): void => {
+        s.globalAlpha = fade;
+        if (t < shove) {
+          // 다가와 붙고, 밀리면서도 발버둥 치며 친다
+          const px = x + d + (t < go ? lerp(28, 0, smooth(ease(t, 0, 0.42 + i * 0.02))) : 0);
+          const u = at < 0 ? -9 : t - at;
+          if (within(u, -0.2, 0)) s.alien('chaser', px + 2, y, { act: 'wind', k: (u + 0.2) / 0.2 });
+          else if (within(u, 0, 0.14)) s.alien('chaser', px - 3, y, { act: 'strike', k: 0 });
+          else if (within(u, 0.14, 0.4)) s.alien('chaser', px + 4 * (1 - ease(u, 0.14, 0.4)), y, { act: 'hurt', k: 0 });
+          else s.alien('chaser', px, y, { act: 'move', k: pushing || t < 0.45 ? t * 3.4 + i * 0.3 : 0 });
+        } else {
+          // 어깨로 떨쳐 낸다: 하나 건너 하나는 쓰러진다
+          const u = t - shove;
+          const out = easeOut(u / 0.35);
+          const [px, py] = [x1 + d + (24 + hash(i) * 10) * out, y + (y - 68) * 0.5 * out];
+          if (i % 2) {
+            if (u < 0.45) s.alien('chaser', px, py, { act: 'die', k: u / 0.45, flash: u < 0.08 });
+          } else {
+            s.alien('chaser', px, py, { act: u < 0.3 ? 'hurt' : 'move', k: 0, flash: u < 0.1 });
+            if (within(u, 0.3, 1.1)) stars.push([px, py - 21]);
+          }
         }
+        s.globalAlpha = 1;
+      }] as const);
+      const pose: MechOpt = pushing ? mechWalk(t * 0.8) : within(t, stop, shove) ? { pose: 'punch', i: 0 } : within(t, shove, shove + 0.45) ? { pose: 'punch', i: 1 } : { pose: 'idle' };
+      inOrder([...foes, [g, (): void => s.mech(TRACE_ASSAULT, x, g, t, { ...pose, flash: within(t, land, land + 0.1) })] as const]);
+      for (const [px, py] of stars) stunStars(s, px, py, t);
+      // 밀고 나가는 힘: 어깨 앞의 강철빛 테와 앞으로 밀리는 화살
+      if (pushing) {
+        s.globalAlpha = 0.7;
+        polyRing(s, INK.steel, x + 17, g - 17, 10, 6, 0, 1);
+        s.globalAlpha = 1;
+        for (const [n, dy] of [-30, -6].entries()) pushArrow(s, x + 30, g + dy, 1, 0, ((t * 2.2 + n * 0.5) % 1 + 1) % 1, INK.white);
+        for (let n = 0; n < 3; n++) puff(s, x - 8 - n * 7, g, 3, ((t * 2 + n * 0.33) % 1 + 1) % 1, '#6f7079');
       }
-      stream(s, mx + 2, my, 78, 54, t, { from: 1.7, to: 1.95, every: 0.06, thick: true, spread: 3 });
-      stream(s, mx + 2, my, 80, 70, t, { from: 1.95, to: 2.15, every: 0.06, thick: true, spread: 3, seed: 2 });
-      const k = ease(t, shoot, land);
-      if (k > 0 && k < 1) s.shot('plasma', lerp(138, x + 12, k), lerp(40, g - 24, k), Math.PI, t);
+      for (const [d, y, at] of pack) {
+        if (at < 0) continue;
+        // 장갑이 막아 낸다: 강철빛 육각과 불티
+        softHit(s, x + d - 12, y - 11, ease(t, at, at + 0.45), INK.steel);
+        sparks(s, x + d - 10, y - 11, ease(t, at, at + 0.3), INK.white, 7, 9);
+      }
+      // 떨쳐 내는 순간: 앞으로 열린 강철빛 호
+      const k = ease(t, shove, shove + 0.5);
+      if (k > 0 && k < 1) {
+        s.globalAlpha = 1 - k * k;
+        arc(s, INK.white, x + 18, g - 6, 40 * easeOut(k), -1.2, 1.2, k < 0.5 ? 3 : 2);
+        arc(s, INK.steel, x + 18, g - 6, 32 * easeOut(k), -1.1, 1.1, 1);
+        s.globalAlpha = 1;
+      }
+      sparks(s, x + 26, g - 10, k, INK.white, 12, 24);
+      // 멀리서 날아온 탄은 그대로 맞는다
+      const fly = ease(t, shoot, land);
+      if (fly > 0 && fly < 1) s.shot('plasma', lerp(140, x + 12, fly), lerp(36, g - 24, fly), Math.PI, t);
       hurt(s, x + 10, g - 24, ease(t, land, land + 0.5), true);
+      cellsBar(s, x + 2, g, t < land ? 5 : 4, 5, { lost: ease(t, land, land + 0.5) });
     },
   },
   {

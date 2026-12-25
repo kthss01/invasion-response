@@ -466,43 +466,61 @@ export const SUPPORT_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 사기 진작: 대원이 쓰러지면 남은 대원 모두에게 보호막이 걸리고 탄이 굵어진다
+    // 사기 진작: 두 박자다. 대원이 1칸만 남으면 그 대원에게만 보호막이 걸리고 분대의 탄이 굵어진다(작은 파동).
+    // 그 보호막이 한 번을 막아 주고, 끝내 쓰러지면 남은 대원 모두에게 보호막이 걸린다(큰 파동)
     id: 'support_morale',
-    loop: 3.2,
-    still: 1.35,
+    loop: 4,
+    still: 2.52,
     draw(s, t) {
-      const [fall, call] = [0.55, 0.8];
+      /** 큰 적이 치는 세 번: 1칸으로 깎고, 보호막에 막히고, 쓰러뜨린다 */
+      const [low, block, fall] = [0.4, 1.25, 1.95];
+      const [first, call] = [low + 0.15, fall + 0.2];
       const [mx, mg, ax, ag] = [38, 62, 82, 56];
       const rest = [[mx, mg], [16, 84], [60, 84]] as const;
-      const on = within(t, call + 0.15, 3.05);
+      const roused = within(t, first + 0.15, 3.85);
+      const on = within(t, call + 0.15, 3.85);
+      const lone = within(t, first + 0.05, block);
+      shockRing(s, INK.white, mx, mg - 6, 46, ease(t, first, first + 0.45));
       shockRing(s, INK.white, mx, mg - 6, 66, ease(t, call, call + 0.6));
       if (t >= fall) fallen(s, 'assault', ax, ag, t);
-      else s.soldier('assault', ax, ag, t, { gun: 'pumpShotgun', hitFlash: t > fall - 0.1, firing: within(t, 0.12, 0.2) });
-      // 큰 적이 대원을 쓰러뜨린다
-      const dead = 1.95;
-      if (t < fall + 0.15) s.alien('brute', 118 - Math.min(t, 0.3) * 40, 58, { act: t < 0.3 ? 'move' : t < fall - 0.05 ? 'wind' : 'strike', k: t < 0.3 ? t * 5 : ease(t, 0.3, fall - 0.05) });
-      else foe(s, 106, 58, t, { look: 'brute', i: 0, speed: 0, hitAt: dead, push: [8, 0] });
+      else s.soldier('assault', ax, ag, t, { gun: 'pumpShotgun', hitFlash: within(t, low, low + 0.1) || t > fall - 0.08, firing: within(t, 0.12, 0.2) || within(t, 1.5, 1.58) });
+      const dead = 3;
+      const blow = [low, block, fall].find((h) => within(t, h - 0.28, h + 0.2));
+      if (t >= dead) foe(s, 106, 58, t, { look: 'brute', i: 0, speed: 0, hitAt: dead, push: [8, 0] });
+      else if (blow === undefined) s.alien('brute', 118 - Math.min(t, 0.12) * 100, 58, { act: 'move', k: t < 0.12 ? t * 5 : 0 });
+      else s.alien('brute', t < blow ? 106 : 103, 58, t < blow ? { act: 'wind', k: ease(t, blow - 0.28, blow) } : { act: 'strike', k: ease(t, blow, blow + 0.2) });
       const pack = [[138, 46], [146, 72], [152, 58], [160, 80]] as const;
-      for (const [i, [x, y]] of pack.entries()) foe(s, x, y, t, { i: i + 1, speed: 6, hitAt: 2.2 + i * 0.2, push: [8, 0] });
-      s.soldier('support', mx, mg, t, { act: within(t, call - 0.1, call + 0.45) ? { kind: 'throw', k: 0.7 } : null, firing: firingAt(t, 1.4, 2.95, 0.3) });
-      s.soldier('sniper', 16, 84, t, { gun: 'sniperRifle', firing: within(t, 1.5, 1.58) || within(t, 2.4, 2.48), aimY: -0.2 });
-      s.soldier('heavy', 60, 84, t, { gun: 'hmg', firing: firingAt(t, 0, call, 0.25) || firingAt(t, call + 0.3, 2.95, 0.09), spin: on ? 1 : 0, aimY: -0.3 });
+      for (const [i, [x, y]] of pack.entries()) foe(s, x, y, t, { i: i + 1, speed: 5, hitAt: 3.1 + i * 0.17, push: [8, 0] });
+      s.soldier('support', mx, mg, t, { act: within(t, first - 0.1, first + 0.35) || within(t, call - 0.1, call + 0.45) ? { kind: 'throw', k: 0.7 } : null, firing: firingAt(t, 2.7, 3.75, 0.3) });
+      s.soldier('sniper', 16, 84, t, { gun: 'sniperRifle', firing: within(t, 2.6, 2.68) || within(t, 3.3, 3.38), aimY: -0.2 });
+      s.soldier('heavy', 60, 84, t, { gun: 'hmg', firing: firingAt(t, 0, first, 0.25) || firingAt(t, first + 0.2, 3.75, 0.09), spin: roused ? 1 : 0, aimY: -0.3 });
+      if (lone) shielded(s, ax, ag);
       if (on) for (const [x, g] of rest) shielded(s, x, g);
-      if (t < fall) cellsBar(s, ax, ag, 1, 3);
-      else guardRing(s, ax, ag, ease(t, fall, fall + 0.4), 'lost');
+      if (t < fall) cellsBar(s, ax, ag, t < low ? 2 : 1, 3, { shield: lone ? 1 : 0, lost: ease(t, low, low + 0.45) });
+      guardRing(s, ax, ag, ease(t, low, low + 0.35), 'lost');
+      guardRing(s, ax, ag, ease(t, fall, fall + 0.4), 'lost');
       for (const [x, g] of rest) cellsBar(s, x, g, 2, 3, { shield: on ? 1 : 0 });
       const [gx, gy] = gunTip(ax, ag, 'shotgun');
       pellets(s, gx, gy, 0, ease(t, 0.12, 0.34), { n: 6, spread: 0.6, range: 30 });
+      pellets(s, gx, gy, 0, ease(t, 1.5, 1.72), { n: 6, spread: 0.6, range: 30, thick: true });
       // 진작 전에는 가는 탄, 뒤에는 굵은 탄
-      stream(s, 76, 73, 108, 50, t, { from: 0, to: call, every: 0.25, spread: 6 });
+      stream(s, 76, 73, 108, 50, t, { from: 0, to: first, every: 0.25, spread: 6 });
       const aim = t < dead ? ([108, 48] as const) : ([140, 62] as const);
-      stream(s, 76, 73, aim[0], aim[1], t, { from: call + 0.3, to: 2.95, every: 0.09, spread: t < dead ? 8 : 30, thick: true, seed: 5 });
+      stream(s, 76, 73, aim[0], aim[1], t, { from: first + 0.2, to: 3.75, every: 0.09, spread: t < dead ? 8 : 30, thick: true, seed: 5 });
       const [rx, ry] = gunTip(mx, mg);
-      stream(s, rx, ry, aim[0], aim[1] - 2, t, { from: 1.4, to: 2.95, every: 0.3, spread: 10, thick: true, seed: 6 });
-      beam(s, 34, 75, 106, 48, ease(t, 1.5, 1.8));
-      beam(s, 34, 75, 136, 68, ease(t, 2.4, 2.7));
+      stream(s, rx, ry, aim[0], aim[1] - 2, t, { from: 2.7, to: 3.75, every: 0.3, spread: 10, thick: true, seed: 6 });
+      beam(s, 34, 75, 106, 48, ease(t, 2.6, 2.9));
+      beam(s, 34, 75, 136, 68, ease(t, 3.3, 3.6));
+      // 1칸 남은 대원에게만 걸린 보호막이 다음 일격을 막아 낸다
+      shieldOn(s, ax, ag, ease(t, first + 0.05, first + 0.5));
+      hexFlash(s, ax + 6, ag - 10, 15, ease(t, block, block + 0.45));
+      guardRing(s, ax, ag, ease(t, block, block + 0.4), 'block');
+      sparks(s, ax + 12, ag - 11, ease(t, block, block + 0.4), INK.white, 10, 12);
       for (const [i, [x, g]] of rest.entries()) shieldOn(s, x, g, ease(t, call + 0.15 + i * 0.05, call + 0.6 + i * 0.05));
-      if (on) for (const [x, g] of rest) boost(s, x, g, t, INK.target);
+      if (roused) {
+        for (const [x, g] of rest) boost(s, x, g, t, INK.target);
+        if (t < fall) boost(s, ax, ag, t, INK.target);
+      }
     },
   },
   {
