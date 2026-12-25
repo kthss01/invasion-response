@@ -407,6 +407,12 @@ export function installDebugHooks(app: App): void {
       const m = await import('../presentation/skilltree/preview');
       (window as unknown as { __slTree: unknown }).__slTree = m.openSkillTreeDebriefPreview(document.getElementById('ui')!, seed);
     },
+    /** 귀환 결과를 꾸민 상황으로 띄운다 (window.__slDebrief). 상황 이름은 presentation/base/debriefPreview.ts */
+    async debriefPreview(id?: string, seed = 2026): Promise<void> {
+      const m = await import('../presentation/base/debriefPreview');
+      (window as unknown as { __slDebrief?: { screen: { hide(): void } } }).__slDebrief?.screen.hide();
+      (window as unknown as { __slDebrief: unknown }).__slDebrief = m.openDebriefPreview(document.getElementById('ui')!, id as (typeof m.DEBRIEF_PREVIEWS)[number] | undefined, seed);
+    },
     /** 캠페인 패배 화면을 꾸민 캠페인으로 띄운다 (작업 C 검증용, window.__slDefeat) */
     async defeatPreview(seed = 2026): Promise<void> {
       (window as unknown as { __slDefeat: unknown }).__slDefeat = (await import('../presentation/base/preview')).openDefeatPreview(document.getElementById('ui')!, seed);

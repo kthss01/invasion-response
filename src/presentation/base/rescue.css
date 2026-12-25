@@ -171,6 +171,3 @@
   margin: 0;
 }
 
-.debrief-screen .debrief-summary:has(> :nth-child(6)) {
-  grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr));
-}
