@@ -312,16 +312,16 @@ export class SquadSkillFx {
     ctx.globalAlpha = 1;
   }
 
-  /** 긴급 냉각: 언 적이 뒤집어쓴 얼음. 풀리거나 죽으면 깨진다 */
+  /** 긴급 냉각: 언 적이 뒤집어쓴 얼음. 풀리거나 죽으면 깨진다. 먼저 풀린 무거운 적과 처음부터 멈추지 않는 보스는 옅은 서리(피해를 더 받는다는 표시)만 남는다 */
   private drawIce(ctx: Ctx, state: RunState, at: number, inView: InView): void {
     if (!this.frost && this.iced.size === 0) return;
     const ice = this.ice;
     ice.length = 0;
     const seen = new Map<number, [number, number, number]>();
     for (const e of state.enemies) {
-      const left = e.alive ? (e.fx?.frostLeft ?? 0) : 0;
-      if (left <= 0) continue;
-      seen.set(e.id, [e.x, e.y, e.radius]);
+      if (!e.alive || (e.fx?.frostLeft ?? 0) <= 0) continue;
+      const left = Math.min(e.fx!.frostLeft!, e.fx!.stunLeft ?? 0); // 멈춰 있는 동안만 얼음이다
+      if (left > 0) seen.set(e.id, [e.x, e.y, e.radius]);
       if (ice.length < MAX_ICE && inView(e.x, e.y, e.radius + 12)) ice.push([e.x, e.y, e.radius, left]);
     }
     let broke = 0;
@@ -339,7 +339,8 @@ export class SquadSkillFx {
       ctx.fillRect(snap(x) - w, snap(y - r * 0.2) - w, w * 2, w * 2);
     }
     ctx.fillStyle = '#3f7fb5';
-    for (const [x, y, r] of ice) {
+    for (const [x, y, r, left] of ice) {
+      if (left <= 0) continue;
       const w = snap(r * 0.7);
       const [x0, y0] = [snap(x) - w, snap(y - r * 0.2) - w];
       ctx.fillRect(x0 - PX, y0 - PX, w * 2 + PX * 2, PX * 3);
@@ -347,7 +348,7 @@ export class SquadSkillFx {
     ctx.fillStyle = '#f2fbff';
     for (const [x, y, r, left] of ice) {
       // 풀리기 직전에는 깜박여 곧 깨진다는 것을 알린다
-      if (left < 0.4 && Math.floor(at * 14) % 2 === 0) continue;
+      if (left <= 0 || (left < 0.4 && Math.floor(at * 14) % 2 === 0)) continue;
       const w = snap(r * 0.7);
       const [x0, y0] = [snap(x) - w, snap(y - r * 0.2) - w];
       ctx.fillRect(x0, y0 - PX, w * 2, PX * 2);
