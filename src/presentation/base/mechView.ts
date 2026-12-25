@@ -77,6 +77,8 @@ export interface MechUnitView {
   cannon: string;
   /** 지금 기관포 단계 */
   cannonTier: WeaponTier;
+  /** 기관포가 하는 일 (장면과 한 줄). 다 올린 기관포 칸이 보인다 */
+  gun: MechOptionView;
   nextSuit: (MechWorkView & { tier: MechSuitTier; rebuild: boolean; options: MechOptionView[] }) | null;
   nextCannon: (MechWorkView & { tier: WeaponTier }) | null;
 }
@@ -213,6 +215,7 @@ function unit(c: CampaignState, s: SoldierRecord): MechUnitView | null {
     abilities: ids.map(ability),
     cannon: `${TIER_NAMES[m.weaponTier]} ${MECH_GUN_NAME}`,
     cannonTier: m.weaponTier,
+    gun: GUN_GAIN,
     nextSuit: shop.suit && {
       ...work(c, shop.suit.rebuild ? `${MECH_SUIT_NAMES[shop.suit.tier]} 다시 만들기` : MECH_SUIT_NAMES[shop.suit.tier], shop.suit, shop.suit.rebuild ? [] : suitChanges(s, m.suit as MechSuitTier, shop.suit.tier)),
       tier: shop.suit.tier,

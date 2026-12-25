@@ -16,6 +16,7 @@ import { button, classBadge, el, rankBadge, type BaseCallbacks } from './viewPar
 import './mech.css';
 
 const TIERS = ['conventional', 'laser', 'pulse'] as const;
+const TIER_LABELS: Record<(typeof TIERS)[number], string> = { conventional: '재래식', laser: '레이저', pulse: '펄스' };
 
 function costRow(rows: readonly CostRow[]): HTMLElement {
   const wrap = el('span', 'cost');
@@ -311,7 +312,19 @@ function cannonWork(u: MechUnitView, cb: BaseCallbacks): HTMLElement {
   const b = el('div', 'mech-work is-cannon');
   const w = u.nextCannon;
   if (!w) {
-    b.append(el('span', 'term-label', '기관포'), itemPicture(`mech_cannon_${u.cannonTier}`, { size: 'large' }) ?? '', el('p', 'fac-dim', '기관포가 최고 단계다'), stagePips(3, 3, 'square', '3 / 3 단계'));
+    // 다 올린 기관포: 그림 한 장과 글 한 줄뿐이던 빈 칸 대신, 거쳐 온 세 단계와 이 포가 하는 일을 장면으로 보인다 (슈트 완성 칸과 같은 짜임)
+    const done = sectionLabel('기관포 완성', '최고 단계');
+    done.append(stagePips(TIERS.indexOf(u.cannonTier) + 1, TIERS.length, 'square', `${TIERS.indexOf(u.cannonTier) + 1} / ${TIERS.length} 단계`));
+    const ladder = el('div', 'mech-ladder', undefined, { role: 'img', 'aria-label': `기관포 단계: ${TIERS.map((t) => TIER_LABELS[t]).join(' → ')}. 지금 ${TIER_LABELS[u.cannonTier]}` });
+    TIERS.forEach((t, i) => {
+      if (i > 0) ladder.append(el('b', 'mech-arrow', '▶', { 'aria-hidden': 'true' }));
+      const rung = el('figure', `mech-rung${t === u.cannonTier ? ' is-now' : ''}`);
+      const pic = itemPicture(`mech_cannon_${t}`, { size: 'wide' });
+      if (pic) rung.append(pic);
+      rung.append(el('figcaption', undefined, TIER_LABELS[t]));
+      ladder.append(rung);
+    });
+    b.append(done, ladder, sceneCard(u.gun, { row: true, brief: true }));
     return b;
   }
   const top = el('div', 'mech-work-top');

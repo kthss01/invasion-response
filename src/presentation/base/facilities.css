@@ -371,12 +371,17 @@
   font-size: var(--fs-body);
 }
 
+/* 품목 설명: 한 줄로 자르면 '다친 대원…'에서 끊겨 무엇을 하는지 알 수 없었다. 세 줄까지 접는다 (칸 높이는 그림이 정한다) */
 .craft-why {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--ink-3);
   font-size: var(--fs-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .craft-stock {
