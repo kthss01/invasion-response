@@ -80,6 +80,39 @@ function ordersBlock(vm: BaseViewModel): HTMLElement {
   return box;
 }
 
+/**
+ * 지휘 승계 한눈에: 분대장 → 쓰러지면 다음 장교가 대행 → 장교가 없으면 병장이 대행.
+ * 얼굴은 지금 명단에서 그 자리를 맡을 사람이고, 맡을 사람이 없으면 빈 윤곽이다. 수치는 COMMAND.succession 을 그대로 읽는다.
+ */
+function successionChain(vm: BaseViewModel): HTMLElement {
+  const S = COMMAND.succession;
+  const byRank = (a: SoldierRecord, b: SoldierRecord): number => b.rank - a.rank;
+  const officers = vm.roster.filter((s) => isOfficerRank(s.rank)).sort(byRank);
+  const sergeant = vm.roster.filter((s) => !isOfficerRank(s.rank) && s.rank >= S.minRank).sort(byRank)[0];
+  const step = (cls: string, who: SoldierRecord | undefined, title: string, lines: readonly string[]): HTMLElement => {
+    const box = el('div', `succ-step ${cls}${who ? '' : ' is-empty'}`);
+    box.append(who ? face(who) : el('span', 'tr-face succ-ghost', undefined, { title: '지금은 맡을 사람이 없다' }));
+    const text = el('div', 'succ-text');
+    text.append(el('strong', undefined, title), ...lines.map((l) => el('span', undefined, l)));
+    box.append(text);
+    return box;
+  };
+  const arrow = (text: string): HTMLElement => {
+    const a = el('div', 'succ-arrow');
+    a.append(el('span', undefined, text));
+    return a;
+  };
+  const chain = el('div', 'succ-chain', undefined, { title: '분대장이 일어나면 지휘는 바로 돌아온다' });
+  chain.append(
+    step('is-lead', officers[0], '분대장', ['병과의 명령', '계급 보너스 100%']),
+    arrow(`쓰러지면 ${S.delaySec}초 뒤`),
+    step('is-acting', officers[1], '다음 장교가 대행', [`계급 보너스 ${Math.round(S.share * 100)}%`, `명령 간격 ×${S.intervalMul}`]),
+    arrow('장교가 없으면'),
+    step('is-acting is-sergeant', sergeant, `${RANK_NAMES[S.minRank]}이 대행`, ['계급 보너스 없음', `명령 ${Math.round(COMMAND.interval[4] * S.intervalMul)}초마다`]),
+  );
+  return chain;
+}
+
 function upgradeRow(vm: BaseViewModel, u: SquadUpgradeView, cb: BaseCallbacks): HTMLElement {
   const next = u.size === vm.squadSize + 1;
   const ok = !u.done && next && u.requirementMet && canAfford(vm.materials, u.cost);
@@ -110,36 +143,45 @@ function targetFaces(vm: BaseViewModel, names: readonly string[]): SoldierRecord
   return out;
 }
 
-/** 훈련 과정: 한 번 이수하면 캠페인 끝까지 효과. 협정 할인이면 표식으로 알린다 */
+/**
+ * 훈련 과정: 한 번 이수하면 캠페인 끝까지 효과. 협정 할인이면 표식으로 알린다.
+ * 왼쪽에 장면과 효과를 받는 대원의 얼굴, 오른쪽에 이름·효과·조건·비용. 여섯 과정이 내리지 않고 한 화면에 들게 낮은 카드로 짠다
+ */
 function trainingCard(vm: BaseViewModel, t: TrainingRow, cb: BaseCallbacks): HTMLElement {
   const ok = t.state === 'available' && canAfford(vm.materials, t.cost);
   const card = el('div', `training-row state-${t.state}${ok ? ' ready' : ''}`);
   card.dataset.training = t.id;
+  const side = el('div', 'tr-side');
+  const main = el('div', 'tr-main');
   const head = el('div', 'training-name');
   head.append(el('strong', undefined, t.name));
   if (t.state === 'done') head.append(el('span', 'ui-tag tone-safe', '이수'));
-  card.append(scene(t.id, card, true), head, el('span', 'training-effect', t.desc));
+  side.append(scene(t.id, card));
+  main.append(head, el('span', 'training-effect', t.desc));
   if (t.target) {
+    // 효과를 받는 대원은 장면 아래에 얼굴로 세운다
     const who = el('div', 'training-target');
     who.append(el('b', undefined, `대상: ${t.target.label}`));
     const list = targetFaces(vm, t.target.names);
     if (list.length > 0) who.append(faces(list));
-    card.append(who);
+    side.append(who);
   }
+  card.append(side, main);
   if (t.state === 'done') return card;
-  // 과정을 여는 장교가 있으면 얼굴로, 없으면 모자란 조건을 적는다
+  // 과정을 여는 장교가 있으면 이름 옆에 얼굴과 계급장으로, 없으면 모자란 조건을 적는다
   const minRank = findTraining(t.id)?.minRank;
   const opener = minRank === undefined ? undefined : vm.roster.filter((s) => s.rank >= minRank).sort((a, b) => b.rank - a.rank)[0];
   const needs = ownNeeds(t.needs ?? [{ text: t.requirement, met: t.state === 'available' }]);
   if (opener) {
-    const by = el('div', 'training-opener');
-    by.append(face(opener), rankBadge(opener.rank), el('span', undefined, `여는 장교: ${opener.name} ${RANK_NAMES[opener.rank]}`));
-    card.append(by);
+    const text = `여는 장교: ${opener.name} ${RANK_NAMES[opener.rank]}`;
+    const by = el('span', 'training-opener', undefined, { title: text, role: 'img', 'aria-label': text });
+    by.append(face(opener), rankBadge(opener.rank));
+    head.append(by);
   }
   const lacking = opener ? needs.filter((n) => !n.met) : needs;
-  if (lacking.length > 0) card.append(needList(lacking));
+  if (lacking.length > 0) main.append(needList(lacking));
   const help = t.state === 'available' ? costHelp(vm, t.cost) : null;
-  if (help) card.append(help);
+  if (help) main.append(help);
   const foot = el('div', 'training-foot');
   const cost = el('div', 'training-cost');
   cost.append(costChips(t.cost, vm.materials));
@@ -151,7 +193,7 @@ function trainingCard(vm: BaseViewModel, t: TrainingRow, cb: BaseCallbacks): HTM
   }
   foot.append(cost);
   if (cb.onTraining) foot.append(button('이수', () => cb.onTraining?.(t.id), 'ui-btn training-buy', !ok));
-  card.append(foot);
+  main.append(foot);
   return card;
 }
 
@@ -188,8 +230,18 @@ export function renderTraining(vm: BaseViewModel, _ui: BaseUiState, cb: BaseCall
   const upgrades = el('div', 'upgrade-list');
   for (const u of vm.squadUpgrades) upgrades.append(upgradeRow(vm, u, cb));
   const expand = el('div', 'squad-expand');
-  expand.append(slots, upgrades);
-  sec.append(groupHead('분대 확장', `지금 ${vm.squadSize}명, 최대 ${SQUAD_SIZE.max}명`), expand);
+  expand.append(upgrades);
+  // 지휘 승계와 분대 확장을 한 줄에 나란히: 화면이 한 층 낮아져 훈련 과정이 내리지 않고 보인다
+  const duo = el('div', 'tr-duo');
+  const left = el('div', 'tr-duo-col succ-block');
+  left.append(groupHead('지휘 승계', '분대장이 쓰러졌을 때'), successionChain(vm));
+  const right = el('div', 'tr-duo-col');
+  // 사람 모양 칸은 제목 줄에 선다 (지금 몇 명인지가 제목이다)
+  const sizeHead = groupHead('분대 확장', `지금 ${vm.squadSize}명, 최대 ${SQUAD_SIZE.max}명`);
+  sizeHead.append(slots);
+  right.append(sizeHead, expand);
+  duo.append(left, right);
+  sec.append(duo);
   if (vm.trainings) {
     const grid = el('div', 'training-projects');
     const order = { available: 0, locked: 1, done: 2 } as const;

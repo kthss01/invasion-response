@@ -321,6 +321,44 @@
   width: 320px;
 }
 
+/* 보통 폭(1101~1500px): 장면 옆에 남는 칸이 100px 쯤이라 설명이 네댓 줄로 꺾였다.
+   장면을 위에 깔고 글을 그 아래 두 단(이름·설명·언제 | 바뀌는 수치·전문화)으로 편다 */
+@media (min-width: 1101px) and (max-width: 1500px) {
+  .barracks .promo-choice {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-2);
+  }
+
+  .promo-choice .bk-scene.big {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    background: #1b1c25;
+  }
+
+  .promo-choice .promo-info {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 2px var(--sp-4);
+    align-items: start;
+  }
+
+  .promo-choice .promo-head,
+  .promo-choice .promo-desc,
+  .promo-choice .promo-when {
+    grid-column: 1;
+  }
+
+  .promo-choice .promo-nums {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    flex-direction: column;
+  }
+
+  .promo-choice .promo-mastery {
+    grid-column: 2;
+  }
+}
+
 /* 옛 규칙(.promo-choice span 을 흐리게)을 되돌린다 */
 .barracks .promo-choice span {
   color: inherit;
@@ -359,6 +397,7 @@
   color: var(--ink-1);
   font-size: var(--fs-small);
   line-height: 1.4;
+  word-break: keep-all;
 }
 
 .barracks .promo-choice .promo-when {
@@ -420,27 +459,42 @@
   font-size: var(--fs-small);
 }
 
-/* ---------- 명단 카드: 글 두 줄 ---------- */
+/* ---------- 명단 카드: 글 세 줄 (이름·칭호 / 병과·계급 / 소속 분대·상태) ---------- */
 .barracks .soldier-line {
   white-space: nowrap;
+}
+
+.barracks .soldier-text {
+  gap: 1px;
 }
 
 .barracks .soldier-name {
   flex: none;
 }
 
-.barracks .soldier-squad {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--ink-3);
+/* 소속 분대: 셋째 줄 왼쪽. 앞의 작은 깃발 모양으로 '소속'임을 그림으로 알린다 */
+.barracks .soldier-unit {
   font-size: var(--fs-small);
   font-weight: 400;
-  text-overflow: ellipsis;
 }
 
-.barracks .soldier-squad + .ui-tag {
-  margin-left: 0;
+.barracks .soldier-squad {
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+.barracks .soldier-squad::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 9px;
+  background: var(--c-ally);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
 }
 
 .soldier-rank-name {
@@ -607,6 +661,9 @@
   color: var(--ink-2);
   font-size: var(--fs-label);
   line-height: 1.3;
+  /* 두 줄이 되어도 낱말 가운데에서 꺾지 않고 두 줄의 길이를 맞춘다 */
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 /* 장비: 총·방어구·소형 장비 그림 한 줄 */

@@ -252,7 +252,9 @@ function mechTile(s: SoldierRecord, kind: 'cannon' | 'suit' | 'skills', label: s
   const box = el('span', `gear-art gear-art-${kind === 'cannon' ? 'weapon' : kind === 'suit' ? 'armor' : 'skills'}`);
   box.append(...art.filter((x) => x !== null));
   const text = el('span', 'gear-text');
-  text.append(el('span', 'term-label', label), el('strong', undefined, name));
+  // 슈트 능력은 그림이 곧 이름이다: 이름을 한 줄에 늘어놓으면 '막아서…'로 잘려, 이름표만 두고 이름은 그림마다 가리켜 읽는다
+  text.append(el('span', 'term-label', label));
+  if (kind !== 'skills') text.append(el('strong', undefined, name));
   b.append(box, text);
   return b;
 }

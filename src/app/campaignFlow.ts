@@ -16,6 +16,7 @@ import {
   launchBlocker,
   launchSatellite,
   load,
+  missionExtraRewards,
   newCampaign,
   pilotOf,
   nowHour,
@@ -89,6 +90,15 @@ export interface CampaignFlowHost {
   openSandbox(): void;
   /** 새 캠페인을 시작할 때 프롤로그를 보일지 (결정 69). 타이틀의 "프롤로그 보기"는 이 값과 상관없이 된다 */
   readonly prologueOnStart: boolean;
+}
+
+/** 귀환 결과의 "작전 보상" 줄: 성공하면 받는 작전 보상과 종류별 추가 보상을 합친다 (표시 전용, 주는 것은 meta 가 한다) */
+function missionReward(offer: MissionOffer): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const bag of [offer.rewards, missionExtraRewards(offer)]) {
+    for (const [k, n] of Object.entries(bag)) if (typeof n === 'number' && n > 0) out[k] = (out[k] ?? 0) + n;
+  }
+  return out;
 }
 
 /** 캠페인 "조우함" 기록에 이번 런의 첫 조우를 더한다 (03 4.2). 새것이 없으면 그대로 */
@@ -598,6 +608,8 @@ export class CampaignFlow {
     const view = buildDebrief(report, run.offer, run.before, this.campaign?.roster, {
       secured,
       recovered: report.outcome === 'success' ? fieldLoot(state) : {},
+      // 성공 보상 (meta/missions.ts applyMissionReport 가 넣는 것과 같은 몫: 작전 보상 + 종류별 추가 보상)
+      ...(report.outcome === 'success' ? { reward: missionReward(run.offer) } : {}),
     });
     // 회수 작전: 조각을 몇 개 모아 왔는가 (잔해 지대는 다 모으지 않아도 된다)
     const goal = state.objective;

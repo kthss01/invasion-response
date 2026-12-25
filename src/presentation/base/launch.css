@@ -93,15 +93,39 @@
   align-items: center;
   min-width: 0;
 }
+/* 빈자리 안내: 한 줄로 자르면 '비운 채로 나…'에서 끊겨 뜻을 잃는다. 자르지 않고 분대 단추 줄의 남는 오른쪽에 둔다
+   (줄을 하나 더 쓰면 여섯 칸이 1366×768 에 들지 않는다). 분대가 많아 420px 가 남지 않을 때만 아랫줄로 내려간다.
+   혜택 줄은 늘 그 다음 줄이다: ::after 가 줄을 끊는다 */
+.launch-squad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
+  align-items: center;
+}
+.launch-squad .sq-tabs {
+  flex: 0 1 auto;
+}
+.launch-perks {
+  display: contents;
+}
+.launch-squad::after {
+  content: '';
+  flex-basis: 100%;
+  order: 2;
+  height: 0;
+}
+.launch-squad .sq-benefit {
+  order: 3;
+  margin-top: 4px;
+}
 .launch-squad .sq-absent {
-  flex: 1 1 0;
+  flex: 1 1 420px;
   min-width: 0;
-  margin: 0;
-  overflow: hidden;
+  margin: 2px 0;
   font-size: var(--fs-small);
+  line-height: 1.25;
   color: var(--c-caution);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: keep-all;
 }
 .pk-title {
   flex: none;
@@ -266,8 +290,31 @@
   gap: 2px;
   justify-content: flex-start;
   min-width: 40px;
-  height: 40px;
+  height: 24px;
+}
+/* 슈트 능력 칸: 이름표 아래에 능력 그림을 한 줄로 (그림 하나 = 능력 하나) */
+.gear-tile.mech-skills {
+  flex-direction: column-reverse;
+  gap: 1px;
+  align-items: flex-start;
+  justify-content: center;
   padding-left: 6px;
+}
+.gear-tile.mech-skills .term-label {
+  line-height: 1;
+}
+
+/* 대원 이름은 자르지 않는다: 다섯 글자 이름의 분대장이 '남궁민…'이 되었다. 병과표도 눌리지 않게 하고, 자리가 모자라면 분대장 표시가 아랫줄로 내려간다 */
+.launch .slot-name {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.launch .slot-name strong {
+  flex: none;
+  overflow: visible;
+}
+.launch .slot-name > .class-badge {
+  flex: none;
 }
 
 @media (max-width: 1100px) {
@@ -288,20 +335,65 @@
     flex-wrap: wrap;
   }
   .launch-squad .sq-absent {
-    flex-basis: 100%;
     text-align: left;
-    white-space: normal;
   }
+  /* 머리줄: 제목 | 작전 이름 | 단추, 그 아래 목표 한 줄 */
   .launch-head.is-compact {
     grid-template-rows: none;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .launch-head.is-compact .subtitle,
+  .launch-head.is-compact .subtitle {
+    grid-row: 1;
+    grid-column: 2;
+  }
   .launch-head.is-compact .launch-brief {
-    grid-row: auto;
+    grid-row: 2;
     grid-column: 1 / -1;
   }
   .launch-head.is-compact .launch-foot {
-    grid-column: 2;
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+
+/* 1024px 쯤의 화면: 칸을 두 단으로 접으면 대원 한 명이 170px 를 써서 여섯 칸 가운데 둘만 보였다.
+   넓은 화면과 같은 네 단(대원 | 주무기 | 방어구·장비 | 표적)을 좁혀서 쓰고, 좁아서 잘릴 글은 두 줄로 접는다 */
+@media (min-width: 1000px) and (max-width: 1180px) {
+  .launch .slot-card {
+    grid-template-columns: minmax(212px, 1fr) minmax(0, 1.05fr) minmax(0, 0.72fr) minmax(0, 0.8fr);
+    gap: 4px 10px;
+    padding-left: 28px;
+  }
+  .launch .slot-who {
+    gap: 8px;
+  }
+  .launch .gear-tile {
+    gap: 6px;
+    padding-right: 4px;
+  }
+  .launch .gear-art-weapon {
+    width: 88px;
+  }
+  .launch .gear-text strong {
+    line-height: 1.15;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .launch .tactic-desc {
+    padding-left: 0;
+    line-height: 1.2;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  /* 총 수치는 잘리면 '장전 4…'가 된다: 두 줄로 접는다 */
+  .launch .gun-stats {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .launch .tactic-row {
+    gap: 2px;
+  }
+  .launch .tactic-btn {
+    padding: 2px 4px;
   }
 }

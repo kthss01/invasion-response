@@ -65,6 +65,8 @@ export class MissionScenes {
     box.append(img);
     const c = this.campaign();
     if (!c) return box;
+    // 시간대를 알려 둔다: 밤 현장을 배경으로 깔 때 덜 어둡게 누를 수 있다 (귀환 결과의 장면 띠)
+    box.dataset.time = missionIntel(c, offer).time;
     const key = this.keyOf(c, offer);
     const hit = this.cache.get(key);
     if (hit) this.fill(img, box, hit);

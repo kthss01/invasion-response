@@ -454,6 +454,53 @@
   opacity: 0.75;
 }
 
+/* 다 올린 기관포: 거쳐 온 세 단계를 한 줄로. 지금 것만 밝고 테가 있다 */
+.mech-ladder {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+}
+
+.mech-rung {
+  display: grid;
+  flex: 1 1 0;
+  gap: 2px;
+  justify-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 2px 3px;
+  border: 1px solid transparent;
+  opacity: 0.45;
+}
+
+.mech-rung > :first-child {
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.mech-rung figcaption {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.mech-rung.is-now {
+  border-color: #ff9a3c;
+  background: var(--surface-0);
+  opacity: 1;
+}
+
+.mech-rung.is-now figcaption {
+  color: var(--ink-1);
+  font-weight: 700;
+}
+
+.mech-ladder .mech-arrow {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
 @media (max-width: 1180px) {
   .mech-panel.mech-refit {
     grid-template-columns: 340px minmax(0, 1fr);
