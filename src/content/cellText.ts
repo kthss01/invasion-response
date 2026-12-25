@@ -120,7 +120,12 @@ const TEXT: Readonly<Record<string, () => Text>> = {
     return { name: '이중 방호', description: `보호막을 한 번에 ${BALANCE.hpCells.ward.combatCareTargets}명에게 건다. 건 뒤 ${f.sec}초 동안 분대 이동 +${pct(f.speedBonus)}, 연사 +${pct(f.fireRateBonus)}` };
   },
   support_lifeline: () => ({ description: `분대 출혈 시간 +${pct(BALANCE.abilityFx.lifeline.bleedMul - 1)}. 의무 장비를 ${BALANCE.hpCells.medic.lifelineHeals}번 받은 쓰러진 대원은 1칸으로 일어난다` }),
-  // ─── 기갑병의 흔적 ───
+  // ─── 기갑병 ───
+  mech_guard: () => ({ description: `적이 조금 더 멀어도 기갑병을 먼저 노린다. 공격을 막거나 칸이 닳을 때마다 힘을 모아, ${BALANCE.mech.guard.charge}번이면 적이 몰린 쪽을 내리쳐 밀어내고 ${BALANCE.mech.guard.stunSec}초 멈춘다 (적어도 ${trig('mech_guard').every}초 간격)` }),
+  mech_repair_mist: () => {
+    const [m, t] = [BALANCE.mech.mist, trig('mech_repair_mist')];
+    return { description: `주변에 1칸이라도 닳은 대원이 있으면 안개를 뿜어 바로 ${m.cells}칸(기갑병은 ${m.suitCells}칸) 채운다. 안개는 ${t.sec}초 남아 뒤늦게 닿은 대원도 채우고 쓰러진 기갑병을 일으킨다 (${t.every}초마다)` };
+  },
   mech_trace_assault: () => ({ description: `돌격병의 흔적: 적과 닿을 때 ${everyNth(BALANCE.mech.trace.assaultMeleeCut)} 막는다` }),
   mech_trace_heavy: () => ({ description: `중화기병의 흔적: 기갑병 뒤쪽 대원이 맞을 공격을 ${everyNth(BALANCE.mech.trace.heavyBackCut)} 막는다` }),
   mech_trace_support: () => ({ description: `의무병의 흔적: 기갑병 주변 대원이 맞을 공격을 ${everyNth(BALANCE.mech.trace.supportCut)} 막는다` }),
