@@ -670,6 +670,13 @@
   background: var(--surface-0);
 }
 
+/* 장면은 같은 배율로 두고 위아래 가장자리만 조금 잘라, 여섯 줄 화면에서 스크롤이 생기지 않게 한다 */
+.debrief-officer canvas {
+  flex: none;
+  height: 76px;
+  object-fit: cover;
+}
+
 .debrief-officer-text {
   display: flex;
   flex-direction: column;
