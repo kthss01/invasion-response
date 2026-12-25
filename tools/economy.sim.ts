@@ -67,6 +67,8 @@ const SEEDS = Number(process.env.SEEDS ?? 10);
 const SEED0 = Number(process.env.SEED0 ?? 1);
 /** 격추 가운데 공중 폭파의 비율 [가정] */
 const BREAKUP = Number(process.env.BREAKUP ?? 0.3);
+/** 잔해 지대에서 필요한 수를 넘겨 주운 조각의 합금: 봇이 7~8개에서 돌아선다 (2.4개 × 4, 검토 기록 42번) */
+const DEBRIS_EXTRA_ALLOY = 10;
 const MISSIONS = Number(process.env.MISSIONS ?? 14);
 /** 이 날짜에 이르면 작전 수와 상관없이 멈춘다 (없으면 작전 수로만 멈춘다) */
 const MAX_DAY = Number(process.env.MAX_DAY ?? Infinity);
@@ -667,7 +669,7 @@ function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[]
     missionId: offer.id,
     outcome,
     soldiers: ids.map((id, i) => ({ id, outcome: battle ? 'ok' : soldierOutcome(r, outcome, i, ids.length), kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220, ...(battle ? battleSoldier(battle, i, hash(offer.id) % battle.fates.length) : {}) })),
-    materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round(loot.alloy * half), ...(core > 0 ? { core } : {}) },
+    materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round((loot.alloy + (offer.origin === 'debris' ? DEBRIS_EXTRA_ALLOY : 0)) * half), ...(core > 0 ? { core } : {}) },
     timeSec: 300,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
     ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2].slice(0, RESCUED) : [], lost: 0 } } : {}),

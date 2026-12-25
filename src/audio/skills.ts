@@ -10,7 +10,7 @@ import { vp } from './impact';
 import { bigDrum, brass, midiToHz, snare } from './instruments';
 import type { VoicePolicy } from './limiter';
 import type { SoundDef } from './sounds';
-import { noise, saturator, tone } from './synth';
+import { noise, noiseBuffer, saturator, tone } from './synth';
 
 type Ctx = BaseAudioContext;
 
@@ -407,7 +407,441 @@ const COMMAND_SOUNDS = {
   },
 } satisfies Record<string, SoundDef>;
 
+// ─── 기갑병 (18 문서 5절) ───
+
+/** 방사기 반복음 길이(초). 떨림이 이 안에서 정수 번 돌아 이음매가 맞는다 */
+const FLAME_LOOP = 1.2;
+
+/** 방사기가 뿜는 불길: 낮은 으르렁과 가운데 대역의 쉬익이 서로 다른 빠르기로 일렁인다 */
+function flameBurn(c: Ctx, out: AudioNode): void {
+  const src = c.createBufferSource();
+  src.buffer = noiseBuffer(c);
+  src.loop = true;
+  for (const [type, f, gain, cycles] of [
+    ['lowpass', 420, 0.5, 10],
+    ['bandpass', 1100, 0.3, 17],
+  ] as const) {
+    const band = c.createBiquadFilter();
+    band.type = type;
+    band.frequency.value = f;
+    band.Q.value = 0.7;
+    const g = c.createGain();
+    g.gain.value = gain;
+    const lfo = c.createOscillator();
+    lfo.frequency.value = cycles / FLAME_LOOP;
+    const depth = c.createGain();
+    depth.gain.value = gain * 0.45;
+    lfo.connect(depth).connect(g.gain);
+    lfo.start(0);
+    lfo.stop(FLAME_LOOP);
+    src.connect(band).connect(g).connect(out);
+  }
+  src.start(0);
+  src.stop(FLAME_LOOP);
+}
+
+const MECH_SOUNDS = {
+  /** 걸음: 발판이 땅을 누르고 관절과 유압이 따라온다. 걷는 내내 나므로 아주 작게. 변형 0·1 = 두 발 */
+  mech_step: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.105,
+    policy: { maxVoices: 1, minInterval: 0.2, priority: 0 },
+    variants: 2,
+    jitter: { pitch: 0.04, gain: 0.15 },
+    render: (c, out, v) => {
+      const p = v ? 0.93 : 1;
+      tone(c, out, { f: 118 * p, f2: 46, dur: 0.15, gain: 0.8 });
+      noise(c, out, { dur: 0.05, gain: 0.8, filter: 'lowpass', f: 520 * p });
+      plate(c, out, 0.012, 0.32, 235 * p, 0.1);
+      noise(c, out, { t: 0.06, dur: 0.12, gain: 0.4, filter: 'bandpass', f: 1500 * p, f2: 800, q: 1.6, attack: 0.02 });
+    },
+  },
+  /** 막아서기로 막음: 두꺼운 철판이 받아 낸다. 힘이 모일수록 재생 배율로 음이 오른다 */
+  mech_block: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.2,
+    policy: { maxVoices: 2, minInterval: 0.12, priority: 1 },
+    jitter: { pitch: 0.015, gain: 0.1 },
+    render: (c, out) => {
+      tone(c, out, { f: 125, f2: 52, dur: 0.13, gain: 0.8 });
+      plate(c, out, 0, 0.55, 310, 0.27);
+    },
+  },
+  /** 내려치기: 치켜드는 유압(0.12초, 그림의 준비 동작) 뒤에 땅이 울린다 */
+  mech_slam: {
+    bus: 'sfx',
+    dur: 1.2,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 2 },
+    duck: 0.4,
+    render: (c, out) => {
+      const sat = drive(c, out, 2.8);
+      noise(c, out, { dur: 0.13, gain: 0.35, filter: 'bandpass', f: 800, f2: 2000, q: 1.5, attack: 0.1 });
+      noise(c, sat, { t: 0.12, dur: 0.3, gain: 0.85, filter: 'lowpass', f: 1500, f2: 100 });
+      tone(c, out, { t: 0.12, f: 84, f2: 25, dur: 0.7, gain: 1 });
+      plate(c, out, 0.12, 0.35, 150, 0.8);
+      noise(c, out, { t: 0.2, dur: 0.7, gain: 0.35, filter: 'bandpass', f: 1200, f2: 450, crackle: 21 });
+    },
+  },
+  /** 돌격 주먹의 분사: 0.24초쯤 뒤 mech_punch 가 이어받는다 */
+  mech_dash: {
+    bus: 'sfx',
+    dur: 0.45,
+    gain: 0.42,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      metalClick(c, out, 0, 0.5, { f: 1400, body: 160, ring: 1.4 });
+      noise(c, out, { dur: 0.44, gain: 1.5, filter: 'bandpass', f: 320, f2: 2100, q: 0.8, attack: 0.16 });
+      tone(c, out, { type: 'sawtooth', f: 82, f2: 165, dur: 0.42, gain: 0.35, lp: 700, attack: 0.14 });
+    },
+  },
+  /** 돌격 주먹이 닿음: 내려치기보다 밝고 짧게, 철판이 앞에서 터진다 */
+  mech_punch: {
+    bus: 'sfx',
+    dur: 0.85,
+    gain: 0.25,
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 2 },
+    duck: 0.3,
+    render: (c, out) => {
+      const sat = drive(c, out, 3);
+      noise(c, sat, { dur: 0.05, gain: 0.9, filter: 'bandpass', f: 2200, q: 0.7 });
+      noise(c, sat, { dur: 0.22, gain: 0.85, filter: 'lowpass', f: 2800, f2: 160 });
+      tone(c, out, { f: 135, f2: 32, dur: 0.42, gain: 1 });
+      plate(c, out, 0.004, 0.8, 245, 0.75);
+    },
+  },
+  /** 방사기에 불이 붙음: 점화 딸깍 뒤 푸확. 이어지는 불길은 mech_flame */
+  mech_flame_on: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.4,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      metalClick(c, out, 0, 0.5, { f: 3000, body: 0, ring: 0.7 });
+      noise(c, out, { t: 0.03, dur: 0.45, gain: 1.6, filter: 'bandpass', f: 260, f2: 1700, q: 0.6, attack: 0.1 });
+      tone(c, out, { t: 0.03, f: 110, f2: 55, dur: 0.3, gain: 0.35, attack: 0.03 });
+    },
+  },
+  /** 뿜는 동안 이어지는 불길 (반복음). 끊기면 바람 꼬리를 남긴다 */
+  mech_flame: {
+    bus: 'sfx',
+    dur: FLAME_LOOP,
+    gain: 0.26,
+    loop: true,
+    tail: 'mg_tail',
+    policy: { maxVoices: 1, minInterval: 0, priority: 1 },
+    render: (c, out) => flameBurn(c, out),
+  },
+  /** 유탄 발사 '퉁': 0.18초마다 셋. 변형 번호 = 몇 번째 발(점점 높아진다). 터지는 소리는 explosion */
+  mech_grenade: {
+    bus: 'sfx',
+    dur: 0.3,
+    gain: 0.4,
+    policy: { maxVoices: 3, minInterval: 0.08, priority: 1 },
+    variants: 3,
+    render: (c, out, v) => {
+      const f = [210, 236, 265][v];
+      tone(c, out, { f, f2: 80, dur: 0.11, gain: 0.9 });
+      noise(c, out, { dur: 0.07, gain: 0.5, filter: 'bandpass', f: 700, q: 1.2 });
+      metalClick(c, out, 0.12, 0.35, { f: 1500 + v * 160, body: 170 }); // 탄통이 한 칸 돈다
+    },
+  },
+  /** 수리 안개: 곱게 뿜는 쉬익 속에 수리 장치의 두 음 */
+  mech_mist: {
+    bus: 'sfx',
+    dur: 1.8,
+    gain: 0.27,
+    policy: { maxVoices: 2, minInterval: 0.3, priority: 1 },
+    render: (c, out) => {
+      metalClick(c, out, 0, 0.4, { f: 1800, body: 170 });
+      noise(c, out, { t: 0.03, dur: 1.7, gain: 0.45, filter: 'bandpass', f: 5200, f2: 2400, q: 0.8, attack: 0.15, loop: true });
+      tone(c, out, { type: 'triangle', t: 0.2, f: midiToHz(72), dur: 0.7, gain: 0.16, attack: 0.05 });
+      tone(c, out, { type: 'triangle', t: 0.42, f: midiToHz(79), dur: 0.9, gain: 0.16, attack: 0.05 });
+    },
+  },
+  /** 기뢰 다섯을 부채꼴로 박음: 압축 공기가 하나씩 밀어 박는다 */
+  mech_mines: {
+    bus: 'sfx',
+    dur: 0.7,
+    gain: 0.28,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      for (let i = 0; i < 5; i++) {
+        const t = i * 0.085;
+        noise(c, out, { t, dur: 0.06, gain: 1.2, filter: 'bandpass', f: 2400, f2: 900, q: 1.2 });
+        tone(c, out, { t: t + 0.02, f: 118 + i * 6, f2: 55, dur: 0.09, gain: 0.8 });
+        metalClick(c, out, t + 0.025, 0.45, { f: 1050 + i * 70, body: 0, ring: 1.5 });
+      }
+      tone(c, out, { type: 'square', t: 0.5, f: midiToHz(84), dur: 0.1, gain: 0.12, lp: 3000 });
+    },
+  },
+  /** 기뢰가 앞으로 터짐: 한쪽으로 쏘아 내는 파편. 다섯이 이어 터질 수 있어 짧게 */
+  mech_mine_blast: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.36,
+    policy: { maxVoices: 3, minInterval: 0.06, priority: 1 },
+    jitter: { pitch: 0.06, gain: 0.1 },
+    render: (c, out) => {
+      const sat = drive(c, out, 2.6);
+      noise(c, sat, { dur: 0.16, gain: 0.9, filter: 'lowpass', f: 3600, f2: 260 });
+      tone(c, out, { f: 150, f2: 40, dur: 0.24, gain: 0.9 });
+      noise(c, out, { t: 0.02, dur: 0.4, gain: 0.7, filter: 'bandpass', f: 3400, f2: 1400, q: 1.4, crackle: 63 });
+    },
+  },
+  /** 방전 전투복: 몸통에서 고리로 퍼지는 전기. 분대의 전술 폭풍보다 낮은 변압기 웅웅이 바탕이다 */
+  mech_shock: {
+    bus: 'sfx',
+    dur: 0.75,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'sawtooth', f: 60, dur: 0.7, gain: 0.3, lp: 900, attack: 0.01 });
+      tone(c, out, { type: 'square', f: 120, dur: 0.6, gain: 0.25, lp: 1400, attack: 0.01 });
+      noise(c, out, { dur: 0.7, gain: 1.8, filter: 'bandpass', f: 1400, f2: 4600, q: 1, crackle: 60, attack: 0.12 }); // 고리가 퍼지며 밝아진다
+      noise(c, out, { dur: 0.04, gain: 0.8, filter: 'highpass', f: 3000 });
+      plate(c, out, 0, 0.3, 190, 0.25);
+    },
+  },
+} satisfies Record<string, SoundDef>;
+
+// ─── 감응병 (18 문서 6절) ───
+
+/** 감응이 나가는 순간의 공통 머리: 유리 한 번과 짧게 부푸는 두 음 */
+function psiCall(c: Ctx, out: AudioNode): void {
+  glass(c, out, 0, midiToHz(96), 0.24, 0.2);
+  duo(c, out, { f: midiToHz(67), dur: 0.24, gain: 0.2, attack: 0.12, beat: 7 });
+}
+
+function psi(dur: number, gain: number, body: (c: Ctx, out: AudioNode) => void): SoundDef {
+  return {
+    bus: 'sfx',
+    dur,
+    gain,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 2 },
+    render: (c, out) => {
+      psiCall(c, out);
+      body(c, out);
+    },
+  };
+}
+
+/** from 에서 미끄러져 와 at 초에 to 에 붙들리는 음 (지배) */
+function settle(c: Ctx, out: AudioNode, from: number, to: number, at: number, dur: number, gain: number): void {
+  const osc = c.createOscillator();
+  osc.frequency.setValueAtTime(from, 0);
+  osc.frequency.exponentialRampToValueAtTime(to, at);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, 0);
+  g.gain.exponentialRampToValueAtTime(gain, at * 0.8);
+  g.gain.setValueAtTime(gain, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, dur);
+  osc.connect(g).connect(out);
+  osc.start(0);
+  osc.stop(dur + 0.02);
+}
+
+/** 유리 조각이 흩어짐 */
+function shards(c: Ctx, out: AudioNode, t: number, n: number, gain: number): void {
+  for (let i = 0; i < n; i++) glass(c, out, t + i * 0.045, 1500 + ((i * 5) % 7) * 270, 0.32, gain * (1 - i / (n * 1.6)));
+}
+
+const PSI_SOUNDS = {
+  /** 정신 파열: 무리가 떠오르며 음이 두 옥타브 올라가 허공에서 떤다. 1초 뒤 psi_slam 이 내리꽂는다 */
+  psi_rupture: psi(1.1, 0.36, (c, out) => {
+    duo(c, out, { t: 0.05, f: 130.8, f2: 523, dur: 0.65, gain: 0.45, attack: 0.42, beat: 6 });
+    duo(c, out, { t: 0.08, f: 196, f2: 784, dur: 0.62, gain: 0.35, attack: 0.4, beat: 8 });
+    noise(c, out, { t: 0.05, dur: 0.6, gain: 0.6, filter: 'bandpass', f: 300, f2: 2600, q: 1.2, attack: 0.42 });
+    duo(c, out, { t: 0.45, f: 523, dur: 0.62, gain: 0.22, attack: 0.2, beat: 12 });
+  }),
+  /** 떠 있던 무리가 한꺼번에 내리꽂힘 */
+  psi_slam: {
+    bus: 'sfx',
+    dur: 0.95,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 2 },
+    duck: 0.3,
+    render: (c, out) => {
+      const sat = drive(c, out, 2.2);
+      noise(c, sat, { dur: 0.22, gain: 0.8, filter: 'lowpass', f: 1300, f2: 110 });
+      tone(c, out, { f: 92, f2: 28, dur: 0.55, gain: 1 });
+      duo(c, out, { f: 1046, f2: 196, dur: 0.3, gain: 0.4, attack: 0.004 });
+      shards(c, out, 0.03, 7, 0.24);
+    },
+  },
+  /** 용기의 파동: 열린 5도가 차례로 부풀어 대원들을 감싼다. 가장 느리고 따뜻한 울렁임 */
+  psi_courage: psi(1.35, 0.32, (c, out) => {
+    [60, 67, 72, 79].forEach((m, i) => duo(c, out, { t: 0.06 + i * 0.08, f: midiToHz(m), dur: 1.2 - i * 0.08, gain: 0.3 - i * 0.04, attack: 0.25, beat: 3 }));
+    glass(c, out, 0.5, midiToHz(91), 0.7, 0.14);
+  }),
+  /** 공포의 파동: 반음으로 부딪치는 두 줄이 가라앉고 숨이 빠져나간다 */
+  psi_dread: psi(1.25, 0.32, (c, out) => {
+    duo(c, out, { t: 0.04, f: 415, f2: 185, dur: 1.15, gain: 0.42, attack: 0.1, beat: 9 });
+    duo(c, out, { t: 0.04, f: 440, f2: 196, dur: 1.15, gain: 0.36, attack: 0.1, beat: 13 });
+    noise(c, out, { t: 0.05, dur: 1.1, gain: 0.9, filter: 'bandpass', f: 1000, f2: 280, q: 1.4, attack: 0.35, loop: true });
+  }),
+  /** 염동 방벽: 낮은 웅웅이 깔리고 유리 여섯 음이 돔을 쌓아 올린다 */
+  psi_ward: psi(1.5, 0.29, (c, out) => {
+    duo(c, out, { f: 131, dur: 1.4, gain: 0.45, attack: 0.3, beat: 4 });
+    duo(c, out, { f: 196, dur: 1.3, gain: 0.32, attack: 0.3, beat: 4 });
+    [72, 75, 79, 84, 87, 91].forEach((m, i) => glass(c, out, 0.08 + i * 0.07, midiToHz(m), 0.75, 0.26));
+  }),
+  /** 정신 지배: 흩어져 있던 세 음이 미끄러져 와 0.6초에 한 화음으로 잠긴다 */
+  psi_dominate: psi(1.35, 0.3, (c, out) => {
+    settle(c, out, 330, 261.6, 0.6, 1.3, 0.34);
+    settle(c, out, 311, 392, 0.6, 1.3, 0.3);
+    settle(c, out, 740, 523.3, 0.6, 1.3, 0.26);
+    metalClick(c, out, 0.6, 0.35, { f: 2400, body: 260, ring: 1.6 }); // 잠기는 순간
+    glass(c, out, 0.6, midiToHz(84), 0.7, 0.26);
+  }),
+  /** 염동 균열: 공간이 빨려 들며 음이 차오르다 0.55초에 터진다 (터지는 이벤트가 없어 여기에 함께 굽는다) */
+  psi_rift: psi(1.6, 0.34, (c, out) => {
+    duo(c, out, { f: 98, f2: 392, dur: 0.58, gain: 0.45, attack: 0.5, beat: 9 });
+    noise(c, out, { dur: 0.58, gain: 0.8, filter: 'bandpass', f: 300, f2: 3400, q: 1, attack: 0.5 });
+    const sat = drive(c, out, 2.6);
+    noise(c, sat, { t: 0.55, dur: 0.32, gain: 0.85, filter: 'lowpass', f: 2200, f2: 110 });
+    tone(c, out, { t: 0.55, f: 100, f2: 27, dur: 0.65, gain: 1 });
+    shards(c, out, 0.58, 8, 0.24);
+    duo(c, out, { t: 0.6, f: 262, dur: 0.9, gain: 0.2, attack: 0.1 });
+  }),
+  /** 강한 적이 버팀: 흐린 음이 꺾여 내려앉는 둔한 톡. 무리가 한꺼번에 버텨도 하나만 */
+  psi_resist: {
+    bus: 'sfx',
+    dur: 0.35,
+    gain: 0.36,
+    policy: { maxVoices: 1, minInterval: 0.5, priority: 1 },
+    render: (c, out) => {
+      tone(c, out, { type: 'triangle', f: 659, f2: 466, dur: 0.24, gain: 0.45, attack: 0.004 });
+      tone(c, out, { f: 230, f2: 120, dur: 0.1, gain: 0.6 });
+      noise(c, out, { dur: 0.04, gain: 0.4, filter: 'bandpass', f: 800, q: 1.5 });
+    },
+  },
+  /** 돔이 탄을 막음: 유리를 튕기는 짧은 '팅'. 잦아서 작게, 우선순위도 가장 낮다 */
+  psi_block: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.21,
+    policy: { maxVoices: 2, minInterval: 0.12, priority: 0 },
+    jitter: { pitch: 0.05, gain: 0.12 },
+    render: (c, out) => {
+      glass(c, out, 0, 1568, 0.18, 0.4);
+      noise(c, out, { dur: 0.02, gain: 0.3, filter: 'highpass', f: 3000 });
+    },
+  },
+  /** 감응이 풀림: 붙들던 음이 스르르 놓인다. 지배가 풀리는 여러 기가 한꺼번에 와도 하나만 */
+  psi_release: {
+    bus: 'sfx',
+    dur: 0.65,
+    gain: 0.34,
+    policy: { maxVoices: 1, minInterval: 0.5, priority: 1 },
+    render: (c, out) => {
+      duo(c, out, { f: 659, f2: 247, dur: 0.6, gain: 0.35, attack: 0.05 });
+      glass(c, out, 0, midiToHz(88), 0.3, 0.12);
+    },
+  },
+  /** 공포가 옆 무리로 번짐: 숨죽인 두 음이 반음 가까이 부딪치며 떨어진다. 0.25초마다 한 겹씩 퍼지므로 짧고 작게 */
+  psi_spread: {
+    bus: 'sfx',
+    dur: 0.24,
+    gain: 0.3,
+    policy: { maxVoices: 2, minInterval: 0.15, priority: 0 },
+    jitter: { pitch: 0.05, gain: 0.12 },
+    render: (c, out) => {
+      duo(c, out, { f: 415, f2: 262, dur: 0.22, gain: 0.34, attack: 0.03, beat: 11 });
+      noise(c, out, { dur: 0.2, gain: 0.35, filter: 'bandpass', f: 1000, f2: 420, q: 1.6, attack: 0.04 });
+    },
+  },
+  /** 돔의 경계나 용기의 파동이 무리를 밀어냄: 물러서게 하는 부드러운 '웅'. 유리는 얹지 않아 막는 소리(psi_block)와 갈린다 */
+  psi_push: {
+    bus: 'sfx',
+    dur: 0.26,
+    gain: 0.19,
+    policy: { maxVoices: 1, minInterval: 0.25, priority: 0 },
+    jitter: { pitch: 0.04, gain: 0.12 },
+    render: (c, out) => {
+      duo(c, out, { f: 196, f2: 294, dur: 0.24, gain: 0.5, attack: 0.02, beat: 6 });
+      noise(c, out, { dur: 0.2, gain: 0.35, filter: 'bandpass', f: 500, f2: 1300, q: 1.2, attack: 0.05 });
+    },
+  },
+  /** 돔이 버티지 못하고 깨짐: 낮은 웅웅이 꺾이고 유리가 쏟아진다. 때가 되어 걷히면 psi_release 가 난다 */
+  psi_ward_break: {
+    bus: 'sfx',
+    dur: 0.85,
+    gain: 0.3,
+    policy: { maxVoices: 1, minInterval: 0.3, priority: 2 },
+    render: (c, out) => {
+      duo(c, out, { f: 262, f2: 98, dur: 0.5, gain: 0.5, attack: 0.004, beat: 9 });
+      noise(c, out, { dur: 0.12, gain: 0.5, filter: 'bandpass', f: 1700, f2: 600, q: 0.8 });
+      shards(c, out, 0.02, 10, 0.3);
+    },
+  },
+} satisfies Record<string, SoundDef>;
+
+// ─── 병과 스킬의 새 순간 (18 문서 1절) ───
+// 능력이 나가는 소리(sounds.ts 의 ability_*)와 총소리 위에 얹히므로 모두 짧고, 장비가 내는 소리로만 만든다
+
+const CLASS_SOUNDS = {
+  /** 예비 로켓: 첫 발(rocket_launch) 뒤 발사관이 돌아가고 두 번째가 더 높고 짧게 나간다. 늦게 나는 부분을 버퍼 안에 굽는다 */
+  class_rocket: {
+    bus: 'sfx',
+    dur: 0.5,
+    gain: 0.4,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      metalClick(c, out, 0.1, 0.5, { f: 1500, body: 170, ring: 1.2 });
+      tone(c, out, { t: 0.16, f: 165, f2: 62, dur: 0.14, gain: 0.6 });
+      noise(c, out, { t: 0.16, dur: 0.32, gain: 0.8, filter: 'bandpass', f: 620, f2: 2300, q: 1.4, attack: 0.03 });
+    },
+  },
+  /** 탄막: 총열 받침이 풀리고 탄띠가 달리기 시작한다. 훑는 2초의 총소리는 기관총이 그대로 낸다 */
+  class_sweep: {
+    bus: 'sfx',
+    dur: 0.55,
+    gain: 0.36,
+    policy: { maxVoices: 2, minInterval: 0.3, priority: 1 },
+    render: (c, out) => {
+      metalClick(c, out, 0, 0.8, { f: 1200, body: 150, ring: 1.4 });
+      for (let i = 0; i < 6; i++) metalClick(c, out, 0.1 + i * (0.075 - i * 0.004), 0.22 + i * 0.05, { f: 2300 + (i % 2) * 260, body: 0, ring: 0.5 });
+      noise(c, out, { t: 0.05, dur: 0.48, gain: 0.7, filter: 'bandpass', f: 380, f2: 1250, q: 1.3, attack: 0.3 });
+    },
+  },
+  /** 경직탄이 맞은 자리 둘레까지 멈춤: 짧게 조여드는 둔한 톡. 저격 분대에서는 1분에 180번도 청하므로 작고 드물게 */
+  class_stagger: {
+    bus: 'sfx',
+    dur: 0.2,
+    gain: 0.24,
+    policy: { maxVoices: 1, minInterval: 0.6, priority: 0 },
+    jitter: { pitch: 0.04, gain: 0.1 },
+    render: (c, out) => {
+      tone(c, out, { f: 210, f2: 88, dur: 0.12, gain: 0.7 });
+      tone(c, out, { type: 'triangle', t: 0.02, f: 980, f2: 730, dur: 0.15, gain: 0.22, attack: 0.004 });
+      noise(c, out, { dur: 0.06, gain: 0.4, filter: 'bandpass', f: 1500, f2: 700, q: 1.4 });
+    },
+  },
+  /** 의무병이 보호막을 걺: 주입기가 '칙' 하고 막이 켜진다. 변형 1 = 이중 방호(두 명이 함께 받아 두 번 켜진다) */
+  class_ward: {
+    bus: 'sfx',
+    dur: 0.45,
+    gain: 0.34,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    variants: 2,
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.09, gain: 0.45, filter: 'bandpass', f: 4600, f2: 2600, q: 1.8 });
+      for (let i = 0; i <= v; i++) {
+        const t = 0.06 + i * 0.12;
+        tone(c, out, { type: 'triangle', t, f: midiToHz(76 + i * 5), dur: 0.24, gain: 0.34, attack: 0.012 });
+        tone(c, out, { t, f: midiToHz(64 + i * 5), dur: 0.2, gain: 0.3, attack: 0.012 });
+      }
+    },
+  },
+} satisfies Record<string, SoundDef>;
+
 export const SKILL_SOUNDS = {
   ...SQUAD_SOUNDS,
   ...COMMAND_SOUNDS,
+  ...MECH_SOUNDS,
+  ...PSI_SOUNDS,
+  ...CLASS_SOUNDS,
 } satisfies Record<string, SoundDef>;
