@@ -1,7 +1,7 @@
 // 지휘 명령의 장면 (commandOrders.ts 의 order_*). 명령은 흰 겹갈매기(계급장 모양)로 나타낸다.
 // 장교(officer 차림, 분대장 표식)가 손을 들면 발밑에서 흰 고리가 퍼지고, 겹갈매기가 대원 머리 위로 날아가 명령이 듣는 동안 떠 있다.
-import type { WeaponKind } from '../../content/visuals';
-import type { ClassId, GunId } from '../../squad/contract';
+import type { WeaponKind } from '../../../content/visuals';
+import type { ClassId, GunId } from '../../../squad/contract';
 import { INK, beat, box, cellsBar, chest, chevrons, diamond, ease, easeOut, firingAt, foe, guardRing, gunTip, hexFlash, killMark, lerp, line, link, mechLook, mechWalk, orderCall, orderMark, pellets, polyRing, psiHand, pushArrow, ringAt, shockRing, smooth, sparks, speedLines, stream, targetMark, tracer, within, type SceneArt, type SoldierOpt, type Stage } from '../stage';
 
 type Role = Exclude<ClassId, 'rookie'>;

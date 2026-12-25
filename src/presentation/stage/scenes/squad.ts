@@ -1,7 +1,7 @@
 // 분대 고유 스킬의 장면 (squadSpecialties.ts, id 는 squad_<특기>). 분대 스킬은 파랑과 흰색으로 나타낸다.
 // 한 사람이 아니라 분대가 쓰는 스킬이므로 대원 넷을 함께 세우고, 스킬이 나가는 순간 네 사람의 발밑에서 파란 고리가 함께 퍼진다.
-import type { WeaponKind } from '../../content/visuals';
-import type { ClassId, GunId } from '../../squad/contract';
+import type { WeaponKind } from '../../../content/visuals';
+import type { ClassId, GunId } from '../../../squad/contract';
 import { INK, beat, blastAt, bolt, box, cellsBar, chest, ease, easeOut, foe, frost, guardRing, gunTip, hash, killMark, lerp, line, link, lob, pushArrow, ringAt, scorch, shellDrop, shockRing, smooth, sparks, speedLines, targetMark, tracer, within, type SceneArt, type SoldierOpt, type Stage } from '../stage';
 
 interface Member {
@@ -104,7 +104,7 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
       team(s, t, LINE, (m) => (m.lead && within(t, 0.2, 0.75) ? { act: { kind: 'psi', k: 0.4 } } : {}));
       for (const [i, [x, y]] of shells.entries()) {
         shellDrop(s, x, y, ease(t, land(i) - 0.45, land(i)), 7);
-        blastAt(s, x, y, 21, ease(t, land(i), land(i) + 0.6));
+        blastAt(s, x, y, 26, ease(t, land(i), land(i) + 0.6));
       }
     },
   },
@@ -249,7 +249,7 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
           box(s, INK.ally, px, py, 1, 1);
         }
       }
-      for (const [i, [x, y]] of MINE_RING.entries()) blastAt(s, x, y, 15, ease(t, boom(i), boom(i) + 0.55));
+      for (const [i, [x, y]] of MINE_RING.entries()) blastAt(s, x, y, 20, ease(t, boom(i), boom(i) + 0.55));
     },
   },
   {
