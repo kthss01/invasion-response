@@ -78,6 +78,13 @@ export interface AudioEventLike {
   /** 지휘를 이어받은 대원 index, 없으면 -1. 원래 분대장이 돌아왔으면 back (commandHandover) */
   readonly to?: number;
   readonly back?: boolean;
+  /** 막아서기에 모인 힘과 그 끝 (mechBlock) */
+  readonly charge?: number;
+  readonly chargeMax?: number;
+  /** 무엇이 막았는가 (cellBlocked: shield·guard·cover). 다른 이벤트에서는 대원 index 다 */
+  readonly by?: string | number;
+  /** 한쪽으로 터지는 폭발 (기갑병의 기뢰) */
+  readonly cone?: object;
 }
 
 export interface SoldierView {
@@ -99,6 +106,10 @@ export interface SoldierView {
   readonly carrying?: number;
   /** 기관총 예열 0~1 (결정 44) */
   readonly spin?: number;
+  /** 기갑병의 전투복 (18 문서 5절). lost = 부서져 조종사만 남았다, flameLeft = 방사기가 뿜는 남은 시간, dash = 돌격 주먹으로 나아가는 중 */
+  readonly mech?: { readonly lost: boolean; readonly flameLeft: number; readonly dash: object | null };
+  /** 멈춰 선 시간(초). 0 이면 걷는 중 */
+  readonly stillTime?: number;
 }
 
 /** RunState 를 그대로 넘길 수 있는 읽기 전용 모양 */
@@ -190,6 +201,14 @@ export const ORDER_SOUND: Readonly<Record<string, SoundId>> = {
   order_cover: 'order_cover',
   order_link: 'order_link',
 };
+/** 기갑병의 발이 땅에 닿는 횟수(초당). 그림의 걸음(presentation/soldier/mechView.ts WALK_RATE 1.15바퀴, 한 바퀴에 두 걸음)과 맞춘다 */
+const MECH_STEPS = 2.3;
+/** 내 뒤로: 곁의 대원 몫까지 받아 낸 한 대는 더 낮고 크게 [잠정] */
+const COVER_BLOCK = { rate: 0.8, gain: 1.3 } as const;
+/** 막아서기의 힘이 다 모인 한 대는 조금 크게 [잠정] */
+const FULL_BLOCK_GAIN = 1.2;
+/** 전투복에서 조종사가 튀어나옴: 격납고 문이 열리는 압축 공기 소리를 높게 빌린다 [잠정] */
+const EJECT_RATE = 1.35;
 /** 전술을 쏘아 올리는 소리 (결정 100) */
 const TACTIC_LAUNCH: Record<string, SoundId> = { barrage: 'tactic_call', seekers: 'tactic_launch', gravityWell: 'tactic_well', flameRing: 'tactic_flame' };
 /** 조각을 이어 주울 때 xp_pickup 변형의 순서. 끝없이 주워도 최고음에 붙지 않게 음계를 오르내린다 */
@@ -261,6 +280,11 @@ const SIMPLE: Record<string, SoundId> = {
   smokeDeployed: 'smoke_pop',
   flashBurst: 'flash_bang',
   orderHeld: 'order_held', // 버텨라: 쓰러질 공격을 버텼다
+  // 기갑병 (18 문서 5절)
+  mechSlam: 'mech_slam',
+  mechPunch: 'mech_punch',
+  mechMist: 'mech_mist',
+  mechShock: 'mech_shock',
   // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
   dropshipInbound: 'dropship_inbound',
   dropshipLanded: 'dropship_land',
@@ -282,10 +306,9 @@ const SILENT_EVENTS = new Set([
   'geneTriggered', // 예비 심장은 soldierRevived 가 소리를 내고, 나머지는 전용 소리가 아직 없다
   'squadWave', // 돌파의 파동, 전술 폭풍의 번개: 같은 틱의 squadSkill 이 몸통에 담아 낸다
   'squadArc',
-  'orderBlocked',
-  'mechBlock', // 기갑병 (18 문서 5절)
-  'mechSlam',
-  'mechGrenade',
+  'orderBlocked', // 같은 틱의 mechBlock 이 더 묵직하게 낸다
+  'mechMineLaid', // 다섯이 한 틱에 놓인다: 같은 틱의 능력 발동(mech_mines)이 한 번에 낸다
+  'mechRepaired', // 같은 틱의 soldierRevived 가 소리를 낸다
   'psiSlam', // 감응의 새 이벤트 (18 문서 6절): 소리는 소리 작업에서 붙인다
   'psiFearSpread',
   'psiWardPush',
@@ -367,6 +390,14 @@ export const ABILITY_SOUND: Readonly<Record<string, SoundId | null>> = {
   psi_dread: 'ability_frenzy',
   psi_ward: 'ability_shelter',
   psi_dominate: 'ability_mark',
+  // 기갑병 (18 문서 5절)
+  mech_guard: null, // mechSlam
+  mech_charge_punch: 'mech_dash', // 닿는 순간은 mechPunch
+  mech_flamer: 'mech_flame_on', // 이어지는 불길은 mechTicks 가 낸다
+  mech_grenade: null, // mechGrenade 가 발마다
+  mech_repair_mist: null, // mechMist
+  mech_mines: 'mech_mines', // 터지는 소리는 explosion
+  mech_shock: null, // mechShock
 };
 
 /** 능력 ID → 소리. null 이면 내지 않는다 */
@@ -447,6 +478,9 @@ export const HANDLED_EVENTS: readonly string[] = [
   'commandOrder',
   'commandHandover',
   'orderMoved',
+  'mechBlock',
+  'mechGrenade',
+  'mechEjected',
   'runEnded',
   'abilityTriggered',
   'extractionCalled',
@@ -565,10 +599,10 @@ export function comboRate(step: number): number {
   return Math.pow(2, PENTA[Math.min(step, PENTA.length - 1)] / 12);
 }
 
-/** 사격 이벤트 → 소리. 무기 종류와 단계로 고른다. */
-export function fireSound(kind: string | undefined, tier: string | undefined): { id: SoundId; loop: boolean } | null {
+/** 사격 이벤트 → 소리. 무기 종류와 단계로 고른다. 기갑병의 기관포는 기관총(mg)으로 오므로 mech 로 가른다 */
+export function fireSound(kind: string | undefined, tier: string | undefined, mech = false): { id: SoundId; loop: boolean } | null {
   if (kind === 'rocket' || kind === 'grenade') return { id: 'rocket_launch', loop: false };
-  const prefix = kind ? WEAPON_SOUND[kind as keyof typeof WEAPON_SOUND] : undefined;
+  const prefix = kind === 'mg' && mech ? 'fire_cannon' : kind ? WEAPON_SOUND[kind as keyof typeof WEAPON_SOUND] : undefined;
   if (!prefix) return null;
   const t = tier && TIERS.has(tier) ? tier : 'conventional';
   const id = `${prefix}_${t}`;
@@ -692,6 +726,8 @@ export class RunAudioDirector {
   private stepDriven = false;
   /** 지난 프레임에 지휘하던 대원 index (-1 = 없음). 지휘 공백은 이벤트가 없어 상태에서 읽는다 */
   private commander = -1;
+  /** 기갑병 걸음의 지난 박자 */
+  private mechBeat = 0;
 
   reset(): void {
     this.lastPhase = '';
@@ -762,8 +798,19 @@ export class RunAudioDirector {
     };
     const soldierAt = (i: number | undefined): SoldierView | undefined => (i === undefined ? undefined : run.squad?.[i]);
     const time = run.time ?? 0;
+    // 기갑병이 한 대를 막으면 mechBlock 과 함께 cellBlocked·soldierHurt·playerHurt 가 같은 틱에 온다. 막는 쇳소리 하나만 남긴다
+    const guarded = new Set<number | undefined>();
+    const covered = new Set<number | undefined>();
+    let hurt = false;
+    for (const ev of run.events) {
+      if (ev.type === 'mechBlock') guarded.add(ev.index);
+      else if (ev.type === 'orderBlocked') covered.add(ev.index);
+      else if (ev.type === 'soldierHurt') hurt = true;
+    }
 
     for (const ev of run.events) {
+      if (ev.type === 'playerHurt' && hurt) continue; // 언제나 soldierHurt 와 한 쌍이다
+      if ((ev.type === 'soldierHurt' || ev.type === 'cellBlocked') && (guarded.has(ev.index) || ev.by === 'cover')) continue;
       const simple = SIMPLE[ev.type];
       if (simple) {
         const s = soldierAt(ev.index);
@@ -802,6 +849,10 @@ export class RunAudioDirector {
           out.push({ id: HIT_SOUND[hitMaterial(ev)], ...place(ev.x, ev.y) });
           break;
         case 'explosion': {
+          if (ev.cone) {
+            out.push({ id: 'mech_mine_blast', ...place(ev.x, ev.y) });
+            break;
+          }
           const size = blastSize(ev.radius);
           out.push({ id: size === 'small' ? 'explosion_small' : size === 'large' ? 'explosion_large' : 'explosion', ...place(ev.x, ev.y) });
           break;
@@ -815,7 +866,7 @@ export class RunAudioDirector {
         }
         case 'soldierFired': {
           const s = soldierAt(ev.index);
-          const f = fireSound(ev.kind, s?.tier);
+          const f = fireSound(ev.kind, s?.tier, s?.mech !== undefined && !s.mech.lost);
           if (!f) break;
           const req: SoundRequest = { id: f.id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
           if (f.loop) req.sustain = `mg:${ev.index ?? 0}`;
@@ -895,6 +946,20 @@ export class RunAudioDirector {
           if (ev.back) out.push({ id: 'command_back', ...place(ev.x, ev.y) });
           else if ((ev.to ?? -1) >= 0) out.push({ id: 'command_acting', ...place(ev.x, ev.y) });
           break;
+        // 막아서기: 힘이 모일수록 음이 오르고, 다 모이면 조금 크게
+        case 'mechBlock': {
+          const at = place(ev.x, ev.y);
+          const cover = covered.has(ev.index) ? COVER_BLOCK : { rate: 1, gain: 1 };
+          const full = ev.charge !== undefined && ev.charge === ev.chargeMax ? FULL_BLOCK_GAIN : 1;
+          out.push({ id: 'mech_block', ...at, rate: comboRate((ev.charge ?? 1) - 1) * cover.rate, gain: (at.gain ?? 1) * cover.gain * full });
+          break;
+        }
+        case 'mechGrenade':
+          out.push({ id: 'mech_grenade', variant: (ev.shot ?? 1) - 1, ...place(ev.x, ev.y) });
+          break;
+        case 'mechEjected':
+          out.push({ id: 'hangar_open', rate: EJECT_RATE, ...place(ev.x, ev.y) });
+          break;
         // 표적 지시가 다음 표적으로 옮겨 감: 저격 표적 지정음을 조금 높게
         case 'orderMoved':
           out.push({ id: 'ability_mark', rate: ORDER_MOVED_RATE });
@@ -959,6 +1024,7 @@ export class RunAudioDirector {
     if (run.phase === 'playing') {
       this.bleedTicks(run, out, place);
       this.reloadTicks(run, out, stops, place, time);
+      this.mechTicks(run, out, place, time);
     }
     // 지휘 공백: 지휘하던 대원이 쓰러졌다. 수송기에 탄 것이면 남은 시간이 0 이라 알리지 않는다
     if (run.command) {
@@ -972,6 +1038,18 @@ export class RunAudioDirector {
     if (!this.phaseEvents && phase > this.bossPhase && this.bossPhase > 0) out.push({ id: 'boss_phase' });
     this.bossPhase = phase;
     return { sounds: out, stops, ...this.musicFor(run) };
+  }
+
+  /** 기갑병의 발소리와 방사기의 불길: 이벤트가 없어 대원 상태에서 읽는다 */
+  private mechTicks(run: RunView, out: SoundRequest[], place: Placer, time: number): void {
+    const beat = Math.floor(time * MECH_STEPS);
+    const step = beat !== this.mechBeat;
+    this.mechBeat = beat;
+    run.squad?.forEach((s, i) => {
+      if (!s.mech || s.mech.lost || s.state !== 'active') return;
+      if (s.mech.flameLeft > 0) out.push({ id: 'mech_flame', sustain: `flame:${i}`, ...place(s.x, s.y) });
+      if (step && s.stillTime === 0 && !s.mech.dash) out.push({ id: 'mech_step', variant: beat % 2, ...place(s.x, s.y) });
+    });
   }
 
   /** 장전 이벤트의 대원 위치와 추적 key. index 가 없으면 soldierId 로 squad 에서 찾는다 */
