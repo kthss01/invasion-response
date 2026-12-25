@@ -7,6 +7,11 @@
   min-height: 0;
 }
 
+/* 개조 칸·감응 탭: 대원 그림 칸 없이 폭을 다 쓴다 */
+.en-body.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .en-tabs {
   display: flex;
   gap: var(--sp-2);
