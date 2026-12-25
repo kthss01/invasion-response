@@ -2,7 +2,7 @@
 // 목표 배치는 전투용 RNG(state.rng)와 분리된 목표 전용 시드 RNG를 쓴다. 그래야 목표가 생겨도
 // 적 생성 순서가 흔들리지 않고, 챕터 1(목표 배치 없음)은 현행 v0.1과 같은 난수열을 유지한다.
 import type { Balance, EnemyKind } from '../content/balance';
-import { assertNever, type CaptureObjectiveDef, type ChapterDef, type DestroyObjectiveDef, type RecoverObjectiveDef, type RescueObjectiveDef } from '../content/chapters';
+import { assertNever, type CaptureObjectiveDef, type ChapterDef, type DestroyObjectiveDef, type ObjectiveLoot, type RecoverObjectiveDef, type RescueObjectiveDef } from '../content/chapters';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import { countNormalAlive, createEnemy } from './enemies';
@@ -10,7 +10,7 @@ import { hordeBatch, weakenCrowd } from './horde';
 import type { Enemy, RunState } from './state';
 import { callDropship } from './dropship';
 import { updateStructureSpawns } from './chapterThreats';
-import { squadSpeed } from './squad';
+import { nearestActiveSoldier, squadSpeed } from './squad';
 import { anyActiveWithin } from './holdPoint';
 import { createEscortState, escortGoal, updateEscort, type EscortObjectiveState, type ObstacleSource } from './escort';
 import { covertAchieved, createCovertState, updateCovert, type CovertObjectiveState } from './covert';
@@ -35,9 +35,10 @@ export interface RecoverObjectiveState {
   def: RecoverObjectiveDef;
   debris: Debris[];
   collected: number;
+  need: number; // 수송기를 부르는 데 필요한 잔해 수. 넘겨 주운 것은 추가 조각이다
   extraction: { x: number; y: number; radius: number };
-  extractionOpenTick: number; // 후송기 도착 틱 (이 틱 전에는 잔해를 다 모아도 열리지 않음)
-  extractionOpen: boolean; // 잔해를 모두 줍고 도착 틱이 지나면 열린다
+  extractionOpenTick: number; // 후송기 도착 틱 (이 틱 전에는 필요한 잔해를 다 모아도 열리지 않음)
+  extractionOpen: boolean; // 필요한 만큼 줍고 도착 틱이 지나면 열린다
   extracted: boolean; // 승리 조건 충족
 }
 
@@ -142,6 +143,7 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
         def: o,
         debris,
         collected: 0,
+        need: o.required ?? o.debrisCount,
         extraction: { x: ex.x, y: ex.y, radius: o.extractionRadius },
         extractionOpenTick: toTicks(balance, o.extractionOpenTime ?? 0),
         extractionOpen: false,
@@ -263,9 +265,13 @@ export function updateObjective(state: RunState): void {
       if (d.collected || !anyActiveWithin(state, d.x, d.y, r)) continue;
       d.collected = true;
       obj.collected += 1;
-      state.events.push({ type: 'debrisCollected', x: d.x, y: d.y, remaining: obj.debris.length - obj.collected });
+      const extra = obj.collected > obj.need ? obj.def.extra : undefined;
+      const bonus = obj.collected === obj.debris.length ? obj.def.allBonus : undefined;
+      state.events.push({ type: 'debrisCollected', x: d.x, y: d.y, remaining: Math.max(0, obj.need - obj.collected), ...(extra && { extra }), ...(bonus && { bonus }) });
+      if (extra) secureObjectiveLoot(state, extra, d);
+      if (bonus) secureObjectiveLoot(state, bonus, d);
     }
-    if (!obj.extractionOpen && obj.collected >= obj.debris.length && state.tick >= obj.extractionOpenTick) {
+    if (!obj.extractionOpen && obj.collected >= obj.need && state.tick >= obj.extractionOpenTick) {
       obj.extractionOpen = true;
       state.events.push({ type: 'extractionOpen', x: obj.extraction.x, y: obj.extraction.y });
     }
@@ -295,6 +301,13 @@ export function updateObjective(state: RunState): void {
   } else if (obj.kind === 'raid') {
     updateRaid(state, obj);
   }
+}
+
+/** 추가 조각의 전리품: 바닥에 떨구지 않고 바로 확보분에 넣는다 */
+function secureObjectiveLoot(state: RunState, loot: ObjectiveLoot, at: { x: number; y: number }): void {
+  const s = nearestActiveSoldier(state, at.x, at.y);
+  state.loot.secured[loot.key] = (state.loot.secured[loot.key] ?? 0) + loot.amount;
+  if (s) state.events.push({ type: 'lootPicked', item: loot.key, amount: loot.amount, x: at.x, y: at.y, index: s.index });
 }
 
 const CIVILIAN_RADIUS = 10;
@@ -433,7 +446,7 @@ export function tickEliteGuard(state: RunState, t: Enemy, sm: { kind: EnemyKind;
 }
 
 /**
- * 목표 달성 여부 (탈출 전). 생존(섬멸)은 지휘체 처치, 회수는 잔해 전부 수거 + 후송기 도착 시각, 포획은 확보.
+ * 목표 달성 여부 (탈출 전). 생존(섬멸)은 지휘체 처치, 회수는 필요한 잔해 수거 + 후송기 도착 시각, 포획은 확보.
  * 달성하면 수송기가 오고(dropship.ts), 타고 떠나야 작전 성공이다(설계 8절·12.1).
  */
 export function objectiveAchieved(state: RunState): boolean {

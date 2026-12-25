@@ -33,7 +33,8 @@ check('픽셀 스프라이트 굽기 성공', s.sprites.ready === true, JSON.str
 check('공중전 캔버스가 화면을 덮는다', await page.locator('.air-root canvas').isVisible());
 const x0 = s.x;
 await page.keyboard.down('KeyD');
-await wait(700);
+// 첫 프레임들은 그림 굽기로 느릴 수 있어 시간이 아니라 움직인 거리를 기다린다
+await page.waitForFunction((x) => window.__air.snapshot().x > x + 80, x0, { timeout: 4000 }).catch(() => {});
 await page.keyboard.up('KeyD');
 s = await snap();
 check('D 키로 오른쪽 이동 (관성)', s.x > x0 + 80, `x ${x0} → ${s.x}`);
@@ -92,6 +93,9 @@ check('조종 파일럿 숙련이 상태에 실린다 (개발용 파일럿)', s.
 await page.keyboard.press('Escape');
 await page.waitForSelector('.air-pause', { timeout: 2000 });
 check('Esc 짧게 → 일시정지 창', (await snap()).screen === 'paused');
+check('일시정지 창에 마지막 일격 안내와 T 키', /미사일로 끝내면 공중 폭파.*포로 끝내면 추락.*미사일 보류·해제 T/.test(await page.locator('.air-pause').innerText()));
+await shot('2-pause');
+await page.waitForFunction(() => globalThis.__slAudio?.mode === 'airPaused', null, { timeout: 2000 }).catch(() => {}); // 음악 모드는 다음 프레임에 바뀐다
 check('일시정지 동안 음악 모드 airPaused (app.ts 모드보다 앞섬)', (await audioMode()) === 'airPaused', String(await audioMode()));
 await page.keyboard.press('Escape');
 await wait(100);
@@ -119,32 +123,50 @@ s = await snap();
 check('모선 탄막 발사 (적 탄 존재)', s.enemyShots > 0 || (await page.evaluate(() => window.__air.eventCounts.bossFire ?? 0)) > 0);
 await shot('4-boss-barrage');
 
-// ---------- 6. 결과 화면과 보고 ----------
+// ---------- 6. 결과 화면과 보고: 포로 끝내면 추락 ----------
+/** 격추 연출이 sec 초 진행되면 게임 시간을 멈춘다. 검사가 느려도 연출 중간을 보고 건너뛸 수 있다 */
+const freezeFallAt = (sec) =>
+  page.evaluate((at) => {
+    const run = window.__air.handle;
+    const total = 3.8; // AIR_RUN.bossDeathTime
+    run.timeScale = 1;
+    const freeze = () => {
+      const left = run.state.boss?.dyingLeft ?? -1;
+      if (left >= 0 && left <= total - at) run.timeScale = 0;
+      else if (run.screen === 'run') requestAnimationFrame(freeze);
+    };
+    requestAnimationFrame(freeze);
+  }, sec);
+const frozen = () => page.waitForFunction(() => window.__air.handle.timeScale === 0, null, { timeout: 15000 }).catch(() => {});
+/** 대기 웨이브·작은 비행체를 걷고 모선 바로 아래에 둔다 */
+const faceBoss = (gap) =>
+  page.evaluate((d) => {
+    const st = window.__air.handle.state;
+    st.pendingSwarms = [];
+    st.pendingFormations = [];
+    st.pendingMines = [];
+    for (const e of st.escorts) e.alive = false;
+    st.craft[0].hull = st.craft[0].hullMax;
+    st.craft[0].x = st.boss.x;
+    st.craft[0].y = st.boss.y + st.boss.radius + d;
+  }, gap);
+
 check('격추 전 모선이 살아 있다', await page.evaluate(() => window.__air.handle.state.boss.alive && window.__air.handle.state.boss.dyingLeft < 0));
+await page.keyboard.press('KeyT');
+await wait(80);
+check('T → 미사일 보류', (await snap()).missileHold === true);
+await freezeFallAt(1.4);
+// HP 를 한 번에 내리면 남은 군집이 한꺼번에 나와 포가 그쪽을 노리므로 걷어 낸다. 이미 날아가던 미사일도 없애 포로 끝낸다
+await faceBoss(180);
 await page.evaluate(() => {
   const st = window.__air.handle.state;
-  // 추락이 1.4초 진행되면 게임 시간을 멈춘다. 검사가 느려도 연출 중간을 보고 건너뛸 수 있다
-  const total = 3.8; // AIR_RUN.bossDeathTime
-  const freeze = () => {
-    const left = st.boss?.dyingLeft ?? -1;
-    if (left >= 0 && left <= total - 1.4) window.__air.handle.timeScale = 0;
-    else if (window.__air.handle?.screen === 'run') requestAnimationFrame(freeze);
-  };
-  requestAnimationFrame(freeze);
+  st.shots = st.shots.filter((x) => x.kind !== 'missile');
   st.boss.hp = 1;
-  st.craft[0].hull = st.craft[0].hullMax;
-  // HP 를 한 번에 내리면 남은 군집이 한꺼번에 나와 유도탄이 그쪽을 노린다: 대기 웨이브·작은 비행체를 걷고 모선 가까이 둔다
-  st.pendingSwarms = [];
-  st.pendingFormations = [];
-  st.pendingMines = [];
-  for (const e of st.escorts) e.alive = false;
-  st.craft[0].x = st.boss.x;
-  st.craft[0].y = st.boss.y + st.boss.radius + 180;
 });
 // 추락 연출 (결정 48): 격추 뒤 기울며 떨어지는 중간을 찍고, Space 로 건너뛴다
-await page.waitForFunction(() => window.__air.handle.timeScale === 0, null, { timeout: 15000 }).catch(() => {});
-const crashMid = await page.evaluate(() => ({ dying: window.__air.handle.state.boss?.dyingLeft ?? -1, escorts: window.__air.handle.state.escorts.filter((e) => e.alive).length, screen: window.__air.handle.screen }));
-check('격추 → 추락 연출 진행 중 (결과 화면 전, 통제 잃은 작은 비행체 정리 중)', crashMid.dying > 0.5 && crashMid.screen === 'run', JSON.stringify(crashMid));
+await frozen();
+const crashMid = await page.evaluate(() => ({ dying: window.__air.handle.state.boss?.dyingLeft ?? -1, fall: window.__air.handle.state.boss?.fall, escorts: window.__air.handle.state.escorts.filter((e) => e.alive).length, screen: window.__air.handle.screen }));
+check('포로 격추 → 추락 연출 진행 중 (결과 화면 전, 통제 잃은 작은 비행체 정리 중)', crashMid.dying > 0.5 && crashMid.fall === 'crash' && crashMid.screen === 'run', JSON.stringify(crashMid));
 check('추락 중에는 조준 표시가 남지 않는다', await page.evaluate(() => { const s = window.__air.handle.state; return s.craft.every((c) => c.lock === null && c.seek === null); }));
 await shot('5a-crash');
 const skipFrom = await page.evaluate(() => window.__air.handle.state.time);
@@ -169,9 +191,40 @@ const r = reports[0];
 check('확인 → 화면 정리, onEnd(AirReport) 호출', (await page.locator('.air-root').count()) === 0 && reports.length === 1);
 check(
   'AirReport 계약 필드',
-  r && r.outcome === 'shotDown' && r.crashSite?.missionKind === 'recover' && r.crashSite.expiresInHours === 48 && r.bossHpFracAfter === 0 && r.interceptorId === 'dev-1' && r.escortKills > 0,
+  r && r.outcome === 'shotDown' && r.crashSite?.missionKind === 'recover' && r.crashSite.expiresInHours === 48 && r.crashSite.breakup === undefined && r.bossHpFracAfter === 0 && r.interceptorId === 'dev-1' && r.escortKills > 0,
   JSON.stringify(r),
 );
+
+// ---------- 6-2. 미사일로 끝내면 공중 폭파 → 잔해 회수 ----------
+await page.evaluate(() => window.__air.start({ ufo: 'transport', weapon: 'air-cannon', missile: 'air-missile', seed: 3 }));
+await page.waitForFunction(() => window.__air.handle?.screen === 'run');
+await wait(1200);
+await faceBoss(240);
+await wait(500);
+await freezeFallAt(0.5);
+await page.evaluate(() => window.__air.shootDown('air-missile'));
+await frozen();
+const fall = () => page.evaluate(() => ({ fall: window.__air.handle.state.boss?.fall, dying: window.__air.handle.state.boss?.dyingLeft, broke: window.__air.eventCounts.bossBrokeUp ?? 0, crashed: window.__air.eventCounts.bossCrashed ?? 0, screen: window.__air.handle.screen }));
+let f = await fall();
+check('미사일로 격추 → 공중 폭파 연출 (부서지기 전에는 선체가 남아 있다)', f.fall === 'breakup' && f.broke === 0 && f.screen === 'run', JSON.stringify(f));
+await shot('5b-breakup-hull');
+await freezeFallAt(1);
+await frozen();
+f = await fall();
+check('선체가 공중에서 한 번 부서지고 지면 충돌은 없다', f.broke === 1 && f.crashed === 0 && f.screen === 'run', JSON.stringify(f));
+await shot('5c-breakup-burst');
+await freezeFallAt(2.2);
+await frozen();
+await shot('5d-breakup-fall');
+await page.evaluate(() => (window.__air.handle.timeScale = 1));
+await page.waitForSelector('.air-result', { timeout: 8000 });
+const breakText = await page.locator('.air-result').innerText();
+check('결과 화면: 모선 공중 폭파, 잔해 회수 작전 (72시간, 합금)', breakText.includes('모선 공중 폭파') && breakText.includes('잔해 회수 작전') && breakText.includes('72시간 안에 출동 · 합금 45') && !breakText.includes('추락지'), breakText.replaceAll('\n', ' / '));
+await shot('5e-breakup-result');
+await page.keyboard.press('Enter');
+await wait(200);
+const broke = (await page.evaluate(() => window.__air.reports)).at(-1);
+check('AirReport: 부품 보존 0, breakup 표시', broke.outcome === 'shotDown' && JSON.stringify(broke.crashSite) === JSON.stringify({ ufoClass: 'transport', missionKind: 'recover', expiresInHours: 72, salvageFrac: 0, breakup: true }), JSON.stringify(broke.crashSite));
 
 // ---------- 7. Esc 길게 → 철수 ----------
 await page.evaluate(() => window.__air.start({ ufo: 'scoutLarge', seed: 5 }));

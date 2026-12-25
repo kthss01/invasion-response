@@ -12,6 +12,7 @@ import {
   type RecoverObjectiveDef,
 } from '../src/content/chapters';
 import { damageEnemy } from '../src/simulation/combat';
+import { recoveredLoot } from '../src/simulation/loot';
 import type { CaptureObjectiveState, RecoverObjectiveState } from '../src/simulation/objectives';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
@@ -333,12 +334,15 @@ describe('회수 목표', () => {
     expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
   });
 
+  // 아래 시험은 잔해 목록을 바꿔 끼우므로 필요한 수(need)도 함께 맞춘다
+  const swapDebris = (obj: RecoverObjectiveState, at: [number, number][]): void => {
+    obj.debris = at.map(([x, y]) => ({ x, y, collected: false }));
+    obj.need = at.length;
+  };
+
   it('획득 반경은 경계를 포함한다', () => {
     const { s, obj } = recoverRun();
-    obj.debris = [
-      { x: 100, y: 0, collected: false },
-      { x: -100, y: 0, collected: false },
-    ];
+    swapDebris(obj, [[100, 0], [-100, 0]]);
     placeSquad(s, 60 - 1e-6, s.player.y); // 40 + ε → 못 주움
     step(s);
     expect(obj.collected).toBe(0);
@@ -351,7 +355,7 @@ describe('회수 목표', () => {
 
   it('마지막 잔해를 줍는 틱에 수송기를 부른다 (목표 달성 → objectiveArrive 뒤 착륙)', () => {
     const { s, obj } = recoverRun();
-    obj.debris = [{ x: 0, y: 0, collected: false }];
+    swapDebris(obj, [[0, 0]]);
     obj.extraction = { x: 50, y: 0, radius: 90 };
     step(s);
     expect(s.outcome).toBeNull();
@@ -379,11 +383,88 @@ describe('회수 목표', () => {
 
   it('같은 틱에 사망과 도착이 겹치면 패배가 우선한다', () => {
     const { s, obj } = recoverRun();
-    obj.debris = [{ x: 0, y: 0, collected: false }];
+    swapDebris(obj, [[0, 0]]);
     obj.extraction = { x: 0, y: 0, radius: 90 };
     wipe(s);
     step(s);
     expect(s.outcome).toEqual({ result: 'defeat', reason: 'death' });
+  });
+});
+
+describe('회수 목표: 필요한 수만 모으고 떠나기 (required·extra·allBonus)', () => {
+  const PARTIAL: RecoverObjectiveDef = { ...RECOVER, debrisCount: 5, required: 3, extra: { key: 'alloy', amount: 4 }, allBonus: { key: 'rare', amount: 1 } };
+  function partialRun() {
+    const s = squadRun(quietBalance(noFire), [soldier()], 3, testChapter(PARTIAL));
+    return { s, obj: s.objective as RecoverObjectiveState };
+  }
+  /** n 번째 잔해 위에 서서 한 틱. 그 틱의 회수·전리품 이벤트를 돌려준다 */
+  const pick = (s: RunState, obj: RecoverObjectiveState, n: number) => {
+    placeSquad(s, obj.debris[n].x, obj.debris[n].y);
+    s.events.length = 0; // 이벤트는 앱이 비울 때까지 쌓인다
+    step(s);
+    return s.events.filter((e) => e.type === 'debrisCollected' || e.type === 'lootPicked');
+  };
+
+  it('필요한 수를 채우는 틱에 수송기를 부르고, 그 전에는 부르지 않는다', () => {
+    const { s, obj } = partialRun();
+    expect([obj.debris.length, obj.need]).toEqual([5, 3]);
+    for (let i = 0; i < 2; i++) expect(pick(s, obj, i)).toEqual([expect.objectContaining({ type: 'debrisCollected', remaining: 2 - i })]);
+    expect(s.dropship).toBeNull();
+    expect(pick(s, obj, 2)).toEqual([{ type: 'debrisCollected', x: obj.debris[2].x, y: obj.debris[2].y, remaining: 0 }]); // 필요한 조각에는 덤이 없다
+    expect(obj.extractionOpen).toBe(true);
+    expect(s.dropship).toMatchObject({ cause: 'objective', arriveTick: s.tick + BALANCE.dropship.objectiveArrive * HZ });
+    expect(s.loot.secured).toEqual({});
+  });
+
+  it('넘겨 주운 조각마다 바로 확보되고, 전부 모으면 덤을 한 번 더 받는다', () => {
+    const { s, obj } = partialRun();
+    for (let i = 0; i < 3; i++) pick(s, obj, i);
+    const at = obj.debris[3];
+    expect(pick(s, obj, 3)).toEqual([
+      { type: 'debrisCollected', x: at.x, y: at.y, remaining: 0, extra: PARTIAL.extra },
+      { type: 'lootPicked', item: 'alloy', amount: 4, x: at.x, y: at.y, index: 0 },
+    ]);
+    expect(s.loot.secured).toEqual({ alloy: 4 });
+    expect(pick(s, obj, 4).map((e) => (e.type === 'lootPicked' ? `${e.item}+${e.amount}` : e.type))).toEqual(['debrisCollected', 'alloy+4', 'rare+1']);
+    step(s);
+    expect(s.loot.secured).toEqual({ alloy: 8, rare: 1 });
+    flyOut(s);
+    expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
+    expect(recoveredLoot(s, 'success')).toEqual({ materials: { alloy: 8 }, items: { rare: 1 } });
+  });
+
+  it('조각을 남기고 떠나도 성공이고, 채우지 못하면 시간 초과로 실패한다', () => {
+    const { s, obj } = partialRun();
+    for (let i = 0; i < 3; i++) pick(s, obj, i);
+    flyOut(s);
+    expect(s.outcome).toEqual({ result: 'victory', reason: 'extracted' });
+    expect(obj.collected).toBe(3);
+
+    const late = partialRun();
+    for (let i = 0; i < 2; i++) pick(late.s, late.obj, i);
+    late.s.tick = 60 * HZ - BALANCE.dropship.objectiveArrive * HZ - 1;
+    step(late.s);
+    flyOut(late.s);
+    expect(late.s.outcome).toEqual({ result: 'defeat', reason: 'timeout' });
+  });
+
+  it('잘못된 required·extra 를 잡아낸다', () => {
+    const errors = (o: Partial<RecoverObjectiveDef>) => validateChapter(testChapter({ ...PARTIAL, ...o }), BALANCE).join();
+    expect(errors({})).toBe('');
+    expect(errors({ required: 6 })).toContain('required');
+    expect(errors({ required: 5 })).toContain('extra');
+    expect(errors({ extra: { key: 'alloy', amount: 0 } })).toContain('extra.amount');
+    expect(errors({ allBonus: { key: 'rare', amount: 0.5 } })).toContain('allBonus.amount');
+  });
+
+  it('required 가 없는 회수 작전은 전부 주워야 하고, 이벤트에 덤 필드가 없다', () => {
+    const { s, obj } = recoverRun(3);
+    expect(obj.need).toBe(obj.debris.length);
+    expect(pick(s, obj, 0)).toEqual([{ type: 'debrisCollected', x: obj.debris[0].x, y: obj.debris[0].y, remaining: 2 }]);
+    pick(s, obj, 1);
+    expect(s.dropship).toBeNull();
+    expect(pick(s, obj, 2)).toEqual([{ type: 'debrisCollected', x: obj.debris[2].x, y: obj.debris[2].y, remaining: 0 }]);
+    expect(s.dropship?.cause).toBe('objective');
   });
 });
 

@@ -53,7 +53,11 @@ describe('부품 칸', () => {
     const weapons = partChoices(c, i, 'weapon');
     expect(weapons.filter((w) => w.equipped)).toHaveLength(1);
     expect(weapons.find((w) => w.id === 'air-laser')?.block).toBe('연구 필요');
-    expect(partChoices(c, i, 'missile').at(-1)).toMatchObject({ id: '', name: '비움', block: null });
+    const missiles = partChoices(c, i, 'missile');
+    expect(missiles.at(-1)).toMatchObject({ id: '', name: '비움', block: null });
+    // 마지막 일격이 무엇을 남기는지 고르는 자리에서 말한다 (결정 107)
+    expect(missiles.at(-1)!.desc).toContain('추락');
+    for (const m of missiles.slice(0, -1)) expect(m.desc, m.id).toContain('잔해 지대');
   });
 
   it('바꾸면 달라지는 수치만 앞뒤로 보이고, 그림도 바뀐다', () => {

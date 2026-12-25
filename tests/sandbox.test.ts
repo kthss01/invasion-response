@@ -7,6 +7,7 @@ import { createAirRun } from '../src/air/state';
 import { stepAir } from '../src/air/air';
 import { damageMul } from '../src/air/weapons';
 import { AIR_FOUNDRY_EFFECT, airFoundryDamageMul } from '../src/content/aircraft';
+import { DEBRIS_FIELDS } from '../src/content/ufos';
 import { craftAgility, damageCraft, damageReduction, rollCooldown, rollInvuln } from '../src/air/craft';
 import {
   airFoundryIds,
@@ -151,11 +152,21 @@ describe('테스트 설정 → 런 입력', () => {
       runFor(s, 10);
       expect(s.launch.mission.id, mission).toBe('sandbox-mission');
       expect(s.squad.length, mission).toBe(mission === 'covert:defend' ? 5 : 4); // 자료 지키기는 요원이 처음부터 함께 있다
-      if (mission === 'crash') {
-        expect(s.launch.mission.origin).toBe('crash');
+      if (mission === 'crash' || mission === 'debris') {
+        expect(s.launch.mission.origin).toBe(mission);
         expect(s.launch.mission.ufoClass).toBe('command');
       }
     }
+  });
+
+  it('잔해 회수: 비행체 등급으로 난이도가 정해지고, 조각 9개 중 5개면 되는 작전과 잔해 낙하 지대 전장을 쓴다', () => {
+    const run = (ufoClass: 'scoutSmall' | 'command') => groundState(normalizeConfig({ ground: { ...defaultConfig().ground, mission: 'debris', ufoClass, difficulty: 2 } }));
+    const small = run('scoutSmall');
+    const command = run('command');
+    expect([small.launch.mission.difficulty, command.launch.mission.difficulty]).toEqual([DEBRIS_FIELDS.scoutSmall.difficulty, DEBRIS_FIELDS.command.difficulty]);
+    expect(command.objective).toMatchObject({ kind: 'recover', need: 5 });
+    expect(command.objective?.kind === 'recover' && command.objective.debris.length).toBe(9);
+    expect(placeForMission(command.launch.mission, command.seed)).toBe('debris');
   });
 
   it('모든 프리셋이 유효한 설정을 만들고 런을 시작할 수 있다', () => {

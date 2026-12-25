@@ -57,10 +57,10 @@ export function timeoutDispatchTick(state: RunState): number {
   return Math.max(0, timeLimitTick(state) - toTicks(state, state.balance.dropship.objectiveArrive));
 }
 
-/** 목표 달성 자동 호출 조건. 회수 목표는 잔해를 모두 모으면 부른다(도착은 후송기 도착 시각 이후) */
+/** 목표 달성 자동 호출 조건. 회수 목표는 필요한 잔해를 모으면 부른다(도착은 후송기 도착 시각 이후) */
 function objectiveDispatchReady(state: RunState): boolean {
   const o = state.objective;
-  if (o.kind === 'recover') return o.collected >= o.debris.length;
+  if (o.kind === 'recover') return o.collected >= o.need;
   if (o.kind === 'rescue' && o.def.evac) return evacAllFound(o);
   return objectiveAchieved(state);
 }

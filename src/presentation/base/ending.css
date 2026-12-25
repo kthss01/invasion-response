@@ -31,6 +31,62 @@
   border-left-color: var(--c-safe);
 }
 
+/* 새벽 하늘 아래 함께 선 생존 대원 (homeArt.ts drawDawn, squads/scene.ts memberFigure). 하늘은 도트 4배, 가운데 맞춤으로 양옆이 잘린다 */
+.ending-dawn {
+  position: relative;
+  flex: none;
+  height: 192px;
+  overflow: hidden;
+  border: 1px solid rgba(124, 255, 155, 0.4);
+  background: #0b1228;
+}
+
+.ending-sky {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1920px;
+  height: 192px;
+  margin-left: -960px;
+  image-rendering: pixelated;
+}
+
+.ending-lineup {
+  position: absolute;
+  right: 16px;
+  bottom: 6px;
+  left: 16px;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 84px));
+  justify-content: center;
+}
+
+/* 칸보다 넓은 전신을 가운데에 겹쳐 세운다 */
+.ending-figure {
+  position: relative;
+  height: 96px;
+}
+
+.ending-figure .sq-figure {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 120px;
+  height: 96px;
+  margin-left: -60px;
+  image-rendering: pixelated;
+}
+
+.ending-more {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  padding: 1px 6px;
+  background: rgba(5, 9, 11, 0.7);
+  font-size: var(--fs-small);
+  color: var(--ink-1);
+}
+
 .ending-ace {
   margin: 6px 0 0;
   font-size: var(--fs-small);

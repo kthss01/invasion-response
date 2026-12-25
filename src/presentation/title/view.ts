@@ -1,10 +1,13 @@
 // 타이틀 화면: "뷰 모델 + 화면 선택 상태 → DOM" 순수 렌더 함수. 행동은 콜백으로만 알린다.
 // 구성: 어두운 상황판 배경(캔버스, 주입) + 조직 표장 + 게임 이름(카툰식 굵은 외곽선 글자) + 지휘 단말기 메뉴.
 // 원작 타이틀·로고·글꼴·메뉴 배치는 쓰지 않는다.
-import { GRID_COLS, GRID_ROWS, landGrid, regionGrid } from '../command/geo';
+import { GRID_COLS, GRID_ROWS } from '../command/geo';
 import { EMBLEM } from '../command/icons';
 import { pixelImg } from '../command/pixel';
+import { artCanvas, drawWorldState } from '../base/homeArt';
+import { soldierPortrait } from '../sprites';
 import type { CampaignSetupView } from './setup';
+import { AREA_ICONS, AREA_SCENE_H, AREA_SCENE_W, DIFF_H, DIFF_W, MAP_CELL, drawAreaScene, drawDifficulty, drawSetupMap, hasAreaScene } from './setupArt';
 import { titleMenu, type TitleMenuId, type TitleSettings, type TitleUiState, type TitleViewModel } from './model';
 
 export interface TitleCallbacks {
@@ -72,10 +75,30 @@ function menuPanel(vm: TitleViewModel, cb: TitleCallbacks): HTMLElement {
 }
 
 function saveCard(vm: TitleViewModel): HTMLElement | null {
-  if (!vm.save) return null;
+  const save = vm.save;
+  if (!save) return null;
   const card = el('div', 'title-save');
-  card.append(el('span', 'term-label', '■ 마지막 작전 기록'), el('b', undefined, vm.save.when), el('span', undefined, vm.save.detail));
-  if (vm.save.status) card.append(el('small', undefined, vm.save.status));
+  // 지휘 대원 초상: 누구의 기록인지 얼굴로 먼저 알린다
+  if (save.leader) {
+    const who = el('div', 'save-leader');
+    who.append(soldierPortrait(save.leader.classId, save.leader.tier, { id: save.leader.id, rank: save.leader.rank }), el('span', 'save-leader-name', save.leader.label));
+    card.append(who);
+  }
+  const text = el('div', 'save-text');
+  text.append(el('span', 'term-label', '■ 마지막 작전 기록'), el('b', undefined, save.when), el('span', undefined, save.detail));
+  if (save.status) text.append(el('small', undefined, save.status));
+  card.append(text);
+  // 지역 상태: 떠난 지역은 어둡게
+  const regions = save.regions;
+  if (regions && regions.length > 0) {
+    const stay = regions.filter((r) => !r.left).length;
+    const world = el('div', 'save-world');
+    world.append(
+      artCanvas('save-map', Math.ceil(GRID_COLS / 2), Math.ceil(GRID_ROWS / 2), (g) => drawWorldState(g, regions, 1, 2)),
+      el('span', 'save-world-count', `협약 지역 ${stay} / ${regions.length}`),
+    );
+    card.append(world);
+  }
   return card;
 }
 
@@ -143,36 +166,9 @@ function confirmNewPanel(vm: TitleViewModel, cb: TitleCallbacks): HTMLElement {
   return panel;
 }
 
-/** 시작 설정의 작은 지도: 고른 권역은 밝게, 본부 자리에 표장 점 */
+/** 시작 설정의 작은 지도: 고른 권역은 금색 테, 본부 도시는 켜진 불빛 */
 function setupMap(setup: CampaignSetupView, areaId: string, hqRegionId: string): HTMLCanvasElement {
-  const P = 2;
-  const c = el('canvas', 'setup-map', undefined, { 'aria-hidden': 'true' });
-  c.width = GRID_COLS * P;
-  c.height = GRID_ROWS * P;
-  const g = c.getContext('2d');
-  if (!g) return c;
-  g.fillStyle = '#071017';
-  g.fillRect(0, 0, c.width, c.height);
-  const land = landGrid();
-  const cells = regionGrid(setup.regions);
-  for (let i = 0; i < land.length; i++) {
-    if (!land[i]) continue;
-    const r = setup.regions[cells[i]];
-    g.fillStyle = r && r.area === areaId ? '#ffd166' : r ? '#2f6d55' : '#24453a';
-    g.fillRect((i % GRID_COLS) * P, Math.floor(i / GRID_COLS) * P, P, P);
-  }
-  const hq = setup.regions.find((r) => r.id === hqRegionId);
-  if (hq) {
-    const x = Math.round(hq.mapX * c.width);
-    const y = Math.round(hq.mapY * c.height);
-    g.fillStyle = '#05080a';
-    g.fillRect(x - 6, y - 6, 13, 13);
-    g.fillStyle = '#ff5d6c';
-    g.fillRect(x - 4, y - 4, 9, 9);
-    g.fillStyle = '#f4f1e6';
-    g.fillRect(x - 1, y - 1, 3, 3);
-  }
-  return c;
+  return artCanvas('setup-map', GRID_COLS * MAP_CELL, GRID_ROWS * MAP_CELL, (g) => drawSetupMap(g, setup, areaId, hqRegionId));
 }
 
 /** 새 캠페인 시작 설정 (결정 49): 시작 권역(본부 위치)·난이도 */
@@ -187,6 +183,8 @@ function setupPanel(vm: TitleViewModel, ui: TitleUiState, cb: TitleCallbacks): H
   mapBox.append(setupMap(setup, area.id, area.hqRegionId), el('span', 'setup-hq', `본부: ${area.hqRegionName}`));
   const info = el('div', 'setup-info');
   info.append(el('span', 'term-label', `■ 권역 보너스 · ${area.bonusName}`), el('b', undefined, area.bonusDesc), el('small', undefined, `협약 지역: ${area.regionNames.join(' · ')}`));
+  // 고른 권역의 보너스를 보여 주는 그림 한 장 (도트 104×56, 화면 2배)
+  if (hasAreaScene(area.id)) info.append(artCanvas('setup-scene', AREA_SCENE_W, AREA_SCENE_H, (g) => drawAreaScene(g, area.id)));
   top.append(mapBox, info);
   body.append(top);
   const grid = el('div', 'setup-areas', undefined, { role: 'radiogroup', 'aria-label': '시작 권역' });
@@ -196,7 +194,11 @@ function setupPanel(vm: TitleViewModel, ui: TitleUiState, cb: TitleCallbacks): H
     b.dataset.area = a.id;
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(on));
-    b.append(el('b', undefined, a.name), el('small', undefined, a.bonusName));
+    const text = el('span', 'setup-text');
+    text.append(el('b', undefined, a.name), el('small', undefined, a.bonusName));
+    const art = AREA_ICONS[a.id];
+    if (art) b.append(pixelImg(`area-${a.id}`, art, 2, 'setup-icon'));
+    b.append(text);
     grid.append(b);
   }
   body.append(grid);
@@ -207,7 +209,10 @@ function setupPanel(vm: TitleViewModel, ui: TitleUiState, cb: TitleCallbacks): H
     b.dataset.difficulty = d.id;
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(on));
-    b.append(el('b', undefined, d.label), el('small', undefined, d.desc));
+    const text = el('span', 'setup-text');
+    text.append(el('b', undefined, d.label), el('small', undefined, d.desc));
+    // 적의 수와 덩치가 다른 도안 (색만으로 나누지 않는다)
+    b.append(text, artCanvas('setup-foes', DIFF_W, DIFF_H, (g) => drawDifficulty(g, d.id)));
     diffs.append(b);
   }
   body.append(el('span', 'term-label setup-sub', '■ 난이도'), diffs);
