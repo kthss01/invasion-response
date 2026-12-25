@@ -6,6 +6,7 @@ import { BELT_FEED, PUMP_TIME, RELOAD_CUES as CUE, type ReloadCueId } from '../c
 import { beltLinks, boltBack, boltForward, coverHinge, handRoom, magIn, magOut, magRelease, metalClick, shellSeat, shellSlide, slide } from './foley';
 import type { VoicePolicy } from './limiter';
 import { contactBlip, interceptApproach, interceptEngage, scanSweep, scrambleLaunch, signalLost } from './scramble';
+import { SKILL_SOUNDS } from './skills';
 import { bell, noise, noiseBuffer, saturator, tone } from './synth';
 import { BLAST_DUR, GUN_SHAPE, blast, gunShot, hitSound, killBig, killElite, killSmall, vp, type BlastSize, type GunClass, type HitMaterial, type Tier } from './impact';
 import { bigDrum, blip, brass, drone, midiToHz, pad, reverb, stab, termChord, termTone, timpani } from './instruments';
@@ -37,6 +38,8 @@ export interface SoundDef {
    * 울리는 동안 전투 효과음(사격·착탄·폭발)과 음악을 잠깐 낮춰 많은 소리 속에서도 들리게 한다.
    */
   alert?: boolean;
+  /** 덕킹을 붙드는 시간(초). 없으면 길이의 70%(경보)·50%(duck 만). 긴 신호가 뒤따르는 전투음까지 누르지 않게 줄일 때 쓴다 */
+  hold?: number;
   /** v = 변형 번호. out 은 t=0 부터 그린다 */
   render: (c: Ctx, out: AudioNode, v: number) => void;
 }
@@ -2108,6 +2111,8 @@ export const SOUNDS = {
       tone(c, out, { f: 116.54, dur: 2.8, gain: 0.12, attack: 0.4 });
     },
   },
+  // 규칙 개편의 새 소리 (분대 스킬·지휘 명령·기갑·감응·병과): skills.ts
+  ...SKILL_SOUNDS,
 } satisfies Record<string, SoundDef>;
 
 export type SoundId = keyof typeof SOUNDS;
