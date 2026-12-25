@@ -1,7 +1,7 @@
 // 분대 고유 스킬의 장면 (squadSpecialties.ts, id 는 squad_<특기>). 분대 스킬은 파랑과 흰색으로 나타낸다.
 // 한 사람이 아니라 분대가 쓰는 스킬이므로 대원 넷을 함께 세우고, 스킬이 나가는 순간 네 사람의 발밑에서 파란 고리가 함께 퍼진다.
-import type { WeaponKind } from '../../content/visuals';
-import type { ClassId, GunId } from '../../squad/contract';
+import type { WeaponKind } from '../../../content/visuals';
+import type { ClassId, GunId } from '../../../squad/contract';
 import { INK, beat, blastAt, bolt, box, cellsBar, chest, ease, easeOut, foe, frost, guardRing, gunTip, hash, killMark, lerp, line, link, lob, pushArrow, ringAt, scorch, shellDrop, shockRing, smooth, sparks, speedLines, targetMark, tracer, within, type SceneArt, type SoldierOpt, type Stage } from '../stage';
 
 interface Member {
