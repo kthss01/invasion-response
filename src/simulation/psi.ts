@@ -15,7 +15,7 @@ import { Rng } from '../core/rng';
 import type { AbilityHudState, PsiLoadout } from '../squad/contract';
 import { enemyFx } from './abilities';
 import { damageEnemy, enemyStableId, scaledDamage } from './combat';
-import { isShoved, pushWeight, stunEnemy } from './crowdControl';
+import { isShoved, isWarded, pushWeight, stunEnemy } from './crowdControl';
 import { isPackLeader } from './crowdRoles';
 import { isAirborne } from './gliders';
 import { beginSpread, castLift, castTurn, foeOf, frighten, isCrowd, liftCrowd, pushAway, updatePsiCrowd, type PsiLift } from './psiCrowd';
@@ -261,7 +261,7 @@ function castRupture(state: RunState, s: Soldier): Cast | null {
   let bestRank = 0;
   let bestSq = Infinity;
   for (const e of near(state, s.x, s.y, c.range)) {
-    if (mindless(e) || isPsiHeld(e) || (e.fx?.stunLeft ?? 0) > 0 || !sees(state, s, e)) continue;
+    if (mindless(e) || isPsiHeld(e) || isWarded(e) || (e.fx?.stunLeft ?? 0) > 0 || !sees(state, s, e)) continue;
     const variant = e.variant === 'elite';
     const rank = winding(e) ? 3 : e.kind === 'boss' || e.role !== undefined || e.commander || e.elite || e.captureHp > 0 || (variant && !crowd) ? 2 : e.kind === 'brute' || variant ? 1 : 0;
     if (rank === 0) continue;

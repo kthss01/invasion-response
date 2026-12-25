@@ -5,7 +5,7 @@ import { COMMAND, COMMAND_ORDERS, commandInterval, type CommandOrderDef, type Co
 import { combatRole } from '../content/roles';
 import { distSq } from '../core/math';
 import { cutHaste, enemyFx, hasteSquad, isHighValue } from './abilities';
-import { pushWeight } from './crowdControl';
+import { isWarded, pushWeight } from './crowdControl';
 import { cellsOn, healCells, healSoldier } from './healthCells';
 import { inSuit, onMechBlock } from './mech';
 import { onShiftReloaded } from './shift';
@@ -203,7 +203,7 @@ function battered(state: RunState, c: CommandRun): boolean {
 
 /** 겨눌 수 있는 적인가. 흰빛 막을 두른 보스에게는 사격이 듣지 않는다 (bossRelief.ts 와 같은 규칙) */
 function aimable(e: Enemy): boolean {
-  return e.alive && !e.suppressed && (e.ai?.wardLeft ?? 0) <= 0;
+  return e.alive && !e.suppressed && !isWarded(e);
 }
 
 /** 표적 지시의 표적: 장교에게 보이는 정예·지휘 개체·보스 가운데 체력이 가장 많은 적 (같으면 id 가 작은 적) */

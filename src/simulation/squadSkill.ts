@@ -7,7 +7,7 @@ import { SHIFT } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import { enemyFx, hasteSquad, weaponRange } from './abilities';
 import { damageEnemy } from './combat';
-import { pushWeight, stunEnemy } from './crowdControl';
+import { isWarded, pushWeight, stunEnemy } from './crowdControl';
 import { blast, comboOn, crowdAngles, crowdSpots, damageOf, inReach } from './shiftTactics';
 import type { Enemy, RunState } from './state';
 import { hitsWall, sees } from './walls';
@@ -335,6 +335,7 @@ function castDrill(state: RunState, run: SquadSkillRun, r: number): void {
   let target: Enemy | null = null;
   let best = -1;
   for (const e of near) {
+    if (isWarded(e)) continue; // 흰빛 막에는 사격이 듣지 않는다. 막이 걷히면 겨눈다
     const fresh = !run.aimed.includes(e.id);
     const threat = threatOf(e);
     if (run.cooldownLeft > 0 && !(threat === 2 && fresh)) continue;
@@ -353,6 +354,7 @@ function castDrill(state: RunState, run: SquadSkillRun, r: number): void {
 /** 활동 중인 대원 모두가 한 표적에 맞춰 쏜다. 표적이 쓰러지면 그 자리에서 가까운 다음 적으로 옮겨 남은 횟수를 마저 쏜다. 쏠 대원이나 적이 없으면 그친다 */
 function updateVolley(state: RunState, run: SquadSkillRun, v: NonNullable<SquadSkillRun['volley']>, dt: number): void {
   const c = SQUAD_SKILL.drill;
+  if (v.target.alive && isWarded(v.target)) return; // 도중에 막을 두르면 걷힐 때까지 기다린다
   v.timer -= dt;
   if (v.timer > 0) return;
   const reach = gunReach(state);
@@ -361,7 +363,7 @@ function updateVolley(state: RunState, run: SquadSkillRun, v: NonNullable<SquadS
     let bestSq = Infinity;
     for (const e of inReach(state, state.player.x, state.player.y, reach, scratch)) {
       const d = distSq(v.target.x, v.target.y, e.x, e.y);
-      if (d < bestSq) [target, bestSq] = [e, d];
+      if (d < bestSq && !isWarded(e)) [target, bestSq] = [e, d];
     }
   }
   if (!target) {

@@ -29,6 +29,11 @@ export function isStunned(e: Enemy): boolean {
   return (e.fx?.stunLeft ?? 0) > 0;
 }
 
+/** 주재체가 흰빛 막을 두르고 있는가. 모든 피해가 듣지 않는다 (chapterThreats.ts chapterDamageMul) */
+export function isWarded(e: Enemy): boolean {
+  return (e.ai?.wardLeft ?? 0) > 0;
+}
+
 /** 섬광에 눈이 멀어 멈춘 적인가. 닿아도 해치지 않는다 */
 export function isBlinded(e: Enemy): boolean {
   return (e.fx?.blindLeft ?? 0) > 0;

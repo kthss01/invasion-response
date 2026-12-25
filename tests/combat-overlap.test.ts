@@ -6,6 +6,7 @@ import type { SquadSpecialtyId } from '../src/content/squadSpecialties';
 import { TACTIC_IDS } from '../src/content/survivorShift';
 import { hasteSquad, squadFxSpeedMul } from '../src/simulation/abilities';
 import { createBreaker } from '../src/simulation/breakers';
+import { spawnChapterBoss } from '../src/simulation/chapterThreats';
 import { createController } from '../src/simulation/controllers';
 import { stunEnemy } from '../src/simulation/crowdControl';
 import { storyLaunch } from '../src/simulation/launch';
@@ -28,6 +29,10 @@ function field(squad: DeployedSoldier[], more: Partial<RunLaunch> = {}, specialt
   s.weaponLevels.orbit = s.weaponLevels.pulse = 0;
   if (s.squadSkill) s.squadSkill.cooldownLeft = 999;
   return s;
+}
+
+function castNow(s: RunState): void {
+  Object.assign(s.squadSkill!, { cooldownLeft: 0, checkLeft: 0 });
 }
 
 function foe(s: RunState, dx: number, dy: number, more: Partial<Enemy> = {}): Enemy {
@@ -168,5 +173,34 @@ describe('멈춘 특수 개체 (19번)', () => {
     const stop = e.fx!.stunLeft!;
     expect(count(play(s, stop - 0.05), 'mindAim')).toBe(0);
     expect(count(play(s, 0.4), 'mindAim')).toBe(1);
+  });
+});
+
+describe('흰빛 막을 두른 보스 (20번)', () => {
+  const warded = (s: RunState): Enemy => {
+    const b = spawnChapterBoss(s, 'overseer', s.player.x + 150, s.player.y);
+    Object.assign(b, { speed: 0, contactDamage: 0 });
+    b.ai!.wardLeft = 3;
+    return b;
+  };
+
+  it('일제 사격은 막이 걷히기를 기다렸다가 처음 보는 보스로 겨눈다', () => {
+    const s = field(three(), {}, 'drill');
+    const b = warded(s);
+    play(s, 0.05);
+    castNow(s);
+    expect(count(play(s, 2.5), 'squadSkill')).toBe(0);
+    play(s, 1);
+    expect(s.squadSkill!.uses).toBe(1);
+    expect(s.squadSkill!.volley!.target).toBe(b);
+  });
+
+  it('정신 파열은 막이 있는 보스에게 쓰지 않는다', () => {
+    const s = field([man('p', { will: 200, psi: { level: 1, picks: [] } }), ...three()]);
+    const b = warded(s);
+    expect(count(play(s, 2.5), 'psiCast')).toBe(0);
+    const { hp } = b;
+    expect(count(play(s, 1), 'psiCast')).toBe(1);
+    expect(b.hp).toBeLessThan(hp);
   });
 });
