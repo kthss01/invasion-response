@@ -357,7 +357,12 @@ describe('명령의 효과', () => {
       expect(strike(2)).toEqual([]); // 멀리 있는 대원
       expect(m.hp).toBeLessThan(hp[0]);
       expect(c.hp).toBeLessThan(hp[2]);
-      for (let k = 1; k <= blocks; k++) expect(strike(1)).toEqual([{ type: 'orderBlocked', index: 0, ally: 1, x: m.x, y: m.y, fromX: b.x, fromY: b.y, left: blocks - k }]);
+      const { charge, chargeMax } = m.mech!;
+      for (let k = 1; k <= blocks; k++) {
+        expect(strike(1)).toEqual([{ type: 'orderBlocked', index: 0, ally: 1, x: m.x, y: m.y, fromX: b.x, fromY: b.y, left: blocks - k }]);
+        expect(of(s.events, 'mechBlock')).toHaveLength(1);
+        expect(m.mech!.charge).toBe(Math.min(chargeMax, charge + k)); // 대신 맞은 것도 막아서기의 힘이 된다
+      }
       expect(b.hp).toBe(hp[1]);
       expect(s.command!.order).toBeNull();
       expect(strike(1)).toEqual([]);

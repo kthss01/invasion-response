@@ -7,7 +7,7 @@ import { distSq } from '../core/math';
 import { enemyFx, hasteSquad, isHighValue } from './abilities';
 import { pushWeight } from './crowdControl';
 import { cellsOn, healCells, healSoldier } from './healthCells';
-import { inSuit } from './mech';
+import { inSuit, onMechBlock } from './mech';
 import { onShiftReloaded } from './shift';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
@@ -364,14 +364,14 @@ export function orderHolds(state: RunState, s: Soldier): boolean {
   return true;
 }
 
-/** 내 뒤로: 이 대원에게 온 공격을 가까이 있는 기갑 장교가 대신 받아 냈으면 true. 받아 낼 때마다 남은 횟수가 줄고, 다 쓰면 명령이 끝난다 */
+/** 내 뒤로: 이 대원에게 온 공격을 가까이 있는 기갑 장교가 대신 받아 냈으면 true. 받아 낼 때마다 막아서기의 힘이 모이고(18 문서 5절) 남은 횟수가 줄며, 다 쓰면 명령이 끝난다 */
 export function orderCovers(state: RunState, s: Soldier): boolean {
   if (!orderOn(state, 'order_cover')) return false;
   const c = state.command!;
   const m = state.squad[c.index];
   if (!m || m === s || m.state !== 'active' || c.blocks <= 0 || distSq(m.x, m.y, s.x, s.y) > COMMAND.cover.reach ** 2) return false;
   c.blocks -= 1;
-  // [합칠 때 잇는 자리] 기갑병의 막아서기 게이지는 mech.ts 가 갖는다: 대신 받아 낼 때마다 여기서 m 의 게이지를 한 번 채운다
+  onMechBlock(state, m, s.x, s.y);
   state.events.push({ type: 'orderBlocked', index: m.index, ally: s.index, x: m.x, y: m.y, fromX: s.x, fromY: s.y, left: c.blocks });
   if (c.blocks <= 0) clearOrder(c);
   return true;
