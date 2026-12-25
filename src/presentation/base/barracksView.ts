@@ -116,7 +116,9 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
   if (cls) name.append(el('span', 'ui-tag tone-caution class-pending', '병과 선택'));
   else if (promo) name.append(el('span', 'ui-tag tone-caution promo-pending', '진급'));
   const job = el('span', 'soldier-line soldier-job');
-  job.append(classBadge(s.classId, s.enhance), el('span', 'soldier-rank-name', `${jobName(s)} · ${RANK_NAMES[s.rank]}`));
+  // 기갑·감응 병과표는 이름까지 말하므로 계급만 적는다 (칸이 좁아 계급이 잘린다)
+  const named = s.enhance?.mech || s.enhance?.psi?.gifted;
+  job.append(classBadge(s.classId, s.enhance), el('span', 'soldier-rank-name', named ? RANK_NAMES[s.rank] : `${jobName(s)} · ${RANK_NAMES[s.rank]}`));
   const state = el('span', 'soldier-state');
   const tired = fatigueTag(s);
   if (tired) state.append(tired);
