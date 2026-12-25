@@ -106,7 +106,7 @@ export function createCommand(state: RunState): CommandRun | null {
 /** 매 틱 한 번 (능력 뒤, 무기 앞) */
 export function updateCommand(state: RunState, dt: number): void {
   const c = state.command;
-  if (!c || dt <= 0) return;
+  if (!c) return;
   watchDowns(state, c, dt);
   succeed(state, c, dt);
   const m = state.squad[c.index];
