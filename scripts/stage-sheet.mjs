@@ -6,6 +6,8 @@
 //   --want  묶음의 자료에 있는 id 를 모두 줄로 세운다 (아직 그리지 않은 장면이 빨갛게 보인다)
 //   --blind 이름과 설명을 가린다 (그림만 보고 무슨 능력인지 맞혀 볼 때)
 //   --big  --ids 의 장면마다 한 순간을 6배(960×540)로 (big-<id>.png). --at 1.2 로 시각을 정하고, 없으면 멈춘 그림
+//   --strip --ids 의 장면을 재생기가 보여 주는 그대로 12fps 필름 띠로 (strip-<번호>.png): 처음 가리킨 석 장과 이음매 앞뒤 아홉 장
+//   --seams 모든 장면의 이음매(끝과 처음)가 다른 몫을 작은 것부터 적는다
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -52,7 +54,16 @@ try {
     }
   };
   const ids = list('ids');
-  if (ids.length > 0 && args.includes('--big')) {
+  if (args.includes('--seams')) {
+    for (const [id, gap] of await page.evaluate(() => window.__stageSheet.seams())) console.log(`${(gap * 100).toFixed(1).padStart(5)}%  ${id}`);
+  } else if (ids.length > 0 && args.includes('--strip')) {
+    for (let i = 0; i < ids.length; i += rows) {
+      const url = await page.evaluate((part) => window.__stageSheet.strip(part), ids.slice(i, i + rows));
+      const file = join(out, `strip-${i / rows + 1}.png`);
+      writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
+      console.log(file, ids.slice(i, i + rows).join(' '));
+    }
+  } else if (ids.length > 0 && args.includes('--big')) {
     const at = opt('at', null);
     for (const id of ids) {
       const url = await page.evaluate(([i, t]) => window.__stageSheet.big(i, t, 6), [id, at === null ? null : Number(at)]);

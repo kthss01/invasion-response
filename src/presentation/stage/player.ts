@@ -19,6 +19,49 @@ const BANK_WAIT_MS = 2000;
 /** 되풀이의 이음매에서 화면이 어두워지는 정도(0~1)와 그 길이(초, 이음매의 앞뒤로) [잠정] */
 const SEAM_DIP = 0.8;
 const SEAM_SEC = 2 / FPS;
+/**
+ * 이음매의 앞뒤 그림이 다른 정도(seamGap)가 SEAM_FREE 아래면 덮지 않고, SEAM_FULL 부터 다 덮는다. 그 사이는 고르게 [잠정].
+ * 끝이 처음과 거의 같게 끝나는 장면까지 어두워지면 깜박임만 남기 때문이다
+ */
+const SEAM_FREE = 0.02;
+const SEAM_FULL = 0.07;
+
+const gaps = new Map<string, number>();
+
+/**
+ * 되풀이의 끝(마지막 장)과 처음(첫 장)이 얼마나 다른가: 색이 눈에 띄게 다른 점의 몫 (0~1).
+ * 장면마다 한 번만 잰다 (두 장을 그려 견준다). 스프라이트 묶음이 준비된 뒤에 불러야 한다
+ */
+export function seamGap(art: SceneArt): number {
+  const known = gaps.get(art.id);
+  if (known !== undefined) return known;
+  const one = document.createElement('canvas');
+  one.width = STAGE_W;
+  one.height = STAGE_H;
+  const g = one.getContext('2d', { willReadFrequently: true })!;
+  const stage = new CanvasStage(g);
+  paintScene(stage, art, art.loop - 1 / FPS);
+  const a = g.getImageData(0, 0, STAGE_W, STAGE_H).data;
+  paintScene(stage, art, 0);
+  const b = g.getImageData(0, 0, STAGE_W, STAGE_H).data;
+  let n = 0;
+  for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++;
+  const gap = n / (STAGE_W * STAGE_H);
+  gaps.set(art.id, gap);
+  return gap;
+}
+
+/**
+ * 움직이기 시작한 지 sec 초 된 장에 덮을 어둠 (0~1).
+ * 처음 가리켰을 때는 어두워지지 않는다 (첫 바퀴의 앞머리에는 넘어온 이음매가 없다). 앞뒤가 거의 같은 장면도 덮지 않는다
+ */
+export function seamDip(art: SceneArt, sec: number): number {
+  const t = sec % art.loop;
+  const near = Math.min(art.loop - t, sec < art.loop ? Infinity : t);
+  if (near >= SEAM_SEC) return 0;
+  const need = Math.min(1, Math.max(0, (seamGap(art) - SEAM_FREE) / (SEAM_FULL - SEAM_FREE)));
+  return SEAM_DIP * need * (1 - near / SEAM_SEC);
+}
 
 export interface SceneCanvasOpt {
   /** 160×90 (1배)로 보인다. 없으면 칸이 넉넉할 때 320×180 (2배) */
@@ -145,7 +188,7 @@ function tick(now: number): void {
     const t = (frame / FPS) % c.art.loop;
     paint(c, t);
     // 되풀이의 이음매: 끝과 처음의 두세 장을 바닥색으로 덮어, 쓰러진 적이 다시 나타나는 곳이 튀지 않고 장면이 바뀌듯 넘어간다
-    const dip = SEAM_DIP * (1 - Math.min(t, c.art.loop - t) / SEAM_SEC);
+    const dip = seamDip(c.art, frame / FPS);
     if (dip > 0) {
       c.stage.globalAlpha = dip;
       box(c.stage, '#1b1c25', 0, 0, STAGE_W, STAGE_H);
