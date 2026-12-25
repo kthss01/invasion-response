@@ -74,7 +74,7 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
   if (o.kind === 'recover') {
     const ex = o.extraction;
     const isOpen = o.extractionOpen || open !== null;
-    const waiting = o.collected >= o.debris.length ? '후송기 도착 대기' : '잔해 회수 후 개방';
+    const waiting = o.collected >= o.need ? '후송기 도착 대기' : '잔해 회수 후 개방';
     drawEvacPad(ctx, ex.x, ex.y, ex.radius, isOpen, isOpen ? extractionLabel(state) : `후송 지점 (${waiting})`, time);
   } else if (open) {
     drawEvacPad(ctx, open.x, open.y, open.radius, true, extractionLabel(state), time);

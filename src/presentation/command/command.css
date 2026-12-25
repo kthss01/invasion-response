@@ -407,6 +407,11 @@
   --pin: #3ff0d2;
 }
 
+/* 잔해 지대: 회수하는 합금과 같은 색 */
+.cat-debris {
+  --pin: #c9c3f0;
+}
+
 .cat-rescue {
   --pin: #7be07b;
 }
@@ -489,6 +494,11 @@
 .shape-triangle b {
   margin-top: 8px;
   font-size: 10px;
+}
+
+/* 비스듬히 부러진 조각 (추락지의 세모와 구별한다) */
+.shape-shard::before {
+  clip-path: polygon(16% 0, 76% 10%, 100% 50%, 72% 100%, 12% 86%, 0 40%);
 }
 
 .shape-cross::before {

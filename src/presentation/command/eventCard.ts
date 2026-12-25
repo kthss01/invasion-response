@@ -35,6 +35,7 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   ufoDetected: { term: '■ 경보 · 대공 감시망', icon: 'ufo', danger: true },
   ufoLanded: { term: '■ 경보 · 대공 감시망', icon: 'ufo', danger: true },
   crashSite: { term: '■ 지상 상황 · 추락 확인', icon: 'ufo' },
+  debrisSite: { term: '■ 지상 상황 · 잔해 낙하', icon: 'ufo' },
   abduction: { term: '■ 경보 · 지상 상황', icon: 'ops', danger: true },
   terror: { term: '■ 긴급 · 테러 발생', icon: 'ops', danger: true },
   councilMission: { term: '■ 방위 협약 · 특수 임무', icon: 'ops' },

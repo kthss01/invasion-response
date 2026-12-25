@@ -3,12 +3,13 @@
 //   const run = startAirRun(launch, { onEnd: (report) => { ...메타 반영, run 은 이미 정리됨 } });
 //   run.stop(); // 강제 종료(보고 없음)
 // 화면이 떠 있는 동안 키 입력은 이 화면이 먼저 받고 아래 화면으로 전달하지 않는다.
-import { abortAir, airRoll, createAirRun, fireMissile, setAirAim, setAirBoost, setAirInput, setWingOrder, skipAirCrash, stepAir, useModule, type AirState } from '../../air/air';
+import { abortAir, airRoll, createAirRun, fireMissile, setAirAim, setAirBoost, setAirInput, setWingOrder, skipAirCrash, stepAir, toggleMissileHold, useModule, type AirState } from '../../air/air';
 import { airBotInput } from '../../air/bot';
 import { applyBotInput } from '../../air/botRun';
 import type { AirEvent } from '../../air/state';
 import { airRepairAfter, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { AIR_RUN } from '../../content/airWaves';
+import { DEBRIS_FIELDS } from '../../content/ufos';
 import { audio } from '../../audio';
 import type { AirLaunch, AirReport } from '../../squad/contract';
 import { AirRenderer } from './airRenderer';
@@ -69,8 +70,10 @@ const MAX_FRAME = 0.1;
 const MAX_STEPS = 5;
 const ABORT_HOLD = 1;
 
-const OUTCOME_TEXT: Record<AirReport['outcome'], { title: string; tone: string; desc: string }> = {
+/** 결과 글. 격추는 떨어진 방식으로 나눈다: shotDown = 추락, brokeUp = 공중 폭파 (crashSite.breakup) */
+const OUTCOME_TEXT: Record<AirReport['outcome'] | 'brokeUp', { title: string; tone: string; desc: string }> = {
   shotDown: { title: '모선 격추', tone: 'good', desc: '추락 지점이 확인되었습니다. 회수 작전을 준비하십시오.' },
+  brokeUp: { title: '모선 공중 폭파', tone: 'good', desc: '잔해가 넓게 흩어졌습니다. 조각을 거두는 작전을 준비하십시오.' },
   escaped: { title: '접촉 상실 — 모선 이탈', tone: 'warn', desc: '교전 시간 안에 격추하지 못해 모선이 요격 범위를 벗어났습니다.' },
   aborted: { title: '요격 중단 — 철수', tone: 'warn', desc: '기체를 보존하고 귀환합니다.' },
   lost: { title: '요격기 격추됨', tone: 'bad', desc: '출격한 기체와 장착 부품을 모두 잃었습니다. 조종사는 비상 탈출했습니다.' },
@@ -153,13 +156,15 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       el('div', 'air-hint', '이동 WASD·방향키 · 회피 기동 Space·우클릭 · 부스트 Shift(누르고 있기) · 능동 모듈 Q / E'),
       el('div', 'air-hint', '무장은 자동 사격 · 마우스를 움직이면 그 방향으로 조준(좌클릭 유지 = 조준 고정, 2.5초 멈추면 자동 조준) · 철수 Esc 길게'),
       el('div', 'air-hint', '미사일은 스스로 고정해 쏜다 · 대형 미사일만 고정된 뒤 R · 적 미사일은 회피 기동으로 떨치거나 기관포로 격추 · 유인탄은 자동'),
+      el('div', 'air-hint', `모선을 미사일로 끝내면 공중 폭파(잔해 회수), 포로 끝내면 추락(추락지 회수) · 미사일 보류·해제 T${launch.firstKill ? ' · 첫 격추는 언제나 추락한다' : ''}`),
       ...(state.wingSize > 1 ? (Object.keys(WING_ORDERS) as WingOrder[]).map((id) => el('div', 'air-hint', `편대 명령 ${WING_ORDERS[id].key} ${WING_ORDERS[id].name}: ${WING_ORDERS[id].desc}`)) : []),
     );
     showPanel(panel);
   }
 
   function renderResult(report: AirReport): void {
-    const o = OUTCOME_TEXT[report.outcome];
+    const site = report.crashSite;
+    const o = OUTCOME_TEXT[site?.breakup ? 'brokeUp' : report.outcome];
     const panel = el('div', `air-panel air-result tone-${o.tone}`);
     panel.append(el('div', 'air-kicker', '요격 보고'), el('h2', undefined, o.title), el('p', 'air-desc', o.desc));
     const rec = launch.interceptor;
@@ -185,9 +190,8 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       ['모선 HP', report.outcome === 'shotDown' ? '격추' : `${Math.round(report.bossHpFracAfter * 100)}% 남음`],
       ['교전 시간', `${Math.floor(report.timeSec / 60)}분 ${Math.floor(report.timeSec % 60)}초`],
     ];
-    if (report.crashSite) {
-      rows.push(['추락지 회수 작전', `${report.crashSite.expiresInHours}시간 안에 출동 · 부품 보존 ${Math.round(report.crashSite.salvageFrac * 100)}%`]);
-    }
+    if (site?.breakup) rows.push(['잔해 회수 작전', `${site.expiresInHours}시간 안에 출동 · 합금 ${DEBRIS_FIELDS[site.ufoClass].alloy}`]);
+    else if (site) rows.push(['추락지 회수 작전', `${site.expiresInHours}시간 안에 출동 · 부품 보존 ${Math.round(site.salvageFrac * 100)}%`]);
     const table = el('dl', 'air-stats');
     for (const [k, v] of rows) table.append(el('dt', undefined, k), el('dd', undefined, v));
     const ok = el('button', 'air-btn air-primary', '확인 (Enter)');
@@ -277,12 +281,13 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     if (e.repeat) return;
     switch (screen) {
       case 'run':
-        // 모선 추락 연출 중에는 Space·Enter 로 건너뛴다 (결정 48)
+        // 모선 추락·폭파 연출 중에는 Space·Enter 로 건너뛴다 (결정 48)
         if ((e.code === 'Space' || e.code === 'Enter') && skipAirCrash(state)) break;
         if (e.code === 'Space') airRoll(state);
         else if (e.code === 'KeyQ') useModule(state, 0);
         else if (e.code === 'KeyE') useModule(state, 1);
         else if (e.code === 'KeyR') fireMissile(state);
+        else if (e.code === 'KeyT') toggleMissileHold(state);
         else if (e.code in ORDER_KEYS) setWingOrder(state, ORDER_KEYS[e.code]);
         else if (e.code === 'Escape') escDownAt = clock;
         else if (e.code === 'KeyP') pause();
@@ -319,7 +324,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
 
   function onMouseDown(e: MouseEvent): void {
     if (screen !== 'run') return;
-    if (e.button === 0 && skipAirCrash(state)) return; // 추락 연출 건너뛰기
+    if (e.button === 0 && skipAirCrash(state)) return; // 추락·폭파 연출 건너뛰기
     onMouseMove(e);
     if (e.button === 0) leftDown = true;
     else if (e.button === 2) {

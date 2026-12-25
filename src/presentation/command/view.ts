@@ -458,7 +458,7 @@ function mapFooter(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
   const lg = el('div', 'geo-legend');
   for (const cat of CATEGORY_ORDER) {
     const item = el('span', `lg-item lg-cat cat-${cat}`, undefined, { 'data-legend': cat });
-    item.append(pinMark(cat, cat === 'ufo' ? icon('ufo', 1) : cat === 'story' ? '★' : cat === 'crash' ? '추' : cat === 'supply' ? '자' : cat === 'general' ? '!' : '', undefined, 'pin-mark lg-mark'), el('small', undefined, CATEGORY_META[cat].label));
+    item.append(pinMark(cat, cat === 'ufo' ? icon('ufo', 1) : cat === 'story' ? '★' : cat === 'crash' ? '추' : cat === 'debris' ? '잔' : cat === 'supply' ? '자' : cat === 'general' ? '!' : '', undefined, 'pin-mark lg-mark'), el('small', undefined, CATEGORY_META[cat].label));
     lg.append(item);
   }
   const sw = el('span', 'lg-item lg-panic');
@@ -622,7 +622,7 @@ function contactBrief(vm: CommandViewModel, c: ContactView, cb: CommandCallbacks
   body.append(head);
   const rows: [string, string, string?][] = [
     ['위치', `${r?.name ?? c.regionId} 상공`],
-    ['목표', '요격 — 공중전으로 격추하면 추락지 회수 작전이 생긴다'],
+    ['목표', '요격 — 공중전으로 격추하면 추락지나 잔해를 회수하는 작전이 생긴다'],
     ['접촉 가능', formatRemaining(c.hoursLeft), c.hoursLeft <= URGENT_HOURS ? 'bad' : ''],
   ];
   if (c.bossHpFrac < 1) rows.push(['남은 내구', `${Math.round(c.bossHpFrac * 100)}%`]);

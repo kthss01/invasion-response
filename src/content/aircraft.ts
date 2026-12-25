@@ -258,6 +258,9 @@ export const AIR_MISSILES: Record<string, AirMissileDef> = {
   },
 };
 
+/** 마지막 일격이면 모선이 공중에서 부서지는 무기 [잠정]: 미사일 모두. 나머지(주무장)는 형체를 지킨 채 떨어뜨린다 (src/air/crash.ts fallKind) */
+export const AIR_BREAKUP_WEAPONS: ReadonlySet<string> = new Set(Object.keys(AIR_MISSILES));
+
 /** 기본 지급 미사일 */
 export const DEFAULT_AIR_MISSILE = 'air-missile';
 

@@ -1,9 +1,10 @@
 // 지휘소 어댑터: 캠페인 전략층 → 지구 상황판 뷰 모델(04 7.7), 감시 진행 → 전략층 사건 카드.
 import { describe, expect, it } from 'vitest';
-import { advanceCommand, campaignToCommandVm, contactAlert, createCommandClock, newStoryAlerts, reportView, strategyAlerts } from '../src/app/commandAdapter';
-import { newCampaign, passDays } from '../src/meta';
+import { advanceCommand, airResultAlert, campaignToCommandVm, contactAlert, createCommandClock, newStoryAlerts, pruneAlerts, reportView, strategyAlerts } from '../src/app/commandAdapter';
+import { applyAirReport, newCampaign, passDays } from '../src/meta';
 import { contactExpired, createCouncilMission, createResourceMission, launchSatellite, runMonthlyReport, strategySchedule, type StrategyEvent } from '../src/meta/strategy';
-import { canLaunchSatellite, regionById } from '../src/presentation/command/model';
+import { canLaunchSatellite, missionCategory, regionById } from '../src/presentation/command/model';
+import type { AirReport } from '../src/squad/contract';
 import { ok } from './meta-helpers';
 import { PANIC } from './strategy-helpers';
 
@@ -147,6 +148,33 @@ describe('지휘소 뷰 모델 (실제 전략층)', () => {
     const a = contactAlert(createCommandClock(), c, { id: 'ufo_0_0', ufoClass: 'scoutSmall', bossHpFrac: 1, detectedDay: 0, endsDay: 2, engaged: false, regionId: 'asia-east', detected: true, purpose: 'land' });
     expect(a.title).toContain('하강');
     expect(a.body.join(' ')).toContain('착륙지');
+  });
+
+  it('격추 결과: 포로 끝내면 추락지, 미사일로 끝내면 잔해 지대 — 카드 종류·제목과 지도 핀 분류가 다르고 작전이 사라지면 카드도 없다', () => {
+    const c = newCampaign(11);
+    c.contacts.push({ id: 'ufo_t', ufoClass: 'transport', bossHpFrac: 1, detectedDay: 0, endsDay: 1, engaged: false, regionId: 'eu-west', detected: true, purpose: 'scout' });
+    const shoot = (crashSite: AirReport['crashSite']) =>
+      ok(applyAirReport(c, { contactId: 'ufo_t', interceptorId: c.interceptors[0].id, outcome: 'shotDown', hullAfter: c.interceptors[0].hullMax, bossHpFracAfter: 0, escortKills: 3, damageTaken: 0, disruptorKill: false, crashSite, timeSec: 60 }));
+    const cases = [
+      { crashSite: { ufoClass: 'transport', missionKind: 'recover', expiresInHours: 48, salvageFrac: 0.5 }, type: 'crashSite', title: '비행체 격추 — 추락지 확인', category: 'crash', hours: 48, days: 2 },
+      { crashSite: { ufoClass: 'transport', missionKind: 'recover', expiresInHours: 72, salvageFrac: 0, breakup: true }, type: 'debrisSite', title: '비행체 공중 폭파 — 잔해 지대 확인', category: 'debris', hours: 72, days: 3 },
+    ] as const;
+    for (const k of cases) {
+      const r = shoot(k.crashSite);
+      const clock = createCommandClock();
+      const card = airResultAlert(clock, r.debrief);
+      const id = r.debrief.crashMission!.id;
+      expect(card).toMatchObject({ type: k.type, title: k.title, targetId: id, regionId: 'eu-west', airOutcome: 'shotDown' });
+      expect(card.actions[0].id).toBe('openMission');
+      const pin = campaignToCommandVm(r.campaign, clock).missions.find((m) => m.id === id)!;
+      expect(pin).toMatchObject({ regionId: 'eu-west', hoursLeft: k.hours, panicIfIgnored: {} });
+      expect(missionCategory(pin)).toBe(k.category);
+      clock.alerts = [card];
+      pruneAlerts(r.campaign, clock);
+      expect(clock.alerts).toContain(card);
+      pruneAlerts(ok(passDays(r.campaign, k.days)).campaign, clock);
+      expect(clock.alerts).not.toContain(card);
+    }
   });
 });
 

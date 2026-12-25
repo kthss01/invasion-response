@@ -225,17 +225,18 @@ export interface MissionOffer {
   seed: number;
   // ─ 아래는 전략층 선택 필드 (04 8.3, 추가만 한다. 없으면 기존 일반·스토리 미션) ─
   /**
-   * 미션 출처 (04 3.6). 'crash' = 공중전 격추로 생긴 추락지 회수, 'abduction' = 납치(3곳 묶음), 'terror' = 테러,
+   * 미션 출처 (04 3.6). 'crash' = 공중전 격추로 생긴 추락지 회수, 'debris' = 공중에서 폭파한 비행체의 흩어진 잔해 회수
+   * (자기 작전 정의 src/content/debrisMission.ts 를 쓴다), 'abduction' = 납치(3곳 묶음), 'terror' = 테러,
    * 'council' = 협약 특수 임무, 'landed' = 요격하지 않은 비행체의 착륙지 강습,
    * 'supply' = 보급품 확보(시료 중심), 'salvage' = 잔해 수집(합금 중심) — 자원 미션(결정 51), 시뮬레이션은 회수 목표,
    * 'rescue' = 구조 요청 — 신병 후보를 얻는 구조 작전 (결정 50)
    */
-  origin?: 'crash' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage' | 'rescue';
+  origin?: 'crash' | 'debris' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage' | 'rescue';
   /** 공포 계산에 쓰는 협약 지역 ID (src/content/strategy.ts STRATEGY_REGIONS). region 은 현장 표시명이다 */
   regionId?: string;
   /** 납치 3곳 묶음 ID. 같은 묶음에서 하나를 고르면 나머지는 미대응으로 처리된다 */
   groupId?: string;
-  /** 추락지·착륙지의 비행체 등급 (적 구성과 보상) */
+  /** 추락지·착륙지·잔해 지대의 비행체 등급 (적 구성과 보상) */
   ufoClass?: UfoClass;
   /** 대응 시한(캠페인 시각, 시간 단위 = 일 × 24). 이 시각이 지나면 목록에서 사라진다 */
   expiresAtHour?: number;
@@ -474,6 +475,8 @@ export interface AirLaunch {
    * 공중전이 아는 과제만 적용한다 (효과 정의는 src/content/aircraft.ts AIR_FOUNDRY_EFFECT)
    */
   foundry?: string[];
+  /** 캠페인의 첫 격추다: 무엇으로 끝내든 추락한다 (챕터 2 "추락 지점"의 현장). 없으면 마지막 일격의 무기로 정한다 */
+  firstKill?: true;
   seed: number;
 }
 
@@ -485,22 +488,24 @@ export interface AirWingEntry {
 
 /**
  * 공중전 결과
- * - shotDown: 메인 우주선 격추 (추락지 회수 미션 생성)
+ * - shotDown: 메인 우주선 격추 (추락지 회수 또는 잔해 회수 미션 생성, crashSite.breakup)
  * - escaped: 접촉 시간 초과로 비행체 이탈
  * - aborted: 플레이어 철수 (기체 보존, 이탈과 같은 처리)
  * - lost: 출격한 요격기가 모두 격추 (기체·장착 부품 영구 손실). 일부만 잃으면 crew 의 survived 로 구분한다
  */
 export type AirOutcome = 'shotDown' | 'escaped' | 'aborted' | 'lost';
 
-/** 격추로 생기는 추락지 회수 미션 정보 (04 문서 4.11). 메타가 MissionOffer 로 바꾼다 */
+/** 격추로 생기는 지상 회수 미션 정보 (04 문서 4.11). 메타가 MissionOffer 로 바꾼다 */
 export interface CrashSiteInfo {
   ufoClass: UfoClass;
-  /** 지상 미션 종류 (추락지는 회수) */
+  /** 지상 미션 종류 (추락지와 잔해 지대 모두 회수) */
   missionKind: MissionKind;
   /** 대응 시한(게임 시간, 시간 단위) */
   expiresInHours: number;
-  /** 비행체 부품 보존 비율 (보통 0.5, 전자 교란포 격추 1) */
+  /** 비행체 부품 보존 비율 (보통 0.5, 전자 교란포 격추 1, 공중 폭파 0) */
   salvageFrac: number;
+  /** 미사일로 끝내 공중에서 부서졌다: 추락지 대신 잔해 회수 미션이 생긴다. 없으면 추락 */
+  breakup?: true;
 }
 
 /** 공중전 런 → 메타 결과 보고 */
@@ -518,7 +523,7 @@ export interface AirReport {
   damageTaken: number;
   /** 마지막 일격의 무장이 전자 교란포였는가 (추락지 자원 보존) */
   disruptorKill: boolean;
-  /** 격추 시 생성할 추락지 회수 미션, 그 외 null */
+  /** 격추 시 생성할 추락지·잔해 회수 미션, 그 외 null */
   crashSite: CrashSiteInfo | null;
   timeSec: number;
   /** 조종한 파일럿 id (결정 47, 없으면 null). 편대가 되면 crew 를 쓴다 */

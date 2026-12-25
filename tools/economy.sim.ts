@@ -567,7 +567,7 @@ function basePhase(r: Run): void {
   r.c = c;
 }
 
-const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
+const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, debris: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
 
 /** 스토리 작전에 진 뒤 이 날까지는 다른 작전으로 대원을 다시 모은다 [가정] */
 const STORY_RETRY_DAYS = 14;
