@@ -28,6 +28,7 @@ import {
   SQUAD_SIZE,
   type ClassId,
   type DeployedSoldier,
+  type SoldierEnhance,
   type MaterialId,
   type MissionOffer,
   type RankIndex,
@@ -192,6 +193,7 @@ export interface MemorialEntry {
   kills: number;
   /** 전사한 작전 이름 */
   lostIn: string;
+  enhance?: SoldierEnhance;
 }
 
 export interface SquadUpgradeView {

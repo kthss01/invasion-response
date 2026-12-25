@@ -2,7 +2,7 @@
 // 단말기 분위기(고정폭·붉은 경보)의 고유 문구로 쓴다. 원작 문구·로고를 옮기지 않는다.
 // 뷰 모델은 campaignAdapter 의 campaignToDefeatView 가 만든다. 화면은 읽기 전용이고 버튼 두 개만 있다.
 import { audio } from '../../audio';
-import type { ClassId, RankIndex } from '../../squad/contract';
+import type { ClassId, RankIndex, SoldierEnhance } from '../../squad/contract';
 import { soldierPortrait } from '../sprites';
 import { fallenCard, lostPilotCard } from './fallenParts';
 import { artCanvas, drawWorldState } from './homeArt';
@@ -35,6 +35,7 @@ export interface DefeatFallenView {
   lostIn: string;
   /** 몇 번째 작전이었는가 (1부터) */
   missionNumber: number;
+  enhance?: SoldierEnhance;
 }
 
 export interface DefeatView {

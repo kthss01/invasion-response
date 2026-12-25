@@ -20,6 +20,7 @@ import type {
   ResearchId,
   ResearchStaffing,
   UfoClass,
+  SoldierEnhance,
   SoldierRecord,
 } from '../squad/contract';
 
@@ -40,6 +41,8 @@ export interface MemorialEntry {
   missionTitle: string;
   /** 캠페인에서 몇 번째 작전이었는가 (1부터) */
   missionNumber: number;
+  /** 전사할 때의 강화 상태. 강화가 없었거나 이 필드가 생기기 전의 기록이면 없다 */
+  enhance?: SoldierEnhance;
 }
 
 /** 연구 진행 상태 (docs/design/05-research.md 9.2) */

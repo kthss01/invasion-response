@@ -400,7 +400,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   if (portrait) who.append(portrait);
   const names = el('div', 'debrief-names');
   const job = el('span', 'debrief-job');
-  job.append(classBadge(s.classId), el('span', undefined, `${s.suitKept === undefined ? CLASS_NAMES[s.classId] : MECH_NAME} · ${RANK_NAMES[s.rank]}`));
+  job.append(classBadge(s.classId, s.record?.enhance), el('span', undefined, `${s.suitKept === undefined ? CLASS_NAMES[s.classId] : MECH_NAME} · ${RANK_NAMES[s.rank]}`));
   names.append(el('strong', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name), job);
   // 눈에 띈 한 가지: 이름 아래의 작은 훈장
   if (s.highlight) {

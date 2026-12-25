@@ -359,6 +359,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
       missionNumber,
     };
     if (s.nickname !== undefined) entry.nickname = s.nickname;
+    if (s.enhance) entry.enhance = s.enhance;
     c.memorial.push(entry);
     debrief.kia.push(entry);
     debrief.lostItems.push(...countedLoadoutItems(s));

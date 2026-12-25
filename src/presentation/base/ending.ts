@@ -7,7 +7,7 @@ import { RANK_NAMES } from '../../content/content';
 import { STORY_CHAPTER_COUNT } from '../../content/missions';
 import type { CampaignState } from '../../meta/types';
 import { currentMonth } from '../../meta/strategy/state';
-import type { ClassId, RankIndex, SoldierRecord, WeaponTier } from '../../squad/contract';
+import type { ClassId, RankIndex, SoldierEnhance, SoldierRecord, WeaponTier } from '../../squad/contract';
 import { recordMarks, type EnhancedMarks } from '../enhanced/marks';
 import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
 import { soldierPortrait } from '../sprites';
@@ -48,6 +48,7 @@ export interface EndingFallenView {
   kills: number;
   lostIn: string;
   missionNumber: number;
+  enhance?: SoldierEnhance;
 }
 
 export interface EndingView {
@@ -104,6 +105,7 @@ export function campaignToEndingView(c: CampaignState): EndingView {
     kills: m.kills,
     lostIn: m.missionTitle,
     missionNumber: m.missionNumber,
+    ...(m.enhance ? { enhance: m.enhance } : {}),
   }));
   let ace: EndingView['ace'] = null;
   for (const s of [...c.roster, ...c.memorial]) if (s.kills > 0 && (!ace || s.kills > ace.kills)) ace = { name: displayName(s), kills: s.kills };
@@ -193,7 +195,7 @@ export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRende
     const face = s.id && s.tier ? opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, marks: s.marks, condition: s.wounded ? 'wounded' : 'fit' }) : undefined;
     const who = el('div', 'ending-soldier-id');
     const line = el('div', 'ending-soldier-name');
-    line.append(classBadge(s.classId), el('strong', undefined, displayName(s)));
+    line.append(classBadge(s.classId, s.record?.enhance), el('strong', undefined, displayName(s)));
     who.append(line, el('span', 'defeat-fallen-rank', RANK_NAMES[s.rank]), el('span', 'defeat-fallen-stat', `작전 ${s.missions} · 처치 ${s.kills}`));
     r.append(face ?? el('span', 'portrait ending-noface'), who, el('span', `ending-status ui-tag ${s.wounded ? 'tone-caution' : 'tone-safe'}`, s.wounded ? '부상 회복 중' : '귀환'));
     cards.append(r);

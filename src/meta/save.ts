@@ -921,6 +921,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       missionNumber: count(m.missionNumber, `${p}.missionNumber`),
     };
     if (m.nickname !== undefined) entry.nickname = str(m.nickname, `${p}.nickname`);
+    const enhance = validateEnhance(c, m.enhance, `${p}.enhance`, entry.name, repaired);
+    if (enhance) entry.enhance = enhance;
     c.memorial.push(entry);
   });
 

@@ -1,7 +1,8 @@
 // 전사자 카드: 병영 추모 명단, 패배 화면, 엔딩 화면이 함께 쓴다.
 // 초상은 흑백(CSS)이고 어두운 액자에 넣는다. 장교는 은색·금색 액자와 '장교' 글자로 함께 알린다.
 import { RANK_NAMES } from '../../content/content';
-import type { ClassId, RankIndex } from '../../squad/contract';
+import type { ClassId, RankIndex, SoldierEnhance } from '../../squad/contract';
+import { recordMarks } from '../enhanced/marks';
 import { pixelImg } from '../command/pixel';
 import { isOfficer } from './model';
 import { NAV_ICONS } from './navIcons';
@@ -20,6 +21,8 @@ export interface FallenCardData {
   lostIn: string;
   /** 몇 번째 작전이었는가 (1부터) */
   missionNumber?: number;
+  /** 기갑병·감응병이었으면 병과표와 얼굴에 나온다 */
+  enhance?: SoldierEnhance;
 }
 
 function card(className: string, face: HTMLElement | null, name: HTMLElement, lines: readonly HTMLElement[]): HTMLElement {
@@ -35,11 +38,11 @@ function card(className: string, face: HTMLElement | null, name: HTMLElement, li
 /** 전사한 대원 한 명. className 은 화면마다 쓰는 줄 이름(memorial-row, defeat-fallen)이다 */
 export function fallenCard(className: string, f: FallenCardData, portrait: BaseRenderOptions['portrait']): HTMLElement {
   const officer = isOfficer(f.rank);
-  const face = f.id ? (portrait?.(f.classId, 'conventional', { id: f.id, rank: f.rank }) ?? null) : null;
+  const face = f.id ? (portrait?.(f.classId, 'conventional', { id: f.id, rank: f.rank, marks: recordMarks(f.enhance) }) ?? null) : null;
   const name = el('div', 'fallen-name');
   name.append(rankBadge(f.rank), el('strong', undefined, f.name));
   const job = el('div', 'fallen-job');
-  job.append(classBadge(f.classId), el('span', 'fallen-rank', RANK_NAMES[f.rank]));
+  job.append(classBadge(f.classId, f.enhance), el('span', 'fallen-rank', RANK_NAMES[f.rank]));
   if (officer) job.append(el('span', 'fallen-officer', '장교'));
   // 액자: 소위·중위는 은색, 대위·소령은 금색 [잠정]
   return card(`${className}${officer ? ' officer' : ''}${f.rank >= 6 ? ' senior' : ''}`, face, name, [

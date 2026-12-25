@@ -415,6 +415,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     missions: m.missions,
     kills: m.kills,
     lostIn: m.missionTitle,
+    ...(m.enhance ? { enhance: m.enhance } : {}),
   }));
   // 장착하지 않는 제작품(진입 열쇠, slot 'artifact')도 정비소에서 만든다. 관문 조건이라 빠지면 챕터 6에 갈 수 없다
   const crafts: CraftView[] = ITEMS.filter((d) => !d.standard && d.craftCost).map((d) => ({
@@ -805,6 +806,7 @@ export function campaignToDefeatView(c: CampaignState): DefeatView {
     kills: m.kills,
     lostIn: m.missionTitle,
     missionNumber: m.missionNumber,
+    ...(m.enhance ? { enhance: m.enhance } : {}),
   }));
   const kills = (list: readonly { kills: number }[]): number => list.reduce((n, s) => n + s.kills, 0);
   return {

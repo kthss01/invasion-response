@@ -15,6 +15,8 @@ import {
   listMissions,
   newCampaign,
   nextStoryMission,
+  parseSave,
+  serializeSave,
   startResearch,
   woundDuration,
   type CampaignState,
@@ -23,6 +25,8 @@ import { ALIEN_STAGE_MAX, GROUND_THREAT } from '../src/content/ufos';
 import { generateGeneralMissions, groundStage, launchThreat, refreshMissions } from '../src/meta/missions';
 import { legacyThreat, missionDifficulty, regionState } from '../src/meta/strategy';
 import { Rng } from '../src/core/rng';
+import { campaignToBaseVm } from '../src/presentation/base/campaignAdapter';
+import { campaignToEndingView } from '../src/presentation/base/ending';
 import { err, ok, rich, withFacilities } from './meta-helpers';
 
 function squadOf(c: CampaignState, n = 4): string[] {
@@ -223,6 +227,21 @@ describe('작전 결과 반영', () => {
     expect(r.campaign.inventory.grenade).toBe(stockBefore);
     expect(r.debrief.xpGained[victim.id]).toBeUndefined();
     expect(r.campaign.log[0].kia).toBe(1);
+  });
+
+  it('기갑병·감응병이 전사하면 추모 기록에 강화 상태가 남고 저장해도 그대로다', () => {
+    let c = rich(newCampaign(43));
+    const [mech, psi] = c.roster;
+    mech.enhance = { mech: { suit: 2, picks: ['mech_flamer', 'mech_grenade'], weaponTier: 'laser' } };
+    psi.enhance = { psi: { gifted: true, tests: 1, level: 2, xp: 9, picks: ['psi_dread'] } };
+    c = launchStory(c).campaign;
+    const r = ok(applyMissionReport(c, report(c, 'success', { [mech.id]: { outcome: 'kia' }, [psi.id]: { outcome: 'kia' } }))).campaign;
+    expect(r.memorial.map((m) => m.enhance)).toEqual([mech.enhance, psi.enhance]);
+    expect(campaignToBaseVm(r).memorial.map((m) => m.enhance)).toEqual([mech.enhance, psi.enhance]);
+    expect(campaignToEndingView(r).fallen.map((m) => m.enhance)).toEqual([mech.enhance, psi.enhance]);
+    const read = parseSave(serializeSave(r, '2026-12-25T00:00:00.000Z'));
+    if (read.status !== 'success') throw new Error('저장을 읽지 못했다');
+    expect(read.campaign.memorial).toEqual(r.memorial);
   });
 
   it('부상: 기간은 쓰러진 횟수·받은 피해에 비례, 출격하지 않은 작전마다 회복', () => {
