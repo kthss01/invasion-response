@@ -252,6 +252,9 @@ const SILENT_EVENTS = new Set([
   'squadVolley',
   'commandOrder',
   'commandHandover',
+  'psiSlam', // 감응의 새 이벤트 (18 문서 6절): 소리는 소리 작업에서 붙인다
+  'psiFearSpread',
+  'psiWardPush',
 ]);
 
 /**

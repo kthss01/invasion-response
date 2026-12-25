@@ -956,9 +956,9 @@ export function createRunState(
   if (run.gelCans) state.gel = createGelRun(seed);
   if (run.squad.some((d) => d.mech)) state.mechFx = createMechFx();
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
-  const psi = createPsiRun(seed, state.squad);
-  if (psi) state.psi = psi;
   if (shiftOn) state.shift = createShift(run, balance, missionBalance, chapter, seed);
+  const psi = createPsiRun(state);
+  if (psi) state.psi = psi;
   applySquadPlan(state); // 누적 레벨로 들고 시작하는 전술 (18 문서 3절)
   const skill = createSquadSkill(state);
   if (skill) state.squadSkill = skill;

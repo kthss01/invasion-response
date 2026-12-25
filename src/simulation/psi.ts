@@ -1,4 +1,4 @@
-// 감응병의 전투 규칙 (docs/design/09-enhanced-soldiers.md 6절) [잠정].
+// 감응병의 전투 규칙 (docs/design/09-enhanced-soldiers.md 6절, 18-identity-overhaul.md 6절) [잠정].
 // 능력은 상황에 맞춰 스스로 발동한다(07 2절과 같은 원칙). 쓴 순간과 이유는 psiCast 이벤트로 알린다.
 // - 정신 파열: 강한 적 하나에 피해 + 멈춤, 준비 중이던 공격 끊기
 // - 용기의 파동: 정신 교란 해제·면역, 닿은 적 밀어내기 (HP 회복과 화력 강화는 의무병 몫이라 넣지 않는다)
@@ -6,6 +6,7 @@
 // - 방어 구역: 밖에서 오는 탄과 돌진을 막는 고정된 돔
 // - 균열: 마지막 작전에서만. 적이 몰린 곳에 넓은 피해
 // - 지배: 정예·특수 개체 하나가 잠깐 아군으로 싸운다. 지배 중에는 suppressed 로 두어 분대의 표적과 피해에서 빠진다
+// 뱀서 전환을 켠 런은 조건·대상 수·쿨다운이 다르고(crowdOf), 무리에게 거는 새 효과는 psiCrowd.ts 가 맡는다. 끈 런은 예전 규칙 그대로다.
 // 적의 의지 판정은 통제체의 정신 교란과 같은 식(psiWill.ts)이고, 전용 난수(state.psi.rng)를 쓴다.
 // 감응병이 없는 런은 state.psi 가 없고, 이 파일의 함수는 모두 아무것도 하지 않는다(같은 시드 = 이전과 같은 결과).
 import { findPsiAbility, PSI_ENEMY_WILL, psiAbilitiesOf, type PsiAbilityId, type PsiReason } from '../content/psi';
@@ -13,9 +14,11 @@ import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import type { AbilityHudState, PsiLoadout } from '../squad/contract';
 import { enemyFx } from './abilities';
-import { damageEnemy, enemyStableId } from './combat';
+import { damageEnemy, enemyStableId, scaledDamage } from './combat';
+import { isShoved, pushWeight, stunEnemy } from './crowdControl';
 import { isPackLeader } from './crowdRoles';
 import { isAirborne } from './gliders';
+import { beginSpread, castLift, castTurn, foeOf, frighten, isCrowd, liftCrowd, pushAway, updatePsiCrowd, type PsiLift } from './psiCrowd';
 import { resistChance } from './psiWill';
 import { activeCommand } from './squad';
 import type { Enemy, EnemyShot, RunState, Soldier } from './state';
@@ -42,6 +45,14 @@ export interface EnemyPsi {
   by: number;
   /** 지배 중 다음 공격까지(초) */
   attackLeft: number;
+  /** 정신 파열에 떠 있는 남은 시간과 전체 시간(초). 0 이 되는 순간 내리꽂힌다 (psiCrowd.ts) */
+  liftLeft?: number;
+  liftMax?: number;
+  /** 이번 공포를 곁의 무리에게 이미 옮겼는가 */
+  fearPassed?: boolean;
+  /** 지배 중에 치고 있는 상대와, 다시 고를 때까지(초) */
+  foe?: Enemy;
+  foeLeft?: number;
 }
 
 /** 방어 구역 돔. strength 는 남은 막는 힘 */
@@ -61,11 +72,19 @@ export interface PsiRun {
   wards: PsiWard[];
   /** 곧 터질 균열. left = 남은 시간(초) */
   rifts: { x: number; y: number; left: number; by: number }[];
+  /** 정신 파열이 띄운 무리 (psiCrowd.ts) */
+  lifts: PsiLift[];
+  /** 이번 공포의 파동이 더 옮길 수 있는 수와, 다음에 옮길 때까지(초) */
+  fearRoom: number;
+  fearTimer: number;
 }
 
 export type PsiEvent =
-  /** 능력을 쓴 순간. (tx, ty) = 대상 위치, radius = 미치는 반경(단일 대상이면 0), targets = 걸린 적 수, resisted = 버틴 적 수 */
-  | { type: 'psiCast'; index: number; abilityId: PsiAbilityId; reason: PsiReason; x: number; y: number; tx: number; ty: number; radius: number; targets: number; resisted: number }
+  /**
+   * 능력을 쓴 순간. (tx, ty) = 대상 위치, radius = 미치는 반경(단일 대상이면 0), targets = 걸린 적 수, resisted = 버틴 적 수.
+   * ids = 정신 파열로 뜬 무리, 지배로 편을 바꾼 적(정예가 맨 앞). 뱀서 전환을 켠 런에만 있다
+   */
+  | { type: 'psiCast'; index: number; abilityId: PsiAbilityId; reason: PsiReason; x: number; y: number; tx: number; ty: number; radius: number; targets: number; resisted: number; ids?: number[] }
   /** 강한 적이 의지로 버팀 ("저항!") */
   | { type: 'psiResisted'; id: number; x: number; y: number }
   | { type: 'psiEnded'; id: number; x: number; y: number; kind: 'fear' | 'dominate' }
@@ -74,7 +93,13 @@ export type PsiEvent =
   /** 용기의 파동을 받은 대원이 닿은 적을 밀어냄 */
   | { type: 'psiSteadyPush'; index: number; x: number; y: number; targets: number }
   | { type: 'psiWardBlocked'; x: number; y: number; dash: boolean }
-  | { type: 'psiWardEnded'; x: number; y: number; radius: number; broken: boolean };
+  | { type: 'psiWardEnded'; x: number; y: number; radius: number; broken: boolean }
+  /** 떠 있던 무리가 내리꽂힘. points = 떨어진 자리 (x, y 를 차례로), radius = 그 무리를 감싸는 반경 */
+  | { type: 'psiSlam'; x: number; y: number; radius: number; points: number[] }
+  /** 달아나던 무리 from (x, y) 이 곁의 무리 to (tx, ty) 에게 공포를 옮김 */
+  | { type: 'psiFearSpread'; from: number; to: number; x: number; y: number; tx: number; ty: number }
+  /** 돔 (x, y, radius) 의 경계가 무리를 밀어냄. points = 밀려난 적의 자리 (x, y 를 차례로) */
+  | { type: 'psiWardPush'; x: number; y: number; radius: number; points: number[] };
 
 /** 감응 난수 시드 소금 (전투·조준·목표 난수와 다른 난수열) */
 const PSI_SEED_SALT = 0x3c6ef372;
@@ -92,9 +117,28 @@ export function psiAbilityStates(p: SoldierPsi | undefined): AbilityHudState[] {
   return (p?.abilities ?? []).map((id) => ({ id, cooldownLeft: 0, cooldownMax: findPsiAbility(id)!.trigger.cooldownSec, activeLeft: 0 }));
 }
 
-/** 감응병이 있을 때만 런 상태를 만든다 */
-export function createPsiRun(seed: number, squad: readonly Soldier[]): PsiRun | undefined {
-  return squad.some((s) => s.psi) ? { rng: new Rng((seed ^ PSI_SEED_SALT) >>> 0), wards: [], rifts: [] } : undefined;
+/** 감응병이 있을 때만 런 상태를 만든다. 뱀서 전환이 정해진 뒤에 부른다: 켠 런은 쿨다운이 다르다 */
+export function createPsiRun(state: RunState): PsiRun | undefined {
+  if (!state.squad.some((s) => s.psi)) return undefined;
+  for (const s of state.squad) {
+    for (const id of s.psi?.abilities ?? []) s.abilityStates.find((a) => a.id === id)!.cooldownMax = timesOf(state, id).cooldownSec;
+  }
+  return { rng: new Rng((state.seed ^ PSI_SEED_SALT) >>> 0), wards: [], rifts: [], lifts: [], fearRoom: 0, fearTimer: 0 };
+}
+
+/** 뱀서 전환 런의 감응 수치. 끈 런이면 undefined 이고 예전 규칙이 그대로 돈다 */
+function crowdOf(state: RunState): RunState['balance']['psi']['crowd'] | undefined {
+  return state.shift ? state.balance.psi.crowd : undefined;
+}
+
+/** 이 런에서 능력의 쿨다운과 지속 시간 */
+export function timesOf(state: RunState, id: PsiAbilityId): { cooldownSec: number; durationSec?: number } {
+  return crowdOf(state)?.times[id] ?? findPsiAbility(id)!.trigger;
+}
+
+/** 감응이 주는 피해. 뱀서 전환 런에서는 정해진 피해(flat)에 무기 단계를, 모두에 분대 레벨 상승을 곱한다. share = 적의 최대 체력에 비례한 몫 */
+export function psiDamage(state: RunState, by: number, flat: number, share = 0): number {
+  return state.shift ? scaledDamage(state, flat * state.balance.weaponTiers[state.squad[by].tier].damageMul + share) : Math.round(flat + share);
 }
 
 // ─── 적 쪽 판정 ──────────────────────────────────────────
@@ -108,7 +152,7 @@ export function isDominated(e: Enemy): boolean {
   return e.psi !== undefined && e.psi.dominateLeft > 0;
 }
 
-function mindless(e: Enemy): boolean {
+export function mindless(e: Enemy): boolean {
   return e.fixed === true || PSI_ENEMY_WILL.mindless.includes(enemyStableId(e));
 }
 
@@ -118,7 +162,7 @@ export function enemyWill(e: Enemy): number {
 }
 
 /** 군중이 아닌 적인가: 버티면 "저항!"을 띄운다 (무리는 수가 많아 띄우지 않는다) */
-function notable(e: Enemy): boolean {
+export function notable(e: Enemy): boolean {
   return e.kind === 'boss' || e.role !== undefined || e.commander === true || e.elite !== null || e.variant === 'elite' || e.kind === 'brute';
 }
 
@@ -127,13 +171,13 @@ function strengthOf(state: RunState, s: Soldier): number {
   return s.will + (activeCommand(state)?.will ?? 0);
 }
 
-function resists(state: RunState, s: Soldier, e: Enemy): boolean {
+export function resists(state: RunState, s: Soldier, e: Enemy): boolean {
   const hit = state.psi!.rng.next() < resistChance(enemyWill(e), strengthOf(state, s));
   if (hit && notable(e)) state.events.push({ type: 'psiResisted', id: e.id, x: e.x, y: e.y });
   return hit;
 }
 
-function psiOf(e: Enemy): EnemyPsi {
+export function psiOf(e: Enemy): EnemyPsi {
   return (e.psi ??= { fearLeft: 0, dominateLeft: 0, dominateMax: 0, by: -1, attackLeft: 0 });
 }
 
@@ -169,7 +213,7 @@ function winding(e: Enemy): boolean {
 
 // ─── 발동 ───────────────────────────────────────────────
 
-interface Cast {
+export interface Cast {
   reason: PsiReason;
   tx: number;
   ty: number;
@@ -178,13 +222,15 @@ interface Cast {
   resisted: number;
   /** 쿨다운 배율 (지배가 막히면 짧게) */
   cooldownMul?: number;
+  /** psiCast.ids */
+  ids?: number[];
 }
 
 function commit(state: RunState, s: Soldier, id: PsiAbilityId, c: Cast): void {
   const a = s.abilityStates.find((x) => x.id === id)!;
-  const t = findPsiAbility(id)!.trigger;
+  const sec = timesOf(state, id).durationSec;
   a.cooldownLeft = a.cooldownMax * (c.cooldownMul ?? 1);
-  if (t.durationSec && c.targets > 0) a.activeLeft = t.durationSec;
+  if (sec && c.targets > 0) a.activeLeft = sec;
   if (id !== 'psi_rupture') {
     for (const o of state.squad) {
       const b = o !== s && o.psi ? o.abilityStates.find((x) => x.id === id) : undefined;
@@ -193,24 +239,31 @@ function commit(state: RunState, s: Soldier, id: PsiAbilityId, c: Cast): void {
   }
   s.psi!.uses += 1;
   s.psi!.gapLeft = state.balance.psi.gapSec;
-  state.events.push({ type: 'psiCast', index: s.index, abilityId: id, reason: c.reason, x: s.x, y: s.y, tx: c.tx, ty: c.ty, radius: c.radius, targets: c.targets, resisted: c.resisted });
+  state.events.push({ type: 'psiCast', index: s.index, abilityId: id, reason: c.reason, x: s.x, y: s.y, tx: c.tx, ty: c.ty, radius: c.radius, targets: c.targets, resisted: c.resisted, ...(c.ids ? { ids: c.ids } : {}) });
   state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: id, x: s.x, y: s.y });
 }
 
-function near(state: RunState, x: number, y: number, r: number): Enemy[] {
+/** 반경 안의 맞힐 수 있는 적 (새 배열) */
+export function near(state: RunState, x: number, y: number, r: number): Enemy[] {
   state.hash.query(x, y, r, scratch, state.balance.boss.radius);
   return scratch.filter((e) => e.alive && !e.suppressed && !isAirborne(e) && distSq(x, y, e.x, e.y) <= (r + e.radius) ** 2);
 }
 
-/** 정신 파열: 공격을 준비 중인 적 > 보스·지휘 개체·정예·특수 개체 > 갑주 돌격체. 무리에는 쓰지 않는다. 같으면 가까운 적 */
+/**
+ * 정신 파열: 공격을 준비 중인 적 > 보스·지휘 개체·정예·특수 개체 > 갑주 돌격체. 같으면 가까운 적. 무리에는 쓰지 않는다.
+ * 뱀서 전환 런에서는 강한 적 둘레의 무리도 함께 뜨고, 강한 적이 없으면 가장 몰린 무리를 띄운다. 무리에 섞여 오는 정예 변형과 갑주 돌격체는
+ * 늘 곁에 있어서, 띄울 무리가 모이지 않았을 때만 노린다
+ */
 function castRupture(state: RunState, s: Soldier): Cast | null {
   const c = state.balance.psi.rupture;
+  const crowd = crowdOf(state);
   let best: Enemy | null = null;
   let bestRank = 0;
   let bestSq = Infinity;
   for (const e of near(state, s.x, s.y, c.range)) {
     if (mindless(e) || isPsiHeld(e) || (e.fx?.stunLeft ?? 0) > 0 || !sees(state, s, e)) continue;
-    const rank = winding(e) ? 3 : e.kind === 'boss' || e.role !== undefined || e.commander || e.elite || e.captureHp > 0 || e.variant === 'elite' ? 2 : e.kind === 'brute' ? 1 : 0;
+    const variant = e.variant === 'elite';
+    const rank = winding(e) ? 3 : e.kind === 'boss' || e.role !== undefined || e.commander || e.elite || e.captureHp > 0 || (variant && !crowd) ? 2 : e.kind === 'brute' || variant ? 1 : 0;
     if (rank === 0) continue;
     const d = distSq(s.x, s.y, e.x, e.y);
     if (rank > bestRank || (rank === bestRank && d < bestSq)) {
@@ -219,24 +272,29 @@ function castRupture(state: RunState, s: Soldier): Cast | null {
       bestSq = d;
     }
   }
+  if (crowd && bestRank < 2) {
+    const lifted = castLift(state, s);
+    if (lifted) return lifted;
+  }
   if (!best) return null;
   const boss = best.kind === 'boss';
   const reason: PsiReason = bestRank === 3 ? 'interrupt' : boss ? 'boss' : 'strong';
   const { x, y } = best;
   // 보스는 피해는 다 받지만 멈추지 않는다
   const held = !boss && !resists(state, s, best);
-  const full = c.damage + best.maxHp * (boss ? c.bossHpFrac : c.maxHpFrac);
-  damageEnemy(state, best, Math.round(full * (held || boss ? 1 : c.resistMul)), s.index);
+  const k = held || boss ? 1 : c.resistMul;
+  damageEnemy(state, best, psiDamage(state, s.index, c.damage * k, best.maxHp * (boss ? c.bossHpFrac : c.maxHpFrac) * k), s.index);
   if (held && best.alive && !best.suppressed) {
     interrupt(state, best);
     stun(best, c.stunSec);
   }
-  return { reason, tx: x, ty: y, radius: 0, targets: 1, resisted: held || boss ? 0 : 1 };
+  const up = crowd ? liftCrowd(state, s, { x, y }, crowd.lift.aroundRadius, crowd.lift.around) : null;
+  return { reason, tx: x, ty: y, radius: up?.radius ?? 0, targets: 1 + (up?.enemies.length ?? 0), resisted: held || boss ? 0 : 1, ...(up ? { ids: up.enemies.map((e) => e.id) } : {}) };
 }
 
 /** 용기의 파동: 교란된(교란이 예고된) 대원이 있거나, 대원들에게 적이 붙었을 때 */
 function castCourage(state: RunState, s: Soldier): Cast | null {
-  const c = state.balance.psi.courage;
+  const c = crowdOf(state)?.courage ?? state.balance.psi.courage;
   if (state.squad.some((o) => (o.steadyLeft ?? 0) > 0)) return null;
   const active = state.squad.filter((o) => o.state === 'active');
   let reason: PsiReason | null = null;
@@ -247,7 +305,7 @@ function castCourage(state: RunState, s: Soldier): Cast | null {
     if (touching.size >= c.nearCount) reason = 'surrounded';
   }
   if (!reason) return null;
-  const sec = findPsiAbility('psi_courage')!.trigger.durationSec!;
+  const sec = timesOf(state, 'psi_courage').durationSec!;
   for (const o of active) {
     o.steadyLeft = sec;
     o.steadyPushLeft = 0;
@@ -259,29 +317,33 @@ function castCourage(state: RunState, s: Soldier): Cast | null {
   return { reason, tx: s.x, ty: s.y, radius: state.balance.squad.formationSpacing * 2, targets: active.length, resisted: 0 };
 }
 
-/** 공포의 파동: 가까이 몰린 무리가 count 이상일 때 */
+/** 공포의 파동: 가까이 몰린 무리가 count 이상일 때. 뱀서 전환 런에서는 무리가 버티지 못하고, 공포가 곁으로 번진다 */
 function castDread(state: RunState, s: Soldier): Cast | null {
-  const c = state.balance.psi.dread;
+  const crowd = crowdOf(state)?.dread;
+  const c = crowd ?? state.balance.psi.dread;
   const can = (e: Enemy): boolean => !mindless(e) && e.kind !== 'boss' && e.captureHp <= 0 && !e.rival && !e.drone && !isPsiHeld(e);
   if (near(state, s.x, s.y, c.checkRadius).filter(can).length < c.count) return null;
   let targets = 0;
   let resisted = 0;
   for (const e of near(state, s.x, s.y, c.radius)) {
     if (!can(e)) continue;
-    if (resists(state, s, e)) {
+    if (!(crowd && isCrowd(e)) && resists(state, s, e)) {
       resisted++;
       continue;
     }
     interrupt(state, e);
-    psiOf(e).fearLeft = c.sec;
+    if (crowd) frighten(e, c.sec);
+    else psiOf(e).fearLeft = c.sec;
     targets++;
   }
+  if (crowd) beginSpread(state);
   return { reason: 'swarm', tx: s.x, ty: s.y, radius: c.radius, targets, resisted };
 }
 
-/** 방어 구역: 탄이 몰리거나, 여러 적이 조준 중이거나, 돌진이 예고됐을 때 분대 자리에 세운다 */
+/** 방어 구역: 탄이 몰리거나, 여러 적이 조준 중이거나, 돌진이 예고됐을 때 분대 자리에 세운다. 뱀서 전환 런에서는 적이 둘레에 몰려도 세운다 */
 function castWard(state: RunState, s: Soldier): Cast | null {
-  const c = state.balance.psi.ward;
+  const crowd = crowdOf(state)?.ward;
+  const c = crowd ?? state.balance.psi.ward;
   const p = state.player;
   if (state.psi!.wards.length > 0) return null;
   const dashSq = c.dashRange * c.dashRange;
@@ -294,21 +356,23 @@ function castWard(state: RunState, s: Soldier): Cast | null {
     let aimers = 0;
     for (const e of state.enemies) if (e.alive && !e.suppressed && e.ranged?.mode === 'aim' && distSq(p.x, p.y, e.x, e.y) <= c.aimRange * c.aimRange) aimers++;
     if (shots >= c.shots || aimers >= c.aimers) reason = 'shots';
+    else if (crowd && near(state, p.x, p.y, c.radius).length >= crowd.near) reason = 'swarm';
   }
   if (!reason) return null;
-  const sec = findPsiAbility('psi_ward')!.trigger.durationSec!;
+  const sec = timesOf(state, 'psi_ward').durationSec!;
   state.psi!.wards.push({ x: p.x, y: p.y, radius: c.radius, left: sec, max: sec, strength: c.strength, strengthMax: c.strength, by: s.index });
   return { reason, tx: p.x, ty: p.y, radius: c.radius, targets: 1, resisted: 0 };
 }
 
 /** 지배할 수 있는 적: 정예 변형, 지휘 개체, 강습체·돌파체·통제체, 갑주 돌격체. 보스·포획 대상·무리장·기계는 안 된다 */
-function dominable(e: Enemy): boolean {
+export function dominable(e: Enemy): boolean {
   if (e.kind === 'boss' || mindless(e) || e.captureHp > 0 || e.rival || e.drone || e.glide || e.link || (e.linkCount ?? 0) > 0 || isPackLeader(e) || isPsiHeld(e)) return false;
   return e.variant === 'elite' || e.commander === true || e.role === 'trooper' || e.role === 'breaker' || e.role === 'controller' || e.kind === 'brute';
 }
 
-/** 지배: 싸울 상대가 곁에 있는 가장 튼튼한 정예 하나 */
+/** 지배: 싸울 상대가 곁에 있는 가장 튼튼한 정예 하나. 뱀서 전환 런에서는 둘레의 무리까지 함께 (psiCrowd.ts) */
 function castDominate(state: RunState, s: Soldier): Cast | null {
+  if (state.shift) return castTurn(state, s);
   const c = state.balance.psi.dominate;
   if (state.enemies.some(isDominated)) return null;
   let best: Enemy | null = null;
@@ -377,6 +441,7 @@ export function updatePsi(state: RunState, dt: number): void {
   const run = state.psi;
   if (!run) return;
   tickSteady(state, dt);
+  if (state.shift) updatePsiCrowd(state, dt);
   tickWards(state, dt);
   tickRifts(state, dt);
   for (const s of state.squad) {
@@ -399,9 +464,10 @@ export function updatePsi(state: RunState, dt: number): void {
 
 // ─── 지속 효과 ───────────────────────────────────────────
 
-/** 용기의 파동을 받은 대원: 닿은 적을 밀어내고 잠깐 멈춘다 */
+/** 용기의 파동을 받은 대원: 닿은 적을 밀어내고 잠깐 멈춘다. 뱀서 전환 런에서는 더 멀리 밀기만 한다 */
 function tickSteady(state: RunState, dt: number): void {
-  const c = state.balance.psi.courage;
+  const crowd = crowdOf(state)?.courage;
+  const c = crowd ?? state.balance.psi.courage;
   for (const s of state.squad) {
     if ((s.steadyLeft ?? 0) <= 0) continue;
     s.steadyLeft = Math.max(0, s.steadyLeft! - dt);
@@ -410,9 +476,14 @@ function tickSteady(state: RunState, dt: number): void {
     let n = 0;
     for (const e of near(state, s.x, s.y, s.radius + c.reach)) {
       if (e.kind === 'boss' || e.fixed || isPsiHeld(e)) continue;
-      const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
-      shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * c.push : c.push, d > 1e-6 ? ((e.y - s.y) / d) * c.push : 0);
-      stun(e, c.stunSec);
+      if (crowd) {
+        if (isShoved(e) || pushWeight(state, e) <= 0) continue;
+        pushAway(state, e, s.x, s.y, c.push);
+      } else {
+        const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
+        shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * c.push : c.push, d > 1e-6 ? ((e.y - s.y) / d) * c.push : 0);
+        stun(e, c.stunSec);
+      }
       n++;
     }
     if (n === 0) continue;
@@ -480,6 +551,7 @@ function flee(state: RunState, e: Enemy, dt: number): void {
   const p = e.psi!;
   p.fearLeft = Math.max(0, p.fearLeft - dt);
   if (p.fearLeft === 0) state.events.push({ type: 'psiEnded', id: e.id, x: e.x, y: e.y, kind: 'fear' });
+  if (state.shift && (e.fx?.stunLeft ?? 0) > 0) return; // 떠 있거나 멈춘 동안에는 달아나지 못한다
   const dx = e.x - state.player.x;
   const dy = e.y - state.player.y;
   const d = Math.hypot(dx, dy);
@@ -493,24 +565,17 @@ function release(state: RunState, e: Enemy): void {
   if (a) a.activeLeft = 0;
   p.dominateLeft = 0;
   p.by = -1;
+  p.foe = undefined;
   e.suppressed = false;
-  stun(e, state.balance.psi.dominate.endStunSec);
+  if (state.shift && isCrowd(e)) stunEnemy(state, e, state.balance.psi.dominate.endStunSec);
+  else stun(e, state.balance.psi.dominate.endStunSec);
   state.events.push({ type: 'psiEnded', id: e.id, x: e.x, y: e.y, kind: 'dominate' });
 }
 
-/** 지배된 적: 가장 가까운 다른 적에게 가서 친다(사수면 거리를 두고 쏜다). 상대가 없으면 분대 곁을 지킨다 */
-function updateDominated(state: RunState, e: Enemy, dt: number): void {
-  const c = state.balance.psi.dominate;
-  const p = e.psi!;
-  const caster = state.squad[p.by];
-  p.dominateLeft -= dt;
-  if (p.dominateLeft <= 0 || caster?.state !== 'active') {
-    release(state, e);
-    return;
-  }
-  p.attackLeft = Math.max(0, p.attackLeft - dt);
+/** 지배된 적이 칠 상대: 가장 가까운 다른 적 */
+function nearestFoe(state: RunState, e: Enemy): Enemy | null {
   let foe: Enemy | null = null;
-  let foeSq = c.seek * c.seek;
+  let foeSq = state.balance.psi.dominate.seek ** 2;
   for (const o of state.enemies) {
     if (o === e || !o.alive || o.suppressed || isAirborne(o)) continue;
     const d = distSq(e.x, e.y, o.x, o.y);
@@ -519,6 +584,21 @@ function updateDominated(state: RunState, e: Enemy, dt: number): void {
       foeSq = d;
     }
   }
+  return foe;
+}
+
+/** 지배된 적: 상대에게 가서 친다(사수면 거리를 두고 쏜다). 상대가 없으면 분대 곁을 지킨다 */
+function updateDominated(state: RunState, e: Enemy, dt: number): void {
+  const c = crowdOf(state)?.dominate ?? state.balance.psi.dominate;
+  const p = e.psi!;
+  const caster = state.squad[p.by];
+  p.dominateLeft -= dt;
+  if (p.dominateLeft <= 0 || caster?.state !== 'active') {
+    release(state, e);
+    return;
+  }
+  p.attackLeft = Math.max(0, p.attackLeft - dt);
+  const foe = state.shift ? foeOf(state, e, dt) : nearestFoe(state, e);
   const ranged = e.ranged !== null;
   const goal = foe ?? state.player;
   const stop = foe ? (ranged ? c.shotRange * 0.8 : e.radius + foe.radius + 2) : c.hold;
@@ -535,5 +615,5 @@ function updateDominated(state: RunState, e: Enemy, dt: number): void {
   p.attackLeft = c.everySec;
   const base = e.ranged ? state.balance.ranged[e.ranged.kind].shotDamage * c.shotMul : e.contactDamage * c.meleeMul;
   state.events.push({ type: 'psiAllyStrike', id: e.id, x: e.x, y: e.y, tx: foe.x, ty: foe.y, ranged });
-  damageEnemy(state, foe, Math.round(base), p.by);
+  damageEnemy(state, foe, psiDamage(state, p.by, base), p.by);
 }

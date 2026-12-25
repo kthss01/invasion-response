@@ -13,6 +13,7 @@ import { squadGunStats } from './gunStats';
 import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
 import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
 import { controlSpeedMul } from './crowdControl';
+import { fearDamageMul, wardSpeedMul } from './psiCrowd';
 import { skillDamageMul } from './squadSkill';
 import { shove } from './walls';
 
@@ -112,7 +113,7 @@ export function applyCorrode(state: RunState, e: Enemy): void {
 
 /** 적 이동 속도 배율 (제압 사격 감속) */
 export function enemySpeedMul(state: RunState, e: Enemy): number {
-  const link = (e.linkCount ?? 0) > 0 ? state.balance.linker.speedMul : 1; // 연결받는 중 (챕터 4~7)
+  const link = ((e.linkCount ?? 0) > 0 ? state.balance.linker.speedMul : 1) * wardSpeedMul(state, e); // 연결받는 중 (챕터 4~7), 감응병의 돔 안
   if (!e.fx) return link;
   if ((e.fx.stunLeft ?? 0) > 0) return 0; // 경직탄 (결정 54)
   const pin = e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
@@ -137,6 +138,7 @@ export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): n
   // 표적 지정과 위장 감지기는 겹치지 않고 강한 쪽을 쓴다
   if (owner >= 0) mul *= Math.max(fx.markLeft > 0 ? state.balance.abilityFx.mark.damageMul : 1, (fx.scanLeft ?? 0) > 0 ? state.balance.gear.scan.damageMul : 1);
   if ((fx.shareLeft ?? 0) > 0 && owner >= 0) mul *= state.balance.abilityFx.targetShare.damageMul;
+  mul *= fearDamageMul(state, e); // 감응병의 공포에 질린 적
   if ((fx.chillUntil ?? 0) >= state.tick) mul *= fx.chillDamage ?? 1; // 냉각 장막 3단계 (결정 100)
   return mul * skillDamageMul(e) * orderDamageMul(state, e, owner); // 긴급 냉각, 표적 지시 (18 문서)
 }
