@@ -96,7 +96,7 @@ function generalSources(c: CampaignState, key: string): ResourceSource[] {
       ];
     case 'alloy':
       return [
-        { kind: 'resourceMission', label: `잔해 수집 (합금 ${RESOURCE_MISSION.rewards.salvage.alloy})`, amount: RESOURCE_MISSION.rewards.salvage.alloy },
+        { kind: 'resourceMission', label: `합금 수집 (합금 ${RESOURCE_MISSION.rewards.salvage.alloy})`, amount: RESOURCE_MISSION.rewards.salvage.alloy },
         // 화면은 얻는 곳을 두 줄까지만 보여 주므로 추락지와 잔해 지대를 한 줄로 묶는다
         { kind: 'crash', label: `비행체 회수 (추락지·착륙지 합금 ${CRASH_SITES.scoutSmall.alloy}~${CRASH_SITES.command.alloy}, 잔해 지대 ${DEBRIS_FIELDS.scoutSmall.alloy}~${DEBRIS_FIELDS.command.alloy})` },
         { kind: 'missionType', label: '섬멸·회수 작전 성공 보상' },

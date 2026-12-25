@@ -7,7 +7,7 @@ import { createResourceMission } from '../src/meta/strategy';
 import type { MissionOffer } from '../src/squad/contract';
 
 describe('부족 자원 안내', () => {
-  it('새 캠페인: 합금이 0이라 합금 장비(조준경 등)가 막히고, 얻는 곳에 잔해 수집·추락지가 나온다', () => {
+  it('새 캠페인: 합금이 0이라 합금 장비(조준경 등)가 막히고, 얻는 곳에 합금 수집·추락지가 나온다', () => {
     const c = newCampaign(1);
     c.materials.alloy = 0;
     const list = resourceShortages(c);

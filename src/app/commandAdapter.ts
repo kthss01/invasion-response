@@ -406,7 +406,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
   const missions: MissionPinView[] = c.missions.map((m) => {
     const pin: MissionPinView = {
       id: m.id,
-      // 자원 미션 두 종류(보급품 확보·잔해 수집)는 지도에서 '자원 수급' 한 분류로 보인다 (결정 51)
+      // 자원 미션 두 종류(보급품 확보·합금 수집)는 지도에서 '자원 수급' 한 분류로 보인다 (결정 51)
       origin: m.origin === 'salvage' ? 'supply' : (m.origin ?? (m.story ? 'story' : 'general')),
       kind: m.kind,
       title: m.title,
@@ -611,7 +611,7 @@ export function strategyAlerts(clock: CommandClock, c: CampaignState, events: re
         out.push({
           id: id(),
           type: 'resourceMission',
-          title: `${e.origin === 'salvage' ? '잔해 수집' : '보급품 확보'} — ${regionName(e.regionId)}`,
+          title: `${e.origin === 'salvage' ? '합금 수집' : '보급품 확보'} — ${regionName(e.regionId)}`,
           body: [
             m ? `${m.region} · ${hints.map((h) => `${h.name} +${h.amount}`).join(', ') || '재료 보상'}` : '재료를 회수할 기회가 생겼다',
             need.length > 0 ? `지금 모자란 ${need.join('·')}을(를) 채울 수 있다.` : '놓쳐도 공포는 오르지 않는다.',

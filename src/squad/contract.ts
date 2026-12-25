@@ -228,7 +228,7 @@ export interface MissionOffer {
    * 미션 출처 (04 3.6). 'crash' = 공중전 격추로 생긴 추락지 회수, 'debris' = 공중에서 폭파한 비행체의 흩어진 잔해 회수
    * (자기 작전 정의 src/content/debrisMission.ts 를 쓴다), 'abduction' = 납치(3곳 묶음), 'terror' = 테러,
    * 'council' = 협약 특수 임무, 'landed' = 요격하지 않은 비행체의 착륙지 강습,
-   * 'supply' = 보급품 확보(시료 중심), 'salvage' = 잔해 수집(합금 중심) — 자원 미션(결정 51), 시뮬레이션은 회수 목표,
+   * 'supply' = 보급품 확보(시료 중심), 'salvage' = 합금 수집(합금 중심) — 자원 미션(결정 51), 시뮬레이션은 회수 목표,
    * 'rescue' = 구조 요청 — 신병 후보를 얻는 구조 작전 (결정 50)
    */
   origin?: 'crash' | 'debris' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage' | 'rescue';

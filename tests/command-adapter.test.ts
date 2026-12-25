@@ -192,7 +192,7 @@ describe('자원 미션·놓친 작전 (결정 51)', () => {
     const alerts = strategyAlerts(createCommandClock(), c, [{ kind: 'resourceMission', missionId: offer.id, origin: 'salvage', regionId: offer.regionId! }]);
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ type: 'resourceMission', targetId: offer.id, regionId: offer.regionId });
-    expect(alerts[0].title).toContain('잔해 수집');
+    expect(alerts[0].title).toContain('합금 수집');
     expect(alerts[0].actions[0].id).toBe('openMission');
   });
 
