@@ -1,11 +1,11 @@
 # 문서 안내
 
-어떤 문서를 먼저 볼지, 지금 기준이 무엇인지 정리한 목차다. 진행 상황은 [로드맵](planning/ROADMAP.md)과 [작업 07](tasks/07-parallel-status.md)을 본다.
+어떤 문서를 먼저 볼지, 지금 기준이 무엇인지 정리한 목차다. 진행 상황은 [로드맵](planning/ROADMAP.md)과 [작업 08](tasks/08-identity-overhaul.md)을 본다.
 
 ## 먼저 볼 것
 
 1. [로드맵](planning/ROADMAP.md) — 지금 상태와 다음 순서
-2. [작업 07: 병렬 세션 현황](tasks/07-parallel-status.md) — 누가 무엇을 하는지
+2. [작업 08: 특색 개편](tasks/08-identity-overhaul.md) — 지금 하는 일과 완료 조건. 그 앞의 일은 [작업 07](tasks/07-parallel-status.md)
 3. [분대 시스템 결정](decisions/2026-12-18-squad-system.md) — 사용자 결정 목록(번호로 인용한다)
 4. [공통 협업 규칙](../WORKFLOW.md)
 
@@ -43,7 +43,8 @@
 | [04](tasks/04-quality-and-campaign-completion.md) | 완주·디자인·소리·이펙트. 대부분 끝남 |
 | [05](tasks/05-air-squadron-and-armament.md) | 공중전 편대와 무장. 진행 중 |
 | [06](tasks/06-expansion-order.md) | 확장 콘텐츠의 순서와 시작 조건 |
-| [07](tasks/07-parallel-status.md) | 병렬 세션 현황과 분담 |
+| [07](tasks/07-parallel-status.md) | 병렬 세션 현황과 분담 (2026-12-24까지) |
+| [08](tasks/08-identity-overhaul.md) | 병과 스킬, 분대, 장교, 기갑병·감응병, 캠페인 그림, 공중전 결과. 진행 중 |
 
 ## 그 밖
 

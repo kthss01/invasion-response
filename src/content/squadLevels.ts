@@ -23,7 +23,7 @@ export const SQUAD_LEVELS: readonly SquadLevelDef[] = [
   { level: 7, points: 355, name: '고유 스킬 Ⅲ', text: '고유 스킬이 3단계로 자란다' },
   { level: 8, points: 450, name: '준비된 전술 Ⅱ', text: '시작 전술을 2단계로 들고 싸움을 시작한다' },
   { level: 9, points: 560, name: '작전 변경 Ⅱ', text: '전술 후보를 한 작전에 두 번 다시 뽑는다' },
-  { level: 10, points: 700, name: '정예 분대', text: '고유 스킬의 대기 시간이 25% 준다. 분대 표식에 테두리가 생긴다' },
+  { level: 10, points: 700, name: '정예 분대', text: '고유 스킬의 대기 시간이 25% 준다 (방전 폭풍은 번개가 3분의 1 더 번진다). 분대 표식에 테두리가 생긴다' },
 ];
 
 export const SQUAD_LEVEL_MAX = SQUAD_LEVELS.length;
@@ -65,7 +65,7 @@ export interface SquadPerks {
   rerolls: 0 | 1 | 2;
   /** 작전 뒤 쌓이는 피로 배율 */
   fatigueMul: number;
-  /** 고유 스킬 대기 시간 배율 */
+  /** 고유 스킬 대기 시간 배율. 방전 폭풍은 대기 시간 대신 번지는 수가 는다 (simulation/squadSkill.ts castStorm) */
   cooldownMul: number;
   /** 정예 분대 (표식 테두리) */
   elite: boolean;

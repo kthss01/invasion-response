@@ -3,6 +3,7 @@ import { chooseUpgrade } from '../src/simulation/progression';
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
+import { DEBRIS_OPERATION } from '../src/content/debrisMission';
 import { spawnChapterBoss } from '../src/simulation/chapterThreats';
 import { damageEnemy } from '../src/simulation/combat';
 import { defaultSquad, storyOffer } from '../src/simulation/launch';
@@ -32,6 +33,29 @@ describe('목표 HUD 문구', () => {
     o.extractionOpen = true;
     expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동');
     expect(timeLeftText(s)).toBe('남은 시간 5:00');
+  });
+
+  it('잔해 지대: 필요한 수까지 세고, 채운 뒤에는 남은 조각과 덤을 함께 알린다', () => {
+    const s = createRunState(1, quietBalance(), DEBRIS_OPERATION);
+    const o = s.objective as RecoverObjectiveState;
+    o.collected = 3;
+    expect(objectiveLine(s)).toEqual({ text: '목표: 잔해 회수 3 / 5', progress: 0.6 });
+    o.collected = 5;
+    expect(objectiveLine(s).text).toBe('목표: 후송기 도착 대기 — 1:50 · 남은 조각 4 (하나마다 합금 +4)');
+    o.extractionOpen = true;
+    expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동 · 남은 조각 4 (하나마다 합금 +4)');
+    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toBe('잔해 9개 중 5개를 회수해 후송했다.');
+    o.collected = 9;
+    expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동');
+    expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toBe('잔해를 모두 회수해 후송했다.');
+  });
+
+  it('추가 조각은 알림이 따로 나오고, 필요한 조각은 목표 줄만 센다', () => {
+    const at = { type: 'debrisCollected', x: 0, y: 0 } as const;
+    expect(eventNotice({ ...at, remaining: 2 })).toBeNull();
+    expect(eventNotice({ ...at, remaining: 0 })).toBeNull();
+    expect(eventNotice({ ...at, remaining: 0, extra: { key: 'alloy', amount: 4 } })).toBe('추가 조각 확보 — 합금 +4.');
+    expect(eventNotice({ ...at, remaining: 0, extra: { key: 'alloy', amount: 4 }, bonus: { key: 'rare', amount: 1 } })).toBe('조각을 모두 거뒀다 — 합금 +4, 공명 결정 +1.');
   });
 
   it('포획: 대기 → 무력화(보호막·진행률) → 확보 초', () => {

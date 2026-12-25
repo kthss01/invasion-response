@@ -180,11 +180,16 @@ export const ASSAULT_SCENES: readonly SceneArt[] = [
       // 떠난 자리에 남은 잔상
       const ghost = ease(t, 1.3, 1.95);
       if (ghost > 0 && ghost < 1) {
-        s.globalAlpha = 0.5 * (1 - ghost);
-        box(s, INK.allyLight, 57, 41, 6, 5);
-        box(s, INK.allyLight, 56, 47, 8, 9);
-        box(s, INK.allyLight, 57, 56, 2, 6);
-        box(s, INK.allyLight, 61, 56, 2, 6);
+        // 빠져나온 길을 따라 셋: 떠난 자리가 가장 짙다
+        for (const [j, along] of [0, 0.36, 0.7].entries()) {
+          if (slip < along + 0.15) continue;
+          const [gx, gy] = [Math.round(lerp(60, 28, along)), Math.round(lerp(62, 54, along))];
+          s.globalAlpha = (0.55 - j * 0.13) * (1 - ghost);
+          box(s, INK.allyLight, gx - 3, gy - 21, 6, 5);
+          box(s, INK.allyLight, gx - 4, gy - 15, 8, 9);
+          box(s, INK.allyLight, gx - 3, gy - 6, 2, 6);
+          box(s, INK.allyLight, gx + 1, gy - 6, 2, 6);
+        }
         s.globalAlpha = 1;
       }
       // 아래쪽 적: 다가와 쳐서 한 칸을 깎는다

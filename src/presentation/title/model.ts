@@ -2,6 +2,8 @@
 // 결정 23: "게임 시작화면도 XCOM 느낌" — 군사 지휘 단말기 분위기, 어두운 상황판 배경, 자체 조직 표장.
 // 원작 타이틀·로고·글꼴은 쓰지 않는다. 이어하기는 저장이 있을 때만 보인다.
 import type { CampaignSetupView } from './setup';
+import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
+import type { WorldRegion } from '../base/homeArt';
 
 /** 저장 요약 (이어하기 카드). 저장 형식은 src/meta 담당이고, 여기서는 표시 문자열만 받는다 */
 export interface SaveSummary {
@@ -11,6 +13,10 @@ export interface SaveSummary {
   detail: string;
   /** 예: "협약 이탈 1 / 7" */
   status?: string;
+  /** 가장 계급이 높은 대원 (초상). label 예: "대위 강지안" */
+  leader?: { id: string; classId: ClassId; rank: RankIndex; tier: WeaponTier; label: string };
+  /** 지역 상태 (작은 지도). 없으면 지도를 그리지 않는다 */
+  regions?: WorldRegion[];
 }
 
 export interface TitleSettings {

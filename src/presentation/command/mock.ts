@@ -455,7 +455,7 @@ function toAlert(s: CommandMockState, e: MockEvent): AlertView {
         id: `al-${e.id}`,
         type: 'ufoDetected',
         title: '외계 비행체 탐지',
-        body: [`${regionName(s, e.contact.regionId)} 상공 · ${e.contact.ufoName}`, '격추하면 추락지 회수 작전이 열린다. 미요격 시 지역 공포 +2'],
+        body: [`${regionName(s, e.contact.regionId)} 상공 · ${e.contact.ufoName}`, '격추하면 추락지나 잔해를 회수하는 작전이 열린다. 미요격 시 지역 공포 +2'],
         regionId: e.contact.regionId,
         targetId: e.contact.id,
         actions: [
@@ -582,21 +582,19 @@ export function mockAct(s: CommandMockState, alertId: string, actionId: CommandA
   if (!alert) return;
   s.alerts = s.alerts.filter((a) => a.id !== alertId);
   if (alert.type === 'ufoDetected' && actionId === 'openIntercept' && alert.targetId) {
-    // 목업 결과: 바로 격추 → 추락지 회수 핀, 지역 공포 −1 (요격 지시 화면·공중전 런 연결은 통합 단계)
+    // 목업 결과: 바로 격추 → 회수 핀, 지역 공포 −1 (요격 지시 화면·공중전 런 연결은 통합 단계).
+    // 첫 격추는 추락지, 그다음은 공중 폭파한 잔해 지대로 두어 두 핀을 모두 본다
     const c = s.contacts.find((x) => x.id === alert.targetId);
     s.contacts = s.contacts.filter((x) => x.id !== alert.targetId);
     s.intercepts.push(alert.targetId);
     if (c) {
       bumpPanic(s, c.regionId, -1, 0);
-      s.pins.push({
-        id: `pin-crash-${c.id}`,
-        origin: 'crash',
-        kind: 'recover',
-        regionId: c.regionId,
-        title: `${c.ufoName} 추락지`,
-        rewardsText: ['외계 합금 +20', '핵심 부품 +1'],
-        expiresAt: s.hour + 48,
-      });
+      const base = { kind: 'recover', regionId: c.regionId } as const;
+      s.pins.push(
+        s.intercepts.length === 1
+          ? { ...base, id: `pin-crash-${c.id}`, origin: 'crash', title: `${c.ufoName} 추락지`, rewardsText: ['외계 합금 +20', '핵심 부품 +1'], expiresAt: s.hour + 48 }
+          : { ...base, id: `pin-debris-${c.id}`, origin: 'debris', title: `잔해 지대 — ${c.ufoName}`, rewardsText: ['외계 합금 +30', '비행체 동력 조각 +1'], expiresAt: s.hour + 72 },
+      );
     }
   }
   if (alert.type === 'monthlyReport') s.report = null;

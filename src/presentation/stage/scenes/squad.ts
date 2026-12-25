@@ -104,7 +104,7 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
       team(s, t, LINE, (m) => (m.lead && within(t, 0.2, 0.75) ? { act: { kind: 'psi', k: 0.4 } } : {}));
       for (const [i, [x, y]] of shells.entries()) {
         shellDrop(s, x, y, ease(t, land(i) - 0.45, land(i)), 7);
-        blastAt(s, x, y, 21, ease(t, land(i), land(i) + 0.6));
+        blastAt(s, x, y, 26, ease(t, land(i), land(i) + 0.6));
       }
     },
   },
@@ -249,7 +249,7 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
           box(s, INK.ally, px, py, 1, 1);
         }
       }
-      for (const [i, [x, y]] of MINE_RING.entries()) blastAt(s, x, y, 15, ease(t, boom(i), boom(i) + 0.55));
+      for (const [i, [x, y]] of MINE_RING.entries()) blastAt(s, x, y, 20, ease(t, boom(i), boom(i) + 0.55));
     },
   },
   {

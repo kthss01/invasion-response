@@ -165,10 +165,11 @@ describe('돌격병 갈래', () => {
     expect(triggered(s, 'assault_hit_and_run')).toHaveLength(1);
   });
 
-  it('반격 충격: 맞으면 반경 110 안 적을 밀어내고 피해 20, 5초 쿨다운', () => {
+  // 18 문서 1.1: 반경 110 → 150, 밀기 70 → 110. 밀기 무게를 따르므로 무거운 적이 아닌 추적체로 견준다 (전에는 거대체도 그대로 밀렸다)
+  it('반격 충격: 맞으면 반경 150 안 적을 110 밀어내고 피해 20, 5초 쿨다운', () => {
     const s = one('assault', ['assault_counter']);
     const m = s.squad[0];
-    const near = addEnemy(s, 'brute', m.x + 60, m.y);
+    const near = addEnemy(s, 'chaser', m.x + 60, m.y);
     near.hp = near.maxHp = 1000;
     const far = addEnemy(s, 'brute', m.x + 300, m.y);
     far.hp = far.maxHp = 1000;
@@ -325,12 +326,18 @@ describe('2026-12-23 수치 조정 (level-design 능력별 측정)', () => {
     expect((1 + m.shots) * m.damageMul).toBeCloseTo(1.2, 9);
   });
 
-  it('넓은 살포: 원뿔을 넓힌 비율만큼 알도 늘어 알 밀도가 줄지 않는다', () => {
-    const s = one('assault', ['assault_close_quarters', 'assault_wide_spread'], still(noFire), {
-      loadout: { weaponTier: 'conventional', gun: 'pumpShotgun', armor: 'armor_basic', items: [] },
-    });
-    const m = s.squad[0].mods;
+  // 18 문서 1.1: 전에는 두 갈래의 알 밀도를 같게 맞췄는데 싸우는 모습까지 같아져서, 이제 서로 반대로 간다
+  it('산탄 두 갈래: 굵은 알은 촘촘하고 세게, 많은 알은 듬성듬성 넓게 나간다', () => {
+    const mods = (ability: string) =>
+      one('assault', ['assault_close_quarters', ability], still(noFire), {
+        loadout: { weaponTier: 'conventional', gun: 'pumpShotgun', armor: 'armor_basic', items: [] },
+      }).squad[0].mods;
     const base = BALANCE.squadWeapons.shotgun.pellets;
-    expect((base + m.pellets) / m.coneMul).toBeGreaterThanOrEqual(base - 1e-9);
+    const density = (m: ReturnType<typeof mods>) => (base + m.pellets) / m.coneMul;
+    const thick = mods('assault_buckshot');
+    const many = mods('assault_wide_spread');
+    expect(density(thick)).toBeGreaterThan(base);
+    expect(density(many)).toBeLessThan(base);
+    expect(thick.damageMul * (base + thick.pellets)).toBeLessThan(many.damageMul * (base + many.pellets)); // 모두 맞으면 많은 알이 세다
   });
 });
