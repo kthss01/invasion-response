@@ -33,6 +33,8 @@ import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOption
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { chooseTactic } from '../src/simulation/shift';
 import { SHIFT, TACTIC_SLOTS } from '../src/content/survivorShift';
+import { COMMAND_ORDER_LIST } from '../src/content/commandOrders';
+import { SQUAD_SPECIALTIES } from '../src/content/squadSpecialties';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { withFacilities, rich } from './meta-helpers';
 
@@ -593,6 +595,22 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     expect(s.shift!.level).toBeGreaterThanOrEqual(3);
     expect(s.squad.find((m) => m.mech)!.kills).toBeGreaterThan(0);
     expect(s.squad.filter((m) => m.psi).some((m) => m.psi!.uses > 0)).toBe(true);
+  });
+
+  it('특기 카드와 지휘 카드는 25초 안에 그 스킬과 명령이 실제로 나간다 (18 문서 2·4절)', () => {
+    const seen = (id: string, type: string): boolean => {
+      const c = findScenario(id)!.apply(defaultConfig());
+      const s = groundState(c);
+      applyScene(s, c.ground.scene);
+      for (let t = 0; t < 25 * 60 && s.phase !== 'ended'; t++) {
+        if (s.phase === 'levelup') chooseTactic(s, 0);
+        step(s);
+        if (s.events.some((e) => e.type === type)) return true;
+      }
+      return false;
+    };
+    for (const sp of SQUAD_SPECIALTIES) expect(seen(`squad-${sp.id}`, 'squadSkill'), sp.name).toBe(true);
+    for (const o of COMMAND_ORDER_LIST) expect(seen(`command-${o.role}`, 'commandOrder'), o.name).toBe(true);
   });
 
   it('준비 중 카드는 설정을 바꾸지 않는다', () => {
