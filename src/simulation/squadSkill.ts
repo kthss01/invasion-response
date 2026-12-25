@@ -94,7 +94,10 @@ export function updateSquadSkill(state: RunState, dt: number): void {
   run.checkLeft = Math.max(0, run.checkLeft - dt);
   if (run.id === 'battery') lightFires(state, r, dt);
   if (run.mines.length > 0) updateMines(state, run, r, dt);
-  if (run.volley) updateVolley(state, run, run.volley, dt);
+  if (run.volley) {
+    updateVolley(state, run, run.volley, dt);
+    return; // 쏘던 사격을 마친 뒤에 다음 표적을 본다. 새 보스급이 나와도 남은 횟수를 버리지 않는다
+  }
   if (run.id === 'frost' && run.cooldownLeft > 0) run.pending = false; // 쿨다운 중에 다친 일은 잊는다: 위험한 순간에만 나간다
   const watch = run.id === 'drill' && run.uses > 0; // 첫 발동 뒤로는 쿨다운 중에도 새 보스를 찾는다 (castDrill)
   if ((run.cooldownLeft > 0 && !watch) || run.checkLeft > 0 || !state.squad.some((s) => s.state === 'active')) return;
