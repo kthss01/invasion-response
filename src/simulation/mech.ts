@@ -10,6 +10,7 @@ import { abilityState, cooldownReady, durationOf, enemyFx, hasAbility, reviveSol
 import { damageEnemy, scaledDamage } from './combat';
 import { pushWeight, stunEnemy } from './crowdControl';
 import { bodyCells, cellsOn, healCells } from './healthCells';
+import { shiftBleedMul } from './shift';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
 
@@ -702,7 +703,8 @@ export function rescueLeft(state: RunState, s: Soldier): number {
 
 /**
  * 쓰러진 기갑병 한 명의 한 틱 (squad.ts updateSquadStatus 가 업기 대신 부른다). 슈트를 입은 기갑병이 아니면 false.
- * 의무병이 곁에 있으면 일으키기, 아니면 (수송기를 불렀거나 일으킬 수단이 없을 때) 빼내기. 곁에 아무도 없으면 진행이 되돌아가고 출혈이 흐른다
+ * 의무병이 곁에 있으면 일으키기, 아니면 (수송기를 불렀거나 일으킬 수단이 없을 때) 빼내기. 곁에 아무도 없으면 빼내던 진행만 되돌아간다.
+ * 일으키던 진행은 남아서 의무병이 돌아오면 이어 가고(수리 안개로 모은 몫도 같다), 의무병의 손이 한 번도 닿지 않았으면 출혈이 흐른다
  */
 export function updateDownedMech(state: RunState, d: Soldier, dt: number): boolean {
   if (!inSuit(d)) return false;
@@ -725,7 +727,7 @@ export function updateDownedMech(state: RunState, d: Soldier, dt: number): boole
   }
   m.hatch = Math.max(0, m.hatch - dt / c.hatchSec);
   if (d.stabilized || helper) return true; // 곁에 대원이 있으면 출혈을 막아 준다
-  d.bleed = Math.max(0, d.bleed - dt);
+  d.bleed = Math.max(0, d.bleed - dt * shiftBleedMul(state));
   if (d.bleed <= 0) {
     d.state = 'dead';
     state.events.push({ type: 'soldierKilled', index: d.index, x: d.x, y: d.y });

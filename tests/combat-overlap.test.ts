@@ -261,3 +261,19 @@ describe('수송기와 쓰러진 기갑병 (22번)', () => {
     expect(s.squad.map((m) => m.state)).toEqual(['dead', 'extracted']);
   });
 });
+
+describe('쓰러진 기갑병의 출혈 (23번)', () => {
+  it('전장 응급의 느린 출혈은 기갑병에게도 똑같이 걸린다', () => {
+    const lost = (d: DeployedSoldier, aid: number): number => {
+      const s = field([d, man('b')]);
+      s.shift!.tactics.fieldAid = aid;
+      down(s, 0);
+      Object.assign(s.squad[1], { x: 900, y: 900 });
+      const from = s.squad[0].bleed;
+      play(s, 1, () => Object.assign(s.squad[1], { x: 900, y: 900 }));
+      return from - s.squad[0].bleed;
+    };
+    for (const aid of [0, 3]) expect(lost(suit('m'), aid)).toBeCloseTo(lost(man('r'), aid), 2);
+    expect(lost(suit('m'), 3)).toBeLessThan(lost(suit('m'), 0) * 0.9);
+  });
+});
