@@ -132,7 +132,7 @@ function trainingCard(vm: BaseViewModel, t: TrainingRow, cb: BaseCallbacks): HTM
   const needs = ownNeeds(t.needs ?? [{ text: t.requirement, met: t.state === 'available' }]);
   if (opener) {
     const by = el('div', 'training-opener');
-    by.append(face(opener), rankBadge(opener.rank), el('span', undefined, `${opener.name} ${RANK_NAMES[opener.rank]}이(가) 연다`));
+    by.append(face(opener), rankBadge(opener.rank), el('span', undefined, `여는 장교: ${opener.name} ${RANK_NAMES[opener.rank]}`));
     card.append(by);
   }
   const lacking = opener ? needs.filter((n) => !n.met) : needs;

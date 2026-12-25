@@ -710,6 +710,36 @@
   color: var(--c-action);
 }
 
+/* 고정 능력을 볼 때: 두 갈래의 전문화를 위아래로 */
+.st-mboth {
+  border-left-color: var(--edge-2);
+}
+
+.st-mboth .ui-label {
+  margin: 0;
+}
+
+.st-mline {
+  display: grid;
+  gap: 2px;
+  padding-left: var(--sp-2);
+  border-left: 3px solid var(--c-ally);
+}
+
+.st-mline.st-line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.st-mline-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-mline.is-on .st-mline-head strong {
+  color: var(--c-caution);
+}
+
 .st-actions {
   display: flex;
   flex-wrap: wrap;
@@ -818,7 +848,8 @@
     height: 12px;
   }
 
-  .st-line-note {
+  .st-line-note,
+  .st-mastery-fx {
     display: none;
   }
 

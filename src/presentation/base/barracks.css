@@ -161,6 +161,9 @@
   display: grid;
   flex: none;
   gap: 2px;
+  justify-items: center;
+  padding-left: var(--sp-1);
+  border-left: 1px solid var(--edge-1);
 }
 
 .class-card-gunpics .art-pic {
@@ -485,7 +488,9 @@
 }
 
 /* 장교: 금빛 견장 모양의 계급장과 초상 테 */
-.barracks .rank-badge.officer {
+.barracks .rank-badge.officer,
+.training .rank-badge.officer {
+  flex: none;
   flex-wrap: nowrap;
   gap: 4px;
   width: auto;
@@ -495,7 +500,8 @@
   box-shadow: inset 0 0 0 1px #c79a2e;
 }
 
-.barracks .rank-badge.officer i {
+.barracks .rank-badge.officer i,
+.training .rank-badge.officer i {
   width: 5px;
   height: 5px;
   background: var(--c-caution);

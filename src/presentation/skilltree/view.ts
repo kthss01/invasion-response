@@ -212,7 +212,35 @@ function renderDetail(model: SkillTreeModel, subject: SkillTreeSubject, ui: Skil
     info.append(act);
   }
   box.append(stage, info);
-  if (d.ability.line !== undefined) box.append(masteryBox(model, d.ability.line, d.mastery !== undefined, d.mastery?.stage ?? 0));
+  box.append(d.ability.line !== undefined ? masteryBox(model, d.ability.line, d.mastery !== undefined, d.mastery?.stage ?? 0) : bothLinesBox(model));
+  return box;
+}
+
+/** 두 단계의 효과 목록. gainStage 는 살펴보는 능력을 고르면 오르는 단계 */
+function stageList(g: LineGauge, gainStage: 0 | 1 | 2): HTMLElement {
+  const list = el('ol', 'st-mstages');
+  g.stages.forEach((text, i) => {
+    const li = el('li', g.stage > i ? 'on' : gainStage === i + 1 ? 'gain' : undefined);
+    li.append(el('b', undefined, `${'★'.repeat(i + 1)} ${i + 4}개`), el('span', undefined, text));
+    if (g.stage > i) li.append(el('em', undefined, '받음'));
+    else if (gainStage === i + 1) li.append(el('em', undefined, '고르면 받음'));
+    list.append(li);
+  });
+  return list;
+}
+
+/** 고정 능력(일병·소령)을 볼 때: 두 갈래의 전문화를 나란히 적어 "몰아 고르면 무엇을 받는가"를 알린다 */
+function bothLinesBox(model: SkillTreeModel): HTMLElement {
+  const box = el('aside', 'st-mbox st-mboth');
+  box.append(el('span', 'ui-label', '갈래 전문화 — 한 갈래를 4개, 5개 고르면'));
+  for (const line of [0, 1] as const) {
+    const g = model.gauges[line];
+    const one = el('div', `st-mline st-line-${line}${g.stage > 0 ? ' is-on' : ''}`);
+    const head = el('div', 'st-mline-head');
+    head.append(el('strong', undefined, g.title), gauge(g, false));
+    one.append(head, stageList(g, 0));
+    box.append(one);
+  }
   return box;
 }
 
@@ -235,15 +263,7 @@ function masteryBox(model: SkillTreeModel, line: 0 | 1, next: boolean, gainStage
   head.append(el('span', 'ui-label', '갈래 전문화'), el('strong', undefined, g.title), gauge(g, next),el('span', 'st-mcount', `${model.lines[line]} ${g.count} / 5`));
   const top = el('div', 'st-mtop');
   top.append(pic, head);
-  const list = el('ol', 'st-mstages');
-  g.stages.forEach((text, i) => {
-    const li = el('li', g.stage > i ? 'on' : gainStage === i + 1 ? 'gain' : undefined);
-    li.append(el('b', undefined, `${'★'.repeat(i + 1)} ${i + 4}개`), el('span', undefined, text));
-    if (g.stage > i) li.append(el('em', undefined, '받음'));
-    else if (gainStage === i + 1) li.append(el('em', undefined, '고르면 받음'));
-    list.append(li);
-  });
-  box.append(top, list);
+  box.append(top, stageList(g, gainStage));
   return box;
 }
 

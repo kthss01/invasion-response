@@ -179,7 +179,9 @@ await page.locator('.soldier-row[data-soldier="s8"]').click();
 // 병과 선택 (결정 37): 대기 배지 → 네 병과 카드 → 고르면 확인 칸 → 확정
 check('병과 선택 대기 배지', (await page.locator('.soldier-row[data-soldier="s8"] .class-pending').count()) === 1);
 check('병과 선택 카드 4장 (특성·첫 능력·총기)', (await page.locator('.class-card').count()) === 4 && (await page.locator('.class-card[data-class="sniper"] .class-card-guns').textContent()).includes('저격총'));
-check('의무병 카드는 일병 능력 2개 (의무 장비 + 야전 지휘, 결정 45)', (await page.locator('.class-card[data-class="support"] .class-card-ability').allTextContents()).join('|') === '첫 능력: 의무 장비|첫 능력: 야전 지휘');
+const cardPics = await page.evaluate(() => [...document.querySelectorAll('.class-card')].map((c) => `${c.querySelectorAll('.class-card-who canvas').length}/${c.querySelectorAll('.class-card-gunpics canvas').length > 0 ? 1 : 0}/${c.querySelectorAll('canvas.scene-pic:not([data-missing])').length}`).join());
+check('병과 카드: 얼굴과 전신 2장·총 그림·첫 능력 장면 (의무병은 2장)', cardPics === '2/1/1,2/1/1,2/1/1,2/1/2', cardPics);
+check('의무병 카드는 일병 능력 2개 (의무 장비 + 야전 지휘, 결정 45)',(await page.locator('.class-card[data-class="support"] .class-card-ability').allTextContents()).join('|') === '첫 능력: 의무 장비|첫 능력: 야전 지휘');
 await page.locator('.class-card[data-class="sniper"]').click();
 check('병과를 고르면 확인 칸 (아직 미확정)', (await page.locator('.class-confirm-btn').count()) === 1 && (await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8').classId)) === 'rookie');
 await shot('3-barracks');
@@ -315,6 +317,13 @@ const tr = await page.evaluate(() => ({
 }));
 check('훈련 과제: 이수 1·할인 표시·조건 부족 비활성', tr.rows >= 3 && tr.done === 1 && tr.locked && tr.was === tr.rows - 1, JSON.stringify(tr));
 check('훈련 과정마다 효과를 받는 대원', (await page.locator('.training-row .training-target').count()) === tr.rows);
+// 그림 (18 문서 7절): 과정마다 장면, 지휘 명령 여섯 장, 대상은 얼굴
+const trPics = await page.evaluate(() => ({
+  scenes: document.querySelectorAll('.training-row canvas.scene-pic:not([data-missing])').length,
+  orders: [...document.querySelectorAll('.order-card canvas.scene-pic:not([data-missing])')].map((c) => c.dataset.scene).join(),
+  faces: document.querySelectorAll('.training-row .training-target canvas.tr-face').length,
+}));
+check('훈련 과정 장면·지휘 명령 6장·대상 얼굴', trPics.scenes === tr.rows && trPics.orders === 'order_charge,order_fire,order_focus,order_hold,order_cover,order_link' && trPics.faces > 0, JSON.stringify(trPics));
 const trId = await page.evaluate(() => document.querySelector('.training-row.state-available')?.dataset.training);
 const matTr = await base(() => ({ ...window.__slBase.vm.materials }));
 await base(() => { window.__slBase.vm.materials.sample = 500; window.__slBase.vm.materials.alloy = 100; window.__slBase.screen.update(window.__slBase.vm); });
