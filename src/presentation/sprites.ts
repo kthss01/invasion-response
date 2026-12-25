@@ -48,6 +48,7 @@ import {
   drawGroundTile,
   drawPulseRound,
   drawSalvage,
+  SALVAGE_SHAPES,
   drawSample,
   drawGrenade,
   drawLoot,
@@ -295,10 +296,11 @@ function buildSet(): SpriteSet {
   for (const id of Object.keys(EXTRA_SPRITES) as ExtraSpriteId[]) {
     const spec = EXTRA_SPRITES[id];
     const r = spec.baseRadius;
-    extras[id] = pixelGrid(spec.frames, 1, spec.cell, r, EXTRA_PALETTES[id], (ctx, f) => {
+    // 회수 조각은 줄마다 모양이 다르다 (drawExtraSprite 의 variant)
+    extras[id] = pixelGrid(spec.frames, id === 'salvage' ? SALVAGE_SHAPES : 1, spec.cell, r, EXTRA_PALETTES[id], (ctx, f, row) => {
       const ph = f / spec.frames;
       if (id === 'acidShot') drawAcidGlob(ctx, r, ph);
-      else if (id === 'salvage') drawSalvage(ctx, r, f === 1);
+      else if (id === 'salvage') drawSalvage(ctx, r, f === 1, row);
       else if (id === 'evacBeacon') drawEvacBeacon(ctx, r, f === 1);
       else if (id === 'evacPad') drawEvacPad(ctx, spec.cell / 2 - 3);
       else drawCaptureLock(ctx, r, ph);
@@ -678,6 +680,8 @@ export interface ExtraSpriteOptions {
   alpha?: number;
   /** 위상 엇갈림용 시드 (예: 개체 id) */
   seed?: number;
+  /** 모양 번호. 모양이 여럿인 그림(회수 조각)만 쓴다 */
+  variant?: number;
 }
 
 /**
@@ -707,7 +711,8 @@ export function drawExtraSprite(
   const alpha = ctx.globalAlpha;
   ctx.imageSmoothingEnabled = false;
   if (options.alpha !== undefined) ctx.globalAlpha = alpha * options.alpha;
-  ctx.drawImage(g.canvas, frame * g.cell, 0, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
+  const row = (((options.variant ?? 0) % g.rows) + g.rows) % g.rows;
+  ctx.drawImage(g.canvas, frame * g.cell, row * g.cell, g.cell, g.cell, x - size / 2, y - size / 2, size, size);
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = smoothing;
   return true;

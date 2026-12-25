@@ -121,9 +121,9 @@ describe('명령이 나가는 때', () => {
       expect(order(s)).toBeDefined();
       return s.command!.cooldownMax;
     };
-    expect(([4, 5, 6, 7] as const).map((r) => wait(r))).toEqual([40, 36, 32, 28]);
+    expect(([4, 5, 6, 7] as const).map((r) => wait(r))).toEqual([40, 38, 36, 34]);
     expect(wait(4, 'support')).toBe(60);
-    expect(wait(4, 'assault', { campaignMods: { commandBonusMul: 1.5 } })).toBe(32);
+    expect(wait(4, 'assault', { campaignMods: { commandBonusMul: 1.5 } })).toBe(36);
   });
 
   it.each<[string, Partial<DeployedSoldier> & { classId: ClassId }, { range: number; count: number }]>([
@@ -195,6 +195,21 @@ describe('명령의 효과', () => {
       expect(s.command!.order).toBeNull();
       expect(squadFxSpeedMul(s)).toBe(1);
       expect(pushed(near())).toBe(0);
+    }
+  });
+
+  it('돌격 앞으로: 대원들 사이로 파고든 적은 쏜 대원이 어디 있든 가장 가까운 대원에게서 멀어진다', () => {
+    const s = field([man('l', 'assault', 4), man('b', 'heavy', 1), man('c', 'support', 1)]);
+    ring(s, 8, 250);
+    order(s);
+    const [l, b, c] = s.squad;
+    down(s, 2); // 쓰러진 대원은 가까워도 보지 않는다
+    Object.assign(b, { x: l.x + 100, y: l.y });
+    Object.assign(c, { x: l.x + 70, y: l.y });
+    for (const shooter of [l, b]) {
+      const e = addEnemy(s, 'chaser', l.x + 80, l.y);
+      onOrderHit(s, shooter, e);
+      expect(e.x).toBeCloseTo(l.x + 80 - 18, 6);
     }
   });
 
@@ -338,7 +353,7 @@ describe('명령의 효과', () => {
   });
 
   it.each([true, false])('내 뒤로: 곁의 대원에게 오는 공격을 정해진 횟수만큼 기갑병 장교가 대신 받아 내고, 다 쓰면 끝난다 (칸 규칙 %s)', (cells) => {
-    for (const [rank, blocks] of [[4, 4], [6, 6]] as const) {
+    for (const [rank, blocks] of [[4, 2], [6, 3]] as const) {
       const s = field([man('l', 'heavy', rank, MECH), man('b', 'support', 1), man('c', 'assault', 1)], cells ? { hpCells: true } : {});
       ring(s, 10, 180);
       expect(order(s)?.id).toBe('order_cover');

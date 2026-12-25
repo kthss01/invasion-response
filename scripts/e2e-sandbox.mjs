@@ -239,6 +239,24 @@ await page.getByRole('button', { name: /타이틀로/ }).first().click();
 await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 5000 });
 check('일시정지 → 타이틀로 = 실험 중단 결과', /중단/.test(await page.locator('.sbx-outcome').textContent()));
 
+// ---------- 4a. 잔해 회수 (공중 폭파한 비행체) ----------
+await page.keyboard.press('Escape'); // 결과 → 설정
+await page.locator('[data-preset="debris-warship"]').click();
+check('잔해 회수: 작전 이름, 비행체 등급은 고르고 난이도는 등급표', (await page.locator('[data-field="mission"]').evaluate((s) => s.selectedOptions[0].textContent)) === '잔해 회수' && !(await page.locator('[data-field="ufoClass"]').isDisabled()) && (await page.locator('[data-field="difficulty"]').isDisabled()));
+await page.locator('.sbx-head [data-action="head-start"]').click();
+await page.waitForFunction(() => window.__sl.app.mode === 'run' && window.__sl.app.state.launch.mission.origin === 'debris');
+st = await ev(() => { const s = window.__sl.app.state; return { ufo: s.launch.mission.ufoClass, need: s.objective.need, pieces: s.objective.debris.length }; });
+check('잔해 회수: 조각 9개 중 5개면 되는 작전', st.ufo === 'warship' && st.need === 5 && st.pieces === 9, JSON.stringify(st));
+const debrisGoal = await page.waitForFunction(() => /0 ?\/ ?5/.test(document.querySelector('.op-objective-text')?.textContent ?? ''), null, { timeout: 5000 }).then(() => true, () => false);
+check('잔해 회수: 목표 줄이 필요한 다섯을 센다', debrisGoal, await page.locator('.op-objective-text').textContent());
+await ev(() => window.__sl.fastForwardAuto(12));
+await wait(400);
+await shot('3a-debris-run');
+await page.keyboard.press('Escape');
+await page.waitForSelector('.screen:not(.hidden) >> text=일시정지');
+await page.getByRole('button', { name: /타이틀로/ }).first().click();
+await page.waitForSelector('.sandbox-screen:not(.hidden) [data-result="ground"]', { timeout: 5000 });
+
 // ---------- 4b. 기지 방어전 (계획 13) ----------
 await page.keyboard.press('Escape'); // 결과 → 설정
 await page.locator('[data-preset="defend-base"]').click();

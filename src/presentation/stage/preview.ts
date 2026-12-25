@@ -1,5 +1,6 @@
 // 장면 확인표 (scripts/stage-sheet.mjs 가 브라우저에서 연다). 게임에는 들어가지 않는다.
 // 장면마다 네 순간(시작, 가운데, 멈춘 그림, 끝)을 2배로 나란히 그리고 id·이름·설명을 적는다.
+import { withCellText } from '../../content/cellText';
 import { findAbility } from '../../content/classes';
 import { findCommandOrder } from '../../content/commandOrders';
 import { findMechAbility } from '../../content/mech';
@@ -27,7 +28,8 @@ export function sceneText(id: string): readonly [string, string] {
   const order = findCommandOrder(id);
   if (order) return [order.name, `${order.when}: ${order.text}`];
   const a = findAbility(id) ?? findMechAbility(id) ?? findPsiAbility(id) ?? findTraining(id);
-  return a ? [a.name, a.description] : ['?', '자료에 없는 id'];
+  // 칸 규칙에서 이름·설명이 달라지는 능력은 그쪽 글을 적는다 (화면도 withCellText 를 쓴다)
+  return a ? [withCellText(a, true).name, withCellText(a, true).description] : ['?', '자료에 없는 id'];
 }
 
 const K = 2;
@@ -36,7 +38,7 @@ const HEAD = 24;
 const PAD = 8;
 
 /** 확인표 한 장: 장면마다 한 줄. PNG data URL */
-function sheet(ids: readonly string[]): string {
+function sheet(ids: readonly string[], blind = false): string {
   const rowH = HEAD + STAGE_H * K + GAP;
   const out = document.createElement('canvas');
   out.width = PAD * 2 + 4 * STAGE_W * K + 3 * GAP;
@@ -52,18 +54,20 @@ function sheet(ids: readonly string[]): string {
   ids.forEach((id, row) => {
     const art = findScene(id);
     const y = PAD + row * rowH;
-    const [name, text] = sceneText(id);
+    // blind: 글을 가리고 그림만으로 무슨 능력인지 맞혀 볼 때 (줄 번호만 적는다)
+    const [name, text] = blind ? [`${row + 1}`, ''] : sceneText(id);
+    const label = blind ? '#' : id;
     g.font = "bold 14px 'Malgun Gothic', sans-serif";
     g.textBaseline = 'middle';
     g.fillStyle = art ? '#ffb84a' : '#ff6668';
-    g.fillText(id, PAD, y + HEAD / 2);
-    const w = g.measureText(id).width;
+    g.fillText(label, PAD, y + HEAD / 2);
+    const w = g.measureText(label).width;
     g.fillStyle = '#e8eef2';
     g.fillText(name, PAD + w + 12, y + HEAD / 2);
     const w2 = g.measureText(name).width;
     g.font = "13px 'Malgun Gothic', sans-serif";
     g.fillStyle = '#9fb0bd';
-    g.fillText(art ? `${text}  (${art.loop}초, 멈춤 ${art.still}초)` : '아직 그리지 않았다', PAD + w + w2 + 24, y + HEAD / 2, out.width - PAD * 2 - w - w2 - 24);
+    g.fillText(art ? `${text}  (${art.loop}초, 멈춤 ${art.still}초)` : '아직 그리지 않았다',PAD + w + w2 + 24, y + HEAD / 2, out.width - PAD * 2 - w - w2 - 24);
     if (!art) return;
     const times = [0, art.loop / 2, art.still, art.loop - 1 / 12];
     times.forEach((t, i) => {
@@ -110,6 +114,24 @@ function cards(ids: readonly string[], width: number, autoplay?: string): void {
   document.body.replaceChildren(list);
 }
 
+/** 모든 장면의 멈춘 그림을 한 번씩 그리는 데 드는 시간 (ms). 처음 부르면 칸을 굽는 시간이 들어간다 */
+function timeStills(): { n: number; total: number; worst: number; worstId: string } {
+  const one = document.createElement('canvas');
+  one.width = STAGE_W;
+  one.height = STAGE_H;
+  const stage = new CanvasStage(one.getContext('2d')!);
+  let [total, worst, worstId] = [0, 0, ''];
+  const arts = SCENE_GROUPS.flatMap((g) => SCENES_BY_GROUP[g]);
+  for (const art of arts) {
+    const t0 = performance.now();
+    paintScene(stage, art, art.still);
+    const ms = performance.now() - t0;
+    total += ms;
+    if (ms > worst) [worst, worstId] = [ms, art.id];
+  }
+  return { n: arts.length, total, worst, worstId };
+}
+
 setActiveSpriteBank(new SpriteBank({ skipImages: true }));
 (window as unknown as { __stageSheet: unknown }).__stageSheet = {
   groups: SCENE_GROUPS,
@@ -118,6 +140,7 @@ setActiveSpriteBank(new SpriteBank({ skipImages: true }));
   sheet,
   big,
   cards,
+  timeStills,
   playScene,
   stopScene,
   stats: { player: scenePlayerStats, cells: stageCellStats },

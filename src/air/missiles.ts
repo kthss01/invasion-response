@@ -163,6 +163,14 @@ export function fireMissile(state: AirState): boolean {
   return true;
 }
 
+/** 편대 전체의 미사일 보류를 켜고 끈다 (T). 이미 날아간 미사일은 그대로 간다 */
+export function toggleMissileHold(state: AirState): boolean {
+  if (state.phase !== 'playing' || state.outcome) return false;
+  state.missileHold = !state.missileHold;
+  state.events.push({ type: 'missileHold', on: state.missileHold });
+  return true;
+}
+
 export function updateMissiles(state: AirState, dt: number): void {
   for (const c of state.craft) {
     const m = c.missile;
@@ -174,6 +182,11 @@ export function updateMissiles(state: AirState, dt: number): void {
     }
     const lead = c === state.craft[0];
     const manual = m.manual && lead && !state.autoHeavy;
+    // 보류 중: 스스로 쏘는 미사일은 고정도 하지 않는다. 편대장이 직접 쏘는 대형은 그대로 쓴다
+    if (state.missileHold && !manual) {
+      c.seek = null;
+      continue;
+    }
     // 고정 풀림: 표시 기준 표적이 사라지거나 사거리를 벗어나면 처음부터 다시 고정한다
     if (c.seek) {
       const p = targetPoint(state, c.seek.targets[0]);

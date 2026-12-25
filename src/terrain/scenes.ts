@@ -5,7 +5,7 @@ import { PLACE_IDS, type PlaceId } from './places';
 import type { Scene } from './scene';
 import { StreetScene } from './streets';
 import { STREET_STYLES } from './styles';
-import { CrashScene, FarmScene, ForestScene } from './wilds';
+import { CrashScene, DebrisScene, FarmScene, ForestScene } from './wilds';
 
 export function createScene(place: PlaceId, runSeed: number): Scene {
   // 같은 런 시드라도 장소마다 배치가 달라지게 섞는다. 게임 RNG 는 건드리지 않는다
@@ -18,6 +18,8 @@ export function createScene(place: PlaceId, runSeed: number): Scene {
       return new StreetScene(seed, STREET_STYLES[place]);
     case 'crash':
       return new CrashScene(seed);
+    case 'debris':
+      return new DebrisScene(seed);
     case 'forest':
       return new ForestScene(seed);
     case 'farmland':

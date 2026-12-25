@@ -1,8 +1,9 @@
 // 요격기·비행체 접촉·공중전 결과 (전략층 설계 04 4.2~4.11, 5.3). 결정적이며 무작위는 시드에서만 만든다.
 // - 시작 요격기 2기, 접촉은 달마다 시드로 2~4기를 미리 정해 두고 그날이 되면 나타난다(rngCounter 를 쓰지 않는다).
-// - 출격: airLaunchFor(접촉, 요격기) → AirLaunch(배치된 파일럿 포함). 결과: applyAirReport(AirReport) → 수리·손실·복무 기록·파일럿 성장·추락지 미션.
-// - 추락지 미션은 접촉 하나에 한 번만 생긴다: 격추 보고를 반영하면 접촉이 사라져 같은 보고를 다시 반영하면 unknown_contact 로 거절된다.
-// - 시간: 하루마다 요격기 수리, 접촉 만료(놓치면 그 지역 공포 +2), 새 접촉(지역·탐지는 전략층 placeContact), 추락지 미션 만료
+// - 출격: airLaunchFor(접촉, 요격기) → AirLaunch(배치된 파일럿 포함). 결과: applyAirReport(AirReport) → 수리·손실·복무 기록·파일럿 성장·회수 미션.
+// - 격추한 비행체는 추락지(포로 끝냄)나 잔해 지대(미사일로 끝내 공중 폭파)를 남긴다. 첫 격추는 언제나 추락한다(AirLaunch.firstKill).
+// - 회수 미션은 접촉 하나에 한 번만 생긴다: 격추 보고를 반영하면 접촉이 사라져 같은 보고를 다시 반영하면 unknown_contact 로 거절된다.
+// - 시간: 하루마다 요격기 수리, 접촉 만료(놓치면 그 지역 공포 +2), 새 접촉(지역·탐지는 전략층 placeContact), 회수 미션 만료
 //   (advanceAirDay, src/meta/base.ts 가 부른다). 공포는 전략층(src/meta/strategy)이 정하고 위협도는 그 호환 값이다.
 import { AIR_FOUNDRY_EFFECT, AIR_WING, airRepairAfter } from '../content/aircraft';
 import {
@@ -11,13 +12,14 @@ import {
   CALLSIGNS,
   CRASH_SITES,
   DAYS_PER_MONTH,
+  DEBRIS_FIELDS,
   STARTING_INTERCEPTORS,
   UFO_CONTACTS,
   UFO_FIRST_STAGE,
   UFO_NAMES,
 } from '../content/ufos';
 import { Rng } from '../core/rng';
-import type { AirLaunch, AirReport, InterceptorRecord, MissionOffer, PilotRecord, ResourceBag, UfoClass } from '../squad/contract';
+import type { AirLaunch, AirReport, CrashSiteInfo, InterceptorRecord, MissionOffer, PilotRecord, ResourceBag, UfoClass } from '../squad/contract';
 import { foundryEffectOn } from './foundry';
 import { advanceInterceptorOrders, rollInterceptor } from './interceptorOrders';
 import { mixSeed, nextRng, randInt } from './random';
@@ -121,6 +123,7 @@ export function airLaunchFor(campaign: CampaignState, contactId: string, interce
     ...(crew.length > 1 ? { wing: crew.slice(1) } : {}),
     alienStage: alienStage(c),
     ...(foundry.length ? { foundry } : {}),
+    ...(c.ufosShotDown === 0 ? { firstKill: true as const } : {}),
     seed,
   };
   return { ok: true, campaign: c, launch };
@@ -146,7 +149,7 @@ export interface AirDebrief {
   /** 귀환한 기체의 정비 일수 (손실이면 0) */
   repairDays: number;
   lost: boolean;
-  /** 격추로 생긴 추락지 회수 미션 */
+  /** 격추로 생긴 회수 미션: 추락지(origin 'crash') 또는 공중 폭파의 잔해 지대(origin 'debris') */
   crashMission: MissionOffer | null;
   threatDelta: number;
   /** 기체별 결과, 출격 자리 순서 (한 대면 한 줄) */
@@ -160,7 +163,7 @@ export interface AirDebrief {
  * - 기체마다(report.crew, 없으면 한 대로 해석): 출격 +1, 처치·피해 누계, 모선 격추에 참여했으면 격추 +1.
  * - 귀환한 기체: 내구 = hullAfter, 정비는 airRepairAfter(격납고 정비 교범이 켜져 있으면 ×0.7, 올림, 최소 1일).
  * - 잃은 기체: 명단에서 빼고 격납고 추모 기록에 남긴다. 모선을 격추했어도 잃은 기체는 돌아오지 않는다.
- * - 격추: 캠페인 격추 수는 편대 전체에 +1, 접촉 제거, 그 지역 공포 −1·방치 해제, 추락지 회수 미션 추가(대응 시한·부품 보존 비율).
+ * - 격추: 캠페인 격추 수는 편대 전체에 +1, 접촉 제거, 그 지역 공포 −1·방치 해제, 추락지(공중 폭파면 잔해 지대) 회수 미션 추가(대응 시한·부품 보존 비율).
  * - 이탈·철수·손실(모두 잃음): 그 지역 공포 +1. 접촉의 보스 남은 HP 비율을 저장한다(접촉 창이 남아 있으면 다른 요격기로 재교전).
  * - threatDelta 는 위협도 호환 값(공포에서 다시 계산)의 변화다.
  */
@@ -226,8 +229,8 @@ export function applyAirReport(campaign: CampaignState, report: AirReport): Meta
     c.contacts.splice(ki, 1);
     c.ufosShotDown += 1;
     if (report.crashSite) {
-      const offer = crashOffer(c, contact.ufoClass, report.crashSite.missionKind, report.crashSite.expiresInHours, report.crashSite.salvageFrac);
-      // 추락지는 비행체가 있던 협약 지역에 생긴다 (지휘소 핀 위치)
+      const offer = wreckOffer(c, contact.ufoClass, report.crashSite);
+      // 회수 현장은 비행체가 있던 협약 지역에 생긴다 (지휘소 핀 위치)
       if (contact.regionId) offer.regionId = contact.regionId;
       c.missions.push(offer);
       debrief.crashMission = structuredClone(offer);
@@ -243,30 +246,34 @@ function count(v: number): number {
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 }
 
-function crashOffer(c: CampaignState, ufoClass: UfoClass, kind: MissionOffer['kind'], expiresInHours: number, salvageFrac: number): MissionOffer {
-  const def = CRASH_SITES[ufoClass];
+/** 격추한 비행체의 회수 미션: 형체를 지킨 채 떨어졌으면 추락지, 공중에서 폭파했으면 잔해 지대 */
+function wreckOffer(c: CampaignState, ufoClass: UfoClass, site: CrashSiteInfo): MissionOffer {
+  const def = site.breakup ? DEBRIS_FIELDS[ufoClass] : CRASH_SITES[ufoClass];
+  const name = UFO_NAMES[ufoClass];
   const rng = nextRng(c);
   c.nextMissionSerial += 1;
+  const serial = c.nextMissionSerial - 1;
+  const wreck = site.breakup
+    ? { id: `debris_${serial}`, origin: 'debris' as const, title: `잔해 지대 — ${name}`, region: '잔해 낙하 지대' }
+    : { id: `crash_${serial}`, origin: 'crash' as const, title: `추락지 회수 — ${name}`, region: '추락 지점', salvageFrac: Math.max(0, Math.min(1, site.salvageFrac)) };
   return {
-    id: `crash_${c.nextMissionSerial - 1}`,
-    kind,
-    title: `추락지 회수 — ${UFO_NAMES[ufoClass]}`,
-    region: '추락 지점',
+    ...wreck,
+    kind: site.missionKind,
     difficulty: def.difficulty,
     story: false,
     rewards: { alloy: def.alloy },
     threatOnIgnore: 0,
     seed: Math.floor(rng.next() * 4294967296) >>> 0,
-    origin: 'crash',
     ufoClass,
-    expiresAtHour: nowHour(c) + Math.max(0, Math.round(expiresInHours)),
-    salvageFrac: Math.max(0, Math.min(1, salvageFrac)),
+    expiresAtHour: nowHour(c) + Math.max(0, Math.round(site.expiresInHours)),
   };
 }
 
-/** 추락지 회수 성공 시 받는 비행체 부품 (등급별 부품 × 보존 비율, 내림) */
+/** 비행체 회수에 성공하면 받는 부품. 추락지·착륙지는 등급별 부품 × 보존 비율(내림), 잔해 지대는 표 그대로 */
 export function crashSalvage(offer: MissionOffer): ResourceBag {
-  if ((offer.origin !== 'crash' && offer.origin !== 'landed') || !offer.ufoClass) return {};
+  if (!offer.ufoClass) return {};
+  if (offer.origin === 'debris') return { ...DEBRIS_FIELDS[offer.ufoClass].parts };
+  if (offer.origin !== 'crash' && offer.origin !== 'landed') return {};
   const frac = offer.salvageFrac ?? 0.5;
   const out: Record<string, number> = {};
   for (const [k, n] of Object.entries(CRASH_SITES[offer.ufoClass].parts)) {
@@ -280,7 +287,7 @@ export function crashSalvage(offer: MissionOffer): ResourceBag {
 
 /**
  * 하루 진행 (복사본에만, c.day 는 이미 오늘로 올라 있다): 파일럿 휴식·부상 회복, 요격기 정비, 접촉 만료(전략층 contactExpired: 공포·위성 사냥),
- * 오늘 접촉 생성(전략층 placeContact: 지역·탐지·사냥선), 추락지 미션 만료. 새로 나타난 접촉 중 탐지한 것을 돌려준다.
+ * 오늘 접촉 생성(전략층 placeContact: 지역·탐지·사냥선), 회수 미션 만료. 새로 나타난 접촉 중 탐지한 것을 돌려준다.
  * 납치·테러 미션의 시한은 전략층 하루 진행이 처리한다(미대응 공포).
  */
 export function advanceAirDay(c: CampaignState, events: StrategyEvent[] = []): UfoContactState[] {

@@ -1,7 +1,7 @@
 // 작전실 (그림 중심): 왼쪽 작전 목록(현장 그림 작게) + 오른쪽 브리핑(큰 현장 그림, 예상되는 적, 보상 재료, 고르지 않으면 생기는 일).
 // 목록에 마우스를 올리거나 키보드 초점을 옮기면 브리핑이 그 작전을 미리 보여 준다. 누르면(Enter) 고르고, 다시 누르면 고르기를 푼다.
 // 위/아래 방향키로 작전 사이를 옮긴다. 상태는 바꾸지 않고 콜백으로만 알린다.
-import { DIFFICULTY_NAMES, MISSION_KIND_GOALS, MISSION_KIND_NAMES } from '../../content/content';
+import { DIFFICULTY_NAMES, missionGoal, MISSION_KIND_NAMES } from '../../content/content';
 import type { MissionOffer } from '../../squad/contract';
 import { alienPicture, itemPicture } from '../art/artView';
 import type { MissionIntelView, SceneTime } from './missionIntel';
@@ -39,7 +39,7 @@ function missionCard(m: MissionOffer, vm: BaseViewModel, selected: boolean, cb: 
   head.append(el('span', `chip ${m.story ? 'goal' : ''}`.trim(), m.story ? '스토리' : '일반'), el('span', 'chip', MISSION_KIND_NAMES[m.kind]), difficultyPips(m.difficulty));
   text.append(head, el('span', 'mission-title', m.title), el('span', 'mission-region', m.region));
   if (intel) text.append(el('span', 'mission-clock', localTime(intel)));
-  else text.append(el('span', 'mission-goal', MISSION_KIND_GOALS[m.kind]));
+  else text.append(el('span', 'mission-goal', missionGoal(m)));
   if (!m.story && m.kind === 'rescue') text.append(el('span', 'mission-note tone-ally', '태운 사람 가운데 새 대원을 뽑는다'));
   if (!m.story && m.threatOnIgnore > 0) text.append(el('span', 'mission-warn tone-danger', `고르지 않으면 위협도 +${m.threatOnIgnore}`));
   card.append(text);
@@ -117,7 +117,7 @@ function briefPanel(m: MissionOffer | undefined, vm: BaseViewModel, ui: BaseUiSt
   // 목표 줄 오른쪽에 고르기·출격 준비 (그림 바로 아래라 스크롤 없이 보인다)
   const goal = el('div', 'ops-goal');
   const goalText = el('p');
-  goalText.append(el('span', 'term-label', '목표'), el('span', undefined, MISSION_KIND_GOALS[m.kind]));
+  goalText.append(el('span', 'term-label', '목표'), el('span', undefined, missionGoal(m)));
   const go = el('div', 'buttons');
   go.append(
     button(selected ? '고르기 풀기' : '이 작전 고르기', () => cb.onSelectMission(m.id), 'ops-pick'),

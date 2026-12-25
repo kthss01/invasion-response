@@ -14,9 +14,10 @@ export type PlaceId =
   | 'farmland' // 농지
   | 'outpost' // 외계 지상 거점 (챕터 5)
   | 'nest' // 외계 거점 내부 (챕터 6)
-  | 'source'; // 근원 (챕터 7)
+  | 'source' // 근원 (챕터 7)
+  | 'debris'; // 공중 폭파한 비행체의 잔해가 떨어진 곳
 
-/** 화면 표시명 [잠정] */
+/** 화면 표시명 [잠정]. 순서가 장소별 배치 시드에 들어가므로(scenes.ts) 새 장소는 끝에 더한다 */
 export const PLACE_NAMES: Readonly<Record<PlaceId, string>> = {
   suburb: '도시 외곽',
   downtown: '도심 주거 구역',
@@ -28,6 +29,7 @@ export const PLACE_NAMES: Readonly<Record<PlaceId, string>> = {
   outpost: '외계 지상 거점',
   nest: '외계 거점 내부',
   source: '근원',
+  debris: '잔해 낙하 지대',
 };
 
 export const PLACE_IDS = Object.keys(PLACE_NAMES) as PlaceId[];
@@ -69,7 +71,7 @@ type PlaceInput = Pick<MissionOffer, 'story' | 'chapterId' | 'origin' | 'region'
 
 export function placeForMission(m: PlaceInput, seed: number): PlaceId {
   if (m.story && m.chapterId && CHAPTER_PLACES[m.chapterId]) return CHAPTER_PLACES[m.chapterId];
-  if (m.origin === 'crash') return 'crash';
+  if (m.origin === 'crash' || m.origin === 'debris') return m.origin;
   if (m.origin === 'landed') return 'farmland'; // 외딴 농지에 내려앉은 비행체 (눌린 원형 무늬)
   // region 은 "지역 · 현장명" 또는 현장명이다
   const site = REGIONS.find((r) => m.region.endsWith(r.name));
