@@ -182,6 +182,8 @@ export interface PromotionView {
 }
 
 export interface MemorialEntry {
+  /** 초상 얼굴의 시드 (대원 id). 없으면 빈 액자 */
+  id?: string;
   name: string;
   classId: ClassId;
   rank: RankIndex;

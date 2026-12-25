@@ -5,11 +5,12 @@ import { CLASS_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import type { SoldierRecord } from '../../squad/contract';
 import { barracksSwitch, renderPilotBarracks } from './pilotBarracks';
-import { gunStatsText, isDeployable, isOfficer, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView, type RecruitmentView } from './model';
+import { gunStatsText, isDeployable, rankProgress, soldierGunName, weaponStatText, type BaseUiState, type BaseViewModel, type ClassChoiceView, type PromotionView, type RecruitmentView } from './model';
 import { fatigueStage, fatigueText } from '../../content/fatigue';
 import { squadNameOf } from '../squads/model';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, tacticsBlock } from './viewParts';
 import { facilityHead, groupHead, meter } from './facilityParts';
+import { fallenCard } from './fallenParts';
 import { mechPanel } from './mechPanel';
 import { jobName, suitMissing } from './mechView';
 
@@ -306,18 +307,11 @@ export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallb
     const wall = el('div', 'memorial');
     wall.append(el('span', 'term-label', '■ 추모 명단'));
     if (vm.memorial.length === 0) wall.append(el('p', 'subtitle', '아직 잃은 대원이 없습니다.'));
-    for (const m of vm.memorial) {
-      const r = el('div', `memorial-row${isOfficer(m.rank) ? ' officer' : ''}`);
-      r.append(
-        classBadge(m.classId),
-        el('strong', undefined, m.name),
-        el('span', undefined, RANK_NAMES[m.rank]),
-        el('span', undefined, `작전 ${m.missions} · 처치 ${m.kills}`),
-        el('span', 'tone-danger', `전사: ${m.lostIn}`),
-        ...(isOfficer(m.rank) ? [el('span', 'chip goal', '장교')] : []),
-      );
-      wall.append(r);
-    }
+    else wall.append(el('p', 'subtitle memorial-count', `돌아오지 못한 대원 ${vm.memorial.length}명`));
+    // 초상 카드 격자: 한 번에 12명쯤 보이고 나머지는 스크롤
+    const grid = el('div', 'memorial-grid');
+    for (const m of vm.memorial) grid.append(fallenCard('memorial-row', m, opts.portrait));
+    if (vm.memorial.length > 0) wall.append(grid);
     sec.append(wall);
     return sec;
   }
