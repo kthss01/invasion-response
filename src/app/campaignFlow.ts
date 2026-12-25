@@ -40,6 +40,7 @@ import { TitleScreen } from '../presentation/title/titleScreen';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from '../presentation/title/model';
 import { applyAudioSettings, MOCK_CREDITS, settingsFromAudio } from '../presentation/title/preview';
 import { campaignSetupView, type CampaignSetupChoice } from '../presentation/title/setup';
+import { savePictures } from '../presentation/title/saveView';
 import { soldierPortrait } from '../presentation/sprites';
 import { fieldLoot } from '../simulation/loot';
 import { buildMissionReport } from '../simulation/report';
@@ -108,6 +109,7 @@ function saveSummary(c: CampaignState): TitleViewModel['save'] {
     when: `침공 ${month}개월 차 · ${day}일`,
     detail: `대원 ${alive}명 · 스토리 ${c.storyProgress} / 7`,
     ...(c.memorial.length > 0 ? { status: `전사 ${c.memorial.length}명` } : {}),
+    ...savePictures(c),
   };
 }
 
