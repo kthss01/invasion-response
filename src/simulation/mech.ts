@@ -667,6 +667,39 @@ function eject(state: RunState, d: Soldier, by: Soldier): void {
   state.events.push({ type: 'soldierPickedUp', index: d.index, by: by.index });
 }
 
+/** 쓰러진 기갑병에게 손이 닿은 대원: 일으킬 의무병과, 사람만 빼낼 가장 가까운 빈손 대원 */
+function rescuers(state: RunState, d: Soldier): { medic: Soldier | null; helper: Soldier | null } {
+  let medic: Soldier | null = null;
+  let helper: Soldier | null = null;
+  let helperSq = Infinity;
+  const reach = state.balance.squad.stabilizeReach + d.radius - state.balance.squad.soldierRadius; // 몸집이 큰 만큼 멀리서도 손이 닿는다
+  for (const s of state.squad) {
+    if (s.state !== 'active') continue;
+    const dd = distSq(s.x, s.y, d.x, d.y);
+    if (!medic && s.classId === 'support' && !s.mech && dd <= reach * reach) medic = s;
+    const touch = s.radius + d.radius + state.balance.mech.down.reach;
+    if (s.carrying < 0 && dd <= touch * touch && dd < helperSq) {
+      helper = s;
+      helperSq = dd;
+    }
+  }
+  return { medic, helper };
+}
+
+/** 이 대원이 지금 쓰러진 기갑병을 일으키거나 빼내고 있으면 끝날 때까지 남은 시간(초), 아니면 0. 수송기는 그동안 이 대원을 태우지 않는다 (dropship.ts) */
+export function rescueLeft(state: RunState, s: Soldier): number {
+  const c = state.balance.mech.down;
+  let left = 0;
+  for (const d of state.squad) {
+    if (d.state !== 'downed' || !inSuit(d)) continue;
+    const { medic, helper } = rescuers(state, d);
+    if (medic && canRepair(d)) {
+      if (medic === s) left = Math.max(left, (1 - d.mech!.repair) * c.repairSec);
+    } else if (helper === s) left = Math.max(left, (1 - d.mech!.hatch) * c.hatchSec);
+  }
+  return left;
+}
+
 /**
  * 쓰러진 기갑병 한 명의 한 틱 (squad.ts updateSquadStatus 가 업기 대신 부른다). 슈트를 입은 기갑병이 아니면 false.
  * 의무병이 곁에 있으면 일으키기, 아니면 (수송기를 불렀거나 일으킬 수단이 없을 때) 빼내기. 곁에 아무도 없으면 진행이 되돌아가고 출혈이 흐른다
@@ -675,20 +708,7 @@ export function updateDownedMech(state: RunState, d: Soldier, dt: number): boole
   if (!inSuit(d)) return false;
   const m = d.mech!;
   const c = state.balance.mech.down;
-  let medic = false;
-  let helper: Soldier | null = null;
-  let helperSq = Infinity;
-  for (const s of state.squad) {
-    if (s.state !== 'active') continue;
-    const dd = distSq(s.x, s.y, d.x, d.y);
-    const reach = state.balance.squad.stabilizeReach + d.radius - state.balance.squad.soldierRadius; // 몸집이 큰 만큼 멀리서도 손이 닿는다
-    if (s.classId === 'support' && !s.mech && dd <= reach * reach) medic = true;
-    const touch = s.radius + d.radius + c.reach;
-    if (s.carrying < 0 && dd <= touch * touch && dd < helperSq) {
-      helper = s;
-      helperSq = dd;
-    }
-  }
+  const { medic, helper } = rescuers(state, d);
   if (medic && !d.stabilized) {
     d.stabilized = true;
     state.events.push({ type: 'soldierStabilized', index: d.index });

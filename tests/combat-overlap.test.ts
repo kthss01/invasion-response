@@ -9,6 +9,7 @@ import { createBreaker } from '../src/simulation/breakers';
 import { spawnChapterBoss } from '../src/simulation/chapterThreats';
 import { createController } from '../src/simulation/controllers';
 import { stunEnemy } from '../src/simulation/crowdControl';
+import { callDropship } from '../src/simulation/dropship';
 import { storyLaunch } from '../src/simulation/launch';
 import { softenTouch } from '../src/simulation/shiftHorde';
 import { step } from '../src/simulation/simulation';
@@ -220,5 +221,43 @@ describe('일제 사격 도중에 나타난 보스급 (21번)', () => {
     expect(count(evs, 'squadSkill')).toBe(3);
     expect(shots).toHaveLength(volleys[2] * 3);
     expect(new Set(shots).size).toBe(3);
+  });
+});
+
+describe('수송기와 쓰러진 기갑병 (22번)', () => {
+  /** 착륙한 수송기 곁에서 기갑병이 쓰러졌고 다른 대원이 손이 닿는 자리에 있다. 이륙할 때까지 진행한다 */
+  const evacuate = (mates: DeployedSoldier[], wait?: number): { s: RunState; evs: GameEvent[] } => {
+    const s = field([suit('m'), ...mates]);
+    const ship = callDropship(s, 'objective')!;
+    for (let n = 0; n < 4000 && ship.phase === 'inbound'; n++) step(s);
+    expect(ship.phase).toBe('landed');
+    const at = { x: ship.x, y: ship.y };
+    s.squad.forEach((m, i) => Object.assign(m, i === 0 ? at : { x: at.x + 28 * Math.cos(i), y: at.y + 28 * Math.sin(i) }));
+    Object.assign(s.player, at);
+    down(s, 0);
+    if (wait !== undefined) ship.waitUntilTick = s.tick + Math.round(wait * 60);
+    return { s, evs: play(s, 8) };
+  };
+
+  it('기갑병을 빼내는 대원은 마친 뒤에 업고 탄다', () => {
+    for (const mates of [[man('b')], three()]) {
+      const { s, evs } = evacuate(mates);
+      expect(count(evs, 'mechEjected')).toBe(1);
+      expect(count(evs, 'soldierLeftBehind')).toBe(0);
+      expect(s.squad.map((m) => m.state)).toEqual(s.squad.map(() => 'extracted'));
+    }
+  });
+
+  it('의무병이 곁에 있으면 기갑병을 일으켜 함께 탄다', () => {
+    const { s, evs } = evacuate([man('h', { classId: 'support', rank: 1 })]);
+    expect(count(evs, 'mechRepaired')).toBe(1);
+    expect(s.squad.map((m) => m.state)).toEqual(['extracted', 'extracted']);
+    expect(s.squad[0].mech!.lost).toBe(false);
+  });
+
+  it('빼낼 시간이 남지 않았으면 기다리지 않고 태운다', () => {
+    const { s, evs } = evacuate([man('b')], 2);
+    expect(count(evs, 'soldierLeftBehind')).toBe(1);
+    expect(s.squad.map((m) => m.state)).toEqual(['dead', 'extracted']);
   });
 });
