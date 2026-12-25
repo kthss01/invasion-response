@@ -30,7 +30,7 @@ export interface MechAbilityDef extends Omit<AbilityDef, 'classId' | 'rank' | 'l
 
 /** 타고난 능력, 슈트 능력(단계마다 2개 중 1개), 원래 병과의 흔적. 모두 자동 발동. 타고난 능력과 흔적의 아이콘은 기존 것을 빌린다 */
 export const MECH_ABILITIES: readonly MechAbilityDef[] = [
-  { id: 'mech_guard', innate: true, name: '막아서기', description: '적이 조금 더 멀어도 기갑병을 먼저 노린다. 두 번 맞으면 모은 힘으로 적이 몰린 쪽을 내리쳐 밀어내고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'onHit' }, icon: 'counter' },
+  { id: 'mech_guard', innate: true, name: '막아서기', description: '적이 조금 더 멀어도 기갑병을 먼저 노린다. 맞을 때마다 힘을 모아, 다 차면 적이 몰린 쪽을 내리쳐 밀어내고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'onHit' }, icon: 'counter' },
   { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 무리를 뚫고 달려가 내리친다. 지나는 길의 적을 헤치고, 끝에서 주변 적에게 큰 피해를 주며 멀리 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'mech-charge-punch' },
   { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2.6초 동안 무리 쪽으로 멀리까지 불을 뿜는다. 불길이 지나간 세 자리가 잠시 더 타올라 지나는 적을 태운다', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'enemiesNear', durationSec: 2.6 }, icon: 'mech-flamer' },
   { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄 3발을 잇달아 쏜다. 떨어지는 자리가 옆으로 조금씩 벌어진다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
@@ -118,9 +118,10 @@ export const MECH_BALANCE = {
   taunt: 110,
   /**
    * 막아서기: 막거나 칸이 닳을 때마다 1씩 모아 charge 가 차면 적이 몰린 쪽 부채꼴(반각 halfAngle)을 내리친다.
-   * 맞는 순간에는 공통 밀어내기가 먼저 둘레를 비우므로, 부채꼴 안에 다시 triggerCount 만큼 모일 때까지 힘을 쥐고 있는다. 간격은 능력의 쿨다운
+   * 맞는 순간에는 공통 밀어내기가 먼저 둘레를 비우므로, 부채꼴 안에 다시 triggerCount 만큼 모일 때까지 힘을 쥐고 있는다. 간격은 능력의 쿨다운.
+   * charge 가 2(처음 계획)면 후반 작전에서 6~8초마다 내리쳐 4로 올렸다: 둘러싸이는 작전에서 12~14초에 한 번 (2026-12-25 측정)
    */
-  guard: { charge: 2, triggerCount: 3, radius: 150, halfAngle: Math.PI / 2, push: 120, stunSec: 0.8 },
+  guard: { charge: 4, triggerCount: 3, radius: 150, halfAngle: Math.PI / 2, push: 120, stunSec: 0.8 },
   /** 돌진 주먹: distance 만큼 달리며 폭 width 의 길에 있던 적을 옆으로 헤치고(pathDamage·pathPush), 끝에서 반경 radius 를 내리친다(damage·push) */
   punch: { triggerRadius: 150, triggerCount: 4, distance: 170, speed: 700, width: 36, pathDamage: 30, pathPush: 60, radius: 115, damage: 48, push: 110 },
   /** 화염 방사: 부채꼴 반각(rad), 초당 피해. scorch = 불길이 지나간 자리에 남는 불(squadFx.fires). at = 남기는 차례대로 기갑병에서 떨어진 거리 */

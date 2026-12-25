@@ -73,6 +73,15 @@ function hit(s: RunState, i = 0): void {
   damageSoldier(s, s.squad[i], 5);
 }
 
+/** 힘이 다 찰 때까지 보호막으로 막아 낸다 (칸은 닳지 않는다) */
+function fill(s: RunState): void {
+  const m = s.squad[0];
+  while (m.mech!.charge < M.guard.charge) {
+    m.cells!.shield = 1;
+    hit(s);
+  }
+}
+
 describe('막아서기', () => {
   it('막아도 칸이 닳아도 힘이 하나씩 차고, 막은 순간의 자리와 공격이 온 쪽을 알린다', () => {
     const s = only(field([mech(1)]), 'mech_guard');
@@ -90,6 +99,7 @@ describe('막아서기', () => {
     expect(of(s.events, 'cellLost')).toHaveLength(1);
     expect(m.mech!.charge).toBe(2);
     expect(m.abilityStates[0].stacks).toBe(2); // 대원 칸의 아이콘도 같은 수를 보인다
+    fill(s);
     hit(s);
     expect(m.mech!.charge).toBe(M.guard.charge); // 넘치지 않는다
   });
@@ -106,8 +116,7 @@ describe('막아서기', () => {
     const front = [-60, -30, 0, 30, 60].map((y) => dummy(s, 100, y));
     const back = dummy(s, -100, 0);
     const boss = Object.assign(dummy(s, 60, 0), { kind: 'boss' as const });
-    hit(s);
-    hit(s);
+    fill(s);
     // 맞을 때의 공통 밀어내기를 되돌린다
     front.forEach((e, i) => Object.assign(e, { x: 100, y: -60 + 30 * i }));
     Object.assign(back, { x: -100, y: 0 });
@@ -128,10 +137,13 @@ describe('막아서기', () => {
   it('앞에 적이 모자라면 힘을 쥐고 기다리고, 다시 내리치기까지 적어도 4초가 걸린다', () => {
     const s = only(field([mech(1)]), 'mech_guard');
     const m = s.squad[0];
-    hit(s);
-    hit(s);
+    for (const y of [-40, 0, 40]) dummy(s, 100, y);
+    m.mech!.charge = M.guard.charge - 1;
+    expect(of(record(s, 1), 'mechSlam')).toHaveLength(0); // 덜 찼다
+    s.enemies.length = 0;
+    fill(s);
     dummy(s, 100, 0);
-    expect(of(record(s, 1), 'mechSlam')).toHaveLength(0);
+    expect(of(record(s, 1), 'mechSlam')).toHaveLength(0); // 적이 모자라다
     expect(m.mech!.charge).toBe(M.guard.charge);
     for (const y of [-40, 40]) dummy(s, 100, y);
     const at: number[] = [];
@@ -149,9 +161,7 @@ describe('막아서기', () => {
   it('쓰러지면 힘을 잃고 내리치지 않는다', () => {
     const s = only(field([mech(1), soldier({ id: 'b' })]), 'mech_guard');
     for (const y of [-40, 0, 40]) dummy(s, 100, y);
-    hit(s);
-    hit(s);
-    s.squad[0].cells!.guard = -1;
+    fill(s);
     s.squad[0].hp = 1;
     hit(s);
     expect(s.squad[0].state).toBe('downed');
