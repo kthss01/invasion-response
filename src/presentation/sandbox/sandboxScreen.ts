@@ -120,6 +120,7 @@ function missionName(id: SandboxMissionId): string {
     return ch ? `스토리 ${ch.number} · ${ch.title}` : id;
   }
   if (id === 'crash') return '추락지 회수';
+  if (id === 'debris') return '잔해 회수';
   if (id.startsWith('covert:')) return COVERT_OPERATIONS[id.slice('covert:'.length) as CovertMode].title;
   const defend = defendIdOf(id);
   if (defend) return SANDBOX_DEFEND_NAMES[defend];
@@ -488,15 +489,15 @@ export class SandboxScreen {
     const g = c.ground;
     const put = (patch: Partial<SandboxConfig['ground']>): void => this.set({ ...c, ground: { ...g, ...patch } });
     const { root, body } = section('■ 작전 설정', 'sbx-mission');
-    const crash = g.mission === 'crash';
+    const wreck = g.mission === 'crash' || g.mission === 'debris'; // 격추한 비행체의 등급으로 난이도가 정해지는 작전
     const defend = defendIdOf(g.mission);
     body.append(
       select('작전', g.mission, missionIds().map((id) => [id, missionName(id)] as const), (v) => put({ mission: v }), 'mission'),
       select('챕터 진행도', g.chapter, [1, 2, 3, 4, 5, 6, 7].map((n) => [n, `챕터 ${n}`] as const), (v) => put({ chapter: v }), 'chapter'),
-      select('난이도', g.difficulty, [1, 2, 3].map((n) => [n as 1 | 2 | 3, crash ? `${n} (추락지는 등급표)` : String(n)] as const), (v) => put({ difficulty: v }), 'difficulty', crash),
+      select('난이도', g.difficulty, [1, 2, 3].map((n) => [n as 1 | 2 | 3, wreck ? `${n} (${g.mission === 'crash' ? '추락지는' : '잔해 지대는'} 등급표)` : String(n)] as const), (v) => put({ difficulty: v }), 'difficulty', wreck),
       range('위협도', g.threat, 0, SANDBOX_THREAT_MAX, (v) => put({ threat: v }), 'threat'),
       select('적 계통', g.skin, SANDBOX_SKINS.map((k) => [k, SKIN_NAMES[k]] as const), (v) => put({ skin: v }), 'skin'),
-      select('추락 비행체', g.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'ufoClass', !crash),
+      select('격추한 비행체', g.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'ufoClass', !wreck),
       select('인간 적 (시험)', g.rival, SANDBOX_RIVALS.map((k) => [k, RIVAL_OPTION_NAMES[k]] as const), (v) => put({ rival: v }), 'rival', defend !== null),
       select('응답회 조 편성', g.rivalTeam, SANDBOX_RIVAL_TEAMS.map((k) => [k, RIVAL_TEAM_NAMES[k]] as const), (v) => put({ rivalTeam: v }), 'rivalTeam', g.rival === 'off' || defend !== null),
       select('유인 신호기', g.rivalBeacons, SANDBOX_BEACON_COUNTS.map((n) => [n, n === 0 ? '없음' : `${n}개`] as const), (v) => put({ rivalBeacons: v }), 'rivalBeacons', g.rival === 'off' || defend !== null),
@@ -505,7 +506,7 @@ export class SandboxScreen {
       this.seedRow(g.seed, (v) => put({ seed: v }), 'seed'),
     );
     body.append(...ruleToggles(g, put, ''));
-    body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지 작전의 적 계통(자동)에 쓰인다. 비밀 작전은 인간 적을 끔으로 두어도 응답회가 나온다(외계 무리 40%). 시드가 같으면 같은 전개가 나온다.'));
+    body.append(el('p', 'sbx-note', '챕터 진행도는 일반·추락지·잔해 작전의 적 계통(자동)에 쓰인다. 비밀 작전은 인간 적을 끔으로 두어도 응답회가 나온다(외계 무리 40%). 시드가 같으면 같은 전개가 나온다.'));
     if (defend) {
       const text =
         defend === 'room'

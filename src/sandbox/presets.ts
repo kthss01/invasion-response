@@ -191,6 +191,25 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
     }),
   },
   {
+    id: 'debris-warship',
+    name: '전투함 잔해 지대',
+    desc: '중견 분대 · 잔해 회수 (흩어진 조각 9개 중 5개)',
+    lab: 'ground',
+    apply: (c) => ({
+      ...c,
+      lab: 'ground',
+      ground: normalizeGround({
+        ...c.ground,
+        squad: [soldier('assault', 4, 'laser'), soldier('heavy', 4, 'laser'), soldier('sniper', 4, 'laser'), soldier('support', 4, 'laser', { items: ['medkit'] })],
+        mission: 'debris',
+        ufoClass: 'warship',
+        chapter: 4,
+        threat: 4,
+        skin: 'auto',
+      }),
+    }),
+  },
+  {
     id: 'air-command',
     name: '공중전 지휘함',
     desc: '상위 요격기 · 융합 창 · 지휘함 · 진척 단계 최대',

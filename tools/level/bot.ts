@@ -12,6 +12,8 @@ import { densestEnemy, itemBlockReason, itemSlots, medkitPatient } from '../../s
 import { setMoveInput } from '../../src/simulation/simulation';
 import type { CovertObjectiveState } from '../../src/simulation/covert';
 import { urgentDevice } from '../../src/simulation/defend';
+import { dropshipEta } from '../../src/simulation/dropship';
+import { squadSpeed } from '../../src/simulation/squad';
 import type { RunState } from '../../src/simulation/state';
 import type { WallsState } from '../../src/simulation/walls';
 import { PathField } from '../../src/interior/field';
@@ -183,6 +185,22 @@ function covertGoal(s: RunState, o: CovertObjectiveState): { x: number; y: numbe
   return e ? { x: e.x, y: e.y, stopAt: 0, orbit: 200 } : null;
 }
 
+/** 필요한 만큼 모은 뒤 남은 조각 (잔해 지대): 수송기가 닿기 전에 주워 돌아올 수 있는 것 가운데 가장 가까운 것. 피해 다니는 몫으로 3할을 남긴다 */
+function sparePiece(s: RunState, lz: { x: number; y: number }): { x: number; y: number; stopAt: number } | null {
+  const o = s.objective;
+  if (o.kind !== 'recover' || o.collected < o.need) return null;
+  const reach = dropshipEta(s) * squadSpeed(s) * 0.7;
+  let best: { x: number; y: number } | null = null;
+  let bd = Infinity;
+  for (const d of o.debris) {
+    const go = Math.hypot(d.x - s.player.x, d.y - s.player.y);
+    if (d.collected || go >= bd || go + Math.hypot(d.x - lz.x, d.y - lz.y) > reach) continue;
+    bd = go;
+    best = d;
+  }
+  return best && { x: best.x, y: best.y, stopAt: 0 };
+}
+
 function moveBot(s: RunState, style: BotStyle): void {
   const p = s.player;
   const o = s.objective;
@@ -211,6 +229,11 @@ function moveBot(s: RunState, style: BotStyle): void {
     const away = Math.hypot(p.x - s.extraction.x, p.y - s.extraction.y);
     if (landed || away > LZ_FAR) pushMax = EXTRACT_PUSH_MAX;
     if (landed) avoidWeight *= away <= LZ_NEAR ? 0 : EXTRACT_AVOID;
+    const spare = sparePiece(s, s.extraction);
+    if (spare) {
+      goal = spare;
+      pushMax = Infinity; // 돌아갈 시간이 남았으니 평소처럼 피해 다닌다
+    }
   } else if (o.kind === 'recover') {
     let bd = Infinity;
     for (const d of o.debris) {

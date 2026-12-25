@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { STRATEGY_REGIONS } from '../src/content/strategy';
 import { STORY_MISSIONS } from '../src/content/missions';
 import { buildVm, createMockCommand } from '../src/presentation/command/mock';
-import { CATEGORY_ORDER, assignStoryRegions, filterMissions, ignoreText, missionCategory, sortMissions, type MissionPinView } from '../src/presentation/command/model';
+import { CATEGORY_META, CATEGORY_ORDER, assignStoryRegions, filterMissions, ignoreText, missionCategory, sortMissions, type MissionPinView } from '../src/presentation/command/model';
 import { layoutPins, nearestEdgePoint, type PinBox } from '../src/presentation/command/pinLayout';
 
 const W = 900;
@@ -109,15 +109,18 @@ describe('작전 종류·브리핑', () => {
     ...p,
   });
 
-  it('출처 → 분류 (스토리·일반·추락지·구조·자원), 범례 6종', () => {
+  it('출처 → 분류 (스토리·일반·추락지·잔해·구조·자원), 범례 7종, 분류마다 모양이 다르다', () => {
     expect(missionCategory(pin({ origin: 'story', kind: 'rescue' }))).toBe('story');
     expect(missionCategory(pin({ origin: 'crash' }))).toBe('crash');
     expect(missionCategory(pin({ origin: 'landed' }))).toBe('crash');
+    expect(missionCategory(pin({ origin: 'debris' }))).toBe('debris');
     expect(missionCategory(pin({ origin: 'rescue' }))).toBe('rescue');
     expect(missionCategory(pin({ origin: 'supply' }))).toBe('supply');
     expect(missionCategory(pin({ origin: 'terror' }))).toBe('general');
     expect(missionCategory(pin({ origin: 'general' }))).toBe('general');
-    expect(CATEGORY_ORDER).toHaveLength(6);
+    // 공중 폭파한 비행체의 잔해가 추락지와 따로 생겨 6종 → 7종
+    expect(CATEGORY_ORDER).toHaveLength(7);
+    expect(new Set(CATEGORY_ORDER.map((k) => CATEGORY_META[k].shape)).size).toBe(7);
   });
 
   it('정렬: 스토리 먼저, 그다음 남은 시간이 짧은 순 / 거르개', () => {

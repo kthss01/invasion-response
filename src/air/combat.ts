@@ -1,6 +1,6 @@
 // 피해 판정: 작은 비행체·모선(부위 포함)에 피해를 주고, 처치·부위 파괴·격추를 처리한다.
 import { AIR_RUN, BOSS_PARTS } from '../content/airWaves';
-import { beginCrash } from './crash';
+import { beginCrash, fallKind } from './crash';
 import { orderDamageMul } from './orders';
 import { perkEscortMul, perkPartMul } from './perks';
 import { hangarPos, partTargetable, turretPos } from './parts';
@@ -87,9 +87,11 @@ export function damageBoss(state: AirState, amount: number, weapon: string, owne
   state.stats.lastBossHitBy = weapon;
   state.events.push({ type: 'bossHit', x: b.x, y: b.y, amount: dmg });
   if (b.hp <= 0) {
+    const fall = fallKind(state);
+    b.fall = fall;
     b.dyingLeft = AIR_RUN.bossDeathTime;
     b.attack = null;
-    state.events.push({ type: 'bossDestroyed', x: b.x, y: b.y });
+    state.events.push({ type: 'bossDestroyed', x: b.x, y: b.y, fall });
     state.events.push({ type: 'explosion', x: b.x, y: b.y, radius: b.radius * 2, source: 'boss' });
     state.outcome = 'shotDown';
     state.endingLeft = AIR_RUN.bossDeathTime;

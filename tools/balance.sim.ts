@@ -401,7 +401,7 @@ function runChapter(chapter: ChapterDef): string {
     const o = s.objective;
     const progress =
       o.kind === 'recover'
-        ? `잔해 ${o.collected}/${o.debris.length}${o.extracted ? ' 후송' : ''}`
+        ? `잔해 ${o.collected}/${o.need}${o.extracted ? ' 후송' : ''}`
         : o.kind === 'rescue'
           ? `시민 ${o.following}/${o.def.required} 생존 ${o.civilians.filter((c) => c.state !== 'dead').length}${s.boss ? ` 보스 HP ${Math.round(s.boss.hp)}` : ''}`
           : o.kind === 'destroy'

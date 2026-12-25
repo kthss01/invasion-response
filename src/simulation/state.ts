@@ -11,7 +11,7 @@ import {
   type UpgradeId,
   type WeaponId,
 } from '../content/balance';
-import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
+import { resolveChapterBalance, type ChapterDef, type ObjectiveLoot } from '../content/chapters';
 import type { SoldierMastery } from '../content/lineMastery';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
@@ -637,7 +637,8 @@ export type GameEvent =
   /** 실내 문이 열리거나 닫힘 / 적이 두드려 부숨 */
   | { type: 'doorMoved'; id: string; open: boolean; x: number; y: number }
   | { type: 'doorBroken'; id: string; x: number; y: number }
-  | { type: 'debrisCollected'; x: number; y: number; remaining: number }
+  /** 잔해를 주움. remaining = 수송기를 부르기까지 남은 수, extra = 필요한 수를 넘긴 추가 조각의 전리품, bonus = 전부 모은 덤 (둘 다 lootPicked 도 함께 나온다) */
+  | { type: 'debrisCollected'; x: number; y: number; remaining: number; extra?: ObjectiveLoot; bonus?: ObjectiveLoot }
   | { type: 'extractionOpen'; x: number; y: number }
   | { type: 'eliteSpawned'; x: number; y: number }
   | { type: 'eliteSuppressed'; x: number; y: number }

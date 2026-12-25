@@ -23,7 +23,7 @@ const fill = (line: string, regionId: string): string => line.replaceAll('{regio
 /** 기지 사람의 한마디. 말이 없는 종류면 undefined */
 export function voiceFor(kind: string, key: string): AlertView['voice'] {
   const v = EVENT_VOICES[kind];
-  return v ? { who: SPEAKERS[v.who], line: pickLine(v.lines, key) } : undefined;
+  return v ? { who: SPEAKERS[v.who], line: pickLine(v.lines, key), id: v.who } : undefined;
 }
 
 export function withVoice(a: AlertView, kind: string = a.type): AlertView {
@@ -168,7 +168,8 @@ export function incidentAlertParts(c: CampaignState): Omit<AlertView, 'id' | 'ty
   return {
     title: def.title,
     body: def.body.map((t) => fill(t, p.regionId ?? '')),
-    voice: { who: SPEAKERS[def.who], line: def.line },
+    voice: { who: SPEAKERS[def.who], line: def.line, id: def.who },
+    art: def.id,
     targetId: String(p.serial),
     ...(p.regionId ? { regionId: p.regionId } : {}),
     actions: def.options.map((o) => {
@@ -192,6 +193,7 @@ export function incidentResultParts(c: CampaignState, r: IncidentResult): Omit<A
     title: def?.title ?? '상황 보고',
     body: [`「${def?.options.find((o) => o.id === r.optionId)?.label ?? ''}」`, r.laterDays ? `${r.laterDays}일 뒤에 소식이 더 들어온다.` : ''].filter((t) => t !== ''),
     news: incidentNews(c, r.text, r.regionId, r.effect, r.panic),
+    art: r.incidentId,
     ...(gained ? { tags: { title: '결과', items: gained.split(' · ') } } : {}),
     ...(r.regionId ? { regionId: r.regionId } : {}),
   };
@@ -205,6 +207,7 @@ export function incidentLaterParts(c: CampaignState, e: Extract<StrategyEvent, {
     title: `그 뒤의 소식 — ${def?.title ?? ''}`,
     body: [`며칠 전 우리는 「${def?.options.find((o) => o.id === e.optionId)?.label ?? ''}」를 골랐다.`],
     news: incidentNews(c, e.text, e.regionId, e.effect, e.panic),
+    art: e.incidentId,
     ...(gained ? { tags: { title: '결과', items: gained.split(' · ') } } : {}),
     ...(e.regionId ? { regionId: e.regionId } : {}),
   };

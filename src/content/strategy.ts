@@ -207,14 +207,14 @@ export const FIRST_SCOUT = {
   ufoClass: 'scoutSmall' as const,
 } as const;
 
-/** 자원 미션 종류 (결정 51): 보급품 확보 = 시료 중심, 잔해 수집 = 합금 중심 */
+/** 자원 미션 종류 (결정 51): 보급품 확보 = 시료 중심, 합금 수집 = 합금 중심 ('잔해 수집'이던 이름은 공중 폭파의 잔해 지대와 헷갈려 바꿨다, 결정 107) */
 export type ResourceMissionOrigin = 'supply' | 'salvage';
 
 /**
  * 자원 미션 (결정 51) [잠정]. 지상 시뮬레이션은 지금 있는 회수 목표(recover)를 그대로 쓴다.
  * - 무한 반복 방지: 한 번에 하나만 있고, 생기면 다음 것은 시한(3일) + intervalDays + 0~jitterDays 일 뒤에 생긴다(한 달 약 3회).
  * - 방치해도 공포는 오르지 않는다(추락지와 같다). 놓치면 재료만 놓친다.
- * - 종류: 합금이 시료의 shortageRatio 배보다 적으면 잔해 수집, 아니면 보급품 확보(모자란 쪽을 채운다).
+ * - 종류: 합금이 시료의 shortageRatio 배보다 적으면 합금 수집, 아니면 보급품 확보(모자란 쪽을 채운다).
  * - 보상은 리뷰 7.4 제안(시료 25~35 또는 합금 15~20)의 가운데 값. 성공 보상만 받고 철수·전멸은 현장 회수분만 남는다.
  */
 export const RESOURCE_MISSION = {
@@ -234,8 +234,8 @@ export const RESOURCE_MISSION = {
     supply: { fragment: 1 },
     salvage: { fragment: 2 },
   } as Readonly<Record<ResourceMissionOrigin, Readonly<Record<string, number>>>>,
-  titles: { supply: '보급품 확보', salvage: '잔해 수집' } as Readonly<Record<ResourceMissionOrigin, string>>,
-  sites: { supply: '버려진 보급 창고', salvage: '격추 잔해 지대' } as Readonly<Record<ResourceMissionOrigin, string>>,
+  titles: { supply: '보급품 확보', salvage: '합금 수집' } as Readonly<Record<ResourceMissionOrigin, string>>,
+  sites: { supply: '버려진 보급 창고', salvage: '옛 격전지' } as Readonly<Record<ResourceMissionOrigin, string>>,
 } as const;
 
 /**

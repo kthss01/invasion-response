@@ -227,6 +227,20 @@ export function drawWingPanel(kit: HudKit, state: AirState, bottom: number): voi
   }
 }
 
+/** 미사일 보류 표시 색 (편대 명령 배너와 같은 파랑) */
+const HOLD = '#5aa8ff';
+
+/** 자물쇠 표식 (10×13) */
+function lockIcon(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(x + 1, y, 8, 2);
+  ctx.fillRect(x + 1, y, 2, 6);
+  ctx.fillRect(x + 7, y, 2, 6);
+  ctx.fillRect(x, y + 5, 10, 8);
+  ctx.fillStyle = '#0a0c12';
+  ctx.fillRect(x + 4, y + 7, 2, 4);
+}
+
 /** 미사일 칸과 유인탄 (회피·부스트 판 오른쪽) */
 export function drawMissilePanel(kit: HudKit, state: AirState, x: number, y: number, clock: number): void {
   const c = state.craft[0];
@@ -235,17 +249,33 @@ export function drawMissilePanel(kit: HudKit, state: AirState, x: number, y: num
   ctx.fillStyle = PANEL;
   ctx.fillRect(x, y, w, 84);
   const m = c.missile;
+  const hold = state.missileHold;
+  if (hold) {
+    // 미사일 보류(T): 칸에 파란 테를 두르고 자물쇠와 글로 알린다 (색 하나에만 기대지 않는다)
+    ctx.strokeStyle = HOLD;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, w - 2, 82);
+    lockIcon(ctx, x + w - 52, y + 5, HOLD);
+    kit.label('보류', x + w - 8, y + 16, HOLD, 12, 'right', kit.uiFont);
+  } else if (state.craft.some((k) => k.alive && k.missile)) kit.label('T 보류', x + w - 8, y + 16, MUTED, 10, 'right', kit.uiFont);
   if (m) {
     const manual = m.manual && !state.autoHeavy;
     const locked = c.seek !== null && c.seek.left <= 0;
     const ready = c.missileCooldown <= 0;
+    // 보류 중에도 직접 쏘는 대형은 쏠 수 있다. 자동 미사일은 조준도 발사도 멈춘다
+    const held = hold && !manual;
     kit.label(m.name, x + 8, y + 16, TEXT, 12, 'left', kit.uiFont);
-    const state1 = !ready ? `재장전 ${c.missileCooldown.toFixed(1)}초` : locked ? (manual ? '고정 — R 발사' : '발사') : c.seek ? '고정 중' : '표적 없음';
+    const state1 = !ready ? `재장전 ${c.missileCooldown.toFixed(1)}초` : held ? '발사 멈춤 — T 해제' : locked ? (manual ? '고정 — R 발사' : '발사') : c.seek ? '고정 중' : '표적 없음';
     const hot = ready && locked && manual;
-    kit.label(state1, x + 8, y + 34, hot && Math.floor(clock * 6) % 2 === 0 ? '#ffffff' : hot ? DANGER : ready ? AMBER : MUTED, 11, 'left', kit.uiFont);
-    kit.label(manual ? '[R]' : '자동', x + w - 8, y + 34, manual ? AMBER : MUTED, 11, 'right');
-    const frac = !ready ? 1 - c.missileCooldown / m.reload : c.seek && c.seek.total > 0 ? 1 - c.seek.left / c.seek.total : 0;
-    kit.bar(x + 8, y + 41, w - 16, 5, frac, !ready ? '#5aa8ff' : locked ? DANGER : AMBER);
+    kit.label(state1, x + 8, y + 34, held && ready ? HOLD : hot && Math.floor(clock * 6) % 2 === 0 ? '#ffffff' : hot ? DANGER : ready ? AMBER : MUTED, 11, 'left', kit.uiFont);
+    kit.label(manual ? '[R]' : held ? '멈춤' : '자동', x + w - 8, y + 34, manual ? AMBER : MUTED, 11, 'right');
+    const frac = !ready ? 1 - c.missileCooldown / m.reload : held ? 1 : c.seek && c.seek.total > 0 ? 1 - c.seek.left / c.seek.total : 0;
+    kit.bar(x + 8, y + 41, w - 16, 5, frac, !ready ? '#5aa8ff' : held ? 'rgba(90, 168, 255, 0.4)' : locked ? DANGER : AMBER);
+    if (held && ready) {
+      // 잠긴 막대: 빗금
+      ctx.fillStyle = '#0a0c12';
+      for (let i = 6; i < w - 16; i += 12) ctx.fillRect(x + 8 + i, y + 41, 4, 5);
+    }
   } else kit.label('미사일 없음', x + 8, y + 16, MUTED, 12, 'left', kit.uiFont);
   // 유인탄: 적 미사일이 가까우면 저절로 나간다
   kit.label('유인탄', x + 8, y + 68, MUTED, 11, 'left', kit.uiFont);

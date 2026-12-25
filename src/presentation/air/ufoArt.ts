@@ -3,7 +3,7 @@
 // (낫·세 갈래·열린 고리·마디 갑각·도끼·왕관·두 갈래 바늘). 원작 비행체의 모양을 쓰지 않는다.
 import type { EscortKind } from '../../content/airWaves';
 import type { UfoClass } from '../../squad/contract';
-import { Mesh, cellFor, glow, hash, matte, pose, renderMesh, type Material, type PixelImage } from './airPixels';
+import { Mesh, addOutline, cellFor, glow, hash, matte, pose, renderMesh, type Material, type PixelImage } from './airPixels';
 
 const TAU = Math.PI * 2;
 export const ESCORT_DIRS = 32;
@@ -374,6 +374,175 @@ export function renderBoss(cls: UfoClass, radius: number, frame: number, tilt: n
   const c = Math.cos(t);
   const n = Math.sin(t);
   return renderMesh(bossMesh(cls, radius, frame), [c, 0, n, 0, 1, 0, -n, 0, c], bossCell(radius), { outline: 2, paint: woundPaint(radius, damage, frame) });
+}
+
+// ─── 공중 폭파 조각 ───
+// 격추한 모선 그림(수평, 손상 2단계)을 그대로 여러 덩어리로 갈라 쓴다. 조각이 원래 선체의 색과 무늬를 지닌다.
+
+/** 조각 하나가 도는 그림 수 */
+export const CHUNK_ROTS = 12;
+/** 부서지기 전 선체에 번지는 금의 단계 수 */
+export const CRACK_LEVELS = 3;
+
+/** 조각 하나: 모선 그림 중심에서 본 무게중심(아트 픽셀)과 둘러싸는 반지름 */
+export interface BossChunk {
+  x: number;
+  y: number;
+  r: number;
+}
+
+interface ChunkData {
+  size: number;
+  src: Uint8ClampedArray;
+  /** 픽셀 → 조각 번호 (빈 곳은 -1) */
+  owner: Int8Array;
+  /** 갈라진 금에 닿은 픽셀 */
+  seam: Uint8Array;
+  cell: number;
+  pieces: BossChunk[];
+}
+
+const chunkCache = new Map<string, ChunkData>();
+const SEAM_HOT = [[255, 247, 214], [255, 216, 102], [255, 154, 52]] as const;
+const CHUNK_EDGE = [10, 12, 18] as const;
+
+function chunkData(cls: UfoClass, radius: number): ChunkData {
+  const key = `${cls}:${radius}`;
+  let d = chunkCache.get(key);
+  if (d) return d;
+  const img = renderBoss(cls, radius, 0, 2, 2);
+  const size = img.size;
+  const src = img.data;
+  const solid: number[] = [];
+  for (let i = 0; i < size * size; i++) if (src[i * 4 + 3] > 0) solid.push(i);
+  // 갈라질 자리: 선체 위에서 서로 가장 먼 점들 (가운데 핵에서 시작). 낫·고리 같은 모양에서도 조각이 선체 위에 놓인다
+  const count = Math.max(6, Math.min(10, Math.round(radius / 9)));
+  const mid = size / 2;
+  const far = new Float32Array(solid.length).fill(1e9);
+  const sites: number[] = [];
+  let next = 0;
+  let best = 1e9;
+  solid.forEach((p, k) => {
+    const q = Math.hypot((p % size) - mid, Math.floor(p / size) - mid);
+    if (q < best) {
+      best = q;
+      next = k;
+    }
+  });
+  for (let s = 0; s < count && solid.length > 0; s++) {
+    const site = solid[next];
+    sites.push(site);
+    const sx = site % size;
+    const sy = Math.floor(site / size);
+    let top = -1;
+    solid.forEach((p, k) => {
+      const q = Math.hypot((p % size) - sx, Math.floor(p / size) - sy);
+      if (q < far[k]) far[k] = q;
+      if (far[k] > top) {
+        top = far[k];
+        next = k;
+      }
+    });
+  }
+  const owner = new Int8Array(size * size).fill(-1);
+  for (const p of solid) {
+    const x = p % size;
+    const y = Math.floor(p / size);
+    // 3px 칸마다 거리를 흔들어 깨진 면이 들쭉날쭉하게 한다
+    const jag = (hash(Math.floor(x / 3) + 71, Math.floor(y / 3) + 13) - 0.5) * 7;
+    let at = 0;
+    let near = 1e9;
+    sites.forEach((site, s) => {
+      const q = Math.hypot(x - (site % size), y - Math.floor(site / size)) + (s % 2 ? jag : -jag);
+      if (q < near) {
+        near = q;
+        at = s;
+      }
+    });
+    owner[p] = at;
+  }
+  const seam = new Uint8Array(size * size);
+  for (const p of solid) {
+    const x = p % size;
+    const o = owner[p];
+    const other = (q: number): boolean => owner[q] >= 0 && owner[q] !== o;
+    if ((x > 0 && other(p - 1)) || (x < size - 1 && other(p + 1)) || (p >= size && other(p - size)) || (p < size * (size - 1) && other(p + size))) seam[p] = 1;
+  }
+  const pieces: BossChunk[] = sites.map((_, s) => {
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (const p of solid) {
+      if (owner[p] !== s) continue;
+      sx += p % size;
+      sy += Math.floor(p / size);
+      n++;
+    }
+    const cx = sx / Math.max(1, n);
+    const cy = sy / Math.max(1, n);
+    let r = 1;
+    for (const p of solid) if (owner[p] === s) r = Math.max(r, Math.hypot((p % size) - cx, Math.floor(p / size) - cy));
+    return { x: cx + 0.5 - mid, y: cy + 0.5 - mid, r };
+  });
+  const cell = Math.ceil(Math.max(...pieces.map((p) => p.r))) * 2 + 6;
+  d = { size, src, owner, seam, cell, pieces };
+  chunkCache.set(key, d);
+  return d;
+}
+
+/** 이 모선이 갈라지는 조각 목록과 조각 그림 한 변 (아트 픽셀) */
+export function bossChunks(cls: UfoClass, radius: number): { cell: number; pieces: readonly BossChunk[] } {
+  return chunkData(cls, radius);
+}
+
+/** 조각 하나를 rot 칸만큼 돌린 그림. 깨진 면은 달아올라 있다 */
+export function renderChunk(cls: UfoClass, radius: number, piece: number, rot: number): PixelImage {
+  const d = chunkData(cls, radius);
+  const p = d.pieces[piece];
+  const cell = d.cell;
+  const data = new Uint8ClampedArray(cell * cell * 4);
+  const a = (rot / CHUNK_ROTS) * TAU;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const mid = d.size / 2;
+  for (let y = 0; y < cell; y++) {
+    for (let x = 0; x < cell; x++) {
+      const dx = x + 0.5 - cell / 2;
+      const dy = y + 0.5 - cell / 2;
+      const sx = Math.floor(p.x + mid + dx * cos + dy * sin);
+      const sy = Math.floor(p.y + mid - dx * sin + dy * cos);
+      if (sx < 0 || sy < 0 || sx >= d.size || sy >= d.size) continue;
+      const i = sy * d.size + sx;
+      if (d.owner[i] !== piece) continue;
+      const o = (y * cell + x) * 4;
+      const hot = d.seam[i] ? SEAM_HOT[1 + (hash(sx, sy) > 0.5 ? 1 : 0)] : null;
+      data[o] = hot ? hot[0] : d.src[i * 4];
+      data[o + 1] = hot ? hot[1] : d.src[i * 4 + 1];
+      data[o + 2] = hot ? hot[2] : d.src[i * 4 + 2];
+      data[o + 3] = 255;
+    }
+  }
+  addOutline(data, cell, 1, CHUNK_EDGE);
+  return { size: cell, data };
+}
+
+/** 부서지기 직전 선체에 번지는 금: 갈라질 자리에서 빛이 샌다. level 이 오를수록 가운데에서 바깥으로 퍼진다 */
+export function renderCracks(cls: UfoClass, radius: number, level: number): PixelImage {
+  const d = chunkData(cls, radius);
+  const size = d.size;
+  const data = new Uint8ClampedArray(size * size * 4);
+  const reach = ((level + 1) / CRACK_LEVELS) * size * 0.5;
+  for (let i = 0; i < size * size; i++) {
+    if (!d.seam[i]) continue;
+    const q = Math.hypot((i % size) - size / 2, Math.floor(i / size) - size / 2) + (hash(i % size, Math.floor(i / size)) - 0.5) * 10;
+    if (q > reach) continue;
+    const c = SEAM_HOT[q < reach - size * 0.2 ? 0 : q < reach - size * 0.08 ? 1 : 2];
+    data[i * 4] = c[0];
+    data[i * 4 + 1] = c[1];
+    data[i * 4 + 2] = c[2];
+    data[i * 4 + 3] = 255;
+  }
+  return { size, data };
 }
 
 // ─── 모선 부품 (약점과 위협이 그림에서 보이게) ───

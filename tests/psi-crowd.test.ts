@@ -95,7 +95,7 @@ describe('뱀서 전환 런의 감응 데이터', () => {
     const on = crowdRun(psi);
     const off = createRunState(1, quietBalance(), storyLaunch(CHAPTERS[0], 1, [soldier({ psi })]));
     const max = (s: RunState) => Object.fromEntries(s.squad[0].abilityStates.map((a) => [a.id, a.cooldownMax]));
-    expect(max(on)).toEqual({ psi_rupture: 9, psi_dread: 14, psi_dominate: 35 });
+    expect(max(on)).toEqual({ psi_rupture: 9, psi_dread: 18, psi_dominate: 35 });
     expect(max(off)).toEqual({ psi_rupture: 12, psi_dread: 18, psi_dominate: 35 });
     expect(crowdRun({ level: 3, picks: ['psi_courage', 'psi_ward'] }).squad[0].abilityStates.map((a) => a.cooldownMax)).toEqual([9, 20, 26]);
   });
@@ -237,7 +237,7 @@ describe('정신 파열: 띄웠다 내리꽂기', () => {
 });
 
 describe('용기의 파동', () => {
-  it('70 안에 6기가 붙으면 쓰고, 6초 동안 닿은 적을 1초마다 48 밀어낸다. 보호막은 주지 않는다', () => {
+  it('70 안에 6기가 붙으면 쓰고, 6초 동안 붙은 적을 1초마다 48 밀어낸다. 보호막은 주지 않는다', () => {
     const few = crowdRun(COURAGE);
     only(few, 'psi_courage');
     ring(few, P.courage.nearCount - 1, 60);
@@ -249,6 +249,7 @@ describe('용기의 파동', () => {
     const es = ring(s, P.courage.nearCount, 60);
     const [light] = pack(s, 1, 20, 0);
     const heavy = elite(s, -20, 0);
+    const far = elite(s, 0, 120);
     const shield = s.squad[0].cells!.shield;
     s.squad[0].invuln = 99; // 칸 규칙에서는 맞는 순간 둘레가 밀려난다
     while (of(s, 'psiSteadyPush').length === 0 && s.tick < 30) step(s);
@@ -257,6 +258,12 @@ describe('용기의 파동', () => {
     expect(s.squad[0].cells!.shield).toBe(shield);
     expect(light.fx!.pushX).toBeCloseTo(P.courage.push, 0);
     expect(heavy.fx!.pushX).toBeCloseTo(-P.courage.push * BALANCE.items.pushWeight.elite, 0); // 정예는 덜 밀린다
+    // 붙은 적은 모두, 붙지 않은 적은 하나도 밀리지 않는다
+    const first = of(s, 'psiSteadyPush')[0];
+    expect(first.radius).toBe(s.squad[0].radius + P.courage.reach);
+    expect(first.targets).toBe(s.enemies.filter(isShoved).length);
+    for (const e of s.enemies) expect(isShoved(e), String(e.id)).toBe(Math.hypot(e.x, e.y) <= first.radius! + e.radius);
+    expect(isShoved(far)).toBe(false);
     run(s, 4.4);
     const pushes = of(s, 'psiSteadyPush');
     expect(pushes.length).toBeGreaterThanOrEqual(3);
@@ -550,9 +557,9 @@ describe('여럿과 되풀이', () => {
     expect(casts(s, 'psi_dread')).toHaveLength(1);
     const left = (i: number, id: string) => s.squad[i].abilityStates.find((a) => a.id === id)!.cooldownLeft;
     const caster = casts(s, 'psi_dread')[0].index;
-    expect(left(caster, 'psi_dread')).toBeGreaterThan(13.7);
-    expect(left(1 - caster, 'psi_dread')).toBeGreaterThan(14 * BALANCE.psi.shareMul - 0.3);
-    expect(left(1 - caster, 'psi_dread')).toBeLessThan(14 * BALANCE.psi.shareMul + 0.01);
+    expect(left(caster, 'psi_dread')).toBeGreaterThan(17.7);
+    expect(left(1 - caster, 'psi_dread')).toBeGreaterThan(18 * BALANCE.psi.shareMul - 0.3);
+    expect(left(1 - caster, 'psi_dread')).toBeLessThan(18 * BALANCE.psi.shareMul + 0.01);
     run(s, 5);
     expect(new Set(casts(s, 'psi_rupture').map((c) => c.index)).size).toBe(2);
   });
