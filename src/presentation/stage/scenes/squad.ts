@@ -250,6 +250,8 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
       };
       cue(s, HUDDLE, ease(t, 0.15, 0.65));
       waves(s, t, 3.4, (tt) => horde(tt, -1));
+      // 뒤쪽(위쪽) 지뢰의 폭발은 대원 뒤에 그려 대원을 가리지 않는다
+      for (const [i, [x, y, , oy]] of MINE_RING.entries()) if (oy < 0) blastAt(s, x, y, 18, ease(t, boom(i), boom(i) + 0.55));
       team(s, t, HUDDLE, () => (within(t, 0.15, 0.6) ? { act: { kind: 'throw', k: ease(t, 0.15, 0.6) } } : {}));
       waves(s, t, 3.4, (tt) => horde(tt, 1));
       if (within(t, toss, set)) {
@@ -260,7 +262,7 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
           box(s, INK.ally, px, py, 1, 1);
         }
       }
-      for (const [i, [x, y]] of MINE_RING.entries()) blastAt(s, x, y, 18, ease(t, boom(i), boom(i) + 0.55));
+      for (const [i, [x, y, , oy]] of MINE_RING.entries()) if (oy >= 0) blastAt(s, x, y, 18, ease(t, boom(i), boom(i) + 0.55));
     },
   },
   {
