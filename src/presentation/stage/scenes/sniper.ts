@@ -13,13 +13,13 @@ const HP = '#e9e9f2';
 const REACH = 19;
 
 /** (tx, ty) 를 겨눈 저격병의 총구 자리와 조준 방향 */
-function aimAt(x: number, ground: number, tx: number, ty: number): { mx: number; my: number; aimX: number; aimY: number } {
+export function aimAt(x: number, ground: number, tx: number, ty: number): { mx: number; my: number; aimX: number; aimY: number } {
   const a = Math.atan2(ty - (ground - 7), tx - x);
   return { mx: x + Math.cos(a) * REACH, my: ground - 7 + Math.sin(a) * REACH, aimX: Math.cos(a), aimY: Math.sin(a) };
 }
 
 /** 강화 사격(정밀 사수)의 굵은 저격선: 흰 심에 노란 테, 총구의 섬광. k 0→1 */
-function heavyBeam(s: Stage, x0: number, y0: number, x1: number, y1: number, k: number): void {
+export function heavyBeam(s: Stage, x0: number, y0: number, x1: number, y1: number, k: number): void {
   if (k <= 0 || k >= 1) return;
   if (k < 0.3) {
     line(s, ROUND, x0, y0 - 2, x1, y1 - 2, 5);
@@ -34,7 +34,7 @@ function heavyBeam(s: Stage, x0: number, y0: number, x1: number, y1: number, k: 
 }
 
 /** 조준경의 반짝임: 강화 사격이 준비됐다. k 0→1 로 커졌다 사라지는 네 갈래 별 */
-function glint(s: Stage, x: number, y: number, k: number): void {
+export function glint(s: Stage, x: number, y: number, k: number): void {
   if (k <= 0 || k >= 1) return;
   const r = Math.round(Math.sin(k * Math.PI) * 5);
   const [cx, cy] = [Math.round(x), Math.round(y)];
@@ -67,7 +67,7 @@ function hpBar(s: Stage, x: number, y: number, w: number, now: number, o: { from
 }
 
 /** 걸어오다 from~to 동안 굳어 서는 적 (맞지 않고 멈춘 적). 지금 x 를 돌려준다 */
-function halted(s: Stage, look: LookId, x: number, ground: number, t: number, i: number, speed: number, from: number, to: number): number {
+export function halted(s: Stage, look: LookId, x: number, ground: number, t: number, i: number, speed: number, from: number, to: number): number {
   const walked = t < from ? t : t < to ? from : t - (to - from);
   const px = x - speed * walked;
   s.alien(look, px, ground, { act: 'move', k: walked * 1.8 + hash(i) * 3 });
@@ -131,14 +131,18 @@ function walkingShots(s: Stage, t: number, ground: number, steady: boolean): voi
 
 export const SNIPER_SCENES: readonly SceneArt[] = [
   {
-    // 정밀 사수: 조준경이 반짝이면 준비 끝. 무리 뒤의 정예를 죄어 겨눴다가 빗나가지 않는 굵은 한 발로 쓰러뜨린다
+    // 정밀 사수: 조준경이 반짝이면 준비 끝. 무리 뒤의 정예를 죄어 겨눴다가 빗나가지 않는 굵은 한 발로 쓰러뜨린다.
+    // 그 한 발은 사선에 선 무리를 그대로 뚫고(무리는 다치지 않는다) 표적까지 간다
     id: 'sniper_marksman',
     loop: 2.8,
     still: 1.24,
     draw(s, t) {
       const shot = 1.2;
       for (const [i, [x, y]] of ([[100, 44], [112, 86], [122, 40], [152, 88]] as const).entries()) foe(s, x, y, t, { i, speed: 4 });
-      const elite = foe(s, 138, 69, t, { look: 'trooper', elite: true, speed: 2, hitAt: shot + 0.03, push: [8, 0] });
+      // 사선을 가로막은 무리: 탄이 지나가는 순간 움찔할 뿐 쓰러지지 않는다
+      const blockers = ([[88, 70], [108, 68]] as const).map(([x, y], i) => [x - t * 4, y, i] as const);
+      for (const [x, y, i] of blockers) s.alien('chaser', x, y, { act: 'move', k: t * 2 + i * 0.4 });
+      const elite = foe(s, 142, 69, t, { look: 'trooper', elite: true, speed: 2, hitAt: shot + 0.03, push: [8, 0] });
       s.soldier('sniper', 24, 64, t, { gun: 'sniperRifle', firing: within(t, shot, shot + 0.1) });
       const [mx, my] = [24 + REACH, 57];
       glint(s, 31, 53, ease(t, 0.1, 0.6));
@@ -150,6 +154,8 @@ export const SNIPER_SCENES: readonly SceneArt[] = [
         targetMark(s, elite.x, elite.ground - 12, 22 - ease(t, 0.3, 0.95) * 9, t);
       }
       heavyBeam(s, mx, my, elite.x - 2, my, ease(t, shot, shot + 0.5));
+      // 뚫고 지나간 자리: 무리의 몸에 남는 작은 노란 테 (피해는 없다)
+      for (const [x] of blockers) shockRing(s, INK.target, x, my, 6, ease(t, shot, shot + 0.3));
       shockRing(s, INK.target, elite.x - 2, my, 15, ease(t, shot + 0.02, shot + 0.4));
       sparks(s, elite.x - 2, my, ease(t, shot + 0.02, shot + 0.45), INK.target, 14, 15);
     },

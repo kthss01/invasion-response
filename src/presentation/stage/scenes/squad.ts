@@ -1,6 +1,7 @@
 // 분대 고유 스킬의 장면 (squadSpecialties.ts, id 는 squad_<특기>). 분대 스킬은 파랑과 흰색으로 나타낸다.
 // 한 사람이 아니라 분대가 쓰는 스킬이므로 대원 넷을 함께 세우고, 스킬이 나가는 순간 네 사람의 발밑에서 파란 고리가 함께 퍼진다.
 import type { WeaponKind } from '../../../content/visuals';
+import { SQUAD_SKILL } from '../../../content/squadSpecialties';
 import type { ClassId, GunId } from '../../../squad/contract';
 import { INK, beat, blastAt, bolt, box, cellsBar, chest, ease, easeOut, foe, frost, guardRing, gunTip, hash, killMark, lerp, line, link, lob, pushArrow, ringAt, scorch, shellDrop, shockRing, smooth, sparks, speedLines, targetMark, tracer, within, type SceneArt, type SoldierOpt, type Stage } from '../stage';
 
@@ -22,7 +23,7 @@ const LINE: readonly Member[] = [sniper(14, 47), assault(36, 58), support(14, 71
 /** 쐐기꼴로 달리는 분대 (돌파구) */
 const WEDGE: readonly Member[] = [support(28, 54), sniper(12, 65), assault(46, 66), heavy(28, 79)];
 /** 한가운데 모여 선 분대 (지뢰 고리) */
-const HUDDLE: readonly Member[] = [sniper(52, 55), assault(72, 61), support(52, 73), heavy(72, 81)];
+const HUDDLE: readonly Member[] = [sniper(52, 46), assault(72, 52), support(52, 64), heavy(72, 72)];
 
 function team(s: Stage, t: number, who: readonly Member[], opt?: (m: Member, i: number) => SoldierOpt): void {
   for (const [i, m] of who.entries()) s.soldier(m.cls, m.x, m.g, t, { gun: m.gun, leader: m.lead, ...opt?.(m, i) });
@@ -45,14 +46,17 @@ function waves(s: Stage, t: number, loop: number, draw: (tt: number) => void): v
   s.globalAlpha = 1;
 }
 
-/** 분대 레벨이 올랐다: 머리 위로 솟는 흰 화살표. k 0→1 */
-function levelUp(s: Stage, x: number, ground: number, k: number): void {
+/** 전술을 골랐다: 머리 위로 솟는 전술 카드 한 장 (흰 테, 번개 무늬). 고르는 순간 하얗게 번쩍인다. k 0→1 */
+function tacticCard(s: Stage, x: number, ground: number, k: number): void {
   if (k <= 0 || k >= 1) return;
-  const [cx, y] = [Math.round(x), Math.round(ground - 31 - easeOut(k * 2) * 6)];
-  s.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-  for (const [pad, c] of [[1, INK.dark], [0, INK.white]] as const) {
-    for (let j = 0; j < 4; j++) box(s, c, cx - j - pad, y + j - pad, j * 2 + 1 + pad * 2, 1 + pad * 2);
-    box(s, c, cx - 1 - pad, y + 4 - pad, 3 + pad * 2, 4 + pad * 2);
+  const [x0, y0] = [Math.round(x) - 5, Math.round(ground - 38 - easeOut(k * 2.5) * 5)];
+  s.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
+  box(s, INK.dark, x0 - 1, y0 - 1, 13, 15);
+  box(s, INK.white, x0, y0, 11, 13);
+  if (!within(k, 0.3, 0.42)) {
+    box(s, '#16263a', x0 + 1, y0 + 1, 9, 11);
+    // 번개 무늬
+    for (const [dx, dy, w] of [[6, 2, 2], [5, 3, 2], [4, 4, 2], [3, 5, 5], [6, 6, 2], [5, 7, 2], [4, 8, 2], [3, 9, 2]] as const) box(s, dy < 6 ? INK.white : INK.spark, x0 + dx, y0 + dy, w, 1);
   }
   s.globalAlpha = 1;
 }
@@ -68,13 +72,17 @@ function mine(s: Stage, x: number, y: number, t: number, i: number): void {
   box(s, beat(t, 0.4, i * 0.05) < 0.5 ? INK.white : INK.ally, cx - 1, cy - 1, 2, 2);
 }
 
-/** 지뢰 고리의 지뢰 여덟 개: [x, y, 바깥쪽 x, 바깥쪽 y] */
-const MINE_RING = Array.from({ length: 8 }, (_, i) => {
-  const a = ((i + 0.5) / 8) * Math.PI * 2;
-  const [dx, dy] = [Math.cos(a) * 54, Math.sin(a) * 24];
+/** 지뢰 고리의 가운데와 반지름. 아래쪽 폭발이 화면 밖으로 잘리지 않게 위로 올리고 납작하게 눕혔다 */
+const RING = { x: 62, y: 54, rx: 54, ry: 20 };
+/** 지뢰 고리의 지뢰 (1단계의 수): [x, y, 바깥쪽 x, 바깥쪽 y] */
+const MINE_RING = Array.from({ length: SQUAD_SKILL.sapper.mines[0] }, (_, i) => {
+  const a = ((i + 0.5) / SQUAD_SKILL.sapper.mines[0]) * Math.PI * 2;
+  const [dx, dy] = [Math.cos(a) * RING.rx, Math.sin(a) * RING.ry];
   const d = Math.hypot(dx, dy);
-  return [62 + dx, 65 + dy, dx / d, dy / d] as const;
+  return [RING.x + dx, RING.y + dy, dx / d, dy / d] as const;
 });
+/** 지뢰마다 밟히는 시각. 1단계는 이어 터지지 않으므로 고리를 따라 차례로가 아니라 밟히는 대로 제각각 터진다 */
+const MINE_STEP = [0.34, 0, 0.62, 0.2, 0.78, 0.1, 0.5, 0.9] as const;
 
 export const SQUAD_SCENES: readonly SceneArt[] = [
   {
@@ -83,7 +91,7 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
     loop: 3.4,
     still: 1.6,
     draw(s, t) {
-      const shells = [[64, 60], [81, 54], [98, 64], [115, 56], [132, 65], [149, 58]] as const;
+      const shells = ([[64, 60], [81, 54], [98, 64], [115, 56], [132, 65], [149, 58]] as const).slice(0, SQUAD_SKILL.battery.shells[0]);
       /** i 번째 포탄이 땅에 닿는 시각 */
       const land = (i: number): number => 0.8 + i * 0.22;
       for (const [i, [x, y]] of shells.entries()) {
@@ -168,22 +176,23 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 방전 폭풍: 분대 레벨이 오르는 순간 대원들에게서 번개가 뻗어 적에게 옮겨 붙는다
+    // 방전 폭풍: 전술을 고르는 순간(분대장 머리 위의 전술 카드) 대원들에게서 번개가 뻗어 적에서 적으로 옮겨 붙는다.
+    // 실제로는 스물넷(SQUAD_SKILL.storm.targets)에게 번진다. 화면에는 네 줄기가 넷씩 건너뛰는 열여섯을 그렸다
     id: 'squad_storm',
     loop: 3,
-    still: 0.98,
+    still: 1.02,
     draw(s, t) {
-      const [up, zap, end] = [0.25, 0.75, 1.45];
+      const [up, zap, end] = [0.25, 0.75, 1.5];
       const chains = [
-        [[80, 44], [102, 49], [126, 43]],
-        [[84, 59], [108, 56], [132, 61]],
-        [[78, 73], [104, 71]],
-        [[88, 87], [114, 84]],
+        [[78, 44], [98, 50], [119, 43], [140, 49]],
+        [[82, 59], [103, 55], [124, 61], [146, 56]],
+        [[76, 73], [97, 70], [118, 75], [139, 71]],
+        [[86, 87], [107, 83], [128, 88], [148, 84]],
       ] as const;
-      const hitAt = (j: number): number => zap + j * 0.1;
+      const hitAt = (j: number): number => zap + j * 0.08;
       cue(s, LINE, ease(t, up, up + 0.5));
       waves(s, t, 3, (tt) => {
-        for (const [c, chain] of chains.entries()) for (const [j, [x, y]] of chain.entries()) foe(s, x + 5, y, tt, { i: c * 3 + j, speed: 5, hitAt: hitAt(j), push: [4, 0] });
+        for (const [c, chain] of chains.entries()) for (const [j, [x, y]] of chain.entries()) foe(s, x + 5, y, tt, { i: c * 4 + j, speed: 5, hitAt: hitAt(j), push: [4, 0] });
       });
       team(s, t, LINE);
       const seed = Math.floor(t * 12);
@@ -196,22 +205,24 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
           [px, py] = [qx, qy];
         }
       }
-      for (const [i, m] of LINE.entries()) levelUp(s, m.x, m.g - (m.lead ? 4 : 0), ease(t, up + i * 0.04, up + 0.9));
+      const lead = LINE.find((m) => m.lead)!;
+      tacticCard(s, lead.x, lead.g - 4, ease(t, up - 0.15, up + 0.95));
     },
   },
   {
-    // 지뢰 고리: 분대 둘레에 지뢰 여덟 개를 한꺼번에 묻고, 다가오던 무리가 밟아 고리를 따라 터진다
+    // 지뢰 고리: 분대 둘레에 지뢰 여덟 개를 한꺼번에 묻고, 다가오던 무리가 밟는 대로 하나씩 터진다 (이어 터지는 것은 3단계)
     id: 'squad_sapper',
     loop: 3.4,
-    still: 1.8,
+    still: 1.86,
     draw(s, t) {
       const [toss, set] = [0.38, 0.8];
-      const boom = (i: number): number => 1.5 + i * 0.11;
+      const boom = (i: number): number => 1.45 + MINE_STEP[i % MINE_STEP.length];
+      const last = Math.max(...MINE_RING.map((_, i) => boom(i)));
       for (const [i, [x, y]] of MINE_RING.entries()) if (t >= boom(i)) scorch(s, x, y, 8, 0.5 * (1 - ease(t, 2.9, 3.4)));
       // 지뢰를 잇는 파란 점선 고리
-      if (within(t, set, boom(7))) {
+      if (within(t, set, last)) {
         const flow = Math.floor(t * 10);
-        for (let i = 0; i < 120; i++) if ((i + flow) % 4 < 2) box(s, INK.ally, 62 + Math.cos((i / 120) * Math.PI * 2) * 54, 65 + Math.sin((i / 120) * Math.PI * 2) * 24, 2, 1);
+        for (let i = 0; i < 120; i++) if ((i + flow) % 4 < 2) box(s, INK.ally, RING.x + Math.cos((i / 120) * Math.PI * 2) * RING.rx, RING.y + Math.sin((i / 120) * Math.PI * 2) * RING.ry, 2, 1);
       }
       for (const [i, [x, y]] of MINE_RING.entries()) {
         shockRing(s, INK.ally, x, y, 8, ease(t, set, set + 0.4));
@@ -243,13 +254,13 @@ export const SQUAD_SCENES: readonly SceneArt[] = [
       waves(s, t, 3.4, (tt) => horde(tt, 1));
       if (within(t, toss, set)) {
         for (const [x, y] of MINE_RING) {
-          const [px, py] = lob(64, 50, x, y, ease(t, toss, set), 12);
+          const [px, py] = lob(RING.x + 2, RING.y - 15, x, y, ease(t, toss, set), 12);
           box(s, INK.dark, px - 2, py - 2, 5, 5);
           box(s, INK.steel, px - 1, py - 1, 3, 3);
           box(s, INK.ally, px, py, 1, 1);
         }
       }
-      for (const [i, [x, y]] of MINE_RING.entries()) blastAt(s, x, y, 20, ease(t, boom(i), boom(i) + 0.55));
+      for (const [i, [x, y]] of MINE_RING.entries()) blastAt(s, x, y, 18, ease(t, boom(i), boom(i) + 0.55));
     },
   },
   {

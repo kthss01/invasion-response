@@ -2,3 +2,4 @@
 export { playScene, sceneCanvas, stopScene, type SceneCanvasOpt } from './player';
 export { SCENE_IDS, findScene } from './scenes';
 export { STAGE_H, STAGE_W, type SceneArt } from './stage';
+export { masterySceneId } from './wanted';

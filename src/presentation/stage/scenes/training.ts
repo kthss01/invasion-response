@@ -1,5 +1,6 @@
 // 장교 훈련소 과정의 장면 (research.ts 의 training_*). 전장이 아니라 기지 안이므로 hall 바닥을 쓴다.
 // 가르치는 장교가 한쪽에 서고, 과정이 바꾸는 것(달력, 계급장, 출혈 눈금, 경험치 기둥, 의지의 불꽃, 능력 칸)을 크게 보여 준다.
+import { CLASS_COLORS } from '../../../content/visuals';
 import { INK, beat, box, cellsBar, chevrons, ease, easeOut, hall, hash, healCross, lerp, line, link, ringAt, shockRing, within, type SceneArt, type Stage } from '../stage';
 
 /** 벽의 달력 칸: 남은 작전 수. off 번째부터는 지워진 칸이다 */
@@ -111,30 +112,59 @@ export const TRAINING_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 선발 입대 과정: 줄 선 신병이 계급장을 받는 대로 병과를 얻는다
+    // 선발 입대 과정: 맨몸으로 줄 선 신병이 계급장을 받는 대로 병과를 얻는다 (병과색 발판과 빛기둥, 계급장 아래의 병과색 띠, 병과의 총)
     id: 'training_veteran_intake',
     loop: 3.6,
-    still: 1.58,
+    still: 1.62,
     draw(s, t) {
       hall(s);
       // 신병이 들어온 문
       box(s, '#0a1015', 136, 6, 20, 29);
       box(s, '#22303b', 138, 8, 16, 27);
       box(s, '#2f4352', 138, 8, 16, 1);
-      const line3 = [['assault', 78, 'pumpShotgun'], ['sniper', 104, 'sniperRifle'], ['support', 130, 'assaultRifle']] as const;
+      const line3 = [['assault', 76, 'pumpShotgun'], ['sniper', 103, 'sniperRifle'], ['support', 130, 'assaultRifle']] as const;
       const give = (i: number): number => 0.35 + i;
       const got = (i: number): number => give(i) + 0.45;
-      for (const [i, [, x]] of line3.entries()) shockRing(s, INK.white, x, 70, 15, ease(t, got(i), got(i) + 0.5));
+      const fade = 1 - ease(t, 3.3, 3.6);
+      for (const [i, [cls, x]] of line3.entries()) {
+        const accent = CLASS_COLORS[cls].accent;
+        // 아직 받지 못한 자리: 빈 회색 발판
+        if (t < got(i)) {
+          box(s, INK.dark, x - 10, 75, 21, 5);
+          box(s, '#39424c', x - 9, 76, 19, 3);
+          continue;
+        }
+        // 병과를 얻은 자리: 병과색 발판이 켜지고 빛기둥이 솟았다 스러진다
+        s.globalAlpha = fade;
+        box(s, INK.dark, x - 10, 75, 21, 5);
+        box(s, accent, x - 9, 76, 19, 3);
+        box(s, INK.white, x - 9, 76, 19, 1);
+        const k = ease(t, got(i), got(i) + 0.6);
+        if (k < 1) {
+          s.globalAlpha = (1 - k) * 0.75;
+          box(s, accent, x - 8, 30, 17, 46);
+          box(s, INK.white, x - 3, 30, 7, 46);
+        }
+        s.globalAlpha = 1;
+        shockRing(s, accent, x, 74, 17, ease(t, got(i), got(i) + 0.5));
+      }
       s.soldier('heavy', 30, 74, t, { officer: 2, gun: 'hmg', act: line3.some((_, i) => within(t, give(i) - 0.1, give(i) + 0.3)) ? { kind: 'psi', k: 0.4 } : null });
       for (const [i, [cls, x, gun]] of line3.entries()) {
-        if (t < got(i)) s.soldier('rookie', x, 74, t, { face: -1, n: i });
+        if (t < got(i) || t > 3.45) s.soldier('rookie', x, 74, t, { face: -1, n: i });
         else s.soldier(cls, x, 74, t, { face: -1, gun, hitFlash: t < got(i) + 0.1 });
       }
-      for (const [i, [, x]] of line3.entries()) {
+      for (const [i, [cls, x]] of line3.entries()) {
         const k = ease(t, give(i), got(i));
+        if (t > 3.45) continue;
         // 장교의 손에서 날아간 계급장이 머리 위에 내려앉는다
         if (k > 0 && k < 1) chevrons(s, lerp(26, x, k), lerp(50, 42, k) - Math.sin(k * Math.PI) * 9, 1, INK.white, 4);
-        else if (k >= 1) chevrons(s, x, 42 - (t < got(i) + 0.3 ? 2 : 0), 1, INK.white, 4);
+        else if (k >= 1) {
+          const y = 41 - (t < got(i) + 0.3 ? 2 : 0);
+          chevrons(s, x, y, 1, INK.white, 4);
+          // 계급장 아래의 병과색 띠
+          box(s, INK.dark, x - 6, y + 5, 13, 4);
+          box(s, CLASS_COLORS[cls].accent, x - 5, y + 6, 11, 2);
+        }
       }
     },
   },
