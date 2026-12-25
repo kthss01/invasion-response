@@ -440,7 +440,7 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
     if (s.classChoiceReady) promo.append(el('span', 'chip goal class-ready', '병과 선택 대기 — 병영에서'));
   }
   if (s.suitKept === false && s.outcome !== 'kia') promo.append(el('span', 'chip debrief-wounded', '슈트를 잃었다 — 정비소에서 다시 만든다'));
-  if (s.psiLevelUp) promo.append(el('span', 'chip goal psi-level-up', `감응 ${s.psiLevelUp}단계 — 능력 선택은 병영에서`));
+  if (s.psiLevelUp) promo.append(el('span', 'chip goal psi-level-up', `감응 ${s.psiLevelUp}단계 — 병영에서 고른다`, { title: '감응 능력은 병영의 강화 창에서 고른다' }));
   if (fatigueStage(s.fatigue).id !== 'fresh') promo.append(fatigueTag(s)!);
   // 고를 능력이 남은 대원은 귀환 결과에서 바로 스킬 트리로 간다 (결정 54)
   if (s.abilityChoiceReady && onSkillTree) {
@@ -455,10 +455,10 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   return row;
 }
 
-const LOOT_NOTES: Record<MissionReport['outcome'], string> = {
-  success: '회수반이 현장에 남은 것까지 모두 거뒀다',
+/** 회수반이 가지 못한 까닭 (성공이면 회수반 줄이 대신 나온다) */
+const LOOT_NOTES: Record<Exclude<MissionReport['outcome'], 'success'>, string> = {
   aborted: '철수 — 현장에 남은 전리품은 포기했다',
-  failed: '분대 전멸 — 전리품을 회수하지 못했다',
+  failed: '전리품을 회수하지 못했다',
 };
 
 /** 전리품 한 칸: 그림과 개수. 이름은 가리키면 나오고 보조 기술에는 그대로 읽힌다 */
@@ -473,8 +473,7 @@ function lootChip(key: string, n: number): HTMLElement {
 
 /** 회수 전리품: 확보(대원 수거) 줄 + 회수반 수거 줄 + 결과별 안내 */
 function lootSection(view: DebriefView): HTMLElement {
-  const sec = el('section', 'debrief-loot');
-  sec.append(el('h3', 'debrief-h', '전리품'));
+  const sec = el('section', 'debrief-loot', undefined, { 'aria-label': '전리품' });
   const row = (label: string, entries: [string, number][], cls: string): void => {
     const r = el('div', `debrief-loot-row ${cls}`);
     r.append(el('span', 'debrief-k', label));
@@ -484,19 +483,19 @@ function lootSection(view: DebriefView): HTMLElement {
     r.append(list);
     sec.append(r);
   };
-  row('대원이 확보', view.loot.secured, 'secured');
-  if (view.outcome === 'success') row('회수반 수거', view.loot.recovered, 'recovered');
-  sec.append(el('p', 'debrief-loot-note', LOOT_NOTES[view.outcome]));
+  row('전리품 · 대원이 확보', view.loot.secured, 'secured');
+  if (view.outcome === 'success') row('전리품 · 회수반이 현장에서 수거', view.loot.recovered, 'recovered');
+  else sec.append(el('p', 'debrief-loot-note', LOOT_NOTES[view.outcome]));
   return sec;
 }
 
 /** 누적 레벨의 혜택 그림: 고유 스킬은 장면, 전술 혜택은 그 전술 아이콘, 나머지는 뜻이 가까운 아이콘 */
-function perkArt(def: SquadLevelDef, specialty: SquadSpecialtyId, emblem: SquadEmblemId, host: HTMLElement): { art: HTMLElement; title: string; text: string } {
+function perkArt(def: SquadLevelDef, specialty: SquadSpecialtyId, emblem: SquadEmblemId, host: HTMLElement): { art: HTMLElement; title: string; text: string; tag?: string } {
   const spec = findSquadSpecialty(specialty);
   const before = squadPerks(def.level - 1);
   const now = squadPerks(def.level);
   if (spec && now.skillRank !== before.skillRank) {
-    return { art: sceneCanvas(`squad_${spec.id}`, host, { autoplay: true }), title: `${def.name} — ${spec.skill.name}`, text: spec.skill.ranks[now.skillRank - 1] };
+    return { art: sceneCanvas(`squad_${spec.id}`, host, { autoplay: true }), tag: def.name, title: spec.skill.name, text: spec.skill.ranks[now.skillRank - 1] };
   }
   const icon = (c: HTMLElement): HTMLElement => {
     const wrap = el('span', 'db-icon big', undefined, { 'aria-hidden': 'true' });
@@ -526,8 +525,8 @@ function squadSection(view: DebriefView): HTMLElement | null {
   const line = el('p', 'debrief-squad');
   line.append(
     el('strong', undefined, q.name),
-    el('span', 'debrief-squad-record', `${q.sorties}번째 출격 · 성공 ${q.successes}회 · 누적 처치 ${q.kills}`),
-    el('span', q.benefit ? 'debrief-squad-benefit on' : 'debrief-squad-benefit', q.benefit ? '✓ 분대 혜택을 받았다' : q.mixed ? '다른 대원이 섞여 분대 혜택 없이 출격했다' : '분대 혜택 없이 출격했다'),
+    el('span', 'debrief-squad-record', `${q.sorties}번째 출격 · 성공 ${q.successes}회 · 처치 ${q.kills.toLocaleString('en-US')}`),
+    el('span', q.benefit ? 'debrief-squad-benefit on' : 'debrief-squad-benefit', q.benefit ? '✓ 분대 혜택을 받았다' : '분대 혜택 없이 출격했다'),
   );
   head.append(squadEmblem(q.emblem), line);
   if (spec) head.append(el('span', 'ui-tag debrief-specialty', spec.name, { title: `분대 특기: ${spec.name} — ${spec.line}` }));
@@ -591,7 +590,7 @@ function squadSection(view: DebriefView): HTMLElement | null {
       const box = el('div', 'debrief-unlock');
       const perk = perkArt(def, q.specialty, q.emblem, box);
       const text = el('div', 'debrief-unlock-text');
-      text.append(el('span', 'debrief-unlock-tag', `누적 레벨 ${def.level} — 새 혜택`), el('strong', undefined, perk.title), el('span', undefined, perk.text));
+      text.append(el('span', 'debrief-unlock-tag', `누적 레벨 ${def.level} — ${perk.tag ?? '새 혜택'}`), el('strong', undefined, perk.title), el('span', undefined, perk.text));
       box.append(perk.art, text);
       sec.append(box);
     }
@@ -666,6 +665,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: D
   const side = el('aside', 'debrief-side');
   const squad = squadSection(view);
   if (squad) side.append(squad);
+  else side.append(el('p', 'debrief-nosquad', '한 분대로 나간 작전이 아니라 분대 기록과 누적 점수는 쌓이지 않았다'));
   side.append(lootSection(view));
   body.append(list, side);
   scroll.append(body);

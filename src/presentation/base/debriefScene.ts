@@ -160,6 +160,9 @@ function paint(g: CanvasRenderingContext2D, outcome: Outcome, t: number, bare: b
   } else {
     dropship(r, SHIP_X, t, outcome === 'aborted');
     if (outcome === 'aborted') {
+      // 기수의 탐조등이 분대 쪽 땅을 비춘다
+      for (let y = 0; y < 24; y++) r(SHIP_X - 2 - y * 3.4, GROUND - 20 + y, 6 + y * 2.4, 1, '#cfe6ff', 0.11);
+      r(SHIP_X - 112, GROUND + 3, 78, 3, '#cfe6ff', 0.14);
       // 날개 바람에 이는 먼지
       for (let i = 0; i < 12; i++) {
         const out = (i * 9 + t * 22) % 70;

@@ -10,7 +10,7 @@ import type { ClassId, MissionReport, RankIndex, SoldierRecord, SoldierRunOutcom
 import { soldierPortrait } from '../sprites';
 import { DebriefScreen, buildDebrief, type DebriefView } from './debrief';
 
-export const DEBRIEF_PREVIEWS = ['all-back', 'hurt', 'wiped', 'timeout', 'rookies', 'full', 'mixed', 'enhanced', 'bare', 'aborted'] as const;
+export const DEBRIEF_PREVIEWS = ['all-back', 'hurt', 'wiped', 'timeout', 'rookies', 'full', 'officer', 'mixed', 'enhanced', 'bare', 'aborted'] as const;
 export type DebriefPreviewId = (typeof DEBRIEF_PREVIEWS)[number];
 
 /** [병과, 계급, 결과, 처치, 사격, 명중, 쓰러짐, 잃은 칸, 진급 계급(없으면 그대로)] */
@@ -70,10 +70,10 @@ const SETUPS: Record<DebriefPreviewId, Setup> = {
       after[1].xp = RANK_XP[1];
     },
   },
-  // 여섯 명, 진급 셋(첫 장교 하나), 누적 레벨이 올라 고유 스킬이 자란다
+  // 여섯 명, 진급 셋, 누적 레벨이 올라 고유 스킬이 자란다
   full: {
     title: '둥지 정찰 「깊은 틈」', outcome: 'success', timeSec: 688, squadLevel: 26, loot: true,
-    lines: [['assault', 3, 'ok', 880, 5200, 2600, 0, 2, 4], ['heavy', 4, 'ok', 1420, 9100, 6300, 0, 1], ['sniper', 5, 'ok', 310, 420, 399, 0, 0, 6], ['support', 2, 'wounded', 190, 1500, 990, 1, 3, 3], ['assault', 2, 'ok', 610, 4100, 1900, 0, 0], ['heavy', 1, 'ok', 402, 3900, 2100, 0, 1]],
+    lines: [['assault', 4, 'ok', 880, 5200, 2600, 0, 2, 5], ['heavy', 4, 'ok', 1420, 9100, 6300, 0, 1], ['sniper', 5, 'ok', 310, 420, 399, 0, 0, 6], ['support', 2, 'wounded', 190, 1500, 990, 1, 3, 3], ['assault', 2, 'ok', 610, 4100, 1900, 0, 0], ['heavy', 1, 'ok', 402, 3900, 2100, 0, 1]],
     squad: ['번개 분대', 'spark', 'battery', 112, 36, false],
     dress: (before, after) => {
       after[0].abilities = [...after[0].abilities, 'assault_spearhead'];
@@ -81,6 +81,12 @@ const SETUPS: Record<DebriefPreviewId, Setup> = {
       after[4].fatigue = 85;
       after[1].fatigue = 55;
     },
+  },
+  // 병장이 소위가 되어 처음으로 지휘 명령을 내린다
+  officer: {
+    title: '교두보 확보 「첫 깃발」', outcome: 'success', timeSec: 430, squadLevel: 20, loot: true,
+    lines: [['assault', 3, 'ok', 700, 4300, 2200, 0, 2, 4], ['heavy', 3, 'ok', 910, 6100, 4000, 0, 1], ['sniper', 2, 'ok', 160, 220, 190, 0, 0], ['support', 2, 'ok', 105, 900, 600, 0, 0], ['assault', 1, 'wounded', 210, 1900, 800, 1, 3]],
+    squad: ['번개 분대', 'spark', 'storm', 200, 30, false],
   },
   // 다른 분대 대원이 섞여 혜택이 꺼지고 점수가 절반이다
   mixed: {
