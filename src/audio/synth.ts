@@ -77,12 +77,15 @@ export interface NoiseOpts {
   q?: number;
   /** 0보다 크면 이 주파수(Hz)의 사각파로 음량을 끊어 지직거리는 전기음을 만든다 */
   crackle?: number;
+  /** 1초 잡음 버퍼를 되풀이한다. 없으면 0.6초가 넘는 잡음은 중간에 끊길 수 있다 (바람·불·분사처럼 이어지는 소리) */
+  loop?: boolean;
 }
 
 export function noise(c: Ctx, out: AudioNode, o: NoiseOpts): void {
   const t = o.t ?? 0;
   const src = c.createBufferSource();
   src.buffer = noiseBuffer(c);
+  if (o.loop) src.loop = true;
   let node: AudioNode = src;
   if (o.filter) {
     const f = c.createBiquadFilter();

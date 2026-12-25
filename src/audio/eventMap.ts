@@ -72,6 +72,12 @@ export interface AudioEventLike {
   readonly cause?: string;
   /** 탑승 때 업고 탄 대원 index, 없으면 -1 */
   readonly carried?: number;
+  /** 연달아 나가는 것의 몇 번째인가 (squadVolley·mechGrenade, 1부터)와 모두 몇 개인가 */
+  readonly shot?: number;
+  readonly of?: number;
+  /** 지휘를 이어받은 대원 index, 없으면 -1. 원래 분대장이 돌아왔으면 back (commandHandover) */
+  readonly to?: number;
+  readonly back?: boolean;
 }
 
 export interface SoldierView {
@@ -112,6 +118,8 @@ export interface RunView {
   readonly tick?: number;
   /** 작전 장소 ID (전장 지형과 같은 이름, 환경음) */
   readonly site?: string;
+  /** 지휘 (18 문서 4절): 지금 지휘하는 대원 index(공백이면 -1), 공백이 끝나기까지 남은 시간(초) */
+  readonly command?: { readonly index: number; readonly handover: number } | null;
 }
 
 export interface SoundRequest {
@@ -159,6 +167,29 @@ const LOOT_COMBO_GAP = 0.6;
 /** 뱀서 전환 [잠정]: 조각 줍기와 연쇄 폭발 소리의 최소 간격(초) */
 const SHARD_GAP = 0.06;
 const TACTIC_BLAST_GAP = 0.12;
+/** 분대 고유 스킬 (18 문서 3절). 파동(squadWave)·번개(squadArc)는 몸통 소리가 대신한다 */
+export const SQUAD_SKILL_SOUND: Readonly<Record<string, SoundId>> = {
+  battery: 'squad_battery',
+  breach: 'squad_breach',
+  storm: 'squad_storm',
+  sapper: 'squad_sapper',
+  frost: 'squad_frost',
+  drill: 'squad_drill',
+};
+/** 합동 사격: 한 발마다 살짝 높아지고 마지막 발은 크게 [잠정] */
+const VOLLEY_STEP = 0.05;
+const VOLLEY_LAST_GAIN = 1.2;
+/** 공병 3단계의 넓은 지뢰(반경 120)는 낮고 크게 [잠정] */
+const BIG_MINE = 90;
+/** 지휘 명령 (18 문서 4절) */
+export const ORDER_SOUND: Readonly<Record<string, SoundId>> = {
+  order_charge: 'order_charge',
+  order_fire: 'order_fire',
+  order_focus: 'order_focus',
+  order_hold: 'order_hold',
+  order_cover: 'order_cover',
+  order_link: 'order_link',
+};
 /** 전술을 쏘아 올리는 소리 (결정 100) */
 const TACTIC_LAUNCH: Record<string, SoundId> = { barrage: 'tactic_call', seekers: 'tactic_launch', gravityWell: 'tactic_well', flameRing: 'tactic_flame' };
 /** 조각을 이어 주울 때 xp_pickup 변형의 순서. 끝없이 주워도 최고음에 붙지 않게 음계를 오르내린다 */
@@ -229,6 +260,7 @@ const SIMPLE: Record<string, SoundId> = {
   soldierRevived: 'revive',
   smokeDeployed: 'smoke_pop',
   flashBurst: 'flash_bang',
+  orderHeld: 'order_held', // 버텨라: 쓰러질 공격을 버텼다
   // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
   dropshipInbound: 'dropship_inbound',
   dropshipLanded: 'dropship_land',
@@ -248,14 +280,8 @@ const SILENT_EVENTS = new Set([
   'scanPulse', // 같은 틱의 itemUsed 가 소리를 낸다
   'plateDeployed', // 같은 틱의 itemUsed 가 소리를 낸다
   'geneTriggered', // 예비 심장은 soldierRevived 가 소리를 내고, 나머지는 전용 소리가 아직 없다
-  'squadSkill', // 18 문서의 새 이벤트: 소리는 소리 작업에서 붙인다
-  'squadWave',
+  'squadWave', // 돌파의 파동, 전술 폭풍의 번개: 같은 틱의 squadSkill 이 몸통에 담아 낸다
   'squadArc',
-  'squadVolley',
-  'commandOrder',
-  'commandHandover',
-  'orderMoved',
-  'orderHeld',
   'orderBlocked',
   'mechBlock', // 기갑병 (18 문서 5절)
   'mechSlam',
@@ -349,6 +375,8 @@ export function abilitySound(abilityId: string | undefined): SoundId | null {
   return Object.prototype.hasOwnProperty.call(ABILITY_SOUND, abilityId) ? (ABILITY_SOUND[abilityId] ?? null) : 'ability_generic';
 }
 
+/** 표적 지시가 옮겨 갈 때 표적 지정음의 높이 [잠정] */
+const ORDER_MOVED_RATE = 1.19;
 /** 선봉 가득 참은 돌입과 같은 소리를 높게 낸다 */
 const SPEARHEAD_RATE = 1.26;
 /** 치고 빠지기는 재빠른 몸놀림과 같은 질주 소리를 조금 높게 */
@@ -414,6 +442,11 @@ export const HANDLED_EVENTS: readonly string[] = [
   'tacticArc',
   'tacticLaunch',
   'tacticCombo',
+  'squadSkill',
+  'squadVolley',
+  'commandOrder',
+  'commandHandover',
+  'orderMoved',
   'runEnded',
   'abilityTriggered',
   'extractionCalled',
@@ -657,6 +690,8 @@ export class RunAudioDirector {
   private phaseEvents = false;
   /** 이번 프레임에 장전 단계 이벤트를 받았는가 (받으면 예전 장전음 추정은 쉰다) */
   private stepDriven = false;
+  /** 지난 프레임에 지휘하던 대원 index (-1 = 없음). 지휘 공백은 이벤트가 없어 상태에서 읽는다 */
+  private commander = -1;
 
   reset(): void {
     this.lastPhase = '';
@@ -671,6 +706,7 @@ export class RunAudioDirector {
     this.chain.reset();
     this.radioLast.clear();
     this.radioRecent = [];
+    this.commander = -1;
   }
 
   /** 장전 무전 잡음을 낼 수 있는가 (대원당 간격·동시 개수) */
@@ -809,6 +845,16 @@ export class RunAudioDirector {
           if (run.phase === 'levelup') out.push({ id: 'card_select' });
           break;
         case 'tacticBlast':
+          // 분대 스킬의 포탄·지뢰는 전술 폭발과 간격을 나눠 쓰지 않는다 (묻히지 않게)
+          if (ev.src === 'squadShell') {
+            out.push({ id: 'squad_shell', ...place(ev.x, ev.y) });
+            break;
+          }
+          if (ev.src === 'squadMine') {
+            const at = place(ev.x, ev.y);
+            out.push({ id: 'squad_mine', ...at, ...((ev.radius ?? 0) > BIG_MINE ? { rate: 0.8, gain: (at.gain ?? 1) * 1.25 } : {}) });
+            break;
+          }
           if (time - this.tacticBlastAt < TACTIC_BLAST_GAP && time >= this.tacticBlastAt) break;
           this.tacticBlastAt = time;
           out.push({ id: ev.src === 'shell' || ev.src === 'well' || ev.src === 'drill' ? 'tactic_shell' : 'chain_pop', ...place(ev.x, ev.y) });
@@ -827,6 +873,31 @@ export class RunAudioDirector {
         }
         case 'tacticCombo':
           out.push({ id: 'tactic_combo' });
+          break;
+        // 분대 스킬은 분대 한가운데, 곧 듣는 자리에서 난다
+        case 'squadSkill': {
+          const id = SQUAD_SKILL_SOUND[String(ev.id)];
+          if (id) out.push({ id });
+          break;
+        }
+        case 'squadVolley': {
+          const shot = ev.shot ?? 1;
+          out.push({ id: 'squad_volley', rate: 1 + VOLLEY_STEP * (shot - 1), ...(shot === ev.of ? { gain: VOLLEY_LAST_GAIN } : {}) });
+          break;
+        }
+        case 'commandOrder': {
+          const id = ORDER_SOUND[String(ev.id)];
+          if (id) out.push({ id, ...place(ev.x, ev.y) });
+          break;
+        }
+        // 이어받을 대원이 없으면(to -1) 지휘 공백 소리가 이미 알렸다
+        case 'commandHandover':
+          if (ev.back) out.push({ id: 'command_back', ...place(ev.x, ev.y) });
+          else if ((ev.to ?? -1) >= 0) out.push({ id: 'command_acting', ...place(ev.x, ev.y) });
+          break;
+        // 표적 지시가 다음 표적으로 옮겨 감: 저격 표적 지정음을 조금 높게
+        case 'orderMoved':
+          out.push({ id: 'ability_mark', rate: ORDER_MOVED_RATE });
           break;
         case 'runEnded':
           out.push({ id: endSound(ev.outcome) });
@@ -888,6 +959,11 @@ export class RunAudioDirector {
     if (run.phase === 'playing') {
       this.bleedTicks(run, out, place);
       this.reloadTicks(run, out, stops, place, time);
+    }
+    // 지휘 공백: 지휘하던 대원이 쓰러졌다. 수송기에 탄 것이면 남은 시간이 0 이라 알리지 않는다
+    if (run.command) {
+      if (this.commander >= 0 && run.command.index < 0 && run.command.handover > 0) out.push({ id: 'command_lost' });
+      this.commander = run.command.index;
     }
     if (steps) for (const st of steps) this.reloadStep(st, out, stops, place);
 

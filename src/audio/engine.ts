@@ -309,10 +309,11 @@ export class AudioEngine {
     g.gain.value = gain;
     src.connect(g);
     this.route(c, this.distance(c, g, opts.far), def.bus, opts.pan, def.alert === true);
+    const hold = def.hold ?? (def.dur * (def.alert ? 0.7 : 0.5)) / rate;
     if (def.alert) {
-      this.duck(this.sfxBody, MIX.alertBodyDb, def.dur * 0.7 / rate);
-      this.duck(this.musicDuck, MIX.duckDb * (def.duck ?? MIX.alertDuck), def.dur * 0.7 / rate);
-    } else if (def.duck) this.duck(this.musicDuck, MIX.duckDb * def.duck, def.dur * 0.5 / rate);
+      this.duck(this.sfxBody, MIX.alertBodyDb, hold);
+      this.duck(this.musicDuck, MIX.duckDb * (def.duck ?? MIX.alertDuck), hold);
+    } else if (def.duck) this.duck(this.musicDuck, MIX.duckDb * def.duck, hold);
     if (opts.key) {
       const key = opts.key;
       this.stop(key);
