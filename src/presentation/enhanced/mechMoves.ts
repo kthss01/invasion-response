@@ -639,15 +639,22 @@ function lobbed(ctx: Ctx, sh: Shell, k: number): void {
   const [gx, gy, h] = at(k);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.fillRect(snap(gx) - PX * 2, snap(gy + 4) - PX, PX * 4, PX * 2);
-  // 꼬리: 탄 바로 뒤는 달아오른 주황, 멀수록 회색 연기로 넓어진다
-  for (let i = 8; i >= 1; i--) {
-    const q = k - i * 0.075;
-    if (q <= 0) continue;
-    const [tx, ty, th] = at(q);
-    ctx.globalAlpha = 0.9 * (1 - i / 9);
-    ctx.fillStyle = i <= 2 ? MECH_INK.hotCore : i <= 4 ? MECH_INK.hot : '#b9b5ab';
-    const w = PX * (i <= 4 ? 2 : 3);
-    ctx.fillRect(snap(tx) - w / 2, snap(ty - th) - w / 2, w, w);
+  // 꼬리: 탄 바로 뒤는 달아오른 주황, 멀수록 회색 연기로 넓어진다.
+  // 띄엄띄엄한 점은 무리 위에서 보이지 않았다: 포물선을 따라 이어진 세 토막으로 긋고 어두운 받침을 깐다
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  for (const [from, to, w, color, alpha] of [[0.24, 0, 8, MECH_INK.dark, 0.5], [0.46, 0.2, 6, '#b9b5ab', 0.5], [0.22, 0.08, 4, MECH_INK.hot, 0.95], [0.1, 0, 3, MECH_INK.hotCore, 1]] as const) {
+    if (k - to <= 0) continue;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const [tx, ty, th] = at(Math.max(0, k - from + ((from - to) * i) / 6));
+      if (i === 0) ctx.moveTo(tx, ty - th);
+      else ctx.lineTo(tx, ty - th);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.stroke();
   }
   ctx.globalAlpha = 1;
   const x = snap(gx);

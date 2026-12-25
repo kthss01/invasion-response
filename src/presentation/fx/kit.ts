@@ -4,6 +4,7 @@ import { drawDisc, drawSplat, SPLAT_VARIANTS } from './bake';
 import { ParticlePool, type ParticleInit } from './particles';
 import { fxCount, fxRand, fxRange } from './rand';
 import { fxLimits, MAX_PARTICLES } from './settings';
+import { crowd } from '../shift/crowd';
 
 const PX = PIXEL.wuPerPx;
 export const snapPx = (v: number): number => Math.round(v / PX) * PX;
@@ -202,12 +203,21 @@ export class FxKit {
       drawDisc(ctx, s.color, s.x, s.y, s.r * (0.6 + 0.6 * t));
     }
     ctx.globalAlpha = 1;
+    // 무리가 수백일 때: 옅은 색 고리는 희끄무레한 적의 몸에 묻힌다. 굵은 고리에는 어두운 받침을 먼저 깔아 읽히게 한다
+    const inked = crowd() > 0;
     for (const r of this.rings) {
       const t = 1 - r.life / r.max;
-      ctx.strokeStyle = `rgba(${r.rgb}, ${(0.85 * (1 - t)).toFixed(2)})`;
-      ctx.lineWidth = r.width * (1 - t) + 1;
+      const rr = r.r * (0.3 + 0.7 * Math.sqrt(t));
+      const w = r.width * (1 - t) + 1;
       ctx.beginPath();
-      ctx.arc(r.x, r.y, r.r * (0.3 + 0.7 * Math.sqrt(t)), 0, Math.PI * 2);
+      ctx.arc(r.x, r.y, rr, 0, Math.PI * 2);
+      if (inked && r.width >= 4) {
+        ctx.strokeStyle = `rgba(5, 8, 12, ${(0.6 * (1 - t)).toFixed(2)})`;
+        ctx.lineWidth = w + 4;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(${r.rgb}, ${(0.85 * (1 - t)).toFixed(2)})`;
+      ctx.lineWidth = w;
       ctx.stroke();
     }
     const bright = fxLimits().flash;
