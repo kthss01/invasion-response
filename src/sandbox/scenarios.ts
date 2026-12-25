@@ -166,7 +166,13 @@ const SWARM: SceneEnemy[] = [g('chaser', 60, 'near'), g('chaser', 60), g('runner
 const CARD_PLACES = ['farmland', 'downtown', 'suburb', 'industrial', 'forest', 'research'] as const;
 
 /** 스킬이 곧 나가는 무리: 둘러싼 척후체와 정예 하나 */
-const SKILL_CROWD: SceneEnemy[] = [g('chaser', 40, 'near'), g('chaser', 60), g('runner', 30, 'far'), g('brute', 1, 'mid', true)];
+const SKILL_CROWD: SceneEnemy[] = [g('chaser', 40, 'near'), g('chaser', 60), g('chaser', 60, 'far'), g('chaser', 60, 'far'), g('brute', 1, 'mid', true)];
+
+/** 코앞까지 몰려 다치는 무리: 둘러싸이거나 다쳐야 나가는 스킬과 명령이 쓴다 */
+const PRESS_CROWD: SceneEnemy[] = [g('chaser', 60, 'near'), g('chaser', 60, 'near'), g('chaser', 60), g('runner', 60), g('brute', 8), g('chaser', 60, 'far')];
+
+/** 정예가 이어서 오는 무리: 강한 적을 노리는 명령이 쓴다 */
+const ELITE_CROWD: SceneEnemy[] = [g('chaser', 40, 'near'), g('chaser', 40), g('brute', 3, 'mid', true), g('brute', 4, 'far', true)];
 
 /** 분대 고유 스킬 여섯 장 (18 문서 2절). 누적 레벨 7이라 스킬이 3단계다 */
 const SPECIALTY_CARDS: SandboxScenario[] = SQUAD_SPECIALTIES.map((s, i) => ({
@@ -177,8 +183,8 @@ const SPECIALTY_CARDS: SandboxScenario[] = SQUAD_SPECIALTIES.map((s, i) => ({
   line: `${s.line}. ${s.skill.when} "${s.skill.name}" 스킬이 저절로 나간다.`,
   watch: ['스킬이 나가는 순간이 눈에 띄는지', '다른 특기의 분대와 싸우는 방법이 달라지는지', '시험 규칙에서 분대 누적 레벨을 1·4·7로 바꾸면 스킬이 자라는지'],
   apply: (c) => ground(c, `squad-${s.id}`, {
-    place: CARD_PLACES[i], squad: midSquad('laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
-    specialty: s.id, squadGrade: 7, scene: { startSec: 60, enemies: SKILL_CROWD },
+    place: CARD_PLACES[i], squad: midSquad(s.id === 'breach' || s.id === 'frost' ? 'conventional' : 'laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
+    specialty: s.id, squadGrade: 7, scene: { startSec: 60, enemies: s.id === 'breach' || s.id === 'frost' ? PRESS_CROWD : SKILL_CROWD },
   }),
 }));
 
@@ -206,7 +212,7 @@ const COMMAND_CARDS: SandboxScenario[] = COMMAND_ORDER_LIST.map((o, i) => ({
   watch: ['누가 어떤 명령을 내렸는지 보이는지', '명령이 걸린 몇 초 동안 분대가 달라지는지', '분대장이 쓰러지면 병장이 지휘를 이어받는지'],
   apply: (c) => ground(c, `command-${o.role}`, {
     place: CARD_PLACES[(i + 3) % CARD_PLACES.length], squad: commandSquad(o), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
-    commandOrders: true, scene: { startSec: 60, hp: o.role === 'support' ? 34 : 100, enemies: SKILL_CROWD },
+    commandOrders: true, scene: { startSec: 60, hp: o.role === 'support' ? 34 : 100, enemies: o.role === 'support' ? PRESS_CROWD : o.role === 'sniper' ? ELITE_CROWD : SKILL_CROWD },
   }),
 }));
 
@@ -616,7 +622,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     id: 'mission-recover',
     lab: 'ground',
     group: 'missions',
-    name: '잔해 회수',
+    name: '회수',
     line: '흩어진 잔해를 모아 후송기 도착을 기다린다.',
     watch: ['잔해 방향 안내', '모으는 동안의 적 압박', '후송기 도착 시각'],
     apply: (c) => ground(c, 'mission-recover', { place: 'industrial', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),

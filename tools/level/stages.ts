@@ -10,7 +10,7 @@ import { findGene } from '../../src/content/genes';
 import { mechOptions } from '../../src/content/mech';
 import { FOUNDRY_PROJECTS } from '../../src/content/foundry';
 import { SQUAD_EMBLEMS } from '../../src/content/squads';
-import { findSquadSpecialty, type SquadSpecialtyId } from '../../src/content/squadSpecialties';
+import { SQUAD_SPECIALTIES, findSquadSpecialty, type SquadSpecialtyId } from '../../src/content/squadSpecialties';
 import { GENERAL_OPERATIONS } from '../../src/content/operations';
 import { defaultSquad, storyLaunch } from '../../src/simulation/launch';
 import type { ClassId, DeployedSoldier, MissionKind, PsiLevel, RankIndex, RunLaunch, WeaponTier } from '../../src/squad/contract';
@@ -150,8 +150,8 @@ export interface LaunchOptions {
   fatigue?: number;
   /** 분대 전원에서 뺄 능력 id (예: 7계급 고정 능력을 하나씩 끄며 비교) */
   drop?: string[];
-  /** 분대 특기와 누적 레벨 1~10 (18 문서 2·3절). 뱀서 전환을 켠 판에서만 뜻이 있다 */
-  specialty?: SquadSpecialtyId;
+  /** 분대 특기와 누적 레벨 1~10 (18 문서 2·3절). 뱀서 전환을 켠 판에서만 뜻이 있다. mix 면 시드마다 여섯 특기를 돌아가며 쓴다 */
+  specialty?: SquadSpecialtyId | 'mix';
   grade?: number;
   /** 장교의 지휘 명령과 승계 (18 문서 4절). 분대에 장교(계급 4 이상)가 있어야 한다 */
   command?: boolean;
@@ -186,8 +186,9 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   if (opt.bystanders) l.bystanders = true;
   if (opt.command) l.commandOrders = true;
   if (opt.specialty) {
-    if (!findSquadSpecialty(opt.specialty)) throw new Error(`없는 분대 특기: ${opt.specialty}`);
-    l.squadPlan = { squadId: 'q1', name: '측정 분대', emblem: SQUAD_EMBLEMS[0].id, specialty: opt.specialty, level: opt.grade ?? 1 };
+    const id = opt.specialty === 'mix' ? SQUAD_SPECIALTIES[seed % SQUAD_SPECIALTIES.length].id : opt.specialty;
+    if (!findSquadSpecialty(id)) throw new Error(`없는 분대 특기: ${id}`);
+    l.squadPlan = { squadId: 'q1', name: '측정 분대', emblem: SQUAD_EMBLEMS[0].id, specialty: id, level: opt.grade ?? 1 };
   }
   if (st.mods) l.campaignMods = { bleedOutBonusSec: 10, salvage: true, reloadMul: 0.8, magazineMul: 1.25, commandBonusMul: 1.5, foundry: FOUNDRY_PROJECTS.map((p) => p.id) };
   return l;

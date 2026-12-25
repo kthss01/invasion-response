@@ -9,9 +9,14 @@ import { ok, withFacilities } from './meta-helpers';
 
 describe('감응 시험 화면', () => {
   it('시험 전에 실제 판정과 같은 확률을 높은 순서로 보여 준다', () => {
-    const v = buildPsiLab(withFacilities(newCampaign(11), 'psi-lab'));
+    const lab = withFacilities(newCampaign(11), 'psi-lab');
+    lab.roster[0].enhance = { psi: { gifted: false, tests: 1, level: 0, xp: 0, picks: [] } };
+    const v = buildPsiLab(lab);
     expect(v.built).toBe(true);
-    for (const c of v.candidates) expect(c.chance).toBe(psiChance(c.soldier));
+    for (const c of v.candidates) expect(c.chance).toBe(psiChance(lab, c.soldier));
+    // 고른 대원이 시험을 시작하면 보여 준 확률이 그대로 작업에 적힌다
+    const picked = v.candidates.slice(0, 3);
+    expect(ok(beginPsiTests(lab, picked.map((c) => c.soldier.id))).campaign.enhanceJobs.map((j) => j.chance)).toEqual(picked.map((c) => c.chance));
     const list = v.candidates.map((c) => c.chance);
     expect(list).toEqual([...list].sort((a, b) => b - a));
     expect(anyChance([50, 50])).toBe(75);

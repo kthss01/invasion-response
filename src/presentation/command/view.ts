@@ -2,6 +2,7 @@
 // 시각과 남은 시간만 바뀌면 updateLive 로 그 글자만 고친다(전체 다시 그리기 없음, model.structureKey 참고).
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 카툰 느낌(굵은 외곽선·통통한 버튼·밝은 색)은 command.css 에 둔다.
 // 원작 지휘 화면의 배치·배색·아이콘은 모사하지 않는다(04 문서 7.1).
+import { DEBRIS_GOAL } from '../../content/debrisMission';
 import { EMBLEM, type IconId } from './icons';
 import {
   CATEGORY_META,
@@ -51,6 +52,7 @@ import {
 import { pixelImg } from './pixel';
 import { alienPicture, itemPicture, researchPicture } from '../art/artView';
 import type { MissionIntelView } from '../base/missionIntel';
+import { contactCanvas, contactNote } from './contactScene';
 import { alarmActive, alertModal, ICONS_BY_NEWS } from './eventCard';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
 
@@ -66,6 +68,8 @@ export interface CommandCallbacks {
   onLaunchMission?(missionId: string): void;
   /** 작전 브리핑의 현장 그림 칸 (작전실과 같은 그림). 없으면 그림 없이 글만 */
   missionScene?(missionId: string, className?: string): HTMLElement | null;
+  /** 대원 초상 (사건 카드의 대원 그림). 없으면 그리지 않는다 */
+  soldierFace?(soldierId: string): HTMLElement | null;
   onFilter(filter: MissionFilter): void;
   onListTab(tab: ListTab): void;
   /** 소식을 누름: 갈 곳이 있으면 그 화면, 없으면 그 지역 */
@@ -458,7 +462,7 @@ function mapFooter(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
   const lg = el('div', 'geo-legend');
   for (const cat of CATEGORY_ORDER) {
     const item = el('span', `lg-item lg-cat cat-${cat}`, undefined, { 'data-legend': cat });
-    item.append(pinMark(cat, cat === 'ufo' ? icon('ufo', 1) : cat === 'story' ? '★' : cat === 'crash' ? '추' : cat === 'supply' ? '자' : cat === 'general' ? '!' : '', undefined, 'pin-mark lg-mark'), el('small', undefined, CATEGORY_META[cat].label));
+    item.append(pinMark(cat, cat === 'ufo' ? icon('ufo', 1) : cat === 'story' ? '★' : cat === 'crash' ? '추' : cat === 'debris' ? '잔' : cat === 'supply' ? '자' : cat === 'general' ? '!' : '', undefined, 'pin-mark lg-mark'), el('small', undefined, CATEGORY_META[cat].label));
     lg.append(item);
   }
   const sw = el('span', 'lg-item lg-panic');
@@ -565,7 +569,7 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   body.append(
     factList([
       ['지역', p.site ? `${where} — ${p.site}` : where],
-      ['목표', KIND_OBJECTIVES[p.kind]],
+      ['목표', p.origin === 'debris' ? `회수 — ${DEBRIS_GOAL}` : KIND_OBJECTIVES[p.kind]],
       ['위험도', riskPips(p.difficulty)],
       ['남은 시간', p.hoursLeft === null ? '시한 없음' : formatRemaining(p.hoursLeft), p.hoursLeft !== null && p.hoursLeft <= URGENT_HOURS ? 'bad' : ''],
     ]),
@@ -619,10 +623,14 @@ function contactBrief(vm: CommandViewModel, c: ContactView, cb: CommandCallbacks
   const titles = el('div');
   titles.append(el('small', 'brief-origin', `비행체 · ${PURPOSE_NAMES[c.purpose]}`), el('h2', undefined, c.ufoName));
   head.append(pinMark('ufo', icon('ufo', 2), undefined, 'pin-mark brief-mark'), titles);
-  body.append(head);
+  // 기체 그림: 밤하늘의 비행체와 크기를 견줄 요격기. 마주친 적 없는 급은 윤곽만
+  const scene = el('div', `brief-banner brief-contact${c.identified === false ? ' unknown' : ''}`);
+  scene.append(contactCanvas(c.ufoClass, c.identified !== false, 'narrow'), el('span', 'contact-note', contactNote(c)));
+  card.classList.add('has-scene');
+  body.append(scene, head);
   const rows: [string, string, string?][] = [
     ['위치', `${r?.name ?? c.regionId} 상공`],
-    ['목표', '요격 — 공중전으로 격추하면 추락지 회수 작전이 생긴다'],
+    ['목표', '요격 — 공중전으로 격추하면 추락지나 잔해를 회수하는 작전이 생긴다'],
     ['접촉 가능', formatRemaining(c.hoursLeft), c.hoursLeft <= URGENT_HOURS ? 'bad' : ''],
   ];
   if (c.bossHpFrac < 1) rows.push(['남은 내구', `${Math.round(c.bossHpFrac * 100)}%`]);
@@ -736,7 +744,7 @@ export function renderCommand(vm: CommandViewModel, ui: CommandUiState, cb: Comm
   const center = el('main', 'cmd-center');
   center.append(mapView(vm, ui, cb, mapCanvas), mapFooter(vm, ui, cb));
   root.append(topBar(vm, cb), leftPanel(vm, ui, cb), center, bottomBar(vm, ui, cb));
-  if (vm.alerts.length > 0) root.append(alertModal(vm.alerts[0], vm, cb.onAct));
+  if (vm.alerts.length > 0) root.append(alertModal(vm.alerts[0], vm, cb.onAct, cb));
   return root;
 }
 

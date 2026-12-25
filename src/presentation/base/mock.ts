@@ -170,8 +170,8 @@ export function createMockBase(): BaseViewModel {
       },
     ],
     memorial: [
-      { name: '고하람', classId: 'heavy', rank: 1, missions: 3, kills: 41, lostIn: '첫 신호' },
-      { name: '선우진', classId: 'support', rank: 4, missions: 9, kills: 120, lostIn: '붉은 둥지' },
+      { id: 'm1', name: '고하람', classId: 'heavy', rank: 1, missions: 3, kills: 41, lostIn: '첫 신호' },
+      { id: 'm2', name: '선우진', classId: 'support', rank: 4, missions: 9, kills: 120, lostIn: '붉은 둥지' },
     ],
     armors: [
       { id: 'armor_basic', name: '기본 방탄복', desc: '최대 HP +0', owned: null },

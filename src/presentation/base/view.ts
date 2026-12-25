@@ -2,7 +2,7 @@
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 기지 전용 배치는 base.css 에 둔다.
 // 첫 메뉴 'hub' 는 기지 건설(단면도)이다. 할 일·알림·위기는 지구본의 '본부' 칸에 있다 (결정 93). 원작 아트·UI 배치·로고는 모사하지 않는다.
 import { cellPips, soldierCells } from '../cells/soldierCells';
-import { CLASS_NAMES, DIFFICULTY_NAMES, MATERIAL_NAMES, MISSION_KIND_GOALS, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
+import { CLASS_NAMES, DIFFICULTY_NAMES, MATERIAL_NAMES, missionGoal, MISSION_KIND_NAMES, RANK_NAMES } from '../../content/content';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
 import { SQUAD_SIZE } from '../../squad/contract';
 import { findGun } from '../../content/guns';
@@ -28,6 +28,8 @@ import { emblemColor, levelTag, sortieStrip, squadCrest } from '../squads/perks'
 import { squadLineup } from '../squads/scene';
 import { renderSquads } from '../squads/view';
 import { deployBlockText, fillCandidates, slotBenefit, slotsUntouched, sortiePerks, squadMembers } from '../squads/model';
+import { pixelImg } from '../command/pixel';
+import { NAV_ICONS, noticeFacility, type NavIconId } from './navIcons';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, sectionHead, tacticsBlock } from './viewParts';
 
 // 다른 화면(디브리핑·패배·엔딩)이 view 에서 가져가던 이름은 그대로 둔다
@@ -64,7 +66,7 @@ export function renderBase(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks
   if (vm.notices && vm.notices.length > 0) {
     const n = el('div', 'base-notices', undefined, { role: 'status' });
     n.append(el('span', 'term-label', '■ 본부 알림'));
-    for (const t of vm.notices) n.append(el('span', 'chip extract', t));
+    for (const t of vm.notices) n.append(noticeChip(vm, t, opts));
     // 방금 끝난 연구는 그림으로도 알리고, 누르면 연구실에서 보고서를 연다
     for (const id of vm.finishedResearch ?? []) {
       const pic = researchPicture(id, { label: true });
@@ -81,6 +83,27 @@ export function renderBase(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks
   return root;
 }
 
+/** 메뉴·알림의 16×16 도트 아이콘 (화면 2배 = 32px) */
+function navIcon(id: NavIconId, className = 'nav-icon'): HTMLImageElement {
+  return pixelImg(`nav-${id}`, NAV_ICONS[id], 2, className);
+}
+
+/** 본부 알림 칩: 대원 이야기면 초상, 시설 이야기면 그 시설 아이콘을 앞에 둔다 */
+function noticeChip(vm: BaseViewModel, text: string, opts: BaseRenderOptions): HTMLElement {
+  const chip = el('span', 'chip extract');
+  const who = vm.roster.find((s) => text.includes(s.name));
+  const face = who ? opts.portrait?.(who.classId, who.loadout.weaponTier, rosterSubject(who)) : null;
+  const facility = face ? null : noticeFacility(text);
+  if (face) face.classList.add('notice-pic');
+  const pic = face ?? (facility ? navIcon(facility, 'notice-pic') : null);
+  if (pic) {
+    chip.classList.add('with-art');
+    chip.append(pic);
+  }
+  chip.append(text);
+  return chip;
+}
+
 function renderTopBar(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
   const bar = el('header', 'base-top');
   const name = el('div', 'base-name');
@@ -88,7 +111,11 @@ function renderTopBar(vm: BaseViewModel, cb: BaseCallbacks): HTMLElement {
   const mats = el('div', 'base-mats');
   for (const m of ['sample', 'alloy', 'core'] as const) {
     const c = el('span', `mat mat-${m}`);
-    c.append(el('span', 'mat-name', MATERIAL_NAMES[m]), el('b', undefined, String(vm.materials[m])));
+    const pic = itemPicture(m, { size: 'icon' });
+    if (pic) c.append(pic);
+    const text = el('span', 'mat-text');
+    text.append(el('span', 'mat-name', MATERIAL_NAMES[m]), el('b', undefined, String(vm.materials[m])));
+    c.append(text);
     mats.append(c);
   }
   const threat = el('div', 'base-threat', undefined, { title: '위협도: 높을수록 외계체가 거세진다' });
@@ -116,15 +143,16 @@ function renderNav(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLE
   if (cb.onOpenCommand) {
     const globe = button('', () => cb.onOpenCommand?.(), 'nav-item nav-globe');
     globe.title = '지구본으로 (G 또는 Esc)';
-    globe.append(el('span', 'nav-key', 'G'), el('span', 'nav-name', '지구본'));
+    globe.append(navIcon('globe'), el('span', 'nav-name', '지구본'), el('span', 'nav-key', 'G'));
     nav.append(globe);
   }
   TAB_ORDER.forEach((tab, i) => {
     const b = button('', () => cb.onTab(tab), `nav-item${ui.tab === tab ? ' active' : ''}`);
     b.dataset.tab = tab;
-    b.append(el('span', 'nav-key', `${i + 1}`), el('span', 'nav-name', TAB_NAMES[tab]));
+    b.append(navIcon(tab), el('span', 'nav-name', TAB_NAMES[tab]));
     const badge = navBadge(vm, tab);
     if (badge) b.append(el('span', 'nav-badge', badge));
+    b.append(el('span', 'nav-key', `${i + 1}`));
     if (ui.tab === tab) b.setAttribute('aria-current', 'page');
     nav.append(b);
   });
@@ -423,7 +451,7 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
   const info = el('div', 'launch-info');
   if (mission) {
     const brief = el('div', 'launch-brief');
-    brief.append(el('span', 'ui-label', '목표'), el('span', undefined, MISSION_KIND_GOALS[mission.kind]), difficultyPips(mission.difficulty));
+    brief.append(el('span', 'ui-label', '목표'), el('span', undefined, missionGoal(mission)), difficultyPips(mission.difficulty));
     if (vm.squads) head.append(brief);
     else info.append(brief);
   }

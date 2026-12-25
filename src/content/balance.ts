@@ -634,18 +634,18 @@ export const BALANCE = {
     enemiesNearCount: 3,
     enemyCloseRadius: 120,
     woundedAllyRadius: 220,
-    massEnemiesCount: 25,
+    massEnemiesCount: 80, // 일제 포격 (18 문서 1.1): 25이던 때는 첫 무리에 써 버렸다
     rangedThreatCount: 3,
     /** 조건 판정 주기 (틱). 대원 index 로 엇갈려 판정 비용을 나눈다 */
     checkEveryTicks: 6,
-    /** 돌입: 연사 속도 +40%, 이동 +15% */
-    closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15 },
-    /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운 덮어쓰기와 돌입 중 이동 가산 */
-    dash: { closeQuartersCooldown: 8, speedBonus: 0.15 },
+    /** 돌입: 연사 속도 +40%, 이동 +15%. 대형 자리에서 dist 까지 뛰쳐나가 적의 gap 앞에서 멈추고, 끝나면 returnSec 에 걸쳐 돌아온다 (18 문서 1.1) [잠정] */
+    closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15, dist: 70, gap: 8, returnSec: 0.4 },
+    /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운과 뛰쳐나가는 거리 덮어쓰기, 돌입 중 이동 가산 */
+    dash: { closeQuartersCooldown: 8, speedBonus: 0.15, dist: 100 },
     /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
     spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
-    /** 일제 포격: durationSec 동안 rockets 발 */
-    barrage: { rockets: 6 },
+    /** 일제 포격: durationSec 동안 rockets 발. 적이 massEnemiesCount 에 못 미쳐도 분대 체력이 hpBelow 이하면 적 lowCount 부터 쓴다 [잠정] */
+    barrage: { rockets: 6, hpBelow: 0.5, lowCount: 25 },
     /**
      * 제압 사격: 기관총에 맞은 적 sec 동안 이동 ×slowMul. 기관총 기본 제압(×0.8, 12.8)과 겹치지 않고 강한 쪽이라,
      * 예전 ×0.75·1초는 기본과 거의 같았다 (2026-12-23 level-design: 예비 로켓보다 13.7%p 낮음) → ×0.55·1.5초 [잠정]
@@ -657,26 +657,29 @@ export const BALANCE = {
     shockwave: { push: 120 },
     /** 화력 폭풍: 로켓 쿨다운 ×cooldownMul, 폭발 자리 sec 동안 초당 dps (tickSec 마다 나눠 준다) */
     firestorm: { cooldownMul: 0.75, sec: 3, dps: 15, tickSec: 0.5 },
-    /** 정밀 사수 강화 사격 피해 배율 (퍼짐 0) */
-    marksman: { damageMul: 2.5 },
+    /** 정밀 사수 강화 사격 피해 배율 (퍼짐 0). 값진 표적이 없으면 waitSec 기다렸다가 아무 표적에나 쓴다 (18 문서 1.1) [잠정] */
+    marksman: { damageMul: 2.5, waitSec: 3 },
     /** 표적 지정: 분대에게 받는 피해 ×damageMul */
     mark: { damageMul: 1.25 },
     /** 마무리 사격: HP 비율 hpBelow 이하 적에게 ×damageMul */
-    finisher: { hpBelow: 0.3, damageMul: 1.6 },
+    finisher: { hpBelow: 0.4, damageMul: 1.6 },
     /** 연쇄 저격 최대 연쇄. 3 이면 무리 속에서 한 발이 늘 네 발이 되어 7계급 저격병 화력이 약 2.9배였다 → 1 (2026-12-24, 07 수치 조정 5) [잠정] */
     chain: { max: 1 },
     /** 연막: 분대 자리 반경 radius, 연막 안 원거리 피해 감소, 분대 HP 비율 hpBelow 이하 */
     smoke: { radius: 150, reduction: 0.4, hpBelow: 0.5 },
     /** 재기: 최대 HP 의 hpFrac 로 일으킨다 */
     rally: { hpFrac: 0.3, invuln: 1 },
-    /** 전투 처치: 회복 뒤 sec 동안 분대 이동 +speedBonus, 연사 +fireRateBonus */
+    /** 전투 처치: 회복 뒤 sec 동안 분대 이동 +speedBonus, 연사 +fireRateBonus. 체력 칸 규칙(이중 방호)에서는 보호막을 건 뒤 */
     combatCare: { sec: 3, speedBonus: 0.15, fireRateBonus: 0.1 },
     /** 전투 자극제 (결정 45, 12.10): 발동한 의무병 반경 radius 안 대원 연사 +fireRateBonus, 장전 ×reloadMul (지속·쿨다운은 classes trigger) [잠정] */
     combatStim: { radius: 200, fireRateBonus: 0.25, reloadMul: 0.7 },
     /** 표적 공유 (12.10): 의무병이 맞힌 적이 sec 동안 분대에게 받는 피해 ×damageMul [잠정] */
     targetShare: { sec: 3, damageMul: 1.15 },
-    /** 사기 진작 (12.10): 대원이 쓰러지면 나머지 대원 sec 동안 피해 ×damageMul, 받는 피해 ×damageTakenMul [잠정] */
-    morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85 },
+    /**
+     * 사기 진작 (12.10): 대원이 쓰러지면 나머지 대원 sec 동안 피해 ×damageMul, 받는 피해 ×damageTakenMul.
+     * 체력 칸 규칙에서는 1칸만 남아도 나가고, 그렇게 나간 뒤 lastCellRest 초 쉰다 (18 문서 1.1: 쓰러져야만 나가던 때는 거의 나가지 않았다) [잠정]
+     */
+    morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85, lastCellRest: 20 },
     /** 결정 54 돌격: 돌파 사격 밀어내기(반경 150 안 명중), 재빠른 몸놀림 피격 뒤 이동, 투지 근접 처치 회복, 치고 빠지기, 반격 충격, 광란 돌격 [잠정] */
     breachPush: { push: 14 },
     // 재빠른 몸놀림: 피격 뒤 sec 동안 이동 +speedBonus, 받는 피해 −damageCut.
@@ -687,13 +690,16 @@ export const BALANCE = {
     quickRecover: { sec: 1.5, speedBonus: 0.25, damageCut: 0.3, closeRadius: 150, closeCut: 0.15, allyRadius: 150 },
     grit: { heal: 2, radius: 150 },
     hitAndRun: { sec: 1, speedBonus: 0.25, fireRateBonus: 0.25 },
-    counter: { radius: 110, push: 70, damage: 20 },
+    // 반격 충격 피해는 × 무기 단계. 모두가 하는 밀기(hpCells.push, 반경 130)보다 넓어야 티가 난다 (18 문서 1.1)
+    counter: { radius: 150, push: 110, damage: 20 },
     frenzy: { perKillSec: 0.5, maxExtraSec: 3 },
     /** 결정 54 중화기: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막(원거리 적 조준 막기) [잠정] */
     spinUp: { rampSec: 2, maxBonus: 0.3, graceSec: 0.5 },
-    suppress: { sec: 1.5 },
-    /** 결정 54 저격: 경직탄(맞고 살아남은 적 정지), 엄호 경계 반경은 enemyCloseRadius [잠정] */
-    stagger: { sec: 1 },
+    // 탄막 (18 문서 1.1): 맞은 원거리 적은 sec 동안 조준하지 못한다. 발동하면 표적을 가운데 두고 좌우 arc(rad)씩 훑으며 연사 ×fireRateMul.
+    // 가운데 방향은 초당 turnPerSec(rad)까지만 표적을 따라가, 표적이 자주 바뀌는 무리 속에서도 부채꼴이 흔들리지 않는다 [잠정]
+    suppress: { sec: 1.5, fireRateMul: 2, arc: 0.45, turnPerSec: 1.5 },
+    /** 결정 54 저격: 경직탄(맞고 살아남은 적 sec 정지, 탄이 처음 맞은 자리 둘레 radius 의 적은 aroundSec), 엄호 경계 반경은 enemyCloseRadius [잠정] */
+    stagger: { sec: 1, radius: 70, aroundSec: 0.8 },
     /** 보호 장막: 분대 HP 비율 hpBelow 이하 */
     shelter: { hpBelow: 0.35 },
     /**
@@ -717,16 +723,16 @@ export const BALANCE = {
     assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
     assault_quick_recover: { invulnMul: 2 },
     assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
-    assault_buckshot: { pellets: 2 }, // 산탄총만 (squad.ts)
-    // 산탄총만. 원뿔을 넓힌 만큼 알도 늘려 한 적에게 맞는 양을 유지한다
-    // (2026-12-23 level-design 측정: 원뿔만 ×1.4면 승률 −20%p) [잠정]
-    assault_wide_spread: { coneMul: 1.25, pellets: 2 },
+    // 산탄 갈래는 산탄총만 (classes.ts gunFit). 굵은 알은 앞의 몇을 깊이, 많은 알은 둘러싼 적을 넓게 (18 문서 1.1:
+    // 둘 다 +2알이던 때는 측정값이 같았다) [잠정]
+    assault_buckshot: { damageMul: 1.2, pierce: 1, coneMul: 0.75 },
+    assault_wide_spread: { pellets: 4, coneMul: 1.6 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
     heavy_extra_rocket: { rockets: 1 },
     heavy_ammo_belt: { magazineMul: 1.2, reloadMul: 0.65 }, // 기관총 탄창 +20%, 장전 −35% (07 개정)
     // 결정 54: 단순 수치 능력(강인함·보강 판·광폭 사격 연사·긴 연사·빠른 손·방벽 자세·신속 장전)은 행동형 능력으로 바꿨다 (abilityFx).
     support_ammo_share: { ammoShare: 1 },
-    heavy_braced: { spreadMul: 0.6 }, // 기관총 퍼짐 ×0.6, 중기관총 거치 대기 0초 (weapons.ts)
+    heavy_braced: { spreadMul: 0.6 }, // 기관총 퍼짐 ×0.6, 걸으면서도 거치 (weapons.ts isBraced)
     sniper_pierce: { pierce: 1 },
     sniper_far_sight: { rangeMul: 1.2 },
     sniper_steady_hand: { aim: 10 }, // 이동 중 퍼짐 증가 없음 (weapons.ts aimSpread)

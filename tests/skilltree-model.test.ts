@@ -1,6 +1,8 @@
 // 스킬 트리 표시 모델 (결정 54, 07 9.3): 칸 상태·미리보기·총기 궁합·바뀌는 수치·처음 고를 칸
 import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/content/balance';
 import { ABILITIES, MAX_RANK, type CombatClassId } from '../src/content/classes';
+import { GUNS } from '../src/content/guns';
 import { newCampaign } from '../src/meta';
 import {
   abilityDetail,
@@ -13,6 +15,7 @@ import {
   type SkillTreeSubject,
 } from '../src/presentation/skilltree/model';
 import type { SoldierRecord } from '../src/squad/contract';
+import { pinCampaignRules } from './campaign-rules-helper';
 
 function soldier(patch: Partial<SoldierRecord>): SoldierRecord {
   const s = structuredClone(newCampaign(7).roster[0]);
@@ -101,17 +104,43 @@ describe('능력 상세', () => {
     expect(gunFitView(find('sniper_far_sight'), 'sniperRifle').fit).toBe('any');
   });
 
-  it('바뀌는 수치: 사거리·산탄 알 수는 지금 총 기준, 행동형 능력은 빈 목록', () => {
+  it('바뀌는 수치: 사거리·산탄 알 수는 지금 총 기준, 피해는 지금 무기 단계 기준', () => {
     const s: SkillTreeSubject = soldier({ classId: 'sniper', rank: 3, abilities: [] });
     const range = statChanges(find('sniper_far_sight'), s, 'sniperRifle');
     expect(range).toHaveLength(1);
     expect(range[0].label).toBe('사거리');
     expect(Number(range[0].to)).toBeGreaterThan(Number(range[0].from));
-    const buck = statChanges(find('assault_buckshot'), s, 'pumpShotgun');
-    expect(buck.some((c) => c.label === '산탄 알 수')).toBe(true);
+    // 알 수를 늘리는 능력은 넓은 살포뿐이다 (18 문서 1.1: 대구경 산탄은 굵은 알로 바뀌었다)
+    const many = statChanges(find('assault_wide_spread'), s, 'pumpShotgun');
+    expect(many.some((c) => c.label === '산탄 알 수')).toBe(true);
     // 산탄이 없는 총이면 산탄 알 수 줄을 보이지 않는다
-    expect(statChanges(find('assault_buckshot'), s, 'sniperRifle').some((c) => c.label === '산탄 알 수')).toBe(false);
-    expect(statChanges(find('assault_counter'), s, 'pumpShotgun')).toEqual([]);
+    expect(statChanges(find('assault_wide_spread'), s, 'sniperRifle').some((c) => c.label === '산탄 알 수')).toBe(false);
+    // 행동이 바뀌는 능력은 abilityFx 를 읽는다. 칸 규칙에서는 누구나 맞으면 조금 밀어내므로 그 값과 견준다 (18 문서 1.1)
+    const { counter } = BALANCE.abilityFx;
+    const { push } = BALANCE.hpCells;
+    expect(statChanges(find('assault_counter'), { ...s, loadout: { ...s.loadout, weaponTier: 'pulse' } }, 'pumpShotgun')).toEqual([
+      { label: '맞을 때 밀어내는 반경', from: String(push.radius), to: String(counter.radius) },
+      { label: '맞을 때 밀어내는 거리', from: String(push.dist), to: String(counter.push) },
+      { label: '밀려난 적이 받는 피해', from: '없음', to: String(Math.round(counter.damage * BALANCE.weaponTiers.pulse.damageMul)) },
+    ]);
+    expect(statChanges(find('assault_dash'), s, 'pumpShotgun')).toMatchObject([{ label: '돌입 주기', from: '12초', to: '8초' }, { from: '70', to: '100' }, { from: '×1.15', to: '×1.3' }]);
+  });
+
+  describe.each([true, false])('칸 규칙 %s', (hpCells) => {
+    pinCampaignRules({ hpCells });
+    it('병과가 드는 어느 총이든 모든 능력에 바뀌는 수치가 있고 전과 후가 다르다. 칸 규칙에서는 HP 수치를 말하지 않는다', () => {
+      for (const a of ABILITIES) {
+        for (const gun of GUNS.filter((g) => g.classes.includes(a.classId))) {
+          const rows = statChanges(a, soldier({ classId: a.classId, rank: 7, abilities: [] }), gun.id);
+          expect(rows.length, a.id).toBeGreaterThan(0);
+          expect(new Set(rows.map((r) => r.label)).size, a.id).toBe(rows.length);
+          for (const r of rows) {
+            expect(r.from, `${a.id} ${gun.id} ${r.label}`).not.toBe(r.to);
+            expect(`${r.label} ${r.from} ${r.to}`, a.id).not.toMatch(hpCells ? /HP|undefined|NaN/ : /undefined|NaN/);
+          }
+        }
+      }
+    });
   });
 
   it('abilityDetail: 갈래 이름과 상태', () => {

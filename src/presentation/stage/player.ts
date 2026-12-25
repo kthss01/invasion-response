@@ -16,6 +16,9 @@ const FPS = 12;
 const BUDGET_MS = 6;
 /** 스프라이트를 끈 설정이면 묶음이 끝내 오지 않는다. 이만큼 기다린 뒤에는 있는 대로 그린다 (ms) */
 const BANK_WAIT_MS = 2000;
+/** 되풀이의 이음매에서 화면이 어두워지는 정도(0~1)와 그 길이(초, 이음매의 앞뒤로) [잠정] */
+const SEAM_DIP = 0.8;
+const SEAM_SEC = 2 / FPS;
 
 export interface SceneCanvasOpt {
   /** 160×90 (1배)로 보인다. 없으면 칸이 넉넉할 때 320×180 (2배) */
@@ -139,7 +142,15 @@ function tick(now: number): void {
   const frame = Math.floor(((now - startedAt) / 1000) * FPS);
   if (frame !== lastFrame && bankReady()) {
     lastFrame = frame;
-    paint(c, (frame / FPS) % c.art.loop);
+    const t = (frame / FPS) % c.art.loop;
+    paint(c, t);
+    // 되풀이의 이음매: 끝과 처음의 두세 장을 바닥색으로 덮어, 쓰러진 적이 다시 나타나는 곳이 튀지 않고 장면이 바뀌듯 넘어간다
+    const dip = SEAM_DIP * (1 - Math.min(t, c.art.loop - t) / SEAM_SEC);
+    if (dip > 0) {
+      c.stage.globalAlpha = dip;
+      box(c.stage, '#1b1c25', 0, 0, STAGE_W, STAGE_H);
+      c.stage.globalAlpha = 1;
+    }
     c.ready = true;
     scenePlayerStats.frames++;
   }

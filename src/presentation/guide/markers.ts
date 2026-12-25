@@ -116,13 +116,14 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
     case 'survive':
       bossRole = target === 'target' ? 'target' : 'side';
       break;
-    case 'recover':
-      for (const d of o.debris) if (!d.collected) out.push({ kind: 'debris', x: d.x, y: d.y, label: '잔해', guide: target });
-      if (!ex) {
-        const done = o.collected >= o.debris.length;
-        out.push({ kind: 'evac', x: o.extraction.x, y: o.extraction.y, label: '후송', guide: done ? 'target' : 'none', dim: !done });
-      }
+    case 'recover': {
+      const done = o.collected >= o.need;
+      // 필요한 만큼 모으면 갈 곳은 후송 지점이고, 남은 조각은 덤이다 (작은 화살표)
+      const role: GuideRole = done ? 'side' : target;
+      for (const d of o.debris) if (!d.collected) out.push({ kind: 'debris', x: d.x, y: d.y, label: done ? '추가 조각' : '잔해', guide: role });
+      if (!ex) out.push({ kind: 'evac', x: o.extraction.x, y: o.extraction.y, label: '후송', guide: done ? 'target' : 'none', dim: !done });
       break;
+    }
     case 'capture':
       if (o.target?.alive && !o.captured) out.push({ kind: 'capture', x: o.target.x, y: o.target.y, label: ELITE_NAME, guide: target });
       break;

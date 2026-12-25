@@ -15,6 +15,7 @@ import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
 import { findGun, gunStats } from '../../content/guns';
 import { pendingAbilityRanks } from '../../meta/promotion';
 import { CLASS_DEFAULT_GUN, type GunId, type RankIndex, type SoldierRecord } from '../../squad/contract';
+import { fxChanges } from './fxChanges';
 
 /**
  * 칸 상태:
@@ -119,7 +120,7 @@ const CONDITION_TEXT: Record<AbilityCondition, string> = {
   lethalHit: '쓰러질 피해를 받을 때',
   onKill: '처치할 때',
   onHeal: '회복할 때',
-  massEnemies: '사거리 안 적 25 이상 또는 보스',
+  massEnemies: `사거리 안 적 ${BALANCE.abilityFx.massEnemiesCount} 이상 또는 보스, 분대 체력이 절반 이하면 적 ${BALANCE.abilityFx.barrage.lowCount} 이상`,
   allyDowned: '대원이 쓰러질 때',
   onHit: '피격될 때',
   enemyNearAlly: '적이 대원 곁 120 안으로 붙을 때',
@@ -131,7 +132,8 @@ const CELL_CONDITION_TEXT: Partial<Record<AbilityCondition, string>> = {
   squadHpLow: '분대 체력이 낮을 때',
   rangedThreat: '분대 체력이 절반 이하 또는 원거리 적 3 이상',
   lethalHit: '쓰러질 공격을 받을 때',
-  onHeal: '보호막을 걸 때',
+  onHeal: '치료하거나 보호막을 걸 때',
+  allyDowned: '대원이 쓰러지거나 1칸만 남을 때',
 };
 
 function conditionText(c: AbilityCondition): string {
@@ -170,7 +172,7 @@ export interface StatChange {
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const num = (v: number): string => String(Math.round(v * 100) / 100);
 
-/** 고르면 바뀌는 수치 (대원의 현재 값 → 고른 뒤 값). 수치 보정이 없는 행동형 능력이면 빈 배열 */
+/** 고르면 바뀌는 수치 (대원의 현재 값 → 고른 뒤 값): 수치 보정, 이어서 행동의 수치(fxChanges.ts) */
 export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): StatChange[] {
   const mods: Partial<SoldierMods> = BALANCE.abilities[a.id] ?? {};
   const out: StatChange[] = [];
@@ -189,6 +191,7 @@ export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): Sta
   if (mods.shots) out.push({ label: '한 번에 쏘는 발', from: '1', to: String(1 + mods.shots) });
   if (mods.damageMul) out.push({ label: '한 발 피해', from: '×1', to: `×${mods.damageMul}` });
   if (mods.coneMul && mods.coneMul !== 1 && g.pellets > 1) out.push({ label: '산탄 원뿔', from: '×1', to: `×${mods.coneMul}` });
+  if (mods.spreadMul) out.push({ label: '퍼짐', from: '×1', to: `×${mods.spreadMul}` });
   if (mods.healMul && !cells) out.push({ label: '회복량', from: '×1', to: `×${mods.healMul}` });
   if (mods.healIntervalMul) out.push({ label: '회복 주기', from: `${healSec}초`, to: `${num(healSec * mods.healIntervalMul)}초` });
   if (mods.rocketRadiusMul) out.push({ label: '로켓 폭발 반경', from: String(BALANCE.classKits.rocket.radius), to: String(Math.round(BALANCE.classKits.rocket.radius * mods.rocketRadiusMul)) });
@@ -196,6 +199,7 @@ export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): Sta
   if (mods.closeDamageMul) out.push({ label: '근거리 피해', from: '×1', to: `×${mods.closeDamageMul}` });
   if (mods.eliteDamageMul) out.push({ label: '고가치 표적 피해', from: '×1', to: `×${mods.eliteDamageMul}` });
   if (mods.invulnMul) out.push({ label: '피격 무적 시간', from: '×1', to: `×${cells ? Math.min(BALANCE.hpCells.mulMax, mods.invulnMul) : mods.invulnMul}` });
+  out.push(...fxChanges(a.id, { gun, tier: s.loadout.weaponTier, cells }));
   return out;
 }
 
