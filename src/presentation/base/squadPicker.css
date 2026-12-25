@@ -101,6 +101,19 @@
   color: var(--ink-2);
 }
 
+/* 출격할 분대 밖의 대원: 고르면 분대 혜택이 꺼진다 (빗금과 글로 알린다) */
+.sp-off {
+  padding: 0 5px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--c-risk);
+  background:
+    repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 102, 104, 0.22) 5px 7px),
+    var(--surface-0);
+  border: 1px dashed currentColor;
+}
+
 .sp-empty {
   justify-content: center;
 }

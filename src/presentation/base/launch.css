@@ -1,0 +1,307 @@
+/* 출격 준비의 분대 줄과 혜택 줄, 기갑병·감응병 칸 (결정 80, 18 문서 2~4절). 출격 칸 자체의 배치는 base.css 에 있다 */
+
+/* 머리줄을 한 줄로: 작전 이름과 목표를 제목 옆에 모아 여섯 칸이 한 화면에 들어오게 한다 */
+.launch-head.is-compact {
+  grid-template-rows: auto;
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.launch-head.is-compact h2,
+.launch-head.is-compact .subtitle,
+.launch-head.is-compact .launch-brief {
+  grid-row: 1;
+  grid-column: auto;
+  margin: 0;
+}
+.launch-head.is-compact h2 {
+  font-size: var(--fs-title);
+}
+.launch-head.is-compact .launch-brief {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  font-size: var(--fs-small);
+}
+.launch-head.is-compact .launch-foot {
+  grid-row: 1;
+  grid-column: 4;
+}
+.launch-head.is-compact .launch-foot button {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.launch .launch-squad ~ .slot-grid {
+  gap: 4px;
+}
+.launch .launch-squad ~ .slot-grid .slot-card:has(.gear-tile) {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+/* 분대 줄: 분대 단추 | 빈칸 채우기, 그 아래 혜택 줄 | 쉬는 분대원 */
+/* 분대 줄: 분대 단추들, 그 아래 혜택 | 쉬는 분대원 | 빈칸 채우기 */
+.launch-squad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.launch-squad .sq-tabs {
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.launch-squad .sq-tab {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px 10px 2px 6px;
+}
+.launch-squad .sq-tab strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.launch-squad .sq-fill {
+  display: flex;
+  flex: none;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+.launch-squad .sq-fill .ui-btn {
+  min-height: 30px;
+  padding: 2px 12px;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.launch-squad .sq-benefit {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 8px;
+  margin: 0;
+}
+.launch-perks {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  min-width: 0;
+}
+.launch-squad .sq-absent {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-small);
+  color: var(--c-caution);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-title {
+  flex: none;
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+/* 켜진 것 하나: 그림 + 이름. 가리키거나 초점을 주면 장면과 설명이 뜬다 */
+.pk-chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  color: var(--ink-1);
+  white-space: nowrap;
+  cursor: help;
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+}
+.pk-chip:hover,
+.pk-chip:focus-visible {
+  border-color: var(--c-action);
+  outline: none;
+}
+.pk-chip .sq-icon {
+  width: 22px;
+  height: 22px;
+}
+.pk-label {
+  font-weight: 700;
+}
+.pk-sub {
+  color: var(--ink-2);
+}
+.pk-chip .sq-ranks i {
+  min-width: 16px;
+  line-height: 16px;
+}
+/* 꺼진 것: 빗금과 줄 긋기, "꺼짐" 글 (색만으로 알리지 않는다) */
+.pk-chip.is-off {
+  color: var(--ink-3);
+  background:
+    repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 102, 104, 0.28) 5px 7px),
+    var(--surface-1);
+  border-style: dashed;
+}
+.pk-chip.is-off .pk-label,
+.pk-chip.is-off .pk-sub {
+  text-decoration: line-through;
+}
+.pk-chip.is-off > canvas,
+.pk-chip.is-off > .rank-badge,
+.pk-chip.is-off > .sq-ranks {
+  opacity: 0.5;
+}
+/* 이 분대에 처음부터 없는 것: 빗금 없이 흐리게만 */
+.pk-chip.is-none {
+  color: var(--ink-3);
+  border-style: dashed;
+}
+.pk-off {
+  padding: 0 4px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--c-risk);
+  background: var(--surface-0);
+  border: 1px solid currentColor;
+}
+.pk-why {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  width: 344px;
+  padding: 11px;
+  font-size: var(--fs-small);
+  font-weight: 400;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: normal;
+  cursor: default;
+  background: var(--surface-0);
+  border: 1px solid var(--c-action);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.35);
+}
+.pk-pop .scene-pic {
+  margin-bottom: 5px;
+}
+.sq-benefit .pk-pop strong {
+  font-size: var(--fs-body);
+  color: var(--ink-1);
+}
+.pk-chip:hover .pk-pop,
+.pk-chip:focus-visible .pk-pop {
+  display: flex;
+}
+
+/* 지휘 대행 표시 (장교 없는 분대의 병장) */
+.launch .slot-card .acting-mark {
+  color: var(--ink-1);
+  border-style: dashed;
+}
+
+/* 감응병: 초상 아래의 보라 띠. "감" 글자와 능력 그림(그림 수 = 감응 단계) */
+.slot-psi {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  height: 18px;
+  padding: 0 2px;
+  color: #e3c8ff;
+  background: rgba(58, 28, 92, 0.94);
+  border-top: 1px solid var(--c-tech);
+}
+.slot-psi-mark {
+  margin-right: auto;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 16px;
+}
+.slot-pick-btn:has(.slot-psi) .slot-pick-hint {
+  bottom: 18px;
+}
+.slot-ab-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+.slot-psi .slot-ab-icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* 기갑병: 기관포 · 슈트 · 슈트 능력. 주황 테로 보통 장비 칸과 구별한다 */
+.gear-tile.mech-tile {
+  box-shadow: inset 2px 0 0 #ff9a3c, inset 0 0 0 1px var(--edge-1);
+}
+.gear-tile.mech-tile:hover:not(:disabled),
+.gear-tile.mech-tile:focus-visible {
+  box-shadow: inset 2px 0 0 #ff9a3c, inset 0 0 0 1px var(--c-action);
+}
+.gear-art-skills {
+  display: flex;
+  gap: 2px;
+  justify-content: flex-start;
+  min-width: 40px;
+  height: 40px;
+  padding-left: 6px;
+}
+
+@media (max-width: 1100px) {
+  /* 좁으면 분대 단추를 여러 줄로, 전신 그림은 뺀다 */
+  .launch-squad .sq-tabs {
+    flex-wrap: wrap;
+  }
+  .launch-squad .sq-tab {
+    flex: none;
+  }
+  .launch-squad .sq-tab .sq-lineup {
+    display: none;
+  }
+  .launch-squad .sq-benefit {
+    flex-wrap: wrap;
+  }
+  .launch-perks {
+    flex-wrap: wrap;
+  }
+  .launch-squad .sq-absent {
+    flex-basis: 100%;
+    text-align: left;
+    white-space: normal;
+  }
+  .launch-head.is-compact {
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .launch-head.is-compact .subtitle,
+  .launch-head.is-compact .launch-brief {
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+  .launch-head.is-compact .launch-foot {
+    grid-column: 2;
+  }
+}
