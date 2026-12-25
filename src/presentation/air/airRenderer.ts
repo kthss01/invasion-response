@@ -2,13 +2,14 @@
 // 카메라는 요격기를 따라가고, 아래로 흐르는 지상과 구름층 시차로 속도감을 준다.
 // 화면 위 HUD(추격 거리·접촉 시간·보스 HP·내구·모듈)도 캔버스에 그린다.
 import { aimAssistActive, rollCooldown } from '../../air/craft';
-import { bossBreakupView, bossCrashView, BREAKUP, CRASH, type BossCrashView } from '../../air/crash';
+import { bossBreakupView, bossCrashView, BREAKUP, CRASH, type BossBreakupView, type BossCrashView } from '../../air/crash';
 import type { AirEvent, AirState, Craft } from '../../air/state';
 import { AIR_CONTROL, AIR_MODULES, WING_ORDERS, wingOrderEffect } from '../../content/aircraft';
 import { AIR_RUN, BOSS_PATTERNS } from '../../content/airWaves';
 import { hangarPos, turretAlive, turretPos } from '../../air/parts';
 import { fxScale, shakeScale, visualSettings } from '../visualSettings';
-import { AirArt, craftDamage, bossDamage, type CraftLook, type SkyRegion } from './airSprites';
+import { hash } from './airPixels';
+import { AIR_WU, AirArt, craftDamage, bossDamage, type CraftLook, type SkyRegion } from './airSprites';
 import { AirTrails } from './airTrails';
 import { drawBossParts, drawEnemyMissiles, drawMissilePanel, drawMissileSeek, drawWingPanel, drawWingTags, slotColor, type HudKit } from './airWingHud';
 import { missileKind } from './craftArt';
@@ -41,6 +42,23 @@ interface Fx {
   text?: string;
   color?: string;
   seed: number;
+}
+
+/** 공중 폭파 조각 하나의 지금 모습 */
+interface ChunkPose {
+  i: number;
+  /** 둘러싸는 반지름 (wu) */
+  r: number;
+  x: number;
+  y: number;
+  scale: number;
+  /** 회전 (바퀴) */
+  spin: number;
+  alpha: number;
+  /** 고도가 낮아져 어두워진 정도 0~1 */
+  dark: number;
+  /** 남은 고도 1 → 0 */
+  alt: number;
 }
 
 const MAX_FX = 220;
@@ -214,11 +232,12 @@ export class AirRenderer {
           this.banner(ev.fall === 'breakup' ? '모선 폭파 — 잔해가 흩어진다 (Space 건너뛰기)' : '모선 격추 — 추락 중 (Space 건너뛰기)', 3.4, C.good);
           break;
         case 'bossBrokeUp':
-          // 공중 폭파 [임시 연출]: 섬광, 하늘에 퍼지는 고리 두 겹, 사방으로 튀는 조각. 불덩이는 같은 틱의 explosion 이 그린다
+          // 공중 폭파: 섬광, 하늘에 퍼지는 고리 두 겹, 사방으로 튀는 부스러기. 불덩이는 같은 틱의 explosion 이,
+          // 갈라진 큰 조각은 drawChunks 가 그린다
           this.push({ kind: 'flash', x: 0, y: 0, life: 0.35, size: 1, color: '#ffffff' });
           this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.7, size: ev.radius * 1.8, color: '#ffe2b0' });
           this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 1.1, size: ev.radius * 2.6, color: '#c9c3f0' });
-          this.trails.scatter('alien', ev.x, ev.y, Math.round(40 * fxScale()), 420);
+          this.trails.scatter('alien', ev.x, ev.y, Math.round(26 * fxScale()), 420);
           this.shake = Math.max(this.shake, 0.9);
           break;
         case 'missileHold':
@@ -430,6 +449,8 @@ export class AirRenderer {
   }
 
   private lastTime = 0;
+  /** 공중 폭파 직전 유폭이 다음에 터질 때까지 쌓인 양 */
+  private popCarry = 0;
 
   /** 다친 기체와 모선이 연기를 흘린다 */
   private emitTrails(state: AirState): void {
@@ -444,10 +465,27 @@ export class AirRenderer {
     const crash = b && b.alive ? bossCrashView(b) : null;
     const broke = b && b.alive ? bossBreakupView(b) : null;
     if (b && broke) {
-      // 공중 폭파 [임시 연출]: 부서지기 전에는 선체에서, 부서진 뒤에는 흩어지는 자리에서 검은 연기와 불씨가 날리다 사그라든다
-      const spread = b.radius * (1.2 + 3 * broke.spread);
-      this.trails.emit('boss', 40 * broke.fade * fxScale(), dt, 'dark', b.x, b.y, spread);
-      this.trails.emit('boss-fire', 16 * broke.fade * fxScale(), dt, 'fire', b.x, b.y, spread);
+      if (!broke.burst) {
+        // 부서지기 전: 선체 곳곳에서 작은 유폭이 잇따르고 검은 연기가 샌다
+        const heat = broke.t / BREAKUP.burstAt;
+        this.trails.emit('boss', 22 * fxScale(), dt, 'dark', b.x, b.y, b.radius * 1.4);
+        this.popCarry += (6 + 12 * heat) * dt;
+        for (; this.popCarry >= 1; this.popCarry--) {
+          const a = Math.random() * Math.PI * 2;
+          const d = b.radius * (0.2 + 0.8 * Math.random());
+          this.push({ kind: 'boom', x: b.x + Math.cos(a) * d, y: b.y + Math.sin(a) * d * 0.7, life: 0.32, size: 15 + 16 * Math.random() });
+        }
+      } else {
+        // 부서진 뒤: 조각마다 연기 꼬리를 끌고, 뜨거운 동안은 불씨를 흘린다. 터진 자리에는 연기가 잠시 남는다
+        this.trails.emit('boss', 14 * broke.fade * fxScale(), dt, 'dark', b.x, b.y, b.radius * 1.6);
+        for (const p of this.chunkPoses(state, b, broke)) {
+          if (p.alpha <= 0) continue;
+          // 어두운 땅 위에서도 꼬리가 보이게 밝은 연기를 섞는다 (추락 꼬리와 같은 까닭)
+          this.trails.emit(`chunk${p.i}`, (7 - 3 * broke.spread) * fxScale(), dt, 'dark', p.x, p.y, p.r * p.scale);
+          this.trails.emit(`chunk-pale${p.i}`, (7 - 3 * broke.spread) * fxScale(), dt, 'smoke', p.x, p.y, p.r * p.scale * 0.7);
+          if (broke.spread < 0.55) this.trails.emit(`chunk-fire${p.i}`, 2.4 * fxScale(), dt, 'fire', p.x, p.y, p.r * p.scale * 0.8);
+        }
+      }
     } else if (b && crash) {
       // 추락 중: 짙은 연기를 끌고, 땅에 닿은 뒤에는 잔해에서 연기가 오른다 (결정 48)
       if (!crash.impacted) this.trails.emit('boss', (10 + 30 * crash.smoke) * fxScale(), dt, 'dark', b.x, b.y, b.radius * crash.scale);
@@ -483,9 +521,16 @@ export class AirRenderer {
         ctx.globalAlpha = 1;
         art.crater(ctx, this.region, b.radius * 1.05, after, t, b.x, b.y + this.craterDrift());
       }
-    } else if (b && b.alive && !bossBreakupView(b)?.burst) {
+    } else if (b && b.alive && bossBreakupView(b)?.burst) {
+      // 공중 폭파: 조각마다 그림자가 따로 떨어지고, 낮아질수록 조각 밑으로 다가온다
+      for (const p of this.chunkPoses(state, b, bossBreakupView(b)!)) {
+        const k = 0.15 + 0.85 * p.alt;
+        ctx.globalAlpha = (0.3 + 0.2 * (1 - p.alt)) * p.alpha;
+        art.bossChunk(ctx, state.ufo.id, b.radius, p.i, p.spin, p.x + 34 * k, p.y + 58 * k, 'shadow', p.scale);
+      }
+    } else if (b && b.alive) {
       ctx.globalAlpha = 0.34;
-      art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: this.bossLean, hpFrac: b.hp / b.maxHp }, b.x + 34, b.y + 58, 'shadow');
+      art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: bossBreakupView(b) ? 0 : this.bossLean, hpFrac: b.hp / b.maxHp }, b.x + 34, b.y + 58, 'shadow');
     }
     ctx.globalAlpha = 0.28;
     state.craft.forEach((c) => c.alive && art.craft(ctx, this.look(state, c), c.x + 20, c.y + 34, 'shadow'));
@@ -524,7 +569,8 @@ export class AirRenderer {
         ctx.stroke();
       }
       // 보호막 연결선 (방패정 → 보스)
-      if (e.guarding && state.boss && state.boss.alive) {
+      // 모선이 부서진 뒤에는 이을 선체가 없으므로 보호선을 긋지 않는다
+      if (e.guarding && state.boss && state.boss.alive && !bossBreakupView(state.boss)?.burst) {
         ctx.strokeStyle = 'rgba(127, 212, 255, 0.45)';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -554,8 +600,8 @@ export class AirRenderer {
     }
     const broke = bossBreakupView(b);
     if (broke) {
-      // 공중 폭파: 부서지기 전까지 제자리에서 불이 번진다. 부서진 뒤에는 선체가 없다 (조각·연기는 trails)
-      if (!broke.burst) this.drawBurningHull(state, b, this.bossLean, 1, broke.t / BREAKUP.burstAt, t);
+      if (broke.burst) this.drawChunks(state, b, broke, t);
+      else this.drawCrackingHull(state, b, broke.t / BREAKUP.burstAt, t);
       return;
     }
     if (this.art) {
@@ -837,6 +883,71 @@ export class AirRenderer {
       return;
     }
     this.drawBurningHull(state, b, this.crashTilt(crash), crash.scale, crash.smoke, t);
+  }
+
+  /**
+   * 공중 폭파 조각들의 지금 자리 (표시 전용, 조각 번호로 정해져 프레임마다 같다).
+   * 터진 자리에서 저마다 다른 빠르기로 밀려 나가며 돌고, 떨어질수록(alt 1 → 0) 작아진다.
+   */
+  private chunkPoses(state: AirState, b: NonNullable<AirState['boss']>, broke: BossBreakupView): ChunkPose[] {
+    if (!this.art) return [];
+    const s = broke.spread;
+    const ease = 1 - (1 - s) * (1 - s);
+    const secs = s * (1 - BREAKUP.burstAt) * AIR_RUN.bossDeathTime;
+    const turn = visualSettings().reduceMotion ? 0.25 : 1; // 움직임 줄이기: 조각이 천천히 돈다
+    return this.art.bossChunks(state.ufo.id, b.radius).map((p, i) => {
+      const h1 = hash(i + 3, 41);
+      const h2 = hash(i + 11, 7);
+      const h3 = hash(i + 5, 23);
+      const ang = Math.atan2(p.y, p.x || 0.01) + (h1 - 0.5) * 0.9;
+      // 가운데 조각(0)은 멀리 가지 않는다. 바깥 조각일수록 멀리 튄다
+      const reach = b.radius * (i === 0 ? 0.4 : 1.3 + 2.1 * h2);
+      const fall = Math.min(1, s * (0.8 + 0.4 * h3));
+      return {
+        i,
+        r: p.r * AIR_WU,
+        x: b.x + p.x * AIR_WU + Math.cos(ang) * reach * ease,
+        y: b.y + p.y * AIR_WU + Math.sin(ang) * reach * ease * 0.85 + 110 * s * s,
+        scale: 1 - 0.56 * Math.pow(fall, 1.4),
+        spin: h1 + (h3 < 0.5 ? -1 : 1) * (0.25 + 0.75 * h2) * secs * turn,
+        alpha: s > 0.82 ? Math.max(0, (1 - s) / 0.18) : 1,
+        dark: 0.62 * fall,
+        alt: 1 - fall,
+      };
+    });
+  }
+
+  /** 공중 폭파 뒤: 선체는 없고 갈라진 조각들이 돌며 흩어진다. 낮아질수록 작아지고 어두워진다. 연기 꼬리는 emitTrails */
+  private drawChunks(state: AirState, b: NonNullable<AirState['boss']>, broke: BossBreakupView, t: number): void {
+    const art = this.art;
+    if (!art) return;
+    const ctx = this.ctx;
+    for (const p of this.chunkPoses(state, b, broke)) {
+      if (p.alpha <= 0) continue;
+      ctx.globalAlpha = p.alpha;
+      art.bossChunk(ctx, state.ufo.id, b.radius, p.i, p.spin, p.x, p.y, 'normal', p.scale);
+      ctx.globalAlpha = p.alpha * p.dark;
+      art.bossChunk(ctx, state.ufo.id, b.radius, p.i, p.spin, p.x, p.y, 'shadow', p.scale);
+      ctx.globalAlpha = 1;
+      if (broke.spread < 0.45) art.fire(ctx, p.x, p.y - 6, t, p.i * 1.7);
+    }
+  }
+
+  /** 공중 폭파 직전: 선체가 떨며 갈라질 자리마다 빛이 새고, 끝에는 하얗게 달아오른다. heat 0 → 1 */
+  private drawCrackingHull(state: AirState, b: NonNullable<AirState['boss']>, heat: number, t: number): void {
+    const calm = visualSettings().reduceMotion;
+    const jx = calm ? 0 : Math.round((Math.random() - 0.5) * 3 * heat) * AIR_WU;
+    const jy = calm ? 0 : Math.round((Math.random() - 0.5) * 3 * heat) * AIR_WU;
+    const at = { ...b, x: b.x + jx, y: b.y + jy };
+    this.drawBurningHull(state, at, 0, 1, heat, t);
+    if (!this.art) return;
+    const ctx = this.ctx;
+    this.art.bossCracks(ctx, state.ufo.id, b.radius, heat, at.x, at.y);
+    if (heat > 0.7) {
+      ctx.globalAlpha = Math.min(1, (heat - 0.7) / 0.3) * (calm ? 0.3 : 0.75);
+      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt: 0, hpFrac: 0 }, at.x, at.y, 'flash');
+      ctx.globalAlpha = 1;
+    }
   }
 
   /** 격추된 선체에 불이 번진다. heat 0~1 만큼 불이 는다. tilt 는 모선 그림의 기울기 칸(−2~2), scale 은 고도에 따른 크기 */

@@ -93,7 +93,7 @@ function defendLine(state: RunState, o: DefendObjectiveState): ObjectiveLine {
 }
 
 /** 전리품 한 마디. 목표 한 줄에 들어가야 하므로 합금은 짧게 쓴다: "합금 +4" */
-function lootText(g: ObjectiveLoot): string {
+export function lootText(g: ObjectiveLoot): string {
   return `${g.key === 'alloy' ? '합금' : LOOT_NAMES[g.key]} +${g.amount}`;
 }
 

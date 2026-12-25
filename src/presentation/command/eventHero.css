@@ -40,8 +40,14 @@
 }
 
 /* 도트 그림은 두 배로만 키운다. 카드가 좁으면 양옆이 잘린다 */
-.ev-hero.is-contact {
+.ev-hero.is-contact,
+.ev-hero.is-site {
   height: 192px;
+}
+
+.ev-hero .result-art {
+  flex: none;
+  image-rendering: pixelated;
 }
 
 .ev-hero .contact-pic {
@@ -117,7 +123,8 @@
 /* 낮은 화면: 띠를 낮추고, 더 낮으면 그림을 뺀다 (제목은 남는다) */
 @media (max-height: 720px) {
   .ev-hero,
-  .ev-hero.is-art {
+  .ev-hero.is-art,
+  .ev-hero.is-site {
     height: 104px;
   }
 
@@ -160,7 +167,8 @@
 
   .ev-hero,
   .ev-hero.is-art,
-  .ev-hero.is-contact {
+  .ev-hero.is-contact,
+  .ev-hero.is-site {
     height: auto;
     margin: 0 0 12px;
     overflow: visible;

@@ -13,6 +13,7 @@ import { DEBRIS_FIELDS } from '../../content/ufos';
 import { audio } from '../../audio';
 import type { AirLaunch, AirReport } from '../../squad/contract';
 import { AirRenderer } from './airRenderer';
+import { opIconCanvas, resultArtCanvas, type ResultArtKind } from './resultArt';
 import './air.css';
 
 export interface AirRunOptions {
@@ -166,7 +167,18 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     const site = report.crashSite;
     const o = OUTCOME_TEXT[site?.breakup ? 'brokeUp' : report.outcome];
     const panel = el('div', `air-panel air-result tone-${o.tone}`);
-    panel.append(el('div', 'air-kicker', '요격 보고'), el('h2', undefined, o.title), el('p', 'air-desc', o.desc));
+    // 맨 위의 그림 한 장: 떨어졌는지, 하늘에서 터졌는지, 놓쳤는지를 글보다 먼저 알린다. 자리 너비를 잰 뒤(showPanel 뒤) 채운다
+    const artKind: ResultArtKind = site?.breakup ? 'breakup' : report.outcome === 'shotDown' ? 'crash' : report.outcome;
+    const artBox = el('div', 'air-art');
+    panel.append(artBox, el('div', 'air-kicker', '요격 보고'), el('h2', undefined, o.title), el('p', 'air-desc', o.desc));
+    if (site) {
+      // 새로 생긴 작전을 지도 표식과 같은 그림으로 알린다
+      const op = el('div', `air-op ${site.breakup ? 'op-debris' : 'op-crash'}`);
+      const text = el('div');
+      text.append(el('b', undefined, site.breakup ? '새 작전 — 잔해 지대 회수' : '새 작전 — 추락지 회수'), el('span', undefined, `${site.expiresInHours}시간 안에 출동 · 지휘소 지도에 표시된다`));
+      op.append(opIconCanvas(site.breakup ? 'debris' : 'crash'), text);
+      panel.append(op);
+    }
     const rec = launch.interceptor;
     // 편대면 기체별 표로 보이고, 한 대면 지금까지처럼 요약에 함께 적는다
     const crew = state.craft.slice().sort((a, b) => a.slot - b.slot);
@@ -215,6 +227,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     }
     panel.append(ok);
     showPanel(panel);
+    artBox.append(resultArtCanvas(artKind, artBox.clientWidth, `${o.title} 그림`));
   }
 
   // ─── 흐름 ───
