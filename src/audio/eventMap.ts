@@ -36,7 +36,7 @@ export interface AudioEventLike {
   /** 장전 시작 사유: 탄창이 비었으면 빈 격발음을 먼저 낸다. tactical 이면 내지 않는다 */
   readonly empty?: boolean;
   readonly tactical?: boolean;
-  readonly reason?: string;
+  readonly reason?: string; // mindCancelled: damage·smoke·target
   /** 장전 끝: 쓰러짐·업기 등으로 끊겼으면 true */
   readonly interrupted?: boolean;
   readonly cancelled?: boolean;
@@ -87,6 +87,9 @@ export interface AudioEventLike {
   readonly cone?: object;
   /** 감응이 걸린 적의 수 (psiCast) */
   readonly targets?: number;
+  /** 통제체가 노린 대원 index 와 버텼는가 (mindStruck. psiCast 에서는 버틴 적의 수다) */
+  readonly target?: number;
+  readonly resisted?: boolean | number;
   /** 돔이 돌진을 막았으면 true, 탄이면 false (psiWardBlocked) */
   readonly dash?: boolean;
   /** 돔이 힘이 다해 깨졌으면 true, 때가 되어 걷혔으면 false (psiWardEnded) */
@@ -521,6 +524,9 @@ export const HANDLED_EVENTS: readonly string[] = [
   'mechBlock',
   'mechGrenade',
   'mechEjected',
+  'mindAim',
+  'mindStruck',
+  'mindCancelled',
   'psiCast',
   'psiResisted',
   'psiEnded',
@@ -795,6 +801,19 @@ export class RunAudioDirector {
     this.radioRecent = [];
     this.commander = -1;
     this.lastAt.clear();
+    this.mindAims.clear();
+  }
+
+  /** 정신 공격을 노리고 있는 통제체의 자리 (예고음을 끊고, 끊긴 소리를 그 자리에서 낸다) */
+  private readonly mindAims = new Map<string | number, { x?: number; y?: number }>();
+
+  /** 예고음을 끊고 노리던 자리를 돌려준다. 노리고 있지 않았으면 null */
+  private endMindAim(id: string | number | undefined, stops: string[]): { x?: number; y?: number } | null {
+    const at = id === undefined ? undefined : this.mindAims.get(id);
+    if (id === undefined || !at) return null;
+    this.mindAims.delete(id);
+    stops.push(`mind:${id}`);
+    return at;
   }
 
   /** key 의 소리를 낸 지 gap 초가 안 됐으면 true. 아니면 지금 낸 것으로 적는다. 여럿이 한 틱에 와도 하나만 낸다 */
@@ -883,6 +902,7 @@ export class RunAudioDirector {
       }
       switch (ev.type) {
         case 'enemyKilled':
+          this.endMindAim(ev.id, stops); // 노리던 통제체가 죽으면 예고음도 끊긴다. 죽는 소리가 대신한다
           out.push({ id: ev.elite && ev.kind !== 'boss' ? 'enemy_death_elite' : killSound(ev.kind), ...place(ev.x, ev.y) });
           break;
         case 'linkBroken':
@@ -1023,6 +1043,24 @@ export class RunAudioDirector {
         case 'mechEjected':
           out.push({ id: 'hangar_open', rate: EJECT_RATE, ...place(ev.x, ev.y) });
           break;
+        // 통제체의 정신 공격: 예고는 통제체 자리에서, 결과는 맞은 대원 자리에서 난다
+        case 'mindAim':
+          if (ev.id !== undefined) this.mindAims.set(ev.id, { x: ev.x, y: ev.y });
+          out.push({ id: 'mind_aim', key: `mind:${ev.id}`, ...place(ev.x, ev.y) });
+          break;
+        case 'mindStruck': {
+          this.endMindAim(ev.id, stops);
+          const s = soldierAt(ev.target);
+          out.push({ id: ev.resisted ? 'mind_resisted' : 'mind_struck', ...place(s?.x, s?.y) });
+          break;
+        }
+        case 'mindCancelled': {
+          const at = this.endMindAim(ev.id, stops);
+          if (ev.reason === 'target') break; // 대원이 쓰러져 멈춘 것은 막아 낸 것이 아니다. 쓰러지는 소리가 난다
+          const p = place(at?.x, at?.y);
+          out.push({ id: 'mind_cancelled', ...p, ...(ev.reason === 'smoke' ? { rate: 0.85, gain: (p.gain ?? 1) * 0.7 } : {}) });
+          break;
+        }
         // 아무도 걸리지 않았으면(모두 버팀) 나가는 소리 대신 버티는 소리만 낸다: 붙들었다고 잘못 들리지 않게
         case 'psiCast': {
           if (ev.targets === 0 && ev.abilityId === 'psi_dominate') {

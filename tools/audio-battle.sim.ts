@@ -4,6 +4,8 @@
 // 실행: npm run sim:balance -- tools/audio-battle.sim.ts --silent=false --reporter=verbose
 //   LINE=0|1   모든 대원의 병과 능력을 한 갈래로 7계급까지 채운다 (카드는 늘 앞 갈래라 탄막·경직탄·보호막은 LINE=1 로만 나온다)
 //   여러 판은 CARDS 를 나눠 동시에 돌리면 빠르다 (한 카드 60초 × 3판에 20초쯤)
+//   SPAWN=controller   20초마다 이 적을 한 기 더 부른다 (통제체의 정신 공격처럼 카드에 잘 안 나오는 소리)
+//   SPAWN_HP=10   부른 적의 체력 배율 (봇이 금세 잡아 제 행동을 하기 전에 죽을 때)
 //   CARDS=shift-enhanced,mech-front   잴 카드 (기본: 아래 CARDS)   SEEDS=3   카드마다 판 수   SEC=60   한 판의 길이
 import { it } from 'vitest';
 import { GameAudio } from '../src/audio';
@@ -15,7 +17,7 @@ import { defaultConfig, normalizeSoldier } from '../src/sandbox/config';
 import { buildRunLaunch } from '../src/sandbox/launch';
 import { findScenario } from '../src/sandbox/scenarios';
 import { applyScene } from '../src/sandbox/scenes';
-import { attachSandbox } from '../src/sandbox/tools';
+import { attachSandbox, sandboxSpawn, type SandboxSpawnKind } from '../src/sandbox/tools';
 import { chooseTactic } from '../src/simulation/shift';
 import { step } from '../src/simulation/simulation';
 import { createRunState } from '../src/simulation/state';
@@ -25,6 +27,8 @@ const CARDS = (process.env.CARDS ?? 'shift-enhanced,shift-late,mech-front,psi-sc
 const SEEDS = Number(process.env.SEEDS ?? 3);
 const SEC = Number(process.env.SEC ?? 60);
 const LINE = process.env.LINE;
+const SPAWN = process.env.SPAWN as SandboxSpawnKind | undefined;
+const SPAWN_HP = Number(process.env.SPAWN_HP ?? 1);
 
 /** 소리 하나의 셈: 청한 수, 난 수, 까닭별로 버려진 수 */
 interface Row {
@@ -92,6 +96,10 @@ async function battle(card: string, seed: number): Promise<{ rows: Map<string, R
   let t = 0;
   for (; t < SEC && !state.outcome; t += dt) {
     if (state.phase === 'levelup' && state.shift) chooseTactic(state, (seed + state.shift.picks.length) % state.shift.choices.length);
+    if (SPAWN && Math.floor(t / 20) !== Math.floor((t - dt) / 20)) {
+      const n = sandboxSpawn(state, SPAWN);
+      for (const x of state.enemies.slice(-n)) x.hp = x.maxHp = x.maxHp * SPAWN_HP;
+    }
     levelBot(state, 'standard');
     step(state);
     ctx.currentTime += dt;
@@ -101,7 +109,7 @@ async function battle(card: string, seed: number): Promise<{ rows: Map<string, R
   return { rows, sec: t, peak };
 }
 
-const ours = (id: string): boolean => /^(mech_|psi_|class_|fire_cannon|ability_)/.test(id);
+const ours = (id: string): boolean => /^(mech_|psi_|mind_|class_|fire_cannon|ability_)/.test(id);
 const pct = (a: number, b: number): string => (b ? `${((a / b) * 100).toFixed(1)}%` : '-');
 
 for (const card of CARDS) {
@@ -137,7 +145,7 @@ for (const card of CARDS) {
     const lines = [
       `\n### ${card} — ${SEEDS}판, 모두 ${sec.toFixed(0)}초. 60초로 고친 횟수`,
       `전체: 청한 ${per(asked)}, 난 ${per(played)}, 버려진 ${pct(asked - played, asked)} (${Object.entries(why).map(([k, n]) => `${k} ${per(n)}`).join(', ')}), 동시에 울린 최대 ${peak}`,
-      `이번 소리(기갑·감응·병과): 청한 ${per(oa)}, 난 ${per(op)}, 버려진 ${pct(oa - op, oa)}`,
+      `이번 소리(기갑·감응·병과·정신 공격): 청한 ${per(oa)}, 난 ${per(op)}, 버려진 ${pct(oa - op, oa)}`,
       '| 소리 | 청한 수 | 난 수 | 버려진 비율 | 까닭 |',
       '|---|---|---|---|---|',
     ];
