@@ -3,6 +3,7 @@
 //   전기의 푸른 줄기와 충격파의 흰 둥근 고리: 둥글거나 지그재그 → 감응은 곧은 변과 꼭짓점만 쓴다
 // 새 그라데이션은 쓰지 않는다: 돔은 한 번 구운 그림, 나머지는 단색 사각형과 획이다.
 import { PIXEL } from '../../content/visuals';
+import { isCrowd } from '../../simulation/psiCrowd';
 import type { Enemy, RunState, Soldier } from '../../simulation/state';
 import { drawLabel } from '../fx/bake';
 import { zigzag, type FxKit } from '../fx/kit';
@@ -228,7 +229,7 @@ export class PsiFx {
       ctx.globalAlpha = 1 - k;
       const r = q.r * (0.7 + 0.5 * Math.sqrt(k));
       polygon(ctx, q.x, q.y, r, r * 0.9, 8, Math.PI / 8);
-      twice(ctx, k < 0.3 ? PSI_INK.core : PSI_INK.main, PX * (3 - k * 2));
+      twice(ctx, k < 0.3 ? PSI_INK.core : PSI_INK.main, PX * (2 - k));
       ctx.globalAlpha = 1;
     });
     for (const w of wardsOf(state) ?? []) if (inView(w.x, w.y, w.radius)) wardGround(ctx, w, time);
@@ -261,18 +262,22 @@ export class PsiFx {
       const by = p.by === undefined ? undefined : state.squad[p.by];
       const strong = isElite(e);
       if (by?.state === 'active') {
-        // 실: 감응병 → 정예, 정예 → 둘레의 무리. 무리마다 감응병까지 긋으면 화면을 가로지르는 줄이 여덟이 된다
+        // 실: 감응병 → 정예, 정예 → 곁의 무리. 무리마다 감응병까지 그으면 화면을 가로지르는 줄이 여덟이 된다.
+        // 정예에서 멀어진 무리는 실 없이 발밑 육각과 눈빛만 남는다
         let [ax, ay] = [by.x, by.y - 16];
+        let tied = strong;
         if (!strong) {
           let best = 170 * 170;
           for (const o of this.held) {
             if (!isElite(o) || enemyPsiOf(o)?.by !== p.by) continue;
             const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
-            if (d < best) [best, ax, ay] = [d, o.x, o.y - o.radius];
+            if (d < best) [best, ax, ay, tied] = [d, o.x, o.y - o.radius, true];
           }
         }
-        bond(ctx, ax, ay, e.x, e.y - e.radius, strong, t);
-        this.bonds.set(e.id, { x: ax, y: ay });
+        if (tied) {
+          bond(ctx, ax, ay, e.x, e.y - e.radius, strong, t);
+          this.bonds.set(e.id, { x: ax, y: ay });
+        } else this.bonds.delete(e.id);
       }
       dominated(ctx, e, p.dominateLeft / Math.max(0.1, p.dominateMax), time);
     }
@@ -383,7 +388,8 @@ export class PsiFx {
   }
 }
 
-const isElite = (e: Enemy): boolean => e.elite !== null && e.elite !== undefined ? true : e.variant === 'elite';
+/** 지배의 중심이 되는 강한 적인가 (규칙과 같은 기준: 무리가 아닌 적) */
+const isElite = (e: Enemy): boolean => !isCrowd(e);
 
 /** 감응병의 발밑: 각진 보라 육각 고리. 능력을 쓰는 동안 밝게 번쩍이며 벌어진다. 뒤쪽 마름모는 몸보다 먼저 그린다 */
 function casterGround(ctx: Ctx, s: Soldier, cast: number | null, time: number): void {
