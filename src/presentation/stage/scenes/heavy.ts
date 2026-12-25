@@ -46,7 +46,7 @@ const CLUSTER: readonly Spot[] = [[132, 47], [116, 50], [124, 58], [141, 56], [1
 const stepOf = (i: number, t: number): number => t * (1.6 + hash(i + 11) * 0.6) + hash(i) * 3;
 
 /** 되풀이의 끝 0.45초: 다음 무리가 옅게 걸어 들어와 t = 0 의 자리에 닿는다 (이음매가 튀지 않게) */
-function arrive(s: Stage, spots: readonly Spot[], t: number, loop: number, speed = 6, look: 'chaser' | 'brute' = 'chaser'): void {
+export function arrive(s: Stage, spots: readonly Spot[], t: number, loop: number, speed = 6, look: 'chaser' | 'brute' = 'chaser'): void {
   const k = ease(t, loop - 0.45, loop);
   if (k <= 0) return;
   s.globalAlpha = k;
@@ -55,7 +55,7 @@ function arrive(s: Stage, spots: readonly Spot[], t: number, loop: number, speed
 }
 
 /** 로켓 한 발: at 에 (x0, y0) 어깨에서 떠나 hit 에 (x1, y1) 에 닿는다. arc 만큼 휘고 꼬리 연기를 끈다 */
-function rocket(s: Stage, t: number, at: number, hit: number, x1: number, y1: number, arc = 0, x0 = 40, y0 = 51): void {
+export function rocket(s: Stage, t: number, at: number, hit: number, x1: number, y1: number, arc = 0, x0 = 40, y0 = 51): void {
   const k = (t - at) / (hit - at);
   if (k <= 0 || k >= 1) return;
   for (let i = 4; i >= 1; i--) {
@@ -70,7 +70,7 @@ function rocket(s: Stage, t: number, at: number, hit: number, x1: number, y1: nu
 }
 
 /** 로켓을 쏘는 동작 (0.35초 동안 뒤로 밀린다) */
-const launching = (t: number, at: number): { kind: 'rocket'; k: number } | null => (within(t, at, at + 0.35) ? { kind: 'rocket', k: ease(t, at, at + 0.35) } : null);
+export const launching = (t: number, at: number): { kind: 'rocket'; k: number } | null => (within(t, at, at + 0.35) ? { kind: 'rocket', k: ease(t, at, at + 0.35) } : null);
 
 // ─── 일제 포격 ───
 const BARRAGE_HITS: readonly Spot[] = [[98, 52], [120, 72], [136, 44], [104, 76], [146, 64], [122, 56]];

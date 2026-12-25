@@ -7,32 +7,32 @@ import { INK, box, cellsBar, ease, easeOut, foe, guardRing, gunTip, hash, healCr
 import type { LookId } from '../../aliens/bake';
 
 /** 산탄총을 든 돌격병. shots 의 시각마다 쏘고 펌프를 당긴다 */
-function gunner(s: Stage, x: number, g: number, t: number, shots: readonly number[], o: SoldierOpt = {}): void {
+export function gunner(s: Stage, x: number, g: number, t: number, shots: readonly number[], o: SoldierOpt = {}): void {
   const firing = shots.some((at) => within(t, at, at + 0.09));
   const pumped = shots.find((at) => within(t, at + 0.1, at + 0.28));
   s.soldier('assault', x, g, t, { gun: 'pumpShotgun', firing, act: pumped === undefined ? null : { kind: 'pump', k: ease(t, pumped + 0.1, pumped + 0.28) }, ...o });
 }
 
 /** shots 의 시각마다 총구에서 나가는 산탄 */
-function volley(s: Stage, x: number, g: number, t: number, shots: readonly number[], o: Parameters<typeof pellets>[5] = {}, angle = 0): void {
+export function volley(s: Stage, x: number, g: number, t: number, shots: readonly number[], o: Parameters<typeof pellets>[5] = {}, angle = 0): void {
   const [mx, my] = gunTip(x, g, 'shotgun');
   for (const at of shots) pellets(s, mx, my + Math.sin(angle) * 6, angle, ease(t, at, at + 0.25), o);
 }
 
 /** 떠난 자리의 발자국 (돌아올 곳) */
-function homeMark(s: Stage, x: number, g: number): void {
+export function homeMark(s: Stage, x: number, g: number): void {
   s.globalAlpha = 0.55;
   for (const dx of [-6, -3, 1, 4]) box(s, INK.white, x + dx, g + 1, 2, 1);
   s.globalAlpha = 1;
 }
 
 /** 달려간 길에 이는 먼지: from 에서 to 까지, 달리기 시작한 뒤로 지난 시간 since */
-function dust(s: Stage, from: number, to: number, g: number, since: number, n = 5): void {
+export function dust(s: Stage, from: number, to: number, g: number, since: number, n = 5): void {
   for (let i = 0; i < n; i++) puff(s, lerp(from, to, (i + 0.3) / n), g + 1 - hash(i + 5) * 2, 3, (since - i * 0.05) / 0.55, '#6f7079');
 }
 
 /** 쓰러지는 적. since 는 맞은 뒤 지난 시간. 다 쓰러졌으면 false */
-function fall(s: Stage, look: LookId, x: number, g: number, since: number, push: readonly [number, number] = [8, 0], dir = 4): boolean {
+export function fall(s: Stage, look: LookId, x: number, g: number, since: number, push: readonly [number, number] = [8, 0], dir = 4): boolean {
   if (since >= 0.45) return false;
   const k = easeOut(since / 0.3);
   s.alien(look, x + push[0] * k, g + push[1] * k, { act: 'die', k: since / 0.45, flash: since < 0.08, dir });
@@ -40,7 +40,7 @@ function fall(s: Stage, look: LookId, x: number, g: number, since: number, push:
 }
 
 /** 팔을 치켜들었다 at 에 내리치는 적. 그 동작 중이 아니면 false (부른 쪽이 걷는 모습을 그린다) */
-function swing(s: Stage, look: LookId, x: number, g: number, t: number, at: number, dir = 4): boolean {
+export function swing(s: Stage, look: LookId, x: number, g: number, t: number, at: number, dir = 4): boolean {
   if (!within(t, at - 0.3, at + 0.22)) return false;
   s.alien(look, x - (t >= at ? 3 : 0), g, t < at ? { act: 'wind', k: ease(t, at - 0.3, at), dir } : { act: 'strike', k: ease(t, at, at + 0.22), dir });
   return true;

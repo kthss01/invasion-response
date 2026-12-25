@@ -13,13 +13,13 @@ const HP = '#e9e9f2';
 const REACH = 19;
 
 /** (tx, ty) 를 겨눈 저격병의 총구 자리와 조준 방향 */
-function aimAt(x: number, ground: number, tx: number, ty: number): { mx: number; my: number; aimX: number; aimY: number } {
+export function aimAt(x: number, ground: number, tx: number, ty: number): { mx: number; my: number; aimX: number; aimY: number } {
   const a = Math.atan2(ty - (ground - 7), tx - x);
   return { mx: x + Math.cos(a) * REACH, my: ground - 7 + Math.sin(a) * REACH, aimX: Math.cos(a), aimY: Math.sin(a) };
 }
 
 /** 강화 사격(정밀 사수)의 굵은 저격선: 흰 심에 노란 테, 총구의 섬광. k 0→1 */
-function heavyBeam(s: Stage, x0: number, y0: number, x1: number, y1: number, k: number): void {
+export function heavyBeam(s: Stage, x0: number, y0: number, x1: number, y1: number, k: number): void {
   if (k <= 0 || k >= 1) return;
   if (k < 0.3) {
     line(s, ROUND, x0, y0 - 2, x1, y1 - 2, 5);
@@ -34,7 +34,7 @@ function heavyBeam(s: Stage, x0: number, y0: number, x1: number, y1: number, k: 
 }
 
 /** 조준경의 반짝임: 강화 사격이 준비됐다. k 0→1 로 커졌다 사라지는 네 갈래 별 */
-function glint(s: Stage, x: number, y: number, k: number): void {
+export function glint(s: Stage, x: number, y: number, k: number): void {
   if (k <= 0 || k >= 1) return;
   const r = Math.round(Math.sin(k * Math.PI) * 5);
   const [cx, cy] = [Math.round(x), Math.round(y)];
@@ -67,7 +67,7 @@ function hpBar(s: Stage, x: number, y: number, w: number, now: number, o: { from
 }
 
 /** 걸어오다 from~to 동안 굳어 서는 적 (맞지 않고 멈춘 적). 지금 x 를 돌려준다 */
-function halted(s: Stage, look: LookId, x: number, ground: number, t: number, i: number, speed: number, from: number, to: number): number {
+export function halted(s: Stage, look: LookId, x: number, ground: number, t: number, i: number, speed: number, from: number, to: number): number {
   const walked = t < from ? t : t < to ? from : t - (to - from);
   const px = x - speed * walked;
   s.alien(look, px, ground, { act: 'move', k: walked * 1.8 + hash(i) * 3 });

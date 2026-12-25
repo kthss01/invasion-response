@@ -1,7 +1,8 @@
 // 장면 확인표 (scripts/stage-sheet.mjs 가 브라우저에서 연다). 게임에는 들어가지 않는다.
 // 장면마다 네 순간(시작, 가운데, 멈춘 그림, 끝)을 2배로 나란히 그리고 id·이름·설명을 적는다.
 import { withCellText } from '../../content/cellText';
-import { findAbility } from '../../content/classes';
+import { findAbility, type CombatClassId } from '../../content/classes';
+import { LINE_MASTERY } from '../../content/lineMastery';
 import { findCommandOrder } from '../../content/commandOrders';
 import { findMechAbility } from '../../content/mech';
 import { findPsiAbility } from '../../content/psi';
@@ -14,15 +15,19 @@ import { SCENES_BY_GROUP, findScene } from './scenes';
 import { SCENE_GROUPS, STAGE_H, STAGE_W, paintScene, type SceneGroup } from './stage';
 import { wantedSceneIds } from './wanted';
 
-/** 자료에 없는 타고난 능력 */
+/** 자료에 없는 타고난 무장 (막아서기는 능력 자료에 있다) */
 const INNATE: Readonly<Record<string, readonly [string, string]>> = {
-  mech_guard: ['막아서기', '막거나 칸이 닳을 때마다 어깨 등이 켜지고, 둘이 차면 앞쪽을 내리쳐 밀어낸다'],
   mech_gun: ['기관포', '굵은 총구 불꽃과 예광탄'],
 };
 
 /** 장면 id 의 이름과 설명 (자료에서 찾는다) */
 export function sceneText(id: string): readonly [string, string] {
   if (INNATE[id]) return INNATE[id];
+  const mastery = /^mastery_(assault|heavy|sniper|support)_([01])$/.exec(id);
+  if (mastery) {
+    const def = LINE_MASTERY[mastery[1] as CombatClassId][Number(mastery[2])];
+    return [def.title, `4개: ${def.stages[0]} / 5개: ${def.stages[1]}`];
+  }
   const squad = id.startsWith('squad_') ? findSquadSpecialty(id.slice(6)) : undefined;
   if (squad) return [`${squad.name} · ${squad.skill.name}`, `${squad.skill.when}: ${squad.skill.ranks[0]}`];
   const order = findCommandOrder(id);

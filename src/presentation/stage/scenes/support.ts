@@ -58,7 +58,7 @@ function boost(s: Stage, x: number, ground: number, t: number, color: string): v
 }
 
 /** 의무병의 손에서 대원에게 뻗는 줄기. from~to 동안 뻗고 0.3초에 걸쳐 사라진다 */
-function flow(s: Stage, x0: number, y0: number, x1: number, y1: number, t: number, from: number, to: number, color: string = INK.safe): void {
+export function flow(s: Stage, x0: number, y0: number, x1: number, y1: number, t: number, from: number, to: number, color: string = INK.safe): void {
   if (t < from || t >= to + 0.3) return;
   const k = ease(t, from, to);
   const [hx, hy] = [lerp(x0, x1, k), lerp(y0, y1, k)];
@@ -70,13 +70,13 @@ function flow(s: Stage, x0: number, y0: number, x1: number, y1: number, t: numbe
 }
 
 /** 보호막이 걸리는 순간: 발밑 고리가 조여들고 육각이 번쩍인다. k 0→1 */
-function shieldOn(s: Stage, x: number, ground: number, k: number): void {
+export function shieldOn(s: Stage, x: number, ground: number, k: number): void {
   guardRing(s, x, ground, k, 'gain');
   hexFlash(s, x, ground - 10, 13, k);
 }
 
 /** 보호막이 걸려 있는 동안 몸을 두른 옅은 육각 */
-function shielded(s: Stage, x: number, ground: number): void {
+export function shielded(s: Stage, x: number, ground: number): void {
   s.globalAlpha = 0.5;
   polyRing(s, INK.shield, x, ground - 10, 13, 6, Math.PI / 6);
   s.globalAlpha = 1;
@@ -101,7 +101,7 @@ function riseUp(s: Stage, x: number, ground: number, k: number): void {
 }
 
 /** 시계 눈금판: k 0→1 만큼 위에서 시계 방향으로 찬다 */
-function dial(s: Stage, x: number, y: number, r: number, k: number, color: string): void {
+export function dial(s: Stage, x: number, y: number, r: number, k: number, color: string): void {
   const [cx, cy] = [Math.round(x), Math.round(y)];
   for (let dy = -r - 1; dy <= r + 1; dy++) {
     for (let dx = -r - 1; dx <= r + 1; dx++) {
@@ -162,7 +162,7 @@ function pip(s: Stage, x: number, y: number, on: boolean): void {
 }
 
 /** 야전 지휘의 둘레: 옅은 초록 원판과 천천히 도는 점선 고리 */
-function aura(s: Stage, x: number, y: number, r: number, t: number): void {
+export function aura(s: Stage, x: number, y: number, r: number, t: number): void {
   s.globalAlpha = 0.08;
   s.disc(INK.safe, x, y, r);
   s.globalAlpha = 1;
