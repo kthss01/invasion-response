@@ -24,11 +24,11 @@ import {
   lungeReach,
   squadFxSpeedMul,
   tryHoldOn,
-  onSoldierDowned,
   onSoldierHit,
   cooldownReady,
   triggerAbility,
   quickRecoverDamageMul,
+  raiseMorale,
 } from './abilities';
 import { damageEnemy, scaledDamage } from './combat';
 import { pushWeight } from './crowdControl';
@@ -411,8 +411,9 @@ function hitCells(state: RunState, s: Soldier, mul: number, heavy: boolean, sour
   state.stats.damageTaken += lost;
   state.events.push({ type: 'soldierHurt', index: s.index, amount: lost });
   state.events.push({ type: 'playerHurt', amount: lost });
-  if (hit === 'held') return;
   if (hit === 'down') return downSoldier(state, s);
+  if (s.hp === 1) raiseMorale(state, s); // 사기 진작: 1칸만 남았다
+  if (hit === 'held') return;
   onSoldierHit(state, s);
 }
 
@@ -449,7 +450,7 @@ function downSoldier(state: RunState, s: Soldier): void {
   s.stabilized = false;
   state.events.push({ type: 'soldierDowned', index: s.index, x: s.x, y: s.y });
   if (startSecondHeart(state, s)) stabilize(state, s); // 예비 심장 (09 5절)
-  onSoldierDowned(state); // 사기 진작 (12.10)
+  raiseMorale(state); // 사기 진작 (12.10)
   if (s.carrying >= 0) {
     const c = state.squad[s.carrying];
     c.state = 'downed';

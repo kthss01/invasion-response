@@ -25,8 +25,8 @@ import {
   foundryOn,
   hasAbility,
   healInterval,
-  onSquadHeal,
   ownerDamageMul,
+  quickenSquad,
   reviveSoldier,
   rocketInterval,
   staggerAround,
@@ -716,7 +716,7 @@ function medicHeal(state: RunState, s: Soldier): void {
   healAllies(state, s.x, s.y, h.radius, amount);
   state.events.push({ type: 'squadHeal', index: s.index, x: s.x, y: s.y, radius: h.radius });
   if (hasAbility(s, 'support_medic_kit')) triggerAbility(state, s, 'support_medic_kit');
-  onSquadHeal(state, s);
+  quickenSquad(state, s);
 }
 
 /**

@@ -11,7 +11,7 @@ import { onOrderHit, orderDamageMul, orderFireRate } from './commandOrder';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { squadGunStats } from './gunStats';
 import type { Enemy, EnemyFx, Lunge, RunState, Soldier, SoldierFx } from './state';
-import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
+import { castWard, cellsOn, giveShield, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
 import { controlSpeedMul, stunEnemy } from './crowdControl';
 import { isAirborne } from './gliders';
 import { skillDamageMul } from './squadSkill';
@@ -28,8 +28,10 @@ import { hitsWall, sees, shove } from './walls';
  *   precision 정밀 사수의 강화 사격: (tx, ty)의 적 enemy 를 겨눠 쏜다. radius 는 그 적의 몸 반지름
  *   stagger   경직탄이 처음 맞은 자리: 둘레의 적이 sec 동안 멈춘다
  *   execute   급소 사격에 쓰러진 적 enemy 의 자리. radius 는 그 적의 몸 반지름
+ *   morale    사기 진작: 분대 피해가 sec 동안 오른다. radius 는 의무병에게서 가장 먼 활동 대원까지. ally 가 있으면 1칸 남은 그 대원만, 없으면 보호막이 없던 대원 모두 보호막을 받았다
+ *   ward      의무병이 (tx, ty)의 대원 ally 에게 보호막을 걸었다 (방호 자극제·이중 방호). 두 명이면 두 번 나온다
  */
-export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter' | 'nextRocket' | 'sweep' | 'precision' | 'stagger' | 'execute';
+export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter' | 'nextRocket' | 'sweep' | 'precision' | 'stagger' | 'execute' | 'morale' | 'ward';
 
 export interface ClassFxEvent {
   type: 'classFx';
@@ -44,9 +46,11 @@ export interface ClassFxEvent {
   arc?: number;
   /** 적 id */
   enemy?: number;
+  /** 대원 index */
+  ally?: number;
 }
 
-type FxMore = Partial<Pick<ClassFxEvent, 'sec' | 'arc' | 'enemy'>>;
+type FxMore = Partial<Pick<ClassFxEvent, 'sec' | 'arc' | 'enemy' | 'ally'>>;
 
 /** 대원 s 의 능력이 at 에서 일어났다고 화면에 알린다 */
 export function classFx(state: RunState, s: Soldier, kind: ClassFxKind, at: { x: number; y: number }, radius = 0, more: FxMore = {}): void {
@@ -210,18 +214,33 @@ export function inCombatStim(state: RunState, s: Soldier): boolean {
   return false;
 }
 
-/** 사기 진작 (12.10): 대원이 쓰러진 직후. 활동 중인 의무병이 이 능력을 가졌으면 분대 효과를 건다 */
-export function onSoldierDowned(state: RunState): void {
+/**
+ * 사기 진작 (12.10, 18 문서 1.1): 대원이 쓰러졌거나, 체력 칸 규칙에서 1칸만 남았을 때(hurt = 그 대원). 활동 중인 의무병이 이 능력을 가졌으면 분대 효과를 건다.
+ * 보호막은 쓰러졌을 때 분대 모두에게, 1칸일 때는 그 대원에게만 준다. 1칸일 때의 발동은 lastCellRest 초 쉰다
+ */
+export function raiseMorale(state: RunState, hurt?: Soldier): void {
+  const fx = state.balance.abilityFx.morale;
   for (const m of state.squad) {
-    if (m.state !== 'active' || !hasAbility(m, 'support_morale')) continue;
-    const sec = state.balance.abilityFx.morale.sec;
-    state.squadFx.moraleLeft = sec;
+    const a = m.state === 'active' ? abilityState(m, 'support_morale') : undefined;
+    if (!a || (hurt && a.cooldownLeft > 0)) continue;
+    state.squadFx.moraleLeft = fx.sec;
     triggerAbility(state, m, 'support_morale');
-    const a = abilityState(m, 'support_morale');
-    if (a) a.activeLeft = sec;
-    wardSquad(state); // 체력 칸 규칙: 보호막
+    a.activeLeft = fx.sec;
+    if (hurt) {
+      a.cooldownLeft = a.cooldownMax = fx.lastCellRest;
+      giveShield(state, hurt, 'medic');
+    } else wardSquad(state); // 체력 칸 규칙: 보호막
+    const reach = Math.max(...state.squad.filter((o) => o.state === 'active').map((o) => Math.hypot(o.x - m.x, o.y - m.y) + o.radius * 2));
+    classFx(state, m, 'morale', m, reach, { sec: fx.sec, ...(hurt ? { ally: hurt.index } : {}) });
     return;
   }
+}
+
+/** 전투 처치·이중 방호: 회복했거나 보호막을 건 뒤 분대가 잠깐 빨라진다 */
+export function quickenSquad(state: RunState, s: Soldier): void {
+  const a = abilityState(s, 'support_combat_care');
+  if (!a) return;
+  a.activeLeft = state.squadFx.careLeft = state.balance.abilityFx.combatCare.sec;
 }
 
 /** 연사 간격 배율: 돌입(연사 +40%), 전투 처치(분대 연사 +10%) */
@@ -738,12 +757,4 @@ function deploySmoke(state: RunState, s: Soldier): void {
   triggerAbility(state, s, 'support_long_smoke');
   mendInSmoke(state, p.x, p.y, fx.radius); // 체력 칸 규칙: 마지막 칸 회복
   state.events.push({ type: 'smokeDeployed', x: p.x, y: p.y, radius: fx.radius, duration });
-}
-
-/** 전투 처치: 의무병이 회복을 마친 뒤 */
-export function onSquadHeal(state: RunState, s: Soldier): void {
-  if (!hasAbility(s, 'support_combat_care')) return;
-  state.squadFx.careLeft = state.balance.abilityFx.combatCare.sec;
-  const a = abilityState(s, 'support_combat_care');
-  if (a) a.activeLeft = state.balance.abilityFx.combatCare.sec;
 }

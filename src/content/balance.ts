@@ -669,14 +669,17 @@ export const BALANCE = {
     smoke: { radius: 150, reduction: 0.4, hpBelow: 0.5 },
     /** 재기: 최대 HP 의 hpFrac 로 일으킨다 */
     rally: { hpFrac: 0.3, invuln: 1 },
-    /** 전투 처치: 회복 뒤 sec 동안 분대 이동 +speedBonus, 연사 +fireRateBonus */
+    /** 전투 처치: 회복 뒤 sec 동안 분대 이동 +speedBonus, 연사 +fireRateBonus. 체력 칸 규칙(이중 방호)에서는 보호막을 건 뒤 */
     combatCare: { sec: 3, speedBonus: 0.15, fireRateBonus: 0.1 },
     /** 전투 자극제 (결정 45, 12.10): 발동한 의무병 반경 radius 안 대원 연사 +fireRateBonus, 장전 ×reloadMul (지속·쿨다운은 classes trigger) [잠정] */
     combatStim: { radius: 200, fireRateBonus: 0.25, reloadMul: 0.7 },
     /** 표적 공유 (12.10): 의무병이 맞힌 적이 sec 동안 분대에게 받는 피해 ×damageMul [잠정] */
     targetShare: { sec: 3, damageMul: 1.15 },
-    /** 사기 진작 (12.10): 대원이 쓰러지면 나머지 대원 sec 동안 피해 ×damageMul, 받는 피해 ×damageTakenMul [잠정] */
-    morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85 },
+    /**
+     * 사기 진작 (12.10): 대원이 쓰러지면 나머지 대원 sec 동안 피해 ×damageMul, 받는 피해 ×damageTakenMul.
+     * 체력 칸 규칙에서는 1칸만 남아도 나가고, 그렇게 나간 뒤 lastCellRest 초 쉰다 (18 문서 1.1: 쓰러져야만 나가던 때는 거의 나가지 않았다) [잠정]
+     */
+    morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85, lastCellRest: 20 },
     /** 결정 54 돌격: 돌파 사격 밀어내기(반경 150 안 명중), 재빠른 몸놀림 피격 뒤 이동, 투지 근접 처치 회복, 치고 빠지기, 반격 충격, 광란 돌격 [잠정] */
     breachPush: { push: 14 },
     // 재빠른 몸놀림: 피격 뒤 sec 동안 이동 +speedBonus, 받는 피해 −damageCut.

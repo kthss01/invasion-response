@@ -544,6 +544,107 @@ describe('쌍발과 급소 사격의 표시', () => {
   });
 });
 
+/** 체력 칸 규칙의 분대. 쌓이는 막기는 끄고, 의무병은 맨 앞에 선다 */
+const medicSquad = (abilities: string[], more = 3): RunState =>
+  start([soldier({ id: 'medic', classId: 'support', rank: 7, abilities }), ...Array.from({ length: more }, (_, i) => soldier({ id: `s${i}` }))], {
+    cells: true,
+    b: calm((b) => (b.hpCells.guardByCells = [0, 0, 0])),
+  });
+
+/** 대원 i 를 한 번 때린다 (무적은 무시한다) */
+function hit(s: RunState, i: number): void {
+  s.squad[i].invuln = 0;
+  damageSoldier(s, s.squad[i], 10);
+}
+const shields = (s: RunState): number[] => s.squad.map((m) => m.cells!.shield);
+
+describe('사기 진작 (체력 칸 규칙)', () => {
+  it('1칸만 남으면 분대 피해가 오르고 그 대원만 보호막을 받는다. 20초 쉰다', () => {
+    const s = medicSquad(['support_morale']);
+    hit(s, 1);
+    expect(shown(s, 'morale')).toHaveLength(0); // 2칸
+    hit(s, 1);
+    expect(s.squad[1].hp).toBe(1);
+    expect(shields(s)).toEqual([0, 1, 0, 0]);
+    expect(s.squadFx.moraleLeft).toBe(FX.morale.sec);
+    const [fx] = shown(s, 'morale');
+    expect(fx).toMatchObject({ index: 0, ally: 1, sec: FX.morale.sec });
+    for (const m of s.squad) expect(Math.hypot(m.x - fx.tx, m.y - fx.ty)).toBeLessThan(fx.radius);
+
+    run(s, FX.morale.lastCellRest - 0.1);
+    for (const i of [2, 2]) hit(s, i);
+    expect(s.squad[2].hp).toBe(1);
+    expect(shown(s, 'morale')).toHaveLength(1); // 아직 쉰다
+    run(s, 0.2);
+    for (const i of [3, 3]) hit(s, i);
+    expect(shown(s, 'morale')).toHaveLength(2);
+    expect(shields(s)).toEqual([0, 1, 0, 1]);
+  });
+
+  it('쓰러지면 쉬는 중에도 나가고, 보호막이 없는 모두에게 준다. 막은 공격과 쓰러진 의무병은 부르지 않는다', () => {
+    const s = medicSquad(['support_morale']);
+    hit(s, 1);
+    hit(s, 1);
+    hit(s, 1); // 보호막이 막는다
+    expect(shown(s, 'morale')).toHaveLength(1);
+    hit(s, 1);
+    expect(s.squad[1].state).toBe('downed');
+    expect(shown(s, 'morale')).toHaveLength(2);
+    expect(shown(s, 'morale')[1].ally).toBeUndefined();
+    expect(shields(s)).toEqual([1, 0, 1, 1]);
+
+    const t = medicSquad(['support_morale']);
+    t.squad[0].state = 'downed';
+    hit(t, 1);
+    hit(t, 1);
+    expect(t.squad[1].hp).toBe(1);
+    expect(shown(t, 'morale')).toHaveLength(0);
+  });
+});
+
+describe('이중 방호 (체력 칸 규칙)', () => {
+  /** 다친 대원 하나를 의무 장비로 치료할 때까지 돌린다 */
+  const heal = (abilities: string[], shield = 0): RunState => {
+    const s = medicSquad(['support_medic_kit', ...abilities]);
+    s.squad[2].hp = 1;
+    s.squad[2].cells!.shield = shield;
+    s.squad[0].kitTimer = 0;
+    run(s, 0.3);
+    expect(s.squad[2].hp).toBe(2);
+    return s;
+  };
+
+  it('의무 장비로 치료한 대원에게 보호막도 걸고 분대가 빨라진다', () => {
+    const plain = heal([]);
+    expect(shields(plain)).toEqual([0, 0, 0, 0]);
+    expect(plain.squadFx.careLeft).toBe(0);
+    const s = heal(['support_combat_care']);
+    expect(shields(s)).toEqual([0, 0, 1, 0]);
+    expect(shown(s, 'ward')).toMatchObject([{ index: 0, ally: 2 }]);
+    expect(s.squadFx.careLeft).toBeGreaterThan(FX.combatCare.sec - 0.3);
+  });
+
+  it('보호막은 쌓이지 않는다: 이미 있으면 치료만 한다', () => {
+    const s = heal(['support_combat_care'], 1);
+    expect(shields(s)).toEqual([0, 0, 1, 0]);
+    expect(shown(s, 'ward')).toHaveLength(0);
+    expect(s.squadFx.careLeft).toBe(0);
+  });
+
+  it('방호 자극제는 두 명에게 건다', () => {
+    for (const [abilities, n] of [
+      [['support_combat_stim'], 1],
+      [['support_combat_stim', 'support_combat_care'], 2],
+    ] as const) {
+      const s = medicSquad([...abilities]);
+      for (const dy of [0, 40, -40]) addEnemy(s, 'chaser', s.squad[0].x + 120, s.squad[0].y + dy).hp = 1e6;
+      run(s, 0.3);
+      expect(shown(s, 'ward')).toHaveLength(n);
+      expect(shields(s).reduce((a, b) => a + b, 0)).toBe(n);
+    }
+  });
+});
+
 describe('개인 이동 보너스', () => {
   it('섞인 분대에서는 분대 속도를 바꾸지 않고 자기 자리를 따라가는 속도로 나타난다', () => {
     const gap = (rushing: boolean): { left: number; speed: number } => {

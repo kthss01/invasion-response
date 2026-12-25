@@ -131,7 +131,8 @@ const CELL_CONDITION_TEXT: Partial<Record<AbilityCondition, string>> = {
   squadHpLow: '분대 체력이 낮을 때',
   rangedThreat: '분대 체력이 절반 이하 또는 원거리 적 3 이상',
   lethalHit: '쓰러질 공격을 받을 때',
-  onHeal: '보호막을 걸 때',
+  onHeal: '치료하거나 보호막을 걸 때',
+  allyDowned: '대원이 쓰러지거나 1칸만 남을 때',
 };
 
 function conditionText(c: AbilityCondition): string {
