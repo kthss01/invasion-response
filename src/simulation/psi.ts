@@ -90,8 +90,8 @@ export type PsiEvent =
   | { type: 'psiEnded'; id: number; x: number; y: number; kind: 'fear' | 'dominate' }
   /** 지배된 적이 다른 적을 침. ranged = 쏨 */
   | { type: 'psiAllyStrike'; id: number; x: number; y: number; tx: number; ty: number; ranged: boolean }
-  /** 용기의 파동을 받은 대원이 닿은 적을 밀어냄 */
-  | { type: 'psiSteadyPush'; index: number; x: number; y: number; targets: number }
+  /** 용기의 파동을 받은 대원이 닿은 적을 밀어냄. radius = 붙었다고 보는 거리 (뱀서 전환을 켠 런에만 있다) */
+  | { type: 'psiSteadyPush'; index: number; x: number; y: number; targets: number; radius?: number }
   | { type: 'psiWardBlocked'; x: number; y: number; dash: boolean }
   | { type: 'psiWardEnded'; x: number; y: number; radius: number; broken: boolean }
   /** 떠 있던 무리가 내리꽂힘. points = 떨어진 자리 (x, y 를 차례로), radius = 그 무리를 감싸는 반경 */
@@ -488,7 +488,7 @@ function tickSteady(state: RunState, dt: number): void {
     }
     if (n === 0) continue;
     s.steadyPushLeft = c.everySec;
-    state.events.push({ type: 'psiSteadyPush', index: s.index, x: s.x, y: s.y, targets: n });
+    state.events.push({ type: 'psiSteadyPush', index: s.index, x: s.x, y: s.y, targets: n, ...(crowd ? { radius: s.radius + c.reach } : {}) });
   }
 }
 

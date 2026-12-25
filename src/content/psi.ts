@@ -26,7 +26,7 @@ export const PSI_ABILITIES: readonly PsiAbilityDef[] = [
   },
   {
     id: 'psi_courage', level: 2, name: '용기의 파동', icon: 'psi-courage', trigger: { kind: 'cooldown', cooldownSec: 20, durationSec: 5 },
-    description: '6초 동안 분대가 정신 교란에 걸리지 않고, 대원에게 닿은 적을 1초마다 멀리 밀어낸다',
+    description: '6초 동안 분대가 정신 교란에 걸리지 않고, 대원에게 붙은 적을 1초마다 멀리 밀어낸다',
   },
   {
     id: 'psi_dread', level: 2, name: '공포의 파동', icon: 'psi-dread', trigger: { kind: 'cooldown', cooldownSec: 18 },
@@ -157,19 +157,21 @@ export const PSI_BALANCE = {
    * 감응 피해에 분대 레벨 상승과 무기 단계가 든다 (균열은 빼고). 무리는 의지로 버티지 못하고, 정예 이상만 버틴다
    */
   crowd: {
-    /** PSI_ABILITIES 와 다른 쿨다운과 지속 시간(초). 여기 없는 능력은 그 표의 값 그대로다 */
+    /**
+     * PSI_ABILITIES 와 다른 쿨다운과 지속 시간(초). 여기 없는 능력은 그 표의 값 그대로다.
+     * 공포의 파동은 18초를 지킨다: 14초로 재 보니 4개월 둥지 작전(E6)에서 초보 봇의 승률이 47% 에서 72% 로 뛰었다
+     */
     times: {
       psi_rupture: { cooldownSec: 9 },
       psi_courage: { cooldownSec: 20, durationSec: 6 },
-      psi_dread: { cooldownSec: 14 },
     } as Partial<Record<PsiAbilityId, { cooldownSec: number; durationSec?: number }>>,
     /**
      * 정신 파열이 띄우는 무리: sec 초 떴다가 damage 로 내리꽂힌다. counts = 가장 몰린 자리에서 띄우는 수(감응 1~3단계), min 기가 안 모였으면 쓰지 않는다.
      * around = 강한 적을 칠 때 그 둘레 aroundRadius 에서 함께 뜨는 수. 강한 적에게 주는 피해와 멈춤은 위의 rupture 값이다
      */
     lift: { sec: 1, damage: 45, counts: [10, 14, 18], radius: 120, min: 5, around: 6, aroundRadius: 90 },
-    /** 닿은 적을 everySec 마다 push 만큼 밀어낸다. 멈추지는 않는다 */
-    courage: { ...COURAGE, nearRadius: 70, nearCount: 6, push: 48, everySec: 1 },
+    /** 대원과 reach 안으로 붙은 적을 everySec 마다 push 만큼 밀어낸다. 멈추지는 않는다. reach 가 6 이면 한 번에 한 기만 밀려 파동으로 보이지 않았다 (34 면 쓰는 순간 6기쯤) */
+    courage: { ...COURAGE, nearRadius: 70, nearCount: 6, push: 48, everySec: 1, reach: 34 },
     /** damageTaken = 겁먹은 적이 받는 피해 배율. 달아나는 무리마다 한 번, reach 안의 무리 하나에게 spreadSec 초의 공포를 옮긴다 (한 번 쓸 때마다 모두 spreadMax 기까지) */
     dread: { ...DREAD, checkRadius: 260, count: 12, radius: 300, sec: 3.5, damageTaken: 1.25, reach: 60, spreadMax: 25, spreadSec: 2.5 },
     /** 둘레의 적이 near 기 이상이어도 세운다. 걸어오는 무리는 경계에서 push 만큼 밖으로 밀어내고 한 기마다 pushCost 를 잃는다. 정예는 안에서 slow 배로 걷는다 */
