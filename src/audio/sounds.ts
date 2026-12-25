@@ -135,6 +135,9 @@ const sniper = (tier: Tier): SoundDef => gun('sniper', tier, 0.45, IMPORTANT, 2)
  */
 const mgShot = (tier: Tier): SoundDef => gun('mg', tier, 0.28, { maxVoices: 4, minInterval: 0.035, priority: 1 }, 3);
 
+/** 기갑병의 기관포 (18 문서 5절). 0.12초마다 한 발이 이어지므로 셋까지만 겹친다 */
+const mechCannon = (tier: Tier): SoundDef => gun('cannon', tier, 0.27, { maxVoices: 3, minInterval: 0.05, priority: 1 }, 3);
+
 /** 착탄 (결정 52): 맞은 대상의 재질 */
 function hitDef(m: HitMaterial, gain: number): SoundDef {
   return {
@@ -289,7 +292,10 @@ export const SOUNDS = {
   fire_mg_conventional: mgShot('conventional'),
   fire_mg_laser: mgShot('laser'),
   fire_mg_pulse: mgShot('pulse'),
-  /** 연사가 끊길 때 남는 꼬리 (예전 기관총 반복음용, 지금은 쓰지 않는다) */
+  fire_cannon_conventional: mechCannon('conventional'),
+  fire_cannon_laser: mechCannon('laser'),
+  fire_cannon_pulse: mechCannon('pulse'),
+  /** 이어지던 소리가 끊길 때 남는 바람 꼬리 (기갑병의 방사기) */
   mg_tail: {
     bus: 'sfx',
     dur: 0.4,
