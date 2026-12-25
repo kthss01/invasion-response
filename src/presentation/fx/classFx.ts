@@ -190,13 +190,13 @@ function pixelCross(ctx: CanvasRenderingContext2D, cx: number, cy: number, arm: 
 }
 
 /** 위를 가리키는 픽셀 겹화살 (n 겹) */
-function chevronsUp(ctx: CanvasRenderingContext2D, cx: number, cy: number, n: number, color: string): void {
+function chevronsUp(ctx: CanvasRenderingContext2D, cx: number, cy: number, n: number, color: string, half = 2): void {
   const x = snapPx(cx);
   const y = snapPx(cy);
   for (const [c, m] of [[INK, 1], [color, 0]] as const) {
     ctx.fillStyle = c;
     for (let k = 0; k < n; k++) {
-      for (let i = -2; i <= 2; i++) ctx.fillRect(x + i * PX - (m * PX) / 2, y + k * PX * 3 + Math.abs(i) * PX - (m * PX) / 2, PX + m * PX, PX + m * PX);
+      for (let i = -half; i <= half; i++) ctx.fillRect(x + i * PX - (m * PX) / 2, y + k * PX * 3 + Math.abs(i) * PX - (m * PX) / 2, PX + m * PX, PX * (half > 2 ? 2 : 1) + m * PX);
     }
   }
 }
@@ -367,7 +367,7 @@ export class ClassFx {
       }
       case 'support_medic_kit':
         // 치료받은 대원에게 십자가 날아간다
-        for (const i of this.healed) if (i !== index) push(this.flyers, { index: i, x0: x, y0: y - 8, heal: true, life: 0.28, max: 0.28 }, 10);
+        for (const i of this.healed) if (i !== index) push(this.flyers, { index: i, x0: x, y0: y - 8, heal: true, life: 0.36, max: 0.36 }, 10);
         break;
       default:
         return;
@@ -442,7 +442,7 @@ export class ClassFx {
       }
       case 'ward': {
         if (ev.ally === undefined) break;
-        const fly = ev.ally === ev.index ? 0 : 0.24;
+        const fly = ev.ally === ev.index ? 0 : 0.3;
         if (fly > 0) push(this.flyers, { index: ev.ally, x0: x, y0: y - 8, heal: false, life: fly, max: fly }, 10);
         push(this.wraps, { index: ev.ally, double: s?.abilities.includes('support_combat_care') ?? false, life: 0.5, max: 0.5, delay: fly }, 10);
         break;
@@ -497,7 +497,10 @@ export class ClassFx {
         }
       }
       if (heat && hot(s, maxStacks)) {
-        kit.particle({ x: s.x + fxRange(-10, 10), y: s.y + fxRange(-4, 8), vx: fxRange(-8, 8), vy: fxRange(-70, -40), life: fxRange(0.3, 0.5), size: fxRand() < 0.5 ? PX * 2 : PX, color: fxRand() < 0.6 ? HEX.assault : '#ffe2c4', drag: 1 });
+        // 몸 양옆에서 오르는 불티 둘
+        for (const side of [-1, 1]) {
+          kit.particle({ x: s.x + side * fxRange(8, 15), y: s.y + fxRange(-6, 8), vx: side * fxRange(0, 10), vy: fxRange(-90, -55), life: fxRange(0.35, 0.55), size: fxRand() < 0.6 ? PX * 2 : PX, color: fxRand() < 0.6 ? HEX.assault : '#ffe2c4', drag: 1, streak: 2 });
+        }
       }
     }
   }
@@ -538,6 +541,7 @@ export class ClassFx {
     for (const s of state.squad) {
       if (s.state !== 'active' || s.abilityStates.length === 0 || !this.kit.visible(s.x, s.y, 0)) continue;
       if (s.lunge && s.lunge.back <= 0 && s.lunge.dist > 4) this.drawWedge(ctx, s, state.time);
+      if (hot(s, state.balance.abilityFx.spearhead.maxStacks)) drawHeat(ctx, s, state.time);
       const a = sweepAngle(state, s);
       if (a !== null && s.fx.sweep !== undefined) this.drawFan(ctx, state, s, a);
       if (s.weapon === 'mg' && state.tick - s.firedTick < 14 && s.abilities.includes('heavy_braced')) drawBipod(ctx, s);
@@ -600,14 +604,14 @@ export class ClassFx {
     ctx.lineCap = 'butt';
     for (const [pr, from] of this.rockets) {
       if (!pr.alive || !kit.visible(pr.x, pr.y, 120)) continue;
-      const len = Math.min(130, Math.hypot(pr.x - from.x, pr.y - from.y));
+      const len = Math.min(170, Math.hypot(pr.x - from.x, pr.y - from.y));
       if (len < 8) continue;
       const sp = Math.hypot(pr.vx, pr.vy) || 1;
       const ux = pr.vx / sp;
       const uy = pr.vy / sp;
       // 굵은 연기 꼬리: 머리 쪽이 굵고 짙다 (그라데이션 없이 세 토막)
-      for (const [a, b, w, alpha] of [[1, 0.6, 5, 0.16], [0.6, 0.28, 8, 0.28], [0.28, 0.06, 10, 0.42]] as const) {
-        ctx.strokeStyle = `rgba(150, 144, 134, ${alpha})`;
+      for (const [a, b, w, alpha] of [[1, 0.6, 6, 0.24], [0.6, 0.28, 10, 0.4], [0.28, 0.06, 13, 0.58]] as const) {
+        ctx.strokeStyle = `rgba(176, 170, 158, ${alpha})`;
         ctx.lineWidth = w;
         ctx.beginPath();
         ctx.moveTo(pr.x - ux * len * a, pr.y - uy * len * a);
@@ -678,9 +682,14 @@ export class ClassFx {
       const e = k * k * (3 - 2 * k);
       const x = f.x0 + (s.x - f.x0) * e;
       const y = f.y0 + (s.y - 6 - f.y0) * e - Math.sin(k * Math.PI) * 16;
-      pixelCross(ctx, x, y, PX * 3, f.heal ? HEAL : WHITE);
-      ctx.fillStyle = f.heal ? 'rgba(108, 240, 138, 0.5)' : 'rgba(127, 212, 255, 0.6)';
-      ctx.fillRect(snapPx(x - (s.x - f.x0) * 0.06), snapPx(y - (s.y - f.y0) * 0.06 + 3), PX * 2, PX * 2);
+      // 지나온 길의 점 셋과 큰 십자
+      ctx.fillStyle = f.heal ? 'rgba(108, 240, 138, 0.6)' : 'rgba(127, 212, 255, 0.7)';
+      for (let t = 1; t <= 3; t++) {
+        const b = Math.max(0, e - t * 0.09);
+        const kb = Math.max(0, k - t * 0.07);
+        ctx.fillRect(snapPx(f.x0 + (s.x - f.x0) * b), snapPx(f.y0 + (s.y - 6 - f.y0) * b - Math.sin(kb * Math.PI) * 16), PX * (t < 3 ? 2 : 1), PX * (t < 3 ? 2 : 1));
+      }
+      pixelCross(ctx, x, y, PX * 5, f.heal ? HEAL : WHITE);
     }
     for (const l of this.lights) {
       const s = state.squad[l.index];
@@ -693,7 +702,7 @@ export class ClassFx {
       const k = progress(r);
       if (!s || k < 0 || s.state !== 'active') continue;
       ctx.globalAlpha = Math.min(1, (1 - k) * 3);
-      chevronsUp(ctx, s.x, s.y - s.radius - 10 - (still ? 12 : k * 26), 3, k < 0.3 ? '#ffffff' : HEX.support);
+      chevronsUp(ctx, s.x, s.y - s.radius - 12 - (still ? 12 : k * 26), 3, k < 0.3 ? '#ffffff' : HEX.support, 4);
     }
     ctx.globalAlpha = 1;
   }
@@ -711,6 +720,22 @@ export function hot(s: Pick<Soldier, 'abilityStates' | 'fx'>, maxStacks: number)
     if (a.id === 'assault_close_quarters' && (s.fx.frenzyExtra ?? 0) > 0) return true;
   }
   return false;
+}
+
+/** 몸 둘레의 열기: 발밑에서 뛰는 주황 겹테 (선봉이 가득 찼거나 광란 돌격 중) */
+function drawHeat(ctx: CanvasRenderingContext2D, s: Soldier, at: number): void {
+  const beat = visualSettings().reduceMotion ? 0 : Math.round(Math.sin(at * 9 + s.index) * 1.5);
+  const y = s.y + s.radius * 0.6;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = `rgba(${RGB.assault}, 0.85)`;
+  ctx.beginPath();
+  ctx.ellipse(s.x, y, s.radius + 9 + beat, (s.radius + 9 + beat) * 0.55, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255, 226, 196, 0.7)';
+  ctx.beginPath();
+  ctx.ellipse(s.x, y, s.radius + 14 - beat, (s.radius + 14 - beat) * 0.55, 0, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 /** 돌입의 줄: 세 줄이 앞으로 쏘아져 나갔다가 꼬리부터 사라진다. 돌아오는 길(faint)은 옅은 두 줄 */
@@ -783,14 +808,14 @@ function drawLine(ctx: CanvasRenderingContext2D, l: Line): void {
     ctx.globalAlpha = 1;
     return;
   }
-  ctx.strokeStyle = `rgba(${RGB.sniper}, ${(0.32 * f).toFixed(2)})`;
-  ctx.lineWidth = 9 * f + 1;
+  ctx.strokeStyle = `rgba(${RGB.sniper}, ${(0.45 * f).toFixed(2)})`;
+  ctx.lineWidth = 11 * f + 1;
   ctx.beginPath();
   ctx.moveTo(l.x0, l.y0);
   ctx.lineTo(l.x1, l.y1);
   ctx.stroke();
   ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(1, f * 1.6).toFixed(2)})`;
-  ctx.lineWidth = 2.5 * f + 0.5;
+  ctx.lineWidth = 3 * f + 1;
   ctx.stroke();
   // 표적의 짧은 십자: 네 토막이 바깥에서 조여든다
   const gap = l.r + 5 + f * 12;
@@ -838,18 +863,23 @@ function drawBipod(ctx: CanvasRenderingContext2D, s: Soldier): void {
   const uy = s.faceY / f;
   const bx = s.x + ux * (s.radius + 6);
   const by = s.y + s.radius * 0.6 + uy * (s.radius + 6) * 0.7;
-  for (const [color, w] of [[INK, 4], ['#c9ced6', 2]] as const) {
+  // 눌린 자국: 발 앞의 모래색 판
+  ctx.fillStyle = `rgba(${RGB.heavy}, 0.28)`;
+  ctx.beginPath();
+  ctx.ellipse(bx + ux * 6, by + uy * 4, 17, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [color, w] of [[INK, 6], ['#e3e7ee', 3]] as const) {
     ctx.strokeStyle = color;
     ctx.lineWidth = w;
     ctx.beginPath();
     for (const side of [-1, 1]) {
       ctx.moveTo(bx, by);
-      ctx.lineTo(bx + ux * 7 - uy * side * 9, by + uy * 5 + ux * side * 7);
+      ctx.lineTo(bx + ux * 11 - uy * side * 14, by + uy * 8 + ux * side * 11);
     }
     ctx.stroke();
   }
-  ctx.fillStyle = `rgba(${RGB.heavy}, 0.8)`;
-  for (const side of [-1, 1]) ctx.fillRect(snapPx(bx + ux * 7 - uy * side * 9) - PX, snapPx(by + uy * 5 + ux * side * 7) - PX / 2, PX * 2, PX);
+  ctx.fillStyle = HEX.heavy;
+  for (const side of [-1, 1]) ctx.fillRect(snapPx(bx + ux * 11 - uy * side * 14) - PX * 1.5, snapPx(by + uy * 8 + ux * side * 11) - PX, PX * 3, PX * 2);
 }
 
 /** 돌입: 코앞에서 터지는 큰 총구 불꽃 (쐐기 두 겹) */

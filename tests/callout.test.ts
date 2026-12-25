@@ -30,7 +30,9 @@ describe('능력 이름표', () => {
     expect(c.push(plate('b', 2, 0))).toBe(false); // 같은 대원
     expect(c.push(plate('order_hold', 3, 0))).toBe(true); // 분대 스킬·명령은 대원 간격을 따지지 않는다
     c.update(CALLOUT.ownerGap + 0.01);
-    expect(c.items.length).toBe(0); // 둘 다 사라졌다
+    expect(keys(c)).toEqual(['order_hold']); // 큰 능력은 사라지고, 분대 스킬·명령은 더 오래(bigSec) 떠 있는다
+    c.update(CALLOUT.bigSec - CALLOUT.ownerGap);
+    expect(c.items.length).toBe(0);
     expect(c.push(plate('a', 2, 1))).toBe(false); // 같은 능력
     expect(c.push(plate('b', 2, 0))).toBe(true);
     c.update(CALLOUT.keyGap);
