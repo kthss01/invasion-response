@@ -140,7 +140,7 @@ const BELT = { loop: 3, dry: 0.1, speed: 36 };
 /** 위 = 능력 없음(탄창 5칸, 긴 장전), 아래 = 탄띠 급탄(6칸, 짧은 장전). 둘 다 0.1초에 탄이 떨어진다 */
 const BELT_ROWS: readonly { ground: number; mag: number; resume: number; kills: readonly number[]; xs: readonly number[] }[] = [
   { ground: 42, mag: 5, resume: 1.9, kills: [2.1, 2.4, 2.7, 2.95], xs: [84, 96, 108, 122] },
-  { ground: 86, mag: 6, resume: 1.27, kills: [1.45, 1.75, 2.05, 2.35, 2.65, 2.95], xs: [118, 124, 120, 126, 122, 128] },
+  { ground: 84, mag: 6, resume: 1.27, kills: [1.45, 1.75, 2.05, 2.35, 2.65, 2.95], xs: [118, 124, 120, 126, 122, 128] },
 ];
 
 /** 머리 위의 탄창 눈금: n 칸 가운데 frac 만큼 찼다. loading 이면 차오르는 파란 칸, extra 면 마지막 칸(늘어난 탄창)에 흰 테 */
