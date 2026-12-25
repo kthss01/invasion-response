@@ -400,7 +400,11 @@ function soldierRow(s: DebriefSoldierView, opts: BaseRenderOptions, onSkillTree?
   if (portrait) who.append(portrait);
   const names = el('div', 'debrief-names');
   const job = el('span', 'debrief-job');
-  job.append(classBadge(s.classId, s.record?.enhance), el('span', undefined, `${s.suitKept === undefined ? CLASS_NAMES[s.classId] : MECH_NAME} · ${RANK_NAMES[s.rank]}`));
+  // 기갑·감응 병과표는 이름까지 말하므로 계급만 적는다 (넓은 병과표가 생사 도장을 덮지 않게)
+  const e = s.record?.enhance;
+  const named = e?.mech || e?.psi?.gifted;
+  const title = s.suitKept === undefined ? CLASS_NAMES[s.classId] : MECH_NAME;
+  job.append(classBadge(s.classId, e), el('span', undefined, named ? RANK_NAMES[s.rank] : `${title} · ${RANK_NAMES[s.rank]}`));
   names.append(el('strong', undefined, s.nickname ? `${s.name} 「${s.nickname}」` : s.name), job);
   // 눈에 띈 한 가지: 이름 아래의 작은 훈장
   if (s.highlight) {
