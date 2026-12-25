@@ -39,6 +39,32 @@
   object-position: 50% 46%;
 }
 
+/* 작전 카드(테러 등): 현장의 대원이 그림 가운데에 서 있어 왼쪽 아래의 제목이 얼굴을 덮었다.
+   그림을 카드보다 넓게 깔아 장면의 중심을 오른쪽 70%로 옮기고, 제목이 놓이는 왼쪽 아래만 어둡게 누른다 */
+.ev-hero.is-scene .ev-hero-pic {
+  justify-content: flex-start;
+}
+
+.ev-hero.is-scene .ev-scene {
+  flex: none;
+  width: 140%;
+}
+
+.ev-hero.is-scene {
+  height: 176px;
+}
+
+/* 대원이 띠의 위쪽에 서게 그림을 올려 자른다: 긴 제목('테러 공격 — 아시아·태평양')이 오른쪽까지 뻗어도 얼굴과 겹치지 않는다 */
+.ev-hero.is-scene .ev-scene img {
+  object-position: 50% 74%;
+}
+
+.ev-hero.is-scene::after {
+  background:
+    linear-gradient(90deg, rgb(5 8 10 / 72%) 0, rgb(5 8 10 / 34%) 38%, rgb(5 8 10 / 0%) 60%),
+    linear-gradient(180deg, rgb(5 8 10 / 70%) 0, rgb(5 8 10 / 0%) 26%, rgb(5 8 10 / 0%) 62%, rgb(5 8 10 / 82%) 100%);
+}
+
 /* 도트 그림은 두 배로만 키운다. 카드가 좁으면 양옆이 잘린다 */
 .ev-hero.is-contact,
 .ev-hero.is-site {
@@ -56,6 +82,15 @@
 
 .ev-hero .contact-pic.is-narrow {
   display: none;
+}
+
+/* 추락지·잔해 지대: 그림이 밤 들판이라 본디 어둡다. 위아래 어둠을 얇게 줄이고 그림을 조금 밝혀 선체와 연기가 보이게 한다 */
+.ev-hero.is-site .result-art {
+  filter: brightness(1.45) saturate(1.1);
+}
+
+.ev-hero.is-site::after {
+  background: linear-gradient(180deg, rgb(5 8 10 / 46%) 0, rgb(5 8 10 / 0%) 16%, rgb(5 8 10 / 0%) 66%, rgb(5 8 10 / 78%) 100%);
 }
 
 /* 기체가 위쪽에 있으므로 아래만 어둡게 누른다 */
@@ -124,6 +159,7 @@
 @media (max-height: 720px) {
   .ev-hero,
   .ev-hero.is-art,
+  .ev-hero.is-scene,
   .ev-hero.is-site {
     height: 104px;
   }
@@ -167,6 +203,7 @@
 
   .ev-hero,
   .ev-hero.is-art,
+  .ev-hero.is-scene,
   .ev-hero.is-contact,
   .ev-hero.is-site {
     height: auto;

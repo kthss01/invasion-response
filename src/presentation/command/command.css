@@ -2554,3 +2554,24 @@
   opacity: 0.25;
   transition: opacity 200ms;
 }
+
+/* 좁은 화면(1024×768)의 작전 브리핑: 지도 칸이 낮아 보상 목록의 셋째 줄부터 단추 아래로 가려졌다.
+   그림 띠를 낮추고 카드를 넓혀 지역·목표가 한 줄에 들어가게 해, 내리지 않고 보상까지 다 보이게 한다 */
+@media (max-width: 1100px) {
+  .focus-card.brief.has-scene {
+    width: min(420px, 56%);
+  }
+
+  .brief .brief-banner {
+    height: 88px;
+  }
+
+  .brief .focus-body {
+    gap: 6px;
+    padding: 8px 12px 10px;
+  }
+
+  .brief .brief-actions {
+    padding-bottom: 10px;
+  }
+}

@@ -664,10 +664,21 @@
   image-rendering: pixelated;
 }
 
+/* 권역 다섯 칸: 이름이 긴 칸('아시아·태평양')이 폭을 더 가져가 이름이 낱말 가운데에서 꺾이지 않는다 */
 .setup-areas {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
   gap: 8px;
+}
+
+.setup-areas .setup-area {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.setup-area b,
+.setup-area small {
+  white-space: nowrap;
+  word-break: keep-all;
 }
 
 .setup-area,
@@ -809,7 +820,7 @@
   }
 
   .setup-areas {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-wrap: wrap;
   }
 
   .setup-diffs {
