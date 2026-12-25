@@ -118,7 +118,7 @@ export function reportOverview(r: MonthlyReportView, vm: CommandViewModel): HTML
     pin.style.top = `${Math.min(0.96, (region.mapY * GRID_ROWS) / (MAP_H * STEP)) * 100}%`;
     frame.append(pin);
   });
-  mapBox.append(frame, legend());
+  mapBox.append(frame);
 
   const side = el('div', 'rm-top');
   const moved = top.some((x) => x.left || x.panicAfter !== x.panicBefore);
@@ -139,7 +139,7 @@ export function reportOverview(r: MonthlyReportView, vm: CommandViewModel): HTML
     li.setAttribute('aria-label', `${regionById(vm, row.regionId)?.name ?? row.regionId} 공포 ${row.panicBefore}에서 ${row.panicAfter}, 지원금 ${fund}`);
     list.append(li);
   });
-  side.append(list);
+  side.append(list, legend());
   box.append(mapBox, side);
   return box;
 }
