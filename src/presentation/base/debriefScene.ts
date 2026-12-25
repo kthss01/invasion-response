@@ -100,47 +100,87 @@ export interface SceneCargo {
   scattered: boolean;
 }
 
-/** 쌓는 순서: 아래 줄 다섯, 그 위 넷 (결과 도장에 가리지 않게 두 줄까지만) */
-const PILE: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [0.5, 1], [1.5, 1], [2.5, 1], [3.5, 1]];
+/** 한 줄에 놓는 수와 줄 수: 결과 도장 아래에 들어가게 낮게 쌓는다 (도트 높이 13 이하) */
+const PILE_MAX = 9;
 
-/** 회수한 조각 더미: 수송기 꼬리 아래 받침에 쌓았다. 외계 합금의 이음매가 보랏빛으로 숨 쉰다 */
+/** 이음매의 보랏빛 한 점 (외계 합금) */
+function seam(r: Rect, x: number, y: number, w: number, pulse: number): void {
+  r(x, y, w, 1, '#b79cff', pulse);
+  r(x + Math.floor(w / 2), y, 1, 1, '#f1eaff', pulse);
+}
+
+/**
+ * 추락지에서 떼어 온 선체 판: 길고 반듯한 판을 세 줄로 가지런히 쌓고 노란 띠로 묶었다.
+ * 통째로 떨어진 선체에서 잘라 낸 것이라 모양이 고르다.
+ */
+function hullStack(r: Rect, x: number, y: number, n: number, t: number): void {
+  const levels = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const col = i % 3;
+    const px = x + col * 17;
+    const py = y - 2 - (levels[col] + 1) * 4;
+    levels[col]++;
+    r(px, py, 16, 4, '#0c1117');
+    r(px + 1, py + 1, 14, 2, '#4f6274');
+    r(px + 1, py + 1, 14, 1, '#cfe0ec');
+    r(px + 2, py + 2, 1, 1, '#e8f2f8');
+    r(px + 13, py + 2, 1, 1, '#e8f2f8');
+    seam(r, px + 6, py + 2, 4, 0.5 + 0.3 * Math.sin(t * 1.6 + i));
+  }
+  // 묶는 띠: 두 장 넘게 쌓인 줄만
+  levels.forEach((lv, col) => {
+    if (lv < 2) return;
+    const px = x + col * 17 + 4;
+    const top = y - 2 - lv * 4;
+    r(px, top, 2, lv * 4, '#e0b040');
+    for (let k = 0; k < lv * 4; k += 2) r(px, top + k, 2, 1, '#1b1204', 0.55);
+  });
+}
+
+/**
+ * 잔해 지대에서 주워 온 조각: 크기도 기운 쪽도 제각각인 뾰족한 파편을 무더기로 부렸다.
+ * 깨진 면마다 보랏빛이 새고, 부스러기가 받침 둘레에 떨어져 있다.
+ */
+function shardHeap(r: Rect, x: number, y: number, n: number, t: number): void {
+  // 아래 줄 다섯, 그 위 골에 넷
+  const spots: readonly (readonly [number, number])[] = [[0, 0], [10, 0], [20, 0], [30, 0], [40, 0], [6, 1], [16, 1], [26, 1], [35, 1]];
+  for (let i = 0; i < n; i++) {
+    const [dx, row] = spots[i];
+    const w = 7 + Math.round(scatter(i + 510) * 3);
+    const h = (row ? 4 : 5) + Math.round(scatter(i + 520) * 3);
+    const lean = (scatter(i + 530) - 0.5) * 0.9;
+    const base = y - 2 - row * 5;
+    const px = x + dx + Math.round((scatter(i + 540) - 0.5) * 3);
+    for (let k = 0; k < h; k++) {
+      const rw = Math.max(1, Math.round(w * (1 - k / h)));
+      const rx = px + Math.round(lean * k) + Math.floor((w - rw) / 2);
+      r(rx - 1, base - 1 - k, rw + 2, 1, '#0c1117');
+      r(rx, base - 1 - k, rw, 1, k === h - 1 ? '#cfe0ec' : '#4f6274');
+      r(rx, base - 1 - k, 1, 1, '#9db3c4');
+    }
+    // 깨진 면에서 새는 빛: 조각을 비스듬히 가른다
+    const pulse = 0.55 + 0.45 * Math.sin(t * 2.2 + i * 1.3);
+    seam(r, px + 2, base - 2, Math.max(2, w - 5), pulse);
+    r(px + 3 + Math.round(lean * 2), base - 3, 2, 1, '#b79cff', pulse);
+  }
+  // 부스러기
+  for (let i = 0; i < Math.min(6, n); i++) r(x - 5 + scatter(i + 560) * 60, y + 1 + Math.round(scatter(i + 570)), 2, 1, i % 2 ? '#8da3b5' : '#b79cff', 0.8);
+}
+
+/** 회수한 조각 더미: 수송기 꼬리 아래 받침에 쌓았다. 추락지는 묶은 선체 판, 잔해 지대는 파편 무더기라 멀리서도 갈린다 */
 function cargoPile(r: Rect, x: number, cargo: SceneCargo, t: number): void {
-  const n = Math.min(PILE.length, cargo.count);
+  const n = Math.min(PILE_MAX, cargo.count);
   if (n <= 0) return;
   const y = GROUND + 1;
-  // 더미를 감싼 빛과 땅에 비친 빛
-  r(x - 4, y - 19, 58, 17, '#a88bff', 0.07);
-  r(x - 6, y + 1, 62, 3, '#a88bff', 0.16);
+  // 더미를 감싼 빛과 땅에 비친 빛 (파편 무더기가 더 세게 빛난다)
+  r(x - 4, y - 15, 58, 13, '#a88bff', cargo.scattered ? 0.1 : 0.05);
+  r(x - 6, y + 1, 62, 3, '#a88bff', cargo.scattered ? 0.2 : 0.1);
   // 받침
   r(x - 2, y - 2, 54, 2, '#5a4a3a');
   r(x - 2, y - 2, 54, 1, '#8a7359');
   for (const lx of [x, x + 23, x + 46]) r(lx, y, 4, 2, '#2e261e');
-  for (let i = 0; i < n; i++) {
-    const [col, row] = PILE[i];
-    const px = x + col * 10;
-    const py = y - 2 - (row + 1) * 7;
-    const odd = scatter(i + 500) > 0.5;
-    // 몸통 (빛은 왼쪽 위에서)
-    r(px, py, 9, 7, '#0c1117');
-    r(px + 1, py + 1, 7, 5, '#4f6274');
-    r(px + 1, py + 1, 6, 1, '#cfe0ec');
-    r(px + 1, py + 2, 1, 3, '#8da3b5');
-    r(px + 5, py + 4, 3, 2, '#2a3642');
-    if (cargo.scattered) {
-      // 깨져 나간 모서리: 조각마다 다른 쪽이 떨어져 나갔다
-      r(odd ? px + 6 : px + 1, py + 1, 2, 2, '#0c1117');
-      r(odd ? px + 1 : px + 6, py + 5, 2, 1, '#0c1117');
-    } else {
-      // 선체 판: 리벳 줄
-      r(px + 2, py + 5, 1, 1, '#cfe0ec');
-      r(px + 6, py + 5, 1, 1, '#cfe0ec');
-    }
-    // 이음매의 빛: 꺾인 금
-    const pulse = 0.6 + 0.4 * Math.sin(t * 2.2 + i * 1.3);
-    r(px + 2, py + 3, 3, 1, '#b79cff', pulse);
-    r(px + 4, py + 4, 3, 1, '#b79cff', pulse);
-    r(px + 4, py + 3, 1, 1, '#f1eaff', pulse);
-  }
+  if (cargo.scattered) shardHeap(r, x, y, n, t);
+  else hullStack(r, x, y, n, t);
 }
 
 function paint(g: CanvasRenderingContext2D, outcome: Outcome, t: number, bare: boolean, cargo?: SceneCargo): void {

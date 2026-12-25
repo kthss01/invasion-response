@@ -112,7 +112,7 @@ export interface DebriefView {
   outcome: MissionReport['outcome'];
   timeSec: number;
   /** 회수 전리품 (결정 27): 대원이 확보한 것 / 성공 시 회수반이 수거한 현장 잔여분 */
-  loot: { secured: [string, number][]; recovered: [string, number][] };
+  loot: { secured: [string, number][]; recovered: [string, number][]; reward?: [string, number][] };
   soldiers: DebriefSoldierView[];
   /** 출격한 분대의 누적 기록과 이번 혜택 (결정 80). 예비 인원만 나갔으면 없다 */
   squad?: {
@@ -152,6 +152,8 @@ export interface DebriefView {
 export interface DebriefLootSplit {
   secured: ResourceBag;
   recovered?: ResourceBag;
+  /** 성공하면 받는 작전 보상 (회수 작전의 합금과 부품 등). 현장에서 주운 것이 아니라 따로 적는다 */
+  reward?: ResourceBag;
 }
 
 function bagEntries(bag: ResourceBag | undefined): [string, number][] {
@@ -265,6 +267,7 @@ export function buildDebrief(
       ? {
           secured: report.outcome === 'failed' ? [] : bagEntries(lootSplit.secured),
           recovered: report.outcome === 'success' ? bagEntries(lootSplit.recovered) : [],
+          ...(report.outcome === 'success' && bagEntries(lootSplit.reward).length > 0 ? { reward: bagEntries(lootSplit.reward) } : {}),
         }
       : {
           // 나눔 정보가 없으면 보고서의 재료 전부를 확보분으로 본다
@@ -497,6 +500,8 @@ function lootSection(view: DebriefView): HTMLElement {
   row('전리품 · 대원이 확보', view.loot.secured, 'secured');
   if (view.outcome === 'success') row('전리품 · 회수반이 현장에서 수거', view.loot.recovered, 'recovered');
   else sec.append(el('p', 'debrief-loot-note', LOOT_NOTES[view.outcome]));
+  // 작전 보상: 회수 작전의 합금처럼 성공하면 받는 몫. 전에는 어디에도 보이지 않았다
+  if (view.outcome === 'success' && view.loot.reward?.length) row('작전 보상 · 성공해서 받음', view.loot.reward, 'reward');
   return sec;
 }
 
