@@ -47,8 +47,8 @@ export const SQUAD_SPECIALTIES: readonly SquadSpecialtyDef[] = [
   {
     id: 'storm', name: '전격', line: '성장하는 순간마다 번개를 퍼붓는다',
     skill: {
-      name: '방전 폭풍', when: '분대 레벨이 오를 때마다', cooldownSec: 6,
-      ranks: ['대원들에게서 뻗은 번개가 적 열에게 옮겨 붙는다', '번개가 열여섯에게 옮겨 붙는다', '스물넷에게 옮겨 붙고 맞은 적이 잠깐 멈춘다'],
+      name: '방전 폭풍', when: '전술을 고를 때마다', cooldownSec: 6,
+      ranks: ['대원들에게서 뻗은 번개가 적 스물넷에게 옮겨 붙는다', '번개가 서른여섯에게 옮겨 붙는다', '마흔여덟에게 옮겨 붙고 맞은 적이 잠깐 멈춘다'],
     },
     tactic: 'arcBolt', partner: 'escortDrone',
   },
@@ -71,7 +71,7 @@ export const SQUAD_SPECIALTIES: readonly SquadSpecialtyDef[] = [
   {
     id: 'drill', name: '사격 통제', line: '강한 적이 나타나면 모두가 한 점을 쏜다',
     skill: {
-      name: '일제 사격', when: '정예나 보스가 나타나면', cooldownSec: 30,
+      name: '일제 사격', when: '강한 적이 나타나거나 적이 많이 몰리면', cooldownSec: 30,
       ranks: ['모두가 한 표적에 세 번 맞춰 쏜다', '네 번 맞춰 쏜다', '다섯 번 맞춰 쏜다'],
     },
     tactic: 'jointFire', partner: 'rapidReload',
@@ -91,10 +91,11 @@ export const SQUAD_SKILL = {
   /** 이동 탄막: 첫 포탄은 delay 초 뒤, 그다음은 stagger 초마다 from 에서 to 까지 줄지어 떨어진다. 불길(3단계)은 옆자리와 겹친다 */
   battery: { firstSec: 14, count: 12, range: 420, shells: [6, 9, 9], from: 90, to: 430, radius: 70, damage: 24, delay: 0.6, stagger: 0.14, fireSec: [0, 0, 2.5], fireDps: 10 },
   breach: { firstSec: 12, count: 10, range: 110, length: 360, width: [110, 150, 150], damage: 18, push: 120, stunSec: [0, 0.8, 0.8], waves: [1, 1, 2], hasteMul: 1.25, hasteSec: 2.5 },
-  storm: { targets: [10, 16, 24], first: 360, hop: 170, damage: 18, stunSec: [0, 0, 0.6] },
+  /** 방전 폭풍: 전술을 고르는 레벨(두 레벨)마다 한 번이라 한 작전에 열두 번쯤 나간다. 레벨마다(스물몇 번) 나가면 한 번 한 번이 작아 보이지 않는다 */
+  storm: { targets: [24, 36, 48], first: 360, hop: 170, damage: 18, stunSec: [0, 0, 0.6] },
   /** 지뢰 고리: 이어 터질 때는 chainSec 초마다 옆 지뢰로 번진다 */
   sapper: { firstSec: 14, count: 8, range: 260, mines: [8, 12, 12], ring: 130, arm: 0.5, trigger: 34, radius: 60, damage: 26, lifeSec: 14, chain: [false, false, true], chainSec: 0.12 },
   frost: { radius: [230, 280, 320], sec: [1.8, 2.2, 2.6], damageTaken: 1.2 },
-  /** 일제 사격: 강한 적이 새로 보이면 쿨다운이 early 만큼 남아 있어도 나간다. gap 초 겨눈 뒤 gap 초마다 쏜다 */
-  drill: { firstSec: 10, count: 20, early: 0.6, volleys: [3, 4, 5], gap: 0.35, damageMul: 1.2, pierce: 2, spreadMul: 0.1 },
+  /** 일제 사격: gap 초 겨눈 뒤 gap 초마다 쏜다. 보스급이 처음 보이면 쿨다운을 기다리지 않는다 */
+  drill: { firstSec: 10, count: 20, volleys: [3, 4, 5], gap: 0.35, damageMul: 1.2, pierce: 2, spreadMul: 0.1 },
 };
