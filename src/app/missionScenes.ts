@@ -31,14 +31,30 @@ export class MissionScenes {
   private readonly waiting = new Map<string, HTMLImageElement[]>();
   private readonly queue: Job[] = [];
   private scheduled = false;
+  /** 그린 적이 있는 작전. 목록에서 사라진 뒤에도 그 현장을 다시 보여 준다 (작전 이후·놓친 곳 카드) */
+  private readonly seen = new Map<string, MissionOffer>();
 
   constructor(
     private readonly host: MissionSceneHost,
     private readonly campaign: () => CampaignState | null,
   ) {}
 
+  /** 이 작전을 기억해 둔다 (출격하느라 그림을 본 적이 없어도 돌아와서 그 현장을 보여 줄 수 있게) */
+  remember(offer: MissionOffer): void {
+    this.seen.delete(offer.id);
+    this.seen.set(offer.id, offer);
+    if (this.seen.size > CACHE_LIMIT) this.seen.delete(this.seen.keys().next().value as string);
+  }
+
+  /** 지나간 작전의 그림 칸. 기억에 없으면 null */
+  past(missionId: string, className = ''): HTMLElement | null {
+    const offer = this.seen.get(missionId);
+    return offer ? this.picture(offer, className) : null;
+  }
+
   /** 그림 칸. 그림이 준비되면 data-ready="1" 이 붙는다 */
   picture(offer: MissionOffer, className = ''): HTMLElement {
+    this.remember(offer);
     const box = document.createElement('div');
     box.className = `scene-pic ${className}`.trim();
     box.dataset.scene = offer.id;

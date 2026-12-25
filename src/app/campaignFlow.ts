@@ -40,6 +40,7 @@ import { TitleScreen } from '../presentation/title/titleScreen';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from '../presentation/title/model';
 import { applyAudioSettings, MOCK_CREDITS, settingsFromAudio } from '../presentation/title/preview';
 import { campaignSetupView, type CampaignSetupChoice } from '../presentation/title/setup';
+import { rosterSubject } from '../presentation/base/viewParts';
 import { soldierPortrait } from '../presentation/sprites';
 import { fieldLoot } from '../simulation/loot';
 import { buildMissionReport } from '../simulation/report';
@@ -66,6 +67,7 @@ import {
   regionName,
   returnAlerts,
   ufoName,
+  ufoSightKey,
   type CommandClock,
 } from './commandAdapter';
 
@@ -361,7 +363,12 @@ export class CampaignFlow {
       openMission: (missionId) => this.toBase('launch', [], missionId),
       missionScene: (missionId, cls) => {
         const m = this.campaign?.missions.find((x) => x.id === missionId);
-        return m ? this.scenes.picture(m, cls) : null;
+        // 목록에서 사라진 작전(다녀온 곳·놓친 곳)은 기억해 둔 현장을 쓴다
+        return m ? this.scenes.picture(m, cls) : this.scenes.past(missionId, cls);
+      },
+      soldierFace: (soldierId) => {
+        const s = this.campaign?.roster.find((x) => x.id === soldierId);
+        return s ? soldierPortrait(s.classId, s.loadout.weaponTier, rosterSubject(s)) : null;
       },
       launchSatellite: (regionId) => {
         // 위성 발사 (04 3.4): 재고·관제 용량·지역 상태는 메타가 검사한다. 화면은 canLaunchSatellite 로 버튼을 막는다
@@ -500,7 +507,9 @@ export class CampaignFlow {
       this.refreshCommand();
       return false;
     }
-    this.campaign = r.campaign; // 런 시드를 굴린 캠페인
+    // 런 시드를 굴린 캠페인. 요격에 나서면 그 급을 본 것으로 적는다 (다음 탐지부터 윤곽이 아닌 제 모습)
+    const sight = c.contacts.find((k) => k.id === contactId);
+    this.campaign = sight ? withEncountered(r.campaign, [ufoSightKey(sight.ufoClass)]) : r.campaign;
     this.persist();
     this.clock.running = false;
     if (this.screen === 'command') await this.command?.flyIntercept(contactId, r.launch); // 결정 74·88: 격납고 발진 → 비행체 접근 → 조준 고정
@@ -546,6 +555,7 @@ export class CampaignFlow {
 
   /** 작전에 나간 동안 벌어진 일을 지구본의 카드·소식으로 쌓고(결정 74), 지구본보다 먼저 시설 화면으로 갈 때 띄울 안내를 돌려준다 */
   private reportReturn(before: CampaignState, after: CampaignState, debrief: MissionDebrief, offer: MissionOffer): string[] {
+    this.scenes.remember(offer);
     const alerts = returnAlerts(this.clock, before, after, debrief, offer);
     // 방금 다녀온 일이 먼저, 떠나기 전에 읽지 않은 보고는 그 뒤에
     const seen = new Set(this.clock.news.map((x) => x.id));
