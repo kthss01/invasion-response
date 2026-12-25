@@ -2,7 +2,7 @@
 import { findPsiAbility, PSI_TEST } from '../content/psi';
 import type { SoldierRecord } from '../squad/contract';
 import { beginEnhance, enhanceBlock } from './enhance';
-import { isPsiSoldier, pendingPsiLevels } from './psiTalent';
+import { isPsiSoldier, pendingPsiLevels, psiChance } from './psiTalent';
 import type { CampaignState, MetaError, MetaResult } from './types';
 
 /** 지금 비어 있는 시험 자리 */
@@ -27,7 +27,7 @@ export function beginPsiTests(campaign: CampaignState, soldierIds: readonly stri
     if (!s) return { ok: false, error: 'unknown_soldier' };
     const block = psiBlock(c, s);
     if (block) return { ok: false, error: block };
-    const r = beginEnhance(c, id, { kind: 'psi', days: PSI_TEST.days }, {});
+    const r = beginEnhance(c, id, { kind: 'psi', days: PSI_TEST.days, chance: psiChance(c, s) }, {});
     if (!r.ok) return r;
     c = r.campaign;
   }

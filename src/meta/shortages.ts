@@ -4,7 +4,7 @@ import { itemName } from '../content/content';
 import { findFacility } from '../content/facilities';
 import { findItem } from '../content/items';
 import { RESOURCE_MISSION } from '../content/strategy';
-import { CRASH_SITES } from '../content/ufos';
+import { CRASH_SITES, DEBRIS_FIELDS } from '../content/ufos';
 import type { MissionOffer, ResourceBag } from '../squad/contract';
 import { bagCount } from './campaign';
 import { nowHour } from './clock';
@@ -30,7 +30,7 @@ export interface ShortageNeed {
 export interface ResourceSource {
   /**
    * mission = 지금 지도에 있는 작전(missionId·amount·hoursLeft 있음), monthly = 다음 월간 보고 지원금,
-   * resourceMission = 자원 미션 종류, crash = 추락지·착륙지, field = 작전 현장 노획, missionType = 작전 종류 일반 보상
+   * resourceMission = 자원 미션 종류, crash = 추락지·착륙지·잔해 지대, field = 작전 현장 노획, missionType = 작전 종류 일반 보상
    */
   kind: 'mission' | 'monthly' | 'resourceMission' | 'crash' | 'field' | 'missionType';
   label: string;
@@ -76,7 +76,7 @@ function keyName(key: string): string {
   return WILDCARD_NAMES[key] ?? itemName(key);
 }
 
-/** 미션 하나가 주는 재료 (성공 보상 + 확장 재료). 추락지·착륙지는 비행체 부품 포함 */
+/** 미션 하나가 주는 재료 (성공 보상 + 확장 재료). 추락지·착륙지·잔해 지대는 비행체 부품 포함 */
 export function missionGains(offer: MissionOffer): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(offer.rewards)) if (v) out[k] = (out[k] ?? 0) + v;
@@ -96,8 +96,9 @@ function generalSources(c: CampaignState, key: string): ResourceSource[] {
       ];
     case 'alloy':
       return [
-        { kind: 'resourceMission', label: `잔해 수집 (합금 ${RESOURCE_MISSION.rewards.salvage.alloy})`, amount: RESOURCE_MISSION.rewards.salvage.alloy },
-        { kind: 'crash', label: `추락지·착륙지 회수 (비행체 크기별 합금 ${CRASH_SITES.scoutSmall.alloy}~${CRASH_SITES.command.alloy})` },
+        { kind: 'resourceMission', label: `합금 수집 (합금 ${RESOURCE_MISSION.rewards.salvage.alloy})`, amount: RESOURCE_MISSION.rewards.salvage.alloy },
+        // 화면은 얻는 곳을 두 줄까지만 보여 주므로 추락지와 잔해 지대를 한 줄로 묶는다
+        { kind: 'crash', label: `비행체 회수 (추락지·착륙지 합금 ${CRASH_SITES.scoutSmall.alloy}~${CRASH_SITES.command.alloy}, 잔해 지대 ${DEBRIS_FIELDS.scoutSmall.alloy}~${DEBRIS_FIELDS.command.alloy})` },
         { kind: 'missionType', label: '섬멸·회수 작전 성공 보상' },
       ];
     case 'core':
@@ -111,13 +112,13 @@ function generalSources(c: CampaignState, key: string): ResourceSource[] {
       return [{ kind: 'field', label: '챕터 3 이후 일부 작전에 놓이는 겔 통 (시간 안에 확보)' }];
     case 'rare':
       return [
-        { kind: 'crash', label: '추락지·착륙지 회수 (비행체 크기별 공명 결정 1~3, 부품 보존율에 따라)' },
+        { kind: 'crash', label: '추락지·착륙지 회수 (비행체 크기별 공명 결정 1~3, 부품 보존율에 따라). 잔해 지대는 적다' },
         { kind: 'missionType', label: '회수·파괴·해제 작전 추가 보상' },
       ];
     default:
       if (key.startsWith('specimen:') || key.startsWith('weapon:')) return [{ kind: 'field', label: '작전 현장에서 처치해 회수' }];
       if (key.startsWith('captive:')) return [{ kind: 'field', label: '포획 작전에서 제압해 확보 (격리 수용실 필요)' }];
-      if (key.startsWith('craft:ufo-')) return [{ kind: 'crash', label: '추락지·착륙지 회수 (비행체 부품)' }];
+      if (key.startsWith('craft:ufo-')) return [{ kind: 'crash', label: '추락지·착륙지 회수 (비행체 부품). 잔해 지대는 적다' }];
       return [{ kind: 'field', label: '작전 노획' }];
   }
 }

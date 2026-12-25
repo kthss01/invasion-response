@@ -71,7 +71,7 @@ await shot('confirm');
 await panel.locator('.mech-confirm-1').click();
 await panel.locator('.mech-confirm-2').click();
 const after = await camp((c, a) => ({ s: c.roster.find((x) => x.id === a).status, gel: c.stores.gel, grenade: c.inventory.grenade ?? 0 }), id);
-check('두 번 확인하면 개조가 시작되고 공생 겔을 낸다', after.s === 'enhancing' && after.gel === 75, JSON.stringify(after));
+check('두 번 확인하면 개조가 시작되고 공생 겔을 낸다', after.s === 'enhancing' && after.gel === 85, JSON.stringify(after));
 check('개조 중에는 남은 날과 취소를 보인다', (await panel.textContent()).includes('3일 남음') && (await panel.locator('.mech-cancel').isVisible()));
 await page.keyboard.press('Escape');
 check('명단에 남은 날', (await page.locator(`.soldier-row[data-soldier="${id}"]`).textContent()).includes('강화 중 · 3일'));

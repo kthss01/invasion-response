@@ -117,6 +117,8 @@ export interface EnhanceJob {
   gene?: { slot: GeneSlot; id: string };
   /** kind 'mech': 끝나면 되는 슈트 단계와 그 단계에서 고른 장비 */
   mech?: { suit: 1 | 2 | 3; pick?: string };
+  /** kind 'psi': 시작할 때 화면이 보여 준 확률(%). 결과는 이 값으로 정한다. 없으면(전에 시작한 시험) 끝날 때 계산한다 */
+  chance?: number;
 }
 
 /** 진행 중인 일반 모집 (결정 84). daysLeft 가 0인데 남아 있으면 명단에 자리가 나기를 기다리는 중이다 */

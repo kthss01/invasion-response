@@ -46,7 +46,7 @@ export function buildPsiLab(c: CampaignState): PsiLabView {
       .filter((s) => !s.enhance?.mech && !s.enhance?.psi?.gifted && !testing(s))
       .map((s) => {
         const e = psiBlock(c, s);
-        return { soldier: s, chance: psiChance(s), failed: s.enhance?.psi?.tests ?? 0, block: e ? META_ERROR_TEXT[e] : null };
+        return { soldier: s, chance: psiChance(c, s), failed: s.enhance?.psi?.tests ?? 0, block: e ? META_ERROR_TEXT[e] : null };
       })
       .sort((a, b) => Number(a.block !== null) - Number(b.block !== null) || b.chance - a.chance),
     running: c.enhanceJobs.filter((j) => j.kind === 'psi').flatMap((j) => {

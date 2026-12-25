@@ -7,6 +7,7 @@ import { createAirRun } from '../src/air/state';
 import { stepAir } from '../src/air/air';
 import { damageMul } from '../src/air/weapons';
 import { AIR_FOUNDRY_EFFECT, airFoundryDamageMul } from '../src/content/aircraft';
+import { DEBRIS_FIELDS } from '../src/content/ufos';
 import { craftAgility, damageCraft, damageReduction, rollCooldown, rollInvuln } from '../src/air/craft';
 import {
   airFoundryIds,
@@ -33,6 +34,8 @@ import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOption
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { chooseTactic } from '../src/simulation/shift';
 import { SHIFT, TACTIC_SLOTS } from '../src/content/survivorShift';
+import { COMMAND_ORDER_LIST } from '../src/content/commandOrders';
+import { SQUAD_SPECIALTIES } from '../src/content/squadSpecialties';
 import { createRunState, type RunState } from '../src/simulation/state';
 import { withFacilities, rich } from './meta-helpers';
 
@@ -149,11 +152,21 @@ describe('테스트 설정 → 런 입력', () => {
       runFor(s, 10);
       expect(s.launch.mission.id, mission).toBe('sandbox-mission');
       expect(s.squad.length, mission).toBe(mission === 'covert:defend' ? 5 : 4); // 자료 지키기는 요원이 처음부터 함께 있다
-      if (mission === 'crash') {
-        expect(s.launch.mission.origin).toBe('crash');
+      if (mission === 'crash' || mission === 'debris') {
+        expect(s.launch.mission.origin).toBe(mission);
         expect(s.launch.mission.ufoClass).toBe('command');
       }
     }
+  });
+
+  it('잔해 회수: 비행체 등급으로 난이도가 정해지고, 조각 9개 중 5개면 되는 작전과 잔해 낙하 지대 전장을 쓴다', () => {
+    const run = (ufoClass: 'scoutSmall' | 'command') => groundState(normalizeConfig({ ground: { ...defaultConfig().ground, mission: 'debris', ufoClass, difficulty: 2 } }));
+    const small = run('scoutSmall');
+    const command = run('command');
+    expect([small.launch.mission.difficulty, command.launch.mission.difficulty]).toEqual([DEBRIS_FIELDS.scoutSmall.difficulty, DEBRIS_FIELDS.command.difficulty]);
+    expect(command.objective).toMatchObject({ kind: 'recover', need: 5 });
+    expect(command.objective?.kind === 'recover' && command.objective.debris.length).toBe(9);
+    expect(placeForMission(command.launch.mission, command.seed)).toBe('debris');
   });
 
   it('모든 프리셋이 유효한 설정을 만들고 런을 시작할 수 있다', () => {
@@ -471,7 +484,7 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     const s = sceneState(findScenario('mech-front')!.apply(defaultConfig()));
     expect(s.squad.map((x) => x.mech?.suit)).toEqual([3, undefined, undefined, undefined]);
     expect(s.squad[0].gun).toBe('rotaryCannon');
-    expect(s.squad[0].abilities).toEqual(['mech_charge_punch', 'mech_grenade', 'mech_mines', 'mech_trace_assault']);
+    expect(s.squad[0].abilities).toEqual(['mech_guard', 'mech_charge_punch', 'mech_grenade', 'mech_mines', 'mech_trace_assault']);
   });
 
   it('보스전 마지막 국면: 챕터 보스가 HP 20%로 나와 있고 분대 HP 60%', () => {
@@ -593,6 +606,22 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     expect(s.shift!.level).toBeGreaterThanOrEqual(3);
     expect(s.squad.find((m) => m.mech)!.kills).toBeGreaterThan(0);
     expect(s.squad.filter((m) => m.psi).some((m) => m.psi!.uses > 0)).toBe(true);
+  });
+
+  it('특기 카드와 지휘 카드는 25초 안에 그 스킬과 명령이 실제로 나간다 (18 문서 2·4절)', () => {
+    const seen = (id: string, type: string): boolean => {
+      const c = findScenario(id)!.apply(defaultConfig());
+      const s = groundState(c);
+      applyScene(s, c.ground.scene);
+      for (let t = 0; t < 25 * 60 && s.phase !== 'ended'; t++) {
+        if (s.phase === 'levelup') chooseTactic(s, 0);
+        step(s);
+        if (s.events.some((e) => e.type === type)) return true;
+      }
+      return false;
+    };
+    for (const sp of SQUAD_SPECIALTIES) expect(seen(`squad-${sp.id}`, 'squadSkill'), sp.name).toBe(true);
+    for (const o of COMMAND_ORDER_LIST) expect(seen(`command-${o.role}`, 'commandOrder'), o.name).toBe(true);
   });
 
   it('준비 중 카드는 설정을 바꾸지 않는다', () => {

@@ -229,7 +229,56 @@ export function drawAcidGlob(ctx: Ctx, r: number, phase: number): void {
 }
 
 /** 회수 잔해: 찢긴 외계 선체 판과 금색 회로 줄 (glint 면 반짝임) */
-export function drawSalvage(ctx: Ctx, r: number, glint: boolean): void {
+/** 회수 조각 모양 수 (0 = 처음부터 있던 판, 1~3 = 휜 갈빗대·삼각 파편·꺾인 도관 판) */
+export const SALVAGE_SHAPES = 4;
+
+/** 덧붙인 조각 모양: 바깥선, 판 이음매, 금색 회로 줄, 반짝이는 자리 (반지름 1 기준) */
+const SALVAGE_EXTRA: { outer: number[]; seam: number[]; wire: number[]; glint: [number, number] }[] = [
+  { outer: [-1.1, 0.2, -0.75, -0.5, 0.05, -0.9, 0.95, -0.7, 1.1, -0.25, 0.3, -0.3, -0.35, 0.1, -0.7, 0.75], seam: [-0.6, -0.2, 0.1, -0.6], wire: [-0.55, 0.3, -0.2, -0.35, 0.7, -0.55], glint: [0.7, -0.55] },
+  { outer: [-0.2, -1.05, 0.55, -0.4, 1.0, 0.7, 0.1, 0.95, -0.9, 0.55, -0.7, -0.2], seam: [-0.6, 0.3, 0.6, 0.45], wire: [-0.1, -0.7, 0.05, 0.0, -0.4, 0.4], glint: [-0.1, -0.7] },
+  { outer: [-1.0, -0.8, -0.2, -0.95, 0.0, -0.2, 0.9, -0.1, 1.05, 0.6, 0.35, 0.9, -0.55, 0.45, -0.6, -0.2], seam: [-0.4, -0.6, -0.3, 0.3], wire: [-0.7, -0.6, -0.3, 0.2, 0.6, 0.4], glint: [0.6, 0.4] },
+];
+
+/**
+ * 회수 조각. shape 로 모양을 고른다 (잔해 지대처럼 조각이 많은 작전에서 섞어 쓴다).
+ * 어느 모양이든 같은 색(잿빛 판 + 금색 회로 + 반짝임)이라 한눈에 "주울 것"으로 읽힌다.
+ */
+export function drawSalvage(ctx: Ctx, r: number, glint: boolean, shape = 0): void {
+  const extra = SALVAGE_EXTRA[shape - 1];
+  if (extra) {
+    const path = (k: number): void => {
+      // 무게중심 쪽으로 k 배 줄인 다각형 (안쪽 밝은 판)
+      const n = extra.outer.length / 2;
+      let cx = 0;
+      let cy = 0;
+      for (let i = 0; i < n; i++) {
+        cx += extra.outer[i * 2] / n;
+        cy += extra.outer[i * 2 + 1] / n;
+      }
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) ctx.lineTo((cx + (extra.outer[i * 2] - cx) * k) * r, (cy + (extra.outer[i * 2 + 1] - cy) * k) * r);
+      ctx.closePath();
+    };
+    const stroke = (pts: number[], color: string, w: number): void => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1, r * w);
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i] * r, pts[i + 1] * r);
+      ctx.stroke();
+    };
+    ctx.fillStyle = '#3a3c44';
+    path(1);
+    ctx.fill();
+    ctx.fillStyle = '#8c8f99';
+    path(0.7);
+    ctx.fill();
+    stroke(extra.seam, '#5a5d66', 0.12);
+    stroke(extra.wire, '#c9b27a', 0.14);
+    ctx.fillStyle = glint ? '#fff3c4' : '#ffd166';
+    circle(ctx, extra.glint[0] * r, extra.glint[1] * r, r * (glint ? 0.26 : 0.18));
+    ctx.fill();
+    return;
+  }
   ctx.fillStyle = '#3a3c44';
   ctx.beginPath();
   ctx.moveTo(-r * 1.0, -r * 0.35);

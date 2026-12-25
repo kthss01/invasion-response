@@ -3,7 +3,7 @@
 import { grantFinalPsi } from '../content/psi';
 import { abilityOptions, classRule, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { CLASS_NAMES, RANK_NAMES } from '../content/content';
-import { CRASH_SITES } from '../content/ufos';
+import { CRASH_SITES, DEBRIS_FIELDS } from '../content/ufos';
 import { findFoundryProject } from '../content/foundry';
 import { MECH_NAME, type MechSuitTier } from '../content/mech';
 import { makeInterceptor } from '../content/aircraft';
@@ -143,18 +143,19 @@ export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
   }
   const defend = defendIdOf(g.mission);
   if (defend) return { ...base, id: 'sandbox-mission', kind: 'defend', title: SANDBOX_DEFEND_NAMES[defend], story: false };
-  if (g.mission === 'crash') {
-    // 추락지는 회수 작전이다 (04 4.11). 난이도는 비행체 등급표를 따른다
+  if (g.mission === 'crash' || g.mission === 'debris') {
+    // 추락지와 잔해 지대는 회수 작전이다 (04 4.11). 난이도는 비행체 등급표를 따른다
+    const crash = g.mission === 'crash';
     return {
       ...base,
-      difficulty: CRASH_SITES[g.ufoClass].difficulty,
+      difficulty: (crash ? CRASH_SITES : DEBRIS_FIELDS)[g.ufoClass].difficulty,
       id: 'sandbox-mission',
       kind: 'recover' satisfies MissionKind,
-      title: '시험 작전 · 추락지 회수',
+      title: crash ? '시험 작전 · 추락지 회수' : '시험 작전 · 잔해 회수',
       story: false,
-      origin: 'crash',
+      origin: g.mission,
       ufoClass: g.ufoClass,
-      salvageFrac: 0.5,
+      ...(crash ? { salvageFrac: 0.5 } : {}),
     };
   }
   if (g.mission.startsWith('covert:')) {

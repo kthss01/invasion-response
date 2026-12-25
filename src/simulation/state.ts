@@ -11,10 +11,12 @@ import {
   type UpgradeId,
   type WeaponId,
 } from '../content/balance';
-import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
+import { resolveChapterBalance, type ChapterDef, type ObjectiveLoot } from '../content/chapters';
+import type { SoldierMastery } from '../content/lineMastery';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import type { AbilityHudState, ClassId, GunId, Loadout, RankIndex, RunLaunch, TargetPriority, WeaponTier } from '../squad/contract';
+import type { ClassFxEvent } from './abilities';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createCommand, type CommandEvent, type CommandRun } from './commandOrder';
@@ -35,7 +37,7 @@ import { applySquadPlan, createShift, shiftEnabled, type ShiftRun } from './shif
 import { openingBudget, shiftBalance } from './shiftHorde';
 import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
-import type { CellEvent, SoldierCells } from './healthCells';
+import { startShields, type CellEvent, type SoldierCells } from './healthCells';
 import type { BroodMist, GearEvent, Plate, SoldierGear } from './gear';
 import { createBystanders, type BystanderRun } from './bystanders';
 import { createWalls, resolveInterior, type WallsState } from './walls';
@@ -166,8 +168,22 @@ export interface Soldier {
   abilityStates: AbilityHudState[];
   /** 발동형 능력의 내부 상태 (abilities.ts) */
   fx: SoldierFx;
+  /** 갈래 전문화 (content/lineMastery.ts, 18 문서 1.2). 한 갈래를 4개 이상 고른 대원에게만 있다 */
+  mastery?: SoldierMastery;
+  /** 돌입으로 대형 자리에서 뛰쳐나가 있다 (abilities.ts, 18 문서 1.1). 제자리에 있으면 없다 */
+  lunge?: Lunge;
   /** 기갑병 슈트 상태 (mech.ts). 기갑병이 아니면 없다 */
   mech?: MechState;
+}
+
+/** 돌입: 대원은 대형 자리 + 방향 × 거리를 따라간다 (squad.ts updateSquadMovement) */
+export interface Lunge {
+  dirX: number;
+  dirY: number;
+  /** 뛰쳐나간 거리. 적의 코앞, 벽과 엄폐물 앞에서 멈추므로 0 일 수 있다 */
+  dist: number;
+  /** 제자리로 돌아오는 남은 시간(초). 0 이면 아직 나가 있다 */
+  back: number;
 }
 
 /** 발동형 능력 내부 상태 (표시는 abilityStates 를 본다) */
@@ -188,6 +204,10 @@ export interface SoldierFx {
   frenzyExtra?: number;
   /** 가속 사격 (결정 54): 쉬지 않고 쏜 정도 0~1 */
   sustain?: number;
+  /** 탄막 (18 문서 1.1): 훑는 부채꼴의 가운데 방향(rad). 지금 총구가 향하는 곳은 abilities.ts sweepAngle */
+  sweep?: number;
+  /** 정밀 사수 (18 문서 1.1): 준비된 채로 값진 표적을 기다린 시간(초) */
+  marksmanWait?: number;
 }
 
 /** 중화기병 로켓 능력 효과 (부식·충격·불길) */
@@ -475,6 +495,9 @@ export interface Projectile {
   crit?: boolean;
   /** 급소 사격 탄 (결정 54): 엘리트·지휘·보스가 아닌 적은 한 발에 처치 */
   execute?: boolean;
+  /** 표시용 (18 문서 1.1): 정밀 사수의 강화 사격 탄 / 쌍발의 두 줄 가운데 어느 쪽인가. 두 탄은 거의 같은 자리를 날아 비켜 그려야 보인다 */
+  enhanced?: true;
+  lane?: 1 | -1;
   /** 관통할 때마다 피해 감소 비율 (저격총, 12.9) */
   falloff?: number;
   /** 맞은 적 감속 (기관총 제압, 12.8) */
@@ -586,7 +609,8 @@ export type GameEvent =
   | { type: 'soldierFired'; index: number; x: number; y: number; dirX: number; dirY: number; kind: ProjectileKind; tracer?: boolean }
   /** 저격총 치명타 명중 ("치명!" 표시·전용 소리, 12.9) */
   | { type: 'critHit'; index: number; id?: number; x: number; y: number; damage: number }
-  | { type: 'explosion'; x: number; y: number; radius: number; push?: number }
+  /** cone = 한쪽으로 터진 폭발 (기갑병의 기뢰): (dirX, dirY) 쪽으로 길이 length, 반각 half(rad)의 부채꼴에도 파편이 튄다 */
+  | { type: 'explosion'; x: number; y: number; radius: number; push?: number; cone?: { dirX: number; dirY: number; length: number; half: number } }
   /** 섬광탄이 터졌다 (결정 94) */
   | { type: 'flashBurst'; x: number; y: number; radius: number; targets: number }
   | { type: 'squadHeal'; index: number; x: number; y: number; radius: number }
@@ -613,7 +637,8 @@ export type GameEvent =
   /** 실내 문이 열리거나 닫힘 / 적이 두드려 부숨 */
   | { type: 'doorMoved'; id: string; open: boolean; x: number; y: number }
   | { type: 'doorBroken'; id: string; x: number; y: number }
-  | { type: 'debrisCollected'; x: number; y: number; remaining: number }
+  /** 잔해를 주움. remaining = 수송기를 부르기까지 남은 수, extra = 필요한 수를 넘긴 추가 조각의 전리품, bonus = 전부 모은 덤 (둘 다 lootPicked 도 함께 나온다) */
+  | { type: 'debrisCollected'; x: number; y: number; remaining: number; extra?: ObjectiveLoot; bonus?: ObjectiveLoot }
   | { type: 'extractionOpen'; x: number; y: number }
   | { type: 'eliteSpawned'; x: number; y: number }
   | { type: 'eliteSuppressed'; x: number; y: number }
@@ -708,6 +733,7 @@ export type GameEvent =
   | { type: 'squadExtracted'; survivors: number; left: number }
   /** 능력 발동 (07 9.2). HUD 는 카드를 번쩍이고, 사운드는 능력별 소리를 낸다 */
   | { type: 'abilityTriggered'; index: number; abilityId: string; x: number; y: number }
+  | ClassFxEvent // 병과 능력이 보이는 순간의 자리·방향·반경 (abilities.ts)
   /** 재기·생명선으로 쓰러진 대원이 일어남 */
   | { type: 'soldierRevived'; index: number; x: number; y: number }
   /** 연막 전개 (표시용) */
@@ -956,9 +982,10 @@ export function createRunState(
   if (run.gelCans) state.gel = createGelRun(seed);
   if (run.squad.some((d) => d.mech)) state.mechFx = createMechFx();
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
-  const psi = createPsiRun(seed, state.squad);
-  if (psi) state.psi = psi;
+  startShields(state);
   if (shiftOn) state.shift = createShift(run, balance, missionBalance, chapter, seed);
+  const psi = createPsiRun(state);
+  if (psi) state.psi = psi;
   applySquadPlan(state); // 누적 레벨로 들고 시작하는 전술 (18 문서 3절)
   const skill = createSquadSkill(state);
   if (skill) state.squadSkill = skill;

@@ -25,7 +25,7 @@
 //   --bystanders   전장의 일반인을 켠다 (결정 85). --region "구시가지 시장" 처럼 현장을 고정하면 장소가 같은 판끼리 비교된다
 //   --mix-abilities  2~6계급 능력을 시드마다 독립으로 섞는다 (없음·갈래 0·갈래 1). 분석은 scripts/level-abilities.mjs
 //   --hp-cells   체력 칸 규칙(설계 17)을 켠다. 부상·쓰러짐 비율은 끝의 "대원 피해" 표를 본다
-//   --specialty battery [--grade 4]   분대 특기와 누적 레벨(1~10) (18 문서 2·3절, content/squadSpecialties.ts). --shift 와 같이 쓴다
+//   --specialty battery|mix [--grade 4]   분대 특기와 누적 레벨(1~10) (18 문서 2·3절, content/squadSpecialties.ts). --shift 와 같이 쓴다. mix 는 시드마다 여섯 특기를 돌아가며
 //   --command   장교의 지휘 명령과 승계를 켠다 (18 문서 4절). 분대 계급이 4 이상이어야 한다 (--rank 로 올릴 수 있다)
 //   --launches FILE   캠페인 측정이 남긴 실제 출격(LAUNCHES=FILE npm run sim:economy)으로 잰다. 칸은 X6 처럼 X + 챕터, 시드 n = 그 챕터의 n 번째 출격 (모자라면 처음부터 다시)
 //   --merge A,B   측정하지 않고 저장한 원자료를 합쳐 표만 출력

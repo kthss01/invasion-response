@@ -7,8 +7,8 @@ import { TRAINING_PROJECTS } from '../../content/research';
 import { SQUAD_SPECIALTY_IDS } from '../../content/squadSpecialties';
 import type { SceneGroup } from './stage';
 
-/** 자료에 정의가 없는 기갑병의 타고난 능력: 막아서기와 기관포 */
-export const MECH_INNATE_SCENES = ['mech_guard', 'mech_gun'] as const;
+/** 능력 자료에 없는 기갑병의 타고난 무장: 기관포 (막아서기는 능력 자료에 있다) */
+export const MECH_INNATE_SCENES = ['mech_gun'] as const;
 
 /** 묶음에 있어야 할 장면 id (병과 능력 49, 기갑 12, 감응 6, 분대 6, 명령 6, 훈련 6) */
 export function wantedSceneIds(group: SceneGroup): string[] {
