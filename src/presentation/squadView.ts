@@ -282,7 +282,7 @@ export function drawSquadBodies(
   const standing = members.filter((s) => s.life === 'active').sort((a, b) => a.y - b.y);
   for (const s of standing) {
     // 기갑병은 늘 맞으며 버티므로 몸이 비쳐 보이지 않게 옅게만 깜박인다 (18 문서 5절)
-    if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = s.mech ? 0.85 : 0.45;
+    if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = s.mech ? 0.85 : 0.75; // 무리에 둘러싸이면 내내 무적이라, 옅으면 대원이 사라져 보인다
     drawStanding(ctx, bank, s, time, poseOf(s));
     ctx.globalAlpha = 1;
     // 업힌 대원: 업은 대원 어깨 위에 가로로 눕혀 그린다 (업은 대원은 두 팔을 어깨 위로 올린 자세)
