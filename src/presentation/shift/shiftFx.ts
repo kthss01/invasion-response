@@ -7,10 +7,15 @@ import { CLASS_COLORS, PIXEL } from '../../content/visuals';
 import type { GameEvent, RunState } from '../../simulation/state';
 import { orbitBladePositions } from '../../simulation/weapons';
 import { drawDisc, drawLabel } from '../fx/bake';
+import type { Callouts } from '../fx/callout';
+import { CommandFx } from '../fx/commandFx';
+import type { FxKit } from '../fx/kit';
+import { SquadSkillFx } from '../fx/squadSkillFx';
 import { fxRand } from '../fx/rand';
 import { visualSettings } from '../visualSettings';
 import { crowd } from './crowd';
 import { TacticFx } from './tacticFx';
+import { noteTacticFired } from './tacticPulse';
 import { drawIdleShards, drawPulledShards, SHIFT_BLUE } from './shardView';
 
 const PX = PIXEL.wuPerPx;
@@ -68,9 +73,19 @@ export class ShiftFx {
   private loaded = new Map<number, number>();
   private heal = 0;
   private wasReloading = new Map<number, boolean>();
+  /** 분대 고유 스킬과 지휘 명령 (18 문서 2·4절) */
+  private readonly squadSkill: SquadSkillFx;
+  private readonly command: CommandFx;
+
+  constructor(kit: FxKit, callouts: Callouts) {
+    this.squadSkill = new SquadSkillFx(kit, callouts);
+    this.command = new CommandFx(kit, callouts);
+  }
 
   reset(): void {
     this.tactic.reset();
+    this.squadSkill.reset();
+    this.command.reset();
     this.level = null;
     this.blasts.length = this.waves.length = this.motes.length = 0;
     this.absorb.clear();
@@ -81,12 +96,15 @@ export class ShiftFx {
 
   /** 검증용: 지금 떠 있는 연출 수 */
   counts() {
-    return { level: this.level ? 1 : 0, blasts: this.blasts.length, waves: this.waves.length, motes: this.motes.length, ...this.tactic.counts() };
+    return { level: this.level ? 1 : 0, blasts: this.blasts.length, waves: this.waves.length, motes: this.motes.length, ...this.tactic.counts(), ...this.squadSkill.counts(), ...this.command.counts() };
   }
 
   handle(events: readonly GameEvent[]): void {
     for (const ev of events) {
       this.tactic.handle(ev);
+      this.command.handle(ev);
+      noteTacticFired(ev);
+      if (this.squadSkill.handle(ev)) continue; // 분대 스킬의 폭발은 그쪽 그림으로
       switch (ev.type) {
         case 'shardPicked':
           this.absorb.set(ev.index, ABSORB_SEC);
@@ -126,6 +144,8 @@ export class ShiftFx {
 
   update(dt: number): void {
     this.tactic.update(dt);
+    this.squadSkill.update(dt);
+    this.command.update(dt);
     if (this.level && (this.level.life -= dt) <= 0) this.level = null;
     age(this.blasts, dt);
     age(this.waves, dt);
@@ -142,13 +162,17 @@ export class ShiftFx {
   drawUnder(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
     if (!state.shift) return;
     this.tactic.drawUnder(ctx, state, at, inView);
+    this.squadSkill.drawUnder(ctx, state, at, inView);
     drawIdleShards(ctx, state, state.shift.shards, at, inView);
   }
 
   /** 적과 탄 위, 적 탄·조준 예고와 대원 아래 */
   drawMid(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
     const shift = state.shift;
-    if (!shift) return;
+    if (!shift) {
+      this.command.drawMid(ctx, state, at); // 지휘 명령은 뱀서 전환이 꺼진 런에서도 돈다
+      return;
+    }
     this.trackReloads(state);
     if (shift.tactics.pierce > 0) drawPierceTrails(ctx, state, shift.tactics.pierce, inView);
     this.tactic.drawMid(ctx, state, at, inView);
@@ -157,13 +181,17 @@ export class ShiftFx {
     if (shift.tactics.escortDrone > 0) drawDroneBlades(ctx, state, at);
     if (this.level) this.drawPillars(ctx, state, Math.min(LEVEL_SEC, this.level.life));
     drawPulledShards(ctx, state, shift.shards, at, inView);
+    this.squadSkill.drawMid(ctx, state, at, inView);
     drawDanger(ctx, state, inView);
     drawFootings(ctx, state);
+    this.command.drawMid(ctx, state, at);
   }
 
   /** 대원과 HP 띠 위: 흡수·장전·회복 빛, 레벨 문구, 쓰러진 대원 표시 */
   drawTop(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
+    this.command.drawTop(ctx, state, at);
     if (!state.shift) return;
+    this.squadSkill.drawTop(ctx, state);
     ctx.fillStyle = SHIFT_BLUE.light;
     for (const m of this.motes) ctx.fillRect(snap(m.x), snap(m.y), PX, PX);
     for (const s of state.squad) {
@@ -182,7 +210,8 @@ export class ShiftFx {
       const k = Math.max(0, 1 - this.level.life / LEVEL_SEC);
       ctx.globalAlpha = Math.min(1, this.level.life * 4);
       const rise = visualSettings().reduceMotion ? 0 : (1 - (1 - Math.min(1, k * 3)) ** 2) * 14;
-      drawLabel(ctx, this.level.text, snap(state.player.x), snap(state.player.y - 74 - rise), 24, SHIFT_BLUE.light);
+      // 분대 스킬의 이름표(squadSkillFx.ts, 가운데에서 126 위)보다 아래에 둔다: 방전 폭풍은 전술을 고른 직후 나가 둘이 함께 뜬다
+      drawLabel(ctx, this.level.text, snap(state.player.x), snap(state.player.y - 64 - rise), 22, SHIFT_BLUE.light);
       ctx.globalAlpha = 1;
     }
   }
@@ -345,16 +374,21 @@ function laneEdge(ctx: CanvasRenderingContext2D, x: number, y: number, dx: numbe
   ctx.restore();
 }
 
-/** 대원 발밑: 무리와 떼어 놓는 어두운 바닥과 병과 색 고리 (평소 고리는 적 아래에 깔린다) */
+/**
+ * 대원 발밑: 밝은 받침 위에 얇고 또렷한 병과 색 고리 (평소 고리는 적 아래에 깔린다).
+ * 어두운 판은 대원을 바닥에 묻었다. 여섯 명이 붙어 서도 고리끼리 겹치지 않게 몸보다 조금만 크게 그린다.
+ */
 function drawFootings(ctx: CanvasRenderingContext2D, state: RunState): void {
   for (const s of state.squad) {
     if (s.state !== 'active' && s.state !== 'downed') continue;
     const y = s.y + s.radius * 0.7;
-    ctx.fillStyle = 'rgba(4, 8, 14, 0.5)';
+    const r = s.radius + 4;
+    ctx.fillStyle = 'rgba(206, 222, 238, 0.2)';
     ctx.beginPath();
-    ctx.ellipse(s.x, y, s.radius + 8, (s.radius + 8) * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(s.x, y, r, r * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ringStroke(ctx, s.x, y, s.radius + 6, (s.radius + 6) * 0.5, s.state === 'downed' ? '#ff6668' : CLASS_COLORS[s.classId].accent, 2);
+    ringStroke(ctx, s.x, y, r + 1.5, (r + 1.5) * 0.5, 'rgba(4, 8, 14, 0.7)', 5); // 밝은 바닥에서도 고리가 보이게 하는 검은 테
+    ringStroke(ctx, s.x, y, r + 1.5, (r + 1.5) * 0.5, s.state === 'downed' ? '#ff6668' : CLASS_COLORS[s.classId].accent, 3);
   }
 }
 

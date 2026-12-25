@@ -30,7 +30,7 @@ import { Input } from './input';
 import { SandboxFlow, type SandboxRunHook } from './sandboxFlow';
 import { attachSandbox } from '../sandbox/tools';
 import type { CrowdFamily } from '../content/visuals';
-import { bossName } from '../presentation/objectiveText';
+import { bossName, commandRadio } from '../presentation/objectiveText';
 
 /** 성능 계측 기록 (검증 훅에서만 활성화). 단위 ms. */
 export interface FrameMetrics {
@@ -684,6 +684,7 @@ export class App {
     }
     this.campaign.handleEvents(sights.map((s) => ({ type: 'radio' as const, text: s.radio })));
     this.campaign.handleEvents(this.ruleGuide.lines(state, state.events).map((text) => ({ type: 'radio' as const, text })));
+    this.campaign.handleEvents(commandRadio(state, state.events).map((text) => ({ type: 'radio' as const, text }))); // 지휘 명령과 지휘 승계 (18 문서 4절)
     const reloadSteps = this.reloadSteps.update(state); // 한 프레임에 한 번만 부른다
     noteReloadSteps(reloadSteps);
     audio.onRun(state, reloadSteps); // 이벤트 → 효과음·출혈 박동·전투 음악, 장전 단계마다 장전음 (src/audio)

@@ -5,8 +5,12 @@ import { COMBOS, TACTICS, TACTIC_IDS, TACTIC_MAX_RANK, type TacticId } from '../
 import type { RunState } from '../../simulation/state';
 import { surrounded } from '../../simulation/shiftHorde';
 import { tacticIcon } from './tacticArt';
+import { takeTacticFired } from './tacticPulse';
 
 const FLASH_MS = 700;
+/** 전술이 일한 순간 칸이 밝아지는 시간과, 한 칸이 다시 밝아지기까지의 간격(ms). 화염 고리처럼 쉬지 않고 도는 전술이 늘 켜져 있지 않게 한다 */
+const PULSE_MS = 300;
+const PULSE_GAP_MS = 1000;
 
 export class ShiftHud {
   readonly root = document.createElement('div');
@@ -15,7 +19,7 @@ export class ShiftHud {
   private bar = document.createElement('div');
   private list = document.createElement('div');
   private warn = document.createElement('span');
-  private slots = new Map<TacticId, { root: HTMLElement; pips: HTMLElement[]; rank: number }>();
+  private slots = new Map<TacticId, { root: HTMLElement; pips: HTMLElement[]; rank: number; pulsedAt: number }>();
   private shown = { level: 0, width: -1, tactics: '' };
 
   constructor() {
@@ -63,7 +67,15 @@ export class ShiftHud {
       this.fill.style.width = `${width}%`;
       this.bar.setAttribute('aria-valuenow', String(Math.round(width)));
     }
-    const key = TACTIC_IDS.map((id) => s.tactics[id]).join('') + s.combos.join();
+    // 전술이 일한 순간 그 칸이 잠깐 밝아진다 (검토 C10). 배경색만 움직인다
+    const now = performance.now();
+    for (const id of takeTacticFired()) {
+      const slot = this.slots.get(id);
+      if (!slot || now - slot.pulsedAt < PULSE_GAP_MS) continue;
+      slot.pulsedAt = now;
+      slot.root.animate([{ backgroundColor: '#4f8fd6', offset: 0 }], { duration: PULSE_MS, easing: 'ease-out' });
+    }
+    const key = TACTIC_IDS.map((id) => s.tactics[id]).join('') + s.combos.join() + (s.innate ?? '');
     if (key === this.shown.tactics) return;
     this.shown.tactics = key;
     for (const id of TACTIC_IDS) this.setSlot(id, s.tactics[id]);
@@ -71,7 +83,9 @@ export class ShiftHud {
     for (const [id, slot] of this.slots) {
       const names = s.combos.filter((c) => COMBOS[c].pair.includes(id)).map((c) => `조합 ${COMBOS[c].name}: ${COMBOS[c].line}`);
       slot.root.classList.toggle('combo', names.length > 0);
-      slot.root.title = [`${TACTICS[id].name} ${slot.rank}단계`, ...names].join('\n');
+      // 분대가 들고 시작한 전술 (누적 레벨 2부터): 분대 색 밑줄
+      slot.root.classList.toggle('innate', id === s.innate);
+      slot.root.title = [`${TACTICS[id].name} ${slot.rank}단계`, ...(id === s.innate ? ['준비된 전술: 분대가 들고 시작했다'] : []), ...names].join('\n');
       slot.root.setAttribute('aria-label', slot.root.title);
     }
     this.list.classList.toggle('hidden', this.slots.size === 0);
@@ -94,11 +108,13 @@ export class ShiftHud {
       pips.append(...marks);
       root.append(tacticIcon(id), pips);
       this.list.append(root); // 고른 순서대로 놓인다
-      slot = { root, pips: marks, rank: 0 };
+      slot = { root, pips: marks, rank: 0, pulsedAt: 0 };
       this.slots.set(id, slot);
     }
     if (slot.rank === rank) return;
     slot.rank = rank;
+    // 전술을 얻거나 단계가 오른 순간: 칸이 희게 번쩍인다
+    slot.root.animate([{ backgroundColor: '#ffffff', outline: '3px solid #ffffff' }, { backgroundColor: '#4f8fd6', outline: '0px solid #ffffff', offset: 0.6 }, { outline: '0px solid #ffffff' }], { duration: 700, easing: 'ease-out' });
     slot.pips.forEach((p, i) => p.classList.toggle('on', i < rank));
   }
 }

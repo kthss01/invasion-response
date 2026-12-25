@@ -6,7 +6,10 @@ import { HUD_ABILITY_SLOTS, hudAbilities, type AbilityDef } from '../../content/
 import { findItem } from '../../content/items';
 import { findPsiAbility, type PsiAbilityDef } from '../../content/psi';
 import { MECH_GUN, MECH_GUN_NAME, MECH_NAME, MECH_SHORT } from '../../content/mech';
+import { COMMAND_ORDERS, type CommandOrderId } from '../../content/commandOrders';
+import { combatRole } from '../../content/roles';
 import { commandingIndex } from '../../simulation/commandOrder';
+import { inSuit } from '../../simulation/mech';
 import { rankBonus } from '../../simulation/squad';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
@@ -49,6 +52,43 @@ export interface ItemCount {
   left: number;
 }
 
+/** 지휘하는 대원의 카드에 보이는 지휘 명령 (18 문서 4절) */
+export interface OrderBadge {
+  id: CommandOrderId;
+  name: string;
+  /** abilityIcons 의 아이콘 ID */
+  icon: string;
+  /** 언제 나가고 무엇을 하는가 (툴팁) */
+  text: string;
+  /** 다음 명령이 준비된 비율 0~1. 1 이면 조건이 맞기를 기다린다 */
+  ready: number;
+  /** 명령이 걸려 있는 동안 남은 비율 0~1 (0 = 걸려 있지 않다) */
+  active: number;
+  /** 지휘 대행인가 (갈매기가 한 줄이다) */
+  acting: boolean;
+}
+
+/** 명령마다의 카드 아이콘 (abilityIcons.ts 의 그림) */
+const ORDER_ICON: Record<CommandOrderId, string> = { order_charge: 'sprint', order_fire: 'burst', order_focus: 'crosshair', order_hold: 'heart', order_cover: 'shield', order_link: 'brain' };
+
+/** 지금 지휘하는 대원이 내릴 명령과 그 진행. 지휘 명령이 없는 런이면 null */
+function orderBadge(state: RunState, s: Soldier): OrderBadge | null {
+  const c = state.command;
+  if (!c || c.index !== s.index) return null;
+  const role = combatRole({ classId: s.classId, mech: inSuit(s), psi: s.psi });
+  const def = role && COMMAND_ORDERS[role];
+  if (!def) return null;
+  return {
+    id: def.id,
+    name: def.name,
+    icon: ORDER_ICON[def.id],
+    text: `${def.when}: ${def.text}`,
+    ready: c.order ? 0 : readyOf(c.cooldownLeft, c.cooldownMax),
+    active: c.order && c.total > 0 ? Math.max(0, Math.min(1, c.left / c.total)) : 0,
+    acting: c.acting,
+  };
+}
+
 export interface SquadBarMember {
   id: string;
   name: string;
@@ -69,6 +109,8 @@ export interface SquadBarMember {
   leader: boolean;
   /** 지금 지휘하는 대원이면 지휘 보너스 설명 (툴팁), 아니면 null */
   command: string | null;
+  /** 지금 지휘하는 대원이면 지휘 명령의 진행, 아니면 null */
+  order: OrderBadge | null;
   /** 업힌 대원이면 업은 대원 이름 */
   carrierName: string | null;
   /** 업고 있는 대원 이름 */
@@ -238,6 +280,7 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       shield: s.cells ? s.cells.shield : null,
       leader: s.index === leader,
       command: s.index === leader ? commandText(state, s.rank) : null,
+      order: orderBadge(state, s),
       carrierName: carrier ? carrier.name : null,
       carryingName: carried ? carried.name : null,
       bleedLeft: s.state === 'downed' || s.state === 'carried' ? s.bleed : 0,

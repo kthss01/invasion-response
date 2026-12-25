@@ -27,6 +27,7 @@ import { drawReload, pumpBack, reloadMotion, type ReloadMotion } from './soldier
 import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
 import { drawCells, type CellView } from './cellsView';
 import { visualSettings } from './visualSettings';
+import { drawChevrons } from './fx/commandFx';
 import { drawMuzzleFx } from './fx/weaponFx';
 import type { GeneLook } from './enhanced/marks';
 import { MECH_HEAD, barDrop, drawMech, drawMechDown, drawMechWork, headRise, type MechDraw } from './enhanced/mechView';
@@ -74,8 +75,10 @@ export interface SoldierDrawState {
   bleedMax: number;
   /** 안정화됨 (출혈 정지) */
   stabilized: boolean;
-  /** 분대장 */
+  /** 지금 지휘하는 대원 (분대장, 쓰러지면 지휘 대행) */
   leader: boolean;
+  /** 지휘 대행인가 (갈매기가 한 줄이다) */
+  acting?: boolean;
   /**
    * 장전 (결정 28, 분대 설계 3.5). 없으면 탄창 표시를 하지 않는다(로켓·수류탄 전용 등).
    * ammo = 탄창에 남은 탄, magazine = 탄창 크기, reload = 장전 진행 0~1 (장전 중이 아니면 null),
@@ -183,7 +186,7 @@ export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly
       ctx.fillRect(x - snap(r * 0.6), y - snap(r), snap(r * 1.2), snap(r * 2));
     } else if (s.life === 'active') {
       const c = CLASS_COLORS[s.classId];
-      ctx.strokeStyle = s.leader ? 'rgba(255, 209, 102, 0.7)' : hexAlpha(c.accent, 0.45);
+      ctx.strokeStyle = s.leader ? 'rgba(255, 255, 255, 0.75)' : hexAlpha(c.accent, 0.45); // 지휘하는 대원은 흰 고리
       ctx.lineWidth = s.leader ? 2 : 1.5;
       ctx.beginPath();
       ctx.ellipse(s.x, s.y + s.radius * 0.7, s.radius + 4, (s.radius + 4) * 0.45, 0, 0, Math.PI * 2);
@@ -489,17 +492,8 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
         drawSpin(ctx, s);
         drawAmmoWarning(ctx, s, time);
       }
-      if (s.leader) {
-        // 금색 갈매기 표식 (분대장)
-        const x = snap(s.x);
-        const y = snap(s.y - (s.mech ? MECH_HEAD + 6 : s.radius + 14));
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(x - PX * 3, y - PX, PX * 6, PX * 3);
-        ctx.fillStyle = '#ffd166';
-        ctx.fillRect(x - PX * 2, y - PX, PX, PX);
-        ctx.fillRect(x + PX, y - PX, PX, PX);
-        ctx.fillRect(x - PX, y, PX * 2, PX);
-      }
+      // 지금 지휘하는 대원: 머리 위의 흰 겹갈매기. 지휘 대행은 한 줄이다 (18 문서 4절, 명령의 갈매기와 같은 모양)
+      if (s.leader) drawChevrons(ctx, s.x, s.y - (s.mech ? MECH_HEAD + 8 : s.radius + 16), s.acting ? 1 : 2, 2);
     } else if (s.life === 'downed') {
       drawBleed(ctx, s, s.x, s.y + 4, time, s.mech ? f.bleedRing * 1.6 : f.bleedRing);
       if (s.mech) drawMechWork(ctx, s.x, s.y, s.mech);

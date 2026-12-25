@@ -93,7 +93,8 @@ describe('무리 가독성', () => {
 
 describe('전장 효과', () => {
   it('한꺼번에 많이 터지고 주워도 동시 연출 수가 상한을 넘지 않고, 시간이 지나면 비워진다', () => {
-    const fx = new ShiftFx();
+    const combat = new CombatFx();
+    const fx = new ShiftFx(combat.kit, combat.callouts);
     const ev: GameEvent[] = [{ type: 'squadLevelUp', level: 3, x: 0, y: 0 }];
     for (let i = 0; i < 200; i++) ev.push({ type: 'tacticBlast', x: i, y: 0, radius: 90, src: 'chain' }, { type: 'tacticArc', points: [0, 0, i, 40] }, { type: 'tacticBeam', x: 0, y: 0, x2: i, y2: 90, width: 40 }, { type: 'shardPicked', x: i, y: 0, value: 1, index: 0 });
     fx.handle(ev);
@@ -102,6 +103,36 @@ describe('전장 효과', () => {
     expect(fx.counts().beams).toBeLessThanOrEqual(24);
     expect(fx.counts().motes).toBeLessThanOrEqual(60);
     for (let i = 0; i < 120; i++) fx.update(1 / 60);
-    expect(fx.counts()).toEqual({ level: 0, blasts: 0, waves: 0, motes: 0, arcs: 0, beams: 0 });
+    // 분대 스킬과 지휘 명령의 연출 수가 더해졌다 (18 문서): 전술 쪽 값은 그대로다
+    expect(fx.counts()).toMatchObject({ level: 0, blasts: 0, waves: 0, motes: 0, arcs: 0, beams: 0 });
+    expect(Object.values(fx.counts()).every((n) => n === 0)).toBe(true);
+  });
+
+  it('분대 스킬의 폭발은 전술 폭발과 겹쳐 그리지 않고, 이름표가 하나 뜬다', () => {
+    const combat = new CombatFx();
+    const fx = new ShiftFx(combat.kit, combat.callouts);
+    const ev: GameEvent[] = [{ type: 'squadSkill', id: 'battery', rank: 2, x: 0, y: 0, tx: 300, ty: 0, radius: 0 }];
+    for (let i = 0; i < 40; i++) ev.push({ type: 'tacticBlast', x: i, y: 0, radius: 70, src: i % 2 ? 'squadShell' : 'squadMine' }, { type: 'squadArc', points: [0, 0, i, 40, i, 80] }, { type: 'squadWave', x: 0, y: 0, dirX: 1, dirY: 0, length: 360, width: 110 });
+    fx.handle(ev);
+    const c = fx.counts();
+    expect(c.blasts).toBe(0);
+    expect(c.squadCast).toBe(1);
+    expect(c.squadBlasts).toBeLessThanOrEqual(16);
+    expect(c.squadArcs).toBeLessThanOrEqual(8);
+    // 이름표는 분대 표식과 함께 squadSkillFx 가 그린다. 이름표 줄에는 글 없는 자리 하나만 맡아 둔다
+    expect(c.squadBanner).toBe(1);
+    expect(combat.callouts.items.map((it) => [it.key, it.rank, it.text])).toEqual([['squad_battery', 3, undefined]]);
+    for (let i = 0; i < 120; i++) fx.update(1 / 60);
+    expect(Object.values(fx.counts()).every((n) => n === 0)).toBe(true);
+  });
+
+  it('지휘 명령이 나가면 장교의 이름표가 뜨고, 연출은 시간이 지나면 비워진다', () => {
+    const combat = new CombatFx();
+    const fx = new ShiftFx(combat.kit, combat.callouts);
+    fx.handle([{ type: 'commandOrder', id: 'order_charge', index: 1, senior: true, x: 0, y: 0, tx: 0, ty: 0 }, { type: 'orderHeld', index: 0, x: 0, y: 0 }, { type: 'commandHandover', from: 1, to: -1, back: false, x: 0, y: 0 }]);
+    expect(fx.counts()).toMatchObject({ orderCall: 1, orderPops: 2 });
+    expect(combat.callouts.items[0]).toMatchObject({ text: '돌격 앞으로', index: 1, rank: 3 });
+    for (let i = 0; i < 120; i++) fx.update(1 / 60);
+    expect(Object.values(fx.counts()).every((n) => n === 0)).toBe(true);
   });
 });
