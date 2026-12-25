@@ -5,6 +5,9 @@ import { CHAPTERS } from '../src/content/chapters';
 import type { SquadSpecialtyId } from '../src/content/squadSpecialties';
 import { TACTIC_IDS } from '../src/content/survivorShift';
 import { hasteSquad, squadFxSpeedMul } from '../src/simulation/abilities';
+import { createBreaker } from '../src/simulation/breakers';
+import { createController } from '../src/simulation/controllers';
+import { stunEnemy } from '../src/simulation/crowdControl';
 import { storyLaunch } from '../src/simulation/launch';
 import { softenTouch } from '../src/simulation/shiftHorde';
 import { step } from '../src/simulation/simulation';
@@ -42,6 +45,8 @@ function play(s: RunState, sec: number, each?: () => void): GameEvent[] {
   }
   return out;
 }
+
+const count = (evs: GameEvent[], type: GameEvent['type']): number => evs.filter((e) => e.type === type).length;
 
 /** 막기와 보호막을 비우고 쓰러질 때까지 맞힌다 */
 function down(s: RunState, i: number): void {
@@ -136,5 +141,32 @@ describe('이동 가속이 겹칠 때 (18번)', () => {
     expect(squadFxSpeedMul(s)).toBe(1);
     hasteSquad(s, 2, 1.2);
     expect(squadFxSpeedMul(s)).toBe(1.2);
+  });
+});
+
+describe('멈춘 특수 개체 (19번)', () => {
+  it('언 돌파체는 돌진을 예고하지 않고, 풀린 뒤에 예고한다', () => {
+    const s = field(three(), {}, 'frost');
+    const e = Object.assign(createBreaker(s, s.player.x + 150, s.player.y), { hp: 1e6, maxHp: 1e6 });
+    e.breach!.timer = 0.3;
+    play(s, 0.05);
+    stunEnemy(s, e, 2.6, true);
+    const stop = e.fx!.stunLeft!;
+    expect(stop).toBeGreaterThan(1);
+    const x = e.x;
+    expect(count(play(s, stop - 0.05), 'breakerAim')).toBe(0);
+    expect(e.x).toBe(x);
+    expect(count(play(s, 0.4), 'breakerAim')).toBe(1);
+  });
+
+  it('언 통제체는 정신 교란을 시작하지 않고, 풀린 뒤에 시작한다', () => {
+    const s = field(three(), {}, 'frost');
+    const e = Object.assign(createController(s, s.player.x + 150, s.player.y), { hp: 1e6, maxHp: 1e6 });
+    e.mind!.timer = 0.3;
+    play(s, 0.05);
+    stunEnemy(s, e, 2.6, true);
+    const stop = e.fx!.stunLeft!;
+    expect(count(play(s, stop - 0.05), 'mindAim')).toBe(0);
+    expect(count(play(s, 0.4), 'mindAim')).toBe(1);
   });
 });

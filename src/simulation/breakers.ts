@@ -8,6 +8,7 @@
 import { distSq } from '../core/math';
 import { inSmoke } from './controllers';
 import { countNormalAlive, createEnemy, enemyTarget, spawnPoint } from './enemies';
+import { isStunned } from './crowdControl';
 import { isPsiHeld, wardStopsDash } from './psi';
 import { softenTouch } from './shiftHorde';
 import { damageSoldier } from './squad';
@@ -83,6 +84,7 @@ export function updateBreakers(state: RunState, dt: number): void {
     // 표적이 쓰러지거나·업히거나·연막 안이면 고정이 풀린다
     if (b.target >= 0 && !lockable(state, state.squad[b.target])) b.target = -1;
     if (b.phase === 'walk') {
+      if (isStunned(e)) continue; // 멈춘 동안에는 다음 돌진까지의 시간도 멈춘다. 예고 중이던 돌진은 멈출 때 끊긴다 (psi.ts interrupt)
       b.timer -= dt;
       if (b.timer > 0) continue;
       const t = breakerTarget(state, e);

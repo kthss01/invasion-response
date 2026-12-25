@@ -24,6 +24,11 @@ export function isShoved(e: Enemy): boolean {
   return (e.fx?.pushLeft ?? 0) > 0;
 }
 
+/** 스킬이나 장비에 멈춰 서 있는가. 공격 준비도 하지 못한다 */
+export function isStunned(e: Enemy): boolean {
+  return (e.fx?.stunLeft ?? 0) > 0;
+}
+
 /** 섬광에 눈이 멀어 멈춘 적인가. 닿아도 해치지 않는다 */
 export function isBlinded(e: Enemy): boolean {
   return (e.fx?.blindLeft ?? 0) > 0;

@@ -9,6 +9,7 @@
 import { distSq } from '../core/math';
 import { orderGuardsMind } from './commandOrder';
 import { activeCommand } from './squad';
+import { isStunned } from './crowdControl';
 import { countNormalAlive, createRangedEnemy, spawnPoint } from './enemies';
 import { gearMindMul } from './gear';
 import { mindTimeMul, onMindStruck } from './genes';
@@ -89,7 +90,7 @@ export function updateControllers(state: RunState, dt: number): void {
   }
   for (const e of state.enemies) {
     const m = e.mind;
-    if (!e.alive || !m || isPsiHeld(e)) continue;
+    if (!e.alive || !m || isPsiHeld(e) || (m.phase === 'idle' && isStunned(e))) continue; // 멈춘 동안에는 새 교란을 시작하지 않는다. 예고 중이던 교란은 멈출 때 끊긴다 (psi.ts interrupt)
     m.timer -= dt;
     if (m.phase === 'idle') {
       if (m.timer > 0) continue;
