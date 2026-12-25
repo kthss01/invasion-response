@@ -183,6 +183,25 @@ describe('귀환 결과: 분대의 성장과 첫 장교', () => {
   });
 });
 
+describe('귀환 결과: 격추로 생긴 회수 작전', () => {
+  const d = createMockDebrief(createMockBase());
+
+  it('머리의 작전 종류는 어디서 온 작전인지를 먼저 적는다 (지구본의 핀과 같은 이름)', () => {
+    const kind = (origin?: 'crash' | 'debris' | 'terror') => buildDebrief(d.report, { ...d.mission, kind: 'recover', ...(origin ? { origin } : {}) }, d.before).missionKind;
+    expect(kind('debris')).toBe('잔해 회수');
+    expect(kind('crash')).toBe('추락지 회수');
+    // 그 밖의 작전은 전과 같이 작전 종류다
+    expect(kind('terror')).toBe(kind());
+  });
+
+  it('잔해 지대 미리보기는 필요한 수보다 더 모은 조각을 담는다', () => {
+    const view = debriefPreviewView('debris');
+    expect(view.missionKind).toBe('잔해 회수');
+    expect(view.pieces).toEqual({ found: 7, need: 5, total: 9, scattered: true });
+    expect(debriefPreviewView('full').pieces).toBeUndefined();
+  });
+});
+
 describe('귀환 결과 미리보기 상황 (개발용)', () => {
   it('상황마다 보기가 만들어지고, 분대가 있으면 점수 내역이 맞는다', () => {
     for (const id of DEBRIEF_PREVIEWS) {

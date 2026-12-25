@@ -294,6 +294,51 @@
   color: var(--c-caution);
 }
 
+/* 모은 조각: 한 칸이 한 조각. 필요한 만큼은 노랑, 더 모은 것은 초록에 더하기표, 못 모은 것은 빈 칸 */
+.debrief-pieces {
+  align-items: center;
+}
+
+.db-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.db-pips i {
+  position: relative;
+  width: 10px;
+  height: 12px;
+  border: 1px solid var(--edge-2);
+  background: var(--surface-0);
+  /* 깨진 조각 모양: 오른쪽 위와 왼쪽 아래 모서리가 떨어져 나갔다 */
+  clip-path: polygon(0 0, 70% 0, 100% 30%, 100% 100%, 30% 100%, 0 70%);
+}
+
+.db-pips i.got {
+  border-color: var(--c-caution);
+  background: var(--c-caution);
+}
+
+.db-pips i.got.extra {
+  border-color: var(--c-safe);
+  background: var(--c-safe);
+}
+
+.db-pips i.got.extra::after {
+  content: '+';
+  position: absolute;
+  inset: 0;
+  font: 700 10px/10px var(--mono);
+  text-align: center;
+  color: #06210f;
+}
+
+/* 필요한 수 뒤의 금 */
+.db-pips i.after-need {
+  margin-left: 6px;
+}
+
 /* ---------- 본문: 대원 줄 | 분대의 성장·전리품 ---------- */
 .debrief-body {
   display: grid;

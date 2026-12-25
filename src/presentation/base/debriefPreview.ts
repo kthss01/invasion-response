@@ -10,7 +10,7 @@ import type { ClassId, MissionReport, RankIndex, SoldierRecord, SoldierRunOutcom
 import { soldierPortrait } from '../sprites';
 import { DebriefScreen, buildDebrief, type DebriefView } from './debrief';
 
-export const DEBRIEF_PREVIEWS = ['all-back', 'hurt', 'wiped', 'timeout', 'rookies', 'full', 'officer', 'mixed', 'enhanced', 'bare', 'aborted'] as const;
+export const DEBRIEF_PREVIEWS = ['all-back', 'hurt', 'wiped', 'timeout', 'rookies', 'full', 'officer', 'mixed', 'enhanced', 'bare', 'debris', 'aborted'] as const;
 export type DebriefPreviewId = (typeof DEBRIEF_PREVIEWS)[number];
 
 /** [병과, 계급, 결과, 처치, 사격, 명중, 쓰러짐, 잃은 칸, 진급 계급(없으면 그대로)] */
@@ -30,6 +30,8 @@ interface Setup {
   /** 분대: [이름, 표식, 특기, 작전 전 점수, 얻은 점수, 섞였는가]. 없으면 예비 인원만 나간 것 */
   squad?: readonly [string, SquadEmblemId, SquadSpecialtyId, number, number, boolean];
   loot?: boolean;
+  /** 잔해 지대에서 모은 조각: [모은 수, 필요한 수, 전체] */
+  pieces?: readonly [number, number, number];
   /** 명단을 더 꾸민다 (작전 전, 작전 후) */
   dress?: (before: SoldierRecord[], after: SoldierRecord[]) => void;
 }
@@ -114,6 +116,12 @@ const SETUPS: Record<DebriefPreviewId, Setup> = {
     title: '기지 방어 「닫힌 문」', outcome: 'success', timeSec: 198,
     lines: [['assault', 1, 'ok', 54, 600, 300, 0, 0], ['heavy', 1, 'ok', 77, 900, 500, 0, 0], ['support', 1, 'ok', 20, 300, 180, 0, 0]],
   },
+  // 잔해 지대: 조각 아홉 가운데 일곱을 모아 왔다 (다섯이면 되고, 더 모은 둘만큼 합금이 는다)
+  debris: {
+    title: '잔해 지대 — 소형 정찰선', outcome: 'success', timeSec: 163, squadLevel: 12, loot: true, pieces: [7, 5, 9],
+    lines: [['assault', 3, 'ok', 140, 1100, 560, 0, 1], ['heavy', 2, 'ok', 221, 1900, 1240, 0, 0], ['sniper', 2, 'ok', 61, 90, 82, 0, 0], ['support', 2, 'wounded', 48, 420, 280, 1, 3]],
+    squad: ['번개 분대', 'spark', 'sapper', 50, 22, false],
+  },
   // 스스로 철수
   aborted: {
     title: '보급로 차단 「낮은 다리」', outcome: 'aborted', timeSec: 141, squadLevel: 6, loot: true,
@@ -159,11 +167,12 @@ export function debriefPreviewView(id: DebriefPreviewId, seed = 2026): DebriefVi
   };
   const view = buildDebrief(
     report,
-    { title: setup.title, kind: c.missions[0].kind, region: c.missions[0].region },
+    setup.pieces ? { title: setup.title, kind: 'recover', region: '잔해 낙하 지대', origin: 'debris' } : { title: setup.title, kind: c.missions[0].kind, region: c.missions[0].region },
     before,
     after.filter((_, i) => setup.lines[i][2] !== 'kia'),
     setup.loot ? { secured: { sample: 58, alloy: 9, fragment: 4, core: 1, 'specimen:chaser': 1 }, recovered: { sample: 26, alloy: 3, fragment: 2, rare: 1 } } : { secured: {} },
   );
+  if (setup.pieces) view.pieces = { found: setup.pieces[0], need: setup.pieces[1], total: setup.pieces[2], scattered: true };
   if (setup.squad) {
     const [name, emblem, specialty, pointsBefore, gained, mixed] = setup.squad;
     const pointsAfter = pointsBefore + gained;

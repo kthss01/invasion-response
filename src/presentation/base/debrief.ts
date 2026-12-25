@@ -41,6 +41,7 @@ import { tacticIcon } from '../shift/tacticArt';
 import { squadEmblem } from '../squads/emblem';
 import { sceneCanvas } from '../stage/player';
 import { visualSettings } from '../visualSettings';
+import { ORIGIN_NAMES } from '../command/model';
 import { debriefScene } from './debriefScene';
 
 /** 병과 선택 대기 (메타 classChoicePending 과 같은 판정: 신병·이등병·일병 경험치 도달) */
@@ -134,6 +135,11 @@ export interface DebriefView {
   failure?: MissionReport['failure'];
   /** 일반 구조 작전: 현장 인원과 수송기에 탄 사람 (결정 50) */
   rescue?: { total: number; saved: number };
+  /**
+   * 회수 작전에서 모은 조각: 모은 수 / 수송기를 부르는 데 필요한 수 / 현장의 전체 수.
+   * scattered = 공중 폭파로 흩어진 잔해 지대 (다 모으지 않아도 되고, 더 모으면 합금이 는다)
+   */
+  pieces?: { found: number; need: number; total: number; scattered: boolean };
   /** 분대 합계 */
   totals: { kills: number; accuracy: number | null; kia: number; wounded: number; promoted: number };
 }
@@ -189,7 +195,7 @@ export function pickHighlights(soldiers: readonly HighlightInput[]): Map<string,
 
 export function buildDebrief(
   report: MissionReport,
-  mission: Pick<MissionOffer, 'title' | 'kind' | 'region'>,
+  mission: Pick<MissionOffer, 'title' | 'kind' | 'region' | 'origin'>,
   before: readonly SoldierRecord[],
   after?: readonly SoldierRecord[],
   lootSplit?: DebriefLootSplit,
@@ -250,7 +256,8 @@ export function buildDebrief(
   const hit = soldiers.reduce((n, s) => n + s.shotsHit, 0);
   return {
     missionTitle: mission.title,
-    missionKind: MISSION_KIND_NAMES[mission.kind],
+    // 격추로 생긴 작전은 어디서 온 것인지가 종류보다 먼저다 (지구본의 핀·브리핑 머리와 같은 이름)
+    missionKind: mission.origin === 'crash' || mission.origin === 'debris' ? ORIGIN_NAMES[mission.origin] : MISSION_KIND_NAMES[mission.kind],
     region: mission.region,
     outcome: report.outcome,
     timeSec: report.timeSec,
@@ -600,6 +607,23 @@ function squadSection(view: DebriefView): HTMLElement | null {
   return sec;
 }
 
+/**
+ * 모은 조각: 조각 하나가 칸 하나다. 필요한 수까지는 노란 칸, 더 모은 것은 초록 칸(합금이 는다), 못 모은 것은 빈 칸.
+ * 필요한 수 뒤에 금을 그어 "여기까지면 됐다"를 보인다.
+ */
+function piecesFact(p: NonNullable<DebriefView['pieces']>): HTMLElement {
+  const extra = Math.max(0, p.found - p.need);
+  const label = `조각 ${p.found}개를 모았다 (필요 ${p.need}, 현장 ${p.total})${extra > 0 ? ` — 더 모은 ${extra}개만큼 합금이 는다` : ''}`;
+  const c = el('span', 'debrief-fact debrief-pieces', undefined, { title: label });
+  const pips = el('span', 'db-pips', undefined, { role: 'img', 'aria-label': label });
+  for (let i = 0; i < p.total; i++) {
+    pips.append(el('i', `${i < p.found ? (i < p.need ? 'got' : 'got extra') : ''}${i === p.need && p.need < p.total ? ' after-need' : ''}`.trim()));
+  }
+  c.append(el('span', 'debrief-k', p.scattered ? '잔해 조각' : '선체 조각'), pips, el('strong', 'ui-num', `${p.found} / ${p.total}`));
+  if (p.need < p.total) c.append(el('span', 'debrief-k', `필요 ${p.need}`));
+  return c;
+}
+
 /** 귀환 결과 그리기 옵션. backdrop = 그 작전의 현장 그림 칸 (장면 띠 뒤에 깐다) */
 export interface DebriefRenderOptions extends BaseRenderOptions {
   backdrop?: HTMLElement | null;
@@ -616,6 +640,8 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: D
     view.outcome,
     view.soldiers.map((s) => ({ id: s.id, name: s.name, outcome: s.outcome, record: s.record, fatigue: s.fatigue })),
     opts.backdrop,
+    // 성공해야 조각이 수송기까지 온다
+    view.pieces && view.outcome === 'success' ? { count: view.pieces.found, scattered: view.pieces.scattered } : undefined,
   );
   const head = el('header', 'debrief-head');
   const title = el('div', 'debrief-title');
@@ -641,6 +667,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: D
     caption.append(c);
   };
   if (view.rescue) item('구조', `${view.rescue.saved} / ${view.rescue.total}명`);
+  if (view.pieces) caption.append(piecesFact(view.pieces));
   if (view.totals.promoted > 0) item('진급', `${view.totals.promoted}명`, 'promoted');
   item('작전 시간', formatTime(view.timeSec));
   item('처치', view.totals.kills.toLocaleString('en-US'));

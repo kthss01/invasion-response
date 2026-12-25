@@ -92,7 +92,58 @@ function dropship(r: Rect, x: number, t: number, running: boolean): void {
   r(x + 102, y - 41, 2, 2, '#6cf08a', blink ? 0.3 : 1);
 }
 
-function paint(g: CanvasRenderingContext2D, outcome: Outcome, t: number, bare: boolean): void {
+/** 수송기 꼬리 뒤에 쌓아 둔 회수한 조각 */
+export interface SceneCargo {
+  /** 모아 온 조각 수 (한 개가 한 덩이) */
+  count: number;
+  /** 공중 폭파로 흩어진 잔해 (작고 날카로운 조각). 아니면 추락한 선체에서 떼어 낸 판 */
+  scattered: boolean;
+}
+
+/** 쌓는 순서: 아래 줄 다섯, 그 위 넷 (결과 도장에 가리지 않게 두 줄까지만) */
+const PILE: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [0.5, 1], [1.5, 1], [2.5, 1], [3.5, 1]];
+
+/** 회수한 조각 더미: 수송기 꼬리 아래 받침에 쌓았다. 외계 합금의 이음매가 보랏빛으로 숨 쉰다 */
+function cargoPile(r: Rect, x: number, cargo: SceneCargo, t: number): void {
+  const n = Math.min(PILE.length, cargo.count);
+  if (n <= 0) return;
+  const y = GROUND + 1;
+  // 더미를 감싼 빛과 땅에 비친 빛
+  r(x - 4, y - 19, 58, 17, '#a88bff', 0.07);
+  r(x - 6, y + 1, 62, 3, '#a88bff', 0.16);
+  // 받침
+  r(x - 2, y - 2, 54, 2, '#5a4a3a');
+  r(x - 2, y - 2, 54, 1, '#8a7359');
+  for (const lx of [x, x + 23, x + 46]) r(lx, y, 4, 2, '#2e261e');
+  for (let i = 0; i < n; i++) {
+    const [col, row] = PILE[i];
+    const px = x + col * 10;
+    const py = y - 2 - (row + 1) * 7;
+    const odd = scatter(i + 500) > 0.5;
+    // 몸통 (빛은 왼쪽 위에서)
+    r(px, py, 9, 7, '#0c1117');
+    r(px + 1, py + 1, 7, 5, '#4f6274');
+    r(px + 1, py + 1, 6, 1, '#cfe0ec');
+    r(px + 1, py + 2, 1, 3, '#8da3b5');
+    r(px + 5, py + 4, 3, 2, '#2a3642');
+    if (cargo.scattered) {
+      // 깨져 나간 모서리: 조각마다 다른 쪽이 떨어져 나갔다
+      r(odd ? px + 6 : px + 1, py + 1, 2, 2, '#0c1117');
+      r(odd ? px + 1 : px + 6, py + 5, 2, 1, '#0c1117');
+    } else {
+      // 선체 판: 리벳 줄
+      r(px + 2, py + 5, 1, 1, '#cfe0ec');
+      r(px + 6, py + 5, 1, 1, '#cfe0ec');
+    }
+    // 이음매의 빛: 꺾인 금
+    const pulse = 0.6 + 0.4 * Math.sin(t * 2.2 + i * 1.3);
+    r(px + 2, py + 3, 3, 1, '#b79cff', pulse);
+    r(px + 4, py + 4, 3, 1, '#b79cff', pulse);
+    r(px + 4, py + 3, 1, 1, '#f1eaff', pulse);
+  }
+}
+
+function paint(g: CanvasRenderingContext2D, outcome: Outcome, t: number, bare: boolean, cargo?: SceneCargo): void {
   g.clearRect(0, 0, W, H);
   const r: Rect = (x, y, w, h, color, alpha = 1) => {
     g.globalAlpha = alpha;
@@ -159,6 +210,7 @@ function paint(g: CanvasRenderingContext2D, outcome: Outcome, t: number, bare: b
     }
   } else {
     dropship(r, SHIP_X, t, outcome === 'aborted');
+    if (cargo) cargoPile(r, SHIP_X + 98, cargo, t);
     if (outcome === 'aborted') {
       // 기수의 탐조등이 분대 쪽 땅을 비춘다
       for (let y = 0; y < 24; y++) r(SHIP_X - 2 - y * 3.4, GROUND - 20 + y, 6 + y * 2.4, 1, '#cfe6ff', 0.11);
@@ -231,10 +283,10 @@ function memberSpot(m: SceneMember): HTMLElement {
 }
 
 /**
- * 장면 띠. backdrop 은 그 작전의 현장 그림 칸(없으면 폐허 윤곽을 그린다).
+ * 장면 띠. backdrop 은 그 작전의 현장 그림 칸(없으면 폐허 윤곽을 그린다). cargo 는 회수 작전에서 모아 온 조각이다.
  * 움직임 줄이기가 아니면 연기·먼지·항법등이 천천히 움직이고, 화면에서 떨어지면 스스로 멈춘다.
  */
-export function debriefScene(outcome: Outcome, members: readonly SceneMember[], backdrop?: HTMLElement | null): HTMLElement {
+export function debriefScene(outcome: Outcome, members: readonly SceneMember[], backdrop?: HTMLElement | null, cargo?: SceneCargo): HTMLElement {
   const fig = document.createElement('figure');
   fig.className = `debrief-scene scene-${outcome}`;
   if (backdrop) {
@@ -260,7 +312,7 @@ export function debriefScene(outcome: Outcome, members: readonly SceneMember[], 
   if (g) {
     const bare = !backdrop;
     // 멈춘 그림: 연기가 피어오른 한순간
-    paint(g, outcome, 3.2, bare);
+    paint(g, outcome, 3.2, bare, cargo);
     if (!visualSettings().reduceMotion && typeof requestAnimationFrame === 'function') {
       let attached = false;
       let last = -1;
@@ -273,7 +325,7 @@ export function debriefScene(outcome: Outcome, members: readonly SceneMember[], 
         const frame = Math.floor((now / 1000) * FPS);
         if (frame !== last && art.offsetParent !== null) {
           last = frame;
-          paint(g, outcome, frame / FPS, bare);
+          paint(g, outcome, frame / FPS, bare, cargo);
         }
         requestAnimationFrame(tick);
       };

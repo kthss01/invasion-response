@@ -599,6 +599,9 @@ export class CampaignFlow {
       secured,
       recovered: report.outcome === 'success' ? fieldLoot(state) : {},
     });
+    // 회수 작전: 조각을 몇 개 모아 왔는가 (잔해 지대는 다 모으지 않아도 된다)
+    const goal = state.objective;
+    if (goal.kind === 'recover') view.pieces = { found: goal.collected, need: goal.need, total: goal.debris.length, scattered: run.offer.origin === 'debris' };
     const flown = r.ok ? r.campaign.squads.find((q) => q.id === r.debrief.squad.squadId) : undefined;
     if (r.ok && flown) {
       const { squad, squadGrowth: growth } = r.debrief;
