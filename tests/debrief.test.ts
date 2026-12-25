@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { itemName } from '../src/content/content';
-import { buildDebrief, formatAccuracy } from '../src/presentation/base/debrief';
+import { sortiePoints } from '../src/content/squadLevels';
+import { buildDebrief, formatAccuracy, growthParts, pickHighlights } from '../src/presentation/base/debrief';
+import { DEBRIEF_PREVIEWS, debriefPreviewView } from '../src/presentation/base/debriefPreview';
 import { createMockBase, createMockDebrief } from '../src/presentation/base/mock';
+import type { RankIndex } from '../src/squad/contract';
 
 describe('디브리핑 보기 (작전 보고 + 명단 → 대원별 기록)', () => {
   const vm = createMockBase();
@@ -83,10 +86,112 @@ describe('디브리핑 보기 (작전 보고 + 명단 → 대원별 기록)', ()
     expect(failed.loot.recovered).toEqual([]);
   });
 
+  it('출격 당시 기록과 얻은 능력의 ID 를 함께 담는다 (장면 띠의 전신, 능력 아이콘)', () => {
+    expect(view.soldiers.map((s) => s.record)).toEqual(d.before);
+    const after = d.after.map((s, i) => (i === 2 ? { ...s, abilities: [...s.abilities, 'support_medic_kit'] } : s));
+    expect(buildDebrief(d.report, d.mission, d.before, after, d.loot).soldiers[2].grantedAbilityIds).toEqual(['support_medic_kit']);
+  });
+
   it('재료 키 표시명', () => {
     expect(itemName('fragment')).toBe('무기 파편');
     expect(itemName('specimen:chaser')).toBe('잿빛 척후체 유해');
     expect(itemName('craft:ufo-power')).toBe('비행체 동력 장치');
     expect(itemName('unknown-key')).toBe('unknown-key');
+  });
+});
+
+describe('귀환 결과: 눈에 띈 한 가지', () => {
+  const s = (id: string, kills: number, shotsFired: number, shotsHit: number, damageTaken = 0, downedCount = 0, outcome: 'ok' | 'wounded' | 'kia' = 'ok') => ({
+    id, kills, shotsFired, downedCount, damageTaken, outcome, accuracy: shotsFired > 0 ? shotsHit / shotsFired : null,
+  });
+
+  it('가장 많이 처치 → 가장 잘 맞힘 → 무피해 → 끝까지 버팀 → 다시 일어섬 순서로, 대원마다 하나씩만 준다', () => {
+    const marks = pickHighlights([
+      s('kill', 90, 400, 200, 1),
+      s('aim', 40, 100, 95, 1),
+      s('clean', 30, 20, 10),
+      s('tank', 10, 20, 10, 3),
+      s('up', 5, 20, 10, 2, 1, 'wounded'),
+      s('none', 0, 0, 0, 1),
+    ]);
+    expect(Object.fromEntries(marks)).toEqual({ kill: 'kills', aim: 'aim', clean: 'untouched', tank: 'anchor', up: 'stoodUp' });
+  });
+
+  it('가장 많이 처치한 대원이 명중률도 가장 높으면 명사수는 다음 대원에게 간다', () => {
+    const marks = pickHighlights([s('a', 90, 100, 99), s('b', 40, 100, 80), s('c', 1, 10, 10)]);
+    expect(marks.get('a')).toBe('kills');
+    expect(marks.get('b')).toBe('aim');
+    // 30발 못 쏜 대원은 명중률로 견주지 않는다
+    expect(marks.has('c')).toBe(false);
+  });
+
+  it('혼자 나갔거나 아무도 맞지 않은 작전에는 견줄 것이 없다', () => {
+    expect(pickHighlights([s('solo', 50, 100, 90)]).size).toBe(0);
+    const marks = pickHighlights([s('a', 9, 10, 5), s('b', 4, 10, 5)]);
+    expect([...marks.values()]).toEqual(['kills']);
+  });
+
+  it('전사자도 가장 많이 처치했으면 표시된다. 걸어서 돌아오지 못한 대원은 버팀·무피해가 아니다', () => {
+    const marks = pickHighlights([s('dead', 80, 10, 5, 4, 2, 'kia'), s('hurt', 10, 10, 5, 3, 0, 'wounded'), s('ok', 5, 10, 5, 1)]);
+    expect(Object.fromEntries(marks)).toEqual({ dead: 'kills', ok: 'anchor' });
+  });
+
+  it('보기를 만들 때 대원 줄에 붙는다', () => {
+    const d = createMockDebrief(createMockBase());
+    const view = buildDebrief(d.report, d.mission, d.before, d.after, d.loot);
+    expect(view.soldiers.map((x) => x.highlight)).toEqual(['kills', 'aim', 'anchor', undefined, undefined]);
+  });
+});
+
+describe('귀환 결과: 분대의 성장과 첫 장교', () => {
+  const d = createMockDebrief(createMockBase());
+  const squad = { name: '1분대', sorties: 1, successes: 1, kills: 0, benefit: true, emblem: 'spark', specialty: 'battery', mixed: false } as const;
+  const growth = (gained: number) => ({ squadId: 'q1', gained, pointsBefore: 20, pointsAfter: 20 + gained, levelBefore: 1, levelAfter: 2 });
+
+  it('이번 점수의 내역 = 분대 레벨(상한 30) + 성공 10, 실패·섞임은 절반 (squadLevels.sortiePoints 와 같은 셈)', () => {
+    for (const [outcome, level, mixed] of [['success', 12, false], ['success', 44, false], ['failed', 15, false], ['aborted', 9, true], ['failed', 21, true]] as const) {
+      const view = buildDebrief({ ...d.report, outcome, squadLevel: level }, d.mission, d.before, d.after, d.loot);
+      const gained = sortiePoints({ battleLevel: level, outcome, mixed });
+      view.squad = { ...squad, mixed, growth: growth(gained) };
+      const p = growthParts(view)!;
+      expect(p.gained).toBe(gained);
+      let sum = (p.battle ?? 0) + p.success;
+      for (let i = 0; i < p.halved.length; i++) sum *= 0.5;
+      expect(Math.floor(sum)).toBe(gained);
+      expect(p.halved).toEqual([...(outcome === 'failed' ? ['failed'] : []), ...(mixed ? ['mixed'] : [])]);
+    }
+  });
+
+  it('점수가 늘지 않았거나 분대 없이 나갔으면 내역이 없다', () => {
+    const view = buildDebrief(d.report, d.mission, d.before, d.after, d.loot);
+    expect(view.squadLevel).toBeUndefined();
+    expect(growthParts(view)).toBeNull();
+    view.squad = { ...squad };
+    expect(growthParts(view)).toBeNull();
+  });
+
+  it('이번 작전으로 처음 장교가 된 대원에게만 지휘 명령을 알린다 (기갑 > 감응 > 병과)', () => {
+    const before = d.before.map((x, i) => ({ ...x, classId: 'sniper' as const, rank: (i === 0 ? 3 : i === 1 ? 4 : 3) as RankIndex }));
+    const after = before.filter((_, i) => i !== 3).map((x, i) => ({ ...x, rank: (i === 0 ? 4 : i === 1 ? 5 : 3) as RankIndex }));
+    const view = buildDebrief(d.report, d.mission, before, after, d.loot);
+    expect(view.soldiers[0].officerOrder).toBe('order_focus');
+    // 이미 장교였던 대원의 진급과 병사의 진급에는 알리지 않는다
+    expect(view.soldiers[1].officerOrder).toBeUndefined();
+    expect(view.soldiers[2].officerOrder).toBeUndefined();
+    const mech = after.map((x, i) => (i === 0 ? { ...x, enhance: { mech: { suit: 1 as const, picks: [], weaponTier: 'conventional' as const } } } : x));
+    expect(buildDebrief(d.report, d.mission, before, mech, d.loot).soldiers[0].officerOrder).toBe('order_cover');
+  });
+});
+
+describe('귀환 결과 미리보기 상황 (개발용)', () => {
+  it('상황마다 보기가 만들어지고, 분대가 있으면 점수 내역이 맞는다', () => {
+    for (const id of DEBRIEF_PREVIEWS) {
+      const view = debriefPreviewView(id);
+      expect(view.soldiers.length).toBeGreaterThan(0);
+      expect(view.soldiers.every((x) => x.record)).toBe(true);
+      const p = growthParts(view);
+      if (id === 'bare') expect(view.squad).toBeUndefined();
+      else expect(p?.gained).toBe(sortiePoints({ battleLevel: view.squadLevel, outcome: view.outcome, mixed: view.squad!.mixed }));
+    }
   });
 });
