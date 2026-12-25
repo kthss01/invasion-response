@@ -7,7 +7,8 @@ import { DEBRIS_OPERATION } from '../src/content/debrisMission';
 import { spawnChapterBoss } from '../src/simulation/chapterThreats';
 import { damageEnemy } from '../src/simulation/combat';
 import { defaultSquad, storyOffer } from '../src/simulation/launch';
-import type { CaptureObjectiveState, RecoverObjectiveState } from '../src/simulation/objectives';
+import { callDropship } from '../src/simulation/dropship';
+import { objectiveAchieved, type CaptureObjectiveState, type RecoverObjectiveState } from '../src/simulation/objectives';
 import { step } from '../src/simulation/simulation';
 import { createRunState } from '../src/simulation/state';
 import { bossName, eventNotice, formatClock, objectiveLine, outcomeReason, timeLeftText } from '../src/presentation/objectiveText';
@@ -48,6 +49,25 @@ describe('목표 HUD 문구', () => {
     o.collected = 9;
     expect(objectiveLine(s).text).toBe('목표: 후송 지점으로 이동');
     expect(outcomeReason(s, { result: 'victory', reason: 'extracted' })).toBe('잔해를 모두 회수해 후송했다.');
+  });
+
+  it('철수나 시간 초과로 온 수송기: 떠나면 실패일 때만 실패라고 말하고, 그사이 목표를 이루면 목표 줄로 돌아간다', () => {
+    for (const cause of ['abort', 'timeout'] as const) {
+      const s = createRunState(1, quietBalance(), DEBRIS_OPERATION);
+      const o = s.objective as RecoverObjectiveState;
+      callDropship(s, cause);
+      const head = cause === 'abort' ? '철수: ' : '시간 초과: ';
+      expect(objectiveLine(s).text.startsWith(head)).toBe(true);
+      if (cause === 'abort') expect(objectiveLine(s).text).toContain('(작전 실패)');
+      // 다섯 개를 모았어도 1:50 전에 떠나면 실패다
+      o.collected = o.need;
+      expect(objectiveLine(s).text.startsWith(head)).toBe(true);
+      if (cause === 'abort') expect(objectiveLine(s).text).toContain('(1:50 전에 떠나면 작전 실패)');
+      // 열렸으면 이 수송기를 타고 떠나도 성공이다
+      o.extractionOpen = true;
+      expect(objectiveAchieved(s)).toBe(true);
+      expect(objectiveLine(s).text).toMatch(/^목표: 착륙 지점으로 · 수송기 도착 /);
+    }
   });
 
   it('추가 조각은 알림이 따로 나오고, 필요한 조각은 목표 줄만 센다', () => {

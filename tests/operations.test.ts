@@ -13,6 +13,7 @@ import { escortGoal, pickRoute, type EscortObjectiveState } from '../src/simulat
 import { Rng } from '../src/core/rng';
 import { defaultSquad, missionChapter, MISSION_KIND_OF } from '../src/simulation/launch';
 import { coreExposed, type DefuseObjectiveState } from '../src/simulation/defuse';
+import { callDropship } from '../src/simulation/dropship';
 import { objectiveAchieved } from '../src/simulation/objectives';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -68,6 +69,16 @@ describe('일반 작전 정의', () => {
     const errors = (extraDist: [number, number], required = o.required) => validateChapter({ ...DEBRIS_OPERATION, objective: { ...o, extraDist, required } }, BALANCE);
     expect(errors([3000, 2000]).some((e) => e.includes('extraDist'))).toBe(true);
     expect(errors([3000, 4200], o.debrisCount).some((e) => e.includes('extraDist'))).toBe(true);
+  });
+
+  it('잔해 지대 무전: 늦게 채우면 수송기가 몇 초 뒤에 내리는지 규칙대로 말한다', () => {
+    const s = createRunState(3, BALANCE, { mission: { ...offer('recover'), origin: 'debris', ufoClass: 'transport' }, squad: defaultSquad(4), threat: 1 });
+    const o = s.objective;
+    if (o.kind !== 'recover') throw new Error('회수 목표가 아니다');
+    s.tick = o.extractionOpenTick + 60;
+    o.collected = o.need;
+    const wait = (callDropship(s, 'objective')!.arriveTick - s.tick) * s.balance.run.fixedDt;
+    expect(DEBRIS_OPERATION.radio.map((r) => r.text).join()).toContain(`${Math.round(wait)}초가 걸린다`);
   });
 
   it('잔해 지대에는 승무원이 없다: 추락지의 등급 보정(지휘 개체·정예)이 걸리지 않는다', () => {
