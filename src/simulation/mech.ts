@@ -386,7 +386,7 @@ function scorch(state: RunState, s: Soldier, m: MechState, before: number): void
   if (left === Math.round((before / sec) * c.at.length)) return;
   const at = ahead(state, s, m.flameX, m.flameY, c.at[c.at.length - 1 - left]);
   const tick = state.balance.abilityFx.firestorm.tickSec; // 불길은 화력 폭풍과 같은 주기로 태운다 (weapons.ts)
-  state.squadFx.fires.push({ x: at.x, y: at.y, radius: c.radius, left: c.sec, tickLeft: tick, damage: suitDamage(state, s, c.dps * tick), owner: s.index });
+  state.squadFx.fires.push({ x: at.x, y: at.y, radius: c.radius, left: c.sec, tickLeft: tick, damage: suitDamage(state, s, c.dps * tick), owner: s.index, explosive: false });
 }
 
 function burn(state: RunState, s: Soldier, m: MechState, dt: number): void {

@@ -796,7 +796,7 @@ function updateAbilityFire(state: RunState, dt: number): void {
   }
 }
 
-/** 화력 폭풍 불길: tickSec 마다 반경 안 적에게 피해 (폭발 처치로 센다). 분대 스킬이 남긴 불(owner −1)은 전술처럼 무기 파편을 지킨다 */
+/** 바닥의 불길: tickSec 마다 반경 안 적에게 피해. 화력 폭풍만 폭발 처치로 세고, 화염 방사와 분대 스킬이 남긴 불은 무기 파편을 지킨다 */
 function updateFireZones(state: RunState, dt: number): void {
   const f = state.squadFx;
   if (f.fires.length === 0) return;
@@ -810,7 +810,7 @@ function updateFireZones(state: RunState, dt: number): void {
     for (const e of targets) {
       if (!e.alive) continue;
       const rr = z.radius + e.radius;
-      if (distSq(z.x, z.y, e.x, e.y) < rr * rr) damageEnemy(state, e, z.damage, z.owner, z.owner >= 0);
+      if (distSq(z.x, z.y, e.x, e.y) < rr * rr) damageEnemy(state, e, z.damage, z.owner, z.explosive);
     }
   }
   f.fires = f.fires.filter((z) => z.left > 0);
@@ -864,7 +864,7 @@ function explode(state: RunState, x: number, y: number, spec: ExplodeSpec, owner
   }
   if (rocket?.fire) {
     const fs = state.balance.abilityFx.firestorm;
-    state.squadFx.fires.push({ x, y, radius, left: fs.sec, tickLeft: fs.tickSec, damage: Math.round(fs.dps * fs.tickSec), owner });
+    state.squadFx.fires.push({ x, y, radius, left: fs.sec, tickLeft: fs.tickSec, damage: Math.round(fs.dps * fs.tickSec), owner, explosive: true });
   }
 }
 

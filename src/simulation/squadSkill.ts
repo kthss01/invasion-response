@@ -160,7 +160,7 @@ function lightFires(state: RunState, r: number, dt: number): void {
   const { tickSec } = state.balance.abilityFx.firestorm;
   for (const s of state.shift!.field.shells) {
     if (s.src !== 'squadShell' || s.left - dt > 0) continue;
-    state.squadFx.fires.push({ x: s.x, y: s.y, radius: c.radius, left: c.fireSec[r], tickLeft: tickSec, damage: damageOf(state, c.fireDps * tickSec), owner: -1 });
+    state.squadFx.fires.push({ x: s.x, y: s.y, radius: c.radius, left: c.fireSec[r], tickLeft: tickSec, damage: damageOf(state, c.fireDps * tickSec), owner: -1, explosive: false });
   }
 }
 

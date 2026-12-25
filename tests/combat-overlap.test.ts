@@ -277,3 +277,19 @@ describe('쓰러진 기갑병의 출혈 (23번)', () => {
     expect(lost(suit('m'), 3)).toBeLessThan(lost(suit('m'), 0) * 0.9);
   });
 });
+
+describe('화염 방사의 불탄 자리 (24번)', () => {
+  it('불탄 자리에서 쓰러진 적은 폭발 처치로 세지 않는다', () => {
+    const s = field([suit('m', { mech: { suit: 1, picks: ['mech_flamer'] } }), man('b')]);
+    for (let i = 0; i < 24; i++) foe(s, 60 + (i % 6) * 22, (Math.floor(i / 6) - 1.5) * 24);
+    let burnt = 0;
+    play(s, 12, () => {
+      if (s.squadFx.fires.length === 0) return;
+      s.enemies.forEach((e) => (e.hp = Math.min(e.hp, 40))); // 불길이 지나간 뒤 남은 불에 쓰러질 만큼만 남긴다
+      burnt = Math.max(burnt, s.squadFx.fires.length);
+    });
+    expect(burnt).toBeGreaterThan(0);
+    expect(s.kills).toBeGreaterThan(0);
+    expect(Object.values(s.killLog.explosiveKillsByEnemy).reduce((a, b) => a + b, 0)).toBe(0);
+  });
+});

@@ -243,6 +243,8 @@ export interface FireZone {
   tickLeft: number;
   damage: number;
   owner: number;
+  /** 로켓이 남긴 불이면 폭발 처치로 세어 무기 파편이 부서진다. 화염 방사와 분대 스킬의 불은 아니다 */
+  explosive: boolean;
 }
 
 /** 분대 전체에 걸리는 능력 효과 */
