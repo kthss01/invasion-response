@@ -19,7 +19,8 @@ import { squadSeats } from './mech';
 import { fatigueStage } from '../content/fatigue';
 import { addSortieFatigue } from './fatigue';
 import { foundryMods } from './foundry';
-import { recordSortie, squadBenefit } from './squads';
+import { recordSortie, squadBenefit, squadPlan } from './squads';
+import { squadPerks } from '../content/squadLevels';
 import { captiveCount, containmentCapacity, hasFacility } from './research';
 import { MISSION_XP, classChoicePending, promoteIfReady } from './promotion';
 import { gainPsi } from './psiTalent';
@@ -154,7 +155,7 @@ export function launchThreat(c: CampaignState, offer: MissionOffer): number {
 /** 미션 성공 시 더 받는 확장 재료 (일반 미션: 종류별 기본값 × 난이도). 스토리 미션의 보장 노획물은 StoryMissionDef.storyLoot */
 export function missionExtraRewards(offer: MissionOffer): ResourceBag {
   if (offer.story) return {};
-  if (offer.origin === 'crash' || offer.origin === 'landed') return crashSalvage(offer);
+  if (offer.origin === 'crash' || offer.origin === 'landed' || offer.origin === 'debris') return crashSalvage(offer);
   if (offer.origin === 'supply' || offer.origin === 'salvage') return { ...RESOURCE_MISSION.extra[offer.origin] };
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(GENERAL_EXTRA_REWARDS[offer.kind])) {
@@ -221,6 +222,11 @@ export function chooseMission(
   // 다른 분대나 예비 인원이 섞이면 지휘 보너스가 없다 (16 문서 2절). 협약 지원 대원은 세지 않는다
   const benefit = squadBenefit(c.squads, squadIds.map((id) => c.roster.find((s) => s.id === id)!));
   if (benefit.status === 'mixed' || benefit.status === 'reserve') launch.squadBonus = false;
+  // 특기와 누적 레벨, 임명한 분대장 (18 문서). 섞인 분대는 들고 가지 않는다
+  const plan = squadPlan(c.squads, benefit);
+  if (plan) launch.squadPlan = plan;
+  const appointed = c.squads.find((q) => q.id === benefit.squadId)?.leaderId;
+  if (benefit.leaderId !== null && benefit.leaderId === appointed) launch.leaderId = appointed;
   return { ok: true, campaign: c, launch, threatDelta, strategyEvents };
 }
 
@@ -290,6 +296,11 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
   const training = trainingEffects(c);
   c.missionsFlown += 1;
   const missionNumber = c.missionsFlown;
+  // 교대 근무(누적 레벨 6)는 이 작전에 나갈 때의 레벨로 정한다
+  const flownBenefit = squadBenefit(c.squads, report.soldiers.map((r) => c.roster.find((s) => s.id === r.id)!));
+  const flownPlan = squadPlan(c.squads, flownBenefit);
+  const fatigueMul = flownPlan ? squadPerks(flownPlan.level).fatigueMul : 1;
+  const sortie = recordSortie(c, report);
   const debrief: MissionDebrief = {
     missionId: offer.id,
     title: offer.title,
@@ -299,7 +310,8 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
     classChoiceReady: [],
     kia: [],
     wounded: [],
-    squad: recordSortie(c, report),
+    squad: sortie.benefit,
+    ...(sortie.growth ? { squadGrowth: sortie.growth } : {}),
     recovered: [],
     materials: {},
     lostItems: [],
@@ -347,6 +359,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
       missionNumber,
     };
     if (s.nickname !== undefined) entry.nickname = s.nickname;
+    if (s.enhance) entry.enhance = s.enhance;
     c.memorial.push(entry);
     debrief.kia.push(entry);
     debrief.lostItems.push(...countedLoadoutItems(s));
@@ -381,7 +394,7 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
       s.woundMissions = Math.min(WOUND.max, wound + fatigueStage(s.fatigue).woundExtra);
       debrief.wounded.push({ soldierId: s.id, missions: s.woundMissions });
     }
-    addSortieFatigue(s, cleanCount(r.downedCount));
+    addSortieFatigue(s, cleanCount(r.downedCount), fatigueMul);
     const promo = promoteIfReady(c, s);
     if (promo) debrief.promotions.push(promo);
   }

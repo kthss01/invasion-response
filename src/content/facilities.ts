@@ -244,7 +244,7 @@ export const FACILITIES: readonly FacilityDef[] = [
     funds: 200,
     // 희귀 20 → 5 [잠정]: 희귀 재료는 150일 공급(약 25)이 펄스와 진입 관문실 수요와 거의 같아, 시험실이 이야기 진행을 늦추지 않게 줄였다
     items: { rare: 5, alloy: 20 },
-    days: 14,
+    days: 10, // 14 → 10 [잠정]: 감응병을 더 일찍 만난다 (18 문서 6절)
     upkeep: 30,
     power: -3,
     unique: true,
@@ -270,7 +270,7 @@ export const FACILITIES: readonly FacilityDef[] = [
     blurb: '공생 겔로 대원을 기갑병으로 개조하고 슈트를 만든다.',
     funds: 200,
     items: { alloy: 30, core: 1 },
-    days: 12,
+    days: 7,
     upkeep: 25,
     power: -4,
     unique: true,

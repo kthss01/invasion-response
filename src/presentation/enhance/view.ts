@@ -2,10 +2,12 @@
 // 표시 모델은 model.ts, 판정은 메타(geneBlock)이고 여기서는 행동을 콜백으로만 알린다. 창의 뼈대와 머리는 장비 창(loadout.css)의 모양을 그대로 쓴다.
 import '../loadout/loadout.css';
 import './enhance.css';
-import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
+import { withJosa } from '../../core/josa';
+import { RANK_NAMES } from '../../content/content';
 import type { EnhanceKind, GeneSlot, SoldierRecord } from '../../squad/contract';
 import { itemPicture, researchPicture } from '../art/artView';
 import { mechPanel } from '../base/mechPanel';
+import { jobName } from '../base/mechView';
 import type { BaseViewModel } from '../base/model';
 import { psiLabPanel, type PsiLabCallbacks } from '../base/psiLabView';
 import { button, classBadge, el, rankBadge, rosterSubject, type BaseCallbacks, type BaseRenderOptions } from '../base/viewParts';
@@ -130,7 +132,7 @@ function geneCard(o: GeneOptionView, slot: GeneSlotView, ui: EnhanceUi, cb: Enha
   if (o.state === 'open' && ui.confirm === o.id) {
     const ask = el('div', 'en-confirm');
     ask.append(
-      el('p', undefined, slot.current ? `${slot.current}이(가) 사라지고 ${o.name}(으)로 바뀐다.` : `${o.name} 시술을 시작한다.`),
+      el('p', undefined, slot.current ? `${withJosa(slot.current, '이')} 사라지고 ${withJosa(o.name, '으로')} 바뀐다.` : `${o.name} 시술을 시작한다.`),
       button('시작', () => cb.onGene(o.id), 'ui-btn primary en-start'),
       button('그만두기', () => cb.onAsk(null), 'ui-btn ghost en-back'),
     );
@@ -199,8 +201,9 @@ export function renderEnhance(vm: BaseViewModel, view: EnhanceView, s: SoldierRe
   if (portrait) head.append(portrait);
   const who = el('div', 'lo-who');
   const name = el('h2');
-  name.append(classBadge(s.classId), s.nickname ? `${s.name} 「${s.nickname}」` : s.name, rankBadge(s.rank));
-  who.append(name, el('p', 'lo-status', `${CLASS_NAMES[s.classId]} · ${RANK_NAMES[s.rank]}`));
+  name.append(classBadge(s.classId, s.enhance), s.nickname ? `${s.name} 「${s.nickname}」` : s.name, rankBadge(s.rank));
+  // 기갑병은 병과 이름 대신 기갑병으로 적는다 (출신 병과는 병과표의 작은 글)
+  who.append(name, el('p', 'lo-status', `${jobName(s)} · ${RANK_NAMES[s.rank]}`));
   const nav = el('div', 'lo-nav');
   if (vm.roster.length > 1) nav.append(button('◀ 이전 대원', () => cb.onMove(-1), 'ui-btn lo-prev'), button('다음 대원 ▶', () => cb.onMove(1), 'ui-btn lo-next'));
   nav.append(button('닫기 (Esc)', () => cb.onClose(), 'ui-btn ghost lo-close'));
@@ -220,18 +223,23 @@ export function renderEnhance(vm: BaseViewModel, view: EnhanceView, s: SoldierRe
     root.append(tabs);
   }
 
-  const person = el('div', 'lo-person en-person');
-  const box = el('div', 'lo-figure-box');
-  box.append(soldierFigure(s));
-  person.append(box);
-  if (ui.tab === 'gene') state.genes.forEach((g, i) => person.append(slotButton(g, i, g.slot === ui.slot, cb)));
   const panel = el('div', 'lo-panel en-panel');
   // 기갑 칸은 진행 상황과 취소를 스스로 그린다
   const job = ui.tab === 'mech' && state.job?.kind === 'mech' ? null : jobBox(state, ui, cb);
   if (job) panel.append(job);
   panel.append(...(PANELS[ui.tab]?.({ vm, view, soldier: s, state, ui, cb, opts }) ?? []));
-  const body = el('div', 'en-body');
-  body.append(person, panel);
+  // 개조 칸과 감응 탭은 제 그림(지금 → 슈트 모습, 시험관)을 스스로 그리므로 창의 폭을 다 쓴다
+  const wide = ui.tab === 'psi' || (ui.tab === 'mech' && !s.enhance?.mech && panel.querySelector('.mech-refit') !== null);
+  const body = el('div', `en-body${wide ? ' is-wide' : ''}`);
+  if (!wide) {
+    const person = el('div', 'lo-person en-person');
+    const box = el('div', 'lo-figure-box');
+    box.append(soldierFigure(s));
+    person.append(box);
+    if (ui.tab === 'gene') state.genes.forEach((g, i) => person.append(slotButton(g, i, g.slot === ui.slot, cb)));
+    body.append(person);
+  }
+  body.append(panel);
   root.append(body);
   return root;
 }

@@ -58,13 +58,16 @@ describe('분대 HUD 뷰 모델', () => {
     const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'heavy', rank: 3, mech: { suit: 2, picks: ['mech_flamer', 'mech_repair_mist'] } })]);
     const m = squadBarModel(st)[0];
     expect([m.className, m.classShort, m.weaponName]).toEqual(['기갑병', '기갑', '회전식 기관포']);
-    expect(m.abilities.map((a) => a.id).sort()).toEqual(['mech_flamer', 'mech_repair_mist', 'mech_trace_heavy']);
+    expect(m.abilities.map((a) => a.id).sort()).toEqual(['mech_flamer', 'mech_guard', 'mech_repair_mist', 'mech_trace_heavy']); // 막아서기는 타고난 능력 (18 문서 5절)
     expect(m.mechDown).toBeNull();
     const s = st.squad[0];
     s.state = 'downed';
     expect(squadBarModel(st)[0].mechDown).toBe('슈트 멈춤 · 수리 필요');
     s.mech!.repair = 0.5;
+    expect(squadBarModel(st)[0].mechDown).toBe('수리 50%'); // 일으키던 의무병이 떠났다 (검토 28번)
+    st.mechFx = { mines: [], mists: [{ x: s.x, y: s.y, radius: 60, left: 2, owner: 0, healed: [] }], frontX: 1, frontY: 0, nextId: 1 };
     expect(squadBarModel(st)[0].mechDown).toBe('수리 중 50%');
+    st.mechFx.mists = [];
     s.mech!.repair = 0;
     s.mech!.repairsLeft = 0;
     expect(squadBarModel(st)[0].mechDown).toBe('슈트 멈춤 · 빼내야 함');

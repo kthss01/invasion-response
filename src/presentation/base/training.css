@@ -1,0 +1,449 @@
+/* 장교 훈련소 (trainingView.ts): 지휘 명령 여섯, 사람 모양 분대 칸, 장면이 큰 훈련 과정.
+   옛 규칙은 facilities.css 에 있고 여기가 뒤에 읽혀 덮는다 */
+
+/* 장면 칸: 160×90 을 1배로, 칸이 좁으면 가운데를 자른다 */
+.tr-scene {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 90px;
+  overflow: hidden;
+  background: #1b1c25;
+}
+
+.tr-scene .scene-pic {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 80px);
+  width: 160px;
+  box-shadow: none;
+}
+
+/* 큰 장면: 칸이 320px 이상이면 2배 (stage.css 가 정한다). 남는 옆은 바닥색이 잇는다 */
+.tr-scene.big {
+  display: flex;
+  justify-content: center;
+  height: auto;
+}
+
+.tr-scene.big .scene-pic {
+  position: static;
+  width: min(320px, max(160px, calc((100% - 319.5px) * 9999)));
+}
+
+/* 작은 얼굴 줄 */
+.tr-faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.training .tr-face {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  box-shadow: 0 0 0 1px var(--edge-2);
+  image-rendering: pixelated;
+}
+
+.tr-more {
+  margin-left: var(--sp-1);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+/* ---------- 지휘 명령 ---------- */
+.order-block {
+  margin-bottom: var(--sp-3);
+}
+
+.order-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.order-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 0 var(--sp-2);
+  border: 1px solid var(--edge-1);
+  border-top: 2px solid var(--ink-2);
+  background: var(--surface-2);
+  font-size: var(--fs-small);
+}
+
+.order-card:hover,
+.order-card:focus-visible {
+  background: var(--surface-3);
+}
+
+/* 그 병과의 장교가 있다: 흰 테(지휘 명령의 색)로 켜진다 */
+.order-card.has {
+  border-top-color: var(--ink-1);
+}
+
+.order-card:not(.has) .scene-pic:not(.playing) {
+  filter: brightness(0.5) saturate(0.5);
+}
+
+.order-card > :not(.tr-scene) {
+  padding: 0 var(--sp-2);
+}
+
+/* 이름과 병과를 한 줄에 (자리가 모자라면 병과가 아랫줄로) */
+.order-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: baseline;
+}
+
+.order-head strong {
+  font-size: var(--fs-body);
+}
+
+.order-role {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.order-when {
+  color: var(--ink-1);
+  line-height: 1.3;
+}
+
+.order-gap {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+/* 그 병과의 장교 얼굴은 장면의 왼쪽 아래에 얹는다. 없으면 흐린 장면 위에 한 줄로 알린다 (카드가 한 줄 낮아진다) */
+.order-card {
+  position: relative;
+}
+
+.order-card .tr-faces,
+.order-card .order-none {
+  position: absolute;
+  top: 60px;
+  left: 0;
+}
+
+.training .order-card .tr-face {
+  width: 26px;
+  height: 26px;
+  box-shadow: 0 0 0 1px var(--surface-0), 0 0 0 2px var(--ink-1);
+}
+
+.order-card .tr-faces {
+  gap: 5px;
+}
+
+.order-none {
+  right: 0;
+  top: 68px;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  text-align: center;
+  text-shadow: 0 1px 0 #000;
+}
+
+/* ---------- 분대 확장: 사람 모양 칸은 제목 줄에, 그 아래 확장 두 단계 ---------- */
+.squad-expand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: var(--sp-3);
+}
+
+.training .squad-size {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 0 auto;
+  padding: 2px var(--sp-2) 0;
+  background: var(--surface-0);
+  box-shadow: inset 0 -2px 0 var(--edge-1);
+}
+
+/* 10×12 도트 사람을 2배로. 켜진 자리는 아군 색, 다음에 열 자리는 호박색으로 깜박인다 */
+.training .squad-size i {
+  flex: none;
+  width: 20px;
+  max-width: none;
+  height: 24px;
+  background: var(--edge-1);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h4v4H3zM1 4h8v5H1zM2 9h2v3H2zM6 9h2v3H6z'/%3E%3C/svg%3E") center / 20px 24px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h4v4H3zM1 4h8v5H1zM2 9h2v3H2zM6 9h2v3H6z'/%3E%3C/svg%3E") center / 20px 24px no-repeat;
+}
+
+.training .squad-size i.on {
+  background: var(--c-ally);
+}
+
+.training .squad-size i.next {
+  background: var(--c-action);
+  animation: tr-next 1.2s steps(2, jump-none) infinite;
+}
+
+/* 확장 한 단계: 한 줄짜리 낮은 칸 */
+.training .tr-duo .upgrade-row.done {
+  padding: 6px 10px;
+}
+
+@keyframes tr-next {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.4;
+  }
+}
+
+.training.no-motion .squad-size i.next {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .training .squad-size i.next {
+    animation: none;
+  }
+}
+
+/* ---------- 지휘 승계와 분대 확장: 한 줄에 나란히 ---------- */
+.tr-duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-4);
+  align-items: start;
+  margin-bottom: var(--sp-3);
+}
+
+.tr-duo-col {
+  min-width: 0;
+}
+
+/* 아직 늘릴 단계가 남았으면 조건·비용·단추가 붙어 칸이 넓어야 한다: 나란히 두지 않고 위아래로 쌓는다 */
+.tr-duo:has(.upgrade-row:not(.done)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tr-duo .squad-expand {
+  margin-bottom: 0;
+}
+
+/* 승계: 분대장 → 다음 장교(대행) → 병장(대행). 대행은 점선 테(분대 화면의 지휘 대행 표시와 같다) */
+.succ-chain {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.succ-step {
+  display: flex;
+  flex: 1 1 0;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--ink-1);
+  background: var(--surface-2);
+}
+
+.succ-step.is-acting {
+  border-style: dashed;
+  border-color: var(--edge-2);
+}
+
+.succ-step.is-empty .succ-text {
+  color: var(--ink-3);
+}
+
+.succ-text {
+  display: grid;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.succ-text strong {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+
+.succ-step.is-empty .succ-text strong {
+  color: var(--ink-2);
+}
+
+/* 맡을 사람이 없는 자리: 사람 윤곽만 */
+.training .tr-face.succ-ghost {
+  background: var(--edge-1);
+  box-shadow: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h4v4H3zM1 4h8v5H1zM2 9h2v3H2zM6 9h2v3H6z'/%3E%3C/svg%3E") center / 26px 32px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h4v4H3zM1 4h8v5H1zM2 9h2v3H2zM6 9h2v3H6z'/%3E%3C/svg%3E") center / 26px 32px no-repeat;
+}
+
+/* 화살표: 언제 넘어가는지를 화살 위에 적는다 */
+.succ-arrow {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  color: var(--c-caution);
+  font-size: var(--fs-label);
+  line-height: 1.2;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.succ-arrow::after {
+  content: '';
+  width: 100%;
+  height: 8px;
+  margin-top: 3px;
+  background: currentColor;
+  clip-path: polygon(0 3px, calc(100% - 6px) 3px, calc(100% - 6px) 0, 100% 4px, calc(100% - 6px) 8px, calc(100% - 6px) 5px, 0 5px);
+}
+
+/* ---------- 훈련 과정: 왼쪽에 장면과 대상 얼굴, 오른쪽에 글과 비용 (낮은 카드) ---------- */
+.training .training-projects {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.training .training-row {
+  display: grid;
+  grid-template-rows: none;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 0 var(--sp-3);
+  align-content: stretch;
+  padding: 0 var(--sp-3) 0 0;
+}
+
+.tr-side {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding-bottom: 5px;
+  background: var(--surface-0);
+}
+
+/* 효과를 받는 대원: 장면의 아랫변에 걸쳐 겹쳐 세운 얼굴 한 줄, 그 아래 누구인지 한 줄 */
+.tr-side .training-target {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 0 6px;
+  font-size: var(--fs-label);
+  word-break: keep-all;
+}
+
+.tr-side .training-target:has(.tr-faces) {
+  margin-top: -18px;
+}
+
+.tr-side .tr-faces {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.training .tr-side .tr-face {
+  width: 26px;
+  height: 26px;
+  margin-right: -5px;
+  box-shadow: 0 0 0 1px var(--surface-0), 0 0 0 2px var(--edge-2);
+}
+
+.tr-side .tr-more {
+  margin-left: 10px;
+  white-space: nowrap;
+}
+
+.tr-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.tr-main .training-name {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tr-main .training-effect {
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.training .training-row.state-locked .scene-pic:not(.playing) {
+  filter: brightness(0.55) saturate(0.5);
+}
+
+.training .training-row .training-foot {
+  margin-top: auto;
+  padding-top: 2px;
+  align-items: center;
+}
+
+/* 비용은 위아래로 쌓고 이수 단추는 그 옆에 */
+.training .tr-main .training-cost {
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+
+.training .tr-main .training-cost .cost {
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+
+.training .tr-main .training-buy {
+  min-width: 60px;
+}
+
+/* 과정을 여는 장교: 이름 줄 오른쪽의 작은 얼굴과 계급장 (이름은 가리키면 나온다) */
+.training-opener {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+}
+
+.training .training-opener .tr-face {
+  width: 20px;
+  height: 20px;
+}
+
+@media (max-width: 1100px) {
+  .order-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .training .training-projects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tr-duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tr-duo .fac-group {
+  align-items: center;
+  min-height: 26px;
+}

@@ -22,6 +22,7 @@ import { updateDropship } from './dropship';
 import { updateCells } from './healthCells';
 import { updateGear, updateGearField } from './gear';
 import { updateItems } from './items';
+import { updateCommand } from './commandOrder';
 import { updateMechs } from './mech';
 import { updateEnemyShots, updateRangedEnemies } from './ranged';
 import { updateChapterThreats } from './chapterThreats';
@@ -32,6 +33,7 @@ import { ticksPerSecond, type RunState } from './state';
 import { updatePaths } from './walls';
 import { updateDefendSpawn } from './defend';
 import { openTacticChoice, updateShift } from './shift';
+import { updateSquadSkill } from './squadSkill';
 import { updateGarrison } from './garrison';
 import { updateWeapons } from './weapons';
 
@@ -59,7 +61,7 @@ function compact(state: RunState): void {
  * 레벨업 선택 중이거나 종료된 런은 시간·적·무기·충돌이 모두 멈춘다.
  *
  * 처리 순서: 시간 → 무전 → 명령 적용 → 소형 장비 진행 → 분대 이동 → 일반 적 생성 → 보스 생성 → 목표 개체 생성 → (실내) 길 → 적·보스 이동
- * → 원거리 조준·발사 → 연결체·구역 피해 → 겹침 해소 → 공간 해시 → 능력 발동(07) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
+ * → 원거리 조준·발사 → 연결체·구역 피해 → 겹침 해소 → 공간 해시 → 능력 발동(07) → 지휘 명령·분대 스킬(18) → 대원 무기·능력 사격·발사체·장치 → 접촉 피해 → 적 탄
  * → 쓰러짐·업기·출혈 → 전리품 줍기 → 공생 겔 통 → 목표 진행 → 수송기(호출·착륙·탑승·이륙) → 정리 → 승패 판정
  */
 export function step(state: RunState): void {
@@ -94,6 +96,8 @@ export function step(state: RunState): void {
   updateGear(state, dt); // 개인 보호막·호흡 보호구·수리 드론 (든 대원만)
   updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)
   updateMechs(state, dt); // 기갑병 슈트 능력 (기갑병이 있을 때만)
+  updateCommand(state, dt); // 장교의 지휘 명령과 승계 (켠 런만)
+  updateSquadSkill(state, dt); // 분대 고유 스킬 (특기를 들고 나온 런만)
   updateGarrison(state, dt); // 기지 방어전의 아군 방어조 (있을 때만)
   updateWeapons(state, dt);
   applyContactDamage(state);

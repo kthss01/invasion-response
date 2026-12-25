@@ -157,7 +157,8 @@ describe('이동 중 퍼짐·거치 사격 (12.3)', () => {
     expect(aimSpread(s, s.squad[1])).toBeCloseTo(still[1], 9);
   });
 
-  it('중기관총은 멈춘 지 0.5초 뒤 거치(퍼짐 절반), 거치 사격 능력이면 대기 없음', () => {
+  // 18 문서 1.1: 거치 사격은 "대기 없음"에서 "걸으면서도 거치"로 바뀌었다
+  it('중기관총은 멈춘 지 0.5초 뒤 거치(퍼짐 절반), 거치 사격 능력이면 걸으면서도 거치', () => {
     const s = squadRun(quietBalance(), [armed({ classId: 'heavy', gun: 'hmg', aim: 50, id: 'a' }), armed({ classId: 'heavy', gun: 'hmg', aim: 50, abilities: ['heavy_braced'], id: 'b' })]);
     const at = (still: number) => {
       for (const m of s.squad) m.stillTime = still;
@@ -169,6 +170,7 @@ describe('이동 중 퍼짐·거치 사격 (12.3)', () => {
     expect(short[0]).toBeCloseTo(moved[0] / 1.6, 9); // 멈춤: 이동 퍼짐만 빠진다
     expect(long[0]).toBeCloseTo(short[0] * 0.5, 9); // 거치
     expect(short[1]).toBeCloseTo(long[1], 9); // 능력: 대기 없이 거치
+    expect(moved[1]).toBeCloseTo(long[1], 9); // 걸어도 같다
   });
 });
 
@@ -272,20 +274,18 @@ describe('표적 우선순위 (결정 39, 12.6)', () => {
 });
 
 describe('07 개정 2 능력', () => {
-  it('대구경 산탄·넓은 살포: 산탄총이면 산탄 +4·원뿔 ×1.25 (07 개정 3, 2026-12-23 조정), 산탄총이 아니면 붙지 않는다', () => {
-    const abilities = ['assault_buckshot', 'assault_wide_spread'];
+  // 18 문서 1.1: 둘 다 +2알이던 것을 굵은 알(피해·관통)과 많은 알(알 수·퍼짐)로 갈랐다
+  it('대구경 산탄·넓은 살포: 굵은 알은 피해 ×1.2·관통 +1·원뿔 ×0.75, 많은 알은 +4알·원뿔 ×1.6. 산탄총이 아니면 붙지 않는다', () => {
+    const [thick, many] = [['assault_buckshot'], ['assault_wide_spread']];
     const s = squadRun(quietBalance(), [
-      armed({ classId: 'assault', abilities, id: 'a' }),
-      armed({ classId: 'assault', gun: 'autoShotgun', abilities, id: 'b' }),
-      armed({ classId: 'rookie', gun: 'assaultRifle', abilities, id: 'c' }),
+      armed({ classId: 'assault', abilities: thick, id: 'a' }),
+      armed({ classId: 'assault', gun: 'autoShotgun', abilities: many, id: 'b' }),
+      armed({ classId: 'rookie', gun: 'assaultRifle', abilities: [...thick, ...many], id: 'c' }),
     ]);
     const [pump, auto, rifle] = s.squad;
-    expect(pump.mods.pellets).toBe(4); // 대구경 +2, 넓은 살포 +2
-    expect(pump.mods.coneMul).toBeCloseTo(1.25, 9);
-    expect(pump.mods.damageMul).toBe(1);
-    expect(auto.mods.pellets).toBe(4);
-    expect(rifle.mods.pellets).toBe(0);
-    expect(rifle.mods.coneMul).toBe(1);
+    expect(pump.mods).toMatchObject({ damageMul: 1.2, pierce: 1, pellets: 0, coneMul: 0.75 });
+    expect(auto.mods).toMatchObject({ damageMul: 1, pierce: 0, pellets: 4, coneMul: 1.6 });
+    expect(rifle.mods).toMatchObject({ damageMul: 1, pierce: 0, pellets: 0, coneMul: 1 });
   });
 
   it('전력 질주: 돌입 중 이동 +15% 추가 (합 +30%)', () => {

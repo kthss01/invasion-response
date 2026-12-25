@@ -1,7 +1,7 @@
 // 환경음 (결정 52): 장소마다 깔리는 배경 소리(바람·화재·기계 웅웅)와 가끔 들리는 먼 사건(사이렌·금속 삐걱·외계 맥동).
 // 모두 코드로 합성한다. 바닥 소리는 끊김 없이 도는 노드로, 먼 사건은 결정적인 난수로 시각을 정해 미리 예약한다.
 // 장소 ID 는 전장 지형(battlefield-art, terrain/places.ts)의 장소 이름을 받아 다섯 갈래로 묶는다 [잠정]:
-// suburb·downtown → city, industrial·research → industrial, crash → crash, forest·farmland → wild, outpost·nest·source → alien. 기지(base)·지휘소(command)는 화면 모드로 정한다.
+// suburb·downtown → city, industrial·research → industrial, crash·debris → crash, forest·farmland → wild, outpost·nest·source → alien. 기지(base)·지휘소(command)는 화면 모드로 정한다.
 import { noiseBuffer, noise, tone } from './synth';
 
 type Ctx = BaseAudioContext;
@@ -29,6 +29,7 @@ const ALIAS: Record<string, SiteId> = {
   crash: 'crash',
   crashsite: 'crash',
   wreck: 'crash',
+  debris: 'crash',
   ufo: 'crash',
   alien: 'alien',
   facility: 'alien',

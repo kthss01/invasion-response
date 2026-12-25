@@ -2,7 +2,7 @@
 // 7챕터 구성과 스토리 방향은 사용자 확정(docs/decisions/2026-12-18-campaign-7-chapters.md)이지만,
 // 챕터별 제목·목표·적·수치는 미확정이라 모두 [잠정]이다. UI 연결 전까지 프로덕션 화면에는 노출하지 않는다.
 // 챕터 1은 현행 v0.1 규칙과 완전히 같아야 한다(덮어쓰기 없음 → 밸런스 객체를 그대로 사용).
-import type { Balance, EnemyKind, SpawnKind, SpawnSegment } from './balance';
+import type { Balance, EnemyKind, LootMaterial, SpawnKind, SpawnSegment } from './balance';
 import { hordeSchedule, type HordeDef } from './garrison';
 import { validateBalance } from './validate';
 import type { InteriorId } from './interiors';
@@ -13,17 +13,31 @@ export interface SurviveObjectiveDef {
   kind: 'survive';
 }
 
-/** 회수: 맵에 흩어진 잔해를 모두 주운 뒤 후송 지점 반경 안에 들어가면 승리 */
+/** 목표를 하다가 그 자리에서 확보하는 전리품 */
+export interface ObjectiveLoot {
+  key: LootMaterial;
+  amount: number;
+}
+
+/** 회수: 맵에 흩어진 잔해를 모두(required 가 있으면 그만큼) 주운 뒤 후송 지점 반경 안에 들어가면 승리 */
 export interface RecoverObjectiveDef {
   kind: 'recover';
   debrisCount: number; // 잔해 개수 (정수)
+  /** 이만큼 모으면 수송기를 부른다 (정수, ≤ debrisCount). 없으면 전부. 남은 잔해는 떠날 때까지 더 주울 수 있다 */
+  required?: number;
+  /** required 를 넘겨 주운 잔해 하나마다 바로 확보하는 전리품 */
+  extra?: ObjectiveLoot;
+  /** 잔해를 전부 주우면 한 번 더 확보하는 전리품 */
+  allBonus?: ObjectiveLoot;
   debrisDistMin: number; // 시작 지점(원점)으로부터 배치 거리 범위
   debrisDistMax: number;
+  /** required 를 넘는 잔해(더 줍는 몫)만 따로 두는 배치 거리 [최소, 최대]. 없으면 나머지와 같은 거리에 섞인다 */
+  extraDist?: readonly [number, number];
   pickupRadius: number; // 플레이어 중심 ↔ 잔해 거리가 이 값 이하이면 획득
   extractionDistMin: number; // 후송 지점 배치 거리 범위
   extractionDistMax: number;
   extractionRadius: number; // 플레이어 중심 ↔ 후송 지점 거리가 이 값 이하이면 도착
-  /** 후송기 도착 시각(초). 잔해를 다 모아도 이 시각 전에는 후송 지점이 열리지 않는다. 생략 시 0 */
+  /** 수송기 도착 시각(초). 필요한 잔해를 다 모아도 이 시각 전에는 후송 지점이 열리지 않는다. 생략 시 0 */
   extractionOpenTime?: number;
 }
 
@@ -299,10 +313,10 @@ export const CHAPTERS: readonly ChapterDef[] = [
     briefing: [
       // [잠정]
       '격추된 외계 비행체의 잔해가 일대에 흩어졌다.',
-      '잔해를 모두 수거한 뒤 후송 지점으로 이동하라.',
+      '흩어진 조각을 모두 수거한 뒤 후송 지점으로 이동하라.',
       '잔해에서 나오는 신호가 놈들을 끌어들이고 있다.',
     ],
-    summary: '흩어진 잔해 5개를 모두 회수하고, 2:30 이후 도착하는 후송기에 탑승 (5:00 제한)', // [잠정]
+    summary: '흩어진 조각 5개를 모두 회수하고, 2:30 이후 도착하는 수송기에 탑승 (5:00 제한)', // [잠정]
     debrief: {
       // [잠정]
       victory: ['회수한 잔해에서 처음 보는 합금이 확인되었다.', '장비 연구가 가능해졌다. 그리고 잔해 속에서 낯선 지휘 신호가 잡혔다.'],
@@ -317,7 +331,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       extractionDistMin: 900, // [잠정] (600 → 900)
       extractionDistMax: 1400, // [잠정] (900 → 1400)
       extractionRadius: 90, // [잠정]
-      extractionOpenTime: 150, // [잠정] 후송기 2:30 도착 — 원거리 개체가 섞인 중반까지 버텨야 한다
+      extractionOpenTime: 150, // [잠정] 수송기 2:30 도착 — 원거리 개체가 섞인 중반까지 버텨야 한다
     },
     timeLimit: 300, // [잠정]
     boss: { enabled: false }, // [잠정]
@@ -340,10 +354,10 @@ export const CHAPTERS: readonly ChapterDef[] = [
     },
     radio: [
       // [잠정]
-      { time: 0, text: '본부: 잔해 신호 5개 확인. 전부 회수하라.' },
+      { time: 0, text: '본부: 조각 신호 5개 확인. 전부 회수하라.' },
       { time: 46, text: '본부: 사격형 개체 확인. 쏘기 전에 멈춰 겨눈다. 그때 비켜라.' },
       { time: 112, text: '본부: 수송기가 가까워지자 큰 무리가 움직인다.' },
-      { time: 270, text: '본부: 후송 가능 시간이 얼마 남지 않았다.' },
+      { time: 270, text: '본부: 수송기가 기다릴 수 있는 시간이 얼마 남지 않았다.' },
     ],
   },
   {
@@ -758,10 +772,21 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
 
   function validateRecover(o: RecoverObjectiveDef): void {
     if (!Number.isInteger(o.debrisCount) || o.debrisCount < 1) errors.push(`${c.id}.debrisCount: 1 이상 정수가 아님`);
+    const need = o.required ?? o.debrisCount;
+    if (!Number.isInteger(need) || need < 1 || need > o.debrisCount) errors.push(`${c.id}.required: 1 이상 debrisCount 이하 정수가 아님`);
+    if (o.extra && need >= o.debrisCount) errors.push(`${c.id}.extra: 더 주울 잔해가 없음 (required 가 debrisCount 보다 작아야 함)`);
+    for (const k of ['extra', 'allBonus'] as const) {
+      const g = o[k];
+      if (g && (!Number.isInteger(g.amount) || g.amount < 1)) errors.push(`${c.id}.${k}.amount: 1 이상 정수가 아님`);
+    }
     for (const k of ['debrisDistMin', 'debrisDistMax', 'pickupRadius', 'extractionDistMin', 'extractionDistMax', 'extractionRadius'] as const) {
       pos(k, o[k]);
     }
     if (o.debrisDistMin > o.debrisDistMax) errors.push(`${c.id}: debrisDistMin > debrisDistMax`);
+    if (o.extraDist) {
+      if (!(o.extraDist[0] > 0 && o.extraDist[0] <= o.extraDist[1])) errors.push(`${c.id}.extraDist: 0 < 최소 <= 최대 가 아님 (${o.extraDist.join(', ')})`);
+      if (need >= o.debrisCount) errors.push(`${c.id}.extraDist: 더 주울 잔해가 없음`);
+    }
     if (o.extractionDistMin > o.extractionDistMax) errors.push(`${c.id}: extractionDistMin > extractionDistMax`);
     if (o.extractionOpenTime !== undefined && !(o.extractionOpenTime >= 0 && o.extractionOpenTime < limit)) {
       errors.push(`${c.id}.extractionOpenTime: 0 이상 제한 시간 미만이 아님 (${o.extractionOpenTime})`);

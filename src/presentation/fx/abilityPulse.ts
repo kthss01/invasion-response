@@ -7,6 +7,8 @@ import { fxLimits } from './settings';
 
 const ALLY = '143, 227, 208';
 const TEAL = '#8fe3d0';
+const ASSAULT_HEX = '#ff8a5c';
+const ASSAULT = '255, 138, 92';
 const HEAT = '#ff9a3a';
 /** 투지 회복은 자주 온다: 같은 대원은 이 간격(초)마다 한 번만 그린다 */
 const GRIT_GAP = 0.3;
@@ -14,7 +16,8 @@ const GRIT_GAP = 0.3;
 export type AbilityEvent = Extract<GameEvent, { type: 'abilityTriggered' }>;
 
 /** 달리는 동안 잔상을 남기는 능력 → 잔상 색 */
-const DASH_COLORS: Record<string, string> = { assault_quick_recover: '#bfeaff', assault_hit_and_run: TEAL };
+// 치고 빠지기는 돌격병의 주황이다 (18 문서 0절 9: 청록은 병과 색이 아니다). 빠른 회복은 회복이라 하늘빛으로 남긴다
+const DASH_COLORS: Record<string, string> = { assault_quick_recover: '#bfeaff', assault_hit_and_run: ASSAULT_HEX };
 
 /** 대원의 켜져 있는 질주 능력 색 (순수 함수, 없으면 null) */
 export function dashColor(s: Pick<Soldier, 'state' | 'abilityStates'>): string | null {
@@ -52,14 +55,15 @@ export class AbilityPulse {
         // 판정 반경까지 퍼지는 충격 고리와 바깥으로 밀려나는 흙먼지
         const r = state?.balance.abilityFx.counter.radius ?? 110;
         kit.flash(x, y, 22, 0.07, '#ffffff');
-        kit.ring(x, y, r, 0.3, ALLY, 9);
+        // 돌격병의 것이라 주황과 흰색으로 그린다 (청록은 질주에 남긴다)
+        kit.ring(x, y, r, 0.3, '255, 138, 92', 9);
         kit.later(0.05, () => kit.ring(x, y, r * 0.75, 0.24, '255, 255, 255', 3));
-        kit.burst(x, y, { n: 16, colors: ['#8c877e', '#c9c4b8', TEAL], speed: [170, 320], life: [0.2, 0.36], size: [4, 2], streak: 2, important: true });
+        kit.burst(x, y, { n: 16, colors: ['#8c877e', '#c9c4b8', '#ffc9a8'], speed: [170, 320], life: [0.2, 0.36], size: [4, 2], streak: 2, layer: 'ground', important: true });
         break;
       }
       case 'assault_quick_recover':
       case 'assault_hit_and_run':
-        kit.ring(x, y, 26, 0.22, ALLY, 4);
+        kit.ring(x, y, 26, 0.22, ev.abilityId === 'assault_hit_and_run' ? ASSAULT : ALLY, 4);
         kit.burst(x, y, { n: 6, colors: [DASH_COLORS[ev.abilityId], '#ffffff'], speed: [70, 150], life: [0.14, 0.26], streak: 1 });
         break;
       case 'assault_frenzy':

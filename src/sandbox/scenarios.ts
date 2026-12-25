@@ -1,6 +1,8 @@
 // 테스트 모드 상황 카드 (결정 75): 바로 해 볼 수 있는 상황 묶음. 카드마다 한 줄 설명과 "무엇을 봐야 하는지"를 둔다.
 // 카드는 설정 전체(지상 또는 공중)를 정하고, 도중 시작 상황(scene)을 함께 넣는다. 보조 기능(무적·배속)은 그대로 둔다.
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
+import { COMMAND_ORDER_LIST, type CommandOrderDef } from '../content/commandOrders';
+import { SQUAD_SPECIALTIES, type SquadSpecialtyId } from '../content/squadSpecialties';
 import type { TacticId } from '../content/survivorShift';
 import { CLASS_DEFAULT_GUN, type ClassId, type RankIndex, type WeaponTier } from '../squad/contract';
 import { geneConfig } from './augments';
@@ -12,7 +14,7 @@ export interface SandboxScenario {
   id: string;
   lab: 'ground' | 'air';
   /** 묶음 (카드 줄 제목) */
-  group: 'shift' | 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
+  group: 'squad' | 'command' | 'shift' | 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
   name: string;
   /** 한 줄 설명 */
   line: string;
@@ -24,6 +26,8 @@ export interface SandboxScenario {
 }
 
 export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
+  squad: '분대 고유 스킬 — 특기마다 하나 (결정 104)',
+  command: '장교의 지휘 명령 — 병과마다 하나 (결정 105)',
   shift: '뱀서 전환',
   pressure: '위기 상황',
   enemies: '적 조합',
@@ -104,6 +108,11 @@ interface GroundSpec {
   bystanders?: boolean;
   /** 체력 칸 규칙 (설계 17) */
   hpCells?: boolean;
+  /** 분대 특기와 누적 레벨 (18 문서 2·3절) */
+  specialty?: SquadSpecialtyId;
+  squadGrade?: number;
+  /** 장교의 지휘 명령 (18 문서 4절) */
+  commandOrders?: boolean;
   scene?: Partial<SandboxScene>;
 }
 
@@ -130,6 +139,9 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       bystanders: s.bystanders ?? false,
       survivorShift: s.shift ?? false,
       hpCells: s.hpCells ?? false,
+      specialty: s.specialty ?? d.specialty,
+      squadGrade: s.squadGrade ?? d.squadGrade,
+      commandOrders: s.commandOrders ?? false,
       scene: { ...defaultScene(), ...s.scene },
     }),
   });
@@ -150,7 +162,63 @@ function air(c: SandboxConfig, id: string, a: Record<string, unknown>): SandboxC
 /** 쓸어버리기 카드의 시작 무리 */
 const SWARM: SceneEnemy[] = [g('chaser', 60, 'near'), g('chaser', 60), g('runner', 60), g('chaser', 60, 'far'), g('brute', 10), g('spitter', 8, 'far')];
 
+/** 특기와 명령 카드의 전장. 카드마다 다르게 보이도록 차례로 쓴다 */
+const CARD_PLACES = ['farmland', 'downtown', 'suburb', 'industrial', 'forest', 'research'] as const;
+
+/** 스킬이 곧 나가는 무리: 둘러싼 척후체와 정예 하나 */
+const SKILL_CROWD: SceneEnemy[] = [g('chaser', 40, 'near'), g('chaser', 60), g('chaser', 60, 'far'), g('chaser', 60, 'far'), g('brute', 1, 'mid', true)];
+
+/** 코앞까지 몰려 다치는 무리: 둘러싸이거나 다쳐야 나가는 스킬과 명령이 쓴다 */
+const PRESS_CROWD: SceneEnemy[] = [g('chaser', 60, 'near'), g('chaser', 60, 'near'), g('chaser', 60), g('runner', 60), g('brute', 8), g('chaser', 60, 'far')];
+
+/** 정예가 이어서 오는 무리: 강한 적을 노리는 명령이 쓴다 */
+const ELITE_CROWD: SceneEnemy[] = [g('chaser', 40, 'near'), g('chaser', 40), g('brute', 3, 'mid', true), g('brute', 4, 'far', true)];
+
+/** 분대 고유 스킬 여섯 장 (18 문서 2절). 누적 레벨 7이라 스킬이 3단계다 */
+const SPECIALTY_CARDS: SandboxScenario[] = SQUAD_SPECIALTIES.map((s, i) => ({
+  id: `squad-${s.id}`,
+  lab: 'ground',
+  group: 'squad',
+  name: `${s.name} 분대 — ${s.skill.name}`,
+  line: `${s.line}. ${s.skill.when} "${s.skill.name}" 스킬이 저절로 나간다.`,
+  watch: ['스킬이 나가는 순간이 눈에 띄는지', '다른 특기의 분대와 싸우는 방법이 달라지는지', '시험 규칙에서 분대 누적 레벨을 1·4·7로 바꾸면 스킬이 자라는지'],
+  apply: (c) => ground(c, `squad-${s.id}`, {
+    place: CARD_PLACES[i], squad: midSquad(s.id === 'breach' || s.id === 'frost' ? 'conventional' : 'laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
+    specialty: s.id, squadGrade: 7, scene: { startSec: 60, enemies: s.id === 'breach' || s.id === 'frost' ? PRESS_CROWD : SKILL_CROWD },
+  }),
+}));
+
+/** 그 명령을 내리는 대위와 병장 셋. 분대장이 쓰러지면 병장이 이어받는다 */
+function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
+  const [assault, heavy, sniper, support] = midSquad('laser');
+  const captain = (classId: ClassId, augments?: SandboxSoldierConfig['augments']): SandboxSoldierConfig => soldier(classId, 6, 'laser', { armor: 'armor_alloy', ...(augments ? { augments } : {}) });
+  switch (o.role) {
+    case 'assault': return [captain('assault'), heavy, sniper, support];
+    case 'heavy': return [captain('heavy'), assault, sniper, support];
+    case 'sniper': return [captain('sniper'), assault, heavy, support];
+    case 'support': return [captain('support'), assault, heavy, sniper];
+    case 'mech': return [captain('assault', { mech: { tier: 2, picks: ['mech_charge_punch', 'mech_grenade'] } }), heavy, sniper, support];
+    case 'psi': return [captain('support', { psi: { tier: 3, picks: ['psi_dread', 'psi_dominate'] } }), assault, heavy, sniper];
+  }
+}
+
+/** 지휘 명령 여섯 장 (18 문서 4절). "버텨라"는 분대가 위태로워야 나가므로 체력을 깎고 시작한다 */
+const COMMAND_CARDS: SandboxScenario[] = COMMAND_ORDER_LIST.map((o, i) => ({
+  id: `command-${o.role}`,
+  lab: 'ground',
+  group: 'command',
+  name: `${{ assault: '돌격병', heavy: '중화기병', sniper: '저격병', support: '의무병', mech: '기갑병', psi: '감응병' }[o.role]} 대위 — ${o.name}`,
+  line: `${o.when} 명령을 내린다. ${o.text}.`,
+  watch: ['누가 어떤 명령을 내렸는지 보이는지', '명령이 걸린 몇 초 동안 분대가 달라지는지', '분대장이 쓰러지면 병장이 지휘를 이어받는지'],
+  apply: (c) => ground(c, `command-${o.role}`, {
+    place: CARD_PLACES[(i + 3) % CARD_PLACES.length], squad: commandSquad(o), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
+    commandOrders: true, scene: { startSec: 60, hp: o.role === 'support' ? 34 : 100, enemies: o.role === 'support' ? PRESS_CROWD : o.role === 'sniper' ? ELITE_CROWD : SKILL_CROWD },
+  }),
+}));
+
 export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
+  ...SPECIALTY_CARDS,
+  ...COMMAND_CARDS,
   // ─── 뱀서 전환 (결정 79): 설정에서 끄면 같은 상황을 지금 방식으로 한다 ───
   {
     id: 'shift-first',
@@ -356,8 +424,8 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     lab: 'ground',
     group: 'pressure',
     name: '기갑병 시험',
-    line: '3단계 슈트를 입은 기갑병이 앞에 서서 몰려오는 무리를 받아 낸다.',
-    watch: ['기갑병이 적이 몰린 쪽 앞에 서는지', '돌진 주먹·유탄·기뢰가 저절로 나가는지', '쓰러진 기갑병을 의무병이 일으키는지'],
+    line: '3단계 슈트를 입은 기갑병이 앞에 서서 몰려오는 무리를 막고, 막은 힘으로 되받아친다.',
+    watch: ['막을 때마다 어깨 등이 켜지고 차면 땅을 내리치는지', '돌진 주먹·유탄·기뢰가 저절로 나가는지', '다른 병과와 한눈에 구별되는지'],
     apply: (c) => ground(c, 'mech-front', {
       place: 'suburb',
       squad: [
@@ -366,7 +434,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
         soldier('sniper', 4, 'laser', { items: ['scope'] }),
         soldier('support', 4, 'laser', { items: ['medkit'] }),
       ],
-      mission: 'general:eliminate', chapter: 3, threat: 4, scene: { startSec: 120, enemies: [g('chaser', 28), g('brute', 4), g('spitter', 4, 'far')] },
+      mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true, scene: { startSec: 120, enemies: [g('chaser', 40, 'near'), g('chaser', 50), g('brute', 4), g('spitter', 4, 'far')] },
     }),
   },
   {
@@ -412,8 +480,8 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'enemies',
     name: '감응병: 흩고 지배한다',
     line: '감응병 하나가 낀 분대에 무리와 정예가 함께 몰려온다. 공포의 파동과 지배를 고른 구성이다.',
-    watch: ['무리가 가까이 오면 공포의 파동으로 흩어지는지', '정예 하나가 아군이 되어 싸우는지', '적이 의지로 버티면 "저항!"이 뜨는지'],
-    apply: (c) => ground(c, 'psi-scatter', { place: 'suburb', squad: psiSquad(['psi_dread', 'psi_dominate']), mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('brute', 2, 'mid', true), g('chaser', 26), g('spitter', 3)] } }),
+    watch: ['정신 파열이 무리를 띄웠다가 내리꽂는지', '무리가 가까이 오면 공포의 파동으로 흩어지는지', '정예와 둘레의 무리가 아군이 되어 싸우는지'],
+    apply: (c) => ground(c, 'psi-scatter', { place: 'suburb', squad: psiSquad(['psi_dread', 'psi_dominate']), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true, scene: { startSec: 120, enemies: [g('brute', 2, 'mid', true), g('chaser', 60), g('runner', 30, 'far'), g('spitter', 3)] } }),
   },
   {
     id: 'psi-shelter',
@@ -421,8 +489,8 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'enemies',
     name: '감응병: 버티고 막는다',
     line: '사수가 여러 방향에서 쏘고 척후체가 곁에 붙었다. 용기의 파동과 방어 구역을 고른 구성이다.',
-    watch: ['돔이 밖에서 온 탄을 막는지', '돔 안에서 버틸지 옮길지', '붙은 적이 용기의 파동에 밀려나는지'],
-    apply: (c) => ground(c, 'psi-shelter', { place: 'farmland', squad: psiSquad(['psi_courage', 'psi_ward']), mission: 'general:eliminate', chapter: 3, threat: 3, scene: { startSec: 120, enemies: [g('spitter', 10), g('chaser', 14, 'near'), g('brute', 2)] } }),
+    watch: ['돔이 밖에서 온 탄과 걸어오는 무리를 막는지', '돔 안에서 버틸지 옮길지', '붙은 적이 용기의 파동에 밀려나는지'],
+    apply: (c) => ground(c, 'psi-shelter', { place: 'farmland', squad: psiSquad(['psi_courage', 'psi_ward']), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true, scene: { startSec: 120, enemies: [g('spitter', 10), g('chaser', 40, 'near'), g('chaser', 40), g('brute', 2)] } }),
   },
   {
     id: 'gene-endure',
@@ -554,9 +622,9 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     id: 'mission-recover',
     lab: 'ground',
     group: 'missions',
-    name: '잔해 회수',
-    line: '흩어진 잔해를 모아 후송기 도착을 기다린다.',
-    watch: ['잔해 방향 안내', '모으는 동안의 적 압박', '후송기 도착 시각'],
+    name: '회수',
+    line: '흩어진 조각을 모아 수송기 도착을 기다린다.',
+    watch: ['조각 방향 안내', '모으는 동안의 적 압박', '수송기 도착 시각'],
     apply: (c) => ground(c, 'mission-recover', { place: 'industrial', squad: midSquad(), mission: 'general:recover', chapter: 2, threat: 2 }),
   },
   {

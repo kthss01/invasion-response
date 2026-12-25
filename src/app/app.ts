@@ -20,7 +20,7 @@ import { Ui } from '../presentation/ui';
 import { Compass } from '../presentation/guide/compass';
 import { Minimap } from '../presentation/minimap/minimap';
 import { chooseUpgrade } from '../simulation/progression';
-import { chooseTactic } from '../simulation/shift';
+import { chooseTactic, rerollTactics } from '../simulation/shift';
 import { PICK_GUARD_SEC } from '../presentation/shift/tacticPicker';
 import { setMoveInput, step } from '../simulation/simulation';
 import { createRunState, type Enemy, type RunState } from '../simulation/state';
@@ -30,7 +30,7 @@ import { Input } from './input';
 import { SandboxFlow, type SandboxRunHook } from './sandboxFlow';
 import { attachSandbox } from '../sandbox/tools';
 import type { CrowdFamily } from '../content/visuals';
-import { bossName } from '../presentation/objectiveText';
+import { bossName, commandRadio } from '../presentation/objectiveText';
 
 /** 성능 계측 기록 (검증 훅에서만 활성화). 단위 ms. */
 export interface FrameMetrics {
@@ -129,6 +129,7 @@ export class App {
       onTitle: () => (this.sandboxRun ? this.endSandboxRun() : this.flowRun ? this.abandonFlowRun() : this.toTitle()),
       onPause: () => this.pause(),
       onChoose: (i) => this.choose(i),
+      onRerollTactics: () => this.rerollTactics(),
       onCampaign: () => this.toChapters(),
       onAbort: () => this.requestAbort(),
     });
@@ -444,6 +445,14 @@ export class App {
     this.syncPhase(state);
   }
 
+  /** 작전 변경: 전술 후보를 다시 뽑는다 (분대 누적 레벨 5부터). 새 후보에도 입력 보호가 다시 걸린다 */
+  rerollTactics(): void {
+    const state = this.state;
+    if (this.mode !== 'run' || !state || state.phase !== 'levelup') return;
+    if (this.clock - this.levelUpOpenedAt < this.pickGuard(state)) return;
+    if (rerollTactics(state)) this.syncPhase(state);
+  }
+
   /** 선택 창이 뜬 직후 입력을 무시하는 시간(초) */
   private pickGuard(state: RunState): number {
     return state.shift ? PICK_GUARD_SEC : state.balance.levelUp.inputGuard;
@@ -575,6 +584,10 @@ export class App {
             this.choose(Math.max(idx, npIdx));
             return true;
           }
+          if (code === 'KeyT' && this.state.shift) {
+            this.rerollTactics();
+            return true;
+          }
           // 선택 창에서 Enter/Space 는 포커스된 카드 클릭으로 처리되며, 진입 직후 입력 보호가 적용된다.
           if (code === 'Enter' || code === 'Space') {
             if (this.clock - this.levelUpOpenedAt < this.pickGuard(this.state)) return true;
@@ -671,6 +684,7 @@ export class App {
     }
     this.campaign.handleEvents(sights.map((s) => ({ type: 'radio' as const, text: s.radio })));
     this.campaign.handleEvents(this.ruleGuide.lines(state, state.events).map((text) => ({ type: 'radio' as const, text })));
+    this.campaign.handleEvents(commandRadio(state, state.events).map((text) => ({ type: 'radio' as const, text }))); // 지휘 명령과 지휘 승계 (18 문서 4절)
     const reloadSteps = this.reloadSteps.update(state); // 한 프레임에 한 번만 부른다
     noteReloadSteps(reloadSteps);
     audio.onRun(state, reloadSteps); // 이벤트 → 효과음·출혈 박동·전투 음악, 장전 단계마다 장전음 (src/audio)

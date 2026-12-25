@@ -11,13 +11,16 @@
 //   groundDamage(state, s, dt)    바닥처럼 계속 닳는 피해. 켜진 런 전용 (꺼지면 false → 원래 피해를 준다)
 //   damageSoldier(…, heavy)       맞는 피해는 모두 squad.ts 의 이 함수로 준다. heavy 면 2칸
 import { bodyCellCount, cellFit } from '../content/cellFit';
+import { MASTERY_FX, mastered } from '../content/lineMastery';
 import { SHIFT } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import type { DeployedSoldier } from '../squad/contract';
-import { abilityState, hasAbility, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
+import { classFx, hasAbility, healRadius, quickenSquad, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
+import { orderCovers, orderHolds } from './commandOrder';
 import { gearBraceBlocks, gearBreath, gearShieldBlocks, type HitSource } from './gear';
 import { isAirborne } from './gliders';
 import { surrounded } from './shiftHorde';
+import { onSkillHurt } from './squadSkill';
 import type { Enemy, Hazard, RunState, Soldier } from './state';
 import { shove } from './walls';
 
@@ -31,6 +34,8 @@ export interface SoldierCells {
   mend: number;
   /** 피해 감소(%)가 쌓인 양. 1이 되면 한 번을 통째로 막는다 */
   guard: number;
+  /** 이번 한 번에만 더 줄어드는 몫 0~1 (shiftHorde.ts softenTouch·softenShot 이 맞기 직전에 적고 takeCellHit 이 쓰고 비운다) */
+  soft: number;
   /** 마지막으로 맞은 뒤 지난 시간(초) */
   calm: number;
   /** 숨 고르기까지 맞지 않은 시간(초) */
@@ -54,8 +59,8 @@ export interface SoldierCells {
 export type CellEvent =
   /** 칸이 닳았다. left = 남은 칸, heavy = 예고가 있는 큰 공격 */
   | { type: 'cellLost'; index: number; x: number; y: number; cost: number; left: number; heavy: boolean }
-  /** 한 번을 막았다: 보호막이 깨짐(shield) 또는 피해 감소가 쌓여 막음(guard) */
-  | { type: 'cellBlocked'; index: number; x: number; y: number; by: 'shield' | 'guard' }
+  /** 한 번을 막았다: 보호막이 깨짐(shield), 피해 감소가 쌓여 막음(guard), 기갑 장교가 대신 받음(cover, commandOrder.ts) */
+  | { type: 'cellBlocked'; index: number; x: number; y: number; by: 'shield' | 'guard' | 'cover' }
   | { type: 'cellHealed'; index: number; x: number; y: number; cells: number }
   | { type: 'shieldGained'; index: number; x: number; y: number };
 
@@ -94,6 +99,7 @@ export function setCells(state: RunState, s: Soldier, max: number, shield = 0): 
     warded: false,
     mend: 0,
     guard: 0,
+    soft: 0,
     calm: 99,
     breath: 0,
     careRest: 0,
@@ -151,11 +157,19 @@ function cellGuard(state: RunState, cells: number): number {
 export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boolean, source?: HitSource): { hit: CellHit; lost: number } {
   const c = state.balance.hpCells;
   const k = s.cells!;
+  const { soft } = k;
+  k.soft = 0;
   k.calm = 0;
   k.breath = 0;
   k.invulnFull = cellInvuln(state, s) * (surrounded(state) ? SHIFT.horde.surround.invulnMul : 1);
   s.invuln = k.invulnFull;
-  k.guard += Math.max(0, 1 - mul) + cellGuard(state, s.hp);
+  if (orderCovers(state, s)) {
+    state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'cover' });
+    pushAway(state, s);
+    return { hit: 'blocked', lost: 0 };
+  }
+  // 피해 감소는 더하지 않고 곱한다: 여럿이 겹쳐도 한 번에 1을 채우지 못해 늘 막는 대원은 없고, 남는 막기가 쌓이지도 않는다
+  k.guard += 1 - Math.min(1, mul) * (1 - Math.min(1, soft + cellGuard(state, s.hp)));
   if (k.guard >= 1 - 1e-9) {
     k.guard = Math.max(0, k.guard - 1);
     state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'guard' });
@@ -171,18 +185,22 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
       k.wardRest = c.ward.restSec;
     }
     state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'shield' });
+    onSkillHurt(state);
     pushAway(state, s, share ? c.ward.breakPushMul : 1);
     return { hit: 'blocked', lost: 0 };
   }
   if (gearBraceBlocks(state, s, source)) return { hit: 'blocked', lost: 0 };
   const cost = heavy ? c.heavyCost : 1;
   const before = s.hp;
-  const held = before - cost <= 0 && tryHoldOn(state, s);
+  const held = before - cost <= 0 && (orderHolds(state, s) || tryHoldOn(state, s));
   s.hp = held ? 1 : Math.max(0, before - cost);
   const lost = before - s.hp;
   k.low = Math.min(k.low, s.hp);
   k.mend = 0;
-  if (lost > 0) state.events.push({ type: 'cellLost', index: s.index, x: s.x, y: s.y, cost: lost, left: s.hp, heavy });
+  if (lost > 0) {
+    state.events.push({ type: 'cellLost', index: s.index, x: s.x, y: s.y, cost: lost, left: s.hp, heavy });
+    onSkillHurt(state);
+  }
   if (s.hp > 0) {
     pushAway(state, s);
     return { hit: held ? 'held' : 'hurt', lost };
@@ -284,7 +302,7 @@ const near = (a: Soldier, b: Soldier, r: number): boolean => distSq(a.x, a.y, b.
 /** 의무 장비 (회복 갈래의 바탕). 할 일이 있어 썼으면 true */
 export function medicCells(state: RunState, s: Soldier): boolean {
   const c = state.balance.hpCells.medic;
-  const r = state.balance.classKits.heal.radius;
+  const r = healRadius(state, s);
   const lifeline = hasAbility(s, 'support_lifeline');
   const patients = state.squad
     .filter((o) => o.state === 'active' && o.hp < o.maxHp && o.cells!.careRest <= 0 && o.cells!.calm >= c.calmSec && near(s, o, r))
@@ -296,6 +314,7 @@ export function medicCells(state: RunState, s: Soldier): boolean {
     addCells(state, o, 1);
     o.cells!.careRest = c.restSec;
   }
+  if (hasAbility(s, 'support_combat_care')) wardSoldiers(state, s, patients); // 이중 방호: 치료한 대원에게 보호막도
   for (const o of fallen) {
     if (!o.stabilized) {
       o.stabilized = true;
@@ -318,12 +337,25 @@ export function castWard(state: RunState, s: Soldier): void {
     .filter((o) => o.state === 'active' && o.cells!.shield === 0 && o.cells!.wardRest <= 0 && near(s, o, state.balance.abilityFx.combatStim.radius))
     .sort((a, b) => a.hp - b.hp || a.index - b.index)
     .slice(0, hasAbility(s, 'support_combat_care') ? w.combatCareTargets : 1);
-  for (const o of targets) giveShield(state, o, 'medic');
-  if (targets.length === 0 || !hasAbility(s, 'support_combat_care')) return;
-  const sec = state.balance.abilityFx.combatCare.sec;
-  state.squadFx.careLeft = sec;
-  const a = abilityState(s, 'support_combat_care');
-  if (a) a.activeLeft = sec;
+  wardSoldiers(state, s, targets);
+}
+
+/** 의무병 s 가 보호막을 건다. 이미 있는 대원은 건너뛴다. 하나라도 걸면 이중 방호가 분대를 잠깐 빠르게 한다 */
+function wardSoldiers(state: RunState, s: Soldier, targets: readonly Soldier[]): void {
+  const got = targets.filter((o) => giveShield(state, o, 'medic'));
+  for (const o of got) classFx(state, s, 'ward', o, o.radius, { ally: o.index });
+  if (got.length > 0) quickenSquad(state, s);
+}
+
+/** 작전 시작 (18 문서 1.2): 생존 전문 돌격병은 스스로, 지원 전문 의무병은 칸이 가장 적은 대원들에게. 방어구 보호막이 있는 대원에게는 쌓이지 않는다 */
+export function startShields(state: RunState): void {
+  if (!cellsOn(state)) return;
+  for (const s of state.squad) if (mastered(s, 'assault', 1, 2)) giveShield(state, s);
+  for (const s of state.squad) {
+    if (!mastered(s, 'support', 1, 2)) continue;
+    const bare = state.squad.filter((o) => o.cells!.shield === 0).sort((a, b) => a.hp - b.hp || a.index - b.index);
+    for (const o of bare.slice(0, MASTERY_FX.backing.shields)) giveShield(state, o, 'medic');
+  }
 }
 
 /** 사기 진작: 대원이 쓰러지면 보호막이 없는 나머지 대원에게 보호막 */

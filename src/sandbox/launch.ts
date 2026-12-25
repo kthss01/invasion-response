@@ -3,7 +3,7 @@
 import { grantFinalPsi } from '../content/psi';
 import { abilityOptions, classRule, RECRUIT_STATS, STAT_CAP } from '../content/classes';
 import { CLASS_NAMES, RANK_NAMES } from '../content/content';
-import { CRASH_SITES } from '../content/ufos';
+import { CRASH_SITES, DEBRIS_FIELDS } from '../content/ufos';
 import { findFoundryProject } from '../content/foundry';
 import { MECH_NAME, type MechSuitTier } from '../content/mech';
 import { makeInterceptor } from '../content/aircraft';
@@ -18,6 +18,8 @@ import type { AirLaunch, CampaignMods, InterceptorRecord, DeployedSoldier, Missi
 import { geneAugments } from './augments';
 import { sandboxArena, SANDBOX_DEFEND_NAMES } from './bases';
 import { REGIONS } from '../content/missions';
+import { SQUAD_EMBLEMS } from '../content/squads';
+import { SQUAD_SPECIALTY_IDS } from '../content/squadSpecialties';
 import { placeForMission, SITE_PLACES } from '../terrain/places';
 import { defendIdOf, shiftAvailable, type SandboxAirConfig, type SandboxPlace, type SandboxGroundConfig, type SandboxSoldierConfig } from './config';
 
@@ -141,18 +143,19 @@ export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
   }
   const defend = defendIdOf(g.mission);
   if (defend) return { ...base, id: 'sandbox-mission', kind: 'defend', title: SANDBOX_DEFEND_NAMES[defend], story: false };
-  if (g.mission === 'crash') {
-    // 추락지는 회수 작전이다 (04 4.11). 난이도는 비행체 등급표를 따른다
+  if (g.mission === 'crash' || g.mission === 'debris') {
+    // 추락지와 잔해 지대는 회수 작전이다 (04 4.11). 난이도는 비행체 등급표를 따른다
+    const crash = g.mission === 'crash';
     return {
       ...base,
-      difficulty: CRASH_SITES[g.ufoClass].difficulty,
+      difficulty: (crash ? CRASH_SITES : DEBRIS_FIELDS)[g.ufoClass].difficulty,
       id: 'sandbox-mission',
       kind: 'recover' satisfies MissionKind,
-      title: '시험 작전 · 추락지 회수',
+      title: crash ? '시험 작전 · 추락지 회수' : '시험 작전 · 잔해 회수',
       story: false,
-      origin: 'crash',
+      origin: g.mission,
       ufoClass: g.ufoClass,
-      salvageFrac: 0.5,
+      ...(crash ? { salvageFrac: 0.5 } : {}),
     };
   }
   if (g.mission.startsWith('covert:')) {
@@ -175,6 +178,9 @@ export function buildRunLaunch(g: SandboxGroundConfig): RunLaunch {
   if (mods) launch.campaignMods = mods;
   if (g.hpCells) launch.hpCells = true; // 체력 칸 규칙 시험 (설계 17)
   if (g.bystanders) launch.bystanders = true; // 전장의 일반인 (결정 85)
+  if (g.commandOrders) launch.commandOrders = true; // 장교의 지휘 명령 (18 문서 4절)
+  // 분대 특기와 누적 레벨 (18 문서 2·3절)
+  if (g.specialty !== 'none') launch.squadPlan = { squadId: 'sandbox', name: '시험 분대', emblem: SQUAD_EMBLEMS[SQUAD_SPECIALTY_IDS.indexOf(g.specialty) % SQUAD_EMBLEMS.length].id, specialty: g.specialty, level: g.squadGrade };
   // 실내전 시험 (결정 70): 맵을 밖에서 지어 넘긴다 (기지 방어전과 같은 길, RunLaunch.interior)
   if (defend) {
     // 기지 방어전은 자기 전장(interior)과 방어 배치(defense)를 쓴다

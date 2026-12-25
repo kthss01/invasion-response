@@ -13,17 +13,18 @@ import {
 import { findIncident, type IncidentEffect, type IncidentOption } from '../content/incidents';
 import { findResearch } from '../content/research';
 import { findStrategyRegion } from '../content/strategy';
+import { fillWord } from '../core/josa';
 import { canAffordBag, canPayIncident, listResearch, previewPanic, type CampaignState, type IncidentResult, type LeftBehind, type MonthlyReport, type StrategyEvent } from '../meta';
 import { unlockText } from '../presentation/base/facilityInfo';
 import { clampPanic, type AlertNewsView, type AlertPickView, type AlertView, type MonthlyReportView, type PanicShiftView } from '../presentation/command/model';
 
 const nameOf = (id: string): string => findStrategyRegion(id)?.name ?? id;
-const fill = (line: string, regionId: string): string => line.replaceAll('{region}', nameOf(regionId));
+const fill = (line: string, regionId: string): string => fillWord(line, 'region', nameOf(regionId));
 
 /** 기지 사람의 한마디. 말이 없는 종류면 undefined */
 export function voiceFor(kind: string, key: string): AlertView['voice'] {
   const v = EVENT_VOICES[kind];
-  return v ? { who: SPEAKERS[v.who], line: pickLine(v.lines, key) } : undefined;
+  return v ? { who: SPEAKERS[v.who], line: pickLine(v.lines, key), id: v.who } : undefined;
 }
 
 export function withVoice(a: AlertView, kind: string = a.type): AlertView {
@@ -143,17 +144,28 @@ export function effectText(e: IncidentEffect | undefined, region = ''): string {
   return out.join(' · ');
 }
 
+/** 무게 → 합이 100인 확률(%). 1% 단위로 내리고, 남은 몫은 버린 값이 큰 것부터 나눈다 */
+export function percents(weights: readonly number[]): number[] {
+  const total = weights.reduce((n, w) => n + w, 0);
+  const exact = weights.map((w) => (w / total) * 100);
+  const out = exact.map(Math.floor);
+  const rest = 100 - out.reduce((n, p) => n + p, 0);
+  const order = exact.map((_, i) => i).sort((a, b) => exact[b] - out[b] - (exact[a] - out[a]) || a - b);
+  for (const i of order.slice(0, rest)) out[i] += 1;
+  return out;
+}
+
 /** 고르기 전에 보여 주는 대가와 기대: 비용, 있을 수 있는 결과, 후속 소식 */
 export function incidentHint(o: IncidentOption, region = ''): string {
   const parts: string[] = [];
   const cost = effectText(Object.fromEntries(Object.entries(o.cost ?? {}).map(([k, n]) => [k, -(n ?? 0)])));
   if (cost) parts.push(cost);
-  const total = o.outcomes.reduce((n, x) => n + x.weight, 0);
   if (o.outcomes.length === 1) {
     const t = effectText(o.outcomes[0].effect, region);
     if (t) parts.push(t);
   } else {
-    parts.push(o.outcomes.map((x) => `${Math.round((x.weight / total) * 10) * 10}% ${effectText(x.effect, region) || '얻는 것 없음'}`).join(' / '));
+    const chance = percents(o.outcomes.map((x) => x.weight));
+    parts.push(o.outcomes.map((x, i) => `${chance[i]}% ${effectText(x.effect, region) || '얻는 것 없음'}`).join(' / '));
   }
   if (o.later) parts.push(`${o.later.days}일 뒤 소식`);
   return parts.length > 0 ? parts.join(' → ') : '아무 일도 일어나지 않는다';
@@ -168,7 +180,8 @@ export function incidentAlertParts(c: CampaignState): Omit<AlertView, 'id' | 'ty
   return {
     title: def.title,
     body: def.body.map((t) => fill(t, p.regionId ?? '')),
-    voice: { who: SPEAKERS[def.who], line: def.line },
+    voice: { who: SPEAKERS[def.who], line: def.line, id: def.who },
+    art: def.id,
     targetId: String(p.serial),
     ...(p.regionId ? { regionId: p.regionId } : {}),
     actions: def.options.map((o) => {
@@ -192,6 +205,7 @@ export function incidentResultParts(c: CampaignState, r: IncidentResult): Omit<A
     title: def?.title ?? '상황 보고',
     body: [`「${def?.options.find((o) => o.id === r.optionId)?.label ?? ''}」`, r.laterDays ? `${r.laterDays}일 뒤에 소식이 더 들어온다.` : ''].filter((t) => t !== ''),
     news: incidentNews(c, r.text, r.regionId, r.effect, r.panic),
+    art: r.incidentId,
     ...(gained ? { tags: { title: '결과', items: gained.split(' · ') } } : {}),
     ...(r.regionId ? { regionId: r.regionId } : {}),
   };
@@ -205,6 +219,7 @@ export function incidentLaterParts(c: CampaignState, e: Extract<StrategyEvent, {
     title: `그 뒤의 소식 — ${def?.title ?? ''}`,
     body: [`며칠 전 우리는 「${def?.options.find((o) => o.id === e.optionId)?.label ?? ''}」를 골랐다.`],
     news: incidentNews(c, e.text, e.regionId, e.effect, e.panic),
+    art: e.incidentId,
     ...(gained ? { tags: { title: '결과', items: gained.split(' · ') } } : {}),
     ...(e.regionId ? { regionId: e.regionId } : {}),
   };

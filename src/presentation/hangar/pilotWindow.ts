@@ -3,6 +3,7 @@
 import '../loadout/loadout.css';
 import './craftWindow.css';
 import './pilotWindow.css';
+import { josa } from '../../core/josa';
 import { PILOT_SKILL_EFFECT } from '../../content/aircraft';
 import { PERK_RANKS, PILOT_PERK_PAIRS } from '../../content/pilotPerks';
 import { PILOT_SKILL_NAMES, PILOT_SKILL_ORDER } from '../../content/pilots';
@@ -104,7 +105,7 @@ export class PilotWindow {
   private pick(p: PilotRecord, perkId: string, name: string): void {
     if (this.armed !== perkId) {
       this.armed = perkId;
-      this.last = { tone: 'caution', text: `「${name}」을(를) 고르면 되돌릴 수 없다. 한 번 더 누르면 정한다` };
+      this.last = { tone: 'caution', text: `「${name}」${josa(name, '을')} 고르면 되돌릴 수 없다. 한 번 더 누르면 정한다` };
       return this.render();
     }
     this.armed = null;

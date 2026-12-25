@@ -111,6 +111,10 @@ function runJob(job: Job) {
   const wall: WallWatch = { n: [0, 0, 0, 0], last: new Map() };
   let firstDown = -1;
   let firstHalf = -1;
+  /** 분대 고유 스킬과 지휘 명령이 나간 시각(초) (18 문서) */
+  const skillAt: number[] = [];
+  const orderAt: number[] = [];
+  let handovers = 0;
   const downAt = s.squad.map(() => -1);
   let objectiveAt = -1;
   /** 멀쩡히 서 있었지만 수송기를 놓쳐 전사로 처리된 대원 수 (맞아서 죽은 것과 구분한다) */
@@ -132,6 +136,9 @@ function runJob(job: Job) {
     step(s);
     for (const ev of s.events) {
       if (ev.type === 'enemyHit') hits++;
+      else if (ev.type === 'squadSkill') skillAt.push(Math.round(s.time));
+      else if (ev.type === 'commandOrder') orderAt.push(Math.round(s.time));
+      else if (ev.type === 'commandHandover') handovers++;
       else if (ev.type === 'packSpawned') packs[0]++;
       else if (ev.type === 'packBroken') packs[1]++;
       else if (ev.type === 'civilianLost') civiliansLost++;
@@ -209,6 +216,8 @@ function runJob(job: Job) {
     civiliansLost,
     infectedAt,
     ...(s.shift ? { level: s.shift.level, picks: s.shift.picks.map((p) => [Math.round((p.tick * s.balance.run.fixedDt)), p.id]) } : {}),
+    ...(s.squadSkill ? { skillAt } : {}),
+    ...(s.command ? { orderAt, handovers } : {}),
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),
     dead: s.squad.filter((m) => m.state === 'dead').length,

@@ -1,4 +1,5 @@
-/* 스킬 트리 화면 (결정 54, 07 9.3). 공용 규칙 docs/design/08-ui-design-system.md 의 토큰과 부품을 쓴다 */
+/* 스킬 트리 화면 (결정 54, 07 9.3, 18 문서 7절). 공용 규칙 docs/design/08-ui-design-system.md 의 토큰과 부품을 쓴다.
+   칸마다 능력 장면(160×90, 1배)이 있고 상태는 그림의 밝기와 테로 읽는다. 768 높이에서 세로 스크롤 없이 다 들어온다 */
 
 .skilltree-overlay {
   position: fixed;
@@ -7,8 +8,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--sp-5);
-  background: rgba(5, 9, 14, 0.78);
+  padding: var(--sp-3) var(--sp-5);
+  background: rgba(5, 9, 14, 0.82);
   pointer-events: auto; /* #ui 는 포인터를 통과시키므로 오버레이가 받는다 */
 }
 
@@ -17,11 +18,13 @@
 }
 
 .skilltree {
-  width: min(1180px, calc(100vw - 2 * var(--sp-5)));
-  max-width: min(1180px, calc(100vw - 2 * var(--sp-5)));
+  width: min(1346px, calc(100vw - 2 * var(--sp-5)));
+  max-width: min(1346px, calc(100vw - 2 * var(--sp-5)));
+  max-height: 100%;
+  overflow-y: auto;
   display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-5);
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
   background: var(--surface-1);
   border: 1px solid var(--edge-2);
   border-radius: var(--radius);
@@ -32,14 +35,23 @@
 
 .st-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--sp-4);
 }
 
+.st-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-4);
+  min-width: 0;
+}
+
 .st-head h2 {
-  margin: var(--sp-1) 0;
+  margin: 0;
   font-size: var(--fs-title);
+  line-height: 1.25;
 }
 
 .st-sub {
@@ -48,12 +60,17 @@
   font-size: var(--fs-small);
 }
 
+.st-close {
+  flex: none;
+  min-height: 32px;
+}
+
 /* 격자: 갈래 머리 칸 + 계급 7칸 */
 .st-grid {
   display: grid;
-  grid-template-columns: minmax(96px, 128px) repeat(var(--st-cols, 7), minmax(0, 1fr));
+  grid-template-columns: minmax(92px, 132px) repeat(var(--st-cols, 7), minmax(0, 1fr));
   grid-template-rows: auto auto auto;
-  gap: var(--sp-2);
+  gap: 6px;
 }
 
 .st-corner {
@@ -61,11 +78,19 @@
 }
 
 .st-rank {
-  display: grid;
-  gap: 2px;
-  padding: var(--sp-1) var(--sp-2);
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-1) 3px;
   border-bottom: 2px solid var(--edge-1);
   font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.st-rank-no {
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: var(--fs-label);
 }
 
 .st-rank.is-pending {
@@ -73,15 +98,19 @@
   color: var(--c-action);
 }
 
+/* 갈래 머리: 이름, 한 줄 설명, 전문화 눈금 */
 .st-line {
   grid-column: 1;
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  padding: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
   border-left: 3px solid var(--edge-2);
-  font-size: var(--fs-small);
   color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.35;
 }
 
 .st-line strong {
@@ -97,22 +126,86 @@
   border-left-color: var(--c-tech);
 }
 
+.st-mastery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.st-mastery.is-on b {
+  color: var(--c-caution);
+}
+
+.st-mastery-fx {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-1);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.st-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.st-gauge i {
+  width: 10px;
+  height: 10px;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--edge-2);
+}
+
+/* 4·5번째 칸은 별: 여기부터 전문화가 붙는다 */
+.st-gauge i.star {
+  width: 14px;
+  height: 14px;
+  background: var(--edge-2);
+  box-shadow: none;
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 38% 36%);
+}
+
+.st-line-0 .st-gauge i.on {
+  background: var(--c-ally);
+  box-shadow: none;
+}
+
+.st-line-1 .st-gauge i.on {
+  background: var(--c-tech);
+  box-shadow: none;
+}
+
+.st-gauge i.star.on {
+  background: var(--c-caution);
+}
+
+.st-gauge i.next {
+  background: var(--c-action);
+  box-shadow: none;
+  animation: st-blink 1.2s steps(2, jump-none) infinite;
+}
+
 .st-slot {
   display: flex;
   min-width: 0;
 }
 
+/* 칸: 그림(90px) + 표식과 이름 한 줄 */
 .st-cell {
   flex: 1;
   min-width: 0;
-  min-height: 92px;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-1);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 0 3px;
   background: var(--surface-2);
-  border: 1px solid var(--edge-1);
+  border: 2px solid var(--edge-1);
   border-radius: var(--radius);
   color: var(--ink-1);
   font: inherit;
@@ -125,47 +218,192 @@
   background: var(--surface-3);
 }
 
+.st-pic {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  max-width: 160px;
+  height: 90px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #1b1c25;
+}
+
+/* 칸 폭에 맞춰 가운데를 자른다. 늘이거나 줄이지 않는다 */
+.st-pic .scene-pic {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 80px);
+  width: 160px;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.st-cap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 4px;
+}
+
 .st-cell-name {
-  text-align: center;
-  line-height: 1.25;
+  min-width: 0;
+  line-height: 1.2;
+  font-weight: 700;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
+.st-icon {
+  display: inline-flex;
+  flex: none;
+}
+
 .st-icon canvas {
-  width: 36px;
-  height: 36px;
+  width: 24px;
+  height: 24px;
   image-rendering: pixelated;
 }
 
+/* 상태: 그림 밝기 + 테 + 구석 표식 */
 .st-cell.st-chosen {
   border-color: var(--c-safe);
-  background: var(--c-safe-bg, var(--surface-2));
 }
 
 .st-cell.st-available {
-  border: 2px solid var(--c-action);
-  background: var(--c-action-bg, var(--surface-2));
+  border-color: var(--c-action);
+  animation: st-breathe 2.4s ease-in-out infinite;
+}
+
+.st-cell.st-queued {
+  border-style: dashed;
+  border-color: var(--c-caution);
+}
+
+.st-cell.st-queued .scene-pic {
+  filter: brightness(0.7);
+}
+
+.st-cell.st-skipped .scene-pic {
+  filter: brightness(0.5) saturate(0.45);
+}
+
+.st-cell.st-locked .scene-pic {
+  filter: brightness(0.3) saturate(0.35);
 }
 
 .st-cell.st-skipped,
-.st-cell.st-locked,
-.st-cell.st-queued {
+.st-cell.st-locked {
   color: var(--ink-3);
 }
 
 .st-cell.st-skipped .st-icon,
 .st-cell.st-locked .st-icon {
-  opacity: 0.45;
+  opacity: 0.5;
+}
+
+/* 가리키면 어두운 칸도 제 밝기로 움직여 무엇인지 보인다 */
+.st-cell .scene-pic.playing {
+  filter: none;
+}
+
+/* 미리보기: 아직 고를 수 없지만 병과를 고르려고 보는 화면이라 모두 밝게 */
+.skilltree.is-preview .st-cell .scene-pic {
+  filter: none;
+}
+
+.skilltree.is-preview .st-cell {
+  color: var(--ink-1);
+}
+
+.skilltree.is-preview .st-cell .st-icon {
+  opacity: 1;
 }
 
 .st-cell.is-selected {
   outline: 2px solid var(--ink-1);
-  outline-offset: 2px;
+  outline-offset: 1px;
+}
+
+@keyframes st-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 184, 74, 0);
+  }
+
+  50% {
+    box-shadow: 0 0 0 3px rgba(255, 184, 74, 0.45);
+  }
+}
+
+@keyframes st-blink {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.35;
+  }
+}
+
+.skilltree.no-motion .st-cell.st-available,
+.skilltree.no-motion .st-gauge i.next {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-cell.st-available,
+  .st-gauge i.next {
+    animation: none;
+  }
 }
 
 .st-tag {
   font-size: var(--fs-label);
+}
+
+/* 그림 왼쪽 위의 상태 표식 */
+.st-pic .st-tag {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: rgba(11, 17, 25, 0.88);
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.st-pic .st-tag-chosen {
+  border-color: var(--c-safe);
+  background: var(--c-safe);
+  color: #06210e;
+}
+
+.st-pic .st-tag-chosen::before {
+  content: '✓';
+}
+
+.st-pic .st-tag-available {
+  border-color: var(--c-action);
+  background: var(--c-action);
+  color: #1b1204;
+}
+
+/* 자물쇠 */
+.st-pic .st-tag-locked::before {
+  content: '';
+  width: 9px;
+  height: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 10' shape-rendering='crispEdges'%3E%3Cpath fill='%238a99a3' d='M2 1h5v1h1v3h1v5H0V5h1V2h1zM3 2v3h3V2z'/%3E%3C/svg%3E") no-repeat center / 9px 10px;
 }
 
 .st-tag-chosen {
@@ -185,50 +423,91 @@
   color: var(--ink-3);
 }
 
-/* 상세 */
+/* 상세: 왼쪽에 움직이는 큰 장면, 오른쪽에 수치와 조건 */
 .st-detail {
   display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
+  grid-template-columns: 320px minmax(0, 1fr) auto;
+  gap: var(--sp-4);
+  align-items: stretch;
+  padding: var(--sp-3);
+}
+
+.st-detail.is-key {
+  padding-left: calc(var(--sp-3) + 4px);
+}
+
+.st-stage {
+  width: 320px;
+}
+
+.st-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 180px;
 }
 
 .st-detail-head {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
+}
+
+.st-detail-head .ui-label {
+  margin: 0;
 }
 
 .st-detail-head h3 {
-  margin: 2px 0 0;
-  font-size: var(--fs-strong);
+  margin: 0;
+  font-size: var(--fs-title);
+  line-height: 1.2;
 }
 
 .st-detail-head > .st-tag {
   margin-left: auto;
 }
 
-.st-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--sp-1) var(--sp-4);
-  margin: 0;
-  font-size: var(--fs-small);
-}
-
-.st-facts dt {
-  color: var(--ink-3);
-}
-
-.st-facts dd {
+.st-effect {
   margin: 0;
   color: var(--ink-1);
+  font-size: var(--fs-body);
+  line-height: 1.45;
 }
 
-.st-fit-good {
+.st-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--sp-4);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.st-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.st-chip i {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.st-fit-good,
+.st-fit-good i {
   color: var(--c-safe);
 }
 
-.st-fit-none {
+.st-fit-none,
+.st-fit-none i {
   color: var(--c-risk);
 }
 
@@ -236,22 +515,229 @@
   color: var(--ink-2);
 }
 
+/* 바뀌는 수치: 숫자를 크게 */
 .st-changes {
-  display: grid;
-  gap: 2px;
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-5);
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .st-changes li {
-  display: flex;
-  gap: var(--sp-3);
+  display: grid;
 }
 
-.st-changes li span:first-child {
-  min-width: 112px;
+.st-change-k {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+.st-change-v {
+  color: var(--ink-3);
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+.st-change-v s {
   color: var(--ink-2);
+  text-decoration: none;
+}
+
+.st-change-v b {
+  color: var(--ink-1);
+  font-size: var(--fs-title);
+}
+
+.st-mastery-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.st-mastery-note::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  background: var(--edge-2);
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 38% 36%);
+}
+
+.st-mastery-note.is-gain {
+  color: var(--c-caution);
+  font-weight: 700;
+}
+
+.st-mastery-note.is-gain::before {
+  background: var(--c-caution);
+}
+
+/* 상세 오른쪽: 갈래 전문화 (그림, 칭호, 눈금, 두 단계) */
+.st-mbox {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  width: 330px;
+  padding: var(--sp-2);
+  border-left: 3px solid var(--edge-2);
+  background: var(--surface-0);
+  font-size: var(--fs-small);
+}
+
+.st-mbox.st-line-0 {
+  border-left-color: var(--c-ally);
+}
+
+.st-mbox.st-line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.st-mtop {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.st-mpic {
+  position: relative;
+  flex: none;
+  width: 160px;
+  height: 90px;
+  overflow: hidden;
+  background: #1b1c25;
+}
+
+.st-mpic .scene-pic {
+  box-shadow: none;
+}
+
+.st-mbox:not(.is-on) .st-mpic .scene-pic:not(.playing) {
+  filter: brightness(0.55) saturate(0.6);
+}
+
+/* 전문화 그림이 아직 없을 때: 갈래 색 별 */
+.st-mmark {
+  position: absolute;
+  top: calc(50% - 28px);
+  left: calc(50% - 28px);
+  width: 56px;
+  height: 56px;
+  background: var(--edge-2);
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 38% 36%);
+}
+
+.st-line-0.is-on .st-mmark {
+  background: var(--c-ally);
+}
+
+.st-line-1.is-on .st-mmark {
+  background: var(--c-tech);
+}
+
+.st-mhead {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.st-mhead .ui-label {
+  margin: 0;
+}
+
+.st-mhead strong {
+  font-size: var(--fs-strong);
+  line-height: 1.2;
+}
+
+.st-mbox.is-on .st-mhead strong {
+  color: var(--c-caution);
+}
+
+.st-mcount {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.st-mstages {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-mstages li {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 0 6px;
+  align-items: baseline;
+  color: var(--ink-3);
+  line-height: 1.35;
+}
+
+.st-mstages b {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+
+.st-mstages em {
+  grid-column: 2;
+  font-size: var(--fs-label);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.st-mstages li.on {
+  color: var(--ink-1);
+}
+
+.st-mstages li.on b,
+.st-mstages li.on em {
+  color: var(--c-caution);
+}
+
+.st-mstages li.gain {
+  color: var(--ink-1);
+}
+
+.st-mstages li.gain b,
+.st-mstages li.gain em {
+  color: var(--c-action);
+}
+
+/* 고정 능력을 볼 때: 두 갈래의 전문화를 위아래로 */
+.st-mboth {
+  border-left-color: var(--edge-2);
+}
+
+.st-mboth .ui-label {
+  margin: 0;
+}
+
+.st-mline {
+  display: grid;
+  gap: 2px;
+  padding-left: var(--sp-2);
+  border-left: 3px solid var(--c-ally);
+}
+
+.st-mline.st-line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.st-mline-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-mline.is-on .st-mline-head strong {
+  color: var(--c-caution);
 }
 
 .st-actions {
@@ -260,6 +746,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--sp-2);
+  margin-top: auto;
 }
 
 .st-warn {
@@ -269,19 +756,51 @@
   font-size: var(--fs-small);
 }
 
-.st-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-
 /* 아래 줄: 범례(왼쪽)와 능력 재훈련(오른쪽, 결정 54) */
 .st-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.st-legend {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.st-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.st-key::before {
+  content: '';
+  width: 16px;
+  height: 10px;
+  border: 2px solid var(--edge-1);
+  background: #4a5563;
+}
+
+.st-key-chosen::before {
+  border-color: var(--c-safe);
+}
+
+.st-key-available::before {
+  border-color: var(--c-action);
+}
+
+.st-key-skipped::before {
+  background: #2a313b;
+}
+
+.st-key-locked::before {
+  background: #14181f;
 }
 
 .st-retrain {
@@ -293,8 +812,13 @@
   gap: var(--sp-2);
 }
 
+.st-retrain .ui-btn {
+  min-height: 30px;
+  padding: 2px var(--sp-3);
+}
+
 .st-retrain-note {
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-small);
 }
 
@@ -303,19 +827,56 @@
   font-size: var(--fs-small);
 }
 
-/* 좁은 창: 상세 글을 줄이고 칸 높이를 낮춘다 (가로 스크롤 없음) */
+/* 좁은 창: 상세 장면을 1배로, 갈래 설명을 접는다 (가로 스크롤 없음) */
 @media (max-width: 1100px) {
-  .st-cell {
-    min-height: 80px;
+  .skilltree-overlay {
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .skilltree {
+    width: calc(100vw - 2 * var(--sp-3));
+    max-width: calc(100vw - 2 * var(--sp-3));
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .st-grid {
+    grid-template-columns: 92px repeat(var(--st-cols, 7), minmax(0, 1fr));
   }
 
   .st-icon canvas {
-    width: 28px;
-    height: 28px;
+    width: 12px;
+    height: 12px;
   }
 
-  .st-line span {
+  .st-line-note,
+  .st-mastery-fx {
     display: none;
+  }
+
+  .st-detail {
+    grid-template-columns: 160px minmax(0, 1fr) auto;
+    gap: var(--sp-3);
+  }
+
+  .st-mbox {
+    width: 290px;
+  }
+
+  .st-mpic {
+    width: 110px;
+  }
+
+  .st-mpic .scene-pic {
+    position: absolute;
+    left: calc(50% - 80px);
+  }
+
+  .st-stage {
+    width: 160px;
+  }
+
+  .st-info {
+    min-height: 90px;
   }
 }
 
@@ -323,14 +884,6 @@
 .abilities .open-skilltree {
   justify-self: start;
   margin: var(--sp-1) 0 var(--sp-2);
-}
-
-.class-preview-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-3);
 }
 
 /* 귀환 결과 진입점 */

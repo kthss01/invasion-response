@@ -106,7 +106,7 @@ const VICTORY_REASON: Record<ObjectiveKind, VictoryReason> = { survive: 'boss', 
  *   아무도 타지 못했으면 전멸('death').
  * - 이륙 연출 중(departing): 결과를 보류한다(구역 밖 대원은 이미 전사·실종 처리).
  * - 그 밖에 활동 대원이 0 이면 전멸('death'). 같은 틱에 전멸과 이륙이 겹치면 dropship.ts 가 먼저 이륙을 정한다.
- * 목표 종류별 달성 조건: 생존 = 지휘체 처치, 회수 = 잔해 전부 회수 + 후송기 도착 시각, 포획 = 제압 후 누적 확보.
+ * 목표 종류별 달성 조건: 생존 = 지휘체 처치, 회수 = 잔해 전부 회수 + 수송기 도착 시각, 포획 = 제압 후 누적 확보.
  */
 export function checkOutcome(state: RunState): void {
   if (state.outcome) return;

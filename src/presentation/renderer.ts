@@ -130,9 +130,9 @@ export class Renderer {
   /** 지상 전투 이펙트 (fx/): 탄 궤적·명중·처치·폭발·피해 숫자·보스 연출 */
   private readonly fx = new CombatFx();
   /** 뱀서 전환: 조각·분대 레벨·전술 효과 (shift/). state.shift 가 없으면 그리지 않는다 */
-  readonly shift = new ShiftFx();
+  readonly shift = new ShiftFx(this.fx.kit, this.fx.callouts);
   /** 강화 병사: 기갑병 장비·감응 효과 (enhanced/). 몸은 squadView 가 그린다 */
-  private readonly enhanced = new EnhancedView(this.fx.kit);
+  private readonly enhanced = new EnhancedView(this.fx.kit, this.fx.callouts);
   private vignette: CanvasGradient | null = null;
   private vignetteKey = '';
   private hurtFlash = 0;
@@ -467,6 +467,8 @@ export class Renderer {
       this.aliens.mind.draw(ctx, state, at); // 정신 교란된 대원 (aliens/mindView.ts)
       for (const layer of this.worldLayers.over) layer(ctx, state, at);
       if (!pv) this.shift.drawTop(ctx, state, at);
+      // 이름표가 화면 위쪽 HUD 뒤로 들어가지 않게, HUD 의 아랫변을 월드 거리로 바꿔 알린다
+      this.fx.callouts.topOffset = pv ? -Infinity : (this.hudBottom() * (cw / Math.max(1, window.innerWidth)) - ch / 2) / this.scale;
       this.fx.drawTop(ctx, state); // 피해 숫자, 보스 공격 예고는 맨 위
     }
     ctx.restore();
@@ -532,6 +534,21 @@ export class Renderer {
       ctx.lineTo(camX + halfW, ty * TILE);
     }
     ctx.stroke();
+  }
+
+  private hudEdge = 0;
+  private hudEdgeAge = 0;
+
+  /** 화면 위쪽 HUD 가운데 묶음(시계, 목표 띠)의 아랫변 (CSS 픽셀). 배치를 읽는 일이라 서른 프레임에 한 번만 잰다 */
+  private hudBottom(): number {
+    if (this.hudEdgeAge-- > 0) return this.hudEdge;
+    this.hudEdgeAge = 30;
+    let edge = 0;
+    for (const sel of ['.hud-top .timer', '.op-objective']) {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      if (r && r.height > 0) edge = Math.max(edge, r.bottom);
+    }
+    return (this.hudEdge = edge);
   }
 
   private inView(state: RunState, x: number, y: number, margin: number): boolean {
@@ -679,6 +696,7 @@ export class Renderer {
     for (const pr of state.projectiles) {
       // 수류탄(점멸)·로켓(불꽃 깜박임): 폭발물 스프라이트
       if (pr.kind === 'grenade' || pr.kind === 'rocket') {
+        if (pr.kind === 'grenade' && this.enhanced.lobs(pr.owner)) continue; // 기갑병의 어깨 유탄은 포물선으로 그린다 (enhanced/mechMoves.ts)
         const angle = Math.atan2(pr.vy, pr.vx);
         const frame = Math.floor(state.time * (pr.kind === 'grenade' ? 6 : 16)) % 2;
         const g = ord?.[pr.kind];

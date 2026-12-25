@@ -156,9 +156,9 @@ export {
 export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
 
 // 분대 배속·혜택 (16 문서)
-export { squadOf, squadBenefit, createSquad, renameSquad, setSquadEmblem, disbandSquad, assignToSquad } from './squads';
+export { squadOf, squadBenefit, squadPlan, musterLeader, createSquad, renameSquad, setSquadEmblem, setSquadSpecialty, appointSquadLeader, disbandSquad, assignToSquad } from './squads';
 export { recruitBlock, requestRecruit } from './recruitment';
-export type { SquadBenefit } from './squads';
+export type { SquadBenefit, SquadGrowth } from './squads';
 
 // 강화 작업 틀 (강화 병사 09): 유전자 시술·기갑 개조·감응 시험
 export { ENHANCE_FACILITY, ENHANCE_CANCEL_REFUND, enhanceJobOf, enhanceBlock, beginEnhance, cancelEnhance, canDeploy, geneBlock, beginGene, advanceEnhanceDay, enhanceResultText } from './enhance';
@@ -172,7 +172,9 @@ export {
   startingInterceptors,
   readyInterceptors,
   alienStage,
+  metUfoClasses,
   ufoClassesAt,
+  ufoSightKey,
   contactSchedule,
   activeContacts,
   airLaunchFor,
@@ -207,6 +209,7 @@ export {
   campaignLost,
   legacyThreat,
   strategySchedule,
+  monthlyLeaveCap,
   monthlyUpkeep,
   fundingPreview,
   fulfillCouncilRequest,

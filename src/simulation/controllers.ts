@@ -7,7 +7,9 @@
 // squadRest 초가 안 됐으면 기다린다(여러 기가 번갈아 걸어 분대가 오래 느려지지 않게). 거는 순간 대원 상태에 바로 남으므로 같은 틱의 다른 통제체도 막힌다.
 // enemies.ts 는 이 파일의 함수만 부르고, 대원 쪽 효과는 mindAimZero·mindMoveMul 로 읽는다.
 import { distSq } from '../core/math';
+import { orderGuardsMind } from './commandOrder';
 import { activeCommand } from './squad';
+import { isStunned } from './crowdControl';
 import { countNormalAlive, createRangedEnemy, spawnPoint } from './enemies';
 import { gearMindMul } from './gear';
 import { mindTimeMul, onMindStruck } from './genes';
@@ -88,7 +90,7 @@ export function updateControllers(state: RunState, dt: number): void {
   }
   for (const e of state.enemies) {
     const m = e.mind;
-    if (!e.alive || !m || isPsiHeld(e)) continue;
+    if (!e.alive || !m || isPsiHeld(e) || (m.phase === 'idle' && isStunned(e))) continue; // 멈춘 동안에는 새 교란을 시작하지 않는다. 예고 중이던 교란은 멈출 때 끊긴다 (psi.ts interrupt)
     m.timer -= dt;
     if (m.phase === 'idle') {
       if (m.timer > 0) continue;
@@ -124,7 +126,7 @@ export function updateControllers(state: RunState, dt: number): void {
     if (m.timer > 0) continue;
     // 의지 판정 (03 2.6, 시드 난수)
     const will = s!.will + (activeCommand(state)?.will ?? 0);
-    const steady = (s!.steadyLeft ?? 0) > 0; // 감응병의 용기의 파동: 교란되지 않는다
+    const steady = (s!.steadyLeft ?? 0) > 0 || orderGuardsMind(state); // 감응병의 용기의 파동, 감응 장교의 정신 연결: 교란되지 않는다
     const resisted = state.rng.next() < resistChance(will, c.strength) || steady;
     const duration = steady ? 0 : (resisted ? c.resistTime : c.failTime) * mindTimeMul(s!) * gearMindMul(state, s!);
     s!.mindLeft = Math.max(s!.mindLeft ?? 0, duration);

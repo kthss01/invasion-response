@@ -1,0 +1,399 @@
+/* 출격 준비의 분대 줄과 혜택 줄, 기갑병·감응병 칸 (결정 80, 18 문서 2~4절). 출격 칸 자체의 배치는 base.css 에 있다 */
+
+/* 머리줄을 한 줄로: 작전 이름과 목표를 제목 옆에 모아 여섯 칸이 한 화면에 들어오게 한다 */
+.launch-head.is-compact {
+  grid-template-rows: auto;
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.launch-head.is-compact h2,
+.launch-head.is-compact .subtitle,
+.launch-head.is-compact .launch-brief {
+  grid-row: 1;
+  grid-column: auto;
+  margin: 0;
+}
+.launch-head.is-compact h2 {
+  font-size: var(--fs-title);
+}
+.launch-head.is-compact .launch-brief {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  font-size: var(--fs-small);
+}
+.launch-head.is-compact .launch-foot {
+  grid-row: 1;
+  grid-column: 4;
+}
+.launch-head.is-compact .launch-foot button {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.launch .launch-squad ~ .slot-grid {
+  gap: 4px;
+}
+.launch .launch-squad ~ .slot-grid .slot-card:has(.gear-tile) {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+/* 분대 줄: 분대 단추 | 빈칸 채우기, 그 아래 혜택 줄 | 쉬는 분대원 */
+/* 분대 줄: 분대 단추들, 그 아래 혜택 | 쉬는 분대원 | 빈칸 채우기 */
+.launch-squad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.launch-squad .sq-tabs {
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.launch-squad .sq-tab {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px 10px 2px 6px;
+}
+.launch-squad .sq-tab strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.launch-squad .sq-fill {
+  display: flex;
+  flex: none;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+.launch-squad .sq-fill .ui-btn {
+  min-height: 30px;
+  padding: 2px 12px;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.launch-squad .sq-benefit {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 8px;
+  margin: 0;
+}
+.launch-perks {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  min-width: 0;
+}
+/* 빈자리 안내: 한 줄로 자르면 '비운 채로 나…'에서 끊겨 뜻을 잃는다. 자르지 않고 분대 단추 줄의 남는 오른쪽에 둔다
+   (줄을 하나 더 쓰면 여섯 칸이 1366×768 에 들지 않는다). 분대가 많아 420px 가 남지 않을 때만 아랫줄로 내려간다.
+   혜택 줄은 늘 그 다음 줄이다: ::after 가 줄을 끊는다 */
+.launch-squad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
+  align-items: center;
+}
+.launch-squad .sq-tabs {
+  flex: 0 1 auto;
+}
+.launch-perks {
+  display: contents;
+}
+.launch-squad::after {
+  content: '';
+  flex-basis: 100%;
+  order: 2;
+  height: 0;
+}
+.launch-squad .sq-benefit {
+  order: 3;
+  margin-top: 4px;
+}
+.launch-squad .sq-absent {
+  flex: 1 1 420px;
+  min-width: 0;
+  margin: 2px 0;
+  font-size: var(--fs-small);
+  line-height: 1.25;
+  color: var(--c-caution);
+  word-break: keep-all;
+}
+.pk-title {
+  flex: none;
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+/* 켜진 것 하나: 그림 + 이름. 가리키거나 초점을 주면 장면과 설명이 뜬다 */
+.pk-chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  color: var(--ink-1);
+  white-space: nowrap;
+  cursor: help;
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+}
+.pk-chip:hover,
+.pk-chip:focus-visible {
+  border-color: var(--c-action);
+  outline: none;
+}
+.pk-chip .sq-icon {
+  width: 22px;
+  height: 22px;
+}
+.pk-label {
+  font-weight: 700;
+}
+.pk-sub {
+  color: var(--ink-2);
+}
+.pk-chip .sq-ranks i {
+  min-width: 16px;
+  line-height: 16px;
+}
+/* 꺼진 것: 빗금과 줄 긋기, "꺼짐" 글 (색만으로 알리지 않는다) */
+.pk-chip.is-off {
+  color: var(--ink-3);
+  background:
+    repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 102, 104, 0.28) 5px 7px),
+    var(--surface-1);
+  border-style: dashed;
+}
+.pk-chip.is-off .pk-label,
+.pk-chip.is-off .pk-sub {
+  text-decoration: line-through;
+}
+.pk-chip.is-off > canvas,
+.pk-chip.is-off > .rank-badge,
+.pk-chip.is-off > .sq-ranks {
+  opacity: 0.5;
+}
+/* 이 분대에 처음부터 없는 것: 빗금 없이 흐리게만 */
+.pk-chip.is-none {
+  color: var(--ink-3);
+  border-style: dashed;
+}
+.pk-off {
+  padding: 0 4px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--c-risk);
+  background: var(--surface-0);
+  border: 1px solid currentColor;
+}
+.pk-why {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  width: 344px;
+  padding: 11px;
+  font-size: var(--fs-small);
+  font-weight: 400;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: normal;
+  cursor: default;
+  background: var(--surface-0);
+  border: 1px solid var(--c-action);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.35);
+}
+.pk-pop .scene-pic {
+  margin-bottom: 5px;
+}
+.sq-benefit .pk-pop strong {
+  font-size: var(--fs-body);
+  color: var(--ink-1);
+}
+.pk-chip:hover .pk-pop,
+.pk-chip:focus-visible .pk-pop {
+  display: flex;
+}
+
+/* 지휘 대행 표시 (장교 없는 분대의 병장) */
+.launch .slot-card .acting-mark {
+  color: var(--ink-1);
+  border-style: dashed;
+}
+
+/* 감응병: 초상 아래의 보라 띠. "감" 글자와 능력 그림(그림 수 = 감응 단계) */
+.slot-psi {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  height: 18px;
+  padding: 0 2px;
+  color: #e3c8ff;
+  background: rgba(58, 28, 92, 0.94);
+  border-top: 1px solid var(--c-tech);
+}
+.slot-psi-mark {
+  margin-right: auto;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 16px;
+}
+.slot-pick-btn:has(.slot-psi) .slot-pick-hint {
+  bottom: 18px;
+}
+.slot-ab-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+.slot-psi .slot-ab-icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* 기갑병: 기관포 · 슈트 · 슈트 능력. 주황 테로 보통 장비 칸과 구별한다 */
+.gear-tile.mech-tile {
+  box-shadow: inset 2px 0 0 #ff9a3c, inset 0 0 0 1px var(--edge-1);
+}
+.gear-tile.mech-tile:hover:not(:disabled),
+.gear-tile.mech-tile:focus-visible {
+  box-shadow: inset 2px 0 0 #ff9a3c, inset 0 0 0 1px var(--c-action);
+}
+.gear-art-skills {
+  display: flex;
+  gap: 2px;
+  justify-content: flex-start;
+  min-width: 40px;
+  height: 24px;
+}
+/* 슈트 능력 칸: 이름표 아래에 능력 그림을 한 줄로 (그림 하나 = 능력 하나) */
+.gear-tile.mech-skills {
+  flex-direction: column-reverse;
+  gap: 1px;
+  align-items: flex-start;
+  justify-content: center;
+  padding-left: 6px;
+}
+.gear-tile.mech-skills .term-label {
+  line-height: 1;
+}
+
+/* 대원 이름은 자르지 않는다: 다섯 글자 이름의 분대장이 '남궁민…'이 되었다. 병과표도 눌리지 않게 하고, 자리가 모자라면 분대장 표시가 아랫줄로 내려간다 */
+.launch .slot-name {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.launch .slot-name strong {
+  flex: none;
+  overflow: visible;
+}
+.launch .slot-name > .class-badge {
+  flex: none;
+}
+
+@media (max-width: 1100px) {
+  /* 좁으면 분대 단추를 여러 줄로, 전신 그림은 뺀다 */
+  .launch-squad .sq-tabs {
+    flex-wrap: wrap;
+  }
+  .launch-squad .sq-tab {
+    flex: none;
+  }
+  .launch-squad .sq-tab .sq-lineup {
+    display: none;
+  }
+  .launch-squad .sq-benefit {
+    flex-wrap: wrap;
+  }
+  .launch-perks {
+    flex-wrap: wrap;
+  }
+  .launch-squad .sq-absent {
+    text-align: left;
+  }
+  /* 머리줄: 제목 | 작전 이름 | 단추, 그 아래 목표 한 줄 */
+  .launch-head.is-compact {
+    grid-template-rows: none;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .launch-head.is-compact .subtitle {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .launch-head.is-compact .launch-brief {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .launch-head.is-compact .launch-foot {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+
+/* 1024px 쯤의 화면: 칸을 두 단으로 접으면 대원 한 명이 170px 를 써서 여섯 칸 가운데 둘만 보였다.
+   넓은 화면과 같은 네 단(대원 | 주무기 | 방어구·장비 | 표적)을 좁혀서 쓰고, 좁아서 잘릴 글은 두 줄로 접는다 */
+@media (min-width: 1000px) and (max-width: 1180px) {
+  .launch .slot-card {
+    grid-template-columns: minmax(212px, 1fr) minmax(0, 1.05fr) minmax(0, 0.72fr) minmax(0, 0.8fr);
+    gap: 4px 10px;
+    padding-left: 28px;
+  }
+  .launch .slot-who {
+    gap: 8px;
+  }
+  .launch .gear-tile {
+    gap: 6px;
+    padding-right: 4px;
+  }
+  .launch .gear-art-weapon {
+    width: 88px;
+  }
+  .launch .gear-text strong {
+    line-height: 1.15;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .launch .tactic-desc {
+    padding-left: 0;
+    line-height: 1.2;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  /* 총 수치는 잘리면 '장전 4…'가 된다: 두 줄로 접는다 */
+  .launch .gun-stats {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .launch .tactic-row {
+    gap: 2px;
+  }
+  .launch .tactic-btn {
+    padding: 2px 4px;
+  }
+}

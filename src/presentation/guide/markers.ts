@@ -82,7 +82,7 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
 
 /** 미니맵 범례 이름 */
 export const MARKER_NAMES: Record<MarkerKind, string> = {
-  debris: '잔해',
+  debris: '조각',
   capture: '포획 대상',
   civilian: CIVILIAN_NAME,
   structure: '구조물',
@@ -116,13 +116,14 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
     case 'survive':
       bossRole = target === 'target' ? 'target' : 'side';
       break;
-    case 'recover':
-      for (const d of o.debris) if (!d.collected) out.push({ kind: 'debris', x: d.x, y: d.y, label: '잔해', guide: target });
-      if (!ex) {
-        const done = o.collected >= o.debris.length;
-        out.push({ kind: 'evac', x: o.extraction.x, y: o.extraction.y, label: '후송', guide: done ? 'target' : 'none', dim: !done });
-      }
+    case 'recover': {
+      const done = o.collected >= o.need;
+      // 필요한 만큼 모으면 갈 곳은 후송 지점이고, 남은 조각은 덤이다 (작은 화살표)
+      const role: GuideRole = done ? 'side' : target;
+      for (const d of o.debris) if (!d.collected) out.push({ kind: 'debris', x: d.x, y: d.y, label: done ? '추가 조각' : '조각', guide: role });
+      if (!ex) out.push({ kind: 'evac', x: o.extraction.x, y: o.extraction.y, label: '후송 지점', guide: done ? 'target' : 'none', dim: !done });
       break;
+    }
     case 'capture':
       if (o.target?.alive && !o.captured) out.push({ kind: 'capture', x: o.target.x, y: o.target.y, label: ELITE_NAME, guide: target });
       break;
@@ -184,7 +185,7 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
     default:
       assertNever(o);
   }
-  if (ex) out.push({ kind: 'evac', x: ex.x, y: ex.y, label: ex.cause === 'abort' ? '철수' : '후송', guide: 'target' });
+  if (ex) out.push({ kind: 'evac', x: ex.x, y: ex.y, label: ex.cause === 'abort' ? '철수' : '후송 지점', guide: 'target' });
   const boss = state.boss;
   if (boss?.alive) out.push({ kind: 'boss', x: boss.x, y: boss.y, label: bossName(state), guide: bossRole });
   // 공생 겔 통: 목표가 아니라 고르는 것이므로 큰 화살표를 차지하지 않는다. 이름표에 남은 시간이 함께 나온다

@@ -25,8 +25,8 @@ export function applyFatigue(d: DeployedSoldier, fatigue: number | undefined, ce
 }
 
 /** 출격에서 돌아온 대원에게 피로를 쌓는다 (복사본에만) */
-export function addSortieFatigue(s: SoldierRecord, downedCount: number): void {
-  setFatigue(s, (s.fatigue ?? 0) + FATIGUE.perSortie + (downedCount > 0 ? FATIGUE.downed : 0));
+export function addSortieFatigue(s: SoldierRecord, downedCount: number, mul = 1): void {
+  setFatigue(s, (s.fatigue ?? 0) + (FATIGUE.perSortie + (downedCount > 0 ? FATIGUE.downed : 0)) * mul);
 }
 
 /** 하루 회복 (복사본에만). 출격 중인 대원은 쉬지 못한다 */

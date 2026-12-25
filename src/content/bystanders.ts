@@ -20,6 +20,7 @@ export const BYSTANDER_PLACES: Readonly<Record<PlaceId, BystanderDensity>> = {
   research: 'few',
   farmland: 'few',
   crash: 'few', // 잔해가 떨어진 동네의 주민
+  debris: 'few',
   forest: 'none',
   outpost: 'none',
   nest: 'none',

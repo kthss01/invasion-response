@@ -7,10 +7,13 @@ import { RANK_NAMES } from '../../content/content';
 import { STORY_CHAPTER_COUNT } from '../../content/missions';
 import type { CampaignState } from '../../meta/types';
 import { currentMonth } from '../../meta/strategy/state';
-import type { ClassId, RankIndex, WeaponTier } from '../../squad/contract';
+import type { ClassId, RankIndex, SoldierEnhance, SoldierRecord, WeaponTier } from '../../squad/contract';
 import { recordMarks, type EnhancedMarks } from '../enhanced/marks';
 import { armorTierOf, type ArmorTier } from '../soldier/armorLook';
 import { soldierPortrait } from '../sprites';
+import { memberFigure } from '../squads/scene';
+import { fallenCard, lostPilotCard } from './fallenParts';
+import { DAWN_H, DAWN_W, artCanvas, drawDawn } from './homeArt';
 import './ending.css';
 import { button, classBadge, el, type BaseRenderOptions } from './view';
 
@@ -21,6 +24,8 @@ export interface EndingSoldierView {
   armor?: ArmorTier;
   /** 강화 표시 (초상) */
   marks?: EnhancedMarks;
+  /** 전신 그림용 대원 기록. 있으면 새벽 하늘 아래 함께 선다 */
+  record?: SoldierRecord;
   name: string;
   nickname?: string;
   classId: ClassId;
@@ -32,6 +37,8 @@ export interface EndingSoldierView {
 }
 
 export interface EndingFallenView {
+  /** 초상 얼굴의 시드 (대원 id) */
+  id?: string;
   name: string;
   nickname?: string;
   classId: ClassId;
@@ -41,6 +48,7 @@ export interface EndingFallenView {
   kills: number;
   lostIn: string;
   missionNumber: number;
+  enhance?: SoldierEnhance;
 }
 
 export interface EndingView {
@@ -75,6 +83,7 @@ export function campaignToEndingView(c: CampaignState): EndingView {
       tier: s.loadout.weaponTier,
       armor: armorTierOf(s.loadout.armor),
       marks: recordMarks(s.enhance),
+      record: s,
       name: s.name,
       ...(s.nickname ? { nickname: s.nickname } : {}),
       classId: s.classId,
@@ -86,6 +95,7 @@ export function campaignToEndingView(c: CampaignState): EndingView {
     }))
     .sort((a, b) => b.kills - a.kills || b.missions - a.missions);
   const fallen: EndingFallenView[] = c.memorial.map((m) => ({
+    id: m.id,
     name: m.name,
     ...(m.nickname ? { nickname: m.nickname } : {}),
     classId: m.classId,
@@ -95,6 +105,7 @@ export function campaignToEndingView(c: CampaignState): EndingView {
     kills: m.kills,
     lostIn: m.missionTitle,
     missionNumber: m.missionNumber,
+    ...(m.enhance ? { enhance: m.enhance } : {}),
   }));
   let ace: EndingView['ace'] = null;
   for (const s of [...c.roster, ...c.memorial]) if (s.kills > 0 && (!ace || s.kills > ace.kills)) ace = { name: displayName(s), kills: s.kills };
@@ -126,6 +137,30 @@ export function endingBriefing(v: Pick<EndingView, 'day' | 'fallen'>): string[] 
   ];
 }
 
+/** 새벽 하늘 아래 한 줄로 설 수 있는 인원 [잠정]. 넘으면 계급 높은 순으로 세우고 나머지는 수로 적는다 */
+const LINEUP_MAX = 18;
+
+/** 살아남은 대원이 새벽 하늘 아래 함께 선 그림. 계급이 높을수록 가운데에 선다 */
+function dawnLineup(v: EndingView): HTMLElement {
+  const band = el('div', 'ending-dawn');
+  band.append(artCanvas('ending-sky', DAWN_W, DAWN_H, drawDawn));
+  const standing = v.survivors.flatMap((s) => (s.record ? [s.record] : [])).sort((a, b) => b.rank - a.rank);
+  const shown = standing.slice(0, LINEUP_MAX);
+  // 가운데부터 좌우로 번갈아 세운다
+  const order: SoldierRecord[] = [];
+  shown.forEach((s, i) => (i % 2 === 0 ? order.push(s) : order.unshift(s)));
+  const row = el('div', 'ending-lineup', undefined, { role: 'img', 'aria-label': `새벽 하늘 아래 선 대원 ${standing.length}명` });
+  row.style.setProperty('--n', String(Math.max(1, order.length)));
+  for (const s of order) {
+    const slot = el('span', 'ending-figure');
+    slot.append(memberFigure(s));
+    row.append(slot);
+  }
+  band.append(row);
+  if (standing.length > shown.length) band.append(el('span', 'ending-more', `외 ${standing.length - shown.length}명`));
+  return band;
+}
+
 export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
   const root = el('div', 'defeat ending');
 
@@ -136,6 +171,7 @@ export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRende
   stamp.append(el('strong', undefined, '작전 완수'), el('span', undefined, `스토리 ${v.storyTotal} / ${v.storyTotal}`));
   head.append(titles, stamp);
   root.append(head);
+  if (v.survivors.some((s) => s.record)) root.append(dawnLineup(v));
 
   const brief = el('div', 'defeat-brief');
   endingBriefing(v).forEach((line, i) => {
@@ -159,7 +195,7 @@ export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRende
     const face = s.id && s.tier ? opts.portrait?.(s.classId, s.tier, { id: s.id, rank: s.rank, armor: s.armor, marks: s.marks, condition: s.wounded ? 'wounded' : 'fit' }) : undefined;
     const who = el('div', 'ending-soldier-id');
     const line = el('div', 'ending-soldier-name');
-    line.append(classBadge(s.classId), el('strong', undefined, displayName(s)));
+    line.append(classBadge(s.classId, s.record?.enhance), el('strong', undefined, displayName(s)));
     who.append(line, el('span', 'defeat-fallen-rank', RANK_NAMES[s.rank]), el('span', 'defeat-fallen-stat', `작전 ${s.missions} · 처치 ${s.kills}`));
     r.append(face ?? el('span', 'portrait ending-noface'), who, el('span', `ending-status ui-tag ${s.wounded ? 'tone-caution' : 'tone-safe'}`, s.wounded ? '부상 회복 중' : '귀환'));
     cards.append(r);
@@ -192,22 +228,11 @@ export function renderEnding(v: EndingView, cb: EndingCallbacks, opts: BaseRende
   const wall = el('section', 'defeat-memorial');
   wall.append(el('span', 'term-label', '■ 돌아오지 못한 이들'));
   if (v.fallen.length === 0 && v.interceptorsLost.length === 0) wall.append(el('p', 'subtitle', '잃은 대원이 없다.'));
-  for (const f of v.fallen) {
-    const r = el('div', `defeat-fallen${f.officer ? ' officer' : ''}`);
-    r.append(
-      classBadge(f.classId),
-      el('span', 'defeat-fallen-rank', RANK_NAMES[f.rank]),
-      el('strong', undefined, displayName(f)),
-      el('span', 'defeat-fallen-stat', `작전 ${f.missions} · 처치 ${f.kills}`),
-      el('span', 'defeat-fallen-lost', `#${f.missionNumber} ${f.lostIn}`),
-    );
-    wall.append(r);
-  }
-  for (const p of v.interceptorsLost) {
-    const r = el('div', 'defeat-fallen pilot');
-    r.append(el('span', 'class-badge', '✈'), el('span', 'defeat-fallen-rank', '요격기'), el('strong', undefined, p.name), el('span', 'defeat-fallen-stat', `격추 ${p.kills}`), el('span', 'defeat-fallen-lost', '공중전 손실'));
-    wall.append(r);
-  }
+  // 추모 얼굴 줄: 흑백 초상 카드
+  const faces = el('div', 'defeat-faces');
+  for (const f of v.fallen) faces.append(fallenCard('defeat-fallen', { ...f, name: displayName(f) }, opts.portrait));
+  for (const p of v.interceptorsLost) faces.append(lostPilotCard('defeat-fallen', p));
+  if (faces.childElementCount > 0) wall.append(faces);
   root.append(wall);
 
   const foot = el('footer', 'defeat-foot');

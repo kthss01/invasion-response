@@ -149,8 +149,8 @@ export function partChoices(c: CampaignState, i: InterceptorRecord, slot: CraftS
   if (slot === 'weapon') return weaponOptions(c, i).map((o) => ({ id: o.id, name: o.name, desc: o.desc, equipped: o.id === cur, block: o.reason, draft: { weapon: o.id } }));
   if (slot === 'missile') {
     return [
-      ...missileOptions(c).map((o) => ({ id: o.id, name: o.name, desc: o.desc, equipped: o.id === cur, block: o.reason, draft: { missile: o.id } })),
-      { id: '', name: '비움', desc: '미사일을 달지 않는다.', equipped: cur === '', block: null, draft: { missile: null } },
+      ...missileOptions(c).map((o) => ({ id: o.id, name: o.name, desc: `${o.desc} 모선을 이것으로 끝내면 공중에서 부서져 잔해 지대가 남는다 (첫 격추는 늘 추락한다).`, equipped: o.id === cur, block: o.reason, draft: { missile: o.id } })),
+      { id: '', name: '비움', desc: '이 기체는 미사일을 쏘지 않는다. 편대가 모두 비우면 모선이 형체를 지킨 채 추락한다.', equipped: cur === '', block: null, draft: { missile: null } },
     ];
   }
   const at = moduleIndex(slot);

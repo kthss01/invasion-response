@@ -7,18 +7,21 @@ export interface CampaignRules {
   survivorShift: boolean;
   /** 체력 칸 (결정 86) */
   hpCells: boolean;
+  /** 장교의 지휘 명령과 지휘 승계 (18 문서 4절) */
+  commandOrders: boolean;
 }
 
 /**
  * 사용자가 둘 다 넣기로 해 켰다 (결정 91). 난이도는 둘을 함께 켠 상태로 맞췄으므로 하나만 끄면 다시 재야 한다.
  * 화면은 이 값을 보고 칸과 수치 중 무엇을 보여 줄지 정한다.
  */
-export const CAMPAIGN_RULES: CampaignRules = { survivorShift: true, hpCells: true };
+export const CAMPAIGN_RULES: CampaignRules = { survivorShift: true, hpCells: true, commandOrders: true };
 
 /** 규칙을 출격 데이터에 옮긴다. 꺼진 규칙은 필드를 만들지 않아 전과 똑같은 데이터가 된다 */
-export function campaignRuleFields(rules: CampaignRules = CAMPAIGN_RULES): Pick<RunLaunch, 'survivorShift' | 'hpCells'> {
+export function campaignRuleFields(rules: CampaignRules = CAMPAIGN_RULES): Pick<RunLaunch, 'survivorShift' | 'hpCells' | 'commandOrders'> {
   return {
     ...(rules.survivorShift ? { survivorShift: {} } : {}),
     ...(rules.hpCells ? { hpCells: true as const } : {}),
+    ...(rules.commandOrders ? { commandOrders: true as const } : {}),
   };
 }

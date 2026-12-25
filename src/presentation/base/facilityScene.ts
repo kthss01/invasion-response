@@ -5,6 +5,7 @@ import type { BaseActivity } from '../basebuild/model';
 import { CELL_H, CELL_W, Pen, U, hash } from '../basebuild/pixel';
 import { drawFacilityRoom, emptyCave } from '../basebuild/rooms';
 import { drawGroundRoom, groundRoomSize, type GroundRoomId } from '../basebuild/surface';
+import { visualSettings } from '../visualSettings';
 import { el } from './viewParts';
 
 /** 방 하나: 지하 시설(아직 없으면 빈 굴로 보인다) 또는 지상 고정 방 */
@@ -55,7 +56,7 @@ export function facilityScene(rooms: readonly SceneRoom[], activity?: BaseActivi
   }
   const paint = (): void => paints.forEach((f) => f((performance.now() - EPOCH) / 1000));
   paint();
-  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return wrap;
+  if (visualSettings().reduceMotion) return wrap;
   let last = 0;
   let waits = 0;
   let attached = false;

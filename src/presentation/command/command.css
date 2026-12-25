@@ -407,6 +407,11 @@
   --pin: #3ff0d2;
 }
 
+/* 잔해 지대: 회수하는 합금과 같은 색 */
+.cat-debris {
+  --pin: #c9c3f0;
+}
+
 .cat-rescue {
   --pin: #7be07b;
 }
@@ -489,6 +494,21 @@
 .shape-triangle b {
   margin-top: 8px;
   font-size: 10px;
+}
+
+/* 흩어진 세 조각 (추락지의 세모와 구별한다): 글자를 얹는 큰 조각 하나와 튕겨 나간 작은 조각 둘.
+   한 다각형으로 세 조각을 그리려고 조각 사이를 같은 선으로 오갔다 (넓이 0) */
+.shape-shard::before {
+  clip-path: polygon(4% 20%, 56% 2%, 72% 54%, 44% 98%, 0 72%, 4% 20%, 74% 0, 100% 12%, 82% 36%, 74% 0, 74% 64%, 100% 56%, 94% 98%, 74% 64%, 74% 0);
+}
+
+.shape-shard b {
+  margin-right: 26%;
+  font-size: 10px;
+}
+
+.lg-mark.shape-shard b {
+  font-size: 7px;
 }
 
 .shape-cross::before {
@@ -1807,7 +1827,9 @@
   opacity: 0.6;
 }
 
-.scan-btn:hover:not(:disabled) {
+/* 키보드 초점에서도 밝은 바탕을 지킨다(공용 button:focus-visible 이 바탕만 어둡게 덮어 글자가 안 보였다) */
+.scan-btn:hover:not(:disabled),
+.scan-btn:focus-visible {
   background: var(--c-action-hi);
 }
 
@@ -2531,4 +2553,25 @@
 .geo-map.sortie-on .scan-hud {
   opacity: 0.25;
   transition: opacity 200ms;
+}
+
+/* 좁은 화면(1024×768)의 작전 브리핑: 지도 칸이 낮아 보상 목록의 셋째 줄부터 단추 아래로 가려졌다.
+   그림 띠를 낮추고 카드를 넓혀 지역·목표가 한 줄에 들어가게 해, 내리지 않고 보상까지 다 보이게 한다 */
+@media (max-width: 1100px) {
+  .focus-card.brief.has-scene {
+    width: min(420px, 56%);
+  }
+
+  .brief .brief-banner {
+    height: 88px;
+  }
+
+  .brief .focus-body {
+    gap: 6px;
+    padding: 8px 12px 10px;
+  }
+
+  .brief .brief-actions {
+    padding-bottom: 10px;
+  }
 }

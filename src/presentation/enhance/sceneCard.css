@@ -1,0 +1,175 @@
+/* 강화 병사 화면의 장면 카드·수치 표·단계 칸 (enhance/sceneCard.ts). 기갑은 주황과 강철색, 감응은 보라로 --sc-hue 만 바꿔 쓴다 */
+
+.sc-card {
+  --sc-hue: var(--c-action);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2);
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.sc-card.is-row {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.sc-card .scene-pic {
+  align-self: center;
+}
+
+.sc-card.is-row .scene-pic {
+  align-self: flex-start;
+}
+
+button.sc-card:hover,
+button.sc-card:focus-visible,
+div.sc-card:hover,
+div.sc-card:focus-visible {
+  background: var(--surface-3);
+  border-color: var(--edge-2);
+  outline: none;
+}
+
+button.sc-card:focus-visible,
+div.sc-card:focus-visible {
+  border-color: var(--sc-hue);
+}
+
+/* 고른 카드: 굵은 테와 위쪽 띠, 구석의 표 (색만으로 알리지 않는다) */
+.sc-card.picked {
+  position: relative;
+  background: var(--surface-3);
+  border-color: var(--sc-hue);
+  box-shadow:
+    inset 0 0 0 1px var(--sc-hue),
+    inset 0 4px 0 0 var(--sc-hue);
+}
+
+.sc-card.picked::after {
+  content: '✓ 고름';
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 1px 6px;
+  background: var(--sc-hue);
+  color: #14100a;
+  font-size: var(--fs-label);
+  font-weight: 800;
+}
+
+.sc-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sc-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+  line-height: 1.25;
+}
+
+.sc-name canvas {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+.sc-when {
+  color: var(--sc-hue);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+}
+
+.sc-desc {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+/* 바뀌는 수치 */
+.sc-stats {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.sc-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 3px 0;
+  border-bottom: 1px solid var(--edge-1);
+}
+
+.sc-stats dt {
+  color: var(--ink-2);
+}
+
+.sc-stats dd {
+  margin: 0;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.sc-stats i {
+  margin: 0 4px;
+  font-style: normal;
+}
+
+.sc-stats b {
+  color: var(--ink-1);
+}
+
+/* 단계 칸 */
+.sc-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+.sc-pips i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+}
+
+.sc-pips.is-square i.on {
+  background: #c4ced7;
+  border-color: #e9f1fb;
+}
+
+.sc-pips.is-diamond {
+  gap: 5px;
+  padding: 0 2px;
+}
+
+.sc-pips.is-diamond i {
+  transform: rotate(45deg);
+}
+
+.sc-pips.is-diamond i.on {
+  background: var(--c-tech);
+  border-color: #e9e5ff;
+}

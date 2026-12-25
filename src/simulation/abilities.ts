@@ -5,14 +5,61 @@
 // 무기 쪽 발동(로켓·회복·강화 사격·근접 경계·연쇄·일제 포격 발사)은 weapons.ts 가 이 파일의 도우미로 처리한다.
 import { findAbility, hudAbilities } from '../content/classes';
 import type { SoldierMods } from '../content/balance';
-import { distSq } from '../core/math';
+import { MASTERY_FX, mastered } from '../content/lineMastery';
+import { clamp, distSq } from '../core/math';
 import type { AbilityHudState } from '../squad/contract';
+import { damageEnemy, scaledDamage } from './combat';
+import { onOrderHit, orderDamageMul, orderFireRate } from './commandOrder';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { squadGunStats } from './gunStats';
-import type { Enemy, EnemyFx, RunState, Soldier, SoldierFx } from './state';
-import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
-import { controlSpeedMul } from './crowdControl';
-import { shove } from './walls';
+import type { Enemy, EnemyFx, Lunge, RunState, Soldier, SoldierFx, SquadFx } from './state';
+import { castWard, cellsOn, giveShield, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
+import { controlSpeedMul, pushWeight, stunEnemy } from './crowdControl';
+import { isAirborne } from './gliders';
+import { fearDamageMul, wardSpeedMul } from './psiCrowd';
+import { skillDamageMul } from './squadSkill';
+import { hitsWall, sees, shove } from './walls';
+
+/**
+ * 병과 능력이 보이는 순간 (18 문서 1절). 그림과 소리가 무엇이 어디서 일어났는지 읽는다. 규칙은 이 이벤트를 쓰지 않는다.
+ * (x, y)는 능력을 쓴 대원, (tx, ty)는 일어난 자리, radius 는 (tx, ty) 둘레의 반경이다 (없으면 0).
+ *   lunge     돌입 시작: (tx, ty)까지 뛰쳐나간다. sec = 나가 있는 시간
+ *   lungeEnd  돌입 끝: (tx, ty)의 제자리로 돌아온다. sec = 돌아오는 시간
+ *   counter   반격 충격: 대원 둘레의 적을 밀어낸다
+ *   burst     돌파 전문 2단계: 돌입이 끝나는 자리에서 둘레의 적을 밀어낸다
+ *   nextRocket 예비 로켓의 두 번째 로켓이 향하는 밀집 지점과 폭발 반경
+ *   sweep     탄막 시작: (tx, ty) 쪽을 가운데 두고 좌우로 arc(rad)씩 sec 동안 훑는다. radius 는 대원에게서 잰 사거리다
+ *   precision 정밀 사수의 강화 사격: (tx, ty)의 적 enemy 를 겨눠 쏜다. radius 는 그 적의 몸 반지름
+ *   stagger   경직탄이 처음 맞은 자리: 둘레의 적이 sec 동안 멈춘다
+ *   execute   급소 사격에 쓰러진 적 enemy 의 자리. radius 는 그 적의 몸 반지름
+ *   morale    사기 진작: 분대 피해가 sec 동안 오른다. radius 는 의무병에게서 가장 먼 활동 대원까지. ally 가 있으면 1칸 남은 그 대원만, 없으면 보호막이 없던 대원 모두 보호막을 받았다
+ *   ward      의무병이 (tx, ty)의 대원 ally 에게 보호막을 걸었다 (방호 자극제·이중 방호). 두 명이면 두 번 나온다
+ */
+export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter' | 'burst' | 'nextRocket' | 'sweep' | 'precision' | 'stagger' | 'execute' | 'morale' | 'ward';
+
+export interface ClassFxEvent {
+  type: 'classFx';
+  kind: ClassFxKind;
+  index: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  radius: number;
+  sec?: number;
+  arc?: number;
+  /** 적 id */
+  enemy?: number;
+  /** 대원 index */
+  ally?: number;
+}
+
+type FxMore = Partial<Pick<ClassFxEvent, 'sec' | 'arc' | 'enemy' | 'ally'>>;
+
+/** 대원 s 의 능력이 at 에서 일어났다고 화면에 알린다 */
+export function classFx(state: RunState, s: Soldier, kind: ClassFxKind, at: { x: number; y: number }, radius = 0, more: FxMore = {}): void {
+  state.events.push({ type: 'classFx', kind, index: s.index, x: s.x, y: s.y, tx: at.x, ty: at.y, radius, ...more });
+}
 
 const SCRATCH: Enemy[] = [];
 
@@ -28,14 +75,35 @@ export function abilityState(s: Soldier, id: string): AbilityHudState | undefine
   return undefined;
 }
 
-/** 로켓 쿨다운 (화력 폭풍이면 줄어든다) */
+/** 로켓 쿨다운 (화력 폭풍·폭파 전문이면 줄어든다) */
 export function rocketInterval(state: RunState, s: Soldier): number {
   const fs = hasAbility(s, 'heavy_firestorm') ? state.balance.abilityFx.firestorm.cooldownMul : 1;
-  return state.balance.classKits.rocket.interval * fs;
+  return state.balance.classKits.rocket.interval * fs * (mastered(s, 'heavy', 0, 2) ? MASTERY_FX.rocket.cooldownMul : 1);
 }
 
 export function healInterval(state: RunState, s: Soldier): number {
-  return (cellsOn(state) ? state.balance.hpCells.medic.interval : state.balance.classKits.heal.interval) * s.mods.healIntervalMul;
+  const base = cellsOn(state) ? state.balance.hpCells.medic.interval : state.balance.classKits.heal.interval;
+  return base * s.mods.healIntervalMul - (mastered(s, 'support', 0, 2) ? MASTERY_FX.rescue.cooldownSec : 0);
+}
+
+/** 의무 장비가 닿는 반경 */
+export function healRadius(state: RunState, s: Soldier): number {
+  return state.balance.classKits.heal.radius * (mastered(s, 'support', 0, 1) ? MASTERY_FX.rescue.radiusMul : 1);
+}
+
+/** 의무병 s 의 야전 지휘가 닿는 반경. 화면의 원도 이 값으로 그린다 */
+export function fieldCommandRadius(state: RunState, s: Soldier): number {
+  return state.balance.squad.fieldCommand.radius * (mastered(s, 'support', 1, 1) ? MASTERY_FX.backing.radiusMul : 1);
+}
+
+/** 갈래 전문화로 빨라지는 쿨다운 (createSoldier 끝). 로켓과 의무 장비는 rocketInterval·healInterval 이 센다 */
+export function masterCooldowns(s: Soldier): void {
+  const cut = (id: string, sec: number): void => {
+    const a = abilityState(s, id);
+    if (a) a.cooldownMax -= sec;
+  };
+  if (mastered(s, 'sniper', 0, 2)) cut('sniper_marksman', MASTERY_FX.marksman.cooldownSec);
+  if (mastered(s, 'sniper', 1, 2)) cut('sniper_close_guard', MASTERY_FX.overwatch.cooldownSec);
 }
 
 /** 런 시작 때 능력 상태 (hudAbilities 순서, 모르는 ID 는 뺀다). 쿨다운 능력은 준비된 상태로 시작한다 */
@@ -110,7 +178,7 @@ export function applyCorrode(state: RunState, e: Enemy): void {
 
 /** 적 이동 속도 배율 (제압 사격 감속) */
 export function enemySpeedMul(state: RunState, e: Enemy): number {
-  const link = (e.linkCount ?? 0) > 0 ? state.balance.linker.speedMul : 1; // 연결받는 중 (챕터 4~7)
+  const link = ((e.linkCount ?? 0) > 0 ? state.balance.linker.speedMul : 1) * wardSpeedMul(state, e); // 연결받는 중 (챕터 4~7), 감응병의 돔 안
   if (!e.fx) return link;
   if ((e.fx.stunLeft ?? 0) > 0) return 0; // 경직탄 (결정 54)
   const pin = e.fx.slowLeft > 0 ? state.balance.abilityFx.pinning.slowMul : 1;
@@ -135,8 +203,9 @@ export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): n
   // 표적 지정과 위장 감지기는 겹치지 않고 강한 쪽을 쓴다
   if (owner >= 0) mul *= Math.max(fx.markLeft > 0 ? state.balance.abilityFx.mark.damageMul : 1, (fx.scanLeft ?? 0) > 0 ? state.balance.gear.scan.damageMul : 1);
   if ((fx.shareLeft ?? 0) > 0 && owner >= 0) mul *= state.balance.abilityFx.targetShare.damageMul;
+  mul *= fearDamageMul(state, e); // 감응병의 공포에 질린 적
   if ((fx.chillUntil ?? 0) >= state.tick) mul *= fx.chillDamage ?? 1; // 냉각 장막 3단계 (결정 100)
-  return mul;
+  return mul * skillDamageMul(e) * orderDamageMul(state, e, owner); // 긴급 냉각, 표적 지시 (18 문서)
 }
 
 /** 사수 쪽 피해 배율: 선봉 중첩, 마무리 사격 */
@@ -171,18 +240,33 @@ export function inCombatStim(state: RunState, s: Soldier): boolean {
   return false;
 }
 
-/** 사기 진작 (12.10): 대원이 쓰러진 직후. 활동 중인 의무병이 이 능력을 가졌으면 분대 효과를 건다 */
-export function onSoldierDowned(state: RunState): void {
+/**
+ * 사기 진작 (12.10, 18 문서 1.1): 대원이 쓰러졌거나, 체력 칸 규칙에서 1칸만 남았을 때(hurt = 그 대원). 활동 중인 의무병이 이 능력을 가졌으면 분대 효과를 건다.
+ * 보호막은 쓰러졌을 때 분대 모두에게, 1칸일 때는 그 대원에게만 준다. 1칸일 때의 발동은 lastCellRest 초 쉰다
+ */
+export function raiseMorale(state: RunState, hurt?: Soldier): void {
+  const fx = state.balance.abilityFx.morale;
   for (const m of state.squad) {
-    if (m.state !== 'active' || !hasAbility(m, 'support_morale')) continue;
-    const sec = state.balance.abilityFx.morale.sec;
-    state.squadFx.moraleLeft = sec;
+    const a = m.state === 'active' ? abilityState(m, 'support_morale') : undefined;
+    if (!a || (hurt && a.cooldownLeft > 0)) continue;
+    state.squadFx.moraleLeft = fx.sec;
     triggerAbility(state, m, 'support_morale');
-    const a = abilityState(m, 'support_morale');
-    if (a) a.activeLeft = sec;
-    wardSquad(state); // 체력 칸 규칙: 보호막
+    a.activeLeft = fx.sec;
+    if (hurt) {
+      a.cooldownLeft = a.cooldownMax = fx.lastCellRest;
+      giveShield(state, hurt, 'medic');
+    } else wardSquad(state); // 체력 칸 규칙: 보호막
+    const reach = Math.max(...state.squad.filter((o) => o.state === 'active').map((o) => Math.hypot(o.x - m.x, o.y - m.y) + o.radius * 2));
+    classFx(state, m, 'morale', m, reach, { sec: fx.sec, ...(hurt ? { ally: hurt.index } : {}) });
     return;
   }
+}
+
+/** 전투 처치·이중 방호: 회복했거나 보호막을 건 뒤 분대가 잠깐 빨라진다 */
+export function quickenSquad(state: RunState, s: Soldier): void {
+  const a = abilityState(s, 'support_combat_care');
+  if (!a) return;
+  a.activeLeft = state.squadFx.careLeft = state.balance.abilityFx.combatCare.sec;
 }
 
 /** 연사 간격 배율: 돌입(연사 +40%), 전투 처치(분대 연사 +10%) */
@@ -198,15 +282,15 @@ export function abilityCooldownMul(state: RunState, s: Soldier): number {
   const hr = abilityState(s, 'assault_hit_and_run');
   if (hr && hr.activeLeft > 0) rate += fx.hitAndRun.fireRateBonus;
   if (s.fx.sustain && hasAbility(s, 'heavy_spin_up')) rate += fx.spinUp.maxBonus * s.fx.sustain;
-  return 1 / rate;
+  return 1 / (rate + orderFireRate(state)); // 전탄 발사 (18 문서)
 }
 
 /** 야전 지휘 (결정 45, 12.10; 일병 고정 능력 support_field_command): 활동 중인 의무병 반경 안에 있는가. 의무병이 쓰러지면 꺼진다. 표시층도 강화 표시에 쓴다 */
 export function inFieldCommand(state: RunState, s: Soldier): boolean {
   if (s.state !== 'active') return false;
-  const r = state.balance.squad.fieldCommand.radius;
   for (const o of state.squad) {
     if (o.state !== 'active' || !hasAbility(o, 'support_field_command')) continue;
+    const r = fieldCommandRadius(state, o);
     const dx = o.x - s.x;
     const dy = o.y - s.y;
     if (dx * dx + dy * dy <= r * r) return true;
@@ -214,7 +298,84 @@ export function inFieldCommand(state: RunState, s: Soldier): boolean {
   return false;
 }
 
-/** 대원 개인 기동력 배율: 돌입(+15%, 전력 질주면 +15% 더), 선봉 가득(+10%) */
+/** 대원 둘레의 적을 밀어내고 피해를 준다 (반격 충격, 돌파 전문). 피해는 × 무기 단계. 무거운 적은 덜 밀리고 보스는 밀리지 않는다. 순서는 적 배열 순(결정적) */
+export function shockAround(state: RunState, s: Soldier, kind: ClassFxKind, fx: { radius: number; push: number; damage: number }): void {
+  const damage = scaledDamage(state, fx.damage * state.balance.weaponTiers[s.tier].damageMul);
+  classFx(state, s, kind, s, fx.radius);
+  for (const e of state.enemies) {
+    if (!e.alive || e.suppressed || isAirborne(e)) continue; // 공중 강하체는 맞지 않는다
+    const rr = fx.radius + e.radius;
+    const d2 = distSq(s.x, s.y, e.x, e.y);
+    if (d2 > rr * rr) continue;
+    const push = fx.push * pushWeight(state, e);
+    if (push > 0) {
+      const d = Math.sqrt(d2);
+      shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * push : push, d > 1e-6 ? ((e.y - s.y) / d) * push : 0);
+    }
+    damageEnemy(state, e, damage, s.index);
+  }
+}
+
+/** 나아갈 길을 살피는 간격 (wu) */
+const LUNGE_STEP = 6;
+
+/** (dx, dy) 쪽으로 벽과 엄폐물에 막히지 않고 나아갈 수 있는 거리. 이미 엄폐물에 걸쳐 섰으면 벽만 본다 */
+function openAhead(state: RunState, s: Soldier, dx: number, dy: number, dist: number): number {
+  const inCover = state.cover?.at(s.x, s.y) ?? false;
+  for (let d = LUNGE_STEP; d < dist + s.radius; d += LUNGE_STEP) {
+    const x = s.x + dx * d;
+    const y = s.y + dy * d;
+    if (hitsWall(state, x, y) || (!inCover && state.cover?.at(x, y))) return Math.max(0, d - LUNGE_STEP - s.radius);
+  }
+  return dist;
+}
+
+/** 자리를 떠나면 안 되는 때: 동료를 업었거나, 구급 키트를 쓰러 가거나, 수송기가 내려와 타야 한다 */
+function mustHoldPlace(state: RunState, s: Soldier): boolean {
+  return s.state !== 'active' || s.carrying >= 0 || s.itemAction !== null || state.dropship?.phase === 'landed';
+}
+
+/** 돌입 (18 문서 1.1): 가장 가까운 적의 코앞까지 대형 자리에서 뛰쳐나간다. 몸으로 치지는 않고, 벽과 엄폐물은 뚫지 않는다 */
+function startLunge(state: RunState, s: Soldier): void {
+  if (mustHoldPlace(state, s)) return;
+  const fx = state.balance.abilityFx;
+  const e = nearestWithin(state, s.x, s.y, fx.enemiesNearRadius, (o) => !isAirborne(o) && sees(state, s, o));
+  const d = e ? Math.hypot(e.x - s.x, e.y - s.y) : 0;
+  const dirX = e && d > 1e-6 ? (e.x - s.x) / d : s.faceX;
+  const dirY = e && d > 1e-6 ? (e.y - s.y) / d : s.faceY;
+  const max = hasAbility(s, 'assault_dash') ? fx.dash.dist : fx.closeQuarters.dist;
+  const want = e ? Math.min(max, d - s.radius - e.radius - fx.closeQuarters.gap) : 0;
+  const dist = want > 0 ? openAhead(state, s, dirX, dirY, want) : 0;
+  s.lunge = { dirX, dirY, dist, back: 0 };
+  classFx(state, s, 'lunge', { x: s.x + dirX * dist, y: s.y + dirY * dist }, 0, { sec: durationOf('assault_close_quarters', 4) });
+}
+
+/** 돌입이 이어지는 동안 나가 있다가, 끝나면 returnSec 에 걸쳐 제자리로 돌아온다. 자리를 지켜야 하면 바로 끝난다 */
+function updateLunge(state: RunState, s: Soldier, l: Lunge, dt: number): void {
+  if (mustHoldPlace(state, s)) {
+    s.lunge = undefined;
+    return;
+  }
+  if (l.back > 0) {
+    l.back -= dt;
+    if (l.back <= 1e-9) s.lunge = undefined;
+    return;
+  }
+  if ((abilityState(s, 'assault_close_quarters')?.activeLeft ?? 0) > 0) return;
+  if (mastered(s, 'assault', 0, 2)) shockAround(state, s, 'burst', MASTERY_FX.breach.burst);
+  l.back = state.balance.abilityFx.closeQuarters.returnSec;
+  classFx(state, s, 'lungeEnd', { x: s.x - l.dirX * l.dist, y: s.y - l.dirY * l.dist }, 0, { sec: l.back });
+}
+
+/** 돌입으로 대형 자리에서 지금 나가 있는 거리 */
+export function lungeReach(state: RunState, l: Lunge): number {
+  return l.back > 0 ? (l.dist * l.back) / state.balance.abilityFx.closeQuarters.returnSec : l.dist;
+}
+
+/**
+ * 대원 개인 기동력 배율: 돌입(+15%, 전력 질주면 +15% 더), 선봉 가득(+10%), 재빠른 몸놀림, 치고 빠지기.
+ * 분대는 가장 느린 대원에 맞춰 걸으므로, 섞인 분대에서는 자기 자리를 따라가는 속도로 보인다 (squad.ts updateSquadMovement)
+ */
 export function abilityMobilityMul(state: RunState, s: Soldier): number {
   const fx = state.balance.abilityFx;
   let mul = 1;
@@ -234,6 +395,28 @@ export function abilityMobilityMul(state: RunState, s: Soldier): number {
 export function squadFxSpeedMul(state: RunState): number {
   const care = state.squadFx.careLeft > 0 ? 1 + state.balance.abilityFx.combatCare.speedBonus : 1;
   return state.squadFx.hasteLeft > 0 ? care * state.squadFx.hasteMul : care; // 반응 촉진제·추진 보조 장치 (items.ts)
+}
+
+/** 분대 이동을 빠르게 한다 (소형 장비, 지휘 명령, 분대 스킬). 배율은 겹치지 않고 센 쪽을 쓰며, 센 쪽이 끝나면 더 오래 남은 약한 쪽이 이어진다. 세기가 같으면 긴 쪽이 남는다 */
+export function hasteSquad(state: RunState, sec: number, mul: number): void {
+  const f = state.squadFx;
+  const all = [{ left: f.hasteLeft, mul: f.hasteMul }, ...(f.hasteRest ?? []), { left: sec, mul }];
+  setHaste(f, all);
+}
+
+/** 가속들을 센 순서로 놓는다. 자기보다 세고 오래 가는 가속이 있으면 쓸 일이 없어 버린다 */
+function setHaste(f: SquadFx, all: { left: number; mul: number }[]): void {
+  const kept: { left: number; mul: number }[] = [];
+  for (const h of all.sort((a, b) => b.mul - a.mul || b.left - a.left)) if (h.left > (kept.at(-1)?.left ?? 0)) kept.push(h);
+  f.hasteLeft = kept[0]?.left ?? 0;
+  if (kept[0]) f.hasteMul = kept[0].mul;
+  f.hasteRest = kept.length > 1 ? kept.slice(1) : undefined;
+}
+
+/** 배율이 mul 이고 sec 초를 넘지 않게 남은 가속을 거둔다 (commandOrder.ts: 지휘관이 쓰러졌을 때 명령의 몫) */
+export function cutHaste(state: RunState, sec: number, mul: number): void {
+  const f = state.squadFx;
+  setHaste(f, [{ left: f.hasteLeft, mul: f.hasteMul }, ...(f.hasteRest ?? [])].filter((h) => h.mul !== mul || h.left > sec));
 }
 
 /** 개량 공방 과제가 켜져 있는가 (launch.campaignMods.foundry, 예: 'foundry:rocket-plus') */
@@ -256,11 +439,12 @@ export function incomingDamageMul(state: RunState, s: Soldier, ranged: boolean):
   return (1 - best) * (1 - acid) * morale;
 }
 
-/** 버티기: 쓰러질 피해를 받을 때 남은 횟수가 있으면 HP 1로 버티고 무적. 발동했으면 true */
+/** 버티기: 쓰러질 피해를 받을 때 남은 횟수가 있으면 HP 1로 버티고, 맞은 뒤의 무적에 2초를 더한다. 발동했으면 true */
 export function tryHoldOn(state: RunState, s: Soldier): boolean {
   if (usesLeft(s, 'assault_hold_on') <= 0) return false;
   triggerAbility(state, s, 'assault_hold_on');
-  s.invuln = Math.max(s.invuln, durationOf('assault_hold_on', 2));
+  s.invuln += durationOf('assault_hold_on', 2);
+  if (s.cells) s.cells.invulnFull = s.invuln;
   return true;
 }
 
@@ -433,6 +617,7 @@ export function closeGuardTarget(state: RunState, s: Soldier): Enemy | null {
 export function onProjectileHit(state: RunState, owner: number, e: Enemy, kind: string): void {
   const s = state.squad[owner];
   if (!s || !e.alive) return;
+  onOrderHit(state, s, e); // 돌격 앞으로 (18 문서)
   const fx = state.balance.abilityFx;
   if (hasAbility(s, 'assault_breach_fire') && e.kind !== 'boss' && !e.suppressed) {
     const r = state.balance.squad.closeFireRadius;
@@ -453,6 +638,21 @@ export function onProjectileHit(state: RunState, owner: number, e: Enemy, kind: 
   if (kind === 'sniperRifle' && e.kind !== 'boss' && hasAbility(s, 'sniper_stagger')) enemyFx(e).stunLeft = fx.stagger.sec;
 }
 
+/** 경직탄 (18 문서 1.1): 저격 탄이 처음 맞은 자리 둘레의 적도 멈춘다. 맞은 적 hit 은 onProjectileHit 이 더 길게 멈춘다 */
+export function staggerAround(state: RunState, owner: number, hit: Enemy): void {
+  const s = state.squad[owner];
+  if (!s || !hasAbility(s, 'sniper_stagger')) return;
+  const fx = state.balance.abilityFx.stagger;
+  const radius = fx.radius + (mastered(s, 'sniper', 1, 2) ? MASTERY_FX.overwatch.staggerRadius : 0);
+  let stopped = hit.alive && hit.kind !== 'boss';
+  state.hash.query(hit.x, hit.y, radius, SCRATCH, state.balance.boss.radius);
+  for (const e of SCRATCH) {
+    if (e === hit || distSq(hit.x, hit.y, e.x, e.y) > (radius + e.radius) ** 2) continue;
+    if (stunEnemy(state, e, fx.aroundSec)) stopped = true;
+  }
+  if (stopped) classFx(state, s, 'stagger', hit, radius, { sec: fx.aroundSec });
+}
+
 /** 가속 사격 (결정 54): 기관총을 쉬지 않고 쏘면 sustain 이 rampSec 에 걸쳐 1까지 오른다. 장전·쉼(graceSec)이면 0 */
 export function updateSpinUp(state: RunState, s: Soldier, dt: number, firing: boolean): void {
   if (!hasAbility(s, 'heavy_spin_up')) return;
@@ -463,6 +663,30 @@ export function updateSpinUp(state: RunState, s: Soldier, dt: number, firing: bo
   const a = abilityState(s, 'heavy_spin_up');
   if (a) a.stacks = Math.floor(s.fx.sustain * 3);
   if (before < 1 && s.fx.sustain >= 1) state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: 'heavy_spin_up', x: s.x, y: s.y });
+}
+
+/** 탄막 (18 문서 1.1): 준비됐고 표적이 있으면 훑기 시작하고, 훑는 동안 가운데 방향이 표적을 천천히 따라간다. 기관총 사수의 사격 차례마다 부른다 */
+export function updateSweep(state: RunState, s: Soldier, target: Enemy, dt: number): void {
+  const a = abilityState(s, 'heavy_suppress');
+  if (!a) return;
+  const fx = state.balance.abilityFx.suppress;
+  const toward = Math.atan2(target.y - s.y, target.x - s.x);
+  if (a.activeLeft > 0 && s.fx.sweep !== undefined) {
+    const off = Math.atan2(Math.sin(toward - s.fx.sweep), Math.cos(toward - s.fx.sweep));
+    s.fx.sweep += clamp(off, -fx.turnPerSec * dt, fx.turnPerSec * dt);
+  } else if (a.cooldownLeft <= 0) {
+    triggerAbility(state, s, 'heavy_suppress');
+    s.fx.sweep = toward;
+    classFx(state, s, 'sweep', target, weaponRange(state, s), { arc: fx.arc, sec: a.activeLeft });
+  }
+}
+
+/** 탄막으로 훑는 중이면 지금 총구가 향하는 각도(rad): 가운데에서 한쪽 끝, 반대쪽 끝을 거쳐 돌아온다. 훑지 않으면 null */
+export function sweepAngle(state: RunState, s: Soldier): number | null {
+  const left = abilityState(s, 'heavy_suppress')?.activeLeft ?? 0;
+  if (left <= 0 || s.fx.sweep === undefined) return null;
+  const sec = durationOf('heavy_suppress', 2);
+  return s.fx.sweep + Math.sin((2 * Math.PI * (sec - left)) / sec) * state.balance.abilityFx.suppress.arc;
 }
 
 /** 시간 흐름: 쿨다운·지속·중첩, 분대 효과, 적 효과 */
@@ -485,6 +709,7 @@ function tickTimers(state: RunState, dt: number): void {
   f.careLeft = Math.max(0, f.careLeft - dt);
   f.moraleLeft = Math.max(0, f.moraleLeft - dt);
   f.hasteLeft = Math.max(0, f.hasteLeft - dt);
+  if (f.hasteRest) setHaste(f, [{ left: f.hasteLeft, mul: f.hasteMul }, ...f.hasteRest.map((h) => ({ left: h.left - dt, mul: h.mul }))]);
   if (f.smokes.length > 0) {
     for (const z of f.smokes) z.left -= dt;
     f.smokes = f.smokes.filter((z) => z.left > 0);
@@ -504,6 +729,8 @@ function tickTimers(state: RunState, dt: number): void {
     if ((fx.lostLeft ?? 0) > 0) fx.lostLeft = Math.max(0, fx.lostLeft! - dt);
     if ((fx.scanLeft ?? 0) > 0) fx.scanLeft = Math.max(0, fx.scanLeft! - dt);
     if ((fx.mistLeft ?? 0) > 0) fx.mistLeft = Math.max(0, fx.mistLeft! - dt);
+    if ((fx.stunRest ?? 0) > 0) fx.stunRest = Math.max(0, fx.stunRest! - dt);
+    if ((fx.frostLeft ?? 0) > 0) fx.frostLeft = Math.max(0, fx.frostLeft! - dt);
   }
 }
 
@@ -515,29 +742,33 @@ export function updateAbilities(state: RunState, dt: number): void {
   tickTimers(state, dt);
   const fx = state.balance.abilityFx;
   for (const s of state.squad) {
+    if (s.lunge) updateLunge(state, s, s.lunge, dt);
     if (s.state !== 'active' || s.abilityStates.length === 0) continue;
+    // 정밀 사수: 준비된 채로 값진 표적을 기다린 시간 (weapons.ts shoot 이 쓴다)
+    if (s.targetId >= 0 && cooldownReady(s, 'sniper_marksman')) s.fx.marksmanWait = (s.fx.marksmanWait ?? 0) + dt;
     // 근접 경계는 즉시 응사라 매 틱 본다
     if (s.fx.guardTarget < 0 && cooldownReady(s, 'sniper_close_guard')) {
       const t = closeGuardTarget(state, s);
       if (t) s.fx.guardTarget = t.id;
     }
     if ((state.tick + s.index) % fx.checkEveryTicks !== 0) continue;
-    // 돌입: 반경 안 적 3 이상
-    if (cooldownReady(s, 'assault_close_quarters') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
+    // 돌입: 반경 안 적 3 이상 (동료를 업고 있으면 쏠 수 없으므로 아낀다)
+    if (s.carrying < 0 && cooldownReady(s, 'assault_close_quarters') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
       triggerAbility(state, s, 'assault_close_quarters');
       s.fx.frenzyExtra = 0; // 광란 돌격은 돌입마다 새로 센다
+      startLunge(state, s);
     }
     // 전투 자극제: 반경 안 적 3 이상 (07 10절 enemiesNear, 12.10)
     if (cooldownReady(s, 'support_combat_stim') && countEnemies(state, s.x, s.y, fx.enemiesNearRadius) >= fx.enemiesNearCount) {
       triggerAbility(state, s, 'support_combat_stim');
       castWard(state, s); // 체력 칸 규칙: 보호막
     }
-    // 일제 포격: 사거리 안 적 25 이상 또는 보스
+    // 일제 포격: 사거리 안 적 80 이상 또는 보스. 분대가 위태로우면 적 25부터
     if (usesLeft(s, 'heavy_barrage') > 0 && s.fx.barrageLeft <= 0) {
       const r = state.balance.classKits.rocket.range;
       const boss = state.boss;
       const bossNear = boss !== null && boss.alive && distSq(s.x, s.y, boss.x, boss.y) <= r * r;
-      if (bossNear || countEnemies(state, s.x, s.y, r) >= fx.massEnemiesCount) {
+      if (bossNear || countEnemies(state, s.x, s.y, r) >= (squadHpFrac(state) <= fx.barrage.hpBelow ? fx.barrage.lowCount : fx.massEnemiesCount)) {
         triggerAbility(state, s, 'heavy_barrage');
         s.fx.barrageLeft = fx.barrage.rockets;
         s.fx.barrageTimer = 0;
@@ -587,12 +818,4 @@ function deploySmoke(state: RunState, s: Soldier): void {
   triggerAbility(state, s, 'support_long_smoke');
   mendInSmoke(state, p.x, p.y, fx.radius); // 체력 칸 규칙: 마지막 칸 회복
   state.events.push({ type: 'smokeDeployed', x: p.x, y: p.y, radius: fx.radius, duration });
-}
-
-/** 전투 처치: 의무병이 회복을 마친 뒤 */
-export function onSquadHeal(state: RunState, s: Soldier): void {
-  if (!hasAbility(s, 'support_combat_care')) return;
-  state.squadFx.careLeft = state.balance.abilityFx.combatCare.sec;
-  const a = abilityState(s, 'support_combat_care');
-  if (a) a.activeLeft = state.balance.abilityFx.combatCare.sec;
 }

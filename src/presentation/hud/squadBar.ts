@@ -3,6 +3,7 @@
 // 이름·별명, 계급장, 병과 표식, HP·탄창 막대,
 // 능력 아이콘(쿨다운 원형 진행), 소형 장비 재사용 시간, 이번 작전 처치 수.
 // 상태: 피격 번쩍, 쓰러짐 흑백 + 출혈 초, 업힘(업은 대원), 전사 검은 띠·인식표, 장전 띠, 분대장 표식, 툴팁.
+// 지휘하는 대원의 카드에는 지휘 명령 칸이 붙는다 (18 문서 4절): 흰 갈매기, 명령 그림, 다음 명령까지 차오르는 띠. 걸려 있는 동안 카드가 밝아진다.
 // DOM 은 처음 한 번 만들고, 이후에는 값이 바뀐 부분만 고친다(매 프레임 재생성 금지).
 import './squadBar.css';
 import type { RunState } from '../../simulation/state';
@@ -74,6 +75,11 @@ interface CardRefs {
   items: HTMLSpanElement;
   kills: HTMLSpanElement;
   band: HTMLDivElement;
+  /** 지휘 명령 칸 (지휘하는 대원만 보인다) */
+  order: HTMLSpanElement;
+  orderFill: HTMLElement;
+  orderKey: string;
+  orderShown: string;
   // 마지막 값 (변경분만 갱신)
   last: { hp: number; hpW: { v: number }; life: string; band: string; ammoKey: string; itemsKey: string };
 }
@@ -113,6 +119,7 @@ export class SquadBar {
     const key = model.map((m) => m.id).join('|');
     if (key !== this.squadKey) this.rebuild(model, key);
     for (let i = 0; i < model.length; i++) this.updateCard(this.cards[i], model[i]);
+    toggle(this.root, 'ordered', model.some((m) => m.order !== null && m.order.active > 0)); // 명령이 걸려 있는 동안 모든 카드에 흰 테
     this.lastUpdateMs = performance.now() - t0;
   }
 
@@ -124,14 +131,14 @@ export class SquadBar {
   }
 
   private buildCard(m: SquadBarMember): CardRefs {
-    const root = el('div', `sb-card cls-${m.classId}`);
+    const root = el('div', `sb-card cls-${m.classId}${m.role === 'mech' || m.role === 'psi' ? ` role-${m.role}` : ''}`);
     root.dataset.id = m.id;
     root.toggleAttribute('data-leader', m.leader);
 
     const portraitBox = el('div', 'sb-por');
     portraitBox.append(tonedPortrait(m));
     const lead = el('span', 'sb-lead');
-    lead.title = '분대장';
+    lead.title = '지휘 중';
     const cls = el('span', 'sb-cls', m.classShort);
     cls.title = m.className;
     const bleed = el('span', 'sb-bleed');
@@ -153,11 +160,14 @@ export class SquadBar {
     main.append(nameRow, sub, hp, ammoBar);
 
     const foot = el('div', 'sb-foot');
+    const order = el('span', 'sb-order hidden');
+    const orderFill = el('i');
+    order.append(orderFill, el('span', 'sb-chev'));
     const abilities = el('div', 'sb-abs');
     const items = el('span', 'sb-items');
     const kills = el('span', 'sb-kills');
     kills.title = '이번 작전 처치';
-    foot.append(abilities, items, kills);
+    foot.append(order, abilities, items, kills);
 
     const band = el('div', 'sb-band');
     const callout = el('div', 'sb-callout');
@@ -190,6 +200,10 @@ export class SquadBar {
       items,
       kills,
       band,
+      order,
+      orderFill,
+      orderKey: '',
+      orderShown: '',
       last: { hp: m.hp, hpW: { v: -1 }, life: '', band: '', ammoKey: '', itemsKey: '' },
     };
     return card;
@@ -253,6 +267,7 @@ export class SquadBar {
       this.writes++;
     }
     toggle(r, 'leader', m.leader);
+    this.updateOrder(c, m);
 
     // 피격 번쩍임: HP 가 줄면 짧게 붉게
     if (m.hp < c.last.hp - 0.01 && m.life === 'active') {
@@ -326,6 +341,45 @@ export class SquadBar {
     toggle(c.bleed, 'critical', bleeding && m.bleedLeft < 10);
   }
 
+  /** 지휘 명령 칸: 다음 명령까지는 왼쪽에서 차오르고, 걸려 있는 동안은 흰 칸이 남은 시간만큼 줄어든다 */
+  private updateOrder(c: CardRefs, m: SquadBarMember): void {
+    const o = m.order;
+    const key = o ? `${o.id}|${o.acting ? 1 : 0}` : '';
+    if (key !== c.orderKey) {
+      c.orderKey = key;
+      c.orderShown = '';
+      toggle(c.order, 'hidden', !o);
+      toggle(c.root, 'acting', !!o?.acting);
+      c.order.querySelector('canvas')?.remove();
+      if (o) {
+        const icon = abilityIconCanvas(o.icon);
+        if (icon) c.order.append(icon);
+        c.order.title = `${o.acting ? '지휘 대행' : '지휘 명령'} · ${o.name} — ${o.text}`;
+      }
+      this.writes++;
+    }
+    if (!o) {
+      toggle(c.root, 'ordering', false);
+      return;
+    }
+    const on = o.active > 0;
+    const w = Math.round((on ? o.active : o.ready) * 40) / 40;
+    const shown = `${on ? 1 : 0}|${w}`;
+    if (shown === c.orderShown) return;
+    const was = c.orderShown.startsWith('1');
+    c.orderShown = shown;
+    c.orderFill.style.width = `${w * 100}%`;
+    toggle(c.order, 'on', on);
+    toggle(c.order, 'ready', !on && w >= 1);
+    toggle(c.root, 'ordering', on);
+    if (on && !was) {
+      // 명령이 나간 순간: 카드가 희게 번쩍이고 명령 이름이 뜬다
+      c.root.animate([{ backgroundColor: 'rgba(255, 255, 255, 0.8)' }, { backgroundColor: 'rgba(44, 58, 66, 0.92)' }], { duration: 420, easing: 'ease-out' });
+      this.showCallout(c, `${o.name}!`, 'order');
+    }
+    this.writes++;
+  }
+
   private updateAbilities(c: CardRefs, list: readonly AbilityIcon[]): void {
     const key = list.map((a) => a.id).join(',');
     if (key !== c.abilityKey) {
@@ -388,7 +442,7 @@ export class SquadBar {
   }
 
   /** 카드 아래 짧은 문구 (작전당 1회 능력 발동, 재기) */
-  private showCallout(c: CardRefs, text: string, kind: 'ability' | 'revive'): void {
+  private showCallout(c: CardRefs, text: string, kind: 'ability' | 'revive' | 'order'): void {
     c.callout.textContent = text;
     c.callout.className = `sb-callout ${kind}`;
     c.callout.animate(

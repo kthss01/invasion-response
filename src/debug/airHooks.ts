@@ -1,12 +1,14 @@
 // 개발·E2E 전용 공중전 미리보기 훅. 프로덕션 빌드에는 포함되지 않는다 (main.ts 의 import.meta.env 조건).
 // 진입: 주소에 ?air=scoutSmall (등급 생략 시 소형 정찰선) &weapon=air-laser &modules=mod-dodge,mod-aim
 //       &hull=interceptor-adv &seed=3 &stage=0 &bot=1
-// 콘솔: window.__air.start({ ufo: 'warship', weapon: 'air-pulse' }), __air.snapshot(), __air.fastForwardAuto(30)
+// 콘솔: window.__air.start({ ufo: 'warship', weapon: 'air-pulse' }), __air.snapshot(), __air.fastForwardAuto(30),
+//       __air.shootDown('air-missile') (공중 폭파) · __air.shootDown('air-cannon') (추락)
 import { stepAir } from '../air/air';
 import { airBotInput } from '../air/bot';
 import { applyBotInput } from '../air/botRun';
 import { createEscort } from '../air/escorts';
 import { spawnBoss } from '../air/boss';
+import { damageBoss } from '../air/combat';
 import { makeInterceptor } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import type { AirReport, PilotRecord, PilotSkills, UfoClass } from '../squad/contract';
@@ -128,6 +130,14 @@ export function installAirHooks(): void {
       const s = handle?.state;
       if (s) spawnBoss(s);
     },
+    /** 모선을 이 무기의 마지막 일격으로 지금 격추한다: 포 부품이면 추락('air-cannon'), 미사일 부품이면 공중 폭파('air-missile') */
+    shootDown(weapon: string): void {
+      const s = handle?.state;
+      if (!s?.boss) return;
+      s.boss.shielded = false;
+      s.boss.hp = 1;
+      damageBoss(s, 1, weapon);
+    },
     /** 성능 측정 fixture: 무적, 발진 중지, 작은 비행체 n 기(죽지 않음), 모선 탄막 최대, 느린 적 탄 shots 발 */
     stress(n: number, shots = 0): void {
       const s = handle?.state;
@@ -233,6 +243,8 @@ export function installAirHooks(): void {
         boss: s.boss ? { hp: s.boss.hp, maxHp: s.boss.maxHp, shielded: s.boss.shielded, phase: s.boss.phase } : null,
         contactLeft: +s.contactLeft.toFixed(2),
         outcome: s.outcome,
+        missileHold: s.missileHold,
+        fall: s.boss?.fall ?? null,
         modules: s.modules.map((m) => ({ id: m.id, charges: m.charges, cooldown: +m.cooldown.toFixed(2) })),
         sprites: h.renderer.spriteInfo(),
       };

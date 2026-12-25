@@ -6,7 +6,7 @@
 // - 번식 억제제(구름)와 전개 장갑판(엄폐판)도 지점을 찍는다. 효과는 gear.ts 에 있다 (결정 101).
 // 사용하는 동안(itemBusy) 그 대원은 사격을 멈춘다. 명령은 commands.ts 큐로 들어와 틱 시작에 적용된다(결정성).
 import { distSq } from '../core/math';
-import { foundryOn, reviveSoldier } from './abilities';
+import { foundryOn, hasteSquad, reviveSoldier } from './abilities';
 import { findItem } from '../content/items';
 import { scaledDamage, suppressTarget } from './combat';
 import { broodTarget, canScan, deployMist, deployPlate, scanAround } from './gear';
@@ -347,9 +347,7 @@ export function useItem(state: RunState, s: Soldier, slot: number, target: { x: 
       } else if (it.itemId === 'combat_stim') {
         s.invuln = Math.max(s.invuln, b.stimInvuln); // 전투 자극제: 자신만 잠시 무적
       } else {
-        // 이동 장비: 분대 전체가 빨라진다. 겹치지 않는다 (묶음 쿨타임이 지속 시간보다 길다)
-        state.squadFx.hasteLeft = b.hasteSec;
-        state.squadFx.hasteMul = it.itemId === 'reflex_stim' ? b.reflexSpeedMul : b.thrustSpeedMul;
+        hasteSquad(state, b.hasteSec, it.itemId === 'reflex_stim' ? b.reflexSpeedMul : b.thrustSpeedMul); // 이동 장비: 분대 전체가 빨라진다
       }
       startCooldown(state, s, it.itemId);
       s.itemBusy = b.throwBusy;

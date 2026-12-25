@@ -1,7 +1,9 @@
-// 분대 배속 규칙 (16 문서 1·2절): 분대 만들기·이름·배속·해체, 분대 혜택 판정, 출격 기록.
+// 분대 배속 규칙 (16 문서 1·2절, 18 문서 2~4절): 분대 만들기·이름·배속·해체, 특기와 분대장, 분대 혜택 판정, 출격 기록과 누적 점수.
 // 분대는 캠페인 내내 남는다. 대원은 한 분대에만 속하고, 어느 분대에도 없으면 예비 인원이다.
 import { SQUAD_EMBLEMS, SQUAD_ROSTER, defaultSquadName, findSquadEmblem, type SquadEmblemId } from '../content/squads';
-import type { MissionReport, RankIndex } from '../squad/contract';
+import { sortiePoints, squadLevel } from '../content/squadLevels';
+import { SQUAD_SPECIALTIES, findSquadSpecialty, type SquadSpecialtyId } from '../content/squadSpecialties';
+import { OFFICER_MIN_RANK, type MissionReport, type RankIndex, type SquadPlan } from '../squad/contract';
 import { squadLeader } from './campaign';
 import type { CampaignState, MetaResult, SquadRecord } from './types';
 
@@ -12,13 +14,18 @@ export function freeEmblem(squads: readonly Pick<SquadRecord, 'emblem'>[]): Squa
   return (SQUAD_EMBLEMS.find((e) => !squads.some((q) => q.emblem === e.id)) ?? SQUAD_EMBLEMS[0]).id;
 }
 
-function emptySquad(serial: number, name: string, emblem: SquadEmblemId): SquadRecord {
-  return { id: `q${serial}`, name, emblem, memberIds: [], sorties: 0, successes: 0, kills: 0, fallenIds: [] };
+/** 아직 아무 분대도 맡지 않은 첫 특기. 특기는 최대 분대 수보다 많다 */
+export function freeSpecialty(squads: readonly { specialty?: unknown }[]): SquadSpecialtyId {
+  return (SQUAD_SPECIALTIES.find((d) => !squads.some((q) => q.specialty === d.id)) ?? SQUAD_SPECIALTIES[0]).id;
+}
+
+function emptySquad(serial: number, name: string, emblem: SquadEmblemId, specialty: SquadSpecialtyId): SquadRecord {
+  return { id: `q${serial}`, name, emblem, memberIds: [], sorties: 0, successes: 0, kills: 0, fallenIds: [], specialty, points: 0 };
 }
 
 /** 첫 분대: 계급 높은 순(같으면 명단 순)으로 정원까지. 새 캠페인과 옛 저장이 함께 쓴다 */
 export function foundingSquads(roster: readonly Ranked[]): Pick<CampaignState, 'squads' | 'nextSquadSerial'> {
-  const first = emptySquad(1, defaultSquadName(1), SQUAD_EMBLEMS[0].id);
+  const first = emptySquad(1, defaultSquadName(1), SQUAD_EMBLEMS[0].id, SQUAD_SPECIALTIES[0].id);
   first.memberIds = roster
     .map((s, i) => ({ s, i }))
     .sort((a, b) => b.s.rank - a.s.rank || a.i - b.i)
@@ -39,7 +46,7 @@ export function createSquad(campaign: CampaignState): MetaResult<{ squadId: stri
   let name = defaultSquadName(c.nextSquadSerial);
   // 플레이어가 다른 분대에 이미 붙인 이름이면 다음 번호로 넘긴다
   for (let n = c.nextSquadSerial + 1; c.squads.some((q) => q.name === name); n++) name = defaultSquadName(n);
-  const squad = emptySquad(c.nextSquadSerial, name, freeEmblem(c.squads));
+  const squad = emptySquad(c.nextSquadSerial, name, freeEmblem(c.squads), freeSpecialty(c.squads));
   c.nextSquadSerial += 1;
   c.squads.push(squad);
   return { ok: true, campaign: c, squadId: squad.id };
@@ -71,6 +78,34 @@ export function setSquadEmblem(campaign: CampaignState, squadId: string, emblemI
   return { ok: true, campaign: c };
 }
 
+/** 특기 바꾸기. 비용이 없고 언제든 바꾼다. 분대마다 다르게 싸우도록 다른 분대와 겹치지 않게 한다 */
+export function setSquadSpecialty(campaign: CampaignState, squadId: string, specialtyId: string): MetaResult {
+  if (!campaign.squads.some((q) => q.id === squadId)) return { ok: false, error: 'unknown_squad' };
+  const def = findSquadSpecialty(specialtyId);
+  if (!def) return { ok: false, error: 'invalid_specialty' };
+  if (campaign.squads.some((q) => q.id !== squadId && q.specialty === def.id)) return { ok: false, error: 'specialty_taken' };
+  const c = structuredClone(campaign);
+  c.squads.find((q) => q.id === squadId)!.specialty = def.id;
+  return { ok: true, campaign: c };
+}
+
+/** 분대장 임명. null 이면 자동(출격한 장교 가운데 계급이 가장 높은 대원)으로 돌린다 */
+export function appointSquadLeader(campaign: CampaignState, squadId: string, soldierId: string | null): MetaResult {
+  const squad = campaign.squads.find((q) => q.id === squadId);
+  if (!squad) return { ok: false, error: 'unknown_squad' };
+  if (soldierId !== null) {
+    const s = campaign.roster.find((x) => x.id === soldierId);
+    if (!s) return { ok: false, error: 'unknown_soldier' };
+    if (!squad.memberIds.includes(soldierId)) return { ok: false, error: 'not_in_squad' };
+    if (s.rank < OFFICER_MIN_RANK) return { ok: false, error: 'not_officer' };
+  }
+  const c = structuredClone(campaign);
+  const q = c.squads.find((x) => x.id === squadId)!;
+  if (soldierId === null) delete q.leaderId;
+  else q.leaderId = soldierId;
+  return { ok: true, campaign: c };
+}
+
 /** 비어 있는 분대만 해체한다. 마지막 한 분대는 남긴다 */
 export function disbandSquad(campaign: CampaignState, squadId: string): MetaResult {
   const squad = campaign.squads.find((q) => q.id === squadId);
@@ -96,9 +131,12 @@ export function assignToSquad(campaign: CampaignState, soldierId: string, squadI
   return { ok: true, campaign: c };
 }
 
-/** 분대에서 뺀다 (복사본에만). 전사·해고·전출 */
+/** 분대에서 뺀다 (복사본에만). 전사·해고·전출. 임명한 분대장이었으면 자동으로 돌아간다 */
 export function leaveSquad(c: CampaignState, soldierId: string): void {
-  for (const q of c.squads) q.memberIds = q.memberIds.filter((id) => id !== soldierId);
+  for (const q of c.squads) {
+    q.memberIds = q.memberIds.filter((id) => id !== soldierId);
+    if (q.leaderId === soldierId) delete q.leaderId;
+  }
 }
 
 // ─── 분대 혜택 ───────────────────────────────────────────
@@ -117,10 +155,18 @@ export interface SquadBenefit {
   outsiders: string[];
 }
 
+type Muster = Pick<SquadRecord, 'id' | 'memberIds' | 'leaderId'>;
+
+/** 이 인원의 분대장: 임명한 장교가 함께 나가면 그 대원, 아니면 계급이 가장 높은 장교 */
+export function musterLeader<T extends Ranked>(squad: Pick<SquadRecord, 'leaderId'> | null | undefined, members: readonly T[]): T | null {
+  const named = squad?.leaderId === undefined ? undefined : members.find((s) => s.id === squad.leaderId && s.rank >= OFFICER_MIN_RANK);
+  return named ?? squadLeader(members);
+}
+
 /** 이 인원으로 나가면 분대 혜택을 받는가. 출격 준비 화면과 출격 규칙이 같은 함수를 쓴다 */
-export function squadBenefit(squads: readonly Pick<SquadRecord, 'id' | 'memberIds'>[], members: readonly Ranked[]): SquadBenefit {
+export function squadBenefit(squads: readonly Muster[], members: readonly Ranked[]): SquadBenefit {
   if (members.length === 0) return { status: 'empty', squadId: null, leaderId: null, outsiders: [] };
-  let main: Pick<SquadRecord, 'id' | 'memberIds'> | null = null;
+  let main: Muster | null = null;
   let most = 0;
   for (const q of squads) {
     const n = members.filter((s) => q.memberIds.includes(s.id)).length;
@@ -132,17 +178,37 @@ export function squadBenefit(squads: readonly Pick<SquadRecord, 'id' | 'memberId
   if (!main) return { status: 'reserve', squadId: null, leaderId: null, outsiders: members.map((s) => s.id) };
   const outsiders = members.filter((s) => !main.memberIds.includes(s.id)).map((s) => s.id);
   if (outsiders.length > 0) return { status: 'mixed', squadId: main.id, leaderId: null, outsiders };
-  const leader = squadLeader(members);
+  const leader = musterLeader(main, members);
   return { status: leader ? 'active' : 'no_officer', squadId: main.id, leaderId: leader?.id ?? null, outsiders };
+}
+
+/**
+ * 이 인원으로 나갈 때 작전에 들고 가는 특기와 누적 레벨 (18 문서 2·3절). 한 분대로만 나가면 장교가 없어도 들고 간다.
+ * 다른 분대나 예비 인원이 섞이면 null
+ */
+export function squadPlan(squads: readonly SquadRecord[], benefit: SquadBenefit): SquadPlan | null {
+  if (benefit.status !== 'active' && benefit.status !== 'no_officer') return null;
+  const q = squads.find((x) => x.id === benefit.squadId);
+  return q ? { squadId: q.id, name: q.name, emblem: q.emblem, specialty: q.specialty, level: squadLevel(q.points) } : null;
 }
 
 // ─── 출격 기록 ───────────────────────────────────────────
 
+/** 작전 한 번으로 늘어난 누적 점수 */
+export interface SquadGrowth {
+  squadId: string;
+  gained: number;
+  pointsBefore: number;
+  pointsAfter: number;
+  levelBefore: number;
+  levelAfter: number;
+}
+
 /**
  * 작전 결과를 분대 기록에 적는다 (복사본에만, 전사자가 분대에서 빠지기 전에 부른다).
- * 출격·성공은 가장 많은 인원을 보낸 분대에, 처치·전사자는 그 대원의 소속 분대에 쌓인다.
+ * 출격·성공·누적 점수는 가장 많은 인원을 보낸 분대에, 처치·전사자는 그 대원의 소속 분대에 쌓인다.
  */
-export function recordSortie(c: CampaignState, report: Pick<MissionReport, 'outcome' | 'soldiers'>): SquadBenefit {
+export function recordSortie(c: CampaignState, report: Pick<MissionReport, 'outcome' | 'soldiers' | 'squadLevel'>): { benefit: SquadBenefit; growth: SquadGrowth | null } {
   const members = report.soldiers.flatMap((r) => c.roster.filter((s) => s.id === r.id));
   const benefit = squadBenefit(c.squads, members);
   const main = c.squads.find((q) => q.id === benefit.squadId);
@@ -150,6 +216,7 @@ export function recordSortie(c: CampaignState, report: Pick<MissionReport, 'outc
     main.sorties += 1;
     if (report.outcome === 'success') main.successes += 1;
   }
+  const growth = main ? addPoints(main, sortiePoints({ battleLevel: report.squadLevel, outcome: report.outcome, mixed: benefit.status === 'mixed' })) : null;
   for (const r of report.soldiers) {
     const own = squadOf(c.squads, r.id);
     if (!own) continue;
@@ -159,5 +226,12 @@ export function recordSortie(c: CampaignState, report: Pick<MissionReport, 'outc
       leaveSquad(c, r.id);
     }
   }
-  return benefit;
+  return { benefit, growth };
+}
+
+function addPoints(q: SquadRecord, gained: number): SquadGrowth | null {
+  if (gained <= 0) return null;
+  const pointsBefore = q.points;
+  q.points += gained;
+  return { squadId: q.id, gained, pointsBefore, pointsAfter: q.points, levelBefore: squadLevel(pointsBefore), levelAfter: squadLevel(q.points) };
 }

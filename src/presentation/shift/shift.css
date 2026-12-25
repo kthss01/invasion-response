@@ -121,9 +121,8 @@
 }
 
 /* ---------- 전술 고르기 ---------- */
-/* 목표 줄·무전·분대 카드보다 위에 깐다 (테스트 모드 도구 막대는 60 이라 그대로 쓸 수 있다) */
+/* 층은 .screen(style.css)이 정한다: 목표 줄·무전·분대 카드보다 위, 테스트 모드 도구 막대(60)보다 아래 */
 .screen.shift-picking {
-  z-index: 4;
   /* 전투 중에 처음 뜨는 창이라 그라데이션을 쓰지 않는다 (04-performance "첫 사용 끊김") */
   background: rgba(3, 5, 7, 0.72);
 }
@@ -153,6 +152,8 @@
   display: flex;
   justify-content: center;
   gap: 12px;
+  /* 다시 뽑을 때 카드가 뒤집히는 깊이 */
+  perspective: 900px;
 }
 
 .shift-card {
@@ -191,7 +192,152 @@
   font-size: 19px;
 }
 
+/* 작전 변경 (누적 레벨 5부터의 혜택): 분대 표식, 남은 횟수 칸, 단축키 */
+.shift-reroll {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px auto 0;
+  padding: 7px 12px 7px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink-1);
+  background: var(--surface-2);
+  border: 1px solid var(--edge-2);
+  border-left: 3px solid var(--squad);
+  cursor: pointer;
+}
+
+.shift-reroll.spent {
+  visibility: hidden;
+}
+
+.shift-reroll .sq-emblem,
+.shift-squad .sq-emblem {
+  width: 27px;
+  height: 27px;
+  image-rendering: pixelated;
+}
+
+.shift-reroll-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shift-reroll-words b {
+  font-size: var(--fs-strong);
+}
+
+.shift-reroll-words small {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+
+.shift-reroll-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shift-reroll-left i {
+  width: 12px;
+  height: 12px;
+  background: #0d1620;
+  border: 2px solid var(--squad);
+  box-sizing: border-box;
+}
+
+.shift-reroll-left i.on {
+  background: var(--squad);
+}
+
+.shift-reroll-left em {
+  margin-left: 4px;
+  font: 700 var(--fs-small) / 1 var(--mono);
+  font-style: normal;
+  color: var(--ink-1);
+}
+
+/* ---------- 분대 줄: 표식, 이름, 누적 레벨, 이 고르기에 걸린 혜택 ---------- */
+.shift-squad {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: -4px 0 12px;
+  font-size: var(--fs-small);
+  color: var(--ink-1);
+}
+
+.shift-squad-level {
+  padding: 1px 6px;
+  font: 800 var(--fs-label) / 16px var(--mono);
+  color: #0b0f12;
+  background: var(--squad);
+}
+
+.shift-perk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 0;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-2);
+}
+
+.shift-perk em {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  font-style: normal;
+  font-weight: 800;
+  font-size: var(--fs-label);
+  color: #0b0f12;
+  background: var(--squad);
+}
+
+.shift-perk small {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+
+/* 혜택으로 나온 카드: 윗선이 분대 색이고 그림 위에 꼬리표가 붙는다 */
+.shift-card.perk {
+  border-top-color: var(--squad);
+}
+
+.shift-tag {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 1px 7px;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 18px;
+  color: #0b0f12;
+  background: var(--squad);
+  box-shadow: 0 0 0 1px #000;
+}
+
+/* 분대가 들고 시작한 전술 칸 (분대 레벨 칸) */
+.shift-slot.innate {
+  box-shadow: inset 0 -2px 0 var(--squad, var(--c-ally));
+}
+
+.shift-reroll:hover,
+.shift-reroll:focus-visible {
+  border-color: var(--c-action);
+}
+
+.shift-reroll.hidden {
+  display: none;
+}
+
 .shift-name kbd,
+.shift-reroll kbd,
 .shift-keys kbd {
   padding: 1px 8px;
   font: 700 15px/20px var(--mono);

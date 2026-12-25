@@ -71,6 +71,19 @@ if (before) {
   process.exit(failed > 0 || errors.length > 0 ? 1 : 0);
 }
 
+// ---------- 병영의 진급 띠: 큰 장면 두 장, 누르면 바로 정하지 않고 확인을 거친다 ----------
+const promo = '.base-screen:not(.hidden) .promotion';
+const band = await page.evaluate((sel) => {
+  const root = document.querySelector(sel);
+  return { cards: root?.querySelectorAll('.promo-choice').length, scenes: root?.querySelectorAll('.promo-choice canvas.scene-pic:not([data-missing])').length, confirm: root?.querySelector('.promo-confirm')?.hidden };
+}, promo);
+check('진급 띠: 능력 카드 2장에 장면, 확인 줄은 숨김', band.cards === 2 && band.scenes === 2 && band.confirm === true, JSON.stringify(band));
+await page.locator(`${promo} .promo-choice[data-ability="sniper_far_sight"]`).click();
+const held = await page.evaluate((id) => window.__slCamp.campaign.roster.find((s) => s.id === id).abilities, sniperId);
+check('진급 카드를 눌러도 아직 정해지지 않고 확인 줄이 뜬다', !held.includes('sniper_far_sight') && (await page.locator(`${promo} .promo-confirm-btn`).isVisible()), JSON.stringify(held));
+await page.locator(`${promo} .promo-cancel`).click();
+check('진급 확인 취소', !(await page.locator(`${promo} .promo-confirm-btn`).isVisible()));
+
 // ---------- 병영 → 스킬 트리 ----------
 const tree = '.skilltree-overlay:not(.hidden) .skilltree';
 await page.locator('.base-screen:not(.hidden) .open-skilltree').click();
@@ -87,6 +100,16 @@ check(
   JSON.stringify(t1),
 );
 check('스킬 트리: 가로 스크롤 없음 (1366)', await noHScroll());
+// 칸마다 장면이 있고(18 문서 7절), 갈래마다 다섯 칸 눈금에 별 둘, 창 안에 세로 스크롤 없이 들어온다
+const pics = await page.evaluate((sel) => {
+  const root = document.querySelector(sel);
+  return {
+    scenes: root.querySelectorAll('.st-cell canvas.scene-pic:not([data-missing])').length,
+    gauges: [...root.querySelectorAll('.st-line .st-gauge')].map((g) => `${g.querySelectorAll('i').length}/${g.querySelectorAll('i.star').length}/${g.querySelectorAll('i.on').length}`).join(),
+    fits: root.scrollHeight <= root.clientHeight + 1 && root.getBoundingClientRect().bottom <= innerHeight,
+  };
+}, tree);
+check('트리 칸 12장 모두 장면, 갈래 눈금 5칸·별 2개(한 발 처치 1개 고름), 세로 스크롤 없음', pics.scenes === 12 && pics.gauges === '5/2/1,5/2/0' && pics.fits, JSON.stringify(pics));
 // 지금 고를 수 있는 칸 상세: 발동·총기 궁합·바뀌는 수치
 await page.locator(`${tree} .st-cell[data-ability="sniper_far_sight"]`).click();
 const d1 = await page.evaluate((sel) => document.querySelector(`${sel} .st-detail`).textContent, tree);

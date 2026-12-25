@@ -13,7 +13,7 @@ import { GUN_CRAFT_COST, findGun, gunAllowed, gunItemId, isGunId, isTargetPriori
 import type { FacilityId } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { AIR_MISSILES, DEFAULT_AIR_MISSILE, DEFAULT_AIR_WEAPON, PILOT_SKILL_EFFECT } from '../content/aircraft';
-import { startingInterceptors } from './air';
+import { metUfoClasses, startingInterceptors, ufoSightKey } from './air';
 import { INTERCEPTOR_ORDERS } from '../content/ufos';
 import { PILOT_LOG_MAX, startingPilots } from './pilots';
 import { findPerk } from '../content/pilotPerks';
@@ -25,11 +25,11 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import { RESCUE_MISSION, findAptitude } from '../content/rescue';
 import { validateEnhance, validateEnhanceJobs } from './saveEnhance';
-import { validateFatigue, validateRecruitOrder, validateSquads } from './saveSquads';
+import { migrateSquadsV18, validateFatigue, validateRecruitOrder, validateSquads } from './saveSquads';
 import { foundingSquads } from './squads';
 import type { CampaignState, InterceptorLoss, LeftBehind, MemorialEntry, MissionLogEntry, RescueCandidate, RescueState, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
@@ -41,7 +41,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 17: 분대 배속 squads, 대원 피로 SoldierRecord.fatigue, 일반 모집 recruitOrder (16 문서). 16: 대원 강화 상태 SoldierRecord.enhance 와 강화 작업 enhanceJobs (강화 병사 09). 15: 구조 후보와 구조 요청 일정 rescue (결정 50). 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 18: 분대 특기 specialty, 누적 점수 points, 임명한 분대장 leaderId (18 문서). 17: 분대 배속 squads, 대원 피로 SoldierRecord.fatigue, 일반 모집 recruitOrder (16 문서). 16: 대원 강화 상태 SoldierRecord.enhance 와 강화 작업 enhanceJobs (강화 병사 09). 15: 구조 후보와 구조 요청 일정 rescue (결정 50). 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -117,6 +117,11 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
     const c = v16.campaign as Json;
     const roster = Array.isArray(c.roster) ? (c.roster as Pick<SoldierRecord, 'id' | 'rank'>[]) : [];
     return { ...v16, schemaVersion: 17, campaign: { ...c, ...foundingSquads(roster), recruitOrder: null } };
+  },
+  // 17 → 18: 분대 특기와 누적 점수 (18 문서) — 지금까지의 출격 기록을 점수로 바꾼다. 분대장은 선택 필드라 자동에서 시작한다
+  17: (v17) => {
+    const c = v17.campaign as Json;
+    return { ...v17, schemaVersion: 18, campaign: { ...c, squads: migrateSquadsV18(c.squads) } };
   },
 };
 
@@ -363,6 +368,8 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
   let campaign: CampaignState;
   try {
     campaign = validateCampaign(migrated.campaign, repaired);
+    // 비행체의 조우 기록은 17 → 18 무렵에 생겼다. 옛 저장은 남은 기록에서 마주친 급을 채워, 격추했던 급이 "처음 보는 급"이 되지 않게 한다
+    if (version < UFO_SIGHT_VERSION) noteMetUfos(campaign);
     // 관문이 이미 채워졌는데 스토리 작전이 없는 저장(갱신 누락 시절의 저장 포함)을 불러오면 바로 스토리 작전을 만든다
     refreshMissions(campaign, false);
   } catch (e) {
@@ -376,6 +383,16 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
     migratedFrom: version === currentVersion ? null : version,
     repaired,
   };
+}
+
+/** 이 형식보다 낮은 저장에는 비행체의 조우 기록이 없다 */
+const UFO_SIGHT_VERSION = 18;
+
+/** 마주친 비행체의 급을 조우 기록에 적는다. 파일럿의 출격 기록은 12번까지만 남으므로 이전할 때 옮겨 둔다. 검증을 마친 캠페인에 쓴다 */
+function noteMetUfos(c: CampaignState): void {
+  const known = new Set(c.encountered ?? []);
+  const fresh = [...metUfoClasses(c)].map(ufoSightKey).filter((k) => !known.has(k));
+  if (fresh.length > 0) c.encountered = [...known, ...fresh];
 }
 
 // ─── 검증 ───────────────────────────────────────────────
@@ -451,7 +468,7 @@ function validateOffer(v: unknown, path: string): MissionOffer {
     seed: count(o.seed, `${path}.seed`),
   };
   if (o.chapterId !== undefined) offer.chapterId = str(o.chapterId, `${path}.chapterId`);
-  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'abduction', 'terror', 'council', 'landed', 'supply', 'salvage', 'rescue'] as const, `${path}.origin`);
+  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'debris', 'abduction', 'terror', 'council', 'landed', 'supply', 'salvage', 'rescue'] as const, `${path}.origin`);
   if (o.regionId !== undefined) {
     offer.regionId = str(o.regionId, `${path}.regionId`);
     if (!findStrategyRegion(offer.regionId)) fail(`${path}.regionId`);
@@ -916,6 +933,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       missionNumber: count(m.missionNumber, `${p}.missionNumber`),
     };
     if (m.nickname !== undefined) entry.nickname = str(m.nickname, `${p}.nickname`);
+    const enhance = validateEnhance(c, m.enhance, `${p}.enhance`, entry.name, repaired);
+    if (enhance) entry.enhance = enhance;
     c.memorial.push(entry);
   });
 

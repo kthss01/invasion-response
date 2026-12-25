@@ -45,7 +45,7 @@ for (let i = 0; i < rounds; i++) {
           const t = near[3] ?? c;
           const cast = (abilityId, radius) => ({ type: 'psiCast', index: 2, abilityId, reason: 'swarm', x: c.x, y: c.y, tx: t.x, ty: t.y, radius, targets: 1, resisted: 0 });
           const m = s.squad[1];
-          sl.app.renderer.handleEvents([[cast('psi_rupture', 0), { type: 'mechPunch', index: 1, x: m.x + 40, y: m.y, radius: 60 }], [cast('psi_dread', 190), { type: 'mechShock', index: 1, x: m.x, y: m.y, radius: 120 }], [cast('psi_courage', 170), { type: 'psiWardBlocked', x: p.x + 150, y: p.y, dash: false }]][k++ % 3]);
+          sl.app.renderer.handleEvents([[cast('psi_rupture', 0), { type: 'mechPunch', index: 1, x: m.x + 40, y: m.y, radius: 60, x0: m.x - 130, y0: m.y, dirX: 1, dirY: 0, width: 36 }], [cast('psi_dread', 190), { type: 'mechShock', index: 1, x: m.x, y: m.y, radius: 120, sec: 1.8, arcs: [near.slice(0, 5).flatMap((e) => [e.x, e.y]), near.slice(5, 10).flatMap((e) => [e.x, e.y])].filter((a) => a.length >= 4) }], [cast('psi_courage', 170), { type: 'psiWardBlocked', x: p.x + 150, y: p.y, dash: false }]][k++ % 3]);
         };
         beat();
         timer = setInterval(beat, 400);

@@ -8,7 +8,7 @@ import { SHIFT } from '../content/survivorShift';
 import type { SpawnKind } from '../content/balance';
 import { distSq } from '../core/math';
 import { enemyFx } from './abilities';
-import { blastPush } from './crowdControl';
+import { blastPush, isWarded } from './crowdControl';
 import { squadGunStats } from './gunStats';
 import type { Enemy, HordeShockCause, RunState, Soldier } from './state';
 
@@ -44,7 +44,7 @@ export function reliefBoss(state: RunState): Enemy | null {
 export function reliefTarget(state: RunState, s: Soldier): Enemy | null {
   if (cfg.focusShare <= 0) return null;
   const boss = reliefBoss(state);
-  if (!boss || boss.suppressed || (boss.ai?.wardLeft ?? 0) > 0) return null; // 흰빛 막에는 사격이 듣지 않는다
+  if (!boss || boss.suppressed || isWarded(boss)) return null; // 흰빛 막에는 사격이 듣지 않는다
   const range = squadGunStats(state.balance, s.gun).range;
   let men = 0;
   let before = 0;

@@ -1,7 +1,7 @@
 // 공중전 시뮬레이션 진입점. 시스템 실행 순서를 이 파일 한 곳에서 관리한다.
 // 사용: const s = createAirRun(launch); 매 고정 틱 setAirInput(s, x, y); stepAir(s);
 // 조준 setAirAim(s, 각|null), 부스트 setAirBoost(s, 누름), 회피 기동 airRoll(s).
-// 능동 모듈은 useModule(s, key), 대형 미사일은 fireMissile(s), 편대 명령은 setWingOrder(s, 명령), 철수는 abortAir(s).
+// 능동 모듈은 useModule(s, key), 대형 미사일은 fireMissile(s), 미사일 보류는 toggleMissileHold(s), 편대 명령은 setWingOrder(s, 명령), 철수는 abortAir(s).
 // 런 안 레벨업은 없다(결정 47). s.craft[0] 이 언제나 지금 플레이어가 모는 기체다(결정 56 편대).
 // s.phase === 'ended' 가 되면 s.report (AirReport) 를 메타에 넘긴다.
 import { normalizeInput } from '../core/math';
@@ -18,9 +18,9 @@ import { updateWing } from './wing';
 
 export { createAirRun, type AirState } from './state';
 export { useModule, airRoll } from './craft';
-export { fireMissile } from './missiles';
+export { fireMissile, toggleMissileHold } from './missiles';
 export { setWingOrder } from './wing';
-export { skipAirCrash, bossCrashView } from './crash';
+export { skipAirCrash, bossBreakupView, bossCrashView } from './crash';
 
 /** 이동 입력 (대각선은 길이 1로 보정) */
 export function setAirInput(state: AirState, x: number, y: number): void {
@@ -149,6 +149,7 @@ export function buildAirReport(state: AirState): AirReport {
   const outcome = state.outcome ?? 'aborted';
   const bossHpFracAfter = outcome === 'shotDown' ? 0 : b ? b.hp / b.maxHp : state.bossHpFracStart;
   const disruptorKill = outcome === 'shotDown' && state.stats.lastBossHitBy === 'air-disruptor';
+  const site = { ufoClass: state.ufo.id, missionKind: 'recover' as const };
   return {
     contactId: state.launch.contact.id,
     interceptorId: c.id,
@@ -158,15 +159,13 @@ export function buildAirReport(state: AirState): AirReport {
     escortKills: state.stats.escortKills,
     damageTaken: state.stats.damageTaken,
     disruptorKill,
+    // 공중 폭파면 부품이 남은 선체가 없다 (salvageFrac 0). 잔해 회수 미션의 보상은 메타가 등급별 표에서 정한다
     crashSite:
-      outcome === 'shotDown'
-        ? {
-            ufoClass: state.ufo.id,
-            missionKind: 'recover',
-            expiresInHours: AIR_RUN.crashExpiresHours,
-            salvageFrac: disruptorKill ? 1 : 0.5,
-          }
-        : null,
+      outcome !== 'shotDown'
+        ? null
+        : b?.fall === 'breakup'
+          ? { ...site, expiresInHours: AIR_RUN.debrisExpiresHours, salvageFrac: 0, breakup: true }
+          : { ...site, expiresInHours: AIR_RUN.crashExpiresHours, salvageFrac: disruptorKill ? 1 : 0.5 },
     timeSec: +state.time.toFixed(2),
     pilotId: c.pilot?.id ?? null,
     crew: crew.map(crewResult),

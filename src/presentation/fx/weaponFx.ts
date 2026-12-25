@@ -8,6 +8,7 @@ import { PIXEL, TIER_FX, type WeaponKind } from '../../content/visuals';
 import type { Projectile, ProjectileKind, RunState } from '../../simulation/state';
 import type { WeaponTier } from '../../squad/contract';
 import { linkTracer } from '../squadFireFx';
+import { shotStyle, type ShotStyle } from './classFx';
 import { snapPx, zigzag, type FxKit } from './kit';
 import { fxRand, fxRange } from './rand';
 import { fxLimits } from './settings';
@@ -19,6 +20,11 @@ const BEAM_FADE = 0.28;
 const MAX_BEAMS = 10;
 const MAX_CONES = 8;
 const CONE_LIFE = 0.12;
+/** 쌍발의 두 줄 사이 (가운데에서 한쪽까지, wu) */
+const LANE_GAP = 4;
+/** 굵은 줄기(대구경 산탄의 알, 탄막의 예광탄) 길이 배율과 탄막 예광탄 길이 (wu) */
+const BUCK_LEN = 2.6;
+const SWEEP_LEN = 46;
 /** 산탄 근거리 충격으로 보는 거리 (wu) */
 export const SHOTGUN_CLOSE = 120;
 
@@ -109,6 +115,10 @@ interface Beam {
   pr: Projectile | null;
   linked: boolean;
   fade: number;
+  /** 쌍발의 어느 줄인가 (없으면 한 줄) */
+  lane: 0 | 1 | -1;
+  /** 정밀 사수의 강화 사격: 더 굵고 희고 오래 남는다 */
+  strong: boolean;
 }
 
 interface Cone {
@@ -117,6 +127,10 @@ interface Cone {
   angle: number;
   tier: WeaponTier;
   life: number;
+  /** 부채의 반각(rad)과 굵기 배율, 겹 수. 대구경 산탄은 좁고 굵게, 넓은 살포는 넓게 두 겹 */
+  half: number;
+  thick: number;
+  rings: number;
 }
 
 export class WeaponFx {
@@ -125,6 +139,8 @@ export class WeaponFx {
   readonly beams: Beam[] = [];
   readonly cones: Cone[] = [];
   private readonly segs: Record<WeaponTier, number[]> = { conventional: [], laser: [], pulse: [] };
+  private readonly fat: Record<WeaponTier, number[]> = { conventional: [], laser: [], pulse: [] };
+  private readonly styles: (ShotStyle | null)[] = [];
   /** 검증용 집계 */
   readonly stats = { impacts: 0, pierces: 0, casings: 0 };
 
@@ -142,7 +158,8 @@ export class WeaponFx {
     for (let i = this.cones.length - 1; i >= 0; i--) if ((this.cones[i].life -= dt) <= 0) this.cones.splice(i, 1);
   }
 
-  fired(kind: ProjectileKind, tier: WeaponTier, owner: number, x: number, y: number, dx: number, dy: number): void {
+  /** style = 쏜 대원의 능력이 바꾸는 모습 (없으면 기본) */
+  fired(kind: ProjectileKind, tier: WeaponTier, owner: number, x: number, y: number, dx: number, dy: number, style: ShotStyle | null = null): void {
     const kit = this.kit;
     const w = fxWeaponOf(kind);
     if (kind === 'rocket') {
@@ -155,11 +172,15 @@ export class WeaponFx {
     const mx = x + dx * 24;
     const my = y + dy * 24;
     if (w === 'sniper') {
-      if (this.beams.length >= MAX_BEAMS) this.beams.shift();
-      this.beams.push({ owner, x0: mx, y0: my, x1: mx, y1: my, dirX: dx, dirY: dy, tier, pr: null, linked: false, fade: BEAM_FADE });
+      // 쌍발이면 두 줄을 따로 그린다 (두 탄은 거의 같은 자리를 난다)
+      for (const lane of style?.twin ? ([1, -1] as const) : ([0] as const)) {
+        if (this.beams.length >= MAX_BEAMS) this.beams.shift();
+        this.beams.push({ owner, x0: mx, y0: my, x1: mx, y1: my, dirX: dx, dirY: dy, tier, pr: null, linked: false, fade: BEAM_FADE, lane, strong: false });
+      }
       kit.smoke(mx, my, 9, 0.45, tier === 'conventional' ? '#9a958c' : TIER_FX[tier].round, 0.28, dx * 30, dy * 30);
     } else if (w === 'shotgun') {
-      if (this.cones.length < MAX_CONES) this.cones.push({ x: mx, y: my, angle: Math.atan2(dy, dx), tier, life: CONE_LIFE });
+      const shape = style?.buck ? { half: 0.26, thick: 1.8, rings: 1 } : style?.wide ? { half: 0.72, thick: 0.8, rings: 2 } : { half: 0.42, thick: 1, rings: 1 };
+      if (this.cones.length < MAX_CONES) this.cones.push({ x: mx, y: my, angle: Math.atan2(dy, dx), tier, life: CONE_LIFE, ...shape });
       if (tier === 'conventional') kit.smoke(mx, my, 10, 0.4, '#8c877e', 0.3, dx * 45, dy * 45);
     }
     this.eject(w, tier, x + dx * 6, y + dy * 6, dx, dy);
@@ -245,7 +266,10 @@ export class WeaponFx {
     for (const b of this.beams) {
       if (!b.linked) {
         b.linked = true;
-        b.pr = linkTracer(state.projectiles, b.owner, (p) => this.beams.some((o) => o !== b && o.pr === p));
+        const taken = (p: Projectile): boolean => this.beams.some((o) => o !== b && o.pr === p);
+        b.pr = b.lane === 0 ? linkTracer(state.projectiles, b.owner, taken) : linkLane(state.projectiles, b.owner, b.lane, taken);
+        b.strong = b.pr?.enhanced === true;
+        if (b.strong) b.fade = BEAM_FADE * 1.6;
         if (!b.pr) {
           b.x1 = b.x0 + b.dirX * 130;
           b.y1 = b.y0 + b.dirY * 130;
@@ -260,17 +284,29 @@ export class WeaponFx {
 
   /** 탄 궤적: 단계별로 모아 한 번에 긋는다 */
   drawTrails(ctx: CanvasRenderingContext2D, state: RunState): void {
-    for (const t of TIERS) this.segs[t].length = 0;
+    for (const t of TIERS) this.segs[t].length = this.fat[t].length = 0;
+    // 총 쏘는 모습을 바꾸는 능력 (대구경 산탄, 넓은 살포, 탄막): 대원마다 한 번만 살핀다
+    this.styles.length = 0;
+    for (const s of state.squad) this.styles[s.index] = s.abilityStates.length > 0 ? shotStyle(s) : null;
     for (const pr of state.projectiles) {
       const w = fxWeaponOf(pr.kind);
       if (!w || !this.kit.visible(pr.x, pr.y, 0)) continue;
-      const len = TRAIL_LEN[w][pr.tier];
+      let len = TRAIL_LEN[w][pr.tier];
       if (len === 0) continue;
+      const st = pr.owner >= 0 ? this.styles[pr.owner] : null;
       const sp = Math.hypot(pr.vx, pr.vy) || 1;
-      this.segs[pr.tier].push(pr.x - (pr.vx / sp) * len, pr.y - (pr.vy / sp) * len, pr.x, pr.y);
+      let segs = this.segs[pr.tier];
+      if (st && w === 'shotgun' && st.buck) {
+        len *= BUCK_LEN;
+        segs = this.fat[pr.tier];
+      } else if (st && w === 'mg' && st.sweep) {
+        len = SWEEP_LEN;
+        segs = this.fat[pr.tier];
+      }
+      segs.push(pr.x - (pr.vx / sp) * len, pr.y - (pr.vy / sp) * len, pr.x, pr.y);
     }
     for (const b of this.beams) {
-      const k = b.pr ? 1 : Math.max(0, b.fade / BEAM_FADE);
+      const k = b.pr ? 1 : Math.max(0, b.fade / (b.strong ? BEAM_FADE * 1.6 : BEAM_FADE));
       this.drawBeam(ctx, b, k);
     }
     for (const t of TIERS) {
@@ -291,27 +327,50 @@ export class WeaponFx {
       ctx.lineWidth = t === 'laser' ? 2.5 : 2;
       ctx.stroke();
     }
+    // 굵은 줄기: 대구경 산탄의 알과 탄막의 예광탄. 흰 심을 넣어 보통 탄과 한눈에 갈린다
+    for (const t of TIERS) {
+      const s = this.fat[t];
+      if (s.length === 0) continue;
+      ctx.beginPath();
+      for (let i = 0; i < s.length; i += 4) {
+        ctx.moveTo(s[i], s[i + 1]);
+        ctx.lineTo(s[i + 2], s[i + 3]);
+      }
+      ctx.strokeStyle = TIER_FX[t].glow;
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.strokeStyle = TIER_FX[t].round;
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
     for (const c of this.cones) this.drawCone(ctx, c);
   }
 
   private drawBeam(ctx: CanvasRenderingContext2D, b: Beam, k: number): void {
     if (k <= 0 || Math.hypot(b.x1 - b.x0, b.y1 - b.y0) < 4) return;
     const fx = TIER_FX[b.tier];
+    // 쌍발: 두 줄을 옆으로 비켜 긋는다
+    const ox = -b.dirY * b.lane * LANE_GAP;
+    const oy = b.dirX * b.lane * LANE_GAP;
+    const big = b.strong ? 1.5 : b.lane !== 0 ? 0.8 : 1;
     ctx.beginPath();
-    if (b.tier === 'pulse') zigzag(ctx, b.x0, b.y0, b.x1, b.y1, 6 * (1.2 - k * 0.6));
+    if (b.tier === 'pulse') zigzag(ctx, b.x0 + ox, b.y0 + oy, b.x1 + ox, b.y1 + oy, 6 * (1.2 - k * 0.6));
     else {
-      ctx.moveTo(b.x0, b.y0);
-      ctx.lineTo(b.x1, b.y1);
+      ctx.moveTo(b.x0 + ox, b.y0 + oy);
+      ctx.lineTo(b.x1 + ox, b.y1 + oy);
     }
     ctx.globalAlpha = k;
     ctx.strokeStyle = fx.glow;
-    ctx.lineWidth = 9 * k + 2;
+    ctx.lineWidth = (9 * k + 2) * big;
     ctx.stroke();
     ctx.strokeStyle = fx.round;
-    ctx.lineWidth = 4 * k + 0.5;
+    ctx.lineWidth = (4 * k + 0.5) * big;
     ctx.stroke();
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5 * k;
+    ctx.lineWidth = (b.strong ? 3 : 1.5) * k;
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
@@ -322,10 +381,22 @@ export class WeaponFx {
     const fx = TIER_FX[c.tier];
     ctx.globalAlpha = 0.7 * (1 - t);
     ctx.strokeStyle = fx.round;
-    ctx.lineWidth = 5 * (1 - t) + 1;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, 10 + 38 * t, c.angle - 0.42, c.angle + 0.42);
-    ctx.stroke();
+    ctx.lineWidth = (5 * (1 - t) + 1) * c.thick;
+    for (let k = 0; k < c.rings; k++) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, (10 + 38 * t) * (c.thick > 1 ? 1.3 : 1) * (1 - k * 0.38), c.angle - c.half, c.angle + c.half);
+      ctx.stroke();
+    }
     ctx.globalAlpha = 1;
   }
+}
+
+/** 쌍발의 한 줄(lane)에 해당하는, 그 대원이 가장 최근에 쏜 살아 있는 탄 (다른 줄이 잡은 탄은 건너뛴다) — 순수 함수 */
+export function linkLane(projectiles: readonly Projectile[], owner: number, lane: 1 | -1, taken: (p: Projectile) => boolean): Projectile | null {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    if (p.owner !== owner || !p.alive || p.lane !== lane || taken(p)) continue;
+    return p;
+  }
+  return null;
 }

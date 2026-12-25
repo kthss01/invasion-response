@@ -4,6 +4,7 @@
 // 내부 ID(EnemyKind/WeaponId/UpgradeId)는 바꾸지 않는다.
 import type { ClassId, MaterialId, MissionKind, RankIndex, WeaponTier } from '../squad/contract';
 import { BALANCE, type EnemyKind, type UpgradeId, type WeaponId } from './balance';
+import { DEBRIS_GOAL } from './debrisMission';
 import { findEnemyResearch } from './research';
 import type { AlienKind, AlienSkin, CrowdKind, LootKind } from './visuals';
 
@@ -232,7 +233,7 @@ export const MISSION_KIND_NAMES: Record<MissionKind, string> = {
 };
 
 export const MISSION_KIND_GOALS: Record<MissionKind, string> = {
-  recover: '잔해를 회수한 뒤 후송 지점으로 탈출',
+  recover: '흩어진 조각을 회수한 뒤 후송 지점으로 탈출',
   rescue: '민간인을 찾아 호위한 뒤 후송 지점으로 탈출',
   destroy: '적을 내보내는 구조물 3곳을 파괴한 뒤 후송 지점으로 탈출',
   capture: '지휘 개체를 무력화·확보한 뒤 후송 지점으로 탈출',
@@ -242,5 +243,8 @@ export const MISSION_KIND_GOALS: Record<MissionKind, string> = {
   raid: '제어반 2곳을 꺼 조종실을 열고 지휘 개체를 쓰러뜨린 뒤 착륙장으로 탈출',
   defuse: '전원 장치 5곳 중 3곳을 끄고 본체를 멈춘 뒤 탈출',
 };
+
+/** 작전의 목표 한 줄. 잔해 지대(origin 'debris')는 조각을 다 모으지 않아도 된다 */
+export const missionGoal = (m: { kind: MissionKind; origin?: string }): string => (m.origin === 'debris' ? DEBRIS_GOAL : MISSION_KIND_GOALS[m.kind]);
 
 export const DIFFICULTY_NAMES: Record<1 | 2 | 3, string> = { 1: '보통', 2: '어려움', 3: '매우 어려움' };

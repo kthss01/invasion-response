@@ -16,6 +16,7 @@ import {
   launchBlocker,
   launchSatellite,
   load,
+  missionExtraRewards,
   newCampaign,
   pilotOf,
   nowHour,
@@ -27,6 +28,7 @@ import {
   save,
   type CampaignState,
   type MissionDebrief,
+  ufoSightKey,
 } from '../meta';
 import { BaseScreen } from '../presentation/base/baseScreen';
 import { bindBaseActions, campaignToBaseVm, campaignToDefeatView, completionNotices } from '../presentation/base/campaignAdapter';
@@ -40,6 +42,8 @@ import { TitleScreen } from '../presentation/title/titleScreen';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from '../presentation/title/model';
 import { applyAudioSettings, MOCK_CREDITS, settingsFromAudio } from '../presentation/title/preview';
 import { campaignSetupView, type CampaignSetupChoice } from '../presentation/title/setup';
+import { rosterSubject } from '../presentation/base/viewParts';
+import { savePictures } from '../presentation/title/saveView';
 import { soldierPortrait } from '../presentation/sprites';
 import { fieldLoot } from '../simulation/loot';
 import { buildMissionReport } from '../simulation/report';
@@ -65,7 +69,7 @@ import {
   pruneAlerts,
   regionName,
   returnAlerts,
-  ufoName,
+  interceptTarget,
   type CommandClock,
 } from './commandAdapter';
 
@@ -88,6 +92,15 @@ export interface CampaignFlowHost {
   readonly prologueOnStart: boolean;
 }
 
+/** 귀환 결과의 "작전 보상" 줄: 성공하면 받는 작전 보상과 종류별 추가 보상을 합친다 (표시 전용, 주는 것은 meta 가 한다) */
+function missionReward(offer: MissionOffer): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const bag of [offer.rewards, missionExtraRewards(offer)]) {
+    for (const [k, n] of Object.entries(bag)) if (typeof n === 'number' && n > 0) out[k] = (out[k] ?? 0) + n;
+  }
+  return out;
+}
+
 /** 캠페인 "조우함" 기록에 이번 런의 첫 조우를 더한다 (03 4.2). 새것이 없으면 그대로 */
 function withEncountered(c: CampaignState, keys: readonly string[]): CampaignState {
   const known = new Set(c.encountered ?? []);
@@ -108,6 +121,7 @@ function saveSummary(c: CampaignState): TitleViewModel['save'] {
     when: `침공 ${month}개월 차 · ${day}일`,
     detail: `대원 ${alive}명 · 스토리 ${c.storyProgress} / 7`,
     ...(c.memorial.length > 0 ? { status: `전사 ${c.memorial.length}명` } : {}),
+    ...savePictures(c),
   };
 }
 
@@ -349,6 +363,8 @@ export class CampaignFlow {
       },
       advance: (hours) => {
         if (!this.campaign) return;
+        // 시한이 지나 사라질 작전도 "놓친 곳" 카드에 현장을 보여 줄 수 있게 기억해 둔다
+        for (const m of this.campaign.missions) this.scenes.remember(m);
         const r = advanceCommand(this.campaign, this.clock, hours);
         if (r.campaign !== this.campaign) {
           // 시각은 캠페인에 있다(결정 51의 5). 저장은 날이 바뀌거나 사건이 생겼을 때만 한다
@@ -361,7 +377,12 @@ export class CampaignFlow {
       openMission: (missionId) => this.toBase('launch', [], missionId),
       missionScene: (missionId, cls) => {
         const m = this.campaign?.missions.find((x) => x.id === missionId);
-        return m ? this.scenes.picture(m, cls) : null;
+        // 목록에서 사라진 작전(다녀온 곳·놓친 곳)은 기억해 둔 현장을 쓴다
+        return m ? this.scenes.picture(m, cls) : this.scenes.past(missionId, cls);
+      },
+      soldierFace: (soldierId) => {
+        const s = this.campaign?.roster.find((x) => x.id === soldierId);
+        return s ? soldierPortrait(s.classId, s.loadout.weaponTier, rosterSubject(s)) : null;
       },
       launchSatellite: (regionId) => {
         // 위성 발사 (04 3.4): 재고·관제 용량·지역 상태는 메타가 검사한다. 화면은 canLaunchSatellite 로 버튼을 막는다
@@ -452,8 +473,7 @@ export class CampaignFlow {
     this.picker.open(
       {
         contactId,
-        ufoName: ufoName(k),
-        ufoClass: k.ufoClass,
+        ...interceptTarget(c, k),
         regionName: regionName(contactRegion(k)),
         hoursLeft: Math.max(0, (k.endsDay + 1) * 24 - (c.day * 24 + c.hour)),
         bossHpFrac: k.bossHpFrac,
@@ -500,7 +520,9 @@ export class CampaignFlow {
       this.refreshCommand();
       return false;
     }
-    this.campaign = r.campaign; // 런 시드를 굴린 캠페인
+    // 런 시드를 굴린 캠페인. 요격에 나서면 그 급을 본 것으로 적는다 (다음 탐지부터 윤곽이 아닌 제 모습)
+    const sight = c.contacts.find((k) => k.id === contactId);
+    this.campaign = sight ? withEncountered(r.campaign, [ufoSightKey(sight.ufoClass)]) : r.campaign;
     this.persist();
     this.clock.running = false;
     if (this.screen === 'command') await this.command?.flyIntercept(contactId, r.launch); // 결정 74·88: 격납고 발진 → 비행체 접근 → 조준 고정
@@ -530,7 +552,8 @@ export class CampaignFlow {
 
   private launch(c: CampaignState, launch: RunLaunch): void {
     const before = this.campaign ? this.campaign.roster : c.roster;
-    this.campaign = c; // activeMission 이 들어간 캠페인
+    // activeMission 이 들어간 캠페인. 추락지·착륙지로 가면 그 급의 비행체를 눈으로 본다
+    this.campaign = launch.mission.ufoClass ? withEncountered(c, [ufoSightKey(launch.mission.ufoClass)]) : c;
     this.persist();
     this.running = { offer: launch.mission, before: structuredClone(before) };
     this.hideAll();
@@ -546,6 +569,7 @@ export class CampaignFlow {
 
   /** 작전에 나간 동안 벌어진 일을 지구본의 카드·소식으로 쌓고(결정 74), 지구본보다 먼저 시설 화면으로 갈 때 띄울 안내를 돌려준다 */
   private reportReturn(before: CampaignState, after: CampaignState, debrief: MissionDebrief, offer: MissionOffer): string[] {
+    this.scenes.remember(offer);
     const alerts = returnAlerts(this.clock, before, after, debrief, offer);
     // 방금 다녀온 일이 먼저, 떠나기 전에 읽지 않은 보고는 그 뒤에
     const seen = new Set(this.clock.news.map((x) => x.id));
@@ -584,11 +608,24 @@ export class CampaignFlow {
     const view = buildDebrief(report, run.offer, run.before, this.campaign?.roster, {
       secured,
       recovered: report.outcome === 'success' ? fieldLoot(state) : {},
+      // 성공 보상 (meta/missions.ts applyMissionReport 가 넣는 것과 같은 몫: 작전 보상 + 종류별 추가 보상)
+      ...(report.outcome === 'success' ? { reward: missionReward(run.offer) } : {}),
     });
+    // 회수 작전: 조각을 몇 개 모아 왔는가 (잔해 지대는 다 모으지 않아도 된다)
+    const goal = state.objective;
+    if (goal.kind === 'recover') view.pieces = { found: goal.collected, need: goal.need, total: goal.debris.length, scattered: run.offer.origin === 'debris' };
     const flown = r.ok ? r.campaign.squads.find((q) => q.id === r.debrief.squad.squadId) : undefined;
-    if (r.ok && flown) view.squad = { name: flown.name, sorties: flown.sorties, successes: flown.successes, kills: flown.kills, benefit: r.debrief.squad.status === 'active' };
+    if (r.ok && flown) {
+      const { squad, squadGrowth: growth } = r.debrief;
+      view.squad = {
+        name: flown.name, sorties: flown.sorties, successes: flown.successes, kills: flown.kills, emblem: flown.emblem, specialty: flown.specialty,
+        benefit: squad.status === 'active', mixed: squad.status === 'mixed', points: flown.points, ...(growth ? { growth } : {}),
+      };
+    }
     this.enter('debrief');
     this.debrief ??= new DebriefScreen(this.host, { portrait: soldierPortrait });
+    // 장면 띠 뒤에 까는 그 작전의 현장 그림 (런이 치워진 뒤에 구워진다)
+    const backdrop = this.scenes.picture(run.offer);
     // 이 작전으로 캠페인을 끝냈으면 디브리핑 다음에 엔딩
     const ending = r.ok && !wasComplete && campaignComplete(r.campaign);
     this.debrief.show(
@@ -610,6 +647,7 @@ export class CampaignFlow {
             this.toBase('barracks', [...notices, ...away], undefined, finished);
             this.base?.openSkillTree(id);
           },
+      backdrop,
     );
   }
 

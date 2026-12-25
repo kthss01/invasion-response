@@ -7,6 +7,7 @@
 // - 지상 런은 돌리지 않는다(1분 안팎 제한). 현장 획득(materialsGained)은 레벨 디자인 측정 도구(scripts/level-sim.mjs, 표준 봇,
 //   결정 53)로 잰 작전 종류 × 경과 개월 표(FIELD_LOOT)를 선형 보간한다. 파편 1·유해 2구는 고정. 철수 = 절반, 전멸 = 없음.
 // - 공중전도 돌리지 않는다: 탐지 접촉은 출격 가능한 요격기가 있으면 요격하고, 시드·ID 해시로 70% 격추로 정한다.
+//   격추 가운데 BREAKUP(기본 0.3)은 미사일로 끝나 공중 폭파된다 [가정, 봇 측정 5~50%]. 첫 격추는 늘 추락한다. BREAKUP=0 이면 모두 추락
 // - 정책(사람 대신 고르는 규칙): 연구는 늘 하나 진행(스토리 → 분석 → 그 밖), 장비는 분대원마다 해금된 가장 높은 무기 단계 →
 //   방어구 → 조끼 → 조준경 순으로
 //   살 수 있을 때 산다(다음 연구 재료는 남긴다), 구조 작전에서 셋을 태워 원하는 사람은 명단 10명까지 영입한다(결정 50),
@@ -19,6 +20,7 @@ import { it } from 'vitest';
 import { GRID_COLS, GRID_FLOORS, SHAFT_COL, findFacility, type FacilityId } from '../src/content/facilities';
 import { findItem } from '../src/content/items';
 import { FATIGUE, FATIGUE_STAGES, fatigueStage } from '../src/content/fatigue';
+import { AIR_RUN } from '../src/content/airWaves';
 import { CHAPTERS } from '../src/content/chapters';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
@@ -63,6 +65,10 @@ import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/m
 
 const SEEDS = Number(process.env.SEEDS ?? 10);
 const SEED0 = Number(process.env.SEED0 ?? 1);
+/** 격추 가운데 공중 폭파의 비율 [가정] */
+const BREAKUP = Number(process.env.BREAKUP ?? 0.3);
+/** 잔해 지대에서 필요한 수를 넘겨 주운 조각의 합금: 봇이 7~8개에서 돌아선다 (2.4개 × 4, 검토 기록 42번) */
+const DEBRIS_EXTRA_ALLOY = 10;
 const MISSIONS = Number(process.env.MISSIONS ?? 14);
 /** 이 날짜에 이르면 작전 수와 상관없이 멈춘다 (없으면 작전 수로만 멈춘다) */
 const MAX_DAY = Number(process.env.MAX_DAY ?? Infinity);
@@ -153,7 +159,7 @@ const ROSTER_GOAL = Number(process.env.ROSTER_GOAL ?? 10);
 const RESCUED = Number(process.env.RESCUED ?? 3);
 const DAY_SNAPS = (process.env.DAY_SNAPS ?? '30').split(',').map(Number);
 const SNAP_AT = (process.env.SNAP_AT ?? '1,2,3,5,10').split(',').map(Number);
-const RES = ['sample', 'alloy', 'core', 'fragment', 'rare'] as const;
+const RES = ['sample', 'alloy', 'core', 'fragment', 'rare', 'ufoPower', 'ufoNav'] as const;
 type Res = (typeof RES)[number];
 type Bag = Partial<Record<Res, number>>;
 
@@ -174,6 +180,8 @@ function have(c: CampaignState): Record<Res, number> {
     core: c.materials.core,
     fragment: c.stores.fragment ?? 0,
     rare: c.stores.rare ?? 0,
+    ufoPower: c.stores['craft:ufo-power'] ?? 0, // 비행체 부품: 추락지와 잔해 지대의 맞바꿈(결정 107)을 본다
+    ufoNav: c.stores['craft:ufo-nav'] ?? 0,
   };
 }
 
@@ -567,7 +575,7 @@ function basePhase(r: Run): void {
   r.c = c;
 }
 
-const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
+const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, debris: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
 
 /** 스토리 작전에 진 뒤 이 날까지는 다른 작전으로 대원을 다시 모은다 [가정] */
 const STORY_RETRY_DAYS = 14;
@@ -593,6 +601,7 @@ function handleContacts(r: Run): void {
     const l = airLaunchFor(r.c, k.id, icpt.id);
     if (!l.ok) continue;
     const down = hash(`${r.c.seed}:${k.id}`) % 100 < 70;
+    const breakup = !l.launch.firstKill && hash(`${r.c.seed}:${k.id}:fall`) % 100 < BREAKUP * 100;
     const res = applyAirReport(l.campaign, {
       contactId: k.id,
       interceptorId: icpt.id,
@@ -602,7 +611,11 @@ function handleContacts(r: Run): void {
       escortKills: 6,
       damageTaken: Math.round(icpt.hullMax * 0.4),
       disruptorKill: false,
-      crashSite: down ? { ufoClass: k.ufoClass, missionKind: 'recover', expiresInHours: 48, salvageFrac: 0.5 } : null,
+      crashSite: !down
+        ? null
+        : breakup
+          ? { ufoClass: k.ufoClass, missionKind: 'recover', expiresInHours: AIR_RUN.debrisExpiresHours, salvageFrac: 0, breakup: true }
+          : { ufoClass: k.ufoClass, missionKind: 'recover', expiresInHours: 48, salvageFrac: 0.5 },
       timeSec: 120,
     });
     if (res.ok) r.c = res.campaign;
@@ -656,7 +669,7 @@ function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[]
     missionId: offer.id,
     outcome,
     soldiers: ids.map((id, i) => ({ id, outcome: battle ? 'ok' : soldierOutcome(r, outcome, i, ids.length), kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220, ...(battle ? battleSoldier(battle, i, hash(offer.id) % battle.fates.length) : {}) })),
-    materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round(loot.alloy * half), ...(core > 0 ? { core } : {}) },
+    materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round((loot.alloy + (offer.origin === 'debris' ? DEBRIS_EXTRA_ALLOY : 0)) * half), ...(core > 0 ? { core } : {}) },
     timeSec: 300,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
     ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2].slice(0, RESCUED) : [], lost: 0 } } : {}),

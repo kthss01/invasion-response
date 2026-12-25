@@ -2,10 +2,15 @@
 // 읽기 전용. DOM 을 모르므로 단위 테스트할 수 있다. 작전 중 레벨업은 없으므로(결정 26) "레벨" = 계급.
 import { armorTierOf } from '../soldier/armorLook';
 import { CLASS_NAMES, CLASS_SHORT, CLASS_WEAPON_NAMES, RANK_NAMES } from '../../content/content';
-import { HUD_ABILITY_SLOTS, commandBonus, hudAbilities, type AbilityDef } from '../../content/classes';
+import { HUD_ABILITY_SLOTS, hudAbilities, type AbilityDef } from '../../content/classes';
 import { findItem } from '../../content/items';
 import { findPsiAbility, type PsiAbilityDef } from '../../content/psi';
 import { MECH_GUN, MECH_GUN_NAME, MECH_NAME, MECH_SHORT } from '../../content/mech';
+import { COMMAND_ORDERS, type CommandOrderId } from '../../content/commandOrders';
+import { combatRole, type CombatRole } from '../../content/roles';
+import { commandingIndex } from '../../simulation/commandOrder';
+import { inSuit } from '../../simulation/mech';
+import { rankBonus } from '../../simulation/squad';
 import type { RunState, Soldier, SoldierState } from '../../simulation/state';
 import type { AbilityHudState, ClassId, RankIndex, WeaponTier } from '../../squad/contract';
 import { findGun } from '../../content/guns';
@@ -47,6 +52,43 @@ export interface ItemCount {
   left: number;
 }
 
+/** 지휘하는 대원의 카드에 보이는 지휘 명령 (18 문서 4절) */
+export interface OrderBadge {
+  id: CommandOrderId;
+  name: string;
+  /** abilityIcons 의 아이콘 ID */
+  icon: string;
+  /** 언제 나가고 무엇을 하는가 (툴팁) */
+  text: string;
+  /** 다음 명령이 준비된 비율 0~1. 1 이면 조건이 맞기를 기다린다 */
+  ready: number;
+  /** 명령이 걸려 있는 동안 남은 비율 0~1 (0 = 걸려 있지 않다) */
+  active: number;
+  /** 지휘 대행인가 (갈매기가 한 줄이다) */
+  acting: boolean;
+}
+
+/** 명령마다의 카드 아이콘 (abilityIcons.ts 의 그림) */
+const ORDER_ICON: Record<CommandOrderId, string> = { order_charge: 'sprint', order_fire: 'burst', order_focus: 'crosshair', order_hold: 'heart', order_cover: 'shield', order_link: 'brain' };
+
+/** 지금 지휘하는 대원이 내릴 명령과 그 진행. 지휘 명령이 없는 런이면 null */
+function orderBadge(state: RunState, s: Soldier): OrderBadge | null {
+  const c = state.command;
+  if (!c || c.index !== s.index) return null;
+  const role = combatRole({ classId: s.classId, mech: inSuit(s), psi: s.psi });
+  const def = role && COMMAND_ORDERS[role];
+  if (!def) return null;
+  return {
+    id: def.id,
+    name: def.name,
+    icon: ORDER_ICON[def.id],
+    text: `${def.when}: ${def.text}`,
+    ready: c.order ? 0 : readyOf(c.cooldownLeft, c.cooldownMax),
+    active: c.order && c.total > 0 ? Math.max(0, Math.min(1, c.left / c.total)) : 0,
+    acting: c.acting,
+  };
+}
+
 export interface SquadBarMember {
   id: string;
   name: string;
@@ -54,6 +96,8 @@ export interface SquadBarMember {
   classId: ClassId;
   className: string;
   classShort: string;
+  /** 전투에서 드러나는 직업: 기갑·감응은 병과표의 색이 따로다 (18 문서 0절 9). 신병은 null */
+  role: CombatRole | null;
   rank: RankIndex;
   rankName: string;
   officer: boolean;
@@ -65,8 +109,10 @@ export interface SquadBarMember {
   /** 체력 칸 규칙이 켜진 런의 보호막 수 (hp·maxHp 가 칸 수다). 꺼진 런이면 null */
   shield: number | null;
   leader: boolean;
-  /** 분대장이면 지휘 보너스 설명 (툴팁), 아니면 null */
+  /** 지금 지휘하는 대원이면 지휘 보너스 설명 (툴팁), 아니면 null */
   command: string | null;
+  /** 지금 지휘하는 대원이면 지휘 명령의 진행, 아니면 null */
+  order: OrderBadge | null;
   /** 업힌 대원이면 업은 대원 이름 */
   carrierName: string | null;
   /** 업고 있는 대원 이름 */
@@ -86,11 +132,13 @@ export interface SquadBarMember {
   buffs: BuffKind[];
 }
 
-/** 지휘 보너스 설명 (classes.ts commandBonus, 장교만) */
-function commandText(rank: RankIndex): string | null {
-  const b = commandBonus(rank);
-  if (!b) return null;
-  return `분대장 지휘: 분대 조준 +${b.aim}, 의지 +${b.will}, 출혈 시간 +${b.bleedOutSec}초 (분대장이 활동 중일 때)`;
+/** 지휘 보너스 설명: 지금 실제로 걸리는 값 (개량 공방 보정과 지휘 대행의 몫까지, squad.ts rankBonus). 소수는 첫째 자리까지 */
+function commandText(state: RunState, rank: RankIndex): string | null {
+  const acting = state.command?.acting === true;
+  const b = rankBonus(state, rank);
+  if (!b) return acting ? '지휘 대행: 장교가 아니어서 계급 보너스는 없고 명령만 내린다' : null;
+  const n = (v: number): number => Math.round(v * 10) / 10;
+  return `${acting ? '지휘 대행' : '분대장 지휘'}: 분대 조준 +${n(b.aim)}, 의지 +${n(b.will)}, 출혈 시간 +${n(b.bleedOutSec)}초 (${acting ? '대행이' : '분대장이'} 활동 중일 때)`;
 }
 
 function nicknameOf(s: Soldier): string | null {
@@ -200,18 +248,32 @@ function itemCounts(s: Soldier): ItemCount[] {
   return out;
 }
 
+/** 지금 일으키는 손이 닿아 있는가: 곁의 의무병(규칙 rescuers 와 같은 거리)이나 덮고 있는 수리 안개 */
+function repairing(state: RunState, d: Soldier): boolean {
+  const sq = state.balance.squad;
+  const reach = sq.stabilizeReach + d.radius - sq.soldierRadius;
+  const near = (x: number, y: number, r: number): boolean => (x - d.x) ** 2 + (y - d.y) ** 2 <= r * r;
+  if (state.squad.some((s) => s.state === 'active' && s.classId === 'support' && !s.mech && near(s.x, s.y, reach))) return true;
+  return (state.mechFx?.mists ?? []).some((z) => z.left > 0 && near(z.x, z.y, z.radius));
+}
+
 /** 쓰러진 기갑병: 진행 중인 일(일으키기·빼내기)과 진행률, 아무 일도 없으면 일으킬 수 있는지 */
-function mechDownText(s: Soldier): string | null {
+function mechDownText(state: RunState, s: Soldier): string | null {
   const m = s.mech;
   if (!m || m.lost || s.state !== 'downed') return null;
   if (m.hatch > 0) return `빼내는 중 ${Math.floor(m.hatch * 100)}%`;
-  if (m.repair > 0) return `수리 중 ${Math.floor(m.repair * 100)}%`;
+  // 일으키다 떠나도 진행은 남는다 (검토 28번): 손이 떠났으면 "중"을 뺀다
+  if (m.repair > 0) return `${repairing(state, s) ? '수리 중' : '수리'} ${Math.floor(m.repair * 100)}%`;
   return m.repairsLeft > 0 ? '슈트 멈춤 · 수리 필요' : '슈트 멈춤 · 빼내야 함';
 }
 
+/** 감응병의 병과표. 병과는 그대로 남으므로(능력도 함께 쓴다) 풀이에는 둘을 함께 적는다 */
+const PSI_NAME = '감응병';
+const PSI_SHORT = '감응';
+
 export function squadBarModel(state: RunState): SquadBarMember[] {
-  // 분대장: 시뮬레이션이 정한 지휘관(출격 분대의 최고 계급 장교, 없으면 -1). 쓰러져도 표식은 남는다
-  const leader = state.commandLeader;
+  // 지금 지휘하는 대원: 분대장, 쓰러지면 지휘 대행, 이어받는 중이면 -1. 지휘 승계가 없는 런에서는 쓰러져도 분대장의 표식이 남는다
+  const leader = commandingIndex(state);
   return state.squad.map((s) => {
     const buffs = soldierBuffs(state, s); // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
     const carrier = s.carriedBy >= 0 ? state.squad[s.carriedBy] : null;
@@ -221,8 +283,9 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       name: s.name,
       nickname: nicknameOf(s),
       classId: s.classId,
-      className: s.mech ? MECH_NAME : CLASS_NAMES[s.classId],
-      classShort: s.mech ? MECH_SHORT : CLASS_SHORT[s.classId],
+      className: s.mech ? MECH_NAME : s.psi ? `${PSI_NAME} · ${CLASS_NAMES[s.classId]}` : CLASS_NAMES[s.classId],
+      classShort: s.mech ? MECH_SHORT : s.psi ? PSI_SHORT : CLASS_SHORT[s.classId],
+      role: combatRole({ classId: s.classId, mech: s.mech, psi: s.psi }),
       rank: s.rank,
       rankName: RANK_NAMES[s.rank],
       officer: s.rank >= 4,
@@ -233,12 +296,13 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       maxHp: s.maxHp,
       shield: s.cells ? s.cells.shield : null,
       leader: s.index === leader,
-      command: s.index === leader ? commandText(s.rank) : null,
+      command: s.index === leader ? commandText(state, s.rank) : null,
+      order: orderBadge(state, s),
       carrierName: carrier ? carrier.name : null,
       carryingName: carried ? carried.name : null,
       bleedLeft: s.state === 'downed' || s.state === 'carried' ? s.bleed : 0,
       stabilized: s.stabilized,
-      mechDown: mechDownText(s),
+      mechDown: mechDownText(state, s),
       ammo: readAmmo(s, state.balance),
       abilities: abilityIcons(state, s),
       items: itemCounts(s),

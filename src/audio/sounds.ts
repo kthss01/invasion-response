@@ -6,6 +6,7 @@ import { BELT_FEED, PUMP_TIME, RELOAD_CUES as CUE, type ReloadCueId } from '../c
 import { beltLinks, boltBack, boltForward, coverHinge, handRoom, magIn, magOut, magRelease, metalClick, shellSeat, shellSlide, slide } from './foley';
 import type { VoicePolicy } from './limiter';
 import { contactBlip, interceptApproach, interceptEngage, scanSweep, scrambleLaunch, signalLost } from './scramble';
+import { SKILL_SOUNDS } from './skills';
 import { bell, noise, noiseBuffer, saturator, tone } from './synth';
 import { BLAST_DUR, GUN_SHAPE, blast, gunShot, hitSound, killBig, killElite, killSmall, vp, type BlastSize, type GunClass, type HitMaterial, type Tier } from './impact';
 import { bigDrum, blip, brass, drone, midiToHz, pad, reverb, stab, termChord, termTone, timpani } from './instruments';
@@ -37,6 +38,8 @@ export interface SoundDef {
    * 울리는 동안 전투 효과음(사격·착탄·폭발)과 음악을 잠깐 낮춰 많은 소리 속에서도 들리게 한다.
    */
   alert?: boolean;
+  /** 덕킹을 붙드는 시간(초). 없으면 길이의 70%(경보)·50%(duck 만). 긴 신호가 뒤따르는 전투음까지 누르지 않게 줄일 때 쓴다 */
+  hold?: number;
   /** v = 변형 번호. out 은 t=0 부터 그린다 */
   render: (c: Ctx, out: AudioNode, v: number) => void;
 }
@@ -131,6 +134,9 @@ const sniper = (tier: Tier): SoundDef => gun('sniper', tier, 0.45, IMPORTANT, 2)
  * 소총보다 낮고 묵직하게, 잔향은 짧게(연사가 뭉개지지 않게).
  */
 const mgShot = (tier: Tier): SoundDef => gun('mg', tier, 0.28, { maxVoices: 4, minInterval: 0.035, priority: 1 }, 3);
+
+/** 기갑병의 기관포 (18 문서 5절). 0.12초마다 한 발이 이어지므로 셋까지만 겹친다 */
+const mechCannon = (tier: Tier): SoundDef => gun('cannon', tier, 0.22, { maxVoices: 3, minInterval: 0.05, priority: 1 }, 3);
 
 /** 착탄 (결정 52): 맞은 대상의 재질 */
 function hitDef(m: HitMaterial, gain: number): SoundDef {
@@ -286,7 +292,10 @@ export const SOUNDS = {
   fire_mg_conventional: mgShot('conventional'),
   fire_mg_laser: mgShot('laser'),
   fire_mg_pulse: mgShot('pulse'),
-  /** 연사가 끊길 때 남는 꼬리 (예전 기관총 반복음용, 지금은 쓰지 않는다) */
+  fire_cannon_conventional: mechCannon('conventional'),
+  fire_cannon_laser: mechCannon('laser'),
+  fire_cannon_pulse: mechCannon('pulse'),
+  /** 이어지던 소리가 끊길 때 남는 바람 꼬리 (기갑병의 방사기) */
   mg_tail: {
     bus: 'sfx',
     dur: 0.4,
@@ -2108,6 +2117,8 @@ export const SOUNDS = {
       tone(c, out, { f: 116.54, dur: 2.8, gain: 0.12, attack: 0.4 });
     },
   },
+  // 규칙 개편의 새 소리 (분대 스킬·지휘 명령·기갑·감응·병과): skills.ts
+  ...SKILL_SOUNDS,
 } satisfies Record<string, SoundDef>;
 
 export type SoundId = keyof typeof SOUNDS;

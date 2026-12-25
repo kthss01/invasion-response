@@ -77,7 +77,7 @@ export class TacticFx {
   drawMid(ctx: Ctx, state: RunState, at: number, inView: InView): void {
     const { field, tactics } = state.shift!;
     if (tactics.flameRing > 0) drawFlames(ctx, state, tactics.flameRing - 1, at);
-    for (const s of field.shells) if (inView(s.x, s.y, s.radius)) drawShell(ctx, s, 1 - s.left / Math.max(0.01, s.total));
+    for (const s of field.shells) if (s.src !== 'squadShell' && inView(s.x, s.y, s.radius)) drawShell(ctx, s, 1 - s.left / Math.max(0.01, s.total));
     this.drawBeams(ctx);
     this.drawArcs(ctx);
     drawMissiles(ctx, field.missiles, inView);

@@ -11,13 +11,14 @@ const PX = PIXEL.wuPerPx;
 const SIZE = MECH_CELL * PX;
 const snap = (v: number): number => Math.round(v / PX) * PX;
 /** 머리 꼭대기의 높이 (중심에서 위로, 월드 단위). 분대장 표식·교란 고리를 이 위에 올린다 */
-export const MECH_HEAD = 52;
+export const MECH_HEAD = 60;
 /** 머리 위 표시(말풍선·탄약 표지)를 올릴 높이: 보병은 몸 반지름, 기갑병은 머리 꼭대기 */
 export const headRise = (s: { radius: number; mech?: MechDraw }): number => (s.mech ? MECH_HEAD - 6 : s.radius);
 /** 발밑 막대까지의 거리: 기갑병은 발이 더 아래에 있다 */
-export const barDrop = (s: { radius: number; mech?: MechDraw }): number => (s.mech ? 30 : s.radius + 6);
-/** 걷기: 초당 반복 수 */
-const WALK_RATE = 1.15;
+export const barDrop = (s: { radius: number; mech?: MechDraw }): number => (s.mech ? 34 : s.radius + 6);
+/** 걷기: 초당 반복 수 (한 번에 두 걸음) */
+export const MECH_WALK_RATE = 1.15;
+const WALK_RATE = MECH_WALK_RATE;
 
 /** 렌더러가 넘기는 기갑병 표시 상태 (SoldierDrawState.mech) */
 export interface MechDraw {
@@ -32,7 +33,9 @@ export interface MechDraw {
 }
 
 type ActKind = 'punch' | 'launch' | 'slam' | 'raise';
-const ACT_TIME: Readonly<Record<ActKind, number>> = { punch: 0.3, launch: 0.45, slam: 0.5, raise: 0.8 };
+const ACT_TIME: Readonly<Record<ActKind, number>> = { punch: 0.3, launch: 0.45, slam: 0.6, raise: 0.8 };
+/** 내려치기: 팔을 들고 있는 시간(초). 땅의 금과 먼지는 이 뒤에 나온다 (mechMoves.ts) */
+export const SLAM_WINDUP = 0.12;
 const acts = new Map<string, { kind: ActKind; t0: number }>();
 const rows = new Map<string, number>();
 let lastTime = -1;
@@ -47,6 +50,7 @@ function actOf(id: string, time: number): { kind: ActKind; k: number } | null {
     // 새 런: 시간이 되감겼다
     acts.clear();
     rows.clear();
+    stances.clear();
   }
   lastTime = time;
   const a = acts.get(id);
@@ -78,7 +82,7 @@ export interface MechSubject {
 export function mechPoseOf(s: Pick<MechSubject, 'moving' | 'firing' | 'act' | 'mech'>, act: { kind: ActKind; k: number } | null, time: number): [MechPoseName, number] {
   if (act?.kind === 'raise') return ['raise', act.k < 0.5 ? 0 : 1];
   if (s.mech?.dash || act?.kind === 'punch') return ['punch', s.mech?.dash && act?.kind !== 'punch' ? 0 : 1];
-  if (act?.kind === 'slam') return ['slam', act.k < 0.3 ? 0 : 1];
+  if (act?.kind === 'slam') return ['slam', act.k < SLAM_WINDUP / ACT_TIME.slam ? 0 : 1];
   if (act?.kind === 'launch') return ['launch', 0];
   if (s.mech?.flame) return ['flame', 0];
   if (s.act?.kind === 'hit') return ['hurt', 0];
@@ -98,21 +102,49 @@ export function drawMech(ctx: CanvasRenderingContext2D, s: MechSubject, time: nu
   rows.set(s.id, dir);
   const calm = visualSettings().reduceMotion;
   const breath = name === 'idle' && !calm && Math.sin(time * 2.2) > 0.3 ? -PX : 0;
+  // 발이 땅에 닿는 장(여섯 장 가운데 둘)에서 몸이 한 칸 내려앉는다: 걸음의 무게
+  const stomp = name === 'walk' && !calm && i % 3 === 0 ? PX : 0;
+  // 내리친 직후 두 장은 몸이 땅으로 더 눌린다
+  const sink = act?.kind === 'slam' && name === 'slam' && i === 1 && act.k < 0.45 ? PX : 0;
   const x = snap(s.x);
-  const y = snap(s.y) + breath;
+  const y = snap(s.y) + breath + stomp + sink;
+  stances.set(s.id, { dir, plain: name === 'idle' || name === 'walk' || name === 'fire', dy: y - snap(s.y) });
   drawMechCell(ctx, m.look, s.hitFlash ? 'flash' : 'normal', mechCol(name, i), dir, x, y, SIZE, time);
-  // 발을 디딜 때마다 발밑에 흙먼지
-  if (name === 'walk' && !calm) {
-    const k = (time * WALK_RATE * 2) % 1;
-    if (k < 0.4) {
-      const side = Math.floor(time * WALK_RATE * 2) % 2 ? 1 : -1;
-      ctx.fillStyle = `rgba(150, 146, 136, ${0.5 * (1 - k / 0.4)})`;
-      for (const e of [-1, 1]) ctx.fillRect(snap(x + side * 10 + e * (8 + k * 16)) - PX, y + 24 - snap(k * 6), PX * 3, PX * 2);
-    }
-  }
   if (s.firing && (name === 'fire' || name === 'walk' || name === 'idle')) {
     const [mx, my] = mechPoint('muzzle', dir);
+    drawCannonFlash(ctx, m.look.tier, x + mx * PX, y + my * PX, angle, time);
     drawMuzzleFx(ctx, 'mg', m.look.tier, x + mx * PX, y + my * PX, angle, Math.max(0.6, s.spin ?? 0), time);
+  }
+}
+
+const stances = new Map<string, { dir: number; plain: boolean; dy: number }>();
+/** 마지막으로 그린 몸의 방향(시트 줄)과, 어깨가 제자리에 있는 자세인지 (어깨 등·분사 불꽃을 몸에 맞춰 얹을 때 쓴다) */
+export function mechStanceOf(id: string): { dir: number; plain: boolean; dy: number } | undefined {
+  return stances.get(id);
+}
+
+/** 기관포 불빛 (무기 단계) */
+const CANNON_FLASH: Readonly<Record<string, readonly [string, string]>> = { conventional: ['#ff9a3a', '#fff6d0'], laser: ['#ff4a3c', '#ffe0d8'], pulse: ['#5fd3ff', '#f2fdff'] };
+
+/** 기관포의 굵은 총구 불꽃: 앞으로 길게 뻗는 쐐기와 양옆으로 갈라진 짧은 날개. 소총의 작은 섬광과 크기부터 다르다 */
+function drawCannonFlash(ctx: CanvasRenderingContext2D, tier: string, x: number, y: number, angle: number, time: number): void {
+  const [outer, core] = CANNON_FLASH[tier] ?? CANNON_FLASH.conventional;
+  const big = Math.floor(time * 30) % 2 === 0;
+  const c = Math.cos(angle);
+  const sn = Math.sin(angle);
+  const len = big ? 11 : 7;
+  for (const [color, grow] of [[outer, 1], [core, 0]] as const) {
+    ctx.fillStyle = color;
+    for (let j = 0; j < len - grow * 3; j++) {
+      // 쐐기: 총구에서 넓고 끝으로 갈수록 좁아진다
+      const w = Math.max(1, Math.round((3 + grow) * (1 - j / len)));
+      ctx.fillRect(snap(x + c * j * PX) - w * PX, snap(y + sn * j * PX) - w * PX, w * 2 * PX, w * 2 * PX);
+    }
+    if (!big) continue;
+    for (const side of [-1, 1]) {
+      const a = angle + side * 1.05;
+      for (let j = 1; j < 5 - grow * 2; j++) ctx.fillRect(snap(x + Math.cos(a) * j * PX) - PX, snap(y + Math.sin(a) * j * PX) - PX, PX * 2, PX * 2);
+    }
   }
 }
 
@@ -153,7 +185,7 @@ export function drawMechWork(ctx: CanvasRenderingContext2D, x: number, y: number
   if (k <= 0) return;
   const w = 36;
   const x0 = snap(x - w / 2) + PX * 3;
-  const y0 = snap(y + 34);
+  const y0 = snap(y + 38);
   ctx.fillStyle = '#07070c';
   ctx.fillRect(x0 - PX * 7, y0 - PX * 2, w + PX * 8, PX * 6);
   ctx.fillStyle = '#26323e';

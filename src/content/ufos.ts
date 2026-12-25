@@ -67,6 +67,26 @@ export const CRASH_SITES: Readonly<Record<UfoClass, CrashSiteDef>> = {
   hunter: { difficulty: 2, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2, rare: 2 } },
 };
 
+/**
+ * 잔해 지대 회수 미션 [잠정]: 미사일로 공중에서 폭파한 비행체. 추락지보다 쉽고 합금이 많지만, 선체째 남지 않아 부품은 적다.
+ * 공중에서 이미 부서졌으므로 보존율을 곱하지 않고 부품을 그대로 받는다.
+ */
+export interface DebrisFieldDef {
+  difficulty: 1 | 2 | 3;
+  alloy: number;
+  parts: Readonly<Partial<Record<'craft:ufo-power' | 'craft:ufo-nav' | 'rare', number>>>;
+}
+
+export const DEBRIS_FIELDS: Readonly<Record<UfoClass, DebrisFieldDef>> = {
+  scoutSmall: { difficulty: 1, alloy: 15, parts: {} },
+  scoutLarge: { difficulty: 1, alloy: 22, parts: { 'craft:ufo-power': 1 } },
+  abductor: { difficulty: 1, alloy: 30, parts: { 'craft:ufo-power': 1, 'craft:ufo-nav': 1 } },
+  transport: { difficulty: 2, alloy: 45, parts: { 'craft:ufo-power': 1, 'craft:ufo-nav': 1, rare: 1 } },
+  warship: { difficulty: 2, alloy: 52, parts: { 'craft:ufo-power': 2, 'craft:ufo-nav': 1, rare: 1 } },
+  command: { difficulty: 3, alloy: 75, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2, rare: 2 } },
+  hunter: { difficulty: 1, alloy: 22, parts: { 'craft:ufo-power': 1 } },
+};
+
 /** 시작 요격기 (04 4.3: 본부 격납고에 기본 요격기 2기, 4.6: 개체 편차 ±5%) */
 export const STARTING_INTERCEPTORS = { count: 2, hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', variance: 0.05 } as const;
 

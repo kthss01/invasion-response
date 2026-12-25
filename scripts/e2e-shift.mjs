@@ -1,4 +1,4 @@
-// 뱀서 전환 화면(결정 79) E2E: 테스트 모드 작전에서 분대 레벨 표시, 조각 줍기, 전술 고르기(숫자 키·클릭), 고른 뒤 이어지는 전투.
+// 뱀서 전환 화면(결정 79) E2E: 테스트 모드 작전에서 분대 레벨 표시, 조각 줍기, 전술 고르기(숫자 키·클릭)와 다시 뽑기(T), 고른 뒤 이어지는 전투.
 // 너비 1280·1366·1920 에서 다른 HUD 와 겹치지 않는지, 뱀서 전환을 끈 작전에는 아무것도 나오지 않는지도 본다.
 // 사용법: node scripts/e2e-shift.mjs <E2E 빌드 URL> [스크린샷 폴더]
 import { mkdirSync } from 'node:fs';
@@ -112,6 +112,33 @@ const clicked = await info();
 check('클릭으로도 고른다', clicked.picks === second.picks + 1 && clicked.tactics[second.choices[0]] === second.tactics[second.choices[0]] + 1);
 const heard = await ev(() => window.__played.filter((id) => id === 'card_select' || id.startsWith('ui_')));
 check('클릭으로 고르면 고르는 소리가 한 번만 난다', heard.length === 1 && heard[0] === 'card_select', JSON.stringify(heard));
+
+// ---------- 4-1. 작전 변경: 누적 레벨 5부터 후보를 다시 뽑는다 (18 문서 3절) ----------
+const rerolls = () => ev(() => window.__sl.app.state.shift.rerolls);
+check('다시 뽑기는 횟수가 없으면 보이지 않는다', (await rerolls()) === 0 && !(await page.locator('.shift-reroll').isVisible()));
+await ev(() => { const s = window.__sl.app.state.shift; s.rerolls = 2; s.pendingPicks += 1; });
+await picking();
+const offer = await info();
+check('남은 횟수가 적힌 다시 뽑기 단추가 나온다', /2회/.test(await page.locator('.shift-reroll').textContent()) && (await page.locator('.shift-reroll').isVisible()));
+await ev(() => { window.__sl.app.levelUpOpenedAt = window.__sl.app.clock; });
+await page.keyboard.press('KeyT');
+check('다시 뽑기도 뜨자마자 누른 키는 무시한다', JSON.stringify((await info()).choices) === JSON.stringify(offer.choices) && (await rerolls()) === 2);
+await wait(900);
+await shot('reroll-1366');
+await page.keyboard.press('KeyT');
+await wait(100);
+const redrawn = await info();
+const shown = await ev(() => [...document.querySelectorAll('.shift-card')].map((c) => c.dataset.tactic));
+check('T 키로 후보를 모두 바꾼다', redrawn.phase === 'levelup' && redrawn.picks === offer.picks && redrawn.choices.every((id) => !offer.choices.includes(id)) && JSON.stringify(shown) === JSON.stringify(redrawn.choices) && (await rerolls()) === 1, `${offer.choices} → ${redrawn.choices}`);
+await wait(900);
+await page.locator('.shift-reroll').click();
+await wait(100);
+check('단추로도 바꾸고, 다 쓰면 단추가 사라진다', (await rerolls()) === 0 && (await info()).phase === 'levelup' && !(await page.locator('.shift-reroll').isVisible()));
+await wait(900);
+await page.keyboard.press('KeyT');
+check('횟수가 없으면 T 키는 아무 일도 하지 않는다', (await info()).phase === 'levelup' && (await rerolls()) === 0);
+await page.keyboard.press('Digit1');
+await page.waitForFunction(() => window.__sl.app.state.phase === 'playing');
 
 // ---------- 5. 여섯 전술을 최고 단계로 켠 전투 ----------
 const SIX = ['chainBlast', 'shockwave', 'escortDrone', 'arcBolt', 'lanceBeam', 'barrage'];

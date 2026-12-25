@@ -1,5 +1,6 @@
 // 스킬 트리 표시 모델 (결정 54, 07 9.3): 대원(또는 병과 미리보기) → 일병~소령 칸 상태와 능력 상세.
 // DOM 을 만들지 않는 순수 함수다. 능력 선택 규칙(가장 낮은 미선택 계급부터)은 메타 pendingAbilityRanks 를 따른다.
+import { withJosa } from '../../core/josa';
 import { cellRules, cellTrigger, classLines, withCellText } from '../../content/cellText';
 import { BALANCE, type SoldierMods } from '../../content/balance';
 import {
@@ -13,8 +14,10 @@ import {
 } from '../../content/classes';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
 import { findGun, gunStats } from '../../content/guns';
+import { LINE_MASTERY, lineCounts } from '../../content/lineMastery';
 import { pendingAbilityRanks } from '../../meta/promotion';
 import { CLASS_DEFAULT_GUN, type GunId, type RankIndex, type SoldierRecord } from '../../squad/contract';
+import { fxChanges } from './fxChanges';
 
 /**
  * 칸 상태:
@@ -39,6 +42,16 @@ export interface SkillRankColumn {
   cells: SkillCell[];
 }
 
+/** 갈래 전문화 눈금 (18 문서 1.2): 2~6계급에서 이 갈래를 몇 개 골랐는가 */
+export interface LineGauge {
+  count: number;
+  stage: 0 | 1 | 2;
+  /** 칭호 ("돌파 전문") */
+  title: string;
+  /** 1단계(4개)와 2단계(5개)의 효과 글 */
+  stages: readonly [string, string];
+}
+
 export interface SkillTreeModel {
   soldierId: string | null;
   title: string;
@@ -48,6 +61,8 @@ export interface SkillTreeModel {
   preview: boolean;
   lines: readonly [string, string];
   lineNotes: readonly [string, string];
+  /** 갈래마다의 전문화 눈금. 미리보기는 0개다 */
+  gauges: readonly [LineGauge, LineGauge];
   columns: SkillRankColumn[];
   /** 지금 고를 계급 (없으면 null) */
   pendingRank: RankIndex | null;
@@ -58,6 +73,26 @@ export interface SkillTreeModel {
 
 /** 스킬 트리에 넣을 대원 정보 (SoldierRecord 의 일부). 병과 미리보기면 previewClass 를 준다 */
 export type SkillTreeSubject = Pick<SoldierRecord, 'id' | 'name' | 'classId' | 'rank' | 'abilities' | 'aim' | 'maxHp' | 'defense' | 'loadout'>;
+
+/** 한 갈래에서 고를 수 있는 능력 수 (2~6계급) */
+const LINE_PICKS = 5;
+const masteryStage = (count: number): 0 | 1 | 2 => (count >= LINE_PICKS ? 2 : count === LINE_PICKS - 1 ? 1 : 0);
+
+/**
+ * 이 능력을 고르면 그 갈래의 전문화가 어떻게 되는가. 단계가 오르면 gain 이고 얻는 효과를 적는다.
+ * 남은 계급을 다 몰아도 4개가 안 되면 닿지 않는다고 말한다 (헛된 기대를 주지 않는다).
+ */
+function masteryAfter(classId: CombatClassId, owned: readonly string[], a: AbilityDef): AbilityDetail['mastery'] {
+  if (a.line === undefined) return undefined;
+  const counts = lineCounts(classId, [...owned, a.id]);
+  const n = counts[a.line];
+  const def = LINE_MASTERY[classId][a.line];
+  const stage = masteryStage(n);
+  if (stage > 0) return { text: `이 갈래 ${n}개째 — ${def.title} ${stage}단계`, gain: true, stage };
+  const left = LINE_PICKS - counts[0] - counts[1];
+  const need = LINE_PICKS - 1 - n;
+  return { text: need <= left ? `이 갈래 ${n}개째 — ${need}개 더 고르면 ${def.title}` : `이 갈래 ${n}개째 — 섞어 골라 전문화는 없다`, gain: false, stage: 0 };
+}
 
 function isCombatClass(id: string): id is CombatClassId {
   return id === 'assault' || id === 'heavy' || id === 'sniper' || id === 'support';
@@ -90,7 +125,13 @@ export function skillTreeModel(s: SkillTreeSubject, previewClass?: CombatClassId
     columns.push({ rank, rankName: RANK_NAMES[rank], fixed, cells });
   }
   const gun = preview && previewClass ? CLASS_DEFAULT_GUN[previewClass] : (s.loadout.gun ?? CLASS_DEFAULT_GUN[classId]);
+  const counts = lineCounts(classId, [...owned]);
+  const gaugeOf = (line: 0 | 1): LineGauge => {
+    const def = LINE_MASTERY[classId][line];
+    return { count: counts[line], stage: masteryStage(counts[line]), title: def.title, stages: def.stages };
+  };
   return {
+    gauges: [gaugeOf(0), gaugeOf(1)],
     soldierId: preview ? null : s.id,
     title: preview ? `${CLASS_NAMES[classId]} 스킬 트리 미리보기` : `${s.name} — ${CLASS_NAMES[classId]} 스킬 트리`,
     classId,
@@ -110,7 +151,7 @@ const CONDITION_TEXT: Record<AbilityCondition, string> = {
   enemiesNear: '반경 150 안에 적 3 이상',
   cluster: '밀집 지점(반경 85에 적 5 이상)',
   targetInRange: '사거리 안에 표적',
-  eliteInRange: '엘리트·지휘 개체·보스가 사거리 안',
+  eliteInRange: '정예·지휘 개체·보스가 사거리 안',
   enemyClose: '적이 반경 120 안',
   woundedAllyNear: '반경 220 안에 다친 대원',
   squadHpLow: '분대 HP가 낮을 때',
@@ -119,7 +160,7 @@ const CONDITION_TEXT: Record<AbilityCondition, string> = {
   lethalHit: '쓰러질 피해를 받을 때',
   onKill: '처치할 때',
   onHeal: '회복할 때',
-  massEnemies: '사거리 안 적 25 이상 또는 보스',
+  massEnemies: `사거리 안 적 ${BALANCE.abilityFx.massEnemiesCount} 이상 또는 보스, 분대 체력이 절반 이하면 적 ${BALANCE.abilityFx.barrage.lowCount} 이상`,
   allyDowned: '대원이 쓰러질 때',
   onHit: '피격될 때',
   enemyNearAlly: '적이 대원 곁 120 안으로 붙을 때',
@@ -131,7 +172,8 @@ const CELL_CONDITION_TEXT: Partial<Record<AbilityCondition, string>> = {
   squadHpLow: '분대 체력이 낮을 때',
   rangedThreat: '분대 체력이 절반 이하 또는 원거리 적 3 이상',
   lethalHit: '쓰러질 공격을 받을 때',
-  onHeal: '보호막을 걸 때',
+  onHeal: '치료하거나 보호막을 걸 때',
+  allyDowned: '대원이 쓰러지거나 1칸만 남을 때',
 };
 
 function conditionText(c: AbilityCondition): string {
@@ -157,7 +199,7 @@ export function gunFitView(a: AbilityDef, gun: GunId): GunFitView {
   const def = findGun(gun);
   const gunName = def?.name ?? gun;
   if (!a.gunFit) return { fit: 'any', text: `총과 무관 (지금 총: ${gunName})` };
-  if (def && a.gunFit.families.includes(def.family)) return { fit: 'good', text: `${gunName}과(와) 잘 맞음 — ${a.gunFit.note}` };
+  if (def && a.gunFit.families.includes(def.family)) return { fit: 'good', text: `${withJosa(gunName, '과')} 잘 맞음 — ${a.gunFit.note}` };
   return { fit: 'none', text: `지금 총(${gunName})에서는 효과 없음 — ${a.gunFit.note}` };
 }
 
@@ -170,7 +212,7 @@ export interface StatChange {
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const num = (v: number): string => String(Math.round(v * 100) / 100);
 
-/** 고르면 바뀌는 수치 (대원의 현재 값 → 고른 뒤 값). 수치 보정이 없는 행동형 능력이면 빈 배열 */
+/** 고르면 바뀌는 수치 (대원의 현재 값 → 고른 뒤 값): 수치 보정, 이어서 행동의 수치(fxChanges.ts) */
 export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): StatChange[] {
   const mods: Partial<SoldierMods> = BALANCE.abilities[a.id] ?? {};
   const out: StatChange[] = [];
@@ -189,13 +231,15 @@ export function statChanges(a: AbilityDef, s: SkillTreeSubject, gun: GunId): Sta
   if (mods.shots) out.push({ label: '한 번에 쏘는 발', from: '1', to: String(1 + mods.shots) });
   if (mods.damageMul) out.push({ label: '한 발 피해', from: '×1', to: `×${mods.damageMul}` });
   if (mods.coneMul && mods.coneMul !== 1 && g.pellets > 1) out.push({ label: '산탄 원뿔', from: '×1', to: `×${mods.coneMul}` });
+  if (mods.spreadMul) out.push({ label: '퍼짐', from: '×1', to: `×${mods.spreadMul}` });
   if (mods.healMul && !cells) out.push({ label: '회복량', from: '×1', to: `×${mods.healMul}` });
   if (mods.healIntervalMul) out.push({ label: '회복 주기', from: `${healSec}초`, to: `${num(healSec * mods.healIntervalMul)}초` });
   if (mods.rocketRadiusMul) out.push({ label: '로켓 폭발 반경', from: String(BALANCE.classKits.rocket.radius), to: String(Math.round(BALANCE.classKits.rocket.radius * mods.rocketRadiusMul)) });
   if (mods.rockets) out.push({ label: '한 번에 쏘는 로켓', from: '1', to: String(1 + mods.rockets) });
   if (mods.closeDamageMul) out.push({ label: '근거리 피해', from: '×1', to: `×${mods.closeDamageMul}` });
-  if (mods.eliteDamageMul) out.push({ label: '고가치 표적 피해', from: '×1', to: `×${mods.eliteDamageMul}` });
+  if (mods.eliteDamageMul) out.push({ label: '정예·보스 피해', from: '×1', to: `×${mods.eliteDamageMul}` });
   if (mods.invulnMul) out.push({ label: '피격 무적 시간', from: '×1', to: `×${cells ? Math.min(BALANCE.hpCells.mulMax, mods.invulnMul) : mods.invulnMul}` });
+  out.push(...fxChanges(a.id, { gun, tier: s.loadout.weaponTier, cells }));
   return out;
 }
 
@@ -208,6 +252,8 @@ export interface AbilityDetail {
   gunFit: GunFitView;
   changes: StatChange[];
   state: SkillCellState;
+  /** 이 능력을 고르면 갈래 전문화가 어떻게 되는가 (지금 고를 수 있는 갈래 능력만). gain 이면 이번에 단계가 오른다 */
+  mastery?: { text: string; gain: boolean; stage: 0 | 1 | 2 };
 }
 
 export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilityId: string): AbilityDetail | null {
@@ -223,6 +269,7 @@ export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilit
       gunFit: gunFitView(a, model.gun),
       changes: statChanges(a, s, model.gun),
       state: cell.state,
+      mastery: cell.state === 'available' ? masteryAfter(model.classId, s.abilities, a) : undefined,
     };
   }
   return null;

@@ -349,15 +349,58 @@
 
 .title-save {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 14px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px 8px 10px;
   border: 3px solid var(--cc-ink);
   border-left: 6px solid var(--c-ally);
   border-radius: 8px;
   background: rgba(11, 17, 25, 0.9);
   box-shadow: 0 4px 0 var(--cc-ink);
   font-size: 13px;
+}
+
+.save-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 지휘 대원 초상 (64px) */
+.save-leader,
+.save-world {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+}
+
+.save-leader .portrait {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 2px solid var(--cc-ink);
+  outline: 1px solid var(--edge-2);
+  image-rendering: pixelated;
+}
+
+.save-leader-name,
+.save-world-count {
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* 지역 상태 지도: 격자를 한 칸 건너 읽은 120×58 을 그대로(1배) */
+.save-map {
+  width: 120px;
+  height: 58px;
+  border: 2px solid var(--cc-ink);
+  outline: 1px solid var(--edge-2);
+  image-rendering: pixelated;
 }
 
 .title-save .term-label {
@@ -546,6 +589,11 @@
 /* ---------- 새 캠페인 시작 설정 (결정 49): 작은 지구 지도 + 권역 5 + 난이도 2 ---------- */
 .title-sub.title-setup {
   width: min(860px, 94vw);
+  max-height: calc(100vh - 56px);
+}
+
+.title-setup h2 {
+  margin-bottom: 10px;
 }
 
 .setup-top {
@@ -557,6 +605,9 @@
 
 .setup-map-box {
   position: relative;
+  display: flex;
+  align-items: center;
+  background: #071017;
   border: 3px solid var(--cc-ink);
   border-radius: 6px;
   overflow: hidden;
@@ -602,21 +653,79 @@
   font-size: var(--fs-small);
 }
 
+/* 권역 보너스 장면: 도트 104×56 을 정수 2배로 */
+.setup-scene {
+  width: 208px;
+  height: 112px;
+  margin-top: auto;
+  border: 2px solid var(--cc-ink);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--edge-2);
+  image-rendering: pixelated;
+}
+
+/* 권역 다섯 칸: 이름이 긴 칸('아시아·태평양')이 폭을 더 가져가 이름이 낱말 가운데에서 꺾이지 않는다 */
 .setup-areas {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
   gap: 8px;
+}
+
+.setup-areas .setup-area {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.setup-area b,
+.setup-area small {
+  white-space: nowrap;
+  word-break: keep-all;
 }
 
 .setup-area,
 .setup-diff {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
   padding: 8px 10px !important;
   text-align: left;
   background: var(--surface-1);
+}
+
+.setup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setup-icon {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+/* 난이도 도안: 고른 칸의 호박색 바탕에서도 보이게 어두운 판 위에 둔다 */
+.setup-foes {
+  flex: none;
+  width: 96px;
+  height: 32px;
+  margin-left: auto;
+  padding: 3px 4px 2px;
+  border: 2px solid var(--cc-ink);
+  border-radius: 4px;
+  background: #0b1119;
+  image-rendering: pixelated;
+  box-sizing: content-box;
+}
+
+.setup-diff small {
+  font-size: var(--fs-small);
+}
+
+.setup-area:focus-visible,
+.setup-diff:focus-visible,
+.setup-start:focus-visible {
+  outline: 3px solid #fff3c4;
+  outline-offset: 2px;
 }
 
 .setup-area b,
@@ -687,9 +796,22 @@
   opacity: 0.75;
 }
 
+/* 공용 button:hover 가 바탕만 어둡게 덮어 글자가 안 보이던 것을 막는다 */
+.setup-start:hover,
+.setup-start:focus-visible {
+  color: #1b1204;
+  background: #ffc76e;
+}
+
 .setup-start.danger {
   color: var(--text);
   background: #c2453f;
+}
+
+.setup-start.danger:hover,
+.setup-start.danger:focus-visible {
+  color: #fff;
+  background: #d9554e;
 }
 
 @media (max-width: 760px) {
@@ -698,7 +820,11 @@
   }
 
   .setup-areas {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-wrap: wrap;
+  }
+
+  .setup-diffs {
+    grid-template-columns: 1fr;
   }
 }
 

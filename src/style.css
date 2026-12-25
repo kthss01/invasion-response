@@ -122,6 +122,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* 전투 위에 뜨는 창은 목표 줄·무전·분대 카드·장비 줄(2~3)보다 위다. 기지 5, 지휘소 6, 타이틀 7 은 저마다 더 높은 값을 준다 */
+  z-index: 4;
   /* 화면 가장자리를 어둡게 눌러 패널에 시선이 모이게 한다 */
   background:
     radial-gradient(ellipse at center, rgba(4, 7, 9, 0.55) 0%, rgba(2, 4, 5, 0.88) 100%);

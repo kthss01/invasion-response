@@ -24,7 +24,7 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 10px 16px;
+  padding: 7px 16px; /* 재료 그림(40px)이 들어와도 머리줄 높이가 늘지 않게 */
   border-bottom: 1px solid var(--panel-border);
   background: rgba(8, 13, 16, 0.96);
 }
@@ -46,19 +46,30 @@
   flex-wrap: wrap;
 }
 
+/* 재료 칸: 그림(도트 20px 의 2배) 옆에 이름과 수 */
 .mat {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 3px 10px;
+  gap: 6px;
+  align-items: center;
+  padding: 0 12px 0 4px;
   border: 1px solid var(--line);
   background: rgba(5, 9, 11, 0.7);
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.mat-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.mat-name {
+  color: var(--ink-2);
 }
 
 .mat b {
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .mat-sample b,
@@ -126,11 +137,24 @@
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: 8px;
+  padding: 4px 8px 4px 6px;
   text-align: left;
   font-size: 15px;
   border-left: 3px solid transparent;
+}
+
+/* 메뉴 아이콘: 16×16 도트를 정수 2배로 */
+.nav-icon,
+.notice-pic {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.nav-name {
+  white-space: nowrap;
 }
 
 .nav-item.active {
@@ -148,9 +172,14 @@
 }
 
 .nav-key {
+  margin-left: auto;
   font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
+}
+
+.nav-badge + .nav-key {
+  margin-left: 0;
 }
 
 .nav-badge {
@@ -653,10 +682,6 @@
   font-size: 14px;
 }
 
-.memorial-row.officer {
-  border-left-color: var(--goal);
-}
-
 .panel-lite {
   padding: 14px 16px;
   background: rgba(8, 13, 16, 0.85);
@@ -768,17 +793,134 @@
 .memorial {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
-.memorial-row {
+.memorial-count {
+  margin: 0;
+}
+
+/* 추모 카드 격자: 네 줄(세 칸이면 12명)까지 보이고 나머지는 스크롤 */
+.memorial-grid,
+.defeat-faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+}
+
+.memorial-grid {
+  max-height: 392px;
+  padding-right: 4px;
+  overflow-y: auto;
+}
+
+/* 전사자 카드 (fallenParts.ts): 흑백 초상을 어두운 액자에 넣는다 */
+.fallen-card {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  padding: 8px 10px;
-  border-left: 3px solid #4a2a30;
-  background: rgba(30, 10, 14, 0.5);
-  font-size: 14px;
+  min-width: 0;
+  min-height: 92px;
+  padding: 8px 10px 8px 8px;
+  border: 1px solid #3a2a30;
+  border-left: 3px solid #5a3038;
+  background: linear-gradient(180deg, rgba(26, 14, 18, 0.9), rgba(12, 10, 14, 0.9));
+  box-sizing: border-box;
+}
+
+.fallen-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 3px solid #05070a;
+  outline: 1px solid #4a4f58;
+  background: #0b0e13;
+}
+
+.fallen-face .portrait {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 0;
+  filter: grayscale(1) contrast(1.1);
+  image-rendering: pixelated;
+}
+
+.fallen-jet {
+  width: 64px;
+  height: 64px;
+  filter: grayscale(1) brightness(0.8);
+  image-rendering: pixelated;
+}
+
+/* 장교: 은색 액자(소위·중위), 금색 액자(대위·소령). '장교' 글자를 함께 적는다 */
+.fallen-card.officer {
+  border-left-color: #c9d2dc;
+}
+
+.fallen-card.officer .fallen-face {
+  outline: 2px solid #c9d2dc;
+}
+
+.fallen-card.senior {
+  border-left-color: var(--goal);
+}
+
+.fallen-card.senior .fallen-face {
+  outline-color: var(--goal);
+}
+
+.fallen-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fallen-name,
+.fallen-job {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.fallen-name strong {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fallen-card.senior .fallen-name strong {
+  color: var(--goal);
+}
+
+.fallen-rank,
+.fallen-stat {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.fallen-stat {
+  font-family: var(--mono);
+}
+
+.fallen-officer {
+  padding: 0 5px;
+  border: 1px solid var(--goal);
+  font-size: 12px;
+  color: var(--goal);
+}
+
+.fallen-lost {
+  overflow: hidden;
+  font-size: var(--fs-small);
+  color: #ff9aa2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 정비소·연구실·훈련 */
@@ -1017,11 +1159,27 @@
     grid-template-rows: auto auto 1fr;
   }
 
+  /* 가로 두 줄: 열 칸을 다섯씩 고르게 나눠 높이를 두 줄(약 96px)로 묶는다 */
   .base-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 10px;
     border-right: 0;
     border-bottom: 1px solid var(--panel-border);
+  }
+
+  .nav-globe {
+    margin-bottom: 0;
+  }
+
+  .nav-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .base-main {
+    min-height: 0;
   }
 
   .barracks-split,
@@ -1034,101 +1192,33 @@
   }
 }
 
-/* ---------- 디브리핑 (작전 보고) ---------- */
-.debrief-screen {
-  overflow-y: auto;
-}
-
-.debrief {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: min(1080px, 100%);
-  margin: 0 auto;
-  padding: 22px 24px 18px;
-}
-
-.debrief-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--panel-border);
-}
-
-.debrief-head h2 {
-  margin: 4px 0 0;
-  font-size: 26px;
-}
-
-/* 결과 도장: 성공 초록, 철수 호박, 실패 빨강 */
-.debrief-stamp {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  padding: 6px 14px;
-  border: 2px solid var(--extract);
-  color: var(--extract);
-  font-family: var(--mono);
-}
-
-.debrief-stamp strong {
-  font-size: 20px;
-  letter-spacing: 0.12em;
-}
-
-.debrief-stamp span {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.outcome-aborted .debrief-stamp {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.outcome-failed .debrief-stamp {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.debrief-summary {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
-}
-
-.debrief-summary .term-box {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 12px;
-}
-
-.debrief-summary strong {
-  font-family: var(--mono);
-  font-size: 20px;
-}
-
-.debrief-mats {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+/* 귀환 결과(디브리핑)의 모양은 debrief.css 에 있다 */
 
 .base-notices {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 12px;
-  padding: 6px 10px;
+  margin-bottom: 8px;
+  padding: 3px 10px; /* 32px 그림이 붙은 칩이 들어와도 본문을 밀지 않게 줄였다 */
   border: 1px solid var(--line);
   border-left: 2px solid var(--extract);
   background: rgba(5, 9, 11, 0.6);
+}
+
+/* 알림 칩 앞의 그림: 대원 초상이나 시설 아이콘 (32px) */
+.base-notices .chip.with-art {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 0;
+  font-size: var(--fs-small);
+}
+
+.base-notices .notice-pic.portrait {
+  width: 32px;
+  height: 32px;
+  border-color: var(--edge-2);
 }
 
 .notice-research {
@@ -1217,167 +1307,6 @@
 @media (max-width: 760px) {
   .foundry-row {
     grid-template-columns: 1fr;
-  }
-}
-
-.debrief-loot {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  background: rgba(5, 9, 11, 0.6);
-}
-
-.debrief-loot-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.debrief-loot-row .term-label {
-  min-width: 120px;
-}
-
-.debrief-loot-row.recovered .term-label {
-  color: var(--extract);
-}
-
-.debrief-loot-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 8px 1px 2px;
-}
-
-.debrief-loot-chip .loot-icon {
-  width: 20px;
-  height: 20px;
-}
-
-.debrief-loot-note {
-  margin: 0;
-  font-size: 12px;
-}
-
-.debrief-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.debrief-row {
-  display: grid;
-  grid-template-columns: minmax(250px, 1.6fr) 96px repeat(5, minmax(56px, 0.6fr)) minmax(150px, 1fr);
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--panel-border);
-  background: var(--panel-raised);
-}
-
-.debrief-row.kia {
-  border-left-color: var(--danger);
-  background: rgba(40, 12, 16, 0.6);
-}
-
-.debrief-row.kia .debrief-who strong {
-  color: var(--muted);
-  text-decoration: line-through 2px rgba(255, 93, 108, 0.85);
-}
-
-.debrief-row > .chip {
-  justify-self: start;
-}
-
-.debrief-who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.debrief-who > div:not(.debrief-badges) {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.debrief-who strong {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.debrief-badges {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.debrief-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.debrief-stat strong {
-  font-family: var(--mono);
-  font-size: 16px;
-}
-
-.debrief-stat.kills strong {
-  color: var(--accent);
-}
-
-.debrief-stat.warn strong {
-  color: var(--danger);
-}
-
-.debrief-promo {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
-.chip.debrief-kia {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.chip.debrief-wounded {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.debrief-foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 8px;
-}
-
-@media (max-width: 900px) {
-  .debrief-summary {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .debrief-row {
-    grid-template-columns: repeat(5, 1fr);
-  }
-
-  .debrief-who {
-    grid-column: 1 / 5;
-  }
-
-  .debrief-promo {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
   }
 }
 
@@ -1646,18 +1575,62 @@
   color: var(--accent);
 }
 
-.defeat-fallen {
-  display: grid;
-  /* 병과 표지(신병·저격 두 글자)가 두 줄로 꺾이지 않게 첫 칸은 내용 폭 (엔딩 화면 확인 중 발견) */
-  grid-template-columns: max-content 64px minmax(160px, 1fr) auto minmax(180px, auto);
+/* 지도 띠: 떠난 지역은 불이 꺼진 어두운 땅 (homeArt.ts drawWorldState) */
+.defeat-map {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   align-items: center;
-  gap: 10px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: #071017;
+}
+
+.defeat-map-art {
+  width: 480px;
+  max-width: 100%;
+  image-rendering: pixelated;
+}
+
+.defeat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  justify-content: center;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.defeat-key {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.defeat-key i {
+  width: 14px;
+  height: 10px;
+  border: 1px solid #05070a;
+}
+
+.defeat-key i.stay {
+  background: linear-gradient(90deg, #2f6d55 50%, #96602a 50%);
+  box-shadow: inset 0 -3px 0 #ffd166;
+}
+
+/* 지역 칸: 지도 아래에 권역별로 넓게 */
+.defeat-areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 6px 16px;
+}
+
+.defeat-key i.gone {
+  border-color: #b0444c;
+  background: repeating-linear-gradient(135deg, #4a2228 0 2px, #1a1418 2px 4px);
 }
 
 .defeat-fallen .class-badge {
-  justify-self: start; /* 좁은 화면에서 같은 칸의 기록 줄 폭으로 늘어나지 않게 */
   white-space: nowrap;
 }
 
@@ -1667,20 +1640,10 @@
   font-family: var(--mono);
 }
 
-.defeat-fallen-lost {
-  font-size: 12px;
-  color: var(--danger);
-  text-align: right;
-}
-
 .defeat-epitaph {
   margin-right: auto;
   color: var(--muted);
   font-style: italic;
-}
-
-.defeat-fallen.officer strong {
-  color: var(--goal);
 }
 
 .defeat-fallen-rank {
@@ -1705,10 +1668,6 @@
 @media (max-width: 860px) {
   .defeat-grid {
     grid-template-columns: 1fr;
-  }
-
-  .defeat-fallen {
-    grid-template-columns: max-content 1fr auto;
   }
 
   .defeat-foot {
@@ -2195,105 +2154,6 @@
 .launch .slot-card.empty .slot-who {
   flex: 1;
   gap: var(--sp-3);
-}
-
-/* ---------- 귀환 결과: 사람 중심 (결정 52) ---------- */
-.debrief-summary {
-  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
-}
-
-.debrief-fate strong {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-
-.debrief-fate .fate-ok {
-  color: var(--c-safe);
-}
-
-.debrief-fate .fate-wounded {
-  color: var(--c-caution);
-}
-
-.debrief-fate .fate-kia {
-  color: var(--c-risk);
-}
-
-.debrief-fate .zero {
-  color: var(--ink-3);
-}
-
-.debrief-row.fate-ok {
-  border-left-color: var(--c-safe);
-}
-
-.debrief-row.fate-wounded {
-  border-left-color: var(--c-caution);
-}
-
-.debrief-row.fate-kia {
-  border-left-color: var(--c-risk);
-}
-
-/* 생사 표식: 다른 칩보다 크게 */
-.debrief-row > .chip {
-  padding: 3px 10px;
-  font-size: var(--fs-small);
-  font-weight: 700;
-}
-
-.chip.debrief-wounded {
-  border-color: var(--c-caution);
-  color: var(--c-caution);
-  background: var(--c-caution-bg);
-}
-
-.chip.debrief-kia {
-  border-color: var(--c-risk);
-  color: var(--c-risk);
-  background: var(--c-risk-bg);
-}
-
-.debrief-row > .chip.extract {
-  background: var(--c-safe-bg);
-}
-
-.debrief-who strong {
-  font-size: var(--fs-strong);
-}
-
-.debrief-promo .term-label {
-  font-size: var(--fs-small);
-}
-
-/* 새 능력·진급은 행동 색으로 눈에 띄게 */
-.debrief-promo .chip.ability-granted {
-  border-color: var(--c-tech);
-  color: var(--c-tech);
-  background: var(--c-tech-bg);
-  font-size: var(--fs-label);
-}
-
-/* 본부로 복귀 버튼: 아래에 붙고, 오른쪽 아래 소리 버튼 자리를 비운다 */
-.debrief-foot {
-  position: sticky;
-  bottom: 0;
-  padding: 10px var(--dock-right) 12px 0;
-  background: linear-gradient(180deg, rgba(11, 17, 25, 0), var(--surface-0) 40%);
-}
-
-.debrief-row {
-  grid-template-columns: minmax(250px, 1.6fr) 124px repeat(5, minmax(56px, 0.55fr)) minmax(150px, 1fr);
-}
-
-.debrief-row > .chip {
-  white-space: nowrap;
-}
-
-.debrief-promo .chip.goal {
-  font-size: var(--fs-small);
-  padding: 2px 8px;
 }
 
 /* ---------- 결정 57 검토 정리 ---------- */

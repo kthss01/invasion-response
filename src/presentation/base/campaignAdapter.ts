@@ -75,6 +75,8 @@ import {
   recruitBlock,
   requestRecruit,
   setSquadEmblem,
+  setSquadSpecialty,
+  appointSquadLeader,
   returnCandidate,
   returnReward,
   supportCount,
@@ -125,6 +127,7 @@ import type {
 } from './model';
 import { MATERIAL_ORDER, type LoadoutOption, type SoldierLoadoutView } from './model';
 import { emptyItemOption } from '../loadout/model';
+import { lonLatToMap } from '../command/geo';
 import { missionIntel } from './missionIntel';
 import { craftDetail, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, upgradeNeeds } from './facilityInfo';
 
@@ -405,12 +408,14 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
       abilities[id] = a ? abilityView(withCellText(a)) : { id, name: id, desc: '' };
     }
   const memorial: MemorialEntry[] = c.memorial.map((m) => ({
+    id: m.id,
     name: m.nickname ? `${m.name} 「${m.nickname}」` : m.name,
     classId: m.classId,
     rank: m.rank,
     missions: m.missions,
     kills: m.kills,
     lostIn: m.missionTitle,
+    ...(m.enhance ? { enhance: m.enhance } : {}),
   }));
   // 장착하지 않는 제작품(진입 열쇠, slot 'artifact')도 정비소에서 만든다. 관문 조건이라 빠지면 챕터 6에 갈 수 없다
   const crafts: CraftView[] = ITEMS.filter((d) => !d.standard && d.craftCost).map((d) => ({
@@ -507,6 +512,9 @@ function squadViews(c: CampaignState): SquadView[] {
     successes: q.successes,
     kills: q.kills,
     fallen: q.fallenIds.map((id) => c.memorial.find((m) => m.id === id)?.name ?? '이름을 알 수 없는 대원'),
+    specialty: q.specialty,
+    points: q.points,
+    ...(q.leaderId ? { leaderId: q.leaderId } : {}),
   }));
 }
 
@@ -701,6 +709,13 @@ export const campaignActions = {
   squadEmblem(c: CampaignState, squadId: string, emblemId: string): AdapterResult {
     return fromMeta(setSquadEmblem(c, squadId, emblemId));
   },
+  /** 분대 특기 바꾸기와 분대장 임명 (18 문서 2·4절). soldierId 가 null 이면 자동(계급이 가장 높은 장교)으로 돌린다 */
+  squadSpecialty(c: CampaignState, squadId: string, specialtyId: string): AdapterResult {
+    return fromMeta(setSquadSpecialty(c, squadId, specialtyId));
+  },
+  squadLeader(c: CampaignState, squadId: string, soldierId: string | null): AdapterResult {
+    return fromMeta(appointSquadLeader(c, squadId, soldierId));
+  },
   /** 일반 모집 신청 (결정 84) */
   requestRecruit(c: CampaignState): AdapterResult {
     return fromMeta(requestRecruit(c), [`신병 모집을 신청했다 — ${RECRUITMENT.days}일 뒤 한 명이 온다`]);
@@ -778,9 +793,10 @@ export function campaignToDefeatView(c: CampaignState): DefeatView {
   const byId = new Map(c.strategy.regions.map((r) => [r.id, r]));
   const regions = STRATEGY_REGIONS.map((d) => {
     const r = byId.get(d.id);
-    return { id: d.id, name: d.name, area: findStrategyArea(d.area)?.name ?? d.area, left: r?.left ?? false, panic: r?.panic ?? 0 };
+    return { id: d.id, name: d.name, area: findStrategyArea(d.area)?.name ?? d.area, left: r?.left ?? false, panic: r?.panic ?? 0, ...lonLatToMap(d.lon, d.lat) };
   });
   const fallen = c.memorial.map((m) => ({
+    id: m.id,
     name: m.name,
     ...(m.nickname ? { nickname: m.nickname } : {}),
     classId: m.classId,
@@ -790,6 +806,7 @@ export function campaignToDefeatView(c: CampaignState): DefeatView {
     kills: m.kills,
     lostIn: m.missionTitle,
     missionNumber: m.missionNumber,
+    ...(m.enhance ? { enhance: m.enhance } : {}),
   }));
   const kills = (list: readonly { kills: number }[]): number => list.reduce((n, s) => n + s.kills, 0);
   return {
@@ -857,6 +874,8 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
       disband: (id) => run(campaignActions.squadDisband(c(), id)),
       assign: (id, squadId) => run(campaignActions.squadAssign(c(), id, squadId)),
       emblem: (id, emblem) => run(campaignActions.squadEmblem(c(), id, emblem)),
+      specialty: (id, specialty) => run(campaignActions.squadSpecialty(c(), id, specialty)),
+      leader: (id, soldierId) => run(campaignActions.squadLeader(c(), id, soldierId)),
     },
     requestRecruit: () => run(campaignActions.requestRecruit(c())),
     craft: (id) => run(campaignActions.craft(c(), id)),

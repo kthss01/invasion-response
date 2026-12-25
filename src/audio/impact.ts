@@ -1,12 +1,12 @@
 // 타격감 소리 (결정 52): 사격·착탄·처치·폭발을 "어택(순간 파열) · 몸통(무게) · 저역 충격 · 잔향(공간)" 층으로 겹친다.
-// 총기 계열(소총·기관총·산탄총·저격총)은 층의 길이·높이·무게로, 무기 단계(재래식·레이저·펄스)는 층마다 음색 계열로 가른다.
+// 총기 계열(소총·기관총·산탄총·저격총·기갑 기관포)은 층의 길이·높이·무게로, 무기 단계(재래식·레이저·펄스)는 층마다 음색 계열로 가른다.
 // 맞은 대상(살·장갑·기계·보호막)과 처치 크기(일반·대형·정예), 폭발 크기(소·중·대)도 서로 다른 음색으로 낸다.
 import { noise, saturator, tone } from './synth';
 
 type Ctx = BaseAudioContext;
 
 export type Tier = 'conventional' | 'laser' | 'pulse';
-export type GunClass = 'rifle' | 'mg' | 'shotgun' | 'sniper';
+export type GunClass = 'rifle' | 'mg' | 'shotgun' | 'sniper' | 'cannon';
 export type HitMaterial = 'flesh' | 'armor' | 'mech' | 'shield';
 
 /** 변형 번호 → 음높이 배율 (±5% 안쪽) */
@@ -35,6 +35,8 @@ export const GUN_SHAPE: Record<GunClass, GunShape> = {
   mg: { crack: 0.04, bright: 0.82, body: 0.13, subHz: 112, sub: 0.14, subGain: 0.95, tail: 0.26, tailGain: 0.14, dur: 0.38 },
   shotgun: { crack: 0.07, bright: 0.7, body: 0.28, subHz: 92, sub: 0.22, subGain: 1, tail: 0.55, tailGain: 0.22, dur: 0.72 },
   sniper: { crack: 0.03, bright: 1.3, body: 0.2, subHz: 125, sub: 0.18, subGain: 0.9, tail: 1.05, tailGain: 0.28, dur: 1.2 },
+  // 기갑병의 기관포 (18 문서 5절): 기관총보다 어둡고 낮고 굵다. 초당 8~10발이 이어지므로 셋이 겹쳐도 다 들어가게 짧게
+  cannon: { crack: 0.05, bright: 0.5, body: 0.14, subHz: 78, sub: 0.15, subGain: 1, tail: 0.13, tailGain: 0.1, dur: 0.23 },
 };
 
 /** 어택: 첫 수 ms 의 파열. 단계마다 음색 계열이 다르다 */
@@ -66,14 +68,14 @@ function body(c: Ctx, out: AudioNode, tier: Tier, s: GunShape, p: number, cls: G
   if (tier === 'conventional') {
     const sat = saturator(c, 2);
     sat.connect(out);
-    noise(c, sat, { dur: s.body, gain: 0.75, filter: 'lowpass', f: 2200 * p, f2: 280 });
+    noise(c, sat, { dur: s.body, gain: 0.75, filter: 'lowpass', f: (cls === 'cannon' ? 1300 : 2200) * p, f2: 280 });
   } else if (tier === 'laser') {
-    const f = cls === 'sniper' ? 2700 : cls === 'shotgun' ? 1400 : cls === 'mg' ? 1300 : 1900;
+    const f = cls === 'sniper' ? 2700 : cls === 'shotgun' ? 1400 : cls === 'mg' ? 1300 : cls === 'cannon' ? 700 : 1900;
     tone(c, out, { type: 'sawtooth', f: f * p, f2: f * 0.22 * p, dur: s.body * 1.15, gain: 0.3, lp: 4800 });
     tone(c, out, { type: 'sine', f: f * 2 * p, f2: f * 0.33 * p, dur: s.body * 0.8, gain: 0.14 });
     if (cls === 'shotgun') tone(c, out, { type: 'sawtooth', f: 950 * p, f2: 180, dur: s.body, gain: 0.22, lp: 3000, detune: 12 });
   } else {
-    const f = cls === 'sniper' ? 130 : cls === 'shotgun' ? 170 : cls === 'mg' ? 230 : 240;
+    const f = cls === 'sniper' ? 130 : cls === 'shotgun' ? 170 : cls === 'mg' ? 230 : cls === 'cannon' ? 120 : 240;
     tone(c, out, { type: 'square', f: f * p, f2: f * 0.4 * p, dur: s.body * 1.2, gain: 0.2, lp: 2200 });
     noise(c, out, { dur: s.body, gain: 0.32, filter: 'bandpass', f: 1500, q: 1.2, crackle: 45 * p });
   }
@@ -114,6 +116,13 @@ export function gunShot(c: Ctx, out: AudioNode, cls: GunClass, tier: Tier, v: nu
     // 펌프 장전음
     noise(c, out, { t: 0.32, dur: 0.025, gain: 0.22, filter: 'bandpass', f: 3200, q: 2 });
     noise(c, out, { t: 0.4, dur: 0.03, gain: 0.26, filter: 'bandpass', f: 2400, q: 2 });
+  }
+  if (cls === 'cannon') {
+    // 굵은 몸통: 작은 스피커에서도 '낮고 굵다'가 남게 저역 충격 위에 150Hz 안팎을 채운다
+    tone(c, out, { type: 'triangle', f: 215 * p, f2: 92, dur: 0.12, gain: 0.7 });
+    // 큰 노리쇠가 되돌아와 닫힌다: 단계가 달라도 같은 기관포로 들리게 하는 표지
+    noise(c, out, { t: 0.055, dur: 0.02, gain: 0.35, filter: 'bandpass', f: 1100 * p, q: 2 });
+    tone(c, out, { type: 'triangle', t: 0.055, f: 420 * p, dur: 0.06, gain: 0.25 });
   }
 }
 

@@ -130,6 +130,11 @@ function ambienceSection(): HTMLElement {
 
 const GROUPS: readonly [string, RegExp][] = [
   ['총성', /^fire_/],
+  ['기갑병', /^mech_/],
+  ['감응병', /^psi_/],
+  ['통제체의 정신 공격', /^mind_/],
+  ['병과 능력', /^(class_|ability_)/],
+  ['분대 스킬·지휘', /^(squad_(?!heal)|order_|command_)/],
   ['명중·처치·폭발', /^(hit|enemy_death|explosion|crit|kill)/],
   ['경보·무전', /^(alarm|scan_|contact_|scramble|intercept_|signal_|boss_|elite|hull|swarm|radio|reload|soldier|kia|dropship|extraction)/],
   ['공중전', /^(air_|boost|hangar|turret|shield|craft|missile|lock|part_|enemy_missile|flare|wing_|lead_|mothership)/],

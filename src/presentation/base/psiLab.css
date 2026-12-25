@@ -1,47 +1,648 @@
-/* 감응 시험실 칸 (psiLabView.ts). 색은 감응 빛깔(청보라)만 더하고 나머지는 기지 공통 변수를 쓴다 */
-.psi-lab {
-  display: grid;
-  gap: 12px;
+/* 감응 시험실 칸 (psiLabView.ts) — 18 문서 6절. 감응은 보라(--c-tech)다. 노랑은 남은 날(주의), 빨강은 쓰지 않는다 */
+.psi-lab,
+.psi-test,
+.psi-detail {
+  --psi: var(--c-tech);
+  --psi-hi: #e9e5ff;
+  --psi-deep: #3a2f8f;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
 }
-.psi-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 8px;
+
+.psi-lab p,
+.psi-detail p {
+  margin: 0;
 }
-.psi-card {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 4px;
-  padding: 8px;
-  text-align: center;
-  background: rgb(255 255 255 / 4%);
-  border: 2px solid var(--line);
-}
-.psi-card .mini-bar {
-  width: 100%;
-}
-.psi-card.gifted,
-.psi-card.running,
-.psi-card.test.picked {
-  border-color: #8f7bff;
-}
-.psi-card.test.picked {
-  background: rgb(143 123 255 / 18%);
-}
-.psi-chance {
-  font-size: 22px;
-  font-weight: 700;
-  color: #b9adff;
-}
+
 .psi-line {
-  font-size: 12px;
-  opacity: 0.85;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.3;
 }
-.psi-foot {
+
+/* ---------- 시험관: 보라 빛 속의 얼굴 ---------- */
+.psi-pod {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 72px;
+  height: 80px;
+  background: #0d0b1c;
+  border: 2px solid #3a3f58;
+  /* 위가 둥근 유리관 */
+  border-radius: 36px 36px 4px 4px;
+  overflow: hidden;
+}
+
+.psi-pod.big {
+  width: 104px;
+  height: 116px;
+  border-radius: 52px 52px 4px 4px;
+}
+
+.psi-pod .portrait {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  background: transparent;
+  border: 0;
+}
+
+.psi-pod.big .portrait {
+  width: 96px;
+  height: 96px;
+  margin-left: -48px;
+}
+
+/* 뒤의 빛 */
+.psi-halo {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 62%, rgba(168, 139, 255, 0.28), transparent 70%);
+}
+
+/* 얼굴 위에 덮이는 보라 빛과 바닥의 받침 */
+.psi-pod::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(168, 139, 255, 0.16), transparent 45%), linear-gradient(0deg, #3a3f58 0 4px, transparent 4px);
+  pointer-events: none;
+}
+
+.psi-pod.is-idle .portrait {
+  opacity: 0.9;
+}
+
+.psi-pod.is-ready,
+.psi-pod.is-running,
+.psi-pod.is-gifted {
+  border-color: var(--psi);
+}
+
+.psi-pod.is-ready .psi-halo {
+  background: radial-gradient(circle at 50% 62%, rgba(168, 139, 255, 0.5), transparent 72%);
+}
+
+/* 시험 중: 빛이 짙고 훑는 줄이 오르내린다 */
+.psi-pod.is-running {
+  box-shadow:
+    0 0 0 2px rgba(168, 139, 255, 0.35),
+    0 0 18px rgba(168, 139, 255, 0.45);
+}
+
+.psi-pod.is-running .psi-halo {
+  background: radial-gradient(circle at 50% 62%, rgba(168, 139, 255, 0.75), rgba(58, 47, 143, 0.5) 60%, transparent 85%);
+}
+
+.psi-pod.is-running::after {
+  background: linear-gradient(180deg, rgba(168, 139, 255, 0.42), rgba(168, 139, 255, 0.12) 70%), linear-gradient(0deg, var(--psi) 0 4px, transparent 4px);
+}
+
+.psi-scan {
+  position: absolute;
+  right: 0;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  height: 6px;
+  background: linear-gradient(180deg, transparent, var(--psi-hi), transparent);
+  opacity: 0.85;
+  animation: psi-scan 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes psi-scan {
+  from {
+    transform: translateY(8px);
+  }
+  to {
+    transform: translateY(104px);
+  }
+}
+
+/* 재능 발견: 흰빛이 도는 밝은 테와 머리 위의 마름모 */
+.psi-pod.is-gifted {
+  border-color: var(--psi-hi);
+  box-shadow: 0 0 0 2px var(--psi);
+}
+
+.psi-pod.is-gifted .psi-halo {
+  background: radial-gradient(circle at 50% 55%, rgba(233, 229, 255, 0.55), rgba(168, 139, 255, 0.5) 45%, transparent 80%);
+}
+
+.psi-spark {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: var(--psi-hi);
+  box-shadow: 0 0 0 2px var(--psi);
+  transform: rotate(45deg);
+}
+
+/* 떨어짐: 빛이 꺼지고 얼굴이 잿빛이다 */
+.psi-pod.is-failed {
+  border-style: dashed;
+  border-color: #4a5060;
+}
+
+.psi-pod.is-failed .psi-halo {
+  background: none;
+}
+
+.psi-pod.is-failed::after {
+  background: linear-gradient(0deg, #3a3f58 0 4px, transparent 4px);
+}
+
+.psi-pod.is-failed .portrait {
+  filter: grayscale(1) brightness(0.8);
+}
+
+.psi-none {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  z-index: 1;
+  margin-left: -6px;
+  color: #8a99a3;
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.psi-pod.is-empty {
+  border-style: dashed;
+}
+
+.psi-pod.is-empty .psi-halo {
+  background: none;
+}
+
+/* ---------- 시험실: 시험관 세 자리 ---------- */
+.psi-room {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-3) var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
+  background: linear-gradient(180deg, #151031, var(--surface-1) 85%);
+  border: 1px solid var(--psi-deep);
+  border-radius: var(--radius);
+}
+
+.psi-chamber {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+
+.psi-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 210px;
+}
+
+.psi-slot-text,
+.psi-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+
+.psi-slot strong {
+  font-size: var(--fs-body);
+}
+
+.psi-slot.is-empty {
+  opacity: 0.6;
+}
+
+.psi-days {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.psi-days i {
+  display: block;
+  width: 12px;
+  height: 10px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+}
+
+.psi-days i.on {
+  background: var(--psi);
+  border-color: var(--psi-hi);
+}
+
+.psi-foot {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+
+.psi-foot .psi-sum {
+  text-align: right;
+}
+
+.psi-start {
+  min-width: 240px;
+}
+
+/* ---------- 후보 명단 ---------- */
+.psi-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--sp-2);
+}
+
+.psi-card {
+  min-width: 0;
+}
+
+.psi-card.test {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2);
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  letter-spacing: 0;
+}
+
+.psi-card.test:hover:not(:disabled),
+.psi-card.test:focus-visible {
+  background: var(--surface-3);
+  border-color: var(--psi);
+}
+
+.psi-card.test.picked {
+  background: rgba(143, 123, 255, 0.16);
+  border-color: var(--psi);
+  box-shadow: inset 4px 0 0 var(--psi);
+}
+
+.psi-card.test.picked .psi-pod {
+  border-color: var(--psi);
+}
+
+.psi-card.test:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.psi-card-text strong {
+  font-size: var(--fs-body);
+}
+
+.psi-odds-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.psi-chance {
+  color: var(--psi-hi);
+  font-family: var(--mono);
+  font-size: var(--fs-title);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.psi-up {
+  color: var(--psi);
+  font-size: var(--fs-label);
+  font-weight: 800;
+}
+
+/* 확률 막대: 의지의 몫, 떨어져서 오른 몫(빗금), 떨어지면 오를 자리(점선). 오른쪽 끝이 상한 */
+.psi-odds {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+}
+
+.psi-odds i {
+  display: block;
+  height: 100%;
+}
+
+.psi-odds .base {
+  background: var(--psi);
+}
+
+.psi-odds .up {
+  background: repeating-linear-gradient(135deg, var(--psi-hi) 0 3px, var(--psi) 3px 6px);
+}
+
+.psi-odds .next {
+  box-sizing: border-box;
+  border: 1px dashed var(--psi);
+  border-left: 0;
+}
+
+.psi-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--sp-4);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.psi-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.psi-odds.mini {
+  width: 28px;
+}
+
+.psi-odds.mini i {
+  width: 100%;
+}
+
+/* ---------- 감응병 ---------- */
+.psi-gifted-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.psi-card.gifted {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-4);
+  align-items: start;
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--psi-deep);
+  border-radius: var(--radius);
+}
+
+.psi-card.gifted .psi-weak {
+  grid-column: 1 / -1;
+}
+
+.psi-who {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.psi-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-strong);
+}
+
+.psi-weak {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+/* 성장 막대: 쓴 횟수 위에 2·3단계 문턱 */
+.psi-growth {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  padding: 6px 28px 0 8px;
+}
+
+.psi-growth .psi-line {
+  white-space: nowrap;
+}
+
+.psi-track {
+  position: relative;
+  display: block;
+  height: 6px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+}
+
+.psi-track .fill {
+  display: block;
+  height: 100%;
+  background: var(--psi);
+}
+
+.psi-track .node {
+  position: absolute;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+
+.psi-track .node i {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+  transform: rotate(45deg);
+}
+
+.psi-track .node.on i {
+  background: var(--psi-hi);
+  border-color: var(--psi);
+  box-shadow: 0 0 0 1px var(--psi);
+}
+
+.psi-track .node span {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.psi-track .node:first-of-type span {
+  transform: translateX(-8px);
+}
+
+.psi-track .node:last-of-type span {
+  transform: translateX(calc(-100% + 24px));
+}
+
+/* 아직 얻지 못한 단계: 두 선택지의 아이콘과 열리는 때 */
+.psi-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-height: 150px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--edge-2);
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+}
+
+.psi-step.is-pending {
+  border-color: var(--c-caution);
+  border-style: solid;
+}
+
+.psi-step-icons {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.psi-step-icons canvas {
+  width: 40px;
+  height: 40px;
+  padding: 3px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+  image-rendering: pixelated;
+}
+
+.psi-step.is-locked .psi-step-icons canvas {
+  opacity: 0.45;
+}
+
+.psi-step.is-locked strong {
+  color: var(--ink-3);
+}
+
+.psi-track .node.on span {
+  color: var(--psi);
+}
+
+.psi-abilities {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.psi-abilities.is-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.psi-ability,
+.psi-option {
+  --sc-hue: var(--c-tech);
+}
+
+.psi-ability {
+  padding: 6px;
+}
+
+/* 움직이는 장면의 테도 보라로 */
+.psi-lab .scene-pic.playing,
+.psi-detail .scene-pic.playing {
+  box-shadow: 0 0 0 1px var(--c-tech);
+}
+
+/* ---------- 2·3단계 능력 고르기 ---------- */
+.psi-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  border-left-color: var(--c-tech);
+  background: linear-gradient(180deg, #151031, transparent 70%);
+}
+
+.psi-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.psi-option .sc-name {
+  font-size: var(--fs-strong);
+}
+
+.psi-choice .psi-foot {
+  flex: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.psi-choice .psi-foot > p {
+  flex: 1 1 260px;
+  text-align: left;
+}
+
+.psi-ask {
+  color: var(--ink-1);
+  font-size: var(--fs-strong);
+  font-weight: 700;
+}
+
+.psi-choice .psi-foot.is-asking {
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--c-tech-bg);
+  border: 1px solid var(--c-tech);
+  border-radius: var(--radius);
+}
+
+.psi-confirm {
+  min-width: 220px;
+}
+
+/* 병영 상세의 감응 칸 */
+.psi-detail {
+  border-left-color: var(--c-tech);
+}
+
+.psi-detail .term-label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 1180px) {
+  .psi-card.gifted {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 움직임 줄이기: 훑는 줄을 세운다 */
+.psi-lab.calm .psi-scan {
+  animation: none;
+  transform: translateY(48px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .psi-scan {
+    animation: none;
+    transform: translateY(48px);
+  }
 }

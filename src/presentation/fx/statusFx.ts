@@ -8,6 +8,10 @@ import { fxRand } from './rand';
 import { fxLimits } from './settings';
 
 const PX = PIXEL.wuPerPx;
+/** 탄막 표시를 모두 그리는 상한 [잠정]. 넘으면 셋에 하나만 그린다 */
+const JAM_FULL = 40;
+/** 제압 표시: 중화기병 색 */
+const SUPPRESS = '#d9c36a';
 
 export type EnemyStatus = 'suppressed' | 'shared' | 'stunned' | 'jammed';
 
@@ -132,7 +136,7 @@ export class StatusFx {
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
       ctx.lineWidth = 4;
       ctx.stroke();
-      ctx.strokeStyle = '#8fe3d0'; // 청록 = 아군이 건 효과
+      ctx.strokeStyle = SUPPRESS; // 중화기병의 색 (18 문서 0절 9). 주의 표시의 노랑보다 탁하고, 지휘 명령의 흰 갈매기와 방향·색이 다르다
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -149,10 +153,14 @@ export class StatusFx {
       }
     }
     let stuns = maxStunMarks();
+    // 탄막 표시는 무리가 크면 셋에 하나만 그린다 (빽빽한 무리 위를 빗금이 덮어 대원이 묻혔다)
+    let jams = 0;
+    for (const e of state.enemies) if (e.alive && (e.fx?.jamLeft ?? 0) > 0) jams++;
+    const thin = jams > JAM_FULL;
     for (const e of state.enemies) {
       if (!e.alive || !e.fx || !this.kit.visible(e.x, e.y, 0)) continue;
       if ((e.fx.stunLeft ?? 0) > 0 && stuns-- > 0) drawStun(ctx, e, at);
-      if ((e.fx.jamLeft ?? 0) > 0 && (e.fx.dazeLeft ?? 0) <= 0) drawJam(ctx, e, at);
+      if ((e.fx.jamLeft ?? 0) > 0 && (e.fx.dazeLeft ?? 0) <= 0 && (!thin || e.id % 3 === 0)) drawJam(ctx, e, at);
     }
   }
 }

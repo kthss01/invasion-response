@@ -4,6 +4,7 @@
 // 모든 시각은 정수 틱이라 결정적이다. 승패 판정은 boss.ts checkOutcome 이 phase 'gone' 을 보고 한다.
 import { distSq } from '../core/math';
 import { updateCoverFire, type CoverFireState } from './coverFire';
+import { rescueLeft } from './mech';
 import { evacAllFound, evacRescue, objectiveAchieved, pickLandingZone, rushesToShip, type RescueObjectiveState } from './objectives';
 import { ticksPerSecond, type RunState, type Soldier } from './state';
 
@@ -57,17 +58,17 @@ export function timeoutDispatchTick(state: RunState): number {
   return Math.max(0, timeLimitTick(state) - toTicks(state, state.balance.dropship.objectiveArrive));
 }
 
-/** 목표 달성 자동 호출 조건. 회수 목표는 잔해를 모두 모으면 부른다(도착은 후송기 도착 시각 이후) */
+/** 목표 달성 자동 호출 조건. 회수 목표는 필요한 잔해를 모으면 부른다(도착은 수송기 도착 시각 이후) */
 function objectiveDispatchReady(state: RunState): boolean {
   const o = state.objective;
-  if (o.kind === 'recover') return o.collected >= o.debris.length;
+  if (o.kind === 'recover') return o.collected >= o.need;
   if (o.kind === 'rescue' && o.def.evac) return evacAllFound(o);
   return objectiveAchieved(state);
 }
 
 /**
  * 수송기 호출. 이미 불렀으면 아무 일도 없다(요청은 취소할 수 없다). 착륙 지점은 pickLandingZone.
- * 도착: 목표 달성 objectiveArrive(회수 목표는 후송기 도착 시각보다 일찍 오지 않음), 요청 requestArrive, 제한 시간은 제한 시각.
+ * 도착: 목표 달성 objectiveArrive(회수 목표는 수송기 도착 시각보다 일찍 오지 않음), 요청 requestArrive, 제한 시간은 제한 시각.
  */
 export function callDropship(state: RunState, cause: DropshipCause): DropshipState | null {
   if (state.dropship || state.outcome || state.objective.kind === 'defend') return null; // 기지 방어전에는 수송기가 없다
@@ -126,7 +127,15 @@ function radio(state: RunState, text: string): void {
   state.events.push({ type: 'radio', text });
 }
 
-/** 탑승 후보: 구역 안 활동 대원 중 LZ 에 가장 가까운 대원 (동률이면 index 순) */
+/** 쓰러진 기갑병을 돕는 중인가. 돕기를 마치고 모두 탈 시간이 남아 있을 때만 기다린다 */
+function busyRescuing(state: RunState, ship: DropshipState, s: Soldier): boolean {
+  const left = rescueLeft(state, s);
+  if (left <= 0) return false;
+  const active = state.squad.filter((o) => o.state === 'active').length;
+  return ship.waitUntilTick - state.tick > toTicks(state, left + state.balance.dropship.boardInterval * (active + 1));
+}
+
+/** 탑승 후보: 구역 안 활동 대원 중 LZ 에 가장 가까운 대원 (동률이면 index 순). 쓰러진 기갑병을 돕는 대원은 마친 뒤에 탄다 */
 function nextBoarder(state: RunState, ship: DropshipState): Soldier | null {
   let best: Soldier | null = null;
   let bestSq = Infinity;
@@ -134,7 +143,7 @@ function nextBoarder(state: RunState, ship: DropshipState): Soldier | null {
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
     const d = distSq(s.x, s.y, ship.x, ship.y);
-    if (d <= r2 && d < bestSq) {
+    if (d <= r2 && d < bestSq && !busyRescuing(state, ship, s)) {
       bestSq = d;
       best = s;
     }
@@ -215,7 +224,7 @@ function depart(state: RunState, ship: DropshipState): void {
  * - 호출 전: 목표 달성이면 자동 호출, 목표 미달성으로 제한 시각이 가까우면(timeoutDispatchTick) 자동 호출.
  * - 엄호 사격: 착륙 조금 전부터 이륙할 때까지 (coverFire.ts).
  * - 비행: 30·10초 전 무전, arriveTick 에 착륙(무전 "램프 개방").
- * - 착륙: boardInterval 마다 구역 안 활동 대원 한 명 탑승(업힌 대원 함께). 밖에 활동 대원이 없으면(모두 탔거나 쓰러짐)
+ * - 착륙: boardInterval 마다 구역 안 활동 대원 한 명 탑승(업힌 대원 함께). 쓰러진 기갑병을 돕는 대원은 마친 뒤에 탄다. 밖에 활동 대원이 없으면(모두 탔거나 쓰러짐)
  *   한 명이라도 탔을 때 즉시 이륙, 대기 시간이 끝나도 이륙.
  * - 이륙 연출(takeoff) 뒤 gone: checkOutcome 이 결과를 정한다.
  */

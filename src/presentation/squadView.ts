@@ -20,11 +20,14 @@ import type { SoldierPose } from './squadPose';
 import { drawGuardFans, drawPoseOverlay, poseOf, standingAdjust, walkFrame } from './squadPoseDraw';
 import type { ArmorTier } from './soldier/armorLook';
 import { fieldSheet } from './soldier/fieldSheets';
+import type { OfficerGrade } from './soldier/officerLook';
 import { FIELD_FRAMES, FIELD_ROWS } from './soldier/fieldSoldierArt';
 import type { SoldierAct } from './soldier/soldierActs';
 import { drawReload, pumpBack, reloadMotion, type ReloadMotion } from './soldier/reloadMotion';
 import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
 import { drawCells, type CellView } from './cellsView';
+import { visualSettings } from './visualSettings';
+import { drawChevrons } from './fx/commandFx';
 import { drawMuzzleFx } from './fx/weaponFx';
 import type { GeneLook } from './enhanced/marks';
 import { MECH_HEAD, barDrop, drawMech, drawMechDown, drawMechWork, headRise, type MechDraw } from './enhanced/mechView';
@@ -72,8 +75,10 @@ export interface SoldierDrawState {
   bleedMax: number;
   /** 안정화됨 (출혈 정지) */
   stabilized: boolean;
-  /** 분대장 */
+  /** 지금 지휘하는 대원 (분대장, 쓰러지면 지휘 대행) */
   leader: boolean;
+  /** 지휘 대행인가 (갈매기가 한 줄이다) */
+  acting?: boolean;
   /**
    * 장전 (결정 28, 분대 설계 3.5). 없으면 탄창 표시를 하지 않는다(로켓·수류탄 전용 등).
    * ammo = 탄창에 남은 탄, magazine = 탄창 크기, reload = 장전 진행 0~1 (장전 중이 아니면 null),
@@ -107,6 +112,10 @@ export interface SoldierDrawState {
   mech?: MechDraw;
   /** 유전자 강화의 작은 표시 (enhanced/marks.ts) */
   gene?: GeneLook;
+  /** 장교 차림 (soldier/officerLook.ts). 분대장 표시(leader)와는 따로다 */
+  officer?: OfficerGrade;
+  /** 감응병. 장교일 때 가슴에 보라 띠를 두른다 */
+  psi?: boolean;
 }
 
 /** 손에 든 무기 스프라이트 종류: 총 계열(돌격소총·산탄총·저격총·기관총) 또는 병과 대표 무기 */
@@ -177,7 +186,7 @@ export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly
       ctx.fillRect(x - snap(r * 0.6), y - snap(r), snap(r * 1.2), snap(r * 2));
     } else if (s.life === 'active') {
       const c = CLASS_COLORS[s.classId];
-      ctx.strokeStyle = s.leader ? 'rgba(255, 209, 102, 0.7)' : hexAlpha(c.accent, 0.45);
+      ctx.strokeStyle = s.leader ? 'rgba(255, 255, 255, 0.75)' : hexAlpha(c.accent, 0.45); // 지휘하는 대원은 흰 고리
       ctx.lineWidth = s.leader ? 2 : 1.5;
       ctx.beginPath();
       ctx.ellipse(s.x, s.y + s.radius * 0.7, s.radius + 4, (s.radius + 4) * 0.45, 0, 0, Math.PI * 2);
@@ -208,7 +217,7 @@ function hexAlpha(hex: string, a: number): string {
 /** 대원 시트: 절차 생성 필드 시트(결정 57, soldier/fieldSheets.ts). 스프라이트를 못 쓰면 null → 도형 폴백 */
 function sheetOf(bank: SpriteBank | null, s: SoldierDrawState, flash: boolean): Grid | null {
   if (!bank?.set) return null;
-  return fieldSheet({ id: s.id, classId: s.classId, tier: s.tier, armor: s.armor, gene: s.gene }, flash);
+  return fieldSheet({ id: s.id, classId: s.classId, tier: s.tier, armor: s.armor, gene: s.gene, officer: s.officer, psi: s.psi }, flash);
 }
 
 /** 누운 몸 (쓰러짐·전사·업힘): 누움 프레임을 90° 돌려 그린다 (90° 회전은 픽셀이 깨지지 않는다) */
@@ -272,7 +281,8 @@ export function drawSquadBodies(
   // 위쪽(화면 뒤)부터 그려 겹침 순서를 맞춘다
   const standing = members.filter((s) => s.life === 'active').sort((a, b) => a.y - b.y);
   for (const s of standing) {
-    if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = 0.45;
+    // 기갑병은 늘 맞으며 버티므로 몸이 비쳐 보이지 않게 옅게만 깜박인다 (18 문서 5절)
+    if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = s.mech ? 0.85 : 0.75; // 무리에 둘러싸이면 내내 무적이라, 옅으면 대원이 사라져 보인다
     drawStanding(ctx, bank, s, time, poseOf(s));
     ctx.globalAlpha = 1;
     // 업힌 대원: 업은 대원 어깨 위에 가로로 눕혀 그린다 (업은 대원은 두 팔을 어깨 위로 올린 자세)
@@ -384,17 +394,7 @@ export function bodyFrameOf(s: SoldierDrawState, kneel: boolean, walkRate: numbe
   return f;
 }
 
-let reduced: boolean | null = null;
-function reducedMotion(): boolean {
-  if (reduced === null) {
-    try {
-      reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    } catch {
-      reduced = false;
-    }
-  }
-  return reduced;
-}
+const reducedMotion = (): boolean => visualSettings().reduceMotion;
 
 /** 기지 화면의 큰 대원 그림 (결정 67): 작전의 자세 추적기와 무관하게 정면으로 선 모습 한 장 */
 export function drawSoldierFigure(ctx: CanvasRenderingContext2D, bank: SpriteBank | null, s: SoldierDrawState): void {
@@ -493,17 +493,8 @@ export function drawSquadOverlay(ctx: CanvasRenderingContext2D, members: readonl
         drawSpin(ctx, s);
         drawAmmoWarning(ctx, s, time);
       }
-      if (s.leader) {
-        // 금색 갈매기 표식 (분대장)
-        const x = snap(s.x);
-        const y = snap(s.y - (s.mech ? MECH_HEAD + 6 : s.radius + 14));
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(x - PX * 3, y - PX, PX * 6, PX * 3);
-        ctx.fillStyle = '#ffd166';
-        ctx.fillRect(x - PX * 2, y - PX, PX, PX);
-        ctx.fillRect(x + PX, y - PX, PX, PX);
-        ctx.fillRect(x - PX, y, PX * 2, PX);
-      }
+      // 지금 지휘하는 대원: 머리 위의 흰 겹갈매기. 지휘 대행은 한 줄이다 (18 문서 4절, 명령의 갈매기와 같은 모양)
+      if (s.leader) drawChevrons(ctx, s.x, s.y - (s.mech ? MECH_HEAD + 8 : s.radius + 16), s.acting ? 1 : 2, 2);
     } else if (s.life === 'downed') {
       drawBleed(ctx, s, s.x, s.y + 4, time, s.mech ? f.bleedRing * 1.6 : f.bleedRing);
       if (s.mech) drawMechWork(ctx, s.x, s.y, s.mech);

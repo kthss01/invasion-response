@@ -1,6 +1,9 @@
 // 작전 목표의 HUD·디브리핑 문구를 상태에서 계산한다. DOM·Canvas 를 쓰지 않는 순수 함수라 테스트할 수 있다.
+import { withJosa } from '../core/josa';
 import { CHAPTER_ENEMY_NAMES, CIVILIAN_NAME, ELITE_NAME } from '../content/campaignText';
-import { ENEMY_NAMES } from '../content/content';
+import type { ObjectiveLoot } from '../content/chapters';
+import type { CommandOrderId } from '../content/commandOrders';
+import { ENEMY_NAMES, LOOT_NAMES, RANK_NAMES } from '../content/content';
 import type { GameEvent, Outcome, RunState } from '../simulation/state';
 import { covertLine, covertReason } from './covertText';
 import type { DefendObjectiveState } from '../simulation/defend';
@@ -8,7 +11,7 @@ import { garrisonCounts } from '../simulation/garrison';
 import { coreExposed } from '../simulation/defuse';
 import { anyActiveWithin, holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
-import { evacReady, evacRescue, type RescueObjectiveState } from '../simulation/objectives';
+import { evacReady, evacRescue, objectiveAchieved, type RecoverObjectiveState, type RescueObjectiveState } from '../simulation/objectives';
 
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -91,13 +94,32 @@ function defendLine(state: RunState, o: DefendObjectiveState): ObjectiveLine {
   return { text: `목표: 침공 대장 제거 · ${keyText}`, progress: 1 - o.leader.hp / o.leader.maxHp };
 }
 
+/** 전리품 한 마디. 목표 한 줄에 들어가야 하므로 합금은 짧게 쓴다: "합금 +4" */
+export function lootText(g: ObjectiveLoot): string {
+  return `${g.key === 'alloy' ? '합금' : LOOT_NAMES[g.key]} +${g.amount}`;
+}
+
+/** 필요한 만큼 주운 뒤에도 남은 조각이 있으면 덧붙이는 말 */
+function spareText(o: RecoverObjectiveState): string {
+  const left = o.debris.length - o.collected;
+  return left > 0 && o.def.extra ? ` · 남은 조각 ${left} (하나마다 ${lootText(o.def.extra)})` : '';
+}
+
+/** 철수하면 어떻게 되는가. 회수 작전에서 조각을 다 모았으면 도착 시각까지 버티고 떠날 때 성공이다 */
+function abortNote(state: RunState): string {
+  const o = state.objective;
+  if (o.kind !== 'recover' || o.collected < o.need) return '작전 실패';
+  return `${formatClock(o.extractionOpenTick * state.balance.run.fixedDt)} 전에 떠나면 작전 실패`;
+}
+
 export function objectiveLine(state: RunState): ObjectiveLine {
   const o = state.objective;
   const ship = dropshipLine(state);
-  // 철수(탈출 요청) 중이면 목표보다 철수 안내가 먼저다
-  if (state.dropship?.cause === 'abort' && ship) return { text: `철수: ${ship} (작전 실패)`, progress: null };
-  if (state.dropship?.cause === 'timeout' && ship) return { text: `시간 초과: ${ship}`, progress: null };
-  if (state.extraction?.cause === 'abort') return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
+  // 철수(탈출 요청)나 시간 초과로 온 수송기면 목표보다 그 안내가 먼저다. 그사이 목표를 이루면 성공이므로 평소의 목표 줄로 돌아간다
+  const achieved = objectiveAchieved(state);
+  if (state.dropship?.cause === 'abort' && ship && !achieved) return { text: `철수: ${ship} (${abortNote(state)})`, progress: null };
+  if (state.dropship?.cause === 'timeout' && ship && !achieved) return { text: `시간 초과: ${ship}`, progress: null };
+  if (state.extraction?.cause === 'abort' && !achieved) return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
   switch (o.kind) {
     case 'defend':
       return defendLine(state, o);
@@ -153,14 +175,14 @@ export function objectiveLine(state: RunState): ObjectiveLine {
       return { text: `목표: 제어반을 꺼 조종실 격문 열기 ${o.cut} / ${o.consoles.length}`, progress: o.consoles.reduce((n, c) => n + holdFrac(c), 0) / o.consoles.length };
     }
     case 'recover': {
-      const total = o.debris.length;
-      if (o.collected < total) return { text: `목표: 잔해 회수 ${o.collected} / ${total}`, progress: o.collected / total };
+      if (o.collected < o.need) return { text: `목표: 조각 회수 ${o.collected} / ${o.need}`, progress: o.collected / o.need };
+      if (o.extracted) return { text: '목표 달성: 탈출 완료', progress: 1 };
+      const spare = spareText(o);
       if (!o.extractionOpen) {
         const left = o.extractionOpenTick * state.balance.run.fixedDt - state.time;
-        return { text: `목표: 후송기 도착 대기 — ${formatClock(Math.ceil(left))}`, progress: 1 };
+        return { text: `목표: 수송기 도착 대기 — ${formatClock(Math.ceil(left))}${spare}`, progress: 1 };
       }
-      if (!o.extracted) return { text: ship ? `목표: ${ship}` : '목표: 후송 지점으로 이동', progress: 1 };
-      return { text: '목표 달성: 후송 완료', progress: 1 };
+      return { text: `목표: ${ship ?? '후송 지점으로 이동'}${spare}`, progress: 1 };
     }
     case 'capture': {
       const t = o.target;
@@ -199,8 +221,12 @@ export function eventNotice(ev: GameEvent): string | null {
   switch (ev.type) {
     case 'radio':
       return ev.text;
+    case 'debrisCollected':
+      // 필요한 만큼 줍는 동안은 목표 줄이 센다. 넘겨 주운 조각만 따로 알린다
+      if (ev.bonus) return `조각을 모두 거뒀다${ev.extra ? ` — ${lootText(ev.extra)}` : ''}, ${lootText(ev.bonus)}.`;
+      return ev.extra ? `추가 조각 확보 — ${lootText(ev.extra)}.` : null;
     case 'extractionOpen':
-      return '잔해 회수 완료. 후송 지점이 열렸다 — 표시된 지점으로 이동하라.';
+      return '조각 회수 완료. 후송 지점이 열렸다 — 표시된 지점으로 이동하라.';
     case 'extractionCalled':
       if (ev.cause === 'abort') return '철수 승인. 수송기를 보낸다 — 쓰러진 대원을 업고 착륙 지점으로. 두고 가면 전사한다.';
       if (ev.cause === 'timeout') return '작전 시간 초과. 수송기가 착륙 지점으로 온다 — 타지 못한 대원은 남는다.';
@@ -243,7 +269,7 @@ export function eventNotice(ev: GameEvent): string | null {
     case 'allyArrived':
       return `${ev.name} ${ev.count}명이 도착했다.`;
     case 'allyGroupLost':
-      return `${ev.name}가 모두 쓰러졌다. 곁에 머물면 일으킬 수 있다.`;
+      return `${withJosa(ev.name, '이')} 모두 쓰러졌다. 곁에 머물면 일으킬 수 있다.`;
     case 'deviceLost':
       return ev.key ? '지휘실이 함락됐다.' : `${ev.name} 상실 — 적이 더 몰려온다.`;
     case 'coreStopped':
@@ -255,12 +281,43 @@ export function eventNotice(ev: GameEvent): string | null {
   }
 }
 
+/** 명령을 내리는 장교의 짧은 무전 (18 문서 4.2). 명령마다 말이 다르다 [잠정] */
+const ORDER_SHOUT: Readonly<Record<CommandOrderId, string>> = {
+  order_charge: '전원, 돌격 앞으로!',
+  order_fire: '전탄 발사! 아끼지 마라!',
+  order_focus: '표적 지시. 저놈부터 잡는다!',
+  order_hold: '버텨라! 아무도 쓰러지지 않는다!',
+  order_cover: '내 뒤로! 내가 받아 낸다!',
+  order_link: '정신 연결. 내 눈으로 겨눠라.',
+};
+
+/**
+ * 지휘 명령과 지휘 승계의 무전 글. 이름이 있어야 해서 상태와 함께 읽는다 (eventNotice 는 이벤트만 본다).
+ * 지휘관이 쓰러진 순간은 '대원이 쓰러졌다' 알림이 이미 말하므로, 여기서는 지휘가 넘어가는 순간을 알린다.
+ */
+export function commandRadio(state: RunState, events: readonly GameEvent[]): string[] {
+  const out: string[] = [];
+  const who = (index: number): string => {
+    const m = state.squad[index];
+    return m ? `${m.name} ${RANK_NAMES[m.rank]}` : '대원';
+  };
+  for (const ev of events) {
+    if (ev.type === 'commandOrder') out.push(`${who(ev.index)}: ${ORDER_SHOUT[ev.id]}`);
+    else if (ev.type === 'commandHandover') {
+      if (ev.to < 0) out.push('지휘 공백 — 지휘를 이어받을 대원이 없다. 명령이 끊긴다.');
+      else if (ev.back) out.push(`분대장 복귀 — ${withJosa(who(ev.to), '이')} 다시 지휘한다.`);
+      else out.push(`지휘 공백 — ${withJosa(who(ev.to), '이')} 지휘를 넘겨받는다.`);
+    }
+  }
+  return out;
+}
+
 /** 디브리핑 사유 한 줄 */
 export function outcomeReason(state: RunState, outcome: Outcome): string {
   if (outcome.result === 'victory') {
     switch (outcome.reason) {
       case 'boss':
-        return `${bossName(state)}를 제거했다.`;
+        return `${withJosa(bossName(state), '을')} 제거했다.`;
       case 'rescued':
         if (state.objective.kind === 'rescue' && state.objective.def.evac) {
           return `${CIVILIAN_NAME} ${state.objective.civilians.length}명 중 ${state.objective.boarded.length}명을 수송기에 태웠다.`;
@@ -279,7 +336,10 @@ export function outcomeReason(state: RunState, outcome: Outcome): string {
       case 'defused':
         return '확산기를 멈췄다.';
       case 'extracted':
-        return '잔해를 모두 회수해 후송했다.';
+        if (state.objective.kind === 'recover' && state.objective.collected < state.objective.debris.length) {
+          return `조각 ${state.objective.debris.length}개 중 ${state.objective.collected}개를 회수해 돌아왔다.`;
+        }
+        return '조각을 모두 회수해 돌아왔다.';
       case 'captured':
         return `${ELITE_NAME}를 산 채로 확보했다.`;
     }

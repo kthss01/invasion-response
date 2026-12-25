@@ -13,6 +13,8 @@ import { SANDBOX_DEFENDS, type SandboxDefendId } from './bases';
 import { ALIEN_SKINS, type CrowdFamily } from '../content/visuals';
 import { UFO_NAMES, ALIEN_STAGE_MAX } from '../content/ufos';
 import { INTERIORS, type InteriorId } from '../content/interiors';
+import { SQUAD_LEVEL_MAX } from '../content/squadLevels';
+import { SQUAD_SPECIALTY_IDS, type SquadSpecialtyId } from '../content/squadSpecialties';
 import { normalizeAugments, type SandboxAugmentPick } from './augments';
 import { defaultAirScene, defaultScene, normalizeAirScene, normalizeScene, type SandboxAirScene, type SandboxScene } from './scenes';
 import {
@@ -66,8 +68,9 @@ export interface SandboxSoldierConfig {
  * - covert:<mode> 비밀 작전 (계획 12, 테스트 모드에만 있다)
  * - defend:<표본 기지> 기지 방어전 (결정 65, 테스트 모드 전용)
  * - crash 추락지 회수 (비행체 등급별 승무원)
+ * - debris 잔해 회수 (공중 폭파한 비행체의 흩어진 조각)
  */
-export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue' | 'raid'}` | `covert:${CovertMode}` | `defend:${SandboxDefendId}` | 'crash';
+export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue' | 'raid'}` | `covert:${CovertMode}` | `defend:${SandboxDefendId}` | 'crash' | 'debris';
 
 /** 적 계통 스킨. auto = 캠페인처럼 챕터 진행도(스토리 작전은 그 챕터)를 따른다 */
 export type SandboxSkin = 'auto' | CrowdFamily;
@@ -92,7 +95,7 @@ export const INTERIOR_NAMES: Record<SandboxInterior, string> = { none: '야외 (
 
 /**
  * 야외 전장 장소 (결정 75 보완): auto 면 예전처럼 시드로 고른다('시험장'). 장소는 바닥 그림과 낮은 엄폐물 자리를 정한다(terrain/places.ts).
- * 스토리·추락지·실내 작전은 자기 장소를 쓰므로 이 값을 보지 않는다
+ * 스토리·추락지·잔해·실내 작전은 자기 장소를 쓰므로 이 값을 보지 않는다
  */
 export type SandboxPlace = 'auto' | 'suburb' | 'downtown' | 'industrial' | 'research' | 'forest' | 'farmland';
 export const SANDBOX_PLACES: readonly SandboxPlace[] = ['auto', 'suburb', 'downtown', 'industrial', 'research', 'forest', 'farmland'];
@@ -119,13 +122,13 @@ export function rivalRunOptions(g: SandboxGroundConfig): { rivalCrowd?: number; 
 export interface SandboxGroundConfig {
   squad: SandboxSoldierConfig[];
   mission: SandboxMissionId;
-  /** 챕터 진행도 1~7 (일반·추락지 작전의 적 계통 자동 선택에 쓴다, 결정 32 안 A) */
+  /** 챕터 진행도 1~7 (일반·추락지·잔해 작전의 적 계통 자동 선택에 쓴다, 결정 32 안 A) */
   chapter: number;
   /** 미션 난이도 1~3 */
   difficulty: 1 | 2 | 3;
   threat: number;
   skin: SandboxSkin;
-  /** 추락지 비행체 등급 */
+  /** 추락지·잔해 지대의 비행체 등급 */
   ufoClass: UfoClass;
   /** 켤 개량 공방 과제 ID (campaignMods) */
   foundry: string[];
@@ -144,6 +147,12 @@ export interface SandboxGroundConfig {
   survivorShift: boolean;
   /** 체력 칸 규칙 시험 (설계 17). 다른 설정과 따로 켠다 */
   hpCells: boolean;
+  /** 분대 특기 (18 문서 2절). 'none' 이면 고유 스킬과 누적 레벨 혜택이 없다. 뱀서 전환을 켠 작전에서만 뜻이 있다 */
+  specialty: SquadSpecialtyId | 'none';
+  /** 분대 누적 레벨 1~10 (특기를 골랐을 때만 뜻이 있다) */
+  squadGrade: number;
+  /** 장교의 지휘 명령과 지휘 승계 (18 문서 4절). 장교가 있어야 나간다 */
+  commandOrders: boolean;
   /** 전장의 일반인 (결정 85). 사람이 있을 만한 야외 장소에서만 나온다 (content/bystanders.ts) */
   bystanders: boolean;
   /** 기지 방어전: 스스로 싸우는 아군 방어조와 대군 (결정 83) */
@@ -241,7 +250,7 @@ export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recove
 export const COVERT_MISSION_IDS: readonly SandboxMissionId[] = (Object.keys(COVERT_OPERATIONS) as CovertMode[]).map((m) => `covert:${m}` as const);
 
 export function missionIds(): SandboxMissionId[] {
-  return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash', ...COVERT_MISSION_IDS, ...SANDBOX_DEFENDS.map((d) => `defend:${d}` as const)];
+  return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash', 'debris', ...COVERT_MISSION_IDS, ...SANDBOX_DEFENDS.map((d) => `defend:${d}` as const)];
 }
 
 /** 기지 방어전이면 고른 표본 기지, 아니면 null */
@@ -346,6 +355,9 @@ export function defaultConfig(): SandboxConfig {
       place: 'auto',
       survivorShift: false,
       hpCells: false,
+      specialty: 'none',
+      squadGrade: 1,
+      commandOrders: false,
       bystanders: false,
       garrison: true,
       horde: true,
@@ -432,6 +444,9 @@ export function normalizeGround(x: unknown): SandboxGroundConfig {
     place: oneOf(o.place, SANDBOX_PLACES, d.place),
     survivorShift: o.survivorShift === true,
     hpCells: o.hpCells === true,
+    specialty: oneOf<SquadSpecialtyId | 'none'>(o.specialty, ['none', ...SQUAD_SPECIALTY_IDS], d.specialty),
+    squadGrade: intIn(o.squadGrade, 1, SQUAD_LEVEL_MAX, d.squadGrade),
+    commandOrders: o.commandOrders === true,
     bystanders: o.bystanders === true,
     garrison: o.garrison !== false,
     horde: o.horde !== false,

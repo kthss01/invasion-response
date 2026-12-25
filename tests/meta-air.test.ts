@@ -1,7 +1,8 @@
-// 요격기·비행체 접촉·공중전 결과 (04 4.2~4.11): 시작 요격기, 접촉 일정, 출격, 결과 반영, 추락지 미션, 저장
+// 요격기·비행체 접촉·공중전 결과 (04 4.2~4.11): 시작 요격기, 접촉 일정, 출격, 결과 반영, 추락지·잔해 지대 미션, 저장
 import { describe, expect, it } from 'vitest';
 import { HULLS } from '../src/content/aircraft';
-import { CRASH_SITES, DAYS_PER_MONTH, UFO_CONTACTS } from '../src/content/ufos';
+import { AIR_RUN } from '../src/content/airWaves';
+import { CRASH_SITES, DAYS_PER_MONTH, DEBRIS_FIELDS, UFO_CONTACTS, UFO_NAMES } from '../src/content/ufos';
 import {
   activeContacts,
   airLaunchFor,
@@ -10,6 +11,8 @@ import {
   applyMissionReport,
   chooseMission,
   contactSchedule,
+  gelCansFor,
+  missionExtraRewards,
   newCampaign,
   parseSave,
   passDays,
@@ -18,7 +21,7 @@ import {
   ufoClassesAt,
 } from '../src/meta';
 import type { CampaignState } from '../src/meta';
-import type { AirReport } from '../src/squad/contract';
+import type { AirReport, UfoClass } from '../src/squad/contract';
 import { err, ok } from './meta-helpers';
 import { legacyThreat, regionState } from '../src/meta/strategy';
 import { PANIC } from './strategy-helpers';
@@ -44,6 +47,9 @@ function report(c: CampaignState, over: Partial<AirReport> = {}): AirReport {
     ...over,
   };
 }
+
+/** 미사일로 끝내 공중에서 폭파한 결과 (src/air buildAirReport 가 만드는 모양) */
+const BREAKUP: AirReport['crashSite'] = { ufoClass: 'scoutSmall', missionKind: 'recover', expiresInHours: AIR_RUN.debrisExpiresHours, salvageFrac: 0, breakup: true };
 
 describe('요격기와 접촉 생성', () => {
   it('새 캠페인은 기본 요격기 2기 (등급 값 ±5%, 호출명), 시드가 같으면 같다', () => {
@@ -194,6 +200,98 @@ describe('공중전 출격과 결과 (applyAirReport)', () => {
     const id = r.debrief.crashMission!.id;
     expect(ok(passDays(r.campaign, 1)).campaign.missions.some((m) => m.id === id)).toBe(true);
     expect(ok(passDays(r.campaign, 2)).campaign.missions.some((m) => m.id === id)).toBe(false);
+  });
+
+  it('첫 격추를 하기 전 출격에는 firstKill 이 실리고(무엇으로 끝내든 추락), 한 대라도 격추한 뒤에는 실리지 않는다', () => {
+    const c = withContact(newCampaign(3));
+    expect(ok(airLaunchFor(c, 'ufo_t', c.interceptors[0].id)).launch.firstKill).toBe(true);
+    // 이탈·손실은 격추가 아니라 다음 출격도 첫 격추다
+    const missed = ok(applyAirReport(c, report(c, { outcome: 'escaped', bossHpFracAfter: 0.4, crashSite: null }))).campaign;
+    expect(ok(airLaunchFor(missed, 'ufo_t', missed.interceptors[1].id)).launch.firstKill).toBe(true);
+    const after = withContact(ok(applyAirReport(c, report(c))).campaign);
+    expect('firstKill' in ok(airLaunchFor(after, 'ufo_t', after.interceptors[1].id)).launch).toBe(false);
+  });
+
+  it('공중 폭파: 추락지 대신 잔해 지대 회수 미션(72시간)이 그 지역에 생기고, 격추의 다른 결과는 추락과 같다', () => {
+    const c = withContact(newCampaign(4));
+    const r = ok(applyAirReport(c, report(c, { crashSite: BREAKUP })));
+    const offer = r.debrief.crashMission!;
+    const id = `debris_${c.nextMissionSerial}`;
+    expect(offer).toEqual({
+      id,
+      origin: 'debris',
+      title: `잔해 지대 — ${UFO_NAMES.scoutSmall}`,
+      region: '잔해 낙하 지대',
+      regionId: 'eu-west',
+      kind: 'recover',
+      difficulty: DEBRIS_FIELDS.scoutSmall.difficulty,
+      story: false,
+      rewards: { alloy: DEBRIS_FIELDS.scoutSmall.alloy },
+      threatOnIgnore: 0,
+      seed: offer.seed,
+      ufoClass: 'scoutSmall',
+      expiresAtHour: c.day * 24 + c.hour + 72,
+    });
+    expect(r.campaign.missions.find((m) => m.id === id)).toEqual(offer);
+    // 추락으로 끝낸 같은 출격과 견주면 그 미션 하나만 다르다
+    const crashed = ok(applyAirReport(c, report(c)));
+    const rest = (x: CampaignState): unknown => ({ ...x, missions: x.missions.filter((m) => m.origin !== 'crash' && m.origin !== 'debris') });
+    expect(rest(r.campaign)).toEqual(rest(crashed.campaign));
+    expect({ ...r.debrief, crashMission: null }).toEqual({ ...crashed.debrief, crashMission: null });
+  });
+
+  it('잔해 회수 성공: 등급표의 합금과 부품을 줄이지 않고 받는다. 추락지보다 합금이 많고 부품은 적다', () => {
+    const c = withContact(newCampaign(5), 'abductor');
+    const r = ok(applyAirReport(c, report(c, { crashSite: { ...BREAKUP!, ufoClass: 'abductor' } })));
+    const offer = r.debrief.crashMission!;
+    expect(missionExtraRewards(offer)).toEqual(DEBRIS_FIELDS.abductor.parts);
+    const l = ok(chooseMission(r.campaign, offer.id, [r.campaign.roster[0].id])).campaign;
+    const done = ok(applyMissionReport(l, {
+      missionId: offer.id, outcome: 'success', materialsGained: {}, timeSec: 1,
+      soldiers: [{ id: l.roster[0].id, outcome: 'ok', kills: 0, damageTaken: 0, downedCount: 0, shotsFired: 0, shotsHit: 0 }],
+    }));
+    expect(done.debrief.loot).toEqual({ 'craft:ufo-power': 1, 'craft:ufo-nav': 1 });
+    expect(done.debrief.materials.alloy).toBe(DEBRIS_FIELDS.abductor.alloy);
+    for (const u of Object.keys(UFO_NAMES) as UfoClass[]) {
+      expect(DEBRIS_FIELDS[u].alloy, u).toBeGreaterThan(CRASH_SITES[u].alloy);
+      // 실제로 받는 추락지는 부품이 절반만 남는다 (포나 미사일로 떨어뜨릴 때의 보존율, src/air/air.ts). 그것과 견줘도 부품은 엄격히 적어야 맞바꿈이 된다
+      const crash = missionExtraRewards({ ...offer, origin: 'crash', ufoClass: u, salvageFrac: 0.5 }) as Record<string, number>;
+      for (const [k, n] of Object.entries(DEBRIS_FIELDS[u].parts)) expect(n, `${u} ${k}`).toBeLessThanOrEqual(crash[k] ?? 0);
+      const sum = (bag: Record<string, number>): number => Object.values(bag).reduce((a, n) => a + n, 0);
+      expect(sum(DEBRIS_FIELDS[u].parts as Record<string, number>), u).toBeLessThan(sum(crash));
+    }
+  });
+
+  it('잔해 지대는 72시간(3일)이 지나면 불이익 없이 사라진다', () => {
+    const c = withContact(newCampaign(9));
+    const r = ok(applyAirReport(c, report(c, { crashSite: BREAKUP })));
+    const id = r.debrief.crashMission!.id;
+    expect(ok(passDays(r.campaign, 2)).campaign.missions.some((m) => m.id === id)).toBe(true);
+    const later = ok(passDays(r.campaign, 3));
+    expect(later.campaign.missions.some((m) => m.id === id)).toBe(false);
+    // 잔해 지대가 처음부터 없던 캠페인과 사흘 뒤가 같다 (공포·사건 모두)
+    const none = structuredClone(r.campaign);
+    none.missions = none.missions.filter((m) => m.id !== id);
+    const same = ok(passDays(none, 3));
+    expect(later.campaign).toEqual(same.campaign);
+    expect(later.strategyEvents).toEqual(same.strategyEvents);
+  });
+
+  it('겔 통은 추락지와 잔해 지대에 같은 확률로 놓인다 (격추 방법이 겔 공급을 바꾸지 않는다)', () => {
+    const c = withContact(newCampaign(5));
+    c.storyProgress = 3;
+    const offer = ok(applyAirReport(c, report(c, { crashSite: BREAKUP }))).debrief.crashMission!;
+    for (let seed = 1; seed <= 60; seed++) {
+      const at = { ...offer, seed: seed * 7919 };
+      expect(gelCansFor(c, at)).toBe(gelCansFor(c, { ...at, origin: 'crash' }));
+    }
+  });
+
+  it('저장 왕복: 잔해 지대 미션이 그대로 남는다', () => {
+    const c = withContact(newCampaign(10));
+    const r = ok(applyAirReport(c, report(c, { crashSite: BREAKUP })));
+    const saved = parseSave(serializeSave(r.campaign, '2026-12-19T00:00:00.000Z'));
+    expect(saved.status === 'success' && saved.campaign).toEqual(r.campaign);
   });
 
   it('저장 왕복 (접촉·추모·추락지 미션 필드), 형식 5 저장에는 시작 요격기를 준다', () => {

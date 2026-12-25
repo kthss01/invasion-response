@@ -16,6 +16,7 @@ import type { RunState } from '../simulation/state';
 import { objectiveAchieved } from '../simulation/objectives';
 import { bossName, dropshipLine, extractLabel } from './objectiveText';
 import { SquadBar } from './hud/squadBar';
+import { SquadPlate } from './hud/squadPlate';
 import { LOOT_KINDS, type LootKind } from '../content/visuals';
 import { LOOT_NAMES } from '../content/content';
 import { lootIcon, type LootHudView } from './lootView';
@@ -29,6 +30,8 @@ export interface UiCallbacks {
   onRetry(): void;
   onTitle(): void;
   onChoose(index: number): void;
+  /** 전술 후보 다시 뽑기 (분대 누적 레벨 5부터, 18 문서 3절) */
+  onRerollTactics?(): void;
   onPause(): void;
   onCampaign?(): void; // 작전 선택 화면 (campaignUi.ts)
   /** 철수 요청 (일시정지 메뉴 "철수" 버튼, X 키와 같음). 없으면 버튼을 숨긴다 */
@@ -64,7 +67,9 @@ export class Ui {
   private squadBar: SquadBar;
   /** 뱀서 전환 런에서만 보인다: 분대 레벨 표시와 전술 고르기 (shift/) */
   private shiftHud = new ShiftHud();
-  private tactics = new TacticPicker((i) => this.cb.onChoose(i));
+  /** 분대 이름판: 한 분대로 나간 작전에서만 체력 상자 안에 보인다 (hud/squadPlate.ts) */
+  private squadPlate = new SquadPlate();
+  private tactics = new TacticPicker((i) => this.cb.onChoose(i), () => this.cb.onRerollTactics?.());
   private hpFill: HTMLDivElement;
   private hpLabel: HTMLDivElement;
   private xpFill: HTMLDivElement;
@@ -125,7 +130,7 @@ export class Ui {
       this.lootStrip.append(root);
     }
     this.lootStrip.append(this.lootField);
-    bars.append(hpBar, xpBar, this.lootStrip);
+    bars.append(this.squadPlate.root, hpBar, xpBar, this.lootStrip);
     const timer = el('div', 'timer');
     this.timerMain = el('span');
     this.timerSub = el('span', 'sub');
@@ -325,6 +330,7 @@ export class Ui {
   updateHud(state: RunState): void {
     this.squadBar.update(state);
     this.shiftHud.update(state);
+    this.squadPlate.update(state);
     const p = state.player;
     this.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
     setText(this.hpLabel, state.launch.hpCells ? `체력 ${p.hp} / ${p.maxHp}칸` : `HP ${Math.ceil(p.hp)} / ${p.maxHp}`);
