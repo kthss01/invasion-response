@@ -39,6 +39,16 @@ export interface SkillRankColumn {
   cells: SkillCell[];
 }
 
+/** 갈래 전문화 눈금 (18 문서 1.2): 2~6계급에서 이 갈래를 몇 개 골랐는가 */
+export interface LineGauge {
+  count: number;
+  stage: 0 | 1 | 2;
+  /** 칭호 ("돌파 전문") */
+  title: string;
+  /** 1단계(4개)와 2단계(5개)의 효과 글 */
+  stages: readonly [string, string];
+}
+
 export interface SkillTreeModel {
   soldierId: string | null;
   title: string;
@@ -48,6 +58,8 @@ export interface SkillTreeModel {
   preview: boolean;
   lines: readonly [string, string];
   lineNotes: readonly [string, string];
+  /** 갈래마다의 전문화 눈금. 미리보기는 0개다 */
+  gauges?: readonly [LineGauge, LineGauge];
   columns: SkillRankColumn[];
   /** 지금 고를 계급 (없으면 null) */
   pendingRank: RankIndex | null;
@@ -209,6 +221,8 @@ export interface AbilityDetail {
   gunFit: GunFitView;
   changes: StatChange[];
   state: SkillCellState;
+  /** 이 능력을 고르면 갈래 전문화가 어떻게 되는가 (지금 고를 수 있는 갈래 능력만). gain 이면 이번에 단계가 오른다 */
+  mastery?: { text: string; gain: boolean };
 }
 
 export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilityId: string): AbilityDetail | null {
