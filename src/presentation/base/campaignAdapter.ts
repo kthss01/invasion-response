@@ -127,6 +127,7 @@ import type {
 } from './model';
 import { MATERIAL_ORDER, type LoadoutOption, type SoldierLoadoutView } from './model';
 import { emptyItemOption } from '../loadout/model';
+import { lonLatToMap } from '../command/geo';
 import { missionIntel } from './missionIntel';
 import { craftDetail, researchDetail, storyGateView, storyResearch, trainingNeeds, trainingTarget, upgradeNeeds } from './facilityInfo';
 
@@ -407,6 +408,7 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
       abilities[id] = a ? abilityView(withCellText(a)) : { id, name: id, desc: '' };
     }
   const memorial: MemorialEntry[] = c.memorial.map((m) => ({
+    id: m.id,
     name: m.nickname ? `${m.name} 「${m.nickname}」` : m.name,
     classId: m.classId,
     rank: m.rank,
@@ -790,9 +792,10 @@ export function campaignToDefeatView(c: CampaignState): DefeatView {
   const byId = new Map(c.strategy.regions.map((r) => [r.id, r]));
   const regions = STRATEGY_REGIONS.map((d) => {
     const r = byId.get(d.id);
-    return { id: d.id, name: d.name, area: findStrategyArea(d.area)?.name ?? d.area, left: r?.left ?? false, panic: r?.panic ?? 0 };
+    return { id: d.id, name: d.name, area: findStrategyArea(d.area)?.name ?? d.area, left: r?.left ?? false, panic: r?.panic ?? 0, ...lonLatToMap(d.lon, d.lat) };
   });
   const fallen = c.memorial.map((m) => ({
+    id: m.id,
     name: m.name,
     ...(m.nickname ? { nickname: m.nickname } : {}),
     classId: m.classId,

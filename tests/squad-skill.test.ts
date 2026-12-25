@@ -81,18 +81,20 @@ describe('이동 탄막 (포병 연락)', () => {
     expect(s.squadSkill.cooldownLeft).toBeGreaterThan(29);
   });
 
-  it('포탄은 가까운 곳부터 차례로 떨어지고, 단계가 오르면 수가 늘고 불길이 남는다', () => {
+  it('포탄은 가까운 곳부터 차례로 떨어지고, 단계가 오르면 수가 늘어 양옆을 번갈아 밟고 불길이 남는다', () => {
     [6, 9, 9].forEach((n, i) => {
       const s = ready('battery', i + 1);
       const hit = crowd(s, 12, -250, 0);
       const evs = play(s, 1.9);
-      const fell = blasts(evs, 'squadShell');
+      const [{ tx, ty, x, y }] = only(evs, 'squadSkill');
+      const len = Math.hypot(tx - x, ty - y);
+      const fell = blasts(evs, 'squadShell').map((b) => ({ along: ((b.x - x) * (tx - x) + (b.y - y) * (ty - y)) / len, side: ((b.y - y) * (tx - x) - (b.x - x) * (ty - y)) / len }));
+      expect(tx).toBeLessThan(x - 400); // 적이 몰린 쪽
       expect(fell).toHaveLength(n);
-      const far = fell.map((b) => Math.hypot(b.x - s.player.x, b.y - s.player.y));
-      expect([...far].sort((a, b) => a - b)).toEqual(far);
-      expect(far[0]).toBeCloseTo(SQUAD_SKILL.battery.from);
-      expect(far[n - 1]).toBeCloseTo(SQUAD_SKILL.battery.to);
-      expect(fell.every((b) => b.x < s.player.x)).toBe(true); // 적이 몰린 쪽
+      fell.forEach((b, k) => {
+        expect(b.along).toBeCloseTo(SQUAD_SKILL.battery.from + ((SQUAD_SKILL.battery.to - SQUAD_SKILL.battery.from) * k) / (n - 1));
+        expect(b.side).toBeCloseTo(k === 0 ? 0 : SQUAD_SKILL.battery.stride[i] * (k % 2 === 0 ? 1 : -1));
+      });
       expect(hit.some((e) => e.hp < e.maxHp)).toBe(true);
       expect(s.squadFx.fires).toHaveLength(i === 2 ? 9 : 0);
       if (i === 2) {
@@ -209,14 +211,31 @@ describe('돌파구 (충격 돌파)', () => {
 describe('방전 폭풍 (전격)', () => {
   const c = SQUAD_SKILL.storm;
   /** 앞쪽으로 늘어선 적 n 마리 */
-  const line = (s: RunState, n: number): Enemy[] => Array.from({ length: n }, (_, i) => foe(s, 60 + i * 25, (i % 3) * 40 - 40));
+  const line = (s: RunState, n: number): Enemy[] => Array.from({ length: n }, (_, i) => foe(s, 60 + i * 12, (i % 3) * 40 - 40));
+  /** 분대 레벨이 level 이 되었다 (전술은 두 레벨마다 고른다) */
+  const reach = (s: SkillRun, level: number): void => {
+    s.shift.level = level;
+    onSkillLevelUp(s);
+  };
 
-  it('분대 레벨이 올라야 나가고, 번개는 대원들에게서 나뉘어 뻗어 한 적을 한 번씩만 친다', () => {
+  it('전술을 고르는 레벨에 오르면 고른 직후 나간다', () => {
+    const s = ready('storm');
+    line(s, 12);
+    s.shift.shards.push({ id: 999, x: s.player.x, y: s.player.y, value: s.shift.xpNext, alive: true, tick: -1, pulled: false });
+    expect(only(play(s, 0.5), 'squadSkill')).toEqual([]);
+    expect([s.shift.level, s.phase]).toEqual([2, 'levelup']); // 고르는 동안에는 멈춰 있다
+    chooseTactic(s, 0);
+    expect(only(play(s, 1 / 60), 'squadSkill')).toHaveLength(1);
+    reach(s, 3); // 고르지 않는 레벨
+    expect(only(play(s, s.squadSkill.cooldownMax + 1), 'squadSkill')).toEqual([]);
+  });
+
+  it('번개는 대원들에게서 나뉘어 뻗어 한 적을 한 번씩만 치고, 단계가 오르면 더 옮겨 붙는다', () => {
     [1, 2, 3].forEach((rank) => {
       const s = ready('storm', rank);
-      const foes = line(s, 30);
+      const foes = line(s, 60);
       expect(only(play(s, 1), 'squadSkill')).toEqual([]);
-      onSkillLevelUp(s);
+      reach(s, 2);
       const evs = play(s, 1 / 60);
       expect(only(evs, 'squadSkill')).toMatchObject([{ id: 'storm', rank, radius: c.first }]);
       const arcs = only(evs, 'squadArc');
@@ -226,17 +245,24 @@ describe('방전 폭풍 (전격)', () => {
       expect(hits).toHaveLength(c.targets[rank - 1]);
       expect(new Set(hits).size).toBe(hits.length);
       expect(arcs.reduce((n, a) => n + a.points.length / 2 - 1, 0)).toBe(hits.length);
-      expect(foes.filter((e) => (e.fx?.stunLeft ?? 0) > 0)).toHaveLength(rank === 3 ? 24 : 0);
+      expect(foes.filter((e) => (e.fx?.stunLeft ?? 0) > 0)).toHaveLength(rank === 3 ? c.targets[2] : 0);
     });
+  });
+
+  it('정예 분대(누적 레벨 10)는 대기 시간이 주는 대신 번개가 3분의 1 더 번진다', () => {
+    const s = ready('storm', 3, { squadPlan: plan('storm', 10) });
+    line(s, 80);
+    reach(s, 2);
+    expect(only(play(s, 1 / 60), 'enemyHit')).toHaveLength((c.targets[2] * 4) / 3);
   });
 
   it('쿨다운 중에 오른 레벨은 하나만 기억했다가 쓴다', () => {
     const s = ready('storm');
     line(s, 12);
-    onSkillLevelUp(s);
+    reach(s, 2);
     expect(only(play(s, 1), 'squadSkill')).toHaveLength(1);
-    onSkillLevelUp(s);
-    onSkillLevelUp(s);
+    reach(s, 4);
+    reach(s, 6);
     expect(only(play(s, s.squadSkill.cooldownMax - 1.1), 'squadSkill')).toEqual([]);
     expect(only(play(s, 0.5), 'squadSkill')).toHaveLength(1);
     expect(only(play(s, s.squadSkill.cooldownMax + 1), 'squadSkill')).toEqual([]);
@@ -244,7 +270,8 @@ describe('방전 폭풍 (전격)', () => {
 
   it('닿을 적이 없으면 기다렸다가, 적이 나타나면 나간다', () => {
     const s = ready('storm');
-    onSkillLevelUp(s);
+    reach(s, 2);
+    foe(s, c.first + 200, 0); // 닿지 않는다
     expect(only(play(s, 1), 'squadSkill')).toEqual([]);
     line(s, 3);
     const evs = play(s, 0.5);
@@ -257,11 +284,20 @@ describe('방전 폭풍 (전격)', () => {
     const boss = foe(s, 100, 0, { kind: 'boss' });
     line(s, 12);
     s.squad[1].state = 'downed';
-    onSkillLevelUp(s);
+    reach(s, 2);
     const evs = play(s, 1 / 60);
     expect(only(evs, 'squadArc')).toHaveLength(2);
     expect(boss.hp).toBeLessThan(boss.maxHp);
     expect(boss.fx?.stunLeft ?? 0).toBe(0);
+  });
+
+  it('벽 너머의 적에게는 옮겨 붙지 않는다', () => {
+    const s = byWall('storm', 3);
+    const far = foe(s, 160, 0);
+    const near = foe(s, -80, 0);
+    reach(s, 2);
+    play(s, 1 / 60);
+    expect([near.hp < near.maxHp, far.hp < far.maxHp]).toEqual([true, false]);
   });
 });
 
@@ -357,20 +393,23 @@ describe('지뢰 고리 (공병)', () => {
     const m = s.squadSkill.mines[4]; // 아래쪽
     const e = foe(s, m.x - s.player.x, m.y - s.player.y);
     expect(blasts(play(s, c.arm - 0.1), 'squadMine')).toEqual([]);
-    expect(blasts(play(s, 1), 'squadMine')).toMatchObject([{ x: m.x, y: m.y, radius: c.radius }]);
+    expect(blasts(play(s, 1), 'squadMine')).toMatchObject([{ x: m.x, y: m.y, radius: c.radius[0] }]);
     expect(e.hp).toBeLessThan(e.maxHp);
     expect(s.squadSkill.mines.map((o) => o.slot)).toEqual([0, 1, 2, 3, 5, 6, 7]);
     expect(blasts(play(s, c.lifeSec), 'squadMine')).toEqual([]);
     expect(s.squadSkill.mines).toEqual([]);
   });
 
-  it('3단계: 하나가 터지면 양옆으로 번지며 고리가 모두 터진다', () => {
+  it('3단계: 하나가 터지면 양옆으로 번지며 고리가 모두 더 크게 터진다', () => {
     const s = ready('sapper', 3);
     crowd(s, c.count, 220, 0);
     play(s, 0.1);
     const { mines } = s.squadSkill;
     foe(s, mines[5].x - s.player.x, mines[5].y - s.player.y);
-    const slots = blasts(play(s, c.arm + 7 * c.chainSec), 'squadMine').map((b) => mines.find((m) => m.x === b.x && m.y === b.y)!.slot);
+    const fell = blasts(play(s, c.arm + 7 * c.chainSec), 'squadMine');
+    expect(fell[0].radius).toBe(c.radius[2]);
+    expect(c.radius[2]).toBeGreaterThan(c.radius[1]);
+    const slots = fell.map((b) => mines.find((m) => m.x === b.x && m.y === b.y)!.slot);
     expect(slots).toHaveLength(12);
     expect(slots[0]).toBe(5);
     expect(new Set(slots.slice(1, 3))).toEqual(new Set([4, 6]));
@@ -424,18 +463,21 @@ describe('일제 사격 (사격 통제)', () => {
     });
   });
 
-  it('새로 나타난 강한 적에는 쿨다운이 덜 찼어도 나가지만, 한 번 겨눈 적에게는 쿨다운을 기다린다', () => {
+  it('첫 발동은 기다린다. 그 뒤로 보스급이 처음 보이면 쿨다운을 기다리지 않고, 정예와 특수 개체에는 쿨다운마다 한 번씩 나간다', () => {
     const s = drill();
-    s.squadSkill.cooldownLeft = 5; // 첫 발동은 기다린다
-    foe(s, 200, 0, { kind: 'boss' });
+    s.squadSkill.cooldownLeft = 5;
+    const breaker = foe(s, 200, 0, { role: 'breaker' });
     expect(only(play(s, 4.9), 'squadSkill')).toEqual([]);
-    expect(only(play(s, 0.5), 'squadSkill')).toHaveLength(1);
-    const rest = s.squadSkill.cooldownMax * (1 - c.early);
-    foe(s, 0, 200, { role: 'breaker' });
-    expect(only(play(s, rest - 1), 'squadSkill')).toEqual([]);
-    expect(only(play(s, 1), 'squadSkill')).toMatchObject([{ ty: s.player.y + 200 }]);
-    expect(only(play(s, s.squadSkill.cooldownMax - 1), 'squadSkill')).toEqual([]); // 둘 다 한 번씩 겨눴다
-    expect(only(play(s, 1), 'squadSkill')).toHaveLength(1); // 강한 적이 남아 있으면 쿨다운마다 다시
+    expect(only(play(s, 0.5), 'squadSkill')).toMatchObject([{ tx: breaker.x }]);
+    const elite = foe(s, 0, 200, { variant: 'elite' });
+    expect(only(play(s, 3), 'squadSkill')).toEqual([]);
+    const boss = foe(s, 0, -200, { kind: 'boss' });
+    expect(only(play(s, 0.5), 'squadSkill')).toMatchObject([{ ty: boss.y }]);
+    expect(only(play(s, s.squadSkill.cooldownMax - 1), 'squadSkill')).toEqual([]);
+    expect(only(play(s, 1), 'squadSkill')).toMatchObject([{ ty: boss.y }]); // 보스급은 늘 먼저
+    boss.alive = false;
+    expect(only(play(s, s.squadSkill.cooldownMax), 'squadSkill')).toMatchObject([{ ty: elite.y }]);
+    expect(only(play(s, s.squadSkill.cooldownMax + 1), 'squadSkill')).toEqual([]); // 남은 둘은 한 번씩 겨눴다
   });
 
   it('강한 적이 없으면 적이 많을 때만 가장 단단한 적을 겨눈다', () => {
@@ -445,6 +487,19 @@ describe('일제 사격 (사격 통제)', () => {
     expect(only(play(s, 1), 'squadSkill')).toEqual([]);
     foe(s, 100, 100);
     expect(only(play(s, 0.5), 'squadSkill')).toMatchObject([{ tx: hard.x, ty: hard.y }]);
+  });
+
+  it('쏠 대원이 없으면 나가지 않고, 쏘던 것도 그친다', () => {
+    const s = drill();
+    foe(s, 200, 0, { kind: 'boss' });
+    for (const m of s.squad) m.carrying = 0;
+    expect(only(play(s, 1), 'squadSkill')).toEqual([]);
+    for (const m of s.squad) m.carrying = -1;
+    play(s, 0.3);
+    expect(s.squadSkill.volley).not.toBeNull();
+    for (const m of s.squad) m.carrying = 0;
+    expect(only(play(s, 1), 'squadVolley')).toEqual([]);
+    expect(s.squadSkill.volley).toBeNull();
   });
 
   it('표적이 쓰러지면 가까운 다음 적으로 옮기고, 적이 없으면 끝난다. 처치는 쏜 대원의 것이다', () => {

@@ -1,0 +1,52 @@
+/* 비행체 탐지 그림 (contactScene.ts): 사건 카드의 넓은 띠와 비행체 브리핑의 좁은 띠. 수치는 [잠정] */
+.contact-pic {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* 그림 1px = 화면 2px */
+.contact-pic.is-wide {
+  width: 632px;
+  height: 192px;
+}
+
+.contact-pic.is-narrow {
+  width: 332px;
+  height: 192px;
+}
+
+/* 그림 설명 한 줄: 아는 급이면 크기, 모르면 모른다고 (글자와 ? 표시로도 구분한다) */
+.contact-note {
+  padding: 2px 8px;
+  border: 2px solid var(--cc-ink);
+  border-radius: 4px;
+  font-size: var(--fs-small);
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--ink-1);
+  background: rgb(8 14 20 / 86%);
+  text-shadow: none;
+}
+
+.unknown > .contact-note {
+  color: var(--c-risk);
+}
+
+.unknown > .contact-note::before {
+  content: '? ';
+}
+
+/* 비행체 브리핑: 기체가 그림 위쪽에 있으므로 위에서부터 보인다 */
+.brief-banner.brief-contact {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  background: #050816;
+}
+
+.brief-contact .contact-note {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+}

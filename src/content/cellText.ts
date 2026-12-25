@@ -84,7 +84,7 @@ const TEXT: Readonly<Record<string, () => Text>> = {
   },
   assault_hold_on: () => {
     const t = trig('assault_hold_on');
-    return { description: `쓰러질 공격을 1칸으로 버티고 ${t.sec}초 무적 (작전당 ${t.uses}회)` };
+    return { description: `쓰러질 공격을 1칸으로 버티고, 맞은 뒤 무적이 ${t.sec}초 길어진다 (작전당 ${t.uses}회)` };
   },
   support_medic_kit: () => {
     const m = BALANCE.hpCells.medic;
@@ -112,12 +112,12 @@ const TEXT: Readonly<Record<string, () => Text>> = {
   support_rally: () => ({ description: `안정화된 쓰러진 대원을 ${BALANCE.hpCells.medic.rallyCells}칸으로 일으킨다 (작전당 ${trig('support_rally').uses}회)` }),
   support_morale: () => {
     const f = BALANCE.abilityFx.morale;
-    return { description: `대원이 쓰러지면 나머지 대원 ${f.sec}초 동안 피해 +${pct(f.damageMul - 1)}, 보호막이 없는 대원 모두에게 보호막 1칸` };
+    return { description: `대원이 쓰러지거나 1칸만 남으면 ${f.sec}초 동안 분대 피해 +${pct(f.damageMul - 1)}와 보호막. 쓰러졌을 때는 보호막이 없는 대원 모두에게, 1칸일 때는 그 대원에게만 준다 (1칸일 때는 ${f.lastCellRest}초마다)` };
   },
   support_shelter: () => ({ name: '일제 처치', description: `분대 체력이 ${pct(BALANCE.hpCells.medic.massHealBelow)} 이하면 서 있는 대원 모두 1칸 회복 (작전당 ${trig('support_shelter').uses}회)` }),
   support_combat_care: () => {
     const f = BALANCE.abilityFx.combatCare;
-    return { name: '이중 방호', description: `보호막을 한 번에 ${BALANCE.hpCells.ward.combatCareTargets}명에게 건다. 건 뒤 ${f.sec}초 동안 분대 이동 +${pct(f.speedBonus)}, 연사 +${pct(f.fireRateBonus)}` };
+    return { name: '이중 방호', description: `의무 장비로 치료한 대원에게 보호막도 건다. 방호 자극제는 한 번에 ${BALANCE.hpCells.ward.combatCareTargets}명에게 건다. 건 뒤 ${f.sec}초 동안 분대 이동 +${pct(f.speedBonus)}, 연사 +${pct(f.fireRateBonus)}` };
   },
   support_lifeline: () => ({ description: `분대 출혈 시간 +${pct(BALANCE.abilityFx.lifeline.bleedMul - 1)}. 의무 장비를 ${BALANCE.hpCells.medic.lifelineHeals}번 받은 쓰러진 대원은 1칸으로 일어난다` }),
   // ─── 기갑병 ───

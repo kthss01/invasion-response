@@ -50,7 +50,7 @@ interface Tally {
   log: string[];
 }
 
-const ORDER: Record<string, number> = { crash: 1, landed: 1, terror: 2, council: 3, abduction: 4, supply: 5, salvage: 5, rescue: 5 };
+const ORDER: Record<string, number> = { crash: 1, debris: 1, landed: 1, terror: 2, council: 3, abduction: 4, supply: 5, salvage: 5, rescue: 5 };
 function pickMission(c: CampaignState): MissionOffer | null {
   const panic = (m: MissionOffer): number => c.strategy.regions.find((r) => r.id === m.regionId)?.panic ?? 0;
   return c.missions.slice().sort((a, b) => (a.story ? 0 : (ORDER[a.origin ?? ''] ?? 9)) - (b.story ? 0 : (ORDER[b.origin ?? ''] ?? 9)) || panic(b) - panic(a))[0] ?? null;

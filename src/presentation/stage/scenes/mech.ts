@@ -27,6 +27,7 @@ import {
   pellets,
   polyRing,
   puff,
+  ringAt,
   scorch,
   shockRing,
   smooth,
@@ -122,14 +123,22 @@ function lamps(s: Stage, x: number, y: number, lit: number, flash: boolean): voi
 /** 기뢰가 바깥쪽으로 길게 뿜는 파편. k 0→1 */
 function spray(s: Stage, x: number, y: number, angle: number, len: number, k: number): void {
   if (k <= 0 || k >= 1) return;
-  if (k < 0.2) s.disc(INK.white, x, y, 6);
+  if (k < 0.2) s.disc(INK.white, x, y, 7);
   s.globalAlpha = 1 - k * k;
-  s.disc(INK.fire, x, y, 6 * (1 - k));
-  for (let j = 0; j < 11; j++) {
-    const a = angle + (j / 10 - 0.5) * 0.62;
+  s.disc(INK.fire, x, y, 7 * (1 - k));
+  const [cx, cy] = [Math.cos(angle), Math.sin(angle) * 0.8];
+  // 뿜는 쪽으로 뻗는 불줄기 (둥근 폭발과 달리 한쪽으로 길다)
+  if (k < 0.5) {
+    const reach = len * 0.7 * easeOut(k * 2.4);
+    line(s, INK.fireDeep, x, y, x + cx * reach, y + cy * reach, 5);
+    line(s, INK.fire, x, y, x + cx * reach * 0.85, y + cy * reach * 0.85, 3);
+    line(s, INK.fireCore, x, y, x + cx * reach * 0.6, y + cy * reach * 0.6, 1);
+  }
+  for (let j = 0; j < 13; j++) {
+    const a = angle + (j / 12 - 0.5) * 0.62;
     const d = len * easeOut(k * 1.4) * (0.55 + hash(j + 21) * 0.5);
     const [ux, uy] = [Math.cos(a), Math.sin(a) * 0.8];
-    line(s, j % 3 ? INK.fire : INK.fireCore, x + ux * Math.max(3, d - 9), y + uy * Math.max(3, d - 9), x + ux * d, y + uy * d, j % 2 ? 2 : 1);
+    line(s, j % 3 ? INK.fire : INK.fireCore, x + ux * Math.max(3, d - 11), y + uy * Math.max(3, d - 11), x + ux * d, y + uy * d, j % 2 ? 2 : 1);
     box(s, INK.white, x + ux * d, y + uy * d, 1, 1);
   }
   s.globalAlpha = 1;
@@ -314,7 +323,7 @@ export const MECH_SCENES: readonly SceneArt[] = [
           box(s, INK.fire, gx - 5, gy + (k < 0.5 ? 2 : -3), 3, 1);
           s.shot('grenade', gx, gy, k < 0.5 ? -0.5 : 0.6, t);
         }
-        blastAt(s, dx, dy, 18, ease(t, land(i), land(i) + 0.6));
+        blastAt(s, dx, dy, 22, ease(t, land(i), land(i) + 0.6));
       }
     },
   },
@@ -353,15 +362,25 @@ export const MECH_SCENES: readonly SceneArt[] = [
     // 기뢰 살포: 앞쪽에 다섯 개를 부채꼴 벽으로 꽂고, 밟히면 바깥쪽으로 파편을 길게 뿜는다
     id: 'mech_mines',
     loop: 3.6,
-    still: 1.84,
+    still: 1.76,
     draw(s, t) {
       const [x, g] = [26, 68];
-      const order = [1.5, 2.7, 2.1, 1.78, 2.4] as const;
+      const order = [1.5, 2.7, 2.15, 1.62, 2.4] as const;
+      /** 적이 달려드는 빠르기. 빨라야 밟기 전의 기뢰가 가려지지 않는다 */
+      const V = 34;
       const fade = seam(t, 3.6);
       const spots = order.map((at, i) => {
         const a = (i - 2) * 0.22;
         return { a, at, x: 30 + Math.cos(a) * 58, y: 62 + Math.sin(a) * 58 * 0.8, land: 0.7 + i * 0.06 };
       });
+      // 기뢰가 이루는 벽: 꽂힌 기뢰 사이를 잇는 옅은 점선
+      s.globalAlpha = 0.4;
+      for (const [i, m] of spots.entries()) {
+        const n = spots[i + 1];
+        if (!n || t < n.land || t >= Math.min(m.at, n.at)) continue;
+        for (let k = 0.25; k < 1; k += 0.25) box(s, INK.spark, lerp(m.x, n.x, k), lerp(m.y, n.y, k), 1, 1);
+      }
+      s.globalAlpha = 1;
       for (const [i, m] of spots.entries()) {
         if (t >= m.at) scorch(s, m.x, m.y, 5, 0.5 * (1 - ease(t, 3, 3.5)));
         else if (t >= m.land) s.mine(m.x, m.y, t, t > m.land + 0.3, i);
@@ -371,12 +390,14 @@ export const MECH_SCENES: readonly SceneArt[] = [
           // 밟는 적과, 그 뒤에서 파편에 맞는 적
           [m.y, () => {
             s.globalAlpha = fade;
-            foe(s, m.x + 3 + 22 * m.at, m.y + 1, t, { i, speed: 22, hitAt: m.at, push: [12 * Math.cos(m.a), 10 * Math.sin(m.a)] });
-            if (i % 2 === 0) foe(s, m.x + 24 + hash(i) * 8 + 22 * m.at, m.y + 1 + Math.sin(m.a) * 20, t, { i: i + 5, speed: 22, hitAt: m.at + 0.07, push: [14 * Math.cos(m.a), 12 * Math.sin(m.a)] });
+            foe(s, m.x + 3 + V * m.at, m.y + 1, t, { i, speed: V, hitAt: m.at, push: [12 * Math.cos(m.a), 10 * Math.sin(m.a)] });
+            if (i % 2 === 0) foe(s, m.x + 30 + hash(i) * 8 + V * m.at, m.y + 1 + Math.sin(m.a) * 24, t, { i: i + 5, speed: V, hitAt: m.at + 0.07, push: [14 * Math.cos(m.a), 12 * Math.sin(m.a)] });
             s.globalAlpha = 1;
           }] as const,
         ]),
       );
+      // 켜진 기뢰는 적에게 가려져도 보이게 파란 테를 위에 두른다
+      for (const m of spots) if (t > m.land + 0.3 && t < m.at) ringAt(s, INK.spark, m.x, m.y, 5, 1, Math.floor(t * 4) % 2 ? 2 : 1);
       s.mech(MINES, x, g, t, { pose: within(t, 0.25, 0.9) ? 'launch' : 'idle' });
       for (const m of spots) {
         const k = ease(t, m.land - 0.42, m.land);
@@ -387,7 +408,7 @@ export const MECH_SCENES: readonly SceneArt[] = [
           box(s, INK.spark, px - 1, py - 1, 1, 1);
         }
         puff(s, m.x, m.y, 4, ease(t, m.land, m.land + 0.3), '#8c877e');
-        spray(s, m.x, m.y, m.a, 44, ease(t, m.at, m.at + 0.5));
+        spray(s, m.x, m.y, m.a, 62, ease(t, m.at, m.at + 0.6));
       }
     },
   },

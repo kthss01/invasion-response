@@ -1,4 +1,4 @@
-// 자원 미션: 보급품 확보(시료 중심)·잔해 수집(합금 중심) (결정 51)
+// 자원 미션: 보급품 확보(시료 중심)·합금 수집(합금 중심) (결정 51)
 import { describe, expect, it } from 'vitest';
 import { RESOURCE_MISSION } from '../src/content/strategy';
 import { applyMissionReport, chooseMission, newCampaign, nowHour, parseSave, passDays, passHours, serializeSave } from '../src/meta';
@@ -23,7 +23,7 @@ function report(c: CampaignState, outcome: MissionReport['outcome']): MissionRep
 }
 
 describe('자원 미션 (결정 51)', () => {
-  it('모자란 쪽을 채운다: 합금이 시료의 절반보다 적으면 잔해 수집, 아니면 보급품 확보', () => {
+  it('모자란 쪽을 채운다: 합금이 시료의 절반보다 적으면 합금 수집, 아니면 보급품 확보', () => {
     const c = newCampaign(1);
     c.materials.sample = 60;
     c.materials.alloy = 10;

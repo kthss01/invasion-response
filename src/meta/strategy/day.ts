@@ -26,7 +26,7 @@ const CONTACT_REGION_SALT = 0x2e610;
 type StrategyOrigin = 'abduction' | 'terror' | 'council' | 'landed';
 type StrategyOffer = MissionOffer & { origin: StrategyOrigin; regionId: string };
 
-/** 시한이 지나면 공포가 오르는(전략층이 처리하는) 미션인가. 추락지는 무시해도 공포가 오르지 않는다(04 3.3) */
+/** 시한이 지나면 공포가 오르는(전략층이 처리하는) 미션인가. 추락지와 잔해 지대는 무시해도 공포가 오르지 않는다(04 3.3) */
 export function isStrategyOffer(m: MissionOffer): m is StrategyOffer {
   return (m.origin === 'abduction' || m.origin === 'terror' || m.origin === 'council' || m.origin === 'landed') && typeof m.regionId === 'string';
 }
@@ -43,7 +43,7 @@ function ignoreOffer(c: CampaignState, m: StrategyOffer, events: StrategyEvent[]
 
 /**
  * 시한이 지난 미션을 지운다 (복사본에만, 지금 시각 nowHour 기준). 납치·테러·협약 특수 임무·착륙지는 미대응 처리(공포)를 하고,
- * 추락지처럼 공포가 걸리지 않은 미션은 조용히 지운다. 하루 진행과 시간 진행(passHours) 모두 부른다.
+ * 추락지·잔해 지대처럼 공포가 걸리지 않은 미션은 조용히 지운다. 하루 진행과 시간 진행(passHours) 모두 부른다.
  */
 export function expireOffers(c: CampaignState): StrategyEvent[] {
   const events: StrategyEvent[] = [];

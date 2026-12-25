@@ -407,6 +407,11 @@
   --pin: #3ff0d2;
 }
 
+/* 잔해 지대: 회수하는 합금과 같은 색 */
+.cat-debris {
+  --pin: #c9c3f0;
+}
+
 .cat-rescue {
   --pin: #7be07b;
 }
@@ -489,6 +494,21 @@
 .shape-triangle b {
   margin-top: 8px;
   font-size: 10px;
+}
+
+/* 흩어진 세 조각 (추락지의 세모와 구별한다): 글자를 얹는 큰 조각 하나와 튕겨 나간 작은 조각 둘.
+   한 다각형으로 세 조각을 그리려고 조각 사이를 같은 선으로 오갔다 (넓이 0) */
+.shape-shard::before {
+  clip-path: polygon(4% 20%, 56% 2%, 72% 54%, 44% 98%, 0 72%, 4% 20%, 74% 0, 100% 12%, 82% 36%, 74% 0, 74% 64%, 100% 56%, 94% 98%, 74% 64%, 74% 0);
+}
+
+.shape-shard b {
+  margin-right: 26%;
+  font-size: 10px;
+}
+
+.lg-mark.shape-shard b {
+  font-size: 7px;
 }
 
 .shape-cross::before {
@@ -1807,7 +1827,9 @@
   opacity: 0.6;
 }
 
-.scan-btn:hover:not(:disabled) {
+/* 키보드 초점에서도 밝은 바탕을 지킨다(공용 button:focus-visible 이 바탕만 어둡게 덮어 글자가 안 보였다) */
+.scan-btn:hover:not(:disabled),
+.scan-btn:focus-visible {
   background: var(--c-action-hi);
 }
 

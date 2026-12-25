@@ -60,8 +60,10 @@ export interface AudioEventLike {
   readonly elite?: boolean;
   /** 보호막에 막힌 착탄 */
   readonly shielded?: boolean;
-  /** 공중전 부스트 켜짐·꺼짐 (결정 42) */
+  /** 공중전 부스트(결정 42)·미사일 보류 켜짐·꺼짐 */
   readonly on?: boolean;
+  /** 격추한 모선이 떨어지는 방식 (bossDestroyed: crash·breakup) */
+  readonly fall?: string;
   /** 능력 발동 이벤트의 능력 ID (결정 31) */
   readonly abilityId?: string;
   /** 소형 장비 사용 이벤트의 장비 ID (결정 36) */
@@ -261,6 +263,7 @@ const SILENT_EVENTS = new Set([
   'psiSlam', // 감응의 새 이벤트 (18 문서 6절): 소리는 소리 작업에서 붙인다
   'psiFearSpread',
   'psiWardPush',
+  'classFx',
 ]);
 
 /**

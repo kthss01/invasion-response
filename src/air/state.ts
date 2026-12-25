@@ -17,6 +17,7 @@ import {
 import { AIR_RUN, BOSS_PARTS, ENEMY_MISSILE, UFOS, type BossPatternId, type EscortKind, type UfoDef } from '../content/airWaves';
 import { Rng } from '../core/rng';
 import { findPerk } from '../content/pilotPerks';
+import type { FallKind } from './crash';
 import { flareMax } from './perks';
 import { SpatialHash } from '../core/spatialHash';
 import type { AirLaunch, AirOutcome, AirReport, InterceptorRecord, PilotRecord, PilotSkills } from '../squad/contract';
@@ -248,6 +249,8 @@ export interface Boss {
   escapeLeft: number;
   /** 격추 연출 남은 시간 (-1 = 아님) */
   dyingLeft: number;
+  /** 떨어지는 방식 (격추된 순간에 정한다, crash.ts fallKind) */
+  fall?: FallKind;
   alive: boolean;
 }
 
@@ -385,10 +388,13 @@ export type AirEvent =
   | { type: 'bossShieldDown' }
   | { type: 'bossPhase'; phase: number }
   | { type: 'bossEscaping' }
-  | { type: 'bossDestroyed'; x: number; y: number }
+  /** 격추. fall: 이어지는 연출이 추락인가 공중 폭파인가 */
+  | { type: 'bossDestroyed'; x: number; y: number; fall: FallKind }
   /** 추락한 모선이 지면에 닿음 (결정 48 추락 연출) */
   | { type: 'bossCrashed'; x: number; y: number; radius: number }
-  /** 추락 연출 건너뜀 */
+  /** 공중 폭파: 선체가 부서져 잔해만 남음 (한 번) */
+  | { type: 'bossBrokeUp'; x: number; y: number; radius: number }
+  /** 추락·폭파 연출 건너뜀 */
   | { type: 'crashSkipped' }
   | { type: 'explosion'; x: number; y: number; radius: number; source: 'shell' | 'mine' | 'boss' | 'craft' | 'missile' }
   | { type: 'mineArmed'; x: number; y: number }
@@ -401,6 +407,8 @@ export type AirEvent =
   | { type: 'missileFired'; weapon: string; x: number; y: number; count: number; wing?: boolean }
   /** 미사일 착탄 (대형은 explosion source 'missile' 이 함께 나간다) */
   | { type: 'missileHit'; weapon: string; x: number; y: number }
+  /** 미사일 보류 켜짐·꺼짐 (편대 전체) */
+  | { type: 'missileHold'; on: boolean }
   /** 모선 부위 파괴 */
   | { type: 'partDestroyed'; part: 'turret' | 'hangar'; x: number; y: number }
   /** 적 유도 미사일: 경고(발사 전) → 발사 → 요격·소멸 */
@@ -456,6 +464,8 @@ export interface AirState {
   formAngle: number;
   /** 편대장의 대형 미사일도 스스로 쏜다 (측정·비교용, 기본 false) */
   autoHeavy: boolean;
+  /** 미사일 보류 중 (missiles.ts toggleMissileHold): 편대의 자동 미사일이 고정도 발사도 하지 않는다. 포로 끝내 추락시키고 싶을 때 쓴다 */
+  missileHold: boolean;
   /** 외계 진척 배율 */
   stageMul: { hp: number; shotSpeed: number; spawnRate: number };
   /** 개량 공방 무장 피해 배율 (launch.foundry, 요격기 무장 개량 1.15). 없으면 1 */
@@ -619,6 +629,7 @@ export function createAirRun(launch: AirLaunch): AirState {
     leadIdle: 0,
     formAngle: -Math.PI / 2,
     autoHeavy: false,
+    missileHold: false,
     stageMul,
     foundryDamageMul: airFoundryDamageMul(launch.foundry),
     tick: 0,
