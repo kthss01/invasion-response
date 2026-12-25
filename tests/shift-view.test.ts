@@ -119,7 +119,9 @@ describe('전장 효과', () => {
     expect(c.squadCast).toBe(1);
     expect(c.squadBlasts).toBeLessThanOrEqual(16);
     expect(c.squadArcs).toBeLessThanOrEqual(8);
-    expect(combat.callouts.items.map((it) => it.text)).toEqual(['이동 탄막 Ⅱ']);
+    // 이름표는 분대 표식과 함께 squadSkillFx 가 그린다. 이름표 줄에는 글 없는 자리 하나만 맡아 둔다
+    expect(c.squadBanner).toBe(1);
+    expect(combat.callouts.items.map((it) => [it.key, it.rank, it.text])).toEqual([['squad_battery', 3, undefined]]);
     for (let i = 0; i < 120; i++) fx.update(1 / 60);
     expect(Object.values(fx.counts()).every((n) => n === 0)).toBe(true);
   });

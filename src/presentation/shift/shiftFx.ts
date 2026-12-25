@@ -191,7 +191,7 @@ export class ShiftFx {
   drawTop(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
     this.command.drawTop(ctx, state, at);
     if (!state.shift) return;
-    this.squadSkill.drawTop(ctx);
+    this.squadSkill.drawTop(ctx, state);
     ctx.fillStyle = SHIFT_BLUE.light;
     for (const m of this.motes) ctx.fillRect(snap(m.x), snap(m.y), PX, PX);
     for (const s of state.squad) {
@@ -210,7 +210,8 @@ export class ShiftFx {
       const k = Math.max(0, 1 - this.level.life / LEVEL_SEC);
       ctx.globalAlpha = Math.min(1, this.level.life * 4);
       const rise = visualSettings().reduceMotion ? 0 : (1 - (1 - Math.min(1, k * 3)) ** 2) * 14;
-      drawLabel(ctx, this.level.text, snap(state.player.x), snap(state.player.y - 74 - rise), 24, SHIFT_BLUE.light);
+      // 분대 스킬의 이름표(squadSkillFx.ts, 가운데에서 126 위)보다 아래에 둔다: 방전 폭풍은 전술을 고른 직후 나가 둘이 함께 뜬다
+      drawLabel(ctx, this.level.text, snap(state.player.x), snap(state.player.y - 64 - rise), 22, SHIFT_BLUE.light);
       ctx.globalAlpha = 1;
     }
   }

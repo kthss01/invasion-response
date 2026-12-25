@@ -7,7 +7,7 @@ import { findSquadSpecialty, SQUAD_SKILL } from '../../content/squadSpecialties'
 import { PIXEL } from '../../content/visuals';
 import type { GameEvent, RunState } from '../../simulation/state';
 import { visualSettings } from '../visualSettings';
-import { drawDisc } from './bake';
+import { drawDisc, drawLabel } from './bake';
 import type { Callouts } from './callout';
 import type { FxKit } from './kit';
 
@@ -19,6 +19,10 @@ type InView = (x: number, y: number, m: number) => boolean;
 
 /** 연출 길이(초)와 동시 상한 [잠정] */
 const CAST_SEC = 0.6;
+/** 이름표: 떠 있는 시간(초), 분대 가운데에서 위로 띄우는 높이, 글자 크기 */
+const BANNER_SEC = 1.4;
+const BANNER_UP = 126;
+const BANNER_FONT = 18;
 const BLAST_SEC = 0.42;
 const WAVE_SEC = 0.95;
 const WAVE_RUN = 0.3;
@@ -106,7 +110,7 @@ const noise = (n: number): number => {
   return v - Math.floor(v);
 };
 
-interface Cast { id: string; emblem: string; x: number; y: number; life: number }
+interface Cast { id: string; x: number; y: number; life: number }
 interface Blast { x: number; y: number; r: number; life: number; mine: boolean }
 interface Wave { x: number; y: number; dx: number; dy: number; len: number; w: number; life: number }
 interface Arc { points: number[]; life: number; seed: number }
@@ -121,6 +125,7 @@ function age<T extends { life: number }>(list: T[], dt: number): void {
 
 export class SquadSkillFx {
   private cast: Cast | null = null;
+  private banner: { text: string; emblem: string; life: number } | null = null;
   private blasts: Blast[] = [];
   private waves: Wave[] = [];
   private arcs: Arc[] = [];
@@ -139,14 +144,14 @@ export class SquadSkillFx {
   ) {}
 
   reset(): void {
-    this.cast = this.frost = this.state = null;
+    this.cast = this.banner = this.frost = this.state = null;
     this.blasts.length = this.waves.length = this.arcs.length = this.volleys.length = 0;
     this.iced.clear();
   }
 
   /** 검증용: 지금 떠 있는 연출 수 */
   counts() {
-    return { squadCast: this.cast ? 1 : 0, squadBlasts: this.blasts.length, squadWaves: this.waves.length, squadArcs: this.arcs.length, squadVolleys: this.volleys.length, squadIce: this.iced.size };
+    return { squadCast: this.cast ? 1 : 0, squadBanner: this.banner ? 1 : 0, squadBlasts: this.blasts.length, squadWaves: this.waves.length, squadArcs: this.arcs.length, squadVolleys: this.volleys.length, squadIce: this.iced.size };
   }
 
   /** 분대 스킬의 폭발이면 true 를 돌려준다 (전술의 폭발 그림을 겹쳐 그리지 않게) */
@@ -157,8 +162,10 @@ export class SquadSkillFx {
       case 'squadSkill': {
         const def = findSquadSpecialty(ev.id);
         this.tone = squadTone(this.state);
-        this.cast = { id: ev.id, emblem: this.state?.launch.squadPlan?.emblem ?? '', x: ev.x, y: ev.y, life: CAST_SEC };
-        if (def) this.callouts.push({ key: `squad_${ev.id}`, rank: 3, text: `${def.skill.name} ${RANK_MARK[ev.rank - 1]}`, color: '#ffffff' }); // 무리 위에서도 읽히게 흰 글자. 분대 색은 표식과 고리가 맡는다
+        this.cast = { id: ev.id, x: ev.x, y: ev.y, life: CAST_SEC };
+        // 이름표는 표식과 함께 여기서 그린다 (drawTop). 이름표 줄의 자리만 맡아 두어 다른 큰 이름표가 겹쳐 뜨지 않게 한다
+        this.callouts.push({ key: `squad_${ev.id}`, rank: 3, color: '#ffffff' });
+        if (def) this.banner = { text: `${def.skill.name} ${RANK_MARK[ev.rank - 1]}`, emblem: this.state?.launch.squadPlan?.emblem ?? '', life: BANNER_SEC };
         if (ev.id === 'frost') this.frost = { x: ev.x, y: ev.y, r: ev.radius, life: 0.5, hold: SQUAD_SKILL.frost.sec[ev.rank - 1] };
         if (!calm) kit.shake = Math.max(kit.shake, 0.1);
         return false;
@@ -221,6 +228,7 @@ export class SquadSkillFx {
 
   update(dt: number): void {
     if (this.cast && (this.cast.life -= dt) <= 0) this.cast = null;
+    if (this.banner && (this.banner.life -= dt) <= 0) this.banner = null;
     if (this.frost) {
       this.frost.life -= dt;
       if ((this.frost.hold -= dt) <= -0.3) this.frost = null;
@@ -273,16 +281,33 @@ export class SquadSkillFx {
     if (f && f.life > 0) toneRing(ctx, f.x, f.y, f.r * (calm ? 1 : easeOut(1 - f.life / 0.5)), tone, Math.min(1, f.life / 0.2), 7, 3);
   }
 
-  /** 대원 위: 분대 가운데에서 번쩍이는 표식 */
-  drawTop(ctx: Ctx): void {
-    const c = this.cast;
-    if (!c) return;
-    const t = CAST_SEC - c.life;
-    const img = emblemCanvas(c.emblem, t < 0.08 ? '#ffffff' : this.tone.hex);
-    if (!img) return;
-    const unit = PX * (t < 0.08 && !visualSettings().reduceMotion ? 3 : 2);
-    ctx.globalAlpha = Math.min(1, c.life / 0.22);
-    ctx.drawImage(img, snap(c.x) - (11 * unit) / 2, snap(c.y) - (11 * unit) / 2, 11 * unit, 11 * unit);
+  /**
+   * 대원 위: 분대 머리 위의 이름표. 분대 표식이 번쩍이고 그 옆에 스킬 이름이 뜬다.
+   * 대원을 가리지 않게 분대 가운데가 아니라 위에 둔다 (가운데는 퍼지는 고리가 맡는다)
+   */
+  drawTop(ctx: Ctx, state: RunState): void {
+    const b = this.banner;
+    if (!b) return;
+    const t = BANNER_SEC - b.life;
+    const calm = visualSettings().reduceMotion;
+    const { x, y } = state.player;
+    const by = y - BANNER_UP - (calm ? 8 : easeOut(t / 0.16) * 8);
+    const img = emblemCanvas(b.emblem, t < 0.1 ? '#ffffff' : this.tone.hex);
+    const size = 11 * PX;
+    const half = b.text.length * BANNER_FONT * 0.44; // 한글은 한 글자가 글자 크기만큼, 빈칸은 그 절반쯤이다
+    ctx.globalAlpha = Math.min(1, b.life / 0.25);
+    if (img) {
+      const pop = t < 0.1 && !calm ? PX : 0; // 나가는 순간 표식이 한 번 부푼다
+      ctx.drawImage(img, snap(x - half - size - 4) - pop, snap(by - size / 2) - pop, size + pop * 2, size + pop * 2);
+    }
+    drawLabel(ctx, b.text, x + (img ? size / 2 + 2 : 0), by, BANNER_FONT, '#ffffff');
+    // 이름 아래의 분대 색 밑줄: 가운데에서 양옆으로 펴진다
+    const w = snap((half + 6) * (calm ? 1 : easeOut(t / 0.2)));
+    const ly = snap(by + BANNER_FONT * 0.72);
+    ctx.fillStyle = '#05080c';
+    ctx.fillRect(snap(x + (img ? size / 2 + 2 : 0)) - w - PX, ly - PX, w * 2 + PX * 2, PX * 3);
+    ctx.fillStyle = this.tone.hex;
+    ctx.fillRect(snap(x + (img ? size / 2 + 2 : 0)) - w, ly, w * 2, PX);
     ctx.globalAlpha = 1;
   }
 
