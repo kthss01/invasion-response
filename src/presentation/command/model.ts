@@ -3,6 +3,7 @@
 // 7.7에 없는 것은 "확장"으로 표시하고 모두 선택 필드로 둔다(메타 변환 함수가 채우지 않아도 화면이 동작한다).
 // 전략층 공통 계약(8.3)에 아직 없는 ID·종류 타입은 여기서 정의한다. 계약에 생기면 그쪽에서 가져온다(UfoClass·AirContact 는 이미 squad/contract).
 // 수치·명칭은 모두 [잠정]이다.
+import type { SpeakerId } from '../../content/commandLines';
 import type { AirContact, MissionKind, UfoClass } from '../../squad/contract';
 import type { MissionIntelView } from '../base/missionIntel';
 
@@ -125,6 +126,8 @@ export interface ContactView {
   interceptable: boolean;
   /** 진행 방향(라디안), 꼬리 그리기용 */
   heading: number;
+  /** 이 급의 비행체와 마주친 적이 있는가. 없으면 그림은 검은 윤곽만 보인다 (모르는 것을 그림이 먼저 알려 주지 않는다) */
+  identified?: boolean;
 }
 
 export interface MissionPinView {
@@ -253,6 +256,8 @@ export interface NewsView {
   when: string;
   regionId?: RegionId;
   actionId?: CommandActionId;
+  /** 이 소식을 전한 기지 사람 (알림에 얼굴을 보인다) */
+  speaker?: SpeakerId;
 }
 
 /** 카드에서 바로 고를 수 있는 다음 일 (연구 등) */
@@ -291,7 +296,13 @@ export interface AlertView {
   /** 공중전 결과 카드: 지구본이 격추·이탈·귀환을 먼저 짧게 보여 준다 (결정 88) */
   airOutcome?: 'shotDown' | 'escaped' | 'aborted' | 'lost';
   /** 기지 사람의 한마디 (직책 + 말, 결정 74) */
-  voice?: { who: string; line: string };
+  voice?: { who: string; line: string; id?: SpeakerId };
+  /** 카드 머리의 장면 그림 열쇠 (eventArt.ts): 상황 사건 id, 이야기 브리핑은 `story-<장>`. 그림이 없으면 글만 보인다 */
+  art?: string;
+  /** 이미 끝났거나 놓친 작전의 현장 그림 (작전 id). 목록에서 사라진 작전이라 targetId 와 따로 둔다 */
+  sceneId?: string;
+  /** 머리 오른쪽의 작은 그림: `item:<품목>`, `facility:<시설>`, `soldier:<대원 id>` */
+  pics?: string[];
   /** 소식과 공포 변화 (결정 74) */
   news?: AlertNewsView[];
   /** 짧은 꼬리표 목록 (열린 것 등) */
