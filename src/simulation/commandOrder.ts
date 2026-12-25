@@ -9,6 +9,7 @@ import { pushWeight } from './crowdControl';
 import { cellsOn, healCells, healSoldier } from './healthCells';
 import { inSuit, onMechBlock } from './mech';
 import { onShiftReloaded } from './shift';
+import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
 
@@ -344,7 +345,10 @@ export function orderDamageMul(state: RunState, e: Enemy, owner: number): number
   return e.kind === 'boss' ? COMMAND.focus.bossMul : COMMAND.focus.damageMul;
 }
 
-/** 돌격 앞으로: 대원의 탄이 맞힌 적을 쏜 대원에게서 멀어지는 쪽으로 밀어낸다 (abilities.ts onProjectileHit). 무거운 적은 덜 밀리고, 보스와 고정된 개체는 밀리지 않는다 */
+/**
+ * 돌격 앞으로: 대원의 탄이 맞힌 적을 밀어낸다 (abilities.ts onProjectileHit). 무거운 적은 덜 밀리고, 보스와 고정된 개체는 밀리지 않는다.
+ * 쏜 대원이 아니라 가장 가까운 대원에게서 멀어지게 한다. 쏜 대원만 보면 대원들 사이로 파고든 적이 건너편 대원에게 떠밀린다
+ */
 export function onOrderHit(state: RunState, s: Soldier, e: Enemy): void {
   if (!orderOn(state, 'order_charge') || !e.alive) return;
   const c = state.command!;
@@ -353,8 +357,9 @@ export function onOrderHit(state: RunState, s: Soldier, e: Enemy): void {
   const push = COMMAND.charge.push[grade(c.senior)] * pushWeight(state, e);
   if (push <= 0) return;
   c.pushed.set(e.id, state.tick);
-  const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
-  shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * push : push, d > 1e-6 ? ((e.y - s.y) / d) * push : 0);
+  const near = nearestActiveSoldier(state, e.x, e.y) ?? s;
+  const d = Math.sqrt(distSq(near.x, near.y, e.x, e.y));
+  shove(state, e, d > 1e-6 ? ((e.x - near.x) / d) * push : push, d > 1e-6 ? ((e.y - near.y) / d) * push : 0);
 }
 
 /** 버텨라: 쓰러질 공격에도 마지막 칸을 잃지 않는다. 쓰러질 공격일 때만 부른다 (healthCells.ts takeCellHit, squad.ts damageSoldier) */
