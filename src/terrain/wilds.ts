@@ -95,8 +95,7 @@ export class CrashScene extends OpenScene<CrashKind> {
   private readonly cos: number;
   private readonly sin: number;
 
-  /** hulk: 미끄러진 자국과 선체가 있는가 (잔해 낙하 지대에는 없다) */
-  constructor(seed: number, private readonly hulk = true) {
+  constructor(seed: number) {
     super(seed, { fog: 0x9a9088, fogAlpha: 0.14, mote: 0x9a948c, moteAlpha: 0.5, motes: 44, windX: 16, windY: 8 }, NIGHT);
     this.heading = (rand3(1, 2, seed) - 0.5) * 1.1 + (rand3(3, 4, seed) < 0.5 ? 0 : Math.PI);
     this.cos = Math.cos(this.heading);
@@ -126,7 +125,7 @@ export class CrashScene extends OpenScene<CrashKind> {
         const py = y - 50;
         const s = px * this.cos + py * this.sin;
         const d = Math.abs(py * this.cos - px * this.sin);
-        const w = this.hulk && s < WRECK_AT + 30 && s > -1500 ? (30 + 34 * Math.max(0, 1 - Math.abs(s - WRECK_AT) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (WRECK_AT + 30 - s) / 40) : 0;
+        const w = s < WRECK_AT + 30 && s > -1500 ? (30 + 34 * Math.max(0, 1 - Math.abs(s - WRECK_AT) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (WRECK_AT + 30 - s) / 40) : 0;
         const q = w > 1 ? d / w : 9;
         let color: number;
         if (q < 0.5) color = pick3(v - 0.06, CRASH.ash);
@@ -151,7 +150,7 @@ export class CrashScene extends OpenScene<CrashKind> {
   protected populate(i: number, j: number): Feature[] {
     const out = super.populate(i, j);
     const [wx, wy] = this.wreck();
-    if (this.hulk && Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) {
+    if (Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) {
       const rnd = new Rand(this.seed ^ 0x99);
       out.push(scorch(wx, wy, 180, rnd.seed(), 0.6), hull(wx, wy, 104, this.heading, rnd.seed()), ooze(wx, wy, 90, 'plant', 1), ooze(wx - this.cos * 96, wy - this.sin * 96, 78, 'bio', 3));
       for (let k = 0; k < 4; k++) out.push(...fire(wx + rnd.range(-110, 110), wy + rnd.range(-80, 80), 52, rnd.seed()));
@@ -198,13 +197,196 @@ export class CrashScene extends OpenScene<CrashKind> {
   }
 }
 
-/** 잔해 낙하 지대: 공중에서 부서진 비행체의 조각이 넓게 박혀 있다. 추락 현장에서 자국과 선체를 뺀 임시 그림 [잠정] */
-export class DebrisScene extends CrashScene {
-  protected override readonly kinds: readonly CrashKind[] = ['shards', 'hole', 'shards', 'burnt', 'shards', 'farm', 'shards', 'thicket'];
+// ─── 잔해 낙하 지대 ───
+
+type DebrisKind = 'plate' | 'spray' | 'cooling' | 'crate' | 'blaze' | 'pit' | 'thicket' | 'burnt';
+const DEBRIS = {
+  grass: [0x1a2320, 0x1f2924, 0x252f28] as Tones,
+  singed: [0x151614, 0x1b1b18, 0x22211d] as Tones,
+  /** 식어 가는 조각의 푸른 빛 */
+  cool: 0x6fc4f0,
+};
+/** 낙하 띠의 반폭 (아트 픽셀) */
+const BAND = 400;
+
+/**
+ * 잔해 낙하 지대: 공중에서 부서진 비행체의 조각이 한 방향으로 길게 흩뿌려진 들판. 선체도 긴 고랑도 없다.
+ * 띠 안에는 박힌 외피 조각, 짧은 고랑, 그을린 풀 줄기, 띄엄띄엄 불, 식어 가는 푸른 빛, 놈들이 거두다 만 수거 상자가 있고
+ * 띠 밖은 조용한 풀밭이다. 그을린 줄기의 결이 띠의 방향을 알려 준다.
+ */
+export class DebrisScene extends OpenScene<DebrisKind> {
+  protected readonly kinds: readonly DebrisKind[] = ['plate', 'spray', 'cooling', 'plate', 'crate', 'spray', 'blaze', 'pit', 'spray', 'thicket', 'burnt'];
+  /** 조각이 날아온 방향. 고랑과 그을린 줄기가 모두 이 방향을 따른다 */
+  readonly heading: number;
+  private readonly cos: number;
+  private readonly sin: number;
 
   constructor(seed: number) {
-    super(seed, false);
+    super(seed, { fog: 0x8a90a0, fogAlpha: 0.12, mote: 0xa8a2b8, moteAlpha: 0.5, motes: 36, windX: 12, windY: 10 }, NIGHT);
+    this.heading = (rand3(5, 6, seed) - 0.5) * 1.3 + (rand3(7, 8, seed) < 0.5 ? 0 : Math.PI);
+    this.cos = Math.cos(this.heading);
+    this.sin = Math.sin(this.heading);
   }
+
+  /** 띠 중심선에서 옆으로 벗어난 거리. 띠는 출발점을 지나며 천천히 굽는다 */
+  private off(x: number, y: number): number {
+    const s = x * this.cos + y * this.sin;
+    return y * this.cos - x * this.sin - (vnoise(s / 260, 3.3, this.seed ^ 0x47) - 0.5) * 150;
+  }
+
+  protected ground(b: PixelBuf): void {
+    const n = b.size;
+    const big = b.noise(0, 46, this.seed ^ 0x13);
+    const mid = b.noise(1, 12, this.seed ^ 0x29);
+    for (let r = 0; r < n; r++) {
+      const y = b.y0 + r;
+      for (let c = 0; c < n; c++) {
+        const x = b.x0 + c;
+        const o = r * n + c;
+        const v = big[o] * 0.6 + mid[o] * 0.4 + (rand3(x, y, 0x9b) - 0.5) * 0.14;
+        const s = x * this.cos + y * this.sin;
+        const d = this.off(x, y);
+        // 띠 안쪽일수록 그을린 줄기가 잦다. 줄기는 날아온 방향으로 길게 늘어진다
+        const k = 1 - Math.abs(d) / BAND;
+        const streak = k > 0 ? vnoise(s / 64 + 9, d / 6, this.seed ^ 0x44) + k * 0.26 : 0;
+        let color: number;
+        if (streak > 0.84) color = pick3(v, DEBRIS.singed);
+        else if (streak > 0.78) color = tint(pick3(v, CRASH.dirt), 0.9);
+        else if (v > 0.7) color = DEBRIS.grass[0];
+        else color = rand3(x, y >> 1, 0x61) > 0.955 ? tint(DEBRIS.grass[2], 1.24) : rand3(x >> 1, y >> 2, 0x77) > 0.986 ? 0x2f3528 : pick3(v, DEBRIS.grass);
+        b.px(x, y, color);
+      }
+    }
+  }
+
+  protected cluster(kind: DebrisKind, x: number, y: number, rnd: Rand, out: Feature[]): void {
+    const h = this.heading;
+    const near = (d: number): number => rnd.range(-d, d);
+    const along = (u: number, v: number): [number, number] => [x + this.cos * u - this.sin * v, y + this.sin * u + this.cos * v];
+    const soil = [PROP.hull, PROP.hullLight, CRASH.dirt[2]];
+    // 띠에서 먼 칸은 조용하다: 풀숲이거나 멀리 튄 조각 하나
+    const far = Math.abs(this.off(x, y)) > BAND + 50;
+    if (far && kind !== 'thicket' && kind !== 'burnt') {
+      if (rnd.chance(0.4)) kind = 'thicket';
+      else {
+        out.push(scorch(x, y, 34, rnd.seed(), 0.66), furrow(x, y, 30, h), shard(x, y, rnd.range(9, 15), h + near(0.8), rnd.seed()));
+        if (rnd.chance(0.5)) out.push(shard(x + near(90), y + near(60), rnd.range(6, 10), h + near(1.4), rnd.seed()));
+        return;
+      }
+    } else if (!far) {
+      // 띠 안에서는 어느 묶음 곁에나 잔 조각이 두엇 더 박혀 있다
+      for (let k = rnd.int(1, 3); k > 0; k--) {
+        const [px, py] = along(rnd.range(-150, 150), rnd.range(46, 84) * (rnd.chance(0.5) ? 1 : -1));
+        const r = rnd.range(5, 10);
+        out.push(furrow(px, py, r * 2.4, h), shard(px, py, r, h + near(1), rnd.seed()));
+      }
+    }
+    switch (kind) {
+      case 'plate': {
+        // 큰 외피 판: 짧은 고랑 끝에 비스듬히 박혀 있다
+        const r = rnd.range(26, 38);
+        out.push(scorch(x, y, r * 2.1, rnd.seed(), 0.62), furrow(x, y, rnd.range(46, 74), h), plate(x, y, r, h + Math.PI / 2 + near(0.5), rnd.seed()));
+        out.push(shard(x + near(60), y + near(40), rnd.range(9, 15), h + near(1.2), rnd.seed()), rubble(x, y, 50, 30, rnd.seed(), soil));
+        if (rnd.chance(0.4)) out.push(...fire(x + near(26), y + near(18), 44, rnd.seed()));
+        else if (rnd.chance(0.6)) out.push(ooze(x + near(14), y + near(10), 54, DEBRIS.cool, rnd.seed()));
+        break;
+      }
+      case 'spray': {
+        // 잘게 부서진 조각이 날아온 방향으로 줄지어 박혔다
+        const n = rnd.int(6, 9);
+        for (let k = 0; k < n; k++) {
+          const [px, py] = along(rnd.range(-120, 120), near(34));
+          const r = rnd.range(6, 13);
+          out.push(furrow(px, py, r * 2.2, h), shard(px, py, r, h + near(0.9), rnd.seed()));
+        }
+        for (const u of [-70, 0, 70]) out.push(rubble(...along(u, 0), 40, 14, rnd.seed(), soil));
+        if (rnd.chance(0.3)) out.push(...fire(...along(near(80), near(20)), 40, rnd.seed()));
+        break;
+      }
+      case 'cooling':
+        // 아직 식지 않은 조각 무더기: 푸른 빛이 고여 있다
+        for (let k = 0; k < 3; k++) out.push(shard(x + near(30), y + near(22), rnd.range(12, 20), h + near(1.5), rnd.seed()));
+        out.push(scorch(x, y, 60, rnd.seed(), 0.6), ooze(x, y, 66, DEBRIS.cool, rnd.seed()), specks(x, y, 44, 16, rnd.seed(), [0x2f5266, 0x3d6a82, PROP.hullLight]));
+        break;
+      case 'crate': {
+        // 놈들이 거두다 만 자리: 수거 상자 둘, 곁에 모아 둔 조각, 끌고 간 자국
+        const a = near(0.5);
+        out.push(stain(x, y, 60, rnd.seed(), 0.82), crate(x - 12, y, a, rnd.seed()), crate(x + 14, y + 6, a + 0.4, rnd.seed()));
+        out.push(shard(x + near(14), y - 22, rnd.range(8, 12), near(3), rnd.seed()), shard(x + 30, y - 12, rnd.range(7, 10), near(3), rnd.seed()));
+        out.push({ kind: 'drag', x, y: y + 26, r: 70, z: 0, draw: (b) => { for (const dv of [0, 5]) b.line(x - 60, y + 22 + dv, x + 4, y + 8 + dv, CRASH.dirt[0], 0.8); } });
+        out.push(ooze(x, y, 38, 'bio', rnd.seed()));
+        break;
+      }
+      case 'blaze':
+        out.push(scorch(x, y, 92, rnd.seed(), 0.58), shard(x, y, rnd.range(14, 22), h + near(1), rnd.seed()));
+        for (let k = 0; k < 2; k++) out.push(...fire(x + near(34), y + near(24), 48, rnd.seed()));
+        for (let k = 0; k < 4; k++) out.push(stump(x + near(70), y + near(50), rnd.range(3, 6), rnd.seed()));
+        break;
+      case 'pit':
+        out.push(crater(x, y, rnd.range(26, 40), rnd.seed(), CRASH.dirt[1]), shard(x + 2, y - 2, rnd.range(11, 16), h + near(1.2), rnd.seed()), rubble(x, y, 62, 30, rnd.seed(), [CRASH.dirt[2], PROP.hull]));
+        break;
+      case 'burnt':
+        out.push(scorch(x, y, 80, rnd.seed(), 0.62));
+        for (let k = 0; k < 3; k++) out.push(log(x + near(70), y + near(50), h + near(0.5), rnd.range(40, 62), rnd.seed()), stump(x + near(76), y + near(54), rnd.range(4, 8), rnd.seed()));
+        break;
+      case 'thicket':
+        for (let k = 0; k < 9; k++) out.push(shrub(x + near(76), y + near(50), rnd.range(4, 10), rnd.seed(), 0x2a3829));
+        break;
+    }
+  }
+}
+
+/** 조각이 박히며 낸 짧은 고랑: (x, y) 에서 끝나고 날아온 쪽으로 좁아진다 */
+function furrow(x: number, y: number, len: number, heading: number): Feature {
+  const cx = x - Math.cos(heading) * len * 0.5;
+  const cy = y - Math.sin(heading) * len * 0.5;
+  return {
+    kind: 'furrow', x: cx, y: cy, r: len * 0.6 + 8, z: 0,
+    draw: (b) => b.stamp(cx, cy, heading, len * 0.5, 9, (u, v) => {
+      const w = 1.5 + 5.5 * ((u + len * 0.5) / len);
+      return Math.abs(v) < w * 0.55 ? CRASH.ash[0] : Math.abs(v) < w ? (v < 0 ? CRASH.dirt[0] : CRASH.dirt[2]) : SKIP;
+    }),
+  };
+}
+
+/** 큰 외피 판: 휘어진 선체 가장자리 한 토막. 갈비뼈 같은 골과 깨진 양 끝이 보이고 한쪽이 흙에 묻혔다 */
+function plate(x: number, y: number, r: number, ang: number, seed: number): Feature {
+  const bow = (u: number): number => (u / r) * (u / r) * r * 0.34;
+  const inside = (u: number, v: number): boolean => Math.abs(v - bow(u)) < r * 0.27 * (1 - 0.45 * (u / r) * (u / r)) && Math.abs(u) < r * (0.78 + 0.22 * vnoise(v / 4 + 30, u > 0 ? 0.5 : 4.5, seed));
+  return {
+    kind: 'plate', x, y, r: r * 1.2 + 6, z: 2,
+    draw: (b) => {
+      b.shade(x + 2, y + 4, ang, r, r * 0.7, (u, v) => (inside(u, v) ? 0.56 : 1));
+      b.stamp(x, y, ang, r, r * 0.7, (u, v) => {
+        if (!inside(u, v)) return SKIP;
+        const t = (v - bow(u)) / (r * 0.27);
+        if (vnoise((u + 300) / 6, (v + 300) / 6, seed) > 0.8) return PROP.hullDark;
+        if (t < -0.55) return tint(PROP.hullLight, 1.12);
+        if (mod(Math.floor(u), 9) === 0) return PROP.hullDark;
+        return t > 0.45 ? tint(PROP.hull, 0.74) : t < -0.1 ? PROP.hullLight : PROP.hull;
+      });
+      // 묻힌 끝을 덮은 흙
+      b.stamp(x + Math.cos(ang) * r * 0.78, y + Math.sin(ang) * r * 0.78 + 3, 0, r * 0.4, r * 0.24, (u, v) => (Math.hypot(u / 0.4, v / 0.24) > r + (vnoise(u / 3 + 9, v / 3, seed) - 0.5) * r * 0.5 ? SKIP : v < -1 ? CRASH.dirt[2] : CRASH.dirt[0]));
+    },
+  };
+}
+
+/** 외계 수거 상자: 모서리를 깎은 납작한 함. 가운데 표시등이 약하게 켜져 있다 */
+function crate(x: number, y: number, ang: number, seed: number): Feature {
+  return {
+    kind: 'crate', x, y, r: 16, z: 2,
+    draw: (b) => {
+      const inside = (u: number, v: number): boolean => Math.abs(u) + Math.abs(v) * 0.6 < 13;
+      b.shade(x + 2, y + 3, ang, 11, 7, (u, v) => (inside(u, v) ? 0.58 : 1));
+      b.stamp(x, y, ang, 11, 7, (u, v) => {
+        if (!inside(u, v)) return SKIP;
+        if (Math.abs(u) > 9.5 || Math.abs(v) > 5.8 || Math.abs(u) + Math.abs(v) * 0.6 > 11.8) return PROP.hullDark;
+        if (Math.abs(u) < 1.6 && Math.abs(v) < 1.6) return tint(PROP.bio, seed & 1 ? 0.62 : 0.4);
+        if (Math.abs(Math.abs(u) - 5) < 0.6) return PROP.hullDark;
+        return v < -2.4 ? PROP.hullLight : v > 2.6 ? tint(PROP.hull, 0.78) : PROP.hull;
+      });
+    },
+  };
 }
 
 /** 부서진 선체: 끊긴 고리와 갈비뼈 같은 골조. 안쪽에 꺼져 가는 빛이 남아 있다 */
@@ -391,8 +573,8 @@ function mast(x: number, y: number, len: number, ang: number, seed: number): Fea
 }
 
 /** 외계 빛 웅덩이: 새어 나온 체액(연두)이나 정신 능력의 잔광(보라). 적 탄보다 크고 흐려서 헷갈리지 않는다 */
-export function ooze(x: number, y: number, r: number, color: 'bio' | 'plant', seed: number): Feature {
-  const c = PROP[color];
+export function ooze(x: number, y: number, r: number, color: 'bio' | 'plant' | number, seed: number): Feature {
+  const c = typeof color === 'number' ? color : PROP[color];
   return {
     kind: 'ooze', x, y, r, z: 3,
     glow: { kind: 'plant', x, y, r: r * 0.7, color: c, phase: (seed % 628) / 100 },
