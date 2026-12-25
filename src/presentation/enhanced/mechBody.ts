@@ -421,7 +421,7 @@ export function mechSpot([x, y, z]: Vec, dir: number): [number, number] {
 /** 막아서기의 어깨 등 자리 (몸 좌표): 두 어깨판 윗면에 안쪽부터 번갈아 놓는다 */
 export function mechLampSpot(i: number, stage: MechStage): Vec {
   const side = i % 2 ? 1 : -1;
-  return [1.2, side * (9.4 + stage * 0.5 + Math.floor(i / 2) * 3.4), 29.4 + stage * 0.65];
+  return [1.2, side * (9 + stage * 0.5 + Math.floor(i / 2) * 4.6), 29.4 + stage * 0.65];
 }
 
 /** 등 분사구 자리 (몸 좌표) */

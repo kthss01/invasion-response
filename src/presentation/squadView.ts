@@ -278,7 +278,8 @@ export function drawSquadBodies(
   // 위쪽(화면 뒤)부터 그려 겹침 순서를 맞춘다
   const standing = members.filter((s) => s.life === 'active').sort((a, b) => a.y - b.y);
   for (const s of standing) {
-    if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = 0.45;
+    // 기갑병은 늘 맞으며 버티므로 몸이 비쳐 보이지 않게 옅게만 깜박인다 (18 문서 5절)
+    if (s.invulnerable && Math.sin(time * 40) < 0) ctx.globalAlpha = s.mech ? 0.85 : 0.45;
     drawStanding(ctx, bank, s, time, poseOf(s));
     ctx.globalAlpha = 1;
     // 업힌 대원: 업은 대원 어깨 위에 가로로 눕혀 그린다 (업은 대원은 두 팔을 어깨 위로 올린 자세)

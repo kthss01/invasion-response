@@ -109,6 +109,8 @@ export class PsiFx {
   private casts = new Map<number, number>();
   /** 지배된 적 id → 실이 이어진 감응병의 자리 (풀릴 때 끊어지는 실을 그린다) */
   private bonds = new Map<number, { x: number; y: number }>();
+  /** 이번 프레임에 편을 바꾼 채 보이는 적 (실을 이을 때만 쓴다) */
+  private held: Enemy[] = [];
 
   constructor(private readonly kit: FxKit) {}
 
@@ -190,7 +192,7 @@ export class PsiFx {
         kit.burst(ev.tx, ev.ty, { n: 5, colors: [ALLY, PSI_INK.core], speed: [60, 160], life: [0.12, 0.25], angle: Math.atan2(ev.ty - ev.y, ev.tx - ev.x), spread: 1.2 });
         break;
       case 'psiSteadyPush':
-        if (this.pushes.length < 8) this.pushes.push({ x: ev.x, y: ev.y, r: 22, t0: -1 });
+        if (this.pushes.length < 8) this.pushes.push({ x: ev.x, y: ev.y, r: ev.radius ?? 34, t0: -1 });
         break;
       case 'psiEnded': {
         kit.burst(ev.x, ev.y - 10, { n: 5, colors: [ev.kind === 'fear' ? DREAD : PSI_INK.main, PSI_INK.core], speed: [30, 80], life: [0.2, 0.35] });
@@ -251,27 +253,44 @@ export class PsiFx {
       const p = enemyPsiOf(e);
       if (!p || !e.alive || !inView(e.x, e.y, 60)) continue;
       if (p.liftLeft) lifted(ctx, e, psiLiftOf(e), 1 - p.liftLeft / Math.max(0.1, p.liftMax ?? 1));
-      if (p.dominateLeft > 0) {
-        const by = p.by === undefined ? undefined : state.squad[p.by];
-        if (by?.state === 'active') {
-          bond(ctx, by.x, by.y - 16, e.x, e.y - e.radius, isElite(e), t);
-          this.bonds.set(e.id, { x: by.x, y: by.y - 16 });
-        }
-        dominated(ctx, e, p.dominateLeft / Math.max(0.1, p.dominateMax), time);
-      } else if (p.fearLeft > 0) afraid(ctx, e, p.fearLeft, t);
+      if (p.dominateLeft > 0) this.held.push(e);
+      else if (p.fearLeft > 0) afraid(ctx, e, p.fearLeft, t);
     }
+    for (const e of this.held) {
+      const p = enemyPsiOf(e)!;
+      const by = p.by === undefined ? undefined : state.squad[p.by];
+      const strong = isElite(e);
+      if (by?.state === 'active') {
+        // 실: 감응병 → 정예, 정예 → 둘레의 무리. 무리마다 감응병까지 긋으면 화면을 가로지르는 줄이 여덟이 된다
+        let [ax, ay] = [by.x, by.y - 16];
+        if (!strong) {
+          let best = 170 * 170;
+          for (const o of this.held) {
+            if (!isElite(o) || enemyPsiOf(o)?.by !== p.by) continue;
+            const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
+            if (d < best) [best, ax, ay] = [d, o.x, o.y - o.radius];
+          }
+        }
+        bond(ctx, ax, ay, e.x, e.y - e.radius, strong, t);
+        this.bonds.set(e.id, { x: ax, y: ay });
+      }
+      dominated(ctx, e, p.dominateLeft / Math.max(0.1, p.dominateMax), time);
+    }
+    this.held.length = 0;
     for (const l of liftsOf(state) ?? []) {
-      // 감응병의 치켜든 손에서 띄운 자리까지: 한 번 꺾인 곧은 실
+      // 감응병의 치켜든 손에서 띄운 자리 쪽으로 흘러 나가는 마름모 셋 (긴 줄은 화면을 가른다)
       const by = state.squad[l.by];
-      if (by?.state !== 'active' || !inView(l.x, l.y, l.radius + 200)) continue;
+      if (by?.state !== 'active' || !inView(by.x, by.y, 80)) continue;
       const [hx, hy] = [by.x + (by.faceX >= 0 ? -9 : 9), by.y - 22];
-      const top = l.y - PSI_LIFT_HEIGHT - 26;
-      ctx.beginPath();
-      ctx.moveTo(hx, hy);
-      ctx.lineTo((hx + l.x) / 2, Math.min(hy, top) - 14);
-      ctx.lineTo(l.x, top);
-      twice(ctx, Math.floor(time * 14) % 2 ? PSI_INK.core : PSI_INK.main, PX);
-      diamond(ctx, l.x, top, 2, PSI_INK.core);
+      const [dx, dy] = [l.x - hx, l.y - PSI_LIFT_HEIGHT - hy];
+      const d = Math.hypot(dx, dy) || 1;
+      const k = 1 - l.left / Math.max(0.1, l.max);
+      for (let i = 0; i < 3; i++) {
+        const q = still ? (i + 1) / 4 : (k * 2.4 + i / 3) % 1;
+        ctx.globalAlpha = 1 - q * 0.8;
+        diamond(ctx, hx + (dx / d) * q * 50, hy + (dy / d) * q * 50, i === 0 ? 2 : 1, PSI_INK.core);
+      }
+      ctx.globalAlpha = 1;
     }
     for (const s of state.squad) {
       if (s.state !== 'active') continue;
@@ -281,7 +300,8 @@ export class PsiFx {
     each(this.pushes, time, 0.3, (p, k) => {
       // 용기의 파동이 닿은 적을 민다: 대원 발밑에서 퍼지는 팔각 물결
       ctx.globalAlpha = 1 - k;
-      const r = p.r + k * 26;
+      // 대원 발밑에서 닿는 거리(이벤트의 radius)까지 퍼진다
+      const r = 14 + Math.sqrt(k) * p.r;
       polygon(ctx, p.x, p.y + 10, r, r * 0.5, 8, Math.PI / 8);
       twice(ctx, PSI_INK.core, PX * (2 - k));
       ctx.globalAlpha = 1;
@@ -422,11 +442,14 @@ function liftGround(ctx: Ctx, l: LiftState, time: number): void {
   const k = 1 - l.left / Math.max(0.1, l.max);
   ctx.globalAlpha = Math.min(1, k * 6);
   const r = l.radius + 10;
+  // 넓은 자리이므로 테는 가늘게: 뜬 몸과 그 밑의 마름모가 주인공이다
   polygon(ctx, l.x, l.y + 6, r, r * 0.9, 8, Math.PI / 8);
-  twice(ctx, PSI_INK.main, PX * 1.5);
+  ctx.strokeStyle = PSI_INK.main;
+  ctx.lineWidth = PX;
+  ctx.stroke();
   polygon(ctx, l.x, l.y + 6, r * 0.82, r * 0.74, 8, Math.PI / 8 + time * 0.8);
   ctx.strokeStyle = PSI_INK.deep;
-  ctx.lineWidth = PX;
+  ctx.lineWidth = PX / 2;
   ctx.stroke();
   for (let i = 0; i < 8; i++) {
     const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
@@ -444,13 +467,16 @@ function liftGround(ctx: Ctx, l: LiftState, time: number): void {
   ctx.globalAlpha = 1;
 }
 
-/** 정신 파열에 뜬 적: 바닥의 그림자에서 몸까지 팽팽한 실, 머리 위에서 자라는 보라 균열 */
+/** 정신 파열에 뜬 적: 바닥에 남은 자리의 마름모, 거기서 몸까지 팽팽한 실, 머리 위에서 자라는 보라 균열 */
 function lifted(ctx: Ctx, e: Enemy, up: number, k: number): void {
   const x = snap(e.x);
+  const gy = snap(e.y + e.radius * 0.7);
   const h = snap(up * PSI_LIFT_HEIGHT);
+  polygon(ctx, e.x, gy, e.radius + 6, (e.radius + 6) * 0.45, 4, 0);
+  twice(ctx, k > 0.8 ? PSI_INK.core : PSI_INK.main, PX);
   if (h > PX * 2) {
-    ctx.fillStyle = PSI_INK.main;
-    ctx.fillRect(x, snap(e.y + e.radius * 0.7) - h, PX / 2, h - PX);
+    ctx.fillStyle = PSI_INK.pale;
+    ctx.fillRect(x - PX / 2, gy - h, PX, h - PX);
   }
   // 균열: 머리에서 아래로 갈라져 내려온다
   const top = snap(e.y - e.radius * 1.5) - h;
@@ -493,7 +519,7 @@ export function drawShot(ctx: Ctx, q: Shot, k: number): void {
         ctx.globalAlpha = 1 - k;
         const r = (q.radius || 90) * (1.25 - 0.3 * Math.min(1, k * 2.5));
         polygon(ctx, q.tx, q.ty + 6, r, r * 0.9, 8, Math.PI / 8 - k * 0.6);
-        twice(ctx, PSI_INK.core, PX * 2);
+        twice(ctx, PSI_INK.pale, PX);
         break;
       }
       // 손에서 뻗는 줄기 → 대상을 죄는 육각 → 터짐
@@ -518,9 +544,10 @@ export function drawShot(ctx: Ctx, q: Shot, k: number): void {
       ctx.globalAlpha = 1 - k;
       polygon(ctx, q.x, q.y, r, r, 8, Math.PI / 8);
       twice(ctx, PSI_INK.pale, PX * 2);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + 0.4;
-        chevron(ctx, q.x + Math.cos(a) * r * 0.72, q.y + Math.sin(a) * r * 0.72 - k * 18, 1, PSI_INK.core);
+      // 갈매기표는 고리가 벌어진 뒤에 솟는다 (처음부터 그리면 감응병의 몸 위에 뭉친다)
+      if (r > 34) for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.5;
+        chevron(ctx, q.x + Math.cos(a) * r * 0.8, q.y + Math.sin(a) * r * 0.8 - k * 18, 1, PSI_INK.core, 2);
       }
       break;
     }
@@ -604,16 +631,16 @@ function rift(ctx: Ctx, q: Shot, k: number): void {
 }
 
 /**
- * 지배: 몸 둘레의 보라 꺾쇠(윤곽)와 보라로 바뀐 눈. 정예는 머리 위에 아군의 파란 아래 화살표와 남은 시간 띠를 더한다.
+ * 지배: 보라로 바뀐 눈. 정예는 몸 둘레의 보라 꺾쇠(윤곽)와 머리 위에 아군의 파란 아래 화살표, 남은 시간 띠를 더한다.
  * 감응병과 잇는 실과 발밑 육각은 PsiFx 가 그린다.
  */
 export function dominated(ctx: Ctx, e: Enemy, left: number, time: number): void {
   if (left < 0.25 && Math.floor(time * 8) % 2 === 0) return;
   const x = snap(e.x);
   const r = e.radius;
-  // 윤곽: 네 귀의 꺾쇠
+  // 윤곽: 네 귀의 꺾쇠 (정예만. 무리는 발밑 육각과 눈빛으로 충분하고, 여덟이 겹치면 어수선하다)
   const [x0, x1, y0, y1] = [snap(e.x - r - 4), snap(e.x + r + 4), snap(e.y - r * 1.5), snap(e.y + r * 0.7)];
-  for (const [pad, c] of [[1, PSI_INK.dark], [0, PSI_INK.main]] as const) {
+  if (isElite(e)) for (const [pad, c] of [[1, PSI_INK.dark], [0, PSI_INK.main]] as const) {
     ctx.fillStyle = c;
     const p = pad * PX;
     for (const cx of [x0, x1]) for (const cy of [y0, y1]) {

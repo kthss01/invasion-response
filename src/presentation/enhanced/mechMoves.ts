@@ -53,7 +53,7 @@ interface Tracer extends Timed { x: number; y: number; dx: number; dy: number; t
 interface Scorch { x: number; y: number; r: number; seen: number }
 interface Cross extends Timed { index: number }
 
-const LIFE = { block: 0.26, cracks: 3.4, slam: 0.6, trail: 4, shell: 1, cone: 0.3, link: 0.34, tracer: 0.22, cross: 0.9 } as const;
+const LIFE = { block: 0.26, cracks: 2.6, slam: 0.6, trail: 4, shell: 1, cone: 0.3, link: 0.34, tracer: 0.22, cross: 0.9 } as const;
 const TRACER_COLOR: Readonly<Record<string, string>> = { conventional: '#ffb45a', laser: '#ff6a5a', pulse: '#7fe0ff' };
 
 /** 부채꼴 안으로 뻗는 금. half = π 면 사방 */
@@ -62,19 +62,19 @@ function crackLines(x: number, y: number, angle: number, half: number, radius: n
   const lines: number[][] = [];
   for (let i = 0; i < n; i++) {
     let a = angle + ((i + 0.5) / n - 0.5) * 2 * half * 0.92 + (rnd(seed + i) - 0.5) * 0.2;
-    const len = radius * (0.6 + rnd(seed + i * 3.1) * 0.4);
-    const steps = 5;
+    const len = radius * (0.55 + rnd(seed + i * 3.1) * 0.45);
+    const steps = 4;
     const line = [x + Math.cos(a) * 14, y + Math.sin(a) * 14];
     let [px, py] = line;
     for (let j = 0; j < steps; j++) {
-      a += (rnd(seed + i * 7 + j) - 0.5) * 0.8;
+      a += (rnd(seed + i * 7 + j) - 0.5) * 0.55;
       px += (Math.cos(a) * len) / steps;
       py += (Math.sin(a) * len) / steps;
       line.push(px, py);
-      if (j === 2 && i % 2 === 0) {
+      if (j === 1 && i % 3 === 0) {
         // 곁가지
         const b = a + (rnd(seed + i * 11) > 0.5 ? 0.8 : -0.8);
-        lines.push([px, py, px + Math.cos(b) * len * 0.22, py + Math.sin(b) * len * 0.22]);
+        lines.push([px, py, px + Math.cos(b) * len * 0.18, py + Math.sin(b) * len * 0.18]);
       }
     }
     lines.push(line);
@@ -156,7 +156,7 @@ export class MechMoves {
         if (this.trails.length >= 4) this.trails.shift();
         this.trails.push({ x0: ev.x0, y0: ev.y0, x1: ev.x, y1: ev.y, width: ev.width, t0: -1 });
         if (this.cracks.length >= 6) this.cracks.shift();
-        this.cracks.push({ x: ev.x + ev.dirX * 22, y: ev.y + FEET * 0.6 + ev.dirY * 12, lines: crackLines(ev.x + ev.dirX * 22, ev.y + FEET * 0.6 + ev.dirY * 12, 0, Math.PI, ev.radius * 0.62, 9), delay: 0, t0: -1 });
+        this.cracks.push({ x: ev.x + ev.dirX * 22, y: ev.y + FEET * 0.6 + ev.dirY * 12, lines: crackLines(ev.x + ev.dirX * 22, ev.y + FEET * 0.6 + ev.dirY * 12, 0, Math.PI, ev.radius * 0.42, 7), delay: 0, t0: -1 });
         // 달려온 길에 남는 먼지
         const len = Math.hypot(ev.x - ev.x0, ev.y - ev.y0);
         for (let d = 20; d < len; d += 34) kit.smoke(ev.x0 + ev.dirX * d, ev.y0 + ev.dirY * d + FEET * 0.7, 12, 0.6, '#a9a294', 0.34, -ev.dirX * 20, -10);
@@ -226,7 +226,7 @@ export class MechMoves {
     for (const s of state.squad) {
       const m = mechOf(s);
       if (!m || m.lost || s.state !== 'active' || !inView(s.x, s.y, 80)) continue;
-      footRing(ctx, s, (m.charge ?? 0) >= (m.chargeMax ?? 99), time);
+      footRing(ctx, s, m.charge ?? 0, m.chargeMax ?? 0, time - (this.lit.get(s.index) ?? -9), time);
       if (m.dash && m.dash.x0 !== undefined && m.dash.y0 !== undefined) {
         // 달리는 중의 잔상: 떠난 자리에서 지금 자리까지 셋
         const look = lookOf(s.index);
@@ -389,7 +389,7 @@ export class MechMoves {
     kit.burst(x, y, { n: 22, colors: ['#8c877e', '#c9c4b8', '#5b5650', MECH_INK.hot], speed: [160, 420], life: [0.3, 0.6], size: [6, 4, 2], angle: sl.angle, spread: sl.half * 2, hop: 150, important: true });
     kit.burst(x, y, { n: 10, colors: [MECH_INK.hotCore, MECH_INK.hot], speed: [260, 520], life: [0.12, 0.24], size: [4, 2], angle: sl.angle, spread: sl.half * 2, streak: 2 });
     if (this.cracks.length >= 6) this.cracks.shift();
-    this.cracks.push({ x, y, lines: crackLines(x, y, sl.angle, sl.half, sl.radius * 0.95, 9), delay: 0, t0: -1 });
+    this.cracks.push({ x, y, lines: crackLines(x, y, sl.angle, sl.half, sl.radius * 0.8, 6), delay: 0, t0: -1 });
     kit.decal(x, y, 30, '#100d0b', 0.5, 6);
   }
 
@@ -405,18 +405,18 @@ export class MechMoves {
       const y = snap(s.y + ay * PX) + dy;
       const on = i < charge;
       ctx.fillStyle = MECH_INK.dark;
-      ctx.fillRect(x - PX * 2, y - PX * 2, PX * 4, PX * 4);
+      ctx.fillRect(x - PX * 2.5, y - PX * 2.5, PX * 5, PX * 5);
       ctx.fillStyle = !on ? '#2b323a' : full ? (blink ? MECH_INK.hotCore : MECH_INK.hot) : MECH_INK.lamp;
-      ctx.fillRect(x - PX, y - PX, PX * 2, PX * 2);
-      if (on && !full) {
-        ctx.fillStyle = MECH_INK.lampCore;
-        ctx.fillRect(x - PX, y - PX, PX, PX);
+      ctx.fillRect(x - PX * 1.5, y - PX * 1.5, PX * 3, PX * 3);
+      if (on) {
+        ctx.fillStyle = full ? MECH_INK.hotCore : MECH_INK.lampCore;
+        ctx.fillRect(x - PX * 1.5, y - PX * 1.5, PX * 2, PX);
       }
       // 막 켜진 등: 짧게 번쩍인다
       if (on && i === charge - 1 && pop >= 0 && pop < 0.16) {
         ctx.fillStyle = MECH_INK.white;
-        ctx.fillRect(x - PX * 3, y - PX, PX * 6, PX * 2);
-        ctx.fillRect(x - PX, y - PX * 3, PX * 2, PX * 6);
+        ctx.fillRect(x - PX * 4.5, y - PX * 1.5, PX * 9, PX * 3);
+        ctx.fillRect(x - PX * 1.5, y - PX * 4.5, PX * 3, PX * 9);
       }
       // 가득 찼다: 등 위로 열기가 오른다
       if (full && !visualSettings().reduceMotion) {
@@ -523,8 +523,12 @@ export class MechMoves {
   }
 }
 
-/** 발밑 고리: 넓고 각진 강철색 팔각. 힘이 다 차면 주황으로 달아오른다 */
-function footRing(ctx: Ctx, s: Soldier, full: boolean, time: number): void {
+/**
+ * 발밑 고리: 넓고 각진 강철색 팔각. 고리의 물림쇠가 막아서기의 힘만큼 켜지고(어깨 등과 같은 수),
+ * 다 차면 고리째 주황으로 달아오른다. pop = 마지막으로 막은 뒤 지난 시간(막 켜진 물림쇠가 번쩍인다)
+ */
+function footRing(ctx: Ctx, s: Soldier, charge: number, max: number, pop: number, time: number): void {
+  const full = max > 0 && charge >= max;
   const [rx, ry] = [38, 17];
   const y = s.y + FEET - 2;
   ctx.beginPath();
@@ -536,37 +540,59 @@ function footRing(ctx: Ctx, s: Soldier, full: boolean, time: number): void {
     else ctx.lineTo(px, py);
   }
   strokeTwice(ctx, full ? (Math.floor(time * 7) % 2 ? MECH_INK.hot : MECH_INK.hotCore) : MECH_INK.steel, PX * 1.5);
-  // 네 귀의 강철 물림쇠: 둥근 병과 고리와 모양부터 다르다
-  ctx.fillStyle = full ? MECH_INK.hot : MECH_INK.steelDim;
-  for (const [ex, ey] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-    const px = snap(s.x + ex * rx);
-    const py = snap(y + ey * ry);
+  // 강철 물림쇠: 둥근 병과 고리와 모양부터 다르다. 왼쪽부터 시계 방향으로 하나씩 켜진다
+  const n = Math.max(4, max);
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI + (i / n) * Math.PI * 2;
+    const px = snap(s.x + Math.cos(a) * rx);
+    const py = snap(y + Math.sin(a) * ry);
+    const on = i < charge;
+    const flash = on && i === charge - 1 && pop >= 0 && pop < 0.16;
     ctx.fillStyle = MECH_INK.dark;
-    ctx.fillRect(px - PX * 3, py - PX * 2, PX * 6, PX * 4);
-    ctx.fillStyle = full ? MECH_INK.hot : MECH_INK.steelDim;
-    ctx.fillRect(px - PX * 2, py - PX, PX * 4, PX * 2);
+    ctx.fillRect(px - PX * 4, py - PX * 2, PX * 8, PX * 4);
+    ctx.fillStyle = flash ? MECH_INK.white : full ? MECH_INK.hot : on ? MECH_INK.lamp : MECH_INK.steelDim;
+    ctx.fillRect(px - PX * 3, py - PX, PX * 6, PX * 2);
+    if (on && !flash) {
+      ctx.fillStyle = full ? MECH_INK.hotCore : MECH_INK.lampCore;
+      ctx.fillRect(px - PX * 3, py - PX, PX * 3, PX);
+    }
   }
 }
 
-/** 금: 뻗어 나가는 0.1초 동안 길어지고, 달아오른 주황에서 검붉게 식은 뒤 옅어진다 */
+/**
+ * 금: 뻗어 나가는 0.1초 동안 길어지고, 뿌리는 굵고 끝은 가늘다. 달아오른 빛은 0.9초 안에 식고,
+ * 그 뒤로는 검은 틈만 남아 옅어진다 (오래 빛나면 적과 예고를 가린다).
+ */
 function drawCracks(ctx: Ctx, c: Cracks, t: number): void {
   if (t < 0) return;
   const reach = Math.min(1, t / 0.1);
   const fade = t > LIFE.cracks - 1.2 ? Math.max(0, (LIFE.cracks - t) / 1.2) : 1;
-  ctx.globalAlpha = fade;
+  const glow = t < 0.12 ? MECH_INK.hotCore : t < 0.4 ? MECH_INK.hot : t < 0.9 ? MECH_INK.ember : null;
   ctx.lineJoin = 'miter';
-  ctx.beginPath();
-  for (const line of c.lines) {
-    const n = Math.max(1, Math.round((line.length / 2 - 1) * reach));
-    ctx.moveTo(line[0], line[1]);
-    for (let i = 1; i <= n; i++) ctx.lineTo(line[i * 2], line[i * 2 + 1]);
+  ctx.lineCap = 'butt';
+  // 뿌리(첫 마디)와 그 뒤를 굵기를 달리해 두 번 그린다
+  for (const root of [true, false]) {
+    ctx.beginPath();
+    for (const line of c.lines) {
+      const n = Math.max(1, Math.round((line.length / 2 - 1) * reach));
+      if (root) {
+        if (line.length <= 4) continue; // 곁가지는 가늘게만
+        ctx.moveTo(line[0], line[1]);
+        ctx.lineTo(line[2], line[3]);
+      } else {
+        ctx.moveTo(line[0], line[1]);
+        for (let i = 1; i <= n; i++) ctx.lineTo(line[i * 2], line[i * 2 + 1]);
+      }
+    }
+    ctx.globalAlpha = fade * (glow ? 1 : 0.75);
+    ctx.strokeStyle = '#050405';
+    ctx.lineWidth = PX * (root ? 4 : 2) + (glow ? PX : 0);
+    ctx.stroke();
+    if (!glow) continue;
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = PX * (root ? 2 : 1);
+    ctx.stroke();
   }
-  ctx.strokeStyle = '#050405';
-  ctx.lineWidth = PX * 3;
-  ctx.stroke();
-  ctx.strokeStyle = t < 0.25 ? MECH_INK.hotCore : t < 0.8 ? MECH_INK.hot : t < 1.6 ? MECH_INK.ember : '#3d2219';
-  ctx.lineWidth = PX;
-  ctx.stroke();
   ctx.globalAlpha = 1;
 }
 
@@ -613,24 +639,27 @@ function lobbed(ctx: Ctx, sh: Shell, k: number): void {
   const [gx, gy, h] = at(k);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.fillRect(snap(gx) - PX * 2, snap(gy + 4) - PX, PX * 4, PX * 2);
-  for (let i = 5; i >= 1; i--) {
-    const q = k - i * 0.05;
+  // 꼬리: 탄 바로 뒤는 달아오른 주황, 멀수록 회색 연기로 넓어진다
+  for (let i = 7; i >= 1; i--) {
+    const q = k - i * 0.04;
     if (q <= 0) continue;
     const [tx, ty, th] = at(q);
-    ctx.globalAlpha = 0.6 * (1 - i / 6);
-    ctx.fillStyle = '#b9b5ab';
-    const w = PX * (1 + Math.floor(i / 2));
+    ctx.globalAlpha = 0.75 * (1 - i / 8);
+    ctx.fillStyle = i <= 2 ? MECH_INK.hot : '#b9b5ab';
+    const w = PX * (2 + Math.floor(i / 3));
     ctx.fillRect(snap(tx) - w / 2, snap(ty - th) - w / 2, w, w);
   }
   ctx.globalAlpha = 1;
   const x = snap(gx);
   const y = snap(gy - h);
+  // 높이 뜬 동안은 탄이 한 칸 커 보인다 (화면 쪽으로 솟는다)
+  const r = h > peak * 0.55 ? 3 : 2;
   ctx.fillStyle = MECH_INK.dark;
-  ctx.fillRect(x - PX * 3, y - PX * 3, PX * 6, PX * 6);
+  ctx.fillRect(x - PX * (r + 1), y - PX * (r + 1), PX * (r * 2 + 2), PX * (r * 2 + 2));
   ctx.fillStyle = '#4b5560';
-  ctx.fillRect(x - PX * 2, y - PX * 2, PX * 4, PX * 4);
+  ctx.fillRect(x - PX * r, y - PX * r, PX * r * 2, PX * r * 2);
   ctx.fillStyle = MECH_INK.steel;
-  ctx.fillRect(x - PX * 2, y - PX * 2, PX * 2, PX);
+  ctx.fillRect(x - PX * r, y - PX * r, PX * r, PX);
   ctx.fillStyle = Math.floor(k * 14) % 2 ? MECH_INK.hot : MECH_INK.hotCore;
   ctx.fillRect(x - PX, y - PX, PX * 2, PX * 2);
 }
