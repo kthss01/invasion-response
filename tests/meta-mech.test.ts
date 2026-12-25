@@ -125,7 +125,7 @@ describe('기갑 화면 데이터 (mechView)', () => {
     expect(cand.block).toBeNull();
     expect(cand.losses).toHaveLength(4); // 병과 능력, 장비, 유전자, 감응
     expect(cand.options.map((o) => o.id)).toEqual(['mech_charge_punch', 'mech_flamer']);
-    expect(mechBayView({ ...c, stores: { gel: 5 } }).candidates[id(c)].block).toBe('재료 부족: 공생 겔 20');
+    expect(mechBayView({ ...c, stores: { gel: 5 } }).candidates[id(c)].block).toBe('재료 부족: 공생 겔 10');
     const m = converted();
     const u = mechBayView(m).units[0];
     expect(u).toMatchObject({ suit: 1, cannon: '재래식 회전식 기관포', nextCannon: { name: '레이저 회전식 기관포' } });

@@ -55,14 +55,14 @@ export function findCommandOrder(id: unknown): CommandOrderDef | undefined {
 export const COMMAND = {
   /** 작전을 시작하고 첫 명령까지(초) */
   firstSec: 12,
-  /** 장교 계급별 명령 간격(초) */
-  interval: { 4: 40, 5: 36, 6: 32, 7: 28 } as Readonly<Record<4 | 5 | 6 | 7, number>>,
+  /** 장교 계급별 명령 간격(초). 280초쯤 걸리는 후반 작전에서 소령과 개량 공방을 함께 갖춰도 아홉 번을 넘지 않게 맞췄다 */
+  interval: { 4: 40, 5: 38, 6: 36, 7: 34 } as Readonly<Record<4 | 5 | 6 | 7, number>>,
   /** 이 계급부터 명령이 세진다 (대위) */
   seniorRank: 6 as RankIndex,
   /** 버텨라는 한 번이 크므로 덜 자주 나간다 */
   intervalMul: { order_hold: 1.5 } as Readonly<Partial<Record<CommandOrderId, number>>>,
   /** 개량 공방의 지휘 체계 분석을 마쳤을 때의 간격 배율 */
-  linkMul: 0.8,
+  linkMul: 0.9,
   /** 조건을 다시 보는 간격(초) */
   checkSec: 0.25,
   /** 분대장이 쓰러졌을 때: delaySec 뒤 다음 장교가 이어받는다. share = 계급 보너스의 몫. 장교가 없으면 minRank(병장)부터 대행을 맡는다 */
@@ -74,7 +74,7 @@ export const COMMAND = {
   focus: { range: 480, damageMul: 1.25, bossMul: 1.12, moves: [0, 1] },
   /** 위기: lowCells 칸 이하인 대원이 lowCount 명 이상이거나, 누가 쓰러진 지 downedSec 초 안. Frac 은 칸 규칙이 꺼진 런에서 쓰는 최대 체력의 비율이다 */
   hold: { lowCells: 1, lowFrac: 0.25, lowCount: 2, downedSec: 1, heal: [0, 1], healFrac: 0.15 },
-  cover: { range: 220, count: 10, reach: 150, blocks: [4, 6] },
+  cover: { range: 220, count: 10, reach: 150, blocks: [2, 3] },
   link: { range: 300, count: 12, spreadMul: 0.3, pierce: 1 },
 };
 

@@ -73,6 +73,8 @@ function parseJob(v: unknown): EnhanceJob | null {
     if (suit === null) return null;
     job.mech = { suit: suit as 1 | 2 | 3, ...(isObj(m) && typeof m.pick === 'string' ? { pick: m.pick } : {}) };
   }
+  const chance = kind === 'psi' ? whole(v.chance, 0, 100) : null;
+  if (chance !== null) job.chance = chance;
   return job;
 }
 

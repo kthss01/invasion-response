@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS, type ChapterDef } from '../src/content/chapters';
+import { DEBRIS_OPERATION } from '../src/content/debrisMission';
 import { GENERAL_OPERATIONS } from '../src/content/operations';
 import { createEnemy } from '../src/simulation/enemies';
 import { callDropship } from '../src/simulation/dropship';
@@ -33,6 +34,20 @@ describe('작전별 표식', () => {
     o.collected = o.debris.length;
     m = objectiveMarkers(s);
     expect(nearestTarget(m, 0, 0)).toMatchObject({ kind: 'evac', x: o.extraction.x, y: o.extraction.y });
+  });
+
+  it('잔해 지대: 필요한 만큼 모으면 후송이 갈 곳이고, 남은 조각은 작은 화살표로 남는다', () => {
+    const s = quiet(DEBRIS_OPERATION);
+    const o = s.objective;
+    if (o.kind !== 'recover') throw new Error('회수 작전이 아니다');
+    for (let i = 0; i < o.need; i++) o.debris[i].collected = true;
+    o.collected = o.need;
+    for (const opened of [false, true]) {
+      if (opened) callDropship(s, 'objective');
+      const m = objectiveMarkers(s);
+      expect(m.filter((x) => x.guide === 'target').map((x) => x.kind)).toEqual(['evac']);
+      expect(byKind(m, 'debris').map((x) => [x.guide, x.label])).toEqual(Array.from({ length: 4 }, () => ['side', '추가 조각']));
+    }
   });
 
   it('철수로 후송 지점이 열리면 갈 곳은 하나뿐이고, 남은 잔해는 미니맵에만 남는다', () => {

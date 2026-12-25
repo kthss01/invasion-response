@@ -124,11 +124,24 @@ describe('중화기병', () => {
     expect(s.projectiles.some((p) => p.kind === 'rocket') || s.events.some((e) => e.type === 'explosion')).toBe(true);
   });
 
-  it('일제 포격: 사거리 안 적 25 이상이면 1.5초 동안 로켓 6발, 작전당 1회', () => {
+  // 18 문서 1.1: 적 25 → 80 (25이던 때는 첫 무리에 써 버렸다). 분대 체력이 절반 이하면 그대로 25
+  it('일제 포격: 사거리 안 적 80 이상이면 1.5초 동안 로켓 6발, 작전당 1회. 분대가 위태로우면 25부터', () => {
+    const crowd = (s: RunState, n: number) => {
+      for (let i = 0; i < n; i++) addEnemy(s, 'chaser', s.squad[0].x + 260 + (i % 10) * 12, s.squad[0].y - 50 + Math.floor(i / 10) * 12);
+    };
+    const hurt = one('heavy', ['heavy_barrage']);
+    hurt.squad[0].kitTimer = 1e9;
+    crowd(hurt, 26);
+    run(hurt, 0.5);
+    expect(triggered(hurt, 'heavy_barrage')).toHaveLength(0);
+    hurt.squad[0].hp = hurt.squad[0].maxHp * 0.4;
+    run(hurt, 0.5);
+    expect(triggered(hurt, 'heavy_barrage')).toHaveLength(1);
+
     const s = one('heavy', ['heavy_rocket_launcher', 'heavy_barrage']);
     const m = s.squad[0];
     m.kitTimer = 1e9; // 보통 로켓은 쏘지 않는다
-    for (let i = 0; i < 26; i++) addEnemy(s, 'chaser', m.x + 260 + (i % 5) * 12, m.y - 30 + Math.floor(i / 5) * 12);
+    crowd(s, FX.massEnemiesCount);
     run(s, 3);
     expect(triggered(s, 'heavy_barrage')).toHaveLength(1);
     expect(s.events.filter((e) => e.type === 'explosion')).toHaveLength(FX.barrage.rockets);
@@ -217,12 +230,15 @@ describe('저격병', () => {
     expect(plain.fx!.markLeft).toBeGreaterThan(5.8);
   });
 
-  it('마무리 사격: HP 30% 이하 적에게 피해 +60%', () => {
+  // 18 문서 1.1: 30% → 40%
+  it('마무리 사격: HP 40% 이하 적에게 피해 +60%', () => {
     const s = sniperRun(['sniper_finisher']);
     const e = addEnemy(s, 'chaser', 500, 0);
     e.hp = e.maxHp = 100;
     expect(ownerDamageMul(s, 0, e)).toBe(1);
-    e.hp = 30;
+    e.hp = 41;
+    expect(ownerDamageMul(s, 0, e)).toBe(1);
+    e.hp = 40;
     expect(ownerDamageMul(s, 0, e)).toBe(FX.finisher.damageMul);
   });
 

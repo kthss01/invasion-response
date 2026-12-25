@@ -7,8 +7,9 @@ import { distSq } from '../core/math';
 import { enemyFx, hasteSquad, isHighValue } from './abilities';
 import { pushWeight } from './crowdControl';
 import { cellsOn, healCells, healSoldier } from './healthCells';
-import { inSuit } from './mech';
+import { inSuit, onMechBlock } from './mech';
 import { onShiftReloaded } from './shift';
+import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
 
@@ -106,7 +107,7 @@ export function createCommand(state: RunState): CommandRun | null {
 /** 매 틱 한 번 (능력 뒤, 무기 앞) */
 export function updateCommand(state: RunState, dt: number): void {
   const c = state.command;
-  if (!c || dt <= 0) return;
+  if (!c) return;
   watchDowns(state, c, dt);
   succeed(state, c, dt);
   const m = state.squad[c.index];
@@ -344,7 +345,10 @@ export function orderDamageMul(state: RunState, e: Enemy, owner: number): number
   return e.kind === 'boss' ? COMMAND.focus.bossMul : COMMAND.focus.damageMul;
 }
 
-/** 돌격 앞으로: 대원의 탄이 맞힌 적을 쏜 대원에게서 멀어지는 쪽으로 밀어낸다 (abilities.ts onProjectileHit). 무거운 적은 덜 밀리고, 보스와 고정된 개체는 밀리지 않는다 */
+/**
+ * 돌격 앞으로: 대원의 탄이 맞힌 적을 밀어낸다 (abilities.ts onProjectileHit). 무거운 적은 덜 밀리고, 보스와 고정된 개체는 밀리지 않는다.
+ * 쏜 대원이 아니라 가장 가까운 대원에게서 멀어지게 한다. 쏜 대원만 보면 대원들 사이로 파고든 적이 건너편 대원에게 떠밀린다
+ */
 export function onOrderHit(state: RunState, s: Soldier, e: Enemy): void {
   if (!orderOn(state, 'order_charge') || !e.alive) return;
   const c = state.command!;
@@ -353,8 +357,9 @@ export function onOrderHit(state: RunState, s: Soldier, e: Enemy): void {
   const push = COMMAND.charge.push[grade(c.senior)] * pushWeight(state, e);
   if (push <= 0) return;
   c.pushed.set(e.id, state.tick);
-  const d = Math.sqrt(distSq(s.x, s.y, e.x, e.y));
-  shove(state, e, d > 1e-6 ? ((e.x - s.x) / d) * push : push, d > 1e-6 ? ((e.y - s.y) / d) * push : 0);
+  const near = nearestActiveSoldier(state, e.x, e.y) ?? s;
+  const d = Math.sqrt(distSq(near.x, near.y, e.x, e.y));
+  shove(state, e, d > 1e-6 ? ((e.x - near.x) / d) * push : push, d > 1e-6 ? ((e.y - near.y) / d) * push : 0);
 }
 
 /** 버텨라: 쓰러질 공격에도 마지막 칸을 잃지 않는다. 쓰러질 공격일 때만 부른다 (healthCells.ts takeCellHit, squad.ts damageSoldier) */
@@ -364,14 +369,14 @@ export function orderHolds(state: RunState, s: Soldier): boolean {
   return true;
 }
 
-/** 내 뒤로: 이 대원에게 온 공격을 가까이 있는 기갑 장교가 대신 받아 냈으면 true. 받아 낼 때마다 남은 횟수가 줄고, 다 쓰면 명령이 끝난다 */
+/** 내 뒤로: 이 대원에게 온 공격을 가까이 있는 기갑 장교가 대신 받아 냈으면 true. 받아 낼 때마다 막아서기의 힘이 모이고(18 문서 5절) 남은 횟수가 줄며, 다 쓰면 명령이 끝난다 */
 export function orderCovers(state: RunState, s: Soldier): boolean {
   if (!orderOn(state, 'order_cover')) return false;
   const c = state.command!;
   const m = state.squad[c.index];
   if (!m || m === s || m.state !== 'active' || c.blocks <= 0 || distSq(m.x, m.y, s.x, s.y) > COMMAND.cover.reach ** 2) return false;
   c.blocks -= 1;
-  // [합칠 때 잇는 자리] 기갑병의 막아서기 게이지는 mech.ts 가 갖는다: 대신 받아 낼 때마다 여기서 m 의 게이지를 한 번 채운다
+  onMechBlock(state, m, s.x, s.y);
   state.events.push({ type: 'orderBlocked', index: m.index, ally: s.index, x: m.x, y: m.y, fromX: s.x, fromY: s.y, left: c.blocks });
   if (c.blocks <= 0) clearOrder(c);
   return true;

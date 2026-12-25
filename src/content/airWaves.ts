@@ -410,7 +410,7 @@ export const AIR_RUN = {
   /** 접촉 시간이 끝난 뒤 이탈 연출 시간 */
   bossEscapeTime: 2.5,
   /** 격추 연출 시간 (그 뒤 런 종료) */
-  /** 격추 → 추락 연출 시간(초): 기울어짐·연기·고도 하강·지면 충돌 (결정 48) [잠정]. 건너뛸 수 있다 */
+  /** 격추 → 추락 연출 시간(초): 기울어짐·연기·고도 하강·지면 충돌 (결정 48) [잠정]. 공중 폭파도 같은 시간을 쓴다. 건너뛸 수 있다 */
   bossDeathTime: 3.8,
   /** 요격기 격추 연출 시간 */
   craftLostTime: 1.2,
@@ -418,6 +418,8 @@ export const AIR_RUN = {
   shieldOrbit: 50,
   /** 추락지 회수 미션 대응 시한(시간) */
   crashExpiresHours: 48,
+  /** 잔해 회수 미션 대응 시한(시간) [잠정]: 공중 폭파로 생긴다. 넓게 흩어져 놈들도 거두는 데 오래 걸린다 */
+  debrisExpiresHours: 72,
   /** 외계 진척 단계당 증가율 */
   stageScale: { hp: 0.12, shotSpeed: 0.05, spawnRate: 0.08 },
 } as const;

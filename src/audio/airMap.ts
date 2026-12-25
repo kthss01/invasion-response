@@ -69,7 +69,7 @@ const LEAD_ONLY = new Set(['hullWarning', 'enemyMissileWarn', 'craftHit', 'roll'
 const MISSILE_RATE: Record<string, number> = { 'air-missile-multi': 1.35, 'air-missile': 1, 'air-missile-heavy': 0.7 };
 /** 모선 추락음 key: 지면 충돌·건너뛰기에서 끊는다 */
 export const FALL_KEY = 'air:mothershipFall';
-/** 모선 추락 중(격추 뒤 이 시간 [잠정, 공중전 3.8초])에는 남은 비행체 폭발을 솎는다 */
+/** 모선 추락·공중 폭파 중(격추 뒤 이 시간 [잠정, 공중전 3.8초])에는 남은 비행체 폭발을 솎는다 */
 const CRASH_WINDOW = 4;
 /** 추락 중 비행체 폭발 최소 간격(초)·음량 */
 const CRASH_KILL_GAP = 0.12;
@@ -88,8 +88,10 @@ export const AIR_HANDLED_EVENTS: readonly string[] = [
   'flare',
   'wingOrder',
   'escortKilled',
+  'missileHold',
   'bossDestroyed',
   'bossCrashed',
+  'bossBrokeUp',
   'crashSkipped',
   'runEnded',
   'bossFire',
@@ -159,11 +161,21 @@ export class AirAudioDirector {
         case 'wingOrder':
           out.push({ id: 'wing_order', variant: WING_ORDER_VARIANT[ev.order ?? ''] ?? 0 });
           break;
+        case 'missileHold':
+          // 편대에 내리는 지시라 명령 확인음을 빌린다: 보류는 내려가는 두 음, 해제는 올라가는 두 음
+          out.push({ id: 'wing_order', variant: ev.on ? WING_ORDER_VARIANT.guard : WING_ORDER_VARIANT.focus, gain: 0.8 });
+          break;
         case 'bossDestroyed':
           // 격추 순간 + 추락이 이어지는 동안 낮아지는 엔진 신음·작은 연쇄 폭발 (결정 48, 2c9799d)
           this.crashStart = time;
           out.push({ id: 'boss_death', ...pan(ev.x) });
-          out.push({ id: 'mothership_fall', key: FALL_KEY, ...pan(ev.x) });
+          // 공중 폭파는 떨어지는 신음 없이 곧 부서진다 (bossBrokeUp)
+          if (ev.fall !== 'breakup') out.push({ id: 'mothership_fall', key: FALL_KEY, ...pan(ev.x) });
+          break;
+        case 'bossBrokeUp':
+          // 공중 폭파 [잠정]: 낮춘 큰 폭발에 금속이 찢기는 소리를 겹친다. 남은 비행체는 이 뒤에도 떨어지므로 솎기는 이어 간다
+          out.push({ id: 'explosion_large', rate: 0.7, gain: 1.3, ...pan(ev.x) });
+          out.push({ id: 'part_destroyed', rate: 0.75, ...pan(ev.x) });
           break;
         case 'bossCrashed':
           // 지면 충돌: 추락음을 끊고 큰 충돌·땅울림
@@ -172,7 +184,7 @@ export class AirAudioDirector {
           this.crashStart = -1;
           break;
         case 'crashSkipped':
-          // 바로 다음 틱에 bossCrashed 가 온다: 추락음만 끊는다
+          // 바로 다음 틱에 bossCrashed 가 온다 (공중 폭파면 같은 틱의 bossBrokeUp): 추락음만 끊는다
           stops.push(FALL_KEY);
           break;
         case 'escortKilled':

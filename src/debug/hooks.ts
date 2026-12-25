@@ -70,7 +70,8 @@ function objectiveSummary(s: RunState) {
         beacons: s.rival?.beacons.map((b) => ({ x: b.x, y: b.y, on: b.on })) ?? [],
       };
     case 'recover':
-      return { kind: o.kind, collected: o.collected, total: o.debris.length, extractionOpen: o.extractionOpen, extracted: o.extracted };
+      // total = 수송기를 부르는 데 필요한 수, pieces = 현장의 모든 조각 수
+      return { kind: o.kind, collected: o.collected, total: o.need, pieces: o.debris.length, extractionOpen: o.extractionOpen, extracted: o.extracted };
     case 'capture':
       return { kind: o.kind, spawned: o.target !== null, targetHp: o.target?.hp ?? null, suppressed: o.suppressed, holdTicks: o.holdTicks, holdTicksRequired: o.holdTicksRequired, captured: o.captured };
   }
@@ -227,7 +228,7 @@ export function installDebugHooks(app: App): void {
           hooks.fastForwardAuto(1 / 60);
         }
       } else if (o.kind === 'recover') {
-        for (const d of o.debris) {
+        for (const d of o.debris.slice(0, o.need)) {
           hooks.moveSquad(d.x, d.y);
           hooks.fastForwardAuto(1 / 60);
         }

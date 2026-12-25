@@ -4,7 +4,8 @@
 //   --only  묶음 (assault heavy sniper support mech psi squad command training). 없으면 모두
 //   --ids   묶음과 상관없이 이 장면들만 한 표로 (ids-<번호>.png). 아직 없는 id 는 빈 줄로 나온다
 //   --want  묶음의 자료에 있는 id 를 모두 줄로 세운다 (아직 그리지 않은 장면이 빨갛게 보인다)
-//   --big   --ids 의 장면마다 한 순간을 6배(960×540)로 (big-<id>.png). --at 1.2 로 시각을 정하고, 없으면 멈춘 그림
+//   --blind 이름과 설명을 가린다 (그림만 보고 무슨 능력인지 맞혀 볼 때)
+//   --big  --ids 의 장면마다 한 순간을 6배(960×540)로 (big-<id>.png). --at 1.2 로 시각을 정하고, 없으면 멈춘 그림
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,7 +45,7 @@ try {
 
   const save = async (name, ids) => {
     for (let i = 0; i < ids.length; i += rows) {
-      const url = await page.evaluate((part) => window.__stageSheet.sheet(part), ids.slice(i, i + rows));
+      const url = await page.evaluate(([part, blind]) => window.__stageSheet.sheet(part, blind), [ids.slice(i, i + rows), args.includes('--blind')]);
       const file = join(out, `${name}-${i / rows + 1}.png`);
       writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
       console.log(file, ids.slice(i, i + rows).join(' '));

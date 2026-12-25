@@ -3,7 +3,7 @@ import type { RunState } from '../simulation/state';
 import type { SoldierDrawState } from '../presentation/squadView';
 import { cellViewOf } from '../presentation/cellsView';
 import { readAmmo } from '../presentation/squadPoseInput';
-import { hasAbility } from '../simulation/abilities';
+import { fieldCommandRadius, hasAbility } from '../simulation/abilities';
 import { commandingIndex } from '../simulation/commandOrder';
 import { soldierBuffs } from '../presentation/squadBuffs';
 import { armorTierOf } from '../presentation/soldier/armorLook';
@@ -21,7 +21,6 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
   const invulnTime = state.balance.squad.invulnTime;
   const leader = commandingIndex(state); // 지금 지휘하는 장교 (분대장, 쓰러지면 지휘 대행. 없으면 -1)
   const out: SoldierDrawState[] = [];
-  const auraRadius = state.balance.squad.fieldCommand.radius; // 야전 지휘 반경 (12.10)
   for (const m of state.squad) {
     const ammo = readAmmo(m, state.balance); // 발밑 탄약 칸·장전 표시 (분대 설계 3.5)
     const act = soldierActOf(m.index, state.time); // 투척·치료·피격·탑승 동작 (결정 57)
@@ -62,7 +61,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       act,
       healing: m.itemAction?.phase === 'treat',
       // 의무병 야전 지휘 오라 (결정 45, 12.10): 시뮬레이션 판정을 그대로 읽는다
-      auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? auraRadius : 0,
+      auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? fieldCommandRadius(state, m) : 0,
       buffs: soldierBuffs(state, m), // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
       ...(mech ? { mech } : {}),
       gene: marksOf(m, state)?.gene,
