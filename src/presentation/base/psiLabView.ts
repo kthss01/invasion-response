@@ -1,5 +1,6 @@
 // 감응 시험실 칸 (강화 병사 09 6절): 시험할 대원을 확률과 함께 고르고, 진행 중인 시험과 감응병의 성장·능력 2택을 보여 준다.
 // 누구를 골랐는지만 이 칸이 기억하고(다시 그리면 비운다), 나머지 행동은 콜백으로 알린다.
+import { PSI_TEST } from '../../content/psi';
 import type { SoldierRecord } from '../../squad/contract';
 import { groupHead, meter } from './facilityParts';
 import { anyChance, type PsiLabView } from './psiLabModel';
@@ -60,7 +61,7 @@ function testPanel(v: PsiLabView, cb: PsiLabCallbacks, opts: BaseRenderOptions, 
   const refresh = (): void => {
     start.textContent = picked.size > 0 ? `시험 시작 — ${picked.size}명 · ${v.days}일` : '시험할 대원을 고른다';
     start.disabled = picked.size === 0;
-    sum.textContent = picked.size > 0 ? `한 명이라도 재능이 나올 확률 ${anyChance([...picked.values()])}%` : `한 번에 ${v.slots}명까지. 떨어져도 시간만 쓰고, 다음 시험의 확률이 조금 오른다.`;
+    sum.textContent = picked.size > 0 ? `한 명이라도 재능이 나올 확률 ${anyChance([...picked.values()])}%` : `한 번에 ${v.slots}명까지. 떨어져도 시간만 쓴다. ${v.gifted.length > 0 ? `떨어진 대원은 다음 확률이 ${PSI_TEST.retry}%p` : `감응병이 나올 때까지, 떨어질 때마다 모두의 확률이 ${PSI_TEST.search}%p`} 오른다.`;
     for (const b of cards) {
       const on = picked.has(b.dataset.soldier!);
       b.classList.toggle('picked', on);

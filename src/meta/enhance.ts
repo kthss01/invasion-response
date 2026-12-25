@@ -4,9 +4,10 @@
 // 기갑병·감응병 규칙은 이 틀 위에 beginEnhance 로 작업을 올리고 finish 에 결과를 더한다.
 import { withCellText } from '../content/cellText';
 import { findGene, hasGene } from '../content/genes';
+import { PSI_TEST, PSI_WEAKNESS } from '../content/psi';
 import type { EnhanceKind, ResourceBag, SoldierRecord } from '../squad/contract';
 import { addKey, payBag } from './campaign';
-import { finishPsiTest } from './psiTalent';
+import { finishPsiTest, isPsiSoldier } from './psiTalent';
 import { hasFacility } from './research';
 import type { CampaignState, EnhanceJob, MetaError, MetaResult } from './types';
 
@@ -33,7 +34,7 @@ export function enhanceBlock(c: CampaignState, s: SoldierRecord, kind: EnhanceKi
 export function beginEnhance(
   campaign: CampaignState,
   soldierId: string,
-  job: Pick<EnhanceJob, 'kind' | 'days' | 'gene' | 'mech'>,
+  job: Pick<EnhanceJob, 'kind' | 'days' | 'gene' | 'mech' | 'chance'>,
   cost: ResourceBag,
 ): MetaResult<{ job: EnhanceJob }> {
   const src = campaign.roster.find((x) => x.id === soldierId);
@@ -109,7 +110,8 @@ export function enhanceResultText(c: CampaignState, job: EnhanceJob): { name: st
   const gene = job.gene ? findGene(job.gene.id) : undefined;
   if (gene) return { name: s.name, result: `유전자 강화: ${gene.name}`, detail: withCellText(gene).description };
   if (job.mech) return { name: s.name, result: `기갑 개조: ${job.mech.suit}단계`, detail: '' };
-  return s.enhance?.psi?.gifted ? { name: s.name, result: '감응 시험: 재능 확인', detail: '다음 작전부터 감응을 쓴다' } : { name: s.name, result: '감응 시험: 재능 없음', detail: '다시 시험할 수 있다' };
+  if (isPsiSoldier(s)) return { name: s.name, result: '감응 시험: 재능 확인', detail: `다음 작전부터 감응을 쓴다. 약점: ${PSI_WEAKNESS}` };
+  return { name: s.name, result: '감응 시험: 재능 없음', detail: c.roster.some(isPsiSoldier) ? '다시 시험할 수 있다' : `다시 시험할 수 있다. 다음 시험은 모두의 확률이 ${PSI_TEST.search}%p 오른다` };
 }
 
 /** 하루 진행 (복사본에만 호출). 끝난 작업을 돌려준다 */
@@ -124,7 +126,7 @@ export function advanceEnhanceDay(c: CampaignState): EnhanceJob[] {
     if (s) {
       if (s.status === 'enhancing') s.status = 'ready';
       finish(s, job);
-      if (job.kind === 'psi') finishPsiTest(c, s);
+      if (job.kind === 'psi') finishPsiTest(c, s, job.chance);
     }
     finished.push(job);
   }
