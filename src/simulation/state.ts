@@ -11,7 +11,8 @@ import {
   type UpgradeId,
   type WeaponId,
 } from '../content/balance';
-import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
+import { resolveChapterBalance, type ChapterDef, type ObjectiveLoot } from '../content/chapters';
+import type { SoldierMastery } from '../content/lineMastery';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import type { AbilityHudState, ClassId, GunId, Loadout, RankIndex, RunLaunch, TargetPriority, WeaponTier } from '../squad/contract';
@@ -36,7 +37,7 @@ import { applySquadPlan, createShift, shiftEnabled, type ShiftRun } from './shif
 import { openingBudget, shiftBalance } from './shiftHorde';
 import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
-import type { CellEvent, SoldierCells } from './healthCells';
+import { startShields, type CellEvent, type SoldierCells } from './healthCells';
 import type { BroodMist, GearEvent, Plate, SoldierGear } from './gear';
 import { createBystanders, type BystanderRun } from './bystanders';
 import { createWalls, resolveInterior, type WallsState } from './walls';
@@ -167,6 +168,8 @@ export interface Soldier {
   abilityStates: AbilityHudState[];
   /** 발동형 능력의 내부 상태 (abilities.ts) */
   fx: SoldierFx;
+  /** 갈래 전문화 (content/lineMastery.ts, 18 문서 1.2). 한 갈래를 4개 이상 고른 대원에게만 있다 */
+  mastery?: SoldierMastery;
   /** 돌입으로 대형 자리에서 뛰쳐나가 있다 (abilities.ts, 18 문서 1.1). 제자리에 있으면 없다 */
   lunge?: Lunge;
   /** 기갑병 슈트 상태 (mech.ts). 기갑병이 아니면 없다 */
@@ -634,7 +637,8 @@ export type GameEvent =
   /** 실내 문이 열리거나 닫힘 / 적이 두드려 부숨 */
   | { type: 'doorMoved'; id: string; open: boolean; x: number; y: number }
   | { type: 'doorBroken'; id: string; x: number; y: number }
-  | { type: 'debrisCollected'; x: number; y: number; remaining: number }
+  /** 잔해를 주움. remaining = 수송기를 부르기까지 남은 수, extra = 필요한 수를 넘긴 추가 조각의 전리품, bonus = 전부 모은 덤 (둘 다 lootPicked 도 함께 나온다) */
+  | { type: 'debrisCollected'; x: number; y: number; remaining: number; extra?: ObjectiveLoot; bonus?: ObjectiveLoot }
   | { type: 'extractionOpen'; x: number; y: number }
   | { type: 'eliteSpawned'; x: number; y: number }
   | { type: 'eliteSuppressed'; x: number; y: number }
@@ -978,6 +982,7 @@ export function createRunState(
   if (run.gelCans) state.gel = createGelRun(seed);
   if (run.squad.some((d) => d.mech)) state.mechFx = createMechFx();
   run.squad.forEach((d, i) => state.squad.push(createSoldier(state, d, i)));
+  startShields(state);
   if (shiftOn) state.shift = createShift(run, balance, missionBalance, chapter, seed);
   const psi = createPsiRun(state);
   if (psi) state.psi = psi;

@@ -33,9 +33,9 @@ export const MECH_ABILITIES: readonly MechAbilityDef[] = [
   { id: 'mech_guard', innate: true, name: '막아서기', description: '적이 조금 더 멀어도 기갑병을 먼저 노린다. 맞을 때마다 힘을 모아, 다 차면 적이 몰린 쪽을 내리쳐 밀어내고 잠깐 멈춘다', trigger: { kind: 'cooldown', cooldownSec: 4, condition: 'onHit' }, icon: 'counter' },
   { id: 'mech_charge_punch', suit: 1, name: '돌진 주먹', description: '적이 가까이 모이면 무리를 뚫고 달려가 내리친다. 지나는 길의 적을 헤치고, 끝에서 주변 적에게 큰 피해를 주며 멀리 밀어낸다', trigger: { kind: 'cooldown', cooldownSec: 7, condition: 'enemiesNear' }, icon: 'mech-charge-punch' },
   { id: 'mech_flamer', suit: 1, name: '화염 방사', description: '2.6초 동안 무리 쪽으로 멀리까지 불을 뿜는다. 불길이 지나간 세 자리가 잠시 더 타올라 지나는 적을 태운다', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'enemiesNear', durationSec: 2.6 }, icon: 'mech-flamer' },
-  { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄 3발을 잇달아 쏜다. 떨어지는 자리가 옆으로 조금씩 벌어진다', trigger: { kind: 'cooldown', cooldownSec: 6, condition: 'cluster' }, icon: 'mech-grenade' },
+  { id: 'mech_grenade', suit: 2, name: '유탄', description: '중간 거리에 모인 적에게 유탄 3발을 잇달아 쏜다. 떨어지는 자리가 옆으로 조금씩 벌어진다', trigger: { kind: 'cooldown', cooldownSec: 8, condition: 'cluster' }, icon: 'mech-grenade' },
   { id: 'mech_repair_mist', suit: 2, name: '수리 안개', description: '주변에 다친 대원이 있으면 안개를 뿜어 바로 회복한다. 기갑병은 두 배로 회복한다. 안개는 5초 동안 남아 쓰러진 기갑병도 일으킨다', trigger: { kind: 'cooldown', cooldownSec: 20, condition: 'woundedAllyNear', durationSec: 5 }, icon: 'mech-repair-mist' },
-  { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 5개를 벽처럼 뿌린다. 밟으면 터지며 파편이 바깥쪽으로 튄다', trigger: { kind: 'cooldown', cooldownSec: 9, condition: 'targetInRange' }, icon: 'mech-mines' },
+  { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 5개를 벽처럼 뿌린다. 밟으면 터지며 파편이 바깥쪽으로 튄다', trigger: { kind: 'cooldown', cooldownSec: 14, condition: 'targetInRange' }, icon: 'mech-mines' },
   { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 전기가 적과 적 사이로 튀어 피해를 주고 1.8초 동안 멈춘다. 보스는 멈추지 않는다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'mech-shock' },
   { id: 'mech_trace_assault', trace: 'assault', name: '몸싸움', description: '돌격병의 흔적: 닿은 적에게 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'dodge' },
   { id: 'mech_trace_heavy', trace: 'heavy', name: '등 뒤 지키기', description: '중화기병의 흔적: 기갑병 뒤쪽 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'guard' },
@@ -124,16 +124,19 @@ export const MECH_BALANCE = {
   guard: { charge: 4, triggerCount: 3, radius: 150, halfAngle: Math.PI / 2, push: 120, stunSec: 0.8 },
   /** 돌진 주먹: distance 만큼 달리며 폭 width 의 길에 있던 적을 옆으로 헤치고(pathDamage·pathPush), 끝에서 반경 radius 를 내리친다(damage·push) */
   punch: { triggerRadius: 150, triggerCount: 4, distance: 170, speed: 700, width: 36, pathDamage: 30, pathPush: 60, radius: 115, damage: 48, push: 110 },
-  /** 화염 방사: 부채꼴 반각(rad), 초당 피해. scorch = 불길이 지나간 자리에 남는 불(squadFx.fires). at = 남기는 차례대로 기갑병에서 떨어진 거리 */
-  flamer: { triggerRadius: 130, triggerCount: 4, range: 210, halfAngle: 0.6, dps: 26, tickSec: 0.25, scorch: { at: [80, 130, 180], radius: 45, dps: 14, sec: 3.5 } },
+  /**
+   * 화염 방사: 부채꼴 반각(rad), 초당 피해. scorch = 불길이 지나간 자리에 남는 불(squadFx.fires). at = 남기는 차례대로 기갑병에서 떨어진 거리.
+   * 뱀서 전환의 무리(체력 10~25)는 무엇에 닿아도 한두 번에 죽어 처치 수를 넓이가 정한다. 거리가 는 만큼 피해와 폭을 줄였다: 불 속에서 1초쯤 버틴다
+   */
+  flamer: { triggerRadius: 130, triggerCount: 4, range: 210, halfAngle: 0.5, dps: 10, tickSec: 0.25, scorch: { at: [80, 130, 180], radius: 45, dps: 14, sec: 3.5 } },
   /** 유탄: 로켓(반경 85, 피해 40, 사거리 460)보다 작고 가깝다. gapSec 간격으로 shots 발을 쏘고, 겨눈 자리에서 옆으로 spread 씩 벌려 떨어뜨린다 */
   grenade: { range: 300, minDistance: 70, radius: 62, damage: 20, speed: 420, minCluster: 4, shots: 3, gapSec: 0.18, spread: 45 },
   /** 수리 안개: 닿은 다친 대원을 한 번에 cells 칸(기갑병은 suitCells 칸) 회복한다. 칸 규칙이 꺼진 런은 그만큼의 HP. reviveSec = 쓰러진 기갑병이 일어나는 데 걸리는 초 */
   mist: { radius: 120, cells: 1, suitCells: 2, reviveSec: 3 },
   /** 기뢰: distance 앞에 spreadAngle 간격의 부채꼴 벽으로 뿌린다. 밟히면 반경 radius 와 바깥쪽 부채꼴(길이 length, 반각 halfAngle)에 피해 */
-  mines: { count: 5, max: 10, senseRadius: 320, senseCount: 4, distance: 110, spreadAngle: 0.42, armSec: 0.5, lifeSec: 20, triggerRadius: 26, radius: 40, length: 130, halfAngle: 0.5, damage: 40 },
-  /** 전기 충격파. arcs = 그림에 쓸 전기 줄기: 줄기 수, 줄기마다 건너뛰는 적의 수, 한 번에 건너뛰는 거리 */
-  shock: { triggerRadius: 110, triggerCount: 5, radius: 135, damage: 22, stunSec: 1.8, arcs: { count: 4, hops: 5, jump: 90 } },
+  mines: { count: 5, max: 10, senseRadius: 320, senseCount: 4, distance: 110, spreadAngle: 0.42, armSec: 0.5, lifeSec: 20, triggerRadius: 26, radius: 40, length: 130, halfAngle: 0.32, damage: 40 },
+  /** 전기 충격파: 무리도 대개 살아남아 멈춘 모습이 보이도록 피해가 작다. arcs = 그림에 쓸 전기 줄기: 줄기 수, 줄기마다 건너뛰는 적의 수, 한 번에 건너뛰는 거리 */
+  shock: { triggerRadius: 110, triggerCount: 5, radius: 135, damage: 8, stunSec: 1.8, arcs: { count: 4, hops: 5, jump: 90 } },
   /** 흔적 능력 */
   trace: {
     assaultMeleeCut: 0.2,

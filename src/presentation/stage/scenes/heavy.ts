@@ -519,37 +519,56 @@ export const HEAVY_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 탄막: 2초 동안 기관총이 위아래로 훑으며 두 배로 쏜다. 맞은 원거리 적은 조준이 끊긴다
+    // 탄막: 2초 동안 기관총이 부채꼴로 크게 훑으며 두 배로 쏜다. 훑는 범위가 양끝 화살의 호로 보이고, 맞은 원거리 적은 조준이 끊긴다
     id: 'heavy_suppress',
     loop: 3,
     still: 1.2,
     draw(s, t) {
-      const [from, to, every] = [0.4, 2.4, 0.05];
-      /** 훑는 높이 */
-      const sweep = (at: number): number => 58 + Math.sin((at - from) * 4.2) * 17;
-      const row: readonly Spot[] = [[124, 44], [137, 50], [118, 58], [132, 64], [142, 71], [122, 74]];
-      for (const [i, [x, y]] of row.entries()) {
-        // 훑는 줄이 그 높이를 처음 지나는 때에 맞는다
+      const [from, to, every] = [0.4, 2.4, 0.04];
+      const [x, g] = [24, 60];
+      const HALF = 0.3;
+      /** 훑는 각 (라디안, 0 = 오른쪽) */
+      const sweep = (at: number): number => Math.sin((at - from) * 5.4) * HALF;
+      const [px, py] = [x, g - 7];
+      // 무리는 총에서 부채로 벌려 선다: [거리, 각]
+      const fan = [[96, -0.26], [112, -0.15], [90, -0.06], [106, 0.12], [92, 0.2], [108, 0.27]] as const;
+      const row: readonly Spot[] = fan.map(([d, a]) => [px + Math.cos(a) * d, py + Math.sin(a) * d + 7] as const);
+      const on = within(t, from, to);
+      if (on) {
+        // 훑는 범위: 옅은 부채의 두 변과, 양끝에 화살이 달린 호
+        s.globalAlpha = 0.3;
+        cone(s, INK.white, px, py, HALF + 0.05, 132, true);
+        s.globalAlpha = 0.75;
+        for (let a = -HALF; a <= HALF; a += 0.05) box(s, INK.white, px + Math.cos(a) * 40, py + Math.sin(a) * 40, 2, 2);
+        for (const side of [-1, 1]) {
+          const [ax, ay] = [px + Math.cos(HALF * side) * 40, py + Math.sin(HALF * side) * 40];
+          line(s, INK.white, ax, ay + side, ax - 5, ay - side * 2, 2);
+          line(s, INK.white, ax, ay + side, ax + 4, ay - side * 4, 2);
+        }
+        s.globalAlpha = 1;
+      }
+      for (const [i, [fx, fy]] of row.entries()) {
+        // 훑는 줄이 그 각을 처음 지나는 때에 맞는다
         let hitAt = to;
         for (let at = from; at < to; at += every) {
-          if (Math.abs(sweep(at) - (y - 6)) < 3) {
-            hitAt = at + 0.3;
+          if (Math.abs(sweep(at) - fan[i][1]) < 0.035) {
+            hitAt = at + 0.28;
             break;
           }
         }
-        foe(s, x, y, t, { i, hitAt, push: [5, 0] });
+        foe(s, fx, fy, t, { i, hitAt, push: [6 * Math.cos(fan[i][1]), 6 * Math.sin(fan[i][1])] });
       }
       arrive(s, row, t, 3);
       // 원거리 적: 조준(wind)하다가 맞고 멈춘다
-      const aimBroken = t >= 0.75 && t < 2.6;
-      s.alien('spitter', 146, 58, { act: aimBroken ? (t < 1 ? 'hurt' : 'move') : 'wind', k: aimBroken ? 0 : beat(t, 0.6), flash: within(t, 0.75, 0.83) });
-      if (aimBroken) stunStars(s, 146, 40, t);
-      const firing = firingAt(t, from, to, every);
-      s.soldier('heavy', 28, 66, t, { gun: 'hmg', firing, spin: ease(t, from, from + 0.5), aimX: 1, aimY: (sweep(t) - 59) / 100 });
-      const [mx, my] = gunTip(28, 66, 'mg');
+      const aimBroken = t >= 0.72 && t < 2.6;
+      s.alien('spitter', 148, 58, { act: aimBroken ? (t < 1 ? 'hurt' : 'move') : 'wind', k: aimBroken ? 0 : beat(t, 0.6), flash: within(t, 0.72, 0.8) });
+      if (aimBroken) stunStars(s, 148, 38, t);
+      const now = on ? sweep(t) : 0;
+      s.soldier('heavy', x, g, t, { gun: 'hmg', firing: firingAt(t, from, to, every), spin: ease(t, from, from + 0.5), aimX: Math.cos(now), aimY: Math.sin(now) });
       for (let i = 0; from + i * every < to; i++) {
         const at = from + i * every;
-        tracer(s, mx, my + (sweep(at) - 58) * 0.12, 152, sweep(at), (t - at) / 0.32, 'conventional', i % 3 ? 7 : 12, true);
+        const a = sweep(at);
+        tracer(s, px + Math.cos(a) * 17, py + Math.sin(a) * 17, px + Math.cos(a) * 136, py + Math.sin(a) * 136, (t - at) / 0.3, 'conventional', i % 3 ? 8 : 13, true);
       }
     },
   },

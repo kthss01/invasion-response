@@ -1,6 +1,8 @@
 // 개발·E2E 전용: 목업 데이터로 타이틀 화면을 띄운다 (검증 훅 __sl.titleMock 에서만 불러온다).
 // 새 캠페인·이어하기는 기록만 한다(실제 화면 흐름 연결은 chapter-system 세션이 app.ts 통합 때 한다).
 import { campaignSetupView } from './setup';
+import { lonLatToMap } from '../command/geo';
+import { STRATEGY_REGIONS } from '../../content/strategy';
 import { visualSettings } from '../visualSettings';
 import { audio } from '../../audio';
 import { GAME_TITLE } from '../../content/content';
@@ -48,7 +50,15 @@ export function createMockTitle(hasSave: boolean): TitleViewModel {
     tagline: '외계 침공 대응 지휘 단말기',
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     version: 'v0.4 개발판',
-    save: hasSave ? { when: '침공 2개월 차 · 14일', detail: '대원 9명 · 스토리 2 / 7 · 위성 4기', status: '협약 이탈 1 / 7' } : null,
+    save: hasSave
+      ? {
+          when: '침공 2개월 차 · 14일',
+          detail: '대원 9명 · 스토리 2 / 7 · 위성 4기',
+          status: '협약 이탈 1 / 7',
+          leader: { id: 's1', classId: 'assault', rank: 5, tier: 'conventional', label: '중위 강지안' },
+          regions: STRATEGY_REGIONS.map((d, i) => ({ ...lonLatToMap(d.lon, d.lat), left: i === 4, panic: (i * 2) % 5 })),
+        }
+      : null,
     settings: settingsFromAudio(),
     credits: MOCK_CREDITS,
     setup: campaignSetupView(),

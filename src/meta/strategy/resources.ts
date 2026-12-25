@@ -1,4 +1,4 @@
-// 자원 미션: 보급품 확보(시료 중심)·잔해 수집(합금 중심) (결정 51). 지상 시뮬레이션은 회수 목표(recover)를 쓴다.
+// 자원 미션: 보급품 확보(시료 중심)·합금 수집(합금 중심) (결정 51). 지상 시뮬레이션은 회수 목표(recover)를 쓴다.
 // rngCounter 를 쓰지 않는다(캠페인 시드 + 일련번호로 굴려 다른 사건의 난수를 흔들지 않는다).
 import { RESOURCE_MISSION, findStrategyRegion, type ResourceMissionOrigin } from '../../content/strategy';
 import { Rng } from '../../core/rng';
@@ -14,7 +14,7 @@ export function isResourceOrigin(origin: MissionOffer['origin']): origin is Reso
   return origin === 'supply' || origin === 'salvage';
 }
 
-/** 지금 모자란 쪽: 합금이 시료의 shortageRatio 배보다 적으면 잔해 수집, 아니면 보급품 확보 */
+/** 지금 모자란 쪽: 합금이 시료의 shortageRatio 배보다 적으면 합금 수집, 아니면 보급품 확보 */
 export function resourceMissionKind(c: CampaignState): ResourceMissionOrigin {
   return c.materials.alloy < c.materials.sample * RESOURCE_MISSION.shortageRatio ? 'salvage' : 'supply';
 }

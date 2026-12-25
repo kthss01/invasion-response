@@ -61,6 +61,7 @@ export class AirArt {
   private readonly flames = new Map<Craft.CraftHull, LazySheet>();
   private escorts = new Map<EscortKind, LazySheet>();
   private bosses = new Map<string, LazySheet>();
+  private chunks = new Map<string, { pieces: readonly Ufo.BossChunk[]; sheet: LazySheet; cracks: LazySheet }>();
   private turret: LazySheet;
   private hangar: LazySheet;
   private blasts = new Map<number, LazySheet>();
@@ -112,6 +113,8 @@ export class AirArt {
     }
     for (const tilt of [3, 1, 2]) for (let f = 0; f < Ufo.BOSS_FRAMES; f++) job(() => boss.warm([f], [tilt]));
     for (let i = 0; i < Ufo.HANGAR_FRAMES; i++) this.hangar.warm([i], [0]);
+    // 공중 폭파 조각은 급하지 않다: 다른 그림을 다 구운 뒤에 나눠 둔다
+    this.queue.push(() => this.chunkSet(o.ufo, o.bossRadius));
     this.buildMs += performance.now() - t0;
   }
 
@@ -183,6 +186,36 @@ export class AirArt {
   boss(ctx: Ctx, cls: UfoClass, radius: number, o: { clock: number; tilt: number; hpFrac: number }, x: number, y: number, mode: Mode = 'normal', scale = 1): void {
     const tilt = Math.max(-2, Math.min(2, Math.round(o.tilt))) + 2;
     this.bossSheet(cls, radius).draw(ctx, Math.floor(o.clock * 5) % Ufo.BOSS_FRAMES, bossDamage(o.hpFrac) * Ufo.BOSS_TILTS + tilt, x, y, mode, scale);
+  }
+
+  private chunkSet(cls: UfoClass, radius: number): { pieces: readonly Ufo.BossChunk[]; sheet: LazySheet; cracks: LazySheet } {
+    const key = `${cls}:${radius}`;
+    let s = this.chunks.get(key);
+    if (!s) {
+      const c = Ufo.bossChunks(cls, radius);
+      s = {
+        pieces: c.pieces,
+        sheet: new LazySheet(c.cell, Ufo.CHUNK_ROTS, c.pieces.length, (rot, piece) => Ufo.renderChunk(cls, radius, piece, rot)),
+        cracks: new LazySheet(Ufo.bossCell(radius), Ufo.CRACK_LEVELS, 1, (level) => Ufo.renderCracks(cls, radius, level)),
+      };
+      this.chunks.set(key, s);
+    }
+    return s;
+  }
+
+  /** 공중 폭파 때 모선이 갈라지는 조각들 (모선 그림 중심 기준 자리, 아트 픽셀) */
+  bossChunks(cls: UfoClass, radius: number): readonly Ufo.BossChunk[] {
+    return this.chunkSet(cls, radius).pieces;
+  }
+
+  /** 모선 조각 하나. spin 은 회전(바퀴) */
+  bossChunk(ctx: Ctx, cls: UfoClass, radius: number, piece: number, spin: number, x: number, y: number, mode: Mode = 'normal', scale = 1): void {
+    this.chunkSet(cls, radius).sheet.draw(ctx, dirIndex(spin * TAU, Ufo.CHUNK_ROTS), piece, x, y, mode, scale);
+  }
+
+  /** 부서지기 직전 선체에 번지는 금. k 는 0~1 */
+  bossCracks(ctx: Ctx, cls: UfoClass, radius: number, k: number, x: number, y: number): void {
+    this.chunkSet(cls, radius).cracks.draw(ctx, Math.max(0, Math.min(Ufo.CRACK_LEVELS - 1, Math.floor(k * Ufo.CRACK_LEVELS))), 0, x, y);
   }
 
   /** 선체 포탑: angle 쪽을 겨눈다. broken 이면 부서진 받침 */

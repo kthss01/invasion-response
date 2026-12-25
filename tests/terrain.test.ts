@@ -52,6 +52,17 @@ describe('전장 바닥 배치', () => {
     }
   });
 
+  it('추락 현장에는 선체가 하나 있고, 잔해 낙하 지대에는 선체 없이 조각만 더 많이 박혀 있다', () => {
+    const count = (place: 'crash' | 'debris', kind: string): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 6; seed++) n += createScene(place, seed).features(-1200, -1200, 1200, 1200).filter((f) => f.kind === kind).length;
+      return n;
+    };
+    expect(count('crash', 'hull')).toBe(6); // 시드마다 하나
+    expect(count('debris', 'hull')).toBe(0);
+    expect(count('debris', 'shard')).toBeGreaterThan(count('crash', 'shard'));
+  });
+
   it('도로망: 이웃 구획의 쓰임새가 줄지어 반복되지 않고 구획이 뒤집히지 않는다', () => {
     for (const style of Object.values(STREET_STYLES)) {
       const s = new StreetScene(77, style);
@@ -132,8 +143,9 @@ describe('장소 선택', () => {
       expect(placeForMission({ ...base, region: `북미 동부 · ${r.name}` }, 1)).toBe(SITE_PLACES[r.id]);
     }
   });
-  it('추락지는 추락 현장, 알 수 없는 현장은 시드로 정해진다', () => {
+  it('추락지는 추락 현장, 공중 폭파한 비행체는 잔해 낙하 지대, 알 수 없는 현장은 시드로 정해진다', () => {
     expect(placeForMission({ ...base, origin: 'crash', region: '추락 지점' }, 3)).toBe('crash');
+    expect(placeForMission({ ...base, origin: 'debris', region: '잔해 낙하 지대' }, 3)).toBe('debris');
     expect(placeForMission({ ...base, region: '시험장' }, 11)).toBe(placeForMission({ ...base, region: '시험장' }, 11));
     expect(new Set(Array.from({ length: 40 }, (_, s) => placeForMission({ ...base, region: '시험장' }, s))).size).toBeGreaterThan(3);
   });

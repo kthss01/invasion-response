@@ -11,10 +11,11 @@
 //   groundDamage(state, s, dt)    바닥처럼 계속 닳는 피해. 켜진 런 전용 (꺼지면 false → 원래 피해를 준다)
 //   damageSoldier(…, heavy)       맞는 피해는 모두 squad.ts 의 이 함수로 준다. heavy 면 2칸
 import { bodyCellCount, cellFit } from '../content/cellFit';
+import { MASTERY_FX, mastered } from '../content/lineMastery';
 import { SHIFT } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import type { DeployedSoldier } from '../squad/contract';
-import { classFx, hasAbility, quickenSquad, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
+import { classFx, hasAbility, healRadius, quickenSquad, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
 import { orderCovers, orderHolds } from './commandOrder';
 import { gearBraceBlocks, gearBreath, gearShieldBlocks, type HitSource } from './gear';
 import { isAirborne } from './gliders';
@@ -295,7 +296,7 @@ const near = (a: Soldier, b: Soldier, r: number): boolean => distSq(a.x, a.y, b.
 /** 의무 장비 (회복 갈래의 바탕). 할 일이 있어 썼으면 true */
 export function medicCells(state: RunState, s: Soldier): boolean {
   const c = state.balance.hpCells.medic;
-  const r = state.balance.classKits.heal.radius;
+  const r = healRadius(state, s);
   const lifeline = hasAbility(s, 'support_lifeline');
   const patients = state.squad
     .filter((o) => o.state === 'active' && o.hp < o.maxHp && o.cells!.careRest <= 0 && o.cells!.calm >= c.calmSec && near(s, o, r))
@@ -338,6 +339,17 @@ function wardSoldiers(state: RunState, s: Soldier, targets: readonly Soldier[]):
   const got = targets.filter((o) => giveShield(state, o, 'medic'));
   for (const o of got) classFx(state, s, 'ward', o, o.radius, { ally: o.index });
   if (got.length > 0) quickenSquad(state, s);
+}
+
+/** 작전 시작 (18 문서 1.2): 생존 전문 돌격병은 스스로, 지원 전문 의무병은 칸이 가장 적은 대원들에게. 방어구 보호막이 있는 대원에게는 쌓이지 않는다 */
+export function startShields(state: RunState): void {
+  if (!cellsOn(state)) return;
+  for (const s of state.squad) if (mastered(s, 'assault', 1, 2)) giveShield(state, s);
+  for (const s of state.squad) {
+    if (!mastered(s, 'support', 1, 2)) continue;
+    const bare = state.squad.filter((o) => o.cells!.shield === 0).sort((a, b) => a.hp - b.hp || a.index - b.index);
+    for (const o of bare.slice(0, MASTERY_FX.backing.shields)) giveShield(state, o, 'medic');
+  }
 }
 
 /** 사기 진작: 대원이 쓰러지면 보호막이 없는 나머지 대원에게 보호막 */

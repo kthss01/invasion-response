@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { validateChapter } from '../src/content/chapters';
+import { MISSION_KIND_GOALS, missionGoal } from '../src/content/content';
+import { DEBRIS_OPERATION } from '../src/content/debrisMission';
 import { GENERAL_OPERATIONS } from '../src/content/operations';
 import { newCampaign } from '../src/meta/campaign';
 import { createCouncilMission } from '../src/meta/strategy/offers';
@@ -33,6 +35,30 @@ describe('일반 작전 정의', () => {
   it('지원하는 종류는 모두 같은 종류의 목표로 출격한다', () => {
     expect(SUPPORTED_MISSION_KINDS).toContain('escort');
     for (const kind of SUPPORTED_MISSION_KINDS) expect(MISSION_KIND_OF[missionChapter(offer(kind)).objective.kind], kind).toBe(kind);
+  });
+
+  it('목표 한 줄: 잔해 지대는 조각을 다 모으지 않아도 된다고 말한다', () => {
+    const o = DEBRIS_OPERATION.objective;
+    if (o.kind !== 'recover') throw new Error('회수 목표여야 한다');
+    expect(missionGoal({ kind: 'recover', origin: 'debris' })).toContain(`${o.debrisCount}개 가운데 ${o.required}개`);
+    expect(DEBRIS_OPERATION.summary).toContain(`조각 ${o.debrisCount}개 중 ${o.required}개`);
+    for (const kind of SUPPORTED_MISSION_KINDS) expect(missionGoal(offer(kind)), kind).toBe(MISSION_KIND_GOALS[kind]);
+    expect(missionGoal({ kind: 'recover', origin: 'crash' })).toBe(MISSION_KIND_GOALS.recover);
+  });
+
+  it('잔해 지대(origin debris)만 자기 회수 작전을 쓰고, 추락지와 다른 회수는 그대로 챕터 2 정의를 빌린다', () => {
+    expect(validateChapter(DEBRIS_OPERATION, BALANCE)).toEqual([]);
+    expect(missionChapter({ ...offer('recover'), origin: 'debris', ufoClass: 'transport' })).toBe(DEBRIS_OPERATION);
+    for (const origin of ['crash', 'supply', 'salvage', 'council', undefined] as const) expect(missionChapter({ ...offer('recover'), origin }).id, String(origin)).toBe('ch2-crash-site');
+  });
+
+  it('잔해 지대에는 승무원이 없다: 추락지의 등급 보정(지휘 개체·정예)이 걸리지 않는다', () => {
+    const run = (origin: 'crash' | 'debris') => createRunState(3, BALANCE, { mission: { ...offer('recover'), origin, ufoClass: 'command' }, squad: defaultSquad(4), threat: 1 });
+    expect(run('crash').balance.spawn.commanderTimes.length).toBeGreaterThan(0);
+    const s = run('debris');
+    expect(s.balance.spawn.commanderTimes).toEqual([]);
+    expect(s.balance.spawn.eliteChance).toBe(BALANCE.spawn.eliteChance);
+    expect(s.objective).toMatchObject({ kind: 'recover', need: 5, collected: 0 });
   });
 
   it('스토리 파괴 작전은 그대로 챕터 5 를 쓴다', () => {

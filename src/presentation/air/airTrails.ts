@@ -13,7 +13,8 @@ interface Puff {
   seed: number;
 }
 
-const MAX_PUFFS = 160;
+/** 공중 폭파 때 조각 열 개 안팎이 저마다 연기 꼬리를 끌어도 모자라지 않을 만큼 */
+const MAX_PUFFS = 240;
 
 export class AirTrails {
   private puffs: Puff[] = [];
