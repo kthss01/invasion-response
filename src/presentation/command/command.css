@@ -1817,7 +1817,9 @@
   opacity: 0.6;
 }
 
-.scan-btn:hover:not(:disabled) {
+/* 키보드 초점에서도 밝은 바탕을 지킨다(공용 button:focus-visible 이 바탕만 어둡게 덮어 글자가 안 보였다) */
+.scan-btn:hover:not(:disabled),
+.scan-btn:focus-visible {
   background: var(--c-action-hi);
 }
 

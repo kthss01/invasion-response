@@ -69,6 +69,8 @@ export interface CommandActions {
   openMission?(missionId: string): void;
   /** 작전 브리핑의 현장 그림 칸 (선택). 없으면 그림 없이 글만 */
   missionScene?(missionId: string, className?: string): HTMLElement | null;
+  /** 대원 초상 (사건 카드). 없으면 카드에 대원 그림이 나오지 않는다 */
+  soldierFace?(soldierId: string): HTMLElement | null;
   /** 지역 선택 알림 (7.7, 선택). 화면은 스스로 선택을 그린다 */
   selectRegion?(regionId: RegionId): void;
   /** 기지 시설 바로가기 (확장) */
@@ -435,6 +437,7 @@ export class CommandScreen {
         : undefined,
       onFocus: (f) => this.focus(f),
       missionScene: this.actions.missionScene ? (id, cls) => this.actions.missionScene?.(id, cls) ?? null : undefined,
+      soldierFace: this.actions.soldierFace ? (id) => this.actions.soldierFace?.(id) ?? null : undefined,
       onLaunchMission: (id) => {
         if (this.flight) return;
         this.pauseScan();

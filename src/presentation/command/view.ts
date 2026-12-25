@@ -52,6 +52,7 @@ import {
 import { pixelImg } from './pixel';
 import { alienPicture, itemPicture, researchPicture } from '../art/artView';
 import type { MissionIntelView } from '../base/missionIntel';
+import { contactCanvas, contactNote } from './contactScene';
 import { alarmActive, alertModal, ICONS_BY_NEWS } from './eventCard';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
 
@@ -67,6 +68,8 @@ export interface CommandCallbacks {
   onLaunchMission?(missionId: string): void;
   /** 작전 브리핑의 현장 그림 칸 (작전실과 같은 그림). 없으면 그림 없이 글만 */
   missionScene?(missionId: string, className?: string): HTMLElement | null;
+  /** 대원 초상 (사건 카드의 대원 그림). 없으면 그리지 않는다 */
+  soldierFace?(soldierId: string): HTMLElement | null;
   onFilter(filter: MissionFilter): void;
   onListTab(tab: ListTab): void;
   /** 소식을 누름: 갈 곳이 있으면 그 화면, 없으면 그 지역 */
@@ -620,7 +623,11 @@ function contactBrief(vm: CommandViewModel, c: ContactView, cb: CommandCallbacks
   const titles = el('div');
   titles.append(el('small', 'brief-origin', `비행체 · ${PURPOSE_NAMES[c.purpose]}`), el('h2', undefined, c.ufoName));
   head.append(pinMark('ufo', icon('ufo', 2), undefined, 'pin-mark brief-mark'), titles);
-  body.append(head);
+  // 기체 그림: 밤하늘의 비행체와 크기를 견줄 요격기. 마주친 적 없는 급은 윤곽만
+  const scene = el('div', `brief-banner brief-contact${c.identified === false ? ' unknown' : ''}`);
+  scene.append(contactCanvas(c.ufoClass, c.identified !== false, 'narrow'), el('span', 'contact-note', contactNote(c)));
+  card.classList.add('has-scene');
+  body.append(scene, head);
   const rows: [string, string, string?][] = [
     ['위치', `${r?.name ?? c.regionId} 상공`],
     ['목표', '요격 — 공중전으로 격추하면 추락지나 잔해를 회수하는 작전이 생긴다'],
@@ -737,7 +744,7 @@ export function renderCommand(vm: CommandViewModel, ui: CommandUiState, cb: Comm
   const center = el('main', 'cmd-center');
   center.append(mapView(vm, ui, cb, mapCanvas), mapFooter(vm, ui, cb));
   root.append(topBar(vm, cb), leftPanel(vm, ui, cb), center, bottomBar(vm, ui, cb));
-  if (vm.alerts.length > 0) root.append(alertModal(vm.alerts[0], vm, cb.onAct));
+  if (vm.alerts.length > 0) root.append(alertModal(vm.alerts[0], vm, cb.onAct, cb));
   return root;
 }
 

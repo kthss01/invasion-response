@@ -6,6 +6,8 @@ import { researchPicture } from '../art/artView';
 import { unlockItem } from '../base/facilityInfo';
 import { opensList } from '../base/facilityParts';
 import type { UnlockItemView } from '../base/model';
+import { speakerPortrait } from '../portrait/speakerPortrait';
+import { heroBand, heroPics, missionThumb, voiceBox, type HeroSources } from './eventHero';
 import type { IconId } from './icons';
 import {
   PURPOSE_NAMES,
@@ -26,6 +28,7 @@ import {
   type PanicShiftView,
 } from './model';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
+import { reportOverview } from './reportMap';
 
 /** 카드의 행동 알림. targetId 가 있으면 카드 안에서 고른 대상(작전·연구 등) */
 export type ActFn = (alertId: string, actionId: CommandActionId, targetId?: string) => void;
@@ -141,7 +144,7 @@ function missionFacts(alert: AlertView, vm: CommandViewModel): HTMLElement | nul
   return dl;
 }
 
-function missionCards(alert: AlertView, vm: CommandViewModel, act: ActFn): HTMLElement | null {
+function missionCards(alert: AlertView, vm: CommandViewModel, act: ActFn, src: HeroSources): HTMLElement | null {
   const pins = vm.missions.filter((m) => m.groupId !== undefined && m.groupId === alert.targetId);
   if (pins.length === 0) return null;
   const cards = el('div', 'ev-missions');
@@ -149,6 +152,8 @@ function missionCards(alert: AlertView, vm: CommandViewModel, act: ActFn): HTMLE
     const r = regionById(vm, p.regionId);
     const a = r ? areaById(vm, r.area) : null;
     const card = el('div', `ev-mission pin-${p.origin}`, undefined, { 'data-pin': p.id });
+    const scene = missionThumb(p.id, src);
+    if (scene) card.append(scene);
     const head = el('div', 'ev-mission-head');
     head.append(pinMark(missionCategory(p), pinGlyph(p), p.origin, 'pin-mark list-mark'), el('b', undefined, r?.name ?? p.regionId));
     card.append(head, el('small', 'muted', a ? `${a.name} 권역` : ''), el('p', undefined, p.title));
@@ -188,13 +193,27 @@ function deedColumns(deeds: NonNullable<MonthlyReportView['deeds']>): HTMLElemen
   return box;
 }
 
-function reportPaper(r: MonthlyReportView, vm: CommandViewModel): HTMLElement {
+function reportPaper(r: MonthlyReportView, vm: CommandViewModel, aside?: string): HTMLElement {
   const paper = el('div', 'report-paper');
   const head = el('div', 'report-head');
   head.append(el('div', 'report-title', `방위 협약 월간 평가 · ${r.month}개월 차`), el('div', `grade-stamp grade-${r.grade}`, r.grade, { 'aria-label': `평가 등급 ${r.grade}` }));
   paper.append(head);
-  if (r.comment) paper.append(el('p', 'report-comment', `“${r.comment}”`));
-  if (r.deeds && r.deeds.length > 0) paper.append(deedColumns(r.deeds));
+  if (r.comment) {
+    // 평은 협약 연락관의 말이다. 이탈 소식에 덧붙인 한마디가 있으면 그 아래에 작게 잇는다
+    const quote = el('div', 'report-quote');
+    const words = el('div');
+    words.append(el('p', 'report-comment', `“${r.comment}”`));
+    if (aside) words.append(el('p', 'report-aside', `“${aside}”`));
+    quote.append(speakerPortrait('liaison', 32), words);
+    paper.append(quote);
+  }
+  // 한 줄에 등급의 이유(그달의 일)와 정산, 그 아래에 지도와 변화가 큰 지역, 맨 아래에 다음 달 경고. 지역 전체 표는 접어 둔다
+  const brief = el('div', 'report-brief');
+  const side = el('div', 'report-side');
+  if (r.deeds && r.deeds.length > 0) brief.append(deedColumns(r.deeds));
+  brief.append(side);
+  const warn = el('div', 'report-side report-next');
+  paper.append(brief, reportOverview(r, vm), warn);
   const table = el('table', 'report-table');
   const thead = el('thead');
   const hr = el('tr');
@@ -221,10 +240,9 @@ function reportPaper(r: MonthlyReportView, vm: CommandViewModel): HTMLElement {
     }
   }
   table.append(tbody);
-  const cols = el('div', 'report-cols');
-  const side = el('div', 'report-side');
-  cols.append(table, side);
-  paper.append(cols);
+  const all = el('details', 'report-all');
+  all.append(el('summary', undefined, `지역 모두 보기 · ${r.rows.length}곳`), table);
+  paper.append(all);
   const total = reportFunding(r);
   const net = total - r.upkeep;
   const sum = el('dl', 'report-sum');
@@ -240,13 +258,14 @@ function reportPaper(r: MonthlyReportView, vm: CommandViewModel): HTMLElement {
     el('dt', undefined, '인력 보충'),
     el('dd', undefined, `과학자 +${r.scientistsGained} · 기술자 +${r.engineersGained}`),
   );
-  side.append(el('b', 'report-sub', '정산'), sum, el('b', 'report-sub', '다음 달 경고'));
+  side.append(el('b', 'report-sub', '정산'), sum);
+  warn.append(el('b', 'report-sub', `다음 달 경고 · 이탈 ${vm.regionsLeft} / ${vm.regionsLeftLimit}`));
   if (r.warnings.length > 0) {
     const w = el('ul', 'report-warn');
     for (const t of r.warnings) w.append(el('li', undefined, t));
-    side.append(w);
+    warn.append(w);
   } else {
-    side.append(el('p', 'report-ok', '이탈 위험 지역 없음'));
+    warn.append(el('p', 'report-ok', '이탈 위험 지역 없음'));
   }
   return paper;
 }
@@ -266,10 +285,10 @@ function researchResult(id: string): HTMLElement | null {
 }
 
 /** 사건 종류별 덧붙임 (7.7은 납치 선택·월간 보고를 별도 화면으로 두지만, 카드 안에서 바로 보여 준다) */
-function alertExtra(alert: AlertView, vm: CommandViewModel, act: ActFn): HTMLElement | null {
+function alertExtra(alert: AlertView, vm: CommandViewModel, act: ActFn, src: HeroSources, aside?: string): HTMLElement | null {
   if (alert.type === 'ufoDetected' && alert.targetId) return contactFacts(alert, vm);
-  if (alert.type === 'abduction' && alert.targetId) return missionCards(alert, vm, act);
-  if (alert.type === 'monthlyReport' && vm.report) return reportPaper(vm.report, vm);
+  if (alert.type === 'abduction' && alert.targetId) return missionCards(alert, vm, act, src);
+  if (alert.type === 'monthlyReport' && vm.report) return reportPaper(vm.report, vm, aside);
   return alert.targetId ? missionFacts(alert, vm) : null;
 }
 
@@ -289,7 +308,8 @@ function picksBox(alert: AlertView, act: ActFn): HTMLElement | null {
 /** 소식·알림에 쓰는 아이콘 (카드와 같은 그림) */
 export const ICONS_BY_NEWS = (type: CommandAlertType): IconId => ALERT_META[type].icon;
 
-export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): HTMLElement {
+/** src = 그림을 얻는 곳 (작전 현장·대원 초상). 없으면 그 그림 없이 그린다 */
+export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn, src: HeroSources = {}): HTMLElement {
   const meta = ALERT_META[alert.type];
   const queued = vm.alerts.length - 1;
   const back = el('div', 'cmd-modal', undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': alert.title });
@@ -306,8 +326,10 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
   const research = alert.type === 'researchDone' && alert.targetId ? researchResult(alert.targetId) : null;
   // 여러 줄이면 첫 줄을 크게(핵심), 나머지는 설명으로. 이야기로 읽는 카드는 모두 같은 크기로
   const story = alert.type === 'incident' || alert.type === 'storyBrief';
+  // 월말 평가는 서류가 등급·정산·이탈을 모두 보여 주므로 같은 말을 위에 되풀이하지 않는다
+  const paper = alert.type === 'monthlyReport' && vm.report !== null && vm.report !== undefined;
   if (research) body.append(el('p', 'ev-big', alert.body[0]), research);
-  else alert.body.forEach((line, i) => body.append(el('p', story ? 'ev-lead ev-story' : i === 0 && alert.body.length > 1 ? 'ev-big' : 'ev-lead', line)));
+  else if (!paper) alert.body.forEach((line, i) => body.append(el('p', story ? 'ev-lead ev-story' : i === 0 && alert.body.length > 1 ? 'ev-big' : 'ev-lead', line)));
   if (alert.lines && alert.lines.length > 0) {
     const ul = el('ul', 'ev-lines');
     for (const l of alert.lines) {
@@ -319,12 +341,10 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
     body.append(ul);
   }
   if (alert.news && alert.news.length > 0) body.append(newsList(alert.news));
-  if (alert.voice) {
-    const q = el('div', 'ev-voice');
-    q.append(el('b', undefined, alert.voice.who), el('span', undefined, `“${alert.voice.line}”`));
-    body.append(q);
-  }
-  const extra = alertExtra(alert, vm, act);
+  // 월말 평가에 붙은 연락관의 한마디는 서류의 평 아래에 잇는다
+  const aside = paper && alert.voice?.id === 'liaison' ? alert.voice.line : undefined;
+  if (alert.voice && aside === undefined) body.append(voiceBox(alert.voice));
+  const extra = alertExtra(alert, vm, act, src, aside);
   if (extra) body.append(extra);
   if (alert.tags && alert.tags.items.length > 0) {
     const t = el('div', 'ev-tags');
@@ -351,7 +371,17 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
     wrap.append(b, el('small', `ev-opt-note${a.tone ? ` tone-${a.tone}` : ''}`, a.hint));
     opts.append(wrap);
   });
-  card.append(head, body, opts);
+  // 그림: 장면 띠가 있으면 제목을 그 위에 얹고, 없으면 머리 옆에 물건·시설·대원 그림을 둔다
+  const hero = heroBand(alert, vm, src);
+  const pics = hero ? null : heroPics(alert, src);
+  if (hero) {
+    card.classList.add('has-hero');
+    hero.append(head);
+    card.append(hero, body, opts);
+  } else if (pics) {
+    card.classList.add('has-pics');
+    card.append(pics, head, body, opts);
+  } else card.append(head, body, opts);
   back.append(card);
   return back;
 }

@@ -1,6 +1,7 @@
 // 멈추지 않는 소식의 알림 (결정 74): 감시를 계속하는 동안 위쪽에 잠깐 떠오른다. 지나간 소식은 왼쪽 '소식' 목록에 남는다.
 // 화면을 통째로 다시 그려도 이어지도록 노드를 들고 있다. 사건 카드가 떠 있으면 가려지므로 그동안은 시간을 세지 않는다.
 import './newsToast.css';
+import { speakerPortrait } from '../portrait/speakerPortrait';
 import { ICONS_BY_NEWS } from './eventCard';
 import type { NewsView } from './model';
 import { button, el, icon } from './parts';
@@ -33,7 +34,8 @@ export class NewsToasts {
       b.dataset.news = n.id;
       const text = el('span', 'news-text');
       text.append(el('b', undefined, n.title), el('small', undefined, n.text));
-      b.append(icon(ICONS_BY_NEWS(n.type), 2), text);
+      // 누가 전한 소식이면 그 사람의 얼굴을, 아니면 종류 아이콘을 앞에 둔다
+      b.append(n.speaker ? speakerPortrait(n.speaker, 32) : icon(ICONS_BY_NEWS(n.type), 2), text);
       this.push(n.id, b);
     }
     const rest = fresh.length - TOAST.max;
