@@ -35,8 +35,8 @@ export const GUN_SHAPE: Record<GunClass, GunShape> = {
   mg: { crack: 0.04, bright: 0.82, body: 0.13, subHz: 112, sub: 0.14, subGain: 0.95, tail: 0.26, tailGain: 0.14, dur: 0.38 },
   shotgun: { crack: 0.07, bright: 0.7, body: 0.28, subHz: 92, sub: 0.22, subGain: 1, tail: 0.55, tailGain: 0.22, dur: 0.72 },
   sniper: { crack: 0.03, bright: 1.3, body: 0.2, subHz: 125, sub: 0.18, subGain: 0.9, tail: 1.05, tailGain: 0.28, dur: 1.2 },
-  // 기갑병의 기관포 (18 문서 5절): 기관총보다 어둡고 낮고 굵다. 초당 8발이라 잔향은 짧게
-  cannon: { crack: 0.05, bright: 0.5, body: 0.15, subHz: 78, sub: 0.17, subGain: 1, tail: 0.2, tailGain: 0.1, dur: 0.34 },
+  // 기갑병의 기관포 (18 문서 5절): 기관총보다 어둡고 낮고 굵다. 초당 8~10발이 이어지므로 셋이 겹쳐도 다 들어가게 짧게
+  cannon: { crack: 0.05, bright: 0.5, body: 0.14, subHz: 78, sub: 0.15, subGain: 1, tail: 0.13, tailGain: 0.1, dur: 0.23 },
 };
 
 /** 어택: 첫 수 ms 의 파열. 단계마다 음색 계열이 다르다 */

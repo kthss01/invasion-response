@@ -136,7 +136,7 @@ const sniper = (tier: Tier): SoundDef => gun('sniper', tier, 0.45, IMPORTANT, 2)
 const mgShot = (tier: Tier): SoundDef => gun('mg', tier, 0.28, { maxVoices: 4, minInterval: 0.035, priority: 1 }, 3);
 
 /** 기갑병의 기관포 (18 문서 5절). 0.12초마다 한 발이 이어지므로 셋까지만 겹친다 */
-const mechCannon = (tier: Tier): SoundDef => gun('cannon', tier, 0.27, { maxVoices: 3, minInterval: 0.05, priority: 1 }, 3);
+const mechCannon = (tier: Tier): SoundDef => gun('cannon', tier, 0.22, { maxVoices: 3, minInterval: 0.05, priority: 1 }, 3);
 
 /** 착탄 (결정 52): 맞은 대상의 재질 */
 function hitDef(m: HitMaterial, gain: number): SoundDef {
