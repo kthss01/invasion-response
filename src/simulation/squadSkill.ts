@@ -204,15 +204,17 @@ function wedge(state: RunState, a: number, r: number): void {
 
 // ─── 방전 폭풍 (전격) ───────────
 
-/** 활동 중인 대원마다 번개 한 줄기가 뻗어, 차례로 한 번씩 가까운 다음 적에게 옮겨 붙는다. 한 적은 한 번만 맞는다. 닿을 적이 없으면 나타날 때까지 기다린다 */
+/** 활동 중인 대원마다 번개 한 줄기가 뻗어, 차례로 한 번씩 가까운 다음 적에게 옮겨 붙는다. 한 적은 한 번만 맞는다. 닿을 적이 없으면 나타날 때까지 기다린다.
+ * 전술을 고를 때만 나가 짧은 대기 시간이 뜻이 없으므로, 정예 분대(누적 레벨 10)는 그 몫만큼 더 번진다 */
 function castStorm(state: RunState, run: SquadSkillRun, r: number): void {
   if (!run.pending) return;
   const c = SQUAD_SKILL.storm;
+  const targets = Math.round(c.targets[r] / squadPerks(state.launch.squadPlan!.level).cooldownMul);
   const bolts = state.squad.filter((s) => s.state === 'active').map((s) => ({ x: s.x, y: s.y, reach: c.first, points: [s.x, s.y] }));
   const hit = new Set<Enemy>();
-  for (let live = bolts; live.length > 0 && hit.size < c.targets[r]; ) {
+  for (let live = bolts; live.length > 0 && hit.size < targets; ) {
     live = live.filter((b) => {
-      const e = hit.size < c.targets[r] ? nearest(state, b.x, b.y, b.reach, hit) : null;
+      const e = hit.size < targets ? nearest(state, b.x, b.y, b.reach, hit) : null;
       if (!e) return false;
       hit.add(e);
       b.points.push(e.x, e.y);

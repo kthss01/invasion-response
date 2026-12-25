@@ -247,6 +247,13 @@ describe('방전 폭풍 (전격)', () => {
     });
   });
 
+  it('정예 분대(누적 레벨 10)는 대기 시간이 주는 대신 번개가 3분의 1 더 번진다', () => {
+    const s = ready('storm', 3, { squadPlan: plan('storm', 10) });
+    line(s, 80);
+    reach(s, 2);
+    expect(only(play(s, 1 / 60), 'enemyHit')).toHaveLength((c.targets[2] * 4) / 3);
+  });
+
   it('쿨다운 중에 오른 레벨은 하나만 기억했다가 쓴다', () => {
     const s = ready('storm');
     line(s, 12);
