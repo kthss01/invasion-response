@@ -42,6 +42,7 @@
 .debrief-scene {
   position: relative;
   height: calc(var(--db-art) + var(--db-cap));
+  margin-block: 0;
   overflow: hidden;
   border: 1px solid var(--edge-1);
   background: linear-gradient(180deg, #070c13, #0f1b29 55%, #121e2b);
@@ -155,8 +156,8 @@
 }
 
 .dbs-fig.fate-kia .dbs-name {
-  color: var(--ink-3);
-  text-decoration: line-through var(--c-risk);
+  color: var(--ink-2);
+  box-shadow: 0 1px 0 var(--c-risk);
 }
 
 /* 아래 줄을 가리키면 그 대원이 밝아진다 */
@@ -305,7 +306,7 @@
 .debrief-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -314,8 +315,8 @@
   grid-template-columns: minmax(210px, 1fr) 138px 56px 84px 48px 54px minmax(200px, 1.2fr);
   align-items: center;
   gap: 4px 10px;
-  min-height: 74px;
-  padding: 4px 10px 4px 6px;
+  min-height: 72px;
+  padding: 3px 10px 3px 6px;
   border: 1px solid var(--edge-1);
   border-left: 4px solid var(--edge-2);
   background: var(--surface-1);
@@ -381,8 +382,8 @@
 }
 
 .debrief-row.kia .debrief-names strong {
-  color: var(--ink-3);
-  text-decoration: line-through 2px rgba(255, 102, 104, 0.85);
+  /* 이름은 지우지 않는다: 읽혀야 추모가 된다 */
+  color: var(--ink-2);
 }
 
 .debrief-job {
@@ -489,6 +490,7 @@
 .debrief-fate .debrief-cause {
   font-size: var(--fs-small);
   line-height: 1.25;
+  word-break: keep-all;
   color: var(--ink-2);
 }
 
@@ -617,8 +619,8 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  margin: 2px 0;
-  padding: 6px 8px;
+  margin: 0 0 2px;
+  padding: 3px 8px 3px 3px;
   border: 1px solid var(--edge-2);
   background: var(--surface-0);
 }

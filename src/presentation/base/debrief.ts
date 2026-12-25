@@ -590,7 +590,7 @@ function squadSection(view: DebriefView): HTMLElement | null {
       const box = el('div', 'debrief-unlock');
       const perk = perkArt(def, q.specialty, q.emblem, box);
       const text = el('div', 'debrief-unlock-text');
-      text.append(el('span', 'debrief-unlock-tag', `누적 레벨 ${def.level} — ${perk.tag ?? '새 혜택'}`), el('strong', undefined, perk.title), el('span', undefined, perk.text));
+      text.append(el('span', 'debrief-unlock-tag', `레벨 ${def.level} · ${perk.tag ?? '새 혜택'}`), el('strong', undefined, perk.title), el('span', undefined, perk.text));
       box.append(perk.art, text);
       sec.append(box);
     }
