@@ -8,6 +8,7 @@ import { AbilityPulse } from './abilityPulse';
 import { blast, flashBang, kill, shoveWave, smallKill, type KillInfo } from './blastFx';
 import { BossFx } from './bossFx';
 import { Callouts } from './callout';
+import { ClassFx, setActiveClassFx, shotStyle } from './classFx';
 import { gearFx } from '../gearView';
 import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { BIG_DAMAGE, DamageNumbers } from './damageNumbers';
@@ -33,6 +34,8 @@ export class CombatFx {
   readonly ability = new AbilityPulse(this.kit);
   /** 능력 이름표: 병과·기갑·감응·분대 스킬·지휘 명령이 함께 쓴다 */
   readonly callouts = new Callouts();
+  /** 병과 능력의 전장 그림과 이름표 (classFx.ts) */
+  readonly classes = new ClassFx(this.kit, this.callouts);
   private state: RunState | null = null;
   private family: CrowdFamily = 'vanguard';
   /** 마지막으로 그린 순간의 적 배열. 그 뒤에 죽은 적의 외형·크기를 여기서 찾는다 */
@@ -52,6 +55,7 @@ export class CombatFx {
     this.status.clear();
     this.ability.clear();
     this.callouts.clear();
+    this.classes.clear();
     this.state = null;
     this.enemies = [];
     this.crit = false;
@@ -82,6 +86,7 @@ export class CombatFx {
     let sparks = 0;
     let kills = 0;
     for (const ev of events) {
+      this.classes.note(ev, this.state);
       switch (ev.type) {
         case 'critHit':
           this.crit = true;
@@ -179,7 +184,10 @@ export class CombatFx {
           if (kit.visible(ev.x, ev.y, 0)) this.weapon.fired('rifle', 'conventional', -1, ev.x, ev.y, ev.dirX, ev.dirY);
           break;
         case 'soldierFired':
-          this.weapon.fired(ev.kind, this.state?.squad[ev.index]?.tier ?? 'conventional', ev.index, ev.x, ev.y, ev.dirX, ev.dirY);
+          {
+            const s = this.state?.squad[ev.index];
+            this.weapon.fired(ev.kind, s?.tier ?? 'conventional', ev.index, ev.x, ev.y, ev.dirX, ev.dirY, s && s.abilityStates.length > 0 ? shotStyle(s) : null);
+          }
           break;
         case 'bossDash':
           this.boss.dashed();
@@ -220,6 +228,7 @@ export class CombatFx {
           gearFx(kit, ev);
       }
     }
+    this.classes.endBatch();
   }
 
   private killInfo(ev: { kind: Enemy['kind']; explosive?: boolean }, e: Enemy | null): KillInfo {
@@ -243,6 +252,7 @@ export class CombatFx {
     this.boss.update(dt);
     this.status.update(dt, this.state);
     this.ability.update(dt, this.state);
+    this.classes.update(dt);
     this.callouts.update(dt);
     const shake = this.kit.shake;
     this.kit.shake = 0;
@@ -263,13 +273,17 @@ export class CombatFx {
     this.weapon.track(state);
     this.boss.track(state);
     this.status.track(state);
+    this.classes.track(state);
+    setActiveClassFx(this.classes);
     this.kit.drawGround(ctx);
     this.status.drawGround(ctx, state, state.time);
+    this.classes.drawGround(ctx, state);
   }
 
   /** 탄 궤적·명중·처치·폭발. 적 탄과 조준 예고(objectiveView)보다 먼저 그려 예고를 가리지 않는다 */
   drawMid(ctx: CanvasRenderingContext2D, state: RunState): void {
     this.weapon.drawTrails(ctx, state);
+    this.classes.drawMid(ctx);
     this.kit.drawAir(ctx);
     this.status.drawEnemies(ctx, state, state.time);
   }
@@ -284,7 +298,7 @@ export class CombatFx {
   }
 
   counts() {
-    return { ...this.kit.counts(), texts: this.numbers.items.length, beams: this.weapon.beams.length, cones: this.weapon.cones.length };
+    return { ...this.kit.counts(), class: this.classes.counts(), callouts: this.callouts.items.length, texts: this.numbers.items.length, beams: this.weapon.beams.length, cones: this.weapon.cones.length };
   }
 }
 

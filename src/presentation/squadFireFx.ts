@@ -106,28 +106,23 @@ function syncTime(state: RunState): void {
 
 function strokeTracer(ctx: CanvasRenderingContext2D, tx: number, ty: number, hx: number, hy: number, tier: WeaponTier, alpha: number): void {
   const fx = TIER_FX[tier] ?? TIER_FX.conventional;
-  ctx.globalAlpha = alpha;
-  ctx.lineCap = 'round';
-  const glow = ctx.createLinearGradient(tx, ty, hx, hy);
-  glow.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  glow.addColorStop(1, fx.glow);
-  ctx.strokeStyle = glow;
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(tx, ty);
-  ctx.lineTo(hx, hy);
-  ctx.stroke();
-  const core = ctx.createLinearGradient(tx, ty, hx, hy);
-  core.addColorStop(0, 'rgba(255, 255, 255, 0)');
-  core.addColorStop(0.6, fx.round);
-  core.addColorStop(1, fx.core);
-  ctx.strokeStyle = core;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(tx, ty);
-  ctx.lineTo(hx, hy);
-  ctx.stroke();
-  ctx.lineCap = 'butt';
+  // 꼬리에서 머리로 갈수록 밝고 굵다. 전투 중 그라데이션은 처음 쓸 때 끊기므로 세 토막으로 나눠 긋는다
+  const at = (k: number): [number, number] => [tx + (hx - tx) * k, ty + (hy - ty) * k];
+  for (const [from, to, width, color, a] of [
+    [0, 0.45, 2, fx.glow, 0.45],
+    [0.45, 0.8, 4, fx.glow, 1],
+    [0.8, 1, 6, fx.glow, 1],
+    [0.3, 0.8, 1.5, fx.round, 1],
+    [0.8, 1, 2.5, fx.core, 1],
+  ] as const) {
+    ctx.globalAlpha = alpha * a;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(...at(from));
+    ctx.lineTo(...at(to));
+    ctx.stroke();
+  }
   ctx.globalAlpha = 1;
 }
 
