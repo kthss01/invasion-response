@@ -132,6 +132,7 @@ const GROUPS: readonly [string, RegExp][] = [
   ['총성', /^fire_/],
   ['기갑병', /^mech_/],
   ['감응병', /^psi_/],
+  ['통제체의 정신 공격', /^mind_/],
   ['병과 능력', /^(class_|ability_)/],
   ['분대 스킬·지휘', /^(squad_(?!heal)|order_|command_)/],
   ['명중·처치·폭발', /^(hit|enemy_death|explosion|crit|kill)/],

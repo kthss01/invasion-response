@@ -607,6 +607,69 @@ const MECH_SOUNDS = {
   },
 } satisfies Record<string, SoundDef>;
 
+// ─── 외계인의 정신 공격 (통제체, 03 3.6.4) ───
+// 감응병과 헷갈리지 않게 각진 파형과 지직임을 쓴다 (연결선·보스 연결과 같은 재료). 목소리처럼 들리는 울림은 쓰지 않는다
+
+/** 예고음의 박동이 울리는 때(초). 간격이 좁아지다 1.2초(balance.controller.aimTime)에 명중한다 */
+const MIND_BEATS = [0, 0.36, 0.64, 0.85, 1.01, 1.12] as const;
+
+const MIND_SOUNDS = {
+  /** 노리는 중: 반음으로 부딪치는 낮은 두 줄이 차오르고, 그 위의 박동이 빨라진다. 끊기면 key 로 멈춘다 */
+  mind_aim: {
+    bus: 'sfx',
+    dur: 1.2,
+    gain: 0.46,
+    policy: { maxVoices: 1, minInterval: 0.3, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 147, f2: 294, dur: 1.18, gain: 0.16, attack: 0.7, lp: 1100 });
+      tone(c, out, { type: 'square', f: 156, f2: 311, dur: 1.18, gain: 0.13, attack: 0.7, lp: 1100 });
+      noise(c, out, { dur: 1.15, gain: 0.3, filter: 'bandpass', f: 900, f2: 2600, q: 3, crackle: 45, attack: 0.8 });
+      MIND_BEATS.forEach((t, i) => {
+        tone(c, out, { type: 'square', t, f: 392 + i * 52, f2: 370 + i * 52, dur: 0.1, gain: 0.26 + i * 0.03, attack: 0.004, lp: 2800 });
+        tone(c, out, { t, f: 98, f2: 60, dur: 0.12, gain: 0.22 });
+      });
+    },
+  },
+  /** 맞음: 각진 음이 두 옥타브 넘게 꺾여 떨어지고 낮은 쿵 뒤에 지직임이 남는다 */
+  mind_struck: {
+    bus: 'sfx',
+    dur: 0.6,
+    gain: 0.46,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 988, f2: 147, dur: 0.34, gain: 0.35, attack: 0.003, lp: 2600 });
+      tone(c, out, { type: 'square', f: 1047, f2: 156, dur: 0.34, gain: 0.25, attack: 0.003, lp: 2600 });
+      tone(c, out, { f: 130, f2: 42, dur: 0.3, gain: 0.8 });
+      noise(c, out, { t: 0.05, dur: 0.5, gain: 0.5, filter: 'bandpass', f: 2200, f2: 800, q: 2, crackle: 55 });
+    },
+  },
+  /** 의지로 버팀: 같은 꺾임이 반에서 막히고 단단한 두 음이 올라선다 */
+  mind_resisted: {
+    bus: 'sfx',
+    dur: 0.42,
+    gain: 0.46,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 2 },
+    render: (c, out) => {
+      tone(c, out, { type: 'square', f: 988, f2: 494, dur: 0.1, gain: 0.28, attack: 0.003, lp: 2400 });
+      metalClick(c, out, 0.09, 0.4, { f: 1900, body: 300, ring: 1.2 });
+      tone(c, out, { type: 'triangle', t: 0.1, f: 392, dur: 0.14, gain: 0.4, attack: 0.005 });
+      tone(c, out, { type: 'triangle', t: 0.18, f: 587, dur: 0.22, gain: 0.45, attack: 0.005 });
+    },
+  },
+  /** 예고를 끊어 냄: 차오르던 음이 툭 꺼지며 지직거린다. 분대가 얻은 것이므로 짧고 또렷하게 */
+  mind_cancelled: {
+    bus: 'sfx',
+    dur: 0.34,
+    gain: 0.44,
+    policy: { maxVoices: 2, minInterval: 0.2, priority: 1 },
+    render: (c, out) => {
+      noise(c, out, { dur: 0.05, gain: 0.7, filter: 'bandpass', f: 2800, q: 1.5 });
+      tone(c, out, { type: 'square', f: 440, f2: 82, dur: 0.26, gain: 0.4, attack: 0.003, lp: 1600 });
+      noise(c, out, { t: 0.04, dur: 0.26, gain: 0.45, filter: 'bandpass', f: 1800, f2: 600, q: 2, crackle: 40 });
+    },
+  },
+} satisfies Record<string, SoundDef>;
+
 // ─── 감응병 (18 문서 6절) ───
 
 /** 감응이 나가는 순간의 공통 머리: 유리 한 번과 짧게 부푸는 두 음 */
@@ -842,6 +905,7 @@ export const SKILL_SOUNDS = {
   ...SQUAD_SOUNDS,
   ...COMMAND_SOUNDS,
   ...MECH_SOUNDS,
+  ...MIND_SOUNDS,
   ...PSI_SOUNDS,
   ...CLASS_SOUNDS,
 } satisfies Record<string, SoundDef>;

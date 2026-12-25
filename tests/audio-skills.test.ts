@@ -5,6 +5,7 @@ import { AudioEngine, MIX, type EngineDeps } from '../src/audio/engine';
 import { ABILITY_SOUND, CLASS_FX_SOUND, HANDLED_EVENTS, ORDER_SOUND, PSI_SOUND, RunAudioDirector, SILENT_EVENTS, SQUAD_SKILL_SOUND, type AudioEventLike, type RunView, type SoldierView } from '../src/audio/eventMap';
 import { GUN_SHAPE } from '../src/audio/impact';
 import { SOUNDS, type SoundDef, type SoundId } from '../src/audio/sounds';
+import { BALANCE } from '../src/content/balance';
 import { COMMAND_ORDER_LIST } from '../src/content/commandOrders';
 import { PSI_ABILITIES } from '../src/content/psi';
 import { SQUAD_SPECIALTIES } from '../src/content/squadSpecialties';
@@ -225,7 +226,45 @@ describe('감응병의 소리 (18 문서 6절)', () => {
     const psi = (Object.keys(SOUNDS) as SoundId[]).filter((id) => id.startsWith('psi_'));
     expect(psi.length).toBeGreaterThanOrEqual(13);
     for (const id of psi) for (const t of waves(id)) expect(['sine', 'triangle'], id).toContain(t);
-    for (const id of ['link_formed', 'link_broken', 'boss_link'] as const) expect(waves(id), id).toContain('square');
+    for (const id of ['link_formed', 'link_broken', 'boss_link', 'mind_aim', 'mind_struck', 'mind_resisted', 'mind_cancelled'] as const) expect(waves(id), id).toContain('square');
+  });
+});
+
+describe('통제체의 정신 공격 (03 3.6.4)', () => {
+  const aim: AudioEventLike = { type: 'mindAim', id: 7, x: 300, y: 0, target: 1 };
+  const squad = squadOf({}, { x: -300 });
+  /** 예고를 낸 다음 틱에 events 가 왔을 때 */
+  const after = (...events: AudioEventLike[]) => {
+    const d = new RunAudioDirector();
+    expect(d.update(view({ squad, events: [aim] })).sounds).toMatchObject([{ id: 'mind_aim', key: 'mind:7' }]);
+    return d.update(view({ squad, events }));
+  };
+
+  it('예고음은 예고 시간과 길이가 같고, 통제체 쪽에서 난다', () => {
+    expect(def('mind_aim').dur).toBeCloseTo(BALANCE.controller.aimTime, 2);
+    expect(sounds([aim], { squad })[0].pan!).toBeGreaterThan(0);
+  });
+
+  it('맞으면 맞은 대원 쪽에서, 버티면 다른 소리로 난다. 예고음은 끊는다', () => {
+    const hit = after({ type: 'mindStruck', id: 7, target: 1, duration: 4, resisted: false });
+    expect(hit.sounds.map((s) => s.id)).toEqual(['mind_struck']);
+    expect(hit.sounds[0].pan!).toBeLessThan(0);
+    expect(hit.stops).toEqual(['mind:7']);
+    expect(after({ type: 'mindStruck', id: 7, target: 1, duration: 0, resisted: true }).sounds.map((s) => s.id)).toEqual(['mind_resisted']);
+  });
+
+  it('끊어 내면 예고음이 멎고 끊긴 소리가 난다. 연막은 부드럽게, 대원이 쓰러져 멈춘 것은 알리지 않는다', () => {
+    const [dmg, smoke, target] = ['damage', 'smoke', 'target'].map((reason) => after({ type: 'mindCancelled', id: 7, reason }));
+    for (const o of [dmg, smoke, target]) expect(o.stops).toEqual(['mind:7']);
+    expect(dmg.sounds.map((s) => s.id)).toEqual(['mind_cancelled']);
+    expect(dmg.sounds[0].pan!).toBeGreaterThan(0);
+    expect(smoke.sounds[0].gain!).toBeLessThan(dmg.sounds[0].gain!);
+    expect(target.sounds).toEqual([]);
+  });
+
+  it('노리던 통제체가 죽으면 예고음이 멎는다. 다른 적이 죽으면 그대로다', () => {
+    expect(after({ type: 'enemyKilled', id: 7, kind: 'chaser', x: 0, y: 0 }).stops).toEqual(['mind:7']);
+    expect(after({ type: 'enemyKilled', id: 8, kind: 'chaser', x: 0, y: 0 }).stops).toEqual([]);
   });
 });
 
