@@ -1036,6 +1036,16 @@
   .sq-acts button + button {
     border-left: 1px solid var(--edge-2);
   }
+  /* 쉬는 까닭과 피로가 함께 붙으면 옆 대원을 덮는다: 위로 쌓는다 */
+  .sq-flags {
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px;
+  }
+  .sq-flags > * {
+    align-self: center;
+  }
 }
 @media (max-width: 760px) {
   .sq-line {

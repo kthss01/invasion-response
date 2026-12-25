@@ -6,6 +6,7 @@ import './squads.css';
 import { COMMAND } from '../../content/commandOrders';
 import { RANK_NAMES } from '../../content/content';
 import { FATIGUE } from '../../content/fatigue';
+import { recordRole } from '../../content/roles';
 import { SQUAD_LEVEL_MAX, SQUAD_POINTS, squadLevelProgress } from '../../content/squadLevels';
 import { SQUAD_SPECIALTIES, findSquadSpecialty } from '../../content/squadSpecialties';
 import { SQUAD_EMBLEMS, SQUAD_ROSTER } from '../../content/squads';
@@ -350,7 +351,8 @@ function commandPanel(vm: BaseViewModel, squad: SquadView, perks: SortiePerks, l
     const text = el('div', 'sq-cmd-id');
     const name = el('span', 'sq-name');
     name.append(rankBadge(s.rank), el('strong', undefined, s.name));
-    text.append(name, el('span', 'sq-job', `${jobName(s)} · ${RANK_NAMES[s.rank]}`));
+    // 명령은 직업(기갑 > 감응 > 병과)을 따른다. 감응병은 병과 대신 감응병으로 적어 명령이 왜 감응 쪽인지 알게 한다
+    text.append(name, el('span', 'sq-job', `${recordRole(s) === 'psi' ? '감응병' : jobName(s)} · ${RANK_NAMES[s.rank]}`));
     // 얼굴 옆에 그 장교가 내리는 명령의 장면. 이 칸을 가리키면 움직인다
     who.append(text, sceneCanvas(cmd.order.id, box, { small: true }));
     box.append(who);
