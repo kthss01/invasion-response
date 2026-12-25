@@ -201,6 +201,8 @@ export interface SoldierFx {
   frenzyExtra?: number;
   /** 가속 사격 (결정 54): 쉬지 않고 쏜 정도 0~1 */
   sustain?: number;
+  /** 탄막 (18 문서 1.1): 훑는 부채꼴의 가운데 방향(rad). 지금 총구가 향하는 곳은 abilities.ts sweepAngle */
+  sweep?: number;
 }
 
 /** 중화기병 로켓 능력 효과 (부식·충격·불길) */

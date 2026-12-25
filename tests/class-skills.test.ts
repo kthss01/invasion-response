@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import { InteriorBuilder } from '../src/interior/layout';
-import { abilityState, updateAbilities, type ClassFxEvent, type ClassFxKind } from '../src/simulation/abilities';
+import { abilityState, sweepAngle, updateAbilities, type ClassFxEvent, type ClassFxKind } from '../src/simulation/abilities';
 import { spawnChapterBoss } from '../src/simulation/chapterThreats';
 import { CoverField } from '../src/simulation/cover';
 import { storyLaunch } from '../src/simulation/launch';
-import { step } from '../src/simulation/simulation';
+import { setMoveInput, step } from '../src/simulation/simulation';
 import { damageSoldier, squadSpeed } from '../src/simulation/squad';
 import { createRunState, type RunState } from '../src/simulation/state';
 import type { DeployedSoldier } from '../src/squad/contract';
@@ -273,6 +273,141 @@ describe('버티기', () => {
       damageSoldier(s, m, 20);
     }
     expect(m.state).toBe('downed');
+  });
+});
+
+describe('예비 로켓', () => {
+  const heavy = (): DeployedSoldier => soldier({ classId: 'heavy', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_extra_rocket'] });
+  /** (dx, dy) 둘레에 적 n 마리 */
+  const cluster = (s: RunState, dx: number, dy: number, n: number): void => {
+    for (let i = 0; i < n; i++) addEnemy(s, 'chaser', s.squad[0].x + dx + (i % 3) * 26, s.squad[0].y + dy + Math.floor(i / 3) * 26).hp = 1e6;
+  };
+  /** 로켓을 쏘게 하고 로켓마다 날아가는 각도 */
+  const fire = (s: RunState): number[] => {
+    s.squad[0].kitTimer = 0;
+    for (let i = 0; i < 12 && !s.projectiles.some((p) => p.kind === 'rocket'); i++) step(s);
+    return s.projectiles.filter((p) => p.kind === 'rocket').map((p) => Math.atan2(p.vy, p.vx));
+  };
+
+  it('두 번째 로켓은 첫 폭발 밖의 다음 밀집 지점으로 간다', () => {
+    const s = start([heavy()]);
+    cluster(s, 260, 0, 9);
+    cluster(s, 0, 260, 6);
+    const angles = fire(s);
+    expect(angles).toHaveLength(2);
+    expect(Math.abs(angles[0])).toBeLessThan(0.3);
+    expect(angles[1]).toBeGreaterThan(1.2);
+    const [fx] = shown(s, 'nextRocket');
+    expect(fx.radius).toBe(BALANCE.classKits.rocket.radius);
+    expect(Math.atan2(fx.ty - fx.y, fx.tx - fx.x)).toBeCloseTo(angles[1], 6);
+  });
+
+  it('다른 밀집 지점이 없거나 적이 모자라면 나란히 쏜다', () => {
+    for (const second of [0, 4]) {
+      const s = start([heavy()]);
+      cluster(s, 260, 0, 9);
+      cluster(s, 0, 260, second);
+      const angles = fire(s);
+      expect(angles).toHaveLength(2);
+      expect(angles[1] - angles[0]).toBeCloseTo(0.18, 6);
+      expect(shown(s, 'nextRocket')).toHaveLength(0);
+    }
+  });
+});
+
+describe('탄막', () => {
+  const SEC = 2;
+  const gunner = (abilities: string[], b = calm()): RunState => {
+    const s = start([soldier({ classId: 'heavy', rank: 7, aim: 100, abilities, loadout: { weaponTier: 'conventional', gun: 'lmg', armor: 'armor_basic', items: [] } })], { b });
+    s.squad[0].kitTimer = 1e9;
+    return s;
+  };
+  const angles = (s: RunState): number[] => s.events.filter((e) => e.type === 'soldierFired').map((e) => Math.atan2(e.dirY, e.dirX));
+
+  it('표적을 가운데 두고 좌우로 한 번씩 훑으며 두 배로 쏘고 탄을 쓰지 않는다', () => {
+    const shots = (abilities: string[]): { s: RunState; fired: number[]; used: number } => {
+      const s = gunner(abilities);
+      const m = s.squad[0];
+      m.fireTimer = 0;
+      m.spin = 1;
+      addEnemy(s, 'brute', m.x + 200, m.y).hp = 1e9;
+      const ammo = m.ammo;
+      run(s, SEC);
+      return { s, fired: angles(s), used: ammo - m.ammo };
+    };
+    const plain = shots([]);
+    const sweep = shots(['heavy_suppress']);
+    expect(plain.used).toBe(plain.fired.length);
+    expect(sweep.used).toBeLessThanOrEqual(1); // 마지막 틱의 보통 사격
+    expect(sweep.fired.length / plain.fired.length).toBeCloseTo(FX.suppress.fireRateMul, 0);
+    expect(Math.max(...sweep.fired)).toBeGreaterThan(FX.suppress.arc * 0.95);
+    expect(Math.min(...sweep.fired)).toBeLessThan(-FX.suppress.arc * 0.95);
+    expect(Math.max(...sweep.fired.map(Math.abs))).toBeLessThanOrEqual(FX.suppress.arc + 1e-9);
+    expect(shown(sweep.s, 'sweep')).toMatchObject([{ index: 0, arc: FX.suppress.arc, sec: SEC, radius: BALANCE.squadWeapons.mg.range }]);
+    expect(triggered(sweep.s, 'heavy_suppress')).toBe(1);
+  });
+
+  it('끝나면 표적을 똑바로 쏘고, 10초마다 다시 훑는다', () => {
+    const s = gunner(['heavy_suppress']);
+    const m = s.squad[0];
+    m.magazine = m.ammo = 1e6;
+    addEnemy(s, 'brute', m.x + 200, m.y).hp = 1e9;
+    run(s, SEC + 0.1);
+    expect(sweepAngle(s, m)).toBeNull();
+    s.events.length = 0;
+    run(s, 7.5);
+    expect(angles(s).every((a) => Math.abs(a) < 1e-6)).toBe(true);
+    run(s, 1);
+    expect(triggered(s, 'heavy_suppress')).toBe(1);
+  });
+
+  it('가운데 방향은 새 표적 쪽으로 천천히 돈다', () => {
+    const s = gunner(['heavy_suppress']);
+    const m = s.squad[0];
+    const first = addEnemy(s, 'chaser', m.x + 200, m.y);
+    first.hp = 1e9;
+    run(s, 0.2);
+    first.alive = false;
+    addEnemy(s, 'chaser', m.x, m.y + 200).hp = 1e9;
+    run(s, 0.5);
+    expect(m.fx.sweep).toBeGreaterThan(0.4);
+    expect(m.fx.sweep).toBeLessThan(0.6 * FX.suppress.turnPerSec);
+  });
+
+  it('표적이 없으면 아껴 두고, 쓰러지면 멈춘다', () => {
+    const s = gunner(['heavy_suppress']);
+    run(s, 1);
+    expect(triggered(s, 'heavy_suppress')).toBe(0);
+    addEnemy(s, 'brute', s.squad[0].x + 200, s.squad[0].y).hp = 1e9;
+    run(s, 0.3);
+    expect(triggered(s, 'heavy_suppress')).toBe(1);
+    damageSoldier(s, s.squad[0], 1e9);
+    const fired = angles(s).length;
+    run(s, 1);
+    expect(angles(s).length).toBe(fired);
+  });
+});
+
+describe('거치 사격', () => {
+  it('걸으면서도 멈춰 거치했을 때만큼 자주, 세게 쏜다', () => {
+    const walking = (abilities: string[], move: boolean): { shots: number; damage: number } => {
+      const s = start([soldier({ classId: 'heavy', rank: 7, aim: 100, abilities, loadout: { weaponTier: 'conventional', gun: 'hmg', armor: 'armor_basic', items: [] } })], {
+        b: calm((b) => (b.squadWeapons.hmg!.damage = 50)),
+      });
+      const m = s.squad[0];
+      m.kitTimer = 1e9;
+      m.stillTime = 10;
+      m.spin = 1;
+      if (move) setMoveInput(s, -1, 0);
+      addEnemy(s, 'brute', m.x + 100, m.y).hp = 1e9;
+      run(s, 2);
+      return { shots: s.events.filter((e) => e.type === 'soldierFired').length, damage: Math.max(...s.projectiles.map((p) => p.damage)) };
+    };
+    const still = walking(['heavy_braced'], false);
+    expect(walking(['heavy_braced'], true)).toEqual(still);
+    const plain = walking([], true);
+    expect(plain.shots).toBeLessThan(still.shots);
+    expect(plain.damage * BALANCE.squadWeapons.hmg!.brace!.damageMul).toBeCloseTo(still.damage, 6);
   });
 });
 

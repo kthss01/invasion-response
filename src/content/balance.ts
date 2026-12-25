@@ -634,7 +634,7 @@ export const BALANCE = {
     enemiesNearCount: 3,
     enemyCloseRadius: 120,
     woundedAllyRadius: 220,
-    massEnemiesCount: 25,
+    massEnemiesCount: 80, // 일제 포격 (18 문서 1.1): 25이던 때는 첫 무리에 써 버렸다
     rangedThreatCount: 3,
     /** 조건 판정 주기 (틱). 대원 index 로 엇갈려 판정 비용을 나눈다 */
     checkEveryTicks: 6,
@@ -644,8 +644,8 @@ export const BALANCE = {
     dash: { closeQuartersCooldown: 8, speedBonus: 0.15, dist: 100 },
     /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
     spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
-    /** 일제 포격: durationSec 동안 rockets 발 */
-    barrage: { rockets: 6 },
+    /** 일제 포격: durationSec 동안 rockets 발. 적이 massEnemiesCount 에 못 미쳐도 분대 체력이 hpBelow 이하면 적 lowCount 부터 쓴다 [잠정] */
+    barrage: { rockets: 6, hpBelow: 0.5, lowCount: 25 },
     /**
      * 제압 사격: 기관총에 맞은 적 sec 동안 이동 ×slowMul. 기관총 기본 제압(×0.8, 12.8)과 겹치지 않고 강한 쪽이라,
      * 예전 ×0.75·1초는 기본과 거의 같았다 (2026-12-23 level-design: 예비 로켓보다 13.7%p 낮음) → ×0.55·1.5초 [잠정]
@@ -692,7 +692,9 @@ export const BALANCE = {
     frenzy: { perKillSec: 0.5, maxExtraSec: 3 },
     /** 결정 54 중화기: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막(원거리 적 조준 막기) [잠정] */
     spinUp: { rampSec: 2, maxBonus: 0.3, graceSec: 0.5 },
-    suppress: { sec: 1.5 },
+    // 탄막 (18 문서 1.1): 맞은 원거리 적은 sec 동안 조준하지 못한다. 발동하면 표적을 가운데 두고 좌우 arc(rad)씩 훑으며 연사 ×fireRateMul.
+    // 가운데 방향은 초당 turnPerSec(rad)까지만 표적을 따라가, 표적이 자주 바뀌는 무리 속에서도 부채꼴이 흔들리지 않는다 [잠정]
+    suppress: { sec: 1.5, fireRateMul: 2, arc: 0.45, turnPerSec: 1.5 },
     /** 결정 54 저격: 경직탄(맞고 살아남은 적 정지), 엄호 경계 반경은 enemyCloseRadius [잠정] */
     stagger: { sec: 1 },
     /** 보호 장막: 분대 HP 비율 hpBelow 이하 */
@@ -727,7 +729,7 @@ export const BALANCE = {
     heavy_ammo_belt: { magazineMul: 1.2, reloadMul: 0.65 }, // 기관총 탄창 +20%, 장전 −35% (07 개정)
     // 결정 54: 단순 수치 능력(강인함·보강 판·광폭 사격 연사·긴 연사·빠른 손·방벽 자세·신속 장전)은 행동형 능력으로 바꿨다 (abilityFx).
     support_ammo_share: { ammoShare: 1 },
-    heavy_braced: { spreadMul: 0.6 }, // 기관총 퍼짐 ×0.6, 중기관총 거치 대기 0초 (weapons.ts)
+    heavy_braced: { spreadMul: 0.6 }, // 기관총 퍼짐 ×0.6, 걸으면서도 거치 (weapons.ts isBraced)
     sniper_pierce: { pierce: 1 },
     sniper_far_sight: { rangeMul: 1.2 },
     sniper_steady_hand: { aim: 10 }, // 이동 중 퍼짐 증가 없음 (weapons.ts aimSpread)

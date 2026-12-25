@@ -157,7 +157,8 @@ describe('이동 중 퍼짐·거치 사격 (12.3)', () => {
     expect(aimSpread(s, s.squad[1])).toBeCloseTo(still[1], 9);
   });
 
-  it('중기관총은 멈춘 지 0.5초 뒤 거치(퍼짐 절반), 거치 사격 능력이면 대기 없음', () => {
+  // 18 문서 1.1: 거치 사격은 "대기 없음"에서 "걸으면서도 거치"로 바뀌었다
+  it('중기관총은 멈춘 지 0.5초 뒤 거치(퍼짐 절반), 거치 사격 능력이면 걸으면서도 거치', () => {
     const s = squadRun(quietBalance(), [armed({ classId: 'heavy', gun: 'hmg', aim: 50, id: 'a' }), armed({ classId: 'heavy', gun: 'hmg', aim: 50, abilities: ['heavy_braced'], id: 'b' })]);
     const at = (still: number) => {
       for (const m of s.squad) m.stillTime = still;
@@ -169,6 +170,7 @@ describe('이동 중 퍼짐·거치 사격 (12.3)', () => {
     expect(short[0]).toBeCloseTo(moved[0] / 1.6, 9); // 멈춤: 이동 퍼짐만 빠진다
     expect(long[0]).toBeCloseTo(short[0] * 0.5, 9); // 거치
     expect(short[1]).toBeCloseTo(long[1], 9); // 능력: 대기 없이 거치
+    expect(moved[1]).toBeCloseTo(long[1], 9); // 걸어도 같다
   });
 });
 

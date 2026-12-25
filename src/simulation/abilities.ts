@@ -5,7 +5,7 @@
 // 무기 쪽 발동(로켓·회복·강화 사격·근접 경계·연쇄·일제 포격 발사)은 weapons.ts 가 이 파일의 도우미로 처리한다.
 import { findAbility, hudAbilities } from '../content/classes';
 import type { SoldierMods } from '../content/balance';
-import { distSq } from '../core/math';
+import { clamp, distSq } from '../core/math';
 import type { AbilityHudState } from '../squad/contract';
 import { onOrderHit, orderDamageMul, orderFireRate } from './commandOrder';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
@@ -23,8 +23,10 @@ import { hitsWall, sees, shove } from './walls';
  *   lunge     돌입 시작: (tx, ty)까지 뛰쳐나간다. sec = 나가 있는 시간
  *   lungeEnd  돌입 끝: (tx, ty)의 제자리로 돌아온다. sec = 돌아오는 시간
  *   counter   반격 충격: 대원 둘레의 적을 밀어낸다
+ *   nextRocket 예비 로켓의 두 번째 로켓이 향하는 밀집 지점과 폭발 반경
+ *   sweep     탄막 시작: (tx, ty) 쪽을 가운데 두고 좌우로 arc(rad)씩 sec 동안 훑는다. radius 는 대원에게서 잰 사거리다
  */
-export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter';
+export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter' | 'nextRocket' | 'sweep';
 
 export interface ClassFxEvent {
   type: 'classFx';
@@ -36,9 +38,10 @@ export interface ClassFxEvent {
   ty: number;
   radius: number;
   sec?: number;
+  arc?: number;
 }
 
-type FxMore = Partial<Pick<ClassFxEvent, 'sec'>>;
+type FxMore = Partial<Pick<ClassFxEvent, 'sec' | 'arc'>>;
 
 /** 대원 s 의 능력이 at 에서 일어났다고 화면에 알린다 */
 export function classFx(state: RunState, s: Soldier, kind: ClassFxKind, at: { x: number; y: number }, radius = 0, more: FxMore = {}): void {
@@ -564,6 +567,30 @@ export function updateSpinUp(state: RunState, s: Soldier, dt: number, firing: bo
   if (before < 1 && s.fx.sustain >= 1) state.events.push({ type: 'abilityTriggered', index: s.index, abilityId: 'heavy_spin_up', x: s.x, y: s.y });
 }
 
+/** 탄막 (18 문서 1.1): 준비됐고 표적이 있으면 훑기 시작하고, 훑는 동안 가운데 방향이 표적을 천천히 따라간다. 기관총 사수의 사격 차례마다 부른다 */
+export function updateSweep(state: RunState, s: Soldier, target: Enemy, dt: number): void {
+  const a = abilityState(s, 'heavy_suppress');
+  if (!a) return;
+  const fx = state.balance.abilityFx.suppress;
+  const toward = Math.atan2(target.y - s.y, target.x - s.x);
+  if (a.activeLeft > 0 && s.fx.sweep !== undefined) {
+    const off = Math.atan2(Math.sin(toward - s.fx.sweep), Math.cos(toward - s.fx.sweep));
+    s.fx.sweep += clamp(off, -fx.turnPerSec * dt, fx.turnPerSec * dt);
+  } else if (a.cooldownLeft <= 0) {
+    triggerAbility(state, s, 'heavy_suppress');
+    s.fx.sweep = toward;
+    classFx(state, s, 'sweep', target, weaponRange(state, s), { arc: fx.arc, sec: a.activeLeft });
+  }
+}
+
+/** 탄막으로 훑는 중이면 지금 총구가 향하는 각도(rad): 가운데에서 한쪽 끝, 반대쪽 끝을 거쳐 돌아온다. 훑지 않으면 null */
+export function sweepAngle(state: RunState, s: Soldier): number | null {
+  const left = abilityState(s, 'heavy_suppress')?.activeLeft ?? 0;
+  if (left <= 0 || s.fx.sweep === undefined) return null;
+  const sec = durationOf('heavy_suppress', 2);
+  return s.fx.sweep + Math.sin((2 * Math.PI * (sec - left)) / sec) * state.balance.abilityFx.suppress.arc;
+}
+
 /** 시간 흐름: 쿨다운·지속·중첩, 분대 효과, 적 효과 */
 function tickTimers(state: RunState, dt: number): void {
   for (const s of state.squad) {
@@ -635,12 +662,12 @@ export function updateAbilities(state: RunState, dt: number): void {
       triggerAbility(state, s, 'support_combat_stim');
       castWard(state, s); // 체력 칸 규칙: 보호막
     }
-    // 일제 포격: 사거리 안 적 25 이상 또는 보스
+    // 일제 포격: 사거리 안 적 80 이상 또는 보스. 분대가 위태로우면 적 25부터
     if (usesLeft(s, 'heavy_barrage') > 0 && s.fx.barrageLeft <= 0) {
       const r = state.balance.classKits.rocket.range;
       const boss = state.boss;
       const bossNear = boss !== null && boss.alive && distSq(s.x, s.y, boss.x, boss.y) <= r * r;
-      if (bossNear || countEnemies(state, s.x, s.y, r) >= fx.massEnemiesCount) {
+      if (bossNear || countEnemies(state, s.x, s.y, r) >= (squadHpFrac(state) <= fx.barrage.hpBelow ? fx.barrage.lowCount : fx.massEnemiesCount)) {
         triggerAbility(state, s, 'heavy_barrage');
         s.fx.barrageLeft = fx.barrage.rockets;
         s.fx.barrageTimer = 0;
