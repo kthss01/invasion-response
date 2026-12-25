@@ -58,7 +58,7 @@ const card = (id) => page.locator(`${win} .psi-card.test[data-soldier="${id}"]`)
 check('보고 있던 대원이 미리 골라져 있다', (await card(ids[0]).getAttribute('aria-pressed')) === 'true');
 check('시험 전에 확률을 보여 준다', /^\d+%$/.test(await card(ids[0]).locator('.psi-chance').textContent()), await card(ids[0]).locator('.psi-chance').textContent());
 await card(ids[1]).click();
-check('두 명 고름: 버튼에 인원과 날짜', /2명 · 10일/.test(await page.locator(`${win} .psi-start`).textContent()), await page.locator(`${win} .psi-start`).textContent());
+check('두 명 고름: 버튼에 인원과 날짜', /2명 · 7일/.test(await page.locator(`${win} .psi-start`).textContent()), await page.locator(`${win} .psi-start`).textContent());
 await page.waitForTimeout(600);
 const f = await fits();
 check('1366×768: 창이 화면 안', f.ok, JSON.stringify(f));

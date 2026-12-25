@@ -10,16 +10,21 @@ export function isPsiSoldier(s: SoldierRecord): boolean {
   return s.enhance?.psi?.gifted === true;
 }
 
-/** 시험에서 재능이 나올 확률(%). 의지가 높을수록, 전에 떨어진 적이 많을수록 높다. 화면이 시험 전에 이 값을 그대로 보여 준다 */
-export function psiChance(s: SoldierRecord): number {
-  const failed = s.enhance?.psi && !s.enhance.psi.gifted ? s.enhance.psi.tests : 0;
-  return Math.round(Math.min(PSI_TEST.max, Math.max(PSI_TEST.min, s.will + PSI_TEST.willOffset + failed * PSI_TEST.retry)));
+const failedTests = (s: SoldierRecord): number => (s.enhance?.psi && !s.enhance.psi.gifted ? s.enhance.psi.tests : 0);
+
+/**
+ * 시험에서 재능이 나올 확률(%). 의지가 높을수록 높다. 명단에 감응병이 아직 없으면 지금 명단의 떨어진 시험마다 모두의 확률이 함께 오르고,
+ * 감응병이 있으면 자기가 떨어진 횟수만 든다. 화면이 시험 전에 이 값을 그대로 보여 주고, 시험은 그 값으로 판정한다 (EnhanceJob.chance)
+ */
+export function psiChance(c: CampaignState, s: SoldierRecord): number {
+  const bonus = c.roster.some(isPsiSoldier) ? failedTests(s) * PSI_TEST.retry : c.roster.reduce((n, x) => n + failedTests(x), 0) * PSI_TEST.search;
+  return Math.round(Math.min(PSI_TEST.max, Math.max(PSI_TEST.min, s.will + PSI_TEST.willOffset + bonus)));
 }
 
 /** 끝난 시험의 결과를 적는다 (복사본에만 호출). 재능이 없어도 시험 횟수만 남고 대원에게 손해는 없다 */
-export function finishPsiTest(c: CampaignState, s: SoldierRecord): boolean {
+export function finishPsiTest(c: CampaignState, s: SoldierRecord, chance = psiChance(c, s)): boolean {
   if (s.enhance?.mech || isPsiSoldier(s)) return false;
-  const gifted = nextRng(c).next() * 100 < psiChance(s);
+  const gifted = nextRng(c).next() * 100 < chance;
   const tests = (s.enhance?.psi?.tests ?? 0) + 1;
   s.enhance = { ...s.enhance, psi: { gifted, tests, level: gifted ? 1 : 0, xp: 0, picks: [] } };
   return gifted;
