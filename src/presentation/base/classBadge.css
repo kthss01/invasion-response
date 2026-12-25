@@ -71,3 +71,18 @@
   box-shadow: 0 0 0 1px var(--c-tech);
   transform: rotate(45deg);
 }
+
+/* 출격 칸의 분대장 줄은 좁다: 이름이 잘리지 않게 출신 병과를 접는다 (풍선말에는 남는다) */
+.slot-name:has(.leader-mark) .class-badge.cls-mech i,
+.slot-name:has(.leader-mark) .class-badge .psi-from {
+  display: none;
+}
+
+.slot-name:has(.leader-mark) {
+  gap: 4px;
+}
+
+.slot-name:has(.leader-mark) .class-badge.cls-mech {
+  gap: 3px;
+  padding-right: 3px;
+}

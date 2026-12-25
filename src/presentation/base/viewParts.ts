@@ -186,7 +186,9 @@ export function classBadge(classId: ClassId, enhance?: SoldierEnhance): HTMLElem
     const inner = el('span', 'psi-in');
     const pips = el('span', 'psi-pips', undefined, { 'aria-hidden': 'true' });
     for (let i = 0; i < psi; i++) pips.append(el('i'));
-    inner.append(el('b', undefined, '감응'), '·', el('span', `cls-${classId}`, CLASS_SHORT[classId]), pips);
+    const from = el('span', 'psi-from');
+    from.append('·', el('span', `cls-${classId}`, CLASS_SHORT[classId]));
+    inner.append(el('b', undefined, '감응'), from, pips);
     b.append(inner);
     return b;
   }

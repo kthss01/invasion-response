@@ -274,7 +274,11 @@ function suitWork(u: MechUnitView, s: SoldierRecord, cb: BaseCallbacks): HTMLEle
   const w = u.nextSuit;
   const m = s.enhance!.mech!;
   if (!w) {
-    b.append(el('span', 'term-label', '슈트'), el('p', 'fac-dim', '슈트가 최고 단계다'), stagePips(3, 3, 'square', '3 / 3 단계'));
+    // 다 올린 슈트: 빈 칸 대신 고른 능력 셋을 장면으로 보인다
+    const done = sectionLabel('슈트 완성', '고른 능력');
+    done.append(stagePips(3, 3, 'square', '3 / 3 단계'));
+    b.append(done);
+    for (const a of u.abilities.filter((x) => m.picks.includes(x.id))) b.append(sceneCard(a, { row: true, brief: true }));
     return b;
   }
   let pick: string | null = null;
