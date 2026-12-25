@@ -81,18 +81,20 @@ describe('이동 탄막 (포병 연락)', () => {
     expect(s.squadSkill.cooldownLeft).toBeGreaterThan(29);
   });
 
-  it('포탄은 가까운 곳부터 차례로 떨어지고, 단계가 오르면 수가 늘고 불길이 남는다', () => {
+  it('포탄은 가까운 곳부터 차례로 떨어지고, 단계가 오르면 수가 늘어 양옆을 번갈아 밟고 불길이 남는다', () => {
     [6, 9, 9].forEach((n, i) => {
       const s = ready('battery', i + 1);
       const hit = crowd(s, 12, -250, 0);
       const evs = play(s, 1.9);
-      const fell = blasts(evs, 'squadShell');
+      const [{ tx, ty, x, y }] = only(evs, 'squadSkill');
+      const len = Math.hypot(tx - x, ty - y);
+      const fell = blasts(evs, 'squadShell').map((b) => ({ along: ((b.x - x) * (tx - x) + (b.y - y) * (ty - y)) / len, side: ((b.y - y) * (tx - x) - (b.x - x) * (ty - y)) / len }));
+      expect(tx).toBeLessThan(x - 400); // 적이 몰린 쪽
       expect(fell).toHaveLength(n);
-      const far = fell.map((b) => Math.hypot(b.x - s.player.x, b.y - s.player.y));
-      expect([...far].sort((a, b) => a - b)).toEqual(far);
-      expect(far[0]).toBeCloseTo(SQUAD_SKILL.battery.from);
-      expect(far[n - 1]).toBeCloseTo(SQUAD_SKILL.battery.to);
-      expect(fell.every((b) => b.x < s.player.x)).toBe(true); // 적이 몰린 쪽
+      fell.forEach((b, k) => {
+        expect(b.along).toBeCloseTo(SQUAD_SKILL.battery.from + ((SQUAD_SKILL.battery.to - SQUAD_SKILL.battery.from) * k) / (n - 1));
+        expect(b.side).toBeCloseTo(k === 0 ? 0 : SQUAD_SKILL.battery.stride[i] * (k % 2 === 0 ? 1 : -1));
+      });
       expect(hit.some((e) => e.hp < e.maxHp)).toBe(true);
       expect(s.squadFx.fires).toHaveLength(i === 2 ? 9 : 0);
       if (i === 2) {
@@ -384,20 +386,23 @@ describe('지뢰 고리 (공병)', () => {
     const m = s.squadSkill.mines[4]; // 아래쪽
     const e = foe(s, m.x - s.player.x, m.y - s.player.y);
     expect(blasts(play(s, c.arm - 0.1), 'squadMine')).toEqual([]);
-    expect(blasts(play(s, 1), 'squadMine')).toMatchObject([{ x: m.x, y: m.y, radius: c.radius }]);
+    expect(blasts(play(s, 1), 'squadMine')).toMatchObject([{ x: m.x, y: m.y, radius: c.radius[0] }]);
     expect(e.hp).toBeLessThan(e.maxHp);
     expect(s.squadSkill.mines.map((o) => o.slot)).toEqual([0, 1, 2, 3, 5, 6, 7]);
     expect(blasts(play(s, c.lifeSec), 'squadMine')).toEqual([]);
     expect(s.squadSkill.mines).toEqual([]);
   });
 
-  it('3단계: 하나가 터지면 양옆으로 번지며 고리가 모두 터진다', () => {
+  it('3단계: 하나가 터지면 양옆으로 번지며 고리가 모두 더 크게 터진다', () => {
     const s = ready('sapper', 3);
     crowd(s, c.count, 220, 0);
     play(s, 0.1);
     const { mines } = s.squadSkill;
     foe(s, mines[5].x - s.player.x, mines[5].y - s.player.y);
-    const slots = blasts(play(s, c.arm + 7 * c.chainSec), 'squadMine').map((b) => mines.find((m) => m.x === b.x && m.y === b.y)!.slot);
+    const fell = blasts(play(s, c.arm + 7 * c.chainSec), 'squadMine');
+    expect(fell[0].radius).toBe(c.radius[2]);
+    expect(c.radius[2]).toBeGreaterThan(c.radius[1]);
+    const slots = fell.map((b) => mines.find((m) => m.x === b.x && m.y === b.y)!.slot);
     expect(slots).toHaveLength(12);
     expect(slots[0]).toBe(5);
     expect(new Set(slots.slice(1, 3))).toEqual(new Set([4, 6]));

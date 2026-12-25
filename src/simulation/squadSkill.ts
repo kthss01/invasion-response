@@ -128,7 +128,7 @@ function openLength(state: RunState, x: number, y: number, a: number, length: nu
 
 // ─── 이동 탄막 (포병 연락) ───────────
 
-/** 적이 가장 몰린 쪽으로 포탄이 분대 앞에서부터 걸어 나간다. 적이 적어도 보스가 가까우면 보스 쪽으로 나간다 */
+/** 적이 가장 몰린 쪽으로 포탄이 분대 앞에서부터 걸어 나간다. 2단계부터는 왼발 오른발처럼 양옆을 번갈아 밟는다. 적이 적어도 보스가 가까우면 보스 쪽으로 나간다 */
 function castBattery(state: RunState, run: SquadSkillRun, r: number): void {
   const c = SQUAD_SKILL.battery;
   const p = state.player;
@@ -136,16 +136,18 @@ function castBattery(state: RunState, run: SquadSkillRun, r: number): void {
   const at = near.length >= c.count ? crowdSpots(state, 1, c.range, c.radius)[0] : near.find(isChief);
   if (!at) return;
   const a = Math.atan2(at.y - p.y, at.x - p.x);
+  const dirX = Math.cos(a);
+  const dirY = Math.sin(a);
   const open = openLength(state, p.x, p.y, a, c.to);
-  let end = { x: p.x, y: p.y };
+  begin(state, run, p.x + dirX * open, p.y + dirY * open, c.radius);
   for (let i = 0; i < c.shells[r]; i++) {
-    const d = c.from + ((c.to - c.from) * i) / (c.shells[r] - 1);
-    if (d > open && i > 0) break; // 벽 너머로는 떨어지지 않는다
-    end = { x: p.x + Math.cos(a) * Math.min(d, open), y: p.y + Math.sin(a) * Math.min(d, open) };
+    const d = i === 0 ? Math.min(c.from, open) : c.from + ((c.to - c.from) * i) / (c.shells[r] - 1);
+    const side = i === 0 ? 0 : c.stride[r] * (i % 2 === 0 ? 1 : -1);
+    const spot = { x: p.x + dirX * d - dirY * side, y: p.y + dirY * d + dirX * side };
+    if (i > 0 && (hitsWall(state, spot.x, spot.y) || !sees(state, p, spot))) continue; // 벽 너머로는 떨어지지 않는다
     const left = c.delay + i * c.stagger;
-    state.shift!.field.shells.push({ ...end, left, total: left, radius: c.radius, damage: c.damage, src: 'squadShell' });
+    state.shift!.field.shells.push({ ...spot, left, total: left, radius: c.radius, damage: c.damage, src: 'squadShell' });
   }
-  begin(state, run, end.x, end.y, c.radius);
 }
 
 /** 3단계: 포탄이 떨어지는 틱에 그 자리에 불을 남긴다 (포탄은 같은 틱 뒤쪽의 shiftTactics.ts updateShells 가 터뜨린다) */
@@ -277,7 +279,7 @@ function updateMines(state: RunState, run: SquadSkillRun, r: number, dt: number)
     m.left = 0; // 터졌다. 아래에서 거둔다
     blown.push(m.slot);
     field.sureBlast = comboOn(state.shift!, 'minefield'); // 연쇄 지뢰밭 조합은 이 지뢰에도 걸린다
-    blast(state, m.x, m.y, c.radius, damageOf(state, c.damage), 'squadMine');
+    blast(state, m.x, m.y, c.radius[r], damageOf(state, c.damage), 'squadMine');
     field.sureBlast = false;
   }
   if (c.chain[r]) {
