@@ -599,16 +599,21 @@ export class CampaignFlow {
       secured,
       recovered: report.outcome === 'success' ? fieldLoot(state) : {},
     });
+    // 회수 작전: 조각을 몇 개 모아 왔는가 (잔해 지대는 다 모으지 않아도 된다)
+    const goal = state.objective;
+    if (goal.kind === 'recover') view.pieces = { found: goal.collected, need: goal.need, total: goal.debris.length, scattered: run.offer.origin === 'debris' };
     const flown = r.ok ? r.campaign.squads.find((q) => q.id === r.debrief.squad.squadId) : undefined;
     if (r.ok && flown) {
       const { squad, squadGrowth: growth } = r.debrief;
       view.squad = {
         name: flown.name, sorties: flown.sorties, successes: flown.successes, kills: flown.kills, emblem: flown.emblem, specialty: flown.specialty,
-        benefit: squad.status === 'active', mixed: squad.status === 'mixed', ...(growth ? { growth } : {}),
+        benefit: squad.status === 'active', mixed: squad.status === 'mixed', points: flown.points, ...(growth ? { growth } : {}),
       };
     }
     this.enter('debrief');
     this.debrief ??= new DebriefScreen(this.host, { portrait: soldierPortrait });
+    // 장면 띠 뒤에 까는 그 작전의 현장 그림 (런이 치워진 뒤에 구워진다)
+    const backdrop = this.scenes.picture(run.offer);
     // 이 작전으로 캠페인을 끝냈으면 디브리핑 다음에 엔딩
     const ending = r.ok && !wasComplete && campaignComplete(r.campaign);
     this.debrief.show(
@@ -630,6 +635,7 @@ export class CampaignFlow {
             this.toBase('barracks', [...notices, ...away], undefined, finished);
             this.base?.openSkillTree(id);
           },
+      backdrop,
     );
   }
 
