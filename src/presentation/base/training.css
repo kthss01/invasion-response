@@ -1,0 +1,242 @@
+/* 장교 훈련소 (trainingView.ts): 지휘 명령 여섯, 사람 모양 분대 칸, 장면이 큰 훈련 과정.
+   옛 규칙은 facilities.css 에 있고 여기가 뒤에 읽혀 덮는다 */
+
+/* 장면 칸: 160×90 을 1배로, 칸이 좁으면 가운데를 자른다 */
+.tr-scene {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 90px;
+  overflow: hidden;
+  background: #1b1c25;
+}
+
+.tr-scene .scene-pic {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 80px);
+  width: 160px;
+  box-shadow: none;
+}
+
+/* 큰 장면: 칸이 320px 이상이면 2배 (stage.css 가 정한다). 남는 옆은 바닥색이 잇는다 */
+.tr-scene.big {
+  display: flex;
+  justify-content: center;
+  height: auto;
+}
+
+.tr-scene.big .scene-pic {
+  position: static;
+  width: min(320px, max(160px, calc((100% - 319.5px) * 9999)));
+}
+
+/* 작은 얼굴 줄 */
+.tr-faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.training .tr-face {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  box-shadow: 0 0 0 1px var(--edge-2);
+  image-rendering: pixelated;
+}
+
+.tr-more {
+  margin-left: var(--sp-1);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+/* ---------- 지휘 명령 ---------- */
+.order-block {
+  margin-bottom: var(--sp-3);
+}
+
+.order-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.order-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 0 var(--sp-2);
+  border: 1px solid var(--edge-1);
+  border-top: 2px solid var(--ink-2);
+  background: var(--surface-2);
+  font-size: var(--fs-small);
+}
+
+.order-card:hover,
+.order-card:focus-visible {
+  background: var(--surface-3);
+}
+
+/* 그 병과의 장교가 있다: 흰 테(지휘 명령의 색)로 켜진다 */
+.order-card.has {
+  border-top-color: var(--ink-1);
+}
+
+.order-card:not(.has) .scene-pic:not(.playing) {
+  filter: brightness(0.5) saturate(0.5);
+}
+
+.order-card > :not(.tr-scene) {
+  padding: 0 var(--sp-2);
+}
+
+.order-head {
+  display: grid;
+  gap: 0;
+}
+
+.order-head strong {
+  font-size: var(--fs-body);
+}
+
+.order-role {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.order-when {
+  color: var(--ink-1);
+  line-height: 1.3;
+}
+
+.order-gap {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+.order-none {
+  margin-top: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+}
+
+.order-card .tr-faces {
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+/* ---------- 분대 확장: 사람 모양 칸 ---------- */
+.squad-expand {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: center;
+  margin-bottom: var(--sp-3);
+}
+
+.training .squad-size {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-0);
+  box-shadow: inset 0 -3px 0 var(--edge-1);
+}
+
+/* 10×12 도트 사람을 3배로. 켜진 자리는 아군 색, 다음에 열 자리는 호박색으로 깜박인다 */
+.training .squad-size i {
+  flex: none;
+  width: 30px;
+  max-width: none;
+  height: 36px;
+  background: var(--edge-1);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h4v4H3zM1 4h8v5H1zM2 9h2v3H2zM6 9h2v3H6z'/%3E%3C/svg%3E") center / 30px 36px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h4v4H3zM1 4h8v5H1zM2 9h2v3H2zM6 9h2v3H6z'/%3E%3C/svg%3E") center / 30px 36px no-repeat;
+}
+
+.training .squad-size i.on {
+  background: var(--c-ally);
+}
+
+.training .squad-size i.next {
+  background: var(--c-action);
+  animation: tr-next 1.2s steps(2, jump-none) infinite;
+}
+
+@keyframes tr-next {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .training .squad-size i.next {
+    animation: none;
+  }
+}
+
+/* ---------- 훈련 과정: 장면이 위에 크게 ---------- */
+.training .training-projects {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.training .training-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 var(--sp-3);
+}
+
+.training .training-row > :not(.tr-scene) {
+  margin-right: var(--sp-3);
+  margin-left: var(--sp-3);
+}
+
+.training .training-row.state-locked .scene-pic:not(.playing) {
+  filter: brightness(0.55) saturate(0.5);
+}
+
+.training .training-row .training-foot {
+  margin-top: auto;
+  padding-top: var(--sp-1);
+}
+
+.training .training-target {
+  gap: 3px;
+}
+
+.training-opener {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 1100px) {
+  .order-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .training .training-projects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .squad-expand {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .training .squad-size {
+    justify-self: start;
+  }
+}
