@@ -2,6 +2,7 @@
 // 카드의 약속: 첫 버튼(.ev-opt.primary)이 Enter, 마지막 .ev-opt 가 "넘기기"다. 카드 안에서 바로 고르는 버튼은 .ev-pick 을 쓴다.
 import './eventCard.css';
 import { findResearch } from '../../content/research';
+import { resultArtCanvas, type ResultArtKind } from '../air/resultArt';
 import { researchPicture } from '../art/artView';
 import { unlockItem } from '../base/facilityInfo';
 import { opensList } from '../base/facilityParts';
@@ -65,6 +66,12 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   monthlyReport: { term: '■ 방위 협약 월간 평가', icon: 'report' },
   regionLeft: { term: '■ 경보 · 협약 이탈', icon: 'report', danger: true },
   campaignLost: { term: '■ 작전 종료', icon: 'report', danger: true },
+};
+
+/** 카드 머리 아래에 그림을 두는 사건 */
+const SITE_ART: Partial<Record<CommandAlertType, { kind: ResultArtKind; label: string }>> = {
+  crashSite: { kind: 'crashSite', label: '고랑 끝에 박혀 연기를 올리는 선체' },
+  debrisSite: { kind: 'debrisField', label: '들판에 길게 흩어진 선체 조각' },
 };
 
 /** 위험한 경보 카드가 맨 앞에 떠 있는가: 이때만 지도가 붉은 배색으로 바뀐다 (결정 57) */
@@ -352,6 +359,13 @@ export function alertModal(alert: AlertView, vm: CommandViewModel, act: ActFn): 
     opts.append(wrap);
   });
   card.append(head, body, opts);
+  // 격추한 비행체의 지상 상황: 떨어진 곳과 흩어진 곳을 그림으로 먼저 가른다
+  const scene = SITE_ART[alert.type];
+  if (scene) {
+    const art = el('div', 'ev-art');
+    art.append(resultArtCanvas(scene.kind, Math.min(640, window.innerWidth - 48) - 66, scene.label, 48));
+    head.after(art);
+  }
   back.append(card);
   return back;
 }

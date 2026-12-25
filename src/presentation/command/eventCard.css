@@ -6,6 +6,23 @@
   width: min(720px, calc(100vw - 48px));
 }
 
+/* 추락·잔해 카드의 현장 그림: 정수 배율 도트 그림, 남는 폭은 밤하늘 색 */
+.ev-art {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 12px;
+  border: 3px solid var(--cc-ink);
+  border-radius: 6px;
+  background: #060a13;
+  overflow: hidden;
+}
+
+.ev-art canvas {
+  display: block;
+  flex: none;
+  image-rendering: pixelated;
+}
+
 /* 기지 사람의 한마디 */
 .ev-voice {
   display: flex;
