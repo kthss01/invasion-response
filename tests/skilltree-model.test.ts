@@ -107,10 +107,11 @@ describe('능력 상세', () => {
     expect(range).toHaveLength(1);
     expect(range[0].label).toBe('사거리');
     expect(Number(range[0].to)).toBeGreaterThan(Number(range[0].from));
-    const buck = statChanges(find('assault_buckshot'), s, 'pumpShotgun');
-    expect(buck.some((c) => c.label === '산탄 알 수')).toBe(true);
+    // 알 수를 늘리는 능력은 넓은 살포뿐이다 (18 문서 1.1: 대구경 산탄은 굵은 알로 바뀌었다)
+    const many = statChanges(find('assault_wide_spread'), s, 'pumpShotgun');
+    expect(many.some((c) => c.label === '산탄 알 수')).toBe(true);
     // 산탄이 없는 총이면 산탄 알 수 줄을 보이지 않는다
-    expect(statChanges(find('assault_buckshot'), s, 'sniperRifle').some((c) => c.label === '산탄 알 수')).toBe(false);
+    expect(statChanges(find('assault_wide_spread'), s, 'sniperRifle').some((c) => c.label === '산탄 알 수')).toBe(false);
     expect(statChanges(find('assault_counter'), s, 'pumpShotgun')).toEqual([]);
   });
 

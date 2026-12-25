@@ -14,7 +14,7 @@ import { bodyCellCount, cellFit } from '../content/cellFit';
 import { SHIFT } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import type { DeployedSoldier } from '../squad/contract';
-import { abilityState, hasAbility, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
+import { classFx, hasAbility, quickenSquad, reviveSoldier, triggerAbility, tryHoldOn } from './abilities';
 import { orderCovers, orderHolds } from './commandOrder';
 import { gearBraceBlocks, gearBreath, gearShieldBlocks, type HitSource } from './gear';
 import { isAirborne } from './gliders';
@@ -307,6 +307,7 @@ export function medicCells(state: RunState, s: Soldier): boolean {
     addCells(state, o, 1);
     o.cells!.careRest = c.restSec;
   }
+  if (hasAbility(s, 'support_combat_care')) wardSoldiers(state, s, patients); // 이중 방호: 치료한 대원에게 보호막도
   for (const o of fallen) {
     if (!o.stabilized) {
       o.stabilized = true;
@@ -329,12 +330,14 @@ export function castWard(state: RunState, s: Soldier): void {
     .filter((o) => o.state === 'active' && o.cells!.shield === 0 && o.cells!.wardRest <= 0 && near(s, o, state.balance.abilityFx.combatStim.radius))
     .sort((a, b) => a.hp - b.hp || a.index - b.index)
     .slice(0, hasAbility(s, 'support_combat_care') ? w.combatCareTargets : 1);
-  for (const o of targets) giveShield(state, o, 'medic');
-  if (targets.length === 0 || !hasAbility(s, 'support_combat_care')) return;
-  const sec = state.balance.abilityFx.combatCare.sec;
-  state.squadFx.careLeft = sec;
-  const a = abilityState(s, 'support_combat_care');
-  if (a) a.activeLeft = sec;
+  wardSoldiers(state, s, targets);
+}
+
+/** 의무병 s 가 보호막을 건다. 이미 있는 대원은 건너뛴다. 하나라도 걸면 이중 방호가 분대를 잠깐 빠르게 한다 */
+function wardSoldiers(state: RunState, s: Soldier, targets: readonly Soldier[]): void {
+  const got = targets.filter((o) => giveShield(state, o, 'medic'));
+  for (const o of got) classFx(state, s, 'ward', o, o.radius, { ally: o.index });
+  if (got.length > 0) quickenSquad(state, s);
 }
 
 /** 사기 진작: 대원이 쓰러지면 보호막이 없는 나머지 대원에게 보호막 */

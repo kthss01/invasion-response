@@ -119,7 +119,7 @@ const CONDITION_TEXT: Record<AbilityCondition, string> = {
   lethalHit: '쓰러질 피해를 받을 때',
   onKill: '처치할 때',
   onHeal: '회복할 때',
-  massEnemies: '사거리 안 적 25 이상 또는 보스',
+  massEnemies: `사거리 안 적 ${BALANCE.abilityFx.massEnemiesCount} 이상 또는 보스, 분대 체력이 절반 이하면 적 ${BALANCE.abilityFx.barrage.lowCount} 이상`,
   allyDowned: '대원이 쓰러질 때',
   onHit: '피격될 때',
   enemyNearAlly: '적이 대원 곁 120 안으로 붙을 때',
@@ -131,7 +131,8 @@ const CELL_CONDITION_TEXT: Partial<Record<AbilityCondition, string>> = {
   squadHpLow: '분대 체력이 낮을 때',
   rangedThreat: '분대 체력이 절반 이하 또는 원거리 적 3 이상',
   lethalHit: '쓰러질 공격을 받을 때',
-  onHeal: '보호막을 걸 때',
+  onHeal: '치료하거나 보호막을 걸 때',
+  allyDowned: '대원이 쓰러지거나 1칸만 남을 때',
 };
 
 function conditionText(c: AbilityCondition): string {

@@ -15,6 +15,7 @@ import { resolveChapterBalance, type ChapterDef } from '../content/chapters';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import type { AbilityHudState, ClassId, GunId, Loadout, RankIndex, RunLaunch, TargetPriority, WeaponTier } from '../squad/contract';
+import type { ClassFxEvent } from './abilities';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createCommand, type CommandEvent, type CommandRun } from './commandOrder';
@@ -166,8 +167,20 @@ export interface Soldier {
   abilityStates: AbilityHudState[];
   /** 발동형 능력의 내부 상태 (abilities.ts) */
   fx: SoldierFx;
+  /** 돌입으로 대형 자리에서 뛰쳐나가 있다 (abilities.ts, 18 문서 1.1). 제자리에 있으면 없다 */
+  lunge?: Lunge;
   /** 기갑병 슈트 상태 (mech.ts). 기갑병이 아니면 없다 */
   mech?: MechState;
+}
+
+/** 돌입: 대원은 대형 자리 + 방향 × 거리를 따라간다 (squad.ts updateSquadMovement) */
+export interface Lunge {
+  dirX: number;
+  dirY: number;
+  /** 뛰쳐나간 거리. 적의 코앞, 벽과 엄폐물 앞에서 멈추므로 0 일 수 있다 */
+  dist: number;
+  /** 제자리로 돌아오는 남은 시간(초). 0 이면 아직 나가 있다 */
+  back: number;
 }
 
 /** 발동형 능력 내부 상태 (표시는 abilityStates 를 본다) */
@@ -188,6 +201,10 @@ export interface SoldierFx {
   frenzyExtra?: number;
   /** 가속 사격 (결정 54): 쉬지 않고 쏜 정도 0~1 */
   sustain?: number;
+  /** 탄막 (18 문서 1.1): 훑는 부채꼴의 가운데 방향(rad). 지금 총구가 향하는 곳은 abilities.ts sweepAngle */
+  sweep?: number;
+  /** 정밀 사수 (18 문서 1.1): 준비된 채로 값진 표적을 기다린 시간(초) */
+  marksmanWait?: number;
 }
 
 /** 중화기병 로켓 능력 효과 (부식·충격·불길) */
@@ -475,6 +492,9 @@ export interface Projectile {
   crit?: boolean;
   /** 급소 사격 탄 (결정 54): 엘리트·지휘·보스가 아닌 적은 한 발에 처치 */
   execute?: boolean;
+  /** 표시용 (18 문서 1.1): 정밀 사수의 강화 사격 탄 / 쌍발의 두 줄 가운데 어느 쪽인가. 두 탄은 거의 같은 자리를 날아 비켜 그려야 보인다 */
+  enhanced?: true;
+  lane?: 1 | -1;
   /** 관통할 때마다 피해 감소 비율 (저격총, 12.9) */
   falloff?: number;
   /** 맞은 적 감속 (기관총 제압, 12.8) */
@@ -709,6 +729,7 @@ export type GameEvent =
   | { type: 'squadExtracted'; survivors: number; left: number }
   /** 능력 발동 (07 9.2). HUD 는 카드를 번쩍이고, 사운드는 능력별 소리를 낸다 */
   | { type: 'abilityTriggered'; index: number; abilityId: string; x: number; y: number }
+  | ClassFxEvent // 병과 능력이 보이는 순간의 자리·방향·반경 (abilities.ts)
   /** 재기·생명선으로 쓰러진 대원이 일어남 */
   | { type: 'soldierRevived'; index: number; x: number; y: number }
   /** 연막 전개 (표시용) */
