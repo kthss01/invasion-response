@@ -125,7 +125,7 @@ function age<T extends { life: number }>(list: T[], dt: number): void {
 
 export class SquadSkillFx {
   private cast: Cast | null = null;
-  private banner: { text: string; emblem: string; life: number } | null = null;
+  private banner: { text: string; emblem: string; life: number; up: number } | null = null;
   private blasts: Blast[] = [];
   private waves: Wave[] = [];
   private arcs: Arc[] = [];
@@ -165,7 +165,8 @@ export class SquadSkillFx {
         this.cast = { id: ev.id, x: ev.x, y: ev.y, life: CAST_SEC };
         // 이름표는 표식과 함께 여기서 그린다 (drawTop). 이름표 줄의 자리만 맡아 두어 다른 큰 이름표가 겹쳐 뜨지 않게 한다
         this.callouts.push({ key: `squad_${ev.id}`, rank: 3, color: '#ffffff' });
-        if (def) this.banner = { text: `${def.skill.name} ${RANK_MARK[ev.rank - 1]}`, emblem: this.state?.launch.squadPlan?.emblem ?? '', life: BANNER_SEC };
+        // 지뢰 고리는 둘레의 지뢰(반경 130)가 이름표 자리에 박히므로 그 밖으로 올린다
+        if (def) this.banner = { text: `${def.skill.name} ${RANK_MARK[ev.rank - 1]}`, emblem: this.state?.launch.squadPlan?.emblem ?? '', life: BANNER_SEC, up: ev.id === 'sapper' ? SQUAD_SKILL.sapper.ring + 28 : BANNER_UP };
         if (ev.id === 'frost') this.frost = { x: ev.x, y: ev.y, r: ev.radius, life: 0.5, hold: SQUAD_SKILL.frost.sec[ev.rank - 1] };
         if (!calm) kit.shake = Math.max(kit.shake, 0.1);
         return false;
@@ -291,7 +292,7 @@ export class SquadSkillFx {
     const t = BANNER_SEC - b.life;
     const calm = visualSettings().reduceMotion;
     const { x, y } = state.player;
-    const by = y - BANNER_UP - (calm ? 8 : easeOut(t / 0.16) * 8);
+    const by = y - b.up - (calm ? 8 : easeOut(t / 0.16) * 8);
     const img = emblemCanvas(b.emblem, t < 0.1 ? '#ffffff' : this.tone.hex);
     const size = 11 * PX;
     const half = b.text.length * BANNER_FONT * 0.44; // 한글은 한 글자가 글자 크기만큼, 빈칸은 그 절반쯤이다

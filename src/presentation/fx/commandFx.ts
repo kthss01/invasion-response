@@ -262,19 +262,19 @@ export class CommandFx {
     const v = this.vacancy;
     const fallen = v ? state.squad[v.index] : undefined;
     if (v && fallen && c.index < 0) {
-      const [vx, vy] = [fallen.x, fallen.y - fallen.radius - 22];
+      const [vx, vy] = [fallen.x, fallen.y - fallen.radius - 40];
       // 지휘 공백: 부서진 갈매기가 쓰러진 자리 위에 떠 있고, 이어받기까지 남은 초가 칸으로 준다
       const k = 1 - v.shatter / SHATTER_SEC;
       const blink = calm || Math.floor(at * 5) % 2 === 0;
       ctx.globalAlpha = v.shatter > 0 ? 1 : blink ? 0.9 : 0.45;
-      drawBroken(ctx, vx, vy, v.rows, 4, v.shatter > 0.45 ? WHITE : GREY, 3 + 5 * easeOut(k), 4 * easeOut(k));
+      drawBroken(ctx, vx, vy, v.rows, 6, v.shatter > 0.45 ? WHITE : GREY, 3 + 6 * easeOut(k), 4 * easeOut(k));
       ctx.globalAlpha = 1;
       const n = Math.ceil(c.handover);
       for (let i = 0; i < COMMAND.succession.delaySec; i++) {
         ctx.fillStyle = '#05080c';
-        ctx.fillRect(snap(vx) - PX * 7 + i * PX * 5 - PX, snap(vy) + PX * 8 - PX, PX * 5, PX * 4);
+        ctx.fillRect(snap(vx) - PX * 7 + i * PX * 5 - PX, snap(vy) + PX * 10 - PX, PX * 5, PX * 4);
         ctx.fillStyle = i < n ? WHITE : '#3a444c';
-        ctx.fillRect(snap(vx) - PX * 7 + i * PX * 5, snap(vy) + PX * 8, PX * 3, PX * 2);
+        ctx.fillRect(snap(vx) - PX * 7 + i * PX * 5, snap(vy) + PX * 10, PX * 3, PX * 2);
       }
     }
   }
