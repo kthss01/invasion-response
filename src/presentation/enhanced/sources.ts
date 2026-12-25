@@ -15,15 +15,21 @@ export interface MechState {
   lost: boolean;
   hatch: number;
   repair: number;
-  dash: { dirX: number; dirY: number; left: number } | null;
+  dash: { dirX: number; dirY: number; left: number; x0?: number; y0?: number } | null;
   flameLeft: number;
   flameX: number;
   flameY: number;
+  /** 막아서기로 모은 힘과 가득 찬 양 (어깨 등의 수). 옛 상태에는 없다 */
+  charge?: number;
+  chargeMax?: number;
 }
-export interface MineState { id: number; x: number; y: number; armLeft: number; left: number }
-export interface MistState { x: number; y: number; radius: number; left: number }
+/** dirX·dirY = 파편이 튈 쪽 (없으면 오른쪽) */
+export interface MineState { id: number; x: number; y: number; armLeft: number; left: number; dirX?: number; dirY?: number }
+/** healed = 이 안개로 회복한 대원 index (회복 십자를 띄울 때 쓴다) */
+export interface MistState { x: number; y: number; radius: number; left: number; healed?: readonly number[] }
 export interface WardState { x: number; y: number; radius: number; left: number; max: number; strength: number; strengthMax: number }
-export interface EnemyPsi { fearLeft: number; dominateLeft: number; dominateMax: number }
+export interface EnemyPsi { fearLeft: number; dominateLeft: number; dominateMax: number; by?: number; liftLeft?: number; liftMax?: number }
+export interface LiftState { x: number; y: number; radius: number; left: number; max: number; by: number }
 
 export const mechOf = (s: Soldier): MechState | undefined => s.mech;
 /** 슈트를 입고 있는가 */
@@ -34,7 +40,23 @@ export const inSuit = (s: Soldier): boolean => {
 export const mechFieldOf = (state: RunState): { mines: readonly MineState[]; mists: readonly MistState[] } | undefined => state.mechFx;
 export const wardsOf = (state: RunState): readonly WardState[] | undefined => state.psi?.wards;
 export const enemyPsiOf = (e: Enemy): EnemyPsi | undefined => e.psi;
+export const liftsOf = (state: RunState): readonly LiftState[] | undefined => state.psi?.lifts;
 export const isPsi = (s: Soldier): boolean => s.psi !== undefined;
+export const psiLevelOf = (s: Soldier): number => s.psi?.level ?? 0;
+
+/** 정신 파열로 뜬 높이 (월드 단위) [잠정] */
+export const PSI_LIFT_HEIGHT = 30;
+/**
+ * 정신 파열에 뜬 적의 높이 0~1: 빠르게 떠올라 머물다가, 끝나기 직전에 내리꽂힌다. 떠 있지 않으면 0.
+ * 적 그림(aliens/alienView.ts)이 이 값만큼 몸을 올리고 그림자를 바닥에 남긴다.
+ */
+export function psiLiftOf(e: Enemy): number {
+  const p = e.psi;
+  if (!p?.liftLeft || !p.liftMax) return 0;
+  const k = 1 - p.liftLeft / p.liftMax;
+  const up = Math.min(1, k / 0.22);
+  return k > 0.86 ? ((1 - k) / 0.14) ** 2 : 1 - (1 - up) * (1 - up);
+}
 export const steadyOf = (s: Soldier): number => s.steadyLeft ?? 0;
 
 /** 고른 능력 ID → 겉으로 보이는 장비 */

@@ -11,7 +11,7 @@
 // 그리기 함수를 등록하면 같은 시트 규칙(행 = 방향, 열 = FIELD_FRAMES)으로 그릴 수 있다. 지금은 보병만 있다.
 import { CLASS_COLORS } from '../../content/visuals';
 import type { ClassId, WeaponTier } from '../../squad/contract';
-import { GENE_INK, marksKey, type GeneLook } from '../enhanced/marks';
+import { GENE_INK, PSI_MARK, marksKey, type GeneLook } from '../enhanced/marks';
 import { SKIN_TONES } from '../portrait/soldierLook';
 import { ARMOR_PALETTES, type ArmorTier } from './armorLook';
 import type { OfficerGrade } from './officerLook';
@@ -65,7 +65,7 @@ export interface FieldSoldierSpec {
 }
 
 export function fieldSpecKey(s: FieldSoldierSpec): string {
-  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}${marksKey({ gene: s.gene })}${s.officer ? `|o${s.officer}${s.psi ? 'p' : ''}` : ''}`;
+  return `${s.body ?? 'infantry'}|${s.classId}|${s.armor}|${s.tier}|${s.skin}${marksKey({ gene: s.gene })}${s.officer ? `|o${s.officer}${s.psi ? 'p' : ''}` : s.psi ? '|p' : ''}`;
 }
 
 // ---------- 색 ----------
@@ -90,7 +90,7 @@ const CELL_COLORS: Readonly<Record<WeaponTier, readonly [string, string | null]>
   pulse: ['#2b3442', '#5fd3ff'],
 };
 /** 밝기 처리에서 빼는 발광 색 */
-const GLOWS = new Set([GENE_INK.eye, GENE_INK.vein, '#ff5a4a', '#5fd3ff', '#7ff7e0', GLINT, RED]);
+const GLOWS = new Set([GENE_INK.eye, GENE_INK.vein, PSI_MARK.eye, '#ff5a4a', '#5fd3ff', '#7ff7e0', GLINT, RED]);
 
 // ---------- 그림판 ----------
 class Pad {
@@ -528,9 +528,9 @@ function pauldronsFront(p: Pad, s: FieldSoldierSpec, c: Colors): void {
   }
 }
 
-/** 눈 색: 유전자 강화(뇌·눈)면 푸르게 빛난다 */
+/** 눈 색: 감응병은 보라로, 유전자 강화(뇌·눈)면 푸르게 빛난다 */
 function eyeOf(s: FieldSoldierSpec): string {
-  return s.gene?.eyes ? GENE_INK.eye : EYE;
+  return s.psi ? PSI_MARK.eye : s.gene?.eyes ? GENE_INK.eye : EYE;
 }
 
 function headFront(p: Pad, s: FieldSoldierSpec, c: Colors, view: View): void {

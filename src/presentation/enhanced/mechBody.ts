@@ -35,9 +35,11 @@ export interface MechPose {
   k: number;
 }
 
+/** 몸 배율 [잠정]: 대원 곁에서 "거대한 놈"으로 읽히도록 뼈대를 통째로 키운다 (18 문서 5절) */
+export const MECH_SCALE = 1.18;
 /** 셀 한 변과 발밑 자리 (아트 픽셀). 대원 셀은 24px */
-export const MECH_CELL = 68;
-export const MECH_GROUND = 12;
+export const MECH_CELL = 80;
+export const MECH_GROUND = 14;
 /** 미리 구울 방향 수. 0 = 화면 오른쪽, 시계 방향 */
 export const MECH_DIRS = 8;
 
@@ -398,15 +400,29 @@ export function drawMechBody(g: Rig, l: MechLook, p: MechPose): void {
 /** 외형 하나의 한 자세·한 방향 */
 export function bakeMech(l: MechLook, pose: MechPose, dir: number): Pixels {
   const g = new Rig();
-  drawMechBody(g, l, pose);
-  return rasterize(g, (dir / MECH_DIRS) * TAU, { cell: MECH_CELL, ground: MECH_GROUND, shadow: [13, 6], outline: '#07070c', outlinePx: 1 });
+  g.at([0, 0, 0], { scale: MECH_SCALE }, () => drawMechBody(g, l, pose));
+  return rasterize(g, (dir / MECH_DIRS) * TAU, { cell: MECH_CELL, ground: MECH_GROUND, shadow: [15, 7], outline: '#07070c', outlinePx: 1 });
 }
 
 /** 몸 좌표 → 셀 가운데에서 벗어난 화면 자리 (아트 픽셀). 총구 섬광·분사 효과를 붙일 때 쓴다 */
 export function mechPoint(which: 'muzzle' | 'hand' | 'shoulder', dir: number): [number, number] {
-  const [x, y, z] = which === 'muzzle' ? MUZZLE : which === 'hand' ? LEFT_HAND : SHOULDER_TUBE;
+  return mechSpot(which === 'muzzle' ? MUZZLE : which === 'hand' ? LEFT_HAND : SHOULDER_TUBE, dir);
+}
+
+/** 몸 좌표 한 점의 화면 자리 (아트 픽셀, 셀 가운데 기준) */
+export function mechSpot([x, y, z]: Vec, dir: number): [number, number] {
   const a = (dir / MECH_DIRS) * TAU;
   const c = Math.cos(a);
   const s = Math.sin(a);
-  return [c * x - s * y, MECH_GROUND + (s * x + c * y) * 0.5 - z * 0.866];
+  const k = MECH_SCALE;
+  return [(c * x - s * y) * k, MECH_GROUND + ((s * x + c * y) * 0.5 - z * 0.866) * k];
 }
+
+/** 막아서기의 어깨 등 자리 (몸 좌표): 두 어깨판 윗면에 안쪽부터 번갈아 놓는다 */
+export function mechLampSpot(i: number, stage: MechStage): Vec {
+  const side = i % 2 ? 1 : -1;
+  return [1.2, side * (9 + stage * 0.5 + Math.floor(i / 2) * 4.6), 29.4 + stage * 0.65];
+}
+
+/** 등 분사구 자리 (몸 좌표) */
+export const MECH_JETS: readonly Vec[] = [[-11.6, -5.7, 28.8], [-11.6, 5.7, 28.8]];

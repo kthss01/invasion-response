@@ -11,6 +11,7 @@ import { hackersOf, healTarget, rivalAngle, rivalColumn, rivalStage, signalJamme
 import { DIRS, type AlienVariant } from './bake';
 import { LOOKS } from './catalog';
 import { chapterBossColumn, chooseColumn, chooseRow, chooseVariant, drawScale, glideLift, mindAim, rivalVariant } from './choose';
+import { PSI_LIFT_HEIGHT, psiLiftOf } from '../enhanced/sources';
 import { MindView } from './mindView';
 import { TrooperView } from './trooperView';
 import { AlienSheets } from './sheets';
@@ -207,6 +208,11 @@ export class AlienView {
         const lift = glideLift(e, state.balance.glider.riseTime);
         this.airShadow(ctx, v, e.x, e.y, m.scale, lift);
         dy = -Math.round((lift * GLIDE_HEIGHT) / PIXEL.wuPerPx) * PIXEL.wuPerPx;
+      } else if (e.psi?.liftLeft) {
+        // 감응병의 정신 파열에 뜬 무리 (18 문서 6절): 그림자는 바닥에 남고 몸만 오른다
+        const lift = psiLiftOf(e);
+        this.airShadow(ctx, v, e.x, e.y, m.scale, lift * 0.5);
+        dy = -Math.round((lift * PSI_LIFT_HEIGHT) / PIXEL.wuPerPx) * PIXEL.wuPerPx;
       }
       this.cell(ctx, v, col, m.row, e.x, e.y + dy, m.scale, (e.hitFlash > 0 || time < m.flashUntil) && (e.kind === 'boss' || !!e.elite || flashes(e.id)));
       drawn(e);
