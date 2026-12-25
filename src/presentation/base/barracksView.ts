@@ -96,7 +96,7 @@ function abilityIcon(id: string): HTMLElement {
   return wrap;
 }
 
-/** 명단 카드: 얼굴 → 계급장·이름·칭호 → 병과·계급·상태. 글은 두 줄이다 */
+/** 명단 카드: 얼굴 → 계급장·이름·칭호 → 병과·계급 → 소속 분대·상태. 글은 세 줄이다 */
 function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: BaseCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
   const cls = needsClass(vm, s);
   const promo = promotionOf(vm, s) !== undefined;
@@ -112,8 +112,6 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
   name.append(rankBadge(s.rank), el('span', 'soldier-name', s.name));
   const title = masteryTag(s);
   if (title) name.append(title);
-  const squad = squadNameOf(vm, s.id);
-  if (squad) name.append(el('span', 'soldier-squad', squad));
   if (cls) name.append(el('span', 'ui-tag tone-caution class-pending', '병과 선택'));
   else if (promo) name.append(el('span', 'ui-tag tone-caution promo-pending', '진급'));
   const job = el('span', 'soldier-line soldier-job');
@@ -125,8 +123,12 @@ function soldierRow(vm: BaseViewModel, s: SoldierRecord, selected: boolean, cb: 
   if (tired) state.append(tired);
   // 지친 대원은 피로 표식이 상태를 대신한다 (출격은 할 수 있다)
   if (!(isDeployable(s) && fatigueStage(s.fatigue).id !== 'fresh')) state.append(statusTag(vm, s));
-  job.append(state);
-  text.append(name, job);
+  // 셋째 줄: 소속 분대와 상태. 이름 줄에 두면 전문화 칭호에 밀려 분대 이름이 '강…'으로 잘렸다 (얼굴이 64px 라 세 줄이 들어간다)
+  const unit = el('span', 'soldier-line soldier-unit');
+  const squad = squadNameOf(vm, s.id);
+  if (squad) unit.append(el('span', 'soldier-squad', squad));
+  unit.append(state);
+  text.append(name, job, unit);
   row.append(face ?? el('span', 'row-portrait'), text);
   return row;
 }
