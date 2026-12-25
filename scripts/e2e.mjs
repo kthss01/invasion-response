@@ -20,15 +20,19 @@ function check(name, ok, detail = '') {
 const shot = async (n) => shotDir && page.screenshot({ path: `${shotDir}/e2e-${n}.png` });
 const snap = () => page.evaluate(() => window.__sl.snapshot());
 const visible = (name) => page.getByRole('heading', { name }).isVisible();
-// 게임 캔버스 픽셀 해시 (검증 전용 readback. 게임 루프는 readback 하지 않는다)
-const canvasHash = () =>
-  page.evaluate(() => {
+// ms 사이에 눈에 띄게 바뀐 게임 캔버스 픽셀 수 (검증 전용 readback. 게임 루프는 readback 하지 않는다).
+// 같은 그림을 다시 그려도 그래픽 장치의 반올림으로 몇십 픽셀이 1~3씩 흔들린다(24번 가운데 4번). 해시로 견주면 그때마다 실패하므로 세 색의 차이 합이 24를 넘는 픽셀만 센다
+const movedPixels = (ms) =>
+  page.evaluate(async (wait) => {
     const c = document.getElementById('game');
-    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-    let h = 0;
-    for (let i = 0; i < d.length; i += 28) h = (Math.imul(h, 31) + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0;
-    return h;
-  });
+    const read = () => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const a = read();
+    await new Promise((r) => setTimeout(r, wait));
+    const b = read();
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++;
+    return n;
+  }, ms);
 // 분대 표시 확인 (일시정지 상태에서 부른다): 같은 화면을 분대를 뺀 채 다시 그려, 대원마다 몸통 자리의 픽셀이 바뀐 비율(%)을 잰다.
 // 일시정지 중에는 나머지 그림이 멈춰 있어(바로 앞 검사가 확인) 차이는 모두 분대가 그린 것이다.
 // 예전에는 신병 전투복 색 픽셀 수를 셌는데, 자세·장비·총구 연출에 따라 142~294로 흔들려 기준을 정할 수 없었다.
@@ -173,14 +177,12 @@ await shot('boss');
 
 // 애니메이션: 진행 중에는 화면이 바뀌고, 일시정지 중에는 적·요원·효과 그림이 멈춘다
 {
-  const h1 = await canvasHash();
-  await page.waitForTimeout(300);
-  check('진행 중 캔버스 갱신', (await canvasHash()) !== h1);
+  const running = await movedPixels(300);
+  check('진행 중 캔버스 갱신', running > 200, `움직인 픽셀 ${running}`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
-  const p1 = await canvasHash();
-  await page.waitForTimeout(600);
-  check('일시정지 중 애니메이션 정지 (캔버스 동일)', (await canvasHash()) === p1);
+  const paused = await movedPixels(600);
+  check('일시정지 중 애니메이션 정지 (움직인 픽셀 없음)', paused === 0, `움직인 픽셀 ${paused}`);
   await checkSquadShown('스프라이트 모드: 분대 표시');
   // 외부 이미지 로딩 실패 시: 상태 기록, 요원은 벡터 실루엣·바닥은 자체 바닥으로 계속 표시
   await page.evaluate(() => window.__sl.rebuildSprites(false, true));
