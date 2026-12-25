@@ -52,9 +52,10 @@ export class AbilityPulse {
         // 판정 반경까지 퍼지는 충격 고리와 바깥으로 밀려나는 흙먼지
         const r = state?.balance.abilityFx.counter.radius ?? 110;
         kit.flash(x, y, 22, 0.07, '#ffffff');
-        kit.ring(x, y, r, 0.3, ALLY, 9);
+        // 돌격병의 것이라 주황과 흰색으로 그린다 (청록은 질주에 남긴다)
+        kit.ring(x, y, r, 0.3, '255, 138, 92', 9);
         kit.later(0.05, () => kit.ring(x, y, r * 0.75, 0.24, '255, 255, 255', 3));
-        kit.burst(x, y, { n: 16, colors: ['#8c877e', '#c9c4b8', TEAL], speed: [170, 320], life: [0.2, 0.36], size: [4, 2], streak: 2, important: true });
+        kit.burst(x, y, { n: 16, colors: ['#8c877e', '#c9c4b8', '#ffc9a8'], speed: [170, 320], life: [0.2, 0.36], size: [4, 2], streak: 2, layer: 'ground', important: true });
         break;
       }
       case 'assault_quick_recover':

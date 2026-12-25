@@ -7,8 +7,15 @@ import { ABILITY_FX, PIXEL } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
 import type { SoldierDrawState } from './squadView';
 import { drawDisc } from './fx/bake';
+import { drawClassFxOver } from './fx/classFx';
 
 const PX = PIXEL.wuPerPx;
+/** 표적 지정: 흰 꺾쇠와 저격병 색 겹갈매기 */
+const MARK_COLOR = '#f4f8ff';
+const MARK_TIP = '#7fe08a';
+const MARK_INK = '#0b1016';
+/** 분대 이동 가속의 잔상 (의무병 색) */
+const CARE_COLOR = '#bfe6ff';
 const snap = (v: number): number => Math.round(v / PX) * PX;
 
 /** 0~1 해시 (정수 시드) */
@@ -114,26 +121,39 @@ function enemyFx(ctx: CanvasRenderingContext2D, e: Enemy, at: number): void {
     ctx.globalAlpha = 1;
   }
   if (fx.markLeft > 0 && !blinkOff(fx.markLeft, at)) {
-    // 표적 지정: 몸을 감싸는 붉은 꺾쇠 네 개, 천천히 조여들었다 풀린다
+    // 표적 지정: 몸을 감싸는 흰 꺾쇠 네 개가 천천히 조여들었다 풀리고, 머리 위에서 저격병 색 겹갈매기가 내리찍는다.
+    // 빨강은 적의 위험 예고에 남겨 두려고 아군 표식은 흰색과 병과 색으로 그린다
     const d = r + 6 + Math.round(Math.sin(at * 6) * 1.5) * PX * 0.5;
     const len = PX * 3;
-    ctx.fillStyle = ABILITY_FX.mark.color;
-    for (const [sx, sy] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
+    const cx0 = snap(e.x);
+    const bob = Math.floor(at * 4) % 2;
+    for (const [color, m] of [
+      [MARK_INK, PX / 2],
+      [MARK_COLOR, 0],
     ] as const) {
-      const cx = snap(e.x + sx * d);
-      const cy = snap(e.y + sy * d);
-      ctx.fillRect(sx < 0 ? cx : cx - len + PX, cy, len, PX);
-      ctx.fillRect(cx, sy < 0 ? cy : cy - len + PX, PX, len);
+      ctx.fillStyle = color;
+      for (const [sx, sy] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ] as const) {
+        const cx = snap(e.x + sx * d);
+        const cy = snap(e.y + sy * d);
+        ctx.fillRect((sx < 0 ? cx : cx - len + PX) - m, cy - m, len + m * 2, PX + m * 2);
+        ctx.fillRect(cx - m, (sy < 0 ? cy : cy - len + PX) - m, PX + m * 2, len + m * 2);
+      }
     }
-    // 머리 위 작은 마름모
-    const ty = snap(e.y - r - 12);
-    ctx.fillRect(snap(e.x) - PX / 2, ty, PX, PX);
-    ctx.fillRect(snap(e.x) - PX * 1.5, ty + PX, PX * 3, PX);
-    ctx.fillRect(snap(e.x) - PX / 2, ty + PX * 2, PX, PX);
+    for (const [color, m] of [
+      [MARK_INK, PX / 2],
+      [MARK_TIP, 0],
+    ] as const) {
+      ctx.fillStyle = color;
+      for (let k = 0; k < 2; k++) {
+        const ty = snap(e.y - r - 20) + (k * 3 + bob) * PX;
+        for (let i = -2; i <= 2; i++) ctx.fillRect(cx0 + i * PX - PX / 2 - m, ty + (2 - Math.abs(i)) * PX - m, PX + m * 2, PX + m * 2);
+      }
+    }
   }
 }
 
@@ -178,10 +198,11 @@ export function drawFieldFxOver(
     }
     ctx.globalAlpha = 1;
   }
+  drawClassFxOver(ctx, state, at); // 병과 능력: 보호막의 막, 날아가는 십자, 빛기둥, 겹화살 (fx/classFx.ts)
   if (!squad) return;
-  // 전투 처치 가속: 움직이는 대원 뒤 노란 잔상 세 줄
+  // 이중 방호·전투 처치 가속: 움직이는 대원 뒤 하늘빛 잔상 세 줄 (노랑은 주의·목표에 남겨 둔다)
   if (fx.careLeft > 0 && !blinkOff(fx.careLeft, at)) {
-    ctx.fillStyle = ABILITY_FX.care.color;
+    ctx.fillStyle = CARE_COLOR;
     for (const s of squad) {
       if (s.life !== 'active' || !s.moving) continue;
       const fl = Math.hypot(s.faceX, s.faceY) || 1;
