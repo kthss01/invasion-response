@@ -4,7 +4,7 @@
 import { COMMAND, COMMAND_ORDERS, commandInterval, type CommandOrderDef, type CommandOrderId } from '../content/commandOrders';
 import { combatRole } from '../content/roles';
 import { distSq } from '../core/math';
-import { enemyFx, hasteSquad, isHighValue } from './abilities';
+import { cutHaste, enemyFx, hasteSquad, isHighValue } from './abilities';
 import { pushWeight } from './crowdControl';
 import { cellsOn, healCells, healSoldier } from './healthCells';
 import { inSuit, onMechBlock } from './mech';
@@ -284,8 +284,7 @@ function clearOrder(c: CommandRun): void {
 
 /** 지휘하던 대원이 쓰러져 명령이 끊긴다. 돌격 앞으로가 건 가속도 함께 거둔다 (소형 장비의 더 긴 가속은 남긴다) */
 function cutOrder(state: RunState, c: CommandRun): void {
-  const f = state.squadFx;
-  if (c.order === 'order_charge' && f.hasteMul === COMMAND.charge.moveMul && f.hasteLeft <= c.left) f.hasteLeft = 0;
+  if (c.order === 'order_charge') cutHaste(state, c.left, COMMAND.charge.moveMul);
   clearOrder(c);
 }
 

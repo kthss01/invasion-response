@@ -107,7 +107,7 @@ describe('공통 규칙', () => {
     expect(stunEnemy(s, boss, 1)).toBe(false);
   });
 
-  it('이동 가속은 겹치지 않고 센 쪽이 남는다', () => {
+  it('이동 가속은 겹치지 않고 센 쪽을 쓴다', () => {
     const s = run('battery', 1);
     const now = (): number[] => [s.squadFx.hasteLeft, s.squadFx.hasteMul];
     hasteSquad(s, 4, 1.2);

@@ -256,6 +256,8 @@ export interface SquadFx {
   /** 이동 장비(반응 촉진제·추진 보조 장치)의 남은 시간과 분대 이동 배율 */
   hasteLeft: number;
   hasteMul: number;
+  /** 지금 쓰는 가속보다 약하지만 더 오래 남은 가속 (hasteSquad). 센 쪽이 끝나면 이어진다 */
+  hasteRest?: { left: number; mul: number }[];
   smokes: SmokeZone[];
   fires: FireZone[];
   /** 전개 장갑판과 번식 억제제 구름 (gear.ts). 처음 쓸 때 만든다 */

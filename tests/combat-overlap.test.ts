@@ -2,15 +2,57 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
+import type { SquadSpecialtyId } from '../src/content/squadSpecialties';
+import { TACTIC_IDS } from '../src/content/survivorShift';
+import { hasteSquad, squadFxSpeedMul } from '../src/simulation/abilities';
 import { storyLaunch } from '../src/simulation/launch';
 import { softenTouch } from '../src/simulation/shiftHorde';
+import { step } from '../src/simulation/simulation';
 import { damageSoldier } from '../src/simulation/squad';
-import { createRunState } from '../src/simulation/state';
-import type { DeployedSoldier } from '../src/squad/contract';
-import { addEnemy, soldier } from './helpers';
+import { createRunState, type Enemy, type GameEvent, type RunState } from '../src/simulation/state';
+import type { DeployedSoldier, RunLaunch } from '../src/squad/contract';
+import { addEnemy, noFire, quietBalance, soldier } from './helpers';
 
 const man = (id: string, opts: Partial<DeployedSoldier> = {}): DeployedSoldier => soldier({ id, ...opts });
+const three = (): DeployedSoldier[] => ['a', 'b', 'c'].map((id) => man(id));
 const suit = (id: string, opts: Partial<DeployedSoldier> = {}): DeployedSoldier => man(id, { classId: 'assault', rank: 1, mech: { suit: 1, picks: [] }, ...opts });
+
+/** 캠페인처럼 뱀서 전환을 켠 런. 적은 저절로 나오지 않고 총과 전술은 해치지 않는다. 고유 스킬은 castNow 로 부를 때만 나간다 */
+function field(squad: DeployedSoldier[], more: Partial<RunLaunch> = {}, specialty?: SquadSpecialtyId): RunState {
+  const launch: RunLaunch = { ...storyLaunch(CHAPTERS[0], 1, squad, 4), survivorShift: {}, ...(specialty ? { squadPlan: { squadId: 'q1', name: '1분대', emblem: 'spark', specialty, level: 7 } } : {}), ...more };
+  const s = createRunState(1, quietBalance(noFire), launch, CHAPTERS[0]);
+  for (const id of TACTIC_IDS) s.shift!.tactics[id] = 0;
+  s.weaponLevels.orbit = s.weaponLevels.pulse = 0;
+  if (s.squadSkill) s.squadSkill.cooldownLeft = 999;
+  return s;
+}
+
+function foe(s: RunState, dx: number, dy: number, more: Partial<Enemy> = {}): Enemy {
+  return Object.assign(addEnemy(s, 'chaser', s.player.x + dx, s.player.y + dy), { speed: 0, contactDamage: 0, hp: 1e6, maxHp: 1e6, xp: 0, ...more });
+}
+
+/** sec 초 동안 진행하며 나온 이벤트를 모은다 */
+function play(s: RunState, sec: number, each?: () => void): GameEvent[] {
+  const out: GameEvent[] = [];
+  for (let i = 0; i < Math.round(sec * 60); i++) {
+    s.events.length = 0;
+    step(s);
+    each?.();
+    out.push(...s.events);
+  }
+  return out;
+}
+
+/** 막기와 보호막을 비우고 쓰러질 때까지 맞힌다 */
+function down(s: RunState, i: number): void {
+  const m = s.squad[i];
+  for (let n = 0; n < 40 && m.state === 'active'; n++) {
+    m.invuln = 0;
+    if (m.cells) Object.assign(m.cells, { guard: -9, shield: 0 });
+    damageSoldier(s, m, 1e6);
+  }
+  expect(m.state).toBe('downed');
+}
 
 describe('막기의 겹침 (17번)', () => {
   /** 많은 적을 켠 실제 수치의 런. 맨 앞 대원이 cells 칸으로 무리에게 400번 닿았을 때 칸이 닳은 횟수와 남은 막기의 최댓값 */
@@ -52,5 +94,47 @@ describe('막기의 겹침 (17번)', () => {
     expect(r).toBe(100);
     expect(h).toBeLessThan(r);
     expect(m).toBeLessThan(h);
+  });
+});
+
+describe('이동 가속이 겹칠 때 (18번)', () => {
+  /** 0.1초마다 잰 분대 이동 배율이 바뀌는 자리 [초, 배율] */
+  const track = (s: RunState, sec: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < sec * 10; i++) {
+      const mul = squadFxSpeedMul(s);
+      if (out.at(-1)?.[1] !== mul) out.push([i / 10, mul]);
+      play(s, 0.1);
+    }
+    return out;
+  };
+
+  it('센 가속이 끝나면 더 긴 약한 가속이 이어진다. 건 차례와 상관없다', () => {
+    for (const flip of [false, true]) {
+      const s = field(three());
+      const calls = [() => hasteSquad(s, 10, 1.2), () => hasteSquad(s, 2.5, 1.25)];
+      for (const call of flip ? calls.reverse() : calls) call();
+      const seen = track(s, 11);
+      expect(seen.map(([, mul]) => mul)).toEqual([1.25, 1.2, 1]);
+      expect(seen[1][0]).toBeCloseTo(2.5, 0);
+      expect(seen[2][0]).toBeCloseTo(10, 0);
+    }
+  });
+
+  it('돌격 장교가 쓰러지면 명령의 가속만 거두고 장비와 스킬의 가속은 남는다', () => {
+    const s = field([man('o', { classId: 'assault', rank: 6 }), ...three()], { commandOrders: true });
+    for (let i = 0; i < 10; i++) foe(s, 90 * Math.cos(i), 90 * Math.sin(i));
+    play(s, 0.1);
+    Object.assign(s.command!, { cooldownLeft: 0, checkLeft: 0 });
+    play(s, 0.1);
+    expect(s.command!.order).toBe('order_charge');
+    hasteSquad(s, 1, 1.25);
+    down(s, 0);
+    play(s, 0.1);
+    expect(squadFxSpeedMul(s)).toBe(1.25);
+    play(s, 1);
+    expect(squadFxSpeedMul(s)).toBe(1);
+    hasteSquad(s, 2, 1.2);
+    expect(squadFxSpeedMul(s)).toBe(1.2);
   });
 });

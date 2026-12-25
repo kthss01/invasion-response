@@ -12,7 +12,7 @@ import { damageEnemy, scaledDamage } from './combat';
 import { onOrderHit, orderDamageMul, orderFireRate } from './commandOrder';
 import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { squadGunStats } from './gunStats';
-import type { Enemy, EnemyFx, Lunge, RunState, Soldier, SoldierFx } from './state';
+import type { Enemy, EnemyFx, Lunge, RunState, Soldier, SoldierFx, SquadFx } from './state';
 import { castWard, cellsOn, giveShield, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
 import { controlSpeedMul, pushWeight, stunEnemy } from './crowdControl';
 import { isAirborne } from './gliders';
@@ -397,12 +397,26 @@ export function squadFxSpeedMul(state: RunState): number {
   return state.squadFx.hasteLeft > 0 ? care * state.squadFx.hasteMul : care; // 반응 촉진제·추진 보조 장치 (items.ts)
 }
 
-/** 분대 이동을 빠르게 한다 (소형 장비, 지휘 명령, 분대 스킬). 겹치지 않고 센 쪽이 남으며, 세기가 같으면 긴 쪽이 남는다 */
+/** 분대 이동을 빠르게 한다 (소형 장비, 지휘 명령, 분대 스킬). 배율은 겹치지 않고 센 쪽을 쓰며, 센 쪽이 끝나면 더 오래 남은 약한 쪽이 이어진다. 세기가 같으면 긴 쪽이 남는다 */
 export function hasteSquad(state: RunState, sec: number, mul: number): void {
   const f = state.squadFx;
-  if (f.hasteLeft > 0 && f.hasteMul > mul) return;
-  f.hasteLeft = f.hasteLeft > 0 && f.hasteMul === mul ? Math.max(f.hasteLeft, sec) : sec;
-  f.hasteMul = mul;
+  const all = [{ left: f.hasteLeft, mul: f.hasteMul }, ...(f.hasteRest ?? []), { left: sec, mul }];
+  setHaste(f, all);
+}
+
+/** 가속들을 센 순서로 놓는다. 자기보다 세고 오래 가는 가속이 있으면 쓸 일이 없어 버린다 */
+function setHaste(f: SquadFx, all: { left: number; mul: number }[]): void {
+  const kept: { left: number; mul: number }[] = [];
+  for (const h of all.sort((a, b) => b.mul - a.mul || b.left - a.left)) if (h.left > (kept.at(-1)?.left ?? 0)) kept.push(h);
+  f.hasteLeft = kept[0]?.left ?? 0;
+  if (kept[0]) f.hasteMul = kept[0].mul;
+  f.hasteRest = kept.length > 1 ? kept.slice(1) : undefined;
+}
+
+/** 배율이 mul 이고 sec 초를 넘지 않게 남은 가속을 거둔다 (commandOrder.ts: 지휘관이 쓰러졌을 때 명령의 몫) */
+export function cutHaste(state: RunState, sec: number, mul: number): void {
+  const f = state.squadFx;
+  setHaste(f, [{ left: f.hasteLeft, mul: f.hasteMul }, ...(f.hasteRest ?? [])].filter((h) => h.mul !== mul || h.left > sec));
 }
 
 /** 개량 공방 과제가 켜져 있는가 (launch.campaignMods.foundry, 예: 'foundry:rocket-plus') */
@@ -695,6 +709,7 @@ function tickTimers(state: RunState, dt: number): void {
   f.careLeft = Math.max(0, f.careLeft - dt);
   f.moraleLeft = Math.max(0, f.moraleLeft - dt);
   f.hasteLeft = Math.max(0, f.hasteLeft - dt);
+  if (f.hasteRest) setHaste(f, [{ left: f.hasteLeft, mul: f.hasteMul }, ...f.hasteRest.map((h) => ({ left: h.left - dt, mul: h.mul }))]);
   if (f.smokes.length > 0) {
     for (const z of f.smokes) z.left -= dt;
     f.smokes = f.smokes.filter((z) => z.left > 0);
