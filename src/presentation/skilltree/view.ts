@@ -3,7 +3,7 @@
 // 화면 상태(선택한 능력, 확인 단계)는 SkillTreeOverlay 가 들고, 능력 선택은 actions.choose 로만 알린다(메타 chooseAbility).
 import './skilltree.css';
 import { abilityIconCanvas } from '../hud/abilityIcons';
-import { playScene, sceneCanvas, stopScene } from '../stage';
+import { findScene, playScene, sceneCanvas, stopScene } from '../stage';
 import { visualSettings } from '../visualSettings';
 import { abilityDetail, defaultSelection, skillTreeModel, type LineGauge, type SkillCell, type SkillCellState, type SkillTreeModel, type SkillTreeSubject } from './model';
 import type { CombatClassId } from '../../content/classes';
@@ -132,8 +132,8 @@ function renderGrid(model: SkillTreeModel, ui: SkillTreeUi, cb: SkillTreeCallbac
   for (const line of [0, 1] as const) {
     const lh = el('div', `st-line st-line-${line}`);
     lh.append(el('strong', undefined, model.lines[line]), el('span', 'st-line-note', model.lineNotes[line]));
-    const g = model.gauges?.[line];
-    if (g) {
+    const g = model.gauges[line];
+    {
       const row = el('span', `st-mastery${g.stage > 0 ? ' is-on' : ''}`);
       row.append(gauge(g, picked?.state === 'available' && picked.ability.line === line), el('b', undefined, g.stage > 0 ? `${g.title} ${g.stage}단계` : `${g.count} / 5`));
       row.title = `${g.title} — 4개: ${g.stages[0]} / 5개: ${g.stages[1]}`;
@@ -212,6 +212,38 @@ function renderDetail(model: SkillTreeModel, subject: SkillTreeSubject, ui: Skil
     info.append(act);
   }
   box.append(stage, info);
+  if (d.ability.line !== undefined) box.append(masteryBox(model, d.ability.line, d.mastery !== undefined, d.mastery?.stage ?? 0));
+  return box;
+}
+
+/**
+ * 상세 오른쪽의 갈래 전문화 칸: 그림, 칭호, 눈금, 두 단계의 효과. gainStage 는 살펴보는 능력을 고르면 오르는 단계다.
+ * 전문화 그림(mastery_<병과>_<갈래>)이 아직 없으면 갈래 색 별 표식이 그 자리를 맡는다.
+ */
+function masteryBox(model: SkillTreeModel, line: 0 | 1, next: boolean, gainStage: 0 | 1 | 2): HTMLElement {
+  const g = model.gauges[line];
+  const box = el('aside', `st-mbox st-line-${line}${g.stage > 0 ? ' is-on' : ''}`);
+  const id = `mastery_${model.classId}_${line}`;
+  const pic = el('span', 'st-mpic');
+  if (findScene(id)) {
+    const scene = cellScene(id);
+    pic.append(scene);
+    box.addEventListener('pointerenter', () => playScene(scene));
+    box.addEventListener('pointerleave', () => stopScene());
+  } else pic.append(el('i', 'st-mmark'));
+  const head = el('div', 'st-mhead');
+  head.append(el('span', 'ui-label', '갈래 전문화'), el('strong', undefined, g.title), gauge(g, next),el('span', 'st-mcount', `${model.lines[line]} ${g.count} / 5`));
+  const top = el('div', 'st-mtop');
+  top.append(pic, head);
+  const list = el('ol', 'st-mstages');
+  g.stages.forEach((text, i) => {
+    const li = el('li', g.stage > i ? 'on' : gainStage === i + 1 ? 'gain' : undefined);
+    li.append(el('b', undefined, `${'★'.repeat(i + 1)} ${i + 4}개`), el('span', undefined, text));
+    if (g.stage > i) li.append(el('em', undefined, '받음'));
+    else if (gainStage === i + 1) li.append(el('em', undefined, '고르면 받음'));
+    list.append(li);
+  });
+  box.append(top, list);
   return box;
 }
 

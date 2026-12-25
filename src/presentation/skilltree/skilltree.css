@@ -426,9 +426,9 @@
 /* 상세: 왼쪽에 움직이는 큰 장면, 오른쪽에 수치와 조건 */
 .st-detail {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr) auto;
   gap: var(--sp-4);
-  align-items: start;
+  align-items: stretch;
   padding: var(--sp-3);
 }
 
@@ -576,6 +576,140 @@
   background: var(--c-caution);
 }
 
+/* 상세 오른쪽: 갈래 전문화 (그림, 칭호, 눈금, 두 단계) */
+.st-mbox {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  width: 330px;
+  padding: var(--sp-2);
+  border-left: 3px solid var(--edge-2);
+  background: var(--surface-0);
+  font-size: var(--fs-small);
+}
+
+.st-mbox.st-line-0 {
+  border-left-color: var(--c-ally);
+}
+
+.st-mbox.st-line-1 {
+  border-left-color: var(--c-tech);
+}
+
+.st-mtop {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.st-mpic {
+  position: relative;
+  flex: none;
+  width: 160px;
+  height: 90px;
+  overflow: hidden;
+  background: #1b1c25;
+}
+
+.st-mpic .scene-pic {
+  box-shadow: none;
+}
+
+.st-mbox:not(.is-on) .st-mpic .scene-pic:not(.playing) {
+  filter: brightness(0.55) saturate(0.6);
+}
+
+/* 전문화 그림이 아직 없을 때: 갈래 색 별 */
+.st-mmark {
+  position: absolute;
+  top: calc(50% - 28px);
+  left: calc(50% - 28px);
+  width: 56px;
+  height: 56px;
+  background: var(--edge-2);
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 38% 36%);
+}
+
+.st-line-0.is-on .st-mmark {
+  background: var(--c-ally);
+}
+
+.st-line-1.is-on .st-mmark {
+  background: var(--c-tech);
+}
+
+.st-mhead {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.st-mhead .ui-label {
+  margin: 0;
+}
+
+.st-mhead strong {
+  font-size: var(--fs-strong);
+  line-height: 1.2;
+}
+
+.st-mbox.is-on .st-mhead strong {
+  color: var(--c-caution);
+}
+
+.st-mcount {
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+}
+
+.st-mstages {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-mstages li {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 0 6px;
+  align-items: baseline;
+  color: var(--ink-3);
+  line-height: 1.35;
+}
+
+.st-mstages b {
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+
+.st-mstages em {
+  grid-column: 2;
+  font-size: var(--fs-label);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.st-mstages li.on {
+  color: var(--ink-1);
+}
+
+.st-mstages li.on b,
+.st-mstages li.on em {
+  color: var(--c-caution);
+}
+
+.st-mstages li.gain {
+  color: var(--ink-1);
+}
+
+.st-mstages li.gain b,
+.st-mstages li.gain em {
+  color: var(--c-action);
+}
+
 .st-actions {
   display: flex;
   flex-wrap: wrap;
@@ -689,8 +823,21 @@
   }
 
   .st-detail {
-    grid-template-columns: 160px minmax(0, 1fr);
+    grid-template-columns: 160px minmax(0, 1fr) auto;
     gap: var(--sp-3);
+  }
+
+  .st-mbox {
+    width: 290px;
+  }
+
+  .st-mpic {
+    width: 110px;
+  }
+
+  .st-mpic .scene-pic {
+    position: absolute;
+    left: calc(50% - 80px);
   }
 
   .st-stage {
