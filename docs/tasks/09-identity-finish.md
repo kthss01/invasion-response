@@ -94,7 +94,7 @@ A, B, D는 동시에 해도 된다.
 | fix-review | A 전부 | 소리(`src/audio`) | 4841~4849 |
 | skill-sound | B 전부, `work/sound` 합치기 | 규칙, 화면 | 4851~4859 |
 | review-combat | D의 전투 규칙. 검토 기록 17번부터 39번까지 | `order_hold`(16번)와 A가 고치는 글 | 4861~4869 |
-| review-air | D의 공중전과 잔해 지대. 검토 기록 40번부터 | `DEBRIS_FIELDS.transport`(1번)와 A가 고치는 글 | 4871~4879 |
+| review-air | **끝.** D의 공중전과 잔해 지대. 검토 기록 40번부터 42번까지 고쳤다 | `DEBRIS_FIELDS.transport`(1번)와 A가 고치는 글 | 4871~4879 |
 
 C는 A가, E는 A와 D가 끝난 뒤 시작한다. 모두 `feature/squad-class-visuals`에 합치고 `main`에는 푸시하지 않는다.
 

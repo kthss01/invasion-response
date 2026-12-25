@@ -10,7 +10,7 @@ import { garrisonCounts } from '../simulation/garrison';
 import { coreExposed } from '../simulation/defuse';
 import { anyActiveWithin, holdFrac } from '../simulation/holdPoint';
 import { dropshipEta, dropshipWaitLeft } from '../simulation/dropship';
-import { evacReady, evacRescue, type RecoverObjectiveState, type RescueObjectiveState } from '../simulation/objectives';
+import { evacReady, evacRescue, objectiveAchieved, type RecoverObjectiveState, type RescueObjectiveState } from '../simulation/objectives';
 
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -104,13 +104,21 @@ function spareText(o: RecoverObjectiveState): string {
   return left > 0 && o.def.extra ? ` · 남은 조각 ${left} (하나마다 ${lootText(o.def.extra)})` : '';
 }
 
+/** 철수하면 어떻게 되는가. 회수 작전에서 조각을 다 모았으면 도착 시각까지 버티고 떠날 때 성공이다 */
+function abortNote(state: RunState): string {
+  const o = state.objective;
+  if (o.kind !== 'recover' || o.collected < o.need) return '작전 실패';
+  return `${formatClock(o.extractionOpenTick * state.balance.run.fixedDt)} 전에 떠나면 작전 실패`;
+}
+
 export function objectiveLine(state: RunState): ObjectiveLine {
   const o = state.objective;
   const ship = dropshipLine(state);
-  // 철수(탈출 요청) 중이면 목표보다 철수 안내가 먼저다
-  if (state.dropship?.cause === 'abort' && ship) return { text: `철수: ${ship} (작전 실패)`, progress: null };
-  if (state.dropship?.cause === 'timeout' && ship) return { text: `시간 초과: ${ship}`, progress: null };
-  if (state.extraction?.cause === 'abort') return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
+  // 철수(탈출 요청)나 시간 초과로 온 수송기면 목표보다 그 안내가 먼저다. 그사이 목표를 이루면 성공이므로 평소의 목표 줄로 돌아간다
+  const achieved = objectiveAchieved(state);
+  if (state.dropship?.cause === 'abort' && ship && !achieved) return { text: `철수: ${ship} (${abortNote(state)})`, progress: null };
+  if (state.dropship?.cause === 'timeout' && ship && !achieved) return { text: `시간 초과: ${ship}`, progress: null };
+  if (state.extraction?.cause === 'abort' && !achieved) return { text: '철수: 후송 지점으로 이동 (작전 실패, 대원 귀환)', progress: null };
   switch (o.kind) {
     case 'defend':
       return defendLine(state, o);
