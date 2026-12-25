@@ -4,6 +4,7 @@
 import { PSI_LEVEL_XP, PSI_WEAKNESS } from '../../content/psi';
 import type { SoldierRecord } from '../../squad/contract';
 import { sceneCard, stagePips } from '../enhance/sceneCard';
+import { abilityIconCanvas } from '../hud/abilityIcons';
 import { playScene } from '../stage';
 import { visualSettings } from '../visualSettings';
 import { groupHead } from './facilityParts';
@@ -57,12 +58,15 @@ function growth(g: Pick<Gifted, 'level' | 'xp' | 'next'>): HTMLElement {
   const box = el('div', 'psi-growth');
   const top = PSI_LEVEL_XP[3];
   const track = el('span', 'psi-track', undefined, { role: 'img', 'aria-label': g.next === null ? `감응 ${g.level}단계 (최고)` : `감응 ${g.level}단계, 쓴 횟수 ${g.xp} / ${g.next}` });
+  // 문턱을 같은 간격으로 놓는다 (40과 120을 비율대로 놓으면 이름표가 겹친다)
+  const mid = PSI_LEVEL_XP[2];
+  const k = g.xp < mid ? (g.xp / mid) * 0.5 : 0.5 + (Math.min(top, g.xp) - mid) / (top - mid) / 2;
   const fill = el('i', 'fill');
-  fill.style.width = `${Math.min(1, g.xp / top) * 100}%`;
+  fill.style.width = `${k * 100}%`;
   track.append(fill);
-  for (const [level, at] of [[1, 0], [2, PSI_LEVEL_XP[2]], [3, top]] as const) {
+  for (const [level, at] of [[1, 0], [2, mid], [3, top]] as const) {
     const node = el('b', `node${g.level >= level ? ' on' : ''}`);
-    node.style.left = `${(at / top) * 100}%`;
+    node.style.left = `${(level - 1) * 50}%`;
     node.append(el('i'), el('span', undefined, at === 0 ? '1단계' : `${level}단계 · ${at}번`));
     track.append(node);
   }
@@ -71,9 +75,36 @@ function growth(g: Pick<Gifted, 'level' | 'xp' | 'next'>): HTMLElement {
 }
 
 /** 감응병이 가진 능력 줄: 장면(160×90) + 이름 + 언제 + 한 줄. 병영 상세도 이 줄을 쓴다 */
-export function psiAbilityRows(list: readonly PsiAbilityLine[], row = true): HTMLElement {
-  const box = el('div', `psi-abilities${row ? '' : ' is-grid'}`);
-  for (const a of list) box.append(sceneCard(a, { row, small: true, brief: true, className: 'psi-ability' }));
+export function psiAbilityRows(list: readonly PsiAbilityLine[]): HTMLElement {
+  const box = el('div', 'psi-abilities');
+  for (const a of list) box.append(sceneCard(a, { row: true, brief: true, className: 'psi-ability' }));
+  return box;
+}
+
+/** 1~3단계의 길: 가진 능력은 장면 카드, 고를 단계와 닫힌 단계는 두 선택지의 아이콘 */
+function pathRow(g: Gifted): HTMLElement {
+  const box = el('div', 'psi-abilities is-grid');
+  for (const step of g.path) {
+    if (step.ability) {
+      box.append(sceneCard(step.ability, { small: true, brief: true, className: 'psi-ability' }));
+      continue;
+    }
+    const slot = el('div', `psi-step is-${step.state}`);
+    const icons = el('span', 'psi-step-icons', undefined, { 'aria-hidden': 'true' });
+    for (const o of step.options) {
+      const c = abilityIconCanvas(o.icon);
+      if (c) icons.append(c);
+    }
+    slot.append(
+      icons,
+      el('strong', undefined, `${step.level}단계 능력`),
+      el('span', 'psi-line', step.options.map((o) => o.name).join(' / ')),
+      el('span', `psi-line${step.state === 'pending' ? ' tone-caution' : ''}`, step.state === 'pending' ? '둘 중 하나를 골라야 한다' : `감응을 ${step.at}번 쓰면 열린다 (지금 ${g.xp}번)`),
+    );
+    box.append(slot);
+  }
+  // 단계 밖의 능력 (마지막 작전의 균열)
+  for (const a of g.abilities) if (!g.path.some((p) => p.ability?.id === a.id)) box.append(sceneCard(a, { small: true, brief: true, className: 'psi-ability' }));
   return box;
 }
 
@@ -202,7 +233,7 @@ function giftedCard(g: Gifted, opts: BaseRenderOptions): HTMLElement {
   const text = el('span', 'psi-card-text');
   text.append(name, growth(g));
   who.append(pod(g.soldier, 'gifted', opts, true), text);
-  card.append(who, psiAbilityRows(g.abilities, false), el('p', 'psi-weak', `약점: ${PSI_WEAKNESS}`));
+  card.append(who, pathRow(g), el('p', 'psi-weak', `약점: ${PSI_WEAKNESS}`));
   return card;
 }
 

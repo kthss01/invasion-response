@@ -497,6 +497,47 @@
   transform: translateX(calc(-100% + 24px));
 }
 
+/* 아직 얻지 못한 단계: 두 선택지의 아이콘과 열리는 때 */
+.psi-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-height: 150px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--edge-2);
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+}
+
+.psi-step.is-pending {
+  border-color: var(--c-caution);
+  border-style: solid;
+}
+
+.psi-step-icons {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.psi-step-icons canvas {
+  width: 40px;
+  height: 40px;
+  padding: 3px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+  image-rendering: pixelated;
+}
+
+.psi-step.is-locked .psi-step-icons canvas {
+  opacity: 0.45;
+}
+
+.psi-step.is-locked strong {
+  color: var(--ink-3);
+}
+
 .psi-track .node.on span {
   color: var(--psi);
 }

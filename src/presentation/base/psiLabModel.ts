@@ -1,5 +1,5 @@
 // 감응 시험실 화면의 표시 데이터 (강화 병사 09 6절). 기지 규칙(src/meta/psiLab.ts, psiTalent.ts)을 읽어 화면이 쓰는 값만 만든다.
-import { findPsiAbility, PSI_BALANCE, PSI_TEST, psiAbilitiesOf, psiOptions } from '../../content/psi';
+import { findPsiAbility, PSI_BALANCE, PSI_LEVEL_XP, PSI_TEST, psiAbilitiesOf, psiOptions } from '../../content/psi';
 import { enhanceJobOf, hasFacility, META_ERROR_TEXT, nextPsiXp, pendingPsiLevels, psiBlock, psiChance, psiSlotsLeft, type CampaignState } from '../../meta';
 import type { SoldierRecord } from '../../squad/contract';
 
@@ -37,7 +37,29 @@ export interface PsiLabView {
     abilities: PsiAbilityLine[];
     /** 골라야 할 2택 (낮은 단계부터) */
     choices: { level: number; options: PsiAbilityLine[] }[];
+    /** 1~3단계의 길: 가진 능력(own), 골라야 할 단계(pending), 아직 닫힌 단계(locked). at = 그 단계가 열리는 누계 횟수 */
+    path: PsiStepView[];
   }[];
+}
+
+export interface PsiStepView {
+  level: number;
+  at: number;
+  state: 'own' | 'pending' | 'locked';
+  /** 가진 능력 (own 일 때) */
+  ability?: PsiAbilityLine;
+  /** 그 단계의 선택지 */
+  options: PsiAbilityLine[];
+}
+
+function psiPath(p: { level: number; picks: readonly string[] }): PsiStepView[] {
+  return ([1, 2, 3] as const).map((level) => {
+    const options = psiOptions(level).map((a) => line(a.id));
+    const own = options.length === 1 ? options[0] : options.find((o) => p.picks.includes(o.id));
+    const at = level === 1 ? 0 : PSI_LEVEL_XP[level];
+    if (level > p.level) return { level, at, state: 'locked', options };
+    return own ? { level, at, state: 'own', ability: own, options } : { level, at, state: 'pending', options };
+  });
 }
 
 /** 언제 나가는가: 규칙(simulation/psiCrowd.ts)의 조건을 짧게 옮긴 글 [잠정] */
@@ -86,7 +108,7 @@ export function buildPsiLab(c: CampaignState): PsiLabView {
     gifted: c.roster.flatMap((s) => {
       const p = s.enhance?.psi;
       if (!p?.gifted) return [];
-      return [{ soldier: s, level: p.level, xp: p.xp, next: nextPsiXp(s), abilities: psiAbilitiesOf(p).map(line), choices: pendingPsiLevels(s).map((l) => ({ level: l, options: psiOptions(l).map((a) => line(a.id)) })) }];
+      return [{ soldier: s, level: p.level, xp: p.xp, next: nextPsiXp(s), abilities: psiAbilitiesOf(p).map(line), choices: pendingPsiLevels(s).map((l) => ({ level: l, options: psiOptions(l).map((a) => line(a.id)) })), path: psiPath(p) }];
     }),
   };
 }
