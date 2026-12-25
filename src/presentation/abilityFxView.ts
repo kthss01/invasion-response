@@ -182,19 +182,30 @@ export function drawFieldFxOver(
     if (!inView(z.x, z.y, z.radius)) continue;
     const sm = z.conceal ? ABILITY_FX.concealSmoke : ABILITY_FX.smoke; // 은폐 연막탄은 푸른 잿빛으로 구분한다
     const fade = Math.min(1, z.left / ABILITY_FX.fadeSec);
-    // 뭉게구름: 반경 안 여러 덩어리가 천천히 돌며 부푼다. 짙은 연막(감소율 큼)은 더 진하다
+    // 뭉게구름은 테두리에 두껍게, 가운데는 옅은 안개로: 안에 선 대원과 그 발밑 표시가 비쳐 보여야 한다.
+    // 예전에는 가운데에 큰 덩어리와 둘레 덩어리가 대여섯 겹 쌓여 분대가 통째로 가려졌다. 짙은 연막(감소율 큼)은 더 진하다
     const dense = z.reduction >= 0.5 ? 1.25 : 1;
-    for (let k = 0; k < sm.puffs; k++) {
+    const base = sm.alpha * fade * dense;
+    ctx.globalAlpha = base * 0.2;
+    drawDisc(ctx, sm.mid, z.x, z.y, z.radius * 0.8);
+    for (let k = 1; k < sm.puffs; k++) {
       const seed = i * 17 + k * 5;
-      // 가운데 큰 덩어리 하나, 나머지는 둘레에 고르게 놓아 반경 전체를 덮는다
-      const a = ((k + rand(seed) * 0.5) / sm.puffs) * Math.PI * 2 + at * 0.12;
-      const d = k === 0 ? 0 : z.radius * (0.45 + rand(seed + 3) * 0.2);
-      const pr = z.radius * (k === 0 ? 0.55 : 0.32 + rand(seed + 4) * 0.12) * (1 + Math.sin(at * 0.8 + k) * 0.06);
+      const a = ((k + rand(seed) * 0.5) / (sm.puffs - 1)) * Math.PI * 2 + at * 0.12;
+      const d = z.radius * (0.68 + rand(seed + 3) * 0.14);
+      const pr = z.radius * (0.32 + rand(seed + 4) * 0.1) * (1 + Math.sin(at * 0.8 + k) * 0.06);
       const x = z.x + Math.cos(a) * d;
-      const y = z.y + Math.sin(a) * d * 0.8;
-      ctx.globalAlpha = sm.alpha * fade * dense * 0.55;
+      const y = z.y + Math.sin(a) * d * 0.9;
+      ctx.globalAlpha = base * 0.5;
       drawDisc(ctx, sm.dark, x, y + PX * 2, pr);
       drawDisc(ctx, k % 3 === 0 ? sm.light : sm.mid, x, y, pr * 0.85);
+    }
+    // 막아 주는 범위의 끝: 구름 위에 밝은 점선 (바닥의 점선은 무리와 구름에 묻힌다)
+    ctx.globalAlpha = 0.8 * fade;
+    ctx.fillStyle = sm.light;
+    const n = Math.round(z.radius / 7);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 - at * 0.12;
+      ctx.fillRect(snap(z.x + Math.cos(a) * z.radius), snap(z.y + Math.sin(a) * z.radius), PX * 2, PX);
     }
     ctx.globalAlpha = 1;
   }

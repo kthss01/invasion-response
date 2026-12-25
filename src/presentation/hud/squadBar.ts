@@ -131,7 +131,7 @@ export class SquadBar {
   }
 
   private buildCard(m: SquadBarMember): CardRefs {
-    const root = el('div', `sb-card cls-${m.classId}`);
+    const root = el('div', `sb-card cls-${m.classId}${m.role === 'mech' || m.role === 'psi' ? ` role-${m.role}` : ''}`);
     root.dataset.id = m.id;
     root.toggleAttribute('data-leader', m.leader);
 

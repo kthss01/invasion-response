@@ -62,4 +62,17 @@ describe('이름표 자리', () => {
     expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(30);
     expect(ys[2] - ys[1]).toBeGreaterThanOrEqual(30);
   });
+
+  it('화면 위쪽 HUD 의 아랫변을 주면 그 위로는 올라가지 않는다: 넘는 자리는 내리고, 비킬 때는 아래로 비킨다', () => {
+    const top = -100;
+    const boxes = [
+      { rank: 2, ax: 0, ay: -180, w: 80, h: 30 }, // 위쪽 HUD 뒤에 선 대원의 이름표
+      { rank: 2, ax: 10, ay: -150, w: 80, h: 30 },
+      { rank: 3, ax: 0, ay: -90, w: 120, h: 40 },
+    ];
+    const at = placeCallouts(boxes, top);
+    at.forEach((p, i) => expect(p.y - boxes[i].h / 2).toBeGreaterThanOrEqual(top));
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) expect(Math.abs(at[i].y - at[j].y)).toBeGreaterThanOrEqual((boxes[i].h + boxes[j].h) / 2);
+    expect(placeCallouts(boxes)[0].y).toBe(-180); // 줄이 없으면 예전과 같다
+  });
 });

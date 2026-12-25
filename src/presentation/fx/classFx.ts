@@ -49,7 +49,7 @@ export const CLASS_SHOW: Record<string, ClassShow> = {
   assault_grit: show(0, '몸에서 솟는 초록 알갱이'),
   assault_buckshot: show(0, '굵고 긴 알 줄기, 좁고 두꺼운 총구 파면'),
   assault_wide_spread: show(0, '잔 알이 넓은 부채로 퍼지고 총구 파면이 두 겹으로 넓다'),
-  assault_hit_and_run: show(0, '처치 뒤 달리는 동안 청록 잔상'),
+  assault_hit_and_run: show(0, '처치 뒤 달리는 동안 주황 잔상'),
   assault_counter: show(1, '몸에서 터지는 짧은 고리와 밀려나는 먼지'),
   assault_frenzy: show(1, '두 번 뛰는 주황 고리, 돌입이 이어지는 동안 몸 둘레의 열기'),
   assault_hold_on: show(2, '몸을 죄는 네 꺾쇠와 흰 테, 무적이 끝날 때까지 남는다'),
@@ -64,7 +64,7 @@ export const CLASS_SHOW: Record<string, ClassShow> = {
   heavy_ammo_belt: show(0, '분대 카드의 탄약 칸이 길다'),
   heavy_shockwave: show(0, '폭발에서 퍼지는 밀어내기 파면'),
   heavy_suppress: show(1, '바닥의 부채꼴, 좌우로 훑는 굵은 예광탄, 튀는 흙'),
-  heavy_barrage: show(2, '발밑의 겹고리와 여섯 줄기 연기 꼬리'),
+  heavy_barrage: show(2, '발밑의 겹고리, 터진 뒤에도 남아 부채로 펼쳐지는 여섯 줄기 연기'),
   heavy_braced: show(0, '쏘는 동안 발 앞의 양각대 자국'),
   heavy_firestorm: show(2, '폭발 자리에 남는 불길', 25),
   // ── 저격 ──
@@ -169,6 +169,23 @@ function tick<T extends Timed>(list: T[], dt: number): void {
   list.length = w;
 }
 
+/** 일제 포격의 로켓이 지나간 줄기 */
+interface Wake extends Timed {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** 옆으로 흩어지는 쪽과 세기 (-1 ~ 1). 로켓은 같은 무리를 노려 한 줄로 겹치므로, 남은 연기가 저마다 다른 쪽으로 밀려 여섯 줄기로 갈린다 */
+  bow: number;
+}
+
+/** 여섯 발이 흩어지는 차례: 가운데 둘부터 바깥으로 */
+const WAKE_BOW = [-0.2, 0.2, -0.6, 0.6, -1, 1] as const;
+
+/** 일제 포격 [잠정]: 줄기가 남는 시간(초)과 발동 뒤 로켓을 일제 포격의 것으로 보는 시간(초). 규칙은 1.5초에 여섯 발이다 */
+const WAKE_SEC = 1.7;
+const VOLLEY_SEC = 2.2;
+
 function push<T>(list: T[], it: T, max: number): void {
   if (list.length >= max) list.shift();
   list.push(it);
@@ -215,7 +232,12 @@ export class ClassFx {
   /** 탄막의 사거리 (대원 index → wu) */
   private readonly sweepR = new Map<number, number>();
   /** 날아가는 로켓 → 쏜 자리 */
-  private readonly rockets = new Map<Projectile, { x: number; y: number }>();
+  private readonly rockets = new Map<Projectile, { x: number; y: number; volley: boolean }>();
+  /** 일제 포격 중인 대원 (index → 남은 초). 이 동안 쏜 로켓은 터진 뒤에도 연기 줄기가 남는다 */
+  private readonly volleyLeft = new Map<number, number>();
+  /** 일제 포격의 남은 연기 줄기: 쏜 자리 → 터진 자리 */
+  private readonly wakes: Wake[] = [];
+  private wakeSeq = 0;
   /** 정밀 사격이 겨눈 값진 적 id → 남은 시간과 쏜 대원 */
   private readonly aimed = new Map<number, { left: number; index: number }>();
   /** 이름표의 긴 간격 (능력 ID → 남은 초) */
@@ -240,6 +262,8 @@ export class ClassFx {
     for (const l of [this.streaks, this.lines, this.marks, this.brackets, this.wraps, this.flyers, this.lights, this.risers, this.holds, this.healed]) l.length = 0;
     this.sweepR.clear();
     this.rockets.clear();
+    this.volleyLeft.clear();
+    this.wakes.length = 0;
     this.aimed.clear();
     this.rest.clear();
     this.state = null;
@@ -326,6 +350,8 @@ export class ClassFx {
         kit.burst(x, y, { n: 12, colors: [HEX.assault, '#ffffff'], speed: [90, 200], life: [0.25, 0.45], angle: -Math.PI / 2, spread: 1.6, streak: 2, important: true });
         break;
       case 'heavy_barrage':
+        this.volleyLeft.set(index, VOLLEY_SEC);
+        this.wakeSeq = 0;
         // 발밑을 다지는 겹고리와 뒤로 깔리는 먼지: 여섯 발이 이어진다는 예고
         for (let k = 0; k < 3; k++) kit.later(k * 0.12, () => kit.ring(x, y, 40 + k * 22, 0.4, RGB.heavy, 6 - k));
         kit.burst(x, y, { n: 14, colors: DUST, speed: [60, 170], life: [0.3, 0.55], size: [5, 3], layer: 'ground', important: true });
@@ -464,6 +490,8 @@ export class ClassFx {
     tick(this.lights, dt);
     tick(this.risers, dt);
     tick(this.holds, dt);
+    tick(this.wakes, dt);
+    for (const [k, v] of this.volleyLeft) if (v <= dt) this.volleyLeft.delete(k); else this.volleyLeft.set(k, v - dt);
     for (const [k, v] of this.rest) if (v <= dt) this.rest.delete(k); else this.rest.set(k, v - dt);
     for (const [k, v] of this.aimed) if (v.left <= dt) this.aimed.delete(k); else v.left -= dt;
     this.ripple -= dt;
@@ -511,11 +539,13 @@ export class ClassFx {
     for (const pr of state.projectiles) {
       if (pr.kind !== 'rocket' || !pr.alive || pr.itemId || this.rockets.has(pr)) continue;
       const s = state.squad[pr.owner];
-      this.rockets.set(pr, s ? { x: s.x, y: s.y } : { x: pr.x, y: pr.y });
+      this.rockets.set(pr, s ? { x: s.x, y: s.y, volley: this.volleyLeft.has(pr.owner) } : { x: pr.x, y: pr.y, volley: false });
     }
-    for (const pr of this.rockets.keys()) {
+    for (const [pr, from] of this.rockets) {
       if (pr.alive) continue;
       this.rockets.delete(pr);
+      // 일제 포격: 규칙은 0.25초마다 한 발이라(바꾸지 않는다) 날아가는 로켓은 한둘뿐이다. 터진 뒤에도 줄기를 남겨 여섯 줄기가 부채로 함께 보이게 한다
+      if (from.volley) push(this.wakes, { x0: from.x, y0: from.y, x1: pr.x, y1: pr.y, bow: WAKE_BOW[this.wakeSeq++ % WAKE_BOW.length], life: WAKE_SEC, max: WAKE_SEC }, 12);
       if (pr.explode?.rocket?.corrode) {
         // 부식 탄두: 터진 자리에 녹은 얼룩이 남는다
         const r = pr.explode.radius;
@@ -602,9 +632,11 @@ export class ClassFx {
   drawMid(ctx: CanvasRenderingContext2D): void {
     const { kit } = this;
     ctx.lineCap = 'butt';
+    if (this.wakes.length > 0) drawWakes(ctx, this.wakes);
     for (const [pr, from] of this.rockets) {
       if (!pr.alive || !kit.visible(pr.x, pr.y, 120)) continue;
-      const len = Math.min(170, Math.hypot(pr.x - from.x, pr.y - from.y));
+      // 일제 포격의 로켓은 쏜 자리까지 꼬리가 이어진다
+      const len = Math.min(from.volley ? 520 : 170, Math.hypot(pr.x - from.x, pr.y - from.y));
       if (len < 8) continue;
       const sp = Math.hypot(pr.vx, pr.vy) || 1;
       const ux = pr.vx / sp;
@@ -975,3 +1007,33 @@ export function setActiveClassFx(fx: ClassFx | null): void {
 export function drawClassFxOver(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
   active?.drawOver(ctx, state, at);
 }
+
+/**
+ * 일제 포격이 지나간 줄기: 쏜 자리에서 터진 자리까지 남는 연기와, 처음 잠깐 달아오른 심지.
+ * 색마다 한 경로로 모아 긋는다 (그라데이션 없이 굵기와 투명도 두 단)
+ */
+function drawWakes(ctx: CanvasRenderingContext2D, wakes: readonly Wake[]): void {
+  ctx.lineCap = 'butt';
+  for (const [w, alpha, hot] of [[11, 0.3, false], [5, 0.5, false], [2, 0.95, true]] as const) {
+    for (const k of wakes) {
+      const f = k.life / k.max;
+      // 심지는 처음 0.35초만 밝고, 연기는 천천히 옅어진다
+      const a = hot ? Math.max(0, (f - 0.8) / 0.2) : Math.min(1, f * 1.6);
+      if (a <= 0.02) continue;
+      // 쏜 대원의 몸은 가리지 않게 조금 떨어진 데서 시작한다
+      const dx = k.x1 - k.x0;
+      const dy = k.y1 - k.y0;
+      const d = Math.hypot(dx, dy) || 1;
+      const s = Math.min(0.5, 22 / d);
+      // 연기는 시간이 갈수록 옆으로 밀려 휜다 (심지는 곧다)
+      const side = hot ? 0 : k.bow * (0.25 + 0.75 * (1 - f)) * Math.min(70, d * 0.22);
+      ctx.strokeStyle = hot ? `rgba(255, 233, 184, ${(alpha * a).toFixed(2)})` : `rgba(176, 170, 158, ${(alpha * a).toFixed(2)})`;
+      ctx.lineWidth = hot ? w : w + (1 - f) * 5;
+      ctx.beginPath();
+      ctx.moveTo(k.x0 + dx * s, k.y0 + dy * s);
+      ctx.quadraticCurveTo(k.x0 + dx * 0.5 - (dy / d) * side * 2, k.y0 + dy * 0.5 + (dx / d) * side * 2, k.x1, k.y1);
+      ctx.stroke();
+    }
+  }
+}
+

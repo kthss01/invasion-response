@@ -86,7 +86,7 @@ async function scene(name) {
     if (scene === 'mech') {
       const v = s.squad[0];
       s.mechFx = { ...s.mechFx, mines: [[-150, 70, 0], [-120, 105, 0], [-175, 110, 1]].map(([x, y, arm], id) => ({ id, x: p.x + x, y: p.y + y, armLeft: arm, left: 20, owner: 0 })), mists: [{ x: s.squad[2].x, y: s.squad[2].y + 20, radius: 90, left: 6, owner: 2 }] };
-      setTimeout(() => fire({ type: 'mechPunch', index: 0, x: v.x - 40, y: v.y - 10, radius: 60 }), 830);
+      setTimeout(() => fire({ type: 'mechPunch', index: 0, x: v.x - 40, y: v.y - 10, radius: 60, x0: v.x + 130, y0: v.y - 10, dirX: -1, dirY: 0, width: 36 }), 830);
       setTimeout(() => fire({ type: 'explosion', x: p.x + 60, y: p.y - 130, radius: 70 }), 760);
     } else if (scene === 'shock') {
       const v = s.squad[0];
@@ -95,7 +95,7 @@ async function scene(name) {
       const w = s.squad[3];
       const look = suit(3, 2, ['mech_flamer', 'mech_mines']);
       setTimeout(() => { fire({ type: 'mechEjected', index: 3, by: 1, x: w.x + 100, y: w.y + 40 }); look.mech.lost = true; look.radius = 12; }, 300);
-      setTimeout(() => fire({ type: 'mechShock', index: 2, x: s.squad[2].x, y: s.squad[2].y, radius: 120 }), 820);
+      setTimeout(() => fire({ type: 'mechShock', index: 2, x: s.squad[2].x, y: s.squad[2].y, radius: 120, sec: 1.8, arcs: [[s.squad[2].x, s.squad[2].y, s.squad[2].x + 70, s.squad[2].y - 30, s.squad[2].x + 130, s.squad[2].y + 20]] }), 820);
     } else {
       s.squad[2].psi = { level: 3, abilities: [], uses: 0, courageLeft: 0 };
       const c = s.squad[2];
