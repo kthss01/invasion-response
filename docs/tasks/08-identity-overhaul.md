@@ -1,7 +1,7 @@
 # 작업 08 — 특색 개편: 병과 스킬, 분대, 장교, 기갑병·감응병, 캠페인 그림, 공중전 결과
 
 - 작성: 2026-12-25, 총괄 세션
-- 상태: **거의 끝남, `main`에 합치지 않음.** 규칙·화면·전장 효과·캠페인 그림을 모두 작업 브랜치에 합쳤고 자동 검사가 통과한다. 남은 일과 순서는 [작업 일지](../worklogs/2026-12-25-identity-overhaul.md)의 "남은 일", 고칠 것의 목록은 [검토 기록](../reviews/2026-12-25-identity-overhaul-review.md)에 있다.
+- 상태: **거의 끝남, `main`에 합치지 않음.** 규칙·화면·전장 효과·캠페인 그림을 모두 작업 브랜치에 합쳤고 자동 검사가 통과한다. 이어서 할 때는 [작업 09](09-identity-finish.md)부터 읽는다. 남은 일의 자세한 내용은 [작업 일지](../worklogs/2026-12-25-identity-overhaul.md)의 "남은 일", 고칠 것의 목록은 [검토 기록](../reviews/2026-12-25-identity-overhaul-review.md)에 있다.
 - 결정: [102~107](../decisions/2026-12-18-squad-system.md). 규칙의 기준은 [18 문서](../design/18-identity-overhaul.md)다.
 - 브랜치: `feature/squad-class-visuals`. 한 세션 안에서 작업 폴더(git worktree)를 나눠 동시에 진행하고, 총괄이 합쳐 확인한다.
 

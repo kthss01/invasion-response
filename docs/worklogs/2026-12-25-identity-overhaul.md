@@ -1,7 +1,7 @@
 # 2026-12-25 특색 개편 — 오늘 기록과 남은 일
 
 - 세션: 총괄. 작업 문서 [작업 08](../tasks/08-identity-overhaul.md), 규칙의 기준 [18 문서](../design/18-identity-overhaul.md), 결정 [102~107](../decisions/2026-12-18-squad-system.md).
-- 브랜치: `feature/squad-class-visuals`. `main`에는 합치지 않았고 푸시도 하지 않았다. 공개 페이지는 옛 상태 그대로다.
+- 브랜치: `feature/squad-class-visuals`. GitHub에 푸시했다(`work/sound`, `work/fx-enhanced`도). `main`에는 합치지 않아 공개 페이지는 옛 상태 그대로다. **이어서 할 때는 [작업 09](../tasks/09-identity-finish.md)부터 읽는다.**
 - 상태: **규칙, 기지 화면, 전장 효과, 캠페인 그림을 모두 합쳤다. 남은 것은 소리의 일부, [검토에서 나온 고칠 것](../reviews/2026-12-25-identity-overhaul-review.md), 마지막 다듬기, 7장 난이도 확인이다.** 사용자가 정한 시각(16:50)에 맞춰 멈추고 나머지는 이 문서에 적었다.
 
 ## 한눈에
@@ -128,8 +128,8 @@
 
 ## 이어받는 법
 
-- 브랜치는 모두 이 저장소에 있다(`git branch --list "work/*"`). 합치지 않은 것은 `work/sound`와 `work/fx-enhanced`의 마지막 커밋 하나씩뿐이다. 나머지 `work/*`는 다 합쳤다.
-- 작업 폴더(git worktree)는 임시 폴더에 있어 지워질 수 있지만 커밋은 남는다. 지워졌으면 `git worktree prune` 뒤에 `git worktree add <폴더> <브랜치>`로 다시 만든다.
+- 시작하는 법과 순서는 [작업 09](../tasks/09-identity-finish.md)에 있다. GitHub에는 `feature/squad-class-visuals`, `work/sound`, `work/fx-enhanced`가 있다. 나머지 `work/*`는 다 합쳐서 올리지 않았다.
+- 일을 나눠 할 때는 `git worktree add <폴더> <브랜치>`로 작업 폴더를 따로 만든다.
 - 검사: `npx eslint .`, `npx tsc --noEmit`, `npx vitest run`, `npx vite build`, `npx vite build --mode e2e --outDir dist-e2e`, `npm run test:browser -- group:core group:screens group:combat group:air group:campaign --jobs 4`. Node 24가 필요하다.
 - 새 화면을 빨리 보려면 테스트 모드의 "시험 규칙"에서 특기, 누적 레벨, 지휘 명령을 켠다.
 - 그림·화면·효과는 사용자 요청대로 Fable 모델이, 규칙과 시험은 총괄과 같은 모델이 맡는다.
