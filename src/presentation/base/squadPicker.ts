@@ -40,13 +40,13 @@ export class SquadPicker {
     return !this.root.classList.contains('hidden');
   }
 
-  /** slot 칸의 대원을 고른다. slots = 지금 칸 배치 (같은 대원이 다른 칸에 있으면 "교체"). squadOf = 소속 분대 이름 */
-  open(roster: readonly SoldierRecord[], slots: readonly (string | null)[], slot: number, squadOf?: (id: string) => string | null): void {
+  /** slot 칸의 대원을 고른다. slots = 지금 칸 배치 (같은 대원이 다른 칸에 있으면 "교체"). squadOf = 소속 분대 이름. home = 출격할 분대 이름: 그 분대가 아닌 대원에는 혜택이 꺼진다고 적는다 */
+  open(roster: readonly SoldierRecord[], slots: readonly (string | null)[], slot: number, squadOf?: (id: string) => string | null, home: string | null = null): void {
     this.slot = slot;
     const current = slots[slot] ?? null;
     const win = el('section', 'squad-picker ui-modal', undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${slot + 1}번 칸 대원 고르기` });
     const head = el('header', 'sp-head');
-    head.append(el('h2', undefined, `${slot + 1}번 칸 대원`), el('span', 'subtitle', '방향키로 옮기고 Enter 로 고른다 · Esc 닫기'), button('닫기 (Esc)', () => this.close(), 'ui-btn ghost sp-close'));
+    head.append(el('h2', undefined, `${slot + 1}번 칸 대원`), el('span', 'subtitle', home ? `${home} 대원끼리만 나가야 분대 혜택이 켜진다 · 방향키와 Enter, Esc 닫기` : '방향키로 옮기고 Enter 로 고른다 · Esc 닫기'), button('닫기 (Esc)', () => this.close(), 'ui-btn ghost sp-close'));
     const grid = el('div', 'sp-grid', undefined, { role: 'listbox', 'aria-label': '대원 명단' });
     // 출격 가능한 대원을 앞에
     const order = [...roster].sort((a, b) => Number(!isDeployable(a)) - Number(!isDeployable(b)));
@@ -70,6 +70,8 @@ export class SquadPicker {
       if (cells) stats.append(cellPips(cells), el('br'), `조준 ${s.aim} · 기동 ${s.mobility}`);
       b.append(name, el('span', 'sp-sub', `${jobName(s)} · ${RANK_NAMES[s.rank]}`), ...(own ? [el('span', 'sp-sub sp-squad', own)] : []), stats, el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
       if (tired) b.append(tired);
+      // 출격할 분대 밖의 대원: 고르면 고유 스킬·지휘·계급 보너스가 꺼진다 (결정 80)
+      if (home && !block && own !== home) b.append(el('span', 'sp-off', '분대 혜택 꺼짐', { title: `${home} 소속이 아니다. 함께 나가면 고유 스킬·지휘 명령·계급 보너스가 꺼진다` }));
       grid.append(b);
     }
     const empty = button('', () => this.choose(null), `sp-soldier sp-empty${current === null ? ' current' : ''}`);

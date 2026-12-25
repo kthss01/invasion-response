@@ -52,6 +52,24 @@ describe('일반 작전 정의', () => {
     for (const origin of ['crash', 'supply', 'salvage', 'council', undefined] as const) expect(missionChapter({ ...offer('recover'), origin }).id, String(origin)).toBe('ch2-crash-site');
   });
 
+  it('잔해 지대: 필요한 다섯 조각은 가깝고 더 줍는 네 조각은 멀다', () => {
+    const o = DEBRIS_OPERATION.objective;
+    if (o.kind !== 'recover' || !o.extraDist) throw new Error('먼 조각이 없다');
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = createRunState(seed, BALANCE, { mission: { ...offer('recover'), origin: 'debris', ufoClass: 'transport', seed }, squad: defaultSquad(4), threat: 1 });
+      if (s.objective.kind !== 'recover') throw new Error('회수 목표가 아니다');
+      const dist = s.objective.debris.map((d) => Math.hypot(d.x, d.y));
+      for (const d of dist.slice(0, s.objective.need)) expect(d).toBeLessThanOrEqual(o.debrisDistMax);
+      for (const d of dist.slice(s.objective.need)) {
+        expect(d).toBeGreaterThanOrEqual(o.extraDist[0]);
+        expect(d).toBeLessThanOrEqual(o.extraDist[1]);
+      }
+    }
+    const errors = (extraDist: [number, number], required = o.required) => validateChapter({ ...DEBRIS_OPERATION, objective: { ...o, extraDist, required } }, BALANCE);
+    expect(errors([3000, 2000]).some((e) => e.includes('extraDist'))).toBe(true);
+    expect(errors([3000, 4200], o.debrisCount).some((e) => e.includes('extraDist'))).toBe(true);
+  });
+
   it('잔해 지대에는 승무원이 없다: 추락지의 등급 보정(지휘 개체·정예)이 걸리지 않는다', () => {
     const run = (origin: 'crash' | 'debris') => createRunState(3, BALANCE, { mission: { ...offer('recover'), origin, ufoClass: 'command' }, squad: defaultSquad(4), threat: 1 });
     expect(run('crash').balance.spawn.commanderTimes.length).toBeGreaterThan(0);

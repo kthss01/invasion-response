@@ -4,7 +4,9 @@ import { assignToSquad, chooseMission, createSquad, newCampaign, type CampaignSt
 import { createRecruit } from '../src/meta/campaign';
 import { campaignActions, campaignToBaseVm } from '../src/presentation/base/campaignAdapter';
 import { buildLaunch, initialUiState } from '../src/presentation/base/model';
-import { benefitText, defaultSquadId, fillVacancies, keepSlots, slotBenefit, slotsUntouched, squadNameBlock, squadSlots } from '../src/presentation/squads/model';
+import { SQUAD_LEVELS } from '../src/content/squadLevels';
+import { SQUAD_SPECIALTIES } from '../src/content/squadSpecialties';
+import { benefitText, commandTiming, defaultSquadId, fillVacancies, keepSlots, levelCells, skillCooldownSec, slotBenefit, slotsUntouched, squadNameBlock, squadPerksOf, squadSlots } from '../src/presentation/squads/model';
 import { ok } from './meta-helpers';
 
 /** 명단 8명: q1 에 6명, 예비 2명. 첫 대원은 소위 */
@@ -93,6 +95,48 @@ describe('분대 혜택 표시', () => {
       expect(run.squadBonus !== false).toBe(on);
     }
     expect(benefitText(vm, slotBenefit(vm, mixed)).detail).toContain(`${c.roster[7].name}(예비 인원)`);
+  });
+});
+
+describe('특기 · 누적 레벨 · 지휘 칸', () => {
+  it('임명한 분대장은 계급이 낮아도 출격 칸에 먼저 선다', () => {
+    const c = camp();
+    Object.assign(c.roster[1], { rank: 6, classId: 'heavy' });
+    Object.assign(c.roster[5], { rank: 4, classId: 'assault' });
+    c.squads[0].leaderId = c.roster[5].id;
+    const vm = campaignToBaseVm(c);
+    const slots = squadSlots(vm, 'q1');
+    expect(slots[0]).toBe(c.roster[5].id);
+    expect(slots[1]).toBe(c.roster[1].id);
+    expect(squadPerksOf(vm, vm.squads![0]).command?.leader.id).toBe(c.roster[5].id);
+  });
+
+  it('누적 레벨 띠: 연 칸, 다음 칸 하나, 나머지는 잠김', () => {
+    const at = (points: number): string => levelCells(points).map((x) => x.state[0]).join('');
+    expect(at(0)).toBe('onllllllll');
+    expect(at(SQUAD_LEVELS[4].points)).toBe('ooooonllll');
+    expect(at(SQUAD_LEVELS[9].points + 50)).toBe('oooooooooo');
+    const cells = levelCells(SQUAD_LEVELS[1].points - 7);
+    expect(cells[1].need).toBe(7);
+    expect(cells[0].need).toBe(0);
+  });
+
+  it('고유 스킬 대기는 누적 10에서 짧아진다', () => {
+    const sp = SQUAD_SPECIALTIES[0];
+    expect(skillCooldownSec(sp, 1)).toBe(sp.skill.cooldownSec);
+    expect(skillCooldownSec(sp, 10)).toBeLessThan(sp.skill.cooldownSec);
+  });
+
+  it('장교가 없으면 병장이 대행하고 명령이 드물게 나간다', () => {
+    const c = camp();
+    Object.assign(c.roster[0], { rank: 3, classId: 'assault' });
+    const acting = squadPerksOf(campaignToBaseVm(c), campaignToBaseVm(c).squads![0]);
+    expect(acting.command?.acting).toBe(true);
+    expect(acting.rankBonus).toBeNull();
+    c.roster[0].rank = 4;
+    const led = squadPerksOf(campaignToBaseVm(c), campaignToBaseVm(c).squads![0]);
+    expect(led.command?.acting).toBe(false);
+    expect(commandTiming(acting.command!).everySec).toBeGreaterThan(commandTiming(led.command!).everySec);
   });
 });
 
