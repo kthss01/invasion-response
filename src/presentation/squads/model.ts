@@ -3,16 +3,16 @@
 // base/model.ts 가 이 파일을 쓰므로 여기서는 그쪽의 타입만 가져온다.
 import { suitMissing } from '../base/mechView';
 import { commandBonus } from '../../content/classes';
-import { COMMAND, COMMAND_ORDERS, type CommandOrderDef } from '../../content/commandOrders';
+import { COMMAND, COMMAND_ORDERS, commandInterval, type CommandOrderDef } from '../../content/commandOrders';
 import { RANK_NAMES } from '../../content/content';
 import { fatigueStage } from '../../content/fatigue';
 import { recordRole } from '../../content/roles';
-import { squadLevel, squadPerks } from '../../content/squadLevels';
+import { SQUAD_LEVELS, squadLevel, squadPerks, type SquadLevelDef } from '../../content/squadLevels';
 import { findSquadSpecialty, type SquadSkillRank, type SquadSpecialtyDef } from '../../content/squadSpecialties';
 import { SQUAD_ROSTER } from '../../content/squads';
 import { canDeploy } from '../../meta/enhance';
 import { cleanSquadName, musterLeader, squadBenefit, squadOf, type SquadBenefit } from '../../meta/squads';
-import { SQUAD_SIZE, type SoldierRecord } from '../../squad/contract';
+import { OFFICER_MIN_RANK, SQUAD_SIZE, type SoldierRecord } from '../../squad/contract';
 import type { BaseUiState, BaseViewModel, SquadView } from '../base/model';
 
 type SquadVm = Pick<BaseViewModel, 'squads' | 'roster' | 'squadSize'>;
@@ -72,7 +72,9 @@ function byReadiness(a: SoldierRecord, b: SoldierRecord): number {
 /** 고른 분대로 출격 칸을 채운다. 다른 분대나 예비 인원으로는 채우지 않는다 */
 export function squadSlots(vm: SquadVm, squadId: string): (string | null)[] {
   const squad = vm.squads?.find((q) => q.id === squadId);
-  const ready = squad ? vm.roster.filter((s) => squad.memberIds.includes(s.id) && canDeploy(s)).sort(byReadiness) : [];
+  // 임명한 분대장은 계급이 낮거나 지쳤어도 먼저 태운다: 빠지면 임명이 말없이 자동으로 돌아간다
+  const named = (s: SoldierRecord): number => Number(s.id === squad?.leaderId && s.rank >= OFFICER_MIN_RANK);
+  const ready = squad ? vm.roster.filter((s) => squad.memberIds.includes(s.id) && canDeploy(s)).sort((a, b) => named(b) - named(a) || byReadiness(a, b)) : [];
   return Array.from({ length: slotCount(vm) }, (_, i) => ready[i]?.id ?? null);
 }
 
@@ -144,6 +146,35 @@ export function sortiePerks(vm: SquadVm, members: readonly SoldierRecord[]): Sor
     rankBonus: officer ? bonusText(officer.rank) : null,
     outsiders: members.filter((s) => b.outsiders.includes(s.id)),
   };
+}
+
+/** 이 분대가 소속 대원만으로 나갈 때 켜지는 것. 쉬는 대원은 함께 나가지 못하므로 뺀다 */
+export function squadPerksOf(vm: SquadVm, squad: SquadView): SortiePerks {
+  return sortiePerks(vm, squadMembers(vm, squad).filter(canDeploy));
+}
+
+/** 지휘 명령의 간격과 지속 시간(초). 개량 공방의 간격 보정은 넣지 않은 기본값이다 */
+export function commandTiming(cmd: NonNullable<SortiePerks['command']>): { everySec: number; forSec: number } {
+  const rank = cmd.leader.rank;
+  return { everySec: Math.round(commandInterval(cmd.order, rank, 1, cmd.acting)), forSec: cmd.order.sec[rank >= COMMAND.seniorRank ? 1 : 0] };
+}
+
+/** 고유 스킬이 다시 나갈 때까지의 시간(초). 누적 레벨 10이면 짧아진다 */
+export function skillCooldownSec(specialty: SquadSpecialtyDef, level: number): number {
+  return Math.round(specialty.skill.cooldownSec * squadPerks(level).cooldownMul * 10) / 10;
+}
+
+/** 누적 레벨 띠의 한 칸: 열렸다 · 다음에 열린다 · 아직 멀었다 */
+export interface LevelCell {
+  def: SquadLevelDef;
+  state: 'open' | 'next' | 'locked';
+  /** 이 칸까지 더 모아야 하는 점수 (열렸으면 0) */
+  need: number;
+}
+
+export function levelCells(points: number): LevelCell[] {
+  const level = squadLevel(points);
+  return SQUAD_LEVELS.map((def) => ({ def, state: def.level <= level ? 'open' : def.level === level + 1 ? 'next' : 'locked', need: Math.max(0, def.points - points) }));
 }
 
 /** 분대장 계급 보너스 설명 (장교 계급마다 다르다) */

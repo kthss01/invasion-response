@@ -222,7 +222,8 @@ export class BaseScreen {
       (at) => (this.root.querySelector(`[data-pick="${at}"]`) as HTMLElement | null)?.focus({ preventScroll: true }),
     );
     const vm = this.vm;
-    this.squadPicker.open(vm.roster, this.ui.slots, slot, (id) => squadNameOf(vm, id));
+    const ui = this.ui;
+    this.squadPicker.open(vm.roster, ui.slots, slot, (id) => squadNameOf(vm, id), vm.squads?.find((q) => q.id === ui.squadId)?.name ?? null);
   }
 
   private hangarPanel(): HTMLElement | null {
