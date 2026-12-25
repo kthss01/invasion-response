@@ -117,7 +117,7 @@ const TEXT: Readonly<Record<string, () => Text>> = {
   support_shelter: () => ({ name: '일제 처치', description: `분대 체력이 ${pct(BALANCE.hpCells.medic.massHealBelow)} 이하면 서 있는 대원 모두 1칸 회복 (작전당 ${trig('support_shelter').uses}회)` }),
   support_combat_care: () => {
     const f = BALANCE.abilityFx.combatCare;
-    return { name: '이중 방호', description: `의무 장비로 치료한 대원에게 보호막도 건다. 방호 자극제는 한 번에 ${BALANCE.hpCells.ward.combatCareTargets}명에게 건다. 건 뒤${f.sec}초 동안 분대 이동 +${pct(f.speedBonus)}, 연사 +${pct(f.fireRateBonus)}` };
+    return { name: '이중 방호', description: `의무 장비로 치료한 대원에게 보호막도 건다. 방호 자극제는 한 번에 ${BALANCE.hpCells.ward.combatCareTargets}명에게 건다. 건 뒤 ${f.sec}초 동안 분대 이동 +${pct(f.speedBonus)}, 연사 +${pct(f.fireRateBonus)}` };
   },
   support_lifeline: () => ({ description: `분대 출혈 시간 +${pct(BALANCE.abilityFx.lifeline.bleedMul - 1)}. 의무 장비를 ${BALANCE.hpCells.medic.lifelineHeals}번 받은 쓰러진 대원은 1칸으로 일어난다` }),
   // ─── 기갑병의 흔적 ───
