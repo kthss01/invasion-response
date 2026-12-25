@@ -56,6 +56,9 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
 .sb-card.cls-heavy { --cls: #d9c36a; }
 .sb-card.cls-sniper { --cls: #7fe08a; }
 .sb-card.cls-support { --cls: #7fd4ff; }
+/* 기갑은 강철색, 감응은 보라 (18 문서 0절 9). 병과 색보다 뒤에 둔다 */
+.sb-card.role-mech { --cls: #c4ced7; }
+.sb-card.role-psi { --cls: #b9a6ff; }
 
 /* 지금 지휘하는 대원: 흰 테와 초상 모서리의 흰 겹갈매기 (전장의 머리 위 갈매기와 같은 뜻, 18 문서 4절). 지휘 대행은 한 줄 */
 .sb-card.leader {

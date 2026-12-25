@@ -45,18 +45,24 @@ export interface CalloutBox {
 
 const GAP = 3;
 
-/** 겹치지 않는 자리 (순수 함수): 높은 등급부터 바란 자리에 놓고, 겹치는 것은 위로 비킨다. 받은 순서대로 돌려준다 */
-export function placeCallouts(boxes: readonly CalloutBox[]): { x: number; y: number }[] {
+/**
+ * 겹치지 않는 자리 (순수 함수): 높은 등급부터 바란 자리에 놓고, 겹치는 것은 위로 비킨다. 받은 순서대로 돌려준다.
+ * top 을 주면 그 줄(화면 위쪽 HUD 의 아랫변) 위로는 올라가지 않는다: 바란 자리가 넘으면 줄 바로 아래로 내리고, 비킬 때 넘으면 아래로 비킨다
+ */
+export function placeCallouts(boxes: readonly CalloutBox[], top = -Infinity): { x: number; y: number }[] {
   const order = boxes.map((_, i) => i).sort((a, b) => boxes[b].rank - boxes[a].rank || a - b);
-  const out: { x: number; y: number }[] = boxes.map((b) => ({ x: b.ax, y: b.ay }));
+  const out: { x: number; y: number }[] = boxes.map((b) => ({ x: b.ax, y: Math.max(b.ay, top + b.h / 2) }));
   const done: number[] = [];
   for (const i of order) {
     const b = boxes[i];
     const p = out[i];
-    for (let guard = 0; guard < done.length + 1; guard++) {
+    let down = false;
+    for (let guard = 0; guard < done.length * 2 + 1; guard++) {
       const hit = done.find((j) => Math.abs(out[j].x - p.x) < (boxes[j].w + b.w) / 2 + GAP && Math.abs(out[j].y - p.y) < (boxes[j].h + b.h) / 2 + GAP);
       if (hit === undefined) break;
-      p.y = out[hit].y - (boxes[hit].h + b.h) / 2 - GAP;
+      const step = (boxes[hit].h + b.h) / 2 + GAP;
+      if (!down && out[hit].y - step - b.h / 2 < top) down = true;
+      p.y = out[hit].y + (down ? step : -step);
     }
     done.push(i);
   }
@@ -205,6 +211,8 @@ export class Callouts {
   readonly items: Shown[] = [];
   private keys = new Map<string, number>();
   private owners = new Map<number, number>();
+  /** 화면 위쪽 HUD(분대 카드·시계·목표 띠)의 아랫변, 화면 가운데에서 잰 월드 거리(음수). 렌더러가 넣는다. 이름표는 이 줄 위로 올라가지 않는다 */
+  topOffset = -Infinity;
 
   clear(): void {
     this.items.length = 0;
@@ -252,7 +260,7 @@ export class Callouts {
       if (it.rank === 1 || !it.text) return { rank: 1, ax: s.x - head - 16, ay: s.y - head - 12, w: b.w, h: b.h };
       return { rank: it.rank, ax: s.x, ay: s.y - head - (it.rank === 3 ? 62 : 52), w: b.w, h: b.h };
     });
-    const at = placeCallouts(boxes);
+    const at = placeCallouts(boxes, state.player.y + this.topOffset + 4);
     const smooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
     this.items.forEach((it, i) => {

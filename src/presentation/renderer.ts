@@ -467,6 +467,8 @@ export class Renderer {
       this.aliens.mind.draw(ctx, state, at); // 정신 교란된 대원 (aliens/mindView.ts)
       for (const layer of this.worldLayers.over) layer(ctx, state, at);
       if (!pv) this.shift.drawTop(ctx, state, at);
+      // 이름표가 화면 위쪽 HUD 뒤로 들어가지 않게, HUD 의 아랫변을 월드 거리로 바꿔 알린다
+      this.fx.callouts.topOffset = pv ? -Infinity : (this.hudBottom() * (cw / Math.max(1, window.innerWidth)) - ch / 2) / this.scale;
       this.fx.drawTop(ctx, state); // 피해 숫자, 보스 공격 예고는 맨 위
     }
     ctx.restore();
@@ -532,6 +534,21 @@ export class Renderer {
       ctx.lineTo(camX + halfW, ty * TILE);
     }
     ctx.stroke();
+  }
+
+  private hudEdge = 0;
+  private hudEdgeAge = 0;
+
+  /** 화면 위쪽 HUD 가운데 묶음(시계, 목표 띠)의 아랫변 (CSS 픽셀). 배치를 읽는 일이라 서른 프레임에 한 번만 잰다 */
+  private hudBottom(): number {
+    if (this.hudEdgeAge-- > 0) return this.hudEdge;
+    this.hudEdgeAge = 30;
+    let edge = 0;
+    for (const sel of ['.hud-top .timer', '.op-objective']) {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      if (r && r.height > 0) edge = Math.max(edge, r.bottom);
+    }
+    return (this.hudEdge = edge);
   }
 
   private inView(state: RunState, x: number, y: number, margin: number): boolean {

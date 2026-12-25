@@ -7,7 +7,7 @@ import { findItem } from '../../content/items';
 import { findPsiAbility, type PsiAbilityDef } from '../../content/psi';
 import { MECH_GUN, MECH_GUN_NAME, MECH_NAME, MECH_SHORT } from '../../content/mech';
 import { COMMAND_ORDERS, type CommandOrderId } from '../../content/commandOrders';
-import { combatRole } from '../../content/roles';
+import { combatRole, type CombatRole } from '../../content/roles';
 import { commandingIndex } from '../../simulation/commandOrder';
 import { inSuit } from '../../simulation/mech';
 import { rankBonus } from '../../simulation/squad';
@@ -96,6 +96,8 @@ export interface SquadBarMember {
   classId: ClassId;
   className: string;
   classShort: string;
+  /** 전투에서 드러나는 직업: 기갑·감응은 병과표의 색이 따로다 (18 문서 0절 9). 신병은 null */
+  role: CombatRole | null;
   rank: RankIndex;
   rankName: string;
   officer: boolean;
@@ -265,6 +267,10 @@ function mechDownText(state: RunState, s: Soldier): string | null {
   return m.repairsLeft > 0 ? '슈트 멈춤 · 수리 필요' : '슈트 멈춤 · 빼내야 함';
 }
 
+/** 감응병의 병과표. 병과는 그대로 남으므로(능력도 함께 쓴다) 풀이에는 둘을 함께 적는다 */
+const PSI_NAME = '감응병';
+const PSI_SHORT = '감응';
+
 export function squadBarModel(state: RunState): SquadBarMember[] {
   // 지금 지휘하는 대원: 분대장, 쓰러지면 지휘 대행, 이어받는 중이면 -1. 지휘 승계가 없는 런에서는 쓰러져도 분대장의 표식이 남는다
   const leader = commandingIndex(state);
@@ -277,8 +283,9 @@ export function squadBarModel(state: RunState): SquadBarMember[] {
       name: s.name,
       nickname: nicknameOf(s),
       classId: s.classId,
-      className: s.mech ? MECH_NAME : CLASS_NAMES[s.classId],
-      classShort: s.mech ? MECH_SHORT : CLASS_SHORT[s.classId],
+      className: s.mech ? MECH_NAME : s.psi ? `${PSI_NAME} · ${CLASS_NAMES[s.classId]}` : CLASS_NAMES[s.classId],
+      classShort: s.mech ? MECH_SHORT : s.psi ? PSI_SHORT : CLASS_SHORT[s.classId],
+      role: combatRole({ classId: s.classId, mech: s.mech, psi: s.psi }),
       rank: s.rank,
       rankName: RANK_NAMES[s.rank],
       officer: s.rank >= 4,
