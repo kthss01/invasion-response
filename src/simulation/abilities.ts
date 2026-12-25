@@ -12,7 +12,7 @@ import { onGeneKill, rushDamageMul, sensingSkinMul } from './genes';
 import { squadGunStats } from './gunStats';
 import type { Enemy, EnemyFx, Lunge, RunState, Soldier, SoldierFx } from './state';
 import { castWard, cellsOn, gritKill, healSoldier, massHeal, mendInSmoke, wardSquad } from './healthCells';
-import { controlSpeedMul } from './crowdControl';
+import { controlSpeedMul, stunEnemy } from './crowdControl';
 import { isAirborne } from './gliders';
 import { skillDamageMul } from './squadSkill';
 import { hitsWall, sees, shove } from './walls';
@@ -25,8 +25,11 @@ import { hitsWall, sees, shove } from './walls';
  *   counter   반격 충격: 대원 둘레의 적을 밀어낸다
  *   nextRocket 예비 로켓의 두 번째 로켓이 향하는 밀집 지점과 폭발 반경
  *   sweep     탄막 시작: (tx, ty) 쪽을 가운데 두고 좌우로 arc(rad)씩 sec 동안 훑는다. radius 는 대원에게서 잰 사거리다
+ *   precision 정밀 사수의 강화 사격: (tx, ty)의 적 enemy 를 겨눠 쏜다. radius 는 그 적의 몸 반지름
+ *   stagger   경직탄이 처음 맞은 자리: 둘레의 적이 sec 동안 멈춘다
+ *   execute   급소 사격에 쓰러진 적 enemy 의 자리. radius 는 그 적의 몸 반지름
  */
-export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter' | 'nextRocket' | 'sweep';
+export type ClassFxKind = 'lunge' | 'lungeEnd' | 'counter' | 'nextRocket' | 'sweep' | 'precision' | 'stagger' | 'execute';
 
 export interface ClassFxEvent {
   type: 'classFx';
@@ -39,9 +42,11 @@ export interface ClassFxEvent {
   radius: number;
   sec?: number;
   arc?: number;
+  /** 적 id */
+  enemy?: number;
 }
 
-type FxMore = Partial<Pick<ClassFxEvent, 'sec' | 'arc'>>;
+type FxMore = Partial<Pick<ClassFxEvent, 'sec' | 'arc' | 'enemy'>>;
 
 /** 대원 s 의 능력이 at 에서 일어났다고 화면에 알린다 */
 export function classFx(state: RunState, s: Soldier, kind: ClassFxKind, at: { x: number; y: number }, radius = 0, more: FxMore = {}): void {
@@ -555,6 +560,20 @@ export function onProjectileHit(state: RunState, owner: number, e: Enemy, kind: 
   if (kind === 'sniperRifle' && e.kind !== 'boss' && hasAbility(s, 'sniper_stagger')) enemyFx(e).stunLeft = fx.stagger.sec;
 }
 
+/** 경직탄 (18 문서 1.1): 저격 탄이 처음 맞은 자리 둘레의 적도 멈춘다. 맞은 적 hit 은 onProjectileHit 이 더 길게 멈춘다 */
+export function staggerAround(state: RunState, owner: number, hit: Enemy): void {
+  const s = state.squad[owner];
+  if (!s || !hasAbility(s, 'sniper_stagger')) return;
+  const fx = state.balance.abilityFx.stagger;
+  let stopped = hit.alive && hit.kind !== 'boss';
+  state.hash.query(hit.x, hit.y, fx.radius, SCRATCH, state.balance.boss.radius);
+  for (const e of SCRATCH) {
+    if (e === hit || distSq(hit.x, hit.y, e.x, e.y) > (fx.radius + e.radius) ** 2) continue;
+    if (stunEnemy(state, e, fx.aroundSec)) stopped = true;
+  }
+  if (stopped) classFx(state, s, 'stagger', hit, fx.radius, { sec: fx.aroundSec });
+}
+
 /** 가속 사격 (결정 54): 기관총을 쉬지 않고 쏘면 sustain 이 rampSec 에 걸쳐 1까지 오른다. 장전·쉼(graceSec)이면 0 */
 export function updateSpinUp(state: RunState, s: Soldier, dt: number, firing: boolean): void {
   if (!hasAbility(s, 'heavy_spin_up')) return;
@@ -645,6 +664,8 @@ export function updateAbilities(state: RunState, dt: number): void {
   for (const s of state.squad) {
     if (s.lunge) updateLunge(state, s, s.lunge, dt);
     if (s.state !== 'active' || s.abilityStates.length === 0) continue;
+    // 정밀 사수: 준비된 채로 값진 표적을 기다린 시간 (weapons.ts shoot 이 쓴다)
+    if (s.targetId >= 0 && cooldownReady(s, 'sniper_marksman')) s.fx.marksmanWait = (s.fx.marksmanWait ?? 0) + dt;
     // 근접 경계는 즉시 응사라 매 틱 본다
     if (s.fx.guardTarget < 0 && cooldownReady(s, 'sniper_close_guard')) {
       const t = closeGuardTarget(state, s);

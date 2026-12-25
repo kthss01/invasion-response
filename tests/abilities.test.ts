@@ -230,12 +230,15 @@ describe('저격병', () => {
     expect(plain.fx!.markLeft).toBeGreaterThan(5.8);
   });
 
-  it('마무리 사격: HP 30% 이하 적에게 피해 +60%', () => {
+  // 18 문서 1.1: 30% → 40%
+  it('마무리 사격: HP 40% 이하 적에게 피해 +60%', () => {
     const s = sniperRun(['sniper_finisher']);
     const e = addEnemy(s, 'chaser', 500, 0);
     e.hp = e.maxHp = 100;
     expect(ownerDamageMul(s, 0, e)).toBe(1);
-    e.hp = 30;
+    e.hp = 41;
+    expect(ownerDamageMul(s, 0, e)).toBe(1);
+    e.hp = 40;
     expect(ownerDamageMul(s, 0, e)).toBe(FX.finisher.damageMul);
   });
 

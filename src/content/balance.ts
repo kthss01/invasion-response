@@ -657,12 +657,12 @@ export const BALANCE = {
     shockwave: { push: 120 },
     /** 화력 폭풍: 로켓 쿨다운 ×cooldownMul, 폭발 자리 sec 동안 초당 dps (tickSec 마다 나눠 준다) */
     firestorm: { cooldownMul: 0.75, sec: 3, dps: 15, tickSec: 0.5 },
-    /** 정밀 사수 강화 사격 피해 배율 (퍼짐 0) */
-    marksman: { damageMul: 2.5 },
+    /** 정밀 사수 강화 사격 피해 배율 (퍼짐 0). 값진 표적이 없으면 waitSec 기다렸다가 아무 표적에나 쓴다 (18 문서 1.1) [잠정] */
+    marksman: { damageMul: 2.5, waitSec: 3 },
     /** 표적 지정: 분대에게 받는 피해 ×damageMul */
     mark: { damageMul: 1.25 },
     /** 마무리 사격: HP 비율 hpBelow 이하 적에게 ×damageMul */
-    finisher: { hpBelow: 0.3, damageMul: 1.6 },
+    finisher: { hpBelow: 0.4, damageMul: 1.6 },
     /** 연쇄 저격 최대 연쇄. 3 이면 무리 속에서 한 발이 늘 네 발이 되어 7계급 저격병 화력이 약 2.9배였다 → 1 (2026-12-24, 07 수치 조정 5) [잠정] */
     chain: { max: 1 },
     /** 연막: 분대 자리 반경 radius, 연막 안 원거리 피해 감소, 분대 HP 비율 hpBelow 이하 */
@@ -695,8 +695,8 @@ export const BALANCE = {
     // 탄막 (18 문서 1.1): 맞은 원거리 적은 sec 동안 조준하지 못한다. 발동하면 표적을 가운데 두고 좌우 arc(rad)씩 훑으며 연사 ×fireRateMul.
     // 가운데 방향은 초당 turnPerSec(rad)까지만 표적을 따라가, 표적이 자주 바뀌는 무리 속에서도 부채꼴이 흔들리지 않는다 [잠정]
     suppress: { sec: 1.5, fireRateMul: 2, arc: 0.45, turnPerSec: 1.5 },
-    /** 결정 54 저격: 경직탄(맞고 살아남은 적 정지), 엄호 경계 반경은 enemyCloseRadius [잠정] */
-    stagger: { sec: 1 },
+    /** 결정 54 저격: 경직탄(맞고 살아남은 적 sec 정지, 탄이 처음 맞은 자리 둘레 radius 의 적은 aroundSec), 엄호 경계 반경은 enemyCloseRadius [잠정] */
+    stagger: { sec: 1, radius: 70, aroundSec: 0.8 },
     /** 보호 장막: 분대 HP 비율 hpBelow 이하 */
     shelter: { hpBelow: 0.35 },
     /**

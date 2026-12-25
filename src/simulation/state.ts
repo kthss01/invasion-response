@@ -203,6 +203,8 @@ export interface SoldierFx {
   sustain?: number;
   /** 탄막 (18 문서 1.1): 훑는 부채꼴의 가운데 방향(rad). 지금 총구가 향하는 곳은 abilities.ts sweepAngle */
   sweep?: number;
+  /** 정밀 사수 (18 문서 1.1): 준비된 채로 값진 표적을 기다린 시간(초) */
+  marksmanWait?: number;
 }
 
 /** 중화기병 로켓 능력 효과 (부식·충격·불길) */
@@ -490,6 +492,9 @@ export interface Projectile {
   crit?: boolean;
   /** 급소 사격 탄 (결정 54): 엘리트·지휘·보스가 아닌 적은 한 발에 처치 */
   execute?: boolean;
+  /** 표시용 (18 문서 1.1): 정밀 사수의 강화 사격 탄 / 쌍발의 두 줄 가운데 어느 쪽인가. 두 탄은 거의 같은 자리를 날아 비켜 그려야 보인다 */
+  enhanced?: true;
+  lane?: 1 | -1;
   /** 관통할 때마다 피해 감소 비율 (저격총, 12.9) */
   falloff?: number;
   /** 맞은 적 감속 (기관총 제압, 12.8) */

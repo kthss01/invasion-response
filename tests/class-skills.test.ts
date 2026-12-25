@@ -411,6 +411,139 @@ describe('거치 사격', () => {
   });
 });
 
+/** 적이 서 있고 대원의 공격은 제대로 피해를 주는 수치 */
+const live = (): Balance => quietBalance((b) => Object.values(b.enemies).forEach((e) => (e.speed = 0)));
+
+const sniper = (...abilities: string[]): DeployedSoldier => soldier({ classId: 'sniper', rank: 7, abilities });
+
+/** kind 이벤트가 처음 나올 때까지(최대 sec 초) 돌리고 그때까지 걸린 시간(초). 나오지 않으면 Infinity */
+function until(s: RunState, kind: ClassFxKind, sec: number): number {
+  for (let i = 1; i <= Math.round(sec / DT); i++) {
+    step(s);
+    if (shown(s, kind).length > 0) return i * DT;
+  }
+  return Infinity;
+}
+
+describe('정밀 사수', () => {
+  it('지휘 개체, 단단한 적 차례로 먼저 노린다: 가까이 붙은 무리보다 앞선다', () => {
+    for (const commander of [true, false]) {
+      const s = start([sniper('sniper_marksman')], { b: live() });
+      const m = s.squad[0];
+      for (const dy of [0, 40, -40]) addEnemy(s, 'chaser', m.x - 70, m.y + dy).hp = 1;
+      const tough = addEnemy(s, 'brute', m.x + 300, m.y + 100);
+      const target = addEnemy(s, 'chaser', m.x + 400, m.y - 200);
+      tough.hp = target.hp = 1e6;
+      if (commander) target.captureHp = 10;
+      else target.hp = 1; // 약한 적은 값진 표적이 아니다
+      expect(until(s, 'precision', 1)).toBeLessThan(0.6);
+      const [fx] = shown(s, 'precision');
+      const prize = commander ? target : tough;
+      expect(fx).toMatchObject({ index: 0, enemy: prize.id, tx: prize.x, ty: prize.y, radius: prize.radius });
+      expect(triggered(s, 'sniper_marksman')).toBe(1);
+    }
+  });
+
+  it('값진 표적이 없으면 보통 사격을 하며 3초 기다렸다가 쓴다', () => {
+    const s = start([sniper('sniper_marksman')], { b: live() });
+    for (let i = 0; i < 16; i++) addEnemy(s, 'chaser', s.squad[0].x + Math.cos(i * 0.39) * 300, s.squad[0].y + Math.sin(i * 0.39) * 300).hp = 1;
+    const sec = until(s, 'precision', 8);
+    expect(sec).toBeGreaterThanOrEqual(FX.marksman.waitSec);
+    expect(sec).toBeLessThan(FX.marksman.waitSec + 1.3); // 다음 사격 차례
+    expect(s.kills).toBeGreaterThanOrEqual(2); // 그동안에도 쏘고 있었다
+  });
+
+  it('강화 사격은 무리를 지나 표적까지 날아간다', () => {
+    const s = start([sniper('sniper_marksman')], { b: live() });
+    const m = s.squad[0];
+    const wall = [...Array(8).keys()].map((i) => addEnemy(s, 'chaser', m.x + 100 + i * 30, m.y));
+    for (const e of wall) {
+      e.hp = 1e5; // 쓰러지지 않아 보통 탄(관통 3)이면 넷째에서 멈춘다
+      e.horde = true;
+    }
+    const elite = addEnemy(s, 'brute', m.x + 450, m.y);
+    elite.hp = 1e6;
+    elite.variant = 'elite';
+    until(s, 'precision', 1);
+    expect(s.projectiles.filter((p) => p.enhanced)).toHaveLength(1);
+    run(s, 0.6);
+    expect(elite.hp).toBeLessThan(1e6);
+    expect(wall.every((e) => e.hp < 1e5)).toBe(true);
+  });
+});
+
+describe('경직탄', () => {
+  it('맞은 자리 둘레 70 안의 적까지 0.8초 멈추고, 풀린 적은 1.5초 동안 다시 걸리지 않는다', () => {
+    const s = start([sniper('sniper_stagger')]);
+    const m = s.squad[0];
+    const hit = addEnemy(s, 'chaser', m.x + 300, m.y);
+    const near = addEnemy(s, 'chaser', m.x + 360, m.y + 30);
+    const far = addEnemy(s, 'chaser', m.x + 300, m.y + 150);
+    for (const e of [hit, near, far]) e.hp = 1e6;
+    until(s, 'stagger', 2);
+    expect(shown(s, 'stagger')).toMatchObject([{ index: 0, tx: hit.x, ty: hit.y, radius: FX.stagger.radius, sec: FX.stagger.aroundSec }]);
+    expect(hit.fx!.stunLeft).toBeCloseTo(FX.stagger.sec, 6);
+    expect(near.fx!.stunLeft).toBeCloseTo(FX.stagger.aroundSec, 6);
+    expect(far.fx?.stunLeft ?? 0).toBe(0);
+    run(s, FX.stagger.aroundSec + 0.05);
+    const shots = s.squad[0].shotsHit;
+    for (let i = 0; i < Math.round(1.4 / DT); i++) {
+      step(s);
+      expect(near.fx!.stunLeft).toBe(0);
+    }
+    expect(s.squad[0].shotsHit).toBeGreaterThan(shots); // 그 사이에도 맞았다
+  });
+
+  it('맞은 적이 쓰러져도 둘레는 멈춘다. 보스는 멈추지 않는다', () => {
+    const s = start([sniper('sniper_stagger')], { b: live() });
+    const m = s.squad[0];
+    addEnemy(s, 'chaser', m.x + 300, m.y).hp = 1;
+    const near = addEnemy(s, 'chaser', m.x + 300, m.y + 60);
+    near.hp = 1e6;
+    until(s, 'stagger', 2);
+    expect(near.fx!.stunLeft).toBeGreaterThan(0);
+
+    const t = start([sniper('sniper_stagger')]);
+    const boss = spawnChapterBoss(t, 'walker', t.squad[0].x + 300, t.squad[0].y);
+    run(t, 2);
+    expect(t.squad[0].shotsHit).toBeGreaterThan(0);
+    expect(boss.fx?.stunLeft ?? 0).toBe(0);
+    expect(shown(t, 'stagger')).toHaveLength(0);
+  });
+});
+
+describe('쌍발과 급소 사격의 표시', () => {
+  it('쌍발의 두 탄은 서로 다른 줄에 선다', () => {
+    const s = start([sniper('sniper_twin_shot')]);
+    addEnemy(s, 'brute', s.squad[0].x + 500, s.squad[0].y).hp = 1e6;
+    for (let i = 0; i < 60 && s.projectiles.length === 0; i++) step(s);
+    expect(s.projectiles.map((p) => p.lane)).toEqual([-1, 1]);
+    const one = start([sniper()]);
+    addEnemy(one, 'brute', one.squad[0].x + 500, one.squad[0].y).hp = 1e6;
+    for (let i = 0; i < 60 && one.projectiles.length === 0; i++) step(one);
+    expect(one.projectiles.map((p) => p.lane)).toEqual([undefined]);
+  });
+
+  it('급소 사격은 지나간 약한 적을 모두 쓰러뜨리고 자리마다 알린다. 지휘 개체는 살아남는다', () => {
+    const s = start([sniper('sniper_marksman', 'sniper_execute')], { b: live() });
+    const m = s.squad[0];
+    const weak = [120, 170, 220].map((d, i) => {
+      const e = addEnemy(s, 'chaser', m.x + d, m.y);
+      e.hp = i === 0 ? 1 : 1e5;
+      e.horde = true;
+      return e;
+    });
+    const target = addEnemy(s, 'chaser', m.x + 320, m.y);
+    target.hp = target.maxHp = 1e6;
+    target.captureHp = 10;
+    until(s, 'precision', 1);
+    run(s, 0.5);
+    expect(weak.every((e) => !e.alive)).toBe(true);
+    expect(target.alive).toBe(true);
+    expect(shown(s, 'execute').map((e) => [e.enemy, e.tx, e.ty])).toEqual(weak.map((e) => [e.id, e.x, e.y]));
+  });
+});
+
 describe('개인 이동 보너스', () => {
   it('섞인 분대에서는 분대 속도를 바꾸지 않고 자기 자리를 따라가는 속도로 나타난다', () => {
     const gap = (rushing: boolean): { left: number; speed: number } => {
