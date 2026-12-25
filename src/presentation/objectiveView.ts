@@ -10,6 +10,7 @@ import { ELITE_NAME } from '../content/campaignText';
 import { OBJECTIVE_COLORS } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
 import { capturePriorityTarget } from '../simulation/weapons';
+import { lootText } from './objectiveText';
 import { drawRivalShot } from './rivalView';
 import { drawEnemyShotSprite, drawExtraSprite } from './sprites';
 import { drawCovertUnder } from './covertView';
@@ -22,6 +23,8 @@ const ACID_CORE = OBJECTIVE_COLORS.acidCore;
 const GOAL = OBJECTIVE_COLORS.goal;
 const EXTRACT = OBJECTIVE_COLORS.extract;
 const SHIELD = OBJECTIVE_COLORS.shield;
+/** 추가 조각(필요한 수를 채운 뒤 남은 것)의 테·글 색 */
+const EXTRA = '#9fe8ff';
 
 function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   ctx.beginPath();
@@ -80,6 +83,10 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
     drawEvacPad(ctx, open.x, open.y, open.radius, true, extractionLabel(state), time);
   }
   if (o.kind === 'recover') {
+    // 조각이 필요한 수보다 많은 작전(잔해 지대): 모양을 섞고, 필요한 만큼 모은 뒤 남은 것은 "추가 조각"으로 달리 보인다
+    const spare = o.need < o.debris.length;
+    const extra = spare && o.collected >= o.need;
+    const bonus = extra && o.def.extra ? lootText(o.def.extra) : '';
     for (let i = 0; i < o.debris.length; i++) {
       const d = o.debris[i];
       if (d.collected) continue;
@@ -87,11 +94,23 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
       // 위상은 0~1 (음수 좌표에서도 음수가 되지 않도록 floor 사용 — % 는 부호를 유지한다)
       const v = time * 0.8 + (d.x + d.y) * 0.001;
       const ring = v - Math.floor(v);
-      circle(ctx, d.x, d.y, 14 + ring * 34);
-      ctx.strokeStyle = `rgba(255, 209, 102, ${0.6 * (1 - ring)})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      if (drawExtraSprite(ctx, 'salvage', d.x, d.y, { time, seed: i })) continue;
+      if (extra) {
+        // 추가 조각: 퍼지는 고리 대신 가만히 도는 푸른 점선 테와 얻는 것 (색·모양·글로 함께 구별)
+        circle(ctx, d.x, d.y, 26);
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = -time * 10;
+        ctx.strokeStyle = EXTRA;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (bonus) label(ctx, bonus, d.x, d.y - 38, EXTRA, 12);
+      } else {
+        circle(ctx, d.x, d.y, 14 + ring * 34);
+        ctx.strokeStyle = `rgba(255, 209, 102, ${0.6 * (1 - ring)})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      if (drawExtraSprite(ctx, 'salvage', d.x, d.y, { time, seed: i, variant: spare ? i : 0 })) continue;
       ctx.save();
       ctx.translate(d.x, d.y);
       ctx.rotate(time * 1.2);
