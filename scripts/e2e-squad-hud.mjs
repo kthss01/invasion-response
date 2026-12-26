@@ -78,9 +78,9 @@ check('계급장: 장교 금색 사각 2개(중위), 사병 갈매기 2줄(상�
 check('초상 캔버스', (await page.locator('.sb-card .sb-por canvas').count()) === 6);
 check('병과 표식', (await cards.nth(2).locator('.sb-cls').textContent()) === '저격');
 {
-  // 결정 54(병과 능력 두 갈래 재설계): 로켓은 heavy_rocket_launcher 능력(쿨다운). 없어진 heavy_bulwark 대신 갈래 능력
+  // 결정 54(병과 능력 두 갈래 재설계): 쿨다운 능력 하나와 늘 켜진 능력 셋
   const ab = { all: await cards.nth(0).locator('.sb-ab').count(), active: await cards.nth(0).locator('.sb-ab:not(.passive)').count() };
-  check('능력 아이콘: 중화기 로켓 쿨다운 + 능력 (최대 4)', ab.all === 4 && ab.active === 1, JSON.stringify(ab));
+  check('능력 아이콘: 쿨다운 하나 + 능력 (최대 4)', ab.all === 4 && ab.active === 1, JSON.stringify(ab));
 }
 check('소형 장비 재사용 시간 (준비됨 ✓, 남은 초)', (await cards.nth(0).locator('.sb-item.it-grenade').textContent()) === '✓' && Number(await cards.nth(5).locator('.sb-item.it-grenade').textContent()) > 90 && (await cards.nth(3).locator('.sb-item.it-medkit').count()) === 1);
 check('처치 수', (await cards.nth(0).locator('.sb-kills').textContent()) === '0');
@@ -268,7 +268,7 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
   return off;
 }));
 
-// ---------- 결정 54 능력 표시: 반격 충격 쿨다운, 치고 빠지기 지속 효과, 가속 사격 3단계 최대 ----------
+// ---------- 결정 54 능력 표시: 반격 충격 쿨다운, 광란 사격 지속 효과, 가속 사격 3단계 최대 ----------
 {
   const r = await page.evaluate(() => {
     const sl = window.__sl;
@@ -299,8 +299,8 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
     };
   });
   check(
-    '결정 54 능력: 가속 사격 3단계 최대 표시, 반격 충격 쿨다운, 치고 빠지기 지속 빛남',
-    r.cards === 2 && r.maxed === 1 && r.heavyNum === '3' && /cooldown/.test(r.assault[0]) && !/ready/.test(r.assault[0]) && /active/.test(r.assault[1]),
+    '결정 54 능력: 가속 사격 3단계 최대 표시, 반격 충격 쿨다운, 광란 사격 지속 빛남',
+    r.cards === 2 && r.maxed === 1 && r.heavyNum === '3' && /active/.test(r.assault[0]) && /cooldown/.test(r.assault[1]) && !/ready/.test(r.assault[1]),
     JSON.stringify(r),
   );
   await page.evaluate(() => {
