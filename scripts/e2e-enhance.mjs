@@ -113,7 +113,7 @@ await shot('small');
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.keyboard.press('Escape');
 check('Esc → 병영, 강화 버튼에 초점', (await page.evaluate(() => document.activeElement?.className ?? '')).includes('open-enhance'));
-check('명단에 남은 날', (await page.locator(`.soldier-row[data-soldier="${id}"]`).textContent()).includes('강화 중 · 4일'));
+check('명단에 남은 날', (await page.locator(`.soldier-row[data-soldier="${id}"]`).textContent()).includes('강화 중 · 2일'));
 await page.reload({ waitUntil: 'load' });
 await boot();
 const saved = await page.evaluate(() => {
