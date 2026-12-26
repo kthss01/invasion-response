@@ -44,3 +44,6 @@ export function maxStunMarks(): number {
 export function thin(value: number, cut: number): number {
   return value * (1 - cut * level);
 }
+
+/** 지원 화기의 효과를 대원의 행동보다 한 단계 어둡게 그리는 배율 (19 문서 10절) [잠정]. 떨어질 자리와 범위는 읽히는 만큼 남긴다 */
+export const TACTIC_DIM = 0.62;
