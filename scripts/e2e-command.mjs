@@ -494,7 +494,7 @@ for (let i = 0; i < 10; i++) {
     // 목업의 두 번째 격추는 공중 폭파다: 추락지 세모와 다른 잔해 핀이 뜬다
     await settle();
     const debris = page.locator('.geo-pin.pin-debris[data-cat="debris"]');
-    check('두 번째 요격 → 잔해 핀 (조각 모양·글자 "잔")', (await debris.locator('.shape-shard').count()) === 1 && (await debris.textContent()).includes('잔'), (await debris.count()) ? await debris.textContent() : '없음');
+    check('두 번째 요격 → 잔해 핀 (흩어진 조각 그림)', (await debris.locator('.shape-shard.pin-op .op-pic').count()) === 1, (await debris.count()) ? await debris.textContent() : '없음');
     await clickOnGlobe('.geo-pin.pin-debris');
     check('잔해 핀 클릭 → 브리핑 머리에 "잔해 회수"', (await page.locator('.focus-card.brief .brief-origin').textContent()) === '잔해 회수');
     await shot('7c-debris-pin');
