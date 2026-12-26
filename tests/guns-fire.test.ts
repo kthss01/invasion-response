@@ -536,8 +536,8 @@ describe('총마다 쓸 이유가 하나씩 (19 문서 3절, 결정 111)', () =>
     wins('lmg', 'hmg', 'walk', 1.2);
   });
 
-  it('고르는 화면의 막대도 같은 순서다', () => {
-    const t = (g: GunId) => gunTraits(g, 'conventional');
+  it.each(['conventional', 'laser', 'pulse'] as const)('고르는 화면의 막대도 같은 순서다 (%s)', (tier) => {
+    const t = (g: GunId) => gunTraits(g, tier);
     expect(t('assaultRifle').crowd).toBeGreaterThan(Math.max(t('battleRifle').crowd, t('carbine').crowd));
     expect(t('battleRifle').big).toBeGreaterThan(Math.max(t('assaultRifle').big, t('carbine').big));
     expect(t('carbine').move).toBeGreaterThan(Math.max(t('assaultRifle').move, t('battleRifle').move));
@@ -547,6 +547,12 @@ describe('총마다 쓸 이유가 하나씩 (19 문서 3절, 결정 111)', () =>
     expect(t('dmr').crowd).toBeGreaterThan(t('sniperRifle').crowd);
     expect(t('hmg').crowd).toBeGreaterThan(t('lmg').crowd);
     expect(t('lmg').move).toBeGreaterThan(t('hmg').move);
+    // 걸으며 막대는 재어 본 순서를 따른다 (전투소총이 돌격소총보다 길게 나오던 것)
+    expect(t('assaultRifle').move).toBeGreaterThan(t('battleRifle').move);
+    expect(t('pumpShotgun').move).toBeGreaterThan(t('autoShotgun').move);
+    expect(t('dmr').move).toBeGreaterThan(t('sniperRifle').move);
+    // 화면이 ▲▼를 붙이는 폭(0.01)보다 뚜렷하게 갈린다
+    expect(t('autoShotgun').crowd - t('pumpShotgun').crowd).toBeGreaterThan(0.02);
     for (const g of GUNS) for (const v of Object.values(t(g.id))) expect(v).toBeGreaterThan(0);
   });
 

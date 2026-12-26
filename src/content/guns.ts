@@ -205,10 +205,13 @@ export type GunTrait = 'crowd' | 'big' | 'move' | 'range' | 'uptime';
 export const GUN_TRAITS: readonly { id: GunTrait; name: string; help: string }[] = [
   { id: 'crowd', name: '무리', help: '약한 적을 얼마나 빨리 줄이나' },
   { id: 'big', name: '큰 적', help: '정예와 보스에게 얼마나 아픈가' },
-  { id: 'move', name: '걸으며', help: '걸으면서 쏠 때 얼마나 제힘을 내나' },
+  { id: 'move', name: '걸으며', help: '걸으면서 무리를 얼마나 빨리 줄이나. 걸음이 빨라지는 몫도 넣는다' },
   { id: 'range', name: '거리', help: '얼마나 멀리 쏘나' },
   { id: 'uptime', name: '쉼 없이', help: '장전하느라 비는 시간이 얼마나 짧은가' },
 ];
+
+/** 막대에서 밀어내는 총의 걸으며 값에 곱한다: 밀린 적이 길을 막지 못한다. scripts/gun-bench.mjs 의 펌프와 자동 산탄총 차이에 맞췄다 [잠정] */
+const PUSH_WALK_MUL = 1.4;
 
 /** 막대 길이를 정하는 원래 값. 조준 60 인 대원이 쏜다고 본다 */
 function rawTraits(w: SquadWeaponStats, tier: WeaponTier): Record<GunTrait, number> {
@@ -222,15 +225,19 @@ function rawTraits(w: SquadWeaponStats, tier: WeaponTier): Record<GunTrait, numb
   const crit = 1 + aim * (w.critPerAim ?? 0) * ((w.critMul ?? 1) - 1);
   // 산탄은 알이 몇 개씩 같은 적에게 맞는다
   const targets = w.pellets > 1 ? w.pellets * 0.5 : 1 + w.pierce * (1 - (w.pierceFalloff ?? 0));
-  // 약한 적(체력 10)을 한 번에 쓰러뜨리고 남는 피해는 버린다
+  // 약한 적(재래식 기준 체력 10)을 한 번에 쓰러뜨리고 남는 피해는 버린다. 단계가 오르면 적도 단단해지므로 단계는 길이만 늘리고 총의 순서는 바꾸지 않는다
   const spread = w.spread * (1 - aim / 100);
   const hit = 1 / (1 + spread * (w.brace?.spreadMul ?? 1) * 3); // 퍼져서 빗나가는 몫
-  const crowd = rate * targets * Math.min(1, damage / 10) * hit;
-  const steady = 1 / (1 + spread * 4 * ((w.moveSpreadMul ?? 1) - 1));
+  const kill = targets * Math.min(1, w.damage / 10) * t.damageMul;
+  const crowd = rate * kill * hit;
+  // 걸으며: 거치 없이, 걸을 때의 연사와 퍼짐으로 무리를 줄이는 빠르기. 새 표적을 겨누는 시간도 넣는다
+  const walkFire = fire / (w.moveRateMul ?? 1) + w.magazine * (w.aimTime ?? 0);
+  const walkHit = 1 / (1 + spread * (w.moveSpreadMul ?? 1) * 3);
+  const walkSpeed = (w.firingMoveMul ?? 1) * (w.light ? w.light.self * (1 + w.light.squad * 3) : 1);
   return {
     crowd: crowd * Math.min(1.35, braceMul),
     big: rate * (w.reloadPerRound ? 1.15 : 1) * hit * damage * w.pellets * crit * (w.highValueDamageMul ?? 1) * braceMul,
-    move: ((w.moveRateMul ?? 1) * steady * (w.firingMoveMul ?? 1) * (w.light ? w.light.self * (1 + w.light.squad * 3) : 1)) / (1 + (w.aimTime ?? 0)),
+    move: (w.magazine / (walkFire + reload)) * kill * walkHit * walkSpeed * (w.hitPush ? PUSH_WALK_MUL : 1),
     range: w.range,
     uptime: w.reloadPerRound ? 0.9 : fire / (fire + reload), // 한 발씩 넣는 총은 언제든 끊고 쏜다
   };
@@ -245,9 +252,9 @@ const TRAIT_MAX = ((): Record<GunTrait, number> => {
   return out;
 })();
 
-/** 총 × 단계의 막대 길이 0~1. 무리와 큰 적은 총마다 몇 배씩 차이 나서 제곱근으로 줄인다 */
+/** 총 × 단계의 막대 길이 0~1. 무리, 큰 적, 걸으며는 총마다 몇 배씩 차이 나서 제곱근으로 줄인다 */
 export function gunTraits(gun: GunId, tier: WeaponTier): Record<GunTrait, number> {
   const raw = rawTraits(squadWeaponOf(gun), tier);
   const k = (id: GunTrait, pow = 1): number => Math.max(0.04, Math.min(1, raw[id] / TRAIT_MAX[id])) ** pow;
-  return { crowd: k('crowd', 0.5), big: k('big', 0.5), move: k('move'), range: k('range'), uptime: k('uptime') };
+  return { crowd: k('crowd', 0.5), big: k('big', 0.5), move: k('move', 0.5), range: k('range'), uptime: k('uptime') };
 }
