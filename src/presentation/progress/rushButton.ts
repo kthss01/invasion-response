@@ -9,7 +9,7 @@ export const rushMoney = (r: Pick<ProgressRush, 'currency'>): string => (r.curre
 /** 단추에 적는 글: 값 → 남는 양, 모자라면 가진 양과 모자란 만큼 */
 export function rushText(r: ProgressRush): { label: string; cost: string; after: string } {
   const money = rushMoney(r);
-  return { label: '바로 끝내기', cost: `${money} ${r.cost}`, after: r.ok ? `남는 ${money} ${r.after}` : `${money} ${-r.after} 모자람` };
+  return { label: '바로 끝내기', cost: `${money} ${r.cost}`, after: r.ok ? `남는 양 ${r.after}` : `${-r.after} 모자람` };
 }
 
 /**

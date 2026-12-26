@@ -68,6 +68,12 @@
   border: 1px solid var(--edge-2);
   border-radius: var(--radius);
   background: var(--surface-1);
+  white-space: nowrap;
+}
+
+.pg-close {
+  flex: none;
+  white-space: nowrap;
 }
 
 .pg-funds small {
@@ -95,6 +101,8 @@
   gap: var(--sp-2);
   min-width: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-2) transparent;
   padding: 2px var(--sp-2) 2px 2px; /* 초점 테가 잘리지 않게 */
 }
 
@@ -105,6 +113,8 @@
   gap: var(--sp-4);
   min-width: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-2) transparent;
   padding: 2px var(--sp-2) 2px 2px;
 }
 
@@ -670,8 +680,10 @@
   .pg-screen {
     --pg-pic: 40px;
     --pg-left-w: auto;
-    padding: var(--sp-2) var(--sp-3) var(--sp-4);
+    padding: var(--sp-2) var(--sp-3) 56px; /* 아래: 소리 단추가 마지막 줄을 가리지 않게 */
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge-2) transparent;
   }
 
   .pg-head {
@@ -699,6 +711,11 @@
     flex: none;
     overflow: visible;
     padding: 0;
+  }
+
+  /* 시킬 일과 끝난 일은 몇 줄뿐이라 긴 목록보다 먼저 보인다 */
+  .pg-side {
+    order: -1;
   }
 
   .pg-row,
