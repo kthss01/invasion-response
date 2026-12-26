@@ -19,6 +19,7 @@ import { createDefendState, updateDefend, type DefendObjectiveState } from './de
 import { createDefuseState, updateDefuse, type DefuseObjectiveState } from './defuse';
 import { createRaidState, updateRaid, type RaidObjectiveState } from './raid';
 import type { InteriorLayout } from '../interior/layout';
+import { along, outsideHull, type WreckSite } from '../terrain/wreck';
 
 export interface Debris {
   x: number;
@@ -114,6 +115,22 @@ function polar(rng: Rng, min: number, max: number): { x: number; y: number } {
   return { x: Math.cos(angle) * dist, y: Math.sin(angle) * dist };
 }
 
+/** 조각과 부서진 선체 사이의 빈틈: 주우러 설 자리가 남는다 */
+const HULL_CLEAR = 34;
+
+/** 떨어진 비행체를 따라 놓는 i 번째 조각 (19 문서 12절). 추락 현장은 선체 크기를 따르고, 잔해 지대는 거리 [min, max] 안에서 띠 위에 놓는다 */
+function wreckPiece(rng: Rng, w: WreckSite, i: number, min: number, max: number): { x: number; y: number } {
+  const wide = rng.range(-1, 1);
+  if (w.kind === 'debris') {
+    const s = rng.range(min, max);
+    const d = wide * 260;
+    return along(w, (i % 2 ? -1 : 1) * Math.sqrt(s * s - d * d), d);
+  }
+  if (i < 2) return along(w, wide * w.a * 0.5, (i ? -1 : 1) * (w.b + rng.range(80, 140))); // 선체 양옆
+  if (i === 2) return along(w, w.a + rng.range(500, 900), wide * w.b); // 튕겨 나간 앞쪽
+  return along(w, -w.a - rng.range(i % 2 ? 700 : 1150, i % 2 ? 1050 : 1500), wide * 200); // 자국을 따라 뒤쪽
+}
+
 /** 일반 구조 작전의 i 번째 시민 자리: 거리는 가까운 쪽부터 한 칸씩, 방향은 둘레를 나눠 흩는다 */
 function scattered(rng: Rng, base: number, i: number, o: RescueObjectiveDef): { x: number; y: number } {
   const dist = o.distMin + ((o.distMax - o.distMin) * (i + rng.next())) / o.civilians;
@@ -126,7 +143,7 @@ export function createObjectiveRng(seed: number): Rng {
 }
 
 /** 챕터의 목표 정의로 초기 목표 상태를 만든다. 회수 목표의 잔해·후송 지점은 여기서 배치한다. */
-export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng, obstacles?: ObstacleSource, defense?: DefensePlan, interior: InteriorLayout | null = null): ObjectiveState {
+export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng: Rng, obstacles?: ObstacleSource, defense?: DefensePlan, interior: InteriorLayout | null = null, wreck: WreckSite | null = null): ObjectiveState {
   const o = chapter.objective;
   switch (o.kind) {
     case 'survive':
@@ -136,10 +153,12 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
       const need = o.required ?? o.debrisCount;
       for (let i = 0; i < o.debrisCount; i++) {
         const [min, max] = (i >= need && o.extraDist) || [o.debrisDistMin, o.debrisDistMax];
-        const p = polar(rng, min, max);
+        const p = (wreck && o.scatter && wreckPiece(rng, wreck, i, min, max)) || polar(rng, min, max);
+        if (wreck) outsideHull(wreck, p, HULL_CLEAR);
         debris.push({ x: p.x, y: p.y, collected: false });
       }
-      const ex = polar(rng, o.extractionDistMin, o.extractionDistMax);
+      const ex = wreck?.kind === 'crash' && o.scatter ? along(wreck, wreck.a + rng.range(o.extractionDistMin, o.extractionDistMax), rng.range(-1, 1) * wreck.b) : polar(rng, o.extractionDistMin, o.extractionDistMax);
+      if (wreck) outsideHull(wreck, ex, o.extractionRadius + 30);
       return {
         kind: 'recover',
         def: o,

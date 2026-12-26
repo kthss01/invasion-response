@@ -8,6 +8,7 @@ import { WallGrid } from '../interior/grid';
 import { CELL, cellCenter, type InteriorLayout, type InteriorSpawn } from '../interior/layout';
 import type { RunLaunch } from '../squad/contract';
 import type { Enemy, RunState } from './state';
+import { blockByWreck } from './wreckBlock';
 
 /** 곧장 갈 수 있는지 다시 보는 간격 (틱). 적 id 로 엇갈리게 본다 */
 const DIRECT_EVERY = 10;
@@ -86,7 +87,8 @@ export function shove(state: RunState, e: { x: number; y: number; radius: number
 }
 
 /** 이동을 마친 몸을 벽 밖으로 뺀다. 적이 닫힌 문에 막혔으면 문을 두드린다 */
-export function settle(state: RunState, e: Enemy, dt: number): void {
+export function settle(state: RunState, e: Enemy, dt: number, t: { x: number; y: number } = state.player): void {
+  if (state.wreck) blockByWreck(state, e, e.radius, t.x, t.y, e.speed * dt, e.id);
   const walls = state.walls;
   if (!walls) return;
   const door = walls.grid.pushOut(e, e.radius);
@@ -192,8 +194,13 @@ export function pickSpawn(state: RunState, walls: WallsState): { x: number; y: n
   return walls.grid.findClear(c.x + state.rng.range(-CELL, CELL), c.y + state.rng.range(-CELL, CELL), 20);
 }
 
-/** 벽 밖의 빈자리로 옮긴 좌표 (벽이 없으면 그대로) */
+/** 벽과 부서진 선체 밖의 빈자리로 옮긴 좌표 (없으면 그대로) */
 export function clearSpot(state: RunState, x: number, y: number, r: number): { x: number; y: number } {
+  if (state.wreck) {
+    const o = { x, y };
+    blockByWreck(state, o, r, x, y, 0);
+    return o;
+  }
   return state.walls ? state.walls.grid.findClear(x, y, r) : { x, y };
 }
 

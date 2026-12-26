@@ -1,11 +1,15 @@
 // 도로망이 없는 야외 장소: 추락 현장·잔해 낙하 지대·산간 숲·농지.
 // 느슨한 칸마다 장면 묶음 하나를 놓고, 굽은 길·개울·파인 자국처럼 길게 이어지는 것으로 방향을 알려 준다.
+import { PIXEL } from '../content/visuals';
+import type { UfoClass } from '../squad/contract';
 import { hash3, mod, Rand, rand3, vnoise } from './noise';
 import { SKIP, type Grade, type PixelBuf } from './pixelBuf';
 import {
   barrier, basin, car, crack, crater, fence, fire, lamp, litRuin, log, PROP, rubble, ruin, sandbags, scorch, shrub, slab, specks, stain, stump, tankBase, tint, wallRun,
 } from './props';
 import { Scene, type Ambience, type Feature } from './scene';
+import { crashSite, debrisField, type WreckSite } from './wreck';
+import { crashedHull } from './wreckArt';
 
 type Tones = readonly [number, number, number];
 const TAU = Math.PI * 2;
@@ -85,26 +89,27 @@ const CRASH = {
   dirt: [0x28221c, 0x2f2821, 0x372f26] as Tones,
   ash: [0x191816, 0x1f1d1a, 0x26231f] as Tones,
 };
-/** 파인 자국이 끝나고 선체가 멈춘 지점까지의 거리 (출발점 기준, 아트 픽셀) */
-const WRECK_AT = 470;
 
 export class CrashScene extends OpenScene<CrashKind> {
   protected readonly kinds: readonly CrashKind[] = ['shards', 'burnt', 'shards', 'cordon', 'hole', 'thicket', 'farm', 'shards'];
-  /** 비행체가 미끄러진 방향. 파편과 얕은 자국이 모두 이 방향을 따른다 */
-  readonly heading: number;
+  /** 비행체가 멈춘 자리와 미끄러진 방향 (terrain/wreck.ts). 파편과 얕은 자국이 모두 이 방향을 따른다 */
+  readonly site: WreckSite;
   private readonly cos: number;
   private readonly sin: number;
+  /** 선체 중심까지의 거리와 선체 반지름 (아트 픽셀) */
+  private readonly at: number;
+  private readonly a: number;
+  private readonly b: number;
 
-  constructor(seed: number) {
+  constructor(seed: number, ufoClass?: UfoClass) {
     super(seed, { fog: 0x9a9088, fogAlpha: 0.14, mote: 0x9a948c, moteAlpha: 0.5, motes: 44, windX: 16, windY: 8 }, NIGHT);
-    this.heading = (rand3(1, 2, seed) - 0.5) * 1.1 + (rand3(3, 4, seed) < 0.5 ? 0 : Math.PI);
-    this.cos = Math.cos(this.heading);
-    this.sin = Math.sin(this.heading);
-  }
-
-  /** 파인 자국은 출발점 남쪽 50px 를 지난다 */
-  wreck(): [number, number] {
-    return [Math.round(this.cos * WRECK_AT), Math.round(50 + this.sin * WRECK_AT)];
+    this.site = crashSite(seed, ufoClass);
+    this.cos = Math.cos(this.site.heading);
+    this.sin = Math.sin(this.site.heading);
+    const k = PIXEL.wuPerPx;
+    this.at = Math.hypot(this.site.x, this.site.y) / k;
+    this.a = this.site.a / k;
+    this.b = this.site.b / k;
   }
 
   protected ground(b: PixelBuf): void {
@@ -112,6 +117,7 @@ export class CrashScene extends OpenScene<CrashKind> {
     const big = b.noise(0, 46, this.seed ^ 0x13);
     const mid = b.noise(1, 12, this.seed ^ 0x29);
     const edge = b.noise(2, 24, this.seed ^ 0x33);
+    const end = this.at + this.a * 0.6; // 자국은 선체 밑에서 끝난다
     for (let r = 0; r < n; r++) {
       const y = b.y0 + r;
       const track = b.x0 + n / 2 - nearestWind(b.x0 + n / 2, y, 760, 46, this.seed ^ 0x91);
@@ -121,11 +127,9 @@ export class CrashScene extends OpenScene<CrashKind> {
         const grain = rand3(x, y, 0x9b);
         const v = big[o] * 0.6 + mid[o] * 0.4 + (grain - 0.5) * 0.14;
         // 자국 좌표: s = 진행 방향, d = 옆으로 벗어난 거리
-        const px = x;
-        const py = y - 50;
-        const s = px * this.cos + py * this.sin;
-        const d = Math.abs(py * this.cos - px * this.sin);
-        const w = s < WRECK_AT + 30 && s > -1500 ? (30 + 34 * Math.max(0, 1 - Math.abs(s - WRECK_AT) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (WRECK_AT + 30 - s) / 40) : 0;
+        const s = x * this.cos + y * this.sin;
+        const d = Math.abs(y * this.cos - x * this.sin);
+        const w = s < end && s > -1500 ? (this.b * 0.36 + this.b * 0.5 * Math.max(0, 1 - Math.abs(s - this.at) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (end - s) / 40) : 0;
         const q = w > 1 ? d / w : 9;
         let color: number;
         if (q < 0.5) color = pick3(v - 0.06, CRASH.ash);
@@ -148,19 +152,20 @@ export class CrashScene extends OpenScene<CrashKind> {
   }
 
   protected populate(i: number, j: number): Feature[] {
-    const out = super.populate(i, j);
-    const [wx, wy] = this.wreck();
-    if (Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) {
-      const rnd = new Rand(this.seed ^ 0x99);
-      out.push(scorch(wx, wy, 180, rnd.seed(), 0.6), hull(wx, wy, 104, this.heading, rnd.seed()), ooze(wx, wy, 90, 'plant', 1), ooze(wx - this.cos * 96, wy - this.sin * 96, 78, 'bio', 3));
-      for (let k = 0; k < 4; k++) out.push(...fire(wx + rnd.range(-110, 110), wy + rnd.range(-80, 80), 52, rnd.seed()));
-      out.push(rubble(wx, wy, 150, 90, rnd.seed(), [PROP.hull, PROP.hullLight, PROP.hullDark, CRASH.dirt[2]]));
-    }
+    const k = PIXEL.wuPerPx;
+    const wx = this.site.x / k;
+    const wy = this.site.y / k;
+    // 선체와 겹치는 칸은 비운다
+    const [x, y] = this.spot(i, j);
+    const u = (x - wx) * this.cos + (y - wy) * this.sin;
+    const v = (y - wy) * this.cos - (x - wx) * this.sin;
+    const out = (u / (this.a + 60)) ** 2 + (v / (this.b + 60)) ** 2 < 1 ? [] : super.populate(i, j);
+    if (Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) out.push(...crashedHull(this.site, this.seed ^ 0x99));
     return out;
   }
 
   protected cluster(kind: CrashKind, x: number, y: number, rnd: Rand, out: Feature[]): void {
-    const h = this.heading;
+    const h = this.site.heading;
     const near = (d: number): number => rnd.range(-d, d);
     switch (kind) {
       case 'shards': {
@@ -216,14 +221,16 @@ const BAND = 400;
  */
 export class DebrisScene extends OpenScene<DebrisKind> {
   protected readonly kinds: readonly DebrisKind[] = ['plate', 'spray', 'cooling', 'plate', 'crate', 'spray', 'blaze', 'pit', 'spray', 'thicket', 'burnt'];
-  /** 조각이 날아온 방향. 고랑과 그을린 줄기가 모두 이 방향을 따른다 */
+  /** 조각이 날아온 방향 (terrain/wreck.ts). 고랑과 그을린 줄기가 모두 이 방향을 따른다 */
+  readonly site: WreckSite;
   readonly heading: number;
   private readonly cos: number;
   private readonly sin: number;
 
-  constructor(seed: number) {
+  constructor(seed: number, ufoClass?: UfoClass) {
     super(seed, { fog: 0x8a90a0, fogAlpha: 0.12, mote: 0xa8a2b8, moteAlpha: 0.5, motes: 36, windX: 12, windY: 10 }, NIGHT);
-    this.heading = (rand3(5, 6, seed) - 0.5) * 1.3 + (rand3(7, 8, seed) < 0.5 ? 0 : Math.PI);
+    this.site = debrisField(seed, ufoClass);
+    this.heading = this.site.heading;
     this.cos = Math.cos(this.heading);
     this.sin = Math.sin(this.heading);
   }
@@ -384,29 +391,6 @@ function crate(x: number, y: number, ang: number, seed: number): Feature {
         if (Math.abs(u) < 1.6 && Math.abs(v) < 1.6) return tint(PROP.bio, seed & 1 ? 0.62 : 0.4);
         if (Math.abs(Math.abs(u) - 5) < 0.6) return PROP.hullDark;
         return v < -2.4 ? PROP.hullLight : v > 2.6 ? tint(PROP.hull, 0.78) : PROP.hull;
-      });
-    },
-  };
-}
-
-/** 부서진 선체: 끊긴 고리와 갈비뼈 같은 골조. 안쪽에 꺼져 가는 빛이 남아 있다 */
-function hull(x: number, y: number, r: number, heading: number, seed: number): Feature {
-  return {
-    kind: 'hull', x, y, r: r * 1.12, z: 1,
-    glow: { kind: 'plant', x, y, r: 60, color: PROP.plant, phase: 1 },
-    draw: (b) => {
-      b.shade(x + 3, y + 5, heading, r * 1.05, r * 0.86, (u, v) => (Math.hypot(u, v / 0.82) < r * 1.03 ? 0.6 : 1));
-      b.stamp(x, y, heading, r * 1.05, r * 0.86, (u, v) => {
-        const d = Math.hypot(u, v / 0.82);
-        const a = Math.atan2(v / 0.82, u);
-        const n = vnoise((u + 500) / 17, (v + 500) / 17, seed);
-        if (d > r || (n > 0.7 && d > r * 0.4)) return SKIP;
-        const rib = mod(a * 9, Math.PI) < 0.14 + 4 / Math.max(12, d);
-        if (d > r * 0.9) return n > 0.58 ? PROP.hullDark : v < 0 ? tint(PROP.hullLight, 1.1) : PROP.hull;
-        if (d > r * 0.58) return rib ? PROP.hullLight : Math.floor(d) % 11 === 0 ? PROP.hullDark : n > 0.5 ? tint(PROP.hull, 0.78) : PROP.hull;
-        if (d > r * 0.52) return PROP.hullLight;
-        if (d < r * 0.2) return d < r * 0.12 ? 0x4c4678 : 0x35315a;
-        return rib ? PROP.hull : n > 0.45 ? 0x17171f : PROP.hullDark;
       });
     },
   };

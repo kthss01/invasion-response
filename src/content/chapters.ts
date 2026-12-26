@@ -33,6 +33,11 @@ export interface RecoverObjectiveDef {
   debrisDistMax: number;
   /** required 를 넘는 잔해(더 줍는 몫)만 따로 두는 배치 거리 [최소, 최대]. 없으면 나머지와 같은 거리에 섞인다 */
   extraDist?: readonly [number, number];
+  /**
+   * 비행체가 떨어진 자리(terrain/wreck.ts)를 따라 놓는 배치 (19 문서 12절). 없으면 출발점 둘레에 고르게 흩는다.
+   * wreck = 선체 양옆·코앞과 파인 자국 뒤쪽, 수송기는 선체 앞. band = 조각이 날아온 띠를 따라 앞뒤로 (거리 범위는 그대로)
+   */
+  scatter?: 'wreck' | 'band';
   pickupRadius: number; // 플레이어 중심 ↔ 잔해 거리가 이 값 이하이면 획득
   extractionDistMin: number; // 후송 지점 배치 거리 범위
   extractionDistMax: number;

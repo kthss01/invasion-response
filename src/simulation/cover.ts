@@ -1,4 +1,4 @@
-// 낮은 엄폐물 (결정 62). 전장에 보이는 폐차·방호벽·모래주머니·통나무·바위·건초가 적 탄을 막는다.
+// 낮은 엄폐물 (결정 62). 전장에 보이는 폐차·방호벽·모래주머니·통나무·바위·건초, 부서진 선체가 적 탄을 막는다.
 // 아군 탄과 양쪽의 이동은 막지 않는다. 자리는 장소와 시드만으로 정해지며(terrain/scenes.ts) 전투 난수를 쓰지 않는다.
 import type { MissionOffer } from '../squad/contract';
 import { placeForMission } from '../terrain/places';
@@ -6,7 +6,7 @@ import type { Scene, Solid } from '../terrain/scene';
 import { createScene } from '../terrain/scenes';
 
 /** 엄폐물이 되는 물체. 건물 외곽과 담(wall·building)은 넣지 않는다: 벽은 실내 임무에만 둔다 (결정 61) */
-export const LOW_COVER: ReadonlySet<Solid['kind']> = new Set<Solid['kind']>(['vehicle', 'barrier', 'sandbag', 'log', 'rock', 'bale']);
+export const LOW_COVER: ReadonlySet<Solid['kind']> = new Set<Solid['kind']>(['vehicle', 'barrier', 'sandbag', 'log', 'rock', 'bale', 'hull']);
 
 const TILE = 256;
 
@@ -56,5 +56,5 @@ export class CoverField {
 }
 
 export function createCover(mission: MissionOffer, seed: number): CoverField {
-  return new CoverField(createScene(placeForMission(mission, seed), seed));
+  return new CoverField(createScene(placeForMission(mission, seed), seed, mission.ufoClass));
 }

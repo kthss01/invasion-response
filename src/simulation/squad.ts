@@ -41,6 +41,7 @@ const SCOPE_PLUS_AIM = FOUNDRY_PROJECTS.find((p) => p.id === 'foundry:scope-plus
 import { rivalSlowMul } from './rival/branches';
 import type { ItemCooldown, RunState, Soldier } from './state';
 import { pullSlot, regroupDirection } from './walls';
+import { blockByWreck } from './wreckBlock';
 
 const BASE_MODS: SoldierMods = {
   damageMul: 1,
@@ -332,6 +333,7 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     p.x += state.moveX * speed * dt;
     p.y += state.moveY * speed * dt;
     walls?.grid.pushOut(p, state.balance.squad.soldierRadius); // 벽을 따라 미끄러진다
+    if (state.wreck) blockByWreck(state, p, state.balance.squad.soldierRadius, p.x + state.moveX * 400, p.y + state.moveY * 400, speed * dt);
     p.faceX = state.moveX;
     p.faceY = state.moveY;
   }
@@ -368,6 +370,7 @@ export function updateSquadMovement(state: RunState, dt: number): void {
       s.y += (way ? way.y : dy / d) * stepLen;
     }
     walls?.grid.pushOut(s, s.radius);
+    if (state.wreck) blockByWreck(state, s, s.radius, tx, ty, follow, s.index);
   }
   for (const s of state.squad) {
     if (s.state !== 'carried') continue;

@@ -47,10 +47,11 @@ describe('일반 작전 정의', () => {
     expect(missionGoal({ kind: 'recover', origin: 'crash' })).toBe(MISSION_KIND_GOALS.recover);
   });
 
-  it('잔해 지대(origin debris)만 자기 회수 작전을 쓰고, 추락지와 다른 회수는 그대로 챕터 2 정의를 빌린다', () => {
+  it('잔해 지대와 추락 현장은 자기 회수 작전을 쓰고, 다른 회수는 그대로 챕터 2 정의를 빌린다', () => {
     expect(validateChapter(DEBRIS_OPERATION, BALANCE)).toEqual([]);
     expect(missionChapter({ ...offer('recover'), origin: 'debris', ufoClass: 'transport' })).toBe(DEBRIS_OPERATION);
-    for (const origin of ['crash', 'supply', 'salvage', 'council', undefined] as const) expect(missionChapter({ ...offer('recover'), origin }).id, String(origin)).toBe('ch2-crash-site');
+    expect(missionChapter({ ...offer('recover'), origin: 'crash', ufoClass: 'transport' }).id).toBe('op-crash');
+    for (const origin of ['supply', 'salvage', 'council', undefined] as const) expect(missionChapter({ ...offer('recover'), origin }).id, String(origin)).toBe('ch2-crash-site');
   });
 
   it('잔해 지대: 필요한 다섯 조각은 가깝고 더 줍는 네 조각은 멀다', () => {

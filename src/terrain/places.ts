@@ -34,6 +34,11 @@ export const PLACE_NAMES: Readonly<Record<PlaceId, string>> = {
 
 export const PLACE_IDS = Object.keys(PLACE_NAMES) as PlaceId[];
 
+/** 장소 배치 시드: 같은 런 시드라도 장소마다 배치가 달라지게 섞는다. 게임 RNG 는 건드리지 않는다 */
+export function sceneSeed(place: PlaceId, runSeed: number): number {
+  return hash3(runSeed, PLACE_IDS.indexOf(place), 0x7e11a) | 0;
+}
+
 /** 스토리 챕터 id → 장소 (src/content/missions.ts STORY_MISSIONS 의 chapterId·region 과 맞춘다) */
 export const CHAPTER_PLACES: Readonly<Record<string, PlaceId>> = {
   'ch1-first-signal': 'suburb',
