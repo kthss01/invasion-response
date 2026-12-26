@@ -39,3 +39,13 @@ node scripts/gear-throws.mjs --cells F6,G7 --seeds 2 --old only
 
 `--advice`는 단추가 빛날 때만 쓰고, `--gear riot_shield,flashbang,…`로 대원마다 들 장비를 바꾼다. 칸마다 40초에서 끊는다.
 
+## 확인
+
+- `scripts/e2e-gear.mjs`: 새 카드 `gear-shield`와 `shift-gadgets`·`shift-gear`·`gear-brood`에서 방패, 수류탄, 섬광탄, 연막, 장갑판, 억제제를 쓰고 화면을 눈으로 봤다. `scripts/e2e-loadout.mjs`: 장비 창이 1366×768과 1024×768에 스크롤 없이 들어간다.
+- 단위 시험: `tests/shield.test.ts`(새로)와 장비·쿨타임·저장·장면·품목 그림·소리·장비 창. 전체 시험은 돌리지 않았다(합친 뒤 총괄이 한 번).
+- 장면 24장은 여섯 순간씩 뽑아 봤다.
+
+## 남은 것
+
+- 난이도 전체에 준 영향은 재지 못했다. 수류탄이 세지고 새 캠페인에 방패가 하나 들어가므로, 합친 뒤 난이도 시뮬레이션을 한 번 보는 것이 좋다.
+- 방패가 막을 때의 전용 소리, 실제 사람이 해 본 느낌.
