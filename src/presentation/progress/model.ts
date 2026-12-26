@@ -132,3 +132,31 @@ const rank = (i: ProgressItem): number => (i.hoursLeft !== null ? 0 : i.missions
 export function byFinish(a: ProgressItem, b: ProgressItem): number {
   return rank(a) - rank(b) || (a.hoursLeft ?? 0) - (b.hoursLeft ?? 0) || (a.missionsLeft ?? 0) - (b.missionsLeft ?? 0);
 }
+
+/** 날짜 축의 가장 짧은 길이와 가장 긴 길이 (날). 더 오래 걸리는 일은 축 끝에서 잘린다 */
+export const AXIS_MIN_DAYS = 5;
+export const AXIS_MAX_DAYS = 14;
+
+/** 모든 줄이 함께 쓰는 날짜 축의 길이 (날): 가장 늦게 끝나는 일까지, 5~14일 */
+export function axisDays(items: readonly Pick<ProgressItem, 'hoursLeft'>[]): number {
+  const longest = items.reduce((n, i) => Math.max(n, i.hoursLeft ?? 0), 0);
+  return Math.min(AXIS_MAX_DAYS, Math.max(AXIS_MIN_DAYS, Math.ceil(longest / 24)));
+}
+
+/** 축 위에서 끝나는 자리 0~1. 축보다 늦게 끝나면 far */
+export function axisEnd(item: Pick<ProgressItem, 'hoursLeft'>, days: number): { at: number; far: boolean } | null {
+  if (item.hoursLeft === null) return null;
+  const at = item.hoursLeft / (days * 24);
+  return { at: Math.min(1, Math.max(0, at)), far: at > 1 };
+}
+
+/** 끝난 날을 짧게: "오늘", "3일 전" */
+export function agoText(day: number, today: number): string {
+  return today <= day ? '오늘' : `${today - day}일 전`;
+}
+
+/** 읽어 주는 한 줄: "연구 · 레이저 화기 · 3일 남음" */
+export function itemSummary(item: ProgressItem): string {
+  const left = item.missionsLeft !== undefined ? `작전 ${item.missionsLeft}번 뒤` : item.hoursLeft === null ? `${item.state === 'wait' ? '대기' : '멈춤'}${item.note ? ` (${item.note})` : ''}` : `${daysLeftOf(item)}일 남음`;
+  return `${PROGRESS_KIND_NAMES[item.kind]} · ${item.label} · ${left}`;
+}
