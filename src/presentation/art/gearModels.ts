@@ -77,6 +77,8 @@ const lever = (g: Rig, z: number): void => {
 
 const INNER = mat('#1a2a26', '#2c463e', '#446a5e', '#6d9a8a');
 const PINK = glow('#ff7a9a', '#ffe0e8');
+const NAVY = mat('#16233d', '#243a63', '#34558f', '#5b7fc0');
+const SHELL = mat('#2c1b26', '#4a2f40', '#6d4659', '#99708a');
 
 /** 소형 장비와 제작품. 키는 items.ts 의 장비 ID 와 같다 */
 export const GEAR_MODELS: Readonly<Record<string, Model>> = {
@@ -143,14 +145,24 @@ export const GEAR_MODELS: Readonly<Record<string, Model>> = {
       g.limb([11.6, 0, -1], 0.4, [13.4, 0, -1.2], 0.4, G_BLUE);
     }),
   reflex_stim: injector(G_WARM),
-  carapace_plate: facing((g) => {
-    // 외계 갑주 조각을 겹친 덧판
-    for (let i = 0; i < 4; i++) {
-      const w = 7.2 - Math.abs(i - 1.2) * 0.9;
-      g.part().ball([0, i * 0.5, 6 - i * 3.9], [w, 2.4, 3], CHITIN);
-    }
-    g.part().limb([0, 3, 8], 0.8, [0, 4, -7], 0.8, BONE);
-    for (const k of [-1, 1]) g.box([k * 7.4, 0.4, 0], [0.8, 1, 2.6], LEATHER);
+  // 방탄 방패: 군청 판에 흰 띠와 관찰창
+  riot_shield: facing((g) => {
+    g.box([0, 0, 0], [7, 0.9, 9.4], NAVY);
+    g.part().box([0, 0, 9.7], [7.2, 1.1, 0.5], METAL);
+    g.part().box([0, 1, -8.7], [7, 0.5, 0.8], METAL);
+    g.part().box([0, 1, -1.4], [7, 0.4, 1.4], WHITE);
+    g.part().box([0, 1, 4.2], [4.6, 0.4, 2.3], METAL);
+    g.box([0, 1.4, 4.2], [3.8, 0.3, 1.5], G_BLUE);
+    for (const k of [-1, 1]) g.part().box([k * 5.6, 1.1, -5.2], [0.6, 0.4, 0.6], CHROME);
+  }),
+  // 갑주 방패: 외계 껍질 세 장을 덧댄 판, 뼈색 띠와 두 뿔
+  carapace_shield: facing((g) => {
+    g.box([0, 0, 0], [7.6, 0.9, 9], SHELL);
+    for (const x of [-5, 0, 5]) g.part().ball([x, 1, -4.8], [2.5, 1.3, 4], CHITIN);
+    g.part().box([0, 1.3, 0.2], [7.4, 0.4, 1], BONE);
+    g.part().box([0, 1, 4.6], [3.6, 0.5, 2], BONE);
+    g.box([0, 1.5, 4.6], [2.7, 0.3, 1.1], DARK);
+    for (const k of [-1, 1]) g.part().limb([k * 6.2, 0, 8.4], 1.4, [k * 7.6, 0, 12.6], 0.3, BONE);
   }),
   alien_grenade: (g) => {
     g.ball([0, 0, 0], [5.6, 4.6, 4.6], CHITIN);

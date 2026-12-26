@@ -18,6 +18,11 @@ const PALETTE: Record<string, string> = {
   l: '#b9e08a', // 억제제 약제
   L: '#5f8a4a',
   a: '#7ff0ff', // 감지기 화면
+  n: '#34558f', // 방탄 방패 (군청)
+  N: '#5b7fc0',
+  v: '#6d4659', // 갑주 방패 (껍질)
+  V: '#99708a',
+  o: '#e8dbb6', // 뼈색 띠
 };
 
 const ICONS: Record<string, string[]> = {
@@ -146,6 +151,34 @@ const ICONS: Record<string, string[]> = {
     'kkkkkkkkkkkk',
     '..kqk..kqk..',
     '.kkkk..kkkk.',
+  ],
+  riot_shield: [
+    '..kkkkkkkk..',
+    '.kNNNNNNNNk.',
+    '.kNkkkkkknk.',
+    '.kNkCaaaknk.',
+    '.kNkkkkkknk.',
+    '.kNnnnnnnnk.',
+    '.kmmmmmmmmk.',
+    '.kmmmmmmmmk.',
+    '.kNnnnnnnnk.',
+    '.kNnnnnnnnk.',
+    '.kqnnnnnnqk.',
+    '..kkkkkkkk..',
+  ],
+  carapace_shield: [
+    '.ko......ok.',
+    '.kokkkkkkok.',
+    '.kVVVVVVVVk.',
+    '.kVkkkkkkvk.',
+    '.kVkPpppkvk.',
+    '.kVkkkkkkvk.',
+    '.kookookook.',
+    '.kVvkVvkVvk.',
+    '.kVvkVvkVvk.',
+    '..kvkVvkvk..',
+    '...kkVvkk...',
+    '.....kk.....',
   ],
   mimic_sensor: [
     '.....kk.....',
