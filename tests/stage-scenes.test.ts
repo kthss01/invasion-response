@@ -106,8 +106,8 @@ describe('장면 모음', () => {
     expect(new Set(SCENE_IDS).size).toBe(SCENE_IDS.length);
   });
 
-  it('그려야 할 장면은 93장이다 (능력·명령·훈련 85 + 갈래 전문화 8)', () => {
-    expect(SCENE_GROUPS.map((g) => wantedSceneIds(g).length)).toEqual([12, 12, 12, 13, 12, 6, 6, 6, 6, 8]);
+  it('그려야 할 장면은 117장이다 (능력·명령·훈련 85 + 갈래 전문화 8 + 소형 장비 24)', () => {
+    expect(SCENE_GROUPS.map((g) => wantedSceneIds(g).length)).toEqual([12, 12, 12, 13, 12, 6, 6, 6, 6, 8, 24]);
     expect(wantedSceneIds('mastery')).toContain('mastery_assault_0');
     expect(wantedSceneIds('mastery')).toContain('mastery_support_1');
   });
