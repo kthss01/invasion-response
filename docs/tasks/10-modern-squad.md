@@ -8,17 +8,17 @@
 
 | 묶음 | 세션 | 맡는 것 | 고치는 파일 (여기 밖은 꼭 필요한 줄만) | 상태 |
 |---|---|---|---|---|
-| 1차 | class-rules | 2절 병과 7종, 스킬 찍기, 의무병 드론, 돌격병 | `content/classes.ts`, `simulation/abilities.ts`, `meta/promotion.ts`, `meta/save*.ts`, `presentation/skilltree/`, 병과별 `Record<ClassId>` | 진행 중 |
-| 1차 | guns | 3절 총기 | `content/guns.ts`, `balance.ts`의 `squadWeapons`, `simulation/weapons.ts`·`gunStats.ts`, `fx/weaponFx.ts`, 장비 화면의 총 부분 | 진행 중 |
-| 1차 | squad-support | 4절 분대 스킬 | `content/squadSpecialties.ts`, `simulation/squadSkill.ts`, `fx/squadSkillFx.ts`, 분대 스킬 HUD | 진행 중 |
-| 1차 | ground-growth | 5절 지원 화기, 강화, 줍는 물건 | `content/survivorShift.ts`, `simulation/shift*.ts`, `presentation/shift/` | 진행 중 |
-| 1차 | field-gear | 6절 소형 장비 | `content/items.ts`, `simulation/items.ts`·`gear.ts`, `presentation/gearView.ts`, 전투 장비 단추 | 진행 중 |
-| 1차 | civilians | 7절 시민 | `simulation/bystanders.ts`와 구조 목표, `presentation/bystanderView.ts`, `content/rescueMission.ts` | 진행 중 |
-| 1차 | base-pace | 9절 건설·연구 | `content/facilities.ts`·`research.ts`, `meta/research.ts`·`base.ts`·`facilities/`, 기지·연구 화면 | 진행 중 |
-| 1차 | squad-roster | 8절 분대 인원, 편대 안내 | `content/squads.ts`, `meta/squads.ts`·`fatigue.ts`·`air.ts`, `presentation/squads/`·`hangar/`·`loadout/`의 편성 부분 | 진행 중 |
-| 1차 | crash-maps | 12절 추락 현장, 불시착, 선체 안 | `content/debrisMission.ts`·`interiors.ts`, `src/interior/`, 추락지 작전 정의, `presentation/terrain/`·`interiorView.ts`, 공중전 결과 → 작전 연결 | 진행 중 |
-| 2차 | class-art | 새 병과의 전장 모습, 초상화, 기지 그림 | `presentation/portrait/`·`soldier/` | 1차 뒤 |
-| 2차 | skill-show | 10절 스킬이 보이게 | `fx/callout.ts`·`classFx.ts`, `renderer.ts`의 순서 | 1차 뒤 |
+| 1차 | class-rules | 2절 병과 7종, 스킬 찍기, 의무병 드론, 돌격병 | `content/classes.ts`, `simulation/abilities.ts`, `meta/promotion.ts`, `meta/save*.ts`, `presentation/skilltree/`, 병과별 `Record<ClassId>` | 합침 (2026-12-26) |
+| 1차 | guns | 3절 총기 | `content/guns.ts`, `balance.ts`의 `squadWeapons`, `simulation/weapons.ts`·`gunStats.ts`, `fx/weaponFx.ts`, 장비 화면의 총 부분 | 합침 (2026-12-26) |
+| 1차 | squad-support | 4절 분대 스킬 | `content/squadSpecialties.ts`, `simulation/squadSkill.ts`, `fx/squadSkillFx.ts`, 분대 스킬 HUD | 합침 (2026-12-26) |
+| 1차 | ground-growth | 5절 지원 화기, 강화, 줍는 물건 | `content/survivorShift.ts`, `simulation/shift*.ts`, `presentation/shift/` | 합침 (2026-12-26) |
+| 1차 | field-gear | 6절 소형 장비 | `content/items.ts`, `simulation/items.ts`·`gear.ts`, `presentation/gearView.ts`, 전투 장비 단추 | 합침 (2026-12-26) |
+| 1차 | civilians | 7절 시민 | `simulation/bystanders.ts`와 구조 목표, `presentation/bystanderView.ts`, `content/rescueMission.ts` | 합침 (2026-12-26) |
+| 1차 | base-pace | 9절 건설·연구 | `content/facilities.ts`·`research.ts`, `meta/research.ts`·`base.ts`·`facilities/`, 기지·연구 화면 | 합침 (2026-12-26) |
+| 1차 | squad-roster | 8절 분대 인원, 편대 안내 | `content/squads.ts`, `meta/squads.ts`·`fatigue.ts`·`air.ts`, `presentation/squads/`·`hangar/`·`loadout/`의 편성 부분 | 합침 (2026-12-26) |
+| 1차 | crash-maps | 12절 추락 현장, 불시착, 선체 안 | `content/debrisMission.ts`·`interiors.ts`, `src/interior/`, 추락지 작전 정의, `presentation/terrain/`·`interiorView.ts`, 공중전 결과 → 작전 연결 | 합침 (2026-12-26) |
+| 2차 | class-art | 새 병과의 전장 모습, 초상화, 기지 그림 | `presentation/portrait/`·`soldier/` | 진행 중 |
+| 2차 | skill-show | 10절 스킬이 보이게 | `fx/callout.ts`·`classFx.ts`, `renderer.ts`의 순서 | 진행 중 |
 | 2차 | smooth | 11절 끊김 | 그리기와 갱신 전반 | skill-show 뒤 |
 
 ## 2. 모두 지킬 것
