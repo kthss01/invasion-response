@@ -114,6 +114,8 @@ function runJob(job: Job) {
   let firstHalf = -1;
   /** 분대 고유 스킬과 지휘 명령이 나간 시각(초) (18 문서) */
   const skillAt: number[] = [];
+  /** 보급(장전 없는 사격) 동안의 모든 처치 */
+  let supplyKills = 0;
   const orderAt: number[] = [];
   let handovers = 0;
   const downAt = s.squad.map(() => -1);
@@ -181,6 +183,7 @@ function runJob(job: Job) {
     b.near += near;
     b.view += view;
     b.kills += s.kills - kills;
+    if ((s.squadSkill?.supplyLeft ?? 0) > 0) supplyKills += s.kills - kills;
     b.dmg += s.stats.damageTaken - dmg;
     b.ticks++;
     peakNear = Math.max(peakNear, near);
@@ -217,7 +220,7 @@ function runJob(job: Job) {
     civiliansLost,
     infectedAt,
     ...(s.shift ? { level: s.shift.level, picks: s.shift.picks.map((p) => [Math.round((p.tick * s.balance.run.fixedDt)), p.id]), combos: s.shift.combos, crates: s.shift.supply.opened, supplies: s.shift.supply.picked } : {}),
-    ...(s.squadSkill ? { skillAt } : {}),
+    ...(s.squadSkill ? { skillAt, supportKills: s.squadSkill.kills, supplyKills } : {}),
     ...(s.command ? { orderAt, handovers } : {}),
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),

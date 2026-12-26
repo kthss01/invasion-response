@@ -172,6 +172,9 @@ if (results.some((r) => r.skillAt || r.orderAt)) {
       return has.length ? `${f(avg(has.map((r) => r[k].length)), 1)}번, 첫 ${f(avg(has.filter((r) => r[k].length).map((r) => r[k][0])))}초` : '-';
     };
     console.log(`${key}: ${line('skillAt')} / ${line('orderAt')} / 지휘 승계 ${f(avg(rs.map((r) => r.handovers ?? 0)), 2)}번`);
+    // 본부 지원이 처치에서 차지하는 몫. 보급은 장전 없이 쏘는 동안의 처치도 함께 적는다
+    const sup = rs.filter((r) => r.supportKills !== undefined);
+    if (sup.length) console.log(`  본부 지원의 처치 ${f(avg(sup.map((r) => r.supportKills)))} / 전체 ${f(avg(sup.map((r) => r.kills)))} = ${f((100 * sup.reduce((x, r) => x + r.supportKills, 0)) / Math.max(1, sup.reduce((x, r) => x + r.kills, 0)), 1)}%, 보급 중 처치 ${f((100 * sup.reduce((x, r) => x + r.supplyKills, 0)) / Math.max(1, sup.reduce((x, r) => x + r.kills, 0)), 1)}%`);
   }
 }
 if (results.some((r) => r.size)) {

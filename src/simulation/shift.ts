@@ -18,7 +18,6 @@ import { healShare } from './healthCells';
 import { expectedHorde, hordeRateMul, hordeScale } from './shiftHorde';
 import { comboOn, createTacticField, fitDevices, updateTactics, type TacticField } from './shiftTactics';
 import { nearestActiveSoldier } from './squad';
-import { onSkillLevelUp } from './squadSkill';
 import type { Enemy, RunState, Soldier } from './state';
 import { sees, shove } from './walls';
 
@@ -332,7 +331,6 @@ function addShiftXp(state: RunState, shift: ShiftRun, value: number): void {
     state.events.push({ type: 'squadLevelUp', level: shift.level, x: state.player.x, y: state.player.y });
     if (picksAt(shift.level)) shift.pendingPicks += 1;
     healSquad(state, rankValue(shift, 'fieldAid', SHIFT.tactics.fieldAid.healFrac, 0));
-    onSkillLevelUp(state); // 전격 특기의 방전 폭풍 (18 문서)
   }
 }
 

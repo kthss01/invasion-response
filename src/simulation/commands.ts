@@ -4,6 +4,7 @@
 import { requestAbort } from './objectives';
 import { useItem } from './items';
 import { orderReload } from './reload';
+import { callSupport } from './squadSkill';
 import type { RunState } from './state';
 
 export type RunCommand =
@@ -11,6 +12,8 @@ export type RunCommand =
   | { type: 'requestExtraction' }
   /** 분대 장전 (결정 73, 12.12): 탄이 줄어든 대원이 적은 순서로 차례차례 장전한다 */
   | { type: 'reload' }
+  /** 본부 지원 부르기 (결정 108, squadSkill.ts): 준비된 분대 스킬을 먼저 부른다 */
+  | { type: 'callSupport' }
   /**
    * 소형 장비 사용 (12.4). soldier = 대원 id, slot = 소형 장비 칸(0부터).
    * target = 투척 지점(월드 좌표). null 이면 자동(투척형은 가장 밀집한 적, 구급 키트는 가장 위급한 아군).
@@ -36,6 +39,9 @@ export function applyCommands(state: RunState): void {
         break;
       case 'reload':
         orderReload(state);
+        break;
+      case 'callSupport':
+        callSupport(state);
         break;
       case 'useItem': {
         const s = state.squad.find((m) => m.id === cmd.soldier);

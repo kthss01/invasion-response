@@ -36,6 +36,7 @@ import {
 } from './abilities';
 import { backblast, coverTarget, fortified, onExploded, steer } from './classActs';
 import { orderAdvancing, orderFreeAmmo, orderPierce, orderSpreadMul, orderTarget } from './commandOrder';
+import { supplyCooldownMul, supplyOn, supplyPierce } from './squadSkill';
 import { activeCommand } from './squad';
 import { mechSpreadMul } from './mech';
 import { squadGunStats } from './gunStats';
@@ -162,7 +163,7 @@ export function aimSpread(state: RunState, s: Soldier): number {
   return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul * moveMul * braceMul * mechSpreadMul(state, s) * orderSpreadMul(state) * (fortified(state) ? state.balance.acts.fortress.spreadMul : 1);
 }
 
-/** 특별한 사격 한 번에 얹는 값 (분대 스킬 "일제 사격", 탄막, 병과 능력) */
+/** 특별한 사격 한 번에 얹는 값 (탄막, 병과 능력) */
 export interface ShotBoost {
   damageMul?: number;
   spreadMul?: number;
@@ -237,7 +238,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, sh
         kind: s.weapon,
         tier: s.tier,
         owner: s.index,
-        pierceLeft: w.pierce + m.pierce + shiftPierce(state) + orderPierce(state) + (shot.pierce ?? 0),
+        pierceLeft: w.pierce + m.pierce + shiftPierce(state) + orderPierce(state) + supplyPierce(state) + (shot.pierce ?? 0),
         hitIds: [],
         explode: null,
         eliteMul,
@@ -534,7 +535,7 @@ function shoot(state: RunState, s: Soldier, t: Enemy): void {
     [s.faceX, s.faceY] = front;
   }
   if (hasAbility(s, 'infantry_twin_target')) twinShot(state, s, t);
-  if (sweep === null && !orderFreeAmmo(state) && !frenzied(s)) s.ammo -= 1;
+  if (sweep === null && !orderFreeAmmo(state) && !supplyOn(state) && !frenzied(s)) s.ammo -= 1;
   s.fx.chainCount = 0;
 }
 
@@ -618,7 +619,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
         s.burstTimer = w.burstInterval;
         // 기관총: 예열 배율, 거치하지 않고 걸으며 쏘면 moveRateMul (12.8), 탄막과 집중 사격
         const rate = spinRateMul(w, s) * (isMoving(s) && !isBraced(s, w) ? (w.moveRateMul ?? 1) : 1) * (sweeping ? sweepRate(state, s) : 1);
-        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s) * shiftCooldownMul(state, s) * shieldCooldownMul(state, s)) / rate;
+        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s) * shiftCooldownMul(state, s) * shieldCooldownMul(state, s) * supplyCooldownMul(state)) / rate;
         if (s.fireTimer < 0) s.fireTimer = 0;
       }
     }

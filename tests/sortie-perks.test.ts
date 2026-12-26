@@ -24,7 +24,7 @@ describe('출격 인원의 분대 혜택', () => {
     c.squads[0].points = SQUAD_LEVELS[3].points;
     const p = sortiePerks(campaignToBaseVm(c), own);
     expect(p.skill).toMatchObject({ on: true, rank: 2, level: 4 });
-    expect(p.skill.specialty?.skill.name).toBe('방전 폭풍');
+    expect(p.skill.specialty?.skill.name).toBe('공중 폭격');
     expect(p.command).toBeNull(); // 장교도 병장도 없다
     expect(p.rankBonus).toBeNull();
   });

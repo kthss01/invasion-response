@@ -18,7 +18,6 @@ import { fortified, onActKill } from './classActs';
 import { controlSpeedMul, pushWeight, stunEnemy } from './crowdControl';
 import { isAirborne } from './gliders';
 import { fearDamageMul, wardSpeedMul } from './psiCrowd';
-import { skillDamageMul } from './squadSkill';
 import { shove } from './walls';
 
 /**
@@ -222,7 +221,7 @@ export function enemyDamageTakenMul(state: RunState, e: Enemy, owner: number): n
   if (owner >= 0) mul *= Math.max(fx.markLeft > 0 ? state.balance.abilityFx.mark.damageMul : 1, (fx.scanLeft ?? 0) > 0 ? state.balance.gear.scan.damageMul : 1);
   mul *= fearDamageMul(state, e); // 감응병의 공포에 질린 적
   if ((fx.chillUntil ?? 0) >= state.tick) mul *= fx.chillDamage ?? 1; // 냉각 장막 3단계 (결정 100)
-  return mul * skillDamageMul(e) * orderDamageMul(state, e, owner); // 긴급 냉각, 표적 지시 (18 문서)
+  return mul * orderDamageMul(state, e, owner); // 표적 지시 (18 문서)
 }
 
 /** 사수 쪽 피해 배율: 요새, 투쟁 분비샘 */
@@ -597,7 +596,6 @@ function tickTimers(state: RunState, dt: number): void {
     if ((fx.scanLeft ?? 0) > 0) fx.scanLeft = Math.max(0, fx.scanLeft! - dt);
     if ((fx.mistLeft ?? 0) > 0) fx.mistLeft = Math.max(0, fx.mistLeft! - dt);
     if ((fx.stunRest ?? 0) > 0) fx.stunRest = Math.max(0, fx.stunRest! - dt);
-    if ((fx.frostLeft ?? 0) > 0) fx.frostLeft = Math.max(0, fx.frostLeft! - dt);
   }
 }
 

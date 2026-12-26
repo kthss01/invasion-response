@@ -3,6 +3,7 @@
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
 import { CLASS_LINES, COMBAT_CLASSES, abilityOptions, type CombatClassId } from '../content/classes';
 import { CLASS_NAMES } from '../content/content';
+import { josa } from '../core/josa';
 import { COMMAND_ORDER_LIST, type CommandOrderDef } from '../content/commandOrders';
 import { SQUAD_SPECIALTIES, type SquadSpecialtyId } from '../content/squadSpecialties';
 import type { TacticId } from '../content/survivorShift';
@@ -29,7 +30,7 @@ export interface SandboxScenario {
 
 export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
   classes: '일곱 병과 — 두 갈래를 끝까지 고른 소령',
-  squad: '분대 고유 스킬 — 특기마다 하나 (결정 104)',
+  squad: '본부 지원 — 분대 특기마다 하나 (결정 108)',
   command: '장교의 지휘 명령 — 병과마다 하나 (결정 105)',
   shift: '뱀서 전환',
   pressure: '위기 상황',
@@ -180,14 +181,14 @@ const PRESS_CROWD: SceneEnemy[] = [g('chaser', 60, 'near'), g('chaser', 60, 'nea
 /** 정예가 이어서 오는 무리: 강한 적을 노리는 명령이 쓴다 */
 const ELITE_CROWD: SceneEnemy[] = [g('chaser', 40, 'near'), g('chaser', 40), g('brute', 3, 'mid', true), g('brute', 4, 'far', true)];
 
-/** 분대 고유 스킬 여섯 장 (18 문서 2절). 누적 레벨 7이라 스킬이 3단계다 */
+/** 본부 지원 여섯 장 (19 문서 4절)과 실내 한 장. 누적 레벨 7이라 스킬이 3단계다 */
 const SPECIALTY_CARDS: SandboxScenario[] = SQUAD_SPECIALTIES.map((s, i) => ({
   id: `squad-${s.id}`,
   lab: 'ground',
   group: 'squad',
   name: `${s.name} 분대 — ${s.skill.name}`,
-  line: `${s.line}. ${s.skill.when} "${s.skill.name}" 스킬이 저절로 나간다.`,
-  watch: ['스킬이 나가는 순간이 눈에 띄는지', '다른 특기의 분대와 싸우는 방법이 달라지는지', '시험 규칙에서 분대 누적 레벨을 1·4·7로 바꾸면 스킬이 자라는지'],
+  line: `${s.line}. ${s.skill.when} "${s.skill.name}"${josa(s.skill.name, '이')} 저절로 나가고, 준비되면 F 키나 단추로 먼저 부른다.`,
+  watch: ['무전, 바닥 예고, 본 효과, 흔적의 순서로 보이는지', 'F 키와 왼쪽 아래 단추로 먼저 부를 수 있고 남은 시간이 보이는지', '시험 규칙에서 분대 누적 레벨을 1·4·7로 바꾸면 스킬이 자라는지'],
   apply: (c) => ground(c, `squad-${s.id}`, {
     place: CARD_PLACES[i], squad: midSquad(s.id === 'breach' || s.id === 'frost' ? 'conventional' : 'laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
     specialty: s.id, squadGrade: 7, scene: { startSec: 60, enemies: s.id === 'breach' || s.id === 'frost' ? PRESS_CROWD : SKILL_CROWD },
@@ -219,6 +220,19 @@ function classSquad(classId: CombatClassId, picks: string[]): SandboxSoldierConf
   const others = midSquad('laser').filter((s) => s.classId !== classId).slice(0, 3);
   return [soldier(classId, 7, 'laser', { armor: 'armor_alloy', picks }), ...others];
 }
+/** 실내의 본부 지원: 하늘에서 오는 지원이 드론으로 바뀐다 */
+const SPECIALTY_INDOOR_CARD: SandboxScenario = {
+  id: 'squad-indoor',
+  lab: 'ground',
+  group: 'squad',
+  name: '실내의 본부 지원 — 공중 폭격',
+  line: '비행체 안에서는 공격기 대신 폭격 드론이 문을 뚫고 들어온다. 시험 규칙에서 분대 특기를 바꾸면 다른 지원도 실내 모습으로 볼 수 있다.',
+  watch: ['지원이 벽을 뚫고 터지지 않는지', '좁은 곳에서 분대가 가려지지 않는지', '특기를 바꿔도 실내에 어울리는 모습인지'],
+  apply: (c) => ground(c, 'squad-indoor', {
+    squad: midSquad('laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true, interior: 'ship',
+    specialty: 'storm', squadGrade: 7, scene: { startSec: 30, enemies: [g('chaser', 40, 'mid'), g('chaser', 60, 'far'), g('brute', 2, 'far', true)] },
+  }),
+};
 
 /** 그 명령을 내리는 대위와 병장 셋. 분대장이 쓰러지면 병장이 이어받는다 */
 function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
@@ -254,6 +268,7 @@ const COMMAND_CARDS: SandboxScenario[] = COMMAND_ORDER_LIST.map((o, i) => ({
 export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
   ...CLASS_CARDS,
   ...SPECIALTY_CARDS,
+  SPECIALTY_INDOOR_CARD,
   ...COMMAND_CARDS,
   // ─── 뱀서 전환 (결정 79): 설정에서 끄면 같은 상황을 지금 방식으로 한다 ───
   {

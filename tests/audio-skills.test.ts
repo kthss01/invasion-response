@@ -21,46 +21,31 @@ const sounds = (events: AudioEventLike[], p: Partial<RunView> = {}) => new RunAu
 const ids = (events: AudioEventLike[], p: Partial<RunView> = {}): SoundId[] => sounds(events, p).map((s) => s.id);
 const def = (id: SoundId): SoundDef => SOUNDS[id];
 
-describe('분대 고유 스킬의 소리 (18 문서 3절)', () => {
-  it('여섯 분대가 저마다 다른 소리로 시작하고, 파동·번개는 덧소리를 내지 않는다', () => {
+describe('본부 지원의 소리 (19 문서 4절)', () => {
+  it('여섯 분대가 저마다 다른 소리로 시작한다', () => {
     const all = SQUAD_SPECIALTIES.map((s) => ids([{ type: 'squadSkill', id: s.id, x: 0, y: 0 }]));
     for (const one of all) expect(one).toHaveLength(1);
     expect(new Set(all.map(([id]) => id)).size).toBe(6);
     expect(Object.keys(SQUAD_SKILL_SOUND).sort()).toEqual(SQUAD_SPECIALTIES.map((s) => s.id).sort());
-    expect(ids([{ type: 'squadSkill', id: 'breach', x: 0, y: 0 }, { type: 'squadWave', x: 0, y: 0 }, { type: 'squadWave', x: 0, y: 0 }])).toEqual(['squad_breach']);
-    expect(ids([{ type: 'squadSkill', id: 'storm', x: 0, y: 0 }, { type: 'squadArc' }])).toEqual(['squad_storm']);
   });
 
-  it('경보 길로 나가 전투음에 묻히지 않고, 덕킹은 신호 동안만 걸려 뒤따르는 포탄·지뢰·일제 사격을 누르지 않는다', async () => {
+  it('경보 길로 나가 전투음에 묻히지 않고, 덕킹은 신호 동안만 걸려 뒤따르는 포탄·지뢰·기총을 누르지 않는다', async () => {
     for (const id of Object.values(SQUAD_SKILL_SOUND)) {
       expect(def(id).alert, id).toBe(true);
       expect(def(id).policy.priority, id).toBe(3);
-      expect(def(id).hold!, id).toBeLessThanOrEqual(0.35); // 가장 이른 뒤따름(합동 사격)이 0.35초 뒤
+      expect(def(id).hold!, id).toBeLessThanOrEqual(0.35);
     }
     const { e, ctx } = await engine();
     e.play('squad_battery');
     expect(e.duckState.sfxDb).toBe(-MIX.alertBodyDb);
-    ctx.currentTime = 0.4; // 첫 포탄은 0.6초 뒤에 떨어진다
+    ctx.currentTime = 0.4; // 첫 포탄은 0.9초 뒤에 떨어진다
     expect(e.duckState.sfxDb).toBe(0);
   });
 
-  it('포탄과 지뢰는 전술 폭발의 간격에 걸리지 않고, 넓은 지뢰는 낮고 크게', () => {
-    const d = new RunAudioDirector();
-    const got = d.update(view({ events: [{ type: 'tacticBlast', src: 'missile', x: 0, y: 0 }, { type: 'tacticBlast', src: 'squadShell', x: 0, y: 0 }, { type: 'tacticBlast', src: 'squadMine', x: 0, y: 0, radius: 60 }] })).sounds;
-    expect(got.map((s) => s.id)).toEqual(['chain_pop', 'squad_shell', 'squad_mine']);
-    const [big] = sounds([{ type: 'tacticBlast', src: 'squadMine', x: 0, y: 0, radius: 120 }]);
-    expect(big.rate!).toBeLessThan(1);
-    expect(big.gain!).toBeGreaterThan(1);
-    // 포격 지원 아홉 발(0.14초 간격)이 모두 울린다
-    expect(def('squad_shell').policy.minInterval).toBeLessThan(0.14);
-    expect(def('squad_shell').policy.maxVoices * 0.14).toBeGreaterThan(def('squad_shell').dur);
-  });
-
-  it('합동 사격은 한 발마다 높아지고 마지막 발이 크다', () => {
-    const shot = (n: number) => sounds([{ type: 'squadVolley', shot: n, of: 3 }])[0];
-    expect([1, 2, 3].map((n) => shot(n).id)).toEqual(['squad_volley', 'squad_volley', 'squad_volley']);
-    expect(shot(2).rate!).toBeGreaterThan(shot(1).rate!);
-    expect(shot(3).gain!).toBeGreaterThan(shot(2).gain ?? 1);
+  it('폭탄·포탄·지뢰는 전술 폭발의 간격에 걸리지 않고, 상자의 충격은 상자 소리만 난다', () => {
+    const got = sounds([{ type: 'tacticBlast', src: 'missile', x: 0, y: 0 }, ...['bomb', 'shell', 'mine', 'crate'].map((src) => ({ type: 'squadBlast', src, x: 0, y: 0 })), { type: 'squadSupply', x: 0, y: 0 }, { type: 'squadGun', x: 0, y: 0 }]);
+    expect(got.map((s) => s.id)).toEqual(['chain_pop', 'squad_shell', 'squad_shell', 'squad_mine', 'squad_crate', 'squad_gun']);
+    expect(got[1].rate!).toBeLessThan(got[2].rate!); // 공중 폭탄이 더 낮다
   });
 });
 
