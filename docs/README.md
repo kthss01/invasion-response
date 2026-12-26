@@ -5,7 +5,7 @@
 ## 먼저 볼 것
 
 1. [로드맵](planning/ROADMAP.md) — 지금 상태와 다음 순서
-2. [작업 09: 특색 개편 마무리](tasks/09-identity-finish.md) — **이어서 할 때 먼저 읽는다.** 무엇을 만들었는지는 [작업 08](tasks/08-identity-overhaul.md), 그 앞의 일은 [작업 07](tasks/07-parallel-status.md)
+2. [작업 10: 현대전 분대 개편](tasks/10-modern-squad.md) — **지금 하는 일. 이어서 할 때 먼저 읽는다.** 앞선 일은 [작업 09](tasks/09-identity-finish.md). 무엇을 만들었는지는 [작업 08](tasks/08-identity-overhaul.md), 그 앞의 일은 [작업 07](tasks/07-parallel-status.md)
 3. [분대 시스템 결정](decisions/2026-12-18-squad-system.md) — 사용자 결정 목록(번호로 인용한다)
 4. [공통 협업 규칙](../WORKFLOW.md)
 
@@ -34,6 +34,7 @@
 | [16-squads-and-fatigue](design/16-squads-and-fatigue.md) | 분대 배속, 피로도, 모집 |
 | [17-health-cells](design/17-health-cells.md) | 체력 칸 |
 | [18-identity-overhaul](design/18-identity-overhaul.md) | **병과 스킬, 분대 특기와 누적 레벨, 장교 지휘, 기갑병·감응병의 특색.** 02·07·09·16과 어긋나면 이 문서가 기준이다 |
+| [19-modern-squad-combat](design/19-modern-squad-combat.md) | **병과 7종, 스킬 찍기, 본부 지원, 지원 화기와 강화, 소형 장비, 시민, 기지 속도, 추락 현장.** 앞의 문서와 어긋나면 이 문서가 기준이다 |
 
 ## 작업 (`tasks/`)
 
@@ -46,6 +47,7 @@
 | [07](tasks/07-parallel-status.md) | 병렬 세션 현황과 분담 (2026-12-24까지) |
 | [08](tasks/08-identity-overhaul.md) | 병과 스킬, 분대, 장교, 기갑병·감응병, 캠페인 그림, 공중전 결과. 작업 브랜치에 합쳤고 고칠 것과 소리 일부가 남았다 |
 | [09](tasks/09-identity-finish.md) | **08의 남은 일.** 시작하는 법, 브랜치, 순서, 맡길 때 할 말 |
+| [10](tasks/10-modern-squad.md) | **현대전 분대 개편.** 세션 나누기, 파일 경계, 지킬 것 |
 
 ## 그 밖
 
