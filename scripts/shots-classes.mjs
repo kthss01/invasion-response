@@ -26,15 +26,25 @@ for (const id of cards.filter((c) => !only || only.includes(c.slice(6)))) {
   await page.evaluate(() => window.__sl.tank()); // 찍는 동안 쓰러지지 않게
   const t0 = await page.evaluate(() => window.__sl.app.state.time);
   const seen = new Set();
+  let held = '';
   for (const sec of at) {
-    // 레벨업 창이 뜨면 첫 카드를 골라 이어 간다
-    for (let i = 0; i < 300 && (await page.evaluate(() => window.__sl.app.state.time)) < t0 + sec; i++) {
-      if (await page.evaluate(() => window.__sl.app.state.levelUpChoices.length > 0)) await page.keyboard.press('Digit1');
-      await page.waitForTimeout(200);
+    // 전술 고르기가 뜨면 첫 카드를 고르고, 적에 묻히지 않게 네모로 돌며 싸운다
+    for (let i = 0; i < 400; i++) {
+      const now = await page.evaluate(() => ({ t: window.__sl.app.state.time, pick: window.__sl.app.state.phase === 'levelup' }));
+      if (now.pick) await page.keyboard.press('Digit1');
+      else if (now.t >= t0 + sec) break;
+      const key = ['KeyD', 'KeyS', 'KeyA', 'KeyW'][Math.floor((now.t - t0) / 2) % 4];
+      if (key !== held) {
+        if (held) await page.keyboard.up(held);
+        await page.keyboard.down(key);
+        held = key;
+      }
+      await page.waitForTimeout(100);
     }
     await page.screenshot({ path: `${dir}/${id.slice(6)}-${sec}.png` });
     for (const x of await page.evaluate(() => window.__sl.app.state.squad[0].abilityStates.filter((a) => a.cooldownLeft > 0 || a.activeLeft > 0).map((a) => a.id))) seen.add(x);
   }
+  if (held) await page.keyboard.up(held);
   console.log(id, '나간 능력:', [...seen].join(' '));
   await page.evaluate(() => window.__sl.app.toTitle());
   await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');

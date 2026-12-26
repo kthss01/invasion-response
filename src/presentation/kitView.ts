@@ -75,8 +75,9 @@ const SHOULDER = ['.kkk.', 'kpqpk', 'kPpPk', '.kkk.'];
 const MINE = ['.kkk.', 'kdmdk', 'kmpmk', 'kdmdk', '.kkk.'];
 const CRATE = ['.kkkkkkkkk.', 'kmmmmmmmmmk', 'kdppdddppdk', 'kdddlylyddk', 'kdddlylyddk', 'kdppdddppdk', 'kkkkkkkkkkk'];
 const CHARGE = ['.kkkkk.', 'kPpppPk', 'kPpwpPk', 'kdddddk', '.kkkkk.'];
-const DRONE = ['mmm.....mmm', '.k.kkkkk.k.', '.kkkbgbkkk.', '..kkgggkk..', '.kkkbgbkkk.', '.k.kkkkk.k.', 'mmm.....mmm'];
-const DRONE_FOLD = ['.m.......m.', '.k.kkkkk.k.', '.kkkbgbkkk.', '..kkgggkk..', '.kkkbgbkkk.', '.k.kkkkk.k.', '.m.......m.'];
+// 의무 드론: 흰 몸통에 색 십자, 양쪽 수평 날개 (진급 화면의 드론과 같은 모양: stage/gadgetArt.ts)
+const DRONE = ['kkkkkkk...kkkkkkk', 'kwwwwwk...kwwwwwk', '..kk.kkkkkkk.kk..', '..kmkklllllkkmk..', '..kkdklwgwlkdkk..', '...kkklggglkkk...', '.....klwgwlk.....', '.....kmmmmmk.....', '......kkkkk......'];
+const DRONE_FOLD = ['..kkk.......kkk..', '..klk.......klk..', '..kk.kkkkkkk.kk..', '..kmkklllllkkmk..', '..kkdklwgwlkdkk..', '...kkklggglkkk...', '.....klwgwlk.....', '.....kmmmmmk.....', '......kkkkk......'];
 const SHELL = ['.kk.', 'kEEk', 'keek', 'keek', '.kk.'];
 const BOMB = ['.kkk.', 'kwwwk', 'krrrk', 'krrrk', 'kRRRk', 'kRRRk', 'kkokk', '.kyk.'];
 
@@ -394,17 +395,17 @@ export class KitFx {
       ctx.fillRect(snapPx(o.x) - PX * 3, snapPx(cy) - PX, PX * 6, PX * 2);
       ctx.fillRect(snapPx(o.x) - PX, snapPx(cy) - PX * 3, PX * 2, PX * 6);
     }
-    // 몸: 0번은 초록 십자(의무), 나머지는 하늘색 눈(전투)
+    // 몸: 0번은 초록 십자(의무), 나머지는 빨간 눈(전투)
     const fold = Math.floor(at * 20 + d.slot) % 2 === 1;
     const fight = d.slot > 0;
     const hot = d.mode === 'care' && d.beamLeft > 0;
     const key = `drone${fold ? 1 : 0}${fight ? 'f' : hot ? 'h' : 'm'}`;
-    put(ctx, sprite(key, fold ? DRONE_FOLD : DRONE, fight ? { g: '#7fd4ff', b: '#ffffff' } : hot ? { g: '#ffffff' } : undefined), x, y);
+    put(ctx, sprite(key, fold ? DRONE_FOLD : DRONE, fight ? { g: '#ff5a5a', w: '#d5deea' } : hot ? { l: '#d8ffe0', w: '#d8ffe0' } : undefined), x, y);
     if (d.shotAge < 0.06) {
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(snapPx(x) - PX, snapPx(y) + PX * 3, PX * 2, PX * 2);
+      ctx.fillRect(snapPx(x) - PX, snapPx(y) + PX * 4, PX * 2, PX * 2);
       ctx.fillStyle = '#7fd4ff';
-      ctx.fillRect(snapPx(x) - PX * 2, snapPx(y) + PX * 5, PX * 4, PX);
+      ctx.fillRect(snapPx(x) - PX * 2, snapPx(y) + PX * 6, PX * 4, PX);
     }
   }
 
