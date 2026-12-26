@@ -24,6 +24,7 @@ import { AIR_RUN } from '../src/content/airWaves';
 import { CHAPTERS } from '../src/content/chapters';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
+import { COMBAT_CLASSES } from '../src/content/classes';
 import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport, type RunLaunch, type SoldierRecord, type SoldierRunResult } from '../src/squad/contract';
 import {
   airLaunchFor,
@@ -163,7 +164,7 @@ const RES = ['sample', 'alloy', 'core', 'fragment', 'rare', 'ufoPower', 'ufoNav'
 type Res = (typeof RES)[number];
 type Bag = Partial<Record<Res, number>>;
 
-const CLASSES: CombatClassId[] = ['assault', 'heavy', 'sniper', 'support'];
+const CLASSES: readonly CombatClassId[] = COMBAT_CLASSES;
 /** 분대원 장비 목표 (앞부터 산다) */
 const WANT_ARMOR = ['armor_alloy', 'armor_reinforced'];
 const WANT_ITEMS = ['vest', 'scope'];

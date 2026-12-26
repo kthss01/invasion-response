@@ -29,8 +29,9 @@ export interface Stage {
 }
 
 const MIX4: ClassId[] = ['assault', 'heavy', 'sniper', 'support'];
-const MIX5: ClassId[] = [...MIX4, 'assault'];
-const MIX6: ClassId[] = [...MIX5, 'heavy'];
+// 19 문서 2절 뒤: 다섯째와 여섯째는 새 병과다 (전에는 돌격병과 중화기병이 하나씩 더). --classes 로 나머지 병과를 잰다
+const MIX5: ClassId[] = [...MIX4, 'infantry'];
+const MIX6: ClassId[] = [...MIX5, 'rocketeer'];
 
 export const STAGES: readonly Stage[] = [
   { id: 'A', label: '첫 작전 (신병)', classes: ['rookie', 'rookie', 'rookie', 'rookie'], rank: 0, tier: 'conventional', armor: 'armor_basic', items: [], threat: 1, difficulty: 1 },

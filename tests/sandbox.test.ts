@@ -1,7 +1,7 @@
 // 테스트 모드(샌드박스, 결정 40): 설정 정규화, 런 입력 변환, 보조 기능, 결과 요약, 분리 원칙(캠페인 저장 무변경)
 import { describe, expect, it, vi } from 'vitest';
 import { BALANCE } from '../src/content/balance';
-import { abilityOptions, ABILITIES } from '../src/content/classes';
+import { abilityOptions, ABILITIES, findAbility } from '../src/content/classes';
 import { foundryMods, newCampaign, SAVE_KEY, serializeSave } from '../src/meta';
 import { createAirRun } from '../src/air/state';
 import { stepAir } from '../src/air/air';
@@ -85,7 +85,7 @@ describe('테스트 모드 설정 정규화', () => {
     expect(rookie.rank).toBe(0);
     expect(rookie.gun).toBe('assaultRifle');
     expect(rookie.picks).toEqual([]);
-    const s = normalizeSoldier({ classId: 'assault', rank: 3, gun: 'lmg', picks: ['assault_grit', 'sniper_pierce'], items: ['grenade', 'medkit', 'scope', 'nope'] });
+    const s = normalizeSoldier({ classId: 'assault', rank: 4, gun: 'lmg', picks: ['assault_grit', 'sniper_pierce'], items: ['grenade', 'medkit', 'scope', 'nope'] });
     expect(s.gun).toBe('pumpShotgun');
     expect(s.picks).toEqual(['assault_grit']);
     expect(s.items).toHaveLength(SANDBOX_ITEM_SLOTS);
@@ -117,7 +117,19 @@ describe('테스트 설정 → 런 입력', () => {
     expect(ab).toContain('sniper_stagger');
     expect(ab).not.toContain('sniper_pierce');
     expect(ab).toContain('sniper_chain_shot');
-    for (let k = 2; k <= 6; k++) expect(ab).toContain(abilityOptions('sniper', k as 2)[k === 2 ? 1 : 0].id);
+    for (let k = 2; k <= 6; k++) expect(ab).toContain(abilityOptions('sniper', k as 2)[k === 3 ? 1 : 0].id);
+  });
+
+  it('병과 카드 (19 문서 2절): 일곱 병과의 두 갈래마다 한 장, 소령이 그 갈래를 끝까지 고르고 나온다', () => {
+    const cards = SANDBOX_SCENARIOS.filter((x) => x.group === 'classes');
+    expect(cards).toHaveLength(14);
+    for (const card of cards) {
+      const [, classId, line] = card.id.split('-');
+      const major = card.apply(defaultConfig()).ground.squad[0];
+      expect(major).toMatchObject({ classId, rank: 7 });
+      expect(major.picks.map((id) => findAbility(id)!.line), card.id).toEqual(Array(6).fill(Number(line)));
+      expect(soldierAbilities(major)).toHaveLength(7);
+    }
   });
 
   it('출격 대원: 장비·총기·단계가 그대로 들어가고 계급이 높을수록 능력치가 오른다', () => {

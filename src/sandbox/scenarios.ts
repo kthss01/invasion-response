@@ -1,6 +1,7 @@
 // 테스트 모드 상황 카드 (결정 75): 바로 해 볼 수 있는 상황 묶음. 카드마다 한 줄 설명과 "무엇을 봐야 하는지"를 둔다.
 // 카드는 설정 전체(지상 또는 공중)를 정하고, 도중 시작 상황(scene)을 함께 넣는다. 보조 기능(무적·배속)은 그대로 둔다.
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
+import { CLASS_LINES, COMBAT_CLASSES, abilityOptions, type CombatClassId } from '../content/classes';
 import { CLASS_NAMES } from '../content/content';
 import { COMMAND_ORDER_LIST, type CommandOrderDef } from '../content/commandOrders';
 import { SQUAD_SPECIALTIES, type SquadSpecialtyId } from '../content/squadSpecialties';
@@ -15,7 +16,7 @@ export interface SandboxScenario {
   id: string;
   lab: 'ground' | 'air';
   /** 묶음 (카드 줄 제목) */
-  group: 'squad' | 'command' | 'shift' | 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
+  group: 'classes' | 'squad' | 'command' | 'shift' | 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
   name: string;
   /** 한 줄 설명 */
   line: string;
@@ -27,6 +28,7 @@ export interface SandboxScenario {
 }
 
 export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
+  classes: '일곱 병과 — 두 갈래를 끝까지 고른 소령',
   squad: '분대 고유 스킬 — 특기마다 하나 (결정 104)',
   command: '장교의 지휘 명령 — 병과마다 하나 (결정 105)',
   shift: '뱀서 전환',
@@ -80,8 +82,8 @@ function lateSquad(): SandboxSoldierConfig[] {
     soldier('heavy', 5, 'laser', { armor: 'armor_alloy', items: ['grenade'] }),
     soldier('sniper', 5, 'laser', { armor: 'armor_reinforced', items: ['scope'] }),
     soldier('support', 5, 'laser', { armor: 'armor_reinforced', items: ['medkit'] }),
-    soldier('assault', 4, 'laser', { armor: 'armor_alloy' }),
-    soldier('heavy', 4, 'laser', { armor: 'armor_alloy' }),
+    soldier('rocketeer', 4, 'laser', { armor: 'armor_alloy' }),
+    soldier('engineer', 4, 'laser', { armor: 'armor_alloy' }),
   ];
 }
 
@@ -189,6 +191,32 @@ const SPECIALTY_CARDS: SandboxScenario[] = SQUAD_SPECIALTIES.map((s, i) => ({
   }),
 }));
 
+/** 병과 카드 (19 문서 2절): 병과와 갈래마다 한 장. 그 갈래만 고른 소령 하나와 병장 셋이 싸운다 */
+const CLASS_CARDS: SandboxScenario[] = COMBAT_CLASSES.flatMap((classId, i) =>
+  ([0, 1] as const).map((line): SandboxScenario => {
+    const picks = ([2, 3, 4, 5, 6, 7] as RankIndex[]).flatMap((r) => abilityOptions(classId, r).filter((a) => a.line === line));
+    const id = `class-${classId}-${line}`;
+    return {
+      id,
+      lab: 'ground',
+      group: 'classes',
+      name: `${CLASS_NAMES[classId]} — ${CLASS_LINES[classId][line]}`,
+      line: `${abilityOptions(classId, 1)[0].name}. 이 갈래로 ${picks.map((a) => a.name).join(', ')}까지 고른 소령이다.`,
+      watch: ['이 병과가 무엇을 하는지 바로 보이는지', '같은 병과의 다른 갈래와 싸우는 방법이 달라지는지', '능력을 하나씩 바꿔 끼우면 차이가 보이는지'],
+      apply: (c) => ground(c, id, {
+        place: CARD_PLACES[(i * 2 + line) % CARD_PLACES.length], squad: classSquad(classId, picks.map((a) => a.id)), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
+        scene: { startSec: 60, enemies: [...SKILL_CROWD, g('spitter', 6, 'far')] },
+      }),
+    };
+  }),
+);
+
+/** 시험할 소령 하나와 다른 병과의 병장 셋 */
+function classSquad(classId: CombatClassId, picks: string[]): SandboxSoldierConfig[] {
+  const others = midSquad('laser').filter((s) => s.classId !== classId).slice(0, 3);
+  return [soldier(classId, 7, 'laser', { armor: 'armor_alloy', picks }), ...others];
+}
+
 /** 그 명령을 내리는 대위와 병장 셋. 분대장이 쓰러지면 병장이 이어받는다 */
 function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
   const [assault, heavy, sniper, support] = midSquad('laser');
@@ -221,6 +249,7 @@ const COMMAND_CARDS: SandboxScenario[] = COMMAND_ORDER_LIST.map((o, i) => ({
 }));
 
 export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
+  ...CLASS_CARDS,
   ...SPECIALTY_CARDS,
   ...COMMAND_CARDS,
   // ─── 뱀서 전환 (결정 79): 설정에서 끄면 같은 상황을 지금 방식으로 한다 ───
