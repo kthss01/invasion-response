@@ -8,6 +8,8 @@ import { officerGrade, type OfficerGrade } from '../src/presentation/soldier/off
 import type { ClassId } from '../src/squad/contract';
 
 const CLASSES: ClassId[] = ['assault', 'heavy', 'sniper', 'support'];
+/** 전장 대원은 여덟 병과 모두 자기 몸을 가진다 */
+const FIELD_CLASSES: ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
 const ARMORS = [0, 1, 2, 3] as const;
 const GRADES: OfficerGrade[] = [0, 1, 2, 3, 4];
 const spec = (classId: ClassId, o: Partial<FieldSoldierSpec> = {}): FieldSoldierSpec => ({ classId, armor: 0, tier: 'conventional', skin: 0, ...o });
@@ -43,7 +45,7 @@ describe('계급 → 장교 단계', () => {
 
 describe('전장 대원의 장교 차림', () => {
   it('병과·방어구·방향마다 소위가 보통 대원과 충분히 다르다 (색과 실루엣)', () => {
-    for (const c of CLASSES) {
+    for (const c of FIELD_CLASSES) {
       for (const armor of ARMORS) {
         const base = renderFieldSoldier(spec(c, { armor }));
         const officer = renderFieldSoldier(spec(c, { armor, officer: 1 }));
@@ -61,7 +63,7 @@ describe('전장 대원의 장교 차림', () => {
       for (let y = 0; y < px.cell; y++) for (let x = 0; x < px.cell; x++) if (px.data[((row * px.cell + y) * px.width + x) * 4 + 3]) n++;
       return n;
     };
-    for (const c of CLASSES) {
+    for (const c of FIELD_CLASSES) {
       for (const armor of ARMORS) {
         const sheets = GRADES.map((g) => renderFieldSoldier(spec(c, { armor, officer: g })));
         for (let row = 0; row < 4; row++) {
@@ -76,22 +78,31 @@ describe('전장 대원의 장교 차림', () => {
   });
 
   it('20개 자세 모두에서 장교 차림이 보인다', () => {
-    for (const c of CLASSES) {
+    for (const c of FIELD_CLASSES) {
       const base = renderFieldSoldier(spec(c, { armor: 1 }));
       const major = renderFieldSoldier(spec(c, { armor: 1, officer: 4 }));
       for (let row = 0; row < 4; row++) for (let col = 0; col < FIELD_COLS; col++) expect(cellDiff(base, major, col, row), `${c} ${row}/${col}`).toBeGreaterThanOrEqual(30);
     }
   });
 
-  it('병과 실루엣은 장교끼리도 모두 다르다', () => {
-    for (const g of [1, 4] as const) {
-      const sheets = CLASSES.map((c) => renderFieldSoldier(spec(c, { officer: g })));
-      for (let row = 0; row < 4; row++) for (let i = 0; i < sheets.length; i++) for (let j = i + 1; j < sheets.length; j++) expect(maskDiff(sheets[i], sheets[j], 0, row)).toBeGreaterThanOrEqual(6);
+  it('병과 실루엣은 장교끼리도 충분히 다르다: 모자·안테나·겉옷·망토를 걸쳐도 어느 두 병과든 18칸 이상 어긋난다', () => {
+    // 장교 차림은 병과와 상관없이 같은 칸을 덮으므로 보통 대원의 기준(32칸)보다 낮게 잡는다
+    for (const armor of ARMORS) {
+      for (const g of [1, 2, 3, 4] as const) {
+        const sheets = FIELD_CLASSES.map((c) => renderFieldSoldier(spec(c, { armor, officer: g })));
+        for (let row = 0; row < 4; row++) {
+          for (let i = 0; i < sheets.length; i++) {
+            for (let j = i + 1; j < sheets.length; j++) {
+              expect(maskDiff(sheets[i], sheets[j], 0, row), `${FIELD_CLASSES[i]}-${FIELD_CLASSES[j]} 방어구 ${armor} 단계 ${g} 방향 ${row}`).toBeGreaterThanOrEqual(18);
+            }
+          }
+        }
+      }
     }
   });
 
   it('셀 밖으로 나가지 않는다: 장교 차림이 셀 밖에 찍는 칸을 늘리지 않는다', () => {
-    for (const c of CLASSES) {
+    for (const c of FIELD_CLASSES) {
       for (const armor of ARMORS) {
         const base = fieldSpill(spec(c, { armor }));
         for (const g of GRADES) expect(fieldSpill(spec(c, { armor, officer: g, psi: true })), `${c} 방어구 ${armor} 단계 ${g}`).toBeLessThanOrEqual(base);
@@ -116,7 +127,7 @@ describe('전장 대원의 장교 차림', () => {
   });
 
   it('감응 장교는 띠를 두른다 (장교가 아니면 그대로)', () => {
-    for (const c of CLASSES) {
+    for (const c of FIELD_CLASSES) {
       const plain = renderFieldSoldier(spec(c, { officer: 2 }));
       const psi = renderFieldSoldier(spec(c, { officer: 2, psi: true }));
       for (let row = 0; row < 4; row++) expect(cellDiff(plain, psi, 0, row), `${c} ${row}`).toBeGreaterThanOrEqual(4);
@@ -125,9 +136,9 @@ describe('전장 대원의 장교 차림', () => {
 
   it('캐시 키가 겹치지 않는다', () => {
     const keys = new Set<string>();
-    for (const c of CLASSES) for (const armor of ARMORS) for (const g of GRADES) for (const psi of [false, true]) keys.add(fieldSpecKey(spec(c, { armor, officer: g, psi })));
+    for (const c of FIELD_CLASSES) for (const armor of ARMORS) for (const g of GRADES) for (const psi of [false, true]) keys.add(fieldSpecKey(spec(c, { armor, officer: g, psi })));
     // 장교가 아닌 감응병도 눈빛이 달라 키가 따로다 (18 문서 6절. 전에는 그림이 같아 키도 같았다)
-    expect(keys.size).toBe(CLASSES.length * ARMORS.length * 5 * 2);
+    expect(keys.size).toBe(FIELD_CLASSES.length * ARMORS.length * 5 * 2);
     expect(fieldSpecKey(spec('assault', { officer: 0 }))).toBe(fieldSpecKey(spec('assault')));
   });
 

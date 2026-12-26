@@ -2,12 +2,13 @@
 // 동작 프레임 고르기, 이벤트 → 짧은 동작 (표현층 순수 함수)
 import { describe, expect, it } from 'vitest';
 import { armorTierOf } from '../src/presentation/soldier/armorLook';
-import { FIELD_COLS, FIELD_FRAMES, FIELD_ROWS, renderFieldSoldier, type FieldSoldierSpec } from '../src/presentation/soldier/fieldSoldierArt';
+import { FIELD_COLS, FIELD_FRAMES, FIELD_ROWS, fieldSpill, renderFieldSoldier, type FieldSoldierSpec } from '../src/presentation/soldier/fieldSoldierArt';
 import { actOfEvent, clearSoldierActs, noteSoldierActs, soldierActOf } from '../src/presentation/soldier/soldierActs';
 import { bodyFrameOf, type SoldierDrawState } from '../src/presentation/squadView';
 import type { ClassId } from '../src/squad/contract';
 
 const CLASSES: ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
+const ARMORS = [0, 1, 2, 3] as const;
 const spec = (classId: ClassId, o: Partial<FieldSoldierSpec> = {}): FieldSoldierSpec => ({ classId, armor: 0, tier: 'conventional', skin: 0, ...o });
 
 /** 셀의 알파 마스크 (실루엣) */
@@ -17,6 +18,27 @@ function mask(px: ReturnType<typeof renderFieldSoldier>, col: number, row: numbe
     for (let x = 0; x < px.cell; x++) out += px.data[((row * px.cell + y) * px.width + col * px.cell + x) * 4 + 3] ? '#' : '.';
   }
   return out;
+}
+
+/** 두 실루엣에서 어긋나는 칸 수 */
+function maskDiff(a: string, b: string): number {
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+  return n;
+}
+
+/** 실루엣의 y0~y1 줄에서 가장 왼쪽과 오른쪽 칸 [min, max] */
+function span(m: string, y0: number, y1: number): [number, number] {
+  let min = 24;
+  let max = -1;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = 0; x < 24; x++) {
+      if (m[y * 24 + x] !== '#') continue;
+      min = Math.min(min, x);
+      max = Math.max(max, x);
+    }
+  }
+  return [min, max];
 }
 
 describe('필드 대원 시트', () => {
@@ -35,34 +57,93 @@ describe('필드 대원 시트', () => {
     }
   });
 
-  it('색을 빼도 병과 실루엣이 모두 다르다 (앞·옆·뒤 서 있기)', () => {
-    for (const row of [FIELD_ROWS.down, FIELD_ROWS.right, FIELD_ROWS.up]) {
-      const masks = CLASSES.map((c) => mask(renderFieldSoldier(spec(c)), FIELD_FRAMES.idle[0], row));
-      expect(new Set(masks).size).toBe(CLASSES.length);
+  it('색을 빼도 병과 실루엣이 충분히 다르다: 어느 두 병과든 앞·옆·뒤 서 있기에서 32칸 이상 어긋난다 (방어구 0~3)', () => {
+    // 대원 한 명의 실루엣은 250칸 안팎이다. 32칸은 그 8분의 1로, 철모 하나(약 30칸)가 통째로 다른 만큼이다.
+    for (const armor of ARMORS) {
+      const sheets = CLASSES.map((c) => renderFieldSoldier(spec(c, { armor })));
+      for (const row of [FIELD_ROWS.down, FIELD_ROWS.right, FIELD_ROWS.up]) {
+        const masks = sheets.map((px) => mask(px, FIELD_FRAMES.idle[0], row));
+        for (let i = 0; i < CLASSES.length; i++) {
+          for (let j = i + 1; j < CLASSES.length; j++) {
+            expect(maskDiff(masks[i], masks[j]), `${CLASSES[i]}-${CLASSES[j]} 방어구 ${armor} 방향 ${row}`).toBeGreaterThanOrEqual(32);
+          }
+        }
+      }
     }
   });
 
-  it('두툼한 비율: 어깨가 철모보다 넓고, 기관총병 몸(로켓병이 임시로 함께 쓴다)이 가장 넓다', () => {
+  it('달리는 중에도 병과 실루엣이 갈린다 (달리기 4칸, 앞·옆·뒤에서 24칸 이상)', () => {
+    const sheets = CLASSES.map((c) => renderFieldSoldier(spec(c, { armor: 1 })));
+    for (const col of FIELD_FRAMES.run) {
+      for (const row of [FIELD_ROWS.down, FIELD_ROWS.right, FIELD_ROWS.up]) {
+        const masks = sheets.map((px) => mask(px, col, row));
+        for (let i = 0; i < CLASSES.length; i++) {
+          for (let j = i + 1; j < CLASSES.length; j++) expect(maskDiff(masks[i], masks[j]), `${CLASSES[i]}-${CLASSES[j]} ${col}/${row}`).toBeGreaterThanOrEqual(24);
+        }
+      }
+    }
+  });
+
+  it('모든 병과·방어구·자세에서 셀 밖으로 찍지 않는다', () => {
+    for (const c of CLASSES) for (const armor of ARMORS) expect(fieldSpill(spec(c, { armor, tier: 'pulse' })), `${c} 방어구 ${armor}`).toBe(0);
+  });
+
+  it('두툼한 비율: 어깨가 철모보다 넓고, 기관총병만 넓은 몸이다 (로켓병은 보통 몸집)', () => {
     const width = (c: ClassId, y: number): number => {
-      const m = mask(renderFieldSoldier(spec(c, { armor: 1 })), 0, FIELD_ROWS.down);
-      const line = m.slice(y * 24, y * 24 + 24);
-      return line.lastIndexOf('#') - line.indexOf('#') + 1;
+      const [a, b] = span(mask(renderFieldSoldier(spec(c, { armor: 1 })), 0, FIELD_ROWS.down), y, y);
+      return b - a + 1;
     };
     expect(width('rookie', 11)).toBeGreaterThan(width('rookie', 4));
-    // 로켓병은 같은 몸에 어깨 위 로켓 통이 더 붙는다
-    for (const c of CLASSES) if (c !== 'heavy' && c !== 'rocketeer') expect(width('heavy', 11), c).toBeGreaterThanOrEqual(width(c, 11));
-    expect(width('rocketeer', 11)).toBeGreaterThanOrEqual(width('heavy', 11));
+    // 장화 밑줄(21)에는 등 장비가 닿지 않아 몸의 너비만 남는다. 철모 줄(4)은 그 줄에 등 장비가 없는 병과끼리만 잰다
+    for (const c of CLASSES) {
+      if (c === 'heavy') continue;
+      expect(width('heavy', 21), `${c} 다리`).toBeGreaterThan(width(c, 21));
+      if (c === 'rookie' || c === 'assault' || c === 'infantry') expect(width('heavy', 4), `${c} 철모`).toBeGreaterThan(width(c, 4));
+    }
+    expect(width('rocketeer', 21)).toBe(width('rookie', 21));
   });
 
-  it('등 장비: 로켓 통은 로켓병만, 기관총병은 탄띠 상자, 기술병은 접힌 포탑 (19 문서 2.3)', () => {
-    const top = (c: ClassId, row: number): number => mask(renderFieldSoldier(spec(c)), FIELD_FRAMES.idle[0], row).indexOf('#');
-    // 로켓 통과 접힌 포탑은 철모보다 높이 솟고, 기관총병의 상자는 솟지 않는다
-    for (const row of [FIELD_ROWS.down, FIELD_ROWS.up, FIELD_ROWS.right]) {
-      expect(top('rocketeer', row), `로켓병 ${row}`).toBeLessThan(top('heavy', row));
-      expect(top('engineer', row), `기술병 ${row}`).toBeLessThanOrEqual(top('assault', row));
+  it('병과마다 자기 표식이 실루엣에 있다 (19 문서 2.3)', () => {
+    const m = (c: ClassId, row: number): string => mask(renderFieldSoldier(spec(c, { armor: 1 })), FIELD_FRAMES.idle[0], row);
+    const top = (c: ClassId, row: number): number => Math.floor(m(c, row).indexOf('#') / 24);
+    const F = FIELD_ROWS.down;
+    const S = FIELD_ROWS.right;
+    const B = FIELD_ROWS.up;
+    // 돌격병: 앞모습의 오른쪽 어깨에만 큰 방호판 (뒷모습에서는 반대쪽), 배낭이 없어 옆모습의 등이 신병보다 얇다
+    expect(span(m('assault', F), 6, 9)[1]).toBeGreaterThanOrEqual(span(m('rookie', F), 6, 9)[1] + 4);
+    expect(span(m('assault', F), 6, 9)[0]).toBe(span(m('rookie', F), 6, 9)[0]);
+    expect(span(m('assault', B), 6, 9)[0]).toBeLessThanOrEqual(span(m('rookie', B), 6, 9)[0] - 4);
+    expect(span(m('assault', S), 13, 16)[0]).toBeGreaterThan(span(m('rookie', S), 13, 16)[0]);
+    // 보병: 옆모습에서 야간투시경이 이마 앞으로 나오고, 모포 말이가 어깨 밖까지 간다
+    expect(span(m('infantry', S), 1, 4)[1]).toBeGreaterThanOrEqual(span(m('rookie', S), 1, 4)[1] + 3);
+    for (const row of [F, B]) {
+      const [a, b] = span(m('infantry', row), 8, 8);
+      expect(b - a + 1, `모포 말이 ${row}`).toBeGreaterThanOrEqual(18);
     }
-    const count = (c: ClassId, row: number): number => mask(renderFieldSoldier(spec(c)), FIELD_FRAMES.idle[0], row).split('#').length - 1;
-    expect(count('heavy', FIELD_ROWS.right)).toBeGreaterThan(count('assault', FIELD_ROWS.right));
+    // 로켓병: 한쪽 어깨 위의 탄두에서 반대쪽 허리 옆의 꽁무니까지 대각선 (앞과 뒤는 좌우가 뒤집힌다)
+    expect(span(m('rocketeer', F), 0, 2)[0]).toBeGreaterThanOrEqual(14);
+    expect(span(m('rocketeer', F), 17, 20)[0]).toBeLessThanOrEqual(span(m('rookie', F), 17, 20)[0] - 5);
+    expect(span(m('rocketeer', B), 0, 2)[1]).toBeLessThanOrEqual(9);
+    expect(span(m('rocketeer', B), 17, 20)[1]).toBeGreaterThanOrEqual(span(m('rookie', B), 17, 20)[1] + 5);
+    expect(top('rocketeer', S)).toBeLessThan(top('rookie', S));
+    expect(span(m('rocketeer', S), 16, 19)[0]).toBeLessThanOrEqual(span(m('rookie', S), 16, 19)[0] - 5);
+    // 기관총병: 솟는 것이 없다
+    for (const row of [F, S, B]) expect(top('heavy', row), `기관총병 ${row}`).toBe(top('rookie', row));
+    // 의무병: 안테나가 없고 머리 양옆으로 배낭이 대칭으로 솟는다
+    for (const row of [F, B]) {
+      const lines = m('support', row).match(/.{24}/g)!;
+      for (let y = 0; y < 10; y++) expect(lines[y], `의무병 대칭 ${row}/${y}`).toBe([...lines[y]].reverse().join(''));
+      const [a, b] = span(m('support', row), 4, 7);
+      expect(b - a + 1).toBeGreaterThanOrEqual(16);
+      expect(top('support', row)).toBeGreaterThanOrEqual(top('rookie', row) - 1);
+    }
+    // 기술병: 얇은 안테나가 철모보다 높이 솟고(한 줄에 3칸 이하), 반대쪽으로 렌치가 나온다
+    for (const row of [F, S, B]) expect(top('engineer', row), `기술병 ${row}`).toBeLessThan(top('rookie', row));
+    const eng = m('engineer', F).match(/.{24}/g)!;
+    const mast = eng[5].slice(18).split('#').length - 1;
+    expect(mast).toBeGreaterThanOrEqual(1);
+    expect(mast).toBeLessThanOrEqual(3);
+    expect(span(m('engineer', F), 13, 16)[0]).toBeLessThanOrEqual(span(m('rookie', F), 13, 16)[0] - 3);
   });
 
   it('방어구 단계(0~3)와 무기 단계가 겉모습을 바꾼다', () => {
