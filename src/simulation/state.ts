@@ -679,6 +679,8 @@ export type GameEvent =
   /** 구조 목표: 시민 발견(따라오기 시작)·사망 / 파괴 목표: 구조물 파괴 */
   | { type: 'civilianFound'; x: number; y: number }
   | { type: 'civilianLost'; x: number; y: number; alive: number }
+  /** 따라오던 시민이 맞았다 (civilians.ts). hp = 남은 칸 */
+  | { type: 'civilianHurt'; x: number; y: number; hp: number }
   /** 번식체가 시민을 숙주로 바꿈 / 숙주가 터져 유충이 나옴 (infestation.ts) */
   | { type: 'civilianInfected'; id: number; x: number; y: number }
   | { type: 'hostHatched'; id: number; x: number; y: number; larvae: number }

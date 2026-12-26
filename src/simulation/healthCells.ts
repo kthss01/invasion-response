@@ -127,7 +127,7 @@ function cellInvuln(state: RunState, s: Soldier): number {
 }
 
 /** 맞은 대원 둘레의 적을 밀어낸다 (보스·고정 개체·공중 강하체는 그대로) */
-export function pushAway(state: RunState, s: Soldier, mul = 1, p: { radius: number; dist: number } = state.balance.hpCells.push): void {
+export function pushAway(state: RunState, s: { x: number; y: number }, mul = 1, p: { radius: number; dist: number } = state.balance.hpCells.push): void {
   for (const e of state.enemies) {
     if (!e.alive || e.suppressed || e.fixed || e.kind === 'boss' || isAirborne(e)) continue;
     const rr = p.radius + e.radius;

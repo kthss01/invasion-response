@@ -9,8 +9,9 @@ import { countNormalAlive, createEnemy } from './enemies';
 import { hordeBatch, weakenCrowd } from './horde';
 import type { Enemy, RunState } from './state';
 import { callDropship } from './dropship';
+import { idleCivilian, moveFollowers, newCivilian, recordTrail, touchFollowers, type CivilianPose } from './civilians';
 import { updateStructureSpawns } from './chapterThreats';
-import { nearestActiveSoldier, squadSpeed } from './squad';
+import { nearestActiveSoldier } from './squad';
 import { anyActiveWithin } from './holdPoint';
 import { createEscortState, escortGoal, updateEscort, type EscortObjectiveState, type ObstacleSource } from './escort';
 import { covertAchieved, createCovertState, updateCovert, type CovertObjectiveState } from './covert';
@@ -61,12 +62,26 @@ export interface Civilian {
   maxHp: number;
   /** boarded = 수송기에 탐 (일반 구조 작전) */
   state: 'waiting' | 'following' | 'dead' | 'boarded';
-  /** 접촉 피해 뒤 무적 남은 시간(초) */
+  /** 맞은 뒤 다시 다치지 않는 남은 시간(초) */
   invuln: number;
-  /** 따라올 때 분대 뒤 자리 번호 */
+  /** 따라오는 줄의 순서 (작을수록 앞) */
   slot: number;
   /** 숨은 곳에서 꺼내는 진행 틱 (def.freeTime 이 있을 때) */
   freeTicks: number;
+  /** 옷과 얼굴 번호 0~1023 (표시용) */
+  look: number;
+  /** 보는 쪽 (단위 벡터) */
+  dirX: number;
+  dirY: number;
+  /** 보이는 자세와 그 자세가 된 뒤 지난 시간(초). 죽으면 fall, 타면 board 로 계속 흐른다 */
+  pose: CivilianPose;
+  poseTime: number;
+  /** 몸을 낮춘 남은 시간(초). 0 이면 서 있다 */
+  low: number;
+  /** 다친 뒤 맞지 않고 지난 시간(초) */
+  calm: number;
+  /** 번식체에 감염됐다: 그 자리에 숙주가 있어 쓰러진 몸을 그리지 않는다 */
+  infected?: true;
 }
 
 export interface RescueObjectiveState {
@@ -81,6 +96,11 @@ export interface RescueObjectiveState {
   achieved: boolean;
   /** 구조 불가(살아 있는 시민 < required)로 자동 철수했는가 */
   failed: boolean;
+  /** 분대가 지나온 길(앞이 최근)과 멈춰 선 시간(초). 시민이 이 길을 따라온다 */
+  trail: { x: number; y: number }[];
+  still: number;
+  /** 다쳤다는 무전을 다시 보낼 수 있는 틱 */
+  warnTick: number;
 }
 
 export interface DestroyObjectiveState {
@@ -168,9 +188,9 @@ export function createObjectiveState(chapter: ChapterDef, balance: Balance, rng:
       const base = o.evac ? rng.range(0, Math.PI * 2) : 0;
       for (let i = 0; i < o.civilians; i++) {
         const p = o.evac ? scattered(rng, base, i, o) : polar(rng, o.distMin, o.distMax);
-        civilians.push({ x: p.x, y: p.y, hp: o.hp, maxHp: o.hp, state: 'waiting', invuln: 0, slot: 0, freeTicks: 0 });
+        civilians.push(newCivilian(p.x, p.y, o.hp));
       }
-      return { kind: 'rescue', def: o, civilians, following: 0, boarded: [], achieved: false, failed: false };
+      return { kind: 'rescue', def: o, civilians, following: 0, boarded: [], achieved: false, failed: false, trail: [], still: 0, warnTick: 0 };
     }
     case 'destroy': {
       const sites: { x: number; y: number }[] = [];
@@ -312,70 +332,31 @@ function secureObjectiveLoot(state: RunState, loot: ObjectiveLoot, at: { x: numb
   if (s) state.events.push({ type: 'lootPicked', item: loot.key, amount: loot.amount, x: at.x, y: at.y, index: s.index });
 }
 
-const CIVILIAN_RADIUS = 10;
-const CIVILIAN_INVULN = 1.5; // [잠정]
 /** 착륙한 수송기에서 탑승 구역 밖 이 거리 안에 온 시민은 분대를 떠나 램프로 뛴다 [잠정] */
 export const CIVILIAN_RUSH = 160;
-const scratchEnemies: Enemy[] = [];
 
-/** 구조 목표: 발견, 따라오기, 접촉 피해, 구조 불가 판정, 달성 표시 */
+/** 구조 목표: 발견, 따라오기, 피해(civilians.ts), 구조 불가 판정, 달성 표시 */
 function updateRescue(state: RunState, obj: RescueObjectiveState): void {
   const dt = state.balance.run.fixedDt;
   const d = obj.def;
-  const anchor = state.player;
-  const speed = Math.max(120, squadSpeed(state) * 1.2);
+  recordTrail(state, obj);
+  for (const c of obj.civilians) {
+    c.poseTime += dt;
+    if (c.invuln > 0) c.invuln -= dt;
+    if (c.state !== 'waiting') continue;
+    idleCivilian(state, c);
+    if (anyActiveWithin(state, c.x, c.y, d.findRadius) && ++c.freeTicks >= toTicks(state.balance, d.freeTime ?? 0)) {
+      c.state = 'following';
+      c.slot = 1 + Math.max(0, ...obj.civilians.map((o) => o.slot)); // 줄의 맨 뒤에 선다
+      state.events.push({ type: 'civilianFound', x: c.x, y: c.y });
+    }
+  }
+  moveFollowers(state, obj, (c) => d.evac === true && rushesToShip(state, c));
+  touchFollowers(state);
   let following = 0;
   let alive = 0;
   for (const c of obj.civilians) {
-    if (c.state === 'dead') continue;
-    if (c.state === 'boarded') {
-      alive++;
-      continue;
-    }
-    if (c.state === 'waiting' && anyActiveWithin(state, c.x, c.y, d.findRadius) && ++c.freeTicks >= toTicks(state.balance, d.freeTime ?? 0)) {
-      c.state = 'following';
-      c.slot = obj.civilians.filter((o) => o.state === 'following').length - 1;
-      state.events.push({ type: 'civilianFound', x: c.x, y: c.y });
-    }
-    if (c.state === 'following') {
-      // 분대 중심 둘레의 자리로 간다 (자리 번호로 각도를 나눈다)
-      const a = c.slot * 2.399963;
-      const toShip = d.evac && rushesToShip(state, c);
-      const tx = toShip ? state.dropship!.x : anchor.x + Math.cos(a) * 34;
-      const ty = toShip ? state.dropship!.y : anchor.y + Math.sin(a) * 34;
-      const dx = tx - c.x;
-      const dy = ty - c.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 1e-6) {
-        const step = Math.min(speed * dt, dist);
-        c.x += (dx / dist) * step;
-        c.y += (dy / dist) * step;
-      }
-    }
-    // 적 접촉 피해 (대원처럼 맞은 뒤 잠시 무적). 숨어 기다리는 시민은 다치지 않는다 — 데려오는 동안 지키는 것이 과제다
-    if (c.invuln > 0) c.invuln -= dt;
-    else if (c.state === 'following') {
-      state.hash.query(c.x, c.y, CIVILIAN_RADIUS, scratchEnemies, state.balance.boss.radius);
-      let hit = 0;
-      for (const e of scratchEnemies) {
-        if (!e.alive || e.suppressed) continue;
-        const rr = CIVILIAN_RADIUS + e.radius;
-        if (distSq(c.x, c.y, e.x, e.y) < rr * rr) hit = Math.max(hit, e.contactDamage);
-      }
-      if (hit > 0) {
-        c.hp -= hit;
-        c.invuln = CIVILIAN_INVULN;
-        if (c.hp <= 0) {
-          c.hp = 0;
-          c.state = 'dead';
-        }
-      }
-    }
-    if (c.state === 'dead') {
-      state.events.push({ type: 'civilianLost', x: c.x, y: c.y, alive: obj.civilians.filter((o) => o.state !== 'dead').length });
-      continue;
-    }
-    alive++;
+    if (c.state !== 'dead') alive++;
     if (c.state === 'following') following++;
   }
   obj.following = following;
