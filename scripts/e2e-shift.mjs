@@ -39,7 +39,8 @@ async function launch(on, card = 'shift-late') {
   }
   await page.waitForFunction(() => window.__sl.app.mode === 'run' && window.__sl.app.state?.phase === 'playing');
   // 대원이 쓰러져 검사가 끊기지 않게 한다
-  await ev(() => window.__sl.app.state.squad.forEach((m) => (m.hp = m.maxHp = 9999)));
+  // 체력 칸 규칙에서는 칸 수만큼 그리므로 크게 올리면 화면이 멎는다
+  await ev(() => window.__sl.app.state.squad.forEach((m) => (m.hp = m.maxHp = m.cells ? 12 : 9999)));
 }
 /** 다음 레벨이 need 이고 조금만 주우면 오르게 하고, 분대 둘레에 조각을 뿌린다 */
 const feed = (need) => ev((lv) => {

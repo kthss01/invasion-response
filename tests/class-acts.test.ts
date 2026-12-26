@@ -48,6 +48,7 @@ describe('돌격병', () => {
     const at = { x: m.x, y: m.y };
     const front = crowd(s, 90);
     const back = foe(s, -90, 0);
+    holdFire(s); // 펌프 산탄총의 보통 사격도 적을 민다 (19 문서 3절)
     run(s, 1);
     expect(triggered(s, 'assault_close_quarters')).toBe(1);
     expect(shown(s, 'blast')).toHaveLength(ACT.closeBlast.shots);

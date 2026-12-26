@@ -1,5 +1,6 @@
 // 서둘러 끝내기 단추 (결정 118): 누르기 전에 값과 내고 남는 양이 보인다. 진행 상황 화면·연구실·정비소·기지 건설이 함께 쓴다.
 import './rushButton.css';
+import { withJosa } from '../../core/josa';
 import { MATERIAL_NAMES } from '../../content/content';
 import type { ProgressRush, ProgressRushTarget } from './model';
 
@@ -23,7 +24,7 @@ export function rushButton(r: ProgressRush, onRush: (target: ProgressRushTarget)
   b.className = `rush-btn rush-${r.currency}${r.ok ? '' : ' is-short'}`;
   b.disabled = !r.ok;
   b.dataset.rush = `${r.target.kind}:${r.target.id}`;
-  b.title = r.ok ? `${t.cost}을(를) 내고 지금 끝낸다 — ${t.after}` : `${t.cost} 필요 — ${t.after}`;
+  b.title = r.ok ? `${withJosa(t.cost, '을')} 내고 지금 끝낸다 — ${t.after}` : `${t.cost} 필요 — ${t.after}`;
   for (const [cls, text] of [['rush-label', t.label], ['rush-cost', t.cost], ['rush-after', t.after]] as const) {
     const s = document.createElement('span');
     s.className = cls;

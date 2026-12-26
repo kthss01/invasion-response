@@ -52,11 +52,12 @@ describe('새 캠페인', () => {
       expect(c.roster.length).toBeGreaterThanOrEqual(RECRUIT.initialRoster[0]);
       expect(c.roster.length).toBeLessThanOrEqual(RECRUIT.initialRoster[1]);
       expect(new Set(c.roster.map((s) => s.id)).size).toBe(c.roster.length);
-      const grenadiers = c.squads[0].memberIds.slice(2, 4); // 첫 분대 뒤쪽 둘은 수류탄을 들고 시작한다 (결정 94)
+      const grenadiers = c.squads[0].memberIds.slice(2, 4); // 첫 분대 뒤쪽 둘은 수류탄을(결정 94), 맨 앞은 방패를 들고 시작한다 (19 문서 6절)
+      const shield = c.squads[0].memberIds[0];
       for (const s of c.roster) {
         expect(s).toMatchObject({ classId: 'rookie', rank: 0, xp: 0, status: 'ready', abilities: [], shotsFired: 0, shotsHit: 0, defense: 0 });
         expect(s.nickname).toBeUndefined();
-        expect(s.loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: grenadiers.includes(s.id) ? ['grenade'] : [] });
+        expect(s.loadout).toEqual({ weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: s.id === shield ? ['riot_shield'] : grenadiers.includes(s.id) ? ['grenade'] : [] });
       expect(s.targetPriority).toBe('nearest');
         for (const k of ['aim', 'maxHp', 'mobility', 'will'] as const) {
           expect(s[k]).toBeGreaterThanOrEqual(RECRUIT_STATS[k][0]);
@@ -244,10 +245,10 @@ describe('장비', () => {
     expect(c.inventory.medkit).toBeUndefined();
     c = ok(equip(c, id, 'item', 'grenade')).campaign;
     expect(c.roster[0].loadout.items).toEqual(['grenade']);
-    expect(c.inventory).toEqual({ medkit: 1, grenade: 1 });
+    expect(c.inventory).toEqual({ medkit: 1, grenade: 1, riot_shield: 2 }); // 들고 있던 방패가 창고로
     c = ok(equip(c, id, 'item', null)).campaign;
     expect(c.roster[0].loadout.items).toEqual([]);
-    expect(c.inventory).toEqual({ medkit: 1, grenade: 2 });
+    expect(c.inventory).toEqual({ medkit: 1, grenade: 2, riot_shield: 2 });
   });
 
   it('장착한 장비는 다른 대원이 쓸 수 없다 (재고 수량)', () => {
@@ -393,13 +394,13 @@ describe('정비소·연구실·훈련 시설', () => {
     expect(craftableItems(c).map((i) => i.id)).toContain('scope'); // 조준경은 처음부터 (05)
   });
 
-  it('병과 전용 장비는 그 병과만 장착한다', () => {
+  it('소형 장비는 병과를 가리지 않는다 (결정 115)', () => {
     let c = withResearch(rich(newCampaign(2)), 'autopsy:breaker');
     c = ok(craft(c, 'impact_plate', 2)).campaign;
     const [a, b] = c.roster;
     a.classId = 'assault';
     b.classId = 'sniper';
-    expect(err(equip(c, b.id, 'item', 'impact_plate'))).toBe('class_restricted');
+    expect(ok(equip(c, b.id, 'item', 'impact_plate')).campaign.roster[1].loadout.items).toEqual(['impact_plate']);
     expect(ok(equip(c, a.id, 'item', 'impact_plate')).campaign.roster[0].loadout.items).toEqual(['impact_plate']);
   });
 

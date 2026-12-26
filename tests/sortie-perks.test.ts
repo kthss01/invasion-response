@@ -61,7 +61,7 @@ describe('출격 인원의 분대 혜택', () => {
     const vm = campaignToBaseVm(named.campaign);
     const squad = vm.squads![0];
     expect(squadLeaderOf(vm, squad)?.id).toBe(own[1].id);
-    expect(sceneOrder(squadMembers(vm, squad), 6, own[1].id)[2]?.id).toBe(own[1].id);
+    expect(sceneOrder(squadMembers(vm, squad).slice(0, 6), 6, own[1].id)[2]?.id).toBe(own[1].id);
     expect(sortiePerks(vm, squadMembers(vm, squad)).command?.order.id).toBe('order_hold');
   });
 
