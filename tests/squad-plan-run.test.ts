@@ -87,7 +87,7 @@ describe('누적 레벨 혜택', () => {
     expect([plain.squadSkill, plain.shift.rerolls, plain.shift.innate]).toEqual([undefined, 0, null]);
     const off = run('battery', 10, { survivorShift: undefined });
     expect([off.shift, off.squadSkill]).toEqual([undefined, undefined]);
-    expect(run('battery', 10).squadSkill).toMatchObject({ id: 'battery', rank: 3, cooldownMax: 22.5 });
+    expect(run('battery', 10).squadSkill).toMatchObject({ id: 'battery', rank: 3, cooldownMax: 21 });
   });
 });
 

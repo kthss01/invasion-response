@@ -111,18 +111,22 @@ describe('전장 효과', () => {
   it('분대 스킬의 폭발은 전술 폭발과 겹쳐 그리지 않고, 이름표가 하나 뜬다', () => {
     const combat = new CombatFx();
     const fx = new ShiftFx(combat.kit, combat.callouts);
-    const ev: GameEvent[] = [{ type: 'squadSkill', id: 'battery', rank: 2, x: 0, y: 0, tx: 300, ty: 0, radius: 0 }];
-    for (let i = 0; i < 40; i++) ev.push({ type: 'tacticBlast', x: i, y: 0, radius: 70, src: i % 2 ? 'squadShell' : 'squadMine' }, { type: 'squadArc', points: [0, 0, i, 40, i, 80] }, { type: 'squadWave', x: 0, y: 0, dirX: 1, dirY: 0, length: 360, width: 110 });
+    const ev: GameEvent[] = [{ type: 'squadSkill', id: 'battery', rank: 2, x: 0, y: 0, tx: 300, ty: 0, radius: 0, called: true }];
+    for (let i = 0; i < 80; i++) ev.push({ type: 'squadBlast', x: i, y: 0, radius: 70, src: i % 2 ? 'shell' : 'mine' }, { type: 'squadGun', from: i % 2 ? 'heli' : 'post', x: 0, y: 0, tx: i, ty: 40 });
     fx.handle(ev);
     const c = fx.counts();
     expect(c.blasts).toBe(0);
     expect(c.squadCast).toBe(1);
-    expect(c.squadBlasts).toBeLessThanOrEqual(16);
-    expect(c.squadArcs).toBeLessThanOrEqual(8);
-    // 이름표는 분대 표식과 함께 squadSkillFx 가 그린다. 이름표 줄에는 글 없는 자리 하나만 맡아 둔다
+    expect(c.squadBlasts).toBe(24);
+    expect(c.squadTracers).toBe(36);
+    expect(c.squadScars).toBe(44);
+    // 이름표는 분대 표식·무전 대사와 함께 squadSkillFx 가 그린다. 이름표 줄에 자리를 맡으면 글 없는 네모가 그 위에 겹쳐 뜨므로 넣지 않는다
     expect(c.squadBanner).toBe(1);
-    expect(combat.callouts.items.map((it) => [it.key, it.rank, it.text])).toEqual([['squad_battery', 3, undefined]]);
+    expect(combat.callouts.items).toEqual([]);
     for (let i = 0; i < 120; i++) fx.update(1 / 60);
+    // 폭발과 이름표는 2초 안에 걷히고, 구덩이는 더 남았다가 사라진다
+    expect(fx.counts()).toMatchObject({ squadCast: 0, squadBanner: 0, squadBlasts: 0, squadTracers: 0 });
+    for (let i = 0; i < 600; i++) fx.update(1 / 60);
     expect(Object.values(fx.counts()).every((n) => n === 0)).toBe(true);
   });
 

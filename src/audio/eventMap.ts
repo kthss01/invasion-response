@@ -72,7 +72,7 @@ export interface AudioEventLike {
   readonly cause?: string;
   /** 탑승 때 업고 탄 대원 index, 없으면 -1 */
   readonly carried?: number;
-  /** 연달아 나가는 것의 몇 번째인가 (squadVolley·mechGrenade, 1부터)와 모두 몇 개인가 */
+  /** 연달아 나가는 것의 몇 번째인가 (mechGrenade, 1부터)와 모두 몇 개인가 */
   readonly shot?: number;
   readonly of?: number;
   /** 지휘를 이어받은 대원 index, 없으면 -1. 원래 분대장이 돌아왔으면 back (commandHandover) */
@@ -187,7 +187,7 @@ const LOOT_COMBO_GAP = 0.6;
 /** 뱀서 전환 [잠정]: 조각 줍기와 연쇄 폭발 소리의 최소 간격(초) */
 const SHARD_GAP = 0.06;
 const TACTIC_BLAST_GAP = 0.12;
-/** 분대 고유 스킬 (18 문서 3절). 파동(squadWave)·번개(squadArc)는 몸통 소리가 대신한다 */
+/** 본부 지원 (19 문서 4절): 무전 신호와 다가오는 소리. 폭발·기총·상자는 아래의 이벤트가 따로 낸다 */
 export const SQUAD_SKILL_SOUND: Readonly<Record<string, SoundId>> = {
   battery: 'squad_battery',
   breach: 'squad_breach',
@@ -196,11 +196,14 @@ export const SQUAD_SKILL_SOUND: Readonly<Record<string, SoundId>> = {
   frost: 'squad_frost',
   drill: 'squad_drill',
 };
-/** 합동 사격: 한 발마다 살짝 높아지고 마지막 발은 크게 [잠정] */
-const VOLLEY_STEP = 0.05;
-const VOLLEY_LAST_GAIN = 1.2;
-/** 공병 3단계의 넓은 지뢰(반경 120)는 낮고 크게 [잠정] */
-const BIG_MINE = 90;
+/** 본부 지원의 폭발마다의 소리와 음높이 [잠정]. 공중 폭탄은 낮고 크게, 드론과 로켓은 가볍게 */
+const SUPPORT_BLAST: Readonly<Record<string, readonly [SoundId, number, number]>> = {
+  bomb: ['squad_shell', 0.82, 1.2],
+  shell: ['squad_shell', 1, 1],
+  rocket: ['squad_shell', 1.3, 0.75],
+  drone: ['squad_mine', 1.15, 0.9],
+  mine: ['squad_mine', 1, 1],
+};
 /** 지휘 명령 (18 문서 4절) */
 export const ORDER_SOUND: Readonly<Record<string, SoundId>> = {
   order_charge: 'order_charge',
@@ -346,8 +349,7 @@ export const SILENT_EVENTS: ReadonlySet<string> = new Set([
   'scanPulse', // 같은 틱의 itemUsed 가 소리를 낸다
   'plateDeployed', // 같은 틱의 itemUsed 가 소리를 낸다
   'geneTriggered', // 예비 심장은 soldierRevived 가 소리를 내고, 나머지는 전용 소리가 아직 없다
-  'squadWave', // 돌파의 파동, 전술 폭풍의 번개: 같은 틱의 squadSkill 이 몸통에 담아 낸다
-  'squadArc',
+  'squadSkillDenied', // 단추 옆의 글로만 알린다
   'orderBlocked', // 같은 틱의 mechBlock 이 더 묵직하게 낸다
   'mechMineLaid', // 다섯이 한 틱에 놓인다: 같은 틱의 능력 발동(mech_mines)이 한 번에 낸다
   'mechRepaired', // 같은 틱의 soldierRevived 가 소리를 낸다
@@ -517,7 +519,9 @@ export const HANDLED_EVENTS: readonly string[] = [
   'tacticLaunch',
   'tacticCombo',
   'squadSkill',
-  'squadVolley',
+  'squadBlast',
+  'squadGun',
+  'squadSupply',
   'commandOrder',
   'commandHandover',
   'orderMoved',
@@ -979,16 +983,6 @@ export class RunAudioDirector {
           if (run.phase === 'levelup') out.push({ id: 'card_select' });
           break;
         case 'tacticBlast':
-          // 분대 스킬의 포탄·지뢰는 전술 폭발과 간격을 나눠 쓰지 않는다 (묻히지 않게)
-          if (ev.src === 'squadShell') {
-            out.push({ id: 'squad_shell', ...place(ev.x, ev.y) });
-            break;
-          }
-          if (ev.src === 'squadMine') {
-            const at = place(ev.x, ev.y);
-            out.push({ id: 'squad_mine', ...at, ...((ev.radius ?? 0) > BIG_MINE ? { rate: 0.8, gain: (at.gain ?? 1) * 1.25 } : {}) });
-            break;
-          }
           if (time - this.tacticBlastAt < TACTIC_BLAST_GAP && time >= this.tacticBlastAt) break;
           this.tacticBlastAt = time;
           out.push({ id: ev.src === 'shell' || ev.src === 'well' || ev.src === 'drill' ? 'tactic_shell' : 'chain_pop', ...place(ev.x, ev.y) });
@@ -1014,11 +1008,20 @@ export class RunAudioDirector {
           if (id) out.push({ id });
           break;
         }
-        case 'squadVolley': {
-          const shot = ev.shot ?? 1;
-          out.push({ id: 'squad_volley', rate: 1 + VOLLEY_STEP * (shot - 1), ...(shot === ev.of ? { gain: VOLLEY_LAST_GAIN } : {}) });
+        // 지원의 폭발은 전술 폭발과 간격을 나눠 쓰지 않는다 (묻히지 않게). 상자의 충격은 squadSupply 가 낸다
+        case 'squadBlast': {
+          const blast = SUPPORT_BLAST[String(ev.src)];
+          if (!blast) break;
+          const at = place(ev.x, ev.y);
+          out.push({ id: blast[0], ...at, rate: blast[1], gain: (at.gain ?? 1) * blast[2] });
           break;
         }
+        case 'squadGun':
+          out.push({ id: 'squad_gun', ...place(ev.x, ev.y) });
+          break;
+        case 'squadSupply':
+          out.push({ id: 'squad_crate', ...place(ev.x, ev.y) });
+          break;
         case 'commandOrder': {
           const id = ORDER_SOUND[String(ev.id)];
           if (id) out.push({ id, ...place(ev.x, ev.y) });

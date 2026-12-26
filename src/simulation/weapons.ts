@@ -36,6 +36,7 @@ import {
   updateSweep,
 } from './abilities';
 import { orderFreeAmmo, orderPierce, orderSpreadMul, orderTarget } from './commandOrder';
+import { supplyCooldownMul, supplyOn, supplyPierce } from './squadSkill';
 import { activeCommand } from './squad';
 import { mechSpreadMul } from './mech';
 import { squadGunStats } from './gunStats';
@@ -145,7 +146,7 @@ export function aimSpread(state: RunState, s: Soldier): number {
   return w.spread * (1 - aim / 100) * s.mods.spreadMul * heatMul * moveMul * braceMul * mechSpreadMul(state, s) * orderSpreadMul(state);
 }
 
-/** 특별한 사격 한 번에 얹는 값 (분대 스킬 "일제 사격", 탄막) */
+/** 특별한 사격 한 번에 얹는 값 (탄막) */
 export interface ShotBoost {
   damageMul?: number;
   spreadMul?: number;
@@ -215,7 +216,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, sh
         kind: s.weapon,
         tier: s.tier,
         owner: s.index,
-        pierceLeft: w.pierce + m.pierce + shiftPierce(state) + orderPierce(state) + (shot.pierce ?? 0),
+        pierceLeft: w.pierce + m.pierce + shiftPierce(state) + orderPierce(state) + supplyPierce(state) + (shot.pierce ?? 0),
         hitIds: [],
         explode: null,
         eliteMul,
@@ -487,7 +488,7 @@ function shoot(state: RunState, s: Soldier, t: Enemy): void {
   }
   const sweep = sweepAngle(state, s);
   fireAt(state, s, t, enhanced, sweep === null ? NO_BOOST : { angle: sweep });
-  if (sweep === null && !orderFreeAmmo(state)) s.ammo -= 1;
+  if (sweep === null && !orderFreeAmmo(state) && !supplyOn(state)) s.ammo -= 1;
   s.fx.chainCount = 0;
 }
 
@@ -571,7 +572,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
         s.burstTimer = w.burstInterval;
         // 기관총: 예열 배율, 거치하지 않고 걸으며 쏘면 moveRateMul (12.8), 탄막
         const rate = spinRateMul(w, s) * (isMoving(s) && !isBraced(s, w) ? (w.moveRateMul ?? 1) : 1) * (sweeping ? b.abilityFx.suppress.fireRateMul : 1);
-        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s) * shiftCooldownMul(state, s)) / rate;
+        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s) * shiftCooldownMul(state, s) * supplyCooldownMul(state)) / rate;
         if (s.fireTimer < 0) s.fireTimer = 0;
       }
     }

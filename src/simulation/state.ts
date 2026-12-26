@@ -304,8 +304,6 @@ export interface EnemyFx {
   mistLeft?: number;
   /** 새 스킬에 다시 멈추지 않는 남은 시간 (crowdControl.ts stunEnemy) */
   stunRest?: number;
-  /** 분대 스킬 "긴급 냉각"에 얼어붙은 남은 시간: 피해를 더 받는다 (멈춤은 stunLeft) */
-  frostLeft?: number;
 }
 
 /** 전술 폭발의 출처 (표시와 소리용): 연쇄 폭발, 포탄, 지뢰, 미사일, 덫, 합동 사격, 분대 고유 스킬의 포탄과 지뢰 */

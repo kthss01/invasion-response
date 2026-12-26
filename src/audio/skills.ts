@@ -93,7 +93,7 @@ function squadCall(c: Ctx, out: AudioNode): void {
   noise(c, out, { t: 0.3, dur: 0.05, gain: 0.12, filter: 'bandpass', f: 2000 });
 }
 
-/** 분대 스킬: 몸통에 무전 신호를 얹는다. 덕킹은 신호 동안만 걸어 뒤따르는 포탄·지뢰·일제 사격이 눌리지 않게 한다 */
+/** 분대 스킬: 몸통에 무전 신호를 얹는다. 덕킹은 신호 동안만 걸어 뒤따르는 포탄·지뢰·기총이 눌리지 않게 한다 */
 function squadSkill(dur: number, gain: number, body: (c: Ctx, out: AudioNode) => void): SoundDef {
   return {
     bus: 'sfx',
@@ -111,7 +111,7 @@ function squadSkill(dur: number, gain: number, body: (c: Ctx, out: AudioNode) =>
 }
 
 const SQUAD_SOUNDS = {
-  /** 포격 지원: 먼 포성 셋, 이어 떨어지는 포탄의 휘파람. 첫 포탄은 0.6초 뒤에 squad_shell 이 터진다 */
+  /** 포격 지원: 먼 포성 셋, 이어 떨어지는 포탄의 휘파람. 첫 포탄은 0.9초 뒤에 squad_shell 이 터진다 */
   squad_battery: squadSkill(1.1, 0.36, (c, out) => {
     for (const [t, g] of [
       [0.02, 1],
@@ -129,54 +129,54 @@ const SQUAD_SOUNDS = {
       tone(c, out, { t, f, f2: f * 0.36, dur: 0.5, gain: 0.2, attack: 0.12 });
     }
   }),
-  /** 돌파: 땅을 치는 충격, 앞으로 달려 나가는 파동, 파동이 끝에 닿는 두 번째 쿵(그림은 0.3초에 끝까지 간다) */
-  squad_breach: squadSkill(1.15, 0.3, (c, out) => {
-    const sat = drive(c, out, 2.6);
-    noise(c, sat, { dur: 0.22, gain: 0.8, filter: 'lowpass', f: 1500, f2: 120 });
-    tone(c, out, { f: 104, f2: 30, dur: 0.4, gain: 0.8 });
-    noise(c, out, { t: 0.03, dur: 0.34, gain: 1.5, filter: 'bandpass', f: 240, f2: 2400, q: 1, attack: 0.24 });
-    noise(c, sat, { t: 0.32, dur: 0.4, gain: 0.7, filter: 'lowpass', f: 900, f2: 90 });
-    tone(c, out, { t: 0.32, f: 84, f2: 25, dur: 0.6, gain: 0.9 });
-    noise(c, out, { t: 0.36, dur: 0.7, gain: 0.35, filter: 'bandpass', f: 1900, f2: 700, crackle: 19 }); // 돌 부스러기
-  }),
-  /** 전술 폭풍: 갈래갈래 튀는 번개와 뒤따르는 우렛소리 */
-  squad_storm: squadSkill(1.35, 0.32, (c, out) => {
-    noise(c, out, { dur: 0.05, gain: 1, filter: 'highpass', f: 2600 });
-    for (let i = 0; i < 6; i++) {
-      const t = 0.01 + i * 0.05;
-      noise(c, out, { t, dur: 0.13, gain: 1.3, filter: 'bandpass', f: 2600 + ((i * 7) % 5) * 700, q: 1.2, crackle: 58 + i * 17 });
-      tone(c, out, { type: 'sawtooth', t, f: 3400 - ((i * 5) % 4) * 380, f2: 240, dur: 0.06, gain: 0.2 });
+  /** 무장 헬기: 멀리서 다가와 머리 위에서 두들기는 날개 소리 */
+  squad_breach: squadSkill(2.4, 0.34, (c, out) => {
+    for (let i = 0; i < 26; i++) {
+      const t = 0.05 + i * 0.085;
+      const near = Math.min(1, 0.15 + i / 14) * (i > 20 ? 1 - (i - 20) / 8 : 1);
+      tone(c, out, { t, f: 92, f2: 44, dur: 0.075, gain: 0.8 * near, attack: 0.004 });
+      noise(c, out, { t, dur: 0.06, gain: 0.7 * near, filter: 'lowpass', f: 520 + 500 * near, f2: 160 });
     }
-    tone(c, out, { type: 'sawtooth', f: 100, dur: 0.42, gain: 0.25, lp: 1500 });
-    tone(c, out, { f: 78, f2: 30, dur: 0.6, gain: 0.5 });
-    noise(c, out, { t: 0.2, dur: 1.1, gain: 1.6, filter: 'lowpass', f: 520, f2: 70, attack: 0.18, loop: true });
+    noise(c, out, { dur: 2.2, gain: 0.35, filter: 'bandpass', f: 900, f2: 1500, q: 0.8, attack: 1, loop: true });
   }),
-  /** 공병: 지뢰가 땅에 박히는 철컥 일곱 번, 0.5초 뒤 켜지는 신호 두 음 */
-  squad_sapper: squadSkill(0.95, 0.38, (c, out) => {
-    tone(c, out, { f: 90, f2: 40, dur: 0.35, gain: 0.5 });
-    for (let i = 0; i < 7; i++) {
-      const t = 0.03 + i * 0.055;
-      metalClick(c, out, t, 0.8, { f: 1300 + ((i * 5) % 4) * 190, body: 140, ring: 1.6 });
-      noise(c, out, { t, dur: 0.06, gain: 0.5, filter: 'lowpass', f: 650 });
+  /** 공중 폭격: 1.1초에 걸쳐 다가와 머리 위를 지나 낮아지는 제트 엔진 */
+  squad_storm: squadSkill(2.6, 0.36, (c, out) => {
+    noise(c, out, { dur: 1.35, gain: 1.5, filter: 'bandpass', f: 500, f2: 2600, q: 0.8, attack: 1.1, loop: true });
+    tone(c, out, { type: 'sawtooth', f: 210, f2: 420, dur: 1.3, gain: 0.16, attack: 1.05, lp: 1800 });
+    noise(c, out, { t: 1.2, dur: 1.3, gain: 1.7, filter: 'lowpass', f: 2400, f2: 160, attack: 0.05, loop: true });
+    tone(c, out, { type: 'sawtooth', t: 1.2, f: 330, f2: 90, dur: 1.1, gain: 0.16, lp: 1200 });
+  }),
+  /** 방어 진지: 자재가 놓이는 쿵 넷과 거치대의 노리쇠 */
+  squad_sapper: squadSkill(1.05, 0.38, (c, out) => {
+    for (let i = 0; i < 4; i++) {
+      const t = 0.04 + i * 0.12;
+      tone(c, out, { t, f: 120 - i * 8, f2: 46, dur: 0.14, gain: 0.6 });
+      noise(c, out, { t, dur: 0.1, gain: 0.6, filter: 'lowpass', f: 700, f2: 180 });
     }
-    held(c, out, { type: 'triangle', f: midiToHz(79), t: 0.5, dur: 0.07, gain: 0.26 });
-    held(c, out, { type: 'triangle', f: midiToHz(86), t: 0.6, dur: 0.14, gain: 0.26 });
+    metalClick(c, out, 0.56, 1, { f: 1300, body: 170, ring: 1.5 });
+    metalClick(c, out, 0.7, 1, { f: 1750, body: 190, ring: 1.3 });
   }),
-  /** 급랭: 확 가라앉는 저음, 위로 훑는 찬 바람, 흩어지는 얼음 결정 */
-  squad_frost: squadSkill(1.4, 0.27, (c, out) => {
-    tone(c, out, { f: 130, f2: 46, dur: 0.45, gain: 0.5 });
-    noise(c, out, { dur: 1.1, gain: 1.4, filter: 'bandpass', f: 1300, f2: 6000, q: 1, attack: 0.28, loop: true });
-    for (let i = 0; i < 12; i++) tone(c, out, { t: 0.06 + i * 0.05, f: 2100 + ((i * 37) % 11) * 230, dur: 0.35, gain: 0.2, attack: 0.001 });
-    tone(c, out, { type: 'triangle', f: 1047, f2: 988, dur: 1.35, gain: 0.3, attack: 0.02 });
-    tone(c, out, { type: 'triangle', f: 1568, f2: 1480, t: 0.05, dur: 1.2, gain: 0.2, attack: 0.02 });
+  /** 보급 투하: 지나가는 수송기의 낮은 엔진과 낙하산이 펴지는 펄럭임. 쿵은 squad_crate */
+  squad_frost: squadSkill(1.5, 0.32, (c, out) => {
+    tone(c, out, { type: 'sawtooth', f: 74, f2: 58, dur: 1.4, gain: 0.3, attack: 0.35, lp: 420 });
+    tone(c, out, { type: 'sawtooth', f: 79, f2: 61, dur: 1.4, gain: 0.26, attack: 0.35, lp: 420 });
+    noise(c, out, { t: 0.34, dur: 0.16, gain: 1.1, filter: 'bandpass', f: 500, f2: 1400, q: 0.8, attack: 0.05 });
+    for (let i = 0; i < 6; i++) noise(c, out, { t: 0.52 + i * 0.1, dur: 0.07, gain: 0.4 - i * 0.04, filter: 'bandpass', f: 900, q: 0.8 });
   }),
-  /** 합동 사격: 함께 노리쇠를 당기고 작은북이 몰아친다. 첫 발(squad_volley)은 0.35초 뒤 */
-  squad_drill: squadSkill(0.6, 0.35, (c, out) => {
-    tone(c, out, { f: 98, f2: 48, dur: 0.3, gain: 0.45 });
-    for (const t of [0, 0.03, 0.065]) metalClick(c, out, t, 0.9, { f: 1700, body: 190, ring: 1.3 });
-    for (let i = 0; i < 9; i++) snare(c, out, 0.08 + i * 0.03, 0.12 + i * 0.06);
+  /** 드론 떼: 조금씩 어긋난 여러 날개의 윙 소리가 몰려온다 */
+  squad_drill: squadSkill(1.6, 0.3, (c, out) => {
+    for (const [f, t] of [
+      [310, 0],
+      [337, 0.06],
+      [371, 0.12],
+      [402, 0.2],
+      [446, 0.28],
+    ] as const) {
+      tone(c, out, { type: 'sawtooth', t, f: f * 0.9, f2: f * 1.25, dur: 1.25, gain: 0.14, attack: 0.55, lp: 2600 });
+    }
+    noise(c, out, { dur: 1.4, gain: 0.5, filter: 'bandpass', f: 2100, f2: 3300, q: 1.4, attack: 0.7, loop: true });
   }),
-  /** 포격 지원의 포탄 한 발. 0.14초마다 6~9발이 떨어지므로 한 발은 짧게, 넷까지 겹친다 */
+  /** 포탄·폭탄 한 발. 0.1~0.24초마다 이어 떨어지므로 한 발은 짧게, 넷까지 겹친다 */
   squad_shell: {
     bus: 'sfx',
     dur: 0.55,
@@ -211,26 +211,35 @@ const SQUAD_SOUNDS = {
       noise(c, out, { t: 0.07, dur: 0.28, gain: 0.3, filter: 'bandpass', f: 900, f2: 400, crackle: 27 }); // 흙이 흩뿌려진다
     },
   },
-  /** 합동 사격의 한 발: 대원 모두의 총소리(soldierFired)를 하나로 묶는 넓은 한 방 */
-  squad_volley: {
+  /** 헬기와 거치대의 기총: 짧고 낮은 한 발. 0.12초마다 이어진다 */
+  squad_gun: {
     bus: 'sfx',
-    dur: 0.5,
-    gain: 0.4,
-    policy: { maxVoices: 2, minInterval: 0.2, priority: 2 },
+    dur: 0.16,
+    gain: 0.2,
+    policy: { maxVoices: 3, minInterval: 0.08, priority: 1 },
+    variants: 3,
+    jitter: { pitch: 0.06, gain: 0.12 },
+    render: (c, out, v) => {
+      const p = vp(v);
+      const sat = drive(c, out, 2.4);
+      noise(c, sat, { dur: 0.05, gain: 0.8, filter: 'bandpass', f: 1500 * p, q: 0.7 });
+      noise(c, sat, { dur: 0.13, gain: 0.5, filter: 'lowpass', f: 1100 * p, f2: 180 });
+      tone(c, out, { f: 140 * p, f2: 48, dur: 0.12, gain: 0.9 });
+    },
+  },
+  /** 보급 상자가 땅을 치고 뚜껑이 열린다 */
+  squad_crate: {
+    bus: 'sfx',
+    dur: 0.75,
+    gain: 0.38,
+    policy: { maxVoices: 3, minInterval: 0.1, priority: 2 },
     duck: 0.2,
     render: (c, out) => {
-      const sat = drive(c, out, 2.8);
-      for (const [t, f] of [
-        [0, 2400],
-        [0.007, 1700],
-        [0.015, 3000],
-      ] as const) {
-        noise(c, sat, { t, dur: 0.06, gain: 0.7, filter: 'bandpass', f, q: 0.7 });
-      }
-      noise(c, sat, { dur: 0.2, gain: 0.7, filter: 'lowpass', f: 1900, f2: 220 });
-      tone(c, out, { f: 118, f2: 34, dur: 0.26, gain: 1 });
-      snare(c, out, 0, 0.3);
-      noise(c, out, { t: 0.03, dur: 0.44, gain: 0.3, filter: 'bandpass', f: 700, f2: 260, attack: 0.02 });
+      const sat = drive(c, out, 2.4);
+      tone(c, out, { f: 96, f2: 30, dur: 0.35, gain: 1 });
+      noise(c, sat, { dur: 0.2, gain: 0.8, filter: 'lowpass', f: 1300, f2: 140 });
+      metalClick(c, out, 0.3, 1, { f: 1150, body: 180, ring: 1.6 });
+      metalClick(c, out, 0.42, 0.9, { f: 1600, body: 150, ring: 1.3 });
     },
   },
 } satisfies Record<string, SoundDef>;

@@ -15,6 +15,7 @@ import { itemIcon } from './itemIcons';
 import { hotkeySlot, itemBarModel, quickThrow, reasonText, type ItemBarMember, type QuickKey } from './itemBarModel';
 import { ReloadShouts } from './reloadShout';
 import { reloadButtonModel } from './reloadOrder';
+import { SUPPORT_KEY, SupportCall, supportCallModel, supportDenied } from './supportCall';
 import { audio } from '../../audio';
 
 export interface TacticalCallbacks {
@@ -75,6 +76,8 @@ export class TacticalControls {
   private reloadBtn: HTMLButtonElement;
   private reloadLabel: HTMLElement;
   private reloadSig = '';
+  /** 본부 지원 단추 (결정 108) */
+  private readonly support = new SupportCall(() => this.pressSupport());
   private hint: HTMLDivElement;
   private toast: HTMLDivElement;
   private chatter: HTMLDivElement;
@@ -113,7 +116,7 @@ export class TacticalControls {
     // 두 버튼은 위아래로 쌓는다: 바 폭이 늘면 6명 분대에서 일시정지 버튼을 가린다
     const orders = el('div', 'tac-orders');
     orders.append(this.reloadBtn, this.extractBtn);
-    this.root.append(this.members, orders);
+    this.root.append(this.support.root, this.members, orders);
     this.hint = el('div', 'tac-hint hidden');
     this.toast = el('div', 'tac-toast hidden');
     this.chatter = el('div', 'tac-chatter');
@@ -145,6 +148,7 @@ export class TacticalControls {
     this.state = state;
     this.dropship.reset();
     this.shouts.reset(state.seed);
+    this.support.reset();
     this.aim = null;
     this.confirmLeft = 0;
     this.toastLeft = 0;
@@ -189,6 +193,10 @@ export class TacticalControls {
     }
     if (code === 'KeyR') {
       this.pressReload();
+      return true;
+    }
+    if (code === SUPPORT_KEY && state.squadSkill) {
+      this.pressSupport();
       return true;
     }
     if (code === 'KeyX') {
@@ -300,6 +308,16 @@ export class TacticalControls {
     else this.showToast(m.busy > 0 ? '이미 장전하는 중이다' : '장전할 대원이 없다: 탄창이 넉넉하다');
   }
 
+  /** 본부 지원 부르기. 부를 수 없으면 까닭을 알린다 */
+  private pressSupport(): void {
+    const state = this.state;
+    if (!state || state.outcome) return;
+    const m = supportCallModel(state);
+    if (!m) return;
+    if (m.block) this.showToast(supportDenied(m, m.block));
+    else this.cb.queue({ type: 'callSupport' });
+  }
+
   /** 탈출 요청: 한 번 누르면 확인 대기, 다시 누르면(또는 Enter) 요청. 취소할 수 없다 */
   private pressExtract(): void {
     if (this.noExtract) return;
@@ -354,6 +372,7 @@ export class TacticalControls {
       else if (this.aim.held && performance.now() - this.aim.held.at >= TAP_MS) this.hint.classList.remove('hidden');
     }
     this.renderBar(itemBarModel(state));
+    this.support.update(state);
     this.renderReload(state);
     this.renderExtract(state);
     this.renderChatter(state);

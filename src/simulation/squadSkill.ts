@@ -1,67 +1,151 @@
-// 분대 고유 스킬 (docs/design/18-identity-overhaul.md 2절). 수치는 content/squadSpecialties.ts SQUAD_SKILL [잠정].
+// 분대 스킬 "본부 지원" (docs/design/19-modern-squad-combat.md 4절, 결정 108). 수치는 content/squadSpecialties.ts SQUAD_SKILL [잠정].
 // RunLaunch.squadPlan 이 있고 뱀서 전환이 켜진 런에서만 state.squadSkill 이 생긴다. 없으면 이 파일의 함수는 아무것도 바꾸지 않는다.
-// 스킬마다 나가는 때가 다르다. 난수를 쓰지 않는다 (자리와 표적은 적의 배치에서 정한다). 처치는 대원의 기록에 넣지 않는다 (일제 사격만 대원의 탄이다).
+// 준비되면 조건이 맞을 때 저절로 나가고, 플레이어가 먼저 부를 수도 있다 (commands.ts callSupport).
+// 난수를 쓰지 않는다 (자리와 표적은 적의 배치에서 정한다). 처치는 대원의 기록에 넣지 않고 run.kills 에만 센다.
 import { squadPerks } from '../content/squadLevels';
 import { SQUAD_SKILL, findSquadSpecialty, type SquadSkillRank, type SquadSpecialtyId } from '../content/squadSpecialties';
-import { SHIFT } from '../content/survivorShift';
 import { distSq } from '../core/math';
-import { enemyFx, hasteSquad, weaponRange } from './abilities';
+import { applyMgSlow } from './abilities';
 import { damageEnemy } from './combat';
-import { isWarded, pushWeight, stunEnemy } from './crowdControl';
-import { blast, comboOn, crowdAngles, crowdSpots, damageOf, inReach } from './shiftTactics';
+import { blastPush, isWarded } from './crowdControl';
+import { healCells } from './healthCells';
+import { crowdAngles, crowdSpots, damageOf, inReach } from './shiftTactics';
 import type { Enemy, RunState } from './state';
 import { hitsWall, sees } from './walls';
-import { extraShot } from './weapons';
 
-/** 공병의 지뢰 고리에 묻힌 지뢰 */
-export interface SquadMine {
+/** 떨어지는 폭탄·포탄·로켓. left 초 뒤 (x, y)에서 터진다. total 은 예고 전체 길이 */
+export interface SupportBomb {
   x: number;
   y: number;
-  /** 0 이 되면 밟는 적에게 터진다(초) */
-  arm: number;
-  /** 저절로 사라질 때까지(초) */
   left: number;
-  /** 고리에서의 자리 (0 = 위쪽부터 시계 방향) */
-  slot: number;
-  /** 옆 지뢰가 터져 이어 터지기까지 남은 시간(초). -1 이면 기다리지 않는다 */
-  fuse: number;
+  total: number;
+  radius: number;
+  damage: number;
+  push: number;
+  src: SupportBlastSource;
+}
+/** 폭격 띠의 불탄 자리 */
+export interface SupportBurn {
+  x: number;
+  y: number;
+  radius: number;
+  left: number;
+  total: number;
+  tick: number;
+}
+export type SupportBlastSource = 'bomb' | 'shell' | 'drone' | 'rocket' | 'mine' | 'crate';
+
+/** 공중 폭격의 공격기 한 줄: 가운데 (x, y)를 (dirX, dirY) 쪽으로 지난다. t 는 진입부터 지난 시간(초), warn 이 되면 띠의 시작점, warn + pass 면 끝점에 있다 */
+export interface SupportPass {
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  length: number;
+  lane: number;
+  t: number;
 }
 
-/** 고유 스킬 진행 상태 (표시층은 읽기만 한다) */
+/** 자폭 드론. rally 가 0 이 될 때까지 분대 둘레로 모이고, 그 뒤 target 으로 파고든다 */
+export interface SupportDrone {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  slot: number;
+  rally: number;
+  left: number;
+  target: Enemy | null;
+}
+
+/** 무장 헬기(실내에서는 기총 드론). t 는 나타난 뒤 지난 시간, end 에 떠나기 시작한다 */
+export interface SupportHeli {
+  x: number;
+  y: number;
+  angle: number;
+  /** 기수가 향한 방향(rad): 지금 쏘는 표적 */
+  aim: number;
+  t: number;
+  end: number;
+  gunLeft: number;
+  rocketLeft: number;
+}
+
+/** 내려오는 보급 상자. left 가 0 이면 땅에 놓였다. 놓인 뒤 rest 초 동안 남는다 */
+export interface SupportCrate {
+  x: number;
+  y: number;
+  left: number;
+  total: number;
+  rest: number;
+}
+
+/** 방어 진지 */
+export interface SupportPost {
+  x: number;
+  y: number;
+  /** 다 지을 때까지 남은 시간과 사라질 때까지 남은 시간(초) */
+  build: number;
+  left: number;
+  bags: { x: number; y: number }[];
+  mines: { x: number; y: number; slot: number }[];
+  guns: { x: number; y: number; aim: number; timer: number; firing: boolean }[];
+}
+
+/** 본부 지원 진행 상태 (표시층은 읽기만 한다) */
 export interface SquadSkillRun {
   id: SquadSpecialtyId;
   rank: SquadSkillRank;
-  /** 다시 나갈 때까지 남은 시간과 전체 시간(초). 남은 시간이 0 이면 조건이 맞기를 기다린다 */
+  /** 다시 준비될 때까지 남은 시간과 전체 시간(초) */
   cooldownLeft: number;
   cooldownMax: number;
-  /** 이번 작전에서 나간 횟수 */
+  /** 이번 작전에서 나간 횟수와 지원이 쓰러뜨린 수 */
   uses: number;
-  /** 바닥에 묻힌 지뢰 고리 (공병) */
-  mines: SquadMine[];
-  /** 진행 중인 일제 사격 (사격 통제): 겨눈 적, of 번 가운데 쏜 횟수, 다음 사격까지 남은 시간(초). 아니면 null */
-  volley: { target: Enemy; shot: number; of: number; timer: number } | null;
+  kills: number;
+  bombs: SupportBomb[];
+  burns: SupportBurn[];
+  passes: SupportPass[];
+  drones: SupportDrone[];
+  heli: SupportHeli | null;
+  crates: SupportCrate[];
+  /** 보급: 장전 없이 쏘는 남은 시간(초) */
+  supplyLeft: number;
+  post: SupportPost | null;
 
   // ─── 아래는 규칙 내부용 ───
-  /** 전술을 고르는 레벨에 올랐거나(전격) 대원이 다쳤다(빙결). 다음 판정에서 쓴다 */
-  pending: boolean;
-  /** 조건을 다시 볼 때까지 남은 시간(초) */
+  /** 준비된 뒤 지난 시간 (holdSec 이 지나야 저절로 나간다) */
+  readyFor: number;
+  /** 플레이어가 불렀다. 이번 틱에 쓴다 */
+  called: boolean;
+  /** 준비된 뒤 대원이 다쳤다 (보급) */
+  hurt: boolean;
   checkLeft: number;
-  /** 일제 사격이 이미 겨눈 적의 id (사격 통제) */
-  aimed: number[];
+  /** 드론 떼: 이번에 드론이 고른 적의 id. 버티는 보스 하나에 떼 전체가 몰리지 않게 센다 */
+  marked: number[];
+  /** 포병: 아직 쏘지 않은 포탄 수와 다음 포탄까지 */
+  salvo: { left: number; fired: number; timer: number } | null;
 }
 
 export type SquadSkillEvent =
-  /** 고유 스킬이 나갔다. (x, y) = 분대 중심, (tx, ty) = 향한 곳(탄막의 끝, 돌파구의 끝, 일제 사격의 표적. 그 밖은 분대 중심), radius = 닿는 반경(없으면 0) */
-  | { type: 'squadSkill'; id: SquadSpecialtyId; rank: SquadSkillRank; x: number; y: number; tx: number; ty: number; radius: number }
-  /** 돌파구의 쐐기 충격 하나: (x, y)에서 (dirX, dirY) 쪽으로 length 만큼, 폭 width */
-  | { type: 'squadWave'; x: number; y: number; dirX: number; dirY: number; length: number; width: number }
-  /** 방전 폭풍의 번개 한 줄기 (points = x, y 를 차례로) */
-  | { type: 'squadArc'; points: number[] }
-  /** 일제 사격 한 번: of 번 가운데 shot 번째(1부터) */
-  | { type: 'squadVolley'; tx: number; ty: number; shot: number; of: number };
+  /** 지원이 나갔다. (x, y) = 분대 중심, (tx, ty) = 향한 곳, radius = 닿는 반경, called = 플레이어가 불렀다 */
+  | { type: 'squadSkill'; id: SquadSpecialtyId; rank: SquadSkillRank; x: number; y: number; tx: number; ty: number; radius: number; called: boolean }
+  /** 지원의 폭발 */
+  | { type: 'squadBlast'; x: number; y: number; radius: number; src: SupportBlastSource }
+  /** 헬기·거치대의 기총 한 발: (x, y)에서 (tx, ty)로 */
+  | { type: 'squadGun'; from: 'heli' | 'post'; x: number; y: number; tx: number; ty: number }
+  /** 보급 상자가 땅에 닿음 (first = 탄창이 차는 첫 상자) */
+  | { type: 'squadSupply'; x: number; y: number; first: boolean }
+  /** 불렀지만 나가지 못함 (단추를 누른 뒤 그 틱에 사정이 바뀐 때) */
+  | { type: 'squadSkillDenied'; reason: SupportBlock };
+
+/** 지금 부를 수 없는 까닭 */
+export type SupportBlock = 'cooldown' | 'noEnemy' | 'noSquad';
 
 /** 벽을 따라 갈 수 있는 거리를 재는 걸음 */
 const STEP = 12;
+const TAU = Math.PI * 2;
+/** 놓인 상자가 남아 있는 시간(초) */
+const CRATE_REST = 6;
 
 const scratch: Enemy[] = [];
 
@@ -70,19 +154,42 @@ export function createSquadSkill(state: RunState): SquadSkillRun | null {
   const def = plan && state.shift?.levels ? findSquadSpecialty(plan.specialty) : undefined;
   if (!plan || !def) return null;
   const perks = squadPerks(plan.level);
-  const cfg = SQUAD_SKILL[def.id];
   return {
     id: def.id,
     rank: perks.skillRank,
-    cooldownLeft: 'firstSec' in cfg ? cfg.firstSec : 0,
+    cooldownLeft: SQUAD_SKILL.firstSec,
     cooldownMax: def.skill.cooldownSec * perks.cooldownMul,
     uses: 0,
-    mines: [],
-    volley: null,
-    pending: false,
+    kills: 0,
+    bombs: [],
+    burns: [],
+    passes: [],
+    drones: [],
+    heli: null,
+    crates: [],
+    supplyLeft: 0,
+    post: null,
+    readyFor: 0,
+    called: false,
+    hurt: false,
     checkLeft: 0,
-    aimed: [],
+    marked: [],
+    salvo: null,
   };
+}
+
+/**
+ * 적이 몰린 자리를 많은 순서로 n 곳. 화면 안을 먼저 본다: 큰 지원이 화면 끝이나 전술 바 밑에 떨어지면 플레이어가 보지 못한다.
+ * 화면 안에 적이 없으면 range 안의 어디든 겨눈다
+ */
+function viewSpots(state: RunState, n: number, range: number, radius: number): { x: number; y: number }[] {
+  const p = state.player;
+  const seen = inReach(state, p.x, p.y, range, []).filter((e) => Math.abs(e.x - p.x) <= SQUAD_SKILL.view.x && Math.abs(e.y - p.y) <= SQUAD_SKILL.view.y);
+  if (seen.length === 0) return crowdSpots(state, n, range, radius);
+  const spots = seen.map((e) => ({ x: e.x, y: e.y, n: seen.filter((o) => distSq(o.x, o.y, e.x, e.y) <= radius * radius).length })).sort((a, b) => b.n - a.n);
+  const out: { x: number; y: number }[] = [];
+  for (const { x, y } of spots) if (out.length < n && out.every((o) => distSq(o.x, o.y, x, y) >= (radius * 1.3) ** 2)) out.push({ x, y });
+  return out;
 }
 
 /** 매 틱 한 번 (능력 뒤, 무기 앞) */
@@ -90,30 +197,64 @@ export function updateSquadSkill(state: RunState, dt: number): void {
   const run = state.squadSkill;
   if (!run || dt <= 0 || state.phase !== 'playing') return;
   const r = run.rank - 1;
+  updateWork(state, run, r, dt);
   run.cooldownLeft = Math.max(0, run.cooldownLeft - dt);
-  run.checkLeft = Math.max(0, run.checkLeft - dt);
-  if (run.id === 'battery') lightFires(state, r, dt);
-  if (run.mines.length > 0) updateMines(state, run, r, dt);
-  if (run.volley) {
-    updateVolley(state, run, run.volley, dt);
-    return; // 쏘던 사격을 마친 뒤에 다음 표적을 본다. 새 보스급이 나와도 남은 횟수를 버리지 않는다
+  const called = run.called;
+  run.called = false;
+  if (run.cooldownLeft > 0) {
+    run.readyFor = 0;
+    run.hurt = false; // 준비되기 전에 다친 일은 잊는다
+    return;
   }
-  if (run.id === 'frost' && run.cooldownLeft > 0) run.pending = false; // 쿨다운 중에 다친 일은 잊는다: 위험한 순간에만 나간다
-  const watch = run.id === 'drill' && run.uses > 0; // 첫 발동 뒤로는 쿨다운 중에도 새 보스를 찾는다 (castDrill)
-  if ((run.cooldownLeft > 0 && !watch) || run.checkLeft > 0 || !state.squad.some((s) => s.state === 'active')) return;
+  run.readyFor += dt;
+  run.checkLeft = Math.max(0, run.checkLeft - dt);
+  if (!called && (run.readyFor < SQUAD_SKILL.holdSec || run.checkLeft > 0)) return;
   run.checkLeft = SQUAD_SKILL.checkSec;
-  CAST[run.id](state, run, r);
+  if (supportBlock(state) !== null || (!called && !wanted(state, run))) return;
+  run.uses += 1;
+  run.hurt = false;
+  run.readyFor = 0;
+  run.cooldownLeft = run.cooldownMax;
+  const { x, y } = state.player;
+  const at = CAST[run.id](state, run, r);
+  state.events.push({ type: 'squadSkill', id: run.id, rank: run.rank, x, y, tx: at.x, ty: at.y, radius: at.radius, called });
 }
 
-/** 단계는 배열 자리(0~2)로 넘긴다. 조건이 맞지 않으면 아무것도 하지 않는다 */
-const CAST: Record<SquadSpecialtyId, (state: RunState, run: SquadSkillRun, r: number) => void> = { battery: castBattery, breach: castBreach, storm: castStorm, sapper: castSapper, frost: castFrost, drill: castDrill };
+/** 지금 부를 수 없는 까닭. 부를 수 있으면 null */
+export function supportBlock(state: RunState): SupportBlock | null {
+  const run = state.squadSkill;
+  if (!run || !state.squad.some((s) => s.state === 'active')) return 'noSquad';
+  if (run.cooldownLeft > 0) return 'cooldown';
+  // 보급과 진지는 적이 없어도 미리 부를 수 있다
+  if (run.id === 'frost' || run.id === 'sapper') return null;
+  return inReach(state, state.player.x, state.player.y, SQUAD_SKILL.callRange, scratch).length > 0 ? null : 'noEnemy';
+}
 
-/** 스킬이 나갔다: 횟수를 세고 쿨다운을 다시 건다 */
-function begin(state: RunState, run: SquadSkillRun, tx: number, ty: number, radius: number): void {
-  run.uses += 1;
-  run.pending = false;
-  run.cooldownLeft = run.cooldownMax;
-  state.events.push({ type: 'squadSkill', id: run.id, rank: run.rank, x: state.player.x, y: state.player.y, tx, ty, radius });
+/** 플레이어가 지원을 부른다 (commands.ts). 이번 틱에 나간다 */
+export function callSupport(state: RunState): void {
+  if (!state.squadSkill) return;
+  const reason = supportBlock(state);
+  if (reason) state.events.push({ type: 'squadSkillDenied', reason });
+  else state.squadSkill.called = true;
+}
+
+/** 저절로 나갈 때인가 */
+function wanted(state: RunState, run: SquadSkillRun): boolean {
+  const p = state.player;
+  if (run.id === 'frost') {
+    if (run.hurt) return true;
+    let ammo = 0;
+    let n = 0;
+    for (const s of state.squad) {
+      if (s.state !== 'active') continue;
+      ammo += s.reloading ? 0 : s.ammo / s.magazine;
+      n++;
+    }
+    return ammo / Math.max(1, n) < SQUAD_SKILL.frost.ammoBelow && inReach(state, p.x, p.y, SQUAD_SKILL.callRange, scratch).length > 0;
+  }
+  const c = SQUAD_SKILL[run.id];
+  const near = inReach(state, p.x, p.y, c.range, scratch);
+  return near.length >= c.count || (run.id !== 'sapper' && run.id !== 'breach' && near.some((e) => isChief(e) && !isWarded(e))); // 흰빛 막을 두른 보스에게는 막이 걷힌 뒤에 쓴다
 }
 
 /** 보스급: 보스, 지휘 개체, 포획 대상 */
@@ -129,277 +270,441 @@ function openLength(state: RunState, x: number, y: number, a: number, length: nu
   return Math.min(len, length);
 }
 
-// ─── 이동 탄막 (포병 연락) ───────────
+/** 놓거나 떨어뜨릴 수 있는 자리인가: 벽 속도, 분대에게 가려진 자리도 아니다 */
+function open(state: RunState, at: { x: number; y: number }): boolean {
+  return !state.walls || (!hitsWall(state, at.x, at.y) && sees(state, state.player, at));
+}
 
-/** 적이 가장 몰린 쪽으로 포탄이 분대 앞에서부터 걸어 나간다. 2단계부터는 왼발 오른발처럼 양옆을 번갈아 밟는다. 적이 적어도 보스가 가까우면 보스 쪽으로 나간다 */
-function castBattery(state: RunState, run: SquadSkillRun, r: number): void {
-  const c = SQUAD_SKILL.battery;
-  const p = state.player;
-  const near = inReach(state, p.x, p.y, c.range, []);
-  const at = near.length >= c.count ? crowdSpots(state, 1, c.range, c.radius)[0] : near.find(isChief);
-  if (!at) return;
-  const a = Math.atan2(at.y - p.y, at.x - p.x);
-  const dirX = Math.cos(a);
-  const dirY = Math.sin(a);
-  const open = openLength(state, p.x, p.y, a, c.to);
-  begin(state, run, p.x + dirX * open, p.y + dirY * open, c.radius);
-  for (let i = 0; i < c.shells[r]; i++) {
-    const d = i === 0 ? Math.min(c.from, open) : c.from + ((c.to - c.from) * i) / (c.shells[r] - 1);
-    const side = i === 0 ? 0 : c.stride[r] * (i % 2 === 0 ? 1 : -1);
-    const spot = { x: p.x + dirX * d - dirY * side, y: p.y + dirY * d + dirX * side };
-    if (i > 0 && (hitsWall(state, spot.x, spot.y) || !sees(state, p, spot))) continue; // 벽 너머로는 떨어지지 않는다
-    const left = c.delay + i * c.stagger;
-    state.shift!.field.shells.push({ ...spot, left, total: left, radius: c.radius, damage: c.damage, src: 'squadShell' });
+interface Aim {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/** 단계는 배열 자리(0~2)로 넘긴다. 돌려주는 값은 향한 곳이다 */
+const CAST: Record<SquadSpecialtyId, (state: RunState, run: SquadSkillRun, r: number) => Aim> = { battery: castBattery, breach: castBreach, storm: castStorm, sapper: castSapper, frost: castFrost, drill: castDrill };
+
+/** 지원이 준 피해. 쓰러뜨린 수를 센다 */
+function hurt(state: RunState, run: SquadSkillRun, e: Enemy, damage: number, explosive: boolean): void {
+  if (damageEnemy(state, e, damage, -1, explosive)) run.kills += 1;
+}
+
+function explode(state: RunState, run: SquadSkillRun, x: number, y: number, radius: number, damage: number, push: number, src: SupportBlastSource): void {
+  state.events.push({ type: 'squadBlast', x, y, radius, src });
+  const amount = damageOf(state, damage);
+  for (const e of inReach(state, x, y, radius, [])) {
+    hurt(state, run, e, amount, true);
+    if (e.alive) blastPush(state, e, x, y, radius, push);
   }
 }
 
-/** 3단계: 포탄이 떨어지는 틱에 그 자리에 불을 남긴다 (포탄은 같은 틱 뒤쪽의 shiftTactics.ts updateShells 가 터뜨린다) */
-function lightFires(state: RunState, r: number, dt: number): void {
-  const c = SQUAD_SKILL.battery;
-  if (c.fireSec[r] <= 0) return;
-  const { tickSec } = state.balance.abilityFx.firestorm;
-  for (const s of state.shift!.field.shells) {
-    if (s.src !== 'squadShell' || s.left - dt > 0) continue;
-    state.squadFx.fires.push({ x: s.x, y: s.y, radius: c.radius, left: c.fireSec[r], tickLeft: tickSec, damage: damageOf(state, c.fireDps * tickSec), owner: -1, explosive: false });
-  }
-}
-
-// ─── 돌파구 (충격 돌파) ───────────
-
-/** 둘러싸이면 가는 쪽의 무리를 갈라 길을 내고 분대가 잠깐 빨라진다. 서 있거나 앞이 벽이면 적이 가장 많은 쪽을 가른다. 3단계면 등 뒤도 가른다 */
-function castBreach(state: RunState, run: SquadSkillRun, r: number): void {
-  const c = SQUAD_SKILL.breach;
-  const p = state.player;
-  if (inReach(state, p.x, p.y, c.range, scratch).length < c.count) return;
-  const moving = state.moveX !== 0 || state.moveY !== 0;
-  let a = Math.atan2(state.moveY, state.moveX);
-  if (!moving || openLength(state, p.x, p.y, a, c.range) < c.range) [a] = crowdAngles(state, p.x, p.y, c.length, 1);
-  const length = openLength(state, p.x, p.y, a, c.length);
-  begin(state, run, p.x + Math.cos(a) * length, p.y + Math.sin(a) * length, 0);
-  for (let i = 0; i < c.waves[r]; i++) wedge(state, a + i * Math.PI, r);
-  hasteSquad(state, c.hasteSec, c.hasteMul);
-}
-
-/** 쐐기 하나: 길이와 폭 안의 적이 가운데 선에서 양옆으로 밀려난다 */
-function wedge(state: RunState, a: number, r: number): void {
-  const c = SQUAD_SKILL.breach;
-  const p = state.player;
-  const dirX = Math.cos(a);
-  const dirY = Math.sin(a);
-  const length = openLength(state, p.x, p.y, a, c.length);
-  const width = c.width[r];
-  state.events.push({ type: 'squadWave', x: p.x, y: p.y, dirX, dirY, length, width });
-  const damage = damageOf(state, c.damage);
-  for (const e of inReach(state, p.x, p.y, length, [])) {
-    const along = (e.x - p.x) * dirX + (e.y - p.y) * dirY;
-    const side = (e.y - p.y) * dirX - (e.x - p.x) * dirY;
-    if (along < 0 || Math.abs(side) >= width / 2 + e.radius) continue;
-    damageEnemy(state, e, damage);
-    if (!e.alive) continue;
-    const push = c.push * pushWeight(state, e) * (side > 0 || (side === 0 && e.id % 2 === 0) ? 1 : -1);
-    if (push !== 0) {
-      const fx = enemyFx(e);
-      fx.pushX = -dirY * push;
-      fx.pushY = dirX * push;
-      fx.pushLeft = state.balance.items.pushSec;
+/** 이미 나간 지원을 진행한다 */
+function updateWork(state: RunState, run: SquadSkillRun, r: number, dt: number): void {
+  if (run.salvo) fireSalvo(state, run, run.salvo, r, dt);
+  if (run.bombs.length > 0) {
+    const landed: SupportBomb[] = [];
+    run.bombs = run.bombs.filter((b) => (b.left -= dt) > 0 || (landed.push(b), false));
+    for (const b of landed) {
+      explode(state, run, b.x, b.y, b.radius, b.damage, b.push, b.src);
+      const c = SQUAD_SKILL.storm;
+      if (b.src === 'bomb') run.burns.push({ x: b.x, y: b.y, radius: b.radius * c.burnRadius, left: c.burnSec[r], total: c.burnSec[r], tick: c.burnTick });
     }
-    stunEnemy(state, e, c.stunSec[r]);
   }
+  if (run.burns.length > 0) updateBurns(state, run, dt);
+  if (run.passes.length > 0) {
+    const end = SQUAD_SKILL.storm.warn + SQUAD_SKILL.storm.pass * 2.2; // 띠를 지난 뒤 화면 밖까지 마저 날아간다
+    run.passes = run.passes.filter((p) => (p.t += dt) < end);
+  }
+  if (run.drones.length > 0) updateDrones(state, run, r, dt);
+  if (run.heli) updateHeli(state, run, run.heli, r, dt);
+  if (run.crates.length > 0) updateCrates(state, run, r, dt);
+  run.supplyLeft = Math.max(0, run.supplyLeft - dt);
+  if (run.post) updatePost(state, run, run.post, dt);
 }
 
-// ─── 방전 폭풍 (전격) ───────────
+// ─── 공중 폭격 ───────────
 
-/** 활동 중인 대원마다 번개 한 줄기가 뻗어, 차례로 한 번씩 가까운 다음 적에게 옮겨 붙는다. 한 적은 한 번만 맞는다. 닿을 적이 없으면 나타날 때까지 기다린다.
- * 전술을 고를 때만 나가 짧은 대기 시간이 뜻이 없으므로, 정예 분대(누적 레벨 10)는 그 몫만큼 더 번진다 */
-function castStorm(state: RunState, run: SquadSkillRun, r: number): void {
-  if (!run.pending) return;
+/** 불탄 자리: 겹친 자리에 선 적도 한 번에 한 몫만 덴다 */
+function updateBurns(state: RunState, run: SquadSkillRun, dt: number): void {
   const c = SQUAD_SKILL.storm;
-  const targets = Math.round(c.targets[r] / squadPerks(state.launch.squadPlan!.level).cooldownMul);
-  const bolts = state.squad.filter((s) => s.state === 'active').map((s) => ({ x: s.x, y: s.y, reach: c.first, points: [s.x, s.y] }));
+  const damage = damageOf(state, c.burnDps * c.burnTick);
   const hit = new Set<Enemy>();
-  for (let live = bolts; live.length > 0 && hit.size < targets; ) {
-    live = live.filter((b) => {
-      const e = hit.size < targets ? nearest(state, b.x, b.y, b.reach, hit) : null;
-      if (!e) return false;
-      hit.add(e);
-      b.points.push(e.x, e.y);
-      Object.assign(b, { x: e.x, y: e.y, reach: c.hop });
-      return true;
-    });
+  for (const b of run.burns) {
+    b.left -= dt;
+    b.tick -= dt;
+    if (b.tick > 0) continue;
+    b.tick += c.burnTick;
+    for (const e of inReach(state, b.x, b.y, b.radius, scratch)) hit.add(e);
   }
-  if (hit.size === 0) return;
-  begin(state, run, state.player.x, state.player.y, c.first);
-  for (const b of bolts) if (b.points.length > 2) state.events.push({ type: 'squadArc', points: b.points });
-  const damage = damageOf(state, c.damage);
-  for (const e of hit) {
-    damageEnemy(state, e, damage);
-    stunEnemy(state, e, c.stunSec[r]);
-  }
+  for (const e of hit) hurt(state, run, e, damage, true);
+  run.burns = run.burns.filter((b) => b.left > 0);
 }
 
-/** (x, y)에서 r 안의 가장 가까운 적. skip 에 든 적은 뺀다 */
-function nearest(state: RunState, x: number, y: number, r: number, skip: ReadonlySet<Enemy>): Enemy | null {
+/**
+ * 야외: 적이 가장 몰린 곳을 지나는 띠. 분대에서 바라보는 방향과 직각이라 분대 앞을 가로지른다.
+ * 실내: 분대 앞에서 적이 많은 쪽 통로를 따라 뻗는다. 벽에 막힌 자리에는 떨어지지 않는다
+ */
+function castStorm(state: RunState, run: SquadSkillRun, r: number): Aim {
+  const c = SQUAD_SKILL.storm;
+  const p = state.player;
+  const spot = inReach(state, p.x, p.y, c.range, []).find(isChief) ?? viewSpots(state, 1, c.range, c.radius * 1.5)[0] ?? nearestTo(state, p.x, p.y, SQUAD_SKILL.callRange) ?? { x: p.x + c.near, y: p.y };
+  const a = Math.atan2(spot.y - p.y, spot.x - p.x);
+  const [ux, uy] = [Math.cos(a), Math.sin(a)];
+  const indoor = state.walls !== null;
+  // 줄이 늘어도 몰린 곳이 가운데에 오게 앞 줄을 분대 쪽으로 당긴다
+  const near = indoor ? 0 : Math.max(c.near, Math.hypot(spot.x - p.x, spot.y - p.y) - ((c.lanes[r] - 1) * c.laneGap) / 2);
+  const reach = indoor ? openLength(state, p.x, p.y, a, c.length * 0.7) : 0;
+  const start = Math.min(c.indoorGap, reach * 0.4); // 실내: 분대 발밑을 비우고 앞에서 시작한다
+  const length = indoor ? reach - start : c.length;
+  // 왼쪽 위에서 오른쪽 아래로 읽히게, 가로지르는 방향은 늘 오른쪽(또는 아래쪽)이다
+  const flip = -uy < 0 || (uy === 0 && ux < 0) ? -1 : 1;
+  const [dirX, dirY] = indoor ? [ux, uy] : [-uy * flip, ux * flip];
+  for (let lane = 0; lane < c.lanes[r]; lane++) {
+    // 야외의 줄은 분대 앞에서 먼 쪽으로, 실내의 줄은 통로 양옆으로 는다
+    const out = indoor ? (lane === 0 ? 0 : lane % 2 ? 1 : -1) * c.laneGap * 0.7 : near + lane * c.laneGap;
+    const [ox, oy] = indoor ? [-uy * out + ux * (start + length / 2), ux * out + uy * (start + length / 2)] : [ux * out, uy * out];
+    const mid = { x: p.x + ox, y: p.y + oy };
+    const wait = lane * 0.16;
+    run.passes.push({ ...mid, dirX, dirY, length, lane, t: -wait });
+    for (let i = 0; i < c.bombs; i++) {
+      const d = ((i + 0.5) / c.bombs - 0.5) * length;
+      const at = { x: mid.x + dirX * d, y: mid.y + dirY * d };
+      if (!open(state, at)) continue;
+      const left = wait + c.warn + (c.pass * (i + 0.5)) / c.bombs;
+      run.bombs.push({ ...at, left, total: left, radius: c.radius, damage: c.damage, push: c.push, src: 'bomb' });
+    }
+  }
+  return { x: p.x + ux * near, y: p.y + uy * near, radius: length / 2 };
+}
+
+/** (x, y)에서 r 안의 가장 가까운 적 */
+function nearestTo(state: RunState, x: number, y: number, r: number): Enemy | null {
   let best: Enemy | null = null;
   let bestSq = Infinity;
   for (const e of inReach(state, x, y, r, scratch)) {
     const d = distSq(x, y, e.x, e.y);
-    if (d >= bestSq || skip.has(e)) continue;
-    best = e;
-    bestSq = d;
+    if (d < bestSq) [best, bestSq] = [e, d];
   }
   return best;
 }
 
-// ─── 지뢰 고리 (공병) ───────────
+// ─── 포병 사격 ───────────
 
-/** 분대 둘레에 지뢰를 고르게 묻는다. 벽에 가린 자리는 건너뛴다. 앞서 묻은 지뢰는 치운다 */
-function castSapper(state: RunState, run: SquadSkillRun, r: number): void {
-  const c = SQUAD_SKILL.sapper;
-  const p = state.player;
-  if (inReach(state, p.x, p.y, c.range, scratch).length < c.count) return;
-  const mines: SquadMine[] = [];
-  for (let slot = 0; slot < c.mines[r]; slot++) {
-    const a = (slot / c.mines[r]) * Math.PI * 2 - Math.PI / 2;
-    const at = { x: p.x + Math.cos(a) * c.ring, y: p.y + Math.sin(a) * c.ring };
-    if (!hitsWall(state, at.x, at.y) && sees(state, p, at)) mines.push({ ...at, arm: c.arm, left: c.lifeSec, slot, fuse: -1 });
+function castBattery(state: RunState, run: SquadSkillRun, r: number): Aim {
+  const c = SQUAD_SKILL.battery;
+  run.salvo = { left: c.shells[r], fired: 0, timer: 0 };
+  const at = viewSpots(state, 1, c.range, c.radius)[0] ?? state.player;
+  return { x: at.x, y: at.y, radius: c.radius };
+}
+
+/** 포탄마다 그때 가장 몰린 곳을 다시 본다. 겨눌 적이 없으면 나타날 때까지 기다리지 않고 남은 포탄을 거둔다 */
+function fireSalvo(state: RunState, run: SquadSkillRun, s: NonNullable<SquadSkillRun['salvo']>, r: number, dt: number): void {
+  const c = SQUAD_SKILL.battery;
+  s.timer -= dt;
+  if (s.timer > 0) return;
+  s.timer += c.stagger;
+  const spots = viewSpots(state, c.spots[r], SQUAD_SKILL.callRange, c.radius);
+  if (spots.length > 0) {
+    const i = s.fired;
+    const spot = spots[i % spots.length];
+    const [px, py] = [state.player.x - spot.x, state.player.y - spot.y];
+    const lead = Math.min(0.4, c.lead / (Math.hypot(px, py) || 1));
+    const base = { x: spot.x + px * lead, y: spot.y + py * lead };
+    // 해바라기 씨 배열로 고르게 빗겨 떨어진다
+    const [a, d] = [i * 2.399963, c.scatter * Math.sqrt((i % 6) / 5)];
+    const at = { x: base.x + Math.cos(a) * d, y: base.y + Math.sin(a) * d };
+    run.bombs.push({ ...(open(state, at) ? at : spot), left: c.warn, total: c.warn, radius: c.radius, damage: c.damage, push: c.push, src: 'shell' });
   }
-  if (mines.length === 0) return;
-  run.mines = mines;
-  begin(state, run, p.x, p.y, c.ring);
+  s.fired += 1;
+  s.left -= 1;
+  if (s.left <= 0) run.salvo = null;
 }
 
-/** 켜진 지뢰는 밟히면 터진다. 3단계면 터진 지뢰의 양옆이 차례로 이어 터진다 */
-function updateMines(state: RunState, run: SquadSkillRun, r: number, dt: number): void {
-  const c = SQUAD_SKILL.sapper;
-  const { field } = state.shift!;
-  const blown: number[] = [];
-  for (const m of run.mines) {
-    m.left -= dt;
-    if (m.left <= 0) continue;
-    if (m.arm > 0) {
-      m.arm = Math.max(0, m.arm - dt);
-      continue;
-    }
-    if (m.fuse >= 0 ? (m.fuse -= dt) > 0 : inReach(state, m.x, m.y, c.trigger, scratch).length === 0) continue;
-    m.left = 0; // 터졌다. 아래에서 거둔다
-    blown.push(m.slot);
-    field.sureBlast = comboOn(state.shift!, 'minefield'); // 연쇄 지뢰밭 조합은 이 지뢰에도 걸린다
-    blast(state, m.x, m.y, c.radius[r], damageOf(state, c.damage), 'squadMine');
-    field.sureBlast = false;
-  }
-  if (c.chain[r]) {
-    const last = c.mines[r] - 1;
-    for (const m of run.mines) if (m.fuse < 0 && blown.some((s) => Math.abs(s - m.slot) === 1 || Math.abs(s - m.slot) === last)) m.fuse = c.chainSec;
-  }
-  run.mines = run.mines.filter((m) => m.left > 0);
-}
+// ─── 드론 떼 ───────────
 
-// ─── 긴급 냉각 (빙결 봉쇄) ───────────
-
-/** 대원이 다친 순간 둘레의 적을 얼린다. 언 적은 멈추고, 닿아도 해치지 않고, 피해를 더 받는다. 보스와 고정된 개체는 멈추지 않고 피해만 더 받는다 */
-function castFrost(state: RunState, run: SquadSkillRun, r: number): void {
-  if (!run.pending) return;
-  run.pending = false;
-  const c = SQUAD_SKILL.frost;
-  const p = state.player;
-  const near = inReach(state, p.x, p.y, c.radius[r], []);
-  if (near.length === 0) return; // 멀리서 맞았다: 얼릴 적이 없으면 아낀다
-  begin(state, run, p.x, p.y, c.radius[r]);
-  for (const e of near) {
-    enemyFx(e).frostLeft = c.sec[r];
-    stunEnemy(state, e, c.sec[r], true);
-  }
-}
-
-// ─── 일제 사격 (사격 통제) ───────────
-
-/** 표적의 급: 2 = 보스·지휘 개체·포획 대상, 1 = 정예와 몸이 단단한 특수 개체, 0 = 그 밖 */
-function threatOf(e: Enemy): 0 | 1 | 2 {
-  if (isChief(e)) return 2;
-  return e.variant === 'elite' || e.rival || e.role === 'controller' || e.role === 'trooper' || e.role === 'breaker' ? 1 : 0;
-}
-
-/** 쏠 수 있는 대원의 총 가운데 가장 먼 사거리. 쏠 대원이 없으면 0 */
-function gunReach(state: RunState): number {
-  let reach = 0;
-  for (const s of state.squad) if (s.state === 'active' && s.carrying < 0) reach = Math.max(reach, weaponRange(state, s));
-  return reach;
-}
-
-/**
- * 보스급은 처음 보이는 순간 쿨다운을 기다리지 않고 겨누고, 사거리 안에 있는 동안은 늘 먼저 겨눈다.
- * 그다음은 새로 나타난 정예와 특수 개체, 없으면 적이 많을 때 가장 단단한 적이다
- */
-function castDrill(state: RunState, run: SquadSkillRun, r: number): void {
+/** 적이 적은 쪽(분대의 등 뒤)에서 날아와 분대 둘레에 모였다가 하나씩 파고든다 */
+function castDrill(state: RunState, run: SquadSkillRun, r: number): Aim {
   const c = SQUAD_SKILL.drill;
-  const reach = gunReach(state);
-  if (reach === 0) return;
-  const near = inReach(state, state.player.x, state.player.y, reach, []);
-  let target: Enemy | null = null;
-  let best = -1;
-  for (const e of near) {
-    if (isWarded(e)) continue; // 흰빛 막에는 사격이 듣지 않는다. 막이 걷히면 겨눈다
-    const fresh = !run.aimed.includes(e.id);
-    const threat = threatOf(e);
-    if (run.cooldownLeft > 0 && !(threat === 2 && fresh)) continue;
-    const rank = threat === 1 && !fresh ? 0 : threat;
-    if (rank === 0 && near.length < c.count) continue;
-    if (rank < best || (rank === best && target && (e.maxHp < target.maxHp || (e.maxHp === target.maxHp && e.id > target.id)))) continue;
-    target = e;
-    best = rank;
+  const p = state.player;
+  const [front] = crowdAngles(state, p.x, p.y, c.range, 1);
+  const back = (front ?? 0) + Math.PI;
+  const from = openLength(state, p.x, p.y, back, state.walls ? c.fromIndoor : c.from);
+  const n = c.drones[r];
+  run.marked = [];
+  for (let slot = 0; slot < n; slot++) {
+    const row = Math.floor(slot / 6);
+    const side = state.walls ? 0 : ((slot % 6) - 2.5) * 26;
+    const d = from + row * (state.walls ? 0 : 34);
+    run.drones.push({ x: p.x + Math.cos(back) * d - Math.sin(back) * side, y: p.y + Math.sin(back) * d + Math.cos(back) * side, vx: 0, vy: 0, slot, rally: c.rally + slot * c.gap, left: c.lifeSec, target: null });
   }
-  if (!target) return;
-  run.aimed.push(target.id);
-  run.volley = { target, shot: 0, of: c.volleys[r], timer: c.gap };
-  begin(state, run, target.x, target.y, 0);
+  return { x: p.x + Math.cos(front ?? 0) * c.ring, y: p.y + Math.sin(front ?? 0) * c.ring, radius: c.ring };
 }
 
-/** 활동 중인 대원 모두가 한 표적에 맞춰 쏜다. 표적이 쓰러지면 그 자리에서 가까운 다음 적으로 옮겨 남은 횟수를 마저 쏜다. 쏠 대원이나 적이 없으면 그친다 */
-function updateVolley(state: RunState, run: SquadSkillRun, v: NonNullable<SquadSkillRun['volley']>, dt: number): void {
+/** 드론이 몇 대까지 몰려도 되는가 */
+function droneCap(e: Enemy): number {
   const c = SQUAD_SKILL.drill;
-  if (v.target.alive && isWarded(v.target)) return; // 도중에 막을 두르면 걷힐 때까지 기다린다
-  v.timer -= dt;
-  if (v.timer > 0) return;
-  const reach = gunReach(state);
-  let target: Enemy | null = reach > 0 && v.target.alive && !v.target.suppressed ? v.target : null;
-  if (!target && reach > 0) {
-    let bestSq = Infinity;
-    for (const e of inReach(state, state.player.x, state.player.y, reach, scratch)) {
-      const d = distSq(v.target.x, v.target.y, e.x, e.y);
-      if (d < bestSq && !isWarded(e)) [target, bestSq] = [e, d];
+  if (isChief(e)) return c.chiefMax;
+  return e.variant === 'elite' || e.kind === 'brute' || e.rival || e.role ? c.eliteMax : 1;
+}
+
+/** 드론의 표적: 보스급, 정예와 특수 개체, 무리 순서. 이미 몰린 적은 피하고, 무리에서는 서로 흩어진다 */
+function pickDroneTarget(state: RunState, run: SquadSkillRun, d: SupportDrone): Enemy | null {
+  const c = SQUAD_SKILL.drill;
+  const p = state.player;
+  let near = inReach(state, p.x, p.y, c.range, []);
+  if (near.length === 0) near = inReach(state, d.x, d.y, c.range, []);
+  let best: Enemy | null = null;
+  let bestScore = -Infinity;
+  for (const e of near) {
+    if (isWarded(e) || (state.walls && !sees(state, d, e))) continue;
+    const cap = droneCap(e);
+    if (run.marked.filter((id) => id === e.id).length >= cap) continue;
+    let crowd = 0;
+    for (const o of run.drones) {
+      if (o === d || !o.target?.alive || o.target === e) continue;
+      if (distSq(o.target.x, o.target.y, e.x, e.y) < (c.radius[run.rank - 1] * 1.2) ** 2) crowd++;
     }
+    const score = (cap === c.chiefMax ? 2000 : cap > 1 ? 1000 : 0) - crowd * 200 - Math.sqrt(distSq(p.x, p.y, e.x, e.y)) * 0.5;
+    if (score > bestScore) [best, bestScore] = [e, score];
   }
-  if (!target) {
-    run.volley = null;
+  return best;
+}
+
+function updateDrones(state: RunState, run: SquadSkillRun, r: number, dt: number): void {
+  const c = SQUAD_SKILL.drill;
+  const p = state.player;
+  const n = c.drones[r];
+  run.drones = run.drones.filter((d) => {
+    const [x0, y0] = [d.x, d.y];
+    if (d.rally > 0) {
+      d.rally -= dt;
+      // 분대 둘레를 천천히 도는 제자리로 모인다. 벽 속이면 분대 쪽으로 당긴다
+      const a = (d.slot / n) * TAU + state.time * 1.6;
+      const reach = Math.min(c.ring, openLength(state, p.x, p.y, a, c.ring));
+      const k = Math.min(1, dt * 5);
+      d.x += (p.x + Math.cos(a) * reach - d.x) * k;
+      d.y += (p.y + Math.sin(a) * reach - d.y) * k;
+    } else {
+      d.left -= dt;
+      if (!d.target?.alive || d.target.suppressed) {
+        d.target = pickDroneTarget(state, run, d) ?? nearestTo(state, d.x, d.y, c.range);
+        if (d.target) run.marked.push(d.target.id);
+      }
+      if (d.target) {
+        const [dx, dy] = [d.target.x - d.x, d.target.y - d.y];
+        const len = Math.hypot(dx, dy) || 1;
+        const go = Math.min(len, c.speed * dt);
+        d.x += (dx / len) * go;
+        d.y += (dy / len) * go;
+        if (len - go <= d.target.radius + 8) {
+          explode(state, run, d.x, d.y, c.radius[r], c.damage, c.push, 'drone');
+          return false;
+        }
+      }
+      if (d.left <= 0) {
+        explode(state, run, d.x, d.y, c.radius[r], c.damage, c.push, 'drone'); // 표적을 못 찾은 드론은 제자리에서 스스로 터진다
+        return false;
+      }
+    }
+    d.vx = (d.x - x0) / dt;
+    d.vy = (d.y - y0) / dt;
+    return true;
+  });
+}
+
+// ─── 무장 헬기 엄호 ───────────
+
+function castBreach(state: RunState, run: SquadSkillRun, r: number): Aim {
+  const c = SQUAD_SKILL.breach;
+  const p = state.player;
+  const [front] = crowdAngles(state, p.x, p.y, c.reach, 1);
+  const angle = front ?? 0;
+  const far = heliOrbit(state, angle) + (state.walls ? 0 : 520);
+  run.heli = { x: p.x + Math.cos(angle + Math.PI) * far, y: p.y + Math.sin(angle + Math.PI) * far, angle: angle + Math.PI, aim: angle, t: 0, end: c.arrive + c.sec[r], gunLeft: 0, rocketLeft: 0.4 };
+  return { x: p.x, y: p.y, radius: c.reach };
+}
+
+/** 분대에서 헬기까지의 거리. 실내에서는 작은 드론이 벽 안쪽에서 돈다 */
+function heliOrbit(state: RunState, a: number): number {
+  const c = SQUAD_SKILL.breach;
+  return state.walls ? openLength(state, state.player.x, state.player.y, a, c.orbitIndoor) : c.orbit;
+}
+
+function updateHeli(state: RunState, run: SquadSkillRun, h: SupportHeli, r: number, dt: number): void {
+  const c = SQUAD_SKILL.breach;
+  const p = state.player;
+  h.t += dt;
+  if (h.t >= h.end + c.leave) {
+    run.heli = null;
     return;
   }
-  v.target = target;
-  for (const s of state.squad) extraShot(state, s, target, { damageMul: c.damageMul, spreadMul: c.spreadMul, pierce: c.pierce, reach: true });
-  v.shot += 1;
-  v.timer += c.gap;
-  state.events.push({ type: 'squadVolley', tx: v.target.x, ty: v.target.y, shot: v.shot, of: v.of });
-  if (v.shot >= v.of) run.volley = null;
+  h.angle += c.spin * dt;
+  const leaving = h.t > h.end;
+  const orbit = heliOrbit(state, h.angle) + (leaving ? 700 * ((h.t - h.end) / c.leave) ** 2 : 0);
+  const k = Math.min(1, dt * (h.t < c.arrive ? 3.2 : 6));
+  h.x += (p.x + Math.cos(h.angle) * orbit - h.x) * k;
+  h.y += (p.y + Math.sin(h.angle) * orbit - h.y) * k;
+  if (h.t < c.arrive || leaving) return;
+  h.gunLeft -= dt;
+  h.rocketLeft -= dt;
+  if (h.gunLeft <= 0) {
+    // 분대에 가까운 적부터. 기총 줄마다 다른 적을 쏜다
+    const near = inReach(state, p.x, p.y, c.reach, []).sort((a, b) => distSq(p.x, p.y, a.x, a.y) - distSq(p.x, p.y, b.x, b.y) || a.id - b.id);
+    h.gunLeft = near.length > 0 ? h.gunLeft + c.gap : 0;
+    const damage = damageOf(state, c.damage);
+    for (let i = 0; i < c.streams[r] && near.length > 0; i++) {
+      // 앞쪽 열둘을 차례로 훑어 한 적에게만 몰리지 않는다
+      const t = near[(state.tick * 5 + i * 7) % Math.min(12, near.length)];
+      if (i === 0) h.aim = Math.atan2(t.y - h.y, t.x - h.x);
+      state.events.push({ type: 'squadGun', from: 'heli', x: h.x, y: h.y, tx: t.x, ty: t.y });
+      for (const e of inReach(state, t.x, t.y, c.radius, [])) {
+        hurt(state, run, e, damage, false);
+        if (e.alive) blastPush(state, e, t.x, t.y, c.radius, c.push);
+      }
+    }
+  }
+  if (c.rockets[r] > 0 && h.rocketLeft <= 0) {
+    const [at] = crowdSpots(state, 1, c.reach, c.rocketRadius);
+    h.rocketLeft = at ? c.rocketGap : 0.25;
+    for (let i = 0; at && i < c.rockets[r]; i++) {
+      const a = i * 2.399963;
+      const d = 52 * Math.sqrt(i / c.rockets[r]);
+      const spot = { x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d };
+      const left = c.rocketFly + i * 0.07;
+      run.bombs.push({ ...(open(state, spot) ? spot : at), left, total: left, radius: c.rocketRadius, damage: c.rocketDamage, push: c.push, src: 'rocket' });
+    }
+  }
+}
+
+// ─── 보급 투하 ───────────
+
+function castFrost(state: RunState, run: SquadSkillRun, r: number): Aim {
+  const c = SQUAD_SKILL.frost;
+  const p = state.player;
+  const n = c.crates[r];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i / n) * TAU;
+    const d = openLength(state, p.x, p.y, a, c.ring);
+    const total = c.fall + i * 0.25;
+    run.crates.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, left: total, total, rest: CRATE_REST });
+  }
+  return { x: run.crates[0].x, y: run.crates[0].y, radius: c.shock };
+}
+
+function updateCrates(state: RunState, run: SquadSkillRun, r: number, dt: number): void {
+  const c = SQUAD_SKILL.frost;
+  let first = run.crates.every((b) => b.left > 0);
+  for (const b of run.crates) {
+    if (b.left <= 0) {
+      b.rest -= dt;
+      continue;
+    }
+    b.left -= dt;
+    if (b.left > 0) continue;
+    b.left = 0;
+    explode(state, run, b.x, b.y, c.shock, c.damage, c.push, 'crate');
+    state.events.push({ type: 'squadSupply', x: b.x, y: b.y, first });
+    if (first) openSupply(state, run, r);
+    first = false;
+  }
+  run.crates = run.crates.filter((b) => b.rest > 0);
+}
+
+/** 전원의 탄창이 바로 차고, 가장 다친 대원부터 한 칸씩 낫는다 */
+function openSupply(state: RunState, run: SquadSkillRun, r: number): void {
+  const c = SQUAD_SKILL.frost;
+  run.supplyLeft = c.sec[r];
+  const men = state.squad.filter((s) => s.state === 'active');
+  for (const s of men) {
+    s.ammo = s.magazine;
+    s.reloading = false;
+    s.reloadQueued = false;
+    s.reloadLeft = 0;
+  }
+  const worst = men.filter((s) => s.hp < s.maxHp).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.index - b.index);
+  for (const s of worst.slice(0, c.heals[r])) healCells(state, s, 1);
+}
+
+// ─── 방어 진지 ───────────
+
+function castSapper(state: RunState, run: SquadSkillRun, r: number): Aim {
+  const c = SQUAD_SKILL.sapper;
+  const p = state.player;
+  const around = (n: number, d: number, turn: number): { x: number; y: number; slot: number }[] =>
+    Array.from({ length: n }, (_, slot) => {
+      const a = ((slot + turn) / n) * TAU - Math.PI / 2;
+      return { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, slot };
+    }).filter((at) => open(state, at));
+  const [front] = crowdAngles(state, p.x, p.y, c.gunReach, 1);
+  run.post = {
+    x: p.x,
+    y: p.y,
+    build: c.build,
+    left: c.lifeSec,
+    bags: around(c.bags[r], c.bagRing, 0.5).map(({ x, y }) => ({ x, y })),
+    mines: around(c.mines[r], c.ring, 0),
+    guns: Array.from({ length: c.guns[r] }, (_, i) => {
+      const a = (front ?? -Math.PI / 2) + (i / c.guns[r]) * TAU;
+      const d = openLength(state, p.x, p.y, a, c.gunRing);
+      return { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, aim: a, timer: i * 0.04, firing: false };
+    }),
+  };
+  return { x: p.x, y: p.y, radius: c.ring };
+}
+
+function updatePost(state: RunState, run: SquadSkillRun, post: SupportPost, dt: number): void {
+  const c = SQUAD_SKILL.sapper;
+  if (post.build > 0) {
+    post.build = Math.max(0, post.build - dt);
+    return;
+  }
+  post.left -= dt;
+  if (post.left <= 0) {
+    run.post = null;
+    return;
+  }
+  // 지뢰: 밟히면 터진다
+  post.mines = post.mines.filter((m) => {
+    if (inReach(state, m.x, m.y, c.trigger, scratch).length === 0) return true;
+    explode(state, run, m.x, m.y, c.radius, c.damage, c.push, 'mine');
+    return false;
+  });
+  // 모래주머니: 적탄을 막고, 넘어오는 적을 늦춘다
+  for (const shot of state.enemyShots) if (shot.alive && post.bags.some((b) => distSq(b.x, b.y, shot.x, shot.y) < (c.bagRadius + shot.radius) ** 2)) shot.alive = false;
+  for (const e of inReach(state, post.x, post.y, c.bagRing + c.bagRadius, scratch)) if (distSq(post.x, post.y, e.x, e.y) > (c.bagRing - c.bagRadius) ** 2) applyMgSlow(e, c.slow);
+  // 거치대: 저마다 가까운 적을 쏜다
+  const damage = damageOf(state, c.gunDamage);
+  for (const g of post.guns) {
+    g.timer -= dt;
+    if (g.timer > 0) continue;
+    const t = nearestTo(state, g.x, g.y, c.gunReach);
+    g.firing = t !== null;
+    g.timer = t ? g.timer + c.gunGap : 0.1;
+    if (!t) continue;
+    g.aim = Math.atan2(t.y - g.y, t.x - g.x);
+    state.events.push({ type: 'squadGun', from: 'post', x: g.x, y: g.y, tx: t.x, ty: t.y });
+    for (const e of inReach(state, t.x, t.y, c.gunRadius, [])) hurt(state, run, e, damage, false);
+  }
 }
 
 // ─── 다른 규칙이 부르는 것 ───────────
 
-/** 분대 레벨이 올랐다 (shift.ts). 전술을 고르는 레벨이면 고른 직후 방전 폭풍이 나간다. 쿨다운 중이면 끝날 때까지 하나만 기억한다 */
-export function onSkillLevelUp(state: RunState): void {
-  if (state.squadSkill?.id === 'storm' && state.shift!.level % SHIFT.level.tacticEvery === 0) call(state.squadSkill);
-}
-
 /** 대원의 칸이 닳거나 보호막이 깨졌다 (healthCells.ts, squad.ts) */
 export function onSkillHurt(state: RunState): void {
-  if (state.squadSkill?.id === 'frost') call(state.squadSkill);
+  if (state.squadSkill?.id === 'frost') state.squadSkill.hurt = true;
 }
 
-/** 다음 틱에 바로 판정하게 한다 */
-function call(run: SquadSkillRun): void {
-  run.pending = true;
-  run.checkLeft = 0;
+/** 보급: 장전 없이 쏘는 중인가 (weapons.ts shoot) */
+export function supplyOn(state: RunState): boolean {
+  return (state.squadSkill?.supplyLeft ?? 0) > 0;
 }
 
-/** 긴급 냉각에 언 적이 받는 피해 배율 (abilities.ts enemyDamageTakenMul) */
-export function skillDamageMul(e: Enemy): number {
-  return (e.fx?.frostLeft ?? 0) > 0 ? SQUAD_SKILL.frost.damageTaken : 1;
+/** 보급: 발사 간격 배율 (weapons.ts) */
+export function supplyCooldownMul(state: RunState): number {
+  return supplyOn(state) ? SQUAD_SKILL.frost.cooldownMul : 1;
+}
+
+/** 보급 3단계: 탄이 더 뚫는 적 수 (weapons.ts fireAt) */
+export function supplyPierce(state: RunState): number {
+  return supplyOn(state) ? SQUAD_SKILL.frost.pierce[state.squadSkill!.rank - 1] : 0;
 }

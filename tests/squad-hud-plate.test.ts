@@ -26,7 +26,7 @@ describe('분대 이름판', () => {
     run.cooldownLeft = run.cooldownMax / 4;
     const m = squadPlateModel(s)!;
     expect(m).toMatchObject({ name: '1분대', emblem: 'ring', color: '#58b8ff', level: 7, elite: false });
-    expect(m.skill).toMatchObject({ id: 'battery', name: '이동 탄막 Ⅲ', rank: 3, uses: 0 });
+    expect(m.skill).toMatchObject({ id: 'battery', name: '포병 사격 Ⅲ', rank: 3, uses: 0 });
     expect(m.skill!.ready).toBeCloseTo(0.75);
     run.cooldownLeft = 0;
     expect(squadPlateModel(s)!.skill!.ready).toBe(1);

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
-import { SQUAD_SKILL, type SquadSpecialtyId } from '../src/content/squadSpecialties';
+import { type SquadSpecialtyId } from '../src/content/squadSpecialties';
 import { TACTIC_IDS } from '../src/content/survivorShift';
 import { hasteSquad, squadFxSpeedMul } from '../src/simulation/abilities';
 import { createBreaker } from '../src/simulation/breakers';
@@ -185,15 +185,16 @@ describe('흰빛 막을 두른 보스 (20번)', () => {
     return b;
   };
 
-  it('일제 사격은 막이 걷히기를 기다렸다가 처음 보는 보스로 겨눈다', () => {
+  it('드론 떼는 막이 걷히기를 기다렸다가 처음 보는 보스에게 몰린다', () => {
     const s = field(three(), {}, 'drill');
     const b = warded(s);
     play(s, 0.05);
     castNow(s);
-    expect(count(play(s, 2.5), 'squadSkill')).toBe(0);
+    expect(count(play(s, 2.8), 'squadSkill')).toBe(0);
     play(s, 1);
     expect(s.squadSkill!.uses).toBe(1);
-    expect(s.squadSkill!.volley!.target).toBe(b);
+    play(s, 1);
+    expect(s.squadSkill!.drones.some((d) => d.target === b)).toBe(true);
   });
 
   it('정신 파열은 막이 있는 보스에게 쓰지 않는다', () => {
@@ -203,24 +204,6 @@ describe('흰빛 막을 두른 보스 (20번)', () => {
     const { hp } = b;
     expect(count(play(s, 1), 'psiCast')).toBe(1);
     expect(b.hp).toBeLessThan(hp);
-  });
-});
-
-describe('일제 사격 도중에 나타난 보스급 (21번)', () => {
-  it('쏘던 사격을 마친 뒤에 새 보스급을 겨눈다. 셋이 함께 나와도 저마다 끝까지 맞는다', () => {
-    const s = field(three(), {}, 'drill');
-    foe(s, 150, 0, { elite: 'commander' as never });
-    play(s, 0.05);
-    castNow(s);
-    const evs = play(s, 1);
-    expect(count(evs, 'squadSkill')).toBe(1);
-    for (const [x, y] of [[0, 150], [-150, 0]]) foe(s, x, y, { elite: 'commander' as never });
-    evs.push(...play(s, 8));
-    const { volleys } = SQUAD_SKILL.drill;
-    const shots = evs.flatMap((e) => (e.type === 'squadVolley' ? [`${Math.round(e.tx - s.player.x)},${Math.round(e.ty - s.player.y)}`] : []));
-    expect(count(evs, 'squadSkill')).toBe(3);
-    expect(shots).toHaveLength(volleys[2] * 3);
-    expect(new Set(shots).size).toBe(3);
   });
 });
 
