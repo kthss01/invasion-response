@@ -401,8 +401,8 @@ export class KitFx {
       ctx.fillRect(snapPx(o.x) - PX * 3, snapPx(cy) - PX, PX * 6, PX * 2);
       ctx.fillRect(snapPx(o.x) - PX, snapPx(cy) - PX * 3, PX * 2, PX * 6);
     }
-    // 무리의 머리 사이에서 도드라지게 하는 받침
-    drawBeacon(ctx, x, y, d.slot > 0 ? 'fight' : 'medic', at, calm);
+    // 무리의 머리 사이에서 도드라지게 하는 받침. 대원 위에 떠 있을 때는 몸을 가리므로 깔지 않는다
+    if (!overSquad(state, x, y)) drawBeacon(ctx, x, y, d.slot > 0 ? 'fight' : 'medic', at, calm);
     // 몸: 0번은 초록 십자(의무), 나머지는 빨간 눈(전투)
     const fold = Math.floor(at * 20 + d.slot) % 2 === 1;
     const fight = d.slot > 0;
@@ -420,6 +420,12 @@ export class KitFx {
   counts() {
     return { tracers: this.tracers.length, lobs: this.lobs.length, fans: this.fans.length, pops: this.pops.length };
   }
+}
+
+/** 드론의 받침(54×34)이 대원의 몸에 걸치는가 */
+function overSquad(state: RunState, x: number, y: number): boolean {
+  for (const s of state.squad) if (Math.abs(s.x - x) < 27 + s.radius && Math.abs(s.y - y) < 17 + s.radius) return true;
+  return false;
 }
 
 // ─── 기술병: 포탑 ───

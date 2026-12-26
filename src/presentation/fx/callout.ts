@@ -31,8 +31,8 @@ interface Shown extends Callout {
   total: number;
 }
 
-/** 동시 상한과 간격(초) [잠정]. bigSec = 분대 스킬·지휘 명령이 떠 있는 시간 */
-export const CALLOUT = { plates: 2, icons: 3, emblems: 4, emblemSec: 1.3, keyGap: 6, ownerGap: 1.5, plateSec: 1.4, bigSec: 2.2, iconSec: 1 } as const;
+/** 동시 상한과 간격(초) [잠정]. bigSec = 분대 스킬·지휘 명령이 떠 있는 시간, emblemHold = 큰 스킬의 표식이 이 비율만큼 남을 때까지는 작은 스킬에 밀리지 않는다 */
+export const CALLOUT = { plates: 2, icons: 3, emblems: 4, emblemSec: 1.3, emblemHold: 0.35, keyGap: 6, ownerGap: 1.5, plateSec: 1.4, bigSec: 2.2, iconSec: 1 } as const;
 
 function tick<K>(map: Map<K, number>, dt: number): void {
   for (const [k, v] of map) if (v <= dt) map.delete(k); else map.set(k, v - dt);
@@ -190,23 +190,27 @@ function bakePlate(text: string, color: string, icon: HTMLCanvasElement | null, 
 function bakeEmblem(icon: string | undefined, classId: ShowClass, text: string | undefined, color: string): Baked {
   const em = skillEmblem(icon, classId);
   if (!text) return em;
-  const font = `900 14px ${FONT}`;
+  // 어두운 판에 밝은 글: 밝은 병과 색 위의 가는 검은 획은 끊겨 보인다. 크기는 정수, 폭은 짝수로 맞춰 획이 어긋나지 않게 한다
+  const font = `900 15px ${FONT}`;
   const probe = canvas(4, 4).x;
   probe.font = font;
-  const w = Math.max(em.w, Math.ceil(probe.measureText(text).width) + 14);
-  const label = 20;
+  const tw = Math.ceil((probe.measureText(text).width + 16) / 2) * 2;
+  const w = Math.max(em.w, tw);
+  const label = 22;
   const { c, x } = canvas(w, em.h + label);
   x.drawImage(em.c, (w - em.w) / 2, label, em.w, em.h);
-  const tw = Math.ceil(probe.measureText(text).width) + 14;
+  const left = (w - tw) / 2;
   x.fillStyle = INK;
-  chip(x, (w - tw) / 2, 0, tw, label, 3);
+  chip(x, left, 0, tw, label, 3);
   x.fillStyle = color;
-  chip(x, (w - tw) / 2 + 1.5, 1.5, tw - 3, label - 3, 2);
+  chip(x, left + 1, 1, tw - 2, label - 2, 2);
+  x.fillStyle = BG;
+  chip(x, left + 3, 3, tw - 6, label - 6, 1);
   x.font = font;
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillStyle = INK;
-  x.fillText(text, w / 2, label / 2 + 0.5);
+  x.fillStyle = '#f4f8ff';
+  x.fillText(text, w / 2, label / 2 + 1);
   return { c, w, h: em.h + label };
 }
 
@@ -311,8 +315,9 @@ export class Callouts {
     return true;
   }
 
-  /** 새 행동의 표식: 대원마다 하나. 같은 대원의 앞선 표식과 작은 아이콘을 밀어내고, 넷이 넘으면 가장 오래된 것을 거둔다 */
+  /** 새 행동의 표식: 대원마다 하나. 같은 대원의 앞선 표식과 작은 아이콘을 밀어내지만, 이름이 붙은 큰 스킬은 갓 뜬 동안 작은 스킬에 밀리지 않는다. 넷이 넘으면 가장 오래된 것을 거둔다 */
   private pushEmblem(c: Callout): boolean {
+    if (this.items.some((it) => it.emblem && it.index === c.index && it.rank > c.rank && it.left > it.total * CALLOUT.emblemHold)) return false;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       if (it.rank < 3 && it.index === c.index) this.items.splice(i, 1);

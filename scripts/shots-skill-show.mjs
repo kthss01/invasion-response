@@ -91,7 +91,7 @@ function setup({ count, wait }) {
 }
 
 async function scene(page, id, wait) {
-  await page.waitForSelector('.title-screen:not(.hidden) .menu-btn');
+  await page.waitForSelector('.title-screen:not(.hidden) .menu-btn', { timeout: 10000 });
   await page.locator('[data-menu="sandbox"]').click();
   await page.waitForSelector('.sandbox-screen:not(.hidden) [data-scenario]');
   await page.locator(`[data-scenario="class-${id}"]`).click();

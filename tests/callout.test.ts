@@ -49,6 +49,8 @@ describe('능력 이름표', () => {
     expect(keys(c)).toEqual(['a', 'b', 'mark:0']);
     expect(c.push(act('breath:0', 0, 2))).toBe(true); // 이어 나간 행동이 앞선 표식을 바꾼다 (전에는 대원 간격에 막혔다)
     expect(keys(c)).toEqual(['a', 'b', 'breath:0']);
+    expect(c.push(act('guard:0', 0))).toBe(false); // 이름이 붙은 큰 스킬은 갓 뜬 동안 작은 스킬에 밀리지 않는다
+    expect(keys(c)).toEqual(['a', 'b', 'breath:0']);
     expect(c.push(icon('late', 0))).toBe(false); // 표식이 뜬 대원의 작은 아이콘은 잠시 쉰다
     for (let i = 1; i <= CALLOUT.emblems; i++) {
       c.update(0.01);
