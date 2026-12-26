@@ -259,7 +259,7 @@ export function buildDebrief(
   return {
     missionTitle: mission.title,
     // 격추로 생긴 작전은 어디서 온 것인지가 종류보다 먼저다 (지구본의 핀·브리핑 머리와 같은 이름)
-    missionKind: mission.origin === 'crash' || mission.origin === 'debris' ? ORIGIN_NAMES[mission.origin] : MISSION_KIND_NAMES[mission.kind],
+    missionKind: mission.origin === 'crash' || mission.origin === 'debris' || mission.origin === 'grounded' ? ORIGIN_NAMES[mission.origin] : MISSION_KIND_NAMES[mission.kind],
     region: mission.region,
     outcome: report.outcome,
     timeSec: report.timeSec,

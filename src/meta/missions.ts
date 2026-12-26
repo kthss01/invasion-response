@@ -155,7 +155,7 @@ export function launchThreat(c: CampaignState, offer: MissionOffer): number {
 /** 미션 성공 시 더 받는 확장 재료 (일반 미션: 종류별 기본값 × 난이도). 스토리 미션의 보장 노획물은 StoryMissionDef.storyLoot */
 export function missionExtraRewards(offer: MissionOffer): ResourceBag {
   if (offer.story) return {};
-  if (offer.origin === 'crash' || offer.origin === 'landed' || offer.origin === 'debris') return crashSalvage(offer);
+  if (offer.origin === 'crash' || offer.origin === 'landed' || offer.origin === 'debris' || offer.origin === 'grounded') return crashSalvage(offer);
   if (offer.origin === 'supply' || offer.origin === 'salvage') return { ...RESOURCE_MISSION.extra[offer.origin] };
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(GENERAL_EXTRA_REWARDS[offer.kind])) {

@@ -261,6 +261,12 @@ export const AIR_MISSILES: Record<string, AirMissileDef> = {
 /** 마지막 일격이면 모선이 공중에서 부서지는 무기 [잠정]: 미사일 모두. 나머지(주무장)는 형체를 지킨 채 떨어뜨린다 (src/air/crash.ts fallKind) */
 export const AIR_BREAKUP_WEAPONS: ReadonlySet<string> = new Set(Object.keys(AIR_MISSILES));
 
+/**
+ * 미사일이 아닌 무장으로 끝냈을 때 형체를 온전히 지킨 채 내려앉을 확률 [잠정] (19 문서 12.3절, 결정 120).
+ * 전자 교란포는 계통을 끊어 떨어뜨리므로 더 잦다. 나머지는 추락한다. 캠페인의 첫 격추는 언제나 추락이다
+ */
+export const AIR_LANDING_CHANCE = { base: 0.25, weapons: { 'air-disruptor': 0.5 } as Readonly<Record<string, number>> } as const;
+
 /** 기본 지급 미사일 */
 export const DEFAULT_AIR_MISSILE = 'air-missile';
 

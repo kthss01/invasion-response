@@ -2,7 +2,9 @@
 // 시각과 남은 시간만 바뀌면 updateLive 로 그 글자만 고친다(전체 다시 그리기 없음, model.structureKey 참고).
 // 화면 톤은 현장 작전 단말기(style.css)를 따르고, 카툰 느낌(굵은 외곽선·통통한 버튼·밝은 색)은 command.css 에 둔다.
 // 원작 지휘 화면의 배치·배색·아이콘은 모사하지 않는다(04 문서 7.1).
+import { CRASH_GOAL } from '../../content/crashMission';
 import { DEBRIS_GOAL } from '../../content/debrisMission';
+import { LANDING_GOAL } from '../../content/landingMission';
 import { EMBLEM, type IconId } from './icons';
 import {
   CATEGORY_META,
@@ -456,13 +458,16 @@ function covPips(covered: number, total: number): HTMLElement {
   return pips;
 }
 
+/** 떨어진 비행체의 작전은 종류(회수·돌입)보다 자세한 목표를 적는다 */
+const SITE_GOALS: Partial<Record<MissionOrigin, string>> = { debris: `회수 — ${DEBRIS_GOAL}`, crash: `회수 — ${CRASH_GOAL}`, grounded: `강습 — ${LANDING_GOAL}` };
+
 /** 지도 아래 한 줄: 범례(작전 종류 모양·공포 색) + 권역 위성 현황 + 전 지구 요약 */
 function mapFooter(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks): HTMLElement {
   const foot = el('div', 'map-foot');
   const lg = el('div', 'geo-legend');
   for (const cat of CATEGORY_ORDER) {
     const item = el('span', `lg-item lg-cat cat-${cat}`, undefined, { 'data-legend': cat });
-    item.append(pinMark(cat, cat === 'ufo' ? icon('ufo', 1) : cat === 'story' ? '★' : cat === 'crash' ? '추' : cat === 'debris' ? '잔' : cat === 'supply' ? '자' : cat === 'general' ? '!' : '', undefined, 'pin-mark lg-mark'), el('small', undefined, CATEGORY_META[cat].label));
+    item.append(pinMark(cat, cat === 'ufo' ? icon('ufo', 1) : cat === 'story' ? '★' : cat === 'crash' ? '추' : cat === 'debris' ? '잔' : cat === 'grounded' ? '불' : cat === 'supply' ? '자' : cat === 'general' ? '!' : '', undefined, 'pin-mark lg-mark'), el('small', undefined, CATEGORY_META[cat].label));
     lg.append(item);
   }
   const sw = el('span', 'lg-item lg-panic');
@@ -569,7 +574,7 @@ function missionBrief(vm: CommandViewModel, p: MissionPinView, cb: CommandCallba
   body.append(
     factList([
       ['지역', p.site ? `${where} — ${p.site}` : where],
-      ['목표', p.origin === 'debris' ? `회수 — ${DEBRIS_GOAL}` : KIND_OBJECTIVES[p.kind]],
+      ['목표', SITE_GOALS[p.origin] ?? KIND_OBJECTIVES[p.kind]],
       ['위험도', riskPips(p.difficulty)],
       ['남은 시간', p.hoursLeft === null ? '시한 없음' : formatRemaining(p.hoursLeft), p.hoursLeft !== null && p.hoursLeft <= URGENT_HOURS ? 'bad' : ''],
     ]),

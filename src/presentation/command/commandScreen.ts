@@ -91,6 +91,7 @@ const ALERT_SOUND: Partial<Record<CommandAlertType, string>> = {
   terror: 'alarm_mission',
   crashSite: 'alarm_mission',
   debrisSite: 'alarm_mission',
+  landingSite: 'alarm_mission',
   councilMission: 'alarm_mission',
   storyMission: 'alarm_mission',
   resourceMission: 'alarm_mission',

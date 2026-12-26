@@ -178,7 +178,7 @@ const mapBox = await ev(() => {
 });
 check('지도: 패널 높이 85% 이상·핀이 지도 안·겹침 없음', mapBox.fill > 0.85 && mapBox.inside && mapBox.overlaps === 0 && mapBox.pins >= 1, JSON.stringify(mapBox));
 
-check('작전 종류 표식: 스토리 별·추락지 세모 (범례 7종, 잔해 포함)', (await page.locator('.geo-pin[data-cat="story"] .shape-star').count()) === 1 && (await page.locator('.geo-pin[data-cat="crash"] .shape-triangle').count()) === 1 && (await page.locator('.lg-cat').count()) === 7 && (await page.locator('.lg-cat[data-legend="debris"]').count()) === 1);
+check('작전 종류 표식: 스토리 별·추락지 세모 (범례 8종, 잔해·불시착 포함)', (await page.locator('.geo-pin[data-cat="story"] .shape-star').count()) === 1 && (await page.locator('.geo-pin[data-cat="crash"] .shape-triangle').count()) === 1 && (await page.locator('.lg-cat').count()) === 8 && (await page.locator('.lg-cat[data-legend="debris"]').count()) === 1 && (await page.locator('.lg-cat[data-legend="grounded"]').count()) === 1);
 check('지휘소: 시계 1개월 차 3일 08:00', (await page.locator('[data-live="date"]').textContent()).includes('1개월 차 · 3일') && (await page.locator('[data-live="time"]').textContent()) === '08:00');
 const mapLit = await ev(() => {
   const c = document.querySelector('.geo-canvas');

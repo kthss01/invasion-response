@@ -42,7 +42,11 @@ export function createWalls(layout: InteriorLayout): WallsState {
 
 /** 이 출격의 실내 맵. 출격 입력에 담긴 맵(기지 방어전)이 먼저고, 없으면 작전 정의가 고른 맵을 시드로 만든다 */
 export function resolveInterior(launch: RunLaunch, chapter: ChapterDef, seed: number): InteriorLayout | null {
-  return launch.interior ?? (chapter.interior ? INTERIORS[chapter.interior](seed) : null);
+  if (launch.interior || !chapter.interior) return launch.interior ?? null;
+  const layout = INTERIORS[chapter.interior](seed);
+  // 착륙지 돌입도 비행체 등급의 색을 따른다
+  if (!layout.ufoClass && launch.mission.ufoClass) layout.ufoClass = launch.mission.ufoClass;
+  return layout;
 }
 
 /** 적이 분대 대신 향할 목적지를 등록한다. 적에게 goal 이름을 주면 그 길을 따른다 */

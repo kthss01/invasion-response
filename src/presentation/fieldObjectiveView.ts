@@ -127,9 +127,14 @@ const CONSOLE = ['raidConsole0', 'raidConsole1', 'raidConsole2'] as const;
 
 /** 비행체 돌입: 제어반과 머무는 구역. 켜짐 → 끄는 중(심이 뽑혀 올라오고 화면이 하나씩 고꾸라진다) → 꺼짐 */
 function drawRaidUnder(ctx: CanvasRenderingContext2D, o: RaidObjectiveState, time: number, inView: (p: { x: number; y: number }) => boolean): void {
+  const hatch = o.hatch;
+  if (hatch && !hatch.done && inView(hatch)) {
+    drawHoldZone(ctx, hatch, o.def.hatch!.holdRadius, GOAL, time);
+    drawIcon(ctx, 'target', hatch.x, hatch.y - 30);
+  }
   for (const c of o.consoles) {
     if (!inView(c)) continue;
-    if (!c.done) drawHoldZone(ctx, c, o.def.holdRadius, GOAL, time);
+    if (!c.done && (!hatch || hatch.done)) drawHoldZone(ctx, c, o.def.holdRadius, GOAL, time);
     const cutting = c.ticks > 0;
     drawModel(ctx, c.done ? 'raidConsoleOff' : CONSOLE[cutting ? (holdFrac(c) < 0.5 ? 1 : 2) : 0], c.x, c.y, time, cutting ? 2 : 1, 1);
     if (!c.done) drawIcon(ctx, 'target', c.x, c.y - 66);

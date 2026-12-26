@@ -180,7 +180,8 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
       if (o.leader) {
         // 미니맵의 지휘 개체 표식(fieldMarkers)과 겹치지 않게 여기서만 낸다
         if (!o.leaderDown) out.push({ kind: 'commander', x: o.leader.x, y: o.leader.y, label: ELITE_NAME, guide: target });
-      } else for (const c of o.consoles) if (!c.done) out.push({ kind: 'node', x: c.x, y: c.y, label: '제어반', guide: target });
+      } else if (o.hatch && !o.hatch.done) out.push({ kind: 'node', x: o.hatch.x, y: o.hatch.y, label: '출입구', guide: target });
+      else for (const c of o.consoles) if (!c.done) out.push({ kind: 'node', x: c.x, y: c.y, label: '제어반', guide: target });
       break;
     default:
       assertNever(o);

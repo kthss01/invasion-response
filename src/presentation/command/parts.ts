@@ -39,6 +39,7 @@ export const PIN_GLYPH: Record<MissionOrigin, string> = {
   terror: '테',
   crash: '추',
   debris: '잔',
+  grounded: '불',
   landed: '착',
   council: '협',
   alienBase: '거',

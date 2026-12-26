@@ -180,7 +180,7 @@ export class AirAudioDirector {
         case 'bossCrashed':
           // 지면 충돌: 추락음을 끊고 큰 충돌·땅울림
           stops.push(FALL_KEY);
-          out.push({ id: 'mothership_impact', ...pan(ev.x) });
+          out.push({ id: 'mothership_impact', ...(ev.soft ? { gain: 0.55, rate: 0.85 } : {}), ...pan(ev.x) }); // 불시착은 터지지 않아 작고 낮다
           this.crashStart = -1;
           break;
         case 'crashSkipped':

@@ -77,6 +77,7 @@ type PlaceInput = Pick<MissionOffer, 'story' | 'chapterId' | 'origin' | 'region'
 export function placeForMission(m: PlaceInput, seed: number): PlaceId {
   if (m.story && m.chapterId && CHAPTER_PLACES[m.chapterId]) return CHAPTER_PLACES[m.chapterId];
   if (m.origin === 'crash' || m.origin === 'debris') return m.origin;
+  if (m.origin === 'grounded') return 'crash'; // 바닥은 실내 맵이 그린다. 환경음과 표시가 쓰는 장소
   if (m.origin === 'landed') return 'farmland'; // 외딴 농지에 내려앉은 비행체 (눌린 원형 무늬)
   // region 은 "지역 · 현장명" 또는 현장명이다
   const site = REGIONS.find((r) => m.region.endsWith(r.name));

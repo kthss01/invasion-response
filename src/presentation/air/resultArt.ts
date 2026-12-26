@@ -7,9 +7,10 @@ import { hash } from './airPixels';
 /**
  * crash 연기를 끌며 언덕 너머로 떨어지는 선체 / breakup 밤하늘에서 갈라져 흩어지는 조각 /
  * escaped 멀어지는 모선 / aborted 기지로 돌아서는 요격기 / lost 불붙은 요격기와 낙하산 /
- * crashSite 땅에 박힌 선체 (지상) / debrisField 들판에 흩어진 조각 (지상)
+ * crashSite 땅에 박힌 선체 (지상) / debrisField 들판에 흩어진 조각 (지상) /
+ * landing 낮게 미끄러져 내려앉는 온전한 선체 / landingSite 숲 사이에 내려앉아 불을 켠 선체 (지상)
  */
-export type ResultArtKind = 'crash' | 'breakup' | 'escaped' | 'aborted' | 'lost' | 'crashSite' | 'debrisField';
+export type ResultArtKind = 'crash' | 'breakup' | 'escaped' | 'aborted' | 'lost' | 'crashSite' | 'debrisField' | 'landing' | 'landingSite';
 
 export interface ArtImage {
   w: number;
@@ -431,7 +432,32 @@ function debrisField(p: Pic): void {
   p.rect(bx - 1, by - 1, 2, 2, SHELL.light);
 }
 
-const SCENES: Record<ResultArtKind, (p: Pic) => void> = { crash, breakup, escaped, aborted, lost, crashSite, debrisField };
+/** 불시착: 터지지 않은 선체가 낮은 각도로 땅을 긁으며 내려앉는다 */
+function landing(p: Pic): void {
+  const horizon = Math.round(p.h * 0.5);
+  field(p, horizon, 11);
+  const x = p.w * 0.6;
+  const y = p.h * 0.6;
+  // 뒤로 길게 이는 흙먼지
+  smokeTrail(p, x - 20, y + 9, p.w * 0.06, y + 13, 5, 2.4, 6, 3);
+  p.disc(x + 3, y + 11, 26, 4, 0x070a0c, 0.7);
+  saucer(p, x, y, 23, -0.12, true);
+}
+
+/** 불시착한 자리: 온전한 선체가 불을 켠 채 앉아 있고 승강구에서 빛이 샌다 */
+function landingSite(p: Pic): void {
+  const horizon = Math.round(p.h * 0.38);
+  field(p, horizon, 5);
+  const x = p.w * 0.55;
+  const y = p.h * 0.56;
+  p.disc(x + 4, y + 11, 34, 7, 0x070a0c, 0.7);
+  saucer(p, x, y, 28, 0, true);
+  p.disc(x - 2, y + 18, 11, 3, 0x27401f, 0.5);
+  p.rect(x - 5, y + 8, 7, 7, SHELL.edge);
+  p.rect(x - 4, y + 9, 5, 6, SHELL.light);
+}
+
+const SCENES: Record<ResultArtKind, (p: Pic) => void> = { crash, breakup, escaped, aborted, lost, crashSite, debrisField, landing, landingSite };
 
 export function renderResultArt(kind: ResultArtKind, w: number, h = RESULT_ART_H): ArtImage {
   const p = new Pic(Math.max(96, Math.round(w)), h);
@@ -460,14 +486,18 @@ function artCanvas(img: ArtImage, className: string): HTMLCanvasElement {
   return canvas;
 }
 
-/** 작전 표식 (16×16): 추락지 = 땅에 박힌 선체, 잔해 지대 = 흩어진 세 조각 */
-export function renderOpIcon(kind: 'crash' | 'debris'): ArtImage {
+/** 작전 표식 (16×16): 추락지 = 땅에 박힌 선체, 잔해 지대 = 흩어진 세 조각, 불시착 = 온전한 선체와 열린 승강구 */
+export function renderOpIcon(kind: 'crash' | 'debris' | 'grounded'): ArtImage {
   const p = new Pic(18, 18);
   if (kind === 'crash') {
     p.disc(9, 14, 8, 2.4, 0x2f2821);
     saucer(p, 8, 10, 7, 0.45, false);
     flame(p, 5, 4, 2.2, 3);
     p.disc(12, 14, 5, 1.6, 0x241d18);
+  } else if (kind === 'grounded') {
+    p.disc(9, 14, 8, 2.2, 0x070a0c);
+    saucer(p, 9, 9, 7, 0, true);
+    p.rect(7, 12, 3, 4, SHELL.light);
   } else {
     shard(p, 5, 6, 3.6, 4.2, true);
     shard(p, 13, 8, 3, 5.4, false);
@@ -479,7 +509,7 @@ export function renderOpIcon(kind: 'crash' | 'debris'): ArtImage {
   return { w: p.w, h: p.h, data: p.data };
 }
 
-export function opIconCanvas(kind: 'crash' | 'debris'): HTMLCanvasElement {
+export function opIconCanvas(kind: 'crash' | 'debris' | 'grounded'): HTMLCanvasElement {
   const canvas = artCanvas(renderOpIcon(kind), 'op-icon');
   canvas.setAttribute('aria-hidden', 'true');
   return canvas;

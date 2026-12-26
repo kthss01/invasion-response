@@ -246,7 +246,7 @@ function storyChapter(m: CampaignState['missions'][number]): number | undefined 
  */
 function missionPinRegion(c: CampaignState, m: CampaignState['missions'][number]): RegionId {
   if (m.regionId) return m.regionId;
-  if (m.origin === 'crash' || m.origin === 'debris') return STRATEGY_REGIONS[hashOf(m.id) % STRATEGY_REGIONS.length].id;
+  if (m.origin === 'crash' || m.origin === 'debris' || m.origin === 'grounded') return STRATEGY_REGIONS[hashOf(m.id) % STRATEGY_REGIONS.length].id;
   if (m.story) {
     const plan = assignStoryRegions(c.seed, c.strategy.hqRegion, STRATEGY_REGIONS, STORY_MISSIONS.length);
     return plan[(storyChapter(m) ?? 1) - 1] ?? c.strategy.hqRegion;
@@ -362,7 +362,7 @@ export function pruneAlerts(c: CampaignState, clock: CommandClock): void {
 }
 
 /** 작전(또는 납치 묶음) 하나가 걸린 카드 종류. 그 작전이 사라지면 카드도 지운다 */
-const MISSION_CARDS: ReadonlySet<AlertView['type']> = new Set(['abduction', 'terror', 'councilMission', 'ufoLanded', 'resourceMission', 'rescueMission', 'storyMission', 'crashSite', 'debrisSite']);
+const MISSION_CARDS: ReadonlySet<AlertView['type']> = new Set(['abduction', 'terror', 'councilMission', 'ufoLanded', 'resourceMission', 'rescueMission', 'storyMission', 'crashSite', 'debrisSite', 'landingSite']);
 
 /** 기체별 귀환 문구 (순수 함수, 테스트용): 편대면 처치와 모선 피해 몫도 붙인다 (결정 56) */
 export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
@@ -375,16 +375,23 @@ export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
   return lines;
 }
 
+/** 격추한 비행체의 지상 상황 카드: 추락, 공중 폭파(미사일), 불시착 */
+const AIR_SITE_CARD = {
+  crash: { type: 'crashSite', title: '비행체 격추 — 추락지 확인', text: '회수 작전을 작전실에서 고를 수 있다.' },
+  debris: { type: 'debrisSite', title: '비행체 공중 폭파 — 잔해 지대 확인', text: '흩어진 조각을 거두는 작전을 작전실에서 고를 수 있다. 추락지보다 합금은 많고 부품은 적다.' },
+  grounded: { type: 'landingSite', title: '비행체 불시착 — 승무원 생존', text: '거의 온전하게 내려앉았다. 출입구를 열고 들어가는 강습 작전이다. 추락지보다 위험하지만 합금이 많고 부품이 온전하다.' },
+} as const;
+
 /** 공중전 결과 → 사건 카드 */
 export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
   const id = `alert-${clock.nextAlertId++}`;
   if (d.crashMission) {
-    const debris = d.crashMission.origin === 'debris'; // 미사일로 끝내 공중에서 폭파했다
+    const site = AIR_SITE_CARD[d.crashMission.origin === 'debris' || d.crashMission.origin === 'grounded' ? d.crashMission.origin : 'crash'];
     return {
       id,
-      type: debris ? 'debrisSite' : 'crashSite',
-      title: debris ? '비행체 공중 폭파 — 잔해 지대 확인' : '비행체 격추 — 추락지 확인',
-      body: [d.crashMission.title, debris ? '흩어진 조각을 거두는 작전을 작전실에서 고를 수 있다. 추락지보다 합금은 많고 부품은 적다.' : '회수 작전을 작전실에서 고를 수 있다.', ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
+      type: site.type,
+      title: site.title,
+      body: [d.crashMission.title, site.text, ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
       targetId: d.crashMission.id,
       ...(d.crashMission.regionId ? { regionId: d.crashMission.regionId } : {}),
       airOutcome: d.outcome, // 결정 88: 지구본이 격추·귀환을 먼저 보여 준다

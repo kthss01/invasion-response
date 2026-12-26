@@ -5,6 +5,7 @@ import { findCovertOperation } from '../content/covertMissions';
 import { defenseChapter } from '../content/baseDefense';
 import { CRASH_OPERATION } from '../content/crashMission';
 import { DEBRIS_OPERATION } from '../content/debrisMission';
+import { landingOperation } from '../content/landingMission';
 import { GENERAL_OPERATIONS } from '../content/operations';
 import type { DeployedSoldier, MissionKind, MissionOffer, RunLaunch } from '../squad/contract';
 import { BALANCE, type Balance, type SpawnKind } from '../content/balance';
@@ -69,7 +70,7 @@ export function storyLaunch(chapter: ChapterDef, seed: number, squad: DeployedSo
 /**
  * 미션의 작전 정의. 스토리 미션은 chapterId 의 챕터를 쓰고, 일반 미션은 종류별 기본 작전을 쓴다.
  * 일반 미션은 전용 정의(content/operations.ts)를 먼저 쓰고, 없으면 같은 목표의 챕터를 빌린다.
- * 같은 회수라도 떨어진 비행체는 자기 정의가 있다: 추락 현장(content/crashMission.ts), 공중 폭파의 잔해(content/debrisMission.ts).
+ * 같은 회수라도 떨어진 비행체는 자기 정의가 있다: 추락 현장(content/crashMission.ts), 공중 폭파의 잔해(content/debrisMission.ts), 불시착(content/landingMission.ts).
  */
 export function missionChapter(mission: MissionOffer): ChapterDef {
   if (mission.chapterId) {
@@ -78,6 +79,7 @@ export function missionChapter(mission: MissionOffer): ChapterDef {
   }
   if (mission.origin === 'debris') return DEBRIS_OPERATION;
   if (mission.origin === 'crash' && mission.kind === 'recover') return CRASH_OPERATION;
+  if (mission.origin === 'grounded' && mission.kind === 'raid') return landingOperation(mission.ufoClass ?? 'scoutSmall');
   const own = GENERAL_OPERATIONS[mission.kind];
   if (own) return own;
   const byKind = CHAPTERS.find((c) => MISSION_KIND_OF[c.objective.kind] === mission.kind);
@@ -112,7 +114,9 @@ export function resolveMissionBalance(balance: Balance, launch: RunLaunch): Bala
   // 미션 종류별 가중 (작전 길이·목표 차이 보정)
   const threat = curved * (m.kindThreat[launch.mission.kind] ?? 1);
   // 추락지 회수 작전: 비행체 등급별 승무원 (04 4.11)
-  const crash = launch.mission.origin === 'crash' && launch.mission.ufoClass ? balance.crashSite[launch.mission.ufoClass] : undefined;
+  // 불시착은 승무원이 거의 그대로라 더 단단하다 (19 문서 12절)
+  const crews = launch.mission.origin === 'crash' ? balance.crashSite : launch.mission.origin === 'grounded' ? balance.landingSite : undefined;
+  const crash = launch.mission.ufoClass ? crews?.[launch.mission.ufoClass] : undefined;
   // 첫 스토리 작전 완화 (chapters.ts storyEase). 실제 출격은 위협도가 1 이상이다. 위협도 0(테스트·도구의 기준 출격)은 원본 수치를 지킨다
   const ease = launch.mission.story && raw > 0 ? missionChapter(launch.mission).storyEase : undefined;
   const rateMul = m.baseRate * (1 + m.perExtraSoldier * Math.max(0, n - 1)) * (1 + m.perThreat * threat) * (m.kindRate[launch.mission.kind] ?? 1) * (crash?.rateMul ?? 1) * (ease?.rateMul ?? 1);

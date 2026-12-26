@@ -203,6 +203,10 @@
   border-left-color: #c9c3f0;
 }
 
+.air-op.op-grounded {
+  border-left-color: #ff8a3d;
+}
+
 .air-op b {
   display: block;
   font-size: 15px;

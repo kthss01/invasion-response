@@ -713,6 +713,8 @@ export type GameEvent =
   | { type: 'deviceLost'; x: number; y: number; name: string; key: boolean }
   /** 비행체 돌입: 제어반을 끔(남은 수) / 조종실에 지휘 개체 등장 / 자리를 떠나 싸우기 시작 / 처치 */
   | { type: 'consoleCut'; x: number; y: number; remaining: number }
+  /** 불시착한 비행체: 바깥 출입구를 엶 */
+  | { type: 'hatchOpened'; x: number; y: number }
   | { type: 'leaderSpawned'; x: number; y: number }
   | { type: 'leaderEngaged'; x: number; y: number }
   | { type: 'leaderDown'; x: number; y: number }

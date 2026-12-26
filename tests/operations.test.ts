@@ -1,6 +1,8 @@
 // 일반 작전 전용 정의 (11 문서 3.1): 데이터 검증, 출격 연결, 미션 생성
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
+import { CRASH_GOAL } from '../src/content/crashMission';
+import { LANDING_GOAL } from '../src/content/landingMission';
 import { validateChapter } from '../src/content/chapters';
 import { MISSION_KIND_GOALS, missionGoal } from '../src/content/content';
 import { DEBRIS_OPERATION } from '../src/content/debrisMission';
@@ -44,7 +46,8 @@ describe('일반 작전 정의', () => {
     expect(missionGoal({ kind: 'recover', origin: 'debris' })).toContain(`${o.debrisCount}개 가운데 ${o.required}개`);
     expect(DEBRIS_OPERATION.summary).toContain(`조각 ${o.debrisCount}개 중 ${o.required}개`);
     for (const kind of SUPPORTED_MISSION_KINDS) expect(missionGoal(offer(kind)), kind).toBe(MISSION_KIND_GOALS[kind]);
-    expect(missionGoal({ kind: 'recover', origin: 'crash' })).toBe(MISSION_KIND_GOALS.recover);
+    expect(missionGoal({ kind: 'recover', origin: 'crash' })).toBe(CRASH_GOAL); // 19 문서 12절: 추락 현장도 자기 목표 문구를 쓴다
+    expect(missionGoal({ kind: 'raid', origin: 'grounded' })).toBe(LANDING_GOAL);
   });
 
   it('잔해 지대와 추락 현장은 자기 회수 작전을 쓰고, 다른 회수는 그대로 챕터 2 정의를 빌린다', () => {

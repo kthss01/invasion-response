@@ -1,9 +1,13 @@
 // 작전 정의가 이름으로 고르는 실내 맵 (chapters.ts ChapterDef.interior). 배치·크기는 모두 [잠정]이다.
 // 기지 방어전처럼 상황마다 다른 맵은 여기 넣지 않고 RunLaunch.interior 로 직접 넘긴다.
 import { Rng } from '../core/rng';
+import type { UfoClass } from '../squad/contract';
+import { landingMap } from './landingMaps';
+import { UFO_NAMES } from './ufos';
 import { InteriorBuilder, YARD, type InteriorLayout } from '../interior/layout';
 
-export type InteriorId = 'ship';
+/** landing:등급 = 불시착한 비행체 (마당과 선체를 함께 둔 맵, content/landingMaps.ts) */
+export type InteriorId = 'ship' | `landing:${UfoClass}`;
 
 /** 맵 시드 소금: 전투·목표 난수와 다른 난수열 */
 const SALT = 0x51ab37c5;
@@ -88,4 +92,6 @@ function ship(seed: number): InteriorLayout {
   return b.build('ship', 14, 26, { cx: 6, cy: 26 });
 }
 
-export const INTERIORS: Record<InteriorId, (seed: number) => InteriorLayout> = { ship };
+const landings = Object.fromEntries((Object.keys(UFO_NAMES) as UfoClass[]).map((u) => [`landing:${u}`, (seed: number) => landingMap(u, seed)])) as Record<`landing:${UfoClass}`, (seed: number) => InteriorLayout>;
+
+export const INTERIORS: Record<InteriorId, (seed: number) => InteriorLayout> = { ship, ...landings };
