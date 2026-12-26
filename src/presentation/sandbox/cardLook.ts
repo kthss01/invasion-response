@@ -54,6 +54,7 @@ const LOOKS: Record<string, Partial<CardLook>> = {
   'mission-defuse': { focus: 'objective', zoom: 2.6, time: 'night' },
   'mission-escort': { focus: 'objective', zoom: 2.6, time: 'day' },
   'mission-rescue': { focus: 'objective', zoom: 2.8, time: 'dawn' },
+  'rescue-escort': { focus: 'squad', zoom: 2.4, time: 'dusk', settle: 0.6 },
   'mission-capture': { focus: 'objective', zoom: 2.4, time: 'storm', wait: 15 },
   'mission-recover': { focus: 'objective', zoom: 2.6, time: 'day' },
   'mission-raid': { focus: 'squad', zoom: 1.6, time: 'interior' },
@@ -125,7 +126,7 @@ function objectivePoints(state: RunState, only?: string): Pt[] {
   const near = (q: Pt): boolean => !culled || (Math.abs(q.x - p.x) < viewWidth / 2 + 120 && Math.abs(q.y - p.y) < viewHeight / 2 + 120);
   const all: Pt[] = [];
   for (const [k, v] of Object.entries(o)) {
-    if (k === 'def' || (only && k !== only)) continue;
+    if (k === 'def' || k === 'trail' || (only && k !== only)) continue;
     if (isPt(v) && live(v)) all.push(v);
     else if (Array.isArray(v)) for (const q of v) if (isPt(q) && live(q)) all.push(q);
   }

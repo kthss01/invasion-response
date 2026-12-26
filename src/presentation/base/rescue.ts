@@ -1,6 +1,7 @@
 // 구조한 사람의 앞길 (결정 50): 후보마다 대원 영입 또는 시민 귀향을 고르는 창.
 // 규칙은 메타(src/meta/rescue.ts)가 판정하고, 이 화면은 보기 모델(RescueView)만 읽는다. 지금 고르지 않아도 병영에서 다시 연다.
 import './rescue.css';
+import { civilianPortraitCanvas } from '../civilians/civilianPortrait';
 import type { RescueRow, RescueView } from './model';
 import { button, el, type BaseRenderOptions } from './view';
 
@@ -22,7 +23,8 @@ export interface RescueCallbacks {
 function candidateCard(row: RescueRow, ui: RescueUi, cb: RescueCallbacks, opts: BaseRenderOptions): HTMLElement {
   const card = el('article', 'ui-card rescue-card', undefined, { 'data-candidate': row.id });
   const head = el('div', 'rescue-head');
-  const portrait = opts.portrait?.('rookie', 'conventional', { id: row.id, rank: 0 });
+  // 아직 대원이 아니다: 철모 대신 직업에 맞는 옷차림의 초상 (얼굴은 영입한 뒤의 대원 초상과 같다)
+  const portrait = opts.portrait ? civilianPortraitCanvas(row.id, row.backgroundId) : null;
   if (portrait) head.append(portrait);
   const who = el('div', 'rescue-who');
   who.append(el('h3', undefined, row.name), el('span', 'rescue-from', `${row.background} · ${row.region}`));

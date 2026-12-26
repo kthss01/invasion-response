@@ -33,7 +33,9 @@ export type PanicEvent =
   /** 상황 사건의 선택 (결정 74): 데이터가 정한 만큼 그 지역만 */
   | { kind: 'incident'; regionId: string; delta: number }
   /** 구조한 시민이 집으로 돌아갔다 (결정 50) */
-  | { kind: 'civilianReturned'; regionId: string };
+  | { kind: 'civilianReturned'; regionId: string }
+  /** 구조 요청에서 시민을 거의 다 잃었다 (결정 116) */
+  | { kind: 'civiliansLost'; regionId: string };
 
 interface PanicEffect {
   deltas: Record<string, number>;
@@ -95,6 +97,8 @@ function effectOf(s: StrategyState, e: PanicEvent): PanicEffect {
       return { deltas: regional(s, e.regionId, e.delta, 0) };
     case 'civilianReturned':
       return { deltas: regional(s, e.regionId, PANIC.civilianReturned, 0) };
+    case 'civiliansLost':
+      return { deltas: regional(s, e.regionId, PANIC.civiliansLost, 0) };
     case 'alienBaseCleared': {
       const deltas: Record<string, number> = {};
       for (const r of s.regions) if (!r.left) deltas[r.id] = PANIC.alienBaseCleared;

@@ -96,6 +96,9 @@ export const PANIC = {
   requestFulfilled: -1,
   /** 구조한 시민의 귀향 (작전마다 한 번, 결정 50) [잠정] */
   civilianReturned: -1,
+  /** 구조 요청에 나가 시민을 civiliansLostAt 명 이상 잃었다 (남은 사람으로는 성공할 수 없는 수, 결정 116) [잠정] */
+  civiliansLost: 1,
+  civiliansLostAt: 3,
   /** 어려움 난이도: 시작 공포 2 인 지역 수 (04 3.3 "절반 지역 2", 본부 제외) */
   hardStartHighRegions: 7,
   hardStartHigh: 2,

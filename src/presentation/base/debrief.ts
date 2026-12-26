@@ -1,6 +1,7 @@
 // 디브리핑(귀환 결과) 화면: 런 결과(MissionReport)와 작전 전·후 명단을 묶어 "우리 분대가 겪고 돌아온 일"을 그림 한 장과 대원별 기록으로 보인다.
 // 머리의 장면 띠(debriefScene.ts)에 출격한 대원이 돌아온 모습으로 서고, 그 아래에 대원 줄, 오른쪽에 분대의 성장(누적 레벨)과 전리품이 온다.
 // buildDebrief 는 순수 함수(테스트 대상), renderDebrief 는 "보기 → DOM" 순수 렌더, DebriefScreen 은 표시·키 입력만 맡는다.
+import { PANIC } from '../../content/strategy';
 import './debrief.css';
 import { BALANCE } from '../../content/balance';
 import { abilityName, cellRules } from '../../content/cellText';
@@ -134,7 +135,8 @@ export interface DebriefView {
   /** 성공하지 못한 까닭. 스스로 철수했으면 없다 */
   failure?: MissionReport['failure'];
   /** 일반 구조 작전: 현장 인원과 수송기에 탄 사람 (결정 50) */
-  rescue?: { total: number; saved: number };
+  /** lost = 쓰러져 죽은 시민, shaken = 너무 많이 잃어 그 지역의 공포가 올랐다 */
+  rescue?: { total: number; saved: number; lost: number; shaken: boolean };
   /**
    * 회수 작전에서 모은 조각: 모은 수 / 수송기를 부르는 데 필요한 수 / 현장의 전체 수.
    * scattered = 공중 폭파로 흩어진 잔해 지대 (다 모으지 않아도 되고, 더 모으면 합금이 는다)
@@ -279,7 +281,7 @@ export function buildDebrief(
     soldiers,
     ...(report.squadLevel !== undefined ? { squadLevel: report.squadLevel } : {}),
     ...(report.failure ? { failure: report.failure } : {}),
-    ...(report.rescue ? { rescue: { total: report.rescue.total, saved: report.outcome === 'failed' ? 0 : report.rescue.boarded.length } } : {}),
+    ...(report.rescue ? { rescue: { total: report.rescue.total, saved: report.outcome === 'failed' ? 0 : report.rescue.boarded.length, lost: report.rescue.lost, shaken: mission.origin === 'rescue' && report.rescue.lost >= PANIC.civiliansLostAt } } : {}),
     totals: {
       kills: soldiers.reduce((n, s) => n + s.kills, 0),
       accuracy: fired > 0 ? hit / fired : null,
@@ -676,6 +678,7 @@ export function renderDebrief(view: DebriefView, onContinue: () => void, opts: D
     caption.append(c);
   };
   if (view.rescue) item('구조', `${view.rescue.saved} / ${view.rescue.total}명`);
+  if (view.rescue && view.rescue.lost > 0) item('잃은 시민', `${view.rescue.lost}명${view.rescue.shaken ? ` · 지역 공포 +${PANIC.civiliansLost}` : ''}`);
   if (view.pieces) caption.append(piecesFact(view.pieces));
   if (view.totals.promoted > 0) item('진급', `${view.totals.promoted}명`, 'promoted');
   item('작전 시간', formatTime(view.timeSec));

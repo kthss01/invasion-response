@@ -214,6 +214,8 @@ export interface RescueRow {
   id: string;
   name: string;
   background: string;
+  /** 배경 id (content/rescue.ts 의 BACKGROUNDS). 초상의 옷차림을 고른다 */
+  backgroundId: string;
   region: string;
   aptitude: string;
   aptitudeText: string;

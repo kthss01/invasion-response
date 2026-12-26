@@ -555,7 +555,7 @@ export interface MissionDebrief {
   /** 같은 기간 새로 탐지된 비행체 */
   newContacts: UfoContactState[];
   /** 구조 작전 결과 (일반 구조 작전만): 현장 인원, 후보가 된 사람 */
-  rescue?: { total: number; lost: number; candidates: RescueCandidate[] };
+  rescue?: { total: number; lost: number; candidates: RescueCandidate[]; };
   /** 같은 기간·작전 결과로 생긴 전략층 사건 (공포 이탈·월간 보고·새 납치 등) */
   strategyEvents: StrategyEvent[];
   /** 이 작전에 나가느라 포기한 곳과 그때 오른 공포 (결정 74). 없으면 빈 배열 */

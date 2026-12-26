@@ -1,13 +1,13 @@
 // 번식체·숙주 (docs/design/03-enemies.md 3.6.4 D, 개정 3·결정 58, 챕터 4) [잠정].
 // 번식체는 시민을 먼저 노리고, 붙잡은 시민은 숙주가 된다. 숙주는 정해진 시간 뒤 터져 번식 유충을 낸다 — 놔두면 늘어난다.
 // 쓰러진 대원은 감염되지 않는다(03 결정 항목 3 제안 A). enemies.ts 는 이 파일의 함수만 부른다. 난수를 쓰지 않는다.
+import { CIVILIANS } from '../content/civilians';
 import { distSq } from '../core/math';
+import { loseCivilian } from './civilians';
 import { countNormalAlive, createEnemy, enemyTarget } from './enemies';
 import { inMist } from './gear';
 import type { Civilian } from './objectives';
 import type { Enemy, RunState } from './state';
-
-const CIVILIAN_RADIUS = 10; // objectives.ts 와 같은 값
 
 /** 감염할 수 있는 시민 (구조 작전에서 살아 있고 아직 수송기에 타지 않음) */
 function livingCivilians(state: RunState): Civilian[] {
@@ -66,16 +66,12 @@ export function updateInfestation(state: RunState, dt: number): void {
       civilians ??= livingCivilians(state);
       for (const c of civilians) {
         if (c.state === 'dead' || inMist(state, c)) continue; // 번식 억제제 구름 안의 시민은 감염되지 않는다
-        const rr = e.radius + CIVILIAN_RADIUS + cfg.infectReach;
+        const rr = e.radius + CIVILIANS.radius + cfg.infectReach;
         if (distSq(c.x, c.y, e.x, e.y) >= rr * rr) continue;
-        c.state = 'dead';
-        c.hp = 0;
         const host = createHost(state, c.x, c.y);
         e.grabLeft = cfg.grabTime; // 뭉친 시민을 잇달아 감염시키지 않게 잠깐 멈춘다 (level-design 측정)
-        const o = state.objective;
-        const alive = o.kind === 'rescue' ? o.civilians.filter((x) => x.state !== 'dead').length : 0;
         state.events.push({ type: 'civilianInfected', id: host.id, x: c.x, y: c.y });
-        state.events.push({ type: 'civilianLost', x: c.x, y: c.y, alive });
+        loseCivilian(state, c, true);
         break; // 한 틱에 한 명
       }
     } else if (e.role === 'host' && e.hatchLeft !== undefined) {

@@ -122,6 +122,67 @@
   background: #ffd166;
 }
 
+/* 남은 시민 (civilians/civilianPips.ts): 한 명당 아이콘 하나. 상태는 색과 모양으로 함께 구별된다 */
+.op-civilians {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.op-civilian {
+  width: 14px;
+  height: 19px;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8));
+}
+
+.op-civilian .line {
+  fill: rgba(0, 0, 0, 0.35);
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.op-civilian .fill,
+.op-civilian .half {
+  fill: currentColor;
+  stroke: rgba(0, 0, 0, 0.6);
+  stroke-width: 0.8;
+}
+
+.op-civilian .mark {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.op-civilian.waiting {
+  color: #ffd166;
+}
+
+.op-civilian.following {
+  color: #6cf08a;
+}
+
+.op-civilian.hurt {
+  color: #ff9a3c;
+}
+
+.op-civilian.boarded {
+  color: #4aa3ff;
+}
+
+.op-civilian.dead {
+  color: #4a4d57;
+}
+
+.op-civilian.dead .mark {
+  stroke: #c3c6cf;
+}
+
 /* ---------- 무전 ---------- */
 .op-radio {
   position: absolute;

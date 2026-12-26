@@ -545,6 +545,7 @@ export function rescueView(c: CampaignState): RescueView {
         id: x.id,
         name: x.name,
         background: findBackground(x.background)?.name ?? '시민',
+        backgroundId: x.background,
         region: candidateRegionName(x),
         aptitude: apt.name,
         aptitudeText: `${cellRules() && apt.bonus.maxHp ? '진급하면 체력 칸이 빨리 는다' : apt.text} · 생존 경험 +${RESCUE_RULES.enlistXp}`,

@@ -606,8 +606,17 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'missions',
     name: '구조',
     line: '생존자를 찾아 수송기에 태운다. 일부만 태우고 떠날 수도 있다.',
-    watch: ['생존자가 따라오는지', '수송기에 실제로 탄 사람만 구조로 세는지', '일부만 태우고 떠나기'],
+    watch: ['숨은 곳에서 나와 따라오는지', '수송기에 실제로 탄 사람만 구조로 세는지', '일부만 태우고 떠나기'],
     apply: (c) => ground(c, 'mission-rescue', { place: 'downtown', squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 2 }),
+  },
+  {
+    id: 'rescue-escort',
+    lab: 'ground',
+    group: 'missions',
+    name: '시민 호위',
+    line: '시민 셋이 이미 따라온다. 적과 사수가 몰려온다. 두 번 맞은 시민은 죽는다.',
+    watch: ['한 줄로 따라오고, 멈추면 대원들 사이로 모이는지', '맞으면 다치고 더 맞으면 쓰러지는지', '무전과 화면 위의 사람 표시가 바뀌는지', '수송기에 올라타는지'],
+    apply: (c) => ground(c, 'rescue-escort', { place: 'downtown', squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 5, scene: { startSec: 40, escorting: 3, enemies: [g('chaser', 24), g('runner', 10), g('spitter', 8)] } }),
   },
   {
     id: 'mission-capture',

@@ -52,6 +52,8 @@ export interface SandboxScene {
   ammo: number;
   /** 쓰러진 채 시작하는 대원 수 (분대장은 빼고 뒤에서부터) */
   downed: number;
+  /** 구조 작전: 이미 따라오고 있는 시민 수 */
+  escorting: number;
   /** 미리 나와 있는 적 묶음 */
   enemies: SceneEnemy[];
   /** 보스를 꺼내 두고 남은 HP (%). 0 이면 보스 없음 */
@@ -70,12 +72,12 @@ export const SCENE_GROUPS_MAX = 6;
 export const SCENE_COUNT_MAX = 60;
 
 export function defaultScene(): SandboxScene {
-  return { startSec: 0, hp: 100, ammo: 100, downed: 0, enemies: [], bossHp: 0, extraction: false, squadLevel: 1, tactics: [], clearToWin: false };
+  return { startSec: 0, hp: 100, ammo: 100, downed: 0, escorting: 0, enemies: [], bossHp: 0, extraction: false, squadLevel: 1, tactics: [], clearToWin: false };
 }
 
 /** 아무것도 바꾸지 않는 설정인가 (기본값이면 런을 처음부터 그대로 시작한다) */
 export function isNeutralScene(s: SandboxScene): boolean {
-  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction && s.squadLevel === 1 && s.tactics.length === 0 && !s.clearToWin;
+  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.escorting === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction && s.squadLevel === 1 && s.tactics.length === 0 && !s.clearToWin;
 }
 
 function isObj(x: unknown): x is Record<string, unknown> {
@@ -106,6 +108,7 @@ export function normalizeScene(x: unknown): SandboxScene {
     hp: intIn(o.hp, 5, 100, d.hp),
     ammo: intIn(o.ammo, 0, 100, d.ammo),
     downed: intIn(o.downed, 0, 3, d.downed),
+    escorting: intIn(o.escorting, 0, 5, d.escorting),
     enemies,
     bossHp: bossHp > 0 ? Math.max(5, bossHp) : 0,
     extraction: o.extraction === true,
@@ -212,6 +215,15 @@ export function applyScene(state: RunState, scene: SandboxScene): SceneApplied {
   const inv = state.sandbox.invincible;
   const taken = { run: state.stats.damageTaken, each: state.squad.map((s) => s.damageTaken) };
   state.sandbox.invincible = false;
+  // 구조 작전: 앞의 몇 명은 이미 찾아서 데려오는 중이다
+  if (state.objective.kind === 'rescue') {
+    state.objective.civilians.slice(0, scene.escorting).forEach((c, i) => {
+      c.state = 'following';
+      c.slot = i + 1;
+      c.x = state.player.x - 42 - i * 20;
+      c.y = state.player.y;
+    });
+  }
   const want = Math.min(scene.downed, Math.max(0, state.squad.length - 1));
   for (let k = 0; k < want; k++) {
     const s = state.squad[state.squad.length - 1 - k];

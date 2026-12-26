@@ -2,6 +2,7 @@
 // 공정성: 조준 예고 시작 시 방향을 고정하고(예고 중 재조준 없음), 예고 동안 정지한다. 보스 돌진 예고와 같은 원칙.
 import { distSq } from '../core/math';
 import { enemyTarget } from './enemies';
+import { shotHitsCivilian } from './civilians';
 import { shotHitsDevice } from './defend';
 import { shotHitsVehicle } from './escort';
 import { shotHitsAlly } from './garrison';
@@ -96,7 +97,7 @@ export function updateEnemyShots(state: RunState, dt: number): void {
           break;
         }
       }
-      if (s.alive && (shotHitsVehicle(state, s) || shotHitsAlly(state, s) || shotHitsDevice(state, s))) s.alive = false;
+      if (s.alive && (shotHitsVehicle(state, s) || shotHitsAlly(state, s) || shotHitsDevice(state, s) || shotHitsCivilian(state, s))) s.alive = false;
       // 대원 판정이 먼저다: 엄폐물에 붙어 있어도 이미 닿은 탄은 맞는다
       if (!s.alive || !state.cover) continue;
       const inside = state.cover.at(s.x, s.y);

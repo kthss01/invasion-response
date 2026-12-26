@@ -138,6 +138,7 @@ export const MONTH_EVENT_LABELS: Readonly<Record<string, { label: string; tone: 
   abductionFailed: { label: '실패한 납치 대응', tone: 'note' },
   ufoEscaped: { label: '요격했으나 이탈', tone: 'note' },
   councilIgnored: { label: '거절한 협약 특수 임무', tone: 'note' },
+  civiliansLost: { label: '지키지 못한 구조 요청', tone: 'note' },
   councilFailed: { label: '실패한 협약 특수 임무', tone: 'note' },
 };
 

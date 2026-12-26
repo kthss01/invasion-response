@@ -240,7 +240,7 @@ function runJob(job: Job) {
     /** 작전에서 실제로 가져온 자원 (성공 = 현장 전부, 철수 = 확보분) */
     materials: s.outcome ? buildMissionReport(s).materialsGained : {},
     // 일반 구조 작전 (결정 50): 수송기에 탄 시민 / 잃은 시민
-    ...(s.objective.kind === 'rescue' && s.objective.def.evac ? { boarded: s.objective.boarded.length, civDead: s.objective.civilians.filter((c) => c.state === 'dead').length } : {}),
+    ...(s.objective.kind === 'rescue' && s.objective.def.evac ? { boarded: s.objective.boarded.length, civDead: s.objective.civilians.filter((c) => c.state === 'dead').length, civHurt: s.objective.civilians.filter((c) => c.state !== 'dead' && c.hp < c.maxHp).length } : {}),
     // 전장의 일반인 (결정 85): 빠져나간 사람 / 쓰러진 사람
     ...(s.bystanders ? { bystanders: [s.bystanders.escaped, s.bystanders.lost] } : {}),
     contrib: s.squad.map((m, i) => [m.mech ? `기갑(${m.classId})` : m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),

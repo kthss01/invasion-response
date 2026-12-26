@@ -125,6 +125,7 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
     range('분대 HP %', sc.hp, 5, 100, (v) => putScene({ hp: v }), 'q-hp'),
     range('탄창 남은 탄 %', sc.ammo, 0, 100, (v) => putScene({ ammo: v }), 'q-ammo'),
     range('쓰러진 대원', sc.downed, 0, 3, (v) => putScene({ downed: v }), 'q-downed'),
+    ...(gr.mission === 'general:rescue' ? [range('이미 따라오는 시민', sc.escorting, 0, 4, (v) => putScene({ escorting: v }), 'q-escorting')] : []),
     range('보스 남은 HP % (0 = 없음)', sc.bossHp, 0, 100, (v) => putScene({ bossHp: v }), 'q-boss'),
     toggle('수송기 불러 둔 채 시작', sc.extraction, (v) => putScene({ extraction: v }), 'q-extract'),
     toggle('미리 놓은 적을 모두 처치하면 끝 (생성 표 멈춤)', sc.clearToWin, (v) => putScene({ clearToWin: v }), 'q-clear'),

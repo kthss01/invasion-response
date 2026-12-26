@@ -74,13 +74,26 @@ export function linkBroken(kit: FxKit, enemies: readonly Enemy[], ev: Extract<Ga
   if (strong) kit.ring(at.x, at.y, at.radius * 2.4, 0.28, LINK, 6);
 }
 
-/** 시민: 발견은 초록 고리(아군이 됨), 사망은 낮은 먼지. 피를 그리지 않는다 */
+/** 시민: 발견은 초록 고리(아군이 됨), 사망은 흰 번쩍 고리와 옷 먼지. 피를 그리지 않는다 */
 export function civilianFx(kit: FxKit, x: number, y: number, found: boolean): void {
   if (found) kit.ring(x, y, 34, 0.35, '108, 240, 138', 5);
   else {
-    kit.ring(x, y, 26, 0.4, '242, 242, 230', 3);
-    kit.smoke(x, y, 14, 0.8, '#8c877e', 0.35);
+    kit.flash(x, y, 16, 0.1, '#ffffff');
+    kit.ring(x, y, 30, 0.4, '255, 255, 255', 4);
+    kit.later(0.3, () => {
+      // 쓰러진 자리에서 낮게 이는 먼지
+      kit.smoke(x - 8, y + 14, 12, 0.8, '#8c877e', 0.35, -14, -6);
+      kit.smoke(x + 8, y + 14, 12, 0.8, '#8c877e', 0.35, 14, -6);
+      kit.burst(x, y + 12, { n: 6, colors: ['#b8b2a4', '#8c877e'], speed: [30, 90], life: [0.3, 0.55], size: [3, 2], drag: 4 });
+    });
   }
+}
+
+/** 따라오던 시민이 맞았다: 흰 번쩍 고리와 옷에서 터는 먼지. 한 칸 남았으면 고리가 붉다 */
+export function civilianHurtFx(kit: FxKit, x: number, y: number, hp: number): void {
+  kit.flash(x, y, 12, 0.08, '#ffffff');
+  kit.ring(x, y, 24, 0.3, hp <= 1 ? '255, 110, 120' : '255, 255, 255', 4);
+  kit.burst(x, y, { n: 7, colors: ['#f1efe6', '#c9c4b6'], speed: [50, 150], life: [0.2, 0.4], size: [3, 2], drag: 4, important: true });
 }
 
 /** 2부 전환: 주재체가 쓰러진 자리에서 땅이 울린다 */

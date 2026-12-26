@@ -10,7 +10,7 @@ import { BossFx } from './bossFx';
 import { Callouts } from './callout';
 import { ClassFx, setActiveClassFx, shotStyle } from './classFx';
 import { gearFx } from '../gearView';
-import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
+import { bossAction, civilianFx, civilianHurtFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { BIG_DAMAGE, DamageNumbers } from './damageNumbers';
 import { drawHazardEdges, hazardBlast, structureBlast } from './hazardFx';
 import { FxKit } from './kit';
@@ -142,6 +142,9 @@ export class CombatFx {
         case 'civilianFound':
         case 'civilianLost':
           civilianFx(kit, ev.x, ev.y, ev.type === 'civilianFound');
+          break;
+        case 'civilianHurt':
+          civilianHurtFx(kit, ev.x, ev.y, ev.hp);
           break;
         case 'stageCleared':
           stageCleared(kit, this.state);
