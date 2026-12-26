@@ -6,9 +6,9 @@ import { quietBalance, soldier, squadRun } from './helpers';
 
 function run() {
   return squadRun(quietBalance(), [
-    soldier({ id: 'a', name: '가', classId: 'heavy', rank: 2, abilities: ['heavy_wide_blast'], items: ['grenade'] }),
+    soldier({ id: 'a', name: '가', classId: 'rocketeer', rank: 2, abilities: ['heavy_wide_blast'], items: ['grenade'] }),
     soldier({ id: 'b', name: '나', classId: 'support', rank: 5 }),
-    soldier({ id: 'c', name: '다', classId: 'sniper', rank: 3, abilities: ['sniper_pierce', 'sniper_far_sight', 'sniper_steady_hand', 'sniper_priority', 'sniper_twin_shot'] }),
+    soldier({ id: 'c', name: '다', classId: 'sniper', rank: 3, abilities: ['sniper_mark', 'sniper_pierce', 'sniper_finisher', 'sniper_twin_shot', 'sniper_breath'] }),
   ]);
 }
 
@@ -36,9 +36,9 @@ describe('분대 HUD 뷰 모델', () => {
   });
 
   it('능력 순서는 hudAbilities(쿨다운·횟수 먼저), 시뮬레이션 AbilityHudState 가 있으면 그 값을 쓴다', () => {
-    const st = squadRun(quietBalance(), [soldier({ id: 'x', classId: 'assault', rank: 6, abilities: ['assault_breach_fire', 'assault_close_quarters', 'assault_hold_on'] })]);
+    const st = squadRun(quietBalance(), [soldier({ id: 'x', classId: 'assault', rank: 6, abilities: ['assault_grit', 'assault_close_quarters', 'assault_hold_on'] })]);
     let m = squadBarModel(st)[0].abilities;
-    // 발동 능력이 먼저(계급 높은 순: 버티기 6 → 돌입 1), 그다음 패시브
+    // 발동 능력이 먼저(계급 높은 순: 버티기 6 → 근접 제압 1), 그다음 패시브
     expect(m.map((a) => a.kind)).toEqual(['perMission', 'cooldown', 'passive']);
     expect(m[1].icon).toBe('breach');
     expect(m[0].uses).toBe(1);
@@ -126,26 +126,21 @@ describe('분대 HUD 뷰 모델', () => {
   });
 
   it('초상 대상(얼굴 시드·계급·체력 상태)·총 이름·의무병 야전 지휘(시뮬레이션 판정)', () => {
-    const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'support', rank: 2, abilities: ['support_field_command'] }), soldier({ id: 'h', classId: 'heavy', rank: 5 })]);
+    const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'support', rank: 2, abilities: ['support_medic_kit'] }), soldier({ id: 'h', classId: 'heavy', rank: 5 })]);
     const [med, hv] = st.squad;
     hv.gun = 'hmg';
     hv.hp = hv.maxHp * 0.2;
     hv.x = med.x + 50;
     hv.y = med.y;
     const [a, b] = squadBarModel(st);
-    expect(a.portrait).toEqual({ id: 'm', rank: 2, condition: 'fit', buffed: true, armor: 0 });
+    expect(a.portrait).toEqual({ id: 'm', rank: 2, condition: 'fit', buffed: false, armor: 0 });
     expect(b.portrait.condition).toBe('critical');
     expect(b.weaponName).toBe('중기관총');
-    expect([a.buffs, b.buffs]).toEqual([['command'], ['command']]);
+    expect([a.buffs, b.buffs]).toEqual([[], []]);
     hv.x = med.x + 500;
-    expect(squadBarModel(st)[1].buffs).toEqual([]);
-    // 사기 진작 (squadFx.moraleLeft): 활동 중 대원 모두
-    st.squadFx.moraleLeft = 3;
-    expect(squadBarModel(st).map((m) => m.buffs)).toEqual([['command', 'morale'], ['morale']]);
-    st.squadFx.moraleLeft = 0;
     // 전투 자극제 (의무병 능력 지속 중, 반경 안)
     med.abilityStates = [{ id: 'support_combat_stim', cooldownLeft: 8, cooldownMax: 10, activeLeft: 2 }];
-    expect(squadBarModel(st).map((m) => m.buffs)).toEqual([['command', 'stim'], []]);
+    expect(squadBarModel(st).map((m) => m.buffs)).toEqual([['stim'], []]);
     med.abilityStates = [];
     med.state = 'downed';
     expect(squadBarModel(st)[0].portrait.condition).toBe('down');
@@ -165,9 +160,9 @@ describe('분대 HUD 뷰 모델', () => {
     expect(detectTrigger(snap({ stacks: 10 }), { ...base, stacks: 10 })).toBe(false);
   });
 
-  it('결정 54 능력: 반격 충격 쿨다운·새 아이콘, 지속 효과(치고 빠지기·재빠른 몸놀림), 가속 사격 3단계, 없어진 능력은 빠진다', () => {
+  it('결정 54 능력: 반격 충격 쿨다운·새 아이콘, 지속 효과(광란 사격), 가속 사격 3단계, 없어진 능력은 빠진다', () => {
     const st = squadRun(quietBalance(), [
-      soldier({ id: 'a', classId: 'assault', rank: 5, abilities: ['assault_counter', 'assault_hit_and_run', 'assault_quick_recover', 'assault_tough'] }),
+      soldier({ id: 'a', classId: 'assault', rank: 5, abilities: ['assault_counter', 'assault_frenzy', 'assault_grit', 'assault_tough'] }),
       soldier({ id: 'h', classId: 'heavy', rank: 2, abilities: ['heavy_rocket_launcher', 'heavy_spin_up', 'heavy_bulwark'] }),
     ]);
     const [a, h] = st.squad;
@@ -177,16 +172,16 @@ describe('분대 HUD 뷰 모델', () => {
       else s.abilityStates.push({ id, cooldownLeft: 0, cooldownMax: 0, activeLeft: 0, ...o });
     };
     set(a, 'assault_counter', { cooldownLeft: 2.5, cooldownMax: 5 });
-    set(a, 'assault_hit_and_run', { activeLeft: 0.6 });
+    set(a, 'assault_frenzy', { activeLeft: 0.6 });
     set(h, 'heavy_spin_up', { stacks: 3 });
     const [ma, mh] = squadBarModel(st);
-    expect(ma.abilities.map((x) => x.id)).toEqual(['assault_counter', 'assault_hit_and_run', 'assault_quick_recover']);
-    const counter = ma.abilities[0];
+    expect(ma.abilities.map((x) => x.id).sort()).toEqual(['assault_counter', 'assault_frenzy', 'assault_grit']);
+    const counter = ma.abilities.find((x) => x.id === 'assault_counter')!;
+    const frenzy = ma.abilities.find((x) => x.id === 'assault_frenzy')!;
     expect(counter.kind).toBe('cooldown');
     expect(counter.icon).toBe('counter');
     expect(counter.ready).toBeCloseTo(0.5);
-    expect(ma.abilities[1].icon).toBe('sprint-fire');
-    expect(ma.abilities[1].activeLeft).toBeGreaterThan(0);
+    expect(frenzy.activeLeft).toBeGreaterThan(0);
     const spin = mh.abilities.find((x) => x.id === 'heavy_spin_up');
     expect(spin?.stackMax).toBe(3);
     expect(spin?.stacks).toBe(3);

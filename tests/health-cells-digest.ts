@@ -11,7 +11,7 @@ import { soldier } from './helpers';
 /** 접촉·적 탄·예고 구역·치료·투지·쓰러짐·업기가 모두 나오는 4인 작전 */
 export function digestState(seed: number, extra: Partial<RunLaunch> = {}, seconds = 150, mutate?: (b: Balance) => void): RunState {
   const squad = [
-    soldier({ id: 'a', classId: 'assault', rank: 4, maxHp: 120, abilities: ['assault_quick_recover', 'assault_grit', 'assault_hold_on'], aim: 70 }),
+    soldier({ id: 'a', classId: 'assault', rank: 4, maxHp: 120, abilities: ['assault_counter', 'assault_grit', 'assault_hold_on'], aim: 70 }),
     soldier({ id: 'b', classId: 'heavy', rank: 3, maxHp: 130, defense: 10, abilities: ['heavy_rocket_launcher'], aim: 60 }),
     soldier({ id: 'c', classId: 'sniper', rank: 3, maxHp: 90, aim: 80 }),
     soldier({ id: 'd', classId: 'support', rank: 5, maxHp: 100, items: ['medkit'], abilities: ['support_medic_kit', 'support_combat_stim', 'support_lifeline'], aim: 65 }),

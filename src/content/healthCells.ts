@@ -68,9 +68,9 @@ export const HP_CELLS_BALANCE = {
    * 의무 장비(회복): interval 초마다 다친 대원 한 명을 1칸. 맞은 지 calmSec 이 지난 대원만 치료하고,
    * 치료받은 대원은 restSec 동안 다시 받지 못한다(의무병이 여럿이어도 함께 센다)
    */
-  medic: { interval: 14, calmSec: 3, restSec: 20, fieldCarePatients: 2, rallyCells: 2, lifelineHeals: 2, massHealBelow: 0.5 },
+  medic: { interval: 14, calmSec: 3, restSec: 20, fieldCarePatients: 2, rallyCells: 2, lifelineHeals: 2 },
   /** 전투 자극제(보호): 반경 안에서 보호막이 없는 대원에게 1칸. 의무병이 준 보호막이 깨지면 restSec 동안 다시 받지 못한다 */
-  ward: { restSec: 24, ammoShareRestMul: 0.7, combatCareTargets: 2, breakPushMul: 1.6 },
+  ward: { restSec: 24, combatCareTargets: 2 },
   /** 부상(쉬는 작전 수): 작전 중 한 번이라도 hurtAt 칸 이하로 몰렸으면 hurt (치료받아도 남는다), 쓰러졌다 돌아오면 downed + (쓰러진 횟수 − 1) */
   wound: { hurtAt: 1, hurt: 1, downed: 2 },
 };

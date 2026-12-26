@@ -23,6 +23,7 @@ import {
   squadLeader,
   newCampaign,
   pendingAbilityChoices,
+  pendingAbilityRanks,
   enlistCandidate,
   toDeployed,
   upgradeSquadSize,
@@ -158,9 +159,9 @@ describe('진급', () => {
       expect(s.defense).toBe(before.defense + rule.trait.defense);
       expect(n).toMatchObject({ fromRank: 0, toRank: 1, aimGain: s.aim - before.aim });
       expect(n.statGains).toEqual({ aim: s.aim - before.aim, maxHp: s.maxHp - before.maxHp, will: s.will - before.will, mobility: s.mobility - before.mobility });
-      // 고정 능력을 모두 얻는다 (의무병은 의무 장비 + 야전 지휘, 결정 45)
+      // 1계급의 고정 능력을 얻는다
       const base = abilityOptions(cls, 1).map((a) => a.id);
-      expect(base).toHaveLength(cls === 'support' ? 2 : 1);
+      expect(base).toHaveLength(1);
       expect(s.abilities).toEqual(base);
       expect(n.grantedAbilities).toEqual(base);
       expect(pendingAbilityChoices(s)).toEqual([]);
@@ -170,7 +171,7 @@ describe('진급', () => {
     }
   });
 
-  it('병장이 되면 병과 별명, 소령이 되면 최종 능력', () => {
+  it('병장이 되면 병과 별명, 소령의 능력도 저절로 얻지 않고 고른다 (19 문서 2.1)', () => {
     const c = toPrivate(newCampaign(12), 0, 'sniper');
     const s = c.roster[0];
     s.xp = RANK_XP[3];
@@ -180,11 +181,10 @@ describe('진급', () => {
     s.xp = RANK_XP[7];
     const n = promoteIfReady(c, s, 4)!;
     expect(s.rank).toBe(7);
-    const final = abilityOptions(s.classId, 7)[0].id;
-    expect(n.grantedAbilities).toEqual([final]);
-    expect(s.abilities).toContain(final);
-    // 상병~대위의 2택은 아직 고르지 않았다
+    expect(n.grantedAbilities).toEqual([]);
+    // 상병~소령의 2택은 아직 고르지 않았다: 낮은 계급부터 고른다
     expect(pendingAbilityChoices(s).every((a) => a.rank === 2)).toBe(true);
+    expect(pendingAbilityRanks(s)).toEqual([2, 3, 4, 5, 6, 7]);
   });
 
   it('작전당 1계급만 오르고, 조준·의지는 상한 100', () => {
@@ -308,7 +308,7 @@ describe('장비', () => {
     c = ok(equip(c, rookie.id, 'weapon', 'gun_assault_rifle_conventional')).campaign;
     expect(c.roster[0].loadout.gun).toBe('assaultRifle');
     expect(c.inventory.gun_carbine_laser).toBe(1);
-    // 연구 해금 총: 중화기병 경기관총(이동형 대안)은 외계 합금 분석 뒤 (결정 43: 기본은 중기관총)
+    // 연구 해금 총: 기관총병 경기관총(이동형 대안)은 외계 합금 분석 뒤 (결정 43: 기본은 중기관총)
     let h = rich(newCampaign(3));
     h.roster[0] = { ...h.roster[0], classId: 'heavy', rank: 1, loadout: { ...h.roster[0].loadout, gun: 'hmg' } };
     expect(err(craft(h, 'gun_lmg_conventional'))).toBe('locked');
@@ -476,7 +476,7 @@ describe('장교: 분대장·훈련 과제', () => {
     expect(classChoicePending(r.soldier)).toBe(true);
     const s = ok(chooseClass(r.campaign, r.soldier.id, 'support')).campaign.roster.find((x) => x.id === r.soldier.id)!;
     expect(s).toMatchObject({ rank: 1, classId: 'support' });
-    expect(s.abilities).toEqual(['support_medic_kit', 'support_field_command']);
+    expect(s.abilities).toEqual(['support_medic_kit']);
   });
 });
 

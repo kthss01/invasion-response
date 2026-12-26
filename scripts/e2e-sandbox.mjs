@@ -86,7 +86,7 @@ const ruleOn = async (f) => (await page.locator(`[data-field="${f}"]`).first().g
 check('시험 규칙 세 칸 (기본 끔)', !(await ruleOn('survivorShift')) && !(await ruleOn('hpCells')) && !(await ruleOn('bystanders')));
 // 칸 규칙 글이 있는 능력 중 화면에 있는 첫 단추 (healthCells.ts ABILITY_TEXT 의 일부)
 const cellTitle = () => ev(() => {
-  for (const id of ['support_medic_kit', 'assault_grit', 'assault_hold_on', 'support_rally', 'assault_quick_recover', 'support_field_care']) {
+  for (const id of ['support_medic_kit', 'assault_grit', 'assault_hold_on', 'support_rally', 'assault_slug', 'support_field_care']) {
     const b = document.querySelector(`[data-ability="${id}"]`);
     if (b) return { id, title: b.getAttribute('title'), name: b.textContent };
   }
@@ -357,7 +357,7 @@ await page.keyboard.press('Escape'); // 결과 → 설정
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.locator('[data-view="cards"]').click();
 const cardInfo = await ev(() => ({ all: document.querySelectorAll('.sbx-card').length, pending: document.querySelectorAll('.sbx-card:disabled').length, groups: document.querySelectorAll('.sbx-card-group').length }));
-check('상황 카드: 묶음 10개·카드 46장 이상 (분대 고유 스킬·지휘 명령·응답회·실내전·비행체 돌입·기지 방어전·뱀서 전환 포함)', cardInfo.groups === 10 && cardInfo.pending === 0 && cardInfo.all >= 46, JSON.stringify(cardInfo));
+check('상황 카드: 묶음 11개·카드 60장 이상 (일곱 병과·분대 고유 스킬·지휘 명령·응답회·실내전·비행체 돌입·기지 방어전·뱀서 전환 포함)', cardInfo.groups === 11 && cardInfo.pending === 0 && cardInfo.all >= 60, JSON.stringify(cardInfo));
 await page.waitForFunction(() => document.querySelectorAll('.sbx-card [data-thumb-ready]').length >= document.querySelectorAll('.sbx-card:not(:disabled)').length, null, { timeout: 60000 });
 const thumbs = await ev(() => [...document.querySelectorAll('.sbx-card [data-thumb-ready]')].map((i) => i.naturalWidth));
 check('상황 카드: 카드마다 장면 그림 (실제 렌더러)', thumbs.length >= 34 && thumbs.every((w) => w === 640), JSON.stringify(thumbs.length));

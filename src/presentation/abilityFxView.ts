@@ -1,13 +1,14 @@
 // 분대 능력 효과 표시 (07 능력, 시뮬레이션 state.squadFx·Enemy.fx). 읽기 전용이며 판정과 무관하다.
 // 애니메이션은 시뮬레이션 시간(at)을 써서 일시정지 중에는 멈춘다. 좌표는 픽셀 격자(PIXEL.wuPerPx)에 맞춘다.
-// - drawFieldFxUnder: 불길 바닥(그을음·불꽃 혀). 적·대원보다 아래
+// - drawFieldFxUnder: 불길 바닥(그을음·불꽃 혀), 병과가 깔아 둔 것(저지선·조명탄·폭약, kitView.ts). 적·대원보다 아래
 // - drawEnemyStatusFx: 적 상태(감속 고리·부식 방울·표적 꺾쇠). 적 위
-// - drawFieldFxOver: 연막 구름, 보호 장막 거품, 전투 처치 가속 잔상. 대원 위
+// - drawFieldFxOver: 연막 구름, 드론과 어깨 포탑(kitView.ts), 전투 처치 가속 잔상. 대원 위
 import { ABILITY_FX, PIXEL } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
 import type { SoldierDrawState } from './squadView';
 import { drawDisc } from './fx/bake';
 import { drawClassFxOver } from './fx/classFx';
+import { drawKitOver, drawKitUnder } from './kitView';
 
 const PX = PIXEL.wuPerPx;
 /** 표적 지정: 흰 꺾쇠와 저격병 색 겹갈매기 */
@@ -27,15 +28,6 @@ function rand(seed: number): number {
 /** 끝나기 직전 깜박임: 남은 시간이 fadeSec 아래면 4Hz 로 꺼졌다 켜진다 */
 function blinkOff(left: number, at: number): boolean {
   return left < ABILITY_FX.fadeSec && Math.floor(at * 8) % 2 === 0;
-}
-
-/** 픽셀 원판 (채움) */
-function pixelDisc(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
-  const step = PX;
-  for (let y = -r; y <= r; y += step) {
-    const w = Math.sqrt(Math.max(0, r * r - y * y));
-    ctx.fillRect(snap(cx - w), snap(cy + y), snap(w * 2) || PX, step);
-  }
 }
 
 // ─── 불길 (바닥) ─────────────────────────────────────────
@@ -80,6 +72,7 @@ export function drawFieldFxUnder(ctx: CanvasRenderingContext2D, state: RunState,
     }
     ctx.globalAlpha = 1;
   }
+  drawKitUnder(ctx, state, at, inView); // 조명탄의 빛 원, 저지선, 늦은 폭발의 예고, 폭약과 지뢰 (kitView.ts)
 }
 
 // ─── 적 상태 ─────────────────────────────────────────────
@@ -167,7 +160,7 @@ export function drawEnemyStatusFx(ctx: CanvasRenderingContext2D, state: RunState
   if (b && b.alive && b.fx && !state.enemies.includes(b)) enemyFx(ctx, b, at);
 }
 
-// ─── 연막·보호 장막·가속 (대원 위) ─────────────────────────
+// ─── 연막·가속 (대원 위) ─────────────────────────
 
 export function drawFieldFxOver(
   ctx: CanvasRenderingContext2D,
@@ -209,6 +202,7 @@ export function drawFieldFxOver(
     }
     ctx.globalAlpha = 1;
   }
+  drawKitOver(ctx, state, at, inView); // 드론과 치료 줄기, 어깨 포탑, 머리 위에서 떨어지는 탄 (kitView.ts)
   drawClassFxOver(ctx, state, at); // 병과 능력: 보호막의 막, 날아가는 십자, 빛기둥, 겹화살 (fx/classFx.ts)
   if (!squad) return;
   // 이중 방호·전투 처치 가속: 움직이는 대원 뒤 하늘빛 잔상 세 줄 (노랑은 주의·목표에 남겨 둔다)
@@ -229,30 +223,5 @@ export function drawFieldFxOver(
       }
     }
     ctx.globalAlpha = 1;
-  }
-  // 보호 장막: 활동 중인 대원마다 하늘색 육각 거품, 끝날 때 깜박임
-  if (fx.shelterLeft > 0 && !blinkOff(fx.shelterLeft, at)) {
-    const rgb = ABILITY_FX.shelter.rgb;
-    for (const s of squad) {
-      if (s.life !== 'active') continue;
-      const R = ABILITY_FX.shelter.ring + Math.round(Math.sin(at * 4 + s.x * 0.01) * 1);
-      ctx.fillStyle = `rgba(${rgb}, 0.12)`;
-      pixelDisc(ctx, s.x, s.y, R);
-      ctx.fillStyle = `rgba(${rgb}, 0.85)`;
-      for (let k = 0; k < 6; k++) {
-        const a0 = (k / 6) * Math.PI * 2 + Math.PI / 6;
-        const a1 = ((k + 1) / 6) * Math.PI * 2 + Math.PI / 6;
-        for (let t = 0; t <= 1; t += 0.2) {
-          const x = s.x + Math.cos(a0) * R * (1 - t) + Math.cos(a1) * R * t;
-          const y = s.y + Math.sin(a0) * R * (1 - t) + Math.sin(a1) * R * t;
-          ctx.fillRect(snap(x), snap(y), PX, PX);
-        }
-      }
-      // 위쪽 반짝임
-      const glint = Math.floor(at * 3) % 6;
-      const ga = (glint / 6) * Math.PI * 2 + Math.PI / 6;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(snap(s.x + Math.cos(ga) * R), snap(s.y + Math.sin(ga) * R), PX, PX);
-    }
   }
 }

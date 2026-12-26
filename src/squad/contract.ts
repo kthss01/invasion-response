@@ -7,8 +7,8 @@ import type { SquadSpecialtyId } from '../content/squadSpecialties';
 import type { SquadEmblemId } from '../content/squads';
 import type { InteriorLayout } from '../interior/layout';
 
-/** 병과. 신병은 첫 진급 때 네 병과 중 하나로 배정된다. */
-export type ClassId = 'rookie' | 'assault' | 'heavy' | 'sniper' | 'support';
+/** 병과. 신병은 첫 진급 때 일곱 병과 중 하나를 고른다 (결정 109). heavy = 기관총병(옛 중화기병), support = 의무병 */
+export type ClassId = 'rookie' | 'assault' | 'infantry' | 'rocketeer' | 'heavy' | 'sniper' | 'support' | 'engineer';
 
 /** 무기 단계: 재래식 → 레이저 → 펄스 */
 export type WeaponTier = 'conventional' | 'laser' | 'pulse';
@@ -22,15 +22,15 @@ export type GunFamily = 'rifle' | 'shotgun' | 'sniper' | 'mg';
  * 저격총 sniperRifle → sniperRifle, 기관총 mg → lmg (이전 저장의 기관총은 경기관총이 된다).
  */
 export type GunId =
-  | 'assaultRifle' // 돌격소총 — 신병·의무 (결정 43)
-  | 'battleRifle' // 전투소총 — 의무
-  | 'carbine' // 카빈 — 신병·의무
+  | 'assaultRifle' // 돌격소총 — 신병·보병 (19 문서 2절)
+  | 'battleRifle' // 전투소총 — 보병
+  | 'carbine' // 카빈 — 신병·로켓·의무·기술
   | 'pumpShotgun' // 펌프 산탄총 — 돌격
-  | 'autoShotgun' // 자동 산탄총 — 돌격
+  | 'autoShotgun' // 자동 산탄총 — 돌격·기술
   | 'sniperRifle' // 저격총 — 저격
   | 'dmr' // 지정사수 소총 — 저격
-  | 'lmg' // 경기관총 — 중화기 (이동형 대안, 연구 해금)
-  | 'hmg' // 중기관총 — 중화기 (기본, 결정 43)
+  | 'lmg' // 경기관총 — 기관총병 (이동형 대안, 연구 해금)
+  | 'hmg' // 중기관총 — 기관총병 (기본, 결정 43)
   | 'rotaryCannon'; // 회전식 기관포 — 기갑병 전용. guns.ts 목록에는 없다 (content/mech.ts)
 
 /**
@@ -44,18 +44,24 @@ export type TargetPriority = 'nearest' | 'dangerous' | 'ranged' | 'tough' | 'fin
 export const CLASS_DEFAULT_TARGET: Readonly<Record<ClassId, TargetPriority>> = {
   rookie: 'nearest',
   assault: 'nearest',
+  infantry: 'nearest',
+  rocketeer: 'tough',
   heavy: 'tough',
   sniper: 'dangerous',
   support: 'ranged',
+  engineer: 'nearest',
 };
 
 /** 병과 기본 총기. Loadout.gun 이 없으면(이전 데이터) 이 총을 든 것으로 본다 */
 export const CLASS_DEFAULT_GUN: Readonly<Record<ClassId, GunId>> = {
   rookie: 'assaultRifle',
   assault: 'pumpShotgun',
-  heavy: 'hmg', // 결정 43: 중화기병 대표 무기는 중기관총 (결정 35 때는 경기관총)
+  infantry: 'assaultRifle',
+  rocketeer: 'carbine',
+  heavy: 'hmg', // 결정 43: 기관총병 대표 무기는 중기관총 (결정 35 때는 경기관총)
   sniper: 'sniperRifle',
-  support: 'assaultRifle',
+  support: 'carbine', // 19 문서 2절: 드론을 다루는 짧은 총
+  engineer: 'carbine',
 };
 
 /** 기지 자원 */

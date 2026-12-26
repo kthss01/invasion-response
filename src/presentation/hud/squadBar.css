@@ -53,6 +53,9 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
 
 .sb-card.cls-rookie { --cls: #b8c0c8; }
 .sb-card.cls-assault { --cls: #ff8a5c; }
+.sb-card.cls-infantry { --cls: #c8d46a; }
+.sb-card.cls-rocketeer { --cls: #ff8fb0; }
+.sb-card.cls-engineer { --cls: #c79bff; }
 .sb-card.cls-heavy { --cls: #d9c36a; }
 .sb-card.cls-sniper { --cls: #7fe08a; }
 .sb-card.cls-support { --cls: #7fd4ff; }

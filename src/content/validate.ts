@@ -143,10 +143,6 @@ export function validateBalance(b: Balance): string[] {
   num('squad.manualReload.breakRadius', q.manualReload.breakRadius, { min: 0 });
   num('squad.closeFireRadius', q.closeFireRadius, { gt: 0 });
   num('squad.bossCloseThreatRadius', q.bossCloseThreatRadius, { min: 0 });
-  num('squad.ammoShareRadius', q.ammoShareRadius, { gt: 0 });
-  num('squad.fieldCommand.radius', q.fieldCommand.radius, { gt: 0 });
-  num('squad.fieldCommand.fireRateBonus', q.fieldCommand.fireRateBonus, { min: 0 });
-  num('squad.fieldCommand.aim', q.fieldCommand.aim, { min: 0 });
   num('squad.coverReloadBelow', q.coverReloadBelow, { min: 0 });
   if (q.carrySlow >= 1) errors.push('squad.carrySlow: 1 이상이면 업은 분대가 멈춘다');
   num('squad.minSpeedMul', q.minSpeedMul, { gt: 0 });

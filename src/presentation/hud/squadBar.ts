@@ -116,7 +116,7 @@ export class SquadBar {
     }
     toggle(this.root, 'hidden', false);
     const model = squadBarModel(state);
-    const key = model.map((m) => m.id).join('|');
+    const key = model.map((m) => `${m.id}:${m.classId}:${m.role}`).join('|');
     if (key !== this.squadKey) this.rebuild(model, key);
     for (let i = 0; i < model.length; i++) this.updateCard(this.cards[i], model[i]);
     toggle(this.root, 'ordered', model.some((m) => m.order !== null && m.order.active > 0)); // 명령이 걸려 있는 동안 모든 카드에 흰 테

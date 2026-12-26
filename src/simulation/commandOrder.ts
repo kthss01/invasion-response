@@ -6,7 +6,9 @@ import { combatRole } from '../content/roles';
 import { distSq } from '../core/math';
 import { cutHaste, enemyFx, hasteSquad, isHighValue } from './abilities';
 import { isWarded, pushWeight } from './crowdControl';
-import { cellsOn, healCells, healSoldier } from './healthCells';
+import { callBarrage, raiseWalls } from './classActs';
+import { cellsOn, giveShield, healCells, healSoldier } from './healthCells';
+import { crowdSpots } from './shiftTactics';
 import { inSuit, onMechBlock } from './mech';
 import { onShiftReloaded } from './shift';
 import { nearestActiveSoldier } from './squad';
@@ -232,6 +234,12 @@ function called(state: RunState, c: CommandRun, m: Soldier, id: CommandOrderId):
       return crowded(state, m, COMMAND.cover);
     case 'order_link':
       return crowded(state, m, COMMAND.link);
+    case 'order_advance':
+      return crowded(state, m, COMMAND.advance);
+    case 'order_barrage':
+      return crowded(state, m, COMMAND.barrage);
+    case 'order_fortify':
+      return crowded(state, m, COMMAND.fortify);
   }
 }
 
@@ -242,6 +250,12 @@ function startOrder(state: RunState, c: CommandRun, m: Soldier, def: CommandOrde
   c.cooldownLeft = c.cooldownMax = commandInterval(def, m.rank, state.launch.campaignMods?.commandBonusMul, c.acting);
   c.moves = 0;
   if (def.id === 'order_charge') hasteSquad(state, c.total, COMMAND.charge.moveMul);
+  if (def.id === 'order_advance') hasteSquad(state, c.total, COMMAND.advance.moveMul);
+  if (def.id === 'order_barrage') callBarrage(state, m, crowdSpots(state, COMMAND.barrage.spots[grade(c.senior)], COMMAND.barrage.range, COMMAND.barrage.radius), COMMAND.barrage);
+  if (def.id === 'order_fortify') {
+    raiseWalls(state, c.total, COMMAND.fortify.distance);
+    if (c.senior) for (const s of state.squad) giveShield(state, s);
+  }
   if (def.id === 'order_fire') fillMagazines(state);
   if (def.id === 'order_focus') aimAt(c, focusTarget(state, m));
   if (def.id === 'order_cover') c.blocks = COMMAND.cover.blocks[grade(c.senior)];
@@ -273,6 +287,11 @@ function moveTarget(state: RunState, c: CommandRun, m: Soldier): void {
   state.events.push({ type: 'orderMoved', index: m.index, x: m.x, y: m.y, tx: next.x, ty: next.y });
 }
 
+/** 엄호 전진이 걸려 있는가: 걸으며 쏴도 흔들리지 않고 장전이 빠르다 (weapons.ts) */
+export function orderAdvancing(state: RunState): boolean {
+  return state.command?.order === 'order_advance';
+}
+
 function clearOrder(c: CommandRun): void {
   c.order = null;
   c.left = 0;
@@ -282,9 +301,10 @@ function clearOrder(c: CommandRun): void {
   c.pushed.clear();
 }
 
-/** 지휘하던 대원이 쓰러져 명령이 끊긴다. 돌격 앞으로가 건 가속도 함께 거둔다 (소형 장비의 더 긴 가속은 남긴다) */
+/** 지휘하던 대원이 쓰러져 명령이 끊긴다. 돌격 앞으로와 엄호 전진이 건 가속도 함께 거둔다 (소형 장비의 더 긴 가속은 남긴다) */
 function cutOrder(state: RunState, c: CommandRun): void {
   if (c.order === 'order_charge') cutHaste(state, c.left, COMMAND.charge.moveMul);
+  if (c.order === 'order_advance') cutHaste(state, c.left, COMMAND.advance.moveMul);
   clearOrder(c);
 }
 

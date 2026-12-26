@@ -126,18 +126,24 @@ export const COLORS = {
 export const CLASS_NAMES: Record<ClassId, string> = {
   rookie: '신병',
   assault: '돌격병',
-  heavy: '중화기병',
+  infantry: '보병',
+  rocketeer: '로켓병',
+  heavy: '기관총병', // 19 문서 2절: 로켓을 로켓병에게 넘겨 중화기병 → 기관총병 (ID heavy 유지)
   sniper: '저격병',
   support: '의무병', // 결정 43: 지원병 → 의무병 (ID support 유지)
+  engineer: '기술병',
 };
 
 /** 병과 짧은 표식 (배지·슬롯용 두 글자) */
 export const CLASS_SHORT: Record<ClassId, string> = {
   rookie: '신병',
   assault: '돌격',
-  heavy: '중화',
+  infantry: '보병',
+  rocketeer: '로켓',
+  heavy: '기관총',
   sniper: '저격',
   support: '의무',
+  engineer: '기술',
 };
 
 /** 계급 표시명: 사병 4계급 + 장교 4계급 (사용자 결정 2026-12-18) */
@@ -162,9 +168,12 @@ export const WEAPON_TIER_NAMES: Record<WeaponTier, string> = {
 export const CLASS_WEAPON_NAMES: Record<ClassId, string> = {
   rookie: '돌격소총',
   assault: '산탄총',
+  infantry: '돌격소총',
+  rocketeer: '카빈',
   heavy: '기관총',
   sniper: '저격총',
-  support: '돌격소총',
+  support: '카빈',
+  engineer: '카빈',
 };
 
 export function weaponName(classId: ClassId, tier: WeaponTier): string {

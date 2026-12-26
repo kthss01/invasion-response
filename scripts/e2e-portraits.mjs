@@ -42,7 +42,7 @@ await page.evaluate(() => {
     Object.assign(s, { name: sp.name, classId: sp.classId, rank: sp.rank, gun: sp.gun, }, { index: i, id: `por-${i}`, tier: i === 1 ? 'laser' : i === 3 ? 'pulse' : 'conventional' });
     s.x = st.player.x + sp.dx;
     s.y = st.player.y + 150 + sp.dy; // 수송 차량 아래쪽 빈 곳
-    s.abilities = sp.classId === 'support' ? ['support_field_command'] : []; // 의무병 야전 지휘 (12.10)
+    s.abilities = [];
     s.faceX = 0;
     s.faceY = 1;
     s.hp = s.maxHp = 100;

@@ -54,7 +54,7 @@ function down(s: RunState, i: number): void {
 describe('기갑병 데이터', () => {
   it('슈트 단계마다 능력 2개가 있고, 병과마다 흔적이 1개다', () => {
     for (const t of [1, 2, 3] as const) expect(mechOptions(t)).toHaveLength(2);
-    expect(MECH_ABILITIES.filter((a) => a.trace).map((a) => a.trace)).toEqual(['assault', 'heavy', 'sniper', 'support']);
+    expect(MECH_ABILITIES.filter((a) => a.trace).map((a) => a.trace)).toEqual(['assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer']);
   });
 
   it('막아서기는 누구나 갖고, 고르지 않은 단계는 첫째 능력, 다른 단계의 능력은 무시한다', () => {

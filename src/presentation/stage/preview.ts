@@ -23,7 +23,7 @@ const INNATE: Readonly<Record<string, readonly [string, string]>> = {
 /** 장면 id 의 이름과 설명 (자료에서 찾는다) */
 export function sceneText(id: string): readonly [string, string] {
   if (INNATE[id]) return INNATE[id];
-  const mastery = /^mastery_(assault|heavy|sniper|support)_([01])$/.exec(id);
+  const mastery = /^mastery_(assault|infantry|rocketeer|heavy|sniper|support|engineer)_([01])$/.exec(id);
   if (mastery) {
     const def = LINE_MASTERY[mastery[1] as CombatClassId][Number(mastery[2])];
     return [def.title, `4개: ${def.stages[0]} / 5개: ${def.stages[1]}`];

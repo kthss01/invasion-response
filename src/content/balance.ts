@@ -6,6 +6,7 @@
 import { MECH_BALANCE } from './mech';
 import type { ClassId, GunId, MissionKind, WeaponTier } from '../squad/contract';
 import { PSI_BALANCE } from './psi';
+import { CLASS_ACTS } from './classActs';
 import { HP_CELLS_BALANCE } from './healthCells';
 
 export type EnemyKind = 'chaser' | 'runner' | 'brute';
@@ -144,8 +145,7 @@ export interface SoldierMods {
   healMul: number;
   healIntervalMul: number;
   speedBonus: number; // 개인 기동력 가산 비율 (분대 속도는 가장 느린 활동 대원 기준)
-  closeDamageMul: number; // squad.closeFireRadius 안의 적에게 주는 피해 배율 (돌파 사격)
-  ammoShare: number; // 1이면 squad.ammoShareRadius 안 다른 대원의 장전 시간 × RELOAD_MODS.ammoShareReloadMul (탄약 분배)
+  closeDamageMul: number; // squad.closeFireRadius 안의 적에게 주는 피해 배율 (돌파 전문)
   eliteDamageMul: number; // 지휘 개체·엘리트·보스에게 주는 피해 배율
   killReload: number; // 처치 시 다음 발사·장전까지 남은 시간을 이 비율만큼 줄인다 (0~1)
   reloadMul: number; // 장전 시간 배율
@@ -238,7 +238,7 @@ export const BALANCE = {
     manualReload: { below: 0.85, belowEngaged: 0.6, perSoldiers: 3, timeMul: 0.85, breakRadius: 130 },
     /**
      * 보스 우선 조준 [잠정] (총괄 판단 2026-12-19, 챕터 3 "지휘 개체 우선 조준"과 같은 결).
-     * 저격병·중화기병(로켓 포함)은 사거리 안 보스를 항상 우선한다. 돌격병·의무병·신병은 보스를 우선하되,
+     * 저격병·기관총병·로켓병(로켓 포함)은 사거리 안 보스를 항상 우선한다. 돌격병·의무병·신병은 보스를 우선하되,
      * 자기 주변 bossCloseThreatRadius 안에 군중이 있으면 그 군중을 먼저 쏜다(포위 방지).
      */
     bossPriority: true,
@@ -247,21 +247,20 @@ export const BALANCE = {
     retargetInterval: 0.25,
     clusterRadius: 70,
     clusterCandidates: 24,
-    /** 돌파 사격(closeDamageMul)이 적용되는 사수-적 거리 */
+    /** 돌파 전문(closeDamageMul)이 적용되는 사수-적 거리 */
     closeFireRadius: 150,
-    /** 탄약 분배가 닿는 반경 */
-    ammoShareRadius: 200,
-    // 야전 지휘 (결정 45, 12.10): 의무병 기본 오라. 활동 중인 의무병 반경 200 안 대원(의무병 자신 포함) 연사 +10%·조준 +5 [잠정]
-    fieldCommand: { radius: 200, fireRateBonus: 0.1, aim: 5 },
     /** 교전 중 이 비율 아래면 일찍 장전하되, 다른 대원이 장전 중이면 미루고 끝까지 쏜다(엄호 규칙) */
     coverReloadBelow: 0.3, // 런 내 '분대 화기' 단계(weaponLevels.projectile)별 피해 배율
   },
   classes: {
     rookie: { weapon: 'rifle' },
     assault: { weapon: 'shotgun' },
+    infantry: { weapon: 'rifle' },
+    rocketeer: { weapon: 'rifle' },
     heavy: { weapon: 'mg' },
     sniper: { weapon: 'sniperRifle' },
     support: { weapon: 'rifle' },
+    engineer: { weapon: 'rifle' },
   } as Record<ClassId, ClassStats>,
   squadWeapons: {
     // 한 발 피해는 장전으로 잃는 시간만큼 올려, 장전 포함 시간당 화력이 장전 도입 전과 비슷하게 맞췄다 [잠정].
@@ -308,7 +307,7 @@ export const BALANCE = {
     laser: { damageMul: 1.35, cooldownMul: 0.9, speedMul: 1.15 },
     pulse: { damageMul: 1.8, cooldownMul: 0.8, speedMul: 1.3 },
   } as Record<WeaponTier, { damageMul: number; cooldownMul: number; speedMul: number }>,
-  /** 병과 보조 행동: 중화기병 로켓, 의무병 회복 */
+  /** 병과 보조 행동: 로켓병 로켓, 의무병 회복 */
   classKits: {
     // interval·heal.interval 은 07 능력 heavy_rocket_launcher·support_medic_kit 의 쿨다운과 같게 둔다(테스트가 비교)
     // minCluster: 로켓은 반경 radius 안에 적이 이만큼 모인 곳만 노린다(07 조건 cluster). 보스는 따로 우선한다
@@ -646,19 +645,13 @@ export const BALANCE = {
     rangedThreatCount: 3,
     /** 조건 판정 주기 (틱). 대원 index 로 엇갈려 판정 비용을 나눈다 */
     checkEveryTicks: 6,
-    /** 돌입: 연사 속도 +40%, 이동 +15%. 대형 자리에서 dist 까지 뛰쳐나가 적의 gap 앞에서 멈추고, 끝나면 returnSec 에 걸쳐 돌아온다 (18 문서 1.1) [잠정] */
-    closeQuarters: { fireRateBonus: 0.4, speedBonus: 0.15, dist: 70, gap: 8, returnSec: 0.4 },
-    /** 전력 질주 (07 개정 2) [잠정]: 돌입 쿨다운과 뛰쳐나가는 거리 덮어쓰기, 돌입 중 이동 가산 */
-    dash: { closeQuartersCooldown: 8, speedBonus: 0.15, dist: 100 },
-    /** 선봉: 처치마다 stackSec 동안 피해 +perStack (최대 maxStacks), 가득이면 이동 +fullSpeedBonus */
-    spearhead: { perStack: 0.04, maxStacks: 10, stackSec: 3, fullSpeedBonus: 0.1 },
     /** 일제 포격: durationSec 동안 rockets 발. 적이 massEnemiesCount 에 못 미쳐도 분대 체력이 hpBelow 이하면 적 lowCount 부터 쓴다 [잠정] */
     barrage: { rockets: 6, hpBelow: 0.5, lowCount: 25 },
     /**
      * 제압 사격: 기관총에 맞은 적 sec 동안 이동 ×slowMul. 기관총 기본 제압(×0.8, 12.8)과 겹치지 않고 강한 쪽이라,
      * 예전 ×0.75·1초는 기본과 거의 같았다 (2026-12-23 level-design: 예비 로켓보다 13.7%p 낮음) → ×0.55·1.5초 [잠정]
      */
-    pinning: { sec: 1.5, slowMul: 0.55 },
+    pinning: { sec: 1.5, slowMul: 0.55 }, // 원거리 적은 같은 시간 동안 조준하지 못한다 (19 문서 2.3)
     /** 부식 탄두: 로켓에 맞은 적 sec 동안 받는 피해 ×damageMul */
     corrode: { sec: 5, damageMul: 1.2 },
     /** 충격 탄두: 로켓 폭발이 반경 안 적을 밀어내는 거리 */
@@ -669,8 +662,6 @@ export const BALANCE = {
     marksman: { damageMul: 2.5, waitSec: 3 },
     /** 표적 지정: 분대에게 받는 피해 ×damageMul */
     mark: { damageMul: 1.25 },
-    /** 마무리 사격: HP 비율 hpBelow 이하 적에게 ×damageMul */
-    finisher: { hpBelow: 0.4, damageMul: 1.6 },
     /** 연쇄 저격 최대 연쇄. 3 이면 무리 속에서 한 발이 늘 네 발이 되어 7계급 저격병 화력이 약 2.9배였다 → 1 (2026-12-24, 07 수치 조정 5) [잠정] */
     chain: { max: 1 },
     /** 연막: 분대 자리 반경 radius, 연막 안 원거리 피해 감소, 분대 HP 비율 hpBelow 이하 */
@@ -681,35 +672,16 @@ export const BALANCE = {
     combatCare: { sec: 3, speedBonus: 0.15, fireRateBonus: 0.1 },
     /** 전투 자극제 (결정 45, 12.10): 발동한 의무병 반경 radius 안 대원 연사 +fireRateBonus, 장전 ×reloadMul (지속·쿨다운은 classes trigger) [잠정] */
     combatStim: { radius: 200, fireRateBonus: 0.25, reloadMul: 0.7 },
-    /** 표적 공유 (12.10): 의무병이 맞힌 적이 sec 동안 분대에게 받는 피해 ×damageMul [잠정] */
-    targetShare: { sec: 3, damageMul: 1.15 },
-    /**
-     * 사기 진작 (12.10): 대원이 쓰러지면 나머지 대원 sec 동안 피해 ×damageMul, 받는 피해 ×damageTakenMul.
-     * 체력 칸 규칙에서는 1칸만 남아도 나가고, 그렇게 나간 뒤 lastCellRest 초 쉰다 (18 문서 1.1: 쓰러져야만 나가던 때는 거의 나가지 않았다) [잠정]
-     */
-    morale: { sec: 6, damageMul: 1.2, damageTakenMul: 0.85, lastCellRest: 20 },
-    /** 결정 54 돌격: 돌파 사격 밀어내기(반경 150 안 명중), 재빠른 몸놀림 피격 뒤 이동, 투지 근접 처치 회복, 치고 빠지기, 반격 충격, 광란 돌격 [잠정] */
-    breachPush: { push: 14 },
-    // 재빠른 몸놀림: 피격 뒤 sec 동안 이동 +speedBonus, 받는 피해 −damageCut.
-    // 반경 closeRadius 안에 적이 있는 동안 자신과 반경 closeRadius 안 동료가 받는 피해 −closeCut
-    // (돌파 사격 밀어내기가 분대 전체를 지키는 것과 맞서게 2026-12-24 동료까지 넓힘)
-    // (damageCut 2026-12-23, closeCut 2026-12-24 추가: level-design 측정에서 소탕 승률이 돌파 사격보다 21%p 낮음) [잠정]
-    // allyRadius: 근접 감소를 받는 동료 거리 (0 이면 자신만 — 측정 비교용 끄기)
-    quickRecover: { sec: 1.5, speedBonus: 0.25, damageCut: 0.3, closeRadius: 150, closeCut: 0.15, allyRadius: 150 },
     grit: { heal: 2, radius: 150 },
-    hitAndRun: { sec: 1, speedBonus: 0.25, fireRateBonus: 0.25 },
     // 반격 충격 피해는 × 무기 단계. 모두가 하는 밀기(hpCells.push, 반경 130)보다 넓어야 티가 난다 (18 문서 1.1)
     counter: { radius: 150, push: 110, damage: 20 },
-    frenzy: { perKillSec: 0.5, maxExtraSec: 3 },
-    /** 결정 54 중화기: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막(원거리 적 조준 막기) [잠정] */
+    /** 결정 54 기관총병: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막 [잠정] */
     spinUp: { rampSec: 2, maxBonus: 0.3, graceSec: 0.5 },
-    // 탄막 (18 문서 1.1): 맞은 원거리 적은 sec 동안 조준하지 못한다. 발동하면 표적을 가운데 두고 좌우 arc(rad)씩 훑으며 연사 ×fireRateMul.
+    // 탄막 (18 문서 1.1): 발동하면 표적을 가운데 두고 좌우 arc(rad)씩 훑으며 연사 ×fireRateMul.
     // 가운데 방향은 초당 turnPerSec(rad)까지만 표적을 따라가, 표적이 자주 바뀌는 무리 속에서도 부채꼴이 흔들리지 않는다 [잠정]
-    suppress: { sec: 1.5, fireRateMul: 2, arc: 0.45, turnPerSec: 1.5 },
+    suppress: { fireRateMul: 2, arc: 0.45, turnPerSec: 1.5 },
     /** 결정 54 저격: 경직탄(맞고 살아남은 적 sec 정지, 탄이 처음 맞은 자리 둘레 radius 의 적은 aroundSec), 엄호 경계 반경은 enemyCloseRadius [잠정] */
     stagger: { sec: 1, radius: 70, aroundSec: 0.8 },
-    /** 보호 장막: 분대 HP 비율 hpBelow 이하 */
-    shelter: { hpBelow: 0.35 },
     /**
      * 생명선: 분대 출혈 시간 ×bleedMul. 회복할 때 반경 안 쓰러진 대원도 downedHeal 만큼 HP 가 차고,
      * 최대 HP 의 reviveFrac 에 이르면 일어난다 [잠정 해석: 07 4.4 "쓰러진 대원도 HP 10 회복"]
@@ -728,28 +700,23 @@ export const BALANCE = {
     medkitReviveFrac: 0.3, // foundry:medkit-plus (구급 키트가 안정화와 함께 HP 30%로 일으킨다)
   },
   abilities: {
-    assault_breach_fire: { closeDamageMul: 1.2 }, // 반경 150 안 적에게만 +20% (07 개정)
-    assault_quick_recover: { invulnMul: 2 },
-    assault_dash: {}, // 07 개정 2: 개인 기동력 대신 돌입 쿨다운 12 → 8초, 돌입 중 이동 +15% 추가 (abilityFx.dash)
     // 산탄 갈래는 산탄총만 (classes.ts gunFit). 굵은 알은 앞의 몇을 깊이, 많은 알은 둘러싼 적을 넓게 (18 문서 1.1:
     // 둘 다 +2알이던 때는 측정값이 같았다) [잠정]
     assault_buckshot: { damageMul: 1.2, pierce: 1, coneMul: 0.75 },
     assault_wide_spread: { pellets: 4, coneMul: 1.6 },
     heavy_wide_blast: { rocketRadiusMul: 1.35 },
     heavy_extra_rocket: { rockets: 1 },
-    heavy_ammo_belt: { magazineMul: 1.2, reloadMul: 0.65 }, // 기관총 탄창 +20%, 장전 −35% (07 개정)
+    infantry_ap_rounds: { pierce: 2 },
+    heavy_long_barrel: { pierce: 2, rangeMul: 1.25 },
     // 결정 54: 단순 수치 능력(강인함·보강 판·광폭 사격 연사·긴 연사·빠른 손·방벽 자세·신속 장전)은 행동형 능력으로 바꿨다 (abilityFx).
-    support_ammo_share: { ammoShare: 1 },
     heavy_braced: { spreadMul: 0.6 }, // 기관총 퍼짐 ×0.6, 걸으면서도 거치 (weapons.ts isBraced)
-    sniper_pierce: { pierce: 1 },
-    sniper_far_sight: { rangeMul: 1.2 },
-    sniper_steady_hand: { aim: 10 }, // 이동 중 퍼짐 증가 없음 (weapons.ts aimSpread)
-    sniper_priority: { eliteDamageMul: 1.5 },
+    sniper_pierce: { pierce: 2 },
     // 두 발 × 한 발 피해 ×0.6 = 발사당 ×1.2 (2026-12-23 level-design 측정: 피해 그대로 두 발이면 승률 +26%p로 저격 쏠림) [잠정]
     sniper_twin_shot: { shots: 1, damageMul: 0.6 },
     support_field_care: { healMul: 1.5 },
-    support_quick_care: { healIntervalMul: 0.75 },
   } as Record<string, Partial<SoldierMods>>,
+  /** 병과 능력의 새 행동 (19 문서 2.3절, src/content/classActs.ts) [잠정] */
+  acts: CLASS_ACTS,
   /** 감응병 (09 6절, src/content/psi.ts) [잠정] */
   psi: PSI_BALANCE,
   /** 체력 칸 규칙 (설계 17, src/content/healthCells.ts). RunLaunch.hpCells 가 켜진 런만 쓴다 [잠정] */

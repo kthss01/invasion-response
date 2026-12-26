@@ -1,8 +1,9 @@
 // 절차 생성 대원 초상화 (흉상, 32×32 픽셀). 순수 함수: DOM 없이 RGBA 배열을 만든다(테스트·서버 없이 검증 가능).
-// 층: 배경 → (중화기병 로켓 통) → 어깨·방어구(무기 단계 색 + 병과 색 장식) → 목·얼굴(외모 조합) → 머리카락·수염·흉터
+// 층: 배경 → (등 장비: 로켓병 로켓 통, 기관총병 탄띠 상자, 기술병 접힌 포탑) → 어깨·방어구(무기 단계 색 + 병과 색 장식) → 목·얼굴(외모 조합) → 머리카락·수염·흉터
 //     → 머리 장비(병과 실루엣) → 계급장 → 상태(부상·위급·피로·쓰러짐·전사) → 검은 외곽선.
-// 병과 실루엣: 신병 = 기본 철모, 돌격병 = 고글 철모·가슴 멜빵, 중화기병 = 큰 철모·뺨 보호대·두꺼운 견갑·로켓 통,
+// 병과 실루엣: 신병 = 기본 철모, 돌격병 = 고글 철모·가슴 멜빵, 기관총병 = 큰 철모·뺨 보호대·두꺼운 견갑·탄띠,
 //             저격병 = 두건·위장 망토·조준 단안경, 의무병 = 적십자 철모·적십자 완장·무전 헤드셋.
+//             보병·로켓병·기술병은 임시 차림이다 (아래 KITS): 신병 + 병과 색 철모 띠 / 기관총병 몸 + 로켓 통 / 돌격병 + 접힌 포탑.
 // 방향: XCOM 분위기의 2D 픽셀 + 살짝 카툰(결정 24). 원작 초상·아트를 보고 그리지 않은 자체 도안이며 색·비율은 [잠정].
 import { CLASS_COLORS } from '../../content/visuals';
 import { ARMOR_PALETTES, type ArmorTier } from '../soldier/armorLook';
@@ -63,6 +64,28 @@ const CLOAK = { main: '#43593a', shade: '#2c3c27', hi: '#5c7a4f' };
 const METAL = '#2a2f36';
 const GOLD = '#f0cf62';
 const SILVER = '#d7dde4';
+const BRASS = ['#d9b84a', '#8f7a2c'] as const;
+const HAZARD = '#ffd166';
+
+/**
+ * 임시 차림 (작업 10, 결정 109): 새 병과의 흉상은 아직 없어 가장 비슷한 옛 병과의 차림을 빌린다.
+ * 보병 = 신병 차림, 로켓병 = 옛 중화기병 차림(로켓 통), 기술병 = 돌격병 차림. 색, 배경 무늬, 등 장비만 병과마다 다르다.
+ * 전장 몸(fieldSoldierArt.ts BUILDS)과 같은 짝이다.
+ */
+type Kit = 'rookie' | 'assault' | 'heavy' | 'sniper' | 'support';
+const KITS: Readonly<Record<ClassId, Kit>> = {
+  rookie: 'rookie',
+  assault: 'assault',
+  infantry: 'rookie',
+  rocketeer: 'heavy',
+  heavy: 'heavy',
+  sniper: 'sniper',
+  support: 'support',
+  engineer: 'assault',
+};
+function kitOf(s: PortraitSpec): Kit {
+  return KITS[s.classId];
+}
 
 type Rgb = [number, number, number];
 
@@ -134,8 +157,40 @@ function faceSpan(face: SoldierLook['face'], y: number): [number, number] | null
 
 // ---------- 층별 그리기 ----------
 
+/** 기관총병: 어깨 너머의 탄띠 상자 (몸보다 먼저 그린다) */
+function drawAmmoBox(p: Canvas32, s: PortraitSpec): void {
+  const a = armorOf(s);
+  p.rect(1, 13, 7, 9, a.shade);
+  p.row(13, 1, 7, a.hi);
+  p.row(16, 2, 6, METAL);
+  p.set(4, 18, BRASS[0]);
+  p.set(5, 18, BRASS[0]);
+}
+
+/** 기관총병: 상자에서 어깨를 넘어 가슴으로 내려오는 놋쇠 탄띠 (몸 위에 그린다) */
+function drawAmmoBelt(p: Canvas32): void {
+  for (let i = 0; i < 11; i++) {
+    const x = 5 + i;
+    const y = 21 + i;
+    p.over(x, y, i % 2 ? BRASS[1] : BRASS[0]);
+    p.over(x + 1, y, i % 2 ? BRASS[0] : BRASS[1]);
+  }
+}
+
+/** 기술병: 등에 접어 멘 포탑의 총열과 다리 (오른쪽 어깨 너머, 몸보다 먼저 그린다) */
+function drawFoldedTurret(p: Canvas32, s: PortraitSpec): void {
+  const a = armorOf(s);
+  p.rect(25, 8, 3, 14, a.shade);
+  p.rect(25, 8, 1, 14, a.main);
+  p.rect(24, 6, 5, 2, METAL);
+  p.row(12, 25, 27, HAZARD);
+  p.row(13, 25, 27, METAL);
+  for (let y = 12; y <= 21; y++) p.set(29, y, METAL); // 접은 다리
+  p.set(29, 11, a.hi);
+}
+
 function drawRocketTube(p: Canvas32, s: PortraitSpec): void {
-  // 중화기병 대표 장비(결정 43: 중기관총 + 로켓): 왼쪽 어깨 너머로 비스듬히 솟은 로켓 통
+  // 로켓병 대표 장비: 왼쪽 어깨 너머로 비스듬히 솟은 로켓 통
   const a = armorOf(s);
   for (let i = 0; i < 12; i++) {
     const x = 2 + Math.floor(i / 2);
@@ -155,7 +210,7 @@ function drawRocketTube(p: Canvas32, s: PortraitSpec): void {
 function drawBody(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, string]): void {
   const a = armorOf(s);
   const cls = CLASS_COLORS[s.classId];
-  const heavy = s.classId === 'heavy';
+  const heavy = kitOf(s) === 'heavy';
   // 목
   p.rect(13, 19, 6, 5, skin[0]);
   p.row(19, 13, 18, skin[1]);
@@ -216,7 +271,7 @@ function drawBody(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
     p.row(30, 11, 20, a.main);
     p.set(15, 27, METAL);
     p.set(16, 27, METAL);
-  } else if (s.classId === 'assault') {
+  } else if (kitOf(s) === 'assault') {
     // 가슴 멜빵(X자 띠)과 탄띠 주머니
     for (let i = 0; i < 7; i++) {
       p.set(10 + i, 25 + i, METAL);
@@ -224,7 +279,7 @@ function drawBody(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
     }
     p.rect(6, 29, 3, 2, cls.shade);
     p.rect(23, 29, 3, 2, cls.shade);
-  } else if (s.classId === 'sniper') {
+  } else if (kitOf(s) === 'sniper') {
     // 위장 망토 (어깨를 덮는 천 + 술 장식)
     for (const [y, x0] of spans) {
       p.row(y, x0, x0 + 6, CLOAK.main);
@@ -234,7 +289,7 @@ function drawBody(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
     for (let x = 4; x <= 27; x += 4) p.over(x, 27 + ((x * 5) % 4), CLOAK.shade);
     p.set(11, 25, CLOAK.shade);
     p.set(20, 25, CLOAK.shade);
-  } else if (s.classId === 'support') {
+  } else if (kitOf(s) === 'support') {
     // 적십자 완장 (화면 왼쪽 팔)
     p.rect(3, 26, 6, 4, BANDAGE);
     p.row(27, 4, 7, CROSS_RED);
@@ -248,7 +303,7 @@ function drawBody(p: Canvas32, s: PortraitSpec, skin: readonly [string, string, 
   }
   // 방어구 단계 모양 (결정 57): 강화 이상 가슴판 이음매, 합금 이상 목 보호대, 최상위 결정 이음매 발광
   const armor = s.armor ?? 0;
-  if (armor >= 1 && s.classId !== 'sniper') {
+  if (armor >= 1 && kitOf(s) !== 'sniper') {
     p.row(28, 12, 19, a.main);
     p.set(12, 26, METAL);
     p.set(19, 26, METAL);
@@ -496,8 +551,8 @@ function drawHair(p: Canvas32, s: PortraitSpec, hooded: boolean): void {
 function drawHelmet(p: Canvas32, s: PortraitSpec): void {
   const a = armorOf(s);
   const cls = CLASS_COLORS[s.classId];
-  const heavy = s.classId === 'heavy';
-  const medic = s.classId === 'support';
+  const heavy = kitOf(s) === 'heavy';
+  const medic = kitOf(s) === 'support';
   // 철모 돔
   const dome: [number, number][] = heavy
     ? [
@@ -560,7 +615,7 @@ function drawHelmet(p: Canvas32, s: PortraitSpec): void {
       }
     }
   }
-  if (s.classId === 'assault') {
+  if (kitOf(s) === 'assault') {
     // 철모 위 고글 (병과 강조색 렌즈)
     p.row(8, 8, 23, METAL);
     p.rect(10, 7, 5, 3, METAL);
@@ -579,7 +634,13 @@ function drawHelmet(p: Canvas32, s: PortraitSpec): void {
     p.set(22, 16, METAL);
     p.set(21, 17, METAL);
     p.set(20, 18, '#59626e');
-  } else if (s.classId === 'rookie') {
+  } else if (s.classId === 'infantry') {
+    // 병과 색 철모 띠와 가운데 표식
+    p.row(9, 9, 22, cls.shade);
+    p.row(10, 8, 23, cls.accent);
+    p.set(15, 6, cls.accent);
+    p.set(16, 6, cls.accent);
+  } else if (kitOf(s) === 'rookie') {
     // 위장 덮개 무늬
     p.over(11, 6, a.shade);
     p.over(15, 5, a.shade);
@@ -722,7 +783,7 @@ function drawOfficerBody(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
 
 /** 흰 견장: 어깨선 위로 한 칸 솟는다. 계급장 칸을 가리지 않게 맨 나중에 그린다 */
 function drawEpaulettes(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
-  if (s.classId === 'heavy') {
+  if (kitOf(s) === 'heavy') {
     for (const x0 of [1, 23]) {
       if (g >= 4 && x0 === 1) continue; // 망토 쪽
       p.rect(x0 + 1, 20, 6, 2, CAP_BAND);
@@ -745,7 +806,7 @@ function drawOfficerCap(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
   const a = armorOf(s);
   const cls = CLASS_COLORS[s.classId];
   const hi = tone(cls.main, 0.35);
-  if (s.classId === 'sniper') {
+  if (kitOf(s) === 'sniper') {
     // 목에 내린 두건
     for (const [y, x0, x1] of [[20, 8, 11], [21, 7, 12], [22, 7, 12]] as const) {
       p.row(y, x0, x1, CLOAK.main);
@@ -774,7 +835,7 @@ function drawOfficerCap(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
     p.row(13, 21, 23, METAL);
     return;
   }
-  const heavy = s.classId === 'heavy';
+  const heavy = kitOf(s) === 'heavy';
   const wd = heavy ? 1 : 0;
   // 위가 넓고 납작한 모자
   const crown: [number, number][] = [[2, 10], [3, 7], [4, 6], [5, 6], [6, 7]];
@@ -791,7 +852,7 @@ function drawOfficerCap(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
   p.row(9, 8 - wd, 23 + wd, '#2a313b');
   p.row(10, 7 - wd, 24 + wd, CAP_VISOR);
   p.row(9, 9, 15, '#5a6574'); // 챙의 윤
-  if (s.classId === 'support') {
+  if (kitOf(s) === 'support') {
     // 모자 앞의 적십자
     p.rect(13, 3, 6, 5, '#f4f5f6');
     p.rect(15, 3, 2, 5, CROSS_RED);
@@ -801,7 +862,7 @@ function drawOfficerCap(p: Canvas32, s: PortraitSpec, g: OfficerGrade): void {
     p.set(22, 16, METAL);
     p.set(21, 17, METAL);
     p.set(20, 18, '#59626e');
-  } else if (s.classId === 'assault') {
+  } else if (kitOf(s) === 'assault') {
     // 모자에 올려 쓴 고글과 정수리의 깃털
     p.row(5, 6, 25, METAL);
     p.rect(10, 4, 5, 3, METAL);
@@ -868,7 +929,7 @@ function drawRankGear(p: Canvas32, s: PortraitSpec, hooded: boolean): void {
       p.set(15, 22, GOLD);
       p.set(16, 22, GOLD);
     } else {
-      const rimX = s.classId === 'heavy' ? 5 : 7;
+      const rimX = kitOf(s) === 'heavy' ? 5 : 7;
       for (let x = rimX + 1; x < PORTRAIT_PX - 1 - rimX; x += 2) p.set(x, 11, '#c9a640');
     }
   }
@@ -1062,6 +1123,10 @@ export function classBackdrop(classId: ClassId, x: number, y: number): number {
       return x % 5 === 2 || y % 5 === 2 ? 7 : 0;
     case 'assault': // 돌진 사선
       return (x - y + 64) % 7 === 0 || (x - y + 64) % 7 === 1 ? 9 : 0;
+    case 'infantry': // 갈매기 줄
+      return (y + Math.abs((x % 10) - 5)) % 8 === 0 ? 9 : 0;
+    case 'rocketeer': // 큰 동심 폭발 고리
+      return Math.abs(Math.hypot(x - 26, y - 26) % 8) < 1 ? 9 : 0;
     case 'heavy': // 아래쪽 경고 띠
       return y >= 26 && Math.floor((x + y) / 2) % 2 === 0 ? 12 : y % 8 === 0 ? 5 : 0;
     case 'sniper': {
@@ -1071,6 +1136,12 @@ export function classBackdrop(classId: ClassId, x: number, y: number): number {
     }
     case 'support': // 작은 십자
       return (x % 8 === 4 && y % 8 >= 3 && y % 8 <= 5) || (y % 8 === 4 && x % 8 >= 3 && x % 8 <= 5) ? 9 : 0;
+    case 'engineer': {
+      // 왼쪽 위 귀퉁이의 톱니바퀴 (신병의 모눈과 헷갈리지 않게)
+      const d = Math.hypot(x - 4.5, y - 5.5);
+      const tooth = Math.floor((Math.atan2(y - 5.5, x - 4.5) + Math.PI) / (Math.PI / 5)) % 2 === 0;
+      return (d >= 5 && d < 7.5) || (d >= 7.5 && d < 9.5 && tooth) || d < 1.6 ? 11 : 0;
+    }
   }
 }
 
@@ -1119,10 +1190,13 @@ export function renderPortrait(s: PortraitSpec): Uint8ClampedArray<ArrayBuffer> 
   } else {
     const g = officerGrade(s.rank);
     // 장교는 두건·철모 대신 모자를 쓴다
-    const hooded = s.classId === 'sniper' && g === 0;
-    if (s.classId === 'heavy') drawRocketTube(p, s);
+    const hooded = kitOf(s) === 'sniper' && g === 0;
+    if (s.classId === 'rocketeer') drawRocketTube(p, s);
+    else if (s.classId === 'heavy') drawAmmoBox(p, s);
+    else if (s.classId === 'engineer') drawFoldedTurret(p, s);
     if (g >= 2) drawOfficerAntenna(p, s);
     drawBody(p, s, skin);
+    if (s.classId === 'heavy') drawAmmoBelt(p);
     if (g) drawOfficerBody(p, s, g);
     if (hooded) drawHood(p, s);
     drawFace(p, s, skin);
@@ -1136,7 +1210,7 @@ export function renderPortrait(s: PortraitSpec): Uint8ClampedArray<ArrayBuffer> 
       drawHelmet(p, s);
     }
     drawRankGear(p, s, hooded);
-    if (s.marks) drawFaceMarks(p, s.marks, s.condition === 'down' || s.condition === 'dead', s.classId === 'sniper');
+    if (s.marks) drawFaceMarks(p, s.marks, s.condition === 'down' || s.condition === 'dead', kitOf(s) === 'sniper');
     drawRank(p, s.rank);
     if (g) drawEpaulettes(p, s, g);
   }

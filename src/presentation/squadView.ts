@@ -97,8 +97,6 @@ export interface SoldierDrawState {
   ammoState?: AmmoState;
   /** 든 총 (결정 35·43). 있으면 손에 든 무기 모양을 총 계열로, 없으면 병과 대표 무기로 그린다 */
   gun?: GunId;
-  /** 의무병 야전 지휘 오라 반경 (활동 중이고 능력이 있으면 > 0, 분대 설계 12.10) */
-  auraRadius?: number;
   /** 기관총 예열 0~1 (12.8, Soldier.spin). 총구 화염이 커지고 탄창 막대 아래에 예열 눈금 */
   spin?: number;
   /** 방어구 겉모습 단계 (결정 57, soldier/armorLook.ts). 없으면 기본 */
@@ -175,7 +173,6 @@ function drawFallbackSoldier(ctx: CanvasRenderingContext2D, s: SoldierDrawState,
 /** 바닥 층: 쓰러진 대원의 핏자국(출혈 진행에 따라 커짐), 활동 중 대원의 발밑 고리 */
 export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly SoldierDrawState[]): void {
   drawGuardFans(ctx, members); // 사주경계 부채꼴 (설정에서 끔)
-  for (const s of members) if (s.auraRadius && s.life === 'active') drawAuraRing(ctx, s.x, s.y + s.radius * 0.7, s.auraRadius);
   for (const s of members) {
     if (s.life === 'downed' || s.life === 'dead') {
       const k = s.life === 'dead' || s.bleedMax <= 0 ? 1 : 1 - s.bleedLeft / s.bleedMax;
@@ -193,20 +190,6 @@ export function drawSquadGround(ctx: CanvasRenderingContext2D, members: readonly
       ctx.ellipse(s.x, s.y + s.radius * 0.7, s.radius + 4, (s.radius + 4) * 0.45, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-  }
-}
-
-/** 의무병 야전 지휘 오라: 옅은 원판 + 픽셀 점선 고리 (반경 = 시뮬레이션 수치) */
-function drawAuraRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  ctx.fillStyle = hexAlpha(AURA_COLOR, 0.045);
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
-  ctx.fill();
-  const n = 48;
-  ctx.fillStyle = hexAlpha(AURA_COLOR, 0.42);
-  for (let i = 0; i < n; i += 2) {
-    const a = (i / n) * Math.PI * 2;
-    ctx.fillRect(snap(x + Math.cos(a) * r) - PX / 2, snap(y + Math.sin(a) * r) - PX / 2, PX * 2, PX);
   }
 }
 
@@ -612,7 +595,7 @@ function drawAmmoWarning(ctx: CanvasRenderingContext2D, s: SoldierDrawState, tim
 
 /**
  * 강화 표시 (12.10 "발밑에 작은 표시"): HP 막대 오른쪽에 강화마다 작은 픽셀 기호를 나란히.
- * 야전 지휘 = 초록 십자, 전투 자극제 = 주황 위 화살표, 사기 진작 = 금색 갈매기
+ * 방호 자극제 = 주황 위 화살표
  */
 function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs: readonly BuffKind[], right: number): void {
   const y = snap(s.y + barDrop(s)) + PX;
@@ -621,18 +604,9 @@ function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs:
     ctx.fillStyle = '#000000';
     ctx.fillRect(x - PX * 2, y - PX * 2, PX * 4, PX * 4);
     ctx.fillStyle = BUFF_INFO[b].color;
-    if (b === 'command') {
-      ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX * 3, PX);
-      ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
-    } else if (b === 'stim') {
-      ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
-      ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX, PX);
-      ctx.fillRect(x + PX / 2, y - PX / 2, PX, PX);
-    } else {
-      ctx.fillRect(x - PX - PX / 2, y + PX / 2, PX, PX);
-      ctx.fillRect(x - PX / 2, y - PX / 2, PX, PX);
-      ctx.fillRect(x + PX / 2, y + PX / 2, PX, PX);
-    }
+    ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
+    ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX, PX);
+    ctx.fillRect(x + PX / 2, y - PX / 2, PX, PX);
   });
 }
 

@@ -322,6 +322,30 @@ const COMMAND_SOUNDS = {
     brass(c, out, 79, CALL, 0.4, 0.16, 0.75);
     for (const t of [0.02, 0.13, 0.2]) metalClick(c, out, CALL + t, 0.35, { f: 3600, body: 0, ring: 0.7 });
   }),
+  /** 엄호 전진: 걸음을 맞추듯 같은 음 셋이 한 칸씩 오른다 [잠정] */
+  order_advance: order(0.95, (c, out) => {
+    for (const [t, n] of [
+      [0, 65],
+      [0.13, 67],
+      [0.26, 70],
+    ] as const) {
+      brass(c, out, n, CALL + t, 0.1, 0.17, 0.8);
+      snare(c, out, CALL + t, 0.16);
+    }
+  }),
+  /** 화력 요청: 높은 음에서 떨어져 큰북으로 끝난다 [잠정] */
+  order_barrage: order(1.1, (c, out) => {
+    brass(c, out, 77, CALL, 0.09, 0.17, 0.9);
+    brass(c, out, 65, CALL + 0.13, 0.36, 0.17, 0.6);
+    bigDrum(c, out, CALL + 0.2, 0.32);
+  }),
+  /** 진지 구축: 낮은 두 음에 철판을 두 번 박는다 [잠정] */
+  order_fortify: order(1.1, (c, out) => {
+    brass(c, out, 60, CALL, 0.12, 0.16, 0.5);
+    brass(c, out, 60, CALL + 0.2, 0.34, 0.16, 0.4);
+    plate(c, out, CALL, 0.2, 210, 0.45);
+    plate(c, out, CALL + 0.2, 0.26, 180, 0.55);
+  }),
   /** 버텨라: 낮고 긴 한 음 + 큰북 */
   order_hold: order(1.1, (c, out) => {
     bigDrum(c, out, CALL, 0.32);

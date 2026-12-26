@@ -5,12 +5,11 @@ import './barracks.css';
 import { withJosa } from '../../core/josa';
 import { cellPips, guardText, soldierCells } from '../cells/soldierCells';
 import { classLines } from '../../content/cellText';
-import { abilityOptions, findAbility, isOfficerRank, type CombatClassId } from '../../content/classes';
+import { findAbility, isOfficerRank, type CombatClassId } from '../../content/classes';
 import { CLASS_NAMES, RANK_NAMES, weaponName } from '../../content/content';
 import { gunItemId } from '../../content/guns';
 import { lineMastery } from '../../content/lineMastery';
 import { CLASS_WEAPON_KIND } from '../../content/visuals';
-import { classGuns } from '../../meta/equipment';
 import { CLASS_DEFAULT_GUN, type SoldierRecord } from '../../squad/contract';
 import { itemPicture } from '../art/artView';
 import { abilityIconCanvas } from '../hud/abilityIcons';
@@ -295,7 +294,7 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
   const ab = el('div', 'abilities');
   const abHead = el('div', 'bk-head');
   abHead.append(el('span', 'term-label', '능력'));
-  // 스킬 트리 (결정 54): 진급 대기면 위 진급 띠에 단추가 있다. 신병은 병과 카드의 미리보기를 쓴다
+  // 스킬 트리 (결정 54): 진급 대기면 위 진급 띠에 단추가 있다. 신병은 병과 선택 띠의 미리보기를 쓴다
   if (!promotionOf(vm, s) && cb.onOpenSkillTree && s.classId !== 'rookie') abHead.append(button('스킬 트리 보기', () => cb.onOpenSkillTree?.(s.id), 'ui-btn open-skilltree'));
   ab.append(abHead);
   const m = lineMastery(s.classId, s.abilities);
@@ -327,10 +326,13 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
 
 /** 병과의 역할 한 줄 [잠정] */
 const CLASS_ROLE: Record<CombatClassId, string> = {
-  assault: '파고들어 가까운 적을 쓸어낸다',
-  heavy: '몰린 무리를 폭발과 탄막으로 지운다',
+  assault: '다가온 무리를 산탄으로 쓸어내고 밀어낸다',
+  infantry: '쉬지 않고 쏘며 분대의 화력을 받친다',
+  rocketeer: '몰린 무리와 큰 적을 폭발로 지운다',
+  heavy: '탄막으로 앞을 막고 무리를 느리게 한다',
   sniper: '멀리 있는 강한 적을 한 발에 잡는다',
-  support: '다친 대원을 살리고 분대를 받친다',
+  support: '드론을 날려 대원을 고치고 싸운다',
+  engineer: '포탑과 폭약을 놓아 자리를 만든다',
 };
 
 /** 이 대원이 그 병과가 된 모습: 얼굴은 그대로, 차림과 총은 병과의 것 */
@@ -338,24 +340,23 @@ function asClass(s: SoldierRecord, classId: CombatClassId): SoldierRecord {
   return { ...s, classId, rank: Math.max(1, s.rank) as SoldierRecord['rank'], status: 'ready', fatigue: 0, loadout: { ...s.loadout, gun: CLASS_DEFAULT_GUN[classId] } };
 }
 
-/** 두 갈래가 무엇인지: 갈래마다 대위 능력의 장면 한 장과 이름, 한 줄 */
+/** 두 갈래가 무엇인지: 갈래마다 이름과 한 줄 */
 function classLinesView(classId: CombatClassId): HTMLElement {
   const lines = classLines(classId);
   const box = el('div', 'class-lines');
   for (const line of [0, 1] as const) {
-    const top = abilityOptions(classId, 6).find((a) => a.line === line);
-    const fig = el('figure', `class-line line-${line}`);
-    if (top) fig.append(scenePic(top.id, fig));
-    const cap = el('figcaption');
-    cap.append(el('b', undefined, `${lines.names[line]} 갈래`), el('span', undefined, lines.notes[line]));
-    fig.append(cap);
-    box.append(fig);
+    const one = el('p', `class-line line-${line}`);
+    one.append(el('b', undefined, `${lines.names[line]} 갈래`), el('span', undefined, lines.notes[line]));
+    box.append(one);
   }
   return box;
 }
 
-/** 병과 선택 띠 (결정 37): 네 병과 카드(전신·역할·총·첫 능력 장면) → 확인 줄(두 갈래 장면) → chooseClass */
-function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiState, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+/**
+ * 병과 선택 띠 (결정 37, 19 문서 2절): 일곱 병과가 한 화면에 든다. 카드마다 표식, 이름, 한 줄, 드는 총, 일병 행동의 장면(가리키면 움직인다).
+ * 카드를 누르면 마지막 칸에 두 갈래와 스킬 트리 미리보기, 확정이 나온다 → chooseClass
+ */
+function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiState, cb: BaseCallbacks): HTMLElement {
   const box = el('div', 'class-choice ui-card is-key');
   const head = el('div', 'choice-head');
   head.append(el('strong', undefined, `${s.name} — 병과 선택`), el('span', 'choice-sub', '고르면 일병이 되고 병과의 총과 첫 능력을 받는다. 되돌릴 수 없다.'));
@@ -363,64 +364,54 @@ function classChoicePanel(view: ClassChoiceView, s: SoldierRecord, ui: BaseUiSta
   const cards = el('div', 'class-cards');
   for (const o of view.options) {
     const picked = ui.classPick === o.classId;
-    const col = el('div', 'class-col');
     const b = button('', () => cb.onPickClass?.(picked ? null : o.classId), `class-card${picked ? ' picked' : ''}`);
     b.dataset.class = o.classId;
     b.setAttribute('aria-pressed', String(picked));
     const top = el('span', 'class-card-head');
     top.append(classBadge(o.classId), el('strong', undefined, CLASS_NAMES[o.classId]));
     if (o.recommended) top.append(el('span', 'chip goal', '부족'));
-    const body = el('span', 'class-card-body');
-    const me = asClass(s, o.classId);
-    const who = el('span', 'class-card-who');
-    const face = opts.portrait?.(o.classId, s.loadout.weaponTier, rosterSubject(me));
-    if (face) who.append(face);
-    who.append(memberFigure(me));
-    const guns = el('span', 'class-card-gunpics');
-    // 병과 기본 총은 크게, 나머지는 그 아래에 작게
-    const own = classGuns(o.classId);
-    const more = el('span', 'class-card-moreguns');
-    for (const g of [CLASS_DEFAULT_GUN[o.classId], ...own.filter((x) => x !== CLASS_DEFAULT_GUN[o.classId])]) {
-      const pic = itemPicture(gunItemId(g, 'conventional'), { size: 'wide' });
-      if (pic) (guns.childElementCount === 0 ? guns : more).append(pic);
-    }
-    if (more.childElementCount) guns.append(more);
-    body.append(who, guns);
-    b.append(top, el('span', 'class-card-role', CLASS_ROLE[o.classId]), body, el('span', 'class-card-trait', o.trait), el('span', 'class-card-guns', `총기: ${o.guns.join(' · ')}`));
-    const abil = el('span', 'class-card-abilities');
-    for (const a of o.abilities) {
-      const one = el('span', 'class-card-first');
-      one.title = a.desc;
-      const def = findAbility(a.id);
-      one.append(scenePic(a.id, one), el('span', 'class-card-ability', `첫 능력: ${a.name}`));
-      if (def) one.append(el('span', 'class-card-when', triggerText(def)));
-      abil.append(one);
-    }
-    b.append(abil);
-    col.append(b);
-    // 병과별 스킬 트리 미리보기 (결정 54): 카드가 단추라 그 안에 넣지 않고 바로 아래에 둔다
-    if (cb.onOpenSkillTree) {
-      const pv = button('스킬 트리 미리보기', () => cb.onOpenSkillTree?.(s.id, o.classId), 'ui-btn ghost class-preview-tree');
-      pv.dataset.class = o.classId;
-      pv.setAttribute('aria-label', `${CLASS_NAMES[o.classId]} 스킬 트리 미리보기`);
-      col.append(pv);
-    }
-    cards.append(col);
+    // 일병 행동의 장면과, 이 대원이 그 병과가 된 모습
+    const pics = el('span', 'class-card-pics');
+    const first = o.abilities[0];
+    if (first) pics.append(scenePic(first.id, b));
+    pics.append(memberFigure(asClass(s, o.classId)));
+    const abil = el('span', 'class-card-first');
+    abil.title = o.abilities.map((a) => a.desc).join('\n');
+    abil.append(el('span', 'class-card-ability', `첫 능력: ${o.abilities.map((a) => a.name).join(' · ')}`));
+    const def = first ? findAbility(first.id) : undefined;
+    if (def) abil.append(el('span', 'class-card-when', triggerText(def)));
+    const guns = el('span', 'class-card-gunrow');
+    const pic = itemPicture(gunItemId(CLASS_DEFAULT_GUN[o.classId], 'conventional'), { size: 'wide' });
+    if (pic) guns.append(pic);
+    guns.append(el('span', 'class-card-guns', o.guns.join(' · ')));
+    b.append(top, pics, el('span', 'class-card-role', CLASS_ROLE[o.classId]), abil, guns, el('span', 'class-card-trait', o.trait));
+    cards.append(b);
   }
-  box.append(cards);
+  // 마지막 칸: 고른 병과의 두 갈래와 확인. 고르기 전에는 안내만
   const pick = view.options.find((o) => o.classId === ui.classPick);
-  if (pick) {
-    const confirm = el('div', 'class-confirm');
+  const confirm = el('div', `class-confirm${pick ? '' : ' is-idle'}`);
+  if (!pick) confirm.append(el('p', 'class-confirm-note', '병과를 누르면 여기에 두 갈래가 나온다. 확정하기 전에 스킬 트리를 미리 볼 수 있다.'));
+  else {
     confirm.dataset.class = pick.classId;
+    const title = el('div', 'class-confirm-head');
+    title.append(classBadge(pick.classId), el('strong', undefined, CLASS_NAMES[pick.classId]));
+    confirm.append(title, classLinesView(pick.classId));
+    // 병과별 스킬 트리 미리보기 (결정 54)
+    if (cb.onOpenSkillTree) {
+      const pv = button('스킬 트리 미리보기', () => cb.onOpenSkillTree?.(s.id, pick.classId), 'ui-btn ghost class-preview-tree');
+      pv.dataset.class = pick.classId;
+      confirm.append(pv);
+    }
     const act = el('div', 'class-confirm-act');
     act.append(
       el('span', 'tone-danger', `${withJosa(s.name, '을')} ${withJosa(CLASS_NAMES[pick.classId], '으로')} 확정합니다. 되돌릴 수 없습니다.`),
       button('취소', () => cb.onPickClass?.(null), 'ui-btn ghost class-cancel'),
       button(`${CLASS_NAMES[pick.classId]} 확정`, () => cb.onChooseClass?.(s.id, pick.classId), 'ui-btn primary class-confirm-btn'),
     );
-    confirm.append(classLinesView(pick.classId), act);
-    box.append(confirm);
+    confirm.append(act);
   }
+  cards.append(confirm);
+  box.append(cards);
   return box;
 }
 
@@ -510,7 +501,7 @@ export function renderBarracks(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallb
   const sel = vm.roster.find((s) => s.id === ui.soldierId) ?? vm.roster[0];
   // 고른 대원이 정할 것이 있으면 명단 위에 넓게 놓는다: 병과 선택이 먼저(결정 37), 그다음 진급(결정 57)
   const promo = sel ? promotionOf(vm, sel) : undefined;
-  const band = !sel ? null : needsClass(vm, sel) && vm.classChoice && cb.onChooseClass ? classChoicePanel(vm.classChoice, sel, ui, cb, opts) : promo ? promotionPanel(promo, sel, cb) : null;
+  const band = !sel ? null : needsClass(vm, sel) && vm.classChoice && cb.onChooseClass ? classChoicePanel(vm.classChoice, sel, ui, cb) : promo ? promotionPanel(promo, sel, cb) : null;
   if (band) sec.append(band);
   showChoice(band, `${sel?.id}|${ui.classPick ?? ''}`);
   const split = el('div', 'barracks-split');

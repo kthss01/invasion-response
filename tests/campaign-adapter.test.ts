@@ -359,13 +359,13 @@ describe('총기 선택 (결정 35)', () => {
 
 describe('병과 선택 (결정 37)', () => {
   pinCampaignRules({ hpCells: false }); // 수치로 보이는 화면. 칸 화면은 cell-screens.test.ts
-  it('대기 대원·네 병과 카드·추천, 선택하면 일병·병과 총·알림', () => {
+  it('대기 대원·일곱 병과 카드·추천, 선택하면 일병·병과 총·알림', () => {
     const c = fresh();
     const s = c.roster[0];
     s.xp = RANK_XP[1];
     const vm = campaignToBaseVm(c);
     expect(vm.classChoice!.pending).toEqual([s.id]);
-    expect(vm.classChoice!.options.map((o) => o.classId)).toEqual(['assault', 'heavy', 'sniper', 'support']);
+    expect(vm.classChoice!.options.map((o) => o.classId)).toEqual(['assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer']);
     expect(vm.classChoice!.options.every((o) => o.guns.length >= 1 && o.trait.length > 0)).toBe(true);
     const r = campaignActions.chooseClass(c, s.id, 'sniper');
     expect(r.ok).toBe(true);
@@ -380,18 +380,18 @@ describe('병과 선택 (결정 37)', () => {
     expect(again.ok).toBe(false);
   });
 
-  it('의무병은 일병 능력 2개(의무 장비 + 야전 지휘)를 카드와 알림에 모두 보인다 (결정 45)', () => {
+  it('의무병의 일병 능력(의무 드론)을 카드와 알림에 모두 보인다 (19 문서 2.3)', () => {
     const c = fresh();
     const s = c.roster[0];
     s.xp = RANK_XP[1];
     const support = campaignToBaseVm(c).classChoice!.options.find((o) => o.classId === 'support')!;
-    expect(support.abilities.map((a) => a.name)).toEqual(['의무 장비', '야전 지휘']);
+    expect(support.abilities.map((a) => a.name)).toEqual(['의무 드론']);
     expect(campaignToBaseVm(c).classChoice!.options.find((o) => o.classId === 'sniper')!.abilities).toHaveLength(1);
     const r = campaignActions.chooseClass(c, s.id, 'support');
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.notices[0]).toContain('의무병');
-    expect(r.notices[0]).toContain('능력 획득: 의무 장비, 야전 지휘');
+    expect(r.notices[0]).toContain('능력 획득: 의무 드론');
   });
 
   it('특성 문구와 추천 (모두 같으면 추천 없음)', () => {

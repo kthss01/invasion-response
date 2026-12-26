@@ -153,13 +153,12 @@ describe('이동 중 퍼짐·거치 사격 (12.3)', () => {
     }
   }
 
-  it('저격총은 이동 중 퍼짐 ×1.4, 흔들림 없는 손이면 늘지 않는다', () => {
-    const s = squadRun(quietBalance(), [armed({ classId: 'sniper', aim: 50, id: 'a' }), armed({ classId: 'sniper', aim: 50, abilities: ['sniper_steady_hand'], id: 'b' })]);
+  it('저격총은 이동 중 퍼짐 ×1.4', () => {
+    const s = squadRun(quietBalance(), [armed({ classId: 'sniper', aim: 50 })]);
     moving(s, false);
-    const still = [aimSpread(s, s.squad[0]), aimSpread(s, s.squad[1])];
+    const still = aimSpread(s, s.squad[0]);
     moving(s, true);
-    expect(aimSpread(s, s.squad[0])).toBeCloseTo(still[0] * 1.4, 9);
-    expect(aimSpread(s, s.squad[1])).toBeCloseTo(still[1], 9);
+    expect(aimSpread(s, s.squad[0])).toBeCloseTo(still * 1.4, 9);
   });
 
   // 18 문서 1.1: 거치 사격은 "대기 없음"에서 "걸으면서도 거치"로 바뀌었다
@@ -291,16 +290,6 @@ describe('07 개정 2 능력', () => {
     expect(pump.mods).toMatchObject({ damageMul: 1.2, pierce: 1, pellets: 0, coneMul: 0.75 });
     expect(auto.mods).toMatchObject({ damageMul: 1, pierce: 0, pellets: 4, coneMul: 1.6 });
     expect(rifle.mods).toMatchObject({ damageMul: 1, pierce: 0, pellets: 0, coneMul: 1 });
-  });
-
-  it('전력 질주: 돌입 중 이동 +15% 추가 (합 +30%)', () => {
-    const s = squadRun(quietBalance(), [armed({ classId: 'assault', abilities: ['assault_close_quarters', 'assault_dash'] })]);
-    const cq = s.squad[0].abilityStates.find((a) => a.id === 'assault_close_quarters')!;
-    cq.activeLeft = 1;
-    const fx = BALANCE.abilityFx;
-    return import('../src/simulation/abilities').then(({ abilityMobilityMul }) => {
-      expect(abilityMobilityMul(s, s.squad[0])).toBeCloseTo(1 + fx.closeQuarters.speedBonus + fx.dash.speedBonus, 9);
-    });
   });
 });
 
@@ -477,40 +466,6 @@ describe('저격총 강점 (결정 44, 12.9)', () => {
     expect(n).toBe(80);
     expect(crits / n).toBeGreaterThan(0.1);
     expect(crits / n).toBeLessThan(0.4);
-  });
-});
-
-describe('의무병 야전 지휘 (결정 45, 12.10)', () => {
-  it('활동 중인 의무병 반경 200 안 대원은 연사 +10%·조준 +5, 의무병이 쓰러지면 꺼진다', async () => {
-    const { inFieldCommand, abilityCooldownMul } = await import('../src/simulation/abilities');
-    const { effectiveAim } = await import('../src/simulation/weapons');
-    const fc = BALANCE.squad.fieldCommand;
-    const s = squadRun(quietBalance(), [armed({ classId: 'heavy', aim: 50 }), armed({ classId: 'support', aim: 50, abilities: ['support_field_command'] })]);
-    const [h, m] = s.squad;
-    m.x = h.x + fc.radius - 1;
-    m.y = h.y;
-    expect(inFieldCommand(s, h)).toBe(true);
-    expect(effectiveAim(s, h)).toBe(50 + fc.aim);
-    expect(abilityCooldownMul(s, h)).toBeCloseTo(1 / (1 + fc.fireRateBonus), 9);
-    m.x = h.x + fc.radius + 1;
-    expect(inFieldCommand(s, h)).toBe(false);
-    expect(effectiveAim(s, h)).toBe(50);
-    m.x = h.x;
-    m.state = 'downed';
-    expect(inFieldCommand(s, h)).toBe(false);
-    expect(abilityCooldownMul(s, h)).toBe(1);
-  });
-
-  it('야전 지휘 능력이 없는 의무병(이전 데이터)은 오라를 내지 않는다', async () => {
-    const { inFieldCommand } = await import('../src/simulation/abilities');
-    const s = squadRun(quietBalance(), [armed({ classId: 'heavy' }), armed({ classId: 'support', abilities: [] })]);
-    expect(inFieldCommand(s, s.squad[0])).toBe(false);
-  });
-
-  it('의무병이 없으면 꺼져 있다', async () => {
-    const { inFieldCommand } = await import('../src/simulation/abilities');
-    const s = squadRun(quietBalance(), [armed({ classId: 'heavy' }), armed({ classId: 'sniper' })]);
-    expect(inFieldCommand(s, s.squad[0])).toBe(false);
   });
 });
 

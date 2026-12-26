@@ -6,7 +6,7 @@ import { gunStatChips } from './model';
 import { trainingTarget } from './facilityInfo';
 import { canAfford, gunOptionBlocked, recommendedClasses, classTraitText, soldierGun, type GunOptionView } from './model';
 import { CLASS_DEFAULT_GUN, type TargetPriority } from '../../squad/contract';
-import { COMBAT_CLASSES, RANK_XP, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
+import { ABILITIES, COMBAT_CLASSES, RANK_XP, abilityOptions, classRule, type CombatClassId } from '../../content/classes';
 import { TRAINING_PROJECTS } from '../../content/research';
 import { RANK_NAMES } from '../../content/content';
 import { STORY_MISSIONS } from '../../content/missions';
@@ -55,10 +55,19 @@ const NAMES = ['한도윤', '서지아', '마태오', '윤하린', '강민재', 
 const NICKS: Record<ClassId, string> = {
   rookie: '새싹',
   assault: '돌파구',
+  infantry: '행군',
+  rocketeer: '유성',
   heavy: '방벽',
   sniper: '매눈',
   support: '등불',
+  engineer: '톱니',
 };
+
+/** 진급 선택지: 이름과 설명은 실제 자료에서 */
+function mockChoice(id: string): { id: string; name: string; desc: string } {
+  const a = ABILITIES.find((x) => x.id === id);
+  return { id, name: a?.name ?? id, desc: a?.description ?? '' };
+}
 
 function soldier(
   i: number,
@@ -138,34 +147,23 @@ export function createMockBase(): BaseViewModel {
       },
     ],
     roster: [
-      soldier(0, 'assault', 4, { abilities: ['close-burst', 'adrenaline'], items: ['medkit'] }),
-      soldier(1, 'sniper', 2, { abilities: ['pierce'], items: ['scope'] }),
-      soldier(2, 'heavy', 2, { abilities: ['wide-rocket'], armor: 'armor_reinforced' }),
-      soldier(3, 'support', 1, { abilities: [], items: ['grenade'] }),
+      soldier(0, 'assault', 4, { abilities: ['assault_close_quarters', 'assault_slug', 'assault_sweep_blast', 'assault_dragon_breath'], items: ['medkit'] }),
+      soldier(1, 'sniper', 2, { abilities: ['sniper_marksman', 'sniper_mark'], items: ['scope'] }),
+      soldier(2, 'heavy', 2, { abilities: ['heavy_pinning_fire', 'heavy_braced'], armor: 'armor_reinforced' }),
+      soldier(3, 'support', 1, { abilities: ['support_medic_kit'], items: ['grenade'] }),
       soldier(4, 'rookie', 0),
       soldier(5, 'rookie', 0),
       soldier(6, 'assault', 1, { status: 'wounded', woundMissions: 2 }),
       // 결정 37: 일병 경험치를 채운 신병 → 병영에서 병과 선택 대기
       soldier(7, 'rookie', 0, { xp: 110 }),
     ],
-    abilities: {
-      'close-burst': { id: 'close-burst', name: '근접 집중', desc: '가까운 적에게 주는 피해 증가' },
-      adrenaline: { id: 'adrenaline', name: '아드레날린', desc: '피격 직후 짧은 무적' },
-      pierce: { id: 'pierce', name: '관통탄', desc: '탄이 적 하나를 더 관통' },
-      reload: { id: 'reload', name: '빠른 장전', desc: '처치 시 재장전 단축' },
-      'wide-rocket': { id: 'wide-rocket', name: '광역 로켓', desc: '로켓 폭발 반경 증가' },
-      'long-burst': { id: 'long-burst', name: '지속 사격', desc: '연사 지속 시간 증가' },
-      'field-medic': { id: 'field-medic', name: '야전 의무', desc: '분대 회복량 증가' },
-      'thick-smoke': { id: 'thick-smoke', name: '짙은 연막', desc: '연막 지속 시간 증가' },
-    },
+    // 능력 이름과 설명은 실제 자료(content/classes.ts)에서 읽는다
+    abilities: Object.fromEntries(ABILITIES.map((a) => [a.id, { id: a.id, name: a.name, desc: a.description }])),
     promotions: [
       {
         soldierId: 's4',
         rank: 2,
-        choices: [
-          { id: 'field-medic', name: '야전 의무', desc: '분대 회복량 증가' },
-          { id: 'thick-smoke', name: '짙은 연막', desc: '연막 지속 시간 증가' },
-        ],
+        choices: [mockChoice('support_combat_stim'), mockChoice('support_attack_drone')],
         aimGain: 4,
       },
     ],
@@ -395,7 +393,7 @@ export const mockActions = {
     s.defense += trait.defense;
     s.loadout.gun = CLASS_DEFAULT_GUN[classId];
     s.loadout.weaponTier = 'conventional';
-    // 고정 계급 능력은 모두 얻는다 (의무병 일병 2개, 결정 45)
+    // 고정 계급(일병) 능력을 얻는다
     for (const a of abilityOptions(classId, 1)) if (!s.abilities.includes(a.id)) s.abilities.push(a.id);
     refreshMockChoices(vm);
   },

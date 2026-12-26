@@ -372,7 +372,7 @@ function updateJointFire(state: RunState, shift: ShiftRun, r: number, dt: number
   let fired = false;
   const spots = crowdSpots(state, shooters.length, T.barrage.range, c.shell);
   shooters.forEach((s, i) => {
-    if (s.classId === 'heavy' || s.mech) {
+    if (s.classId === 'heavy' || s.classId === 'rocketeer' || s.mech) {
       const at = spots[i % Math.max(1, spots.length)];
       if (!at) return;
       f.shells.push({ ...at, left: 0.35, total: 0.35, radius: c.shell, damage: c.damage[r], src: 'drill' });

@@ -83,7 +83,7 @@ export const FOUNDRY_PROJECTS: readonly FoundryProjectDef[] = [
     prereq: 'autopsy:infector', cost: { sample: 60 }, minEngineers: 5, baseDays: 5, creditTags: ['bio'], effect: { bleedOutBonusSec: 10 }, appliedBy: 'meta',
   },
   {
-    id: 'foundry:rocket-plus', name: '로켓 탄두 개량', description: '중화기병 로켓 폭발 반경 +20%.',
+    id: 'foundry:rocket-plus', name: '로켓 탄두 개량', description: '로켓병 로켓 폭발 반경 +20%.',
     prereq: 'autopsy:unfolder', cost: { fragment: 20, alloy: 10 }, minEngineers: 12, baseDays: 8, creditTags: [], effect: {}, appliedBy: 'sim',
   },
   {

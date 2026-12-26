@@ -58,7 +58,6 @@ describe('능력 글의 말과 수치', () => {
   it('무기 단계를 따르는 피해는 실제 숫자로 적는다', () => {
     const mul = BALANCE.weaponTiers;
     expect(tierDamageText(20)).toBe(`20 (레이저 ${Math.round(20 * mul.laser.damageMul)}, 펄스 ${Math.round(20 * mul.pulse.damageMul)})`);
-    expect(ABILITIES.find((a) => a.id === 'assault_counter')!.description).toContain(`피해 ${tierDamageText(20)}`);
     const all = [...ABILITIES.map((a) => a.description), ...Object.values(LINE_MASTERY).flatMap((ls) => ls.flatMap((l) => l.stages))];
     for (const t of all) expect(t).not.toContain('무기 단계');
   });

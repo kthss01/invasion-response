@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { findAbility } from '../src/content/classes';
-import { abilityCooldownMul, abilityState, applyCorrode, enemyDamageTakenMul, ownerDamageMul } from '../src/simulation/abilities';
+import { abilityCooldownMul, abilityState, applyCorrode, enemyDamageTakenMul } from '../src/simulation/abilities';
 import { damageEnemy } from '../src/simulation/combat';
 import { step } from '../src/simulation/simulation';
 import { damageSoldier, squadSpeed } from '../src/simulation/squad';
@@ -37,8 +37,7 @@ describe('능력 상태 (AbilityHudState, 07 9.2)', () => {
     const st = s.squad[0].abilityStates;
     expect(st.map((a) => a.id)).toEqual(['assault_hold_on', 'assault_close_quarters', 'assault_spearhead', 'assault_grit']);
     expect(st[0]).toMatchObject({ usesLeft: 1, cooldownMax: 0 });
-    expect(st[1]).toMatchObject({ cooldownLeft: 0, cooldownMax: 12 });
-    expect(st[2].stacks).toBe(0);
+    expect(st[1]).toMatchObject({ cooldownLeft: 0, cooldownMax: 9 });
   });
 
   it('병과 보조 행동 주기는 계급 1 능력 쿨다운과 같고, HUD 쿨다운은 kitTimer 를 따른다', () => {
@@ -49,7 +48,7 @@ describe('능력 상태 (AbilityHudState, 07 9.2)', () => {
       const t = findAbility(id)!.trigger;
       expect(t.kind === 'cooldown' && t.cooldownSec).toBe(interval);
     }
-    const s = one('heavy', ['heavy_rocket_launcher']);
+    const s = one('rocketeer', ['heavy_rocket_launcher']);
     s.squad[0].kitTimer = 3;
     step(s);
     const a = abilityState(s.squad[0], 'heavy_rocket_launcher')!;
@@ -59,26 +58,6 @@ describe('능력 상태 (AbilityHudState, 07 9.2)', () => {
 });
 
 describe('돌격병', () => {
-  it('돌입: 반경 150 안에 적 3 이상이면 4초 동안 연사·이동이 빨라지고 12초 쿨다운', () => {
-    const s = one('assault', ['assault_close_quarters']);
-    const m = s.squad[0];
-    const base = squadSpeed(s);
-    addEnemy(s, 'chaser', m.x + 100, m.y);
-    addEnemy(s, 'chaser', m.x + 100, m.y + 30);
-    ticks(s, CHECK);
-    expect(triggered(s, 'assault_close_quarters')).toHaveLength(0); // 2마리로는 안 된다
-    addEnemy(s, 'chaser', m.x + 100, m.y - 30);
-    ticks(s, CHECK);
-    expect(triggered(s, 'assault_close_quarters')).toHaveLength(1);
-    const a = abilityState(m, 'assault_close_quarters')!;
-    expect(a.activeLeft).toBeGreaterThan(3.8);
-    expect(a.cooldownLeft).toBeGreaterThan(11.8);
-    expect(abilityCooldownMul(s, m)).toBeCloseTo(1 / (1 + FX.closeQuarters.fireRateBonus));
-    expect(squadSpeed(s)).toBeCloseTo(base * (1 + FX.closeQuarters.speedBonus));
-    run(s, 4.1);
-    expect(abilityCooldownMul(s, m)).toBe(1);
-  });
-
   it('버티기: 작전당 1회 쓰러질 피해를 HP 1로 버티고 2초 무적', () => {
     const s = one('assault', ['assault_hold_on']);
     const m = s.squad[0];
@@ -93,26 +72,11 @@ describe('돌격병', () => {
     expect(m.state).toBe('downed');
   });
 
-  it('선봉: 처치마다 피해 +4% 중첩(최대 10), 가득이면 이동 +10%, 3초 지나면 사라진다', () => {
-    const s = one('assault', ['assault_spearhead']);
-    const m = s.squad[0];
-    const base = squadSpeed(s);
-    for (let i = 0; i < 12; i++) damageEnemy(s, addEnemy(s, 'chaser', 900, i * 40), 1e6, 0);
-    const a = abilityState(m, 'assault_spearhead')!;
-    expect(a.stacks).toBe(FX.spearhead.maxStacks);
-    expect(triggered(s, 'assault_spearhead')).toHaveLength(1); // 가득 찰 때 한 번
-    const e = addEnemy(s, 'chaser', 900, -100);
-    expect(ownerDamageMul(s, 0, e)).toBeCloseTo(1 + FX.spearhead.perStack * FX.spearhead.maxStacks);
-    expect(squadSpeed(s)).toBeCloseTo(base * (1 + FX.spearhead.fullSpeedBonus));
-    run(s, FX.spearhead.stackSec + 0.1);
-    expect(a.stacks).toBe(0);
-    expect(ownerDamageMul(s, 0, e)).toBe(1);
-  });
 });
 
-describe('중화기병', () => {
+describe('로켓병과 기관총병', () => {
   it('로켓 발사기: 한 마리에는 쏘지 않고, 반경 85에 5마리 이상 모이면 쏜다', () => {
-    const s = one('heavy', ['heavy_rocket_launcher']);
+    const s = one('rocketeer', ['heavy_rocket_launcher']);
     const m = s.squad[0];
     m.kitTimer = 0;
     addEnemy(s, 'chaser', m.x + 250, m.y);
@@ -129,7 +93,7 @@ describe('중화기병', () => {
     const crowd = (s: RunState, n: number) => {
       for (let i = 0; i < n; i++) addEnemy(s, 'chaser', s.squad[0].x + 260 + (i % 10) * 12, s.squad[0].y - 50 + Math.floor(i / 10) * 12);
     };
-    const hurt = one('heavy', ['heavy_barrage']);
+    const hurt = one('rocketeer', ['heavy_barrage']);
     hurt.squad[0].kitTimer = 1e9;
     crowd(hurt, 26);
     run(hurt, 0.5);
@@ -138,7 +102,7 @@ describe('중화기병', () => {
     run(hurt, 0.5);
     expect(triggered(hurt, 'heavy_barrage')).toHaveLength(1);
 
-    const s = one('heavy', ['heavy_rocket_launcher', 'heavy_barrage']);
+    const s = one('rocketeer', ['heavy_rocket_launcher', 'heavy_barrage']);
     const m = s.squad[0];
     m.kitTimer = 1e9; // 보통 로켓은 쏘지 않는다
     crowd(s, FX.massEnemiesCount);
@@ -172,7 +136,7 @@ describe('중화기병', () => {
   });
 
   it('충격·부식 탄두: 로켓 폭발이 적을 밀어내고 부식을 건다', () => {
-    const s = one('heavy', ['heavy_rocket_launcher', 'heavy_shockwave', 'heavy_corrode'], still((b) => (b.classKits.rocket.minCluster = 1)));
+    const s = one('rocketeer', ['heavy_rocket_launcher', 'heavy_shockwave', 'heavy_corrode'], still((b) => (b.classKits.rocket.minCluster = 1)));
     const m = s.squad[0];
     m.kitTimer = 0;
     const e = addEnemy(s, 'chaser', m.x + 200, m.y);
@@ -183,7 +147,7 @@ describe('중화기병', () => {
   });
 
   it('화력 폭풍: 로켓 쿨다운 −25%, 폭발 자리에 3초 불길', () => {
-    const s = one('heavy', ['heavy_rocket_launcher', 'heavy_firestorm'], still((b) => (b.classKits.rocket.minCluster = 1)));
+    const s = one('rocketeer', ['heavy_rocket_launcher', 'heavy_firestorm'], still((b) => (b.classKits.rocket.minCluster = 1)));
     const m = s.squad[0];
     m.kitTimer = 0;
     const e = addEnemy(s, 'chaser', m.x + 200, m.y);
@@ -228,18 +192,6 @@ describe('저격병', () => {
     ticks(s, CHECK);
     expect(triggered(s, 'sniper_mark')).toHaveLength(1);
     expect(plain.fx!.markLeft).toBeGreaterThan(5.8);
-  });
-
-  // 18 문서 1.1: 30% → 40%
-  it('마무리 사격: HP 40% 이하 적에게 피해 +60%', () => {
-    const s = sniperRun(['sniper_finisher']);
-    const e = addEnemy(s, 'chaser', 500, 0);
-    e.hp = e.maxHp = 100;
-    expect(ownerDamageMul(s, 0, e)).toBe(1);
-    e.hp = 41;
-    expect(ownerDamageMul(s, 0, e)).toBe(1);
-    e.hp = 40;
-    expect(ownerDamageMul(s, 0, e)).toBe(FX.finisher.damageMul);
   });
 
   it('근접 경계: 반경 120 안 적에게 장전 중이어도 즉시 한 발, 4초 쿨다운', () => {
@@ -338,19 +290,6 @@ describe('의무병', () => {
     expect(s.squad[0].carrying).toBe(-1);
   });
 
-  it('보호 장막: 분대 HP 35% 이하면 4초 동안 분대가 피해를 받지 않는다', () => {
-    const s = supportRun(['support_shelter']);
-    s.squad[0].kitTimer = 1e9; // 병과 회복은 끈다
-    for (const m of s.squad) m.hp = 30;
-    ticks(s, CHECK);
-    expect(triggered(s, 'support_shelter')).toHaveLength(1);
-    damageSoldier(s, s.squad[1], 20);
-    expect(s.squad[1].hp).toBe(30);
-    run(s, 4.1);
-    damageSoldier(s, s.squad[1], 20);
-    expect(s.squad[1].hp).toBe(10);
-  });
-
   it('생명선: 분대 출혈 시간 +50%, 회복이 쓰러진 대원 HP 를 채워 일으킨다', () => {
     const plain = supportRun([]);
     damageSoldier(plain, plain.squad[1], 1e9);
@@ -371,10 +310,10 @@ describe('의무병', () => {
 describe('결정성', () => {
   it('능력을 가진 고계급 분대도 같은 시드면 같은 결과', () => {
     const squad = () => [
-      soldier({ id: 'a', classId: 'assault', rank: 7, abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_dash', 'assault_buckshot', 'assault_quick_hands', 'assault_hold_on', 'assault_spearhead'] }),
-      soldier({ id: 'h', classId: 'heavy', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_pinning_fire', 'heavy_corrode', 'heavy_shockwave', 'heavy_barrage', 'heavy_firestorm'] }),
-      soldier({ id: 's', classId: 'sniper', rank: 7, aim: 80, abilities: ['sniper_marksman', 'sniper_pierce', 'sniper_steady_hand', 'sniper_twin_shot', 'sniper_mark', 'sniper_close_guard', 'sniper_chain_shot'] }),
-      soldier({ id: 'u', classId: 'support', rank: 7, abilities: ['support_medic_kit', 'support_field_command', 'support_long_smoke', 'support_quick_care', 'support_rally', 'support_shelter', 'support_lifeline'] }),
+      soldier({ id: 'a', classId: 'assault', rank: 7, abilities: ['assault_close_quarters', 'assault_slug', 'assault_rapid_blast', 'assault_grit', 'assault_buckshot', 'assault_hold_on', 'assault_spearhead'] }),
+      soldier({ id: 'h', classId: 'rocketeer', rank: 7, abilities: ['heavy_rocket_launcher', 'rocketeer_guided', 'heavy_wide_blast', 'rocketeer_backblast', 'heavy_shockwave', 'heavy_barrage', 'heavy_firestorm'] }),
+      soldier({ id: 's', classId: 'sniper', rank: 7, aim: 80, abilities: ['sniper_marksman', 'sniper_mark', 'sniper_pierce', 'sniper_flare', 'sniper_twin_shot', 'sniper_breath', 'sniper_all_guard'] }),
+      soldier({ id: 'u', classId: 'support', rank: 7, abilities: ['support_medic_kit', 'support_attack_drone', 'support_drone_dive', 'support_long_smoke', 'support_twin_drone', 'support_rally', 'support_drone_wing'] }),
     ];
     const digest = () => {
       const s = squadRun(BALANCE, squad(), 9);
@@ -390,7 +329,7 @@ describe('결정성', () => {
 
 describe('의무병 강화 계열 (결정 45, 12.10)', () => {
   const medicRun = (abilities: string[]) =>
-    squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities: ['support_field_command', ...abilities] }), soldier({ id: 'o0', classId: 'rookie' }), soldier({ id: 'o1', classId: 'rookie' })]);
+    squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities: ['support_medic_kit', ...abilities] }), soldier({ id: 'o0', classId: 'rookie' }), soldier({ id: 'o1', classId: 'rookie' })]);
 
   it('전투 자극제: 반경 150 안 적 3 이상이면 발동, 반경 200 안 대원 4초 연사 +25%·장전 −30%, 10초 쿨다운', () => {
     const s = medicRun(['support_combat_stim']);
@@ -425,46 +364,5 @@ describe('의무병 강화 계열 (결정 45, 12.10)', () => {
     s2.squad[1].ammo = 0;
     step(s2);
     expect(s2.squad[1].reloadTime).toBeCloseTo(plain * FX.combatStim.reloadMul, 6);
-  });
-
-  it('표적 공유: 의무병이 맞힌 적은 3초 동안 분대에게 받는 피해 +15%', () => {
-    const b = still();
-    const s = squadRun(b, [soldier({ id: 's', classId: 'support', rank: 7, abilities: ['support_target_share'] })]);
-    const e = addEnemy(s, 'brute', s.squad[0].x + 150, s.squad[0].y);
-    e.hp = e.maxHp = 1e9;
-    for (let i = 0; i < 120 && !(e.fx?.shareLeft ?? 0); i++) step(s);
-    expect(e.fx?.shareLeft ?? 0).toBeGreaterThan(0);
-    expect(enemyDamageTakenMul(s, e, 0)).toBeCloseTo(FX.targetShare.damageMul, 9);
-    expect(enemyDamageTakenMul(s, e, -1)).toBe(1); // 분대 피해에만
-  });
-
-  it('표적 공유가 없으면 표시하지 않는다', () => {
-    const s = squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities: [] })]);
-    const e = addEnemy(s, 'brute', s.squad[0].x + 150, s.squad[0].y);
-    e.hp = e.maxHp = 1e9;
-    run(s, 2);
-    expect(e.fx?.shareLeft ?? 0).toBe(0);
-  });
-
-  it('사기 진작: 대원이 쓰러지면 나머지 6초 피해 +20%·받는 피해 −15%, 의무병이 쓰러지면 걸리지 않는다', () => {
-    const s = medicRun(['support_morale']);
-    const [m, o, p] = s.squad;
-    const e = addEnemy(s, 'brute', m.x + 300, m.y);
-    expect(ownerDamageMul(s, 1, e)).toBe(1);
-    damageSoldier(s, p, 1e6);
-    expect(p.state).toBe('downed');
-    expect(s.squadFx.moraleLeft).toBeCloseTo(FX.morale.sec, 9);
-    expect(triggered(s, 'support_morale')).toHaveLength(1);
-    expect(ownerDamageMul(s, 1, e)).toBeCloseTo(FX.morale.damageMul, 9);
-    const hp = o.hp;
-    o.invuln = 0;
-    damageSoldier(s, o, 20);
-    expect(o.hp).toBe(hp - Math.round(20 * FX.morale.damageTakenMul));
-    run(s, FX.morale.sec + 0.1);
-    expect(s.squadFx.moraleLeft).toBe(0);
-    // 의무병 자신이 쓰러지면 걸지 않는다
-    const s2 = medicRun(['support_morale']);
-    damageSoldier(s2, s2.squad[0], 1e6);
-    expect(s2.squadFx.moraleLeft).toBe(0);
   });
 });

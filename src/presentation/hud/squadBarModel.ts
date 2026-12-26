@@ -69,7 +69,7 @@ export interface OrderBadge {
 }
 
 /** 명령마다의 카드 아이콘 (abilityIcons.ts 의 그림) */
-const ORDER_ICON: Record<CommandOrderId, string> = { order_charge: 'sprint', order_fire: 'burst', order_focus: 'crosshair', order_hold: 'heart', order_cover: 'shield', order_link: 'brain' };
+const ORDER_ICON: Record<CommandOrderId, string> = { order_charge: 'sprint', order_fire: 'burst', order_focus: 'crosshair', order_hold: 'heart', order_cover: 'shield', order_link: 'brain', order_advance: 'cover-fire', order_barrage: 'rocket', order_fortify: 'barricade' };
 
 /** 지금 지휘하는 대원이 내릴 명령과 그 진행. 지휘 명령이 없는 런이면 null */
 function orderBadge(state: RunState, s: Soldier): OrderBadge | null {
@@ -157,12 +157,12 @@ function abilityStatesOf(s: Soldier): readonly AbilityHudState[] {
 }
 
 /**
- * 시뮬레이션에 능력 상태가 아직 없을 때의 대체: 병과 보조 행동(중화기 로켓·지원 회복)은 kitTimer 로 쿨다운을 보인다.
+ * 시뮬레이션에 능력 상태가 아직 없을 때의 대체: 병과 보조 행동(로켓병 로켓·의무병 회복)은 kitTimer 로 쿨다운을 보인다.
  * 병과 1계급 능력(로켓 발사기·의무 장비)과 같은 행동이다.
  */
 function kitReady(state: RunState, s: Soldier): number | null {
   const k = state.balance.classKits;
-  if (s.classId === 'heavy') return readyOf(s.kitTimer, k.rocket.interval);
+  if (s.classId === 'rocketeer') return readyOf(s.kitTimer, k.rocket.interval);
   if (s.classId === 'support') return readyOf(s.kitTimer, k.heal.interval * s.mods.healIntervalMul);
   return null;
 }
@@ -172,7 +172,7 @@ function kitIcon(state: RunState, s: Soldier): AbilityIcon | null {
   const k = state.balance.classKits;
   const ready = kitReady(state, s);
   if (ready === null) return null;
-  const heavy = s.classId === 'heavy';
+  const heavy = s.classId === 'rocketeer';
   return {
     id: heavy ? 'kit_rocket' : 'kit_heal',
     icon: heavy ? 'rocket' : 'medic',
@@ -188,11 +188,10 @@ function kitIcon(state: RunState, s: Soldier): AbilityIcon | null {
   };
 }
 
-const KIT_ABILITY: Partial<Record<ClassId, string>> = { heavy: 'heavy_rocket_launcher', support: 'support_medic_kit' };
+const KIT_ABILITY: Partial<Record<ClassId, string>> = { rocketeer: 'heavy_rocket_launcher', support: 'support_medic_kit' };
 
 /** 쌓이는 능력의 최대 중첩 (시뮬레이션 abilities.ts 와 같은 값) */
-export function stackMaxOf(state: RunState, id: string): number {
-  if (id === 'assault_spearhead') return state.balance.abilityFx.spearhead.maxStacks;
+export function stackMaxOf(id: string): number {
   if (id === 'heavy_spin_up') return 3; // 가속 사격 단계 0~3 (abilities.ts: floor(sustain × 3))
   return 0;
 }
@@ -220,7 +219,7 @@ function iconOf(state: RunState, s: Soldier, a: AbilityDef | PsiAbilityDef, live
     uses,
     activeLeft: live?.activeLeft ?? 0,
     stacks: live?.stacks ?? 0,
-    stackMax: stackMaxOf(state, a.id),
+    stackMax: stackMaxOf(a.id),
   };
 }
 

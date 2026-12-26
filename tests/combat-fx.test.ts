@@ -174,18 +174,18 @@ describe('무기·처치·보스·상태 구분', () => {
     expect([1, 0.6, 0.2].map(damageStage)).toEqual([0, 1, 2]);
   });
 
-  it('기관총 제압·표적 공유를 표시 대상으로 고른다', () => {
+  it('기관총 제압을 표시 대상으로 고른다', () => {
     const fx = { slowLeft: 0, corrodeLeft: 0, markLeft: 0 };
     expect(extraStatuses({})).toEqual([]);
-    expect(extraStatuses({ fx: { ...fx, mgSlowLeft: 0.4, shareLeft: 1 } })).toEqual(['suppressed', 'shared']);
+    expect(extraStatuses({ fx: { ...fx, mgSlowLeft: 0.4 } })).toEqual(['suppressed']);
     expect(extraStatuses({ fx: { ...fx, stunLeft: 0.5, jamLeft: 1 } })).toEqual(['stunned', 'jammed']);
   });
 
   it('질주 잔상과 가속 사격 김은 능력이 켜진 활동 대원에게만 붙는다', () => {
     const st = (id: string, activeLeft: number, stacks?: number) => ({ id, cooldownLeft: 0, cooldownMax: 0, activeLeft, stacks });
-    expect(dashColor({ state: 'active', abilityStates: [st('assault_quick_recover', 1)] })).not.toBeNull();
-    expect(dashColor({ state: 'active', abilityStates: [st('assault_quick_recover', 0)] })).toBeNull();
-    expect(dashColor({ state: 'downed', abilityStates: [st('assault_hit_and_run', 1)] })).toBeNull();
+    expect(dashColor({ state: 'active', abilityStates: [st('assault_frenzy', 1)] })).not.toBeNull();
+    expect(dashColor({ state: 'active', abilityStates: [st('assault_frenzy', 0)] })).toBeNull();
+    expect(dashColor({ state: 'downed', abilityStates: [st('assault_frenzy', 1)] })).toBeNull();
     expect(spunUp({ state: 'active', abilityStates: [st('heavy_spin_up', 0, 3)] })).toBe(true);
     expect(spunUp({ state: 'active', abilityStates: [st('heavy_spin_up', 0, 2)] })).toBe(false);
   });
@@ -194,7 +194,7 @@ describe('무기·처치·보스·상태 구분', () => {
     const fx = new CombatFx();
     fx.kit.view.hw = fx.kit.view.hh = 500;
     const ev = (abilityId: string) => ({ type: 'abilityTriggered' as const, index: 0, abilityId, x: 0, y: 0 });
-    for (const id of ['assault_counter', 'assault_quick_recover', 'assault_hit_and_run', 'assault_frenzy', 'heavy_spin_up', 'sniper_execute']) {
+    for (const id of ['assault_counter', 'assault_frenzy', 'heavy_spin_up', 'sniper_execute']) {
       const before = fx.counts().particles;
       fx.handle([ev(id)]);
       expect(fx.counts().particles, id).toBeGreaterThan(before);

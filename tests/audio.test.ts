@@ -999,35 +999,31 @@ describe('능력 발동 (결정 31)', () => {
     }
   });
 
-  it('로켓 발사기는 soldierFired(rocket) 발사음 하나만, 일제 포격·버티기·보호 장막은 큰 소리', () => {
+  it('로켓 발사기는 soldierFired(rocket) 발사음 하나만, 일제 포격·버티기는 큰 소리', () => {
     const ids = (abilityId: string) => new RunAudioDirector().update(view({ events: [ab(abilityId)] })).sounds.map((x) => x.id);
     const rocket: AudioEventLike = { type: 'soldierFired', index: 0, x: 0, y: 0, kind: 'rocket' };
     const both = new RunAudioDirector().update(view({ events: [rocket, ab('heavy_rocket_launcher')], squad: squadOf({}) }));
     expect(both.sounds.map((x) => x.id)).toEqual(['rocket_launch']);
     expect(ids('heavy_barrage')).toEqual(['ability_barrage']);
     expect(ids('assault_hold_on')).toEqual(['ability_hold']);
-    expect(ids('support_shelter')).toEqual(['ability_shelter']);
-    for (const id of ['ability_hold', 'ability_shelter', 'revive'] as const) expect(SOUNDS[id].policy.priority).toBe(3);
+    for (const id of ['ability_hold', 'revive'] as const) expect(SOUNDS[id].policy.priority).toBe(3);
   });
 
-  it('연쇄 저격은 이어질수록 음이 오르고, 선봉 가득 참은 돌입보다 높다', () => {
+  it('연쇄 저격은 이어질수록 음이 오른다', () => {
     const d = new RunAudioDirector();
     const rate = (time: number) => d.update(view({ time, events: [ab('sniper_chain_shot')] })).sounds[0].rate ?? 1;
     const r = [rate(0), rate(0.2), rate(0.4), rate(3)];
     expect(r[1]).toBeGreaterThan(r[0]);
     expect(r[2]).toBeGreaterThan(r[1]);
     expect(r[3]).toBe(r[0]);
-    const surge = (id: string) => new RunAudioDirector().update(view({ events: [ab(id)] })).sounds[0];
-    expect(surge('assault_close_quarters').id).toBe(surge('assault_spearhead').id);
-    expect(surge('assault_spearhead').rate ?? 1).toBeGreaterThan(surge('assault_close_quarters').rate ?? 1);
   });
 
   it('실제 계급 7 병과 분대 90초: 발동한 능력마다 매핑대로 소리를 낸다', () => {
     const squad = [
       soldier({ id: 'a', classId: 'assault', rank: 7, abilities: ['assault_close_quarters', 'assault_hold_on', 'assault_spearhead'] }),
-      soldier({ id: 'h', classId: 'heavy', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_barrage', 'heavy_firestorm'] }),
+      soldier({ id: 'h', classId: 'rocketeer', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_barrage', 'heavy_firestorm'] }),
       soldier({ id: 's', classId: 'sniper', rank: 7, aim: 80, abilities: ['sniper_marksman', 'sniper_mark', 'sniper_close_guard', 'sniper_chain_shot'] }),
-      soldier({ id: 'u', classId: 'support', rank: 7, abilities: ['support_medic_kit', 'support_long_smoke', 'support_rally', 'support_shelter'] }),
+      soldier({ id: 'u', classId: 'support', rank: 7, abilities: ['support_medic_kit', 'support_long_smoke', 'support_rally', 'support_combat_stim'] }),
     ];
     const state = squadRun(BALANCE, squad, 9);
     // 능력 조건을 만든다: 분대 HP 30%(회복·연막·보호 장막), 둘레에 적 30(돌입·로켓·일제 포격)

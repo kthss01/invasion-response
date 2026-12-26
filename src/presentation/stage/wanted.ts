@@ -14,7 +14,7 @@ export const MECH_INNATE_SCENES = ['mech_gun'] as const;
 /** 갈래 전문화 장면의 id: 병과와 갈래 번호(CLASS_LINES 순서) */
 export const masterySceneId = (classId: CombatClassId, line: 0 | 1): string => `mastery_${classId}_${line}`;
 
-/** 묶음에 있어야 할 장면 id (병과 능력 49, 기갑 12, 감응 6, 분대 6, 명령 6, 훈련 6, 갈래 전문화 8) */
+/** 묶음에 있어야 할 장면 id (병과 능력 91, 기갑 15, 감응 6, 분대 6, 명령 9, 훈련 6, 갈래 전문화 14) */
 export function wantedSceneIds(group: SceneGroup): string[] {
   switch (group) {
     case 'mastery':

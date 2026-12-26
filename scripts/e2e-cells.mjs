@@ -51,7 +51,7 @@ await startNewCampaign(page);
 const ids = await page.evaluate(() => {
   const c = window.__sl.app.flow.campaign;
   const [a, b, d, e] = c.roster;
-  Object.assign(a, { classId: 'support', rank: 3, xp: 400, abilities: ['support_medic_kit', 'support_field_command', 'support_combat_stim'], maxHp: 134, defense: 0, fatigue: 80 });
+  Object.assign(a, { classId: 'support', rank: 3, xp: 400, abilities: ['support_medic_kit', 'support_combat_stim'], maxHp: 134, defense: 0, fatigue: 80 });
   a.loadout = { weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_top', items: ['vest'] };
   Object.assign(b, { classId: 'heavy', rank: 2, xp: 200, abilities: [], maxHp: 120, defense: 5 });
   b.loadout = { weaponTier: 'conventional', gun: 'hmg', armor: 'armor_alloy', items: ['medkit'] };

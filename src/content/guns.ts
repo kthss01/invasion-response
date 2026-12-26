@@ -40,11 +40,11 @@ const mag = (key: 'mg' | 'hmg' | 'battleRifle' | 'autoShotgun' | 'dmr'): number 
 
 /** 총마다 이기는 자리가 하나씩 있다 (19 문서 3절, 결정 111). 재어 본 표는 scripts/gun-bench.mjs */
 export const GUNS: readonly GunDef[] = [
-  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '멀리서 꾸준히 쏘는 기준 총. 서면 모이고 걸으면 퍼진다', good: '자리를 잡고 몰려오는 무리를 멀리서 줄일 때', bad: '계속 걸으면 탄이 퍼진다', scene: 'steady', classes: ['rookie', 'support'], standard: true },
-  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: `느리지만 무거운 한 발이 두 명을 뚫는다. 탄창 ${mag('battleRifle')}`, good: '갑주를 두른 단단한 적이 섞여 있을 때', bad: '잔챙이가 많으면 손이 모자란다', scene: 'punch', classes: ['support'] },
-  { id: 'carbine', family: 'rifle', name: '카빈', description: '걸어도 퍼지지 않고 금세 장전한다. 든 대원마다 분대 전체가 빨라진다', good: '쉬지 않고 움직이며 싸울 때', bad: '사거리가 짧고 한 발이 가볍다', scene: 'move', classes: ['rookie', 'support'], standard: true },
+  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '멀리서 꾸준히 쏘는 기준 총. 서면 모이고 걸으면 퍼진다', good: '자리를 잡고 몰려오는 무리를 멀리서 줄일 때', bad: '계속 걸으면 탄이 퍼진다', scene: 'steady', classes: ['rookie', 'infantry'], standard: true },
+  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: `느리지만 무거운 한 발이 두 명을 뚫는다. 탄창 ${mag('battleRifle')}`, good: '갑주를 두른 단단한 적이 섞여 있을 때', bad: '잔챙이가 많으면 손이 모자란다', scene: 'punch', classes: ['infantry'] },
+  { id: 'carbine', family: 'rifle', name: '카빈', description: '걸어도 퍼지지 않고 금세 장전한다. 든 대원마다 분대 전체가 빨라진다', good: '쉬지 않고 움직이며 싸울 때', bad: '사거리가 짧고 한 발이 가볍다', scene: 'move', classes: ['rookie', 'rocketeer', 'support', 'engineer'], standard: true },
   { id: 'pumpShotgun', family: 'shotgun', name: '펌프 산탄총', description: '무거운 한 발이 붙은 적을 밀어낸다. 한 발씩 장전해 언제든 끊고 쏜다', good: '둘러싸이기 전에 밀어내고 길을 열 때', bad: '한 발 한 발 사이가 길다', scene: 'shove', classes: ['assault'], standard: true },
-  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: `산탄을 쉬지 않고 뿌린다. 탄창 ${mag('autoShotgun')}`, good: '약한 무리가 끝없이 밀려올 때', bad: '밀어내지 못하고 큰 적에게 약하다', scene: 'sweep', classes: ['assault'], unlock: 'gun:auto-shotgun' },
+  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: `산탄을 쉬지 않고 뿌린다. 탄창 ${mag('autoShotgun')}`, good: '약한 무리가 끝없이 밀려올 때', bad: '밀어내지 못하고 큰 적에게 약하다', scene: 'sweep', classes: ['assault', 'engineer'], unlock: 'gun:auto-shotgun' },
   { id: 'sniperRifle', family: 'sniper', name: '저격총', description: '잠깐 겨눈 뒤 한 발. 정예와 보스에게 두 배로 아프다', good: '정예와 보스를 먼저 끊을 때', bad: '무리를 줄이는 데는 느리다', scene: 'single', classes: ['sniper'], standard: true },
   { id: 'dmr', family: 'sniper', name: '지정사수 소총', description: `빠르게 쏘고 세 명을 뚫는다. 뚫어도 약해지지 않는다. 탄창 ${mag('dmr')}`, good: '줄지어 오는 무리를 꿰뚫을 때', bad: '큰 적 하나에는 약하다', scene: 'pierce', classes: ['sniper'], unlock: 'gun:dmr' },
   { id: 'lmg', family: 'mg', name: '경기관총', description: `걸으면서도 그대로 쏟아붓는다. 탄 ${mag('mg')}`, good: '물러서거나 뚫고 나가며 쏠 때', bad: '버티고 서서 쏘면 중기관총이 낫다', scene: 'walkfire', classes: ['heavy'], unlock: 'gun:lmg' },

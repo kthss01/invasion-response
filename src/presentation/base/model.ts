@@ -740,7 +740,7 @@ export interface ClassChoiceOption {
   classId: CombatClassId;
   /** 병과 특성 보정 한 줄. 예: "체력 +10 · 기동 +15" */
   trait: string;
-  /** 일병 고정 능력 (의무병은 의무 장비 + 야전 지휘 2개, 결정 45) */
+  /** 일병 고정 능력 (병과마다 하나, 19 문서 2.3) */
   abilities: AbilityView[];
   /** 쓸 수 있는 총기 이름 */
   guns: string[];

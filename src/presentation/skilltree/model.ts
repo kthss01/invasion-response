@@ -5,6 +5,8 @@ import { cellRules, cellTrigger, classLines, withCellText } from '../../content/
 import { BALANCE, type SoldierMods } from '../../content/balance';
 import {
   ABILITIES,
+  COMBAT_CLASSES,
+  LINE_RANKS,
   FIXED_ABILITY_RANKS,
   MAX_RANK,
   abilityOptions,
@@ -75,7 +77,7 @@ export interface SkillTreeModel {
 export type SkillTreeSubject = Pick<SoldierRecord, 'id' | 'name' | 'classId' | 'rank' | 'abilities' | 'aim' | 'maxHp' | 'defense' | 'loadout'>;
 
 /** 한 갈래에서 고를 수 있는 능력 수 (2~6계급) */
-const LINE_PICKS = 5;
+const LINE_PICKS = LINE_RANKS.length;
 const masteryStage = (count: number): 0 | 1 | 2 => (count >= LINE_PICKS ? 2 : count === LINE_PICKS - 1 ? 1 : 0);
 
 /**
@@ -83,7 +85,7 @@ const masteryStage = (count: number): 0 | 1 | 2 => (count >= LINE_PICKS ? 2 : co
  * 남은 계급을 다 몰아도 4개가 안 되면 닿지 않는다고 말한다 (헛된 기대를 주지 않는다).
  */
 function masteryAfter(classId: CombatClassId, owned: readonly string[], a: AbilityDef): AbilityDetail['mastery'] {
-  if (a.line === undefined) return undefined;
+  if (a.line === undefined || !LINE_RANKS.includes(a.rank)) return undefined;
   const counts = lineCounts(classId, [...owned, a.id]);
   const n = counts[a.line];
   const def = LINE_MASTERY[classId][a.line];
@@ -95,7 +97,7 @@ function masteryAfter(classId: CombatClassId, owned: readonly string[], a: Abili
 }
 
 function isCombatClass(id: string): id is CombatClassId {
-  return id === 'assault' || id === 'heavy' || id === 'sniper' || id === 'support';
+  return (COMBAT_CLASSES as readonly string[]).includes(id);
 }
 
 /** 대원 → 스킬 트리. 신병이면 previewClass 의 트리를 미리보기로 보인다 (없으면 null) */
@@ -161,7 +163,8 @@ const CONDITION_TEXT: Record<AbilityCondition, string> = {
   onKill: '처치할 때',
   onHeal: '회복할 때',
   massEnemies: `사거리 안 적 ${BALANCE.abilityFx.massEnemiesCount} 이상 또는 보스, 분대 체력이 절반 이하면 적 ${BALANCE.abilityFx.barrage.lowCount} 이상`,
-  allyDowned: '대원이 쓰러질 때',
+  allyHit: '동료가 맞을 때',
+  allyReloading: '동료가 장전하는 동안',
   onHit: '피격될 때',
   enemyNearAlly: '적이 대원 곁 120 안으로 붙을 때',
   sustainedFire: '쉬지 않고 쏠 때',
@@ -173,7 +176,6 @@ const CELL_CONDITION_TEXT: Partial<Record<AbilityCondition, string>> = {
   rangedThreat: '분대 체력이 절반 이하 또는 원거리 적 3 이상',
   lethalHit: '쓰러질 공격을 받을 때',
   onHeal: '치료하거나 보호막을 걸 때',
-  allyDowned: '대원이 쓰러지거나 1칸만 남을 때',
 };
 
 function conditionText(c: AbilityCondition): string {
@@ -264,7 +266,7 @@ export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilit
     return {
       ability: a,
       rankName: col.rankName,
-      lineName: a.line === undefined ? (col.rank === MAX_RANK ? '최종 능력 (고정)' : '병과 기본 (고정)') : `${model.lines[a.line]} 갈래`,
+      lineName: a.line === undefined ? '병과 기본 (고정)' : `${model.lines[a.line]} 갈래`,
       trigger: triggerText(a),
       gunFit: gunFitView(a, model.gun),
       changes: statChanges(a, s, model.gun),
@@ -273,6 +275,23 @@ export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilit
     };
   }
   return null;
+}
+
+export interface RankDetails {
+  rank: RankIndex;
+  rankName: string;
+  /** 고르지 않고 받는 계급 (일병) */
+  fixed: boolean;
+  /** 갈래 순서의 능력 상세. 하나뿐인 계급은 한 개 */
+  details: AbilityDetail[];
+}
+
+/** 이 능력이 든 계급의 능력 상세 전부: 진급 화면이 좌우로 세워 견준다 */
+export function rankDetails(model: SkillTreeModel, s: SkillTreeSubject, abilityId: string): RankDetails | null {
+  const col = model.columns.find((c) => c.cells.some((x) => x.ability.id === abilityId));
+  if (!col) return null;
+  const details = col.cells.map((c) => abilityDetail(model, s, c.ability.id)).filter((d): d is AbilityDetail => d !== null);
+  return { rank: col.rank, rankName: col.rankName, fixed: col.fixed, details };
 }
 
 /** 처음 열 때 상세에 보일 능력: 지금 고를 수 있는 첫 능력, 없으면 가장 최근에 얻은 능력, 그것도 없으면 일병 능력 */

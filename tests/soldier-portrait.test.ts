@@ -5,6 +5,7 @@ import { PORTRAIT_PX, classBackdrop, expressionOf, renderPortrait, type Portrait
 import { conditionOf, pilotPortraitKey, pilotPortraitSpec, portraitKey, portraitSpec } from '../src/presentation/portrait/portrait';
 import { gearTemplateIssues, stampSoldierGear } from '../src/presentation/soldierGear';
 import { weaponKindOf } from '../src/presentation/squadView';
+import type { ClassId } from '../src/squad/contract';
 
 function spec(o: Partial<PortraitSpec> = {}): PortraitSpec {
   return { look: soldierLook('s1'), classId: 'assault', tier: 'conventional', rank: 2, condition: 'fit', ...o };
@@ -50,9 +51,13 @@ describe('초상 그림 (renderPortrait)', () => {
     const base = renderPortrait(spec());
     expect(differs(base, renderPortrait(spec()))).toBe(0);
     expect(differs(base, renderPortrait(spec({ look: soldierLook('s2') })))).toBeGreaterThan(10);
-    for (const classId of ['rookie', 'heavy', 'sniper', 'support'] as const) {
-      expect(differs(base, renderPortrait(spec({ classId })))).toBeGreaterThan(40);
+    for (const classId of ['rookie', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'] as const) {
+      expect(differs(base, renderPortrait(spec({ classId }))), classId).toBeGreaterThan(40);
     }
+    // 임시 차림(작업 10)이라도 같은 몸을 빌린 병과끼리 등 장비로 갈린다
+    const pair = (a: ClassId, b: ClassId): number => differs(renderPortrait(spec({ classId: a })), renderPortrait(spec({ classId: b })));
+    expect(pair('rocketeer', 'heavy')).toBeGreaterThan(40);
+    expect(pair('infantry', 'rookie')).toBeGreaterThan(40);
     // 결정 57: 방어구 색은 장착 방어구 단계, 무기 단계는 발광 장식만
     expect(differs(base, renderPortrait(spec({ tier: 'laser' })))).toBeGreaterThan(1);
     for (const armor of [1, 2, 3] as const) expect(differs(base, renderPortrait(spec({ armor })))).toBeGreaterThan(80);
@@ -103,7 +108,7 @@ describe('필드 병과 장비 (soldierGear)', () => {
     expect(gearTemplateIssues()).toEqual([]);
   });
 
-  it('병과마다 다른 머리 장비, 중화기병은 실루엣 밖으로 로켓 통·견갑', () => {
+  it('병과마다 다른 머리·등 장비: 로켓병은 실루엣 밖으로 로켓 통, 기관총병은 견갑, 기술병은 총열', () => {
     // 가짜 원본: 4열×4행 16px 셀, 가운데 사람 모양(흰색 사각)
     const W = 64;
     const make = () => {
@@ -112,17 +117,21 @@ describe('필드 병과 장비 (soldierGear)', () => {
       return { data, width: W };
     };
     const out: Record<string, Uint8ClampedArray> = {};
-    for (const cls of ['rookie', 'assault', 'heavy', 'sniper', 'support'] as const) {
+    for (const cls of ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'] as const) {
       const img = make();
       stampSoldierGear(img, cls, 4, 16);
       out[cls] = img.data;
     }
     const keys = Object.keys(out);
-    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) expect(differs(out[keys[i]], out[keys[j]])).toBeGreaterThan(4);
-    // 중화기병: 아래 보기 셀의 x 13~14 (원래 빈 칸)에 로켓 통
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) expect(differs(out[keys[i]], out[keys[j]]), `${keys[i]} / ${keys[j]}`).toBeGreaterThan(4);
+    // 로켓병: 아래 보기 셀의 x 13~14 (원래 빈 칸)에 로켓 통. 기관총병은 이제 통이 없다
     const at = (d: Uint8ClampedArray, x: number, y: number) => d[(y * W + x) * 4 + 3];
-    expect(at(out.heavy, 13, 3)).toBe(255);
+    expect(at(out.rocketeer, 13, 3)).toBe(255);
+    expect(at(out.heavy, 13, 3)).toBe(0);
     expect(at(out.rookie, 13, 3)).toBe(0);
+    // 기술병: 반대쪽 어깨의 가는 총열
+    expect(at(out.engineer, 1, 3)).toBe(255);
+    expect(at(out.assault, 1, 3)).toBe(0);
     // 견갑: x 2 (원래 빈 칸)
     expect(at(out.heavy, 2, 7)).toBe(255);
   });
@@ -171,12 +180,20 @@ describe('초상 정비 (결정 57): 표정·계급 장비·병과 배경·파�
   });
 
   it('병과 배경 무늬가 모두 다르다', () => {
-    const pat = (c: 'rookie' | 'assault' | 'heavy' | 'sniper' | 'support'): string => {
+    const pat = (c: ClassId): string => {
       let out = '';
       for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) out += classBackdrop(c, x, y) ? '1' : '0';
       return out;
     };
-    expect(new Set((['rookie', 'assault', 'heavy', 'sniper', 'support'] as const).map(pat)).size).toBe(5);
+    const all: ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
+    expect(new Set(all.map(pat)).size).toBe(all.length);
+    // 서로 멀리 다르다 (같은 모눈의 간격만 바꾼 무늬가 아니다)
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const [a, b] = [pat(all[i]), pat(all[j])];
+        expect([...a].filter((ch, k) => ch !== b[k]).length, `${all[i]} / ${all[j]}`).toBeGreaterThan(60);
+      }
+    }
   });
 
   it('파일럿 초상: 결정적, 대원 초상과 다른 복장, 상태 → 피로·부상', () => {

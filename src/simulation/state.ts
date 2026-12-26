@@ -17,6 +17,9 @@ import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import type { AbilityHudState, ClassId, GunId, Loadout, RankIndex, RunLaunch, TargetPriority, WeaponTier } from '../squad/contract';
 import type { ClassFxEvent } from './abilities';
+import type { ActsField, Volley } from './classActs';
+import type { DroneEvent } from './medicDrones';
+import type { TurretEvent } from './turrets';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createCommand, type CommandEvent, type CommandRun } from './commandOrder';
@@ -170,20 +173,8 @@ export interface Soldier {
   fx: SoldierFx;
   /** 갈래 전문화 (content/lineMastery.ts, 18 문서 1.2). 한 갈래를 4개 이상 고른 대원에게만 있다 */
   mastery?: SoldierMastery;
-  /** 돌입으로 대형 자리에서 뛰쳐나가 있다 (abilities.ts, 18 문서 1.1). 제자리에 있으면 없다 */
-  lunge?: Lunge;
   /** 기갑병 슈트 상태 (mech.ts). 기갑병이 아니면 없다 */
   mech?: MechState;
-}
-
-/** 돌입: 대원은 대형 자리 + 방향 × 거리를 따라간다 (squad.ts updateSquadMovement) */
-export interface Lunge {
-  dirX: number;
-  dirY: number;
-  /** 뛰쳐나간 거리. 적의 코앞, 벽과 엄폐물 앞에서 멈추므로 0 일 수 있다 */
-  dist: number;
-  /** 제자리로 돌아오는 남은 시간(초). 0 이면 아직 나가 있다 */
-  back: number;
 }
 
 /** 발동형 능력 내부 상태 (표시는 abilityStates 를 본다) */
@@ -200,17 +191,34 @@ export interface SoldierFx {
   smokeUses: number;
   /** 생명선: 쓰러진 동안 회복으로 찬 HP */
   downedHeal: number;
-  /** 광란 돌격 (결정 54): 이번 돌입에서 늘린 시간 */
-  frenzyExtra?: number;
   /** 가속 사격 (결정 54): 쉬지 않고 쏜 정도 0~1 */
   sustain?: number;
   /** 탄막 (18 문서 1.1): 훑는 부채꼴의 가운데 방향(rad). 지금 총구가 향하는 곳은 abilities.ts sweepAngle */
   sweep?: number;
   /** 정밀 사수 (18 문서 1.1): 준비된 채로 값진 표적을 기다린 시간(초) */
   marksmanWait?: number;
+  // ─── 19 문서 2.3절 (classActs.ts, turrets.ts) ───
+  /** 고르지 않았지만 다른 능력이 함께 준 능력 (classes.ts withGranted) */
+  granted?: readonly string[];
+  /** 잇달아 쏘는 중인 사격 */
+  volleys?: Volley[];
+  /** 집중 사격을 하던 중인가, 이번에 늘린 시간 */
+  focusOn?: boolean;
+  focusExtra?: number;
+  /** 광란 사격: 최근 처치 시각 */
+  killTimes?: number[];
+  /** 탄띠 급탄: 다음 장전은 정말로 하는 차례인가 */
+  beltUsed?: boolean;
+  /** 고폭탄 띠: 쏜 탄 수 */
+  heCount?: number;
+  /** 사선 엄호: 지키는 동료 index */
+  coverAlly?: number;
+  /** 어깨 포탑: 다음 발까지, 지뢰밭: 마지막으로 지뢰를 떨군 자리 */
+  shoulder?: number;
+  mineAt?: { x: number; y: number };
 }
 
-/** 중화기병 로켓 능력 효과 (부식·충격·불길) */
+/** 로켓병의 로켓 능력 효과 (부식·충격·불길) */
 export interface RocketFx {
   corrode: boolean;
   push: number;
@@ -249,12 +257,8 @@ export interface FireZone {
 
 /** 분대 전체에 걸리는 능력 효과 */
 export interface SquadFx {
-  /** 보호 장막: 분대가 피해를 받지 않는 남은 시간 */
-  shelterLeft: number;
   /** 전투 처치: 분대 이동·연사 가속 남은 시간 */
   careLeft: number;
-  /** 사기 진작 남은 시간 (12.10) */
-  moraleLeft: number;
   /** 이동 장비(반응 촉진제·추진 보조 장치)의 남은 시간과 분대 이동 배율 */
   hasteLeft: number;
   hasteMul: number;
@@ -278,11 +282,13 @@ export interface EnemyFx {
   corrodeLeft: number;
   /** 표적 지정 남은 시간 */
   markLeft: number;
-  /** 표적 공유 남은 시간 (의무병, 12.10) */
-  shareLeft?: number;
+  /** 조명탄의 빛 안 (느려진다. 피해를 더 받는 것은 scanLeft) */
+  litLeft?: number;
+  /** 발 묶기: 기관총에 맞은 횟수 */
+  lockHits?: number;
   /** 경직탄 정지 남은 시간 (저격, 결정 54). 표시층이 멈춘 적 표시에 쓴다 */
   stunLeft?: number;
-  /** 탄막 조준 봉쇄 남은 시간 (중화기, 결정 54). 원거리 적이 조준하지 못한다 */
+  /** 제압 사격의 조준 봉쇄 남은 시간 (기관총병). 원거리 적이 조준하지 못한다 */
   jamLeft?: number;
   /** 폭발에 밀려나는 남은 시간과 남은 거리 (결정 94, crowdControl.ts) */
   pushLeft?: number;
@@ -463,6 +469,10 @@ export interface ExplodeSpec {
   rocket?: RocketFx;
   push?: number;
   flash?: true;
+  /** 확산탄: 작은 탄 넷으로 갈라져 다시 터진다. 값은 작은 탄 하나의 피해 */
+  cluster?: number;
+  /** 이중 탄두: delay 초 뒤 같은 자리에서 피해 × mul 로 한 번 더 */
+  again?: { delay: number; mul: number };
 }
 
 /** 아군 탄 종류 (표시 구분용) */
@@ -508,6 +518,12 @@ export interface Projectile {
   hitSlow?: { sec: number; mul: number };
   /** 맞은 적을 밀어내는 산탄 (펌프 산탄총) */
   hitPush?: { push: number; radius: number };
+  /** 쫓아가는 미사일 (classActs.ts steer): 표적 id, 초당 도는 각도(rad), 쏠 수 있는 거리. 표적이 아닌 적은 지나친다 */
+  homing?: { id: number; turn: number; range: number };
+  /** 고폭탄 띠: 맞은 자리에서 작게 터진다 */
+  he?: true;
+  /** 표시용: 유도탄, 벌집·포탑 로켓, 유탄, 파편, 철갑탄 */
+  act?: 'guided' | 'swarm' | 'shell' | 'shard' | 'ap';
   /** 뱀서 전환: 쓰러뜨린 무리를 지나간 횟수 (shiftHorde.ts) */
   passed?: number;
   /** 보스를 겨눈 탄 (결정 98): 무리를 다치게 하며 지나간다. 값은 지나간 산 무리의 수 */
@@ -594,6 +610,8 @@ export type GameEvent =
   | { type: 'geneTriggered'; index: number; geneId: string; x: number; y: number }
   | CellEvent // 체력 칸 (healthCells.ts)
   | GearEvent // 소형 장비 (gear.ts)
+  | TurretEvent // 기술병의 설치물 (turrets.ts)
+  | DroneEvent // 의무병의 드론 (medicDrones.ts)
   /**
    * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
    * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).
@@ -859,6 +877,8 @@ export interface RunState {
   commandLeader: number;
   /** 지휘 명령과 승계 (RunLaunch.commandOrders 를 켜고 분대장이 있는 런에만, commandOrder.ts) */
   command?: CommandRun;
+  /** 병과 능력이 놓은 것과 늦게 터지는 것 (classActs.ts). 처음 쓸 때 만든다 */
+  acts?: ActsField;
   /** 분대 고유 스킬 (RunLaunch.squadPlan 이 있고 뱀서 전환을 켠 런에만, squadSkill.ts) */
   squadSkill?: SquadSkillRun;
   /** 분대 전체 능력 효과 (보호 장막·전투 처치·연막·불길) */
@@ -978,7 +998,7 @@ export function createRunState(
     commands: [],
     commandLog: [],
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
-    squadFx: { shelterLeft: 0, careLeft: 0, moraleLeft: 0, hasteLeft: 0, hasteMul: 1, smokes: [], fires: [] },
+    squadFx: { careLeft: 0, hasteLeft: 0, hasteMul: 1, smokes: [], fires: [] },
     commandLeader: run.squadBonus === false ? -1 : findCommandLeader(run.squad, run.leaderId),
     events: [],
     nextId: 1,
