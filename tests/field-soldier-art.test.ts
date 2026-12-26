@@ -7,7 +7,7 @@ import { actOfEvent, clearSoldierActs, noteSoldierActs, soldierActOf } from '../
 import { bodyFrameOf, type SoldierDrawState } from '../src/presentation/squadView';
 import type { ClassId } from '../src/squad/contract';
 
-const CLASSES: ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
+const CLASSES: ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
 const spec = (classId: ClassId, o: Partial<FieldSoldierSpec> = {}): FieldSoldierSpec => ({ classId, armor: 0, tier: 'conventional', skin: 0, ...o });
 
 /** 셀의 알파 마스크 (실루엣) */
@@ -42,14 +42,27 @@ describe('필드 대원 시트', () => {
     }
   });
 
-  it('두툼한 비율: 어깨가 철모보다 넓고, 중화기병이 가장 넓다', () => {
+  it('두툼한 비율: 어깨가 철모보다 넓고, 기관총병 몸(로켓병이 임시로 함께 쓴다)이 가장 넓다', () => {
     const width = (c: ClassId, y: number): number => {
       const m = mask(renderFieldSoldier(spec(c, { armor: 1 })), 0, FIELD_ROWS.down);
       const line = m.slice(y * 24, y * 24 + 24);
       return line.lastIndexOf('#') - line.indexOf('#') + 1;
     };
     expect(width('rookie', 11)).toBeGreaterThan(width('rookie', 4));
-    for (const c of CLASSES) if (c !== 'heavy') expect(width('heavy', 11)).toBeGreaterThanOrEqual(width(c, 11));
+    // 로켓병은 같은 몸에 어깨 위 로켓 통이 더 붙는다
+    for (const c of CLASSES) if (c !== 'heavy' && c !== 'rocketeer') expect(width('heavy', 11), c).toBeGreaterThanOrEqual(width(c, 11));
+    expect(width('rocketeer', 11)).toBeGreaterThanOrEqual(width('heavy', 11));
+  });
+
+  it('등 장비: 로켓 통은 로켓병만, 기관총병은 탄띠 상자, 기술병은 접힌 포탑 (19 문서 2.3)', () => {
+    const top = (c: ClassId, row: number): number => mask(renderFieldSoldier(spec(c)), FIELD_FRAMES.idle[0], row).indexOf('#');
+    // 로켓 통과 접힌 포탑은 철모보다 높이 솟고, 기관총병의 상자는 솟지 않는다
+    for (const row of [FIELD_ROWS.down, FIELD_ROWS.up, FIELD_ROWS.right]) {
+      expect(top('rocketeer', row), `로켓병 ${row}`).toBeLessThan(top('heavy', row));
+      expect(top('engineer', row), `기술병 ${row}`).toBeLessThanOrEqual(top('assault', row));
+    }
+    const count = (c: ClassId, row: number): number => mask(renderFieldSoldier(spec(c)), FIELD_FRAMES.idle[0], row).split('#').length - 1;
+    expect(count('heavy', FIELD_ROWS.right)).toBeGreaterThan(count('assault', FIELD_ROWS.right));
   });
 
   it('방어구 단계(0~3)와 무기 단계가 겉모습을 바꾼다', () => {

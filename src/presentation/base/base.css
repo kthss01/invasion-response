@@ -626,6 +626,18 @@
   color: #ff8a5c;
 }
 
+.cls-infantry {
+  color: #c8d46a;
+}
+
+.cls-rocketeer {
+  color: #ff8fb0;
+}
+
+.cls-engineer {
+  color: #c79bff;
+}
+
 .cls-heavy {
   color: #d9c36a;
 }

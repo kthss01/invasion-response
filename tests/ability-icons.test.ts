@@ -1,6 +1,6 @@
 // 능력 아이콘(07 문서 9.1) 단위 테스트: 모든 능력 아이콘 ID 에 도안이 있고, 12×12 격자에 외곽선이 둘러진다.
 import { describe, expect, it } from 'vitest';
-import { ABILITIES } from '../src/content/classes';
+import { ABILITIES, COMBAT_CLASSES } from '../src/content/classes';
 import { ICON_SIZE, iconPixels, knownIcon } from '../src/presentation/hud/abilityIcons';
 
 describe('능력 아이콘', () => {
@@ -20,12 +20,29 @@ describe('능력 아이콘', () => {
   it('보조 표식이 붙은 아이콘은 기본 도안과 다르다 (rocket vs rocket-2)', () => {
     expect(JSON.stringify(iconPixels('rocket'))).not.toBe(JSON.stringify(iconPixels('rocket-2')));
   });
-  it('의무병 강화 계열 새 도안 4종은 서로, 그리고 빌려 쓰던 아이콘과 다르다 (결정 45)', () => {
-    const ids = ['command-aura', 'stim', 'target-share', 'morale', 'crosshair', 'burst', 'mark', 'spearhead'];
-    const pics = new Set(ids.map((id) => JSON.stringify(iconPixels(id))));
-    expect(pics.size).toBe(ids.length);
-    const icons = Object.fromEntries(ABILITIES.map((a) => [a.id, a.icon]));
-    expect([icons.support_field_command, icons.support_combat_stim, icons.support_target_share, icons.support_morale]).toEqual(['command-aura', 'stim', 'target-share', 'morale']);
+  it('한 병과 안의 능력 아이콘은 모두 서로 다른 그림이다 (19 문서 2.3)', () => {
+    for (const cls of COMBAT_CLASSES) {
+      const ids = ABILITIES.filter((a) => a.classId === cls).map((a) => a.icon);
+      expect(new Set(ids).size, cls).toBe(ids.length);
+      expect(new Set(ids.map((id) => JSON.stringify(iconPixels(id)))).size, cls).toBe(ids.length);
+    }
+  });
+  it('헷갈리기 쉬운 계열은 색만이 아니라 모양으로 갈린다 (유탄, 유도탄, 드론, 포탑)', () => {
+    const families = [
+      ['rifle-grenade', 'finishing-grenade', 'flash-shell', 'cluster-shell', 'grenade-volley', 'thermobaric'],
+      ['rocket', 'rocket-2', 'barrage', 'guided', 'triple-guided', 'top-attack', 'swarm'],
+      ['medic', 'attack-drone', 'drone-dive', 'drone-emp', 'twin-drone', 'drone-overdrive', 'drone-wing'],
+      ['turret', 'shoulder-gun', 'twin-turret', 'turret-rocket', 'heavy-turret', 'walking-turret', 'self-destruct'],
+    ];
+    // 칠한 칸의 자리만 본다 (색을 지운 실루엣)
+    const shape = (id: string): string => iconPixels(id)!.map((row) => row.map((c) => (c && c !== '#000000' ? '1' : '0')).join('')).join('');
+    const differ = (a: string, b: string): number => [...a].filter((ch, i) => ch !== b[i]).length;
+    for (const ids of families) {
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) expect(differ(shape(ids[i]), shape(ids[j])), `${ids[i]} / ${ids[j]}`).toBeGreaterThanOrEqual(8);
+    }
+  });
+  it('분대 명령과 전술 카드가 쓰는 아이콘도 그릴 수 있다', () => {
+    for (const id of ['sprint', 'burst', 'crosshair', 'heart', 'shield', 'brain', 'cover-fire', 'rocket', 'barricade', 'drone', 'swift', 'counter']) expect(iconPixels(id), id).not.toBeNull();
   });
   it('모르는 ID 는 null', () => {
     expect(iconPixels('no-such-icon')).toBeNull();
