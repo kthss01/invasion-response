@@ -4,9 +4,12 @@ import './loadout.css';
 import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
 import type { SoldierRecord, TargetPriority } from '../../squad/contract';
 import { TARGET_PRIORITIES } from '../../content/guns';
+import { GEAR_GUIDE, GEAR_HOW_TEXT } from '../../content/gearGuide';
+import { findItem } from '../../content/items';
 import type { BaseViewModel, EquipChange, LoadoutOption } from '../base/model';
 import { button, classBadge, el, rankBadge, rosterSubject, tacticsBlock, type BaseRenderOptions } from '../base/viewParts';
 import { itemPicture, type ArtSize } from '../art/artView';
+import { sceneCanvas } from '../stage';
 import { figureKey, soldierFigure } from './figure';
 import { LOADOUT_SLOTS, LOADOUT_SLOT_NAMES, changeText, classNote, diffStats, equippedOption, loadoutOf, optionArtId, optionDetail, optionState, previewSoldier, statusNote, type LoadoutSlot } from './model';
 
@@ -56,6 +59,21 @@ function optionArt(o: LoadoutOption | undefined, size: ArtSize): HTMLElement {
   const box = el('span', `lo-art lo-art-${size}`);
   const pic = id ? itemPicture(id, { size }) : null;
   if (pic) box.append(pic);
+  return box;
+}
+
+/** 소형 장비의 "언제 쓰나" (19 문서 6절): 글보다 먼저 움직이는 그림을 보인다. 가리킨 장비, 없으면 든 장비 */
+function gearBox(id: string): HTMLElement {
+  const box = el('div', 'lo-gear');
+  box.dataset.gear = id;
+  const g = GEAR_GUIDE[id];
+  if (!g) {
+    box.append(el('p', 'lo-note', '장비를 가리키면 언제 쓰는지 움직이는 그림으로 보인다'));
+    return box;
+  }
+  const text = el('div', 'lo-gear-text');
+  text.append(el('strong', undefined, findItem(id)?.name ?? id), el('span', `lo-gear-how is-${g.how}`, GEAR_HOW_TEXT[g.how]), el('p', undefined, g.when));
+  box.append(sceneCanvas(`gear_${id}`, undefined, { small: true, autoplay: true }), text);
   return box;
 }
 
@@ -127,7 +145,9 @@ export function renderLoadout(vm: BaseViewModel, s: SoldierRecord, ui: LoadoutUi
   const list = el('div', `lo-options${view[ui.slot].length > 12 ? ' many' : ''}`, undefined, { role: 'group', 'aria-label': LOADOUT_SLOT_NAMES[ui.slot] });
   const artSize: ArtSize = ui.slot === 'weapon' ? 'wide' : ui.slot === 'armor' ? 'thumb' : 'icon';
   for (const o of view[ui.slot]) list.append(optionButton(o, artSize, locked, cb));
-  panel.append(title, list, el('p', 'lo-desc', equippedOption(view, ui.slot)?.desc ?? ''));
+  panel.append(title);
+  if (ui.slot === 'item') panel.append(gearBox(equippedOption(view, 'item')?.key ?? ''));
+  panel.append(list, el('p', 'lo-desc', equippedOption(view, ui.slot)?.desc ?? ''));
   panel.append(el('p', `lo-last${ui.last ? ` tone-${ui.last.tone}` : ''}`, ui.last?.text ?? '', { role: 'status' }));
 
   const body = el('div', 'lo-body');
@@ -252,6 +272,9 @@ export class LoadoutOverlay {
     const view = loadoutOf(this.vm, s);
     let to: SoldierRecord | null = null;
     let desc = equippedOption(view, this.ui.slot)?.desc ?? '';
+    const gear = this.root.querySelector<HTMLElement>('.lo-gear');
+    const gearId = at?.dataset.option || (equippedOption(view, 'item')?.key ?? '');
+    if (gear && gear.dataset.gear !== gearId) gear.replaceWith(gearBox(gearId));
     if (at) {
       const o = view[this.ui.slot].find((x) => x.key === at.dataset.option);
       if (o) desc = optionDetail(o);

@@ -3,7 +3,7 @@
 // 시뮬레이션은 명령을 다음 틱에 적용하므로(commands.ts) 조작이 결정성을 깨지 않는다.
 import './tactical.css';
 import type { RunCommand } from '../../simulation/commands';
-import { itemBlockReason, itemSlots, throwRange } from '../../simulation/items';
+import { itemBlockReason, itemSlots, throwRadius, throwRange } from '../../simulation/items';
 import type { GameEvent, RunState, Soldier } from '../../simulation/state';
 import { dropshipEta } from '../../simulation/dropship';
 import type { Renderer } from '../renderer';
@@ -13,6 +13,8 @@ import { extractLabel } from '../objectiveText';
 import { DropshipView } from './dropshipView';
 import { itemIcon } from './itemIcons';
 import { hotkeySlot, itemBarModel, quickThrow, reasonText, type ItemBarMember, type QuickKey } from './itemBarModel';
+import { itemAdvice } from './itemAdvice';
+import { ItemResults } from './itemResults';
 import { ReloadShouts } from './reloadShout';
 import { reloadButtonModel } from './reloadOrder';
 import { audio } from '../../audio';
@@ -28,12 +30,24 @@ const CONFIRM_SECONDS = 3;
 const TOAST_SECONDS = 1.6;
 /** 단축키를 이보다 짧게 누르면 자동 투척, 길게 누르면 마우스로 겨누다 뗄 때 던진다 (ms) [잠정] */
 const TAP_MS = 220;
+/** 단추 위 글: 지금 쓰면 좋은지 살피는 간격, 한 번 빛나면 이어지는 시간, 결과가 떠 있는 시간 (초, 실제 시간) [잠정] */
+const TIP = { check: 0.2, hold: 0.9, result: 2.4 } as const;
 
 interface SlotView {
   root: HTMLButtonElement;
   cd: HTMLElement;
   veil: HTMLElement;
   quick: HTMLElement;
+  /** 단추 위의 짧은 글: 지금 쓰면 좋은 까닭이나 방금 쓴 결과 */
+  tip: HTMLElement;
+  /** 빛나는 남은 시간과 까닭, 결과 글의 남은 시간 */
+  adviceLeft: number;
+  advice: string;
+  resultLeft: number;
+  /** 방패를 든 뒤로 막은 수 */
+  blocks: number;
+  /** 방패의 남은 내구 막대 (방패가 아니면 없다) */
+  wear: HTMLElement | null;
   sig: string;
   /** 마지막으로 그린 가림막 각도(도) */
   deg: number;
@@ -66,6 +80,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 
 export class TacticalControls {
   readonly dropship = new DropshipView();
+  private readonly results = new ItemResults();
+  private adviceIn = 0;
   readonly shouts = new ReloadShouts((index, text) => audio.shout(index, text));
   private root: HTMLDivElement;
   private members: HTMLDivElement;
@@ -136,6 +152,7 @@ export class TacticalControls {
       this.dropship.drawOver(ctx, state, at);
       this.drawMedkitLinks(ctx, state, at);
       this.drawAim(ctx, state);
+      this.results.draw(ctx, state);
       this.shouts.draw(ctx, state, at);
     });
   }
@@ -145,6 +162,7 @@ export class TacticalControls {
     this.state = state;
     this.dropship.reset();
     this.shouts.reset(state.seed);
+    this.results.reset();
     this.aim = null;
     this.confirmLeft = 0;
     this.toastLeft = 0;
@@ -332,12 +350,82 @@ export class TacticalControls {
     const at = state.time;
     this.dropship.handleEvents(events, state, at);
     this.shouts.handleEvents(events, state, at);
+    for (const r of this.results.handleEvents(events, state)) this.showResult(r.index, r.itemId, r.text);
     for (const ev of events) {
+      if (ev.type === 'shieldBlocked' || ev.type === 'shieldDown' || ev.type === 'shieldUp') {
+        const guard = state.squad[ev.index]?.gear?.guard;
+        const v = guard && this.slotOf(ev.index, guard.itemId);
+        if (!guard || !v) continue;
+        if (ev.type === 'shieldBlocked') v.blocks++;
+        else if (ev.type === 'shieldDown') this.showResult(ev.index, guard.itemId, `${v.blocks}번 막고 깨짐`);
+        else v.blocks = 0;
+        continue;
+      }
       if (ev.type !== 'itemFailed') continue;
       const s = state.squad[ev.index];
       const it = s ? itemSlots(s)[ev.slot] : undefined;
       if (s && it) this.showToast(`${s.name}: ${reasonText(ev.reason, it.kind, s.itemCooldowns[it.itemId]?.left)}`, ev.index, ev.slot);
     }
+  }
+
+  private slotOf(index: number, itemId: string): SlotView | undefined {
+    return this.views[index]?.slots.find((v) => v.root.dataset.item === itemId);
+  }
+
+  /** 방금 쓴 장비의 결과를 단추 위에 띄운다 */
+  private showResult(index: number, itemId: string, text: string): void {
+    const v = this.slotOf(index, itemId);
+    if (!v) return;
+    v.resultLeft = TIP.result;
+    v.tip.textContent = text;
+    v.root.classList.add('told');
+    v.root.classList.remove('now');
+  }
+
+  /** 지금 쓰면 좋은 단추를 빛내고, 결과 글을 때가 되면 거둔다. 살피는 일은 0.2초마다만 한다 */
+  private updateTips(state: RunState, real: number): void {
+    this.adviceIn -= real;
+    const check = this.adviceIn <= 0;
+    if (check) this.adviceIn = TIP.check;
+    this.views.forEach((m, i) => {
+      const s = state.squad[i];
+      m.slots.forEach((v, j) => {
+        if (v.resultLeft > 0) {
+          v.resultLeft -= real;
+          if (v.resultLeft > 0) return;
+          v.root.classList.remove('told');
+          v.advice = '';
+        }
+        v.adviceLeft = Math.max(0, v.adviceLeft - real);
+        if (!check) return;
+        const why = s && !state.outcome ? itemAdvice(state, s, j) : null;
+        if (why) v.adviceLeft = TIP.hold;
+        // 쓰거나 막힌 순간에는 바로 끈다. 무리가 잠깐 흩어진 것뿐이면 조금 더 켜 둔다
+        else if (v.adviceLeft > 0 && s && itemBlockReason(state, s, j, false)) v.adviceLeft = 0;
+        const text = why ?? (v.adviceLeft > 0 ? v.advice : '');
+        if (text === v.advice) return;
+        v.advice = text;
+        v.root.classList.toggle('now', text !== '');
+        if (text) v.tip.textContent = text;
+      });
+    });
+  }
+
+  /** 방패 칸의 내구 막대: 깨져 있으면 다시 들 때까지 차오른다 */
+  private updateWear(state: RunState): void {
+    this.views.forEach((m, i) => {
+      const g = state.squad[i]?.gear?.guard;
+      for (const v of m.slots) {
+        if (!v.wear || !g) continue;
+        const c = state.balance.gear.shield.kinds[g.itemId];
+        const k = Math.round((g.downLeft > 0 ? 1 - g.downLeft / c.liftSec : g.hp / c.hp) * 20) * 5;
+        const mode = g.downLeft > 0 ? 'down' : k <= 35 ? 'low' : '';
+        if (v.wear.dataset.sig === `${k}${mode}`) continue;
+        v.wear.dataset.sig = `${k}${mode}`;
+        v.wear.dataset.mode = mode;
+        v.wear.style.setProperty('--wear', `${k}%`);
+      }
+    });
   }
 
   /** 매 프레임 DOM 갱신 (real = 실제 경과 초) */
@@ -354,6 +442,8 @@ export class TacticalControls {
       else if (this.aim.held && performance.now() - this.aim.held.at >= TAP_MS) this.hint.classList.remove('hidden');
     }
     this.renderBar(itemBarModel(state));
+    this.updateTips(state, real);
+    this.updateWear(state);
     this.renderReload(state);
     this.renderExtract(state);
     this.renderChatter(state);
@@ -435,11 +525,14 @@ export class TacticalControls {
       const quick = el('span', 'tac-quick', x.quick);
       const key = el('span', 'tac-key', x.key);
       const icon = itemIcon(x.itemId, 2);
-      b.append(icon, dimIcon(icon, true), veil, cd, key, quick);
+      const tip = el('span', 'tac-tip');
+      const wear = x.itemId === 'riot_shield' || x.itemId === 'carapace_shield' ? el('i', 'tac-wear') : null;
+      b.append(icon, dimIcon(icon, true), veil, cd, key, quick, tip);
+      if (wear) b.append(wear);
       b.addEventListener('click', () => this.pressSlot(m.index, x.slot));
       b.addEventListener('animationend', () => b.classList.remove('deny', 'ready'));
       slotsBox.append(b);
-      slots.push({ root: b, cd, veil, quick, sig: '', deg: -1, waiting: false });
+      slots.push({ root: b, cd, veil, quick, tip, adviceLeft: 0, advice: '', resultLeft: 0, blocks: 0, wear, sig: '', deg: -1, waiting: false });
     }
     root.append(portrait, el('div', 'tac-side'));
     (root.lastChild as HTMLElement).append(name, slotsBox);
@@ -501,7 +594,6 @@ export class TacticalControls {
     if (!a || !this.mouse) return;
     const s: Soldier | undefined = state.squad[a.index];
     if (!s || s.state !== 'active') return;
-    const g = state.balance.grenade;
     const range = throwRange(state, a.itemId);
     const w = this.renderer.screenToWorld(this.mouse.x, this.mouse.y, state);
     let tx = w.x;
@@ -516,13 +608,7 @@ export class TacticalControls {
     const flash = a.itemId === 'flashbang';
     const mist = a.itemId === 'brood_inhibitor';
     const plate = a.itemId === 'deploy_plate';
-    const blast = mist
-      ? state.balance.gear.mist.radius
-      : smoke
-      ? state.balance.items.smokeRadius
-      : flash
-        ? state.balance.items.flashRadius
-        : g.radius * (a.itemId === 'alien_grenade' ? state.balance.items.alienGrenadeRadiusMul : 1);
+    const blast = throwRadius(state, a.itemId); // 분대 레벨을 따라 커진다 (19 문서 6절)
     ctx.save();
     ctx.setLineDash([8, 6]);
     ctx.lineWidth = 2;

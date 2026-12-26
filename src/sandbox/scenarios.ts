@@ -330,6 +330,31 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
       }),
   },
   {
+    id: 'gear-shield',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 방패',
+    line: '돌격병이 방탄 방패, 중화기병이 갑주 방패를 들었다. 사수가 많은 무리가 몰려온다. 1·2번은 앞의 무리를 크게 밀치고, 3번은 가는 쪽으로 튀어 나간다.',
+    watch: ['방패를 든 대원이 위협 쪽 앞에 서서 탄을 막는지', '방패가 깨지고 다시 드는 것이 보이는지', '밀친 뒤 앞이 열리는지', '단추가 빛나는 때와 결과 글이 맞는지'],
+    apply: (c) =>
+      ground(c, 'gear-shield', {
+        place: 'suburb',
+        squad: [
+          soldier('assault', 3, 'laser', { items: ['riot_shield'] }),
+          soldier('heavy', 3, 'laser', { items: ['carapace_shield'] }),
+          soldier('sniper', 3, 'laser', { items: ['thrust_pack'] }),
+          soldier('support', 3, 'laser', { items: ['flashbang'] }),
+        ],
+        mission: 'general:eliminate',
+        chapter: 3,
+        difficulty: 2,
+        threat: 4,
+        shift: true,
+        hpCells: true,
+        scene: { startSec: 120, enemies: [g('chaser', 50, 'near'), g('chaser', 50), g('brute', 4), g('spitter', 14)] },
+      }),
+  },
+  {
     id: 'gear-brood',
     lab: 'ground',
     group: 'shift',

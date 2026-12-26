@@ -33,6 +33,7 @@ const LOOKS: Record<string, Partial<CardLook>> = {
   'shift-sweep-fire': { focus: 'squad', zoom: 1.6, time: 'night', settle: 0.9 },
   'shift-gadgets': { focus: 'squad', zoom: 1.8, time: 'dawn', settle: 0.05 },
   'shift-gear': { focus: 'squad', zoom: 1.8, time: 'dusk', settle: 0.05 },
+  'gear-shield': { focus: 'squad', zoom: 1.9, time: 'dusk', settle: 0.4 },
   'gear-brood': { focus: 'squad', zoom: 1.9, time: 'night', settle: 0.05 },
   surrounded: { focus: 'squad', zoom: 2, time: 'night', settle: 0.05 },
   'mech-front': { focus: 'squad', zoom: 2.4, time: 'dusk' }, // 기갑병 시험 (기갑 세션 희망)

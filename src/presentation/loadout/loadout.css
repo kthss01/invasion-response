@@ -220,6 +220,48 @@
   font-size: var(--fs-strong);
 }
 
+/* 소형 장비의 "언제 쓰나": 높이를 고정해 가리킬 때마다 목록이 밀리지 않게 한다 */
+.lo-gear {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: 100px;
+  padding: 4px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+.lo-gear .scene-pic {
+  flex: none;
+}
+
+.lo-gear-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--sp-2);
+  min-width: 0;
+}
+
+.lo-gear-text p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.lo-gear-how {
+  padding: 0 6px;
+  border: 1px solid var(--edge-1);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.lo-gear-how.is-throw,
+.lo-gear-how.is-button {
+  border-color: var(--c-action);
+  color: var(--c-action);
+}
+
 .lo-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
