@@ -200,6 +200,8 @@ export type CommandAlertType =
   | 'enhanceDone'
   /** 일반 모집 신병 도착 (결정 84) */
   | 'recruitArrived'
+  /** 편대 자리가 하나 더 열렸다 (19 문서 8절) */
+  | 'wingSlotOpen'
   | 'facilityDone'
   | 'excavationDone'
   /** 같이 끝난 기지 일을 한 장으로 묶은 보고 (결정 74) */

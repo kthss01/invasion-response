@@ -61,6 +61,7 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   excavationDone: { term: '■ 기지 시설 보고', icon: 'engineering' },
   satelliteOnline: { term: '■ 위성 관제', icon: 'satellite' },
   satelliteLost: { term: '■ 위성 관제 · 신호 끊김', icon: 'satellite', danger: true },
+  wingSlotOpen: { term: '■ 격납고 보고', icon: 'hangar' },
   interceptorReady: { term: '■ 격납고 보고', icon: 'hangar' },
   interceptorArrived: { term: '■ 격납고 보고', icon: 'hangar' },
   recruitsArrived: { term: '■ 인사 보고', icon: 'barracks' },

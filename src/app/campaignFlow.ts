@@ -63,6 +63,7 @@ import {
   airResultAlert,
   incidentResultAlert,
   newStoryAlerts,
+  wingAlerts,
   campaignToCommandVm,
   createCommandClock,
   contactRegion,
@@ -539,7 +540,7 @@ export class CampaignFlow {
           if (ar.ok) {
             this.campaign = ar.campaign;
             this.persist();
-            this.clock.alerts.push(airResultAlert(this.clock, ar.debrief), ...newStoryAlerts(this.clock, cur, ar.campaign));
+            this.clock.alerts.push(airResultAlert(this.clock, ar.debrief), ...wingAlerts(this.clock, cur, ar.campaign), ...newStoryAlerts(this.clock, cur, ar.campaign));
           }
         }
         this.toCommand();

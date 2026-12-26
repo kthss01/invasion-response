@@ -60,6 +60,7 @@ import {
   renameSquad,
   disbandSquad,
   assignToSquad,
+  fillSquad,
   setTargetPriority,
   trainingCost,
   gunOptions,
@@ -723,6 +724,9 @@ export const campaignActions = {
   squadAssign(c: CampaignState, soldierId: string, squadId: string | null): AdapterResult {
     return fromMeta(assignToSquad(c, soldierId, squadId));
   },
+  squadFill(c: CampaignState, squadId: string): AdapterResult {
+    return fromMeta(fillSquad(c, squadId));
+  },
   craft(c: CampaignState, itemId: string): AdapterResult {
     const max = CRAFT_MAX[itemId];
     if (max !== undefined && (c.inventory[itemId] ?? 0) >= max) return { ok: false, message: `이미 ${max}개 보유 — 더 만들 수 없다` };
@@ -873,6 +877,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
       rename: (id, name) => run(campaignActions.squadRename(c(), id, name)),
       disband: (id) => run(campaignActions.squadDisband(c(), id)),
       assign: (id, squadId) => run(campaignActions.squadAssign(c(), id, squadId)),
+      fill: (id) => run(campaignActions.squadFill(c(), id)),
       emblem: (id, emblem) => run(campaignActions.squadEmblem(c(), id, emblem)),
       specialty: (id, specialty) => run(campaignActions.squadSpecialty(c(), id, specialty)),
       leader: (id, soldierId) => run(campaignActions.squadLeader(c(), id, soldierId)),

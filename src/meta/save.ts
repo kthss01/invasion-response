@@ -787,6 +787,9 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
           }),
         }
       : {}),
+    // 짜 둔 편대와 명령 안내 (선택, 19 문서 8절): 잃은 기체는 빼고 읽는다
+    ...(Array.isArray(o.wingPlan) ? { wingPlan: [...new Set(o.wingPlan)].filter((k): k is string => typeof k === 'string' && arr(o.interceptors, 'interceptors').some((i) => (i as Json | null)?.id === k)) } : {}),
+    ...(o.wingBriefed === true ? { wingBriefed: true as const } : {}),
     pilots: arr(o.pilots, 'pilots').map((x, i) => validatePilot(x, `pilots[${i}]`)),
     strategy: parseStrategy(o.strategy, repaired, typeof o.day === 'number' ? o.day : 0) ?? fail('strategy'),
     // 첫 조우 기록 (선택, 03 4.2): 문자열이 아닌 항목은 버린다

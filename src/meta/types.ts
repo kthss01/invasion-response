@@ -222,6 +222,10 @@ export interface CampaignState {
   enhanceJobs: EnhanceJob[];
   /** 제작 중인 요격기 (06 5.3, 결정 56). 선택 — 없으면 주문 없음. 규칙은 src/meta/interceptorOrders.ts */
   interceptorOrders?: InterceptorOrder[];
+  /** 격납고에서 짜 둔 편대의 기체 ID, 첫 번째가 편대장 (19 문서 8절). 선택 — 없으면 나갈 수 있는 기체부터 채운다. 규칙은 src/meta/airWing.ts */
+  wingPlan?: string[];
+  /** 처음 편대로 나갈 때의 편대 명령 안내를 보았다. 선택 — 없으면 아직 보지 않았다 */
+  wingBriefed?: true;
   /**
    * 요격기 파일럿 (결정 47·48, 저장 형식 11): 기체와 따로 있는 인물. 배치는 PilotRecord.interceptorId.
    * 규칙은 src/meta/pilots.ts. 기체를 잃어도 파일럿은 탈출해 부상으로 남는다.
