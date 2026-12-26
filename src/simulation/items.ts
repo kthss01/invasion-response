@@ -155,9 +155,10 @@ export function densestEnemy(state: RunState, s: Soldier, radius = throwRadius(s
   const rangeSq = g.range * g.range;
   let best: Enemy | null = null;
   let bestScore = -1;
+  // 후보는 24곳까지만 보되, 앞에서부터가 아니라 고르게 뽑는다 (앞의 것만 보면 한쪽 구석의 드문 무리를 고른다)
   const limit = Math.min(near.length, 24);
   for (let i = 0; i < limit; i++) {
-    const c = near[i];
+    const c = near[Math.floor((i * near.length) / limit)];
     if (!c.alive || c.suppressed) continue;
     const dc = distSq(s.x, s.y, c.x, c.y);
     if (dc > rangeSq || !sees(state, s, c)) continue;

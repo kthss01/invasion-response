@@ -277,6 +277,11 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   pointer-events: none;
 }
 
+/* 두 칸을 든 대원은 둘째 칸의 글을 한 줄 위에 띄워 겹치지 않게 한다 */
+.tac-slot:nth-child(2) .tac-tip {
+  bottom: calc(100% + 22px);
+}
+
 .tac-slot.now .tac-tip,
 .tac-slot.told .tac-tip {
   display: block;

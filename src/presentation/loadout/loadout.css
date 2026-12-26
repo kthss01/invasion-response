@@ -225,8 +225,8 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  height: 100px;
-  padding: 4px;
+  height: 98px;
+  padding: 2px 4px;
   background: var(--surface-0);
   border: 1px solid var(--edge-1);
   border-radius: var(--radius);
@@ -270,6 +270,11 @@
 
 .lo-options.many {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* 소형 장비 25칸과 "언제 쓰나"가 1366×768 에 함께 들어가게 */
+.lo-options.many .lo-option {
+  padding: 0 10px;
 }
 
 .lo-option strong,

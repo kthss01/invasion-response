@@ -43,7 +43,7 @@ const watch = () =>
     const hook = app.sandboxRun;
     const old = hook.onEvents.bind(hook);
     hook.onEvents = (list) => {
-      for (const e of list) if (['gearBlocked', 'gearReady', 'scanPulse', 'mistDeployed', 'plateDeployed', 'plateBroken', 'squadHeal'].includes(e.type)) window.__gear[e.type] = (window.__gear[e.type] ?? 0) + 1;
+      for (const e of list) if (['gearBlocked', 'gearReady', 'scanPulse', 'mistDeployed', 'plateDeployed', 'plateBroken', 'squadHeal', 'shieldBlocked', 'shieldDown', 'shieldUp', 'shieldShove', 'squadThrust', 'itemResult', 'flashBurst', 'explosion'].includes(e.type)) window.__gear[e.type] = (window.__gear[e.type] ?? 0) + 1;
       old(list);
     };
   });
@@ -73,6 +73,47 @@ await page.waitForFunction(() => window.__gear.gearBlocked > 0, null, { timeout:
 await page.waitForFunction(() => window.__sl.app.state.squad.some((m) => m.gear?.drone?.beamLeft > 0.2), null, { timeout: 30000 }).then(() => shot('5-drone'), () => {});
 got = await events();
 check('보호막이나 갑판이 막고 드론이 고친다', got.gearBlocked >= 1 && got.squadHeal >= 1, JSON.stringify(got));
+
+// ---------- 방패 카드 (19 문서 6절) ----------
+await startCard('gear-shield');
+await watch();
+await tick(30);
+await shot('7-shield');
+await page.waitForFunction(() => window.__gear.shieldBlocked > 0, null, { timeout: 20000 }).then(() => shot('8-shield-block'), () => {});
+await page.waitForFunction(() => document.querySelector('.tac-slot.now[data-item="riot_shield"]'), null, { timeout: 20000 }).then(() => shot('9-button-glow'), () => {});
+const glow = await ev(() => [...document.querySelectorAll('.tac-slot.now')].map((x) => [x.dataset.item, x.querySelector('.tac-tip').textContent]));
+check('쓰기 좋은 때 단추가 빛나고 까닭이 뜬다', glow.length > 0 && glow.every((x) => x[1].length > 0), JSON.stringify(glow));
+await page.keyboard.press('Digit1');
+await page.waitForFunction(() => window.__gear.itemResult > 0, null, { timeout: 8000 }).catch(() => {});
+await tick(5);
+await shot('10-shield-slam');
+check('밀친 결과가 단추 위에 뜬다', (await ev(() => document.querySelector('.tac-slot[data-item="riot_shield"].told .tac-tip')?.textContent ?? '')).includes('밀침'));
+await page.keyboard.press('Digit3');
+await tick(8);
+await shot('11-thrust');
+await page.waitForFunction(() => window.__gear.shieldDown > 0, null, { timeout: 5000 }).catch(() => {});
+await ev(() => { for (const m of window.__sl.app.state.squad) if (m.gear?.guard) m.gear.guard.hp = Math.min(1, m.gear.guard.hp); }); // 거의 닳은 방패로 깨지는 순간을 본다
+await page.waitForFunction(() => window.__gear.shieldDown > 0, null, { timeout: 20000 }).then(() => shot('12-shield-down'), () => {});
+got = await events();
+check('방패가 막고, 밀고, 깨지고, 분대가 튀어 나간다', got.shieldBlocked > 0 && got.shieldShove > 0 && got.shieldDown > 0 && got.squadThrust > 0, JSON.stringify(got));
+
+// ---------- 폭탄 카드 ----------
+await startCard('shift-gadgets');
+await watch();
+await page.keyboard.press('KeyQ');
+await page.waitForFunction(() => window.__gear.itemResult > 0, null, { timeout: 8000 }).catch(() => {});
+await shot('13-grenade');
+await page.keyboard.press('KeyE');
+await page.waitForFunction(() => window.__gear.flashBurst > 0, null, { timeout: 8000 }).catch(() => {});
+await tick(3);
+await shot('14-flash');
+await page.keyboard.press('Digit3');
+await page.keyboard.press('Digit3');
+await page.waitForFunction(() => window.__sl.app.state.squadFx.smokes.length > 0, null, { timeout: 8000 }).catch(() => {});
+await tick(40);
+await shot('15-smoke');
+got = await events();
+check('수류탄과 섬광탄의 결과를 알린다', got.itemResult >= 2 && got.explosion > 0 && got.flashBurst > 0, JSON.stringify(got));
 
 // ---------- 번식 억제제 카드 ----------
 await startCard('gear-brood');
