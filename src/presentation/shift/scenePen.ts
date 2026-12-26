@@ -28,6 +28,14 @@ export const FRONT = ['..bbbb..', '.bbbbbb.', '.bwwwwb.', '..ssss..', '.bbbbbb.'
 export const LYING = ['.........bb.', 'dd.bbbbbbbbb', '..bbbbbbswbb', 'dd.bbbbbswb.'];
 export const ALIEN = ['..aaaa..', '.aaaaaa.', '.amaama.', '.uaaaau.', '..uaau..', '.a.aa.a.', '.u....u.'];
 export const DRONE = ['gg....gg', '.g.bb.g.', '..bwwb..', '..bwwb..', '.g.bb.g.', 'gg....gg'];
+/** 튼튼한 적 (저격 지원의 표적) */
+export const BRUTE = ['...aaaaaa...', '..aaaaaaaa..', '.aammaammaa.', '.aammaammaa.', 'uaaaaaaaaaau', 'uuaaaaaaaauu', '.uuaauuaauu.', '..aa.uu.aa..', '.aa......aa.', '.uu......uu.'];
+/** 위에서 본 공격기 (오른쪽으로 난다) */
+export const PLANE = ['....gg.......', '.....gg......', 'g....ggg.....', 'gg...gggg....', 'ggggggggggggw', 'gg...gggg....', 'g....ggg.....', '.....gg......', '....gg.......'];
+/** 경험치 조각 */
+export const SHARD = ['.w.', 'wbw', '.b.'];
+/** 강화 장면의 "고르기 전" 쪽에 쓰는 흐린 색 */
+export const GHOST = '#56636c';
 export const SKULL = ['.wwwww.', 'wwwwwww', 'wkkwkkw', 'wwwkwww', '.wwwww.', '.w.w.w.'];
 
 export function put(p: Pen, rows: readonly string[], x: number, y: number, tint?: string): void {
@@ -86,4 +94,40 @@ export function ground(p: Pen): void {
 export function line(p: Pen, color: string, x0: number, y0: number, x1: number, y1: number, dot = 1): void {
   const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
   for (let i = 0; i <= n; i++) box(p, color, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, dot, dot);
+}
+
+/** 강화 장면의 전후 표시: 고르기 전 쪽에는 빈 네모, 고른 뒤 쪽에는 단계만큼의 겹화살 */
+export function beforeMark(p: Pen, x: number, y: number): void {
+  box(p, GHOST, x, y, 5, 5);
+  box(p, '#0d1620', x + 1, y + 1, 3, 3);
+}
+
+export function afterMark(p: Pen, x: number, y: number, level: number): void {
+  for (let i = 0; i < level; i++) for (let j = 0; j < 3; j++) {
+    box(p, COLORS.b, x + i * 4 + j, y + j, 2, 1);
+    box(p, COLORS.b, x + i * 4 + j, y + 4 - j, 2, 1);
+  }
+}
+
+/** 가로로 나눈 두 칸 (위 = 고르기 전, 아래 = 고른 뒤) */
+export function lanes(p: Pen, level: number): void {
+  for (let x = 0; x < SCENE_W; x += 4) box(p, '#2c4a66', x, SCENE_H / 2, 2, 1);
+  beforeMark(p, 2, 2);
+  afterMark(p, 2, SCENE_H / 2 + 3, level);
+}
+
+/** 세로로 나눈 두 칸 (왼쪽 = 고르기 전, 오른쪽 = 고른 뒤) */
+export function halves(p: Pen, level: number): void {
+  for (let y = 0; y < SCENE_H; y += 4) box(p, '#2c4a66', SCENE_W / 2, y, 1, 2);
+  beforeMark(p, 2, 2);
+  afterMark(p, SCENE_W / 2 + 3, 2, level);
+}
+
+/** 점무늬로 채운 타원 (연기, 불탄 자리). step 이 클수록 성기다 */
+export function blob(p: Pen, color: string, cx: number, cy: number, rx: number, ry: number, step = 2, shift = 0): void {
+  p.fillStyle = color;
+  for (let j = -Math.floor(ry); j <= ry; j++) {
+    const w = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (j * j) / (ry * ry))));
+    for (let i = -w; i <= w; i++) if ((((i + j * 2 + shift) % step) + step) % step === 0) p.fillRect(Math.round(cx) + i, Math.round(cy) + j, 1, 1);
+  }
 }

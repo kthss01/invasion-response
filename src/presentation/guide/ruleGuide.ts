@@ -1,7 +1,7 @@
 // 새 전투 규칙 안내 (결정 91): 체력 칸(설계 17)과 분대 레벨·전술(설계 15)을 본부 무전으로 짧게 알린다. 문구는 [잠정].
 // 표시 계층에만 있다. 시뮬레이션·저장 파일은 건드리지 않고, 본 안내는 localStorage 'sl-rule-guide' 에 적는다.
 // 규칙이 켜진 뒤 처음 하는 캠페인 작전에서 한 번씩 나온다 (진행 중이던 캠페인도). 첫 스토리 작전은 새 캠페인이므로 다시 알린다.
-import { SHIFT } from '../../content/survivorShift';
+import { TACTIC_MAX_RANK } from '../../content/survivorShift';
 import { distSq } from '../../core/math';
 import { eased } from '../../simulation/healthCells';
 import type { GameEvent, RunState } from '../../simulation/state';
@@ -20,9 +20,9 @@ function guideText(id: GuideId, state: RunState): string {
   const rest = eased(state) ? c.ease : c.breather;
   switch (id) {
     case 'level':
-      return `본부: 놈들이 떨어뜨린 조각을 주워라. 분대 레벨이 오르고, ${SHIFT.level.tacticEvery}레벨마다 전술 하나를 고른다.`;
+      return `본부: 놈들이 떨어뜨린 조각을 주워라. 분대 레벨이 오르면 지원 화기나 강화를 하나 고른다.`;
     case 'tactic':
-      return '본부: 고른 전술은 이번 작전에서만 쓴다. 같은 전술을 다시 고르면 더 강해진다.';
+      return `본부: 고른 것은 이번 작전에서만 쓴다. ${TACTIC_MAX_RANK}단계 지원 화기는 짝 강화를 갖추면 진화한다.`;
     case 'cell':
       return '본부: 대원은 한 번 맞을 때마다 체력 칸을 잃는다. 맞은 직후에는 잠깐 무적이니 그 틈에 빠져나와라.';
     case 'shield':

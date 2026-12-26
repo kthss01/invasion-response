@@ -64,6 +64,16 @@ const BASES: Record<string, string[]> = {
   tacWell: ['..bbbbbb..', '.b......b.', 'b..bbbb..b', 'b.b....b.b', 'b.b.##.b.b', 'b.b.##...b', 'b.b.....b.', 'b..bbbbb..', '.b........', '..bbbbbb..'],
   tacJoint: ['a...aa...a', '.a..aa..a.', '..a....a..', '....##....', 'aa.####.aa', 'aa.####.aa', '....##....', '..a....a..', '.a..aa..a.', 'a...aa...a'],
   tacGear: ['..####....', '.#....#.#.', '#......##.', '#..gg.###.', '..gggg....', '..gggg....', '.###gg..#.', '.##.....#.', '.#.#...#..', '....###...'],
+  // 지원 화기와 강화 (19 문서 5.1절): 불타는 바닥 / 부채꼴 파편 / 공격기와 탄착 줄 / 연막통과 구름 / 신호기 / 조준 고리 / 자석 / 긴 탄창 / 군화
+  tacFire: ['......dd..', '.....d##..', '....r.....', '.r..rr..r.', '.rr.rar.rr', 'rarrraarar', 'raayyaayar', 'rayyyyyyar', '.rrrrrrrr.', '..........'],
+  tacFan: ['.......a..', '.....a...a', '.g.a...a..', 'gg...a....', 'gg.a...a.a', 'gg...a....', '.g.a...a..', '.d...a...a', 'd.d....a..', '..........'],
+  tacStrafe: ['...#......', '...##.....', '#..###....', '#########b', '#..###....', '...##.....', '...#......', '..........', 'a.a.a.a.a.', '..........'],
+  tacGas: ['...###....', '..#####.#.', '.#########', '.####.####', '..##.g.##.', '....ggg...', '....dgd...', '....ggg...', '....ggg...', '..........'],
+  tacDecoy: ['y........y', '.y..rr..y.', 'y..rrrr..y', '.y..rr..y.', 'y...##...y', '....##....', '....##....', '...####...', '..dddddd..', '..........'],
+  tacSnipe: ['...####...', '..#....#..', '.#..rr..#.', '#...rr...#', '#.rr..rr.#', '#.rr..rr.#', '#...rr...#', '.#..rr..#.', '..#....#..', '...####...'],
+  tacMagnet: ['....bb....', '.rr.bb.rr.', '.rr....rr.', '.##....##.', '.##....##.', '.##....##.', '.###..###.', '..######..', '...####...', '..........'],
+  tacMag: ['..aaaa....', '..d##d....', '..d##d....', '..d###d...', '...d##d...', '...d###d..', '....d##d..', '....d###d.', '.....dddd.', '..........'],
+  tacBoot: ['..bbbb....', '..bbbb....', '..bbbb....', '..bbbb....', '..bbbbb...', '..bbbbbbb.', '..bbbbbbbb', '..bbbbbbbb', '..dddddddd', '..........'],
   // 감응병 (09 강화 병사): 터지는 육각 / 솟는 갈매기 팔각 / 가시 고리 / 돔 / 내려오는 화살표 / 찢어진 틈
   psiRupture: ['...pppp...', '..p....p..', '.p..w...p.', 'p..www...p', 'p.wwwwww.p', 'p..www.w.p', '.p..w...p.', '..p....p..', '...pppp...', '..........'],
   psiCourage: ['..pppppp..', '.p......p.', 'p...ww...p', 'p..wwww..p', 'p.ww..ww.p', 'p...ww...p', 'p..wwww..p', 'p.ww..ww.p', '.p......p.', '..pppppp..'],
@@ -94,6 +104,8 @@ interface IconSpec {
   badge?: keyof typeof BADGES;
   /** 색 바꾸기 [원래 글자, 새 글자] */
   tint?: [string, string];
+  /** 진화한 지원 화기: 네 모서리에 금색 꺾쇠를 두른다 */
+  gold?: true;
 }
 
 /** 아이콘 ID → 도안 (07 문서 4절 표의 아이콘 열) */
@@ -109,6 +121,29 @@ const ICONS: Record<string, IconSpec> = {
   tacWell: { base: 'tacWell' },
   tacJoint: { base: 'tacJoint' },
   tacGear: { base: 'tacGear' },
+  tacFire: { base: 'tacFire' },
+  tacFan: { base: 'tacFan' },
+  tacStrafe: { base: 'tacStrafe' },
+  tacGas: { base: 'tacGas' },
+  tacDecoy: { base: 'tacDecoy' },
+  tacSnipe: { base: 'tacSnipe' },
+  tacRate: { base: 'burst', badge: 'fast' },
+  tacBoot: { base: 'tacBoot', badge: 'fast' },
+  tacMagnet: { base: 'tacMagnet' },
+  tacMag: { base: 'tacMag', badge: 'plus' },
+  tacBlast: { base: 'blast', badge: 'plus' },
+  // 진화 열한 가지 (ComboId): 원래 지원 화기의 그림에 금색 꺾쇠
+  'evo-saturation': { base: 'tacShell', gold: true },
+  'evo-swarm': { base: 'tacSeeker', gold: true },
+  'evo-stormDrone': { base: 'drone', gold: true },
+  'evo-minefield': { base: 'tacMine', gold: true },
+  'evo-firestorm': { base: 'tacFire', gold: true },
+  'evo-prism': { base: 'tacFan', gold: true },
+  'evo-crossStrafe': { base: 'tacStrafe', gold: true },
+  'evo-absoluteZero': { base: 'tacGas', gold: true },
+  'evo-bulwark': { base: 'ring', gold: true },
+  'evo-decoy': { base: 'tacDecoy', gold: true },
+  'evo-drillLine': { base: 'tacSnipe', gold: true },
   'gene-brain': { base: 'brain' },
   'gene-eyes': { base: 'eye' },
   'gene-heart': { base: 'heart' },
@@ -195,6 +230,8 @@ const ICONS: Record<string, IconSpec> = {
 };
 
 export const ICON_SIZE = 12;
+/** 진화의 금색 (shift.css 의 --evo 와 같다) */
+const GOLD = '#ffd75e';
 
 /** 아이콘 ID → 12×12 색 격자 (null = 빈칸). 모르는 ID 면 null. 순수 함수라 테스트할 수 있다 */
 export function iconPixels(id: string): (string | null)[][] | null {
@@ -229,6 +266,16 @@ export function iconPixels(id: string): (string | null)[][] | null {
       if (grid[y][x]) continue;
       const n = [grid[y - 1]?.[x], grid[y + 1]?.[x], grid[y][x - 1], grid[y][x + 1]];
       if (n.some((c) => c)) out[y][x] = '#000000';
+    }
+  }
+  // 진화: 네 모서리에 금색 꺾쇠를 두른다 (그림은 가리지 않는다)
+  if (spec.gold) {
+    const last = ICON_SIZE - 1;
+    for (const [cx, cy] of [[0, 0], [last, 0], [0, last], [last, last]]) {
+      for (const [dx, dy] of [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]]) {
+        const [x, y] = [cx === 0 ? dx : last - dx, cy === 0 ? dy : last - dy];
+        if (!grid[y][x]) out[y][x] = GOLD;
+      }
     }
   }
   return out;

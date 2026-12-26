@@ -1,11 +1,10 @@
-// 뱀서 전환의 전장 효과: 조각, 분대 레벨 상승, 전술(광역 전술은 tacticFx.ts), 무리 위에 다시 그리는 위험 예고.
+// 뱀서 전환의 전장 효과: 조각, 분대 레벨 상승, 지원 화기의 폭발과 진화(나머지는 tacticFx.ts), 줍는 물건(supplyView.ts), 무리 위에 다시 그리는 위험 예고.
 // 렌더러는 이 클래스의 메서드만 부르고, state.shift 가 없는 런에서는 아무것도 그리지 않는다.
 // 상태와 이벤트를 읽기만 한다. 그라데이션은 쓰지 않는다 (docs/architecture/04-performance.md "첫 사용 끊김").
 import { COLORS } from '../../content/content';
 import { COMBOS, TACTICS } from '../../content/survivorShift';
 import { CLASS_COLORS, PIXEL } from '../../content/visuals';
-import type { GameEvent, RunState } from '../../simulation/state';
-import { orbitBladePositions } from '../../simulation/weapons';
+import type { GameEvent, RunState, TacticBlastSource } from '../../simulation/state';
 import { drawDisc, drawLabel } from '../fx/bake';
 import type { Callouts } from '../fx/callout';
 import { CommandFx } from '../fx/commandFx';
@@ -14,6 +13,7 @@ import { SquadSkillFx } from '../fx/squadSkillFx';
 import { fxRand } from '../fx/rand';
 import { visualSettings } from '../visualSettings';
 import { crowd } from './crowd';
+import { SupplyFx } from './supplyView';
 import { TacticFx } from './tacticFx';
 import { noteTacticFired } from './tacticPulse';
 import { drawIdleShards, drawPulledShards, SHIFT_BLUE } from './shardView';
@@ -25,8 +25,14 @@ type InView = (x: number, y: number, m: number) => boolean;
 /** 연출 길이(초)와 동시 상한 [잠정] */
 const LEVEL_SEC = 1.1;
 const BLAST_SEC = 0.34;
+const BOMB_SEC = 0.5;
+const POP_SEC = 0.16;
+const COMBO_SEC = 1.8;
 const MAX_BLASTS = 36;
+const MAX_POPS = 24;
+const MAX_WAVES = 8;
 const WAVE_SEC = 0.45;
+const GOLD = '255, 214, 110';
 const ABSORB_SEC = 0.2;
 const RELOAD_SEC = 0.45;
 const HEAL_SEC = 0.8;
@@ -37,10 +43,23 @@ interface Timed {
   y: number;
   life: number;
 }
+/** 폭발: he = 포탄·지뢰·미사일·미끼, fire = 소이탄이 번지는 불, bomb = 폭격 */
 interface Blast extends Timed {
   r: number;
-  /** 덫이 터진 것은 남색으로 */
-  cold?: boolean;
+  max: number;
+  look: 'he' | 'fire' | 'bomb';
+  /** 파편이 튀는 방향을 정하는 값 */
+  seed: number;
+}
+/** 작은 폭발: 드론의 탄과 이어 터짐. 아주 많이 나오므로 원판 하나로만 그린다 */
+interface Pop extends Timed {
+  r: number;
+  ring: boolean;
+}
+/** 퍼지는 고리. dust = 충격 수류탄의 폭압 (흙먼지), 아니면 보스가 무리를 밀어내는 파동 */
+interface Wave extends Timed {
+  r: number;
+  dust: boolean;
 }
 interface Mote extends Timed {
   vx: number;
@@ -64,10 +83,16 @@ function ringStroke(ctx: CanvasRenderingContext2D, x: number, y: number, rx: num
 
 export class ShiftFx {
   private level: (Timed & { text: string }) | null = null;
+  private combo: (Timed & { text: string; line: string }) | null = null;
   private blasts: Blast[] = [];
-  private waves: Blast[] = [];
+  private pops: Pop[] = [];
+  private waves: Wave[] = [];
   private motes: Mote[] = [];
-  private tactic = new TacticFx();
+  private seed = 0;
+  private readonly tactic: TacticFx;
+  private readonly supply: SupplyFx;
+  /** 뱀서 전환이 켜진 런을 그리고 있는가 (renderer.ts 가 예전 충격파 고리를 겹쳐 그리지 않게) */
+  on = false;
   /** 대원 index → 조각을 흡수한 빛, 장전을 마친 빛, 회복 십자의 남은 시간 */
   private absorb = new Map<number, number>();
   private loaded = new Map<number, number>();
@@ -77,17 +102,21 @@ export class ShiftFx {
   private readonly squadSkill: SquadSkillFx;
   private readonly command: CommandFx;
 
-  constructor(kit: FxKit, callouts: Callouts) {
+  constructor(private readonly kit: FxKit, callouts: Callouts) {
+    this.tactic = new TacticFx(kit);
+    this.supply = new SupplyFx(kit);
     this.squadSkill = new SquadSkillFx(kit, callouts);
     this.command = new CommandFx(kit, callouts);
   }
 
   reset(): void {
     this.tactic.reset();
+    this.supply.reset();
+    this.on = false;
     this.squadSkill.reset();
     this.command.reset();
-    this.level = null;
-    this.blasts.length = this.waves.length = this.motes.length = 0;
+    this.level = this.combo = null;
+    this.blasts.length = this.pops.length = this.waves.length = this.motes.length = 0;
     this.absorb.clear();
     this.loaded.clear();
     this.wasReloading.clear();
@@ -96,12 +125,13 @@ export class ShiftFx {
 
   /** 검증용: 지금 떠 있는 연출 수 */
   counts() {
-    return { level: this.level ? 1 : 0, blasts: this.blasts.length, waves: this.waves.length, motes: this.motes.length, ...this.tactic.counts(), ...this.squadSkill.counts(), ...this.command.counts() };
+    return { level: this.level ? 1 : 0, combo: this.combo ? 1 : 0, blasts: this.blasts.length, pops: this.pops.length, waves: this.waves.length, motes: this.motes.length, ...this.tactic.counts(), ...this.supply.counts(), ...this.squadSkill.counts(), ...this.command.counts() };
   }
 
   handle(events: readonly GameEvent[]): void {
     for (const ev of events) {
       this.tactic.handle(ev);
+      this.supply.handle(ev);
       this.command.handle(ev);
       noteTacticFired(ev);
       if (this.squadSkill.handle(ev)) continue; // 분대 스킬의 폭발은 그쪽 그림으로
@@ -123,15 +153,19 @@ export class ShiftFx {
           this.level.text = `${TACTICS[ev.id].name} ${ev.rank}단계`;
           break;
         case 'tacticCombo':
-          this.level = { x: ev.x, y: ev.y, life: LEVEL_SEC * 1.5, text: `조합: ${COMBOS[ev.id].name}` };
+          this.evolve(ev.x, ev.y, COMBOS[ev.id].name, COMBOS[ev.id].line);
           break;
         case 'tacticBlast':
-          if (this.blasts.length >= MAX_BLASTS) this.blasts.shift();
-          this.blasts.push({ x: ev.x, y: ev.y, r: ev.radius, life: BLAST_SEC, ...(ev.src === 'well' ? { cold: true } : {}) });
+          this.blast(ev.x, ev.y, ev.radius, ev.src);
           break;
-        case 'pulse':
+        case 'pulse': // 충격 수류탄
+          if (this.waves.length >= MAX_WAVES) this.waves.shift();
+          this.waves.push({ x: ev.x, y: ev.y, r: ev.radius, life: WAVE_SEC, dust: true });
+          this.kit.flash(ev.x, ev.y, 26, 0.1, '#fff1cf');
+          break;
         case 'hordeShock': // 보스가 흔들려 무리가 밀려나는 파동 (결정 98)
-          this.waves.push({ x: ev.x, y: ev.y, r: ev.radius, life: WAVE_SEC });
+          if (this.waves.length >= MAX_WAVES) this.waves.shift();
+          this.waves.push({ x: ev.x, y: ev.y, r: ev.radius, life: WAVE_SEC, dust: false });
           break;
         case 'tacticHeal':
           this.heal = HEAL_SEC;
@@ -142,12 +176,56 @@ export class ShiftFx {
     }
   }
 
+  /** 폭발 하나. 출처마다 크기와 곁들이는 것(파편·연기·그을음·흔들림)이 다르다 */
+  private blast(x: number, y: number, r: number, src: TacticBlastSource): void {
+    const kit = this.kit;
+    if (src === 'droneShell' || src === 'chain') {
+      if (this.pops.length >= MAX_POPS) this.pops.shift();
+      this.pops.push({ x, y, r, life: POP_SEC, ring: src === 'chain' });
+      return;
+    }
+    const look = src === 'fire' ? 'fire' : src === 'bomb' ? 'bomb' : 'he';
+    const max = look === 'bomb' ? BOMB_SEC : BLAST_SEC;
+    if (this.blasts.length >= MAX_BLASTS) this.blasts.shift();
+    this.blasts.push({ x, y, r, life: max, max, look, seed: (this.seed = (this.seed + 1) % 97) });
+    const few = this.blasts.length <= 8; // 한꺼번에 여럿이 터지면 앞의 몇 개만 파편과 연기를 낸다
+    if (look === 'fire') {
+      kit.decal(x, y, r * 0.9, '#17110c', 0.42, 11); // 불이 꺼진 뒤에 남는 그을음
+      if (few) kit.burst(x, y, { n: 8, colors: ['#ff8a3a', '#ffe08a'], speed: [60, 200], life: [0.25, 0.5], hop: 120 });
+      return;
+    }
+    if (few || look === 'bomb') {
+      kit.decal(x, y, r * 0.55, '#14100c', 0.36);
+      kit.burst(x, y, { n: look === 'bomb' ? 7 : 5, colors: ['#2a2622', '#8d7f66', '#ffc36b'], speed: [90, 260], life: [0.35, 0.7], size: [PX * 2, PX], hop: 200, layer: 'ground' });
+      kit.smoke(x, y - r * 0.2, r * 0.35, 0.8, '#3a3632', 0.3);
+    }
+    if (!visualSettings().reduceMotion) kit.shake = Math.max(kit.shake, look === 'bomb' ? 0.16 : src === 'well' ? 0.08 : src === 'missile' ? 0.025 : 0.045);
+  }
+
+  /** 진화: 금빛 섬광과 고리, 크게 뜨는 이름 */
+  private evolve(x: number, y: number, name: string, line: string): void {
+    const kit = this.kit;
+    this.combo = { x, y, life: COMBO_SEC, text: `진화: ${name}`, line };
+    kit.flash(x, y, 64, 0.2, '#fff1b8');
+    for (const [t, r] of [[0, 170], [0.14, 320]] as const) kit.later(t, () => kit.ring(x, y, r, 0.6, GOLD, 9));
+    kit.burst(x, y, { n: 24, colors: ['#ffd66e', '#fff6d0', '#e0a030'], speed: [120, 380], life: [0.5, 1], streak: 2, important: true });
+    if (!visualSettings().reduceMotion) kit.shake = Math.max(kit.shake, 0.1);
+  }
+
+  /** 무장 드론의 몸 (renderer.ts drawOrbit 이 부른다) */
+  drawDrones(ctx: CanvasRenderingContext2D, state: RunState, drones: readonly { x: number; y: number }[], at: number): void {
+    this.tactic.drawDrones(ctx, state, drones, at);
+  }
+
   update(dt: number): void {
     this.tactic.update(dt);
+    this.supply.update(dt);
     this.squadSkill.update(dt);
     this.command.update(dt);
     if (this.level && (this.level.life -= dt) <= 0) this.level = null;
+    if (this.combo && (this.combo.life -= dt) <= 0) this.combo = null;
     age(this.blasts, dt);
+    age(this.pops, dt);
     age(this.waves, dt);
     age(this.motes, dt);
     for (const m of this.motes) {
@@ -160,8 +238,10 @@ export class ShiftFx {
 
   /** 적 아래: 놓인 조각 */
   drawUnder(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
+    this.on = !!state.shift;
     if (!state.shift) return;
     this.tactic.drawUnder(ctx, state, at, inView);
+    this.supply.drawUnder(ctx, state, at, inView);
     this.squadSkill.drawUnder(ctx, state, at, inView);
     drawIdleShards(ctx, state, state.shift.shards, at, inView);
   }
@@ -178,8 +258,9 @@ export class ShiftFx {
     this.tactic.drawMid(ctx, state, at, inView);
     this.drawBlasts(ctx, inView);
     this.drawWaves(ctx);
-    if (shift.tactics.escortDrone > 0) drawDroneBlades(ctx, state, at);
-    if (this.level) this.drawPillars(ctx, state, Math.min(LEVEL_SEC, this.level.life));
+    this.supply.drawMid(ctx, state, at, inView);
+    if (this.level) this.drawPillars(ctx, state, 1 - Math.min(LEVEL_SEC, this.level.life) / LEVEL_SEC, SHIFT_BLUE.rgb);
+    if (this.combo) this.drawPillars(ctx, state, 1 - this.combo.life / COMBO_SEC, GOLD);
     drawPulledShards(ctx, state, shift.shards, at, inView);
     this.squadSkill.drawMid(ctx, state, at, inView);
     drawDanger(ctx, state, inView);
@@ -206,7 +287,9 @@ export class ShiftFx {
       if (l) drawLoaded(ctx, s.x, s.y - s.radius - 12, 1 - l / RELOAD_SEC);
       if (this.heal > 0) drawHealCross(ctx, s.x + s.radius, s.y - 6 - (1 - this.heal / HEAL_SEC) * 26, this.heal / HEAL_SEC);
     }
-    if (this.level) {
+    this.supply.drawTop(ctx);
+    if (this.combo) this.drawComboName(ctx, state, this.combo);
+    else if (this.level) {
       const k = Math.max(0, 1 - this.level.life / LEVEL_SEC);
       ctx.globalAlpha = Math.min(1, this.level.life * 4);
       const rise = visualSettings().reduceMotion ? 0 : (1 - (1 - Math.min(1, k * 3)) ** 2) * 14;
@@ -225,26 +308,84 @@ export class ShiftFx {
     }
   }
 
-  /** 연쇄 폭발: 로켓·수류탄보다 작고 짧다. 흔들림·연기·그을음을 남기지 않아 여러 개가 겹쳐도 전장이 보인다 */
-  private drawBlasts(ctx: CanvasRenderingContext2D, inView: InView): void {
-    // 여럿이 한꺼번에 터지면 불덩이를 옅게 한다. 범위는 고리가 알려 준다
-    const fire = (this.blasts.length > 6 ? 0.45 : 0.75) * (1 - 0.35 * crowd());
-    for (const b of this.blasts) {
-      if (!inView(b.x, b.y, b.r)) continue;
-      const k = 1 - b.life / BLAST_SEC;
-      ctx.globalAlpha = fire * (1 - k);
-      drawDisc(ctx, k < 0.18 ? '#ffffff' : k < 0.5 ? (b.cold ? '#b9d2ff' : '#ffc36b') : b.cold ? '#4a6ab0' : '#d8602a', b.x, b.y, b.r * (0.28 + 0.27 * k));
-      ctx.globalAlpha = 1;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r * (0.5 + 0.5 * Math.sqrt(k)), 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(${b.cold ? '185, 210, 255' : '255, 208, 140'}, ${(0.9 * (1 - k)).toFixed(2)})`;
-      ctx.lineWidth = 4 * (1 - k) + 1;
-      ctx.stroke();
-    }
+  /** 진화의 이름: 금색으로 크게, 양옆으로 벌어지는 금줄과 한 줄 설명 */
+  private drawComboName(ctx: CanvasRenderingContext2D, state: RunState, combo: Timed & { text: string; line: string }): void {
+    const k = 1 - combo.life / COMBO_SEC;
+    const calm = visualSettings().reduceMotion;
+    const open = calm ? 1 : 1 - (1 - Math.min(1, k * 5)) ** 2;
+    const [cx, cy] = [snap(state.player.x), snap(state.player.y - 104)];
+    ctx.globalAlpha = Math.min(1, combo.life * 3);
+    const half = snap((combo.text.length * 15 + 26) * open);
+    ctx.fillStyle = '#1a1206';
+    ctx.fillRect(cx - half - PX, cy + 18 - PX, half * 2 + PX * 2, PX * 3);
+    ctx.fillStyle = '#ffd66e';
+    ctx.fillRect(cx - half, cy + 18, half * 2, PX);
+    for (const side of [-1, 1]) ctx.fillRect(cx + side * half - PX, cy + 18 - PX, PX * 2, PX * 3);
+    drawLabel(ctx, combo.text, cx, cy, 28, '#ffd66e');
+    if (k > 0.12) drawLabel(ctx, combo.line, cx, cy + 34, 14, '#fff3cf');
+    ctx.globalAlpha = 1;
   }
 
   /**
-   * 충격파: 줄기 없이 매끈하게 퍼지는 흰 고리.
+   * 지원 화기의 폭발: 흰 속 → 노란 불 → 붉은 불덩이, 퍼지는 테, 튀어 오르는 검은 파편.
+   * 폭격은 불기둥이 위로 솟고 연기가 남는다. 소이탄은 테 없이 낮게 번지는 불.
+   * 여럿이 한꺼번에 터지면 불덩이를 옅게 한다. 범위는 테가 알려 준다.
+   */
+  private drawBlasts(ctx: CanvasRenderingContext2D, inView: InView): void {
+    const fire = (this.blasts.length > 6 ? 0.5 : 0.8) * (1 - 0.35 * crowd());
+    for (const b of this.blasts) {
+      if (!inView(b.x, b.y, b.r)) continue;
+      const k = 1 - b.life / b.max;
+      if (b.look === 'fire') {
+        ctx.globalAlpha = fire * 0.7 * (1 - k);
+        drawDisc(ctx, '#ff8a3a', b.x, b.y, b.r * (0.45 + 0.45 * k));
+        ctx.globalAlpha = fire * (1 - k);
+        drawDisc(ctx, '#ffe08a', b.x, b.y, b.r * (0.25 + 0.2 * k));
+        continue;
+      }
+      const big = b.look === 'bomb';
+      const rise = big ? b.r * 0.3 * k : 0;
+      ctx.globalAlpha = fire * (1 - k);
+      drawDisc(ctx, '#d8602a', b.x, b.y - rise, b.r * (0.3 + 0.3 * k));
+      if (k < 0.6) drawDisc(ctx, '#ffc36b', b.x, b.y - rise * 1.4, b.r * (0.2 + 0.18 * k));
+      if (k < 0.2) drawDisc(ctx, '#ffffff', b.x, b.y, b.r * 0.16);
+      if (big && k > 0.25) {
+        ctx.globalAlpha = 0.3 * (1 - k);
+        drawDisc(ctx, '#2e2a26', b.x, b.y - b.r * 0.6 * k, b.r * 0.32);
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * (0.5 + 0.5 * Math.sqrt(k)), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 208, 140, ${(0.85 * (1 - k)).toFixed(2)})`;
+      ctx.lineWidth = 4 * (1 - k) + 1;
+      ctx.stroke();
+      ctx.fillStyle = '#1c1814';
+      const hop = Math.sin(k * Math.PI) * b.r * 0.28;
+      for (let i = 0; i < 6; i++) {
+        const a = b.seed + i * 1.05;
+        const d = b.r * (0.25 + 0.8 * k);
+        ctx.fillRect(snap(b.x + Math.cos(a) * d) - PX, snap(b.y + Math.sin(a) * d * 0.7 - hop) - PX, PX * 2, PX * 2);
+      }
+    }
+    for (const p of this.pops) {
+      if (!inView(p.x, p.y, p.r)) continue;
+      const k = 1 - p.life / POP_SEC;
+      ctx.globalAlpha = 0.7 * (1 - k);
+      drawDisc(ctx, k < 0.3 ? '#ffffff' : '#ffb85a', p.x, p.y, p.r * (0.3 + 0.3 * k));
+      if (!p.ring) continue;
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (0.5 + 0.5 * k), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 208, 140, ${(0.7 * (1 - k)).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /**
+   * 충격 수류탄의 폭압: 흙먼지를 밀고 퍼지는 굵은 흙빛 고리와 앞선 밝은 테, 테를 따라 튀는 흙 알갱이.
+   * 보스가 무리를 밀어내는 파동은 줄기 없이 매끈한 흰 고리로 남긴다.
    * 파랑과 갈라지는 줄기는 기갑병의 전기 충격파, 청보라와 각진 도형은 감응이 쓰므로 여기서는 쓰지 않는다.
    */
   private drawWaves(ctx: CanvasRenderingContext2D): void {
@@ -253,23 +394,34 @@ export class ShiftFx {
       const r = w.r * (0.25 + 0.75 * Math.sqrt(k));
       ctx.beginPath();
       ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(222, 226, 230, ${(0.4 * (1 - k)).toFixed(2)})`;
+      if (w.dust) {
+        ctx.strokeStyle = `rgba(20, 16, 12, ${(0.3 * (1 - k)).toFixed(2)})`;
+        ctx.lineWidth = 22 * (1 - k) + 4;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(${w.dust ? '205, 188, 158' : '222, 226, 230'}, ${((w.dust ? 0.5 : 0.4) * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 16 * (1 - k) + 2;
       ctx.stroke();
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${w.dust ? '255, 246, 222' : '255, 255, 255'}, ${(0.95 * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 3;
       ctx.stroke();
+      if (!w.dust) continue;
+      ctx.fillStyle = `rgba(232, 218, 188, ${(0.85 * (1 - k)).toFixed(2)})`;
+      for (let i = 0; i < 18; i++) {
+        const a = i * 0.349 + w.x * 0.01;
+        const d = r + ((i * 7) % 5) * 3 - 14 * k;
+        ctx.fillRect(snap(w.x + Math.cos(a) * d) - PX, snap(w.y + Math.sin(a) * d) - PX, PX * 2, PX * 2);
+      }
     }
   }
 
-  /** 레벨 상승: 대원마다 솟는 빛기둥과 분대를 감싸며 퍼지는 고리 */
-  private drawPillars(ctx: CanvasRenderingContext2D, state: RunState, life: number): void {
-    const k = 1 - life / LEVEL_SEC;
+  /** 레벨 상승(파랑)과 진화(금): 대원마다 솟는 빛기둥과 분대를 감싸며 퍼지는 고리. k = 0~1 진행 */
+  private drawPillars(ctx: CanvasRenderingContext2D, state: RunState, k: number, rgb: string): void {
     const calm = visualSettings().reduceMotion;
     if (!calm) {
       const r = 30 + 230 * Math.sqrt(k);
       const { x, y } = state.player;
-      ringStroke(ctx, x, y, r, r * 0.75, `rgba(${SHIFT_BLUE.rgb}, ${(0.75 * (1 - k)).toFixed(2)})`, 12 * (1 - k) + 1);
+      ringStroke(ctx, x, y, r, r * 0.75, `rgba(${rgb}, ${(0.75 * (1 - k)).toFixed(2)})`, 12 * (1 - k) + 1);
       ringStroke(ctx, x, y, r * 0.92, r * 0.69, `rgba(255, 255, 255, ${(0.8 * (1 - k)).toFixed(2)})`, 2);
     }
     if (k > 0.55) return;
@@ -278,7 +430,7 @@ export class ShiftFx {
       if (s.state !== 'active') continue;
       const h = calm ? 60 : 60 + 60 * (1 - f);
       for (const [w, a] of [[26, 0.22], [14, 0.35], [4, 0.8]] as const) {
-        ctx.fillStyle = `rgba(${w === 4 ? '255, 255, 255' : SHIFT_BLUE.rgb}, ${(a * f).toFixed(2)})`;
+        ctx.fillStyle = `rgba(${w === 4 ? '255, 255, 255' : rgb}, ${(a * f).toFixed(2)})`;
         ctx.fillRect(snap(s.x - (w * f) / 2), snap(s.y + s.radius * 0.7 - h), Math.max(PX, snap(w * f)), h);
       }
     }
@@ -310,32 +462,6 @@ function drawPierceTrails(ctx: CanvasRenderingContext2D, state: RunState, rank: 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-}
-
-/** 호위 드론: 몸 둘레의 도는 날과 지나온 궤도. 몸은 renderer 의 drawOrbit 이 그린다 */
-function drawDroneBlades(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
-  const drones = orbitBladePositions(state);
-  if (drones.length === 0) return;
-  const { orbitRadius, bladeRadius } = state.balance.weapons.orbit;
-  const { x, y } = state.player;
-  ctx.lineCap = 'butt';
-  for (const d of drones) {
-    const a = Math.atan2(d.y - y, d.x - x);
-    ctx.strokeStyle = `rgba(${SHIFT_BLUE.rgb}, 0.35)`;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(x, y, orbitRadius, a - 0.75, a);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(214, 235, 255, 0.9)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < 3; i++) {
-      const b = at * 16 + (i / 3) * Math.PI * 2;
-      ctx.moveTo(d.x + Math.cos(b) * (bladeRadius + 3), d.y + Math.sin(b) * (bladeRadius + 3));
-      ctx.arc(d.x, d.y, bladeRadius + 3, b, b + 1.1);
-    }
-    ctx.stroke();
-  }
 }
 
 /**

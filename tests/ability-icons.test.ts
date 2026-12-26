@@ -1,7 +1,9 @@
 // 능력 아이콘(07 문서 9.1) 단위 테스트: 모든 능력 아이콘 ID 에 도안이 있고, 12×12 격자에 외곽선이 둘러진다.
 import { describe, expect, it } from 'vitest';
 import { ABILITIES } from '../src/content/classes';
+import { COMBO_IDS, TACTIC_IDS } from '../src/content/survivorShift';
 import { ICON_SIZE, iconPixels, knownIcon } from '../src/presentation/hud/abilityIcons';
+import { comboIconId, TACTIC_ART } from '../src/presentation/shift/tacticArt';
 
 describe('능력 아이콘', () => {
   it('classes.ts 의 모든 아이콘 ID 를 그릴 수 있다', () => {
@@ -26,6 +28,14 @@ describe('능력 아이콘', () => {
     expect(pics.size).toBe(ids.length);
     const icons = Object.fromEntries(ABILITIES.map((a) => [a.id, a.icon]));
     expect([icons.support_field_command, icons.support_combat_stim, icons.support_target_share, icons.support_morale]).toEqual(['command-aura', 'stim', 'target-share', 'morale']);
+  });
+  it('지원 화기 11, 강화 8, 진화 11의 그림이 모두 있고 서로 다르다. 진화는 원래 그림에 금색 꺾쇠를 두른다 (19 문서 5.1절)', () => {
+    const ids = [...TACTIC_IDS.map((id) => TACTIC_ART[id].icon), ...COMBO_IDS.map(comboIconId)];
+    expect(ids.filter((id) => !knownIcon(id))).toEqual([]);
+    expect(new Set(ids.map((id) => JSON.stringify(iconPixels(id)))).size).toBe(TACTIC_IDS.length + COMBO_IDS.length);
+    const gold = (id: string): number => iconPixels(id)!.flat().filter((c) => c === '#ffd75e').length;
+    for (const id of COMBO_IDS) expect(gold(comboIconId(id)), id).toBeGreaterThanOrEqual(12);
+    for (const id of TACTIC_IDS) expect(gold(TACTIC_ART[id].icon), id).toBe(0);
   });
   it('모르는 ID 는 null', () => {
     expect(iconPixels('no-such-icon')).toBeNull();
