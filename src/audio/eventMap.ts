@@ -105,6 +105,8 @@ export interface SoldierView {
   readonly tier?: string;
   readonly id?: string;
   readonly weapon?: string;
+  /** 든 총 (content/guns.ts GunId). 같은 계열이라도 총마다 소리 높이와 크기가 다르다 */
+  readonly gun?: string;
   /** 장전 상태 (분대 시뮬레이션 18cf998). 있으면 끝 이벤트 없이도 상태로 장전을 따라간다 */
   readonly reloading?: boolean;
   readonly ammo?: number;
@@ -385,6 +387,17 @@ export function itemSound(itemId: string | undefined): SoundId | null {
 const MG_RATE_COLD = 0.92;
 const MG_RATE_HOT = 1.04;
 const TRACER_GAIN = 1.15;
+/** 총마다 다른 총소리 (19 문서 3절): 계열 소리의 재생 배율과 크기. 가벼운 총은 높고 작게, 무거운 총은 낮고 크게 [잠정] */
+export const GUN_VOICE: Readonly<Record<string, { rate: number; gain: number }>> = {
+  battleRifle: { rate: 0.74, gain: 1.3 },
+  carbine: { rate: 1.24, gain: 0.85 },
+  pumpShotgun: { rate: 0.94, gain: 1.1 },
+  autoShotgun: { rate: 1.22, gain: 0.72 },
+  sniperRifle: { rate: 0.94, gain: 1.05 },
+  dmr: { rate: 1.24, gain: 0.72 },
+  lmg: { rate: 1.12, gain: 0.9 },
+  hmg: { rate: 0.88, gain: 1.05 },
+};
 /** 음악 강도 [잠정]: 쓰러진 대원 1명당 더하는 값과 상한, 수송기 접근·대기 중 최소 강도 */
 const CRISIS_PER_DOWNED = 0.15;
 const CRISIS_MAX = 0.3;
@@ -956,6 +969,11 @@ export class RunAudioDirector {
           // 기관총: 예열될수록 살짝 높게(총열 회전), 예광탄 발은 조금 크게
           if (ev.kind === 'mg' && s?.spin !== undefined) req.rate = MG_RATE_COLD + (MG_RATE_HOT - MG_RATE_COLD) * s.spin;
           if (ev.tracer) req.gain = (req.gain ?? 1) * TRACER_GAIN;
+          const voice = s?.mech && !s.mech.lost ? undefined : GUN_VOICE[s?.gun ?? ''];
+          if (voice && ev.kind !== 'rocket' && ev.kind !== 'grenade') {
+            req.rate = (req.rate ?? 1) * voice.rate;
+            req.gain = (req.gain ?? 1) * voice.gain;
+          }
           out.push(req);
           break;
         }
