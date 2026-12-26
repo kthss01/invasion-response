@@ -1,5 +1,5 @@
 // 총 비교 측정 (19 문서 3절): 같은 병과 네 명이 같은 총만 들고, 능력·보조 행동 없이 정해진 상황을 겪는다.
-// 총의 성질만 견주려는 것이라 실제 작전의 난이도와는 다르다. 실행: node scripts/run-sim.mjs tools/guns.sim.ts
+// 총의 성질만 견주려는 것이라 실제 작전의 난이도와는 다르다. 실행: node scripts/gun-bench.mjs
 import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import { findGun } from '../src/content/guns';
