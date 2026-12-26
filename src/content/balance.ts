@@ -567,6 +567,8 @@ export const BALANCE = {
    *   pushSec 동안 밀려난다. 분대에서 pushSquadRadius 안의 적은 분대 쪽으로는 밀리지 않는다. pushWeight: 무거운 적의 배율.
    * flash: 섬광탄. flashStop 초 멈추고(무거운 적은 flashHeavyMul 배) flashDaze 초 더 느리다. 보스는 느려지기만 한다.
    * smokeSlow·smokeLostSec·smokeLoseRange: 연막에 분대를 놓친 무리의 이동 배율, 놓친 채로 있는 시간, 분대가 다 숨었을 때 놓치는 거리.
+   * blast: 폭탄이 분대와 함께 자란다 (19 문서 6절). 무기 단계의 피해 배율을 곱하고, 분대 레벨마다 피해·폭발 반경·섬광 반경·멈추는 시간이 는다(maxLevel 까지).
+   *   dazeSec: 폭발에 밀려난 적이 비틀거리며 느려지는 시간. 열린 길이 바로 메워지지 않게 한다.
    * escape: 자동 투척에서 가는 길 앞 escapeAhead 자리에 적이 escapeCount 이상이면 길을 연다.
    * stun: 제압 충격기의 거리와 제압할 수 있는 체력 비율(plus 는 개량 공방 강화). haste: 이동 장비의 배율과 시간.
    */
@@ -595,6 +597,7 @@ export const BALANCE = {
     flashBossSlow: 0.7,
     escapeAhead: 95,
     escapeCount: 6,
+    blast: { damagePerLevel: 0.08, radiusPerLevel: 0.028, flashPerLevel: 0.012, stopPerLevel: 0.03, maxLevel: 26, dazeSec: 1.5 },
     smokeRadius: 150,
     smokeDuration: 7,
     smokeSlow: 0.5,
@@ -607,7 +610,6 @@ export const BALANCE = {
     stunHpFracPlus: 0.4,
     stunPlusCooldownMul: 0.5,
     reflexSpeedMul: 1.25,
-    thrustSpeedMul: 1.2,
     hasteSec: 10,
   },
   /**
@@ -619,13 +621,40 @@ export const BALANCE = {
    */
   gear: {
     shieldSec: 45,
-    brace: { toxin_liner: { cut: 0.15, every: 4, pushMul: 1 }, impact_plate: { cut: 0.2, every: 3, pushMul: 1.6 } },
+    brace: { toxin_liner: { cut: 0.2, every: 3, pushMul: 1 }, impact_plate: { cut: 0.2, every: 3, pushMul: 1.6 } },
     rebreather: { calmMul: 0.6, extraCells: 1, hpCalmSec: 6, hp: 20, hpUpTo: 0.67 },
     drone: { interval: 18, radius: 220, hp: 25, beamSec: 0.8 },
     mind: { timeMul: 0.3, pulseMul: 0.5 },
     scan: { radius: 380, sec: 6, damageMul: 1.2 },
     mist: { radius: 150, sec: 8, slow: 0.55, bossSlow: 0.8 },
     plate: { length: 140, width: 14, sec: 12, range: 170, ahead: 80, slip: 0.4 },
+    /** 정신 방호구가 둘레 대원까지 지키는 거리 */
+    mindAura: 220,
+    /** 추진 보조 장치: 분대가 가는 쪽으로 sec 초 동안 speed 로 튀어 나가며 radius 안의 무리를 옆으로 push 만큼 민다. 나가는 동안과 그 뒤 graceSec 은 무적이다 */
+    thrust: { sec: 0.35, speed: 680, radius: 95, push: 130, graceSec: 0.3 },
+    /**
+     * 들고 서는 방패 (shield.ts, 19 문서 6절). hp 내구, liftSec 깨진 뒤 다시 드는 시간, width 가리는 폭, pushMul 밀어내기 배율.
+     * front 분대 중심에서 서는 거리, ahead 몸에서 방패까지, thick 판정 두께, turn 도는 빠르기(rad/s), spread 둘 이상일 때 벌리는 각, look 위협을 살피는 거리, weigh 무게.
+     * cost 막을 때 닳는 내구, guardSec 막은 뒤 다시 맞지 않는 시간, frontCos 앞으로 치는 각, regen 쉬면 차는 내구, fireMul 든 동안의 발사 간격.
+     * shove 저절로 밀기(count 마리 이상 붙으면 every 초마다), slam 버튼으로 크게 밀기
+     */
+    shield: {
+      kinds: { riot_shield: { hp: 10, liftSec: 12, width: 76, pushMul: 1 }, carapace_shield: { hp: 16, liftSec: 9, width: 88, pushMul: 1.3 } },
+      front: 54,
+      ahead: 17,
+      thick: 7,
+      turn: 6,
+      spread: 1.3,
+      look: 340,
+      weigh: { boss: 6, ranged: 3, shot: 2 },
+      cost: { shot: 1, melee: 1, heavy: 5 },
+      guardSec: 0.6,
+      frontCos: 0.2,
+      regen: { calmSec: 3, perSec: 1.5 },
+      fireMul: 1.5,
+      shove: { every: 2.5, count: 4, reach: 62, cos: 0.2, push: 70 },
+      slam: { reach: 170, cos: 0.25, push: 190, stunSec: 0.7 },
+    },
   },
   /**
    * 능력 효과 (ID 는 메타 쪽 classes.ts). 여기 없는 능력 ID 는 효과 없이 무시한다(후속 구현).

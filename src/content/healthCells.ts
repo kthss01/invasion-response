@@ -56,7 +56,6 @@ export const HP_CELLS_BALANCE = {
     armor_alloy: { cells: 1, shield: 0 },
     armor_top: { cells: 1, shield: 1 },
     vest: { cells: 0, shield: 1 },
-    carapace_plate: { cells: 0, shield: 1 },
   } as Record<string, { cells: number; shield: number }>,
   /** 기갑병 슈트가 조종사의 칸 위에 더하는 칸 (단계별, max 상한과 별개). 슈트 방어(%)는 가끔 막기로 쌓인다 */
   suitCells: { 1: 3, 2: 4, 3: 5 } as Record<1 | 2 | 3, number>,

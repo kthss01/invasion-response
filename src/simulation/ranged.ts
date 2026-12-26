@@ -9,6 +9,7 @@ import { shotHitsAlly } from './garrison';
 import { softenShot } from './shiftHorde';
 import { damageSoldier } from './squad';
 import { plateStopsShot } from './gear';
+import { shieldStopsShot } from './shield';
 import { glidesOnGround } from './gliders';
 import { isPsiHeld, wardStopsShot } from './psi';
 import { isLost } from './crowdControl';
@@ -87,12 +88,16 @@ export function updateEnemyShots(state: RunState, dt: number): void {
         s.alive = false; // 전개 장갑판
         break;
       }
+      if (shieldStopsShot(state, s)) {
+        s.alive = false; // 대원이 든 방패
+        break;
+      }
       for (const p of state.squad) {
         if (p.state !== 'active') continue;
         const rr = p.radius + s.radius;
         if (distSq(s.x, s.y, p.x, p.y) < rr * rr) {
           softenShot(state, p, s);
-          damageSoldier(state, p, s.damage, true, s.heavy === true); // 무적 중이면 피해 없이 탄만 사라진다. 원거리 피해(연막 감소)
+          damageSoldier(state, p, s.damage, true, s.heavy === true, 'shot'); // 무적 중이면 피해 없이 탄만 사라진다. 원거리 피해(연막 감소)
           s.alive = false;
           break;
         }

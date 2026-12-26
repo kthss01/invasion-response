@@ -40,7 +40,7 @@ afterEach(() => {
 describe('칸 규칙을 켠 기지 화면', () => {
   it('대원의 칸과 보호막이 실제로 출격했을 때와 같다 (방어구·소형 장비·피로)', () => {
     const c = base();
-    const gear: [string, string[]][] = [['armor_basic', []], ['armor_reinforced', ['vest']], ['armor_alloy', ['carapace_plate']], ['armor_top', ['vest', 'medkit']]];
+    const gear: [string, string[]][] = [['armor_basic', []], ['armor_reinforced', ['vest']], ['armor_alloy', ['toxin_liner']], ['armor_top', ['vest', 'medkit']]];
     gear.forEach(([armor, items], i) => {
       c.roster[i] = { ...c.roster[i], maxHp: [90, 130, 129, 171][i], fatigue: [0, 80, 0, 80][i], loadout: { ...c.roster[i].loadout, armor, items } };
     });

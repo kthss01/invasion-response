@@ -244,6 +244,80 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   animation: tac-deny 0.35s ease;
 }
 
+/* 지금 쓰면 좋다 (19 문서 6절): 단추가 빛나고 위에 까닭이 뜬다. 결과도 같은 자리에 뜬다 */
+.tac-slot.now {
+  z-index: 1;
+  background: linear-gradient(#8a6a1c, #4a3608);
+  outline: 2px solid #ffd166;
+  animation: tac-now 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes tac-now {
+  from {
+    box-shadow: 0 0 0 0 rgba(255, 209, 102, 0.9);
+  }
+
+  to {
+    box-shadow: 0 0 10px 5px rgba(255, 209, 102, 0.55);
+  }
+}
+
+.tac-tip {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  display: none;
+  padding: 1px 5px;
+  font: 800 12px/15px var(--mono, monospace);
+  color: #0b0f12;
+  background: #ffd166;
+  text-shadow: none;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* 두 칸을 든 대원은 둘째 칸의 글을 한 줄 위에 띄워 겹치지 않게 한다 */
+.tac-slot:nth-child(2) .tac-tip {
+  bottom: calc(100% + 22px);
+}
+
+.tac-slot.now .tac-tip,
+.tac-slot.told .tac-tip {
+  display: block;
+}
+
+.tac-slot.told .tac-tip {
+  z-index: 2;
+  color: #eafaff;
+  background: #14506b;
+  outline: 1px solid #7fe0ff;
+}
+
+/* 방패의 남은 내구. 깨져 있으면 다시 들 때까지 차오른다 */
+.tac-wear {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #7fe0ff var(--wear, 100%), #0a0d0f 0);
+}
+
+.tac-wear[data-mode='low'] {
+  background: linear-gradient(90deg, #ffb347 var(--wear, 100%), #0a0d0f 0);
+}
+
+.tac-wear[data-mode='down'] {
+  background: linear-gradient(90deg, #8a949c var(--wear, 100%), #0a0d0f 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tac-slot.now {
+    animation: none;
+  }
+}
+
 .tac-cd {
   position: absolute;
   inset: 0;

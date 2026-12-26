@@ -4,6 +4,7 @@ import { withCellText } from '../../content/cellText';
 import { findAbility, type CombatClassId } from '../../content/classes';
 import { LINE_MASTERY } from '../../content/lineMastery';
 import { findCommandOrder } from '../../content/commandOrders';
+import { findItem } from '../../content/items';
 import { findMechAbility } from '../../content/mech';
 import { findPsiAbility } from '../../content/psi';
 import { findTraining } from '../../content/research';
@@ -30,6 +31,8 @@ export function sceneText(id: string): readonly [string, string] {
   }
   const squad = id.startsWith('squad_') ? findSquadSpecialty(id.slice(6)) : undefined;
   if (squad) return [`${squad.name} · ${squad.skill.name}`, `${squad.skill.when}: ${squad.skill.ranks[0]}`];
+  const gear = id.startsWith('gear_') ? findItem(id.slice(5)) : undefined;
+  if (gear) return [gear.name, gear.description];
   const order = findCommandOrder(id);
   if (order) return [order.name, `${order.when}: ${order.text}`];
   const a = findAbility(id) ?? findMechAbility(id) ?? findPsiAbility(id) ?? findTraining(id);

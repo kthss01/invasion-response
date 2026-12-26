@@ -111,6 +111,16 @@ export function blastPush(state: RunState, e: Enemy, x: number, y: number, radiu
   fx.pushLeft = state.balance.items.pushSec;
 }
 
+/** 폭탄에 밀려난 적이 비틀거린다: 잠깐 느리게 걷고 겨누지 못한다. 밀리지 않는 적은 비틀거리지 않는다 */
+export function dazeEnemy(state: RunState, e: Enemy): boolean {
+  if (pushWeight(state, e) <= 0) return false;
+  const fx = enemyFx(e);
+  const sec = state.balance.items.blast.dazeSec;
+  fx.dazeLeft = Math.max(fx.dazeLeft ?? 0, sec);
+  fx.jamLeft = Math.max(fx.jamLeft ?? 0, sec);
+  return true;
+}
+
 /** 매 틱: 밀려나는 적을 옮긴다 (처음에 빠르고 끝에 느리다). 벽을 뚫지 않는다 */
 export function updatePushes(state: RunState, dt: number): void {
   for (const e of state.enemies) {
@@ -128,7 +138,7 @@ export function updatePushes(state: RunState, dt: number): void {
 }
 
 /** 섬광탄: 반경 안의 적이 멈췄다가 한동안 느리게 걷는다. 하던 공격 준비가 끊긴다. 보스는 멈추지 않고 느려지기만 한다 */
-export function flashBurst(state: RunState, x: number, y: number, radius: number): number {
+export function flashBurst(state: RunState, x: number, y: number, radius: number, stopSec = state.balance.items.flashStop): number {
   const it = state.balance.items;
   state.hash.query(x, y, radius, scratch, state.balance.boss.radius);
   let n = 0;
@@ -137,7 +147,7 @@ export function flashBurst(state: RunState, x: number, y: number, radius: number
     const rr = radius + e.radius;
     if (distSq(x, y, e.x, e.y) > rr * rr || !sees(state, { x, y }, e)) continue;
     const boss = e.kind === 'boss';
-    const stop = boss ? 0 : it.flashStop * (pushWeight(state, e) < 1 ? it.flashHeavyMul : 1);
+    const stop = boss ? 0 : stopSec * (pushWeight(state, e) < 1 ? it.flashHeavyMul : 1);
     const fx = enemyFx(e);
     if (stop > 0) {
       fx.stunLeft = Math.max(fx.stunLeft ?? 0, stop);
@@ -188,6 +198,7 @@ export function updateSmokeLure(state: RunState): void {
       if (!losable(e)) continue;
       if (!inZone(z, e) && !(hidden && distSq(z.x, z.y, e.x, e.y) <= reach * reach)) continue;
       const fx = enemyFx(e);
+      if (z.got !== undefined && (fx.lostLeft ?? 0) <= 0) z.got++;
       fx.lostLeft = it.smokeLostSec;
       fx.lostX = z.x;
       fx.lostY = z.y;
@@ -196,6 +207,8 @@ export function updateSmokeLure(state: RunState): void {
         e.ranged.timer = 0;
       }
     }
+    // 이번 틱의 뒤쪽(abilities.ts tickTimers)에서 연막이 걷힌다
+    if (z.got !== undefined && z.left <= state.balance.run.fixedDt + 1e-9) state.events.push({ type: 'itemResult', index: z.owner ?? -1, itemId: 'stealth_smoke', x: z.x, y: z.y, lost: z.got });
   }
 }
 

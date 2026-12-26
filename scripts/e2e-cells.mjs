@@ -57,7 +57,7 @@ const ids = await page.evaluate(() => {
   b.loadout = { weaponTier: 'conventional', gun: 'hmg', armor: 'armor_alloy', items: ['medkit'] };
   Object.assign(d, { classId: 'rookie', xp: 200 });
   Object.assign(e, { classId: 'assault', rank: 1, xp: 110, abilities: [] });
-  c.inventory = { ...c.inventory, armor_reinforced: 2, armor_alloy: 2, armor_top: 1, vest: 2, carapace_plate: 1, medkit: 3 };
+  c.inventory = { ...c.inventory, armor_reinforced: 2, armor_alloy: 2, armor_top: 1, vest: 2, carapace_shield: 1, medkit: 3 };
   c.stores.gel = 60;
   c.materials.sample = 400;
   c.materials.alloy = 400;

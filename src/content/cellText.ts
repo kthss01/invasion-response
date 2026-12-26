@@ -123,16 +123,16 @@ const TEXT: Readonly<Record<string, () => Text>> = {
   armor_alloy: () => ({ description: `외계 합금으로 만든 중장갑. ${gearLine('armor_alloy')}` }),
   armor_top: () => ({ description: `결정막을 건 합금 장갑. ${gearLine('armor_top')}` }),
   vest: () => ({ description: gearLine('vest') }),
-  carapace_plate: () => ({ description: gearLine('carapace_plate') }),
   medkit: () => ({ description: `쓰러진 대원을 즉시 안정화하거나, 다친 대원을 ${BALANCE.hpCells.medkitCells}칸 회복` }),
   stealth_smoke: () => ({ description: `${BALANCE.items.smokeDuration}초 연막. 무리가 분대를 놓치고 연막 둘레를 느리게 헤매며, 연막 안의 대원이 맞는 원거리 공격을 ${everyNth(BALANCE.items.smokeReduction)} 막는다` }),
-  toxin_liner: () => ({ description: `칸이 닳을 근접 공격을 ${BALANCE.gear.brace.toxin_liner.every}번에 한 번 막는다 (독 저항은 준비 중)` }),
-  impact_plate: () => ({ description: `칸이 닳을 근접 공격과 돌진을 ${BALANCE.gear.brace.impact_plate.every}번에 한 번 막고, 막을 때 둘레의 적을 멀리 밀어낸다 (돌격병)` }),
+  toxin_liner: () => ({ description: `산성 침과 총탄을 ${BALANCE.gear.brace.toxin_liner.every}번에 한 번 막는다` }),
+  impact_plate: () => ({ description: `칸이 닳을 근접 공격과 돌진을 ${BALANCE.gear.brace.impact_plate.every}번에 한 번 막고, 막을 때 둘레의 적을 멀리 밀어낸다` }),
   rebreather: () => {
     const [b, r] = [BALANCE.hpCells.breather, BALANCE.gear.rebreather];
     return { description: `${num(b.calmSec * r.calmMul)}초 동안 맞지 않으면 1칸을 되찾는다 (원래 ${b.calmSec}초). ${b.upTo + r.extraCells}칸까지 찬다. 포박 면역은 준비 중` };
   },
-  repair_drone: () => ({ description: `드론이 따라다니며 ${BALANCE.gear.drone.interval}초마다 가장 많이 다친 주변 대원을 1칸 회복. 치료받은 대원은 ${BALANCE.hpCells.medic.restSec}초 뒤에 다시 받는다 (의무병)` }),
+  repair_drone: () => ({ description: `드론이 따라다니며 ${BALANCE.gear.drone.interval}초마다 가장 많이 다친 주변 대원을 1칸 회복. 치료받은 대원은 ${BALANCE.hpCells.medic.restSec}초 뒤에 다시 받는다` }),
+  psi_guard: () => ({ description: `의지 +20. 든 대원과 둘레의 대원 모두 정신 교란 시간 −${pct(1 - BALANCE.gear.mind.timeMul)}, 정신 파동에 ${BALANCE.hpCells.heavyCost}칸 대신 1칸만 닳는다` }),
   mind_shield: () => ({ description: `정신 교란 시간 −${pct(1 - BALANCE.gear.mind.timeMul)}, 정신 파동에 ${BALANCE.hpCells.heavyCost}칸 대신 1칸만 닳는다` }),
   // ─── 개량 공방 ───
   'foundry:medkit-plus': () => ({ description: `구급 키트가 쓰러진 대원을 안정화하고 ${range((m) => reviveCells(m, BALANCE.foundrySim.medkitReviveFrac))}으로 일으킨다.` }),

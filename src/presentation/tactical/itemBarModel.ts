@@ -78,6 +78,8 @@ export function reasonText(reason: ItemBlockReason, kind: ItemUseKind, left = 0,
       return '수송기에 탑승함';
     case 'noTarget':
       return kind === 'medkit' ? '치료할 아군이 없음' : itemId === 'mimic_sensor' ? '둘레에 적이 없음' : kind === 'self' ? '제압할 대상이 없음' : '사거리 안에 적이 없음';
+    case 'broken':
+      return '방패를 들고 있지 않음';
     case 'interrupted':
       return '사용이 끊김';
     case 'tooFar':

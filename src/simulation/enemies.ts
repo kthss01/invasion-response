@@ -24,6 +24,7 @@ import { mechTaunt } from './mech';
 import type { Enemy, RunState } from './state';
 import { pathDirection, pathGoalOf, pickSpawn, sees, settle, tooFar } from './walls';
 import { isHeavyContact } from './healthCells';
+import { shieldTakesHit } from './shield';
 import { isBlinded, isLost, isShoved, lostGoal, updatePushes, updateSmokeLure } from './crowdControl';
 
 const scratch: Enemy[] = [];
@@ -293,6 +294,7 @@ export function applyContactDamage(state: RunState): void {
         heavy = isHeavyContact(e);
       }
     }
+    if (hitter && shieldTakesHit(state, p, hitter, heavy)) continue; // 방패가 앞에서 막았다
     if (hitter) softenTouch(state, p, hitter); // 뱀서 전환과 체력 칸을 함께 켠 런
     if (maxDamage > 0) damageSoldier(state, p, maxDamage, false, heavy, 'melee');
   }

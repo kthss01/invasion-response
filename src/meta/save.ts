@@ -834,7 +834,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       quarantine(c, `item:${id}`, qty);
       repaired.push(`재고의 알 수 없는 장비 ${id} ×${qty} 격리`);
     } else if (qty > 0) {
-      c.inventory[id] = qty;
+      c.inventory[item.id] = (c.inventory[item.id] ?? 0) + qty; // 합쳐진 장비는 바뀐 이름으로 더한다 (items.ts MERGED_ITEMS)
     }
   }
 
@@ -913,7 +913,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       repaired.push(`${soldier.name}의 알 수 없는 방어구 ${armorId} 격리`);
     }
     for (const id of strArr(lo.items, `${p}.loadout.items`)) {
-      if (findItem(id)?.slot === 'item' && soldier.loadout.items.length < ITEM_SLOTS) soldier.loadout.items.push(id);
+      const item = findItem(id);
+      if (item?.slot === 'item' && soldier.loadout.items.length < ITEM_SLOTS) soldier.loadout.items.push(item.id);
       else {
         quarantine(c, `item:${id}`);
         repaired.push(`${soldier.name}의 소형 장비 ${id} 격리`);

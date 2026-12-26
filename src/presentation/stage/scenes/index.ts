@@ -4,6 +4,7 @@ import { SCENE_GROUPS } from '../stage';
 import { ASSAULT_SCENES } from './assault';
 import { COMMAND_SCENES } from './command';
 import { ENGINEER_SCENES } from './engineer';
+import { GEAR_SCENES } from './gear';
 import { HEAVY_SCENES } from './heavy';
 import { INFANTRY_SCENES } from './infantry';
 import { MASTERY_SCENES } from './mastery';
@@ -29,6 +30,7 @@ export const SCENES_BY_GROUP: Readonly<Record<SceneGroup, readonly SceneArt[]>> 
   command: COMMAND_SCENES,
   training: TRAINING_SCENES,
   mastery: MASTERY_SCENES,
+  gear: GEAR_SCENES,
 };
 
 const BY_ID = new Map<string, SceneArt>(SCENE_GROUPS.flatMap((g) => SCENES_BY_GROUP[g]).map((a) => [a.id, a]));
