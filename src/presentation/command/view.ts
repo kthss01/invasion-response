@@ -52,6 +52,7 @@ import {
 import { pixelImg } from './pixel';
 import { alienPicture, itemPicture, researchPicture } from '../art/artView';
 import type { MissionIntelView } from '../base/missionIntel';
+import type { ProgressGo, ProgressPic } from '../progress/model';
 import { contactCanvas, contactNote } from './contactScene';
 import { alarmActive, alertModal, ICONS_BY_NEWS } from './eventCard';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
@@ -75,6 +76,10 @@ export interface CommandCallbacks {
   /** 소식을 누름: 갈 곳이 있으면 그 화면, 없으면 그 지역 */
   onNews(n: NewsView): void;
   onShortcut(id: ShortcutId): void;
+  /** 진행 상황 (결정 118): 화면 열기, 띠의 그림을 눌러 그 화면으로, 대원·파일럿·기체 그림 */
+  onProgress?(): void;
+  onProgressItem?(go: ProgressGo): void;
+  progressPicture?(pic: ProgressPic): HTMLElement | null;
   /** '본부' 칸의 방금 끝난 연구를 누름 → 연구실 보고서 (결정 93) */
   onResearchReport?(researchId: string): void;
   onAct(alertId: string, actionId: CommandActionId, targetId?: string): void;

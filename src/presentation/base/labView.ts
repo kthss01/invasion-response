@@ -4,7 +4,7 @@ import { MATERIAL_NAMES, WEAPON_TIER_NAMES, itemName } from '../../content/conte
 import { itemPicture, researchPicture } from '../art/artView';
 import { costChips, facilityHead, fold, groupHead, guideCard, meter, needList, opensList, picLine, shortKeys, sourceList } from './facilityParts';
 import { canAfford, costEntries, type BaseUiState, type BaseViewModel, type ResearchPrereqView, type ResearchView, type StoryGateView } from './model';
-import { type BaseCallbacks, button, el } from './viewParts';
+import { type BaseCallbacks, button, el, rushFor } from './viewParts';
 
 /** 목록과 상세가 함께 쓰는 연구실 상태 */
 interface LabState {
@@ -120,6 +120,8 @@ function activeCard(r: ResearchView, lab: LabState, queue: readonly ResearchView
   body.append(top, meter(r.progress ?? 0));
   if (r.days === null) body.append(el('span', 'research-note tone-risk', '연구 인력이 없어 멈춰 있다 — 과학자를 늘리거나 연구동을 지어야 한다'));
   if (queue.length > 0) body.append(el('span', 'research-note', `이어서: ${queue.map((q, i) => `${i + 1}. ${q.name}`).join('  ')}`));
+  const rush = rushFor(lab.vm, cb, `research:${r.id}`);
+  if (rush) body.append(rush);
   card.append(body);
   return card;
 }

@@ -74,6 +74,10 @@ import {
   enlistCandidate,
   recruitBlock,
   requestRecruit,
+  rushFinish,
+  rushQuote,
+  type RushDone,
+  type RushTarget,
   setSquadEmblem,
   setSquadSpecialty,
   appointSquadLeader,
@@ -110,6 +114,7 @@ import { classTraitText, costEntries, recommendedClasses, type RecruitmentView, 
 import { RANK_NAMES } from '../../content/content';
 import type { MaterialId, RunLaunch, SoldierRecord, TargetPriority } from '../../squad/contract';
 import { shortageText, type BaseActivity } from '../basebuild/model';
+import type { ProgressRush } from '../progress/model';
 import type { BaseActions } from './baseScreen';
 import type {
   AbilityView,
@@ -487,10 +492,11 @@ export function campaignToBaseVm(c: CampaignState, options: BaseVmOptions = {}):
     squadUpgrades,
     rescue: rescueView(c),
     rankXp: RANK_XP.slice(1),
-    base: { layout: c.base, ctx: buildContext(c), activity: baseActivity(c) },
+    base: { layout: c.base, ctx: buildContext(c), activity: baseActivity(c), rush: rushViews(c) },
     hangar: { interceptors: c.interceptors.length, pilots: c.pilots.length },
     hangarCampaign: c,
     foundry: listFoundry(c),
+    rush: rushViews(c),
     mech,
     engineers: totalEngineers(c),
     weaponStats: weaponStats(),
@@ -577,6 +583,22 @@ export function completionNotices(r: {
   for (const job of c ? (r.enhanceCompleted ?? []) : []) {
     const t = enhanceResultText(c!, job);
     if (t) out.push(`${t.name} — ${t.result}`);
+  }
+  return out;
+}
+
+/** 서둘러 끝낼 수 있는 일과 값 (결정 118): 연구실·정비소·기지 건설의 단추가 쓴다 */
+function rushViews(c: CampaignState): Record<string, ProgressRush> {
+  const targets: RushTarget[] = [
+    ...(c.research.active ? [{ kind: 'research' as const, id: c.research.active }] : []),
+    ...c.foundry.active.map((f) => ({ kind: 'foundry' as const, id: f.id })),
+    ...c.base.jobs.map((j) => ({ kind: 'base' as const, id: j.id })),
+    ...c.strategy.satelliteOrders.map((o) => ({ kind: 'satellite' as const, id: o.id })),
+  ];
+  const out: Record<string, ProgressRush> = {};
+  for (const target of targets) {
+    const q = rushQuote(c, target);
+    if (q) out[`${target.kind}:${target.id}`] = { target, currency: 'sample', cost: q.cost, after: q.after, ok: q.ok };
   }
   return out;
 }
@@ -774,7 +796,13 @@ export const campaignActions = {
   mechCannon(c: CampaignState, soldierId: string): AdapterResult {
     return fromMeta(upgradeCannon(c, soldierId), ['회전식 기관포를 올렸다']);
   },
-  /** 위성 제작 주문: 기술자 5+, 한 기당 자금 100, 12일 (04 3.4) */
+  /** 서둘러 끝내기 (결정 118). 소유자가 done 으로 지구본의 완료 보고도 올린다 */
+  rush(c: CampaignState, target: RushTarget): AdapterResult<{ rushed: { target: RushTarget; done: RushDone } }> {
+    const r = rushFinish(c, target);
+    if (!r.ok) return { ok: false, message: META_ERROR_TEXT[r.error] };
+    return { ok: true, campaign: r.campaign, save: true, notices: [...completionNotices(r.done, r.campaign), `서둘러 끝냈다 — 자금 ${r.cost}`], rushed: { target, done: r.done } };
+  },
+  /** 위성 제작 주문: 기술자 5+, 한 기당 자금 100, 6일 (04 3.4, 결정 118) */
   orderSatellites(c: CampaignState, quantity: number): AdapterResult<{ orderId: number }> {
     return fromMeta(orderSatellites(c, quantity), [`위성 ${quantity}기 제작 주문 — ${SATELLITE.buildDays}일 뒤 완성`]);
   },
@@ -832,7 +860,7 @@ export interface BindBaseOptions {
   /** 지금 캠페인 */
   getCampaign(): CampaignState;
   /** 행동이 성공했을 때: 소유자가 캠페인을 바꾸고 저장(result.save)한 뒤 screen.update(campaignToBaseVm(campaign, { notices })) 한다 */
-  commit(result: Extract<AdapterResult, { ok: true }>): void;
+  commit(result: Extract<AdapterResult, { ok: true }> & { rushed?: { target: RushTarget; done: RushDone } }): void;
   /** 행동이 거부됐을 때 (한국어 사유). 없으면 무시 */
   onError?(message: string): void;
   /** 출격 확정: 새 캠페인(activeMission 저장됨)과 런 입력. 소유자가 저장 후 런을 시작한다 */
@@ -895,6 +923,7 @@ export function bindBaseActions(o: BindBaseOptions): BaseActions {
       dismantle: (f, col) => run(campaignActions.dismantle(c(), f, col)),
       ...(o.devAdvance ? { advance: (n: number) => run(campaignActions.passDays(c(), n)) } : {}),
     },
+    rush: (target) => run(campaignActions.rush(c(), target)),
     foundryStart: (id) => run(campaignActions.foundryStart(c(), id)),
     orderSatellites: (q) => run(campaignActions.orderSatellites(c(), q)),
     foundryCancel: (id) => run(campaignActions.foundryCancel(c(), id)),
