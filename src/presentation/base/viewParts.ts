@@ -51,6 +51,10 @@ export interface BaseCallbacks {
   onPickSquad?(squadId: string): void;
   /** 남은 빈칸을 예비 인원·다른 분대로 채운다 (분대 혜택은 꺼진다) */
   onFillVacancies?(): void;
+  /** 지친 대원을 쉰 분대원으로 바꾼다 (19 문서 8절). slot 을 주면 그 칸만 */
+  onSwapRested?(slot?: number): void;
+  /** 분대의 빈자리를 예비 인원으로 채운다 */
+  onSquadFill?(squadId: string): void;
   /** 분대 메뉴 (결정 90). viewSquad 는 화면 상태만, 나머지는 메타 규칙을 부른다 */
   onViewSquad?(squadId: string): void;
   onSquadLaunch?(squadId: string): void;

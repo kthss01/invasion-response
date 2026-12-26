@@ -1,5 +1,5 @@
 // 대원 피로도 규칙 (16 문서 3절): 출격하면 쌓이고, 출격하지 않은 날이 지나면 풀린다. 무작위를 쓰지 않는다.
-import { FATIGUE, fatigueStage } from '../content/fatigue';
+import { FATIGUE, FATIGUE_STAGES, fatigueStage } from '../content/fatigue';
 import type { DeployedSoldier, SoldierRecord } from '../squad/contract';
 import type { CampaignState } from './types';
 
@@ -35,4 +35,17 @@ export function advanceFatigueDay(c: CampaignState): void {
     if (s.fatigue === undefined || c.activeMission?.squadIds.includes(s.id)) continue;
     setFatigue(s, s.fatigue - FATIGUE.recoverPerDay);
   }
+}
+
+/** 쉬면 며칠 뒤 회복되는가: normal 은 불이익이 없어지는 날, clear 는 피로가 모두 풀리는 날 (0 = 이미 그렇다) */
+export interface RestForecast {
+  normal: number;
+  clear: number;
+}
+
+export function restForecast(fatigue: number | undefined): RestForecast {
+  const f = fatigue ?? 0;
+  const days = (to: number): number => Math.max(0, Math.ceil((f - to) / FATIGUE.recoverPerDay));
+  // 단계는 from 부터이므로 그 아래로 내려가야 정상이다
+  return { normal: days(FATIGUE_STAGES[1].from - 1), clear: days(0) };
 }

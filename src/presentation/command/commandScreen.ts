@@ -102,6 +102,7 @@ const ALERT_SOUND: Partial<Record<CommandAlertType, string>> = {
   manufactureDone: 'build_done',
   enhanceDone: 'research_done',
   recruitArrived: 'build_done',
+  wingSlotOpen: 'research_done',
   facilityDone: 'build_done',
   excavationDone: 'build_done',
 };

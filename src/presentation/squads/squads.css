@@ -1007,6 +1007,265 @@
   border-color: var(--c-action);
 }
 
+/* ─── 앞줄(다음 출격)과 교대조 (19 문서 8절) ───
+   앞줄은 밝은 바닥에 크게 서고, 교대조는 경고 띠 뒤의 어두운 대기석에 작게 앉는다. 글을 읽지 않아도 둘이 갈린다 */
+.sq-stage {
+  position: relative;
+}
+.sq-line {
+  width: 100%;
+  max-width: calc(var(--seats, 6) * 300px);
+  margin: 0 auto;
+}
+.sq-zone-tag {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  padding: 0 8px 0 6px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+  background: rgba(11, 17, 25, 0.9);
+  border: 1px solid currentColor;
+}
+/* 표식 모양으로도 가른다: 꽉 찬 네모(나감) · 빈 네모(쉼) · 빗금 네모(못 나감) */
+.sq-zone-tag i {
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  border: 2px solid currentColor;
+}
+.sq-zone-tag.is-going {
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  z-index: 1;
+  color: var(--c-action);
+}
+.sq-zone-tag.is-bench {
+  color: var(--ink-2);
+}
+.sq-zone-tag.is-bench i {
+  background: none;
+}
+.sq-zone-tag.is-out {
+  align-self: center;
+  color: var(--c-risk);
+}
+.sq-zone-tag.is-out i {
+  background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
+}
+.sq-bench {
+  position: relative;
+  padding: 6px 8px 8px;
+  background: rgba(8, 12, 18, 0.93);
+  border-top: 4px solid #c98f33;
+  border-image: repeating-linear-gradient(90deg, #c98f33 0 8px, #1a1408 8px 16px) 4;
+}
+.sq-bench-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.sq-bench-note {
+  min-width: 0;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+.sq-bench-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: stretch;
+}
+.sq-bench-grid {
+  display: flex;
+  /* 쉬는 대원이 적으면 못 나가는 대원과 빈자리가 같은 줄 옆에 온다 */
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.sq-bench-grid.is-out {
+  flex: 0 1 auto;
+}
+.sq-member.is-bench {
+  flex: 1 1 184px;
+  align-items: stretch;
+  justify-content: flex-start;
+  max-width: 272px;
+  background: rgba(22, 32, 41, 0.92);
+  border: 1px solid var(--edge-1);
+}
+.sq-bench-grid.is-out .sq-member.is-bench {
+  flex-basis: 200px;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 102, 104, 0.1) 6px 8px),
+    rgba(22, 32, 41, 0.92);
+  border-left: 3px solid var(--c-risk);
+}
+.sq-member.is-bench.is-leader {
+  border-color: var(--c-action);
+}
+.sq-member.is-bench .sq-open {
+  flex-direction: row;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 6px 3px 3px;
+  text-align: left;
+}
+.sq-member.is-bench .sq-open:hover:not(:disabled),
+.sq-member.is-bench .sq-open:focus-visible {
+  background: var(--surface-3);
+}
+/* 앉은 자리: 작은 전신을 톤을 낮춰 그리고 발치를 긴 의자가 가린다 */
+.sq-seat {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+}
+.sq-seat .sq-figure {
+  width: 75px;
+  height: 60px;
+  margin: -5px 0 0 -11px;
+  filter: saturate(0.45) brightness(0.8);
+}
+.sq-seat::after {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  left: 2px;
+  height: 9px;
+  content: '';
+  background:
+    linear-gradient(#8a7458 0 2px, #54483a 2px 5px, transparent 5px),
+    linear-gradient(90deg, #3b3228 0 4px, transparent 4px calc(100% - 4px), #3b3228 calc(100% - 4px));
+}
+.sq-mini-tag {
+  flex: none;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  color: var(--c-action);
+  border: 1px solid currentColor;
+}
+.sq-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
+  font-size: var(--fs-label);
+}
+.sq-state .fatigue-tag {
+  align-self: center;
+}
+.sq-block {
+  font-weight: 700;
+  color: var(--c-risk);
+}
+.sq-rest {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.sq-member.is-bench .sq-acts button {
+  border-width: 1px 0 0;
+  background: none;
+}
+.sq-member.is-bench .sq-acts button + button {
+  border-left: 1px solid var(--edge-2);
+}
+.sq-member.is-bench .sq-acts {
+  margin-top: auto;
+}
+/* 남은 빈자리: 작은 윤곽을 자리 수만큼 */
+.sq-vacant {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 4px;
+}
+.sq-vacant .sq-member.is-empty {
+  flex: none;
+}
+.sq-vacant .sq-ghost {
+  width: 24px;
+  height: 36px;
+  margin: 0;
+  border-radius: 12px 12px 2px 2px;
+}
+.sq-vacant .sq-empty-text {
+  display: none;
+}
+.sq-vacant-text {
+  padding-left: 4px;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* 사람이 모자랄 때의 안내: 느낌표 표식 + 제목 + 할 일 + 단추 */
+.sq-advice {
+  --tone: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 6px 8px;
+  margin-top: 8px;
+  font-size: var(--fs-small);
+  background: var(--surface-1);
+  border: 1px solid var(--edge-2);
+  border-left: 3px solid var(--tone);
+}
+.sq-advice.is-risk {
+  --tone: var(--c-risk);
+}
+.sq-advice.is-caution {
+  --tone: var(--c-caution);
+}
+.sq-advice-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-weight: 700;
+  color: var(--tone);
+  border: 1px solid currentColor;
+}
+.sq-advice p {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.sq-advice strong {
+  color: var(--tone);
+}
+.sq-advice.is-note strong {
+  color: var(--ink-1);
+}
+.sq-advice .ui-btn {
+  min-height: 30px;
+  padding: 2px 12px;
+  font-size: var(--fs-small);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
 /* 좁은 화면(1024): 그림을 2배로 줄이고, 지휘 칸을 아래 줄로 내린다 */
 @media (max-width: 1100px) {
   .sq-figure {
@@ -1101,6 +1360,57 @@
   }
   .sq-record {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 휴대폰: 앞줄은 두세 명씩, 교대조는 한 줄에 두 명. 누르는 곳은 40px 이상 */
+@media (max-width: 760px) {
+  .sq-line[data-seats='1'],
+  .sq-line[data-seats='2'],
+  .sq-line[data-seats='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sq-line[data-seats='1'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sq-zone-tag.is-going {
+    position: static;
+    margin: 4px 8px 0;
+  }
+  .sq-member.is-bench {
+    flex-basis: 150px;
+  }
+  .sq-seat {
+    width: 44px;
+  }
+  .sq-seat .sq-figure {
+    margin-left: -15px;
+  }
+  .sq-acts button,
+  .sq-advice .ui-btn,
+  .sq-banner .ui-btn,
+  .sq-banner .sq-edit-btn,
+  .squads .sq-tab,
+  .squads .sq-create {
+    min-height: 40px;
+  }
+  .sq-advice .ui-btn {
+    flex: 1 1 100%;
+  }
+  .sq-rest.is-ready {
+    white-space: normal;
+    word-break: keep-all;
+  }
+  /* 세 칸을 한 줄씩: 1100px 규칙의 두 단 배치를 푼다 (특기 칸이 찌그러져 그림이 옆 칸을 덮었다) */
+  .sq-record {
+    grid-template-rows: none;
+  }
+  .sq-spec {
+    grid-row: auto;
+  }
+  .sq-level,
+  .sq-cmd {
+    grid-column: 1;
   }
 }
 

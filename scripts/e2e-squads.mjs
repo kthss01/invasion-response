@@ -82,20 +82,20 @@ await startNewCampaign(page);
 
 // ---------- 새 캠페인: 첫 분대, 분대 메뉴 ----------
 const c0 = await camp();
-check('새 캠페인은 1분대를 가지고 시작한다', c0.squads.length === 1 && c0.squads[0].name === '1분대' && c0.squads[0].memberIds.length === Math.min(6, c0.roster.length));
+check('새 캠페인은 1분대를 가지고 시작한다', c0.squads.length === 1 && c0.squads[0].name === '1분대' && c0.squads[0].memberIds.length === Math.min(10, c0.roster.length));
 // 새 캠페인에는 장교가 없다. 혜택을 보려고 첫 분대원을 소위로 올린다 (화면 검사용)
 const officer = c0.squads[0].memberIds[0];
 await page.evaluate((id) => (window.__sl.app.flow.campaign.roster.find((s) => s.id === id).rank = 4, window.__sl.app.flow.toBase('hub')), officer);
 await tab('squads');
-check('분대 메뉴: 정원 6자리 그림에 대원이 선다', (await page.locator('.sq-member').count()) === 6 && (await page.locator('.sq-member:not(.is-empty) .sq-figure').count()) === c0.squads[0].memberIds.length);
+check('분대 메뉴: 정원 10자리 그림에 대원이 선다', (await page.locator('.sq-member').count()) === 10 && (await page.locator('.sq-member:not(.is-empty) .sq-figure').count()) === c0.squads[0].memberIds.length);
 check('장교가 있으면 분대 혜택을 받는다고 알린다', await page.locator('.sq-record .sq-benefit.is-on').isVisible());
-check('분대장이 가운데 자리에 서고 표시가 붙는다', await page.evaluate((id) => [...document.querySelectorAll('.sq-member')].findIndex((x) => x.dataset.soldier === id && x.querySelector('.sq-leader-tag')), officer) === 2);
+check('분대장이 앞줄 넷의 가운데 자리에 서고 표시가 붙는다', await page.evaluate((id) => [...document.querySelectorAll('.sq-member')].findIndex((x) => x.dataset.soldier === id && x.querySelector('.sq-leader-tag')), officer) === 1);
 // 이름과 표식은 작은 단추 뒤에 접혀 있다
 const openEdit = async () => {
   if (!(await page.locator('#sq-name-input').isVisible())) await page.locator('.sq-edit-btn').click();
 };
 check('이름·표식 칸은 접혀 있다', (await page.locator('#sq-name-input').count()) === 0 && (await page.locator('.sq-emblem-btn').count()) === 0);
-check('그림과 세 칸(특기·누적 레벨·지휘)이 1366×768 첫 화면에 들어온다', await page.evaluate(() => ['.sq-spec', '.sq-level', '.sq-cmd'].every((sel) => document.querySelector(sel)?.getBoundingClientRect().bottom <= innerHeight)));
+check('나가는 대원과 교대조, 세 칸(특기·누적 레벨·지휘)의 머리가 1366×768 첫 화면에 들어온다', await page.evaluate(() => ['.sq-spec', '.sq-level', '.sq-cmd'].every((sel) => document.querySelector(sel)?.getBoundingClientRect().top + 60 <= innerHeight)));
 check('누적 레벨: 열 칸 띠에 연 칸 하나와 다음 칸 하나', (await page.locator('.sq-lv-cell').count()) === 10 && (await page.locator('.sq-lv-cell.is-open').count()) === 1 && (await page.locator('.sq-lv-cell.is-next').count()) === 1);
 await page.locator('.sq-lv-cell[data-level="10"]').hover();
 check('누적 레벨 칸을 가리키면 그 혜택 글이 보인다', /누적 10/.test(await page.locator('.sq-lv-detail').textContent()), await page.locator('.sq-lv-detail').textContent());
@@ -138,7 +138,7 @@ check('"자동으로 되돌리기" → 임명이 풀린다', (await camp()).squa
 await page.evaluate(([id, rank]) => (window.__sl.app.flow.campaign.roster.find((s) => s.id === id).rank = rank, window.__sl.app.flow.toBase('squads')), [second, c0.roster.find((s) => s.id === second).rank]);
 
 await page.locator('.sq-create').click();
-check('분대 만들기 → 새 분대가 바로 열린다', (await camp()).squads.length === 2 && /2분대/.test(await page.locator('.sq-tab.on').textContent()) && (await page.locator('.sq-member.is-empty').count()) === 6);
+check('분대 만들기 → 새 분대가 바로 열린다', (await camp()).squads.length === 2 && /2분대/.test(await page.locator('.sq-tab.on').textContent()) && (await page.locator('.sq-member.is-empty').count()) === 10);
 const spec2 = (await camp()).squads[1].specialty;
 check('새 분대가 받은 특기를 알린다', spec2 !== spec1 && /받은 특기/.test(await page.locator('.sq-new').textContent()));
 await page.locator('.sq-spec-change').click();
@@ -196,7 +196,7 @@ await page.evaluate(({ officer, hurt }) => {
   }
   Object.assign(f.campaign.roster.find((s) => s.id === officer), { fatigue: 60 });
   for (const id of hurt) Object.assign(f.campaign.roster.find((s) => s.id === id), { status: 'wounded', woundMissions: 2 });
-}, { officer, hurt: c.squads[0].memberIds.filter((id) => id !== officer).slice(0, 2) });
+}, { officer, hurt: c.squads[0].memberIds.filter((id) => id !== officer).slice(2) }); // 나갈 수 있는 분대원을 셋만 남겨 한 칸이 비게 한다
 await prepare();
 check('부상자가 있으면 빈자리와 이름을 알린다', /빈자리 1칸.*부상 — 2작전 쉼/.test(await page.locator('.sq-absent').textContent()), await page.locator('.sq-absent').textContent());
 check('빈자리가 있어도 혜택은 유지', (await page.locator('.launch-squad .sq-benefit.is-on').count()) === 1);
@@ -304,7 +304,7 @@ await page.evaluate((key) => {
 }, SAVE_KEY);
 await reload();
 const old = await camp();
-check('형식 16 저장: 지금 명단으로 첫 분대', old.squads.length === 1 && old.squads[0].name === '1분대' && old.squads[0].memberIds.length === Math.min(6, old.roster.length) && old.squads[0].sorties === 0);
+check('형식 16 저장: 지금 명단으로 첫 분대', old.squads.length === 1 && old.squads[0].name === '1분대' && old.squads[0].memberIds.length === Math.min(10, old.roster.length) && old.squads[0].sorties === 0);
 // 남은 작전이 없으면 새 작전이 올 때까지 하루씩 흘린다
 await page.evaluate(() => window.__sl.app.flow.toCommand());
 for (let i = 0; i < 30 && (await page.evaluate(() => window.__sl.app.flow.campaign.missions.length)) === 0; i++) await scanUntilCard(page, /^$/, 1);

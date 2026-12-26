@@ -17,7 +17,7 @@ import { EnhanceOverlay, type EnhanceActions } from '../enhance/view';
 import { SquadPicker } from './squadPicker';
 import type { CampaignState } from '../../meta/types';
 import { HangarView } from '../hangar/hangarView';
-import { defaultSquadId, fillVacancies, keepSlots, squadNameOf, squadSlots } from '../squads/model';
+import { defaultSquadId, fillVacancies, keepSlots, squadNameOf, squadSlots, swapRested } from '../squads/model';
 
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
@@ -69,6 +69,8 @@ export interface BaseActions {
     specialty(squadId: string, specialtyId: string): void;
     leader(squadId: string, soldierId: string | null): void;
     assign(soldierId: string, squadId: string | null): void;
+    /** 빈자리를 예비 인원으로 채운다 (메타 fillSquad) */
+    fill(squadId: string): void;
   };
   /** 일반 모집 신청 (결정 84, 메타 requestRecruit) */
   requestRecruit?(): void;
@@ -362,11 +364,14 @@ export class BaseScreen {
       onFillVacancies: () => {
         if (this.vm && this.ui?.squadId) this.setUi({ slots: fillVacancies(this.vm, this.ui.squadId, this.ui.slots) });
       },
+      onSwapRested: (slot) => {
+        if (this.vm && this.ui?.squadId) this.setUi({ slots: swapRested(this.vm, this.ui.squadId, this.ui.slots, slot) });
+      },
       onShowSoldier: (soldierId) => this.setUi({ tab: 'barracks', barracksView: 'soldiers', soldierId, showMemorial: false, classPick: null }),
       onRequestRecruit: a.requestRecruit ? () => a.requestRecruit?.() : undefined,
       onViewSquad: (viewSquadId) => this.setUi({ viewSquadId }),
       onSquadLaunch: (id) => this.pickSquad(id, { tab: 'launch' }),
-      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign, onSquadSpecialty: sq.specialty, onSquadLeader: sq.leader } : {}),
+      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign, onSquadSpecialty: sq.specialty, onSquadLeader: sq.leader, onSquadFill: sq.fill } : {}),
       onExit: () => a.exit(),
       buildPanel: () => this.buildPanel(),
       onOpenBuild: a.baseBuild ? () => this.setUi({ tab: 'hub', showMemorial: false }) : undefined,

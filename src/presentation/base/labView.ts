@@ -5,6 +5,9 @@ import { itemPicture, researchPicture } from '../art/artView';
 import { costChips, facilityHead, fold, groupHead, guideCard, meter, needList, opensList, picLine, shortKeys, sourceList } from './facilityParts';
 import { canAfford, costEntries, type BaseUiState, type BaseViewModel, type ResearchPrereqView, type ResearchView, type StoryGateView } from './model';
 import { type BaseCallbacks, button, el } from './viewParts';
+import { WING_RESEARCH, type CampaignState } from '../../meta';
+import { wingSeatViews } from '../hangar/model';
+import { wingSeats } from '../hangar/wingSeats';
 
 /** 목록과 상세가 함께 쓰는 연구실 상태 */
 interface LabState {
@@ -168,6 +171,14 @@ function linkList(title: string, className: string, links: readonly ResearchPrer
   return box;
 }
 
+/** 비행체 기술 분석의 카드에 편대 자리를 그림으로 보인다 (19 문서 8절). 무엇이 열리는지, 지금 몇 기까지 나가는지 */
+function wingCard(c: CampaignState, cb: BaseCallbacks): HTMLElement {
+  const seats = wingSeatViews(c);
+  const box = el('div', 'research-wing');
+  box.append(el('b', 'ui-label', `편대 자리 ${seats.filter((s) => s.open).length} / ${seats.length}`), wingSeats(seats, { size: 'small' }), button('격납고에서 편대 짜기', () => cb.onTab('hangar'), 'ui-btn research-wing-go'));
+  return box;
+}
+
 /** 고른 연구: 큰 그림 → 설명(끝났으면 보고서) → 시작 → 재료 → 열리는 것 → 다음 연구 */
 function detailCard(r: ResearchView, lab: LabState, cb: BaseCallbacks): HTMLElement {
   const card = el('div', 'ui-card research-detail');
@@ -197,6 +208,7 @@ function detailCard(r: ResearchView, lab: LabState, cb: BaseCallbacks): HTMLElem
     r.state === 'locked' ? linkList('먼저 끝내야 할 연구', 'research-prereqs', r.prereqs ?? [], lab, cb, true) : null,
     r.state === 'done' ? null : costList(lab.vm, r),
     opensList(r.state === 'done' ? '이 연구로 열린 것' : '끝나면 열리는 것', r.unlockItems ?? []),
+    r.id === WING_RESEARCH && lab.vm.hangarCampaign ? wingCard(lab.vm.hangarCampaign, cb) : null,
     linkList('다음에 이어지는 연구', 'research-next', r.next ?? [], lab, cb, false),
   ]) if (part) card.append(part);
   return card;

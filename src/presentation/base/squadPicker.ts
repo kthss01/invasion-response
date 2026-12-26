@@ -4,7 +4,7 @@
 import { cellPips, soldierCells } from '../cells/soldierCells';
 import './squadPicker.css';
 import { RANK_NAMES } from '../../content/content';
-import { deployBlockText } from '../squads/model';
+import { deployBlockText, restText } from '../squads/model';
 import type { SoldierRecord } from '../../squad/contract';
 import { isDeployable } from './model';
 import { jobName } from './mechView';
@@ -69,7 +69,13 @@ export class SquadPicker {
       const stats = el('span', 'sp-sub ui-num', cells ? undefined : `체력 ${s.maxHp} · 조준 ${s.aim} · 기동 ${s.mobility}`);
       if (cells) stats.append(cellPips(cells), el('br'), `조준 ${s.aim} · 기동 ${s.mobility}`);
       b.append(name, el('span', 'sp-sub', `${jobName(s)} · ${RANK_NAMES[s.rank]}`), ...(own ? [el('span', 'sp-sub sp-squad', own)] : []), stats, el('span', `sp-state${block ? ' tone-danger' : other >= 0 && s.id !== current ? ' tone-goal' : ''}`, state));
-      if (tired) b.append(tired);
+      // 피로와 함께, 쉬면 며칠 뒤 회복되는지 (19 문서 8절)
+      const rest = restText(s);
+      if (tired) {
+        const row = el('span', 'sp-tired');
+        row.append(tired, ...(rest ? [el('span', 'sp-rest', rest)] : []));
+        b.append(row);
+      }
       // 출격할 분대 밖의 대원: 고르면 고유 스킬·지휘·계급 보너스가 꺼진다 (결정 80)
       if (home && !block && own !== home) b.append(el('span', 'sp-off', '분대 혜택 꺼짐', { title: `${home} 소속이 아니다. 함께 나가면 고유 스킬·지휘 명령·계급 보너스가 꺼진다` }));
       grid.append(b);

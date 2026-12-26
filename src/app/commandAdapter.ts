@@ -4,6 +4,7 @@
 // - 감시 진행은 메타 passHours 로 흐른다. 자정마다 하루 진행(연구·공사·개량·공중전·전략층), 미션 시한은 그 시각에 끝난다.
 //   사건이 있으면 그 시각(자정 또는 시한)에서 멈추고 사건 카드
 // - 지역이 없는 옛 접촉·작전(저장 형식 6 이전)만 ID 해시·본부 지역으로 놓는다.
+import { wingSeatViews } from '../presentation/hangar/model';
 import { withCellText } from '../content/cellText';
 import { itemName } from '../content/content';
 import { missionIntel } from '../presentation/base/missionIntel';
@@ -22,6 +23,8 @@ import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
 import { incidentAlertParts, incidentLaterParts, incidentResultParts, contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
 import {
   activeContacts,
+  openedWingSlot,
+  wingGaps,
   campaignFunds,
   campaignLost,
   councilRequestViews,
@@ -468,6 +471,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
     hqRegionId: s.hqRegion,
     alienStageMax: 8,
     shortcuts: shortcuts(c),
+    ...(clock.alerts.some((a) => a.type === 'wingSlotOpen') ? { wingSeats: wingSeatViews(c) } : {}),
     report: s.lastReport ? reportView(s.lastReport) : null,
   };
 }
@@ -857,6 +861,25 @@ export function newStoryAlerts(clock: CommandClock, before: CampaignState, after
     });
 }
 
+/** 편대 자리가 새로 열렸을 때의 카드 (19 문서 8절). 누르면 격납고의 편대 짜기로 간다. 열리지 않았으면 빈 목록 */
+export function wingAlerts(clock: CommandClock, before: CampaignState, after: CampaignState): AlertView[] {
+  const n = openedWingSlot(before, after);
+  if (n === null) return [];
+  const gap = wingGaps(after)[0];
+  return [
+    withVoice({
+      id: `alert-${clock.nextAlertId++}`,
+      type: 'wingSlotOpen' as const,
+      title: `편대 자리가 열렸다 — 이제 ${n}기까지`,
+      body: [n === 2 ? '첫 모선을 격추했다. 다음 요격부터 동료 한 기가 함께 난다.' : '비행체 기술 분석을 마쳤다. 다음 요격부터 세 기가 함께 난다.', ...(gap ? [`${gap.text}. ${gap.fix}.`] : ['앞에 설 기체와 동료를 격납고에서 미리 정해 둔다.'])],
+      actions: [
+        { id: 'openHangar', label: '편대 짜러 가기' },
+        { id: 'dismiss', label: '나중에' },
+      ],
+    }),
+  ];
+}
+
 /** 월말 평가 며칠 전에 이탈 위험을 알리는가 [잠정] */
 export const PANIC_WARNING_DAYS = 5;
 
@@ -948,6 +971,7 @@ export function returnAlerts(clock: CommandClock, before: CampaignState, after: 
   out.push(
     ...strategyAlerts(clock, after, d.strategyEvents),
     ...dayAlerts(clock, { completed: d.researchCompleted, foundryCompleted: d.foundryCompleted, enhanceCompleted: d.enhanceCompleted, recruitsArrived: d.recruitsArrived, baseEvents: d.baseEvents }, after),
+    ...wingAlerts(clock, before, after),
     ...craftAlerts(clock, before, after),
     ...d.newContacts.map((k) => contactAlert(clock, after, k)),
     // 실패·철수로 다시 목록에 오른 같은 스토리 작전은 새 소식이 아니다
@@ -986,6 +1010,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     const alerts = [
       ...strategyAlerts(clock, campaign, r.strategyEvents),
       ...dayAlerts(clock, r, campaign),
+      ...wingAlerts(clock, prev, campaign),
       ...craftAlerts(clock, prev, campaign),
       ...r.newContacts.map((k) => contactAlert(clock, campaign, k)),
       ...newStoryAlerts(clock, prev, campaign),

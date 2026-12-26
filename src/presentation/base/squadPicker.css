@@ -127,3 +127,47 @@
   color: var(--ink-3);
   border: 1px dashed var(--edge-2);
 }
+
+/* 피로와 회복까지 남은 날 */
+.sp-tired {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
+  justify-content: center;
+}
+.sp-tired .fatigue-tag {
+  align-self: center;
+}
+.sp-rest {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* 휴대폰: 제목이 세로로 눌리지 않게 머리줄을 접고, 초상을 두 줄로 */
+@media (max-width: 760px) {
+  .squad-picker-overlay {
+    padding: 10px;
+  }
+  .squad-picker {
+    padding: 12px 10px;
+  }
+  .sp-head {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .sp-head h2 {
+    white-space: nowrap;
+  }
+  .sp-head .subtitle {
+    flex: 1 1 100%;
+    order: 3;
+  }
+  .sp-head .sp-close {
+    min-height: 40px;
+  }
+  .sp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
