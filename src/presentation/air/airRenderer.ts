@@ -961,10 +961,11 @@ export class AirRenderer {
   /** 격추된 선체에 불이 번진다. heat 0~1 만큼 불이 는다. tilt 는 모선 그림의 기울기 칸(−2~2), scale 은 고도에 따른 크기 */
   private drawBurningHull(state: AirState, b: NonNullable<AirState['boss']>, tilt: number, scale: number, heat: number, t: number): void {
     const ctx = this.ctx;
+    const soft = b.fall === 'landing'; // 불시착은 선체가 거의 온전하다: 덜 부서지고 불도 하나만 붙는다
     if (this.art) {
-      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt, hpFrac: 0 }, b.x, b.y, 'normal', scale);
+      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt, hpFrac: soft ? 0.5 : 0 }, b.x, b.y, 'normal', scale);
       // 선체에 붙은 불: 자리는 고정이고 하나씩 는다
-      const lit = Math.ceil(heat * HULL_FIRES.length);
+      const lit = soft ? Math.min(1, Math.ceil(heat)) : Math.ceil(heat * HULL_FIRES.length);
       for (let i = 0; i < lit; i++) {
         const [fx, fy] = HULL_FIRES[i];
         this.art.fire(ctx, b.x + fx * b.radius * scale, b.y + fy * b.radius * scale - 8, t, i * 1.7);

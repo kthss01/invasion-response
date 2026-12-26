@@ -459,6 +459,33 @@
   background: var(--pin, var(--accent));
 }
 
+/* 떨어진 비행체: 모양 대신 그림. 분류 색은 가장자리 선으로 남긴다 */
+.pin-mark.pin-op {
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(1.5px 0 0 var(--pin)) drop-shadow(-1.5px 0 0 var(--pin)) drop-shadow(0 -1.5px 0 var(--pin)) drop-shadow(0 1.5px 0 var(--pin)) drop-shadow(0 2px 0 var(--cc-ink));
+}
+
+.pin-mark.pin-op::before {
+  content: none;
+}
+
+.pin-op .op-pic {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.pin-mark.lg-mark.pin-op,
+.lg-mark.pin-op .op-pic {
+  width: 18px;
+  height: 18px;
+}
+
+.pin-mark.lg-mark.pin-op {
+  filter: none;
+}
+
 .pin-mark > * {
   position: relative;
 }
