@@ -1,14 +1,15 @@
 // 대원 장비 창 (결정 67): 큰 대원 그림 + 장비 칸 + 선택지 + 바꾸기 전후 수치. 병영과 출격 준비가 같은 창을 연다.
 // 표시 모델은 model.ts, 장착 판정은 메타(equipBlock)이고 여기서는 행동을 콜백으로만 알린다. 공용 규칙(08)의 토큰과 부품을 쓴다.
 import './loadout.css';
-import { CLASS_NAMES, RANK_NAMES } from '../../content/content';
+import { CLASS_NAMES, RANK_NAMES, WEAPON_TIER_NAMES } from '../../content/content';
 import type { SoldierRecord, TargetPriority } from '../../squad/contract';
-import { TARGET_PRIORITIES } from '../../content/guns';
-import type { BaseViewModel, EquipChange, LoadoutOption } from '../base/model';
+import { TARGET_PRIORITIES, findGun } from '../../content/guns';
+import { soldierGun, type BaseViewModel, type EquipChange, type LoadoutOption } from '../base/model';
 import { button, classBadge, el, rankBadge, rosterSubject, tacticsBlock, type BaseRenderOptions } from '../base/viewParts';
 import { itemPicture, type ArtSize } from '../art/artView';
 import { figureKey, soldierFigure } from './figure';
-import { LOADOUT_SLOTS, LOADOUT_SLOT_NAMES, changeText, classNote, diffStats, equippedOption, loadoutOf, optionArtId, optionDetail, optionState, previewSoldier, statusNote, type LoadoutSlot } from './model';
+import { gunSceneCanvas } from './gunScene';
+import { LOADOUT_SLOTS, LOADOUT_SLOT_NAMES, changeText, classNote, diffStats, equippedOption, groupOption, gunGroups, gunTraitDiff, loadoutOf, optionArtId, optionDetail, optionState, optionTier, previewSoldier, statusNote, type GunGroup, type LoadoutSlot } from './model';
 
 export interface LoadoutActions {
   equip(soldierId: string, change: EquipChange): void;
@@ -73,10 +74,90 @@ function optionButton(o: LoadoutOption, size: ArtSize, locked: boolean, cb: Load
   return b;
 }
 
+/** 총 하나의 카드: 언제 좋은가를 그림과 한 줄로 먼저 보이고, 단계는 안의 단추로 고른다 (19 문서 3절) */
+function gunCard(s: SoldierRecord, group: GunGroup, locked: boolean, cb: LoadoutCallbacks): HTMLElement {
+  const card = el('div', `lo-gun${group.equipped ? ' equipped' : ''}`);
+  card.dataset.gun = group.gun.id;
+  const text = el('div', 'lo-gun-text');
+  const head = el('div', 'lo-gun-head');
+  head.append(el('strong', 'lo-gun-name', group.gun.name));
+  if (group.equipped) head.append(el('span', 'ui-tag lo-gun-held', '지금 든 총'));
+  const tiers = el('div', 'lo-tiers');
+  for (const o of group.options) {
+    const off = !o.equipped && (locked || o.block !== null);
+    const b = button('', () => cb.onPick(o), `lo-option lo-tier${o.equipped ? ' equipped' : ''}${off ? ' blocked' : ''}`);
+    b.dataset.option = o.key;
+    b.title = optionDetail(o);
+    b.setAttribute('aria-label', `${o.name} — ${optionState(o)}`);
+    b.setAttribute('aria-pressed', String(o.equipped));
+    if (off) b.setAttribute('aria-disabled', 'true');
+    const tier = optionTier(o);
+    // 좁은 단추에는 이유의 앞머리만 적는다("연구 필요"). 다 읽는 곳은 초점을 두면 나오는 비교 칸의 머리줄이다
+    b.append(el('strong', undefined, tier ? WEAPON_TIER_NAMES[tier] : o.name), el('span', 'lo-option-state', optionState(o).split(/\s*[:·]/)[0]));
+    tiers.append(b);
+  }
+  text.append(head, el('p', 'lo-gun-good', group.gun.good), tiers);
+  card.append(gunSceneCanvas(group.gun.scene, { classId: s.classId, tier: s.loadout.weaponTier }), text);
+  return card;
+}
+
+/**
+ * 지금 든 총과 가리킨 총의 다섯 가지 막대. 지금 길이에 표식을 두고 늘어난 몫과 줄어든 몫을 색과 ▲▼로 보인다.
+ * 가리킨 것이 없으면(to = null) 지금 총의 막대와 두 줄만 보인다
+ */
+export function comparePanel(s: SoldierRecord, to: SoldierRecord | null, toName?: string, block?: string | null): HTMLElement {
+  const box = el('div', `lo-compare${to ? ' is-preview' : ''}`);
+  const shown = findGun(soldierGun(to ?? s));
+  const head = el('p', 'lo-compare-head');
+  head.append(el('span', 'ui-label', to ? '견주기' : '지금 든 총'));
+  if (!to && shown) head.append(el('strong', undefined, shown.name));
+  if (to) head.append(el('strong', undefined, toName ?? shown?.name ?? ''));
+  if (to && block) head.append(el('span', 'lo-compare-block', block, { title: block }));
+  if (to) head.append(el('span', 'lo-compare-key', '┃ 지금  ▲ 늘어남  ▼ 줄어듦'));
+  const bars = el('dl', 'lo-traits');
+  for (const d of gunTraitDiff(s, to)) {
+    const row = el('div', `lo-trait${d.delta ? ` ${d.delta}` : ''}`, undefined, { title: d.help });
+    row.dataset.trait = d.id;
+    const pct = (v: number): string => `${Math.round(v * 100)}%`;
+    const track = el('span', 'lo-bar');
+    const fill = el('i', 'lo-bar-fill');
+    fill.style.width = pct(Math.min(d.now, d.next));
+    track.append(fill);
+    if (d.delta) {
+      const part = el('i', `lo-bar-diff ${d.delta}`);
+      part.style.left = pct(Math.min(d.now, d.next));
+      part.style.width = pct(Math.abs(d.next - d.now));
+      track.append(part);
+    }
+    if (to) {
+      const mark = el('i', 'lo-bar-mark');
+      mark.style.left = pct(d.now);
+      track.append(mark);
+    }
+    const dd = el('dd');
+    dd.append(track, el('b', 'lo-trait-delta', d.delta === 'up' ? '▲' : d.delta === 'down' ? '▼' : ''));
+    // 막대 길이는 읽어 줄 수 없으므로 보조 기술에는 글로 전한다
+    dd.setAttribute('aria-label', `${Math.round(d.next * 100)}%${d.delta ? ` (지금 ${Math.round(d.now * 100)}%, ${d.delta === 'up' ? '늘어남' : '줄어듦'})` : ''}`);
+    row.append(el('dt', undefined, d.name), dd);
+    bars.append(row);
+  }
+  const when = el('div', 'lo-when');
+  const line = (cls: string, mark: string, label: string, text: string): HTMLElement => {
+    const p = el('p', `lo-when-line ${cls}`);
+    p.append(el('b', undefined, `${mark} ${label}`), el('span', undefined, text));
+    return p;
+  };
+  if (shown) when.append(line('when-good', '◎', '좋을 때', shown.good), line('when-bad', '△', '아쉬울 때', shown.bad));
+  const body = el('div', 'lo-compare-body');
+  body.append(bars, when);
+  box.append(head, body);
+  return box;
+}
+
 export function renderLoadout(vm: BaseViewModel, s: SoldierRecord, ui: LoadoutUi, cb: LoadoutCallbacks, opts: BaseRenderOptions = {}): HTMLElement {
   const view = loadoutOf(vm, s);
   const locked = view.locked !== null;
-  const root = el('section', 'loadout-window ui-modal', undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${s.name} 장비` });
+  const root = el('section', `loadout-window ui-modal slot-${ui.slot}`, undefined, { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${s.name} 장비` });
 
   const head = el('header', 'lo-head');
   const portrait = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
@@ -126,8 +207,15 @@ export function renderLoadout(vm: BaseViewModel, s: SoldierRecord, ui: LoadoutUi
   // 소형 장비처럼 긴 목록은 세 열로 놓아 1366×768 에서 스크롤이 생기지 않게 한다
   const list = el('div', `lo-options${view[ui.slot].length > 12 ? ' many' : ''}`, undefined, { role: 'group', 'aria-label': LOADOUT_SLOT_NAMES[ui.slot] });
   const artSize: ArtSize = ui.slot === 'weapon' ? 'wide' : ui.slot === 'armor' ? 'thumb' : 'icon';
-  for (const o of view[ui.slot]) list.append(optionButton(o, artSize, locked, cb));
-  panel.append(title, list, el('p', 'lo-desc', equippedOption(view, ui.slot)?.desc ?? ''));
+  if (ui.slot === 'weapon') {
+    // 주무기는 총마다 한 묶음. 설명 줄 대신 막대와 "좋을 때·아쉬울 때"가 온다
+    list.classList.add('guns');
+    for (const group of gunGroups(s, view.weapon)) list.append(gunCard(s, group, locked, cb));
+    panel.append(title, list, comparePanel(s, null));
+  } else {
+    for (const o of view[ui.slot]) list.append(optionButton(o, artSize, locked, cb));
+    panel.append(title, list, el('p', 'lo-desc', equippedOption(view, ui.slot)?.desc ?? ''));
+  }
   panel.append(el('p', `lo-last${ui.last ? ` tone-${ui.last.tone}` : ''}`, ui.last?.text ?? '', { role: 'status' }));
 
   const body = el('div', 'lo-body');
@@ -160,7 +248,8 @@ export class LoadoutOverlay {
     });
     // 선택지에 올리면(마우스·초점) 바꾼 뒤 모습과 수치를 미리 보인다
     // 선택지에서 일어난 일에만 반응한다. 수치 칸은 미리 볼 때마다 새로 그려서, 그 위에 멈춘 마우스가 mouseover 를 되풀이해 미리 보기를 지운다
-    const onOption = (e: Event): boolean => e.target instanceof HTMLElement && e.target.closest('[data-option]') !== null;
+    // 주무기 카드는 단추 밖(그림·이름)에 올려도 그 총을 미리 보인다
+    const onOption = (e: Event): boolean => e.target instanceof HTMLElement && e.target.closest('[data-option], [data-gun]') !== null;
     for (const type of ['mouseover', 'focusin'] as const) this.root.addEventListener(type, (e) => onOption(e) && this.showPreview(e.target));
     for (const type of ['mouseout', 'focusout'] as const) this.root.addEventListener(type, (e) => onOption(e) && this.showPreview((e as MouseEvent | FocusEvent).relatedTarget));
     host.append(this.root);
@@ -248,16 +337,25 @@ export class LoadoutOverlay {
     const s = this.soldier();
     const old = this.root.querySelector('.lo-stats');
     if (!s || !old || !this.vm) return;
-    const at = target instanceof HTMLElement && this.root.contains(target) ? target.closest<HTMLElement>('[data-option]') : null;
+    const inside = target instanceof HTMLElement && this.root.contains(target) ? target : null;
+    const at = inside?.closest<HTMLElement>('[data-option]') ?? null;
+    const card = at ? null : (inside?.closest<HTMLElement>('[data-gun]') ?? null);
     const view = loadoutOf(this.vm, s);
     let to: SoldierRecord | null = null;
+    let toName: string | undefined;
     let desc = equippedOption(view, this.ui.slot)?.desc ?? '';
-    if (at) {
-      const o = view[this.ui.slot].find((x) => x.key === at.dataset.option);
-      if (o) desc = optionDetail(o);
-      if (o && !o.equipped) to = previewSoldier(s, o.change);
+    const group = card ? gunGroups(s, view.weapon).find((x) => x.gun.id === card.dataset.gun) : undefined;
+    const o = at ? view[this.ui.slot].find((x) => x.key === at.dataset.option) : group ? groupOption(s, group) : undefined;
+    if (o) {
+      desc = optionDetail(o);
+      if (!o.equipped) to = previewSoldier(s, o.change);
+      toName = o.name;
     }
     old.replaceWith(statsPanel(s, to));
+    const compare = this.root.querySelector('.lo-compare');
+    if (compare) compare.replaceWith(comparePanel(s, to, toName, o && !o.equipped ? (view.locked ?? o.block) : null));
+    for (const g of this.root.querySelectorAll('.lo-gun.pointed')) g.classList.remove('pointed');
+    (at?.closest('.lo-gun') ?? card)?.classList.add('pointed');
     const descNode = this.root.querySelector('.lo-desc');
     if (descNode) descNode.textContent = desc;
     const figure = this.root.querySelector<HTMLElement>('.lo-figure');

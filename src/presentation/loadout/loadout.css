@@ -296,6 +296,262 @@
   color: var(--c-risk);
 }
 
+/* ---------- 주무기: 총마다 한 묶음 (19 문서 3절). 그림과 "언제 좋은가" 한 줄이 먼저, 단계는 안의 단추 ---------- */
+.lo-options.guns {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.lo-gun {
+  display: flex;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: 5px 8px 5px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+.lo-gun.pointed {
+  background: var(--surface-3);
+  border-color: var(--edge-2);
+}
+
+.lo-gun.equipped {
+  border-color: var(--c-action);
+  box-shadow: inset 4px 0 0 var(--c-action);
+}
+
+/* 장면 그림: 120×48 도트의 두 배 (gunScene.ts) */
+.lo-scene {
+  flex: none;
+  align-self: center;
+  width: 240px;
+  height: 96px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-2);
+  image-rendering: pixelated;
+}
+
+.lo-gun-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lo-gun-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.lo-gun-name {
+  overflow: hidden;
+  font-size: var(--fs-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lo-gun-held {
+  flex: none;
+  color: var(--c-action);
+}
+
+.lo-gun-good {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 1.3;
+}
+
+.lo-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.lo-tier {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 2px 4px 2px 8px;
+  background: var(--surface-1);
+  line-height: 1.25;
+}
+
+.lo-gun .lo-tier.blocked {
+  border-style: dashed;
+}
+
+/* ---------- 주무기 비교: 지금 든 총과 가리킨 총의 다섯 가지 막대 ---------- */
+.lo-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px 8px;
+  background: var(--surface-0);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+}
+
+.lo-compare-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.lo-compare-head .ui-label {
+  margin: 0;
+}
+
+.lo-compare-block {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--c-caution);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lo-compare-head strong,
+.lo-compare-head .ui-label {
+  flex: none;
+}
+
+.lo-compare-key {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+
+/* 가리킬 때마다 높이가 달라지면 선택지가 마우스 밑에서 움직이므로 높이를 잡아 둔다 */
+.lo-compare-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-height: 112px;
+}
+
+.lo-traits {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.lo-trait {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-small);
+}
+
+.lo-trait dt {
+  color: var(--ink-1);
+  white-space: nowrap;
+}
+
+.lo-trait dd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.lo-bar {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  background: var(--surface-3);
+}
+
+.lo-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.lo-bar-fill {
+  left: 0;
+  background: var(--ink-2);
+}
+
+.lo-bar-diff.up {
+  background: var(--c-safe);
+}
+
+/* 줄어든 몫은 빗금으로도 구별한다 (색만으로 나누지 않는다) */
+.lo-bar-diff.down {
+  background: repeating-linear-gradient(135deg, var(--c-risk) 0 3px, var(--c-risk-bg) 3px 6px);
+}
+
+/* 지금 든 총의 길이 */
+.lo-bar i.lo-bar-mark {
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink-1);
+  box-shadow: 0 0 0 1px var(--surface-0);
+}
+
+.lo-trait-delta {
+  flex: none;
+  width: 1.1em;
+  font-size: var(--fs-label);
+  text-align: center;
+}
+
+.lo-trait.up .lo-trait-delta {
+  color: var(--c-safe);
+}
+
+.lo-trait.down .lo-trait-delta {
+  color: var(--c-risk);
+}
+
+.lo-when {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lo-when-line {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 1.3;
+}
+
+.lo-when-line b {
+  font-size: var(--fs-label);
+}
+
+.lo-when-line.when-good b {
+  color: var(--c-safe);
+}
+
+.lo-when-line.when-bad b {
+  color: var(--c-caution);
+}
+
+/* 주무기 칸에서는 막대가 먼저 눈에 들어오게 숫자표를 한 단계 흐리게 둔다 */
+.loadout-window.slot-weapon .lo-stats:not(.is-preview) dd {
+  color: var(--ink-2);
+}
+
 /* 출격 준비 칸의 장비 창 버튼 */
 .slot-pick {
   display: flex;
@@ -323,5 +579,14 @@
 
   .lo-options.many {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lo-gun {
+    gap: var(--sp-2);
+    padding: 4px 6px 4px 9px;
+  }
+
+  .lo-tier {
+    padding: 2px 2px 2px 6px;
   }
 }

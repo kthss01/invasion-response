@@ -380,7 +380,8 @@ function gunInfo(o: GunOptionView, base?: GunOptionView): HTMLElement {
     if (c.delta) chip.append(el('b', 'gun-delta', c.delta === 'up' ? '▲' : '▼'));
     stats.append(chip);
   }
-  box.append(stats, el('span', 'gun-desc', o.desc));
+  // 수치 옆 한 줄은 성격 설명보다 "언제 좋은가"를 보인다 (19 문서 3절). 설명은 툴팁으로 남긴다
+  box.append(stats, el('span', 'gun-desc', findGun(o.gun)?.good ?? o.desc, { title: o.desc }));
   if (o.stats.borrowed) box.append(el('span', 'gun-borrowed', '수치 임시: 같은 계열 기본 총 기준'));
   return box;
 }
