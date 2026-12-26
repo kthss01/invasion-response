@@ -1,12 +1,11 @@
-// 챕터 4~7 표시 (작업 04) [잠정, 벡터 임시 그림]: 시민, 거점 구조물, 예고 구역, 연결선, 주재체 흰빛 막.
+// 챕터 4~7 표시 (작업 04) [잠정, 벡터 임시 그림]: 시민(그림은 civilians/civilianView.ts), 거점 구조물, 예고 구역, 연결선, 주재체 흰빛 막.
 // objectiveView.ts 가 카메라 변환이 걸린 상태에서 부른다. 상태를 읽기만 한다. 전용 스프라이트·이펙트는
 // combat-fx·battlefield-art 세션이 이 위에 덧그리거나 바꿀 수 있다(같은 상태 필드를 쓰면 된다).
-import { CIVILIAN_NAME } from '../content/campaignText';
 import type { Enemy, RunState } from '../simulation/state';
+import { drawCivilianBodiesDown, drawCivilianMarks, drawCivilians } from './civilians/civilianView';
 import { drawMarkedBar, drawModel } from './missionArt/view';
 
 const MAGENTA = '#e05cff';
-const CIVILIAN = '#f2f2e6';
 const HAZARD = '#ff6b4a';
 const PULSE = '#c98bff';
 
@@ -15,14 +14,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): v
   ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);
 }
 
-function hpBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, frac: number, color: string): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, 6);
-  ctx.fillStyle = color;
-  ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, frac)), 4);
-}
-
-/** 바닥: 예고 구역, 부서진 구조물 잔해, 기다리는 시민의 신호 고리 */
+/** 바닥: 예고 구역, 부서진 구조물 잔해, 기다리는 시민의 신호 고리, 쓰러져 남은 시민 */
 export function drawChapterUnder(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   for (const h of state.hazards) {
     const k = 1 - Math.max(0, h.delayLeft) / Math.max(1e-6, h.delayMax);
@@ -47,11 +39,12 @@ export function drawChapterUnder(ctx: CanvasRenderingContext2D, state: RunState,
       const v = time * 0.9 + (c.x + c.y) * 0.001;
       const r = 12 + (v - Math.floor(v)) * 30;
       ring(ctx, c.x, c.y, r);
-      ctx.strokeStyle = `rgba(242,242,230,${0.6 * (1 - (v - Math.floor(v)))})`;
+      ctx.strokeStyle = `rgba(255,209,102,${0.6 * (1 - (v - Math.floor(v)))})`;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
   }
+  drawCivilianBodiesDown(ctx, state); // 쓰러져 남은 몸
   if (o.kind === 'destroy') {
     // 몸은 alienView 가 그린다(outpost_spire). 부서진 자리에는 꺾인 기둥과 식어 가는 핵을 남긴다
     for (const e of o.structures) if (!e.alive) drawModel(ctx, 'spireWreck', e.x, e.y);
@@ -118,42 +111,9 @@ function drawNight(ctx: CanvasRenderingContext2D, state: RunState): void {
 export function drawChapterOver(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   drawLinks(ctx, state, time);
   const o = state.objective;
-  if (o.kind === 'rescue') {
-    for (const c of o.civilians) {
-      if (c.state === 'dead' || c.state === 'boarded') continue;
-      const blink = c.invuln > 0 && Math.floor(time * 12) % 2 === 0;
-      ctx.globalAlpha = blink ? 0.4 : 1;
-      ring(ctx, c.x, c.y, 8);
-      ctx.fillStyle = CIVILIAN;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = c.state === 'following' ? '#6cf08a' : '#ffd166';
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      if (c.hp < c.maxHp) hpBar(ctx, c.x, c.y - 16, 22, c.hp / c.maxHp, '#6cf08a');
-      if (c.state === 'waiting') {
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = CIVILIAN;
-        ctx.fillText(CIVILIAN_NAME, c.x, c.y - 20);
-        // 꺼내는 중: 곁에 머문 시간만큼 고리가 찬다
-        const need = Math.round((o.def.freeTime ?? 0) / state.balance.run.fixedDt);
-        if (need > 0) {
-          ring(ctx, c.x, c.y, o.def.findRadius);
-          ctx.strokeStyle = 'rgba(255,209,102,0.35)';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          if (c.freeTicks > 0) {
-            ctx.beginPath();
-            ctx.arc(c.x, c.y, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, c.freeTicks / need));
-            ctx.strokeStyle = '#ffd166';
-            ctx.lineWidth = 4;
-            ctx.stroke();
-          }
-        }
-      }
-    }
-  }
+  // 시민: 몸은 대원보다 먼저(대원이 이 뒤에 그려진다), 이름표와 체력 칸은 그 위에 (civilians/civilianView.ts)
+  drawCivilians(ctx, state, time);
+  drawCivilianMarks(ctx, state, time);
   if (o.kind === 'destroy') {
     for (const e of o.structures) if (e.alive) drawMarkedBar(ctx, 'target', e.x, e.y - e.radius - 40, 56, e.hp / e.maxHp, '#ff8c3c');
   }

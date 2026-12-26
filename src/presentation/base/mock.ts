@@ -232,8 +232,8 @@ export function createMockBase(): BaseViewModel {
     ],
     rescue: {
       candidates: [
-        { id: 'c1', name: '한새봄', background: '간호사', region: '동유럽', aptitude: '침착함', aptitudeText: '의지 +8', suggests: '의무병', willing: true, stats: [['조준', 64], ['체력', 98], ['기동', 221], ['의지', 47]], enlistBlock: null, returnText: '동유럽 공포 −1' },
-        { id: 'c2', name: '문가람', background: '요리사', region: '동유럽', aptitude: '평범함', aptitudeText: '두드러진 적성은 없다', willing: false, stats: [['조준', 61], ['체력', 104], ['기동', 214], ['의지', 33]], enlistBlock: '입대를 원하지 않아 영입할 수 없다', returnText: '동유럽 공포 −1' },
+        { id: 'c1', name: '한새봄', background: '간호사', backgroundId: 'nurse', region: '동유럽', aptitude: '침착함', aptitudeText: '의지 +8', suggests: '의무병', willing: true, stats: [['조준', 64], ['체력', 98], ['기동', 221], ['의지', 47]], enlistBlock: null, returnText: '동유럽 공포 −1' },
+        { id: 'c2', name: '문가람', background: '요리사', backgroundId: 'cook', region: '동유럽', aptitude: '평범함', aptitudeText: '두드러진 적성은 없다', willing: false, stats: [['조준', 61], ['체력', 104], ['기동', 214], ['의지', 33]], enlistBlock: '입대를 원하지 않아 영입할 수 없다', returnText: '동유럽 공포 −1' },
       ],
       roster: { count: 8, max: 20 },
       request: null,

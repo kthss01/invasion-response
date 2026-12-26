@@ -5,6 +5,7 @@ import './campaign.css';
 import { OBJECTIVE_NAMES } from '../content/campaignText';
 import { CHAPTERS, type ChapterDef } from '../content/chapters';
 import type { GameEvent, RunState } from '../simulation/state';
+import { CivilianPips } from './civilians/civilianPips';
 import { eventNotice, formatClock, objectiveLine, outcomeReason } from './objectiveText';
 
 export type CampaignScreen = 'select' | 'briefing' | 'debrief' | null;
@@ -56,6 +57,8 @@ export class CampaignUi {
   private goalText: HTMLDivElement;
   private goalFill: HTMLDivElement;
   private goalBar: HTMLDivElement;
+  /** 구조 작전의 남은 시민 아이콘 줄 */
+  private civilians = new CivilianPips();
   private radio: HTMLDivElement;
   private radioText: HTMLDivElement;
   private radioQueue: string[] = [];
@@ -115,7 +118,7 @@ export class CampaignUi {
     this.goalBar = el('div', 'op-objective-bar');
     this.goalFill = el('div', 'op-objective-fill');
     this.goalBar.append(this.goalFill);
-    goal.append(this.goalText, this.goalBar);
+    goal.append(this.goalText, this.goalBar, this.civilians.node);
     this.radio = el('div', 'op-radio hidden');
     this.radioText = el('div', 'op-radio-text');
     this.radio.append(el('div', 'op-radio-head', '무전'), this.radioText);
@@ -175,6 +178,7 @@ export class CampaignUi {
     setText(this.goalText, line.text);
     this.goalBar.classList.toggle('hidden', line.progress === null);
     if (line.progress !== null) this.goalFill.style.width = `${Math.round(line.progress * 1000) / 10}%`;
+    this.civilians.update(state);
     // 남은 제한 시간은 기본 HUD 타이머가 보여주므로 여기서는 생략한다.
   }
 

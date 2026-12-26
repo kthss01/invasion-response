@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
 import { BYSTANDER_PLACES, BYSTANDERS } from '../src/content/bystanders';
 import { CHAPTERS } from '../src/content/chapters';
-import { BYSTANDER_COLS, bystanderPixels } from '../src/presentation/bystanderView';
+import { bystanderColumn } from '../src/presentation/bystanderView';
+import { CIVILIAN_CELL, CIVILIAN_ROWS, civilianPixels } from '../src/presentation/civilians/civilianArt';
 import { defaultConfig } from '../src/sandbox/config';
 import { buildRunLaunch } from '../src/sandbox/launch';
 import { findScenario } from '../src/sandbox/scenarios';
@@ -235,19 +236,19 @@ describe('일반인 테스트 모드', () => {
 
 describe('일반인 그림', () => {
   it('달림·웅크림·넘어짐의 실루엣이 다르다', () => {
-    const box = (col: number) => {
+    const box = (mode: 'run' | 'cower' | 'trip') => {
       const ys: number[] = [];
       const xs: number[] = [];
-      bystanderPixels(0, col, 2).forEach((c, i) => {
+      civilianPixels(0, bystanderColumn({ mode, modeTime: 0, id: 0 }), CIVILIAN_ROWS.left).forEach((c, i) => {
         if (!c) return;
-        xs.push(i % 20);
-        ys.push(Math.floor(i / 20));
+        xs.push(i % CIVILIAN_CELL);
+        ys.push(Math.floor(i / CIVILIAN_CELL));
       });
       return { w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 };
     };
-    const stand = box(BYSTANDER_COLS.run);
-    const crouch = box(BYSTANDER_COLS.cower);
-    const flat = box(BYSTANDER_COLS.trip);
+    const stand = box('run');
+    const crouch = box('cower');
+    const flat = box('trip');
     expect(stand.h).toBeGreaterThan(crouch.h + 3);
     expect(crouch.h).toBeGreaterThan(flat.h);
     expect(flat.w).toBeGreaterThan(crouch.w + 3);
