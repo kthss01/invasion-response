@@ -120,11 +120,11 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 15 }, effect: { cooldown: 60, sharedCooldown: 30 },
   },
   {
-    id: 'grenade', slot: 'item', name: '수류탄', description: '범위 폭발. 둘레의 무리를 바깥으로 밀어내 길을 연다 (보스는 밀리지 않는다). 폭발 처치는 무기 파편을 남기지 않는다',
+    id: 'grenade', slot: 'item', name: '수류탄', description: '범위 폭발. 둘레의 무리를 밀어내 비틀거리게 해 길을 연다 (보스는 밀리지 않는다). 무기 단계와 분대 레벨이 오르면 더 세고 넓게 터진다. 폭발 처치는 무기 파편을 남기지 않는다',
     craftCost: { sample: 10 }, effect: { cooldown: 14 },
   },
   {
-    id: 'flashbang', slot: 'item', name: '섬광탄', description: '넓은 범위의 적이 1.6초 멈췄다가 한동안 느려지고, 준비하던 공격이 끊긴다. 피해는 없고, 보스는 느려지기만 한다',
+    id: 'flashbang', slot: 'item', name: '섬광탄', description: '넓은 범위의 적이 1.6초 멈췄다가 한동안 느려지고, 준비하던 공격이 끊긴다. 분대 레벨이 오르면 더 넓고 오래 멈춘다. 피해는 없고, 보스는 느려지기만 한다',
     craftCost: { sample: 10, alloy: 5 }, effect: { cooldown: 24, sharedCooldown: 8 },
   },
   {
@@ -139,33 +139,38 @@ export const ITEMS: readonly ItemDef[] = [
     id: 'vest', slot: 'item', name: '방탄 조끼', description: '최대 HP 증가',
     craftCost: { sample: 15, alloy: 5 }, effect: { maxHp: 15 },
   },
+  {
+    id: 'riot_shield', slot: 'item', name: '방탄 방패', description: '든 대원이 대열 앞에 서서 적탄과 붙은 적의 공격을 막고 무리를 조금씩 밀어낸다. 버튼을 누르면 앞의 무리를 크게 밀친다. 많이 막으면 깨졌다가 12초 뒤 다시 든다. 든 동안 연사가 느리다',
+    craftCost: { sample: 12 }, effect: { cooldown: 14 },
+  },
   // 소형 장비: 연구로 열린다 (05 4.1 해부 해금, 4.3 장비 연구). 효과 수치 [잠정]
   {
     id: 'stun_device', slot: 'item', name: '제압 충격기', description: '근처 생포 가능 적의 HP가 25% 이하이면 제압',
     craftCost: { alloy: 10 }, unlock: 'craft:stun_device', effect: { cooldown: 20 },
   },
   {
-    id: 'reflex_stim', slot: 'item', name: '반응 촉진제', description: '10초 동안 분대 이동 +25% (추진 보조 장치와 겹치지 않는다)',
-    craftCost: { sample: 20 }, unlock: 'craft:reflex_stim', effect: { cooldown: 40, sharedCooldown: 25, sharedGroup: 'haste' },
+    id: 'reflex_stim', slot: 'item', name: '반응 촉진제', description: '10초 동안 분대 이동 +25%',
+    craftCost: { sample: 20 }, unlock: 'craft:reflex_stim', effect: { cooldown: 40, sharedCooldown: 25 },
   },
   {
-    id: 'carapace_plate', slot: 'item', name: '갑주 보강판', description: '최대 HP +15',
-    craftCost: { sample: 10, alloy: 10 }, unlock: 'craft:carapace_plate', effect: { maxHp: 15 },
+    // 갑주 돌격체의 해부가 연다. 해금 키는 옛 갑주 보강판(지금은 방탄 조끼로 바뀐다)의 것을 그대로 쓴다
+    id: 'carapace_shield', slot: 'item', name: '갑주 방패', description: '갑주 돌격체의 껍질을 덧댄 방패. 방탄 방패보다 넓고 오래 버티고 더 멀리 밀치며, 깨져도 9초 뒤 다시 든다. 든 동안 연사가 느리다',
+    craftCost: { sample: 10, alloy: 15 }, unlock: 'craft:carapace_plate', effect: { cooldown: 14 },
   },
   {
     id: 'alien_grenade', slot: 'item', name: '투척탄', description: '외계 수류탄형 범위 폭발. 수류탄보다 세고 더 멀리 밀어낸다',
     craftCost: { sample: 15, alloy: 5 }, unlock: 'craft:alien_grenade', effect: { cooldown: 16 },
   },
   {
-    id: 'thrust_pack', slot: 'item', name: '추진 보조 장치', description: '10초 동안 분대 이동 +20% (반응 촉진제와 겹치지 않는다)',
-    craftCost: { alloy: 15 }, unlock: 'craft:thrust_pack', effect: { cooldown: 30, sharedCooldown: 25, sharedGroup: 'haste' },
+    id: 'thrust_pack', slot: 'item', name: '추진 보조 장치', description: '분대가 가는 쪽으로 한 번에 튀어 나가며 길의 무리를 옆으로 밀친다. 나가는 동안은 맞지 않는다',
+    craftCost: { alloy: 15 }, unlock: 'craft:thrust_pack', effect: { cooldown: 22, sharedCooldown: 11 },
   },
   {
     id: 'mimic_sensor', slot: 'item', name: '위장 감지기', description: '둘레를 벽 너머까지 훑는다. 걸린 적은 6초 동안 표시되고 받는 피해 +20% (위장한 적 드러내기는 준비 중)',
     craftCost: { alloy: 10, core: 1 }, unlock: 'craft:mimic_sensor', effect: { cooldown: 24, sharedCooldown: 12 },
   },
   {
-    id: 'toxin_liner', slot: 'item', name: '독 저항 내피', description: '근접 피해 −15% (독 저항은 준비 중)',
+    id: 'toxin_liner', slot: 'item', name: '독 저항 내피', description: '산성 침과 총탄 피해 −20%',
     craftCost: { sample: 15, alloy: 10 }, unlock: 'craft:toxin_liner', effect: {},
   },
   {
@@ -173,16 +178,16 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { sample: 25 }, unlock: 'craft:brood_inhibitor', effect: { cooldown: 28, sharedCooldown: 14 },
   },
   {
-    id: 'repair_drone', slot: 'item', name: '수리 드론', description: '드론이 따라다니며 18초마다 가장 많이 다친 주변 대원의 HP를 25 회복 (의무병)',
-    craftCost: { alloy: 20, core: 1 }, unlock: 'craft:repair_drone', classes: ['support'], effect: {},
+    id: 'repair_drone', slot: 'item', name: '수리 드론', description: '드론이 따라다니며 18초마다 가장 많이 다친 주변 대원의 HP를 25 회복',
+    craftCost: { alloy: 20, core: 1 }, unlock: 'craft:repair_drone', effect: {},
   },
   {
     id: 'deploy_plate', slot: 'item', name: '전개 장갑판', description: '12초 동안 서 있는 엄폐판을 놓는다. 적의 탄과 무리를 막고 아군과 아군 탄은 지나간다. 보스와 돌파체는 부수고 지나간다',
     craftCost: { alloy: 20 }, unlock: 'craft:deploy_plate', effect: { cooldown: 30, sharedCooldown: 10 },
   },
   {
-    id: 'impact_plate', slot: 'item', name: '충격 흡수 갑판', description: '근접 피해 −20% (돌격병)',
-    craftCost: { alloy: 20 }, unlock: 'craft:impact_plate', classes: ['assault'], effect: {},
+    id: 'impact_plate', slot: 'item', name: '충격 흡수 갑판', description: '근접 피해 −20%',
+    craftCost: { alloy: 20 }, unlock: 'craft:impact_plate', effect: {},
   },
   {
     id: 'combat_stim', slot: 'item', name: '전투 자극제', description: '자신이 5초 동안 무적',
@@ -205,7 +210,7 @@ export const ITEMS: readonly ItemDef[] = [
     craftCost: { alloy: 10, core: 1 }, unlock: 'craft:mind_shield', effect: {},
   },
   {
-    id: 'psi_guard', slot: 'item', name: '정신 방호구', description: '의지 +20 (최종 작전 대비)',
+    id: 'psi_guard', slot: 'item', name: '정신 방호구', description: '의지 +20. 든 대원과 둘레의 대원 모두 정신 교란이 짧고 정신 파동을 덜 받는다',
     craftCost: { alloy: 20, core: 2 }, unlock: 'craft:psi_guard', effect: { will: 20 },
   },
   // 장착하지 않는 제작품. 관문 4(챕터 5)의 조건 (05 4.6). 제작 규칙(기술자 15 등)은 06 제작 설계 이후
@@ -217,13 +222,17 @@ export const ITEMS: readonly ItemDef[] = [
 ];
 
 /** 새 캠페인 시작 재고 [잠정] */
-export const STARTING_INVENTORY: Readonly<Record<string, number>> = { medkit: 1, grenade: 2 };
+export const STARTING_INVENTORY: Readonly<Record<string, number>> = { medkit: 1, grenade: 2, riot_shield: 1 };
 
 /** 새 캠페인에서 수류탄을 이미 들고 있는 첫 분대원 수 [잠정] */
 export const STARTING_GRENADIERS = 2;
 
+/** 합쳐서 없앤 장비 → 대신 받는 장비 (19 문서 6절). 옛 저장의 재고와 장착은 불러올 때 바뀐다 (meta/save.ts) */
+export const MERGED_ITEMS: Readonly<Record<string, string>> = { carapace_plate: 'vest' };
+
 export function findItem(id: string): ItemDef | undefined {
-  return ITEMS.find((i) => i.id === id);
+  const now = MERGED_ITEMS[id] ?? id;
+  return ITEMS.find((i) => i.id === now);
 }
 
 /** 표시용 무기 이름. 예: weaponDisplayName('pulse', 'rookie') → "펄스 돌격소총" (content.ts 의 weaponName 과 같다) */

@@ -45,12 +45,13 @@ import type { SquadWeaponStats } from '../content/balance';
 import { RIVAL_STATS } from '../content/rival';
 import { rivalSmokeSpread, shieldBlocks } from './rival/branches';
 import type { Enemy, ExplodeSpec, RocketFx, RunState, Soldier } from './state';
+import { shieldCooldownMul } from './shield';
 import { onShiftPulse, onShiftReloaded, shiftCooldownMul, shiftPierce, shiftReloadMul } from './shift';
 import { crowdPassThrough } from './horde';
 import { hordePassThrough } from './shiftHorde';
 import { crowdSpots, onShiftPulseFired } from './shiftTactics';
 import { reliefTarget, reliefThrough } from './bossRelief';
-import { blastPush, flashBurst } from './crowdControl';
+import { blastPush, dazeEnemy, flashBurst } from './crowdControl';
 import { hitsWall, sees, shove } from './walls';
 import { cellsOn, healSoldier, medicCells } from './healthCells';
 
@@ -571,7 +572,7 @@ function updateSoldierWeapons(state: RunState, dt: number): void {
         s.burstTimer = w.burstInterval;
         // 기관총: 예열 배율, 거치하지 않고 걸으며 쏘면 moveRateMul (12.8), 탄막
         const rate = spinRateMul(w, s) * (isMoving(s) && !isBraced(s, w) ? (w.moveRateMul ?? 1) : 1) * (sweeping ? b.abilityFx.suppress.fireRateMul : 1);
-        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s) * shiftCooldownMul(state, s)) / rate;
+        s.fireTimer += (w.cooldown * b.weaponTiers[s.tier].cooldownMul * s.mods.cooldownMul * abilityCooldownMul(state, s) * shiftCooldownMul(state, s) * shieldCooldownMul(state, s)) / rate;
         if (s.fireTimer < 0) s.fireTimer = 0;
       }
     }
@@ -840,9 +841,12 @@ function closePenaltyMul(state: RunState, owner: number, e: Enemy): number {
 /** 폭발: 반경 안 적에게 피해. 로켓 능력이 실려 있으면 부식·밀어내기(보스 제외)·불길을 더한다. 수류탄은 피해 반경보다 넓게 밀어낸다 (결정 94) */
 function explode(state: RunState, x: number, y: number, spec: ExplodeSpec, owner: number): void {
   if (spec.flash) {
-    flashBurst(state, x, y, spec.radius);
+    const stopped = flashBurst(state, x, y, spec.radius, spec.stopSec);
+    if (spec.itemId) state.events.push({ type: 'itemResult', index: owner, itemId: spec.itemId, x, y, stopped });
     return;
   }
+  let kills = 0;
+  let pushed = 0;
   const { radius, damage, rocket, push } = spec;
   state.events.push({ type: 'explosion', x, y, radius, ...(push ? { push } : {}) });
   const reach = push ? radius * state.balance.items.pushRadiusMul : radius;
@@ -851,8 +855,11 @@ function explode(state: RunState, x: number, y: number, spec: ExplodeSpec, owner
     if (!e.alive) continue;
     const d2 = distSq(x, y, e.x, e.y);
     if (d2 >= (reach + e.radius) ** 2 || !sees(state, { x, y }, e)) continue; // 벽 너머로는 폭발이 닿지 않는다
-    if (d2 < (radius + e.radius) ** 2) damageEnemy(state, e, damage, owner, true);
-    if (push && e.alive) blastPush(state, e, x, y, reach, push);
+    if (d2 < (radius + e.radius) ** 2 && damageEnemy(state, e, damage, owner, true)) kills++;
+    if (push && e.alive) {
+      blastPush(state, e, x, y, reach, push);
+      if (spec.itemId && dazeEnemy(state, e)) pushed++; // 소형 장비의 폭탄: 밀려난 적이 비틀거려 열린 길이 바로 메워지지 않는다
+    }
     if (!rocket || !e.alive) continue;
     if (rocket.corrode) applyCorrode(state, e);
     if (rocket.push > 0 && e.kind !== 'boss' && !e.suppressed) {
@@ -862,6 +869,7 @@ function explode(state: RunState, x: number, y: number, spec: ExplodeSpec, owner
       shove(state, e, ux * rocket.push, uy * rocket.push);
     }
   }
+  if (spec.itemId) state.events.push({ type: 'itemResult', index: owner, itemId: spec.itemId, x, y, kills, pushed });
   if (rocket?.fire) {
     const fs = state.balance.abilityFx.firestorm;
     state.squadFx.fires.push({ x, y, radius, left: fs.sec, tickLeft: fs.tickSec, damage: Math.round(fs.dps * fs.tickSec), owner, explosive: true });

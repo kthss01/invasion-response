@@ -33,6 +33,7 @@ import {
 } from './abilities';
 import { applyGeneStats, carriesFreely, createSoldierGenes, onGeneHurt, startSecondHeart } from './genes';
 import { createSoldierPsi, psiAbilityStates } from './psi';
+import { shieldSlot } from './shield';
 import { attachMech, mechDamageMul, mechDeployed, mechSlot, moveMechDash, inSuit, onMechHit, updateDownedMech } from './mech';
 import { cellsOn, fitCells, takeCellHit } from './healthCells';
 
@@ -348,7 +349,7 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     }
     // 구급 키트를 쓰러 가는 대원은 대형 대신 대상에게 간다 (items.ts, 분대 설계 12.4)
     const goal = s.itemAction;
-    const slotAt = goal ? { x: goal.goalX, y: goal.goalY } : inSuit(s) ? mechSlot(state, s) : { x: p.x + off.x, y: p.y + off.y };
+    const slotAt = goal ? { x: goal.goalX, y: goal.goalY } : inSuit(s) ? mechSlot(state, s) : shieldSlot(state, s) ?? { x: p.x + off.x, y: p.y + off.y };
     if (s.lunge && !goal) {
       // 돌입: 대형 자리에서 앞으로 뛰쳐나가 있다 (18 문서 1.1)
       const reach = lungeReach(state, s.lunge);
@@ -397,7 +398,7 @@ export function damageSoldier(state: RunState, s: Soldier, amount: number, range
     triggerAbility(state, s, 'assault_counter');
     shockAround(state, s, 'counter', state.balance.abilityFx.counter);
   }
-  if (s.cells && cellsOn(state)) return hitCells(state, s, mul * evade * suit * (1 - s.mods.damageReduction), heavy && !gearSoftens(s, source), source);
+  if (s.cells && cellsOn(state)) return hitCells(state, s, mul * evade * suit * (1 - s.mods.damageReduction), heavy && !gearSoftens(state, s, source), source);
   const dealt = Math.max(1, Math.round(amount * mul * evade * suit * (1 - s.mods.damageReduction) * gearDamageMul(state, s, source)));
   s.invuln = state.balance.squad.invulnTime * s.mods.invulnMul;
   if (gearShieldBlocks(state, s) || orderCovers(state, s)) return;

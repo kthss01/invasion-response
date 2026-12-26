@@ -38,7 +38,8 @@ import { openingBudget, shiftBalance } from './shiftHorde';
 import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import { startShields, type CellEvent, type SoldierCells } from './healthCells';
-import type { BroodMist, GearEvent, Plate, SoldierGear } from './gear';
+import type { BroodMist, GearEvent, Plate, SoldierGear, Thrust } from './gear';
+import type { ShieldEvent } from './shield';
 import { createBystanders, type BystanderRun } from './bystanders';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
@@ -232,6 +233,9 @@ export interface SmokeZone {
   reduction: number;
   /** 은폐 연막탄: 무리가 분대를 놓친다 (crowdControl.ts). 능력으로 까는 연막에는 없다 */
   conceal?: true;
+  /** 은폐 연막탄의 결과 표시: 던진 대원과 분대를 놓친 적 수 */
+  owner?: number;
+  got?: number;
 }
 
 /** 화력 폭풍 불길 (주기마다 반경 안 적에게 피해) */
@@ -265,6 +269,8 @@ export interface SquadFx {
   /** 전개 장갑판과 번식 억제제 구름 (gear.ts). 처음 쓸 때 만든다 */
   plates?: Plate[];
   mists?: BroodMist[];
+  /** 추진 보조 장치로 분대가 튀어 나가는 중 (gear.ts) */
+  thrust?: Thrust;
 }
 
 /** 적에게 걸린 능력 효과 (처음 걸릴 때 만든다) */
@@ -463,6 +469,10 @@ export interface ExplodeSpec {
   rocket?: RocketFx;
   push?: number;
   flash?: true;
+  /** 섬광이 멈추는 시간(초). 없으면 balance 값 */
+  stopSec?: number;
+  /** 던진 소형 장비: 터진 뒤 결과(itemResult)를 알린다 */
+  itemId?: string;
 }
 
 /** 아군 탄 종류 (표시 구분용) */
@@ -592,6 +602,7 @@ export type GameEvent =
   | { type: 'geneTriggered'; index: number; geneId: string; x: number; y: number }
   | CellEvent // 체력 칸 (healthCells.ts)
   | GearEvent // 소형 장비 (gear.ts)
+  | ShieldEvent // 들고 서는 방패 (shield.ts)
   /**
    * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
    * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).

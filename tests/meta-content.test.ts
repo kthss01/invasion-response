@@ -83,7 +83,7 @@ describe('장비', () => {
     ids.forEach((id) => expect(id).toMatch(SNAKE));
   });
 
-  it('기본 지급이 아닌 장비는 제작 비용이 있고, 해금 키는 craft:<id>(진입 열쇠만 05 표기 craft:nest-key) 이며 그것을 여는 연구가 있다', () => {
+  it('기본 지급이 아닌 장비는 제작 비용이 있고, 해금 키는 craft:<id>(진입 열쇠만 05 표기 craft:nest-key, 갑주 방패는 옛 보강판의 키) 이며 그것을 여는 연구가 있다', () => {
     for (const item of ITEMS) {
       if (item.standard) {
         expect(item.craftCost).toBeUndefined();
@@ -92,7 +92,7 @@ describe('장비', () => {
       expect(item.craftCost).toBeDefined();
       if (item.unlock && !item.gun) {
         expect(item.unlock.startsWith('craft:')).toBe(true);
-        expect(item.unlock.slice(6).replace(/-/g, '_')).toBe(item.id);
+        expect(item.unlock.slice(6).replace(/-/g, '_')).toBe(item.id === 'carapace_shield' ? 'carapace_plate' : item.id);
         expect(RESEARCH.some((r) => r.unlocks.includes(item.unlock!))).toBe(true);
       }
     }

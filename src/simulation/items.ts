@@ -3,15 +3,17 @@
 // - 투척형(수류탄·투척탄·섬광탄·은폐 연막탄): 지점을 찍어 던진다. 지점이 없으면 autoThrowPoint 가 고른다.
 // - 구급 키트: 탐색 거리 안 가장 위급한 아군(쓰러진 대원 > HP 비율 최저)에게 달려가 처치한다.
 // - 자기 사용(전투 자극제·제압 충격기·이동 장비·위장 감지기): 즉시.
+// - 방패(강타)와 추진 보조 장치(도약)도 즉시. 방패는 버튼을 누르지 않아도 들고 있는 동안 막는다 (shield.ts)
 // - 번식 억제제(구름)와 전개 장갑판(엄폐판)도 지점을 찍는다. 효과는 gear.ts 에 있다 (결정 101).
 // 사용하는 동안(itemBusy) 그 대원은 사격을 멈춘다. 명령은 commands.ts 큐로 들어와 틱 시작에 적용된다(결정성).
 import { distSq } from '../core/math';
 import { foundryOn, hasteSquad, reviveSoldier } from './abilities';
 import { findItem } from '../content/items';
 import { scaledDamage, suppressTarget } from './combat';
-import { broodTarget, canScan, deployMist, deployPlate, scanAround } from './gear';
+import { broodTarget, canScan, deployMist, deployPlate, scanAround, startThrust, updateThrust } from './gear';
 import { canRepair, repairMech } from './mech';
 import type { Enemy, RunState, Soldier } from './state';
+import { shieldSlam, shieldUp, updateShields } from './shield';
 import { clearSpot, sees } from './walls';
 import { cellsOn, healCells, healSoldier } from './healthCells';
 
@@ -28,6 +30,8 @@ export type ItemBlockReason =
   | 'teamBusy'
   | 'extracted'
   | 'noTarget'
+  /** 방패가 깨졌거나 부상자를 업어 들고 있지 않다 */
+  | 'broken'
   | 'interrupted'
   | 'tooFar';
 
@@ -61,7 +65,43 @@ export const ITEM_USE: Readonly<Record<string, ItemUseKind>> = {
   stun_device: 'self',
   reflex_stim: 'self',
   thrust_pack: 'self',
+  riot_shield: 'self',
+  carapace_shield: 'self',
 };
+
+/** 폭탄이 분대와 함께 자라는 정도 (balance.items.blast). 분대 레벨 1(뱀서 전환이 꺼진 런 포함)이면 모두 1이다 */
+export interface BlastGrowth {
+  damage: number;
+  radius: number;
+  flashRadius: number;
+  flashStop: number;
+}
+
+export function blastGrowth(state: RunState): BlastGrowth {
+  const b = state.balance.items.blast;
+  const up = Math.min(state.shift?.level ?? 1, b.maxLevel) - 1;
+  return { damage: 1 + b.damagePerLevel * up, radius: 1 + b.radiusPerLevel * up, flashRadius: 1 + b.flashPerLevel * up, flashStop: 1 + b.stopPerLevel * up };
+}
+
+/** 지금 던지면 이 장비가 듣는 반경 (조준 표시, 자동 투척, 폭발이 함께 쓴다). 던지는 장비가 아니면 0 */
+export function throwRadius(state: RunState, itemId: string): number {
+  const it = state.balance.items;
+  const g = blastGrowth(state);
+  switch (itemId) {
+    case 'grenade':
+      return state.balance.grenade.radius * g.radius;
+    case 'alien_grenade':
+      return state.balance.grenade.radius * it.alienGrenadeRadiusMul * g.radius;
+    case 'flashbang':
+      return it.flashRadius * g.flashRadius;
+    case 'stealth_smoke':
+      return it.smokeRadius;
+    case 'brood_inhibitor':
+      return state.balance.gear.mist.radius;
+    default:
+      return 0;
+  }
+}
 
 export interface ItemSlot {
   /** 아이템 바 칸 번호 (명령의 slot) */
@@ -109,7 +149,7 @@ export function medkitPatient(state: RunState, s: Soldier): Soldier | null {
 }
 
 /** 투척 사거리 안에서 반경 안에 적이 가장 많은 적 (후보는 앞쪽 일부만 본다: 적 250 마리에서도 판단 비용이 일정하도록) */
-export function densestEnemy(state: RunState, s: Soldier, radius = state.balance.grenade.radius): Enemy | null {
+export function densestEnemy(state: RunState, s: Soldier, radius = throwRadius(state, 'grenade')): Enemy | null {
   const g = state.balance.grenade;
   const near = state.hash.query(s.x, s.y, g.range, [], state.balance.boss.radius);
   const rangeSq = g.range * g.range;
@@ -141,7 +181,7 @@ export function autoThrowPoint(state: RunState, s: Soldier, itemId: string): { x
   const it = state.balance.items;
   const p = state.player;
   if (itemId === 'stealth_smoke') return state.hash.query(p.x, p.y, it.smokeRadius + it.smokeLoseRange, [], 0).some((e) => e.alive && !e.suppressed) ? { x: p.x, y: p.y } : null;
-  if (itemId === 'flashbang') return densestEnemy(state, s, it.flashRadius);
+  if (itemId === 'flashbang') return densestEnemy(state, s, throwRadius(state, itemId));
   if (itemId === 'brood_inhibitor') return broodTarget(state, s) ?? densestEnemy(state, s, state.balance.gear.mist.radius);
   if (itemId === 'deploy_plate') {
     // 무리가 가장 많이 오는 쪽, 분대 바로 앞에 세운다
@@ -154,12 +194,12 @@ export function autoThrowPoint(state: RunState, s: Soldier, itemId: string): { x
   if (state.moveX !== 0 || state.moveY !== 0) {
     const len = Math.hypot(state.moveX, state.moveY);
     const at = { x: p.x + (state.moveX / len) * it.escapeAhead, y: p.y + (state.moveY / len) * it.escapeAhead };
-    const r = state.balance.grenade.radius;
+    const r = throwRadius(state, itemId);
     let n = 0;
     for (const e of state.hash.query(at.x, at.y, r, [], state.balance.boss.radius)) if (e.alive && !e.suppressed && distSq(at.x, at.y, e.x, e.y) <= r * r) n++;
     if (n >= it.escapeCount && sees(state, s, at)) return at;
   }
-  return densestEnemy(state, s);
+  return densestEnemy(state, s, throwRadius(state, itemId));
 }
 
 /** 제압 충격기로 바로 제압할 수 있는 생포 대상: 거리 안, 체력이 기준 이하 (개량 공방 강화면 기준이 높다) */
@@ -224,6 +264,7 @@ export function itemBlockReason(state: RunState, s: Soldier, slot: number, auto 
     if (state.squad.some((o) => o.itemAction?.itemId === it.itemId)) return 'teamBusy';
     if (!medkitPatient(state, s)) return 'noTarget';
   }
+  if ((it.itemId === 'riot_shield' || it.itemId === 'carapace_shield') && !shieldUp(s)) return 'broken';
   if (it.itemId === 'stun_device' && !stunTarget(state, s)) return 'noTarget';
   if (it.itemId === 'mimic_sensor' && !canScan(state, s)) return 'noTarget';
   if (it.kind === 'throw' && auto && !autoThrowPoint(state, s, it.itemId)) return 'noTarget';
@@ -253,17 +294,18 @@ function throwItem(state: RunState, s: Soldier, slot: number, itemId: string, at
   const b = state.balance;
   const g = b.grenade;
   const it = b.items;
-  if (itemId === 'brood_inhibitor') deployMist(state, at.x, at.y);
+  if (itemId === 'brood_inhibitor') deployMist(state, s.index, at.x, at.y);
   else if (itemId === 'deploy_plate') {
     const spot = clearSpot(state, at.x, at.y, 10); // 실내에서는 벽 밖의 빈자리에
     deployPlate(state, s, spot.x, spot.y);
   } else if (itemId === 'stealth_smoke') {
     // 은폐 연막탄: 떨어진 자리에 연막 구름 (연막 안 대원의 원거리 피해 감소, abilities.ts incomingDamageMul)
-    state.squadFx.smokes.push({ x: at.x, y: at.y, radius: it.smokeRadius, left: it.smokeDuration, reduction: it.smokeReduction, conceal: true });
+    state.squadFx.smokes.push({ x: at.x, y: at.y, radius: it.smokeRadius, left: it.smokeDuration, reduction: it.smokeReduction, conceal: true, owner: s.index, got: 0 });
     state.events.push({ type: 'smokeDeployed', x: at.x, y: at.y, radius: it.smokeRadius, duration: it.smokeDuration, conceal: true });
   } else {
     const alien = itemId === 'alien_grenade';
     const flash = itemId === 'flashbang';
+    const grow = blastGrowth(state);
     const d = Math.max(1e-6, Math.hypot(at.x - s.x, at.y - s.y));
     state.projectiles.push({
       x: s.x,
@@ -280,11 +322,12 @@ function throwItem(state: RunState, s: Soldier, slot: number, itemId: string, at
       pierceLeft: 0,
       hitIds: [],
       explode: flash
-        ? { radius: it.flashRadius, damage: 0, flash: true }
+        ? { radius: throwRadius(state, itemId), damage: 0, flash: true, stopSec: it.flashStop * grow.flashStop, itemId }
         : {
-            radius: g.radius * (alien ? it.alienGrenadeRadiusMul : 1),
-            damage: scaledDamage(state, g.damage * (alien ? it.alienGrenadeDamageMul : 1)),
+            radius: throwRadius(state, itemId),
+            damage: scaledDamage(state, g.damage * b.weaponTiers[s.tier].damageMul * grow.damage * (alien ? it.alienGrenadeDamageMul : 1)),
             push: it.push * (alien ? it.alienGrenadePushMul : 1),
+            itemId,
           },
       itemId,
       eliteMul: 1,
@@ -344,10 +387,15 @@ export function useItem(state: RunState, s: Soldier, slot: number, target: { x: 
         at = e;
       } else if (it.itemId === 'mimic_sensor') {
         scanAround(state, s);
+      } else if (it.itemId === 'riot_shield' || it.itemId === 'carapace_shield') {
+        const pushed = shieldSlam(state, s);
+        state.events.push({ type: 'itemResult', index: s.index, itemId: it.itemId, x: s.x, y: s.y, pushed });
+      } else if (it.itemId === 'thrust_pack') {
+        startThrust(state, s);
       } else if (it.itemId === 'combat_stim') {
         s.invuln = Math.max(s.invuln, b.stimInvuln); // 전투 자극제: 자신만 잠시 무적
       } else {
-        hasteSquad(state, b.hasteSec, it.itemId === 'reflex_stim' ? b.reflexSpeedMul : b.thrustSpeedMul); // 이동 장비: 분대 전체가 빨라진다
+        hasteSquad(state, b.hasteSec, b.reflexSpeedMul); // 반응 촉진제: 분대 전체가 빨라진다
       }
       startCooldown(state, s, it.itemId);
       s.itemBusy = b.throwBusy;
@@ -400,8 +448,8 @@ function updateMedkit(state: RunState, s: Soldier, dt: number): void {
   s.itemAction = null;
   startCooldown(state, s, a.itemId);
   if (t.state === 'active') {
-    if (cellsOn(state)) healCells(state, t, state.balance.hpCells.medkitCells);
-    else healSoldier(state, t, t.maxHp * it.medkitHealFrac);
+    const healed = cellsOn(state) ? healCells(state, t, state.balance.hpCells.medkitCells) : healSoldier(state, t, t.maxHp * it.medkitHealFrac);
+    state.events.push({ type: 'itemResult', index: s.index, itemId: a.itemId, x: t.x, y: t.y, healed: Math.round(healed) });
     state.events.push({ type: 'squadHeal', index: t.index, x: t.x, y: t.y, radius: t.radius * 2 });
   } else {
     if (!t.stabilized) {
@@ -424,4 +472,6 @@ export function updateItems(state: RunState, dt: number): void {
     if (s.itemBusy > 0) s.itemBusy = Math.max(0, s.itemBusy - dt);
     if (s.itemAction) updateMedkit(state, s, dt);
   }
+  updateShields(state, dt);
+  updateThrust(state, dt);
 }
