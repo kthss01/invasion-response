@@ -9,7 +9,8 @@ import {
 } from './props';
 import { Scene, type Ambience, type Feature } from './scene';
 import { crashSite, debrisField, type WreckSite } from './wreck';
-import { crashedHull } from './wreckArt';
+import { UFO_PAINT } from './ufoPaint';
+import { chunkKinds, chunkRadius, crashedHull, hullChunk, scrapTones } from './wreckArt';
 
 type Tones = readonly [number, number, number];
 const TAU = Math.PI * 2;
@@ -100,10 +101,13 @@ export class CrashScene extends OpenScene<CrashKind> {
   private readonly at: number;
   private readonly a: number;
   private readonly b: number;
+  /** 떨어진 외피 조각의 색: 비행체 등급을 따른다 */
+  private readonly tones: Tones;
 
   constructor(seed: number, ufoClass?: UfoClass) {
     super(seed, { fog: 0x9a9088, fogAlpha: 0.14, mote: 0x9a948c, moteAlpha: 0.5, motes: 44, windX: 16, windY: 8 }, NIGHT);
     this.site = crashSite(seed, ufoClass);
+    this.tones = scrapTones(UFO_PAINT[this.site.ufoClass]);
     this.cos = Math.cos(this.site.heading);
     this.sin = Math.sin(this.site.heading);
     const k = PIXEL.wuPerPx;
@@ -112,12 +116,19 @@ export class CrashScene extends OpenScene<CrashKind> {
     this.b = this.site.b / k;
   }
 
+  /** 자국 좌표: s = 진행 방향, d = 옆으로 벗어난 거리(부호 있음), w = 그 자리의 자국 반폭. 자국은 선체 밑에서 끝난다 */
+  private furrowAt(x: number, y: number): [number, number, number] {
+    const s = x * this.cos + y * this.sin;
+    const end = this.at + this.a * 0.6;
+    const w = s < end && s > -1500 ? (this.b * 0.36 + this.b * 0.5 * Math.max(0, 1 - Math.abs(s - this.at) / 700)) * Math.min(1, (s + 1500) / 300) * Math.min(1, (end - s) / 40) : 0;
+    return [s, y * this.cos - x * this.sin, w];
+  }
+
   protected ground(b: PixelBuf): void {
     const n = b.size;
     const big = b.noise(0, 46, this.seed ^ 0x13);
     const mid = b.noise(1, 12, this.seed ^ 0x29);
     const edge = b.noise(2, 24, this.seed ^ 0x33);
-    const end = this.at + this.a * 0.6; // 자국은 선체 밑에서 끝난다
     for (let r = 0; r < n; r++) {
       const y = b.y0 + r;
       const track = b.x0 + n / 2 - nearestWind(b.x0 + n / 2, y, 760, 46, this.seed ^ 0x91);
@@ -126,16 +137,22 @@ export class CrashScene extends OpenScene<CrashKind> {
         const o = r * n + c;
         const grain = rand3(x, y, 0x9b);
         const v = big[o] * 0.6 + mid[o] * 0.4 + (grain - 0.5) * 0.14;
-        // 자국 좌표: s = 진행 방향, d = 옆으로 벗어난 거리
-        const s = x * this.cos + y * this.sin;
-        const d = Math.abs(y * this.cos - x * this.sin);
-        const w = s < end && s > -1500 ? (this.b * 0.36 + this.b * 0.5 * Math.max(0, 1 - Math.abs(s - this.at) / 700)) * (0.72 + edge[o] * 0.6) * Math.min(1, (s + 1500) / 300) * Math.min(1, (end - s) / 40) : 0;
-        const q = w > 1 ? d / w : 9;
+        const [s, dv, w0] = this.furrowAt(x, y);
+        const w = w0 * (0.72 + edge[o] * 0.6);
+        const q = w > 1 ? Math.abs(dv) / w : 9;
+        // 화면 아래쪽 비탈은 위를 보아 밝고, 위쪽 비탈은 그늘진다
+        const low = dv * this.cos > 0;
         let color: number;
-        if (q < 0.5) color = pick3(v - 0.06, CRASH.ash);
-        else if (q < 1) color = tint(pick3(v, CRASH.dirt), q < 0.62 ? 0.62 : 0.84);
-        else if (q < 1.3 && edge[o] > 0.3) color = tint(pick3(v + 0.12, CRASH.dirt), 1.22);
-        else if (q < 2.4 && v + (2.4 - q) * 0.22 > 0.55) color = pick3(v, CRASH.dirt);
+        if (q < 1) {
+          // 긁힌 줄무늬: 진행 방향으로 길게 이어진다
+          const groove = vnoise(dv / 2.6 + 50, s / 110, this.seed ^ 0x66);
+          if (q < 0.55) color = groove > 0.7 ? tint(CRASH.ash[0], 0.7) : groove < 0.2 ? CRASH.dirt[0] : pick3(v - 0.06, CRASH.ash);
+          else color = tint(pick3(v, CRASH.dirt), groove > 0.76 ? 0.5 : low ? (q > 0.82 ? 1.04 : 0.86) : q > 0.82 ? 0.5 : 0.64);
+        } else if (q < 1.46 && edge[o] > 0.2) {
+          // 밀려 올라온 흙 둔덕: 안쪽 비탈과 바깥 비탈의 밝기가 갈린다
+          const lit = q < 1.2 === low;
+          color = lit ? tint(pick3(v + 0.14, CRASH.dirt), q > 1.14 && q < 1.26 ? 1.5 : 1.3) : tint(pick3(v, CRASH.dirt), 0.7);
+        } else if (q < 2.4 && v + (2.4 - q) * 0.22 > 0.55) color = pick3(v, CRASH.dirt);
         else {
           const t = Math.abs(x - track);
           if (t < 15) color = t > 5 && t < 10 ? tint(CRASH.dirt[1], 0.84) : pick3(v, CRASH.dirt);
@@ -161,7 +178,51 @@ export class CrashScene extends OpenScene<CrashKind> {
     const v = (y - wy) * this.cos - (x - wx) * this.sin;
     const out = (u / (this.a + 60)) ** 2 + (v / (this.b + 60)) ** 2 < 1 ? [] : super.populate(i, j);
     if (Math.floor(wx / CX) === i && Math.floor(wy / CY) === j) out.push(...crashedHull(this.site, this.seed ^ 0x99));
+    this.alongFurrow(i, j, out);
     return out;
+  }
+
+  /** 자국을 따라 놓이는 것: 안에는 떨어진 외피 조각, 곁에는 진행 방향으로 꺾여 누운 나무와 가끔 부서진 집 */
+  private alongFurrow(i: number, j: number, out: Feature[]): void {
+    const h = this.site.heading;
+    const mine = (x: number, y: number): boolean => Math.floor(x / CX) === i && Math.floor(y / CY) === j;
+    // 이 칸이 걸치는 진행 좌표의 범위
+    let s0 = 1e9;
+    let s1 = -1e9;
+    for (const [x, y] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) {
+      const s = x * CX * this.cos + y * CY * this.sin;
+      s0 = Math.min(s0, s);
+      s1 = Math.max(s1, s);
+    }
+    const stop = this.at - this.a - 14;
+    const STEP = 58;
+    for (let k = Math.floor(Math.max(s0, -1460) / STEP); k * STEP <= Math.min(s1, stop + 60); k++) {
+      for (const side of [-1, 1]) {
+        const rnd = new Rand(hash3(k, side, this.seed ^ 0x7c3));
+        const s = k * STEP + rnd.range(-18, 18);
+        const w = this.furrowAt(s * this.cos, s * this.sin)[2];
+        if (w < 8) continue;
+        const at = (d: number): [number, number] => [Math.round(s * this.cos - d * this.sin), Math.round(s * this.sin + d * this.cos)];
+        // 곁: 둔덕 바깥에서 바깥쪽 앞으로 쓰러진 나무
+        const roll = rnd.next();
+        const [tx, ty] = at(side * (w * 1.5 + rnd.range(16, 70)));
+        if (mine(tx, ty) && s < stop + 40) {
+          if (roll < 0.56) out.push(...felled(tx, ty, h + side * rnd.range(0.06, 0.5), rnd.range(40, 68), rnd));
+          else if (roll < 0.7) out.push(stump(tx, ty, rnd.range(4, 7), rnd.seed()), shrub(tx + 8, ty + 5, rnd.range(5, 8), rnd.seed(), 0x2b3325));
+          else if (roll < 0.76 && Math.hypot(tx, ty) > 170) {
+            // 날개에 쓸린 집: 자국 쪽 벽이 무너져 진행 방향으로 쏟아졌다
+            const [hx, hy] = at(side * (w * 1.5 + 78));
+            if (mine(hx, hy)) out.push(ruin(hx, hy, 84, 58, rnd.seed(), 0x4b443b, [0x352d25, 0x302b26, 0x33302a]), rubble(hx + this.cos * 46 - side * this.sin * -30, hy + this.sin * 46 + side * this.cos * -30, 44, 46, rnd.seed(), [0x4b443b, PROP.wood, 0x5a5248]));
+          }
+        }
+        // 안: 떨어진 외피 조각. 분대가 서는 자리와 선체 바로 앞은 비운다
+        const [px, py] = at(side * w * rnd.range(0.1, 0.8));
+        if (!mine(px, py) || s > stop || Math.hypot(px, py) < 56 || !rnd.chance(0.62)) continue;
+        if (rnd.chance(0.26)) out.push(plate(px, py, rnd.range(14, 22), h + Math.PI / 2 + rnd.range(-0.7, 0.7), rnd.seed(), this.tones));
+        else out.push(shard(px, py, rnd.range(7, 14), h + rnd.range(-0.9, 0.9), rnd.seed(), this.tones));
+        out.push(rubble(px, py, 26, 12, rnd.seed(), [this.tones[1], this.tones[2], CRASH.dirt[2], CRASH.ash[0]]));
+      }
+    }
   }
 
   protected cluster(kind: CrashKind, x: number, y: number, rnd: Rand, out: Feature[]): void {
@@ -172,8 +233,8 @@ export class CrashScene extends OpenScene<CrashKind> {
         // 튕겨 나간 외피 조각: 짧은 자국 끝에 박혀 있다
         const len = rnd.range(50, 90);
         out.push({ kind: 'furrow', x: x - this.cos * len * 0.5, y: y - this.sin * len * 0.5, r: len + 8, z: 0, draw: (b) => b.stamp(x - this.cos * len * 0.5, y - this.sin * len * 0.5, h, len * 0.6, 12, (u, v) => { const w = 4 + 7 * ((u + len * 0.6) / (len * 1.2)); return Math.abs(v) < w * 0.6 ? CRASH.ash[0] : Math.abs(v) < w ? CRASH.dirt[2] : SKIP; }) });
-        out.push(shard(x, y, rnd.range(24, 38), h + near(0.7), rnd.seed()), shard(x + near(50), y + near(36), rnd.range(10, 18), h + near(1.4), rnd.seed()));
-        out.push(rubble(x, y, 44, 30, rnd.seed(), [PROP.hull, PROP.hullLight, CRASH.dirt[2]]), scorch(x, y, 50, rnd.seed(), 0.62));
+        out.push(shard(x, y, rnd.range(24, 38), h + near(0.7), rnd.seed(), this.tones), shard(x + near(50), y + near(36), rnd.range(10, 18), h + near(1.4), rnd.seed(), this.tones));
+        out.push(rubble(x, y, 44, 30, rnd.seed(), [this.tones[1], this.tones[2], CRASH.dirt[2]]), scorch(x, y, 50, rnd.seed(), 0.62));
         if (rnd.chance(0.4)) out.push(...fire(x + near(24), y + near(18), 44, rnd.seed()));
         else out.push(ooze(x + near(16), y + near(12), 58, rnd.chance(0.6) ? 'bio' : 'plant', rnd.seed()));
         break;
@@ -192,7 +253,7 @@ export class CrashScene extends OpenScene<CrashKind> {
         out.push(...litRuin(x, y, 96, 66, rnd.seed(), 0x4b443b, [0x352d25, 0x302b26, 0x33302a], 0xffbc70), rubble(x + 34, y + 20, 40, 34, rnd.seed(), [0x4b443b, PROP.wood]), fence(x - 90, y + 58, x + 90, y + 58, rnd.seed(), PROP.wood));
         break;
       case 'hole':
-        out.push(crater(x, y, rnd.range(34, 52), rnd.seed(), CRASH.dirt[1]), crater(x + near(90), y + near(60), rnd.range(12, 20), rnd.seed(), CRASH.dirt[1]), rubble(x, y, 70, 36, rnd.seed(), [CRASH.dirt[2], PROP.hull]));
+        out.push(crater(x, y, rnd.range(34, 52), rnd.seed(), CRASH.dirt[1]), crater(x + near(90), y + near(60), rnd.range(12, 20), rnd.seed(), CRASH.dirt[1]), rubble(x, y, 70, 36, rnd.seed(), [CRASH.dirt[2], this.tones[1]]));
         break;
       case 'thicket':
         for (let k = 0; k < 8; k++) out.push(shrub(x + near(70), y + near(46), rnd.range(4, 10), rnd.seed(), 0x2e3527));
@@ -204,7 +265,7 @@ export class CrashScene extends OpenScene<CrashKind> {
 
 // ─── 잔해 낙하 지대 ───
 
-type DebrisKind = 'plate' | 'spray' | 'cooling' | 'crate' | 'blaze' | 'pit' | 'thicket' | 'burnt';
+type DebrisKind = 'plate' | 'spray' | 'cooling' | 'crate' | 'blaze' | 'pit' | 'thicket' | 'burnt' | 'chunk';
 const DEBRIS = {
   grass: [0x1a2320, 0x1f2924, 0x252f28] as Tones,
   singed: [0x151614, 0x1b1b18, 0x22211d] as Tones,
@@ -216,16 +277,20 @@ const BAND = 400;
 
 /**
  * 잔해 낙하 지대: 공중에서 부서진 비행체의 조각이 한 방향으로 길게 흩뿌려진 들판. 선체도 긴 고랑도 없다.
- * 띠 안에는 박힌 외피 조각, 짧은 고랑, 그을린 풀 줄기, 띄엄띄엄 불, 식어 가는 푸른 빛, 놈들이 거두다 만 수거 상자가 있고
+ * 띠 안에는 등급의 윤곽이 남은 큰 토막(날개·고리·화물 주머니·첨탑…), 박힌 외피 조각, 짧은 고랑, 그을린 풀 줄기, 띄엄띄엄 불, 식어 가는 푸른 빛, 놈들이 거두다 만 수거 상자가 있고
  * 띠 밖은 조용한 풀밭이다. 그을린 줄기의 결이 띠의 방향을 알려 준다.
  */
 export class DebrisScene extends OpenScene<DebrisKind> {
-  protected readonly kinds: readonly DebrisKind[] = ['plate', 'spray', 'cooling', 'plate', 'crate', 'spray', 'blaze', 'pit', 'spray', 'thicket', 'burnt'];
+  /** 큰 비행체일수록 큰 토막이 잦다 */
+  protected readonly kinds: readonly DebrisKind[];
   /** 조각이 날아온 방향 (terrain/wreck.ts). 고랑과 그을린 줄기가 모두 이 방향을 따른다 */
   readonly site: WreckSite;
   readonly heading: number;
   private readonly cos: number;
   private readonly sin: number;
+  private readonly tones: Tones;
+  /** 시작 화면에 보이는 큰 토막: 종류와 자리 (아트 픽셀) */
+  private readonly lead: { which: number; x: number; y: number };
 
   constructor(seed: number, ufoClass?: UfoClass) {
     super(seed, { fog: 0x8a90a0, fogAlpha: 0.12, mote: 0xa8a2b8, moteAlpha: 0.5, motes: 36, windX: 12, windY: 10 }, NIGHT);
@@ -233,6 +298,28 @@ export class DebrisScene extends OpenScene<DebrisKind> {
     this.heading = this.site.heading;
     this.cos = Math.cos(this.heading);
     this.sin = Math.sin(this.heading);
+    const cls = this.site.ufoClass;
+    this.tones = scrapTones(UFO_PAINT[cls]);
+    const many = Math.max(1, Math.min(4, Math.round(this.site.ufoClass === 'scoutSmall' ? 1 : chunkKinds(cls) - 0.5)));
+    this.kinds = ['plate', 'spray', 'cooling', 'plate', 'crate', 'spray', 'blaze', 'pit', 'spray', 'thicket', 'burnt', ...Array.from({ length: many }, () => 'chunk' as const)];
+    // 출발점에서 띠를 따라 조금 떨어진 자리에 하나: 분대가 서는 곳(월드 120)은 비우고 화면(월드 200~420) 안에 든다
+    // 등급을 가장 잘 알려 주는 토막(목록의 첫째)을 쓴다
+    const which = 0;
+    const dist = Math.min(208, Math.max(104, chunkRadius(cls, which) + 62 + rand3(23, 24, seed) * 20));
+    const dir = rand3(25, 26, seed) < 0.5 ? -1 : 1;
+    this.lead = { which, x: Math.round(this.cos * dist * dir), y: Math.round(this.sin * dist * dir) };
+  }
+
+  protected populate(i: number, j: number): Feature[] {
+    const out = super.populate(i, j);
+    const { which, x, y } = this.lead;
+    if (Math.floor(x / CX) === i && Math.floor(y / CY) === j) {
+      const cls = this.site.ufoClass;
+      const r = chunkRadius(cls, which);
+      out.push(scorch(x, y, Math.min(120, r * 1.1), this.seed ^ 0x31, 0.6), furrow(x, y, Math.min(110, r * 1.3), this.heading, 1.8));
+      out.push(hullChunk(cls, which, x, y, this.heading + (rand3(27, 28, this.seed) - 0.5) * 1.6, this.seed ^ 0x6d), rubble(x, y, r * 0.9, 30, this.seed ^ 0x32, [this.tones[1], this.tones[2], CRASH.dirt[2]]));
+    }
+    return out;
   }
 
   /** 띠 중심선에서 옆으로 벗어난 거리. 띠는 출발점을 지나며 천천히 굽는다 */
@@ -269,15 +356,23 @@ export class DebrisScene extends OpenScene<DebrisKind> {
   protected cluster(kind: DebrisKind, x: number, y: number, rnd: Rand, out: Feature[]): void {
     const h = this.heading;
     const near = (d: number): number => rnd.range(-d, d);
+    const soil = [this.tones[1], this.tones[2], CRASH.dirt[2]];
+    const T = this.tones;
+    // 시작 화면의 큰 토막과 겹치는 묶음은 옆으로 비킨다
+    const lr = chunkRadius(this.site.ufoClass, this.lead.which) + 40;
+    if (Math.hypot(x - this.lead.x, y - this.lead.y) < lr) {
+      const side = this.off(x, y) < this.off(this.lead.x, this.lead.y) ? -1 : 1;
+      x = Math.round(this.lead.x - this.sin * side * (lr + 30));
+      y = Math.round(this.lead.y + this.cos * side * (lr + 30));
+    }
     const along = (u: number, v: number): [number, number] => [x + this.cos * u - this.sin * v, y + this.sin * u + this.cos * v];
-    const soil = [PROP.hull, PROP.hullLight, CRASH.dirt[2]];
     // 띠에서 먼 칸은 조용하다: 풀숲이거나 멀리 튄 조각 하나
     const far = Math.abs(this.off(x, y)) > BAND + 50;
     if (far && kind !== 'thicket' && kind !== 'burnt') {
       if (rnd.chance(0.4)) kind = 'thicket';
       else {
-        out.push(scorch(x, y, 34, rnd.seed(), 0.66), furrow(x, y, 30, h), shard(x, y, rnd.range(9, 15), h + near(0.8), rnd.seed()));
-        if (rnd.chance(0.5)) out.push(shard(x + near(90), y + near(60), rnd.range(6, 10), h + near(1.4), rnd.seed()));
+        out.push(scorch(x, y, 34, rnd.seed(), 0.66), furrow(x, y, 30, h), shard(x, y, rnd.range(9, 15), h + near(0.8), rnd.seed(), T));
+        if (rnd.chance(0.5)) out.push(shard(x + near(90), y + near(60), rnd.range(6, 10), h + near(1.4), rnd.seed(), T));
         return;
       }
     } else if (!far) {
@@ -285,15 +380,15 @@ export class DebrisScene extends OpenScene<DebrisKind> {
       for (let k = rnd.int(1, 3); k > 0; k--) {
         const [px, py] = along(rnd.range(-150, 150), rnd.range(46, 84) * (rnd.chance(0.5) ? 1 : -1));
         const r = rnd.range(5, 10);
-        out.push(furrow(px, py, r * 2.4, h), shard(px, py, r, h + near(1), rnd.seed()));
+        out.push(furrow(px, py, r * 2.4, h), shard(px, py, r, h + near(1), rnd.seed(), T));
       }
     }
     switch (kind) {
       case 'plate': {
         // 큰 외피 판: 짧은 고랑 끝에 비스듬히 박혀 있다
         const r = rnd.range(26, 38);
-        out.push(scorch(x, y, r * 2.1, rnd.seed(), 0.62), furrow(x, y, rnd.range(46, 74), h), plate(x, y, r, h + Math.PI / 2 + near(0.5), rnd.seed()));
-        out.push(shard(x + near(60), y + near(40), rnd.range(9, 15), h + near(1.2), rnd.seed()), rubble(x, y, 50, 30, rnd.seed(), soil));
+        out.push(scorch(x, y, r * 2.1, rnd.seed(), 0.62), furrow(x, y, rnd.range(46, 74), h), plate(x, y, r, h + Math.PI / 2 + near(0.5), rnd.seed(), T));
+        out.push(shard(x + near(60), y + near(40), rnd.range(9, 15), h + near(1.2), rnd.seed(), T), rubble(x, y, 50, 30, rnd.seed(), soil));
         if (rnd.chance(0.4)) out.push(...fire(x + near(26), y + near(18), 44, rnd.seed()));
         else if (rnd.chance(0.6)) out.push(ooze(x + near(14), y + near(10), 54, DEBRIS.cool, rnd.seed()));
         break;
@@ -304,7 +399,7 @@ export class DebrisScene extends OpenScene<DebrisKind> {
         for (let k = 0; k < n; k++) {
           const [px, py] = along(rnd.range(-120, 120), near(34));
           const r = rnd.range(6, 13);
-          out.push(furrow(px, py, r * 2.2, h), shard(px, py, r, h + near(0.9), rnd.seed()));
+          out.push(furrow(px, py, r * 2.2, h), shard(px, py, r, h + near(0.9), rnd.seed(), T));
         }
         for (const u of [-70, 0, 70]) out.push(rubble(...along(u, 0), 40, 14, rnd.seed(), soil));
         if (rnd.chance(0.3)) out.push(...fire(...along(near(80), near(20)), 40, rnd.seed()));
@@ -312,25 +407,37 @@ export class DebrisScene extends OpenScene<DebrisKind> {
       }
       case 'cooling':
         // 아직 식지 않은 조각 무더기: 푸른 빛이 고여 있다
-        for (let k = 0; k < 3; k++) out.push(shard(x + near(30), y + near(22), rnd.range(12, 20), h + near(1.5), rnd.seed()));
-        out.push(scorch(x, y, 60, rnd.seed(), 0.6), ooze(x, y, 66, DEBRIS.cool, rnd.seed()), specks(x, y, 44, 16, rnd.seed(), [0x2f5266, 0x3d6a82, PROP.hullLight]));
+        for (let k = 0; k < 3; k++) out.push(shard(x + near(30), y + near(22), rnd.range(12, 20), h + near(1.5), rnd.seed(), T));
+        out.push(scorch(x, y, 60, rnd.seed(), 0.6), ooze(x, y, 66, DEBRIS.cool, rnd.seed()), specks(x, y, 44, 16, rnd.seed(), [0x2f5266, 0x3d6a82, T[2]]));
         break;
       case 'crate': {
         // 놈들이 거두다 만 자리: 수거 상자 둘, 곁에 모아 둔 조각, 끌고 간 자국
         const a = near(0.5);
         out.push(stain(x, y, 60, rnd.seed(), 0.82), crate(x - 12, y, a, rnd.seed()), crate(x + 14, y + 6, a + 0.4, rnd.seed()));
-        out.push(shard(x + near(14), y - 22, rnd.range(8, 12), near(3), rnd.seed()), shard(x + 30, y - 12, rnd.range(7, 10), near(3), rnd.seed()));
+        out.push(shard(x + near(14), y - 22, rnd.range(8, 12), near(3), rnd.seed(), T), shard(x + 30, y - 12, rnd.range(7, 10), near(3), rnd.seed(), T));
         out.push({ kind: 'drag', x, y: y + 26, r: 70, z: 0, draw: (b) => { for (const dv of [0, 5]) b.line(x - 60, y + 22 + dv, x + 4, y + 8 + dv, CRASH.dirt[0], 0.8); } });
         out.push(ooze(x, y, 38, 'bio', rnd.seed()));
         break;
       }
       case 'blaze':
-        out.push(scorch(x, y, 92, rnd.seed(), 0.58), shard(x, y, rnd.range(14, 22), h + near(1), rnd.seed()));
+        out.push(scorch(x, y, 92, rnd.seed(), 0.58), shard(x, y, rnd.range(14, 22), h + near(1), rnd.seed(), T));
         for (let k = 0; k < 2; k++) out.push(...fire(x + near(34), y + near(24), 48, rnd.seed()));
         for (let k = 0; k < 4; k++) out.push(stump(x + near(70), y + near(50), rnd.range(3, 6), rnd.seed()));
         break;
+      case 'chunk': {
+        // 큰 토막: 날아온 쪽으로 긴 고랑을 내고 멈췄다. 등급의 윤곽이 남아 있다
+        const cls = this.site.ufoClass;
+        const which = rnd.int(0, chunkKinds(cls) - 1);
+        const r = chunkRadius(cls, which);
+        out.push(scorch(x, y, Math.min(120, r * 1.1), rnd.seed(), 0.6), furrow(x, y, Math.min(110, r * 1.3), h, 1.8), hullChunk(cls, which, x, y, h + near(1.3), rnd.seed()));
+        out.push(rubble(x, y, r * 0.9, 34, rnd.seed(), soil));
+        for (let k = 0; k < 2; k++) out.push(shard(...along(near(r), (r * 0.7 + rnd.range(8, 26)) * (k ? 1 : -1)), rnd.range(8, 14), h + near(1.2), rnd.seed(), T));
+        if (rnd.chance(0.45)) out.push(...fire(...along(-r * 0.5, near(r * 0.4)), 46, rnd.seed()));
+        else if (rnd.chance(0.5)) out.push(ooze(...along(r * 0.3, near(r * 0.4)), 56, DEBRIS.cool, rnd.seed()));
+        break;
+      }
       case 'pit':
-        out.push(crater(x, y, rnd.range(26, 40), rnd.seed(), CRASH.dirt[1]), shard(x + 2, y - 2, rnd.range(11, 16), h + near(1.2), rnd.seed()), rubble(x, y, 62, 30, rnd.seed(), [CRASH.dirt[2], PROP.hull]));
+        out.push(crater(x, y, rnd.range(26, 40), rnd.seed(), CRASH.dirt[1]), shard(x + 2, y - 2, rnd.range(11, 16), h + near(1.2), rnd.seed(), T), rubble(x, y, 62, 30, rnd.seed(), [CRASH.dirt[2], T[1]]));
         break;
       case 'burnt':
         out.push(scorch(x, y, 80, rnd.seed(), 0.62));
@@ -343,34 +450,48 @@ export class DebrisScene extends OpenScene<DebrisKind> {
   }
 }
 
+/** 등급을 모를 때의 외피 색 */
+const HULL_TONES: Tones = [PROP.hullDark, PROP.hull, PROP.hullLight];
+
+/** 자국 곁에서 진행 방향으로 꺾여 누운 나무: 밑동은 그루터기로 남고 줄기 끝에 잎 무더기가 눌려 있다 */
+function felled(x: number, y: number, ang: number, len: number, rnd: Rand): Feature[] {
+  const c = Math.cos(ang);
+  const n = Math.sin(ang);
+  const out: Feature[] = [stump(x - c * 4, y - n * 4, rnd.range(4, 6), rnd.seed()), log(x + c * len * 0.5, y + n * len * 0.5, ang, len, rnd.seed())];
+  for (let k = 0; k < 3; k++) out.push(shrub(x + c * len * (0.78 + k * 0.12) + rnd.range(-7, 7), y + n * len * (0.78 + k * 0.12) + rnd.range(-7, 7), rnd.range(6, 10), rnd.seed(), k === 1 ? 0x2a2a21 : 0x27321f));
+  return out;
+}
+
 /** 조각이 박히며 낸 짧은 고랑: (x, y) 에서 끝나고 날아온 쪽으로 좁아진다 */
-function furrow(x: number, y: number, len: number, heading: number): Feature {
+function furrow(x: number, y: number, len: number, heading: number, wide = 1): Feature {
   const cx = x - Math.cos(heading) * len * 0.5;
   const cy = y - Math.sin(heading) * len * 0.5;
   return {
-    kind: 'furrow', x: cx, y: cy, r: len * 0.6 + 8, z: 0,
-    draw: (b) => b.stamp(cx, cy, heading, len * 0.5, 9, (u, v) => {
-      const w = 1.5 + 5.5 * ((u + len * 0.5) / len);
+    kind: 'furrow', x: cx, y: cy, r: len * 0.6 + 8 * wide, z: 0,
+    draw: (b) => b.stamp(cx, cy, heading, len * 0.5, 9 * wide, (u, v) => {
+      const w = (1.5 + 5.5 * ((u + len * 0.5) / len)) * wide;
       return Math.abs(v) < w * 0.55 ? CRASH.ash[0] : Math.abs(v) < w ? (v < 0 ? CRASH.dirt[0] : CRASH.dirt[2]) : SKIP;
     }),
   };
 }
 
 /** 큰 외피 판: 휘어진 선체 가장자리 한 토막. 갈비뼈 같은 골과 깨진 양 끝이 보이고 한쪽이 흙에 묻혔다 */
-function plate(x: number, y: number, r: number, ang: number, seed: number): Feature {
+function plate(x: number, y: number, r: number, ang: number, seed: number, tone: Tones = HULL_TONES): Feature {
   const bow = (u: number): number => (u / r) * (u / r) * r * 0.34;
   const inside = (u: number, v: number): boolean => Math.abs(v - bow(u)) < r * 0.27 * (1 - 0.45 * (u / r) * (u / r)) && Math.abs(u) < r * (0.78 + 0.22 * vnoise(v / 4 + 30, u > 0 ? 0.5 : 4.5, seed));
   return {
     kind: 'plate', x, y, r: r * 1.2 + 6, z: 2,
+    // 적 탄을 막는다 (몸은 지나간다)
+    solids: () => [{ kind: 'hull', x: x + Math.sin(ang) * -r * 0.1, y: y + Math.cos(ang) * r * 0.1, w: r * 1.4, h: r * 0.42, angle: ang }],
     draw: (b) => {
       b.shade(x + 2, y + 4, ang, r, r * 0.7, (u, v) => (inside(u, v) ? 0.56 : 1));
       b.stamp(x, y, ang, r, r * 0.7, (u, v) => {
         if (!inside(u, v)) return SKIP;
         const t = (v - bow(u)) / (r * 0.27);
-        if (vnoise((u + 300) / 6, (v + 300) / 6, seed) > 0.8) return PROP.hullDark;
-        if (t < -0.55) return tint(PROP.hullLight, 1.12);
-        if (mod(Math.floor(u), 9) === 0) return PROP.hullDark;
-        return t > 0.45 ? tint(PROP.hull, 0.74) : t < -0.1 ? PROP.hullLight : PROP.hull;
+        if (vnoise((u + 300) / 6, (v + 300) / 6, seed) > 0.8) return tone[0];
+        if (t < -0.55) return tint(tone[2], 1.12);
+        if (mod(Math.floor(u), 9) === 0) return tone[0];
+        return t > 0.45 ? tint(tone[1], 0.74) : t < -0.1 ? tone[2] : tone[1];
       });
       // 묻힌 끝을 덮은 흙
       b.stamp(x + Math.cos(ang) * r * 0.78, y + Math.sin(ang) * r * 0.78 + 3, 0, r * 0.4, r * 0.24, (u, v) => (Math.hypot(u / 0.4, v / 0.24) > r + (vnoise(u / 3 + 9, v / 3, seed) - 0.5) * r * 0.5 ? SKIP : v < -1 ? CRASH.dirt[2] : CRASH.dirt[0]));
@@ -396,13 +517,13 @@ function crate(x: number, y: number, ang: number, seed: number): Feature {
   };
 }
 
-function shard(x: number, y: number, r: number, ang: number, seed: number): Feature {
+function shard(x: number, y: number, r: number, ang: number, seed: number, t: Tones = HULL_TONES): Feature {
   return {
     kind: 'shard', x, y, r: r + 4, z: 2,
     draw: (b) => {
       const inside = (u: number, v: number): boolean => Math.abs(v) < (r * 0.55 * (u + r)) / (2 * r) + 1 && u < r * (0.5 + 0.5 * vnoise(v / 5 + 40, 0.5, seed));
       b.shade(x + 1, y + 3, ang, r, r * 0.6, (u, v) => (inside(u, v) ? 0.6 : 1));
-      b.stamp(x, y, ang, r, r * 0.6, (u, v) => (!inside(u, v) ? SKIP : Math.abs(v) < 0.8 || mod(Math.floor(u), 10) === 0 ? PROP.hullDark : v < 0 ? PROP.hullLight : PROP.hull));
+      b.stamp(x, y, ang, r, r * 0.6, (u, v) => (!inside(u, v) ? SKIP : Math.abs(v) < 0.8 || mod(Math.floor(u), 10) === 0 ? t[0] : v < 0 ? t[2] : t[1]));
     },
   };
 }
