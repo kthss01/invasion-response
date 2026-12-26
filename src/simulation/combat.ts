@@ -125,6 +125,6 @@ export function damageEnemy(state: RunState, enemy: Enemy, amount: number, owner
   if (owner === DROPSHIP_GUNNER) return true; // 엄호 사격의 처치는 보상이 없다: 수송기를 오래 세워 두고 재료를 벌 수 없게 한다
   // 경험치 보석 대신 처치 전리품 (결정 26·27). 경험치는 미션 후 메타가 대원별 처치 수로 계산한다.
   dropLoot(state, enemy, explosive);
-  if (state.shift) onShiftKill(state, enemy, owner); // 뱀서 전환: 경험치 조각·전술
+  if (state.shift) onShiftKill(state, enemy); // 뱀서 전환: 경험치 조각·전술
   return true;
 }

@@ -95,16 +95,53 @@ describe('전장 효과', () => {
   it('한꺼번에 많이 터지고 주워도 동시 연출 수가 상한을 넘지 않고, 시간이 지나면 비워진다', () => {
     const combat = new CombatFx();
     const fx = new ShiftFx(combat.kit, combat.callouts);
-    const ev: GameEvent[] = [{ type: 'squadLevelUp', level: 3, x: 0, y: 0 }];
-    for (let i = 0; i < 200; i++) ev.push({ type: 'tacticBlast', x: i, y: 0, radius: 90, src: 'chain' }, { type: 'tacticArc', points: [0, 0, i, 40] }, { type: 'tacticBeam', x: 0, y: 0, x2: i, y2: 90, width: 40 }, { type: 'shardPicked', x: i, y: 0, value: 1, index: 0 });
+    const ev: GameEvent[] = [{ type: 'squadLevelUp', level: 3, x: 0, y: 0 }, { type: 'tacticCombo', id: 'saturation', x: 0, y: 0 }];
+    for (let i = 0; i < 200; i++) {
+      ev.push(
+        { type: 'tacticBlast', x: i, y: 0, radius: 90, src: i % 2 ? 'shell' : 'bomb' },
+        { type: 'tacticBlast', x: i, y: 0, radius: 40, src: i % 2 ? 'droneShell' : 'chain' },
+        { type: 'tacticBeam', x: 0, y: 0, x2: i, y2: 90, width: i % 2 ? 5 : 14, tx: i, ty: 40 },
+        { type: 'tacticFan', x: 0, y: 0, angle: i, half: i % 2 ? 0.42 : Math.PI, length: 290 },
+        { type: 'tacticStrafe', x: 0, y: 0, dirX: 1, dirY: 0, length: 980, width: 38, delay: 0.35, sec: 0.65 },
+        { type: 'droneShot', x: 0, y: 0, x2: i, y2: 40, drone: i % 3 },
+        { type: 'pulse', x: 0, y: 0, radius: 130 },
+        { type: 'shardPicked', x: i, y: 0, value: 1, index: 0 },
+      );
+    }
     fx.handle(ev);
-    expect(fx.counts()).toMatchObject({ level: 1, blasts: 36 });
-    expect(fx.counts().arcs).toBeLessThanOrEqual(24);
-    expect(fx.counts().beams).toBeLessThanOrEqual(24);
-    expect(fx.counts().motes).toBeLessThanOrEqual(60);
+    const c = fx.counts();
+    expect(c).toMatchObject({ level: 1, combo: 1, blasts: 36 });
+    for (const [key, max] of [['pops', 24], ['waves', 8], ['beams', 12], ['fans', 6], ['strafes', 8], ['tracers', 12], ['motes', 60]] as const) {
+      expect(c[key], key).toBeGreaterThan(0);
+      expect(c[key], key).toBeLessThanOrEqual(max);
+    }
+    expect(combat.kit.counts().decals).toBeLessThanOrEqual(fxLimits().decals);
     for (let i = 0; i < 120; i++) fx.update(1 / 60);
     // 분대 스킬과 지휘 명령의 연출 수가 더해졌다 (18 문서): 전술 쪽 값은 그대로다
-    expect(fx.counts()).toMatchObject({ level: 0, blasts: 0, waves: 0, motes: 0, arcs: 0, beams: 0 });
+    expect(fx.counts()).toMatchObject({ level: 0, combo: 0, blasts: 0, pops: 0, waves: 0, motes: 0, beams: 0, fans: 0, strafes: 0, tracers: 0 });
+    expect(Object.values(fx.counts()).every((n) => n === 0)).toBe(true);
+  });
+
+  it('맵의 물건: 줍고 여는 연출이 상한 안에서 뜨고, 시간이 지나면 비워진다', () => {
+    const combat = new CombatFx();
+    const fx = new ShiftFx(combat.kit, combat.callouts);
+    const ev: GameEvent[] = [];
+    for (let i = 0; i < 30; i++) {
+      ev.push(
+        { type: 'propBroken', x: i, y: 0, look: i % 2 ? 0 : 1 },
+        { type: 'supplyPicked', kind: (['beacon', 'medkit', 'ammo', 'radio'] as const)[i % 4], x: i, y: 0, index: 0 },
+        { type: 'airdropCalled', x: i, y: 0, indoor: i % 2 === 0 },
+        { type: 'airdropLanded', x: i, y: 0 },
+        { type: 'supplyOpened', x: i, y: 0, gains: [{ id: 'barrage', rank: 1 }, { id: 'pierce', rank: 2 }, { id: 'barrage', rank: 2 }] },
+      );
+    }
+    fx.handle(ev);
+    const c = fx.counts();
+    for (const [key, max] of [['supplyNotes', 10], ['supplyPings', 10], ['supplyBursts', 3], ['supplyLeaves', 3]] as const) {
+      expect(c[key], key).toBeGreaterThan(0);
+      expect(c[key], key).toBeLessThanOrEqual(max);
+    }
+    for (let i = 0; i < 240; i++) fx.update(1 / 60);
     expect(Object.values(fx.counts()).every((n) => n === 0)).toBe(true);
   });
 

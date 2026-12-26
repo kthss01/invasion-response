@@ -303,7 +303,7 @@ export class Renderer {
     for (const ev of events) {
       switch (ev.type) {
         case 'pulse':
-          this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 });
+          if (!this.shift.on) this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 }); // 뱀서 전환에서는 충격 수류탄의 폭압 고리가 대신한다 (shiftFx.ts)
           break;
         case 'enemyKilled':
           this.aliens.noteKill(ev.kind, ev.x, ev.y); // 쓰러지는 동작 (파편·얼룩은 fx/). 응답회는 무릎을 꿇고 연막 속으로 사라진다
@@ -734,6 +734,10 @@ export class Renderer {
     const blades = orbitBladePositions(state);
     if (blades.length === 0) return;
     const ctx = this.ctx;
+    if (state.shift) {
+      this.shift.drawDrones(ctx, state, blades, time); // 무장 드론: 쏘는 쪽을 보는 쿼드콥터 (shift/tacticFx.ts)
+      return;
+    }
     const r = state.balance.weapons.orbit.bladeRadius;
     ctx.strokeStyle = 'rgba(159, 227, 255, 0.15)';
     ctx.lineWidth = 1;

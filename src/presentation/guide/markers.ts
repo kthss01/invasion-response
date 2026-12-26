@@ -5,6 +5,7 @@ import { assertNever } from '../../content/chapters';
 import { CIVILIAN_NAME, ELITE_NAME } from '../../content/campaignText';
 import { LOOT_COLORS, OBJECTIVE_COLORS, lootKindOf } from '../../content/visuals';
 import { COVERT_AGENT_NAME } from '../../content/covertMissions';
+import { SUPPLIES } from '../../content/fieldSupply';
 import type { CovertObjectiveState } from '../../simulation/covert';
 import { activeRelay } from '../../simulation/covert/defend';
 import { coreExposed } from '../../simulation/defuse';
@@ -34,7 +35,11 @@ export type MarkerKind =
   | 'commander'
   | 'downed'
   | 'gel'
-  | 'loot';
+  | 'loot'
+  | 'crate'
+  | 'radio'
+  | 'supply'
+  | 'prop';
 
 /**
  * 화살표에서의 역할. target = 지금 갈 곳 후보(가장 가까운 것이 큰 화살표), side = 작은 화살표,
@@ -78,6 +83,10 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
   downed: '#ff6668',
   gel: LOOT_COLORS.gel,
   loot: LOOT_COLORS.sample,
+  crate: '#ffc65a',
+  radio: '#ff7a4a',
+  supply: '#9fd66a',
+  prop: '#a89a78',
 };
 
 /** 미니맵 범례 이름 */
@@ -102,6 +111,10 @@ export const MARKER_NAMES: Record<MarkerKind, string> = {
   downed: '쓰러진 대원',
   gel: '공생 겔 통',
   loot: '전리품',
+  crate: SUPPLIES.airdrop.name,
+  radio: SUPPLIES.radio.name,
+  supply: '보급품',
+  prop: '군용 물건',
 };
 
 /** 작전 목표·후송 지점·보스·쓰러진 대원. 매 프레임 불러도 될 만큼 가볍다 (적 목록을 훑지 않는다) */
@@ -195,6 +208,10 @@ export function objectiveMarkers(state: RunState): MapMarker[] {
     const sec = Math.ceil(c.left * state.balance.run.fixedDt);
     out.push({ kind: 'gel', x: c.x, y: c.y, label: `겔 ${sec}초`, guide: 'side', urgent: sec <= 10 });
   }
+  // 보급 상자와 폭격 요청 무전기 (19 문서 5.2절): 목표가 아니라 덤이므로 작은 화살표다. 나머지 물건은 미니맵에만 나온다
+  const supply = state.shift?.supply;
+  for (const d of supply?.drops ?? []) out.push({ kind: 'crate', x: d.x, y: d.y, label: SUPPLIES.airdrop.name, guide: 'side' });
+  for (const i of supply?.items ?? []) if (i.kind === 'radio') out.push({ kind: 'radio', x: i.x, y: i.y, label: SUPPLIES.radio.name, guide: 'side' });
   for (const s of state.squad) if (s.state === 'downed') out.push({ kind: 'downed', x: s.x, y: s.y, label: s.nickname ?? s.name, guide: 'side', urgent: !s.stabilized });
   return out;
 }
@@ -229,6 +246,8 @@ export function fieldMarkers(state: RunState): MapMarker[] {
     const kind = d.alive && seen(d.x, d.y) ? lootKindOf(d.key) : null;
     if (kind) out.push({ kind: 'loot', x: d.x, y: d.y, label: MARKER_NAMES.loot, guide: 'none', color: LOOT_COLORS[kind] });
   }
+  for (const i of state.shift?.supply.items ?? []) if (i.kind !== 'radio' && seen(i.x, i.y)) out.push({ kind: 'supply', x: i.x, y: i.y, label: SUPPLIES[i.kind].name, guide: 'none' });
+  for (const q of state.shift?.supply.props ?? []) if (seen(q.x, q.y)) out.push({ kind: 'prop', x: q.x, y: q.y, label: MARKER_NAMES.prop, guide: 'none' });
   const leader = state.objective.kind === 'raid' ? state.objective.leader : null;
   for (const e of state.enemies) {
     if (e.alive && e.commander && e !== leader && seen(e.x, e.y)) out.push({ kind: 'commander', x: e.x, y: e.y, label: MARKER_NAMES.commander, guide: 'none' });

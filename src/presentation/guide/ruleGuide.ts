@@ -3,7 +3,7 @@
 // 규칙이 켜진 뒤 처음 하는 캠페인 작전에서 한 번씩 나온다 (진행 중이던 캠페인도). 첫 스토리 작전은 새 캠페인이므로 다시 알린다.
 import { GEAR_GUIDE, GEAR_IDS } from '../../content/gearGuide';
 import { findItem } from '../../content/items';
-import { SHIFT } from '../../content/survivorShift';
+import { TACTIC_MAX_RANK } from '../../content/survivorShift';
 import { distSq } from '../../core/math';
 import { eased } from '../../simulation/healthCells';
 import { itemSlots } from '../../simulation/items';
@@ -38,9 +38,9 @@ function guideText(id: RuleId, state: RunState): string {
   const rest = eased(state) ? c.ease : c.breather;
   switch (id) {
     case 'level':
-      return `본부: 놈들이 떨어뜨린 조각을 주워라. 분대 레벨이 오르고, ${SHIFT.level.tacticEvery}레벨마다 전술 하나를 고른다.`;
+      return `본부: 놈들이 떨어뜨린 조각을 주워라. 분대 레벨이 오르면 지원 화기나 강화를 하나 고른다.`;
     case 'tactic':
-      return '본부: 고른 전술은 이번 작전에서만 쓴다. 같은 전술을 다시 고르면 더 강해진다.';
+      return `본부: 고른 것은 이번 작전에서만 쓴다. ${TACTIC_MAX_RANK}단계 지원 화기는 짝 강화를 갖추면 진화한다.`;
     case 'cell':
       return '본부: 대원은 한 번 맞을 때마다 체력 칸을 잃는다. 맞은 직후에는 잠깐 무적이니 그 틈에 빠져나와라.';
     case 'shield':

@@ -1,20 +1,22 @@
-// 뱀서 전환: 분대 레벨, 경험치 조각, 전술 (docs/design/15-survivor-shift.md, 결정 79·100).
+// 뱀서 전환: 분대 레벨, 경험치 조각, 강화, 고르기 (docs/design/15-survivor-shift.md, 19-modern-squad-combat.md 5절, 결정 79·100·113).
 // RunLaunch.survivorShift 가 있는 런에서만 state.shift 가 생긴다. 없으면 이 파일의 함수는 아무것도 바꾸지 않는다.
 // 분대 레벨은 전투마다 1에서 시작하고 런과 함께 사라진다. 대원별 경험치·계급·저장 형식과 섞지 않는다.
-// 광역 전술(포격·번개·지뢰 등)과 조합은 shiftTactics.ts 에 있다. 드론과 충격파는 초기 버전의 장치 코드(weapons.ts updateOrbit·updatePulse)를 단계만 올려 다시 쓴다.
+// 지원 화기와 진화는 shiftTactics.ts, 맵에서 줍는 물건은 fieldSupply.ts 에 있다.
 import type { Balance } from '../content/balance';
 import type { ChapterDef } from '../content/chapters';
 import { squadPerks } from '../content/squadLevels';
 import { findSquadSpecialty } from '../content/squadSpecialties';
-import { COMBO_IDS, COMBOS, combosOf, SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, TACTICS, type ComboId, type TacticId } from '../content/survivorShift';
+import { COMBO_IDS, COMBOS, combosOf, SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, tacticKind, TACTICS, type ComboId, type TacticId, type TacticKind } from '../content/survivorShift';
 import { distSq } from '../core/math';
 import { Rng } from '../core/rng';
 import type { RunLaunch } from '../squad/contract';
 import { enemyFx } from './abilities';
 import { damageEnemy } from './combat';
+import { createSupply, onEliteDown, recoveryMul, updateSupply, type SupplyRun } from './fieldSupply';
+import { SUPPLY } from '../content/fieldSupply';
 import { healShare } from './healthCells';
 import { expectedHorde, hordeRateMul, hordeScale } from './shiftHorde';
-import { comboOn, createTacticField, updateTactics, type TacticField } from './shiftTactics';
+import { comboOn, createTacticField, fitDevices, updateTactics, type TacticField } from './shiftTactics';
 import { nearestActiveSoldier } from './squad';
 import { onSkillLevelUp } from './squadSkill';
 import type { Enemy, RunState, Soldier } from './state';
@@ -32,6 +34,8 @@ export interface ShiftShard {
   tick: number;
   /** 끌려오는 중 */
   pulled: boolean;
+  /** 회수 신호기에 끌려오기 시작한 뒤 지난 시간(초). 갈수록 빨라진다 */
+  rush?: number;
 }
 
 /** 뱀서 전환 진행 상태 (표시층은 읽기만 한다) */
@@ -48,7 +52,7 @@ export interface ShiftRun {
   choices: TacticId[];
   /** 고른 기록 (순서대로) */
   picks: { tick: number; id: TacticId; rank: number }[];
-  /** 켜진 조합 (켜진 순서대로) */
+  /** 진화한 지원 화기 (진화한 순서대로) */
   combos: ComboId[];
   /** 분대의 누적 레벨로 들고 시작한 전술 (18 문서 3절). 없으면 null */
   innate: TacticId | null;
@@ -56,8 +60,10 @@ export interface ShiftRun {
   partner: TacticId | null;
   /** 전술 후보를 다시 뽑을 수 있는 남은 횟수 */
   rerolls: number;
-  /** 광역 전술이 전장에 남긴 포탄·지뢰·미사일·덫 (shiftTactics.ts) */
+  /** 지원 화기가 전장에 남긴 포탄·지뢰·미사일·불·구름 (shiftTactics.ts) */
   field: TacticField;
+  /** 맵에서 줍는 물건 (fieldSupply.ts) */
+  supply: SupplyRun;
 
   // ─── 아래는 규칙 내부용 ───
   /** 조각과 레벨을 쓰는가 (비교 측정에서만 끈다) */
@@ -77,11 +83,15 @@ export interface ShiftRun {
   stay: { x: number; y: number; sec: number };
   /** 아직 고르지 않은 전술 횟수 */
   pendingPicks: number;
-  /** 터질 차례를 기다리는 연쇄 폭발. depth = 폭발이 이어진 횟수 */
+  /** 고르는 창을 다시 열 수 있을 때까지 남은 시간(초) */
+  pickWait: number;
+  /** 대용량 탄창을 고르기 전의 탄창 크기 (대원 index 별) */
+  magazines: number[];
+  /** 터질 차례를 기다리는 지뢰의 이어 터짐 (연쇄 지뢰밭). depth = 폭발이 이어진 횟수 */
   blasts: { x: number; y: number; depth: number }[];
   /** 지금 처리 중인 폭발의 depth (0 = 폭발이 아닌 처치) */
   blastDepth: number;
-  /** 급속 장전 3단계: 대원 index 별 연사 증가 남은 시간 */
+  /** 대용량 탄창 3단계: 대원 index 별 연사 증가 남은 시간 */
   surge: number[];
   /** 조각·전술 전용 난수 (전투 난수열과 분리) */
   rng: Rng;
@@ -119,6 +129,7 @@ export function createShift(launch: RunLaunch, balance: Balance, base: Balance, 
     partner: null,
     rerolls: 0,
     field: createTacticField(),
+    supply: createSupply(seed),
     levels: opt.levels !== false,
     xpUnit,
     hordeRate: rateMul,
@@ -128,6 +139,8 @@ export function createShift(launch: RunLaunch, balance: Balance, base: Balance, 
     power: launch.squad.reduce((a, s) => a + balance.weaponTiers[s.loadout.weaponTier].damageMul, 0) / Math.max(1, launch.squad.length),
     stay: { x: 0, y: 0, sec: 0 },
     pendingPicks: 0,
+    pickWait: 0,
+    magazines: [],
     blasts: [],
     blastDepth: 0,
     surge: launch.squad.map(() => 0),
@@ -156,14 +169,20 @@ function boostLevels(shift: ShiftRun): number {
 }
 
 /** 전술의 지금 단계 값. 없으면 fallback */
-function rankValue(shift: ShiftRun, id: TacticId, values: readonly number[], fallback: number): number {
+export function rankValue(shift: ShiftRun, id: TacticId, values: readonly number[], fallback: number): number {
   const r = shift.tactics[id];
   return r > 0 ? values[r - 1] : fallback;
 }
 
-/** 분대가 주는 피해 배율 (combat.ts scaledDamage) */
+/** 분대가 주는 피해 배율: 분대 레벨과 철갑탄 (combat.ts scaledDamage) */
 export function shiftDamageMul(state: RunState): number {
-  return state.shift ? 1 + SHIFT.level.damage * boostLevels(state.shift) : 1;
+  const shift = state.shift;
+  return shift ? (1 + SHIFT.level.damage * boostLevels(shift)) * (1 + rankValue(shift, 'pierce', SHIFT.tactics.pierce.damage, 0)) : 1;
+}
+
+/** 대원이 받는 피해 배율: 방탄판 (squad.ts damageSoldier) */
+export function shiftArmorMul(state: RunState): number {
+  return state.shift ? rankValue(state.shift, 'fieldAid', SHIFT.tactics.fieldAid.damageMul, 1) : 1;
 }
 
 /** 보스가 받는 피해 배율: 분대 레벨의 피해 상승 가운데 bossShare 만 든다 (combat.ts damageEnemy) */
@@ -177,8 +196,8 @@ export function shiftBossMul(state: RunState, e: Enemy): number {
 export function shiftCooldownMul(state: RunState, s: Soldier): number {
   const shift = state.shift;
   if (!shift) return 1;
-  const surge = (shift.surge[s.index] > 0 ? rankValue(shift, 'rapidReload', SHIFT.tactics.rapidReload.surgeRate, 0) : 0) + (shift.field.gearSurge > 0 ? SHIFT.tactics.gearCycle.surgeRate : 0);
-  return 1 / (1 + SHIFT.level.fireRate * boostLevels(shift) + surge);
+  const surge = shift.surge[s.index] > 0 ? rankValue(shift, 'rapidReload', SHIFT.tactics.rapidReload.surgeRate, 0) : 0;
+  return 1 / ((1 + SHIFT.level.fireRate * boostLevels(shift)) * (1 + rankValue(shift, 'fireRate', SHIFT.tactics.fireRate.rate, 0)) * (1 + surge));
 }
 
 /** 장전 시간 배율 */
@@ -190,25 +209,26 @@ export function shiftReloadMul(state: RunState): number {
 
 /** 분대 이동 배율 */
 export function shiftMoveMul(state: RunState): number {
-  return state.shift ? 1 + SHIFT.level.move * boostLevels(state.shift) : 1;
+  const shift = state.shift;
+  return shift ? (1 + SHIFT.level.move * boostLevels(shift)) * (1 + rankValue(shift, 'mobility', SHIFT.tactics.mobility.move, 0)) : 1;
 }
 
-/** 관통탄: 주무기 탄이 더 뚫는 적 수 */
+/** 철갑탄: 주무기 탄이 더 뚫는 적 수 */
 export function shiftPierce(state: RunState): number {
   return state.shift ? rankValue(state.shift, 'pierce', SHIFT.tactics.pierce.extra, 0) : 0;
 }
 
-/** 전장 응급 3단계: 출혈이 흐르는 빠르기 */
+/** 방탄판 3단계: 출혈이 흐르는 빠르기 */
 export function shiftBleedMul(state: RunState): number {
   return state.shift ? rankValue(state.shift, 'fieldAid', SHIFT.tactics.fieldAid.bleedMul, 1) : 1;
 }
 
-/** 장전을 마쳤다: 급속 장전 3단계면 잠깐 빠르게 쏜다 */
+/** 장전을 마쳤다: 대용량 탄창 3단계면 잠깐 빠르게 쏜다 */
 export function onShiftReloaded(state: RunState, s: Soldier): void {
   if (state.shift && state.shift.tactics.rapidReload >= 3) state.shift.surge[s.index] = SHIFT.tactics.rapidReload.surgeSec;
 }
 
-/** 충격파에 맞은 적: 밀어내고, 3단계면 잠깐 멈춘다. 보스·구조물·지휘 개체는 밀리지 않는다 */
+/** 충격 수류탄에 맞은 적: 밀어내고, 3단계면 잠깐 멈춘다. 보스·구조물·지휘 개체는 밀리지 않는다 */
 export function onShiftPulse(state: RunState, e: Enemy): void {
   const shift = state.shift;
   if (!shift || !e.alive || e.kind === 'boss' || e.fixed || e.suppressed || e.elite || e.breach) return;
@@ -223,17 +243,13 @@ export function onShiftPulse(state: RunState, e: Enemy): void {
 
 // ─── 처치 → 조각 → 레벨 ───────────
 
-/** 적이 처치된 직후 (combat.ts). 조각을 떨어뜨리고 처치 때 도는 전술을 굴린다 */
-export function onShiftKill(state: RunState, e: Enemy, owner: number): void {
+/** 적이 처치된 직후 (combat.ts). 조각을 떨어뜨리고, 정예면 보급 상자를 부르고, 연쇄 지뢰밭이면 이어 터진다 */
+export function onShiftKill(state: RunState, e: Enemy): void {
   const shift = state.shift;
   if (!shift?.levels) return;
   if (e.xp > 0) dropShard(state, shift, e.x, e.y, e.xp * (e.variant === 'elite' ? 3 : 1));
-  const blast = SHIFT.tactics.chainBlast;
-  const chance = shift.field.sureBlast ? 1 : rankValue(shift, 'chainBlast', blast.chance, 0);
-  if (chance > 0 && shift.blastDepth < rankValue(shift, 'chainBlast', blast.maxDepth, 0) && shift.rng.next() < chance) shift.blasts.push({ x: e.x, y: e.y, depth: shift.blastDepth + 1 });
-  const killer = owner >= 0 ? state.squad[owner] : undefined;
-  const refund = rankValue(shift, 'rapidReload', SHIFT.tactics.rapidReload.refundChance, 0);
-  if (killer && refund > 0 && !killer.reloading && killer.ammo < killer.magazine && shift.rng.next() < refund) killer.ammo += 1;
+  if (e.variant === 'elite' || e.commander) onEliteDown(state, shift, e);
+  if (shift.field.sureBlast && shift.blastDepth < SHIFT.combos.minefield.maxDepth) shift.blasts.push({ x: e.x, y: e.y, depth: shift.blastDepth + 1 });
 }
 
 function dropShard(state: RunState, shift: ShiftRun, x: number, y: number, value: number): void {
@@ -262,7 +278,8 @@ function dropShard(state: RunState, shift: ShiftRun, x: number, y: number, value
 /** 조각을 끌어오고 줍는다. 한번 끌려오기 시작한 조각은 분대가 멀어져도 따라온다 */
 function updateShards(state: RunState, shift: ShiftRun, dt: number): void {
   const c = SHIFT.shard;
-  const magnet = c.magnet * (1 + SHIFT.level.magnet * boostLevels(shift));
+  const b = SUPPLY.beacon;
+  const magnet = c.magnet * (1 + SHIFT.level.magnet * boostLevels(shift)) * recoveryMul(shift);
   let picked = false;
   for (const g of shift.shards) {
     if (!g.alive || g.tick === state.tick) continue; // 이번 틱에 떨어진 조각은 다음 틱부터
@@ -272,7 +289,8 @@ function updateShards(state: RunState, shift: ShiftRun, dt: number): void {
     if (!g.pulled && d2 <= magnet * magnet) g.pulled = true;
     if (!g.pulled) continue;
     const d = Math.sqrt(d2);
-    const move = c.speed * dt;
+    if (g.rush !== undefined) g.rush += dt;
+    const move = (g.rush === undefined ? c.speed : Math.min(b.maxSpeed, b.speed + b.accel * g.rush)) * dt;
     if (d - move <= c.pickup) {
       g.alive = false;
       picked = true;
@@ -300,6 +318,11 @@ export function startShiftAt(state: RunState, level: number, tactics: readonly T
   for (const id of tactics) gainTactic(state, shift, id);
 }
 
+/** 이 레벨에 전술을 고르는가 */
+export function picksAt(level: number): boolean {
+  return level <= SHIFT.level.everyUntil || level % SHIFT.level.tacticEvery === 0;
+}
+
 function addShiftXp(state: RunState, shift: ShiftRun, value: number): void {
   shift.xp += value;
   while (shift.xp >= shift.xpNext) {
@@ -307,13 +330,13 @@ function addShiftXp(state: RunState, shift: ShiftRun, value: number): void {
     shift.level += 1;
     shift.xpNext = xpFor(shift);
     state.events.push({ type: 'squadLevelUp', level: shift.level, x: state.player.x, y: state.player.y });
-    if (shift.level % SHIFT.level.tacticEvery === 0) shift.pendingPicks += 1;
+    if (picksAt(shift.level)) shift.pendingPicks += 1;
     healSquad(state, rankValue(shift, 'fieldAid', SHIFT.tactics.fieldAid.healFrac, 0));
     onSkillLevelUp(state); // 전격 특기의 방전 폭풍 (18 문서)
   }
 }
 
-/** 전장 응급: 활동 중인 대원을 최대 HP 의 frac 만큼 회복한다 */
+/** 방탄판: 활동 중인 대원을 최대 HP 의 frac 만큼 회복한다 */
 function healSquad(state: RunState, frac: number): void {
   if (frac <= 0) return;
   let total = 0;
@@ -324,20 +347,21 @@ function healSquad(state: RunState, frac: number): void {
   if (total > 0) state.events.push({ type: 'tacticHeal', x: state.player.x, y: state.player.y, amount: Math.round(total) });
 }
 
-/** 연쇄 폭발: 한 틱에 정한 수만 터뜨리고 나머지는 다음 틱으로 미룬다. 무기 파편 손실은 없다 (작전당 재료를 지킨다) */
+/** 연쇄 지뢰밭: 지뢰에 쓰러진 적이 다시 터진다. 한 틱에 정한 수만 터뜨리고 나머지는 다음 틱으로 미룬다. 무기 파편 손실은 없다 (작전당 재료를 지킨다) */
 function updateBlasts(state: RunState, shift: ShiftRun): void {
   if (shift.blasts.length === 0) return;
-  const cfg = SHIFT.tactics.chainBlast;
-  const radius = rankValue(shift, 'chainBlast', cfg.radius, cfg.radius[0]);
+  const cfg = SHIFT.combos.minefield;
   const damage = Math.round(cfg.damage * shift.power * shiftDamageMul(state));
+  shift.field.sureBlast = true;
   for (const b of shift.blasts.splice(0, cfg.maxPerTick)) {
-    state.events.push({ type: 'tacticBlast', x: b.x, y: b.y, radius, src: 'chain' });
+    state.events.push({ type: 'tacticBlast', x: b.x, y: b.y, radius: cfg.radius, src: 'chain' });
     shift.blastDepth = b.depth;
-    for (const e of state.hash.query(b.x, b.y, radius, [], state.balance.boss.radius)) {
-      const rr = radius + e.radius;
+    for (const e of state.hash.query(b.x, b.y, cfg.radius, [], state.balance.boss.radius)) {
+      const rr = cfg.radius + e.radius;
       if (e.alive && distSq(b.x, b.y, e.x, e.y) < rr * rr && sees(state, b, e)) damageEnemy(state, e, damage);
     }
   }
+  shift.field.sureBlast = false;
   shift.blastDepth = 0;
 }
 
@@ -359,32 +383,43 @@ export function updateShift(state: RunState, dt: number): void {
   trackStay(state, shift, dt);
   if (!shift.levels) return;
   for (let i = 0; i < shift.surge.length; i++) if (shift.surge[i] > 0) shift.surge[i] -= dt;
+  if (shift.pickWait > 0) shift.pickWait -= dt;
   updateTactics(state, shift, dt);
   updateBlasts(state, shift);
+  updateSupply(state, shift, dt);
   updateShards(state, shift, dt);
 }
 
 // ─── 전술 고르기 ───────────
 
-/** 이 분대에 쓸모가 있는 전술인가 (장비 순환은 대기 시간이 있는 장비를 든 대원이 있어야 한다) */
-function useful(state: RunState, id: TacticId): boolean {
-  return id !== 'gearCycle' || state.squad.some((s) => Object.keys(s.itemCooldowns).length > 0);
+const ownedOf = (shift: ShiftRun, kind: TacticKind): number => TACTIC_IDS.filter((id) => shift.tactics[id] > 0 && tacticKind(id) === kind).length;
+
+/** 지금 올릴 수 있는 전술: 최고 단계가 아니고, 새것이면 그 종류의 칸이 남아 있다 */
+export function openSlot(shift: ShiftRun): TacticId[] {
+  const full = { support: ownedOf(shift, 'support') >= TACTIC_SLOTS, boost: ownedOf(shift, 'boost') >= TACTIC_SLOTS };
+  return TACTIC_IDS.filter((id) => shift.tactics[id] < TACTIC_MAX_RANK && (shift.tactics[id] > 0 || !full[tacticKind(id)]));
+}
+
+/** 한 단계 올리면 진화하는가 */
+export function completesCombo(shift: ShiftRun, id: TacticId): boolean {
+  const after = (o: TacticId): number => shift.tactics[o] + (o === id ? 1 : 0);
+  return combosOf(id).some((c) => {
+    const [weapon, boost] = COMBOS[c].pair;
+    return !shift.combos.includes(c) && after(weapon) >= TACTIC_MAX_RANK && after(boost) >= SHIFT.boostRank;
+  });
 }
 
 /**
- * 후보 뽑기. 전술 종류가 다 찼으면(TACTIC_SLOTS) 가진 전술의 단계만 나온다.
- * 가진 전술과 조합의 짝이 더 잘 나와, 고른 방향으로 빌드가 모인다. 첫 고르기에는 쓸어버리는 전술이 적어도 하나 나온다
- * (분대가 들고 시작한 전술은 고른 것으로 치지 않는다). avoid 는 다른 후보가 모자랄 때만 다시 나온다.
+ * 후보 뽑기. 종류마다 칸이 다 찼으면(TACTIC_SLOTS) 가진 것의 단계만 나온다.
+ * 진화하는 것, 가진 것, 진화의 짝이 더 잘 나와 고른 방향으로 빌드가 모인다. 고를 것이 있는 한 지원 화기와 강화가 섞여 나온다.
+ * 첫 고르기에는 쓸어버리는 지원 화기가 적어도 하나 나온다 (분대가 들고 시작한 것은 고른 것으로 치지 않는다). avoid 는 다른 후보가 모자랄 때만 다시 나온다.
  */
-function drawChoices(state: RunState, shift: ShiftRun, avoid: readonly TacticId[] = []): TacticId[] {
-  const owned = TACTIC_IDS.filter((id) => shift.tactics[id] > 0);
-  const full = owned.length >= TACTIC_SLOTS;
+function drawChoices(shift: ShiftRun, avoid: readonly TacticId[] = []): TacticId[] {
   const w = SHIFT.level.weight;
   const pool = new Map<TacticId, number>();
-  for (const id of TACTIC_IDS) {
-    if (shift.tactics[id] >= TACTIC_MAX_RANK || (shift.tactics[id] === 0 && (full || !useful(state, id)))) continue;
+  for (const id of openSlot(shift)) {
     const partner = combosOf(id).some((c) => COMBOS[c].pair.some((o) => o !== id && shift.tactics[o] > 0));
-    pool.set(id, shift.tactics[id] > 0 ? w.owned : partner ? w.partner : w.fresh);
+    pool.set(id, completesCombo(shift, id) ? w.evolve : shift.tactics[id] > 0 ? w.owned : partner ? w.partner : w.fresh);
   }
   const held = avoid.filter((id) => pool.has(id)).map((id) => [id, pool.get(id)!] as const);
   for (const [id] of held) pool.delete(id);
@@ -395,21 +430,26 @@ function drawChoices(state: RunState, shift: ShiftRun, avoid: readonly TacticId[
     pool.delete(id);
     out.push(id);
   };
-  if (owned.every((id) => id === shift.innate)) {
+  const mix = (kind: TacticKind): void => {
+    if (!out.some((id) => tacticKind(id) === kind)) take([...pool.keys()].filter((id) => tacticKind(id) === kind));
+  };
+  if (TACTIC_IDS.every((id) => shift.tactics[id] === 0 || id === shift.innate)) {
     if (shift.partner && pool.has(shift.partner)) take([shift.partner]);
     if (!out.some((id) => TACTICS[id].sweep)) take([...pool.keys()].filter((id) => TACTICS[id].sweep));
   }
+  mix('support');
+  mix('boost');
   while (out.length < SHIFT.level.choices && pool.size > 0) take([...pool.keys()]);
   if (out.length > 0) for (const [id, weight] of held) pool.set(id, weight); // 새 후보가 하나도 없으면 다시 뽑지 않는다
   while (out.length < SHIFT.level.choices && pool.size > 0) take([...pool.keys()]);
   return shift.rng.shuffle(out);
 }
 
-/** 고를 차례면 시뮬레이션을 멈추고 후보를 연다. 틱의 맨 끝(승패 판정 뒤)에 부른다 */
+/** 고를 차례면 시뮬레이션을 멈추고 후보를 연다. 틱의 맨 끝(승패 판정 뒤)에 부른다. 방금 골랐으면 pickGapSec 동안 기다려 전투가 자주 끊기지 않게 한다 */
 export function openTacticChoice(state: RunState): void {
   const shift = state.shift;
-  if (!shift || state.phase !== 'playing' || shift.pendingPicks <= 0) return;
-  const choices = drawChoices(state, shift);
+  if (!shift || state.phase !== 'playing' || shift.pendingPicks <= 0 || shift.pickWait > 0) return;
+  const choices = drawChoices(shift);
   if (choices.length === 0) {
     shift.pendingPicks = 0;
     return;
@@ -423,7 +463,7 @@ export function openTacticChoice(state: RunState): void {
 export function rerollTactics(state: RunState): boolean {
   const shift = state.shift;
   if (!shift || state.phase !== 'levelup' || shift.rerolls <= 0 || shift.choices.length === 0) return false;
-  const choices = drawChoices(state, shift, shift.choices);
+  const choices = drawChoices(shift, shift.choices);
   if (choices.length === 0) return false;
   shift.rerolls -= 1;
   shift.choices = choices;
@@ -431,17 +471,27 @@ export function rerollTactics(state: RunState): boolean {
   return true;
 }
 
-/** 전술을 한 단계 올린다 (고르기와 테스트 모드의 후반 상태가 함께 쓴다). 켜진 조합을 돌려준다 */
+/** 전술을 한 단계 올린다 (고르기와 테스트 모드의 후반 상태가 함께 쓴다). 이번에 진화한 것을 돌려준다 */
 export function gainTactic(state: RunState, shift: ShiftRun, id: TacticId): ComboId[] {
-  const rank = (shift.tactics[id] = Math.min(TACTIC_MAX_RANK, shift.tactics[id] + 1));
-  if (id === 'escortDrone') state.weaponLevels.orbit = rank;
-  if (id === 'shockwave') {
-    state.weaponLevels.pulse = rank;
-    if (rank === 1) state.weaponTimers.pulse = 0; // 고르자마자 한 번
-  }
+  shift.tactics[id] = Math.min(TACTIC_MAX_RANK, shift.tactics[id] + 1);
+  if (id === 'shockwave' && shift.tactics[id] === 1) state.weaponTimers.pulse = 0; // 고르자마자 한 번
+  if (id === 'rapidReload') growMagazines(state, shift);
   const fresh = COMBO_IDS.filter((c) => !shift.combos.includes(c) && comboOn(shift, c));
   shift.combos.push(...fresh);
+  for (const c of fresh) state.events.push({ type: 'tacticCombo', id: c, x: state.player.x, y: state.player.y });
+  fitDevices(state, shift);
   return fresh;
+}
+
+/** 대용량 탄창: 탄창이 커지고, 늘어난 만큼 바로 채워진다 */
+function growMagazines(state: RunState, shift: ShiftRun): void {
+  const mul = 1 + rankValue(shift, 'rapidReload', SHIFT.tactics.rapidReload.magazine, 0);
+  state.squad.forEach((s, i) => {
+    const base = (shift.magazines[i] ??= s.magazine);
+    const size = Math.max(base + 1, Math.round(base * mul));
+    s.ammo += Math.max(0, size - s.magazine);
+    s.magazine = size;
+  });
 }
 
 /** 후보 중 index 번째를 고른다. 고를 수 없으면 false. 남은 차례가 있으면 새 후보를 열고, 없으면 이어서 싸운다 */
@@ -450,7 +500,7 @@ export function chooseTactic(state: RunState, index: number): boolean {
   if (!shift || state.phase !== 'levelup') return false;
   const id = shift.choices[index];
   if (id === undefined) return false;
-  const combos = gainTactic(state, shift, id);
+  gainTactic(state, shift, id);
   const rank = shift.tactics[id];
   shift.picks.push({ tick: state.tick, id, rank });
   shift.pendingPicks -= 1;
@@ -458,7 +508,8 @@ export function chooseTactic(state: RunState, index: number): boolean {
   shift.choices = [];
   state.phase = 'playing';
   state.events.push({ type: 'tacticPicked', id, rank });
-  for (const c of combos) state.events.push({ type: 'tacticCombo', id: c, x: state.player.x, y: state.player.y });
-  openTacticChoice(state);
+  shift.pickWait = 0;
+  openTacticChoice(state); // 밀린 것은 이어서 고른다
+  shift.pickWait = SHIFT.level.pickGapSec;
   return true;
 }

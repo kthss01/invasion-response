@@ -1067,6 +1067,7 @@ function updateOrbit(state: RunState, dt: number): void {
   if (level <= 0) return;
   const cfg = state.balance.weapons.orbit;
   state.orbitAngle = (state.orbitAngle + cfg.angularSpeed * dt) % (Math.PI * 2);
+  if (state.shift) return; // 무장 드론은 들이받지 않고 쏜다 (shiftTactics.ts updateDrones)
   const damage = scaledDamage(state, cfg.damage[level - 1]);
   const maxR = state.balance.boss.radius;
   for (const b of orbitBladePositions(state)) {

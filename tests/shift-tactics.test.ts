@@ -1,11 +1,11 @@
-// 광역 전술과 조합 (결정 100, docs/design/15-survivor-shift.md 9절)
+// 지원 화기·강화·진화 (docs/design/19-modern-squad-combat.md 5.1절, 결정 100·113)
 import { describe, expect, it } from 'vitest';
 import { CHAPTERS } from '../src/content/chapters';
-import { COMBO_IDS, COMBOS, combosOf, SHIFT, TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, TACTICS, type TacticId } from '../src/content/survivorShift';
-import { comboHint } from '../src/presentation/shift/tacticPicker';
+import { BOOST_IDS, COMBO_IDS, COMBOS, combosOf, SHIFT, SUPPORT_IDS, TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, tacticKind, TACTICS, type TacticId } from '../src/content/survivorShift';
+import { comboHint, evoRows } from '../src/presentation/shift/tacticPicker';
 import { damageEnemy } from '../src/simulation/combat';
 import { storyLaunch } from '../src/simulation/launch';
-import { chooseTactic, gainTactic, openTacticChoice, startShiftAt } from '../src/simulation/shift';
+import { chooseTactic, completesCombo, gainTactic, openTacticChoice, shiftArmorMul, shiftDamageMul, startShiftAt } from '../src/simulation/shift';
 import { comboOn, crowdSpots } from '../src/simulation/shiftTactics';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { createRunState, type GameEvent, type RunState } from '../src/simulation/state';
@@ -42,34 +42,65 @@ const tough = (s: RunState, x: number, y: number) => {
 const at = (s: RunState, dx: number, dy: number): [number, number] => [s.player.x + dx, s.player.y + dy];
 
 describe('고르기 후보', () => {
-  it('첫 고르기에는 쓸어버리는 전술이 적어도 하나 있고, 장비가 없으면 장비 순환은 나오지 않는다', () => {
+  const offer = (s: ShiftState) => {
+    s.shift.pendingPicks += 1;
+    s.shift.pickWait = 0;
+    openTacticChoice(s);
+    return s.shift.choices;
+  };
+
+  it('첫 고르기에는 쓸어버리는 지원 화기가 적어도 하나 있다', () => {
     for (let seed = 1; seed <= 60; seed++) {
-      const launch = { ...storyLaunch(CHAPTERS[0], seed, [soldier()], 4), survivorShift: {} };
-      const s = createRunState(seed, quietBalance(), launch) as ShiftState;
-      s.shift.pendingPicks = 1;
-      openTacticChoice(s);
-      expect(s.shift.choices).toHaveLength(3);
+      const s = createRunState(seed, quietBalance(), { ...storyLaunch(CHAPTERS[0], seed, [soldier()], 4), survivorShift: {} }) as ShiftState;
+      expect(offer(s)).toHaveLength(3);
       expect(s.shift.choices.some((id) => TACTICS[id].sweep)).toBe(true);
-      expect(s.shift.choices).not.toContain('gearCycle');
     }
   });
 
-  it('여섯 종류를 가지면 가진 전술의 단계만 나오고, 모두 올리면 더 묻지 않는다', () => {
+  it('칸이 비어 있으면 지원 화기와 강화가 함께 나온다', () => {
+    const s = quiet();
+    gain(s, 'barrage');
+    for (let i = 0; i < 6; i++) {
+      expect(new Set(offer(s).map(tacticKind)).size).toBe(2);
+      chooseTactic(s, 0);
+    }
+  });
+
+  it('지원 화기와 강화를 여섯 종류씩 가지면 가진 것의 단계만 나오고, 모두 올리면 더 묻지 않는다', () => {
     const s = quiet();
     s.shift.pendingPicks = 100;
     openTacticChoice(s);
     let picks = 0;
     while (s.phase === 'levelup') {
-      const owned = TACTIC_IDS.filter((id) => s.shift.tactics[id] > 0);
-      if (owned.length >= TACTIC_SLOTS) for (const id of s.shift.choices) expect(owned).toContain(id);
+      for (const ids of [SUPPORT_IDS, BOOST_IDS] as (readonly TacticId[])[]) {
+        const owned = ids.filter((id) => s.shift.tactics[id] > 0);
+        expect(owned.length).toBeLessThanOrEqual(TACTIC_SLOTS);
+        if (owned.length === TACTIC_SLOTS) for (const id of s.shift.choices.filter((c) => ids.includes(c))) expect(owned).toContain(id);
+      }
       expect(chooseTactic(s, 0)).toBe(true);
       picks++;
     }
-    expect(picks).toBe(TACTIC_SLOTS * TACTIC_MAX_RANK);
+    expect(picks).toBe(TACTIC_SLOTS * TACTIC_MAX_RANK * 2);
+  });
+
+  it('창과 창 사이에는 간격이 있고, 밀린 고르기는 다음 창에서 이어서 한다', () => {
+    const s = quiet();
+    offer(s);
+    chooseTactic(s, 0);
+    expect(s.phase).toBe('playing');
+    s.shift.pendingPicks = 2;
+    play(s, SHIFT.level.pickGapSec - 1);
+    expect([s.phase, s.shift.pendingPicks]).toEqual(['playing', 2]);
+    play(s, 1.2);
+    expect(s.phase).toBe('levelup');
+    chooseTactic(s, 0);
+    expect(s.phase).toBe('levelup');
+    chooseTactic(s, 0);
+    expect(s.phase).toBe('playing');
   });
 });
 
-describe('광역 전술', () => {
+describe('지원 화기', () => {
   it('여러 전술을 갖춘 런도 같은 시드면 같은 결과다', () => {
     const once = () => {
       const s = createRunState(3, BALANCE, { ...storyLaunch(CHAPTERS[0], 3, ['assault', 'heavy', 'sniper', 'support'].map((c, i) => soldier({ id: `t${i}`, classId: c as ClassId })), 7), survivorShift: {} }) as ShiftState;
@@ -94,7 +125,7 @@ describe('광역 전술', () => {
     expect(spot.x).toBeGreaterThan(s.player.x + 200);
   });
 
-  it.each(['barrage', 'flameRing', 'arcBolt', 'lanceBeam', 'seekers', 'gravityWell', 'jointFire'] as TacticId[])('%s: 서 있어도 가까운 적에게 피해를 준다', (id) => {
+  it.each(['barrage', 'flameRing', 'arcBolt', 'lanceBeam', 'seekers', 'escortDrone', 'cryoField', 'gravityWell', 'jointFire'] as TacticId[])('%s: 서 있어도 가까운 적에게 피해를 준다', (id) => {
     const s = quiet();
     gain(s, id);
     const foes = [0, 1, 2].map((i) => tough(s, ...at(s, 110 + i * 14, i * 10)));
@@ -129,7 +160,7 @@ describe('광역 전술', () => {
     expect(1e6 - foe.hp).toBeCloseTo(1000 * full, -1);
   });
 
-  it('냉각 장막: 가까운 적이 느려진다', () => {
+  it('최루 연막: 가까운 적이 느려진다', () => {
     const gone = (on: boolean) => {
       const s = quiet();
       if (on) gain(s, 'cryoField', 3);
@@ -141,7 +172,7 @@ describe('광역 전술', () => {
     expect(gone(true)).toBeLessThan(gone(false) * 0.8);
   });
 
-  it('장비 순환: 대기 시간이 더 빨리 찬다', () => {
+  it('화력 통제망: 소형 장비의 대기 시간이 더 빨리 찬다', () => {
     const left = (on: boolean) => {
       const s = quiet(['rookie'], ['grenade']);
       if (on) gain(s, 'gearCycle');
@@ -155,50 +186,115 @@ describe('광역 전술', () => {
   });
 });
 
-describe('조합', () => {
-  it('짝이 겹치지 않고, 두 전술이 모두 2단계면 한 번만 켜진다', () => {
-    const used = COMBO_IDS.flatMap((c) => [...COMBOS[c].pair]);
-    expect(new Set(used).size).toBe(used.length);
+describe('강화', () => {
+  it('철갑탄과 방탄판: 주는 피해와 받는 피해가 단계만큼 바뀐다', () => {
+    const s = quiet();
+    expect([shiftDamageMul(s), shiftArmorMul(s)]).toEqual([1, 1]);
+    gain(s, 'pierce', 2);
+    gain(s, 'fieldAid', 3);
+    expect(shiftDamageMul(s)).toBeCloseTo(1 + SHIFT.tactics.pierce.damage[1], 6);
+    expect(shiftArmorMul(s)).toBe(SHIFT.tactics.fieldAid.damageMul[2]);
+  });
+
+  it('경량 군장: 같은 시간에 더 멀리 간다', () => {
+    const far = (rank: number) => {
+      const s = quiet();
+      gain(s, 'mobility', rank);
+      play(s, 2, [1, 0]);
+      return s.player.x;
+    };
+    expect(far(3) / far(0)).toBeCloseTo(1 + SHIFT.tactics.mobility.move[2], 1);
+  });
+
+  it('대용량 탄창: 고르는 순간 탄창이 커진다', () => {
+    const s = quiet();
+    const before = s.squad[0].magazine;
+    gain(s, 'rapidReload', 2);
+    expect(s.squad[0].magazine).toBe(Math.round(before * (1 + SHIFT.tactics.rapidReload.magazine[1])));
+  });
+
+  it('고폭 장약과 화력 통제망: 폭발이 넓어지고 더 자주 나간다', () => {
+    const shots = (boosts: TacticId[]) => {
+      const s = quiet();
+      gain(s, 'barrage');
+      for (const b of boosts) gain(s, b, 3);
+      tough(s, ...at(s, 150, 0)).fixed = true;
+      const ev = play(s, 30).filter((v) => v.type === 'tacticBlast');
+      return { n: ev.length, radius: ev[0].type === 'tacticBlast' ? ev[0].radius : 0 };
+    };
+    const [a, b] = [shots([]), shots(['chainBlast', 'gearCycle'])];
+    expect(b.radius / a.radius).toBeCloseTo(1 + SHIFT.tactics.chainBlast.radius[2], 5);
+    expect(b.n).toBeGreaterThan(a.n);
+  });
+});
+
+describe('진화', () => {
+  it('지원 화기마다 하나씩이고, 최고 단계에 짝 강화가 있어야 한 번만 켜진다', () => {
+    expect(COMBO_IDS.map((c) => COMBOS[c].pair[0]).sort()).toEqual([...SUPPORT_IDS].sort());
     for (const c of COMBO_IDS) {
       const s = quiet();
-      const [a, b] = COMBOS[c].pair;
-      gain(s, a, 3);
-      gain(s, b, 1);
+      const [weapon, boost] = COMBOS[c].pair;
+      expect([tacticKind(weapon), tacticKind(boost)]).toEqual(['support', 'boost']);
+      gain(s, boost, SHIFT.boostRank);
+      gain(s, weapon, TACTIC_MAX_RANK - 1);
       expect(comboOn(s.shift, c)).toBe(false);
-      expect(gainTactic(s, s.shift, b)).toEqual([c]);
-      expect(gainTactic(s, s.shift, b)).toEqual([]);
+      expect(completesCombo(s.shift, weapon)).toBe(true);
+      expect(gainTactic(s, s.shift, weapon)).toEqual([c]);
+      expect(comboOn(s.shift, c)).toBe(true);
+      expect(gainTactic(s, s.shift, boost)).toEqual([]);
       expect(s.shift.combos).toEqual([c]);
-      expect(combosOf(a)).toEqual([c]);
+      expect(combosOf(weapon)).toEqual([c]);
     }
   });
 
-  it('연쇄 지뢰밭: 지뢰에 쓰러진 적은 반드시 터진다', () => {
+  it('연쇄 지뢰밭: 지뢰에 쓰러진 적만 다시 터진다', () => {
     const s = quiet();
-    gain(s, 'chainBlast', 2);
-    gain(s, 'mineTrail', 2);
-    s.shift.rng.next = () => 0.99;
+    gain(s, 'chainBlast');
+    gain(s, 'mineTrail', 3);
     s.shift.field.mines.push({ x: s.player.x + 300, y: s.player.y, arm: 0 });
     addEnemy(s, 'chaser', ...at(s, 300, 0)).hp = 1;
     expect(play(s, 0.2).filter((v) => v.type === 'tacticBlast').map((v) => v.src)).toEqual(['mine', 'chain']);
     const e = addEnemy(s, 'chaser', ...at(s, 300, 0));
     damageEnemy(s, e, 999);
-    expect(play(s, 0.2).some((v) => v.type === 'tacticBlast')).toBe(false); // 지뢰가 아니면 확률을 따른다
+    expect(play(s, 0.2).some((v) => v.type === 'tacticBlast')).toBe(false);
   });
 
-  it('화염 파동: 충격파 자리에 불이 남는다', () => {
-    const s = quiet();
-    gain(s, 'flameRing', 2);
-    gain(s, 'shockwave', 2);
-    play(s, 0.1);
-    expect(s.shift.field.burns).toHaveLength(1);
+  it('화염 저지선: 지나온 길에 불이 남고, 진화 전에는 남지 않는다', () => {
+    const trail = (boost: boolean) => {
+      const s = quiet();
+      gain(s, 'flameRing', 3);
+      if (boost) gain(s, 'mobility');
+      play(s, 2, [1, 0]);
+      return s.shift.field.burns.filter((b) => b.trail).length;
+    };
+    expect(trail(false)).toBe(0);
+    expect(trail(true)).toBeGreaterThan(2);
   });
 
-  it('카드 안내: 짝의 이름을 알리고, 이번에 켜지면 효과를 적는다', () => {
+  it('집중 포화: 포탄이 두 배로 떨어진다', () => {
+    const shells = (boost: boolean) => {
+      const s = quiet();
+      gain(s, 'barrage', 3);
+      if (boost) gain(s, 'chainBlast');
+      for (let i = 0; i < 24; i++) tough(s, ...at(s, 200 * Math.cos(i), 200 * Math.sin(i)));
+      return play(s, 3).filter((v) => v.type === 'tacticBlast' && v.src === 'shell').length;
+    };
+    expect(shells(true)).toBe(shells(false) * SHIFT.combos.saturation.countMul);
+  });
+
+  it('카드 안내: 짝의 이름을 알리고, 이번에 진화하면 달라지는 점을 적는다', () => {
     const s = quiet();
-    expect(comboHint(s.shift.tactics, 'fieldAid')).toBeNull();
-    expect(comboHint(s.shift.tactics, 'pierce')).toMatchObject({ done: false, text: expect.stringContaining('관통 광선') });
-    gain(s, 'pierce', 2);
-    gain(s, 'lanceBeam', 1);
+    expect(comboHint(s.shift.tactics, 'pierce')).toMatchObject({ done: false, text: expect.stringContaining('지향성 폭약') });
+    expect(comboHint(s.shift.tactics, 'lanceBeam')).toMatchObject({ done: false, text: expect.stringContaining('철갑탄') });
+    gain(s, 'pierce', 1);
+    gain(s, 'lanceBeam', 2);
     expect(comboHint(s.shift.tactics, 'lanceBeam')).toMatchObject({ done: true, text: expect.stringContaining(COMBOS.prism.line) });
+    expect(comboHint(s.shift.tactics, 'pierce')?.done).toBe(false);
+    // 강화 하나가 진화 둘에 들면 가진 지원 화기의 것, 이번에 진화하는 것을 먼저 보인다
+    expect(evoRows(s.shift.tactics, 'chainBlast').map((r) => r.combo)).toEqual(['saturation', 'minefield']);
+    gain(s, 'mineTrail', 1);
+    expect(evoRows(s.shift.tactics, 'chainBlast')[0]).toMatchObject({ combo: 'minefield', state: 'wait' });
+    gain(s, 'barrage', 3);
+    expect(evoRows(s.shift.tactics, 'chainBlast')[0]).toMatchObject({ combo: 'saturation', state: 'now' });
   });
 });

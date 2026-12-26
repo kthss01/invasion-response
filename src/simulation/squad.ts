@@ -6,7 +6,7 @@ import { createGear, gearDamageMul, gearShieldBlocks, gearSoftens, onGearHurt, t
 import { commandBonus, findAbility, withGranted, type CombatClassId } from '../content/classes';
 import { findItem } from '../content/items';
 import { lineMastery, mastered, MASTERY_FX, type SoldierMastery } from '../content/lineMastery';
-import { shiftBleedMul, shiftMoveMul } from './shift';
+import { shiftArmorMul, shiftBleedMul, shiftMoveMul } from './shift';
 import { onSkillHurt } from './squadSkill';
 import type { SoldierMods } from '../content/balance';
 import { clamp, distSq } from '../core/math';
@@ -400,7 +400,7 @@ export function updateSquadMovement(state: RunState, dt: number): void {
  */
 export function damageSoldier(state: RunState, s: Soldier, amount: number, ranged = false, heavy = false, source?: HitSource): void {
   if (amount <= 0 || s.state !== 'active' || s.invuln > 0) return;
-  const mul = incomingDamageMul(state, s, ranged);
+  const mul = incomingDamageMul(state, s, ranged) * shiftArmorMul(state);
   if (mul <= 0) {
     if (s.cells) s.cells.soft = 0; // 맞지 않은 공격의 막기가 다음 공격에 남지 않게 한다
     return;

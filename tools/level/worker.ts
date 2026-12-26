@@ -10,6 +10,7 @@ import { step } from '../../src/simulation/simulation';
 import { enemyTarget } from '../../src/simulation/enemies';
 import { createRunState, type Enemy, type RunState } from '../../src/simulation/state';
 import { levelBot, type BotStyleId } from './bot';
+import { SUPPLY } from '../../src/content/fieldSupply';
 import { SHIFT, TACTIC_MAX_RANK, type TacticId } from '../../src/content/survivorShift';
 import { chooseTactic } from '../../src/simulation/shift';
 import type { SurvivorShiftOptions } from '../../src/squad/contract';
@@ -215,7 +216,7 @@ function runJob(job: Job) {
     packs,
     civiliansLost,
     infectedAt,
-    ...(s.shift ? { level: s.shift.level, picks: s.shift.picks.map((p) => [Math.round((p.tick * s.balance.run.fixedDt)), p.id]) } : {}),
+    ...(s.shift ? { level: s.shift.level, picks: s.shift.picks.map((p) => [Math.round((p.tick * s.balance.run.fixedDt)), p.id]), combos: s.shift.combos, crates: s.shift.supply.opened, supplies: s.shift.supply.picked } : {}),
     ...(s.squadSkill ? { skillAt } : {}),
     ...(s.command ? { orderAt, handovers } : {}),
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
@@ -299,8 +300,9 @@ function watchWalls(s: RunState, w: WallWatch): void {
 export type RunResult = ReturnType<typeof runJob>;
 
 if (process.env.LEVEL_PATCH) {
-  const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json>; shift?: Json };
+  const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json>; shift?: Json; supply?: Json };
   if (patch.shift) deepPatch(SHIFT as unknown as Json, patch.shift); // 뱀서 전환 수치 (content/survivorShift.ts)
+  if (patch.supply) deepPatch(SUPPLY as unknown as Json, patch.supply); // 맵에서 줍는 물건 (content/fieldSupply.ts)
   if (patch.balance) deepPatch(BALANCE as unknown as Json, patch.balance);
   for (const [n, p] of Object.entries(patch.chapters ?? {})) deepPatch((GENERAL_OPERATIONS[n as MissionKind] ?? CHAPTERS.find((c) => String(c.number) === n)) as unknown as Json, p);
 }
