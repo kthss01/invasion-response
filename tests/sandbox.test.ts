@@ -33,7 +33,8 @@ import { compareRows, groundSummary, SandboxEventTally } from '../src/sandbox/st
 import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../src/sandbox/tools';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { chooseTactic } from '../src/simulation/shift';
-import { SHIFT, TACTIC_SLOTS } from '../src/content/survivorShift';
+import { SUPPLY_KINDS } from '../src/content/fieldSupply';
+import { BOOST_IDS, SHIFT, SUPPORT_IDS, TACTIC_SLOTS } from '../src/content/survivorShift';
 import { COMMAND_ORDER_LIST } from '../src/content/commandOrders';
 import { SQUAD_SPECIALTIES } from '../src/content/squadSpecialties';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -570,15 +571,15 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     expect(normalizeConfig({ ground: {} }).ground.survivorShift).toBe(false);
   });
 
-  it('쓸어버리기 카드: 분대 레벨과 전술 여섯, 조합 둘을 갖춘 채로 후반에서 시작하고, 이어서 레벨이 오른다', () => {
+  it('쓸어버리기 카드: 분대 레벨과 지원 화기·강화, 진화 넷을 갖춘 채로 후반에서 시작하고, 이어서 레벨이 오른다', () => {
     for (const id of ['shift-sweep', 'shift-sweep-fire']) {
       const s = createRunState(1, BALANCE, buildRunLaunch(findScenario(id)!.apply(defaultConfig()).ground));
       attachSandbox(s, { invincible: false, spawnPaused: false });
       applyScene(s, findScenario(id)!.apply(defaultConfig()).ground.scene);
       expect(s.shift!.level).toBe(18);
       expect(s.shift!.xpNext).toBeGreaterThan(s.shift!.xpUnit);
-      expect(s.shift!.combos.length).toBe(2);
-      expect(Object.values(s.shift!.tactics).filter((r) => r > 0).length).toBeLessThanOrEqual(TACTIC_SLOTS);
+      expect(s.shift!.combos.length).toBe(4);
+      for (const ids of [SUPPORT_IDS, BOOST_IDS]) expect(ids.filter((t) => s.shift!.tactics[t] > 0).length).toBeLessThanOrEqual(TACTIC_SLOTS);
       const kills = s.kills;
       for (let i = 0; i < 20 * 60 && s.phase !== 'ended'; i++) {
         if (s.phase === 'levelup') chooseTactic(s, 0);
@@ -590,6 +591,20 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     }
     const g = normalizeConfig({ ground: { scene: { squadLevel: 999, tactics: ['pierce', '없는 전술', 3] } } }).ground;
     expect([g.scene.squadLevel, g.scene.tactics]).toEqual([40, ['pierce']]);
+  });
+
+  it('줍는 물건 카드: 물건 네 가지와 군용 물건, 보급 상자가 가까이에 있다. 뱀서 전환이 꺼져 있으면 아무것도 놓지 않는다', () => {
+    const c = findScenario('shift-supplies')!.apply(defaultConfig()).ground;
+    const start = (survivorShift: boolean) => {
+      const s = createRunState(1, BALANCE, buildRunLaunch({ ...c, survivorShift }));
+      attachSandbox(s, { invincible: false, spawnPaused: false });
+      applyScene(s, c.scene);
+      return s;
+    };
+    const { supply } = start(true).shift!;
+    expect(supply.items.map((i) => i.kind).sort()).toEqual([...SUPPLY_KINDS].sort());
+    expect([supply.props.length, supply.drops.length]).toEqual([2, 1]);
+    expect(start(false).shift).toBeUndefined();
   });
 
   it('뱀서 전환 강화 병사 카드: 기갑병·감응병·유전자 강화가 함께 싸우고 분대 레벨이 오른다', () => {

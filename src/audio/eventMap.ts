@@ -50,12 +50,10 @@ export interface AudioEventLike {
   readonly tracer?: boolean;
   /** 폭발 반경 */
   readonly radius?: number;
-  /** 전술 폭발의 출처 (tacticBlast: chain·shell·mine·missile·well·drill, 결정 100) */
+  /** 전술 폭발의 출처 (tacticBlast: chain·shell·mine·missile·well·drill·fire·droneShell·bomb) */
   readonly src?: string;
   /** 쏘아 올린 전술 ID (tacticLaunch) */
   readonly id?: string | number;
-  /** 번개가 지나는 점 [x, y, …] (tacticArc) */
-  readonly points?: readonly number[];
   /** 정예 적 (착탄·처치음, 결정 52) */
   readonly elite?: boolean;
   /** 보호막에 막힌 착탄 */
@@ -251,7 +249,13 @@ export const CLASS_FX_SOUND: Readonly<Record<string, { id: SoundId; rate?: numbe
   ward: { id: 'class_ward' }, // 한 틱에 하나만. 두 명이 받으면 두 번 켜지는 변형
 };
 /** 전술을 쏘아 올리는 소리 (결정 100) */
-const TACTIC_LAUNCH: Record<string, SoundId> = { barrage: 'tactic_call', seekers: 'tactic_launch', gravityWell: 'tactic_well', flameRing: 'tactic_flame' };
+const TACTIC_LAUNCH: Record<string, SoundId> = { barrage: 'tactic_call', seekers: 'tactic_launch', gravityWell: 'tactic_well', cryoField: 'tactic_smoke' };
+/** 무겁게 터지는 폭발. 나머지는 가볍게 이어 터지는 소리다 */
+const HEAVY_BLASTS: ReadonlySet<string> = new Set(['shell', 'well', 'drill', 'bomb']);
+/** 무장 드론의 총성 간격(초)과 크기: 분대의 총소리를 덮지 않는다 */
+const DRONE_SHOT = { gap: 0.14, gain: 0.3 };
+/** 맵에서 주운 물건 (19 문서 5.2절). 응급 키트와 탄약 상자는 줍는 소리만 난다 */
+const SUPPLY_USE: Record<string, SoundId> = { beacon: 'supply_rush', radio: 'supply_strike' };
 /** 조각을 이어 주울 때 xp_pickup 변형의 순서. 끝없이 주워도 최고음에 붙지 않게 음계를 오르내린다 */
 const SHARD_RUN = [0, 1, 2, 3, 4, 3, 2, 1] as const;
 
@@ -513,9 +517,16 @@ export const HANDLED_EVENTS: readonly string[] = [
   'tacticPicked',
   'tacticBlast',
   'tacticBeam',
-  'tacticArc',
+  'tacticFan',
+  'tacticStrafe',
+  'droneShot',
   'tacticLaunch',
   'tacticCombo',
+  'propBroken',
+  'supplyPicked',
+  'airdropCalled',
+  'airdropLanded',
+  'supplyOpened',
   'squadSkill',
   'squadVolley',
   'commandOrder',
@@ -768,6 +779,7 @@ export class RunAudioDirector {
   private readonly shards = new PickupCombo(XP_COMBO_GAP, Infinity);
   private shardAt = -1;
   private tacticBlastAt = -1;
+  private droneShotAt = -1;
   private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
   private readonly chain = new PickupCombo(CHAIN_COMBO_GAP, 3);
   /** 장전 무전: 대원 index → 마지막 시각, 최근 시작 시각들 */
@@ -794,7 +806,7 @@ export class RunAudioDirector {
     this.reloads.clear();
     this.xp.reset();
     this.shards.reset();
-    this.shardAt = this.tacticBlastAt = -1;
+    this.shardAt = this.tacticBlastAt = this.droneShotAt = -1;
     this.loot.reset();
     this.chain.reset();
     this.radioLast.clear();
@@ -989,16 +1001,50 @@ export class RunAudioDirector {
             out.push({ id: 'squad_mine', ...at, ...((ev.radius ?? 0) > BIG_MINE ? { rate: 0.8, gain: (at.gain ?? 1) * 1.25 } : {}) });
             break;
           }
+          if (ev.src === 'fire') {
+            out.push({ id: 'tactic_flame', ...place(ev.x, ev.y) });
+            break;
+          }
           if (time - this.tacticBlastAt < TACTIC_BLAST_GAP && time >= this.tacticBlastAt) break;
           this.tacticBlastAt = time;
-          out.push({ id: ev.src === 'shell' || ev.src === 'well' || ev.src === 'drill' ? 'tactic_shell' : 'chain_pop', ...place(ev.x, ev.y) });
+          out.push({ id: HEAVY_BLASTS.has(ev.src ?? '') ? 'tactic_shell' : 'chain_pop', ...place(ev.x, ev.y) });
           break;
-        // 세 방향 광선과 두 갈래 번개는 한 틱에 여러 개가 나온다. 솎는 일은 소리의 최소 간격이 한다
+        // 저격과 소사는 한 틱에 여러 개가 나온다. 솎는 일은 소리의 최소 간격이 한다
         case 'tacticBeam':
           out.push({ id: 'tactic_beam', ...place(ev.x, ev.y) });
           break;
-        case 'tacticArc':
-          out.push({ id: 'tactic_arc', ...place(ev.points?.[0], ev.points?.[1]) });
+        case 'tacticFan':
+          out.push({ id: 'tactic_shell', ...place(ev.x, ev.y) });
+          break;
+        case 'tacticStrafe':
+          out.push({ id: 'tactic_arc', ...place(ev.x, ev.y) });
+          break;
+        case 'droneShot': {
+          if (time - this.droneShotAt < DRONE_SHOT.gap && time >= this.droneShotAt) break;
+          this.droneShotAt = time;
+          const f = fireSound('rifle', 'conventional');
+          const at = place(ev.x, ev.y);
+          if (f) out.push({ id: f.id, ...at, gain: (at.gain ?? 1) * DRONE_SHOT.gain });
+          break;
+        }
+        // 맵에서 줍는 물건과 공중 투하 (19 문서 5.2절)
+        case 'propBroken':
+          out.push({ id: 'supply_break', ...place(ev.x, ev.y) });
+          break;
+        case 'supplyPicked': {
+          out.push({ id: 'supply_pick' });
+          const id = SUPPLY_USE[String(ev.kind)];
+          if (id) out.push({ id });
+          break;
+        }
+        case 'airdropCalled':
+          out.push({ id: 'supply_call' });
+          break;
+        case 'airdropLanded':
+          out.push({ id: 'supply_land', ...place(ev.x, ev.y) });
+          break;
+        case 'supplyOpened':
+          out.push({ id: 'supply_open' });
           break;
         case 'tacticLaunch': {
           const id = TACTIC_LAUNCH[String(ev.id)];

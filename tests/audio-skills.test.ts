@@ -28,7 +28,7 @@ describe('분대 고유 스킬의 소리 (18 문서 3절)', () => {
     expect(new Set(all.map(([id]) => id)).size).toBe(6);
     expect(Object.keys(SQUAD_SKILL_SOUND).sort()).toEqual(SQUAD_SPECIALTIES.map((s) => s.id).sort());
     expect(ids([{ type: 'squadSkill', id: 'breach', x: 0, y: 0 }, { type: 'squadWave', x: 0, y: 0 }, { type: 'squadWave', x: 0, y: 0 }])).toEqual(['squad_breach']);
-    expect(ids([{ type: 'squadSkill', id: 'storm', x: 0, y: 0 }, { type: 'squadArc', points: [0, 0, 9, 9] }])).toEqual(['squad_storm']);
+    expect(ids([{ type: 'squadSkill', id: 'storm', x: 0, y: 0 }, { type: 'squadArc' }])).toEqual(['squad_storm']);
   });
 
   it('경보 길로 나가 전투음에 묻히지 않고, 덕킹은 신호 동안만 걸려 뒤따르는 포탄·지뢰·일제 사격을 누르지 않는다', async () => {
@@ -322,9 +322,9 @@ describe('빠진 이벤트가 없다 (작업 09 B)', () => {
     psiSteadyPush: [{ type: 'psiSteadyPush', ...at, targets: 1 }],
     psiWardBlocked: [{ type: 'psiWardBlocked', ...at, dash: false }],
     psiWardEnded: [{ type: 'psiWardEnded', ...at, broken: true }],
-    psiSlam: [{ type: 'psiSlam', ...at, points: [0, 0] }],
+    psiSlam: [{ type: 'psiSlam', ...at }],
     psiFearSpread: [{ type: 'psiFearSpread', ...at }],
-    psiWardPush: [{ type: 'psiWardPush', ...at, points: [0, 0] }],
+    psiWardPush: [{ type: 'psiWardPush', ...at }],
   };
   const FX: Record<ClassFxKind, true> = { lunge: true, lungeEnd: true, counter: true, burst: true, nextRocket: true, sweep: true, precision: true, stagger: true, execute: true, morale: true, ward: true };
 

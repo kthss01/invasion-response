@@ -349,9 +349,20 @@ describe('이벤트 → 소리 매핑', () => {
     expect(ids({ type: 'tacticBlast', x: 0, y: 0, src: 'mine' })).toEqual(['chain_pop']);
     expect(ids({ type: 'tacticBlast', x: 0, y: 0, src: 'shell' })).toEqual(['tactic_shell']);
     expect(ids({ type: 'tacticBeam', x: 0, y: 0 })).toEqual(['tactic_beam']);
-    expect(ids({ type: 'tacticArc', points: [0, 0, 30, 0] })).toEqual(['tactic_arc']);
-    expect(['barrage', 'seekers', 'gravityWell', 'flameRing', 'pierce'].map((id) => ids({ type: 'tacticLaunch', id, x: 0, y: 0 })[0])).toEqual(['tactic_call', 'tactic_launch', 'tactic_well', 'tactic_flame', undefined]);
+    expect(ids({ type: 'tacticBlast', x: 0, y: 0, src: 'fire' })).toEqual(['tactic_flame']);
+    expect(ids({ type: 'tacticStrafe', x: 0, y: 0 })).toEqual(['tactic_arc']);
+    expect(ids({ type: 'tacticFan', x: 0, y: 0 })).toEqual(['tactic_shell']);
+    expect(['barrage', 'seekers', 'gravityWell', 'cryoField', 'pierce'].map((id) => ids({ type: 'tacticLaunch', id, x: 0, y: 0 })[0])).toEqual(['tactic_call', 'tactic_launch', 'tactic_well', 'tactic_smoke', undefined]);
     expect(ids({ type: 'tacticCombo', id: 'prism', x: 0, y: 0 })).toEqual(['tactic_combo']);
+  });
+
+  it('맵에서 줍는 물건: 부서지고, 줍고, 내려오고, 열리는 소리가 저마다 다르다', () => {
+    const d = new RunAudioDirector();
+    let time = 10;
+    const ids = (ev: AudioEventLike) => d.update(view({ events: [ev], time: (time += 2) })).sounds.map((s) => s.id);
+    const at = { x: 0, y: 0 };
+    expect(['propBroken', 'airdropCalled', 'airdropLanded', 'supplyOpened'].map((type) => ids({ type, ...at })[0])).toEqual(['supply_break', 'supply_call', 'supply_land', 'supply_open']);
+    expect(['beacon', 'medkit', 'ammo', 'radio'].map((kind) => ids({ type: 'supplyPicked', kind, ...at } as AudioEventLike))).toEqual([['supply_pick', 'supply_rush'], ['supply_pick'], ['supply_pick'], ['supply_pick', 'supply_strike']]);
   });
 
   it('뱀서 전환: 전술을 고르는 레벨은 전용 소리 하나만, 고를 때마다 card_select 한 번', () => {
