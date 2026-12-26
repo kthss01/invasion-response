@@ -35,6 +35,7 @@ import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPs
 import type { BossReliefState } from './bossRelief';
 import { applySquadPlan, createShift, shiftEnabled, type ShiftRun } from './shift';
 import { openingBudget, shiftBalance } from './shiftHorde';
+import type { FieldSupplyEvent } from './fieldSupply';
 import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import { startShields, type CellEvent, type SoldierCells } from './healthCells';
@@ -308,8 +309,8 @@ export interface EnemyFx {
   frostLeft?: number;
 }
 
-/** 전술 폭발의 출처 (표시와 소리용): 연쇄 폭발, 포탄, 지뢰, 미사일, 덫, 합동 사격, 분대 고유 스킬의 포탄과 지뢰 */
-export type TacticBlastSource = 'chain' | 'shell' | 'mine' | 'missile' | 'well' | 'drill' | 'squadShell' | 'squadMine';
+/** 전술 폭발의 출처 (표시와 소리용): 지뢰의 이어 터짐, 포탄, 지뢰, 미사일, 미끼, 소이탄, 건십 드론의 탄, 폭격 요청, 합동 사격, 분대 고유 스킬의 포탄과 지뢰 */
+export type TacticBlastSource = 'chain' | 'shell' | 'mine' | 'missile' | 'well' | 'fire' | 'droneShell' | 'bomb' | 'drill' | 'squadShell' | 'squadMine';
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
 
@@ -750,12 +751,16 @@ export type GameEvent =
   | { type: 'tacticPicked'; id: TacticId; rank: number }
   /** 연쇄 폭발이 터짐 / 전장 응급 회복 (amount = 분대가 실제로 회복한 HP 합). 충격파는 기존 'pulse', 드론은 weapons.ts orbitBladePositions */
   | { type: 'tacticBlast'; x: number; y: number; radius: number; src: TacticBlastSource }
-  /** 광역 전술 (결정 100, shiftTactics.ts): 광선 (x, y → x2, y2), 옮겨 붙은 번개 (points = x, y 를 차례로), 포격·미사일·덫을 쏘아 올림(불줄기는 한 바퀴마다), 조합이 켜짐 */
-  | { type: 'tacticBeam'; x: number; y: number; x2: number; y2: number; width: number }
-  | { type: 'tacticArc'; points: number[] }
+  /** 지원 화기 (shiftTactics.ts): 저격 (x, y → x2, y2, 표적은 tx, ty), 지향성 폭약의 부채꼴 (half = 반각, π 면 한 바퀴), 기총 소사 한 줄 (delay 초 뒤 (x, y)에서 시작해 sec 초 동안 훑는다), 드론의 한 발 */
+  | { type: 'tacticBeam'; x: number; y: number; x2: number; y2: number; width: number; tx: number; ty: number }
+  | { type: 'tacticFan'; x: number; y: number; angle: number; half: number; length: number }
+  | { type: 'tacticStrafe'; x: number; y: number; dirX: number; dirY: number; length: number; width: number; delay: number; sec: number }
+  | { type: 'droneShot'; x: number; y: number; x2: number; y2: number; drone: number }
+  /** 포격·미사일·소이탄을 쏘아 올림(분대 자리), 미끼·연막이 놓임(그 자리), 지원 화기가 진화함 */
   | { type: 'tacticLaunch'; id: TacticId; x: number; y: number }
   | { type: 'tacticCombo'; id: ComboId; x: number; y: number }
-  | { type: 'tacticHeal'; x: number; y: number; amount: number };
+  | { type: 'tacticHeal'; x: number; y: number; amount: number }
+  | FieldSupplyEvent; // 맵에서 줍는 물건 (fieldSupply.ts)
 
 /**
  * 테스트 모드(결정 40) 보조 기능. 테스트 모드 런에서만 넣는다. 캠페인·예전 흐름 런에는 없어서 기존 동작·결정성이 그대로다.

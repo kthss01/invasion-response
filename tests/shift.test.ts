@@ -326,7 +326,7 @@ describe('조각과 분대 레벨', () => {
     expect(alive.reduce((a, g) => a + g.value, 0)).toBe(n);
   });
 
-  it('레벨이 오르면 화력·장전·이동이 오르고, 2레벨마다 멈춰서 셋 중 하나를 고른다', () => {
+  it('레벨이 오르면 화력·장전·이동이 오르고, 멈춰서 셋 중 하나를 고른다', () => {
     const s = quietShift();
     s.shift.shards.push({ id: 1, x: s.squad[0].x, y: s.squad[0].y, value: s.shift.xpNext, alive: true, tick: -1, pulled: true });
     step(s);
@@ -353,13 +353,13 @@ describe('조각과 분대 레벨', () => {
 });
 
 describe('전술', () => {
-  it('열여섯 개 모두 이름과 단계별 설명이 있다', () => {
-    expect(TACTIC_IDS).toHaveLength(16);
-    expect(new Set(TACTIC_IDS.map((id) => TACTICS[id].name)).size).toBe(16);
+  it('지원 화기 열하나와 강화 여덟에 모두 이름과 단계별 설명이 있다', () => {
+    expect(TACTIC_IDS).toHaveLength(19);
+    expect(new Set(TACTIC_IDS.map((id) => TACTICS[id].name)).size).toBe(19);
     for (const id of TACTIC_IDS) expect(new Set(TACTICS[id].ranks).size).toBe(TACTIC_MAX_RANK);
   });
 
-  it('관통탄: 단계만큼 더 뚫는다', () => {
+  it('철갑탄: 단계만큼 더 뚫는다', () => {
     const pierceOf = (rank: number) => {
       const s = quietShift();
       learn(s, 'pierce', rank);
@@ -370,25 +370,28 @@ describe('전술', () => {
     expect(pierceOf(3) - pierceOf(0)).toBe(SHIFT.tactics.pierce.extra[2]);
   });
 
-  it('연쇄 폭발: 처치 자리에서 터지고 정한 깊이에서 멈춘다', () => {
+  it('연쇄 지뢰밭: 처치가 이어 터지다가 정한 깊이에서 멈춘다', () => {
     const s = quietShift();
+    learn(s, 'mineTrail', 3);
     learn(s, 'chainBlast', 1);
-    s.shift.rng.next = () => 0; // 늘 터진다
-    for (let i = 0; i < 6; i++) addEnemy(s, 'chaser', 1200 + i * 50, 0).hp = 1; // 폭발이 옆 적에게만 닿는 간격
+    const gap = SHIFT.combos.minefield.radius - 15; // 폭발이 옆 적에게만 닿는 간격
+    for (let i = 0; i < 6; i++) addEnemy(s, 'chaser', 1200 + i * gap, 0).hp = 1;
     step(s);
+    s.shift.field.sureBlast = true; // 지뢰에 쓰러졌다
     damageEnemy(s, s.enemies[0], 99);
+    s.shift.field.sureBlast = false;
     for (let i = 0; i < 20; i++) step(s);
-    expect(s.enemies).toHaveLength(6 - 1 - SHIFT.tactics.chainBlast.maxDepth[0]);
+    expect(s.enemies).toHaveLength(6 - 1 - SHIFT.combos.minefield.maxDepth);
   });
 
-  it('호위 드론: 단계만큼 돈다', () => {
+  it('무장 드론: 단계만큼 돈다', () => {
     const s = quietShift();
     expect(orbitBladePositions(s)).toHaveLength(0);
     learn(s, 'escortDrone', 2);
     expect(orbitBladePositions(s)).toHaveLength(2);
   });
 
-  it('충격파: 밀어내고 3단계면 멈춘다. 보스와 구조물은 밀리지 않는다', () => {
+  it('충격 수류탄: 밀어내고 3단계면 멈춘다. 보스와 구조물은 밀리지 않는다', () => {
     const s = quietShift();
     const e = addEnemy(s, 'brute', 100, 0);
     const rock = addEnemy(s, 'brute', 0, 110);
@@ -401,7 +404,7 @@ describe('전술', () => {
     expect(rock.y).toBe(110);
   });
 
-  it('급속 장전: 장전이 빨라지고, 3단계면 장전 뒤 연사가 오른다', () => {
+  it('대용량 탄창: 장전이 빨라지고, 3단계면 장전 뒤 연사가 오른다', () => {
     const reload = (rank: number) => {
       const s = quietShift();
       learn(s, 'rapidReload', rank);
@@ -417,7 +420,7 @@ describe('전술', () => {
     expect(b.surge).toBeGreaterThan(0);
   });
 
-  it('전장 응급: 레벨이 오를 때 회복하고, 3단계면 출혈이 느려진다', () => {
+  it('방탄판: 레벨이 오를 때 회복하고, 3단계면 출혈이 느려진다', () => {
     const s = quietShift();
     learn(s, 'fieldAid', 3);
     const [a, b] = s.squad;

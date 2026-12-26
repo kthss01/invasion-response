@@ -1,74 +1,93 @@
-// 뱀서 전환 데이터 (docs/design/15-survivor-shift.md, 결정 79·100): 전술 16종과 조합 7개, 분대 레벨, 많은 적.
-// 이름과 수치는 모두 [잠정]이다. 규칙은 src/simulation/shift.ts(레벨·조각·전술)와 shiftHorde.ts(많은 적)에 있다.
+// 뱀서 전환 데이터 (docs/design/19-modern-squad-combat.md 5절, 결정 79·100·113): 지원 화기 11종, 강화 8종, 진화 11개, 분대 레벨, 많은 적.
+// 이름과 수치는 모두 [잠정]이다. 규칙은 src/simulation/shift.ts(레벨·조각·고르기), shiftTactics.ts(지원 화기), shiftHorde.ts(많은 적)에 있다.
+// "전술"은 지원 화기와 강화를 함께 부르는 말이다. 맵에서 줍는 물건은 fieldSupply.ts 에 있다.
 
+/** 저절로 나가는 무기. ID 는 분대 특기(squadSpecialties.ts)가 쓰던 이름을 그대로 두어 지금의 모습과 다른 것이 있다 (19 문서 5.1절의 표) */
+export const SUPPORT_IDS = ['barrage', 'seekers', 'escortDrone', 'mineTrail', 'flameRing', 'lanceBeam', 'arcBolt', 'cryoField', 'shockwave', 'gravityWell', 'jointFire'] as const;
+/** 분대를 세게 하는 강화 */
+export const BOOST_IDS = ['pierce', 'fireRate', 'mobility', 'recovery', 'rapidReload', 'chainBlast', 'gearCycle', 'fieldAid'] as const;
+
+export type SupportId = (typeof SUPPORT_IDS)[number];
+export type BoostId = (typeof BOOST_IDS)[number];
 /** 전술 ID. 저장하지 않는다 (전투가 끝나면 사라진다) */
-export type TacticId =
-  | 'pierce' | 'chainBlast' | 'escortDrone' | 'shockwave' | 'rapidReload' | 'fieldAid'
-  | 'barrage' | 'flameRing' | 'arcBolt' | 'lanceBeam' | 'mineTrail' | 'seekers' | 'cryoField' | 'gravityWell' | 'jointFire' | 'gearCycle';
+export type TacticId = SupportId | BoostId;
+export type TacticKind = 'support' | 'boost';
 
-export const TACTIC_IDS: readonly TacticId[] = [
-  'pierce', 'chainBlast', 'escortDrone', 'shockwave', 'rapidReload', 'fieldAid',
-  'barrage', 'flameRing', 'arcBolt', 'lanceBeam', 'mineTrail', 'seekers', 'cryoField', 'gravityWell', 'jointFire', 'gearCycle',
-];
+export const TACTIC_IDS: readonly TacticId[] = [...SUPPORT_IDS, ...BOOST_IDS];
+
+export function tacticKind(id: TacticId): TacticKind {
+  return (SUPPORT_IDS as readonly TacticId[]).includes(id) ? 'support' : 'boost';
+}
+
+/** 화면에 쓰는 종류 이름 */
+export const KIND_NAMES: Record<TacticKind, string> = { support: '지원 화기', boost: '강화' };
 
 /** 전술 단계 상한 */
 export const TACTIC_MAX_RANK = 3;
 
-/** 한 전투에서 가질 수 있는 전술 종류. 다 차면 가진 전술의 단계만 고른다 [잠정] */
+/** 한 전투에서 가질 수 있는 수: 지원 화기와 강화가 저마다 이만큼. 다 차면 가진 것의 단계만 고른다 [잠정] */
 export const TACTIC_SLOTS = 6;
 
 export interface TacticInfo {
   name: string;
   /** 단계별 한 줄 설명 (0번 = 1단계). 고르는 카드에는 고르면 얻을 단계의 줄을 쓴다 */
   ranks: readonly [string, string, string];
-  /** 스스로 넓은 곳을 쓸어버리는 전술인가. 첫 고르기에는 이런 전술이 적어도 하나 나온다 */
+  /** 스스로 넓은 곳을 쓸어버리는 지원 화기인가. 첫 고르기에는 이런 것이 적어도 하나 나온다 */
   sweep?: true;
 }
 
-/** 전술 이름과 설명 [잠정] */
+/** 이름과 설명 [잠정] */
 export const TACTICS: Record<TacticId, TacticInfo> = {
-  pierce: { name: '관통탄', ranks: ['탄이 적 하나를 더 뚫는다', '탄이 적 둘을 더 뚫는다', '탄이 적 넷을 더 뚫는다'] },
-  chainBlast: { name: '연쇄 폭발', ranks: ['처치한 적이 가끔 터진다', '터지는 범위가 넓어진다', '더 자주, 더 길게 이어 터진다'], sweep: true },
-  escortDrone: { name: '호위 드론', ranks: ['드론 하나가 분대를 돈다', '드론이 둘로 는다', '드론이 셋으로 는다'] },
-  shockwave: { name: '충격파', ranks: ['일정 시간마다 주변 적을 밀어낸다', '밀어내는 범위가 넓어진다', '밀린 적이 잠깐 멈춘다'] },
-  rapidReload: { name: '급속 장전', ranks: ['장전이 빨라진다', '처치하면 가끔 탄이 한 발 돌아온다', '장전을 마치면 잠깐 빠르게 쏜다'] },
-  fieldAid: { name: '전장 응급', ranks: ['레벨이 오를 때 회복한다', '회복량이 늘어난다', '쓰러진 대원의 출혈이 느려진다'] },
-  barrage: { name: '포격 요청', ranks: ['적이 몰린 곳에 포탄 셋이 떨어진다', '포탄이 다섯으로 는다', '포탄 여덟이 화면을 뒤덮는다'], sweep: true },
-  flameRing: { name: '화염 고리', ranks: ['불줄기 하나가 분대 둘레를 돈다', '불줄기가 둘로 는다', '불줄기 셋이 더 멀리 닿는다'], sweep: true },
-  arcBolt: { name: '연쇄 번개', ranks: ['번개가 적 다섯에게 옮겨 붙는다', '여덟에게 옮겨 붙는다', '두 갈래가 열둘씩 옮겨 붙는다'], sweep: true },
-  lanceBeam: { name: '관통 광선', ranks: ['적이 많은 쪽을 광선이 꿰뚫는다', '광선이 굵어진다', '세 방향으로 한꺼번에 쏜다'], sweep: true },
-  mineTrail: { name: '지뢰 살포', ranks: ['지나간 자리에 지뢰를 남긴다', '더 자주, 더 많이 남긴다', '폭발이 크게 넓어진다'], sweep: true },
-  seekers: { name: '추적 미사일', ranks: ['미사일 셋이 적을 쫓는다', '미사일이 다섯으로 는다', '미사일이 아홉으로 는다'], sweep: true },
-  cryoField: { name: '냉각 장막', ranks: ['가까운 적이 느려진다', '장막이 넓어진다', '언 적이 피해를 더 받는다'] },
-  gravityWell: { name: '중력 덫', ranks: ['적을 한곳에 끌어모아 터뜨린다', '더 넓게 끌어모은다', '덫을 두 곳에 놓는다'], sweep: true },
-  jointFire: { name: '합동 사격', ranks: ['대원마다 병과 특기를 한 발 더 쓴다', '더 자주 쓴다', '더 자주, 더 세게 쓴다'], sweep: true },
-  gearCycle: { name: '장비 순환', ranks: ['소형 장비의 대기 시간이 빨리 찬다', '더 빨리 찬다', '장비를 쓰면 분대가 잠깐 빠르게 쏜다'] },
+  barrage: { name: '박격포 사격', ranks: ['적이 몰린 곳에 포탄 셋이 떨어진다', '포탄이 다섯으로 는다', '포탄이 여덟으로 는다'], sweep: true },
+  seekers: { name: '유도 미사일', ranks: ['미사일 셋이 흩어져 적을 쫓는다', '미사일이 다섯으로 는다', '미사일이 아홉으로 는다'], sweep: true },
+  escortDrone: { name: '무장 드론', ranks: ['드론 하나가 분대를 돌며 기총을 쏜다', '드론이 둘로 는다', '드론이 셋으로 는다'] },
+  mineTrail: { name: '산포 지뢰', ranks: ['지나온 길에 지뢰를 남긴다', '더 자주, 더 많이 남긴다', '폭발이 크게 넓어진다'], sweep: true },
+  flameRing: { name: '소이탄', ranks: ['적이 몰린 자리를 몇 초 동안 불태운다', '두 곳을 불태운다', '세 곳을 더 오래 불태운다'], sweep: true },
+  lanceBeam: { name: '지향성 폭약', ranks: ['적이 많은 쪽으로 파편을 부채꼴로 퍼붓는다', '부채꼴이 넓어진다', '등 뒤로도 함께 퍼붓는다'], sweep: true },
+  arcBolt: { name: '기총 소사', ranks: ['공격기가 지나가며 긴 띠를 훑는다', '띠가 굵어진다', '두 줄을 나란히 훑는다'], sweep: true },
+  cryoField: { name: '최루 연막', ranks: ['구름 속의 적이 느려지고 더 다친다', '두 곳에 깐다', '세 곳에 더 짙게 깐다'] },
+  shockwave: { name: '충격 수류탄', ranks: ['둘레에서 터져 적을 밀어낸다', '밀어내는 범위가 넓어진다', '밀린 적이 잠깐 멈춘다'] },
+  gravityWell: { name: '미끼 신호기', ranks: ['적을 한곳에 불러 모은 뒤 터진다', '더 멀리서 불러 모은다', '두 곳에 던진다'], sweep: true },
+  jointFire: { name: '저격 지원', ranks: ['저격반이 가장 튼튼한 적을 한 발로 끊는다', '한 번에 둘을 끊는다', '한 번에 셋을 끊는다'] },
+  pierce: { name: '철갑탄', ranks: ['공격력 +8%. 총탄이 적 하나를 더 뚫는다', '공격력 +16%. 총탄이 적 둘을 더 뚫는다', '공격력 +25%. 총탄이 적 셋을 더 뚫는다'] },
+  fireRate: { name: '고속 노리쇠', ranks: ['총을 10% 빠르게 쏜다', '총을 20% 빠르게 쏜다', '총을 30% 빠르게 쏜다'] },
+  mobility: { name: '경량 군장', ranks: ['분대가 8% 빨라진다', '분대가 16% 빨라진다', '분대가 25% 빨라진다'] },
+  recovery: { name: '회수 장비', ranks: ['조각과 물건을 40% 멀리서 끌어온다', '조각과 물건을 90% 멀리서 끌어온다', '조각과 물건을 160% 멀리서 끌어온다'] },
+  rapidReload: { name: '대용량 탄창', ranks: ['탄창 +20%, 장전 시간 −20%', '탄창 +40%, 장전 시간 −32%', '탄창 +60%, 장전 시간 −45%. 장전 뒤 잠깐 빠르게 쏜다'] },
+  chainBlast: { name: '고폭 장약', ranks: ['지원 화기의 폭발이 15% 넓어진다', '지원 화기의 폭발이 30% 넓어진다', '지원 화기의 폭발이 50% 넓어진다'] },
+  gearCycle: { name: '화력 통제망', ranks: ['지원 화기가 12% 자주 나가고 장비도 빨리 찬다', '지원 화기가 24% 자주 나가고 장비도 빨리 찬다', '지원 화기가 36% 자주 나가고 장비도 빨리 찬다'] },
+  fieldAid: { name: '방탄판', ranks: ['받는 피해 −5%. 분대 레벨이 오를 때 회복한다', '받는 피해 −11%. 더 많이 회복한다', '받는 피해 −18%. 쓰러진 대원의 출혈도 느려진다'] },
 };
 
-/** 조합 ID. 두 전술이 모두 comboRank 단계 이상이면 저절로 켜진다 */
-export type ComboId = 'prism' | 'minefield' | 'stormDrone' | 'saturation' | 'firestorm' | 'absoluteZero' | 'drillLine';
+/** 진화 ID. 지원 화기가 최고 단계이고 짝 강화를 가지면 저절로 바뀐다 */
+export type ComboId = 'saturation' | 'swarm' | 'stormDrone' | 'minefield' | 'firestorm' | 'prism' | 'crossStrafe' | 'absoluteZero' | 'bulwark' | 'decoy' | 'drillLine';
 
 export interface ComboInfo {
   name: string;
-  pair: readonly [TacticId, TacticId];
+  /** 바뀌는 지원 화기와 짝 강화 */
+  pair: readonly [SupportId, BoostId];
   line: string;
 }
 
-/** 전술 조합 [잠정] */
+/** 진화 [잠정]. 지원 화기마다 하나씩이다 */
 export const COMBOS: Record<ComboId, ComboInfo> = {
-  prism: { name: '집속 광선', pair: ['pierce', 'lanceBeam'], line: '관통 광선을 두 배로 자주 쏜다' },
-  minefield: { name: '연쇄 지뢰밭', pair: ['chainBlast', 'mineTrail'], line: '지뢰에 쓰러진 적은 반드시 터진다' },
-  stormDrone: { name: '번개 드론', pair: ['arcBolt', 'escortDrone'], line: '드론마다 번개를 쏜다' },
-  saturation: { name: '집중 포화', pair: ['barrage', 'seekers'], line: '포탄과 미사일이 셋씩 는다' },
-  firestorm: { name: '화염 파동', pair: ['flameRing', 'shockwave'], line: '충격파가 지나간 땅이 불탄다' },
-  absoluteZero: { name: '빙결 덫', pair: ['cryoField', 'gravityWell'], line: '덫에 걸린 적이 얼고 두 배로 터진다' },
-  drillLine: { name: '속사 합동', pair: ['rapidReload', 'jointFire'], line: '합동 사격이 훨씬 빨리 돌아온다' },
+  saturation: { name: '집중 포화', pair: ['barrage', 'chainBlast'], line: '포탄이 두 배로 늘어 화면을 뒤덮는다' },
+  swarm: { name: '연속 발사대', pair: ['seekers', 'gearCycle'], line: '미사일을 끊임없이 쏜다' },
+  stormDrone: { name: '건십 편대', pair: ['escortDrone', 'fireRate'], line: '드론의 탄이 맞은 자리에서 터진다' },
+  minefield: { name: '연쇄 지뢰밭', pair: ['mineTrail', 'chainBlast'], line: '지뢰에 쓰러진 적이 다시 터진다' },
+  firestorm: { name: '화염 저지선', pair: ['flameRing', 'mobility'], line: '분대가 지나온 길도 불탄다' },
+  prism: { name: '전방위 폭약', pair: ['lanceBeam', 'pierce'], line: '파편이 사방을 모두 덮는다' },
+  crossStrafe: { name: '편대 소사', pair: ['arcBolt', 'fireRate'], line: '여러 대가 십자로 훑는다' },
+  absoluteZero: { name: '상시 연막', pair: ['cryoField', 'gearCycle'], line: '구름이 끊이지 않고 적이 자꾸 멈춘다' },
+  bulwark: { name: '방호 폭압', pair: ['shockwave', 'fieldAid'], line: '터질 때 적의 탄까지 지운다' },
+  decoy: { name: '대형 유인기', pair: ['gravityWell', 'recovery'], line: '훨씬 멀리서 모으고 두 배로 터진다' },
+  drillLine: { name: '관통 저격', pair: ['jointFire', 'rapidReload'], line: '한 발이 줄지은 적을 모두 뚫는다' },
 };
 export const COMBO_IDS = Object.keys(COMBOS) as ComboId[];
 
-/** 이 전술과 짝을 이루는 조합 */
+/** 이 전술이 드는 진화 (지원 화기는 하나, 강화는 하나나 둘) */
 export function combosOf(id: TacticId): ComboId[] {
-  return COMBO_IDS.filter((c) => COMBOS[c].pair.includes(id));
+  return COMBO_IDS.filter((c) => (COMBOS[c].pair as readonly TacticId[]).includes(id));
 }
 
 /**
@@ -88,8 +107,8 @@ export const SHIFT = {
     steps: [
       { threat: 1, total: 3700, hpMul: 0.18, damageMul: 0.3 },
       { threat: 3, total: 4400, hpMul: 0.2, damageMul: 0.3 }, // 아직 재래식 무기인 2개월 차 (결정 91 측정)
-      { threat: 4, total: 5500, hpMul: 0.25, damageMul: 0.3 },
-      { threat: 8, total: 10000, hpMul: 0.35, damageMul: 0.3 },
+      { threat: 4, total: 5500, hpMul: 0.27, damageMul: 0.3 },
+      { threat: 8, total: 10000, hpMul: 0.52, damageMul: 0.3 }, // 강화와 줍는 물건이 더해 준 만큼 단단하게 (19 문서 5절 측정)
     ] as HordeStep[],
     /** 시작의 몰려옴: 처음 openSec 초는 무리를 openMul 배 더 내고, 시작하자마자 openBurst 마리가 한꺼번에 온다 */
     openSec: 30,
@@ -110,7 +129,7 @@ export const SHIFT = {
     cellGuard: [
       { threat: 1, horde: [0.95, 0.6, 0.3], other: [0.85, 0.5, 0.2] },
       { threat: 3, horde: [0.95, 0.75, 0.4], other: [0.85, 0.5, 0.2] },
-      { threat: 6, horde: [0.95, 0.8, 0.6], other: [0.9, 0.6, 0.2] },
+      { threat: 6, horde: [0.92, 0.7, 0.5], other: [0.86, 0.52, 0.2] },
     ],
     /**
      * 포위 (결정 100): 위협도가 threat 이상인 작전에서 분대가 radius 안에 sec 초 넘게 머물면, 몸에 닿거나 탄에 맞을 때 쌓이는 막기가 guardMul 배로, 맞은 뒤의 무적이 invulnMul 배로 준다.
@@ -157,56 +176,74 @@ export const SHIFT = {
     share: 1,
     /** 레벨이 오를 때마다 필요 경험치가 느는 비율 (첫 레벨 기준) */
     growth: 0.22,
-    /** 레벨당 자동 상승: 피해, 연사, 장전 시간 감소, 이동, 조각을 끌어당기는 거리 */
-    damage: 0.03,
-    fireRate: 0.02,
-    reload: 0.015,
-    move: 0.006,
-    magnet: 0.03,
+    /** 레벨당 자동 상승: 피해, 연사, 장전 시간 감소, 이동, 조각을 끌어당기는 거리. 나머지 몫은 고르는 강화로 옮겼다 (결정 113) */
+    damage: 0.012,
+    fireRate: 0.007,
+    reload: 0.005,
+    move: 0.002,
+    magnet: 0.01,
     /** 보스에게는 레벨의 피해 상승이 이만큼만 든다. 레벨이 빨리 올라도 보스가 전보다 쉽게 녹지 않게 한다 */
-    bossShare: 0.4,
+    bossShare: 0.25,
     /** 자동 상승이 멈추는 레벨 */
     maxBoostLevel: 26,
-    /** 이 레벨마다 전술을 고른다 */
+    /** 이 레벨까지는 레벨마다, 그 뒤로는 tacticEvery 레벨마다 고른다 */
+    everyUntil: 8,
     tacticEvery: 2,
+    /** 고르는 창과 창 사이의 최소 시간(초). 그 사이에 밀린 고르기는 다음 창에서 이어서 한다 */
+    pickGapSec: 12,
     choices: 3,
-    /** 후보가 뽑히는 무게: 가진 전술, 켜질 수 있는 조합의 짝, 그 밖 */
-    weight: { owned: 3, partner: 2.5, fresh: 1 },
+    /** 후보가 뽑히는 무게: 고르면 진화하는 것, 가진 것, 진화의 짝, 그 밖 */
+    weight: { evolve: 6, owned: 3, partner: 2.5, fresh: 1 },
   },
-  /** 전술 수치 (배열은 단계 1~3). 피해에는 분대의 평균 무기 단계 배율과 레벨 상승을 곱한다 (장비가 좋을수록 세다) */
+  /** 수치 (배열은 단계 1~3). 지원 화기의 피해에는 분대의 평균 무기 단계 배율, 레벨 상승, 철갑탄을 곱한다 (장비가 좋을수록 세다) */
   tactics: {
-    pierce: { extra: [1, 2, 4] },
-    chainBlast: { chance: [0.14, 0.15, 0.2], radius: [60, 85, 90], damage: 14, maxPerTick: 6, maxDepth: [2, 2, 3] },
-    escortDrone: { count: [1, 2, 3], orbitRadius: 95, bladeRadius: 16, damage: 14, rehit: 0.4, angularSpeed: 3.6 },
-    shockwave: { cooldown: 5, radius: [130, 190, 190], damage: 8, push: 70, stunSec: [0, 0, 0.8] },
-    rapidReload: { reloadMul: [0.7, 0.62, 0.55], refundChance: [0, 0.4, 0.5], surgeSec: 3, surgeRate: [0, 0, 0.5] },
-    fieldAid: { healFrac: [0.06, 0.1, 0.1], bleedMul: [1, 1, 0.5] },
-    /** 포격: 떨어질 자리를 delay 초 전에 표시하고, 포탄마다 stagger 초씩 늦게 떨어진다 */
+    // ─── 지원 화기 ───
+    /** 박격포: 떨어질 자리를 delay 초 전에 표시하고, 포탄마다 stagger 초씩 늦게 떨어진다 */
     barrage: { cooldown: 6.5, count: [3, 5, 8], radius: [75, 80, 92], damage: 22, range: 420, delay: 0.7, stagger: 0.09 },
-    /** 불줄기: 분대에서 from~length 사이, 폭 width × 2. tick 초마다 닿은 적에게 피해 */
-    flameRing: { arms: [1, 2, 3], from: 34, length: [135, 150, 180], width: 19, damage: 6, tick: 0.1, angularSpeed: 2.4 },
-    /** 번개: first 거리 안의 가장 가까운 적부터 hop 거리 안의 다음 적으로 */
-    arcBolt: { cooldown: [2.2, 2, 1.7], jumps: [5, 8, 12], strikes: [1, 1, 2], first: 330, hop: 140, damage: 16 },
-    lanceBeam: { cooldown: 5, length: 620, width: [20, 32, 32], beams: [1, 1, 3], damage: 34 },
+    seekers: { cooldown: 4, count: [3, 5, 9], speed: 430, turn: 9, range: 480, life: 2.4, radius: [42, 42, 52], damage: 20 },
+    /** 무장 드론: 드론마다 range 안의 가장 가까운 적에게 interval 초마다 한 발 */
+    escortDrone: { count: [1, 2, 3], orbitRadius: 105, bladeRadius: 16, angularSpeed: 1.7, range: 250, interval: 0.15, damage: 9 },
     /** 지뢰: 앞서 놓은 자리에서 spacing 넘게 움직여야 다음 것을 놓는다. 가만히 서 있으면 늘지 않는다 */
     mineTrail: { interval: [1.4, 1, 0.75], max: [6, 9, 14], spacing: 60, arm: 0.6, trigger: 34, radius: [65, 72, 100], damage: 26 },
-    seekers: { cooldown: 4, count: [3, 5, 9], speed: 430, turn: 9, range: 480, life: 2.4, radius: [42, 42, 52], damage: 20 },
-    cryoField: { radius: [135, 185, 205], slow: [0.72, 0.64, 0.58], damageTaken: [1, 1, 1.25] },
-    /** 덫: sec 초 동안 radius 안의 적을 pull 속도로 모은 뒤 burst 반경으로 터진다 */
+    /** 소이탄: delay 초 뒤 떨어져 sec 초 동안 탄다. tick 초마다 피해 */
+    flameRing: { cooldown: 5.5, count: [1, 2, 3], radius: [82, 86, 96], sec: [4, 4, 5], delay: 0.55, range: 340, tick: 0.25, damage: 9 },
+    /** 지향성 폭약: 반각 half(라디안), 길이 length. 맞은 적은 push 만큼 밀린다. 3단계는 앞뒤 두 방향 */
+    lanceBeam: { cooldown: 4.2, length: 290, half: [0.42, 0.66, 0.66], fans: [1, 1, 2], damage: 32, push: 46 },
+    /** 기총 소사: 적이 몰린 자리를 지나는 length 길이의 띠를 speed 로 훑는다. 줄 사이는 gap */
+    arcBolt: { cooldown: [5.5, 5, 4.6], length: 980, width: [38, 56, 56], lines: [1, 1, 2], gap: 110, speed: 1500, range: 380, damage: 30 },
+    /** 최루 연막: sec 초 남는 구름. 느려지는 정도 slow, 더 받는 피해 damageTaken, tick 초마다 약한 피해 */
+    cryoField: { cooldown: 7, count: [1, 2, 3], radius: [105, 110, 118], sec: 5.5, range: 300, slow: [0.62, 0.56, 0.5], damageTaken: [1.1, 1.18, 1.3], tick: 0.5, damage: 4 },
+    shockwave: { cooldown: 5, radius: [130, 190, 190], damage: 8, push: 70, stunSec: [0, 0, 0.8] },
+    /** 미끼: sec 초 동안 radius 안의 적을 pull 속도로 모은 뒤 burst 반경으로 터진다 */
     gravityWell: { cooldown: 9, count: [1, 1, 2], radius: [130, 175, 185], range: 380, sec: 2, pull: 130, burst: [75, 85, 95], damage: 28 },
-    /** 합동 사격: 돌격병·신병은 눈앞 폭발, 중화기병은 큰 포탄, 저격수는 가는 광선, 의무병은 번개 */
-    jointFire: { cooldown: [5, 4, 3], damage: [14, 14, 22], blast: 58, shell: 85, reach: 190, beam: 480, beamWidth: 10, jumps: 4 },
-    /** 장비 대기 시간이 1초에 이만큼 더 찬다 */
-    gearCycle: { extra: [0.35, 0.65, 0.9], surgeSec: 4, surgeRate: 0.35 },
+    /** 저격 지원: 분대에서 range 안의 체력이 가장 많은 적부터 한 발씩. 탄은 reach 밖에서 날아온다 */
+    jointFire: { cooldown: [2.8, 2.6, 2.3], shots: [1, 2, 3], range: 560, reach: 760, damage: 60 },
+    // ─── 강화 ───
+    pierce: { damage: [0.08, 0.16, 0.25], extra: [1, 2, 3] },
+    fireRate: { rate: [0.1, 0.2, 0.3] },
+    mobility: { move: [0.08, 0.16, 0.25] },
+    recovery: { magnet: [0.4, 0.9, 1.6] },
+    rapidReload: { reloadMul: [0.8, 0.68, 0.55], magazine: [0.2, 0.4, 0.6], surgeSec: 3, surgeRate: [0, 0, 0.35] },
+    chainBlast: { radius: [0.15, 0.3, 0.5] },
+    /** extra: 소형 장비의 대기 시간이 1초에 이만큼 더 찬다 */
+    gearCycle: { cooldownMul: [0.88, 0.76, 0.64], extra: [0.35, 0.65, 0.9] },
+    fieldAid: { damageMul: [0.95, 0.89, 0.82], healFrac: [0.06, 0.1, 0.1], bleedMul: [1, 1, 0.5] },
   },
-  /** 조합: 두 전술이 모두 이 단계 이상이면 켜진다 */
-  comboRank: 2,
+  /** 진화 수치. 지원 화기가 최고 단계이고 짝 강화가 boostRank 단계 이상이면 켜진다 */
+  boostRank: 1,
   combos: {
-    prism: { cooldownMul: 0.5 },
-    stormDrone: { cooldown: 1.6, jumps: 4, damage: 12 },
-    saturation: { extra: 3 },
-    firestorm: { sec: 2.4, tick: 0.4, damage: 7 },
-    absoluteZero: { burstMul: 2 },
-    drillLine: { cooldownMul: 0.6 },
+    saturation: { countMul: 2, stagger: 0.06 },
+    swarm: { interval: 0.28 },
+    stormDrone: { radius: 40, damageMul: 0.8 },
+    /** 지뢰에 쓰러진 적의 폭발. maxDepth 번까지 이어지고 한 틱에 maxPerTick 개만 터진다 */
+    minefield: { radius: 72, damage: 14, maxDepth: 2, maxPerTick: 6 },
+    /** 지나온 길: spacing 마다 radius 크기의 불을 sec 초 남긴다 */
+    firestorm: { spacing: 52, radius: 46, sec: 3 },
+    prism: { length: 320 },
+    crossStrafe: { angles: 2 },
+    absoluteZero: { cooldownMul: 0.7, secMul: 1.4, stunEvery: 1.4, stunSec: 0.5 },
+    bulwark: { radiusMul: 1.25, damageMul: 3 },
+    decoy: { radiusMul: 1.6, burstMul: 2 },
+    drillLine: { width: 14 },
   },
 };

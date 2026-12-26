@@ -23,7 +23,7 @@ export interface SquadSpecialtyDef {
   };
   /** 누적 레벨 2부터 들고 시작하는 전술 */
   tactic: TacticId;
-  /** 누적 레벨 3부터 첫 고르기에 반드시 나오는 전술. 시작 전술과 조합을 이룬다 */
+  /** 누적 레벨 3부터 첫 고르기에 반드시 나오는 전술. 시작 지원 화기를 진화시키는 강화다 (19 문서 5.1절) */
   partner: TacticId;
 }
 
@@ -34,7 +34,7 @@ export const SQUAD_SPECIALTIES: readonly SquadSpecialtyDef[] = [
       name: '이동 탄막', when: '적이 많이 몰리면', cooldownSec: 30,
       ranks: ['포탄 6발이 적이 많은 쪽으로 걸어 나가듯 떨어진다', '포탄 9발이 양옆을 번갈아 밟으며 더 넓게 떨어진다', '포탄이 떨어진 자리가 잠깐 불탄다'],
     },
-    tactic: 'barrage', partner: 'seekers',
+    tactic: 'barrage', partner: 'chainBlast',
   },
   {
     id: 'breach', name: '충격 돌파', line: '둘러싸여도 무리를 가르고 빠져나간다',
@@ -42,7 +42,7 @@ export const SQUAD_SPECIALTIES: readonly SquadSpecialtyDef[] = [
       name: '돌파구', when: '적에게 둘러싸이면', cooldownSec: 26,
       ranks: ['가는 방향의 무리를 양옆으로 가르고 분대가 잠깐 빨라진다', '더 넓게 가르고 갈라진 적이 잠깐 멈춘다', '등 뒤의 무리도 함께 가른다'],
     },
-    tactic: 'shockwave', partner: 'flameRing',
+    tactic: 'shockwave', partner: 'fieldAid',
   },
   {
     id: 'storm', name: '전격', line: '성장하는 순간마다 번개를 퍼붓는다',
@@ -50,7 +50,7 @@ export const SQUAD_SPECIALTIES: readonly SquadSpecialtyDef[] = [
       name: '방전 폭풍', when: '전술을 고를 때마다', cooldownSec: 6,
       ranks: ['대원들에게서 뻗은 번개가 적 스물넷에게 옮겨 붙는다', '번개가 서른여섯에게 옮겨 붙는다', '마흔여덟에게 옮겨 붙고 맞은 적이 잠깐 멈춘다'],
     },
-    tactic: 'arcBolt', partner: 'escortDrone',
+    tactic: 'arcBolt', partner: 'fireRate',
   },
   {
     id: 'sapper', name: '공병', line: '둘레에 지뢰를 묻어 다가오지 못하게 한다',
@@ -66,7 +66,7 @@ export const SQUAD_SPECIALTIES: readonly SquadSpecialtyDef[] = [
       name: '긴급 냉각', when: '대원이 다치거나 보호막이 깨지면', cooldownSec: 30,
       ranks: ['둘레의 적이 1.8초 얼어붙고 피해를 더 받는다', '더 넓게, 더 오래 얼린다', '훨씬 넓게, 훨씬 오래 얼린다'],
     },
-    tactic: 'cryoField', partner: 'gravityWell',
+    tactic: 'cryoField', partner: 'gearCycle',
   },
   {
     id: 'drill', name: '사격 통제', line: '강한 적이 나타나면 모두가 한 점을 쏜다',
