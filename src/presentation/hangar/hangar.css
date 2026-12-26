@@ -463,3 +463,25 @@ button.hg-bay:focus-visible .hg-card {
     display: none;
   }
 }
+
+.wing-choices-close {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 휴대폰: 전체 화면 격납고의 머리줄을 두 줄로 (제목이 한 글자씩 세로로 접혔다) */
+@media (max-width: 760px) {
+  .hg-screen-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    align-items: center;
+  }
+  .hg-screen-head > .hg-note {
+    grid-column: 1 / -1;
+  }
+  .hg-screen-head .hg-close {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
