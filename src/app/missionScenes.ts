@@ -137,7 +137,7 @@ export class MissionScenes {
     const o = chapter.objective;
     if (o.kind === 'capture') target = intel.threats.some((t) => t.look === 'warden') ? o.spawnTime : null;
     else if (chapter.boss.enabled) target = intel.threats.some((t) => t.boss && t.look !== null) ? (chapter.boss.time ?? BALANCE.run.bossTime) : null;
-    const look = missionLook(offer.kind, intel.time, target);
+    const look = missionLook(offer.kind, intel.time, target, offer.origin);
     const ready = c.roster.filter((s) => s.status === 'ready').slice(0, c.squadSize);
     const launch: RunLaunch = { mission: offer, squad: ready.length > 0 ? ready.map(toDeployed) : defaultSquad(4), threat: launchThreat(c, offer) };
     const cv = this.host.previewMissionRun(launch, missionCrowd(offer, storyChapterOf(c)), SCENE_W, SCENE_H, look, unknownEnemyFilter(c, offer));

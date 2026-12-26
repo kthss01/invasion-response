@@ -5,7 +5,7 @@ import type { RunState } from '../../simulation/state';
 import type { MissionKind } from '../../squad/contract';
 
 /** 그림 가운데에 둘 것 */
-export type CardFocus = 'squad' | 'downed' | 'boss' | 'elite' | 'dropship' | 'objective' | 'breach' | 'enemies' | 'rival' | `kind:${string}`;
+export type CardFocus = 'squad' | 'downed' | 'boss' | 'elite' | 'dropship' | 'objective' | 'breach' | 'enemies' | 'rival' | 'wreck' | `kind:${string}`;
 /** 그림 빛 (시간대·장소 분위기) */
 export type CardTime = 'day' | 'dusk' | 'night' | 'dawn' | 'interior' | 'alarm' | 'sky' | 'storm';
 
@@ -57,9 +57,9 @@ const LOOKS: Record<string, Partial<CardLook>> = {
   'mission-capture': { focus: 'objective', zoom: 2.4, time: 'storm', wait: 15 },
   'mission-recover': { focus: 'objective', zoom: 2.6, time: 'day' },
   'mission-raid': { focus: 'squad', zoom: 1.6, time: 'interior' },
-  'wreck-debris': { focus: 'squad', zoom: 1.6, time: 'dusk' },
-  'wreck-crash': { focus: 'squad', zoom: 1.6, time: 'night' },
-  'wreck-landing': { focus: 'squad', zoom: 1.6, time: 'dawn' },
+  'wreck-debris': { focus: 'wreck', zoom: 1.6, time: 'dusk' },
+  'wreck-crash': { focus: 'wreck', zoom: 1.6, time: 'night' },
+  'wreck-landing': { focus: 'wreck', zoom: 1.6, time: 'dawn' },
   indoor: { focus: 'enemies', zoom: 1.8, time: 'interior', wait: 12 },
   'defend-room': { focus: 'objective', zoom: 3, time: 'interior' },
   'defend-base': { focus: 'enemies', zoom: 2.2, time: 'interior', wait: 25 },
@@ -87,11 +87,15 @@ const MISSION_LOOKS: Record<MissionKind, Partial<CardLook>> = {
   eliminate: { focus: 'boss', zoom: 1.8, wait: 6 },
 };
 
+/** 비행체가 떨어진 전장 (19 문서 12절): 선체가 그림에 크게 들어와 추락·잔해·불시착이 한눈에 갈리게 넓게 잡는다 */
+const WRECK_ORIGINS: ReadonlySet<string> = new Set(['crash', 'debris', 'grounded']);
+
 /**
  * 작전 그림 구도. time = 현지 시각 빛. target = 늦게 나오는 지휘체·포획 대상의 등장 시각(초)이며,
  * 아직 만나지 못한 대상이면 null 을 넘긴다(모습을 드러내지 않고 분대와 현장만 그린다)
  */
-export function missionLook(kind: MissionKind, time: CardTime, target: number | null): CardLook {
+export function missionLook(kind: MissionKind, time: CardTime, target: number | null, origin?: string): CardLook {
+  if (origin && WRECK_ORIGINS.has(origin)) return { ...DEFAULT_LOOK, focus: 'wreck', zoom: 1.25, time };
   const base: CardLook = { ...DEFAULT_LOOK, ...MISSION_LOOKS[kind], time };
   if (base.focus !== 'elite' && base.focus !== 'boss') return base;
   if (target === null) return { ...base, focus: 'squad', zoom: 2.2, wait: 0 };
@@ -197,6 +201,14 @@ export function focusPoint(state: RunState, focus: CardFocus): Pt | null {
       // 기지 방어전: 뚫리는 중이거나 뚫린 벽 (없으면 장치)
       const open = objectivePoints(state, 'breaches').filter((b) => (b as unknown as { state?: string }).state !== 'closed');
       return nearest(p, open) ?? nearest(p, objectivePoints(state)) ?? enemyCluster(state);
+    }
+    case 'wreck': {
+      // 불시착은 출입구, 추락 현장은 선체 쪽으로 조금 치우쳐 분대와 함께 담는다. 잔해 지대는 분대 둘레에 흩어져 있다
+      if (state.objective.kind === 'raid' && state.objective.hatch) return state.objective.hatch;
+      const w = state.wreck;
+      if (!w || w.a === 0) return null;
+      const k = Math.min(1, 460 / Math.max(1, Math.hypot(w.x - p.x, w.y - p.y)));
+      return { x: p.x + (w.x - p.x) * k, y: p.y + (w.y - p.y) * k };
     }
     case 'enemies':
       return enemyCluster(state);
