@@ -20,6 +20,7 @@ import { findPerk } from '../content/pilotPerks';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
 import { refreshMissions } from './missions';
+import { shortenJobs } from './pace';
 import { parseBaseLayout } from './facilities';
 import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
@@ -986,6 +987,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
   });
 
   validateFoundry(c, o.foundry, repaired);
+  shortenJobs(c); // 옛 기간으로 시작한 일 (결정 118)
   // 연구동·인접 수는 기지에서 다시 계산한다 (저장값과 어긋나도 기지가 기준)
   syncStaffing(c);
   // 위협도는 전략층 공포에서 다시 계산한 호환 값이다

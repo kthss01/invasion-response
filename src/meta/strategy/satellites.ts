@@ -66,18 +66,21 @@ export function destroySatellite(c: CampaignState, regionId: string, events: Str
   return true;
 }
 
+/** 제작 주문 하나를 재고로 넣는다 (복사본에만). 하루 진행과 서둘러 끝내기(결정 118)가 함께 쓴다 */
+export function deliverSatellites(c: CampaignState, orderId: number, events: StrategyEvent[]): void {
+  const s = c.strategy;
+  const o = s.satelliteOrders.find((x) => x.id === orderId);
+  if (!o) return;
+  s.satelliteStock += o.quantity;
+  s.satelliteOrders = s.satelliteOrders.filter((x) => x !== o);
+  events.push({ kind: 'satelliteBuilt', quantity: o.quantity });
+}
+
 /** 하루 진행: 제작 주문 진행 → 재고, 궤도 진입 → 가동 (복사본에만, c.day 는 오늘) */
 export function advanceSatellites(c: CampaignState, events: StrategyEvent[]): void {
   const s = c.strategy;
-  const keep = [];
-  for (const o of s.satelliteOrders) {
-    o.daysLeft = Math.max(0, o.daysLeft - 1);
-    if (o.daysLeft === 0) {
-      s.satelliteStock += o.quantity;
-      events.push({ kind: 'satelliteBuilt', quantity: o.quantity });
-    } else keep.push(o);
-  }
-  s.satelliteOrders = keep;
+  for (const o of s.satelliteOrders) o.daysLeft = Math.max(0, o.daysLeft - 1);
+  for (const o of s.satelliteOrders.filter((x) => x.daysLeft === 0)) deliverSatellites(c, o.id, events);
   for (const r of s.regions) {
     if (r.satellite === 'launching' && r.onlineDay !== undefined && r.onlineDay <= c.day) {
       r.satellite = 'active';

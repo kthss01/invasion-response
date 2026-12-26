@@ -2575,3 +2575,373 @@
     padding-bottom: 10px;
   }
 }
+
+/* ---------- 진행 띠 (결정 118): 지도 아래 한 줄. 지구본·핀·목록·아래 메뉴를 가리지 않는다 ----------
+   왼쪽 단추 = 진행 상황 화면(P), 오른쪽 = 막 끝난 일(✓ 완료) → 놀고 있는 자리(점선) → 곧 끝나는 일(남은 날 + 막대).
+   자리가 모자라면 뒤쪽 그림이 가려진다(전체는 화면에서 본다). 다시 그릴 때마다 되풀이되지 않도록 움직임은 쓰지 않는다. */
+.pstrip {
+  --pg-pic: 32px;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 4px 3px;
+}
+
+.command .pstrip-open {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 3px 12px;
+  background: var(--surface-1);
+  color: var(--ink-1);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.command .pstrip-open:hover,
+.command .pstrip-open:focus-visible {
+  background: var(--surface-3);
+}
+
+.pstrip-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+
+.pstrip-title kbd {
+  padding: 0 5px;
+  border: 1px solid var(--edge-2);
+  border-radius: 3px;
+  background: var(--surface-0);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.pstrip-counts {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pstrip-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.pstrip-count small,
+.pstrip-none {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.pstrip-count b {
+  font-family: var(--mono);
+  color: var(--ink-1);
+}
+
+.pstrip-count.is-done small,
+.pstrip-count.is-done b {
+  color: var(--c-safe);
+}
+
+.pstrip-count.is-idle small,
+.pstrip-count.is-idle b {
+  color: var(--c-caution);
+}
+
+.pstrip.has-fresh .pstrip-open {
+  box-shadow:
+    inset 0 0 0 1px var(--c-safe),
+    var(--chunk);
+}
+
+.pstrip-chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px 6px;
+  height: 47px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 1px 1px 0;
+}
+
+.command .pchip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 2px 8px 2px 3px;
+  border-width: 2px;
+  box-shadow: 0 2px 0 var(--cc-ink);
+  background: var(--surface-1);
+  color: var(--ink-1);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.command .pchip:not(:disabled):hover {
+  box-shadow: 0 3px 0 var(--cc-ink);
+  background: var(--surface-3);
+}
+
+.pchip-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 34px;
+}
+
+.pchip-text b {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.pchip-text small {
+  max-width: 92px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pchip-meter {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--cc-ink);
+  box-shadow: 0 0 0 1px var(--edge-1);
+}
+
+.pchip-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--c-action);
+}
+
+/* 진행률을 모르는 일(정비·휴식)과 기다리는 일: 빈 막대 대신 점선 */
+.pchip-meter.is-blank {
+  height: 0;
+  margin: 2px 0;
+  border-top: 2px dotted var(--edge-2);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.pchip.is-wait .pchip-left {
+  color: var(--c-caution);
+}
+
+.pchip.is-stop .pchip-left {
+  color: var(--c-risk);
+}
+
+.pchip.is-wait .pg-pic > *,
+.pchip.is-stop .pg-pic > * {
+  opacity: 0.5;
+}
+
+/* 놀고 있는 자리: 비어 있는 칸처럼 점선 테 */
+.command .pchip.is-idle {
+  border-style: dashed;
+  border-color: var(--c-caution);
+  background: var(--c-caution-bg);
+}
+
+.pchip.is-idle .pchip-text b {
+  color: var(--c-caution);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.pchip.is-idle .pg-pic {
+  border-style: dashed;
+  background: transparent;
+}
+
+.pchip.is-idle .pg-pic > * {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+
+.command .pchip.is-idle.is-blocked {
+  border-color: var(--edge-2);
+  background: transparent;
+  box-shadow: none;
+}
+
+.pchip.is-idle.is-blocked .pchip-text b,
+.pchip.is-idle.is-blocked .pchip-text small {
+  color: var(--ink-3);
+}
+
+.pchip.is-idle.is-blocked .pg-pic > * {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+
+/* 막 끝난 일: 초록 테 + ✓ + "완료" */
+.command .pchip.is-done {
+  border-color: var(--c-safe);
+  background: var(--c-safe-bg);
+  box-shadow:
+    0 2px 0 var(--cc-ink),
+    0 0 10px rgba(108, 240, 138, 0.35);
+}
+
+.pchip.is-done .pchip-text b {
+  color: var(--c-safe);
+  font-family: inherit;
+}
+
+.pchip-slot {
+  position: relative;
+  display: block;
+}
+
+.pchip-check {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--cc-ink);
+  border-radius: 50%;
+  background: var(--c-safe);
+  color: var(--cc-ink);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* '예정' 탭 맨 위: 진행 상황 화면을 여는 단추 */
+.command .q-progress {
+  min-height: 34px;
+  color: var(--c-action);
+}
+
+.q-progress b {
+  flex: 1;
+  font-size: 13px;
+}
+
+.q-progress small {
+  padding: 0 5px;
+  border: 1px solid var(--edge-2);
+  border-radius: 3px;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* 휴대폰: 단추 하나와 숫자만 */
+@media (max-width: 700px) {
+  .pstrip-chips {
+    display: none;
+  }
+
+  .command .pstrip-open {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: var(--control-h);
+  }
+
+  .pstrip-counts {
+    font-size: 12px;
+  }
+}
+
+/* 휴대폰 세로: 바로가기 여덟 개가 한 줄로 길게 서서 지구본과 진행 띠를 덮던 것을 네 칸 두 줄로 줄인다 */
+@media (max-width: 700px) {
+  .cmd-bottom {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px 10px 8px;
+  }
+
+  .shortcuts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 8px;
+    width: 100%;
+  }
+
+  .command .sc-btn {
+    width: auto;
+    min-width: 0;
+    height: 56px;
+    min-height: 0;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .sc-btn .sc-icon {
+    width: auto !important;
+    height: 26px !important;
+  }
+
+  .sc-btn .sc-label {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .scan-box {
+    width: 100%;
+    margin-left: 0;
+    padding-right: 48px; /* 오른쪽 아래의 소리 단추 자리 */
+  }
+
+  .scan-box .scan-speeds {
+    flex-direction: row;
+  }
+
+  .scan-box .scan-btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  /* 진행 띠는 지도 위로: 내리지 않아도 끝난 일과 놀고 있는 자리의 수가 보인다 */
+  .pstrip {
+    order: -1;
+    padding: 0 4px;
+  }
+
+  .zone-strip {
+    flex-wrap: wrap;
+  }
+
+  .zone-strip button {
+    flex: none;
+    white-space: nowrap;
+  }
+}

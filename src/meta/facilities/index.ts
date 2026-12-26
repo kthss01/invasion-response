@@ -12,6 +12,7 @@ export {
   dismantle,
   excavate,
   excavationCost,
+  finishJobNow,
   nextCompletionIn,
   quoteBuild,
   quoteExcavate,

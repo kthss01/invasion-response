@@ -112,7 +112,7 @@ describe('굴착 순서', () => {
     // 4열이 끝나면 5열이 시작된다
     const r = advanceDays(b, EXCAVATION.days);
     expect(cellAt(r.layout, 1, 4)!.excavated).toBe(true);
-    expect(r.events).toContainEqual({ kind: 'started', jobId: 2, floor: 1, col: 5, day: 5 });
+    expect(r.events).toContainEqual({ kind: 'started', jobId: 2, floor: 1, col: 5, day: EXCAVATION.days });
     expect(r.layout.jobs[0].daysLeft).toBe(EXCAVATION.days);
   });
 

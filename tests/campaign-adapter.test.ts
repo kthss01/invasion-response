@@ -175,7 +175,7 @@ describe('화면 행동 → 메타 규칙', () => {
     const vm0 = campaignToBaseVm(c);
     const sat = vm0.satellites!;
     expect(sat.unitCost).toBe(100);
-    expect(sat.days).toBe(12);
+    expect(sat.days).toBe(6);
     expect(sat.stock).toBe(c.strategy.satelliteStock);
     // 막힌 이유는 메타 검사와 같다
     const blocks = satelliteOrderBlocks(sat, 1);
@@ -199,7 +199,7 @@ describe('화면 행동 → 메타 규칙', () => {
     if (!r.ok) return;
     expect(r.campaign.materials.sample).toBe(800);
     const vm = campaignToBaseVm(r.campaign);
-    expect(vm.satellites!.orders).toEqual([{ id: expect.any(Number), quantity: 2, daysLeft: 12, days: 12 }]);
+    expect(vm.satellites!.orders).toEqual([{ id: expect.any(Number), quantity: 2, daysLeft: 6, days: 6 }]);
     expect(r.notices[0]).toContain('위성 2기');
   });
 

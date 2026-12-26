@@ -12,6 +12,7 @@ import type { FacilityId } from '../../content/facilities';
 import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
 import type { FoundryShortage, FoundryView } from '../../meta/foundry';
+import type { ProgressRush } from '../progress/model';
 import type { ResourceShortage } from '../../meta/shortages';
 import type { CampaignState } from '../../meta/types';
 import { canDeploy } from '../../meta/enhance';
@@ -311,6 +312,8 @@ export interface BaseViewModel {
   researchQueueMax?: number;
   /** 개량 공방 과제 목록 (squad-meta listFoundry, 05 5.2 순서). 없으면 정비소에 공방 칸을 그리지 않는다 */
   foundry?: FoundryView[];
+  /** 서둘러 끝낼 수 있는 일의 값 (결정 118). 열쇠: `research:<id>`, `foundry:<id>`, `base:<작업 id>`, `satellite:<주문 id>` */
+  rush?: Readonly<Record<string, ProgressRush>>;
   /** 기갑병 개조와 기갑 작업대 (mechView.ts). 없거나 open 이 false 면 그리지 않는다 */
   mech?: MechBayView;
   /** 보유 기술자 총수 (totalEngineers) */

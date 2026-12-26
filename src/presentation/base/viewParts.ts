@@ -12,6 +12,8 @@ import { targetIcon } from './tacticIcons';
 import { costEntries, isOfficer, soldierTarget, type BaseTab, type BaseViewModel, type Cost, type EngTab, type EquipChange } from './model';
 import type { CombatClassId } from '../../content/classes';
 import type { PortraitSubject } from '../portrait/portrait';
+import type { RushTarget } from '../../meta/rush';
+import { rushButton } from '../progress/rushButton';
 
 export interface BaseCallbacks {
   onTab(tab: BaseTab): void;
@@ -85,6 +87,8 @@ export interface BaseCallbacks {
   onOpenPilot?(pilotId: string): void;
   /** 개량 공방 과제 시작·취소 (vm.foundry 가 있을 때) */
   onFoundryStart?(id: string): void;
+  /** 서둘러 끝내기 (결정 118, vm.rush 에 값이 있는 일) */
+  onRush?(target: RushTarget): void;
   onFoundryCancel?(id: string): void;
   /** 기갑병 개조 시작(1단계 능력)·취소, 슈트와 기관포 올리기 (vm.mech 가 있을 때) */
   onMechConvert?(soldierId: string, pick: string): void;
@@ -99,6 +103,12 @@ export interface BaseCallbacks {
   onTraining?(trainingId: string): void;
   /** 위성 제작 주문 (수량) */
   onOrderSatellite?(quantity: number): void;
+}
+
+/** 그 일의 서둘러 끝내기 단추 (결정 118). 서두를 수 없는 일이면 null */
+export function rushFor(vm: Pick<BaseViewModel, 'rush'>, cb: Pick<BaseCallbacks, 'onRush'>, key: string): HTMLButtonElement | null {
+  const r = vm.rush?.[key];
+  return r && cb.onRush ? rushButton(r, (t) => t.kind !== 'repair' && cb.onRush?.(t)) : null;
 }
 
 export interface BaseRenderOptions {

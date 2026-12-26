@@ -52,6 +52,8 @@ import {
 import { pixelImg } from './pixel';
 import { alienPicture, itemPicture, researchPicture } from '../art/artView';
 import type { MissionIntelView } from '../base/missionIntel';
+import { PROGRESS_KIND_NAMES, itemSummary, leftLabel, type FinishedItem, type IdleItem, type ProgressGo, type ProgressItem, type ProgressPic } from '../progress/model';
+import { progressPic } from '../progress/picView';
 import { contactCanvas, contactNote } from './contactScene';
 import { alarmActive, alertModal, ICONS_BY_NEWS } from './eventCard';
 import { button, el, icon, panicBar, pinGlyph, pinMark } from './parts';
@@ -75,6 +77,10 @@ export interface CommandCallbacks {
   /** 소식을 누름: 갈 곳이 있으면 그 화면, 없으면 그 지역 */
   onNews(n: NewsView): void;
   onShortcut(id: ShortcutId): void;
+  /** 진행 상황 (결정 118): 화면 열기, 띠의 그림을 눌러 그 화면으로, 대원·파일럿·기체 그림 */
+  onProgress?(): void;
+  onProgressItem?(go: ProgressGo): void;
+  progressPicture?(pic: ProgressPic): HTMLElement | null;
   /** '본부' 칸의 방금 끝난 연구를 누름 → 연구실 보고서 (결정 93) */
   onResearchReport?(researchId: string): void;
   onAct(alertId: string, actionId: CommandActionId, targetId?: string): void;
@@ -277,6 +283,15 @@ function leftPanel(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
     box.append(hqPanel(vm, cb));
   } else if (ui.listTab === 'queue') {
     const ql = el('ul', 'queue');
+    if (vm.progress && cb.onProgress) {
+      // 진행 상황 화면을 여는 단추 (결정 118): 같은 일들을 그림과 날짜 축으로 본다
+      const open = button('', () => cb.onProgress?.(), 'q-item q-link q-progress');
+      open.dataset.progress = 'queue';
+      open.append(el('b', undefined, '진행 상황 한눈에 보기'), el('small', undefined, 'P'), el('span', 'hq-go', '▶', { 'aria-hidden': 'true' }));
+      const li = el('li');
+      li.append(open);
+      ql.append(li);
+    }
     for (const item of vm.scheduled) ql.append(scheduledItem(item, cb));
     if (vm.scheduled.length === 0) ql.append(el('li', 'empty', '예정된 사건 없음'));
     box.append(ql);
@@ -706,6 +721,87 @@ function focusCard(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallback
   return regionCard(vm, ui, cb);
 }
 
+// ---------- 진행 띠 (결정 118): 지도 아래에 늘 보이는 한 줄 ----------
+
+/** 띠에 그리는 수: 막 끝난 일·놀고 있는 자리·진행 중인 일. 자리가 모자라면 뒤쪽이 가려진다(전체는 진행 상황 화면) */
+const STRIP_DONE_MAX = 3;
+const STRIP_IDLE_MAX = 3;
+const STRIP_ITEMS_MAX = 10;
+
+function stripChip(cls: string, key: string, title: string, go: ProgressGo, cb: CommandCallbacks): HTMLButtonElement {
+  const b = button('', () => cb.onProgressItem?.(go), `pchip ${cls}`);
+  b.dataset.pchip = key;
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  return b;
+}
+
+/** 막 끝난 일: ✓ 표시 + "완료" 글 */
+function doneChip(f: FinishedItem, cb: CommandCallbacks): HTMLElement {
+  const b = stripChip('is-done', `fin:${f.id}`, `${PROGRESS_KIND_NAMES[f.kind]} 완료 · ${f.label} — 눌러서 가기`, f.go, cb);
+  const slot = el('span', 'pchip-slot');
+  slot.append(progressPic(f.pic, { person: cb.progressPicture, kind: f.kind }), el('i', 'pchip-check', '✓', { 'aria-hidden': 'true' }));
+  const text = el('span', 'pchip-text');
+  text.append(el('b', undefined, '완료'), el('small', undefined, f.label));
+  b.append(slot, text);
+  return b;
+}
+
+/** 놀고 있는 자리: 점선 칸 + "놀고 있음" 글. 지금 시킬 수 없는 자리는 흐리게 */
+function idleChip(i: IdleItem, cb: CommandCallbacks): HTMLElement {
+  const b = stripChip(`is-idle${i.ready ? '' : ' is-blocked'}`, `idle:${i.id}`, `${i.ready ? '놀고 있음' : '비어 있음'} · ${i.label} — ${i.detail} (${i.action})`, i.go, cb);
+  const text = el('span', 'pchip-text');
+  text.append(el('b', undefined, i.ready ? '놀고 있음' : '비어 있음'), el('small', undefined, `${i.label}${i.count !== undefined ? ` ×${i.count}` : ''}`));
+  b.append(progressPic(i.pic), text);
+  return b;
+}
+
+/** 진행 중인 일: 그림 + 남은 날 + 진행 막대. 기다림은 점선, 멈춤은 ■ */
+function runChip(item: ProgressItem, cb: CommandCallbacks): HTMLElement {
+  const mode = item.missionsLeft !== undefined ? 'missions' : item.state;
+  const b = stripChip(`is-${mode}`, `item:${item.id}`, `${itemSummary(item)} — 눌러서 가기`, item.go, cb);
+  const text = el('span', 'pchip-text');
+  text.append(el('b', 'pchip-left', `${mode === 'stop' ? '■ ' : ''}${leftLabel(item)}`, { 'data-pleft': item.id }));
+  const meter = el('span', `pchip-meter${item.frac === null || mode !== 'run' ? ' is-blank' : ''}`);
+  const fill = el('i');
+  if (item.frac !== null && mode === 'run') fill.style.width = `${Math.round(item.frac * 100)}%`;
+  meter.append(fill);
+  text.append(meter);
+  b.append(progressPic(item.pic, { person: cb.progressPicture, kind: item.kind }), text);
+  return b;
+}
+
+function progressStrip(vm: CommandViewModel, cb: CommandCallbacks): HTMLElement | null {
+  const p = vm.progress;
+  if (!p || !cb.onProgress) return null;
+  const fresh = p.finished.filter((f) => f.fresh);
+  const idle = p.idle.filter((i) => i.ready).length;
+  const strip = el('section', `pstrip${fresh.length > 0 ? ' has-fresh' : ''}`, undefined, { 'aria-label': '진행 상황' });
+  const open = button('', () => cb.onProgress?.(), 'pstrip-open');
+  open.dataset.progress = 'open';
+  open.title = '진행 상황 화면 열기 (P)';
+  const counts = el('span', 'pstrip-counts');
+  const count = (cls: string, label: string, n: number): void => {
+    if (n === 0) return;
+    const c = el('span', `pstrip-count ${cls}`);
+    c.append(el('small', undefined, label), el('b', undefined, String(n)));
+    counts.append(c);
+  };
+  count('is-done', '✓ 완료', fresh.length);
+  count('is-idle', '놀고 있음', idle);
+  count('is-run', '진행', p.items.length);
+  if (counts.childElementCount === 0) counts.append(el('small', 'pstrip-none', '진행 중인 일 없음'));
+  const title = el('span', 'pstrip-title');
+  title.append(el('b', undefined, '진행 상황'), el('kbd', undefined, 'P'));
+  open.append(title, counts);
+  const chips = el('div', 'pstrip-chips');
+  for (const f of fresh.slice(0, STRIP_DONE_MAX)) chips.append(doneChip(f, cb));
+  for (const i of p.idle.slice(0, STRIP_IDLE_MAX)) chips.append(idleChip(i, cb));
+  for (const i of p.items.slice(0, STRIP_ITEMS_MAX)) chips.append(runChip(i, cb));
+  strip.append(open, chips);
+  return strip;
+}
+
 // ---------- 아래: 기지 바로가기·감시 진행 ----------
 
 function bottomBar(vm: CommandViewModel, ui: CommandUiState, cb: CommandCallbacks): HTMLElement {
@@ -743,6 +839,8 @@ export function renderCommand(vm: CommandViewModel, ui: CommandUiState, cb: Comm
   const root = el('div', `command${vm.running ? ' is-scanning' : ''}${alarmActive(vm) ? ' alarm' : ''}`);
   const center = el('main', 'cmd-center');
   center.append(mapView(vm, ui, cb, mapCanvas), mapFooter(vm, ui, cb));
+  const strip = progressStrip(vm, cb);
+  if (strip) center.append(strip);
   root.append(topBar(vm, cb), leftPanel(vm, ui, cb), center, bottomBar(vm, ui, cb));
   if (vm.alerts.length > 0) root.append(alertModal(vm.alerts[0], vm, cb.onAct, cb));
   return root;
@@ -771,4 +869,12 @@ export function updateLive(root: HTMLElement, vm: CommandViewModel): void {
     if (n.textContent !== text) n.textContent = text;
     n.classList.toggle('urgent', h <= URGENT_HOURS);
   });
+  // 진행 띠의 남은 날: 진행률이 없는 일(정비·휴식·궤도 진입)은 날이 바뀌어도 구조가 같아 여기서 고친다
+  if (vm.progress) {
+    const days = new Map(vm.progress.items.map((i) => [i.id, `${i.state === 'stop' && i.missionsLeft === undefined ? '■ ' : ''}${leftLabel(i)}`]));
+    root.querySelectorAll<HTMLElement>('[data-pleft]').forEach((n) => {
+      const text = days.get(n.dataset.pleft ?? '');
+      if (text !== undefined && n.textContent !== text) n.textContent = text;
+    });
+  }
 }

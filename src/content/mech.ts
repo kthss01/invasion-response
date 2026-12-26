@@ -76,7 +76,7 @@ export function findMechAbility(id: string): AbilityDef | undefined {
 // ─── 기지: 개조와 제작 (메타 규칙은 src/meta/mech.ts) [잠정] ───
 
 /** 개조 조건 계급과 기간. 기갑 연구실에서 한다 */
-export const MECH_CONVERT = { minRank: 1 as RankIndex, days: 3 } as const;
+export const MECH_CONVERT = { minRank: 1 as RankIndex, days: 2 } as const;
 
 /** 슈트 단계별 재료와 열려 있어야 하는 해금. 1단계는 개조할 때 함께 만든다 */
 export const MECH_SUIT_COST: Readonly<Record<MechSuitTier, { cost: ResourceBag; unlock?: UnlockId }>> = {

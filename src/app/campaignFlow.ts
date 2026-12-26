@@ -23,6 +23,9 @@ import {
   readyInterceptors,
   startResearch,
   resolveIncident,
+  rushFinish,
+  rushRepair,
+  type RushDone,
   squadronLimit,
   launchWing,
   wingGaps,
@@ -39,6 +42,11 @@ import { buildDebrief, DebriefScreen } from '../presentation/base/debrief';
 import type { BaseTab } from '../presentation/base/model';
 import { CommandScreen } from '../presentation/command/commandScreen';
 import type { CommandViewModel } from '../presentation/command/model';
+import { craftPicture } from '../presentation/progress/pictures';
+import { ProgressScreen } from '../presentation/progress/progressScreen';
+import type { ProgressGo, ProgressPic, ProgressRushTarget } from '../presentation/progress/model';
+import { pilotPortraitCanvas } from '../presentation/portrait/portrait';
+import { addFinished, finishedBetween, progressView, rushItemId } from './progressBoard';
 import { TitleScreen } from '../presentation/title/titleScreen';
 import { DEFAULT_SETTINGS, type TitleSettings, type TitleViewModel } from '../presentation/title/model';
 import { applyAudioSettings, MOCK_CREDITS, settingsFromAudio } from '../presentation/title/preview';
@@ -72,6 +80,7 @@ import {
   pruneAlerts,
   regionName,
   returnAlerts,
+  rushAlerts,
   interceptTarget,
   type CommandClock,
 } from './commandAdapter';
@@ -156,6 +165,8 @@ export class CampaignFlow {
   air: AirRunHandle | null = null;
   private picker: InterceptPicker | null = null;
   private hangar: HangarScreen | null = null;
+  /** 진행 상황 화면 (결정 118, 검증 훅이 읽는다) */
+  progress: ProgressScreen | null = null;
   /** 진행 중인 런의 출격 정보 (디브리핑용: 작전·출격 전 명단) */
   private running: { offer: MissionOffer; before: CampaignState['roster'] } | null = null;
   /** 작전 장면 그림 (작전실·지구본 브리핑이 함께 쓴다) */
@@ -188,6 +199,7 @@ export class CampaignFlow {
     this.prologue?.hide();
     this.picker?.close();
     this.hangar?.close(false);
+    this.progress?.close(false);
     this.title?.hide();
     this.base?.hide();
     this.command?.hide();
@@ -322,6 +334,7 @@ export class CampaignFlow {
         ...bindBaseActions({
           getCampaign: () => this.campaign!,
           commit: (r) => {
+            if (r.rushed && this.campaign) this.reportRush(this.campaign, r.campaign, r.rushed.target, r.rushed.done);
             this.campaign = r.campaign;
             if (r.save) this.persist();
             this.base?.update(campaignToBaseVm(r.campaign, { notices: r.notices }));
@@ -447,6 +460,9 @@ export class CampaignFlow {
       },
       // 아래 메뉴 "격납고" = 전체 화면 격납고 (지상 분대 출격 준비는 작전실·브리핑으로 간다)
       openFacility: (id) => (id === 'hangar' && this.openHangar()) || this.toBase(SHORTCUT_TABS[id]),
+      openProgress: () => this.openProgress(),
+      openProgressItem: (go) => this.goProgress(go),
+      progressPicture: (pic) => this.progressPicture(pic),
       openResearchReport: (id) => {
         this.toBase('lab');
         this.base?.openResearch(id);
@@ -461,6 +477,83 @@ export class CampaignFlow {
     if (!this.campaign || this.screen !== 'command') return;
     pruneAlerts(this.campaign, this.clock);
     this.command?.update(this.commandVm(this.campaign));
+  }
+
+  // ─── 진행 상황 (결정 118) ──────────────────────────
+
+  /** 서둘러 끝낸 일을 지구본의 완료 보고와 '막 끝난 일'에 올린다 */
+  private reportRush(before: CampaignState, after: CampaignState, target: ProgressRushTarget, done: RushDone): void {
+    deliver(this.clock, nowHour(after), rushAlerts(this.clock, before, after, done));
+    this.clock.finished = addFinished(this.clock.finished, finishedBetween(before, after, rushItemId(target)));
+  }
+
+  /** 진행 상황 화면: 건설·연구·제작·훈련·부상·정비를 한눈에. 지구본 위에 뜨고, 닫으면 지구본으로 돌아온다 */
+  openProgress(): boolean {
+    if (!this.campaign || this.screen !== 'command') return false;
+    this.clock.running = false;
+    this.progress ??= new ProgressScreen(this.host, {
+      go: (go) => this.goProgress(go),
+      rush: (target) => this.rush(target),
+      person: (pic) => this.progressPicture(pic),
+      closed: () => {
+        this.seenFinished();
+        this.refreshCommand();
+      },
+    });
+    this.progress.open(progressView(this.campaign, this.clock.finished));
+    return true;
+  }
+
+  /** 막 끝난 일을 본 것으로 적는다 (진행 띠의 완료 표시가 꺼진다) */
+  private seenFinished(id?: string): void {
+    this.clock.finished = this.clock.finished.map((f) => (id === undefined || f.id === id ? { ...f, fresh: false } : f));
+  }
+
+  private rush(target: ProgressRushTarget): void {
+    const c = this.campaign;
+    if (!c) return;
+    if (target.kind === 'repair') {
+      const r = rushRepair(c, target.id);
+      if (!r.ok) return;
+      this.reportRush(c, r.campaign, target, { completed: [], baseEvents: [], foundryCompleted: [], strategyEvents: [] });
+      this.campaign = r.campaign;
+    } else {
+      const r = rushFinish(c, target);
+      if (!r.ok) return;
+      this.reportRush(c, r.campaign, target, r.done);
+      this.campaign = r.campaign;
+    }
+    this.persist();
+    this.progress?.update(progressView(this.campaign, this.clock.finished));
+    this.refreshCommand();
+  }
+
+  /** 진행 상황에서 고른 일의 화면으로 */
+  private goProgress(go: ProgressGo): void {
+    this.progress?.close(false);
+    this.seenFinished();
+    if (go.region) {
+      this.refreshCommand();
+      this.command?.selectRegion(go.region);
+      return;
+    }
+    if (go.tab === 'hangar' && this.openHangar()) return;
+    this.toBase(go.tab);
+    this.base?.focusOn(go);
+  }
+
+  private progressPicture(pic: ProgressPic): HTMLElement | null {
+    const c = this.campaign;
+    if (!c) return null;
+    if (pic.type === 'soldier') {
+      const s = c.roster.find((x) => x.id === pic.id);
+      return s ? soldierPortrait(s.classId, s.loadout.weaponTier, rosterSubject(s)) : null;
+    }
+    if (pic.type === 'pilot') {
+      const p = c.pilots.find((x) => x.id === pic.id);
+      return p ? pilotPortraitCanvas({ id: p.id, rank: p.rank, status: p.status }) : null;
+    }
+    return pic.type === 'craft' ? craftPicture(c.interceptors.find((i) => i.id === pic.id) ?? pic.id.replace(/^hull:/, '')) : null;
   }
 
   // ─── 요격 → 공중전 → 결과 ─────────────────────────
@@ -590,6 +683,7 @@ export class CampaignFlow {
     // 방금 다녀온 일이 먼저, 떠나기 전에 읽지 않은 보고는 그 뒤에
     const seen = new Set(this.clock.news.map((x) => x.id));
     deliver(this.clock, nowHour(after), alerts, 'front');
+    this.clock.finished = addFinished(this.clock.finished, finishedBetween(before, after));
     pruneAlerts(after, this.clock);
     const n = this.clock.alerts.length;
     const news = this.clock.news.filter((x) => !seen.has(x.id));

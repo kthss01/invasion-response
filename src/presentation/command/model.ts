@@ -7,6 +7,7 @@ import type { WingSeatView } from '../hangar/model';
 import type { SpeakerId } from '../../content/commandLines';
 import type { AirContact, MissionKind, UfoClass } from '../../squad/contract';
 import type { MissionIntelView } from '../base/missionIntel';
+import type { ProgressView } from '../progress/model';
 
 /** 1일 = 24시간, 1개월 = 30일 (04 문서 0.5) */
 export const HOURS_PER_DAY = 24;
@@ -64,6 +65,8 @@ export interface CommandViewModel {
   news?: NewsView[];
   /** 왼쪽 대기열: 진행 중인 작업과 예정된 완료·도착 (남은 시간 순, 멈춘 것은 뒤에) */
   scheduled: ScheduledView[];
+  /** 진행 상황 (결정 118): 진행 중인 일·놀고 있는 자리·막 끝난 일. 지구본의 진행 띠가 쓴다 */
+  progress?: ProgressView;
   /** 왼쪽 '본부' 칸: 본부 알림·다음에 할 일·위기 (결정 93) */
   hq?: HqView;
 
@@ -529,6 +532,7 @@ export function structureKey(vm: CommandViewModel): string {
     contacts: vm.contacts.map((c) => ({ ...c, hoursLeft: 0 })),
     missions: vm.missions.map((m) => ({ ...m, hoursLeft: m.hoursLeft === null ? null : 0 })),
     scheduled: vm.scheduled.map((s) => ({ ...s, hoursLeft: s.hoursLeft === null ? null : 0 })),
+    progress: vm.progress && { ...vm.progress, items: vm.progress.items.map((i) => ({ ...i, hoursLeft: i.hoursLeft === null ? null : 0 })) },
   });
 }
 

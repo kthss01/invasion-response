@@ -31,6 +31,7 @@ import {
   type ScanSpeedIndex,
   type ShortcutId,
 } from './model';
+import type { ProgressGo, ProgressPic } from '../progress/model';
 import { WorldMap, contactLonLat, radarSources, regionLonLat, type FlightView, type Leader } from './map';
 import { RADAR_TURN_SEC, type DetectLine, type LockView, type LonLat, type Ping } from './globeFx';
 import { HANGAR_SEC, LaunchStage, type HangarArtKit, type StageCraft } from './launchStage';
@@ -75,6 +76,12 @@ export interface CommandActions {
   selectRegion?(regionId: RegionId): void;
   /** 기지 시설 바로가기 (확장) */
   openFacility(id: ShortcutId): void;
+  /** 진행 상황 화면을 연다 (결정 118, 선택). 없으면 진행 띠를 그리지 않는다 */
+  openProgress?(): void;
+  /** 진행 띠의 그림을 누름: 그 일을 하는 화면으로 (선택) */
+  openProgressItem?(go: ProgressGo): void;
+  /** 대원·파일럿·기체 그림 (진행 띠, 선택) */
+  progressPicture?(pic: ProgressPic): HTMLElement | null;
   /** 방금 끝난 연구의 보고서 (결정 93, 선택) */
   openResearchReport?(researchId: string): void;
   /** 타이틀로 (확장) */
@@ -464,6 +471,13 @@ export class CommandScreen {
             this.actions.openResearchReport?.(id);
           }
         : undefined,
+      onProgress: this.actions.openProgress ? () => this.openProgress() : undefined,
+      onProgressItem: (go) => {
+        if (this.vm && this.vm.alerts.length > 0) return;
+        this.pauseScan();
+        this.actions.openProgressItem?.(go);
+      },
+      progressPicture: this.actions.progressPicture,
       onAct: (alertId, actionId, targetId) => this.actions.act(alertId, actionId, targetId),
       onLaunchSatellite: (id) => this.actions.launchSatellite(id),
       onExit: () => {
@@ -948,6 +962,13 @@ export class CommandScreen {
     }
   }
 
+  /** 진행 상황 화면 (결정 118). 사건 카드가 떠 있으면 열지 않는다 */
+  private openProgress(): void {
+    if (this.vm && this.vm.alerts.length > 0) return;
+    this.pauseScan();
+    this.actions.openProgress?.();
+  }
+
   private handleKey(e: KeyboardEvent): void {
     if (!this.visible || !this.vm) return;
     // 이 화면이 떠 있는 동안 아래 화면(app.ts 의 window 키 입력)으로 키가 새지 않게 한다
@@ -1003,6 +1024,11 @@ export class CommandScreen {
         this.openShortcut(pick.id);
         return;
       }
+    }
+    if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && this.actions.openProgress) {
+      e.preventDefault();
+      this.openProgress();
+      return;
     }
     // 지구본 키보드 조작 (결정 74): 화살표 회전, +/- 확대, H 본부
     const dir: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', '+': 'in', '=': 'in', '-': 'out', h: 'home', H: 'home' };

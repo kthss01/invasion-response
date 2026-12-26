@@ -13,11 +13,12 @@ import { CAMPAIGN_START_HOUR, findResearch } from '../content/research';
 import { facilityDef } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { STORY_MISSIONS, findRegionByName } from '../content/missions';
-import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
 import { withJosa } from '../core/josa';
 import { deliver, type NewsItem } from './alertDesk';
+import { addFinished, finishedBetween, progressView } from './progressBoard';
+import type { FinishedItem, ProgressItem, ProgressKind } from '../presentation/progress/model';
 import { hqView, type HqBriefing } from './hqSummary';
 import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
 import { incidentAlertParts, incidentLaterParts, incidentResultParts, contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
@@ -34,7 +35,6 @@ import {
   type StrategyEvent,
   type IncidentResult,
   nextIncidentHour,
-  listFoundry,
   metUfoClasses,
   missionGains,
   missionResourceHints,
@@ -42,7 +42,6 @@ import {
   pilotOf,
   readyInterceptors,
   resourceShortages,
-  listResearch,
   nowHour,
   passHours,
   pendingAbilityRanks,
@@ -50,6 +49,7 @@ import {
   type AirDebrief,
   enhanceResultText,
   type EnhanceJob,
+  type RushDone,
   type CampaignState,
   type MissionDebrief,
   type UfoContactState,
@@ -71,6 +71,7 @@ import {
   type MissionPinView,
   type NewsView,
   type RegionId,
+  type ScheduledKind,
   type ScheduledView,
   type ShortcutId,
   type ShortcutView,
@@ -116,11 +117,13 @@ export interface CommandClock {
   alerts: AlertView[];
   /** 시간을 멈추지 않는 소식 (새것부터, 결정 74) */
   news: NewsItem[];
+  /** 막 끝난 일 (새것부터, 결정 118). 지구본의 진행 띠와 진행 상황 화면이 보인다 */
+  finished: FinishedItem[];
   nextAlertId: number;
 }
 
 export function createCommandClock(): CommandClock {
-  return { hourOfDay: START_HOUR_OF_DAY, carry: 0, running: false, alerts: [], news: [], nextAlertId: 1 };
+  return { hourOfDay: START_HOUR_OF_DAY, carry: 0, running: false, alerts: [], news: [], finished: [], nextAlertId: 1 };
 }
 
 /** 사건 카드 행동 → 기지 화면 탭 */
@@ -161,52 +164,38 @@ function rewardTexts(m: MissionOffer): string[] {
   ];
 }
 
-function scheduled(c: CampaignState, hourOfDay: number): ScheduledView[] {
+/** 진행 상황의 일 → '예정' 목록의 종류와 갈 시설 */
+const SCHEDULED_AS: Partial<Record<ProgressKind, { kind: ScheduledKind; go?: ShortcutId; suffix?: string }>> = {
+  research: { kind: 'research', go: 'lab' },
+  foundry: { kind: 'manufacture', go: 'engineering' },
+  satellite: { kind: 'manufacture', go: 'engineering' },
+  interceptor: { kind: 'manufacture', go: 'hangar', suffix: ' 제작' },
+  build: { kind: 'facility', go: 'build', suffix: ' 건설' },
+  repair: { kind: 'facility', go: 'build', suffix: ' 수리' },
+  dig: { kind: 'excavation', go: 'build', suffix: ' 굴착' },
+  orbit: { kind: 'satellite', suffix: ' 위성 궤도 진입' },
+  craft: { kind: 'repair', go: 'hangar', suffix: ' 정비' },
+  enhance: { kind: 'recruit', go: 'barracks' },
+  recruit: { kind: 'recruit', go: 'barracks' },
+};
+
+/** 왼쪽 '예정' 목록: 진행 상황(progressBoard)의 일 가운데 날로 끝나는 것 + 월간 보고. 부상과 파일럿 휴식은 진행 상황 화면이 보인다 */
+function scheduled(items: readonly ProgressItem[], c: CampaignState): ScheduledView[] {
   const out: ScheduledView[] = [];
-  const hours = (days: number): number => Math.max(0, days * HOURS_PER_DAY - hourOfDay);
-  const done = (days: number, daysLeft: number): number => (days > 0 ? Math.min(1, Math.max(0, 1 - daysLeft / days)) : 0);
-  const research = listResearch(c);
-  const queued = research.filter((r) => r.status === 'queued').length;
-  for (const r of research) {
-    if (r.status !== 'active') continue;
-    const idle = r.daysLeft === null;
+  for (const i of items) {
+    const as = SCHEDULED_AS[i.kind];
+    if (!as) continue;
     out.push({
-      id: `research-${r.def.id}`,
-      kind: 'research',
-      label: r.def.name,
-      hoursLeft: idle ? null : hours(r.daysLeft!),
-      frac: r.required > 0 ? Math.min(1, r.progress / r.required) : 0,
-      ...(idle ? { note: '연구 인력 없음' } : queued > 0 ? { note: `대기열 ${queued}` } : {}),
-      go: 'lab',
+      id: i.id,
+      kind: as.kind,
+      label: `${i.label}${as.suffix ?? ''}`,
+      hoursLeft: i.hoursLeft,
+      ...(i.frac !== null ? { frac: i.frac } : {}),
+      ...(i.note ? { note: i.note } : {}),
+      ...(as.go ? { go: as.go } : {}),
     });
   }
-  for (const f of listFoundry(c)) {
-    if (f.status !== 'active') continue;
-    const left = f.daysLeft ?? f.days;
-    out.push({ id: `foundry-${f.def.id}`, kind: 'manufacture', label: f.def.name, hoursLeft: f.paused ? null : hours(left), frac: done(f.days, left), ...(f.paused ? { note: '공방 없음' } : {}), go: 'engineering' });
-  }
-  for (const j of c.base.jobs) {
-    const what = j.facility ? facilityDef(j.facility).name : '시설';
-    const label = j.kind === 'excavate' ? `지하 ${j.floor}층 ${j.col + 1}열 굴착` : `${what} ${j.kind === 'repair' ? '수리' : '건설'}`;
-    out.push({
-      id: `job-${j.id}`,
-      kind: j.kind === 'excavate' ? 'excavation' : 'facility',
-      label,
-      hoursLeft: j.active ? hours(j.daysLeft) : null,
-      frac: j.active ? done(j.days, j.daysLeft) : 0,
-      ...(j.active ? {} : { note: '대기' }),
-      go: 'build',
-    });
-  }
-  // 전략층: 위성 제작·궤도 진입, 월간 보고
-  for (const o of c.strategy.satelliteOrders) out.push({ id: `sat-order-${o.id}`, kind: 'manufacture', label: `정찰 위성 ×${o.quantity}`, hoursLeft: hours(o.daysLeft), frac: done(o.days, o.daysLeft), go: 'engineering' });
-  for (const o of c.interceptorOrders ?? []) out.push({ id: `icpt-order-${o.id}`, kind: 'manufacture', label: `${HULLS[o.hullType]?.name ?? o.hullType} 제작`, hoursLeft: hours(o.daysLeft), go: 'hangar' });
-  for (const r of c.strategy.regions) {
-    if (r.satellite === 'launching' && !r.left && r.onlineDay !== undefined) {
-      out.push({ id: `sat-${r.id}`, kind: 'satellite', label: `${regionName(r.id)} 위성 궤도 진입`, hoursLeft: hours(r.onlineDay - c.day) });
-    }
-  }
-  out.push({ id: 'report', kind: 'report', label: '월간 협약 보고', hoursLeft: hours(30 - (c.day % 30)) });
+  out.push({ id: 'report', kind: 'report', label: '월간 협약 보고', hoursLeft: Math.max(0, (30 - (c.day % 30)) * HOURS_PER_DAY - c.hour) });
   return out.sort((a, b) => (a.hoursLeft ?? Infinity) - (b.hoursLeft ?? Infinity) || 0);
 }
 
@@ -426,6 +415,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
     ...lonLatToMap(r.lon, r.lat),
   }));
   const shortages = resourceShortages(c);
+  const progress = progressView(c, clock.finished);
   const missions: MissionPinView[] = c.missions.map((m) => {
     const pin: MissionPinView = {
       id: m.id,
@@ -464,7 +454,8 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
     missions,
     alerts: clock.alerts.map((a) => alertView(c, a)),
     news: clock.news.map((n) => newsView(n)),
-    scheduled: scheduled(c, c.hour),
+    scheduled: scheduled(progress.items, c),
+    progress,
     hq: hqView(c, briefing, shortages),
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     baseName: '전진 작전 기지',
@@ -766,7 +757,7 @@ export function dayAlerts(
       title: '개량 완료',
       body: [project?.name ?? fid, project ? withCellText(project).description : '', '효과가 다음 작전부터 적용된다.'].filter((t) => t !== ''),
       voice: voiceFor('foundryDone', fid),
-      pics: [`item:foundry:${fid}`],
+      pics: [`item:${fid}`],
       actions: [
         { id: 'openEngineering', label: '정비소로' },
         { id: 'dismiss', label: '확인' },
@@ -823,7 +814,7 @@ export function dayAlerts(
         id: id(),
         type: 'excavationDone',
         title: '굴착 완료',
-        body: [`지하 ${e.floor + 1}층 칸을 쓸 수 있다.`],
+        body: [`지하 ${e.floor}층 칸을 쓸 수 있다.`],
         actions: [
           { id: 'openBase', label: '기지 건설로' },
           { id: 'dismiss', label: '확인' },
@@ -924,6 +915,11 @@ export function panicWarningAlerts(clock: CommandClock, before: CampaignState, a
   ];
 }
 
+/** 서둘러 끝낸 일의 보고 (결정 118): 시간이 흘러 끝난 것과 같은 카드·소식으로 올린다 */
+export function rushAlerts(clock: CommandClock, before: CampaignState, after: CampaignState, done: RushDone): AlertView[] {
+  return [...strategyAlerts(clock, after, done.strategyEvents), ...dayAlerts(clock, done, after), ...craftAlerts(clock, before, after), ...newStoryAlerts(clock, before, after)];
+}
+
 /** 시간이 흐른 뒤 요격기 쪽 카드: 정비 완료·새 기체 도착 */
 function craftAlerts(clock: CommandClock, before: CampaignState, after: CampaignState): AlertView[] {
   const repairing = new Set(before.interceptors.filter((i) => i.status !== 'ready').map((i) => i.id));
@@ -1007,6 +1003,7 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     const prev = campaign;
     campaign = r.campaign;
     daysPassed += r.daysPassed;
+    clock.finished = addFinished(clock.finished, finishedBetween(prev, campaign));
     const alerts = [
       ...strategyAlerts(clock, campaign, r.strategyEvents),
       ...dayAlerts(clock, r, campaign),
