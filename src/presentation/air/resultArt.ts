@@ -27,6 +27,8 @@ const SKY = [0x060a13, 0x0a111e, 0x0f192a, 0x152238, 0x1c2d45];
 const SHELL = { edge: 0x05080a, dark: 0x1c1430, mid: 0x3a2c55, lit: 0x62507f, rim: 0xa48fc0, light: 0xa6ff4d };
 const HEAT = [0xfff7d6, 0xffd866, 0xff9a34, 0xd8482a, 0x7c2c2a];
 const SMOKE = [0x16151b, 0x23212a, 0x34313c, 0x4a4652];
+const DUST = [0x1a1612, 0x3a3026, 0x5a4c3a, 0x7a6850];
+const TREE = { body: 0x081014, lit: 0x16262b, wood: 0x241b15, split: 0x8a7458 };
 const JET = { edge: 0x05080a, dark: 0x3b4c62, mid: 0x8493a2, lit: 0xdfe7ec, glass: 0x5aa8ff };
 
 class Pic {
@@ -432,29 +434,190 @@ function debrisField(p: Pic): void {
   p.rect(bx - 1, by - 1, 2, 2, SHELL.light);
 }
 
-/** 불시착: 터지지 않은 선체가 낮은 각도로 땅을 긁으며 내려앉는다 */
+/** 침엽수 한 그루: 층진 가지와 짧은 밑동. base 는 밑동이 닿는 y, h 는 키 */
+function pine(p: Pic, x: number, base: number, h: number): void {
+  x = Math.floor(x);
+  for (let j = 0; j < h; j++) {
+    const y = base - h + j;
+    const half = j >= h - Math.max(1, Math.floor(h / 7)) ? (h > 18 ? 1 : 0) : Math.floor(((j % 3) + 1 + j * 0.35) * (h > 18 ? 0.75 : 0.6));
+    for (let i = -half; i <= half; i++) p.px(x + i, y, i === -half && half > 0 && j % 3 !== 2 ? TREE.lit : TREE.body);
+  }
+}
+
+/** 꺾인 나무: 허옇게 찢긴 그루터기와 지나간 쪽(오른쪽)으로 누운 줄기 */
+function snapped(p: Pic, x: number, base: number, len: number): void {
+  p.rect(x, base - 3, 2, 3, TREE.wood);
+  p.px(x, base - 4, TREE.split);
+  p.px(x + 1, base - 3, TREE.split);
+  p.line(x + 3, base - 2, x + 3 + len, base, TREE.wood);
+  p.line(x + 3, base - 3, x + 2 + len, base - 1, 0x3a2c22);
+  p.disc(x + 5 + len, base - 1, 3.4, 1.8, TREE.body);
+  p.px(x + 4 + len, base - 2, TREE.lit);
+}
+
+/** 지평선의 숲. gap(x) 가 참인 자리는 선체가 훑고 지나가 우듬지가 날아갔다 */
+function treeLine(p: Pic, horizon: number, salt: number, tall: number, gap: (x: number) => boolean): void {
+  for (let x = -2; x < p.w + 3; x += 3) {
+    const n = hash(x + salt * 7, 23);
+    const tx = x + Math.floor(n * 2);
+    if (gap(tx)) {
+      p.rect(tx, horizon - 2, 1, 3, TREE.body);
+      if (n > 0.4) p.px(tx, horizon - 3, TREE.split);
+      continue;
+    }
+    pine(p, tx, horizon + 1, Math.round(tall * (0.55 + 0.45 * hash(x + salt, 41))));
+  }
+}
+
+/** 땅을 긁은 고랑: (x0,y0) 먼 곳에서 (x1,y1) 가까운 곳으로 넓어진다. 양옆에 밀려난 흙 둔덕 */
+function furrow(p: Pic, x0: number, y0: number, x1: number, y1: number, wide: number): void {
+  const n = Math.ceil(Math.abs(x1 - x0) + Math.abs(y1 - y0));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = x0 + (x1 - x0) * t;
+    const y = y0 + (y1 - y0) * Math.pow(t, 0.8);
+    const half = 0.6 + wide * t;
+    for (let k = -half - 1; k <= half + 1; k++) p.px(x, y + k, Math.abs(k) > half ? (k < 0 ? 0x43382c : 0x2a231c) : 0x0a0908);
+  }
+}
+
+/** 흙먼지: (x0,y0) 에서 막 일어나 (x1,y1) 쪽으로 뭉게뭉게 부풀며 옅어진다. 연기와 달리 흙빛이고 띄엄띄엄하다 */
+function dustPlume(p: Pic, x0: number, y0: number, x1: number, y1: number, r0: number, r1: number, seed: number): void {
+  const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / ((r0 + r1) * 0.8)));
+  for (let i = n; i >= 0; i--) {
+    const t = i / n;
+    const r = r0 + (r1 - r0) * t;
+    const x = x0 + (x1 - x0) * t + (hash(i + seed, 5) - 0.5) * 2;
+    const y = y0 + (y1 - y0) * t + (hash(i + seed, 9) - 0.5) * 2;
+    p.disc(x, y, r * 1.2, r, DUST[1], 0.5);
+    if (t > 0.7) {
+      p.disc(x - r * 0.2, y - r * 0.2, r * 0.7, r * 0.6, DUST[2], 0.2);
+      continue;
+    }
+    p.blob(x + 0.5, y + 0.5, r * 0.82, DUST[1], i + seed);
+    p.blob(x - r * 0.15, y - r * 0.2, r * 0.6, DUST[2], i + seed + 20);
+    p.blob(x - r * 0.35, y - r * 0.4, r * 0.28, DUST[3], i + seed + 40);
+  }
+}
+
+/** 선체에 켜진 불: 돔의 창과 테두리 등, 배 아래 땅에 번지는 초록빛 */
+function shipLights(p: Pic, cx: number, cy: number, r: number, tilt: number): void {
+  const ry = r * 0.34;
+  const at = (u: number, v: number): [number, number] => [cx + u * Math.cos(tilt) - v * Math.sin(tilt), cy + u * Math.sin(tilt) + v * Math.cos(tilt)];
+  for (let i = -2; i <= 2; i++) {
+    const [x, y] = at(i * r * 0.14 - 1, -ry * 0.7 - r * 0.15);
+    p.rect(x, y, 2, 1, i === -2 ? 0xe6ffc0 : SHELL.light);
+  }
+  for (const u of [-r + 1, r - 2]) {
+    const [x, y] = at(u, 0);
+    p.px(x, y, 0xe6ffc0);
+  }
+}
+
+/** 경비로 선 외계인: 큰 머리와 가는 몸의 실루엣. side 는 빛을 받는 쪽 (-1 왼쪽, 1 오른쪽) */
+function sentry(p: Pic, x: number, y: number, side: number): void {
+  const rows = ['.###.', '#####', '#o#o#', '.###.', '..#..', '.###.', '#.#.#', '#.#.#', '.#.#.', '.#.#.'];
+  x = Math.floor(x) - 2;
+  y = Math.floor(y) - rows.length;
+  rows.forEach((row, j) => {
+    for (let i = 0; i < 5; i++) {
+      const ch = row[i];
+      if (ch === '.') continue;
+      const rim = side > 0 ? row.lastIndexOf('#') === i : row.indexOf('#') === i;
+      p.px(x + i, y + j, ch === 'o' ? 0xe8fbff : rim ? 0x86d246 : 0x05080a);
+    }
+  });
+  // 비껴 든 무기
+  p.line(x + (side > 0 ? 0 : 4), y + 8, x + (side > 0 ? -2 : 6), y + 4, 0x7f93b0);
+}
+
+/** 불시착: 터지지 않은 선체가 낮은 각도로 숲을 훑고 들판을 긁으며 미끄러진다. 불은 없고 등이 켜져 있다 */
 function landing(p: Pic): void {
   const horizon = Math.round(p.h * 0.5);
   field(p, horizon, 11);
-  const x = p.w * 0.6;
-  const y = p.h * 0.6;
-  // 뒤로 길게 이는 흙먼지
-  smokeTrail(p, x - 20, y + 9, p.w * 0.06, y + 13, 5, 2.4, 6, 3);
-  p.disc(x + 3, y + 11, 26, 4, 0x070a0c, 0.7);
-  saucer(p, x, y, 23, -0.12, true);
+  const x = Math.round(p.w * 0.62);
+  const y = Math.round(p.h * 0.6);
+  const gx = x - Math.min(p.w * 0.4, 104);
+  const gw = Math.min(16, Math.max(9, p.w * 0.07));
+  // 내려온 길: 하늘에 남은 옅은 빛줄기가 숲의 파인 자리로 이어진다
+  for (let i = 0; i < 40; i++) {
+    const sx = gx - 4 - i * 1.9;
+    const sy = horizon - 7 - i * 0.55;
+    if (i % 3 !== 2) p.px(sx, sy, i < 12 ? 0x6fae6a : 0x2f5a4c);
+  }
+  treeLine(p, horizon, 3, 11, (tx) => Math.abs(tx - gx) < gw);
+  const rear = x - 15;
+  furrow(p, gx, horizon + 2, rear, y + 11, 2.6);
+  // 고랑 옆으로 꺾여 누운 나무
+  const cut = Math.max(2, Math.floor((rear - gx) / 30));
+  for (let i = 0; i < cut; i++) {
+    const t = (i + 0.5) / cut;
+    const fx = gx + (rear - gx) * t;
+    const fy = horizon + 2 + (y + 9 - horizon) * Math.pow(t, 0.8);
+    snapped(p, fx - 4, fy + (i % 2 ? 7 + t * 4 : -3 - t * 2), 5 + t * 4);
+  }
+  // 뒤로 길게 이는 흙먼지: 선체 바로 뒤가 가장 크고 밝다
+  dustPlume(p, rear - 30, y - 1, gx + 6, horizon, 2.2, 1.4, 3);
+  dustPlume(p, rear + 5, y + 7, rear - Math.min(50, p.w * 0.27), y - 13, 2.6, 7.5, 17);
+  // 선체 그림자와 배 아래 번지는 불빛
+  p.disc(x + 3, y + 10, 26, 3.6, 0x070a0c, 0.7);
+  p.disc(x + 2, y + 10, 17, 2.2, 0x1f3320, 0.5);
+  // 등불이 끌린 자국
+  for (let k = 0; k < 18; k++) if (k % 4 !== 3) p.px(x - 25 - k, y - 4, k < 4 ? 0x86d246 : k < 9 ? 0x5f9a3a : 0x2f4a2c);
+  saucer(p, x, y, 23, 0.14, true);
+  shipLights(p, x, y, 23, 0.14);
+  // 앞머리가 밀어 올린 흙더미와 튀는 흙덩이
+  p.disc(x + 19, y + 11, 9, 3.2, DUST[1]);
+  p.disc(x + 18, y + 10, 6, 1.8, DUST[2]);
+  for (let i = 0; i < 12; i++) {
+    const a = -0.2 - hash(i, 51) * 1.3;
+    const d = 6 + hash(i, 53) * 13;
+    p.px(x + 20 + Math.cos(a) * d, y + 9 + Math.sin(a) * d * 0.8, DUST[1 + (i % 3)]);
+  }
+  for (let i = 0; i < 7; i++) p.px(rear - 4 - hash(i, 61) * 20, y - 2 - hash(i, 63) * 11, DUST[2 + (i % 2)]);
+  // 앞을 가로막은 숲
+  pine(p, Math.min(p.w - 5, x + 38), p.h - 2, 25);
+  pine(p, p.w * 0.04, p.h + 2, 30);
 }
 
-/** 불시착한 자리: 온전한 선체가 불을 켠 채 앉아 있고 승강구에서 빛이 샌다 */
+/** 불시착한 자리: 숲 사이에 온전한 선체가 불을 켠 채 앉아 있다. 뒤로 고랑, 열린 출입구의 빛, 경비 */
 function landingSite(p: Pic): void {
   const horizon = Math.round(p.h * 0.38);
   field(p, horizon, 5);
-  const x = p.w * 0.55;
-  const y = p.h * 0.56;
-  p.disc(x + 4, y + 11, 34, 7, 0x070a0c, 0.7);
-  saucer(p, x, y, 28, 0, true);
-  p.disc(x - 2, y + 18, 11, 3, 0x27401f, 0.5);
-  p.rect(x - 5, y + 8, 7, 7, SHELL.edge);
-  p.rect(x - 4, y + 9, 5, 6, SHELL.light);
+  const x = Math.round(p.w * 0.56);
+  const y = Math.round(p.h * 0.55);
+  const gx = Math.max(8, x - Math.min(p.w * 0.36, 90));
+  const gw = Math.max(7, p.w * 0.05);
+  treeLine(p, horizon, 9, 15, (tx) => Math.abs(tx - gx) < gw);
+  // 숲을 뚫고 들어온 고랑이 선체 뒤까지 이어진다
+  furrow(p, gx, horizon + 1, x - 22, y + 8, 3);
+  snapped(p, gx + gw * 0.6, horizon + 6, 5);
+  snapped(p, gx - gw - 2, horizon + 9, 6);
+  if (x - gx > 60) snapped(p, (gx + x) / 2 - 6, y + 9, 7);
+  p.disc(x + 4, y + 10, 34, 5.5, 0x070a0c, 0.7);
+  saucer(p, x, y, 28, 0.03, true);
+  shipLights(p, x, y, 28, 0.03);
+  // 뒤쪽에 밀려 쌓인 흙
+  p.disc(x - 23, y + 10, 8, 2.6, DUST[1]);
+  p.disc(x - 24, y + 9, 5, 1.4, DUST[2]);
+  // 열린 출입구와 경사로, 땅으로 퍼지는 빛
+  const dx = x + 3;
+  p.disc(dx + 3, y + 20, 22, 7, 0x1c301d, 0.45);
+  p.disc(dx + 3, y + 19, 13, 4, 0x2f5226, 0.55);
+  p.disc(dx + 3, y + 18, 7, 2, 0x4a7a2e, 0.6);
+  p.poly([[dx - 1, y + 9], [dx + 7, y + 9], [dx + 11, y + 17], [dx - 5, y + 17]], SHELL.edge);
+  p.poly([[dx, y + 9], [dx + 6, y + 9], [dx + 9, y + 16], [dx - 3, y + 16]], (_x, py) => ((py - y) % 2 ? 0x5f9a3a : 0x86d246));
+  p.rect(dx - 1, y + 2, 8, 8, SHELL.edge);
+  p.rect(dx, y + 3, 6, 7, SHELL.light);
+  p.rect(dx + 1, y + 4, 4, 6, 0xe6ffc0);
+  // 경비: 출입구 양옆과 조금 떨어진 곳
+  sentry(p, dx - 9, y + 20, 1);
+  sentry(p, dx + 16, y + 21, -1);
+  sentry(p, Math.min(p.w - 9, dx + 34), y + 24, -1);
+  // 앞을 가린 숲
+  pine(p, p.w * 0.03, p.h + 3, 34);
+  pine(p, Math.max(p.w - 4, 0) - (p.w > 200 ? 6 : 0), p.h + 2, 30);
+  if (p.w > 180) pine(p, p.w * 0.12, p.h + 5, 24);
 }
 
 const SCENES: Record<ResultArtKind, (p: Pic) => void> = { crash, breakup, escaped, aborted, lost, crashSite, debrisField, landing, landingSite };
@@ -495,9 +658,18 @@ export function renderOpIcon(kind: 'crash' | 'debris' | 'grounded'): ArtImage {
     flame(p, 5, 4, 2.2, 3);
     p.disc(12, 14, 5, 1.6, 0x241d18);
   } else if (kind === 'grounded') {
-    p.disc(9, 14, 8, 2.2, 0x070a0c);
-    saucer(p, 9, 9, 7, 0, true);
-    p.rect(7, 12, 3, 4, SHELL.light);
+    // 반듯하게 앉은 선체, 켜진 테두리 불빛, 배 아래로 열린 출입구에서 땅으로 퍼지는 빛
+    p.disc(9, 15.5, 8.5, 2, 0x10181a);
+    p.disc(9, 15.5, 6, 1.4, 0x27401f);
+    saucer(p, 9, 8, 7.6, 0, true);
+    for (const x of [2, 5, 12, 15]) p.px(x, 8, SHELL.light);
+    p.rect(6, 4, 2, 1, SHELL.light);
+    p.rect(10, 4, 2, 1, SHELL.light);
+    p.rect(7, 9, 4, 4, SHELL.edge);
+    p.rect(8, 10, 2, 3, 0xe6ffc0);
+    p.rect(6, 13, 6, 2, SHELL.edge);
+    p.rect(7, 13, 4, 1, 0x86d246);
+    p.rect(7, 14, 4, 1, 0x5f9a3a);
   } else {
     shard(p, 5, 6, 3.6, 4.2, true);
     shard(p, 13, 8, 3, 5.4, false);
