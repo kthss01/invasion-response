@@ -1,6 +1,7 @@
 // 장전 외침 (분대 설계 12.2, 결정 34). 장전을 시작하면 대원 머리 위 말풍선과 짧은 무전 줄로 외친다.
 // 무기별 문구 묶음에서 시드 순환으로 고른다(Math.random 없음). 같은 대원은 3초 안에 반복하지 않고,
-// 화면에 동시에 2개까지만 띄운다. 엄호 규칙(3.5)으로 장전을 미루는 대원은 낮은 확률로 "엄호한다!"를 외친다.
+// 동시에 2개까지만 외친다. 머리 위에는 글 대신 작은 탄창 그림이 잠깐 뜨고, 말은 오른쪽 아래 무전 줄과 음성으로 남는다
+// (19 문서 10절: 말풍선이 스킬 표식보다 눈에 띄지 않게). 엄호 규칙(3.5)으로 장전을 미루는 대원은 낮은 확률로 "엄호한다!"를 외친다.
 // 표현 전용: 시뮬레이션 상태를 읽기만 하며 결정성과 무관하다.
 import { MECH_HEAD } from '../enhanced/mechView';
 import { inSuit } from '../enhanced/sources';
@@ -22,8 +23,10 @@ export const SHOUT_REPEAT_GAP = 3;
 export const SHOUT_MAX_ON_SCREEN = 2;
 /** 말풍선 표시 시간(초). 음성 없이 글자만으로도 읽을 수 있는 길이 (결정 73) [잠정] */
 export const SHOUT_LIFE = 1.8;
-/** 말풍선 글자 크기: 공용 규칙의 본문 최소 크기 */
-const SHOUT_FONT = 14;
+/** 머리 위 표시가 떠 있는 시간(초). 외침의 간격과 소리를 세는 SHOUT_LIFE 보다 짧다 [잠정] */
+const SIGN_LIFE = 0.8;
+/** 표시의 크기 (월드 단위) */
+const SIGN = 16;
 /** 엄호 외침 확률 (낮게) */
 const COVER_CHANCE = 0.25;
 /** 무전 줄 최대 수와 표시 시간(초) */
@@ -153,38 +156,33 @@ export class ReloadShouts {
     return this.chatter.filter((c) => at - c.born < CHATTER_LIFE && at >= c.born);
   }
 
-  /** 말풍선 그리기 (월드 좌표): 머리 위에서 톡 튀어 오른 뒤 떠오르며 사라진다 */
+  /** 머리 위 표시 (월드 좌표): 어두운 받침 위의 작은 탄창. "엄호한다!"는 노란 총알 */
   draw(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
-    const list = this.active(at);
-    if (list.length === 0) return;
-    ctx.save();
-    ctx.font = `bold ${SHOUT_FONT}px 'Pretendard', 'Malgun Gothic', system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
     const placed: BubbleBox[] = [];
-    for (const s of list) {
+    for (const s of this.shouts) {
+      const age = at - s.born;
+      if (age < 0 || age >= SIGN_LIFE) continue;
       const m = state.squad[s.index];
       if (!m || m.state === 'dead' || m.state === 'extracted') continue;
-      const k = (at - s.born) / SHOUT_LIFE;
-      const pop = k < 0.12 ? 0.7 + (k / 0.12) * 0.3 : 1;
       const x = Math.round(m.x);
-      const tw = ctx.measureText(s.text).width;
-      const w = Math.round((tw + 12) * pop);
-      const h = Math.round((SHOUT_FONT + 6) * pop);
-      // 붙어 선 대원의 말풍선이 서로 덮지 않게 위로 비킨다
-      const y = clearBubble({ x, y: Math.round(m.y - (inSuit(m) ? MECH_HEAD - 6 : m.radius) - 28 - k * 8), w: tw + 12, h: SHOUT_FONT + 6 }, placed);
-      placed.push({ x, y, w: tw + 12, h: SHOUT_FONT + 6 });
-      ctx.globalAlpha = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
-      const cover = s.text === COVER_LINE;
-      ctx.fillStyle = '#0b0f12';
-      ctx.fillRect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4);
-      ctx.fillRect(x - 3, y + h / 2, 6, 5); // 꼬리 외곽
-      ctx.fillStyle = cover ? '#fff1c7' : '#e9f2ff';
-      ctx.fillRect(x - w / 2, y - h / 2, w, h);
-      ctx.fillRect(x - 1, y + h / 2, 2, 3);
-      ctx.fillStyle = cover ? '#7a4a00' : '#0b2a4a';
-      ctx.fillText(s.text, x, y + 1);
+      // 붙어 선 대원의 표시가 서로 덮지 않게 위로 비킨다
+      const y = clearBubble({ x, y: Math.round(m.y - (inSuit(m) ? MECH_HEAD - 6 : m.radius) - 20), w: SIGN, h: SIGN }, placed);
+      placed.push({ x, y, w: SIGN, h: SIGN });
+      ctx.globalAlpha = 0.85 * Math.min(1, (SIGN_LIFE - age) * 5);
+      ctx.fillStyle = 'rgba(8, 12, 18, 0.8)';
+      ctx.fillRect(x - SIGN / 2, y - SIGN / 2, SIGN, SIGN);
+      if (s.text === COVER_LINE) {
+        ctx.fillStyle = '#e8c46a';
+        for (const dx of [-4, 0, 4]) ctx.fillRect(x + dx - 1, y - 4, 2, 8);
+        continue;
+      }
+      // 탄창이 아래에서 밀려 올라온다
+      const slide = Math.round(Math.max(0, 1 - age * 4) * 4);
+      ctx.fillStyle = '#aebccb';
+      ctx.fillRect(x - 3, y - 5 + slide, 6, 10 - slide);
+      ctx.fillStyle = '#4c5a68';
+      for (let i = 0; i < 3; i++) if (-3 + i * 3 + slide < 5) ctx.fillRect(x - 3, y - 3 + i * 3 + slide, 6, 1);
     }
-    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 }
