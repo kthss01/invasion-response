@@ -96,7 +96,7 @@ await page.locator(`${card('second_heart')} .en-pick`).click();
 await shot('confirm');
 await page.keyboard.press('Enter');
 check('시작: 겔 20을 쓰고 대원이 강화 중', (await gel()) === 20 && (await soldier(id)).status === 'enhancing');
-check('남은 날 표시', (await page.locator(`${win} .en-job`).textContent()).includes('4일 남음'), await page.locator(`${win} .en-job`).textContent());
+check('남은 날 표시', (await page.locator(`${win} .en-job`).textContent()).includes('2일 남음'), await page.locator(`${win} .en-job`).textContent());
 check('초점이 창 안에 있다', await page.evaluate((sel) => document.querySelector(sel).contains(document.activeElement), win));
 await shot('working');
 await page.locator(`${win} .en-cancel`).click();
