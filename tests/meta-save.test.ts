@@ -535,3 +535,23 @@ describe('저장소 어댑터', () => {
     expect(port.load().status).toBe('success');
   });
 });
+
+describe('카빈이 기본 지급이 된 뒤의 옛 저장 (19 문서 3절)', () => {
+  it('만들어 둔 재래식 카빈은 제작 재료로 돌려주고, 들고 있던 총과 다른 단계의 카빈은 그대로다', () => {
+    const c = newCampaign(7);
+    c.roster[0].loadout.gun = 'carbine';
+    const before = c.materials.sample;
+    c.inventory.gun_carbine_conventional = 2;
+    c.inventory.gun_carbine_laser = 1;
+    const once = parseSave(serializeSave(c, NOW));
+    if (once.status !== 'success') throw new Error('불러오기 실패');
+    expect(once.campaign.materials.sample).toBe(before + 16);
+    expect(once.campaign.inventory.gun_carbine_conventional).toBeUndefined();
+    expect(once.campaign.inventory.gun_carbine_laser).toBe(1);
+    expect(once.campaign.roster[0].loadout.gun).toBe('carbine');
+    // 다시 불러와도 또 돌려주지 않는다
+    const twice = parseSave(serializeSave(once.campaign, NOW));
+    if (twice.status !== 'success') throw new Error('불러오기 실패');
+    expect(twice.campaign.materials.sample).toBe(before + 16);
+  });
+});

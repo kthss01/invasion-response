@@ -77,7 +77,7 @@ const ROWS: Readonly<Record<string, (x: FxContext) => StatChange[]>> = {
   heavy_barrage: () => [gain('잇달아 쏘는 로켓', `${FX.barrage.rockets}발`)],
   heavy_braced: (x) => {
     const w = machineGun(x);
-    return [times('걸으면서 쏠 때 피해', w.brace!.damageMul), times('걸으면서 쏠 때 연사', 1, w.moveRateMul ?? 1)];
+    return [times('걸으면서 쏠 때 피해', w.brace!.damageMul), ...((w.moveRateMul ?? 1) === 1 ? [] : [times('걸으면서 쏠 때 연사', 1, w.moveRateMul)])];
   },
   heavy_firestorm: () => [row('로켓 주기', sec(ROCKET.interval), sec(ROCKET.interval * FX.firestorm.cooldownMul)), gain('폭발 자리의 불길', `초당 ${FX.firestorm.dps}, ${sec(FX.firestorm.sec)}`)],
   // ─── 저격병 ───

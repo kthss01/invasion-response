@@ -18,6 +18,7 @@ describe('분대장 지휘 보너스', () => {
     const s = squadRun(quietBalance(noFire), [soldier({ id: 'l', rank: 7, aim: 60 }), soldier({ id: 'b', aim: 60 })]);
     const bonus = commandBonus(7)!;
     const w = BALANCE.squadWeapons.rifle;
+    s.squad[1].stillTime = 1; // 서서 쏠 때의 퍼짐
     expect(aimSpread(s, s.squad[1])).toBeCloseTo(w.spread * (1 - (60 + bonus.aim) / 100), 9);
     s.squad[0].invuln = 0;
     damageSoldier(s, s.squad[0], 1e9);

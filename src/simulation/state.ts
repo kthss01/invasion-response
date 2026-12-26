@@ -506,6 +506,8 @@ export interface Projectile {
   falloff?: number;
   /** 맞은 적 감속 (기관총 제압, 12.8) */
   hitSlow?: { sec: number; mul: number };
+  /** 맞은 적을 밀어내는 산탄 (펌프 산탄총) */
+  hitPush?: { push: number; radius: number };
   /** 뱀서 전환: 쓰러뜨린 무리를 지나간 횟수 (shiftHorde.ts) */
   passed?: number;
   /** 보스를 겨눈 탄 (결정 98): 무리를 다치게 하며 지나간다. 값은 지나간 산 무리의 수 */

@@ -1,13 +1,15 @@
 // 총기 종류(결정 35)·총마다 하나인 사격 방식(결정 81)·표적 우선순위(결정 39) 시뮬레이션 검증. 분대 설계 12.3·12.5·12.6
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type SquadWeaponStats } from '../src/content/balance';
-import { GUNS } from '../src/content/guns';
+import { GUNS, gunTraits } from '../src/content/guns';
 import { gunKind, squadGunStats } from '../src/simulation/gunStats';
 import { createEnemy } from '../src/simulation/enemies';
 import { step } from '../src/simulation/simulation';
+import { squadSpeed } from '../src/simulation/squad';
 import { aimSpread, soldierWeapon } from '../src/simulation/weapons';
 import type { RunState } from '../src/simulation/state';
 import type { ClassId, DeployedSoldier, GunId, TargetPriority } from '../src/squad/contract';
+import { benchGun, type Situation } from '../tools/gunBench';
 import { addEnemy, quietBalance, run, soldier, squadRun } from './helpers';
 
 /** 총기·표적 우선순위를 지정한 시험 대원 */
@@ -43,26 +45,29 @@ describe('총기 종류 (결정 35, 12.3)', () => {
 
   it('12.3 표의 성격: 탄창·장전·관통', () => {
     const w = BALANCE.squadWeapons;
-    expect(w.battleRifle!.magazine).toBe(36);
-    expect(w.autoShotgun!.magazine).toBe(12);
+    expect(w.battleRifle!.magazine).toBe(24);
+    expect(w.battleRifle!.pierce).toBe(1);
+    expect(w.autoShotgun!.magazine).toBe(28);
     expect(w.autoShotgun!.reloadTime).toBeGreaterThan(w.shotgun.reloadTime * w.shotgun.magazine * 0.5);
-    expect(w.dmr!.pierce).toBe(0);
+    expect(w.dmr!.pierce).toBe(2);
+    expect(w.dmr!.pierceFalloff).toBeUndefined();
     expect(w.dmr!.range).toBeGreaterThan(w.sniperRifle.range);
     expect(w.mg.magazine).toBe(120);
     expect(w.mg.reloadTime).toBe(2.5);
     expect(w.hmg!.magazine).toBe(220);
     expect(w.hmg!.reloadTime).toBe(4.5);
-    expect(w.hmg!.brace).toEqual({ delay: 0.5, spreadMul: 0.5, damageMul: 1.2 });
+    expect(w.hmg!.brace).toEqual({ delay: 0.5, spreadMul: 0.5, damageMul: 1.35 });
     expect(w.carbine!.range).toBeLessThan(w.rifle.range);
     expect(w.carbine!.reloadTime).toBeLessThan(w.rifle.reloadTime);
-    expect(w.carbine!.moveSpreadMul!).toBeLessThan(1);
+    expect(w.carbine!.moveSpreadMul).toBe(1); // 걸어도 퍼지지 않는다
+    expect(w.rifle.moveSpreadMul!).toBeGreaterThan(1.4);
   });
 
   it('탄창을 늘려도 총마다 성격이 남는다 (결정 97): 카빈은 적게 들고 빨리 갈고, 기관총이 가장 많고, 저격총이 가장 적다', () => {
     const w = BALANCE.squadWeapons;
     expect(w.rifle.magazine).toBe(60);
     expect(w.rifle.reloadTime).toBe(1.6);
-    expect(w.rifle.damage).toBeCloseTo(5.6, 9);
+    expect(w.rifle.damage).toBeCloseTo(6, 9);
     expect(w.carbine!.magazine).toBeLessThan(w.rifle.magazine);
     expect(w.battleRifle!.magazine).toBeLessThan(w.carbine!.magazine);
     expect(w.mg.magazine).toBeGreaterThanOrEqual(w.rifle.magazine * 2);
@@ -78,13 +83,13 @@ describe('총기 종류 (결정 35, 12.3)', () => {
     }
   });
 
-  it('같은 계열 총의 장전 포함 시간당 화력은 기본 총의 ±35% 안이다 (중기관총이 가장 강하다, 12.8)', () => {
+  it('같은 계열 총의 장전 포함 시간당 화력(한 명에게)은 기본 총의 0.6~1.4배 안이다. 나머지는 관통과 걷기로 갈린다 (중기관총이 가장 강하다, 12.8)', () => {
     const family: Record<string, GunId> = { rifle: 'assaultRifle', shotgun: 'pumpShotgun', sniper: 'sniperRifle', mg: 'lmg' };
     for (const g of GUNS) {
       const ref = sustainedDps(squadGunStats(BALANCE, family[g.family]));
       const own = sustainedDps(squadGunStats(BALANCE, g.id));
-      expect(own / ref, g.id).toBeGreaterThan(0.75);
-      expect(own / ref, g.id).toBeLessThan(1.35);
+      expect(own / ref, g.id).toBeGreaterThan(0.6);
+      expect(own / ref, g.id).toBeLessThan(1.4);
     }
   });
 
@@ -99,12 +104,12 @@ describe('총기 종류 (결정 35, 12.3)', () => {
 });
 
 describe('사격 방식은 총마다 하나 (결정 81, 12.5)', () => {
-  it('돌격소총은 연발로 고정: 한 발씩 빠르게, 옛 연발 보정(연사 ×0.22·피해 ×0.8·퍼짐 ×1.6)을 접어 넣은 수치', () => {
+  it('돌격소총은 연발로 고정: 한 발씩 초당 다섯 발 (19 문서 3절 수치)', () => {
     const w = squadGunStats(BALANCE, 'assaultRifle');
     expect(w.burst).toBe(1);
-    expect(w.cooldown).toBeCloseTo(0.22, 9);
-    expect(w.damage).toBeCloseTo(5.6, 9);
-    expect(w.spread).toBeCloseTo(0.224, 9);
+    expect(w.cooldown).toBeCloseTo(0.2, 9);
+    expect(w.damage).toBeCloseTo(6, 9);
+    expect(w.spread).toBeCloseTo(0.18, 9);
     expect(w.magazine).toBe(60);
   });
 
@@ -344,16 +349,16 @@ describe('기관총 제압 화기 (결정 44, 12.8)', () => {
     expect(s.squad[0].spin).toBe(0);
   });
 
-  it('기본 관통 1, 맞은 적은 0.6초 20% 감속 (중첩 없음)', async () => {
+  it('기본 관통 1, 중기관총에 맞은 적은 0.9초 30% 감속 (중첩 없음)', async () => {
     const { enemySpeedMul } = await import('../src/simulation/abilities');
     const w = BALANCE.squadWeapons.hmg!;
     expect(w.pierce).toBe(1);
     expect(BALANCE.squadWeapons.mg.pierce).toBe(1);
     const { s, e } = gunner();
     run(s, 0.6);
-    expect(enemySpeedMul(s, e)).toBeCloseTo(0.8, 9);
-    e.x += 2000; // 사거리 밖으로 (사격이 멈추면 마지막 명중 0.6초 뒤 풀린다)
-    run(s, 1.2);
+    expect(enemySpeedMul(s, e)).toBeCloseTo(0.7, 9);
+    e.x += 2000; // 사거리 밖으로 (사격이 멈추면 마지막 명중 0.9초 뒤 풀린다)
+    run(s, 1.5);
     expect(enemySpeedMul(s, e)).toBe(1);
   });
 
@@ -437,20 +442,19 @@ describe('저격총 강점 (결정 44, 12.9)', () => {
     return { dmg: es.map((e) => 1e6 - e.hp), crits };
   }
 
-  it('관통 3, 관통할 때마다 피해 −30%', () => {
+  it('관통 1 (19 문서 3절: 줄지은 무리는 지정사수 소총), 관통한 뒤 피해 −30%', () => {
     const { dmg, crits } = volley(100, [200, 240, 280, 320, 360]);
     if (crits.length > 0) return; // 치명이면 배율이 달라 다른 시험이 본다
     const d = sw.damage;
-    expect(dmg.slice(0, 4)).toEqual([d, d * 0.7, d * 0.7 ** 2, d * 0.7 ** 3].map((v) => Math.round(v)));
-    expect(dmg[4]).toBe(0);
+    expect(dmg).toEqual([d, d * 0.7, 0, 0, 0].map((v) => Math.round(v)));
   });
 
-  it('반경 120 안 피해 −30%, 정예 ×1.6', () => {
+  it('반경 120 안 피해 −30%, 정예 ×2', () => {
     const close = volley(0, [100]);
     const elite = volley(0, [300], (es) => (es[0].variant = 'elite'));
     expect(close.crits).toHaveLength(0); // 조준 0 이면 치명 없음
     expect(close.dmg[0]).toBe(Math.round(sw.damage * 0.7));
-    expect(elite.dmg[0]).toBe(Math.round(sw.damage * 1.6));
+    expect(elite.dmg[0]).toBe(Math.round(sw.damage * 2));
   });
 
   it('치명 확률은 조준에 비례 (조준 70 → 25%), 치명 피해 ×2 와 critHit 이벤트', () => {
@@ -507,5 +511,65 @@ describe('의무병 야전 지휘 (결정 45, 12.10)', () => {
     const { inFieldCommand } = await import('../src/simulation/abilities');
     const s = squadRun(quietBalance(), [armed({ classId: 'heavy' }), armed({ classId: 'sniper' })]);
     expect(inFieldCommand(s, s.squad[0])).toBe(false);
+  });
+});
+
+describe('총마다 쓸 이유가 하나씩 (19 문서 3절, 결정 111)', () => {
+  // 재는 상황은 tools/gunBench.ts, 전체 표는 node scripts/gun-bench.mjs
+  const wins = (a: GunId, b: GunId, sit: Situation, by = 1) => {
+    const [x, y] = [benchGun(a, sit, 15).score, benchGun(b, sit, 15).score];
+    expect(x / y, `${sit}: ${a} ${x.toFixed(2)} / ${b} ${y.toFixed(2)}`).toBeGreaterThan(by);
+  };
+
+  it('소총: 서서 무리는 돌격소총, 큰 적은 전투소총, 걸으며는 카빈', () => {
+    for (const other of ['battleRifle', 'carbine'] as const) wins('assaultRifle', other, 'swarm');
+    for (const other of ['assaultRifle', 'carbine'] as const) wins('battleRifle', other, 'big');
+    for (const other of ['assaultRifle', 'battleRifle'] as const) wins('carbine', other, 'walk', 1.05);
+  });
+
+  it('산탄총·저격·기관총: 큰 적과 무리, 멈춤과 걸음으로 갈린다', () => {
+    wins('pumpShotgun', 'autoShotgun', 'big');
+    wins('autoShotgun', 'pumpShotgun', 'swarm');
+    wins('sniperRifle', 'dmr', 'big', 2);
+    wins('dmr', 'sniperRifle', 'line', 1.2);
+    wins('hmg', 'lmg', 'swarm', 1.1);
+    wins('lmg', 'hmg', 'walk', 1.2);
+  });
+
+  it('고르는 화면의 막대도 같은 순서다', () => {
+    const t = (g: GunId) => gunTraits(g, 'conventional');
+    expect(t('assaultRifle').crowd).toBeGreaterThan(Math.max(t('battleRifle').crowd, t('carbine').crowd));
+    expect(t('battleRifle').big).toBeGreaterThan(Math.max(t('assaultRifle').big, t('carbine').big));
+    expect(t('carbine').move).toBeGreaterThan(Math.max(t('assaultRifle').move, t('battleRifle').move));
+    expect(t('pumpShotgun').big).toBeGreaterThan(t('autoShotgun').big);
+    expect(t('autoShotgun').crowd).toBeGreaterThan(t('pumpShotgun').crowd);
+    expect(t('sniperRifle').big).toBeGreaterThan(t('dmr').big);
+    expect(t('dmr').crowd).toBeGreaterThan(t('sniperRifle').crowd);
+    expect(t('hmg').crowd).toBeGreaterThan(t('lmg').crowd);
+    expect(t('lmg').move).toBeGreaterThan(t('hmg').move);
+    for (const g of GUNS) for (const v of Object.values(t(g.id))) expect(v).toBeGreaterThan(0);
+  });
+
+  it('카빈을 든 대원 한 명마다 분대 전체가 4%씩 빨라진다 (세 명까지). 든 대원 자신은 8% 더 빠르다', () => {
+    const speed = (...guns: GunId[]) => squadSpeed(squadRun(quietBalance(), guns.map((gun, i) => armed({ gun, id: `s${i}` }))));
+    const base = speed('assaultRifle', 'assaultRifle', 'assaultRifle', 'assaultRifle');
+    expect(speed('carbine', 'assaultRifle', 'assaultRifle', 'assaultRifle') / base).toBeCloseTo(1.04, 6);
+    expect(speed('carbine', 'carbine', 'carbine', 'assaultRifle') / base).toBeCloseTo(1.12, 6);
+    expect(speed('carbine', 'carbine', 'carbine', 'carbine') / base).toBeCloseTo(1.12 * 1.08, 6);
+  });
+
+  it('펌프 산탄총에 맞고 버틴 적은 밀려난다. 자동 산탄총은 밀지 못하고 보스는 밀리지 않는다', () => {
+    const pushed = (gun: GunId, boss = false) => {
+      const s = squadRun(quietBalance((b) => (b.enemies.chaser.speed = 0)), [armed({ classId: 'assault', gun })]);
+      const e = addEnemy(s, 'chaser', s.squad[0].x + 100, s.squad[0].y);
+      e.hp = e.maxHp = 1e6;
+      if (boss) e.kind = 'boss';
+      const x = e.x;
+      run(s, 0.8);
+      return e.x - x;
+    };
+    expect(pushed('pumpShotgun')).toBeGreaterThan(30);
+    expect(pushed('autoShotgun')).toBeCloseTo(0, 6);
+    expect(pushed('pumpShotgun', true)).toBeCloseTo(0, 6);
   });
 });

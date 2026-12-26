@@ -116,7 +116,7 @@ describe('장비', () => {
 
   it('장전(결정 28): 무기별 탄창·장전, 확장 탄창 +50%, 빠른 손 −25%', () => {
     expect(weaponInfo('rookie', 'laser')).toMatchObject({ magazine: 60, reloadSec: 1.6, reloadPerRound: false });
-    expect(weaponInfo('assault', 'pulse')).toMatchObject({ magazine: 10, reloadSec: 0.4, reloadPerRound: true });
+    expect(weaponInfo('assault', 'pulse')).toMatchObject({ magazine: 10, reloadSec: 0.32, reloadPerRound: true });
     expect(weaponInfo('sniper', 'conventional')).toMatchObject({ magazine: 8, reloadSec: 2.2 });
     // 경기관총(계열 기본 총) 탄 120·장전 2.5초 (결정 35, 12.3). 표시 표는 시뮬레이션 수치와 같다
     expect(weaponInfo('heavy', 'conventional')).toMatchObject({ magazine: 120, reloadSec: 2.5 });
@@ -168,7 +168,7 @@ describe('장비', () => {
     }
   });
 
-  it('총기 × 단계 재고 장비(결정 35): 9종 × 3단계, 계열 기본 총의 재래식만 무한 지급, 단계 해금 키는 연구가 연다', () => {
+  it('총기 × 단계 재고 장비(결정 35): 9종 × 3단계, 계열 기본 총과 카빈의 재래식만 무한 지급, 단계 해금 키는 연구가 연다', () => {
     expect(GUNS).toHaveLength(9);
     for (const g of GUNS) {
       for (const t of WEAPON_TIERS) {
@@ -187,11 +187,11 @@ describe('장비', () => {
     // 사격 방식(결정 81): 총 정의에 고르는 방식이 없다
     for (const g of GUNS) expect('fireModes' in g, g.id).toBe(false);
     expect(Object.keys(TARGET_PRIORITIES)).toEqual(['nearest', 'dangerous', 'ranged', 'tough', 'finisher', 'cluster']);
-    // 계열마다 기본 총이 하나, 병과마다 기본 총을 쓸 수 있다
-    for (const f of ['rifle', 'shotgun', 'sniper', 'mg'] as const) expect(GUNS.filter((g) => g.family === f && g.standard)).toHaveLength(1);
+    // 기본 지급은 계열마다 하나와 카빈 (19 문서 3절), 병과마다 기본 총을 쓸 수 있다
+    expect(GUNS.filter((g) => g.standard).map((g) => g.id)).toEqual(['assaultRifle', 'carbine', 'pumpShotgun', 'sniperRifle', 'hmg']);
     for (const cls of ['rookie', 'assault', 'heavy', 'sniper', 'support'] as const) expect(gunAllowed(CLASS_DEFAULT_GUN[cls], cls)).toBe(true);
-    // 재래식: 처음부터 제작 2종(전투소총·카빈) + 연구 해금 3종 [잠정]
-    expect(GUNS.filter((g) => !g.standard && !g.unlock).map((g) => g.id)).toEqual(['battleRifle', 'carbine']);
+    // 재래식: 처음부터 제작 1종(전투소총) + 연구 해금 3종 [잠정]
+    expect(GUNS.filter((g) => !g.standard && !g.unlock).map((g) => g.id)).toEqual(['battleRifle']);
     expect(GUNS.filter((g) => g.unlock).map((g) => g.id)).toEqual(['autoShotgun', 'dmr', 'lmg']);
     // 병과 대표 무기 (결정 43, 12.7): 돌격병은 산탄총만, 중화기병 기본은 중기관총
     expect(GUNS.filter((g) => g.classes.includes('assault')).map((g) => g.family)).toEqual(['shotgun', 'shotgun']);
