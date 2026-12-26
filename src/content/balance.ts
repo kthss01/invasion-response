@@ -524,9 +524,9 @@ export const BALANCE = {
    */
   chapterBosses: {
     /** 번식 모체 (챕터 4): 제자리에서 spawnInterval 초마다 번식체(runner) spawnCount 마리를 낳는다 */
-    brood_mother: { hpMul: 1.2, contactMul: 1, radius: 34, spawnInterval: 5, spawnCount: 2 },
+    brood_mother: { hpMul: 5.5, contactMul: 1, radius: 34, spawnInterval: 5, spawnCount: 2 },
     /** 중보행 포대 (챕터 5): 느리게 다가오며 volleyInterval 초마다 대원 자리에 포격 예고 → telegraph 초 뒤 폭발 */
-    walker: { hpMul: 1.8, contactMul: 1.25, radius: 36, speed: 32, volleyInterval: 4, volleyCount: 3, telegraph: 1.5, blastRadius: 70, blastDamage: 22, scatter: 60 },
+    walker: { hpMul: 3.8, contactMul: 1.25, radius: 36, speed: 32, volleyInterval: 4, volleyCount: 3, telegraph: 1.5, blastRadius: 70, blastDamage: 22, scatter: 60 },
     /**
      * 둥지 통제체 (챕터 6): linkInterval 초마다 연결체 linkPairs 쌍을 불러 자신에게 연결한다. 연결이 하나라도 있으면 받는 피해 ×linkedDamageMul.
      * pulseInterval 초마다 자기 둘레 pulseRadius 안에 정신 파동 예고 → pulseTelegraph 초 뒤 피해
