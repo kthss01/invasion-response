@@ -13,7 +13,7 @@ import { SQUAD_EMBLEMS } from '../../src/content/squads';
 import { SQUAD_SPECIALTIES, findSquadSpecialty, type SquadSpecialtyId } from '../../src/content/squadSpecialties';
 import { GENERAL_OPERATIONS } from '../../src/content/operations';
 import { defaultSquad, storyLaunch } from '../../src/simulation/launch';
-import type { ClassId, DeployedSoldier, MissionKind, PsiLevel, RankIndex, RunLaunch, WeaponTier } from '../../src/squad/contract';
+import type { ClassId, DeployedSoldier, MissionKind, PsiLevel, RankIndex, RunLaunch, UfoClass, WeaponTier } from '../../src/squad/contract';
 
 export interface Stage {
   id: string;
@@ -158,11 +158,15 @@ export interface LaunchOptions {
   command?: boolean;
 }
 
-/** chapterNumber 자리에 임무 종류를 주면 그 종류의 일반 작전(content/operations.ts)을 만든다 */
-export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, seed: number, opt: LaunchOptions = {}): RunLaunch {
+/** 떨어진 비행체의 전장 (19 문서 12절): 추락 현장·잔해 지대·불시착 + 등급. 예: crash:warship */
+export type WreckKind = `${'crash' | 'debris' | 'grounded'}:${UfoClass}`;
+
+/** chapterNumber 자리에 임무 종류를 주면 그 종류의 일반 작전(content/operations.ts)을, WreckKind 를 주면 떨어진 비행체의 전장을 만든다 */
+export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind | WreckKind, seed: number, opt: LaunchOptions = {}): RunLaunch {
   const st: Stage = { ...st0, ...(opt.classes ? { classes: opt.classes } : {}), ...(opt.tier ? { tier: opt.tier } : {}), ...(opt.armor ? { armor: opt.armor } : {}), ...(opt.rank !== undefined ? { rank: opt.rank } : {}) };
-  const general = typeof chapterNumber === 'string' ? chapterNumber : null;
-  const chapter = general ? GENERAL_OPERATIONS[general] : CHAPTERS.find((c) => c.number === chapterNumber);
+  const [origin, ufoClass] = typeof chapterNumber === 'string' && chapterNumber.includes(':') ? (chapterNumber.split(':') as ['crash' | 'debris' | 'grounded', UfoClass]) : [];
+  const general = origin ? (origin === 'grounded' ? 'raid' : 'recover') : typeof chapterNumber === 'string' ? (chapterNumber as MissionKind) : null;
+  const chapter = origin ? CHAPTERS[1] : general ? GENERAL_OPERATIONS[general] : CHAPTERS.find((c) => c.number === chapterNumber);
   if (!chapter) throw new Error(`없는 작전: ${chapterNumber}`);
   for (const id of [st.armor, ...st.items]) if (!findItem(id)) throw new Error(`없는 장비: ${id}`);
   const squad = defaultSquad(st.classes.length).map((d, i) => member(st, d, st.classes[i], i, seed, opt.mixAbilities, opt.lines?.[st.classes[i]], opt.picks));
@@ -182,6 +186,7 @@ export function stageLaunch(st0: Stage, chapterNumber: number | MissionKind, see
   l.mission.difficulty = opt.difficulty ?? st.difficulty;
   if (opt.hpCells) l.hpCells = true;
   if (general) delete l.mission.chapterId;
+  if (origin) Object.assign(l.mission, { kind: general, origin, ufoClass });
   l.mission.story = !general && st.id === 'A' && chapter.number <= 2; // 이후 단계는 일반 미션으로 본다 (첫 작전 완화를 받지 않는다)
   if (opt.region) l.mission.region = opt.region;
   if (opt.bystanders) l.bystanders = true;

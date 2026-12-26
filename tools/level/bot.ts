@@ -293,7 +293,8 @@ function moveBot(s: RunState, style: BotStyle): void {
     if (!s.walls.grid.clearWide(p.x, p.y, t.x, t.y, 24) && s.walls.goals.get(t.id)?.field.direction(p.x, p.y, way)) goal = { x: p.x + way.x * 100, y: p.y + way.y * 100, stopAt: 0 };
   }
   if (!goal && o.kind === 'raid' && !o.leaderDown) {
-    if (o.leader) goal = { x: o.leader.x, y: o.leader.y, stopAt: 0, orbit: LEADER_RING };
+    if (o.hatch && !o.hatch.done) goal = { x: o.hatch.x, y: o.hatch.y, stopAt: 0, orbit: o.def.hatch!.holdRadius * HOLD_ORBIT };
+    else if (o.leader) goal = { x: o.leader.x, y: o.leader.y, stopAt: 0, orbit: LEADER_RING };
     else {
       let best = null;
       for (const n of o.consoles) if (!n.done && (!best || distSq(n.x, n.y, p.x, p.y) < distSq(best.x, best.y, p.x, p.y))) best = n;

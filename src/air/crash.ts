@@ -1,17 +1,19 @@
 // 모선 격추 뒤의 연출 (결정 48, 검토 문서 4절). 격추가 확정된 뒤의 시간이며, 게임 규칙은 이미 끝났다.
 // 마지막 일격의 무기로 떨어지는 방식이 갈린다 (fallKind). 어느 쪽이든 시간은 AIR_RUN.bossDeathTime.
 // - 추락: 기울어짐 → 불·연기 → 고도 하강(2D에서는 크기·그림자) → 지면 충돌(bossCrashed) → 추락지 회수 미션.
+// - 불시착 (19 문서 12.3절): 포로 끝낸 격추 가운데 일부. 덜 기울고 크게 터지지 않은 채 내려앉음(bossCrashed soft) → 불시착 강습 미션.
 // - 공중 폭파: 유폭 → 선체가 부서짐(bossBrokeUp) → 잔해만 흩어져 떨어짐 → 잔해 회수 미션.
 // - 모선 통제가 끊긴 작은 비행체는 차례로 추락한다(보상 없음). 적 탄은 격추 순간 사라진다.
 // - 건너뛰기: skipAirCrash → 끝 무렵으로 넘겨 결과 화면까지 짧게 간다. 결과·생기는 미션은 같다(한 번만 만든다).
 // 렌더러는 bossCrashView 와 bossBreakupView 만 읽는다. 연출용 무작위는 쓰지 않는다(결정적).
-import { AIR_BREAKUP_WEAPONS } from '../content/aircraft';
+import { AIR_BREAKUP_WEAPONS, AIR_LANDING_CHANCE } from '../content/aircraft';
 import { AIR_RUN } from '../content/airWaves';
+import { Rng } from '../core/rng';
 import { killEscort } from './combat';
 import type { AirState, Boss } from './state';
 
-/** 격추한 모선이 떨어지는 방식: 형체를 지킨 채 추락 / 공중에서 부서져 잔해만 떨어짐 */
-export type FallKind = 'crash' | 'breakup';
+/** 격추한 모선이 떨어지는 방식: 형체를 지킨 채 추락 / 공중에서 부서져 잔해만 떨어짐 / 거의 온전하게 불시착 */
+export type FallKind = 'crash' | 'breakup' | 'landing';
 
 export const CRASH = {
   /** 지면 충돌 시점 (진행 비율) */
@@ -20,6 +22,8 @@ export const CRASH = {
   tiltMax: 0.6,
   /** 충돌 직전 크기 (고도가 낮아질수록 작게) */
   minScale: 0.5,
+  /** 불시착은 덜 기울고, 덜 멀어지고, 연기도 옅다 [잠정] */
+  landing: { tiltMax: 0.22, minScale: 0.62, smoke: 0.45 },
   /** 작은 비행체가 모두 떨어지는 시점 (진행 비율) */
   escortsGoneAt: 0.7,
 } as const;
@@ -55,9 +59,18 @@ export interface BossBreakupView {
   fade: number;
 }
 
-/** 마지막 일격으로 떨어지는 방식을 정한다: 미사일이면 공중 폭파, 포면 추락. 캠페인의 첫 격추는 언제나 추락 */
+/** 불시착을 가르는 난수열: 공중전 시드만 본다. 전투 난수를 쓰지 않아 같은 판은 늘 같고 해시도 바뀌지 않는다 */
+const LANDING_SALT = 0x6a09e667;
+
+/**
+ * 마지막 일격으로 떨어지는 방식을 정한다: 미사일이면 공중 폭파, 포면 추락이고 가끔 불시착(AIR_LANDING_CHANCE).
+ * 캠페인의 첫 격추는 언제나 추락
+ */
 export function fallKind(state: AirState): FallKind {
-  return !state.launch.firstKill && AIR_BREAKUP_WEAPONS.has(state.stats.lastBossHitBy ?? '') ? 'breakup' : 'crash';
+  if (state.launch.firstKill) return 'crash';
+  const weapon = state.stats.lastBossHitBy ?? '';
+  if (AIR_BREAKUP_WEAPONS.has(weapon)) return 'breakup';
+  return new Rng((state.launch.seed ^ LANDING_SALT) >>> 0).next() < (AIR_LANDING_CHANCE.weapons[weapon] ?? AIR_LANDING_CHANCE.base) ? 'landing' : 'crash';
 }
 
 /** 격추 뒤의 진행 비율 0 → 1. 연출이 끝난 뒤에도 1 이라 결과 화면 뒤에 선체가 되살아나지 않는다. 격추되지 않았으면 -1 */
@@ -66,17 +79,18 @@ function progress(b: Boss): number {
   return Math.max(0, Math.min(1, 1 - b.dyingLeft / AIR_RUN.bossDeathTime));
 }
 
-/** 렌더러용 추락 상태. 추락한 모선이 아니면(공중 폭파 포함) null */
+/** 렌더러용 추락·불시착 상태. 공중 폭파했거나 격추되지 않았으면 null */
 export function bossCrashView(b: Boss): BossCrashView | null {
   const t = progress(b);
   if (t < 0 || b.fall === 'breakup') return null;
   const fall = Math.min(1, t / CRASH.impactAt);
+  const soft = b.fall === 'landing' ? CRASH.landing : null;
   return {
     t,
-    tilt: CRASH.tiltMax * fall * fall,
-    scale: 1 - (1 - CRASH.minScale) * fall * fall,
+    tilt: (soft?.tiltMax ?? CRASH.tiltMax) * fall * fall,
+    scale: 1 - (1 - (soft?.minScale ?? CRASH.minScale)) * fall * fall,
     altitude: 1 - fall,
-    smoke: Math.min(1, t * 2.5),
+    smoke: Math.min(1, t * 2.5) * (soft?.smoke ?? 1),
     impacted: t >= CRASH.impactAt,
   };
 }
@@ -94,9 +108,13 @@ export function beginCrash(state: AirState): void {
   for (const s of state.enemyShots) s.alive = false;
 }
 
-/** 추락하면 지면 충돌, 공중 폭파면 선체가 부서짐 */
+/** 추락하면 지면 충돌, 불시착이면 터지지 않고 내려앉음, 공중 폭파면 선체가 부서짐 */
 function breakHull(state: AirState, b: Boss): void {
   const radius = b.radius * 3;
+  if (b.fall === 'landing') {
+    state.events.push({ type: 'bossCrashed', x: b.x, y: b.y, radius, soft: true });
+    return;
+  }
   state.events.push({ type: b.fall === 'breakup' ? 'bossBrokeUp' : 'bossCrashed', x: b.x, y: b.y, radius });
   state.events.push({ type: 'explosion', x: b.x, y: b.y, radius, source: 'boss' });
 }

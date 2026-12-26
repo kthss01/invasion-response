@@ -67,6 +67,15 @@ export const CRASH_SITES: Readonly<Record<UfoClass, CrashSiteDef>> = {
   hunter: { difficulty: 2, alloy: 15, parts: { 'craft:ufo-power': 3, 'craft:ufo-nav': 2, rare: 2 } },
 };
 
+/** 불시착 강습의 합금은 추락지의 몇 배인가 [잠정]. 부품은 보존율 1 이라 추락지(절반)의 두 배다 */
+export const LANDING_ALLOY_MUL = 1.5;
+
+/** 불시착한 비행체 강습 (19 문서 12.3절): 추락지보다 위험하고 더 많이 얻는다 */
+export function landingSite(ufoClass: UfoClass): CrashSiteDef {
+  const d = CRASH_SITES[ufoClass];
+  return { ...d, alloy: Math.round(d.alloy * LANDING_ALLOY_MUL) };
+}
+
 /**
  * 잔해 지대 회수 미션 [잠정]: 미사일로 공중에서 폭파한 비행체. 추락지보다 쉽고 합금이 많지만, 선체째 남지 않아 부품은 적다.
  * 공중에서 이미 부서졌으므로 보존율을 곱하지 않고 부품을 그대로 받는다.

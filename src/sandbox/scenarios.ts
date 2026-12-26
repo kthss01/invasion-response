@@ -95,6 +95,8 @@ const g = (kind: SceneEnemy['kind'], count: number, dist: SceneEnemy['dist'] = '
 interface GroundSpec {
   squad: SandboxSoldierConfig[];
   mission: SandboxConfig['ground']['mission'];
+  /** 떨어진 비행체의 등급 (추락 현장·잔해 지대·불시착) */
+  ufoClass?: SandboxConfig['ground']['ufoClass'];
   chapter?: number;
   difficulty?: 1 | 2 | 3;
   threat?: number;
@@ -131,6 +133,7 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       seed: c.ground.seed,
       squad: s.squad,
       mission: s.mission,
+      ufoClass: s.ufoClass ?? d.ufoClass,
       chapter: s.chapter ?? 1,
       difficulty: s.difficulty ?? 1,
       threat: s.threat ?? 0,
@@ -712,6 +715,34 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     watch: ['제어반에 머무는 동안 환기구에서 나오는 경비', '격문이 열리는 순간', '지휘 개체가 조종실에 들어가기 전까지 자리를 지키는지'],
     // 맵은 작전이 스스로 고른다 (결정 61·62). "맵" 설정은 야외 그대로 둔다
     apply: (c) => ground(c, 'mission-raid', { squad: midSquad(), mission: 'general:raid', chapter: 2, threat: 2 }),
+  },
+  // ─── 비행체가 떨어진 세 전장 (19 문서 12절, 결정 120). "격추한 비행체" 설정으로 등급을 바꾸면 맵이 달라진다 ───
+  {
+    id: 'wreck-debris',
+    lab: 'ground',
+    group: 'missions',
+    name: '잔해 지대',
+    line: '미사일로 터뜨린 포획선. 조각이 한 방향으로 길게 흩어졌다. 아홉 개 중 다섯 개면 떠날 수 있다.',
+    watch: ['큰 토막과 불 자국이 이어지는 방향', '큰 토막 뒤에서 적탄이 막히는지', '먼 조각까지 거둘지 고르는 재미'],
+    apply: (c) => ground(c, 'wreck-debris', { squad: midSquad(), mission: 'debris', ufoClass: 'abductor', chapter: 2, threat: 3 }),
+  },
+  {
+    id: 'wreck-crash',
+    lab: 'ground',
+    group: 'missions',
+    name: '추락 현장',
+    line: '포로 떨어뜨린 수송선. 긴 고랑 끝에 부서진 선체가 박혀 있다. 부품은 선체 둘레와 고랑에 있다.',
+    watch: ['선체가 화면에 크게 보이는지', '선체를 끼고 적탄을 피하는 맛', '적이 선체를 돌아서 오는지'],
+    apply: (c) => ground(c, 'wreck-crash', { squad: midSquad(), mission: 'crash', ufoClass: 'transport', chapter: 3, threat: 4 }),
+  },
+  {
+    id: 'wreck-landing',
+    lab: 'ground',
+    group: 'missions',
+    name: '불시착한 비행체',
+    line: '온전하게 내려앉은 포획선. 바깥 경비를 뚫고 출입구를 연 뒤, 안에서 제어반을 끄고 지휘 개체를 쓰러뜨린다.',
+    watch: ['바깥에서 안으로 걸어 들어가는 느낌', '선체 모양과 안의 방이 맞는지', '좁은 안에서 몰리는 정도'],
+    apply: (c) => ground(c, 'wreck-landing', { squad: midSquad(), mission: 'grounded', ufoClass: 'abductor', chapter: 3, threat: 3 }),
   },
   // ─── 기지 방어전 (결정 65, 계획 13): 표본 기지에서 싸운다. 시드가 노려지는 시설을 정한다 ───
   {

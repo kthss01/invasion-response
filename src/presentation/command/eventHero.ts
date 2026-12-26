@@ -23,6 +23,7 @@ const MISSION_CARDS: ReadonlySet<CommandAlertType> = new Set(['terror', 'council
 const SITE_ART: Partial<Record<CommandAlertType, { kind: ResultArtKind; label: string }>> = {
   crashSite: { kind: 'crashSite', label: '고랑 끝에 박혀 연기를 올리는 선체' },
   debrisSite: { kind: 'debrisField', label: '들판에 길게 흩어진 선체 조각' },
+  landingSite: { kind: 'landingSite', label: '숲 사이에 온전하게 내려앉아 불을 켠 선체' },
 };
 /** 지나간 일: 그림을 어둡게 깐다 */
 const PAST_CARDS: ReadonlySet<CommandAlertType> = new Set(['missionAftermath', 'missionLost', 'incidentResult']);

@@ -412,6 +412,11 @@
   --pin: #c9c3f0;
 }
 
+/* 불시착: 온전한 선체의 불빛. 승무원이 살아 있어 추락지보다 위험하다 */
+.cat-grounded {
+  --pin: #ffa04d;
+}
+
 .cat-rescue {
   --pin: #7be07b;
 }
@@ -452,6 +457,33 @@
   position: absolute;
   inset: 0;
   background: var(--pin, var(--accent));
+}
+
+/* 떨어진 비행체: 모양 대신 그림. 분류 색은 가장자리 선으로 남긴다 */
+.pin-mark.pin-op {
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(1.5px 0 0 var(--pin)) drop-shadow(-1.5px 0 0 var(--pin)) drop-shadow(0 -1.5px 0 var(--pin)) drop-shadow(0 1.5px 0 var(--pin)) drop-shadow(0 2px 0 var(--cc-ink));
+}
+
+.pin-mark.pin-op::before {
+  content: none;
+}
+
+.pin-op .op-pic {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.pin-mark.lg-mark.pin-op,
+.lg-mark.pin-op .op-pic {
+  width: 18px;
+  height: 18px;
+}
+
+.pin-mark.lg-mark.pin-op {
+  filter: none;
 }
 
 .pin-mark > * {
@@ -509,6 +541,19 @@
 
 .lg-mark.shape-shard b {
   font-size: 7px;
+}
+
+.shape-hull::before {
+  clip-path: polygon(30% 10%, 70% 10%, 82% 36%, 100% 50%, 100% 64%, 70% 74%, 78% 96%, 62% 96%, 56% 76%, 44% 76%, 38% 96%, 22% 96%, 30% 74%, 0 64%, 0 50%, 18% 36%);
+}
+
+.shape-hull b {
+  margin-bottom: 14%;
+  font-size: 12px;
+}
+
+.lg-mark.shape-hull b {
+  font-size: 8px;
 }
 
 .shape-cross::before {

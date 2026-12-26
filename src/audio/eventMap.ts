@@ -23,6 +23,8 @@ export interface AudioEventLike {
   readonly weapon?: string;
   /** 공중전 동료 기체의 일이면 true (결정 56) */
   readonly wing?: boolean;
+  /** 공중전 모선이 불시착했다 (폭발 없이 내려앉음) */
+  readonly soft?: true;
   /** 적 03 안정 ID (원거리·역할 포함, chapter-system 054be3a). 재질은 이것을 먼저 본다 */
   readonly stableId?: string;
   /** 챕터 보스 행동 (bossAction: brood·volley·link·pulse·wardCharge·ward·summon·ringCharge·ring·phase) */
@@ -319,6 +321,7 @@ const SIMPLE: Record<string, SoundId> = {
   // 실내 문 [잠정]: 벽에 맞은 탄은 자주 나와 소리를 내지 않는다
   doorMoved: 'debris',
   // 비행체 돌입 [잠정]
+  hatchOpened: 'stage_change',
   consoleCut: 'debris',
   leaderEngaged: 'elite_spawn',
   leaderDown: 'elite_suppressed',

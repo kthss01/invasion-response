@@ -34,6 +34,11 @@ export interface RecoverObjectiveDef {
   debrisDistMax: number;
   /** required 를 넘는 잔해(더 줍는 몫)만 따로 두는 배치 거리 [최소, 최대]. 없으면 나머지와 같은 거리에 섞인다 */
   extraDist?: readonly [number, number];
+  /**
+   * 비행체가 떨어진 자리(terrain/wreck.ts)를 따라 놓는 배치 (19 문서 12절). 없으면 출발점 둘레에 고르게 흩는다.
+   * wreck = 선체 양옆·코앞과 파인 자국 뒤쪽, 수송기는 선체 앞. band = 조각이 날아온 띠를 따라 앞뒤로 (거리 범위는 그대로)
+   */
+  scatter?: 'wreck' | 'band';
   pickupRadius: number; // 플레이어 중심 ↔ 잔해 거리가 이 값 이하이면 획득
   extractionDistMin: number; // 후송 지점 배치 거리 범위
   extractionDistMax: number;
@@ -161,6 +166,11 @@ export interface DefendObjectiveDef {
  */
 export interface RaidObjectiveDef {
   kind: 'raid';
+  /**
+   * 불시착한 비행체 (19 문서 12절): 제어반에 앞서 바깥에서 여는 출입구. zone 곁에 holdTime 만큼 머물면 door 문이 열린다.
+   * 경비(count × 난이도)는 시작할 때부터 문 앞을 지키고, 분대가 wakeRadius 안에 오거나 맞으면 덤빈다
+   */
+  hatch?: { door: string; zone: string; holdTime: number; holdRadius: number; wakeRadius: number; guards: readonly { kind: SpawnKind; count: number }[] };
   /** 제어반 구역과, 머무는 동안 경비가 나오는 생성 지점 */
   consoles: readonly { zone: string; vents: readonly string[] }[];
   /** 제어반에 머무는 동안 interval 초마다 count × 난이도 마리씩 나오는 경비 */
@@ -736,6 +746,10 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       pos('alarm.interval', o.alarm.interval);
       if (!Number.isInteger(o.alarm.count) || o.alarm.count < 0) errors.push(`${c.id}.alarm.count: 0 이상 정수가 아님`);
       if (!(o.alarm.kind in balance.enemies)) errors.push(`${c.id}.alarm.kind: 없는 적 ID ${o.alarm.kind}`);
+      if (o.hatch) {
+        for (const k of ['holdTime', 'holdRadius', 'wakeRadius'] as const) pos(`hatch.${k}`, o.hatch[k]);
+        for (const g of o.hatch.guards) if (!Number.isInteger(g.count) || g.count < 1) errors.push(`${c.id}.hatch.guards: 1 이상 정수가 아님`);
+      }
       if (o.consoles.length < 1) errors.push(`${c.id}.consoles: 하나 이상 필요`);
       if (!(o.leader.baseKind in balance.enemies)) errors.push(`${c.id}.leader.baseKind: 없는 적 ID ${o.leader.baseKind}`);
       if (!c.interior) errors.push(`${c.id}.interior: 비행체 돌입에는 실내 맵이 필요`);

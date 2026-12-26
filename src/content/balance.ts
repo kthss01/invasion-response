@@ -556,6 +556,16 @@ export const BALANCE = {
     warship: { rateMul: 1.15, hpMul: 1, eliteChance: 0.1, commanders: [90, 180] },
     command: { rateMul: 1.3, hpMul: 1.05, eliteChance: 0.14, commanders: [60, 120, 180] },
   } as Record<string, { rateMul: number; hpMul: number; eliteChance: number; commanders: number[] }>,
+  /** 불시착한 비행체의 등급별 승무원 (19 문서 12절, 결정 120) [잠정]. 추락지보다 성하지만 실내라 수는 적게 둔다. 뜻은 crashSite 와 같다 */
+  landingSite: {
+    scoutSmall: { rateMul: 0.85, hpMul: 1, eliteChance: 0.02, commanders: [] as number[] },
+    scoutLarge: { rateMul: 1, hpMul: 1.05, eliteChance: 0.03, commanders: [] as number[] },
+    hunter: { rateMul: 1.05, hpMul: 1.1, eliteChance: 0.04, commanders: [] as number[] },
+    abductor: { rateMul: 1.1, hpMul: 1.1, eliteChance: 0.04, commanders: [] as number[] },
+    transport: { rateMul: 1.2, hpMul: 1.15, eliteChance: 0.05, commanders: [] as number[] },
+    warship: { rateMul: 1.2, hpMul: 1.15, eliteChance: 0.06, commanders: [] as number[] },
+    command: { rateMul: 1.25, hpMul: 1.2, eliteChance: 0.08, commanders: [] as number[] },
+  } as Record<string, { rateMul: number; hpMul: number; eliteChance: number; commanders: number[] }>,
   grenade: { damage: 45, radius: 90, range: 320, minDistance: 70, speed: 380, minCluster: 5, checkInterval: 0.5, cooldown: 3 },
   /**
    * 소형 장비 명령 사용 (분대 설계 12.4, 결정 36) [잠정 수치]. 수류탄의 피해·반경·사거리·탄속은 grenade 를 쓴다.

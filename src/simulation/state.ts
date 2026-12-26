@@ -44,6 +44,7 @@ import { startShields, type CellEvent, type SoldierCells } from './healthCells';
 import type { BroodMist, GearEvent, Plate, SoldierGear, Thrust } from './gear';
 import type { ShieldEvent } from './shield';
 import { createBystanders, type BystanderRun } from './bystanders';
+import { wreckSite, type WreckSite } from '../terrain/wreck';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -745,6 +746,8 @@ export type GameEvent =
   | { type: 'deviceLost'; x: number; y: number; name: string; key: boolean }
   /** 비행체 돌입: 제어반을 끔(남은 수) / 조종실에 지휘 개체 등장 / 자리를 떠나 싸우기 시작 / 처치 */
   | { type: 'consoleCut'; x: number; y: number; remaining: number }
+  /** 불시착한 비행체: 바깥 출입구를 엶 */
+  | { type: 'hatchOpened'; x: number; y: number }
   | { type: 'leaderSpawned'; x: number; y: number }
   | { type: 'leaderEngaged'; x: number; y: number }
   | { type: 'leaderDown'; x: number; y: number }
@@ -849,6 +852,8 @@ export interface RunState {
   cover: CoverField | null;
   /** 실내 맵의 벽·문·길 (결정 61). null 이면 벽 없는 평소 작전 */
   walls: WallsState | null;
+  /** 비행체가 떨어진 야외 전장의 자리 (19 문서 12절). 그 밖의 작전은 null */
+  wreck: WreckSite | null;
   gems: XpGem[];
   weaponLevels: Record<WeaponId, number>; // 0 = 미보유
   weaponTimers: Record<WeaponId, number>; // 다음 발동까지 남은 시간
@@ -952,12 +957,13 @@ export function createRunState(
   const objectiveRng = createObjectiveRng(seed);
   const interior = resolveInterior(run, chapter, seed);
   const cover = interior ? new CoverField({ obstacles: () => interior.covers }) : createCover(run.mission, seed);
+  const wreck = interior ? null : wreckSite(run.mission, seed);
   const state: RunState = {
     balance,
     rng: new Rng(seed),
     seed,
     chapter,
-    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1), run.defense, interior),
+    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1), run.defense, interior, wreck),
     objectiveRng,
     aimRng: new Rng((seed ^ AIM_SEED_SALT) >>> 0),
     lootRng: createLootRng(seed),
@@ -985,6 +991,7 @@ export function createRunState(
     enemyShots: [],
     cover,
     walls: interior ? createWalls(interior) : null,
+    wreck,
     gems: [],
     weaponLevels: { projectile: 0, orbit: 0, pulse: 0 },
     weaponTimers: { projectile: 0, orbit: 0, pulse: 0 },

@@ -178,7 +178,7 @@ const mapBox = await ev(() => {
 });
 check('지도: 패널 높이 85% 이상·핀이 지도 안·겹침 없음', mapBox.fill > 0.85 && mapBox.inside && mapBox.overlaps === 0 && mapBox.pins >= 1, JSON.stringify(mapBox));
 
-check('작전 종류 표식: 스토리 별·추락지 세모 (범례 7종, 잔해 포함)', (await page.locator('.geo-pin[data-cat="story"] .shape-star').count()) === 1 && (await page.locator('.geo-pin[data-cat="crash"] .shape-triangle').count()) === 1 && (await page.locator('.lg-cat').count()) === 7 && (await page.locator('.lg-cat[data-legend="debris"]').count()) === 1);
+check('작전 종류 표식: 스토리 별·추락지 세모 (범례 8종, 잔해·불시착 포함)', (await page.locator('.geo-pin[data-cat="story"] .shape-star').count()) === 1 && (await page.locator('.geo-pin[data-cat="crash"] .shape-triangle').count()) === 1 && (await page.locator('.lg-cat').count()) === 8 && (await page.locator('.lg-cat[data-legend="debris"]').count()) === 1 && (await page.locator('.lg-cat[data-legend="grounded"]').count()) === 1);
 check('지휘소: 시계 1개월 차 3일 08:00', (await page.locator('[data-live="date"]').textContent()).includes('1개월 차 · 3일') && (await page.locator('[data-live="time"]').textContent()) === '08:00');
 const mapLit = await ev(() => {
   const c = document.querySelector('.geo-canvas');
@@ -494,7 +494,7 @@ for (let i = 0; i < 10; i++) {
     // 목업의 두 번째 격추는 공중 폭파다: 추락지 세모와 다른 잔해 핀이 뜬다
     await settle();
     const debris = page.locator('.geo-pin.pin-debris[data-cat="debris"]');
-    check('두 번째 요격 → 잔해 핀 (조각 모양·글자 "잔")', (await debris.locator('.shape-shard').count()) === 1 && (await debris.textContent()).includes('잔'), (await debris.count()) ? await debris.textContent() : '없음');
+    check('두 번째 요격 → 잔해 핀 (흩어진 조각 그림)', (await debris.locator('.shape-shard.pin-op .op-pic').count()) === 1, (await debris.count()) ? await debris.textContent() : '없음');
     await clickOnGlobe('.geo-pin.pin-debris');
     check('잔해 핀 클릭 → 브리핑 머리에 "잔해 회수"', (await page.locator('.focus-card.brief .brief-origin').textContent()) === '잔해 회수');
     await shot('7c-debris-pin');

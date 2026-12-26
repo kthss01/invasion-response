@@ -9,7 +9,7 @@ import { applyBotInput } from '../../air/botRun';
 import type { AirEvent } from '../../air/state';
 import { airRepairAfter, WING_ORDERS, type WingOrder } from '../../content/aircraft';
 import { AIR_RUN } from '../../content/airWaves';
-import { DEBRIS_FIELDS } from '../../content/ufos';
+import { DEBRIS_FIELDS, landingSite } from '../../content/ufos';
 import { audio } from '../../audio';
 import type { AirLaunch, AirReport } from '../../squad/contract';
 import { AirRenderer } from './airRenderer';
@@ -74,10 +74,11 @@ const MAX_FRAME = 0.1;
 const MAX_STEPS = 5;
 const ABORT_HOLD = 1;
 
-/** 결과 글. 격추는 떨어진 방식으로 나눈다: shotDown = 추락, brokeUp = 공중 폭파 (crashSite.breakup) */
-const OUTCOME_TEXT: Record<AirReport['outcome'] | 'brokeUp', { title: string; tone: string; desc: string }> = {
+/** 결과 글. 격추는 떨어진 방식으로 나눈다: shotDown = 추락, brokeUp = 공중 폭파 (crashSite.breakup), landed = 불시착 (crashSite.landing) */
+const OUTCOME_TEXT: Record<AirReport['outcome'] | 'brokeUp' | 'landed', { title: string; tone: string; desc: string }> = {
   shotDown: { title: '모선 격추', tone: 'good', desc: '추락 지점이 확인되었습니다. 회수 작전을 준비하십시오.' },
   brokeUp: { title: '모선 공중 폭파', tone: 'good', desc: '잔해가 넓게 흩어졌습니다. 조각을 거두는 작전을 준비하십시오.' },
+  landed: { title: '모선 불시착', tone: 'good', desc: '거의 온전한 채로 내려앉았습니다. 승무원이 살아 있습니다. 강습 작전을 준비하십시오.' },
   escaped: { title: '접촉 상실 — 모선 이탈', tone: 'warn', desc: '교전 시간 안에 격추하지 못해 모선이 요격 범위를 벗어났습니다.' },
   aborted: { title: '요격 중단 — 철수', tone: 'warn', desc: '기체를 보존하고 귀환합니다.' },
   lost: { title: '요격기 격추됨', tone: 'bad', desc: '출격한 기체와 장착 부품을 모두 잃었습니다. 조종사는 비상 탈출했습니다.' },
@@ -160,7 +161,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       el('div', 'air-hint', '이동 WASD·방향키 · 회피 기동 Space·우클릭 · 부스트 Shift(누르고 있기) · 능동 모듈 Q / E'),
       el('div', 'air-hint', '무장은 자동 사격 · 마우스를 움직이면 그 방향으로 조준(좌클릭 유지 = 조준 고정, 2.5초 멈추면 자동 조준) · 철수 Esc 길게'),
       el('div', 'air-hint', '미사일은 스스로 고정해 쏜다 · 대형 미사일만 고정된 뒤 R · 적 미사일은 회피 기동으로 떨치거나 기관포로 격추 · 유인탄은 자동'),
-      el('div', 'air-hint', `모선을 미사일로 끝내면 공중 폭파(잔해 회수), 포로 끝내면 추락(추락지 회수) · 미사일 보류·해제 T${launch.firstKill ? ' · 첫 격추는 언제나 추락한다' : ''}`),
+      el('div', 'air-hint', `모선을 미사일로 끝내면 공중 폭파(잔해 회수), 포로 끝내면 추락(추락지 회수), 가끔 불시착(강습) · 미사일 보류·해제 T${launch.firstKill ? ' · 첫 격추는 언제나 추락한다' : ''}`),
       ...(state.wingSize > 1 ? (Object.keys(WING_ORDERS) as WingOrder[]).map((id) => el('div', 'air-hint', `편대 명령 ${WING_ORDERS[id].key} ${WING_ORDERS[id].name}: ${WING_ORDERS[id].desc}`)) : []),
     );
     showPanel(panel);
@@ -168,18 +169,20 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
 
   function renderResult(report: AirReport): void {
     const site = report.crashSite;
-    const o = OUTCOME_TEXT[site?.breakup ? 'brokeUp' : report.outcome];
+    const o = OUTCOME_TEXT[site?.breakup ? 'brokeUp' : site?.landing ? 'landed' : report.outcome];
     const panel = el('div', `air-panel air-result tone-${o.tone}`);
     // 맨 위의 그림 한 장: 떨어졌는지, 하늘에서 터졌는지, 놓쳤는지를 글보다 먼저 알린다. 자리 너비를 잰 뒤(showPanel 뒤) 채운다
-    const artKind: ResultArtKind = site?.breakup ? 'breakup' : report.outcome === 'shotDown' ? 'crash' : report.outcome;
+    const artKind: ResultArtKind = site?.breakup ? 'breakup' : site?.landing ? 'landing' : report.outcome === 'shotDown' ? 'crash' : report.outcome;
     const artBox = el('div', 'air-art');
     panel.append(artBox, el('div', 'air-kicker', '요격 보고'), el('h2', undefined, o.title), el('p', 'air-desc', o.desc));
     if (site) {
       // 새로 생긴 작전을 지도 표식과 같은 그림으로 알린다
-      const op = el('div', `air-op ${site.breakup ? 'op-debris' : 'op-crash'}`);
+      const kind = site.breakup ? 'debris' : site.landing ? 'grounded' : 'crash';
+      const name = { debris: '잔해 지대 회수', grounded: '불시착 강습', crash: '추락지 회수' }[kind];
+      const op = el('div', `air-op op-${kind}`);
       const text = el('div');
-      text.append(el('b', undefined, site.breakup ? '새 작전 — 잔해 지대 회수' : '새 작전 — 추락지 회수'), el('span', undefined, `${site.expiresInHours}시간 안에 출동 · 지휘소 지도에 표시된다`));
-      op.append(opIconCanvas(site.breakup ? 'debris' : 'crash'), text);
+      text.append(el('b', undefined, `새 작전 — ${name}`), el('span', undefined, `${site.expiresInHours}시간 안에 출동 · 지휘소 지도에 표시된다`));
+      op.append(opIconCanvas(kind), text);
       panel.append(op);
     }
     const rec = launch.interceptor;
@@ -206,6 +209,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
       ['교전 시간', `${Math.floor(report.timeSec / 60)}분 ${Math.floor(report.timeSec % 60)}초`],
     ];
     if (site?.breakup) rows.push(['잔해 회수 작전', `${site.expiresInHours}시간 안에 출동 · 합금 ${DEBRIS_FIELDS[site.ufoClass].alloy}`]);
+    else if (site?.landing) rows.push(['불시착 강습 작전', `${site.expiresInHours}시간 안에 출동 · 합금 ${landingSite(site.ufoClass).alloy} · 부품 보존 100%`]);
     else if (site) rows.push(['추락지 회수 작전', `${site.expiresInHours}시간 안에 출동 · 부품 보존 ${Math.round(site.salvageFrac * 100)}%`]);
     const table = el('dl', 'air-stats');
     for (const [k, v] of rows) table.append(el('dt', undefined, k), el('dd', undefined, v));

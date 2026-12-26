@@ -212,10 +212,11 @@ export class CombatFx {
           if (!kit.visible(ev.x, ev.y, 0)) break;
           kit.burst(ev.x, ev.y, { n: 3, colors: ev.friendly ? ['#ffd9a0', '#9aa0b8'] : ['#a6ff4d', '#9aa0b8'], speed: [40, 130], life: [0.1, 0.25], size: [3, 2] });
           break;
+        case 'hatchOpened':
         case 'consoleCut':
         case 'leaderSpawned':
         case 'leaderDown':
-          kit.ring(ev.x, ev.y, 110, 0.5, ev.type === 'consoleCut' ? '143, 227, 136' : '224, 112, 255', 6);
+          kit.ring(ev.x, ev.y, 110, 0.5, ev.type === 'consoleCut' || ev.type === 'hatchOpened' ? '143, 227, 136' : '224, 112, 255', 6);
           break;
         case 'doorMoved':
           kit.ring(ev.x, ev.y, 70, 0.35, '139, 144, 180', 4);

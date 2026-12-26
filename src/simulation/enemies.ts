@@ -266,7 +266,7 @@ export function moveEnemies(state: RunState, dt: number): void {
         e.y += ((dx * sn + dy * c) / d) * step;
       }
       if (e.flankSide) e.moveAngle = way ? Math.atan2(way.y, way.x) : Math.atan2(dy, dx) + turn; // 몸 방향 (표시용)
-      settle(state, e, dt);
+      settle(state, e, dt, t);
     }
   }
 }
