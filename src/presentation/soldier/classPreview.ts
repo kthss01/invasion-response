@@ -1,7 +1,7 @@
 // 병과 그림 모음표 (scripts/class-sheet.mjs 가 PNG 로 뽑는다). DOM 없이 도는 순수 함수이며 게임 화면은 이 파일을 쓰지 않는다.
 // 병과가 형태로 갈리는지 눈으로 보려고 같은 줄을 색과 검은 실루엣으로 함께 낸다. 칸 순서는 언제나 CLASS_ORDER 다.
 import type { ClassId, RankIndex } from '../../squad/contract';
-import { PORTRAIT_PX, renderPortrait, type PortraitSpec } from '../portrait/portraitArt';
+import { PORTRAIT_PX, portraitMask, renderPortrait, type PortraitSpec } from '../portrait/portraitArt';
 import { soldierLook } from '../portrait/soldierLook';
 import type { ArmorTier } from './armorLook';
 import { FIELD_FRAMES, FIELD_ROWS, renderFieldSoldier, type FieldSoldierSpec } from './fieldSoldierArt';
@@ -91,7 +91,7 @@ function fieldArmors(): Plate {
   return out;
 }
 
-/** 초상: 병과(가로) × 계급·방어구·상태(세로). 얼굴은 칸마다 같은 사람 */
+/** 초상: 병과(가로) × 계급·방어구·상태(세로). 얼굴은 칸마다 같은 사람. 위 절반은 색, 아래 절반은 배경을 뺀 실루엣 */
 function portraits(): Plate {
   const n = PORTRAIT_PX + 2;
   const rows: readonly Partial<PortraitSpec>[] = [
@@ -104,10 +104,17 @@ function portraits(): Plate {
     { rank: 2 as RankIndex, condition: 'critical' },
     { rank: 2 as RankIndex, condition: 'wounded' },
   ];
-  const out = plate(CLASS_ORDER.length * n, rows.length * n, [0, 0, 0]);
+  const out = plate(CLASS_ORDER.length * n, rows.length * 2 * n, PAPER);
+  for (let i = 0; i < out.w * rows.length * n; i++) out.data.set([0, 0, 0, 255], i * 4);
   rows.forEach((o, r) => CLASS_ORDER.forEach((classId, c) => {
-    const px = renderPortrait({ look: soldierLook(`병과 미리보기 ${c}`), classId, tier: 'conventional', rank: 0, condition: 'fit', armor: 0, ...o });
-    stamp(out, px, PORTRAIT_PX, 0, 0, PORTRAIT_PX, c * n + 1, r * n + 1, false);
+    const spec: PortraitSpec = { look: soldierLook(`병과 미리보기 ${c}`), classId, tier: 'conventional', rank: 0, condition: 'fit', armor: 0, ...o };
+    stamp(out, renderPortrait(spec), PORTRAIT_PX, 0, 0, PORTRAIT_PX, c * n + 1, r * n + 1, false);
+    const mask = portraitMask(spec);
+    const shape = new Uint8ClampedArray(mask.length * 4);
+    mask.forEach((m, i) => {
+      shape[i * 4 + 3] = m * 255;
+    });
+    stamp(out, shape, PORTRAIT_PX, 0, 0, PORTRAIT_PX, c * n + 1, (rows.length + r) * n + 1, true);
   }));
   return out;
 }

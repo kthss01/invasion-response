@@ -1,8 +1,9 @@
 // 절차 생성 대원 초상·필드 병과 장비·손에 든 무기 (표현층 순수 함수)
 import { describe, expect, it } from 'vitest';
 import { lookKey, lookSeed, soldierLook, EYE_COLORS, HAIR_COLORS, SKIN_TONES } from '../src/presentation/portrait/soldierLook';
-import { PORTRAIT_PX, classBackdrop, expressionOf, renderPortrait, type PortraitSpec } from '../src/presentation/portrait/portraitArt';
+import { PORTRAIT_PX, classBackdrop, expressionOf, portraitMask, renderPortrait, type PortraitSpec } from '../src/presentation/portrait/portraitArt';
 import { conditionOf, pilotPortraitKey, pilotPortraitSpec, portraitKey, portraitSpec } from '../src/presentation/portrait/portrait';
+import { CIVILIAN_JOBS, renderCivilianPortrait } from '../src/presentation/civilians/civilianPortrait';
 import { gearTemplateIssues, stampSoldierGear } from '../src/presentation/soldierGear';
 import { weaponKindOf } from '../src/presentation/squadView';
 import type { ClassId } from '../src/squad/contract';
@@ -54,10 +55,6 @@ describe('초상 그림 (renderPortrait)', () => {
     for (const classId of ['rookie', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'] as const) {
       expect(differs(base, renderPortrait(spec({ classId }))), classId).toBeGreaterThan(40);
     }
-    // 임시 차림(작업 10)이라도 같은 몸을 빌린 병과끼리 등 장비로 갈린다
-    const pair = (a: ClassId, b: ClassId): number => differs(renderPortrait(spec({ classId: a })), renderPortrait(spec({ classId: b })));
-    expect(pair('rocketeer', 'heavy')).toBeGreaterThan(40);
-    expect(pair('infantry', 'rookie')).toBeGreaterThan(40);
     // 결정 57: 방어구 색은 장착 방어구 단계, 무기 단계는 발광 장식만
     expect(differs(base, renderPortrait(spec({ tier: 'laser' })))).toBeGreaterThan(1);
     for (const armor of [1, 2, 3] as const) expect(differs(base, renderPortrait(spec({ armor })))).toBeGreaterThan(80);
@@ -82,6 +79,149 @@ describe('초상 그림 (renderPortrait)', () => {
     const r4 = renderPortrait(spec({ rank: 4 }));
     expect(differs(r0, r1)).toBeGreaterThan(5);
     expect(differs(r1, r4)).toBeGreaterThan(3);
+  });
+});
+
+describe('병과의 모양 (색과 배경을 뺀 실루엣)', () => {
+  const ALL: ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
+  const LOOKS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'].map(soldierLook);
+  /** 두 실루엣에서 다른 칸 수 (rows 줄만) */
+  const maskDiff = (a: Uint8Array, b: Uint8Array, rows: readonly [number, number] = [0, PORTRAIT_PX - 1]): number => {
+    let n = 0;
+    for (let y = rows[0]; y <= rows[1]; y++) for (let x = 0; x < PORTRAIT_PX; x++) if (a[y * PORTRAIT_PX + x] !== b[y * PORTRAIT_PX + x]) n++;
+    return n;
+  };
+  const at = (m: Uint8Array, x: number, y: number): number => m[y * PORTRAIT_PX + x];
+  const rgbAt = (p: Uint8ClampedArray, x: number, y: number): string => [...p.slice((y * PORTRAIT_PX + x) * 4, (y * PORTRAIT_PX + x) * 4 + 3)].join(',');
+  const METAL = '42,47,54';
+  const OUTLINE = '7,9,12';
+
+  it('실루엣은 배경이 아닌 칸이고 그림과 크기가 같다', () => {
+    const m = portraitMask(spec());
+    expect(m.length).toBe(PORTRAIT_PX * PORTRAIT_PX);
+    expect(at(m, 16, 16)).toBe(1); // 얼굴
+    expect(at(m, 31, 0)).toBe(0); // 구석의 배경
+  });
+
+  it('병사: 어느 두 병과도 머리 장비만으로, 어깨·등 장비만으로 갈린다 (빌린 차림 없음)', () => {
+    for (const look of LOOKS) {
+      for (const rank of [0, 1, 2, 3] as const) {
+        for (const armor of [0, 3] as const) {
+          const m = ALL.map((classId) => portraitMask(spec({ look, classId, rank, armor })));
+          for (let i = 0; i < ALL.length; i++) {
+            for (let j = i + 1; j < ALL.length; j++) {
+              const tag = `${ALL[i]} / ${ALL[j]} 계급 ${rank} 방어구 ${armor}`;
+              expect(maskDiff(m[i], m[j]), tag).toBeGreaterThanOrEqual(40);
+              expect(maskDiff(m[i], m[j], [0, 11]), `머리 ${tag}`).toBeGreaterThanOrEqual(10);
+              expect(maskDiff(m[i], m[j], [12, 23]), `어깨 ${tag}`).toBeGreaterThanOrEqual(35);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('장교 차림·방어구·상태와 겹쳐도 병과가 모양으로 갈린다', () => {
+    for (const look of LOOKS.slice(0, 4)) {
+      for (const rank of [4, 5, 6, 7] as const) {
+        for (const condition of ['fit', 'critical', 'wounded', 'down'] as const) {
+          const m = ALL.map((classId) => portraitMask(spec({ look, classId, rank, condition, armor: (rank % 4) as 0 | 1 | 2 | 3 })));
+          for (let i = 0; i < ALL.length; i++) for (let j = i + 1; j < ALL.length; j++) expect(maskDiff(m[i], m[j]), `${ALL[i]} / ${ALL[j]} 계급 ${rank} ${condition}`).toBeGreaterThanOrEqual(40);
+        }
+      }
+    }
+  });
+
+  it('병과 장비가 제자리에 솟는다', () => {
+    const m = Object.fromEntries(ALL.map((classId) => [classId, portraitMask(spec({ classId, rank: 0 }))])) as Record<ClassId, Uint8Array>;
+    /** 그 병과에는 있고 신병에는 없는 칸 */
+    const has = (c: ClassId, cells: readonly (readonly [number, number])[]): void => {
+      for (const [x, y] of cells) {
+        expect(at(m[c], x, y), `${c} (${x}, ${y})`).toBe(1);
+        expect(at(m.rookie, x, y), `신병 (${x}, ${y})`).toBe(0);
+      }
+    };
+    has('assault', [[15, 0], [2, 14], [2, 18]]); // 볏, 화면 왼쪽 어깨에만 솟은 방호판
+    expect(at(m.assault, 29, 14) + at(m.assault, 29, 18)).toBe(0); // 반대쪽 어깨에는 없다
+    has('infantry', [[12, 0], [19, 0], [4, 19], [27, 19]]); // 투시경 두 대롱, 모포 말이의 양 끝
+    expect(at(m.infantry, 15, 0) + at(m.infantry, 16, 0)).toBe(0); // 대롱 사이는 비어 있다
+    has('rocketeer', [[2, 8], [27, 21], [5, 13], [26, 13]]); // 왼쪽 위 탄두, 오른쪽 아래 꽁무니, 귀마개
+    has('support', [[4, 11], [27, 11], [4, 20], [27, 20]]); // 머리 양옆으로 솟은 네모난 배낭
+    has('engineer', [[28, 1], [28, 8], [27, 16], [5, 10], [26, 10]]); // 안테나 끝의 고리와 기둥, 공구 배낭, 넓고 평평한 챙
+    expect(at(m.engineer, 15, 0)).toBe(1); // 젖힌 용접 가리개가 안전모 위로 솟는다
+    // 기관총병은 넓지만 위로 솟은 막대가 없다
+    for (let x = 0; x < PORTRAIT_PX; x++) expect(at(m.heavy, x, 0), `기관총병 맨 윗줄 ${x}`).toBe(0);
+    expect(at(m.heavy, 6, 6)).toBe(1);
+    expect(at(m.rookie, 6, 6)).toBe(0);
+  });
+
+  it('보병은 하사가 되어도 투시 장치가 둘이 되지 않고 렌즈만 켜진다', () => {
+    const inf = (rank: 1 | 2): PortraitSpec => spec({ classId: 'infantry', rank });
+    expect(maskDiff(portraitMask(inf(1)), portraitMask(inf(2)), [0, 21])).toBe(0);
+    expect(differs(renderPortrait(inf(1)), renderPortrait(inf(2)))).toBeGreaterThanOrEqual(2);
+    // 다른 병과는 철모 옆에 장치가 새로 붙는다 (하늘색 렌즈)
+    const LENS = '159,227,255';
+    expect(rgbAt(renderPortrait(spec({ classId: 'rookie', rank: 2 })), 9, 7)).toBe(LENS);
+    expect(rgbAt(renderPortrait(spec({ classId: 'engineer', rank: 2 })), 9, 7)).toBe(LENS);
+    expect(rgbAt(renderPortrait(inf(2)), 9, 7)).not.toBe(LENS);
+  });
+
+  it('장교 안테나는 병과의 등 장비와 같은 자리에 서지 않는다', () => {
+    for (const armor of [0, 2] as const) {
+      for (const classId of ALL) {
+        const p = renderPortrait(spec({ classId, rank: 5, armor }));
+        const own = classId === 'engineer';
+        const x = classId === 'infantry' || classId === 'rocketeer' || classId === 'support' ? 30 : 28;
+        // 기둥은 하나뿐이다 (기술병은 자기 안테나에 깃을 단다)
+        for (const col of [28, 30]) expect(rgbAt(p, col, 9) === METAL, `${classId} 기둥 ${col}`).toBe(col === x);
+        if (own) {
+          expect(rgbAt(p, 30, 6)).toBe('241,239,230');
+          expect(rgbAt(renderPortrait(spec({ classId, rank: 4, armor })), 30, 6)).not.toBe('241,239,230');
+        } else if (x === 30) {
+          // 등 장비와 기둥 사이에 한 칸이 비어 외곽선이 선다
+          for (let y = 5; y <= 24; y++) expect(rgbAt(p, 29, y), `${classId} (29, ${y})`).toBe(OUTLINE);
+        }
+      }
+    }
+  });
+});
+
+describe('얼굴은 병과와 무관하다', () => {
+  const ALL: ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
+  /** FNV-1a. 그림이 한 칸이라도 달라지면 값이 바뀐다 */
+  const fnv = (bytes: Iterable<number>, h = 2166136261): number => {
+    for (const b of bytes) h = Math.imul(h ^ b, 16777619) >>> 0;
+    return h;
+  };
+  /** 눈부터 턱까지의 얼굴 칸 (철모 테·턱끈·뺨 보호대·마이크가 닿지 않는 안쪽) */
+  const faceCells = (p: Uint8ClampedArray, x1 = 19): number[] => {
+    const out: number[] = [];
+    for (let y = 13; y <= 19; y++) for (let x = 12; x <= x1; x++) out.push(...p.slice((y * PORTRAIT_PX + x) * 4, (y * PORTRAIT_PX + x) * 4 + 3));
+    return out;
+  };
+
+  it('같은 대원은 어느 병과 차림에서도 같은 얼굴이다 (표정·상처 포함)', () => {
+    for (let i = 0; i < 24; i++) {
+      for (const condition of ['fit', 'hurt', 'critical', 'down'] as const) {
+        const face = (classId: ClassId, x1?: number): string => faceCells(renderPortrait(spec({ look: soldierLook(`face-${i}`), classId, rank: 0, condition })), x1).join();
+        for (const classId of ALL) {
+          // 저격병은 오른쪽 눈에 단안경을 쓴다
+          const x1 = classId === 'sniper' ? 16 : 19;
+          expect(face(classId, x1), `${classId} ${i} ${condition}`).toBe(face('rookie', x1));
+        }
+      }
+    }
+  });
+
+  // 시민 초상(civilianPortrait.ts takeFace)은 신병·돌격병 그림에서 얼굴을 따 쓴다. 병과 차림을 고쳐도 시민과 신병은 한 칸도 달라지면 안 된다.
+  // 얼굴이나 시민 도안을 일부러 고쳤을 때만 아래 값을 새로 뜬다.
+  it('시민 초상과 신병 얼굴이 병과 차림을 고치기 전과 같다', () => {
+    let civ = 2166136261;
+    for (const job of CIVILIAN_JOBS) for (let i = 0; i < 12; i++) civ = fnv(renderCivilianPortrait(`civ-${i}`, job), civ);
+    expect(civ).toBe(3614096956);
+    let rookie = 2166136261;
+    for (let i = 0; i < 12; i++) rookie = fnv(faceCells(renderPortrait(spec({ look: soldierLook(`s${i}`), classId: 'rookie', rank: 0 }))), rookie);
+    expect(rookie).toBe(825329492);
   });
 });
 
