@@ -108,7 +108,7 @@ export const SHIFT = {
       { threat: 1, total: 3700, hpMul: 0.18, damageMul: 0.3 },
       { threat: 3, total: 4400, hpMul: 0.2, damageMul: 0.3 }, // 아직 재래식 무기인 2개월 차 (결정 91 측정)
       { threat: 4, total: 5500, hpMul: 0.27, damageMul: 0.3 },
-      { threat: 8, total: 10000, hpMul: 0.52, damageMul: 0.3 }, // 강화와 줍는 물건이 더해 준 만큼 단단하게 (19 문서 5절 측정)
+      { threat: 8, total: 12000, hpMul: 0.8, damageMul: 0.3 }, // 병과·총·본부 지원까지 합친 분대에 맞춤 (작업 일지 2026-12-26-modern-squad-merge)
     ] as HordeStep[],
     /** 시작의 몰려옴: 처음 openSec 초는 무리를 openMul 배 더 내고, 시작하자마자 openBurst 마리가 한꺼번에 온다 */
     openSec: 30,
@@ -129,7 +129,7 @@ export const SHIFT = {
     cellGuard: [
       { threat: 1, horde: [0.95, 0.6, 0.3], other: [0.85, 0.5, 0.2] },
       { threat: 3, horde: [0.95, 0.75, 0.4], other: [0.85, 0.5, 0.2] },
-      { threat: 6, horde: [0.92, 0.7, 0.5], other: [0.86, 0.52, 0.2] },
+      { threat: 6, horde: [0.9, 0.62, 0.4], other: [0.86, 0.52, 0.2] },
     ],
     /**
      * 포위 (결정 100): 위협도가 threat 이상인 작전에서 분대가 radius 안에 sec 초 넘게 머물면, 몸에 닿거나 탄에 맞을 때 쌓이는 막기가 guardMul 배로, 맞은 뒤의 무적이 invulnMul 배로 준다.

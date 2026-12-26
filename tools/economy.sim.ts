@@ -60,7 +60,9 @@ import { canDeploy } from '../src/meta/enhance';
 import { RECRUITMENT } from '../src/content/recruitment';
 import { RESCUE_RULES, RESCUE_SUPPORT } from '../src/content/rescue';
 import { HP_CELLS_BALANCE } from '../src/content/healthCells';
-import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
+import { chooseAbility, chooseClass, pendingAbilityChoices, pendingClassChoices } from '../src/meta/promotion';
+import { setSquadSpecialty } from '../src/meta/squads';
+import { SQUAD_SPECIALTY_IDS } from '../src/content/squadSpecialties';
 import { craftableItems } from '../src/meta/equipment';
 import { WOUND, nextStoryMission } from '../src/meta/missions';
 import { alienStage } from '../src/meta/air';
@@ -70,6 +72,8 @@ import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/m
 
 const SEEDS = Number(process.env.SEEDS ?? 10);
 const SEED0 = Number(process.env.SEED0 ?? 1);
+/** 작전마다 이른 분대 레벨 [가정]. 분대의 누적 레벨이 이것으로 쌓인다 */
+const BATTLE_LEVEL = Number(process.env.BATTLE_LEVEL ?? 12);
 /** 격추 가운데 공중 폭파의 비율 [가정] */
 const BREAKUP = Number(process.env.BREAKUP ?? 0.3);
 /** 잔해 지대에서 필요한 수를 넘겨 주운 조각의 합금: 봇이 7~8개에서 돌아선다 (2.4개 × 4, 검토 기록 42번) */
@@ -504,6 +508,19 @@ function basePhase(r: Run): void {
     const res = chooseClass(c, id, CLASSES[hash(id) % CLASSES.length]);
     if (res.ok) c = res.campaign;
   }
+  // 진급 스킬은 갈래를 시드마다 섞어 고르고, 분대 특기는 시드마다 하나씩 돌려 쓴다 (--launches 로 싸움을 잴 때 실제 분대가 되게)
+  for (const { id } of c.roster) {
+    for (let s = c.roster.find((x) => x.id === id)!, open = pendingAbilityChoices(s); open.length > 0; s = c.roster.find((x) => x.id === id)!, open = pendingAbilityChoices(s)) {
+      const res = chooseAbility(c, id, open[hash(`${c.seed}:${id}:${open[0].id}`) % open.length].id);
+      if (!res.ok) break;
+      c = res.campaign;
+    }
+  }
+  const specialty = SQUAD_SPECIALTY_IDS[c.seed % SQUAD_SPECIALTY_IDS.length];
+  if (c.squads[0].specialty !== specialty) {
+    const res = setSquadSpecialty(c, c.squads[0].id, specialty);
+    if (res.ok) c = res.campaign;
+  }
   // 연구: 진행 중이 없으면 우선순위대로 시작. 재료 부족(blocked)은 기록
   if (!c.research.active) {
     const views = listResearch(c);
@@ -745,6 +762,7 @@ function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[]
     soldiers: ids.map((id, i) => ({ id, outcome: battle ? 'ok' : soldierOutcome(r, outcome, i, ids.length), kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220, ...(battle ? battleSoldier(battle, i, hash(offer.id) % battle.fates.length) : {}) })),
     materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round((loot.alloy + (offer.origin === 'debris' ? DEBRIS_EXTRA_ALLOY : 0)) * half), ...(core > 0 ? { core } : {}) },
     timeSec: 300,
+    squadLevel: BATTLE_LEVEL,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
     ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2].slice(0, RESCUED) : [], lost: 0 } } : {}),
   };
