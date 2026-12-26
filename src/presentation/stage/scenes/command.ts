@@ -3,7 +3,8 @@
 import type { WeaponKind } from '../../../content/visuals';
 import { COMMAND } from '../../../content/commandOrders';
 import type { ClassId, GunId } from '../../../squad/contract';
-import { INK, beat, box, cellsBar, chest, chevrons, diamond, ease, easeOut, firingAt, foe, guardRing, gunTip, hexFlash, killMark, lerp, line, link, mechLook, mechWalk, orderCall, orderMark, pellets, polyRing, psiHand, pushArrow, ringAt, shockRing, smooth, sparks, speedLines, stream, targetMark, tracer, within, type SceneArt, type SoldierOpt, type Stage } from '../stage';
+import { barricade, blocked } from '../gadgetArt';
+import { INK, beat, blastAt, box, cellsBar, chest, chevrons, diamond, ease, easeOut, firingAt, foe, guardRing, gunTip, hash, hexFlash, killMark, lerp, line, link, mechLook, mechWalk, orderCall, orderMark, pellets, polyRing, psiHand, puff, pushArrow, ringAt, scorch, shockRing, smooth, sparks, speedLines, stream, targetMark, tracer, within, type SceneArt, type SoldierOpt, type Stage } from '../stage';
 
 type Role = Exclude<ClassId, 'rookie'>;
 interface Man {
@@ -91,6 +92,9 @@ const CHARGE = crew('assault');
 const FIRE = crew('heavy');
 const FOCUS = crew('sniper');
 const LINKED = crew('support');
+const ADVANCE = crew('infantry');
+const BARRAGE = crew('rocketeer');
+const FORTIFY = crew('engineer');
 /** 버텨라: 장교(의무)는 뒤에서 외치고 세 대원이 앞에서 맞는다 */
 const HOLD: readonly Man[] = [man('assault', 40, 48), man('support', 16, 66, true), man('sniper', 62, 66), man('heavy', 40, 84)];
 /** 내 뒤로: 기갑 장교 뒤에 모인 세 대원 */
@@ -377,4 +381,124 @@ export const COMMAND_SCENES: readonly SceneArt[] = [
       order(s, t, LINKED, call, end);
     },
   },
+  {
+    // 엄호 전진: 흩어지던 탄이 한 줄로 곧아지고, 분대가 쏘면서 걸어 나간다. 갈던 탄창도 금세 끝난다
+    id: 'order_advance',
+    loop: 3.6,
+    still: 1.8,
+    draw(s, t) {
+      const [call, go, end] = [0.25, 0.75, 2.85];
+      const on = within(t, go, end);
+      const adv = 22 * smooth(ease(t, go, end)) - 22 * smooth(ease(t, 3.05, 3.6));
+      const pack = [[104, 46], [112, 62], [108, 80], [124, 52], [130, 72], [140, 44], [146, 62], [152, 82], [160, 54]] as const;
+      waves(s, t, 3.6, (tt) => {
+        for (const [i, [x, y]] of pack.entries()) foe(s, x + 6, y, tt, { i, speed: 5, hitAt: i === 1 ? 0.5 : go + 0.25 + i * 0.22, push: [6, 0] });
+      });
+      /** 장전하던 대원: 명령이 떨어지면 남은 장전이 곧바로 끝난다 */
+      const loading = 2;
+      const load = t < go ? 0.15 + t * 0.3 : 1;
+      squad(s, t, ADVANCE, within(t, call, go - 0.05), (m, i) => ({
+        moving: on,
+        firing: !m.officer && (on ? firingAt(t + i * 0.05, go, end, 0.16) : i !== loading && firingAt(t + i * 0.1, 0, go, 0.3)),
+        reload: i === loading && t < go ? load : null,
+      }), adv);
+      for (const [i, m] of ADVANCE.entries()) {
+        const [mx, my] = gunTip(m.x + adv, m.g, m.kind);
+        // 명령 전: 탄이 위아래로 흩어진다
+        if (i !== loading) stream(s, mx, my, 126, m.g - 8, t, { from: 0, to: go, every: 0.3, spread: 34, seed: i, thick: m.kind === 'mg' });
+        if (!on) continue;
+        // 명령 중: 걸으면서도 흔들리지 않는 곧은 조준선과 곧은 탄
+        s.globalAlpha = 0.6;
+        for (let d = 4; d < 64; d += 4) box(s, INK.white, mx + d, my, 2, 1);
+        s.globalAlpha = 1;
+        stream(s, mx, my, 150, my, t, { from: go, to: end, every: 0.16, spread: 0, seed: i, thick: m.kind === 'mg' });
+        speedLines(s, m.x + adv, m.g, t + i * 0.07, 1, INK.white, 2);
+      }
+      // 장전 막대: 느리게 차다가 명령과 함께 가득 찬다
+      const lm = ADVANCE[loading];
+      if (t < go + 0.35) {
+        box(s, t >= go ? INK.white : INK.dark, lm.x - 9, lm.g - 39, 18, 5);
+        box(s, '#3a2a14', lm.x - 8, lm.g - 38, 16, 3);
+        box(s, t >= go ? INK.white : '#ffb547', lm.x - 8, lm.g - 38, Math.round(16 * load), 3);
+      }
+      shockRing(s, INK.white, lm.x, lm.g - 30, 12, ease(t, go, go + 0.35));
+      order(s, t, ADVANCE, call, end, adv);
+    },
+  },
+  {
+    // 화력 요청: 장교가 가리킨 세 곳에 빨간 표식이 뜨고, 하늘에서 로켓이 잇달아 내리꽂혀 무리를 차례로 터뜨린다
+    id: 'order_barrage',
+    loop: 3.6,
+    still: 1.82,
+    draw(s, t) {
+      const [call, mark, first] = [0.25, 0.6, 1.3];
+      const gap = COMMAND.barrage.gapSec;
+      const spots = [[104, 56], [136, 46], [124, 78]].slice(0, COMMAND.barrage.spots[0]) as [number, number][];
+      const end = first + (spots.length - 1) * gap + 0.6;
+      for (const [n, [x, y]] of spots.entries()) if (t > first + n * gap) scorch(s, x, y, 20, 0.5 * (1 - ease(t, 2.9, 3.4)));
+      waves(s, t, 3.6, (tt) => {
+        for (const [n, [x, y]] of spots.entries()) {
+          for (const [i, [dx, dy]] of ([[-9, -5], [5, -8], [-3, 5], [11, 3], [1, -1]] as const).entries()) foe(s, x + dx + 4 * (first + n * gap), y + 6 + dy, tt, { i: n * 5 + i, speed: 4, hitAt: first + n * gap + hash(i) * 0.05, push: [dx * 0.6, dy * 0.4] });
+        }
+      });
+      squad(s, t, BARRAGE, within(t, call, mark + 0.3));
+      for (const [n, [x, y]] of spots.entries()) {
+        const hit = first + n * gap;
+        // 떨어질 자리의 빨간 표식과 반경
+        if (within(t, mark + n * 0.1, hit)) {
+          targetMark(s, x, y, 15 - ease(t, mark + n * 0.1, hit) * 4, t, INK.risk);
+          s.globalAlpha = 0.5;
+          ringAt(s, INK.risk, x, y, 24, 1, 3);
+          s.globalAlpha = 1;
+        }
+        // 왼쪽 위 하늘에서 내리꽂히는 로켓과 꼬리 연기
+        const k = ease(t, hit - 0.45, hit);
+        if (k > 0 && k < 1) {
+          const [px, py] = [lerp(x - 44, x, k), lerp(y - 96, y - 2, k)];
+          for (let i = 1; i <= 4; i++) puff(s, px - i * 5, py - i * 11, 3, i / 5, '#8a8880');
+          s.shot('rocket', px, py, Math.atan2(94, 44), t);
+        }
+        blastAt(s, x, y, 30, ease(t, hit, hit + 0.85));
+        shockRing(s, INK.fire, x, y, 32, ease(t, hit, hit + 0.5));
+      }
+      order(s, t, BARRAGE, call, end);
+    },
+  },
+  {
+    // 진지 구축: 분대 둘레에 방벽 세 장이 솟는다. 달려든 무리는 벽에 막히고, 분대는 벽 사이로 쏜다
+    id: 'order_fortify',
+    loop: 3.6,
+    still: 1.8,
+    draw(s, t) {
+      const [call, up, end] = [0.25, 0.7, 3.0];
+      const k = ease(t, up, up + 0.35) - ease(t, end, end + 0.25);
+      // 벽 세 장: 위 비스듬히, 앞, 아래 비스듬히
+      const walls = [[44, 40, 62, 48], [68, 56, 68, 74], [62, 84, 46, 90]] as const;
+      // 벽에 붙는 적: [x, 발 y, 벽에 닿는 자리 x, y, 치는 시각들, 쓰러지는 시각]
+      const melee = [
+        [70, 44, 62, 40, [1.3, 2.1], 2.6],
+        [80, 60, 73, 54, [1.1, 1.9], 2.45],
+        [82, 72, 73, 66, [1.5, 2.3], 2.75],
+        [72, 90, 64, 82, [1.25, 2.05], 2.9],
+      ] as const;
+      barricade(s, ...walls[0], k);
+      waves(s, t, 3.6, (tt) => {
+        for (const [i, [x, y, , , strikes, dieAt]] of melee.entries()) brawler(s, x, y, tt, i, strikes, dieAt);
+        for (const [i, [x, y]] of ([[110, 50], [118, 68], [112, 84], [134, 58]] as const).entries()) foe(s, x, y, tt, { i: i + 4, speed: 5, hitAt: 2.95 + i * 0.05, push: [5, 0] });
+      });
+      barricade(s, ...walls[1], k);
+      squad(s, t, FORTIFY, within(t, call, up - 0.05), (m, i) => ({ firing: !m.officer && firingAt(t + i * 0.1, 1.2, 3.05, 0.3) }));
+      barricade(s, ...walls[2], k);
+      for (const [i, m] of FORTIFY.entries()) {
+        if (m.officer) continue;
+        const [mx, my] = gunTip(m.x, m.g, m.kind);
+        stream(s, mx, my, 96, [44, 62, 86][i > 1 ? i - 1 : i], t, { from: 1.2, to: 3.05, every: 0.3, spread: 10, seed: i, thick: m.kind === 'mg' });
+      }
+      // 벽이 막아 낸 주먹
+      for (const [, , bx, by, strikes] of melee) for (const st of strikes) blocked(s, bx, by, ease(t, st, st + 0.35));
+      for (const [x0, y0, x1, y1] of walls) shockRing(s, INK.white, (x0 + x1) / 2, (y0 + y1) / 2 - 4, 14, ease(t, up, up + 0.4));
+      order(s, t, FORTIFY, call, end);
+    },
+  },
 ];
+

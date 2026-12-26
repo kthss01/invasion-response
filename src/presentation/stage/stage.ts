@@ -126,8 +126,6 @@ export interface Stage extends Pen {
   fire(x: number, y: number, r: number, t: number, left?: number): void;
   /** 연막 구름. 인물 뒤에 */
   smoke(x: number, y: number, r: number, t: number, left?: number): void;
-  /** 보호 장막: 대원을 감싼 하늘색 육각 거품 */
-  shelter(x: number, ground: number, t: number): void;
 }
 
 /** 장면 한 장. loop·still·t 는 초 */
@@ -139,7 +137,7 @@ export interface SceneArt {
 }
 
 /** 장면 묶음 (scenes/<묶음>.ts) */
-export const SCENE_GROUPS = ['assault', 'heavy', 'sniper', 'support', 'mech', 'psi', 'squad', 'command', 'training', 'mastery'] as const;
+export const SCENE_GROUPS = ['assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer', 'mech', 'psi', 'squad', 'command', 'training', 'mastery'] as const;
 export type SceneGroup = (typeof SCENE_GROUPS)[number];
 
 /** 바닥을 깔고 장면의 한 순간을 그린다. 재생기·확인 도구·시험이 모두 이것을 부른다 */

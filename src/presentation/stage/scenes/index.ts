@@ -3,10 +3,13 @@ import type { SceneArt, SceneGroup } from '../stage';
 import { SCENE_GROUPS } from '../stage';
 import { ASSAULT_SCENES } from './assault';
 import { COMMAND_SCENES } from './command';
+import { ENGINEER_SCENES } from './engineer';
 import { HEAVY_SCENES } from './heavy';
+import { INFANTRY_SCENES } from './infantry';
 import { MASTERY_SCENES } from './mastery';
 import { MECH_SCENES } from './mech';
 import { PSI_SCENES } from './psi';
+import { ROCKETEER_SCENES } from './rocketeer';
 import { SNIPER_SCENES } from './sniper';
 import { SQUAD_SCENES } from './squad';
 import { SUPPORT_SCENES } from './support';
@@ -14,9 +17,12 @@ import { TRAINING_SCENES } from './training';
 
 export const SCENES_BY_GROUP: Readonly<Record<SceneGroup, readonly SceneArt[]>> = {
   assault: ASSAULT_SCENES,
+  infantry: INFANTRY_SCENES,
+  rocketeer: ROCKETEER_SCENES,
   heavy: HEAVY_SCENES,
   sniper: SNIPER_SCENES,
   support: SUPPORT_SCENES,
+  engineer: ENGINEER_SCENES,
   mech: MECH_SCENES,
   psi: PSI_SCENES,
   squad: SQUAD_SCENES,

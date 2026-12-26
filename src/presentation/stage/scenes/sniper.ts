@@ -1,12 +1,16 @@
 // 저격병 능력의 장면 (classes.ts 의 sniper_*). 저격은 무리 너머의 한 표적을 긴 줄 하나로 꿰뚫는다.
 // 서로 견주어 다르게 그린다: 관통 탄 = 가는 한 줄이 한 줄로 선 적을 모두 지난다, 쌍발 = 두 줄이 한꺼번에 벌어져 나간다,
-// 연쇄 저격 = 쓰러뜨린 자리에서 사슬이 다음 표적으로 이어지고 한 발이 더 나간다, 급소 사격 = 굵은 강화 사격에 가위표가 줄줄이 뜬다.
-import { INK, beam, beat, box, ease, easeOut, foe, hash, lerp, line, link, pushArrow, ringAt, shockRing, sparks, stream, firingAt, stunStars, targetMark, within, type SceneArt, type Stage } from '../stage';
+// 연쇄 저격 = 쓰러뜨린 자리에서 사슬이 다음 표적으로 이어지고 한 발이 더 나간다, 급소 사격 = 굵은 강화 사격에 가위표가 줄줄이 뜬다,
+// 마무리 사격 = 빨간 체력 막대에 굵은 한 발 / 조명탄 = 하늘의 빛과 밝아진 바닥, 숨 멎기 = 굵은 다섯 발을 큰 적부터 / 감시 구역 = 분대 둘레의 선을 넘는 적,
+// 엄호 경계 = 대원에게 붙은 하나 / 전방위 경계 = 세 대원에게 붙은 셋을 한꺼번에.
+import { INK, beam, beat, box, ease, easeOut, firingAt, foe, gunTip, hash, lerp, line, link, lob, ringAt, shockRing, sparks, stream, stunStars, targetMark, within, type SceneArt, type Stage } from '../stage';
 import type { LookId } from '../../aliens/bake';
 
 /** 재래식 탄의 색 [탄, 흰 심] (stage.ts 의 ROUND 와 같다) */
 const ROUND = '#ffd27a';
 const CORE = '#fff6d8';
+/** 조명탄의 빛 */
+const FLARE = '#fff2b8';
 /** 적 체력 막대의 색 */
 const HP = '#e9e9f2';
 /** 저격총 총구까지의 길이 */
@@ -100,35 +104,6 @@ function chain(s: Stage, x0: number, y0: number, x1: number, y1: number, k: numb
   }
 }
 
-/** 흔들림 없는 손의 한 줄: 걸으면서 쏜다. steady 가 아니면 조준이 벌어져 두 발 모두 빗나간다 */
-function walkingShots(s: Stage, t: number, ground: number, steady: boolean): void {
-  const shots = [0.8, 1.8];
-  const x = 18 + t * 5;
-  const [mx, my] = [x + REACH, ground - 7];
-  for (const [i, fx] of [116, 142].entries()) foe(s, fx, ground, t, { i: i + (steady ? 0 : 5), speed: 5, hitAt: steady ? shots[i] + 0.03 : undefined, push: [6, 0] });
-  // 조준 폭: 굳은 손은 한 줄, 흔들리는 손은 벌어져 출렁이는 부채
-  const half = steady ? 0 : 0.15 + Math.sin(t * 11) * 0.05;
-  s.globalAlpha = 0.55;
-  for (const a of steady ? [0] : [-half, half]) {
-    for (let d = 3; d < 70; d += 3) box(s, INK.target, mx + Math.cos(a) * d, my + Math.sin(a) * d, steady ? 2 : 1, 1);
-  }
-  s.globalAlpha = 1;
-  s.soldier('sniper', x, ground, t, { gun: 'sniperRifle', moving: true, firing: shots.some((at) => within(t, at, at + 0.1)) });
-  for (const [i, at] of shots.entries()) {
-    const k = ease(t, at, at + 0.45);
-    if (steady) {
-      beam(s, mx, my, [116, 142][i] - 5 * at - 4, my, k);
-      sparks(s, [116, 142][i] - 5 * at - 4, my, ease(t, at + 0.02, at + 0.35), INK.target, 8, 9);
-      continue;
-    }
-    // 빗나간 탄: 한 발은 머리 위로, 한 발은 발 앞 땅에 박혀 먼지만 인다
-    const a = i ? 0.17 : -0.17;
-    const end = i ? 64 : 120;
-    beam(s, mx, my, mx + Math.cos(a) * end, my + Math.sin(a) * end, k);
-    if (i) sparks(s, mx + Math.cos(a) * end, my + Math.sin(a) * end, ease(t, at + 0.02, at + 0.4), '#8a8a96', 7, 7);
-  }
-}
-
 export const SNIPER_SCENES: readonly SceneArt[] = [
   {
     // 정밀 사수: 조준경이 반짝이면 준비 끝. 무리 뒤의 정예를 죄어 겨눴다가 빗나가지 않는 굵은 한 발로 쓰러뜨린다.
@@ -210,88 +185,6 @@ export const SNIPER_SCENES: readonly SceneArt[] = [
       sparks(s, hit.x - 6, my, ease(t, shot + 0.02, shot + 0.35), INK.target, 8, 10);
       if (held) for (const [x, y] of stars) stunStars(s, x, y, t);
       if (within(t, shot + 0.03, shot + 1.03)) stunStars(s, hit.x, hit.ground - 30, t);
-    },
-  },
-  {
-    // 흔들림 없는 손: 위는 없을 때(걸으면 조준이 벌어져 빗나간다), 아래는 있을 때(걸으면서도 한 줄로 맞힌다)
-    id: 'sniper_steady_hand',
-    loop: 2.6,
-    still: 0.9,
-    draw(s, t) {
-      walkingShots(s, t, 42, false);
-      // 위쪽(없을 때)은 어둡게 덮는다
-      s.globalAlpha = 0.42;
-      box(s, '#0b0b12', 0, 0, 160, 46);
-      s.globalAlpha = 1;
-      for (let x = 2; x < 160; x += 6) box(s, '#3c3e4e', x, 46, 3, 1);
-      walkingShots(s, t, 84, true);
-    },
-  },
-  {
-    // 먼 시야: 옛 사거리(어두운 점선) 바깥에 새 사거리(밝은 호)가 생기고, 적이 그 사이에 들어서자마자 쓰러진다
-    id: 'sniper_far_sight',
-    loop: 3,
-    still: 0.9,
-    draw(s, t) {
-      const [x, g] = [22, 66];
-      const [cx, cy] = [x, g - 8];
-      const [near, far] = [74, 102];
-      // 사거리 호와 그 사이의 띠
-      for (let a = -0.62; a <= 0.62; a += 0.012) {
-        const [ux, uy] = [Math.cos(a), Math.sin(a)];
-        const n = Math.round((a + 0.62) / 0.012);
-        if (n % 6 < 3) box(s, '#8a8fa6', cx + ux * near, cy + uy * near, 2, 2);
-        box(s, INK.dark, cx + ux * far - 1, cy + uy * far - 1, 4, 4);
-      }
-      for (let a = -0.62; a <= 0.62; a += 0.012) box(s, INK.allyLight, cx + Math.cos(a) * far, cy + Math.sin(a) * far, 2, 2);
-      s.globalAlpha = 0.13;
-      for (let y = 0; y < 90; y++) {
-        const [x0, x1] = [cx + Math.sqrt((near + 3) ** 2 - (y - cy) ** 2), cx + Math.sqrt((far - 2) ** 2 - (y - cy) ** 2)];
-        box(s, INK.allyLight, x0, y, x1 - x0, 1);
-      }
-      s.globalAlpha = 1;
-      for (const a of [-0.42, 0, 0.42]) pushArrow(s, cx + Math.cos(a) * (near + 4), cy + Math.sin(a) * (near + 4), Math.cos(a), Math.sin(a), beat(t, 1, a), INK.allyLight);
-      // 적은 새 사거리에 닿는 순간 맞는다 (3초마다 다시 걸어 들어온다)
-      let aim = aimAt(x, g, 140, g - 7);
-      let firing = false;
-      const shots: (() => void)[] = [];
-      for (const [i, [fg, at]] of ([[60, 0.8], [78, 2.3]] as const).entries()) {
-        const since = beat(t, 3, at) * 3;
-        const fx = 122;
-        if (since < 0.45) s.alien('chaser', fx + easeOut(since / 0.3) * 5, fg, { act: 'die', k: since / 0.45, flash: since < 0.08 });
-        else s.alien('chaser', fx + 16 * (3 - since), fg, { act: 'move', k: since * 2 + i });
-        if (since < 0.6 || since > 2.7) aim = aimAt(x, g, fx, fg - 10);
-        if (since < 0.1) firing = true;
-        shots.push(() => {
-          const m = aimAt(x, g, fx, fg - 10);
-          beam(s, m.mx, m.my, fx - 4, fg - 10, since / 0.45);
-          sparks(s, fx - 4, fg - 10, since / 0.4, INK.target, 8, 9);
-        });
-      }
-      s.soldier('sniper', x, g, t, { gun: 'sniperRifle', firing, aimX: aim.aimX, aimY: aim.aimY });
-      for (const draw of shots) draw();
-    },
-  },
-  {
-    // 우선 표적: 같은 한 발인데 보통 적(위)은 조금, 금테 두른 정예(아래)는 훨씬 많이 깎인다. 더 깎인 몫이 노랗게 빛난다
-    id: 'sniper_priority',
-    loop: 3,
-    still: 1.72,
-    draw(s, t) {
-      const [x, g] = [22, 66];
-      const [plainAt, eliteAt] = [0.5, 1.6];
-      const [px, pg, ex, eg] = [124, 42, 124, 86];
-      const m = aimAt(x, g, t < 1.1 || t > 2.6 ? px : ex, (t < 1.1 || t > 2.6 ? pg : eg) - 12);
-      s.alien('trooper', px, pg, within(t, plainAt, plainAt + 0.25) ? { act: 'hurt', flash: t < plainAt + 0.08 } : { act: 'move', k: 0 });
-      hpBar(s, px, pg - 31, 30, t < plainAt ? 1 : 0.7, { from: 1, k: ease(t, plainAt, plainAt + 0.8) });
-      s.soldier('sniper', x, g, t, { gun: 'sniperRifle', firing: within(t, plainAt, plainAt + 0.1) || within(t, eliteAt, eliteAt + 0.1), aimX: m.aimX, aimY: m.aimY });
-      s.alien('trooper', ex, eg, within(t, eliteAt, eliteAt + 0.3) ? { act: 'hurt', flash: t < eliteAt + 0.1, elite: true } : { act: 'move', k: 0, elite: true });
-      hpBar(s, ex, eg - 31, 30, t < eliteAt ? 1 : 0.4, { from: 1, k: ease(t, eliteAt, eliteAt + 1), bonus: 0.3 });
-      beam(s, m.mx, m.my, px - 5, pg - 12, ease(t, plainAt, plainAt + 0.45));
-      sparks(s, px - 5, pg - 12, ease(t, plainAt + 0.02, plainAt + 0.35), ROUND, 6, 8);
-      beam(s, m.mx, m.my, ex - 5, eg - 12, ease(t, eliteAt, eliteAt + 0.45));
-      shockRing(s, INK.target, ex - 4, eg - 12, 17, ease(t, eliteAt + 0.02, eliteAt + 0.45));
-      sparks(s, ex - 5, eg - 12, ease(t, eliteAt + 0.02, eliteAt + 0.5), INK.target, 16, 17);
     },
   },
   {
@@ -383,7 +276,7 @@ export const SNIPER_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 마무리 사격: 첫 발에 체력이 문턱 아래로 떨어져 막대가 빨갛게 깜박이고, 다음 한 발이 크게 터지며 끝낸다
+    // 마무리 사격: 첫 발에 체력이 문턱 아래로 떨어져 막대가 빨갛게 깜박이고, 빗나가지 않는 굵은 한 발이 더 꽂혀 끝낸다
     id: 'sniper_finisher',
     loop: 3,
     still: 1.8,
@@ -399,8 +292,8 @@ export const SNIPER_SCENES: readonly SceneArt[] = [
       s.soldier('sniper', 24, 64, t, { gun: 'sniperRifle', firing: within(t, first, first + 0.1) || within(t, last, last + 0.1) });
       beam(s, mx, my, bx - 8, my, ease(t, first, first + 0.45));
       sparks(s, bx - 8, my, ease(t, first + 0.02, first + 0.35), ROUND, 7, 9);
-      // 마무리: 같은 줄이지만 맞은 자리가 크게 터진다
-      beam(s, mx, my, bx - 8, my, ease(t, last, last + 0.45));
+      // 마무리: 굵은 줄이 꽂히고 맞은 자리가 크게 터진다
+      heavyBeam(s, mx, my, bx - 8, my, ease(t, last, last + 0.45));
       shockRing(s, INK.fire, bx - 2, my, 22, ease(t, last + 0.02, last + 0.5));
       if (within(t, last, last + 0.07)) s.disc(INK.white, bx - 4, my, 8);
       sparks(s, bx - 4, my, ease(t, last + 0.02, last + 0.6), INK.fireCore, 18, 20);
@@ -490,4 +383,224 @@ export const SNIPER_SCENES: readonly SceneArt[] = [
       xMark(s, b.x, b.ground - 27, ease(t, two + 0.05, two + 1));
     },
   },
+  {
+    // 조명탄: 무리 쪽 하늘에 쏘아 올린 조명탄이 바닥을 밝힌다. 빛 안의 적은 느려지고, 맞으면 크게 다쳐 금세 쓰러진다
+    id: 'sniper_flare',
+    loop: 3.6,
+    still: 1.9,
+    draw(s, t) {
+      const [x, g] = [22, 72];
+      const [fire, pop, end] = [0.2, 0.7, 3.3];
+      const [cx, cy, r] = [112, 64, 34];
+      const lit = within(t, pop, end);
+      const fade = t > end - 0.4 ? Math.max(0, (end - t) / 0.4) : 1;
+      if (lit) {
+        const now = r * easeOut(ease(t, pop, pop + 0.3));
+        s.globalAlpha = (beat(t, 0.16) < 0.5 ? 0.2 : 0.16) * fade;
+        s.disc(FLARE, cx, cy, now);
+        s.globalAlpha = fade;
+        ringAt(s, INK.dark, cx, cy + 1, now, 2, 3);
+        ringAt(s, INK.target, cx, cy, now, 2, 3);
+        s.globalAlpha = 1;
+      }
+      // 빛 안에 들어선 적은 걸음이 느려진다. 빛 밖의 둘은 그대로 빠르게 온다
+      const pack = [[124, 52], [132, 70], [140, 58], [146, 80], [154, 64], [160, 50]] as const;
+      const dies = [1.25, 1.6, 1.95, 2.3, 2.65, 3.0];
+      const slowed: [number, number][] = [];
+      for (const [i, [px, py]] of pack.entries()) {
+        const walked = t < pop ? t : pop + (t - pop) * 0.3;
+        const fx = px + 4 - 16 * walked;
+        if (t < dies[i]) {
+          s.alien('chaser', fx, py, { act: 'move', k: walked * 2 + hash(i) * 3 });
+          if (lit) slowed.push([fx, py]);
+        } else if (t - dies[i] < 0.45) s.alien('chaser', px + 4 - 16 * (pop + (dies[i] - pop) * 0.3) + 7 * easeOut((t - dies[i]) / 0.3), py, { act: 'die', k: (t - dies[i]) / 0.45, flash: t - dies[i] < 0.1 });
+      }
+      foe(s, 150, 40, t, { i: 8, speed: 16 });
+      foe(s, 176, 90, t, { i: 9, speed: 16 });
+      const up = aimAt(x, g, 70, 20);
+      const flat = aimAt(x, g, 110, 58);
+      const aim = t < pop ? up : flat;
+      s.soldier('heavy', 40, 52, t, { gun: 'hmg', firing: firingAt(t, pop + 0.4, 3.05, 0.12) });
+      s.soldier('sniper', x, g, t, { gun: 'sniperRifle', aimX: aim.aimX, aimY: aim.aimY, firing: within(t, fire, fire + 0.1) || dies.some((at, i) => i % 2 === 1 && within(t, at, at + 0.1)) });
+      // 쏘아 올린 조명탄과 하늘에 걸린 빛
+      const rise = ease(t, fire, pop);
+      const [sx, sy] = [cx - 4, 14 + ease(t, pop, end) * 8];
+      if (rise > 0 && rise < 1) {
+        const [px, py] = lob(up.mx, up.my, sx, sy, rise, 10);
+        const [qx, qy] = lob(up.mx, up.my, sx, sy, Math.max(0, rise - 0.2), 10);
+        line(s, INK.fire, qx, qy, px, py, 1);
+        box(s, INK.white, px - 1, py - 1, 3, 3);
+      }
+      if (lit) {
+        s.globalAlpha = 0.3 * fade;
+        for (const dx of [-r, -r / 2, 0, r / 2, r]) for (let k = 0.15; k < 1; k += 0.09) box(s, FLARE, lerp(sx, cx + dx, k), lerp(sy, cy - 4, k), 1, 1);
+        s.globalAlpha = fade;
+        const big = beat(t, 0.16) < 0.5 ? 5 : 4;
+        box(s, INK.dark, sx - big - 1, sy - 1, big * 2 + 3, 3);
+        box(s, INK.dark, sx - 1, sy - big - 1, 3, big * 2 + 3);
+        box(s, INK.target, sx - big, sy, big * 2 + 1, 1);
+        box(s, INK.target, sx, sy - big, 1, big * 2 + 1);
+        box(s, INK.white, sx - 2, sy - 2, 5, 5);
+        s.globalAlpha = 1;
+        // 느려진 적 머리 위의 노란 아래 화살
+        for (const [fx, fy] of slowed) {
+          const y = fy - 28 + (beat(t, 0.5) < 0.5 ? 0 : 1);
+          box(s, INK.dark, fx - 3, y - 1, 7, 3);
+          box(s, INK.dark, fx - 2, y + 1, 5, 3);
+          box(s, INK.target, fx - 2, y, 5, 1);
+          box(s, INK.target, fx - 1, y + 1, 3, 1);
+          box(s, INK.target, fx, y + 2, 1, 1);
+        }
+      }
+      const [hx, hy] = gunTip(40, 52, 'mg');
+      stream(s, hx, hy, 118, 56, t, { from: pop + 0.4, to: 3.05, every: 0.12, spread: 22, thick: true });
+      for (const [i, at] of dies.entries()) {
+        const [px, py] = [pack[i][0] + 4 - 16 * (pop + (at - pop) * 0.3), pack[i][1] - 9];
+        if (i % 2 === 1) beam(s, flat.mx, flat.my, px - 3, py, ease(t, at, at + 0.4));
+        // 빛 안에서 맞은 자리는 크게 번쩍인다
+        shockRing(s, INK.target, px - 2, py, 12, ease(t, at, at + 0.35));
+        sparks(s, px - 2, py, ease(t, at, at + 0.4), INK.target, 10, 12);
+      }
+    },
+  },
+  {
+    // 숨 멎기: 숨을 멈춘 저격병이 굵은 정밀 사격 다섯 발을 잇달아 쏜다. 큰 적부터 하나씩, 눈금 다섯 칸이 차례로 꺼진다
+    id: 'sniper_breath',
+    loop: 3.4,
+    still: 1.42,
+    draw(s, t) {
+      const [x, g] = [22, 66];
+      const [hold, first, gap] = [0.2, 0.8, 0.3];
+      // [외형, x, 발밑 y, 정예] 큰 것부터 맞는다
+      const marks = [['brute', 124, 72, false], ['trooper', 142, 50, true], ['trooper', 148, 86, false], ['chaser', 106, 46, false], ['chaser', 102, 88, false]] as const;
+      const at = marks.map(([look, px, py, elite], i) => foe(s, px, py, t, { look, elite, i, speed: 3, hitAt: first + i * gap + 0.03, push: [8, 0] }));
+      foe(s, 160, 66, t, { i: 7, speed: 3 });
+      const n = Math.max(0, Math.min(4, Math.floor((t - first + 0.12) / gap)));
+      const aim = aimAt(x, g, marks[n][1] - 3 * (first + n * gap), marks[n][2] - 10);
+      // 숨을 멈춘 동안 몸 둘레로 조여드는 흰 고리
+      if (within(t, hold, first + 4 * gap + 0.3)) {
+        s.globalAlpha = 0.7;
+        ringAt(s, INK.white, x, g - 10, 17 - ease(t, hold, first) * 5, 1, 2);
+        s.globalAlpha = 1;
+      }
+      s.soldier('sniper', x, g, t, { gun: 'sniperRifle', aimX: aim.aimX, aimY: aim.aimY, firing: marks.some((_, i) => within(t, first + i * gap, first + i * gap + 0.1)) });
+      glint(s, x + 8, g - 12, ease(t, hold, first - 0.1));
+      // 남은 발의 눈금
+      const left = t < first ? 5 : Math.max(0, 5 - 1 - Math.floor((t - first) / gap));
+      if (within(t, hold, first + 4 * gap + 0.5)) {
+        box(s, INK.dark, x - 12, g - 36, 25, 6);
+        for (let i = 0; i < 5; i++) box(s, i < left ? INK.target : '#3a3326', x - 11 + i * 5, g - 35, 3, 4);
+      }
+      for (const [i, m] of marks.entries()) {
+        const shot = first + i * gap;
+        const [tx, ty] = [m[1] - 3 * shot, m[2] - 10];
+        const from = aimAt(x, g, tx, ty);
+        if (within(t, shot - 0.25, shot)) targetMark(s, at[i].x, at[i].ground - 11, 11, t);
+        heavyBeam(s, from.mx, from.my, tx - 2, ty, ease(t, shot, shot + 0.4));
+        shockRing(s, INK.target, tx - 2, ty, 13, ease(t, shot + 0.02, shot + 0.35));
+        sparks(s, tx - 2, ty, ease(t, shot + 0.02, shot + 0.4), INK.target, 10, 12);
+        xMark(s, tx + 2, ty - (i < 3 ? 22 : 16), ease(t, shot + 0.05, shot + 0.9));
+      }
+    },
+  },
+  {
+    // 감시 구역: 분대 둘레에 둥근 구역이 선다. 어느 쪽에서든 적이 그 선을 넘는 순간 한 발씩 끊어 낸다
+    id: 'sniper_watch_zone',
+    loop: 3.6,
+    still: 1.72,
+    draw(s, t) {
+      const [x, g] = [44, 68];
+      const [cx, cy, rx, ry] = [52, 60, 46, 31];
+      const [on, off] = [0.2, 3.35];
+      const up = within(t, on, off);
+      // [선을 넘는 시각, 오는 방향(라디안)]
+      const lanes = [[0.75, -0.25], [1.15, 0.75], [1.6, -1.05], [2.05, 0.2], [2.5, 1.2], [2.95, -0.6]] as const;
+      const alarm = lanes.some(([at]) => within(t, at, at + 0.25));
+      if (up) {
+        s.globalAlpha = 0.07;
+        s.disc(INK.allyLight, cx, cy, ry + 6);
+        s.globalAlpha = t > off - 0.3 ? (off - t) / 0.3 : ease(t, on, on + 0.3);
+        const n = 72;
+        for (let i = 0; i < n; i++) {
+          if ((i + Math.floor(t * 6)) % 3 === 2) continue;
+          const a = (i / n) * Math.PI * 2;
+          box(s, INK.dark, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry + 1, 2, 2);
+          box(s, alarm ? INK.white : INK.allyLight, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, 2, 1);
+        }
+        s.globalAlpha = 1;
+      }
+      let aim = aimAt(x, g, 120, 60);
+      let firing = false;
+      const over: (() => void)[] = [];
+      for (const [i, [at, a]] of lanes.entries()) {
+        const [ex, eg] = [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry + 8];
+        const far = Math.max(0, at - t) * 34;
+        const [fx, fg] = [ex + Math.cos(a) * far, eg + Math.sin(a) * far * 0.7];
+        if (t < at) {
+          if (fx < 190 && fg < 120 && fg > -20) s.alien('chaser', fx, fg, { act: 'move', k: t * 2.4 + i * 0.3 });
+        } else if (t - at < 0.45) s.alien('chaser', fx + Math.cos(a) * 6 * easeOut((t - at) / 0.3), fg, { act: 'die', k: (t - at) / 0.45, flash: t - at < 0.08 });
+        if (within(t, at - 0.2, at + 0.25)) aim = aimAt(x, g, ex, eg - 9);
+        if (within(t, at, at + 0.1)) firing = true;
+        over.push(() => {
+          const m = aimAt(x, g, ex, eg - 9);
+          beam(s, m.mx, m.my, ex, eg - 9, ease(t, at, at + 0.4));
+          shockRing(s, INK.white, ex, eg - 9, 10, ease(t, at, at + 0.3));
+          sparks(s, ex, eg - 9, ease(t, at + 0.02, at + 0.4), INK.target, 8, 9);
+          xMark(s, ex, eg - 24, ease(t, at + 0.05, at + 0.8));
+        });
+      }
+      s.soldier('heavy', 66, 52, t, { gun: 'hmg' });
+      s.soldier('sniper', x, g, t, { gun: 'sniperRifle', firing, aimX: aim.aimX, aimY: aim.aimY });
+      s.soldier('support', 28, 84, t, { gun: 'carbine' });
+      for (const draw of over) draw();
+    },
+  },
+  {
+    // 전방위 경계: 세 대원에게 적이 한꺼번에 붙는 순간, 세 줄이 동시에 뻗어 셋을 함께 쓰러뜨린다
+    id: 'sniper_all_guard',
+    loop: 3.2,
+    still: 1.24,
+    draw(s, t) {
+      const [x, g] = [18, 66];
+      const rush = 1.1;
+      const shot = rush + 0.07;
+      // [병과, x, 발밑 y, 적이 오는 방향 x, y]
+      const mates = [['assault', 76, 46, 0.8, -0.5], ['infantry', 104, 66, 1, 0.1], ['support', 72, 88, 0.8, 0.55]] as const;
+      const alarm = within(t, rush, rush + 0.4);
+      for (const [, ax, ag] of mates) {
+        ringAt(s, INK.dark, ax, ag - 8, 17, 2, 3);
+        ringAt(s, alarm ? INK.white : INK.allyLight, ax, ag - 8, 17, 2, alarm ? 1 : 3);
+      }
+      const spots = mates.map(([, ax, ag, dx, dy]) => [ax + dx * 17, ag + 1 + dy * 12, dx, dy] as const);
+      for (const [i, [ex, eg, dx, dy]] of spots.entries()) {
+        const far = Math.max(0, shot - t) * 50;
+        const [fx, fg] = [ex + dx * far, eg + dy * far];
+        if (t < shot) {
+          if (fx < 180 && fg < 110 && fg > -10) s.alien('runner', fx, fg, { act: 'move', k: t * 4 + i });
+        } else if (t - shot < 0.45) s.alien('runner', ex + dx * 6 * easeOut((t - shot) / 0.3), eg + dy * 6 * easeOut((t - shot) / 0.3), { act: 'die', k: (t - shot) / 0.45, flash: t - shot < 0.08 });
+      }
+      for (const [i, [px, py]] of ([[150, 44], [156, 84]] as const).entries()) foe(s, px, py, t, { i: i + 5, speed: 4 });
+      s.soldier(mates[0][0], mates[0][1], mates[0][2], t, { gun: 'pumpShotgun' });
+      s.soldier(mates[1][0], mates[1][1], mates[1][2], t, { gun: 'assaultRifle' });
+      const mid = aimAt(x, g, spots[1][0], spots[1][1] - 9);
+      s.soldier('sniper', x, g, t, { gun: 'sniperRifle', firing: within(t, shot, shot + 0.1), aimX: mid.aimX, aimY: mid.aimY });
+      s.soldier(mates[2][0], mates[2][1], mates[2][2], t, { gun: 'carbine' });
+      // 셋을 한꺼번에: 총구의 세 갈래 불꽃과 세 줄
+      if (within(t, shot, shot + 0.1)) for (const dy of [-5, 0, 5]) box(s, INK.white, mid.mx, mid.my - 1 + dy, 4, 3);
+      for (const [ex, eg] of spots) {
+        if (within(t, rush - 0.05, rush + 0.4)) {
+          box(s, INK.dark, ex - 2, eg - 34, 5, 11);
+          box(s, INK.target, ex - 1, eg - 33, 3, 5);
+          box(s, INK.target, ex - 1, eg - 27, 3, 3);
+          box(s, INK.dark, ex - 1, eg - 28, 3, 1);
+        }
+        beam(s, mid.mx, mid.my, ex - 3, eg - 9, ease(t, shot, shot + 0.45));
+        sparks(s, ex - 3, eg - 9, ease(t, shot + 0.02, shot + 0.4), INK.target, 9, 10);
+        xMark(s, ex, eg - 26, ease(t, shot + 0.05, shot + 0.9));
+      }
+      // 셋이라는 눈금
+      if (within(t, shot, shot + 0.9)) for (let i = 0; i < 3; i++) box(s, INK.white, x - 5 + i * 5, g - 33, 3, 3);
+    },
+  },
 ];
+
