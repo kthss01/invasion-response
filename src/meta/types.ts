@@ -363,7 +363,7 @@ export type MetaError =
   | 'satellite_capacity'
   /** 능력 재훈련: 전술 재훈련 과정을 이수하지 않았다 (결정 54) */
   | 'retrain_locked'
-  /** 능력 재훈련: 비울 2~6계급 선택이 없다 */
+  /** 능력 재훈련: 비울 2~7계급 선택이 없다 */
   | 'nothing_to_retrain'
   | 'unknown_candidate'
   /** 입대 의사가 없는 시민 (결정 50: 강제로 영입하지 않는다) */
@@ -433,7 +433,7 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   invalid_target_priority: '알 수 없는 표적 우선순위입니다.',
   training_done: '이미 이수한 훈련 과제입니다.',
   retrain_locked: '장교 훈련 시설에서 전술 재훈련 과정을 먼저 이수해야 합니다.',
-  nothing_to_retrain: '비울 능력 선택이 없습니다 (2~6계급).',
+  nothing_to_retrain: '비울 능력 선택이 없습니다 (2~7계급).',
   squad_size_max: '분대가 이미 최대 인원입니다.',
   rank_requirement: '필요한 계급의 대원이 없습니다.',
   unknown_mission: '미션을 찾을 수 없습니다.',
@@ -500,7 +500,7 @@ export interface PromotionNotice {
   statGains: { aim: number; maxHp: number; will: number; mobility: number };
   /** 일병 진급 때 고른 병과 (chooseClass, 결정 37) */
   assignedClass?: ClassId;
-  /** 자동으로 얻은 고정 능력 (일병 기본 능력, 소령 최종 능력) */
+  /** 자동으로 얻은 고정 능력 (일병 기본 능력) */
   grantedAbilities: string[];
   /** 병장 진급으로 붙은 별명 */
   nickname?: string;

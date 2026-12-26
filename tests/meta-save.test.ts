@@ -19,7 +19,7 @@ import {
 } from '../src/meta';
 import { ok } from './meta-helpers';
 import { V11_ABILITY_MAP } from '../src/meta/save';
-import { pendingAbilityChoices, pendingAbilityRanks } from '../src/meta/promotion';
+import { chooseAbility, pendingAbilityRanks } from '../src/meta/promotion';
 import { findAbility } from '../src/content/classes';
 import { legacyBaseLayout } from '../src/meta/base';
 import { facilityEffects } from '../src/meta/facilities';
@@ -152,7 +152,7 @@ describe('저장 형식', () => {
       // 6 → 7 은 새 전략층 상태로 시작한다 (납치 묶음 일련번호만 새 캠페인과 다르다)
       expect(r.campaign).toEqual({ ...c, strategy: { ...c.strategy, abductionSerial: 1 } });
     }
-    expect(SCHEMA_VERSION).toBe(18);
+    expect(SCHEMA_VERSION).toBe(19);
   });
 
   it('마이그레이션 13 → 14 (결정 56): 주무장 칸의 유도 미사일은 미사일 칸으로, 다른 무장은 그대로 두고 기본 미사일을 더한다. 내구·모듈·전적은 유지', () => {
@@ -256,15 +256,16 @@ describe('저장 형식', () => {
     expect(rb.loadout).toMatchObject({ gun: 'pumpShotgun', weaponTier: 'conventional' });
     expect(rh.loadout).toMatchObject({ gun: 'hmg', weaponTier: 'pulse' });
     for (const s of [ra, rb, rh]) expect('fireMode' in s.loadout).toBe(false);
-    // 의무병: 선택 능력을 비우고 일병 고정 능력(야전 지휘)을 채운다 → 2·3계급을 다시 고른다
-    expect(rm.abilities).toEqual(['support_medic_kit', 'support_field_command']);
+    // 의무병: 선택 능력을 비운다 → 2·3계급을 다시 고른다. 총은 새 병과 표에 맞춰 카빈이 된다 (18 → 19)
+    expect(rm.abilities).toEqual(['support_medic_kit']);
+    expect(rm.loadout).toMatchObject({ gun: 'carbine', weaponTier: 'conventional' });
     expect(r.campaign.inventory).toMatchObject({ gun_battle_rifle_laser: 1, gun_battle_rifle_conventional: 1 });
     expect(r.campaign.inventory.gun_hmg_conventional).toBeUndefined();
     expect(r.campaign.materials.sample).toBe(c.materials.sample + 16);
     expect(r.campaign.quarantine).toEqual({});
   });
 
-  it('마이그레이션 10 → 11 (결정 54): 바뀐 능력은 같은 계급·갈래의 새 능력으로 옮기고, 짝이 없는 능력은 격리해 다시 고르게 한다', () => {
+  it('마이그레이션 10 → 11 (결정 54): 바뀐 능력은 새 능력으로 옮기고, 짝이 없는 능력은 격리해 다시 고르게 한다. 이어서 18 → 19 가 일곱 병과의 표에 맞춘다', () => {
     const c = newCampaign(7);
     const [a, h, sn, x] = c.roster;
     Object.assign(a, { classId: 'assault', rank: 5, abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_tough', 'assault_buckshot', 'assault_plating'] });
@@ -275,19 +276,59 @@ describe('저장 형식', () => {
     expect(r.status).toBe('success');
     if (r.status !== 'success') return;
     const [ra, rh, rs, rx] = r.campaign.roster;
-    expect(ra.abilities).toEqual(['assault_close_quarters', 'assault_breach_fire', 'assault_grit', 'assault_buckshot', 'assault_counter']);
-    expect(rh.abilities).toEqual(['heavy_rocket_launcher', 'heavy_spin_up', 'heavy_extra_rocket', 'heavy_ammo_belt', 'heavy_suppress']);
-    expect(rs.abilities).toEqual(['sniper_marksman', 'sniper_stagger', 'sniper_far_sight', 'sniper_twin_shot', 'sniper_execute']);
-    for (const s of [ra, rh, rs]) expect(pendingAbilityChoices(s)).toEqual([]);
-    // 짝이 없는 옛 능력은 격리되고 그 계급(병장 3)을 다시 고른다
-    expect(rx.abilities).toEqual(['assault_close_quarters', 'assault_breach_fire']);
-    expect(pendingAbilityRanks(rx)).toEqual([3]);
+    expect(ra.abilities).toEqual(['assault_close_quarters', 'assault_grit', 'assault_buckshot', 'assault_counter']);
+    expect(rh).toMatchObject({ classId: 'heavy', abilities: ['heavy_spin_up', 'heavy_suppress', 'heavy_pinning_fire'] });
+    expect(rs.abilities).toEqual(['sniper_marksman', 'sniper_stagger', 'sniper_twin_shot']);
+    expect([ra, rh, rs].map(pendingAbilityRanks)).toEqual([[3], [4, 5], [2, 4]]);
+    // 짝이 없는 옛 능력은 격리되고 그 계급을 다시 고른다
+    expect(rx.abilities).toEqual(['assault_close_quarters']);
+    expect(pendingAbilityRanks(rx)).toEqual([2, 3]);
     expect(r.campaign.quarantine['ability:assault_old_gone']).toBeDefined();
-    // 옮기는 짝은 같은 계급·같은 갈래다
-    for (const [from, to] of Object.entries(V11_ABILITY_MAP)) {
-      expect(findAbility(to), from).toBeDefined();
-      expect(findAbility(from)).toBeUndefined();
-    }
+    for (const from of Object.keys(V11_ABILITY_MAP)) expect(findAbility(from)).toBeUndefined();
+  });
+
+  it('마이그레이션 18 → 19 (19 문서 2.2): 로켓 갈래의 중화기병은 로켓병이 되고, 사라진 능력의 계급만 공짜로 다시 고른다', () => {
+    const c = newCampaign(8);
+    const [rocket, gunner, medic, pilot, tie] = c.roster;
+    Object.assign(rocket, { classId: 'heavy', rank: 7, xp: 900, kills: 77, targetPriority: 'tough', abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_pinning_fire', 'heavy_corrode', 'heavy_shockwave', 'heavy_barrage', 'heavy_firestorm'] });
+    rocket.loadout = { ...rocket.loadout, gun: 'hmg', weaponTier: 'laser' };
+    rocket.enhance = { genes: { eyes: 'far_eye' } };
+    Object.assign(gunner, { classId: 'heavy', rank: 4, abilities: ['heavy_rocket_launcher', 'heavy_spin_up', 'heavy_pinning_fire', 'heavy_corrode'] });
+    gunner.loadout = { ...gunner.loadout, gun: 'lmg', weaponTier: 'pulse' };
+    Object.assign(medic, { classId: 'support', rank: 3, abilities: ['support_medic_kit', 'support_field_command', 'support_field_care', 'support_target_share'] });
+    medic.loadout = { ...medic.loadout, gun: 'battleRifle', weaponTier: 'conventional' };
+    Object.assign(pilot, { classId: 'heavy', rank: 5, abilities: [], enhance: { mech: { suit: 2, picks: ['mech_flamer', 'mech_mines'] } } });
+    pilot.loadout = { ...pilot.loadout, gun: 'hmg' };
+    Object.assign(tie, { classId: 'heavy', rank: 1, abilities: ['heavy_rocket_launcher'] });
+    tie.loadout = { ...tie.loadout, gun: 'hmg' };
+    c.memorial = [{ id: 'm1', name: '옛 대원', classId: 'heavy', rank: 3, officer: false, kills: 4, missions: 2, missionId: 'x', missionTitle: '시험', missionNumber: 1 }];
+    c.inventory = { ...c.inventory, gun_carbine_conventional: 2 };
+    const r = parseSave(JSON.stringify({ ...fileOf(c), schemaVersion: 18 }));
+    if (r.status !== 'success') return expect.fail(r.status);
+    expect([r.repaired, r.campaign.quarantine]).toEqual([[], {}]);
+    const [a, b, m, p, t] = r.campaign.roster;
+    // 로켓 갈래 넷, 기관총 갈래 하나 → 로켓병. 계급·경험치·기록·유전자는 그대로, 총은 같은 단계의 새 기본 총
+    expect(a).toMatchObject({ classId: 'rocketeer', rank: 7, xp: 900, kills: 77, enhance: { genes: { eyes: 'far_eye' } }, loadout: { gun: 'carbine', weaponTier: 'laser' } });
+    expect(a.abilities).toEqual(['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_shockwave', 'heavy_barrage', 'heavy_firestorm']);
+    expect(pendingAbilityRanks(a)).toEqual([2, 4]);
+    // 기관총 갈래가 더 많으면 기관총병으로 남고, 새 1계급 능력(제압 사격)을 갖는다
+    expect(b).toMatchObject({ classId: 'heavy', loadout: { gun: 'lmg', weaponTier: 'pulse' } });
+    expect(b.abilities).toEqual(['heavy_spin_up', 'heavy_pinning_fire']);
+    expect(pendingAbilityRanks(b)).toEqual([2, 4]);
+    // 의무병: 손에 들었던 전투소총은 창고로 돌아온다
+    expect(m.abilities).toEqual(['support_medic_kit', 'support_field_care']);
+    expect(m.loadout.gun).toBe('carbine');
+    expect(r.campaign.inventory).toMatchObject({ gun_battle_rifle_conventional: 1 });
+    // 재래식 카빈은 무한 지급이 되어 재고는 재료로 돌아온다
+    expect(r.campaign.inventory.gun_carbine_conventional).toBeUndefined();
+    expect(r.campaign.materials.sample).toBeGreaterThan(c.materials.sample);
+    // 기갑병의 슈트는 그대로, 갈래를 고르기 전이면 기관총병
+    expect(p).toMatchObject({ classId: 'heavy', abilities: [], enhance: { mech: { suit: 2, picks: ['mech_flamer', 'mech_mines'] } } });
+    expect(t).toMatchObject({ classId: 'heavy', abilities: ['heavy_pinning_fire'] });
+    expect(r.campaign.memorial[0].classId).toBe('heavy');
+    // 비운 계급은 진급 대기와 같다: 바로 고를 수 있고 비용이 없다
+    const picked = chooseAbility(r.campaign, a.id, 'rocketeer_guided');
+    expect(picked.ok && picked.campaign.materials).toEqual(r.campaign.materials);
   });
 
   it('옛 저장의 사격 방식(결정 81로 없앰)은 문제없이 읽고 버린다. 모르는 표적 우선순위는 기본값으로 고친다', () => {

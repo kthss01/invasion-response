@@ -29,33 +29,32 @@ describe('병과·계급·능력', () => {
     expect(OFFICER_MIN_RANK).toBe(4);
   });
 
-  it('신병 포함 5병과 규칙이 있고, 성장 범위가 올바르다', () => {
-    expect(CLASS_RULES.map((c) => c.id).sort()).toEqual(['assault', 'heavy', 'rookie', 'sniper', 'support']);
+  it('신병 포함 여덟 병과 규칙이 있고, 성장 범위가 올바르다', () => {
+    expect(CLASS_RULES.map((c) => c.id).sort()).toEqual(['rookie', ...COMBAT_CLASSES].sort());
+    expect(COMBAT_CLASSES).toHaveLength(7);
     for (const c of CLASS_RULES) {
       for (const [lo, hi] of Object.values(c.growth)) expect(lo).toBeLessThanOrEqual(hi);
     }
   });
 
-  it('전투 병과마다 일병·소령은 고정 능력(의무병 일병만 2개, 결정 45), 상병~대위는 2택', () => {
-    expect(FIXED_ABILITY_RANKS).toEqual([1, 7]);
+  it('전투 병과마다 일병은 고정 능력 하나, 상병~소령은 2택 (19 문서 2.1)', () => {
+    expect(FIXED_ABILITY_RANKS).toEqual([1]);
     for (const cls of COMBAT_CLASSES) {
       for (let r = 1; r <= 7; r++) {
         const fixed = FIXED_ABILITY_RANKS.includes(r as RankIndex);
-        expect(abilityOptions(cls, r as RankIndex)).toHaveLength(!fixed ? 2 : cls === 'support' && r === 1 ? 2 : 1);
+        expect(abilityOptions(cls, r as RankIndex)).toHaveLength(fixed ? 1 : 2);
       }
       expect(abilityOptions(cls, 0)).toHaveLength(0);
     }
     expect(abilityOptions('rookie', 1)).toHaveLength(0);
-    expect(ABILITIES).toHaveLength(COMBAT_CLASSES.length * 12 + 1);
+    expect(ABILITIES).toHaveLength(COMBAT_CLASSES.length * 13);
   });
 
-  it('의무병(결정 45): 일병 의무 장비 + 야전 지휘 오라, 2~6계급은 회복·보호 계열과 강화 계열 중 하나', () => {
-    expect(abilityOptions('support', 1).map((a) => a.id)).toEqual(['support_medic_kit', 'support_field_command']);
-    const buffs = ['support_combat_stim', 'support_target_share', 'support_ammo_share', 'support_morale', 'support_combat_care'];
-    for (let r = 2; r <= 6; r++) {
-      const [care, buff] = abilityOptions('support', r as RankIndex);
-      expect(buffs).not.toContain(care.id);
-      expect(buff.id).toBe(buffs[r - 2]);
+  it('의무병 (19 문서 2.3): 일병은 의무 드론, 뒤 갈래는 2~7계급이 모두 드론을 바꾼다', () => {
+    expect(abilityOptions('support', 1).map((a) => a.id)).toEqual(['support_medic_kit']);
+    for (let r = 2; r <= 7; r++) {
+      const [, drone] = abilityOptions('support', r as RankIndex);
+      expect(drone.id).toMatch(/drone/);
     }
   });
 
@@ -66,12 +65,12 @@ describe('병과·계급·능력', () => {
     }
   });
 
-  it('능력 ID 는 고유한 snake_case 이고 병과 접두어를 가진다', () => {
+  it('능력 ID 는 고유한 snake_case 이고 병과 접두어를 가진다 (중화기병에게서 넘어온 로켓 능력만 heavy_ 그대로, 저장 호환)', () => {
     const ids = ABILITIES.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const a of ABILITIES) {
       expect(a.id).toMatch(SNAKE);
-      expect(a.id.startsWith(`${a.classId}_`)).toBe(true);
+      expect(a.id.startsWith(`${a.classId}_`) || (a.classId === 'rocketeer' && a.id.startsWith('heavy_'))).toBe(true);
     }
   });
 });
@@ -98,10 +97,10 @@ describe('장비', () => {
     }
   });
 
-  it('병과 주무기(결정 21): 신병·의무병 돌격소총, 돌격병 산탄총, 저격병 저격총, 중화기병 기관총 + 로켓. 단계는 피해·연사·탄속만 올린다', () => {
-    const kinds = Object.fromEntries((['rookie', 'assault', 'heavy', 'sniper', 'support'] as const).map((c) => [c, weaponInfo(c, 'conventional').kind]));
-    expect(kinds).toEqual({ rookie: 'rifle', assault: 'shotgun', heavy: 'mg', sniper: 'sniperRifle', support: 'rifle' });
-    expect(weaponInfo('heavy', 'conventional').secondary).toBe('rocket');
+  it('병과 주무기(결정 21): 신병·보병 돌격소총, 돌격병 산탄총, 저격병 저격총, 기관총병 기관총, 로켓병 카빈 + 로켓. 단계는 피해·연사·탄속만 올린다', () => {
+    const kinds = Object.fromEntries((['rookie', ...COMBAT_CLASSES] as const).map((c) => [c, weaponInfo(c, 'conventional').kind]));
+    expect(kinds).toEqual({ rookie: 'rifle', assault: 'shotgun', infantry: 'rifle', rocketeer: 'rifle', heavy: 'mg', sniper: 'sniperRifle', support: 'rifle', engineer: 'rifle' });
+    expect(weaponInfo('rocketeer', 'conventional').secondary).toBe('rocket');
     expect(weaponInfo('assault', 'conventional').secondary).toBeUndefined();
     let prev = weaponInfo('sniper', 'conventional');
     for (const tier of ['laser', 'pulse'] as const) {
@@ -128,16 +127,16 @@ describe('장비', () => {
     expect(mag.effect.magazineMul).toBe(1.5);
     expect(mag.unlock).toBeUndefined();
     expect(weaponInfo('rookie', 'conventional', { magazineMul: mag.effect.magazineMul, reloadMul: 0.75 })).toMatchObject({ magazine: 90, reloadSec: 1.2 });
-    // 결정 54: 단순 장전 능력(빠른 손)은 행동형 능력으로 바뀌었고, 장전 보정 능력은 탄띠 급탄·탄약 분배가 남는다
-    for (const id of ['heavy_ammo_belt', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
+    // 결정 54: 단순 장전 능력(빠른 손)은 행동형 능력으로 바뀌었고, 장전 보정 능력은 탄띠 급탄이 남는다
+    for (const id of ['heavy_ammo_belt']) expect(findAbility(id), id).toBeDefined();
     for (const id of ['assault_quick_hands', 'sniper_quick_hands']) expect(findAbility(id), id).toBeUndefined();
     expect(findItem('grenade')?.effect.cooldown).toBeGreaterThan(0); // 수류탄: 횟수 제한 없이 쿨타임 (결정 94)
   });
 
-  it('능력 트리(07): 병과마다 12개, 발동 방식이 자동(패시브·쿨다운·작전당 횟수)이고 아이콘이 있다', () => {
+  it('능력 트리(07): 병과마다 13개, 발동 방식이 자동(패시브·쿨다운·작전당 횟수)이고 아이콘이 있다', () => {
     for (const cls of COMBAT_CLASSES) {
       const list = ABILITIES.filter((x) => x.classId === cls);
-      expect(list).toHaveLength(cls === 'support' ? 13 : 12);
+      expect(list).toHaveLength(13);
       for (const ab of list) {
         expect(ab.icon).toMatch(/^[a-z0-9-]+$/);
         const t = ab.trigger;
@@ -145,14 +144,14 @@ describe('장비', () => {
         if (t.kind === 'perMission') expect(t.uses).toBeGreaterThan(0);
         if (t.kind === 'perMission') expect(ab.rank).toBeGreaterThanOrEqual(2); // 위급 능력은 2계급 이상
       }
-      // 일병 고정 능력은 병과 핵심 행동(쿨다운 발동)
-      expect(abilityOptions(cls, 1)[0].trigger.kind).toBe('cooldown');
+      // 일병 고정 능력은 병과 핵심 행동 (기관총병의 제압 사격만 늘 켜져 있다)
+      expect(abilityOptions(cls, 1)[0].trigger.kind).toBe(cls === 'heavy' ? 'passive' : 'cooldown');
     }
   });
 
   it('HUD 능력 순서: 쿨다운·횟수 능력 먼저(계급 높은 순), 그다음 패시브, 모르는 ID 제외', () => {
     const ids = ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_pinning_fire', 'heavy_barrage', 'ghost_ability'];
-    expect(hudAbilities(ids).map((a) => a.id)).toEqual(['heavy_barrage', 'heavy_rocket_launcher', 'heavy_pinning_fire', 'heavy_wide_blast']);
+    expect(hudAbilities(ids).map((a) => a.id)).toEqual(['heavy_barrage', 'heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_pinning_fire']);
     expect(HUD_ABILITY_SLOTS).toBe(4);
   });
 
@@ -186,15 +185,17 @@ describe('장비', () => {
     // 사격 방식(결정 81): 총 정의에 고르는 방식이 없다
     for (const g of GUNS) expect('fireModes' in g, g.id).toBe(false);
     expect(Object.keys(TARGET_PRIORITIES)).toEqual(['nearest', 'dangerous', 'ranged', 'tough', 'finisher', 'cluster']);
-    // 계열마다 기본 총이 하나, 병과마다 기본 총을 쓸 수 있다
-    for (const f of ['rifle', 'shotgun', 'sniper', 'mg'] as const) expect(GUNS.filter((g) => g.family === f && g.standard)).toHaveLength(1);
-    for (const cls of ['rookie', 'assault', 'heavy', 'sniper', 'support'] as const) expect(gunAllowed(CLASS_DEFAULT_GUN[cls], cls)).toBe(true);
-    // 재래식: 처음부터 제작 2종(전투소총·카빈) + 연구 해금 3종 [잠정]
-    expect(GUNS.filter((g) => !g.standard && !g.unlock).map((g) => g.id)).toEqual(['battleRifle', 'carbine']);
+    // 무한 지급하는 재래식 총 (19 문서 2절: 카빈도 기본 총이 됐다), 병과마다 기본 총을 쓸 수 있다
+    expect(GUNS.filter((g) => g.standard).map((g) => g.id)).toEqual(['assaultRifle', 'carbine', 'pumpShotgun', 'sniperRifle', 'hmg']);
+    for (const cls of ['rookie', ...COMBAT_CLASSES] as const) expect(gunAllowed(CLASS_DEFAULT_GUN[cls], cls)).toBe(true);
+    // 재래식: 처음부터 제작 1종(전투소총) + 연구 해금 3종 [잠정]
+    expect(GUNS.filter((g) => !g.standard && !g.unlock).map((g) => g.id)).toEqual(['battleRifle']);
     expect(GUNS.filter((g) => g.unlock).map((g) => g.id)).toEqual(['autoShotgun', 'dmr', 'lmg']);
-    // 병과 대표 무기 (결정 43, 12.7): 돌격병은 산탄총만, 중화기병 기본은 중기관총
+    // 병과 대표 무기 (결정 43, 12.7): 돌격병은 산탄총만, 기관총병 기본은 중기관총
     expect(GUNS.filter((g) => g.classes.includes('assault')).map((g) => g.family)).toEqual(['shotgun', 'shotgun']);
-    expect(GUNS.filter((g) => g.classes.includes('support')).map((g) => g.id)).toEqual(['assaultRifle', 'battleRifle', 'carbine']);
+    expect(GUNS.filter((g) => g.classes.includes('infantry')).map((g) => g.id)).toEqual(['assaultRifle', 'battleRifle']);
+    for (const cls of ['rocketeer', 'support'] as const) expect(GUNS.filter((g) => g.classes.includes(cls)).map((g) => g.id)).toEqual(['carbine']);
+    expect(GUNS.filter((g) => g.classes.includes('engineer')).map((g) => g.id)).toEqual(['carbine', 'autoShotgun']);
     expect(CLASS_DEFAULT_GUN.heavy).toBe('hmg');
     expect(gunStats('lmg', 'conventional')).toMatchObject({ magazine: BALANCE.squadWeapons.mg.magazine, borrowed: false });
   });

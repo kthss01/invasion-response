@@ -25,11 +25,12 @@ import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import { RESCUE_MISSION, findAptitude } from '../content/rescue';
 import { validateEnhance, validateEnhanceJobs } from './saveEnhance';
+import { migrateClassesV19 } from './saveClasses';
 import { migrateSquadsV18, validateFatigue, validateRecruitOrder, validateSquads } from './saveSquads';
 import { foundingSquads } from './squads';
 import type { CampaignState, InterceptorLoss, LeftBehind, MemorialEntry, MissionLogEntry, RescueCandidate, RescueState, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
@@ -41,7 +42,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 18: 분대 특기 specialty, 누적 점수 points, 임명한 분대장 leaderId (18 문서). 17: 분대 배속 squads, 대원 피로 SoldierRecord.fatigue, 일반 모집 recruitOrder (16 문서). 16: 대원 강화 상태 SoldierRecord.enhance 와 강화 작업 enhanceJobs (강화 병사 09). 15: 구조 후보와 구조 요청 일정 rescue (결정 50). 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 19: 병과 일곱 종 (19 문서 2절). 18: 분대 특기 specialty, 누적 점수 points, 임명한 분대장 leaderId (18 문서). 17: 분대 배속 squads, 대원 피로 SoldierRecord.fatigue, 일반 모집 recruitOrder (16 문서). 16: 대원 강화 상태 SoldierRecord.enhance 와 강화 작업 enhanceJobs (강화 병사 09). 15: 구조 후보와 구조 요청 일정 rescue (결정 50). 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -123,6 +124,8 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
     const c = v17.campaign as Json;
     return { ...v17, schemaVersion: 18, campaign: { ...c, squads: migrateSquadsV18(c.squads) } };
   },
+  // 18 → 19: 병과 일곱 종 (19 문서 2.2) — 로켓 갈래의 중화기병은 로켓병이 되고, 사라지거나 옮겨 간 능력의 계급은 다시 고른다
+  18: (v18) => ({ ...v18, schemaVersion: 19, campaign: migrateClassesV19(v18.campaign as Json) }),
 };
 
 function migrateAirMissilesV14(c: Json): Json {
@@ -444,7 +447,7 @@ function materials(v: unknown, path: string): Partial<Record<(typeof MATERIAL_ID
   return out;
 }
 
-const CLASS_IDS: readonly ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
+const CLASS_IDS: readonly ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
 const RANK_IDS: readonly RankIndex[] = [0, 1, 2, 3, 4, 5, 6, 7];
 const TIERS: readonly WeaponTier[] = ['conventional', 'laser', 'pulse'];
 const KINDS: readonly MissionKind[] = ['recover', 'rescue', 'destroy', 'capture', 'eliminate', 'defend', 'defuse', 'escort', 'raid'];
@@ -891,7 +894,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     if (enhance) soldier.enhance = enhance;
     const fatigue = validateFatigue(s.fatigue);
     if (fatigue !== undefined) soldier.fatigue = fatigue;
-    // 고정 계급 능력은 계급에서 정해지므로 빠져 있으면 채운다 (의무병 일병 '야전 지휘' 추가, 결정 45)
+    // 고정 계급 능력은 계급에서 정해지므로 빠져 있으면 채운다
     for (const r of FIXED_ABILITY_RANKS) {
       if (r > soldier.rank || soldier.enhance?.mech) continue;
       for (const def of abilityOptions(soldier.classId, r)) if (!soldier.abilities.includes(def.id)) soldier.abilities.push(def.id);
